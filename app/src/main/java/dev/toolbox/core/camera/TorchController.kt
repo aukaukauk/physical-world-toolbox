@@ -1,0 +1,186 @@
+package dev.toolbox.core.camera
+
+import android.content.Context
+import android.hardware.camera2.CameraAccessException
+import android.hardware.camera2.CameraCharacteristics
+import android.hardware.camera2.CameraManager
+import android.os.Build
+import android.util.Log
+import androidx.core.content.ContextCompat
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+
+/** 手电点不亮的原因。 */
+enum class TorchFailure {
+    /** 本机没有闪光灯。 */
+    NO_FLASH,
+
+    /** 相机正被占用（别的 app 在拍照、录像、视频通话，或本 app 的相机工具开着）。 */
+    IN_USE,
+
+    /** 被系统禁用（设备管理策略、相机访问开关）。 */
+    DISABLED,
+
+    /** 其他错误。 */
+    ERROR,
+}
+
+/** 一次开 / 关的结果。[Done.elapsedNanos] 是这次系统调用花的时间，频闪仪用它估计闪光灯能跟上的频率。 */
+sealed interface TorchResult {
+    data class Done(val elapsedNanos: Long) : TorchResult
+    data class Failed(val reason: TorchFailure) : TorchResult
+}
+
+/**
+ * 手电筒模式（`CameraManager.setTorchMode`）：不打开相机、不需要相机权限。手电和频闪仪的闪光灯模式共用。
+ *
+ * - 用第一个有闪光灯的摄像头，优先后置。
+ * - [lit] 是系统回调报告的实际状态（不是我们以为的状态）；[available] 为 false 表示系统说现在点不了（相机被占用）。
+ * - Android 13 起、设备支持多档亮度（`FLASH_INFO_STRENGTH_MAXIMUM_LEVEL` > 1）时，[maxStrengthLevel] > 1，
+ *   [setOn] 可以带亮度档。
+ * - [setOn] 是阻塞的系统调用（一般几毫秒），在后台线程调用。
+ * - **用完一定调用 [close]**：关灯并注销回调。app 进程被杀时系统也会关灯。
+ *
+ * 日志标签 `TorchController`。
+ */
+class TorchController(context: Context) {
+
+    private val manager: CameraManager? = context.getSystemService(CameraManager::class.java)
+    private val executor = ContextCompat.getMainExecutor(context)
+
+    /** 点灯用的摄像头；本机没有闪光灯时为 null。 */
+    val cameraId: String?
+
+    /** 亮度档数；1 表示只能开关。 */
+    val maxStrengthLevel: Int
+
+    /** 系统默认的亮度档。 */
+    val defaultStrengthLevel: Int
+
+    init {
+        var id: String? = null
+        var max = 1
+        var default = 1
+        try {
+            val candidates = manager?.cameraIdList.orEmpty().mapNotNull { cid ->
+                val chars = manager?.getCameraCharacteristics(cid) ?: return@mapNotNull null
+                if (chars.get(CameraCharacteristics.FLASH_INFO_AVAILABLE) == true) cid to chars else null
+            }
+            val pick = candidates.firstOrNull { it.second.get(CameraCharacteristics.LENS_FACING) == CameraCharacteristics.LENS_FACING_BACK }
+                ?: candidates.firstOrNull()
+            if (pick != null) {
+                id = pick.first
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                    max = pick.second.get(CameraCharacteristics.FLASH_INFO_STRENGTH_MAXIMUM_LEVEL) ?: 1
+                    default = pick.second.get(CameraCharacteristics.FLASH_INFO_STRENGTH_DEFAULT_LEVEL) ?: max
+                }
+            }
+        } catch (e: CameraAccessException) {
+            Log.w(TAG, "读不到摄像头列表", e)
+        } catch (e: IllegalArgumentException) {
+            Log.w(TAG, "读不到摄像头特性", e)
+        }
+        cameraId = id
+        maxStrengthLevel = max.coerceAtLeast(1)
+        defaultStrengthLevel = default.coerceIn(1, maxStrengthLevel)
+        Log.i(TAG, "camera=$cameraId levels=$maxStrengthLevel default=$defaultStrengthLevel")
+    }
+
+    val hasFlash: Boolean get() = cameraId != null
+
+    private val _lit = MutableStateFlow(false)
+    val lit: StateFlow<Boolean> = _lit.asStateFlow()
+
+    private val _available = MutableStateFlow(true)
+    val available: StateFlow<Boolean> = _available.asStateFlow()
+
+    private val _preempted = MutableStateFlow(false)
+
+    /** 被本 app 的相机会话抢走过（手电已被关掉）。下次点亮成功后复位。 */
+    val preempted: StateFlow<Boolean> = _preempted.asStateFlow()
+
+    private val callback = object : CameraManager.TorchCallback() {
+        override fun onTorchModeChanged(id: String, enabled: Boolean) {
+            if (id != cameraId) return
+            _available.value = true
+            _lit.value = enabled
+        }
+
+        override fun onTorchModeUnavailable(id: String) {
+            if (id != cameraId) return
+            _available.value = false
+            _lit.value = false
+        }
+    }
+
+    @Volatile
+    private var registered = false
+
+    @Volatile
+    private var closed = false
+
+    /** 开始接收系统的手电状态回调。页面打开时调用一次。 */
+    fun start() {
+        if (registered || closed || manager == null || cameraId == null) return
+        manager.registerTorchCallback(executor, callback)
+        registered = true
+    }
+
+    /**
+     * 开或关。[level] 只在开、而且设备支持多档亮度时有用；为 null 用默认档。
+     * 阻塞调用，在后台线程用。
+     */
+    fun setOn(on: Boolean, level: Int? = null): TorchResult {
+        val id = cameraId ?: return TorchResult.Failed(TorchFailure.NO_FLASH)
+        val m = manager ?: return TorchResult.Failed(TorchFailure.NO_FLASH)
+        if (on && (closed || !CameraArbiter.torchLit(this))) return TorchResult.Failed(TorchFailure.IN_USE)
+        val start = System.nanoTime()
+        return try {
+            if (on && level != null && maxStrengthLevel > 1 && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                m.turnOnTorchWithStrengthLevel(id, level.coerceIn(1, maxStrengthLevel))
+            } else {
+                m.setTorchMode(id, on)
+            }
+            if (on) _preempted.value = false else CameraArbiter.torchOff(this)
+            TorchResult.Done(System.nanoTime() - start)
+        } catch (e: CameraAccessException) {
+            CameraArbiter.torchOff(this)
+            Log.w(TAG, "setTorchMode($on) 失败：reason=${e.reason}", e)
+            TorchResult.Failed(
+                when (e.reason) {
+                    CameraAccessException.CAMERA_IN_USE, CameraAccessException.MAX_CAMERAS_IN_USE -> TorchFailure.IN_USE
+                    CameraAccessException.CAMERA_DISABLED -> TorchFailure.DISABLED
+                    else -> TorchFailure.ERROR
+                },
+            )
+        } catch (e: IllegalArgumentException) {
+            CameraArbiter.torchOff(this)
+            Log.w(TAG, "setTorchMode($on) 参数不对", e)
+            TorchResult.Failed(TorchFailure.ERROR)
+        }
+    }
+
+    /** 相机会话要打开：关灯，标记被抢占。由 [CameraArbiter] 调用。 */
+    internal fun preemptByCamera() {
+        _preempted.value = true
+        setOn(false)
+    }
+
+    /** 关灯并注销回调。之后这个对象不能再点灯。 */
+    fun close() {
+        if (closed) return
+        closed = true
+        if (cameraId != null) setOn(false)
+        CameraArbiter.torchOff(this)
+        if (registered) {
+            manager?.unregisterTorchCallback(callback)
+            registered = false
+        }
+        Log.i(TAG, "close")
+    }
+
+    private companion object {
+        const val TAG = "TorchController"
+    }
+}
