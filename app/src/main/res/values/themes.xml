@@ -1,0 +1,6 @@
+<resources>
+    <!-- 只做浅色主题；窗口底色和设计稿一致，避免启动时闪白 -->
+    <style name="Theme.Toolbox" parent="android:Theme.Material.Light.NoActionBar">
+        <item name="android:windowBackground">@color/background</item>
+    </style>
+</resources>
