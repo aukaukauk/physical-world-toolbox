@@ -18,6 +18,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.rememberTextMeasurer
@@ -41,7 +42,7 @@ data class KeyValue(val label: String, val value: String, val wide: Boolean = fa
  * 白卡片、圆角 28、内边距 16，[columns] 列（默认 3），行距 12、列距 10。
  * 项目名 11 / 600 次要文字，值 14 / 700（Space Grotesk，中文自动回落到系统字体）。值太长时换行，不截断。
  *
- * [KeyValue.wide] 的项单独占一行、整行宽；其余按顺序每行 [columns] 个。宽项会让它前面没排满的那一行提前结束，
+ * [KeyValue.wide] 的项单独占一行、整行宽，值在「.」「_」「/」后面断行（同 [ToolTopBar] 标题）；其余按顺序每行 [columns] 个。宽项会让它前面没排满的那一行提前结束，
  * 所以一般把宽项放在最前面（数据源页就是这样排的）。排法见 [keyValueRows]。
  *
  * 和 [ReadingCard] 的分工：工具页「三连读数卡」（占空比 / 上限 / 周期、RGB / HSL / 亮度）是三张独立的卡片，
@@ -77,7 +78,17 @@ fun KeyValueGrid(
                         verticalArrangement = Arrangement.spacedBy(3.dp),
                     ) {
                         Text(item.label, style = typography.labelSmall, color = colors.inkSecondary)
-                        Text(item.value, style = typography.numericLabel, color = colors.ink)
+                        if (item.wide) {
+                            // 厂商传感器名这种没有空格的长串，在「.」「_」「/」后面断行，不从单词中间折断；读屏仍念原文
+                            Text(
+                                TitleFit.breakable(item.value),
+                                style = typography.numericLabel,
+                                color = colors.ink,
+                                modifier = Modifier.semantics { contentDescription = item.value },
+                            )
+                        } else {
+                            Text(item.value, style = typography.numericLabel, color = colors.ink)
+                        }
                     }
                 }
                 if (!wideRow) repeat(columns - row.size) { Box(Modifier.weight(1f)) }

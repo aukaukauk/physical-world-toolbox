@@ -212,7 +212,7 @@ v0.0.1 首页的循环小图形色块（`CategoryTile { glyph }` 和七个 `*Gly
 | `SwatchPicker(colors, selectedIndex, onSelect, contentDescriptions, modifier, columns = 6)` | 色块选择器：44 dp 色块，内侧 2 dp 浅灰边（白色块要看得见），选中外圈 3 dp ink | ColorGen 预设 |
 | `NoteBar(text, modifier, label, tone, content)` | 说明条：小标题（`ui_note_reference / caution / usage / formula / limit`）+ 正文；`NoteTone.Caution` 是深色底白字；有 `content` 时圆角 28，下面放 `ReferenceScale` | 各页底部「参照」「注意」 |
 | `ReferenceScale(position: () -> Float?, modifier, band, marks: List<ScaleMark>)` | 0–1 的参照刻度条：正常范围带 + 当前位置圆点 + 刻度字 | DataAccel / DataLight「参照」 |
-| `KeyValueGrid(items: List<KeyValue>, modifier, columns = 3)` | 键值格（型号、量程、采样率…），每格文字可换行，大字体下格子长高。`KeyValue(label, value, wide = true)` 的格子独占一整行，给型号、厂商这种长值；宽格子放在前面，后面的普通格子照常按 `columns` 排 | DataDetail「这个传感器」 |
+| `KeyValueGrid(items: List<KeyValue>, modifier, columns = 3)` | 键值格（型号、量程、采样率…），每格文字可换行，大字体下格子长高。`KeyValue(label, value, wide = true)` 的格子独占一整行，给型号、厂商这种长值，值在「.」「_」「/」后面断行、不从单词中间折断；宽格子放在前面，后面的普通格子照常按 `columns` 排 | DataDetail「这个传感器」 |
 | `DataReadingPanel(label, value: () -> String, unit, modifier) { trailing }` | 数据源详情页的白色读数区，圆角 32，`readingLarge` + `unitMedium`（用 `HeroReading`，角度单位紧贴数字） | DataAccel / DataLight 顶部 |
 | `AxisValues(labels, lines, values: () -> List<String>, modifier)` | 每个分量一行：一小段对应颜色的线 + 轴名 + 右对齐的值。各行的值一栏一样宽：至少 56 dp，放得下出现过的最长的值（按当前字号量，大字体也放得下），只增不减 | DataAccel |
 | `CameraViewfinder(modifier, height = 250.dp, label, overlay, contentDescription) { preview }` | 相机取景框外壳：深灰占位 + 「相机画面」字；`ViewfinderOverlay.Crosshair` / `SampleRing { color }` / `None`。真的预览放进 content | ColorPick / Flicker / Magnifier |
