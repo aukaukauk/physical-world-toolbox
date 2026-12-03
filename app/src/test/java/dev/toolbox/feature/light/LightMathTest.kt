@@ -2,6 +2,7 @@ package dev.toolbox.feature.light
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class LightMathTest {
@@ -58,6 +59,28 @@ class LightMathTest {
             ShutterDisplay.Fraction(5102),
             LightMath.shutterDisplay(LightMath.shutterSeconds(LightMath.ev(100_000f)!!)),
         )
+    }
+
+    @Test
+    fun `shutter never shows one over one`() {
+        // 26–29 lux 时 t ≈ 0.68–0.75 s：以前 1/t 四舍五入成 1，显示「1/1 s」
+        for (lux in listOf(26f, 27f, 28f, 29f)) {
+            val d = LightMath.shutterDisplay(LightMath.shutterSeconds(LightMath.ev(lux)!!))
+            assertTrue("$lux lux → $d", d is ShutterDisplay.Seconds)
+        }
+        assertEquals(ShutterDisplay.Seconds("0.7"), LightMath.shutterDisplay(0.7))
+        assertEquals(ShutterDisplay.Seconds("0.7"), LightMath.shutterDisplay(0.6667))
+        assertEquals(ShutterDisplay.Seconds("0.7"), LightMath.shutterDisplay(2.0 / 3.0))
+        // 分界线以下 1/t > 1.5，分母至少是 2
+        assertEquals(ShutterDisplay.Fraction(2), LightMath.shutterDisplay(0.6666))
+        assertEquals(ShutterDisplay.Fraction(2), LightMath.shutterDisplay(0.6))
+        // 扫一遍 0.01–1 s，分数形式的分母都 ≥ 2
+        var t = 0.01
+        while (t < 1.0) {
+            val d = LightMath.shutterDisplay(t)
+            if (d is ShutterDisplay.Fraction) assertTrue("t=$t → $d", d.denominator >= 2)
+            t += 0.0005
+        }
     }
 
     @Test

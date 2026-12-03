@@ -9,7 +9,7 @@ import kotlin.math.roundToInt
 /** 照度对应的物理参照。阈值和原型一致，另加一档「比月光还暗」，免得 0 lux 也写成「月光到烛光」。 */
 enum class LightReference { DARKER_THAN_MOONLIGHT, MOON_TO_CANDLE, DIM_CORRIDOR, INDOOR, OVERCAST, SUNLIGHT }
 
-/** 快门时间的显示形式：短于约 0.75 s 写成「1/N s」，否则写秒数。 */
+/** 快门时间的显示形式：短于 2/3 s 写成「1/N s」（N ≥ 2），否则写秒数。 */
 sealed interface ShutterDisplay {
     data class Fraction(val denominator: Int) : ShutterDisplay
     data class Seconds(val text: String) : ShutterDisplay
@@ -50,11 +50,18 @@ internal object LightMath {
     /** f/[APERTURE] 时的快门时间（秒）：t = N² / 2^EV。 */
     fun shutterSeconds(ev: Double): Double = APERTURE * APERTURE / 2.0.pow(ev)
 
+    /**
+     * 快门时间的显示形式。分数形式的分母至少是 2：短于 2/3 s 时 1/t 大于 1.5，四舍五入后 ≥ 2；
+     * 2/3 s 及以上一律写秒数，不会出现「1/1 s」。
+     */
     fun shutterDisplay(seconds: Double): ShutterDisplay = when {
         seconds >= 10 -> ShutterDisplay.Seconds(seconds.roundToInt().toString())
-        seconds >= 0.75 -> ShutterDisplay.Seconds(String.format(Locale.ROOT, "%.1f", seconds))
+        seconds >= FRACTION_MAX_SECONDS -> ShutterDisplay.Seconds(String.format(Locale.ROOT, "%.1f", seconds))
         else -> ShutterDisplay.Fraction((1 / seconds).roundToInt())
     }
+
+    /** 分数形式和秒数形式的分界。 */
+    const val FRACTION_MAX_SECONDS = 2.0 / 3.0
 
     /** EV 的文字：一位小数，负号用 U+2212。 */
     fun formatEv(ev: Double): String {
