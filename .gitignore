@@ -10,3 +10,7 @@ build/
 .cxx/
 *.apk
 *.aab
+
+# 本地设计参考（PRD、网页原型源码），不进仓库
+/.design-ref/
+/.claude/worktrees/
