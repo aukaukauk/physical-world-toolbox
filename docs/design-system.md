@@ -39,7 +39,7 @@ ToolboxDimens.ScreenPadding / SectionGap / GridGap / PanelPadding / MinTouchTarg
 | `barInactive` | `#B8C2CE` | 白卡片上未激活的柱子 |
 | `dimBackground` / `dimReading` / `dimHint` | 黑 / `#C9A227` / `#8A8F98` | 测光表压暗模式 |
 
-分类色是 `CategoryColor(container, onContainerSecondary)`，`content` 固定是 ink。工具页的主读数区用所属分类的 `container`；色块上的次要文字（物理参照、副标题、刻度数字）用 `onContainerSecondary`；在深色底上（说明卡）直接用 `container` 当强调色。框架里的分类枚举由调用方自己映射到这七个属性。
+分类色是 `CategoryColor(container, onContainerSecondary)`，`content` 固定是 ink。工具页的主读数区用所属分类的 `container`；色块上的次要文字（物理参照、副标题、刻度数字）用 `onContainerSecondary`；在深色底上（说明卡）直接用 `container` 当强调色。框架里的分类枚举通过 `ui/CategoryStyle.kt` 映射到这七个属性：用 `Category.color` 或 `DataSourceId.color` 取，不要自己写 `when`。
 
 | 分类 | container | onContainerSecondary |
 | --- | --- | --- |
@@ -138,10 +138,10 @@ val angle by animateFloatAsState(heading, ToolboxTheme.motion.readingFollow())
 | `BackButton` / `InfoButton` / `SearchButton(onClick, contentDescription)` | 顶栏的三种按钮 |
 | `ToolboxIcons.Back / Search / Info / Close` | 矢量图标，不依赖图标库 |
 | `SegmentedToggle(labels, selectedIndex, onSelect, modifier, disabledIndices)` | 工具 / 数据源、磁北 / 真北 |
-| `NumericText(text, modifier, style, color, textAlign, minFontSize, autoShrink)` | 单行读数，放不下自动缩小 |
+| `NumericText(text, modifier, style, color, textAlign, minFontSize, autoShrink)` | 单行读数，放不下自动缩小。只按宽度缩小：量文字时不受父布局的高度上限影响，放进固定高度的格子里也不会越缩越小 |
 | `HeroReading(value, unit, modifier, style = readingHero, color)` | 大读数 + 单位，基线对齐 |
 | `ReadingCard(label, value, modifier, dark, size, numeric, caption, onClick)` | 读数卡，白 / 深两种；`size` 是 `ReadingCardSize.Small/Medium/Large`（24/28/30） |
-| `ReadingCardRow(modifier, spacing) { … }` | 一排等宽等高的卡片（读数卡、分类色块都可以） |
+| `ReadingCardRow(modifier, spacing) { … }` | 一排等宽等高的卡片（读数卡、分类色块都可以）。高度按每格实际测量的最高值，不靠固有高度，所以格子里有 `FlowRow`、会换行的文字也不会被裁。水平仪、测光表、指南针以前用的绕路件 `EqualHeightCardRow` 已删除 |
 | `StatusChip(text, modifier, tone)` | 状态标签：`ChipTone.Ink`（深）、`Alert`（红）、`Track`（浅灰小号） |
 | `StatusChip(text, containerColor, contentColor, modifier)` | 自定颜色，颜色变化有过渡（水平仪反色） |
 | `InstrumentPanel(containerColor, modifier, contentPadding, verticalArrangement) { … }` | 分类色主读数区，圆角 36 |
@@ -151,11 +151,12 @@ val angle by animateFloatAsState(heading, ToolboxTheme.motion.readingFollow())
 | `ToolActionRow(primary, modifier, secondary)` | 工具页底部的主 + 次按钮行 |
 | `ToolTopBar(title, onBack, backContentDescription, modifier, onInfo, infoContentDescription, titleStyle, titleColor)` | 返回 / 标题 / 说明卡按钮 |
 | `ToolScaffold(title, onBack, backContentDescription, modifier, onInfo, infoContentDescription, bottomBar, overlay) { … }` | 工具页骨架：safe drawing 避让、20 留白、内容可滚动、底部操作行固定、`overlay` 放浮层 |
-| `InfoSheet(visible, onDismiss, accentColor, title, closeContentDescription, rows, modifier)` | 说明卡；`rows` 是四个 `InfoSheetRow(label, text)`，顺序 能测什么 / 范围 / 误差 / 何时失灵 |
+| `InfoSheet(visible, onDismiss, accentColor, title, closeContentDescription, rows, modifier)` | 说明卡；`rows` 是四个 `InfoSheetRow(label, text)`，顺序 能测什么 / 范围 / 误差 / 何时失灵。项目名一栏按最长的项目名定宽，不折行；窄屏大字下这一栏要超过三成宽度时，改成项目名在上、内容在下 |
 | `SectionLabel(text, modifier, live)` | 13 sp 小节标签，`live` 时前面有闪烁红点 |
 | `SectionTitle(text, modifier, tag)` | 15 sp 分栏标题 + 浅灰小标签 |
 | `LiveDot(modifier, color)` | 闪烁的实时红点 |
-| `CategoryTile(title, subtitle, color, onClick, modifier, wide) { glyph }` | 首页分类色块，`wide` 是横跨两列的矮色块 |
+| `CategoryTile(title, subtitle, color, onClick, modifier, wide) { glyph }` | 首页分类色块（方案 A：最低 92 dp），`wide` 是横跨两列的矮色块（68 dp） |
+| `PermissionPrompt(state, rationale, onAction, modifier, containerColor)`（`core/permission`） | 权限提示，占主读数区的位置；`containerColor` 传所属分类色，和主读数区一致 |
 | `PulseDotGlyph` / `EqualizerBarsGlyph` / `DriftingDotGlyph` / `SwayingAngleGlyph` / `CompassNeedleGlyph` / `SignalBarsGlyph` / `SpinningSquareGlyph` | 七个分类的循环小图形，依次对应 光与色 / 声音 / 运动 / 尺寸 / 位置 / 无线 / 设备。`EqualizerBarsGlyph(barCount = 5, barWidth = 8.dp, barGap = 5.dp, height = 52.dp)` 是分类页头部的大号版本 |
 
 ### 工具页的典型写法
