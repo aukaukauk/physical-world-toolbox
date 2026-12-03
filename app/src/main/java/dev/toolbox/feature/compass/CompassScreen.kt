@@ -53,6 +53,7 @@ import dev.toolbox.core.measure.HeadingMath
 import dev.toolbox.core.nav.AppNavigator
 import dev.toolbox.feature.level.EqualHeightCardRow
 import dev.toolbox.core.permission.AppPermission
+import dev.toolbox.core.permission.PermissionAction
 import dev.toolbox.core.permission.PermissionGate
 import dev.toolbox.core.permission.rememberPermissionGate
 import dev.toolbox.core.source.SensorAccuracy
@@ -90,6 +91,7 @@ fun CompassRoute(nav: AppNavigator) {
     val gate = rememberPermissionGate(AppPermission.LOCATION_APPROXIMATE)
     var awaitingPermission by remember { mutableStateOf(false) }
     val lifecycle = LocalLifecycleOwner.current.lifecycle
+    // 点「真北」后由这里做下一步（申请 / 去设置 / 去打开定位）并等结果
     LaunchedEffect(awaitingPermission) {
         if (!awaitingPermission) return@LaunchedEffect
         if (awaitPermissionOutcome(gate, lifecycle)) vm.useTrueNorth() else vm.onTrueNorthDeclined(gate.state)
@@ -104,10 +106,7 @@ fun CompassRoute(nav: AppNavigator) {
             when {
                 index == 0 -> vm.useMagneticNorth()
                 gate.state.isReady -> vm.useTrueNorth()
-                !awaitingPermission -> {
-                    awaitingPermission = true
-                    gate.performNextAction()
-                }
+                !awaitingPermission -> awaitingPermission = true
             }
         },
         onToggleHold = vm::toggleHold,
@@ -116,14 +115,28 @@ fun CompassRoute(nav: AppNavigator) {
 }
 
 /**
- * 等「申请定位权限 / 去设置 / 去打开定位」这一步有结果：返回最终是否可以用定位。
+ * 做「申请定位权限 / 去设置 / 去打开定位」这一步并等结果：返回最终是否可以用定位。
  *
- * 系统对话框和设置页都会让页面离开前台再回来，回来时权限闸门已重新检查过状态。
- * 系统不弹对话框就直接拒绝（永久拒绝）时页面不会离开前台，等一小会儿后按当时的状态算。
+ * - 申请：等权限闸门发出「本次申请结束」（系统返回申请结果），不按计时猜，系统对话框出来得多慢都行。
+ * - 去设置 / 去打开定位：没有申请结果可等，按页面离开再回到前台算；回来时闸门已重新检查过状态。
  */
-private suspend fun awaitPermissionOutcome(gate: PermissionGate, lifecycle: Lifecycle): Boolean {
+private suspend fun awaitPermissionOutcome(gate: PermissionGate, lifecycle: Lifecycle): Boolean =
+    when (gate.state.nextAction) {
+        PermissionAction.NONE -> gate.state.isReady
+        PermissionAction.REQUEST -> gate.requestAndAwait().isReady
+        PermissionAction.OPEN_APP_SETTINGS, PermissionAction.OPEN_LOCATION_SETTINGS -> {
+            gate.performNextAction()
+            awaitReturnFromSettings(gate, lifecycle)
+        }
+    }
+
+/**
+ * 打开系统设置页后，等用户回来再看能不能用定位。
+ * 打开设置页会让页面立刻离开前台；万一没离开（设置页没打开），等一会儿后按当时的状态算，免得按钮一直没反应。
+ */
+private suspend fun awaitReturnFromSettings(gate: PermissionGate, lifecycle: Lifecycle): Boolean {
     val ready = snapshotFlow { gate.state.isReady }
-    val firstEvent = withTimeoutOrNull(1_500) {
+    val firstEvent = withTimeoutOrNull(SETTINGS_LEAVE_TIMEOUT_MILLIS) {
         merge(
             ready.filter { it }.map { Outcome.READY },
             lifecycle.currentStateFlow.filter { !it.isAtLeast(Lifecycle.State.RESUMED) }.map { Outcome.LEFT },
@@ -140,6 +153,8 @@ private suspend fun awaitPermissionOutcome(gate: PermissionGate, lifecycle: Life
 }
 
 private enum class Outcome { READY, LEFT }
+
+private const val SETTINGS_LEAVE_TIMEOUT_MILLIS = 3_000L
 
 /**
  * 指南针页面，只收状态。
