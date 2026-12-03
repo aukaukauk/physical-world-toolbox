@@ -61,11 +61,12 @@ object DetailFormat {
 
     /**
      * 键值格里的硬件参数（量程、分辨率、功耗）：一般按 [SourceFormat.hardwareNumber] 写成普通小数；
-     * 特别小（< 10⁻⁴，例如旋转矢量的分辨率 5.96e−8）或特别大的用指数写法，大字号下也不会从数字中间折行。
+     * 特别小（< 10⁻⁴，例如旋转矢量的分辨率 5.96e−8）的用指数写法，大字号下也不会从数字中间折行。
+     * 大数照常写全（计步器量程「1000000000」，普通人读得懂），只有到 10¹⁰ 以上的异常值才用指数写法。
      */
     fun hardware(value: Float): String {
         val a = abs(value)
-        val extreme = value.isFinite() && a > 0f && (a < EXPONENT_BELOW || a >= EXPONENT_ABOVE)
+        val extreme = value.isFinite() && a > 0f && (a < EXPONENT_BELOW || a >= HARDWARE_EXPONENT_ABOVE)
         return if (extreme) scientific(value) else SourceFormat.hardwareNumber(value)
     }
 
@@ -121,6 +122,9 @@ object DetailFormat {
 
     /** 绝对值小于这个（且不是 0）就用指数写法。 */
     private const val EXPONENT_BELOW = 1e-4f
+
+    /** 硬件参数到这么大才用指数写法：计步器量程常见 10⁹，照常写全。 */
+    private const val HARDWARE_EXPONENT_ABOVE = 1e10f
 
     private const val MAX_AXIS_DECIMALS = 4
 }

@@ -103,6 +103,8 @@ class DetailFormatTest {
         assertEquals("40000", DetailFormat.hardware(40_000f))
         // 模拟器旋转矢量的分辨率：「0.0000000596」在大字号下会从数字中间折行
         assertEquals("5.96e−8", DetailFormat.hardware(5.96046e-8f))
+        // 计步器量程照常写全，异常大的才用指数写法
+        assertEquals("1000000000", DetailFormat.hardware(1e9f))
         assertEquals("1.00e30", DetailFormat.hardware(1e30f))
     }
 }
