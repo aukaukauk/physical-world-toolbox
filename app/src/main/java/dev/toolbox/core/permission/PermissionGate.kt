@@ -44,7 +44,8 @@ class PermissionGate internal constructor(
     private val context: Context,
     private val store: PermissionStore,
 ) {
-    var state: PermissionUiState by mutableStateOf(PermissionUiState(permission, PermissionStatus.NotRequested))
+    // 创建时同步算出真实状态：已授权时进入页面，第一帧就不会画出权限提示
+    var state: PermissionUiState by mutableStateOf(currentState())
         private set
 
     internal lateinit var launcher: ManagedActivityResultLauncher<Array<String>, Map<String, Boolean>>
@@ -94,6 +95,10 @@ class PermissionGate internal constructor(
     }
 
     internal fun refresh() {
+        state = currentState()
+    }
+
+    private fun currentState(): PermissionUiState {
         var record = store.read(permission)
         val status = PermissionLogic.resolve(permission, grants(), rationale(), record)
         // 用户在系统设置里授权过：旧的「永久拒绝」不再成立。以后再被收回时先试着弹对话框，
@@ -102,7 +107,7 @@ class PermissionGate internal constructor(
             record = record.copy(permanentlyDenied = false)
             store.write(permission, record)
         }
-        state = PermissionUiState(permission, status, locationEnabled = if (permission.isLocation) locationEnabled() else true)
+        return PermissionUiState(permission, status, locationEnabled = if (permission.isLocation) locationEnabled() else true)
     }
 
     private fun grants(): Map<String, Boolean> = permission.manifestPermissions.associateWith {
