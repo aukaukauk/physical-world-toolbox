@@ -36,6 +36,7 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.toolbox.ui.theme.ToolboxTheme
+import dev.toolbox.ui.theme.headingLineBreak
 
 /** 说明卡的一行：左边是项目名，右边是内容。 */
 @Immutable
@@ -117,7 +118,7 @@ private fun InfoSheetCard(
         ) {
             Text(
                 text = title,
-                style = typography.sheetTitle,
+                style = typography.sheetTitle.headingLineBreak(),
                 color = colors.onInk,
                 modifier = Modifier
                     .weight(1f)

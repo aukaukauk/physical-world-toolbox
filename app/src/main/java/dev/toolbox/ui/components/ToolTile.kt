@@ -26,6 +26,7 @@ import dev.toolbox.ui.theme.LocalToolboxMotion
 import dev.toolbox.ui.theme.ToolboxDimens
 import dev.toolbox.ui.theme.ToolboxMotion
 import dev.toolbox.ui.theme.ToolboxTheme
+import dev.toolbox.ui.theme.headingLineBreak
 
 /** 分类页工具卡的状态。和目录里的「实现了没有」「本机支持不支持」对应，由页面换算。 */
 enum class ToolTileStatus {
@@ -93,7 +94,7 @@ fun ToolTile(
             verticalArrangement = Arrangement.spacedBy(4.dp),
             itemVerticalAlignment = Alignment.CenterVertically,
         ) {
-            Text(name, style = typography.cardTitle, color = if (dark) colors.onInk else colors.ink)
+            Text(name, style = typography.cardTitle.headingLineBreak(), color = if (dark) colors.onInk else colors.ink)
             if (!available && statusLabel != null) StatusTag(statusLabel)
         }
         if (dark) {
@@ -105,7 +106,7 @@ fun ToolTile(
                 itemVerticalAlignment = Alignment.CenterVertically,
             ) {
                 if (requirement != null) Tag(requirement, compact = true)
-                if (blurb.isNotEmpty()) Text(blurb, style = typography.label, color = colors.inkSecondary)
+                if (blurb.isNotEmpty()) Text(blurb, style = typography.label.headingLineBreak(), color = colors.inkSecondary)
             }
         }
     }
@@ -116,7 +117,8 @@ fun ToolTile(
 private fun LiveLine(liveValue: () -> String, color: Color) {
     Text(
         text = stringResource(R.string.ui_live_suffix, liveValue()),
-        style = ToolboxTheme.typography.numericLabel.copy(fontSize = ToolboxTheme.typography.sectionLabel.fontSize),
+        // 窄屏大字时换行，各行长度平均：不会把「实时」拆成两行
+        style = ToolboxTheme.typography.numericLabel.copy(fontSize = ToolboxTheme.typography.sectionLabel.fontSize).headingLineBreak(),
         color = color,
     )
 }

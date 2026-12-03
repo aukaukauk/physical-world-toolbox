@@ -256,7 +256,7 @@ fun RecordRow(
     ) {
         Box(Modifier.size(44.dp).clip(ToolboxTheme.shapes.swatch).background(color))
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-            Text(title, style = typography.secondaryButton, color = colors.ink)
+            Text(title, style = typography.secondaryButton.headingLineBreak(), color = colors.ink)
             Text(subtitle, style = typography.label, color = colors.inkSecondary)
         }
         NumericText(duration, style = typography.readingInline, color = colors.ink, autoShrink = false)
@@ -284,7 +284,7 @@ fun RecordsHeader(
     ) {
         Text(
             summary,
-            style = ToolboxTheme.typography.sectionLabel,
+            style = ToolboxTheme.typography.sectionLabel.headingLineBreak(),
             color = ToolboxTheme.colors.inkSecondary,
             modifier = Modifier.semantics { heading() },
         )
@@ -329,7 +329,7 @@ fun EmptyState(
         }
         Text(
             title,
-            style = typography.cardTitle,
+            style = typography.cardTitle.headingLineBreak(),
             color = colors.ink,
             textAlign = TextAlign.Center,
             modifier = Modifier.semantics { heading() },

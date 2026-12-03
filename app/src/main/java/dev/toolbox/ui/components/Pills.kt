@@ -24,6 +24,7 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import dev.toolbox.ui.theme.ToolboxDimens
 import dev.toolbox.ui.theme.ToolboxTheme
+import dev.toolbox.ui.theme.headingLineBreak
 
 /**
  * 浅灰小标签（原型 `.h`）：11 / 700、track 底、全圆角，只显示不可点。
@@ -38,7 +39,7 @@ import dev.toolbox.ui.theme.ToolboxTheme
 fun Tag(text: String, modifier: Modifier = Modifier, compact: Boolean = false) {
     Text(
         text = text,
-        style = ToolboxTheme.typography.tag,
+        style = ToolboxTheme.typography.tag.headingLineBreak(),
         color = ToolboxTheme.colors.ink,
         modifier = modifier
             .clip(ToolboxTheme.shapes.pill)
@@ -55,7 +56,7 @@ fun Tag(text: String, modifier: Modifier = Modifier, compact: Boolean = false) {
 internal fun StatusTag(text: String, modifier: Modifier = Modifier) {
     Text(
         text = text,
-        style = ToolboxTheme.typography.tag,
+        style = ToolboxTheme.typography.tag.headingLineBreak(),
         color = ToolboxTheme.colors.ink,
         modifier = modifier
             .clip(ToolboxTheme.shapes.pill)
@@ -196,7 +197,7 @@ private fun PillBase(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             if (dotColor != null) Box(Modifier.size(8.dp).clip(CircleShape).background(dotColor))
-            Text(text, style = textStyle)
+            Text(text, style = textStyle.headingLineBreak())
             trailing?.invoke()
         }
     }
@@ -220,7 +221,7 @@ fun PillRow(
         itemVerticalAlignment = Alignment.CenterVertically,
     ) {
         if (label != null) {
-            Text(label, style = ToolboxTheme.typography.sectionLabel, color = ToolboxTheme.colors.inkSecondary)
+            Text(label, style = ToolboxTheme.typography.sectionLabel.headingLineBreak(), color = ToolboxTheme.colors.inkSecondary)
         }
         content()
     }
