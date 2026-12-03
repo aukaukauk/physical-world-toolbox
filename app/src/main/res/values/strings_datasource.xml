@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 数据源详情页。归 feature/datasource 的作者所有。 -->
+<resources>
+    <string name="datasource_magnitude">合成值：%1$s</string>
+    <string name="datasource_info_name">型号：%1$s</string>
+    <string name="datasource_info_vendor">厂商：%1$s</string>
+    <string name="datasource_info_range">量程：%1$s</string>
+    <string name="datasource_info_resolution">分辨率：%1$s</string>
+    <string name="datasource_used_by">用到它的工具</string>
+    <string name="datasource_microphone_rationale">麦克风数据源需要麦克风权限，进入本页才开始采集，离开即停止。</string>
+    <string name="datasource_microphone_frames">已授权。麦克风采集尚未实现，收到 %1$d 帧。</string>
+</resources>

@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 分类页。归 feature/category 的作者所有。 -->
+<resources>
+    <string name="category_tool_count">%1$d 个工具</string>
+    <string name="category_todo">待做</string>
+    <string name="category_unsupported">本机不支持</string>
+</resources>
