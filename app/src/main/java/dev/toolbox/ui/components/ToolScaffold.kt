@@ -4,6 +4,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
@@ -25,20 +26,28 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import dev.toolbox.ui.theme.ToolboxDimens
 import dev.toolbox.ui.theme.ToolboxTheme
+import dev.toolbox.ui.theme.headingLineBreak
 
 /**
  * 工具页顶栏：左边返回，中间标题，右边说明卡按钮「i」。
  * 没有说明卡（[onInfo] 为 null）时右边留出同样宽的空位，标题保持居中。
- * 标题太长（大字体）时换行，最多两行。
+ *
+ * 标题太长（大字体、厂商传感器的英文名）时换行，最多两行，各行长度平均。
+ * `xiaomi.sensor.aod.ambient_light…` 这种没有空格的名字在「.」「_」「/」后面断行，不在单词中间断开；
+ * 两行还放不下时去掉中间一段、换成「…」，开头和结尾留着（见 [TitleFit]）。读屏念完整的标题。
  *
  * @param titleStyle 默认 20 sp 粗体；分类页的面包屑「工具 / 声音」用 sectionLabel 配次要文字色。
  */
@@ -58,22 +67,93 @@ fun ToolTopBar(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         BackButton(onClick = onBack, contentDescription = backContentDescription)
-        Text(
-            text = title,
-            style = titleStyle,
-            color = titleColor,
-            textAlign = TextAlign.Center,
-            maxLines = 2,
+        BoxWithConstraints(
             modifier = Modifier
                 .weight(1f)
-                .padding(horizontal = 8.dp)
-                .semantics { heading() },
-        )
+                .padding(horizontal = 8.dp),
+            contentAlignment = Alignment.Center,
+        ) {
+            val style = titleStyle.headingLineBreak().copy(textAlign = TextAlign.Center)
+            val measurer = rememberTextMeasurer()
+            val width = constraints.maxWidth
+            val shown = remember(title, style, width, measurer) {
+                TitleFit.fit(title) { candidate ->
+                    !measurer.measure(
+                        text = candidate,
+                        style = style,
+                        maxLines = TitleFit.MAX_LINES,
+                        constraints = Constraints(maxWidth = width),
+                    ).hasVisualOverflow
+                }
+            }
+            Text(
+                text = shown,
+                style = style,
+                color = titleColor,
+                maxLines = TitleFit.MAX_LINES,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .semantics {
+                        heading()
+                        // 显示的是加了断行点或去掉中间一段的标题：读屏念原来的完整标题
+                        if (shown != title) contentDescription = title
+                    },
+            )
+        }
         if (onInfo != null) {
             InfoButton(onClick = onInfo, contentDescription = infoContentDescription.orEmpty())
         } else {
             Spacer(Modifier.size(ToolboxDimens.MinTouchTarget))
         }
+    }
+}
+
+/**
+ * [ToolTopBar] 标题的排法。纯函数，单元测试覆盖。
+ *
+ * 厂商传感器的名字常是 `xiaomi.sensor.aod.ambient_light_and_proximity_fusion` 这种一长串，中间没有空格，
+ * 系统只能在单词中间硬断。这里在「.」「_」「/」后面（后面跟着字母时）插入零宽空格，给断行一个合适的位置；
+ * 两行还放不下时，从中间去掉若干字符换成「…」，开头（厂商、类别）和结尾（Wakeup / Non-wakeup）都留着。
+ */
+internal object TitleFit {
+    const val MAX_LINES = 2
+    const val ELLIPSIS = "\u2026"
+    private const val ZERO_WIDTH_SPACE = '\u200B'
+
+    /** 在「.」「_」「/」后面、字母前面加一个零宽空格。中文标题、带空格的标题不受影响。 */
+    fun breakable(text: String): String = buildString(text.length + 8) {
+        text.forEachIndexed { i, ch ->
+            append(ch)
+            val next = text.getOrNull(i + 1)
+            if ((ch == '.' || ch == '_' || ch == '/') && next != null && next.isLetter()) append(ZERO_WIDTH_SPACE)
+        }
+    }
+
+    /**
+     * 放得下就是 [breakable] 后的整个标题；放不下时保留尽量多的字符，去掉的在中间。
+     *
+     * @param fits 这段文字在标题区里是否放得下（最多 [MAX_LINES] 行、不超宽）。
+     */
+    fun fit(title: String, fits: (String) -> Boolean): String {
+        val full = breakable(title)
+        if (fits(full)) return full
+        var lo = 0
+        var hi = title.length - 1
+        while (lo < hi) {
+            val mid = (lo + hi + 1) / 2
+            if (fits(middle(title, mid))) lo = mid else hi = mid - 1
+        }
+        return middle(title, lo)
+    }
+
+    /** 保留 [keep] 个字符：前面一半，后面一半，中间是「…」。不把一个字（代理对）拆成两半。 */
+    fun middle(title: String, keep: Int): String {
+        var head = keep - keep / 2
+        var tailStart = title.length - keep / 2
+        if (head in 1 until title.length && title[head - 1].isHighSurrogate()) head--
+        if (tailStart in 1 until title.length && title[tailStart].isLowSurrogate()) tailStart++
+        return breakable(title.substring(0, head).trimEnd()) + ELLIPSIS + breakable(title.substring(tailStart).trimStart())
     }
 }
 
@@ -145,6 +225,18 @@ fun ToolScaffold(
             if (bottomBar != null) bottomBar()
         }
         overlay()
+    }
+}
+
+@Preview(name = "顶栏 · 长标题", widthDp = 360, fontScale = 1.5f, backgroundColor = 0xFFF2F4F7, showBackground = true)
+@Composable
+private fun ToolTopBarLongTitlePreview() {
+    ToolboxTheme(reducedMotion = true) {
+        Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            ToolTopBar("xiaomi.sensor.aod.ambient_light_and_proximity_fusion Non-wakeup", {}, "返回", onInfo = {}, infoContentDescription = "说明")
+            ToolTopBar("qti.sensor.amd_lite", {}, "返回")
+            ToolTopBar("加速度计", {}, "返回", onInfo = {}, infoContentDescription = "说明")
+        }
     }
 }
 
