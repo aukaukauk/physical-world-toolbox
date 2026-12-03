@@ -132,6 +132,9 @@ fun SensorDetailScreen(
 /** 四元数的曲线：x、y、z 三条细线，w 是粗线。 */
 private val QUATERNION_LINES = listOf(0, 1, 2, 3)
 
+/** 通道版式的曲线：快照里只有选中的通道，是第 0 个分量。 */
+private val SELECTED_CHANNEL_LINE = listOf(0)
+
 /** 曲线上 X / Y / Z 三条细线的样子，分量格、右边的分量列表用同样的线样。 */
 private val axisLines: List<ChartLine>
     @Composable get() = listOf(ChartLines.x, ChartLines.y, ChartLines.z)
@@ -219,7 +222,8 @@ private fun HistoryChart(state: SensorDetailUiState, title: String, history: Flo
         }
         ChartKind.QUATERNION ->
             rememberHistoryBuffer(history, axes = QUATERNION_LINES) to axisLines + ChartLines.primary
-        ChartKind.CHANNEL -> rememberHistoryBuffer(history, axes = listOf(state.channel)) to listOf(ChartLines.primary)
+        // ViewModel 的快照只带选中的那一个通道（第 0 个分量），见 SensorDetailViewModel.history
+        ChartKind.CHANNEL -> rememberHistoryBuffer(history, axes = SELECTED_CHANNEL_LINE) to listOf(ChartLines.primary)
     }
     val channel = layout.channelMode
     val legend = legendText(
@@ -334,11 +338,15 @@ private fun previewState(
     return static.reduce(status, reading, waited, flags)
 }
 
-/** 预览用的 10 秒历史：[axes] 个分量，每 83 ms 一个点。 */
-private fun previewHistory(axes: Int, value: (i: Int, axis: Int) -> Float): Flow<HistorySnapshot> {
+/** 预览用的 10 秒历史：[axes] 个分量，每 83 ms 一个点。[select] 同 [RollingHistory.snapshot]（通道版式只带选中的通道）。 */
+private fun previewHistory(
+    axes: Int,
+    select: IntArray? = null,
+    value: (i: Int, axis: Int) -> Float,
+): Flow<HistorySnapshot> {
     val h = RollingHistory(axes)
     for (i in 0..120) h.add(i * 83_000_000L, FloatArray(axes) { a -> value(i, a) })
-    return MutableStateFlow(h.snapshot())
+    return MutableStateFlow(h.snapshot(select = select))
 }
 
 @Composable
@@ -462,7 +470,7 @@ private fun VendorPreview() = SensorPreview(
         flags = DetailFlags(selectedChannel = 18),
         rate = 12.5f,
     ),
-    previewHistory(40) { i, a -> a * 0.5f + sin(i * 0.15f + a) },
+    previewHistory(40, select = intArrayOf(18)) { i, a -> a * 0.5f + sin(i * 0.15f + a) },
     ChartSpan(7f, 11f),
 )
 

@@ -1,6 +1,5 @@
 package dev.toolbox.feature.compass
 
-import androidx.compose.animation.core.Animatable
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -73,7 +72,6 @@ import dev.toolbox.ui.components.StatusChip
 import dev.toolbox.ui.components.ToolActionRow
 import dev.toolbox.ui.components.ToolScaffold
 import dev.toolbox.ui.theme.ToolboxTheme
-import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
@@ -270,32 +268,21 @@ fun CompassScreen(
 }
 
 /**
- * 正方形仪表区：表盘在固定的指针下面转（读数跟随，90 ms 匀速，跨 0° / 360° 走近路），
- * 中间是方向角和八方位名称（按文字刷新频率更新）。
+ * 正方形仪表区：表盘在固定的指针下面转，中间是方向角和八方位名称。
+ *
+ * 表盘每帧直接转到最新的方向角，不再加跟随动画：读数本身已经是每帧一条（ViewModel 按帧合并），
+ * 再补 90 ms 的过渡只会让表盘落后于手。没有插值也就没有「走远路」的问题：359° 到 1° 是相邻两帧各画一次，
+ * 中间不经过 180°。方向角暂时没有（手机竖直）时停在最后一个角度。
  */
 @Composable
 private fun CompassStage(heading: Float?, dialHeading: () -> Float?) {
     val category = Category.POSITION.color
     val colors = ToolboxTheme.colors
     val typography = ToolboxTheme.typography
-    val motion = ToolboxTheme.motion
     val directions = stringArrayResource(R.array.compass_directions)
 
-    // 表盘角度用展开后的连续值做动画目标：359° → 1° 只转 2°
-    val angle = remember { Animatable(0f) }
-    var hasAngle by remember { mutableStateOf(false) }
-    val spec = remember(motion) { motion.readingFollow<Float>() }
-    LaunchedEffect(spec) {
-        snapshotFlow { dialHeading() }.collectLatest { h ->
-            if (h == null) return@collectLatest
-            if (!hasAngle) {
-                angle.snapTo(AngleMath.normalize(h))
-                hasAngle = true
-            } else {
-                angle.animateTo(AngleMath.unwrap(angle.targetValue, h), spec)
-            }
-        }
-    }
+    // 最后画过的角度；只在绘制阶段读写，不是状态，不引起重组
+    val lastAngle = remember { FloatArray(1) }
 
     val measurer = rememberTextMeasurer()
     val density = LocalDensity.current
@@ -319,7 +306,8 @@ private fun CompassStage(heading: Float?, dialHeading: () -> Float?) {
                 lineTo(c.x, 26f * s)
                 close()
             }
-            rotate(degrees = -angle.value, pivot = c) {
+            val angle = dialHeading()?.let { AngleMath.normalize(it) }?.also { lastAngle[0] = it } ?: lastAngle[0]
+            rotate(degrees = -angle, pivot = c) {
                 // 72 道刻度：每 5°，每 30° 一道长的，四个正方位最长
                 for (i in 0 until 72) {
                     val h = when {

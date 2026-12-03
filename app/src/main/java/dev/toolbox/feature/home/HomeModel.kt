@@ -176,18 +176,16 @@ data class HomeUiState(
 )
 
 /**
- * 首页的实时读数，已经降到每秒几次。和 [HomeUiState] 分开，读数变化时只有用到它的几小块重组。
- * 值为 null 表示还没有读数。
+ * 首页的实时读数，每帧最多更新一次。和 [HomeUiState] 分开，读数变化时只有用到它的几小块重组。
+ * 值为 null 表示还没有读数。迷你曲线不靠它的更新节奏，由页面按固定时间从这里取值。
  *
  * @property sources 「数据源」页签上半部分每个数据源的主读数（麦克风是 dBFS）。
- * @property sample 「数据源」页签每取样一次加一：读数没变也算一个新状态，迷你曲线照样添一个点、往前走。
  */
 data class HomeLive(
     val lux: Float? = null,
     val tiltDegrees: Float? = null,
     val headingDegrees: Float? = null,
     val sources: Map<DataSourceId, Float> = emptyMap(),
-    val sample: Long = 0,
 )
 
 /** 首页读数的文字格式。纯函数，单元测试覆盖。分类页的深色实时卡也用它，两处显示同样的数字。 */

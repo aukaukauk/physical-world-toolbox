@@ -6,6 +6,7 @@ import androidx.compose.runtime.remember
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
+import dev.toolbox.core.source.HISTORY_CAPACITY
 import dev.toolbox.core.source.HistorySnapshot
 import dev.toolbox.ui.components.TimeSeriesBuffer
 import kotlinx.coroutines.flow.Flow
@@ -15,8 +16,8 @@ import kotlinx.coroutines.flow.Flow
  * 组件本身只认 TimeSeriesBuffer，不依赖 core；和 CategoryStyle.kt 一样，两边只在 ui 根包这里相遇。
  */
 
-/** 缓冲默认存多少个点：10 秒窗口按 200 Hz 算要 2000 个，「变化时」的传感器补的点也装得下。 */
-private const val DEFAULT_CAPACITY = 4096
+/** 缓冲默认存多少个点：和滚动历史的容量一样（10 秒最多约 2000 个点，120 Hz 时约 1200 个，不随采样率涨）。 */
+private const val DEFAULT_CAPACITY = HISTORY_CAPACITY
 
 /** [lineSources] 里表示「这条线画合成值」。 */
 private const val MAGNITUDE = -1
@@ -29,8 +30,8 @@ private const val NONE = -2
  *
  * - 不带合成值（[withMagnitude] = false）：第 k 条线是第 k 个分量，快照有几个分量就填几条，
  *   缓冲的线数不够时多出来的分量丢掉，快照分量不够时其余的线是 NaN。
- * - 带合成值：前 min(分量数, 3) 条是各分量，下一条是合成值（[HistorySnapshot.magnitudeAt]，前三个分量），
- *   正好对上 `ChartLines.threeAxisWithMagnitude`。
+ * - 带合成值：前 min(分量数, 3) 条是各分量，下一条是合成值（[HistorySnapshot.magnitudeAt]，前三个分量，
+ *   在原始读数上算好的），正好对上 `ChartLines.threeAxisWithMagnitude`。
  *
  * 要任意挑几个分量（四元数的 w、厂商数组的第 i 个）时用带 `axes` 的重载。
  */
@@ -94,8 +95,8 @@ private fun TimeSeriesBuffer.fill(snapshot: HistorySnapshot, source: (line: Int)
  * ```
  *
  * @param lineCount 缓冲有几条线，线序见 [setFrom]。单分量的数据源传 `lineCount = 1, withMagnitude = false`。
- * @param capacity 缓冲最多存多少个点。快照约 30 Hz 发一次但里面是原始采样，10 秒窗口按 200 Hz 算要 2000 个；
- *   图表按像素抽稀，存多了不影响画的速度。迷你曲线只看最后 16 个点。
+ * @param capacity 缓冲最多存多少个点。快照每帧最多一份，里面是按格抽稀过的历史（每 10 ms 最多两个点），
+ *   10 秒最多约 2000 个（120 Hz 时约 1200 个），和采样率无关；默认和滚动历史的容量一样。迷你曲线只看最后 16 个点。
  */
 @Composable
 fun rememberHistoryBuffer(

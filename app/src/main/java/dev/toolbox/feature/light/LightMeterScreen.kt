@@ -6,7 +6,6 @@ import android.content.ContextWrapper
 import android.view.WindowManager
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.Animatable
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -29,13 +28,11 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -72,7 +69,6 @@ import dev.toolbox.ui.components.StatusChip
 import dev.toolbox.ui.components.ToolActionRow
 import dev.toolbox.ui.components.ToolScaffold
 import dev.toolbox.ui.theme.ToolboxTheme
-import kotlinx.coroutines.flow.collectLatest
 
 /** 测光表入口。签名固定，导航图直接调用。 */
 @Composable
@@ -211,28 +207,16 @@ fun LightMeterScreen(
     }
 }
 
-/** 1 到 100 k 的对数刻度条和游标。游标位置在绘制阶段读，跟随用读数短过渡（130 ms，不回弹）。 */
+/**
+ * 1 到 100 k 的对数刻度条和游标。游标位置在绘制阶段读，每帧直接画最新读数，不加过渡动画
+ * （读数已经按帧合并，再补 130 ms 的过渡只会让游标落后）。还没有读数时不画游标。
+ */
 @Composable
 private fun LogScale(liveLux: () -> Float?) {
     val colors = ToolboxTheme.colors
     val category = Category.LIGHT_COLOR.color
-    val motion = ToolboxTheme.motion
-    val position = remember { Animatable(0f) }
-    var seen by remember { mutableStateOf(false) }
-    val spec = remember(motion) { motion.readingSettle<Float>() }
-    LaunchedEffect(spec) {
-        snapshotFlow { liveLux() }.collectLatest { lux ->
-            if (lux == null) return@collectLatest
-            val target = LightMath.scalePosition(lux)
-            // 第一条读数直接就位，不从左端滑过来
-            if (!seen) {
-                position.snapTo(target)
-                seen = true
-            } else {
-                position.animateTo(target, spec)
-            }
-        }
-    }
+    // 最后画过的位置（0..1，NaN 表示还没有读数）；只在绘制阶段读写，不是状态
+    val lastPosition = remember { floatArrayOf(Float.NaN) }
     val description = stringResource(R.string.light_scale_description)
     Column(verticalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.padding(top = 4.dp)) {
         Canvas(
@@ -249,9 +233,10 @@ private fun LogScale(liveLux: () -> Float?) {
                 size = Size(size.width, track),
                 cornerRadius = CornerRadius(track / 2),
             )
-            if (seen) {
+            val position = liveLux()?.let { LightMath.scalePosition(it) }?.also { lastPosition[0] = it } ?: lastPosition[0]
+            if (!position.isNaN()) {
                 // 游标中心按位置落在整条宽度上，两端收进半个游标，免得伸出色块
-                val x = (position.value * size.width).coerceIn(r, size.width - r)
+                val x = (position * size.width).coerceIn(r, size.width - r)
                 drawCircle(colors.ink, radius = r, center = Offset(x, size.height / 2))
             }
         }

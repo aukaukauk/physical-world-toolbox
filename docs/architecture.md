@@ -134,8 +134,14 @@ fun LightMeterRoute(nav: AppNavigator) {
   和 `appViewModel` 一样从 `AppContainer` 取依赖，多一个 `SavedStateHandle`。不需要的页面照常用 `appViewModel`。
 - 用 `collectAsStateWithLifecycle()`，页面不在前台时停止收集。
 - 用 `stateInScreen(...)`（`WhileSubscribed(1 s)`），不要自己写 `SharingStarted.Eagerly`，否则离开页面后传感器不关。
-- 传感器每秒几十条读数。仪表的角度、位置在绘制阶段读（`Modifier.drawBehind { … }`、`graphicsLayer { … }`
-  里读 `State`），不要让整屏随每条读数重组。
+- 传感器按约 120 Hz 注册（`MAX_REFRESH_HZ`），硬件可能给得更快一些，几个传感器加起来更多；屏幕是 60–120 Hz。
+  界面统一**每帧刷新一次、最多 120 Hz**：在拼界面状态、换算、复制快照之前先用 `core/source/FramePacing.kt` 的
+  `perFrame()` 合并（上游照常逐条收，下游每帧最多算一次，最后一条一定发出），不要再写 `sample(200)` 这类固定间隔。
+  两次刷新至少隔 `MIN_FRAME_INTERVAL_NANOS`（7.5 ms）：120 Hz 屏幕每帧都刷新，144 Hz 屏幕隔一帧刷新一次。
+  要吃每一条读数的计算（低通、统计）放在 `perFrame()` 之前，并且 `flowOn(Dispatchers.Default)`，别在主线程上逐条跑。
+  读数不变时也要随时间变的值（时间加权平均）用 `frameTicks()`。
+- 仪表的角度、位置在绘制阶段读（`Modifier.drawBehind { … }`、`graphicsLayer { … }` 里读 `State`），
+  只重画不重组。读数已经每帧一条，不要再给它们加跟随动画（`readingFollow` 之类的过渡会让指针落后于手）。
 - 主题和组件从 `ui/` 来。
 
 ## 数据源
@@ -158,7 +164,11 @@ interface DataSource<out R : Reading> {
 - 传感器读数 `SensorReading`：`values`（原始数组拷贝）、`timestampNanos`、`accuracy`（系统报告的精度，
   指南针的校准状态用它）、`sampleRateHz`（最近 1 秒实测；「变了才报」的传感器读数不变时为 null）。
   硬件信息 `SensorHardwareInfo`：名称、厂商、量程、分辨率、功耗、最快间隔、上报方式。
-- 采样间隔统一是 `SENSOR_DELAY_GAME`（约 50 Hz，模拟器上可能更高）。
+- 采样间隔统一是 `SENSOR_PERIOD_MICROS`（8333 µs，约 120 Hz，和目标机型的屏幕一样）。最快间隔比这慢的传感器按自己的
+  最快间隔跑（模拟器上连续上报的传感器最快 100 Hz）；「变了才报」的传感器照旧变了才报，这个间隔只是上限。
+  硬件常按自己支持的档位取整，实际可能比请求的快一些（例如 200 Hz），界面每帧只取最新一条，不影响。
+  请求的间隔不短于 5 ms（200 Hz），所以不需要 `HIGH_SAMPLING_RATE_SENSORS` 权限。硬件信息里的 `requestedPeriodMicros` 是两者里较慢的那个，
+  注册时日志标签 `SensorSource` 打印 `periodUs=…`；数据源页显示的「实际采样率」是 `sampleRateHz` 的实测值。
 - 注册和注销（`registerListener` / `unregisterListener`）都排在同一个后台单线程上（`DataSources` 里的
   `Dispatchers.IO.limitedParallelism(1)`，传给 `SensorSource(registration = …)`）：系统的 `SensorManager` 注册、注销共用一把锁，
   首页一次订阅七八个传感器时，在主线程上并发注册会互相等锁（日志里的 `Long monitor contention`）。
@@ -227,7 +237,8 @@ source.status.collect { s -> /* Idle / Listening / Unavailable(TRIGGER_ONLY | NE
 ```kotlin
 class SensorChartViewModel(source: SensorSource) : ViewModel() {
     val history: StateFlow<HistorySnapshot> = source.readings
-        .historySnapshots(axes = 3)                        // 默认窗口 10 s，最多约 30 帧/秒发一次
+        .historySnapshots(axes = 3)                        // 默认窗口 10 s，每帧最多发一份快照
+        .flowOn(Dispatchers.Default)
         .stateInScreen(viewModelScope, HistorySnapshot.empty(3))
 }
 // 绘制阶段读：for (i in 0 until s.size) { x = s.xFraction(i); y = s.valueAt(i, axis) }，纵轴范围 s.range()
@@ -235,9 +246,16 @@ class SensorChartViewModel(source: SensorSource) : ViewModel() {
 
 - 放在 core/source、在 ViewModel 里持有：缓冲区不随重组丢失；只有页面在收集时才记录，离开页面就停（和数据源同一套规则）；
   几个页面不必各写一份裁剪逻辑。
-- `RollingHistory(axes, windowNanos, capacity)` 是每轴一个定长环形缓冲，按读数自带的时间戳裁剪，窗口起点之前多留一个点，曲线能画到左边缘。
-  `snapshot()` 返回不可变的 `HistorySnapshot`（`timeAt`、`valueAt`、`magnitudeAt`、`xFraction`、`range`），可以跨线程交给界面。
-- `historySnapshots` 节流但保证最后一条会发出；先发一个空快照。非有限值在数据源层已经丢掉了。
+- `RollingHistory(axes, windowNanos, capacity, bucketNanos)` 是定长环形缓冲，按读数自带的时间戳裁剪，窗口起点之前多留一个点，
+  曲线能画到左边缘。**按格抽稀**：窗口分成 `HISTORY_BUCKETS`（1000）格，一格 10 ms，同一格里第三条读数起只留各分量的
+  最低、最高两个点（合成值在原始读数上算好，也取最低、最高）。120 Hz 的传感器每格一两条，10 秒约 1200 个点原样保留；
+  硬件给到 200 Hz 也一条不少；再快才合成包络。所以 10 秒窗口最多约 2000 个点（`HISTORY_CAPACITY`），一定装得下整整 10 秒。
+  `snapshot()` 返回不可变的 `HistorySnapshot`（`timeAt`、`valueAt`、`magnitudeAt`、`xFraction`、`range`），可以跨线程交给界面；
+  `snapshot(select = intArrayOf(…))` 只复制挑出的分量（厂商私有传感器几十个通道、只画一个时用）。
+- `historySnapshots` 逐条写缓冲、**每帧最多复制一份快照**（`perFrame`），停下来时最后一条也一定发出；先发一个空快照。
+  120 Hz 时每帧复制约 1200 个点，三轴加合成值约 29 KB（上限约 2000 个点、48 KB）。非有限值在数据源层已经丢掉了。
+- 「变化时」的传感器读数不变时曲线也要往左滚：数据源页用 `holdLast()`（feature/datasource），超过 100 ms 没有新读数后每帧补一个
+  和上一条相同的点。
 - 界面这一侧用 `ui/HistoryCharts.kt` 的 `rememberHistoryBuffer(vm.history, …)` 把快照流接到 `TimeSeriesChart`：
   只在页面至少 `STARTED` 时收集，每份快照整段替换图表缓冲，只重画图表。三轴加合成值是默认；单分量传
   `lineCount = 1, withMagnitude = false`；分量多于三个（四元数、厂商私有的原始数组）用 `axes = listOf(…)` 按下标挑线。

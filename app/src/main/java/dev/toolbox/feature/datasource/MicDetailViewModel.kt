@@ -12,10 +12,10 @@ import dev.toolbox.core.source.audio.AudioFrame
 import dev.toolbox.core.source.audio.MicStatus
 import dev.toolbox.core.source.audio.MicrophoneSource
 import dev.toolbox.core.source.historySnapshots
+import dev.toolbox.core.source.perFrame
 import dev.toolbox.core.stateInScreen
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
-import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -28,15 +28,15 @@ import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onStart
-import kotlinx.coroutines.flow.sample
 import kotlinx.coroutines.flow.scan
 import kotlinx.coroutines.launch
 
 /**
  * 麦克风数据源页。和 v0.0.1 一样：权限到位（页面调 [setActive]）才订阅，打不开或中途断了说明原因、给「重试」，
- * 「音频源」写实际打开的那个。电平每帧算一次，文字降频到每秒 5 次；曲线是最近 10 秒的电平。
+ * 「音频源」写实际打开的那个。电平每个音频帧（20 ms）算一次，文字和曲线也跟着每个音频帧刷新（[perFrame]）；
+ * 曲线是最近 10 秒的电平。
  */
-@OptIn(ExperimentalCoroutinesApi::class, FlowPreview::class)
+@OptIn(ExperimentalCoroutinesApi::class)
 class MicDetailViewModel(
     private val microphone: MicrophoneSource?,
     catalog: ToolCatalog,
@@ -80,7 +80,8 @@ class MicDetailViewModel(
             } else {
                 microphone.readings
                     .scan<AudioFrame, MicLive?>(null) { prev, frame -> micLiveStep(prev, frame.samples, frame.timestampNanos) }
-                    .sample(DATASOURCE_REFRESH_MILLIS)
+                    // 音频每 20 ms 一帧，比屏幕帧慢，实际上每个音频帧都刷新；屏幕卡顿时只取最新的
+                    .perFrame()
                     .onStart { emit(null) }
             }
         }

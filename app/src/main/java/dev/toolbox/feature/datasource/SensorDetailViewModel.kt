@@ -12,10 +12,10 @@ import dev.toolbox.core.source.SensorReading
 import dev.toolbox.core.source.SensorSource
 import dev.toolbox.core.source.SensorStatus
 import dev.toolbox.core.source.historySnapshots
+import dev.toolbox.core.source.perFrame
 import dev.toolbox.core.stateInScreen
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
-import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
@@ -32,13 +32,9 @@ import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.onStart
-import kotlinx.coroutines.flow.sample
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
-
-/** 读数文字的刷新间隔：每秒 5 次，看得清又不至于整页频繁重组。 */
-internal const val DATASOURCE_REFRESH_MILLIS = 200L
 
 /** 注册后这么久还没有任何读数，就说明「已注册，等待读数变化」，不让读数区一直空着。 */
 internal const val WAITING_AFTER_MILLIS = 1_500L
@@ -46,18 +42,16 @@ internal const val WAITING_AFTER_MILLIS = 1_500L
 /** 「后续版本提供」显示多久。 */
 internal const val LATER_HINT_MILLIS = 2_000L
 
-/** 通道版式的历史容量：几十个通道时每个点要存几十个数，10 秒 × 50 Hz 再加补的点，1024 个够用。 */
-private const val CHANNEL_HISTORY_CAPACITY = 1024
-
 /**
  * 一个系统传感器的数据源页（除麦克风以外全部传感器，含厂商私有）。按键构造，一个页面一份。
  *
  * - 只取这一个传感器（`DataSources.sensor(key)`），只在页面收集时订阅（[stateInScreen]），
  *   离开页面一秒后、或者退到后台时注销。
  * - 曲线的滚动历史在这里（[history]），每个收集者一份缓冲，离开页面即释放。
- * - 读数文字降频到每秒 5 次；离开页面再回来时，先显示上一次看到的读数，新读数到了再换。
+ * - 读数文字每帧刷新一次（[perFrame]：读数比帧快时只取每帧最新的一条，页面状态每帧最多拼一次）；
+ *   离开页面再回来时，先显示上一次看到的读数，新读数到了再换。
  */
-@OptIn(ExperimentalCoroutinesApi::class, FlowPreview::class)
+@OptIn(ExperimentalCoroutinesApi::class)
 class SensorDetailViewModel(
     key: SourceKey,
     sources: DataSources,
@@ -101,7 +95,7 @@ class SensorDetailViewModel(
     private val flags = MutableStateFlow(DetailFlags())
     private var hintJob: Job? = null
 
-    /** 上一次看到的读数（降频后的），重新订阅时先拿它垫着。只在状态流的那一个协程里读写。 */
+    /** 上一次看到的读数（按帧取的），重新订阅时先拿它垫着。只在状态流的那一个协程里读写。 */
     @Volatile
     private var lastSeen: SensorReading? = null
 
@@ -109,7 +103,7 @@ class SensorDetailViewModel(
         flags.map { static.reduce(null, null, false, it) }
     } else {
         val live: Flow<SensorReading?> = source.readings
-            .sample(DATASOURCE_REFRESH_MILLIS)
+            .perFrame()
             .onEach { lastSeen = it }
             .map<SensorReading, SensorReading?> { it }
             .onStart { emit(lastSeen) }
@@ -121,15 +115,24 @@ class SensorDetailViewModel(
         .stateInScreen(viewModelScope, static.reduce(source?.status?.value, null, false, DetailFlags()))
 
     /**
-     * 「最近 10 秒」曲线的历史快照。通道版式保存全部通道（最多 [SensorLayouts.MAX_CHANNELS] 个），
-     * 切换通道时曲线立刻有 10 秒的数据；数组长度变了从头积累。读数不变时每 0.1 秒补一个点，曲线照样滚动（[holdLast]）。
+     * 「最近 10 秒」曲线的历史快照，每帧最多一份（[historySnapshots]）。读数停下来超过 0.1 秒后每帧补一个点，
+     * 曲线照样滚动（[holdLast]）。
+     *
+     * 通道版式的缓冲保存全部通道（最多 [SensorLayouts.MAX_CHANNELS] 个），切换通道时曲线立刻有 10 秒的数据；
+     * 数组长度变了从头积累。快照只复制选中的那一个通道（快照里是第 0 个分量），每帧不用把几十个通道都抄一遍。
      */
     val history: StateFlow<HistorySnapshot> = when {
         source == null -> MutableStateFlow(HistorySnapshot.empty(1)).asStateFlow()
         layout.channelMode -> source.readings
             .map { channelCount(it.values.size) }
             .distinctUntilChanged()
-            .flatMapLatest { n -> source.readings.holdLast().historySnapshots(n, capacity = CHANNEL_HISTORY_CAPACITY) }
+            .flatMapLatest { n ->
+                val picked = flags
+                    .map { effectiveChannel(it.selectedChannel, n) }
+                    .distinctUntilChanged()
+                    .map { intArrayOf(it) }
+                source.readings.holdLast().historySnapshots(n, select = picked)
+            }
             .flowOn(Dispatchers.Default)
             .stateInScreen(viewModelScope, HistorySnapshot.empty(1))
         else -> source.readings
@@ -143,7 +146,10 @@ class SensorDetailViewModel(
             .stateInScreen(viewModelScope, HistorySnapshot.empty(layout.chartAxes.coerceAtLeast(1)))
     }
 
-    /** 曲线的纵轴。取整到好读的刻度，数据小幅波动时不变，图表不跟着重组。 */
+    /**
+     * 曲线的纵轴。取整到好读的刻度，数据小幅波动时不变，图表不跟着重组。
+     * 通道版式的快照只有选中的那一个通道，[chartSpan] 会把通道号夹到 0。
+     */
     val span: StateFlow<ChartSpan?> = combine(
         history,
         flags.map { it.selectedChannel }.distinctUntilChanged(),

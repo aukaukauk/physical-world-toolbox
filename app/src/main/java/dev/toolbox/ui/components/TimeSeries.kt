@@ -17,8 +17,9 @@ import androidx.compose.runtime.setValue
  *
  * - 只在主线程写（`LaunchedEffect` 里收集 Flow 就是主线程）。
  * - 非有限值（NaN、无穷大）照样存，图表画到这里断开。
- * - 容量按「窗口时长 × 最高采样率」估：10 秒 × 50 Hz 用 600 足够；更高的采样率可以先抽稀再写入，
- *   图表本身每个像素列只画最高和最低两个点，点多不会画得更慢太多，但缓冲要装得下整个窗口。
+ * - 容量按「窗口时长 × 最高采样率」估：10 秒 × 50 Hz 用 600 足够；更高的采样率先抽稀再写入
+ *   （数据源页的滚动历史每 10 ms 最多留两个点，10 秒最多约 2000 个），缓冲要装得下整个窗口。
+ *   图表本身每个像素列只画最高和最低两个点。
  */
 @Stable
 class TimeSeriesBuffer(
@@ -87,22 +88,39 @@ class TimeSeriesBuffer(
     }
 
     /**
-     * 整段替换：丢掉现有采样，换成 [count] 个新采样（0 最旧），只触发一次重画。数据源那边每次给一整份快照时用
+     * 整段替换：丢掉现有采样，换成 [count] 个新采样（0 最旧），只触发一次重画。数据源那边每帧给一整份快照时用
      * （见 `ui/HistoryCharts.kt` 的 `setFrom(HistorySnapshot, …)`）。超过 [capacity] 时只留最新的。
+     *
+     * 内联：每帧要填上千个点、每点几条线，lambda 不内联的话每个值都要装箱一次。
      *
      * @param time 第 i 个采样的时间（毫秒）。
      * @param value 第 line 条线第 i 个采样的值，没有就给 NaN。
      */
-    fun replaceAll(count: Int, time: (index: Int) -> Long, value: (line: Int, index: Int) -> Float) {
+    inline fun replaceAll(count: Int, time: (index: Int) -> Long, value: (line: Int, index: Int) -> Float) {
         val skip = (count - capacity).coerceAtLeast(0)
         val n = count - skip
         for (k in 0 until n) {
-            times[k] = time(skip + k)
-            for (l in 0 until lineCount) values[l][k] = value(l, skip + k)
+            writeTime(k, time(skip + k))
+            for (l in 0 until lineCount) writeValue(l, k, value(l, skip + k))
         }
+        finishReplace(n)
+    }
+
+    @PublishedApi
+    internal fun writeTime(index: Int, timeMillis: Long) {
+        times[index] = timeMillis
+    }
+
+    @PublishedApi
+    internal fun writeValue(line: Int, index: Int, value: Float) {
+        values[line][index] = value
+    }
+
+    @PublishedApi
+    internal fun finishReplace(count: Int) {
         start = 0
-        size = n
-        isEmpty = n == 0
+        size = count
+        isEmpty = count == 0
         versionState++
     }
 
