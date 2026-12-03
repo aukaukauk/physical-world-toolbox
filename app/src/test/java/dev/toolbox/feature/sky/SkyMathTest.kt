@@ -1,0 +1,203 @@
+package dev.toolbox.feature.sky
+
+import dev.toolbox.core.source.gnss.Constellation
+import dev.toolbox.core.source.gnss.GnssSnapshot
+import dev.toolbox.core.source.gnss.Satellite
+import dev.toolbox.core.source.location.LocationFix
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class SkyMathTest {
+
+    private fun sat(
+        constellation: Constellation = Constellation.GPS,
+        svid: Int = 1,
+        cn0: Float = 30f,
+        el: Float = 45f,
+        az: Float = 0f,
+        used: Boolean = true,
+        type: Int = constellation.ordinal + 1,
+        carrier: Float? = null,
+        hasPosition: Boolean = true,
+    ) = Satellite(constellation, svid, cn0, el, az, used, carrier, type, hasPosition)
+
+    private fun assertPoint(expectedX: Float, expectedY: Float, actual: Pair<Float, Float>) {
+        assertEquals("x", expectedX, actual.first, 1e-4f)
+        assertEquals("y", expectedY, actual.second, 1e-4f)
+    }
+
+    @Test
+    fun zenithIsCenter() = assertPoint(0f, 0f, SkyMath.polar(123f, 90f))
+
+    @Test
+    fun northIsUpEastIsRight() {
+        assertPoint(0f, -1f, SkyMath.polar(0f, 0f))
+        assertPoint(1f, 0f, SkyMath.polar(90f, 0f))
+        assertPoint(0f, 1f, SkyMath.polar(180f, 0f))
+        assertPoint(-1f, 0f, SkyMath.polar(270f, 0f))
+        assertPoint(0f, -1f, SkyMath.polar(360f, 0f))
+    }
+
+    @Test
+    fun elevationMapsLinearlyToRadius() {
+        assertPoint(0f, 2f / 3f, SkyMath.polar(180f, 30f))
+        assertPoint(-1f / 3f, 0f, SkyMath.polar(270f, 60f))
+        // 东北 45°、仰角 45°：半径 0.5
+        val p = SkyMath.polar(45f, 45f)
+        assertEquals(0.5f, kotlin.math.hypot(p.first, p.second), 1e-4f)
+        assertEquals(0.3536f, p.first, 1e-3f)
+        assertEquals(-0.3536f, p.second, 1e-3f)
+    }
+
+    @Test
+    fun negativeElevationStaysOnHorizon() = assertPoint(0f, -1f, SkyMath.polar(0f, -5f))
+
+    @Test
+    fun ringRadii() {
+        assertEquals(1f, SkyMath.ringRadius(0f), 0f)
+        assertEquals(2f / 3f, SkyMath.ringRadius(30f), 1e-6f)
+        assertEquals(1f / 3f, SkyMath.ringRadius(60f), 1e-6f)
+    }
+
+    @Test
+    fun markerSizeFollowsPrototype() {
+        assertEquals(10f, SkyMath.markerDiameterDp(12f), 1e-4f)
+        assertEquals(10f, SkyMath.markerDiameterDp(5f), 1e-4f)
+        assertEquals(26f, SkyMath.markerDiameterDp(48f), 1e-4f)
+        assertEquals(26f, SkyMath.markerDiameterDp(60f), 1e-4f)
+        assertEquals(18f, SkyMath.markerDiameterDp(30f), 1e-4f)
+    }
+
+    @Test
+    fun barFraction() {
+        assertEquals(1f, SkyMath.cn0BarFraction(48f), 1e-4f)
+        assertEquals(0.5f, SkyMath.cn0BarFraction(28f), 1e-4f)
+        assertEquals(0.05f, SkyMath.cn0BarFraction(5f), 1e-4f)
+    }
+
+    @Test
+    fun visibleDropsSilentAndMergesFrequencies() {
+        val raw = listOf(
+            sat(svid = 5, cn0 = 32f, used = false, carrier = 1_575_420_000f),
+            sat(svid = 5, cn0 = 38f, used = true, carrier = 1_176_450_000f),
+            sat(svid = 7, cn0 = 0f),
+            sat(Constellation.BEIDOU, svid = 5, cn0 = 20f, used = false),
+        )
+        val visible = SkyMath.visibleSatellites(raw)
+        assertEquals(2, visible.size)
+        val gps5 = visible.single { it.constellation == Constellation.GPS }
+        assertEquals(38f, gps5.cn0DbHz, 0f)
+        assertTrue(gps5.usedInFix)
+        // 同一编号、不同星座是两颗星
+        assertTrue(visible.any { it.constellation == Constellation.BEIDOU && it.svid == 5 })
+    }
+
+    @Test
+    fun mergeKeepsPositionFromSignalThatHasIt() {
+        val raw = listOf(
+            sat(svid = 9, cn0 = 40f, el = 0f, az = 0f, hasPosition = false),
+            sat(svid = 9, cn0 = 25f, el = 50f, az = 120f, hasPosition = true),
+        )
+        val merged = SkyMath.visibleSatellites(raw).single()
+        assertEquals(40f, merged.cn0DbHz, 0f)
+        assertEquals(50f, merged.elevationDegrees, 0f)
+        assertEquals(120f, merged.azimuthDegrees, 0f)
+        assertTrue(merged.hasPosition)
+    }
+
+    @Test
+    fun sortedDescending() {
+        val sorted = SkyMath.sortedByCn0(listOf(sat(svid = 1, cn0 = 20f), sat(svid = 2, cn0 = 44f), sat(svid = 3, cn0 = 31f)))
+        assertEquals(listOf(2, 3, 1), sorted.map { it.svid })
+    }
+
+    @Test
+    fun countsInFixedOrderOnlyVisible() {
+        val sats = listOf(
+            sat(Constellation.GLONASS, 1),
+            sat(Constellation.GPS, 2),
+            sat(Constellation.OTHER, 3),
+            sat(Constellation.GPS, 4),
+            sat(Constellation.GLONASS, 5),
+            sat(Constellation.GPS, 6),
+        )
+        assertEquals(
+            listOf(Constellation.GPS to 3, Constellation.GLONASS to 2, Constellation.OTHER to 1),
+            SkyMath.constellationCounts(sats),
+        )
+        assertEquals(emptyList<Pair<Constellation, Int>>(), SkyMath.constellationCounts(emptyList()))
+    }
+
+    @Test
+    fun usedCount() {
+        assertEquals(2, SkyMath.usedCount(listOf(sat(svid = 1), sat(svid = 2, used = false), sat(svid = 3))))
+    }
+
+    @Test
+    fun fixFreshness() {
+        assertTrue(SkyMath.isFixFresh(fixNanos = 10_000_000_000L, snapshotNanos = 12_000_000_000L))
+        assertTrue(SkyMath.isFixFresh(fixNanos = 10_000_000_000L, snapshotNanos = 15_000_000_000L))
+        assertFalse(SkyMath.isFixFresh(fixNanos = 10_000_000_000L, snapshotNanos = 15_000_000_001L))
+    }
+
+    private fun fix(nanos: Long, accuracy: Float? = 4.5f) =
+        LocationFix(0.0, 0.0, null, accuracy, "gps", 0L, nanos)
+
+    @Test
+    fun stateBeforeAnything() {
+        val s = buildSkyState(null, null, recordHint = false)
+        assertFalse(s.received)
+        assertTrue(s.searching)
+        assertNull(s.accuracyMeters)
+        assertNull(s.strongestCn0)
+    }
+
+    @Test
+    fun stateWithSatellitesAndFreshFix() {
+        val snapshot = GnssSnapshot(
+            listOf(sat(svid = 1, cn0 = 41f), sat(svid = 2, cn0 = 22f, used = false), sat(Constellation.BEIDOU, 3, cn0 = 35f)),
+            timestampNanos = 20_000_000_000L,
+        )
+        val s = buildSkyState(snapshot, fix(19_000_000_000L), recordHint = true)
+        assertTrue(s.received)
+        assertFalse(s.searching)
+        assertEquals(3, s.visibleCount)
+        assertEquals(2, s.usedCount)
+        assertEquals(41f, s.strongestCn0!!, 0f)
+        assertEquals(listOf(41f, 35f, 22f), s.bars.map { it.cn0DbHz })
+        assertEquals(listOf(Constellation.GPS to 2, Constellation.BEIDOU to 1), s.legend)
+        assertEquals(4.5f, s.accuracyMeters!!, 0f)
+        assertTrue(s.recordHint)
+    }
+
+    @Test
+    fun staleFixHidesAccuracy() {
+        val snapshot = GnssSnapshot(listOf(sat()), timestampNanos = 60_000_000_000L)
+        assertNull(buildSkyState(snapshot, fix(10_000_000_000L), recordHint = false).accuracyMeters)
+    }
+
+    @Test
+    fun emptySnapshotIsReceivedButSearching() {
+        val s = buildSkyState(GnssSnapshot(emptyList(), 1L), null, recordHint = false)
+        assertTrue(s.received)
+        assertTrue(s.searching)
+        assertEquals(0, s.visibleCount)
+    }
+
+    @Test
+    fun sampleSkyIsRealistic() {
+        val s = sampleSkyState()
+        assertEquals(21, s.visibleCount)
+        assertEquals(5, s.legend.size)
+        assertTrue(s.usedCount in 5 until 21)
+    }
+
+    @Test
+    fun accuracyFormatting() {
+        assertEquals("3.2", formatAccuracy(3.21f))
+        assertEquals("12", formatAccuracy(12.4f))
+    }
+}

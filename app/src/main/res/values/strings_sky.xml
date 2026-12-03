@@ -2,6 +2,48 @@
 <!-- 卫星天空图。归 feature/sky 的作者所有。 -->
 <resources>
     <string name="sky_rationale">卫星天空图需要精确位置权限，系统才会提供每颗卫星的信息。只在这一页打开时使用，不在后台定位。</string>
-    <string name="sky_waiting">已授权，正在等待卫星定位…</string>
-    <string name="sky_fix">定位：%1$s, %2$s，精度 %3$s m</string>
+
+    <string name="sky_back">返回</string>
+    <string name="sky_show_info">查看说明卡</string>
+    <string name="sky_info_title">说明卡</string>
+    <string name="sky_close_info">关闭说明卡</string>
+
+    <string name="sky_plot_description">天空图：圆心是头顶，外圈是地平线，每个图形是一颗卫星。可见 %1$d 颗，参与定位 %2$d 颗</string>
+    <string name="sky_north">北</string>
+    <string name="sky_ring_60">60°</string>
+    <string name="sky_ring_30">30°</string>
+    <string name="sky_searching">正在搜索卫星…</string>
+    <plurals name="sky_no_position">
+        <item quantity="other">%1$d 颗卫星暂无方位</item>
+    </plurals>
+
+    <string name="sky_gps">GPS</string>
+    <string name="sky_beidou">北斗</string>
+    <string name="sky_galileo">Galileo</string>
+    <string name="sky_glonass">GLONASS</string>
+    <string name="sky_other">其他</string>
+
+    <string name="sky_used">参与定位</string>
+    <string name="sky_visible">可见</string>
+    <string name="sky_accuracy">水平精度 m</string>
+    <string name="sky_accuracy_value">±%1$s</string>
+
+    <string name="sky_cn0_title">信噪比 C/N0</string>
+    <string name="sky_cn0_caption">最强 %1$s dB-Hz · 浅色为未参与定位</string>
+    <string name="sky_cn0_empty">还没有收到卫星信号。到室外或窗边，等一会儿。</string>
+    <string name="sky_cn0_description">信噪比柱状图，%1$d 颗卫星，最强 %2$s dB-Hz</string>
+
+    <string name="sky_record">记录 RINEX</string>
+    <string name="sky_later_version">后续版本提供</string>
+    <string name="sky_raw">原始观测量</string>
+
+    <!-- 说明卡 -->
+    <string name="sky_info_what_label">能测什么</string>
+    <string name="sky_info_what">手机的卫星接收机此刻收到的卫星。圆心是头顶，外圈是地平线，两道内圈是仰角 60° 和 30°；北在上方，图不随手机转动。图形越大信号越强，半透明的没参与定位。圆是 GPS，方块是北斗，菱形是 Galileo，三角是 GLONASS，六边形是其他（QZSS、NavIC、SBAS）。</string>
+    <string name="sky_info_range_label">范围</string>
+    <string name="sky_info_range">可见：收到信号（C/N0 大于 0）的卫星，同一颗星的多个频点算一颗。C/N0 一般在 15–50 dB-Hz：35 以上信号良好，25 以下很弱。</string>
+    <string name="sky_info_error_label">误差</string>
+    <string name="sky_info_error">水平精度是系统给出的估计（68% 置信半径），不是实测误差，只在定位成功后显示。方位角和仰角由星历算出，误差很小。</string>
+    <string name="sky_info_fail_label">何时失灵</string>
+    <string name="sky_info_fail">室内、地下、车里信号很弱，可能一颗也收不到；高楼之间的反射会让精度变差。冷启动后第一次定位可能要 30 秒到几分钟。需要精确位置权限，系统定位开关也要打开。</string>
 </resources>
