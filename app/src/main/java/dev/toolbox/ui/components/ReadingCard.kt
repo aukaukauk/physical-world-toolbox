@@ -7,16 +7,20 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.layout.SubcomposeLayout
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import dev.toolbox.ui.theme.LocalReducedMotion
+import dev.toolbox.ui.theme.LocalToolboxMotion
 import dev.toolbox.ui.theme.ToolboxDimens
+import dev.toolbox.ui.theme.ToolboxMotion
 import dev.toolbox.ui.theme.ToolboxTheme
 
 /** 读数卡里数字的大小，对应原型里的三种用法。 */
@@ -95,6 +99,10 @@ fun ReadingCard(
 /**
  * 一排等宽等高的卡片，间距 10 dp。原型里的三格读数都是这样排的。
  * 子项不用加 weight 或 fillMaxHeight；每格的宽度是均分的，高度取最高的那格。
+ *
+ * 高度按每格 **实际测量** 的结果取最高值，不用固有高度：`FlowRow`、自动缩小的文字报的固有高度
+ * 会偏小，换行后的内容会被裁掉。做法是把内容组合两份，一份只用来量高度（不放置、不绘制，
+ * 里面的循环动画按「减少动态效果」处理，不白跑），一份按统一高度放置。
  */
 @Composable
 fun ReadingCardRow(
@@ -102,15 +110,15 @@ fun ReadingCardRow(
     spacing: Dp = ToolboxDimens.GridGap,
     content: @Composable () -> Unit,
 ) {
-    Layout(content = content, modifier = modifier) { measurables, constraints ->
-        if (measurables.isEmpty()) return@Layout layout(0, 0) {}
+    SubcomposeLayout(modifier) { constraints ->
         val gap = spacing.roundToPx()
         val totalWidth = if (constraints.hasBoundedWidth) constraints.maxWidth else constraints.minWidth
-        val cellWidth = ((totalWidth - gap * (measurables.size - 1)) / measurables.size).coerceAtLeast(0)
-        // 先问每格在这个宽度下需要多高，取最高的，再统一按这个高度测量
-        val height = measurables.maxOf { it.maxIntrinsicHeight(cellWidth) }
+        val probes = subcompose(RowSlot.Measure) { MeasureOnly(content) }
+        if (probes.isEmpty()) return@SubcomposeLayout layout(0, 0) {}
+        val cellWidth = ((totalWidth - gap * (probes.size - 1)) / probes.size).coerceAtLeast(0)
+        val height = probes.maxOf { it.measure(Constraints(minWidth = cellWidth, maxWidth = cellWidth)).height }
             .coerceIn(constraints.minHeight, if (constraints.hasBoundedHeight) constraints.maxHeight else Int.MAX_VALUE)
-        val placeables = measurables.map { it.measure(Constraints.fixed(cellWidth, height)) }
+        val placeables = subcompose(RowSlot.Place, content).map { it.measure(Constraints.fixed(cellWidth, height)) }
         layout(totalWidth, height) {
             var x = 0
             placeables.forEach {
@@ -119,6 +127,18 @@ fun ReadingCardRow(
             }
         }
     }
+}
+
+private enum class RowSlot { Measure, Place }
+
+/** 只用来量尺寸的那份内容：关掉动画，免得看不见的副本也在每帧跑。 */
+@Composable
+private fun MeasureOnly(content: @Composable () -> Unit) {
+    CompositionLocalProvider(
+        LocalReducedMotion provides true,
+        LocalToolboxMotion provides ToolboxMotion(reduced = true),
+        content = content,
+    )
 }
 
 @Preview(name = "读数卡", widthDp = 360, backgroundColor = 0xFFF2F4F7, showBackground = true)

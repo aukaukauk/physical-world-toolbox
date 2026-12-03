@@ -7,6 +7,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.layout
+import androidx.compose.ui.unit.Constraints
+import kotlin.math.min
 import kotlin.math.roundToInt
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.takeOrElse
@@ -72,20 +74,20 @@ fun NumericText(
  * 当前的 Compose / Android 组合下，比字体自带行距更小的 lineHeight 不生效
  * （Space Grotesk 自带约 1.27 em），所以在布局这一层收紧。基线跟着一起上移，基线对齐不受影响。
  * 字形超出的部分照常绘制，不裁切。
+ *
+ * 量文字时高度不设上限：自动缩小只该看宽度。如果把父布局的高度上限（例如 [ReadingCardRow] 给的固定高度，
+ * 正好是收紧后的高度）交给文字，自动缩小会按字体自带行距判断「放不下」而缩小，缩小后高度更小，
+ * 下一次布局给的上限也更小……一路缩到最小字号。
  */
 private fun Modifier.tightLine(lineHeight: TextUnit, resolvedSize: Array<TextUnit>): Modifier {
     if (!lineHeight.isEm) return this
     val factor = lineHeight.value
     return layout { measurable, constraints ->
-        val placeable = measurable.measure(constraints.copy(minHeight = 0))
+        val placeable = measurable.measure(constraints.copy(minHeight = 0, maxHeight = Constraints.Infinity))
         val size = resolvedSize[0]
         val target = if (size.isSp) (size.toPx() * factor).roundToInt() else placeable.height
-        if (target >= placeable.height) {
-            layout(placeable.width, placeable.height) { placeable.place(0, 0) }
-        } else {
-            val height = target.coerceIn(constraints.minHeight, constraints.maxHeight)
-            layout(placeable.width, height) { placeable.place(0, -(placeable.height - height) / 2) }
-        }
+        val height = min(target, placeable.height).coerceIn(constraints.minHeight, constraints.maxHeight)
+        layout(placeable.width, height) { placeable.place(0, -(placeable.height - height) / 2) }
     }
 }
 

@@ -56,7 +56,7 @@ import dev.toolbox.R
 import dev.toolbox.core.appViewModel
 import dev.toolbox.core.catalog.Category
 import dev.toolbox.core.nav.AppNavigator
-import dev.toolbox.feature.level.EqualHeightCardRow
+import dev.toolbox.ui.components.ReadingCardRow
 import dev.toolbox.ui.color
 import dev.toolbox.ui.components.HeroReading
 import dev.toolbox.ui.components.InfoSheet
@@ -202,7 +202,7 @@ fun LightMeterScreen(
             LogScale(liveLux = liveLux)
         }
         if (!state.available) return@ToolScaffold
-        EqualHeightCardRow {
+        ReadingCardRow {
             ReadingCard(stringResource(R.string.light_min), state.min?.let(LightMath::formatLux) ?: missing, size = ReadingCardSize.Small)
             ReadingCard(stringResource(R.string.light_avg), state.average?.let(LightMath::formatLux) ?: missing, size = ReadingCardSize.Small)
             ReadingCard(stringResource(R.string.light_max), state.max?.let(LightMath::formatLux) ?: missing, size = ReadingCardSize.Small)
