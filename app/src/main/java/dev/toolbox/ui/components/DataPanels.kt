@@ -9,7 +9,7 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.width
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
@@ -17,12 +17,15 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import dev.toolbox.ui.theme.ToolboxTheme
+import dev.toolbox.ui.theme.headingLineBreak
 import kotlin.math.sin
 
 /**
@@ -136,7 +139,7 @@ fun DataReadingPanel(
         itemVerticalAlignment = Alignment.Bottom,
     ) {
         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Text(label, style = ToolboxTheme.typography.label, color = ToolboxTheme.colors.inkSecondary)
+            Text(label, style = ToolboxTheme.typography.label.headingLineBreak(), color = ToolboxTheme.colors.inkSecondary)
             PanelValue(value, unit)
         }
         trailing?.invoke()
@@ -157,6 +160,9 @@ private fun PanelValue(value: () -> String, unit: String?) {
  * 多轴分量（数据源主读数区右边）：每行「线样 + 轴名」和右对齐的数值（16 / 700 等宽）。
  * 线样和 [TimeSeriesChart] 里对应的线一致，读者一眼对得上哪条线是哪个轴。
  *
+ * 各行的数值一栏一样宽：至少 56 dp，并且放得下出现过的最长的值（大字体下也是，按当前字号量）。
+ * 这个宽度只增不减，数值位数变化时各行的轴名不跟着左右跳。
+ *
  * @param values lambda，按 [labels] 的顺序返回已格式化的值（「+0.21」）；只重组这一块。
  */
 @Composable
@@ -167,6 +173,13 @@ fun AxisValues(
     modifier: Modifier = Modifier,
 ) {
     val v = values()
+    val style = ToolboxTheme.typography.readingInline
+    val density = LocalDensity.current
+    val measurer = rememberTextMeasurer()
+    // 见过的最长的值有多宽（像素）。字号或屏幕密度变了重新量
+    val widest = remember(style, density) { IntArray(1) }
+    widest[0] = axisValueWidth(widest[0], v.map { measurer.measure(it, style, maxLines = 1, softWrap = false).size.width })
+    val valueWidth = with(density) { maxOf(56.dp, widest[0].toDp()) }
     Column(modifier, verticalArrangement = Arrangement.spacedBy(6.dp), horizontalAlignment = Alignment.End) {
         labels.forEachIndexed { i, label ->
             Row(
@@ -177,15 +190,18 @@ fun AxisValues(
                 ChartLegend(label, line = lines.getOrNull(i))
                 NumericText(
                     v.getOrElse(i) { "" },
-                    style = ToolboxTheme.typography.readingInline,
+                    style = style,
                     textAlign = TextAlign.End,
                     autoShrink = false,
-                    modifier = Modifier.widthIn(min = 56.dp),
+                    modifier = Modifier.width(valueWidth),
                 )
             }
         }
     }
 }
+
+/** [AxisValues] 数值一栏的宽度：之前的宽度和这次各个值的宽度取最大，只增不减。 */
+internal fun axisValueWidth(previous: Int, valueWidths: List<Int>): Int = maxOf(previous, valueWidths.maxOrNull() ?: 0)
 
 /**
  * 「最近 10 秒」这种带标题的白卡片：圆角 28、内边距 16、块间距 10，标题 15 / 800，右边放图例。
@@ -214,7 +230,7 @@ fun ChartCard(
         ) {
             Text(
                 title,
-                style = ToolboxTheme.typography.secondaryButton,
+                style = ToolboxTheme.typography.secondaryButton.headingLineBreak(),
                 color = ToolboxTheme.colors.ink,
                 modifier = Modifier.semantics { heading() },
             )

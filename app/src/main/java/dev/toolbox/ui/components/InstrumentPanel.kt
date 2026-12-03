@@ -81,6 +81,9 @@ fun InstrumentStage(
  * 主读数：大号数字加单位，两者按基线对齐，间距 8。
  * 数字放不下时自动缩小，单位保持原大小。
  *
+ * 角度的度、分、秒（「°」「′」「″」，见 [ReadingUnits.attachesToNumber]）不是这样的单位：它们紧贴数字，
+ * 和数字同一个字号写在一起（「12.3°」，和表盘上的「247°」一样），不留间距。「°C」「m/s²」「lux」照常带间距。
+ *
  * @param value 已格式化好的读数，例如「318」「46.2」。
  * @param unit 单位，例如「lux」「dB」；为 null 时只显示数字。
  * @param style 数字的样式，默认 104 sp；指南针表盘用 [dev.toolbox.ui.theme.ToolboxTypography.readingDial]。
@@ -95,16 +98,17 @@ fun HeroReading(
     unitStyle: TextStyle = ToolboxTheme.typography.unitLarge,
 ) {
     val resolved = color.takeOrElse { ToolboxTheme.colors.ink }
+    val attached = unit != null && ReadingUnits.attachesToNumber(unit)
     Row(modifier = modifier) {
         NumericText(
-            text = value,
+            text = if (attached) value + unit else value,
             style = style,
             color = resolved,
             modifier = Modifier
                 .weight(1f, fill = false)
                 .alignByBaseline(),
         )
-        if (unit != null) {
+        if (unit != null && !attached) {
             Spacer(Modifier.width(8.dp))
             Text(
                 text = unit,
@@ -115,6 +119,14 @@ fun HeroReading(
             )
         }
     }
+}
+
+/** 读数后面的单位怎么排。纯函数，单元测试覆盖。 */
+internal object ReadingUnits {
+    private val ATTACHED = setOf("°", "′", "″")
+
+    /** 紧贴数字、中间不留空的单位：角度的度、分、秒。温度「°C」不在内，数字和它之间照常留空。 */
+    fun attachesToNumber(unit: String): Boolean = unit.trim() in ATTACHED
 }
 
 @Preview(name = "主读数区", widthDp = 360, backgroundColor = 0xFFF2F4F7, showBackground = true)
@@ -129,6 +141,10 @@ private fun InstrumentPanelPreview() {
                     Text("≈ 安静的办公室", style = ToolboxTheme.typography.sectionLabel, color = sound.onContainerSecondary)
                 }
                 HeroReading("46.2", "dB")
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(24.dp)) {
+                HeroReading("12.3", "°", style = ToolboxTheme.typography.readingLarge, unitStyle = ToolboxTheme.typography.unitMedium)
+                HeroReading("9.81", "m/s²", style = ToolboxTheme.typography.readingLarge, unitStyle = ToolboxTheme.typography.unitMedium)
             }
             InstrumentStage(ToolboxTheme.categories.position.container, Modifier.width(200.dp)) {
                 HeroReading("247°", null, style = ToolboxTheme.typography.readingDial)
