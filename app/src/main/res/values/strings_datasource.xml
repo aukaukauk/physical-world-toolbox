@@ -1,12 +1,40 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- 数据源详情页。归 feature/datasource 的作者所有。 -->
 <resources>
-    <string name="datasource_magnitude">合成值：%1$s</string>
-    <string name="datasource_info_name">型号：%1$s</string>
-    <string name="datasource_info_vendor">厂商：%1$s</string>
-    <string name="datasource_info_range">量程：%1$s</string>
-    <string name="datasource_info_resolution">分辨率：%1$s</string>
+    <string name="datasource_absent">本机没有这个数据源</string>
+    <string name="datasource_raw_chip">原始读数 · 不做解读</string>
+
+    <!-- 主读数区 -->
+    <string name="datasource_magnitude">合成值</string>
+    <string name="datasource_value">读数</string>
+    <string name="datasource_axis_x">X 轴</string>
+    <string name="datasource_axis_y">Y 轴</string>
+    <string name="datasource_axis_z">Z 轴</string>
+    <string name="datasource_proximity_near">近</string>
+    <string name="datasource_proximity_far">远</string>
+
+    <!-- 麦克风 -->
+    <string name="datasource_microphone_rationale">麦克风数据源需要麦克风权限。进入本页才开始采集，离开即停止，不录音。</string>
+    <string name="datasource_level">电平</string>
+    <string name="datasource_waveform">波形 · 最近 0.1 秒</string>
+    <string name="datasource_microphone_waiting">正在等待麦克风数据</string>
+    <string name="datasource_audio_sample_rate">采样率</string>
+
+    <!-- 读数卡 -->
+    <string name="datasource_sample_rate">实测采样率</string>
+    <string name="datasource_hz">Hz</string>
+    <string name="datasource_on_change">变化时才上报</string>
+    <string name="datasource_accuracy">精度</string>
+
+    <!-- 硬件信息 -->
+    <string name="datasource_hardware">硬件信息</string>
+    <string name="datasource_info_name">型号</string>
+    <string name="datasource_info_vendor">厂商</string>
+    <string name="datasource_info_range">量程</string>
+    <string name="datasource_info_resolution">分辨率</string>
+    <string name="datasource_info_audio_source">音源</string>
+
+    <!-- 用到它的工具 -->
     <string name="datasource_used_by">用到它的工具</string>
-    <string name="datasource_microphone_rationale">麦克风数据源需要麦克风权限，进入本页才开始采集，离开即停止。</string>
-    <string name="datasource_microphone_frames">已授权。麦克风采集尚未实现，收到 %1$d 帧。</string>
+    <string name="datasource_used_by_none">还没有工具用到它，读数只在数据层显示</string>
 </resources>
