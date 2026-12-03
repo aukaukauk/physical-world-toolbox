@@ -4,6 +4,7 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
@@ -40,6 +41,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.heading
@@ -163,12 +165,14 @@ fun HomeScreen(
         bottom = insets.calculateBottomPadding() + ToolboxDimens.ScreenPadding + ToolboxDimens.BottomNavClearance,
     )
     val missing = stringResource(R.string.value_missing)
+    val fontScale = LocalDensity.current.fontScale
 
-    Box(
+    BoxWithConstraints(
         Modifier
             .fillMaxSize()
             .background(ToolboxTheme.colors.background),
     ) {
+        val showSparklines = HomeSourcesLayout.sparklinesFit(maxWidth.value, fontScale)
         LazyColumn(
             state = listStates[tab.ordinal],
             modifier = Modifier
@@ -194,7 +198,7 @@ fun HomeScreen(
             }
             when (tab) {
                 HomeTab.TOOLS -> toolsTab(state, live, onTool, onCategory)
-                HomeTab.SOURCES -> sourcesTab(state, live, sparklines, missing, onSource)
+                HomeTab.SOURCES -> sourcesTab(state, live, sparklines.takeIf { showSparklines }, missing, onSource)
                 HomeTab.RECORDS -> recordsTab()
             }
         }
@@ -333,7 +337,8 @@ private fun HomeCategoryTile(
 private fun LazyListScope.sourcesTab(
     state: HomeUiState,
     live: () -> HomeLive,
-    sparklines: Map<DataSourceId, TimeSeriesBuffer>,
+    // 为 null 时这一屏放不下迷你曲线（见 HomeSourcesLayout），各行不画曲线
+    sparklines: Map<DataSourceId, TimeSeriesBuffer>?,
     missing: String,
     onSource: (SourceKey) -> Unit,
 ) {
@@ -355,7 +360,7 @@ private fun LazyListScope.sourcesTab(
                 onClick = { onSource(id.key) },
                 modifier = modifier,
                 icon = id.icon,
-                sparkline = { sparklines[id]?.let { Sparkline(it) } },
+                sparkline = sparklines?.get(id)?.let { buffer -> { Sparkline(buffer) } },
             )
         } else {
             PendingSourceRow(row.source, modifier)

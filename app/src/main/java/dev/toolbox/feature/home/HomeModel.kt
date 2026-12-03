@@ -146,6 +146,23 @@ data class SensorListUi(
     }
 }
 
+/** 「数据源」页签的排版判断。纯函数，单元测试覆盖。 */
+object HomeSourcesLayout {
+
+    /** 一行里不随字号变的部分（dp）：两侧留白 40、行内边距 32、图标 28、三处间距 30、曲线 64、单位栏 44、读数和单位的间距 6。 */
+    private const val FIXED_DP = 244f
+
+    /** 随字号放大的部分（dp，字号倍数为 1 时）：四个字的名称约 59，「1005.0」这样的读数约 59。 */
+    private const val SCALED_DP = 118f
+
+    /**
+     * 这么宽的屏幕、这个字号下，数据源行里还放不放得下迷你曲线。放不下时不画曲线，
+     * 名称和读数照常显示：窄屏大字时曲线会把名称挤成一字一行（`DataSourceRow` 的名称一栏是剩下的宽度）。
+     */
+    fun sparklinesFit(screenWidthDp: Float, fontScale: Float): Boolean =
+        screenWidthDp >= FIXED_DP + SCALED_DP * fontScale
+}
+
 /** 全部传感器列表里「类型」一栏写什么。 */
 sealed interface SensorTypeText {
     /** 标准类型：中文名。 */
