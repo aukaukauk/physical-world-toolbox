@@ -77,28 +77,37 @@ import kotlin.math.sin
 /**
  * 设计系统的组件展示页（只在 debug 包里）。把所有颜色、字体、形状、动效和组件摆在一页上，
  * 用来在真机 / 模拟器上和网页原型逐项对照。文字直接写在这里，不进 strings.xml。
+ *
+ * 走查时可以直接打开某一页：`adb shell am start -n dev.toolbox/.gallery.GalleryActivity --ei screen 4`
+ * （4 = 只有 v2 组件那几节，不用从头滚到底）。编号见 [GalleryApp]。
  */
 class GalleryActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
-        setContent { GalleryApp() }
+        val start = intent.getIntExtra(EXTRA_SCREEN, 0)
+        setContent { GalleryApp(start) }
+    }
+
+    companion object {
+        const val EXTRA_SCREEN = "screen"
     }
 }
 
 @Composable
-private fun GalleryApp() {
+private fun GalleryApp(start: Int = 0) {
     val system = rememberSystemReducedMotion()
     // 0 = 跟随系统，1 = 强制关闭动画
     var motionMode by remember { mutableIntStateOf(0) }
-    // 0 = 组件页，1 = v0.0.1 示例工具页，2 = v2 示例工具页，3 = v2 示例首页
-    var screen by remember { mutableIntStateOf(0) }
+    // 0 = 组件页，1 = v0.0.1 示例工具页，2 = v2 示例工具页，3 = v2 示例首页，4 = 只看 v2 组件
+    var screen by remember { mutableIntStateOf(start) }
     ToolboxTheme(reducedMotion = system || motionMode == 1) {
         if (screen != 0) BackHandler { screen = 0 }
         when (screen) {
             1 -> DemoToolScreen(onBack = { screen = 0 })
             2 -> DemoExposureScreen(onBack = { screen = 0 })
             3 -> DemoHomeScreen()
+            4 -> V2SectionsScreen()
             else -> GalleryScreen(
                 systemReduced = system,
                 motionMode = motionMode,
@@ -108,6 +117,23 @@ private fun GalleryApp() {
                 onOpenHome = { screen = 3 },
             )
         }
+    }
+}
+
+/** 组件页里 v2 的那几节单独成页。 */
+@Composable
+private fun V2SectionsScreen() {
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(ToolboxTheme.colors.background)
+            .windowInsetsPadding(WindowInsets.safeDrawing)
+            .verticalScroll(rememberScrollState())
+            .padding(ToolboxDimens.ScreenPadding),
+        verticalArrangement = Arrangement.spacedBy(ToolboxDimens.HomeSectionGap),
+    ) {
+        V2Sections()
+        Spacer(Modifier.height(24.dp))
     }
 }
 

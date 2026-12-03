@@ -87,6 +87,7 @@ import dev.toolbox.ui.components.ToolPill
 import dev.toolbox.ui.components.ToolScaffold
 import dev.toolbox.ui.components.ToolTile
 import dev.toolbox.ui.components.ToolTileStatus
+import dev.toolbox.ui.components.ToolTopBar
 import dev.toolbox.ui.components.ToolboxIcons
 import dev.toolbox.ui.components.ViewfinderOverlay
 import dev.toolbox.ui.theme.ToolboxDimens
@@ -287,6 +288,23 @@ internal fun V2Sections() {
                 KeyValue("实际采样率", "200 Hz"), KeyValue("功耗", "0.17 mA"), KeyValue("类型", "硬件传感器"),
             ),
         )
+        // 长的值（型号、厂商）独占一行；角度单位紧贴数字；数值一栏放得下最长的值
+        KeyValueGrid(
+            listOf(
+                KeyValue("型号", "xiaomi.sensor.aod.ambient_light_and_proximity_fusion Non-wakeup", wide = true),
+                KeyValue("厂商", "The Android Open Source Project", wide = true),
+                KeyValue("量程", "360°"), KeyValue("分辨率", "0.1°"), KeyValue("类型", "厂商私有"),
+            ),
+        )
+        DataReadingPanel("方位", { "247.5" }, "°") {
+            AxisValues(listOf("X", "Y", "Z"), ChartLines.threeAxisWithMagnitude, { listOf("+247.5", "−12.25", "+0.5") })
+        }
+        ToolTopBar("xiaomi.sensor.aod.ambient_light_and_proximity_fusion Non-wakeup", {}, "返回", onInfo = {}, infoContentDescription = "说明")
+        ReadingCardRow {
+            ReadingCard("RGB", "94 107 140", size = ReadingCardSize.Compact)
+            ReadingCard("HSL", "222 19 46", size = ReadingCardSize.Compact)
+            ReadingCard("亮度", "42%", size = ReadingCardSize.Compact)
+        }
     }
 
     Section("说明条") {
