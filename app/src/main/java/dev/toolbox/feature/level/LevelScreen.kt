@@ -47,7 +47,7 @@ import dev.toolbox.ui.components.InfoSheetRow
 import dev.toolbox.ui.components.InstrumentStage
 import dev.toolbox.ui.components.PrimaryActionButton
 import dev.toolbox.ui.components.ReadingCard
-
+import dev.toolbox.ui.components.ReadingCardRow
 import dev.toolbox.ui.components.ReadingCardSize
 import dev.toolbox.ui.components.SecondaryActionButton
 import dev.toolbox.ui.components.StatusChip
@@ -136,7 +136,7 @@ fun LevelScreen(
         LevelStage(state = state, bubble = bubble)
         val tilt = state.tilt?.takeUnless { state.tooSteep }
         val missing = stringResource(R.string.value_missing)
-        EqualHeightCardRow {
+        ReadingCardRow {
             ReadingCard(
                 label = stringResource(R.string.level_tilt),
                 value = tilt?.let { LevelMath.formatMagnitude(it.total) } ?: missing,

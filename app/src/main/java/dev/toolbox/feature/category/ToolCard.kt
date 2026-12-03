@@ -102,8 +102,8 @@ fun ToolCardGrid(
 
 /**
  * 等宽等高的一行，高度取各格 **实际测量** 的最高值。
- * 不用 [dev.toolbox.ui.components.ReadingCardRow]：它靠固有高度，卡片里的 FlowRow 报的固有高度偏小，
- * 换行后的说明会被裁掉。这里先按宽度量一遍真实高度，再按统一高度放置。
+ * 和 [dev.toolbox.ui.components.ReadingCardRow] 一样先按宽度量一遍真实高度，再按统一高度放置；
+ * 不直接用它，是因为这里的格宽按固定列数算，单数张卡片时最后一格要留空。
  *
  * @param columns 一行的格数；子项少于格数时右边留空（单数张卡片的最后一行）。
  */

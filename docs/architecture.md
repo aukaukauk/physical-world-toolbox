@@ -11,6 +11,11 @@ dev.toolbox
 ├── core/
 │   ├── AppContainer.kt      手写依赖容器：hardware、sources、catalog、foreground
 │   ├── ViewModelSupport.kt  appViewModel { … }、stateInScreen(…)
+│   ├── measure/             共用的姿态 / 角度计算（纯函数，有单元测试）
+│   │   ├── TiltMath.kt        重力 → 倾角（左右、前后、总倾角），首页和水平仪共用
+│   │   ├── HeadingMath.kt     旋转向量或加速度计 + 磁力计 → 磁北方向角、八方位，首页和指南针共用
+│   │   ├── AngleMath.kt       角度归一化、跨 0° / 360° 的最短差和插值
+│   │   └── LowPass.kt         按时间常数的一阶低通
 │   ├── catalog/             工具目录（纯数据，无界面类型）
 │   │   ├── Category.kt        七个分类 + Direction（测 / 发）
 │   │   ├── Hardware.kt        硬件枚举 + HardwareRequirement（anyOf）
@@ -25,14 +30,13 @@ dev.toolbox
 │   │   ├── ForegroundTracker.kt
 │   │   ├── SampleRateMeter.kt / SensorMath.kt
 │   │   ├── location/LocationSource.kt   一次性大致位置 + 持续卫星定位
-│   │   ├── audio/MicrophoneSource.kt    占位，声级计作者实现
-│   │   └── gnss/GnssStatusSource.kt     占位，天空图作者实现
-│   ├── permission/          权限：AppPermission、PermissionGate、PermissionPrompt（占位样式）
+│   │   ├── audio/MicrophoneSource.kt    48 kHz 单声道 AudioRecord，优先「未处理」音源，退回「语音识别」
+│   │   └── gnss/GnssStatusSource.kt     GnssStatus 回调 → 卫星列表
+│   ├── permission/          权限：AppPermission、PermissionGate、PermissionPrompt
 │   └── nav/                 Routes、AppNavigator、ToolboxNavHost
 ├── feature/
-│   ├── home/ category/ datasource/ light/ level/ compass/ sound/ sky/   每屏一个包
-│   └── stub/                占位页面共用零件，全部页面换完后删掉
-└── ui/                      设计系统（主题、组件），由设计那边维护
+│   └── home/ category/ datasource/ light/ level/ compass/ sound/ sky/   每屏一个包
+└── ui/                      设计系统（主题、组件、CategoryStyle），由设计那边维护
 ```
 
 ## 谁能改哪些文件
@@ -48,8 +52,10 @@ dev.toolbox
 
 不要改：`core/nav/ToolboxNavHost.kt`、`core/catalog/**`、`strings_catalog.xml`、`strings_permission.xml`、
 `AppContainer`、`DataSources`、清单和构建文件、别人的 `feature/` 包。确实需要改 core，先和负责人说，
-由一个人统一改。纯计算的小工具（倾角、FFT、统计……）放在自己的 feature 包里，单元测试放
-`app/src/test/java/dev/toolbox/feature/<屏幕>/`。
+由一个人统一改。只有自己用的纯计算（FFT、统计、读数格式……）放在自己的 feature 包里，单元测试放
+`app/src/test/java/dev/toolbox/feature/<屏幕>/`；几屏共用的姿态、角度计算已经在 `core/measure`，直接用，不要另写一份。
+`core/measure` 的函数遇到非有限输入（NaN、无穷大）返回 null，调用方显示「—」（`NO_READING_TEXT`，
+界面上用 `R.string.value_missing`），不要把 NaN 往下传。
 
 每屏的文案放在自己的 `strings_<屏幕>.xml`，资源名用屏幕名做前缀（`light_`、`level_`……），这样合并时不冲突。
 
@@ -99,7 +105,7 @@ fun LightMeterRoute(nav: AppNavigator) {
 - 用 `stateInScreen(...)`（`WhileSubscribed(1 s)`），不要自己写 `SharingStarted.Eagerly`，否则离开页面后传感器不关。
 - 传感器每秒几十条读数。仪表的角度、位置在绘制阶段读（`Modifier.drawBehind { … }`、`graphicsLayer { … }`
   里读 `State`），不要让整屏随每条读数重组。
-- 主题和组件从 `ui/` 来；占位页面用的 `feature/stub` 不要在正式页面里引用。
+- 主题和组件从 `ui/` 来。
 
 ## 数据源
 
@@ -121,10 +127,16 @@ interface DataSource<out R : Reading> {
 - 采样间隔统一是 `SENSOR_DELAY_GAME`（约 50 Hz，模拟器上可能更高）。
 - 数据源的单位、轴数、物理参照、所属分类在 `DataSourceId` 上；主读数用 `SensorMath.primaryValue`。
 - 位置：`location.currentApproximate()` 一次性拿大致位置（磁偏角用），`location.gnssFixes` 是持续卫星定位。
-- **麦克风和 GNSS 状态还是占位**（`readings` 不发数据）。读数类型已定：`AudioFrame`（归一化 PCM、48 kHz）、
-  `GnssSnapshot`（`Satellite` 列表）。实现要点写在各自文件的注释里，照 `SensorSource` 的写法：
-  `callbackFlow { 打开硬件; awaitClose { 关闭 } }.shareWhileForeground(foreground, scope)`。
-  构造参数已经接进 `DataSources`，实现时不要改构造签名。
+  `currentApproximate()` 也跟随前后台：等待中退到后台会立即取消并注销监听，回到前台重新请求。
+- 麦克风：`AudioFrame`（归一化到 −1..1 的 PCM，20 ms 一帧，目标 48 kHz，实际值在 `sampleRateHz`）。
+  系统声明支持 `UNPROCESSED` 时用它，否则或打开失败时用 `VOICE_RECOGNITION`，实际用的音源见 `info`。
+  每帧带着实际打开的音源 `audioSource`，换算分贝按它来。
+  `microphone.status: StateFlow<MicStatus>` 是 `Idle / Opening / Running(音源、采样率) / Failed(原因)`：
+  打不开（`OPEN_FAILED`，常见是通话或带声音的录屏占着）或中途断了（`STREAM_ERROR`）时停在 `Failed`，
+  不会自己悄悄重开，也不抛异常；页面显示原因和「重试」按钮，点了调 `microphone.retry()`，已有的订阅者不用重新订阅。
+- GNSS 状态：`GnssSnapshot`（`Satellite` 列表：星座、方位角、仰角、C/N0、是否参与定位）。
+- 两者都照 `SensorSource` 的写法：`callbackFlow { 打开硬件; awaitClose { 关闭 } }.shareWhileForeground(foreground, scope)`，
+  退到后台即释放麦克风、注销 GNSS 回调。
 
 ### 加一个新的数据源
 
@@ -149,9 +161,24 @@ if (!gate.state.isReady) PermissionPrompt(gate, rationale = stringResource(R.str
 - 状态在进入页面、申请返回、回到前台、定位开关变化时自动重查。
 - ViewModel 要等 `isReady` 才订阅需要权限的数据源（见上面的 `setActive`）。权限闸门在页面里，不在 ViewModel 里。
 - 只有 `MICROPHONE`、`LOCATION_APPROXIMATE`、`LOCATION_PRECISE` 在清单里声明了，可以真正申请。
-- 「永久拒绝」的判断：系统没弹对话框就返回（< 350 ms 且 Activity 没 pause），或拒绝过两次且 rationale 为 false。
-  小米系统上 rationale 经常一直是 false，所以第二次拒绝后一律给「去设置」。
-- `PermissionPrompt` 是占位样式，设计系统里有对应组件后替换，逻辑不变。
+- 闸门创建时就是真实状态，已授权的页面不会先闪一下「允许」。
+- 「永久拒绝」的判断（`PermissionLogic.looksLikeDialogShown` 判断这次对话框有没有弹出来）：
+  - 申请后 350 ms 内就返回，算没弹；
+  - 超过 350 ms 时，rationale 由 false 变成 true、或申请期间 Activity 进过 paused、或耗时 ≥ 1 秒，算弹过；
+    三条都不满足才算没弹；
+  - 没弹就被拒绝，判为永久拒绝，给「去设置」；弹过的拒绝按普通拒绝，下次还给「允许」；
+  - 第二次拒绝且 rationale 为 false 时给「去设置」，这条不变（小米系统上 rationale 经常一直是 false）。
+  - 拿不准时偏向「弹过」：多一次没反应的点击，比把还能弹的权限第一次拒绝就打成「去设置」好。
+- 需要按申请结果决定下一步的页面（例如指南针点「真北」后要切过去）用 `gate.requestAndAwait()`：
+  它弹对话框并挂起到系统返回结果，返回更新后的状态；对话框出来得多慢都不会误判。
+  不要靠计时或生命周期去猜结果。只想要每次结果的信号时可以订阅 `gate.requestResults`（先订阅再申请）。
+
+  ```kotlin
+  // 指南针的真北（CompassScreen.kt 的写法，这里简化）
+  scope.launch { if (gate.requestAndAwait().isReady) vm.useTrueNorth() }
+  ```
+- `PermissionPrompt` 放在主读数区的位置，代替主读数区，不要套在 `InstrumentPanel` 里面。工具页和数据源页都传
+  `containerColor = 所属分类的 color.container`；不传时是白卡片，只在没有分类色的地方用。
 
 ## 加一个工具
 
@@ -172,13 +199,14 @@ if (!gate.state.isReady) PermissionPrompt(gate, rationale = stringResource(R.str
 
 ## 和设计系统的接口
 
-- 分类色、字体、形状都在 `ui/`。目录里只有 `Category` 枚举，颜色由 `ui/theme` 按 `Category` 映射；
-  数据源的颜色用 `DataSourceId.category`。
-- `MainActivity` 现在套的是默认 `MaterialTheme`，设计系统合并后换成 `ui/theme` 的主题（一行改动）。
+- 分类色、字体、形状都在 `ui/`。目录里只有 `Category` 枚举，不带颜色；界面里用 `ui/CategoryStyle.kt`
+  的扩展属性取色：`Category.color`、`DataSourceId.color`（按数据源所属分类），得到 `CategoryColor`。
+- `MainActivity` 已经套上 `ToolboxTheme`（固定浅色配色、减少动态效果跟随系统），各屏不需要再套。
 
 ## 测试与验证
 
-- `.\gradlew.bat testDebugUnitTest`：目录数量、采样率、共享 / 前台规则、权限推断、路由。
+- `.\gradlew.bat testDebugUnitTest`：目录数量、采样率、共享 / 前台规则、权限推断、路由、
+  `core/measure` 的姿态和角度、各屏的纯计算（EV、对数刻度、电平和 FFT、卫星落点……）。
 - 模拟器：`adb emu sensor set light 1234`、`emu sensor set acceleration 0:9.8:0`、
   `emu sensor set magnetic-field 20:30:-40`、`emu geo fix <经度> <纬度>`。
 - 退到后台后 `adb shell dumpsys sensorservice` 里不应有本 app 的活动连接；

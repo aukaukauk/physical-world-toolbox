@@ -1,3 +1,7 @@
 <resources>
     <color name="background">#FFF2F4F7</color>
+
+    <!-- 应用图标：底色是仪表的深墨色（ToolboxColors.ink），图形是「尺寸与角度」的薄荷绿（CategoryColors.size.container） -->
+    <color name="ic_launcher_background">#FF14181F</color>
+    <color name="ic_launcher_mark">#FF7EE0B8</color>
 </resources>

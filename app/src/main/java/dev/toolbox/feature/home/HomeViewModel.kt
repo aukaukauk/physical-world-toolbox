@@ -4,6 +4,8 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dev.toolbox.core.catalog.DataSourceId
 import dev.toolbox.core.catalog.ToolCatalog
+import dev.toolbox.core.measure.HeadingMath
+import dev.toolbox.core.measure.TiltMath
 import dev.toolbox.core.source.DataSources
 import dev.toolbox.core.source.SensorMath
 import dev.toolbox.core.stateInScreen
@@ -54,9 +56,10 @@ class HomeViewModel(catalog: ToolCatalog, private val sources: DataSources) : Vi
 
     private fun toolsLive(): Flow<HomeLive> {
         val lux = valuesOf(DataSourceId.LIGHT) { it.firstOrNull() }
-        val tilt = LiveTile.levelSource(present)?.let { id -> valuesOf(id) { TemporaryOrientationMath.tiltDegrees(it) } }
+        // 和水平仪、指南针用同一套计算（core/measure），首页卡片和工具页的读数才对得上
+        val tilt = LiveTile.levelSource(present)?.let { id -> valuesOf(id) { TiltMath.fromGravity(it)?.total } }
             ?: flowOf(null)
-        val heading = valuesOf(DataSourceId.ROTATION_VECTOR) { TemporaryOrientationMath.headingDegrees(it) }
+        val heading = valuesOf(DataSourceId.ROTATION_VECTOR) { HeadingMath.fromRotationVector(it) }
         return combine(lux, tilt, heading) { l, t, h -> HomeLive(lux = l, tiltDegrees = t, headingDegrees = h) }
     }
 

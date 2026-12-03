@@ -45,6 +45,8 @@ import dev.toolbox.core.permission.PermissionPrompt
 import dev.toolbox.core.permission.PermissionStatus
 import dev.toolbox.core.permission.PermissionUiState
 import dev.toolbox.core.permission.rememberPermissionGate
+import dev.toolbox.core.source.audio.MicAudioSource
+import dev.toolbox.core.source.audio.MicFailure
 import dev.toolbox.ui.color
 import dev.toolbox.ui.components.ChipTone
 import dev.toolbox.ui.components.HeroReading
@@ -80,6 +82,7 @@ fun SoundLevelRoute(nav: AppNavigator) {
         onBack = nav::back,
         onRecord = vm::onRecord,
         onRawData = { nav.openDataSource(DataSourceId.MICROPHONE) },
+        onRetry = vm::retry,
     )
 }
 
@@ -92,6 +95,7 @@ fun SoundLevelScreen(
     onBack: () -> Unit,
     onRecord: () -> Unit,
     onRawData: () -> Unit,
+    onRetry: () -> Unit = {},
 ) {
     var showInfo by rememberSaveable { mutableStateOf(false) }
     val category = Category.SOUND.color
@@ -121,7 +125,7 @@ fun SoundLevelScreen(
                 accentColor = category.container,
                 title = stringResource(R.string.sound_info_title),
                 closeContentDescription = stringResource(R.string.sound_close_info),
-                rows = soundInfoRows(state.audioSourceName),
+                rows = soundInfoRows(state.audioSource?.let { stringResource(it.label) }.orEmpty()),
             )
         },
     ) {
@@ -135,7 +139,8 @@ fun SoundLevelScreen(
         } else {
             val m = state.measurement
             val missing = stringResource(R.string.value_missing)
-            LevelPanel(m)
+            val failure = state.failure
+            if (failure != null) FailurePanel(failure, onRetry) else LevelPanel(m)
             ReadingCardRow {
                 ReadingCard(stringResource(R.string.sound_min), formatDb(m?.minDb) ?: missing, size = ReadingCardSize.Small)
                 ReadingCard(stringResource(R.string.sound_avg), formatDb(m?.leqDb) ?: missing, size = ReadingCardSize.Small)
@@ -172,11 +177,12 @@ private fun LevelPanel(m: SoundMeasurement?) {
             itemVerticalAlignment = Alignment.CenterVertically,
         ) {
             StatusChip(stringResource(R.string.sound_uncalibrated))
+            val level = m?.levelDb
             if (clipping) {
                 StatusChip(stringResource(R.string.sound_clipping), tone = ChipTone.Alert)
-            } else if (m != null) {
+            } else if (level != null) {
                 Text(
-                    text = stringResource(R.string.sound_ref_format, stringResource(referenceText(m.levelDb))),
+                    text = stringResource(R.string.sound_ref_format, stringResource(referenceText(level))),
                     style = ToolboxTheme.typography.sectionLabel,
                     color = category.onContainerSecondary,
                     // 和标签一样的上下留白：换行时，这一行和削波时的红色标签等高，主读数区不跳
@@ -192,6 +198,47 @@ private fun LevelPanel(m: SoundMeasurement?) {
             modifier = Modifier.semantics(mergeDescendants = true) { contentDescription = description },
         )
         LevelBar(m?.levelDb)
+        if (m?.noSignal == true) {
+            // 数字静音：不给假读数，说明一句可能的原因，语气平和
+            Text(
+                text = stringResource(R.string.sound_no_signal),
+                style = ToolboxTheme.typography.bodyStrong,
+                color = category.content,
+            )
+            Text(
+                text = stringResource(R.string.sound_no_signal_hint),
+                style = ToolboxTheme.typography.label,
+                color = category.onContainerSecondary,
+            )
+        }
+    }
+}
+
+/**
+ * 麦克风打不开或中途断了：占主读数区的位置，说明原因，给「重试」。不显示出错前的读数。
+ */
+@Composable
+private fun FailurePanel(failure: MicFailure, onRetry: () -> Unit) {
+    InstrumentPanel(
+        containerColor = Category.SOUND.color.container,
+        verticalArrangement = Arrangement.spacedBy(18.dp),
+    ) {
+        Text(
+            text = stringResource(
+                when (failure) {
+                    MicFailure.OPEN_FAILED -> R.string.sound_mic_open_failed
+                    MicFailure.STREAM_ERROR -> R.string.sound_mic_stream_error
+                },
+            ),
+            style = ToolboxTheme.typography.cardTitle,
+            color = ToolboxTheme.colors.ink,
+            modifier = Modifier.padding(top = 2.dp),
+        )
+        PrimaryActionButton(
+            text = stringResource(R.string.sound_mic_retry),
+            onClick = onRetry,
+            modifier = Modifier.fillMaxWidth(),
+        )
     }
 }
 
@@ -221,7 +268,8 @@ private fun LevelBar(levelDb: Float?) {
     val spec = ToolboxTheme.motion.readingSettle<Float>()
     val level = remember { Animatable(levelDb ?: SoundMath.LEVEL_BAR_LOW_DB) }
     LaunchedEffect(levelDb) {
-        if (levelDb != null) level.animateTo(levelDb, spec)
+        // 没有信号时电平条回到全灭
+        level.animateTo(levelDb ?: SoundMath.LEVEL_BAR_LOW_DB, spec)
     }
     Canvas(
         Modifier
@@ -372,14 +420,14 @@ private val granted = PermissionUiState(AppPermission.MICROPHONE, PermissionStat
 @Composable
 private fun SoundPreview(state: SoundLevelUiState, permission: PermissionUiState = granted) {
     ToolboxTheme(reducedMotion = true) {
-        SoundLevelScreen(state, permission, {}, {}, {}, {})
+        SoundLevelScreen(state, permission, {}, {}, {}, {}, {})
     }
 }
 
 @Preview(name = "声级计 · 测量中", widthDp = 390, heightDp = 844)
 @Composable
 private fun SoundMeasuringPreview() =
-    SoundPreview(SoundLevelUiState(sampleMeasurement(), audioSourceName = "未处理"))
+    SoundPreview(SoundLevelUiState(sampleMeasurement(), audioSource = MicAudioSource.UNPROCESSED))
 
 @Preview(name = "声级计 · 削波", widthDp = 390, heightDp = 844)
 @Composable
@@ -389,6 +437,21 @@ private fun SoundClippingPreview() =
 @Preview(name = "声级计 · 等待第一段", widthDp = 390, heightDp = 844)
 @Composable
 private fun SoundWaitingPreview() = SoundPreview(SoundLevelUiState())
+
+@Preview(name = "声级计 · 没有信号", widthDp = 390, heightDp = 844)
+@Composable
+private fun SoundNoSignalPreview() = SoundPreview(
+    SoundLevelUiState(
+        SoundMeasurement(
+            levelDb = null, minDb = Float.NaN, leqDb = Float.NaN, maxDb = Float.NaN, clipping = false,
+            spectrum = SpectrumBars(FloatArray(SoundMath.SPECTRUM_BANDS), -1, null),
+        ),
+    ),
+)
+
+@Preview(name = "声级计 · 麦克风打不开", widthDp = 390, heightDp = 844)
+@Composable
+private fun SoundFailedPreview() = SoundPreview(SoundLevelUiState(failure = MicFailure.OPEN_FAILED))
 
 @Preview(name = "声级计 · 未授权", widthDp = 390, heightDp = 844)
 @Composable

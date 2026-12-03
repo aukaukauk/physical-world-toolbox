@@ -6,6 +6,9 @@ import dev.toolbox.core.source.SensorAccuracy
 import dev.toolbox.core.source.SensorHardwareInfo
 import dev.toolbox.core.source.SensorReading
 import dev.toolbox.core.source.SourceInfo
+import dev.toolbox.core.source.audio.MicAudioSource
+import dev.toolbox.core.source.audio.MicFailure
+import dev.toolbox.core.source.audio.MicStatus
 import dev.toolbox.core.source.audio.MicrophoneInfo
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -45,6 +48,35 @@ class DataSourceModelTest {
         assertTrue(fields.isEmpty())
         val negative = hardwareFields(sensorInfo(range = -1f, resolution = Float.POSITIVE_INFINITY))
         assertEquals(listOf(HardwareFieldKind.NAME, HardwareFieldKind.VENDOR), negative.map { it.kind })
+    }
+
+    @Test
+    fun `microphone page shows the source that actually opened`() {
+        val predicted = hardwareFields(MicrophoneInfo("Built-in mic", "", 48_000, "未处理"))
+        val base = DataSourceUiState(
+            DataSourceId.MICROPHONE, present = true, needsMicrophone = true,
+            hardware = withActualAudioSource(predicted, null),
+        )
+        // 打开前不写预计值
+        assertEquals(HardwareField(HardwareFieldKind.AUDIO_SOURCE, ""), base.hardware.last())
+        // 声明支持「未处理」，实际退到了「语音识别」
+        val running = microphoneState(
+            base, AudioLiveUi(-40f, 48_000),
+            MicStatus.Running(MicAudioSource.VOICE_RECOGNITION, 48_000, "语音识别"),
+        )
+        assertEquals(HardwareField(HardwareFieldKind.AUDIO_SOURCE, "语音识别"), running.hardware.last())
+        assertEquals(1, running.hardware.count { it.kind == HardwareFieldKind.AUDIO_SOURCE })
+        assertEquals(-40f, running.audio!!.levelDbfs, 0f)
+        assertNull(running.micFailure)
+    }
+
+    @Test
+    fun `microphone page does not show a stale level after a failure`() {
+        val base = DataSourceUiState(DataSourceId.MICROPHONE, present = true, needsMicrophone = true)
+        val failed = microphoneState(base, AudioLiveUi(-40f, 48_000), MicStatus.Failed(MicFailure.STREAM_ERROR))
+        assertNull(failed.audio)
+        assertEquals(MicFailure.STREAM_ERROR, failed.micFailure)
+        assertEquals(HardwareField(HardwareFieldKind.AUDIO_SOURCE, ""), failed.hardware.last())
     }
 
     @Test

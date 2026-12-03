@@ -12,6 +12,7 @@ import android.media.MediaRecorder
 import android.os.Process
 import android.os.SystemClock
 import android.util.Log
+import androidx.annotation.StringRes
 import androidx.core.content.ContextCompat
 import dev.toolbox.R
 import dev.toolbox.core.catalog.DataSourceId
@@ -21,29 +22,34 @@ import dev.toolbox.core.source.SourceInfo
 import dev.toolbox.core.source.shareWhileForeground
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.channels.awaitClose
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.callbackFlow
+import kotlinx.coroutines.flow.update
 
 /**
  * 一帧麦克风采样。
  *
  * @property samples 单声道 PCM，归一化到 −1..1。
  * @property sampleRateHz 采样率，目标 48 000。
+ * @property audioSource 这一帧实际来自哪个音源。两种音源的标称灵敏度不同，换算声压级要按它取偏移。
  */
 class AudioFrame(
     val samples: FloatArray,
     val sampleRateHz: Int,
     override val timestampNanos: Long,
+    val audioSource: MicAudioSource = MicAudioSource.VOICE_RECOGNITION,
 ) : Reading
 
 /** 采集用的系统音源。都尽量绕开系统的降噪和自动增益。 */
-enum class MicAudioSource(val androidSource: Int) {
+enum class MicAudioSource(val androidSource: Int, @StringRes val label: Int) {
     /** `MediaRecorder.AudioSource.UNPROCESSED`：不做任何处理。机型声明支持时才用。 */
-    UNPROCESSED(MediaRecorder.AudioSource.UNPROCESSED),
+    UNPROCESSED(MediaRecorder.AudioSource.UNPROCESSED, R.string.sound_source_unprocessed),
 
     /** `VOICE_RECOGNITION`：CDD 要求关闭降噪和自动增益，频响基本平直。所有机型都有。 */
-    VOICE_RECOGNITION(MediaRecorder.AudioSource.VOICE_RECOGNITION),
+    VOICE_RECOGNITION(MediaRecorder.AudioSource.VOICE_RECOGNITION, R.string.sound_source_voice_recognition),
 }
 
 /** 麦克风的硬件信息：用了哪个音源、实际采样率。 */
@@ -93,22 +99,43 @@ class MicrophoneSource(
         unprocessedSupported = unprocessedSupported,
     )
 
-    /** 打开之后反映实际用上的音源和采样率。 */
+    /** 打开之后反映实际用上的音源和采样率。打开之前是按系统声明预计的值；要实际值看 [status]。 */
     override val info: MicrophoneInfo get() = currentInfo
 
-    override val readings: SharedFlow<AudioFrame> = callbackFlow {
+    private val statusFlow = MutableStateFlow<MicStatus>(MicStatus.Idle)
+
+    /** 打开、录音中、打不开 / 中途出错。页面据此显示原因和「重试」。 */
+    val status: StateFlow<MicStatus> = statusFlow.asStateFlow()
+
+    /** 第几次尝试打开；[retry] 加一，让上游重新开一次。 */
+    private val attempts = MutableStateFlow(0)
+
+    /** 打不开或中途出错之后重新打开。正在录音时调用没有效果。 */
+    fun retry() {
+        if (statusFlow.value is MicStatus.Failed) attempts.update { it + 1 }
+    }
+
+    override val readings: SharedFlow<AudioFrame> =
+        restartable(attempts) { session() }.shareWhileForeground(foreground, scope)
+
+    /** 一次录音：打开 → 读 → 关闭。打不开或读出错时把原因写进 [status] 后结束，等 [retry]。 */
+    private fun session() = callbackFlow {
+        statusFlow.value = MicStatus.Opening
         if (ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
             Log.i(TAG, "没有麦克风权限，不打开")
+            statusFlow.value = MicStatus.Failed(MicFailure.OPEN_FAILED)
             close()
             return@callbackFlow
         }
         val opened = open()
         if (opened == null) {
+            statusFlow.value = MicStatus.Failed(MicFailure.OPEN_FAILED)
             close()
             return@callbackFlow
         }
         val (record, source, rate) = opened
         currentInfo = currentInfo.copy(sampleRateHz = rate, audioSource = source, audioSourceName = sourceName(source))
+        statusFlow.value = MicStatus.Running(source, rate, sourceName(source))
 
         val reader = Thread({
             Process.setThreadPriority(Process.THREAD_PRIORITY_URGENT_AUDIO)
@@ -117,7 +144,13 @@ class MicrophoneSource(
             while (!Thread.currentThread().isInterrupted) {
                 val n = record.read(buffer, 0, buffer.size, AudioRecord.READ_BLOCKING)
                 if (n < 0) {
-                    Log.w(TAG, "AudioRecord.read 出错：$n")
+                    // 我们自己 stop() 之后读出的错误码不算出错；还在录音状态下出错才是真的断了
+                    val stoppedByUs = Thread.currentThread().isInterrupted ||
+                        record.recordingState != AudioRecord.RECORDSTATE_RECORDING
+                    if (!stoppedByUs) {
+                        Log.w(TAG, "AudioRecord.read 出错：$n")
+                        statusFlow.value = MicStatus.Failed(MicFailure.STREAM_ERROR)
+                    }
                     break
                 }
                 if (n == 0) {
@@ -126,7 +159,7 @@ class MicrophoneSource(
                     continue
                 }
                 val samples = FloatArray(n) { buffer[it] / 32768f }
-                trySend(AudioFrame(samples, rate, SystemClock.elapsedRealtimeNanos()))
+                trySend(AudioFrame(samples, rate, SystemClock.elapsedRealtimeNanos(), source))
             }
             channel.close()
         }, "microphone")
@@ -139,9 +172,11 @@ class MicrophoneSource(
             runCatching { record.stop() }
             runCatching { reader.join(READER_JOIN_MILLIS) }
             record.release()
+            // 正常关闭（没人订阅、退到后台）回到 Idle；出错的原因留着给页面看
+            statusFlow.update { if (it is MicStatus.Failed) it else MicStatus.Idle }
             Log.i(TAG, "release")
         }
-    }.shareWhileForeground(foreground, scope)
+    }
 
     /** 按优先级逐个尝试音源，返回第一个能开始录音的。 */
     @SuppressLint("MissingPermission")
@@ -197,12 +232,7 @@ class MicrophoneSource(
             listOf(MicAudioSource.VOICE_RECOGNITION)
         }
 
-    private fun sourceName(source: MicAudioSource): String = context.getString(
-        when (source) {
-            MicAudioSource.UNPROCESSED -> R.string.sound_source_unprocessed
-            MicAudioSource.VOICE_RECOGNITION -> R.string.sound_source_voice_recognition
-        },
-    )
+    private fun sourceName(source: MicAudioSource): String = context.getString(source.label)
 
     private fun builtInMicName(): String = runCatching {
         audioManager?.getDevices(AudioManager.GET_DEVICES_INPUTS)

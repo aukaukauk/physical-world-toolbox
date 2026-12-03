@@ -31,6 +31,7 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -129,25 +130,39 @@ private fun InfoSheetCard(
             )
         }
         BoxWithConstraints {
-            // 项目名一栏：原型 76 px，按 sp 换算让它跟着字号变宽，但最多占 40%
-            val labelWidth = with(LocalDensity.current) { 76.sp.toDp() }.coerceAtMost(maxWidth * 0.4f)
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            val labelStyle = typography.body.copy(fontWeight = typography.sheetTitle.fontWeight)
+            // 项目名一栏：原型 76 px，按 sp 换算跟着字号变宽；按实际最长的项目名再放宽，保证不折行。
+            // 这一栏要超过 30% 才放得下时（窄屏 + 大字体），改成项目名在上、内容在下，内容才有足够的宽度。
+            val measurer = rememberTextMeasurer()
+            val density = LocalDensity.current
+            val widest = rows.maxOfOrNull { measurer.measure(it.label, labelStyle, maxLines = 1).size.width } ?: 0
+            val labelWidth = with(density) { maxOf(76.sp.toDp(), widest.toDp()) }
+            val stacked = labelWidth > maxWidth * 0.3f
+            Column(verticalArrangement = Arrangement.spacedBy(if (stacked) 14.dp else 10.dp)) {
                 rows.forEach { row ->
-                    Row(Modifier.semantics(mergeDescendants = true) { }) {
-                        Text(
-                            text = row.label,
-                            style = typography.body.copy(fontWeight = typography.sheetTitle.fontWeight),
-                            color = accentColor,
-                            modifier = Modifier.width(labelWidth),
-                        )
-                        Text(
-                            text = row.text,
-                            style = typography.body,
-                            color = colors.onInk,
-                            modifier = Modifier
-                                .weight(1f)
-                                .padding(start = 12.dp),
-                        )
+                    val label = @Composable {
+                        Text(text = row.label, style = labelStyle, color = accentColor, maxLines = 1, softWrap = false)
+                    }
+                    if (stacked) {
+                        Column(
+                            modifier = Modifier.semantics(mergeDescendants = true) { },
+                            verticalArrangement = Arrangement.spacedBy(2.dp),
+                        ) {
+                            label()
+                            Text(text = row.text, style = typography.body, color = colors.onInk)
+                        }
+                    } else {
+                        Row(Modifier.semantics(mergeDescendants = true) { }) {
+                            Box(Modifier.width(labelWidth)) { label() }
+                            Text(
+                                text = row.text,
+                                style = typography.body,
+                                color = colors.onInk,
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .padding(start = 12.dp),
+                            )
+                        }
                     }
                 }
             }
@@ -156,6 +171,7 @@ private fun InfoSheetCard(
 }
 
 @Preview(name = "说明卡", widthDp = 390, heightDp = 600, backgroundColor = 0xFFF2F4F7, showBackground = true)
+@Preview(name = "说明卡 · 窄屏大字", widthDp = 360, heightDp = 800, fontScale = 1.5f, backgroundColor = 0xFFF2F4F7, showBackground = true)
 @Composable
 private fun InfoSheetPreview() {
     ToolboxTheme(reducedMotion = true) {

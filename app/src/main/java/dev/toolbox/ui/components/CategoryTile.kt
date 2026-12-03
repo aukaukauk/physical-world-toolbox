@@ -20,9 +20,12 @@ import androidx.compose.ui.unit.dp
 import dev.toolbox.ui.theme.CategoryColor
 import dev.toolbox.ui.theme.ToolboxTheme
 
+/** 普通色块的最低高度：首页方案 A（原型 HomeA.dc.html）是 92，比最初的 100 矮，给底部的记录卡片腾位置。 */
+private val TileMinHeight = 92.dp
+
 /**
  * 首页的分类色块：圆角 28，内边距 16，左上分类名、左下副标题，右下角放循环小图形。
- * 普通色块最低 100 dp 高，两列排布；[wide] 为 true 时是最后一行横跨两列的矮色块（设备本体，68 dp），
+ * 普通色块最低 92 dp 高，两列排布；[wide] 为 true 时是最后一行横跨两列的矮色块（设备本体，68 dp），
  * 分类名和副标题横排，小图形垂直居中。大字体下色块随文字长高。
  *
  * @param subtitle 例如「9 个工具 · 测 / 发」，用该分类的次要文字色。
@@ -61,13 +64,13 @@ fun CategoryTile(
         }
     } else {
         Row(
-            modifier = base.heightIn(min = 100.dp - 32.dp),
+            modifier = base.heightIn(min = TileMinHeight - 32.dp),
             verticalAlignment = Alignment.Bottom,
         ) {
             Column(
                 modifier = Modifier
                     .weight(1f)
-                    .heightIn(min = 68.dp)
+                    .heightIn(min = TileMinHeight - 32.dp)
                     .fillMaxHeight(),
                 verticalArrangement = Arrangement.SpaceBetween,
             ) {

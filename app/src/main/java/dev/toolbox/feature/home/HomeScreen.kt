@@ -1,5 +1,6 @@
 package dev.toolbox.feature.home
 
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -26,8 +27,13 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.disabled
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.tooling.preview.Preview
@@ -135,8 +141,65 @@ private fun ToolsTab(
             }
         }
         CategoryGrid(state.categories, onCategory)
+        RecordCard()
     }
 }
+
+/**
+ * 「记录」入口（方案 A 底部的深色卡片）。v0.0.1 不做录制，所以是诚实的空状态：
+ * 写明现在没有、以后会有；不可点、没有按压反馈；右边的竖条图形静止且变淡，一看就是未启用。
+ * 原型里的「12 条 / 最近：声级计…」是示意数据，不照抄。
+ */
+@Composable
+private fun RecordCard() {
+    val colors = ToolboxTheme.colors
+    val typography = ToolboxTheme.typography
+    val bars = Category.SOUND.color.container
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(ToolboxTheme.shapes.tile)
+            .background(colors.ink)
+            .semantics(mergeDescendants = true) { disabled() }
+            .padding(horizontal = 18.dp, vertical = 16.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(
+            modifier = Modifier
+                .weight(1f)
+                .padding(end = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            Text(stringResource(R.string.home_record_title), style = typography.primaryButton, color = colors.onInk)
+            Text(stringResource(R.string.home_record_empty), style = typography.label, color = colors.onInkSecondary)
+        }
+        Canvas(
+            Modifier
+                .size(width = RecordBarWidth * RecordBarHeights.size + RecordBarGap * (RecordBarHeights.size - 1), height = 32.dp)
+                .alpha(RecordGlyphAlpha),
+        ) {
+            val w = RecordBarWidth.toPx()
+            val gap = RecordBarGap.toPx()
+            RecordBarHeights.forEachIndexed { i, h ->
+                val height = h.dp.toPx()
+                drawRoundRect(
+                    color = bars,
+                    topLeft = Offset(i * (w + gap), size.height - height),
+                    size = Size(w, height),
+                    cornerRadius = CornerRadius(w / 2f),
+                )
+            }
+        }
+    }
+}
+
+/** 原型里八根竖条的高度（dp）。 */
+private val RecordBarHeights = intArrayOf(12, 20, 16, 28, 32, 22, 14, 18)
+private val RecordBarWidth = 5.dp
+private val RecordBarGap = 3.dp
+
+/** 未启用：竖条变淡。 */
+private const val RecordGlyphAlpha = 0.4f
 
 /** 三格常用读数。只有这里读 [live]，读数变化时只重组这一排。 */
 @Composable

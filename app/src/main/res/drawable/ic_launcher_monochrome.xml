@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  应用图标的单色层（主题图标）：和前景同一个图形，颜色由系统按壁纸着色，这里只看不透明度：水平仪的同心圆加气泡。画布 108 × 108，系统只保证中间直径 66 的圆不被遮罩裁掉，
+  图形全部落在以 (54, 54) 为圆心、半径 28 以内，留出余量。
+  外圈参考环（半径 25，线宽 4）、中心环（半径 9，线宽 3.5）、偏向右上的实心气泡（半径 5.5，落在两圈之间）。
+-->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- 外圈参考环 -->
+    <path
+        android:pathData="M54,29a25,25 0,1 1,0 50a25,25 0,1 1,0 -50z"
+        android:strokeWidth="4"
+        android:strokeColor="#FFFFFFFF"
+        android:fillColor="#00000000" />
+    <!-- 中心环 -->
+    <path
+        android:pathData="M54,45a9,9 0,1 1,0 18a9,9 0,1 1,0 -18z"
+        android:strokeWidth="3.5"
+        android:strokeColor="#FFFFFFFF"
+        android:fillColor="#00000000" />
+    <!-- 气泡：在中心环和外圈之间，偏右上 -->
+    <path
+        android:pathData="M66,36.5a5.5,5.5 0,1 1,0 11a5.5,5.5 0,1 1,0 -11z"
+        android:fillColor="#FFFFFFFF" />
+</vector>

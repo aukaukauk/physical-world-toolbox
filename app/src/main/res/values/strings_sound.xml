@@ -20,6 +20,9 @@
     <string name="sound_ref_4">繁忙的街道</string>
     <string name="sound_ref_5">嘈杂的地铁车厢</string>
 
+    <string name="sound_no_signal">没有收到声音信号</string>
+    <string name="sound_no_signal_hint">麦克风送来的是完全的静音，这时不显示读数，也不计入统计。可能是系统的麦克风开关关着，或者另一个 app 正在使用麦克风。</string>
+
     <string name="sound_min">最小</string>
     <string name="sound_avg">平均</string>
     <string name="sound_max">最大</string>
@@ -45,9 +48,14 @@
     <string name="sound_info_what_label">能测什么</string>
     <string name="sound_info_what">麦克风收到的声音强度（每 125 ms 一次的均方根电平），以及 20 Hz–20 kHz 的频谱：4096 点 FFT（Hann 窗），合并成 28 段。频谱不做 A 计权，各频段按原样显示。</string>
     <string name="sound_info_range_label">范围</string>
-    <string name="sound_info_range">读数约 30–109 dB。满幅（0 dBFS）约对应 112 dB，再大就削波；手机麦克风自身的噪声一般在 30–40 dB，更安静的环境读不出来。频率分辨率约 11.7 Hz（48 kHz 采样）。</string>
+    <string name="sound_info_range">下限是手机麦克风自身的噪声，一般在 30–40 dB，更安静的环境读不出来。上限是麦克风满幅（0 dBFS），对应的分贝数取决于音源，再大就削波，会出现红色提示。频率分辨率约 11.7 Hz（48 kHz 采样）。</string>
     <string name="sound_info_error_label">误差</string>
-    <string name="sound_info_error">未校准：按 Android 兼容性规范推荐的灵敏度换算（1 kHz 时 90 dB 对应 −22.4 dBFS）。实际机型偏差常有几 dB，频率响应也不平，所以只是相对值，不同手机之间不能比较。平均是能量平均（Leq），不是分贝数的算术平均。当前音源：%1$s。</string>
+    <string name="sound_info_error">未校准：按 Android 兼容性规范对当前音源给出的标称灵敏度换算（「语音识别」是 1 kHz 时 90 dB 对应 −22.4 dBFS，「未处理」是 94 dB 对应 −36 dBFS）。实际机型偏差常有几 dB，频率响应也不平，所以只是相对值，不同手机之间不能比较。平均是能量平均（Leq），不是分贝数的算术平均。当前音源：%1$s。</string>
+
+    <!-- 麦克风打不开或中途断了 -->
+    <string name="sound_mic_open_failed">麦克风打不开。可能被其他应用占用（通话、带声音的录屏），或者系统暂时不让用。</string>
+    <string name="sound_mic_stream_error">麦克风的数据中途断了，读数已停止。</string>
+    <string name="sound_mic_retry">重试</string>
     <string name="sound_info_fail_label">何时失灵</string>
     <string name="sound_info_fail">声音太大时麦克风削波，读数偏低（会出现红色提示）；手指或手机壳挡住麦克风孔；机型不支持「未处理」音源时，系统降噪和自动增益可能压低读数；通话或其他 app 占用麦克风时没有数据。</string>
 </resources>

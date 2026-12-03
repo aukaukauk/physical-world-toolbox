@@ -52,7 +52,7 @@ import dev.toolbox.core.catalog.ToolId
 import dev.toolbox.core.measure.AngleMath
 import dev.toolbox.core.measure.HeadingMath
 import dev.toolbox.core.nav.AppNavigator
-import dev.toolbox.feature.level.EqualHeightCardRow
+import dev.toolbox.ui.components.ReadingCardRow
 import dev.toolbox.core.permission.AppPermission
 import dev.toolbox.core.permission.PermissionAction
 import dev.toolbox.core.permission.PermissionGate
@@ -239,7 +239,7 @@ fun CompassScreen(
                 modifier = Modifier.padding(horizontal = 4.dp),
             )
         }
-        EqualHeightCardRow {
+        ReadingCardRow {
             ReadingCard(
                 label = stringResource(R.string.compass_field),
                 value = state.fieldMicroTesla?.let(CompassMath::formatField) ?: missing,

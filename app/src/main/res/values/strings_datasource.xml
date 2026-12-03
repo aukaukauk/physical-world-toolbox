@@ -18,6 +18,9 @@
     <string name="datasource_level">电平</string>
     <string name="datasource_waveform">波形 · 最近 0.1 秒</string>
     <string name="datasource_microphone_waiting">正在等待麦克风数据</string>
+    <string name="datasource_microphone_open_failed">麦克风打不开。可能被其他应用占用（通话、带声音的录屏），或者系统暂时不让用。</string>
+    <string name="datasource_microphone_stream_error">麦克风的数据中途断了，读数已停止。</string>
+    <string name="datasource_microphone_retry">重试</string>
     <string name="datasource_audio_sample_rate">采样率</string>
 
     <!-- 读数卡 -->

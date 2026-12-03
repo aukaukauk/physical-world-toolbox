@@ -4,6 +4,9 @@ import dev.toolbox.R
 import dev.toolbox.core.catalog.Category
 import dev.toolbox.core.catalog.DataSourceId
 import dev.toolbox.core.catalog.ToolCatalog
+import dev.toolbox.core.measure.TiltMath
+import dev.toolbox.feature.compass.CompassMath
+import dev.toolbox.feature.level.LevelMath
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
@@ -51,6 +54,29 @@ class HomeModelTest {
         assertEquals("0.6°", HomeFormat.tilt(0.61f))
         assertEquals("247°", HomeFormat.heading(247.2f))
         assertEquals("0°", HomeFormat.heading(359.6f))
+    }
+
+    @Test
+    fun `home tiles show the same text as the level and compass screens`() {
+        var v = 0f
+        while (v < 45f) {
+            assertEquals(LevelMath.formatMagnitude(v), HomeFormat.tilt(v))
+            v += 0.05f
+        }
+        var h = -10f
+        while (h < 370f) {
+            assertEquals(CompassMath.formatHeading(h), HomeFormat.heading(h))
+            h += 0.25f
+        }
+    }
+
+    @Test
+    fun `home tilt is the level tilt from core measure`() {
+        // 平放、左右各抬一点、竖起来：首页的倾角就是 Tilt.total
+        val flat = TiltMath.fromGravity(0f, 0f, 9.81f)!!
+        assertEquals("0.0°", HomeFormat.tilt(flat.total))
+        val tilted = TiltMath.fromGravity(0f, 9.8f, 0f)!!
+        assertEquals("90.0°", HomeFormat.tilt(tilted.total))
     }
 
     @Test

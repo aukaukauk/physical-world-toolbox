@@ -13,6 +13,10 @@
     <string name="home_category_tools">%1$d 个工具</string>
     <string name="home_category_tools_emit">%1$d 个工具 · 测 / 发</string>
 
+    <!-- 记录入口：v0.0.1 不做录制，只是空状态 -->
+    <string name="home_record_title">记录</string>
+    <string name="home_record_empty">还没有记录 · 录制功能会在后续版本加入</string>
+
     <string name="home_sources_label">这台手机上的数据源，原始读数，不做解读</string>
 
     <!-- 八方位 -->
