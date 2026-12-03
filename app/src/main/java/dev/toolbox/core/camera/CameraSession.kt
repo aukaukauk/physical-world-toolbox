@@ -22,6 +22,7 @@ import androidx.camera.camera2.interop.camera2Interop
 import androidx.camera.camera2.interop.cameraCharacteristics
 import androidx.camera.camera2.interop.cameraId
 import androidx.camera.core.Camera
+import androidx.camera.core.CameraControl
 import androidx.camera.core.CameraInfoUnavailableException
 import androidx.camera.core.CameraSelector
 import androidx.camera.core.CameraState
@@ -44,6 +45,8 @@ import androidx.lifecycle.Observer
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import java.util.concurrent.CancellationException
+import java.util.concurrent.ExecutionException
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
 
@@ -414,8 +417,10 @@ class CameraSession internal constructor(private val context: Context) {
             try {
                 future.get()
             } catch (e: Exception) {
-                // 相机关闭途中设参数会被取消，正常；其他失败记下来
-                if (bound === b) Log.w(TAG, "参数没生效", e)
+                // 被下一组参数顶掉、相机关闭途中被取消，都是正常的；其他失败记下来
+                val cause = (e as? ExecutionException)?.cause ?: e
+                val superseded = cause is CameraControl.OperationCanceledException || e is CancellationException
+                if (bound === b && !superseded) Log.w(TAG, "参数没生效", e)
             }
         }, mainExecutor)
     }
