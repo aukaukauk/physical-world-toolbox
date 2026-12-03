@@ -1,27 +1,63 @@
 package dev.toolbox.feature.home
 
+import android.hardware.Sensor
 import dev.toolbox.R
 import dev.toolbox.core.catalog.Category
 import dev.toolbox.core.catalog.DataSourceId
+import dev.toolbox.core.catalog.Hardware
+import dev.toolbox.core.catalog.SourceKey
 import dev.toolbox.core.catalog.ToolCatalog
 import dev.toolbox.core.measure.TiltMath
+import dev.toolbox.core.source.HardwareInventory
+import dev.toolbox.core.source.RawSensor
+import dev.toolbox.core.source.ReportingMode
+import dev.toolbox.core.source.SensorHardwareInfo
+import dev.toolbox.core.source.SensorListing
 import dev.toolbox.feature.compass.CompassMath
 import dev.toolbox.feature.level.LevelMath
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class HomeModelTest {
+
+    // ── 页签 ──
+
+    @Test
+    fun `back goes to the tools tab first, then leaves`() {
+        assertNull(HomeTab.TOOLS.backTarget())
+        assertEquals(HomeTab.TOOLS, HomeTab.SOURCES.backTarget())
+        assertEquals(HomeTab.TOOLS, HomeTab.RECORDS.backTarget())
+        // 回到「工具」以后再按就交给系统
+        assertNull(HomeTab.RECORDS.backTarget()!!.backTarget())
+    }
+
+    @Test
+    fun `segment shows only on tools and sources, in the bottom nav order`() {
+        assertEquals(listOf(HomeTab.TOOLS, HomeTab.SOURCES), HomeTab.segments)
+        assertEquals(HomeTab.segments, HomeTab.entries.filter { it.showsSegment })
+        assertFalse(HomeTab.RECORDS.showsSegment)
+        // 底部导航的位置就是 ordinal，分段切换的位置和它一致
+        HomeTab.segments.forEachIndexed { i, tab -> assertEquals(i, tab.ordinal) }
+    }
+
+    @Test
+    fun `saved tab name is restored, unknown names fall back to tools`() {
+        HomeTab.entries.forEach { assertEquals(it, HomeTab.parse(it.name)) }
+        assertEquals(HomeTab.TOOLS, HomeTab.parse(null))
+        assertEquals(HomeTab.TOOLS, HomeTab.parse("DATA"))
+        assertEquals(HomeTab.TOOLS, HomeTab.parse(""))
+    }
+
+    // ── 工具页签 ──
 
     @Test
     fun `category tiles come from the catalog`() {
         val tiles = CategoryTileUi.all(ToolCatalog)
         assertEquals(Category.entries, tiles.map { it.category })
         assertEquals(listOf(9, 10, 4, 8, 7, 6, 3), tiles.map { it.toolCount })
-        assertEquals(
-            setOf(Category.LIGHT_COLOR, Category.SOUND, Category.WIRELESS),
-            tiles.filter { it.hasEmit }.map { it.category }.toSet(),
-        )
     }
 
     @Test
@@ -43,6 +79,12 @@ class HomeModelTest {
     }
 
     @Test
+    fun `live tiles never need a permission`() {
+        // 首页不为一张卡片申请权限：三格对应的工具都不需要权限
+        LiveTile.entries.forEach { assertTrue(ToolCatalog[it.tool].permissions.isEmpty()) }
+    }
+
+    @Test
     fun `lux uses k above ten thousand`() {
         assertEquals("318", HomeFormat.lux(318.4f))
         assertEquals("9999", HomeFormat.lux(9999f))
@@ -54,6 +96,13 @@ class HomeModelTest {
         assertEquals("0.6°", HomeFormat.tilt(0.61f))
         assertEquals("247°", HomeFormat.heading(247.2f))
         assertEquals("0°", HomeFormat.heading(359.6f))
+    }
+
+    @Test
+    fun `live number picks the format of each tile`() {
+        assertEquals("318", HomeFormat.liveNumber(LiveTile.LIGHT, 318.4f))
+        assertEquals("0.6°", HomeFormat.liveNumber(LiveTile.LEVEL, -0.61f))
+        assertEquals("247°", HomeFormat.liveNumber(LiveTile.COMPASS, 247.2f))
     }
 
     @Test
@@ -90,5 +139,134 @@ class HomeModelTest {
         assertEquals(R.string.home_point_n, HomeFormat.compassPoint(337.5f))
         assertEquals(R.string.home_point_n, HomeFormat.compassPoint(359.9f))
         assertEquals(R.string.home_point_w, HomeFormat.compassPoint(-90f))
+    }
+
+    // ── 数据源页签：上半部分 ──
+
+    @Test
+    fun `home source rows follow the design order and mark pending ones`() {
+        val rows = HomeSourceRow.of(DataSourceId.homeList)
+        assertEquals(DataSourceId.homeList, rows.map { it.source })
+        val kinds = rows.associate { it.source to it.kind }
+        listOf(
+            DataSourceId.ACCELEROMETER, DataSourceId.GYROSCOPE, DataSourceId.MAGNETIC_FIELD,
+            DataSourceId.LIGHT, DataSourceId.PRESSURE,
+        ).forEach { assertEquals(HomeSourceRow.Kind.SENSOR, kinds[it]) }
+        assertEquals(HomeSourceRow.Kind.MICROPHONE, kinds[DataSourceId.MICROPHONE])
+        listOf(
+            DataSourceId.GNSS_MEASUREMENTS, DataSourceId.CELLULAR, DataSourceId.WIFI, DataSourceId.VENDOR_SENSORS,
+        ).forEach { assertEquals(HomeSourceRow.Kind.PENDING, kinds[it]) }
+        // 待做的不可点，其余都可点（麦克风点进去由数据源页处理权限）
+        assertEquals(rows.filter { it.source.pending }, rows.filterNot { it.clickable })
+    }
+
+    @Test
+    fun `non-sensor sources without a reading are shown as pending`() {
+        // 卫星定位不在新稿的列表里；万一出现，首页也没有办法读它
+        assertEquals(HomeSourceRow.Kind.PENDING, HomeSourceRow.of(listOf(DataSourceId.GNSS)).single().kind)
+    }
+
+    @Test
+    fun `home source rows only list what this phone has`() {
+        val inventory = HardwareInventory(setOf(Hardware.ACCELEROMETER, Hardware.MICROPHONE, Hardware.WIFI))
+        assertEquals(
+            listOf(DataSourceId.ACCELEROMETER, DataSourceId.MICROPHONE, DataSourceId.WIFI),
+            HomeSourceRow.of(inventory.homeSources).map { it.source },
+        )
+    }
+
+    @Test
+    fun `sparklines are dropped when the row is too narrow for them`() {
+        // 常见 411 / 393 dp 宽的手机：默认字号和放大到 1.3 倍都放得下
+        assertTrue(HomeSourcesLayout.sparklinesFit(411f, 1f))
+        assertTrue(HomeSourcesLayout.sparklinesFit(393f, 1f))
+        assertTrue(HomeSourcesLayout.sparklinesFit(411f, 1.3f))
+        // 窄屏大字（360 dp、1.5 倍）：曲线会把名称挤成一字一行
+        assertFalse(HomeSourcesLayout.sparklinesFit(360f, 1.5f))
+        assertFalse(HomeSourcesLayout.sparklinesFit(411f, 2f))
+        // 横屏总是够
+        assertTrue(HomeSourcesLayout.sparklinesFit(800f, 2f))
+    }
+
+    // ── 数据源页签：全部传感器 ──
+
+    private fun raw(
+        type: Int,
+        name: String,
+        default: Boolean = true,
+        mode: ReportingMode = ReportingMode.CONTINUOUS,
+        stringType: String = "android.sensor.$type",
+        vendor: String = "V",
+    ) = RawSensor(
+        type, stringType, name, vendor, false, mode, default,
+        SensorHardwareInfo(
+            name = name, vendor = vendor, version = 1, maximumRange = 10f, resolution = 0.1f,
+            powerMilliAmps = 0.1f, minDelayMicros = 5_000, reportingMode = mode, isWakeUp = false,
+            requestedPeriodMicros = 20_000, type = type, stringType = stringType,
+        ),
+    )
+
+    private fun inventoryOf(vararg raw: RawSensor): HardwareInventory {
+        val sensors = SensorListing.build(raw.toList())
+        val present = buildSet {
+            add(Hardware.ACCELEROMETER)
+            add(Hardware.LIGHT)
+            add(Hardware.GRAVITY)
+            add(Hardware.MICROPHONE)
+            if (sensors.any { it.isVendorPrivate }) add(Hardware.VENDOR_SENSORS)
+        }
+        return HardwareInventory(present, sensors)
+    }
+
+    @Test
+    fun `all sensors section skips the ones listed above and keeps the rest in order`() {
+        val inventory = inventoryOf(
+            raw(Sensor.TYPE_ACCELEROMETER, "Accel"),
+            raw(Sensor.TYPE_ACCELEROMETER, "Accel 2", default = false),
+            raw(Sensor.TYPE_LIGHT, "Light", mode = ReportingMode.ON_CHANGE),
+            raw(Sensor.TYPE_GRAVITY, "Gravity"),
+            raw(Sensor.TYPE_SIGNIFICANT_MOTION, "SMD", mode = ReportingMode.ONE_SHOT),
+            raw(65_571, "Vendor thing", stringType = "com.vendor.sensor.thing", mode = ReportingMode.ON_CHANGE),
+        )
+        val rows = HomeSourceRow.of(inventory.homeSources)
+        val list = SensorListUi.of(inventory, rows)
+
+        assertEquals(6, list.total)
+        // 加速度计、光线的默认实例已经在上面
+        assertEquals(2, list.listedAbove)
+        assertEquals(list.total, list.listedAbove + list.entries.size)
+        val keys = list.entries.map { it.key }
+        assertFalse(SourceKey.Builtin(DataSourceId.ACCELEROMETER) in keys)
+        assertFalse(SourceKey.Builtin(DataSourceId.LIGHT) in keys)
+        // 同类型的第二个实例、首页没有的标准类型、一次性的、厂商私有的都列出来，顺序和清单一样
+        assertEquals(inventory.sensors.filter { it.key in keys }, list.entries)
+        assertTrue(SourceKey.Builtin(DataSourceId.GRAVITY) in keys)
+        assertEquals("Vendor thing", list.entries.last().name)
+        assertEquals(1, list.vendorCount)
+        assertEquals(2, list.onChangeCount)
+    }
+
+    @Test
+    fun `all sensors section is empty without a sensor list`() {
+        val list = SensorListUi.of(HardwareInventory.EVERYTHING, HomeSourceRow.of(HardwareInventory.EVERYTHING.homeSources))
+        assertEquals(SensorListUi.EMPTY, list)
+    }
+
+    @Test
+    fun `sensor type text is the chinese name, else the raw string type, else the number`() {
+        val inventory = inventoryOf(
+            raw(Sensor.TYPE_GAME_ROTATION_VECTOR, "Game RV"),
+            raw(65_571, "Vendor thing", stringType = "  com.vendor.sensor.thing "),
+            raw(65_572, "Nameless", stringType = ""),
+            raw(99, "Future type", stringType = "android.sensor.future"),
+        )
+        val byName = inventory.sensors.associateBy { it.name }
+        assertEquals(
+            SensorTypeText.Known(R.string.sensor_type_game_rotation_vector),
+            SensorTypeText.of(byName.getValue("Game RV")),
+        )
+        assertEquals(SensorTypeText.Raw("com.vendor.sensor.thing"), SensorTypeText.of(byName.getValue("Vendor thing")))
+        assertEquals(SensorTypeText.Number(65_572), SensorTypeText.of(byName.getValue("Nameless")))
+        assertEquals(SensorTypeText.Raw("android.sensor.future"), SensorTypeText.of(byName.getValue("Future type")))
     }
 }

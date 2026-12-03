@@ -1,12 +1,17 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- 分类页。归 feature/category 的作者所有。 -->
+<!-- 分类页。归 feature/category 的作者所有。头部统计、栏标题和栏标签在 strings_catalog.xml（目录）。 -->
 <resources>
     <string name="category_breadcrumb">工具 / %1$s</string>
-    <string name="category_tool_count">%1$d 个工具</string>
-    <string name="category_tool_count_split">%1$d 个工具 · %2$d 个测量，%3$d 个发出</string>
+    <string name="category_back">返回首页</string>
+
+    <!-- 工具卡状态（数据源页「用到它的工具」也用） -->
     <string name="category_todo">待做</string>
     <string name="category_unsupported">本机不支持</string>
-    <string name="category_no_permission">不需要权限</string>
-    <string name="category_needs_permission">需要%1$s权限</string>
-    <string name="category_permission_separator">、</string>
+
+    <!-- 背后的数据源 -->
+    <string name="category_sources_title">背后的数据源</string>
+    <string name="category_sources_tag">原始读数</string>
+    <!-- 灰色药丸的读屏说明 -->
+    <string name="category_source_pending">待做</string>
+    <string name="category_source_absent">本机没有</string>
 </resources>

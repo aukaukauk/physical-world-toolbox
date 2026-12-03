@@ -4,22 +4,50 @@ import androidx.annotation.StringRes
 import dev.toolbox.R
 import dev.toolbox.core.catalog.Category
 import dev.toolbox.core.catalog.DataSourceId
-import dev.toolbox.core.catalog.Direction
+import dev.toolbox.core.catalog.SensorTypes
+import dev.toolbox.core.catalog.SourceKey
 import dev.toolbox.core.catalog.ToolCatalog
 import dev.toolbox.core.catalog.ToolId
 import dev.toolbox.core.measure.AngleMath
 import dev.toolbox.core.measure.HeadingMath
+import dev.toolbox.core.source.HardwareInventory
+import dev.toolbox.core.source.SensorEntry
 import dev.toolbox.feature.datasource.SourceFormat
 import java.util.Locale
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
-/** 首页顶部的两个标签。 */
-enum class HomeTab { TOOLS, SOURCES }
+/**
+ * 首页的三个页签（新稿 HomeD）。顺序即底部导航的顺序；前两个同时出现在顶部的分段切换里。
+ * 分段切换和底部导航是同一个状态。
+ */
+enum class HomeTab {
+    TOOLS,
+    SOURCES,
+    RECORDS,
+    ;
+
+    /** 顶部「工具 / 数据源」分段切换只在这两个页签显示，「记录」页签隐藏。 */
+    val showsSegment: Boolean get() = this != RECORDS
+
+    /**
+     * 按系统返回键时去哪个页签：不在「工具」时先回到「工具」；已经在「工具」时返回 null，交给系统（退出）。
+     */
+    fun backTarget(): HomeTab? = if (this == TOOLS) null else TOOLS
+
+    companion object {
+        /** 分段切换的两项。 */
+        val segments: List<HomeTab> = listOf(TOOLS, SOURCES)
+
+        /** 从保存的名字还原；认不出（旧版本、被截断）时回到「工具」。 */
+        fun parse(name: String?): HomeTab = entries.firstOrNull { it.name == name } ?: TOOLS
+    }
+}
 
 /**
- * 「常用 · 实时读数」的三格，顺序即显示顺序。
- * 原型中间一格是声级计；v0.0.1 换成指南针，首页不能触发任何权限申请（见任务书「和原型不同的地方」）。
+ * 「常用 · 实时读数」的三格，顺序即显示顺序。分类页的深色实时卡也用它。
+ * 新稿中间一格是声级计；这里保持测光表 / 水平仪 / 指南针：首页不为一张卡片打开麦克风（产品负责人已同意）。
+ * 三个都不需要权限。
  */
 enum class LiveTile(val tool: ToolId) {
     LIGHT(ToolId.LIGHT_METER),
@@ -47,46 +75,139 @@ enum class LiveTile(val tool: ToolId) {
     }
 }
 
-/** 首页的一个分类色块。副标题从目录算出来，不写死。 */
-data class CategoryTileUi(
-    val category: Category,
-    val toolCount: Int,
-    /** 这个分类里有「发出」类工具，副标题写「测 / 发」。 */
-    val hasEmit: Boolean,
-) {
+/** 首页的一个分类色块。副标题「N 个工具」，N 从目录算出来，不写死。 */
+data class CategoryTileUi(val category: Category, val toolCount: Int) {
     companion object {
         fun all(catalog: ToolCatalog): List<CategoryTileUi> = Category.entries.map { category ->
-            val tools = catalog.inCategory(category)
-            CategoryTileUi(
-                category = category,
-                toolCount = tools.size,
-                hasEmit = tools.any { Direction.EMIT in it.directions },
+            CategoryTileUi(category, catalog.inCategory(category).size)
+        }
+    }
+}
+
+/**
+ * 「数据源」页签上半部分（新稿 DataList 的那几行）的一行。
+ *
+ * - [Kind.SENSOR]：传感器，页签可见时订阅，显示迷你曲线和主读数。
+ * - [Kind.MICROPHONE]：麦克风。有权限时和传感器一样；没有权限时不订阅、不申请，读数显示「—」，点进去由数据源页处理权限。
+ * - [Kind.PENDING]：这一轮不接的数据源（目录里 `pending`），只显示名称和「待做」，不可点、不订阅。
+ */
+data class HomeSourceRow(val source: DataSourceId, val kind: Kind) {
+    enum class Kind { SENSOR, MICROPHONE, PENDING }
+
+    val clickable: Boolean get() = kind != Kind.PENDING
+
+    companion object {
+        /**
+         * [homeSources] 是 `HardwareInventory.homeSources`（本机有的，按新稿顺序）。
+         * 既不是传感器也不是麦克风、又没有标 pending 的（目录以后加的非传感器数据源）也按「待做」处理：首页没有办法读它。
+         */
+        fun of(homeSources: List<DataSourceId>): List<HomeSourceRow> = homeSources.map { id ->
+            val kind = when {
+                id.pending -> Kind.PENDING
+                id == DataSourceId.MICROPHONE -> Kind.MICROPHONE
+                SensorTypes.typeOf(id) != null -> Kind.SENSOR
+                else -> Kind.PENDING
+            }
+            HomeSourceRow(id, kind)
+        }
+    }
+}
+
+/**
+ * 「数据源」页签下半部分「全部传感器 · N 个」：上面那组之外的全部系统传感器。只有静态信息，不订阅。
+ *
+ * @property total 清单里一共几项（和 `dumpsys sensorservice` 对得上，唤醒 / 非唤醒合并算一项），标题里的 N。
+ * @property listedAbove 其中已经在上面那组里的个数，下面不再重复。
+ * @property vendorCount 厂商私有的个数（全部清单里的）。
+ * @property onChangeCount 只在变化时上报的个数（全部清单里的）。
+ * @property entries 要列出的项，保持清单的顺序。
+ */
+data class SensorListUi(
+    val total: Int,
+    val listedAbove: Int,
+    val vendorCount: Int,
+    val onChangeCount: Int,
+    val entries: List<SensorEntry>,
+) {
+    companion object {
+        val EMPTY = SensorListUi(0, 0, 0, 0, emptyList())
+
+        fun of(inventory: HardwareInventory, rows: List<HomeSourceRow>): SensorListUi {
+            val above: Set<SourceKey> = rows.mapTo(HashSet()) { SourceKey.Builtin(it.source) }
+            val (listed, rest) = inventory.sensors.partition { it.key in above }
+            return SensorListUi(
+                total = inventory.sensorCount,
+                listedAbove = listed.size,
+                vendorCount = inventory.vendorSensorCount,
+                onChangeCount = inventory.onChangeSensorCount,
+                entries = rest,
             )
         }
     }
 }
 
-/** 首页的结构：哪个标签、哪几格常用读数、哪些色块、哪些数据源。读数另放在 [HomeLive]。 */
+/** 「数据源」页签的排版判断。纯函数，单元测试覆盖。 */
+object HomeSourcesLayout {
+
+    /** 一行里不随字号变的部分（dp）：两侧留白 40、行内边距 32、图标 28、三处间距 30、曲线 64、单位栏 44、读数和单位的间距 6。 */
+    private const val FIXED_DP = 244f
+
+    /** 随字号放大的部分（dp，字号倍数为 1 时）：四个字的名称约 59，「1005.0」这样的读数约 59。 */
+    private const val SCALED_DP = 118f
+
+    /**
+     * 这么宽的屏幕、这个字号下，数据源行里还放不放得下迷你曲线。放不下时不画曲线，
+     * 名称和读数照常显示：窄屏大字时曲线会把名称挤成一字一行（`DataSourceRow` 的名称一栏是剩下的宽度）。
+     */
+    fun sparklinesFit(screenWidthDp: Float, fontScale: Float): Boolean =
+        screenWidthDp >= FIXED_DP + SCALED_DP * fontScale
+}
+
+/** 全部传感器列表里「类型」一栏写什么。 */
+sealed interface SensorTypeText {
+    /** 标准类型：中文名。 */
+    data class Known(@StringRes val title: Int) : SensorTypeText
+
+    /** 厂商私有或不认识的类型：系统给的字符串类型，原样显示。 */
+    data class Raw(val text: String) : SensorTypeText
+
+    /** 连字符串类型都没有：只能写类型编号。 */
+    data class Number(val type: Int) : SensorTypeText
+
+    companion object {
+        fun of(entry: SensorEntry): SensorTypeText {
+            entry.typeInfo?.let { return Known(it.title) }
+            val raw = entry.stringType.trim()
+            return if (raw.isNotEmpty()) Raw(raw) else Number(entry.type)
+        }
+    }
+}
+
+/** 首页的结构：哪个页签、哪几格常用读数、哪些色块、哪些数据源。读数另放在 [HomeLive]。 */
 data class HomeUiState(
     val tab: HomeTab = HomeTab.TOOLS,
     val liveTiles: List<LiveTile> = emptyList(),
     val categories: List<CategoryTileUi> = emptyList(),
-    val sources: List<DataSourceId> = emptyList(),
+    val sourceRows: List<HomeSourceRow> = emptyList(),
+    val sensors: SensorListUi = SensorListUi.EMPTY,
 )
 
 /**
- * 首页的实时读数，已经降到每秒几次。和 [HomeUiState] 分开，读数变化时只有用到它的几格重组。
+ * 首页的实时读数，已经降到每秒几次。和 [HomeUiState] 分开，读数变化时只有用到它的几小块重组。
  * 值为 null 表示还没有读数。
+ *
+ * @property sources 「数据源」页签上半部分每个数据源的主读数（麦克风是 dBFS）。
+ * @property sample 「数据源」页签每取样一次加一：读数没变也算一个新状态，迷你曲线照样添一个点、往前走。
  */
 data class HomeLive(
     val lux: Float? = null,
     val tiltDegrees: Float? = null,
     val headingDegrees: Float? = null,
-    /** 「数据源」标签下每个数据源的主读数。麦克风永远不在这里：首页不开麦克风。 */
     val sources: Map<DataSourceId, Float> = emptyMap(),
+    val sample: Long = 0,
 )
 
-/** 首页读数的文字格式。纯函数，单元测试覆盖。 */
+/** 首页读数的文字格式。纯函数，单元测试覆盖。分类页的深色实时卡也用它，两处显示同样的数字。 */
 object HomeFormat {
 
     /** 照度：原型测光表的写法，1 万以上写成「12.3k」，以下取整。 */
@@ -102,6 +223,18 @@ object HomeFormat {
 
     /** 方向角：取整，360° 写成 0°。和指南针页的写法一致。 */
     fun heading(degrees: Float): String = "${AngleMath.normalize(degrees).roundToInt() % 360}°"
+
+    /** 一格常用读数的主数字（不带单位）。 */
+    fun liveNumber(tile: LiveTile, value: Float): String = when (tile) {
+        LiveTile.LIGHT -> lux(value)
+        LiveTile.LEVEL -> tilt(value)
+        LiveTile.COMPASS -> heading(value)
+    }
+
+    /**
+     * 「数据源」页签一行的读数。麦克风按 dBFS 一位小数；其余按数据源页的精度（[SourceFormat]）。
+     */
+    fun source(id: DataSourceId, value: Float): String = SourceFormat.format(id, value)
 
     /** 八方位名称。北 = 0，顺时针每 45° 一格；每格以方位为中心，±22.5°。和指南针页共用 [HeadingMath.octant]。 */
     @StringRes

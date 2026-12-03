@@ -1,71 +1,113 @@
 package dev.toolbox.feature.home
 
-import androidx.compose.foundation.Canvas
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.calculateEndPadding
+import androidx.compose.foundation.layout.calculateStartPadding
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
-import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.geometry.CornerRadius
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.disabled
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.ViewModelProvider.AndroidViewModelFactory.Companion.APPLICATION_KEY
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.createSavedStateHandle
+import androidx.lifecycle.viewmodel.compose.viewModel
 import dev.toolbox.R
-import dev.toolbox.core.appViewModel
+import dev.toolbox.ToolboxApp
 import dev.toolbox.core.catalog.Category
 import dev.toolbox.core.catalog.DataSourceId
+import dev.toolbox.core.catalog.SensorTypes
+import dev.toolbox.core.catalog.SourceKey
 import dev.toolbox.core.catalog.ToolCatalog
 import dev.toolbox.core.catalog.ToolId
 import dev.toolbox.core.nav.AppNavigator
-import dev.toolbox.feature.category.CategoryGlyph
-import dev.toolbox.feature.datasource.SourceFormat
+import dev.toolbox.core.permission.AppPermission
+import dev.toolbox.core.permission.rememberPermissionGate
+import dev.toolbox.core.source.HardwareInventory
+import dev.toolbox.core.source.ReportingMode
+import dev.toolbox.core.source.SensorEntry
+import dev.toolbox.core.source.SensorHardwareInfo
 import dev.toolbox.ui.color
+import dev.toolbox.ui.components.BottomNavBar
+import dev.toolbox.ui.components.BottomNavItem
 import dev.toolbox.ui.components.CategoryTile
-import dev.toolbox.ui.components.NumericText
+import dev.toolbox.ui.components.DataSourceRow
+import dev.toolbox.ui.components.EmptyState
 import dev.toolbox.ui.components.ReadingCard
 import dev.toolbox.ui.components.ReadingCardRow
 import dev.toolbox.ui.components.SearchButton
 import dev.toolbox.ui.components.SectionLabel
 import dev.toolbox.ui.components.SegmentedToggle
+import dev.toolbox.ui.components.SourceIcons
+import dev.toolbox.ui.components.Sparkline
+import dev.toolbox.ui.components.Tag
+import dev.toolbox.ui.components.TimeSeriesBuffer
+import dev.toolbox.ui.components.ToolboxIcons
 import dev.toolbox.ui.components.pressable
+import dev.toolbox.ui.icon
 import dev.toolbox.ui.theme.ToolboxDimens
 import dev.toolbox.ui.theme.ToolboxTheme
 
 /** 首页入口。签名固定，导航图直接调用。 */
 @Composable
 fun HomeRoute(nav: AppNavigator) {
-    val vm = appViewModel { HomeViewModel(it.catalog, it.sources) }
+    // 页签要在进程被回收后恢复，所以要 SavedStateHandle；appViewModel 不提供，这里照它的写法自己取容器
+    val vm: HomeViewModel = viewModel {
+        val container = (this[APPLICATION_KEY] as ToolboxApp).container
+        HomeViewModel(container.catalog, container.sources, createSavedStateHandle())
+    }
     val state by vm.state.collectAsStateWithLifecycle()
     val live = vm.live.collectAsStateWithLifecycle()
+
+    // 麦克风：只看有没有权限（回到前台时重查），首页从不申请
+    val microphone = rememberPermissionGate(AppPermission.MICROPHONE)
+    val microphoneReady = microphone.state.isReady
+    LaunchedEffect(microphoneReady) { vm.setMicrophoneAllowed(microphoneReady) }
+
+    // 不在「工具」页签时，返回键先回到「工具」，再按才退出
+    val backTarget = state.tab.backTarget()
+    BackHandler(enabled = backTarget != null) { backTarget?.let(vm::selectTab) }
+
     HomeScreen(
         state = state,
         live = { live.value },
@@ -79,10 +121,12 @@ fun HomeRoute(nav: AppNavigator) {
 }
 
 /**
- * 首页（原型 Main.dc.html）：标题和搜索、「工具 / 数据源」切换，
- * 工具标签下是三格常用读数和七个分类色块，数据源标签下是本机的数据源列表。整页可以滚动。
+ * 首页（新稿 HomeD / DataList）：大标题和搜索按钮，「工具 / 数据源」分段切换（「记录」页签不显示），
+ * 下面是当前页签的内容，底部浮着「工具 / 数据源 / 记录」导航栏。分段切换和底部导航是同一个页签状态。
  *
- * @param live 实时读数。传函数而不是值：只有显示读数的那几格在读数变化时重组，标题、色块不动。
+ * 整页是一个懒加载列表：「数据源」页签下的全部传感器在真机上可能有五六十项。
+ *
+ * @param live 实时读数。传函数而不是值：只有显示读数的那几小块在读数变化时重组，标题、色块、列表不动。
  */
 @Composable
 fun HomeScreen(
@@ -91,115 +135,133 @@ fun HomeScreen(
     onSelectTab: (HomeTab) -> Unit,
     onTool: (ToolId) -> Unit,
     onCategory: (Category) -> Unit,
-    onSource: (DataSourceId) -> Unit,
+    onSource: (SourceKey) -> Unit,
     onSearch: () -> Unit,
 ) {
-    Column(
-        modifier = Modifier
+    val tab = state.tab
+    // 每个页签一个滚动位置，切回来时停在原处
+    val listStates = HomeTab.entries.map { rememberLazyListState() }
+    val sparklines = remember(state.sourceRows) {
+        state.sourceRows.filter { it.clickable }.associate { it.source to TimeSeriesBuffer(SPARKLINE_POINTS) }
+    }
+    if (tab == HomeTab.SOURCES) {
+        // 迷你曲线：每次取样往缓冲里添一个点，只重画曲线，不重组列表
+        LaunchedEffect(sparklines) {
+            sparklines.values.forEach { it.clear() }
+            snapshotFlow { live() }.collect { l ->
+                if (l.sample > 0) l.sources.forEach { (id, v) -> sparklines[id]?.add(l.sample, v) }
+            }
+        }
+    }
+
+    // 顶部状态栏那一条不放内容（列表在它下面裁掉，滚动时不压住时间和电量）；
+    // 底部和两侧放进列表的内边距，列表可以滚到浮动导航栏和手势条后面
+    val insets = WindowInsets.safeDrawing.asPaddingValues()
+    val direction = LocalLayoutDirection.current
+    val padding = PaddingValues(
+        start = insets.calculateStartPadding(direction) + ToolboxDimens.ScreenPadding,
+        top = TopPadding,
+        end = insets.calculateEndPadding(direction) + ToolboxDimens.ScreenPadding,
+        bottom = insets.calculateBottomPadding() + ToolboxDimens.ScreenPadding + ToolboxDimens.BottomNavClearance,
+    )
+    val missing = stringResource(R.string.value_missing)
+    val fontScale = LocalDensity.current.fontScale
+
+    BoxWithConstraints(
+        Modifier
             .fillMaxSize()
-            .background(ToolboxTheme.colors.background)
-            .windowInsetsPadding(WindowInsets.safeDrawing)
-            .verticalScroll(rememberScrollState())
-            .padding(start = 20.dp, end = 20.dp, top = 28.dp, bottom = 20.dp),
-        verticalArrangement = Arrangement.spacedBy(ToolboxDimens.HomeSectionGap),
+            .background(ToolboxTheme.colors.background),
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(
-                text = stringResource(R.string.home_title),
-                style = ToolboxTheme.typography.displayTitle,
-                color = ToolboxTheme.colors.ink,
-                modifier = Modifier
-                    .weight(1f)
-                    .semantics { heading() },
-            )
-            SearchButton(onClick = onSearch, contentDescription = stringResource(R.string.home_search))
+        val showSparklines = HomeSourcesLayout.sparklinesFit(maxWidth.value, fontScale)
+        LazyColumn(
+            state = listStates[tab.ordinal],
+            modifier = Modifier
+                .fillMaxSize()
+                .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top)),
+            contentPadding = padding,
+        ) {
+            item(key = "title") {
+                TitleRow(
+                    title = stringResource(if (tab == HomeTab.RECORDS) R.string.home_records_title else R.string.home_title),
+                    onSearch = onSearch,
+                )
+            }
+            if (tab.showsSegment) {
+                item(key = "segment") {
+                    SegmentedToggle(
+                        labels = listOf(stringResource(R.string.home_tab_tools), stringResource(R.string.home_tab_sources)),
+                        selectedIndex = HomeTab.segments.indexOf(tab),
+                        onSelect = { onSelectTab(HomeTab.segments[it]) },
+                        modifier = Modifier.padding(top = ToolboxDimens.HomeSectionGap),
+                    )
+                }
+            }
+            when (tab) {
+                HomeTab.TOOLS -> toolsTab(state, live, onTool, onCategory)
+                HomeTab.SOURCES -> sourcesTab(state, live, sparklines.takeIf { showSparklines }, missing, onSource)
+                HomeTab.RECORDS -> recordsTab()
+            }
         }
-        SegmentedToggle(
-            labels = listOf(stringResource(R.string.home_tab_tools), stringResource(R.string.home_tab_sources)),
-            selectedIndex = state.tab.ordinal,
+        BottomNavBar(
+            items = listOf(
+                BottomNavItem(stringResource(R.string.home_tab_tools), ToolboxIcons.NavTools),
+                BottomNavItem(stringResource(R.string.home_tab_sources), ToolboxIcons.NavSources),
+                BottomNavItem(stringResource(R.string.home_tab_records), ToolboxIcons.NavRecords),
+            ),
+            selectedIndex = tab.ordinal,
             onSelect = { onSelectTab(HomeTab.entries[it]) },
+            modifier = Modifier.align(Alignment.BottomCenter),
         )
-        when (state.tab) {
-            HomeTab.TOOLS -> ToolsTab(state, live, onTool, onCategory)
-            HomeTab.SOURCES -> SourcesTab(state.sources, live, onSource)
-        }
     }
 }
 
+/** 稿里首页顶部留白 28（工具页是 20）。 */
+private val TopPadding = 28.dp
+
+/** 列表行之间 8（新稿 DataList `gap: 8px`）。 */
+private val RowGap = 8.dp
+
+/** 迷你曲线画最近几个点：每 250 ms 一个，约 4 秒。 */
+private const val SPARKLINE_POINTS = 16
+
 @Composable
-private fun ToolsTab(
+private fun TitleRow(title: String, onSearch: () -> Unit) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Text(
+            text = title,
+            style = ToolboxTheme.typography.displayTitle,
+            color = ToolboxTheme.colors.ink,
+            modifier = Modifier
+                .weight(1f)
+                .semantics { heading() },
+        )
+        SearchButton(onClick = onSearch, contentDescription = stringResource(R.string.home_search))
+    }
+}
+
+// ── 工具页签 ──
+
+private fun LazyListScope.toolsTab(
     state: HomeUiState,
     live: () -> HomeLive,
     onTool: (ToolId) -> Unit,
     onCategory: (Category) -> Unit,
 ) {
-    Column(verticalArrangement = Arrangement.spacedBy(ToolboxDimens.HomeSectionGap)) {
-        if (state.liveTiles.isNotEmpty()) {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+    if (state.liveTiles.isNotEmpty()) {
+        item(key = "live") {
+            Column(
+                modifier = Modifier.padding(top = ToolboxDimens.HomeSectionGap),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
                 SectionLabel(stringResource(R.string.home_live_label), live = true)
                 LiveTiles(state.liveTiles, live, onTool)
             }
         }
-        CategoryGrid(state.categories, onCategory)
-        RecordCard()
+    }
+    item(key = "categories") {
+        CategoryGrid(state.categories, onCategory, Modifier.padding(top = ToolboxDimens.HomeSectionGap))
     }
 }
-
-/**
- * 「记录」入口（方案 A 底部的深色卡片）。v0.0.1 不做录制，所以是诚实的空状态：
- * 写明现在没有、以后会有；不可点、没有按压反馈；右边的竖条图形静止且变淡，一看就是未启用。
- * 原型里的「12 条 / 最近：声级计…」是示意数据，不照抄。
- */
-@Composable
-private fun RecordCard() {
-    val colors = ToolboxTheme.colors
-    val typography = ToolboxTheme.typography
-    val bars = Category.SOUND.color.container
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(ToolboxTheme.shapes.tile)
-            .background(colors.ink)
-            .semantics(mergeDescendants = true) { disabled() }
-            .padding(horizontal = 18.dp, vertical = 16.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Column(
-            modifier = Modifier
-                .weight(1f)
-                .padding(end = 12.dp),
-            verticalArrangement = Arrangement.spacedBy(4.dp),
-        ) {
-            Text(stringResource(R.string.home_record_title), style = typography.primaryButton, color = colors.onInk)
-            Text(stringResource(R.string.home_record_empty), style = typography.label, color = colors.onInkSecondary)
-        }
-        Canvas(
-            Modifier
-                .size(width = RecordBarWidth * RecordBarHeights.size + RecordBarGap * (RecordBarHeights.size - 1), height = 32.dp)
-                .alpha(RecordGlyphAlpha),
-        ) {
-            val w = RecordBarWidth.toPx()
-            val gap = RecordBarGap.toPx()
-            RecordBarHeights.forEachIndexed { i, h ->
-                val height = h.dp.toPx()
-                drawRoundRect(
-                    color = bars,
-                    topLeft = Offset(i * (w + gap), size.height - height),
-                    size = Size(w, height),
-                    cornerRadius = CornerRadius(w / 2f),
-                )
-            }
-        }
-    }
-}
-
-/** 原型里八根竖条的高度（dp）。 */
-private val RecordBarHeights = intArrayOf(12, 20, 16, 28, 32, 22, 14, 18)
-private val RecordBarWidth = 5.dp
-private val RecordBarGap = 3.dp
-
-/** 未启用：竖条变淡。 */
-private const val RecordGlyphAlpha = 0.4f
 
 /** 三格常用读数。只有这里读 [live]，读数变化时只重组这一排。 */
 @Composable
@@ -213,13 +275,13 @@ private fun LiveTiles(tiles: List<LiveTile>, live: () -> HomeLive, onTool: (Tool
             when (tile) {
                 LiveTile.LIGHT -> ReadingCard(
                     label = label,
-                    value = values.lux?.let(HomeFormat::lux) ?: missing,
+                    value = values.lux?.let { HomeFormat.liveNumber(tile, it) } ?: missing,
                     caption = stringResource(R.string.unit_lux),
                     onClick = onClick,
                 )
                 LiveTile.LEVEL -> ReadingCard(
                     label = label,
-                    value = values.tiltDegrees?.let(HomeFormat::tilt) ?: missing,
+                    value = values.tiltDegrees?.let { HomeFormat.liveNumber(tile, it) } ?: missing,
                     caption = stringResource(R.string.home_tile_level_caption),
                     onClick = onClick,
                 )
@@ -227,7 +289,7 @@ private fun LiveTiles(tiles: List<LiveTile>, live: () -> HomeLive, onTool: (Tool
                     val heading = values.headingDegrees
                     ReadingCard(
                         label = label,
-                        value = heading?.let(HomeFormat::heading) ?: missing,
+                        value = heading?.let { HomeFormat.liveNumber(tile, it) } ?: missing,
                         caption = heading?.let { stringResource(HomeFormat.compassPoint(it)) }
                             ?: stringResource(R.string.home_tile_compass_caption),
                         onClick = onClick,
@@ -238,15 +300,14 @@ private fun LiveTiles(tiles: List<LiveTile>, live: () -> HomeLive, onTool: (Tool
     }
 }
 
-/** 七个分类色块，两列；设备本体单独一行横跨两列（原型的最后一块）。 */
+/** 七个分类色块，两列；设备本体单独一行横跨两列（新稿的最后一块）。 */
 @Composable
-private fun CategoryGrid(tiles: List<CategoryTileUi>, onCategory: (Category) -> Unit) {
+private fun CategoryGrid(tiles: List<CategoryTileUi>, onCategory: (Category) -> Unit, modifier: Modifier = Modifier) {
     val (wide, normal) = tiles.partition { it.category == Category.DEVICE }
-    Column(verticalArrangement = Arrangement.spacedBy(ToolboxDimens.GridGap)) {
+    Column(modifier, verticalArrangement = Arrangement.spacedBy(ToolboxDimens.GridGap)) {
         normal.chunked(2).forEach { row ->
             ReadingCardRow {
                 row.forEach { HomeCategoryTile(it, onCategory, wide = false) }
-                if (row.size == 1) Spacer(Modifier)
             }
         }
         wide.forEach { HomeCategoryTile(it, onCategory, wide = true, modifier = Modifier.fillMaxWidth()) }
@@ -260,102 +321,203 @@ private fun HomeCategoryTile(
     wide: Boolean,
     modifier: Modifier = Modifier,
 ) {
-    val subtitle = if (tile.hasEmit) {
-        stringResource(R.string.home_category_tools_emit, tile.toolCount)
-    } else {
-        stringResource(R.string.home_category_tools, tile.toolCount)
-    }
     CategoryTile(
         title = stringResource(tile.category.title),
-        subtitle = subtitle,
+        subtitle = stringResource(R.string.home_category_tools, tile.toolCount),
         color = tile.category.color,
+        icon = tile.category.icon,
         onClick = { onCategory(tile.category) },
         modifier = modifier,
         wide = wide,
-    ) {
-        CategoryGlyph(tile.category)
+    )
+}
+
+// ── 数据源页签 ──
+
+private fun LazyListScope.sourcesTab(
+    state: HomeUiState,
+    live: () -> HomeLive,
+    // 为 null 时这一屏放不下迷你曲线（见 HomeSourcesLayout），各行不画曲线
+    sparklines: Map<DataSourceId, TimeSeriesBuffer>?,
+    missing: String,
+    onSource: (SourceKey) -> Unit,
+) {
+    item(key = "sources-label") {
+        SectionLabel(
+            stringResource(R.string.home_sources_label),
+            Modifier.padding(top = ToolboxDimens.HomeSectionGap, bottom = RowGap),
+        )
+    }
+    items(state.sourceRows, key = { "source-" + it.source.name }) { row ->
+        val modifier = Modifier.padding(bottom = RowGap)
+        if (row.clickable) {
+            val id = row.source
+            DataSourceRow(
+                name = stringResource(id.shortTitle),
+                value = { live().sources[id]?.let { HomeFormat.source(id, it) } ?: missing },
+                unit = id.unit?.let { stringResource(it) },
+                dotColor = id.color.container,
+                onClick = { onSource(id.key) },
+                modifier = modifier,
+                icon = id.icon,
+                sparkline = sparklines?.get(id)?.let { buffer -> { Sparkline(buffer) } },
+            )
+        } else {
+            PendingSourceRow(row.source, modifier)
+        }
+    }
+    val sensors = state.sensors
+    if (sensors.total > 0) {
+        item(key = "sensors-header") {
+            SensorsHeader(sensors, Modifier.padding(top = ToolboxDimens.HomeSectionGap - RowGap, bottom = RowGap))
+        }
+        items(sensors.entries, key = { "sensor-" + it.key.encode() }) { entry ->
+            SensorRow(entry, onClick = { onSource(entry.key) }, modifier = Modifier.padding(bottom = RowGap))
+        }
     }
 }
 
+/**
+ * 这一轮不接的数据源（新稿里有，目录标 pending）：和工具卡的「待做」一个样子，浅灰底、右边白底「待做」标签，
+ * 不可点，没有读数和曲线。`DataSourceRow` 没有不可点的状态，所以在这里按它的尺寸画一个。
+ */
 @Composable
-private fun SourcesTab(
-    sources: List<DataSourceId>,
-    live: () -> HomeLive,
-    onSource: (DataSourceId) -> Unit,
-) {
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        SectionLabel(stringResource(R.string.home_sources_label))
-        sources.forEach { id ->
-            SourceRow(
-                source = id,
-                // 麦克风不在列表里采集，也就没有读数
-                value = { if (id == DataSourceId.MICROPHONE) null else live().sources[id] },
-                showValue = id != DataSourceId.MICROPHONE,
-                onClick = { onSource(id) },
+private fun PendingSourceRow(source: DataSourceId, modifier: Modifier = Modifier) {
+    val colors = ToolboxTheme.colors
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .clip(ToolboxTheme.shapes.row)
+            .background(colors.track)
+            .heightIn(min = ToolboxDimens.MinTouchTarget)
+            .semantics(mergeDescendants = true) {}
+            .padding(horizontal = 16.dp, vertical = 6.dp),
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        IconDot(source.icon, source.color.container)
+        Text(
+            text = stringResource(source.shortTitle),
+            style = ToolboxTheme.typography.segment,
+            color = colors.ink,
+            modifier = Modifier.weight(1f),
+        )
+        Text(
+            text = stringResource(R.string.home_source_pending),
+            style = ToolboxTheme.typography.tag,
+            color = colors.ink,
+            modifier = Modifier
+                .clip(ToolboxTheme.shapes.pill)
+                .background(colors.card)
+                .padding(horizontal = 8.dp, vertical = 3.dp),
+        )
+    }
+}
+
+/** 「全部传感器 · N 个」：标题旁用标签写其中几个是厂商私有、几个只在变化时上报；下面一句说明上面列过的不重复。 */
+@Composable
+private fun SensorsHeader(sensors: SensorListUi, modifier: Modifier = Modifier) {
+    Column(modifier, verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp),
+            itemVerticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                text = stringResource(R.string.home_all_sensors, sensors.total),
+                style = ToolboxTheme.typography.secondaryButton,
+                color = ToolboxTheme.colors.ink,
+                modifier = Modifier
+                    .heightIn(min = 26.dp)
+                    .semantics { heading() },
+            )
+            if (sensors.vendorCount > 0) Tag(stringResource(R.string.home_all_sensors_vendor, sensors.vendorCount))
+            if (sensors.onChangeCount > 0) Tag(stringResource(R.string.home_all_sensors_on_change, sensors.onChangeCount))
+        }
+        if (sensors.listedAbove > 0) {
+            Text(
+                text = stringResource(R.string.home_all_sensors_listed_above, sensors.listedAbove),
+                style = ToolboxTheme.typography.label,
+                color = ToolboxTheme.colors.inkSecondary,
             )
         }
     }
 }
 
-/** 数据源列表的一行（原型：白底圆角 18，高 52）：分类色圆点、名称、读数、单位。 */
+/**
+ * 全部传感器列表的一行：图标、名称（长名称换行）、「类型 · 厂商」，一次性 / 变化时 / 要权限的再加小标签。
+ * 只有静态信息，不订阅；点开数据源页。
+ */
 @Composable
-private fun SourceRow(
-    source: DataSourceId,
-    value: () -> Float?,
-    showValue: Boolean,
-    onClick: () -> Unit,
-) {
+private fun SensorRow(entry: SensorEntry, onClick: () -> Unit, modifier: Modifier = Modifier) {
     val colors = ToolboxTheme.colors
     val typography = ToolboxTheme.typography
+    val type = when (val t = SensorTypeText.of(entry)) {
+        is SensorTypeText.Known -> stringResource(t.title)
+        is SensorTypeText.Raw -> t.text
+        is SensorTypeText.Number -> stringResource(R.string.home_sensor_type_number, t.type)
+    }
+    val subtitle = if (entry.vendor.isBlank()) type else stringResource(R.string.home_sensor_subtitle, type, entry.vendor)
+    val tags = buildList {
+        if (entry.reportingMode == ReportingMode.ONE_SHOT || entry.reportsOnChange) add(stringResource(entry.reportingMode.label))
+        entry.requiredPermission?.let { add(stringResource(R.string.home_sensor_needs_permission, stringResource(it.label))) }
+    }
     Row(
-        modifier = Modifier
+        modifier = modifier
             .fillMaxWidth()
             .pressable(onClick = onClick)
             .clip(ToolboxTheme.shapes.row)
             .background(colors.card)
-            .heightIn(min = 52.dp)
-            .padding(horizontal = 16.dp, vertical = 8.dp),
+            .heightIn(min = ToolboxDimens.MinTouchTarget)
+            .padding(horizontal = 16.dp, vertical = 10.dp),
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Box(
-            Modifier
-                .size(10.dp)
-                .clip(CircleShape)
-                .background(source.color.container),
-        )
-        Text(
-            text = stringResource(source.title),
-            style = typography.segment,
-            color = colors.ink,
-            modifier = Modifier
-                .weight(1f)
-                .padding(start = 10.dp, end = 8.dp),
-        )
-        if (showValue) {
-            SourceValue(source, value)
-            Text(
-                text = source.unit?.let { stringResource(it) }.orEmpty(),
-                style = typography.label,
-                color = colors.inkSecondary,
-                maxLines = 1,
-                modifier = Modifier
-                    .padding(start = 6.dp)
-                    .widthIn(min = 44.dp),
-            )
+        IconDot(entry.dataSource?.icon ?: SourceIcons.Sensor, entry.category.color.container)
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(entry.name, style = typography.segment, color = colors.ink)
+            Text(subtitle, style = typography.label, color = colors.inkSecondary)
+            if (tags.isNotEmpty()) {
+                FlowRow(
+                    modifier = Modifier.padding(top = 2.dp),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    tags.forEach { Tag(it, compact = true) }
+                }
+            }
         }
     }
 }
 
-/** 读数单独一个可重组的范围：读数变化时只有这一小块重组。 */
+/** 28 dp 分类色圆里一个 18 dp 线条图标，和 `DataSourceRow` 带图标时一样。装饰，读屏跳过。 */
 @Composable
-private fun SourceValue(source: DataSourceId, value: () -> Float?) {
-    val v = value()
-    NumericText(
-        text = v?.let { SourceFormat.format(source, it) } ?: stringResource(R.string.value_missing),
-        style = ToolboxTheme.typography.readingRow,
-        color = ToolboxTheme.colors.ink,
-    )
+private fun IconDot(icon: ImageVector, color: Color) {
+    Box(
+        Modifier
+            .size(28.dp)
+            .clip(CircleShape)
+            .background(color),
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(icon, contentDescription = null, tint = ToolboxTheme.colors.ink, modifier = Modifier.size(18.dp))
+    }
 }
+
+// ── 记录页签 ──
+
+/** 录制这一轮不做：只有空状态，写明以后会有。不放示例记录。 */
+private fun LazyListScope.recordsTab() {
+    item(key = "records-empty") {
+        EmptyState(
+            title = stringResource(R.string.home_records_empty_title),
+            message = stringResource(R.string.home_records_empty_message),
+            modifier = Modifier.padding(top = ToolboxDimens.HomeSectionGap),
+        )
+    }
+}
+
+// ── 预览 ──
 
 @Preview(name = "首页 · 工具", widthDp = 390, heightDp = 844)
 @Composable
@@ -369,7 +531,7 @@ private fun HomeToolsPreview() {
     }
 }
 
-@Preview(name = "首页 · 数据源", widthDp = 390, heightDp = 844)
+@Preview(name = "首页 · 数据源", widthDp = 390, heightDp = 1400)
 @Composable
 private fun HomeSourcesPreview() {
     ToolboxTheme(reducedMotion = true) {
@@ -384,8 +546,21 @@ private fun HomeSourcesPreview() {
                         DataSourceId.LIGHT to 318f,
                         DataSourceId.PRESSURE to 1013.2f,
                     ),
+                    sample = 1,
                 )
             },
+            onSelectTab = {}, onTool = {}, onCategory = {}, onSource = {}, onSearch = {},
+        )
+    }
+}
+
+@Preview(name = "首页 · 记录", widthDp = 390, heightDp = 844)
+@Composable
+private fun HomeRecordsPreview() {
+    ToolboxTheme(reducedMotion = true) {
+        HomeScreen(
+            state = previewState(HomeTab.RECORDS),
+            live = { HomeLive() },
             onSelectTab = {}, onTool = {}, onCategory = {}, onSource = {}, onSearch = {},
         )
     }
@@ -404,9 +579,50 @@ private fun HomeLargeFontPreview() {
     }
 }
 
-private fun previewState(tab: HomeTab) = HomeUiState(
-    tab = tab,
-    liveTiles = LiveTile.entries,
-    categories = CategoryTileUi.all(ToolCatalog),
-    sources = DataSourceId.dataLayer,
+private fun previewState(tab: HomeTab): HomeUiState {
+    val inventory = HardwareInventory(
+        present = HardwareInventory.EVERYTHING.present,
+        sensors = listOf(
+            previewSensor(SourceKey.Builtin(DataSourceId.ACCELEROMETER), 1, "android.sensor.accelerometer", "BMI260 Accelerometer"),
+            previewSensor(SourceKey.Builtin(DataSourceId.GRAVITY), 9, "android.sensor.gravity", "Gravity Sensor"),
+            previewSensor(
+                SourceKey.Sensor(65_571, "qti.sensor.amd_lite Wakeup Significant Motion Detector", "Qualcomm", false),
+                65_571, "qti.sensor.amd_lite", "qti.sensor.amd_lite Wakeup Significant Motion Detector",
+                mode = ReportingMode.ON_CHANGE,
+            ),
+        ),
+    )
+    val rows = HomeSourceRow.of(inventory.homeSources)
+    return HomeUiState(
+        tab = tab,
+        liveTiles = LiveTile.entries,
+        categories = CategoryTileUi.all(ToolCatalog),
+        sourceRows = rows,
+        sensors = SensorListUi.of(inventory, rows),
+    )
+}
+
+private fun previewSensor(
+    key: SourceKey,
+    type: Int,
+    stringType: String,
+    name: String,
+    mode: ReportingMode = ReportingMode.CONTINUOUS,
+) = SensorEntry(
+    key = key,
+    type = type,
+    stringType = stringType,
+    name = name,
+    vendor = "Qualcomm",
+    typeInfo = SensorTypes[type],
+    isVendorPrivate = SensorTypes.isVendorType(type),
+    reportingMode = mode,
+    isWakeUp = false,
+    hasWakeUpVariant = false,
+    isDefault = key is SourceKey.Builtin,
+    info = SensorHardwareInfo(
+        name = name, vendor = "Qualcomm", version = 1, maximumRange = 1f, resolution = 1f,
+        powerMilliAmps = 0.1f, minDelayMicros = 0, reportingMode = mode, isWakeUp = false,
+        requestedPeriodMicros = 20_000, type = type, stringType = stringType,
+    ),
 )

@@ -1,75 +1,186 @@
 package dev.toolbox.feature.category
 
+import dev.toolbox.R
 import dev.toolbox.core.catalog.Category
-import dev.toolbox.core.catalog.Direction
+import dev.toolbox.core.catalog.DataSourceId
 import dev.toolbox.core.catalog.Hardware
 import dev.toolbox.core.catalog.ToolCatalog
 import dev.toolbox.core.catalog.ToolId
-import dev.toolbox.core.permission.AppPermission
 import dev.toolbox.core.source.HardwareInventory
+import dev.toolbox.feature.home.LiveTile
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class CategoryModelTest {
 
     private val everything = HardwareInventory.EVERYTHING
 
-    private fun state(category: Category, hardware: HardwareInventory = everything) =
-        buildCategoryUiState(category, ToolCatalog, hardware)
+    private fun state(
+        category: Category,
+        hardware: HardwareInventory = everything,
+        liveTiles: List<LiveTile> = LiveTile.entries,
+    ) = buildCategoryUiState(category, ToolCatalog, hardware, liveTiles)
+
+    private fun cards(category: Category, hardware: HardwareInventory = everything) =
+        state(category, hardware).sections.flatMap { it.cards }.associateBy { it.tool.id }
+
+    // ── 分栏和头部 ──
 
     @Test
-    fun `tool counts match the catalog`() {
-        val counts = Category.entries.map { state(it).toolCount }
-        assertEquals(listOf(9, 10, 4, 8, 7, 6, 3), counts)
-        // 每张卡都出现一次
-        Category.entries.forEach { c -> assertEquals(state(c).toolCount, state(c).groups.sumOf { it.cards.size }) }
-    }
-
-    @Test
-    fun `only the three emit categories have two groups and split counts`() {
-        assertEquals(6 to 3, state(Category.LIGHT_COLOR).directionCounts)
-        assertEquals(7 to 3, state(Category.SOUND).directionCounts)
-        // NFC 测发都有，放在测量栏
-        assertEquals(5 to 1, state(Category.WIRELESS).directionCounts)
-        for (c in listOf(Category.MOTION, Category.SIZE_ANGLE, Category.POSITION, Category.DEVICE)) {
-            assertNull(state(c).directionCounts)
-            assertEquals(listOf(Direction.MEASURE), state(c).groups.map { it.direction })
+    fun `sections follow the catalog and every tool appears once`() {
+        Category.entries.forEach { c ->
+            val s = state(c)
+            assertEquals(ToolCatalog.sections(c).map { it.title }, s.sections.map { it.title })
+            assertEquals(ToolCatalog.sections(c).map { it.note }, s.sections.map { it.note })
+            assertEquals(
+                ToolCatalog.inCategory(c).map { it.id }.sorted(),
+                s.sections.flatMap { it.cards }.map { it.tool.id }.sorted(),
+            )
         }
-        assertEquals(listOf(Direction.MEASURE, Direction.EMIT), state(Category.SOUND).groups.map { it.direction })
+        assertEquals(listOf(9, 10, 4, 8, 7, 6, 3), Category.entries.map { c -> state(c).sections.sumOf { it.cards.size } })
     }
 
     @Test
-    fun `sound groups carry the prototype permission notes`() {
-        val (measure, emit) = state(Category.SOUND).groups
-        assertEquals(GroupPermissionNote.Requires(listOf(AppPermission.MICROPHONE)), measure.permissionNote)
-        assertEquals(GroupPermissionNote.None, emit.permissionNote)
+    fun `sound sections carry the prototype notes`() {
+        val (measure, emit) = state(Category.SOUND).sections
+        assertEquals(R.string.section_measure, measure.title)
+        assertEquals(R.string.section_note_sound_measure, measure.note)
+        assertEquals(R.string.section_emit, emit.title)
+        assertEquals(R.string.section_note_no_permission, emit.note)
+        // 位置页两栏的标题本身就是权限说明，旁边不再有标签
+        assertEquals(listOf(null, null), state(Category.POSITION).sections.map { it.note })
     }
 
     @Test
-    fun `mixed or optional permissions give no note`() {
-        // 运动：计步要身体活动，其余不要
-        assertNull(state(Category.MOTION).groups.single().permissionNote)
-        // 位置：指南针只有可选权限
-        assertNull(state(Category.POSITION).groups.single().permissionNote)
-        assertNull(groupPermissionNote(emptyList()))
-        assertNull(groupPermissionNote(listOf(ToolCatalog[ToolId.COMPASS])))
-        assertEquals(GroupPermissionNote.None, groupPermissionNote(listOf(ToolCatalog[ToolId.LEVEL])))
+    fun `header counts come from the catalog`() {
+        val light = state(Category.LIGHT_COLOR).header
+        assertEquals(9, light.total)
+        assertEquals(listOf(6, 3), light.parts.map { it.count })
+        assertEquals(listOf(4, 4), state(Category.SIZE_ANGLE).header.parts.map { it.count })
+        assertEquals(listOf(4, 2), state(Category.WIRELESS).header.parts.map { it.count })
+        for (c in listOf(Category.MOTION, Category.POSITION, Category.DEVICE)) {
+            assertTrue(state(c).header.parts.isEmpty())
+        }
     }
+
+    @Test
+    fun `header text is built from the string function`() {
+        // 用假的取字符串函数代替资源：只检查拼接顺序和参数
+        val text = state(Category.LIGHT_COLOR).header.format { id, args ->
+            when (id) {
+                R.string.catalog_tool_count -> "${args[0]} 个工具"
+                R.string.catalog_section_count -> "${args[0]} 个${args[1]}"
+                R.string.catalog_count_separator -> " · "
+                R.string.catalog_section_separator -> "，"
+                R.string.section_measure -> "测量"
+                R.string.section_emit -> "发出"
+                else -> error("unexpected string $id")
+            }
+        }
+        assertEquals("9 个工具 · 6 个测量，3 个发出", text)
+    }
+
+    // ── 工具卡 ──
 
     @Test
     fun `card status follows implementation and hardware`() {
-        val cards = state(Category.SOUND).groups.flatMap { it.cards }.associateBy { it.tool.id }
-        assertEquals(ToolCardStatus.READY, cards.getValue(ToolId.SOUND_LEVEL).status)
-        assertEquals(ToolCardStatus.TODO, cards.getValue(ToolId.PITCH).status)
+        val sound = cards(Category.SOUND)
+        assertEquals(ToolCardStatus.READY, sound.getValue(ToolId.SOUND_LEVEL).status)
+        assertEquals(ToolCardStatus.TODO, sound.getValue(ToolId.PITCH).status)
+        assertTrue(sound.getValue(ToolId.SOUND_LEVEL).clickable)
+        assertFalse(sound.getValue(ToolId.PITCH).clickable)
 
-        val noMic = HardwareInventory(everything.present - Hardware.MICROPHONE)
-        val withoutMic = state(Category.SOUND, noMic).groups.flatMap { it.cards }.associateBy { it.tool.id }
+        val withoutMic = cards(Category.SOUND, HardwareInventory(everything.present - Hardware.MICROPHONE))
         // 本机不支持优先于待做，已实现的工具也不可点
         assertEquals(ToolCardStatus.UNSUPPORTED, withoutMic.getValue(ToolId.SOUND_LEVEL).status)
         assertEquals(ToolCardStatus.UNSUPPORTED, withoutMic.getValue(ToolId.PITCH).status)
         assertEquals(ToolCardStatus.TODO, withoutMic.getValue(ToolId.TONE_GENERATOR).status)
-        assertEquals(false, withoutMic.getValue(ToolId.SOUND_LEVEL).clickable)
-        assertEquals(true, cards.getValue(ToolId.SOUND_LEVEL).clickable)
+        assertFalse(withoutMic.getValue(ToolId.SOUND_LEVEL).clickable)
+    }
+
+    @Test
+    fun `all light tools open, the camera ones need a back camera`() {
+        assertTrue(cards(Category.LIGHT_COLOR).values.all { it.status == ToolCardStatus.READY })
+        val noCamera = cards(Category.LIGHT_COLOR, HardwareInventory(everything.present - Hardware.BACK_CAMERA))
+        assertEquals(
+            setOf(ToolId.COLOR_PICKER, ToolId.COLOR_TEMPERATURE, ToolId.FLICKER_DETECTOR, ToolId.MAGNIFIER),
+            noCamera.values.filter { it.status == ToolCardStatus.UNSUPPORTED }.map { it.tool.id }.toSet(),
+        )
+        // 曝光计没有相机时用光线传感器
+        assertEquals(ToolCardStatus.READY, noCamera.getValue(ToolId.EXPOSURE).status)
+    }
+
+    // ── 深色实时卡 ──
+
+    @Test
+    fun `live card only on the light meter, level and compass`() {
+        assertEquals(LiveTile.LIGHT, state(Category.LIGHT_COLOR).liveTile)
+        assertEquals(LiveTile.LEVEL, state(Category.SIZE_ANGLE).liveTile)
+        assertEquals(LiveTile.COMPASS, state(Category.POSITION).liveTile)
+        // 声级计、卫星天空图要权限，不为卡片打开麦克风或定位
+        for (c in listOf(Category.SOUND, Category.MOTION, Category.WIRELESS, Category.DEVICE)) {
+            assertNull(state(c).liveTile)
+        }
+        // 每个实时卡对应的工具都在这个分类里
+        Category.entries.forEach { c ->
+            state(c).liveTile?.let { tile -> assertEquals(c, ToolCatalog[tile.tool].category) }
+        }
+    }
+
+    @Test
+    fun `no live card without its reading or when the tool cannot open`() {
+        // 本机没有光线传感器：首页不给这一格
+        assertNull(state(Category.LIGHT_COLOR, liveTiles = listOf(LiveTile.LEVEL, LiveTile.COMPASS)).liveTile)
+        assertNull(state(Category.LIGHT_COLOR, liveTiles = emptyList()).liveTile)
+        // 指南针要磁力计：没有磁力计时卡片「本机不支持」，即使有旋转向量也不显示实时值
+        val noMag = HardwareInventory(everything.present - Hardware.MAGNETOMETER)
+        assertEquals(ToolCardStatus.UNSUPPORTED, cards(Category.POSITION, noMag).getValue(ToolId.COMPASS).status)
+        assertNull(state(Category.POSITION, noMag).liveTile)
+    }
+
+    @Test
+    fun `live text matches the home tiles`() {
+        assertEquals("318 lux", CategoryLiveFormat.text(LiveTile.LIGHT, 318.4f, "lux"))
+        assertEquals("12.3k lux", CategoryLiveFormat.text(LiveTile.LIGHT, 12_345f, "lux"))
+        assertEquals("0.6°", CategoryLiveFormat.text(LiveTile.LEVEL, 0.61f, "lux"))
+        assertEquals("247°", CategoryLiveFormat.text(LiveTile.COMPASS, 247.2f, "lux"))
+    }
+
+    // ── 背后的数据源 ──
+
+    @Test
+    fun `source pills follow the catalog order`() {
+        Category.entries.forEach { c ->
+            assertEquals(ToolCatalog.sourcesBehind(c), state(c).sources.map { it.source })
+        }
+    }
+
+    @Test
+    fun `pending and absent sources are grey and not clickable`() {
+        val position = state(Category.POSITION).sources.associate { it.source to it.status }
+        assertEquals(SourcePillStatus.AVAILABLE, position[DataSourceId.MAGNETIC_FIELD])
+        assertEquals(SourcePillStatus.AVAILABLE, position[DataSourceId.PRESSURE])
+        assertEquals(SourcePillStatus.PENDING, position[DataSourceId.GNSS_MEASUREMENTS])
+
+        val noBarometer = HardwareInventory(everything.present - Hardware.BAROMETER)
+        val pressure = state(Category.POSITION, noBarometer).sources.single { it.source == DataSourceId.PRESSURE }
+        assertEquals(SourcePillStatus.ABSENT, pressure.status)
+        assertFalse(pressure.clickable)
+
+        // 本机没有优先于待做
+        val noWifi = HardwareInventory(everything.present - Hardware.WIFI)
+        val wireless = state(Category.WIRELESS, noWifi).sources.associate { it.source to it.status }
+        assertEquals(SourcePillStatus.ABSENT, wireless[DataSourceId.WIFI])
+        assertEquals(SourcePillStatus.PENDING, wireless[DataSourceId.CELLULAR])
+
+        // 只有本机有、这一轮接了的可点
+        Category.entries.forEach { c ->
+            state(c).sources.forEach { pill ->
+                assertEquals(!pill.source.pending, pill.clickable)
+            }
+        }
     }
 }
