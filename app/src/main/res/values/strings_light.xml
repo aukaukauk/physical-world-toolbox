@@ -1,4 +1,57 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- 测光表。归 feature/light 的作者所有。 -->
 <resources>
+    <string name="light_back">返回</string>
+    <string name="light_show_info">查看说明卡</string>
+    <string name="light_info_title">说明卡</string>
+    <string name="light_close_info">关闭说明卡</string>
+
+    <string name="light_chip_screen">可能受屏幕亮度影响</string>
+    <string name="light_unit">lux</string>
+    <string name="light_reference">≈ %1$s</string>
+    <string name="light_ref_darker_than_moonlight">比月光还暗</string>
+    <string name="light_ref_moon_to_candle">月光到烛光</string>
+    <string name="light_ref_dim_corridor">昏暗的走廊</string>
+    <string name="light_ref_indoor">室内灯光</string>
+    <string name="light_ref_overcast">阴天室外</string>
+    <string name="light_ref_sunlight">直射日光</string>
+    <string name="light_waiting">等待读数…</string>
+    <string-array name="light_scale_labels">
+        <item>1</item>
+        <item>10</item>
+        <item>100</item>
+        <item>1\u00A0k</item>
+        <item>10\u00A0k</item>
+        <item>100\u00A0k</item>
+    </string-array>
+    <string name="light_scale_description">对数刻度，1 到 100\u00A0000\u00A0lux</string>
+
+    <string name="light_min">最小</string>
+    <string name="light_avg">平均</string>
+    <string name="light_max">最大</string>
+
+    <string name="light_exposure_title">曝光换算</string>
+    <string name="light_exposure_params">ISO 100 · f/2.8</string>
+    <string name="light_ev">EV %1$s</string>
+    <string name="light_shutter_fraction">1/%1$d s</string>
+    <string name="light_shutter_seconds">%1$s s</string>
+
+    <string name="light_no_sensor">本机没有光线传感器，测光表无法使用。</string>
+
+    <string name="light_dim">压暗屏幕测量</string>
+    <string name="light_record">录制</string>
+    <string name="light_record_later">后续版本提供</string>
+    <string name="light_dim_hint">屏幕已压到最暗 · 点任意处退出</string>
+    <string name="light_dim_exit">退出压暗模式</string>
+
+    <string name="light_info_what_label">能测什么</string>
+    <string name="light_info_what">落在手机正面光线传感器上的照度，单位 lux；并按 ISO 100、f/2.8 换算成曝光值和快门时间。</string>
+    <string name="light_info_range_label">范围</string>
+    <string name="light_info_range">刻度条 1\u00A0lux 到 100\u00A0000\u00A0lux（对数）。读数上限取决于传感器量程：%1$s。</string>
+    <string name="light_info_range_unknown">系统没有报告</string>
+    <string name="light_info_range_value">本机报告 %1$s\u00A0lux</string>
+    <string name="light_info_error_label">误差</string>
+    <string name="light_info_error" formatted="false">手机的光线传感器没有逐台校准，和照度计相比差 20% 以上很常见；它的光谱响应和人眼不同，LED 和日光灯下偏差更大。曝光换算按入射测光常数 C = 250 计算，只作参考。</string>
+    <string name="light_info_failure_label">何时失灵</string>
+    <string name="light_info_failure">传感器被手指、贴膜或保护壳挡住时；传感器在屏幕下面的机型，屏幕自己的光会混进读数，暗处尤其明显（可用压暗模式减小影响）；光从侧面斜射时读数偏低；有的系统只在读数变化时才上报。</string>
 </resources>
