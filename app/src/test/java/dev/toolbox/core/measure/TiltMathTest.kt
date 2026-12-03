@@ -13,6 +13,17 @@ class TiltMathTest {
     private fun rad(deg: Double) = Math.toRadians(deg)
 
     @Test
+    fun nonFiniteGravityIsNoReading() {
+        // 以前 norm < MIN_NORM 拦不住 NaN，会算出一个全是 NaN 的倾角
+        assertNull(TiltMath.fromGravity(Float.NaN, 0f, 9.8f))
+        assertNull(TiltMath.fromGravity(0f, Float.NaN, 9.8f))
+        assertNull(TiltMath.fromGravity(0f, 0f, Float.NaN))
+        assertNull(TiltMath.fromGravity(Float.POSITIVE_INFINITY, 0f, 9.8f))
+        assertNull(TiltMath.fromGravity(0f, Float.NEGATIVE_INFINITY, 9.8f))
+        assertNull(TiltMath.fromGravity(floatArrayOf(Float.NaN, Float.NaN, Float.NaN)))
+    }
+
+    @Test
     fun `flat face up is zero tilt`() {
         val t = TiltMath.fromGravity(0f, 0f, g)!!
         assertEquals(0f, t.x, 1e-4f)

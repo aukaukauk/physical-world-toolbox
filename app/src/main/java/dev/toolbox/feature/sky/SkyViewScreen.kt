@@ -58,6 +58,7 @@ import dev.toolbox.core.source.gnss.Satellite
 import dev.toolbox.ui.color
 import dev.toolbox.ui.components.InfoSheet
 import dev.toolbox.ui.components.InfoSheetRow
+import dev.toolbox.ui.components.InstrumentPanel
 import dev.toolbox.ui.components.InstrumentStage
 import dev.toolbox.ui.components.NumericText
 import dev.toolbox.ui.components.PrimaryActionButton
@@ -136,7 +137,10 @@ fun SkyViewScreen(
             )
         },
     ) {
-        if (!permission.isReady) {
+        if (!state.gnssPresent) {
+            // 本机没有卫星定位硬件：只说明这一点，不给申请权限的按钮
+            NoGnssPanel()
+        } else if (!permission.isReady) {
             PermissionPrompt(
                 state = permission,
                 rationale = stringResource(R.string.sky_rationale),
@@ -161,6 +165,19 @@ fun SkyViewScreen(
             }
             Cn0Card(state)
         }
+    }
+}
+
+/** 本机没有卫星定位硬件时，主读数区的说明。 */
+@Composable
+private fun NoGnssPanel() {
+    InstrumentPanel(containerColor = Category.POSITION.color.container) {
+        Text(
+            text = stringResource(R.string.sky_no_gnss),
+            style = ToolboxTheme.typography.cardTitle,
+            color = ToolboxTheme.colors.ink,
+            modifier = Modifier.padding(top = 2.dp),
+        )
     }
 }
 
@@ -466,6 +483,10 @@ private fun SkyLocationOffPreview() = SkyPreview(
     SkyViewUiState(),
     PermissionUiState(AppPermission.LOCATION_PRECISE, PermissionStatus.Granted, locationEnabled = false),
 )
+
+@Preview(name = "天空图 · 本机没有卫星定位", widthDp = 390, heightDp = 844)
+@Composable
+private fun SkyNoGnssPreview() = SkyPreview(SkyViewUiState(gnssPresent = false))
 
 @Preview(name = "天空图 · 360dp 大字体", widthDp = 360, heightDp = 800, fontScale = 1.5f)
 @Composable

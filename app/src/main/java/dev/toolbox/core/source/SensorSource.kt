@@ -124,8 +124,14 @@ class SensorSource internal constructor(
         val meter = SampleRateMeter()
         var accuracy: SensorAccuracy? = null
         var last: SensorReading? = null
+        var dropped = 0
         val listener = object : SensorEventListener {
             override fun onSensorChanged(event: SensorEvent) {
+                // 个别驱动偶尔给出 NaN / 无穷大：整条丢掉，后面的计算和格式化不会碰到
+                if (!hasFiniteUsedAxes(id, event.values)) {
+                    if (dropped++ == 0) Log.w(TAG, "$id 读数含非有限值，丢弃：${event.values.joinToString()}")
+                    return
+                }
                 val acc = accuracy ?: SensorAccuracy.fromAndroid(event.accuracy)
                 val reading = SensorReading(
                     values = event.values.copyOf(),
@@ -157,4 +163,25 @@ class SensorSource internal constructor(
     private companion object {
         const val TAG = "SensorSource"
     }
+}
+
+/**
+ * 这个传感器实际用到的分量个数：三轴传感器用前三个；旋转向量还用第四个（w，有的话）；
+ * 光线、气压、接近只用第一个。之后的分量（旋转向量的精度估计等）不看。
+ */
+internal fun usedAxisCount(id: DataSourceId, size: Int): Int {
+    val used = when (id) {
+        DataSourceId.ROTATION_VECTOR -> 4
+        else -> id.axes.coerceAtLeast(1)
+    }
+    return minOf(used, size)
+}
+
+/** 用到的分量是否全是有限值（没有 NaN、无穷大）。空数组算没有读数，返回 false。 */
+internal fun hasFiniteUsedAxes(id: DataSourceId, values: FloatArray): Boolean {
+    if (values.isEmpty()) return false
+    for (i in 0 until usedAxisCount(id, values.size)) {
+        if (!values[i].isFinite()) return false
+    }
+    return true
 }

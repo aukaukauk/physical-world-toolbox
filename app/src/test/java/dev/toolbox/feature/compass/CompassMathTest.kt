@@ -2,6 +2,7 @@ package dev.toolbox.feature.compass
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -39,5 +40,15 @@ class CompassMathTest {
         assertEquals("+3.1°", CompassMath.formatDeclination(3.06f))
         assertEquals("0.0°", CompassMath.formatDeclination(-0.02f))
         assertEquals("47.3", CompassMath.formatField(47.26f))
+    }
+
+    @Test
+    fun `non-finite input gives no reading instead of crashing`() {
+        for (bad in listOf(Float.NaN, Float.POSITIVE_INFINITY, Float.NEGATIVE_INFINITY)) {
+            assertNull(CompassMath.roundHeading(bad))
+            assertEquals("—", CompassMath.formatHeading(bad))
+            assertEquals("—", CompassMath.formatDeclination(bad))
+            assertEquals("—", CompassMath.formatField(bad))
+        }
     }
 }

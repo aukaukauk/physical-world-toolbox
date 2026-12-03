@@ -81,11 +81,32 @@ object PermissionLogic {
     }
 
     /**
-     * 系统没弹对话框时，申请结果在一两百毫秒内就返回；人点按钮做不到这么快。
-     * 再加上「申请期间 Activity 进过 paused」这一条，两条都满足才算弹过对话框。
+     * 判断这次申请系统是否真的弹了对话框。
+     *
+     * - 结果在 [DIALOG_MIN_MILLIS] 内返回：人点按钮做不到这么快，算没弹。
+     * - rationale 由 false 变 true：原生 Android 第一次拒绝的特征，一定弹过。
+     * - 申请期间 Activity 进过 paused：系统对话框是盖在上面的 Activity，弹出时会让页面 pause。
+     * - 没 pause 但耗时达到 [UNPAUSED_DIALOG_MIN_MILLIS]：有的 ROM 的权限弹窗可能不让 Activity pause，
+     *   人读完对话框再点按钮至少要这么久，也算弹过。
+     *
+     * 判断错的代价不对称：把「弹过」错判成「没弹」会让用户第一次拒绝后就只能去设置；
+     * 反过来只是多一次没有反应的点击，第二次拒绝时 [afterRequest] 的「两次且 rationale 为 false」规则照样给「去设置」。
+     * 所以拿不准时偏向「弹过」。
      */
-    fun looksLikeDialogShown(elapsedMillis: Long, activityPaused: Boolean): Boolean =
-        activityPaused && elapsedMillis >= DIALOG_MIN_MILLIS
+    fun looksLikeDialogShown(
+        elapsedMillis: Long,
+        activityPaused: Boolean,
+        rationaleBefore: Boolean = false,
+        rationaleAfter: Boolean = false,
+    ): Boolean = when {
+        elapsedMillis < DIALOG_MIN_MILLIS -> false
+        !rationaleBefore && rationaleAfter -> true
+        activityPaused -> true
+        else -> elapsedMillis >= UNPAUSED_DIALOG_MIN_MILLIS
+    }
 
     const val DIALOG_MIN_MILLIS = 350L
+
+    /** Activity 没 pause 时，耗时至少这么久才算人看过对话框。 */
+    const val UNPAUSED_DIALOG_MIN_MILLIS = 1_000L
 }
