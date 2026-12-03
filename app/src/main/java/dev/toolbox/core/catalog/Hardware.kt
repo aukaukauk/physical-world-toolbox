@@ -18,13 +18,22 @@ enum class Hardware {
     PROXIMITY,
     STEP_COUNTER,
 
+    /** 系统传感器列表里至少有一个厂商私有传感器（类型编号 ≥ `Sensor.TYPE_DEVICE_PRIVATE_BASE`）。 */
+    VENDOR_SENSORS,
+
     // 声音
     MICROPHONE,
     SPEAKER,
     VIBRATOR,
 
     // 摄像头
+    /** 任意一个摄像头（前置也算）。 */
     CAMERA,
+
+    /** 后置摄像头（`FEATURE_CAMERA`）。取色、色温、频闪检测、放大镜都要它。 */
+    BACK_CAMERA,
+
+    /** 闪光灯（`FEATURE_CAMERA_FLASH`），手电用。 */
     FLASH,
 
     /** ARCore。不引入 ARCore SDK，暂用系统的 camera.ar 特性近似判断。 */
@@ -40,6 +49,10 @@ enum class Hardware {
     UWB,
     TELEPHONY,
     USB_HOST,
+
+    // 设备本体
+    /** 系统报告的电池（`BatteryManager` 存在）。 */
+    BATTERY,
 }
 
 /**

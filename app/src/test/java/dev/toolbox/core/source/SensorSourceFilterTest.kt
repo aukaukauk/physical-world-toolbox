@@ -1,6 +1,8 @@
 package dev.toolbox.core.source
 
+import android.hardware.Sensor
 import dev.toolbox.core.catalog.DataSourceId
+import dev.toolbox.core.catalog.SensorTypes
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -45,5 +47,20 @@ class SensorSourceFilterTest {
         assertTrue(hasFiniteUsedAxes(DataSourceId.LIGHT, floatArrayOf(27f, nan, nan)))
         assertFalse(hasFiniteUsedAxes(DataSourceId.PROXIMITY, floatArrayOf(Float.NEGATIVE_INFINITY)))
         assertFalse(hasFiniteUsedAxes(DataSourceId.LIGHT, floatArrayOf()))
+    }
+
+    @Test
+    fun otherTypesCheckTheAxesWithKnownMeaning() {
+        // 有 DataSourceId 的类型沿用上面的规则
+        assertEquals(1, usedAxisCount(SensorTypes[Sensor.TYPE_LIGHT], 3))
+        // 未校准陀螺仪：六个分量都有含义
+        assertEquals(6, usedAxisCount(SensorTypes[Sensor.TYPE_GYROSCOPE_UNCALIBRATED], 6))
+        // 心率只有一个
+        assertEquals(1, usedAxisCount(SensorTypes[Sensor.TYPE_HEART_RATE], 16))
+        // 厂商私有：不知道哪些有意义，整个数组都查
+        assertEquals(16, usedAxisCount(null, 16))
+        assertFalse(hasFiniteValues(floatArrayOf(1f, 2f, nan), usedAxisCount(null, 3)))
+        assertTrue(hasFiniteValues(floatArrayOf(1f, 2f, 0f), usedAxisCount(null, 3)))
+        assertFalse(hasFiniteValues(floatArrayOf(), 0))
     }
 }

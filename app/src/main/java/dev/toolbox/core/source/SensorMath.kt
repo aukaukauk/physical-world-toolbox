@@ -1,6 +1,8 @@
 package dev.toolbox.core.source
 
 import dev.toolbox.core.catalog.DataSourceId
+import dev.toolbox.core.catalog.PrimaryValue
+import dev.toolbox.core.catalog.SensorTypeInfo
 import kotlin.math.sqrt
 
 /** 数据层通用的小计算。纯函数，单元测试覆盖。 */
@@ -22,5 +24,19 @@ object SensorMath {
         id.axes == 3 -> magnitude(values)
         id.axes == 1 -> values[0]
         else -> null
+    }
+
+    /**
+     * 任意传感器的主读数，规则见 [PrimaryValue]。有 [DataSourceId] 的和上面的写法结果一致；
+     * 厂商私有和不认识的类型（[typeInfo] 为 null）没有主读数，返回 null，只显示原始数组。
+     */
+    fun primaryValue(typeInfo: SensorTypeInfo?, values: FloatArray): Float? {
+        if (values.isEmpty() || typeInfo == null) return null
+        typeInfo.dataSource?.let { return primaryValue(it, values) }
+        return when (typeInfo.primary) {
+            PrimaryValue.MAGNITUDE -> magnitude(values)
+            PrimaryValue.FIRST -> values[0]
+            PrimaryValue.NONE -> null
+        }
     }
 }
