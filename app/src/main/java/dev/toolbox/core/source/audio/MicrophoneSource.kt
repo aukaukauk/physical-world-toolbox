@@ -1,15 +1,29 @@
 package dev.toolbox.core.source.audio
 
+import android.Manifest
+import android.annotation.SuppressLint
 import android.content.Context
+import android.content.pm.PackageManager
+import android.media.AudioDeviceInfo
+import android.media.AudioFormat
+import android.media.AudioManager
+import android.media.AudioRecord
+import android.media.MediaRecorder
+import android.os.Process
+import android.os.SystemClock
+import android.util.Log
+import androidx.core.content.ContextCompat
+import dev.toolbox.R
 import dev.toolbox.core.catalog.DataSourceId
 import dev.toolbox.core.source.DataSource
 import dev.toolbox.core.source.Reading
 import dev.toolbox.core.source.SourceInfo
+import dev.toolbox.core.source.shareWhileForeground
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.emptyFlow
-import dev.toolbox.core.source.shareWhileForeground
+import kotlinx.coroutines.flow.callbackFlow
 
 /**
  * 一帧麦克风采样。
@@ -23,6 +37,15 @@ class AudioFrame(
     override val timestampNanos: Long,
 ) : Reading
 
+/** 采集用的系统音源。都尽量绕开系统的降噪和自动增益。 */
+enum class MicAudioSource(val androidSource: Int) {
+    /** `MediaRecorder.AudioSource.UNPROCESSED`：不做任何处理。机型声明支持时才用。 */
+    UNPROCESSED(MediaRecorder.AudioSource.UNPROCESSED),
+
+    /** `VOICE_RECOGNITION`：CDD 要求关闭降噪和自动增益，频响基本平直。所有机型都有。 */
+    VOICE_RECOGNITION(MediaRecorder.AudioSource.VOICE_RECOGNITION),
+}
+
 /** 麦克风的硬件信息：用了哪个音源、实际采样率。 */
 data class MicrophoneInfo(
     override val name: String,
@@ -30,33 +53,172 @@ data class MicrophoneInfo(
     val sampleRateHz: Int,
     /** 实际用上的音源，如「未处理」或「语音识别」。 */
     val audioSourceName: String,
+    /** 实际用上的音源。打开前是按系统声明预计会用的那个。 */
+    val audioSource: MicAudioSource = MicAudioSource.VOICE_RECOGNITION,
+    /** 系统是否声明支持「未处理」音源。 */
+    val unprocessedSupported: Boolean = false,
 ) : SourceInfo
 
 /**
- * 麦克风数据源。**v0.0.1 第 2 步只留了接口位置，还没有实现**：[readings] 不发出任何数据。
+ * 麦克风数据源：48 kHz 单声道 16 位 `AudioRecord`，每帧 20 ms（960 个采样）。
  *
- * 实现要点（见任务书「声级计」）：48 kHz 单声道；优先 `MediaRecorder.AudioSource.UNPROCESSED`
- * （`AudioManager.PROPERTY_SUPPORT_AUDIO_SOURCE_UNPROCESSED` 为 true 时），否则 `VOICE_RECOGNITION`；
- * 用 `callbackFlow` 在独立线程里读 `AudioRecord`，`awaitClose` 里 stop/release，
- * 最后 `.shareWhileForeground(foreground, scope)`，和 [dev.toolbox.core.source.SensorSource] 一样。
- * 没有 RECORD_AUDIO 权限时不要打开 AudioRecord。
+ * - 音源：系统声明支持 `UNPROCESSED` 时用它，否则（或者打开失败时）用 `VOICE_RECOGNITION`。
+ *   实际用的是哪个见 [info]。
+ * - 第一个订阅者到来时打开，没有订阅者或 app 不在前台时立即 stop + release（[shareWhileForeground]）。
+ * - 采集在一条独立的高优先级线程上做阻塞读，不占主线程。
+ * - 没有 RECORD_AUDIO 权限、或者打不开（被别的 app 占用、机型不支持）时，流直接结束，不抛异常。
  *
- * 这个文件归做声级计的人所有。
+ * 日志标签 `MicrophoneSource` 打印每次打开和释放。
  */
 class MicrophoneSource(
-    @Suppress("unused") private val context: Context,
+    private val context: Context,
     foreground: StateFlow<Boolean>,
     scope: CoroutineScope,
 ) : DataSource<AudioFrame> {
     override val id = DataSourceId.MICROPHONE
 
-    override val info: MicrophoneInfo = MicrophoneInfo(
-        name = "",
+    private val audioManager: AudioManager? = context.getSystemService(AudioManager::class.java)
+
+    private val unprocessedSupported: Boolean =
+        runCatching { audioManager?.getProperty(AudioManager.PROPERTY_SUPPORT_AUDIO_SOURCE_UNPROCESSED) == "true" }
+            .getOrDefault(false)
+
+    @Volatile
+    private var currentInfo: MicrophoneInfo = MicrophoneInfo(
+        name = builtInMicName(),
         vendor = "",
-        sampleRateHz = 48_000,
-        audioSourceName = "",
+        sampleRateHz = PREFERRED_SAMPLE_RATE,
+        audioSourceName = sourceName(preferredSources().first()),
+        audioSource = preferredSources().first(),
+        unprocessedSupported = unprocessedSupported,
     )
 
-    // TODO(声级计)：换成真正的 AudioRecord 采集
-    override val readings: SharedFlow<AudioFrame> = emptyFlow<AudioFrame>().shareWhileForeground(foreground, scope)
+    /** 打开之后反映实际用上的音源和采样率。 */
+    override val info: MicrophoneInfo get() = currentInfo
+
+    override val readings: SharedFlow<AudioFrame> = callbackFlow {
+        if (ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+            Log.i(TAG, "没有麦克风权限，不打开")
+            close()
+            return@callbackFlow
+        }
+        val opened = open()
+        if (opened == null) {
+            close()
+            return@callbackFlow
+        }
+        val (record, source, rate) = opened
+        currentInfo = currentInfo.copy(sampleRateHz = rate, audioSource = source, audioSourceName = sourceName(source))
+
+        val reader = Thread({
+            Process.setThreadPriority(Process.THREAD_PRIORITY_URGENT_AUDIO)
+            val frame = rate / FRAMES_PER_SECOND
+            val buffer = ShortArray(frame)
+            while (!Thread.currentThread().isInterrupted) {
+                val n = record.read(buffer, 0, buffer.size, AudioRecord.READ_BLOCKING)
+                if (n < 0) {
+                    Log.w(TAG, "AudioRecord.read 出错：$n")
+                    break
+                }
+                if (n == 0) {
+                    // stop() 之后 read 返回 0，结束
+                    if (record.recordingState != AudioRecord.RECORDSTATE_RECORDING) break
+                    continue
+                }
+                val samples = FloatArray(n) { buffer[it] / 32768f }
+                trySend(AudioFrame(samples, rate, SystemClock.elapsedRealtimeNanos()))
+            }
+            channel.close()
+        }, "microphone")
+        reader.start()
+        Log.i(TAG, "open source=$source rate=$rate")
+
+        awaitClose {
+            reader.interrupt()
+            // stop() 让阻塞中的 read 返回，然后等线程退出再 release，避免读一个已释放的对象
+            runCatching { record.stop() }
+            runCatching { reader.join(READER_JOIN_MILLIS) }
+            record.release()
+            Log.i(TAG, "release")
+        }
+    }.shareWhileForeground(foreground, scope)
+
+    /** 按优先级逐个尝试音源，返回第一个能开始录音的。 */
+    @SuppressLint("MissingPermission")
+    private fun open(): Triple<AudioRecord, MicAudioSource, Int>? {
+        for (source in preferredSources()) {
+            for (rate in SAMPLE_RATES) {
+                val min = AudioRecord.getMinBufferSize(rate, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT)
+                if (min <= 0) continue
+                // 至少 200 ms 的缓冲，读线程偶尔被耽误也不丢数据
+                val bufferBytes = maxOf(min, rate / 5 * 2)
+                val record = try {
+                    AudioRecord(source.androidSource, rate, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT, bufferBytes)
+                } catch (e: SecurityException) {
+                    Log.w(TAG, "没有权限", e)
+                    return null
+                } catch (e: IllegalArgumentException) {
+                    Log.w(TAG, "参数不支持 source=$source rate=$rate", e)
+                    continue
+                } catch (e: UnsupportedOperationException) {
+                    Log.w(TAG, "不支持 source=$source rate=$rate", e)
+                    continue
+                }
+                if (record.state != AudioRecord.STATE_INITIALIZED) {
+                    record.release()
+                    Log.w(TAG, "初始化失败 source=$source rate=$rate")
+                    continue
+                }
+                try {
+                    record.startRecording()
+                } catch (e: IllegalStateException) {
+                    record.release()
+                    Log.w(TAG, "startRecording 失败 source=$source", e)
+                    continue
+                }
+                if (record.recordingState != AudioRecord.RECORDSTATE_RECORDING) {
+                    // 麦克风被别的 app 占用时常见
+                    runCatching { record.stop() }
+                    record.release()
+                    Log.w(TAG, "没有进入录音状态 source=$source")
+                    continue
+                }
+                return Triple(record, source, rate)
+            }
+        }
+        Log.w(TAG, "所有音源都打不开")
+        return null
+    }
+
+    private fun preferredSources(): List<MicAudioSource> =
+        if (unprocessedSupported) {
+            listOf(MicAudioSource.UNPROCESSED, MicAudioSource.VOICE_RECOGNITION)
+        } else {
+            listOf(MicAudioSource.VOICE_RECOGNITION)
+        }
+
+    private fun sourceName(source: MicAudioSource): String = context.getString(
+        when (source) {
+            MicAudioSource.UNPROCESSED -> R.string.sound_source_unprocessed
+            MicAudioSource.VOICE_RECOGNITION -> R.string.sound_source_voice_recognition
+        },
+    )
+
+    private fun builtInMicName(): String = runCatching {
+        audioManager?.getDevices(AudioManager.GET_DEVICES_INPUTS)
+            ?.firstOrNull { it.type == AudioDeviceInfo.TYPE_BUILTIN_MIC }
+            ?.productName?.toString()
+    }.getOrNull().orEmpty()
+
+    private companion object {
+        const val TAG = "MicrophoneSource"
+        const val PREFERRED_SAMPLE_RATE = 48_000
+
+        /** 48 kHz 优先；极少数机型不支持时退到 44.1 kHz，实际值写进 [AudioFrame.sampleRateHz]。 */
+        val SAMPLE_RATES = intArrayOf(48_000, 44_100)
+
+        /** 每秒 50 帧，一帧 20 ms。 */
+        const val FRAMES_PER_SECOND = 50
+        const val READER_JOIN_MILLIS = 500L
+    }
 }
