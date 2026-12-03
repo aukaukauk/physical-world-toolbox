@@ -48,12 +48,9 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
-import androidx.lifecycle.ViewModelProvider.AndroidViewModelFactory.Companion.APPLICATION_KEY
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import androidx.lifecycle.createSavedStateHandle
-import androidx.lifecycle.viewmodel.compose.viewModel
 import dev.toolbox.R
-import dev.toolbox.ToolboxApp
+import dev.toolbox.core.appViewModelWithSavedState
 import dev.toolbox.core.catalog.Category
 import dev.toolbox.core.catalog.DataSourceId
 import dev.toolbox.core.catalog.SensorTypes
@@ -91,10 +88,9 @@ import dev.toolbox.ui.theme.ToolboxTheme
 /** 首页入口。签名固定，导航图直接调用。 */
 @Composable
 fun HomeRoute(nav: AppNavigator) {
-    // 页签要在进程被回收后恢复，所以要 SavedStateHandle；appViewModel 不提供，这里照它的写法自己取容器
-    val vm: HomeViewModel = viewModel {
-        val container = (this[APPLICATION_KEY] as ToolboxApp).container
-        HomeViewModel(container.catalog, container.sources, createSavedStateHandle())
+    // 页签要在进程被回收后恢复，所以要 SavedStateHandle
+    val vm = appViewModelWithSavedState { container, saved ->
+        HomeViewModel(container.catalog, container.sources, saved)
     }
     val state by vm.state.collectAsStateWithLifecycle()
     val live = vm.live.collectAsStateWithLifecycle()
