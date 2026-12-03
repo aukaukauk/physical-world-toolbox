@@ -25,7 +25,7 @@ class ChartSpanTest {
 
     @Test
     fun `adaptive axes need data`() {
-        assertNull(resolveSpan(AxisPolicy.Nice, null, null))
+        assertNull(resolveSpan(AxisPolicy.Nice(), null, null))
         assertNull(resolveSpan(AxisPolicy.Light, Float.NaN, Float.NaN))
     }
 
@@ -49,12 +49,31 @@ class ChartSpanTest {
     }
 
     @Test
+    fun `proximity spans one past the range and grows when readings exceed it`() {
+        assertEquals(ChartSpan(-1f, 6f), resolveSpan(AxisPolicy.Proximity(5f), null, null))
+        assertEquals(ChartSpan(-1f, 6f), resolveSpan(AxisPolicy.Proximity(5f), 0f, 5f))
+        // 模拟器报量程 1 cm，读数却是 3 cm
+        assertEquals(ChartSpan(-1f, 4f), resolveSpan(AxisPolicy.Proximity(1f), 3f, 3f))
+        assertEquals(ChartSpan(-1f, 5f), resolveSpan(AxisPolicy.Proximity(1f), 0f, 3.2f))
+    }
+
+    @Test
     fun `nice axes round to readable steps`() {
         assertEquals(ChartSpan(20f, 24f), niceSpan(22f, 22f))
         assertEquals(ChartSpan(-1f, 1f), niceSpan(0f, 0f))
         assertEquals(ChartSpan(38f, 42f), niceSpan(40f, 40f))
-        assertEquals(ChartSpan(0f, 10f), resolveSpan(AxisPolicy.Nice, 0.2f, 9.807f, listOf(0f)))
+        assertEquals(ChartSpan(0f, 10f), resolveSpan(AxisPolicy.Nice(), 0.2f, 9.807f, listOf(0f)))
         assertEquals(ChartSpan(-50f, 150f), niceSpan(-5.2f, 123.4f))
+    }
+
+    @Test
+    fun `a minimum span keeps sensor noise flat`() {
+        // 静止的未校准陀螺仪：±0.001 rad/s 的噪声，纵轴至少 0.2 宽，以 0 为中心
+        assertEquals(ChartSpan(-0.1f, 0.1f), resolveSpan(AxisPolicy.Nice(0.2f), -0.0008f, 0.0015f, listOf(0f)))
+        // 恒定的温度：至少 2 °C 宽，围绕读数
+        assertEquals(ChartSpan(4f, 6f), resolveSpan(AxisPolicy.Nice(2f), 5f, 5f))
+        // 数据本身比最小宽度宽时不受影响
+        assertEquals(ChartSpan(-50f, 150f), niceSpan(-5.2f, 123.4f, minSpan = 10f))
     }
 
     @Test

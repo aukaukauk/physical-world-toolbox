@@ -66,11 +66,11 @@ class SensorLayoutTest {
     @Test
     fun `proximity axis follows the reported range`() {
         val l = builtin(DataSourceId.PROXIMITY, maxRange = 5f)
-        assertEquals(AxisPolicy.Fixed(-1f, 6f), l.axis)
+        assertEquals(AxisPolicy.Proximity(5f), l.axis)
         assertEquals(5f, l.proximityMaxRange)
         assertNull(l.number.decimals)
         val broken = builtin(DataSourceId.PROXIMITY, maxRange = 0f)
-        assertEquals(AxisPolicy.Nice, broken.axis)
+        assertEquals(AxisPolicy.Nice(2f), broken.axis)
         assertNull(broken.proximityMaxRange)
     }
 
@@ -79,7 +79,9 @@ class SensorLayoutTest {
         val l = instance(1, "Gyroscope Bias (debug)")
         assertEquals(LayoutFamily.GENERIC, l.family)
         assertEquals(PanelKind.MAGNITUDE, l.panel)
-        assertEquals(AxisPolicy.Nice, l.axis)
+        assertEquals(AxisPolicy.Nice(1f), l.axis)
+        assertEquals(AxisPolicy.Nice(0.2f), instance(16).axis)
+        assertEquals(AxisPolicy.Nice(), instance(65_537).axis)
         assertEquals(R.string.datasource_magnitude, l.panelLabel)
         assertEquals(R.string.datasource_generic_reference, l.note)
     }

@@ -65,8 +65,19 @@ sealed interface AxisPolicy {
     /** 气压：围绕当前值，至少 1.5 hPa 宽，两端取 0.5 的整数倍。 */
     data object Pressure : AxisPolicy
 
-    /** 按数据取整到好读的刻度（1 / 2 / 2.5 / 5 × 10ⁿ）。 */
-    data object Nice : AxisPolicy
+    /**
+     * 按数据取整到好读的刻度（1 / 2 / 2.5 / 5 × 10ⁿ）。
+     *
+     * @property minSpan 纵轴至少这么宽（单位已知时按 [SensorLayouts.minSpanFor] 给）：读数几乎不变时画成一条平线，
+     *   不把传感器的噪声放大成满屏锯齿。
+     */
+    data class Nice(val minSpan: Float = 0f) : AxisPolicy
+
+    /**
+     * 接近：−1 到量程 + 1（稿子是 −1 到 6，量程 5）。有的手机报的量程比实际「远」值小，
+     * 读数超出量程时上端跟着放大，不把线压在图表顶上。
+     */
+    data class Proximity(val maxRange: Float) : AxisPolicy
 }
 
 /** 硬件信息里「量程」的写法。 */
@@ -325,7 +336,7 @@ object SensorLayouts {
             val max = maximumRange?.takeIf { it.isFinite() && it > 0f }
             scalar(
                 id, R.string.axis_distance, NumberStyle(null),
-                axis = if (max != null) AxisPolicy.Fixed(-1f, max + 1f) else AxisPolicy.Nice,
+                axis = if (max != null) AxisPolicy.Proximity(max) else AxisPolicy.Nice(minSpanFor(R.string.unit_cm)),
                 references = listOf(0f),
                 proximityMaxRange = max,
             )
@@ -344,6 +355,20 @@ object SensorLayouts {
         else -> NumberStyle(null)
     }
 
+    /**
+     * 自动纵轴的最小宽度，按单位给，大约是这类传感器静止时噪声的几十倍（陀螺仪噪声约 0.001 rad/s，
+     * 纵轴至少 0.2 rad/s 宽）。不知道单位时为 0，只按 [niceSpan] 自己的规则。
+     */
+    internal fun minSpanFor(@StringRes unit: Int?): Float = when (unit) {
+        R.string.unit_m_s2 -> 1f
+        R.string.unit_rad_s -> 0.2f
+        R.string.unit_micro_tesla, R.string.unit_degree, R.string.unit_percent, R.string.unit_steps,
+        R.string.unit_bpm -> 10f
+        R.string.unit_celsius, R.string.unit_hpa, R.string.unit_cm -> 2f
+        R.string.unit_lux -> 50f
+        else -> 0f
+    }
+
     private val NON_NEGATIVE_UNITS = setOf(
         R.string.unit_percent, R.string.unit_steps, R.string.unit_lux, R.string.unit_hpa, R.string.unit_cm,
         R.string.unit_bpm,
@@ -360,7 +385,7 @@ object SensorLayouts {
             axisLabels = emptyList(),
             chart = ChartKind.CHANNEL,
             chartAxes = 0,
-            axis = AxisPolicy.Nice,
+            axis = AxisPolicy.Nice(minSpanFor(info.unit)),
             referenceLines = emptyList(),
             thickLegend = null,
             firstCell = 0,
@@ -428,7 +453,7 @@ object SensorLayouts {
         axisLabels = emptyList(),
         chart = ChartKind.CHANNEL,
         chartAxes = 0,
-        axis = AxisPolicy.Nice,
+        axis = AxisPolicy.Nice(),
         referenceLines = emptyList(),
         thickLegend = null,
         firstCell = 0,

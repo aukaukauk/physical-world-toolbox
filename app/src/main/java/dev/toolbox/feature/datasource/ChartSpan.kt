@@ -19,6 +19,10 @@ data class ChartSpan(val lo: Float, val hi: Float)
  */
 fun resolveSpan(policy: AxisPolicy, dataMin: Float?, dataMax: Float?, references: List<Float> = emptyList()): ChartSpan? {
     if (policy is AxisPolicy.Fixed) return ChartSpan(policy.lo, policy.hi)
+    if (policy is AxisPolicy.Proximity) {
+        val over = dataMax?.takeIf { it.isFinite() && it > policy.maxRange }
+        return ChartSpan(-1f, (over?.let { ceil(it) } ?: policy.maxRange) + 1f)
+    }
     val lo = dataMin?.takeIf { it.isFinite() } ?: return null
     val hi = dataMax?.takeIf { it.isFinite() } ?: return null
     return when (policy) {
@@ -31,30 +35,33 @@ fun resolveSpan(policy: AxisPolicy, dataMin: Float?, dataMax: Float?, references
                 ceil((mid + span / 2f) / PRESSURE_STEP) * PRESSURE_STEP,
             )
         }
-        AxisPolicy.Nice -> {
+        is AxisPolicy.Nice -> {
             val refs = references.filter { it.isFinite() }
-            niceSpan(minOf(lo, refs.minOrNull() ?: lo), maxOf(hi, refs.maxOrNull() ?: hi))
+            niceSpan(minOf(lo, refs.minOrNull() ?: lo), maxOf(hi, refs.maxOrNull() ?: hi), policy.minSpan)
         }
-        is AxisPolicy.Fixed -> error("上面已经返回")
+        is AxisPolicy.Fixed, is AxisPolicy.Proximity -> error("上面已经返回")
     }
 }
 
 /**
- * 自动范围：先保证至少有中间值的 10% 宽（读数几乎不变时不把噪声放大成满屏锯齿；恒为 0 时取 −1 到 1），
- * 再按 1 / 2 / 2.5 / 5 × 10ⁿ 的步长大约分成四格，两端取步长的整数倍。
+ * 自动范围：先保证至少有中间值的 10% 宽、至少 [minSpan] 宽（读数几乎不变时不把噪声放大成满屏锯齿；
+ * 恒为 0 时取 −1 到 1），再按 1 / 2 / 2.5 / 5 × 10ⁿ 的步长大约分成四格，两端取步长的整数倍。
+ * 在 0 附近抖的读数（静止的陀螺仪）放大后以 0 为中心，两端对称。
  */
-fun niceSpan(lo: Float, hi: Float): ChartSpan {
+fun niceSpan(lo: Float, hi: Float, minSpan: Float = 0f): ChartSpan {
     val mid = (lo + hi) / 2f
-    val minSpan = when {
+    val own = when {
         mid != 0f -> maxOf(abs(mid) * 0.1f, MIN_NICE_SPAN)
         hi > lo -> MIN_NICE_SPAN
         else -> 2f
     }
+    val least = maxOf(own, minSpan.takeIf { it.isFinite() } ?: 0f)
     var a = lo
     var b = hi
-    if (b - a < minSpan) {
-        a = mid - minSpan / 2f
-        b = mid + minSpan / 2f
+    if (b - a < least) {
+        val centre = if (lo >= -least / 2f && hi <= least / 2f) 0f else mid
+        a = centre - least / 2f
+        b = centre + least / 2f
     }
     val step = niceStep((b - a) / 4f)
     return ChartSpan(floor(a / step) * step, ceil(b / step) * step)

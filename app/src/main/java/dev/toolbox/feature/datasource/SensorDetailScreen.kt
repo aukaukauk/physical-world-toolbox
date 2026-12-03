@@ -348,7 +348,7 @@ private fun SensorPreview(
         SensorDetailScreen(
             state = state,
             history = history,
-            span = span ?: (state.layout.axis as? AxisPolicy.Fixed)?.let { ChartSpan(it.lo, it.hi) },
+            span = span ?: resolveSpan(state.layout.axis, null, null),
             onBack = {},
             onTool = {},
             onSelectChannel = {},
