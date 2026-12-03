@@ -129,6 +129,9 @@ fun SensorDetailScreen(
     }
 }
 
+/** 四元数的曲线：x、y、z 三条细线，w 是粗线。 */
+private val QUATERNION_LINES = listOf(0, 1, 2, 3)
+
 /** 曲线上 X / Y / Z 三条细线的样子，分量格、右边的分量列表用同样的线样。 */
 private val axisLines: List<ChartLine>
     @Composable get() = listOf(ChartLines.x, ChartLines.y, ChartLines.z)
@@ -203,20 +206,20 @@ private fun Cells(state: SensorDetailUiState, onSelect: (Int) -> Unit, onToggle:
 @Composable
 private fun HistoryChart(state: SensorDetailUiState, title: String, history: Flow<HistorySnapshot>, span: ChartSpan?) {
     val layout = state.layout
-    val visible = rememberVisibleFlow(history)
     val unit = layout.unit?.let { stringResource(it) }
+    // 缓冲跟着页面的生命周期收集：退到后台就停，数据源随之注销
     val (buffer, lines) = when (layout.chart) {
         ChartKind.AXES_WITH_MAGNITUDE ->
-            rememberHistoryBuffer(visible, lineCount = 4, withMagnitude = true) to ChartLines.threeAxisWithMagnitude
+            rememberHistoryBuffer(history, lineCount = 4, withMagnitude = true) to ChartLines.threeAxisWithMagnitude
         ChartKind.AXES -> if (layout.chartAxes == 1) {
-            rememberHistoryBuffer(visible, lineCount = 1, withMagnitude = false) to listOf(ChartLines.primary)
+            rememberHistoryBuffer(history, lineCount = 1, withMagnitude = false) to listOf(ChartLines.primary)
         } else {
-            rememberHistoryBuffer(visible, lineCount = layout.chartAxes, withMagnitude = false) to
+            rememberHistoryBuffer(history, lineCount = layout.chartAxes, withMagnitude = false) to
                 axisLines.take(layout.chartAxes)
         }
         ChartKind.QUATERNION ->
-            rememberAxesBuffer(visible, listOf(0, 1, 2, 3)) to axisLines + ChartLines.primary
-        ChartKind.CHANNEL -> rememberAxesBuffer(visible, listOf(state.channel)) to listOf(ChartLines.primary)
+            rememberHistoryBuffer(history, axes = QUATERNION_LINES) to axisLines + ChartLines.primary
+        ChartKind.CHANNEL -> rememberHistoryBuffer(history, axes = listOf(state.channel)) to listOf(ChartLines.primary)
     }
     val channel = layout.channelMode
     val legend = legendText(

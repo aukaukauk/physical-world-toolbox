@@ -203,16 +203,22 @@ fun rateValue(hz: Float?, mode: ReportingMode): InfoValue {
 }
 
 /**
- * 键值格的排法：太长的值（型号、厂商、字符串类型）各占一整行，放在前面；其余按 [columns] 列排。
- * 返回的每一行是若干项的下标。纯函数，单元测试覆盖。
+ * 键值格里哪些值太长、要占一整行（型号、厂商、字符串类型）。
  *
- * @param lengths 每一项显示出来的值有多宽（[displayWidth]）。
+ * @param length 显示出来的值有多宽（[displayWidth]）。
  * @param wideAt 超过这么宽就占整行。
  */
-fun arrangeInfo(lengths: List<Int>, columns: Int, wideAt: Int = WIDE_VALUE_CHARS): List<List<Int>> {
-    val wide = lengths.indices.filter { lengths[it] > wideAt }
-    val narrow = lengths.indices.filter { lengths[it] <= wideAt }
-    return wide.map { listOf(it) } + narrow.chunked(columns.coerceAtLeast(1))
+fun isWideValue(length: Int, wideAt: Int = WIDE_VALUE_CHARS): Boolean = length > wideAt
+
+/**
+ * 键值格的顺序：占整行的长值（[isWideValue]）放在前面，其余保持原来的顺序跟在后面。
+ * 返回各项的下标。排成几行由 `KeyValueGrid` 负责。纯函数，单元测试覆盖。
+ *
+ * @param lengths 每一项显示出来的值有多宽（[displayWidth]）。
+ */
+fun infoOrder(lengths: List<Int>, wideAt: Int = WIDE_VALUE_CHARS): List<Int> {
+    val (wide, narrow) = lengths.indices.partition { isWideValue(lengths[it], wideAt) }
+    return wide + narrow
 }
 
 /** 三列键值格里一格大约放得下十二个半角字符、六个汉字（14 sp，360 dp 宽）。 */
