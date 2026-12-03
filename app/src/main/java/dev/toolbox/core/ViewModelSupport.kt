@@ -1,8 +1,10 @@
 package dev.toolbox.core
 
 import androidx.compose.runtime.Composable
+import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider.AndroidViewModelFactory.Companion.APPLICATION_KEY
+import androidx.lifecycle.createSavedStateHandle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import dev.toolbox.ToolboxApp
 import kotlinx.coroutines.CoroutineScope
@@ -25,6 +27,22 @@ inline fun <reified VM : ViewModel> appViewModel(
     crossinline create: (AppContainer) -> VM,
 ): VM = viewModel(key = key) {
     create((this[APPLICATION_KEY] as ToolboxApp).container)
+}
+
+/**
+ * [appViewModel] 的变体：构造时另外拿到本页的 [SavedStateHandle]。页面状态要在进程被回收后恢复时用
+ * （例如首页记住离开时的页签）。和导航参数存在同一个 SavedStateHandle 里，键名别和路由参数重名。
+ *
+ * ```
+ * val vm = appViewModelWithSavedState { container, saved -> HomeViewModel(container.catalog, container.sources, saved) }
+ * ```
+ */
+@Composable
+inline fun <reified VM : ViewModel> appViewModelWithSavedState(
+    key: String? = null,
+    crossinline create: (AppContainer, SavedStateHandle) -> VM,
+): VM = viewModel(key = key) {
+    create((this[APPLICATION_KEY] as ToolboxApp).container, createSavedStateHandle())
 }
 
 /**

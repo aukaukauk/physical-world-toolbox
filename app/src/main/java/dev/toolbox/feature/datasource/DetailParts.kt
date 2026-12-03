@@ -7,7 +7,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -15,7 +14,6 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -28,15 +26,13 @@ import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.dp
-import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.compose.LocalLifecycleOwner
-import androidx.lifecycle.flowWithLifecycle
 import dev.toolbox.R
 import dev.toolbox.core.catalog.ToolId
-import dev.toolbox.core.source.HistorySnapshot
 import dev.toolbox.ui.color
 import dev.toolbox.ui.components.ChartLine
 import dev.toolbox.ui.components.ChartLineSwatch
+import dev.toolbox.ui.components.KeyValue
+import dev.toolbox.ui.components.KeyValueGrid
 import dev.toolbox.ui.components.NumericText
 import dev.toolbox.ui.components.PillRow
 import dev.toolbox.ui.components.PrimaryActionButton
@@ -45,54 +41,17 @@ import dev.toolbox.ui.components.ScaleMark
 import dev.toolbox.ui.components.SecondaryActionButton
 import dev.toolbox.ui.components.SmallPillButton
 import dev.toolbox.ui.components.TileGrid
-import dev.toolbox.ui.components.TimeSeriesBuffer
 import dev.toolbox.ui.components.ToolActionRow
 import dev.toolbox.ui.components.ToolPill
 import dev.toolbox.ui.components.pressable
 import dev.toolbox.ui.theme.ToolboxDimens
 import dev.toolbox.ui.theme.ToolboxTheme
-import kotlinx.coroutines.flow.Flow
 import kotlin.math.log10
 
 /*
- * 数据源页几种版式共用的部件。只在这个包里用；其中「宽项占整行的键值格」「不可点的待做药丸」
- * 「按任意分量取线的曲线缓冲」如果别的页面也要，应当挪进 ui/components（见交付说明）。
+ * 数据源页几种版式共用的部件，只在这个包里用。曲线缓冲（`rememberHistoryBuffer`）、宽格子的键值格
+ * （`KeyValueGrid`）、待做的工具药丸（`ToolPill(statusLabel = …)`）用的是 ui 里的公共版本。
  */
-
-/** 曲线缓冲最多存多少个点：10 秒 × 200 Hz，加上「变化时」传感器补的点也够。 */
-internal const val CHART_CAPACITY = 4096
-
-/** 只在页面可见（STARTED）时收集：退到后台时图表不再拉数据，数据源随之注销。 */
-@Composable
-internal fun <T> rememberVisibleFlow(flow: Flow<T>): Flow<T> {
-    val lifecycle = LocalLifecycleOwner.current.lifecycle
-    return remember(flow, lifecycle) { flow.flowWithLifecycle(lifecycle, Lifecycle.State.STARTED) }
-}
-
-/**
- * 用快照里的任意几个分量整段替换缓冲（`setFrom` 只会取前三个分量加合成值，四元数的 w、厂商数组的第 i 个分量要用这个）。
- * 缓冲的第 k 条线是 [axes] 里第 k 个分量；快照里没有的分量填 NaN。
- */
-internal fun TimeSeriesBuffer.setAxes(snapshot: HistorySnapshot, axes: List<Int>) {
-    replaceAll(
-        count = snapshot.size,
-        time = { snapshot.timeAt(it) / 1_000_000 },
-        value = { line, i ->
-            val a = axes.getOrElse(line) { -1 }
-            if (a in 0 until snapshot.axes) snapshot.valueAt(i, a) else Float.NaN
-        },
-    )
-}
-
-/** [setAxes] 版的 `rememberHistoryBuffer`。[axes] 变了（换了通道）立即用当前快照重画。 */
-@Composable
-internal fun rememberAxesBuffer(history: Flow<HistorySnapshot>, axes: List<Int>): TimeSeriesBuffer {
-    val buffer = remember(axes.size) { TimeSeriesBuffer(CHART_CAPACITY, axes.size) }
-    LaunchedEffect(history, buffer, axes) {
-        history.collect { buffer.setAxes(it, axes) }
-    }
-    return buffer
-}
 
 /** 图例：「粗线是合成值 · 纵轴 −4 到 12 m/s²」。没有纵轴（还没有数据）时只有前半句；两半都没有时为 null。 */
 @Composable
@@ -191,9 +150,8 @@ internal fun InfoValue.text(): String = when (this) {
 }
 
 /**
- * 硬件信息格（v2 稿的 `KeyValueGrid`）：白卡片、圆角 28、内边距 16，三列（大字体两列），行距 12、列距 10，
- * 项目名 11 / 600 次要文字，值 14 / 700。和 `KeyValueGrid` 不同的是太长的值（型号、厂商、字符串类型）
- * 各占一整行放在前面，不会在三分之一宽里折成好几行（见 [arrangeInfo]）。
+ * 硬件信息格（v2 稿的键值格，用 [KeyValueGrid]）：三列，大字体两列。太长的值（型号、厂商、字符串类型）
+ * 是宽格子，各占一整行放在前面，不会在三分之一宽里折成好几行（见 [isWideValue]、[infoOrder]）。
  */
 @Composable
 internal fun InfoGrid(fields: List<InfoField>, modifier: Modifier = Modifier) {
@@ -201,36 +159,11 @@ internal fun InfoGrid(fields: List<InfoField>, modifier: Modifier = Modifier) {
     val labels = fields.map { stringResource(it.kind.label) }
     val values = fields.map { it.value.text() }
     val columns = if (LocalDensity.current.fontScale >= LARGE_FONT_SCALE) 2 else 3
-    val widths = remember(values) { values.map(::displayWidth) }
-    val rows = remember(widths, columns) { arrangeInfo(widths, columns) }
-    val colors = ToolboxTheme.colors
-    val typography = ToolboxTheme.typography
-    Column(
-        modifier = modifier
-            .fillMaxWidth()
-            .clip(ToolboxTheme.shapes.tile)
-            .background(colors.card)
-            .padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        rows.forEach { row ->
-            val wide = row.size == 1 && widths[row[0]] > WIDE_VALUE_CHARS
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                row.forEach { i ->
-                    Column(
-                        modifier = Modifier
-                            .weight(1f)
-                            .semantics(mergeDescendants = true) { },
-                        verticalArrangement = Arrangement.spacedBy(3.dp),
-                    ) {
-                        Text(labels[i], style = typography.labelSmall, color = colors.inkSecondary)
-                        Text(values[i], style = typography.numericLabel, color = colors.ink)
-                    }
-                }
-                if (!wide) repeat(columns - row.size) { Spacer(Modifier.weight(1f)) }
-            }
-        }
+    val items = remember(labels, values) {
+        val widths = values.map(::displayWidth)
+        infoOrder(widths).map { i -> KeyValue(labels[i], values[i], wide = isWideValue(widths[i])) }
     }
+    KeyValueGrid(items, modifier, columns = columns)
 }
 
 /** 字体放大到这个倍数以上，键值格、分量格少排一列。 */
@@ -240,7 +173,8 @@ internal const val LARGE_FONT_SCALE = 1.3f
 
 /**
  * 「用到它的工具」一行（v2 稿）：做好了的工具是可点的分类色药丸；没做的、本机缺硬件的是浅灰药丸，
- * 后面跟白色小标签「待做」「本机不支持」，不可点（和分类页工具卡的待做样式一致）。没有工具时写一句话。
+ * 后面跟白色小标签「待做」「本机不支持」，不可点（`ToolPill` 的 statusLabel，和分类页工具卡的待做样式一致）。
+ * 没有工具时写一句话。
  */
 @Composable
 internal fun UsedByRow(tools: List<ToolChip>, onTool: (ToolId) -> Unit, modifier: Modifier = Modifier) {
@@ -253,44 +187,15 @@ internal fun UsedByRow(tools: List<ToolChip>, onTool: (ToolId) -> Unit, modifier
             )
         }
         tools.forEach { tool ->
-            val name = stringResource(tool.name)
-            when (tool.state) {
-                ToolState.READY -> ToolPill(name, tool.category.color.container, onClick = { onTool(tool.id) })
-                ToolState.TODO -> InactiveToolPill(name, stringResource(R.string.datasource_tool_todo))
-                ToolState.UNSUPPORTED -> InactiveToolPill(name, stringResource(R.string.datasource_tool_unsupported))
-            }
-        }
-    }
-}
-
-@Composable
-private fun InactiveToolPill(name: String, status: String) {
-    val colors = ToolboxTheme.colors
-    Box(
-        modifier = Modifier
-            .heightIn(min = ToolboxDimens.MinTouchTarget)
-            .semantics(mergeDescendants = true) { },
-        contentAlignment = Alignment.Center,
-    ) {
-        Row(
-            modifier = Modifier
-                .padding(vertical = 4.dp)
-                .clip(ToolboxTheme.shapes.pill)
-                .background(colors.track)
-                .heightIn(min = 40.dp)
-                .padding(horizontal = 14.dp, vertical = 8.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text(name, style = ToolboxTheme.typography.pillButton, color = colors.ink)
-            Text(
-                status,
-                style = ToolboxTheme.typography.tag,
-                color = colors.ink,
-                modifier = Modifier
-                    .clip(ToolboxTheme.shapes.pill)
-                    .background(colors.card)
-                    .padding(horizontal = 8.dp, vertical = 3.dp),
+            ToolPill(
+                text = stringResource(tool.name),
+                containerColor = tool.category.color.container,
+                onClick = { onTool(tool.id) },
+                statusLabel = when (tool.state) {
+                    ToolState.READY -> null
+                    ToolState.TODO -> stringResource(R.string.datasource_tool_todo)
+                    ToolState.UNSUPPORTED -> stringResource(R.string.datasource_tool_unsupported)
+                },
             )
         }
     }

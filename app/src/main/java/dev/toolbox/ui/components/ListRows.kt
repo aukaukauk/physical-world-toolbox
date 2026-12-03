@@ -21,13 +21,19 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.layout.Placeable
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
 import dev.toolbox.ui.theme.ToolboxDimens
 import dev.toolbox.ui.theme.ToolboxTheme
+import dev.toolbox.ui.theme.headingLineBreak
+import kotlin.math.ceil
 import kotlin.math.sin
 
 /**
@@ -37,7 +43,10 @@ import kotlin.math.sin
  * - [value] 是 lambda：读数每秒变很多次，只有这一行里显示读数的那一小块重组。
  * - [sparkline] 一般是 `{ Sparkline(buffer) }`；为 null 时不占位置（例如厂商私有这种计数型数据源）。
  * - [icon] 为 null 时是原型的 10 dp 圆点；给了图标时画在 28 dp 的分类色圆里（图标 18 dp）。
- * - 大字体下名称可以换行，读数一栏保持右对齐。
+ * - 名称优先：放了迷你曲线以后名称放不下一行时（窄屏大字），这一行不画曲线，见 [DataSourceRowLayout]。
+ *   名称还是放不下时换行，各行长度平均（[headingLineBreak]）。读数一栏保持右对齐，宽度只增不减，数字位数变了也不挤动名称。
+ *
+ * 不可点的数据源（这一轮不接的）用另一个重载 `DataSourceRow(name, statusLabel, dotColor)`。
  *
  * @param dotColor 所属分类的 `container`。
  * @param unit 单位，没有就传 null；单位一栏固定 44 宽，各行的数字右边对齐。
@@ -55,7 +64,33 @@ fun DataSourceRow(
 ) {
     val colors = ToolboxTheme.colors
     val typography = ToolboxTheme.typography
-    Row(
+    val nameStyle = typography.segment.headingLineBreak()
+    val nameEm = with(LocalDensity.current) { nameStyle.fontSize.toPx() }
+    val gap = with(LocalDensity.current) { RowGap.roundToPx() }
+    // 读数一栏见过的最宽宽度：只增不减，读数位数变化时名称和曲线不跟着跳
+    val valueWidth = remember { IntArray(1) }
+    Layout(
+        contents = listOf<@Composable () -> Unit>(
+            { SourceDot(icon, dotColor) },
+            { Text(name, style = nameStyle, color = colors.ink) },
+            { sparkline?.invoke() },
+            {
+                Row(
+                    modifier = Modifier.widthIn(min = 98.dp),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.End),
+                ) {
+                    RowValue(value, Modifier.alignByBaseline())
+                    Text(
+                        text = unit.orEmpty(),
+                        style = typography.label,
+                        color = colors.inkSecondary,
+                        modifier = Modifier
+                            .widthIn(min = 44.dp)
+                            .alignByBaseline(),
+                    )
+                }
+            },
+        ),
         modifier = modifier
             .fillMaxWidth()
             .pressable(onClick = onClick)
@@ -63,38 +98,119 @@ fun DataSourceRow(
             .background(colors.card)
             .heightIn(min = ToolboxDimens.MinTouchTarget)
             .padding(horizontal = 16.dp, vertical = 6.dp),
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
+    ) { (leadingSlot, nameSlot, sparkSlot, valueSlot), constraints ->
+        val loose = constraints.copy(minWidth = 0, minHeight = 0)
+        val leading = leadingSlot.single().measure(loose)
+        val valueMeasured = valueSlot.single().measure(loose.copy(minWidth = valueWidth[0].coerceAtMost(loose.maxWidth)))
+        valueWidth[0] = maxOf(valueWidth[0], valueMeasured.width)
+        val spark = sparkSlot.firstOrNull()?.let { m ->
+            val sparkWidth = m.maxIntrinsicWidth(constraints.maxHeight)
+            val fits = !constraints.hasBoundedWidth || DataSourceRowLayout.showSparkline(
+                width = constraints.maxWidth,
+                leading = leading.width,
+                value = valueMeasured.width,
+                sparkline = sparkWidth,
+                gap = gap,
+                nameNeed = DataSourceRowLayout.nameNeed(nameSlot.single().maxIntrinsicWidth(Constraints.Infinity), nameEm),
+            )
+            if (fits) m.measure(loose) else null
+        }
+        val used = leading.width + valueMeasured.width + 2 * gap + (spark?.let { it.width + gap } ?: 0)
+        val nameMax = if (constraints.hasBoundedWidth) (constraints.maxWidth - used).coerceAtLeast(0) else Constraints.Infinity
+        val namePlaceable = nameSlot.single().measure(Constraints(maxWidth = nameMax, maxHeight = loose.maxHeight))
+        // 名称一栏占满剩下的宽度（同 Row 里的 weight(1f)），曲线和读数靠右
+        val nameSlotWidth = if (constraints.hasBoundedWidth) nameMax else namePlaceable.width
+        val width = (used + nameSlotWidth).coerceIn(constraints.minWidth, constraints.maxWidth)
+        val parts = listOfNotNull(leading, namePlaceable, spark, valueMeasured)
+        val rowHeight = parts.maxOf { it.height }.coerceIn(constraints.minHeight, constraints.maxHeight)
+        layout(width, rowHeight) {
+            fun Placeable.placeAt(x: Int) = place(x, (rowHeight - height) / 2)
+            leading.placeAt(0)
+            namePlaceable.placeAt(leading.width + gap)
+            val valueX = width - valueMeasured.width
+            spark?.placeAt(valueX - gap - spark.width)
+            valueMeasured.placeAt(valueX)
+        }
+    }
+}
+
+/**
+ * 不可点的数据源行（这一轮不接的数据源）：和工具卡的「待做」一个样子，浅灰（track）底、
+ * 圆点 / 图标、名称、右边白底小标签写明状态（「待做」），没有读数和曲线，没有点击和按下反馈。
+ * 读屏把整行合成一项念。尺寸和可点的 [DataSourceRow] 一样。
+ *
+ * @param statusLabel 状态标签上的字，从 strings.xml 取。
+ */
+@Composable
+fun DataSourceRow(
+    name: String,
+    statusLabel: String,
+    dotColor: Color,
+    modifier: Modifier = Modifier,
+    icon: ImageVector? = null,
+) {
+    val colors = ToolboxTheme.colors
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .clip(ToolboxTheme.shapes.row)
+            .background(colors.track)
+            .heightIn(min = ToolboxDimens.MinTouchTarget)
+            .semantics(mergeDescendants = true) {}
+            .padding(horizontal = 16.dp, vertical = 6.dp),
+        horizontalArrangement = Arrangement.spacedBy(RowGap),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        if (icon != null) {
-            Box(
-                Modifier
-                    .size(28.dp)
-                    .clip(CircleShape)
-                    .background(dotColor),
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(icon, contentDescription = null, tint = colors.ink, modifier = Modifier.size(18.dp))
-            }
-        } else {
-            Box(Modifier.size(10.dp).clip(CircleShape).background(dotColor))
-        }
-        Text(name, style = typography.segment, color = colors.ink, modifier = Modifier.weight(1f))
-        if (sparkline != null) sparkline()
-        Row(
-            modifier = Modifier.widthIn(min = 98.dp),
-            horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.End),
+        SourceDot(icon, dotColor)
+        Text(
+            text = name,
+            style = ToolboxTheme.typography.segment.headingLineBreak(),
+            color = colors.ink,
+            modifier = Modifier.weight(1f),
+        )
+        StatusTag(statusLabel)
+    }
+}
+
+/**
+ * [DataSourceRow] 什么时候画迷你曲线。纯函数，单元测试覆盖。单位都是像素。
+ *
+ * 一行从左到右是圆点、名称、曲线、读数，中间三处间距；名称拿剩下的宽度。曲线是装饰，名称是内容：
+ * 放了曲线以后名称放不下（窄屏、大字体）就不画曲线。
+ */
+internal object DataSourceRowLayout {
+
+    /**
+     * 名称至少要这么多个字宽。比这长的名称本来就要换行，不必为它去掉曲线；
+     * 这么宽时平均分行，两行各有三个字以上。
+     */
+    const val NAME_MIN_EMS = 6f
+
+    /** 名称需要的宽度：一行放得下就要一行的宽度，最多 [NAME_MIN_EMS] 个字。 */
+    fun nameNeed(nameWidth: Int, em: Float): Int = minOf(nameWidth, ceil(NAME_MIN_EMS * em).toInt())
+
+    fun showSparkline(width: Int, leading: Int, value: Int, sparkline: Int, gap: Int, nameNeed: Int): Boolean =
+        width - leading - value - sparkline - 3 * gap >= nameNeed
+}
+
+/** 圆点和名称、名称和曲线、曲线和读数之间的距离。 */
+private val RowGap = 10.dp
+
+/** 10 dp 分类色圆点；给了图标时是 28 dp 分类色圆里一个 18 dp 线条图标。装饰，读屏跳过。 */
+@Composable
+private fun SourceDot(icon: ImageVector?, color: Color) {
+    if (icon != null) {
+        Box(
+            Modifier
+                .size(28.dp)
+                .clip(CircleShape)
+                .background(color),
+            contentAlignment = Alignment.Center,
         ) {
-            RowValue(value, Modifier.alignByBaseline())
-            Text(
-                text = unit.orEmpty(),
-                style = typography.label,
-                color = colors.inkSecondary,
-                modifier = Modifier
-                    .widthIn(min = 44.dp)
-                    .alignByBaseline(),
-            )
+            Icon(icon, contentDescription = null, tint = ToolboxTheme.colors.ink, modifier = Modifier.size(18.dp))
         }
+    } else {
+        Box(Modifier.size(10.dp).clip(CircleShape).background(color))
     }
 }
 
@@ -140,7 +256,7 @@ fun RecordRow(
     ) {
         Box(Modifier.size(44.dp).clip(ToolboxTheme.shapes.swatch).background(color))
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-            Text(title, style = typography.secondaryButton, color = colors.ink)
+            Text(title, style = typography.secondaryButton.headingLineBreak(), color = colors.ink)
             Text(subtitle, style = typography.label, color = colors.inkSecondary)
         }
         NumericText(duration, style = typography.readingInline, color = colors.ink, autoShrink = false)
@@ -168,7 +284,7 @@ fun RecordsHeader(
     ) {
         Text(
             summary,
-            style = ToolboxTheme.typography.sectionLabel,
+            style = ToolboxTheme.typography.sectionLabel.headingLineBreak(),
             color = ToolboxTheme.colors.inkSecondary,
             modifier = Modifier.semantics { heading() },
         )
@@ -213,7 +329,7 @@ fun EmptyState(
         }
         Text(
             title,
-            style = typography.cardTitle,
+            style = typography.cardTitle.headingLineBreak(),
             color = colors.ink,
             textAlign = TextAlign.Center,
             modifier = Modifier.semantics { heading() },
@@ -234,6 +350,8 @@ private fun ListRowsPreview() {
             DataSourceRow("加速度计", { "9.81" }, "m/s²", c.motion.container, {}, sparkline = { Sparkline(spark) })
             DataSourceRow("麦克风", { "−41.6" }, "dBFS", c.sound.container, {}, icon = SourceIcons.Microphone, sparkline = { Sparkline(spark) })
             DataSourceRow("厂商私有", { "3" }, "个", c.device.container, {})
+            DataSourceRow("线性加速度", { "1005.0" }, "hPa", c.position.container, {}, icon = SourceIcons.Sensor, sparkline = { Sparkline(spark) })
+            DataSourceRow("GNSS 观测量", "待做", c.position.container, icon = SourceIcons.Sensor)
             RecordsHeader("12 条记录 · 占用 3.4 MB", action = "全部导出 CSV")
             RecordRow("声级计", "今天 14:20 · 平均 52.4 dB", "2:13", c.sound.container, {})
             RecordRow("气压趋势", "11 月 30 日 · 1009–1014 hPa", "6:02:00", c.position.container, {})

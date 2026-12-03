@@ -9,7 +9,7 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.width
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
@@ -17,22 +17,33 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import dev.toolbox.ui.theme.ToolboxTheme
+import dev.toolbox.ui.theme.headingLineBreak
 import kotlin.math.sin
 
-/** 键值格的一项：上面项目名，下面值。 */
+/**
+ * 键值格的一项：上面项目名，下面值。
+ *
+ * @property wide 占满一整行（型号、厂商、字符串类型这种长文字），不在 1/3 宽的格子里折成好几行。
+ */
 @Immutable
-data class KeyValue(val label: String, val value: String)
+data class KeyValue(val label: String, val value: String, val wide: Boolean = false)
 
 /**
  * 键值格（v2 数据源详情页的硬件信息：型号 / 量程 / 分辨率 / 实际采样率 / 功耗 / 类型）：
  * 白卡片、圆角 28、内边距 16，[columns] 列（默认 3），行距 12、列距 10。
  * 项目名 11 / 600 次要文字，值 14 / 700（Space Grotesk，中文自动回落到系统字体）。值太长时换行，不截断。
+ *
+ * [KeyValue.wide] 的项单独占一行、整行宽，值在「.」「_」「/」后面断行（同 [ToolTopBar] 标题）；其余按顺序每行 [columns] 个。宽项会让它前面没排满的那一行提前结束，
+ * 所以一般把宽项放在最前面（数据源页就是这样排的）。排法见 [keyValueRows]。
  *
  * 和 [ReadingCard] 的分工：工具页「三连读数卡」（占空比 / 上限 / 周期、RGB / HSL / 亮度）是三张独立的卡片，
  * 用 [ReadingCardRow] + [ReadingCard]（RGB 这种长值用 `ReadingCardSize.Compact`）；
@@ -46,6 +57,7 @@ fun KeyValueGrid(
 ) {
     val colors = ToolboxTheme.colors
     val typography = ToolboxTheme.typography
+    val rows = remember(items, columns) { keyValueRows(items.map { it.wide }, columns) }
     Column(
         modifier = modifier
             .fillMaxWidth()
@@ -54,9 +66,11 @@ fun KeyValueGrid(
             .padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        items.chunked(columns).forEach { row ->
+        rows.forEach { row ->
+            val wideRow = row.size == 1 && items[row[0]].wide
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                row.forEach { item ->
+                row.forEach { i ->
+                    val item = items[i]
                     Column(
                         modifier = Modifier
                             .weight(1f)
@@ -64,13 +78,48 @@ fun KeyValueGrid(
                         verticalArrangement = Arrangement.spacedBy(3.dp),
                     ) {
                         Text(item.label, style = typography.labelSmall, color = colors.inkSecondary)
-                        Text(item.value, style = typography.numericLabel, color = colors.ink)
+                        if (item.wide) {
+                            // 厂商传感器名这种没有空格的长串，在「.」「_」「/」后面断行，不从单词中间折断；读屏仍念原文
+                            Text(
+                                TitleFit.breakable(item.value),
+                                style = typography.numericLabel,
+                                color = colors.ink,
+                                modifier = Modifier.semantics { contentDescription = item.value },
+                            )
+                        } else {
+                            Text(item.value, style = typography.numericLabel, color = colors.ink)
+                        }
                     }
                 }
-                repeat(columns - row.size) { Box(Modifier.weight(1f)) }
+                if (!wideRow) repeat(columns - row.size) { Box(Modifier.weight(1f)) }
             }
         }
     }
+}
+
+/**
+ * [KeyValueGrid] 的排法：按顺序，宽项（[wide] 为 true）单独一行，其余每行最多 [columns] 个；
+ * 遇到宽项时前面没排满的那一行先结束。返回的每一行是若干项的下标。纯函数，单元测试覆盖。
+ */
+internal fun keyValueRows(wide: List<Boolean>, columns: Int): List<List<Int>> {
+    val perRow = columns.coerceAtLeast(1)
+    val rows = mutableListOf<List<Int>>()
+    var current = mutableListOf<Int>()
+    fun endRow() {
+        if (current.isNotEmpty()) rows.add(current)
+        current = mutableListOf()
+    }
+    wide.forEachIndexed { i, isWide ->
+        if (isWide) {
+            endRow()
+            rows.add(listOf(i))
+        } else {
+            current.add(i)
+            if (current.size == perRow) endRow()
+        }
+    }
+    endRow()
+    return rows
 }
 
 /**
@@ -101,7 +150,7 @@ fun DataReadingPanel(
         itemVerticalAlignment = Alignment.Bottom,
     ) {
         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Text(label, style = ToolboxTheme.typography.label, color = ToolboxTheme.colors.inkSecondary)
+            Text(label, style = ToolboxTheme.typography.label.headingLineBreak(), color = ToolboxTheme.colors.inkSecondary)
             PanelValue(value, unit)
         }
         trailing?.invoke()
@@ -122,6 +171,9 @@ private fun PanelValue(value: () -> String, unit: String?) {
  * 多轴分量（数据源主读数区右边）：每行「线样 + 轴名」和右对齐的数值（16 / 700 等宽）。
  * 线样和 [TimeSeriesChart] 里对应的线一致，读者一眼对得上哪条线是哪个轴。
  *
+ * 各行的数值一栏一样宽：至少 56 dp，并且放得下出现过的最长的值（大字体下也是，按当前字号量）。
+ * 这个宽度只增不减，数值位数变化时各行的轴名不跟着左右跳。
+ *
  * @param values lambda，按 [labels] 的顺序返回已格式化的值（「+0.21」）；只重组这一块。
  */
 @Composable
@@ -132,6 +184,13 @@ fun AxisValues(
     modifier: Modifier = Modifier,
 ) {
     val v = values()
+    val style = ToolboxTheme.typography.readingInline
+    val density = LocalDensity.current
+    val measurer = rememberTextMeasurer()
+    // 见过的最长的值有多宽（像素）。字号或屏幕密度变了重新量
+    val widest = remember(style, density) { IntArray(1) }
+    widest[0] = axisValueWidth(widest[0], v.map { measurer.measure(it, style, maxLines = 1, softWrap = false).size.width })
+    val valueWidth = with(density) { maxOf(56.dp, widest[0].toDp()) }
     Column(modifier, verticalArrangement = Arrangement.spacedBy(6.dp), horizontalAlignment = Alignment.End) {
         labels.forEachIndexed { i, label ->
             Row(
@@ -142,15 +201,18 @@ fun AxisValues(
                 ChartLegend(label, line = lines.getOrNull(i))
                 NumericText(
                     v.getOrElse(i) { "" },
-                    style = ToolboxTheme.typography.readingInline,
+                    style = style,
                     textAlign = TextAlign.End,
                     autoShrink = false,
-                    modifier = Modifier.widthIn(min = 56.dp),
+                    modifier = Modifier.width(valueWidth),
                 )
             }
         }
     }
 }
+
+/** [AxisValues] 数值一栏的宽度：之前的宽度和这次各个值的宽度取最大，只增不减。 */
+internal fun axisValueWidth(previous: Int, valueWidths: List<Int>): Int = maxOf(previous, valueWidths.maxOrNull() ?: 0)
 
 /**
  * 「最近 10 秒」这种带标题的白卡片：圆角 28、内边距 16、块间距 10，标题 15 / 800，右边放图例。
@@ -179,7 +241,7 @@ fun ChartCard(
         ) {
             Text(
                 title,
-                style = ToolboxTheme.typography.secondaryButton,
+                style = ToolboxTheme.typography.secondaryButton.headingLineBreak(),
                 color = ToolboxTheme.colors.ink,
                 modifier = Modifier.semantics { heading() },
             )
@@ -214,7 +276,9 @@ private fun DataPanelsPreview() {
             }
             KeyValueGrid(
                 listOf(
-                    KeyValue("型号", "LSM6DSO"), KeyValue("量程", "±78.5 m/s²"), KeyValue("分辨率", "0.0024 m/s²"),
+                    KeyValue("型号", "LSM6DSO Accelerometer Non-wakeup", wide = true),
+                    KeyValue("厂商", "STMicroelectronics", wide = true),
+                    KeyValue("量程", "±78.5 m/s²"), KeyValue("分辨率", "0.0024 m/s²"),
                     KeyValue("实际采样率", "200 Hz"), KeyValue("功耗", "0.17 mA"), KeyValue("类型", "硬件传感器"),
                 ),
             )

@@ -87,6 +87,7 @@ import dev.toolbox.ui.components.ToolPill
 import dev.toolbox.ui.components.ToolScaffold
 import dev.toolbox.ui.components.ToolTile
 import dev.toolbox.ui.components.ToolTileStatus
+import dev.toolbox.ui.components.ToolTopBar
 import dev.toolbox.ui.components.ToolboxIcons
 import dev.toolbox.ui.components.ViewfinderOverlay
 import dev.toolbox.ui.theme.ToolboxDimens
@@ -197,11 +198,14 @@ internal fun V2Sections() {
             SourcePill("线性加速度", {}, dotColor = cats.motion.container)
             SourcePill("陀螺仪", {}, dotColor = cats.motion.container)
             SourcePill("旋转向量", {}, dotColor = cats.motion.container)
+            SourcePill("气压计", {}, dotColor = cats.motion.container, enabled = false, disabledReason = "本机没有")
+            SourcePill("GNSS 观测量", {}, dotColor = cats.motion.container, enabled = false, disabledReason = "待做")
         }
         PillRow(label = "用到它的工具") {
             ToolPill("G 值仪表", cats.motion.container, {})
             ToolPill("水平仪", cats.size.container, {})
-            ToolPill("振动频谱", cats.motion.container, {})
+            ToolPill("振动频谱", cats.motion.container, {}, statusLabel = "待做")
+            ToolPill("AR 测量", cats.size.container, {}, statusLabel = "本机不支持")
         }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Tag("不需要权限")
@@ -231,6 +235,9 @@ internal fun V2Sections() {
         DataSourceRow("麦克风", { "−41.6" }, "dBFS", cats.sound.container, {}, icon = SourceIcons.Microphone, sparkline = { Sparkline(listOf(-44f, -40f, -43f, -38f, -41f, -42f, -39f, -41.6f)) })
         DataSourceRow("qti.sensor.amd_lite Wakeup Significant Motion Detector（厂商私有，名称很长）", { "1" }, "", cats.device.container, {}, icon = SourceIcons.Sensor)
         DataSourceRow("厂商私有", { "3" }, "个", cats.device.container, {}, icon = SourceIcons.Sensor, sparkline = { Sparkline(List(16) { 3f }) })
+        // 名称放不下一行时不画曲线（窄屏大字时更明显）
+        DataSourceRow("线性加速度", { "1005.0" }, "hPa", cats.motion.container, {}, icon = SourceIcons.LinearAcceleration, sparkline = { Sparkline(sparkBuffer) })
+        DataSourceRow("GNSS 观测量", "待做", cats.position.container, icon = SourceIcons.Gnss)
     }
 
     Section("记录页") {
@@ -281,6 +288,23 @@ internal fun V2Sections() {
                 KeyValue("实际采样率", "200 Hz"), KeyValue("功耗", "0.17 mA"), KeyValue("类型", "硬件传感器"),
             ),
         )
+        // 长的值（型号、厂商）独占一行；角度单位紧贴数字；数值一栏放得下最长的值
+        KeyValueGrid(
+            listOf(
+                KeyValue("型号", "xiaomi.sensor.aod.ambient_light_and_proximity_fusion Non-wakeup", wide = true),
+                KeyValue("厂商", "The Android Open Source Project", wide = true),
+                KeyValue("量程", "360°"), KeyValue("分辨率", "0.1°"), KeyValue("类型", "厂商私有"),
+            ),
+        )
+        DataReadingPanel("方位", { "247.5" }, "°") {
+            AxisValues(listOf("X", "Y", "Z"), ChartLines.threeAxisWithMagnitude, { listOf("+247.5", "−12.25", "+0.5") })
+        }
+        ToolTopBar("xiaomi.sensor.aod.ambient_light_and_proximity_fusion Non-wakeup", {}, "返回", onInfo = {}, infoContentDescription = "说明")
+        ReadingCardRow {
+            ReadingCard("RGB", "94 107 140", size = ReadingCardSize.Compact)
+            ReadingCard("HSL", "222 19 46", size = ReadingCardSize.Compact)
+            ReadingCard("亮度", "42%", size = ReadingCardSize.Compact)
+        }
     }
 
     Section("说明条") {

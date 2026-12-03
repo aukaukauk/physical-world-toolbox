@@ -158,11 +158,12 @@ class DetailModelTest {
     }
 
     @Test
-    fun `long values take a whole row before the grid`() {
-        val rows = arrangeInfo(listOf(30, 4, 31, 5, 6, 7, 8), columns = 3)
-        assertEquals(listOf(listOf(0), listOf(2), listOf(1, 3, 4), listOf(5, 6)), rows)
-        assertEquals(listOf(listOf(0, 1), listOf(2)), arrangeInfo(listOf(1, 2, 3), columns = 2))
-        assertEquals(emptyList<List<Int>>(), arrangeInfo(emptyList(), columns = 3))
+    fun `long values go first and take a whole row`() {
+        assertTrue(isWideValue(13))
+        assertFalse(isWideValue(12))
+        assertEquals(listOf(0, 2, 1, 3, 4, 5, 6), infoOrder(listOf(30, 4, 31, 5, 6, 7, 8)))
+        assertEquals(listOf(0, 1, 2), infoOrder(listOf(1, 2, 3)))
+        assertEquals(emptyList<Int>(), infoOrder(emptyList()))
     }
 
     @Test
@@ -171,8 +172,9 @@ class DetailModelTest {
         assertEquals(10, displayWidth("硬件传感器"))
         assertEquals(11, displayWidth("±19.61 m/s²"))
         assertEquals(0, displayWidth(""))
-        val rows = arrangeInfo(listOf("AOSP", "融合传感器", "加速度计、陀螺仪").map(::displayWidth), columns = 3)
-        assertEquals(listOf(listOf(2), listOf(0, 1)), rows)
+        val widths = listOf("AOSP", "融合传感器", "加速度计、陀螺仪").map(::displayWidth)
+        assertEquals(listOf(2, 0, 1), infoOrder(widths))
+        assertEquals(listOf(false, false, true), widths.map { isWideValue(it) })
     }
 
     // ── 工具 ──

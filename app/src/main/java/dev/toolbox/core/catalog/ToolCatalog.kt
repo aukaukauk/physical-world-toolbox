@@ -286,16 +286,6 @@ object ToolCatalog {
     /** 某个分类的工具，保持目录顺序。 */
     fun inCategory(category: Category): List<Tool> = all.filter { it.category == category }
 
-    /**
-     * v0.0.1 分类页的栏：按「测量 / 发出」分，只有一栏的分类返回一个 [Direction.MEASURE] 栏。空栏不返回。
-     * 新稿的分栏见 [sections]。
-     */
-    fun columns(category: Category): List<Pair<Direction, List<Tool>>> =
-        inCategory(category)
-            .groupBy { it.primaryDirection }
-            .toSortedMap()
-            .map { (direction, tools) -> direction to tools }
-
     private val sectionTable: Map<Category, List<ToolSection>> = mapOf(
         LIGHT_COLOR to listOf(
             ToolSection(

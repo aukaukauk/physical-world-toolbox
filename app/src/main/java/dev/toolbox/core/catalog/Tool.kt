@@ -34,7 +34,7 @@ enum class ToolId {
  *
  * @property name 工具名（工具页标题）。
  * @property blurb 分类页卡片上的一行说明。可能是空字符串：新稿里有的卡片只有 [tag]（Wi-Fi RTT 测距）。
- * @property directions 测量 / 输出；NFC 两者都有。v0.0.1 分类页分栏用 [primaryDirection]，新稿分栏见 [ToolSection]。
+ * @property directions 测量 / 输出；NFC 两者都有。分类页的分栏不看它，见 [ToolSection]。
  * @property permissions 进入工具就需要的权限。
  * @property optionalPermissions 只有用到某个功能时才需要的权限（例如指南针的真北需要大致位置、曝光计算用相机时）。
  * @property sources 工具实际读取的数据源，工具页的「原始数据」入口用它。
@@ -61,10 +61,6 @@ data class Tool(
     /** 卡片上显示的名称。 */
     @get:StringRes
     val cardTitle: Int get() = cardName ?: name
-
-    /** 分类页把工具放进哪一栏：只要能测量就放「测量」栏。 */
-    val primaryDirection: Direction
-        get() = if (Direction.MEASURE in directions) Direction.MEASURE else Direction.EMIT
 
     /** 在给定的硬件集合上是否可用。 */
     fun isSupportedOn(present: Set<Hardware>): Boolean = requires.all { it.isMetBy(present) }

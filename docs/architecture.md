@@ -10,7 +10,7 @@ dev.toolbox
 ├── MainActivity.kt          唯一的 Activity，竖屏；套主题、放导航图
 ├── core/
 │   ├── AppContainer.kt      手写依赖容器：hardware、sources、catalog、foreground
-│   ├── ViewModelSupport.kt  appViewModel { … }、stateInScreen(…)
+│   ├── ViewModelSupport.kt  appViewModel { … }、appViewModelWithSavedState { … }、stateInScreen(…)
 │   ├── measure/             共用的姿态 / 角度计算（纯函数，有单元测试）
 │   │   ├── TiltMath.kt        重力 → 倾角（左右、前后、总倾角），首页和水平仪共用
 │   │   ├── HeadingMath.kt     旋转向量或加速度计 + 磁力计 → 磁北方向角、八方位，首页和指南针共用
@@ -129,6 +129,9 @@ fun LightMeterRoute(nav: AppNavigator) {
 }
 ```
 
+- ViewModel 要在进程被系统回收后恢复一点界面状态（例如首页选中的页签）时，用
+  `appViewModelWithSavedState { container, savedStateHandle -> HomeViewModel(…, savedStateHandle) }`，
+  和 `appViewModel` 一样从 `AppContainer` 取依赖，多一个 `SavedStateHandle`。不需要的页面照常用 `appViewModel`。
 - 用 `collectAsStateWithLifecycle()`，页面不在前台时停止收集。
 - 用 `stateInScreen(...)`（`WhileSubscribed(1 s)`），不要自己写 `SharingStarted.Eagerly`，否则离开页面后传感器不关。
 - 传感器每秒几十条读数。仪表的角度、位置在绘制阶段读（`Modifier.drawBehind { … }`、`graphicsLayer { … }`
@@ -156,6 +159,10 @@ interface DataSource<out R : Reading> {
   指南针的校准状态用它）、`sampleRateHz`（最近 1 秒实测；「变了才报」的传感器读数不变时为 null）。
   硬件信息 `SensorHardwareInfo`：名称、厂商、量程、分辨率、功耗、最快间隔、上报方式。
 - 采样间隔统一是 `SENSOR_DELAY_GAME`（约 50 Hz，模拟器上可能更高）。
+- 注册和注销（`registerListener` / `unregisterListener`）都排在同一个后台单线程上（`DataSources` 里的
+  `Dispatchers.IO.limitedParallelism(1)`，传给 `SensorSource(registration = …)`）：系统的 `SensorManager` 注册、注销共用一把锁，
+  首页一次订阅七八个传感器时，在主线程上并发注册会互相等锁（日志里的 `Long monitor contention`）。
+  读数回调和共享规则不变：仍然只注册一次、没人订阅立即注销、退后台注销。
 - 数据源的单位、轴数、物理参照、所属分类在 `DataSourceId` 上；主读数用 `SensorMath.primaryValue`。
 - 位置：`location.currentApproximate()` 一次性拿大致位置（磁偏角用），`location.gnssFixes` 是持续卫星定位。
   `currentApproximate()` 也跟随前后台：等待中退到后台会立即取消并注销监听，回到前台重新请求。
@@ -231,6 +238,10 @@ class SensorChartViewModel(source: SensorSource) : ViewModel() {
 - `RollingHistory(axes, windowNanos, capacity)` 是每轴一个定长环形缓冲，按读数自带的时间戳裁剪，窗口起点之前多留一个点，曲线能画到左边缘。
   `snapshot()` 返回不可变的 `HistorySnapshot`（`timeAt`、`valueAt`、`magnitudeAt`、`xFraction`、`range`），可以跨线程交给界面。
 - `historySnapshots` 节流但保证最后一条会发出；先发一个空快照。非有限值在数据源层已经丢掉了。
+- 界面这一侧用 `ui/HistoryCharts.kt` 的 `rememberHistoryBuffer(vm.history, …)` 把快照流接到 `TimeSeriesChart`：
+  只在页面至少 `STARTED` 时收集，每份快照整段替换图表缓冲，只重画图表。三轴加合成值是默认；单分量传
+  `lineCount = 1, withMagnitude = false`；分量多于三个（四元数、厂商私有的原始数组）用 `axes = listOf(…)` 按下标挑线。
+  缓冲最多 16 条线。参数详见 `docs/design-system.md`。
 
 ### 加一个新的数据源
 
@@ -305,7 +316,6 @@ if (!gate.state.isReady) PermissionPrompt(gate, rationale = stringResource(R.str
   `LocalContext.current.resources`）：头部统计，例如「9 个工具 · 6 个测量，3 个发出」。
 - `ToolCatalog.sourcesBehind(category)`：分类页底部「背后的数据源」；`ToolCatalog.usingSource(id)`：数据源页「用到它的工具」。
 - `Tool.tag`（卡片上的小标签）、`Tool.cardTitle`（卡片上的名称，水平仪的卡片名和页面标题不同）。
-- `ToolCatalog.columns(category)` 仍保留，给还没换新版式的分类页用。
 - `HardwareInventory.EVERYTHING` 给预览用。
 
 ## 和设计系统的接口

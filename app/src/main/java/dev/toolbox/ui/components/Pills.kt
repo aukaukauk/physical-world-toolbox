@@ -16,12 +16,15 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import dev.toolbox.ui.theme.ToolboxDimens
 import dev.toolbox.ui.theme.ToolboxTheme
+import dev.toolbox.ui.theme.headingLineBreak
 
 /**
  * 浅灰小标签（原型 `.h`）：11 / 700、track 底、全圆角，只显示不可点。
@@ -36,7 +39,7 @@ import dev.toolbox.ui.theme.ToolboxTheme
 fun Tag(text: String, modifier: Modifier = Modifier, compact: Boolean = false) {
     Text(
         text = text,
-        style = ToolboxTheme.typography.tag,
+        style = ToolboxTheme.typography.tag.headingLineBreak(),
         color = ToolboxTheme.colors.ink,
         modifier = modifier
             .clip(ToolboxTheme.shapes.pill)
@@ -46,10 +49,31 @@ fun Tag(text: String, modifier: Modifier = Modifier, compact: Boolean = false) {
 }
 
 /**
+ * 白底小标签上写状态（「待做」「本机不支持」）：11 / 700 深字、白底全圆角、内边距 8 / 3。
+ * 放在浅灰（track）底的不可点卡片、药丸、列表行里，和 [ToolTile] 的待做标签同一个样子。
+ */
+@Composable
+internal fun StatusTag(text: String, modifier: Modifier = Modifier) {
+    Text(
+        text = text,
+        style = ToolboxTheme.typography.tag.headingLineBreak(),
+        color = ToolboxTheme.colors.ink,
+        modifier = modifier
+            .clip(ToolboxTheme.shapes.pill)
+            .background(ToolboxTheme.colors.card)
+            .padding(horizontal = 8.dp, vertical = 3.dp),
+    )
+}
+
+/**
  * 数据源药丸（v2 分类页「背后的数据源」）：白底胶囊，8 dp 分类色圆点 + 名称（13 / 700），可点。
  * 看起来 40 高，可点击区域上下各补 4 dp 到 48；放进 [PillRow] 时行距已经算好了。
  *
- * @param dotColor 所属分类的 `container`。圆点是装饰，读屏只念名称。
+ * 不可点（[enabled] = false，本机没有、这一轮不接的数据源）：浅灰（track）底、次要文字色、灰圆点，没有点击和按下反馈。
+ * 稿里没画，按工具卡「待做」的语言补的。
+ *
+ * @param dotColor 所属分类的 `container`。圆点是装饰，读屏只念名称。不可点时圆点一律画成灰的。
+ * @param disabledReason 不可点时读屏在名称后面念的原因（「待做」「本机没有」），从 strings.xml 取。
  */
 @Composable
 fun SourcePill(
@@ -57,19 +81,28 @@ fun SourcePill(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     dotColor: Color? = null,
+    enabled: Boolean = true,
+    disabledReason: String? = null,
 ) {
+    val colors = ToolboxTheme.colors
     PillBase(
         text = text,
-        onClick = onClick,
+        onClick = onClick.takeIf { enabled },
         modifier = modifier,
-        containerColor = ToolboxTheme.colors.card,
-        textStyle = ToolboxTheme.typography.sectionLabel.copy(color = ToolboxTheme.colors.ink),
-        dotColor = dotColor,
+        containerColor = if (enabled) colors.card else colors.track,
+        textStyle = ToolboxTheme.typography.sectionLabel.copy(color = if (enabled) colors.ink else colors.inkSecondary),
+        dotColor = if (enabled) dotColor else dotColor?.let { colors.barInactive },
+        stateDescription = disabledReason.takeIf { !enabled },
     )
 }
 
 /**
  * 工具药丸（v2 数据源详情页「用到它的工具」）：工具所属分类色底、深字 13 / 800，可点。尺寸同 [SourcePill]。
+ *
+ * [statusLabel] 不为 null 时是「待做 / 本机不支持」的样子：浅灰（track）底、工具名后面跟一个白底小标签写明状态，
+ * 不可点、没有按下反馈，[containerColor] 不用（和分类页工具卡的待做样式一致，不用半透明）。
+ *
+ * @param statusLabel 状态标签上的字（「待做」「本机不支持」），从 strings.xml 取；null 是普通可点的药丸。
  */
 @Composable
 fun ToolPill(
@@ -77,14 +110,16 @@ fun ToolPill(
     containerColor: Color,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
+    statusLabel: String? = null,
 ) {
     PillBase(
         text = text,
-        onClick = onClick,
+        onClick = onClick.takeIf { statusLabel == null },
         modifier = modifier,
-        containerColor = containerColor,
+        containerColor = if (statusLabel == null) containerColor else ToolboxTheme.colors.track,
         textStyle = ToolboxTheme.typography.pillButton.copy(color = ToolboxTheme.colors.ink),
         dotColor = null,
+        trailing = statusLabel?.let { { StatusTag(it) } },
     )
 }
 
@@ -122,20 +157,33 @@ fun SmallPillButton(
     }
 }
 
+/**
+ * @param onClick null 时不可点：没有点击和按下反馈，读屏把整颗药丸（含 [trailing]）合成一项念，
+ *   后面跟 [stateDescription]。
+ */
 @Composable
 private fun PillBase(
     text: String,
-    onClick: () -> Unit,
+    onClick: (() -> Unit)?,
     modifier: Modifier,
     containerColor: Color,
     textStyle: TextStyle,
     dotColor: Color?,
+    stateDescription: String? = null,
+    trailing: (@Composable () -> Unit)? = null,
 ) {
+    val interaction = if (onClick != null) {
+        Modifier.pressable(onClick = onClick)
+    } else {
+        Modifier.semantics(mergeDescendants = true) {
+            if (stateDescription != null) this.stateDescription = stateDescription
+        }
+    }
     Box(
         // 可点击区域 48：上下各 4 dp 透明边
         modifier = modifier
             .heightIn(min = ToolboxDimens.MinTouchTarget)
-            .pressable(onClick = onClick),
+            .then(interaction),
         contentAlignment = Alignment.Center,
     ) {
         Row(
@@ -149,7 +197,8 @@ private fun PillBase(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             if (dotColor != null) Box(Modifier.size(8.dp).clip(CircleShape).background(dotColor))
-            Text(text, style = textStyle)
+            Text(text, style = textStyle.headingLineBreak())
+            trailing?.invoke()
         }
     }
 }
@@ -172,7 +221,7 @@ fun PillRow(
         itemVerticalAlignment = Alignment.CenterVertically,
     ) {
         if (label != null) {
-            Text(label, style = ToolboxTheme.typography.sectionLabel, color = ToolboxTheme.colors.inkSecondary)
+            Text(label, style = ToolboxTheme.typography.sectionLabel.headingLineBreak(), color = ToolboxTheme.colors.inkSecondary)
         }
         content()
     }
@@ -193,12 +242,13 @@ private fun PillsPreview() {
                 SourcePill("加速度计", {}, dotColor = c.motion.container)
                 SourcePill("线性加速度", {}, dotColor = c.motion.container)
                 SourcePill("陀螺仪", {}, dotColor = c.motion.container)
-                SourcePill("旋转向量", {}, dotColor = c.motion.container)
+                SourcePill("气压计", {}, dotColor = c.position.container, enabled = false, disabledReason = "本机没有")
+                SourcePill("GNSS 原始观测量", {}, dotColor = c.position.container, enabled = false, disabledReason = "待做")
             }
             PillRow(label = "用到它的工具") {
-                ToolPill("G 值仪表", c.motion.container, {})
+                ToolPill("G 值仪表", c.motion.container, {}, statusLabel = "待做")
                 ToolPill("水平仪", c.size.container, {})
-                ToolPill("振动频谱", c.motion.container, {})
+                ToolPill("AR 测量", c.size.container, {}, statusLabel = "本机不支持")
             }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 SmallPillButton("全部导出 CSV", {})

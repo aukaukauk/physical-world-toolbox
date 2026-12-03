@@ -150,7 +150,7 @@ fun MicDetailScreen(
 
 @Composable
 private fun LevelChart(state: MicDetailUiState, title: String, history: Flow<HistorySnapshot>) {
-    val buffer = rememberHistoryBuffer(rememberVisibleFlow(history), lineCount = 1, withMagnitude = false)
+    val buffer = rememberHistoryBuffer(history, lineCount = 1, withMagnitude = false)
     val legend = legendText(lead = null, span = MIC_SPAN, unit = stringResource(R.string.unit_dbfs)).orEmpty()
     ChartCard(
         title = stringResource(R.string.datasource_chart_title),

@@ -12,16 +12,19 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.SubcomposeLayout
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.style.LineHeightStyle
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import dev.toolbox.ui.theme.LocalReducedMotion
 import dev.toolbox.ui.theme.LocalToolboxMotion
 import dev.toolbox.ui.theme.ToolboxDimens
 import dev.toolbox.ui.theme.ToolboxMotion
 import dev.toolbox.ui.theme.ToolboxTheme
+import dev.toolbox.ui.theme.headingLineBreak
 
 /** 读数卡里数字的大小，对应原型里的三种用法。 */
 enum class ReadingCardSize {
@@ -72,6 +75,7 @@ fun ReadingCard(
         ReadingCardSize.Medium -> typography.readingCard
         ReadingCardSize.Large -> typography.readingCardLarge
     }
+    val labelStyle = typography.label.copy(lineHeight = LabelLineHeight, lineHeightStyle = LabelLineStyle).headingLineBreak()
     Column(
         modifier = modifier
             .then(if (onClick != null) Modifier.pressable(onClick = onClick) else Modifier)
@@ -80,7 +84,7 @@ fun ReadingCard(
             .padding(horizontal = 14.dp, vertical = 12.dp),
         verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
-        Text(text = label, style = typography.label, color = secondary)
+        Text(text = label, style = labelStyle, color = secondary)
         if (numeric) {
             NumericText(text = value, style = valueStyle, color = primary, modifier = Modifier.fillMaxWidth())
         } else {
@@ -95,10 +99,23 @@ fun ReadingCard(
             )
         }
         if (caption != null) {
-            Text(text = caption, style = typography.label, color = secondary)
+            Text(text = caption, style = labelStyle, color = secondary)
         }
     }
 }
+
+/**
+ * 读数卡标签和说明的行高：固定为字号的 1.5 倍，字形按字体上下的比例放进这一行。
+ *
+ * 不固定时，一行有多高、基线在哪取决于用到的字体：「RGB」「lux」这种拉丁字母用 Roboto，「亮度」「倾角」用中文字体，
+ * 后者上下都高一截。同一排卡片里，拉丁字母的标签和下面的数字会比中文的高出几个像素，看起来没对齐。
+ * 固定行高、按比例放置（[LineHeightStyle.Alignment.Proportional]）以后，两种字体的基线位置只差零点几个像素。
+ */
+private val LabelLineHeight = 1.5.em
+private val LabelLineStyle = LineHeightStyle(
+    alignment = LineHeightStyle.Alignment.Proportional,
+    trim = LineHeightStyle.Trim.None,
+)
 
 /**
  * 一排等宽等高的卡片，间距 10 dp。原型里的三格读数都是这样排的。
@@ -164,6 +181,11 @@ private fun ReadingCardPreview() {
                 ReadingCard("最小", "41.2", size = ReadingCardSize.Small)
                 ReadingCard("平均", "46.0", size = ReadingCardSize.Small)
                 ReadingCard("最大", "73.9", size = ReadingCardSize.Small)
+            }
+            ReadingCardRow {
+                ReadingCard("RGB", "94 107 140", size = ReadingCardSize.Compact)
+                ReadingCard("HSL", "222 19 46", size = ReadingCardSize.Compact)
+                ReadingCard("亮度", "42%", size = ReadingCardSize.Compact)
             }
             ReadingCardRow {
                 ReadingCard("测光表", "318", caption = "lux", onClick = {})

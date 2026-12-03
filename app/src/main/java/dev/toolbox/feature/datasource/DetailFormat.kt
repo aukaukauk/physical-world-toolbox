@@ -1,5 +1,6 @@
 package dev.toolbox.feature.datasource
 
+import dev.toolbox.ui.components.ReadingUnits
 import java.math.BigDecimal
 import java.math.MathContext
 import java.math.RoundingMode
@@ -109,10 +110,11 @@ object DetailFormat {
         return withMinus(text).let { if (it.trimStart(SourceFormat.MINUS).all { c -> c == '0' || c == '.' }) "0" else it }
     }
 
-    /** 角度的「°」紧跟数字写（「360°」）；摄氏度「°C」和其他单位照常和数字之间空一格。 */
-    fun unitHugsNumber(unit: String): Boolean = unit == DEGREE
-
-    private const val DEGREE = "°"
+    /**
+     * 角度的「°」紧跟数字写（「360°」）；摄氏度「°C」和其他单位照常和数字之间空一格。
+     * 和主读数区（`HeroReading`）用同一条规则。
+     */
+    fun unitHugsNumber(unit: String): Boolean = ReadingUnits.attachesToNumber(unit)
 
     private fun withMinus(text: String): String =
         if (text.startsWith("-")) SourceFormat.MINUS + text.substring(1) else text

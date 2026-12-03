@@ -88,7 +88,7 @@ class TimeSeriesBuffer(
 
     /**
      * 整段替换：丢掉现有采样，换成 [count] 个新采样（0 最旧），只触发一次重画。数据源那边每次给一整份快照时用
-     * （见 `ui/HistoryCharts.kt` 的 `setFrom(HistorySnapshot)`）。超过 [capacity] 时只留最新的。
+     * （见 `ui/HistoryCharts.kt` 的 `setFrom(HistorySnapshot, …)`）。超过 [capacity] 时只留最新的。
      *
      * @param time 第 i 个采样的时间（毫秒）。
      * @param value 第 line 条线第 i 个采样的值，没有就给 NaN。
@@ -141,8 +141,11 @@ class TimeSeriesBuffer(
     }
 
     companion object {
-        /** 最多四条线：三轴加合成值。 */
-        const val MAX_LINES = 4
+        /**
+         * 最多几条线。常见的是三轴加合成值（4 条）；按分量挑线时（`setFrom(snapshot, axes)`）
+         * 厂商私有传感器的数组一般是 16 个分量，所以留到 16。
+         */
+        const val MAX_LINES = 16
 
         /**
          * 从现成的列表建一个缓冲，每条线一个 `List<Float>`，采样在 [spanMillis] 里均匀分布、最新一个在时间 [spanMillis]。

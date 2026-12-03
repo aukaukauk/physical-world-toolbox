@@ -18,6 +18,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import dev.toolbox.ui.theme.ToolboxTheme
+import dev.toolbox.ui.theme.headingLineBreak
 import dev.toolbox.ui.theme.pingPong
 import dev.toolbox.ui.theme.rememberLoopProgress
 
@@ -41,7 +42,7 @@ fun SectionLabel(
         if (live) LiveDot()
         Text(
             text = text,
-            style = ToolboxTheme.typography.sectionLabel,
+            style = ToolboxTheme.typography.sectionLabel.headingLineBreak(),
             color = ToolboxTheme.colors.inkSecondary,
             modifier = Modifier.semantics { heading() },
         )
@@ -66,7 +67,7 @@ fun SectionTitle(
     ) {
         Text(
             text = text,
-            style = ToolboxTheme.typography.secondaryButton,
+            style = ToolboxTheme.typography.secondaryButton.headingLineBreak(),
             color = ToolboxTheme.colors.ink,
             modifier = Modifier.semantics { heading() },
         )
