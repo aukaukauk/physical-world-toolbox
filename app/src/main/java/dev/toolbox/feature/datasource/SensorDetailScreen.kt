@@ -1,0 +1,545 @@
+package dev.toolbox.feature.datasource
+
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import dev.toolbox.R
+import dev.toolbox.core.appViewModel
+import dev.toolbox.core.catalog.DataSourceId
+import dev.toolbox.core.catalog.SensorTypes
+import dev.toolbox.core.catalog.SourceKey
+import dev.toolbox.core.catalog.ToolCatalog
+import dev.toolbox.core.catalog.ToolId
+import dev.toolbox.core.nav.AppNavigator
+import dev.toolbox.core.source.HistorySnapshot
+import dev.toolbox.core.source.ReportingMode
+import dev.toolbox.core.source.RollingHistory
+import dev.toolbox.core.source.SensorAccuracy
+import dev.toolbox.core.source.SensorHardwareInfo
+import dev.toolbox.core.source.SensorReading
+import dev.toolbox.core.source.SensorStatus
+import dev.toolbox.core.source.SensorUnavailable
+import dev.toolbox.ui.components.AxisValues
+import dev.toolbox.ui.components.ChartCard
+import dev.toolbox.ui.components.ChartLegend
+import dev.toolbox.ui.components.ChartLine
+import dev.toolbox.ui.components.ChartLines
+import dev.toolbox.ui.components.ChartRange
+import dev.toolbox.ui.components.DataReadingPanel
+import dev.toolbox.ui.components.NoteBar
+import dev.toolbox.ui.components.Tag
+import dev.toolbox.ui.components.TimeSeriesChart
+import dev.toolbox.ui.components.ToolScaffold
+import dev.toolbox.ui.rememberHistoryBuffer
+import dev.toolbox.ui.theme.ToolboxDimens
+import dev.toolbox.ui.theme.ToolboxTheme
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlin.math.cos
+import kotlin.math.sin
+
+/** 传感器数据源页入口（麦克风以外的全部传感器）。 */
+@Composable
+internal fun SensorDetailRoute(key: SourceKey, nav: AppNavigator) {
+    val vm = appViewModel(key = "sensor:" + key.encode()) { SensorDetailViewModel(key, it.sources, it.catalog) }
+    val state by vm.state.collectAsStateWithLifecycle()
+    val span by vm.span.collectAsStateWithLifecycle()
+    SensorDetailScreen(
+        state = state,
+        history = vm.history,
+        span = span,
+        onBack = nav::back,
+        onTool = nav::openTool,
+        onSelectChannel = vm::selectChannel,
+        onToggleCells = vm::toggleCells,
+        onRecord = { vm.onLater(LaterAction.RECORD) },
+        onExport = { vm.onLater(LaterAction.EXPORT) },
+    )
+}
+
+/**
+ * 传感器数据源页（v2 稿 Data*.dc.html）。一套布局按 [SensorLayout] 取舍：
+ *
+ * 1. 厂商私有 / 不认识的类型：深色说明卡。
+ * 2. 主读数区（合成值、w 或单值，右边各分量）；读不到时换成原因。
+ * 3. 分量格（多出来的分量，或者整个原始数组；通道版式点格子切换曲线）。
+ * 4. 「最近 10 秒」曲线（读不到时不画）。
+ * 5. 「参照」说明和刻度条。
+ * 6. 硬件信息格。
+ * 7. 用到它的工具。
+ * 8. 底部录制 / 导出 CSV（能读时才有）。
+ *
+ * @param history 曲线快照，在图表里收集，快照来了只重画图表。
+ */
+@Composable
+fun SensorDetailScreen(
+    state: SensorDetailUiState,
+    history: Flow<HistorySnapshot>,
+    span: ChartSpan?,
+    onBack: () -> Unit,
+    onTool: (ToolId) -> Unit,
+    onSelectChannel: (Int) -> Unit,
+    onToggleCells: () -> Unit,
+    onRecord: () -> Unit,
+    onExport: () -> Unit,
+) {
+    val layout = state.layout
+    val title = when (val t = state.title) {
+        is DetailTitle.Res -> stringResource(t.id)
+        is DetailTitle.Raw -> t.text
+    }
+    ToolScaffold(
+        title = title,
+        onBack = onBack,
+        backContentDescription = stringResource(R.string.action_back),
+        bottomBar = if (state.readable) {
+            { LaterActionBar(state.flags.laterHint, onRecord, onExport) }
+        } else {
+            null
+        },
+        sectionGap = ToolboxDimens.SectionGapCompact,
+    ) {
+        when (layout.family) {
+            LayoutFamily.VENDOR -> RawNoteCard(
+                stringResource(R.string.datasource_vendor_title),
+                stringResource(R.string.datasource_vendor_body),
+            )
+            LayoutFamily.UNKNOWN_TYPE -> RawNoteCard(
+                stringResource(R.string.datasource_unknown_title),
+                stringResource(R.string.datasource_unknown_body, state.typeNumber),
+            )
+            else -> Unit
+        }
+        val blocker = state.blocker
+        if (blocker != null) {
+            StatusPanel(stringResource(R.string.datasource_blocked_title), blockerText(blocker))
+        } else {
+            if (layout.panel != PanelKind.NONE) ReadingPanel(state)
+            if (layout.hasCells) Cells(state, onSelectChannel, onToggleCells)
+            HistoryChart(state, title, history, span)
+        }
+        Reference(state)
+        InfoGrid(state.fields)
+        if (layout.showTools) UsedByRow(state.tools, onTool)
+    }
+}
+
+/** 曲线上 X / Y / Z 三条细线的样子，分量格、右边的分量列表用同样的线样。 */
+private val axisLines: List<ChartLine>
+    @Composable get() = listOf(ChartLines.x, ChartLines.y, ChartLines.z)
+
+@Composable
+private fun ReadingPanel(state: SensorDetailUiState) {
+    val layout = state.layout
+    val values = state.reading?.values
+    val missing = stringResource(R.string.value_missing)
+    val main = values?.let { panelValue(layout, it) }?.let { DetailFormat.value(it, layout.number) } ?: missing
+    val axisLabels = layout.axisLabels.map { stringResource(it) }
+    val near = if (layout.known == DataSourceId.PROXIMITY) {
+        values?.firstOrNull()?.let { proximityIsNear(it, layout.proximityMaxRange) }
+    } else {
+        null
+    }
+    val nearText = near?.let {
+        stringResource(if (it) R.string.datasource_proximity_near else R.string.datasource_proximity_far)
+    }
+    val lines = axisLines
+    val trailing: (@Composable () -> Unit)? = when {
+        axisLabels.isNotEmpty() -> {
+            {
+                AxisValues(
+                    labels = axisLabels,
+                    lines = lines,
+                    values = {
+                        axisLabels.indices.map { i ->
+                            values?.getOrNull(i)?.let { DetailFormat.signed(it, layout.number) } ?: missing
+                        }
+                    },
+                )
+            }
+        }
+        nearText != null -> {
+            { Tag(nearText) }
+        }
+        else -> null
+    }
+    DataReadingPanel(
+        label = layout.panelLabel?.let { stringResource(it) }.orEmpty(),
+        value = { main },
+        unit = layout.unit?.let { stringResource(it) },
+        trailing = trailing,
+    )
+}
+
+@Composable
+private fun Cells(state: SensorDetailUiState, onSelect: (Int) -> Unit, onToggle: () -> Unit) {
+    val cells = state.cells
+    if (cells.isEmpty()) {
+        // 主读数区不显示的版式，格子就是全部读数：没有读数时写明在等，不留一块空白
+        if (state.layout.panel == PanelKind.NONE) {
+            StatusPanel(
+                stringResource(R.string.datasource_value),
+                stringResource(if (state.waiting) R.string.datasource_waiting else R.string.datasource_cells_empty),
+            )
+        }
+        return
+    }
+    val lines = if (state.layout.chartAxes == 1) listOf(ChartLines.primary) else axisLines
+    ValueCellGrid(
+        cells = cells,
+        total = state.cellCount,
+        expanded = state.flags.cellsExpanded,
+        lines = lines,
+        onSelect = onSelect,
+        onToggle = onToggle,
+    )
+}
+
+@Composable
+private fun HistoryChart(state: SensorDetailUiState, title: String, history: Flow<HistorySnapshot>, span: ChartSpan?) {
+    val layout = state.layout
+    val visible = rememberVisibleFlow(history)
+    val unit = layout.unit?.let { stringResource(it) }
+    val (buffer, lines) = when (layout.chart) {
+        ChartKind.AXES_WITH_MAGNITUDE ->
+            rememberHistoryBuffer(visible, lineCount = 4, withMagnitude = true) to ChartLines.threeAxisWithMagnitude
+        ChartKind.AXES -> if (layout.chartAxes == 1) {
+            rememberHistoryBuffer(visible, lineCount = 1, withMagnitude = false) to listOf(ChartLines.primary)
+        } else {
+            rememberHistoryBuffer(visible, lineCount = layout.chartAxes, withMagnitude = false) to
+                axisLines.take(layout.chartAxes)
+        }
+        ChartKind.QUATERNION ->
+            rememberAxesBuffer(visible, listOf(0, 1, 2, 3)) to axisLines + ChartLines.primary
+        ChartKind.CHANNEL -> rememberAxesBuffer(visible, listOf(state.channel)) to listOf(ChartLines.primary)
+    }
+    val channel = layout.channelMode
+    val legend = legendText(
+        lead = if (channel) R.string.datasource_legend_channel else layout.thickLegend,
+        span = span,
+        unit = unit,
+    )
+    val legendLine = if (layout.thickLegend != null) ChartLines.primary else null
+    val legendSlot: (@Composable () -> Unit)? = if (legend != null) {
+        { ChartLegend(legend, line = legendLine) }
+    } else {
+        null
+    }
+    ChartCard(
+        title = if (channel) {
+            stringResource(R.string.datasource_chart_channel_title, state.channel)
+        } else {
+            stringResource(R.string.datasource_chart_title)
+        },
+        legend = legendSlot,
+    ) {
+        TimeSeriesChart(
+            data = buffer,
+            lines = lines,
+            contentDescription = stringResource(R.string.datasource_chart_description, title),
+            modifier = Modifier.fillMaxWidth(),
+            range = span?.let { ChartRange.Fixed(it.lo, it.hi) } ?: ChartRange.Auto(),
+            referenceLines = layout.referenceLines,
+            emptyText = stringResource(if (state.waiting) R.string.datasource_waiting else R.string.ui_chart_no_data),
+            height = if (channel) 90.dp else 110.dp,
+        )
+    }
+}
+
+/** 「参照」：稿子里的一句话（接近传感器按本机量程写），下面按需要加刻度条（读不到时不画圆点）。 */
+@Composable
+private fun Reference(state: SensorDetailUiState) {
+    val layout = state.layout
+    val text = when {
+        layout.proximityMaxRange != null -> stringResource(
+            R.string.datasource_proximity_reference,
+            DetailFormat.smart(layout.proximityMaxRange).orEmpty(),
+        )
+        layout.note != null -> stringResource(layout.note)
+        else -> return
+    }
+    val label = stringResource(R.string.ui_note_reference)
+    val scale = layout.scale?.takeIf { state.readable }
+    if (scale == null) {
+        NoteBar(text, label = label)
+    } else {
+        NoteBar(text, label = label) {
+            ScaleFor(scale) { state.reading?.values?.let { panelValue(layout, it) } }
+        }
+    }
+}
+
+// ── 预览 ──
+
+private fun previewInfo(
+    name: String,
+    type: Int,
+    range: Float,
+    resolution: Float,
+    power: Float = 0.17f,
+    mode: ReportingMode = ReportingMode.CONTINUOUS,
+    vendor: String = "STMicroelectronics",
+    stringType: String = "",
+) = SensorHardwareInfo(
+    name = name,
+    vendor = vendor,
+    version = 1,
+    maximumRange = range,
+    resolution = resolution,
+    powerMilliAmps = power,
+    minDelayMicros = if (mode == ReportingMode.CONTINUOUS) 2_500 else 0,
+    reportingMode = mode,
+    isWakeUp = false,
+    requestedPeriodMicros = 20_000,
+    type = type,
+    stringType = stringType,
+)
+
+private fun previewState(
+    key: SourceKey,
+    info: SensorHardwareInfo?,
+    values: FloatArray?,
+    status: SensorStatus? = SensorStatus.Listening,
+    rate: Float? = 50f,
+    flags: DetailFlags = DetailFlags(),
+    waited: Boolean = false,
+): SensorDetailUiState {
+    val type = info?.type ?: (key as? SourceKey.Sensor)?.type ?: key.builtinId?.let { SensorTypes.typeOf(it) } ?: -1
+    val typeInfo = SensorTypes[type]
+    val layout = SensorLayouts.of(key, type, typeInfo, info?.maximumRange)
+    val static = SensorStatic(
+        title = titleOf(key, typeInfo),
+        layout = layout,
+        info = info,
+        type = type,
+        kind = sensorKindOf(type, typeInfo),
+        basedOn = typeInfo?.takeIf { it.composite }?.basedOn?.mapNotNull { SensorTypes[it]?.title }.orEmpty(),
+        permission = typeInfo?.permission,
+        tools = if (layout.showTools) {
+            key.builtinId?.let { id -> toolChips(ToolCatalog.usingSource(id)) { true } }.orEmpty()
+        } else {
+            emptyList()
+        },
+        showIdentity = key !is SourceKey.Builtin,
+    )
+    val reading = values?.let { SensorReading(it, 0L, SensorAccuracy.HIGH, rate) }
+    return static.reduce(status, reading, waited, flags)
+}
+
+/** 预览用的 10 秒历史：[axes] 个分量，每 83 ms 一个点。 */
+private fun previewHistory(axes: Int, value: (i: Int, axis: Int) -> Float): Flow<HistorySnapshot> {
+    val h = RollingHistory(axes)
+    for (i in 0..120) h.add(i * 83_000_000L, FloatArray(axes) { a -> value(i, a) })
+    return MutableStateFlow(h.snapshot())
+}
+
+@Composable
+private fun SensorPreview(
+    state: SensorDetailUiState,
+    history: Flow<HistorySnapshot> = MutableStateFlow(HistorySnapshot.empty(1)),
+    span: ChartSpan? = null,
+) {
+    ToolboxTheme(reducedMotion = true) {
+        SensorDetailScreen(
+            state = state,
+            history = history,
+            span = span ?: (state.layout.axis as? AxisPolicy.Fixed)?.let { ChartSpan(it.lo, it.hi) },
+            onBack = {},
+            onTool = {},
+            onSelectChannel = {},
+            onToggleCells = {},
+            onRecord = {},
+            onExport = {},
+        )
+    }
+}
+
+@Preview(name = "数据源 · 加速度计", widthDp = 390, heightDp = 1200)
+@Composable
+private fun AccelerometerPreview() = SensorPreview(
+    previewState(
+        DataSourceId.ACCELEROMETER.key,
+        previewInfo("LSM6DSO Accelerometer", 1, 78.4532f, 0.0023956f),
+        floatArrayOf(0.21f, 0.08f, 9.80f),
+    ),
+    previewHistory(3) { i, a ->
+        when (a) {
+            0 -> 0.21f + 0.4f * sin(i * 0.3f)
+            1 -> 0.08f + 0.3f * cos(i * 0.2f)
+            else -> 9.8f + 0.2f * sin(i * 0.5f)
+        }
+    },
+)
+
+@Preview(name = "数据源 · 光线", widthDp = 390, heightDp = 1100)
+@Composable
+private fun LightPreview() = SensorPreview(
+    previewState(
+        DataSourceId.LIGHT.key,
+        previewInfo("TCS3701 Light", 5, 60_000f, 1f, mode = ReportingMode.ON_CHANGE, vendor = "AMS"),
+        floatArrayOf(318f),
+        rate = null,
+    ),
+    previewHistory(1) { i, _ -> 300f + 40f * sin(i * 0.1f) },
+    ChartSpan(0f, 600f),
+)
+
+@Preview(name = "数据源 · 旋转向量", widthDp = 390, heightDp = 1100)
+@Composable
+private fun RotationPreview() = SensorPreview(
+    previewState(
+        DataSourceId.ROTATION_VECTOR.key,
+        previewInfo("Rotation Vector", 11, 1f, 5.96e-8f, power = 1.5f, vendor = "Google"),
+        floatArrayOf(0.012f, -0.034f, 0.707f, 0.706f, 0.52f),
+    ),
+    previewHistory(4) { i, a -> if (a == 3) 0.706f + 0.05f * sin(i * 0.1f) else 0.3f * sin(i * 0.1f + a) },
+)
+
+@Preview(name = "数据源 · 接近（窄屏大字）", widthDp = 360, heightDp = 1400, fontScale = 1.5f)
+@Composable
+private fun ProximityPreview() = SensorPreview(
+    previewState(
+        DataSourceId.PROXIMITY.key,
+        previewInfo("TMD2755 Proximity", 8, 5f, 1f, mode = ReportingMode.ON_CHANGE, vendor = "AMS"),
+        floatArrayOf(0f),
+        rate = null,
+    ),
+    previewHistory(1) { i, _ -> if (i in 40..80) 0f else 5f },
+)
+
+@Preview(name = "数据源 · 未校准陀螺仪（通用）", widthDp = 390, heightDp = 1300)
+@Composable
+private fun GenericUncalibratedPreview() = SensorPreview(
+    previewState(
+        SourceKey.Sensor(16, "Gyroscope Uncalibrated", "STMicroelectronics", wakeUp = false),
+        previewInfo(
+            "Gyroscope Uncalibrated", 16, 34.9f, 0.0012f,
+            stringType = "android.sensor.gyroscope_uncalibrated",
+        ),
+        floatArrayOf(0.01f, -0.02f, 0.003f, 0.0011f, -0.0004f, 0.0002f),
+    ),
+    previewHistory(3) { i, a -> 0.02f * sin(i * 0.2f + a) },
+    ChartSpan(-0.03f, 0.03f),
+)
+
+@Preview(name = "数据源 · 方向（通用，无主读数）", widthDp = 390, heightDp = 1200)
+@Composable
+private fun GenericOrientationPreview() = SensorPreview(
+    previewState(
+        SourceKey.Sensor(3, "Goldfish Orientation sensor", "The Android Open Source Project", wakeUp = false),
+        previewInfo(
+            "Goldfish Orientation sensor", 3, 360f, 1f, vendor = "The Android Open Source Project",
+            stringType = "android.sensor.orientation",
+        ),
+        floatArrayOf(123.4f, -5.2f, 2.0f),
+    ),
+    previewHistory(3) { i, a -> listOf(123.4f, -5.2f, 2f)[a] + sin(i * 0.1f) },
+    ChartSpan(-50f, 150f),
+)
+
+/** 厂商私有：名称很长、数组有 40 个分量、选中了折叠线以外的第 18 个。 */
+@Preview(name = "数据源 · 厂商私有（长数组）", widthDp = 390, heightDp = 1800)
+@Composable
+private fun VendorPreview() = SensorPreview(
+    previewState(
+        SourceKey.Sensor(
+            33_171_095, "xiaomi.sensor.aod.ambient_light_and_proximity_fusion Non-wakeup", "xiaomi", wakeUp = false,
+        ),
+        previewInfo(
+            "xiaomi.sensor.aod.ambient_light_and_proximity_fusion Non-wakeup", 33_171_095, 1f, 1f,
+            power = 0.5f, mode = ReportingMode.ON_CHANGE, vendor = "xiaomi",
+            stringType = "xiaomi.sensor.aod.ambient_light_and_proximity_fusion",
+        ),
+        FloatArray(40) { if (it % 7 == 0) 0f else (it * 13 % 17) * 1.37f - 4f },
+        flags = DetailFlags(selectedChannel = 18),
+        rate = 12.5f,
+    ),
+    previewHistory(40) { i, a -> a * 0.5f + sin(i * 0.15f + a) },
+    ChartSpan(7f, 11f),
+)
+
+@Preview(name = "数据源 · 厂商私有（展开，窄屏大字）", widthDp = 360, heightDp = 2600, fontScale = 1.5f)
+@Composable
+private fun VendorExpandedPreview() = SensorPreview(
+    previewState(
+        SourceKey.Sensor(65_570, "Motion Gesture", "oplus", wakeUp = true),
+        previewInfo(
+            "Motion Gesture", 65_570, 1f, 1f, mode = ReportingMode.SPECIAL, vendor = "oplus",
+            stringType = "oplus.sensor.motion_gesture",
+        ),
+        FloatArray(20) { it.toFloat() * 1234.5f },
+        flags = DetailFlags(selectedChannel = 2, cellsExpanded = true),
+        rate = null,
+    ),
+)
+
+@Preview(name = "数据源 · 不认识的类型编号", widthDp = 390, heightDp = 1100)
+@Composable
+private fun UnknownTypePreview() = SensorPreview(
+    previewState(
+        SourceKey.Sensor(43, "Future Sensor", "AOSP", wakeUp = false),
+        previewInfo("Future Sensor", 43, 10f, 0.1f, vendor = "AOSP", stringType = "android.sensor.future"),
+        floatArrayOf(1f, 2.5f, -0.25f),
+    ),
+)
+
+@Preview(name = "数据源 · 环境温度（等待读数）", widthDp = 390, heightDp = 1000)
+@Composable
+private fun WaitingPreview() = SensorPreview(
+    previewState(
+        SourceKey.Sensor(13, "Ambient Temperature", "AOSP", wakeUp = false),
+        previewInfo(
+            "Ambient Temperature", 13, 80f, 1f, mode = ReportingMode.ON_CHANGE, vendor = "AOSP",
+            stringType = "android.sensor.ambient_temperature",
+        ),
+        values = null,
+        waited = true,
+    ),
+)
+
+@Preview(name = "数据源 · 读不到：需要权限（计步）", widthDp = 390, heightDp = 900)
+@Composable
+private fun NeedsPermissionPreview() = SensorPreview(
+    previewState(
+        DataSourceId.STEP_COUNTER.key,
+        previewInfo("Step Counter", 19, 1e9f, 1f, mode = ReportingMode.ON_CHANGE, vendor = "Google"),
+        values = null,
+        status = SensorStatus.Unavailable(SensorUnavailable.NEEDS_PERMISSION),
+    ),
+)
+
+@Preview(name = "数据源 · 读不到：一次性触发", widthDp = 390, heightDp = 900)
+@Composable
+private fun TriggerOnlyPreview() = SensorPreview(
+    previewState(
+        SourceKey.Sensor(17, "Significant Motion", "Google", wakeUp = true),
+        previewInfo("Significant Motion", 17, 1f, 1f, mode = ReportingMode.ONE_SHOT, vendor = "Google"),
+        values = null,
+        status = SensorStatus.Unavailable(SensorUnavailable.TRIGGER_ONLY),
+    ),
+)
+
+@Preview(name = "数据源 · 读不到：系统拒绝注册（窄屏大字）", widthDp = 360, heightDp = 1200, fontScale = 1.5f)
+@Composable
+private fun RegisterFailedPreview() = SensorPreview(
+    previewState(
+        SourceKey.Sensor(65_600, "qti.sensor.amd Wakeup", "Qualcomm Technologies, Inc.", wakeUp = true),
+        previewInfo(
+            "qti.sensor.amd Wakeup", 65_600, 1f, 1f, mode = ReportingMode.ON_CHANGE,
+            vendor = "Qualcomm Technologies, Inc.", stringType = "qti.sensor.amd",
+        ),
+        values = null,
+        status = SensorStatus.Unavailable(SensorUnavailable.REGISTER_FAILED),
+    ),
+)
+
+@Preview(name = "数据源 · 读不到：本机没有", widthDp = 390, heightDp = 700)
+@Composable
+private fun AbsentPreview() = SensorPreview(
+    previewState(DataSourceId.PRESSURE.key, info = null, values = null, status = null),
+)

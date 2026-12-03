@@ -106,16 +106,4 @@
     <string name="datasource_record">录制</string>
     <string name="datasource_export_csv">导出 CSV</string>
     <string name="datasource_later_version">后续版本提供</string>
-    <!-- 旧数据源页还在用，下一次提交随旧页删除 -->
-    <string name="datasource_absent">本机没有这个数据源</string>
-    <string name="datasource_raw_chip">原始读数 · 不做解读</string>
-    <string name="datasource_axis_x">X 轴</string>
-    <string name="datasource_axis_y">Y 轴</string>
-    <string name="datasource_axis_z">Z 轴</string>
-    <string name="datasource_waveform">波形 · 最近 0.1 秒</string>
-    <string name="datasource_audio_sample_rate">采样率</string>
-    <string name="datasource_sample_rate">实测采样率</string>
-    <string name="datasource_on_change">变化时才上报</string>
-    <string name="datasource_accuracy">精度</string>
-    <string name="datasource_hardware">硬件信息</string>
 </resources>

@@ -1,0 +1,192 @@
+package dev.toolbox.feature.datasource
+
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import dev.toolbox.core.catalog.SensorTypeInfo
+import dev.toolbox.core.catalog.SensorTypes
+import dev.toolbox.core.catalog.SourceKey
+import dev.toolbox.core.catalog.ToolCatalog
+import dev.toolbox.core.source.DataSources
+import dev.toolbox.core.source.HistorySnapshot
+import dev.toolbox.core.source.SensorReading
+import dev.toolbox.core.source.SensorSource
+import dev.toolbox.core.source.SensorStatus
+import dev.toolbox.core.source.historySnapshots
+import dev.toolbox.core.stateInScreen
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.FlowPreview
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.onEach
+import kotlinx.coroutines.flow.onStart
+import kotlinx.coroutines.flow.sample
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
+
+/** 读数文字的刷新间隔：每秒 5 次，看得清又不至于整页频繁重组。 */
+internal const val DATASOURCE_REFRESH_MILLIS = 200L
+
+/** 注册后这么久还没有任何读数，就说明「已注册，等待读数变化」，不让读数区一直空着。 */
+internal const val WAITING_AFTER_MILLIS = 1_500L
+
+/** 「后续版本提供」显示多久。 */
+internal const val LATER_HINT_MILLIS = 2_000L
+
+/** 通道版式的历史容量：几十个通道时每个点要存几十个数，10 秒 × 50 Hz 再加补的点，1024 个够用。 */
+private const val CHANNEL_HISTORY_CAPACITY = 1024
+
+/**
+ * 一个系统传感器的数据源页（除麦克风以外全部传感器，含厂商私有）。按键构造，一个页面一份。
+ *
+ * - 只取这一个传感器（`DataSources.sensor(key)`），只在页面收集时订阅（[stateInScreen]），
+ *   离开页面一秒后、或者退到后台时注销。
+ * - 曲线的滚动历史在这里（[history]），每个收集者一份缓冲，离开页面即释放。
+ * - 读数文字降频到每秒 5 次；离开页面再回来时，先显示上一次看到的读数，新读数到了再换。
+ */
+@OptIn(ExperimentalCoroutinesApi::class, FlowPreview::class)
+class SensorDetailViewModel(
+    key: SourceKey,
+    sources: DataSources,
+    catalog: ToolCatalog,
+) : ViewModel() {
+
+    private val source: SensorSource? = sources.sensor(key)
+
+    /** 数据源登记的正式键：已知类型的默认实例，不管从哪个键打开都是 Builtin，按稿子的版式显示。 */
+    private val canonical: SourceKey = source?.key ?: key
+
+    private val type: Int = source?.info?.type ?: when (canonical) {
+        is SourceKey.Sensor -> canonical.type
+        is SourceKey.Builtin -> SensorTypes.typeOf(canonical.id) ?: -1
+    }
+
+    private val typeInfo: SensorTypeInfo? = source?.typeInfo ?: SensorTypes[type]
+
+    val static: SensorStatic = run {
+        val layout = SensorLayouts.of(canonical, type, typeInfo, source?.info?.maximumRange)
+        SensorStatic(
+            title = titleOf(canonical, typeInfo),
+            layout = layout,
+            info = source?.info,
+            type = type,
+            kind = sensorKindOf(type, typeInfo),
+            basedOn = typeInfo?.takeIf { it.composite }?.basedOn?.mapNotNull { SensorTypes[it]?.title }.orEmpty(),
+            permission = typeInfo?.permission,
+            tools = if (layout.showTools) {
+                canonical.builtinId?.let { id -> toolChips(catalog.usingSource(id)) { sources.hardware.supports(it) } }
+                    .orEmpty()
+            } else {
+                emptyList()
+            },
+            showIdentity = canonical !is SourceKey.Builtin,
+        )
+    }
+
+    private val layout = static.layout
+
+    private val flags = MutableStateFlow(DetailFlags())
+    private var hintJob: Job? = null
+
+    /** 上一次看到的读数（降频后的），重新订阅时先拿它垫着。只在状态流的那一个协程里读写。 */
+    @Volatile
+    private var lastSeen: SensorReading? = null
+
+    val state: StateFlow<SensorDetailUiState> = if (source == null) {
+        flags.map { static.reduce(null, null, false, it) }
+    } else {
+        val live: Flow<SensorReading?> = source.readings
+            .sample(DATASOURCE_REFRESH_MILLIS)
+            .onEach { lastSeen = it }
+            .map<SensorReading, SensorReading?> { it }
+            .onStart { emit(lastSeen) }
+        combine(source.status, live, waitedLong(source), flags) { status, reading, waited, f ->
+            static.reduce(status, reading, waited, f)
+        }
+    }
+        .flowOn(Dispatchers.Default)
+        .stateInScreen(viewModelScope, static.reduce(source?.status?.value, null, false, DetailFlags()))
+
+    /**
+     * 「最近 10 秒」曲线的历史快照。通道版式保存全部通道（最多 [SensorLayouts.MAX_CHANNELS] 个），
+     * 切换通道时曲线立刻有 10 秒的数据；数组长度变了从头积累。读数不变时每 0.1 秒补一个点，曲线照样滚动（[holdLast]）。
+     */
+    val history: StateFlow<HistorySnapshot> = when {
+        source == null -> MutableStateFlow(HistorySnapshot.empty(1)).asStateFlow()
+        layout.channelMode -> source.readings
+            .map { channelCount(it.values.size) }
+            .distinctUntilChanged()
+            .flatMapLatest { n -> source.readings.holdLast().historySnapshots(n, capacity = CHANNEL_HISTORY_CAPACITY) }
+            .flowOn(Dispatchers.Default)
+            .stateInScreen(viewModelScope, HistorySnapshot.empty(1))
+        else -> source.readings
+            .map { r ->
+                val v = historyValues(layout, r.values)
+                if (v === r.values) r else SensorReading(v, r.timestampNanos, r.accuracy, r.sampleRateHz)
+            }
+            .holdLast()
+            .historySnapshots(layout.chartAxes.coerceAtLeast(1))
+            .flowOn(Dispatchers.Default)
+            .stateInScreen(viewModelScope, HistorySnapshot.empty(layout.chartAxes.coerceAtLeast(1)))
+    }
+
+    /** 曲线的纵轴。取整到好读的刻度，数据小幅波动时不变，图表不跟着重组。 */
+    val span: StateFlow<ChartSpan?> = combine(
+        history,
+        flags.map { it.selectedChannel }.distinctUntilChanged(),
+    ) { snapshot, channel -> chartSpan(layout, snapshot, channel) }
+        .distinctUntilChanged()
+        .flowOn(Dispatchers.Default)
+        .stateInScreen(viewModelScope, chartSpan(layout, HistorySnapshot.empty(1), 0))
+
+    /** 点了第 [index] 个格子：曲线换成这个通道。 */
+    fun selectChannel(index: Int) {
+        flags.update { it.copy(selectedChannel = index.coerceIn(0, SensorLayouts.MAX_CHANNELS - 1)) }
+    }
+
+    fun toggleCells() {
+        flags.update { it.copy(cellsExpanded = !it.cellsExpanded) }
+    }
+
+    /** 录制、导出这一版都不做：按钮文字换成「后续版本提供」约两秒。 */
+    fun onLater(action: LaterAction) {
+        flags.update { it.copy(laterHint = action) }
+        hintJob?.cancel()
+        hintJob = viewModelScope.launch {
+            delay(LATER_HINT_MILLIS)
+            flags.update { it.copy(laterHint = null) }
+        }
+    }
+
+    /**
+     * 注册上以后 [WAITING_AFTER_MILLIS] 内一条读数都没有 → true；之后来了读数 → false。
+     * 「变化时」的传感器在读数不变时可能一直不报，页面据此写「已注册，等待读数变化」，而不是空着。
+     */
+    private fun waitedLong(source: SensorSource): Flow<Boolean> = source.status.flatMapLatest { status ->
+        if (status !is SensorStatus.Listening) {
+            flowOf(false)
+        } else {
+            flow {
+                emit(false)
+                if (withTimeoutOrNull(WAITING_AFTER_MILLIS) { source.readings.first() } == null) {
+                    emit(true)
+                    source.readings.first()
+                    emit(false)
+                }
+            }
+        }
+    }
+}
