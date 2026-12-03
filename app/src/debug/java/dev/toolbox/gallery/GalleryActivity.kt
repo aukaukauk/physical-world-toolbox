@@ -43,12 +43,8 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import dev.toolbox.ui.components.BackButton
-import dev.toolbox.ui.components.CategoryTile
 import dev.toolbox.ui.components.ChipTone
 import dev.toolbox.ui.components.CircleIconButton
-import dev.toolbox.ui.components.CompassNeedleGlyph
-import dev.toolbox.ui.components.DriftingDotGlyph
-import dev.toolbox.ui.components.EqualizerBarsGlyph
 import dev.toolbox.ui.components.HeroReading
 import dev.toolbox.ui.components.InfoButton
 import dev.toolbox.ui.components.InfoSheet
@@ -58,7 +54,6 @@ import dev.toolbox.ui.components.InstrumentStage
 import dev.toolbox.ui.components.LiveDot
 import dev.toolbox.ui.components.NumericText
 import dev.toolbox.ui.components.PrimaryActionButton
-import dev.toolbox.ui.components.PulseDotGlyph
 import dev.toolbox.ui.components.ReadingCard
 import dev.toolbox.ui.components.ReadingCardRow
 import dev.toolbox.ui.components.ReadingCardSize
@@ -67,10 +62,7 @@ import dev.toolbox.ui.components.SecondaryActionButton
 import dev.toolbox.ui.components.SectionLabel
 import dev.toolbox.ui.components.SectionTitle
 import dev.toolbox.ui.components.SegmentedToggle
-import dev.toolbox.ui.components.SignalBarsGlyph
-import dev.toolbox.ui.components.SpinningSquareGlyph
 import dev.toolbox.ui.components.StatusChip
-import dev.toolbox.ui.components.SwayingAngleGlyph
 import dev.toolbox.ui.components.ToolActionRow
 import dev.toolbox.ui.components.ToolScaffold
 import dev.toolbox.ui.components.ToolboxIcons
@@ -383,34 +375,6 @@ private fun GalleryScreen(
                 primary = { PrimaryActionButton("记录 RINEX", {}) },
                 secondary = { SecondaryActionButton("原始观测量", {}, enabled = false) },
             )
-        }
-
-        Section("分类色块和小图形（旧首页用）") {
-            SectionLabel("常用 · 实时读数", live = true)
-            ReadingCardRow {
-                CategoryTile("光与色", "9 个工具 · 测 / 发", cats.light, {}) { PulseDotGlyph() }
-                CategoryTile("声音", "10 个工具 · 测 / 发", cats.sound, {}) { EqualizerBarsGlyph() }
-            }
-            ReadingCardRow {
-                CategoryTile("运动与振动", "4 个工具", cats.motion, {}) { DriftingDotGlyph() }
-                CategoryTile("尺寸与角度", "8 个工具", cats.size, {}) { SwayingAngleGlyph() }
-            }
-            ReadingCardRow {
-                CategoryTile("位置与导航", "7 个工具", cats.position, {}) { CompassNeedleGlyph() }
-                CategoryTile("无线信号", "6 个工具 · 测 / 发", cats.wireless, {}) { SignalBarsGlyph() }
-            }
-            CategoryTile("设备本体", "3 个工具 · 电池、USB、全部传感器", cats.device, {}, Modifier.fillMaxWidth(), wide = true) {
-                SpinningSquareGlyph()
-            }
-            InstrumentPanel(cats.sound.container, contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 22.dp, vertical = 20.dp)) {
-                Row(verticalAlignment = Alignment.Bottom) {
-                    Column(Modifier.weight(1f)) {
-                        Text("声音", style = type.displayTitle, color = colors.ink)
-                        Text("10 个工具 · 7 个测量，3 个发出", style = type.sectionLabel.copy(fontWeight = type.label.fontWeight), color = cats.sound.onContainerSecondary)
-                    }
-                    EqualizerBarsGlyph(barCount = 5, barWidth = 8.dp, barGap = 5.dp, height = 52.dp)
-                }
-            }
         }
 
         Section("小节标签") {
