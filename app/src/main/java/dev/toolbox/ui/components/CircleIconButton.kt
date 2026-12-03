@@ -44,8 +44,8 @@ fun CircleIconButton(
     Box(
         modifier = modifier
             .sizeIn(minWidth = ToolboxDimens.MinTouchTarget, minHeight = ToolboxDimens.MinTouchTarget)
-            .pressable(enabled = enabled, onClick = onClick)
-            .semantics { this.contentDescription = contentDescription },
+            .semantics { this.contentDescription = contentDescription }
+            .pressable(enabled = enabled, onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
         Box(

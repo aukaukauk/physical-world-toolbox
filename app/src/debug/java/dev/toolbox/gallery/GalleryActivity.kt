@@ -527,15 +527,14 @@ private fun Section(title: String, content: @Composable ColumnScope.() -> Unit) 
 
 @Composable
 private fun ColorSwatch(name: String, bg: Color, fg: Color, showText: Color = fg) {
-    Row(
+    Column(
         Modifier
             .fillMaxWidth()
             .clip(ToolboxTheme.shapes.row)
             .background(bg)
             .padding(horizontal = 16.dp, vertical = 12.dp),
-        verticalAlignment = Alignment.CenterVertically,
     ) {
-        Text(name, style = ToolboxTheme.typography.segment, color = fg, modifier = Modifier.weight(1f))
+        Text(name, style = ToolboxTheme.typography.segment, color = fg)
         Text("底 ${hex(bg)} · 字 ${hex(showText)}", style = ToolboxTheme.typography.numericCaption, color = fg)
     }
 }
