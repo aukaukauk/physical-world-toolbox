@@ -7,7 +7,11 @@ import dev.toolbox.core.catalog.DataSourceId
 import dev.toolbox.core.catalog.Direction
 import dev.toolbox.core.catalog.ToolCatalog
 import dev.toolbox.core.catalog.ToolId
+import dev.toolbox.core.measure.AngleMath
+import dev.toolbox.core.measure.HeadingMath
 import dev.toolbox.feature.datasource.SourceFormat
+import java.util.Locale
+import kotlin.math.abs
 import kotlin.math.roundToInt
 
 /** 首页顶部的两个标签。 */
@@ -89,18 +93,19 @@ object HomeFormat {
     fun lux(value: Float): String =
         if (value >= 10_000f) SourceFormat.number(value / 1000f, 1) + "k" else value.roundToInt().toString()
 
-    /** 倾角：一位小数加度号。 */
-    fun tilt(degrees: Float): String = SourceFormat.number(degrees, 1) + "°"
+    /**
+     * 倾角：一位小数加度号。取整方式和水平仪的读数一样（先乘 10 四舍五入），
+     * 同一个倾角在首页和水平仪上显示同样的数字。
+     */
+    fun tilt(degrees: Float): String =
+        String.format(Locale.ROOT, "%.1f°", abs((degrees * 10f).roundToInt()) / 10f)
 
-    /** 方向角：取整，360° 写成 0°。 */
-    fun heading(degrees: Float): String = (degrees.roundToInt() % 360).let { if (it < 0) it + 360 else it }.toString() + "°"
+    /** 方向角：取整，360° 写成 0°。和指南针页的写法一致。 */
+    fun heading(degrees: Float): String = "${AngleMath.normalize(degrees).roundToInt() % 360}°"
 
-    /** 八方位名称。北 = 0，顺时针每 45° 一格；每格以方位为中心，±22.5°。 */
+    /** 八方位名称。北 = 0，顺时针每 45° 一格；每格以方位为中心，±22.5°。和指南针页共用 [HeadingMath.octant]。 */
     @StringRes
-    fun compassPoint(degrees: Float): Int {
-        val index = (((degrees % 360f + 360f) % 360f + 22.5f) / 45f).toInt() % 8
-        return COMPASS_POINTS[index]
-    }
+    fun compassPoint(degrees: Float): Int = COMPASS_POINTS[HeadingMath.octant(degrees)]
 
     private val COMPASS_POINTS = intArrayOf(
         R.string.home_point_n,
