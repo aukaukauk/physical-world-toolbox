@@ -13,6 +13,7 @@ import dev.toolbox.core.source.audio.MicrophoneSource
 import dev.toolbox.core.source.gnss.GnssStatusSource
 import dev.toolbox.core.source.location.LocationSource
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.StateFlow
 import java.util.concurrent.ConcurrentHashMap
 
@@ -37,6 +38,10 @@ class DataSources(
     private val sensorHandler: Handler by lazy {
         Handler(HandlerThread("sensors").apply { start() }.looper)
     }
+
+    // 全部传感器的注册和注销排成一队，一次一个（见 SensorSource 的 registration 参数）。
+    // 注册会阻塞到驱动开好传感器，所以放在 IO 上，不占 Default 的计算线程，也不挡读数回调
+    private val sensorRegistration = Dispatchers.IO.limitedParallelism(1, "sensor-registration")
 
     /**
      * 每个系统传感器实例的键 → 系统对象。和 [HardwareProbe] 用同一个函数生成键，两边一致。
@@ -89,6 +94,7 @@ class DataSources(
                 foreground = foreground,
                 scope = scope,
                 samplingPeriodMicros = SENSOR_PERIOD_MICROS,
+                registration = sensorRegistration,
             )
         }
     }

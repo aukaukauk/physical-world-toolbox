@@ -25,6 +25,9 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.buffer
 import kotlinx.coroutines.flow.callbackFlow
+import kotlinx.coroutines.flow.flowOn
+import kotlin.coroutines.CoroutineContext
+import kotlin.coroutines.EmptyCoroutineContext
 
 /** 系统报告的传感器精度（`SensorManager.SENSOR_STATUS_*`）。指南针的「校准状态」来自这里。 */
 enum class SensorAccuracy(@StringRes val label: Int) {
@@ -176,6 +179,10 @@ enum class SensorUnavailable(@StringRes val label: Int) {
  * [SensorStatus.Unavailable]。这些情况下 [readings] 不发出任何读数。
  *
  * @property typeInfo 标准类型的说明；厂商私有和不认识的类型为 null。
+ * @param registration 注册和注销在哪里执行。[DataSources] 给所有传感器同一个串行的执行器：
+ *   `SystemSensorManager` 注册、注销时持有同一把锁，并在锁里等驱动开关传感器；几个传感器同时在
+ *   Default 线程上注册、注销会互相等锁（logcat 的 `Long monitor contention`），还占着计算线程。
+ *   排成一队后不再争锁。读数回调仍在 [handler] 的线程上。
  */
 class SensorSource internal constructor(
     override val key: SourceKey,
@@ -187,6 +194,7 @@ class SensorSource internal constructor(
     foreground: StateFlow<Boolean>,
     scope: CoroutineScope,
     private val samplingPeriodMicros: Int = SensorManager.SENSOR_DELAY_GAME,
+    registration: CoroutineContext = EmptyCoroutineContext,
 ) : DataSource<SensorReading> {
 
     override val info: SensorHardwareInfo = SensorHardwareInfo.from(sensor, samplingPeriodMicros)
@@ -269,6 +277,8 @@ class SensorSource internal constructor(
     }
         // 回调线程不能被慢订阅者卡住：缓冲满了丢最旧的
         .buffer(capacity = 256, onBufferOverflow = BufferOverflow.DROP_OLDEST)
+        // 上面整块（注册，以及 awaitClose 里的注销）在 registration 上执行；和 buffer 合成同一个通道，不多一层
+        .flowOn(registration)
         .shareWhileForeground(foreground, scope)
 
     private fun hasPermission(permission: SensorPermission?): Boolean =
