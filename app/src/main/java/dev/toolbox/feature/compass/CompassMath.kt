@@ -1,6 +1,7 @@
 package dev.toolbox.feature.compass
 
 import dev.toolbox.core.measure.AngleMath
+import dev.toolbox.core.measure.NO_READING_TEXT
 import java.util.Locale
 import kotlin.math.abs
 import kotlin.math.roundToInt
@@ -19,14 +20,16 @@ internal object CompassMath {
     fun trueHeading(magneticHeading: Float, declination: Float): Float =
         AngleMath.normalize(magneticHeading + declination)
 
-    /** 方向角取整到 1°，359.6° 写成 0 而不是 360。 */
-    fun roundHeading(heading: Float): Int = AngleMath.normalize(heading).roundToInt() % 360
+    /** 方向角取整到 1°，359.6° 写成 0 而不是 360。NaN / 无穷大返回 null。 */
+    fun roundHeading(heading: Float): Int? =
+        if (heading.isFinite()) AngleMath.normalize(heading).roundToInt() % 360 else null
 
-    /** 「247°」。 */
-    fun formatHeading(heading: Float): String = "${roundHeading(heading)}°"
+    /** 「247°」。NaN / 无穷大写「—」。 */
+    fun formatHeading(heading: Float): String = roundHeading(heading)?.let { "$it°" } ?: NO_READING_TEXT
 
-    /** 磁偏角：一位小数，东偏为正、西偏为负，负号用 U+2212；四舍五入后为 0 时不带符号。 */
+    /** 磁偏角：一位小数，东偏为正、西偏为负，负号用 U+2212；四舍五入后为 0 时不带符号。NaN / 无穷大写「—」。 */
     fun formatDeclination(declination: Float): String {
+        if (!declination.isFinite()) return NO_READING_TEXT
         val tenths = (declination * 10f).roundToInt()
         val body = String.format(Locale.ROOT, "%.1f°", abs(tenths) / 10f)
         return when {
@@ -36,6 +39,7 @@ internal object CompassMath {
         }
     }
 
-    /** 磁场强度：一位小数。 */
-    fun formatField(microTesla: Float): String = String.format(Locale.ROOT, "%.1f", microTesla)
+    /** 磁场强度：一位小数。NaN / 无穷大写「—」。 */
+    fun formatField(microTesla: Float): String =
+        if (microTesla.isFinite()) String.format(Locale.ROOT, "%.1f", microTesla) else NO_READING_TEXT
 }

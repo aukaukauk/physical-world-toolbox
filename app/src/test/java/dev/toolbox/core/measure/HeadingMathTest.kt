@@ -114,4 +114,15 @@ class HeadingMathTest {
         assertEquals(0, HeadingMath.octant(359.9f))
         assertEquals(0, HeadingMath.octant(-1f))
     }
+
+    @Test
+    fun `non-finite readings give null`() {
+        assertNull(HeadingMath.fromRotationVector(floatArrayOf(Float.NaN, 0f, 0f, 1f)))
+        assertNull(HeadingMath.fromRotationVector(floatArrayOf(0f, 0f, 0f, Float.NaN)))
+        assertNull(HeadingMath.fromRotationVector(floatArrayOf(0f, Float.POSITIVE_INFINITY, 0f)))
+        // 第五个分量（精度估计）不参与计算，是 NaN 也照常给方向
+        assertEquals(0f, HeadingMath.fromRotationVector(floatArrayOf(0f, 0f, 0f, 1f, Float.NaN))!!, 1e-4f)
+        assertNull(HeadingMath.fromAccelerometerAndMagnetometer(Float.NaN, 0f, 9.81f, 0f, 20f, -40f))
+        assertNull(HeadingMath.fromAccelerometerAndMagnetometer(0f, 0f, 9.81f, 0f, Float.NEGATIVE_INFINITY, -40f))
+    }
 }

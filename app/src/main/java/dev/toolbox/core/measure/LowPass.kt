@@ -18,9 +18,11 @@ class LowPass(private val timeConstantSeconds: Float) {
     /**
      * 输入一条读数，返回平滑后的值（拷贝）。
      * 第一条、时间倒退、或间隔超过 1 秒（例如回到前台）时直接采用新读数，不和旧值混合。
+     * 含 NaN / 无穷大的读数不进入状态（否则之后一直是 NaN）：有旧值时返回旧值，没有时原样返回，由下游判为无读数。
      */
     fun update(values: FloatArray, timestampNanos: Long): FloatArray {
         val prev = state
+        if (values.any { !it.isFinite() }) return prev?.copyOf() ?: values.copyOf()
         val dt = (timestampNanos - lastNanos) / 1e9f
         lastNanos = timestampNanos
         if (prev == null || prev.size != values.size || dt <= 0f || dt > 1f) {
@@ -50,8 +52,10 @@ class AngleLowPass(private val timeConstantSeconds: Float) {
 
     val value: Float? get() = state
 
+    /** 非有限的输入不进入状态：有旧值时返回旧值，没有时原样返回。 */
     fun update(degrees: Float, timestampNanos: Long): Float {
         val prev = state
+        if (!degrees.isFinite()) return prev ?: degrees
         val dt = (timestampNanos - lastNanos) / 1e9f
         lastNanos = timestampNanos
         val next = if (prev == null || dt <= 0f || dt > 1f) {

@@ -1,5 +1,6 @@
 package dev.toolbox.feature.light
 
+import dev.toolbox.core.measure.NO_READING_TEXT
 import java.util.Locale
 import kotlin.math.ln
 import kotlin.math.log10
@@ -38,23 +39,24 @@ internal object LightMath {
 
     /** 刻度条上的位置 0..1：log₁₀(lux) / 5，1 lux 以下贴左端，100 k 以上贴右端。 */
     fun scalePosition(lux: Float): Float {
-        if (lux <= SCALE_MIN_LUX) return 0f
+        if (lux.isNaN() || lux <= SCALE_MIN_LUX) return 0f
         val p = log10(lux / SCALE_MIN_LUX) / log10(SCALE_MAX_LUX / SCALE_MIN_LUX)
         return p.coerceIn(0f, 1f)
     }
 
-    /** ISO 100 下的曝光值。照度 ≤ 0 时没有定义，返回 null。 */
+    /** ISO 100 下的曝光值。照度 ≤ 0、NaN 或无穷大时没有定义，返回 null。 */
     fun ev(lux: Float): Double? =
-        if (lux <= 0f) null else ln(lux * ISO / INCIDENT_CALIBRATION) / ln(2.0)
+        if (!lux.isFinite() || lux <= 0f) null else ln(lux * ISO / INCIDENT_CALIBRATION) / ln(2.0)
 
     /** f/[APERTURE] 时的快门时间（秒）：t = N² / 2^EV。 */
     fun shutterSeconds(ev: Double): Double = APERTURE * APERTURE / 2.0.pow(ev)
 
     /**
      * 快门时间的显示形式。分数形式的分母至少是 2：短于 2/3 s 时 1/t 大于 1.5，四舍五入后 ≥ 2；
-     * 2/3 s 及以上一律写秒数，不会出现「1/1 s」。
+     * 2/3 s 及以上一律写秒数，不会出现「1/1 s」。时间不是正的有限值时返回 null（无读数）。
      */
-    fun shutterDisplay(seconds: Double): ShutterDisplay = when {
+    fun shutterDisplay(seconds: Double): ShutterDisplay? = when {
+        !seconds.isFinite() || seconds <= 0.0 -> null
         seconds >= 10 -> ShutterDisplay.Seconds(seconds.roundToInt().toString())
         seconds >= FRACTION_MAX_SECONDS -> ShutterDisplay.Seconds(String.format(Locale.ROOT, "%.1f", seconds))
         else -> ShutterDisplay.Fraction((1 / seconds).roundToInt())
@@ -63,17 +65,19 @@ internal object LightMath {
     /** 分数形式和秒数形式的分界。 */
     const val FRACTION_MAX_SECONDS = 2.0 / 3.0
 
-    /** EV 的文字：一位小数，负号用 U+2212。 */
+    /** EV 的文字：一位小数，负号用 U+2212。NaN / 无穷大写「—」。 */
     fun formatEv(ev: Double): String {
+        if (!ev.isFinite()) return NO_READING_TEXT
         val tenths = (ev * 10).roundToInt()
         val body = String.format(Locale.ROOT, "%.1f", kotlin.math.abs(tenths) / 10.0)
         return if (tenths < 0) "−$body" else body
     }
 
     /**
-     * 照度的文字：1 万以上写「12.3k」，10 以上取整，10 以下保留一位小数（正好 0 写「0」）。
+     * 照度的文字：1 万以上写「12.3k」，10 以上取整，10 以下保留一位小数（正好 0 写「0」）。NaN / 无穷大写「—」。
      */
     fun formatLux(lux: Float): String = when {
+        !lux.isFinite() -> NO_READING_TEXT
         lux >= 10_000f -> String.format(Locale.ROOT, "%.1fk", lux / 1000f)
         lux >= 10f -> lux.roundToInt().toString()
         lux <= 0f -> "0"
@@ -98,7 +102,9 @@ class LightStats {
     private var lastValue: Float? = null
     private var lastNanos: Long? = null
 
+    /** 加一条读数。NaN / 无穷大不计入（否则最小、平均、最大会一直是 NaN）。 */
     fun add(lux: Float, nowNanos: Long) {
+        if (!lux.isFinite()) return
         closeSegment(nowNanos)
         lastValue = lux
         lastNanos = nowNanos

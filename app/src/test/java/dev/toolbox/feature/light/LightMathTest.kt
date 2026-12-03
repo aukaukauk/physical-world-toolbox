@@ -84,6 +84,27 @@ class LightMathTest {
     }
 
     @Test
+    fun `non-finite input gives no reading instead of crashing`() {
+        for (bad in listOf(Float.NaN, Float.POSITIVE_INFINITY, Float.NEGATIVE_INFINITY)) {
+            assertNull(LightMath.ev(bad))
+            assertEquals("—", LightMath.formatLux(bad))
+        }
+        assertEquals(0f, LightMath.scalePosition(Float.NaN), 0f)
+        assertEquals("—", LightMath.formatEv(Double.NaN))
+        assertEquals("—", LightMath.formatEv(Double.POSITIVE_INFINITY))
+        assertNull(LightMath.shutterDisplay(Double.NaN))
+        assertNull(LightMath.shutterDisplay(Double.POSITIVE_INFINITY))
+        assertNull(LightMath.shutterDisplay(0.0))
+        val s = LightStats()
+        s.add(100f, 0L)
+        s.add(Float.NaN, 1_000_000_000L)
+        s.add(Float.POSITIVE_INFINITY, 1_500_000_000L)
+        assertEquals(100f, s.min!!, 0f)
+        assertEquals(100f, s.max!!, 0f)
+        assertEquals(100f, s.average(2_000_000_000L)!!, 1e-3f)
+    }
+
+    @Test
     fun `ev text uses a true minus`() {
         assertEquals("7.0", LightMath.formatEv(6.99))
         assertEquals("−1.3", LightMath.formatEv(-1.32))
