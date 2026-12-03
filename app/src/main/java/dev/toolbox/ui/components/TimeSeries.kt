@@ -86,6 +86,26 @@ class TimeSeriesBuffer(
         commit()
     }
 
+    /**
+     * 整段替换：丢掉现有采样，换成 [count] 个新采样（0 最旧），只触发一次重画。数据源那边每次给一整份快照时用
+     * （见 `ui/HistoryCharts.kt` 的 `setFrom(HistorySnapshot)`）。超过 [capacity] 时只留最新的。
+     *
+     * @param time 第 i 个采样的时间（毫秒）。
+     * @param value 第 line 条线第 i 个采样的值，没有就给 NaN。
+     */
+    fun replaceAll(count: Int, time: (index: Int) -> Long, value: (line: Int, index: Int) -> Float) {
+        val skip = (count - capacity).coerceAtLeast(0)
+        val n = count - skip
+        for (k in 0 until n) {
+            times[k] = time(skip + k)
+            for (l in 0 until lineCount) values[l][k] = value(l, skip + k)
+        }
+        start = 0
+        size = n
+        isEmpty = n == 0
+        versionState++
+    }
+
     /** 清空（例如切换了数据源）。 */
     fun clear() {
         start = 0

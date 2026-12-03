@@ -229,6 +229,7 @@ internal fun V2Sections() {
         )
         DataSourceRow("光线", { "%.0f".format(318 + 9 * sin(t * 0.4)) }, "lux", cats.light.container, {}, sparkline = { Sparkline(sparkBuffer) })
         DataSourceRow("麦克风", { "−41.6" }, "dBFS", cats.sound.container, {}, icon = SourceIcons.Microphone, sparkline = { Sparkline(listOf(-44f, -40f, -43f, -38f, -41f, -42f, -39f, -41.6f)) })
+        DataSourceRow("qti.sensor.amd_lite Wakeup Significant Motion Detector（厂商私有，名称很长）", { "1" }, "", cats.device.container, {}, icon = SourceIcons.Sensor)
         DataSourceRow("厂商私有", { "3" }, "个", cats.device.container, {}, icon = SourceIcons.Sensor, sparkline = { Sparkline(List(16) { 3f }) })
     }
 

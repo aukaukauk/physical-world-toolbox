@@ -184,6 +184,7 @@ val angle by animateFloatAsState(heading, ToolboxTheme.motion.readingFollow())
 | --- | --- | --- |
 | `BottomNavBar(items: List<BottomNavItem>, selectedIndex, onSelect, modifier)` | 底部导航栏：白色药丸浮在内容上，外边距 20，选中项深色。自己避让手势条；页面内容底部留 `BottomNavClearance`。读屏是 Tab，大字体下文字换到图标下面 | HomeA / DataList / Records 底部 |
 | `TimeSeriesBuffer(capacity, lineCount = 1..4)` | 定长环形缓冲：`add(t, v…)`、`clear()`、`TimeSeriesBuffer.of(spanMillis, lines…)`。写入只改 `version`，图表在绘制阶段读它重画，不触发重组 | — |
+| `rememberHistoryBuffer(history: Flow<HistorySnapshot>, lineCount = 4, withMagnitude = true)` / `TimeSeriesBuffer.setFrom(snapshot)`（`ui/HistoryCharts.kt`） | 把数据源的 `historySnapshots(…)` 快照流接到图表上：每份快照整段替换缓冲（`replaceAll`），只重画图表、不重组页面。线序是 X / Y / Z / 合成值，对上 `ChartLines.threeAxisWithMagnitude`；单分量的数据源传 `lineCount = 1, withMagnitude = false` | — |
 | `TimeSeriesChart(data, lines, contentDescription, modifier, windowMillis = 10_000, range, referenceLines, yLabels, emptyText, height = 110.dp)` | 最近一段时间的曲线：`ChartRange.Fixed(min, max)` 或 `Auto(minSpan, includeZero, padding)`；每像素取最小 / 最大值抽稀；NaN 断线；没数据时显示 `emptyText` | DataAccel / DataLight 等「最近 10 秒」 |
 | `ChartLine(color, width, dotted)` / `ChartLines.primary / x / y / z / threeAxisWithMagnitude` | 曲线样式：合成值 ink 粗线，X / Y / Z 用 `series*` 细线（Z 是点线） | 同上 |
 | `ChartCard(title, modifier, legend) { chart }` / `ChartLegend(text, modifier, line)` | 白卡片包住曲线，下面一行图例 | 同上 |

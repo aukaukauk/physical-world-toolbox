@@ -43,6 +43,23 @@ class TimeSeriesTest {
         assertTrue(b.valueAt(1, 2).isNaN())
     }
 
+    @Test
+    fun `replaceAll keeps the newest samples and bumps version once`() {
+        val b = TimeSeriesBuffer(capacity = 3, lineCount = 2)
+        b.add(0L, 99f)
+        val v0 = b.version
+        b.replaceAll(5, { it * 10L }, { line, i -> if (line == 0) i.toFloat() else Float.NaN })
+        assertEquals(v0 + 1, b.version)
+        assertEquals(listOf(20L, 30L, 40L), (0 until b.size).map { b.timeAt(it) })
+        assertEquals(listOf(2f, 3f, 4f), (0 until b.size).map { b.valueAt(0, it) })
+        assertTrue(b.valueAt(1, 0).isNaN())
+        // 新样本接在后面，环形写入照常
+        b.add(50L, 5f)
+        assertEquals(listOf(30L, 40L, 50L), (0 until b.size).map { b.timeAt(it) })
+        b.replaceAll(0, { 0L }, { _, _ -> 0f })
+        assertTrue(b.isEmpty)
+    }
+
     @Test(expected = IndexOutOfBoundsException::class)
     fun `reading past the end throws`() {
         TimeSeriesBuffer(2).valueAt(0, 0)
