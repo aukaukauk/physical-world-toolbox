@@ -20,7 +20,7 @@ ToolboxTheme.categories   // CategoryColors：light / sound / motion / size / po
 ToolboxTheme.typography   // ToolboxTypography
 ToolboxTheme.shapes       // ToolboxShapes
 ToolboxTheme.motion       // ToolboxMotion
-ToolboxDimens.ScreenPadding / SectionGap / GridGap / PanelPadding / MinTouchTarget / ActionButtonHeight
+ToolboxDimens.ScreenPadding / SectionGap / SectionGapCompact / HomeSectionGap / GridGap / TileGap / PanelPadding / MinTouchTarget / ActionButtonHeight / BottomNavHeight / BottomNavClearance
 ```
 
 ### 颜色
@@ -38,6 +38,10 @@ ToolboxDimens.ScreenPadding / SectionGap / GridGap / PanelPadding / MinTouchTarg
 | `meterOff` / `guide` / `scaleTrack` | ink 16% / 22% / 18% | 分类色上的未亮刻度、参考环和十字线、刻度条底轨（只画图形，不做文字） |
 | `barInactive` | `#B8C2CE` | 白卡片上未激活的柱子 |
 | `dimBackground` / `dimReading` / `dimHint` | 黑 / `#C9A227` / `#8A8F98` | 测光表压暗模式 |
+| `seriesX` / `seriesY` / `seriesZ` | `#C2410C` / `#1D6FD6` / `#6B7280` | v2 曲线图的 X / Y / Z 三条细线（合成值用 ink 粗线）。白底上 5.2 / 4.9 / 4.8:1 |
+| `referenceBand` | `#AEB9C6` | 参照刻度条上的「正常范围」带（只画图形，旁边有数字说明） |
+| `viewfinder` / `onViewfinder` | `#262B33` / `#8A93A0` | 相机取景框占位底色和上面的「相机画面」字（4.6:1） |
+| `trackOnInk` | `#3A424E` | 深色底上的底轨 |
 
 分类色是 `CategoryColor(container, onContainerSecondary)`，`content` 固定是 ink。工具页的主读数区用所属分类的 `container`；色块上的次要文字（物理参照、副标题、刻度数字）用 `onContainerSecondary`；在深色底上（说明卡）直接用 `container` 当强调色。框架里的分类枚举通过 `ui/CategoryStyle.kt` 映射到这七个属性：用 `Category.color` 或 `DataSourceId.color` 取，不要自己写 `when`。
 
@@ -55,7 +59,9 @@ ToolboxDimens.ScreenPadding / SectionGap / GridGap / PanelPadding / MinTouchTarg
 
 ### 圆角
 
-`stage` 44（正方形仪表区）、`panel` 36（分类色主读数区）、`sheet` 32（说明卡）、`tile` 28（分类色块、白色大卡片）、`card` 22（读数卡、小卡片）、`row` 18（数据源列表行）、`pill` 全圆（按钮、分段、标签）、`pillActive` 20（主按钮「进行中」的形状）。
+`stage` 44（正方形仪表区）、`panel` 36（分类色主读数区）、`sheet` 32（说明卡）、`dataPanel` 32（数据源详情页的白色读数区）、`viewfinder` 26（相机取景框）、`tile` 28（分类色块、白色大卡片）、`card` 22（读数卡、小卡片）、`row` 18（数据源列表行）、`swatch` 14（色块选择器）、`pill` 全圆（按钮、分段、标签）、`pillActive` 20（主按钮「进行中」的形状）。
+
+间距：工具页块间距 `SectionGap` 14（v1 工具页），v2 的新页面（曝光、频闪、色彩、数据源详情）用 `SectionGapCompact` 12，通过 `ToolScaffold(sectionGap = …)` 传；分类页工具卡间距 `TileGap` 8；首页 `HomeSectionGap` 18。有底部导航栏的页面，滚动内容底部要留 `BottomNavClearance` 88。
 
 ### 字体
 
@@ -78,16 +84,25 @@ ToolboxDimens.ScreenPadding / SectionGap / GridGap / PanelPadding / MinTouchTarg
 | `label` | 12 / 600 | 读数卡标签、单位、副标题 |
 | `chip` | 12 / 700 | 状态标签 |
 | `tag` | 11 / 700 | 浅灰小标签 |
+| `labelSmall` | 11 / 600 | 坐标轴说明、键值格里的键 |
+| `navLabel` | 14 / 800 | 底部导航栏 |
+| `pillButton` | 13 / 800 | 药丸、小按钮、选项组 |
+| `unitMedium` | 18 / 800 | `readingLarge` 旁的单位 |
 | `unitLarge` | 24 / 800 | 主读数的单位 |
 | `readingDim` | 120 / 700 | 压暗模式读数 |
 | `readingHero` | 104 / 700 | 主读数 |
+| `readingPanel` / `readingPanelCompact` | 96 / 80，字距 −3 | v2 分类色读数区（曝光的快门值、频闪的频率） |
 | `readingDial` | 76 / 700 | 表盘中心读数 |
-| `readingLarge` | 64 / 700 | 较小的主读数（数据源详情页） |
+| `readingStepperLarge` | 72 / 700，行高 1.05 | 读数区里的步进器（频闪 Hz） |
+| `readingLarge` | 64 / 700，字距 −2（v1 −1.5） | 较小的主读数（数据源详情页） |
+| `readingHex` | 56 / 700 | 色彩侦测的 HEX |
+| `readingStepper` | 44 / 700，行高 1.05 | 白卡片里的步进器 |
 | `readingCardLarge` | 30 / 700 | 水平仪读数卡、快门值 |
 | `readingCard` | 28 / 700 | 读数卡、首页常用读数 |
 | `readingStat` | 24 / 700 | 最小 / 平均 / 最大 |
 | `readingRow` | 18 / 700 | 数据源列表读数 |
 | `numericLabel` | 14 / 700 | 行内数字（「EV 7.0」） |
+| `readingInline` | 16 / 700 | 三轴读数（X / Y / Z） |
 | `numericCaption` | 12 / 500 | 角落里的数字说明（「峰值 1.2 kHz」） |
 | `numericAxis` | 11 / 500 | 坐标轴刻度 |
 
@@ -136,11 +151,11 @@ val angle by animateFloatAsState(heading, ToolboxTheme.motion.readingFollow())
 | `PressScaleIndication` | 主题已把它设为默认 `LocalIndication`，普通 `clickable` 也是缩放反馈，没有水波纹 |
 | `CircleIconButton(icon, onClick, contentDescription, …, containerColor, contentColor, enabled, size = 48.dp)` | 圆形图标按钮；`size` < 48 时点击区仍补到 48 |
 | `BackButton` / `InfoButton` / `SearchButton(onClick, contentDescription)` | 顶栏的三种按钮 |
-| `ToolboxIcons.Back / Search / Info / Close` | 矢量图标，不依赖图标库 |
-| `SegmentedToggle(labels, selectedIndex, onSelect, modifier, disabledIndices)` | 工具 / 数据源、磁北 / 真北 |
+| `ToolboxIcons.*` / `CategoryIcons.*` / `SourceIcons.*` | 矢量图标，见下面「图标」 |
+| `SegmentedToggle(labels, selectedIndex, onSelect, modifier, disabledIndices)` | 页签式切换（白底槽里一个深色块）：工具 / 数据源、磁北 / 真北。读屏是 Tab。选参数值用下面的 `OptionGroup` |
 | `NumericText(text, modifier, style, color, textAlign, minFontSize, autoShrink)` | 单行读数，放不下自动缩小。只按宽度缩小：量文字时不受父布局的高度上限影响，放进固定高度的格子里也不会越缩越小 |
 | `HeroReading(value, unit, modifier, style = readingHero, color)` | 大读数 + 单位，基线对齐 |
-| `ReadingCard(label, value, modifier, dark, size, numeric, caption, onClick)` | 读数卡，白 / 深两种；`size` 是 `ReadingCardSize.Small/Medium/Large`（24/28/30） |
+| `ReadingCard(label, value, modifier, dark, size, numeric, caption, onClick)` | 读数卡，白 / 深两种；`size` 是 `ReadingCardSize.Compact/Small/Medium/Large`（18/24/28/30），Compact 用于色彩侦测的 RGB / HSL 三格 |
 | `ReadingCardRow(modifier, spacing) { … }` | 一排等宽等高的卡片（读数卡、分类色块都可以）。高度按每格实际测量的最高值，不靠固有高度，所以格子里有 `FlowRow`、会换行的文字也不会被裁。水平仪、测光表、指南针以前用的绕路件 `EqualHeightCardRow` 已删除 |
 | `StatusChip(text, modifier, tone)` | 状态标签：`ChipTone.Ink`（深）、`Alert`（红）、`Track`（浅灰小号） |
 | `StatusChip(text, containerColor, contentColor, modifier)` | 自定颜色，颜色变化有过渡（水平仪反色） |
@@ -150,14 +165,57 @@ val angle by animateFloatAsState(heading, ToolboxTheme.motion.readingFollow())
 | `SecondaryActionButton(text, onClick, modifier, enabled)` | 60 dp 白色次要按钮 |
 | `ToolActionRow(primary, modifier, secondary)` | 工具页底部的主 + 次按钮行 |
 | `ToolTopBar(title, onBack, backContentDescription, modifier, onInfo, infoContentDescription, titleStyle, titleColor)` | 返回 / 标题 / 说明卡按钮 |
-| `ToolScaffold(title, onBack, backContentDescription, modifier, onInfo, infoContentDescription, bottomBar, overlay) { … }` | 工具页骨架：safe drawing 避让、20 留白、内容可滚动、底部操作行固定、`overlay` 放浮层 |
-| `InfoSheet(visible, onDismiss, accentColor, title, closeContentDescription, rows, modifier)` | 说明卡；`rows` 是四个 `InfoSheetRow(label, text)`，顺序 能测什么 / 范围 / 误差 / 何时失灵。项目名一栏按最长的项目名定宽，不折行；窄屏大字下这一栏要超过三成宽度时，改成项目名在上、内容在下 |
+| `ToolScaffold(title, onBack, backContentDescription, modifier, onInfo, infoContentDescription, bottomBar, overlay, sectionGap) { … }` | 工具页骨架：safe drawing 避让、20 留白、内容可滚动、底部操作行固定、`overlay` 放浮层；`sectionGap` 默认 14，v2 页面传 `SectionGapCompact` |
+| `InfoSheet(visible, onDismiss, accentColor, title, closeContentDescription, rows, modifier)` | 说明卡；`rows` 是 `InfoSheetRow(label, text)` 列表，小标题由页面传：测量类用 `ui_info_measures / range / error / failure`（能测什么 / 范围 / 误差 / 何时失灵），发出类（闪光、色光、频闪）用 `ui_info_does / range / caution / failure`（能做什么 / 范围 / 注意 / 何时失灵），行数不限。项目名一栏按最长的项目名定宽，不折行；窄屏大字下这一栏要超过三成宽度时，改成项目名在上、内容在下 |
 | `SectionLabel(text, modifier, live)` | 13 sp 小节标签，`live` 时前面有闪烁红点 |
-| `SectionTitle(text, modifier, tag)` | 15 sp 分栏标题 + 浅灰小标签 |
+| `SectionTitle(text, modifier, tag)` | 15 sp 分栏标题 + 浅灰小标签，标签太长时换到下一行 |
 | `LiveDot(modifier, color)` | 闪烁的实时红点 |
-| `CategoryTile(title, subtitle, color, onClick, modifier, wide) { glyph }` | 首页分类色块（方案 A：最低 92 dp），`wide` 是横跨两列的矮色块（68 dp） |
+| `CategoryTile(title, subtitle, color, icon, onClick, modifier, wide)` | v2 首页分类色块：最低 100 dp，左上 36 dp 静态图标，`wide` 横跨两列（68 dp，图标 28） |
+| `CategoryBanner(title, subtitle, color, icon, modifier)` | v2 分类页头部：分类色、圆角 36、大标题 + 52 dp 图标 |
+| `CategoryTile(title, subtitle, color, onClick, modifier, wide) { glyph }` | **旧首页用，页面换完后可删**：v0.0.1 方案 A 的色块（最低 92 dp），右上放循环小图形 |
 | `PermissionPrompt(state, rationale, onAction, modifier, containerColor)`（`core/permission`） | 权限提示，占主读数区的位置；`containerColor` 传所属分类色，和主读数区一致 |
-| `PulseDotGlyph` / `EqualizerBarsGlyph` / `DriftingDotGlyph` / `SwayingAngleGlyph` / `CompassNeedleGlyph` / `SignalBarsGlyph` / `SpinningSquareGlyph` | 七个分类的循环小图形，依次对应 光与色 / 声音 / 运动 / 尺寸 / 位置 / 无线 / 设备。`EqualizerBarsGlyph(barCount = 5, barWidth = 8.dp, barGap = 5.dp, height = 52.dp)` 是分类页头部的大号版本 |
+| `PulseDotGlyph` / `EqualizerBarsGlyph` / `DriftingDotGlyph` / `SwayingAngleGlyph` / `CompassNeedleGlyph` / `SignalBarsGlyph` / `SpinningSquareGlyph` | **旧首页用，页面换完后可删**（v2 用静态的 `CategoryIcons`）。七个分类的循环小图形，依次对应 光与色 / 声音 / 运动 / 尺寸 / 位置 / 无线 / 设备。`EqualizerBarsGlyph(barCount = 5, barWidth = 8.dp, barGap = 5.dp, height = 52.dp)` 是分类页头部的大号版本 |
+
+### v2 新增组件
+
+都在 `ui/components`，组件展示页「v2 设计稿」一节和两个示例页（「v2 工具页」「v2 首页」）里有活数据的样子。参数都是普通数据和 lambda；高频读数一律传 `() -> String` 或 `TimeSeriesBuffer`，在小范围重组或绘制阶段读。
+
+| 组件 | 说明 | 设计稿 |
+| --- | --- | --- |
+| `BottomNavBar(items: List<BottomNavItem>, selectedIndex, onSelect, modifier)` | 底部导航栏：白色药丸浮在内容上，外边距 20，选中项深色。自己避让手势条；页面内容底部留 `BottomNavClearance`。读屏是 Tab，大字体下文字换到图标下面 | HomeA / DataList / Records 底部 |
+| `TimeSeriesBuffer(capacity, lineCount = 1..4)` | 定长环形缓冲：`add(t, v…)`、`clear()`、`TimeSeriesBuffer.of(spanMillis, lines…)`。写入只改 `version`，图表在绘制阶段读它重画，不触发重组 | — |
+| `TimeSeriesChart(data, lines, contentDescription, modifier, windowMillis = 10_000, range, referenceLines, yLabels, emptyText, height = 110.dp)` | 最近一段时间的曲线：`ChartRange.Fixed(min, max)` 或 `Auto(minSpan, includeZero, padding)`；每像素取最小 / 最大值抽稀；NaN 断线；没数据时显示 `emptyText` | DataAccel / DataLight 等「最近 10 秒」 |
+| `ChartLine(color, width, dotted)` / `ChartLines.primary / x / y / z / threeAxisWithMagnitude` | 曲线样式：合成值 ink 粗线，X / Y / Z 用 `series*` 细线（Z 是点线） | 同上 |
+| `ChartCard(title, modifier, legend) { chart }` / `ChartLegend(text, modifier, line)` | 白卡片包住曲线，下面一行图例 | 同上 |
+| `Sparkline(data: TimeSeriesBuffer, modifier, line, maxPoints = 16, color)` / `Sparkline(values: List<Float>, …)` | 64 × 24 的迷你曲线，只画图形，读屏忽略 | DataList 每行右边 |
+| `DataSourceRow(name, value: () -> String, unit, dotColor, onClick, modifier, icon, sparkline)` | 数据源列表行：色点（或 `icon`）+ 名称 + 迷你曲线 + 读数和单位，圆角 18 | DataList |
+| `RecordRow(title, subtitle, duration, color, onClick, modifier)` | 记录列表行 | Records |
+| `RecordsHeader(summary, modifier, action, onAction, actionEnabled)` | 记录页顶部：条数 / 占用 + 「全部导出」小按钮 | Records |
+| `EmptyState(title, message, modifier, icon, action, onAction)` | 空列表。稿里没画，按白卡片 + 图标 + 说明补的 | — |
+| `ToolTile(name, blurb, onClick, modifier, status, statusLabel, requirement, liveValue, accentColor)` | v2 分类页工具卡：普通白卡；有 `liveValue` 时深色卡 +「318 lux · 实时」；`ToolTileStatus.Todo / Unsupported` 浅灰底 + 白底状态标签、不可点（稿里没画，不用半透明） | Cat*.dc.html `.c` |
+| `TileGrid(itemCount, modifier, columns = 2, spacing = TileGap) { index -> … }` | 两列等高网格，放工具卡 | Cat* |
+| `Tag(text, modifier, compact)` | 浅灰小标签（「需 ARCore」「不需要权限」） | Cat* / DataDetail |
+| `SourcePill(text, onClick, modifier, dotColor)` / `ToolPill(text, containerColor, onClick, modifier)` / `SmallPillButton(text, onClick, modifier, enabled, containerColor)` | 药丸：数据源（白底 + 色点）、工具（分类色）、小按钮。看起来 40 高，点击区补到 48 | Cat*「背后的数据源」、DataDetail「用到它的工具」 |
+| `PillRow(modifier, label) { pills }` | 一行会换行的药丸，可带小标题 | 同上 |
+| `ControlCard(modifier, title, trailing) { … }` | 白色控件卡，圆角 22 | Exposure / Strobe / ColorGen |
+| `StepperRow(value, caption, onDecrement, onIncrement, modifier, canDecrement, canIncrement, valueStyle, valueColor, captionColor, …ContentDescription)` | − 值 + 步进器，56 dp 圆按钮。长按连续：400 ms 后开始，每步间隔 ×0.85 直到 30 ms。值有 `liveRegion`，读屏能听到变化 | Exposure 光圈、Strobe Hz、ColorGen 亮度 |
+| `OptionGroup(labels, selectedIndex, onSelect, modifier, disabledIndices)` | 选参数值的一排药丸（读屏是单选）。和 `SegmentedToggle` 的区别：这个选「值」，那个切「页签」 | Exposure ISO、Strobe 光源 |
+| `SwatchPicker(colors, selectedIndex, onSelect, contentDescriptions, modifier, columns = 6)` | 色块选择器：44 dp 色块，内侧 2 dp 浅灰边（白色块要看得见），选中外圈 3 dp ink | ColorGen 预设 |
+| `NoteBar(text, modifier, label, tone, content)` | 说明条：小标题（`ui_note_reference / caution / usage / formula / limit`）+ 正文；`NoteTone.Caution` 是深色底白字；有 `content` 时圆角 28，下面放 `ReferenceScale` | 各页底部「参照」「注意」 |
+| `ReferenceScale(position: () -> Float?, modifier, band, marks: List<ScaleMark>)` | 0–1 的参照刻度条：正常范围带 + 当前位置圆点 + 刻度字 | DataAccel / DataLight「参照」 |
+| `KeyValueGrid(items: List<KeyValue>, modifier, columns = 3)` | 键值格（型号、量程、采样率…），每格文字可换行，大字体下格子长高 | DataDetail「这个传感器」 |
+| `DataReadingPanel(label, value: () -> String, unit, modifier) { trailing }` | 数据源详情页的白色读数区，圆角 32，`readingLarge` + `unitMedium` | DataAccel / DataLight 顶部 |
+| `AxisValues(labels, lines, values: () -> List<String>, modifier)` | 三轴读数一行，每个前面一小段对应颜色的线 | DataAccel |
+| `CameraViewfinder(modifier, height = 250.dp, label, overlay, contentDescription) { preview }` | 相机取景框外壳：深灰占位 + 「相机画面」字；`ViewfinderOverlay.Crosshair` / `SampleRing { color }` / `None`。真的预览放进 content | ColorPick / Flicker / Magnifier |
+
+### 图标
+
+都是代码画的 `ImageVector`，`Icon(…, tint = …)` 着色，不依赖图标库。
+
+- `ToolboxIcons`（24 视口，22 dp 显示）：`Back` `Search` `Info` `Close` `Plus` `Minus` `NavTools` `NavSources` `NavRecords` `Export`。v2 稿的「i」是文字，这里用图标。
+- `CategoryIcons`（36 视口，线宽 3.6）：七个分类的静态图标，`Category.icon` 直接取。v2 首页色块和分类页头部用。
+- `SourceIcons`（24 视口，线宽 2.2）：每个数据源一个，`DataSourceId.icon` 取，认不出的回落到 `Sensor`。**稿里没有**，数据源列表只有色点，这套是按同样的线条风格补画的，用不用由页面决定。
+- 七个循环小图形（`*Glyph`）：**旧首页用，页面换完后可删**。
 
 ### 工具页的典型写法
 
