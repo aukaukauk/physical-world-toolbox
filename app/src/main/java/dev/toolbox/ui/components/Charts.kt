@@ -1,0 +1,389 @@
+package dev.toolbox.ui.components
+
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.ReadOnlyComposable
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.text.TextMeasurer
+import androidx.compose.ui.text.drawText
+import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import dev.toolbox.R
+import dev.toolbox.ui.theme.ToolboxTheme
+import kotlin.math.floor
+import kotlin.math.sin
+
+/**
+ * 曲线上一条线的样子。[dotted] 是原型 Z 轴的点线（`stroke-dasharray: 1 5`，圆头），
+ * 用线型而不只用颜色区分第三条线，色弱的人也分得清。
+ */
+@Immutable
+data class ChartLine(
+    val color: Color,
+    val width: Dp = 2.dp,
+    val dotted: Boolean = false,
+)
+
+/** 原型里用到的几种线。 */
+object ChartLines {
+    /** 主线 / 合成值：ink，线宽 3.5。 */
+    val primary: ChartLine
+        @Composable @ReadOnlyComposable get() = ChartLine(ToolboxTheme.colors.ink, 3.5.dp)
+
+    /** X 分量：橙红实线，线宽 2。 */
+    val x: ChartLine
+        @Composable @ReadOnlyComposable get() = ChartLine(ToolboxTheme.colors.seriesX)
+
+    /** Y 分量：蓝色实线，线宽 2。 */
+    val y: ChartLine
+        @Composable @ReadOnlyComposable get() = ChartLine(ToolboxTheme.colors.seriesY)
+
+    /** Z 分量：灰色点线，线宽 2。 */
+    val z: ChartLine
+        @Composable @ReadOnlyComposable get() = ChartLine(ToolboxTheme.colors.seriesZ, dotted = true)
+
+    /** 三轴加合成值，对应缓冲里的四条线 X、Y、Z、合成值。 */
+    val threeAxisWithMagnitude: List<ChartLine>
+        @Composable @ReadOnlyComposable get() = listOf(x, y, z, primary)
+}
+
+/**
+ * 「最近 10 秒」曲线（v2 数据源详情页）：一到四条线画在同一个纵轴上，横轴是最近 [windowMillis] 毫秒，最新的在最右边。
+ *
+ * - 线的样子按 [lines] 的顺序对应缓冲里的线；粗线最后画，压在细线上面（合成值在最上层）。
+ * - 纵轴 [range]：固定（[ChartRange.Fixed]）或按窗口里的数据自适应（[ChartRange.Auto]）。
+ * - [referenceLines]：浅灰的水平参考线（原型在 0 处画了一条；也可以画 9.81）。
+ * - [yLabels] 不为 null 时在左边画上、中、下三个刻度数字（原型没有，用文字「纵轴 −4 到 12」代替；页面自己选）。
+ * - 缓冲为空时显示 [emptyText]。
+ * - 数据在 **绘制阶段** 读，每来一条数据只重绘这一块。点多时每个像素列只连最高、最低两个点。
+ *
+ * 读屏把整张图当一个元素，念 [contentDescription]（例如「加速度计最近十秒的曲线」）；具体数值由旁边的读数提供。
+ */
+@Composable
+fun TimeSeriesChart(
+    data: TimeSeriesBuffer,
+    lines: List<ChartLine>,
+    contentDescription: String,
+    modifier: Modifier = Modifier,
+    windowMillis: Long = 10_000L,
+    range: ChartRange = ChartRange.Auto(),
+    referenceLines: List<Float> = emptyList(),
+    yLabels: ((Float) -> String)? = null,
+    emptyText: String? = stringResource(R.string.ui_chart_no_data),
+    height: Dp = 110.dp,
+) {
+    val colors = ToolboxTheme.colors
+    val typography = ToolboxTheme.typography
+    val measurer = rememberTextMeasurer()
+    val path = remember { Path() }
+    val order = remember(lines) { lines.indices.sortedBy { lines[it].width.value } }
+    val labelStyle = typography.numericAxis.copy(color = colors.inkSecondary)
+    Box(
+        modifier = modifier
+            .fillMaxWidth()
+            .height(height)
+            .clearAndSetSemantics { this.contentDescription = contentDescription },
+        contentAlignment = Alignment.Center,
+    ) {
+        Canvas(Modifier.matchParentSize()) {
+            data.version // 订阅：数据变化时只重绘
+            val latest = data.latestTime ?: return@Canvas
+            val from = latest - windowMillis
+            val first = firstVisibleIndex(data, from)
+            val (lo, hi) = visibleRange(data, first, lines.size, range, referenceLines) ?: return@Canvas
+
+            var left = 0f
+            if (yLabels != null) {
+                val texts = listOf(hi, (hi + lo) / 2f, lo).map { yLabels(it) }
+                val widths = texts.map { measurer.measure(it, labelStyle).size.width }
+                left = (widths.maxOrNull() ?: 0) + 6.dp.toPx()
+                drawYLabels(measurer, texts, labelStyle, left - 6.dp.toPx())
+            }
+            val plotW = size.width - left
+            // 上下留出半个最粗线宽，线不会被裁掉
+            val inset = (lines.maxOfOrNull { it.width } ?: 2.dp).toPx() / 2f
+            val top = inset
+            val bottom = size.height - inset
+            fun y(v: Float) = bottom - (v.coerceIn(lo, hi) - lo) / (hi - lo) * (bottom - top)
+            fun x(t: Long) = left + (t - from).toFloat() / windowMillis * plotW
+
+            referenceLines.forEach { r ->
+                if (r.isFinite() && r in lo..hi) {
+                    drawLine(colors.track, Offset(left, y(r)), Offset(size.width, y(r)), strokeWidth = 2.dp.toPx())
+                }
+            }
+            for (line in order) {
+                if (line >= data.lineCount) continue
+                buildDecimatedPath(path, data, line, first, ::x, ::y)
+                drawPath(path, lines[line].color, style = lineStroke(lines[line]))
+            }
+        }
+        if (data.isEmpty && emptyText != null) {
+            Text(emptyText, style = typography.label, color = colors.inkSecondary)
+        }
+    }
+}
+
+/** 原型的点线：1 px 长的点、间隔 5，圆头，所以看起来是一串圆点。 */
+private fun DrawScope.lineStroke(line: ChartLine): Stroke {
+    val w = line.width.toPx()
+    return Stroke(
+        width = w,
+        cap = StrokeCap.Round,
+        join = StrokeJoin.Round,
+        // 原型线宽 2 时是「1 实 5 空」，圆点中心距 = 3 倍线宽；实段取极短，圆头把它画成圆点
+        pathEffect = if (line.dotted) PathEffect.dashPathEffect(floatArrayOf(0.01f, w * 3f)) else null,
+    )
+}
+
+private fun DrawScope.drawYLabels(measurer: TextMeasurer, texts: List<String>, style: androidx.compose.ui.text.TextStyle, right: Float) {
+    texts.forEachIndexed { i, t ->
+        val layout = measurer.measure(t, style)
+        val yCenter = when (i) {
+            0 -> layout.size.height / 2f
+            1 -> size.height / 2f
+            else -> size.height - layout.size.height / 2f
+        }
+        drawText(layout, topLeft = Offset(right - layout.size.width, yCenter - layout.size.height / 2f))
+    }
+}
+
+/** 窗口里第一个要画的点：窗口开始前的最后一个点也画上，曲线从左边缘接进来。 */
+private fun firstVisibleIndex(data: TimeSeriesBuffer, from: Long): Int {
+    var lo = 0
+    var hi = data.size - 1
+    while (lo < hi) {
+        val mid = (lo + hi) ushr 1
+        if (data.timeAt(mid) < from) lo = mid + 1 else hi = mid
+    }
+    return (lo - 1).coerceAtLeast(0)
+}
+
+private fun visibleRange(
+    data: TimeSeriesBuffer,
+    first: Int,
+    lineCount: Int,
+    range: ChartRange,
+    references: List<Float>,
+): Pair<Float, Float>? {
+    var lo = Float.POSITIVE_INFINITY
+    var hi = Float.NEGATIVE_INFINITY
+    if (range is ChartRange.Auto) {
+        for (l in 0 until minOf(lineCount, data.lineCount)) {
+            for (i in first until data.size) {
+                val v = data.valueAt(l, i)
+                if (v.isFinite()) {
+                    if (v < lo) lo = v
+                    if (v > hi) hi = v
+                }
+            }
+        }
+    }
+    return resolveRange(range, lo, hi, references)
+}
+
+/**
+ * 按像素列抽稀：同一列里的点只连进入值、最低、最高和离开值，形状不变、点数和宽度同级。
+ * 遇到非有限值断开。
+ */
+private fun buildDecimatedPath(
+    path: Path,
+    data: TimeSeriesBuffer,
+    line: Int,
+    first: Int,
+    x: (Long) -> Float,
+    y: (Float) -> Float,
+) {
+    path.reset()
+    var penDown = false
+    var column = Int.MIN_VALUE
+    var colMin = 0f
+    var colMax = 0f
+    var colX = 0f
+    var colLast = 0f
+    fun flush() {
+        if (column == Int.MIN_VALUE) return
+        if (colMin != colMax) {
+            path.lineTo(colX, y(colMin))
+            path.lineTo(colX, y(colMax))
+        }
+        path.lineTo(colX, y(colLast))
+    }
+    for (i in first until data.size) {
+        val v = data.valueAt(line, i)
+        if (!v.isFinite()) {
+            if (penDown) flush()
+            penDown = false
+            column = Int.MIN_VALUE
+            continue
+        }
+        val px = x(data.timeAt(i))
+        val c = floor(px).toInt()
+        if (!penDown) {
+            path.moveTo(px, y(v))
+            penDown = true
+            column = c
+            colMin = v; colMax = v; colX = px; colLast = v
+            continue
+        }
+        if (c != column) {
+            flush()
+            column = c
+            colMin = v; colMax = v
+        } else {
+            if (v < colMin) colMin = v
+            if (v > colMax) colMax = v
+        }
+        colX = px
+        colLast = v
+    }
+    if (penDown) flush()
+}
+
+/**
+ * 迷你曲线（v2 数据源列表行右侧）：64 × 24，ink 线宽 2，按自己的最小 / 最大值铺满（上下各留 3），
+ * 数据全相等时是正中一条横线。不画坐标、不画参考线，只看趋势。装饰图形，读屏跳过（数值在旁边）。
+ *
+ * 数据在绘制阶段读，[data] 写入时只重绘这一小块。横轴按采样的顺序均匀铺开，不看时间戳。
+ *
+ * @param line 画缓冲里的第几条线（多轴数据源画合成值那条）。
+ * @param maxPoints 只画最近这么多个点（原型是 16 个）。
+ */
+@Composable
+fun Sparkline(
+    data: TimeSeriesBuffer,
+    modifier: Modifier = Modifier,
+    line: Int = 0,
+    maxPoints: Int = 16,
+    color: Color = ToolboxTheme.colors.ink,
+) {
+    val path = remember { Path() }
+    Canvas(modifier.size(64.dp, 24.dp)) {
+        data.version
+        val n = minOf(maxPoints, data.size)
+        if (n == 0 || line >= data.lineCount) return@Canvas
+        val start = data.size - n
+        drawSpark(path, n, color) { data.valueAt(line, start + it) }
+    }
+}
+
+/** 静态数据的迷你曲线，预览或一次性的数据用。 */
+@Composable
+fun Sparkline(
+    values: List<Float>,
+    modifier: Modifier = Modifier,
+    color: Color = ToolboxTheme.colors.ink,
+) {
+    val path = remember { Path() }
+    Canvas(modifier.size(64.dp, 24.dp)) {
+        if (values.isEmpty()) return@Canvas
+        drawSpark(path, values.size, color) { values[it] }
+    }
+}
+
+private inline fun DrawScope.drawSpark(path: Path, n: Int, color: Color, value: (Int) -> Float) {
+    var lo = Float.POSITIVE_INFINITY
+    var hi = Float.NEGATIVE_INFINITY
+    for (i in 0 until n) {
+        val v = value(i)
+        if (v.isFinite()) {
+            if (v < lo) lo = v
+            if (v > hi) hi = v
+        }
+    }
+    if (!lo.isFinite()) return
+    val u = size.height / 24f
+    val top = 3f * u
+    val bottom = 21f * u
+    path.reset()
+    var penDown = false
+    for (i in 0 until n) {
+        val yv = sparkY(value(i), lo, hi, top, bottom)
+        if (yv.isNaN()) {
+            penDown = false
+            continue
+        }
+        val xv = if (n == 1) size.width else i * size.width / (n - 1)
+        if (penDown) path.lineTo(xv, yv) else path.moveTo(xv, yv)
+        penDown = true
+    }
+    drawPath(path, color, style = Stroke(width = 2.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
+}
+
+/** 图例上的线样：14 × 4 的短条（点线是三个圆点），和曲线里的线一个样子。装饰，读屏跳过。 */
+@Composable
+fun ChartLineSwatch(line: ChartLine, modifier: Modifier = Modifier) {
+    Canvas(modifier.size(width = 14.dp, height = maxOf(line.width, 4.dp))) {
+        val w = minOf(line.width.toPx(), size.height)
+        val cy = size.height / 2f
+        if (line.dotted) {
+            val r = w / 2f
+            for (k in 0 until 3) drawCircle(line.color, r, Offset(r + k * (size.width - 2 * r) / 2f, cy))
+        } else {
+            drawLine(line.color, Offset(w / 2f, cy), Offset(size.width - w / 2f, cy), strokeWidth = w, cap = StrokeCap.Round)
+        }
+    }
+}
+
+/** 一条图例：线样 + 11 sp 粗体次要文字，例如「粗线是合成值 · 纵轴 −4 到 12 m/s²」。 */
+@Composable
+fun ChartLegend(text: String, modifier: Modifier = Modifier, line: ChartLine? = null) {
+    Row(modifier, horizontalArrangement = Arrangement.spacedBy(5.dp), verticalAlignment = Alignment.CenterVertically) {
+        if (line != null) ChartLineSwatch(line)
+        Text(text, style = ToolboxTheme.typography.tag, color = ToolboxTheme.colors.inkSecondary)
+    }
+}
+
+private fun demoSeries(n: Int, f: (Int) -> Float): List<Float> = List(n) { f(it) }
+
+@Preview(name = "曲线", widthDp = 360, backgroundColor = 0xFFFFFFFF, showBackground = true)
+@Composable
+private fun ChartsPreview() {
+    ToolboxTheme(reducedMotion = true) {
+        val n = 81
+        val x = demoSeries(n) { 0.21f + 0.3f * sin(it * 0.3f) }
+        val yv = demoSeries(n) { 0.08f + 0.2f * sin(it * 0.17f + 1f) }
+        val z = demoSeries(n) { 9.8f + 0.2f * sin(it * 0.5f) }
+        val m = demoSeries(n) { kotlin.math.sqrt(x[it] * x[it] + yv[it] * yv[it] + z[it] * z[it]) }
+        val buffer = remember { TimeSeriesBuffer.of(10_000, x, yv, z, m) }
+        val single = remember { TimeSeriesBuffer.of(10_000, demoSeries(n) { 318f + 9f * sin(it * 0.2f) - if (it > 60) 180f else 0f }) }
+        val empty = remember { TimeSeriesBuffer(10) }
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            ChartLegend("粗线是合成值 · 纵轴 −4 到 12 m/s²", line = ChartLines.primary)
+            TimeSeriesChart(buffer, ChartLines.threeAxisWithMagnitude, "加速度计最近十秒的曲线", range = ChartRange.Fixed(-4f, 12f), referenceLines = listOf(0f))
+            TimeSeriesChart(single, listOf(ChartLines.primary), "光线最近十秒的曲线", yLabels = { "%.0f".format(it) })
+            TimeSeriesChart(empty, listOf(ChartLines.primary), "空", height = 60.dp)
+            Row(horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.CenterVertically) {
+                Sparkline(x)
+                Sparkline(List(16) { 3f })
+                ChartLineSwatch(ChartLines.x)
+                ChartLineSwatch(ChartLines.z)
+            }
+        }
+    }
+}

@@ -33,6 +33,9 @@ import dev.toolbox.ui.theme.rememberLoopProgress
  * 尺寸以原型的 34 px 为基准，传入别的 size 时整体等比缩放。
  * 动画进度在绘制阶段读取，只重绘不重组。「减少动态效果」时停在原型不加 transform 的样子。
  * 都是装饰图形，没有读屏文字。
+ *
+ * 旧首页（v0.0.1 方案 A）和旧分类页头部用，页面换完后可删。v2 稿的首页色块和分类页头部改用静态的 [CategoryIcons]，
+ * 不再有循环动画。
  */
 
 private val Base = 34.dp

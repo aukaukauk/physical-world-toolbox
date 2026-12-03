@@ -3,6 +3,7 @@ package dev.toolbox.ui.components
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
@@ -56,10 +57,12 @@ fun SectionTitle(
     modifier: Modifier = Modifier,
     tag: String? = null,
 ) {
-    Row(
+    // 标签较长（「各自需要相机、麦克风或附近设备权限」）时换到下一行
+    FlowRow(
         modifier = modifier.heightIn(min = 26.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
-        verticalAlignment = Alignment.CenterVertically,
+        verticalArrangement = Arrangement.spacedBy(4.dp),
+        itemVerticalAlignment = Alignment.CenterVertically,
     ) {
         Text(
             text = text,
@@ -67,7 +70,7 @@ fun SectionTitle(
             color = ToolboxTheme.colors.ink,
             modifier = Modifier.semantics { heading() },
         )
-        if (tag != null) StatusChip(tag, tone = ChipTone.Track)
+        if (tag != null) Tag(tag)
     }
 }
 

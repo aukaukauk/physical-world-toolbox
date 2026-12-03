@@ -99,17 +99,21 @@ private fun GalleryApp() {
     val system = rememberSystemReducedMotion()
     // 0 = 跟随系统，1 = 强制关闭动画
     var motionMode by remember { mutableIntStateOf(0) }
-    var demo by remember { mutableStateOf(false) }
+    // 0 = 组件页，1 = v0.0.1 示例工具页，2 = v2 示例工具页，3 = v2 示例首页
+    var screen by remember { mutableIntStateOf(0) }
     ToolboxTheme(reducedMotion = system || motionMode == 1) {
-        if (demo) {
-            BackHandler { demo = false }
-            DemoToolScreen(onBack = { demo = false })
-        } else {
-            GalleryScreen(
+        if (screen != 0) BackHandler { screen = 0 }
+        when (screen) {
+            1 -> DemoToolScreen(onBack = { screen = 0 })
+            2 -> DemoExposureScreen(onBack = { screen = 0 })
+            3 -> DemoHomeScreen()
+            else -> GalleryScreen(
                 systemReduced = system,
                 motionMode = motionMode,
                 onMotionMode = { motionMode = it },
-                onOpenDemo = { demo = true },
+                onOpenDemo = { screen = 1 },
+                onOpenDemo2 = { screen = 2 },
+                onOpenHome = { screen = 3 },
             )
         }
     }
@@ -121,6 +125,8 @@ private fun GalleryScreen(
     motionMode: Int,
     onMotionMode: (Int) -> Unit,
     onOpenDemo: () -> Unit,
+    onOpenDemo2: () -> Unit = {},
+    onOpenHome: () -> Unit = {},
 ) {
     val colors = ToolboxTheme.colors
     val type = ToolboxTheme.typography
@@ -161,6 +167,19 @@ private fun GalleryScreen(
             ColorSwatch("onInkSecondary（深上）", colors.ink, colors.onInkSecondary, showText = colors.onInkSecondary)
             ColorSwatch("track", colors.track, colors.ink)
             ColorSwatch("alert", colors.alert, colors.onAlert)
+            ColorSwatch("viewfinder / onViewfinder", colors.viewfinder, colors.onViewfinder)
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                listOf(colors.seriesX, colors.seriesY, colors.seriesZ, colors.referenceBand, colors.trackOnInk).forEach {
+                    Box(
+                        Modifier
+                            .weight(1f)
+                            .height(28.dp)
+                            .clip(ToolboxTheme.shapes.pill)
+                            .background(it),
+                    )
+                }
+            }
+            Text("图形色：seriesX · seriesY · seriesZ · referenceBand · trackOnInk", style = type.label, color = colors.inkSecondary)
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 listOf(colors.meterOff, colors.guide, colors.scaleTrack, colors.barInactive).forEach {
                     Box(
@@ -218,14 +237,24 @@ private fun GalleryScreen(
             TypeSample("label 12/600", type.label, "水平精度 m")
             TypeSample("chip 12/700", type.chip, "未校准 · 相对值")
             TypeSample("tag 11/700", type.tag, "需要麦克风权限")
+            TypeSample("labelSmall 11/600", type.labelSmall, "实际采样率")
+            TypeSample("navLabel 14/800", type.navLabel, "数据源")
+            TypeSample("pillButton 13/800", type.pillButton, "全部导出 CSV")
             TypeSample("unitLarge 24/800", type.unitLarge, "dB lux")
+            TypeSample("unitMedium 18/800", type.unitMedium, "m/s²")
             NumericSample("readingHero 104", type.readingHero, "1088")
+            NumericSample("readingPanel 96", type.readingPanel, "5200")
+            NumericSample("readingPanelCompact 80", type.readingPanelCompact, "100.2")
             NumericSample("readingDial 76", type.readingDial, "247°")
+            NumericSample("readingStepperLarge 72", type.readingStepperLarge, "12.0")
             NumericSample("readingLarge 64", type.readingLarge, "47.3")
+            NumericSample("readingHex 56", type.readingHex, "#5E8DB5")
+            NumericSample("readingStepper 44", type.readingStepper, "5.6")
             NumericSample("readingCardLarge 30", type.readingCardLarge, "+1.2°")
             NumericSample("readingCard 28", type.readingCard, "−5.8°")
             NumericSample("readingStat 24", type.readingStat, "41.2")
             NumericSample("readingRow 18", type.readingRow, "1013.2")
+            NumericSample("readingInline 16", type.readingInline, "6:02:00")
             NumericSample("numericLabel 14", type.numericLabel, "EV 7.0")
             NumericSample("numericCaption 12", type.numericCaption, "峰值 1.2 kHz")
             NumericSample("numericAxis 11", type.numericAxis, "20 Hz  200  2 k  20 kHz")
@@ -246,6 +275,12 @@ private fun GalleryScreen(
                 ShapeSample("row 18", ToolboxTheme.shapes.row)
                 ShapeSample("pillActive 20", ToolboxTheme.shapes.pillActive)
                 ShapeSample("pill", ToolboxTheme.shapes.pill)
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                ShapeSample("dataPanel 32", ToolboxTheme.shapes.dataPanel)
+                ShapeSample("viewfinder 26", ToolboxTheme.shapes.viewfinder)
+                ShapeSample("swatch 14", ToolboxTheme.shapes.swatch)
+                Spacer(Modifier.weight(1f))
             }
         }
 
@@ -350,7 +385,7 @@ private fun GalleryScreen(
             )
         }
 
-        Section("分类色块和小图形") {
+        Section("分类色块和小图形（旧首页用）") {
             SectionLabel("常用 · 实时读数", live = true)
             ReadingCardRow {
                 CategoryTile("光与色", "9 个工具 · 测 / 发", cats.light, {}) { PulseDotGlyph() }
@@ -389,8 +424,12 @@ private fun GalleryScreen(
         }
 
         Section("工具页骨架 + 说明卡") {
-            PrimaryActionButton("打开示例工具页", onOpenDemo, Modifier.fillMaxWidth())
+            PrimaryActionButton("打开示例工具页（v0.0.1 声级计）", onOpenDemo, Modifier.fillMaxWidth())
+            SecondaryActionButton("打开示例工具页（v2 曝光计算）", { onOpenDemo2() }, Modifier.fillMaxWidth())
+            SecondaryActionButton("打开示例首页（v2 底部导航）", { onOpenHome() }, Modifier.fillMaxWidth())
         }
+
+        V2Sections()
         Spacer(Modifier.height(24.dp))
     }
 }
@@ -507,7 +546,7 @@ private fun MotionDemo() {
 }
 
 @Composable
-private fun rememberTicker(): Double {
+internal fun rememberTicker(): Double {
     val t by produceState(0.0) {
         while (true) {
             delay(120)
@@ -518,7 +557,7 @@ private fun rememberTicker(): Double {
 }
 
 @Composable
-private fun Section(title: String, content: @Composable ColumnScope.() -> Unit) {
+internal fun Section(title: String, content: @Composable ColumnScope.() -> Unit) {
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         SectionTitle(title)
         content()

@@ -79,7 +79,7 @@ fun StatusChip(
     )
 }
 
-@Preview(name = "状态标签", backgroundColor = 0xFFFF8A65, showBackground = true)
+@Preview(name = "状态标签", backgroundColor = 0xFFF19376, showBackground = true)
 @Composable
 private fun StatusChipPreview() {
     ToolboxTheme(reducedMotion = true) {

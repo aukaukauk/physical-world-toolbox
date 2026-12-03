@@ -25,7 +25,10 @@ import dev.toolbox.ui.theme.ToolboxTheme
 
 /** 读数卡里数字的大小，对应原型里的三种用法。 */
 enum class ReadingCardSize {
-    /** 24 sp：最小 / 平均 / 最大统计格。 */
+    /** 18 sp：值比较长的读数，例如色彩侦测的「RGB 94 107 140」「HSL」。 */
+    Compact,
+
+    /** 24 sp：最小 / 平均 / 最大统计格；v2 新工具页的三连读数（占空比、调制深度……）。 */
     Small,
 
     /** 28 sp：指南针、天空图的三格读数，首页常用读数。 */
@@ -64,6 +67,7 @@ fun ReadingCard(
     val primary = if (dark) colors.onInk else colors.ink
     val secondary = if (dark) colors.onInkSecondary else colors.inkSecondary
     val valueStyle: TextStyle = when (size) {
+        ReadingCardSize.Compact -> typography.readingRow
         ReadingCardSize.Small -> typography.readingStat
         ReadingCardSize.Medium -> typography.readingCard
         ReadingCardSize.Large -> typography.readingCardLarge

@@ -67,26 +67,46 @@ class ToolboxTypography internal constructor(
     val chip: TextStyle,
     /** 11 / 700。浅灰小标签（「需要麦克风权限」）。 */
     val tag: TextStyle,
+    /** 11 / 600。键值格的项目名（「型号」「量程」）、图例。 */
+    val labelSmall: TextStyle,
+    /** 14 / 800。底部导航栏的项目名。 */
+    val navLabel: TextStyle,
+    /** 13 / 800。小号按钮和药丸（「全部导出 CSV」「用到它的工具」里的工具名）。 */
+    val pillButton: TextStyle,
     /** 24 / 800。主读数后面的单位（dB、lux）。 */
     val unitLarge: TextStyle,
+    /** 18 / 800。较小主读数后面的单位（数据源详情页的 m/s²）。 */
+    val unitMedium: TextStyle,
 
     // ---- 读数（Space Grotesk，等宽数字） ----
     /** 120 / 700。压暗模式的读数。 */
     val readingDim: TextStyle,
     /** 104 / 700。主读数（测光表、声级计）。 */
     val readingHero: TextStyle,
+    /** 96 / 700。v2 新工具页最常见的主读数（色温估算、测高仪……）。 */
+    val readingPanel: TextStyle,
+    /** 80 / 700。位数较多的主读数（频闪检测、蜂窝）。v2 稿里曝光计算用 88，按这一档或 [readingPanel] 取。 */
+    val readingPanelCompact: TextStyle,
     /** 76 / 700。表盘中心的读数（指南针）。 */
     val readingDial: TextStyle,
+    /** 72 / 700，行高 1.05。放在分类色主读数区里的步进器读数（频闪仪的频率）。 */
+    val readingStepperLarge: TextStyle,
     /** 64 / 700。较小的主读数（数据源详情页）。 */
     val readingLarge: TextStyle,
+    /** 56 / 700。颜色值（颜色发生器的 HEX）。 */
+    val readingHex: TextStyle,
+    /** 44 / 700，行高 1.05。白卡片里步进器的读数（光圈、亮度）。 */
+    val readingStepper: TextStyle,
     /** 30 / 700。读数卡（水平仪）、曝光换算的快门值。 */
     val readingCardLarge: TextStyle,
     /** 28 / 700。读数卡（指南针、天空图）、首页常用读数。 */
     val readingCard: TextStyle,
     /** 24 / 700。最小 / 平均 / 最大统计格。 */
     val readingStat: TextStyle,
-    /** 18 / 700。数据源列表行的读数。 */
+    /** 18 / 700。数据源列表行的读数、窄读数卡（RGB 值）。 */
     val readingRow: TextStyle,
+    /** 16 / 700。记录列表行的时长、多轴读数（X / Y / Z）。 */
+    val readingInline: TextStyle,
     /** 14 / 700。行内数字（「EV 7.0」）。 */
     val numericLabel: TextStyle,
     /** 12 / 500。卡片角落的数字说明（「峰值 1.2 kHz」）。 */
@@ -146,16 +166,27 @@ internal val DefaultTypography = ToolboxTypography(
     label = ui(12, FontWeight.SemiBold),
     chip = ui(12, FontWeight.Bold),
     tag = ui(11, FontWeight.Bold),
+    labelSmall = ui(11, FontWeight.SemiBold),
+    navLabel = ui(14, FontWeight.ExtraBold),
+    pillButton = ui(13, FontWeight.ExtraBold),
     unitLarge = ui(24, FontWeight.ExtraBold),
+    unitMedium = ui(18, FontWeight.ExtraBold),
 
     readingDim = numeric(120, FontWeight.Bold, lineHeight = 1f, letterSpacingPx = -4f),
     readingHero = numeric(104, FontWeight.Bold, lineHeight = 1f, letterSpacingPx = -3f),
+    readingPanel = numeric(96, FontWeight.Bold, lineHeight = 1f, letterSpacingPx = -3f),
+    readingPanelCompact = numeric(80, FontWeight.Bold, lineHeight = 1f, letterSpacingPx = -3f),
     readingDial = numeric(76, FontWeight.Bold, lineHeight = 1f, letterSpacingPx = -2f),
-    readingLarge = numeric(64, FontWeight.Bold, lineHeight = 1f, letterSpacingPx = -1.5f),
+    readingStepperLarge = numeric(72, FontWeight.Bold, lineHeight = 1.05f, letterSpacingPx = -1f),
+    // v2 数据源详情页的字间距是 −2（v0.0.1 实现时没有稿，用的 −1.5）
+    readingLarge = numeric(64, FontWeight.Bold, lineHeight = 1f, letterSpacingPx = -2f),
+    readingHex = numeric(56, FontWeight.Bold, lineHeight = 1f, letterSpacingPx = -2f),
+    readingStepper = numeric(44, FontWeight.Bold, lineHeight = 1.05f, letterSpacingPx = -1f),
     readingCardLarge = numeric(30, FontWeight.Bold, lineHeight = 1.1f),
     readingCard = numeric(28, FontWeight.Bold, lineHeight = 1.1f),
     readingStat = numeric(24, FontWeight.Bold),
     readingRow = numeric(18, FontWeight.Bold),
+    readingInline = numeric(16, FontWeight.Bold),
     numericLabel = numeric(14, FontWeight.Bold),
     numericCaption = numeric(12, FontWeight.Medium),
     numericAxis = numeric(11, FontWeight.Medium),

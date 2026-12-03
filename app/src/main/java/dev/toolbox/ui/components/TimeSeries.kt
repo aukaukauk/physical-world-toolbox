@@ -1,0 +1,221 @@
+package dev.toolbox.ui.components
+
+import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.Stable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+
+/**
+ * 给曲线用的环形缓冲：最多 [capacity] 个采样，每个采样有一个时间戳和 [lineCount] 个值（多轴传感器一轴一条线）。
+ * 满了以后新的覆盖最旧的，不分配新内存。
+ *
+ * 用法：页面里 `val buffer = remember { TimeSeriesBuffer(capacity = 600, lineCount = 4) }`，
+ * 在 `LaunchedEffect` 里收集读数并 `buffer.add(…)`；把 buffer 交给 [TimeSeriesChart] / [Sparkline]。
+ * 图表在 **绘制阶段** 读 [version]，所以每来一条数据只重绘图表，不重组页面。
+ *
+ * - 只在主线程写（`LaunchedEffect` 里收集 Flow 就是主线程）。
+ * - 非有限值（NaN、无穷大）照样存，图表画到这里断开。
+ * - 容量按「窗口时长 × 最高采样率」估：10 秒 × 50 Hz 用 600 足够；更高的采样率可以先抽稀再写入，
+ *   图表本身每个像素列只画最高和最低两个点，点多不会画得更慢太多，但缓冲要装得下整个窗口。
+ */
+@Stable
+class TimeSeriesBuffer(
+    val capacity: Int,
+    val lineCount: Int = 1,
+) {
+    init {
+        require(capacity > 0) { "capacity 必须大于 0" }
+        require(lineCount in 1..MAX_LINES) { "lineCount 只支持 1 到 $MAX_LINES 条" }
+    }
+
+    private val times = LongArray(capacity)
+    private val values = Array(lineCount) { FloatArray(capacity) }
+    private var start = 0
+
+    /** 当前存了多少个采样。 */
+    var size: Int = 0
+        private set
+
+    private var versionState by mutableIntStateOf(0)
+
+    /** 是否为空。是状态：从空变成有数据（或清空）时，读它的地方会重组，用来切换空状态的提示。 */
+    var isEmpty: Boolean by mutableStateOf(true)
+        private set
+
+    /** 每次写入都会变。**在绘制阶段读**（Canvas / drawBehind 的 lambda 里），只触发重绘。 */
+    val version: Int get() = versionState
+
+    /** 写入一个单值采样。 */
+    fun add(timeMillis: Long, value: Float) {
+        val i = slot()
+        times[i] = timeMillis
+        values[0][i] = value
+        for (l in 1 until lineCount) values[l][i] = Float.NaN
+        commit()
+    }
+
+    /** 写入一个三值采样（三轴传感器）。多出来的线填 NaN，少的值丢掉。 */
+    fun add(timeMillis: Long, v0: Float, v1: Float, v2: Float) {
+        val i = slot()
+        times[i] = timeMillis
+        values[0][i] = v0
+        if (lineCount > 1) values[1][i] = v1
+        if (lineCount > 2) values[2][i] = v2
+        for (l in 3 until lineCount) values[l][i] = Float.NaN
+        commit()
+    }
+
+    /** 写入一个三轴加合成值的采样（四条线：X、Y、Z、合成值）。 */
+    fun add(timeMillis: Long, v0: Float, v1: Float, v2: Float, v3: Float) {
+        val i = slot()
+        times[i] = timeMillis
+        values[0][i] = v0
+        if (lineCount > 1) values[1][i] = v1
+        if (lineCount > 2) values[2][i] = v2
+        if (lineCount > 3) values[3][i] = v3
+        commit()
+    }
+
+    /** 写入任意条数的采样，[sample] 的长度不够时其余线填 NaN。 */
+    fun add(timeMillis: Long, sample: FloatArray) {
+        val i = slot()
+        times[i] = timeMillis
+        for (l in 0 until lineCount) values[l][i] = if (l < sample.size) sample[l] else Float.NaN
+        commit()
+    }
+
+    /**
+     * 整段替换：丢掉现有采样，换成 [count] 个新采样（0 最旧），只触发一次重画。数据源那边每次给一整份快照时用
+     * （见 `ui/HistoryCharts.kt` 的 `setFrom(HistorySnapshot)`）。超过 [capacity] 时只留最新的。
+     *
+     * @param time 第 i 个采样的时间（毫秒）。
+     * @param value 第 line 条线第 i 个采样的值，没有就给 NaN。
+     */
+    fun replaceAll(count: Int, time: (index: Int) -> Long, value: (line: Int, index: Int) -> Float) {
+        val skip = (count - capacity).coerceAtLeast(0)
+        val n = count - skip
+        for (k in 0 until n) {
+            times[k] = time(skip + k)
+            for (l in 0 until lineCount) values[l][k] = value(l, skip + k)
+        }
+        start = 0
+        size = n
+        isEmpty = n == 0
+        versionState++
+    }
+
+    /** 清空（例如切换了数据源）。 */
+    fun clear() {
+        start = 0
+        size = 0
+        isEmpty = true
+        versionState++
+    }
+
+    /** 第 [index] 个采样的时间，0 是最旧的。 */
+    fun timeAt(index: Int): Long = times[physical(index)]
+
+    /** 第 [line] 条线的第 [index] 个值，0 是最旧的。 */
+    fun valueAt(line: Int, index: Int): Float = values[line][physical(index)]
+
+    /** 最新一个采样的时间；空时为 null。 */
+    val latestTime: Long? get() = if (size == 0) null else timeAt(size - 1)
+
+    private fun physical(index: Int): Int {
+        if (index !in 0 until size) throw IndexOutOfBoundsException("index $index, size $size")
+        return (start + index) % capacity
+    }
+
+    private fun slot(): Int =
+        if (size < capacity) {
+            (start + size).also { size++ } % capacity
+        } else {
+            start.also { start = (start + 1) % capacity }
+        }
+
+    private fun commit() {
+        if (isEmpty) isEmpty = false
+        versionState++
+    }
+
+    companion object {
+        /** 最多四条线：三轴加合成值。 */
+        const val MAX_LINES = 4
+
+        /**
+         * 从现成的列表建一个缓冲，每条线一个 `List<Float>`，采样在 [spanMillis] 里均匀分布、最新一个在时间 [spanMillis]。
+         * 预览、组件展示页、或者数据本来就是一整段的情况用。
+         */
+        fun of(spanMillis: Long, vararg lines: List<Float>): TimeSeriesBuffer {
+            require(lines.isNotEmpty()) { "至少要一条线" }
+            val n = lines.maxOf { it.size }
+            val buffer = TimeSeriesBuffer(capacity = n.coerceAtLeast(1), lineCount = lines.size)
+            for (i in 0 until n) {
+                val t = if (n == 1) spanMillis else spanMillis * i / (n - 1)
+                buffer.add(t, FloatArray(lines.size) { l -> lines[l].getOrElse(i) { Float.NaN } })
+            }
+            return buffer
+        }
+    }
+}
+
+/** 纵轴范围。 */
+@Immutable
+sealed interface ChartRange {
+    /** 固定范围，例如加速度计 −4 到 12 m/s²。超出的点贴着上下边画。 */
+    data class Fixed(val min: Float, val max: Float) : ChartRange
+
+    /**
+     * 按窗口里的数据自适应，上下各留 [padding]（占范围的比例）。
+     * @param minSpan 范围至少这么大，避免读数几乎不变时把噪声放大成满屏的锯齿（例如气压计给 0.5 hPa）。
+     * @param includeZero 范围总是包含 0。
+     */
+    data class Auto(val minSpan: Float = 0f, val includeZero: Boolean = false, val padding: Float = 0.1f) : ChartRange
+}
+
+/**
+ * 根据数据的最小 / 最大值算出要画的纵轴范围。数据为空（[dataMin] 不是有限值）时返回 null。
+ * [references] 是参考线，自适应时也会被包进范围里。
+ */
+internal fun resolveRange(range: ChartRange, dataMin: Float, dataMax: Float, references: List<Float> = emptyList()): Pair<Float, Float>? {
+    when (range) {
+        is ChartRange.Fixed -> return if (range.max > range.min) range.min to range.max else null
+        is ChartRange.Auto -> {
+            var lo = dataMin
+            var hi = dataMax
+            references.forEach { r ->
+                if (r.isFinite()) {
+                    lo = if (lo.isFinite()) minOf(lo, r) else r
+                    hi = if (hi.isFinite()) maxOf(hi, r) else r
+                }
+            }
+            if (!lo.isFinite() || !hi.isFinite()) return null
+            if (range.includeZero) {
+                lo = minOf(lo, 0f)
+                hi = maxOf(hi, 0f)
+            }
+            var span = hi - lo
+            val minSpan = maxOf(range.minSpan, 1e-6f)
+            if (span < minSpan) {
+                val mid = (hi + lo) / 2f
+                lo = mid - minSpan / 2f
+                hi = mid + minSpan / 2f
+                span = minSpan
+            }
+            val pad = span * range.padding
+            return (lo - pad) to (hi + pad)
+        }
+    }
+}
+
+/**
+ * 迷你曲线的纵坐标：把值映射到 [top, bottom]（像素，向下为正），最大值在 top。
+ * 全部相等时画在正中间，和原型的 `hi === lo ? 12` 一致。非有限值返回 NaN。
+ */
+internal fun sparkY(value: Float, lo: Float, hi: Float, top: Float, bottom: Float): Float {
+    if (!value.isFinite()) return Float.NaN
+    if (!(hi > lo)) return (top + bottom) / 2f
+    return bottom - (value - lo) / (hi - lo) * (bottom - top)
+}

@@ -30,6 +30,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import dev.toolbox.ui.theme.ToolboxDimens
 import dev.toolbox.ui.theme.ToolboxTheme
@@ -84,6 +85,8 @@ fun ToolTopBar(
  * - 中间是内容列，块与块之间 14，内容超出时可以滚动（窄屏、大字体）。
  * - 底部固定一行操作 [bottomBar]，通常是 [ToolActionRow]；不随内容滚动。
  * - [overlay] 画在最上层、铺满整屏（不受留白和系统栏约束），用来放 [InfoSheet] 这类浮层。
+ * - [sectionGap]：块间距。v0.0.1 的五个工具页是 14；v2 稿的新工具页、分类页、数据源页是 12，
+ *   传 [ToolboxDimens.SectionGapCompact]。
  *
  * 例：
  * ```
@@ -109,6 +112,7 @@ fun ToolScaffold(
     infoContentDescription: String? = null,
     bottomBar: (@Composable () -> Unit)? = null,
     overlay: @Composable BoxScope.() -> Unit = {},
+    sectionGap: Dp = ToolboxDimens.SectionGap,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     Box(
@@ -121,7 +125,7 @@ fun ToolScaffold(
                 .fillMaxSize()
                 .windowInsetsPadding(WindowInsets.safeDrawing)
                 .padding(ToolboxDimens.ScreenPadding),
-            verticalArrangement = Arrangement.spacedBy(ToolboxDimens.SectionGap),
+            verticalArrangement = Arrangement.spacedBy(sectionGap),
         ) {
             ToolTopBar(
                 title = title,
@@ -135,7 +139,7 @@ fun ToolScaffold(
                     .weight(1f)
                     .fillMaxWidth()
                     .verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(ToolboxDimens.SectionGap),
+                verticalArrangement = Arrangement.spacedBy(sectionGap),
                 content = content,
             )
             if (bottomBar != null) bottomBar()
