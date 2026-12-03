@@ -104,19 +104,21 @@ fun DataSourceScreen(
         backContentDescription = stringResource(R.string.action_back),
     ) {
         val color = state.source.color
-        InstrumentPanel(color.container) {
+        if (state.present && state.needsMicrophone && permission != null && !permission.isReady) {
+            // 和声级计一样：权限提示占主读数区的位置，用分类色底，不套在主读数区里面
+            PermissionPrompt(
+                state = permission,
+                rationale = stringResource(R.string.datasource_microphone_rationale),
+                onAction = onPermissionAction,
+                containerColor = color.container,
+            )
+        } else InstrumentPanel(color.container) {
             when {
                 !state.present -> Text(
                     text = stringResource(R.string.datasource_absent),
                     style = ToolboxTheme.typography.bodyStrong,
                     color = color.content,
                 )
-                state.needsMicrophone && permission != null && !permission.isReady ->
-                    PermissionPrompt(
-                        state = permission,
-                        rationale = stringResource(R.string.datasource_microphone_rationale),
-                        onAction = onPermissionAction,
-                    )
                 state.needsMicrophone -> MicrophoneReadings(state, waveform, color)
                 state.source.axes == 3 -> ThreeAxisReadings(state, color)
                 else -> ScalarReadings(state, color)
