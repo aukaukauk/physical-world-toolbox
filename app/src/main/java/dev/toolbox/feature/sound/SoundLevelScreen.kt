@@ -86,7 +86,12 @@ fun SoundLevelRoute(nav: AppNavigator) {
     )
 }
 
-/** 声级计页面（无状态）。 */
+/**
+ * 声级计页面（无状态）。
+ *
+ * 读数每帧（约 20 ms）一变，所以底栏和说明卡的 lambda 只捕获它们自己用到的字段：
+ * 读数变化时它们保持同一个实例，跳过重组，只有读数相关的几块跟着重组。
+ */
 @Composable
 fun SoundLevelScreen(
     state: SoundLevelUiState,
@@ -99,6 +104,8 @@ fun SoundLevelScreen(
 ) {
     var showInfo by rememberSaveable { mutableStateOf(false) }
     val category = Category.SOUND.color
+    val recordHint = state.recordHint
+    val audioSource = state.audioSource
     ToolScaffold(
         title = stringResource(R.string.tool_sound_level),
         onBack = onBack,
@@ -109,7 +116,7 @@ fun SoundLevelScreen(
             ToolActionRow(
                 primary = {
                     PrimaryActionButton(
-                        text = stringResource(if (state.recordHint) R.string.sound_later_version else R.string.sound_record),
+                        text = stringResource(if (recordHint) R.string.sound_later_version else R.string.sound_record),
                         onClick = onRecord,
                         modifier = Modifier.fillMaxWidth(),
                         recordDot = true,
@@ -125,7 +132,7 @@ fun SoundLevelScreen(
                 accentColor = category.container,
                 title = stringResource(R.string.sound_info_title),
                 closeContentDescription = stringResource(R.string.sound_close_info),
-                rows = soundInfoRows(state.audioSource?.let { stringResource(it.label) }.orEmpty()),
+                rows = soundInfoRows(audioSource?.let { stringResource(it.label) }.orEmpty()),
             )
         },
     ) {
@@ -138,16 +145,27 @@ fun SoundLevelScreen(
             )
         } else {
             val m = state.measurement
-            val missing = stringResource(R.string.value_missing)
             val failure = state.failure
-            if (failure != null) FailurePanel(failure, onRetry) else LevelPanel(m)
-            ReadingCardRow {
-                ReadingCard(stringResource(R.string.sound_min), formatDb(m?.minDb) ?: missing, size = ReadingCardSize.Small)
-                ReadingCard(stringResource(R.string.sound_avg), formatDb(m?.leqDb) ?: missing, size = ReadingCardSize.Small)
-                ReadingCard(stringResource(R.string.sound_max), formatDb(m?.maxDb) ?: missing, size = ReadingCardSize.Small)
+            if (failure != null) {
+                FailurePanel(failure, onRetry)
+            } else {
+                LevelPanel(level = m?.levelDb, clipping = m?.clipping == true, noSignal = m?.noSignal == true)
             }
+            // 传格式化好的文字：最小 / 平均 / 最大多数帧不变，文字相同时这一排跳过重组
+            StatsRow(min = formatDb(m?.minDb), avg = formatDb(m?.leqDb), max = formatDb(m?.maxDb))
             SpectrumCard(m?.spectrum)
         }
+    }
+}
+
+/** 最小 / 平均 / 最大三格，单位 dB(A) 写在标签里。null 显示「—」。 */
+@Composable
+private fun StatsRow(min: String?, avg: String?, max: String?) {
+    val missing = stringResource(R.string.value_missing)
+    ReadingCardRow {
+        ReadingCard(stringResource(R.string.sound_min), min ?: missing, size = ReadingCardSize.Small)
+        ReadingCard(stringResource(R.string.sound_avg), avg ?: missing, size = ReadingCardSize.Small)
+        ReadingCard(stringResource(R.string.sound_max), max ?: missing, size = ReadingCardSize.Small)
     }
 }
 
@@ -162,13 +180,19 @@ private fun soundInfoRows(audioSourceName: String): List<InfoSheetRow> = listOf(
     InfoSheetRow(stringResource(R.string.sound_info_fail_label), stringResource(R.string.sound_info_fail)),
 )
 
-/** 主读数区：标签、物理参照、大读数、24 段电平条。 */
+/**
+ * 主读数区：标签、物理参照、大读数（LAF，dB(A)）、24 段电平条。
+ *
+ * @param level 当前 LAF；还没有读数或这一帧是数字静音时为 null，显示「—」。
+ * @param noSignal 数字静音持续了一会儿，说明可能的原因。
+ */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun LevelPanel(m: SoundMeasurement?) {
+private fun LevelPanel(level: Float?, clipping: Boolean, noSignal: Boolean) {
     val category = Category.SOUND.color
+    // 只把分档交给下面这一行：读数每帧都变，分档很少变，这一行就不用跟着重组
+    val reference = level?.let(::referenceText)
     InstrumentPanel(category.container) {
-        val clipping = m?.clipping == true
         // 削波时读数偏低，物理参照没有意义，换成红色提示；放不下时换行
         FlowRow(
             modifier = Modifier.fillMaxWidth(),
@@ -177,12 +201,11 @@ private fun LevelPanel(m: SoundMeasurement?) {
             itemVerticalAlignment = Alignment.CenterVertically,
         ) {
             StatusChip(stringResource(R.string.sound_uncalibrated))
-            val level = m?.levelDb
             if (clipping) {
                 StatusChip(stringResource(R.string.sound_clipping), tone = ChipTone.Alert)
-            } else if (level != null) {
+            } else if (reference != null) {
                 Text(
-                    text = stringResource(R.string.sound_ref_format, stringResource(referenceText(level))),
+                    text = stringResource(R.string.sound_ref_format, stringResource(reference)),
                     style = ToolboxTheme.typography.sectionLabel,
                     color = category.onContainerSecondary,
                     // 和标签一样的上下留白：换行时，这一行和削波时的红色标签等高，主读数区不跳
@@ -190,15 +213,15 @@ private fun LevelPanel(m: SoundMeasurement?) {
                 )
             }
         }
-        val levelText = formatDb(m?.levelDb) ?: stringResource(R.string.value_missing)
+        val levelText = formatDb(level) ?: stringResource(R.string.value_missing)
         val description = stringResource(R.string.sound_level_description, levelText)
         HeroReading(
             value = levelText,
-            unit = stringResource(R.string.sound_unit_db),
+            unit = stringResource(R.string.sound_unit_dba),
             modifier = Modifier.semantics(mergeDescendants = true) { contentDescription = description },
         )
-        LevelBar(m?.levelDb)
-        if (m?.noSignal == true) {
+        LevelBar(level)
+        if (noSignal) {
             // 数字静音：不给假读数，说明一句可能的原因，语气平和
             Text(
                 text = stringResource(R.string.sound_no_signal),
@@ -261,11 +284,13 @@ private fun referenceText(spl: Float): Int = when (SoundMath.referenceBucket(spl
 
 /**
  * 24 段电平条，如实跟随读数（读数过渡，不回弹）。电平在绘制阶段读取，读数变化只重绘。
+ * 读数每 20 ms 来一个，130 ms 的过渡每次从当前位置重新起步，效果是平滑地追着读数走。
  */
 @Composable
 private fun LevelBar(levelDb: Float?) {
     val colors = ToolboxTheme.colors
-    val spec = ToolboxTheme.motion.readingSettle<Float>()
+    val motion = ToolboxTheme.motion
+    val spec = remember(motion) { motion.readingSettle<Float>() }
     val level = remember { Animatable(levelDb ?: SoundMath.LEVEL_BAR_LOW_DB) }
     LaunchedEffect(levelDb) {
         // 没有信号时电平条回到全灭
@@ -292,7 +317,7 @@ private fun LevelBar(levelDb: Float?) {
     }
 }
 
-/** 频谱卡片：28 根柱子，峰值那根用深色，右上角写峰值频率。 */
+/** 频谱卡片：28 根柱子，峰值那根用深色，右上角写峰值频率。原始信号的频谱，不做 A 计权，每帧更新。 */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun SpectrumCard(spectrum: SpectrumBars?) {
@@ -337,12 +362,14 @@ private fun SpectrumCard(spectrum: SpectrumBars?) {
 
 /**
  * 柱子从上一组高度过渡到新的一组（读数过渡 130 ms，不回弹）。过渡进度在绘制阶段读取。
+ * 每帧（20 ms）来一组新高度，过渡从当前位置接着走，柱子不会逐帧跳。
  */
 @Composable
 private fun SpectrumBarsCanvas(spectrum: SpectrumBars?, modifier: Modifier) {
     val colors = ToolboxTheme.colors
     val accent = Category.SOUND.color.container
-    val spec = ToolboxTheme.motion.readingSettle<Float>()
+    val motion = ToolboxTheme.motion
+    val spec = remember(motion) { motion.readingSettle<Float>() }
     val bands = SoundMath.SPECTRUM_BANDS
     val from = remember { FloatArray(bands) }
     val to = remember { FloatArray(bands) }
@@ -434,7 +461,7 @@ private fun SoundMeasuringPreview() =
 private fun SoundClippingPreview() =
     SoundPreview(SoundLevelUiState(sampleMeasurement(level = 104.6f, clipping = true)))
 
-@Preview(name = "声级计 · 等待第一段", widthDp = 390, heightDp = 844)
+@Preview(name = "声级计 · 等待第一帧", widthDp = 390, heightDp = 844)
 @Composable
 private fun SoundWaitingPreview() = SoundPreview(SoundLevelUiState())
 
@@ -444,7 +471,7 @@ private fun SoundNoSignalPreview() = SoundPreview(
     SoundLevelUiState(
         SoundMeasurement(
             levelDb = null, minDb = Float.NaN, leqDb = Float.NaN, maxDb = Float.NaN, clipping = false,
-            spectrum = SpectrumBars(FloatArray(SoundMath.SPECTRUM_BANDS), -1, null),
+            spectrum = SpectrumBars.EMPTY, noSignal = true,
         ),
     ),
 )
