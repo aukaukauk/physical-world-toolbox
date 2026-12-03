@@ -1,5 +1,96 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- ColorPickRoute 的文案。资源名用 colorpick_ 前缀。 -->
 <resources>
-    <string name="colorpick_placeholder">开发中</string>
+    <string name="colorpick_show_info">查看说明卡</string>
+    <string name="colorpick_info_title">说明卡</string>
+    <string name="colorpick_close_info">关闭说明卡</string>
+    <string name="colorpick_rationale">色彩侦测需要用摄像头看颜色。只在这一页打开时使用，不拍照、不保存画面。</string>
+
+    <string name="colorpick_viewfinder_description">相机画面，中心的圆圈是取色位置</string>
+    <string name="colorpick_name">≈ %1$s</string>
+    <string name="colorpick_reading_description">颜色 %1$s，接近%2$s</string>
+    <string name="colorpick_waiting">对准要取色的地方</string>
+    <string name="colorpick_dark">光线太暗，颜色偏差会很大</string>
+    <string name="colorpick_bright">太亮，接近过曝，颜色会发白</string>
+    <string name="colorpick_frozen_hint">已冻结，画面里的颜色不再更新</string>
+
+    <string name="colorpick_rgb">RGB</string>
+    <string name="colorpick_hsl">HSL</string>
+    <string name="colorpick_hsl_lightness">明度 %1$s</string>
+    <string name="colorpick_luminance">亮度</string>
+    <string name="colorpick_luminance_caption">相对亮度</string>
+
+    <string name="colorpick_history">取色历史</string>
+    <string name="colorpick_history_empty">冻结取色后会记在这里，最多 8 个；离开页面就清空，不保存。</string>
+    <string name="colorpick_history_item">历史颜色 %1$s，点按查看</string>
+
+    <string name="colorpick_freeze">冻结取色</string>
+    <string name="colorpick_frozen">已冻结 · 点击继续</string>
+    <string name="colorpick_copy">复制 HEX</string>
+    <string name="colorpick_copied">已复制</string>
+    <string name="colorpick_clip_label">颜色</string>
+
+    <string name="colorpick_info_what">画面中心一小块区域的平均颜色。</string>
+    <string name="colorpick_info_range">sRGB 色域。</string>
+    <string name="colorpick_info_error">受环境光和相机白平衡影响，参考级。</string>
+    <string name="colorpick_info_failure">光线太暗，或颜色接近纯白、纯黑时。</string>
+
+    <!-- 色名，顺序和 ColorNames.COLORS 一一对应 -->
+    <string-array name="colorpick_names">
+        <item>黑色</item>
+        <item>炭灰</item>
+        <item>深灰</item>
+        <item>灰色</item>
+        <item>银灰</item>
+        <item>浅灰</item>
+        <item>白色</item>
+        <item>米白</item>
+        <item>灰蓝</item>
+        <item>红色</item>
+        <item>深红</item>
+        <item>酒红</item>
+        <item>砖红</item>
+        <item>橘红</item>
+        <item>珊瑚色</item>
+        <item>玫红</item>
+        <item>粉红</item>
+        <item>浅粉</item>
+        <item>紫红</item>
+        <item>橙色</item>
+        <item>杏色</item>
+        <item>肉粉色</item>
+        <item>金色</item>
+        <item>土黄</item>
+        <item>棕色</item>
+        <item>咖啡色</item>
+        <item>深棕</item>
+        <item>驼色</item>
+        <item>卡其色</item>
+        <item>灰褐</item>
+        <item>米色</item>
+        <item>黄色</item>
+        <item>柠檬黄</item>
+        <item>鹅黄</item>
+        <item>橄榄色</item>
+        <item>黄绿</item>
+        <item>草绿</item>
+        <item>绿色</item>
+        <item>深绿</item>
+        <item>墨绿</item>
+        <item>军绿</item>
+        <item>薄荷绿</item>
+        <item>青绿</item>
+        <item>青色</item>
+        <item>湖蓝</item>
+        <item>天蓝</item>
+        <item>浅蓝</item>
+        <item>蓝色</item>
+        <item>宝蓝</item>
+        <item>深蓝</item>
+        <item>藏青</item>
+        <item>靛蓝</item>
+        <item>紫色</item>
+        <item>深紫</item>
+        <item>淡紫</item>
+    </string-array>
 </resources>

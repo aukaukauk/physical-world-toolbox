@@ -1,35 +1,219 @@
 package dev.toolbox.feature.exposure
 
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.toolbox.R
+import dev.toolbox.core.appViewModel
+import dev.toolbox.core.catalog.Category
+import dev.toolbox.core.catalog.DataSourceId
 import dev.toolbox.core.nav.AppNavigator
+import dev.toolbox.feature.light.LightMath
+import dev.toolbox.ui.color
+import dev.toolbox.ui.components.ControlCard
+import dev.toolbox.ui.components.HeroReading
+import dev.toolbox.ui.components.InfoSheet
+import dev.toolbox.ui.components.InfoSheetRow
+import dev.toolbox.ui.components.InstrumentPanel
+import dev.toolbox.ui.components.NoteBar
+import dev.toolbox.ui.components.OptionGroup
+import dev.toolbox.ui.components.PrimaryActionButton
+import dev.toolbox.ui.components.SecondaryActionButton
+import dev.toolbox.ui.components.StatusChip
+import dev.toolbox.ui.components.StepperRow
+import dev.toolbox.ui.components.ToolActionRow
 import dev.toolbox.ui.components.ToolScaffold
+import dev.toolbox.ui.theme.ToolboxDimens
 import dev.toolbox.ui.theme.ToolboxTheme
 
-/**
- * 页面入口。签名固定，导航图直接调用；做这个工具的人替换函数体和本文件的其余内容。
- * 现在只是占位：标题和一句「开发中」。
- */
+/** 曝光计算入口。签名固定，导航图直接调用。 */
 @Composable
 fun ExposureRoute(nav: AppNavigator) {
+    val vm = appViewModel { ExposureViewModel(it.sources) }
+    val state by vm.state.collectAsStateWithLifecycle()
+    ExposureScreen(
+        state = state,
+        onBack = nav::back,
+        onSelectIso = vm::selectIso,
+        onOpenAperture = vm::openAperture,
+        onCloseAperture = vm::closeAperture,
+        onToggleLock = vm::toggleLock,
+        onRawData = { nav.openDataSource(DataSourceId.LIGHT) },
+    )
+}
+
+/** 曝光计算页面（无状态）。 */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun ExposureScreen(
+    state: ExposureUiState,
+    onBack: () -> Unit,
+    onSelectIso: (Int) -> Unit,
+    onOpenAperture: () -> Unit,
+    onCloseAperture: () -> Unit,
+    onToggleLock: () -> Unit,
+    onRawData: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    var showInfo by rememberSaveable { mutableStateOf(false) }
+    val category = Category.LIGHT_COLOR.color
+    val colors = ToolboxTheme.colors
+    val typography = ToolboxTheme.typography
+    val missing = stringResource(R.string.value_missing)
     ToolScaffold(
         title = stringResource(R.string.tool_exposure),
-        onBack = nav::back,
+        onBack = onBack,
         backContentDescription = stringResource(R.string.action_back),
+        modifier = modifier,
+        onInfo = { showInfo = true },
+        infoContentDescription = stringResource(R.string.exposure_show_info),
+        sectionGap = ToolboxDimens.SectionGapCompact,
+        bottomBar = {
+            ToolActionRow(
+                primary = {
+                    PrimaryActionButton(
+                        text = stringResource(if (state.locked) R.string.exposure_locked else R.string.exposure_lock),
+                        onClick = onToggleLock,
+                        modifier = Modifier.fillMaxWidth(),
+                        active = state.locked,
+                        activeContainerColor = category.container,
+                        activeContentColor = colors.ink,
+                        enabled = state.available && (state.locked || state.lux != null),
+                    )
+                },
+                secondary = { SecondaryActionButton(stringResource(R.string.action_raw_data), onRawData) },
+            )
+        },
+        overlay = {
+            InfoSheet(
+                visible = showInfo,
+                onDismiss = { showInfo = false },
+                accentColor = category.container,
+                title = stringResource(R.string.exposure_info_title),
+                closeContentDescription = stringResource(R.string.exposure_close_info),
+                rows = listOf(
+                    InfoSheetRow(stringResource(R.string.ui_info_measures), stringResource(R.string.exposure_info_what)),
+                    InfoSheetRow(stringResource(R.string.ui_info_range), stringResource(R.string.exposure_info_range)),
+                    InfoSheetRow(stringResource(R.string.ui_info_error), stringResource(R.string.exposure_info_error)),
+                    InfoSheetRow(stringResource(R.string.ui_info_failure), stringResource(R.string.exposure_info_failure)),
+                ),
+            )
+        },
     ) {
-        Text(
-            text = stringResource(R.string.exposure_placeholder),
-            style = ToolboxTheme.typography.bodyStrong,
-            color = ToolboxTheme.colors.ink,
-        )
+        InstrumentPanel(containerColor = category.container, verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            FlowRow(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.Start),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+                itemVerticalAlignment = Alignment.CenterVertically,
+            ) {
+                StatusChip(stringResource(R.string.exposure_chip, state.iso, state.apertureLabel))
+                if (state.available) {
+                    Text(
+                        stringResource(R.string.exposure_screen_hint),
+                        style = typography.sectionLabel,
+                        color = category.onContainerSecondary,
+                    )
+                }
+            }
+            if (!state.available) {
+                Text(stringResource(R.string.exposure_no_sensor), style = typography.bodyStrong, color = colors.ink)
+                return@InstrumentPanel
+            }
+            val shutter = state.shutter
+            val shutterText = shutter?.label ?: missing
+            val description = stringResource(R.string.exposure_reading_description, shutterText)
+            HeroReading(
+                value = shutterText,
+                unit = stringResource(R.string.exposure_unit_seconds),
+                style = typography.readingPanelCompact,
+                modifier = Modifier.semantics(mergeDescendants = true) { contentDescription = description },
+            )
+            val lux = state.lux
+            val ev = state.ev100
+            Text(
+                text = if (lux == null || ev == null) {
+                    stringResource(R.string.exposure_waiting)
+                } else {
+                    stringResource(R.string.exposure_line, LightMath.formatEv(ev), LightMath.formatLux(lux))
+                },
+                style = typography.bodyStrong,
+                color = category.onContainerSecondary,
+            )
+            val warning = when {
+                ev != null && !ExposureMath.evInRange(ev) -> R.string.exposure_ev_out_of_range
+                shutter?.range == ShutterRange.TOO_DARK -> R.string.exposure_too_dark
+                shutter?.range == ShutterRange.TOO_BRIGHT -> R.string.exposure_too_bright
+                else -> null
+            }
+            if (warning != null) {
+                Text(stringResource(warning), style = typography.label, color = category.onContainerSecondary)
+            }
+        }
+        if (!state.available) return@ToolScaffold
+        ControlCard(title = stringResource(R.string.exposure_iso)) {
+            OptionGroup(
+                labels = ExposureMath.ISO_OPTIONS.map(Int::toString),
+                selectedIndex = state.isoIndex,
+                onSelect = onSelectIso,
+            )
+        }
+        ControlCard {
+            StepperRow(
+                value = state.apertureLabel,
+                caption = stringResource(R.string.exposure_aperture_caption),
+                onDecrement = onOpenAperture,
+                onIncrement = onCloseAperture,
+                canDecrement = state.canOpenAperture,
+                canIncrement = state.canCloseAperture,
+                decrementContentDescription = stringResource(R.string.exposure_aperture_open),
+                incrementContentDescription = stringResource(R.string.exposure_aperture_close),
+            )
+        }
+        NoteBar(text = stringResource(R.string.exposure_reference), label = stringResource(R.string.ui_note_reference))
     }
 }
 
-@Preview(widthDp = 390, heightDp = 844)
+// ── 预览 ──
+
 @Composable
-private fun ExposurePreview() {
-    ToolboxTheme(reducedMotion = true) { ExposureRoute(AppNavigator.Noop) }
+private fun ExposurePreviewFrame(state: ExposureUiState) {
+    ToolboxTheme(reducedMotion = true) {
+        ExposureScreen(state, onBack = {}, onSelectIso = {}, onOpenAperture = {}, onCloseAperture = {}, onToggleLock = {}, onRawData = {})
+    }
 }
+
+@Preview(name = "室内", widthDp = 390, heightDp = 844)
+@Composable
+private fun ExposureIndoorPreview() = ExposurePreviewFrame(ExposureUiState(lux = 318f))
+
+@Preview(name = "已锁定 · ISO 400 · 360 dp 大字", widthDp = 360, heightDp = 740, fontScale = 1.3f)
+@Composable
+private fun ExposureLockedPreview() = ExposurePreviewFrame(ExposureUiState(lux = 52f, locked = true, isoIndex = 2, apertureIndex = 9))
+
+@Preview(name = "太亮", widthDp = 390, heightDp = 844)
+@Composable
+private fun ExposureBrightPreview() = ExposurePreviewFrame(ExposureUiState(lux = 120_000f, apertureIndex = 0, isoIndex = 3))
+
+@Preview(name = "等待读数", widthDp = 390, heightDp = 844)
+@Composable
+private fun ExposureWaitingPreview() = ExposurePreviewFrame(ExposureUiState())
+
+@Preview(name = "没有光线传感器", widthDp = 390, heightDp = 844)
+@Composable
+private fun ExposureNoSensorPreview() = ExposurePreviewFrame(ExposureUiState(available = false))

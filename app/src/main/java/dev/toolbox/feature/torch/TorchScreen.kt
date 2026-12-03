@@ -1,35 +1,361 @@
 package dev.toolbox.feature.torch
 
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.input.InputTransformation
+import androidx.compose.foundation.text.input.TextFieldBuffer
+import androidx.compose.foundation.text.input.TextFieldLineLimits
+import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.res.stringArrayResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.toolbox.R
+import dev.toolbox.core.appViewModel
+import dev.toolbox.core.camera.TorchFailure
+import dev.toolbox.core.catalog.Category
 import dev.toolbox.core.nav.AppNavigator
+import dev.toolbox.ui.color
+import dev.toolbox.ui.components.ChipTone
+import dev.toolbox.ui.components.ControlCard
+import dev.toolbox.ui.components.HeroReading
+import dev.toolbox.ui.components.InfoSheet
+import dev.toolbox.ui.components.InfoSheetRow
+import dev.toolbox.ui.components.InstrumentPanel
+import dev.toolbox.ui.components.NoteBar
+import dev.toolbox.ui.components.OptionGroup
+import dev.toolbox.ui.components.PrimaryActionButton
+import dev.toolbox.ui.components.StatusChip
+import dev.toolbox.ui.components.StepperRow
+import dev.toolbox.ui.components.ToolActionRow
 import dev.toolbox.ui.components.ToolScaffold
+import dev.toolbox.ui.theme.ToolboxDimens
 import dev.toolbox.ui.theme.ToolboxTheme
 
-/**
- * 页面入口。签名固定，导航图直接调用；做这个工具的人替换函数体和本文件的其余内容。
- * 现在只是占位：标题和一句「开发中」。
- */
+/** 手电入口。签名固定，导航图直接调用。 */
 @Composable
 fun TorchRoute(nav: AppNavigator) {
+    val context = LocalContext.current
+    val vm = appViewModel { TorchViewModel(context) }
+    val state by vm.state.collectAsStateWithLifecycle()
+
+    // 退到后台、锁屏、离开页面：立即关灯
+    val lifecycleOwner = LocalLifecycleOwner.current
+    DisposableEffect(lifecycleOwner, vm) {
+        val observer = LifecycleEventObserver { _, event -> if (event == Lifecycle.Event.ON_STOP) vm.stopAll() }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose {
+            lifecycleOwner.lifecycle.removeObserver(observer)
+            vm.stopAll()
+        }
+    }
+
+    TorchScreen(
+        state = state,
+        onBack = nav::back,
+        onToggle = vm::toggle,
+        onSelectMode = vm::selectMode,
+        onMorseText = vm::setMorseText,
+        onSelectSpeed = vm::selectSpeed,
+        onStepLevel = vm::stepLevel,
+    )
+}
+
+/** 手电页面（无状态）。没有设计稿，沿用测光表、频闪仪的版式：分类色主读数区 + 白色控件卡 + 底部主按钮。 */
+@Composable
+fun TorchScreen(
+    state: TorchUiState,
+    onBack: () -> Unit,
+    onToggle: () -> Unit,
+    onSelectMode: (TorchMode) -> Unit,
+    onMorseText: (String) -> Unit,
+    onSelectSpeed: (Int) -> Unit,
+    onStepLevel: (Int) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    var showInfo by rememberSaveable { mutableStateOf(false) }
+    val category = Category.LIGHT_COLOR.color
+    val colors = ToolboxTheme.colors
+    val typography = ToolboxTheme.typography
     ToolScaffold(
         title = stringResource(R.string.tool_flashlight),
-        onBack = nav::back,
+        onBack = onBack,
         backContentDescription = stringResource(R.string.action_back),
+        modifier = modifier,
+        onInfo = { showInfo = true },
+        infoContentDescription = stringResource(R.string.torch_show_info),
+        sectionGap = ToolboxDimens.SectionGapCompact,
+        bottomBar = if (!state.hasFlash) null else {
+            {
+                val steady = state.mode == TorchMode.STEADY
+                ToolActionRow(
+                    primary = {
+                        PrimaryActionButton(
+                            text = stringResource(
+                                when {
+                                    steady && state.active -> R.string.torch_turn_off
+                                    steady -> R.string.torch_turn_on
+                                    state.active -> R.string.torch_stop_sending
+                                    else -> R.string.torch_start_sending
+                                },
+                            ),
+                            onClick = onToggle,
+                            modifier = Modifier.fillMaxWidth(),
+                            active = state.active,
+                            activeContainerColor = category.container,
+                            activeContentColor = colors.ink,
+                            enabled = state.active || state.canStart,
+                        )
+                    },
+                )
+            }
+        },
+        overlay = {
+            InfoSheet(
+                visible = showInfo,
+                onDismiss = { showInfo = false },
+                accentColor = category.container,
+                title = stringResource(R.string.torch_info_title),
+                closeContentDescription = stringResource(R.string.torch_close_info),
+                rows = listOf(
+                    InfoSheetRow(stringResource(R.string.ui_info_does), stringResource(R.string.torch_info_does)),
+                    InfoSheetRow(stringResource(R.string.ui_info_range), stringResource(R.string.torch_info_range)),
+                    InfoSheetRow(stringResource(R.string.ui_info_caution), stringResource(R.string.torch_info_caution)),
+                    InfoSheetRow(stringResource(R.string.ui_info_failure), stringResource(R.string.torch_info_failure)),
+                ),
+            )
+        },
     ) {
-        Text(
-            text = stringResource(R.string.torch_placeholder),
-            style = ToolboxTheme.typography.bodyStrong,
-            color = ToolboxTheme.colors.ink,
+        if (!state.hasFlash) {
+            InstrumentPanel(containerColor = category.container) {
+                Text(stringResource(R.string.torch_no_flash), style = typography.bodyStrong, color = colors.ink)
+            }
+            return@ToolScaffold
+        }
+        val modeNames = stringArrayResource(R.array.torch_modes)
+        InstrumentPanel(containerColor = category.container, verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                if (!state.available) {
+                    StatusChip(stringResource(R.string.torch_unavailable), tone = ChipTone.Alert, modifier = Modifier.weight(1f, fill = false))
+                } else {
+                    StatusChip(modeNames[state.mode.ordinal])
+                }
+                Spacer(Modifier.weight(1f))
+                Lamp(lit = state.lit)
+            }
+            val hero = when (state.mode) {
+                TorchMode.STEADY -> stringResource(if (state.active) R.string.torch_state_on else R.string.torch_state_off)
+                TorchMode.SOS -> "SOS"
+                TorchMode.MORSE -> state.sending?.text ?: state.symbols.firstOrNull { !it.isSpace }?.text ?: stringResource(R.string.value_missing)
+            }
+            val description = when (state.mode) {
+                TorchMode.STEADY -> stringResource(if (state.active) R.string.torch_state_description_on else R.string.torch_state_description_off)
+                else -> hero
+            }
+            HeroReading(
+                value = hero,
+                unit = null,
+                style = typography.readingPanel,
+                modifier = Modifier.semantics(mergeDescendants = true) { contentDescription = description },
+            )
+            Text(
+                text = panelLine(state),
+                style = typography.bodyStrong,
+                color = category.onContainerSecondary,
+            )
+            state.failure?.let { f ->
+                Text(
+                    stringResource(
+                        when (f) {
+                            TorchFailure.IN_USE -> R.string.torch_failed_in_use
+                            TorchFailure.DISABLED -> R.string.torch_failed_disabled
+                            TorchFailure.NO_FLASH, TorchFailure.ERROR -> R.string.torch_failed_error
+                        },
+                    ),
+                    style = typography.label,
+                    color = colors.ink,
+                )
+            }
+        }
+        ControlCard(title = stringResource(R.string.torch_mode_title)) {
+            OptionGroup(
+                labels = modeNames.toList(),
+                selectedIndex = state.mode.ordinal,
+                onSelect = { onSelectMode(TorchMode.entries[it]) },
+            )
+        }
+        if (state.mode == TorchMode.MORSE) {
+            ControlCard(title = stringResource(R.string.torch_morse_title)) {
+                MorseField(text = state.morseText, onText = onMorseText)
+            }
+        }
+        if (state.mode != TorchMode.STEADY) {
+            ControlCard(title = stringResource(R.string.torch_speed_caption)) {
+                OptionGroup(
+                    labels = stringArrayResource(R.array.torch_speeds).toList(),
+                    selectedIndex = state.speedIndex,
+                    onSelect = onSelectSpeed,
+                )
+            }
+        }
+        if (state.supportsLevels) {
+            ControlCard(title = stringResource(R.string.torch_level_title)) {
+                StepperRow(
+                    value = state.level.toString(),
+                    caption = stringResource(R.string.torch_level_caption, state.maxLevel),
+                    onDecrement = { onStepLevel(-1) },
+                    onIncrement = { onStepLevel(1) },
+                    canDecrement = state.level > 1,
+                    canIncrement = state.level < state.maxLevel,
+                    decrementContentDescription = stringResource(R.string.torch_level_down),
+                    incrementContentDescription = stringResource(R.string.torch_level_up),
+                )
+            }
+        }
+        NoteBar(text = stringResource(R.string.torch_usage), label = stringResource(R.string.ui_note_caution))
+    }
+}
+
+@Composable
+private fun panelLine(state: TorchUiState): String = when (state.mode) {
+    TorchMode.STEADY ->
+        if (state.supportsLevels) stringResource(R.string.torch_level_line, state.level, state.maxLevel) else stringResource(R.string.torch_no_levels)
+    TorchMode.SOS -> stringResource(R.string.torch_sos_line)
+    TorchMode.MORSE -> {
+        val symbols = state.symbols
+        val sending = state.sending
+        when {
+            symbols.none { !it.isSpace } -> stringResource(R.string.torch_morse_empty)
+            sending != null -> stringResource(R.string.torch_sending_line, Morse.display(sending.code), state.sendingIndex + 1, symbols.size)
+            else -> stringResource(R.string.torch_ready_line)
+        }
+    }
+}
+
+/** 右上角的灯：亮着是白色，灭着是浅浅的深色圆。跟随系统报告的实际状态。 */
+@Composable
+private fun Lamp(lit: Boolean) {
+    val colors = ToolboxTheme.colors
+    val description = stringResource(if (lit) R.string.torch_lamp_on else R.string.torch_lamp_off)
+    Canvas(
+        Modifier
+            .size(28.dp)
+            .semantics { contentDescription = description },
+    ) {
+        drawCircle(if (lit) colors.onInk else colors.ink.copy(alpha = 0.18f))
+    }
+}
+
+/** 摩尔斯码内容输入：自动转大写，只收支持的字符。 */
+@Composable
+private fun MorseField(text: String, onText: (String) -> Unit) {
+    val colors = ToolboxTheme.colors
+    val field = rememberTextFieldState(text)
+    val update by rememberUpdatedState(onText)
+    val focus = LocalFocusManager.current
+    val description = stringResource(R.string.torch_morse_field)
+    LaunchedEffect(field) {
+        snapshotFlow { field.text.toString() }.collect { update(it) }
+    }
+    Box(
+        Modifier
+            .fillMaxWidth()
+            .clip(ToolboxTheme.shapes.card)
+            .background(colors.track)
+            .padding(horizontal = 16.dp, vertical = 14.dp),
+    ) {
+        if (field.text.isEmpty()) {
+            Text(stringResource(R.string.torch_morse_hint), style = ToolboxTheme.typography.cardTitle, color = colors.inkSecondary)
+        }
+        BasicTextField(
+            state = field,
+            inputTransformation = MorseInputTransformation,
+            textStyle = ToolboxTheme.typography.cardTitle.copy(color = colors.ink),
+            lineLimits = TextFieldLineLimits.SingleLine,
+            cursorBrush = SolidColor(colors.ink),
+            keyboardOptions = KeyboardOptions(
+                capitalization = KeyboardCapitalization.Characters,
+                autoCorrectEnabled = false,
+                keyboardType = KeyboardType.Ascii,
+                imeAction = ImeAction.Done,
+            ),
+            onKeyboardAction = { focus.clearFocus() },
+            modifier = Modifier
+                .fillMaxWidth()
+                .semantics { contentDescription = description },
         )
     }
 }
 
-@Preview(widthDp = 390, heightDp = 844)
-@Composable
-private fun TorchPreview() {
-    ToolboxTheme(reducedMotion = true) { TorchRoute(AppNavigator.Noop) }
+private object MorseInputTransformation : InputTransformation {
+    override fun TextFieldBuffer.transformInput() {
+        val original = toString()
+        val clean = Morse.sanitize(original)
+        if (clean != original) replace(0, length, clean)
+    }
 }
+
+// ── 预览 ──
+
+@Composable
+private fun TorchPreviewFrame(state: TorchUiState) {
+    ToolboxTheme(reducedMotion = true) {
+        TorchScreen(state, onBack = {}, onToggle = {}, onSelectMode = {}, onMorseText = {}, onSelectSpeed = {}, onStepLevel = {})
+    }
+}
+
+@Preview(name = "常亮 · 已打开 · 多档亮度", widthDp = 390, heightDp = 844)
+@Composable
+private fun TorchOnPreview() = TorchPreviewFrame(TorchUiState(maxLevel = 5, level = 3, lit = true, active = true))
+
+@Preview(name = "常亮 · 不能调亮度", widthDp = 390, heightDp = 844)
+@Composable
+private fun TorchOffPreview() = TorchPreviewFrame(TorchUiState())
+
+@Preview(name = "摩尔斯码发送中 · 360 dp 大字", widthDp = 360, heightDp = 740, fontScale = 1.3f)
+@Composable
+private fun TorchMorsePreview() = TorchPreviewFrame(
+    TorchUiState(mode = TorchMode.MORSE, morseText = "HELLO", active = true, lit = true, sendingIndex = 1),
+)
+
+@Preview(name = "相机被占用", widthDp = 390, heightDp = 844)
+@Composable
+private fun TorchBusyPreview() = TorchPreviewFrame(TorchUiState(mode = TorchMode.SOS, available = false, failure = TorchFailure.IN_USE))
+
+@Preview(name = "没有闪光灯", widthDp = 390, heightDp = 844)
+@Composable
+private fun TorchNoFlashPreview() = TorchPreviewFrame(TorchUiState(hasFlash = false))
