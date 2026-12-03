@@ -1,150 +1,446 @@
 package dev.toolbox.feature.compass
 
-import androidx.compose.material3.Button
-import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.OutlinedButton
+import androidx.compose.animation.core.Animatable
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.drawscope.rotate
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.stringArrayResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.drawText
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.tooling.preview.Preview
-import androidx.lifecycle.ViewModel
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import androidx.lifecycle.viewModelScope
 import dev.toolbox.R
 import dev.toolbox.core.appViewModel
-import dev.toolbox.core.catalog.DataSourceId
+import dev.toolbox.core.catalog.Category
 import dev.toolbox.core.catalog.ToolId
+import dev.toolbox.core.measure.AngleMath
+import dev.toolbox.core.measure.HeadingMath
 import dev.toolbox.core.nav.AppNavigator
+import dev.toolbox.feature.level.EqualHeightCardRow
 import dev.toolbox.core.permission.AppPermission
-import dev.toolbox.core.permission.PermissionPrompt
-import dev.toolbox.core.permission.PermissionStatus
-import dev.toolbox.core.permission.PermissionUiState
+import dev.toolbox.core.permission.PermissionGate
 import dev.toolbox.core.permission.rememberPermissionGate
-import dev.toolbox.core.source.DataSources
-import dev.toolbox.core.source.location.LocationFix
-import dev.toolbox.core.stateInScreen
-import dev.toolbox.feature.stub.RawSensorBlock
-import dev.toolbox.feature.stub.RawSensorUi
-import dev.toolbox.feature.stub.StubScaffold
-import dev.toolbox.feature.stub.toRawUi
-import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.combine
-import kotlinx.coroutines.flow.emptyFlow
+import dev.toolbox.core.source.SensorAccuracy
+import dev.toolbox.ui.color
+import dev.toolbox.ui.components.ChipTone
+import dev.toolbox.ui.components.InfoSheet
+import dev.toolbox.ui.components.InfoSheetRow
+import dev.toolbox.ui.components.InstrumentStage
+import dev.toolbox.ui.components.NumericText
+import dev.toolbox.ui.components.PrimaryActionButton
+import dev.toolbox.ui.components.ReadingCard
+
+import dev.toolbox.ui.components.SecondaryActionButton
+import dev.toolbox.ui.components.SegmentedToggle
+import dev.toolbox.ui.components.StatusChip
+import dev.toolbox.ui.components.ToolActionRow
+import dev.toolbox.ui.components.ToolScaffold
+import dev.toolbox.ui.theme.ToolboxTheme
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.filter
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
-import kotlinx.coroutines.flow.onStart
-import kotlinx.coroutines.flow.update
-import kotlinx.coroutines.launch
-
-// 占位实现：旋转向量和磁力计的原始读数；「真北」演示按需申请大致位置并拿一次位置。
-// 正式实现替换本文件，入口签名不变。
-
-data class CompassUiState(
-    val rotation: RawSensorUi? = null,
-    val magnetic: RawSensorUi? = null,
-    /** 用户点过「真北」。 */
-    val trueNorthRequested: Boolean = false,
-    val locating: Boolean = false,
-    val location: LocationFix? = null,
-)
-
-class CompassViewModel(private val sources: DataSources) : ViewModel() {
-    private val local = MutableStateFlow(CompassUiState())
-
-    private fun raw(id: DataSourceId) =
-        (sources.sensor(id)?.readings ?: emptyFlow()).map<_, RawSensorUi?> { it.toRawUi(id) }.onStart { emit(null) }
-
-    val state: StateFlow<CompassUiState> =
-        combine(raw(DataSourceId.ROTATION_VECTOR), raw(DataSourceId.MAGNETIC_FIELD), local) { r, m, l ->
-            l.copy(rotation = r, magnetic = m)
-        }.stateInScreen(viewModelScope, CompassUiState())
-
-    fun requestTrueNorth() = local.update { it.copy(trueNorthRequested = true) }
-
-    /** 权限到位后调用：拿一次大致位置。 */
-    fun onLocationPermissionReady() {
-        if (local.value.location != null || local.value.locating) return
-        local.update { it.copy(locating = true) }
-        viewModelScope.launch {
-            val fix = sources.location.currentApproximate()
-            local.update { it.copy(locating = false, location = fix) }
-        }
-    }
-}
+import kotlinx.coroutines.flow.merge
+import kotlinx.coroutines.withTimeoutOrNull
 
 /** 指南针入口。签名固定，导航图直接调用。 */
 @Composable
 fun CompassRoute(nav: AppNavigator) {
     val vm = appViewModel { CompassViewModel(it.sources) }
     val state by vm.state.collectAsStateWithLifecycle()
+    // 表盘每条读数都转：只传 State，在绘制阶段读
+    val dial = vm.dialHeading.collectAsStateWithLifecycle()
+
+    // 定位权限只在点「真北」时才申请，进入页面不申请
     val gate = rememberPermissionGate(AppPermission.LOCATION_APPROXIMATE)
-    LaunchedEffect(state.trueNorthRequested, gate.state.isReady) {
-        if (state.trueNorthRequested && gate.state.isReady) vm.onLocationPermissionReady()
+    var awaitingPermission by remember { mutableStateOf(false) }
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    LaunchedEffect(awaitingPermission) {
+        if (!awaitingPermission) return@LaunchedEffect
+        if (awaitPermissionOutcome(gate, lifecycle)) vm.useTrueNorth() else vm.onTrueNorthDeclined(gate.state)
+        awaitingPermission = false
     }
+
     CompassScreen(
         state = state,
-        permission = gate.state,
-        onTrueNorth = {
-            vm.requestTrueNorth()
-            if (!gate.state.isReady) gate.performNextAction()
-        },
-        onPermissionAction = gate::performNextAction,
+        dialHeading = { dial.value },
         onBack = nav::back,
-        onRawData = { nav.openDataSource(DataSourceId.MAGNETIC_FIELD) },
+        onSelectNorth = { index ->
+            when {
+                index == 0 -> vm.useMagneticNorth()
+                gate.state.isReady -> vm.useTrueNorth()
+                !awaitingPermission -> {
+                    awaitingPermission = true
+                    gate.performNextAction()
+                }
+            }
+        },
+        onToggleHold = vm::toggleHold,
         onSkyView = { nav.openTool(ToolId.SKY_VIEW) },
     )
 }
 
-@Composable
-fun CompassScreen(
-    state: CompassUiState,
-    permission: PermissionUiState,
-    onTrueNorth: () -> Unit,
-    onPermissionAction: () -> Unit,
-    onBack: () -> Unit,
-    onRawData: () -> Unit,
-    onSkyView: () -> Unit,
-) {
-    StubScaffold(title = stringResource(R.string.tool_compass), onBack = onBack) {
-        RawSensorBlock(state.rotation, DataSourceId.ROTATION_VECTOR)
-        RawSensorBlock(state.magnetic, DataSourceId.MAGNETIC_FIELD)
-        HorizontalDivider()
-        if (state.trueNorthRequested && !permission.isReady) {
-            PermissionPrompt(permission, stringResource(R.string.compass_location_rationale), onPermissionAction)
-        } else if (state.trueNorthRequested) {
-            val loc = state.location
-            Text(
-                when {
-                    state.locating -> stringResource(R.string.compass_locating)
-                    loc == null -> stringResource(R.string.compass_no_location)
-                    else -> stringResource(
-                        R.string.compass_location,
-                        "%.4f".format(loc.latitude),
-                        "%.4f".format(loc.longitude),
-                        loc.provider,
-                    )
-                },
-            )
-        } else {
-            Button(onClick = onTrueNorth) { Text(stringResource(R.string.compass_true_north)) }
+/**
+ * 等「申请定位权限 / 去设置 / 去打开定位」这一步有结果：返回最终是否可以用定位。
+ *
+ * 系统对话框和设置页都会让页面离开前台再回来，回来时权限闸门已重新检查过状态。
+ * 系统不弹对话框就直接拒绝（永久拒绝）时页面不会离开前台，等一小会儿后按当时的状态算。
+ */
+private suspend fun awaitPermissionOutcome(gate: PermissionGate, lifecycle: Lifecycle): Boolean {
+    val ready = snapshotFlow { gate.state.isReady }
+    val firstEvent = withTimeoutOrNull(1_500) {
+        merge(
+            ready.filter { it }.map { Outcome.READY },
+            lifecycle.currentStateFlow.filter { !it.isAtLeast(Lifecycle.State.RESUMED) }.map { Outcome.LEFT },
+        ).first()
+    }
+    return when (firstEvent) {
+        Outcome.READY -> true
+        null -> gate.state.isReady
+        Outcome.LEFT -> {
+            lifecycle.currentStateFlow.first { it.isAtLeast(Lifecycle.State.RESUMED) }
+            withTimeoutOrNull(500) { ready.first { it } } ?: false
         }
-        OutlinedButton(onClick = onRawData) { Text(stringResource(R.string.action_raw_data)) }
-        OutlinedButton(onClick = onSkyView) { Text(stringResource(R.string.tool_sky_view)) }
     }
 }
 
-@Preview(showBackground = true)
+private enum class Outcome { READY, LEFT }
+
+/**
+ * 指南针页面，只收状态。
+ *
+ * @param dialHeading 表盘角度（显示的方向角），每帧可能都不同；只在绘制阶段调用。
+ * @param onSelectNorth 0 = 磁北，1 = 真北。
+ */
 @Composable
-private fun CompassPreview() {
-    CompassScreen(
-        state = CompassUiState(trueNorthRequested = true),
-        permission = PermissionUiState(AppPermission.LOCATION_APPROXIMATE, PermissionStatus.Denied),
-        onTrueNorth = {},
-        onPermissionAction = {},
-        onBack = {},
-        onRawData = {},
-        onSkyView = {},
+fun CompassScreen(
+    state: CompassUiState,
+    dialHeading: () -> Float?,
+    onBack: () -> Unit,
+    onSelectNorth: (Int) -> Unit,
+    onToggleHold: () -> Unit,
+    onSkyView: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    var showInfo by rememberSaveable { mutableStateOf(false) }
+    val category = Category.POSITION.color
+    val colors = ToolboxTheme.colors
+    val missing = stringResource(R.string.value_missing)
+    ToolScaffold(
+        title = stringResource(R.string.tool_compass),
+        onBack = onBack,
+        backContentDescription = stringResource(R.string.compass_back),
+        modifier = modifier,
+        onInfo = { showInfo = true },
+        infoContentDescription = stringResource(R.string.compass_show_info),
+        bottomBar = {
+            ToolActionRow(
+                primary = {
+                    PrimaryActionButton(
+                        text = stringResource(if (state.held) R.string.compass_held else R.string.compass_hold),
+                        onClick = onToggleHold,
+                        active = state.held,
+                        activeContainerColor = category.container,
+                        activeContentColor = colors.ink,
+                        enabled = state.available,
+                    )
+                },
+                secondary = { SecondaryActionButton(stringResource(R.string.tool_sky_view), onSkyView) },
+            )
+        },
+        overlay = {
+            InfoSheet(
+                visible = showInfo,
+                onDismiss = { showInfo = false },
+                accentColor = category.container,
+                title = stringResource(R.string.compass_info_title),
+                closeContentDescription = stringResource(R.string.compass_close_info),
+                rows = compassInfoRows(state.magRangeMicroTesla),
+            )
+        },
+    ) {
+        if (!state.available) {
+            NoteCard(
+                label = null,
+                text = stringResource(
+                    if (!state.magnetometerPresent) R.string.compass_no_sensor else R.string.compass_no_orientation_sensor,
+                ),
+            )
+            return@ToolScaffold
+        }
+        CompassStage(heading = state.heading, dialHeading = dialHeading)
+        if (state.interference) {
+            StatusChip(stringResource(R.string.compass_interference), tone = ChipTone.Alert)
+        }
+        SegmentedToggle(
+            labels = listOf(stringResource(R.string.compass_magnetic_north), stringResource(R.string.compass_true_north)),
+            selectedIndex = if (state.trueNorthSelected) 1 else 0,
+            onSelect = onSelectNorth,
+        )
+        state.notice?.let { notice ->
+            Text(
+                text = stringResource(noticeText(notice)),
+                style = ToolboxTheme.typography.note,
+                color = colors.inkSecondary,
+                modifier = Modifier.padding(horizontal = 4.dp),
+            )
+        }
+        EqualHeightCardRow {
+            ReadingCard(
+                label = stringResource(R.string.compass_field),
+                value = state.fieldMicroTesla?.let(CompassMath::formatField) ?: missing,
+                dark = true,
+            )
+            state.declination?.let {
+                ReadingCard(stringResource(R.string.compass_declination), CompassMath.formatDeclination(it))
+            }
+            ReadingCard(
+                label = stringResource(R.string.compass_calibration),
+                value = state.accuracy?.let { stringResource(calibrationText(it)) } ?: missing,
+                numeric = false,
+            )
+        }
+        val source = stringResource(
+            if (state.headingSource == HeadingSource.ROTATION_VECTOR) {
+                R.string.compass_source_rotation_vector
+            } else {
+                R.string.compass_source_fallback
+            },
+        )
+        val extra = buildString {
+            state.declination?.let { append(stringResource(R.string.compass_source_true_north, CompassMath.formatDeclination(it))) }
+            if (state.needsCalibration) append(stringResource(R.string.compass_source_calibrate))
+        }
+        NoteCard(label = stringResource(R.string.compass_source_label), text = source + extra)
+    }
+}
+
+/**
+ * 正方形仪表区：表盘在固定的指针下面转（读数跟随，90 ms 匀速，跨 0° / 360° 走近路），
+ * 中间是方向角和八方位名称（按文字刷新频率更新）。
+ */
+@Composable
+private fun CompassStage(heading: Float?, dialHeading: () -> Float?) {
+    val category = Category.POSITION.color
+    val colors = ToolboxTheme.colors
+    val typography = ToolboxTheme.typography
+    val motion = ToolboxTheme.motion
+    val directions = stringArrayResource(R.array.compass_directions)
+
+    // 表盘角度用展开后的连续值做动画目标：359° → 1° 只转 2°
+    val angle = remember { Animatable(0f) }
+    var hasAngle by remember { mutableStateOf(false) }
+    val spec = remember(motion) { motion.readingFollow<Float>() }
+    LaunchedEffect(spec) {
+        snapshotFlow { dialHeading() }.collectLatest { h ->
+            if (h == null) return@collectLatest
+            if (!hasAngle) {
+                angle.snapTo(AngleMath.normalize(h))
+                hasAngle = true
+            } else {
+                angle.animateTo(AngleMath.unwrap(angle.targetValue, h), spec)
+            }
+        }
+    }
+
+    val measurer = rememberTextMeasurer()
+    val density = LocalDensity.current
+    // 表盘上的「北 东 南 西」是图形的一部分，跟着表盘转；字号按表盘缩放，不随系统字体变
+    val labelBase = TextStyle(fontWeight = FontWeight.ExtraBold, color = colors.ink)
+    val dirName = heading?.let { directions[HeadingMath.octant(it)] }
+    val description = if (dirName != null) stringResource(R.string.compass_dial_description, dirName) else ""
+
+    InstrumentStage(containerColor = category.container) {
+        Canvas(
+            Modifier
+                .fillMaxSize()
+                .clearAndSetSemantics { },
+        ) {
+            val s = size.minDimension / 350f
+            val c = center
+            // 固定指针：宽 24、高 26 的倒三角，贴着仪表区顶边
+            val pointer = Path().apply {
+                moveTo(c.x - 12f * s, 0f)
+                lineTo(c.x + 12f * s, 0f)
+                lineTo(c.x, 26f * s)
+                close()
+            }
+            rotate(degrees = -angle.value, pivot = c) {
+                // 72 道刻度：每 5°，每 30° 一道长的，四个正方位最长
+                for (i in 0 until 72) {
+                    val h = when {
+                        i % 18 == 0 -> 24f
+                        i % 6 == 0 -> 16f
+                        else -> 9f
+                    }
+                    val alpha = if (i % 6 == 0) 1f else 0.4f
+                    rotate(degrees = i * 5f, pivot = c) {
+                        drawRoundRect(
+                            color = colors.ink.copy(alpha = alpha),
+                            topLeft = Offset(c.x - 1.5f * s, c.y - 158f * s),
+                            size = Size(3f * s, h * s),
+                            cornerRadius = CornerRadius(2f * s),
+                        )
+                    }
+                }
+                // 四个方位字：北 30、其余 20；字的上沿离中心 128 / 124
+                for (k in 0 until 4) {
+                    val big = k == 0
+                    val fontPx = (if (big) 30f else 20f) * s
+                    val style = labelBase.copy(fontSize = with(density) { fontPx.toSp() })
+                    val layout = measurer.measure(directions[k * 2], style)
+                    val top = c.y - (if (big) 128f else 124f) * s
+                    rotate(degrees = k * 90f, pivot = c) {
+                        drawText(
+                            layout,
+                            topLeft = Offset(c.x - layout.size.width / 2f, top + (fontPx - layout.size.height) / 2f),
+                        )
+                    }
+                }
+            }
+            drawPath(pointer, colors.ink)
+        }
+        Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(2.dp),
+            modifier = Modifier.semantics(mergeDescendants = true) { if (description.isNotEmpty()) contentDescription = description },
+        ) {
+            NumericText(
+                text = heading?.let(CompassMath::formatHeading) ?: stringResource(R.string.value_missing),
+                style = typography.readingDial,
+                color = colors.ink,
+            )
+            Text(
+                text = dirName ?: stringResource(R.string.compass_no_heading),
+                style = if (dirName != null) typography.cardTitle else typography.label,
+                color = category.onContainerSecondary,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.padding(horizontal = 72.dp),
+            )
+        }
+    }
+}
+
+/** 白色说明卡片：「数据源」加粗在前，后面是说明。 */
+@Composable
+private fun NoteCard(label: String?, text: String) {
+    val colors = ToolboxTheme.colors
+    val annotated = buildAnnotatedString {
+        if (label != null) {
+            withStyle(SpanStyle(fontWeight = FontWeight.ExtraBold, color = colors.ink)) { append(label) }
+            append(' ')
+        }
+        append(text)
+    }
+    Text(
+        text = annotated,
+        style = ToolboxTheme.typography.note,
+        color = colors.inkSecondary,
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(ToolboxTheme.shapes.card)
+            .background(colors.card)
+            .padding(horizontal = 16.dp, vertical = 14.dp),
     )
 }
+
+private fun noticeText(notice: CompassNotice): Int = when (notice) {
+    CompassNotice.LOCATING -> R.string.compass_notice_locating
+    CompassNotice.NO_LOCATION -> R.string.compass_notice_no_location
+    CompassNotice.PERMISSION_DENIED -> R.string.compass_notice_denied
+    CompassNotice.PERMISSION_PERMANENTLY_DENIED -> R.string.compass_notice_permanently_denied
+    CompassNotice.LOCATION_OFF -> R.string.compass_notice_location_off
+}
+
+private fun calibrationText(accuracy: SensorAccuracy): Int = when (accuracy) {
+    SensorAccuracy.HIGH -> R.string.compass_calibration_high
+    SensorAccuracy.MEDIUM -> R.string.compass_calibration_medium
+    SensorAccuracy.LOW -> R.string.compass_calibration_low
+    SensorAccuracy.UNRELIABLE, SensorAccuracy.NO_CONTACT -> R.string.compass_calibration_unreliable
+}
+
+@Composable
+private fun compassInfoRows(rangeMicroTesla: Float?): List<InfoSheetRow> {
+    val range = if (rangeMicroTesla != null) {
+        stringResource(R.string.compass_info_range_value, Math.round(rangeMicroTesla).toString())
+    } else {
+        stringResource(R.string.compass_info_range_unknown)
+    }
+    return listOf(
+        InfoSheetRow(stringResource(R.string.compass_info_what_label), stringResource(R.string.compass_info_what)),
+        InfoSheetRow(stringResource(R.string.compass_info_range_label), stringResource(R.string.compass_info_range, range)),
+        InfoSheetRow(stringResource(R.string.compass_info_error_label), stringResource(R.string.compass_info_error)),
+        InfoSheetRow(stringResource(R.string.compass_info_failure_label), stringResource(R.string.compass_info_failure)),
+    )
+}
+
+// ── 预览 ──
+
+@Composable
+private fun CompassPreviewFrame(state: CompassUiState) {
+    ToolboxTheme(reducedMotion = true) {
+        CompassScreen(state, dialHeading = { state.heading }, onBack = {}, onSelectNorth = {}, onToggleHold = {}, onSkyView = {})
+    }
+}
+
+private val sample = CompassUiState(heading = 247f, fieldMicroTesla = 47.3f, accuracy = SensorAccuracy.HIGH, magRangeMicroTesla = 4912f)
+
+@Preview(name = "磁北", widthDp = 390, heightDp = 844)
+@Composable
+private fun CompassMagneticPreview() = CompassPreviewFrame(sample)
+
+@Preview(name = "真北 · 已锁定", widthDp = 390, heightDp = 844)
+@Composable
+private fun CompassTrueNorthPreview() =
+    CompassPreviewFrame(sample.copy(heading = 241.2f, trueNorthSelected = true, declination = -5.8f, held = true))
+
+@Preview(name = "磁干扰 · 拒绝定位 · 360 dp", widthDp = 360, heightDp = 900)
+@Composable
+private fun CompassInterferencePreview() = CompassPreviewFrame(
+    sample.copy(
+        heading = 3f,
+        fieldMicroTesla = 182.4f,
+        accuracy = SensorAccuracy.LOW,
+        notice = CompassNotice.PERMISSION_DENIED,
+        headingSource = HeadingSource.ACCEL_MAGNETOMETER,
+    ),
+)
+
+@Preview(name = "没有磁力计", widthDp = 390, heightDp = 844)
+@Composable
+private fun CompassNoSensorPreview() = CompassPreviewFrame(CompassUiState(magnetometerPresent = false, headingSource = HeadingSource.NONE))
