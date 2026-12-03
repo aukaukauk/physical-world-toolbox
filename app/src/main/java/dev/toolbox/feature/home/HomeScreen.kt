@@ -9,15 +9,18 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.calculateEndPadding
 import androidx.compose.foundation.layout.calculateStartPadding
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
@@ -149,11 +152,13 @@ fun HomeScreen(
         }
     }
 
+    // 顶部状态栏那一条不放内容（列表在它下面裁掉，滚动时不压住时间和电量）；
+    // 底部和两侧放进列表的内边距，列表可以滚到浮动导航栏和手势条后面
     val insets = WindowInsets.safeDrawing.asPaddingValues()
     val direction = LocalLayoutDirection.current
     val padding = PaddingValues(
         start = insets.calculateStartPadding(direction) + ToolboxDimens.ScreenPadding,
-        top = insets.calculateTopPadding() + TopPadding,
+        top = TopPadding,
         end = insets.calculateEndPadding(direction) + ToolboxDimens.ScreenPadding,
         bottom = insets.calculateBottomPadding() + ToolboxDimens.ScreenPadding + ToolboxDimens.BottomNavClearance,
     )
@@ -166,7 +171,9 @@ fun HomeScreen(
     ) {
         LazyColumn(
             state = listStates[tab.ordinal],
-            modifier = Modifier.fillMaxSize(),
+            modifier = Modifier
+                .fillMaxSize()
+                .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top)),
             contentPadding = padding,
         ) {
             item(key = "title") {
