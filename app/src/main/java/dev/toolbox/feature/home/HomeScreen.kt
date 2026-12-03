@@ -4,7 +4,6 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
@@ -41,7 +40,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.heading
@@ -161,14 +159,12 @@ fun HomeScreen(
         bottom = insets.calculateBottomPadding() + ToolboxDimens.ScreenPadding + ToolboxDimens.BottomNavClearance,
     )
     val missing = stringResource(R.string.value_missing)
-    val fontScale = LocalDensity.current.fontScale
 
-    BoxWithConstraints(
+    Box(
         Modifier
             .fillMaxSize()
             .background(ToolboxTheme.colors.background),
     ) {
-        val showSparklines = HomeSourcesLayout.sparklinesFit(maxWidth.value, fontScale)
         LazyColumn(
             state = listStates[tab.ordinal],
             modifier = Modifier
@@ -194,7 +190,7 @@ fun HomeScreen(
             }
             when (tab) {
                 HomeTab.TOOLS -> toolsTab(state, live, onTool, onCategory)
-                HomeTab.SOURCES -> sourcesTab(state, live, sparklines.takeIf { showSparklines }, missing, onSource)
+                HomeTab.SOURCES -> sourcesTab(state, live, sparklines, missing, onSource)
                 HomeTab.RECORDS -> recordsTab()
             }
         }
@@ -333,8 +329,7 @@ private fun HomeCategoryTile(
 private fun LazyListScope.sourcesTab(
     state: HomeUiState,
     live: () -> HomeLive,
-    // 为 null 时这一屏放不下迷你曲线（见 HomeSourcesLayout），各行不画曲线
-    sparklines: Map<DataSourceId, TimeSeriesBuffer>?,
+    sparklines: Map<DataSourceId, TimeSeriesBuffer>,
     missing: String,
     onSource: (SourceKey) -> Unit,
 ) {
@@ -356,10 +351,16 @@ private fun LazyListScope.sourcesTab(
                 onClick = { onSource(id.key) },
                 modifier = modifier,
                 icon = id.icon,
-                sparkline = sparklines?.get(id)?.let { buffer -> { Sparkline(buffer) } },
+                sparkline = sparklines[id]?.let { buffer -> { Sparkline(buffer) } },
             )
         } else {
-            PendingSourceRow(row.source, modifier)
+            DataSourceRow(
+                name = stringResource(row.source.shortTitle),
+                statusLabel = stringResource(R.string.home_source_pending),
+                dotColor = row.source.color.container,
+                modifier = modifier,
+                icon = row.source.icon,
+            )
         }
     }
     val sensors = state.sensors
@@ -370,43 +371,6 @@ private fun LazyListScope.sourcesTab(
         items(sensors.entries, key = { "sensor-" + it.key.encode() }) { entry ->
             SensorRow(entry, onClick = { onSource(entry.key) }, modifier = Modifier.padding(bottom = RowGap))
         }
-    }
-}
-
-/**
- * 这一轮不接的数据源（新稿里有，目录标 pending）：和工具卡的「待做」一个样子，浅灰底、右边白底「待做」标签，
- * 不可点，没有读数和曲线。`DataSourceRow` 没有不可点的状态，所以在这里按它的尺寸画一个。
- */
-@Composable
-private fun PendingSourceRow(source: DataSourceId, modifier: Modifier = Modifier) {
-    val colors = ToolboxTheme.colors
-    Row(
-        modifier = modifier
-            .fillMaxWidth()
-            .clip(ToolboxTheme.shapes.row)
-            .background(colors.track)
-            .heightIn(min = ToolboxDimens.MinTouchTarget)
-            .semantics(mergeDescendants = true) {}
-            .padding(horizontal = 16.dp, vertical = 6.dp),
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        IconDot(source.icon, source.color.container)
-        Text(
-            text = stringResource(source.shortTitle),
-            style = ToolboxTheme.typography.segment,
-            color = colors.ink,
-            modifier = Modifier.weight(1f),
-        )
-        Text(
-            text = stringResource(R.string.home_source_pending),
-            style = ToolboxTheme.typography.tag,
-            color = colors.ink,
-            modifier = Modifier
-                .clip(ToolboxTheme.shapes.pill)
-                .background(colors.card)
-                .padding(horizontal = 8.dp, vertical = 3.dp),
-        )
     }
 }
 
@@ -486,7 +450,7 @@ private fun SensorRow(entry: SensorEntry, onClick: () -> Unit, modifier: Modifie
     }
 }
 
-/** 28 dp 分类色圆里一个 18 dp 线条图标，和 `DataSourceRow` 带图标时一样。装饰，读屏跳过。 */
+/** 28 dp 分类色圆里一个 18 dp 线条图标，和带图标的 `DataSourceRow` 一样。装饰，读屏跳过。 */
 @Composable
 private fun IconDot(icon: ImageVector, color: Color) {
     Box(

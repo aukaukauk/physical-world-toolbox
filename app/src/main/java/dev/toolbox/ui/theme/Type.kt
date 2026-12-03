@@ -6,6 +6,7 @@ import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontVariation
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.LineBreak
 import androidx.compose.ui.text.style.LineHeightStyle
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.em
@@ -125,6 +126,14 @@ private val TightLine = LineHeightStyle(
     trim = LineHeightStyle.Trim.None,
     mode = LineHeightStyle.Mode.Fixed,
 )
+
+/**
+ * 标题、名称、短说明的换行方式：[LineBreak.Heading]，各行长度尽量平均，大字体下换成两行时
+ * 不会只剩一个字落到第二行（四个字的名称断成二加二，而不是三加一）。
+ * 其中按词组断行、宽松断行两项 API 33 起才有，更早的系统忽略这两项，平均分行照样生效（minSdk 29 起都支持）。
+ * 正文段落不要用：平均分行会让段落每一行都短一截。
+ */
+fun TextStyle.headingLineBreak(): TextStyle = copy(lineBreak = LineBreak.Heading)
 
 private fun ui(size: Int, weight: FontWeight, lineHeight: TextUnit = TextUnit.Unspecified, letterSpacing: TextUnit = TextUnit.Unspecified) =
     TextStyle(

@@ -197,11 +197,14 @@ internal fun V2Sections() {
             SourcePill("线性加速度", {}, dotColor = cats.motion.container)
             SourcePill("陀螺仪", {}, dotColor = cats.motion.container)
             SourcePill("旋转向量", {}, dotColor = cats.motion.container)
+            SourcePill("气压计", {}, dotColor = cats.motion.container, enabled = false, disabledReason = "本机没有")
+            SourcePill("GNSS 观测量", {}, dotColor = cats.motion.container, enabled = false, disabledReason = "待做")
         }
         PillRow(label = "用到它的工具") {
             ToolPill("G 值仪表", cats.motion.container, {})
             ToolPill("水平仪", cats.size.container, {})
-            ToolPill("振动频谱", cats.motion.container, {})
+            ToolPill("振动频谱", cats.motion.container, {}, statusLabel = "待做")
+            ToolPill("AR 测量", cats.size.container, {}, statusLabel = "本机不支持")
         }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Tag("不需要权限")
@@ -231,6 +234,9 @@ internal fun V2Sections() {
         DataSourceRow("麦克风", { "−41.6" }, "dBFS", cats.sound.container, {}, icon = SourceIcons.Microphone, sparkline = { Sparkline(listOf(-44f, -40f, -43f, -38f, -41f, -42f, -39f, -41.6f)) })
         DataSourceRow("qti.sensor.amd_lite Wakeup Significant Motion Detector（厂商私有，名称很长）", { "1" }, "", cats.device.container, {}, icon = SourceIcons.Sensor)
         DataSourceRow("厂商私有", { "3" }, "个", cats.device.container, {}, icon = SourceIcons.Sensor, sparkline = { Sparkline(List(16) { 3f }) })
+        // 名称放不下一行时不画曲线（窄屏大字时更明显）
+        DataSourceRow("线性加速度", { "1005.0" }, "hPa", cats.motion.container, {}, icon = SourceIcons.LinearAcceleration, sparkline = { Sparkline(sparkBuffer) })
+        DataSourceRow("GNSS 观测量", "待做", cats.position.container, icon = SourceIcons.Gnss)
     }
 
     Section("记录页") {

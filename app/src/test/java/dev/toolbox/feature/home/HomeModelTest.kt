@@ -175,19 +175,6 @@ class HomeModelTest {
         )
     }
 
-    @Test
-    fun `sparklines are dropped when the row is too narrow for them`() {
-        // 常见 411 / 393 dp 宽的手机：默认字号和放大到 1.3 倍都放得下
-        assertTrue(HomeSourcesLayout.sparklinesFit(411f, 1f))
-        assertTrue(HomeSourcesLayout.sparklinesFit(393f, 1f))
-        assertTrue(HomeSourcesLayout.sparklinesFit(411f, 1.3f))
-        // 窄屏大字（360 dp、1.5 倍）：曲线会把名称挤成一字一行
-        assertFalse(HomeSourcesLayout.sparklinesFit(360f, 1.5f))
-        assertFalse(HomeSourcesLayout.sparklinesFit(411f, 2f))
-        // 横屏总是够
-        assertTrue(HomeSourcesLayout.sparklinesFit(800f, 2f))
-    }
-
     // ── 数据源页签：全部传感器 ──
 
     private fun raw(
