@@ -172,11 +172,12 @@ private fun LevelPanel(m: SoundMeasurement?) {
             itemVerticalAlignment = Alignment.CenterVertically,
         ) {
             StatusChip(stringResource(R.string.sound_uncalibrated))
+            val level = m?.levelDb
             if (clipping) {
                 StatusChip(stringResource(R.string.sound_clipping), tone = ChipTone.Alert)
-            } else if (m != null) {
+            } else if (level != null) {
                 Text(
-                    text = stringResource(R.string.sound_ref_format, stringResource(referenceText(m.levelDb))),
+                    text = stringResource(R.string.sound_ref_format, stringResource(referenceText(level))),
                     style = ToolboxTheme.typography.sectionLabel,
                     color = category.onContainerSecondary,
                     // 和标签一样的上下留白：换行时，这一行和削波时的红色标签等高，主读数区不跳
@@ -192,6 +193,19 @@ private fun LevelPanel(m: SoundMeasurement?) {
             modifier = Modifier.semantics(mergeDescendants = true) { contentDescription = description },
         )
         LevelBar(m?.levelDb)
+        if (m?.noSignal == true) {
+            // 数字静音：不给假读数，说明一句可能的原因，语气平和
+            Text(
+                text = stringResource(R.string.sound_no_signal),
+                style = ToolboxTheme.typography.bodyStrong,
+                color = category.content,
+            )
+            Text(
+                text = stringResource(R.string.sound_no_signal_hint),
+                style = ToolboxTheme.typography.label,
+                color = category.onContainerSecondary,
+            )
+        }
     }
 }
 
@@ -221,7 +235,8 @@ private fun LevelBar(levelDb: Float?) {
     val spec = ToolboxTheme.motion.readingSettle<Float>()
     val level = remember { Animatable(levelDb ?: SoundMath.LEVEL_BAR_LOW_DB) }
     LaunchedEffect(levelDb) {
-        if (levelDb != null) level.animateTo(levelDb, spec)
+        // 没有信号时电平条回到全灭
+        level.animateTo(levelDb ?: SoundMath.LEVEL_BAR_LOW_DB, spec)
     }
     Canvas(
         Modifier
@@ -389,6 +404,17 @@ private fun SoundClippingPreview() =
 @Preview(name = "声级计 · 等待第一段", widthDp = 390, heightDp = 844)
 @Composable
 private fun SoundWaitingPreview() = SoundPreview(SoundLevelUiState())
+
+@Preview(name = "声级计 · 没有信号", widthDp = 390, heightDp = 844)
+@Composable
+private fun SoundNoSignalPreview() = SoundPreview(
+    SoundLevelUiState(
+        SoundMeasurement(
+            levelDb = null, minDb = Float.NaN, leqDb = Float.NaN, maxDb = Float.NaN, clipping = false,
+            spectrum = SpectrumBars(FloatArray(SoundMath.SPECTRUM_BANDS), -1, null),
+        ),
+    ),
+)
 
 @Preview(name = "声级计 · 未授权", widthDp = 390, heightDp = 844)
 @Composable

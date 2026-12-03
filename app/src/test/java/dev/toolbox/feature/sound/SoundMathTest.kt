@@ -250,8 +250,8 @@ class SoundMathTest {
         assertEquals(8, count)
         val m = assertNotNullAndGet(last)
         // 幅度 0.1 → 均方根 0.0707 → −23.01 dBFS → 89.3 dB
-        assertEquals(-23.01f + SoundMath.UNCALIBRATED_SPL_OFFSET_DB, m.levelDb, 0.05f)
-        assertEquals(m.levelDb, m.leqDb, 0.05f)
+        assertEquals(-23.01f + SoundMath.UNCALIBRATED_SPL_OFFSET_DB, m.levelDb!!, 0.05f)
+        assertEquals(m.levelDb!!, m.leqDb, 0.05f)
         assertFalse(m.clipping)
         assertEquals(1000f, m.spectrum.peakHz!!, 3f)
         val edges = SoundMath.logBandEdges()
@@ -266,7 +266,47 @@ class SoundMathTest {
         val m = assertNotNullAndGet(last)
         assertNull(m.spectrum.peakHz)
         assertEquals(-1, m.spectrum.peakIndex)
-        assertEquals(SoundMath.MIN_DBFS + SoundMath.UNCALIBRATED_SPL_OFFSET_DB, m.levelDb, 1e-3f)
+        // 数字静音不给读数（不是 −7.7 dB 这种假值），统计里也没有它
+        assertNull(m.levelDb)
+        assertTrue(m.noSignal)
+        assertTrue(m.minDb.isNaN() && m.leqDb.isNaN() && m.maxDb.isNaN())
+    }
+
+    @Test
+    fun noSignalThreshold() {
+        assertFalse(SoundMath.hasSignal(0.0))
+        assertFalse(SoundMath.hasSignal(1e-12))
+        // 16 位上一个 LSB 的噪声约 −90 dBFS，算有信号
+        val lsb = 1.0 / 32768
+        assertTrue(SoundMath.hasSignal(lsb * lsb))
+        assertTrue(SoundMath.hasSignal(0.01))
+    }
+
+    @Test
+    fun silentWindowsAreLeftOutOfStatisticsAndSpectrum() {
+        val analyzer = SoundAnalyzer()
+        val first = analyzer.process(sine(1000.0, 0.1, 6000), 48_000)!!
+        val silent = analyzer.process(FloatArray(6000), 48_000)!!
+        assertNull(silent.levelDb)
+        // 统计停在有信号的那一段，没有被静音拉低
+        assertEquals(first.levelDb!!, silent.minDb, 1e-3f)
+        assertEquals(first.levelDb!!, silent.leqDb, 1e-3f)
+        assertEquals(first.levelDb!!, silent.maxDb, 1e-3f)
+        assertNull(silent.spectrum.peakHz)
+        assertTrue(silent.spectrum.heights.all { it == 0f })
+        // 信号回来后频谱只用有效采样，峰值准确
+        val back = analyzer.process(sine(2000.0, 0.1, 6000), 48_000)!!
+        assertEquals(2000f, back.spectrum.peakHz!!, 3f)
+        assertEquals(first.levelDb!!, back.leqDb, 0.05f)
+    }
+
+    @Test
+    fun signalAfterSilenceStartsStatistics() {
+        val analyzer = SoundAnalyzer()
+        repeat(3) { assertNull(analyzer.process(FloatArray(6000), 48_000)!!.levelDb) }
+        val m = analyzer.process(sine(1000.0, 0.01, 6000), 48_000)!!
+        assertEquals(m.levelDb!!, m.minDb, 1e-3f)
+        assertEquals(m.levelDb!!, m.maxDb, 1e-3f)
     }
 
     @Test
@@ -286,11 +326,11 @@ class SoundMathTest {
         val analyzer = SoundAnalyzer()
         val a = analyzer.process(sine(1000.0, 0.01, 6000), 48_000)!!
         val b = analyzer.process(sine(1000.0, 0.1, 6000), 48_000)!!
-        assertEquals(a.levelDb, b.minDb, 1e-3f)
-        assertEquals(b.levelDb, b.maxDb, 1e-3f)
+        assertEquals(a.levelDb!!, b.minDb, 1e-3f)
+        assertEquals(b.levelDb!!, b.maxDb, 1e-3f)
         // 相差 20 dB 的两段：Leq 比大的低 2.97 dB
-        assertEquals(b.levelDb - 2.97f, b.leqDb, 0.02f)
-        assertTrue(abs(b.levelDb - a.levelDb - 20f) < 0.1f)
+        assertEquals(b.levelDb!! - 2.97f, b.leqDb, 0.02f)
+        assertTrue(abs(b.levelDb!! - a.levelDb!! - 20f) < 0.1f)
     }
 
     private fun <T> assertNotNullAndGet(value: T?): T {

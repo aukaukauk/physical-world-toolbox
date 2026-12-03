@@ -20,6 +20,9 @@
     <string name="sound_ref_4">繁忙的街道</string>
     <string name="sound_ref_5">嘈杂的地铁车厢</string>
 
+    <string name="sound_no_signal">没有收到声音信号</string>
+    <string name="sound_no_signal_hint">麦克风送来的是完全的静音，这时不显示读数，也不计入统计。可能是系统的麦克风开关关着，或者另一个 app 正在使用麦克风。</string>
+
     <string name="sound_min">最小</string>
     <string name="sound_avg">平均</string>
     <string name="sound_max">最大</string>

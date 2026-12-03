@@ -29,6 +29,18 @@ object SoundMath {
     /** 电平的下限，避免数字静音时得到 −∞。 */
     const val MIN_DBFS: Float = -120f
 
+    /**
+     * 一段的电平低于它就算「没有收到声音信号」（dBFS）。
+     *
+     * 真实的麦克风总有本底噪声，16 位采样上最安静也在 −100 dBFS 上下（换算成声压级约 10 dB，
+     * 远低于任何手机麦克风的自噪声）。比这还低，只能是数字静音：系统关闭了麦克风（隐私开关）、
+     * 被别的 app 占用，或模拟器没有接主机麦克风。这时给出的分贝数没有意义，不显示、也不计入统计。
+     */
+    const val NO_SIGNAL_DBFS: Float = -110f
+
+    /** 这一段（均方）有没有有效信号。见 [NO_SIGNAL_DBFS]。 */
+    fun hasSignal(meanSquare: Double): Boolean = meanSquareToDbfs(meanSquare) > NO_SIGNAL_DBFS
+
     /** 采样绝对值达到它就算接近满幅（约 −0.09 dBFS，16 位上是 32440）。 */
     const val CLIP_THRESHOLD: Float = 0.99f
 

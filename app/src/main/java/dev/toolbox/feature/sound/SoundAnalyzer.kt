@@ -13,16 +13,24 @@ class SpectrumBars(
     val peakHz: Float?,
 )
 
-/** 一个约 125 ms 的分析结果。电平都是未校准的近似声压级（dB）。 */
+/**
+ * 一个约 125 ms 的分析结果。电平都是未校准的近似声压级（dB）。
+ *
+ * [levelDb] 为 null 表示这一段没有有效信号（数字静音，见 [SoundMath.NO_SIGNAL_DBFS]）：
+ * 这样的段不计入最小 / 平均 / 最大，也不进频谱，此时频谱为空。还没有过有效段时统计是 NaN。
+ */
 data class SoundMeasurement(
-    val levelDb: Float,
+    val levelDb: Float?,
     val minDb: Float,
     val leqDb: Float,
     val maxDb: Float,
     /** 最近约 1 秒内出现过接近满幅的采样。 */
     val clipping: Boolean,
     val spectrum: SpectrumBars,
-)
+) {
+    /** 这一段没有收到声音信号。 */
+    val noSignal: Boolean get() = levelDb == null
+}
 
 /**
  * 把连续的采样切成约 125 ms 一段，每段算一次电平、更新统计，并对最近 4096 个采样做一次频谱。
@@ -38,7 +46,7 @@ class SoundAnalyzer(
     private val power = DoubleArray(SoundMath.FFT_SIZE / 2)
     private val edges = SoundMath.logBandEdges()
 
-    /** 最近 FFT_SIZE 个采样的环形缓冲。 */
+    /** 最近 FFT_SIZE 个 **有效** 采样的环形缓冲（没有信号的段不放进来）。 */
     private val ring = FloatArray(SoundMath.FFT_SIZE)
     private var ringPos = 0
     private var ringFilled = 0
@@ -46,6 +54,8 @@ class SoundAnalyzer(
 
     private var sampleRate = 0
     private var windowSize = 0
+    /** 当前这一段的采样，段结束、确认有信号后才放进 [ring]。 */
+    private var windowSamples = FloatArray(0)
     private var windowFill = 0
     private var windowEnergy = 0.0
     private var windowClipped = false
@@ -59,10 +69,7 @@ class SoundAnalyzer(
         if (sampleRateHz != sampleRate) reset(sampleRateHz)
         var result: SoundMeasurement? = null
         for (s in samples) {
-            ring[ringPos] = s
-            ringPos = (ringPos + 1) % ring.size
-            if (ringFilled < ring.size) ringFilled++
-
+            windowSamples[windowFill] = s
             windowEnergy += s.toDouble() * s
             if (s >= SoundMath.CLIP_THRESHOLD || s <= -SoundMath.CLIP_THRESHOLD) windowClipped = true
             windowFill++
@@ -72,9 +79,13 @@ class SoundAnalyzer(
     }
 
     private fun finishWindow(): SoundMeasurement {
-        val dbfs = SoundMath.meanSquareToDbfs(windowEnergy / windowSize)
-        val level = SoundMath.dbfsToApproxSpl(dbfs, splOffset)
-        stats.add(level)
+        val meanSquare = windowEnergy / windowSize
+        val signal = SoundMath.hasSignal(meanSquare)
+        val level = if (signal) SoundMath.dbfsToApproxSpl(SoundMath.meanSquareToDbfs(meanSquare), splOffset) else null
+        if (level != null) {
+            stats.add(level)
+            pushToRing(windowSamples, windowSize)
+        }
         windowsSinceClip = when {
             windowClipped -> 0
             windowsSinceClip < CLIP_HOLD_WINDOWS -> windowsSinceClip + 1
@@ -89,15 +100,23 @@ class SoundAnalyzer(
             leqDb = stats.leqDb,
             maxDb = stats.maxDb,
             clipping = windowsSinceClip < CLIP_HOLD_WINDOWS,
-            spectrum = computeSpectrum(),
+            spectrum = if (signal) computeSpectrum() else emptySpectrum(),
         )
     }
 
+    private fun pushToRing(samples: FloatArray, count: Int) {
+        for (i in 0 until count) {
+            ring[ringPos] = samples[i]
+            ringPos = (ringPos + 1) % ring.size
+            if (ringFilled < ring.size) ringFilled++
+        }
+    }
+
+    private fun emptySpectrum() = SpectrumBars(FloatArray(SoundMath.SPECTRUM_BANDS), -1, null)
+
     private fun computeSpectrum(): SpectrumBars {
         val n = ring.size
-        if (ringFilled < n) {
-            return SpectrumBars(FloatArray(SoundMath.SPECTRUM_BANDS), -1, null)
-        }
+        if (ringFilled < n) return emptySpectrum()
         // 环形缓冲按时间顺序展开
         for (i in 0 until n) fftInput[i] = ring[(ringPos + i) % n]
         spectrum.compute(fftInput, power)
@@ -116,6 +135,7 @@ class SoundAnalyzer(
     private fun reset(sampleRateHz: Int) {
         sampleRate = sampleRateHz
         windowSize = (sampleRateHz / WINDOWS_PER_SECOND).coerceAtLeast(1)
+        windowSamples = FloatArray(windowSize)
         windowFill = 0
         windowEnergy = 0.0
         windowClipped = false
