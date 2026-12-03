@@ -4,48 +4,103 @@ import android.content.Context
 import android.content.pm.PackageManager
 import android.hardware.Sensor
 import android.hardware.SensorManager
+import android.os.BatteryManager
 import android.os.Build
 import android.os.Vibrator
 import android.os.VibratorManager
 import android.util.Log
 import dev.toolbox.core.catalog.DataSourceId
 import dev.toolbox.core.catalog.Hardware
+import dev.toolbox.core.catalog.SensorTypes
+import dev.toolbox.core.catalog.SourceKey
 import dev.toolbox.core.catalog.Tool
 
 /**
  * 本机有哪些硬件。启动时检测一次（[HardwareProbe]），之后不变。
  * 纯数据，可以在预览和单元测试里直接构造。
+ *
+ * @property sensors 系统传感器列表去重后的清单（「数据源」页签、全传感器列表用），规则见 [SensorListing]。
+ *   只是静态信息，拿到清单不会打开任何传感器；读数要按项的 [SensorEntry.key] 去 `DataSources.sensor(key)` 订阅。
+ * @property rawSensorCount 去重前系统列表里的传感器个数（唤醒 / 非唤醒算两个）。
  */
-data class HardwareInventory(val present: Set<Hardware>) {
+data class HardwareInventory(
+    val present: Set<Hardware>,
+    val sensors: List<SensorEntry> = emptyList(),
+    val rawSensorCount: Int = sensors.size,
+) {
     fun has(hardware: Hardware): Boolean = hardware in present
 
     fun has(source: DataSourceId): Boolean = source.hardware in present
 
     fun supports(tool: Tool): Boolean = tool.isSupportedOn(present)
 
-    /** 本机实际有的数据层数据源，按数据层顺序。首页「数据源」一栏用它。 */
+    /** 本机实际有的数据层数据源，按数据层顺序。v0.0.1 首页「数据源」一栏用它。 */
     val dataLayer: List<DataSourceId> get() = DataSourceId.dataLayer.filter { has(it) }
 
+    /**
+     * 新稿首页「数据源」页签的行（[DataSourceId.homeList] 里本机有的）。
+     * 其中 [DataSourceId.pending] 的只显示名称和「待做」。
+     */
+    val homeSources: List<DataSourceId> get() = DataSourceId.homeList.filter { has(it) }
+
+    /** 清单里有几项（全传感器列表头部的大数字）。 */
+    val sensorCount: Int get() = sensors.size
+
+    /** 厂商私有传感器（「其中 N 个是厂商私有」，以及 [DataSourceId.VENDOR_SENSORS] 那一行的个数）。 */
+    val vendorSensors: List<SensorEntry> get() = sensors.filter { it.isVendorPrivate }
+
+    val vendorSensorCount: Int get() = sensors.count { it.isVendorPrivate }
+
+    /** 只在变化时上报的个数（「N 个只在变化时上报」）。 */
+    val onChangeSensorCount: Int get() = sensors.count { it.reportsOnChange }
+
+    /** 按键找清单里的一项；找不到（非传感器的数据源、本机没有）返回 null。 */
+    fun sensorEntry(key: SourceKey): SensorEntry? = sensors.firstOrNull { it.key == key }
+
     companion object {
-        /** 预览用：什么都有。 */
+        /** 预览用：什么都有（传感器清单为空，需要时自己构造 [SensorEntry]）。 */
         val EVERYTHING = HardwareInventory(Hardware.entries.toSet())
     }
 }
 
 /** 传感器类硬件对应的 `Sensor.TYPE_*`。 */
-internal object SensorTypes {
-    val byHardware: Map<Hardware, Int> = mapOf(
-        Hardware.ACCELEROMETER to Sensor.TYPE_ACCELEROMETER,
-        Hardware.LINEAR_ACCELERATION to Sensor.TYPE_LINEAR_ACCELERATION,
-        Hardware.GRAVITY to Sensor.TYPE_GRAVITY,
-        Hardware.GYROSCOPE to Sensor.TYPE_GYROSCOPE,
-        Hardware.ROTATION_VECTOR to Sensor.TYPE_ROTATION_VECTOR,
-        Hardware.MAGNETOMETER to Sensor.TYPE_MAGNETIC_FIELD,
-        Hardware.LIGHT to Sensor.TYPE_LIGHT,
-        Hardware.BAROMETER to Sensor.TYPE_PRESSURE,
-        Hardware.PROXIMITY to Sensor.TYPE_PROXIMITY,
-        Hardware.STEP_COUNTER to Sensor.TYPE_STEP_COUNTER,
-    )
+internal val SENSOR_HARDWARE: Map<Hardware, Int> = mapOf(
+    Hardware.ACCELEROMETER to Sensor.TYPE_ACCELEROMETER,
+    Hardware.LINEAR_ACCELERATION to Sensor.TYPE_LINEAR_ACCELERATION,
+    Hardware.GRAVITY to Sensor.TYPE_GRAVITY,
+    Hardware.GYROSCOPE to Sensor.TYPE_GYROSCOPE,
+    Hardware.ROTATION_VECTOR to Sensor.TYPE_ROTATION_VECTOR,
+    Hardware.MAGNETOMETER to Sensor.TYPE_MAGNETIC_FIELD,
+    Hardware.LIGHT to Sensor.TYPE_LIGHT,
+    Hardware.BAROMETER to Sensor.TYPE_PRESSURE,
+    Hardware.PROXIMITY to Sensor.TYPE_PROXIMITY,
+    Hardware.STEP_COUNTER to Sensor.TYPE_STEP_COUNTER,
+)
+
+/** 本 app 统一的传感器采样间隔，硬件信息里的「请求的间隔」也用它。 */
+internal const val SENSOR_PERIOD_MICROS = SensorManager.SENSOR_DELAY_GAME
+
+/**
+ * 系统传感器列表转成纯数据。[HardwareProbe] 和 [DataSources] 都用它，保证两边算出的键一致。
+ * 只读系统声明，不注册任何传感器。
+ */
+internal fun SensorManager.rawSensors(): Pair<List<Sensor>, List<RawSensor>> {
+    val all = getSensorList(Sensor.TYPE_ALL).orEmpty()
+    // getDefaultSensor 返回的就是列表里的那个对象（系统内部同一份缓存），用身份比较找出默认实例
+    val defaults = all.map { it.type }.distinct().mapNotNull { getDefaultSensor(it) }
+    val raw = all.map { s ->
+        RawSensor(
+            type = s.type,
+            stringType = s.stringType.orEmpty(),
+            name = s.name.orEmpty(),
+            vendor = s.vendor.orEmpty(),
+            isWakeUp = s.isWakeUpSensor,
+            reportingMode = ReportingMode.fromAndroid(s.reportingMode),
+            isDefault = defaults.any { it === s },
+            info = SensorHardwareInfo.from(s, SENSOR_PERIOD_MICROS),
+        )
+    }
+    return all to raw
 }
 
 /** 启动时检测硬件。只查系统声明，不打开任何硬件，不需要权限，耗时在毫秒级。 */
@@ -56,9 +111,12 @@ class HardwareProbe(private val context: Context) {
         val sensorManager = context.getSystemService(SensorManager::class.java)
         val present = mutableSetOf<Hardware>()
 
-        for ((hardware, type) in SensorTypes.byHardware) {
+        for ((hardware, type) in SENSOR_HARDWARE) {
             if (sensorManager?.getDefaultSensor(type) != null) present += hardware
         }
+        val raw = sensorManager?.rawSensors()?.second.orEmpty()
+        val sensors = SensorListing.build(raw)
+        if (sensors.any { it.isVendorPrivate }) present += Hardware.VENDOR_SENSORS
 
         fun feature(name: String, hardware: Hardware) {
             if (pm.hasSystemFeature(name)) present += hardware
@@ -66,6 +124,7 @@ class HardwareProbe(private val context: Context) {
         feature(PackageManager.FEATURE_MICROPHONE, Hardware.MICROPHONE)
         feature(PackageManager.FEATURE_AUDIO_OUTPUT, Hardware.SPEAKER)
         feature(PackageManager.FEATURE_CAMERA_ANY, Hardware.CAMERA)
+        feature(PackageManager.FEATURE_CAMERA, Hardware.BACK_CAMERA)
         feature(PackageManager.FEATURE_CAMERA_FLASH, Hardware.FLASH)
         feature(PackageManager.FEATURE_CAMERA_AR, Hardware.ARCORE)
         feature(PackageManager.FEATURE_LOCATION_GPS, Hardware.GNSS)
@@ -79,9 +138,22 @@ class HardwareProbe(private val context: Context) {
         feature(PackageManager.FEATURE_USB_HOST, Hardware.USB_HOST)
 
         if (hasVibrator()) present += Hardware.VIBRATOR
+        if (context.getSystemService(BatteryManager::class.java) != null) present += Hardware.BATTERY
 
         Log.i(TAG, "present=${present.sortedBy { it.ordinal }}")
-        return HardwareInventory(present)
+        Log.i(
+            TAG,
+            "sensors raw=${raw.size} listed=${sensors.size} vendor=${sensors.count { it.isVendorPrivate }} " +
+                "onChange=${sensors.count { it.reportsOnChange }}",
+        )
+        sensors.forEach { e ->
+            Log.d(
+                TAG,
+                "  ${e.key.encode()} type=${e.type} ${e.stringType} \"${e.name}\" ${e.vendor} " +
+                    "${e.reportingMode} wake=${e.isWakeUp} pair=${e.hasWakeUpVariant} known=${e.typeInfo != null}",
+            )
+        }
+        return HardwareInventory(present, sensors, raw.size)
     }
 
     private fun hasVibrator(): Boolean =
@@ -99,3 +171,6 @@ class HardwareProbe(private val context: Context) {
         const val FEATURE_UWB = "android.hardware.uwb"
     }
 }
+
+/** 默认实例的类型编号，给 [DataSources] 用。 */
+internal fun DataSourceId.sensorType(): Int? = SensorTypes.typeOf(this)

@@ -14,6 +14,7 @@ import android.os.SystemClock
 import android.util.Log
 import androidx.core.content.ContextCompat
 import dev.toolbox.core.catalog.DataSourceId
+import dev.toolbox.core.catalog.SourceKey
 import dev.toolbox.core.source.DataSource
 import dev.toolbox.core.source.Reading
 import dev.toolbox.core.source.SourceInfo
@@ -75,6 +76,7 @@ class GnssStatusSource(
     foreground: StateFlow<Boolean>,
     scope: CoroutineScope,
 ) : DataSource<GnssSnapshot> {
+    override val key: SourceKey = DataSourceId.GNSS.key
     override val id = DataSourceId.GNSS
 
     private val manager: LocationManager? = context.getSystemService(LocationManager::class.java)

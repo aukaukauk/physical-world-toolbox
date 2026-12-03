@@ -6,6 +6,8 @@
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
     <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
     <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
+    <!-- 取色、色温、频闪检测、放大镜、曝光计算（相机测光时）。手电和频闪仪的闪光灯不需要它 -->
+    <uses-permission android:name="android.permission.CAMERA" />
 
     <!-- 硬件都不是必需的：没有的硬件对应的工具和数据源自动隐藏 -->
     <uses-feature android:name="android.hardware.microphone" android:required="false" />
@@ -19,6 +21,11 @@
     <uses-feature android:name="android.hardware.sensor.barometer" android:required="false" />
     <uses-feature android:name="android.hardware.sensor.proximity" android:required="false" />
     <uses-feature android:name="android.hardware.screen.portrait" android:required="false" />
+    <!-- 声明相机权限会隐含要求 camera 和 camera.autofocus，显式写成非必需，没有相机的设备也能装 -->
+    <uses-feature android:name="android.hardware.camera" android:required="false" />
+    <uses-feature android:name="android.hardware.camera.any" android:required="false" />
+    <uses-feature android:name="android.hardware.camera.autofocus" android:required="false" />
+    <uses-feature android:name="android.hardware.camera.flash" android:required="false" />
 
     <application
         android:name=".ToolboxApp"

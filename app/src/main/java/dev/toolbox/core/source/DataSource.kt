@@ -1,6 +1,7 @@
 package dev.toolbox.core.source
 
 import dev.toolbox.core.catalog.DataSourceId
+import dev.toolbox.core.catalog.SourceKey
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
@@ -38,7 +39,12 @@ interface SourceInfo {
  * （[dev.toolbox.core.source.audio.AudioFrame]），GNSS 状态是一组卫星（[dev.toolbox.core.source.gnss.GnssSnapshot]）。
  */
 interface DataSource<out R : Reading> {
-    val id: DataSourceId
+    /** 这个数据源的键；导航到数据源页用它。 */
+    val key: SourceKey
+
+    /** 枚举里有的数据源对应的 id；系统传感器列表里的其余传感器为 null。 */
+    val id: DataSourceId? get() = key.builtinId
+
     val info: SourceInfo
     val readings: SharedFlow<R>
 }

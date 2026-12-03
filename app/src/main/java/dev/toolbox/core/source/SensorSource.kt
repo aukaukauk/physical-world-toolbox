@@ -1,5 +1,7 @@
 package dev.toolbox.core.source
 
+import android.content.Context
+import android.content.pm.PackageManager
 import android.hardware.Sensor
 import android.hardware.SensorEvent
 import android.hardware.SensorEventListener
@@ -7,13 +9,20 @@ import android.hardware.SensorManager
 import android.os.Handler
 import android.util.Log
 import androidx.annotation.StringRes
+import androidx.core.content.ContextCompat
 import dev.toolbox.R
 import dev.toolbox.core.catalog.DataSourceId
+import dev.toolbox.core.catalog.SensorPermission
+import dev.toolbox.core.catalog.SensorTypeInfo
+import dev.toolbox.core.catalog.SensorTypes
+import dev.toolbox.core.catalog.SourceKey
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.channels.awaitClose
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.buffer
 import kotlinx.coroutines.flow.callbackFlow
 
@@ -37,13 +46,36 @@ enum class SensorAccuracy(@StringRes val label: Int) {
     }
 }
 
-/** 系统怎么上报这个传感器的读数。「变了才报」的传感器在读数不变时没有新读数，实测采样率为空。 */
-enum class ReportingMode { CONTINUOUS, ON_CHANGE, ONE_SHOT, SPECIAL }
+/**
+ * 系统怎么上报这个传感器的读数。
+ *
+ * - [CONTINUOUS]：按采样间隔持续上报。
+ * - [ON_CHANGE]：读数变了才报；读数不变时没有新读数，实测采样率为空。
+ * - [ONE_SHOT]：触发一次就自动注销（显著运动、手势）。只列出，不持续订阅。
+ * - [SPECIAL]：有自己的规则（步伐检测每走一步报一次、倾斜检测等）。照常订阅，读数按事件理解。
+ */
+enum class ReportingMode(@StringRes val label: Int) {
+    CONTINUOUS(R.string.reporting_continuous),
+    ON_CHANGE(R.string.reporting_on_change),
+    ONE_SHOT(R.string.reporting_one_shot),
+    SPECIAL(R.string.reporting_special),
+    ;
+
+    companion object {
+        fun fromAndroid(mode: Int): ReportingMode = when (mode) {
+            Sensor.REPORTING_MODE_CONTINUOUS -> CONTINUOUS
+            Sensor.REPORTING_MODE_ON_CHANGE -> ON_CHANGE
+            Sensor.REPORTING_MODE_ONE_SHOT -> ONE_SHOT
+            else -> SPECIAL
+        }
+    }
+}
 
 /**
  * 一条传感器读数。
  *
- * @property values 系统给的原始数组的拷贝，长度随传感器不同（三轴是 3，旋转向量 4 或 5，光线 / 气压 / 接近是 1）。
+ * @property values 系统给的原始数组的拷贝，长度随传感器不同（三轴是 3，旋转向量 4 或 5，光线 / 气压 / 接近是 1，
+ *   厂商私有的通常是 16，多出来的位置一般是 0）。
  * @property accuracy 当时的精度；系统单独报告精度变化时，会用上一条数值加新精度再发一条。
  * @property sampleRateHz 最近一秒的实测采样率；不足两条读数时为 null。
  */
@@ -80,7 +112,19 @@ data class SensorHardwareInfo(
     val isWakeUp: Boolean,
     /** 本 app 向系统请求的采样间隔（微秒）。 */
     val requestedPeriodMicros: Int,
+    /** 类型编号（`Sensor.getType()`）；厂商私有的 ≥ 65536。 */
+    val type: Int = 0,
+    /** 系统给的字符串类型（`Sensor.getStringType()`），如 `android.sensor.accelerometer`、`com.xxx.sensor.yyy`。 */
+    val stringType: String = "",
 ) : SourceInfo {
+
+    /** 系统声明的最快采样率（Hz）：只对「连续」上报且最快间隔有效的传感器有意义，其余为 null。 */
+    val nominalRateHz: Float?
+        get() = if (reportingMode == ReportingMode.CONTINUOUS && minDelayMicros > 0) 1e6f / minDelayMicros else null
+
+    /** 厂商私有类型。 */
+    val isVendorPrivate: Boolean get() = SensorTypes.isVendorType(type)
+
     companion object {
         fun from(sensor: Sensor, requestedPeriodMicros: Int) = SensorHardwareInfo(
             name = sensor.name.orEmpty(),
@@ -90,16 +134,36 @@ data class SensorHardwareInfo(
             resolution = sensor.resolution,
             powerMilliAmps = sensor.power,
             minDelayMicros = sensor.minDelay,
-            reportingMode = when (sensor.reportingMode) {
-                Sensor.REPORTING_MODE_CONTINUOUS -> ReportingMode.CONTINUOUS
-                Sensor.REPORTING_MODE_ON_CHANGE -> ReportingMode.ON_CHANGE
-                Sensor.REPORTING_MODE_ONE_SHOT -> ReportingMode.ONE_SHOT
-                else -> ReportingMode.SPECIAL
-            },
+            reportingMode = ReportingMode.fromAndroid(sensor.reportingMode),
             isWakeUp = sensor.isWakeUpSensor,
             requestedPeriodMicros = requestedPeriodMicros,
+            type = sensor.type,
+            stringType = sensor.stringType.orEmpty(),
         )
     }
+}
+
+/** 一个传感器数据源能不能读到数。界面据此显示「列出但读不到」的原因。 */
+sealed interface SensorStatus {
+    /** 没有订阅者，或 app 不在前台：没有注册。 */
+    data object Idle : SensorStatus
+
+    /** 已注册，正在等读数（「变化时」的传感器读数不变时可能一直没有新读数）。 */
+    data object Listening : SensorStatus
+
+    /** 读不到数，不会自己恢复（权限变化后要重新订阅）。 */
+    data class Unavailable(val reason: SensorUnavailable) : SensorStatus
+}
+
+enum class SensorUnavailable(@StringRes val label: Int) {
+    /** 一次性触发的传感器，只列出不订阅。 */
+    TRIGGER_ONLY(R.string.sensor_unavailable_trigger_only),
+
+    /** 需要本 app 没有的权限（身体活动、身体传感器），见 [SensorTypeInfo.permission]。 */
+    NEEDS_PERMISSION(R.string.sensor_unavailable_needs_permission),
+
+    /** 系统拒绝注册：多半是需要系统权限的厂商私有传感器。 */
+    REGISTER_FAILED(R.string.sensor_unavailable_register_failed),
 }
 
 /**
@@ -107,9 +171,16 @@ data class SensorHardwareInfo(
  *
  * 采样间隔固定为 [samplingPeriodMicros]（默认 SENSOR_DELAY_GAME，约 50 Hz），所有订阅者共用。
  * 以后要按订阅者需求调高（振动频谱），在这里改成「取所有订阅者要求的最快值」。
+ *
+ * 读不到数的情况都不抛异常：一次性触发的不注册；需要权限而没有的不注册；系统拒绝注册的停在
+ * [SensorStatus.Unavailable]。这些情况下 [readings] 不发出任何读数。
+ *
+ * @property typeInfo 标准类型的说明；厂商私有和不认识的类型为 null。
  */
 class SensorSource internal constructor(
-    override val id: DataSourceId,
+    override val key: SourceKey,
+    val typeInfo: SensorTypeInfo?,
+    private val context: Context,
     private val manager: SensorManager,
     private val sensor: Sensor,
     private val handler: Handler,
@@ -120,7 +191,33 @@ class SensorSource internal constructor(
 
     override val info: SensorHardwareInfo = SensorHardwareInfo.from(sensor, samplingPeriodMicros)
 
+    private val label: String = key.builtinId?.name ?: "type=${sensor.type} \"${sensor.name}\""
+
+    private val _status = MutableStateFlow<SensorStatus>(
+        if (info.reportingMode == ReportingMode.ONE_SHOT) {
+            SensorStatus.Unavailable(SensorUnavailable.TRIGGER_ONLY)
+        } else {
+            SensorStatus.Idle
+        },
+    )
+
+    /** 当前能不能读到数。见 [SensorStatus]。 */
+    val status: StateFlow<SensorStatus> = _status.asStateFlow()
+
     override val readings: SharedFlow<SensorReading> = callbackFlow {
+        val unavailable = when {
+            info.reportingMode == ReportingMode.ONE_SHOT -> SensorUnavailable.TRIGGER_ONLY
+            !hasPermission(typeInfo?.permission) -> SensorUnavailable.NEEDS_PERMISSION
+            else -> null
+        }
+        if (unavailable != null) {
+            _status.value = SensorStatus.Unavailable(unavailable)
+            Log.i(TAG, "skip $label: $unavailable")
+            close()
+            awaitClose()
+            return@callbackFlow
+        }
+        val usedAxes = { size: Int -> usedAxisCount(typeInfo, size) }
         val meter = SampleRateMeter()
         var accuracy: SensorAccuracy? = null
         var last: SensorReading? = null
@@ -128,8 +225,8 @@ class SensorSource internal constructor(
         val listener = object : SensorEventListener {
             override fun onSensorChanged(event: SensorEvent) {
                 // 个别驱动偶尔给出 NaN / 无穷大：整条丢掉，后面的计算和格式化不会碰到
-                if (!hasFiniteUsedAxes(id, event.values)) {
-                    if (dropped++ == 0) Log.w(TAG, "$id 读数含非有限值，丢弃：${event.values.joinToString()}")
+                if (!hasFiniteValues(event.values, usedAxes(event.values.size))) {
+                    if (dropped++ == 0) Log.w(TAG, "$label 读数含非有限值，丢弃：${event.values.joinToString()}")
                     return
                 }
                 val acc = accuracy ?: SensorAccuracy.fromAndroid(event.accuracy)
@@ -149,16 +246,35 @@ class SensorSource internal constructor(
                 last?.let { trySend(it.withAccuracy(acc)) }
             }
         }
-        val ok = manager.registerListener(listener, sensor, samplingPeriodMicros, handler)
-        Log.i(TAG, "register $id ok=$ok")
+        val ok = try {
+            manager.registerListener(listener, sensor, samplingPeriodMicros, handler)
+        } catch (e: RuntimeException) {
+            // 个别 ROM 对受保护的传感器直接抛 SecurityException / IllegalStateException
+            Log.w(TAG, "register $label threw", e)
+            false
+        }
+        Log.i(TAG, "register $label ok=$ok")
+        if (!ok) {
+            _status.value = SensorStatus.Unavailable(SensorUnavailable.REGISTER_FAILED)
+            close()
+            awaitClose()
+            return@callbackFlow
+        }
+        _status.value = SensorStatus.Listening
         awaitClose {
             manager.unregisterListener(listener)
-            Log.i(TAG, "unregister $id")
+            _status.value = SensorStatus.Idle
+            Log.i(TAG, "unregister $label")
         }
     }
         // 回调线程不能被慢订阅者卡住：缓冲满了丢最旧的
         .buffer(capacity = 256, onBufferOverflow = BufferOverflow.DROP_OLDEST)
         .shareWhileForeground(foreground, scope)
+
+    private fun hasPermission(permission: SensorPermission?): Boolean =
+        permission == null || permission.manifestPermissions.any {
+            ContextCompat.checkSelfPermission(context, it) == PackageManager.PERMISSION_GRANTED
+        }
 
     private companion object {
         const val TAG = "SensorSource"
@@ -177,10 +293,24 @@ internal fun usedAxisCount(id: DataSourceId, size: Int): Int {
     return minOf(used, size)
 }
 
+/**
+ * 按类型说明决定检查几个分量：有 [DataSourceId] 的沿用 v0.0.1 的规则；其余标准类型检查有含义的那几个分量；
+ * 厂商私有和不认识的类型不知道哪些分量有意义，检查整个数组。
+ */
+internal fun usedAxisCount(typeInfo: SensorTypeInfo?, size: Int): Int {
+    typeInfo?.dataSource?.let { return usedAxisCount(it, size) }
+    val known = typeInfo?.axes?.size ?: 0
+    return if (known > 0) minOf(known, size) else size
+}
+
 /** 用到的分量是否全是有限值（没有 NaN、无穷大）。空数组算没有读数，返回 false。 */
-internal fun hasFiniteUsedAxes(id: DataSourceId, values: FloatArray): Boolean {
+internal fun hasFiniteUsedAxes(id: DataSourceId, values: FloatArray): Boolean =
+    hasFiniteValues(values, usedAxisCount(id, values.size))
+
+/** 前 [count] 个分量是否全是有限值。空数组算没有读数，返回 false。 */
+internal fun hasFiniteValues(values: FloatArray, count: Int): Boolean {
     if (values.isEmpty()) return false
-    for (i in 0 until usedAxisCount(id, values.size)) {
+    for (i in 0 until minOf(count, values.size)) {
         if (!values[i].isFinite()) return false
     }
     return true

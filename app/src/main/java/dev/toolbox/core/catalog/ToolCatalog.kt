@@ -1,5 +1,6 @@
 package dev.toolbox.core.catalog
 
+import androidx.annotation.StringRes
 import dev.toolbox.R
 import dev.toolbox.core.catalog.Category.DEVICE
 import dev.toolbox.core.catalog.Category.LIGHT_COLOR
@@ -20,16 +21,58 @@ import dev.toolbox.core.permission.AppPermission.PHONE_STATE
 import dev.toolbox.core.permission.AppPermission.USB_DEVICE
 
 /**
- * 工具目录：PRD「功能清单」里的全部 47 个工具。首页的工具数、分类页的卡片都从这里生成，页面里不写死。
+ * 分类页上的一栏（新稿）。
  *
- * 加一个工具：在 [ToolId] 加标识，在下面的列表加一条，在 `strings_catalog.xml` 加名称和说明。
- * 每类的数量由单元测试 `ToolCatalogTest` 锁定，改数量要同时改测试。
+ * @property title 栏标题：测量、发出、随手量、测距、读写与发射、工具；位置与导航的两栏直接用「不需要权限」「需要定位权限」做标题。
+ * @property note 栏标题旁的灰色标签（「用摄像头的需要相机权限」「不需要权限」）；没有为 null。
+ * @property countLabel 头部统计里这一栏叫什么（「6 个测量，3 个发出」里的「测量」「发出」）；为 null 的分类头部只写总数。
+ * @property tools 按显示顺序。
+ */
+data class ToolSection(
+    @StringRes val title: Int,
+    @StringRes val note: Int?,
+    @StringRes val countLabel: Int?,
+    val tools: List<ToolId>,
+)
+
+/**
+ * 分类页头部的统计：「9 个工具 · 6 个测量，3 个发出」，或只有「4 个工具」（[parts] 为空）。
+ * 纯数据；拼成文字用 [format]，传入取字符串的函数，例如
+ * `header.format { id, args -> context.getString(id, *args) }`。
+ */
+data class CategoryHeader(val total: Int, val parts: List<Part>) {
+    data class Part(@StringRes val label: Int, val count: Int)
+
+    fun format(string: (id: Int, args: Array<Any>) -> String): String {
+        val head = string(R.string.catalog_tool_count, arrayOf(total))
+        if (parts.isEmpty()) return head
+        val tail = parts.joinToString(string(R.string.catalog_section_separator, emptyArray())) {
+            string(R.string.catalog_section_count, arrayOf(it.count, string(it.label, emptyArray())))
+        }
+        return head + string(R.string.catalog_count_separator, emptyArray()) + tail
+    }
+}
+
+/**
+ * 工具目录：全部 47 个工具。首页的工具数、分类页的卡片都从这里生成，页面里不写死。
+ *
+ * 加一个工具：在 [ToolId] 加标识，在下面的列表加一条，在 [sections] 里放进某一栏，
+ * 在 `strings_catalog.xml` 加名称和说明。每类的数量由单元测试 `ToolCatalogTest` 锁定，改数量要同时改测试。
  */
 object ToolCatalog {
 
     private val M = setOf(MEASURE)
     private val E = setOf(EMIT)
 
+    /** 相机类工具：进入就要相机权限，要后置摄像头。 */
+    private fun camera(id: ToolId, name: Int, blurb: Int) = Tool(
+        id, name, blurb, LIGHT_COLOR, M,
+        permissions = setOf(CAMERA),
+        requires = listOf(needs(Hardware.BACK_CAMERA)),
+        implemented = true,
+    )
+
+    // 顺序即分类页的顺序（新稿）
     val all: List<Tool> = listOf(
         // ── 光与色 ──
         Tool(
@@ -38,37 +81,34 @@ object ToolCatalog {
             requires = listOf(needs(Hardware.LIGHT)),
             implemented = true,
         ),
-        Tool(
-            ToolId.COLOR_PICKER, R.string.tool_color_picker, R.string.tool_color_picker_blurb, LIGHT_COLOR, M,
-            permissions = setOf(CAMERA), requires = listOf(needs(Hardware.CAMERA)),
-        ),
-        Tool(
-            ToolId.COLOR_TEMPERATURE, R.string.tool_color_temperature, R.string.tool_color_temperature_blurb,
-            LIGHT_COLOR, M,
-            permissions = setOf(CAMERA), requires = listOf(needs(Hardware.CAMERA)),
-        ),
+        camera(ToolId.COLOR_PICKER, R.string.tool_color_picker, R.string.tool_color_picker_blurb),
+        camera(ToolId.COLOR_TEMPERATURE, R.string.tool_color_temperature, R.string.tool_color_temperature_blurb),
         Tool(
             ToolId.EXPOSURE, R.string.tool_exposure, R.string.tool_exposure_blurb, LIGHT_COLOR, M,
-            permissions = setOf(CAMERA),
+            // 默认用光线传感器的照度换算；用相机测光时才要相机权限
+            optionalPermissions = setOf(CAMERA),
             sources = listOf(DataSourceId.LIGHT),
-            requires = listOf(anyOf(Hardware.LIGHT, Hardware.CAMERA)),
+            requires = listOf(anyOf(Hardware.LIGHT, Hardware.BACK_CAMERA)),
+            implemented = true,
         ),
-        Tool(
-            ToolId.FLICKER_DETECTOR, R.string.tool_flicker_detector, R.string.tool_flicker_detector_blurb,
-            LIGHT_COLOR, M,
-            permissions = setOf(CAMERA), requires = listOf(needs(Hardware.CAMERA)),
-        ),
-        Tool(
-            ToolId.MAGNIFIER, R.string.tool_magnifier, R.string.tool_magnifier_blurb, LIGHT_COLOR, M,
-            permissions = setOf(CAMERA), requires = listOf(needs(Hardware.CAMERA)),
-        ),
+        camera(ToolId.FLICKER_DETECTOR, R.string.tool_flicker_detector, R.string.tool_flicker_detector_blurb),
+        // 补光用闪光灯，没有闪光灯也能放大，所以只要求后置摄像头
+        camera(ToolId.MAGNIFIER, R.string.tool_magnifier, R.string.tool_magnifier_blurb),
+        // 手电筒模式（CameraManager.setTorchMode）不需要相机权限
         Tool(
             ToolId.FLASHLIGHT, R.string.tool_flashlight, R.string.tool_flashlight_blurb, LIGHT_COLOR, E,
             requires = listOf(needs(Hardware.FLASH)),
+            implemented = true,
         ),
-        Tool(ToolId.COLOR_GENERATOR, R.string.tool_color_generator, R.string.tool_color_generator_blurb, LIGHT_COLOR, E),
-        // 闪光灯或屏幕，屏幕总是有，所以不设硬件要求
-        Tool(ToolId.STROBE, R.string.tool_strobe, R.string.tool_strobe_blurb, LIGHT_COLOR, E),
+        Tool(
+            ToolId.COLOR_GENERATOR, R.string.tool_color_generator, R.string.tool_color_generator_blurb, LIGHT_COLOR, E,
+            implemented = true,
+        ),
+        // 闪光灯或屏幕，屏幕总是有，所以不设硬件要求；用闪光灯也不需要相机权限
+        Tool(
+            ToolId.STROBE, R.string.tool_strobe, R.string.tool_strobe_blurb, LIGHT_COLOR, E,
+            implemented = true,
+        ),
 
         // ── 声音 ──
         mic(ToolId.SOUND_LEVEL, R.string.tool_sound_level, R.string.tool_sound_level_blurb, implemented = true),
@@ -116,23 +156,25 @@ object ToolCatalog {
         ),
 
         // ── 尺寸与角度 ──
-        Tool(ToolId.RULER, R.string.tool_ruler, R.string.tool_ruler_blurb, SIZE_ANGLE, M),
-        Tool(ToolId.PROTRACTOR, R.string.tool_protractor, R.string.tool_protractor_blurb, SIZE_ANGLE, M),
         Tool(
             ToolId.LEVEL, R.string.tool_level, R.string.tool_level_blurb, SIZE_ANGLE, M,
             sources = listOf(DataSourceId.GRAVITY, DataSourceId.ACCELEROMETER),
             requires = listOf(anyOf(Hardware.GRAVITY, Hardware.ACCELEROMETER)),
             implemented = true,
+            cardName = R.string.tool_level_card,
         ),
-        Tool(
-            ToolId.AR_MEASURE, R.string.tool_ar_measure, R.string.tool_ar_measure_blurb, SIZE_ANGLE, M,
-            permissions = setOf(CAMERA),
-            requires = listOf(needs(Hardware.CAMERA), needs(Hardware.ARCORE)),
-        ),
+        Tool(ToolId.RULER, R.string.tool_ruler, R.string.tool_ruler_blurb, SIZE_ANGLE, M),
+        Tool(ToolId.PROTRACTOR, R.string.tool_protractor, R.string.tool_protractor_blurb, SIZE_ANGLE, M),
         Tool(
             ToolId.HEIGHT_METER, R.string.tool_height_meter, R.string.tool_height_meter_blurb, SIZE_ANGLE, M,
             sources = listOf(DataSourceId.GRAVITY, DataSourceId.ACCELEROMETER),
             requires = listOf(anyOf(Hardware.GRAVITY, Hardware.ACCELEROMETER)),
+        ),
+        Tool(
+            ToolId.AR_MEASURE, R.string.tool_ar_measure, R.string.tool_ar_measure_blurb, SIZE_ANGLE, M,
+            permissions = setOf(CAMERA),
+            requires = listOf(needs(Hardware.BACK_CAMERA), needs(Hardware.ARCORE)),
+            tag = R.string.tool_ar_measure_tag,
         ),
         Tool(
             ToolId.SONAR, R.string.tool_sonar, R.string.tool_sonar_blurb, SIZE_ANGLE, M,
@@ -145,11 +187,13 @@ object ToolCatalog {
             permissions = setOf(NEARBY_DEVICES),
             sources = listOf(DataSourceId.WIFI),
             requires = listOf(needs(Hardware.WIFI_RTT)),
+            tag = R.string.tool_wifi_rtt_tag,
         ),
         Tool(
             ToolId.UWB_RANGING, R.string.tool_uwb_ranging, R.string.tool_uwb_ranging_blurb, SIZE_ANGLE, M,
             permissions = setOf(NEARBY_DEVICES),
             requires = listOf(needs(Hardware.UWB)),
+            tag = R.string.tool_uwb_ranging_tag,
         ),
 
         // ── 位置与导航 ──
@@ -161,25 +205,30 @@ object ToolCatalog {
             requires = listOf(needs(Hardware.MAGNETOMETER), anyOf(Hardware.ROTATION_VECTOR, Hardware.ACCELEROMETER)),
             implemented = true,
         ),
+        Tool(
+            ToolId.ALTITUDE_PRESSURE, R.string.tool_altitude_pressure, R.string.tool_altitude_pressure_blurb,
+            POSITION, M,
+            sources = listOf(DataSourceId.PRESSURE),
+            requires = listOf(needs(Hardware.BAROMETER)),
+            tag = R.string.tool_altitude_pressure_tag,
+        ),
         gnss(ToolId.GPS, R.string.tool_gps, R.string.tool_gps_blurb),
-        gnss(ToolId.SKY_VIEW, R.string.tool_sky_view, R.string.tool_sky_view_blurb, implemented = true),
+        // 「原始观测量」按钮通往 GNSS 原始观测量数据源（这一轮待做）
+        gnss(
+            ToolId.SKY_VIEW, R.string.tool_sky_view, R.string.tool_sky_view_blurb, implemented = true,
+            extraSources = listOf(DataSourceId.GNSS_MEASUREMENTS),
+        ),
         Tool(
             ToolId.SPEEDOMETER, R.string.tool_speedometer, R.string.tool_speedometer_blurb, POSITION, M,
             permissions = setOf(LOCATION_PRECISE),
             sources = listOf(DataSourceId.GNSS, DataSourceId.PRESSURE),
             requires = listOf(needs(Hardware.GNSS)),
         ),
-        Tool(
-            ToolId.ALTITUDE_PRESSURE, R.string.tool_altitude_pressure, R.string.tool_altitude_pressure_blurb,
-            POSITION, M,
-            sources = listOf(DataSourceId.PRESSURE),
-            requires = listOf(needs(Hardware.BAROMETER)),
-        ),
+        gnss(ToolId.TRACK, R.string.tool_track, R.string.tool_track_blurb),
         Tool(
             ToolId.SUN_MOON, R.string.tool_sun_moon, R.string.tool_sun_moon_blurb, POSITION, M,
             permissions = setOf(LOCATION_APPROXIMATE),
         ),
-        gnss(ToolId.TRACK, R.string.tool_track, R.string.tool_track_blurb),
 
         // ── 无线信号 ──
         Tool(
@@ -213,10 +262,15 @@ object ToolCatalog {
         Tool(
             ToolId.IR_REMOTE, R.string.tool_ir_remote, R.string.tool_ir_remote_blurb, WIRELESS, E,
             requires = listOf(needs(Hardware.CONSUMER_IR)),
+            tag = R.string.tool_ir_remote_tag,
         ),
 
         // ── 设备本体 ──
-        Tool(ToolId.BATTERY, R.string.tool_battery, R.string.tool_battery_blurb, DEVICE, M),
+        Tool(
+            ToolId.BATTERY, R.string.tool_battery, R.string.tool_battery_blurb, DEVICE, M,
+            sources = listOf(DataSourceId.BATTERY),
+            requires = listOf(needs(Hardware.BATTERY)),
+        ),
         Tool(
             ToolId.USB, R.string.tool_usb, R.string.tool_usb_blurb, DEVICE, M,
             permissions = setOf(USB_DEVICE),
@@ -232,15 +286,147 @@ object ToolCatalog {
     /** 某个分类的工具，保持目录顺序。 */
     fun inCategory(category: Category): List<Tool> = all.filter { it.category == category }
 
-    /** 分类页的栏：只有一栏的分类返回一个 [Direction.MEASURE] 栏。空栏不返回。 */
+    /**
+     * v0.0.1 分类页的栏：按「测量 / 发出」分，只有一栏的分类返回一个 [Direction.MEASURE] 栏。空栏不返回。
+     * 新稿的分栏见 [sections]。
+     */
     fun columns(category: Category): List<Pair<Direction, List<Tool>>> =
         inCategory(category)
             .groupBy { it.primaryDirection }
             .toSortedMap()
             .map { (direction, tools) -> direction to tools }
 
-    /** 读取某个数据源的工具（数据源页的「用到它的工具」）。 */
-    fun usingSource(source: DataSourceId): List<Tool> = all.filter { source in it.sources }
+    private val sectionTable: Map<Category, List<ToolSection>> = mapOf(
+        LIGHT_COLOR to listOf(
+            ToolSection(
+                R.string.section_measure, R.string.section_note_light_measure, R.string.section_measure,
+                listOf(
+                    ToolId.LIGHT_METER, ToolId.COLOR_PICKER, ToolId.COLOR_TEMPERATURE, ToolId.EXPOSURE,
+                    ToolId.FLICKER_DETECTOR, ToolId.MAGNIFIER,
+                ),
+            ),
+            ToolSection(
+                R.string.section_emit, R.string.section_note_no_permission, R.string.section_emit,
+                listOf(ToolId.FLASHLIGHT, ToolId.COLOR_GENERATOR, ToolId.STROBE),
+            ),
+        ),
+        SOUND to listOf(
+            ToolSection(
+                R.string.section_measure, R.string.section_note_sound_measure, R.string.section_measure,
+                listOf(
+                    ToolId.SOUND_LEVEL, ToolId.PITCH, ToolId.OSCILLOSCOPE, ToolId.SPECTRUM,
+                    ToolId.ACOUSTIC_STOPWATCH, ToolId.REVERB_RT60, ToolId.TIMEGRAPHER,
+                ),
+            ),
+            ToolSection(
+                R.string.section_emit, R.string.section_note_no_permission, R.string.section_emit,
+                listOf(ToolId.TONE_GENERATOR, ToolId.NOISE_GENERATOR, ToolId.METRONOME),
+            ),
+        ),
+        MOTION to listOf(
+            ToolSection(
+                R.string.section_measure, R.string.section_note_motion_measure, null,
+                listOf(ToolId.G_METER, ToolId.ATTITUDE, ToolId.VIBRATION_SPECTRUM, ToolId.PEDOMETER),
+            ),
+        ),
+        SIZE_ANGLE to listOf(
+            ToolSection(
+                R.string.section_handy, R.string.section_note_no_permission, R.string.section_handy,
+                listOf(ToolId.LEVEL, ToolId.RULER, ToolId.PROTRACTOR, ToolId.HEIGHT_METER),
+            ),
+            ToolSection(
+                R.string.section_ranging, R.string.section_note_ranging, R.string.section_ranging,
+                listOf(ToolId.AR_MEASURE, ToolId.SONAR, ToolId.WIFI_RTT, ToolId.UWB_RANGING),
+            ),
+        ),
+        POSITION to listOf(
+            ToolSection(
+                R.string.section_note_no_permission, null, null,
+                listOf(ToolId.COMPASS, ToolId.ALTITUDE_PRESSURE),
+            ),
+            ToolSection(
+                R.string.section_note_location, null, null,
+                listOf(ToolId.GPS, ToolId.SKY_VIEW, ToolId.SPEEDOMETER, ToolId.TRACK, ToolId.SUN_MOON),
+            ),
+        ),
+        WIRELESS to listOf(
+            ToolSection(
+                R.string.section_measure, R.string.section_note_wireless_measure, R.string.section_measure,
+                listOf(ToolId.CELLULAR, ToolId.WIFI_SIGNAL, ToolId.BLE_SCAN, ToolId.GATT_BROWSER),
+            ),
+            ToolSection(
+                R.string.section_read_write_emit, R.string.section_note_no_permission,
+                R.string.section_read_write_emit_count,
+                listOf(ToolId.NFC, ToolId.IR_REMOTE),
+            ),
+        ),
+        DEVICE to listOf(
+            ToolSection(
+                R.string.section_tools, R.string.section_note_no_permission, null,
+                listOf(ToolId.BATTERY, ToolId.USB, ToolId.SENSOR_LIST),
+            ),
+        ),
+    )
+
+    /**
+     * 新稿分类页的栏，每个工具恰好出现一次。头部统计：全部栏都有 [ToolSection.countLabel] 时写
+     * 「N 个工具 · a 个X，b 个Y」，否则只写「N 个工具」（文案见 `catalog_tool_count`、`catalog_section_count`）。
+     */
+    fun sections(category: Category): List<ToolSection> = sectionTable.getValue(category)
+
+    /** 分类页头部要不要分栏统计。 */
+    fun showsSectionCounts(category: Category): Boolean = sections(category).all { it.countLabel != null }
+
+    /** 分类页头部的统计数据。 */
+    fun header(category: Category): CategoryHeader = CategoryHeader(
+        total = inCategory(category).size,
+        parts = if (showsSectionCounts(category)) {
+            sections(category).map { CategoryHeader.Part(it.countLabel!!, it.tools.size) }
+        } else {
+            emptyList()
+        },
+    )
+
+    /** 每个分类页底部「背后的数据源」，按新稿顺序。是否出现还要看本机硬件；待做的照样列出。 */
+    fun sourcesBehind(category: Category): List<DataSourceId> = when (category) {
+        LIGHT_COLOR -> listOf(DataSourceId.LIGHT)
+        SOUND -> listOf(DataSourceId.MICROPHONE)
+        MOTION -> listOf(
+            DataSourceId.ACCELEROMETER, DataSourceId.LINEAR_ACCELERATION,
+            DataSourceId.GYROSCOPE, DataSourceId.ROTATION_VECTOR,
+        )
+        SIZE_ANGLE -> listOf(DataSourceId.ACCELEROMETER, DataSourceId.GRAVITY)
+        POSITION -> listOf(DataSourceId.MAGNETIC_FIELD, DataSourceId.PRESSURE, DataSourceId.GNSS_MEASUREMENTS)
+        WIRELESS -> listOf(DataSourceId.CELLULAR, DataSourceId.WIFI, DataSourceId.BLUETOOTH)
+        DEVICE -> listOf(DataSourceId.BATTERY, DataSourceId.VENDOR_SENSORS)
+    }
+
+    /**
+     * 数据源页「用到它的工具」，按新稿列出（新稿只列主要的几个，不是全部读它的工具；
+     * 例如麦克风页只列声级计、频谱分析仪、示波器）。新稿没画的数据源按 [Tool.sources] 推出来。
+     */
+    private val usedBy: Map<DataSourceId, List<ToolId>> = mapOf(
+        DataSourceId.ACCELEROMETER to listOf(ToolId.G_METER, ToolId.LEVEL, ToolId.VIBRATION_SPECTRUM),
+        DataSourceId.LINEAR_ACCELERATION to emptyList(),
+        DataSourceId.GRAVITY to listOf(ToolId.LEVEL),
+        DataSourceId.GYROSCOPE to emptyList(),
+        DataSourceId.ROTATION_VECTOR to listOf(ToolId.ATTITUDE, ToolId.COMPASS),
+        DataSourceId.MAGNETIC_FIELD to listOf(ToolId.COMPASS),
+        DataSourceId.LIGHT to listOf(ToolId.LIGHT_METER, ToolId.EXPOSURE),
+        DataSourceId.PRESSURE to listOf(ToolId.ALTITUDE_PRESSURE, ToolId.SPEEDOMETER),
+        DataSourceId.PROXIMITY to emptyList(),
+        DataSourceId.MICROPHONE to listOf(ToolId.SOUND_LEVEL, ToolId.SPECTRUM, ToolId.OSCILLOSCOPE),
+        DataSourceId.GNSS_MEASUREMENTS to listOf(ToolId.SKY_VIEW),
+        DataSourceId.CELLULAR to listOf(ToolId.CELLULAR),
+        DataSourceId.WIFI to listOf(ToolId.WIFI_SIGNAL, ToolId.WIFI_RTT),
+        DataSourceId.BLUETOOTH to listOf(ToolId.BLE_SCAN),
+        DataSourceId.BATTERY to listOf(ToolId.BATTERY),
+        DataSourceId.VENDOR_SENSORS to emptyList(),
+    )
+
+    /** 数据源页的「用到它的工具」。 */
+    fun usingSource(source: DataSourceId): List<Tool> =
+        usedBy[source]?.map { get(it) } ?: all.filter { source in it.sources }
 
     private fun mic(id: ToolId, name: Int, blurb: Int, implemented: Boolean = false) = Tool(
         id, name, blurb, SOUND, M,
@@ -250,10 +436,16 @@ object ToolCatalog {
         implemented = implemented,
     )
 
-    private fun gnss(id: ToolId, name: Int, blurb: Int, implemented: Boolean = false) = Tool(
+    private fun gnss(
+        id: ToolId,
+        name: Int,
+        blurb: Int,
+        implemented: Boolean = false,
+        extraSources: List<DataSourceId> = emptyList(),
+    ) = Tool(
         id, name, blurb, POSITION, M,
         permissions = setOf(LOCATION_PRECISE),
-        sources = listOf(DataSourceId.GNSS),
+        sources = listOf(DataSourceId.GNSS) + extraSources,
         requires = listOf(needs(Hardware.GNSS)),
         implemented = implemented,
     )

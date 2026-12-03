@@ -5,6 +5,7 @@ import androidx.navigation.NavBackStackEntry
 import androidx.navigation.NavController
 import dev.toolbox.core.catalog.Category
 import dev.toolbox.core.catalog.DataSourceId
+import dev.toolbox.core.catalog.SourceKey
 import dev.toolbox.core.catalog.ToolId
 
 /**
@@ -17,7 +18,12 @@ interface AppNavigator {
 
     /** 打开工具页。还没实现的工具什么也不做。 */
     fun openTool(tool: ToolId)
-    fun openDataSource(source: DataSourceId)
+
+    /** 打开任意一个数据源的页面，键来自 `HardwareInventory.sensors` 或 [DataSourceId.key]。 */
+    fun openDataSource(key: SourceKey)
+
+    /** 打开枚举里的数据源（v0.0.1 的写法，等同于 `openDataSource(source.key)`）。 */
+    fun openDataSource(source: DataSourceId) = openDataSource(SourceKey.Builtin(source))
 
     companion object {
         /** 预览用：什么也不做。 */
@@ -25,7 +31,7 @@ interface AppNavigator {
             override fun back() = Unit
             override fun openCategory(category: Category) = Unit
             override fun openTool(tool: ToolId) = Unit
-            override fun openDataSource(source: DataSourceId) = Unit
+            override fun openDataSource(key: SourceKey) = Unit
         }
     }
 }
@@ -51,7 +57,7 @@ internal class NavControllerNavigator(
         Routes.tool(tool)?.let(::go)
     }
 
-    override fun openDataSource(source: DataSourceId) = go(Routes.dataSource(source))
+    override fun openDataSource(key: SourceKey) = go(Routes.dataSource(key))
 
     private fun go(route: String) {
         if (active) navController.navigate(route) { launchSingleTop = true }

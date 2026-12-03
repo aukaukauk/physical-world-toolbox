@@ -11,13 +11,21 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import dev.toolbox.feature.category.CategoryRoute
+import dev.toolbox.feature.colorgen.ColorGenRoute
+import dev.toolbox.feature.colorpick.ColorPickRoute
+import dev.toolbox.feature.colortemp.ColorTempRoute
 import dev.toolbox.feature.compass.CompassRoute
 import dev.toolbox.feature.datasource.DataSourceRoute
+import dev.toolbox.feature.exposure.ExposureRoute
+import dev.toolbox.feature.flicker.FlickerRoute
 import dev.toolbox.feature.home.HomeRoute
 import dev.toolbox.feature.level.LevelRoute
 import dev.toolbox.feature.light.LightMeterRoute
+import dev.toolbox.feature.magnifier.MagnifierRoute
 import dev.toolbox.feature.sky.SkyViewRoute
 import dev.toolbox.feature.sound.SoundLevelRoute
+import dev.toolbox.feature.strobe.StrobeRoute
+import dev.toolbox.feature.torch.TorchRoute
 
 /**
  * 导航图。每个页面的入口函数签名在这里固定下来：做页面的人只改自己包里的文件，不改这里。
@@ -44,14 +52,24 @@ fun ToolboxNavHost(
             Routes.DATA_SOURCE,
             arguments = listOf(navArgument(Routes.ARG_SOURCE) { type = NavType.StringType }),
         ) { entry ->
-            val source = Routes.parseDataSource(entry.arguments?.getString(Routes.ARG_SOURCE))
-            if (source != null) DataSourceRoute(source = source, nav = rememberNavigator(navController, entry))
+            val key = Routes.parseSourceKey(entry.arguments?.getString(Routes.ARG_SOURCE))
+            if (key != null) DataSourceRoute(key = key, nav = rememberNavigator(navController, entry))
         }
         composable(Routes.LIGHT_METER) { entry -> LightMeterRoute(nav = rememberNavigator(navController, entry)) }
         composable(Routes.LEVEL) { entry -> LevelRoute(nav = rememberNavigator(navController, entry)) }
         composable(Routes.COMPASS) { entry -> CompassRoute(nav = rememberNavigator(navController, entry)) }
         composable(Routes.SOUND_LEVEL) { entry -> SoundLevelRoute(nav = rememberNavigator(navController, entry)) }
         composable(Routes.SKY_VIEW) { entry -> SkyViewRoute(nav = rememberNavigator(navController, entry)) }
+
+        // 光与色
+        composable(Routes.COLOR_PICK) { entry -> ColorPickRoute(nav = rememberNavigator(navController, entry)) }
+        composable(Routes.COLOR_TEMP) { entry -> ColorTempRoute(nav = rememberNavigator(navController, entry)) }
+        composable(Routes.EXPOSURE) { entry -> ExposureRoute(nav = rememberNavigator(navController, entry)) }
+        composable(Routes.FLICKER) { entry -> FlickerRoute(nav = rememberNavigator(navController, entry)) }
+        composable(Routes.MAGNIFIER) { entry -> MagnifierRoute(nav = rememberNavigator(navController, entry)) }
+        composable(Routes.TORCH) { entry -> TorchRoute(nav = rememberNavigator(navController, entry)) }
+        composable(Routes.COLOR_GEN) { entry -> ColorGenRoute(nav = rememberNavigator(navController, entry)) }
+        composable(Routes.STROBE) { entry -> StrobeRoute(nav = rememberNavigator(navController, entry)) }
     }
 }
 

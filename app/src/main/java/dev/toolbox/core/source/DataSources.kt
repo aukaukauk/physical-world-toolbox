@@ -1,28 +1,35 @@
 package dev.toolbox.core.source
 
 import android.content.Context
+import android.hardware.Sensor
 import android.hardware.SensorManager
 import android.os.Handler
 import android.os.HandlerThread
 import dev.toolbox.core.catalog.DataSourceId
 import dev.toolbox.core.catalog.Hardware
+import dev.toolbox.core.catalog.SensorTypes
+import dev.toolbox.core.catalog.SourceKey
 import dev.toolbox.core.source.audio.MicrophoneSource
 import dev.toolbox.core.source.gnss.GnssStatusSource
 import dev.toolbox.core.source.location.LocationSource
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.StateFlow
+import java.util.concurrent.ConcurrentHashMap
 
 /**
  * 全部数据源的入口，整个 app 一份（在 [dev.toolbox.core.AppContainer] 里）。
  * 同一个数据源永远是同一个对象，所以多个页面订阅时共享一次硬件注册。
  *
  * 本机没有的硬件对应的数据源返回 null：页面据此隐藏，不要自己再查 SensorManager。
+ *
+ * 传感器数据源是**用到才创建**的：系统列表里可能有几十个传感器，清单（[HardwareInventory.sensors]）只是静态信息，
+ * 只有页面按键调用 [sensor] 并订阅 [SensorSource.readings] 时才会注册那一个传感器。
  */
 class DataSources(
-    context: Context,
+    private val context: Context,
     val hardware: HardwareInventory,
-    foreground: StateFlow<Boolean>,
-    scope: CoroutineScope,
+    private val foreground: StateFlow<Boolean>,
+    private val scope: CoroutineScope,
 ) {
     private val sensorManager = context.getSystemService(SensorManager::class.java)
 
@@ -31,41 +38,90 @@ class DataSources(
         Handler(HandlerThread("sensors").apply { start() }.looper)
     }
 
-    private val sensors: Map<DataSourceId, SensorSource> = buildMap {
-        for (id in SENSOR_SOURCES) {
-            val type = SensorTypes.byHardware.getValue(id.hardware)
-            val sensor = sensorManager?.getDefaultSensor(type) ?: continue
+    /**
+     * 每个系统传感器实例的键 → 系统对象。和 [HardwareProbe] 用同一个函数生成键，两边一致。
+     * 已知类型的默认实例另外以 [SourceKey.Builtin] 登记，指向同一个对象。
+     */
+    private val registry: Map<SourceKey, Sensor> = buildMap {
+        val manager = sensorManager ?: return@buildMap
+        val (all, raw) = manager.rawSensors()
+        val keys = SensorListing.instanceKeys(raw)
+        all.forEachIndexed { i, sensor -> put(keys[i], sensor) }
+        for (id in DataSourceId.entries) {
+            val type = id.sensorType() ?: continue
             if (!hardware.has(id.hardware)) continue
-            put(id, SensorSource(id, sensorManager, sensor, sensorHandler, foreground, scope))
+            manager.getDefaultSensor(type)?.let { default ->
+                put(SourceKey.Builtin(id), default)
+            }
         }
     }
 
-    /** 九种传感器之一；本机没有返回 null。 */
-    fun sensor(id: DataSourceId): SensorSource? = sensors[id]
+    /** 已经创建的传感器数据源，按系统对象（身份）共享：Builtin 键和它的实例键拿到的是同一个。 */
+    private val created = ConcurrentHashMap<SensorIdentity, SensorSource>()
 
-    /** 麦克风；本机没有返回 null。目前是占位实现，见 [MicrophoneSource]。 */
+    private class SensorIdentity(val sensor: Sensor) {
+        override fun equals(other: Any?) = other is SensorIdentity && other.sensor === sensor
+        override fun hashCode() = System.identityHashCode(sensor)
+    }
+
+    /** 九种传感器（和计步）之一的默认实例；本机没有返回 null。 */
+    fun sensor(id: DataSourceId): SensorSource? = sensor(SourceKey.Builtin(id))
+
+    /**
+     * 任意一个传感器（键来自 [HardwareInventory.sensors] 或导航参数）。本机没有、键不对、
+     * 或者是非传感器的数据源时返回 null。一次性触发的传感器也会返回，但它的
+     * [SensorSource.status] 是「只列出不订阅」，[SensorSource.readings] 不会发出读数。
+     */
+    fun sensor(key: SourceKey): SensorSource? {
+        val manager = sensorManager ?: return null
+        val sensor = registry[key] ?: return null
+        return created.getOrPut(SensorIdentity(sensor)) {
+            // 已知类型的默认实例用 Builtin 键，其余用实例键；同一对象无论用哪个键先取到，键都一样
+            val canonical = registry.entries.firstOrNull { it.key is SourceKey.Builtin && it.value === sensor }?.key
+                ?: key
+            SensorSource(
+                key = canonical,
+                typeInfo = SensorTypes[sensor.type],
+                context = context.applicationContext,
+                manager = manager,
+                sensor = sensor,
+                handler = sensorHandler,
+                foreground = foreground,
+                scope = scope,
+                samplingPeriodMicros = SENSOR_PERIOD_MICROS,
+            )
+        }
+    }
+
+    /** 麦克风；本机没有返回 null。 */
     val microphone: MicrophoneSource? =
         if (hardware.has(Hardware.MICROPHONE)) MicrophoneSource(context, foreground, scope) else null
 
-    /** GNSS 状态（卫星列表）；本机没有返回 null。目前是占位实现，见 [GnssStatusSource]。 */
+    /** GNSS 状态（卫星列表）；本机没有返回 null。 */
     val gnssStatus: GnssStatusSource? =
         if (hardware.has(Hardware.GNSS)) GnssStatusSource(context, foreground, scope) else null
 
     /** 位置：一次性大致位置和持续卫星定位。网络定位不依赖 GNSS 硬件，所以总是存在。 */
     val location: LocationSource = LocationSource(context, foreground, scope)
 
-    /** 按 id 取任意数据源；没有实现或本机没有返回 null。 */
+    /** 按 id 取任意数据源；没有实现、这一轮不接（[DataSourceId.pending]）或本机没有返回 null。 */
     fun get(id: DataSourceId): DataSource<Reading>? = when (id) {
         DataSourceId.MICROPHONE -> microphone
         DataSourceId.GNSS -> gnssStatus
-        else -> sensors[id]
+        else -> if (id.pending) null else sensor(id)
+    }
+
+    /** 按键取任意数据源。 */
+    fun get(key: SourceKey): DataSource<Reading>? = when (key) {
+        is SourceKey.Builtin -> get(key.id)
+        is SourceKey.Sensor -> sensor(key)
     }
 
     /** 本机实际有的数据层数据源，按数据层顺序。 */
     val available: List<DataSourceId> get() = hardware.dataLayer
 
     companion object {
-        /** 由 [SensorSource] 实现的九种传感器。 */
+        /** v0.0.1 起有详情页的九种传感器。 */
         val SENSOR_SOURCES: List<DataSourceId> = listOf(
             DataSourceId.ACCELEROMETER,
             DataSourceId.LINEAR_ACCELERATION,
