@@ -1,0 +1,159 @@
+package dev.toolbox.feature.colortemp
+
+import dev.toolbox.core.camera.ColorCalibration
+import org.junit.Assert.assertArrayEquals
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import kotlin.math.hypot
+
+class ColorTempMathTest {
+
+    @Test
+    fun standardIlluminantsHaveKnownCct() {
+        // CIE 15:2004 的标准光源；CCT / Duv 参考值来自 Ohno 2014
+        val a = ColorTempMath.cct(0.44757, 0.40745)
+        assertEquals(2856.0, a.kelvin, 10.0)
+        assertEquals(0.0, a.duv, 0.0005)
+        val d50 = ColorTempMath.cct(0.34567, 0.35850)
+        assertEquals(5003.0, d50.kelvin, 10.0)
+        assertEquals(0.0033, d50.duv, 0.0005)
+        val d65 = ColorTempMath.cct(0.31271, 0.32902)
+        assertEquals(6504.0, d65.kelvin, 15.0)
+        assertEquals(0.0032, d65.duv, 0.0005)
+    }
+
+    @Test
+    fun duvSignAndRoundTripOffTheLocus() {
+        for (t in listOf(2000.0, 2700.0, 4000.0, 5500.0, 8000.0, 10000.0)) {
+            val p = ColorTempMath.planckUv(t)
+            // 轨迹的法线方向（数值求切线再转 90°），朝 v 增大的一侧
+            val q = ColorTempMath.planckUv(t * 1.001)
+            var nu = -(q[1] - p[1])
+            var nv = q[0] - p[0]
+            val len = hypot(nu, nv)
+            nu /= len
+            nv /= len
+            if (nv < 0) {
+                nu = -nu
+                nv = -nv
+            }
+            for (duv in listOf(-0.01, 0.0, 0.006)) {
+                val r = ColorTempMath.nearestOnLocus(p[0] + duv * nu, p[1] + duv * nv)
+                assertEquals("T=$t duv=$duv", t, r.kelvin, t * 0.002)
+                assertEquals("T=$t duv=$duv", duv, r.duv, 2e-4)
+            }
+        }
+    }
+
+    @Test
+    fun chromaticityConversionsRoundTrip() {
+        val uv = ColorTempMath.xyToUv(0.3127, 0.3290)
+        val xy = ColorTempMath.uvToXy(uv[0], uv[1])
+        assertEquals(0.3127, xy[0], 1e-9)
+        assertEquals(0.3290, xy[1], 1e-9)
+        assertNull(ColorTempMath.xyzToXy(doubleArrayOf(0.0, 0.0, 0.0)))
+    }
+
+    @Test
+    fun matrixInverse() {
+        val m = doubleArrayOf(2.0, 0.5, 0.1, 0.3, 1.5, -0.2, 0.0, 0.4, 1.2)
+        val product = ColorTempMath.mul(m, ColorTempMath.invert(m)!!)
+        assertArrayEquals(ColorTempMath.IDENTITY, product, 1e-12)
+        assertNull(ColorTempMath.invert(DoubleArray(9)))
+    }
+
+    /** 一台假想相机：XYZ → 原生 RGB 的矩阵在标准 A 和 D65 下各一个（数值随意但可逆、和真实相机量级相当）。 */
+    private val calibration = ColorCalibration(
+        illuminant1 = 17,
+        colorMatrix1 = listOf(0.92, -0.26, -0.11, -0.43, 1.28, 0.16, -0.08, 0.21, 0.58),
+        calibration1 = listOf(1.02, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.97),
+        illuminant2 = 21,
+        colorMatrix2 = listOf(0.71, -0.15, -0.07, -0.47, 1.31, 0.18, -0.10, 0.22, 0.66),
+        calibration2 = listOf(1.02, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.97),
+    )
+
+    @Test
+    fun neutralPointIsMappedBackToTheIlluminant() {
+        // 按同一套插值规则生成「相机看到的光源颜色」，应当准确还原光源色度和色温
+        for (t in listOf(2400.0, 2850.0, 3500.0, 4500.0, 5500.0, 6500.0, 9000.0)) {
+            val uv = ColorTempMath.planckUv(t)
+            val xy = ColorTempMath.uvToXy(uv[0], uv[1])
+            val xyz = ColorTempMath.xyToXyz(xy[0], xy[1])
+            val neutral = ColorTempMath.apply(ColorTempMath.xyzToCamera(calibration, t), xyz).map { it * 0.37 }.toDoubleArray()
+            val back = ColorTempMath.neutralToXy(neutral, calibration)
+            assertNotNull(back)
+            assertEquals(xy[0], back!![0], 1e-5)
+            assertEquals(xy[1], back[1], 1e-5)
+            assertEquals(t, ColorTempMath.cct(back[0], back[1]).kelvin, t * 0.002)
+        }
+    }
+
+    @Test
+    fun neutralFromWhiteBalanceGains() {
+        val n = ColorTempMath.neutralFromGains(listOf(2.0f, 1.0f, 1.0f, 1.6f))!!
+        // 增益是 Float，1.6f 本身就不精确
+        assertArrayEquals(doubleArrayOf(0.5, 1.0, 0.625), n, 1e-6)
+        assertNull(ColorTempMath.neutralFromGains(listOf(0f, 1f, 1f, 1f)))
+        assertNull(ColorTempMath.neutralToXy(doubleArrayOf(1.0, -1.0, 1.0), calibration))
+    }
+
+    @Test
+    fun singleIlluminantCalibrationUsesItsMatrix() {
+        val matrix = calibration.colorMatrix2!!
+        val single = ColorCalibration(illuminant1 = 21, colorMatrix1 = matrix)
+        val m = ColorTempMath.xyzToCamera(single, 3000.0)
+        assertArrayEquals(matrix.toDoubleArray(), m, 1e-12)
+    }
+
+    @Test
+    fun interpolationIsLinearInInverseCct() {
+        val m1 = DoubleArray(9) { 1.0 }
+        val m2 = DoubleArray(9) { 3.0 }
+        // 2850 K 与 6500 K 在倒数色温上的中点
+        val mid = 2 / (1 / 2850.0 + 1 / 6500.0)
+        assertEquals(2.0, ColorTempMath.interpolate(m1, 2850.0, m2, 6500.0, mid)[0], 1e-9)
+        assertEquals(1.0, ColorTempMath.interpolate(m1, 2850.0, m2, 6500.0, 2000.0)[0], 1e-9)
+        assertEquals(3.0, ColorTempMath.interpolate(m2, 6500.0, m1, 2850.0, 9000.0)[0], 1e-9)
+        assertEquals(2850.0, ColorTempMath.illuminantKelvin(17)!!, 0.0)
+        assertEquals(6500.0, ColorTempMath.illuminantKelvin(21)!!, 0.0)
+        assertNull(ColorTempMath.illuminantKelvin(255))
+    }
+
+    @Test
+    fun daylightPresetMapsNeutralGreyToD55() {
+        // 日光预设下拍成中性灰的表面，说明光源就是预设假定的 D55（约 5500 K）
+        val xy = ColorTempMath.daylightPresetXy(doubleArrayOf(0.2, 0.2, 0.2))!!
+        val cct = ColorTempMath.cct(xy[0], xy[1])
+        assertEquals(5500.0, cct.kelvin, 60.0)
+        // 偏橙的白纸（白炽灯下）读出低色温
+        val warm = ColorTempMath.daylightPresetXy(ColorTempMath.yuvToLinear(150.0, 100.0, 170.0))!!
+        assertTrue(ColorTempMath.cct(warm[0], warm[1]).kelvin < 4000)
+    }
+
+    @Test
+    fun formattingAndReferences() {
+        assertEquals("5240", ColorTempMath.formatKelvin(5238.4))
+        assertEquals("0.0031", ColorTempMath.formatDuv(0.00312))
+        assertEquals("−0.0012", ColorTempMath.formatDuv(-0.00118))
+        assertEquals("0.0000", ColorTempMath.formatDuv(-0.00001))
+        assertEquals(0, ColorTempMath.referenceIndex(2700.0))
+        assertEquals(1, ColorTempMath.referenceIndex(4000.0))
+        assertEquals(2, ColorTempMath.referenceIndex(5500.0))
+        assertEquals(3, ColorTempMath.referenceIndex(6500.0))
+        assertEquals(0f, ColorTempMath.scalePosition(1500.0), 0f)
+        assertEquals(0.4375f, ColorTempMath.scalePosition(5500.0), 1e-6f)
+        assertEquals(1f, ColorTempMath.scalePosition(12000.0), 0f)
+    }
+
+    @Test
+    fun uiStateFlags() {
+        assertTrue(ColorTempUiState(kelvin = 1800.0).outOfRange)
+        assertFalse(ColorTempUiState(kelvin = 5000.0).outOfRange)
+        assertTrue(ColorTempUiState(kelvin = 5000.0, duv = 0.03).offLocus)
+        assertEquals(2, ColorTempUiState(kelvin = 5240.0).referenceIndex)
+    }
+}
