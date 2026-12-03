@@ -1,9 +1,62 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- 指南针。归 feature/compass 的作者所有。 -->
 <resources>
+    <string name="compass_back">返回</string>
+    <string name="compass_show_info">查看说明卡</string>
+    <string name="compass_info_title">说明卡</string>
+    <string name="compass_close_info">关闭说明卡</string>
+
+    <!-- 八方位，从北开始顺时针。表盘上的四个字取第 0、2、4、6 项 -->
+    <string-array name="compass_directions">
+        <item>北</item>
+        <item>东北</item>
+        <item>东</item>
+        <item>东南</item>
+        <item>南</item>
+        <item>西南</item>
+        <item>西</item>
+        <item>西北</item>
+    </string-array>
+    <string name="compass_dial_description">表盘，手机顶边指向 %1$s</string>
+    <string name="compass_no_heading">手机竖起来时方向没有定义，请放平</string>
+
+    <string name="compass_interference">附近有磁干扰，方向不可信</string>
+    <string name="compass_magnetic_north">磁北</string>
     <string name="compass_true_north">真北</string>
-    <string name="compass_location_rationale">真北需要知道你大致在哪里，用来计算当地的磁偏角。大致位置就够，不需要精确位置。</string>
-    <string name="compass_locating">正在获取位置…</string>
-    <string name="compass_no_location">没能拿到位置，仍显示磁北</string>
-    <string name="compass_location">位置：%1$s, %2$s（%3$s）</string>
+
+    <string name="compass_notice_locating">正在获取大致位置，用来计算磁偏角。拿到之前显示的仍是磁北。</string>
+    <string name="compass_notice_no_location">没能拿到位置，仍显示磁北。可以到开阔处再试一次。</string>
+    <string name="compass_notice_denied">没有定位权限，仍显示磁北。真北需要大致位置来计算当地的磁偏角。</string>
+    <string name="compass_notice_permanently_denied">定位权限已被拒绝，仍显示磁北。要用真北，请在系统设置里允许大致位置；再点「真北」会打开设置。</string>
+    <string name="compass_notice_location_off">系统定位已关闭，仍显示磁北。打开定位后再点「真北」。</string>
+
+    <string name="compass_field">磁场 μT</string>
+    <string name="compass_declination">磁偏角</string>
+    <string name="compass_calibration">校准状态</string>
+    <string name="compass_calibration_high">良好</string>
+    <string name="compass_calibration_medium">一般</string>
+    <string name="compass_calibration_low">需校准</string>
+    <string name="compass_calibration_unreliable">不可靠</string>
+
+    <string name="compass_source_label">数据源</string>
+    <string name="compass_source_rotation_vector">旋转向量 + 磁力计。地磁场正常在 25–65\u00A0μT，超出说明附近有铁磁性物体，方向不可信。</string>
+    <string name="compass_source_fallback">加速度计 + 磁力计（本机没有旋转向量传感器）。地磁场正常在 25–65\u00A0μT，超出说明附近有铁磁性物体，方向不可信。</string>
+    <string name="compass_source_true_north">已换算到真北：磁北方向加上当地磁偏角 %1$s（世界磁场模型）。</string>
+    <string name="compass_source_calibrate">磁力计需要校准：拿着手机在空中慢慢画几次「8」字。</string>
+    <string name="compass_no_sensor">本机没有磁力计，指南针无法使用。</string>
+    <string name="compass_no_orientation_sensor">本机没有旋转向量传感器，也没有加速度计，算不出方向。</string>
+
+    <string name="compass_hold">锁定方向</string>
+    <string name="compass_held">已锁定 · 点击继续</string>
+
+    <string name="compass_info_what_label">能测什么</string>
+    <string name="compass_info_what">手机顶边所指的方向（方位角），以及周围磁场的强度。默认相对磁北；选「真北」时按当地磁偏角换算。</string>
+    <string name="compass_info_range_label">范围</string>
+    <string name="compass_info_range">方位 0–359°，分辨率 1°。磁场强度的上限取决于磁力计量程：%1$s。</string>
+    <string name="compass_info_range_value">本机报告 %1$s\u00A0μT</string>
+    <string name="compass_info_range_unknown">系统没有报告</string>
+    <string name="compass_info_error_label">误差</string>
+    <string name="compass_info_error">手机放平、校准良好、远离铁器时约 ±5°；校准状态为「需校准」或「不可靠」时可能差几十度。磁偏角来自系统内置的世界磁场模型，误差通常在 1° 以内。</string>
+    <string name="compass_info_failure_label">何时失灵</string>
+    <string name="compass_info_failure">靠近磁铁、音箱、电脑、钢筋、汽车或带磁吸的手机壳时；手机竖起来时；磁力计没有校准时；在电梯、车厢等铁皮包围的地方。</string>
 </resources>

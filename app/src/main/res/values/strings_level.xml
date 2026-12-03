@@ -1,4 +1,38 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- 水平仪。归 feature/level 的作者所有。 -->
 <resources>
+    <string name="level_back">返回</string>
+    <string name="level_show_info">查看说明卡</string>
+    <string name="level_info_title">说明卡</string>
+    <string name="level_close_info">关闭说明卡</string>
+
+    <string name="level_status_not_level">未水平</string>
+    <string name="level_status_level">已水平</string>
+    <string name="level_status_waiting">等待读数</string>
+    <string name="level_status_out_of_range">超出范围</string>
+    <string name="level_too_steep">手机太陡了\n平放模式只测 ±45° 以内，请把手机放平</string>
+    <string name="level_stage_description">水平仪仪表：气泡偏向较高的一边</string>
+
+    <string name="level_tilt">倾角</string>
+    <string name="level_x">左右 X</string>
+    <string name="level_y">前后 Y</string>
+
+    <string name="level_source_label">数据源</string>
+    <string name="level_source_gravity">加速度计 · 重力分量。倾角小于 0.5° 时判定为水平。</string>
+    <string name="level_source_accelerometer">加速度计（本机没有重力传感器，读数做了轻度平滑，晃动时会偏）。倾角小于 0.5° 时判定为水平。</string>
+    <string name="level_source_zeroed">已置零：读数相对于置零时的姿态，离开页面后失效。</string>
+    <string name="level_no_sensor">本机没有加速度计，也没有重力传感器，水平仪无法使用。</string>
+
+    <string name="level_hold">锁定读数</string>
+    <string name="level_held">已锁定 · 点击继续</string>
+    <string name="level_zero">置零</string>
+
+    <string name="level_info_what_label">能测什么</string>
+    <string name="level_info_what">手机平放时，表面相对水平面的倾斜角度。</string>
+    <string name="level_info_range_label">范围</string>
+    <string name="level_info_range">平放模式 ±45°，分辨率 0.1°。超过 45° 时不给读数。</string>
+    <string name="level_info_error_label">误差</string>
+    <string name="level_info_error">置零后约 ±0.3°，取决于加速度计和机身背面是否平整。不置零时还要加上传感器本身的零点偏差，可能有 1° 左右。</string>
+    <string name="level_info_failure_label">何时失灵</string>
+    <string name="level_info_failure">手机在移动或震动时；带凸起的摄像头模组让机身放不平时；手机立起来超过 45° 时。</string>
 </resources>
