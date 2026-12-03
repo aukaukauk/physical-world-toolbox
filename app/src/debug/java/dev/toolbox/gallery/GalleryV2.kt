@@ -260,7 +260,7 @@ internal fun V2Sections() {
         ChartCard("自适应纵轴 + 刻度 + 参考线 9.81", legend = { ChartLegend("只画合成值") }) {
             TimeSeriesChart(
                 buffer, listOf(ChartLines.primary.copy()), "合成值曲线",
-                range = ChartRange.Auto(minSpan = 0.5f), referenceLines = listOf(9.81f), yLabels = { "%.1f".format(it) },
+                range = ChartRange.Auto(minSpan = 0.5f), referenceLines = listOf(9.81f), yLabels = { "%.1f".format(it).replace('-', '−') },
             )
         }
         val empty = remember { TimeSeriesBuffer(10) }
