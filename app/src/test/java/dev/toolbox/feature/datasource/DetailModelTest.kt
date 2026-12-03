@@ -165,6 +165,16 @@ class DetailModelTest {
         assertEquals(emptyList<List<Int>>(), arrangeInfo(emptyList(), columns = 3))
     }
 
+    @Test
+    fun `chinese text counts double so long source lists get their own row`() {
+        assertEquals(16, displayWidth("加速度计、陀螺仪"))
+        assertEquals(10, displayWidth("硬件传感器"))
+        assertEquals(11, displayWidth("±19.61 m/s²"))
+        assertEquals(0, displayWidth(""))
+        val rows = arrangeInfo(listOf("AOSP", "融合传感器", "加速度计、陀螺仪").map(::displayWidth), columns = 3)
+        assertEquals(listOf(listOf(2), listOf(0, 1)), rows)
+    }
+
     // ── 工具 ──
 
     @Test

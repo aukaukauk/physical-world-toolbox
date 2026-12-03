@@ -99,9 +99,10 @@ internal fun rememberAxesBuffer(history: Flow<HistorySnapshot>, axes: List<Int>)
 internal fun legendText(@StringRes lead: Int?, span: ChartSpan?, unit: String?): String? {
     val leadText = lead?.let { stringResource(it) }
     val range = span?.let {
-        val lo = DetailFormat.axisEnd(it.lo)
-        val hi = DetailFormat.axisEnd(it.hi)
-        if (unit != null) {
+        val (lo, hi) = DetailFormat.axisEnds(it.lo, it.hi)
+        if (unit != null && DetailFormat.unitHugsNumber(unit)) {
+            stringResource(R.string.datasource_legend_range, lo, hi + unit)
+        } else if (unit != null) {
             stringResource(R.string.datasource_legend_range_unit, lo, hi, unit)
         } else {
             stringResource(R.string.datasource_legend_range, lo, hi)
@@ -167,6 +168,11 @@ internal fun RawNoteCard(title: String, body: String, modifier: Modifier = Modif
 
 // ── 硬件信息 ──
 
+/** 数字带单位：「9.81 m/s²」「22 °C」中间空一格；角度的「°」紧跟数字（「360°」），见 [DetailFormat.unitHugsNumber]。 */
+@Composable
+internal fun quantityText(number: String, unit: String): String =
+    if (DetailFormat.unitHugsNumber(unit)) number + unit else stringResource(R.string.datasource_quantity, number, unit)
+
 @Composable
 internal fun InfoValue.text(): String = when (this) {
     is InfoValue.Text -> text
@@ -178,7 +184,7 @@ internal fun InfoValue.text(): String = when (this) {
             RangeStyle.FROM_ZERO -> stringResource(R.string.datasource_range_from_zero, number)
             RangeStyle.PLAIN -> number
         }
-        unit?.let { stringResource(R.string.datasource_quantity, n, stringResource(it)) } ?: n
+        unit?.let { quantityText(n, stringResource(it)) } ?: n
     }
     is InfoValue.Count -> stringResource(format, count)
     InfoValue.Missing -> stringResource(R.string.value_missing)
@@ -195,7 +201,8 @@ internal fun InfoGrid(fields: List<InfoField>, modifier: Modifier = Modifier) {
     val labels = fields.map { stringResource(it.kind.label) }
     val values = fields.map { it.value.text() }
     val columns = if (LocalDensity.current.fontScale >= LARGE_FONT_SCALE) 2 else 3
-    val rows = remember(values, columns) { arrangeInfo(values.map { it.length }, columns) }
+    val widths = remember(values) { values.map(::displayWidth) }
+    val rows = remember(widths, columns) { arrangeInfo(widths, columns) }
     val colors = ToolboxTheme.colors
     val typography = ToolboxTheme.typography
     Column(
@@ -207,7 +214,7 @@ internal fun InfoGrid(fields: List<InfoField>, modifier: Modifier = Modifier) {
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         rows.forEach { row ->
-            val wide = row.size == 1 && values[row[0]].length > WIDE_VALUE_CHARS
+            val wide = row.size == 1 && widths[row[0]] > WIDE_VALUE_CHARS
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 row.forEach { i ->
                     Column(

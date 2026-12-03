@@ -165,16 +165,16 @@ fun sensorInfoFields(
         add(
             InfoField(
                 InfoKind.RANGE,
-                InfoValue.Quantity(SourceFormat.hardwareNumber(info.maximumRange), layout.unit, layout.rangeStyle),
+                InfoValue.Quantity(DetailFormat.hardware(info.maximumRange), layout.unit, layout.rangeStyle),
             ),
         )
     }
     if (info.resolution.validPositive()) {
-        add(InfoField(InfoKind.RESOLUTION, InfoValue.Quantity(SourceFormat.hardwareNumber(info.resolution), layout.unit)))
+        add(InfoField(InfoKind.RESOLUTION, InfoValue.Quantity(DetailFormat.hardware(info.resolution), layout.unit)))
     }
     add(InfoField(InfoKind.RATE, rateValue(reading?.sampleRateHz, info.reportingMode)))
     if (info.powerMilliAmps.validPositive()) {
-        add(InfoField(InfoKind.POWER, InfoValue.Quantity(SourceFormat.hardwareNumber(info.powerMilliAmps), R.string.unit_milliamp)))
+        add(InfoField(InfoKind.POWER, InfoValue.Quantity(DetailFormat.hardware(info.powerMilliAmps), R.string.unit_milliamp)))
     }
     add(InfoField(InfoKind.REPORTING, InfoValue.Res(info.reportingMode.label)))
     reading?.let {
@@ -206,8 +206,8 @@ fun rateValue(hz: Float?, mode: ReportingMode): InfoValue {
  * 键值格的排法：太长的值（型号、厂商、字符串类型）各占一整行，放在前面；其余按 [columns] 列排。
  * 返回的每一行是若干项的下标。纯函数，单元测试覆盖。
  *
- * @param lengths 每一项显示出来的值有几个字符。
- * @param wideAt 超过这么多个字符就占整行。
+ * @param lengths 每一项显示出来的值有多宽（[displayWidth]）。
+ * @param wideAt 超过这么宽就占整行。
  */
 fun arrangeInfo(lengths: List<Int>, columns: Int, wideAt: Int = WIDE_VALUE_CHARS): List<List<Int>> {
     val wide = lengths.indices.filter { lengths[it] > wideAt }
@@ -215,8 +215,26 @@ fun arrangeInfo(lengths: List<Int>, columns: Int, wideAt: Int = WIDE_VALUE_CHARS
     return wide.map { listOf(it) } + narrow.chunked(columns.coerceAtLeast(1))
 }
 
-/** 三列键值格里一格大约放得下十二个字符（14 sp 等宽数字，360 dp 宽）。 */
+/** 三列键值格里一格大约放得下十二个半角字符、六个汉字（14 sp，360 dp 宽）。 */
 const val WIDE_VALUE_CHARS = 12
+
+/**
+ * 文字大约占几个半角字符宽：汉字、全角标点（「、」）和其他中日韩字符算 2，其余算 1。
+ * 「加速度计、陀螺仪」只有 8 个字符，但在三分之一宽里放不下，要按 16 算。
+ */
+fun displayWidth(text: String): Int {
+    var width = 0
+    var i = 0
+    while (i < text.length) {
+        val cp = text.codePointAt(i)
+        width += if (cp >= CJK_START) 2 else 1
+        i += Character.charCount(cp)
+    }
+    return width
+}
+
+/** 从 CJK 部首补充开始，往后的中日韩文字、全角标点和全角字母都按两格宽算。 */
+private const val CJK_START = 0x2E80
 
 // ── 用到它的工具 ──
 

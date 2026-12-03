@@ -2,7 +2,9 @@ package dev.toolbox.feature.datasource
 
 import java.math.BigDecimal
 import java.math.MathContext
+import java.math.RoundingMode
 import kotlin.math.abs
+import kotlin.math.ceil
 import kotlin.math.floor
 import kotlin.math.log10
 import kotlin.math.pow
@@ -24,9 +26,13 @@ data class NumberStyle(val decimals: Int?, val extraDecimalBelowTen: Boolean = f
  */
 object DetailFormat {
 
-    /** 按 [style] 格式化；非有限值返回 null（界面显示「—」）。 */
+    /**
+     * 按 [style] 格式化；非有限值返回 null（界面显示「—」）。
+     * 大到 10⁷ 以上的（有的传感器用 −1e30 这类值表示「没有读数」）不按固定小数位展开成几十位，改用指数写法。
+     */
     fun value(value: Float, style: NumberStyle): String? {
         if (!value.isFinite()) return null
+        if (abs(value) >= EXPONENT_ABOVE) return smart(value)
         val d = style.decimals ?: return smart(value)
         val decimals = if (style.extraDecimalBelowTen && abs(value) < 10f) d + 1 else d
         return SourceFormat.number(value, decimals)
@@ -47,10 +53,20 @@ object DetailFormat {
         if (!value.isFinite()) return null
         if (value == 0f) return "0"
         val a = abs(value)
-        if (a >= 1e7f || a < 1e-4f) return scientific(value)
+        if (a >= EXPONENT_ABOVE || a < EXPONENT_BELOW) return scientific(value)
         if (value == floor(value)) return withMinus(value.roundToLong().toString())
         val text = BigDecimal(value.toString()).round(MathContext(4)).stripTrailingZeros().toPlainString()
         return withMinus(text).let { if (it.trimStart(SourceFormat.MINUS).all { c -> c == '0' || c == '.' }) "0" else it }
+    }
+
+    /**
+     * 键值格里的硬件参数（量程、分辨率、功耗）：一般按 [SourceFormat.hardwareNumber] 写成普通小数；
+     * 特别小（< 10⁻⁴，例如旋转矢量的分辨率 5.96e−8）或特别大的用指数写法，大字号下也不会从数字中间折行。
+     */
+    fun hardware(value: Float): String {
+        val a = abs(value)
+        val extreme = value.isFinite() && a > 0f && (a < EXPONENT_BELOW || a >= EXPONENT_ABOVE)
+        return if (extreme) scientific(value) else SourceFormat.hardwareNumber(value)
     }
 
     private fun scientific(value: Float): String {
@@ -72,15 +88,39 @@ object DetailFormat {
     }
 
     /**
-     * 纵轴两端的数字（图例「纵轴 −4 到 12」）：最多两位小数，去掉末尾的 0。
+     * 纵轴两端的数字（图例「纵轴 −4 到 12」）。两端一起定小数位：大约分四格时一格的大小要看得出来，
+     * 所以 −4 到 12 不带小数，1012.5 到 1014 留一位，−0.0005 到 0.0005 留四位；去掉末尾的 0，
+     * 浮点误差留下的「−0」写成 0。特别大（≥ 10⁷）或两端都特别小（< 10⁻⁴）的用指数写法。
      */
-    fun axisEnd(value: Float): String {
-        val text = BigDecimal(SourceFormat.number(value, 2).replace(SourceFormat.MINUS, '-'))
-            .stripTrailingZeros()
-            .toPlainString()
-        return withMinus(text).let { if (it == "${SourceFormat.MINUS}0") "0" else it }
+    fun axisEnds(lo: Float, hi: Float): Pair<String, String> {
+        val big = maxOf(abs(lo), abs(hi))
+        if (!lo.isFinite() || !hi.isFinite()) return (smart(lo) ?: "") to (smart(hi) ?: "")
+        if (big >= EXPONENT_ABOVE || (big > 0f && big < EXPONENT_BELOW)) {
+            return (smart(lo) ?: "") to (smart(hi) ?: "")
+        }
+        val quarter = (hi - lo) / 4f
+        val decimals = if (quarter > 0f) ceil(-log10(quarter.toDouble())).toInt().coerceIn(0, MAX_AXIS_DECIMALS) else 2
+        return axisNumber(lo, decimals) to axisNumber(hi, decimals)
     }
+
+    private fun axisNumber(value: Float, decimals: Int): String {
+        val text = BigDecimal(value.toDouble()).setScale(decimals, RoundingMode.HALF_UP).stripTrailingZeros().toPlainString()
+        return withMinus(text).let { if (it.trimStart(SourceFormat.MINUS).all { c -> c == '0' || c == '.' }) "0" else it }
+    }
+
+    /** 角度的「°」紧跟数字写（「360°」）；摄氏度「°C」和其他单位照常和数字之间空一格。 */
+    fun unitHugsNumber(unit: String): Boolean = unit == DEGREE
+
+    private const val DEGREE = "°"
 
     private fun withMinus(text: String): String =
         if (text.startsWith("-")) SourceFormat.MINUS + text.substring(1) else text
+
+    /** 绝对值到这么大就用指数写法。 */
+    private const val EXPONENT_ABOVE = 1e7f
+
+    /** 绝对值小于这个（且不是 0）就用指数写法。 */
+    private const val EXPONENT_BELOW = 1e-4f
+
+    private const val MAX_AXIS_DECIMALS = 4
 }

@@ -66,12 +66,43 @@ class DetailFormatTest {
     }
 
     @Test
-    fun `axis ends drop trailing zeros`() {
-        assertEquals("−4", DetailFormat.axisEnd(-4f))
-        assertEquals("12", DetailFormat.axisEnd(12f))
-        assertEquals("1012.5", DetailFormat.axisEnd(1012.5f))
-        assertEquals("0", DetailFormat.axisEnd(-0.0001f))
-        assertEquals("0.25", DetailFormat.axisEnd(0.25f))
-        assertEquals("100000", DetailFormat.axisEnd(100_000f))
+    fun `axis ends share decimals that fit the span`() {
+        assertEquals("−4" to "12", DetailFormat.axisEnds(-4f, 12f))
+        assertEquals("1012.5" to "1014", DetailFormat.axisEnds(1012.5f, 1014f))
+        assertEquals("1004" to "1006", DetailFormat.axisEnds(1004f, 1006f))
+        assertEquals("−0.1" to "0", DetailFormat.axisEnds(-0.1f, 0f))
+        assertEquals("−0.03" to "0.03", DetailFormat.axisEnds(-0.03f, 0.03f))
+        assertEquals("−0.0005" to "0.0005", DetailFormat.axisEnds(-0.0005f, 0.0005f))
+        // 浮点误差留下的 −0.0001 不写成「−0」
+        assertEquals("0" to "10", DetailFormat.axisEnds(-0.0001f, 10f))
+        assertEquals("0" to "100000", DetailFormat.axisEnds(0f, 100_000f))
+    }
+
+    @Test
+    fun `only the plain degree sign hugs the number`() {
+        assertEquals(true, DetailFormat.unitHugsNumber("°"))
+        assertEquals(false, DetailFormat.unitHugsNumber("°C"))
+        assertEquals(false, DetailFormat.unitHugsNumber("m/s²"))
+    }
+
+    @Test
+    fun `huge and tiny values never expand into dozens of digits`() {
+        // 模拟器的环境温度传感器一直报 −1e30
+        assertEquals("−1.00e30", DetailFormat.value(-1e30f, NumberStyle(1)))
+        assertEquals("−1.00e30", DetailFormat.signed(-1e30f, NumberStyle(2)))
+        assertEquals("+2.50e7", DetailFormat.signed(2.5e7f, NumberStyle(0)))
+        assertEquals("9999999", DetailFormat.value(9_999_999f, NumberStyle(0)))
+        assertEquals("−1.05e30" to "−9.50e29", DetailFormat.axisEnds(-1.05e30f, -9.5e29f))
+        assertEquals("1.00e−6" to "3.00e−6", DetailFormat.axisEnds(1e-6f, 3e-6f))
+    }
+
+    @Test
+    fun `hardware numbers stay plain unless they are extreme`() {
+        assertEquals("39.23", DetailFormat.hardware(39.2266f))
+        assertEquals("0.0001", DetailFormat.hardware(1e-4f))
+        assertEquals("40000", DetailFormat.hardware(40_000f))
+        // 模拟器旋转矢量的分辨率：「0.0000000596」在大字号下会从数字中间折行
+        assertEquals("5.96e−8", DetailFormat.hardware(5.96046e-8f))
+        assertEquals("1.00e30", DetailFormat.hardware(1e30f))
     }
 }
