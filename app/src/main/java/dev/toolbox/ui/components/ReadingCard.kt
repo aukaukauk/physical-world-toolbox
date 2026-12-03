@@ -188,7 +188,7 @@ private fun ReadingCardPreview() {
                 ReadingCard("亮度", "42%", size = ReadingCardSize.Compact)
             }
             ReadingCardRow {
-                ReadingCard("测光表", "318", caption = "lux", onClick = {})
+                ReadingCard("测光表", "318", caption = "lx", onClick = {})
                 ReadingCard("水平仪", "0.6°", caption = "倾角", onClick = {})
                 ReadingCard("指南针", "247°", caption = "西南", onClick = {})
             }

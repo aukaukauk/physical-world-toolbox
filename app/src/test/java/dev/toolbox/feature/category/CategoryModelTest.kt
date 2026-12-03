@@ -143,10 +143,10 @@ class CategoryModelTest {
 
     @Test
     fun `live text matches the home tiles`() {
-        assertEquals("318 lux", CategoryLiveFormat.text(LiveTile.LIGHT, 318.4f, "lux"))
-        assertEquals("12.3k lux", CategoryLiveFormat.text(LiveTile.LIGHT, 12_345f, "lux"))
-        assertEquals("0.6°", CategoryLiveFormat.text(LiveTile.LEVEL, 0.61f, "lux"))
-        assertEquals("247°", CategoryLiveFormat.text(LiveTile.COMPASS, 247.2f, "lux"))
+        assertEquals("318 lx", CategoryLiveFormat.text(LiveTile.LIGHT, 318.4f, "lx"))
+        assertEquals("12.3k lx", CategoryLiveFormat.text(LiveTile.LIGHT, 12_345f, "lx"))
+        assertEquals("0.6°", CategoryLiveFormat.text(LiveTile.LEVEL, 0.61f, "lx"))
+        assertEquals("247°", CategoryLiveFormat.text(LiveTile.COMPASS, 247.2f, "lx"))
     }
 
     // ── 背后的数据源 ──

@@ -45,7 +45,7 @@ enum class ToolTileStatus {
  * 下面一行说明（12 / 600）。
  *
  * - **普通**：白底，说明是次要文字色；说明前面可以带一个小号硬件要求标签 [requirement]（「需 ARCore」）。
- * - **实时读数**（[liveValue] 不为 null）：深色底、白色工具名，第二行是「318 lux · 实时」，用 [accentColor]
+ * - **实时读数**（[liveValue] 不为 null）：深色底、白色工具名，第二行是「318 lx · 实时」，用 [accentColor]
  *   （所属分类色，在 ink 上 ≥ 7.7:1）、13 / 700 等宽数字。v2 稿里每个分类只有已经实现的那一个工具是这样。
  * - **待做 / 本机不支持**（[status]）：v2 稿没有画，按同一套语言补的：浅灰（track）底、工具名和说明都用
  *   深色 / 次要文字色（不再整体半透明，v0.0.1 那种做法在半透明的白卡上次要文字只有约 2.6:1），
@@ -53,7 +53,7 @@ enum class ToolTileStatus {
  *
  * 大字体下卡片随文字长高；一排两张时放进 [TileGrid]，同一行等高。
  *
- * @param liveValue 实时读数，例如 `{ "318 lux" }`。lambda：读数变化时只重组卡片里的那一行。
+ * @param liveValue 实时读数，例如 `{ "318 lx" }`。lambda：读数变化时只重组卡片里的那一行。
  *   组件会接上「 · 实时」。
  * @param statusLabel 待做 / 本机不支持时标签上的字（从 strings.xml 取，例如「待做」）。
  * @param onClick 只在 [ToolTileStatus.Available] 时生效。
@@ -176,7 +176,7 @@ private fun ToolTilePreview() {
     ToolboxTheme(reducedMotion = true) {
         val light = ToolboxTheme.categories.light
         val tiles: List<@Composable () -> Unit> = listOf(
-            { ToolTile("测光表", "", {}, liveValue = { "318 lux" }, accentColor = light.container) },
+            { ToolTile("测光表", "", {}, liveValue = { "318 lx" }, accentColor = light.container) },
             { ToolTile("色彩侦测", "取色，RGB / HEX", {}) },
             { ToolTile("AR 测量", "距离、面积", {}, requirement = "需 ARCore") },
             { ToolTile("Wi-Fi RTT 测距", "", {}, requirement = "需路由器支持 802.11mc") },

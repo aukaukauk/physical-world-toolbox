@@ -21,7 +21,7 @@ import dev.toolbox.ui.theme.ToolboxTheme
  *
  * 分类页每一栏用 [TileGrid] 两列排这些卡，同一行等高。
  *
- * @param liveValue 不为 null 时是深色实时卡（「318 lux · 实时」），只给已实现、不需要权限就有读数的工具。
+ * @param liveValue 不为 null 时是深色实时卡（「318 lx · 实时」），只给已实现、不需要权限就有读数的工具。
  */
 @Composable
 fun CatalogToolTile(
@@ -68,7 +68,7 @@ private fun CatalogToolTilePreview() {
     ToolboxTheme(reducedMotion = true) {
         TileGrid(itemCount = cards.size, modifier = Modifier.padding(20.dp)) { i ->
             val card = cards[i]
-            CatalogToolTile(card, onTool = {}, liveValue = { "318 lux" }.takeIf { card.tool.id == ToolId.LIGHT_METER })
+            CatalogToolTile(card, onTool = {}, liveValue = { "318 lx" }.takeIf { card.tool.id == ToolId.LIGHT_METER })
         }
     }
 }

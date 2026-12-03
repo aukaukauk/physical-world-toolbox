@@ -201,7 +201,7 @@ v0.0.1 首页的循环小图形色块（`CategoryTile { glyph }` 和七个 `*Gly
 | `RecordRow(title, subtitle, duration, color, onClick, modifier)` | 记录列表行 | Records |
 | `RecordsHeader(summary, modifier, action, onAction, actionEnabled)` | 记录页顶部：条数 / 占用 + 「全部导出」小按钮 | Records |
 | `EmptyState(title, message, modifier, icon, action, onAction)` | 空列表。稿里没画，按白卡片 + 图标 + 说明补的 | — |
-| `ToolTile(name, blurb, onClick, modifier, status, statusLabel, requirement, liveValue, accentColor)` | v2 分类页工具卡：普通白卡；有 `liveValue` 时深色卡 +「318 lux · 实时」；`ToolTileStatus.Todo / Unsupported` 浅灰底 + 白底状态标签、不可点（稿里没画，不用半透明） | Cat*.dc.html `.c` |
+| `ToolTile(name, blurb, onClick, modifier, status, statusLabel, requirement, liveValue, accentColor)` | v2 分类页工具卡：普通白卡；有 `liveValue` 时深色卡 +「318 lx · 实时」；`ToolTileStatus.Todo / Unsupported` 浅灰底 + 白底状态标签、不可点（稿里没画，不用半透明） | Cat*.dc.html `.c` |
 | `TileGrid(itemCount, modifier, columns = 2, spacing = TileGap) { index -> … }` | 两列等高网格，放工具卡 | Cat* |
 | `Tag(text, modifier, compact)` | 浅灰小标签（「需 ARCore」「不需要权限」） | Cat* / DataDetail |
 | `SourcePill(text, onClick, modifier, dotColor, enabled = true, disabledReason)` / `ToolPill(text, containerColor, onClick, modifier, statusLabel)` / `SmallPillButton(text, onClick, modifier, enabled, containerColor)` | 药丸：数据源（白底 + 色点）、工具（分类色）、小按钮。看起来 40 高，点击区补到 48。`SourcePill(enabled = false)`：浅灰底、次要文字色、灰圆点、不可点，读屏在名称后念 `disabledReason`（「本机没有」「待做」）。`ToolPill(statusLabel = …)`：浅灰底、名称后面跟白底状态标签（「待做」「本机不支持」）、不可点。这两种状态稿里没画，按工具卡「待做」的样子补的 | Cat*「背后的数据源」、DataDetail「用到它的工具」 |

@@ -184,7 +184,7 @@ internal fun V2Sections() {
         SectionTitle("测量", tag = "用摄像头的需要相机权限")
         TileGrid(itemCount = 6) { i ->
             when (i) {
-                0 -> ToolTile("测光表", "", {}, liveValue = { "%.0f lux".format(318 + 9 * sin(t * 0.4)) }, accentColor = cats.light.container)
+                0 -> ToolTile("测光表", "", {}, liveValue = { "%.0f lx".format(318 + 9 * sin(t * 0.4)) }, accentColor = cats.light.container)
                 1 -> ToolTile("色彩侦测", "取色，RGB / HEX", {})
                 2 -> ToolTile("AR 测量", "距离、面积", {}, requirement = "需 ARCore")
                 3 -> ToolTile("Wi-Fi RTT 测距", "", {}, requirement = "需路由器支持 802.11mc")
@@ -231,7 +231,7 @@ internal fun V2Sections() {
             "加速度计", { if (buffer.isEmpty) "—" else "%.2f".format(buffer.valueAt(3, buffer.size - 1)) }, "m/s²",
             cats.motion.container, {}, sparkline = { Sparkline(buffer, line = 3, maxPoints = 60) },
         )
-        DataSourceRow("光线", { "%.0f".format(318 + 9 * sin(t * 0.4)) }, "lux", cats.light.container, {}, sparkline = { Sparkline(sparkBuffer) })
+        DataSourceRow("光线", { "%.0f".format(318 + 9 * sin(t * 0.4)) }, "lx", cats.light.container, {}, sparkline = { Sparkline(sparkBuffer) })
         DataSourceRow("麦克风", { "−41.6" }, "dBFS", cats.sound.container, {}, icon = SourceIcons.Microphone, sparkline = { Sparkline(listOf(-44f, -40f, -43f, -38f, -41f, -42f, -39f, -41.6f)) })
         DataSourceRow("qti.sensor.amd_lite Wakeup Significant Motion Detector（厂商私有，名称很长）", { "1" }, "", cats.device.container, {}, icon = SourceIcons.Sensor)
         DataSourceRow("厂商私有", { "3" }, "个", cats.device.container, {}, icon = SourceIcons.Sensor, sparkline = { Sparkline(List(16) { 3f }) })
@@ -272,7 +272,7 @@ internal fun V2Sections() {
             )
         }
         val empty = remember { TimeSeriesBuffer(10) }
-        ChartCard("空数据", legend = { ChartLegend("纵轴 0 到 600 lux") }) {
+        ChartCard("空数据", legend = { ChartLegend("纵轴 0 到 600 lx") }) {
             TimeSeriesChart(empty, listOf(ChartLines.primary), "光线传感器最近十秒的曲线", range = ChartRange.Fixed(0f, 600f))
         }
         NoteBar("手机静止时，合成值约等于重力加速度 9.81 m/s²。", label = stringResource(R.string.ui_note_reference)) {
@@ -422,9 +422,9 @@ internal fun DemoExposureScreen(onBack: () -> Unit) {
     val light = ToolboxTheme.categories.light
     val type = ToolboxTheme.typography
     val t = rememberTicker()
-    val lux = 318 + 9 * sin(t * 0.4)
+    val lx = 318 + 9 * sin(t * 0.4)
     val f = stops[fIndex]
-    val shutter = f * f * 12.5 / (lux * isos[iso] / 100.0) / 100
+    val shutter = f * f * 12.5 / (lx * isos[iso] / 100.0) / 100
     val shutterText = if (shutter >= 1) "%.0f".format(shutter) else "1/%.0f".format(1 / shutter)
     ToolScaffold(
         title = "曝光计算",
@@ -466,7 +466,7 @@ internal fun DemoExposureScreen(onBack: () -> Unit) {
         InstrumentPanel(light.container, verticalArrangement = Arrangement.spacedBy(12.dp)) {
             StatusChip("ISO ${isos[iso]} · f/${"%.1f".format(f)}")
             HeroReading(shutterText, "s", style = type.readingPanel)
-            Text("EV %.1f · 照度 %.0f lux".format(log2(lux * isos[iso] / 100 / 2.5), lux), style = type.bodyStrong, color = light.onContainerSecondary)
+            Text("EV %.1f · 照度 %.0f lx".format(log2(lx * isos[iso] / 100 / 2.5), lx), style = type.bodyStrong, color = light.onContainerSecondary)
         }
         ControlCard(title = "ISO") { OptionGroup(isos.map { it.toString() }, iso, { iso = it }) }
         ControlCard {
@@ -514,7 +514,7 @@ internal fun DemoHomeScreen() {
                 0 -> {
                     SectionLabel("常用 · 实时读数", live = true)
                     ReadingCardRow {
-                        ReadingCard("测光表", "318", caption = "lux", onClick = {})
+                        ReadingCard("测光表", "318", caption = "lx", onClick = {})
                         ReadingCard("声级计", "46.2", caption = "dB · 未校准", onClick = {})
                         ReadingCard("水平仪", "0.6°", caption = "倾角", onClick = {})
                     }
@@ -532,7 +532,7 @@ internal fun DemoHomeScreen() {
                     SectionLabel("这台手机上的数据源，原始读数，不做解读")
                     listOf(
                         Triple("加速度计", cats.motion, "m/s²"), Triple("陀螺仪", cats.motion, "rad/s"), Triple("磁力计", cats.position, "μT"),
-                        Triple("光线", cats.light, "lux"), Triple("气压计", cats.position, "hPa"), Triple("麦克风", cats.sound, "dBFS"),
+                        Triple("光线", cats.light, "lx"), Triple("气压计", cats.position, "hPa"), Triple("麦克风", cats.sound, "dBFS"),
                         Triple("GNSS 观测量", cats.position, "条"), Triple("蜂窝", cats.wireless, "dBm"), Triple("Wi-Fi", cats.wireless, "dBm"),
                         Triple("厂商私有", cats.device, "个"),
                     ).forEachIndexed { k, (n, c, u) ->

@@ -39,7 +39,7 @@
     <string name="unit_m_s2">m/s²</string>
     <string name="unit_rad_s">rad/s</string>
     <string name="unit_micro_tesla">μT</string>
-    <string name="unit_lux">lux</string>
+    <string name="unit_lux">lx</string>
     <string name="unit_hpa">hPa</string>
     <string name="unit_cm">cm</string>
     <string name="unit_dbfs">dBFS</string>
@@ -69,7 +69,7 @@
     <string name="source_magnetic_field_reference">地磁场通常在 25–65 μT。靠近铁磁性物体或磁铁时会明显偏离。</string>
     <string name="source_light">光线传感器</string>
     <string name="source_light_short">光线</string>
-    <string name="source_light_reference">室内灯光约 300 lux，阴天室外约 10000 lux。传感器在屏幕下方时，读数受屏幕亮度影响。</string>
+    <string name="source_light_reference">室内灯光约 300 lx，阴天室外约 10000 lx。传感器在屏幕下方时，读数受屏幕亮度影响。</string>
     <string name="source_pressure">气压计</string>
     <string name="source_pressure_reference">海平面标准气压是 1013.25 hPa。在地面附近，每上升约 8 米气压下降约 1 hPa。</string>
     <string name="source_proximity">接近传感器</string>
@@ -213,7 +213,7 @@
 
     <!-- 工具：光与色 -->
     <string name="tool_light_meter">测光表</string>
-    <string name="tool_light_meter_blurb">照度，单位 lux</string>
+    <string name="tool_light_meter_blurb">照度，单位 lx</string>
     <string name="tool_color_picker">色彩侦测</string>
     <string name="tool_color_picker_blurb">取色，RGB / HEX</string>
     <string name="tool_color_temperature">色温估算</string>

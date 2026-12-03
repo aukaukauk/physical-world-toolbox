@@ -221,7 +221,7 @@ private fun GalleryScreen(
                     .padding(16.dp),
             ) {
                 Column {
-                    HeroReading("318", "lux", style = type.readingStat.copy(fontSize = type.readingCard.fontSize), color = colors.dimReading)
+                    HeroReading("318", "lx", style = type.readingStat.copy(fontSize = type.readingCard.fontSize), color = colors.dimReading)
                     Text("压暗模式 · dimReading / dimHint", style = type.label, color = colors.dimHint)
                 }
             }
@@ -258,7 +258,7 @@ private fun GalleryScreen(
             TypeSample("labelSmall 11/600", type.labelSmall, "实际采样率")
             TypeSample("navLabel 14/800", type.navLabel, "数据源")
             TypeSample("pillButton 13/800", type.pillButton, "全部导出 CSV")
-            TypeSample("unitLarge 24/800", type.unitLarge, "dB lux")
+            TypeSample("unitLarge 24/800", type.unitLarge, "dB lx")
             TypeSample("unitMedium 18/800", type.unitMedium, "m/s²")
             NumericSample("readingHero 104", type.readingHero, "1088")
             NumericSample("readingPanel 96", type.readingPanel, "5200")
@@ -349,7 +349,7 @@ private fun GalleryScreen(
                 ReadingCard("最大", "73.9", size = ReadingCardSize.Small)
             }
             ReadingCardRow {
-                ReadingCard("测光表", "%.0f".format(318 + 9 * sin(t * 0.4)), caption = "lux", onClick = {})
+                ReadingCard("测光表", "%.0f".format(318 + 9 * sin(t * 0.4)), caption = "lx", onClick = {})
                 ReadingCard("水平仪", "0.6°", caption = "倾角", onClick = {})
                 ReadingCard("指南针", "247°", caption = "西南", onClick = {})
             }
@@ -367,7 +367,7 @@ private fun GalleryScreen(
             }
             InstrumentPanel(cats.light.container, verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 StatusChip("可能受屏幕亮度影响")
-                HeroReading("12.3k", "lux")
+                HeroReading("12.3k", "lx")
                 Text("≈ 直射日光", style = type.bodyStrong, color = cats.light.onContainerSecondary)
             }
             var flat by remember { mutableStateOf(false) }

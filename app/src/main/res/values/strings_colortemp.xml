@@ -27,7 +27,7 @@
     <string name="colortemp_scale_mid">5500 K</string>
     <string name="colortemp_scale_high">10000 K</string>
 
-    <string name="colortemp_lux">照度 lux</string>
+    <string name="colortemp_lux">照度 lx</string>
     <string name="colortemp_no_light_sensor">没有传感器</string>
     <string name="colortemp_duv">Duv</string>
     <string name="colortemp_source">采样</string>

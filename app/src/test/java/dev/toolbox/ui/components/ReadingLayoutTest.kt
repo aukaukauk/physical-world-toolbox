@@ -16,7 +16,7 @@ class ReadingLayoutTest {
 
     @Test
     fun `spaced units keep their gap`() {
-        listOf("°C", "m/s²", "lux", "hPa", "μT", "dBFS", "%", "K", "Hz").forEach {
+        listOf("°C", "m/s²", "lx", "hPa", "μT", "dBFS", "%", "K", "Hz").forEach {
             assertFalse(it, ReadingUnits.attachesToNumber(it))
         }
     }
