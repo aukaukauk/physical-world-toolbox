@@ -1,35 +1,303 @@
 package dev.toolbox.feature.colortemp
 
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.width
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringArrayResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.toolbox.R
+import dev.toolbox.core.appViewModel
+import dev.toolbox.core.camera.AnalysisSize
+import dev.toolbox.core.camera.AwbSetting
+import dev.toolbox.core.camera.CameraConfig
+import dev.toolbox.core.camera.CameraDeviceInfo
+import dev.toolbox.core.camera.CameraFailure
+import dev.toolbox.core.camera.CameraLens
+import dev.toolbox.core.camera.CameraPanelGate
+import dev.toolbox.core.camera.CameraSettings
+import dev.toolbox.core.camera.CameraStatus
+import dev.toolbox.core.camera.rememberCameraSession
+import dev.toolbox.core.catalog.Category
+import dev.toolbox.core.catalog.DataSourceId
 import dev.toolbox.core.nav.AppNavigator
+import dev.toolbox.core.permission.AppPermission
+import dev.toolbox.core.permission.PermissionStatus
+import dev.toolbox.core.permission.PermissionUiState
+import dev.toolbox.core.permission.rememberPermissionGate
+import dev.toolbox.feature.light.LightMath
+import dev.toolbox.ui.color
+import dev.toolbox.ui.components.HeroReading
+import dev.toolbox.ui.components.InfoSheet
+import dev.toolbox.ui.components.InfoSheetRow
+import dev.toolbox.ui.components.InstrumentPanel
+import dev.toolbox.ui.components.NoteBar
+import dev.toolbox.ui.components.PrimaryActionButton
+import dev.toolbox.ui.components.ReadingCard
+import dev.toolbox.ui.components.ReadingCardRow
+import dev.toolbox.ui.components.ReadingCardSize
+import dev.toolbox.ui.components.ReferenceScale
+import dev.toolbox.ui.components.ScaleMark
+import dev.toolbox.ui.components.SecondaryActionButton
+import dev.toolbox.ui.components.StatusChip
+import dev.toolbox.ui.components.ToolActionRow
 import dev.toolbox.ui.components.ToolScaffold
+import dev.toolbox.ui.theme.ToolboxDimens
 import dev.toolbox.ui.theme.ToolboxTheme
 
-/**
- * 页面入口。签名固定，导航图直接调用；做这个工具的人替换函数体和本文件的其余内容。
- * 现在只是占位：标题和一句「开发中」。
- */
+/** 色温估算入口。签名固定，导航图直接调用。 */
 @Composable
 fun ColorTempRoute(nav: AppNavigator) {
+    val vm = appViewModel { ColorTempViewModel(it.sources) }
+    val state by vm.state.collectAsStateWithLifecycle()
+    val method by vm.method.collectAsStateWithLifecycle()
+    val gate = rememberPermissionGate(AppPermission.CAMERA)
+    // 不需要取景画面，只要逐帧的颜色和拍摄参数；日光预设办法要把白平衡固定住
+    val session = rememberCameraSession(
+        config = CameraConfig(lens = CameraLens.BACK, preview = false, analysis = AnalysisSize.QVGA),
+        enabled = gate.state.isReady,
+        analyzer = vm.analyzer,
+        settings = CameraSettings(awb = if (method == CctMethod.DAYLIGHT_PRESET) AwbSetting.DAYLIGHT else AwbSetting.AUTO),
+    )
+    val camera by session.status.collectAsStateWithLifecycle()
+    LaunchedEffect(camera) { vm.onCamera(camera) }
+    ColorTempScreen(
+        state = state,
+        permission = gate.state,
+        camera = camera,
+        onPermissionAction = gate::performNextAction,
+        onRetry = session::retry,
+        onBack = nav::back,
+        onRecord = vm::onRecord,
+        onRawData = { nav.openDataSource(DataSourceId.LIGHT) },
+    )
+}
+
+/** 色温估算页面（无状态）。原稿没有取景框：只看颜色，不显示画面。 */
+@Composable
+fun ColorTempScreen(
+    state: ColorTempUiState,
+    permission: PermissionUiState,
+    camera: CameraStatus,
+    onPermissionAction: () -> Unit,
+    onRetry: () -> Unit,
+    onBack: () -> Unit,
+    onRecord: () -> Unit,
+    onRawData: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    var showInfo by rememberSaveable { mutableStateOf(false) }
+    val category = Category.LIGHT_COLOR.color
+    val missing = stringResource(R.string.value_missing)
     ToolScaffold(
         title = stringResource(R.string.tool_color_temperature),
-        onBack = nav::back,
+        onBack = onBack,
         backContentDescription = stringResource(R.string.action_back),
+        modifier = modifier,
+        onInfo = { showInfo = true },
+        infoContentDescription = stringResource(R.string.colortemp_show_info),
+        sectionGap = ToolboxDimens.SectionGapCompact,
+        bottomBar = {
+            ToolActionRow(
+                primary = {
+                    PrimaryActionButton(
+                        text = stringResource(if (state.recordHint) R.string.colortemp_record_later else R.string.colortemp_record),
+                        onClick = onRecord,
+                        modifier = Modifier.fillMaxWidth(),
+                        recordDot = true,
+                    )
+                },
+                secondary = { SecondaryActionButton(stringResource(R.string.action_raw_data), onRawData) },
+            )
+        },
+        overlay = {
+            InfoSheet(
+                visible = showInfo,
+                onDismiss = { showInfo = false },
+                accentColor = category.container,
+                title = stringResource(R.string.colortemp_info_title),
+                closeContentDescription = stringResource(R.string.colortemp_close_info),
+                rows = listOf(
+                    InfoSheetRow(stringResource(R.string.ui_info_measures), stringResource(R.string.colortemp_info_what)),
+                    InfoSheetRow(stringResource(R.string.ui_info_range), stringResource(R.string.colortemp_info_range)),
+                    InfoSheetRow(stringResource(R.string.ui_info_error), stringResource(R.string.colortemp_info_error)),
+                    InfoSheetRow(stringResource(R.string.ui_info_failure), stringResource(R.string.colortemp_info_failure)),
+                ),
+            )
+        },
     ) {
-        Text(
-            text = stringResource(R.string.colortemp_placeholder),
-            style = ToolboxTheme.typography.bodyStrong,
-            color = ToolboxTheme.colors.ink,
+        CameraPanelGate(
+            permission = permission,
+            rationale = stringResource(R.string.colortemp_rationale),
+            onPermissionAction = onPermissionAction,
+            status = camera,
+            onRetry = onRetry,
+            containerColor = category.container,
+        ) {
+            ReadingPanel(state, camera)
+        }
+        ReadingCardRow {
+            ReadingCard(
+                label = stringResource(R.string.colortemp_lux),
+                value = when {
+                    !state.luxAvailable -> missing
+                    else -> state.lux?.let(LightMath::formatLux) ?: missing
+                },
+                size = ReadingCardSize.Small,
+                caption = if (state.luxAvailable) null else stringResource(R.string.colortemp_no_light_sensor),
+            )
+            ReadingCard(
+                label = stringResource(R.string.colortemp_duv),
+                value = state.duv?.let(ColorTempMath::formatDuv) ?: missing,
+                size = ReadingCardSize.Small,
+            )
+            ReadingCard(
+                label = stringResource(R.string.colortemp_source),
+                value = stringResource(R.string.colortemp_source_camera),
+                size = ReadingCardSize.Small,
+                numeric = false,
+                caption = when (state.method) {
+                    CctMethod.AWB_NEUTRAL -> stringResource(R.string.colortemp_method_awb)
+                    CctMethod.DAYLIGHT_PRESET -> stringResource(R.string.colortemp_method_daylight)
+                    CctMethod.UNSUPPORTED, null -> null
+                },
+            )
+        }
+        NoteBar(text = stringResource(R.string.colortemp_usage), label = stringResource(R.string.ui_note_usage))
+        NoteBar(text = stringResource(R.string.colortemp_reference_text), label = stringResource(R.string.ui_note_reference))
+    }
+}
+
+@Composable
+private fun ReadingPanel(state: ColorTempUiState, camera: CameraStatus) {
+    val category = Category.LIGHT_COLOR.color
+    val colors = ToolboxTheme.colors
+    val typography = ToolboxTheme.typography
+    val missing = stringResource(R.string.value_missing)
+    val references = stringArrayResource(R.array.colortemp_references)
+    InstrumentPanel(containerColor = category.container, verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            StatusChip(stringResource(R.string.colortemp_grade))
+            Spacer(Modifier.weight(1f).width(8.dp))
+            val ref = state.referenceIndex?.let { references.getOrNull(it) }
+            if (ref != null) {
+                Text(
+                    stringResource(R.string.colortemp_reference, ref),
+                    style = typography.sectionLabel,
+                    color = category.onContainerSecondary,
+                    textAlign = TextAlign.End,
+                )
+            }
+        }
+        if (state.method == CctMethod.UNSUPPORTED) {
+            Text(stringResource(R.string.colortemp_unsupported), style = typography.bodyStrong, color = colors.ink)
+            return@InstrumentPanel
+        }
+        val kelvin = state.kelvin
+        val value = kelvin?.let(ColorTempMath::formatKelvin) ?: missing
+        val description = when {
+            kelvin != null -> stringResource(
+                R.string.colortemp_reading_description,
+                value,
+                state.referenceIndex?.let { references.getOrNull(it) }.orEmpty(),
+            )
+            camera is CameraStatus.Open -> stringResource(R.string.colortemp_waiting)
+            else -> stringResource(R.string.colortemp_opening)
+        }
+        HeroReading(
+            value = value,
+            unit = stringResource(R.string.colortemp_unit),
+            style = typography.readingPanel,
+            modifier = Modifier.semantics(mergeDescendants = true) { contentDescription = description },
+        )
+        ReferenceScale(
+            position = { kelvin?.let(ColorTempMath::scalePosition) },
+            marks = listOf(
+                ScaleMark(0f, stringResource(R.string.colortemp_scale_low)),
+                ScaleMark(ColorTempMath.scalePosition(5500.0), stringResource(R.string.colortemp_scale_mid)),
+                ScaleMark(1f, stringResource(R.string.colortemp_scale_high)),
+            ),
+        )
+        val line = when {
+            kelvin == null -> description
+            state.hint == ColorTempHint.DARK -> stringResource(R.string.colortemp_dark)
+            state.hint == ColorTempHint.BRIGHT -> stringResource(R.string.colortemp_bright)
+            state.outOfRange -> stringResource(R.string.colortemp_out_of_range)
+            state.offLocus -> stringResource(R.string.colortemp_off_locus)
+            else -> null
+        }
+        if (line != null) Text(line, style = typography.bodyStrong, color = colors.ink)
+    }
+}
+
+// ── 预览 ──
+
+private val previewInfo = CameraDeviceInfo(cameraId = "0", lens = CameraLens.BACK, hasFlash = true)
+
+@Composable
+private fun ColorTempPreviewFrame(
+    state: ColorTempUiState,
+    permission: PermissionUiState = PermissionUiState(AppPermission.CAMERA, PermissionStatus.Granted),
+    camera: CameraStatus = CameraStatus.Open(previewInfo),
+) {
+    ToolboxTheme(reducedMotion = true) {
+        ColorTempScreen(
+            state = state,
+            permission = permission,
+            camera = camera,
+            onPermissionAction = {},
+            onRetry = {},
+            onBack = {},
+            onRecord = {},
+            onRawData = {},
         )
     }
 }
 
-@Preview(widthDp = 390, heightDp = 844)
+@Preview(name = "白天日光", widthDp = 390, heightDp = 844)
 @Composable
-private fun ColorTempPreview() {
-    ToolboxTheme(reducedMotion = true) { ColorTempRoute(AppNavigator.Noop) }
-}
+private fun ColorTempDaylightPreview() = ColorTempPreviewFrame(
+    ColorTempUiState(kelvin = 5240.0, duv = 0.0031, lux = 318f, method = CctMethod.AWB_NEUTRAL),
+)
+
+@Preview(name = "暖白灯 · 日光预设 · 360 dp 大字", widthDp = 360, heightDp = 800, fontScale = 1.3f)
+@Composable
+private fun ColorTempWarmPreview() = ColorTempPreviewFrame(
+    ColorTempUiState(kelvin = 2710.0, duv = -0.0012, lux = 86f, method = CctMethod.DAYLIGHT_PRESET, recordHint = true),
+)
+
+@Preview(name = "估算中 · 没有光线传感器", widthDp = 390, heightDp = 844)
+@Composable
+private fun ColorTempWaitingPreview() = ColorTempPreviewFrame(ColorTempUiState(luxAvailable = false, method = CctMethod.AWB_NEUTRAL))
+
+@Preview(name = "相机不支持", widthDp = 390, heightDp = 844)
+@Composable
+private fun ColorTempUnsupportedPreview() = ColorTempPreviewFrame(ColorTempUiState(lux = 120f, method = CctMethod.UNSUPPORTED))
+
+@Preview(name = "没有相机权限", widthDp = 390, heightDp = 844)
+@Composable
+private fun ColorTempNoPermissionPreview() = ColorTempPreviewFrame(
+    ColorTempUiState(lux = 318f),
+    permission = PermissionUiState(AppPermission.CAMERA, PermissionStatus.PermanentlyDenied),
+    camera = CameraStatus.Idle,
+)
+
+@Preview(name = "相机打不开", widthDp = 390, heightDp = 844)
+@Composable
+private fun ColorTempCameraFailedPreview() = ColorTempPreviewFrame(ColorTempUiState(lux = 318f), camera = CameraStatus.Failed(CameraFailure.DISABLED))
