@@ -4,17 +4,16 @@ import dev.toolbox.core.source.audio.MicAudioSource
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
-import org.junit.Assert.assertNotNull
-import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import kotlin.math.PI
-import kotlin.math.abs
 import kotlin.math.cos
+import kotlin.math.exp
 import kotlin.math.log10
 import kotlin.math.sin
 import kotlin.random.Random
 
+/** 声级计的纯计算。整条分析链（A 计权、时间计权、统计、静音、削波）见 [SoundAnalyzerTest]。 */
 class SoundMathTest {
 
     private fun sine(freq: Double, amplitude: Double, n: Int, rate: Int = 48_000, phase: Double = 0.3) =
@@ -68,22 +67,34 @@ class SoundMathTest {
     }
 
     @Test
-    fun analyzerUsesTheFramesAudioSource() {
-        val tone = sine(1000.0, 0.1, 6000) // −23.01 dBFS
-        val vr = SoundAnalyzer().process(tone, 48_000, MicAudioSource.VOICE_RECOGNITION)!!
-        val un = SoundAnalyzer().process(tone, 48_000, MicAudioSource.UNPROCESSED)!!
-        assertEquals(-23.01f + 112.35f, vr.levelDb!!, 0.05f)
-        assertEquals(-23.01f + 129.99f, un.levelDb!!, 0.05f)
+    fun levelOffsetAddsTheUserCalibration() {
+        assertEquals(SoundMath.splOffset(MicAudioSource.UNPROCESSED), SoundMath.levelOffset(MicAudioSource.UNPROCESSED), 0f)
+        assertEquals(112.35f - 4.5f, SoundMath.levelOffset(MicAudioSource.VOICE_RECOGNITION, -4.5f), 0.01f)
     }
 
     @Test
-    fun switchingSourceRestartsStatistics() {
-        val analyzer = SoundAnalyzer()
-        analyzer.process(sine(1000.0, 0.1, 6000), 48_000, MicAudioSource.UNPROCESSED)!!
-        val m = analyzer.process(sine(1000.0, 0.01, 6000), 48_000, MicAudioSource.VOICE_RECOGNITION)!!
-        // 不同音源的读数不混在一起统计
-        assertEquals(m.levelDb!!, m.minDb, 1e-3f)
-        assertEquals(m.levelDb!!, m.maxDb, 1e-3f)
+    fun levelDbFromMeanSquare() {
+        // 均方 0.01 → −20 dBFS
+        assertEquals(-20f + 112.35f, SoundMath.levelDb(0.01, 112.35f), 1e-3f)
+        assertTrue(SoundMath.levelDb(Double.NaN, 112.35f).isNaN())
+        // 全 0 不是 −∞，而是下限
+        assertEquals(SoundMath.MIN_DBFS + 112.35f, SoundMath.levelDb(0.0, 112.35f), 1e-3f)
+    }
+
+    // ---- 时间计权 ----
+
+    @Test
+    fun fastCoefficientGivesA125MsTimeConstant() {
+        val alpha = SoundMath.timeWeightingCoefficient(48_000)
+        assertEquals(1.0 - exp(-1.0 / 6000), alpha, 1e-15)
+        // 阶跃：从 0 到 1，过 τ = 6000 个采样到达 1 − 1/e
+        var e = 0.0
+        repeat(6000) { e += alpha * (1.0 - e) }
+        assertEquals(1.0 - exp(-1.0), e, 1e-9)
+        // 衰减：每秒 10·log10(e)/τ = 34.7 dB
+        repeat(48_000) { e += alpha * (0.0 - e) }
+        assertEquals(-34.74, 10 * log10(e / (1.0 - exp(-1.0))), 0.01)
+        assertEquals(1.0 - exp(-1.0 / (0.125 * 44_100)), SoundMath.timeWeightingCoefficient(44_100), 1e-15)
     }
 
     @Test
@@ -136,20 +147,39 @@ class SoundMathTest {
     fun leqIsEnergyAverageNotArithmetic() {
         val stats = LevelStatistics()
         assertTrue(stats.isEmpty)
-        assertTrue(stats.leqDb.isNaN())
-        stats.add(40f)
-        stats.add(60f)
-        // 10·log10((10^4 + 10^6) / 2) = 57.03，不是 50
-        assertEquals(57.03f, stats.leqDb, 0.01f)
-        assertEquals(40f, stats.minDb, 0f)
-        assertEquals(60f, stats.maxDb, 0f)
+        assertTrue(stats.leqMeanSquare.isNaN())
+        assertTrue(stats.minMeanSquare.isNaN() && stats.maxMeanSquare.isNaN())
+        // −40 dBFS 和 −20 dBFS 各 1 秒
+        stats.add(sumOfSquares = 1e-4 * 48_000, samples = 48_000, fastMin = 1e-4, fastMax = 1e-4)
+        stats.add(sumOfSquares = 1e-2 * 48_000, samples = 48_000, fastMin = 1e-2, fastMax = 1e-2)
+        // 10·log10((10^−4 + 10^−2) / 2) = −22.97，不是 −30
+        assertEquals(-22.97f, SoundMath.meanSquareToDbfs(stats.leqMeanSquare), 0.01f)
+        assertEquals(1e-4, stats.minMeanSquare, 0.0)
+        assertEquals(1e-2, stats.maxMeanSquare, 0.0)
+    }
+
+    @Test
+    fun leqWeighsFramesByTheirLength() {
+        val stats = LevelStatistics()
+        // 3 秒 −40 dBFS、1 秒 −20 dBFS：(3·10^−4 + 10^−2) / 4
+        stats.add(1e-4 * 3 * 48_000, 3 * 48_000, 1e-4, 1e-4)
+        stats.add(1e-2 * 48_000, 48_000, 1e-2, 1e-2)
+        assertEquals(10 * log10((3e-4 + 1e-2) / 4), SoundMath.meanSquareToDbfs(stats.leqMeanSquare).toDouble(), 1e-3)
+        // 空帧不算
+        stats.add(0.0, 0, 0.0, 0.0)
+        assertEquals(1e-4, stats.minMeanSquare, 0.0)
+        // 起步中的帧：只计入平均，不碰最小 / 最大
+        stats.add(1e-6 * 960, 960, Double.NaN, Double.NaN)
+        assertEquals(1e-4, stats.minMeanSquare, 0.0)
+        assertEquals(1e-2, stats.maxMeanSquare, 0.0)
     }
 
     @Test
     fun leqOfConstantLevelIsThatLevel() {
         val stats = LevelStatistics()
-        repeat(100) { stats.add(63.5f) }
-        assertEquals(63.5f, stats.leqDb, 1e-3f)
+        // 一小时的 20 ms 帧：逐帧累加不丢精度
+        repeat(180_000) { stats.add(0.0025 * 960, 960, 0.0025, 0.0025) }
+        assertEquals(0.0025, stats.leqMeanSquare, 1e-12)
     }
 
     // ---- 削波 ----
@@ -286,44 +316,7 @@ class SoundMathTest {
         assertEquals(0.5f, SoundMath.bandHeight(1e-6), 1e-3f)
     }
 
-    // ---- 整条分析链 ----
-
-    @Test
-    fun analyzerProducesOneMeasurementPer125Ms() {
-        val analyzer = SoundAnalyzer()
-        val signal = sine(1000.0, 0.1, 48_000)
-        var count = 0
-        var last: SoundMeasurement? = null
-        for (start in 0 until 48_000 step 960) {
-            analyzer.process(signal.copyOfRange(start, start + 960), 48_000)?.let {
-                count++
-                last = it
-            }
-        }
-        assertEquals(8, count)
-        val m = assertNotNullAndGet(last)
-        // 幅度 0.1 → 均方根 0.0707 → −23.01 dBFS → 89.3 dB
-        assertEquals(-23.01f + SoundMath.UNCALIBRATED_SPL_OFFSET_DB, m.levelDb!!, 0.05f)
-        assertEquals(m.levelDb!!, m.leqDb, 0.05f)
-        assertFalse(m.clipping)
-        assertEquals(1000f, m.spectrum.peakHz!!, 3f)
-        val edges = SoundMath.logBandEdges()
-        assertTrue(1000f >= edges[m.spectrum.peakIndex] && 1000f < edges[m.spectrum.peakIndex + 1])
-    }
-
-    @Test
-    fun analyzerSilenceHasNoPeak() {
-        val analyzer = SoundAnalyzer()
-        var last: SoundMeasurement? = null
-        repeat(10) { analyzer.process(FloatArray(960), 48_000)?.let { last = it } }
-        val m = assertNotNullAndGet(last)
-        assertNull(m.spectrum.peakHz)
-        assertEquals(-1, m.spectrum.peakIndex)
-        // 数字静音不给读数（不是 −7.7 dB 这种假值），统计里也没有它
-        assertNull(m.levelDb)
-        assertTrue(m.noSignal)
-        assertTrue(m.minDb.isNaN() && m.leqDb.isNaN() && m.maxDb.isNaN())
-    }
+    // ---- 数字静音 ----
 
     @Test
     fun noSignalThreshold() {
@@ -333,61 +326,5 @@ class SoundMathTest {
         val lsb = 1.0 / 32768
         assertTrue(SoundMath.hasSignal(lsb * lsb))
         assertTrue(SoundMath.hasSignal(0.01))
-    }
-
-    @Test
-    fun silentWindowsAreLeftOutOfStatisticsAndSpectrum() {
-        val analyzer = SoundAnalyzer()
-        val first = analyzer.process(sine(1000.0, 0.1, 6000), 48_000)!!
-        val silent = analyzer.process(FloatArray(6000), 48_000)!!
-        assertNull(silent.levelDb)
-        // 统计停在有信号的那一段，没有被静音拉低
-        assertEquals(first.levelDb!!, silent.minDb, 1e-3f)
-        assertEquals(first.levelDb!!, silent.leqDb, 1e-3f)
-        assertEquals(first.levelDb!!, silent.maxDb, 1e-3f)
-        assertNull(silent.spectrum.peakHz)
-        assertTrue(silent.spectrum.heights.all { it == 0f })
-        // 信号回来后频谱只用有效采样，峰值准确
-        val back = analyzer.process(sine(2000.0, 0.1, 6000), 48_000)!!
-        assertEquals(2000f, back.spectrum.peakHz!!, 3f)
-        assertEquals(first.levelDb!!, back.leqDb, 0.05f)
-    }
-
-    @Test
-    fun signalAfterSilenceStartsStatistics() {
-        val analyzer = SoundAnalyzer()
-        repeat(3) { assertNull(analyzer.process(FloatArray(6000), 48_000)!!.levelDb) }
-        val m = analyzer.process(sine(1000.0, 0.01, 6000), 48_000)!!
-        assertEquals(m.levelDb!!, m.minDb, 1e-3f)
-        assertEquals(m.levelDb!!, m.maxDb, 1e-3f)
-    }
-
-    @Test
-    fun analyzerHoldsClippingForAboutOneSecond() {
-        val analyzer = SoundAnalyzer()
-        val window = 6000
-        val loud = FloatArray(window) { if (it % 2 == 0) 1f else -1f }
-        val quiet = sine(500.0, 0.1, window)
-        assertTrue(analyzer.process(loud, 48_000)!!.clipping)
-        val after = (1..10).map { analyzer.process(quiet, 48_000)!!.clipping }
-        // 之后 7 段仍然提示，第 8 段起消失
-        assertEquals(List(7) { true } + List(3) { false }, after)
-    }
-
-    @Test
-    fun analyzerMinMaxLeqAcrossLevels() {
-        val analyzer = SoundAnalyzer()
-        val a = analyzer.process(sine(1000.0, 0.01, 6000), 48_000)!!
-        val b = analyzer.process(sine(1000.0, 0.1, 6000), 48_000)!!
-        assertEquals(a.levelDb!!, b.minDb, 1e-3f)
-        assertEquals(b.levelDb!!, b.maxDb, 1e-3f)
-        // 相差 20 dB 的两段：Leq 比大的低 2.97 dB
-        assertEquals(b.levelDb!! - 2.97f, b.leqDb, 0.02f)
-        assertTrue(abs(b.levelDb!! - a.levelDb!! - 20f) < 0.1f)
-    }
-
-    private fun <T> assertNotNullAndGet(value: T?): T {
-        assertNotNull(value)
-        return value!!
     }
 }
