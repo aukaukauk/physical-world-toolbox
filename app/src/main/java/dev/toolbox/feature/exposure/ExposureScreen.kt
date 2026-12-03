@@ -147,10 +147,11 @@ fun ExposureScreen(
             val lux = state.lux
             val ev = state.ev100
             Text(
-                text = if (lux == null || ev == null) {
-                    stringResource(R.string.exposure_waiting)
-                } else {
-                    stringResource(R.string.exposure_line, LightMath.formatEv(ev), LightMath.formatLux(lux))
+                text = when {
+                    lux == null -> stringResource(R.string.exposure_waiting)
+                    // 有读数但照度是 0（全黑或传感器被挡住）：EV 算不出来，不能说成还在等读数。
+                    ev == null -> stringResource(R.string.exposure_no_light, LightMath.formatLux(lux))
+                    else -> stringResource(R.string.exposure_line, LightMath.formatEv(ev), LightMath.formatLux(lux))
                 },
                 style = typography.bodyStrong,
                 color = category.onContainerSecondary,
