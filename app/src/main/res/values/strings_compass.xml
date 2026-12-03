@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 指南针。归 feature/compass 的作者所有。 -->
+<resources>
+    <string name="compass_true_north">真北</string>
+    <string name="compass_location_rationale">真北需要知道你大致在哪里，用来计算当地的磁偏角。大致位置就够，不需要精确位置。</string>
+    <string name="compass_locating">正在获取位置…</string>
+    <string name="compass_no_location">没能拿到位置，仍显示磁北</string>
+    <string name="compass_location">位置：%1$s, %2$s（%3$s）</string>
+</resources>

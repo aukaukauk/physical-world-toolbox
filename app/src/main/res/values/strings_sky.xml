@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 卫星天空图。归 feature/sky 的作者所有。 -->
+<resources>
+    <string name="sky_rationale">卫星天空图需要精确位置权限，系统才会提供每颗卫星的信息。只在这一页打开时使用，不在后台定位。</string>
+    <string name="sky_waiting">已授权，正在等待卫星定位…</string>
+    <string name="sky_fix">定位：%1$s, %2$s，精度 %3$s m</string>
+</resources>

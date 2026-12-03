@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 占位页面共用的文案。所有页面都换成正式实现后，连同 feature/stub 一起删掉。 -->
+<resources>
+    <string name="stub_badge">占位页面</string>
+    <string name="stub_raw_values">原始读数</string>
+    <string name="stub_accuracy">精度：%1$s</string>
+    <string name="stub_sample_rate">实测采样率：%1$s Hz</string>
+    <string name="stub_no_reading">还没有读数</string>
+    <string name="stub_source_absent">本机没有这个数据源</string>
+</resources>

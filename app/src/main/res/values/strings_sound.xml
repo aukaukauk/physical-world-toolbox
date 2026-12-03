@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 声级计。归 feature/sound 的作者所有。 -->
+<resources>
+    <string name="sound_rationale">声级计需要麦克风来测量声音。只在这一页打开时采集，不录音、不保存。</string>
+    <string name="sound_granted">麦克风已授权。采集尚未实现，收到 %1$d 帧。</string>
+</resources>
