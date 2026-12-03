@@ -94,17 +94,7 @@ fun ToolTile(
             itemVerticalAlignment = Alignment.CenterVertically,
         ) {
             Text(name, style = typography.cardTitle, color = if (dark) colors.onInk else colors.ink)
-            if (!available && statusLabel != null) {
-                Text(
-                    statusLabel,
-                    style = typography.tag,
-                    color = colors.ink,
-                    modifier = Modifier
-                        .clip(ToolboxTheme.shapes.pill)
-                        .background(colors.card)
-                        .padding(horizontal = 8.dp, vertical = 3.dp),
-                )
-            }
+            if (!available && statusLabel != null) StatusTag(statusLabel)
         }
         if (dark) {
             LiveLine(liveValue, accentColor)
