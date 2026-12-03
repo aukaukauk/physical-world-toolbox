@@ -10,8 +10,8 @@ import dev.toolbox.core.camera.FrameAnalyzer
 import dev.toolbox.core.camera.YuvSampling
 import dev.toolbox.core.catalog.DataSourceId
 import dev.toolbox.core.source.DataSources
+import dev.toolbox.core.source.perFrame
 import dev.toolbox.core.stateInScreen
-import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -21,7 +21,6 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onStart
-import kotlinx.coroutines.flow.sample
 import kotlinx.coroutines.launch
 import kotlin.math.abs
 
@@ -187,10 +186,10 @@ class ColorTempViewModel(sources: DataSources) : ViewModel() {
 
     private var lastLux: Float? = null
 
-    @OptIn(FlowPreview::class)
+    /** 照度一格每帧最多刷新一次（[perFrame]）。色温估计另有自己的发布间隔，不受影响。 */
     private val lux = (light?.readings ?: emptyFlow())
         .map { r -> r.x.takeIf { it.isFinite() }.also { lastLux = it } }
-        .sample(LUX_INTERVAL_MILLIS)
+        .perFrame()
         .onStart { emit(lastLux) }
 
     val state: StateFlow<ColorTempUiState> = combine(estimate, lux, _method, hint, recordHint) { e, l, m, h, r ->
@@ -226,7 +225,6 @@ class ColorTempViewModel(sources: DataSources) : ViewModel() {
         const val CENTER_FRACTION = 0.6f
         const val DARK_Y = 20.0
         const val BRIGHT_Y = 240.0
-        const val LUX_INTERVAL_MILLIS = 200L
         const val RECORD_HINT_MILLIS = 2_000L
 
         fun median(values: Collection<Double>): Double {

@@ -77,8 +77,29 @@ internal val SENSOR_HARDWARE: Map<Hardware, Int> = mapOf(
     Hardware.STEP_COUNTER to Sensor.TYPE_STEP_COUNTER,
 )
 
-/** 本 app 统一的传感器采样间隔，硬件信息里的「请求的间隔」也用它。 */
-internal const val SENSOR_PERIOD_MICROS = SensorManager.SENSOR_DELAY_GAME
+/**
+ * 本 app 统一的传感器采样间隔：[MAX_REFRESH_HZ]（120 Hz）一条，8333 µs，和目标机型的屏幕刷新率一样，界面每帧都有新读数。
+ * 最快间隔比这慢的传感器（模拟器上是 100 Hz）按自己的最快间隔跑；「变了才报」的传感器照旧变了才报，这个间隔只是上限。
+ * 硬件可能按自己支持的档位取整、给得比请求的快一些，界面每帧只取最新一条（见 [perFrame]），不会多画。
+ * 不到 200 Hz，用不着 `HIGH_SAMPLING_RATE_SENSORS`。
+ * 硬件信息里的「请求的间隔」按它换算（[effectivePeriodMicros]）。
+ */
+internal const val SENSOR_PERIOD_MICROS = 1_000_000 / MAX_REFRESH_HZ
+
+/**
+ * 实际请求到的间隔（微秒）：`registerListener` 的间隔参数（0–3 是 `SENSOR_DELAY_*` 常量，更大的数本身就是微秒）
+ * 和传感器的最快间隔（[minDelayMicros]，「变了才报」的是 0）里较慢的那个。系统不会比传感器的最快间隔更快。
+ */
+internal fun effectivePeriodMicros(samplingPeriod: Int, minDelayMicros: Int): Int {
+    val asked = when (samplingPeriod) {
+        SensorManager.SENSOR_DELAY_FASTEST -> 0
+        SensorManager.SENSOR_DELAY_GAME -> 20_000
+        SensorManager.SENSOR_DELAY_UI -> 66_667
+        SensorManager.SENSOR_DELAY_NORMAL -> 200_000
+        else -> samplingPeriod
+    }
+    return maxOf(asked, minDelayMicros.coerceAtLeast(0))
+}
 
 /**
  * 系统传感器列表转成纯数据。[HardwareProbe] 和 [DataSources] 都用它，保证两边算出的键一致。

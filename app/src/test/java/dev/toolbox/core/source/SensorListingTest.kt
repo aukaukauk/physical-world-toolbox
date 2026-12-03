@@ -171,6 +171,21 @@ class SensorListingTest {
     }
 
     @Test
+    fun `sensors are asked for about 120 Hz, or their own fastest rate if that is slower`() {
+        assertEquals(8_333, SENSOR_PERIOD_MICROS)
+        // 手机上的加速度计（最快 2.5 ms）：按 120 Hz
+        assertEquals(8_333, effectivePeriodMicros(SENSOR_PERIOD_MICROS, 2_500))
+        // 模拟器（最快 10 ms）、气压计（最快 40 ms）：按自己的最快间隔
+        assertEquals(10_000, effectivePeriodMicros(SENSOR_PERIOD_MICROS, 10_000))
+        assertEquals(40_000, effectivePeriodMicros(SENSOR_PERIOD_MICROS, 40_000))
+        // 「变了才报」：最快间隔是 0，请求的间隔只是上限
+        assertEquals(8_333, effectivePeriodMicros(SENSOR_PERIOD_MICROS, 0))
+        // SENSOR_DELAY_* 常量换算成微秒
+        assertEquals(20_000, effectivePeriodMicros(android.hardware.SensorManager.SENSOR_DELAY_GAME, 5_000))
+        assertEquals(5_000, effectivePeriodMicros(android.hardware.SensorManager.SENSOR_DELAY_FASTEST, 5_000))
+    }
+
+    @Test
     fun `every known type has a unique number and vendor base is 65536`() {
         assertEquals(65536, SensorTypes.VENDOR_TYPE_BASE)
         val types = SensorTypes.all.map { it.type }

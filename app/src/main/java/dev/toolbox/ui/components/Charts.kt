@@ -124,22 +124,27 @@ fun TimeSeriesChart(
                 left = (widths.maxOrNull() ?: 0) + 6.dp.toPx()
                 drawYLabels(measurer, texts, labelStyle, left - 6.dp.toPx())
             }
-            val plotW = size.width - left
             // 上下留出半个最粗线宽，线不会被裁掉
             val inset = (lines.maxOfOrNull { it.width } ?: 2.dp).toPx() / 2f
-            val top = inset
-            val bottom = size.height - inset
-            fun y(v: Float) = bottom - (v.coerceIn(lo, hi) - lo) / (hi - lo) * (bottom - top)
-            fun x(t: Long) = left + (t - from).toFloat() / windowMillis * plotW
+            val plot = PlotMapping(
+                from = from,
+                windowMillis = windowMillis,
+                left = left,
+                width = size.width - left,
+                lo = lo,
+                hi = hi,
+                top = inset,
+                bottom = size.height - inset,
+            )
 
             referenceLines.forEach { r ->
                 if (r.isFinite() && r in lo..hi) {
-                    drawLine(colors.track, Offset(left, y(r)), Offset(size.width, y(r)), strokeWidth = 2.dp.toPx())
+                    drawLine(colors.track, Offset(left, plot.y(r)), Offset(size.width, plot.y(r)), strokeWidth = 2.dp.toPx())
                 }
             }
             for (line in order) {
                 if (line >= data.lineCount) continue
-                buildDecimatedPath(path, data, line, first, ::x, ::y)
+                buildDecimatedPath(path, data, line, first, plot)
                 drawPath(path, lines[line].color, style = lineStroke(lines[line]))
             }
         }
@@ -208,6 +213,25 @@ private fun visibleRange(
 }
 
 /**
+ * 时间、数值到像素的换算。用一个类而不是两个 lambda：曲线每帧重画，每条线上千个点，
+ * 函数类型的参数和返回值会逐个装箱。
+ */
+private class PlotMapping(
+    private val from: Long,
+    private val windowMillis: Long,
+    private val left: Float,
+    private val width: Float,
+    private val lo: Float,
+    private val hi: Float,
+    private val top: Float,
+    private val bottom: Float,
+) {
+    fun x(t: Long): Float = left + (t - from).toFloat() / windowMillis * width
+
+    fun y(v: Float): Float = bottom - (v.coerceIn(lo, hi) - lo) / (hi - lo) * (bottom - top)
+}
+
+/**
  * 按像素列抽稀：同一列里的点只连进入值、最低、最高和离开值，形状不变、点数和宽度同级。
  * 遇到非有限值断开。
  */
@@ -216,8 +240,7 @@ private fun buildDecimatedPath(
     data: TimeSeriesBuffer,
     line: Int,
     first: Int,
-    x: (Long) -> Float,
-    y: (Float) -> Float,
+    plot: PlotMapping,
 ) {
     path.reset()
     var penDown = false
@@ -229,10 +252,10 @@ private fun buildDecimatedPath(
     fun flush() {
         if (column == Int.MIN_VALUE) return
         if (colMin != colMax) {
-            path.lineTo(colX, y(colMin))
-            path.lineTo(colX, y(colMax))
+            path.lineTo(colX, plot.y(colMin))
+            path.lineTo(colX, plot.y(colMax))
         }
-        path.lineTo(colX, y(colLast))
+        path.lineTo(colX, plot.y(colLast))
     }
     for (i in first until data.size) {
         val v = data.valueAt(line, i)
@@ -242,10 +265,10 @@ private fun buildDecimatedPath(
             column = Int.MIN_VALUE
             continue
         }
-        val px = x(data.timeAt(i))
+        val px = plot.x(data.timeAt(i))
         val c = floor(px).toInt()
         if (!penDown) {
-            path.moveTo(px, y(v))
+            path.moveTo(px, plot.y(v))
             penDown = true
             column = c
             colMin = v; colMax = v; colX = px; colLast = v

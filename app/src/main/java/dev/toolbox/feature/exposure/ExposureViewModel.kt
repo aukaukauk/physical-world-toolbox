@@ -4,15 +4,14 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dev.toolbox.core.catalog.DataSourceId
 import dev.toolbox.core.source.DataSources
+import dev.toolbox.core.source.perFrame
 import dev.toolbox.core.stateInScreen
-import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onStart
-import kotlinx.coroutines.flow.sample
 import kotlinx.coroutines.flow.update
 
 /**
@@ -53,10 +52,10 @@ class ExposureViewModel(sources: DataSources) : ViewModel() {
     @Volatile
     private var lastLux: Float? = null
 
-    @OptIn(FlowPreview::class)
+    /** 照度每帧最多刷新一次（[perFrame]），快门速度跟着读数走。 */
     private val lux = (source?.readings ?: emptyFlow())
         .map { r -> r.x.takeIf { it.isFinite() }.also { lastLux = it } }
-        .sample(TEXT_INTERVAL_MILLIS)
+        .perFrame()
         .onStart { emit(lastLux) }
 
     val state: StateFlow<ExposureUiState> = combine(lux, controls) { live, c ->
@@ -84,10 +83,5 @@ class ExposureViewModel(sources: DataSources) : ViewModel() {
             lastLux != null -> it.copy(locked = true, lockedLux = lastLux)
             else -> it
         }
-    }
-
-    companion object {
-        /** 文字每秒刷新 5 次，和测光表一致。 */
-        const val TEXT_INTERVAL_MILLIS = 200L
     }
 }

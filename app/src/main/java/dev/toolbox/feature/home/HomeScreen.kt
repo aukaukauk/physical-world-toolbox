@@ -34,7 +34,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -46,7 +45,10 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.repeatOnLifecycle
 import dev.toolbox.R
 import dev.toolbox.core.appViewModelWithSavedState
 import dev.toolbox.core.catalog.Category
@@ -82,6 +84,7 @@ import dev.toolbox.ui.components.pressable
 import dev.toolbox.ui.icon
 import dev.toolbox.ui.theme.ToolboxDimens
 import dev.toolbox.ui.theme.ToolboxTheme
+import kotlinx.coroutines.delay
 
 /** 首页入口。签名固定，导航图直接调用。 */
 @Composable
@@ -139,11 +142,20 @@ fun HomeScreen(
         state.sourceRows.filter { it.clickable }.associate { it.source to TimeSeriesBuffer(SPARKLINE_POINTS) }
     }
     if (tab == HomeTab.SOURCES) {
-        // 迷你曲线：每次取样往缓冲里添一个点，只重画曲线，不重组列表
-        LaunchedEffect(sparklines) {
+        // 迷你曲线：按固定时间（不是按读数刷新的节奏）取一次当前读数添一个点，读数没变也往前走；
+        // 只重画曲线，不重组列表。页面不可见时停。
+        val lifecycle = LocalLifecycleOwner.current.lifecycle
+        LaunchedEffect(sparklines, lifecycle) {
             sparklines.values.forEach { it.clear() }
-            snapshotFlow { live() }.collect { l ->
-                if (l.sample > 0) l.sources.forEach { (id, v) -> sparklines[id]?.add(l.sample, v) }
+            var tick = 0L
+            lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+                while (true) {
+                    delay(SPARKLINE_INTERVAL_MILLIS)
+                    val values = live().sources
+                    if (values.isEmpty()) continue
+                    tick++
+                    values.forEach { (id, v) -> sparklines[id]?.add(tick, v) }
+                }
             }
         }
     }
@@ -213,8 +225,14 @@ private val TopPadding = 28.dp
 /** 列表行之间 8（新稿 DataList `gap: 8px`）。 */
 private val RowGap = 8.dp
 
-/** 迷你曲线画最近几个点：每 250 ms 一个，约 4 秒。 */
+/** 迷你曲线画最近几个点：每 [SPARKLINE_INTERVAL_MILLIS] 一个，约 4 秒。 */
 private const val SPARKLINE_POINTS = 16
+
+/**
+ * 迷你曲线多久取一个点。和读数文字的刷新（每帧）分开：文字跟手，曲线的时间跨度仍是 16 × 250 ms ≈ 4 秒，
+ * 不会因为刷新变快而滚得飞快。
+ */
+private const val SPARKLINE_INTERVAL_MILLIS = 250L
 
 @Composable
 private fun TitleRow(title: String, onSearch: () -> Unit) {
@@ -506,7 +524,6 @@ private fun HomeSourcesPreview() {
                         DataSourceId.LIGHT to 318f,
                         DataSourceId.PRESSURE to 1013.2f,
                     ),
-                    sample = 1,
                 )
             },
             onSelectTab = {}, onTool = {}, onCategory = {}, onSource = {}, onSearch = {},

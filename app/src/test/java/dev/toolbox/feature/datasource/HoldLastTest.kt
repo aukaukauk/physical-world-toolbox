@@ -2,6 +2,7 @@ package dev.toolbox.feature.datasource
 
 import dev.toolbox.core.source.SensorAccuracy
 import dev.toolbox.core.source.SensorReading
+import dev.toolbox.core.source.TestFrameClock
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -21,25 +22,31 @@ class HoldLastTest {
 
     private fun reading(v: Float, t: Long, rate: Float? = 50f) = SensorReading(floatArrayOf(v), t, SensorAccuracy.HIGH, rate)
 
+    /** 虚拟时间里 10 ms 一帧；单调时钟也用虚拟时间。 */
     private fun TestScope.startHolding(upstream: MutableSharedFlow<SensorReading>): MutableList<SensorReading> {
         val out = mutableListOf<SensorReading>()
         val clock = { testScheduler.currentTime * 1_000_000L }
-        backgroundScope.launch { upstream.holdLast(periodMillis = 100, nanoClock = clock).collect { out += it } }
+        val frames = TestFrameClock(testScheduler, periodMillis = 10)
+        backgroundScope.launch {
+            upstream.holdLast(holdAfterMillis = 100, frames = frames, nanoClock = clock).collect { out += it }
+        }
         runCurrent()
         return out
     }
 
     @Test
-    fun `an idle sensor keeps scrolling with its last value`() = runTest {
+    fun `an idle sensor keeps scrolling with its last value, one point per frame`() = runTest {
         val upstream = MutableSharedFlow<SensorReading>()
         val out = startHolding(upstream)
         upstream.emit(reading(5f, 1_000_000_000L))
         advanceTimeBy(350)
         runCurrent()
-        assertEquals(
-            listOf(1_000_000_000L, 1_100_000_000L, 1_200_000_000L, 1_300_000_000L),
-            out.map { it.timestampNanos },
-        )
+        // 100 ms 之前不补；之后每帧（10 ms）补一个，时间按实际过去的时长往后推
+        val times = out.map { it.timestampNanos }
+        assertEquals(1_000_000_000L, times.first())
+        assertEquals(1_100_000_000L, times[1])
+        assertEquals(1_350_000_000L, times.last())
+        assertTrue(times.drop(1).zipWithNext().all { (a, b) -> b - a == 10_000_000L })
         assertTrue(out.all { it.values[0] == 5f })
         assertTrue(out.drop(1).all { it.sampleRateHz == null })
     }
@@ -69,7 +76,7 @@ class HoldLastTest {
         runCurrent()
         val last = out.last()
         assertEquals(2f, last.values[0])
-        assertEquals(1_200_000_000L, last.timestampNanos)
+        assertEquals(1_250_000_000L, last.timestampNanos)
         assertTrue(out.zipWithNext().all { (a, b) -> b.timestampNanos >= a.timestampNanos })
     }
 
@@ -80,6 +87,7 @@ class HoldLastTest {
         advanceTimeBy(1_000)
         runCurrent()
         assertTrue(out.isEmpty())
-        assertEquals(1, flowOf(reading(1f, 0L)).holdLast(periodMillis = 100) { 0L }.toList().size)
+        val frames = TestFrameClock(testScheduler, periodMillis = 10)
+        assertEquals(1, flowOf(reading(1f, 0L)).holdLast(holdAfterMillis = 100, frames = frames) { 0L }.toList().size)
     }
 }

@@ -13,8 +13,9 @@ import dev.toolbox.core.permission.PermissionUiState
 import dev.toolbox.core.source.DataSources
 import dev.toolbox.core.source.SensorAccuracy
 import dev.toolbox.core.source.SensorMath
+import dev.toolbox.core.source.perFrame
 import dev.toolbox.core.stateInScreen
-import kotlinx.coroutines.FlowPreview
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
@@ -23,9 +24,9 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.emptyFlow
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onStart
-import kotlinx.coroutines.flow.sample
 import kotlinx.coroutines.flow.shareIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -37,7 +38,7 @@ enum class HeadingSource { ROTATION_VECTOR, ACCEL_MAGNETOMETER, NONE }
 enum class CompassNotice { LOCATING, NO_LOCATION, PERMISSION_DENIED, PERMISSION_PERMANENTLY_DENIED, LOCATION_OFF }
 
 /**
- * 指南针的文字状态，每 200 ms 刷新。表盘角度另走 [CompassViewModel.dialHeading]，每条读数都更新。
+ * 指南针的文字状态，每帧刷新一次。表盘角度另走 [CompassViewModel.dialHeading]，也是每帧一次，只重画不重组。
  *
  * @property heading 显示的方向角（已按模式换算成磁北或真北），低通后；没有读数或手机竖直时为 null。
  * @property trueNorthSelected 分段切换选中「真北」（含正在定位、还没换算的时候）。
@@ -111,11 +112,15 @@ class CompassViewModel(
     private val accelFilter = LowPass(0.1f)
     private val magFilter = LowPass(0.1f)
 
+    /**
+     * 磁北方向角，每帧最多一个。旋转向量先按帧合并再算方向角；退路算法的低通要吃每一条读数，
+     * 滤完再按帧合并，方向角每帧最多算两次（两个传感器各来一次）。
+     */
     private fun headingFlow(): Flow<Float?> = when (headingSource) {
-        HeadingSource.ROTATION_VECTOR -> rotation!!.readings.map { HeadingMath.fromRotationVector(it.values) }
+        HeadingSource.ROTATION_VECTOR -> rotation!!.readings.perFrame().map { HeadingMath.fromRotationVector(it.values) }
         HeadingSource.ACCEL_MAGNETOMETER -> combine(
-            accelerometer!!.readings.map { accelFilter.update(it.values.copyOf(3), it.timestampNanos) },
-            magnetometer!!.readings.map { magFilter.update(it.values.copyOf(3), it.timestampNanos) },
+            accelerometer!!.readings.map { accelFilter.update(it.values.copyOf(3), it.timestampNanos) }.perFrame(),
+            magnetometer!!.readings.map { magFilter.update(it.values.copyOf(3), it.timestampNanos) }.perFrame(),
         ) { a, m -> HeadingMath.fromAccelerometerAndMagnetometer(a, m) }
         HeadingSource.NONE -> emptyFlow()
     }
@@ -123,22 +128,23 @@ class CompassViewModel(
     private val samples = if (headingSource == HeadingSource.NONE || magnetometer == null) {
         emptyFlow()
     } else {
-        combine(headingFlow(), magnetometer.readings) { h, m -> h to m }
+        combine(headingFlow(), magnetometer.readings.perFrame()) { h, m -> h to m }
             // 文字不另做低通：低通只在新读数到来时前进，传感器「变了才报」时会停在半路，和表盘对不上。
-            // 200 ms 取一次最新值已经足够好读。
             .map { (h, m) -> Sample(h, SensorMath.magnitude(m.values), m.accuracy) }
+            // 读数和低通都在 Default 上；shareIn 在 viewModelScope（主线程）里收集，主线程只收到按帧合并后的
+            .flowOn(Dispatchers.Default)
     }.shareIn(viewModelScope, SharingStarted.WhileSubscribed(SCREEN_STOP_TIMEOUT_MILLIS), replay = 1)
 
-    /** 表盘角度（显示的方向角，未平滑），每条读数都更新；界面在绘制阶段读。 */
+    /** 表盘角度（显示的方向角，未平滑），每帧更新；界面在绘制阶段读。 */
     val dialHeading: StateFlow<Float?> =
         combine(samples, controls) { s, c ->
             c.heldDial ?: s.heading?.let { h -> c.appliedDeclination?.let { CompassMath.trueHeading(h, it) } ?: h }
         }.stateInScreen(viewModelScope, null)
 
-    @OptIn(FlowPreview::class)
+    /** 文字状态，和表盘一样每帧更新。 */
     val state: StateFlow<CompassUiState> =
         combine(
-            samples.sample(TEXT_INTERVAL_MILLIS).map<Sample, Sample?> { it }.onStart { emit(null) },
+            samples.map<Sample, Sample?> { it }.onStart { emit(null) },
             controls,
         ) { s, c ->
             c.heldState?.copy(trueNorthSelected = c.trueNorthSelected, notice = c.notice) ?: build(s, c)
@@ -226,7 +232,6 @@ class CompassViewModel(
 
     private companion object {
         const val TAG = "Compass"
-        const val TEXT_INTERVAL_MILLIS = 200L
         const val NOTICE_MILLIS = 6_000L
     }
 }

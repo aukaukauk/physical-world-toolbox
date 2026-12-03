@@ -1,8 +1,6 @@
 package dev.toolbox.feature.level
 
 import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.VectorConverter
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -12,13 +10,10 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -54,7 +49,6 @@ import dev.toolbox.ui.components.StatusChip
 import dev.toolbox.ui.components.ToolActionRow
 import dev.toolbox.ui.components.ToolScaffold
 import dev.toolbox.ui.theme.ToolboxTheme
-import kotlinx.coroutines.flow.collectLatest
 
 /** 水平仪入口。签名固定，导航图直接调用。 */
 @Composable
@@ -166,7 +160,8 @@ fun LevelScreen(
 
 /**
  * 正方形仪表区：两圈参考环、十字线、中心环、气泡。
- * 调平后整块反色、中心环放大（状态反馈的强回弹）；气泡位置是读数跟随（90 ms 匀速，不回弹），
+ * 调平后整块反色、中心环放大（状态反馈的强回弹）。气泡位置每帧直接画最新值，不再加跟随动画：
+ * 读数本身已经是每帧一条（ViewModel 按帧合并），再补 90 ms 的过渡只会让气泡落后于手。
  * 在绘制阶段读取，不引起重组。
  */
 @Composable
@@ -179,15 +174,6 @@ private fun LevelStage(state: LevelUiState, bubble: () -> LevelBubble) {
     val markTarget = if (level) category.container else colors.ink
     val mark by animateColorAsState(markTarget, motion.stateChange(), label = "level-mark")
     val ringScale by animateFloatAsState(if (level) 1.18f else 1f, motion.stateEmphasis(), label = "level-ring")
-
-    // 气泡位置（度）。每条新读数打断上一段 90 ms 的跟随，从当前位置继续；减少动态效果时直接跳到。
-    val position = remember { Animatable(Offset.Zero, Offset.VectorConverter) }
-    val followSpec = remember(motion) { motion.readingFollow<Offset>() }
-    LaunchedEffect(followSpec) {
-        snapshotFlow { bubble() }.collectLatest { b ->
-            if (b.visible) position.animateTo(Offset(b.x, b.y), followSpec)
-        }
-    }
 
     val status = when {
         state.tilt == null -> stringResource(R.string.level_status_waiting)
@@ -215,9 +201,9 @@ private fun LevelStage(state: LevelUiState, bubble: () -> LevelBubble) {
             // 中心环：外径 84，线宽 4
             drawCircle(mark, radius = (42f - 2f) * s * ringScale, center = c, style = Stroke(4f * s * ringScale))
             // 气泡：直径 60
-            if (bubble().visible) {
-                val p = position.value
-                val (dx, dy) = LevelMath.bubbleOffset(p.x, p.y)
+            val b = bubble()
+            if (b.visible) {
+                val (dx, dy) = LevelMath.bubbleOffset(b.x, b.y)
                 drawCircle(mark, radius = 30f * s, center = Offset(c.x + dx * s, c.y + dy * s))
             }
         }

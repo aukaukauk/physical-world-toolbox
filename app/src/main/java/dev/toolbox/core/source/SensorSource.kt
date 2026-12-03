@@ -113,7 +113,10 @@ data class SensorHardwareInfo(
     val minDelayMicros: Int,
     val reportingMode: ReportingMode,
     val isWakeUp: Boolean,
-    /** 本 app 向系统请求的采样间隔（微秒）。 */
+    /**
+     * 本 app 向系统请求的采样间隔（微秒）：统一的间隔（约 120 Hz）和 [minDelayMicros] 里较慢的那个。
+     * 「变了才报」的传感器只是上限，读数不变就没有新读数。
+     */
     val requestedPeriodMicros: Int,
     /** 类型编号（`Sensor.getType()`）；厂商私有的 ≥ 65536。 */
     val type: Int = 0,
@@ -129,7 +132,8 @@ data class SensorHardwareInfo(
     val isVendorPrivate: Boolean get() = SensorTypes.isVendorType(type)
 
     companion object {
-        fun from(sensor: Sensor, requestedPeriodMicros: Int) = SensorHardwareInfo(
+        /** @param samplingPeriod 传给 `registerListener` 的值：`SENSOR_DELAY_*` 常量或微秒。 */
+        fun from(sensor: Sensor, samplingPeriod: Int) = SensorHardwareInfo(
             name = sensor.name.orEmpty(),
             vendor = sensor.vendor.orEmpty(),
             version = sensor.version,
@@ -139,7 +143,7 @@ data class SensorHardwareInfo(
             minDelayMicros = sensor.minDelay,
             reportingMode = ReportingMode.fromAndroid(sensor.reportingMode),
             isWakeUp = sensor.isWakeUpSensor,
-            requestedPeriodMicros = requestedPeriodMicros,
+            requestedPeriodMicros = effectivePeriodMicros(samplingPeriod, sensor.minDelay),
             type = sensor.type,
             stringType = sensor.stringType.orEmpty(),
         )
@@ -172,8 +176,8 @@ enum class SensorUnavailable(@StringRes val label: Int) {
 /**
  * `SensorManager` 里的一个传感器。由 [DataSources] 创建，不要自己 new。
  *
- * 采样间隔固定为 [samplingPeriodMicros]（默认 SENSOR_DELAY_GAME，约 50 Hz），所有订阅者共用。
- * 以后要按订阅者需求调高（振动频谱），在这里改成「取所有订阅者要求的最快值」。
+ * 采样间隔固定为 [samplingPeriodMicros]（默认 [SENSOR_PERIOD_MICROS]，约 120 Hz；传感器最快间隔比这慢的按自己的最快间隔），
+ * 所有订阅者共用。每条读数都原样发给订阅者；界面不要逐条重算，先用 [perFrame] 合并到每帧一次。
  *
  * 读不到数的情况都不抛异常：一次性触发的不注册；需要权限而没有的不注册；系统拒绝注册的停在
  * [SensorStatus.Unavailable]。这些情况下 [readings] 不发出任何读数。
@@ -193,7 +197,7 @@ class SensorSource internal constructor(
     private val handler: Handler,
     foreground: StateFlow<Boolean>,
     scope: CoroutineScope,
-    private val samplingPeriodMicros: Int = SensorManager.SENSOR_DELAY_GAME,
+    private val samplingPeriodMicros: Int = SENSOR_PERIOD_MICROS,
     registration: CoroutineContext = EmptyCoroutineContext,
 ) : DataSource<SensorReading> {
 
@@ -261,7 +265,7 @@ class SensorSource internal constructor(
             Log.w(TAG, "register $label threw", e)
             false
         }
-        Log.i(TAG, "register $label ok=$ok")
+        Log.i(TAG, "register $label ok=$ok periodUs=${info.requestedPeriodMicros}")
         if (!ok) {
             _status.value = SensorStatus.Unavailable(SensorUnavailable.REGISTER_FAILED)
             close()
