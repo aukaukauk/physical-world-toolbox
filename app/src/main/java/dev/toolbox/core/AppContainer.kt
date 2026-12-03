@@ -1,0 +1,34 @@
+package dev.toolbox.core
+
+import android.app.Application
+import dev.toolbox.core.catalog.ToolCatalog
+import dev.toolbox.core.source.DataSources
+import dev.toolbox.core.source.ForegroundTracker
+import dev.toolbox.core.source.HardwareInventory
+import dev.toolbox.core.source.HardwareProbe
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.StateFlow
+
+/**
+ * 手写的依赖容器，整个进程一份，挂在 [dev.toolbox.ToolboxApp] 上。不用 DI 框架。
+ * ViewModel 通过 [appViewModel] 拿到它。
+ */
+class AppContainer(app: Application, foregroundTracker: ForegroundTracker) {
+
+    /** 进程级协程作用域：数据源的共享流跑在这里。 */
+    val appScope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+
+    /** app 是否在前台。 */
+    val foreground: StateFlow<Boolean> = foregroundTracker.inForeground
+
+    /** 启动时检测到的硬件，之后不变。 */
+    val hardware: HardwareInventory = HardwareProbe(app).probe()
+
+    /** 全部数据源。 */
+    val sources: DataSources = DataSources(app, hardware, foreground, appScope)
+
+    /** 工具目录（静态数据，放在这里只是为了让 ViewModel 的依赖一目了然）。 */
+    val catalog: ToolCatalog = ToolCatalog
+}

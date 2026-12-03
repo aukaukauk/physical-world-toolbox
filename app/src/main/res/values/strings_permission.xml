@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 权限闸门的通用文案。属于 core。各工具的用途说明写在各自的 strings_<屏幕>.xml 里。 -->
+<resources>
+    <string name="permission_action_allow">允许</string>
+    <string name="permission_action_settings">去设置</string>
+    <string name="permission_action_location_settings">打开定位</string>
+    <string name="permission_denied">没有获得授权。%1$s</string>
+    <string name="permission_permanently_denied">「%1$s」权限已被拒绝，系统不会再询问。请在系统设置的权限页里打开。</string>
+    <string name="permission_approximate_only">只授予了大致位置，这里需要精确位置。</string>
+    <string name="permission_approximate_only_settings">只授予了大致位置，这里需要精确位置。请在系统设置的权限页里改为精确位置。</string>
+    <string name="permission_location_off">系统定位已关闭，请先打开定位。</string>
+</resources>
