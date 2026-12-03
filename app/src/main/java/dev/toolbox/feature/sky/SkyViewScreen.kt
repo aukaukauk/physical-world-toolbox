@@ -34,6 +34,7 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.rotate
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
@@ -226,9 +227,16 @@ private fun SkyPlot(state: SkyViewUiState) {
                     ),
                 )
             }
-            if (state.searching) {
+            // 没收到卫星时说明在搜索；有卫星但系统还没给出方位（冷启动时常见）时说明为什么图上少了
+            val unplaced = state.satellites.count { !it.hasPosition }
+            val chip = when {
+                state.searching -> stringResource(R.string.sky_searching)
+                unplaced > 0 -> pluralStringResource(R.plurals.sky_no_position, unplaced, unplaced)
+                else -> null
+            }
+            if (chip != null) {
                 StatusChip(
-                    text = stringResource(R.string.sky_searching),
+                    text = chip,
                     modifier = Modifier
                         .align(Alignment.BottomStart)
                         .padding(18.dp),
@@ -393,7 +401,8 @@ private fun Cn0Card(state: SkyViewUiState) {
 private fun Cn0Bars(bars: List<Satellite>, modifier: Modifier) {
     val colors = ToolboxTheme.colors
     Canvas(modifier) {
-        val n = bars.size
+        // 至少按 18 个位置排（原型的数量），卫星少时柱子不会变成宽块，靠左排列
+        val n = maxOf(bars.size, MIN_BAR_SLOTS)
         // 卫星多时柱子间距跟着缩小，保证柱子至少约 3 dp 宽
         val gap = minOf(5.dp.toPx(), ((size.width - n * 3.dp.toPx()) / (n - 1).coerceAtLeast(1)).coerceAtLeast(1.dp.toPx()))
         val w = ((size.width - gap * (n - 1)) / n).coerceAtLeast(1f)
@@ -415,6 +424,8 @@ private fun Cn0Bars(bars: List<Satellite>, modifier: Modifier) {
         }
     }
 }
+
+private const val MIN_BAR_SLOTS = 18
 
 // ---- 预览 ----
 

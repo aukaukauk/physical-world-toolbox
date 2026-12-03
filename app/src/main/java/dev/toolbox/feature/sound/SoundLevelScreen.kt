@@ -30,8 +30,9 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.toolbox.R
@@ -162,21 +163,24 @@ private fun soundInfoRows(audioSourceName: String): List<InfoSheetRow> = listOf(
 private fun LevelPanel(m: SoundMeasurement?) {
     val category = Category.SOUND.color
     InstrumentPanel(category.container) {
+        val clipping = m?.clipping == true
+        // 削波时读数偏低，物理参照没有意义，换成红色提示；放不下时换行
         FlowRow(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            horizontalArrangement = if (clipping) Arrangement.spacedBy(8.dp) else SpaceBetweenMinGap,
             verticalArrangement = Arrangement.spacedBy(6.dp),
             itemVerticalAlignment = Alignment.CenterVertically,
         ) {
             StatusChip(stringResource(R.string.sound_uncalibrated))
-            if (m?.clipping == true) StatusChip(stringResource(R.string.sound_clipping), tone = ChipTone.Alert)
-            if (m != null) {
+            if (clipping) {
+                StatusChip(stringResource(R.string.sound_clipping), tone = ChipTone.Alert)
+            } else if (m != null) {
                 Text(
                     text = stringResource(R.string.sound_ref_format, stringResource(referenceText(m.levelDb))),
                     style = ToolboxTheme.typography.sectionLabel,
                     color = category.onContainerSecondary,
-                    textAlign = TextAlign.End,
-                    modifier = Modifier.weight(1f),
+                    // 和标签一样的上下留白：换行时，这一行和削波时的红色标签等高，主读数区不跳
+                    modifier = Modifier.padding(vertical = 6.dp),
                 )
             }
         }
@@ -189,6 +193,14 @@ private fun LevelPanel(m: SoundMeasurement?) {
         )
         LevelBar(m?.levelDb)
     }
+}
+
+/** 一行放得下时两端对齐、间距至少 8 dp；放不下时换行，换下去的那项靠左。 */
+private val SpaceBetweenMinGap = object : Arrangement.Horizontal {
+    override val spacing = 8.dp
+
+    override fun Density.arrange(totalSize: Int, sizes: IntArray, layoutDirection: LayoutDirection, outPositions: IntArray) =
+        with(Arrangement.SpaceBetween) { arrange(totalSize, sizes, layoutDirection, outPositions) }
 }
 
 private fun referenceText(spl: Float): Int = when (SoundMath.referenceBucket(spl)) {

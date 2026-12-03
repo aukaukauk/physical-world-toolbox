@@ -13,6 +13,9 @@
     <string name="sky_ring_60">60°</string>
     <string name="sky_ring_30">30°</string>
     <string name="sky_searching">正在搜索卫星…</string>
+    <plurals name="sky_no_position">
+        <item quantity="other">%1$d 颗卫星暂无方位</item>
+    </plurals>
 
     <string name="sky_gps">GPS</string>
     <string name="sky_beidou">北斗</string>
