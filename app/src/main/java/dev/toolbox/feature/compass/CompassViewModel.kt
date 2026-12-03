@@ -163,6 +163,7 @@ class CompassViewModel(private val sources: DataSources) : ViewModel() {
         if (locateJob?.isActive == true) return
         controls.update { it.copy(trueNorthSelected = true, notice = CompassNotice.LOCATING, heldState = null, heldDial = null) }
         locateJob = viewModelScope.launch {
+            // 退到后台时数据源立即注销这次请求，回到前台后重新定位（提示仍是「正在获取大致位置」）
             val fix = sources.location.currentApproximate()
             if (fix == null) {
                 controls.update { it.copy(trueNorthSelected = false) }
