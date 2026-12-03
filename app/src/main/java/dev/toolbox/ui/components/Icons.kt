@@ -1,6 +1,7 @@
 package dev.toolbox.ui.components
 
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.PathFillType
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
@@ -12,7 +13,9 @@ import androidx.compose.ui.unit.dp
 /**
  * 界面图标，照原型里的 SVG 画成矢量，不依赖图标库。
  * 画布 24 × 24，线条颜色写死为黑色，实际颜色由 `Icon(tint = …)` 决定。
- * 原型里按 22 dp 显示。
+ * 原型里按 22 dp 显示（底部导航 20 dp）。
+ *
+ * 分类图标见 [CategoryIcons]，数据源图标见 [SourceIcons]。
  */
 object ToolboxIcons {
     /** 返回：`M15 5 l-7 7 7 7`，线宽 2.6。 */
@@ -30,11 +33,7 @@ object ToolboxIcons {
     val Search: ImageVector by lazy {
         icon("Search") {
             stroke(2.4f) {
-                // 圆心 (11, 11)，半径 7，用两段弧画整圆
-                moveTo(18f, 11f)
-                arcTo(7f, 7f, 0f, isMoreThanHalf = true, isPositiveArc = true, x1 = 4f, y1 = 11f)
-                arcTo(7f, 7f, 0f, isMoreThanHalf = true, isPositiveArc = true, x1 = 18f, y1 = 11f)
-                close()
+                circle(11f, 11f, 7f)
                 moveTo(16.5f, 16.5f)
                 lineTo(21f, 21f)
             }
@@ -44,13 +43,7 @@ object ToolboxIcons {
     /** 说明卡按钮的「i」。原型用的是粗体字母，这里画成圆点加竖线，不随系统字号变化。 */
     val Info: ImageVector by lazy {
         icon("Info") {
-            fill {
-                // 圆点：圆心 (12, 6.2)，半径 1.9
-                moveTo(13.9f, 6.2f)
-                arcTo(1.9f, 1.9f, 0f, isMoreThanHalf = true, isPositiveArc = true, x1 = 10.1f, y1 = 6.2f)
-                arcTo(1.9f, 1.9f, 0f, isMoreThanHalf = true, isPositiveArc = true, x1 = 13.9f, y1 = 6.2f)
-                close()
-            }
+            fill { circle(12f, 6.2f, 1.9f) }
             stroke(3.2f) {
                 moveTo(12f, 10.6f)
                 lineTo(12f, 18.2f)
@@ -69,9 +62,87 @@ object ToolboxIcons {
             }
         }
     }
+
+    /** 加：原型是 28 px 粗体「+」字符，这里画成线宽 2.8 的十字，步进器按钮用。 */
+    val Plus: ImageVector by lazy {
+        icon("Plus") {
+            stroke(2.8f) {
+                moveTo(12f, 5.5f)
+                lineTo(12f, 18.5f)
+                moveTo(5.5f, 12f)
+                lineTo(18.5f, 12f)
+            }
+        }
+    }
+
+    /** 减：和 [Plus] 同宽的一横。 */
+    val Minus: ImageVector by lazy {
+        icon("Minus") {
+            stroke(2.8f) {
+                moveTo(5.5f, 12f)
+                lineTo(18.5f, 12f)
+            }
+        }
+    }
+
+    /** 底部导航「工具」：2 × 2 的圆角方块，线宽 2.4。 */
+    val NavTools: ImageVector by lazy {
+        icon("NavTools") {
+            stroke(2.4f) {
+                roundRect(4f, 4f, 7f, 7f, 2f)
+                roundRect(13f, 4f, 7f, 7f, 2f)
+                roundRect(4f, 13f, 7f, 7f, 2f)
+                roundRect(13f, 13f, 7f, 7f, 2f)
+            }
+        }
+    }
+
+    /** 底部导航「数据源」：一段脉冲波形 `M3 12h3l3-7 5 14 3-7h4`。 */
+    val NavSources: ImageVector by lazy {
+        icon("NavSources") {
+            stroke(2.4f) {
+                moveTo(3f, 12f)
+                lineTo(6f, 12f)
+                lineTo(9f, 5f)
+                lineTo(14f, 19f)
+                lineTo(17f, 12f)
+                lineTo(21f, 12f)
+            }
+        }
+    }
+
+    /** 底部导航「记录」：钟面，半径 8.5，指针 `M12 7.5V12l3 2`。 */
+    val NavRecords: ImageVector by lazy {
+        icon("NavRecords") {
+            stroke(2.4f) {
+                circle(12f, 12f, 8.5f)
+                moveTo(12f, 7.5f)
+                lineTo(12f, 12f)
+                lineTo(15f, 14f)
+            }
+        }
+    }
+
+    /** 导出：向下的箭头落进托盘。原型的导出按钮只有文字，这个图标给空状态和以后的按钮用。 */
+    val Export: ImageVector by lazy {
+        icon("Export") {
+            stroke(2.4f) {
+                moveTo(12f, 4f)
+                lineTo(12f, 14f)
+                moveTo(8f, 10f)
+                lineTo(12f, 14f)
+                lineTo(16f, 10f)
+                moveTo(5f, 15f)
+                lineTo(5f, 19f)
+                lineTo(19f, 19f)
+                lineTo(19f, 15f)
+            }
+        }
+    }
 }
 
-private class IconScope(val builder: ImageVector.Builder) {
+/** 构建图标用的小工具：线条 / 实心 / 镂空（偶奇填充）三种路径。 */
+internal class IconScope(private val builder: ImageVector.Builder) {
     fun stroke(width: Float, block: PathBuilder.() -> Unit) {
         builder.path(
             fill = null,
@@ -86,15 +157,51 @@ private class IconScope(val builder: ImageVector.Builder) {
     fun fill(block: PathBuilder.() -> Unit) {
         builder.path(fill = SolidColor(Color.Black), pathBuilder = block)
     }
+
+    /** 偶奇填充：里面再画一个形状就是镂空（位置图标的针头圆孔），镂空处透出底色。 */
+    fun fillEvenOdd(block: PathBuilder.() -> Unit) {
+        builder.path(fill = SolidColor(Color.Black), pathFillType = PathFillType.EvenOdd, pathBuilder = block)
+    }
 }
 
-private fun icon(name: String, block: IconScope.() -> Unit): ImageVector {
+/** 整圆：两段半圆弧。 */
+internal fun PathBuilder.circle(cx: Float, cy: Float, r: Float) {
+    moveTo(cx + r, cy)
+    arcTo(r, r, 0f, isMoreThanHalf = true, isPositiveArc = true, x1 = cx - r, y1 = cy)
+    arcTo(r, r, 0f, isMoreThanHalf = true, isPositiveArc = true, x1 = cx + r, y1 = cy)
+    close()
+}
+
+/** 圆角矩形，对应 SVG 的 `<rect x y width height rx>`。 */
+internal fun PathBuilder.roundRect(x: Float, y: Float, w: Float, h: Float, r: Float) {
+    moveTo(x + r, y)
+    lineTo(x + w - r, y)
+    arcTo(r, r, 0f, isMoreThanHalf = false, isPositiveArc = true, x1 = x + w, y1 = y + r)
+    lineTo(x + w, y + h - r)
+    arcTo(r, r, 0f, isMoreThanHalf = false, isPositiveArc = true, x1 = x + w - r, y1 = y + h)
+    lineTo(x + r, y + h)
+    arcTo(r, r, 0f, isMoreThanHalf = false, isPositiveArc = true, x1 = x, y1 = y + h - r)
+    lineTo(x, y + r)
+    arcTo(r, r, 0f, isMoreThanHalf = false, isPositiveArc = true, x1 = x + r, y1 = y)
+    close()
+}
+
+/** 椭圆。 */
+internal fun PathBuilder.oval(cx: Float, cy: Float, rx: Float, ry: Float) {
+    moveTo(cx + rx, cy)
+    arcTo(rx, ry, 0f, isMoreThanHalf = true, isPositiveArc = true, x1 = cx - rx, y1 = cy)
+    arcTo(rx, ry, 0f, isMoreThanHalf = true, isPositiveArc = true, x1 = cx + rx, y1 = cy)
+    close()
+}
+
+/** 新建一个 [viewport] × [viewport] 的图标，默认显示 24 dp。 */
+internal fun icon(name: String, viewport: Float = 24f, block: IconScope.() -> Unit): ImageVector {
     val builder = ImageVector.Builder(
         name = name,
         defaultWidth = 24.dp,
         defaultHeight = 24.dp,
-        viewportWidth = 24f,
-        viewportHeight = 24f,
+        viewportWidth = viewport,
+        viewportHeight = viewport,
     )
     IconScope(builder).block()
     return builder.build()

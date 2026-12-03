@@ -1,0 +1,117 @@
+package dev.toolbox.ui.components
+
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Stable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import dev.toolbox.ui.theme.ToolboxTheme
+
+/** 取景框上叠的图形。 */
+@Stable
+sealed interface ViewfinderOverlay {
+    /** 什么都不叠（频闪检测：画面本身就是条纹）。 */
+    data object None : ViewfinderOverlay
+
+    /** 中心十字：两条 24 dp 的白线，对准用。 */
+    data object Crosshair : ViewfinderOverlay
+
+    /**
+     * 取样圈（色彩侦测）：中心 56 dp 的圆，4 dp 白边，里面填当前取到的颜色。
+     * [color] 在绘制阶段读，取色每秒变好几次也只重绘这一层。
+     */
+    class SampleRing(val color: () -> Color) : ViewfinderOverlay
+}
+
+/**
+ * 相机取景框的外壳（v2 稿 ToolColorPick / ToolFlicker 的「相机画面」）：深灰底（viewfinder）、圆角 26、裁切，
+ * 一般放在分类色主读数区 [InstrumentPanel] 里面（外框 36，里面 26）。
+ *
+ * - [content] 放真正的相机预览（CameraX 的 PreviewView 之类），铺满整个框；没有画面时露出深灰底。
+ * - [overlay] 画在预览上面：十字或取样圈。
+ * - [label] 左上角的小字（「相机画面」、或「没有相机权限」这类状态），11 / 700，onViewfinder 色（4.6:1）。
+ * - 读屏把整个取景框当一个元素，念 [contentDescription]（给 null 就念 [label]）。
+ */
+@Composable
+fun CameraViewfinder(
+    modifier: Modifier = Modifier,
+    height: Dp = 250.dp,
+    label: String? = null,
+    overlay: ViewfinderOverlay = ViewfinderOverlay.None,
+    contentDescription: String? = null,
+    content: @Composable BoxScope.() -> Unit = {},
+) {
+    val colors = ToolboxTheme.colors
+    val description = contentDescription ?: label
+    Box(
+        modifier = modifier
+            .fillMaxWidth()
+            .height(height)
+            .clip(ToolboxTheme.shapes.viewfinder)
+            .background(colors.viewfinder)
+            .clearAndSetSemantics { if (description != null) this.contentDescription = description },
+    ) {
+        content()
+        when (overlay) {
+            ViewfinderOverlay.None -> Unit
+            ViewfinderOverlay.Crosshair -> Canvas(Modifier.matchParentSize()) {
+                val half = 12.dp.toPx()
+                val w = 2.dp.toPx()
+                drawLine(colors.onInk, Offset(center.x - half, center.y), Offset(center.x + half, center.y), w, StrokeCap.Round)
+                drawLine(colors.onInk, Offset(center.x, center.y - half), Offset(center.x, center.y + half), w, StrokeCap.Round)
+            }
+            is ViewfinderOverlay.SampleRing -> Canvas(Modifier.matchParentSize()) {
+                val r = 28.dp.toPx()
+                val border = 4.dp.toPx()
+                drawCircle(overlay.color(), radius = r - border, center = center)
+                drawCircle(colors.onInk, radius = r - border / 2f, center = center, style = Stroke(border))
+            }
+        }
+        if (label != null) {
+            Text(
+                label,
+                style = ToolboxTheme.typography.tag,
+                color = colors.onViewfinder,
+                modifier = Modifier
+                    .align(Alignment.TopStart)
+                    .padding(start = 14.dp, top = 12.dp),
+            )
+        }
+    }
+}
+
+@Preview(name = "相机取景框", widthDp = 390, backgroundColor = 0xFFF2F4F7, showBackground = true)
+@Composable
+private fun CameraViewfinderPreview() {
+    ToolboxTheme(reducedMotion = true) {
+        val light = ToolboxTheme.categories.light
+        Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            InstrumentPanel(light.container, verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                CameraViewfinder(label = "相机画面", overlay = ViewfinderOverlay.SampleRing { Color(0xFF5E8DB5) })
+            }
+            InstrumentPanel(light.container) {
+                StatusChip("检测到闪烁")
+                CameraViewfinder(height = 200.dp, label = "相机画面", overlay = ViewfinderOverlay.Crosshair)
+            }
+        }
+    }
+}

@@ -1,0 +1,31 @@
+<resources>
+    <!-- 设计系统组件自带的文案（主要是读屏用的），资源名以 ui_ 开头。页面文案不要放这里。 -->
+
+    <!-- 步进器 -->
+    <string name="ui_decrease">减小</string>
+    <string name="ui_increase">增大</string>
+
+    <!-- 底部导航 -->
+    <string name="ui_main_navigation">主导航</string>
+
+    <!-- 曲线 -->
+    <string name="ui_chart_no_data">还没有数据</string>
+
+    <!-- 分类页工具卡：带实时读数的深色卡片，在读数后面接「 · 实时」 -->
+    <string name="ui_live_suffix">%1$s · 实时</string>
+
+    <!-- 说明卡四段的小标题。测量类工具用前四个，发出类工具把「能测什么」换成「能做什么」、「误差」换成「注意」 -->
+    <string name="ui_info_measures">能测什么</string>
+    <string name="ui_info_does">能做什么</string>
+    <string name="ui_info_range">范围</string>
+    <string name="ui_info_error">误差</string>
+    <string name="ui_info_caution">注意</string>
+    <string name="ui_info_failure">何时失灵</string>
+
+    <!-- 说明条开头的粗体词 -->
+    <string name="ui_note_reference">参照</string>
+    <string name="ui_note_caution">注意</string>
+    <string name="ui_note_usage">用法</string>
+    <string name="ui_note_formula">公式</string>
+    <string name="ui_note_limit">限制</string>
+</resources>

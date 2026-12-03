@@ -27,6 +27,12 @@ class ToolboxShapes internal constructor(
     val pill: Shape,
     /** 主操作按钮在「进行中」状态（录制中、已锁定）变形后的圆角：20。 */
     val pillActive: Shape,
+    /** 数据源详情页的白色主读数区：32（和说明卡同值，名字按用途分开）。 */
+    val dataPanel: Shape,
+    /** 相机取景框：26，放在分类色主读数区里面，比外框（36）小一圈。 */
+    val viewfinder: Shape,
+    /** 色块：预设颜色、记录行左边的分类色方块，14。 */
+    val swatch: Shape,
 )
 
 internal val DefaultShapes = ToolboxShapes(
@@ -38,6 +44,9 @@ internal val DefaultShapes = ToolboxShapes(
     row = RoundedCornerShape(18.dp),
     pill = CircleShape,
     pillActive = RoundedCornerShape(20.dp),
+    dataPanel = RoundedCornerShape(32.dp),
+    viewfinder = RoundedCornerShape(26.dp),
+    swatch = RoundedCornerShape(14.dp),
 )
 
 /** 原型里反复出现的间距和尺寸，单位 dp。 */
@@ -45,8 +54,23 @@ object ToolboxDimens {
     /** 页面四周留白。 */
     val ScreenPadding = 20.dp
 
-    /** 工具页里各块之间的间距。 */
+    /** 工具页里各块之间的间距（v0.0.1 的五个工具页）。 */
     val SectionGap = 14.dp
+
+    /** v2 新页面（分类页、数据源详情页、新工具页）各块之间的间距。传给 [dev.toolbox.ui.components.ToolScaffold] 的 sectionGap。 */
+    val SectionGapCompact = 12.dp
+
+    /** 分类页工具卡、数据源药丸之间的间距。 */
+    val TileGap = 8.dp
+
+    /** 底部导航栏的高度（不含手势条）。 */
+    val BottomNavHeight = 68.dp
+
+    /**
+     * 有底部导航栏的页面，可滚动内容底部要留出的高度：导航栏 68 + 离屏幕底边 20。
+     * 手势条的高度另算（页面已经按 safe drawing 避让了）。
+     */
+    val BottomNavClearance = 88.dp
 
     /** 首页各块之间的间距。 */
     val HomeSectionGap = 18.dp
