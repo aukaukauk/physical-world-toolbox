@@ -42,6 +42,7 @@ enum class CompassNotice { LOCATING, NO_LOCATION, PERMISSION_DENIED, PERMISSION_
  * @property heading 显示的方向角（已按模式换算成磁北或真北），低通后；没有读数或手机竖直时为 null。
  * @property trueNorthSelected 分段切换选中「真北」（含正在定位、还没换算的时候）。
  * @property declination 真北已生效时的磁偏角（东偏为正）；只有这时才显示「磁偏角」一格。
+ * @property skyViewSupported 本机支持卫星天空图（有卫星定位硬件）；不支持时「卫星天空图」按钮不可用。
  */
 data class CompassUiState(
     val magnetometerPresent: Boolean = true,
@@ -54,6 +55,7 @@ data class CompassUiState(
     val declination: Float? = null,
     val notice: CompassNotice? = null,
     val held: Boolean = false,
+    val skyViewSupported: Boolean = true,
 ) {
     val available: Boolean get() = magnetometerPresent && headingSource != HeadingSource.NONE
     val interference: Boolean get() = fieldMicroTesla?.let(CompassMath::isInterference) == true
@@ -62,7 +64,13 @@ data class CompassUiState(
             accuracy == SensorAccuracy.NO_CONTACT
 }
 
-class CompassViewModel(private val sources: DataSources) : ViewModel() {
+/**
+ * @param skyViewSupported 本机是否支持卫星天空图，由页面按 [dev.toolbox.core.source.HardwareInventory] 给出。
+ */
+class CompassViewModel(
+    private val sources: DataSources,
+    skyViewSupported: Boolean = true,
+) : ViewModel() {
 
     private val rotation = sources.sensor(DataSourceId.ROTATION_VECTOR)
     private val magnetometer = sources.sensor(DataSourceId.MAGNETIC_FIELD)
@@ -79,6 +87,7 @@ class CompassViewModel(private val sources: DataSources) : ViewModel() {
         magnetometerPresent = magnetometer != null,
         headingSource = headingSource,
         magRangeMicroTesla = magnetometer?.info?.maximumRange?.takeIf { it > 0f },
+        skyViewSupported = skyViewSupported,
     )
 
     /** 一条合并后的读数：磁北方向角、磁场强度、精度。 */

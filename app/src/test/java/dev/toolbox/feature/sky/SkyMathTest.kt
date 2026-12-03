@@ -188,6 +188,20 @@ class SkyMathTest {
     }
 
     @Test
+    fun noGnssHardwareIsNotSearching() {
+        val s = buildSkyState(null, null, recordHint = false, gnssPresent = false)
+        assertFalse(s.gnssPresent)
+        assertFalse(s.searching)
+        assertFalse(s.received)
+        assertNull(s.accuracyMeters)
+        // 即便有数据进来（不应该发生），也不显示卫星
+        val withData = buildSkyState(GnssSnapshot(listOf(sat()), 1L), fix(1L), recordHint = true, gnssPresent = false)
+        assertEquals(0, withData.visibleCount)
+        assertFalse(withData.searching)
+        assertTrue(withData.recordHint)
+    }
+
+    @Test
     fun sampleSkyIsRealistic() {
         val s = sampleSkyState()
         assertEquals(21, s.visibleCount)

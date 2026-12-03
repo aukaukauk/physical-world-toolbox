@@ -47,6 +47,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.toolbox.R
 import dev.toolbox.core.appViewModel
 import dev.toolbox.core.catalog.Category
+import dev.toolbox.core.catalog.ToolCatalog
 import dev.toolbox.core.catalog.ToolId
 import dev.toolbox.core.measure.AngleMath
 import dev.toolbox.core.measure.HeadingMath
@@ -82,7 +83,7 @@ import kotlinx.coroutines.withTimeoutOrNull
 /** 指南针入口。签名固定，导航图直接调用。 */
 @Composable
 fun CompassRoute(nav: AppNavigator) {
-    val vm = appViewModel { CompassViewModel(it.sources) }
+    val vm = appViewModel { CompassViewModel(it.sources, skyViewSupported = it.hardware.supports(ToolCatalog[ToolId.SKY_VIEW])) }
     val state by vm.state.collectAsStateWithLifecycle()
     // 表盘每条读数都转：只传 State，在绘制阶段读
     val dial = vm.dialHeading.collectAsStateWithLifecycle()
@@ -195,7 +196,10 @@ fun CompassScreen(
                         enabled = state.available,
                     )
                 },
-                secondary = { SecondaryActionButton(stringResource(R.string.tool_sky_view), onSkyView) },
+                secondary = {
+                    // 本机没有卫星定位硬件时置灰，不跳到一个永远搜不到卫星的页面
+                    SecondaryActionButton(stringResource(R.string.tool_sky_view), onSkyView, enabled = state.skyViewSupported)
+                },
             )
         },
         overlay = {
