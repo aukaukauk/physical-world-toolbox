@@ -6,6 +6,8 @@ import dev.toolbox.core.catalog.DataSourceId
 import dev.toolbox.core.catalog.ToolCatalog
 import dev.toolbox.core.source.DataSources
 import dev.toolbox.core.source.SensorHardwareInfo
+import dev.toolbox.core.source.audio.AudioFrame
+import dev.toolbox.core.source.audio.MicStatus
 import dev.toolbox.core.stateInScreen
 import dev.toolbox.feature.category.ToolCardUi
 import kotlinx.coroutines.Dispatchers
@@ -14,6 +16,8 @@ import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.flowOn
@@ -46,7 +50,8 @@ class DataSourceViewModel(
         source = sourceId,
         present = sources.get(sourceId) != null,
         needsMicrophone = sourceId == DataSourceId.MICROPHONE,
-        hardware = hardwareFields(info),
+        // 麦克风的「音源」要等打开以后才知道实际是哪个，先空着
+        hardware = hardwareFields(info).let { if (microphone != null) withActualAudioSource(it, null) else it },
         reportsOnChange = info.reportsOnChange(),
         proximityMaxRange = (info as? SensorHardwareInfo)?.maximumRange
             ?.takeIf { sourceId == DataSourceId.PROXIMITY },
@@ -60,6 +65,11 @@ class DataSourceViewModel(
         active.value = value
     }
 
+    /** 麦克风打不开或断了之后，用户点「重试」。 */
+    fun retryMicrophone() {
+        microphone?.retry()
+    }
+
     val state: StateFlow<DataSourceUiState> = when {
         sensor != null -> sensor.readings
             .sample(DATASOURCE_REFRESH_MILLIS)
@@ -68,11 +78,13 @@ class DataSourceViewModel(
             if (!on) {
                 flowOf(initial)
             } else {
-                microphone.readings
-                    .map { AudioLiveUi(AudioLevelMath.levelDbfs(it.samples), it.sampleRateHz) }
-                    .sample(DATASOURCE_REFRESH_MILLIS)
-                    .map { initial.copy(audio = it) }
-                    .onStart { emit(initial) }
+                combine(
+                    microphone.readings
+                        .map<AudioFrame, AudioLiveUi?> { AudioLiveUi(AudioLevelMath.levelDbfs(it.samples), it.sampleRateHz) }
+                        .sample(DATASOURCE_REFRESH_MILLIS)
+                        .onStart { emit(null) },
+                    microphone.status,
+                ) { audio, status -> microphoneState(initial, audio, status) }
             }
         }
         else -> flowOf(initial)
@@ -88,7 +100,10 @@ class DataSourceViewModel(
     val waveform: StateFlow<FloatArray> = if (microphone == null) {
         MutableStateFlow(FloatArray(0)).asStateFlow()
     } else {
-        active.flatMapLatest { on ->
+        // 麦克风出错时波形清空，不把断流前的最后一段当成还在读
+        combine(active, microphone.status) { on, status -> on && status !is MicStatus.Failed }
+            .distinctUntilChanged()
+            .flatMapLatest { on ->
             if (!on) {
                 flowOf(FloatArray(0))
             } else {

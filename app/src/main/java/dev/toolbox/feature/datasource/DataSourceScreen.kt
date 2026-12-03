@@ -37,6 +37,7 @@ import dev.toolbox.core.permission.PermissionStatus
 import dev.toolbox.core.permission.PermissionUiState
 import dev.toolbox.core.permission.rememberPermissionGate
 import dev.toolbox.core.source.SensorAccuracy
+import dev.toolbox.core.source.audio.MicFailure
 import dev.toolbox.feature.category.ToolCardGrid
 import dev.toolbox.feature.category.ToolCardStatus
 import dev.toolbox.feature.category.ToolCardUi
@@ -44,6 +45,7 @@ import dev.toolbox.ui.color
 import dev.toolbox.ui.components.HeroReading
 import dev.toolbox.ui.components.InstrumentPanel
 import dev.toolbox.ui.components.NumericText
+import dev.toolbox.ui.components.PrimaryActionButton
 import dev.toolbox.ui.components.ReadingCard
 import dev.toolbox.ui.components.ReadingCardRow
 import dev.toolbox.ui.components.SectionLabel
@@ -78,6 +80,7 @@ fun DataSourceRoute(source: DataSourceId, nav: AppNavigator) {
         onPermissionAction = onPermissionAction,
         onBack = nav::back,
         onTool = nav::openTool,
+        onRetryMicrophone = vm::retryMicrophone,
     )
 }
 
@@ -97,6 +100,7 @@ fun DataSourceScreen(
     onPermissionAction: () -> Unit,
     onBack: () -> Unit,
     onTool: (ToolId) -> Unit,
+    onRetryMicrophone: () -> Unit = {},
 ) {
     ToolScaffold(
         title = stringResource(state.source.title),
@@ -119,6 +123,7 @@ fun DataSourceScreen(
                     style = ToolboxTheme.typography.bodyStrong,
                     color = color.content,
                 )
+                state.needsMicrophone && state.micFailure != null -> MicrophoneFailure(state.micFailure, onRetryMicrophone)
                 state.needsMicrophone -> MicrophoneReadings(state, waveform, color)
                 state.source.axes == 3 -> ThreeAxisReadings(state, color)
                 else -> ScalarReadings(state, color)
@@ -221,6 +226,26 @@ private fun MicrophoneReadings(state: DataSourceUiState, waveform: () -> FloatAr
             color = color.onContainerSecondary,
         )
     }
+}
+
+/** 麦克风打不开或中途断了：说明原因、给「重试」，不显示断流前的电平和波形。 */
+@Composable
+private fun MicrophoneFailure(failure: MicFailure, onRetry: () -> Unit) {
+    Text(
+        text = stringResource(
+            when (failure) {
+                MicFailure.OPEN_FAILED -> R.string.datasource_microphone_open_failed
+                MicFailure.STREAM_ERROR -> R.string.datasource_microphone_stream_error
+            },
+        ),
+        style = ToolboxTheme.typography.cardTitle,
+        color = ToolboxTheme.colors.ink,
+    )
+    PrimaryActionButton(
+        text = stringResource(R.string.datasource_microphone_retry),
+        onClick = onRetry,
+        modifier = Modifier.fillMaxWidth(),
+    )
 }
 
 /**
@@ -326,9 +351,10 @@ private fun HardwareCard(state: DataSourceUiState) {
                         .padding(end = 12.dp)
                         .alignByBaseline(),
                 )
+                val value = field.value.ifEmpty { stringResource(R.string.value_missing) }
                 if (field.kind.numeric) {
                     NumericText(
-                        text = if (unit != null) "${field.value} $unit" else field.value,
+                        text = if (unit != null) "$value $unit" else value,
                         style = typography.numericLabel,
                         color = colors.ink,
                         modifier = Modifier
@@ -337,7 +363,7 @@ private fun HardwareCard(state: DataSourceUiState) {
                     )
                 } else {
                     Text(
-                        text = field.value,
+                        text = value,
                         style = typography.bodyStrong,
                         color = colors.ink,
                         modifier = Modifier

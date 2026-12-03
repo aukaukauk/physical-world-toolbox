@@ -1,5 +1,6 @@
 package dev.toolbox.feature.sound
 
+import dev.toolbox.core.source.audio.MicAudioSource
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.cos
@@ -17,14 +18,32 @@ import kotlin.math.sqrt
  */
 object SoundMath {
     /**
-     * 未校准时 dBFS → 近似声压级的偏移。
+     * 未校准时 dBFS → 近似声压级的偏移，「语音识别」音源（`VOICE_RECOGNITION`）。
      *
-     * Android 兼容性定义（CDD）推荐的麦克风灵敏度：1 kHz、90 dB SPL 的正弦声，在 16 位采样上
-     * 的均方根为 2500，即 20·log10(2500 / 32768) ≈ −22.35 dBFS。所以 SPL ≈ dBFS + 112.35。
-     *
-     * 以后加入用户校准时，在这个值上再加用户的偏移量。
+     * Android 兼容性定义（CDD）5.4.2（SHOULD）：1 kHz、90 dB SPL 的正弦声，在 16 位采样上
+     * 的均方根约为 2500（±3 dB），即 20·log10(2500 / 32768) ≈ −22.35 dBFS。所以 SPL ≈ dBFS + 112.35。
      */
-    const val UNCALIBRATED_SPL_OFFSET_DB: Float = 112.35f
+    const val VOICE_RECOGNITION_SPL_OFFSET_DB: Float = 112.35f
+
+    /**
+     * 未校准时 dBFS → 近似声压级的偏移，「未处理」音源（`UNPROCESSED`）。
+     *
+     * CDD 5.11（MUST）：1 kHz、94 dB SPL 的正弦声，在 16 位采样上的均方根约为 520，
+     * 即 20·log10(520 / 32768) ≈ −35.99 dBFS。所以 SPL ≈ dBFS + 129.99。
+     * 和「语音识别」差约 17.6 dB：同一台手机换了音源，原始电平会差这么多，偏移必须跟着音源走。
+     */
+    const val UNPROCESSED_SPL_OFFSET_DB: Float = 129.99f
+
+    /** 默认偏移（「语音识别」，所有机型都有的那个音源）。 */
+    const val UNCALIBRATED_SPL_OFFSET_DB: Float = VOICE_RECOGNITION_SPL_OFFSET_DB
+
+    /**
+     * 按实际用上的音源取偏移。以后加入用户校准时，在这个值上再加用户的偏移量。
+     */
+    fun splOffset(source: MicAudioSource): Float = when (source) {
+        MicAudioSource.UNPROCESSED -> UNPROCESSED_SPL_OFFSET_DB
+        MicAudioSource.VOICE_RECOGNITION -> VOICE_RECOGNITION_SPL_OFFSET_DB
+    }
 
     /** 电平的下限，避免数字静音时得到 −∞。 */
     const val MIN_DBFS: Float = -120f
@@ -115,7 +134,8 @@ object SoundMath {
     /**
      * 把单边功率谱（[binPower]，下标 k 对应 k·[binHz] Hz）合并成按对数分布的频段，每段是段内各 bin 的
      * 功率之和。低频段可能一个 bin 都不包含（4096 点 / 48 kHz 时 bin 宽约 11.7 Hz），
-     * 这时取离频段几何中心最近的那个 bin。
+     * 这时在频段几何中心两侧的两个 bin 之间按距离线性插值。不取「最近的 bin」：那样相邻的空频段
+     * 和它旁边的频段会取到同一个 bin，最左两根柱子永远一样高。
      */
     fun aggregateBands(binPower: DoubleArray, binHz: Float, edges: FloatArray): DoubleArray {
         val bands = DoubleArray(edges.size - 1)
@@ -131,14 +151,21 @@ object SoundMath {
                 any = true
                 k++
             }
-            if (!any) {
-                val center = sqrt(lo * hi)
-                val nearest = (center / binHz).roundToInt().coerceIn(1, binPower.size - 1)
-                sum = binPower[nearest]
-            }
+            if (!any) sum = interpolatedPower(binPower, sqrt(lo * hi) / binHz)
             bands[b] = sum
         }
         return bands
+    }
+
+    /** 在小数 bin 位置 [position] 处，相邻两个 bin 的功率线性插值。不用第 0 个 bin（直流）。 */
+    fun interpolatedPower(binPower: DoubleArray, position: Float): Double {
+        val last = binPower.size - 1
+        if (last < 1) return 0.0
+        val p = position.toDouble().coerceIn(1.0, last.toDouble())
+        val k = p.toInt().coerceAtMost(last - 1).coerceAtLeast(1)
+        if (k >= last) return binPower[last]
+        val t = p - k
+        return binPower[k] * (1 - t) + binPower[k + 1] * t
     }
 
     private fun ceilBin(hz: Float, binHz: Float): Int {

@@ -2,6 +2,9 @@ package dev.toolbox.feature.sound
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import dev.toolbox.core.source.audio.MicAudioSource
+import dev.toolbox.core.source.audio.MicFailure
+import dev.toolbox.core.source.audio.MicStatus
 import dev.toolbox.core.source.audio.MicrophoneSource
 import dev.toolbox.core.stateInScreen
 import kotlinx.coroutines.Dispatchers
@@ -13,6 +16,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.mapNotNull
 import kotlinx.coroutines.flow.onStart
@@ -21,13 +25,15 @@ import kotlinx.coroutines.launch
 /**
  * 声级计的界面状态。电平都是未校准的近似声压级（dB）。
  *
- * @property measurement 最近一段的结果；还没凑满第一段时为 null。
- * @property audioSourceName 实际用的音源（「未处理」或「语音识别」），说明卡里写明。
+ * @property measurement 最近一段的结果；还没凑满第一段、或麦克风出了问题时为 null。
+ * @property audioSource 实际打开的音源，说明卡里写明；还没打开时为 null。
+ * @property failure 麦克风打不开或中途断了：页面说明原因并给「重试」，不显示旧读数。
  * @property recordHint 刚点了「录制」：按钮暂时显示「后续版本提供」。
  */
 data class SoundLevelUiState(
     val measurement: SoundMeasurement? = null,
-    val audioSourceName: String = "",
+    val audioSource: MicAudioSource? = null,
+    val failure: MicFailure? = null,
     val recordHint: Boolean = false,
 )
 
@@ -49,6 +55,11 @@ class SoundLevelViewModel(private val microphone: MicrophoneSource?) : ViewModel
         active.value = value
     }
 
+    /** 麦克风打不开或断了之后，用户点「重试」。 */
+    fun retry() {
+        microphone?.retry()
+    }
+
     /** 录制这一版不做：按钮文字换成「后续版本提供」约两秒。 */
     fun onRecord() {
         hintJob?.cancel()
@@ -61,25 +72,51 @@ class SoundLevelViewModel(private val microphone: MicrophoneSource?) : ViewModel
 
     private val measurements = active
         .flatMapLatest { on -> if (on && microphone != null) microphone.readings else emptyFlow() }
-        .mapNotNull { analyzer.process(it.samples, it.sampleRateHz) }
+        // 每一帧带着实际的音源，偏移按它取（两种音源的标称灵敏度差约 17.6 dB）
+        .mapNotNull { analyzer.process(it.samples, it.sampleRateHz, it.audioSource) }
         .flowOn(Dispatchers.Default)
 
-    // 页面短暂离开再回来（重新订阅）时先显示上次的读数，而不是闪一下「—」
-    private var lastMeasurement: SoundMeasurement? = null
+    private val reducer = SoundStateReducer()
 
     val state: StateFlow<SoundLevelUiState> = combine(
         measurements.onStart<SoundMeasurement?> { emit(null) },
+        microphone?.status ?: flowOf(MicStatus.Idle),
         recordHint,
-    ) { m, hint ->
-        lastMeasurement = m ?: lastMeasurement
-        SoundLevelUiState(
-            measurement = lastMeasurement,
-            audioSourceName = microphone?.info?.audioSourceName.orEmpty(),
-            recordHint = hint,
-        )
-    }.stateInScreen(viewModelScope, SoundLevelUiState(audioSourceName = microphone?.info?.audioSourceName.orEmpty()))
+    ) { m, status, hint -> reducer.reduce(m, status, hint) }
+        .stateInScreen(viewModelScope, SoundLevelUiState())
 
     companion object {
         const val RECORD_HINT_MILLIS = 2_000L
+    }
+}
+
+/**
+ * 把「最近一段的结果 + 麦克风状态」合成界面状态。有状态（记着上一段），单元测试覆盖。
+ *
+ * - 麦克风出错：只给原因，不给读数（replay 里的最后一帧不能当成仍在测量）。
+ * - 恢复后：出错前的那一段不再显示，等新的一段。
+ * - 页面短暂离开再回来（重新订阅）时先显示上次的读数，而不是闪一下「—」。
+ */
+internal class SoundStateReducer {
+    private var lastMeasurement: SoundMeasurement? = null
+
+    /** 出错时手里的最后一段；恢复后它不算新读数。 */
+    private var staleMeasurement: SoundMeasurement? = null
+
+    fun reduce(m: SoundMeasurement?, status: MicStatus, hint: Boolean): SoundLevelUiState {
+        val failure = (status as? MicStatus.Failed)?.reason
+        if (failure != null) {
+            lastMeasurement = null
+            staleMeasurement = m
+            return SoundLevelUiState(failure = failure, recordHint = hint)
+        }
+        // 重试后、新的一段还没出来之前，combine 手里还是出错前那一段，不显示它
+        val fresh = m?.takeUnless { it === staleMeasurement }
+        lastMeasurement = fresh ?: lastMeasurement
+        return SoundLevelUiState(
+            measurement = lastMeasurement,
+            audioSource = (status as? MicStatus.Running)?.source,
+            recordHint = hint,
+        )
     }
 }

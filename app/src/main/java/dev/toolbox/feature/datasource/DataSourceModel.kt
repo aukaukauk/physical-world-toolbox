@@ -9,6 +9,8 @@ import dev.toolbox.core.source.SensorHardwareInfo
 import dev.toolbox.core.source.SensorMath
 import dev.toolbox.core.source.SensorReading
 import dev.toolbox.core.source.SourceInfo
+import dev.toolbox.core.source.audio.MicFailure
+import dev.toolbox.core.source.audio.MicStatus
 import dev.toolbox.core.source.audio.MicrophoneInfo
 import dev.toolbox.feature.category.ToolCardUi
 
@@ -103,7 +105,30 @@ data class DataSourceUiState(
     val sensor: SensorLiveUi? = null,
     /** 最新的麦克风电平；没有权限或还没有数据时为 null。 */
     val audio: AudioLiveUi? = null,
+    /** 麦克风打不开或中途断了；页面说明原因并给「重试」。 */
+    val micFailure: MicFailure? = null,
 )
+
+/**
+ * 硬件信息里的「音源」一项换成实际打开的音源（[actualSourceName]）。打开之前不知道会用哪个
+ * （声明支持「未处理」的机型也可能打开失败退到「语音识别」），这时值为空，界面显示「—」。
+ */
+fun withActualAudioSource(fields: List<HardwareField>, actualSourceName: String?): List<HardwareField> =
+    fields.filter { it.kind != HardwareFieldKind.AUDIO_SOURCE } +
+        HardwareField(HardwareFieldKind.AUDIO_SOURCE, actualSourceName.orEmpty())
+
+/**
+ * 麦克风页的状态：最新电平 + 麦克风状态。出了问题时不给电平（replay 里的最后一帧不算在读），
+ * 带上原因；「音源」一项只写实际打开的那个。纯函数，单元测试覆盖。
+ */
+fun microphoneState(base: DataSourceUiState, audio: AudioLiveUi?, status: MicStatus): DataSourceUiState {
+    val failure = (status as? MicStatus.Failed)?.reason
+    return base.copy(
+        audio = if (failure != null) null else audio,
+        micFailure = failure,
+        hardware = withActualAudioSource(base.hardware, (status as? MicStatus.Running)?.sourceName),
+    )
+}
 
 internal fun SourceInfo?.reportsOnChange(): Boolean =
     (this as? SensorHardwareInfo)?.reportingMode == ReportingMode.ON_CHANGE

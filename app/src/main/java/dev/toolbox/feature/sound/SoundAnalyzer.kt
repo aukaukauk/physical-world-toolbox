@@ -1,6 +1,7 @@
 package dev.toolbox.feature.sound
 
 import androidx.compose.runtime.Immutable
+import dev.toolbox.core.source.audio.MicAudioSource
 
 /** 一次频谱：28 根柱子的高度比例（0..1）和峰值。 */
 @Immutable
@@ -38,10 +39,8 @@ data class SoundMeasurement(
  *
  * 统计（最小 / 平均 / 最大）从创建开始一直累计，对应「这次打开页面」。
  */
-class SoundAnalyzer(
-    private val splOffset: Float = SoundMath.UNCALIBRATED_SPL_OFFSET_DB,
-) {
-    private val stats = LevelStatistics()
+class SoundAnalyzer {
+    private var stats = LevelStatistics()
     private val spectrum = PowerSpectrum(SoundMath.FFT_SIZE)
     private val power = DoubleArray(SoundMath.FFT_SIZE / 2)
     private val edges = SoundMath.logBandEdges()
@@ -53,6 +52,9 @@ class SoundAnalyzer(
     private val fftInput = FloatArray(SoundMath.FFT_SIZE)
 
     private var sampleRate = 0
+    private var audioSource = MicAudioSource.VOICE_RECOGNITION
+    /** dBFS → 近似声压级的偏移，按实际音源取（见 [SoundMath.splOffset]）。 */
+    private var splOffset = SoundMath.splOffset(audioSource)
     private var windowSize = 0
     /** 当前这一段的采样，段结束、确认有信号后才放进 [ring]。 */
     private var windowSamples = FloatArray(0)
@@ -65,7 +67,14 @@ class SoundAnalyzer(
      * 加入一帧采样。凑满一段时返回这一段的结果，否则返回 null。
      * 一帧里凑满多段时只返回最后一段（统计仍然逐段累计）。
      */
-    fun process(samples: FloatArray, sampleRateHz: Int): SoundMeasurement? {
+    fun process(samples: FloatArray, sampleRateHz: Int, source: MicAudioSource = MicAudioSource.VOICE_RECOGNITION): SoundMeasurement? {
+        if (source != audioSource) {
+            // 换了音源（例如重试后退到了另一个音源）：灵敏度不同，之前的统计不能和之后的混在一起
+            audioSource = source
+            splOffset = SoundMath.splOffset(source)
+            stats = LevelStatistics()
+            reset(sampleRateHz)
+        }
         if (sampleRateHz != sampleRate) reset(sampleRateHz)
         var result: SoundMeasurement? = null
         for (s in samples) {
