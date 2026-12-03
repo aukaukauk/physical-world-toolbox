@@ -2,30 +2,20 @@ package dev.toolbox.feature.category
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -44,6 +34,7 @@ import dev.toolbox.ui.components.CategoryBanner
 import dev.toolbox.ui.components.PillRow
 import dev.toolbox.ui.components.SectionTitle
 import dev.toolbox.ui.components.SourcePill
+import dev.toolbox.ui.components.TileGrid
 import dev.toolbox.ui.components.ToolTopBar
 import dev.toolbox.ui.icon
 import dev.toolbox.ui.theme.ToolboxDimens
@@ -117,11 +108,14 @@ fun CategoryScreen(
                         text = stringResource(section.title),
                         tag = section.note?.let { stringResource(it) },
                     )
-                    ToolCardGrid(
-                        cards = section.cards,
-                        onTool = onTool,
-                        liveValue = { card -> liveText.takeIf { state.liveTile?.tool == card.tool.id } },
-                    )
+                    TileGrid(itemCount = section.cards.size) { i ->
+                        val card = section.cards[i]
+                        CatalogToolTile(
+                            card = card,
+                            onTool = onTool,
+                            liveValue = liveText.takeIf { state.liveTile?.tool == card.tool.id },
+                        )
+                    }
                 }
             }
             if (state.sources.isNotEmpty()) {
@@ -148,50 +142,24 @@ private fun liveTextOf(tile: LiveTile?, live: () -> Float?): () -> String {
 
 /**
  * 「背后的数据源」。圆点用本页分类色（新稿如此：尺寸页的加速度计也是绿点）。
- * 本机没有的、这一轮不接的画成灰的、不可点；`SourcePill` 没有不可点的状态，这里按它的尺寸另画。
+ * 本机没有的、这一轮不接的画成灰的、不可点，读屏念「名称，待做 / 本机没有」。
  */
 @Composable
 private fun SourcePills(pills: List<SourcePillUi>, category: Category, onSource: (DataSourceId) -> Unit) {
     val dot = category.color.container
     PillRow {
         pills.forEach { pill ->
-            val name = stringResource(pill.source.title)
-            when (pill.status) {
-                SourcePillStatus.AVAILABLE -> SourcePill(name, onClick = { onSource(pill.source) }, dotColor = dot)
-                SourcePillStatus.PENDING -> InactiveSourcePill(name, stringResource(R.string.category_source_pending))
-                SourcePillStatus.ABSENT -> InactiveSourcePill(name, stringResource(R.string.category_source_absent))
-            }
-        }
-    }
-}
-
-/** 灰的数据源药丸：浅灰底、次要文字色、灰圆点，不可点。读屏念「名称，待做 / 本机没有」。 */
-@Composable
-private fun InactiveSourcePill(text: String, reason: String) {
-    val colors = ToolboxTheme.colors
-    Box(
-        modifier = Modifier
-            .heightIn(min = ToolboxDimens.MinTouchTarget)
-            .semantics(mergeDescendants = true) { stateDescription = reason },
-        contentAlignment = Alignment.Center,
-    ) {
-        Row(
-            modifier = Modifier
-                .padding(vertical = 4.dp)
-                .clip(ToolboxTheme.shapes.pill)
-                .background(colors.track)
-                .heightIn(min = 40.dp)
-                .padding(horizontal = 14.dp, vertical = 8.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Box(
-                Modifier
-                    .size(8.dp)
-                    .clip(CircleShape)
-                    .background(colors.barInactive),
+            SourcePill(
+                text = stringResource(pill.source.title),
+                onClick = { onSource(pill.source) },
+                dotColor = dot,
+                enabled = pill.status == SourcePillStatus.AVAILABLE,
+                disabledReason = when (pill.status) {
+                    SourcePillStatus.AVAILABLE -> null
+                    SourcePillStatus.PENDING -> stringResource(R.string.category_source_pending)
+                    SourcePillStatus.ABSENT -> stringResource(R.string.category_source_absent)
+                },
             )
-            Text(text, style = ToolboxTheme.typography.sectionLabel, color = colors.inkSecondary)
         }
     }
 }
