@@ -1,8 +1,10 @@
 package dev.toolbox.feature.sky
 
+import android.location.GnssStatus
 import dev.toolbox.core.source.gnss.Constellation
 import dev.toolbox.core.source.gnss.GnssSnapshot
 import dev.toolbox.core.source.gnss.Satellite
+import dev.toolbox.core.source.gnss.constellationOf
 import dev.toolbox.core.source.location.LocationFix
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -12,17 +14,36 @@ import org.junit.Test
 
 class SkyMathTest {
 
+    // 系统的星座编号（GnssStatus.CONSTELLATION_*），测试数据和真机一样从这里出发
+    private val gps = GnssStatus.CONSTELLATION_GPS
+    private val sbas = GnssStatus.CONSTELLATION_SBAS
+    private val glonass = GnssStatus.CONSTELLATION_GLONASS
+    private val qzss = GnssStatus.CONSTELLATION_QZSS
+    private val beidou = GnssStatus.CONSTELLATION_BEIDOU
+    private val galileo = GnssStatus.CONSTELLATION_GALILEO
+
+    /** 一颗测试卫星。星座分类和真机一样由 [constellationOf] 按系统编号算出，不在测试里手写。 */
     private fun sat(
-        constellation: Constellation = Constellation.GPS,
+        type: Int = gps,
         svid: Int = 1,
         cn0: Float = 30f,
         el: Float = 45f,
         az: Float = 0f,
         used: Boolean = true,
-        type: Int = constellation.ordinal + 1,
         carrier: Float? = null,
         hasPosition: Boolean = true,
-    ) = Satellite(constellation, svid, cn0, el, az, used, carrier, type, hasPosition)
+    ) = Satellite(constellationOf(type), svid, cn0, el, az, used, carrier, type, hasPosition)
+
+    @Test
+    fun constantsAreTheRealAndroidValues() {
+        // 防止测试数据又按枚举序号编：北斗是 5，2 是 SBAS
+        assertEquals(1, gps)
+        assertEquals(2, sbas)
+        assertEquals(3, glonass)
+        assertEquals(4, qzss)
+        assertEquals(5, beidou)
+        assertEquals(6, galileo)
+    }
 
     private fun assertPoint(expectedX: Float, expectedY: Float, actual: Pair<Float, Float>) {
         assertEquals("x", expectedX, actual.first, 1e-4f)
@@ -84,7 +105,7 @@ class SkyMathTest {
             sat(svid = 5, cn0 = 32f, used = false, carrier = 1_575_420_000f),
             sat(svid = 5, cn0 = 38f, used = true, carrier = 1_176_450_000f),
             sat(svid = 7, cn0 = 0f),
-            sat(Constellation.BEIDOU, svid = 5, cn0 = 20f, used = false),
+            sat(beidou, svid = 5, cn0 = 20f, used = false),
         )
         val visible = SkyMath.visibleSatellites(raw)
         assertEquals(2, visible.size)
@@ -93,6 +114,14 @@ class SkyMathTest {
         assertTrue(gps5.usedInFix)
         // 同一编号、不同星座是两颗星
         assertTrue(visible.any { it.constellation == Constellation.BEIDOU && it.svid == 5 })
+    }
+
+    @Test
+    fun otherConstellationsWithSameSvidAreNotMerged() {
+        // QZSS 和 SBAS 都归「其他」，但合并按系统编号区分，同一编号仍是两颗星
+        val visible = SkyMath.visibleSatellites(listOf(sat(qzss, svid = 3), sat(sbas, svid = 3)))
+        assertEquals(2, visible.size)
+        assertEquals(listOf(Constellation.OTHER to 2), SkyMath.constellationCounts(visible))
     }
 
     @Test
@@ -117,15 +146,24 @@ class SkyMathTest {
     @Test
     fun countsInFixedOrderOnlyVisible() {
         val sats = listOf(
-            sat(Constellation.GLONASS, 1),
-            sat(Constellation.GPS, 2),
-            sat(Constellation.OTHER, 3),
-            sat(Constellation.GPS, 4),
-            sat(Constellation.GLONASS, 5),
-            sat(Constellation.GPS, 6),
+            sat(glonass, 1),
+            sat(gps, 2),
+            sat(qzss, 3),
+            sat(gps, 4),
+            sat(glonass, 5),
+            sat(gps, 6),
+            sat(galileo, 7),
+            sat(sbas, 8),
+            sat(beidou, 9),
         )
         assertEquals(
-            listOf(Constellation.GPS to 3, Constellation.GLONASS to 2, Constellation.OTHER to 1),
+            listOf(
+                Constellation.GPS to 3,
+                Constellation.BEIDOU to 1,
+                Constellation.GALILEO to 1,
+                Constellation.GLONASS to 2,
+                Constellation.OTHER to 2,
+            ),
             SkyMath.constellationCounts(sats),
         )
         assertEquals(emptyList<Pair<Constellation, Int>>(), SkyMath.constellationCounts(emptyList()))
@@ -158,7 +196,7 @@ class SkyMathTest {
     @Test
     fun stateWithSatellitesAndFreshFix() {
         val snapshot = GnssSnapshot(
-            listOf(sat(svid = 1, cn0 = 41f), sat(svid = 2, cn0 = 22f, used = false), sat(Constellation.BEIDOU, 3, cn0 = 35f)),
+            listOf(sat(svid = 1, cn0 = 41f), sat(svid = 2, cn0 = 22f, used = false), sat(beidou, 3, cn0 = 35f)),
             timestampNanos = 20_000_000_000L,
         )
         val s = buildSkyState(snapshot, fix(19_000_000_000L), recordHint = true)
@@ -188,11 +226,17 @@ class SkyMathTest {
     }
 
     @Test
-    fun sampleSkyIsRealistic() {
-        val s = sampleSkyState()
-        assertEquals(21, s.visibleCount)
-        assertEquals(5, s.legend.size)
-        assertTrue(s.usedCount in 5 until 21)
+    fun noGnssHardwareIsNotSearching() {
+        val s = buildSkyState(null, null, recordHint = false, gnssPresent = false)
+        assertFalse(s.gnssPresent)
+        assertFalse(s.searching)
+        assertFalse(s.received)
+        assertNull(s.accuracyMeters)
+        // 即便有数据进来（不应该发生），也不显示卫星
+        val withData = buildSkyState(GnssSnapshot(listOf(sat()), 1L), fix(1L), recordHint = true, gnssPresent = false)
+        assertEquals(0, withData.visibleCount)
+        assertFalse(withData.searching)
+        assertTrue(withData.recordHint)
     }
 
     @Test

@@ -17,10 +17,11 @@ object HeadingMath {
      * 由旋转向量传感器（TYPE_ROTATION_VECTOR）的读数算磁北方向角。
      *
      * @param values 系统给的数组：x、y、z，可能还有 w（cos(θ/2)）和精度估计。没有 w 时按单位四元数补出来。
-     * @return 0 ≤ 方向角 < 360；读数不足三个分量或手机竖直时返回 null。
+     * @return 0 ≤ 方向角 < 360；读数不足三个分量、含 NaN / 无穷大或手机竖直时返回 null。
      */
     fun fromRotationVector(values: FloatArray): Float? {
         if (values.size < 3) return null
+        for (i in 0 until minOf(4, values.size)) if (!values[i].isFinite()) return null
         val x = values[0].toDouble()
         val y = values[1].toDouble()
         val z = values[2].toDouble()
@@ -36,12 +37,15 @@ object HeadingMath {
      * 没有旋转向量传感器时的退路：由重力方向（加速度计，最好先低通）和地磁场（磁力计）算磁北方向角。
      * 和 `SensorManager.getRotationMatrix` 同一算法。
      *
-     * @return 0 ≤ 方向角 < 360；两个向量接近平行（自由落体、在磁极附近、读数为 0）时返回 null。
+     * @return 0 ≤ 方向角 < 360；两个向量接近平行（自由落体、在磁极附近、读数为 0）或含 NaN / 无穷大时返回 null。
      */
     fun fromAccelerometerAndMagnetometer(
         ax: Float, ay: Float, az: Float,
         mx: Float, my: Float, mz: Float,
     ): Float? {
+        if (!(ax.isFinite() && ay.isFinite() && az.isFinite() && mx.isFinite() && my.isFinite() && mz.isFinite())) {
+            return null
+        }
         val gx = ax.toDouble()
         val gy = ay.toDouble()
         val gz = az.toDouble()

@@ -33,6 +33,7 @@ import kotlinx.coroutines.launch
  * @property legend 当前可见的星座和颗数，没有的星座不出现。
  * @property accuracyMeters 水平精度；还没定位成功或定位已过时为 null，这时不显示。
  * @property recordHint 刚点了「记录 RINEX」：按钮暂时显示「后续版本提供」。
+ * @property gnssPresent 本机有卫星定位硬件。没有时页面只说明这一点，不申请权限、不显示「正在搜索」。
  */
 data class SkyViewUiState(
     val received: Boolean = false,
@@ -42,14 +43,21 @@ data class SkyViewUiState(
     val usedCount: Int = 0,
     val accuracyMeters: Float? = null,
     val recordHint: Boolean = false,
+    val gnssPresent: Boolean = true,
 ) {
     val visibleCount: Int get() = satellites.size
-    val searching: Boolean get() = satellites.isEmpty()
+    val searching: Boolean get() = gnssPresent && satellites.isEmpty()
     val strongestCn0: Float? get() = bars.firstOrNull()?.cn0DbHz
 }
 
 /** 由一次快照和最近一次定位算出界面状态。纯函数，有单元测试。 */
-internal fun buildSkyState(snapshot: GnssSnapshot?, fix: LocationFix?, recordHint: Boolean): SkyViewUiState {
+internal fun buildSkyState(
+    snapshot: GnssSnapshot?,
+    fix: LocationFix?,
+    recordHint: Boolean,
+    gnssPresent: Boolean = true,
+): SkyViewUiState {
+    if (!gnssPresent) return SkyViewUiState(recordHint = recordHint, gnssPresent = false)
     val visible = SkyMath.visibleSatellites(snapshot?.satellites.orEmpty())
     val fresh = fix != null && (snapshot == null || SkyMath.isFixFresh(fix.timestampNanos, snapshot.timestampNanos))
     return SkyViewUiState(
@@ -76,9 +84,12 @@ class SkyViewViewModel(
     private val recordHint = MutableStateFlow(false)
     private var hintJob: Job? = null
 
-    /** 权限和定位开关都到位后由页面置 true，此时才打开 GNSS。 */
+    /** 本机有卫星定位硬件（数据源不为 null）。没有时页面不申请权限，也不打开定位。 */
+    val gnssPresent: Boolean = gnss != null
+
+    /** 权限和定位开关都到位后由页面置 true，此时才打开 GNSS。本机没有卫星定位硬件时始终不打开。 */
     fun setActive(value: Boolean) {
-        active.value = value
+        active.value = value && gnssPresent
     }
 
     /** RINEX 记录这一版不做：按钮文字换成「后续版本提供」约两秒。 */
@@ -99,9 +110,10 @@ class SkyViewViewModel(
         if (on) location.gnssFixes.map<LocationFix, LocationFix?> { it }.onStart { emit(null) } else flowOf(null)
     }
 
-    val state: StateFlow<SkyViewUiState> = combine(snapshots, fixes, recordHint, ::buildSkyState)
-        .flowOn(Dispatchers.Default)
-        .stateInScreen(viewModelScope, SkyViewUiState())
+    val state: StateFlow<SkyViewUiState> =
+        combine(snapshots, fixes, recordHint) { s, f, hint -> buildSkyState(s, f, hint, gnssPresent) }
+            .flowOn(Dispatchers.Default)
+            .stateInScreen(viewModelScope, SkyViewUiState(gnssPresent = gnssPresent))
 
     companion object {
         const val RECORD_HINT_MILLIS = 2_000L

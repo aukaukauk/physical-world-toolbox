@@ -3,6 +3,7 @@ package dev.toolbox.feature.level
 import dev.toolbox.core.measure.TiltMath
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import kotlin.math.cos
@@ -85,5 +86,18 @@ class LevelMathTest {
         assertEquals("+45.0°", LevelMath.formatSigned(44.96f))
         assertEquals("1.4°", LevelMath.formatMagnitude(1.44f))
         assertEquals("0.5°", LevelMath.formatMagnitude(0.46f))
+    }
+
+    @Test
+    fun `non-finite input gives no reading instead of crashing`() {
+        for (bad in listOf(Float.NaN, Float.POSITIVE_INFINITY, Float.NEGATIVE_INFINITY)) {
+            assertFalse(LevelMath.isLevel(bad))
+            assertEquals("—", LevelMath.formatSigned(bad))
+            assertEquals("—", LevelMath.formatMagnitude(bad))
+            assertEquals(0f to 0f, LevelMath.bubbleOffset(bad, 1f))
+            assertEquals(0f to 0f, LevelMath.bubbleOffset(1f, bad))
+        }
+        // 置零后的重力含 NaN：倾角算不出来，不是一个 NaN 读数
+        assertNull(TiltMath.fromGravity(LevelMath.relativeTo(gravityTilted(1.0, 1.0), floatArrayOf(Float.NaN, 0f, 9.8f))))
     }
 }

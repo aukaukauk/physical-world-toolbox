@@ -3,6 +3,8 @@
 <resources>
     <string name="sky_rationale">卫星天空图需要精确位置权限，系统才会提供每颗卫星的信息。只在这一页打开时使用，不在后台定位。</string>
 
+    <string name="sky_no_gnss">本机没有卫星定位硬件，看不到卫星。</string>
+
     <string name="sky_back">返回</string>
     <string name="sky_show_info">查看说明卡</string>
     <string name="sky_info_title">说明卡</string>

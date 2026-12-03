@@ -102,10 +102,49 @@ class PermissionLogicTest {
     }
 
     @Test
-    fun `dialog detection needs both a pause and human-scale time`() {
+    fun `dialog detection - paused and human-scale time`() {
         assertTrue(PermissionLogic.looksLikeDialogShown(1_200, activityPaused = true))
+        assertTrue(PermissionLogic.looksLikeDialogShown(400, activityPaused = true))
+    }
+
+    @Test
+    fun `dialog detection - instant result is never a dialog`() {
+        // 永久拒绝时系统也可能启动又立即关掉权限 Activity，页面会 pause，但耗时很短
         assertFalse(PermissionLogic.looksLikeDialogShown(80, activityPaused = true))
-        assertFalse(PermissionLogic.looksLikeDialogShown(5_000, activityPaused = false))
+        assertFalse(PermissionLogic.looksLikeDialogShown(80, activityPaused = false, rationaleBefore = false, rationaleAfter = true))
+        assertFalse(PermissionLogic.looksLikeDialogShown(349, activityPaused = true))
+    }
+
+    @Test
+    fun `dialog detection - ROM whose dialog does not pause the activity`() {
+        // 没 pause、但人读完再点用了好几秒：算弹过
+        assertTrue(PermissionLogic.looksLikeDialogShown(5_000, activityPaused = false))
+        assertTrue(PermissionLogic.looksLikeDialogShown(1_000, activityPaused = false))
+        // 没 pause 又很快：算没弹
+        assertFalse(PermissionLogic.looksLikeDialogShown(600, activityPaused = false))
+        // rationale 由 false 变 true（原生第一次拒绝）一定弹过，不管 pause 和耗时长短
+        assertTrue(PermissionLogic.looksLikeDialogShown(600, activityPaused = false, rationaleBefore = false, rationaleAfter = true))
+        // rationale 一直是 true 不说明什么
+        assertFalse(PermissionLogic.looksLikeDialogShown(600, activityPaused = false, rationaleBefore = true, rationaleAfter = true))
+    }
+
+    @Test
+    fun `unpaused ROM - first real denial is not permanent, second one is`() {
+        // 小米式：rationale 一直 false、弹窗不让页面 pause，用户看了两秒后拒绝
+        val shown = PermissionLogic.looksLikeDialogShown(2_000, activityPaused = false)
+        var record = PermissionLogic.afterRequest(RequestRecord(), satisfied = false, shouldShowRationale = false, dialogShown = shown)
+        assertEquals(Denied, resolve(AppPermission.MICROPHONE, mapOf(mic to false), record = record))
+        // 第二次拒绝后给「去设置」（既有约定不变）
+        record = PermissionLogic.afterRequest(record, satisfied = false, shouldShowRationale = false, dialogShown = shown)
+        assertEquals(PermanentlyDenied, resolve(AppPermission.MICROPHONE, mapOf(mic to false), record = record))
+    }
+
+    @Test
+    fun `xiaomi - rationale stays false, second denial goes to settings`() {
+        var record = PermissionLogic.afterRequest(RequestRecord(), satisfied = false, shouldShowRationale = false, dialogShown = true)
+        assertEquals(Denied, resolve(AppPermission.LOCATION_APPROXIMATE, mapOf(coarse to false, fine to false), record = record))
+        record = PermissionLogic.afterRequest(record, satisfied = false, shouldShowRationale = false, dialogShown = true)
+        assertEquals(PermanentlyDenied, resolve(AppPermission.LOCATION_APPROXIMATE, mapOf(coarse to false, fine to false), record = record))
     }
 
     @Test

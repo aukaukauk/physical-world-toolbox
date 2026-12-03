@@ -1,5 +1,6 @@
 package dev.toolbox.feature.level
 
+import dev.toolbox.core.measure.NO_READING_TEXT
 import java.util.Locale
 import kotlin.math.abs
 import kotlin.math.hypot
@@ -25,7 +26,7 @@ internal object LevelMath {
      * 「已水平」：显示出来的倾角（保留一位小数）小于 0.5°。
      * 按显示值判定，所以不会出现读数写着 0.5° 却判定为水平的情况。
      */
-    fun isLevel(totalDegrees: Float): Boolean = (totalDegrees * 10f).roundToInt() < 5
+    fun isLevel(totalDegrees: Float): Boolean = totalDegrees.isFinite() && (totalDegrees * 10f).roundToInt() < 5
 
     /**
      * 把重力向量 [g] 转到以 [reference]（置零时的重力方向）为「竖直」的坐标里：
@@ -67,6 +68,8 @@ internal object LevelMath {
      * 气泡跑向高的一边：右边高 → 向右，顶边高 → 向上。离中心超过 [BUBBLE_MAX_RADIUS] 时沿原方向贴边。
      */
     fun bubbleOffset(xDegrees: Float, yDegrees: Float): Pair<Float, Float> {
+        // 没有有效读数时气泡停在中心，不画到 NaN 坐标上
+        if (!xDegrees.isFinite() || !yDegrees.isFinite()) return 0f to 0f
         var dx = xDegrees * BUBBLE_UNITS_PER_DEGREE
         var dy = -yDegrees * BUBBLE_UNITS_PER_DEGREE
         val r = hypot(dx, dy)
@@ -77,8 +80,9 @@ internal object LevelMath {
         return dx to dy
     }
 
-    /** 带符号的一位小数：「+1.2°」「−0.8°」，四舍五入后为 0 时写「0.0°」。负号用 U+2212。 */
+    /** 带符号的一位小数：「+1.2°」「−0.8°」，四舍五入后为 0 时写「0.0°」。负号用 U+2212。NaN / 无穷大写「—」。 */
     fun formatSigned(degrees: Float): String {
+        if (!degrees.isFinite()) return NO_READING_TEXT
         val tenths = (degrees * 10f).roundToInt()
         val body = String.format(Locale.ROOT, "%.1f°", abs(tenths) / 10f)
         return when {
@@ -88,9 +92,13 @@ internal object LevelMath {
         }
     }
 
-    /** 不带符号的一位小数：「1.2°」。 */
+    /** 不带符号的一位小数：「1.2°」。NaN / 无穷大写「—」。 */
     fun formatMagnitude(degrees: Float): String =
-        String.format(Locale.ROOT, "%.1f°", abs((degrees * 10f).roundToInt()) / 10f)
+        if (!degrees.isFinite()) {
+            NO_READING_TEXT
+        } else {
+            String.format(Locale.ROOT, "%.1f°", abs((degrees * 10f).roundToInt()) / 10f)
+        }
 
     private fun norm(v: FloatArray): Double {
         val x = v[0].toDouble()

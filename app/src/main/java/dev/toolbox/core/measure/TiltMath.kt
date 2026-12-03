@@ -22,14 +22,16 @@ object TiltMath {
      * Android 的约定：屏幕朝上静止平放时读数约为 (0, 0, +9.81)，即读数指向「上」。
      * 气泡总是跑向高的一边，所以水平仪画气泡时 x 向右为正、y 向上为正（屏幕坐标要取反）。
      *
-     * @return 向量长度几乎为 0（自由落体、还没有读数）时返回 null。
+     * @return 向量长度几乎为 0（自由落体、还没有读数）或含 NaN / 无穷大时返回 null。
      */
     fun fromGravity(gx: Float, gy: Float, gz: Float): Tilt? {
+        if (!gx.isFinite() || !gy.isFinite() || !gz.isFinite()) return null
         val x = gx.toDouble()
         val y = gy.toDouble()
         val z = gz.toDouble()
         val norm = sqrt(x * x + y * y + z * z)
-        if (norm < MIN_NORM) return null
+        // 写成「不大于等于」：norm 是 NaN 时也返回 null
+        if (!(norm >= MIN_NORM)) return null
         return Tilt(
             x = Math.toDegrees(atan2(x, sqrt(y * y + z * z))).toFloat(),
             y = Math.toDegrees(atan2(y, sqrt(x * x + z * z))).toFloat(),

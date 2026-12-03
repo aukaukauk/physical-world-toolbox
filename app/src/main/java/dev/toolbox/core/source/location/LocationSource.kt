@@ -15,12 +15,15 @@ import androidx.core.location.LocationManagerCompat
 import dev.toolbox.core.source.Reading
 import dev.toolbox.core.source.shareWhileForeground
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.callbackFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.firstOrNull
 import kotlinx.coroutines.flow.merge
+import kotlinx.coroutines.flow.transformLatest
 import kotlinx.coroutines.withTimeoutOrNull
 
 /** 一次定位结果。 */
@@ -61,7 +64,7 @@ data class LocationFix(
  */
 class LocationSource(
     private val context: Context,
-    foreground: StateFlow<Boolean>,
+    private val foreground: StateFlow<Boolean>,
     scope: CoroutineScope,
 ) {
     private val manager: LocationManager? = context.getSystemService(LocationManager::class.java)
@@ -77,9 +80,24 @@ class LocationSource(
     /**
      * 一次性拿一个大致位置：先用几分钟内的缓存，没有就等一次新定位，超时后退回到任意旧缓存。
      * 拿不到返回 null。
+     *
+     * 遵守前台约定：app 退到后台时立即取消正在进行的请求、注销系统侧的监听；回到前台后重新开始
+     * （超时也重新计）。在后台调用时挂起到回到前台为止。调用方取消协程同样会注销监听。
      */
+    @OptIn(ExperimentalCoroutinesApi::class)
+    suspend fun currentApproximate(timeoutMillis: Long = 15_000, maxAgeMillis: Long = 10 * 60_000): LocationFix? =
+        foreground
+            .transformLatest { inForeground ->
+                if (inForeground) {
+                    emit(currentApproximateNow(timeoutMillis, maxAgeMillis))
+                } else {
+                    Log.i(TAG, "currentApproximate: 退到后台，等回到前台再定位")
+                }
+            }
+            .first()
+
     @SuppressLint("MissingPermission")
-    suspend fun currentApproximate(timeoutMillis: Long = 15_000, maxAgeMillis: Long = 10 * 60_000): LocationFix? {
+    private suspend fun currentApproximateNow(timeoutMillis: Long, maxAgeMillis: Long): LocationFix? {
         val lm = manager ?: return null
         if (!hasAny) return null
         val providers = approximateProviders(lm)
@@ -141,7 +159,11 @@ class LocationSource(
             close()
             return@callbackFlow
         }
-        awaitClose { lm.removeUpdates(listener) }
+        Log.i(TAG, "register single $provider")
+        awaitClose {
+            lm.removeUpdates(listener)
+            Log.i(TAG, "unregister single $provider")
+        }
     }
 
     private companion object {

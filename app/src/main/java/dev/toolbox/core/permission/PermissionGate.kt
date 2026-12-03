@@ -30,6 +30,13 @@ import androidx.core.location.LocationManagerCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.SharedFlow
+import kotlinx.coroutines.flow.asSharedFlow
+import kotlinx.coroutines.flow.first
 
 /**
  * 一个权限的闸门：持有当前状态，提供申请、去设置、去打开定位三个动作。
@@ -44,22 +51,49 @@ class PermissionGate internal constructor(
     private val context: Context,
     private val store: PermissionStore,
 ) {
-    var state: PermissionUiState by mutableStateOf(PermissionUiState(permission, PermissionStatus.NotRequested))
+    // 创建时同步算出真实状态：已授权时进入页面，第一帧就不会画出权限提示
+    var state: PermissionUiState by mutableStateOf(currentState())
         private set
 
     internal lateinit var launcher: ManagedActivityResultLauncher<Array<String>, Map<String, Boolean>>
 
     private var requestStartedAt = 0L
+    private var rationaleBeforeRequest = false
     internal var pausedDuringRequest = false
     internal var requesting = false
+
+    private val _requestResults = MutableSharedFlow<PermissionUiState>(extraBufferCapacity = 1)
+
+    /**
+     * 「本次申请结束」的信号：系统每返回一次申请结果（状态已按结果更新）发出一次，值是更新后的状态。
+     * 只在 [request] 弹出的系统对话框有结果时发出；去设置页、去打开定位不经过这里。
+     * 需要按申请结果决定下一步的页面（指南针的真北）等它，不要按生命周期或计时去猜。
+     * 没有订阅者时不缓存；要先订阅再申请，可以直接用 [requestAndAwait]。
+     */
+    val requestResults: SharedFlow<PermissionUiState> = _requestResults.asSharedFlow()
 
     /** 弹系统对话框。状态为 [PermissionAction.REQUEST] 时调用。 */
     fun request() {
         if (permission.manifestPermissions.isEmpty() || requesting) return
         requesting = true
         pausedDuringRequest = false
+        rationaleBeforeRequest = rationale()
         requestStartedAt = SystemClock.elapsedRealtime()
         launcher.launch(permission.manifestPermissions.toTypedArray())
+    }
+
+    /**
+     * 弹系统对话框，挂起到系统返回申请结果，返回更新后的状态。对话框出来得多慢都不会误判。
+     * 已有一次申请在进行时，等那一次的结果；这个权限不能申请（没在清单里声明）时直接返回当前状态。
+     */
+    suspend fun requestAndAwait(): PermissionUiState {
+        if (permission.manifestPermissions.isEmpty()) return state
+        return coroutineScope {
+            // 先订阅再申请：结果不会在订阅之前到达而丢掉
+            val result = async(start = CoroutineStart.UNDISPATCHED) { requestResults.first() }
+            request()
+            result.await()
+        }
     }
 
     /** 打开本 app 的系统设置页（应用信息）。永久拒绝后用。 */
@@ -84,16 +118,31 @@ class PermissionGate internal constructor(
     internal fun onResult() {
         requesting = false
         val elapsed = SystemClock.elapsedRealtime() - requestStartedAt
-        val dialogShown = PermissionLogic.looksLikeDialogShown(elapsed, pausedDuringRequest)
+        val rationaleAfter = rationale()
+        val dialogShown = PermissionLogic.looksLikeDialogShown(
+            elapsedMillis = elapsed,
+            activityPaused = pausedDuringRequest,
+            rationaleBefore = rationaleBeforeRequest,
+            rationaleAfter = rationaleAfter,
+        )
         val granted = grants()
         val satisfied = PermissionLogic.resolve(permission, granted, false, RequestRecord(1)) == PermissionStatus.Granted
-        val record = PermissionLogic.afterRequest(store.read(permission), satisfied, rationale(), dialogShown)
-        Log.i(TAG, "$permission result satisfied=$satisfied elapsed=${elapsed}ms dialogShown=$dialogShown -> $record")
+        val record = PermissionLogic.afterRequest(store.read(permission), satisfied, rationaleAfter, dialogShown)
+        Log.i(
+            TAG,
+            "$permission result satisfied=$satisfied elapsed=${elapsed}ms paused=$pausedDuringRequest " +
+                "rationale=$rationaleBeforeRequest->$rationaleAfter dialogShown=$dialogShown -> $record",
+        )
         store.write(permission, record)
         refresh()
+        _requestResults.tryEmit(state)
     }
 
     internal fun refresh() {
+        state = currentState()
+    }
+
+    private fun currentState(): PermissionUiState {
         var record = store.read(permission)
         val status = PermissionLogic.resolve(permission, grants(), rationale(), record)
         // 用户在系统设置里授权过：旧的「永久拒绝」不再成立。以后再被收回时先试着弹对话框，
@@ -102,7 +151,7 @@ class PermissionGate internal constructor(
             record = record.copy(permanentlyDenied = false)
             store.write(permission, record)
         }
-        state = PermissionUiState(permission, status, locationEnabled = if (permission.isLocation) locationEnabled() else true)
+        return PermissionUiState(permission, status, locationEnabled = if (permission.isLocation) locationEnabled() else true)
     }
 
     private fun grants(): Map<String, Boolean> = permission.manifestPermissions.associateWith {
