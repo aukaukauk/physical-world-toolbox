@@ -1,68 +1,319 @@
 package dev.toolbox.feature.level
 
-import androidx.compose.material3.Button
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.VectorConverter
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.tooling.preview.Preview
-import androidx.lifecycle.ViewModel
+import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import androidx.lifecycle.viewModelScope
 import dev.toolbox.R
 import dev.toolbox.core.appViewModel
-import dev.toolbox.core.catalog.DataSourceId
+import dev.toolbox.core.catalog.Category
+import dev.toolbox.core.measure.Tilt
 import dev.toolbox.core.nav.AppNavigator
-import dev.toolbox.core.source.DataSources
-import dev.toolbox.core.source.SensorAccuracy
-import dev.toolbox.core.stateInScreen
-import dev.toolbox.feature.stub.RawSensorBlock
-import dev.toolbox.feature.stub.RawSensorUi
-import dev.toolbox.feature.stub.StubScaffold
-import dev.toolbox.feature.stub.toRawUi
-import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.emptyFlow
-import kotlinx.coroutines.flow.map
+import dev.toolbox.ui.color
+import dev.toolbox.ui.components.InfoSheet
+import dev.toolbox.ui.components.InfoSheetRow
+import dev.toolbox.ui.components.InstrumentStage
+import dev.toolbox.ui.components.PrimaryActionButton
+import dev.toolbox.ui.components.ReadingCard
 
-// 占位实现：显示重力传感器（没有时退回加速度计）的原始读数。正式实现替换本文件，入口签名不变。
-
-data class LevelUiState(val source: DataSourceId, val raw: RawSensorUi? = null)
-
-class LevelViewModel(sources: DataSources) : ViewModel() {
-    private val sourceId =
-        if (sources.sensor(DataSourceId.GRAVITY) != null) DataSourceId.GRAVITY else DataSourceId.ACCELEROMETER
-
-    val state: StateFlow<LevelUiState> =
-        (sources.sensor(sourceId)?.readings ?: emptyFlow())
-            .map { LevelUiState(sourceId, it.toRawUi(sourceId)) }
-            .stateInScreen(viewModelScope, LevelUiState(sourceId))
-}
+import dev.toolbox.ui.components.ReadingCardSize
+import dev.toolbox.ui.components.SecondaryActionButton
+import dev.toolbox.ui.components.StatusChip
+import dev.toolbox.ui.components.ToolActionRow
+import dev.toolbox.ui.components.ToolScaffold
+import dev.toolbox.ui.theme.ToolboxTheme
+import kotlinx.coroutines.flow.collectLatest
 
 /** 水平仪入口。签名固定，导航图直接调用。 */
 @Composable
 fun LevelRoute(nav: AppNavigator) {
     val vm = appViewModel { LevelViewModel(it.sources) }
     val state by vm.state.collectAsStateWithLifecycle()
-    LevelScreen(state, onBack = nav::back, onRawData = { nav.openDataSource(state.source) })
+    // 气泡每条读数都变：只把 State 传下去，在绘制阶段读，不在这里读 value（否则整屏跟着重组）
+    val bubble = vm.bubble.collectAsStateWithLifecycle()
+    LevelScreen(
+        state = state,
+        bubble = { bubble.value },
+        onBack = nav::back,
+        onToggleHold = vm::toggleHold,
+        onZero = vm::zero,
+    )
 }
 
+/**
+ * 水平仪页面，只收状态。
+ *
+ * @param bubble 气泡位置，每帧可能都不同；只在绘制阶段调用。
+ */
 @Composable
-fun LevelScreen(state: LevelUiState, onBack: () -> Unit, onRawData: () -> Unit) {
-    StubScaffold(title = stringResource(R.string.tool_level), onBack = onBack) {
-        RawSensorBlock(state.raw, state.source)
-        Button(onClick = onRawData) { Text(stringResource(R.string.action_raw_data)) }
+fun LevelScreen(
+    state: LevelUiState,
+    bubble: () -> LevelBubble,
+    onBack: () -> Unit,
+    onToggleHold: () -> Unit,
+    onZero: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    var showInfo by rememberSaveable { mutableStateOf(false) }
+    val category = Category.SIZE_ANGLE.color
+    val colors = ToolboxTheme.colors
+    val available = state.sensor != LevelSensor.NONE
+    ToolScaffold(
+        title = stringResource(R.string.tool_level),
+        onBack = onBack,
+        backContentDescription = stringResource(R.string.level_back),
+        modifier = modifier,
+        onInfo = { showInfo = true },
+        infoContentDescription = stringResource(R.string.level_show_info),
+        bottomBar = {
+            ToolActionRow(
+                primary = {
+                    PrimaryActionButton(
+                        text = stringResource(if (state.held) R.string.level_held else R.string.level_hold),
+                        onClick = onToggleHold,
+                        active = state.held,
+                        activeContainerColor = category.container,
+                        activeContentColor = colors.ink,
+                        enabled = available,
+                    )
+                },
+                secondary = {
+                    SecondaryActionButton(
+                        text = stringResource(R.string.level_zero),
+                        onClick = onZero,
+                        enabled = state.canZero,
+                    )
+                },
+            )
+        },
+        overlay = {
+            InfoSheet(
+                visible = showInfo,
+                onDismiss = { showInfo = false },
+                accentColor = category.container,
+                title = stringResource(R.string.level_info_title),
+                closeContentDescription = stringResource(R.string.level_close_info),
+                rows = levelInfoRows(),
+            )
+        },
+    ) {
+        if (!available) {
+            NoteCard(label = null, text = stringResource(R.string.level_no_sensor))
+            return@ToolScaffold
+        }
+        LevelStage(state = state, bubble = bubble)
+        val tilt = state.tilt?.takeUnless { state.tooSteep }
+        val missing = stringResource(R.string.value_missing)
+        EqualHeightCardRow {
+            ReadingCard(
+                label = stringResource(R.string.level_tilt),
+                value = tilt?.let { LevelMath.formatMagnitude(it.total) } ?: missing,
+                dark = true,
+                size = ReadingCardSize.Large,
+            )
+            ReadingCard(
+                label = stringResource(R.string.level_x),
+                value = tilt?.let { LevelMath.formatSigned(it.x) } ?: missing,
+                size = ReadingCardSize.Large,
+            )
+            ReadingCard(
+                label = stringResource(R.string.level_y),
+                value = tilt?.let { LevelMath.formatSigned(it.y) } ?: missing,
+                size = ReadingCardSize.Large,
+            )
+        }
+        val source = stringResource(
+            if (state.sensor == LevelSensor.GRAVITY) R.string.level_source_gravity else R.string.level_source_accelerometer,
+        )
+        NoteCard(
+            label = stringResource(R.string.level_source_label),
+            text = if (state.zeroed) source + stringResource(R.string.level_source_zeroed) else source,
+        )
     }
 }
 
-@Preview(showBackground = true)
+/**
+ * 正方形仪表区：两圈参考环、十字线、中心环、气泡。
+ * 调平后整块反色、中心环放大（状态反馈的强回弹）；气泡位置是读数跟随（90 ms 匀速，不回弹），
+ * 在绘制阶段读取，不引起重组。
+ */
 @Composable
-private fun LevelPreview() {
-    LevelScreen(
-        LevelUiState(
-            DataSourceId.GRAVITY,
-            RawSensorUi(DataSourceId.GRAVITY, listOf(0.1f, 0.2f, 9.8f), SensorAccuracy.HIGH, 50f),
-        ),
-        onBack = {},
-        onRawData = {},
+private fun LevelStage(state: LevelUiState, bubble: () -> LevelBubble) {
+    val category = Category.SIZE_ANGLE.color
+    val colors = ToolboxTheme.colors
+    val motion = ToolboxTheme.motion
+    val level = state.isLevel
+    val stageBg = if (level) colors.ink else category.container
+    val markTarget = if (level) category.container else colors.ink
+    val mark by animateColorAsState(markTarget, motion.stateChange(), label = "level-mark")
+    val ringScale by animateFloatAsState(if (level) 1.18f else 1f, motion.stateEmphasis(), label = "level-ring")
+
+    // 气泡位置（度）。每条新读数打断上一段 90 ms 的跟随，从当前位置继续；减少动态效果时直接跳到。
+    val position = remember { Animatable(Offset.Zero, Offset.VectorConverter) }
+    val followSpec = remember(motion) { motion.readingFollow<Offset>() }
+    LaunchedEffect(followSpec) {
+        snapshotFlow { bubble() }.collectLatest { b ->
+            if (b.visible) position.animateTo(Offset(b.x, b.y), followSpec)
+        }
+    }
+
+    val status = when {
+        state.tilt == null -> stringResource(R.string.level_status_waiting)
+        state.tooSteep -> stringResource(R.string.level_status_out_of_range)
+        level -> stringResource(R.string.level_status_level)
+        else -> stringResource(R.string.level_status_not_level)
+    }
+    val description = stringResource(R.string.level_stage_description)
+
+    InstrumentStage(containerColor = stageBg) {
+        Canvas(
+            Modifier
+                .fillMaxSize()
+                .semantics { contentDescription = description },
+        ) {
+            val s = size.minDimension / LevelMath.STAGE_UNITS
+            val c = center
+            val guide = mark.copy(alpha = mark.alpha * 0.22f)
+            // 参考环：外径 290 / 190，线宽 3（CSS 的边框画在内侧）
+            drawCircle(guide, radius = (145f - 1.5f) * s, center = c, style = Stroke(3f * s))
+            drawCircle(guide, radius = (95f - 1.5f) * s, center = c, style = Stroke(3f * s))
+            // 十字线：290 × 3
+            drawRect(guide, topLeft = Offset(c.x - 145f * s, c.y - 1.5f * s), size = Size(290f * s, 3f * s))
+            drawRect(guide, topLeft = Offset(c.x - 1.5f * s, c.y - 145f * s), size = Size(3f * s, 290f * s))
+            // 中心环：外径 84，线宽 4
+            drawCircle(mark, radius = (42f - 2f) * s * ringScale, center = c, style = Stroke(4f * s * ringScale))
+            // 气泡：直径 60
+            if (bubble().visible) {
+                val p = position.value
+                val (dx, dy) = LevelMath.bubbleOffset(p.x, p.y)
+                drawCircle(mark, radius = 30f * s, center = Offset(c.x + dx * s, c.y + dy * s))
+            }
+        }
+        StatusChip(
+            text = status,
+            containerColor = markTarget,
+            contentColor = stageBg,
+            modifier = Modifier
+                .align(Alignment.TopStart)
+                .padding(18.dp),
+        )
+        if (state.tooSteep) {
+            Text(
+                text = stringResource(R.string.level_too_steep),
+                style = ToolboxTheme.typography.bodyStrong,
+                color = colors.ink,
+                textAlign = TextAlign.Center,
+                modifier = Modifier
+                    .padding(horizontal = 40.dp)
+                    .clip(ToolboxTheme.shapes.card)
+                    .background(category.container)
+                    .padding(horizontal = 14.dp, vertical = 10.dp),
+            )
+        }
+    }
+}
+
+/** 白色说明卡片：「数据源」加粗在前，后面是说明。 */
+@Composable
+private fun NoteCard(label: String?, text: String) {
+    val colors = ToolboxTheme.colors
+    val annotated = buildAnnotatedString {
+        if (label != null) {
+            withStyle(SpanStyle(fontWeight = FontWeight.ExtraBold, color = colors.ink)) { append(label) }
+            append(' ')
+        }
+        append(text)
+    }
+    Text(
+        text = annotated,
+        style = ToolboxTheme.typography.note,
+        color = colors.inkSecondary,
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(ToolboxTheme.shapes.card)
+            .background(colors.card)
+            .padding(horizontal = 16.dp, vertical = 14.dp),
     )
+}
+
+@Composable
+private fun levelInfoRows() = listOf(
+    InfoSheetRow(stringResource(R.string.level_info_what_label), stringResource(R.string.level_info_what)),
+    InfoSheetRow(stringResource(R.string.level_info_range_label), stringResource(R.string.level_info_range)),
+    InfoSheetRow(stringResource(R.string.level_info_error_label), stringResource(R.string.level_info_error)),
+    InfoSheetRow(stringResource(R.string.level_info_failure_label), stringResource(R.string.level_info_failure)),
+)
+
+// ── 预览 ──
+
+@Composable
+private fun LevelPreviewFrame(state: LevelUiState, bubble: LevelBubble) {
+    ToolboxTheme(reducedMotion = true) {
+        LevelScreen(state, bubble = { bubble }, onBack = {}, onToggleHold = {}, onZero = {})
+    }
+}
+
+@Preview(name = "未水平", widthDp = 390, heightDp = 844)
+@Composable
+private fun LevelNotLevelPreview() {
+    LevelPreviewFrame(
+        LevelUiState(tilt = Tilt(1.2f, -0.8f, 1.44f)),
+        LevelBubble(1.2f, -0.8f, true),
+    )
+}
+
+@Preview(name = "已水平 · 已锁定", widthDp = 390, heightDp = 844)
+@Composable
+private fun LevelLevelPreview() {
+    LevelPreviewFrame(
+        LevelUiState(tilt = Tilt(0.2f, -0.1f, 0.22f), held = true, zeroed = true),
+        LevelBubble(0.2f, -0.1f, true),
+    )
+}
+
+@Preview(name = "太陡 · 360 dp", widthDp = 360, heightDp = 740)
+@Composable
+private fun LevelTooSteepPreview() {
+    LevelPreviewFrame(
+        LevelUiState(tilt = Tilt(2f, 80f, 80f), tooSteep = true),
+        LevelBubble.Hidden,
+    )
+}
+
+@Preview(name = "没有传感器", widthDp = 390, heightDp = 844)
+@Composable
+private fun LevelNoSensorPreview() {
+    LevelPreviewFrame(LevelUiState(sensor = LevelSensor.NONE), LevelBubble.Hidden)
 }
