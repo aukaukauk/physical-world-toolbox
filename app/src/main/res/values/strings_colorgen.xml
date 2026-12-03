@@ -1,5 +1,50 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- ColorGenRoute 的文案。资源名用 colorgen_ 前缀。 -->
 <resources>
-    <string name="colorgen_placeholder">开发中</string>
+    <string name="colorgen_show_info">查看说明卡</string>
+    <string name="colorgen_info_title">说明卡</string>
+    <string name="colorgen_close_info">关闭说明卡</string>
+
+    <string name="colorgen_hex_description">HEX 颜色值，可编辑</string>
+    <string name="colorgen_rgb">RGB %1$d %2$d %3$d</string>
+
+    <string name="colorgen_presets">预设</string>
+    <string-array name="colorgen_preset_names">
+        <item>白色</item>
+        <item>红色</item>
+        <item>绿色</item>
+        <item>蓝色</item>
+        <item>黄色</item>
+        <item>橙色</item>
+        <item>紫色</item>
+        <item>天蓝</item>
+        <item>灰色</item>
+        <item>近黑</item>
+        <item>粉色</item>
+        <item>棕色</item>
+    </string-array>
+
+    <string name="colorgen_rgb_title">RGB 微调</string>
+    <string-array name="colorgen_channel_names">
+        <item>红 R · 0–255</item>
+        <item>绿 G · 0–255</item>
+        <item>蓝 B · 0–255</item>
+    </string-array>
+
+    <string name="colorgen_brightness">屏幕亮度</string>
+    <string name="colorgen_brightness_auto">自动</string>
+    <string name="colorgen_brightness_value">%1$d%%</string>
+    <string name="colorgen_brightness_caption_auto">屏幕亮度 · 跟随系统</string>
+
+    <string name="colorgen_fullscreen">全屏显示</string>
+    <string name="colorgen_exit_fullscreen">退出全屏</string>
+    <string name="colorgen_fullscreen_hint">点任意处退出</string>
+    <string name="colorgen_copy">复制 HEX</string>
+    <string name="colorgen_copied">已复制</string>
+    <string name="colorgen_clip_label">颜色</string>
+
+    <string name="colorgen_info_does">让整块屏幕显示指定颜色，可当补光、色卡或测试屏幕。</string>
+    <string name="colorgen_info_range">sRGB，实际颜色取决于屏幕。</string>
+    <string name="colorgen_info_caution">屏幕的颜色和亮度没有经过校准。</string>
+    <string name="colorgen_info_failure">系统开了护眼或夜间模式时颜色会偏。</string>
 </resources>
