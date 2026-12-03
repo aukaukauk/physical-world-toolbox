@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- MagnifierRoute 的文案。资源名用 magnifier_ 前缀。 -->
+<resources>
+    <string name="magnifier_placeholder">开发中</string>
+</resources>

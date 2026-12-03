@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- 工具目录、数据源、单位、权限名称。属于 core，屏幕作者不要改；新增工具时在末尾追加。 -->
+<!-- 工具目录、数据源、传感器类型、单位、权限名称。属于 core，屏幕作者不要改；新增工具时在对应位置追加。 -->
 <resources>
     <!-- 分类 -->
     <string name="category_light_color">光与色</string>
@@ -21,6 +21,27 @@
     <string name="direction_measure">测量</string>
     <string name="direction_emit">发出</string>
 
+    <!-- 分类页的栏（ToolSection）和头部统计 -->
+    <string name="section_measure">测量</string>
+    <string name="section_emit">发出</string>
+    <string name="section_handy">随手量</string>
+    <string name="section_ranging">测距</string>
+    <string name="section_read_write_emit">读写与发射</string>
+    <string name="section_read_write_emit_count">读写发射</string>
+    <string name="section_tools">工具</string>
+    <string name="section_note_no_permission">不需要权限</string>
+    <string name="section_note_location">需要定位权限</string>
+    <string name="section_note_light_measure">用摄像头的需要相机权限</string>
+    <string name="section_note_sound_measure">需要麦克风权限</string>
+    <string name="section_note_motion_measure">计步需要身体活动权限</string>
+    <string name="section_note_ranging">各自需要相机、麦克风或附近设备权限</string>
+    <string name="section_note_wireless_measure">需要定位或附近设备权限</string>
+    <!-- 「9 个工具 · 6 个测量，3 个发出」：总数，后面跟各栏的「a 个X」用「，」连接 -->
+    <string name="catalog_tool_count">%1$d 个工具</string>
+    <string name="catalog_section_count">%1$d 个%2$s</string>
+    <string name="catalog_count_separator">" · "</string>
+    <string name="catalog_section_separator">，</string>
+
     <!-- 单位 -->
     <string name="unit_m_s2">m/s²</string>
     <string name="unit_rad_s">rad/s</string>
@@ -29,33 +50,162 @@
     <string name="unit_hpa">hPa</string>
     <string name="unit_cm">cm</string>
     <string name="unit_dbfs">dBFS</string>
+    <string name="unit_dbm">dBm</string>
+    <string name="unit_milliamp">mA</string>
+    <string name="unit_degree">°</string>
+    <string name="unit_celsius">°C</string>
+    <string name="unit_percent" formatted="false">%</string>
+    <string name="unit_bpm">次/分</string>
+    <string name="unit_steps">步</string>
+    <string name="unit_entries">条</string>
+    <string name="unit_sensors">个</string>
+    <string name="unit_devices">台</string>
 
     <!-- 数据源 -->
     <string name="source_accelerometer">加速度计</string>
-    <string name="source_accelerometer_reference">静止平放时合成值约 9.8 m/s²，也就是重力加速度</string>
+    <string name="source_accelerometer_reference">手机静止时，合成值约等于重力加速度 9.81 m/s²。</string>
     <string name="source_linear_acceleration">线性加速度</string>
-    <string name="source_linear_acceleration_reference">扣除了重力，静止时三轴都接近 0</string>
+    <string name="source_linear_acceleration_reference">系统从加速度计读数里减掉重力之后的结果。手机静止时三轴都接近 0。</string>
     <string name="source_gravity">重力</string>
-    <string name="source_gravity_reference">只含重力分量，合成值约 9.8 m/s²，方向指向地心</string>
+    <string name="source_gravity_reference">系统估算出的重力方向。合成值应稳定在 9.81 m/s² 左右，三个分量随手机姿态变化。</string>
     <string name="source_gyroscope">陀螺仪</string>
-    <string name="source_gyroscope_reference">静止时接近 0；1 rad/s 约等于每秒转 57°</string>
+    <string name="source_gyroscope_reference">手机静止时三轴都应接近 0。静止时持续偏离，说明传感器有零偏。</string>
     <string name="source_rotation_vector">旋转向量</string>
-    <string name="source_rotation_vector_reference">手机姿态的四元数分量，无单位，取值在 −1 到 1 之间</string>
+    <string name="source_rotation_vector_reference">一个单位四元数，描述手机在空间里的朝向。四个分量的平方和等于 1。</string>
     <string name="source_magnetic_field">磁力计</string>
-    <string name="source_magnetic_field_reference">地磁场正常在 25–65 μT，靠近铁磁性物体会明显偏离</string>
-    <string name="source_light">光线</string>
-    <string name="source_light_reference">室内灯光约 300 lux，阴天室外约 1 万 lux，直射日光可达 10 万 lux</string>
+    <string name="source_magnetic_field_reference">地磁场通常在 25–65 μT。靠近铁磁性物体或磁铁时会明显偏离。</string>
+    <string name="source_light">光线传感器</string>
+    <string name="source_light_short">光线</string>
+    <string name="source_light_reference">室内灯光约 300 lux，阴天室外约 10000 lux。传感器在屏幕下方时，读数受屏幕亮度影响。</string>
     <string name="source_pressure">气压计</string>
-    <string name="source_pressure_reference">海平面标准大气压 1013.25 hPa，每升高约 8 m 下降 1 hPa</string>
-    <string name="source_proximity">接近</string>
-    <string name="source_proximity_reference">多数手机只报告「近」和「远」两档，数值不是真实距离</string>
+    <string name="source_pressure_reference">海平面标准气压是 1013.25 hPa。在地面附近，每上升约 8 米气压下降约 1 hPa。</string>
+    <string name="source_proximity">接近传感器</string>
+    <string name="source_proximity_short">接近</string>
+    <string name="source_proximity_reference">多数手机只报告远和近两个值，数值不是真实距离。</string>
     <string name="source_microphone">麦克风</string>
-    <string name="source_microphone_reference">0 dBFS 是满幅；安静的房间约 −60 dBFS，大声说话约 −20 dBFS（各机型不同）</string>
+    <string name="source_microphone_reference">0 dBFS 是麦克风能记录的最大值，所以读数总是负的。换算成 dB SPL 需要校准。</string>
     <string name="source_gnss">卫星定位</string>
-    <string name="source_cellular">蜂窝小区</string>
-    <string name="source_wifi">Wi-Fi</string>
-    <string name="source_bluetooth">蓝牙</string>
     <string name="source_step_counter">计步传感器</string>
+    <string name="source_gnss_measurements">GNSS 原始观测量</string>
+    <string name="source_gnss_measurements_short">GNSS 观测量</string>
+    <string name="source_gnss_measurements_reference">AGC 是接收机的自动增益。数值突然下降，通常说明这个频段上有较强的射频干扰。</string>
+    <string name="source_cellular">蜂窝小区</string>
+    <string name="source_cellular_short">蜂窝</string>
+    <string name="source_cellular_reference">RSRP 高于 −90 dBm 算强，低于 −110 dBm 算弱。部分机型的个别字段会返回无效值，无效的不显示。</string>
+    <string name="source_wifi">Wi-Fi</string>
+    <string name="source_wifi_reference">RSSI 高于 −60 dBm 算强，低于 −80 dBm 算弱。周围热点的扫描被系统限流，这里只显示当前连接。</string>
+    <string name="source_bluetooth">蓝牙</string>
+    <string name="source_bluetooth_reference">RSSI 越接近 0 信号越强。它受遮挡和朝向影响很大，只能粗略反映远近。</string>
+    <string name="source_battery">电池</string>
+    <string name="source_battery_reference">电流和电压由系统上报，厂商实现不同，个别机型的电流单位或正负号会相反。</string>
+    <string name="source_vendor_sensors">厂商私有传感器</string>
+    <string name="source_vendor_sensors_short">厂商私有</string>
+    <string name="source_vendor_sensors_reference">手机厂商自己加的传感器，含义没有公开文档。这里只显示系统返回的原始数组。</string>
+
+    <!-- 传感器：类型（硬件信息「类型」一项）和上报方式 -->
+    <string name="sensor_kind_hardware">硬件传感器</string>
+    <string name="sensor_kind_composite">融合传感器</string>
+    <string name="sensor_kind_vendor">厂商私有</string>
+    <string name="sensor_kind_unknown">未知类型</string>
+    <string name="reporting_continuous">连续</string>
+    <string name="reporting_on_change">变化时</string>
+    <string name="reporting_one_shot">一次性触发</string>
+    <string name="reporting_special">按事件</string>
+    <string name="sensor_unavailable_trigger_only">一次性触发的传感器，只列出，不持续读取</string>
+    <string name="sensor_unavailable_needs_permission">需要权限才能读取，这一版还没有申请</string>
+    <string name="sensor_unavailable_register_failed">系统不让读取，可能需要系统权限</string>
+
+    <!-- 传感器：其余标准类型的名称 -->
+    <string name="sensor_type_accelerometer_uncalibrated">未校准加速度计</string>
+    <string name="sensor_type_gyroscope_uncalibrated">未校准陀螺仪</string>
+    <string name="sensor_type_magnetic_field_uncalibrated">未校准磁力计</string>
+    <string name="sensor_type_game_rotation_vector">游戏旋转向量</string>
+    <string name="sensor_type_geomagnetic_rotation_vector">地磁旋转向量</string>
+    <string name="sensor_type_step_detector">步伐检测</string>
+    <string name="sensor_type_significant_motion">显著运动</string>
+    <string name="sensor_type_ambient_temperature">环境温度</string>
+    <string name="sensor_type_temperature">设备温度（已弃用）</string>
+    <string name="sensor_type_relative_humidity">相对湿度</string>
+    <string name="sensor_type_orientation">方向（已弃用）</string>
+    <string name="sensor_type_heart_rate">心率</string>
+    <string name="sensor_type_heart_beat">心跳</string>
+    <string name="sensor_type_low_latency_offbody_detect">离身检测</string>
+    <string name="sensor_type_pose_6dof">6 自由度姿态</string>
+    <string name="sensor_type_stationary_detect">静止检测</string>
+    <string name="sensor_type_motion_detect">运动检测</string>
+    <string name="sensor_type_dynamic_sensor_meta">动态传感器通知</string>
+    <string name="sensor_type_hinge_angle">铰链角度</string>
+    <string name="sensor_type_head_tracker">头部追踪</string>
+    <string name="sensor_type_accelerometer_limited_axes">加速度计（部分轴）</string>
+    <string name="sensor_type_gyroscope_limited_axes">陀螺仪（部分轴）</string>
+    <string name="sensor_type_accelerometer_limited_axes_uncalibrated">未校准加速度计（部分轴）</string>
+    <string name="sensor_type_gyroscope_limited_axes_uncalibrated">未校准陀螺仪（部分轴）</string>
+    <string name="sensor_type_heading">航向</string>
+    <string name="sensor_type_tilt_detector">倾斜检测</string>
+    <string name="sensor_type_wake_gesture">唤醒手势</string>
+    <string name="sensor_type_glance_gesture">瞥视手势</string>
+    <string name="sensor_type_pick_up_gesture">拿起手势</string>
+    <string name="sensor_type_wrist_tilt_gesture">抬腕手势</string>
+    <string name="sensor_type_device_orientation">屏幕朝向</string>
+
+    <!-- 传感器：各分量的含义（values[i]） -->
+    <string name="axis_x">X</string>
+    <string name="axis_y">Y</string>
+    <string name="axis_z">Z</string>
+    <string name="axis_qx">x</string>
+    <string name="axis_qy">y</string>
+    <string name="axis_qz">z</string>
+    <string name="axis_qw">w</string>
+    <string name="axis_heading_accuracy_rad">航向精度估计（rad）</string>
+    <string name="axis_x_bias">X 偏差估计</string>
+    <string name="axis_y_bias">Y 偏差估计</string>
+    <string name="axis_z_bias">Z 偏差估计</string>
+    <string name="axis_x_drift">X 漂移估计</string>
+    <string name="axis_y_drift">Y 漂移估计</string>
+    <string name="axis_z_drift">Z 漂移估计</string>
+    <string name="axis_x_supported">X 轴可用（1 / 0）</string>
+    <string name="axis_y_supported">Y 轴可用（1 / 0）</string>
+    <string name="axis_z_supported">Z 轴可用（1 / 0）</string>
+    <string name="axis_illuminance">照度</string>
+    <string name="axis_pressure">气压</string>
+    <string name="axis_distance">距离</string>
+    <string name="axis_steps_since_boot">开机以来的步数</string>
+    <string name="axis_step_event">每走一步报一次 1</string>
+    <string name="axis_event">触发时为 1</string>
+    <string name="axis_temperature">温度</string>
+    <string name="axis_relative_humidity">相对湿度</string>
+    <string name="axis_azimuth">方位角</string>
+    <string name="axis_pitch">俯仰角</string>
+    <string name="axis_roll">横滚角</string>
+    <string name="axis_heart_rate">心率</string>
+    <string name="axis_confidence">置信度（0–1）</string>
+    <string name="axis_on_body">佩戴状态（1 佩戴，0 未佩戴）</string>
+    <string name="axis_hinge_angle">铰链角度</string>
+    <string name="axis_heading">航向（相对真北）</string>
+    <string name="axis_heading_accuracy">航向精度</string>
+    <string name="axis_device_orientation">朝向编号（0–3）</string>
+    <string name="axis_pose_qx">旋转 x</string>
+    <string name="axis_pose_qy">旋转 y</string>
+    <string name="axis_pose_qz">旋转 z</string>
+    <string name="axis_pose_qw">旋转 w</string>
+    <string name="axis_pose_tx">平移 x（m）</string>
+    <string name="axis_pose_ty">平移 y（m）</string>
+    <string name="axis_pose_tz">平移 z（m）</string>
+    <string name="axis_pose_dqx">旋转增量 x</string>
+    <string name="axis_pose_dqy">旋转增量 y</string>
+    <string name="axis_pose_dqz">旋转增量 z</string>
+    <string name="axis_pose_dqw">旋转增量 w</string>
+    <string name="axis_pose_dtx">平移增量 x（m）</string>
+    <string name="axis_pose_dty">平移增量 y（m）</string>
+    <string name="axis_pose_dtz">平移增量 z（m）</string>
+    <string name="axis_pose_sequence">序号</string>
+    <string name="axis_head_rx">朝向 X（rad）</string>
+    <string name="axis_head_ry">朝向 Y（rad）</string>
+    <string name="axis_head_rz">朝向 Z（rad）</string>
+    <string name="axis_head_vx">角速度 X（rad/s）</string>
+    <string name="axis_head_vy">角速度 Y（rad/s）</string>
+    <string name="axis_head_vz">角速度 Z（rad/s）</string>
+    <string name="axis_head_discontinuity">不连续计数</string>
 
     <!-- 权限 -->
     <string name="permission_microphone">麦克风</string>
@@ -65,27 +215,28 @@
     <string name="permission_nearby_devices">附近设备</string>
     <string name="permission_phone_state">电话状态</string>
     <string name="permission_activity_recognition">身体活动</string>
+    <string name="permission_body_sensors">身体传感器</string>
     <string name="permission_usb_device">USB 设备授权</string>
 
     <!-- 工具：光与色 -->
     <string name="tool_light_meter">测光表</string>
     <string name="tool_light_meter_blurb">照度，单位 lux</string>
     <string name="tool_color_picker">色彩侦测</string>
-    <string name="tool_color_picker_blurb">取色，给出 RGB 和 HEX</string>
+    <string name="tool_color_picker_blurb">取色，RGB / HEX</string>
     <string name="tool_color_temperature">色温估算</string>
-    <string name="tool_color_temperature_blurb">估算光源色温 K 值，参考级</string>
+    <string name="tool_color_temperature_blurb">估算 K 值 · 参考级</string>
     <string name="tool_exposure">曝光计算</string>
-    <string name="tool_exposure_blurb">照度换算成光圈、快门、ISO 组合</string>
+    <string name="tool_exposure_blurb">光圈、快门、ISO</string>
     <string name="tool_flicker_detector">频闪检测</string>
-    <string name="tool_flicker_detector_blurb">估算灯或屏幕的 PWM 频率</string>
+    <string name="tool_flicker_detector_blurb">灯和屏幕的 PWM</string>
     <string name="tool_magnifier">放大镜</string>
     <string name="tool_magnifier_blurb">变焦加补光</string>
     <string name="tool_flashlight">手电</string>
-    <string name="tool_flashlight_blurb">照明、SOS 和摩尔斯码</string>
+    <string name="tool_flashlight_blurb">SOS、摩尔斯码</string>
     <string name="tool_color_generator">颜色发生器</string>
     <string name="tool_color_generator_blurb">全屏显示指定颜色</string>
     <string name="tool_strobe">频闪仪</string>
-    <string name="tool_strobe_blurb">用闪光灯或屏幕按指定频率闪烁</string>
+    <string name="tool_strobe_blurb">闪光灯或屏幕</string>
 
     <!-- 工具：声音 -->
     <string name="tool_sound_level">声级计</string>
@@ -95,19 +246,19 @@
     <string name="tool_oscilloscope">示波器</string>
     <string name="tool_oscilloscope_blurb">实时波形</string>
     <string name="tool_spectrum">频谱分析仪</string>
-    <string name="tool_spectrum_blurb">频谱和频谱图，可看到 24 kHz 以下</string>
+    <string name="tool_spectrum_blurb">最高到 24 kHz</string>
     <string name="tool_acoustic_stopwatch">声学秒表</string>
     <string name="tool_acoustic_stopwatch_blurb">两次响声之间计时</string>
-    <string name="tool_reverb_rt60">混响时间 RT60</string>
-    <string name="tool_reverb_rt60_blurb">拍手后测声音衰减，参考级</string>
+    <string name="tool_reverb_rt60">混响时间</string>
+    <string name="tool_reverb_rt60_blurb">RT60 · 参考级</string>
     <string name="tool_timegrapher">校表仪</string>
-    <string name="tool_timegrapher_blurb">听机械表滴答，算日差和摆幅</string>
+    <string name="tool_timegrapher_blurb">机械表日差 · 需安静</string>
     <string name="tool_tone_generator">音调发生器</string>
-    <string name="tool_tone_generator_blurb">指定频率的正弦波等</string>
-    <string name="tool_noise_generator">噪声 / 扫频发生器</string>
-    <string name="tool_noise_generator_blurb">白噪、粉噪和扫频，测音箱用</string>
+    <string name="tool_tone_generator_blurb">指定频率的正弦波</string>
+    <string name="tool_noise_generator">噪声 / 扫频</string>
+    <string name="tool_noise_generator_blurb">白噪、粉噪、sweep</string>
     <string name="tool_metronome">节拍器</string>
-    <string name="tool_metronome_blurb">声音或振动打拍子</string>
+    <string name="tool_metronome_blurb">声音或振动</string>
 
     <!-- 工具：运动与振动 -->
     <string name="tool_g_meter">G 值仪表</string>
@@ -115,63 +266,70 @@
     <string name="tool_attitude">姿态仪</string>
     <string name="tool_attitude_blurb">人工地平线</string>
     <string name="tool_vibration_spectrum">振动频谱 / 转速</string>
-    <string name="tool_vibration_spectrum_blurb">默认可分辨到约 100 Hz（约 6000 rpm）</string>
+    <string name="tool_vibration_spectrum_blurb">默认到约 100 Hz</string>
     <string name="tool_pedometer">计步</string>
-    <string name="tool_pedometer_blurb">系统计步传感器的步数</string>
+    <string name="tool_pedometer_blurb">系统计步传感器</string>
 
     <!-- 工具：尺寸与角度 -->
+    <string name="tool_level">水平仪</string>
+    <string name="tool_level_card">水平仪 / 倾角仪</string>
+    <string name="tool_level_blurb">平放测倾角，分辨率 0.1°</string>
     <string name="tool_ruler">直尺</string>
-    <string name="tool_ruler_blurb">只能量比屏幕短的东西</string>
+    <string name="tool_ruler_blurb">量比屏幕短的东西</string>
     <string name="tool_protractor">量角器</string>
     <string name="tool_protractor_blurb">在屏幕上量角度</string>
-    <string name="tool_level">水平仪</string>
-    <string name="tool_level_blurb">平放测倾角，分辨率 0.1°</string>
-    <string name="tool_ar_measure">AR 测量</string>
-    <string name="tool_ar_measure_blurb">距离、高度、面积，需要支持 ARCore 的机型</string>
     <string name="tool_height_meter">测高仪</string>
-    <string name="tool_height_meter_blurb">用倾角和距离量树、楼的高度</string>
+    <string name="tool_height_meter_blurb">量树和楼的高度</string>
+    <string name="tool_ar_measure">AR 测量</string>
+    <string name="tool_ar_measure_tag">需 ARCore</string>
+    <string name="tool_ar_measure_blurb">距离、面积</string>
     <string name="tool_sonar">声呐测距</string>
-    <string name="tool_sonar_blurb">发声收回波，粗略测距</string>
+    <string name="tool_sonar_blurb">粗略 · 用扬声器和麦克风</string>
     <string name="tool_wifi_rtt">Wi-Fi RTT 测距</string>
-    <string name="tool_wifi_rtt_blurb">需要路由器支持 802.11mc</string>
+    <string name="tool_wifi_rtt_tag">需路由器支持 802.11mc</string>
+    <!-- 新稿里这张卡只有标签，没有说明 -->
+    <string name="tool_wifi_rtt_blurb" />
     <string name="tool_uwb_ranging">UWB 测距</string>
-    <string name="tool_uwb_ranging_blurb">需要对端设备，支持的机型少</string>
+    <string name="tool_uwb_ranging_tag">机型少</string>
+    <string name="tool_uwb_ranging_blurb">要对端设备</string>
 
     <!-- 工具：位置与导航 -->
     <string name="tool_compass">指南针</string>
     <string name="tool_compass_blurb">磁北和真北，受铁磁物体干扰</string>
-    <string name="tool_gps">GPS</string>
-    <string name="tool_gps_blurb">经纬度、精度、海拔、速度</string>
-    <string name="tool_sky_view">卫星天空图</string>
-    <string name="tool_sky_view_blurb">每颗卫星的位置、星座和信噪比</string>
-    <string name="tool_speedometer">速度表</string>
-    <string name="tool_speedometer_blurb">水平速度来自卫星，垂直速度来自气压</string>
     <string name="tool_altitude_pressure">海拔与气压趋势</string>
-    <string name="tool_altitude_pressure_blurb">看天气变化、数楼层，需要气压计</string>
-    <string name="tool_sun_moon">太阳 / 月亮</string>
-    <string name="tool_sun_moon_blurb">方位、高度角、日出日落</string>
+    <string name="tool_altitude_pressure_tag">需气压计</string>
+    <string name="tool_altitude_pressure_blurb">数楼层</string>
+    <string name="tool_gps">GPS</string>
+    <string name="tool_gps_blurb">经纬度、精度、海拔</string>
+    <string name="tool_sky_view">卫星天空图</string>
+    <string name="tool_sky_view_blurb">各星座和信噪比</string>
+    <string name="tool_speedometer">速度表</string>
+    <string name="tool_speedometer_blurb">水平和垂直速度</string>
     <string name="tool_track">轨迹测量</string>
     <string name="tool_track_blurb">走一圈量距离和面积</string>
+    <string name="tool_sun_moon">太阳 / 月亮</string>
+    <string name="tool_sun_moon_blurb">方位、日出日落</string>
 
     <!-- 工具：无线信号 -->
     <string name="tool_cellular">蜂窝信号</string>
     <string name="tool_cellular_blurb">制式、RSRP、小区和频段</string>
     <string name="tool_wifi_signal">Wi-Fi 信号</string>
-    <string name="tool_wifi_signal_blurb">当前连接的 RSSI、信道、速率</string>
+    <string name="tool_wifi_signal_blurb">强度、信道、速率</string>
     <string name="tool_ble_scan">蓝牙扫描</string>
-    <string name="tool_ble_scan_blurb">周围的蓝牙设备和 RSSI</string>
+    <string name="tool_ble_scan_blurb">周围设备和强度</string>
     <string name="tool_gatt_browser">BLE GATT 浏览器</string>
-    <string name="tool_gatt_browser_blurb">连接外部蓝牙设备读数据</string>
+    <string name="tool_gatt_browser_blurb">连外部设备读数据</string>
     <string name="tool_nfc">NFC</string>
-    <string name="tool_nfc_blurb">读写标签，读交通卡余额</string>
+    <string name="tool_nfc_blurb">读写标签、交通卡余额</string>
     <string name="tool_ir_remote">红外遥控</string>
-    <string name="tool_ir_remote_blurb">只能发射，需要机身有红外头</string>
+    <string name="tool_ir_remote_tag">需红外头</string>
+    <string name="tool_ir_remote_blurb">只发不收</string>
 
     <!-- 工具：设备本体 -->
     <string name="tool_battery">充电与电池</string>
     <string name="tool_battery_blurb">电压、电流、功率、温度</string>
     <string name="tool_usb">USB</string>
-    <string name="tool_usb_blurb">设备描述符、串口、UVC 摄像头</string>
+    <string name="tool_usb_blurb">串口终端、UVC 摄像头</string>
     <string name="tool_sensor_list">全传感器列表</string>
-    <string name="tool_sensor_list_blurb">列出全部传感器，含厂商私有的</string>
+    <string name="tool_sensor_list_blurb">含厂商私有传感器</string>
 </resources>

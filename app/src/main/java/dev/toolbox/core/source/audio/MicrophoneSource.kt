@@ -16,6 +16,7 @@ import androidx.annotation.StringRes
 import androidx.core.content.ContextCompat
 import dev.toolbox.R
 import dev.toolbox.core.catalog.DataSourceId
+import dev.toolbox.core.catalog.SourceKey
 import dev.toolbox.core.source.DataSource
 import dev.toolbox.core.source.Reading
 import dev.toolbox.core.source.SourceInfo
@@ -81,6 +82,7 @@ class MicrophoneSource(
     foreground: StateFlow<Boolean>,
     scope: CoroutineScope,
 ) : DataSource<AudioFrame> {
+    override val key: SourceKey = DataSourceId.MICROPHONE.key
     override val id = DataSourceId.MICROPHONE
 
     private val audioManager: AudioManager? = context.getSystemService(AudioManager::class.java)
