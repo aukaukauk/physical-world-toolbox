@@ -1,0 +1,176 @@
+package dev.toolbox.ui.components
+
+import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Immutable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.paneTitle
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import dev.toolbox.ui.theme.ToolboxTheme
+
+/** 说明卡的一行：左边是项目名，右边是内容。 */
+@Immutable
+data class InfoSheetRow(val label: String, val text: String)
+
+/**
+ * 说明卡：从底部升起的深色卡片，离屏幕边缘 12 dp，圆角 32。
+ * 固定四行，顺序是 能测什么 / 范围 / 误差 / 何时失灵（文字由调用方从 strings.xml 或工具目录取）。
+ * 项目名和关闭按钮用所属分类色 [accentColor]（七个分类色在深底上对比度都 ≥ 7.6:1）。
+ *
+ * 要放在铺满整屏的容器里（[ToolScaffold] 的 overlay 参数就是这样的位置），它自己处理系统栏避让。
+ * 打开时：点卡片外面、按返回键、点关闭按钮都会调用 [onDismiss]；卡片后面的页面不响应点击。
+ * 内容太长（大字体）时卡片内部可以滚动。
+ */
+@Composable
+fun InfoSheet(
+    visible: Boolean,
+    onDismiss: () -> Unit,
+    accentColor: Color,
+    title: String,
+    closeContentDescription: String,
+    rows: List<InfoSheetRow>,
+    modifier: Modifier = Modifier,
+) {
+    val motion = ToolboxTheme.motion
+    Box(modifier.fillMaxSize()) {
+        if (visible) {
+            BackHandler(onBack = onDismiss)
+            // 卡片外的透明层：点一下关闭，同时挡住后面页面的点击。原型没有遮罩，这里也不加颜色。
+            Box(
+                Modifier
+                    .fillMaxSize()
+                    .clearAndSetSemantics { }
+                    .pointerInput(onDismiss) { detectTapGestures { onDismiss() } },
+            )
+        }
+        AnimatedVisibility(
+            visible = visible,
+            enter = motion.sheetEnter(),
+            exit = motion.sheetExit(),
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .windowInsetsPadding(WindowInsets.safeDrawing)
+                .padding(12.dp),
+        ) {
+            InfoSheetCard(onDismiss, accentColor, title, closeContentDescription, rows)
+        }
+    }
+}
+
+@Composable
+private fun InfoSheetCard(
+    onDismiss: () -> Unit,
+    accentColor: Color,
+    title: String,
+    closeContentDescription: String,
+    rows: List<InfoSheetRow>,
+) {
+    val colors = ToolboxTheme.colors
+    val typography = ToolboxTheme.typography
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(ToolboxTheme.shapes.sheet)
+            .background(colors.ink)
+            // 吃掉卡片上的点击，免得落到后面的透明层把卡片关掉
+            .pointerInput(Unit) { detectTapGestures { } }
+            .semantics { paneTitle = title }
+            .verticalScroll(rememberScrollState())
+            .padding(22.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp),
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                text = title,
+                style = typography.sheetTitle,
+                color = colors.onInk,
+                modifier = Modifier
+                    .weight(1f)
+                    .semantics { heading() },
+            )
+            CircleIconButton(
+                icon = ToolboxIcons.Close,
+                onClick = onDismiss,
+                contentDescription = closeContentDescription,
+                containerColor = accentColor,
+                contentColor = colors.ink,
+                size = 44.dp,
+            )
+        }
+        BoxWithConstraints {
+            // 项目名一栏：原型 76 px，按 sp 换算让它跟着字号变宽，但最多占 40%
+            val labelWidth = with(LocalDensity.current) { 76.sp.toDp() }.coerceAtMost(maxWidth * 0.4f)
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                rows.forEach { row ->
+                    Row(Modifier.semantics(mergeDescendants = true) { }) {
+                        Text(
+                            text = row.label,
+                            style = typography.body.copy(fontWeight = typography.sheetTitle.fontWeight),
+                            color = accentColor,
+                            modifier = Modifier.width(labelWidth),
+                        )
+                        Text(
+                            text = row.text,
+                            style = typography.body,
+                            color = colors.onInk,
+                            modifier = Modifier
+                                .weight(1f)
+                                .padding(start = 12.dp),
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Preview(name = "说明卡", widthDp = 390, heightDp = 600, backgroundColor = 0xFFF2F4F7, showBackground = true)
+@Composable
+private fun InfoSheetPreview() {
+    ToolboxTheme(reducedMotion = true) {
+        InfoSheet(
+            visible = true,
+            onDismiss = {},
+            accentColor = ToolboxTheme.categories.sound.container,
+            title = "说明卡",
+            closeContentDescription = "关闭说明卡",
+            rows = listOf(
+                InfoSheetRow("能测什么", "麦克风收到的声音强度，以及各频段的分布。"),
+                InfoSheetRow("范围", "约 30–90 dB，频率 20 Hz–24 kHz（48 kHz 采样）。"),
+                InfoSheetRow("误差", "未校准时只是相对值，不同手机之间不能比较。"),
+                InfoSheetRow("何时失灵", "声音太大时麦克风会削波；手指挡住麦克风孔；系统降噪开启时。"),
+            ),
+        )
+    }
+}

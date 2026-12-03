@@ -1,0 +1,198 @@
+package dev.toolbox.ui.components
+
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import dev.toolbox.ui.theme.ToolboxDimens
+import dev.toolbox.ui.theme.ToolboxTheme
+
+/**
+ * 主操作按钮：深底白字的胶囊，高 60 dp，放在工具页底部（录制、锁定读数、压暗屏幕测量）。
+ *
+ * [active] 为 true 表示「进行中」（录制中、已锁定）：圆角从 30 变形到 20（带回弹），底色换成
+ * [activeContainerColor]。录制用默认的警示红；锁定类用所属分类色，文字配 ink，例如：
+ * `activeContainerColor = category.container, activeContentColor = ToolboxTheme.colors.ink`。
+ *
+ * @param recordDot 文字前加录制圆点；进行中时圆点变成圆角方块（停止）。
+ */
+@Composable
+fun PrimaryActionButton(
+    text: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    active: Boolean = false,
+    activeContainerColor: Color = ToolboxTheme.colors.alert,
+    activeContentColor: Color = ToolboxTheme.colors.onAlert,
+    recordDot: Boolean = false,
+    enabled: Boolean = true,
+) {
+    val colors = ToolboxTheme.colors
+    val motion = ToolboxTheme.motion
+    val container by animateColorAsState(
+        targetValue = when {
+            !enabled -> colors.track
+            active -> activeContainerColor
+            else -> colors.ink
+        },
+        animationSpec = motion.controlColor(),
+        label = "primary-bg",
+    )
+    val content by animateColorAsState(
+        targetValue = when {
+            !enabled -> colors.inkSecondary
+            active -> activeContentColor
+            else -> colors.onInk
+        },
+        animationSpec = motion.controlColor(),
+        label = "primary-fg",
+    )
+    // 圆角 30 → 20：「进行中」的形状反馈
+    val radius by animateDpAsState(if (active) 20.dp else 30.dp, motion.morph(), label = "primary-radius")
+    val dotRadius by animateDpAsState(if (active) 3.dp else 7.dp, motion.controlColor(), label = "primary-dot")
+    Row(
+        modifier = modifier
+            .heightIn(min = ToolboxDimens.ActionButtonHeight)
+            .pressable(enabled = enabled, onClick = onClick)
+            .clip(RoundedCornerShape(radius.coerceAtLeast(0.dp)))
+            .background(container)
+            .padding(horizontal = 20.dp, vertical = 8.dp),
+        horizontalArrangement = Arrangement.Center,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        if (recordDot) {
+            Box(
+                Modifier
+                    .size(14.dp)
+                    .clip(RoundedCornerShape(dotRadius.coerceAtLeast(0.dp)))
+                    .background(content),
+            )
+            Spacer(Modifier.width(10.dp))
+        }
+        Text(
+            text = text,
+            style = ToolboxTheme.typography.primaryButton,
+            color = content,
+            textAlign = TextAlign.Center,
+        )
+    }
+}
+
+/**
+ * 次要操作按钮：白底深字的胶囊，高 60 dp（原始数据、置零、卫星天空图）。
+ * 不可用时变成浅灰底、次要文字色（例如天空图的「原始观测量」）。
+ */
+@Composable
+fun SecondaryActionButton(
+    text: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+) {
+    val colors = ToolboxTheme.colors
+    Box(
+        modifier = modifier
+            .heightIn(min = ToolboxDimens.ActionButtonHeight)
+            .pressable(enabled = enabled, onClick = onClick)
+            .clip(ToolboxTheme.shapes.pill)
+            .background(if (enabled) colors.card else colors.track)
+            .padding(horizontal = 20.dp, vertical = 8.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            text = text,
+            style = ToolboxTheme.typography.secondaryButton,
+            color = if (enabled) colors.ink else colors.inkSecondary,
+            textAlign = TextAlign.Center,
+        )
+    }
+}
+
+/**
+ * 工具页底部的操作行：左边主操作撑满剩余宽度，右边次要操作按内容宽度，间距 10。
+ * 次要操作最多占整行的 [secondaryMaxFraction]；大字体下文字换行，两个按钮一起长高、保持等高。
+ */
+@Composable
+fun ToolActionRow(
+    primary: @Composable () -> Unit,
+    modifier: Modifier = Modifier,
+    secondary: (@Composable () -> Unit)? = null,
+    spacing: Dp = ToolboxDimens.GridGap,
+    secondaryMaxFraction: Float = 0.45f,
+) {
+    Layout(
+        contents = listOf(primary, secondary ?: {}),
+        modifier = modifier,
+    ) { (primaryMeasurables, secondaryMeasurables), constraints ->
+        val width = constraints.maxWidth
+        val p = primaryMeasurables.firstOrNull()
+        val s = secondaryMeasurables.firstOrNull()
+        val gap = if (s != null) spacing.roundToPx() else 0
+        val sWidth = s?.let { minOf(it.maxIntrinsicWidth(Constraints.Infinity), (width * secondaryMaxFraction).toInt()) } ?: 0
+        val pWidth = (width - sWidth - gap).coerceAtLeast(0)
+        val height = maxOf(
+            p?.maxIntrinsicHeight(pWidth) ?: 0,
+            s?.maxIntrinsicHeight(sWidth) ?: 0,
+            constraints.minHeight,
+        )
+        val pp = p?.measure(Constraints.fixed(pWidth, height))
+        val sp = s?.measure(Constraints.fixed(sWidth, height))
+        layout(width, height) {
+            pp?.placeRelative(0, 0)
+            sp?.placeRelative(pWidth + gap, 0)
+        }
+    }
+}
+
+@Preview(name = "操作按钮", widthDp = 360, backgroundColor = 0xFFF2F4F7, showBackground = true)
+@Composable
+private fun ActionButtonsPreview() {
+    ToolboxTheme(reducedMotion = true) {
+        Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            var rec by remember { mutableStateOf(false) }
+            ToolActionRow(
+                primary = { PrimaryActionButton(if (rec) "停止 00:12" else "录制", { rec = !rec }, active = rec, recordDot = true) },
+                secondary = { SecondaryActionButton("原始数据", {}) },
+            )
+            ToolActionRow(
+                primary = {
+                    PrimaryActionButton(
+                        "已锁定 · 点击继续", {}, active = true,
+                        activeContainerColor = ToolboxTheme.categories.size.container,
+                        activeContentColor = ToolboxTheme.colors.ink,
+                    )
+                },
+                secondary = { SecondaryActionButton("置零", {}) },
+            )
+            ToolActionRow(
+                primary = { PrimaryActionButton("记录 RINEX", {}) },
+                secondary = { SecondaryActionButton("原始观测量", {}, enabled = false) },
+            )
+        }
+    }
+}

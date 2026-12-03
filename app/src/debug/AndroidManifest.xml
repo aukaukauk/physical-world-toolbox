@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 只在 debug 包里：设计系统的组件展示页，有自己的桌面图标，用来在设备上和原型逐项对照 -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <application>
+        <activity
+            android:name="dev.toolbox.gallery.GalleryActivity"
+            android:exported="true"
+            android:label="工具箱 · 组件"
+            android:taskAffinity="dev.toolbox.gallery"
+            android:theme="@style/Theme.Toolbox">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+    </application>
+
+</manifest>
