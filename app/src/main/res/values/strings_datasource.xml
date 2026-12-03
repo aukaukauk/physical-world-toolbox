@@ -1,43 +1,121 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- 数据源详情页。归 feature/datasource 的作者所有。 -->
 <resources>
-    <string name="datasource_absent">本机没有这个数据源</string>
-    <string name="datasource_raw_chip">原始读数 · 不做解读</string>
-
-    <!-- 主读数区 -->
+    <!-- 主读数区的小标签 -->
     <string name="datasource_magnitude">合成值</string>
+    <string name="datasource_magnitude_a">合成值 |a|</string>
+    <string name="datasource_magnitude_g">合成值 |g|</string>
+    <string name="datasource_magnitude_omega">合成值 |ω|</string>
+    <string name="datasource_magnitude_b">合成值 |B|</string>
+    <string name="datasource_scalar_w">标量分量 w</string>
     <string name="datasource_value">读数</string>
-    <string name="datasource_axis_x">X 轴</string>
-    <string name="datasource_axis_y">Y 轴</string>
-    <string name="datasource_axis_z">Z 轴</string>
+    <string name="datasource_level">电平</string>
     <string name="datasource_proximity_near">近</string>
     <string name="datasource_proximity_far">远</string>
 
+    <!-- 曲线 -->
+    <string name="datasource_chart_title">最近 10 秒</string>
+    <string name="datasource_chart_channel_title">values[%1$d] · 最近 10 秒</string>
+    <string name="datasource_chart_description">%1$s最近十秒的曲线</string>
+    <string name="datasource_legend_magnitude">粗线是合成值</string>
+    <string name="datasource_legend_w">粗线是 w</string>
+    <string name="datasource_legend_channel">点上面的格子切换通道</string>
+    <string name="datasource_legend_range">纵轴 %1$s 到 %2$s</string>
+    <string name="datasource_legend_range_unit">纵轴 %1$s 到 %2$s %3$s</string>
+    <string name="datasource_legend_join">%1$s · %2$s</string>
+    <string name="datasource_waiting">已注册，等待读数变化</string>
+
+    <!-- 参照 -->
+    <string name="datasource_proximity_reference">多数手机只报告远和近两个值。这台手机上 %1$s 表示远，0 表示有东西贴近听筒。</string>
+    <string name="datasource_generic_reference">各分量的含义来自 Android 文档；文档没有写的分量只显示 values[i]，不做解读。</string>
+    <string name="datasource_scale_light_10k">1万</string>
+    <string name="datasource_scale_light_100k">10万</string>
+    <string name="datasource_vendor_title">含义没有公开文档</string>
+    <string name="datasource_vendor_body">这是手机厂商自己加的传感器。下面是系统返回的原始数组，每个数字代表什么要靠自己对照实验来猜。</string>
+    <string name="datasource_unknown_title">这个类型编号还不认识</string>
+    <string name="datasource_unknown_body">类型编号 %1$d 不在本应用的类型表里，可能是更新的 Android 版本加的。下面是系统返回的原始数组，不做解读。</string>
+
+    <!-- 原始数组的格子 -->
+    <string name="datasource_value_index">values[%1$d]</string>
+    <string name="datasource_cells_expand">展开全部 %1$d 个</string>
+    <string name="datasource_cells_collapse">收起</string>
+    <string name="datasource_cells_empty">还没有读数</string>
+    <string name="datasource_cell_selected">曲线正在显示这个通道</string>
+    <string name="datasource_cell_select">在曲线里显示</string>
+
+    <!-- 读不到读数 -->
+    <string name="datasource_blocked_title">读不到读数</string>
+    <string name="datasource_blocked_absent">本机没有这个传感器。</string>
+    <string name="datasource_blocked_trigger_only">这是一次性触发的传感器：触发一次系统就自动注销，用来做「拿起亮屏」这类事。这一版只列出，不读取。</string>
+    <string name="datasource_blocked_permission">读数需要「%1$s」权限。这一版不申请这个权限，所以只列出，不读取。</string>
+    <string name="datasource_blocked_permission_unknown">读数需要额外的权限。这一版不申请，所以只列出，不读取。</string>
+    <string name="datasource_blocked_register_failed">系统拒绝注册这个传感器，多半是只开放给系统应用的厂商传感器。</string>
+    <string name="datasource_pending">这个数据源这一版还没有接入，只在目录里列出，不读取、不申请权限。</string>
+    <string name="datasource_vendor_group_label">本机的厂商私有传感器</string>
+    <string name="datasource_vendor_group_empty">本机没有厂商私有传感器。</string>
+
+    <!-- 硬件信息 -->
+    <string name="datasource_info_name">型号</string>
+    <string name="datasource_info_vendor">厂商</string>
+    <string name="datasource_info_kind">类型</string>
+    <string name="datasource_info_based_on">来源</string>
+    <string name="datasource_info_range">量程</string>
+    <string name="datasource_info_resolution">分辨率</string>
+    <string name="datasource_info_rate">实际采样率</string>
+    <string name="datasource_info_power">功耗</string>
+    <string name="datasource_info_reporting">上报方式</string>
+    <string name="datasource_info_accuracy">精度</string>
+    <string name="datasource_info_calibration">系统校准</string>
+    <string name="datasource_info_type_number">类型编号</string>
+    <string name="datasource_info_string_type">字符串类型</string>
+    <string name="datasource_info_array_length">数组长度</string>
+    <string name="datasource_info_sample_rate">采样率</string>
+    <string name="datasource_info_bit_depth">位深</string>
+    <string name="datasource_info_channels">声道</string>
+    <string name="datasource_info_audio_source">音频源</string>
+    <string name="datasource_info_frame">每帧</string>
+    <string name="datasource_info_clipping">削波</string>
+    <string name="datasource_hz">Hz</string>
+    <string name="datasource_khz">kHz</string>
+    <string name="datasource_rate_on_change">变化时才上报</string>
+    <string name="datasource_bit_depth_16">16 bit</string>
+    <string name="datasource_mono">单声道</string>
+    <string name="datasource_frame_samples">%1$d 个采样</string>
+    <string name="datasource_clipping_yes">有</string>
+    <string name="datasource_clipping_no">无</string>
+    <string name="datasource_range_symmetric">±%1$s</string>
+    <string name="datasource_range_from_zero">0–%1$s</string>
+    <string name="datasource_quantity">%1$s %2$s</string>
+    <string name="datasource_list_separator">、</string>
+
     <!-- 麦克风 -->
     <string name="datasource_microphone_rationale">麦克风数据源需要麦克风权限。进入本页才开始采集，离开即停止，不录音。</string>
-    <string name="datasource_level">电平</string>
-    <string name="datasource_waveform">波形 · 最近 0.1 秒</string>
     <string name="datasource_microphone_waiting">正在等待麦克风数据</string>
+    <string name="datasource_microphone_silent">收到的采样全是 0：这是数字静音，不是环境安静。模拟器的麦克风、或者麦克风被系统或其他应用静音时会这样。</string>
     <string name="datasource_microphone_open_failed">麦克风打不开。可能被其他应用占用（通话、带声音的录屏），或者系统暂时不让用。</string>
     <string name="datasource_microphone_stream_error">麦克风的数据中途断了，读数已停止。</string>
     <string name="datasource_microphone_retry">重试</string>
-    <string name="datasource_audio_sample_rate">采样率</string>
-
-    <!-- 读数卡 -->
-    <string name="datasource_sample_rate">实测采样率</string>
-    <string name="datasource_hz">Hz</string>
-    <string name="datasource_on_change">变化时才上报</string>
-    <string name="datasource_accuracy">精度</string>
-
-    <!-- 硬件信息 -->
-    <string name="datasource_hardware">硬件信息</string>
-    <string name="datasource_info_name">型号</string>
-    <string name="datasource_info_vendor">厂商</string>
-    <string name="datasource_info_range">量程</string>
-    <string name="datasource_info_resolution">分辨率</string>
-    <string name="datasource_info_audio_source">音源</string>
 
     <!-- 用到它的工具 -->
     <string name="datasource_used_by">用到它的工具</string>
-    <string name="datasource_used_by_none">还没有工具用到它，读数只在数据层显示</string>
+    <string name="datasource_used_by_none">没有工具用到它，只在数据源里显示</string>
+    <string name="datasource_tool_todo">待做</string>
+    <string name="datasource_tool_unsupported">本机不支持</string>
+
+    <!-- 底部按钮 -->
+    <string name="datasource_record">录制</string>
+    <string name="datasource_export_csv">导出 CSV</string>
+    <string name="datasource_later_version">后续版本提供</string>
+    <!-- 旧数据源页还在用，下一次提交随旧页删除 -->
+    <string name="datasource_absent">本机没有这个数据源</string>
+    <string name="datasource_raw_chip">原始读数 · 不做解读</string>
+    <string name="datasource_axis_x">X 轴</string>
+    <string name="datasource_axis_y">Y 轴</string>
+    <string name="datasource_axis_z">Z 轴</string>
+    <string name="datasource_waveform">波形 · 最近 0.1 秒</string>
+    <string name="datasource_audio_sample_rate">采样率</string>
+    <string name="datasource_sample_rate">实测采样率</string>
+    <string name="datasource_on_change">变化时才上报</string>
+    <string name="datasource_accuracy">精度</string>
+    <string name="datasource_hardware">硬件信息</string>
 </resources>

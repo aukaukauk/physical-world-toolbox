@@ -55,15 +55,6 @@ fun hardwareFields(info: SourceInfo?): List<HardwareField> {
 
 private fun isValidPositive(v: Float) = v.isFinite() && v > 0f
 
-/**
- * 接近传感器的远近。多数手机只报两档：近时报 0（或很小的值），远时报量程最大值。
- * 读数小于量程即为「近」；量程无效时判断不了，返回 null，界面只显示数值。
- */
-fun proximityIsNear(distance: Float, maximumRange: Float?): Boolean? {
-    if (maximumRange == null || !isValidPositive(maximumRange) || !distance.isFinite()) return null
-    return distance < maximumRange
-}
-
 /** 界面要显示的一条传感器读数（已经降频）。 */
 data class SensorLiveUi(
     /** 各分量：三轴数据源是 x、y、z，单值数据源只有一个。 */
