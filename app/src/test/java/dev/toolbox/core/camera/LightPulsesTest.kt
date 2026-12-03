@@ -53,15 +53,18 @@ class LightPulsesTest {
         // 10 ms 周期，但每次开关要 25 ms：跟不上，超过容忍的边沿跳过，不连着补闪
         val edges = periodicEdges(10e6, 5e6).take(200).iterator()
         var applied = 0
+        var offs = 0
         val start = nowNanos()
         val skipped = runLightEdges(edges, nowNanos = { nowNanos() }, startNanos = start, lateToleranceNanos = 2_000_000L) { e ->
             val late = nowNanos() - (start + e.atNanos)
-            assertTrue("晚了 $late ns 还在执行", late <= 3_000_000L)
+            // 亮灯边沿晚了就跳过；灭灯边沿再晚也要执行
+            if (e.on) assertTrue("晚了 $late ns 还在亮灯", late <= 3_000_000L) else offs++
             applied++
             delay(25)
         }
         assertEquals(200, applied + skipped)
-        assertTrue(skipped > 100)
+        assertEquals(100, offs)
+        assertTrue(skipped > 50)
     }
 
     @Test

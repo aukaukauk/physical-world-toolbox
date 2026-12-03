@@ -22,8 +22,8 @@ data class LightEdge(val atNanos: Long, val on: Boolean, val index: Int = -1)
  *
  * @param nowNanos 单调时钟（`System.nanoTime` / `SystemClock.elapsedRealtimeNanos`，测试里用虚拟时间）。
  * @param startNanos 序列起点，默认是现在。
- * @param lateToleranceNanos 晚了超过这么多的边沿直接跳过（频闪仪：宁可少闪一下，也不要连着补闪）；
- *   默认不跳（摩尔斯码：不能丢字，晚了就立刻补上）。
+ * @param lateToleranceNanos 晚了超过这么多的**亮灯**边沿直接跳过（频闪仪：宁可少闪一下，也不要连着补闪）；
+ *   灭灯边沿再晚也执行，灯不会因为跳过而一直亮着。默认不跳（摩尔斯码：不能丢字，晚了就立刻补上）。
  * @param apply 执行一个边沿（开灯 / 关灯）。抛异常会结束整个序列。
  * @return 跳过了几个边沿。
  */
@@ -42,7 +42,7 @@ suspend fun runLightEdges(
         val wait = due - nowNanos()
         if (wait > 0) {
             delay((wait + NANOS_PER_MILLI - 1) / NANOS_PER_MILLI)
-        } else if (-wait > lateToleranceNanos) {
+        } else if (edge.on && -wait > lateToleranceNanos) {
             skipped++
             continue
         }

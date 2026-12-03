@@ -30,6 +30,9 @@ enum class TorchFailure {
 sealed interface TorchResult {
     data class Done(val elapsedNanos: Long) : TorchResult
     data class Failed(val reason: TorchFailure) : TorchResult
+
+    /** 开灯请求已作废：拿凭证之后有人调用过 [TorchController.off]。灯没有被点亮。 */
+    data object Revoked : TorchResult
 }
 
 /**
@@ -39,7 +42,9 @@ sealed interface TorchResult {
  * - [lit] 是系统回调报告的实际状态（不是我们以为的状态）；[available] 为 false 表示系统说现在点不了（相机被占用）。
  * - Android 13 起、设备支持多档亮度（`FLASH_INFO_STRENGTH_MAXIMUM_LEVEL` > 1）时，[maxStrengthLevel] > 1，
  *   [setOn] 可以带亮度档。
- * - [setOn] 是阻塞的系统调用（一般几毫秒），在后台线程调用。
+ * - [setOn] 是阻塞的系统调用（一般几毫秒），在后台线程调用。所有开关串行执行（同一把锁）。
+ * - **关灯不会被晚到的开灯盖掉**：开灯前先拿凭证 [claim]，开灯时带上；[off] 会让之前的凭证全部作废。
+ *   这样「后台线程正要开灯、页面这时关灯」的竞争下，最后一定是灭的。
  * - **用完一定调用 [close]**：关灯并注销回调。app 进程被杀时系统也会关灯。
  *
  * 日志标签 `TorchController`。
@@ -127,11 +132,29 @@ class TorchController(context: Context) {
         registered = true
     }
 
+    private val lock = Any()
+    private var generation = 0L
+
+    /** 开灯凭证：在决定开灯的那一刻（一般在主线程）拿，交给后台线程开灯时带上。 */
+    fun claim(): Long = synchronized(lock) { generation }
+
+    /** 关灯，并让之前拿的凭证全部作废。阻塞到灯真正关掉（一般几毫秒），主线程可以直接调。 */
+    fun off(): TorchResult = synchronized(lock) {
+        generation++
+        setOn(false)
+    }
+
     /**
      * 开或关。[level] 只在开、而且设备支持多档亮度时有用；为 null 用默认档。
+     * [claim] 给了且已作废（之后调用过 [off]）时不开灯，返回 [TorchResult.Revoked]。
      * 阻塞调用，在后台线程用。
      */
-    fun setOn(on: Boolean, level: Int? = null): TorchResult {
+    fun setOn(on: Boolean, level: Int? = null, claim: Long? = null): TorchResult = synchronized(lock) {
+        if (on && claim != null && claim != generation) return TorchResult.Revoked
+        setOnLocked(on, level)
+    }
+
+    private fun setOnLocked(on: Boolean, level: Int?): TorchResult {
         val id = cameraId ?: return TorchResult.Failed(TorchFailure.NO_FLASH)
         val m = manager ?: return TorchResult.Failed(TorchFailure.NO_FLASH)
         if (on && (closed || !CameraArbiter.torchLit(this))) return TorchResult.Failed(TorchFailure.IN_USE)
@@ -164,14 +187,16 @@ class TorchController(context: Context) {
     /** 相机会话要打开：关灯，标记被抢占。由 [CameraArbiter] 调用。 */
     internal fun preemptByCamera() {
         _preempted.value = true
-        setOn(false)
+        off()
     }
 
     /** 关灯并注销回调。之后这个对象不能再点灯。 */
     fun close() {
-        if (closed) return
-        closed = true
-        if (cameraId != null) setOn(false)
+        synchronized(lock) {
+            if (closed) return
+            closed = true
+            if (cameraId != null) off()
+        }
         CameraArbiter.torchOff(this)
         if (registered) {
             manager?.unregisterTorchCallback(callback)
