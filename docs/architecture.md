@@ -1,6 +1,6 @@
 # 框架说明（给写页面的人）
 
-v0.0.1 第 2 步搭好的非界面框架。写页面之前读这一篇。
+v0.0.1 第 2 步搭好的非界面框架，v0.0.2 补上全部传感器、滚动历史、相机权限和光与色八个入口。写页面之前读这一篇。
 
 ## 包结构
 
@@ -18,15 +18,19 @@ dev.toolbox
 │   │   └── LowPass.kt         按时间常数的一阶低通
 │   ├── catalog/             工具目录（纯数据，无界面类型）
 │   │   ├── Category.kt        七个分类 + Direction（测 / 发）
-│   │   ├── Hardware.kt        硬件枚举 + HardwareRequirement（anyOf）
-│   │   ├── DataSourceId.kt    数据层数据源：分类、单位、轴数、物理参照
+│   │   ├── Hardware.kt        硬件枚举（含后置相机、闪光灯）+ HardwareRequirement（anyOf）
+│   │   ├── DataSourceId.kt    数据层数据源：分类、单位、轴数、物理参照、pending（待做）
+│   │   ├── SourceKey.kt       数据源的键：Builtin(DataSourceId) 或 Sensor(任意一个系统传感器)
+│   │   ├── SensorTypes.kt     标准传感器类型表：中文名、单位、各轴含义、所需权限
 │   │   ├── Tool.kt            ToolId（47 个）+ Tool
-│   │   └── ToolCatalog.kt     47 条目录
+│   │   └── ToolCatalog.kt     47 条目录、分区、头部统计、「背后的数据源」「用到它的工具」
 │   ├── source/              数据源
 │   │   ├── DataSource.kt      DataSource<R> 接口、Reading、SourceInfo、shareWhileForeground
-│   │   ├── SensorSource.kt    九种 SensorManager 传感器
-│   │   ├── DataSources.kt     全部数据源的入口（按 id 取）
-│   │   ├── HardwareProbe.kt   启动时检测硬件 → HardwareInventory
+│   │   ├── SensorSource.kt    任意一个 SensorManager 传感器，带 status
+│   │   ├── SensorListing.kt   系统传感器列表 → 去重排序后的清单（纯函数）
+│   │   ├── RollingHistory.kt  按时间窗口的多轴滚动历史 + historySnapshots 操作符
+│   │   ├── DataSources.kt     全部数据源的入口（按 id 或键取，传感器用到才创建）
+│   │   ├── HardwareProbe.kt   启动时检测硬件 → HardwareInventory（含全部传感器清单）
 │   │   ├── ForegroundTracker.kt
 │   │   ├── SampleRateMeter.kt / SensorMath.kt
 │   │   ├── location/LocationSource.kt   一次性大致位置 + 持续卫星定位
@@ -35,7 +39,8 @@ dev.toolbox
 │   ├── permission/          权限：AppPermission、PermissionGate、PermissionPrompt
 │   └── nav/                 Routes、AppNavigator、ToolboxNavHost
 ├── feature/
-│   └── home/ category/ datasource/ light/ level/ compass/ sound/ sky/   每屏一个包
+│   ├── home/ category/ datasource/ light/ level/ compass/ sound/ sky/   每屏一个包
+│   └── colorpick/ colortemp/ exposure/ flicker/ magnifier/ torch/ colorgen/ strobe/   光与色（v0.0.2，先是占位页）
 └── ui/                      设计系统（主题、组件、CategoryStyle），由设计那边维护
 ```
 
@@ -49,6 +54,16 @@ dev.toolbox
 | 测光表 / 水平仪 / 指南针 | `feature/light|level|compass/**`、对应的 `strings_light|level|compass.xml` |
 | 声级计 | `feature/sound/**`、`strings_sound.xml`、`core/source/audio/MicrophoneSource.kt` |
 | 卫星天空图 | `feature/sky/**`、`strings_sky.xml`、`core/source/gnss/GnssStatusSource.kt` |
+| 色彩侦测 | `feature/colorpick/**`、`strings_colorpick.xml` |
+| 色温估算 | `feature/colortemp/**`、`strings_colortemp.xml` |
+| 曝光计算 | `feature/exposure/**`、`strings_exposure.xml` |
+| 频闪检测 | `feature/flicker/**`、`strings_flicker.xml` |
+| 放大镜 | `feature/magnifier/**`、`strings_magnifier.xml` |
+| 手电 | `feature/torch/**`、`strings_torch.xml` |
+| 颜色发生器 | `feature/colorgen/**`、`strings_colorgen.xml` |
+| 频闪仪 | `feature/strobe/**`、`strings_strobe.xml` |
+
+五个相机工具会共用一份 CameraX 封装。它放在 `core/` 里，由负责人统一加；在那之前先写在自己的包里，不要各自往 core 里加。
 
 不要改：`core/nav/ToolboxNavHost.kt`、`core/catalog/**`、`strings_catalog.xml`、`strings_permission.xml`、
 `AppContainer`、`DataSources`、清单和构建文件、别人的 `feature/` 包。确实需要改 core，先和负责人说，
@@ -66,15 +81,28 @@ dev.toolbox
 ```kotlin
 @Composable fun HomeRoute(nav: AppNavigator)
 @Composable fun CategoryRoute(category: Category, nav: AppNavigator)
+@Composable fun DataSourceRoute(key: SourceKey, nav: AppNavigator)   // feature/datasource/DataSourceKeyRoute.kt
 @Composable fun DataSourceRoute(source: DataSourceId, nav: AppNavigator)
 @Composable fun LightMeterRoute(nav: AppNavigator)   // feature/light
 @Composable fun LevelRoute(nav: AppNavigator)        // feature/level
 @Composable fun CompassRoute(nav: AppNavigator)      // feature/compass
 @Composable fun SoundLevelRoute(nav: AppNavigator)   // feature/sound
 @Composable fun SkyViewRoute(nav: AppNavigator)      // feature/sky
+@Composable fun ColorPickRoute(nav: AppNavigator)    // feature/colorpick
+@Composable fun ColorTempRoute(nav: AppNavigator)    // feature/colortemp
+@Composable fun ExposureRoute(nav: AppNavigator)     // feature/exposure
+@Composable fun FlickerRoute(nav: AppNavigator)      // feature/flicker
+@Composable fun MagnifierRoute(nav: AppNavigator)    // feature/magnifier
+@Composable fun TorchRoute(nav: AppNavigator)        // feature/torch
+@Composable fun ColorGenRoute(nav: AppNavigator)     // feature/colorgen
+@Composable fun StrobeRoute(nav: AppNavigator)       // feature/strobe
 ```
 
-`AppNavigator` 提供 `back()`、`openCategory(Category)`、`openTool(ToolId)`、`openDataSource(DataSourceId)`。
+导航图调的是 `DataSourceRoute(key, nav)`：Builtin 键转给原来的 `DataSourceRoute(source, nav)`，
+其余传感器先用一个原始读数页（名称、不可读的原因、`values[i]` 列表）。做数据源页的人可以把它换成正式版式，签名不变。
+
+`AppNavigator` 提供 `back()`、`openCategory(Category)`、`openTool(ToolId)`、`openDataSource(SourceKey)`
+（`openDataSource(DataSourceId)` 仍可用，等于 `openDataSource(SourceKey.Builtin(id))`）。
 没实现的工具 `openTool` 什么也不做。预览里用 `AppNavigator.Noop`。转场期间的重复点击已经被挡掉。
 
 ## 一屏的写法
@@ -111,14 +139,17 @@ fun LightMeterRoute(nav: AppNavigator) {
 
 ```kotlin
 interface DataSource<out R : Reading> {
-    val id: DataSourceId
+    val key: SourceKey
+    val id: DataSourceId?         // = key.builtinId；厂商私有等没有 DataSourceId 的传感器为 null
     val info: SourceInfo          // name、vendor，各实现有更多字段
     val readings: SharedFlow<R>   // 订阅即开始，replay = 1
 }
 ```
 
-- 从 `container.sources` 拿：`sensor(DataSourceId.X)`（九种传感器）、`microphone`、`gnssStatus`、`location`、
-  或 `get(id)`。**本机没有的返回 null**，页面据此显示「本机没有」，不要自己查 `SensorManager`。
+- 从 `container.sources` 拿：`sensor(DataSourceId.X)`（九种传感器和计步）、`sensor(key)`（任意传感器）、
+  `microphone`、`gnssStatus`、`location`、或 `get(id)` / `get(key)`。**本机没有的返回 null**，页面据此显示「本机没有」，
+  不要自己查 `SensorManager`。`DataSourceId.pending` 为 true 的（电池、Wi-Fi、蜂窝、蓝牙、GNSS 原始观测量、
+  厂商传感器这一条目录项）这一轮只是目录条目，`get(id)` 返回 null，也不申请它们的权限。
 - 约定：多个页面订阅同一个数据源只注册一次；没人订阅立即注销；app 不在前台时注销，回来后自动恢复。
   所以页面里不需要处理 onPause / onResume。
 - 传感器读数 `SensorReading`：`values`（原始数组拷贝）、`timestampNanos`、`accuracy`（系统报告的精度，
@@ -137,6 +168,69 @@ interface DataSource<out R : Reading> {
 - GNSS 状态：`GnssSnapshot`（`Satellite` 列表：星座、方位角、仰角、C/N0、是否参与定位）。
 - 两者都照 `SensorSource` 的写法：`callbackFlow { 打开硬件; awaitClose { 关闭 } }.shareWhileForeground(foreground, scope)`，
   退到后台即释放麦克风、注销 GNSS 回调。
+
+### 全部传感器
+
+系统列表里的每一个传感器（包括厂商私有类型）都能列出、打开、读数。目标机型上有几十个，**不会全部订阅**：
+清单只是启动时读的静态信息，`SensorSource` 在第一次 `sources.sensor(key)` 时才创建，有人收集 `readings` 时才注册。
+
+```kotlin
+// 键：已知类型的默认实例是 Builtin，其余是 Sensor（类型、名称、厂商、唤醒型、同名序号）
+sealed interface SourceKey {
+    data class Builtin(val id: DataSourceId) : SourceKey
+    data class Sensor(val type: Int, val name: String, val vendor: String, val wakeUp: Boolean, val ordinal: Int = 0) : SourceKey
+}
+
+// 清单：从 HardwareInventory 拿，已去重、已排序
+val entries: List<SensorEntry> = container.hardware.sensors
+val vendor = container.hardware.vendorSensorCount
+val onChange = container.hardware.onChangeSensorCount
+entries.forEach { e -> e.key; e.name; e.typeInfo /* 厂商私有为 null */; e.kind; e.reportingMode; e.subscribable }
+
+// 打开：键会被编码进路由（Routes.dataSource(key)），名称和厂商按 UTF-8 转十六进制，任何字符都安全
+nav.openDataSource(entry.key)
+
+// 订阅：和九种传感器一样
+val source = container.sources.sensor(entry.key) ?: return       // 键不对或本机没有
+source.readings.collect { r -> r.values /* 原始数组 */ }
+source.status.collect { s -> /* Idle / Listening / Unavailable(TRIGGER_ONLY | NEEDS_PERMISSION | REGISTER_FAILED) */ }
+```
+
+- **标准类型**（`SensorTypes`）带中文名、单位、各轴含义。只写 Android 文档里确定的含义；不确定的轴不写，界面显示 `values[i]`。
+  **厂商私有类型**（类型编号 ≥ `Sensor.TYPE_DEVICE_PRIVATE_BASE`）和不认识的编号只显示系统给的字符串类型、名称和原始数组，不猜含义。
+- **去重**（`SensorListing`，有单元测试）：
+  1. 类型、厂商相同，名称去掉 wakeup / non-wakeup 字样后相同，一个唤醒型一个不是 → 合并为一项（`hasWakeUpVariant`）。
+     订阅的代表实例：`getDefaultSensor` 返回的优先，其次非唤醒型，最后第一个。app 只在前台读，用不到唤醒。
+  2. 同类型多个实例：名称不同就各占一项。名称也完全相同的，按系统列表顺序第 n 个唤醒型配第 n 个非唤醒型，各自成项，`ordinal` 区分。
+  3. 只有已知类型的**默认实例**用 `Builtin` 键；同类型的其他实例用 `Sensor` 键，打开的是原始读数页。
+  4. 顺序：首页那几种数据源 → 其余标准类型（按编号）→ 不认识的标准编号 → 厂商私有（按字符串类型、名称）。
+- **上报方式**：
+  - 连续、变化时、特殊：正常订阅。「变化时」的传感器读数不变就没有新读数，`sampleRateHz` 为 null，界面显示上一次的值。
+  - 一次性（显著运动、手势类）：列出，`subscribable = false`，`status` 直接是 `Unavailable(TRIGGER_ONLY)`，不注册。
+  - 需要权限的（计步、心率等，见 `SensorTypeInfo.permission`）：列出，这一轮不申请；订阅时没有授权，`status` 是 `Unavailable(NEEDS_PERMISSION)`，不注册。
+  - `registerListener` 返回 false 或抛异常：`Unavailable(REGISTER_FAILED)`，不崩溃，`readings` 不发读数。
+- 共享注册、没人订阅注销、退后台注销、丢弃非有限值、实测采样率，这些约定对任意传感器都一样。
+- `HardwareInventory`：`sensors`（全部清单）、`sensorCount`、`vendorSensors`、`vendorSensorCount`、`onChangeSensorCount`、
+  `sensorEntry(key)`、`homeSources`（首页「数据源」一栏，本机有的，按设计稿顺序）。启动时日志标签 `HardwareProbe` 打印每一项和它的键。
+
+### 滚动历史
+
+数据源页和几个工具要画最近几秒的曲线，统一用 `core/source/RollingHistory.kt`：
+
+```kotlin
+class SensorChartViewModel(source: SensorSource) : ViewModel() {
+    val history: StateFlow<HistorySnapshot> = source.readings
+        .historySnapshots(axes = 3)                        // 默认窗口 10 s，最多约 30 帧/秒发一次
+        .stateInScreen(viewModelScope, HistorySnapshot.empty(3))
+}
+// 绘制阶段读：for (i in 0 until s.size) { x = s.xFraction(i); y = s.valueAt(i, axis) }，纵轴范围 s.range()
+```
+
+- 放在 core/source、在 ViewModel 里持有：缓冲区不随重组丢失；只有页面在收集时才记录，离开页面就停（和数据源同一套规则）；
+  几个页面不必各写一份裁剪逻辑。
+- `RollingHistory(axes, windowNanos, capacity)` 是每轴一个定长环形缓冲，按读数自带的时间戳裁剪，窗口起点之前多留一个点，曲线能画到左边缘。
+  `snapshot()` 返回不可变的 `HistorySnapshot`（`timeAt`、`valueAt`、`magnitudeAt`、`xFraction`、`range`），可以跨线程交给界面。
+- `historySnapshots` 节流但保证最后一条会发出；先发一个空快照。非有限值在数据源层已经丢掉了。
 
 ### 加一个新的数据源
 
@@ -160,7 +254,12 @@ if (!gate.state.isReady) PermissionPrompt(gate, rationale = stringResource(R.str
 - 动作：`gate.performNextAction()`，或分别 `request()`、`openAppSettings()`、`openLocationSettings()`。
 - 状态在进入页面、申请返回、回到前台、定位开关变化时自动重查。
 - ViewModel 要等 `isReady` 才订阅需要权限的数据源（见上面的 `setActive`）。权限闸门在页面里，不在 ViewModel 里。
-- 只有 `MICROPHONE`、`LOCATION_APPROXIMATE`、`LOCATION_PRECISE` 在清单里声明了，可以真正申请。
+- 只有 `MICROPHONE`、`LOCATION_APPROXIMATE`、`LOCATION_PRECISE`、`CAMERA` 在清单里声明了，可以真正申请。
+- 相机：`rememberPermissionGate(AppPermission.CAMERA)`，用途说明没有更具体的说法时用
+  `stringResource(AppPermission.CAMERA.defaultRationale!!)`。「仅本次允许」被系统收回后（系统会结束进程），
+  回到页面闸门按申请记录重查，状态是 `Denied`（还能再弹），不会误判为永久拒绝。
+  手电筒（`CameraManager.setTorchMode`）不需要相机权限。清单里相机、闪光灯都是 `required="false"`，
+  没有相机的机器也能安装，对应工具在分类页标「本机不支持」。
 - 闸门创建时就是真实状态，已授权的页面不会先闪一下「允许」。
 - 「永久拒绝」的判断（`PermissionLogic.looksLikeDialogShown` 判断这次对话框有没有弹出来）：
   - 申请后 350 ms 内就返回，算没弹；
@@ -183,7 +282,8 @@ if (!gate.state.isReady) PermissionPrompt(gate, rationale = stringResource(R.str
 ## 加一个工具
 
 1. `ToolId` 加一个值；`ToolCatalog.all` 里在对应分类的位置加一条：名称、说明、分类、方向、权限、数据源、硬件要求。
-2. `strings_catalog.xml` 加 `tool_<名字>` 和 `tool_<名字>_blurb`。
+2. `strings_catalog.xml` 加 `tool_<名字>`、`tool_<名字>_blurb`，需要的话加 `_tag`；在 `ToolCatalog` 的分区表、
+   `usedBy`（「用到它的工具」）和 `sourcesBehind`（分类页「背后的数据源」）里补上。
 3. 做页面：`Routes` 加路由、`Routes.tool()` 加映射、`ToolboxNavHost` 加一行、`implemented = true`。
 4. 每类工具数由 `ToolCatalogTest` 锁住，数量变了要同步改测试。
 
@@ -193,8 +293,19 @@ if (!gate.state.isReady) PermissionPrompt(gate, rationale = stringResource(R.str
 
 `HardwareProbe` 启动时查一遍（只查系统声明，不打开硬件），结果是 `HardwareInventory`：
 
-- `inventory.dataLayer`：本机有的数据层数据源（首页「数据源」一栏）。
+- `inventory.dataLayer`：本机有的数据层数据源（v0.0.1 的数据源列表）；`inventory.homeSources`：新设计首页「数据源」一栏。
+- `inventory.sensors` 等：全部传感器清单，见上面「全部传感器」。
 - `inventory.supports(tool)`：工具的硬件要求是否满足（分类页的「本机不支持」）。
+- 相机：`Hardware.BACK_CAMERA`（`FEATURE_CAMERA`，后置）、`Hardware.FLASH`（`FEATURE_CAMERA_FLASH`）。只查系统声明，不打开相机。
+
+## 目录（对应新设计）
+
+- `ToolCatalog.sections(category)`：分类页的分区（标题、说明、计数文案、工具），`showsSectionCounts` 表示分区标题旁是否带数量。
+- `ToolCatalog.header(category).format { id, args -> resources.getString(id, *args) }`（`resources` 取自
+  `LocalContext.current.resources`）：头部统计，例如「9 个工具 · 6 个测量，3 个发出」。
+- `ToolCatalog.sourcesBehind(category)`：分类页底部「背后的数据源」；`ToolCatalog.usingSource(id)`：数据源页「用到它的工具」。
+- `Tool.tag`（卡片上的小标签）、`Tool.cardTitle`（卡片上的名称，水平仪的卡片名和页面标题不同）。
+- `ToolCatalog.columns(category)` 仍保留，给还没换新版式的分类页用。
 - `HardwareInventory.EVERYTHING` 给预览用。
 
 ## 和设计系统的接口
@@ -205,7 +316,8 @@ if (!gate.state.isReady) PermissionPrompt(gate, rationale = stringResource(R.str
 
 ## 测试与验证
 
-- `.\gradlew.bat testDebugUnitTest`：目录数量、采样率、共享 / 前台规则、权限推断、路由、
+- `.\gradlew.bat testDebugUnitTest`：目录数量和分区、采样率、共享 / 前台规则、权限推断、路由和键的编码、
+  传感器清单去重排序、滚动历史、
   `core/measure` 的姿态和角度、各屏的纯计算（EV、对数刻度、电平和 FFT、卫星落点……）。
 - 模拟器：`adb emu sensor set light 1234`、`emu sensor set acceleration 0:9.8:0`、
   `emu sensor set magnetic-field 20:30:-40`、`emu geo fix <经度> <纬度>`。
