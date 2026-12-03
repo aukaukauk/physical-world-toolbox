@@ -45,12 +45,27 @@ class ToolboxColors internal constructor(
     val dimReading: Color,
     /** 压暗模式下的提示文字。黑底上 6.5:1。 */
     val dimHint: Color,
+    /** 多轴曲线的 X 分量（橙红实线）。白上 5.2:1。只画线和图例色条。 */
+    val seriesX: Color,
+    /** 多轴曲线的 Y 分量（蓝色实线）。白上 4.9:1。 */
+    val seriesY: Color,
+    /** 多轴曲线的 Z 分量（灰色点线，靠线型和 X / Y 区分，不只靠颜色）。白上 4.8:1。 */
+    val seriesZ: Color,
+    /** 参照刻度条上「正常范围」那一段，叠在 track 上。只用于图形（和 track 1.6:1，旁边有数字标注）。 */
+    val referenceBand: Color,
+    /** 相机取景框没有画面时的深灰底。 */
+    val viewfinder: Color,
+    /** 取景框上的小字（「相机画面」）。viewfinder 上 4.6:1。 */
+    val onViewfinder: Color,
+    /** 深色卡片上的进度条底轨（track 的深色版本）。只用于图形。 */
+    val trackOnInk: Color,
 )
 
 /**
  * 一个分类的颜色：[container] 是色块本身，[onContainerSecondary] 是原型在这个色块上用的次要文字色（同色相的深色）。
  * 色块上的主文字和图形一律用 [ToolboxColors.ink]（对比度见各分类的注释）。
- * 在深色底上（说明卡）分类色直接当强调色用，七个分类色在 ink 上都 ≥ 7.6:1。
+ * 在深色底上（说明卡、分类页带实时读数的深色工具卡）分类色直接当强调色用，七个分类色在 ink 上都 ≥ 7.7:1。
+ * 分类色上不要放白字（最高只有 2.3:1）。
  */
 @Immutable
 data class CategoryColor(
@@ -67,17 +82,17 @@ data class CategoryColor(
  */
 @Immutable
 class CategoryColors internal constructor(
-    /** 光与色。ink 12.3:1，次要文字 8.8:1。 */
+    /** 光与色。ink 12.4:1，次要文字 8.8:1。 */
     val light: CategoryColor,
-    /** 声音。ink 7.7:1，次要文字 6.4:1。 */
+    /** 声音。ink 7.8:1，次要文字 6.5:1。 */
     val sound: CategoryColor,
-    /** 运动与振动。ink 8.5:1，次要文字 7.4:1。 */
+    /** 运动与振动。ink 8.6:1，次要文字 7.4:1。 */
     val motion: CategoryColor,
     /** 尺寸与角度。ink 11.2:1，次要文字 7.9:1。 */
     val size: CategoryColor,
     /** 位置与导航。ink 9.5:1，次要文字 7.3:1。 */
     val position: CategoryColor,
-    /** 无线信号。ink 9.4:1，次要文字 7.7:1。 */
+    /** 无线信号。ink 9.5:1，次要文字 7.8:1。 */
     val wireless: CategoryColor,
     /** 设备本体。ink 12.0:1，次要文字 9.9:1。 */
     val device: CategoryColor,
@@ -105,14 +120,25 @@ internal val DefaultColors = ToolboxColors(
     dimBackground = Color(0xFF000000),
     dimReading = Color(0xFFC9A227),
     dimHint = Color(0xFF8A8F98),
+    seriesX = Color(0xFFC2410C),
+    seriesY = Color(0xFF1D6FD6),
+    seriesZ = Color(0xFF6B7280),
+    referenceBand = Color(0xFFAEB9C6),
+    viewfinder = Color(0xFF262B33),
+    onViewfinder = Color(0xFF8A93A0),
+    trackOnInk = Color(0xFF3A424E),
 )
 
+/*
+ * v2 设计稿把七个分类色的彩度降了一档（约 80%），明度不变；同色相的次要文字色没有变。
+ * 旧值：光与色 #FFD23F、声音 #FF8A65、运动 #B9A7FF、尺寸 #7EE0B8、位置 #7CC4FF、无线 #FF9ECF、设备 #CBD5E1。
+ */
 internal val DefaultCategoryColors = CategoryColors(
-    light = CategoryColor(Color(0xFFFFD23F), Color(0xFF3D3206)),
-    sound = CategoryColor(Color(0xFFFF8A65), Color(0xFF47190B)),
-    motion = CategoryColor(Color(0xFFB9A7FF), Color(0xFF251A57)),
-    size = CategoryColor(Color(0xFF7EE0B8), Color(0xFF0D3B28)),
-    position = CategoryColor(Color(0xFF7CC4FF), Color(0xFF0B2F4D)),
-    wireless = CategoryColor(Color(0xFFFF9ECF), Color(0xFF4D0F30)),
-    device = CategoryColor(Color(0xFFCBD5E1), Color(0xFF1F2937)),
+    light = CategoryColor(Color(0xFFF7D46C), Color(0xFF3D3206)),
+    sound = CategoryColor(Color(0xFFF19376), Color(0xFF47190B)),
+    motion = CategoryColor(Color(0xFFB8ABF1), Color(0xFF251A57)),
+    size = CategoryColor(Color(0xFF91DCBB), Color(0xFF0D3B28)),
+    position = CategoryColor(Color(0xFF8BC3F2), Color(0xFF0B2F4D)),
+    wireless = CategoryColor(Color(0xFFF4A6CC), Color(0xFF4D0F30)),
+    device = CategoryColor(Color(0xFFCDD5DE), Color(0xFF1F2937)),
 )
