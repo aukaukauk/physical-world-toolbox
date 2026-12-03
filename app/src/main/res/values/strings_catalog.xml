@@ -3,19 +3,12 @@
 <resources>
     <!-- 分类 -->
     <string name="category_light_color">光与色</string>
-    <string name="category_light_color_question">这里多亮、是什么颜色</string>
     <string name="category_sound">声音</string>
-    <string name="category_sound_question">多吵、什么频率</string>
     <string name="category_motion">运动与振动</string>
-    <string name="category_motion_question">在怎么动、抖得多快</string>
     <string name="category_size_angle">尺寸与角度</string>
-    <string name="category_size_angle_question">多长、多远、多斜</string>
     <string name="category_position">位置与导航</string>
-    <string name="category_position_question">我在哪、朝哪、多高</string>
     <string name="category_wireless">无线信号</string>
-    <string name="category_wireless_question">这里信号怎么样、周围有什么设备</string>
     <string name="category_device">设备本体</string>
-    <string name="category_device_question">手机自身的状态和外接硬件</string>
 
     <!-- 方向 -->
     <string name="direction_measure">测量</string>

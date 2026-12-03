@@ -145,31 +145,10 @@ class ToolCatalogTest {
     }
 
     @Test
-    fun `emit tools only in categories with an emit column`() {
-        ToolCatalog.all.filter { Direction.EMIT in it.directions }.forEach {
-            assertTrue("${it.id} 在 ${it.category}", it.category.hasEmitColumn)
-        }
-        Category.entries.filter { it.hasEmitColumn }.forEach { category ->
-            assertTrue(ToolCatalog.inCategory(category).any { Direction.EMIT in it.directions })
-        }
-    }
-
-    @Test
-    fun `NFC measures and emits, sits in the measure column`() {
+    fun `NFC measures and emits, every other tool has one direction`() {
         val nfc = ToolCatalog[ToolId.NFC]
         assertEquals(setOf(Direction.MEASURE, Direction.EMIT), nfc.directions)
-        assertEquals(Direction.MEASURE, nfc.primaryDirection)
         assertTrue(ToolCatalog.all.filter { it.id != ToolId.NFC }.all { it.directions.size == 1 })
-    }
-
-    @Test
-    fun `columns cover every tool once, measure first`() {
-        Category.entries.forEach { category ->
-            val columns = ToolCatalog.columns(category)
-            assertEquals(ToolCatalog.inCategory(category), columns.flatMap { it.second })
-            assertEquals(Direction.MEASURE, columns.first().first)
-            if (!category.hasEmitColumn) assertEquals(1, columns.size)
-        }
     }
 
     @Test
