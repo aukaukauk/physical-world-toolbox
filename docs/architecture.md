@@ -368,7 +368,10 @@ source.status.collect { s -> /* Idle / Listening / Unavailable(TRIGGER_ONLY | NE
 - **上报方式**：
   - 连续、变化时、特殊：正常订阅。「变化时」的传感器读数不变就没有新读数，`sampleRateHz` 为 null，界面显示上一次的值。
   - 一次性（显著运动、手势类）：列出，`subscribable = false`，`status` 直接是 `Unavailable(TRIGGER_ONLY)`，不注册。
-  - 需要权限的（计步、心率等，见 `SensorTypeInfo.permission`）：列出，这一轮不申请；订阅时没有授权，`status` 是 `Unavailable(NEEDS_PERMISSION)`，不注册。
+  - 需要权限的（计步、心率等，见 `SensorTypeInfo.permission`）：列出；数据源层不申请权限，订阅时没有授权，`status` 是
+    `Unavailable(NEEDS_PERMISSION)`，不注册。计步器、步伐检测要的「身体活动」由页面用权限闸门申请（计步页和它们的数据源页），
+    拿到之前一次也不订阅：没有权限时订阅过一次，数据源就停在「需要权限」，同一采样间隔的订阅还在的话授权后也不会重新注册。
+    心率这类身体传感器权限这一版不申请，数据源页只说明。
   - `registerListener` 返回 false 或抛异常：`Unavailable(REGISTER_FAILED)`，不崩溃，`readings` 不发读数。
 - 共享注册、没人订阅注销、退后台注销、丢弃非有限值、实测采样率，这些约定对任意传感器都一样。
 - `HardwareInventory`：`sensors`（全部清单）、`sensorCount`、`vendorSensors`、`vendorSensorCount`、`onChangeSensorCount`、
