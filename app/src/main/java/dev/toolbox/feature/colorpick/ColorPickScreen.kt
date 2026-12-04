@@ -2,6 +2,7 @@ package dev.toolbox.feature.colorpick
 
 import android.content.ClipData
 import android.content.ClipboardManager
+import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -257,7 +258,11 @@ fun ColorPickScreen(
                 caption = stringResource(R.string.colorpick_luminance_caption),
             )
         }
-        ControlCard(title = stringResource(R.string.colorpick_history)) {
+        // 记下一个颜色、多出一行时卡片高度平滑过渡（「减少动态效果」时直接变）
+        ControlCard(
+            title = stringResource(R.string.colorpick_history),
+            modifier = Modifier.animateContentSize(ToolboxTheme.motion.layoutChange()),
+        ) {
             if (state.history.isEmpty()) {
                 Text(stringResource(R.string.colorpick_history_empty), style = typography.note, color = colors.inkSecondary)
             } else {

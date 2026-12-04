@@ -17,7 +17,6 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.toolbox.R
 import dev.toolbox.core.appViewModel
 import dev.toolbox.core.catalog.Category
@@ -40,12 +39,14 @@ import dev.toolbox.ui.components.ToolActionRow
 import dev.toolbox.ui.components.ToolScaffold
 import dev.toolbox.ui.theme.ToolboxDimens
 import dev.toolbox.ui.theme.ToolboxTheme
+import dev.toolbox.ui.theme.collectAsStateWhenSettled
 
 /** 曝光计算入口。签名固定，导航图直接调用。 */
 @Composable
 fun ExposureRoute(nav: AppNavigator) {
     val vm = appViewModel { ExposureViewModel(it.sources) }
-    val state by vm.state.collectAsStateWithLifecycle()
+    // 转场走完再订阅：光线传感器不在页面展开的中途注册，快门读数也不在转场里逐帧重组页面（转场期间是「—」）
+    val state by vm.state.collectAsStateWhenSettled()
     ExposureScreen(
         state = state,
         onBack = nav::back,

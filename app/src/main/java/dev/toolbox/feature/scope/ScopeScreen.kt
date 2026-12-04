@@ -1,10 +1,14 @@
 package dev.toolbox.feature.scope
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -24,12 +28,14 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import dev.toolbox.R
 import dev.toolbox.core.appViewModel
@@ -141,15 +147,30 @@ fun ScopeScreen(
         },
     ) {
         val failure = state.failure
-        when {
-            !permission.isReady && !frozen -> PermissionPrompt(
-                state = permission,
-                rationale = stringResource(R.string.scope_rationale),
-                onAction = onPermissionAction,
-                containerColor = category.container,
-            )
-            failure != null -> MicFailurePanel(failure, onRetry)
-            else -> ScopePanel(state)
+        val motion = ToolboxTheme.motion
+        val slot = when {
+            !permission.isReady && !frozen -> PanelSlot.Permission(permission)
+            failure != null -> PanelSlot.Failure(failure)
+            else -> PanelSlot.Reading
+        }
+        // 权限提示、出错面板、波形区之间按种类换（淡出淡入、高度过渡）；波形和读数变化不触发过渡
+        AnimatedContent(
+            targetState = slot,
+            modifier = Modifier.fillMaxWidth(),
+            transitionSpec = { motion.contentSwap() },
+            contentKey = { it::class },
+            label = "scope-panel",
+        ) { shown ->
+            when (shown) {
+                is PanelSlot.Permission -> PermissionPrompt(
+                    state = shown.permission,
+                    rationale = stringResource(R.string.scope_rationale),
+                    onAction = onPermissionAction,
+                    containerColor = category.container,
+                )
+                is PanelSlot.Failure -> MicFailurePanel(shown.failure, onRetry)
+                PanelSlot.Reading -> ScopePanel(state)
+            }
         }
         val m = state.measurements
         val missing = stringResource(R.string.value_missing)
@@ -231,31 +252,71 @@ private fun ScopePanel(state: ScopeUiState) {
             scale = state.scale,
             modifier = Modifier.semantics { contentDescription = description },
         )
-        Row(Modifier.fillMaxWidth().clearAndSetSemantics { }, horizontalArrangement = Arrangement.SpaceBetween) {
-            val axis = typography.numericAxis.copy(fontWeight = FontWeight.Bold)
-            Text(stringResource(R.string.scope_axis_start), style = axis, color = category.onContainerSecondary)
-            Text(
-                text = if (trace != null) {
-                    stringResource(R.string.scope_axis_scale, ScopeMath.formatScale(state.scale))
-                } else {
-                    stringResource(R.string.scope_axis_scale_auto)
-                },
-                style = typography.labelSmall,
-                color = category.onContainerSecondary,
-            )
-            Text(
-                stringResource(R.string.scope_axis_end, timebase.millisPerDivision * ScopeMath.DIVISIONS_X),
-                style = axis,
-                color = category.onContainerSecondary,
-            )
-        }
         val hint = when {
             state.frozen && trace == null -> R.string.scope_frozen_too_short
             trace == null && state.noSignal -> R.string.scope_no_signal_hint
             else -> null
         }
-        if (hint != null) {
-            Text(text = stringResource(hint), style = typography.label, color = category.onContainerSecondary)
+        // 说明（冻结时太短、数字静音；都不是会来回跨的门限）连同上面的间距一起展开、收起
+        FollowedBy(
+            value = hint,
+            gap = PanelGap,
+            above = {
+                Row(Modifier.fillMaxWidth().clearAndSetSemantics { }, horizontalArrangement = Arrangement.SpaceBetween) {
+                    val axis = remember(typography) { typography.numericAxis.copy(fontWeight = FontWeight.Bold) }
+                    Text(stringResource(R.string.scope_axis_start), style = axis, color = category.onContainerSecondary)
+                    Text(
+                        text = if (trace != null) {
+                            stringResource(R.string.scope_axis_scale, ScopeMath.formatScale(state.scale))
+                        } else {
+                            stringResource(R.string.scope_axis_scale_auto)
+                        },
+                        style = typography.labelSmall,
+                        color = category.onContainerSecondary,
+                    )
+                    Text(
+                        stringResource(R.string.scope_axis_end, timebase.millisPerDivision * ScopeMath.DIVISIONS_X),
+                        style = axis,
+                        color = category.onContainerSecondary,
+                    )
+                }
+            },
+        ) {
+            Text(text = stringResource(it), style = typography.label, color = category.onContainerSecondary)
+        }
+    }
+}
+
+/** 主读数区的位置上放什么。 */
+private sealed interface PanelSlot {
+    data class Permission(val permission: PermissionUiState) : PanelSlot
+    data class Failure(val failure: MicFailure) : PanelSlot
+    data object Reading : PanelSlot
+}
+
+/** 读数区里各块之间的间距。 */
+private val PanelGap = 12.dp
+
+/**
+ * [above] 下面跟一块可有可无的内容（[value] 为 null 时没有）：出现、消失时连同间距 [gap] 一起展开、收起，
+ * 外层列的固定间距不会跳。收起的过程中画的是最后一次的值。「减少动态效果」时直接出现、消失。
+ */
+@Composable
+private fun <T : Any> FollowedBy(value: T?, gap: Dp, above: @Composable () -> Unit, below: @Composable (T) -> Unit) {
+    val motion = ToolboxTheme.motion
+    val last = remember { arrayOfNulls<Any>(1) }
+    if (value != null) last[0] = value
+    Column(Modifier.fillMaxWidth()) {
+        above()
+        AnimatedVisibility(visible = value != null, enter = motion.expandEnter(), exit = motion.collapseExit()) {
+            @Suppress("UNCHECKED_CAST")
+            val shown = last[0] as T?
+            if (shown != null) {
+                Column(Modifier.fillMaxWidth()) {
+                    Spacer(Modifier.height(gap))
+                    below(shown)
+                }
+            }
         }
     }
 }
@@ -270,6 +331,9 @@ private fun ScopePanel(state: ScopeUiState) {
 private fun Waveform(trace: ScopeTrace?, scale: Float, modifier: Modifier = Modifier) {
     val colors = ToolboxTheme.colors
     val path = remember { Path() }
+    // 波形的线型每帧都一样，按像素宽记住，不在绘制里每帧新建
+    val lineWidth = with(LocalDensity.current) { 3.dp.toPx() }
+    val line = remember(lineWidth) { Stroke(width = lineWidth, cap = StrokeCap.Round, join = StrokeJoin.Round) }
     Canvas(
         modifier
             .fillMaxWidth()
@@ -304,12 +368,15 @@ private fun Waveform(trace: ScopeTrace?, scale: Float, modifier: Modifier = Modi
                 lastY = hi
                 continue
             }
-            val (first, second) = if (abs(lo - lastY) <= abs(hi - lastY)) lo to hi else hi to lo
+            // 不用 Pair（每个点都会装箱两个 Float）
+            val loFirst = abs(lo - lastY) <= abs(hi - lastY)
+            val first = if (loFirst) lo else hi
+            val second = if (loFirst) hi else lo
             path.lineTo(x, first)
             if (second != first) path.lineTo(x, second)
             lastY = second
         }
-        drawPath(path, colors.ink, style = Stroke(width = 3.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
+        drawPath(path, colors.ink, style = line)
     }
 }
 

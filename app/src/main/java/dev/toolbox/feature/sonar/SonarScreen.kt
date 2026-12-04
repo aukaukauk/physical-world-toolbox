@@ -1,7 +1,10 @@
 package dev.toolbox.feature.sonar
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -27,8 +30,8 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.toolbox.R
 import dev.toolbox.core.appViewModel
 import dev.toolbox.core.audio.AudioPageEffects
@@ -62,17 +65,22 @@ import dev.toolbox.ui.components.StatusChip
 import dev.toolbox.ui.components.StepperRow
 import dev.toolbox.ui.components.ToolActionRow
 import dev.toolbox.ui.components.ToolScaffold
+import dev.toolbox.ui.haptics.QuietHaptics
 import dev.toolbox.ui.theme.ToolboxDimens
 import dev.toolbox.ui.theme.ToolboxTheme
+import dev.toolbox.ui.theme.collectAsStateWhenSettled
 
 /** 声呐测距入口。签名固定，导航图直接调用。 */
 @Composable
 fun SonarRoute(nav: AppNavigator) {
     val context = LocalContext.current.applicationContext
     val vm = appViewModel { SonarViewModel(context, it.sources.microphone) }
-    val state by vm.state.collectAsStateWithLifecycle()
+    // 转场走完再订阅（输出路由的监听也在这时才注册）；转场期间是初始状态，读数「—」
+    val state by vm.state.collectAsStateWhenSettled()
     val gate = rememberPermissionGate(AppPermission.MICROPHONE)
     AudioPageEffects(playing = state.measuring, onStop = vm::stop)
+    // 测量时靠麦克风听回声：马达那一下可能被当成回波，测量期间整个界面不出触感
+    QuietHaptics(active = state.measuring, reason = "sonar-measuring")
     // 测量中权限被收回：停
     LaunchedEffect(gate.state.isReady) { if (!gate.state.isReady) vm.stop() }
     SonarScreen(
@@ -103,6 +111,7 @@ fun SonarScreen(
     var showInfo by rememberSaveable { mutableStateOf(false) }
     val category = Category.SIZE_ANGLE.color
     val colors = ToolboxTheme.colors
+    val motion = ToolboxTheme.motion
     val missing = stringResource(R.string.value_missing)
     val ready = permission.isReady
     ToolScaffold(
@@ -152,15 +161,29 @@ fun SonarScreen(
         },
     ) {
         val failure = state.measure.failure
-        when {
-            !ready -> PermissionPrompt(
-                state = permission,
-                rationale = stringResource(R.string.sonar_rationale),
-                onAction = onPermissionAction,
-                containerColor = category.container,
-            )
-            failure != null -> FailurePanel(failure, onRetry)
-            else -> SonarPanel(state, missing)
+        val slot = when {
+            !ready -> PanelSlot.Permission(permission)
+            failure != null -> PanelSlot.Failure(failure)
+            else -> PanelSlot.Reading
+        }
+        // 权限提示、出错面板、读数区之间换的时候淡出淡入、高度平滑过渡；只按种类换，读数变化不触发
+        AnimatedContent(
+            targetState = slot,
+            modifier = Modifier.fillMaxWidth(),
+            transitionSpec = { motion.contentSwap() },
+            contentKey = { it::class },
+            label = "sonar-panel",
+        ) { s ->
+            when (s) {
+                is PanelSlot.Permission -> PermissionPrompt(
+                    state = s.permission,
+                    rationale = stringResource(R.string.sonar_rationale),
+                    onAction = onPermissionAction,
+                    containerColor = category.container,
+                )
+                is PanelSlot.Failure -> FailurePanel(s.failure, onRetry)
+                PanelSlot.Reading -> SonarPanel(state, missing)
+            }
         }
         ReadingCardRow {
             ReadingCard(
@@ -176,21 +199,27 @@ fun SonarScreen(
                 size = ReadingCardSize.Small,
             )
         }
-        ControlCard {
-            StepperRow(
-                value = SonarMath.formatTemp(state.tempC),
-                caption = stringResource(R.string.sonar_temp_caption),
-                onDecrement = { onStepTemp(false) },
-                onIncrement = { onStepTemp(true) },
-                canDecrement = state.canColder,
-                canIncrement = state.canWarmer,
-                decrementContentDescription = stringResource(R.string.sonar_colder),
-                incrementContentDescription = stringResource(R.string.sonar_warmer),
-            )
-        }
-        if (state.externalOutput) {
+        // 插上耳机、连上蓝牙时出现的提醒：连同间距一起展开、收起
+        FollowedBy(
+            value = state.route.takeIf { state.externalOutput },
+            gap = ToolboxDimens.SectionGapCompact,
+            above = {
+                ControlCard {
+                    StepperRow(
+                        value = SonarMath.formatTemp(state.tempC),
+                        caption = stringResource(R.string.sonar_temp_caption),
+                        onDecrement = { onStepTemp(false) },
+                        onIncrement = { onStepTemp(true) },
+                        canDecrement = state.canColder,
+                        canIncrement = state.canWarmer,
+                        decrementContentDescription = stringResource(R.string.sonar_colder),
+                        incrementContentDescription = stringResource(R.string.sonar_warmer),
+                    )
+                }
+            },
+        ) { route ->
             NoteBar(
-                text = stringResource(R.string.sonar_warn_external, stringResource(state.route.label)),
+                text = stringResource(R.string.sonar_warn_external, stringResource(route.label)),
                 label = stringResource(R.string.ui_note_caution),
                 tone = NoteTone.Caution,
             )
@@ -221,7 +250,7 @@ private fun SonarPanel(state: SonarUiState, missing: String) {
             SonarStatus.NO_ECHO -> R.string.sonar_status_no_echo
         },
     )
-    InstrumentPanel(containerColor = category.container, verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    InstrumentPanel(containerColor = category.container, verticalArrangement = Arrangement.spacedBy(PanelGap)) {
         Row(
             Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -242,11 +271,17 @@ private fun SonarPanel(state: SonarUiState, missing: String) {
             color = category.onContainerSecondary,
         )
         EchoPlot(state.measure.trace)
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            listOf(R.string.sonar_axis_emit, R.string.sonar_axis_mid, R.string.sonar_axis_end)
-                .forEach { NumericText(stringResource(it), style = typography.numericAxis, color = category.onContainerSecondary) }
-        }
-        state.measure.stopReason?.message?.let {
+        // 拔耳机、被抢走音频焦点时的说明：连同间距一起展开、收起
+        FollowedBy(
+            value = state.measure.stopReason?.message,
+            gap = PanelGap,
+            above = {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                    listOf(R.string.sonar_axis_emit, R.string.sonar_axis_mid, R.string.sonar_axis_end)
+                        .forEach { NumericText(stringResource(it), style = typography.numericAxis, color = category.onContainerSecondary) }
+                }
+            },
+        ) {
             Text(stringResource(it), style = typography.bodyStrong, color = colors.ink)
         }
     }
@@ -286,6 +321,40 @@ private fun EchoPlot(trace: EchoTrace?) {
             if (i == 0) path.moveTo(x, y) else path.lineTo(x, y)
         }
         drawPath(path, ink, style = Stroke(width = stroke, join = StrokeJoin.Round, cap = StrokeCap.Round))
+    }
+}
+
+/** 主读数区的位置上放什么：权限提示、出错面板、读数区。按种类过渡（[AnimatedContent] 的 contentKey）。 */
+private sealed interface PanelSlot {
+    data class Permission(val permission: PermissionUiState) : PanelSlot
+    data class Failure(val failure: MicFailure) : PanelSlot
+    data object Reading : PanelSlot
+}
+
+/** 主读数区里各行的间距。 */
+private val PanelGap = 12.dp
+
+/**
+ * [above] 下面跟一块可有可无的内容（[value] 为 null 时没有）：出现、消失时连同上面的间距 [gap] 一起展开、收起，
+ * 外层列的固定间距不会在动画开始或结束时跳一下。收起的过程中画的是最后一次的值。「减少动态效果」时直接出现、消失。
+ */
+@Composable
+private fun <T : Any> FollowedBy(value: T?, gap: Dp, above: @Composable () -> Unit, below: @Composable (T) -> Unit) {
+    val motion = ToolboxTheme.motion
+    val last = remember { arrayOfNulls<Any>(1) }
+    if (value != null) last[0] = value
+    Column(Modifier.fillMaxWidth()) {
+        above()
+        AnimatedVisibility(visible = value != null, enter = motion.expandEnter(), exit = motion.collapseExit()) {
+            @Suppress("UNCHECKED_CAST")
+            val shown = last[0] as T?
+            if (shown != null) {
+                Column(Modifier.fillMaxWidth()) {
+                    Spacer(Modifier.height(gap))
+                    below(shown)
+                }
+            }
+        }
     }
 }
 

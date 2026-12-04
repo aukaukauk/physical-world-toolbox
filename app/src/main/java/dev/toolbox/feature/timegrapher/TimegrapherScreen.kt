@@ -27,17 +27,17 @@ import dev.toolbox.core.catalog.Category
 import dev.toolbox.core.catalog.DataSourceId
 import dev.toolbox.core.nav.AppNavigator
 import dev.toolbox.core.permission.AppPermission
-import dev.toolbox.core.permission.PermissionPrompt
 import dev.toolbox.core.permission.PermissionStatus
 import dev.toolbox.core.permission.PermissionUiState
 import dev.toolbox.core.permission.rememberPermissionGate
 import dev.toolbox.core.source.audio.MicFailure
-import dev.toolbox.feature.actimer.MicFailurePanel
-import dev.toolbox.feature.actimer.NoSignalNote
-import dev.toolbox.feature.actimer.PanelNote
+import dev.toolbox.feature.actimer.MicPanelSwitch
+import dev.toolbox.feature.actimer.PanelNoteText
 import dev.toolbox.feature.actimer.StopWhenHidden
+import dev.toolbox.feature.actimer.SwappingPanelNote
 import dev.toolbox.feature.actimer.formatFixed
 import dev.toolbox.feature.actimer.formatSigned
+import dev.toolbox.feature.actimer.noSignalNoteText
 import dev.toolbox.ui.color
 import dev.toolbox.ui.components.ControlCard
 import dev.toolbox.ui.components.HeroReading
@@ -56,6 +56,7 @@ import dev.toolbox.ui.components.StatusChip
 import dev.toolbox.ui.components.StepperRow
 import dev.toolbox.ui.components.ToolActionRow
 import dev.toolbox.ui.components.ToolScaffold
+import dev.toolbox.ui.haptics.QuietHaptics
 import dev.toolbox.ui.theme.ToolboxDimens
 import dev.toolbox.ui.theme.ToolboxTheme
 import dev.toolbox.ui.theme.collectAsStateWhenSettled
@@ -71,6 +72,8 @@ fun TimegrapherRoute(nav: AppNavigator) {
     val gate = rememberPermissionGate(AppPermission.MICROPHONE)
     LaunchedEffect(gate.state.isReady) { vm.setPermitted(gate.state.isReady) }
     StopWhenHidden(state.listening, vm::stop)
+    // 测量时贴着表听嘀嗒：马达那一下会混进拾音，测量期间整个界面不出触感
+    QuietHaptics(active = state.listening, reason = "timegrapher-listening")
     TimegrapherScreen(
         state = state,
         permission = gate.state,
@@ -143,17 +146,14 @@ fun TimegrapherScreen(
             )
         },
     ) {
-        val failure = state.failure
-        when {
-            !permission.isReady -> PermissionPrompt(
-                state = permission,
-                rationale = stringResource(R.string.timegrapher_rationale),
-                onAction = onPermissionAction,
-                containerColor = category.container,
-            )
-            failure != null -> MicFailurePanel(failure, onRetry)
-            else -> WatchPanel(state)
-        }
+        MicPanelSwitch(
+            permission = permission,
+            failure = state.failure,
+            rationale = stringResource(R.string.timegrapher_rationale),
+            onPermissionAction = onPermissionAction,
+            onRetry = onRetry,
+            label = "timegrapher-panel",
+        ) { WatchPanel(state) }
         ReadingCardRow {
             ReadingCard(
                 stringResource(R.string.timegrapher_rate),
@@ -229,14 +229,23 @@ private fun WatchPanel(state: TimegrapherUiState) {
     }
 }
 
+/**
+ * 主读数区下方的一段说明。换一种说明时淡出淡入、高度平滑过渡；同一种里的数字（已听到几声、质量）直接更新，不触发过渡。
+ * 数字静音这一条要静音持续一会儿才出现，不会来回开合。
+ */
 @Composable
 private fun PanelStatus(state: TimegrapherUiState) {
     val snapshot = state.snapshot
     val analysis = state.analysis
-    when {
-        state.listening && snapshot?.noSignal == true -> NoSignalNote()
-        state.interrupted -> PanelNote(stringResource(R.string.timegrapher_interrupted), stringResource(R.string.timegrapher_interrupted_hint))
-        analysis != null -> PanelNote(
+    val note = when {
+        state.listening && snapshot?.noSignal == true -> noSignalNoteText()
+        state.interrupted -> PanelNoteText(
+            R.string.timegrapher_interrupted,
+            stringResource(R.string.timegrapher_interrupted),
+            stringResource(R.string.timegrapher_interrupted_hint),
+        )
+        analysis != null -> PanelNoteText(
+            key = R.string.timegrapher_quality,
             title = stringResource(
                 R.string.timegrapher_quality,
                 analysis.beats,
@@ -245,16 +254,24 @@ private fun PanelStatus(state: TimegrapherUiState) {
             ),
             detail = if (analysis.amplitudeDegrees == null) stringResource(R.string.timegrapher_no_amplitude) else null,
         )
-        !state.listening -> PanelNote(stringResource(R.string.timegrapher_hint_idle))
-        snapshot == null -> PanelNote(stringResource(R.string.timegrapher_hint_starting))
-        snapshot.beatsHeard < FEW_BEATS && snapshot.listeningSeconds >= QUIET_AFTER_SECONDS ->
-            PanelNote(stringResource(R.string.timegrapher_hint_quiet), stringResource(R.string.timegrapher_hint_quiet_detail))
-        state.nominalBph != null && snapshot.listeningSeconds >= NO_LOCK_AFTER_SECONDS -> PanelNote(
+        !state.listening -> PanelNoteText(R.string.timegrapher_hint_idle, stringResource(R.string.timegrapher_hint_idle))
+        snapshot == null -> PanelNoteText(R.string.timegrapher_hint_starting, stringResource(R.string.timegrapher_hint_starting))
+        snapshot.beatsHeard < FEW_BEATS && snapshot.listeningSeconds >= QUIET_AFTER_SECONDS -> PanelNoteText(
+            R.string.timegrapher_hint_quiet,
+            stringResource(R.string.timegrapher_hint_quiet),
+            stringResource(R.string.timegrapher_hint_quiet_detail),
+        )
+        state.nominalBph != null && snapshot.listeningSeconds >= NO_LOCK_AFTER_SECONDS -> PanelNoteText(
+            R.string.timegrapher_hint_no_lock,
             stringResource(R.string.timegrapher_hint_no_lock, state.nominalBph ?: 0),
             stringResource(R.string.timegrapher_hint_no_lock_detail),
         )
-        else -> PanelNote(stringResource(R.string.timegrapher_hint_collecting, snapshot.beatsHeard))
+        else -> PanelNoteText(
+            R.string.timegrapher_hint_collecting,
+            stringResource(R.string.timegrapher_hint_collecting, snapshot.beatsHeard),
+        )
     }
+    SwappingPanelNote(note, label = "timegrapher-note")
 }
 
 private const val FEW_BEATS = 6

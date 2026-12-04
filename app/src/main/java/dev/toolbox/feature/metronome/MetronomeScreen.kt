@@ -1,8 +1,11 @@
 package dev.toolbox.feature.metronome
 
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.size
@@ -24,6 +27,7 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.toolbox.R
@@ -59,7 +63,7 @@ fun MetronomeRoute(nav: AppNavigator) {
     val state by vm.state.collectAsStateWithLifecycle()
     AudioPageEffects(playing = state.running, onStop = vm::stop)
 
-    // 指示灯：每帧按此刻放出来的帧号查是第几拍，变了才更新
+    // 指示灯：每帧按此刻放出来的帧号查是第几拍，变了才更新。只在指示灯那一排里读，整页不跟着每拍重组
     var beat by remember { mutableStateOf<BeatIndicator?>(null) }
     LaunchedEffect(vm, state.running) {
         beat = null
@@ -74,7 +78,7 @@ fun MetronomeRoute(nav: AppNavigator) {
 
     MetronomeScreen(
         state = state,
-        beat = beat,
+        beat = { beat },
         onBack = nav::back,
         onToggle = vm::toggle,
         onStep = vm::step,
@@ -84,11 +88,14 @@ fun MetronomeRoute(nav: AppNavigator) {
     )
 }
 
-/** 节拍器页面（无状态）。[beat] 是指示灯此刻亮第几拍；没在跑时为 null。 */
+/**
+ * 节拍器页面（无状态）。[beat] 读出指示灯此刻亮第几拍；没在跑时为 null。
+ * 传读取函数：每拍只有指示灯那一排重组，页面其余部分不跟着重组。
+ */
 @Composable
 fun MetronomeScreen(
     state: MetronomeUiState,
-    beat: BeatIndicator?,
+    beat: () -> BeatIndicator?,
     onBack: () -> Unit,
     onToggle: () -> Unit,
     onStep: (up: Boolean) -> Unit,
@@ -157,9 +164,12 @@ fun MetronomeScreen(
                 decrementContentDescription = stringResource(R.string.metronome_slower),
                 incrementContentDescription = stringResource(R.string.metronome_faster),
             )
-            // 拍号刚换、新的一小节还没开始时，指示灯按正在放的那一拍的拍号画
-            BeatDots(meter = beat?.meter ?: settings.meter, current = beat?.beatInBar ?: -1)
-            state.stopReason?.message?.let {
+            // 停下的原因（耳机拔出等）连同上面的间距一起展开、收起；指示灯本身是功能，不加过渡
+            FollowedBy(
+                value = state.stopReason?.message,
+                gap = PanelGap,
+                above = { BeatDots(beat = beat, meter = settings.meter) },
+            ) {
                 Text(stringResource(it), style = typography.bodyStrong, color = colors.ink)
             }
         }
@@ -192,9 +202,43 @@ fun MetronomeScreen(
     }
 }
 
+/** 主读数区里各块之间的间距。 */
+private val PanelGap = 12.dp
+
 /**
- * 每小节一排圆点：重拍大、次重拍中、轻拍小；正在放的那一拍是白的。只在拍子变了时重组。读屏跳过。
+ * [above] 下面跟一块可有可无的内容（[value] 为 null 时没有）：出现、消失时连同间距 [gap] 一起展开、收起，
+ * 外层列的固定间距不会跳。收起的过程中画的是最后一次的值。「减少动态效果」时直接出现、消失。
  */
+@Composable
+private fun <T : Any> FollowedBy(value: T?, gap: Dp, above: @Composable () -> Unit, below: @Composable (T) -> Unit) {
+    val motion = ToolboxTheme.motion
+    val last = remember { arrayOfNulls<Any>(1) }
+    if (value != null) last[0] = value
+    Column(Modifier.fillMaxWidth()) {
+        above()
+        AnimatedVisibility(visible = value != null, enter = motion.expandEnter(), exit = motion.collapseExit()) {
+            @Suppress("UNCHECKED_CAST")
+            val shown = last[0] as T?
+            if (shown != null) {
+                Column(Modifier.fillMaxWidth()) {
+                    Spacer(Modifier.height(gap))
+                    below(shown)
+                }
+            }
+        }
+    }
+}
+
+/**
+ * 每小节一排圆点：重拍大、次重拍中、轻拍小；正在放的那一拍是白的。只在拍子变了时重组（[beat] 在这里读）。读屏跳过。
+ * 拍号刚换、新的一小节还没开始时，按正在放的那一拍的拍号画；没在跑时按设置的拍号 [meter]。
+ */
+@Composable
+private fun BeatDots(beat: () -> BeatIndicator?, meter: Meter) {
+    val now = beat()
+    BeatDots(meter = now?.meter ?: meter, current = now?.beatInBar ?: -1)
+}
+
 @Composable
 private fun BeatDots(meter: Meter, current: Int) {
     val colors = ToolboxTheme.colors
@@ -228,7 +272,7 @@ private fun BeatDots(meter: Meter, current: Int) {
 @Composable
 private fun MetronomePreview(state: MetronomeUiState, beat: BeatIndicator? = null) {
     ToolboxTheme(reducedMotion = true) {
-        MetronomeScreen(state, beat, {}, {}, {}, {}, {}, {})
+        MetronomeScreen(state, { beat }, {}, {}, {}, {}, {}, {})
     }
 }
 

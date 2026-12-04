@@ -4,8 +4,10 @@ import android.content.ActivityNotFoundException
 import android.content.Intent
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -30,8 +32,8 @@ import androidx.compose.ui.res.stringArrayResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.toolbox.R
 import dev.toolbox.core.appViewModel
 import dev.toolbox.core.audio.AudioLevel
@@ -59,6 +61,7 @@ import dev.toolbox.ui.components.ToolScaffold
 import dev.toolbox.ui.haptics.ToggleHaptic
 import dev.toolbox.ui.theme.ToolboxDimens
 import dev.toolbox.ui.theme.ToolboxTheme
+import dev.toolbox.ui.theme.collectAsStateWhenSettled
 
 /** 扫频此刻放到哪：频率文字和落在第几根柱子。只在变了的时候换，页面跟着少重组。 */
 data class SweepNow(val text: String, val bar: Int)
@@ -68,10 +71,12 @@ data class SweepNow(val text: String, val bar: Int)
 fun NoiseGenRoute(nav: AppNavigator) {
     val context = LocalContext.current.applicationContext
     val vm = appViewModel { NoiseGenViewModel(context) }
-    val state by vm.state.collectAsStateWithLifecycle()
+    // 转场走完再订阅：输出路由的监听不在页面展开的中途注册（转场中画初始状态，布局和之后一样）
+    val state by vm.state.collectAsStateWhenSettled()
     AudioPageEffects(playing = state.playing, onStop = vm::stop)
 
-    // 扫频的当前频率：每帧按扬声器此刻放到的帧号算一次，变了才更新
+    // 扫频的当前频率：每帧按扬声器此刻放到的帧号算一次，变了才更新。
+    // 只在右上角那行文字和柱状图的绘制里读，整页不跟着每帧重组
     var sweepNow by remember { mutableStateOf<SweepNow?>(null) }
     LaunchedEffect(vm, state.playing, state.kind) {
         sweepNow = null
@@ -104,7 +109,7 @@ fun NoiseGenRoute(nav: AppNavigator) {
 
     NoiseGenScreen(
         state = state,
-        sweepNow = sweepNow,
+        sweepNow = { sweepNow },
         onBack = nav::back,
         onToggle = vm::toggle,
         onExport = vm::onExport,
@@ -127,11 +132,16 @@ fun NoiseGenRoute(nav: AppNavigator) {
 
 private const val WAV_MIME = "audio/wav"
 
-/** 噪声 / 扫频页面（无状态）。 */
+/**
+ * 噪声 / 扫频页面（无状态）。
+ *
+ * @param sweepNow 扫频此刻的位置（不在扫频时为 null）。扫频时每帧都可能变，所以传读取函数：
+ * 只有右上角的频率文字重组、柱状图重画，页面其余部分不跟着重组。
+ */
 @Composable
 fun NoiseGenScreen(
     state: NoiseGenUiState,
-    sweepNow: SweepNow?,
+    sweepNow: () -> SweepNow?,
     onBack: () -> Unit,
     onToggle: () -> Unit,
     onExport: () -> Unit,
@@ -209,27 +219,37 @@ fun NoiseGenScreen(
             ) {
                 StatusChip(descriptions[state.kind.ordinal])
                 Spacer(Modifier.weight(1f))
-                if (sweepNow != null) {
-                    NumericText(sweepNow.text, style = typography.numericLabel, color = category.onContainerSecondary)
-                }
+                SweepReadout(sweepNow)
             }
-            SpectrumBars(kind = state.kind, highlight = sweepNow?.bar ?: -1)
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                listOf(R.string.noisegen_axis_20, R.string.noisegen_axis_200, R.string.noisegen_axis_2k, R.string.noisegen_axis_20k)
-                    .forEach { NumericText(stringResource(it), style = typography.numericAxis, color = category.onContainerSecondary) }
-            }
-            state.stopReason?.message?.let {
+            SpectrumBars(kind = state.kind, highlight = { sweepNow()?.bar ?: -1 })
+            // 停下的原因（耳机拔出等）连同上面的间距一起展开、收起
+            FollowedBy(
+                value = state.stopReason?.message,
+                gap = PanelGap,
+                above = {
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                        listOf(R.string.noisegen_axis_20, R.string.noisegen_axis_200, R.string.noisegen_axis_2k, R.string.noisegen_axis_20k)
+                            .forEach { NumericText(stringResource(it), style = typography.numericAxis, color = category.onContainerSecondary) }
+                    }
+                },
+            ) {
                 Text(stringResource(it), style = typography.bodyStrong, color = colors.ink)
             }
         }
-        ControlCard(title = stringResource(R.string.noisegen_kind_title)) {
-            OptionGroup(
-                labels = kinds.toList(),
-                selectedIndex = state.kind.ordinal,
-                onSelect = { onSelectKind(NoiseKind.entries[it]) },
-            )
-        }
-        if (state.kind == NoiseKind.SWEEP) {
+        // 选了扫频才有扫频卡片：连同上面的间距一起展开、收起
+        FollowedBy(
+            value = Unit.takeIf { state.kind == NoiseKind.SWEEP },
+            gap = ToolboxDimens.SectionGapCompact,
+            above = {
+                ControlCard(title = stringResource(R.string.noisegen_kind_title)) {
+                    OptionGroup(
+                        labels = kinds.toList(),
+                        selectedIndex = state.kind.ordinal,
+                        onSelect = { onSelectKind(NoiseKind.entries[it]) },
+                    )
+                }
+            },
+        ) {
             ControlCard(title = stringResource(R.string.noisegen_sweep_title)) {
                 OptionGroup(
                     labels = modes.toList(),
@@ -261,8 +281,12 @@ fun NoiseGenScreen(
             )
         }
         ExportNote(state, modes, onShareExport, onSaveExport)
-        NoteBar(text = stringResource(R.string.noisegen_usage), label = stringResource(R.string.ui_note_usage))
-        if (state.loud) {
+        // 电平调到很响时的提醒（用户改的电平决定，不是跟着读数抖的门限）：连同上面的间距一起展开、收起
+        FollowedBy(
+            value = Unit.takeIf { state.loud },
+            gap = ToolboxDimens.SectionGapCompact,
+            above = { NoteBar(text = stringResource(R.string.noisegen_usage), label = stringResource(R.string.ui_note_usage)) },
+        ) {
             NoteBar(text = stringResource(R.string.noisegen_warn_loud), label = stringResource(R.string.ui_note_caution))
         }
         NoteBar(
@@ -278,7 +302,41 @@ fun NoiseGenScreen(
  * 装饰图形，读屏跳过（类型的说明在左上角的标签里）。
  */
 @Composable
-private fun SpectrumBars(kind: NoiseKind, highlight: Int) {
+private fun SweepReadout(sweepNow: () -> SweepNow?) {
+    val now = sweepNow() ?: return
+    NumericText(now.text, style = ToolboxTheme.typography.numericLabel, color = Category.SOUND.color.onContainerSecondary)
+}
+
+/** 主读数区里各块之间的间距。 */
+private val PanelGap = 12.dp
+
+/**
+ * [above] 下面跟一块可有可无的内容（[value] 为 null 时没有）：出现、消失时连同间距 [gap] 一起展开、收起，
+ * 外层列的固定间距不会跳。收起的过程中画的是最后一次的值。「减少动态效果」时直接出现、消失。
+ */
+@Composable
+private fun <T : Any> FollowedBy(value: T?, gap: Dp, above: @Composable () -> Unit, below: @Composable (T) -> Unit) {
+    val motion = ToolboxTheme.motion
+    val last = remember { arrayOfNulls<Any>(1) }
+    if (value != null) last[0] = value
+    Column(Modifier.fillMaxWidth()) {
+        above()
+        AnimatedVisibility(visible = value != null, enter = motion.expandEnter(), exit = motion.collapseExit()) {
+            @Suppress("UNCHECKED_CAST")
+            val shown = last[0] as T?
+            if (shown != null) {
+                Column(Modifier.fillMaxWidth()) {
+                    Spacer(Modifier.height(gap))
+                    below(shown)
+                }
+            }
+        }
+    }
+}
+
+/** @param highlight 扫频时高亮的柱子（读取函数，在绘制阶段读：扫频每帧换柱子只重画，不重组）。 */
+@Composable
+private fun SpectrumBars(kind: NoiseKind, highlight: () -> Int) {
     val ink = ToolboxTheme.colors.ink
     val off = ToolboxTheme.colors.meterOff
     val heights = remember(kind) { NoiseMath.barHeights(kind) }
@@ -295,6 +353,7 @@ private fun SpectrumBars(kind: NoiseKind, highlight: Int) {
         val top = CornerRadius(3.dp.toPx())
         val bottom = CornerRadius(2.dp.toPx())
         val minH = 4.dp.toPx()
+        val highlight = highlight()
         for (i in 0 until n) {
             val fraction = when {
                 kind != NoiseKind.SWEEP -> heights[i]
@@ -378,7 +437,7 @@ private fun keepTogether(value: String): String = value.replace(' ', '\u00A0')
 @Composable
 private fun NoisePreview(state: NoiseGenUiState, sweepNow: SweepNow? = null) {
     ToolboxTheme(reducedMotion = true) {
-        NoiseGenScreen(state, sweepNow, {}, {}, {}, {}, {}, {}, {})
+        NoiseGenScreen(state, { sweepNow }, {}, {}, {}, {}, {}, {}, {})
     }
 }
 

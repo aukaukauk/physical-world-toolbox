@@ -1,12 +1,15 @@
 package dev.toolbox.feature.torch
 
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.text.BasicTextField
@@ -21,6 +24,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -39,6 +43,7 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
@@ -195,12 +200,18 @@ fun TorchScreen(
                 style = typography.readingPanel,
                 modifier = Modifier.semantics(mergeDescendants = true) { contentDescription = description },
             )
-            Text(
-                text = panelLine(state),
-                style = typography.bodyStrong,
-                color = category.onContainerSecondary,
-            )
-            state.failure?.let { f ->
+            // 开灯失败的原因（相机被占用等）连同上面的间距一起展开、收起
+            FollowedBy(
+                value = state.failure,
+                gap = PanelGap,
+                above = {
+                    Text(
+                        text = panelLine(state),
+                        style = typography.bodyStrong,
+                        color = category.onContainerSecondary,
+                    )
+                },
+            ) { f ->
                 Text(
                     stringResource(
                         when (f) {
@@ -214,19 +225,31 @@ fun TorchScreen(
                 )
             }
         }
-        ControlCard(title = stringResource(R.string.torch_mode_title)) {
-            OptionGroup(
-                labels = modeNames.toList(),
-                selectedIndex = state.mode.ordinal,
-                onSelect = { onSelectMode(TorchMode.entries[it]) },
-            )
-        }
-        if (state.mode == TorchMode.MORSE) {
-            ControlCard(title = stringResource(R.string.torch_morse_title)) {
-                MorseField(text = state.morseText, onText = onMorseText)
-            }
-        }
-        if (state.mode != TorchMode.STEADY) {
+        // 换模式时摩尔斯码输入卡、速度卡连同上面的间距一起展开、收起；外层列的固定间距不跳
+        val gap = ToolboxDimens.SectionGapCompact
+        FollowedBy(
+            value = Unit.takeIf { state.mode != TorchMode.STEADY },
+            gap = gap,
+            above = {
+                FollowedBy(
+                    value = Unit.takeIf { state.mode == TorchMode.MORSE },
+                    gap = gap,
+                    above = {
+                        ControlCard(title = stringResource(R.string.torch_mode_title)) {
+                            OptionGroup(
+                                labels = modeNames.toList(),
+                                selectedIndex = state.mode.ordinal,
+                                onSelect = { onSelectMode(TorchMode.entries[it]) },
+                            )
+                        }
+                    },
+                ) {
+                    ControlCard(title = stringResource(R.string.torch_morse_title)) {
+                        MorseField(text = state.morseText, onText = onMorseText)
+                    }
+                }
+            },
+        ) {
             ControlCard(title = stringResource(R.string.torch_speed_caption)) {
                 OptionGroup(
                     labels = stringArrayResource(R.array.torch_speeds).toList(),
@@ -265,6 +288,33 @@ private fun panelLine(state: TorchUiState): String = when (state.mode) {
             symbols.none { !it.isSpace } -> stringResource(R.string.torch_morse_empty)
             sending != null -> stringResource(R.string.torch_sending_line, Morse.display(sending.code), state.sendingIndex + 1, symbols.size)
             else -> stringResource(R.string.torch_ready_line)
+        }
+    }
+}
+
+/** 主读数区里各块之间的间距。 */
+private val PanelGap = 12.dp
+
+/**
+ * [above] 下面跟一块可有可无的内容（[value] 为 null 时没有）：出现、消失时连同间距 [gap] 一起展开、收起，
+ * 外层列的固定间距不会跳。收起的过程中画的是最后一次的值。「减少动态效果」时直接出现、消失。
+ */
+@Composable
+private fun <T : Any> FollowedBy(value: T?, gap: Dp, above: @Composable () -> Unit, below: @Composable (T) -> Unit) {
+    val motion = ToolboxTheme.motion
+    val last = remember { arrayOfNulls<Any>(1) }
+    if (value != null) last[0] = value
+    Column(Modifier.fillMaxWidth()) {
+        above()
+        AnimatedVisibility(visible = value != null, enter = motion.expandEnter(), exit = motion.collapseExit()) {
+            @Suppress("UNCHECKED_CAST")
+            val shown = last[0] as T?
+            if (shown != null) {
+                Column(Modifier.fillMaxWidth()) {
+                    Spacer(Modifier.height(gap))
+                    below(shown)
+                }
+            }
         }
     }
 }

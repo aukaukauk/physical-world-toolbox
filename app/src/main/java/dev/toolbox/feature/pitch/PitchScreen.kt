@@ -1,8 +1,11 @@
 package dev.toolbox.feature.pitch
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Animatable
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
@@ -25,12 +28,14 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import dev.toolbox.R
 import dev.toolbox.core.appViewModel
@@ -142,15 +147,30 @@ fun PitchScreen(
         },
     ) {
         val failure = state.failure
-        when {
-            !permission.isReady && !locked -> PermissionPrompt(
-                state = permission,
-                rationale = stringResource(R.string.pitch_rationale),
-                onAction = onPermissionAction,
-                containerColor = category.container,
-            )
-            failure != null -> MicFailurePanel(failure, onRetry)
-            else -> PitchPanel(state.reading, state.status, state.referenceHz)
+        val motion = ToolboxTheme.motion
+        val slot = when {
+            !permission.isReady && !locked -> PanelSlot.Permission(permission)
+            failure != null -> PanelSlot.Failure(failure)
+            else -> PanelSlot.Reading
+        }
+        // 权限提示、出错面板、读数区之间按种类换（淡出淡入、高度过渡）；读数变化不触发过渡
+        AnimatedContent(
+            targetState = slot,
+            modifier = Modifier.fillMaxWidth(),
+            transitionSpec = { motion.contentSwap() },
+            contentKey = { it::class },
+            label = "pitch-panel",
+        ) { shown ->
+            when (shown) {
+                is PanelSlot.Permission -> PermissionPrompt(
+                    state = shown.permission,
+                    rationale = stringResource(R.string.pitch_rationale),
+                    onAction = onPermissionAction,
+                    containerColor = category.container,
+                )
+                is PanelSlot.Failure -> MicFailurePanel(shown.failure, onRetry)
+                PanelSlot.Reading -> PitchPanel(state.reading, state.status, state.referenceHz)
+            }
         }
         val reading = state.reading
         val missing = stringResource(R.string.value_missing)
@@ -249,18 +269,59 @@ private fun PitchPanel(reading: PitchReading?, status: PitchStatus, referenceHz:
             )
         }
         CentsBar(reading?.cents)
-        Row(Modifier.fillMaxWidth().clearAndSetSemantics { }, horizontalArrangement = Arrangement.SpaceBetween) {
-            val axis = typography.numericAxis.copy(fontWeight = FontWeight.Bold)
-            Text(stringResource(R.string.pitch_cents_axis_low), style = axis, color = category.onContainerSecondary)
-            Text(stringResource(R.string.pitch_cents_axis_label), style = typography.labelSmall, color = category.onContainerSecondary)
-            Text(stringResource(R.string.pitch_cents_axis_high), style = axis, color = category.onContainerSecondary)
-        }
-        if (reading == null && status == PitchStatus.NO_SIGNAL) {
+        // 「没有信号」的说明（数字静音，进入有延时、退出立刻，不会来回闪）连同上面的间距一起展开、收起
+        val noSignal = (reading == null && status == PitchStatus.NO_SIGNAL).takeIf { it }
+        FollowedBy(
+            value = noSignal,
+            gap = PanelGap,
+            above = {
+                Row(Modifier.fillMaxWidth().clearAndSetSemantics { }, horizontalArrangement = Arrangement.SpaceBetween) {
+                    val axis = remember(typography) { typography.numericAxis.copy(fontWeight = FontWeight.Bold) }
+                    Text(stringResource(R.string.pitch_cents_axis_low), style = axis, color = category.onContainerSecondary)
+                    Text(stringResource(R.string.pitch_cents_axis_label), style = typography.labelSmall, color = category.onContainerSecondary)
+                    Text(stringResource(R.string.pitch_cents_axis_high), style = axis, color = category.onContainerSecondary)
+                }
+            },
+        ) {
             Text(
                 text = stringResource(R.string.pitch_no_signal_hint),
                 style = typography.label,
                 color = category.onContainerSecondary,
             )
+        }
+    }
+}
+
+/** 主读数区的位置上放什么。 */
+private sealed interface PanelSlot {
+    data class Permission(val permission: PermissionUiState) : PanelSlot
+    data class Failure(val failure: MicFailure) : PanelSlot
+    data object Reading : PanelSlot
+}
+
+/** 读数区里各块之间的间距。 */
+private val PanelGap = 12.dp
+
+/**
+ * [above] 下面跟一块可有可无的内容（[value] 为 null 时没有）：出现、消失时连同间距 [gap] 一起展开、收起，
+ * 外层列的固定间距不会跳。收起的过程中画的是最后一次的值。「减少动态效果」时直接出现、消失。
+ */
+@Composable
+private fun <T : Any> FollowedBy(value: T?, gap: Dp, above: @Composable () -> Unit, below: @Composable (T) -> Unit) {
+    val motion = ToolboxTheme.motion
+    val last = remember { arrayOfNulls<Any>(1) }
+    if (value != null) last[0] = value
+    Column(Modifier.fillMaxWidth()) {
+        above()
+        AnimatedVisibility(visible = value != null, enter = motion.expandEnter(), exit = motion.collapseExit()) {
+            @Suppress("UNCHECKED_CAST")
+            val shown = last[0] as T?
+            if (shown != null) {
+                Column(Modifier.fillMaxWidth()) {
+                    Spacer(Modifier.height(gap))
+                    below(shown)
+                }
+            }
         }
     }
 }
@@ -283,6 +344,9 @@ private fun CentsBar(cents: Double?) {
         }
     }
     val visible = cents != null
+    // 圆点的描边每帧都一样，按像素宽记住，不在绘制里每帧新建
+    val borderPx = with(LocalDensity.current) { 4.dp.toPx() }
+    val ring = remember(borderPx) { Stroke(borderPx) }
     Canvas(
         Modifier
             .fillMaxWidth()
@@ -309,9 +373,8 @@ private fun CentsBar(cents: Double?) {
             // 圆点的圆心在两端各留半个圆点，贴边时也是完整的
             val x = inset + position.value * (size.width - 2f * inset)
             val center = Offset(x, size.height / 2f)
-            val border = 4.dp.toPx()
             drawCircle(colors.card, radius = dot / 2f, center = center)
-            drawCircle(colors.ink, radius = dot / 2f - border / 2f, center = center, style = Stroke(border))
+            drawCircle(colors.ink, radius = dot / 2f - ring.width / 2f, center = center, style = ring)
         }
     }
 }

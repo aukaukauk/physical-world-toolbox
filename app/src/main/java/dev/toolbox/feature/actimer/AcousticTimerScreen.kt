@@ -1,5 +1,6 @@
 package dev.toolbox.feature.actimer
 
+import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -37,7 +38,6 @@ import dev.toolbox.core.appViewModel
 import dev.toolbox.core.catalog.Category
 import dev.toolbox.core.nav.AppNavigator
 import dev.toolbox.core.permission.AppPermission
-import dev.toolbox.core.permission.PermissionPrompt
 import dev.toolbox.core.permission.PermissionStatus
 import dev.toolbox.core.permission.PermissionUiState
 import dev.toolbox.core.permission.rememberPermissionGate
@@ -56,6 +56,7 @@ import dev.toolbox.ui.components.StatusChip
 import dev.toolbox.ui.components.StepperRow
 import dev.toolbox.ui.components.ToolActionRow
 import dev.toolbox.ui.components.ToolScaffold
+import dev.toolbox.ui.haptics.QuietHaptics
 import dev.toolbox.ui.theme.ToolboxDimens
 import dev.toolbox.ui.theme.ToolboxTheme
 import dev.toolbox.ui.theme.collectAsStateWhenSettled
@@ -68,6 +69,8 @@ fun AcousticTimerRoute(nav: AppNavigator) {
     val gate = rememberPermissionGate(AppPermission.MICROPHONE)
     LaunchedEffect(gate.state.isReady) { vm.setPermitted(gate.state.isReady) }
     StopWhenHidden(state.listening, vm::stop)
+    // 监听时在等一声拍手：马达那一下可能被当成一声，监听期间整个界面不出触感
+    QuietHaptics(active = state.listening, reason = "actimer-listening")
     AcousticTimerScreen(
         state = state,
         permission = gate.state,
@@ -163,17 +166,14 @@ fun AcousticTimerScreen(
             )
         },
     ) {
-        val failure = state.failure
-        when {
-            !permission.isReady -> PermissionPrompt(
-                state = permission,
-                rationale = stringResource(R.string.actimer_rationale),
-                onAction = onPermissionAction,
-                containerColor = category.container,
-            )
-            failure != null -> MicFailurePanel(failure, onRetry)
-            else -> TimerPanel(state)
-        }
+        MicPanelSwitch(
+            permission = permission,
+            failure = state.failure,
+            rationale = stringResource(R.string.actimer_rationale),
+            onPermissionAction = onPermissionAction,
+            onRetry = onRetry,
+            label = "actimer-panel",
+        ) { TimerPanel(state) }
         ThresholdCard(
             thresholdDb = state.thresholdDb,
             levelDb = state.levelAboveAmbientDb,
@@ -208,14 +208,22 @@ private fun TimerPanel(state: AcousticTimerUiState) {
             style = ToolboxTheme.typography.readingPanel,
             modifier = Modifier.semantics(mergeDescendants = true) { contentDescription = description },
         )
-        when {
-            state.listening && snapshot?.noSignal == true -> NoSignalNote()
-            state.notice == TimerNotice.INTERRUPTED ->
-                PanelNote(stringResource(R.string.actimer_notice_interrupted), stringResource(R.string.actimer_notice_interrupted_hint))
-            state.notice == TimerNotice.TIMEOUT ->
-                PanelNote(stringResource(R.string.actimer_notice_timeout), stringResource(R.string.actimer_hint_waiting))
-            else -> PanelNote(stringResource(hintFor(state, snapshot?.phase)))
+        // 换一种说明时淡出淡入、高度平滑过渡（数字静音这一条要静音持续一会儿才出现，不会在阈值附近来回开合）
+        val note = when {
+            state.listening && snapshot?.noSignal == true -> noSignalNoteText()
+            state.notice == TimerNotice.INTERRUPTED -> PanelNoteText(
+                TimerNotice.INTERRUPTED,
+                stringResource(R.string.actimer_notice_interrupted),
+                stringResource(R.string.actimer_notice_interrupted_hint),
+            )
+            state.notice == TimerNotice.TIMEOUT -> PanelNoteText(
+                TimerNotice.TIMEOUT,
+                stringResource(R.string.actimer_notice_timeout),
+                stringResource(R.string.actimer_hint_waiting),
+            )
+            else -> hintFor(state, snapshot?.phase).let { PanelNoteText(it, stringResource(it)) }
         }
+        SwappingPanelNote(note, label = "actimer-note")
     }
 }
 
@@ -289,7 +297,11 @@ private const val METER_RANGE_DB = 50f
 private fun HistoryCard(history: List<TimerRecord>) {
     val colors = ToolboxTheme.colors
     val typography = ToolboxTheme.typography
-    ControlCard(title = stringResource(R.string.actimer_history)) {
+    // 多一条记录、清空时卡片高度平滑过渡（最多 6 行，只动卡片的高度，不做逐行动画）
+    ControlCard(
+        title = stringResource(R.string.actimer_history),
+        modifier = Modifier.animateContentSize(ToolboxTheme.motion.layoutChange()),
+    ) {
         if (history.isEmpty()) {
             Text(stringResource(R.string.actimer_history_empty), style = typography.note, color = colors.inkSecondary)
             return@ControlCard
