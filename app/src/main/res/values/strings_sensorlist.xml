@@ -1,0 +1,78 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- 全传感器列表 -->
+    <string name="sensorlist_show_info">查看说明卡</string>
+    <string name="sensorlist_info_title">说明卡</string>
+    <string name="sensorlist_close_info">关闭说明卡</string>
+
+    <string name="sensorlist_this_phone">这台手机</string>
+    <string name="sensorlist_summary">其中 %1$d 个是厂商私有 · %2$d 个只在变化时上报</string>
+    <string name="sensorlist_merged">系统列表里共 %1$d 个：同一个传感器的唤醒和非唤醒两个版本合成了一项。</string>
+    <string name="sensorlist_count_description">共 %1$d 个传感器</string>
+
+    <string name="sensorlist_search_hint">搜名称、厂商、类型</string>
+    <string name="sensorlist_search_description">搜索传感器</string>
+    <string name="sensorlist_search_clear">清除</string>
+
+    <string name="sensorlist_arrange_title">分组与排序</string>
+    <string name="sensorlist_group_label">分组</string>
+    <string name="sensorlist_group_kind">来历</string>
+    <string name="sensorlist_group_vendor">厂商</string>
+    <string name="sensorlist_group_reporting">上报方式</string>
+    <string name="sensorlist_group_none">不分组</string>
+    <string name="sensorlist_sort_label">排序</string>
+    <string name="sensorlist_sort_default">默认</string>
+    <string name="sensorlist_sort_name">名称</string>
+    <string name="sensorlist_sort_rate">采样率</string>
+    <string name="sensorlist_sort_power">功耗</string>
+
+    <string name="sensorlist_list_title">全部传感器</string>
+    <string name="sensorlist_list_hint">点开看原始读数</string>
+    <string name="sensorlist_matches">找到 %1$d 个</string>
+    <string name="sensorlist_details_show">展开参数</string>
+    <string name="sensorlist_details_hide">收起参数</string>
+    <string name="sensorlist_group_header">%1$s · %2$d</string>
+    <string name="sensorlist_group_all">全部</string>
+    <string name="sensorlist_vendor_blank">没填厂商</string>
+
+    <string name="sensorlist_subtitle">%1$s · %2$s</string>
+    <string name="sensorlist_rate_max">最高 %1$s Hz</string>
+    <string name="sensorlist_tag_wakeup">唤醒型</string>
+    <string name="sensorlist_tag_has_wakeup">另有唤醒版</string>
+    <string name="sensorlist_tag_dynamic">外接</string>
+
+    <string name="sensorlist_detail_version">版本</string>
+    <string name="sensorlist_detail_range">量程</string>
+    <string name="sensorlist_detail_resolution">分辨率</string>
+    <string name="sensorlist_detail_power">功耗</string>
+    <string name="sensorlist_detail_power_value">%1$s mA</string>
+    <string name="sensorlist_detail_delay">采样间隔</string>
+    <string name="sensorlist_detail_delay_range">%1$s – %2$s µs</string>
+    <string name="sensorlist_detail_delay_min">最快 %1$s µs</string>
+    <string name="sensorlist_detail_delay_none">没有固定间隔</string>
+    <string name="sensorlist_detail_fifo">FIFO</string>
+    <string name="sensorlist_detail_fifo_value">预留 %1$d · 最多 %2$d 条</string>
+    <string name="sensorlist_detail_fifo_none">没有</string>
+    <string name="sensorlist_detail_wakeup">唤醒</string>
+    <string name="sensorlist_detail_wakeup_yes">唤醒型</string>
+    <string name="sensorlist_detail_wakeup_no">非唤醒型</string>
+    <string name="sensorlist_detail_wakeup_both">两个版本都有</string>
+    <string name="sensorlist_detail_reporting">上报方式</string>
+    <string name="sensorlist_detail_type">类型</string>
+    <string name="sensorlist_detail_type_value">%1$s（%2$d）</string>
+
+    <string name="sensorlist_empty_title">这台手机没有报告传感器</string>
+    <string name="sensorlist_empty_message">系统的传感器列表是空的。模拟器、部分电视盒子和车机会这样。</string>
+    <string name="sensorlist_no_match_title">没有对上的传感器</string>
+    <string name="sensorlist_no_match_message">换个关键词试试，或者清除搜索。</string>
+
+    <string name="sensorlist_reference">清单和参数都是系统传感器列表里厂商自己填的，有的填得不准（例如功耗、分辨率填 0）。来历按类型判断：融合传感器是由别的传感器算出来的，标成硬件的也可能是厂商用软件模拟的。</string>
+
+    <string name="sensorlist_export">导出列表</string>
+    <string name="sensorlist_later_version">后续版本提供</string>
+
+    <string name="sensorlist_info_what">系统报告的每一个传感器：名称、厂商、类型、版本、量程、分辨率、功耗、最快和最慢采样间隔、FIFO、是否唤醒型、上报方式。点一行看它的原始读数。</string>
+    <string name="sensorlist_info_range">包括标准传感器和厂商私有传感器。同一个传感器的唤醒、非唤醒两个版本合成一项。</string>
+    <string name="sensorlist_info_error">这些参数是厂商填的声明值，不是实测；实际采样率要点进去看。</string>
+    <string name="sensorlist_info_failure">有的机型隐藏了部分传感器，或者把软件算出来的传感器也报成硬件；列表只能照系统给的写。</string>
+</resources>

@@ -1,0 +1,84 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- 充电与电池 -->
+    <string name="battery_show_info">查看说明卡</string>
+    <string name="battery_info_title">说明卡</string>
+    <string name="battery_close_info">关闭说明卡</string>
+
+    <string name="battery_level">电量 %1$d%%</string>
+    <string name="battery_level_missing">电量 —</string>
+    <string name="battery_status_plugged">%1$s · %2$s</string>
+    <string name="battery_unit_watt">W</string>
+    <string name="battery_current_voltage">%1$s mA · %2$s V</string>
+    <string name="battery_no_current_voltage">本机不上报电流 · %1$s V</string>
+    <string name="battery_power_description">功率 %1$s 瓦</string>
+    <string name="battery_bar_description">电量 %1$d%%</string>
+
+    <string name="battery_chart_title">最近 10 分钟功率</string>
+    <string name="battery_chart_legend">充电为正，放电为负 · W</string>
+    <string name="battery_chart_description">最近十分钟的功率曲线</string>
+    <string name="battery_chart_no_current">本机不上报电流，画不出功率曲线。</string>
+
+    <string name="battery_temperature">温度</string>
+    <string name="battery_cycles">循环</string>
+    <string name="battery_health">健康</string>
+    <string name="battery_temperature_value">%1$s °C</string>
+
+    <string name="battery_power_source">电源</string>
+    <string name="battery_charger_limit">充电器上限</string>
+    <string name="battery_charger_limit_value">约 %1$s W</string>
+    <string name="battery_charger_limit_assumed">约 %1$s W（按 5 V 算）</string>
+    <string name="battery_technology">电池类型</string>
+
+    <!-- 估算 -->
+    <string name="battery_estimate_full">预计充满</string>
+    <string name="battery_estimate_empty">预计用完</string>
+    <string name="battery_estimate_title">充满 / 用完</string>
+    <string name="battery_estimate_tag">估算</string>
+    <string name="battery_estimate_done">已经充满</string>
+    <string name="battery_estimate_not_applicable">接着电源但没在充电，电量基本不变，没有可估的。</string>
+    <string name="battery_estimate_collecting">在攒最近的电流，大约半分钟后给出估算。</string>
+    <string name="battery_estimate_waiting_level">本机不上报电流或剩余电荷，要等电量变化 2 个百分点以上，才能按电量变化的快慢估算。</string>
+    <string name="battery_estimate_no_flow">电池几乎没有在充放（例如耗电和充电器给的差不多），这时估不出时间。</string>
+    <string name="battery_estimate_under_minute">不到 1 分钟</string>
+    <string name="battery_estimate_minutes">约 %1$d 分钟</string>
+    <string name="battery_estimate_hours">约 %1$d 小时 %2$d 分</string>
+    <string name="battery_estimate_over_days">超过 %1$d 天</string>
+    <string name="battery_estimate_basis_current_full">按最近几分钟的平均充电电流和电量计的剩余电荷估算。充到八成以后手机会自己降低充电电流，实际通常更久。</string>
+    <string name="battery_estimate_basis_current_empty">按最近几分钟的平均放电电流和电量计的剩余电荷估算，假定接下来的用法和这几分钟一样。</string>
+    <string name="battery_estimate_basis_level">按这次打开以来电量变化的快慢估算，比按电流估粗。</string>
+    <string name="battery_estimate_basis_system">这是系统自己给的充满时间估计。</string>
+    <string name="battery_estimate_system">系统估计：%1$s</string>
+
+    <!-- 本次统计 -->
+    <string name="battery_session_title">本次统计</string>
+    <string name="battery_session_reset">重新统计</string>
+    <string name="battery_session_duration">已统计</string>
+    <string name="battery_session_average">平均功率</string>
+    <string name="battery_session_level_change">电量变化</string>
+    <string name="battery_session_level_change_value">%1$s%%</string>
+    <string name="battery_session_charged">充入</string>
+    <string name="battery_session_drained">放出</string>
+    <string name="battery_session_amount">%1$s mAh · %2$s Wh</string>
+    <string name="battery_session_peak_charge">最大充电功率</string>
+    <string name="battery_session_peak_drain">最大放电功率</string>
+    <string name="battery_session_watts">%1$s W</string>
+    <string name="battery_session_temperature_range">温度范围</string>
+    <string name="battery_session_temperature_range_value">%1$s – %2$s °C</string>
+    <string name="battery_session_interruptions">中断</string>
+    <string name="battery_session_interruptions_value">%1$d 次，退到后台的那几段不计入</string>
+    <string name="battery_session_note">只统计这一页开着、在前台的时间；离开这一页就清零。</string>
+
+    <string name="battery_reference">电流、功率来自系统上报的电量计估算，个别机型的单位或正负号不对。这里的功率是电池这一端的；充电器和手机之间快充协议的电压电流，普通应用读不到。</string>
+    <string name="battery_absent_title">本机没有报告电池</string>
+    <string name="battery_absent_message">系统没有给出电池信息，这一页没有可显示的读数。</string>
+
+    <string name="battery_record">录制</string>
+    <string name="battery_later_version">后续版本提供</string>
+    <string name="battery_raw_data">原始数据</string>
+
+    <string name="battery_info_what">电池这一端的电压、电流、功率、温度和电量，以及健康状态、循环次数、电源类型；按最近的电流估算充满或用完还要多久。</string>
+    <string name="battery_info_range">循环次数要 Android 14 以上。电流每秒读 4 次，曲线保留最近 10 分钟。</string>
+    <string name="battery_info_error">电流由电量计芯片估算，机型之间精度差别很大。充满 / 用完的时间是估算，假定接下来的用法和最近几分钟一样，只能作参考。</string>
+    <string name="battery_info_failure">有的机型不上报电流，或只在充电时上报；个别机型电流的单位或正负号和文档相反，读数可能不对。</string>
+</resources>

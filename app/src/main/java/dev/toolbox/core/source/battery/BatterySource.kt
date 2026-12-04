@@ -37,6 +37,8 @@ const val BATTERY_POLL_MILLIS = 250L
  * - 电流来自 `BatteryManager.getIntProperty(BATTERY_PROPERTY_CURRENT_NOW)`，没有广播，只能轮询：
  *   有人订阅时每 [BATTERY_POLL_MILLIS] 读一次，和最近一份广播状态一起发出。单位和正负号按 [BatteryCurrent] 换算，
  *   换算器跨订阅保留，同一台机器认出来的约定不用每次重认。
+ * - 电量计的剩余电荷（`BATTERY_PROPERTY_CHARGE_COUNTER`）和系统估的充满时间（`computeChargeTimeRemaining()`）
+ *   约每秒读一次，附在读数上（[BatteryCounters]）；本机不报的为 null。
  * - 没有订阅者或 app 不在前台时注销接收器、停止轮询（[shareWhileForeground]）。
  *
  * 日志标签 `BatterySource` 打印每次注册、注销，和认出来的电流约定（单位、正负号），在真机上对照用。
@@ -85,6 +87,7 @@ class BatterySource(
                     latestState = latest::get,
                     normalizer = normalizer,
                     clockNanos = SystemClock::elapsedRealtimeNanos,
+                    readCounters = ::readCounters,
                 ),
             )
         } finally {
@@ -99,6 +102,14 @@ class BatterySource(
     private fun readRawCurrent(): Int =
         manager?.let { runCatching { it.getIntProperty(BatteryManager.BATTERY_PROPERTY_CURRENT_NOW) }.getOrNull() }
             ?: BatteryCurrent.UNSUPPORTED
+
+    private fun readCounters(): BatteryCounters {
+        val m = manager ?: return BatteryCounters.NONE
+        return BatteryMath.counters(
+            chargeCounter = runCatching { m.getIntProperty(BatteryManager.BATTERY_PROPERTY_CHARGE_COUNTER) }.getOrNull(),
+            chargeTimeRemaining = runCatching { m.computeChargeTimeRemaining() }.getOrNull(),
+        )
+    }
 
     private fun Intent.toBatteryState(): BatteryState = BatteryMath.parseState(
         int = { k -> if (hasExtra(k)) getIntExtra(k, 0) else null },
@@ -116,6 +127,7 @@ class BatterySource(
  *
  * @param readRawCurrent 读系统的电流整数；本机不上报时返回 [BatteryCurrent.UNSUPPORTED]。
  * @param latestState 最近一份广播状态。
+ * @param readCounters 读剩余电荷、充满时间；变得慢，每 [countersEvery] 次轮询读一次（默认约每秒），中间沿用上一次的。
  */
 internal fun batteryPolling(
     intervalMillis: Long,
@@ -123,12 +135,30 @@ internal fun batteryPolling(
     latestState: () -> BatteryState,
     normalizer: CurrentNormalizer,
     clockNanos: () -> Long,
+    readCounters: () -> BatteryCounters = { BatteryCounters.NONE },
+    countersEvery: Int = COUNTERS_EVERY_POLLS,
 ): Flow<BatteryReading> = flow {
     require(intervalMillis > 0) { "轮询间隔必须为正" }
+    require(countersEvery > 0) { "计数的读取间隔必须为正" }
+    var counters = BatteryCounters.NONE
+    var tick = 0
     while (true) {
         val state = latestState()
         val current = normalizer.next(readRawCurrent(), state)
-        emit(BatteryReading(current, state, clockNanos()))
+        if (tick == 0) counters = readCounters()
+        tick = (tick + 1) % countersEvery
+        emit(
+            BatteryReading(
+                currentMilliAmps = current,
+                state = state,
+                timestampNanos = clockNanos(),
+                chargeCounterMicroAmpHours = counters.chargeCounterMicroAmpHours,
+                chargeTimeRemainingMillis = counters.chargeTimeRemainingMillis,
+            ),
+        )
         delay(intervalMillis)
     }
 }
+
+/** 剩余电荷、充满时间每隔几次轮询读一次：250 ms × 4 ≈ 1 秒。 */
+internal const val COUNTERS_EVERY_POLLS = 4
