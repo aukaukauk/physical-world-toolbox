@@ -27,14 +27,18 @@
     <uses-feature android:name="android.hardware.camera.autofocus" android:required="false" />
     <uses-feature android:name="android.hardware.camera.flash" android:required="false" />
 
+    <!-- enableOnBackInvokedCallback：预测性返回。返回手势拖动时页面跟着手指走，松手才真正返回、取消就回原位。
+         targetSdk 36 在 Android 16 上默认就开；写明是为了 Android 13–15 也开（14 起才有拖动进度，13 只有返回动作本身） -->
     <application
         android:name=".ToolboxApp"
         android:allowBackup="true"
+        android:enableOnBackInvokedCallback="true"
         android:icon="@mipmap/ic_launcher"
         android:roundIcon="@mipmap/ic_launcher_round"
         android:label="@string/app_name"
         android:supportsRtl="true"
-        android:theme="@style/Theme.Toolbox">
+        android:theme="@style/Theme.Toolbox"
+        tools:targetApi="33">
         <!-- 锁定竖屏是 v0.0.1 的既定决定（任务书「设计语言落地 · 方向」），横屏不在这一版范围内，所以压掉 lint 的方向提示 -->
         <activity
             android:name=".MainActivity"

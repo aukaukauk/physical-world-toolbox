@@ -1,6 +1,10 @@
 package dev.toolbox
 
+import android.hardware.display.DisplayManager
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
+import android.view.Display
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -8,11 +12,17 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.ui.Modifier
+import androidx.core.content.ContextCompat
 import dev.toolbox.core.nav.ToolboxNavHost
+import dev.toolbox.core.source.DisplayModeInfo
+import dev.toolbox.core.source.choosePreferredDisplayMode
 import dev.toolbox.ui.theme.ToolboxTheme
 
-/** 唯一的 Activity，竖屏锁定（见清单）。只负责套主题、放导航图。 */
+/** 唯一的 Activity，竖屏锁定（见清单）。负责套主题、放导航图，并向系统要 120 Hz 刷新率。 */
 class MainActivity : ComponentActivity() {
+
+    private var displayListener: DisplayManager.DisplayListener? = null
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
@@ -27,5 +37,56 @@ class MainActivity : ComponentActivity() {
                 }
             }
         }
+        requestPreferredDisplayMode()
+        watchDisplayChanges()
+    }
+
+    override fun onDestroy() {
+        displayListener?.let { getSystemService(DisplayManager::class.java)?.unregisterDisplayListener(it) }
+        displayListener = null
+        super.onDestroy()
+    }
+
+    /**
+     * 刷新率：有些系统不给没表态的应用开高刷，这里在当前分辨率下申请不超过 120 Hz 的最高档
+     * （规则见 [choosePreferredDisplayMode]；屏幕已经在 120 Hz 或更高时什么也不做）。
+     *
+     * 这只是一个偏好：省电模式、过热降频、用户在设置里限的最高刷新率在系统里优先级都比应用的申请高，照样生效。
+     */
+    private fun requestPreferredDisplayMode() {
+        val display = ContextCompat.getDisplayOrDefault(this)
+        val target = choosePreferredDisplayMode(display.supportedModes.map { it.info() }, display.mode.info()) ?: return
+        val attributes = window.attributes
+        if (attributes.preferredDisplayModeId == target.id) return
+        attributes.preferredDisplayModeId = target.id
+        window.attributes = attributes
+    }
+
+    /**
+     * 已经申请过时，屏幕换了分辨率（用户在设置里改的）就按新分辨率重选，免得一直拿着旧分辨率的模式。
+     * 没申请过就不跟：刷新率变化（例如画面静止时系统降到 60 Hz）也会触发这个回调，不能因此再去申请高刷。
+     */
+    private fun watchDisplayChanges() {
+        val manager = getSystemService(DisplayManager::class.java) ?: return
+        val listener = object : DisplayManager.DisplayListener {
+            override fun onDisplayAdded(displayId: Int) = Unit
+            override fun onDisplayRemoved(displayId: Int) = Unit
+            override fun onDisplayChanged(displayId: Int) {
+                if (window.attributes.preferredDisplayModeId == 0) return
+                val display = ContextCompat.getDisplayOrDefault(this@MainActivity)
+                if (display.displayId != displayId) return
+                val requested = display.supportedModes.firstOrNull { it.modeId == window.attributes.preferredDisplayModeId }
+                val current = display.mode
+                val sameSize = requested != null &&
+                    requested.physicalWidth == current.physicalWidth && requested.physicalHeight == current.physicalHeight
+                if (sameSize) return
+                window.attributes = window.attributes.also { it.preferredDisplayModeId = 0 }
+                requestPreferredDisplayMode()
+            }
+        }
+        manager.registerDisplayListener(listener, Handler(Looper.getMainLooper()))
+        displayListener = listener
     }
 }
+
+private fun Display.Mode.info() = DisplayModeInfo(modeId, physicalWidth, physicalHeight, refreshRate)
