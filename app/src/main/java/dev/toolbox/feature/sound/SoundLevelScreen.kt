@@ -4,13 +4,17 @@ import androidx.compose.animation.core.Animatable
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -27,6 +31,8 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -62,6 +68,9 @@ import dev.toolbox.ui.components.SecondaryActionButton
 import dev.toolbox.ui.components.StatusChip
 import dev.toolbox.ui.components.ToolActionRow
 import dev.toolbox.ui.components.ToolScaffold
+import dev.toolbox.ui.components.ToolboxIcons
+import dev.toolbox.ui.components.pressable
+import dev.toolbox.ui.theme.ToolboxDimens
 import dev.toolbox.ui.theme.ToolboxTheme
 import java.util.Locale
 import kotlin.math.exp
@@ -71,10 +80,22 @@ import kotlin.math.roundToInt
 /** 声级计入口。签名固定，导航图直接调用。 */
 @Composable
 fun SoundLevelRoute(nav: AppNavigator) {
-    val vm = appViewModel { SoundLevelViewModel(it.sources.microphone) }
+    val appContext = LocalContext.current.applicationContext
+    val vm = appViewModel {
+        SoundLevelViewModel(it.sources.microphone, SoundCalibration(PreferencesCalibrationStore(appContext)))
+    }
     val state by vm.state.collectAsStateWithLifecycle()
     val gate = rememberPermissionGate(AppPermission.MICROPHONE)
     LaunchedEffect(gate.state.isReady) { vm.setActive(gate.state.isReady) }
+    val calibration = remember(vm) {
+        CalibrationActions(
+            onCompare = vm::startCompare,
+            onCancelCompare = vm::cancelCompare,
+            onApplyReference = vm::applyReference,
+            onNudge = vm::nudgeOffset,
+            onReset = vm::resetOffset,
+        )
+    }
     SoundLevelScreen(
         state = state,
         permission = gate.state,
@@ -83,6 +104,7 @@ fun SoundLevelRoute(nav: AppNavigator) {
         onRecord = vm::onRecord,
         onRawData = { nav.openDataSource(DataSourceId.MICROPHONE) },
         onRetry = vm::retry,
+        calibration = calibration,
     )
 }
 
@@ -91,6 +113,8 @@ fun SoundLevelRoute(nav: AppNavigator) {
  *
  * 读数每帧（约 20 ms）一变，所以底栏和说明卡的 lambda 只捕获它们自己用到的字段：
  * 读数变化时它们保持同一个实例，跳过重组，只有读数相关的几块跟着重组。
+ *
+ * 主读数区左上角的标签（「未校准 · 相对值」/「已校准 · −2.5 dB」）可以点，打开校准卡（[SoundCalibrationSheet]）。
  */
 @Composable
 fun SoundLevelScreen(
@@ -101,11 +125,16 @@ fun SoundLevelScreen(
     onRecord: () -> Unit,
     onRawData: () -> Unit,
     onRetry: () -> Unit = {},
+    calibration: CalibrationActions = CalibrationActions.Noop,
+    initiallyShowCalibration: Boolean = false,
 ) {
     var showInfo by rememberSaveable { mutableStateOf(false) }
+    var showCalibration by rememberSaveable { mutableStateOf(initiallyShowCalibration) }
     val category = Category.SOUND.color
     val recordHint = state.recordHint
     val audioSource = state.audioSource
+    val userOffsetDb = state.userOffsetDb
+    val sheetState = calibrationSheetState(state)
     ToolScaffold(
         title = stringResource(R.string.tool_sound_level),
         onBack = onBack,
@@ -132,7 +161,17 @@ fun SoundLevelScreen(
                 accentColor = category.container,
                 title = stringResource(R.string.sound_info_title),
                 closeContentDescription = stringResource(R.string.sound_close_info),
-                rows = soundInfoRows(audioSource?.let { stringResource(it.label) }.orEmpty()),
+                rows = soundInfoRows(audioSource?.let { stringResource(it.label) }.orEmpty(), userOffsetDb),
+            )
+            SoundCalibrationSheet(
+                visible = showCalibration,
+                onDismiss = {
+                    showCalibration = false
+                    // 关掉卡片时没测完、没输完的对比作废
+                    calibration.onCancelCompare()
+                },
+                state = sheetState,
+                actions = calibration,
             )
         },
     ) {
@@ -149,7 +188,13 @@ fun SoundLevelScreen(
             if (failure != null) {
                 FailurePanel(failure, onRetry)
             } else {
-                LevelPanel(level = m?.levelDb, clipping = m?.clipping == true, noSignal = m?.noSignal == true)
+                LevelPanel(
+                    level = m?.levelDb,
+                    clipping = m?.clipping == true,
+                    noSignal = m?.noSignal == true,
+                    userOffsetDb = userOffsetDb,
+                    onCalibrate = { showCalibration = true },
+                )
             }
             // 传格式化好的文字：最小 / 平均 / 最大多数帧不变，文字相同时这一排跳过重组
             StatsRow(min = formatDb(m?.minDb), avg = formatDb(m?.leqDb), max = formatDb(m?.maxDb))
@@ -170,28 +215,39 @@ private fun StatsRow(min: String?, avg: String?, max: String?) {
 }
 
 @Composable
-private fun soundInfoRows(audioSourceName: String): List<InfoSheetRow> = listOf(
+private fun soundInfoRows(audioSourceName: String, userOffsetDb: Float): List<InfoSheetRow> = listOf(
     InfoSheetRow(stringResource(R.string.sound_info_what_label), stringResource(R.string.sound_info_what)),
     InfoSheetRow(stringResource(R.string.sound_info_range_label), stringResource(R.string.sound_info_range)),
     InfoSheetRow(
         stringResource(R.string.sound_info_error_label),
-        stringResource(R.string.sound_info_error, audioSourceName.ifEmpty { stringResource(R.string.value_missing) }),
+        stringResource(
+            R.string.sound_info_error,
+            audioSourceName.ifEmpty { stringResource(R.string.value_missing) },
+            if (userOffsetDb == 0f) {
+                stringResource(R.string.sound_info_error_uncalibrated)
+            } else {
+                stringResource(R.string.sound_info_error_calibrated, formatOffset(userOffsetDb))
+            },
+        ),
     ),
     InfoSheetRow(stringResource(R.string.sound_info_fail_label), stringResource(R.string.sound_info_fail)),
 )
 
 /**
- * 主读数区：标签、物理参照、大读数（LAF，dB(A)）、24 段电平条。
+ * 主读数区：校准标签、物理参照、大读数（LAF，dB(A)）、24 段电平条。
  *
- * @param level 当前 LAF；还没有读数或这一帧是数字静音时为 null，显示「—」。
+ * @param level 当前 LAF（已含校准）；还没有读数或这一帧是数字静音时为 null，显示「—」。
  * @param noSignal 数字静音持续了一会儿，说明可能的原因。
+ * @param userOffsetDb 当前音源的用户校准偏移，0 表示没校准。
+ * @param onCalibrate 点校准标签：打开校准卡。
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun LevelPanel(level: Float?, clipping: Boolean, noSignal: Boolean) {
+private fun LevelPanel(level: Float?, clipping: Boolean, noSignal: Boolean, userOffsetDb: Float, onCalibrate: () -> Unit) {
     val category = Category.SOUND.color
     // 只把分档交给下面这一行：读数每帧都变，分档很少变，这一行就不用跟着重组
     val reference = level?.let(::referenceText)
+    val calibrated = userOffsetDb != 0f
     InstrumentPanel(category.container) {
         // 削波时读数偏低，物理参照没有意义，换成红色提示；放不下时换行
         FlowRow(
@@ -200,7 +256,14 @@ private fun LevelPanel(level: Float?, clipping: Boolean, noSignal: Boolean) {
             verticalArrangement = Arrangement.spacedBy(6.dp),
             itemVerticalAlignment = Alignment.CenterVertically,
         ) {
-            StatusChip(stringResource(R.string.sound_uncalibrated))
+            CalibrationChip(
+                text = if (calibrated) {
+                    stringResource(R.string.sound_calibrated, formatOffset(userOffsetDb))
+                } else {
+                    stringResource(R.string.sound_uncalibrated)
+                },
+                onClick = onCalibrate,
+            )
             if (clipping) {
                 StatusChip(stringResource(R.string.sound_clipping), tone = ChipTone.Alert)
             } else if (reference != null) {
@@ -214,7 +277,10 @@ private fun LevelPanel(level: Float?, clipping: Boolean, noSignal: Boolean) {
             }
         }
         val levelText = formatDb(level) ?: stringResource(R.string.value_missing)
-        val description = stringResource(R.string.sound_level_description, levelText)
+        val description = stringResource(
+            if (calibrated) R.string.sound_level_description_calibrated else R.string.sound_level_description,
+            levelText,
+        )
         HeroReading(
             value = levelText,
             unit = stringResource(R.string.sound_unit_dba),
@@ -232,6 +298,41 @@ private fun LevelPanel(level: Float?, clipping: Boolean, noSignal: Boolean) {
                 text = stringResource(R.string.sound_no_signal_hint),
                 style = ToolboxTheme.typography.label,
                 color = category.onContainerSecondary,
+            )
+        }
+    }
+}
+
+/**
+ * 主读数区左上角的校准标签：样子和状态标签（深底白字的胶囊）一样，后面多一个「›」表示能点，点了打开校准卡。
+ * 可点区域补到 48 dp 高，按下整块缩放。
+ */
+@Composable
+private fun CalibrationChip(text: String, onClick: () -> Unit) {
+    val colors = ToolboxTheme.colors
+    Box(
+        modifier = Modifier
+            .heightIn(min = ToolboxDimens.MinTouchTarget)
+            .pressable(onClickLabel = stringResource(R.string.sound_calibrate_action), onClick = onClick),
+        contentAlignment = Alignment.CenterStart,
+    ) {
+        Row(
+            modifier = Modifier
+                .clip(ToolboxTheme.shapes.pill)
+                .background(colors.ink)
+                .padding(start = 12.dp, end = 8.dp, top = 6.dp, bottom = 6.dp),
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(text = text, style = ToolboxTheme.typography.chip, color = colors.onInk)
+            // 返回箭头左右翻过来就是「›」
+            Icon(
+                imageVector = ToolboxIcons.Back,
+                contentDescription = null,
+                tint = colors.onInk,
+                modifier = Modifier
+                    .size(14.dp)
+                    .graphicsLayer { scaleX = -1f },
             )
         }
     }
@@ -445,16 +546,32 @@ internal fun sampleMeasurement(level: Float = 46.2f, clipping: Boolean = false) 
 private val granted = PermissionUiState(AppPermission.MICROPHONE, PermissionStatus.Granted)
 
 @Composable
-private fun SoundPreview(state: SoundLevelUiState, permission: PermissionUiState = granted) {
+private fun SoundPreview(state: SoundLevelUiState, permission: PermissionUiState = granted, showCalibration: Boolean = false) {
     ToolboxTheme(reducedMotion = true) {
-        SoundLevelScreen(state, permission, {}, {}, {}, {}, {})
+        SoundLevelScreen(state, permission, {}, {}, {}, {}, {}, initiallyShowCalibration = showCalibration)
     }
 }
+
+private val calibratedState = SoundLevelUiState(
+    sampleMeasurement(),
+    audioSource = MicAudioSource.UNPROCESSED,
+    calibrationSource = MicAudioSource.UNPROCESSED,
+    userOffsets = mapOf(MicAudioSource.UNPROCESSED to -2.5f),
+    calibrationReady = true,
+)
 
 @Preview(name = "声级计 · 测量中", widthDp = 390, heightDp = 844)
 @Composable
 private fun SoundMeasuringPreview() =
     SoundPreview(SoundLevelUiState(sampleMeasurement(), audioSource = MicAudioSource.UNPROCESSED))
+
+@Preview(name = "声级计 · 已校准", widthDp = 390, heightDp = 844)
+@Composable
+private fun SoundCalibratedPreview() = SoundPreview(calibratedState)
+
+@Preview(name = "声级计 · 校准卡", widthDp = 390, heightDp = 844)
+@Composable
+private fun SoundCalibrationSheetPreview() = SoundPreview(calibratedState, showCalibration = true)
 
 @Preview(name = "声级计 · 削波", widthDp = 390, heightDp = 844)
 @Composable

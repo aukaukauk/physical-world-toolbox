@@ -21,7 +21,8 @@ class SpectrumBars(
 }
 
 /**
- * 一帧（约 20 ms）的分析结果。电平都是未校准的近似 A 计权声级，单位 dB(A)。
+ * 一帧（约 20 ms）的分析结果。电平都是近似的 A 计权声级，单位 dB(A)：按音源的标称灵敏度换算，
+ * 再加上用户校准偏移（[SoundAnalyzer.userCalibrationDb]，没校准时为 0）。
  *
  * - [levelDb]：这一帧结束时的 LAF（A 计权、Fast 时间计权，τ = 125 ms）。这一帧是数字静音时为 null。
  * - [minDb] / [maxDb]：打开页面以来 LAF 的最小 / 最大，逐个采样比较；
@@ -59,11 +60,23 @@ data class SoundMeasurement(
  */
 class SoundAnalyzer {
     /**
-     * 用户校准偏移（dB），加在音源的标称偏移上（[SoundMath.levelOffset]）。现在没有校准界面，恒为 0。
+     * 用户校准偏移（dB），加在音源的标称偏移上（[SoundMath.levelOffset]）。偏移按音源分别保存（[SoundCalibration]），
+     * ViewModel 在每一帧之前按这一帧的音源设好。
      * 统计都在能量域里记，改这个值时当前读数和已有的最小 / 平均 / 最大一起平移，不用清空。
      */
     @Volatile
     var userCalibrationDb: Float = 0f
+
+    /**
+     * 最近一次 [process] 那一帧的 A 计权采样平方和；数字静音的帧为 0。
+     * 「对比」时用它攒 LAeq（[LeqCapture]），和 [process] 在同一个线程上、紧接着读。
+     */
+    var lastFrameSumOfSquares: Double = 0.0
+        private set
+
+    /** 最近一次 [process] 那一帧计入 LAeq 的采样数；数字静音的帧为 0。 */
+    var lastFrameSamples: Int = 0
+        private set
 
     private var audioSource = MicAudioSource.VOICE_RECOGNITION
     private var stats = LevelStatistics()
@@ -152,6 +165,8 @@ class SoundAnalyzer {
         val mean = sum / n
         val variance = (sumOfSquares / n - mean * mean).coerceAtLeast(0.0)
 
+        lastFrameSumOfSquares = 0.0
+        lastFrameSamples = 0
         if (!SoundMath.hasSignal(variance)) {
             // 数字静音：不给读数、不计入统计、频谱为空；声音回来时滤波和时间计权从头起步
             silentSamples = min(silentSamples + n, noSignalHoldSamples)
@@ -208,6 +223,8 @@ class SoundAnalyzer {
         fastMeanSquare = e
         val tracked = lowest <= highest
         stats.add(weightedSum, n, if (tracked) lowest else Double.NaN, if (tracked) highest else Double.NaN)
+        lastFrameSumOfSquares = weightedSum
+        lastFrameSamples = n
         pushToRing(samples)
         return measurement(levelMeanSquare = e, clipping = clipping, spectrum = computeSpectrum(), noSignal = false)
     }

@@ -9,6 +9,7 @@ import android.media.AudioFormat
 import android.media.AudioManager
 import android.media.AudioRecord
 import android.media.MediaRecorder
+import android.os.Looper
 import android.os.Process
 import android.os.SystemClock
 import android.util.Log
@@ -22,12 +23,14 @@ import dev.toolbox.core.source.Reading
 import dev.toolbox.core.source.SourceInfo
 import dev.toolbox.core.source.shareWhileForeground
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.callbackFlow
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.update
 
 /**
@@ -72,10 +75,13 @@ data class MicrophoneInfo(
  * - 音源：系统声明支持 `UNPROCESSED` 时用它，否则（或者打开失败时）用 `VOICE_RECOGNITION`。
  *   实际用的是哪个见 [info]。
  * - 第一个订阅者到来时打开，没有订阅者或 app 不在前台时立即 stop + release（[shareWhileForeground]）。
+ * - 打开和关闭（`AudioRecord` 构造、`startRecording`、`stop`、`release`）都在一条专用的后台线程上，
+ *   一次一个：这几步会阻塞几十到几百毫秒，不能放在主线程（页面转场会卡），也不该占 Default 的计算线程。
+ *   关掉旧的一次之后才会打开新的一次。
  * - 采集在一条独立的高优先级线程上做阻塞读，不占主线程。
  * - 没有 RECORD_AUDIO 权限、或者打不开（被别的 app 占用、机型不支持）时，流直接结束，不抛异常。
  *
- * 日志标签 `MicrophoneSource` 打印每次打开和释放。
+ * 日志标签 `MicrophoneSource` 打印每次打开和释放，以及在哪条线程上做的。
  */
 class MicrophoneSource(
     private val context: Context,
@@ -117,8 +123,16 @@ class MicrophoneSource(
         if (statusFlow.value is MicStatus.Failed) attempts.update { it + 1 }
     }
 
+    /**
+     * 打开、关闭麦克风用的线程：IO 池里限一条，阻塞调用（构造、`startRecording`、`stop` + 等读线程退出、`release`）
+     * 在这里排队。会话的 `callbackFlow` 整个跑在这上面，所以 `awaitClose` 里的释放也在这里。
+     */
+    private val openCloseThread = Dispatchers.IO.limitedParallelism(1, "microphone-open-close")
+
     override val readings: SharedFlow<AudioFrame> =
-        restartable(attempts) { session() }.shareWhileForeground(foreground, scope)
+        restartable(attempts) { session() }
+            .flowOn(openCloseThread)
+            .shareWhileForeground(foreground, scope)
 
     /** 一次录音：打开 → 读 → 关闭。打不开或读出错时把原因写进 [status] 后结束，等 [retry]。 */
     private fun session() = callbackFlow {
@@ -166,7 +180,7 @@ class MicrophoneSource(
             channel.close()
         }, "microphone")
         reader.start()
-        Log.i(TAG, "open source=$source rate=$rate")
+        Log.i(TAG, "open source=$source rate=$rate thread=${threadLabel()}")
 
         awaitClose {
             reader.interrupt()
@@ -176,8 +190,15 @@ class MicrophoneSource(
             record.release()
             // 正常关闭（没人订阅、退到后台）回到 Idle；出错的原因留着给页面看
             statusFlow.update { if (it is MicStatus.Failed) it else MicStatus.Idle }
-            Log.i(TAG, "release")
+            Log.i(TAG, "release thread=${threadLabel()}")
         }
+    }
+
+    /** 当前线程名，日志用。万一在主线程上打开或释放，打一条警告：那会让页面转场卡顿。 */
+    private fun threadLabel(): String {
+        val name = Thread.currentThread().name
+        if (Looper.myLooper() == Looper.getMainLooper()) Log.w(TAG, "在主线程上打开 / 释放麦克风")
+        return name
     }
 
     /** 按优先级逐个尝试音源，返回第一个能开始录音的。 */
