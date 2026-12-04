@@ -335,4 +335,16 @@ class BleScanModelTest {
         assertNull(state.scan)
         assertTrue(state.rows.isEmpty())
     }
+
+    @Test
+    fun `the scan toggle is off only while a running scan is blocked`() {
+        assertTrue(BleScanUiState(scan = BleScanState.SCANNING).canToggle)
+        assertTrue(BleScanUiState(scan = null).canToggle)
+        assertTrue(BleScanUiState(scan = BleScanState.FAILED).canToggle)
+        assertFalse(BleScanUiState(scan = BleScanState.BLUETOOTH_OFF).canToggle)
+        assertFalse(BleScanUiState(scan = BleScanState.LOCATION_OFF).canToggle)
+        // 已经停下：总能继续
+        assertTrue(BleScanUiState(running = false, scan = BleScanState.BLUETOOTH_OFF).canToggle)
+        assertFalse(BleScanUiState(present = false).canToggle)
+    }
 }

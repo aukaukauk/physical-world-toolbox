@@ -126,7 +126,7 @@ fun WifiSignalScreen(
                         active = state.continuous,
                         activeContainerColor = category.container,
                         activeContentColor = colors.ink,
-                        enabled = state.present && permission.isReady,
+                        enabled = permission.isReady && state.canToggleScan,
                     )
                 },
                 secondary = { SecondaryActionButton(stringResource(R.string.wifisignal_raw), onClick = onRawData) },

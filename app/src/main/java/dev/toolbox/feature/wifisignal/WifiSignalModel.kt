@@ -102,6 +102,12 @@ data class WifiSignalUiState(
 
     /** 系统的扫描次数限制开着（Android 10 问不到，按开着算）。 */
     val throttled: Boolean get() = status?.throttleEnabled != false
+
+    /**
+     * 「扫描周围」可点：扫描没被拦住（Wi-Fi、定位都开着，有权限；还没收到快照也算），或者正在连续扫描（要能停）。
+     */
+    val canToggleScan: Boolean
+        get() = present && (continuous || scanState == null || scanState == WifiScanState.READY)
 }
 
 /** 信道图默认列出的频段。 */

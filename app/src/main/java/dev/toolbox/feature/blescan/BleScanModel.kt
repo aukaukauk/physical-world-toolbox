@@ -335,7 +335,14 @@ data class BleScanUiState(
     val sort: BleSort = BleSort.SIGNAL,
     val filter: BleFilter = BleFilter(),
     val detail: BleDetail? = null,
-)
+) {
+    /** 扫描被系统拦住（蓝牙关着、定位关着、没有权限）：这时「停止扫描」没有意义，按钮不可点。 */
+    val blocked: Boolean
+        get() = scan == BleScanState.BLUETOOTH_OFF || scan == BleScanState.LOCATION_OFF || scan == BleScanState.NO_PERMISSION
+
+    /** 底部扫描开关可点：在扫描就要能停；已经停下时总能继续。 */
+    val canToggle: Boolean get() = present && (!running || !blocked)
+}
 
 /**
  * 把扫描快照和页面操作合成页面状态，同时记着每台设备的信号历史和一共扫描了多久。

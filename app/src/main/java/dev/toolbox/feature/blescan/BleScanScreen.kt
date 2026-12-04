@@ -192,7 +192,7 @@ fun BleScanScreen(
                         active = !state.running,
                         activeContainerColor = category.container,
                         activeContentColor = colors.ink,
-                        enabled = ready,
+                        enabled = ready && state.canToggle,
                     )
                 },
                 secondary = { SecondaryActionButton(stringResource(R.string.blescan_raw), onClick = actions.onRawData) },

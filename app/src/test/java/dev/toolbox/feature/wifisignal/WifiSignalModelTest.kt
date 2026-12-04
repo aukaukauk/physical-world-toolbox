@@ -153,9 +153,14 @@ class WifiSignalModelTest {
         assertNull(state.resultAgeSeconds)
         assertNull(state.nextScanSeconds)
         assertEquals(-48, state.rssiDbm)
+        // 扫描被拦住时「扫描周围」不可点，但正在连续扫描时要能停
+        assertFalse(state.canToggleScan)
+        assertTrue(buildWifiState(true, connected, snapshot(neighbor, state = WifiScanState.WIFI_OFF), true, null).canToggleScan)
+        assertTrue(buildWifiState(true, connected, snapshot(neighbor), false, null).canToggleScan)
         // 还没有扫描快照（没有权限）时也一样
         val noScan = buildWifiState(true, connected, null, false, null)
         assertNull(noScan.scanState)
+        assertTrue(noScan.canToggleScan)
         assertEquals(WifiBand.GHZ_5, noScan.band)
         // 没有 Wi-Fi
         assertFalse(buildWifiState(false, null, null, false, null).present)
