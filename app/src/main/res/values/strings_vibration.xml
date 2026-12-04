@@ -5,37 +5,37 @@
     <string name="vibration_info_title">说明卡</string>
     <string name="vibration_close_info">关闭说明卡</string>
 
-    <string name="vibration_sampling">采样 %1$s Hz</string>
+    <string name="vibration_sampling">采样 %1$s\u00A0Hz</string>
     <string name="vibration_unit">Hz</string>
-    <string name="vibration_rpm">≈ %1$d rpm</string>
+    <string name="vibration_rpm">≈ %1$d\u00A0rpm</string>
     <string name="vibration_collecting">正在采集 %1$d%%</string>
     <string name="vibration_too_weak">振动太弱：把手机平放，贴紧机器外壳</string>
     <string name="vibration_no_peak">没有明显的主频</string>
-    <string name="vibration_capped">实测只有 %1$s Hz：系统限制了采样率</string>
+    <string name="vibration_capped">实测只有 %1$s\u00A0Hz：系统限制了采样率</string>
     <string name="vibration_reading_description">主频 %1$s 赫兹，约 %2$d 转每分</string>
     <string name="vibration_spectrum_description">振动频谱，0 到 %1$s 赫兹</string>
     <string name="vibration_axis_zero">0</string>
-    <string name="vibration_hz">%1$s Hz</string>
-    <string name="vibration_g">%1$s g</string>
+    <string name="vibration_hz">%1$s\u00A0Hz</string>
+    <string name="vibration_g">%1$s\u00A0g</string>
 
     <string name="vibration_rms">RMS</string>
     <string name="vibration_peak">峰值</string>
     <string name="vibration_limit">上限</string>
 
     <string name="vibration_rate_title">采样率</string>
-    <string name="vibration_rate_default">默认 %1$d Hz</string>
-    <string name="vibration_rate_high">高采样 %1$d Hz</string>
+    <string name="vibration_rate_default">默认 %1$d\u00A0Hz</string>
+    <string name="vibration_rate_high">高采样 %1$d\u00A0Hz</string>
     <string name="vibration_rate_high_plain">高采样</string>
-    <string name="vibration_rate_high_unavailable">这台手机的加速度计最快约 %1$d Hz，没有更高的档。</string>
+    <string name="vibration_rate_high_unavailable">这台手机的加速度计最快约 %1$d\u00A0Hz，没有更高的档。</string>
     <string name="vibration_rate_locked">录制中不能切换采样率：同一条记录里的上限和分辨率要一致。停止录制后再换。</string>
-    <string name="vibration_rate_high_hint">高采样更耗电。Android 12 起，关掉系统的「麦克风使用权限」开关时，采样率会被限制在 200 Hz。</string>
+    <string name="vibration_rate_high_hint">高采样更耗电。Android 12 起，关掉系统的「麦克风使用权限」开关时，采样率会被限制在 200\u00A0Hz。</string>
 
     <string name="vibration_limit_text">只看得到上限（实测采样率的一半）以下的频率，更高的振动会折叠成低频的假峰。加速度计内部还有低通滤波，实际带宽常只有采样率的四分之一到一半，靠近上限的峰会偏弱。主频也不一定就是转速：风扇常见叶片数 × 转速，电机还有 2 倍、3 倍的谐波。</string>
 
     <string name="vibration_no_sensor">这台手机没有加速度计，测不了。</string>
 
     <string name="vibration_info_what">物体振动的频率分布，以及按主频换算的转速（主频 × 60）。把手机平放、贴紧电机、风扇或洗衣机的外壳。</string>
-    <string name="vibration_info_range">约 2 Hz 到 %1$s Hz（%2$d rpm），也就是实测采样率的一半。</string>
-    <string name="vibration_info_error">频率分辨率约 %1$s Hz，主频经过插值会更准一些。采样率按读数的时间戳实测，不按标称值。</string>
+    <string name="vibration_info_range">约 2\u00A0Hz 到 %1$s\u00A0Hz（%2$d\u00A0rpm），也就是实测采样率的一半。</string>
+    <string name="vibration_info_error">频率分辨率约 %1$s\u00A0Hz，主频经过插值会更准一些。采样率按读数的时间戳实测，不按标称值。</string>
     <string name="vibration_info_failure">手机没贴紧、振动太弱、几种转速混在一起，或者振动频率超过上限、折叠成假峰时。</string>
 </resources>

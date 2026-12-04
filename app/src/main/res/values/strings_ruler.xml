@@ -32,7 +32,7 @@
     <string name="ruler_reference_card_long">卡片长边</string>
     <string name="ruler_reference_card_short">卡片短边</string>
     <string name="ruler_reference_custom">自定长度</string>
-    <string name="ruler_reference_card_caption">银行卡、身份证、公交卡是同一个尺寸（ISO/IEC 7810 ID-1）：85.60 × 53.98 mm。直尺区放不下的那一项不能选。</string>
+    <string name="ruler_reference_card_caption">银行卡、身份证、公交卡是同一个尺寸（ISO/IEC 7810 ID-1）：85.60 × 53.98\u00A0mm。直尺区放不下的那一项不能选。</string>
     <string name="ruler_reference_custom_caption">用一把真的尺子或已知长度的东西，填它的长度。越长越准。</string>
     <string name="ruler_custom_length_caption">参照物的长度，单位毫米</string>
     <string name="ruler_draft_caption">按横线位置算出的 dpi（系统报告 %1$s，差 %2$s）· 每按一次移动 1 像素</string>
@@ -52,7 +52,7 @@
 
     <!-- 说明卡 -->
     <string name="ruler_info_what">放在屏幕上的小物件的长度：一端对准零线，横线拖到另一端。</string>
-    <string name="ruler_info_range">最长约等于直尺区的高度，多数手机 7–10 cm。</string>
-    <string name="ruler_info_error">校准后约 ±0.3 mm，主要看对得准不准。没校准时取决于系统报告的屏幕密度，有的手机差百分之几（10 cm 差几毫米）。</string>
+    <string name="ruler_info_range">最长约等于直尺区的高度，多数手机 7–10\u00A0cm。</string>
+    <string name="ruler_info_error">校准后约 ±0.3\u00A0mm，主要看对得准不准。没校准时取决于系统报告的屏幕密度，有的手机差百分之几（10\u00A0cm 差几毫米）。</string>
     <string name="ruler_info_failure">物体比直尺区长；屏幕边缘是曲面、有圆角时，边上的部分看不准；换了屏幕分辨率后要重新校准。</string>
 </resources>

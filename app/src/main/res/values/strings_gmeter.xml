@@ -6,24 +6,24 @@
     <string name="gmeter_close_info">关闭说明卡</string>
 
     <string name="gmeter_unit">g</string>
-    <string name="gmeter_peak">峰值 %1$s g</string>
-    <string name="gmeter_rings">内圈 0.5 g · 外圈 1 g</string>
+    <string name="gmeter_peak">峰值 %1$s\u00A0g</string>
+    <string name="gmeter_rings">内圈 0.5\u00A0g · 外圈 1\u00A0g</string>
     <string name="gmeter_saturated">顶到量程，峰值偏低</string>
-    <string name="gmeter_total_description">合成加速度 %1$s g</string>
-    <string name="gmeter_ball_description">小球表示手机横向和纵向两轴的加速度：内圈 0.5 g，外圈 1 g，平放静止时在中心。</string>
+    <string name="gmeter_total_description">合成加速度 %1$s\u00A0g</string>
+    <string name="gmeter_ball_description">小球表示手机横向和纵向两轴的加速度：内圈 0.5\u00A0g，外圈 1\u00A0g，平放静止时在中心。</string>
 
     <string name="gmeter_longitudinal">纵向</string>
     <string name="gmeter_lateral">横向</string>
     <string name="gmeter_vertical">垂直</string>
 
-    <string name="gmeter_reference">读数含重力：平放不动时垂直一轴和总量都约 1 g，竖着拿时这 1 g 落到纵向，只有自由落体时才接近 0。日常对照：汽车紧急制动约 0.8–1 g，过山车最猛处约 4–5 g。</string>
+    <string name="gmeter_reference">读数含重力：平放不动时垂直一轴和总量都约 1\u00A0g，竖着拿时这 1\u00A0g 落到纵向，只有自由落体时才接近 0。日常对照：汽车紧急制动约 0.8–1\u00A0g，过山车最猛处约 4–5\u00A0g。</string>
 
     <string name="gmeter_reset_peak">峰值清零</string>
     <string name="gmeter_no_sensor">这台手机没有加速度计，测不了。</string>
 
-    <string name="gmeter_info_what">手机受到的加速度（含重力），以 g 为单位，1 g = 9.81 m/s²。三格是手机自己的三个方向：横向是左右，纵向是顶边方向，垂直是垂直于屏幕的方向。</string>
-    <string name="gmeter_info_range">这台手机的加速度计量程 ±%1$s g。</string>
-    <string name="gmeter_info_range_unknown">看传感器，常见 ±4 g 到 ±16 g。</string>
-    <string name="gmeter_info_error">静止时约 ±0.01–0.02 g，另有出厂的零点偏差。峰值按每秒约 60 条读数取，极短的磕碰可能漏掉或偏低。</string>
+    <string name="gmeter_info_what">手机受到的加速度（含重力），以 g 为单位，1\u00A0g = 9.81\u00A0m/s²。三格是手机自己的三个方向：横向是左右，纵向是顶边方向，垂直是垂直于屏幕的方向。</string>
+    <string name="gmeter_info_range">这台手机的加速度计量程 ±%1$s\u00A0g。</string>
+    <string name="gmeter_info_range_unknown">看传感器，常见 ±4\u00A0g 到 ±16\u00A0g。</string>
+    <string name="gmeter_info_error">静止时约 ±0.01–0.02\u00A0g，另有出厂的零点偏差。峰值按每秒约 60 条读数取，极短的磕碰可能漏掉或偏低。</string>
     <string name="gmeter_info_failure">手机没固定好，读数里混进了手的晃动；读数顶到量程时，实际的加速度比显示的大。</string>
 </resources>
