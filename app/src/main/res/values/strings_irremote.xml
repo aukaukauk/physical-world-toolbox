@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- IrRemoteRoute 的文案。资源名用 irremote_ 前缀。 -->
-<resources>
+<resources xmlns:tools="http://schemas.android.com/tools">
     <string name="irremote_show_info">查看说明卡</string>
     <string name="irremote_info_title">说明卡</string>
     <string name="irremote_close_info">关闭说明卡</string>
@@ -119,6 +119,7 @@
     <string name="irremote_ranges_label">频段</string>
     <string name="irremote_ranges">本机红外头公布的载波频段：%1$s。常见遥控是 36–40 kHz。</string>
     <string name="irremote_ranges_none">系统没有公布本机红外头的载波频段。</string>
-    <string name="irremote_limits">只内置了两套电视键表（索尼 KDL-46W905A、三星 BN59-01315B，来自开源码库 Flipper-IRDB），换别的牌子、型号多半不行，可以用自定义码或 Pronto 码。手机没有红外接收头，不能学习原来的遥控器。空调这类带状态的长码这一版不支持。</string>
+    <!-- 型号里的连字符是型号本身的写法 -->
+    <string name="irremote_limits" tools:ignore="TypographyDashes">只内置了两套电视键表（索尼 KDL-46W905A、三星 BN59-01315B，来自开源码库 Flipper-IRDB），换别的牌子、型号多半不行，可以用自定义码或 Pronto 码。手机没有红外接收头，不能学习原来的遥控器。空调这类带状态的长码这一版不支持。</string>
     <string name="irremote_usage">红外头一般在手机顶部，对准设备的接收窗，距离几米以内。点一下发一次；按住按协议重复发，松手就停。离开本页或切到后台时立即停止。</string>
 </resources>
