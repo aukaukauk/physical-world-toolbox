@@ -172,6 +172,50 @@ class RecordStoreTest {
         assertFalse(csv.exists())
     }
 
+    @Test fun preservesShortDamagedCsvAndLoadsOtherRecords() = runBlocking {
+        val root = temp.newFolder()
+        val store = RecordStore(root) { time }
+        val damaged = store.begin()
+        val id = damaged.meta.value.id
+        val file = store.csvFile(id)
+        val initial = sidecar(root, id).readBytes()
+        damaged.stop()
+        val other = store.begin().stop()
+        // 尾部貌似完整的数值行，内容却不匹配表头前缀。也覆盖只匹配 BOM 的情况。
+        for (bad in listOf("12,34\r\n", "\uFEFF坏")) {
+            file.writeText(bad)
+            sidecar(root, id).writeBytes(initial)
+            val restarted = RecordStore(root)
+            restarted.recover()
+            assertEquals(listOf(other), restarted.records.value)
+            assertArrayEquals(bad.toByteArray(), file.readBytes())
+            assertArrayEquals(initial, sidecar(root, id).readBytes())
+        }
+    }
+
+    @Test fun immediateDeletionFromEitherCompletionFlowDoesNotResurrectRecord() = runBlocking {
+        val root = temp.newFolder()
+        val store = RecordStore(root) { time }
+        for (observeSession in listOf(false, true)) {
+            val rec = store.begin()
+            val id = rec.meta.value.id
+            val csv = store.csvFile(id)
+            // 在发布终态的线程上同步恢复，直接从终态观察者删除同一条记录。
+            val observer = async(Dispatchers.Unconfined) {
+                if (observeSession) rec.meta.first { it.complete }
+                else store.records.first { list -> list.any { it.id == id && it.complete } }
+                store.delete(id)
+                assertTrue(store.records.value.isEmpty())
+            }
+            assertEquals(id, rec.stop().id)
+            observer.await()
+            assertFalse(csv.exists())
+            assertFalse(sidecar(root, id).exists())
+            assertTrue(store.records.value.isEmpty())
+            assertTrue(RecordStore(root).records.value.isEmpty())
+        }
+    }
+
     @Test fun idleWriterFlushesWithoutAnotherAppendOrStop() = runBlocking {
         val store = RecordStore(temp.newFolder(), { time }, RecordingLimits(flushMillis = 40))
         val rec = store.begin()

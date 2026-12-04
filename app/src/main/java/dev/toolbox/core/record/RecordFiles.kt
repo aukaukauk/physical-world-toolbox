@@ -93,16 +93,12 @@ internal fun recoverCsv(file: File, meta: RecordMeta): RecordMeta {
     var rowCount = 0L
     var lastComplete = header.size.toLong()
     RandomAccessFile(file, "rw").use { data ->
-        val actualHeader = ByteArray(header.size)
-        val validHeader = data.length() >= header.size && run {
-            data.readFully(actualHeader)
-            actualHeader.contentEquals(header)
-        }
-        if (!validHeader) {
-            // 只重建被截断的表头，不覆盖其他版本或损坏的文件。
-            require(data.length() < header.size) { "录制表头与元数据不一致" }
-            data.seek(0)
-            data.write(header)
+        val prefix = ByteArray(minOf(data.length(), header.size.toLong()).toInt())
+        data.readFully(prefix)
+        // 只补写缺失的后缀。即使文件很短，已有内容也必须与已登记的表头完全吻合。
+        require(prefix.indices.all { prefix[it] == header[it] }) { "录制表头与元数据不一致" }
+        if (prefix.size < header.size) {
+            data.write(header, prefix.size, header.size - prefix.size)
         } else {
             val buffer = ByteArray(64 * 1024)
             var position = lastComplete

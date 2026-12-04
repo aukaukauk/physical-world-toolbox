@@ -160,8 +160,12 @@ class RecordStore internal constructor(
             rowCount = rows, fileBytes = bytes, endedAtEpochMillis = clock(), complete = true, stopReason = reason,
         )
         saveMeta(sidecar(id), meta)
-        update(meta)
-        active.remove(id)
+        // Unconfined 观察者可能在赋值处立即重入并删除或改名。先提交内部状态，
+        // 再通知两个流，最后从最新的索引发布清单，保留观察者刚完成的更改。
+        val recording = active.remove(id)
+        byId[id] = meta
+        recording?.updateMeta(meta)
+        publish()
         return meta
     }
 
@@ -182,7 +186,7 @@ class RecordStore internal constructor(
     private fun update(meta: RecordMeta) {
         byId[meta.id] = meta
         publish()
-        active[meta.id]?.updateMeta(meta)
+        byId[meta.id]?.let { latest -> active[meta.id]?.updateMeta(latest) }
     }
 
     private fun publish() {
