@@ -54,12 +54,14 @@ class CatalogSearchTest {
 
     @Test
     fun readingsCoverResourceTitlesDescriptionsSensorNamesAndAliases() {
+        // 只查会进搜索的文字：目录里的工具、数据源、传感器类型、分类，加上搜索条目本身的标题、说明和别名。
+        // 各工具页自己的小标题（xxx_title）不进搜索，不要求字表里有。
         val fields = resources.filterKeys { name ->
             name.startsWith("tool_") || name.startsWith("source_") || name.startsWith("sensor_type_") ||
-                name.startsWith("category_") || name.endsWith("_title")
+                name.startsWith("category_")
         }
         assertTrue(fields.containsKey("tool_sound_level") && fields.containsKey("sensor_type_head_tracker"))
-        val text = fields.values + entries.flatMap { it.keywords }
+        val text = fields.values + entries.flatMap { it.keywords + it.title + listOfNotNull(it.subtitle) }
         val missing = text.joinToString("").filter { it.isIdeographicChar() && Pinyin.readings(it).isEmpty() }.toSortedSet()
         assertTrue("缺少读音：$missing", missing.isEmpty())
     }
