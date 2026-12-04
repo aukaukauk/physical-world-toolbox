@@ -31,6 +31,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.toolbox.R
 import dev.toolbox.core.appViewModel
 import dev.toolbox.core.catalog.Category
@@ -42,6 +43,8 @@ import dev.toolbox.core.permission.PermissionPrompt
 import dev.toolbox.core.permission.PermissionStatus
 import dev.toolbox.core.permission.PermissionUiState
 import dev.toolbox.core.permission.rememberPermissionGate
+import dev.toolbox.core.record.RecorderState
+import dev.toolbox.core.record.StopRecordingWhenHidden
 import dev.toolbox.ui.color
 import dev.toolbox.ui.components.ControlCard
 import dev.toolbox.ui.components.InfoSheet
@@ -50,13 +53,12 @@ import dev.toolbox.ui.components.InstrumentPanel
 import dev.toolbox.ui.components.NoteBar
 import dev.toolbox.ui.components.NumericText
 import dev.toolbox.ui.components.OptionGroup
-import dev.toolbox.ui.components.PrimaryActionButton
 import dev.toolbox.ui.components.ReadingCard
 import dev.toolbox.ui.components.ReadingCardRow
 import dev.toolbox.ui.components.ReadingCardSize
+import dev.toolbox.ui.components.RecordingActionRow
 import dev.toolbox.ui.components.SecondaryActionButton
 import dev.toolbox.ui.components.StatusChip
-import dev.toolbox.ui.components.ToolActionRow
 import dev.toolbox.ui.components.ToolScaffold
 import dev.toolbox.ui.theme.ToolboxDimens
 import dev.toolbox.ui.theme.ToolboxTheme
@@ -71,9 +73,15 @@ fun SpeedometerRoute(nav: AppNavigator) {
             location = it.sources.location,
             pressure = it.sources.sensor(DataSourceId.PRESSURE),
             gnssPresent = it.hardware.has(Hardware.GNSS),
+            records = { it.records },
+            appScope = it.appScope,
         )
     }
     val state by vm.state.collectAsStateWhenSettled()
+    val recording by vm.recorder.state.collectAsStateWithLifecycle()
+    // 离开页面、切到后台：录制停止并保存（定位这时也关了）
+    StopRecordingWhenHidden(vm.recorder)
+    val toolName = stringResource(R.string.tool_speedometer)
     val gate = rememberPermissionGate(AppPermission.LOCATION_PRECISE)
     LaunchedEffect(gate.state.isReady) { vm.setActive(gate.state.isReady) }
     SpeedometerScreen(
@@ -82,12 +90,22 @@ fun SpeedometerRoute(nav: AppNavigator) {
         onPermissionAction = gate::performNextAction,
         onBack = nav::back,
         onSelectUnit = vm::selectUnit,
-        onRecord = vm::onRecord,
+        onRecord = { vm.toggleRecording(toolName) },
         onReset = vm::reset,
+        recording = recording,
+        onOpenRecord = nav::openRecord,
+        onDismissRecording = vm::dismissRecording,
     )
 }
 
-/** 速度表页面（无状态）。 */
+/**
+ * 速度表页面（无状态）。
+ *
+ * 录制固定按 m/s 记速度，切换显示单位不影响录下的数，所以录制中单位照常可以切换。
+ *
+ * @param onRecord 录制按钮：没在录就开始，在录就停止。没有卫星定位硬件、没有权限时不能开始。
+ * @param recording 录制器的状态（`vm.recorder.state`），画按钮和上面的状态条。
+ */
 @Composable
 fun SpeedometerScreen(
     state: SpeedometerUiState,
@@ -97,6 +115,9 @@ fun SpeedometerScreen(
     onSelectUnit: (SpeedUnit) -> Unit,
     onRecord: () -> Unit,
     onReset: () -> Unit,
+    recording: RecorderState = RecorderState.Idle,
+    onOpenRecord: (String) -> Unit = {},
+    onDismissRecording: () -> Unit = {},
 ) {
     var showInfo by rememberSaveable { mutableStateOf(false) }
     val category = Category.POSITION.color
@@ -112,14 +133,12 @@ fun SpeedometerScreen(
         infoContentDescription = stringResource(R.string.speed_show_info),
         sectionGap = ToolboxDimens.SectionGapCompact,
         bottomBar = {
-            ToolActionRow(
-                primary = {
-                    PrimaryActionButton(
-                        text = stringResource(if (state.recordHint) R.string.speed_later_version else R.string.speed_record),
-                        onClick = onRecord,
-                        modifier = Modifier.fillMaxWidth(),
-                    )
-                },
+            RecordingActionRow(
+                state = recording,
+                onToggle = onRecord,
+                onOpenRecord = onOpenRecord,
+                onDismiss = onDismissRecording,
+                enabled = ready,
                 secondary = { SecondaryActionButton(stringResource(R.string.speed_reset), onClick = onReset) },
             )
         },
@@ -287,9 +306,13 @@ private fun unitLabel(unit: SpeedUnit): Int = when (unit) {
 private val granted = PermissionUiState(AppPermission.LOCATION_PRECISE, PermissionStatus.Granted)
 
 @Composable
-private fun SpeedPreview(state: SpeedometerUiState, permission: PermissionUiState = granted) {
+private fun SpeedPreview(
+    state: SpeedometerUiState,
+    permission: PermissionUiState = granted,
+    recording: RecorderState = RecorderState.Idle,
+) {
     ToolboxTheme(reducedMotion = true) {
-        SpeedometerScreen(state, permission, {}, {}, {}, {}, {})
+        SpeedometerScreen(state, permission, {}, {}, {}, {}, {}, recording = recording)
     }
 }
 
@@ -301,13 +324,14 @@ private fun SpeedDrivingPreview() = SpeedPreview(
     ),
 )
 
-@Preview(name = "速度表 · 静止漂移 · m/s · 360 dp 大字", widthDp = 360, heightDp = 1100, fontScale = 1.3f)
+@Preview(name = "速度表 · 静止漂移 · m/s · 录制中 · 360 dp 大字", widthDp = 360, heightDp = 1100, fontScale = 1.3f)
 @Composable
 private fun SpeedDriftPreview() = SpeedPreview(
     SpeedometerUiState(
         speedMps = 0.2, speedAccuracyMps = 0.5, hasFix = true, maxMps = 0.6, avgMps = 0.1, verticalMps = -0.04,
-        unit = SpeedUnit.MS, recordHint = true,
+        unit = SpeedUnit.MS,
     ),
+    recording = RecorderState.Recording("p", 95_000_000_000, 95, 7_168),
 )
 
 @Preview(name = "速度表 · 搜索中 · 没有气压计", widthDp = 390, heightDp = 1000)

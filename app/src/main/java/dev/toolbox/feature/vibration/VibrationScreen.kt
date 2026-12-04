@@ -25,11 +25,15 @@ import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.toolbox.R
 import dev.toolbox.core.appViewModel
 import dev.toolbox.core.catalog.Category
 import dev.toolbox.core.catalog.DataSourceId
 import dev.toolbox.core.nav.AppNavigator
+import dev.toolbox.core.record.RecorderState
+import dev.toolbox.core.record.StopRecordingWhenHidden
+import dev.toolbox.core.record.isActive
 import dev.toolbox.ui.color
 import dev.toolbox.ui.components.ControlCard
 import dev.toolbox.ui.components.HeroReading
@@ -39,13 +43,12 @@ import dev.toolbox.ui.components.InstrumentPanel
 import dev.toolbox.ui.components.NoteBar
 import dev.toolbox.ui.components.NumericText
 import dev.toolbox.ui.components.OptionGroup
-import dev.toolbox.ui.components.PrimaryActionButton
 import dev.toolbox.ui.components.ReadingCard
 import dev.toolbox.ui.components.ReadingCardRow
 import dev.toolbox.ui.components.ReadingCardSize
+import dev.toolbox.ui.components.RecordingActionRow
 import dev.toolbox.ui.components.SecondaryActionButton
 import dev.toolbox.ui.components.StatusChip
-import dev.toolbox.ui.components.ToolActionRow
 import dev.toolbox.ui.components.ToolScaffold
 import dev.toolbox.ui.theme.ToolboxDimens
 import dev.toolbox.ui.theme.ToolboxTheme
@@ -58,18 +61,32 @@ import kotlin.math.roundToInt
 /** 振动频谱 / 转速入口。签名固定，导航图直接调用。 */
 @Composable
 fun VibrationRoute(nav: AppNavigator) {
-    val vm = appViewModel { VibrationViewModel(it.sources) }
+    val vm = appViewModel { VibrationViewModel(it.sources, records = { it.records }, appScope = it.appScope) }
     val state by vm.state.collectAsStateWhenSettled()
+    val recording by vm.recorder.state.collectAsStateWithLifecycle()
+    // 离开页面、切到后台：录制停止并保存（加速度计这时也注销了）
+    StopRecordingWhenHidden(vm.recorder)
+    val toolName = stringResource(R.string.tool_vibration_spectrum)
     VibrationScreen(
         state = state,
         onBack = nav::back,
         onSelectMode = vm::selectMode,
-        onRecord = vm::onRecord,
+        onRecord = { vm.toggleRecording(toolName) },
         onRawData = { nav.openDataSource(DataSourceId.ACCELEROMETER) },
+        recording = recording,
+        onOpenRecord = nav::openRecord,
+        onDismissRecording = vm::dismissRecording,
     )
 }
 
-/** 振动频谱 / 转速页面（无状态）。 */
+/**
+ * 振动频谱 / 转速页面（无状态）。
+ *
+ * 录制中采样率档位不能切换：同一条记录里的上限和分辨率不能中途变。
+ *
+ * @param onRecord 录制按钮：没在录就开始，在录就停止。
+ * @param recording 录制器的状态（`vm.recorder.state`），画按钮和上面的状态条。
+ */
 @Composable
 fun VibrationScreen(
     state: VibrationUiState,
@@ -78,13 +95,16 @@ fun VibrationScreen(
     onRecord: () -> Unit,
     onRawData: () -> Unit,
     modifier: Modifier = Modifier,
+    recording: RecorderState = RecorderState.Idle,
+    onOpenRecord: (String) -> Unit = {},
+    onDismissRecording: () -> Unit = {},
 ) {
     var showInfo by rememberSaveable { mutableStateOf(false) }
     val category = Category.MOTION.color
     val colors = ToolboxTheme.colors
     val typography = ToolboxTheme.typography
     val missing = stringResource(R.string.value_missing)
-    val recordHint = state.recordHint
+    val recordingActive = recording.isActive
     val spectrum = state.spectrum
     val nyquist = state.nyquistHz
     val resolution = spectrum?.resolutionHz ?: (state.expectedRateHz.toDouble() / VibrationMath.fftSizeFor(state.expectedRateHz.toDouble()))
@@ -97,15 +117,12 @@ fun VibrationScreen(
         infoContentDescription = stringResource(R.string.vibration_show_info),
         sectionGap = ToolboxDimens.SectionGapCompact,
         bottomBar = {
-            ToolActionRow(
-                primary = {
-                    PrimaryActionButton(
-                        text = stringResource(if (recordHint) R.string.vibration_record_later else R.string.vibration_record),
-                        onClick = onRecord,
-                        modifier = Modifier.fillMaxWidth(),
-                        recordDot = true,
-                    )
-                },
+            RecordingActionRow(
+                state = recording,
+                onToggle = onRecord,
+                onOpenRecord = onOpenRecord,
+                onDismiss = onDismissRecording,
+                enabled = state.available,
                 secondary = { SecondaryActionButton(stringResource(R.string.action_raw_data), onRawData) },
             )
         },
@@ -156,7 +173,7 @@ fun VibrationScreen(
                 size = ReadingCardSize.Small,
             )
         }
-        RateCard(state, onSelectMode)
+        RateCard(state, onSelectMode, locked = recordingActive)
         NoteBar(text = stringResource(R.string.vibration_limit_text), label = stringResource(R.string.ui_note_limit))
     }
 }
@@ -214,9 +231,12 @@ private fun SpectrumPanel(state: VibrationUiState) {
     }
 }
 
-/** 采样率两档；没有更快的档时第二个灰掉，并说明原因。 */
+/**
+ * 采样率两档；没有更快的档时第二个灰掉，并说明原因。
+ * [locked]（录制中）时没选中的那档灰掉，说明写「录制中不能切换」。
+ */
 @Composable
-private fun RateCard(state: VibrationUiState, onSelectMode: (SamplingMode) -> Unit) {
+private fun RateCard(state: VibrationUiState, onSelectMode: (SamplingMode) -> Unit, locked: Boolean) {
     val colors = ToolboxTheme.colors
     val high = state.highRateHz
     ControlCard(title = stringResource(R.string.vibration_rate_title)) {
@@ -227,10 +247,15 @@ private fun RateCard(state: VibrationUiState, onSelectMode: (SamplingMode) -> Un
             ),
             selectedIndex = state.mode.ordinal,
             onSelect = { onSelectMode(SamplingMode.entries[it]) },
-            disabledIndices = if (high == null) setOf(SamplingMode.HIGH.ordinal) else emptySet(),
+            disabledIndices = when {
+                locked -> SamplingMode.entries.filter { it != state.mode }.map { it.ordinal }.toSet()
+                high == null -> setOf(SamplingMode.HIGH.ordinal)
+                else -> emptySet()
+            },
         )
         val measured = state.spectrum?.sampleRateHz
         val caption = when {
+            locked -> stringResource(R.string.vibration_rate_locked)
             high == null -> stringResource(R.string.vibration_rate_high_unavailable, state.defaultRateHz)
             state.rateCapped && measured != null -> stringResource(R.string.vibration_capped, VibrationMath.formatWholeHz(measured))
             else -> stringResource(R.string.vibration_rate_high_hint)
@@ -238,7 +263,7 @@ private fun RateCard(state: VibrationUiState, onSelectMode: (SamplingMode) -> Un
         Text(
             text = caption,
             style = ToolboxTheme.typography.label,
-            color = if (state.rateCapped) colors.alert else colors.inkSecondary,
+            color = if (state.rateCapped && !locked) colors.alert else colors.inkSecondary,
         )
     }
 }
@@ -306,9 +331,9 @@ private fun sampleSpectrum(rate: Double = 199.2, dominant: Double? = 49.6, rms: 
 }
 
 @Composable
-private fun VibrationPreviewFrame(state: VibrationUiState) {
+private fun VibrationPreviewFrame(state: VibrationUiState, recording: RecorderState = RecorderState.Idle) {
     ToolboxTheme(reducedMotion = true) {
-        VibrationScreen(state, onBack = {}, onSelectMode = {}, onRecord = {}, onRawData = {})
+        VibrationScreen(state, onBack = {}, onSelectMode = {}, onRecord = {}, onRawData = {}, recording = recording)
     }
 }
 
@@ -316,6 +341,13 @@ private fun VibrationPreviewFrame(state: VibrationUiState) {
 @Composable
 private fun VibrationDetectedPreview() =
     VibrationPreviewFrame(VibrationUiState(highRateHz = 416, spectrum = sampleSpectrum(), progress = 1f))
+
+@Preview(name = "测到主频 · 录制中", widthDp = 390, heightDp = 1000)
+@Composable
+private fun VibrationRecordingPreview() = VibrationPreviewFrame(
+    VibrationUiState(highRateHz = 416, spectrum = sampleSpectrum(), progress = 1f),
+    recording = RecorderState.Recording("p", 75_000_000_000, 300, 18_432),
+)
 
 @Preview(name = "高采样被限速 · 360 dp 大字", widthDp = 360, heightDp = 1000, fontScale = 1.3f)
 @Composable

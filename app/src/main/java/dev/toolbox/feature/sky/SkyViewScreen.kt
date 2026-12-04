@@ -54,6 +54,8 @@ import dev.toolbox.core.permission.PermissionPrompt
 import dev.toolbox.core.permission.PermissionStatus
 import dev.toolbox.core.permission.PermissionUiState
 import dev.toolbox.core.permission.rememberPermissionGate
+import dev.toolbox.core.record.RecorderState
+import dev.toolbox.core.record.StopRecordingWhenHidden
 import dev.toolbox.core.source.gnss.Constellation
 import dev.toolbox.core.source.gnss.Satellite
 import dev.toolbox.ui.color
@@ -62,12 +64,11 @@ import dev.toolbox.ui.components.InfoSheetRow
 import dev.toolbox.ui.components.InstrumentPanel
 import dev.toolbox.ui.components.InstrumentStage
 import dev.toolbox.ui.components.NumericText
-import dev.toolbox.ui.components.PrimaryActionButton
 import dev.toolbox.ui.components.ReadingCard
 import dev.toolbox.ui.components.ReadingCardRow
+import dev.toolbox.ui.components.RecordingActionRow
 import dev.toolbox.ui.components.SecondaryActionButton
 import dev.toolbox.ui.components.StatusChip
-import dev.toolbox.ui.components.ToolActionRow
 import dev.toolbox.ui.components.ToolScaffold
 import dev.toolbox.ui.theme.ToolboxTheme
 import java.util.Locale
@@ -79,8 +80,14 @@ import kotlin.math.sin
 /** 卫星天空图入口。签名固定，导航图直接调用。 */
 @Composable
 fun SkyViewRoute(nav: AppNavigator) {
-    val vm = appViewModel { SkyViewViewModel(it.sources.gnssStatus, it.sources.location) }
+    val vm = appViewModel {
+        SkyViewViewModel(it.sources.gnssStatus, it.sources.location, records = { it.records }, appScope = it.appScope)
+    }
     val state by vm.state.collectAsStateWithLifecycle()
+    val recording by vm.recorder.state.collectAsStateWithLifecycle()
+    // 离开页面、切到后台：录制停止并保存（卫星状态这时也注销了）
+    StopRecordingWhenHidden(vm.recorder)
+    val toolName = stringResource(R.string.tool_sky_view)
     val gate = rememberPermissionGate(AppPermission.LOCATION_PRECISE)
     LaunchedEffect(gate.state.isReady) { vm.setActive(gate.state.isReady) }
     SkyViewScreen(
@@ -88,12 +95,22 @@ fun SkyViewRoute(nav: AppNavigator) {
         permission = gate.state,
         onPermissionAction = gate::performNextAction,
         onBack = nav::back,
-        onRecord = vm::onRecord,
+        onRecord = { vm.toggleRecording(toolName) },
         onRawMeasurements = { nav.openDataSource(DataSourceId.GNSS_MEASUREMENTS) },
+        recording = recording,
+        onOpenRecord = nav::openRecord,
+        onDismissRecording = vm::dismissRecording,
     )
 }
 
-/** 卫星天空图页面（无状态）。 */
+/**
+ * 卫星天空图页面（无状态）。
+ *
+ * 录制的是每秒的摘要（颗数、C/N0、各星座颗数、水平精度），不是 RINEX 观测文件；原始观测量在数据源页看。
+ *
+ * @param onRecord 录制按钮：没在录就开始，在录就停止。没有卫星定位硬件、没有权限时不能开始。
+ * @param recording 录制器的状态（`vm.recorder.state`），画按钮和上面的状态条。
+ */
 @Composable
 fun SkyViewScreen(
     state: SkyViewUiState,
@@ -102,6 +119,9 @@ fun SkyViewScreen(
     onBack: () -> Unit,
     onRecord: () -> Unit,
     onRawMeasurements: () -> Unit,
+    recording: RecorderState = RecorderState.Idle,
+    onOpenRecord: (String) -> Unit = {},
+    onDismissRecording: () -> Unit = {},
 ) {
     var showInfo by rememberSaveable { mutableStateOf(false) }
     val category = Category.POSITION.color
@@ -112,14 +132,12 @@ fun SkyViewScreen(
         onInfo = { showInfo = true },
         infoContentDescription = stringResource(R.string.sky_show_info),
         bottomBar = {
-            ToolActionRow(
-                primary = {
-                    PrimaryActionButton(
-                        text = stringResource(if (state.recordHint) R.string.sky_later_version else R.string.sky_record),
-                        onClick = onRecord,
-                        modifier = Modifier.fillMaxWidth(),
-                    )
-                },
+            RecordingActionRow(
+                state = recording,
+                onToggle = onRecord,
+                onOpenRecord = onOpenRecord,
+                onDismiss = onDismissRecording,
+                enabled = state.gnssPresent && permission.isReady,
                 // 打开「GNSS 原始观测量」数据源页
                 secondary = { SecondaryActionButton(stringResource(R.string.sky_raw), onClick = onRawMeasurements) },
             )
@@ -452,9 +470,13 @@ private const val MIN_BAR_SLOTS = 18
 private val ready = PermissionUiState(AppPermission.LOCATION_PRECISE, PermissionStatus.Granted)
 
 @Composable
-private fun SkyPreview(state: SkyViewUiState, permission: PermissionUiState = ready) {
+private fun SkyPreview(
+    state: SkyViewUiState,
+    permission: PermissionUiState = ready,
+    recording: RecorderState = RecorderState.Idle,
+) {
     ToolboxTheme(reducedMotion = true) {
-        SkyViewScreen(state, permission, {}, {}, {}, {})
+        SkyViewScreen(state, permission, {}, {}, {}, {}, recording = recording)
     }
 }
 
@@ -493,4 +515,5 @@ private fun SkyNoGnssPreview() = SkyPreview(SkyViewUiState(gnssPresent = false))
 
 @Preview(name = "天空图 · 360dp 大字体", widthDp = 360, heightDp = 800, fontScale = 1.5f)
 @Composable
-private fun SkyNarrowPreview() = SkyPreview(sampleSkyState().copy(recordHint = true))
+private fun SkyNarrowPreview() =
+    SkyPreview(sampleSkyState(), recording = RecorderState.Recording("p", 61_000_000_000, 61, 6_144))

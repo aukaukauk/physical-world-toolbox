@@ -152,6 +152,19 @@ object VibrationMath {
     }
 
     /**
+     * [centerHz] 附近（左右各 [halfWidthBins] 个 bin，Hann 窗主瓣的宽度）的功率之和开方：这个频率分量的 RMS（g）。
+     * 功率谱按「各 bin 之和 ≈ 信号均方」归一化（[PowerSpectrum]），幅度为 A 的正弦得到约 A / √2。
+     */
+    fun bandRms(power: DoubleArray, centerHz: Double, binHz: Double, halfWidthBins: Int = 2): Double {
+        val center = kotlin.math.round(centerHz / binHz).toInt()
+        val from = (center - halfWidthBins).coerceAtLeast(1)
+        val to = (center + halfWidthBins).coerceAtMost(power.size - 1)
+        var sum = 0.0
+        for (k in from..to) sum += power[k]
+        return sqrt(sum)
+    }
+
+    /**
      * 功率谱（每个 bin 的均方，g²）→ [bars] 根柱子：0 到奈奎斯特频率线性等分，每根柱是落在里面的 bin 的功率之和，
      * 按 [BAR_FLOOR_DB]…[BAR_CEIL_DB] 换成 0..1 的高度。0 号 bin（直流，已去均值）不计。
      */
@@ -199,6 +212,8 @@ object VibrationMath {
  * @property dominantHz 主频；振动太弱或没有明显的峰时为 null。
  * @property rmsG 去掉重力和静态偏置后三轴合成的 RMS（g）。
  * @property peakG 这段数据里去偏置后合成加速度的最大值（g）。
+ * @property dominantRmsG 主频分量的 RMS（g，三轴功率相加）；没有主频时为 null。按重采样后的数据算，
+ *   线性插值在高频处有衰减（见 [VibrationAnalyzer.analyze]），靠近上限时偏低。
  */
 class VibrationSpectrum(
     val sampleRateHz: Double,
@@ -208,6 +223,7 @@ class VibrationSpectrum(
     val dominantHz: Double?,
     val rmsG: Double,
     val peakG: Double,
+    val dominantRmsG: Double? = null,
 ) {
     /** 主频所在的柱子；没有主频为 −1。 */
     val peakBar: Int get() = dominantHz?.let { VibrationMath.barIndex(it, nyquistHz, bars.size) } ?: -1
@@ -313,6 +329,7 @@ class VibrationAnalyzer(private val capacity: Int = 8192) {
             dominantHz = dominant,
             rmsG = rms,
             peakG = peak,
+            dominantRmsG = dominant?.let { VibrationMath.bandRms(sum, it, binHz) },
         )
     }
 
