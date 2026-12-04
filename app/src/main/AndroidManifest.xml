@@ -8,12 +8,27 @@
     <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
     <!-- 取色、色温、频闪检测、曝光计算（相机测光时）。手电和频闪仪的闪光灯不需要它 -->
     <uses-permission android:name="android.permission.CAMERA" />
+    <!-- 蓝牙数据源的 BLE 扫描。Android 12 起只要 BLUETOOTH_SCAN，neverForLocation 表示不用扫描结果推断位置，
+         所以不需要定位权限；设备名从广播包里读，不申请 BLUETOOTH_CONNECT。
+         Android 11 及以下是安装时就给的 BLUETOOTH / BLUETOOTH_ADMIN，扫描另外要上面的精确位置 -->
+    <uses-permission
+        android:name="android.permission.BLUETOOTH_SCAN"
+        android:usesPermissionFlags="neverForLocation"
+        tools:targetApi="s" />
+    <uses-permission
+        android:name="android.permission.BLUETOOTH"
+        android:maxSdkVersion="30" />
+    <uses-permission
+        android:name="android.permission.BLUETOOTH_ADMIN"
+        android:maxSdkVersion="30" />
 
     <!-- 硬件都不是必需的：没有的硬件对应的工具和数据源自动隐藏 -->
     <uses-feature android:name="android.hardware.microphone" android:required="false" />
     <uses-feature android:name="android.hardware.location" android:required="false" />
     <uses-feature android:name="android.hardware.location.gps" android:required="false" />
     <uses-feature android:name="android.hardware.location.network" android:required="false" />
+    <uses-feature android:name="android.hardware.bluetooth" android:required="false" />
+    <uses-feature android:name="android.hardware.bluetooth_le" android:required="false" />
     <uses-feature android:name="android.hardware.sensor.accelerometer" android:required="false" />
     <uses-feature android:name="android.hardware.sensor.gyroscope" android:required="false" />
     <uses-feature android:name="android.hardware.sensor.compass" android:required="false" />

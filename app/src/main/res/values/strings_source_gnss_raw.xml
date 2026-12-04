@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- GNSS 原始观测量页（v2 稿 DataGnss） -->
+    <string name="gnss_raw_per_epoch">每历元观测量</string>
+    <string name="gnss_raw_dual_frequency">双频卫星</string>
+    <string name="gnss_raw_agc">AGC L1 dB</string>
+
+    <!-- 表头：大字体下列宽放不下时会折成两行。&#8288; 是不可见的禁止断行符（U+2060 WORD JOINER），
+         让折行只落在「伪距率 / m/s」「载波 / 相位」之间，不把单位或词拆开。读屏描述里会去掉它。 -->
+    <string name="gnss_raw_col_satellite">卫星</string>
+    <string name="gnss_raw_col_band">频段</string>
+    <string name="gnss_raw_col_cn0">C&#8288;/&#8288;N0</string>
+    <string name="gnss_raw_col_rate">伪&#8288;距&#8288;率 m&#8288;/&#8288;s</string>
+    <string name="gnss_raw_col_phase">载&#8288;波相&#8288;位</string>
+
+    <string name="gnss_raw_adr_valid">有效</string>
+    <string name="gnss_raw_adr_reset">重置</string>
+    <string name="gnss_raw_adr_cycle_slip">周跳</string>
+    <string name="gnss_raw_adr_invalid">无</string>
+
+    <string name="gnss_raw_footer">显示 %1$d / %2$d 条 · 按 C/N0 排序</string>
+    <!-- 后面接这一历元里出现的星座：「…按 C/N0 排序 · G GPS，C 北斗」 -->
+    <string name="gnss_raw_footer_legend">%1$s · %2$s</string>
+    <string name="gnss_raw_legend_separator">，</string>
+    <string name="gnss_raw_legend_gps">G GPS</string>
+    <string name="gnss_raw_legend_beidou">C 北斗</string>
+    <string name="gnss_raw_legend_galileo">E Galileo</string>
+    <string name="gnss_raw_legend_glonass">R GLONASS</string>
+    <string name="gnss_raw_legend_qzss">J QZSS</string>
+    <string name="gnss_raw_legend_irnss">I NavIC</string>
+    <string name="gnss_raw_legend_sbas">S SBAS</string>
+
+    <string name="gnss_raw_starting">正在等第一个历元。接收机刚启动时要几秒，室内可能一直收不到卫星。</string>
+    <string name="gnss_raw_empty">这个历元没有观测量：还没跟踪到卫星。到室外或窗边试试。</string>
+    <string name="gnss_raw_not_supported">本机的 GNSS 芯片或系统没有开放原始观测量。卫星天空图仍然可以用。</string>
+    <string name="gnss_raw_not_allowed">系统不允许读取原始观测量。</string>
+    <string name="gnss_raw_absent">本机没有卫星定位接收机。</string>
+
+    <string name="gnss_raw_rationale">GNSS 原始观测量需要精确位置权限。只在这一页打开时接收，离开即停止；不记录位置。</string>
+</resources>

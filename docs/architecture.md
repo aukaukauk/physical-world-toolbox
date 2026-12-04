@@ -41,7 +41,9 @@ dev.toolbox
 │   │   ├── SampleRateMeter.kt / SensorMath.kt
 │   │   ├── location/LocationSource.kt   一次性大致位置 + 持续卫星定位
 │   │   ├── audio/MicrophoneSource.kt    48 kHz 单声道 AudioRecord，优先「未处理」音源，退回「语音识别」
-│   │   └── gnss/GnssStatusSource.kt     GnssStatus 回调 → 卫星列表
+│   │   ├── gnss/GnssStatusSource.kt     GnssStatus 回调 → 卫星列表
+│   │   ├── gnss/GnssMeasurementSource.kt 原始观测量（每历元一份）；GnssMeasurementMath.kt 是纯计算
+│   │   └── bluetooth/BluetoothScanSource.kt BLE 扫描，每秒一份设备表；BleDevices.kt 是纯计算
 │   ├── permission/          权限：AppPermission、PermissionGate、PermissionPrompt
 │   └── nav/                 Routes、AppNavigator、ToolboxNavHost
 ├── feature/
@@ -202,9 +204,9 @@ interface DataSource<out R : Reading> {
 ```
 
 - 从 `container.sources` 拿：`sensor(DataSourceId.X)`（九种传感器和计步）、`sensor(key)`（任意传感器）、
-  `microphone`、`gnssStatus`、`location`、或 `get(id)` / `get(key)`。**本机没有的返回 null**，页面据此显示「本机没有」，
-  不要自己查 `SensorManager`。`DataSourceId.pending` 为 true 的（电池、Wi-Fi、蜂窝、蓝牙、GNSS 原始观测量、
-  厂商传感器这一条目录项）这一轮只是目录条目，`get(id)` 返回 null，也不申请它们的权限。
+  `microphone`、`gnssStatus`、`gnssMeasurements`、`bluetooth`、`location`、或 `get(id)` / `get(key)`。
+  **本机没有的返回 null**，页面据此显示「本机没有」，不要自己查 `SensorManager`。`DataSourceId.pending` 为 true 的
+  （电池、Wi-Fi、蜂窝、厂商传感器这一条目录项）这一轮只是目录条目，`get(id)` 返回 null，也不申请它们的权限。
 - 约定：多个页面订阅同一个数据源只注册一次；没人订阅立即注销；app 不在前台时注销，回来后自动恢复。
   所以页面里不需要处理 onPause / onResume。
 - 传感器读数 `SensorReading`：`values`（原始数组拷贝）、`timestampNanos`、`accuracy`（系统报告的精度，
@@ -235,6 +237,13 @@ interface DataSource<out R : Reading> {
 - GNSS 状态：`GnssSnapshot`（`Satellite` 列表：星座、方位角、仰角、C/N0、是否参与定位）。
 - 两者都照 `SensorSource` 的写法：`callbackFlow { 打开硬件; awaitClose { 关闭 } }.shareWhileForeground(foreground, scope)`，
   退到后台即释放麦克风、注销 GNSS 回调。
+- GNSS 原始观测量：`GnssMeasurementSnapshot`（状态 `STARTING / RUNNING / NOT_SUPPORTED / LOCATION_DISABLED / NOT_ALLOWED`、
+  这一历元的 `GnssObservation` 列表、Android 13 起的 AGC 列表）。订阅时同时向 GPS 请求每秒一次定位（很多机型没人定位就不开引擎）。
+  `readings` 在 Android 12 起要求完整跟踪（载波相位才连续），数据源页用；`listReadings` 不要求，首页列表用。
+  星座字母、频段名、双频、载波相位状态、AGC 在 `GnssMeasurementMath.kt`（纯函数，有单元测试）。
+- 蓝牙：`BleScanSnapshot`（扫描状态 + 最近 10 秒有广播的设备，已按信号排序），每秒一份。只做低延迟 BLE 扫描，
+  不做经典蓝牙发现；设备名从广播包读，不需要 `BLUETOOTH_CONNECT`。开始扫描前先过 `ScanStartBudget`（系统限制 30 秒 5 次），
+  到上限时状态是 `WAITING`。蓝牙关着时状态是 `BLUETOOTH_OFF`，设备表清空，打开后自动开始。界面只显示地址末两段（`macTail`）。
 
 ### 全部传感器
 
@@ -328,12 +337,16 @@ if (!gate.state.isReady) PermissionPrompt(gate, rationale = stringResource(R.str
 
 - `gate.state: PermissionUiState`，纯数据，可以传给无状态的 Screen 做预览：
   `status` 是 `NotRequested / Denied / PermanentlyDenied / ApproximateOnly(canUpgrade) / Granted`，
-  `locationEnabled` 是系统定位开关（只对定位权限有意义），`isReady` = 已授权且定位开关开着，
+  `locationEnabled` 是系统定位开关（只对 `requiresLocationOn` 的权限有意义：定位权限，以及 Android 11 及以下的附近设备），
+  `isReady` = 已授权且定位开关开着，
   `nextAction` 告诉界面该显示哪个按钮（允许 / 去设置 / 打开定位）。
 - 动作：`gate.performNextAction()`，或分别 `request()`、`openAppSettings()`、`openLocationSettings()`。
 - 状态在进入页面、申请返回、回到前台、定位开关变化时自动重查。
 - ViewModel 要等 `isReady` 才订阅需要权限的数据源（见上面的 `setActive`）。权限闸门在页面里，不在 ViewModel 里。
-- 只有 `MICROPHONE`、`LOCATION_APPROXIMATE`、`LOCATION_PRECISE`、`CAMERA` 在清单里声明了，可以真正申请。
+- 只有 `MICROPHONE`、`LOCATION_APPROXIMATE`、`LOCATION_PRECISE`、`CAMERA`、`NEARBY_DEVICES` 在清单里声明了，可以真正申请。
+- 附近设备（蓝牙扫描）随系统版本不同：Android 12 起是 `BLUETOOTH_SCAN`（清单里 `neverForLocation`，不要定位权限和定位开关）；
+  Android 10、11 是精确位置加系统定位开关（`BLUETOOTH` / `BLUETOOTH_ADMIN` 安装时就有，`maxSdkVersion="30"`），
+  名称也写作「精确位置」。见 `nearbyDevicesPermissions(sdkInt)`。
 - 相机：`rememberPermissionGate(AppPermission.CAMERA)`，用途说明没有更具体的说法时用
   `stringResource(AppPermission.CAMERA.defaultRationale!!)`。「仅本次允许」被系统收回后（系统会结束进程），
   回到页面闸门按申请记录重查，状态是 `Denied`（还能再弹），不会误判为永久拒绝。

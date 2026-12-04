@@ -153,11 +153,20 @@ class HomeModelTest {
             DataSourceId.LIGHT, DataSourceId.PRESSURE,
         ).forEach { assertEquals(HomeSourceRow.Kind.SENSOR, kinds[it]) }
         assertEquals(HomeSourceRow.Kind.MICROPHONE, kinds[DataSourceId.MICROPHONE])
+        assertEquals(HomeSourceRow.Kind.GNSS_MEASUREMENTS, kinds[DataSourceId.GNSS_MEASUREMENTS])
         listOf(
-            DataSourceId.GNSS_MEASUREMENTS, DataSourceId.CELLULAR, DataSourceId.WIFI, DataSourceId.VENDOR_SENSORS,
+            DataSourceId.CELLULAR, DataSourceId.WIFI, DataSourceId.VENDOR_SENSORS,
         ).forEach { assertEquals(HomeSourceRow.Kind.PENDING, kinds[it]) }
-        // 待做的不可点，其余都可点（麦克风点进去由数据源页处理权限）
+        // 待做的不可点，其余都可点（麦克风、GNSS 原始观测量点进去由数据源页处理权限）
         assertEquals(rows.filter { it.source.pending }, rows.filterNot { it.clickable })
+    }
+
+    @Test
+    fun `gnss measurement row shows a whole number of observations`() {
+        assertEquals("41", HomeFormat.source(DataSourceId.GNSS_MEASUREMENTS, 41f))
+        assertEquals("0", HomeFormat.source(DataSourceId.GNSS_MEASUREMENTS, 0f))
+        // 其余照数据源页的精度
+        assertEquals("1013.2", HomeFormat.source(DataSourceId.PRESSURE, 1013.2f))
     }
 
     @Test

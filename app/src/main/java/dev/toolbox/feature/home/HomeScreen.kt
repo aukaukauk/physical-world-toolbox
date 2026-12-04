@@ -103,6 +103,10 @@ fun HomeRoute(nav: AppNavigator) {
     val microphone = rememberPermissionGate(AppPermission.MICROPHONE)
     val microphoneReady = microphone.state.isReady
     LaunchedEffect(microphoneReady) { vm.setMicrophoneAllowed(microphoneReady) }
+    // GNSS 原始观测量：同样只看精确位置权限和系统定位开关，首页从不申请
+    val preciseLocation = rememberPermissionGate(AppPermission.LOCATION_PRECISE)
+    val preciseLocationReady = preciseLocation.state.isReady
+    LaunchedEffect(preciseLocationReady) { vm.setPreciseLocationAllowed(preciseLocationReady) }
 
     // 不在「工具」页签时，返回键先回到「工具」，再按才退出
     val backTarget = state.tab.backTarget()
