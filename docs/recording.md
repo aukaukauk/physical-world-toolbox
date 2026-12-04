@@ -42,7 +42,13 @@ class XxxViewModel(
 
 - 列：`RecordColumn(key, label, unit)`。`key` 只能是小写字母、数字、下划线，各列不重复；`label` 写进 CSV 表头和详情页，
   中文、写清是什么（计权、轴、参考方向）；`unit` 没有就传 null。顺序就是 `append` 里数值的顺序。
+  用数字表示状态的列（制式、办法、是否削波）把编码表写在 `label` 的括号里：「制式（1 GSM，2 CDMA，…）」。
+  详情页切换看哪一列的那排选项只显示第一个括号之前的字，所以括号前面要是一个能单独看懂、各列不重名的短名字。
 - 追加放在**每一条读数**都会经过的地方（`perFrame()` 之前），不要放在界面状态里（那里每帧最多一次，会丢数据）。
+- 「变了才报」的数据源（光线、蜂窝信号）读数不变时没有新行，这是如实的，不按固定节拍补行；
+  但开始录制时先补一行手里最新的读数，免得读数一直不变时整条记录是空的（`feature/light`、`feature/cellsignal`）。
+- 读数很密、或者一条读数是一整段频谱时，录摘要而不是原样照录：振动每秒 4 行，频谱每 0.05 秒一行（峰值、总电平、各倍频程）。
+  每秒不要超过约 100 行。
 - 数据源断了（麦克风被占用、传感器出错）时调用 `recorder.stop(StopCause.SOURCE_LOST)`，状态条会写「数据源中断，已自动停止并保存」。
 - 录制中改了会改变数据含义的设置（单位、计权、轴、量程、参考零点）：录制中把它禁用（`recorder.state.value.isActive`），
   或者把这个设置作为一列也录进去。声级计两样都做了：录制中校准标签不能点，每一行也记了当时的校准偏移。
@@ -80,9 +86,27 @@ RecordingActionRow(
 停止后「已保存到记录 · 时长 · 行数」带「查看」（用户停止的几秒后自己消失），到上限、离开页面、出错时写明原因。
 只要按钮不要状态条时用 `RecordButton(state, onClick)`。
 
-删掉工具里原来的「后续版本提供」提示（`recordHint`、对应的字符串）。
+## 3. 记录是谁录的：`tool` 和 `sourceKey`
 
-## 3. 测
+`recorder.start(tool, toolName, columns, sourceKey)` 的前两个参数和 `sourceKey` 决定「记录」页签里这一条显示成什么
+（`feature/records/RecordOrigin.kt`）：
+
+- 工具页：`tool = ToolId.XXX`，`toolName` 是工具名。读数来自某一个数据源时再传
+  `sourceKey = SourceKey.Builtin(DataSourceId.X).encode()`（蜂窝信号、测光表、频谱、电池都传了）；
+  这条记录仍然算工具的，显示工具的名字、分类色和「打开工具」。
+- 数据源详情页：`tool = null`，`toolName` 传页面标题，`sourceKey = key.encode()`。
+  记录显示数据源的名字、图标和「数据源」标签；这台手机上有这个数据源时详情页有「打开〈数据源名〉」。
+  数据源页录的是原始读数（各分量、原始数组的每一项），不是工具页那种换算、平滑过的量。
+- 同一个量在工具页和数据源页都录时，列的 `key`、名称、单位保持一致（不要跨 feature 包引用，各写一份）。
+
+## 4. 一次性导出的文件
+
+不是「从现在开始录」，而是把手里已有的东西存成一个文件（轨迹的 GPX、噪声的 WAV、传感器清单和数据源页的「导出 CSV」）：
+用 `core/export/Exports.kt`。`exportFileName(名称, 扩展名, 时间)` 起名，`Exports.newFile` 在 `cache/exports` 下建文件，
+在 IO 线程上写完后 `Exports.shareIntent` 打开系统分享面板，要「保存到…」时用 `CreateDocument` 加 `Exports.copyTo`。
+CSV 的写法和记录一致：UTF-8 带 BOM、CRLF、第一行表头、数值用 `Locale.ROOT` 的普通十进制、非有限值留空。
+
+## 5. 测
 
 - 单元测试：列定义（key 合法、不重复）、追加的值（NaN 的处理）。录制器本身的状态机已经在 `core/record/RecorderTest` 里测过。
 - 模拟器：开始 → 时长在走 → 停止 → 「查看」进详情看曲线；录制中按返回、按 Home，回来后「记录」里有这一条、标着正常结束。
