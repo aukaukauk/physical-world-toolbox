@@ -177,7 +177,7 @@ enum class AwbSetting {
  * 页面想要的相机参数。会话打开后应用，重新打开时再次应用；页面只管声明，不管时机。
  *
  * @property zoomRatio 缩放倍率；会被夹到设备允许的范围里。
- * @property torch 补光（CameraX 的 `enableTorch`，放大镜用）。手电工具不走这里，走 [TorchController]。
+ * @property torch 补光（CameraX 的 `enableTorch`），相机开着时点亮闪光灯。手电工具不走这里，走 [TorchController]。
  * @property linearToneMap 关掉色调曲线，输出线性亮度（频闪检测算调制深度用）；设备不支持时忽略。
  */
 data class CameraSettings(

@@ -19,9 +19,10 @@ import dev.toolbox.ui.theme.ToolboxTheme
  * 目录里的一张工具卡 → v2 的 [ToolTile]：卡片名（[dev.toolbox.core.catalog.Tool.cardTitle]）、说明、硬件要求标签、
  * 「待做 / 本机不支持」状态。
  *
- * 分类页每一栏用 [TileGrid] 两列排这些卡，同一行等高。
+ * 分类页每一栏用 [TileGrid] 两列排这些卡，同一行等高；一栏是单数张时最后一张横跨整行（[wide]）。
  *
  * @param liveValue 不为 null 时是深色实时卡（「318 lx · 实时」），只给已实现、不需要权限就有读数的工具。
+ * @param wide 横跨整行的横排版式，传 [dev.toolbox.ui.components.TileGridScope.isWide]。
  */
 @Composable
 fun CatalogToolTile(
@@ -29,6 +30,7 @@ fun CatalogToolTile(
     onTool: (ToolId) -> Unit,
     modifier: Modifier = Modifier,
     liveValue: (() -> String)? = null,
+    wide: Boolean = false,
 ) {
     val tool = card.tool
     ToolTile(
@@ -45,6 +47,7 @@ fun CatalogToolTile(
         requirement = tool.tag?.let { stringResource(it) },
         liveValue = liveValue.takeIf { card.clickable },
         accentColor = tool.category.color.container,
+        wide = wide,
     )
 }
 
@@ -66,9 +69,15 @@ private fun CatalogToolTilePreview() {
         ToolCardUi(ToolCatalog[ToolId.WIFI_RTT], ToolCardStatus.TODO),
     )
     ToolboxTheme(reducedMotion = true) {
-        TileGrid(itemCount = cards.size, modifier = Modifier.padding(20.dp)) { i ->
+        // 五张：最后一张（Wi-Fi RTT 测距）横跨整行
+        TileGrid(itemCount = cards.size, modifier = Modifier.padding(20.dp), widenLast = true) { i ->
             val card = cards[i]
-            CatalogToolTile(card, onTool = {}, liveValue = { "318 lx" }.takeIf { card.tool.id == ToolId.LIGHT_METER })
+            CatalogToolTile(
+                card,
+                onTool = {},
+                liveValue = { "318 lx" }.takeIf { card.tool.id == ToolId.LIGHT_METER },
+                wide = isWide,
+            )
         }
     }
 }

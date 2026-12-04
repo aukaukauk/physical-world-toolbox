@@ -222,8 +222,6 @@
     <string name="tool_exposure_blurb">光圈、快门、ISO</string>
     <string name="tool_flicker_detector">频闪检测</string>
     <string name="tool_flicker_detector_blurb">灯和屏幕的 PWM</string>
-    <string name="tool_magnifier">放大镜</string>
-    <string name="tool_magnifier_blurb">变焦加补光</string>
     <string name="tool_flashlight">手电</string>
     <string name="tool_flashlight_blurb">SOS、摩尔斯码</string>
     <string name="tool_color_generator">颜色发生器</string>

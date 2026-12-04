@@ -40,7 +40,7 @@ class CategoryModelTest {
                 s.sections.flatMap { it.cards }.map { it.tool.id }.sorted(),
             )
         }
-        assertEquals(listOf(9, 10, 4, 8, 7, 6, 3), Category.entries.map { c -> state(c).sections.sumOf { it.cards.size } })
+        assertEquals(listOf(8, 10, 4, 8, 7, 6, 3), Category.entries.map { c -> state(c).sections.sumOf { it.cards.size } })
     }
 
     @Test
@@ -57,8 +57,8 @@ class CategoryModelTest {
     @Test
     fun `header counts come from the catalog`() {
         val light = state(Category.LIGHT_COLOR).header
-        assertEquals(9, light.total)
-        assertEquals(listOf(6, 3), light.parts.map { it.count })
+        assertEquals(8, light.total)
+        assertEquals(listOf(5, 3), light.parts.map { it.count })
         assertEquals(listOf(4, 4), state(Category.SIZE_ANGLE).header.parts.map { it.count })
         assertEquals(listOf(4, 2), state(Category.WIRELESS).header.parts.map { it.count })
         for (c in listOf(Category.MOTION, Category.POSITION, Category.DEVICE)) {
@@ -80,7 +80,7 @@ class CategoryModelTest {
                 else -> error("unexpected string $id")
             }
         }
-        assertEquals("9 个工具 · 6 个测量，3 个发出", text)
+        assertEquals("8 个工具 · 5 个测量，3 个发出", text)
     }
 
     // ── 工具卡 ──
@@ -106,7 +106,7 @@ class CategoryModelTest {
         assertTrue(cards(Category.LIGHT_COLOR).values.all { it.status == ToolCardStatus.READY })
         val noCamera = cards(Category.LIGHT_COLOR, HardwareInventory(everything.present - Hardware.BACK_CAMERA))
         assertEquals(
-            setOf(ToolId.COLOR_PICKER, ToolId.COLOR_TEMPERATURE, ToolId.FLICKER_DETECTOR, ToolId.MAGNIFIER),
+            setOf(ToolId.COLOR_PICKER, ToolId.COLOR_TEMPERATURE, ToolId.FLICKER_DETECTOR),
             noCamera.values.filter { it.status == ToolCardStatus.UNSUPPORTED }.map { it.tool.id }.toSet(),
         )
         // 曝光计没有相机时用光线传感器

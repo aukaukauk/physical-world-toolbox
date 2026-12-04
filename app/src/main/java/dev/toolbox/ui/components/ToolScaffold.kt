@@ -1,6 +1,8 @@
 package dev.toolbox.ui.components
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.BringIntoViewSpec
+import androidx.compose.foundation.gestures.LocalBringIntoViewSpec
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
@@ -10,8 +12,11 @@ import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.ime
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
@@ -20,12 +25,18 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
@@ -36,7 +47,9 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.constrainHeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.offset
 import dev.toolbox.ui.theme.ToolboxDimens
 import dev.toolbox.ui.theme.ToolboxTheme
 import dev.toolbox.ui.theme.headingLineBreak
@@ -60,7 +73,7 @@ fun ToolTopBar(
     onInfo: (() -> Unit)? = null,
     infoContentDescription: String? = null,
     titleStyle: TextStyle = ToolboxTheme.typography.pageTitle,
-    titleColor: androidx.compose.ui.graphics.Color = ToolboxTheme.colors.ink,
+    titleColor: Color = ToolboxTheme.colors.ink,
 ) {
     Row(
         modifier = modifier.fillMaxWidth(),
@@ -160,13 +173,20 @@ internal object TitleFit {
 /**
  * 工具页骨架（PRD「页面结构 · 工具页」）：
  *
- * - 整页浅灰底，内容避开状态栏、导航栏、刘海（safe drawing），四周留白 20。
- * - 顶栏 [ToolTopBar]。
- * - 中间是内容列，块与块之间 14，内容超出时可以滚动（窄屏、大字体）。
- * - 底部固定一行操作 [bottomBar]，通常是 [ToolActionRow]；不随内容滚动。
+ * - 整页浅灰底，顶栏和内容避开状态栏、导航栏、刘海（safe drawing），四周留白 20。
+ * - 顶栏 [ToolTopBar]，固定不动；内容列从顶栏下面 [sectionGap] 处开始，滚上去时在那里收住。
+ * - 中间是内容列，块与块之间 14，内容超出时可以滚动（窄屏、大字体）。滚动区域左右和下面都铺到屏幕边上：
+ *   左右的 20 留白是内容自己的内边距（块的边缘不会在留白处被切掉），下面一直滚到手势条后面。
+ * - 底部一行操作 [bottomBar]，通常是 [ToolActionRow]：**浮在内容上方**，离屏幕左右和底边（手势条之上）各 20，
+ *   不随内容滚动。只有按钮本身挡住内容，按钮旁边、中间、下面都能看到滚过去的内容，没有整条底色带。
+ *   按钮带一层很淡的阴影（见 [PrimaryActionButton]），浮在白卡片上也分得出来。
+ *   内容列底部按操作行的实际高度留白（再加 [sectionGap]），不滚动时排版和操作行不浮动时一样，
+ *   滚到底时最后一块停在按钮上方；获得焦点的输入框也只会被滚到按钮上方，不会停在按钮后面。
+ *   键盘弹出时操作行停在键盘上方。
  * - [overlay] 画在最上层、铺满整屏（不受留白和系统栏约束），用来放 [InfoSheet] 这类浮层。
  * - [sectionGap]：块间距。v0.0.1 的五个工具页是 14；v2 稿的新工具页、分类页、数据源页是 12，
  *   传 [ToolboxDimens.SectionGapCompact]。
+ * - [titleStyle] / [titleColor]：顶栏标题的样式，分类页的面包屑「工具 / 声音」用 sectionLabel 配次要文字色。
  *
  * 例：
  * ```
@@ -193,6 +213,8 @@ fun ToolScaffold(
     bottomBar: (@Composable () -> Unit)? = null,
     overlay: @Composable BoxScope.() -> Unit = {},
     sectionGap: Dp = ToolboxDimens.SectionGap,
+    titleStyle: TextStyle = ToolboxTheme.typography.pageTitle,
+    titleColor: Color = ToolboxTheme.colors.ink,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     Box(
@@ -200,32 +222,150 @@ fun ToolScaffold(
             .fillMaxSize()
             .background(ToolboxTheme.colors.background),
     ) {
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .windowInsetsPadding(WindowInsets.safeDrawing)
-                .padding(ToolboxDimens.ScreenPadding),
-            verticalArrangement = Arrangement.spacedBy(sectionGap),
-        ) {
+        Column(Modifier.fillMaxSize()) {
             ToolTopBar(
                 title = title,
                 onBack = onBack,
                 backContentDescription = backContentDescription,
+                modifier = Modifier
+                    .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))
+                    .padding(
+                        start = ToolboxDimens.ScreenPadding,
+                        top = ToolboxDimens.ScreenPadding,
+                        end = ToolboxDimens.ScreenPadding,
+                        bottom = sectionGap,
+                    ),
                 onInfo = onInfo,
                 infoContentDescription = infoContentDescription,
+                titleStyle = titleStyle,
+                titleColor = titleColor,
             )
-            Column(
-                modifier = Modifier
-                    .weight(1f)
-                    .fillMaxWidth()
-                    .verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(sectionGap),
+            ScrollingBody(
+                sectionGap = sectionGap,
+                bottomBar = bottomBar,
                 content = content,
+                modifier = Modifier.weight(1f),
             )
-            if (bottomBar != null) bottomBar()
         }
         overlay()
     }
+}
+
+/**
+ * 顶栏下面的部分：可滚动的内容列，加上浮在它上面的底部操作行。
+ *
+ * 先量操作行，把它连同离底边的留白、手势条一起的高度记进 [FloatingBarSpace]，再量内容列；
+ * 内容列在测量阶段读这个高度当底部留白，所以第一帧就是对的，操作行高度变了（大字体下换行）也只重新排版、不重组。
+ * 键盘弹出时整块在键盘上方（[WindowInsets.ime]），获得焦点的输入框按可见区域滚动。
+ */
+@Composable
+private fun ScrollingBody(
+    sectionGap: Dp,
+    bottomBar: (@Composable () -> Unit)?,
+    content: @Composable ColumnScope.() -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val space = remember { FloatingBarSpace() }
+    val hasBar = bottomBar != null
+    val parentSpec = LocalBringIntoViewSpec.current
+    // 滚动把某一块带进视野时（获得焦点的输入框、键盘切换焦点），可见区域到操作行上方为止
+    val bringIntoView = remember(parentSpec, space) { AboveFloatingBar(parentSpec, space) }
+    val scroll = rememberScrollState()
+    val body: @Composable () -> Unit = {
+        CompositionLocalProvider(LocalBringIntoViewSpec provides bringIntoView) {
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .verticalScroll(scroll)
+                    .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))
+                    .padding(horizontal = ToolboxDimens.ScreenPadding)
+                    .bottomSpace(space, sectionGap, hasBar, WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom)),
+                verticalArrangement = Arrangement.spacedBy(sectionGap),
+            ) {
+                // 内容里面的滚动容器（横向列表之类）照常用外面的规则
+                CompositionLocalProvider(LocalBringIntoViewSpec provides parentSpec) { content() }
+            }
+        }
+    }
+    val bar: @Composable () -> Unit = {
+        if (bottomBar != null) {
+            Box(
+                Modifier
+                    .fillMaxWidth()
+                    .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom))
+                    .padding(
+                        start = ToolboxDimens.ScreenPadding,
+                        end = ToolboxDimens.ScreenPadding,
+                        bottom = ToolboxDimens.ScreenPadding,
+                    ),
+            ) {
+                CompositionLocalProvider(LocalFloatingActions provides true, content = bottomBar)
+            }
+        }
+    }
+    Layout(
+        contents = listOf(body, bar),
+        // 键盘弹出时，内容的可见区域和操作行都在键盘上方
+        modifier = modifier
+            .fillMaxWidth()
+            .windowInsetsPadding(WindowInsets.ime.only(WindowInsetsSides.Bottom)),
+    ) { (bodyMeasurables, barMeasurables), constraints ->
+        val width = constraints.maxWidth
+        val height = constraints.maxHeight
+        val bars = barMeasurables.map { it.measure(Constraints(maxWidth = width, maxHeight = height)) }
+        // 在量内容之前写好：内容列的底部留白在测量阶段读它
+        space.barPx = bars.maxOfOrNull { it.height } ?: 0
+        space.gapPx = sectionGap.roundToPx()
+        val bodies = bodyMeasurables.map { it.measure(Constraints.fixed(width, height)) }
+        layout(width, height) {
+            bodies.forEach { it.placeRelative(0, 0) }
+            // 后放的画在上面：操作行浮在内容上
+            bars.forEach { it.placeRelative(0, height - it.height) }
+        }
+    }
+}
+
+/**
+ * 浮动操作行占掉的高度（像素）：按钮 + 离底边的 20 + 手势条（键盘弹出时不含键盘）。
+ * 由 [ScrollingBody] 在测量时写入，内容列的底部留白和 [AboveFloatingBar] 读。
+ */
+@Stable
+private class FloatingBarSpace {
+    var barPx by mutableIntStateOf(0)
+    var gapPx by mutableIntStateOf(0)
+
+    /** 内容列底部被操作行挡住、要留出来的高度；没有操作行时为 0（底部留白另算）。 */
+    val obscuredPx: Int get() = if (barPx > 0) barPx + gapPx else 0
+}
+
+/**
+ * 内容列的底部留白，放在 verticalScroll 里面（留白也能滚动）：
+ * 有操作行时是操作行占掉的高度 + 块间距，在测量阶段读 [FloatingBarSpace]；
+ * 没有时是手势条（[bottomInsets]）+ 20，和四周留白一样。
+ */
+private fun Modifier.bottomSpace(space: FloatingBarSpace, gap: Dp, hasBar: Boolean, bottomInsets: WindowInsets): Modifier =
+    if (hasBar) {
+        layout { measurable, constraints ->
+            val extra = if (space.barPx > 0) space.barPx + gap.roundToPx() else 0
+            val placeable = measurable.measure(constraints.offset(vertical = -extra))
+            layout(placeable.width, constraints.constrainHeight(placeable.height + extra)) {
+                placeable.placeRelative(0, 0)
+            }
+        }
+    } else {
+        windowInsetsPadding(bottomInsets).padding(bottom = ToolboxDimens.ScreenPadding)
+    }
+
+/**
+ * 把滚动视野的下边缘当成在操作行上方：要带进视野的东西放不下时，滚到它在按钮上方露出来为止。
+ * 其余照 [parent]（系统默认的规则）。
+ */
+private class AboveFloatingBar(
+    private val parent: BringIntoViewSpec,
+    private val space: FloatingBarSpace,
+) : BringIntoViewSpec {
+    override fun calculateScrollDistance(offset: Float, size: Float, containerSize: Float): Float =
+        parent.calculateScrollDistance(offset, size, (containerSize - space.obscuredPx).coerceAtLeast(0f))
 }
 
 @Preview(name = "顶栏 · 长标题", widthDp = 360, fontScale = 1.5f, backgroundColor = 0xFFF2F4F7, showBackground = true)

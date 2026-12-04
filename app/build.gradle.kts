@@ -53,7 +53,7 @@ dependencies {
     // 安装后把 Compose 等库自带的基线配置（baseline profile）交给系统预编译，首次打开和首次动画不再走解释执行
     implementation(libs.androidx.profileinstaller)
 
-    // 相机：取色、色温、频闪检测、放大镜、曝光计算。具体封装由做相机工具的人写
+    // 相机：取色、色温、频闪检测、曝光计算。具体封装由做相机工具的人写
     implementation(libs.androidx.camera.core)
     implementation(libs.androidx.camera.camera2)
     implementation(libs.androidx.camera.lifecycle)

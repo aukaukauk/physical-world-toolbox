@@ -3,13 +3,20 @@ package dev.toolbox.feature.exposure
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dev.toolbox.core.catalog.DataSourceId
+import dev.toolbox.core.measure.OneEuroState
+import dev.toolbox.core.measure.Smoothing
 import dev.toolbox.core.source.DataSources
-import dev.toolbox.core.source.perFrame
+import dev.toolbox.core.source.SensorReading
+import dev.toolbox.core.source.SmoothedFrame
+import dev.toolbox.core.source.oneEuro
+import dev.toolbox.core.source.smoothPerFrame
 import dev.toolbox.core.stateInScreen
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.emptyFlow
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.flow.update
@@ -52,10 +59,14 @@ class ExposureViewModel(sources: DataSources) : ViewModel() {
     @Volatile
     private var lastLux: Float? = null
 
-    /** 照度每帧最多刷新一次（[perFrame]），快门速度跟着读数走。 */
+    /**
+     * 平滑后的照度（和测光表同一组参数 [Smoothing.LUX]），每秒最多刷新 60 次，快门速度跟着走。每条读数都进滤波器
+     * （在 Default 上）；读数停下来后照样每帧发，直到走到最后一条读数。锁定时锁的是当时显示的值。
+     */
     private val lux = (source?.readings ?: emptyFlow())
-        .map { r -> r.x.takeIf { it.isFinite() }.also { lastLux = it } }
-        .perFrame()
+        .smoothPerFrame(oneEuro<SensorReading>(Smoothing.LUX) { r -> r.x.takeIf { it.isFinite() } })
+        .map<SmoothedFrame<OneEuroState>, Float?> { f -> f.state.at(f.nanos).also { lastLux = it } }
+        .flowOn(Dispatchers.Default)
         .onStart { emit(lastLux) }
 
     val state: StateFlow<ExposureUiState> = combine(lux, controls) { live, c ->

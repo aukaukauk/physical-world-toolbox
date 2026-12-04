@@ -6,7 +6,7 @@
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
     <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
     <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
-    <!-- 取色、色温、频闪检测、放大镜、曝光计算（相机测光时）。手电和频闪仪的闪光灯不需要它 -->
+    <!-- 取色、色温、频闪检测、曝光计算（相机测光时）。手电和频闪仪的闪光灯不需要它 -->
     <uses-permission android:name="android.permission.CAMERA" />
 
     <!-- 硬件都不是必需的：没有的硬件对应的工具和数据源自动隐藏 -->

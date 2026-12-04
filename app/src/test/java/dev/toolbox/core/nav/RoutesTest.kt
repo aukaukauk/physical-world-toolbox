@@ -32,7 +32,7 @@ class RoutesTest {
     @Test
     fun `tool routes are distinct`() {
         val routes = ToolId.entries.mapNotNull { Routes.tool(it) }
-        assertEquals(13, routes.size)
+        assertEquals(12, routes.size)
         assertEquals(routes.size, routes.toSet().size)
     }
 

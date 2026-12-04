@@ -229,8 +229,8 @@ private val RowGap = 8.dp
 private const val SPARKLINE_POINTS = 16
 
 /**
- * 迷你曲线多久取一个点。和读数文字的刷新（每帧）分开：文字跟手，曲线的时间跨度仍是 16 × 250 ms ≈ 4 秒，
- * 不会因为刷新变快而滚得飞快。
+ * 迷你曲线多久取一个点。和读数文字的刷新（每秒 10 次，`LIST_REFRESH_HZ`）分开：曲线的时间跨度固定是
+ * 16 × 250 ms ≈ 4 秒，不随文字的刷新节奏变。
  */
 private const val SPARKLINE_INTERVAL_MILLIS = 250L
 

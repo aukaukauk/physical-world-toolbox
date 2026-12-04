@@ -1,19 +1,9 @@
 package dev.toolbox.feature.category
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.safeDrawing
-import androidx.compose.foundation.layout.windowInsetsPadding
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.tooling.preview.Preview
@@ -35,7 +25,7 @@ import dev.toolbox.ui.components.PillRow
 import dev.toolbox.ui.components.SectionTitle
 import dev.toolbox.ui.components.SourcePill
 import dev.toolbox.ui.components.TileGrid
-import dev.toolbox.ui.components.ToolTopBar
+import dev.toolbox.ui.components.ToolScaffold
 import dev.toolbox.ui.icon
 import dev.toolbox.ui.theme.ToolboxDimens
 import dev.toolbox.ui.theme.ToolboxTheme
@@ -58,7 +48,8 @@ fun CategoryRoute(category: Category, nav: AppNavigator) {
 /**
  * 分类页（新稿 Category.dc.html 和 Cat*.dc.html，七个分类共用）：
  * 顶栏返回和面包屑「工具 / 分类」；分类色头部（名称、统计、分类图标）；按目录分栏的两列工具卡，
- * 栏标题旁是权限标签；最后是「背后的数据源」药丸。顶栏固定，下面的内容可以滚动。
+ * 栏标题旁是权限标签，一栏是单数张时最后一张横跨整行；最后是「背后的数据源」药丸。
+ * 骨架用 [ToolScaffold]（没有底部操作行）：顶栏固定，下面的内容可以滚动，一直滚到屏幕底边（手势条后面）。
  *
  * @param live 深色实时卡的读数。传函数：读数变化时只重组卡片里显示读数的那一行。
  */
@@ -72,61 +63,48 @@ fun CategoryScreen(
 ) {
     val colors = ToolboxTheme.colors
     val categoryName = stringResource(state.category.title)
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(colors.background)
-            .windowInsetsPadding(WindowInsets.safeDrawing)
-            .padding(ToolboxDimens.ScreenPadding),
-        verticalArrangement = Arrangement.spacedBy(ToolboxDimens.SectionGapCompact),
+    ToolScaffold(
+        title = stringResource(R.string.category_breadcrumb, categoryName),
+        onBack = onBack,
+        backContentDescription = stringResource(R.string.category_back),
+        sectionGap = ToolboxDimens.SectionGapCompact,
+        titleStyle = ToolboxTheme.typography.sectionLabel,
+        titleColor = colors.inkSecondary,
     ) {
-        ToolTopBar(
-            title = stringResource(R.string.category_breadcrumb, categoryName),
-            onBack = onBack,
-            backContentDescription = stringResource(R.string.category_back),
-            titleStyle = ToolboxTheme.typography.sectionLabel,
-            titleColor = colors.inkSecondary,
+        val resources = LocalResources.current
+        CategoryBanner(
+            title = categoryName,
+            subtitle = state.header.format { id, args -> resources.getString(id, *args) },
+            color = state.category.color,
+            icon = state.category.icon,
         )
-        Column(
-            modifier = Modifier
-                .weight(1f)
-                .fillMaxWidth()
-                .verticalScroll(rememberScrollState()),
-            verticalArrangement = Arrangement.spacedBy(ToolboxDimens.SectionGapCompact),
-        ) {
-            val resources = LocalResources.current
-            CategoryBanner(
-                title = categoryName,
-                subtitle = state.header.format { id, args -> resources.getString(id, *args) },
-                color = state.category.color,
-                icon = state.category.icon,
-            )
-            val liveText = liveTextOf(state.liveTile, live)
-            state.sections.forEach { section ->
-                Column(verticalArrangement = Arrangement.spacedBy(ToolboxDimens.TileGap)) {
-                    SectionTitle(
-                        text = stringResource(section.title),
-                        tag = section.note?.let { stringResource(it) },
+        val liveText = liveTextOf(state.liveTile, live)
+        state.sections.forEach { section ->
+            Column(verticalArrangement = Arrangement.spacedBy(ToolboxDimens.TileGap)) {
+                SectionTitle(
+                    text = stringResource(section.title),
+                    tag = section.note?.let { stringResource(it) },
+                )
+                // 一栏是单数张时，最后一张横跨整行（横排版式），不在半行里孤零零地放一张
+                TileGrid(itemCount = section.cards.size, widenLast = true) { i ->
+                    val card = section.cards[i]
+                    CatalogToolTile(
+                        card = card,
+                        onTool = onTool,
+                        liveValue = liveText.takeIf { state.liveTile?.tool == card.tool.id },
+                        wide = isWide,
                     )
-                    TileGrid(itemCount = section.cards.size) { i ->
-                        val card = section.cards[i]
-                        CatalogToolTile(
-                            card = card,
-                            onTool = onTool,
-                            liveValue = liveText.takeIf { state.liveTile?.tool == card.tool.id },
-                        )
-                    }
                 }
             }
-            if (state.sources.isNotEmpty()) {
-                // 药丸自带上下各 4 dp 的透明触控边，标题和药丸之间看起来还是 8
-                Column(verticalArrangement = Arrangement.spacedBy(ToolboxDimens.TileGap - 4.dp)) {
-                    SectionTitle(
-                        text = stringResource(R.string.category_sources_title),
-                        tag = stringResource(R.string.category_sources_tag),
-                    )
-                    SourcePills(state.sources, state.category, onSource)
-                }
+        }
+        if (state.sources.isNotEmpty()) {
+            // 药丸自带上下各 4 dp 的透明触控边，标题和药丸之间看起来还是 8
+            Column(verticalArrangement = Arrangement.spacedBy(ToolboxDimens.TileGap - 4.dp)) {
+                SectionTitle(
+                    text = stringResource(R.string.category_sources_title),
+                    tag = stringResource(R.string.category_sources_tag),
+                )
+                SourcePills(state.sources, state.category, onSource)
             }
         }
     }

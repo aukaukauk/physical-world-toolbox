@@ -15,14 +15,18 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
@@ -33,11 +37,27 @@ import dev.toolbox.ui.theme.ToolboxDimens
 import dev.toolbox.ui.theme.ToolboxTheme
 
 /**
+ * 按钮是不是浮在滚动内容上方（[ToolScaffold] 的底部操作行里为 true）。为 true 时主 / 次按钮带一层很淡的阴影
+ * （[FloatingActionElevation]，ink 色），内容从按钮后面滚过、按钮压在白卡片上时也看得出是浮着的。
+ * 这是设计系统「不用阴影」的唯一例外；放在页面内容里的按钮（权限提示、重试）不受影响。
+ */
+internal val LocalFloatingActions = staticCompositionLocalOf { false }
+
+/** 浮动操作按钮的阴影高度：淡淡的一圈，不是 Material 卡片那种明显的投影。 */
+private val FloatingActionElevation = 6.dp
+
+/** 浮在内容上方时（[floating]，取自 [LocalFloatingActions]）按按钮的形状加阴影；否则什么都不做。 */
+private fun Modifier.floatingShadow(floating: Boolean, shape: Shape, color: Color): Modifier =
+    if (floating) shadow(FloatingActionElevation, shape, clip = false, ambientColor = color, spotColor = color) else this
+
+/**
  * 主操作按钮：深底白字的胶囊，高 60 dp，放在工具页底部（录制、锁定读数、压暗屏幕测量）。
  *
  * [active] 为 true 表示「进行中」（录制中、已锁定）：圆角从 30 变形到 20（带回弹），底色换成
  * [activeContainerColor]。录制用默认的警示红；锁定类用所属分类色，文字配 ink，例如：
  * `activeContainerColor = category.container, activeContentColor = ToolboxTheme.colors.ink`。
+ *
+ * 放在 [ToolScaffold] 的底部操作行里时浮在内容上方，带一层淡阴影（[LocalFloatingActions]）。
  *
  * @param recordDot 文字前加录制圆点；进行中时圆点变成圆角方块（停止）。
  */
@@ -75,11 +95,13 @@ fun PrimaryActionButton(
     // 圆角 30 → 20：「进行中」的形状反馈
     val radius by animateDpAsState(if (active) 20.dp else 30.dp, motion.morph(), label = "primary-radius")
     val dotRadius by animateDpAsState(if (active) 3.dp else 7.dp, motion.controlColor(), label = "primary-dot")
+    val shape = RoundedCornerShape(radius.coerceAtLeast(0.dp))
     Row(
         modifier = modifier
             .heightIn(min = ToolboxDimens.ActionButtonHeight)
             .pressable(enabled = enabled, onClick = onClick)
-            .clip(RoundedCornerShape(radius.coerceAtLeast(0.dp)))
+            .floatingShadow(LocalFloatingActions.current, shape, colors.ink)
+            .clip(shape)
             .background(container)
             .padding(horizontal = 20.dp, vertical = 8.dp),
         horizontalArrangement = Arrangement.Center,
@@ -106,6 +128,7 @@ fun PrimaryActionButton(
 /**
  * 次要操作按钮：白底深字的胶囊，高 60 dp（原始数据、置零、卫星天空图）。
  * 不可用时变成浅灰底、次要文字色（例如天空图的「原始观测量」）。
+ * 放在 [ToolScaffold] 的底部操作行里时和主按钮一样带淡阴影，白按钮压在白卡片上也分得出来。
  */
 @Composable
 fun SecondaryActionButton(
@@ -119,6 +142,7 @@ fun SecondaryActionButton(
         modifier = modifier
             .heightIn(min = ToolboxDimens.ActionButtonHeight)
             .pressable(enabled = enabled, onClick = onClick)
+            .floatingShadow(LocalFloatingActions.current, ToolboxTheme.shapes.pill, colors.ink)
             .clip(ToolboxTheme.shapes.pill)
             .background(if (enabled) colors.card else colors.track)
             .padding(horizontal = 20.dp, vertical = 8.dp),
@@ -193,6 +217,13 @@ private fun ActionButtonsPreview() {
                 primary = { PrimaryActionButton("记录 RINEX", {}) },
                 secondary = { SecondaryActionButton("原始观测量", {}, enabled = false) },
             )
+            // 工具页底部浮在内容上方时：带淡阴影
+            CompositionLocalProvider(LocalFloatingActions provides true) {
+                ToolActionRow(
+                    primary = { PrimaryActionButton("录制", {}, recordDot = true) },
+                    secondary = { SecondaryActionButton("导出 CSV", {}) },
+                )
+            }
         }
     }
 }

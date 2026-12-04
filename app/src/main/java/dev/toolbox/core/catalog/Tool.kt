@@ -3,10 +3,10 @@ package dev.toolbox.core.catalog
 import androidx.annotation.StringRes
 import dev.toolbox.core.permission.AppPermission
 
-/** 47 个工具的标识，顺序即 PRD「功能清单」表格里的顺序。 */
+/** 46 个工具的标识，顺序即 PRD「功能清单」表格里的顺序（不含已经砍掉的放大镜）。 */
 enum class ToolId {
     // 光与色
-    LIGHT_METER, COLOR_PICKER, COLOR_TEMPERATURE, EXPOSURE, FLICKER_DETECTOR, MAGNIFIER,
+    LIGHT_METER, COLOR_PICKER, COLOR_TEMPERATURE, EXPOSURE, FLICKER_DETECTOR,
     FLASHLIGHT, COLOR_GENERATOR, STROBE,
 
     // 声音
