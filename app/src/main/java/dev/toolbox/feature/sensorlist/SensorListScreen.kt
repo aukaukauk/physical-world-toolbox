@@ -63,8 +63,8 @@ import dev.toolbox.ui.components.InfoSheet
 import dev.toolbox.ui.components.InfoSheetRow
 import dev.toolbox.ui.components.InstrumentPanel
 import dev.toolbox.ui.components.NoteBar
-import dev.toolbox.ui.components.OptionGroup
 import dev.toolbox.ui.components.PrimaryActionButton
+import dev.toolbox.ui.components.ScrollingOptionGroup
 import dev.toolbox.ui.components.SmallPillButton
 import dev.toolbox.ui.components.SourceIcons
 import dev.toolbox.ui.components.StatusChip
@@ -310,9 +310,10 @@ private fun ArrangeCard(options: SensorListOptions, onGrouping: (SensorGrouping)
     val typography = ToolboxTheme.typography
     val groupings = listOf(SensorGrouping.NONE, SensorGrouping.KIND, SensorGrouping.VENDOR, SensorGrouping.REPORTING)
     val sorts = listOf(SensorSort.DEFAULT, SensorSort.NAME, SensorSort.RATE, SensorSort.POWER)
+    // 每格按文字宽度、不折行（等宽的 OptionGroup 在大字下把「上报方式」折成「上报方 / 式」），放不下时横向滚动
     ControlCard(title = stringResource(R.string.sensorlist_arrange_title)) {
         Text(stringResource(R.string.sensorlist_group_label), style = typography.label, color = colors.inkSecondary)
-        OptionGroup(
+        ScrollingOptionGroup(
             labels = listOf(
                 stringResource(R.string.sensorlist_group_none),
                 stringResource(R.string.sensorlist_group_kind),
@@ -323,7 +324,7 @@ private fun ArrangeCard(options: SensorListOptions, onGrouping: (SensorGrouping)
             onSelect = { onGrouping(groupings[it]) },
         )
         Text(stringResource(R.string.sensorlist_sort_label), style = typography.label, color = colors.inkSecondary)
-        OptionGroup(
+        ScrollingOptionGroup(
             labels = listOf(
                 stringResource(R.string.sensorlist_sort_default),
                 stringResource(R.string.sensorlist_sort_name),
