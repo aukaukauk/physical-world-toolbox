@@ -1,0 +1,98 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Wi-Fi RTT 测距页 -->
+<resources>
+    <string name="rtt_show_info">查看说明卡</string>
+    <string name="rtt_close_info">关闭说明卡</string>
+    <string name="rtt_info_title">说明卡</string>
+    <string name="rtt_info_measures">手机到支持 802.11mc（FTM）的 Wi-Fi 路由器天线的直线距离。手机不用连上这个路由器。</string>
+    <string name="rtt_info_range">约 1–50 m，看路由器和遮挡。1 m 以内不准。</string>
+    <string name="rtt_info_error">空旷处一般 ±1–2 m；隔墙、多径反射时更大。每台路由器还有自己固定的偏差（可能有一两米）。</string>
+    <string name="rtt_info_failure">路由器不支持 802.11mc、Wi-Fi 或定位关着、开着热点、隔着几堵墙时。</string>
+
+    <string name="rtt_rationale">测距要「精确位置」和「附近设备」权限：系统规定 Wi-Fi 测距和读取周围路由器都要它们。只在本页使用，离开即停止。</string>
+    <string name="rtt_rationale_legacy">测距要「精确位置」权限：系统规定 Wi-Fi 测距和读取周围路由器都要它。只在本页使用，离开即停止。</string>
+
+    <string name="rtt_start">开始测距</string>
+    <string name="rtt_stop">停止</string>
+    <string name="rtt_rescan">重新扫描</string>
+
+    <string name="rtt_chip_mc">802.11mc</string>
+    <string name="rtt_chip_az">802.11az</string>
+    <string name="rtt_chip_running">测距中</string>
+    <string name="rtt_chip_stopped">已停止</string>
+    <string name="rtt_chip_idle">未开始</string>
+    <string name="rtt_unit_m">m</string>
+    <string name="rtt_meters">%1$s m</string>
+    <string name="rtt_hero_description">距离 %1$s 米</string>
+    <string name="rtt_to">到 %1$s</string>
+    <string name="rtt_sd_to">±%1$s m · 到 %2$s</string>
+    <string name="rtt_median_of">最近 %1$d 次的中位数（最多取 10 秒内的 9 次）</string>
+    <string name="rtt_hint_start">选好路由器后点「开始测距」，大约每秒测一次。</string>
+    <string name="rtt_hint_waiting">正在测距…</string>
+    <string name="rtt_hint_failed">最近一次没测到。离路由器近一点、少隔几堵墙再试。</string>
+    <string name="rtt_hint_gone">这个路由器已经不在扫描结果里了（走远了或关了）。</string>
+    <string name="rtt_hint_not_supported">系统说这个路由器不支持 802.11mc 测距。</string>
+    <string name="rtt_hint_none">周围没有找到支持测距的路由器。</string>
+    <string name="rtt_hint_loading">正在读取周围的路由器…</string>
+    <string name="rtt_hidden_ap">隐藏网络</string>
+
+    <string name="rtt_fail_unspecified">这一轮测距失败了，系统没说原因。</string>
+    <string name="rtt_fail_not_available">测距暂时不可用（Wi-Fi 或定位刚被关掉、开着热点）。</string>
+    <string name="rtt_fail_permission">权限被收回了，测不了。</string>
+    <string name="rtt_fail_timeout">系统一直没有返回结果，已重试。</string>
+    <string name="rtt_fail_no_targets">要测的路由器不在扫描结果里了。点「重新扫描」试试。</string>
+    <string name="rtt_fail_rejected">系统拒绝了这次测距请求。</string>
+
+    <string name="rtt_blocked_unsupported">这台手机不支持 Wi-Fi RTT 测距</string>
+    <string name="rtt_blocked_unsupported_hint">需要手机的 Wi-Fi 芯片支持 802.11mc（FTM）发起测距，系统没有声明这项功能。</string>
+    <string name="rtt_blocked_wifi_off">Wi-Fi 已关闭</string>
+    <string name="rtt_blocked_wifi_off_hint">打开 Wi-Fi 才能扫描周围的路由器、测距。不用连上任何网络。</string>
+    <string name="rtt_blocked_location_off">系统定位已关闭</string>
+    <string name="rtt_blocked_location_off_hint">系统规定 Wi-Fi 测距和扫描都要定位开着。</string>
+    <string name="rtt_blocked_unavailable">测距现在不可用</string>
+    <string name="rtt_blocked_unavailable_hint">系统说 Wi-Fi RTT 暂时不可用。常见原因是开着个人热点或网络共享（很多手机这时不能测距），或者 Wi-Fi 正在重启。关掉热点后会自动恢复。</string>
+
+    <string name="rtt_tile_latest">最近一次</string>
+    <string name="rtt_tile_rssi">信号</string>
+    <string name="rtt_tile_success">成功 / 尝试</string>
+    <string name="rtt_dbm">%1$s dBm</string>
+    <string name="rtt_ratio">%1$d/%2$d</string>
+
+    <string name="rtt_chart_title">距离曲线</string>
+    <string name="rtt_chart_legend">最近 60 秒 · 每次原始值</string>
+    <string name="rtt_chart_description">到 %1$s 最近 60 秒的距离曲线</string>
+
+    <string name="rtt_list_title">周围的路由器</string>
+    <string name="rtt_list_caption">支持 RTT 的才能测距</string>
+    <string name="rtt_list_empty">周围没有找到支持 802.11mc 测距的路由器。大多数家用路由器不支持；支持的主要是部分企业级接入点（如 Cisco、Aruba 的新型号）和少数家用路由器（如 Google Wifi / Nest Wifi）。</string>
+    <string name="rtt_list_no_aps">没有扫描到路由器。</string>
+    <string name="rtt_list_more">另有 %1$d 个不支持测距的路由器没有列出。</string>
+    <string name="rtt_list_hint_select">点一个支持的路由器，主读数就换成它；同时最多测 %1$d 个。</string>
+    <string name="rtt_tag_supported">支持</string>
+    <string name="rtt_tag_unsupported">不支持</string>
+    <string name="rtt_tag_focused">主读数</string>
+    <string name="rtt_tag_az">11az</string>
+    <string name="rtt_row_channel">信道 %1$d</string>
+    <string name="rtt_row_rssi">%1$s dBm</string>
+    <string name="rtt_row_waiting">测距中</string>
+    <string name="rtt_row_failed">没测到</string>
+    <string name="rtt_row_gone">不在范围</string>
+    <string name="rtt_row_description">%1$s，%2$s，%3$s</string>
+    <string name="rtt_row_select">设为主读数</string>
+    <string name="rtt_band_2_4">2.4 GHz</string>
+    <string name="rtt_band_5">5 GHz</string>
+    <string name="rtt_band_6">6 GHz</string>
+    <string name="rtt_band_60">60 GHz</string>
+
+    <string name="rtt_status_scanning">正在扫描</string>
+    <string name="rtt_status_age">列表 %1$d 秒前更新</string>
+    <string name="rtt_status_age_minutes">列表 %1$d 分钟前更新</string>
+    <string name="rtt_status_no_results">还没有扫描结果</string>
+    <string name="rtt_status_refused">系统拒绝了上一次扫描</string>
+    <string name="rtt_status_next">%1$d 秒后扫描</string>
+
+    <string name="rtt_note_reference">只有支持 802.11mc（FTM）的路由器能测距，手机不用连上它。家用路由器大多不支持，较新的商用接入点支持得多一些。</string>
+    <string name="rtt_note_limit">周围路由器的列表来自 Wi-Fi 扫描。系统限制每个应用 2 分钟最多主动扫描 4 次，所以列表最快约 30 秒更新一次（进入本页时结果太旧会自动扫一次，「重新扫描」再请求一次）；测距本身不受这个限制，大约每秒一次。</string>
+    <string name="rtt_note_limit_unthrottled">周围路由器的列表来自 Wi-Fi 扫描。本机关掉了系统的扫描次数限制，「重新扫描」最快约 10 秒一次；测距本身大约每秒一次。</string>
+    <string name="rtt_note_caution">量的是手机到路由器天线的直线距离，不是走过去的路程。大字是最近几次的中位数，单次结果会跳；空旷处一般差 1–2 m，隔墙、人多、金属反射时更大。每台路由器还有固定偏差。1 m 以内不准，可能出现负数，照实显示。</string>
+</resources>

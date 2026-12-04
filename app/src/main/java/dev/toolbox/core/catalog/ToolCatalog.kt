@@ -19,6 +19,7 @@ import dev.toolbox.core.permission.AppPermission.MICROPHONE
 import dev.toolbox.core.permission.AppPermission.NEARBY_DEVICES
 import dev.toolbox.core.permission.AppPermission.USB_DEVICE
 import dev.toolbox.core.permission.AppPermission.UWB_RANGING
+import dev.toolbox.core.permission.AppPermission.WIFI_RANGING
 
 /**
  * 分类页上的一栏（新稿）。
@@ -199,10 +200,11 @@ object ToolCatalog {
         ),
         Tool(
             ToolId.WIFI_RTT, R.string.tool_wifi_rtt, R.string.tool_wifi_rtt_blurb, SIZE_ANGLE, M,
-            permissions = setOf(NEARBY_DEVICES),
+            permissions = setOf(WIFI_RANGING),
             sources = listOf(DataSourceId.WIFI),
             requires = listOf(needs(Hardware.WIFI_RTT)),
             tag = R.string.tool_wifi_rtt_tag,
+            implemented = true,
         ),
         Tool(
             ToolId.UWB_RANGING, R.string.tool_uwb_ranging, R.string.tool_uwb_ranging_blurb, SIZE_ANGLE, M,

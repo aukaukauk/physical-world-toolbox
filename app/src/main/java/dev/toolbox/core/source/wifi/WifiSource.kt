@@ -166,18 +166,25 @@ class WifiSource(
      *
      * @param continuous 要不要连续主动扫描（页面上的「扫描周围」）。
      */
-    @OptIn(ExperimentalCoroutinesApi::class)
-    fun scans(continuous: Flow<Boolean>): Flow<WifiScanSnapshot> =
-        foregroundState.flatMapLatest { inForeground -> if (inForeground) scanSession(continuous) else emptyFlow() }
+    fun scans(continuous: Flow<Boolean>): Flow<WifiScanSnapshot> = scans(continuous, emptyFlow())
 
-    /** 扫描里发生的事：模式切换、扫描结果广播。都交给同一个循环处理，状态不用加锁。 */
+    /**
+     * 同 [scans]，另外接受「重新扫描」：[rescans] 每发一次，就在次数限制允许的最早时刻请求一次主动扫描
+     * （不管现有结果新不新；已经在扫描时不重复请求）。还没轮到时快照的 [WifiScanStatus.nextRequestMillis] 是预计时刻。
+     */
+    @OptIn(ExperimentalCoroutinesApi::class)
+    fun scans(continuous: Flow<Boolean>, rescans: Flow<Unit>): Flow<WifiScanSnapshot> =
+        foregroundState.flatMapLatest { inForeground -> if (inForeground) scanSession(continuous, rescans) else emptyFlow() }
+
+    /** 扫描里发生的事：模式切换、扫描结果广播、重新扫描。都交给同一个循环处理，状态不用加锁。 */
     private sealed interface ScanEvent {
         data class Mode(val continuous: Boolean) : ScanEvent
         data class Results(val updated: Boolean) : ScanEvent
+        data object Rescan : ScanEvent
     }
 
     @SuppressLint("MissingPermission") // 每轮先查精确位置权限；SecurityException 另外接住
-    private fun scanSession(continuous: Flow<Boolean>): Flow<WifiScanSnapshot> = callbackFlow {
+    private fun scanSession(continuous: Flow<Boolean>, rescans: Flow<Unit>): Flow<WifiScanSnapshot> = callbackFlow {
         val wm = wifi
         if (wm == null) {
             Log.i(TAG, "没有 WifiManager，不扫描")
@@ -197,11 +204,14 @@ class WifiSource(
             ContextCompat.RECEIVER_NOT_EXPORTED,
         )
         val modes = launch { continuous.collect { events.trySend(ScanEvent.Mode(it)) } }
+        val rescanEvents = launch { rescans.collect { events.trySend(ScanEvent.Rescan) } }
         Log.i(TAG, "scan results register")
 
         val loop = launch {
             var continuousOn = false
             var initialWanted = true
+            // 「重新扫描」按过、还没请求出去。和 initialWanted 不同：结果够新也不取消
+            var rescanWanted = false
             var pendingSince: Long? = null
             var results: List<WifiAccessPoint> = emptyList()
             var readAt = Long.MIN_VALUE / 2
@@ -212,6 +222,7 @@ class WifiSource(
                 var mustRead = false
                 when (event) {
                     is ScanEvent.Mode -> continuousOn = event.continuous
+                    ScanEvent.Rescan -> rescanWanted = pendingSince == null
                     is ScanEvent.Results -> {
                         mustRead = true
                         if (pendingSince != null) {
@@ -229,7 +240,7 @@ class WifiSource(
                 if (state != WifiScanState.READY) {
                     results = emptyList()
                     readAt = Long.MIN_VALUE / 2
-                    val status = status(continuousOn, initialWanted, pendingSince, throttle, nowMillis)
+                    val status = status(continuousOn, initialWanted || rescanWanted, pendingSince, throttle, nowMillis)
                     trySend(WifiScanSnapshot(state, emptyList(), null, status, nowNanos))
                     continue
                 }
@@ -240,19 +251,20 @@ class WifiSource(
                 val newest = results.maxOfOrNull { it.lastSeenNanos }
                 if (newest != null && (nowNanos - newest) / 1_000_000L <= WifiScanPlanner.FRESH_MILLIS) initialWanted = false
 
-                val wanted = continuousOn || initialWanted
+                val wanted = continuousOn || initialWanted || rescanWanted
                 if (wanted && pendingSince == null && planner.canRequest(nowMillis, throttle != false)) {
                     val accepted = requestScan(wm)
                     planner.record(nowMillis, accepted)
                     if (accepted) pendingSince = nowMillis
                     initialWanted = false
+                    rescanWanted = false
                 }
                 trySend(
                     WifiScanSnapshot(
                         state = WifiScanState.READY,
                         accessPoints = results,
                         newestResultNanos = newest,
-                        status = status(continuousOn, initialWanted, pendingSince, throttle, nowMillis),
+                        status = status(continuousOn, initialWanted || rescanWanted, pendingSince, throttle, nowMillis),
                         timestampNanos = nowNanos,
                     ),
                 )
@@ -261,6 +273,7 @@ class WifiSource(
         awaitClose {
             loop.cancel()
             modes.cancel()
+            rescanEvents.cancel()
             runCatching { app.unregisterReceiver(receiver) }
             Log.i(TAG, "scan results unregister")
         }
@@ -431,5 +444,6 @@ private fun ScanResult.toAccessPoint(): WifiAccessPoint? {
         rtt = is80211mcResponder,
         // timestamp 是开机以来的微秒数
         lastSeenNanos = timestamp * 1_000L,
+        rtt80211az = Build.VERSION.SDK_INT >= Build.VERSION_CODES.VANILLA_ICE_CREAM && is80211azNtbResponder,
     )
 }

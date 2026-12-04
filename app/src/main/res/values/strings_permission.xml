@@ -9,6 +9,8 @@
     <string name="permission_approximate_only">只授予了大致位置，这里需要精确位置。</string>
     <string name="permission_approximate_only_settings">只授予了大致位置，这里需要精确位置。请在系统设置的权限页里改为精确位置。</string>
     <string name="permission_location_off">系统定位已关闭，请先打开定位。</string>
+    <!-- Wi-Fi RTT 测距的权限名（AppPermission.WIFI_RANGING，Android 13 起）。12L 及以下用「精确位置」 -->
+    <string name="permission_wifi_ranging">精确位置和附近设备</string>
 
     <!-- 相机的通用用途说明（AppPermission.CAMERA.defaultRationale）。工具有更具体的说法时写在自己的 strings_<屏幕>.xml 里 -->
     <string name="permission_camera_rationale">需要相机权限才能看到取景画面。只在本页使用，离开即关闭相机，不拍照、不录像、不保存画面。</string>
