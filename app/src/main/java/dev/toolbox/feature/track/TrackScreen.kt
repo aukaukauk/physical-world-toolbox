@@ -1,5 +1,7 @@
 package dev.toolbox.feature.track
 
+import android.content.ActivityNotFoundException
+import android.content.Intent
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.LocalActivity
 import androidx.compose.foundation.Canvas
@@ -23,6 +25,7 @@ import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -32,9 +35,11 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
 import dev.toolbox.R
 import dev.toolbox.core.appViewModel
 import dev.toolbox.core.catalog.Category
+import dev.toolbox.core.export.Exports
 import dev.toolbox.core.nav.AppNavigator
 import dev.toolbox.core.permission.AppPermission
 import dev.toolbox.core.permission.PermissionPrompt
@@ -63,6 +68,10 @@ import dev.toolbox.ui.theme.ToolboxDimens
 import dev.toolbox.ui.theme.ToolboxTheme
 import dev.toolbox.ui.theme.collectAsStateWhenSettled
 import dev.toolbox.ui.theme.rememberPageSettled
+import java.time.Instant
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+import java.util.Locale
 import kotlinx.coroutines.delay
 import kotlin.math.ceil
 import kotlin.math.floor
@@ -92,6 +101,26 @@ fun TrackRoute(nav: AppNavigator) {
         view.keepScreenOn = state.recording
         onDispose { view.keepScreenOn = false }
     }
+    // 导出：写好的 GPX 直接交给系统分享面板（发给别的应用，或用面板里的「保存到文件」之类的目标存下来）
+    val context = LocalContext.current
+    val chooserTitle = stringResource(R.string.track_export_chooser)
+    LaunchedEffect(vm, lifecycleOwner) {
+        lifecycleOwner.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            vm.exports.collect { file ->
+                try {
+                    val share = Exports.shareIntent(context, file, TrackGpx.MIME_TYPE)
+                    context.startActivity(Intent.createChooser(share, chooserTitle))
+                } catch (_: ActivityNotFoundException) {
+                    vm.onShareFailed()
+                } catch (_: IllegalArgumentException) {
+                    // FileProvider 不认这个位置
+                    vm.onShareFailed()
+                }
+            }
+        }
+    }
+    val toolName = stringResource(R.string.tool_track)
+    val creator = stringResource(R.string.app_name)
     TrackScreen(
         state = state,
         permission = gate.state,
@@ -101,9 +130,16 @@ fun TrackRoute(nav: AppNavigator) {
         onUndo = vm::undo,
         onToggleClosed = vm::toggleClosed,
         onClear = vm::clear,
-        onExport = vm::onExport,
+        onExport = {
+            val appContext = context.applicationContext
+            val name = "$toolName ${GPX_NAME_TIME.format(Instant.now().atZone(ZoneId.systemDefault()))}"
+            vm.export(newFile = { Exports.newFile(appContext, it) }, trackName = name, creator = creator)
+        },
     )
 }
+
+/** GPX 里轨迹名的时间部分：「轨迹测量 2026-12-03 23:05」。 */
+private val GPX_NAME_TIME = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm", Locale.ROOT)
 
 /** 轨迹测量页面（无状态，返回键的二次确认除外）。 */
 @Composable
@@ -120,7 +156,7 @@ internal fun TrackScreen(
     modifier: Modifier = Modifier,
 ) {
     var showInfo by rememberSaveable { mutableStateOf(false) }
-    // 有轨迹时第一次返回只提示（这一版不保存轨迹），3 秒内再按一次才离开
+    // 有轨迹时第一次返回只提示（轨迹不自动保存，要留下先导出），3 秒内再按一次才离开
     var exitArmed by rememberSaveable { mutableStateOf(false) }
     LaunchedEffect(exitArmed) {
         if (exitArmed) {
@@ -213,6 +249,7 @@ internal fun TrackScreen(
             )
         }
         if (exitArmed) NoteBar(text = stringResource(R.string.track_exit_warning), tone = NoteTone.Caution)
+        exportProblem(state.export)?.let { NoteBar(text = stringResource(it), tone = NoteTone.Caution) }
         TrackActions(state, onToggleClosed, onClear, onExport)
         NoteBar(
             text = stringResource(R.string.track_reference, TrackFormat.meters(TrackShape.CLOSE_RADIUS_M)),
@@ -222,6 +259,12 @@ internal fun TrackScreen(
 }
 
 private const val EXIT_CONFIRM_MILLIS = 3_000L
+
+private fun exportProblem(status: ExportStatus): Int? = when (status) {
+    ExportStatus.WRITE_FAILED -> R.string.track_export_write_failed
+    ExportStatus.SHARE_FAILED -> R.string.track_export_share_failed
+    ExportStatus.IDLE, ExportStatus.WRITING -> null
+}
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -366,8 +409,10 @@ private fun TrackActions(state: TrackUiState, onToggleClosed: () -> Unit, onClea
                 containerColor = pill,
             )
             SmallPillButton(
-                stringResource(if (state.exportHint) R.string.track_later_version else R.string.track_export),
+                stringResource(if (state.export == ExportStatus.WRITING) R.string.track_exporting else R.string.track_export),
                 onExport,
+                // 一个点都没有时没东西可导出；记录中也可以导出当时已有的点
+                enabled = state.canExport,
                 containerColor = pill,
             )
         }

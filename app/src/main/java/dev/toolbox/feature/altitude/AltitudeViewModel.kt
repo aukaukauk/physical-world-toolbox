@@ -4,17 +4,26 @@ import android.os.Build
 import android.os.SystemClock
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import dev.toolbox.core.catalog.DataSourceId
+import dev.toolbox.core.catalog.SourceKey
+import dev.toolbox.core.catalog.ToolId
 import dev.toolbox.core.measure.DisplayHysteresis
 import dev.toolbox.core.measure.OneEuroFilter
 import dev.toolbox.core.measure.Smoothing
+import dev.toolbox.core.record.RecordColumn
+import dev.toolbox.core.record.RecordStore
+import dev.toolbox.core.record.Recorder
+import dev.toolbox.core.record.StopCause
+import dev.toolbox.core.record.isActive
 import dev.toolbox.core.source.LIST_REFRESH_HZ
 import dev.toolbox.core.source.SensorSource
+import dev.toolbox.core.source.SensorStatus
 import dev.toolbox.core.source.location.LocationSource
 import dev.toolbox.core.source.perFrame
 import dev.toolbox.core.stateInScreen
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -93,7 +102,6 @@ data class AltitudeUiState(
     val trendWindow: TrendWindow = TrendWindow.MIN_10,
     val trendChangeHpa: Double? = null,
     val calibration: CalibrationStatus = CalibrationStatus.Idle,
-    val recordHint: Boolean = false,
 )
 
 /**
@@ -101,12 +109,31 @@ data class AltitudeUiState(
  * 用卫星海拔校准时才临时订阅卫星定位（页面先确认精确位置权限），拿到海拔、超时或页面不在前台（[onPageHidden]）就退订。
  *
  * 趋势曲线、起点、参考气压都存在 ViewModel 里：退到后台再回来接着记（中间断开），离开这一页就没了。
+ * 要留下数据用 [recorder] 录制：录下的记录在首页「记录」页签里（见 [AltitudeRecording]）。
  */
 class AltitudeViewModel(
     private val pressure: SensorSource?,
     private val location: LocationSource,
     gnssPresent: Boolean,
+    records: () -> RecordStore,
+    appScope: CoroutineScope,
 ) : ViewModel() {
+
+    /**
+     * 录制：气压计每来一条读数记一行（相邻两行至少隔 [AltitudeRecording.MIN_ROW_INTERVAL_NANOS]，每秒最多约 100 行），
+     * 时间戳用读数自带的 `elapsedRealtimeNanos`。参考气压每行都记，所以录制中照样可以校准。
+     * 离开页面（[onCleared]、页面的 `StopRecordingWhenHidden`）停止并保存。
+     */
+    val recorder = Recorder(
+        store = records,
+        scope = viewModelScope,
+        finishScope = appScope,
+        clock = SystemClock::elapsedRealtimeNanos,
+    )
+
+    // 只在收气压的协程里用（录制器会复制）
+    private val row = DoubleArray(AltitudeRecording.COLUMNS.size)
+    private var lastRowNanos: Long? = null
 
     private val gnssSupported = gnssPresent && Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE
     private val baseState = AltitudeUiState(
@@ -118,13 +145,20 @@ class AltitudeViewModel(
     private data class Controls(
         val reference: Reference = Reference(),
         val calibration: CalibrationStatus = CalibrationStatus.Idle,
-        val recordHint: Boolean = false,
         val resets: Int = 0,
     )
 
     private val controls = MutableStateFlow(Controls())
-    private var hintJob: Job? = null
     private var gnssJob: Job? = null
+
+    init {
+        // 气压计读不到数了（系统拒绝注册……）：再录下去只是空白，停止并保存已经录下的
+        pressure?.let { source ->
+            viewModelScope.launch {
+                source.status.collect { if (it is SensorStatus.Unavailable) recorder.stop(StopCause.SOURCE_LOST) }
+            }
+        }
+    }
 
     // ── 趋势 ──
     // 在收气压的协程里写、在那里取快照，加锁是因为 ViewModel 跨多次订阅复用它
@@ -162,6 +196,11 @@ class AltitudeViewModel(
                 if (snapshot != null) trendState.value = snapshot
                 val altitude = BaroMath.altitude(p.toDouble())
                 val vertical = if (altitude != null) estimator.update(r.timestampNanos, altitude) else estimator.value
+                if (recorder.isRecording && AltitudeRecording.due(lastRowNanos, r.timestampNanos)) {
+                    lastRowNanos = r.timestampNanos
+                    AltitudeRecording.fill(row, p.toDouble(), controls.value.reference.qnhHpa, vertical)
+                    recorder.append(row, r.timestampNanos)
+                }
                 emit(Frame(smoothed.toDouble(), vertical))
             }
         }
@@ -211,7 +250,6 @@ class AltitudeViewModel(
             trendWindow = window,
             trendChangeHpa = change,
             calibration = c.calibration,
-            recordHint = c.recordHint,
         )
     }
 
@@ -308,20 +346,64 @@ class AltitudeViewModel(
     /** 起点归零：相对高度、楼层变化从现在重新算。 */
     fun resetStart() = controls.update { it.copy(resets = it.resets + 1) }
 
-    /** 记录这一版不做：按钮文字换成「后续版本提供」约两秒。 */
-    fun onRecord() {
-        hintJob?.cancel()
-        controls.update { it.copy(recordHint = true) }
-        hintJob = viewModelScope.launch {
-            delay(HINT_MILLIS)
-            controls.update { it.copy(recordHint = false) }
+    // ── 录制 ──
+
+    /** 录制按钮：没在录就开始，在录就停止并保存。[toolName] 是工具名（页面从资源里取），拼进默认标题。 */
+    fun toggleRecording(toolName: String) {
+        if (recorder.state.value.isActive) {
+            recorder.stop()
+        } else {
+            recorder.start(ToolId.ALTITUDE_PRESSURE, toolName, AltitudeRecording.COLUMNS, sourceKey = AltitudeRecording.SOURCE_KEY)
         }
     }
 
+    /** 「已保存」「出错」的提示看过了。 */
+    fun dismissRecording() = recorder.dismiss()
+
+    override fun onCleared() {
+        recorder.close()
+    }
+
     companion object {
-        const val HINT_MILLIS = 2_000L
         const val GNSS_TIMEOUT_MILLIS = 90_000L
         const val GNSS_SAMPLES = 5
         private const val TREND_REFRESH_NANOS = 1_000_000_000L
+    }
+}
+
+/**
+ * 海拔页录什么：气压计每条读数一行。
+ *
+ * - 气压是气压计的原始读数（没有经过页面上的平滑），海拔由这条读数按当时的参考气压换算。
+ * - 参考气压每行都记：录制中校准、手动调整参考气压都照常可用，换算出的海拔在那一行之后跟着变，看这一列就知道为什么。
+ * - 垂直速度按标准大气算（和参考气压无关），估计器还没稳定时留空。
+ * - 「相对起点」「楼层变化」不录：它们依赖页面上可以随时归零的起点，录下来会在归零处断开；
+ *   需要时用海拔一列减去想要的起点即可（参考气压不变的一段里）。
+ */
+internal object AltitudeRecording {
+    /** 数据源：气压计。 */
+    val SOURCE_KEY: String = SourceKey.Builtin(DataSourceId.PRESSURE).encode()
+
+    val COLUMNS = listOf(
+        RecordColumn("pressure", "气压（气压计原始读数）", "hPa"),
+        RecordColumn("altitude", "气压高度（按参考气压换算）", "m"),
+        RecordColumn("reference", "海平面参考气压", "hPa"),
+        RecordColumn("vertical_speed", "垂直速度（标准大气，向上为正）", "m/s"),
+    )
+
+    /** 相邻两行至少隔 10 ms（每秒最多约 100 行）；同一时刻重发的读数（精度变化时）也就跳过了。 */
+    const val MIN_ROW_INTERVAL_NANOS = 10_000_000L
+
+    /** 这条读数要不要记一行：第一行、时间倒退（重新订阅）、或离上一行满 [MIN_ROW_INTERVAL_NANOS]。 */
+    fun due(lastNanos: Long?, nanos: Long): Boolean =
+        lastNanos == null || nanos < lastNanos || nanos - lastNanos >= MIN_ROW_INTERVAL_NANOS
+
+    /** 按 [COLUMNS] 的顺序填一行；算不出来的格子是 NaN（CSV 里留空）。 */
+    fun fill(row: DoubleArray, pressureHpa: Double, qnhHpa: Double, verticalMps: Double?) {
+        val p = pressureHpa.takeIf { it.isFinite() && it > 0 }
+        row[0] = p ?: Double.NaN
+        row[1] = p?.let { BaroMath.altitude(it, qnhHpa) }?.takeIf { it.isFinite() } ?: Double.NaN
+        row[2] = qnhHpa.takeIf { it.isFinite() } ?: Double.NaN
+        row[3] = verticalMps?.takeIf { it.isFinite() } ?: Double.NaN
     }
 }

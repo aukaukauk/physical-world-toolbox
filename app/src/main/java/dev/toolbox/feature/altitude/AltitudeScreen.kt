@@ -38,6 +38,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.repeatOnLifecycle
 import dev.toolbox.R
 import dev.toolbox.core.appViewModel
@@ -49,6 +50,8 @@ import dev.toolbox.core.permission.AppPermission
 import dev.toolbox.core.permission.PermissionAction
 import dev.toolbox.core.permission.PermissionGate
 import dev.toolbox.core.permission.rememberPermissionGate
+import dev.toolbox.core.record.RecorderState
+import dev.toolbox.core.record.StopRecordingWhenHidden
 import dev.toolbox.ui.color
 import dev.toolbox.ui.components.ChartLines
 import dev.toolbox.ui.components.ChartRange
@@ -58,17 +61,16 @@ import dev.toolbox.ui.components.InfoSheet
 import dev.toolbox.ui.components.InfoSheetRow
 import dev.toolbox.ui.components.InstrumentPanel
 import dev.toolbox.ui.components.NoteBar
-import dev.toolbox.ui.components.PrimaryActionButton
 import dev.toolbox.ui.components.ReadingCard
 import dev.toolbox.ui.components.ReadingCardRow
 import dev.toolbox.ui.components.ReadingCardSize
+import dev.toolbox.ui.components.RecordingActionRow
 import dev.toolbox.ui.components.SecondaryActionButton
 import dev.toolbox.ui.components.SmallPillButton
 import dev.toolbox.ui.components.StatusChip
 import dev.toolbox.ui.components.StepperRow
 import dev.toolbox.ui.components.TimeSeriesBuffer
 import dev.toolbox.ui.components.TimeSeriesChart
-import dev.toolbox.ui.components.ToolActionRow
 import dev.toolbox.ui.components.ToolScaffold
 import dev.toolbox.ui.theme.ToolboxDimens
 import dev.toolbox.ui.theme.ToolboxTheme
@@ -91,10 +93,16 @@ fun AltitudeRoute(nav: AppNavigator) {
             pressure = it.sources.sensor(DataSourceId.PRESSURE),
             location = it.sources.location,
             gnssPresent = it.hardware.has(Hardware.GNSS),
+            records = { it.records },
+            appScope = it.appScope,
         )
     }
     val state by vm.state.collectAsStateWhenSettled()
     val trend = rememberTrendBuffer(vm.trend)
+    val recording by vm.recorder.state.collectAsStateWithLifecycle()
+    // 离开页面、切到后台：录制停止并保存（气压计这时也关了）
+    StopRecordingWhenHidden(vm.recorder)
+    val toolName = stringResource(R.string.tool_altitude_pressure)
 
     // 精确位置权限只在点「用卫星海拔校准」时才申请，进入页面不申请
     val gate = rememberPermissionGate(AppPermission.LOCATION_PRECISE)
@@ -132,8 +140,11 @@ fun AltitudeRoute(nav: AppNavigator) {
             }
         },
         onResetStart = vm::resetStart,
-        onRecord = vm::onRecord,
+        onRecord = { vm.toggleRecording(toolName) },
         onRawData = { nav.openDataSource(DataSourceId.PRESSURE) },
+        recording = recording,
+        onOpenRecord = nav::openRecord,
+        onDismissRecording = vm::dismissRecording,
     )
 }
 
@@ -191,7 +202,12 @@ private enum class Outcome { READY, LEFT }
 private const val SETTINGS_LEAVE_TIMEOUT_MILLIS = 3_000L
 private const val SETTINGS_RETURN_GRACE_MILLIS = 500L
 
-/** 海拔与气压趋势页面（无状态；已知海拔的输入框自己记着输入的文字）。 */
+/**
+ * 海拔与气压趋势页面（无状态；已知海拔的输入框自己记着输入的文字）。
+ *
+ * @param onRecord 录制按钮：没在录就开始，在录就停止。有气压读数之后才能开始。
+ * @param recording 录制器的状态（`vm.recorder.state`），画按钮和上面的状态条。
+ */
 @Composable
 fun AltitudeScreen(
     state: AltitudeUiState,
@@ -205,6 +221,9 @@ fun AltitudeScreen(
     onResetStart: () -> Unit,
     onRecord: () -> Unit,
     onRawData: () -> Unit,
+    recording: RecorderState = RecorderState.Idle,
+    onOpenRecord: (String) -> Unit = {},
+    onDismissRecording: () -> Unit = {},
 ) {
     var showInfo by rememberSaveable { mutableStateOf(false) }
     val category = Category.POSITION.color
@@ -217,14 +236,13 @@ fun AltitudeScreen(
         infoContentDescription = stringResource(R.string.altitude_show_info),
         sectionGap = ToolboxDimens.SectionGapCompact,
         bottomBar = {
-            ToolActionRow(
-                primary = {
-                    PrimaryActionButton(
-                        text = stringResource(if (state.recordHint) R.string.altitude_later_version else R.string.altitude_record),
-                        onClick = onRecord,
-                        modifier = Modifier.fillMaxWidth(),
-                    )
-                },
+            RecordingActionRow(
+                state = recording,
+                onToggle = onRecord,
+                onOpenRecord = onOpenRecord,
+                onDismiss = onDismissRecording,
+                // 没有气压计、还没有读数时不能开始（在录时总能停）
+                enabled = state.barometerPresent && state.pressureHpa != null,
                 secondary = { SecondaryActionButton(stringResource(R.string.action_raw_data), onClick = onRawData) },
             )
         },
@@ -504,7 +522,7 @@ private object AltitudeInputTransformation : InputTransformation {
 // ── 预览 ──
 
 @Composable
-private fun AltitudePreview(state: AltitudeUiState, points: Int = 60) {
+private fun AltitudePreview(state: AltitudeUiState, points: Int = 60, recording: RecorderState = RecorderState.Idle) {
     val buffer = remember {
         TimeSeriesBuffer(TREND_CAPACITY).apply {
             // 10 秒一个点、缓慢下降的气压，带一点起伏
@@ -512,7 +530,7 @@ private fun AltitudePreview(state: AltitudeUiState, points: Int = 60) {
         }
     }
     ToolboxTheme(reducedMotion = true) {
-        AltitudeScreen(state, buffer, {}, {}, {}, {}, {}, {}, {}, {}, {})
+        AltitudeScreen(state, buffer, {}, {}, {}, {}, {}, {}, {}, {}, {}, recording = recording)
     }
 }
 
@@ -533,6 +551,7 @@ private fun AltitudeCalibratedPreview() = AltitudePreview(
         reference = Reference(1008.42, ReferenceKind.GNSS, 1520.0, 8f),
         calibration = CalibrationStatus.WaitingForGnss,
     ),
+    recording = RecorderState.Recording("p", 754_000_000_000, 37_700, 1_234_567),
 )
 
 @Preview(name = "海拔 · 校准失败", widthDp = 390, heightDp = 1300)
