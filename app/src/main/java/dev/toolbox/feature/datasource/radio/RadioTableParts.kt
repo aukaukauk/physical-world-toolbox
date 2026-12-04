@@ -16,7 +16,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.takeOrElse
@@ -32,12 +31,12 @@ import dev.toolbox.core.record.RecorderState
 import dev.toolbox.feature.datasource.ToolChip
 import dev.toolbox.feature.datasource.ToolState
 import dev.toolbox.ui.color
-import dev.toolbox.ui.components.FloatingActionElevation
 import dev.toolbox.ui.components.LocalFloatingActions
 import dev.toolbox.ui.components.NumericText
 import dev.toolbox.ui.components.RecordingActionRow
 import dev.toolbox.ui.components.StatusTag
 import dev.toolbox.ui.components.Tag
+import dev.toolbox.ui.components.floatingHalo
 import dev.toolbox.ui.components.pressable
 import dev.toolbox.ui.theme.ToolboxDimens
 import dev.toolbox.ui.theme.ToolboxTheme
@@ -257,25 +256,18 @@ internal fun RadioActionBar(
 /**
  * 链到工具的按钮（稿里「蓝牙扫描」「卫星天空图」）：工具所属分类色的胶囊，高 60，15 / 800 深字。
  * 工具还没做或本机不支持时是浅灰底、不可点，后面跟白色小标签「待做」「本机不支持」
- * （和「用到它的工具」药丸、分类页工具卡的待做样式一致）。浮在内容上方时和旁边的主按钮一样带淡阴影。
+ * （和「用到它的工具」药丸、分类页工具卡的待做样式一致）。浮在内容上方时和旁边的主按钮一样四周带一圈淡阴影。
  */
 @Composable
 internal fun ToolLinkButton(tool: ToolChip, onTool: (ToolId) -> Unit, modifier: Modifier = Modifier) {
     val colors = ToolboxTheme.colors
     val ready = tool.state == ToolState.READY
     val shape = ToolboxTheme.shapes.pill
-    val floating = LocalFloatingActions.current
     Row(
         modifier = modifier
             .heightIn(min = ToolboxDimens.ActionButtonHeight)
             .pressable(enabled = ready) { onTool(tool.id) }
-            .then(
-                if (floating) {
-                    Modifier.shadow(FloatingActionElevation, shape, clip = false, ambientColor = colors.ink, spotColor = colors.ink)
-                } else {
-                    Modifier
-                },
-            )
+            .floatingHalo(shape, colors.ink, LocalFloatingActions.current)
             .clip(shape)
             .background(if (ready) tool.category.color.container else colors.track)
             .padding(horizontal = 20.dp, vertical = 8.dp),

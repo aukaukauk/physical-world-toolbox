@@ -19,9 +19,7 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
@@ -59,7 +57,7 @@ import kotlinx.coroutines.delay
  * }
  * ```
  *
- * 状态条浮在内容上方，和按钮一样带一层淡阴影。出现时从按钮上方展开，消失时收起；「录制中」→「已保存」是原地换内容
+ * 状态条浮在内容上方，和按钮一样四周带一圈淡阴影。出现时从按钮上方展开，消失时收起；「录制中」→「已保存」是原地换内容
  * （见 [RecordingStatus]）。「已保存」的提示不打断操作：不挡读数、不用对话框，
  * 用户停止的约 [SAVED_NOTICE_MILLIS] 毫秒后自己消失（只在页面开着时计时，切到后台回来还能看到）；
  * 自动停止（离开页面、到了上限）和出错的提示一直留着，直到点关闭或开始下一次录制。
@@ -156,7 +154,8 @@ fun RecordingStatus(
     if (strip != null) memo.last = strip
     AnimatedVisibility(
         visible = strip != null,
-        modifier = modifier,
+        // 状态条四周的阴影算进这一层的边界：展开、收起、换内容时不会被裁掉，过渡完才出现
+        modifier = modifier.haloRoom(),
         enter = motion.expandEnter(),
         exit = motion.collapseExit(),
         label = "recording-status",
@@ -168,9 +167,9 @@ fun RecordingStatus(
             transitionSpec = { motion.contentSwap() },
             contentKey = { it::class },
             label = "recording-status-kind",
-            modifier = Modifier.padding(bottom = gap),
         ) { s ->
-            StatusStrip(s, onOpenRecord, onDismiss)
+            // 留给阴影的一圈和下面的间距都在每一份内容自己的边界里（淡入淡出按这个边界画）
+            StatusStrip(s, onOpenRecord, onDismiss, Modifier.insideHaloRoom().padding(bottom = gap))
         }
     }
     // 按真实状态计时，不按画出来的
@@ -273,10 +272,6 @@ private fun savedDetail(state: RecorderState.Saved): String? = when (state.reaso
     }
 }
 
-/** 浮在内容上方（[LocalFloatingActions]）时的淡阴影，和底部操作按钮一样（[FloatingActionElevation]）。 */
-private fun Modifier.stripShadow(floating: Boolean, shape: Shape, color: Color): Modifier =
-    if (!floating) this else shadow(FloatingActionElevation, shape, clip = false, ambientColor = color, spotColor = color)
-
 @Composable
 private fun LiveStrip(state: RecorderState.Recording, modifier: Modifier) {
     val colors = ToolboxTheme.colors
@@ -284,7 +279,8 @@ private fun LiveStrip(state: RecorderState.Recording, modifier: Modifier) {
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .stripShadow(LocalFloatingActions.current, ToolboxTheme.shapes.card, colors.ink)
+            // 浮在内容上方时和底部操作按钮一样，四周一圈淡阴影
+            .floatingHalo(ToolboxTheme.shapes.card, colors.ink, LocalFloatingActions.current)
             .clip(ToolboxTheme.shapes.card)
             .background(colors.card)
             .padding(horizontal = 16.dp, vertical = 10.dp)
@@ -320,7 +316,8 @@ private fun NoticeStrip(
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .stripShadow(LocalFloatingActions.current, ToolboxTheme.shapes.card, colors.ink)
+            // 浮在内容上方时和底部操作按钮一样，四周一圈淡阴影
+            .floatingHalo(ToolboxTheme.shapes.card, colors.ink, LocalFloatingActions.current)
             .clip(ToolboxTheme.shapes.card)
             .background(container)
             .heightIn(min = 56.dp)

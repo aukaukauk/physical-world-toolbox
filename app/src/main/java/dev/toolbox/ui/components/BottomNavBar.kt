@@ -30,7 +30,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.vector.rememberVectorPainter
@@ -61,7 +60,7 @@ import dev.toolbox.ui.theme.ToolboxTheme
 data class BottomNavItem(val label: String, val icon: ImageVector)
 
 /**
- * 底部导航栏（v2 首页 HomeD）：浮在内容上方的白色胶囊条（带一层淡阴影），离屏幕左右和底边各 20，高 68、圆角 34、内边距 6；
+ * 底部导航栏（v2 首页 HomeD）：浮在内容上方的白色胶囊条（四周带一圈淡阴影），离屏幕左右和底边各 20，高 68、圆角 34、内边距 6；
  * 每项平分宽度，选中的一项是深底白字（圆角 28），其余透明底深字。图标 20 dp + 文字 14 / 800，间距 8。
  *
  * - 自己避让手势导航条（navigation bars insets），放在铺满整屏的 Box 底部即可：
@@ -95,8 +94,8 @@ fun BottomNavBar(
             .padding(start = ToolboxDimens.ScreenPadding, end = ToolboxDimens.ScreenPadding, bottom = 20.dp)
             .heightIn(min = ToolboxDimens.BottomNavHeight)
             .height(IntrinsicSize.Min)
-            // 和工具页底部的浮动按钮同一层淡阴影：白色胶囊压在白色列表行上时也看得出是浮着的
-            .shadow(FloatingActionElevation, ToolboxTheme.shapes.pill, clip = false, ambientColor = colors.ink, spotColor = colors.ink)
+            // 和工具页底部的浮动按钮同一圈淡阴影：白色胶囊压在白色列表行上时也看得出是浮着的
+            .floatingHalo(ToolboxTheme.shapes.pill, colors.ink)
             .clip(ToolboxTheme.shapes.pill)
             .background(colors.card)
             .padding(6.dp)

@@ -6,7 +6,7 @@
 
 - **只用主题里的值。** 颜色、圆角、字号都从 `ToolboxTheme` 取，不在页面里写色值或 `RoundedCornerShape(…)`。
 - **不用阴影、渐变、描边。** 层次只靠色块。不要用 Material 的 `Card`（自带阴影）、`OutlinedButton` 之类。例外只有两个，都由组件自己处理，页面不用管：
-  `ToolScaffold` 底部浮在内容上方的操作按钮带一层很淡的 ink 色阴影（6 dp）；滚动区顶边的柔和过渡（`Modifier.scrollEdgeFade`，见下面「滚动区顶边」）是一条底色到透明的渐变。
+  浮在内容上方的元素（`ToolScaffold` 底部的操作按钮和录制状态条、首页的浮动导航栏）四周带一圈很淡的 ink 色阴影（`Modifier.floatingHalo`：不往任何方向偏，沿着形状均匀晕开 14 dp；不用 `Modifier.shadow` 那种光从上方打下来、影子往下偏的高度阴影。把浮动元素包进会淡入淡出或裁剪内容的容器（`AnimatedVisibility`、`AnimatedContent`）时，容器加 `Modifier.haloRoom()`、里面的内容加 `Modifier.insideHaloRoom()`，否则过渡中这圈阴影会被裁掉、过渡完才突然出现）；滚动区顶边的柔和过渡（`Modifier.scrollEdgeFade`，见下面「滚动区顶边」）是一条底色到透明的渐变。
 - **可点击区域 ≥ 48 dp。** 自己做可点的东西时，用 `Modifier.sizeIn(minWidth = 48.dp, minHeight = 48.dp)` 或 `minimumInteractiveComponentSize()`。
 - **读数一律用 `NumericText` / `HeroReading` / `ReadingCard`**，不要用 `Text` 直接显示数字：它们负责等宽数字、放不下时自动缩小、按原型收紧行高。
 - **文字全部从 `strings.xml` 取。** 组件只收参数，不带文案。
@@ -267,7 +267,7 @@ debug 包每次请求打一行日志：`adb logcat -s ToolboxHaptics`，内容�
 | `StatusChip(text, containerColor, contentColor, modifier)` | 自定颜色，颜色变化有过渡（水平仪反色） |
 | `InstrumentPanel(containerColor, modifier, contentPadding, verticalArrangement) { … }` | 分类色主读数区，圆角 36 |
 | `InstrumentStage(containerColor, modifier) { … }` | 正方形仪表区，圆角 44，内容居中叠放并裁切 |
-| `PrimaryActionButton(text, onClick, modifier, active, activeContainerColor, activeContentColor, recordDot, enabled, textKey = active)` | 60 dp 主按钮；`active` 时圆角 30 → 20 并换色，录制圆点变方块和圆角用同一个 `morph()` 弹簧，形状和底色在绘制阶段读，变形时不重组。`textKey` 变了（默认跟着 `active`）时文字淡出淡入（`contentSwap()`）；同一种类里文字原地更新，所以「停止 01:23」这种每秒变的文字不会一直闪，自己传 `textKey` 时也只按种类取。放在 `ToolScaffold` 的 `bottomBar` 里时带 6 dp 的淡阴影（ink 色），放在页面内容里时没有 |
+| `PrimaryActionButton(text, onClick, modifier, active, activeContainerColor, activeContentColor, recordDot, enabled, textKey = active)` | 60 dp 主按钮；`active` 时圆角 30 → 20 并换色，录制圆点变方块和圆角用同一个 `morph()` 弹簧，形状和底色在绘制阶段读，变形时不重组。`textKey` 变了（默认跟着 `active`）时文字淡出淡入（`contentSwap()`）；同一种类里文字原地更新，所以「停止 01:23」这种每秒变的文字不会一直闪，自己传 `textKey` 时也只按种类取。放在 `ToolScaffold` 的 `bottomBar` 里时四周带一圈淡阴影（`floatingHalo`，ink 色，跟着变形中的圆角走），放在页面内容里时没有 |
 | `SecondaryActionButton(text, onClick, modifier, enabled)` | 60 dp 白色次要按钮；可用 / 不可用的颜色用 `controlColor()` 过渡；阴影规则同主按钮 |
 | `ToolActionRow(primary, modifier, secondary)` | 工具页底部的主 + 次按钮行。次要按钮的文字变长变短、出现或消失时它占的宽度用 `layoutChange()` 弹簧过渡：主按钮平滑变宽变窄，次要按钮按新宽度排好、从右边滑到位（不逐帧重新折行）。要有这个过渡，页面在两种情况下要调同一个 `ToolActionRow`，`secondary` 传 null 或 lambda，不要用 `if` 分成两处调用 |
 | `RecordingActionRow(state, onToggle, onOpenRecord, onDismiss, modifier, enabled, secondary)` / `RecordingStatus(state, onOpenRecord, onDismiss, modifier, gap)` | 带录制的操作行，见 `docs/recording.md`。状态条出现时展开（`expandEnter()`）、消失时收起（`collapseExit()`），录制中 → 已保存 / 出错原地换内容（`contentSwap()`，按状态的种类，计时、行数的更新不算） |
@@ -303,7 +303,7 @@ v0.0.1 首页的循环小图形色块（`CategoryTile { glyph }` 和七个 `*Gly
 
 | 组件 | 说明 | 设计稿 |
 | --- | --- | --- |
-| `BottomNavBar(items: List<BottomNavItem>, selectedIndex, onSelect, modifier)` | 底部导航栏：白色药丸浮在内容上，外边距 20，选中项深色（深色胶囊滑过去，不能拖）。自己避让手势条；页面内容底部留 `BottomNavClearance`。读屏是 Tab，大字体下文字换到图标下面 | HomeA / DataList / Records 底部 |
+| `BottomNavBar(items: List<BottomNavItem>, selectedIndex, onSelect, modifier)` | 底部导航栏：白色药丸浮在内容上（四周一圈淡阴影，`floatingHalo`），外边距 20，选中项深色（深色胶囊滑过去，不能拖）。自己避让手势条；页面内容底部留 `BottomNavClearance`。读屏是 Tab，大字体下文字换到图标下面 | HomeA / DataList / Records 底部 |
 | `TimeSeriesBuffer(capacity, lineCount = 1..16)` | 定长环形缓冲：`add(t, v…)`、`clear()`、`replaceAll(…)`、`TimeSeriesBuffer.of(spanMillis, lines…)`。写入只改 `version`，图表在绘制阶段读它重画，不触发重组。常见的是三轴加合成值 4 条；厂商私有的原始数组按分量挑线时最多 16 条 | — |
 | `rememberHistoryBuffer(history: Flow<HistorySnapshot>, lineCount = 4, withMagnitude = true, capacity, minActiveState = STARTED)` / `TimeSeriesBuffer.setFrom(snapshot, withMagnitude)`（`ui/HistoryCharts.kt`） | 把数据源的 `historySnapshots(…)` 快照流接到图表上：每份快照整段替换缓冲（`replaceAll`），只重画图表、不重组页面。只在页面至少 `STARTED` 时收集（`repeatOnLifecycle`），退到后台不再读快照。线序是各分量、最后合成值：三轴数据源对上 `ChartLines.threeAxisWithMagnitude`；单分量传 `lineCount = 1, withMagnitude = false`；分量不止三个时 `withMagnitude = false`，有几条线填几个分量 | — |
 | `rememberHistoryBuffer(history, axes: List<Int>, withMagnitude = false, …)` / `TimeSeriesBuffer.setFrom(snapshot, axes, withMagnitude)` | 按下标挑分量：第 k 条线是第 `axes[k]` 个分量，`withMagnitude` 时最后加一条前三个分量的合成值；下标超出范围的线是空的。四元数传 `axes = listOf(0, 1, 2, 3)`，厂商数组的某个通道传 `listOf(channel)` | — |

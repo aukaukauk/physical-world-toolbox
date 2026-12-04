@@ -27,9 +27,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -44,18 +42,11 @@ import dev.toolbox.ui.theme.ToolboxDimens
 import dev.toolbox.ui.theme.ToolboxTheme
 
 /**
- * 按钮是不是浮在滚动内容上方（[ToolScaffold] 的底部操作行里为 true）。为 true 时主 / 次按钮带一层很淡的阴影
- * （[FloatingActionElevation]，ink 色），内容从按钮后面滚过、按钮压在白卡片上时也看得出是浮着的。
+ * 按钮是不是浮在滚动内容上方（[ToolScaffold] 的底部操作行里为 true）。为 true 时主 / 次按钮四周带一圈很淡的阴影
+ * （[floatingHalo]，ink 色，不往任何方向偏），内容从按钮后面滚过、按钮压在白卡片上时也看得出是浮着的。
  * 这是设计系统「不用阴影」的唯一例外；放在页面内容里的按钮（权限提示、重试）不受影响。
  */
 internal val LocalFloatingActions = staticCompositionLocalOf { false }
-
-/** 浮动操作按钮（和首页浮动导航栏）的阴影高度：淡淡的一圈，不是 Material 卡片那种明显的投影。 */
-internal val FloatingActionElevation = 6.dp
-
-/** 浮在内容上方时（[floating]，取自 [LocalFloatingActions]）按按钮的形状加阴影；否则什么都不做。 */
-private fun Modifier.floatingShadow(floating: Boolean, shape: Shape, color: Color): Modifier =
-    if (floating) shadow(FloatingActionElevation, shape, clip = false, ambientColor = color, spotColor = color) else this
 
 /**
  * 主操作按钮：深底白字的胶囊，高 60 dp，放在工具页底部（录制、锁定读数、压暗屏幕测量）。
@@ -64,12 +55,10 @@ private fun Modifier.floatingShadow(floating: Boolean, shape: Shape, color: Colo
  * [activeContainerColor]。录制用默认的警示红；锁定类用所属分类色，文字配 ink，例如：
  * `activeContainerColor = category.container, activeContentColor = ToolboxTheme.colors.ink`。
  *
- * 放在 [ToolScaffold] 的底部操作行里时浮在内容上方，带一层淡阴影（[LocalFloatingActions]）。
- *
  * 文字换了「种类」（[textKey] 变了，默认就是 [active]：「录制」↔「停止」、「锁定读数」↔「已锁定」）时旧文字淡出、新文字淡入，
  * 宽度一起过渡；种类没变时文字原地更新，不做过渡（「停止 01:23」每秒变一次的计时不会一直闪）。
  *
- * 放在 [ToolScaffold] 的底部操作行里时浮在内容上方，带一层淡阴影（[LocalFloatingActions]）。
+ * 放在 [ToolScaffold] 的底部操作行里时浮在内容上方，四周带一圈淡阴影（[LocalFloatingActions]、[floatingHalo]）。
  *
  * @param recordDot 文字前加录制圆点；进行中时圆点变成圆角方块（停止），和圆角用同一个弹簧。
  * @param textKey 文字的种类。变了才做文字过渡；同一种类里文字怎么变都原地更新。
@@ -88,7 +77,7 @@ fun PrimaryActionButton(
 ) {
     val colors = ToolboxTheme.colors
     val motion = ToolboxTheme.motion
-    // 底色、圆角、圆点形状都在绘制阶段读（graphicsLayer / drawBehind）：变形的那几百毫秒里只重画，不重组按钮
+    // 底色、圆角、圆点形状、阴影的轮廓都在绘制阶段读（graphicsLayer / drawBehind）：变形的那几百毫秒里只重画，不重组按钮
     val container = animateColorAsState(
         targetValue = when {
             !enabled -> colors.track
@@ -110,26 +99,12 @@ fun PrimaryActionButton(
     // 圆角 30 → 20：「进行中」的形状反馈
     val radius = animateDpAsState(if (active) 20.dp else 30.dp, motion.morph(), label = "primary-radius")
     val dotRadius = animateDpAsState(if (active) 3.dp else 7.dp, motion.morph(), label = "primary-dot")
-    val floating = LocalFloatingActions.current
-    val shadowColor = colors.ink
     Row(
         modifier = modifier
             .heightIn(min = ToolboxDimens.ActionButtonHeight)
             .pressable(enabled = enabled, onClick = onClick)
-            // 和 Modifier.shadow(…, clip = false) 再 clip(shape) 一样的两层，只是形状在这一层的 block 里读
-            .then(
-                if (floating) {
-                    Modifier.graphicsLayer {
-                        shadowElevation = FloatingActionElevation.toPx()
-                        shape = RoundedCornerShape(radius.value.coerceAtLeast(0.dp))
-                        clip = false
-                        ambientShadowColor = shadowColor
-                        spotShadowColor = shadowColor
-                    }
-                } else {
-                    Modifier
-                },
-            )
+            // 阴影跟着变形中的圆角走
+            .floatingHalo(colors.ink, LocalFloatingActions.current) { RoundedCornerShape(radius.value.coerceAtLeast(0.dp)) }
             .graphicsLayer {
                 shape = RoundedCornerShape(radius.value.coerceAtLeast(0.dp))
                 clip = true
@@ -177,7 +152,7 @@ private data class ButtonLabel(val key: Any?, val text: String)
 /**
  * 次要操作按钮：白底深字的胶囊，高 60 dp（原始数据、置零、卫星天空图）。
  * 不可用时变成浅灰底、次要文字色（例如天空图在本机不提供原始观测量时的「原始观测量」）。
- * 放在 [ToolScaffold] 的底部操作行里时和主按钮一样带淡阴影，白按钮压在白卡片上也分得出来。
+ * 放在 [ToolScaffold] 的底部操作行里时和主按钮一样四周带一圈淡阴影，白按钮压在白卡片上也分得出来。
  * 可用、不可用之间底色和文字色用 [dev.toolbox.ui.theme.ToolboxMotion.controlColor] 过渡，和主按钮一样。
  */
 @Composable
@@ -196,7 +171,7 @@ fun SecondaryActionButton(
         modifier = modifier
             .heightIn(min = ToolboxDimens.ActionButtonHeight)
             .pressable(enabled = enabled, onClick = onClick)
-            .floatingShadow(LocalFloatingActions.current, ToolboxTheme.shapes.pill, colors.ink)
+            .floatingHalo(ToolboxTheme.shapes.pill, colors.ink, LocalFloatingActions.current)
             .clip(ToolboxTheme.shapes.pill)
             .drawBehind { drawRect(container.value) }
             .padding(horizontal = 20.dp, vertical = 8.dp),
@@ -277,7 +252,7 @@ private fun ActionButtonsPreview() {
                 primary = { PrimaryActionButton("记录 RINEX", {}) },
                 secondary = { SecondaryActionButton("原始观测量", {}, enabled = false) },
             )
-            // 工具页底部浮在内容上方时：带淡阴影
+            // 工具页底部浮在内容上方时：四周带一圈淡阴影
             CompositionLocalProvider(LocalFloatingActions provides true) {
                 ToolActionRow(
                     primary = { PrimaryActionButton("录制", {}, recordDot = true) },
