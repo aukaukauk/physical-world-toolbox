@@ -7,7 +7,7 @@ import org.junit.Test
 
 class TitleFitTest {
 
-    private val zwsp = '​'
+    private val zwsp = '\u200B'
     private val vendor = "xiaomi.sensor.aod.ambient_light_and_proximity_fusion Non-wakeup"
 
     @Test

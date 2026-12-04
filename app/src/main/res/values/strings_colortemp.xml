@@ -15,13 +15,13 @@
         <item>阴天</item>
     </string-array>
     <string name="colortemp_unit">K</string>
-    <string name="colortemp_reading_description">相关色温约 %1$s K，%2$s</string>
+    <string name="colortemp_reading_description">相关色温约 %1$s\u00A0K，%2$s</string>
     <string name="colortemp_waiting">正在估算…</string>
     <string name="colortemp_opening">正在打开摄像头…</string>
     <string name="colortemp_unsupported">这台手机的摄像头不提供估算色温需要的数据（没有色彩标定，也不能固定白平衡），没法估算。</string>
     <string name="colortemp_dark">画面太暗，估算不可靠</string>
     <string name="colortemp_bright">画面太亮，估算不可靠</string>
-    <string name="colortemp_out_of_range">超出约 2000–10000 K 的量程，只作参考</string>
+    <string name="colortemp_out_of_range">超出约 2000–10000\u00A0K 的量程，只作参考</string>
     <string name="colortemp_off_locus">光色明显偏绿或偏品红，不像白光，色温只作参考</string>
     <string name="colortemp_scale_low">2000 K</string>
     <string name="colortemp_scale_mid">5500 K</string>
@@ -36,10 +36,10 @@
     <string name="colortemp_method_daylight">日光预设</string>
 
     <string name="colortemp_usage">把手机背面的摄像头对准被这盏灯照亮的白纸或白墙，让它占满画面，稍等一两秒。</string>
-    <string name="colortemp_reference_text">烛光约 1900 K，暖白灯约 2700 K，正午日光约 5500 K，阴天约 6500 K。</string>
+    <string name="colortemp_reference_text">烛光约 1900\u00A0K，暖白灯约 2700\u00A0K，正午日光约 5500\u00A0K，阴天约 6500\u00A0K。</string>
 
     <string name="colortemp_info_what">光源的相关色温。</string>
-    <string name="colortemp_info_range">约 2000–10000 K。</string>
-    <string name="colortemp_info_error">约 ±300 K。摄像头没有专门校准，参考级。</string>
+    <string name="colortemp_info_range">约 2000–10000\u00A0K。</string>
+    <string name="colortemp_info_error">约 ±300\u00A0K。摄像头没有专门校准，参考级。</string>
     <string name="colortemp_info_failure">混合光源、彩色灯光，或画面里有大块彩色物体时。</string>
 </resources>
