@@ -273,7 +273,7 @@ private fun ExposureCard(lux: Float?) {
     val colors = ToolboxTheme.colors
     val typography = ToolboxTheme.typography
     val missing = stringResource(R.string.value_missing)
-    val ev = lux?.let(LightMath::ev)
+    val ev = lux?.let(LightMath::displayEv)
     val evText = ev?.let(LightMath::formatEv) ?: missing
     val shutterText = when (val d = ev?.let { LightMath.shutterDisplay(LightMath.shutterSeconds(it)) }) {
         is ShutterDisplay.Fraction -> stringResource(R.string.light_shutter_fraction, d.denominator)

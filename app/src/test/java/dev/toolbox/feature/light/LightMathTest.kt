@@ -1,6 +1,7 @@
 package dev.toolbox.feature.light
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -120,6 +121,22 @@ class LightMathTest {
         assertEquals("9999", LightMath.formatLux(9_999f))
         assertEquals("12.3k", LightMath.formatLux(12_345f))
         assertEquals("100.0k", LightMath.formatLux(100_000f))
+    }
+
+    @Test
+    fun `a smoothed reading decaying towards zero shows 0 and no exposure`() {
+        // 平滑后的照度在读数归零后会逼近 0：不能写成「0.0」，也不能算出 EV −40、几十亿秒的快门
+        assertEquals("0", LightMath.formatLux(1e-12f))
+        assertEquals("0", LightMath.formatLux(0.049f))
+        assertEquals("0.1", LightMath.formatLux(0.05f))
+        assertNull(LightMath.displayEv(1e-12f))
+        assertNull(LightMath.displayEv(0f))
+        assertEquals(LightMath.ev(318f)!!, LightMath.displayEv(318f)!!, 0.0)
+        assertNull(LightMath.shutterDisplay(LightMath.shutterSeconds(LightMath.ev(1e-12f)!!)))
+        assertNull(LightMath.shutterDisplay(3601.0))
+        assertEquals(ShutterDisplay.Seconds("3600"), LightMath.shutterDisplay(3600.0))
+        // 显示得出的最暗照度，快门仍在一小时以内
+        assertNotNull(LightMath.shutterDisplay(LightMath.shutterSeconds(LightMath.displayEv(0.05f)!!)))
     }
 
     @Test
