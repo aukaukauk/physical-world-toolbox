@@ -187,6 +187,7 @@ object ToolCatalog {
             permissions = setOf(CAMERA),
             requires = listOf(needs(Hardware.BACK_CAMERA), needs(Hardware.ARCORE)),
             tag = R.string.tool_ar_measure_tag,
+            implemented = true,
         ),
         Tool(
             ToolId.SONAR, R.string.tool_sonar, R.string.tool_sonar_blurb, SIZE_ANGLE, M,
