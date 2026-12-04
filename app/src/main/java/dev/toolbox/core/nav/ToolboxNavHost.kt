@@ -40,10 +40,12 @@ import dev.toolbox.feature.nfc.NfcRoute
 import dev.toolbox.feature.noisegen.NoiseGenRoute
 import dev.toolbox.feature.pitch.PitchRoute
 import dev.toolbox.feature.protractor.ProtractorRoute
+import dev.toolbox.feature.records.RecordDetailRoute
 import dev.toolbox.feature.reverb.ReverbRoute
 import dev.toolbox.feature.rtt.WifiRttRoute
 import dev.toolbox.feature.ruler.RulerRoute
 import dev.toolbox.feature.scope.ScopeRoute
+import dev.toolbox.feature.search.SearchRoute
 import dev.toolbox.feature.sensorlist.SensorListRoute
 import dev.toolbox.feature.sky.SkyViewRoute
 import dev.toolbox.feature.sonar.SonarRoute
@@ -173,7 +175,14 @@ private fun ToolboxNavGraph(navController: NavHostController, spec: PageTransiti
         composable(Routes.CELL_SIGNAL) { entry -> CellSignalRoute(nav = rememberNavigator(navController, entry)) }
         composable(Routes.WIFI_SIGNAL) { entry -> WifiSignalRoute(nav = rememberNavigator(navController, entry)) }
         composable(Routes.BLE_SCAN) { entry -> BleScanRoute(nav = rememberNavigator(navController, entry)) }
-        composable(Routes.GATT) { entry -> GattRoute(nav = rememberNavigator(navController, entry)) }
+        composable(Routes.GATT) { entry -> GattRoute(nav = rememberNavigator(navController, entry), address = null) }
+        composable(
+            Routes.GATT_DEVICE,
+            arguments = listOf(navArgument(Routes.ARG_ADDRESS) { type = NavType.StringType }),
+        ) { entry ->
+            val address = Routes.parseGattAddress(entry.arguments?.getString(Routes.ARG_ADDRESS))
+            if (address != null) GattRoute(nav = rememberNavigator(navController, entry), address = address)
+        }
         composable(Routes.NFC) { entry -> NfcRoute(nav = rememberNavigator(navController, entry)) }
         composable(Routes.IR_REMOTE) { entry -> IrRemoteRoute(nav = rememberNavigator(navController, entry)) }
 
@@ -181,6 +190,16 @@ private fun ToolboxNavGraph(navController: NavHostController, spec: PageTransiti
         composable(Routes.BATTERY) { entry -> BatteryRoute(nav = rememberNavigator(navController, entry)) }
         composable(Routes.USB) { entry -> UsbRoute(nav = rememberNavigator(navController, entry)) }
         composable(Routes.SENSOR_LIST) { entry -> SensorListRoute(nav = rememberNavigator(navController, entry)) }
+
+        // 搜索、记录
+        composable(Routes.SEARCH) { entry -> SearchRoute(nav = rememberNavigator(navController, entry)) }
+        composable(
+            Routes.RECORD,
+            arguments = listOf(navArgument(Routes.ARG_RECORD) { type = NavType.StringType }),
+        ) { entry ->
+            val id = entry.arguments?.getString(Routes.ARG_RECORD)
+            if (id != null) RecordDetailRoute(recordId = id, nav = rememberNavigator(navController, entry))
+        }
     }
 }
 

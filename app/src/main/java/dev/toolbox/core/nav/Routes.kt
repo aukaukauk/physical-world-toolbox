@@ -17,6 +17,12 @@ object Routes {
     const val ARG_SOURCE = "source"
     const val DATA_SOURCE = "source/{$ARG_SOURCE}"
 
+    const val SEARCH = "search"
+
+    /** 一条记录的详情页，参数是 `RecordMeta.id`（只含数字、小写字母和连字符）。 */
+    const val ARG_RECORD = "record"
+    const val RECORD = "record/{$ARG_RECORD}"
+
     // v0.0.1 的五个工具
     const val LIGHT_METER = "tool/light_meter"
     const val LEVEL = "tool/level"
@@ -71,6 +77,10 @@ object Routes {
     const val WIFI_SIGNAL = "tool/wifi_signal"
     const val BLE_SCAN = "tool/ble_scan"
     const val GATT = "tool/gatt"
+
+    /** 已经选好外设的 GATT 浏览器（从蓝牙扫描页点进来）。参数是去掉冒号的 MAC 地址，见 [gattDevice]。 */
+    const val ARG_ADDRESS = "address"
+    const val GATT_DEVICE = "tool/gatt/{$ARG_ADDRESS}"
     const val NFC = "tool/nfc"
     const val IR_REMOTE = "tool/ir_remote"
 
@@ -84,6 +94,26 @@ object Routes {
     fun dataSource(id: DataSourceId) = dataSource(SourceKey.Builtin(id))
 
     fun dataSource(key: SourceKey) = "source/${key.encode()}"
+
+    /** 记录详情页的路由；id 不是 `RecordStore` 给出的那种形式时返回 null。 */
+    fun record(id: String): String? = id.takeIf(RECORD_ID::matches)?.let { "record/$it" }
+
+    /**
+     * 直接连某个 BLE 外设的 GATT 浏览器路由。[address] 是 `AA:BB:CC:DD:EE:FF` 形式的 MAC 地址，不合法时返回 null；
+     * GATT 浏览器还没实现时也返回 null（和 [tool] 一样）。
+     */
+    fun gattDevice(address: String): String? {
+        if (!ToolCatalog[ToolId.GATT_BROWSER].implemented || !MAC_ADDRESS.matches(address)) return null
+        return "tool/gatt/${address.replace(":", "").uppercase()}"
+    }
+
+    /** [gattDevice] 的反向：路由参数还原成带冒号的 MAC 地址。 */
+    fun parseGattAddress(arg: String?): String? =
+        arg?.takeIf(MAC_HEX::matches)?.uppercase()?.chunked(2)?.joinToString(":")
+
+    private val RECORD_ID = Regex("[0-9A-Za-z_-]{1,128}")
+    private val MAC_ADDRESS = Regex("(?:[0-9A-Fa-f]{2}:){5}[0-9A-Fa-f]{2}")
+    private val MAC_HEX = Regex("[0-9A-Fa-f]{12}")
 
     /**
      * 工具页的路由；还没实现的工具（目录里 `implemented = false`）返回 null，[AppNavigator.openTool] 因此什么也不做。

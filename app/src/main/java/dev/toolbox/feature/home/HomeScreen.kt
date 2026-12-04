@@ -119,8 +119,7 @@ fun HomeRoute(nav: AppNavigator) {
         onTool = nav::openTool,
         onCategory = nav::openCategory,
         onSource = nav::openDataSource,
-        // 搜索这一版不做：按钮画出来，点了没反应（任务书「不做的」）
-        onSearch = {},
+        onSearch = nav::openSearch,
     )
 }
 

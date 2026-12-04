@@ -2,6 +2,7 @@ package dev.toolbox.core
 
 import android.app.Application
 import dev.toolbox.core.catalog.ToolCatalog
+import dev.toolbox.core.record.RecordStore
 import dev.toolbox.core.source.DataSources
 import dev.toolbox.core.source.ForegroundTracker
 import dev.toolbox.core.source.HardwareInventory
@@ -31,4 +32,10 @@ class AppContainer(app: Application, foregroundTracker: ForegroundTracker) {
 
     /** 工具目录（静态数据，放在这里只是为了让 ViewModel 的依赖一目了然）。 */
     val catalog: ToolCatalog = ToolCatalog
+
+    /**
+     * 录制的存储（`filesDir/records`），整个进程一份。第一次取会读盘、修复上次中断的录制，
+     * 所以第一次要在 IO 线程上取：`withContext(Dispatchers.IO) { container.records }`。
+     */
+    val records: RecordStore by lazy { RecordStore.forApp(app) }
 }

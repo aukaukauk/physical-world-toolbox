@@ -59,6 +59,10 @@ dependencies {
     implementation(libs.androidx.camera.lifecycle)
     implementation(libs.androidx.camera.view)
 
+    // UWB 测距（经 Google Play 服务）和 AR 测量（ARCore）。两个工具在没有对应硬件 / 服务的手机上显示「本机不支持」
+    implementation(libs.androidx.core.uwb)
+    implementation(libs.google.arcore)
+
     implementation(platform(libs.androidx.compose.bom))
     implementation(libs.androidx.compose.ui)
     implementation(libs.androidx.compose.ui.graphics)

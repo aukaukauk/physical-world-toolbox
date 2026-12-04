@@ -38,6 +38,30 @@ class RoutesTest {
     }
 
     @Test
+    fun `record routes only accept store ids`() {
+        assertEquals(
+            "record/20261203-204501-123-1-0b8f6d2e-6c0a-4f5e-9d3c-1a2b3c4d5e6f",
+            Routes.record("20261203-204501-123-1-0b8f6d2e-6c0a-4f5e-9d3c-1a2b3c4d5e6f"),
+        )
+        assertNull(Routes.record(""))
+        assertNull(Routes.record("a/b"))
+        assertNull(Routes.record("a?b=c"))
+        assertNull(Routes.record("../x"))
+    }
+
+    @Test
+    fun `gatt addresses round-trip through the route argument`() {
+        assertEquals("AA:BB:0C:1D:2E:3F", Routes.parseGattAddress("AABB0C1D2E3F"))
+        assertEquals("AA:BB:0C:1D:2E:3F", Routes.parseGattAddress("aabb0c1d2e3f"))
+        assertNull(Routes.parseGattAddress("AABB0C1D2E3"))
+        assertNull(Routes.parseGattAddress("AA:BB:0C:1D:2E:3F"))
+        assertNull(Routes.parseGattAddress(null))
+        // 不合法的地址不出路由；合法地址在 GATT 浏览器实现后是 tool/gatt/<12 位十六进制>
+        assertNull(Routes.gattDevice("not-a-mac"))
+        Routes.gattDevice("aa:bb:0c:1d:2e:3f")?.let { assertEquals("tool/gatt/AABB0C1D2E3F", it) }
+    }
+
+    @Test
     fun `any sensor key round-trips through the route and stays URL safe`() {
         val keys = listOf(
             SourceKey.Builtin(DataSourceId.LIGHT),

@@ -25,6 +25,18 @@ interface AppNavigator {
     /** 打开枚举里的数据源（v0.0.1 的写法，等同于 `openDataSource(source.key)`）。 */
     fun openDataSource(source: DataSourceId) = openDataSource(SourceKey.Builtin(source))
 
+    /** 打开搜索页。 */
+    fun openSearch()
+
+    /** 打开一条记录的详情页，[id] 是 `RecordMeta.id`。 */
+    fun openRecord(id: String)
+
+    /**
+     * 打开 GATT 浏览器并直接连 [address]（`AA:BB:CC:DD:EE:FF` 形式的 MAC 地址）这台 BLE 外设。
+     * GATT 浏览器还没实现、或地址不合法时什么也不做。不带地址的入口是 `openTool(ToolId.GATT_BROWSER)`。
+     */
+    fun openGattDevice(address: String)
+
     companion object {
         /** 预览用：什么也不做。 */
         val Noop: AppNavigator = object : AppNavigator {
@@ -32,6 +44,9 @@ interface AppNavigator {
             override fun openCategory(category: Category) = Unit
             override fun openTool(tool: ToolId) = Unit
             override fun openDataSource(key: SourceKey) = Unit
+            override fun openSearch() = Unit
+            override fun openRecord(id: String) = Unit
+            override fun openGattDevice(address: String) = Unit
         }
     }
 }
@@ -58,6 +73,16 @@ internal class NavControllerNavigator(
     }
 
     override fun openDataSource(key: SourceKey) = go(Routes.dataSource(key))
+
+    override fun openSearch() = go(Routes.SEARCH)
+
+    override fun openRecord(id: String) {
+        Routes.record(id)?.let(::go)
+    }
+
+    override fun openGattDevice(address: String) {
+        Routes.gattDevice(address)?.let(::go)
+    }
 
     private fun go(route: String) {
         if (active) navController.navigate(route) { launchSingleTop = true }
