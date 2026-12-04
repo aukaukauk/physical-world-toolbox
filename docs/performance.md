@@ -42,6 +42,7 @@
   把设备上 `/sdcard/Android/media/dev.toolbox.baselineprofile/` 里的 `*-baseline-prof.txt`、`*-startup-prof.txt` 拉回来，
   去重合并后写进 `app/src/main/generated/baselineProfiles/`，最后打印规则条数和其中 `Ldev/toolbox/` 开头的条数。
 - 默认不授予权限，声级计页停在权限提示上；想让它走到有读数的状态加 `-GrantPermissions`（会在设备上授予麦克风权限，**不要对用户的手机用**）。
+- 跑完了、合并那一步没成功（脚本报错、连接断了）时，加 `-MergeOnly` 只把设备上已有的结果拉回来合并，不用重跑十几分钟。
 - 生成完看一眼 `git diff --stat`，提交两个 txt。
 
 **检查生效了没有**：
@@ -141,13 +142,13 @@ I ToolboxJank: page=tool/level frames=412 jank=3 (0.7%) jankInTransition=2 worst
 
 | | 只有库自带的规则 | 加上我们的规则 |
 | --- | --- | --- |
-| `baseline-prof.txt` 规则条数 | — | 31,634（其中 `Ldev/toolbox/` 5,678） |
-| `startup-prof.txt` 规则条数 | — | 20,985 |
-| profile 包里 `assets/dexopt/baseline.prof` | 10,525 字节，2,177 个类 | 12,920 字节，3,729 个类 |
+| `baseline-prof.txt` 规则条数 | — | 32,715（其中 `Ldev/toolbox/` 6,129） |
+| `startup-prof.txt` 规则条数 | — | 21,168 |
+| profile 包里 `assets/dexopt/baseline.prof` | 10,525 字节，2,177 个类 | 13,119 字节（上一次生成时 12,920 字节，3,729 个类） |
 | profile 包的 dex | 1 个 `classes.dex` | 启动用到的类单独放进 `classes.dex`，其余在 `classes2.dex` |
-| 装上、写入配置后的 `dumpsys package` | `[status=speed-profile]` | `[status=speed-profile]`，参考配置约多 40%（35,110 行比 24,906 行） |
+| 装上、写入配置后的 `dumpsys package` | `[status=speed-profile]` | `[status=speed-profile]`，参考配置约多 40%（上一次生成时量的：35,110 行比 24,906 行） |
 
-R8 会把很多小方法内联进调用方，所以我们的 4,991 条方法规则经过 R8 后剩约 1,500 条（内联掉的方法已经包含在调用方里），
+R8 会把很多小方法内联进调用方，所以我们的几千条方法规则（上一次生成时 4,991 条）经过 R8 后剩约 1,500 条（内联掉的方法已经包含在调用方里），
 二进制配置是压缩过的，大小只多了约四分之一，这是正常的。
 
 **测帧**：目前只在模拟器上跑通过（数字不能当真，见上面）。第一次在真机上跑完后，把那份 JSON 存好，以后的改动都和它比。

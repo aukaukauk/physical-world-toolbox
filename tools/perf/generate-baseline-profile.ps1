@@ -21,44 +21,50 @@
 应用 APK，默认 app/build/outputs/apk/nonMinifiedRelease/app-nonMinifiedRelease.apk。
 .PARAMETER TestApk
 测试 APK，默认 baselineprofile/build/outputs/apk/nonMinifiedRelease/baselineprofile-nonMinifiedRelease.apk。
+.PARAMETER MergeOnly
+不装包、不重跑，只把设备上上一次跑出来的规则拉回来合并（跑完了、合并这一步没成功时用，省掉十几分钟）。
 #>
 param(
     [Parameter(Mandatory = $true)][string]$Serial,
     [switch]$GrantPermissions,
     [string]$AppApk,
-    [string]$TestApk
+    [string]$TestApk,
+    [switch]$MergeOnly
 )
 $ErrorActionPreference = "Stop"
 . "$PSScriptRoot\PerfCommon.ps1"
 $script:Adb = Find-Adb
 Assert-DeviceConnected $Serial
 
-$app = Resolve-Apk $AppApk "app\build\outputs\apk\nonMinifiedRelease\app-nonMinifiedRelease.apk" ":app:assembleNonMinifiedRelease"
-$test = Resolve-Apk $TestApk "baselineprofile\build\outputs\apk\nonMinifiedRelease\baselineprofile-nonMinifiedRelease.apk" ":baselineprofile:assembleNonMinifiedRelease"
-Install-Apk $Serial $app
-Install-Apk $Serial $test
+if (-not $MergeOnly) {
+    $app = Resolve-Apk $AppApk "app\build\outputs\apk\nonMinifiedRelease\app-nonMinifiedRelease.apk" ":app:assembleNonMinifiedRelease"
+    $test = Resolve-Apk $TestApk "baselineprofile\build\outputs\apk\nonMinifiedRelease\baselineprofile-nonMinifiedRelease.apk" ":baselineprofile:assembleNonMinifiedRelease"
+    Install-Apk $Serial $app
+    Install-Apk $Serial $test
 
-# 清掉上次留下的输出，免得拉回旧文件
-Invoke-Adb $Serial shell rm -rf $DeviceOutputDir | Out-Null
+    # 清掉上次留下的输出，免得拉回旧文件
+    Invoke-Adb $Serial shell rm -rf $DeviceOutputDir | Out-Null
 
-$instrumentArgs = @(
-    "-e", "class", "$TestPackage.BaselineProfileGenerator",
-    "-e", "androidx.benchmark.enabledRules", "BaselineProfile"
-)
-if (Test-Emulator $Serial) {
-    # Macrobenchmark 在模拟器上默认报错（数字不可信）；生成规则不看数字，压掉这一条
-    $instrumentArgs += @("-e", "androidx.benchmark.suppressErrors", "EMULATOR")
+    $instrumentArgs = @(
+        "-e", "class", "$TestPackage.BaselineProfileGenerator",
+        "-e", "androidx.benchmark.enabledRules", "BaselineProfile"
+    )
+    if (Test-Emulator $Serial) {
+        # Macrobenchmark 在模拟器上默认报错（数字不可信）；生成规则不看数字，压掉这一条
+        $instrumentArgs += @("-e", "androidx.benchmark.suppressErrors", "EMULATOR")
+    }
+    if ($GrantPermissions) { $instrumentArgs += @("-e", "grantPermissions", "true") }
+
+    $lines = Invoke-Instrumentation $Serial $instrumentArgs
+    Assert-InstrumentationPassed $lines
 }
-if ($GrantPermissions) { $instrumentArgs += @("-e", "grantPermissions", "true") }
-
-$lines = Invoke-Instrumentation $Serial $instrumentArgs
-Assert-InstrumentationPassed $lines
 
 $work = Join-Path ([IO.Path]::GetTempPath()) ("toolbox-bp-" + [Guid]::NewGuid().ToString("N"))
 New-Item -ItemType Directory -Force $work | Out-Null
 try {
-    $baselineFiles = Get-DeviceFiles $Serial "*-baseline-prof*.txt"
-    $startupFiles = Get-DeviceFiles $Serial "*-startup-prof*.txt"
+    # @()：只有一个文件时函数返回的是字符串，两个字符串相加会拼成一个不存在的文件名
+    $baselineFiles = @(Get-DeviceFiles $Serial "*-baseline-prof*.txt")
+    $startupFiles = @(Get-DeviceFiles $Serial "*-startup-prof*.txt")
     if ($baselineFiles.Count -eq 0) { throw "设备上 $DeviceOutputDir 里没有 *-baseline-prof*.txt。" }
     foreach ($f in $baselineFiles + $startupFiles) {
         Invoke-Adb $Serial pull "$DeviceOutputDir/$f" (Join-Path $work $f) | Out-Null
