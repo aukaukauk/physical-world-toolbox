@@ -1,0 +1,170 @@
+package dev.toolbox.feature.scope
+
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import dev.toolbox.core.source.audio.MicFailure
+import dev.toolbox.core.source.audio.MicStatus
+import dev.toolbox.core.source.audio.MicrophoneSource
+import dev.toolbox.core.stateInScreen
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.conflate
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.emptyFlow
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.onStart
+
+/**
+ * 示波器的界面状态（纯数据）。
+ *
+ * @property trace 要画的波形；还没有、没有信号、刚换了时基还没跟上时为 null。
+ * @property triggered 波形是从上升沿开始画的；为 false 是自由运行。
+ * @property scale 纵向量程（每格 FS），[trace] 不为 null 时才有意义。
+ * @property measurements 峰峰值、RMS、频率；还没有时为 null。
+ * @property noSignal 麦克风送来的是数字静音。
+ * @property failure 麦克风打不开或中途断了：页面说明原因并给「重试」。
+ * @property frozen 冻结了：麦克风已经关掉，显示的是冻结那一刻留下的采样。
+ */
+data class ScopeUiState(
+    val timebase: Timebase = Timebase.MS_5,
+    val trace: ScopeTrace? = null,
+    val triggered: Boolean = false,
+    val scale: Float = ScopeMath.SCALE_STEPS.first(),
+    val measurements: ScopeMeasurements? = null,
+    val noSignal: Boolean = false,
+    val failure: MicFailure? = null,
+    val frozen: Boolean = false,
+) {
+    /** 冻结了可以继续；没冻结时要有波形才能冻结。 */
+    val canFreeze: Boolean get() = frozen || trace != null
+}
+
+/** 冻结时留下的东西：原始采样（换时基时重新取波形）和当前显示的那一帧。 */
+class ScopeFreeze(val capture: ScopeCapture, val frame: ScopeFrame)
+
+/**
+ * 示波器。拿到麦克风权限后（页面调用 [setActive]）才订阅麦克风；每来一帧（20 ms）找一次触发点、取一段波形
+ * （[ScopeAnalyzer]），分析在 Default 线程上做。
+ *
+ * 冻结时不再订阅麦克风（麦克风随之关闭），留下最近 0.2 秒的采样；冻结中换时基，从这些采样重新取波形。
+ * 继续时重新打开，用新的分析器从头开始。
+ */
+@OptIn(ExperimentalCoroutinesApi::class)
+class ScopeViewModel(private val microphone: MicrophoneSource?) : ViewModel() {
+    private val active = MutableStateFlow(false)
+    private val timebase = MutableStateFlow(Timebase.MS_5)
+    private val freeze = MutableStateFlow<ScopeFreeze?>(null)
+
+    /** 当前这次订阅的分析器，冻结时从它拷采样。 */
+    @Volatile
+    private var analyzer: ScopeAnalyzer? = null
+
+    /** 权限到位后由页面置 true，此时才订阅麦克风。 */
+    fun setActive(value: Boolean) {
+        active.value = value
+    }
+
+    /** 麦克风打不开或断了之后，用户点「重试」。 */
+    fun retry() {
+        microphone?.retry()
+    }
+
+    /** 选时基。冻结中就从留下的采样重新取波形。 */
+    fun selectTimebase(index: Int) {
+        val tb = Timebase.entries.getOrNull(index) ?: return
+        timebase.value = tb
+        val frozen = freeze.value ?: return
+        val frame = ScopeAnalyzer.render(frozen.capture, tb)
+            ?: ScopeFrame(null, false, frozen.frame.scale, tb, null, false)
+        freeze.value = ScopeFreeze(frozen.capture, frame)
+    }
+
+    /** 冻结 / 继续。没有波形时不能冻结。 */
+    fun toggleFreeze() {
+        if (freeze.value != null) {
+            freeze.value = null
+            return
+        }
+        val shown = state.value
+        val trace = shown.trace ?: return
+        val capture = analyzer?.capture() ?: return
+        val frame = ScopeFrame(trace, shown.triggered, shown.scale, shown.timebase, shown.measurements, false)
+        freeze.value = ScopeFreeze(capture, frame)
+    }
+
+    private val listening = combine(active, freeze) { on, frozen -> on && frozen == null }.distinctUntilChanged()
+
+    /** 每帧一个结果；每次（重新）开始先发一个 null，免得接着显示上一次的波形。 */
+    private val frames: Flow<ScopeFrame?> = listening
+        .flatMapLatest { on -> if (on && microphone != null) analysis(microphone) else emptyFlow() }
+        // 每一帧都要进缓冲，界面只要最新的一个
+        .conflate()
+        .flowOn(Dispatchers.Default)
+
+    private fun analysis(mic: MicrophoneSource): Flow<ScopeFrame?> = flow {
+        emit(null)
+        val a = ScopeAnalyzer()
+        analyzer = a
+        mic.readings.collect { frame ->
+            a.timebase = timebase.value
+            a.process(frame.samples, frame.sampleRateHz, frame.timestampNanos)?.let { emit(it) }
+        }
+    }
+
+    private val reducer = ScopeStateReducer()
+
+    val state: StateFlow<ScopeUiState> = combine(
+        frames.onStart { emit(null) },
+        microphone?.status ?: flowOf(MicStatus.Idle),
+        timebase,
+        freeze,
+    ) { frame, status, tb, frozen -> reducer.reduce(frame, status, tb, frozen) }
+        .stateInScreen(viewModelScope, ScopeUiState())
+}
+
+/**
+ * 「最近一帧 + 麦克风状态 + 时基 + 冻结」合成界面状态。有状态（记着出错时的那一帧），单元测试覆盖。
+ *
+ * - 冻结：显示留下的那一帧，不看麦克风状态。
+ * - 麦克风出错：只给原因，不给波形和读数。恢复后出错前那一帧不再显示，等新的。
+ * - 刚换了时基、分析还没跟上：旧时基的波形不画（横轴对不上），读数先留着。
+ */
+internal class ScopeStateReducer {
+    private var staleFrame: ScopeFrame? = null
+
+    fun reduce(frame: ScopeFrame?, status: MicStatus, timebase: Timebase, freeze: ScopeFreeze?): ScopeUiState {
+        if (freeze != null) {
+            val f = freeze.frame
+            return ScopeUiState(
+                timebase = f.timebase,
+                trace = f.trace,
+                triggered = f.triggered,
+                scale = f.scale,
+                measurements = f.measurements,
+                frozen = true,
+            )
+        }
+        val failure = (status as? MicStatus.Failed)?.reason
+        if (failure != null) {
+            staleFrame = frame
+            return ScopeUiState(timebase = timebase, failure = failure)
+        }
+        val fresh = frame?.takeUnless { it === staleFrame } ?: return ScopeUiState(timebase = timebase)
+        val current = fresh.timebase == timebase
+        return ScopeUiState(
+            timebase = timebase,
+            trace = fresh.trace.takeIf { current },
+            triggered = current && fresh.triggered,
+            scale = fresh.scale,
+            measurements = fresh.measurements,
+            noSignal = fresh.noSignal,
+        )
+    }
+}

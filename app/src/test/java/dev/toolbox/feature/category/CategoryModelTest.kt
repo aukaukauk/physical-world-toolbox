@@ -89,9 +89,9 @@ class CategoryModelTest {
     fun `card status follows implementation and hardware`() {
         val sound = cards(Category.SOUND)
         assertEquals(ToolCardStatus.READY, sound.getValue(ToolId.SOUND_LEVEL).status)
-        assertEquals(ToolCardStatus.TODO, sound.getValue(ToolId.PITCH).status)
+        assertEquals(ToolCardStatus.TODO, sound.getValue(ToolId.ACOUSTIC_STOPWATCH).status)
         assertTrue(sound.getValue(ToolId.SOUND_LEVEL).clickable)
-        assertFalse(sound.getValue(ToolId.PITCH).clickable)
+        assertFalse(sound.getValue(ToolId.ACOUSTIC_STOPWATCH).clickable)
 
         val withoutMic = cards(Category.SOUND, HardwareInventory(everything.present - Hardware.MICROPHONE))
         // 本机不支持优先于待做，已实现的工具也不可点
