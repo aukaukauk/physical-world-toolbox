@@ -21,7 +21,6 @@ import dev.toolbox.feature.flicker.FlickerRoute
 import dev.toolbox.feature.home.HomeRoute
 import dev.toolbox.feature.level.LevelRoute
 import dev.toolbox.feature.light.LightMeterRoute
-import dev.toolbox.feature.magnifier.MagnifierRoute
 import dev.toolbox.feature.sky.SkyViewRoute
 import dev.toolbox.feature.sound.SoundLevelRoute
 import dev.toolbox.feature.strobe.StrobeRoute
@@ -66,7 +65,6 @@ fun ToolboxNavHost(
         composable(Routes.COLOR_TEMP) { entry -> ColorTempRoute(nav = rememberNavigator(navController, entry)) }
         composable(Routes.EXPOSURE) { entry -> ExposureRoute(nav = rememberNavigator(navController, entry)) }
         composable(Routes.FLICKER) { entry -> FlickerRoute(nav = rememberNavigator(navController, entry)) }
-        composable(Routes.MAGNIFIER) { entry -> MagnifierRoute(nav = rememberNavigator(navController, entry)) }
         composable(Routes.TORCH) { entry -> TorchRoute(nav = rememberNavigator(navController, entry)) }
         composable(Routes.COLOR_GEN) { entry -> ColorGenRoute(nav = rememberNavigator(navController, entry)) }
         composable(Routes.STROBE) { entry -> StrobeRoute(nav = rememberNavigator(navController, entry)) }

@@ -157,7 +157,7 @@ class CameraSession internal constructor(private val context: Context) {
         reconcile()
     }
 
-    /** 当前预览画面的截图（放大镜冻结画面用）；没有预览时为 null。主线程调用。 */
+    /** 当前预览画面的截图（冻结画面这类用途）；没有预览时为 null。主线程调用。 */
     fun snapshot(): android.graphics.Bitmap? = if (bound != null) previewView?.bitmap else null
 
     internal fun attachPreview(view: PreviewView) {

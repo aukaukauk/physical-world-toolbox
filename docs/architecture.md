@@ -1,6 +1,6 @@
 # 框架说明（给写页面的人）
 
-v0.0.1 第 2 步搭好的非界面框架，v0.0.2 补上全部传感器、滚动历史、相机权限和光与色八个入口。写页面之前读这一篇。
+v0.0.1 第 2 步搭好的非界面框架，v0.0.2 补上全部传感器、滚动历史、相机权限和光与色七个入口（原来的八个里砍掉了放大镜）。写页面之前读这一篇。
 
 ## 包结构
 
@@ -22,8 +22,8 @@ dev.toolbox
 │   │   ├── DataSourceId.kt    数据层数据源：分类、单位、轴数、物理参照、pending（待做）
 │   │   ├── SourceKey.kt       数据源的键：Builtin(DataSourceId) 或 Sensor(任意一个系统传感器)
 │   │   ├── SensorTypes.kt     标准传感器类型表：中文名、单位、各轴含义、所需权限
-│   │   ├── Tool.kt            ToolId（47 个）+ Tool
-│   │   └── ToolCatalog.kt     47 条目录、分区、头部统计、「背后的数据源」「用到它的工具」
+│   │   ├── Tool.kt            ToolId（46 个）+ Tool
+│   │   └── ToolCatalog.kt     46 条目录、分区、头部统计、「背后的数据源」「用到它的工具」
 │   ├── source/              数据源
 │   │   ├── DataSource.kt      DataSource<R> 接口、Reading、SourceInfo、shareWhileForeground
 │   │   ├── SensorSource.kt    任意一个 SensorManager 传感器，带 status
@@ -40,7 +40,7 @@ dev.toolbox
 │   └── nav/                 Routes、AppNavigator、ToolboxNavHost
 ├── feature/
 │   ├── home/ category/ datasource/ light/ level/ compass/ sound/ sky/   每屏一个包
-│   └── colorpick/ colortemp/ exposure/ flicker/ magnifier/ torch/ colorgen/ strobe/   光与色（v0.0.2，先是占位页）
+│   └── colorpick/ colortemp/ exposure/ flicker/ torch/ colorgen/ strobe/   光与色（v0.0.2）
 └── ui/                      设计系统（主题、组件、CategoryStyle），由设计那边维护
 ```
 
@@ -58,12 +58,11 @@ dev.toolbox
 | 色温估算 | `feature/colortemp/**`、`strings_colortemp.xml` |
 | 曝光计算 | `feature/exposure/**`、`strings_exposure.xml` |
 | 频闪检测 | `feature/flicker/**`、`strings_flicker.xml` |
-| 放大镜 | `feature/magnifier/**`、`strings_magnifier.xml` |
 | 手电 | `feature/torch/**`、`strings_torch.xml` |
 | 颜色发生器 | `feature/colorgen/**`、`strings_colorgen.xml` |
 | 频闪仪 | `feature/strobe/**`、`strings_strobe.xml` |
 
-五个相机工具会共用一份 CameraX 封装。它放在 `core/` 里，由负责人统一加；在那之前先写在自己的包里，不要各自往 core 里加。
+四个相机工具（色彩侦测、色温估算、频闪检测、用相机测光时的曝光计算）共用一份 CameraX 封装。它放在 `core/` 里，由负责人统一加；在那之前先写在自己的包里，不要各自往 core 里加。
 
 不要改：`core/nav/ToolboxNavHost.kt`、`core/catalog/**`、`strings_catalog.xml`、`strings_permission.xml`、
 `AppContainer`、`DataSources`、清单和构建文件、别人的 `feature/` 包。确实需要改 core，先和负责人说，
@@ -92,7 +91,6 @@ dev.toolbox
 @Composable fun ColorTempRoute(nav: AppNavigator)    // feature/colortemp
 @Composable fun ExposureRoute(nav: AppNavigator)     // feature/exposure
 @Composable fun FlickerRoute(nav: AppNavigator)      // feature/flicker
-@Composable fun MagnifierRoute(nav: AppNavigator)    // feature/magnifier
 @Composable fun TorchRoute(nav: AppNavigator)        // feature/torch
 @Composable fun ColorGenRoute(nav: AppNavigator)     // feature/colorgen
 @Composable fun StrobeRoute(nav: AppNavigator)       // feature/strobe
@@ -331,7 +329,7 @@ if (!gate.state.isReady) PermissionPrompt(gate, rationale = stringResource(R.str
 
 - `ToolCatalog.sections(category)`：分类页的分区（标题、说明、计数文案、工具），`showsSectionCounts` 表示分区标题旁是否带数量。
 - `ToolCatalog.header(category).format { id, args -> resources.getString(id, *args) }`（`resources` 取自
-  `LocalContext.current.resources`）：头部统计，例如「9 个工具 · 6 个测量，3 个发出」。
+  `LocalContext.current.resources`）：头部统计，例如「8 个工具 · 5 个测量，3 个发出」。
 - `ToolCatalog.sourcesBehind(category)`：分类页底部「背后的数据源」；`ToolCatalog.usingSource(id)`：数据源页「用到它的工具」。
 - `Tool.tag`（卡片上的小标签）、`Tool.cardTitle`（卡片上的名称，水平仪的卡片名和页面标题不同）。
 - `HardwareInventory.EVERYTHING` 给预览用。

@@ -130,7 +130,7 @@ private fun CategoryTileV2Preview() {
         val c = ToolboxTheme.categories
         Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             ReadingCardRow {
-                CategoryTile("光与色", "9 个工具", c.light, CategoryIcons.Light, {})
+                CategoryTile("光与色", "8 个工具", c.light, CategoryIcons.Light, {})
                 CategoryTile("声音", "10 个工具", c.sound, CategoryIcons.Sound, {})
             }
             ReadingCardRow {
@@ -138,7 +138,7 @@ private fun CategoryTileV2Preview() {
                 CategoryTile("无线信号", "6 个工具", c.wireless, CategoryIcons.Wireless, {})
             }
             CategoryTile("设备本体", "3 个工具", c.device, CategoryIcons.Device, {}, Modifier.fillMaxWidth(), wide = true)
-            CategoryBanner("光与色", "9 个工具 · 6 个测量，3 个发出", c.light, CategoryIcons.Light)
+            CategoryBanner("光与色", "8 个工具 · 5 个测量，3 个发出", c.light, CategoryIcons.Light)
         }
     }
 }

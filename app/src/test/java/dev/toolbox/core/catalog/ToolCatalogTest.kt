@@ -13,15 +13,15 @@ import org.junit.Test
 class ToolCatalogTest {
 
     @Test
-    fun `47 tools, one per id`() {
-        assertEquals(47, ToolCatalog.all.size)
+    fun `46 tools, one per id`() {
+        assertEquals(46, ToolCatalog.all.size)
         assertEquals(ToolId.entries.toSet(), ToolCatalog.all.map { it.id }.toSet())
     }
 
     @Test
-    fun `tool counts per category follow the PRD`() {
+    fun `tool counts per category`() {
         val expected = mapOf(
-            Category.LIGHT_COLOR to 9,
+            Category.LIGHT_COLOR to 8,
             Category.SOUND to 10,
             Category.MOTION to 4,
             Category.SIZE_ANGLE to 8,
@@ -48,7 +48,7 @@ class ToolCatalogTest {
                 ToolCatalog.inCategory(Category.LIGHT_COLOR).map { it.id },
             implemented,
         )
-        assertEquals(13, implemented.size)
+        assertEquals(12, implemented.size)
         ToolId.entries.forEach { id ->
             if (id in implemented) assertNotNull(Routes.tool(id)) else assertNull(Routes.tool(id))
         }
@@ -56,7 +56,7 @@ class ToolCatalogTest {
 
     @Test
     fun `camera tools need the camera permission and a back camera, emitters need none`() {
-        listOf(ToolId.COLOR_PICKER, ToolId.COLOR_TEMPERATURE, ToolId.FLICKER_DETECTOR, ToolId.MAGNIFIER).forEach {
+        listOf(ToolId.COLOR_PICKER, ToolId.COLOR_TEMPERATURE, ToolId.FLICKER_DETECTOR).forEach {
             val tool = ToolCatalog[it]
             assertEquals("$it", setOf(AppPermission.CAMERA), tool.permissions)
             assertFalse("$it", tool.isSupportedOn(Hardware.entries.toSet() - Hardware.BACK_CAMERA))
@@ -87,7 +87,7 @@ class ToolCatalogTest {
             assertEquals("$category", ToolCatalog.inCategory(category).map { it.id }, sectioned)
         }
         fun counts(c: Category) = ToolCatalog.sections(c).map { it.tools.size }
-        assertEquals(listOf(6, 3), counts(Category.LIGHT_COLOR))
+        assertEquals(listOf(5, 3), counts(Category.LIGHT_COLOR))
         assertEquals(listOf(7, 3), counts(Category.SOUND))
         assertEquals(listOf(4), counts(Category.MOTION))
         assertEquals(listOf(4, 4), counts(Category.SIZE_ANGLE))
@@ -114,7 +114,7 @@ class ToolCatalogTest {
             R.string.section_read_write_emit_count to "读写发射",
         )
         val string = { id: Int, args: Array<Any> -> String.format(fake.getValue(id), *args) }
-        assertEquals("9 个工具 · 6 个测量，3 个发出", ToolCatalog.header(Category.LIGHT_COLOR).format(string))
+        assertEquals("8 个工具 · 5 个测量，3 个发出", ToolCatalog.header(Category.LIGHT_COLOR).format(string))
         assertEquals("6 个工具 · 4 个测量，2 个读写发射", ToolCatalog.header(Category.WIRELESS).format(string))
         assertEquals("7 个工具", ToolCatalog.header(Category.POSITION).format(string))
     }

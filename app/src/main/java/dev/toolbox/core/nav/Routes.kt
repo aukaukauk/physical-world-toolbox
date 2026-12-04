@@ -23,12 +23,11 @@ object Routes {
     const val SOUND_LEVEL = "tool/sound_level"
     const val SKY_VIEW = "tool/sky_view"
 
-    // v0.0.2 光与色的八个工具
+    // v0.0.2 光与色的七个工具
     const val COLOR_PICK = "tool/color_pick"
     const val COLOR_TEMP = "tool/color_temp"
     const val EXPOSURE = "tool/exposure"
     const val FLICKER = "tool/flicker"
-    const val MAGNIFIER = "tool/magnifier"
     const val TORCH = "tool/torch"
     const val COLOR_GEN = "tool/color_gen"
     const val STROBE = "tool/strobe"
@@ -50,7 +49,6 @@ object Routes {
         ToolId.COLOR_TEMPERATURE -> COLOR_TEMP
         ToolId.EXPOSURE -> EXPOSURE
         ToolId.FLICKER_DETECTOR -> FLICKER
-        ToolId.MAGNIFIER -> MAGNIFIER
         ToolId.FLASHLIGHT -> TORCH
         ToolId.COLOR_GENERATOR -> COLOR_GEN
         ToolId.STROBE -> STROBE

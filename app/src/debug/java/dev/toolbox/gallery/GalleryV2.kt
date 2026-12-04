@@ -164,7 +164,7 @@ internal fun V2Sections() {
 
     Section("分类色块 v2 + 分类页头部") {
         ReadingCardRow {
-            CategoryTile("光与色", "9 个工具", cats.light, CategoryIcons.Light, {})
+            CategoryTile("光与色", "8 个工具", cats.light, CategoryIcons.Light, {})
             CategoryTile("声音", "10 个工具", cats.sound, CategoryIcons.Sound, {})
         }
         ReadingCardRow {
@@ -176,22 +176,29 @@ internal fun V2Sections() {
             CategoryTile("无线信号", "6 个工具", cats.wireless, CategoryIcons.Wireless, {})
         }
         CategoryTile("设备本体", "3 个工具", cats.device, CategoryIcons.Device, {}, Modifier.fillMaxWidth(), wide = true)
-        CategoryBanner("光与色", "9 个工具 · 6 个测量，3 个发出", cats.light, CategoryIcons.Light)
+        CategoryBanner("光与色", "8 个工具 · 5 个测量，3 个发出", cats.light, CategoryIcons.Light)
     }
 
     Section("工具卡 v2 · 标签 · 药丸") {
         val t = rememberTicker()
+        val lux = { "%.0f lx".format(318 + 9 * sin(t * 0.4)) }
         SectionTitle("测量", tag = "用摄像头的需要相机权限")
-        TileGrid(itemCount = 6) { i ->
+        // 单数张：最后一张横跨整行，换成横排版式
+        TileGrid(itemCount = 7, widenLast = true) { i ->
             when (i) {
-                0 -> ToolTile("测光表", "", {}, liveValue = { "%.0f lx".format(318 + 9 * sin(t * 0.4)) }, accentColor = cats.light.container)
-                1 -> ToolTile("色彩侦测", "取色，RGB / HEX", {})
-                2 -> ToolTile("AR 测量", "距离、面积", {}, requirement = "需 ARCore")
-                3 -> ToolTile("Wi-Fi RTT 测距", "", {}, requirement = "需路由器支持 802.11mc")
-                4 -> ToolTile("频闪检测", "灯和屏幕的 PWM", {}, status = ToolTileStatus.Todo, statusLabel = "待做")
-                else -> ToolTile("UWB 测距", "要对端设备", {}, status = ToolTileStatus.Unsupported, statusLabel = "本机不支持")
+                0 -> ToolTile("测光表", "", {}, liveValue = lux, accentColor = cats.light.container, wide = isWide)
+                1 -> ToolTile("色彩侦测", "取色，RGB / HEX", {}, wide = isWide)
+                2 -> ToolTile("AR 测量", "距离、面积", {}, requirement = "需 ARCore", wide = isWide)
+                3 -> ToolTile("Wi-Fi RTT 测距", "", {}, requirement = "需路由器支持 802.11mc", wide = isWide)
+                4 -> ToolTile("频闪检测", "灯和屏幕的 PWM", {}, status = ToolTileStatus.Todo, statusLabel = "待做", wide = isWide)
+                5 -> ToolTile("UWB 测距", "要对端设备", {}, status = ToolTileStatus.Unsupported, statusLabel = "本机不支持", wide = isWide)
+                else -> ToolTile("节拍器", "声音或振动", {}, status = ToolTileStatus.Todo, statusLabel = "待做", wide = isWide)
             }
         }
+        Text("横跨整行的另外几种：深色实时卡、可点的白卡、带硬件要求标签", style = type.label, color = colors.inkSecondary)
+        ToolTile("测光表", "", {}, liveValue = lux, accentColor = cats.light.container, wide = true)
+        ToolTile("频闪检测", "灯和屏幕的 PWM", {}, wide = true)
+        ToolTile("AR 测量", "距离、面积", {}, requirement = "需 ARCore", status = ToolTileStatus.Unsupported, statusLabel = "本机不支持", wide = true)
         SectionTitle("背后的数据源", tag = "原始读数")
         PillRow {
             SourcePill("加速度计", {}, dotColor = cats.motion.container)

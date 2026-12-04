@@ -4,11 +4,13 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.Stable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -53,9 +55,15 @@ enum class ToolTileStatus {
  *
  * 大字体下卡片随文字长高；一排两张时放进 [TileGrid]，同一行等高。
  *
+ * **横跨整行**（[wide]，一栏是单数时 [TileGrid] 把最后一张拉满整行）：不是把半宽的卡片拉长，而是换成横排，
+ * 和首页最后一行的「设备本体」色块同一个思路：左边工具名，后面跟说明（硬件要求标签、说明文字），
+ * 放不下时说明换到名字下面；右边是状态标签（「待做」）或深色卡的「318 lx · 实时」，垂直居中。
+ * 最低 [WideTileMinHeight] 高，比两列的卡（70）矮一档，一眼看得出是这一栏的最后一张。
+ *
  * @param liveValue 实时读数，例如 `{ "318 lx" }`。lambda：读数变化时只重组卡片里的那一行。
  *   组件会接上「 · 实时」。
  * @param statusLabel 待做 / 本机不支持时标签上的字（从 strings.xml 取，例如「待做」）。
+ * @param wide 横跨整行的横排版式，一般直接传 [TileGridScope.isWide]。
  * @param onClick 只在 [ToolTileStatus.Available] 时生效。
  */
 @Composable
@@ -69,6 +77,7 @@ fun ToolTile(
     requirement: String? = null,
     liveValue: (() -> String)? = null,
     accentColor: Color = ToolboxTheme.colors.onInkSecondary,
+    wide: Boolean = false,
 ) {
     val colors = ToolboxTheme.colors
     val typography = ToolboxTheme.typography
@@ -79,27 +88,15 @@ fun ToolTile(
         available -> colors.card
         else -> colors.track
     }
-    val base = if (available) modifier.pressable(onClick = onClick) else modifier.semantics(mergeDescendants = true) {}
-    Column(
-        modifier = base
-            .clip(ToolboxTheme.shapes.card)
-            .background(container)
-            .heightIn(min = 70.dp)
-            .padding(horizontal = 14.dp, vertical = 12.dp),
-        verticalArrangement = Arrangement.SpaceBetween,
-    ) {
-        FlowRow(
-            modifier = Modifier.padding(bottom = 6.dp),
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
-            verticalArrangement = Arrangement.spacedBy(4.dp),
-            itemVerticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text(name, style = typography.cardTitle.headingLineBreak(), color = if (dark) colors.onInk else colors.ink)
-            if (!available && statusLabel != null) StatusTag(statusLabel)
-        }
-        if (dark) {
-            LiveLine(liveValue, accentColor)
-        } else {
+    val base = (if (available) modifier.pressable(onClick = onClick) else modifier.semantics(mergeDescendants = true) {})
+        .clip(ToolboxTheme.shapes.card)
+        .background(container)
+    val nameText: @Composable () -> Unit = {
+        Text(name, style = typography.cardTitle.headingLineBreak(), color = if (dark) colors.onInk else colors.ink)
+    }
+    // 说明那一行：硬件要求标签 + 说明文字。深色实时卡没有这一行
+    val detail: (@Composable () -> Unit)? = if (!dark && (requirement != null || blurb.isNotEmpty())) {
+        {
             FlowRow(
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
                 verticalArrangement = Arrangement.spacedBy(4.dp),
@@ -109,23 +106,95 @@ fun ToolTile(
                 if (blurb.isNotEmpty()) Text(blurb, style = typography.label.headingLineBreak(), color = colors.inkSecondary)
             }
         }
+    } else {
+        null
+    }
+    if (wide) {
+        Row(
+            modifier = base
+                .heightIn(min = WideTileMinHeight)
+                .padding(horizontal = 14.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            // 名字和说明横排；放不下时说明换到名字下面
+            FlowRow(
+                modifier = Modifier.weight(1f),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                verticalArrangement = Arrangement.spacedBy(2.dp),
+                itemVerticalAlignment = Alignment.CenterVertically,
+            ) {
+                nameText()
+                detail?.invoke()
+            }
+            when {
+                dark -> LiveLine(liveValue, accentColor, Modifier.padding(start = 12.dp))
+                !available && statusLabel != null -> StatusTag(statusLabel, Modifier.padding(start = 12.dp))
+            }
+        }
+    } else {
+        Column(
+            modifier = base
+                .heightIn(min = 70.dp)
+                .padding(horizontal = 14.dp, vertical = 12.dp),
+            verticalArrangement = Arrangement.SpaceBetween,
+        ) {
+            FlowRow(
+                modifier = Modifier.padding(bottom = 6.dp),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+                itemVerticalAlignment = Alignment.CenterVertically,
+            ) {
+                nameText()
+                if (!available && statusLabel != null) StatusTag(statusLabel)
+            }
+            if (dark) LiveLine(liveValue, accentColor) else detail?.invoke()
+        }
     }
 }
 
+/** 横跨整行的工具卡的最低高度：一行字加上下各 12 的内边距，比两列的卡（70）矮一档。 */
+private val WideTileMinHeight = 58.dp
+
 /** 单独的重组范围：实时读数变化时只重组这一行。 */
 @Composable
-private fun LiveLine(liveValue: () -> String, color: Color) {
+private fun LiveLine(liveValue: () -> String, color: Color, modifier: Modifier = Modifier) {
     Text(
         text = stringResource(R.string.ui_live_suffix, liveValue()),
         // 窄屏大字时换行，各行长度平均：不会把「实时」拆成两行
         style = ToolboxTheme.typography.numericLabel.copy(fontSize = ToolboxTheme.typography.sectionLabel.fontSize).headingLineBreak(),
         color = color,
+        modifier = modifier,
     )
+}
+
+/** [TileGrid] 里一格内容所在的范围。 */
+@Stable
+sealed interface TileGridScope {
+    /** 这一格横跨整行：[TileGrid] 的 `widenLast` 打开、最后一行只剩它一格。[ToolTile] 传 `wide = isWide`。 */
+    val isWide: Boolean
+}
+
+private data object NormalCell : TileGridScope {
+    override val isWide = false
+}
+
+private data object WideCell : TileGridScope {
+    override val isWide = true
 }
 
 /**
  * 等宽等高的网格（分类页的两列工具卡）：一行 [columns] 格，格间距 [spacing]，同一行的高度取各格 **实际测量** 的最高值
  * （和 [ReadingCardRow] 一样，不靠固有高度，换行的文字不会被裁）。最后一行不满时右边留空。
+ *
+ * [widenLast]：最后一行只剩一格时（两列里放单数张卡），让它横跨整行，不在半行里孤零零地放一张。
+ * 这一格的 [TileGridScope.isWide] 为 true，内容要换成横排的版式（[ToolTile] 的 `wide`），不要把竖排的卡片硬拉宽。
+ * 分类页的工具卡打开它；数据源页的分量格这类数据格子不打开。
+ *
+ * ```
+ * TileGrid(itemCount = cards.size, widenLast = true) { i ->
+ *     ToolTile(…, wide = isWide)
+ * }
+ * ```
  *
  * @param item 第 i 格的内容，一般是一个 [ToolTile]。
  */
@@ -135,12 +204,18 @@ fun TileGrid(
     modifier: Modifier = Modifier,
     columns: Int = 2,
     spacing: Dp = ToolboxDimens.TileGap,
-    item: @Composable (index: Int) -> Unit,
+    widenLast: Boolean = false,
+    item: @Composable TileGridScope.(index: Int) -> Unit,
 ) {
     Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(spacing)) {
         (0 until itemCount).chunked(columns).forEach { row ->
-            EqualHeightRow(spacing = spacing, columns = columns) {
-                row.forEach { item(it) }
+            if (widenLast && columns > 1 && row.size == 1) {
+                // 只可能是最后一行：前面的行都是满的
+                EqualHeightRow(spacing = spacing, columns = 1) { WideCell.item(row.single()) }
+            } else {
+                EqualHeightRow(spacing = spacing, columns = columns) {
+                    row.forEach { NormalCell.item(it) }
+                }
             }
         }
     }
@@ -175,15 +250,20 @@ private enum class GridSlot { Measure, Place }
 private fun ToolTilePreview() {
     ToolboxTheme(reducedMotion = true) {
         val light = ToolboxTheme.categories.light
-        val tiles: List<@Composable () -> Unit> = listOf(
-            { ToolTile("测光表", "", {}, liveValue = { "318 lx" }, accentColor = light.container) },
-            { ToolTile("色彩侦测", "取色，RGB / HEX", {}) },
-            { ToolTile("AR 测量", "距离、面积", {}, requirement = "需 ARCore") },
-            { ToolTile("Wi-Fi RTT 测距", "", {}, requirement = "需路由器支持 802.11mc") },
-            { ToolTile("频闪检测", "灯和屏幕的 PWM", {}, status = ToolTileStatus.Todo, statusLabel = "待做") },
-            { ToolTile("UWB 测距", "要对端设备", {}, status = ToolTileStatus.Unsupported, statusLabel = "本机不支持") },
-            { ToolTile("放大镜", "变焦加补光", {}) },
+        val tiles: List<@Composable (wide: Boolean) -> Unit> = listOf(
+            { ToolTile("测光表", "", {}, liveValue = { "318 lx" }, accentColor = light.container, wide = it) },
+            { ToolTile("色彩侦测", "取色，RGB / HEX", {}, wide = it) },
+            { ToolTile("AR 测量", "距离、面积", {}, requirement = "需 ARCore", wide = it) },
+            { ToolTile("Wi-Fi RTT 测距", "", {}, requirement = "需路由器支持 802.11mc", wide = it) },
+            { ToolTile("频闪检测", "灯和屏幕的 PWM", {}, status = ToolTileStatus.Todo, statusLabel = "待做", wide = it) },
+            { ToolTile("UWB 测距", "要对端设备", {}, status = ToolTileStatus.Unsupported, statusLabel = "本机不支持", wide = it) },
+            { ToolTile("节拍器", "声音或振动", {}, status = ToolTileStatus.Todo, statusLabel = "待做", wide = it) },
         )
-        TileGrid(tiles.size, Modifier.padding(20.dp)) { tiles[it]() }
+        Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(ToolboxDimens.TileGap)) {
+            // 单数张：最后一张横跨整行
+            TileGrid(tiles.size, widenLast = true) { tiles[it](isWide) }
+            // 横排版式的另外几种：深色实时卡、可点的白卡、带硬件要求标签
+            listOf(0, 1, 2).forEach { tiles[it](true) }
+        }
     }
 }
