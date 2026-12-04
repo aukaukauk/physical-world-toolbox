@@ -1,0 +1,58 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- RulerRoute 的文案。资源名用 ruler_ 前缀。 -->
+<resources>
+    <string name="ruler_show_info">查看说明卡</string>
+    <string name="ruler_info_title">说明卡</string>
+    <string name="ruler_close_info">关闭说明卡</string>
+
+    <!-- 直尺区 -->
+    <string name="ruler_unit_mm">mm</string>
+    <string name="ruler_unit_inch">in</string>
+    <string name="ruler_hint">从零线量起 · 上下拖动横线</string>
+    <string name="ruler_hint_locked">已锁定</string>
+    <string name="ruler_hint_calibrating">拖横线到参照物的另一端</string>
+    <string name="ruler_description">直尺。零线在直尺区顶部，上下拖动可以移动测量横线。</string>
+    <string name="ruler_state_mm">横线在 %1$s 毫米处</string>
+    <string name="ruler_state_inch">横线在 %1$s 英寸处</string>
+    <string name="ruler_state_calibrating">校准横线，对应 %1$s 毫米</string>
+
+    <!-- 单位 -->
+    <string name="ruler_unit_title">单位</string>
+    <string name="ruler_unit_option_mm">厘米</string>
+    <string name="ruler_unit_option_inch">英寸</string>
+
+    <!-- 参照 -->
+    <string name="ruler_reference_system">按系统报告的屏幕密度 %1$s dpi 换算，没有校准。不少手机报的值不准，长度可能差百分之几：用一张银行卡校准一次。</string>
+    <string name="ruler_reference_calibrated">已用参照物校准：%1$s dpi（系统报告 %2$s dpi，差 %3$s）。只对这块屏幕的这个分辨率有效。</string>
+    <string name="ruler_reference_fallback">系统报告的屏幕密度（%1$s dpi）明显不对，暂按界面密度估算，误差可能很大。请先校准。</string>
+
+    <!-- 校准 -->
+    <string name="ruler_calibrate">校准</string>
+    <string name="ruler_calibration_title">参照物</string>
+    <string name="ruler_reference_card_long">卡片长边</string>
+    <string name="ruler_reference_card_short">卡片短边</string>
+    <string name="ruler_reference_custom">自定长度</string>
+    <string name="ruler_reference_card_caption">银行卡、身份证、公交卡是同一个尺寸（ISO/IEC 7810 ID-1）：85.60 × 53.98 mm。直尺区放不下的那一项不能选。</string>
+    <string name="ruler_reference_custom_caption">用一把真的尺子或已知长度的东西，填它的长度。越长越准。</string>
+    <string name="ruler_custom_length_caption">参照物的长度，单位毫米</string>
+    <string name="ruler_draft_caption">按横线位置算出的 dpi（系统报告 %1$s，差 %2$s）· 每按一次移动 1 像素</string>
+    <string name="ruler_draft_up">横线往上 1 像素</string>
+    <string name="ruler_draft_down">横线往下 1 像素</string>
+    <string name="ruler_length_shorter">短 0.5 毫米</string>
+    <string name="ruler_length_longer">长 0.5 毫米</string>
+    <string name="ruler_calibration_rejected">算出来的密度和系统报告差得太多，多半是参照物选错了或横线没对上。检查后再保存。</string>
+    <string name="ruler_reset_calibration">恢复系统值</string>
+    <string name="ruler_save_calibration">保存校准</string>
+    <string name="ruler_cancel_calibration">取消</string>
+    <string name="ruler_calibration_usage">手机平放，把参照物竖着放在直尺区上，一端贴住零线，拖横线到另一端，对齐后点「保存校准」。看不清时用下面的按钮一像素一像素地挪。</string>
+
+    <!-- 锁定 -->
+    <string name="ruler_lock">锁定读数</string>
+    <string name="ruler_locked">已锁定 · 点击继续</string>
+
+    <!-- 说明卡 -->
+    <string name="ruler_info_what">放在屏幕上的小物件的长度：一端对准零线，横线拖到另一端。</string>
+    <string name="ruler_info_range">最长约等于直尺区的高度，多数手机 7–10 cm。</string>
+    <string name="ruler_info_error">校准后约 ±0.3 mm，主要看对得准不准。没校准时取决于系统报告的屏幕密度，有的手机差百分之几（10 cm 差几毫米）。</string>
+    <string name="ruler_info_failure">物体比直尺区长；屏幕边缘是曲面、有圆角时，边上的部分看不准；换了屏幕分辨率后要重新校准。</string>
+</resources>

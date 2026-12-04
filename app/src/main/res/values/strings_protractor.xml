@@ -1,0 +1,44 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- ProtractorRoute 的文案。资源名用 protractor_ 前缀。 -->
+<resources>
+    <string name="protractor_show_info">查看说明卡</string>
+    <string name="protractor_info_title">说明卡</string>
+    <string name="protractor_close_info">关闭说明卡</string>
+    <string name="protractor_rationale">相机量角要用摄像头看画面。只在这一页、选了「相机量角」时打开，不拍照、不保存画面。</string>
+
+    <!-- 读数区 -->
+    <string name="protractor_unit">°</string>
+    <string name="protractor_mode_screen">屏幕量角</string>
+    <string name="protractor_mode_camera">相机量角</string>
+    <string name="protractor_status_locked">%1$s · 已锁定</string>
+    <string name="protractor_status_frozen">%1$s · 画面已定格</string>
+    <string name="protractor_description">量角器。两条边的夹角 %1$s 度。按住拖动，离手指近的那条边跟着转。</string>
+    <string name="protractor_viewfinder_description">相机画面，上面叠着量角器</string>
+    <string name="protractor_frozen_label">定格的画面</string>
+    <string name="protractor_first_ccw">第一条边逆时针转 1 度</string>
+    <string name="protractor_first_cw">第一条边顺时针转 1 度</string>
+    <string name="protractor_second_ccw">第二条边逆时针转 1 度</string>
+    <string name="protractor_second_cw">第二条边顺时针转 1 度</string>
+
+    <!-- 方式 -->
+    <string name="protractor_mode_title">方式</string>
+
+    <!-- 说明条 -->
+    <string name="protractor_usage_screen">把物体平放在屏幕上，角的顶点对准圆点。按住任意位置拖动，离手指近的那条边跟着转，两条边分别对准物体的两条边。</string>
+    <string name="protractor_usage_camera">让角的顶点落在画面里的圆点上，点「定格画面」，再拖两条边对准画面里的两条线。</string>
+    <string name="protractor_camera_limit">画面里的角是投影：只有角所在的平面正对镜头时才等于真实角度，斜着拍会偏；画面边缘有镜头畸变。</string>
+
+    <!-- 按钮 -->
+    <string name="protractor_lock">锁定读数</string>
+    <string name="protractor_locked">已锁定 · 点击继续</string>
+    <string name="protractor_freeze">定格画面</string>
+    <string name="protractor_frozen">已定格 · 点击继续</string>
+    <string name="protractor_to_full">换成 360°</string>
+    <string name="protractor_to_half">换成 180°</string>
+
+    <!-- 说明卡 -->
+    <string name="protractor_info_what">两条边之间的夹角。</string>
+    <string name="protractor_info_range">0–180°；换成 360° 后是从第一条边逆时针转到第二条边的角度，0–360°。</string>
+    <string name="protractor_info_error">屏幕量角约 ±0.5°，主要看对得准不准（按屏幕像素是正方形算）。相机量角约 ±2°，而且只有角正对镜头时才准。</string>
+    <string name="protractor_info_failure">物体太小对不准；相机斜着拍、角落在画面边缘（镜头畸变大）时。</string>
+</resources>

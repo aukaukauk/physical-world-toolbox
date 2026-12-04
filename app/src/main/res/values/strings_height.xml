@@ -1,0 +1,62 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- HeightRoute 的文案。资源名用 height_ 前缀。 -->
+<resources>
+    <string name="height_show_info">查看说明卡</string>
+    <string name="height_info_title">说明卡</string>
+    <string name="height_close_info">关闭说明卡</string>
+    <string name="height_rationale">用相机瞄准要用摄像头看画面。只在这一页、选了「用相机瞄准」时打开，不拍照、不保存画面。</string>
+    <string name="height_no_sensor">本机没有重力传感器和加速度计，测不了仰角。</string>
+
+    <!-- 读数区 -->
+    <string name="height_unit">m</string>
+    <string name="height_step_base">第 2 步 · 瞄准底部</string>
+    <string name="height_step_top">第 2 步 · 瞄准顶部</string>
+    <string name="height_step_top_after_base">第 3 步 · 瞄准顶部</string>
+    <string name="height_step_done">已记录仰角</string>
+    <string name="height_step_done_two">已记录底部和顶部</string>
+    <string name="height_elevation">仰角 %1$s°</string>
+    <string name="height_depression">俯角 %1$s°</string>
+    <string name="height_base_part">底部%1$s</string>
+    <string name="height_top_part">顶部%1$s</string>
+    <string name="height_distance_part">距离 %1$s m</string>
+    <string name="height_reading_description">高度 %1$s 米</string>
+    <string name="height_sensitivity">距离差 1 m，高度差约 %1$s m；角度差 1°，高度差约 %2$s m</string>
+    <string name="height_warning_steep">角度太陡，误差会被放大：退远一点再测。</string>
+    <string name="height_warning_out_of_range">角度超过 80°，不给读数。</string>
+    <string name="height_warning_unsteady">记录时手在晃（±%1$s°），可以重测。</string>
+    <string name="height_warning_no_result">算不出高度：顶部要比底部高，先瞄底部、再瞄顶部。</string>
+    <string name="height_diagram_description">测高示意：站在离物体一定距离的地方，瞄准顶部</string>
+    <string name="height_viewfinder_description">相机画面，中心的十字是瞄准点</string>
+
+    <!-- 距离、算法 -->
+    <string name="height_distance_caption">到物体底部的水平距离，单位米</string>
+    <string name="height_distance_shorter">距离减小</string>
+    <string name="height_distance_longer">距离增大</string>
+    <string name="height_method_title">算法</string>
+    <string name="height_method_eye">加上眼高</string>
+    <string name="height_method_two">瞄准底部</string>
+    <string name="height_eye_caption">眼高：瞄准时手机离地面的高度，单位米</string>
+    <string name="height_eye_lower">眼高减小</string>
+    <string name="height_eye_higher">眼高增大</string>
+
+    <!-- 说明条 -->
+    <string name="height_formula_eye">高度 = 距离 × tan(仰角) + 眼高 %1$s m。假设物体底部和你脚下一样高。</string>
+    <string name="height_formula_two">高度 = 距离 × (tan 顶部角 − tan 底部角)，底部在眼睛下方时底部角是负的（俯角）。不用量眼高，地面有坡也适用。</string>
+    <string name="height_usage_edge">手机平举，顶边朝向物体，眼睛贴着顶边看过去对准要瞄的地方，拿稳后按按钮。记下的是按下之前那半秒的平均角度。</string>
+    <string name="height_usage_camera">竖着拿手机，让取景框中心的十字对准要瞄的地方，拿稳后按按钮。记下的是按下之前那半秒的平均角度。</string>
+    <string name="height_usage_accelerometer">本机没有重力传感器，用的是加速度计：手一动角度就不准，要拿稳。</string>
+
+    <!-- 按钮 -->
+    <string name="height_record_top">记录仰角</string>
+    <string name="height_record_base">记录底部</string>
+    <string name="height_record_top_two">记录顶部</string>
+    <string name="height_recorded">已记录 · 点击重测</string>
+    <string name="height_aim_camera">用相机瞄准</string>
+    <string name="height_aim_edge">用顶边瞄准</string>
+
+    <!-- 说明卡 -->
+    <string name="height_info_what">树、楼、旗杆等的高度：站在离物体已知水平距离的地方，用手机测瞄准线的仰角，再用三角函数算。</string>
+    <string name="height_info_range">距离 2–200 m。仰角、俯角在 70° 以内比较可靠，超过 80° 不给读数。</string>
+    <string name="height_info_error">主要来自距离：距离差 1 m，高度差 tan(仰角) m（仰角 26° 时约 0.5 m）。其次是角度：传感器零偏、手抖各约 ±0.5°，在 20 m 外差 1° 高度约差 0.4 m。用眼高法时还要加上眼高估得准不准。</string>
+    <string name="height_info_failure">看不清顶部；物体底部和你脚下不一样高却用了眼高法（改用「瞄准底部」）；距离量不准；离得太近、角度太陡；只有加速度计的手机在手抖、走动时。</string>
+</resources>

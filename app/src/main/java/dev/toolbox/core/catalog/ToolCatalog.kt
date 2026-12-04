@@ -161,12 +161,20 @@ object ToolCatalog {
             implemented = true,
             cardName = R.string.tool_level_card,
         ),
-        Tool(ToolId.RULER, R.string.tool_ruler, R.string.tool_ruler_blurb, SIZE_ANGLE, M),
-        Tool(ToolId.PROTRACTOR, R.string.tool_protractor, R.string.tool_protractor_blurb, SIZE_ANGLE, M),
+        Tool(ToolId.RULER, R.string.tool_ruler, R.string.tool_ruler_blurb, SIZE_ANGLE, M, implemented = true),
+        // 默认在屏幕上量；「相机量角」时才要相机权限
+        Tool(
+            ToolId.PROTRACTOR, R.string.tool_protractor, R.string.tool_protractor_blurb, SIZE_ANGLE, M,
+            optionalPermissions = setOf(CAMERA),
+            implemented = true,
+        ),
+        // 默认沿手机顶边瞄准；「用相机瞄准」时才要相机权限
         Tool(
             ToolId.HEIGHT_METER, R.string.tool_height_meter, R.string.tool_height_meter_blurb, SIZE_ANGLE, M,
+            optionalPermissions = setOf(CAMERA),
             sources = listOf(DataSourceId.GRAVITY, DataSourceId.ACCELEROMETER),
             requires = listOf(anyOf(Hardware.GRAVITY, Hardware.ACCELEROMETER)),
+            implemented = true,
         ),
         Tool(
             ToolId.AR_MEASURE, R.string.tool_ar_measure, R.string.tool_ar_measure_blurb, SIZE_ANGLE, M,
