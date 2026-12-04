@@ -1,36 +1,54 @@
 package dev.toolbox.core.camera
 
+import androidx.activity.compose.LocalActivity
 import androidx.annotation.StringRes
 import androidx.camera.view.PreviewView
+import androidx.compose.animation.core.Animatable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.LifecycleOwner
+import androidx.lifecycle.Observer
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import dev.toolbox.R
 import dev.toolbox.core.permission.PermissionPrompt
 import dev.toolbox.core.permission.PermissionUiState
+import dev.toolbox.ui.components.CameraViewfinderPlaceholder
 import dev.toolbox.ui.components.InstrumentPanel
 import dev.toolbox.ui.components.PrimaryActionButton
+import dev.toolbox.ui.theme.PageMotion
 import dev.toolbox.ui.theme.ToolboxTheme
+import dev.toolbox.ui.theme.rememberPageLeaving
+import dev.toolbox.ui.theme.rememberPageSettled
+import kotlinx.coroutines.flow.collectLatest
 
 /**
  * 页面用的相机会话。只在这一页的组合里活着：
- * - 页面可见（生命周期至少 STARTED）**并且** [enabled]（一般是「相机权限已授予」，再加上页面自己的开关）时打开；
- * - 页面不可见（跳到别的页、app 退后台、锁屏）立即释放，回来后自动重新打开；
- * - 页面离开组合（返回、被销毁）时彻底释放。
+ * - app 在前台（Activity 至少 STARTED）、页面的打开转场走完了（[rememberPageSettled]）**并且** [enabled]
+ *   （一般是「相机权限已授予」，再加上页面自己的开关）时打开。转场期间不绑定相机：绑定要在主线程上做几十毫秒，
+ *   放在转场中间会掉帧；这段时间取景框显示占位（[CameraPreview]）。
+ * - app 退后台、锁屏立即释放，回来后自动重新打开；
+ * - 页面开始离开（返回、被别的页盖住）时先静默（[rememberPageLeaving]：不分析、预览盖上占位），
+ *   等离开的转场走完、页面离开组合时才彻底释放，不在转场中间解绑。
  *
  * [config] 变了（例如切换前后镜头）会先释放再按新配置打开。[analyzer] 在分析线程上被调用，
  * 一般由 ViewModel 提供；[settings] 每次重组都声明一遍，没变就什么都不做。
@@ -56,9 +74,11 @@ fun rememberCameraSession(
 ): CameraSession {
     val context = LocalContext.current.applicationContext
     val session = remember(context) { CameraSession(context) }
-    val lifecycleOwner = LocalLifecycleOwner.current
-    DisposableEffect(session, lifecycleOwner) {
-        val lifecycle = lifecycleOwner.lifecycle
+    // 前后台跟 Activity，不跟页面（返回栈条目）的生命周期：返回时条目一开始就降到 CREATED，
+    // 跟着它会在收起转场刚开始时解绑相机。离开页面由下面的 release 负责。
+    val host = (LocalActivity.current as? LifecycleOwner) ?: LocalLifecycleOwner.current
+    DisposableEffect(session, host) {
+        val lifecycle = host.lifecycle
         val observer = LifecycleEventObserver { _, _ ->
             session.setHostStarted(lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED))
         }
@@ -71,6 +91,15 @@ fun rememberCameraSession(
     DisposableEffect(session) {
         onDispose { session.release() }
     }
+    // 在协程里跟着转场阶段走，页面本身不因此重组
+    val settled = rememberPageSettled()
+    val leaving = rememberPageLeaving()
+    LaunchedEffect(session, settled, leaving) {
+        snapshotFlow { settled.value to leaving.value }.collect { (s, l) ->
+            session.setQuiet(l)
+            session.setPageSettled(s)
+        }
+    }
     SideEffect {
         session.update(config, analyzer, enabled)
         session.applySettings(settings)
@@ -82,21 +111,47 @@ fun rememberCameraSession(
  * 相机预览画面，铺满父布局（一般放在 [dev.toolbox.ui.components.CameraViewfinder] 里）。
  * 用 TextureView 模式（`COMPATIBLE`）：能跟着圆角裁切、能截图（[CameraSession.snapshot]）。
  * 画面按 FILL_CENTER 裁成父布局的比例，中心对准中心。
+ *
+ * 画面上盖着取景框占位（[CameraViewfinderPlaceholder]，和取景框同色、中间一个淡淡的相机图形）：
+ * - 打开转场期间连预览控件都不建，只有占位，看起来就是做完的页面；
+ * - 第一帧画面出来（`PreviewView.StreamState.STREAMING`）后占位在 [PageMotion.ContentFadeMillis] 内淡出；
+ * - 页面开始离开时占位淡回来盖住画面，收起转场里看到的是安静的占位；退后台再回来、切换镜头时也是一样。
  */
 @Composable
 fun CameraPreview(session: CameraSession, modifier: Modifier = Modifier) {
-    AndroidView(
-        factory = { ctx ->
-            PreviewView(ctx).apply {
-                implementationMode = PreviewView.ImplementationMode.COMPATIBLE
-                scaleType = PreviewView.ScaleType.FILL_CENTER
-                importantForAccessibility = android.view.View.IMPORTANT_FOR_ACCESSIBILITY_NO
+    val settled by rememberPageSettled()
+    val leaving = rememberPageLeaving()
+    val reduced = ToolboxTheme.motion.reduced
+    val streaming = remember { mutableStateOf(false) }
+    Box(modifier) {
+        if (settled) {
+            val observer = remember { Observer<PreviewView.StreamState> { streaming.value = it == PreviewView.StreamState.STREAMING } }
+            AndroidView(
+                factory = { ctx ->
+                    PreviewView(ctx).apply {
+                        implementationMode = PreviewView.ImplementationMode.COMPATIBLE
+                        scaleType = PreviewView.ScaleType.FILL_CENTER
+                        importantForAccessibility = android.view.View.IMPORTANT_FOR_ACCESSIBILITY_NO
+                        previewStreamState.observeForever(observer)
+                    }
+                },
+                modifier = Modifier.matchParentSize(),
+                update = { session.attachPreview(it) },
+                onRelease = {
+                    it.previewStreamState.removeObserver(observer)
+                    streaming.value = false
+                    session.detachPreview(it)
+                },
+            )
+        }
+        val cover = remember { Animatable(1f) }
+        LaunchedEffect(cover, reduced) {
+            snapshotFlow { streaming.value && !leaving.value }.collectLatest { show ->
+                cover.animateTo(if (show) 0f else 1f, PageMotion.contentFade(reduced))
             }
-        },
-        modifier = modifier,
-        update = { session.attachPreview(it) },
-        onRelease = { session.detachPreview(it) },
-    )
+        }
+        CameraViewfinderPlaceholder(Modifier.matchParentSize().graphicsLayer { alpha = cover.value })
+    }
 }
 
 /** 打不开相机的原因文案。 */

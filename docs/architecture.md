@@ -109,6 +109,34 @@ dev.toolbox
 （`openDataSource(DataSourceId)` 仍可用，等于 `openDataSource(SourceKey.Builtin(id))`）。
 没实现的工具 `openTool` 什么也不做。预览里用 `AppNavigator.Noop`。转场期间的重复点击已经被挡掉。
 
+### 页面转场：返回和「展开完了没有」
+
+转场的样子见 `docs/design-system.md`「页面转场」，代码在 `ui/theme/Transitions.kt` 和 `core/nav/PageTransitionSpec.kt`。写页面时要知道的：
+
+- **返回只走系统返回**（手势松手、返回键）：清单里 `android:enableOnBackInvokedCallback="false"`，没有预测性返回，页面不跟手。
+  targetSdk 36 在 Android 16 上预测性返回默认是开的，这个属性写 false 仍然关得掉（官方文档列为退出方式）；以后升 targetSdk 要再确认。
+  页面里拦返回用普通的 `BackHandler`，不要用 `PredictiveBackHandler`。
+- **重活等页面展开完再开始。** 导航图给每个页面提供一个信号（`LocalPageStage`），页面里这样读：
+  - `rememberPageSettled(): State<Boolean>`：打开的转场走完了。变成 true 后不再变回 false。
+  - `rememberPageLeaving(): State<Boolean>`：页面正在离开（返回时收起、被新页面盖住）。
+  - `StateFlow.collectAsStateWhenSettled()`：代替 `collectAsStateWithLifecycle()`。展开完以前不订阅，显示这个流现在的值
+    （`stateInScreen` 的初值，或者上次离开时的值），所以 `WhileSubscribed` 后面的传感器、麦克风这时还没打开。
+  - `Flow.whenSettled()`：交给图表自己收集的快照流（`rememberHistoryBuffer(vm.history.whenSettled())`），展开完以前是空流。
+  - 相机不用管：`rememberCameraSession` / `CameraPreview` 自己等（见下面）。
+- settled 的判定（`PageStageRules`，有单元测试）：「减少动态效果」时一直是 true；页面的进出场状态已经是 Visible → Visible
+  （没有转场：冷启动的第一页、进程恢复、配置变化后重建）时第一帧就是 true；否则等进场转场走完（`transition.currentState` 到 Visible）
+  或者返回栈条目到了 RESUMED（导航图在转场全部结束后才推到 RESUMED），两者谁先到算谁；最多等 1.2 秒（`SETTLE_TIMEOUT_MILLIS`），
+  不会一直是 false。打开途中就开始离开（刚点开马上返回）的页面不会变成 settled，重活一次都不开始。导航图外面（预览、组件展示页）一直是 true。
+- 展开完以前页面照常画完整的版式，读数是「—」或上次的读数、曲线是空坐标格，大小和有数据时一样，换上真内容时版式不跳。
+- 离开时：条目的生命周期一开始就降到 CREATED，`collectAsStateWithLifecycle` / 图表的收集随之停下，收起途中页面不再逐帧重组。
+- **相机**：`rememberCameraSession` 的前后台跟 Activity 的生命周期（退后台立即释放），打开还要等 settled；页面开始离开时会话静默
+  （不分析、不发拍摄参数、不新打开），预览被占位盖回去，等页面离开组合（离开的转场走完）才解绑。绑定、解绑都在主线程上，
+  所以都不放在转场中间。`CameraPreview` 在 settled 以前不建 PreviewView，只画 `CameraViewfinderPlaceholder`；
+  第一帧出来（`PreviewView.StreamState.STREAMING`）后占位 150 ms 淡出。
+- **相机预热**：`MainActivity` 启动约一秒后（`CameraWarmup.start`），在后台线程初始化 CameraX（`ProcessCameraProvider.getInstance`，
+  只读设备信息，不打开摄像头、不要权限）并读好闪光灯信息（`TorchController.prewarm`）。没有摄像头的设备什么也不做。
+  `CameraSession` 打开时 future 已经完成就直接绑定。
+
 ## 一屏的写法
 
 每屏三块：
@@ -136,7 +164,8 @@ fun LightMeterRoute(nav: AppNavigator) {
 - ViewModel 要在进程被系统回收后恢复一点界面状态（例如首页选中的页签）时，用
   `appViewModelWithSavedState { container, savedStateHandle -> HomeViewModel(…, savedStateHandle) }`，
   和 `appViewModel` 一样从 `AppContainer` 取依赖，多一个 `SavedStateHandle`。不需要的页面照常用 `appViewModel`。
-- 用 `collectAsStateWithLifecycle()`，页面不在前台时停止收集。
+- 用 `collectAsStateWithLifecycle()`，页面不在前台时停止收集。高频读数（每帧刷新）的页面用 `collectAsStateWhenSettled()`，
+  转场期间不订阅（见上面「页面转场」）。
 - 用 `stateInScreen(...)`（`WhileSubscribed(1 s)`），不要自己写 `SharingStarted.Eagerly`，否则离开页面后传感器不关。
 - 刷新节拍分两档（`core/source/FramePacing.kt`）：
   - 工具页、数据源详情页：传感器按 60 Hz 注册（`SENSOR_PERIOD_MICROS`，16667 µs），界面**每帧最多一次、最多 60 Hz**

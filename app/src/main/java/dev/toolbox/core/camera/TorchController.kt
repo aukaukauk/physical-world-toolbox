@@ -64,31 +64,11 @@ class TorchController(context: Context) {
     val defaultStrengthLevel: Int
 
     init {
-        var id: String? = null
-        var max = 1
-        var default = 1
-        try {
-            val candidates = manager?.cameraIdList.orEmpty().mapNotNull { cid ->
-                val chars = manager?.getCameraCharacteristics(cid) ?: return@mapNotNull null
-                if (chars.get(CameraCharacteristics.FLASH_INFO_AVAILABLE) == true) cid to chars else null
-            }
-            val pick = candidates.firstOrNull { it.second.get(CameraCharacteristics.LENS_FACING) == CameraCharacteristics.LENS_FACING_BACK }
-                ?: candidates.firstOrNull()
-            if (pick != null) {
-                id = pick.first
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                    max = pick.second.get(CameraCharacteristics.FLASH_INFO_STRENGTH_MAXIMUM_LEVEL) ?: 1
-                    default = pick.second.get(CameraCharacteristics.FLASH_INFO_STRENGTH_DEFAULT_LEVEL) ?: max
-                }
-            }
-        } catch (e: CameraAccessException) {
-            Log.w(TAG, "读不到摄像头列表", e)
-        } catch (e: IllegalArgumentException) {
-            Log.w(TAG, "读不到摄像头特性", e)
-        }
-        cameraId = id
-        maxStrengthLevel = max.coerceAtLeast(1)
-        defaultStrengthLevel = default.coerceIn(1, maxStrengthLevel)
+        // 一般已经由 CameraWarmup 在后台线程读好了；没读好就在这里读（几次系统调用）
+        val info = flashInfo(manager)
+        cameraId = info.cameraId
+        maxStrengthLevel = info.maxStrengthLevel
+        defaultStrengthLevel = info.defaultStrengthLevel
         Log.i(TAG, "camera=$cameraId levels=$maxStrengthLevel default=$defaultStrengthLevel")
     }
 
@@ -135,12 +115,22 @@ class TorchController(context: Context) {
     private val lock = Any()
     private var generation = 0L
 
+    /** 本对象点亮过、还没关掉（锁里读写）。没点过、系统也说灯是灭的时，[off] 不再做系统调用。 */
+    private var commandedOn = false
+
     /** 开灯凭证：在决定开灯的那一刻（一般在主线程）拿，交给后台线程开灯时带上。 */
     fun claim(): Long = synchronized(lock) { generation }
 
-    /** 关灯，并让之前拿的凭证全部作废。阻塞到灯真正关掉（一般几毫秒），主线程可以直接调。 */
+    /**
+     * 关灯，并让之前拿的凭证全部作废。阻塞到灯真正关掉（一般几毫秒），主线程可以直接调。
+     * 本对象没点过灯、系统回调也说灯是灭的时什么系统调用都不做（离开页面、退后台时常见，免得在转场里白等一次系统调用）。
+     */
     fun off(): TorchResult = synchronized(lock) {
         generation++
+        if (!commandedOn && !_lit.value) {
+            CameraArbiter.torchOff(this)
+            return TorchResult.Done(0L)
+        }
         setOn(false)
     }
 
@@ -165,6 +155,7 @@ class TorchController(context: Context) {
             } else {
                 m.setTorchMode(id, on)
             }
+            commandedOn = on
             if (on) _preempted.value = false else CameraArbiter.torchOff(this)
             TorchResult.Done(System.nanoTime() - start)
         } catch (e: CameraAccessException) {
@@ -205,7 +196,52 @@ class TorchController(context: Context) {
         Log.i(TAG, "close")
     }
 
-    private companion object {
-        const val TAG = "TorchController"
+    /** 点灯用的摄像头和亮度档。整个进程不变，读一次缓存起来。 */
+    internal class FlashInfo(val cameraId: String?, val maxStrengthLevel: Int, val defaultStrengthLevel: Int)
+
+    internal companion object {
+        private const val TAG = "TorchController"
+
+        @Volatile
+        private var cached: FlashInfo? = null
+
+        /** 在后台线程提前读好（[CameraWarmup]），页面打开时建 TorchController 就不用在主线程上做系统调用。 */
+        fun prewarm(context: Context) {
+            flashInfo(context.getSystemService(CameraManager::class.java))
+        }
+
+        fun flashInfo(manager: CameraManager?): FlashInfo {
+            cached?.let { return it }
+            var id: String? = null
+            var max = 1
+            var default = 1
+            var complete = manager != null
+            try {
+                val candidates = manager?.cameraIdList.orEmpty().mapNotNull { cid ->
+                    val chars = manager?.getCameraCharacteristics(cid) ?: return@mapNotNull null
+                    if (chars.get(CameraCharacteristics.FLASH_INFO_AVAILABLE) == true) cid to chars else null
+                }
+                val pick = candidates.firstOrNull { it.second.get(CameraCharacteristics.LENS_FACING) == CameraCharacteristics.LENS_FACING_BACK }
+                    ?: candidates.firstOrNull()
+                if (pick != null) {
+                    id = pick.first
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                        max = pick.second.get(CameraCharacteristics.FLASH_INFO_STRENGTH_MAXIMUM_LEVEL) ?: 1
+                        default = pick.second.get(CameraCharacteristics.FLASH_INFO_STRENGTH_DEFAULT_LEVEL) ?: max
+                    }
+                }
+            } catch (e: CameraAccessException) {
+                complete = false
+                Log.w(TAG, "读不到摄像头列表", e)
+            } catch (e: IllegalArgumentException) {
+                complete = false
+                Log.w(TAG, "读不到摄像头特性", e)
+            }
+            val maxLevel = max.coerceAtLeast(1)
+            val info = FlashInfo(id, maxLevel, default.coerceIn(1, maxLevel))
+            // 读失败（相机服务一时不可用）不缓存，下次再读
+            if (complete) cached = info
+            return info
+        }
     }
 }

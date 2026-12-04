@@ -7,7 +7,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.tooling.preview.Preview
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.toolbox.R
 import dev.toolbox.core.appViewModel
 import dev.toolbox.core.catalog.Category
@@ -36,6 +35,8 @@ import dev.toolbox.ui.components.ToolScaffold
 import dev.toolbox.ui.rememberHistoryBuffer
 import dev.toolbox.ui.theme.ToolboxDimens
 import dev.toolbox.ui.theme.ToolboxTheme
+import dev.toolbox.ui.theme.collectAsStateWhenSettled
+import dev.toolbox.ui.theme.whenSettled
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlin.math.sin
@@ -50,12 +51,13 @@ private val LEVEL_STYLE = NumberStyle(1)
 @Composable
 internal fun MicDetailRoute(nav: AppNavigator) {
     val vm = appViewModel(key = "microphone") { MicDetailViewModel(it.sources.microphone, it.catalog, it.hardware) }
-    val state by vm.state.collectAsStateWithLifecycle()
+    // 页面展开完才收集，麦克风也就那时才打开（setActive 只是开关，要有人收集才真的订阅）
+    val state by vm.state.collectAsStateWhenSettled()
     val gate = rememberPermissionGate(AppPermission.MICROPHONE)
     LaunchedEffect(gate.state.isReady) { vm.setActive(gate.state.isReady) }
     MicDetailScreen(
         state = state,
-        history = vm.history,
+        history = vm.history.whenSettled(),
         permission = gate.state,
         onPermissionAction = gate::performNextAction,
         onBack = nav::back,

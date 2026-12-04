@@ -8,8 +8,6 @@ import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.slideInHorizontally
-import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.unveilIn
 import androidx.compose.animation.veilOut
 import androidx.compose.foundation.layout.Box
@@ -22,16 +20,18 @@ import androidx.navigation.NamedNavArgument
 import androidx.navigation.NavBackStackEntry
 import androidx.navigation.NavGraphBuilder
 import androidx.navigation.compose.composable as navComposable
-import androidx.activity.BackEventCompat
+import dev.toolbox.ui.theme.LocalPageStage
 import dev.toolbox.ui.theme.LocalPageVisibilityScope
 import dev.toolbox.ui.theme.PageMotion
 import dev.toolbox.ui.theme.PageTransitions
+import dev.toolbox.ui.theme.rememberPageStage
 import dev.toolbox.ui.theme.sharedPage
 import kotlin.math.roundToInt
 
 /**
  * 导航图里每个目的地都用这个 `composable` 声明（同名，替代 Navigation 自带的那个）：在页面外面套一层，
- * 提供 [LocalPageVisibilityScope] 并挂上 [sharedPage]，这样页面能从打开它的卡片展开，各页面自己不用写任何东西。
+ * 提供 [LocalPageVisibilityScope]、[LocalPageStage]（转场走完了没有）并挂上 [sharedPage]，
+ * 这样页面能从打开它的卡片展开，各页面自己不用写任何东西。
  */
 internal fun NavGraphBuilder.composable(
     route: String,
@@ -50,7 +50,8 @@ private fun AnimatedContentScope.PageContainer(
 ) {
     val scope = this
     val key = remember(entry) { pageKey(entry) }
-    CompositionLocalProvider(LocalPageVisibilityScope provides scope) {
+    val stage = rememberPageStage(scope, entry.lifecycle)
+    CompositionLocalProvider(LocalPageVisibilityScope provides scope, LocalPageStage provides stage) {
         Box(Modifier.fillMaxSize().sharedPage(key)) { scope.content() }
     }
 }
@@ -70,7 +71,7 @@ private val ROUTE_ARG = Regex("""\{([^}]+)\}""")
 
 /**
  * 导航图的转场：从卡片打开的页面走容器变换（由卡片和页面上的共享边界完成，这里让两页本身不动），
- * 其余整屏横向滑动；返回手势拖动时换成可拖动的线性时间轴。规则见 `ui/theme/Transitions.kt` 开头。
+ * 其余整屏横向滑动。返回（系统返回手势松手、返回键）走 popEnter / popExit，不跟手拖动。规则见 `ui/theme/Transitions.kt` 开头。
  */
 internal class PageTransitionSpec(
     private val transitions: PageTransitions,
@@ -91,14 +92,13 @@ internal class PageTransitionSpec(
     private fun closesIntoCard(closing: NavBackStackEntry): Boolean = closing.id in openedFromCard
 
     /** 记下本次转场：[page] 是展开或收起的那一页，为 null 表示不走容器变换（这时所有卡片都不配对）。 */
-    private fun begin(page: NavBackStackEntry?, predictive: Boolean) {
-        transitions.predictiveBack = predictive
+    private fun begin(page: NavBackStackEntry?) {
         transitions.activeKey = page?.let(::pageKey)
     }
 
     val enter: AnimatedContentTransitionScope<NavBackStackEntry>.() -> EnterTransition = {
         val card = !reduced && opensFromCard(targetState)
-        begin(targetState.takeIf { card }, predictive = false)
+        begin(targetState.takeIf { card })
         when {
             reduced -> EnterTransition.None
             // 页面在共享边界里从卡片展开；万一卡片没对上，至少淡入，不会硬切
@@ -119,7 +119,7 @@ internal class PageTransitionSpec(
 
     val popEnter: AnimatedContentTransitionScope<NavBackStackEntry>.() -> EnterTransition = {
         val card = !reduced && closesIntoCard(initialState)
-        begin(initialState.takeIf { card }, predictive = false)
+        begin(initialState.takeIf { card })
         when {
             reduced -> EnterTransition.None
             card -> EnterTransition.None
@@ -133,33 +133,6 @@ internal class PageTransitionSpec(
             reduced -> ExitTransition.None
             closesIntoCard(initialState) -> fadeOut(tween(PAGE_FALLBACK_FADE_MILLIS, delayMillis = PAGE_FALLBACK_FADE_DELAY))
             else -> slideOutOfContainer(SlideDirection.End, PageMotion.SlideOffset)
-        }
-    }
-
-    /** 返回手势拖动：下面那页。[swipeEdge] 是 [BackEventCompat.EDGE_LEFT] / [BackEventCompat.EDGE_RIGHT]（和 NavigationEvent 的取值相同）。 */
-    val predictivePopEnter: AnimatedContentTransitionScope<NavBackStackEntry>.(Int) -> EnterTransition = { swipeEdge ->
-        val card = !reduced && closesIntoCard(initialState)
-        begin(initialState.takeIf { card }, predictive = true)
-        when {
-            reduced -> EnterTransition.None
-            card -> EnterTransition.None
-            // 从哪边划进来，下面那页就从那边错开着露出来
-            else -> slideInHorizontally(PageMotion.predictive()) { w ->
-                if (swipeEdge == BackEventCompat.EDGE_RIGHT) parallax(w) else -parallax(w)
-            } + unveilIn(PageMotion.predictive(), PageMotion.Veil)
-        }
-    }
-
-    /** 返回手势拖动：当前页跟着手指往划的方向走（从右边缘划就往左走），松手后线性走完。 */
-    val predictivePopExit: AnimatedContentTransitionScope<NavBackStackEntry>.(Int) -> ExitTransition = { swipeEdge ->
-        begin(initialState.takeIf { !reduced && closesIntoCard(initialState) }, predictive = true)
-        when {
-            reduced -> ExitTransition.None
-            closesIntoCard(initialState) ->
-                fadeOut(tween(PAGE_FALLBACK_FADE_MILLIS, delayMillis = PAGE_FALLBACK_FADE_DELAY))
-            else -> slideOutHorizontally(PageMotion.predictive()) { w ->
-                if (swipeEdge == BackEventCompat.EDGE_RIGHT) -w else w
-            }
         }
     }
 

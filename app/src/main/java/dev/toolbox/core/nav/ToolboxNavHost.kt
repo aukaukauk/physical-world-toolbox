@@ -36,9 +36,9 @@ import dev.toolbox.ui.theme.ToolboxTheme
  *
  * 首页 → 分类页 → 工具页；工具页 ↔ 数据源详情页。
  *
- * 转场：从卡片打开的页面从卡片展开、关闭时收回卡片，其余整屏横向滑动；返回手势拖动时页面跟着手指走
- * （见 [PageTransitionSpec] 和 `ui/theme/Transitions.kt`）。下面的 `composable` 是本包里的同名版本
- * （在 PageTransitionSpec.kt），它给每个页面套上转场需要的那一层。
+ * 转场：从卡片打开的页面从卡片展开、关闭时收回卡片，其余整屏横向滑动；返回只走系统返回手势（松手后才返回）和返回键，
+ * 页面不跟手（见 [PageTransitionSpec] 和 `ui/theme/Transitions.kt`）。下面的 `composable` 是本包里的同名版本
+ * （在 PageTransitionSpec.kt），它给每个页面套上转场需要的那一层（含页面展开完了没有的信号）。
  */
 @Composable
 fun ToolboxNavHost(
@@ -69,8 +69,6 @@ private fun ToolboxNavGraph(navController: NavHostController, spec: PageTransiti
         exitTransition = spec.exit,
         popEnterTransition = spec.popEnter,
         popExitTransition = spec.popExit,
-        predictivePopEnterTransition = spec.predictivePopEnter,
-        predictivePopExitTransition = spec.predictivePopExit,
     ) {
         composable(Routes.HOME) { entry ->
             HomeRoute(nav = rememberNavigator(navController, entry))
