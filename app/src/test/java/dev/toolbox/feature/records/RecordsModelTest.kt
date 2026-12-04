@@ -129,6 +129,20 @@ class RecordsModelTest {
         assertNull(RecordDetails.flatRange(0.0 to 0.01))
     }
 
+    @Test fun optionLabelsDropTheExplanationInBrackets() {
+        fun labels(vararg names: String) = RecordDetails.optionLabels(names.map { RecordColumn("k", it, null) })
+        assertEquals(
+            listOf("服务状态", "LTE RSRP", "LTE RSSNR", "总电平，20 Hz 以上", "values[3]"),
+            labels("服务状态（1 在服务中，0 无服务）", "LTE RSRP", "LTE RSSNR（SINR）", "总电平，20 Hz 以上（近似声压级，不计权）", "values[3]"),
+        )
+        // 半角括号也算
+        assertEquals(listOf("A 计权声级 LAF", "偏移"), labels("A 计权声级 LAF", "偏移 (dB)"))
+        // 去掉以后重名、或者什么都不剩：分不清是哪一列，都用完整的
+        assertEquals(listOf("加速度（含重力）", "加速度（不含重力）"), labels("加速度（含重力）", "加速度（不含重力）"))
+        assertEquals(listOf("（未命名）", "照度"), labels("（未命名）", "照度"))
+        assertEquals(emptyList<String>(), labels())
+    }
+
     @Test fun axisNumbersUseThreeSignificantDigitsAndARealMinus() {
         assertEquals("0", RecordDetails.axisNumber(0.0))
         assertEquals("0", RecordDetails.axisNumber(-0.0))

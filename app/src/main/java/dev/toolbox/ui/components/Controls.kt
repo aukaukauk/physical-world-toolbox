@@ -5,6 +5,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.waitForUpOrCancellation
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.PressInteraction
 import androidx.compose.foundation.layout.Arrangement
@@ -19,12 +20,15 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
@@ -43,10 +47,12 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.disabled
 import androidx.compose.ui.semantics.heading
@@ -57,6 +63,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
 import dev.toolbox.R
 import dev.toolbox.ui.theme.ToolboxTheme
@@ -232,6 +239,138 @@ fun OptionGroup(
 }
 
 /**
+ * 选项多、一排等宽格子装不下时用的选项组（记录详情页切换看哪一列）：画法和 [OptionGroup] 一样，
+ * 但每格按文字的宽度、文字不折行，一排放不下就横向滚动；放得下时把多出来的宽度平分给各格，铺满底槽。
+ * 选中的格子不在可见范围里时滚到看得见。
+ *
+ * @param descriptions 读屏念的名称；[labels] 是缩短过的时候传完整的名称，默认就念 [labels]。
+ */
+@Composable
+fun ScrollingOptionGroup(
+    labels: List<String>,
+    selectedIndex: Int,
+    onSelect: (Int) -> Unit,
+    modifier: Modifier = Modifier,
+    descriptions: List<String> = labels,
+) {
+    val colors = ToolboxTheme.colors
+    val motion = ToolboxTheme.motion
+    val textStyle = ToolboxTheme.typography.segment.copy(fontSize = ToolboxTheme.typography.bodyStrong.fontSize)
+    val scroll = rememberScrollState()
+    // 各格在这一排里的起点和终点（像素），排版时写、滚动时读
+    val edges = remember { CellEdges() }
+    LaunchedEffect(selectedIndex) {
+        // 第一次组合时还没排版（边界是空的）：不动，滚动位置由 rememberScrollState 自己恢复
+        val start = edges.start(selectedIndex) ?: return@LaunchedEffect
+        val end = edges.end(selectedIndex) ?: return@LaunchedEffect
+        val viewport = edges.total - scroll.maxValue
+        val target = when {
+            start < scroll.value -> start
+            end > scroll.value + viewport -> end - viewport
+            else -> return@LaunchedEffect
+        }
+        if (motion.reduced) scroll.scrollTo(target) else scroll.animateScrollTo(target)
+    }
+    Layout(
+        content = {
+            labels.forEachIndexed { index, label ->
+                val selected = index == selectedIndex
+                val interaction = remember { MutableInteractionSource() }
+                val bg by animateColorAsState(
+                    targetValue = if (selected) colors.ink else Color.Transparent,
+                    animationSpec = motion.controlColor(),
+                    label = "scroll-option-bg",
+                )
+                val fg by animateColorAsState(
+                    targetValue = if (selected) colors.onInk else colors.ink,
+                    animationSpec = motion.controlColor(),
+                    label = "scroll-option-fg",
+                )
+                val description = descriptions.getOrElse(index) { label }
+                Box(
+                    modifier = Modifier
+                        .widthIn(min = 48.dp)
+                        .selectable(
+                            selected = selected,
+                            role = Role.RadioButton,
+                            interactionSource = interaction,
+                            indication = null,
+                            onClick = { onSelect(index) },
+                        )
+                        .semantics { contentDescription = description }
+                        // 底槽内边距 4 dp，相邻两格之间也是 4 dp（各让 2 dp）
+                        .padding(
+                            start = if (index == 0) 4.dp else 2.dp,
+                            end = if (index == labels.lastIndex) 4.dp else 2.dp,
+                            top = 4.dp,
+                            bottom = 4.dp,
+                        )
+                        .pressScale(interaction)
+                        .clip(ToolboxTheme.shapes.pill)
+                        .background(bg)
+                        .heightIn(min = 40.dp)
+                        .padding(horizontal = 14.dp, vertical = 6.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        text = label,
+                        style = textStyle,
+                        color = fg,
+                        maxLines = 1,
+                        softWrap = false,
+                        // 读屏念外层的完整名称，不再念一遍缩短的
+                        modifier = Modifier.clearAndSetSemantics { },
+                    )
+                }
+            }
+        },
+        modifier = modifier
+            .fillMaxWidth()
+            .clip(ToolboxTheme.shapes.pill)
+            .background(colors.track)
+            .horizontalScroll(scroll)
+            .selectableGroup(),
+    ) { measurables, constraints ->
+        // 横向滚动把最大宽度放开成无限，最小宽度还是外面给的（fillMaxWidth）：它就是看得见的那一段的宽度
+        val viewport = constraints.minWidth
+        val natural = IntArray(measurables.size) { measurables[it].maxIntrinsicWidth(Constraints.Infinity) }
+        val total = natural.sum()
+        // 放得下：多出来的宽度平分（除不尽的几个像素给前面几格）
+        val spare = (viewport - total).coerceAtLeast(0)
+        val share = if (measurables.isEmpty()) 0 else spare / measurables.size
+        val leftover = spare - share * measurables.size
+        val widths = IntArray(measurables.size) { natural[it] + share + if (it < leftover) 1 else 0 }
+        var height = 48.dp.roundToPx()
+        measurables.forEachIndexed { i, m -> height = maxOf(height, m.maxIntrinsicHeight(widths[i])) }
+        val placeables = measurables.mapIndexed { i, m -> m.measure(Constraints.fixed(widths[i], height)) }
+        edges.set(widths)
+        layout(maxOf(widths.sum(), viewport), height) {
+            var x = 0
+            placeables.forEach { p ->
+                p.placeRelative(x, 0)
+                x += p.width
+            }
+        }
+    }
+}
+
+/** [ScrollingOptionGroup] 各格的左右边界（像素，从这一排的起点算）。排版时写，滚动时读，都在主线程。 */
+private class CellEdges {
+    private var ends = IntArray(0)
+
+    val total: Int get() = ends.lastOrNull() ?: 0
+
+    fun set(widths: IntArray) {
+        var x = 0
+        ends = IntArray(widths.size) { x += widths[it]; x }
+    }
+
+    fun start(index: Int): Int? = if (index in ends.indices) (if (index == 0) 0 else ends[index - 1]) else null
+
+    fun end(index: Int): Int? = ends.getOrNull(index)
+}
+
+/**
  * 色块选择（v2 稿颜色发生器的预设色）：[columns] 列的色块网格，色块高 44、圆角 14，
  * 内侧一圈 2 dp 的浅灰描边（白色色块在白卡片上才看得见），选中的外面再套一圈 3 dp 的深色环。
  * 每格的可点区域包含一半间距，窄屏下也不小于 48 dp 高；读屏念 [contentDescriptions] 里对应的名字和选中状态。
@@ -398,6 +537,14 @@ private fun ControlsPreview() {
         )
         Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             ControlCard(title = "ISO") { OptionGroup(listOf("100", "200", "400", "800"), iso, { iso = it }) }
+            ControlCard(title = "列（放得下）") { ScrollingOptionGroup(listOf("电压", "电流", "功率", "温度"), iso, { iso = it }) }
+            ControlCard(title = "列（要滚动）") {
+                ScrollingOptionGroup(
+                    listOf("服务状态", "制式", "数据卡卡槽", "LTE RSRP", "LTE RSRQ", "LTE RSSNR", "5G SS-RSRP"),
+                    iso,
+                    { iso = it },
+                )
+            }
             ControlCard { StepperRow("%.1f".format(f), "光圈 f 值", { f = (f - 1).coerceAtLeast(1f) }, { f += 1 }, canDecrement = f > 1f) }
             ControlCard(title = "预设") { SwatchPicker(palette, sw, { sw = it }, palette.indices.map { "颜色 $it" }) }
             InstrumentPanel(light.container) {

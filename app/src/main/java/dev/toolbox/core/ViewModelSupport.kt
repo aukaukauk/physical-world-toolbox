@@ -18,7 +18,7 @@ import kotlinx.coroutines.flow.stateIn
  * 作用域是当前导航目的地：离开页面时 ViewModel 被清掉。
  *
  * ```
- * val vm = appViewModel { LightMeterViewModel(it.sources) }
+ * val vm = appViewModel { LevelViewModel(it.sources) }
  * ```
  */
 @Composable

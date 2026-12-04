@@ -71,6 +71,7 @@ import dev.toolbox.ui.components.NoteTone
 import dev.toolbox.ui.components.OptionGroup
 import dev.toolbox.ui.components.PillRow
 import dev.toolbox.ui.components.PrimaryActionButton
+import dev.toolbox.ui.components.ScrollingOptionGroup
 import dev.toolbox.ui.components.SecondaryActionButton
 import dev.toolbox.ui.components.SmallPillButton
 import dev.toolbox.ui.components.TimeSeriesBuffer
@@ -422,11 +423,25 @@ private fun PreviewCard(detail: RecordDetail, preview: PreviewState) {
         },
     ) {
         if (columns.size > 1) {
-            OptionGroup(
-                labels = columns.map { it.label },
-                selectedIndex = column,
-                onSelect = { selected = it },
-            )
+            val options = remember(columns) { RecordDetails.optionLabels(columns) }
+            if (columns.size <= RecordDetails.MAX_EQUAL_OPTIONS) {
+                OptionGroup(labels = options, selectedIndex = column, onSelect = { selected = it })
+            } else {
+                ScrollingOptionGroup(
+                    labels = options,
+                    selectedIndex = column,
+                    onSelect = { selected = it },
+                    descriptions = columns.map { it.label },
+                )
+            }
+            // 选项上的字是缩短过的：下面写这一列完整的名称和单位
+            if (options[column] != columns[column].label || columns.size > RecordDetails.MAX_EQUAL_OPTIONS) {
+                Text(
+                    columnTitle(columns[column]),
+                    style = ToolboxTheme.typography.label,
+                    color = ToolboxTheme.colors.inkSecondary,
+                )
+            }
         }
         val status = when (preview) {
             PreviewState.Waiting -> stringResource(R.string.records_recording_note)

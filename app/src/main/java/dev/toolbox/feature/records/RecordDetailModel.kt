@@ -101,6 +101,19 @@ object RecordDetails {
     const val MAX_TITLE = 60
 
     /**
+     * 切换看哪一列的那排选项上写的字：列名去掉第一个括号起的说明
+     * （「服务状态（1 在服务中，0 无服务…）」→「服务状态」），完整的列名写在选项下面和「各列」卡里。
+     * 去掉以后有空的或者重名的（分不清是哪一列）就都用完整的列名。
+     */
+    fun optionLabels(columns: List<RecordColumn>): List<String> {
+        val short = columns.map { c -> c.label.substringBefore('（').substringBefore('(').trim() }
+        return if (short.any { it.isEmpty() } || short.toSet().size != short.size) columns.map { it.label } else short
+    }
+
+    /** 列数不超过这个数时用一排等宽的格子（字可以折行），再多就用按文字宽度、可以横向滚动的那种。 */
+    const val MAX_EQUAL_OPTIONS = 3
+
+    /**
      * 整段几乎是一条平线（例如校准偏移一直是 0）时自适应纵轴会放大到 ±1e-7 那样的刻度：
      * 改成以它为中心、上下各留 1 个单位（或数值的 10%）的固定范围。不是平线时返回 null。
      */
