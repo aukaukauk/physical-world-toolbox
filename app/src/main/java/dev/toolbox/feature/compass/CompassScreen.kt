@@ -1,9 +1,11 @@
 package dev.toolbox.feature.compass
 
-import androidx.compose.foundation.Canvas
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -19,9 +21,11 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.geometry.center
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.platform.LocalDensity
@@ -39,10 +43,10 @@ import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.toolbox.R
 import dev.toolbox.core.appViewModel
 import dev.toolbox.core.catalog.Category
@@ -73,7 +77,9 @@ import dev.toolbox.ui.components.ToolActionRow
 import dev.toolbox.ui.components.ToolScaffold
 import dev.toolbox.ui.haptics.ArrivalDetector
 import dev.toolbox.ui.haptics.ArrivalHaptic
+import dev.toolbox.ui.theme.ToolboxDimens
 import dev.toolbox.ui.theme.ToolboxTheme
+import dev.toolbox.ui.theme.collectAsStateWhenSettled
 import dev.toolbox.ui.theme.rememberTrajectoryValue
 import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.first
@@ -85,9 +91,10 @@ import kotlinx.coroutines.withTimeoutOrNull
 @Composable
 fun CompassRoute(nav: AppNavigator) {
     val vm = appViewModel { CompassViewModel(it.sources, skyViewSupported = it.hardware.supports(ToolCatalog[ToolId.SKY_VIEW])) }
-    val state by vm.state.collectAsStateWithLifecycle()
+    // 页面展开完才订阅磁力计和旋转向量：转场里是完整的版式（方向角「—」），不在容器变换中间逐帧重组
+    val state by vm.state.collectAsStateWhenSettled()
     // 表盘每个显示帧都转（轨迹每秒换 60 次，帧间按帧时间求值）：只传 State，在绘制阶段读
-    val dialTrajectory = vm.dialHeading.collectAsStateWithLifecycle()
+    val dialTrajectory = vm.dialHeading.collectAsStateWhenSettled()
     val dial = rememberTrajectoryValue { dialTrajectory.value }
 
     // 定位权限只在点「真北」时才申请，进入页面不申请
@@ -233,22 +240,33 @@ fun CompassScreen(
             )
             return@ToolScaffold
         }
-        CompassStage(heading = state.heading, dialHeading = dialHeading)
-        if (state.interference) {
-            StatusChip(stringResource(R.string.compass_interference), tone = ChipTone.Alert)
+        // 磁干扰提示插在仪表区下面：展开、收起时把下面的内容平滑地顶开、收回（判定带回差，见 CompassMath.interference）
+        Column {
+            CompassStage(heading = state.heading, dialHeading = dialHeading)
+            ExpandingBelow(visible = state.interference) {
+                StatusChip(stringResource(R.string.compass_interference), tone = ChipTone.Alert)
+            }
         }
-        SegmentedToggle(
-            labels = listOf(stringResource(R.string.compass_magnetic_north), stringResource(R.string.compass_true_north)),
-            selectedIndex = if (state.trueNorthSelected) 1 else 0,
-            onSelect = onSelectNorth,
-        )
-        state.notice?.let { notice ->
-            Text(
-                text = stringResource(noticeText(notice)),
-                style = ToolboxTheme.typography.note,
-                color = colors.inkSecondary,
-                modifier = Modifier.padding(horizontal = 4.dp),
+        // 真北没能启用的原因、正在定位：六秒后自动收起
+        Column {
+            SegmentedToggle(
+                labels = listOf(stringResource(R.string.compass_magnetic_north), stringResource(R.string.compass_true_north)),
+                selectedIndex = if (state.trueNorthSelected) 1 else 0,
+                onSelect = onSelectNorth,
             )
+            // 收起的过程中提示已经是 null：接着显示收起前的那一句（不是状态，提示一变这里本来就会重组）
+            val lastNotice = remember { arrayOfNulls<CompassNotice>(1) }
+            state.notice?.let { lastNotice[0] = it }
+            ExpandingBelow(visible = state.notice != null) {
+                lastNotice[0]?.let { notice ->
+                    Text(
+                        text = stringResource(noticeText(notice)),
+                        style = ToolboxTheme.typography.note,
+                        color = colors.inkSecondary,
+                        modifier = Modifier.padding(horizontal = 4.dp),
+                    )
+                }
+            }
         }
         ReadingCardRow {
             ReadingCard(
@@ -298,63 +316,72 @@ private fun CompassStage(heading: Float?, dialHeading: () -> Float?) {
     val lastAngle = remember { FloatArray(1) }
 
     val measurer = rememberTextMeasurer()
-    val density = LocalDensity.current
+    val localDensity = LocalDensity.current
     // 表盘上的「北 东 南 西」是图形的一部分，跟着表盘转；字号按表盘缩放，不随系统字体变
     val labelBase = TextStyle(fontWeight = FontWeight.ExtraBold, color = colors.ink)
     val dirName = heading?.let { directions[HeadingMath.octant(it)] }
     val description = if (dirName != null) stringResource(R.string.compass_dial_description, dirName) else ""
 
     InstrumentStage(containerColor = category.container) {
-        Canvas(
+        // 表盘每帧都转：指针的 Path 和四个方位字的排版只跟仪表区大小有关，放进绘制缓存，大小不变就不再新建、不再量字
+        Spacer(
             Modifier
                 .fillMaxSize()
-                .clearAndSetSemantics { },
-        ) {
-            val s = size.minDimension / 350f
-            val c = center
-            // 固定指针：宽 24、高 26 的倒三角，贴着仪表区顶边
-            val pointer = Path().apply {
-                moveTo(c.x - 12f * s, 0f)
-                lineTo(c.x + 12f * s, 0f)
-                lineTo(c.x, 26f * s)
-                close()
-            }
-            val angle = dialHeading()?.let { AngleMath.normalize(it) }?.also { lastAngle[0] = it } ?: lastAngle[0]
-            rotate(degrees = -angle, pivot = c) {
-                // 72 道刻度：每 5°，每 30° 一道长的，四个正方位最长
-                for (i in 0 until 72) {
-                    val h = when {
-                        i % 18 == 0 -> 24f
-                        i % 6 == 0 -> 16f
-                        else -> 9f
+                .clearAndSetSemantics { }
+                .drawWithCache {
+                    val s = size.minDimension / 350f
+                    val c = size.center
+                    // 固定指针：宽 24、高 26 的倒三角，贴着仪表区顶边
+                    val pointer = Path().apply {
+                        moveTo(c.x - 12f * s, 0f)
+                        lineTo(c.x + 12f * s, 0f)
+                        lineTo(c.x, 26f * s)
+                        close()
                     }
-                    val alpha = if (i % 6 == 0) 1f else 0.4f
-                    rotate(degrees = i * 5f, pivot = c) {
-                        drawRoundRect(
-                            color = colors.ink.copy(alpha = alpha),
-                            topLeft = Offset(c.x - 1.5f * s, c.y - 158f * s),
-                            size = Size(3f * s, h * s),
-                            cornerRadius = CornerRadius(2f * s),
-                        )
+                    // 四个方位字：北 30、其余 20
+                    val labels = List(4) { k ->
+                        val fontPx = (if (k == 0) 30f else 20f) * s
+                        val style = labelBase.copy(fontSize = with(localDensity) { fontPx.toSp() })
+                        measurer.measure(directions[k * 2], style)
                     }
-                }
-                // 四个方位字：北 30、其余 20；字的上沿离中心 128 / 124
-                for (k in 0 until 4) {
-                    val big = k == 0
-                    val fontPx = (if (big) 30f else 20f) * s
-                    val style = labelBase.copy(fontSize = with(density) { fontPx.toSp() })
-                    val layout = measurer.measure(directions[k * 2], style)
-                    val top = c.y - (if (big) 128f else 124f) * s
-                    rotate(degrees = k * 90f, pivot = c) {
-                        drawText(
-                            layout,
-                            topLeft = Offset(c.x - layout.size.width / 2f, top + (fontPx - layout.size.height) / 2f),
-                        )
+                    onDrawBehind {
+                        val angle = dialHeading()?.let { AngleMath.normalize(it) }?.also { lastAngle[0] = it } ?: lastAngle[0]
+                        rotate(degrees = -angle, pivot = c) {
+                            // 72 道刻度：每 5°，每 30° 一道长的，四个正方位最长
+                            for (i in 0 until 72) {
+                                val h = when {
+                                    i % 18 == 0 -> 24f
+                                    i % 6 == 0 -> 16f
+                                    else -> 9f
+                                }
+                                val alpha = if (i % 6 == 0) 1f else 0.4f
+                                rotate(degrees = i * 5f, pivot = c) {
+                                    drawRoundRect(
+                                        color = colors.ink.copy(alpha = alpha),
+                                        topLeft = Offset(c.x - 1.5f * s, c.y - 158f * s),
+                                        size = Size(3f * s, h * s),
+                                        cornerRadius = CornerRadius(2f * s),
+                                    )
+                                }
+                            }
+                            // 字的上沿离中心 128 / 124
+                            for (k in 0 until 4) {
+                                val big = k == 0
+                                val fontPx = (if (big) 30f else 20f) * s
+                                val layout = labels[k]
+                                val top = c.y - (if (big) 128f else 124f) * s
+                                rotate(degrees = k * 90f, pivot = c) {
+                                    drawText(
+                                        layout,
+                                        topLeft = Offset(c.x - layout.size.width / 2f, top + (fontPx - layout.size.height) / 2f),
+                                    )
+                                }
+                            }
+                        }
+                        drawPath(pointer, colors.ink)
                     }
-                }
-            }
-            drawPath(pointer, colors.ink)
-        }
+                },
+        )
         Column(
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(2.dp),
@@ -373,6 +400,18 @@ private fun CompassStage(heading: Float?, dialHeading: () -> Float?) {
                 modifier = Modifier.padding(horizontal = 72.dp),
             )
         }
+    }
+}
+
+/**
+ * 插在上一块下面的一块（提示条、临时说明）：出现时展开高度并淡入，把下面的内容平滑地顶开，消失时反过来。
+ * 和上一块放在同一个 Column 里，块间距 [gap] 也一起展开（放在外层的 spacedBy 里会在第一帧就跳出一个间距）。
+ */
+@Composable
+private fun ExpandingBelow(visible: Boolean, gap: Dp = ToolboxDimens.SectionGap, content: @Composable () -> Unit) {
+    val motion = ToolboxTheme.motion
+    AnimatedVisibility(visible = visible, enter = motion.expandEnter(), exit = motion.collapseExit()) {
+        Box(Modifier.padding(top = gap)) { content() }
     }
 }
 
@@ -455,6 +494,7 @@ private fun CompassInterferencePreview() = CompassPreviewFrame(
     sample.copy(
         heading = 3f,
         fieldMicroTesla = 182.4f,
+        interference = true,
         accuracy = SensorAccuracy.LOW,
         notice = CompassNotice.PERMISSION_DENIED,
         headingSource = HeadingSource.ACCEL_MAGNETOMETER,

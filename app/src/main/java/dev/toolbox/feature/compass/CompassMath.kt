@@ -16,6 +16,20 @@ internal object CompassMath {
     fun isInterference(fieldMicroTesla: Float): Boolean =
         fieldMicroTesla < FIELD_MIN_MICRO_TESLA || fieldMicroTesla > FIELD_MAX_MICRO_TESLA
 
+    /** 磁干扰提示的回差（μT）：出了正常范围就提示，回到范围以内这么多才收起。 */
+    const val INTERFERENCE_HYSTERESIS_MICRO_TESLA = 2f
+
+    /**
+     * 磁干扰提示现在该不该显示。[wasShown] 是上一次的判定：没显示时出了 25–65 μT 就显示（同 [isInterference]），
+     * 已经显示时要回到 27–63 μT 才收起，磁场强度在边界附近抖动时提示不会一直开合。没有读数（null、NaN）时不显示。
+     */
+    fun interference(fieldMicroTesla: Float?, wasShown: Boolean): Boolean {
+        if (fieldMicroTesla == null || fieldMicroTesla.isNaN()) return false
+        if (!wasShown) return isInterference(fieldMicroTesla)
+        val margin = INTERFERENCE_HYSTERESIS_MICRO_TESLA
+        return fieldMicroTesla < FIELD_MIN_MICRO_TESLA + margin || fieldMicroTesla > FIELD_MAX_MICRO_TESLA - margin
+    }
+
     /** 磁北方向角 + 磁偏角（东偏为正）= 真北方向角，归一化到 [0, 360)。 */
     fun trueHeading(magneticHeading: Float, declination: Float): Float =
         AngleMath.normalize(magneticHeading + declination)

@@ -60,9 +60,10 @@ data class CompassUiState(
     val notice: CompassNotice? = null,
     val held: Boolean = false,
     val skyViewSupported: Boolean = true,
+    /** 显示「附近有磁干扰」：磁场强度出了正常范围，带回差（[CompassMath.interference]）。 */
+    val interference: Boolean = false,
 ) {
     val available: Boolean get() = magnetometerPresent && headingSource != HeadingSource.NONE
-    val interference: Boolean get() = fieldMicroTesla?.let(CompassMath::isInterference) == true
     val needsCalibration: Boolean
         get() = accuracy == SensorAccuracy.LOW || accuracy == SensorAccuracy.UNRELIABLE ||
             accuracy == SensorAccuracy.NO_CONTACT
@@ -135,6 +136,9 @@ class CompassViewModel(
     /** 文字最后一位的回差（方向角 1°、磁场 0.1 µT）。只在文字那一路（单个收集者）里用。 */
     private val steadyHeading = DisplayHysteresis(step = 1f, period = 360f)
     private val steadyField = DisplayHysteresis(step = 0.1f)
+
+    /** 上一次是不是在提示磁干扰（带回差）。同样只在文字那一路里读写。 */
+    private var interfering = false
 
     /**
      * 表盘角度（显示的方向角）的轨迹：平滑后的磁北方向角，真北时加上磁偏角。每秒最多换 60 次，界面在每个显示帧上
@@ -229,9 +233,12 @@ class CompassViewModel(
     private fun build(s: SmoothedFrame<CompassSmoothed>?, c: Controls): CompassUiState {
         val values = s?.let { it.state.at(it.nanos) }
         val heading = values?.heading?.let { steadyHeading.apply(toShown(it, c)) }
+        val field = values?.fieldMicroTesla?.let(steadyField::apply)
+        interfering = CompassMath.interference(field, interfering)
         return baseState.copy(
             heading = heading,
-            fieldMicroTesla = values?.fieldMicroTesla?.let(steadyField::apply),
+            fieldMicroTesla = field,
+            interference = interfering,
             accuracy = s?.state?.accuracy,
             trueNorthSelected = c.trueNorthSelected,
             declination = c.appliedDeclination,

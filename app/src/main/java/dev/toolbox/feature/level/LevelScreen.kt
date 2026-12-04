@@ -1,7 +1,10 @@
 package dev.toolbox.feature.level
 
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
@@ -31,7 +34,6 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.toolbox.R
 import dev.toolbox.core.appViewModel
 import dev.toolbox.core.catalog.Category
@@ -52,15 +54,17 @@ import dev.toolbox.ui.components.ToolScaffold
 import dev.toolbox.ui.haptics.ArrivalDetector
 import dev.toolbox.ui.haptics.ArrivalHaptic
 import dev.toolbox.ui.theme.ToolboxTheme
+import dev.toolbox.ui.theme.collectAsStateWhenSettled
 import dev.toolbox.ui.theme.rememberTrajectoryValue
 
 /** 水平仪入口。签名固定，导航图直接调用。 */
 @Composable
 fun LevelRoute(nav: AppNavigator) {
     val vm = appViewModel { LevelViewModel(it.sources) }
-    val state by vm.state.collectAsStateWithLifecycle()
+    // 页面展开完才订阅重力传感器：转场里是完整的版式（读数「—」、没有气泡），不在容器变换中间逐帧重组
+    val state by vm.state.collectAsStateWhenSettled()
     // 气泡的轨迹每秒换 60 次，位置每个显示帧都变：只把 State 传下去，在绘制阶段读，不在这里读 value（否则整屏跟着重组）
-    val trajectory = vm.bubble.collectAsStateWithLifecycle()
+    val trajectory = vm.bubble.collectAsStateWhenSettled()
     val bubble = rememberTrajectoryValue { trajectory.value }
     LevelScreen(
         state = state,
@@ -223,7 +227,12 @@ private fun LevelStage(state: LevelUiState, bubble: () -> LevelBubble) {
                 .align(Alignment.TopStart)
                 .padding(18.dp),
         )
-        if (state.tooSteep) {
+        // 盖在仪表区中间，不占版面：只淡入淡出。判定带回差（LevelMath.tooSteep），在 45° 附近抖动时不会一直开合
+        AnimatedVisibility(
+            visible = state.tooSteep,
+            enter = fadeIn(motion.itemFade()),
+            exit = fadeOut(motion.itemFade()),
+        ) {
             Text(
                 text = stringResource(R.string.level_too_steep),
                 style = ToolboxTheme.typography.bodyStrong,
