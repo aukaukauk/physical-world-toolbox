@@ -164,6 +164,8 @@ object WifiMath {
      *
      * @param standard 系统的代际编号；Android 10 拿不到时为 null。
      * @param securityType 系统的加密方式编号；Android 11 及以下拿不到时为 null。
+     * @param ssid 已经整理过的网络名称（[ssidOf]）。
+     * @param bssid 系统给的 BSSID；占位地址当作没有。
      */
     fun reading(
         enabled: Boolean,
@@ -175,6 +177,8 @@ object WifiMath {
         securityType: Int?,
         width: WifiChannelWidth?,
         timestampNanos: Long,
+        ssid: String? = null,
+        bssid: String? = null,
     ): WifiReading {
         if (!enabled) return WifiReading(WifiLink.OFF, timestampNanos = timestampNanos)
         if (!connected) return WifiReading(WifiLink.DISCONNECTED, timestampNanos = timestampNanos)
@@ -188,6 +192,22 @@ object WifiMath {
             security = securityType?.let(::securityOf),
             channelWidth = width,
             timestampNanos = timestampNanos,
+            ssid = ssid,
+            bssid = bssid?.takeIf(::isRealBssid)?.lowercase(),
         )
+    }
+
+    /** 系统给「没有权限 / 不知道」时的 SSID（`WifiManager.UNKNOWN_SSID`）。 */
+    private const val UNKNOWN_SSID = "<unknown ssid>"
+
+    /**
+     * 连接信息里的 SSID → 网络名称：去掉两边的引号；`<unknown ssid>`、空的、全是 0 字节的为 null。
+     * 不是 UTF-8 的 SSID 系统给的是不带引号的十六进制，原样保留。
+     */
+    fun ssidOf(raw: String?): String? {
+        val s = raw?.trim() ?: return null
+        if (s == UNKNOWN_SSID) return null
+        val unquoted = if (s.length >= 2 && s.startsWith('"') && s.endsWith('"')) s.substring(1, s.length - 1) else s
+        return unquoted.takeIf { name -> name.isNotEmpty() && name.any { it != '\u0000' } }
     }
 }

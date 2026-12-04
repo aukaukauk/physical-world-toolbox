@@ -1,12 +1,18 @@
 package dev.toolbox.core.source.wifi
 
 import android.Manifest
+import android.annotation.SuppressLint
+import android.content.BroadcastReceiver
 import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
 import android.content.pm.PackageManager
+import android.location.LocationManager
 import android.net.ConnectivityManager
 import android.net.Network
 import android.net.NetworkCapabilities
 import android.net.NetworkRequest
+import android.net.wifi.ScanResult
 import android.net.wifi.SupplicantState
 import android.net.wifi.WifiInfo
 import android.net.wifi.WifiManager
@@ -14,6 +20,7 @@ import android.os.Build
 import android.os.SystemClock
 import android.util.Log
 import androidx.core.content.ContextCompat
+import androidx.core.location.LocationManagerCompat
 import dev.toolbox.core.catalog.DataSourceId
 import dev.toolbox.core.catalog.SourceKey
 import dev.toolbox.core.source.DataSource
@@ -22,11 +29,15 @@ import dev.toolbox.core.source.SourceInfo
 import dev.toolbox.core.source.shareWhileForeground
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.channels.awaitClose
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.callbackFlow
+import kotlinx.coroutines.flow.emptyFlow
+import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
@@ -40,6 +51,8 @@ import java.util.concurrent.ConcurrentHashMap
  * @property generation 代际；Android 10 拿不到。
  * @property security 加密方式；Android 11 及以下拿不到。
  * @property channelWidth 信道带宽，只有扫描结果里有：已经有精确位置权限且定位开着时才有，否则为 null。
+ * @property ssid 网络名称（去掉了引号）。没有精确位置权限时系统不给（`<unknown ssid>`），为 null。
+ * @property bssid 接入点的 MAC 地址（小写）。没有精确位置权限时系统给占位地址，为 null。
  */
 data class WifiReading(
     val link: WifiLink,
@@ -50,6 +63,8 @@ data class WifiReading(
     val security: WifiSecurity? = null,
     val channelWidth: WifiChannelWidth? = null,
     override val timestampNanos: Long,
+    val ssid: String? = null,
+    val bssid: String? = null,
 ) : Reading {
     /** 由频率推出的信道号。 */
     val channel: Int? get() = frequencyMhz?.let(WifiMath::channelOf)
@@ -70,6 +85,7 @@ data class WifiSourceInfo(override val name: String = "", override val vendor: S
  *   这要精确位置权限和定位开关：已经有时顺带读（最多每 [WIDTH_REFRESH_MILLIS] 一次），没有就是 null。
  *   这里从不申请权限。
  * - 没有订阅者或 app 不在前台时注销回调、停止轮询（[shareWhileForeground]）。
+ * - 周围的接入点另外走 [scans]（要精确位置权限，并且会主动请求扫描）。
  *
  * 日志标签 `WifiSource` 打印每次注册和注销。
  */
@@ -85,6 +101,10 @@ class WifiSource(
     private val app = context.applicationContext
     private val wifi: WifiManager? = app.getSystemService(WifiManager::class.java)
     private val connectivity: ConnectivityManager? = app.getSystemService(ConnectivityManager::class.java)
+    private val foregroundState = foreground
+
+    /** 主动扫描的次数安排，整个应用共用一份：系统的「2 分钟 4 次」是按应用算的，页面进出多少次都算在一起。 */
+    private val planner = WifiScanPlanner()
 
     override val readings: SharedFlow<WifiReading> = callbackFlow {
         val wm = wifi
@@ -134,6 +154,172 @@ class WifiSource(
         .flowOn(Dispatchers.IO)
         .shareWhileForeground(foreground, scope)
 
+    /**
+     * 周围的接入点（扫描结果），每秒一份快照。要精确位置权限和系统定位开关；Wi-Fi 关着时没有结果。
+     *
+     * - 结果：`getScanResults()` 读系统缓存（系统自己也会定期扫描，别的应用请求的扫描结果也在里面）。
+     *   注册 `SCAN_RESULTS_AVAILABLE_ACTION` 广播，有新结果立即重读；另外每 [RESULTS_REFRESH_MILLIS] 重读一次。
+     * - 主动扫描（`startScan`）按 [WifiScanPlanner] 安排，不去撞系统的次数限制：
+     *   进入时最新结果比 [WifiScanPlanner.FRESH_MILLIS] 旧就扫一次；[continuous] 为 true 时在限额内一直扫
+     *   （限制开着时大约每 30 秒一次，关着时每 10 秒一次）。
+     * - 冷流：每个收集者各自一份；app 不在前台时注销广播、停止扫描，回到前台再开始。
+     *
+     * @param continuous 要不要连续主动扫描（页面上的「扫描周围」）。
+     */
+    @OptIn(ExperimentalCoroutinesApi::class)
+    fun scans(continuous: Flow<Boolean>): Flow<WifiScanSnapshot> =
+        foregroundState.flatMapLatest { inForeground -> if (inForeground) scanSession(continuous) else emptyFlow() }
+
+    /** 扫描里发生的事：模式切换、扫描结果广播。都交给同一个循环处理，状态不用加锁。 */
+    private sealed interface ScanEvent {
+        data class Mode(val continuous: Boolean) : ScanEvent
+        data class Results(val updated: Boolean) : ScanEvent
+    }
+
+    @SuppressLint("MissingPermission") // 每轮先查精确位置权限；SecurityException 另外接住
+    private fun scanSession(continuous: Flow<Boolean>): Flow<WifiScanSnapshot> = callbackFlow {
+        val wm = wifi
+        if (wm == null) {
+            Log.i(TAG, "没有 WifiManager，不扫描")
+            close()
+            return@callbackFlow
+        }
+        val events = Channel<ScanEvent>(Channel.UNLIMITED)
+        val receiver = object : BroadcastReceiver() {
+            override fun onReceive(context: Context, intent: Intent) {
+                events.trySend(ScanEvent.Results(intent.getBooleanExtra(WifiManager.EXTRA_RESULTS_UPDATED, false)))
+            }
+        }
+        ContextCompat.registerReceiver(
+            app,
+            receiver,
+            IntentFilter(WifiManager.SCAN_RESULTS_AVAILABLE_ACTION),
+            ContextCompat.RECEIVER_NOT_EXPORTED,
+        )
+        val modes = launch { continuous.collect { events.trySend(ScanEvent.Mode(it)) } }
+        Log.i(TAG, "scan results register")
+
+        val loop = launch {
+            var continuousOn = false
+            var initialWanted = true
+            var pendingSince: Long? = null
+            var results: List<WifiAccessPoint> = emptyList()
+            var readAt = Long.MIN_VALUE / 2
+            while (isActive) {
+                val event = withTimeoutOrNull(SCAN_TICK_MILLIS) { events.receive() }
+                val nowMillis = SystemClock.elapsedRealtime()
+                val nowNanos = SystemClock.elapsedRealtimeNanos()
+                var mustRead = false
+                when (event) {
+                    is ScanEvent.Mode -> continuousOn = event.continuous
+                    is ScanEvent.Results -> {
+                        mustRead = true
+                        if (pendingSince != null) {
+                            if (!event.updated) planner.refusedLater(nowMillis)
+                            pendingSince = null
+                        }
+                    }
+                    null -> Unit
+                }
+                // 结果广播一直没来（系统有时不发）：别一直显示「正在扫描」
+                if (pendingSince != null && nowMillis - pendingSince > PENDING_TIMEOUT_MILLIS) pendingSince = null
+
+                val throttle = throttleEnabled(wm)
+                val state = scanState(wm)
+                if (state != WifiScanState.READY) {
+                    results = emptyList()
+                    readAt = Long.MIN_VALUE / 2
+                    val status = status(continuousOn, initialWanted, pendingSince, throttle, nowMillis)
+                    trySend(WifiScanSnapshot(state, emptyList(), null, status, nowNanos))
+                    continue
+                }
+                if (mustRead || nowMillis - readAt >= RESULTS_REFRESH_MILLIS) {
+                    results = readResults(wm)
+                    readAt = nowMillis
+                }
+                val newest = results.maxOfOrNull { it.lastSeenNanos }
+                if (newest != null && (nowNanos - newest) / 1_000_000L <= WifiScanPlanner.FRESH_MILLIS) initialWanted = false
+
+                val wanted = continuousOn || initialWanted
+                if (wanted && pendingSince == null && planner.canRequest(nowMillis, throttle != false)) {
+                    val accepted = requestScan(wm)
+                    planner.record(nowMillis, accepted)
+                    if (accepted) pendingSince = nowMillis
+                    initialWanted = false
+                }
+                trySend(
+                    WifiScanSnapshot(
+                        state = WifiScanState.READY,
+                        accessPoints = results,
+                        newestResultNanos = newest,
+                        status = status(continuousOn, initialWanted, pendingSince, throttle, nowMillis),
+                        timestampNanos = nowNanos,
+                    ),
+                )
+            }
+        }
+        awaitClose {
+            loop.cancel()
+            modes.cancel()
+            runCatching { app.unregisterReceiver(receiver) }
+            Log.i(TAG, "scan results unregister")
+        }
+    }.flowOn(Dispatchers.IO)
+
+    private fun status(
+        continuousOn: Boolean,
+        initialWanted: Boolean,
+        pendingSince: Long?,
+        throttle: Boolean?,
+        nowMillis: Long,
+    ) = WifiScanStatus(
+        lastRequestMillis = planner.lastRequestMillis,
+        nextRequestMillis = if (continuousOn || initialWanted) planner.nextAllowedMillis(nowMillis, throttle != false) else null,
+        refused = planner.refused,
+        scanning = pendingSince != null,
+        throttleEnabled = throttle,
+    )
+
+    private fun hasFineLocation(): Boolean =
+        ContextCompat.checkSelfPermission(app, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
+
+    private fun scanState(wm: WifiManager): WifiScanState = when {
+        !hasFineLocation() -> WifiScanState.NO_PERMISSION
+        !runCatching { wm.isWifiEnabled }.getOrDefault(false) -> WifiScanState.WIFI_OFF
+        app.getSystemService(LocationManager::class.java)?.let { LocationManagerCompat.isLocationEnabled(it) } != true ->
+            WifiScanState.LOCATION_OFF
+        else -> WifiScanState.READY
+    }
+
+    /** 系统的扫描次数限制开着吗；Android 10 问不到，为 null。 */
+    private fun throttleEnabled(wm: WifiManager): Boolean? =
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) runCatching { wm.isScanThrottleEnabled }.getOrNull() else null
+
+    /** 请求一次扫描；系统拒绝（次数限制、正忙）或没有权限返回 false。 */
+    @Suppress("DEPRECATION") // startScan：Android 9 起标为过时，仍是应用请求扫描的唯一办法
+    @SuppressLint("MissingPermission")
+    private fun requestScan(wm: WifiManager): Boolean {
+        val ok = try {
+            wm.startScan()
+        } catch (e: SecurityException) {
+            Log.w(TAG, "startScan 被拒绝", e)
+            false
+        }
+        Log.i(TAG, "startScan accepted=$ok")
+        return ok
+    }
+
+    @SuppressLint("MissingPermission")
+    private fun readResults(wm: WifiManager): List<WifiAccessPoint> = try {
+        WifiScanMath.dedupe(wm.scanResults.mapNotNull { it.toAccessPoint() })
+    } catch (e: SecurityException) {
+        Log.w(TAG, "读扫描结果被拒绝", e)
+        emptyList()
+    } catch (e: RuntimeException) {
+        Log.w(TAG, "读扫描结果失败", e)
+        emptyList()
+    }
+
     /** 所有 Wi-Fi 网络（包括没有互联网的），不只是默认网络。 */
     private fun wifiRequest(): NetworkRequest = NetworkRequest.Builder()
         .addTransportType(NetworkCapabilities.TRANSPORT_WIFI)
@@ -163,6 +349,8 @@ class WifiSource(
             securityType = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) info.currentSecurityType else null,
             width = width[info.bssid],
             timestampNanos = now,
+            ssid = WifiMath.ssidOf(info.ssid),
+            bssid = info.bssid,
         )
     }
 
@@ -211,5 +399,37 @@ class WifiSource(
 
         /** 同一个接入点的带宽多久重新查一次扫描结果。 */
         const val WIDTH_REFRESH_MILLIS = 10_000L
+
+        /** 接入点快照每秒一份。 */
+        const val SCAN_TICK_MILLIS = 1_000L
+
+        /** 没有广播时也每隔这么久重读一次扫描结果（系统缓存可能被别的扫描更新了）。 */
+        const val RESULTS_REFRESH_MILLIS = 5_000L
+
+        /** 请求扫描之后最多等这么久结果广播；扫描一般 2–4 秒完成。 */
+        const val PENDING_TIMEOUT_MILLIS = 15_000L
     }
+}
+
+/** 扫描结果 → [WifiAccessPoint]。占位 BSSID、无效 RSSI 的去掉。 */
+@Suppress("DEPRECATION") // SSID 字段：Android 13 起建议用 getWifiSsid()，字段仍然有效，而且是解码好的文字
+private fun ScanResult.toAccessPoint(): WifiAccessPoint? {
+    val mac = BSSID?.takeIf(WifiMath::isRealBssid)?.lowercase() ?: return null
+    val rssi = WifiMath.rssi(level) ?: return null
+    val freq = WifiMath.frequency(frequency) ?: return null
+    val width = WifiMath.channelWidthOf(channelWidth)
+    return WifiAccessPoint(
+        bssid = mac,
+        ssid = WifiScanMath.ssidOf(SSID),
+        rssiDbm = rssi,
+        frequencyMhz = freq,
+        centerMhz = WifiScanMath.centerOf(freq, centerFreq0, width),
+        centerMhz2 = WifiScanMath.secondCenterOf(centerFreq1, width),
+        width = width,
+        generation = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) WifiMath.generationOf(wifiStandard, freq) else null,
+        security = WifiScanMath.securityOf(capabilities),
+        rtt = is80211mcResponder,
+        // timestamp 是开机以来的微秒数
+        lastSeenNanos = timestamp * 1_000L,
+    )
 }

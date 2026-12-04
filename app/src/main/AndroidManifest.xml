@@ -13,6 +13,8 @@
     <!-- Wi-Fi 数据源：读当前连接（WifiManager）、监听网络变化（ConnectivityManager）。都是安装时就给的普通权限 -->
     <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <!-- Wi-Fi 信号工具主动扫描周围热点（WifiManager.startScan）。安装时就给的普通权限 -->
+    <uses-permission android:name="android.permission.CHANGE_WIFI_STATE" />
     <!-- 蓝牙数据源的 BLE 扫描。Android 12 起只要 BLUETOOTH_SCAN，neverForLocation 表示不用扫描结果推断位置，
          所以不需要定位权限；设备名从广播包里读，不申请 BLUETOOTH_CONNECT。
          Android 11 及以下是安装时就给的 BLUETOOTH / BLUETOOTH_ADMIN，扫描另外要上面的精确位置 -->
@@ -47,6 +49,8 @@
     <uses-feature android:name="android.hardware.location.network" android:required="false" />
     <uses-feature android:name="android.hardware.bluetooth" android:required="false" />
     <uses-feature android:name="android.hardware.bluetooth_le" android:required="false" />
+    <!-- CHANGE_WIFI_STATE 会隐含要求 Wi-Fi 硬件，显式写成非必需 -->
+    <uses-feature android:name="android.hardware.wifi" android:required="false" />
     <uses-feature android:name="android.hardware.sensor.accelerometer" android:required="false" />
     <uses-feature android:name="android.hardware.sensor.gyroscope" android:required="false" />
     <uses-feature android:name="android.hardware.sensor.compass" android:required="false" />

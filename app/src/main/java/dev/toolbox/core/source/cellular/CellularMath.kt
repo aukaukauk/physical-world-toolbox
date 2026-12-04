@@ -42,6 +42,13 @@ data class CellSignal(
  * @property pci LTE / NR 的 PCI，WCDMA 的 PSC，GSM 的 BSIC，TD-SCDMA 的 CPID。
  * @property channel LTE 的 EARFCN、NR 的 NR-ARFCN、WCDMA / TD-SCDMA 的 UARFCN、GSM 的 ARFCN。
  * @property bandwidthKhz 小区带宽（只有 LTE 报告）。
+ * @property cellId 小区标识：LTE 的 ECI（28 位）、NR 的 NCI（36 位）、WCDMA / TD-SCDMA / GSM 的 CID。
+ *   多数手机只给已注册的小区报告，邻区为 null。
+ * @property areaCode LTE / NR 的 TAC，WCDMA / TD-SCDMA / GSM 的 LAC。
+ * @property mcc 移动国家码（三位数字），没有报告为 null。
+ * @property mnc 移动网络码（两位或三位数字，保留前导 0），没有报告为 null。
+ * @property signal 这个小区自己的信号强度（`CellInfo*.getCellSignalStrength()`）。
+ * @property connection 系统报告的服务关系（`CellInfo.getCellConnectionStatus()`）；不报告的机型为 null。
  */
 data class CellIdentityInfo(
     val rat: CellRat,
@@ -50,7 +57,25 @@ data class CellIdentityInfo(
     val pci: Int? = null,
     val channel: Int? = null,
     val bandwidthKhz: Int? = null,
+    val cellId: Long? = null,
+    val areaCode: Int? = null,
+    val mcc: String? = null,
+    val mnc: String? = null,
+    val signal: CellSignal? = null,
+    val connection: CellConnection? = null,
 )
+
+/** 小区和本机的服务关系（`CellInfo.CONNECTION_*`）。 */
+enum class CellConnection {
+    /** 主服务小区（LTE / NR 的 PCell）。 */
+    PRIMARY,
+
+    /** 辅服务小区：载波聚合的 SCell，或 5G NSA 里的 NR 小区。 */
+    SECONDARY,
+
+    /** 只是测到了，没有用它服务（邻区）。 */
+    NONE,
+}
 
 /**
  * 蜂窝读数的换算、无效值处理和制式判断。纯函数，单元测试覆盖。
@@ -87,8 +112,41 @@ object CellularMath {
     val TDSCDMA_UARFCN = 0..65_535
     val LTE_BANDWIDTH_KHZ = 1_400..20_000
 
+    /** 小区标识、位置区码的有效范围（3GPP 规定的位数）。 */
+    val LTE_ECI = 0L..268_435_455L
+    val NR_NCI = 0L..68_719_476_735L
+    val UTRAN_CID = 0L..268_435_455L
+    val GSM_CID = 0L..65_535L
+    val LTE_TAC = 0..65_535
+    val NR_TAC = 0..16_777_215
+    val LAC = 0..65_535
+
+    /** `CellInfo.UNAVAILABLE_LONG`。 */
+    const val UNAVAILABLE_LONG = Long.MAX_VALUE
+
+    /** `CellInfo.CONNECTION_*`。 */
+    const val CONNECTION_NONE = 0
+    const val CONNECTION_PRIMARY_SERVING = 1
+    const val CONNECTION_SECONDARY_SERVING = 2
+
     /** 在 [range] 里才算有效。 */
     fun valid(value: Int, range: IntRange): Int? = value.takeIf { it != UNAVAILABLE && it in range }
+
+    /** 64 位的小区标识在 [range] 里才算有效。 */
+    fun valid(value: Long, range: LongRange): Long? =
+        value.takeIf { it != UNAVAILABLE_LONG && it != UNAVAILABLE.toLong() && it in range }
+
+    /** MCC / MNC：只认全是数字的（MCC 三位，MNC 两到三位）。系统给 null 或空串表示没有。 */
+    fun plmnPart(value: String?, lengths: IntRange): String? =
+        value?.trim()?.takeIf { it.length in lengths && it.all(Char::isDigit) }
+
+    /** `CellInfo.getCellConnectionStatus()` → [CellConnection]；「未知」为 null。 */
+    fun connectionOf(status: Int): CellConnection? = when (status) {
+        CONNECTION_PRIMARY_SERVING -> CellConnection.PRIMARY
+        CONNECTION_SECONDARY_SERVING -> CellConnection.SECONDARY
+        CONNECTION_NONE -> CellConnection.NONE
+        else -> null
+    }
 
     /** 首选哪一路做主读数：LTE（NSA 的锚点，和它的小区身份对得上）> NR > WCDMA > TD-SCDMA > GSM > CDMA。 */
     private val PREFERENCE = listOf(CellRat.LTE, CellRat.NR, CellRat.WCDMA, CellRat.TDSCDMA, CellRat.GSM, CellRat.CDMA)
