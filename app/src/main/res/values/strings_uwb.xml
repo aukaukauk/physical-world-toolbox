@@ -55,7 +55,7 @@
     <string name="uwb_age_value">%1$s s</string>
     <string name="uwb_age_caption">之前</string>
     <string name="uwb_rate">刷新</string>
-    <string name="uwb_rate_value">%1$s Hz</string>
+    <string name="uwb_rate_value">%1$s\u00A0Hz</string>
 
     <!-- 配对 -->
     <string name="uwb_pairing_title">配对</string>
@@ -88,7 +88,7 @@
     <string name="uwb_caution">会话密钥由 4 位会话码按固定算法推导（静态 STS），任何知道会话码的人都能算出来，只适合在自己的两台手机之间测试，不适合当门禁、钥匙这类安全用途。</string>
     <string name="uwb_reference">需要两台都带 UWB 的手机（或兼容 FiRa 的 UWB 配件），并且都打开这一页。距离精度约十厘米量级，中间有人体、墙遮挡或天线朝向不对时会变差；有的手机只报距离、不报方位角和仰角。</string>
     <string name="uwb_info_what">到另一台 UWB 设备的距离；设备支持时还有对端的方位角和仰角。</string>
-    <string name="uwb_info_range">约 0.1–50 m，视距内最稳；手机之间常见几米到二三十米。</string>
-    <string name="uwb_info_error">距离约 ±10 cm；方位约 ±5°，只在对端大致位于手机正前方一定角度内时可信，偏到侧面或身后时角度不可信。</string>
+    <string name="uwb_info_range">约 0.1–50\u00A0m，视距内最稳；手机之间常见几米到二三十米。</string>
+    <string name="uwb_info_error">距离约 ±10\u00A0cm；方位约 ±5°，只在对端大致位于手机正前方一定角度内时可信，偏到侧面或身后时角度不可信。</string>
     <string name="uwb_info_failure">对端没有 UWB 或没在测距、两边输入的信息不一致、中间有人体或墙遮挡、手机的 UWB 被关闭（飞行模式等）时。</string>
 </resources>

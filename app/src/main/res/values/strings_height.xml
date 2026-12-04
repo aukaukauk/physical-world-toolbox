@@ -18,9 +18,9 @@
     <string name="height_depression">俯角 %1$s°</string>
     <string name="height_base_part">底部%1$s</string>
     <string name="height_top_part">顶部%1$s</string>
-    <string name="height_distance_part">距离 %1$s m</string>
+    <string name="height_distance_part">距离 %1$s\u00A0m</string>
     <string name="height_reading_description">高度 %1$s 米</string>
-    <string name="height_sensitivity">距离差 1 m，高度差约 %1$s m；角度差 1°，高度差约 %2$s m</string>
+    <string name="height_sensitivity">距离差 1\u00A0m，高度差约 %1$s\u00A0m；角度差 1°，高度差约 %2$s\u00A0m</string>
     <string name="height_warning_steep">角度太陡，误差会被放大：退远一点再测。</string>
     <string name="height_warning_out_of_range">角度超过 80°，不给读数。</string>
     <string name="height_warning_unsteady">记录时手在晃（±%1$s°），可以重测。</string>
@@ -40,7 +40,7 @@
     <string name="height_eye_higher">眼高增大</string>
 
     <!-- 说明条 -->
-    <string name="height_formula_eye">高度 = 距离 × tan(仰角) + 眼高 %1$s m。假设物体底部和你脚下一样高。</string>
+    <string name="height_formula_eye">高度 = 距离 × tan(仰角) + 眼高 %1$s\u00A0m。假设物体底部和你脚下一样高。</string>
     <string name="height_formula_two">高度 = 距离 × (tan 顶部角 − tan 底部角)，底部在眼睛下方时底部角是负的（俯角）。不用量眼高，地面有坡也适用。</string>
     <string name="height_usage_edge">手机平举，顶边朝向物体，眼睛贴着顶边看过去对准要瞄的地方，拿稳后按按钮。记下的是按下之前那半秒的平均角度。</string>
     <string name="height_usage_camera">竖着拿手机，让取景框中心的十字对准要瞄的地方，拿稳后按按钮。记下的是按下之前那半秒的平均角度。</string>
@@ -56,7 +56,7 @@
 
     <!-- 说明卡 -->
     <string name="height_info_what">树、楼、旗杆等的高度：站在离物体已知水平距离的地方，用手机测瞄准线的仰角，再用三角函数算。</string>
-    <string name="height_info_range">距离 2–200 m。仰角、俯角在 70° 以内比较可靠，超过 80° 不给读数。</string>
-    <string name="height_info_error">主要来自距离：距离差 1 m，高度差 tan(仰角) m（仰角 26° 时约 0.5 m）。其次是角度：传感器零偏、手抖各约 ±0.5°，在 20 m 外差 1° 高度约差 0.4 m。用眼高法时还要加上眼高估得准不准。</string>
+    <string name="height_info_range">距离 2–200\u00A0m。仰角、俯角在 70° 以内比较可靠，超过 80° 不给读数。</string>
+    <string name="height_info_error">主要来自距离：距离差 1\u00A0m，高度差 tan(仰角) m（仰角 26° 时约 0.5\u00A0m）。其次是角度：传感器零偏、手抖各约 ±0.5°，在 20\u00A0m 外差 1° 高度约差 0.4\u00A0m。用眼高法时还要加上眼高估得准不准。</string>
     <string name="height_info_failure">看不清顶部；物体底部和你脚下不一样高却用了眼高法（改用「瞄准底部」）；距离量不准；离得太近、角度太陡；只有加速度计的手机在手抖、走动时。</string>
 </resources>

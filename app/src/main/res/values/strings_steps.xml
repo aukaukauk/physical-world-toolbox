@@ -10,9 +10,9 @@
     <string name="steps_mode_walking">步行记录中</string>
     <string name="steps_mode_done">这次步行</string>
 
-    <string name="steps_distance">按步长 %1$s m 估算约 %2$s</string>
-    <string name="steps_meters">%1$d m</string>
-    <string name="steps_kilometers">%1$s km</string>
+    <string name="steps_distance">按步长 %1$s\u00A0m 估算约 %2$s</string>
+    <string name="steps_meters">%1$d\u00A0m</string>
+    <string name="steps_kilometers">%1$s\u00A0km</string>
     <string name="steps_waiting">等计步器的第一个读数：有的手机要走几步才开始报。</string>
     <string name="steps_reading_description">%1$s 步</string>
     <string name="steps_bars_description">最近 24 分钟每分钟的步数</string>
