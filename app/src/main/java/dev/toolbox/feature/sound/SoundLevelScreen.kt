@@ -75,6 +75,7 @@ import dev.toolbox.ui.components.ToolboxIcons
 import dev.toolbox.ui.components.pressable
 import dev.toolbox.ui.theme.ToolboxDimens
 import dev.toolbox.ui.theme.ToolboxTheme
+import dev.toolbox.ui.theme.collectAsStateWhenSettled
 import java.util.Locale
 import kotlin.math.exp
 import kotlin.math.pow
@@ -92,7 +93,8 @@ fun SoundLevelRoute(nav: AppNavigator) {
             appScope = it.appScope,
         )
     }
-    val state by vm.state.collectAsStateWithLifecycle()
+    // 转场走完再订阅：麦克风不在页面展开的中途打开
+    val state by vm.state.collectAsStateWhenSettled()
     val recording by vm.recorder.state.collectAsStateWithLifecycle()
     // 离开页面、切到后台：录制停止并保存（麦克风这时也关了）
     StopRecordingWhenHidden(vm.recorder)
