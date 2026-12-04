@@ -24,7 +24,7 @@ sealed interface PermissionStatus {
 /**
  * 权限闸门交给界面的完整状态。
  *
- * @property locationEnabled 系统定位开关；非定位权限恒为 true。
+ * @property locationEnabled 系统定位开关；不需要定位开关的权限（见 [AppPermission.requiresLocationOn]）恒为 true。
  */
 data class PermissionUiState(
     val permission: AppPermission,

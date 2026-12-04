@@ -11,7 +11,9 @@ import dev.toolbox.core.catalog.SensorTypes
 import dev.toolbox.core.catalog.SourceKey
 import dev.toolbox.core.source.audio.MicrophoneSource
 import dev.toolbox.core.source.battery.BatterySource
+import dev.toolbox.core.source.bluetooth.BluetoothScanSource
 import dev.toolbox.core.source.cellular.CellularSource
+import dev.toolbox.core.source.gnss.GnssMeasurementSource
 import dev.toolbox.core.source.gnss.GnssStatusSource
 import dev.toolbox.core.source.location.LocationSource
 import dev.toolbox.core.source.wifi.WifiSource
@@ -124,6 +126,14 @@ class DataSources(
     val cellular: CellularSource? =
         if (hardware.has(Hardware.TELEPHONY)) CellularSource(context, foreground, scope) else null
 
+    /** GNSS 原始观测量；本机没有 GNSS 返回 null。有 GNSS 但芯片不提供观测量时照样存在，由它的状态说明。 */
+    val gnssMeasurements: GnssMeasurementSource? =
+        if (hardware.has(Hardware.GNSS)) GnssMeasurementSource(context, foreground, scope) else null
+
+    /** 蓝牙（BLE 扫描）；本机没有 BLE 返回 null。 */
+    val bluetooth: BluetoothScanSource? =
+        if (hardware.has(Hardware.BLUETOOTH_LE)) BluetoothScanSource(context, foreground, scope) else null
+
     /** 按 id 取任意数据源；没有实现、这一轮不接（[DataSourceId.pending]）或本机没有返回 null。 */
     fun get(id: DataSourceId): DataSource<Reading>? = when (id) {
         DataSourceId.MICROPHONE -> microphone
@@ -131,6 +141,8 @@ class DataSources(
         DataSourceId.BATTERY -> battery
         DataSourceId.WIFI -> wifi
         DataSourceId.CELLULAR -> cellular
+        DataSourceId.GNSS_MEASUREMENTS -> gnssMeasurements
+        DataSourceId.BLUETOOTH -> bluetooth
         else -> if (id.pending) null else sensor(id)
     }
 

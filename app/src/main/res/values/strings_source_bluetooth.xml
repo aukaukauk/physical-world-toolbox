@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- 蓝牙数据源页（v2 稿 DataBt） -->
+    <string name="bt_nearby">附近设备</string>
+    <string name="bt_connectable">可连接</string>
+    <string name="bt_strongest">最强 dBm</string>
+
+    <string name="bt_col_name">名称</string>
+    <string name="bt_col_address">地址尾</string>
+    <string name="bt_col_type">类型</string>
+    <string name="bt_col_rssi">RSSI dBm</string>
+    <string name="bt_type_ble">BLE</string>
+    <string name="bt_unnamed">未命名</string>
+    <!-- 地址末两段，前面加省略号：「…3A:9F」 -->
+    <string name="bt_address_tail">…%1$s</string>
+    <string name="bt_footer">显示 %1$d / %2$d 台 · 按信号强度排序 · 没有广播名称的显示为未命名</string>
+
+    <string name="bt_starting">正在开始扫描…</string>
+    <string name="bt_empty">正在扫描，还没有收到附近设备的广播。</string>
+    <string name="bt_waiting">系统限制 30 秒内最多开始 5 次扫描，稍等几秒会自动开始。</string>
+    <string name="bt_failed">系统没能开始扫描，稍后自动重试。</string>
+    <string name="bt_failed_code">系统没能开始扫描（错误码 %1$d），稍后自动重试。</string>
+
+    <string name="bt_off_title">蓝牙已关闭</string>
+    <string name="bt_off_text">打开蓝牙后自动开始扫描。离开这一页即停止扫描。</string>
+    <string name="bt_open_settings">打开蓝牙设置</string>
+    <string name="bt_absent">本机没有低功耗蓝牙。</string>
+
+    <string name="bt_rationale">蓝牙数据源需要「附近设备」权限来接收周围设备的蓝牙广播。只在这一页打开时扫描，离开即停止；不连接设备，也不用来定位。</string>
+    <string name="bt_rationale_location">这个系统版本扫描蓝牙需要精确位置权限，还要打开系统定位。只在这一页打开时扫描，离开即停止；不连接设备，也不记录位置。</string>
+
+    <!-- 信号表格读屏时一行的念法（蓝牙、GNSS 原始观测量两页共用）：「名称 手环，RSSI dBm −55」 -->
+    <string name="radio_table_cell">%1$s %2$s</string>
+    <string name="radio_table_separator">，</string>
+</resources>

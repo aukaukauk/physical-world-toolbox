@@ -155,11 +155,9 @@ class HomeModelTest {
         assertEquals(HomeSourceRow.Kind.MICROPHONE, kinds[DataSourceId.MICROPHONE])
         assertEquals(HomeSourceRow.Kind.CELLULAR, kinds[DataSourceId.CELLULAR])
         assertEquals(HomeSourceRow.Kind.WIFI, kinds[DataSourceId.WIFI])
-        listOf(
-            DataSourceId.GNSS_MEASUREMENTS,
-        ).forEach { assertEquals(HomeSourceRow.Kind.PENDING, kinds[it]) }
+        assertEquals(HomeSourceRow.Kind.GNSS_MEASUREMENTS, kinds[DataSourceId.GNSS_MEASUREMENTS])
         assertEquals(HomeSourceRow.Kind.STATIC, kinds[DataSourceId.VENDOR_SENSORS])
-        // 待做的不可点，其余都可点（麦克风点进去由数据源页处理权限）
+        // 待做的不可点，其余都可点（麦克风、GNSS 原始观测量点进去由数据源页处理权限）
         assertEquals(rows.filter { it.source.pending }, rows.filterNot { it.clickable })
     }
 
@@ -170,10 +168,11 @@ class HomeModelTest {
         assertEquals(3, row.count)
         assertTrue(row.clickable)
         assertFalse(row.live)
-        // 只有传感器、麦克风、Wi-Fi、蜂窝订阅、画迷你曲线
+        // 传感器、麦克风、Wi-Fi、蜂窝、GNSS 原始观测量订阅、画迷你曲线；厂商私有这一组只是个数
         val rows = HomeSourceRow.of(DataSourceId.homeList, vendorSensorCount = 3)
         val liveKinds = setOf(
             HomeSourceRow.Kind.SENSOR, HomeSourceRow.Kind.MICROPHONE, HomeSourceRow.Kind.WIFI, HomeSourceRow.Kind.CELLULAR,
+            HomeSourceRow.Kind.GNSS_MEASUREMENTS,
         )
         assertEquals(
             rows.filter { it.kind in liveKinds },
@@ -193,6 +192,14 @@ class HomeModelTest {
         )
         val row = HomeSourceRow.of(some.homeSources, some.vendorSensorCount).single { it.source == DataSourceId.VENDOR_SENSORS }
         assertEquals(1, row.count)
+    }
+
+    @Test
+    fun `gnss measurement row shows a whole number of observations`() {
+        assertEquals("41", HomeFormat.source(DataSourceId.GNSS_MEASUREMENTS, 41f))
+        assertEquals("0", HomeFormat.source(DataSourceId.GNSS_MEASUREMENTS, 0f))
+        // 其余照数据源页的精度
+        assertEquals("1013.2", HomeFormat.source(DataSourceId.PRESSURE, 1013.2f))
     }
 
     @Test

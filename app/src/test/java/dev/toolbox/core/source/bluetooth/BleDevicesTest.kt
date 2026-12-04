@@ -1,0 +1,132 @@
+package dev.toolbox.core.source.bluetooth
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class BleDevicesTest {
+
+    private val second = 1_000_000_000L
+
+    private fun advert(
+        address: String,
+        rssi: Int,
+        t: Long,
+        name: String? = null,
+        connectable: Boolean = false,
+    ) = BleAdvert(address, name, rssi, connectable, t)
+
+    // ── 地址尾 ──
+
+    @Test
+    fun `address tail is the last two octets in upper case`() {
+        assertEquals("3A:9F", macTail("12:34:56:78:3a:9f"))
+        assertEquals("C1:07", macTail(" AA:BB:CC:DD:C1:07 "))
+        // 不是 XX:XX 格式的只取最后五个字符，太短的原样
+        assertEquals("BCDEF", macTail("abcdef"))
+        assertEquals("AB", macTail("ab"))
+    }
+
+    // ── RSSI 平滑 ──
+
+    @Test
+    fun `smoothing starts from the first value and follows time`() {
+        assertEquals(-60f, smoothRssi(null, -60, 0L), 0f)
+        // 一个时间常数后走了约 63%
+        assertEquals(-60f + 20f * 0.632f, smoothRssi(-60f, -40, BLE_RSSI_TAU_NANOS), 0.05f)
+        // 同一时刻（或时间倒退）不动
+        assertEquals(-60f, smoothRssi(-60f, -40, 0L), 0f)
+        assertEquals(-60f, smoothRssi(-60f, -40, -5 * second), 0f)
+        // 很久以后基本等于新值
+        assertEquals(-40f, smoothRssi(-60f, -40, 30 * second), 0.01f)
+    }
+
+    // ── 排序 ──
+
+    @Test
+    fun `devices are ranked by signal then address`() {
+        val a = BleDevice("A", null, -70f, false, 0L)
+        val b = BleDevice("B", null, -50f, false, 0L)
+        val c = BleDevice("C", null, -70f, false, 0L)
+        assertEquals(listOf("B", "A", "C"), rankByRssi(listOf(c, a, b)).map { it.address })
+    }
+
+    // ── 设备表 ──
+
+    @Test
+    fun `adverts from one address merge into one device`() {
+        val table = BleDeviceTable()
+        table.add(advert("X", -60, 0L, name = "手环"))
+        table.add(advert("X", -60, second))
+        table.add(advert("Y", -80, second))
+        assertEquals(2, table.size)
+        val devices = table.snapshot(second)
+        assertEquals(listOf("X", "Y"), devices.map { it.address })
+        // 扫描响应里没有名称：保留以前收到的
+        assertEquals("手环", devices[0].name)
+        assertNull(devices[1].name)
+        assertEquals(second, devices[0].lastSeenNanos)
+    }
+
+    @Test
+    fun `blank names do not replace a known name`() {
+        val table = BleDeviceTable()
+        table.add(advert("X", -60, 0L, name = "  "))
+        assertNull(table.snapshot(0L).single().name)
+        table.add(advert("X", -60, 1L, name = "键盘"))
+        table.add(advert("X", -60, 2L, name = ""))
+        assertEquals("键盘", table.snapshot(2L).single().name)
+    }
+
+    @Test
+    fun `devices silent for longer than the ttl are dropped`() {
+        val table = BleDeviceTable(ttlNanos = 10 * second)
+        table.add(advert("old", -50, 0L))
+        table.add(advert("new", -70, 5 * second))
+        table.prune(10 * second)
+        assertEquals(2, table.size)
+        table.prune(11 * second)
+        assertEquals(listOf("new"), table.snapshot(11 * second).map { it.address })
+        table.clear()
+        assertEquals(0, table.size)
+    }
+
+    @Test
+    fun `connectable means a connectable advert within the ttl`() {
+        val table = BleDeviceTable(ttlNanos = 10 * second)
+        table.add(advert("X", -60, 0L, connectable = true))
+        table.add(advert("X", -60, 8 * second, connectable = false))
+        assertTrue(table.snapshot(8 * second).single().connectable)
+        table.add(advert("X", -60, 12 * second, connectable = false))
+        assertFalse(table.snapshot(12 * second).single().connectable)
+    }
+
+    @Test
+    fun `rssi in the table is smoothed`() {
+        val table = BleDeviceTable()
+        table.add(advert("X", -80, 0L))
+        table.add(advert("X", -40, 100_000_000L))
+        val rssi = table.snapshot(100_000_000L).single().rssiDbm
+        assertTrue("$rssi", rssi < -70f && rssi > -80f)
+    }
+
+    // ── 开始扫描的次数 ──
+
+    @Test
+    fun `five starts per window then wait until the oldest one leaves`() {
+        val budget = ScanStartBudget(maxStarts = 5, windowMillis = 31_000L)
+        repeat(5) { i ->
+            assertEquals(0L, budget.waitMillis(i * 1_000L))
+            budget.record(i * 1_000L)
+        }
+        // 第六次：等到第一次（0 ms）满 31 秒
+        assertEquals(26_000L, budget.waitMillis(5_000L))
+        assertEquals(1L, budget.waitMillis(30_999L))
+        assertEquals(0L, budget.waitMillis(31_000L))
+        budget.record(31_000L)
+        // 第二次（1 s）还在窗口里，窗口里又是五次
+        assertEquals(1_000L, budget.waitMillis(31_000L))
+    }
+}

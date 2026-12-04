@@ -1,13 +1,15 @@
 package dev.toolbox.core.permission
 
 import android.Manifest
+import android.annotation.SuppressLint
+import android.os.Build
 import androidx.annotation.StringRes
 import dev.toolbox.R
 
 /**
  * 工具可以声明的权限。工具目录用它显示「所需权限」；[rememberPermissionGate] 负责申请。
  *
- * 清单里声明了麦克风、定位、相机（[supportedInThisVersion]）。其余几项只用于目录展示，
+ * 清单里声明了麦克风、定位、相机、附近设备（[supportedInThisVersion]）。其余几项只用于目录展示，
  * 做到对应工具时再进清单、再接入申请流程。
  *
  * @property manifestPermissions 申请时一起提交给系统的权限。空表示不是运行时权限（例如 USB 按设备授权）。
@@ -47,8 +49,20 @@ enum class AppPermission(
         defaultRationale = R.string.permission_camera_rationale,
     ),
 
-    /** 附近设备：蓝牙扫描 / 连接、Wi-Fi 附近设备、UWB。具体权限随系统版本不同，做到时再定。 */
-    NEARBY_DEVICES(R.string.permission_nearby_devices, emptyList(), false),
+    /**
+     * 附近设备。这一版用于蓝牙扫描（蓝牙数据源），随系统版本不同：
+     * - Android 12 起：`BLUETOOTH_SCAN`，清单里声明了 `neverForLocation`（不用扫描结果定位），不需要定位权限和定位开关。
+     *   设备名从广播包里读，不申请 `BLUETOOTH_CONNECT`。
+     * - Android 10、11：系统规定扫描蓝牙要精确位置权限，而且系统定位开关要开着（[requiresLocationOn]）；
+     *   `BLUETOOTH` / `BLUETOOTH_ADMIN` 是安装时就有的权限（清单里 `maxSdkVersion="30"`）。名称也随之写作「精确位置」，
+     *   「去设置」时用户在系统设置里找得到。
+     * 以后 Wi-Fi 附近设备、UWB 用到这一项时再按各自要的权限拆分。
+     */
+    NEARBY_DEVICES(
+        nearbyDevicesLabel(Build.VERSION.SDK_INT),
+        nearbyDevicesPermissions(Build.VERSION.SDK_INT),
+        true,
+    ),
 
     PHONE_STATE(R.string.permission_phone_state, listOf(Manifest.permission.READ_PHONE_STATE), false),
 
@@ -63,4 +77,31 @@ enum class AppPermission(
     ;
 
     val isLocation: Boolean get() = this == LOCATION_APPROXIMATE || this == LOCATION_PRECISE
+
+    /**
+     * 要系统定位开关开着才能用：两种定位权限，以及 Android 11 及以下的蓝牙扫描。
+     * 闸门据此检查定位开关（[PermissionUiState.locationEnabled]）、监听开关变化，提示里给「打开定位」。
+     */
+    val requiresLocationOn: Boolean
+        get() = isLocation || (this == NEARBY_DEVICES && nearbyDevicesNeedLocation(Build.VERSION.SDK_INT))
 }
+
+/**
+ * 「附近设备」在这个系统版本上实际申请哪些权限（见 [AppPermission.NEARBY_DEVICES]）。纯函数，单元测试覆盖。
+ * `BLUETOOTH_SCAN` 只在 [sdkInt] ≥ 31 时返回，lint 看不出这一层判断，所以压掉 InlinedApi。
+ */
+@SuppressLint("InlinedApi")
+fun nearbyDevicesPermissions(sdkInt: Int): List<String> =
+    if (sdkInt >= Build.VERSION_CODES.S) {
+        listOf(Manifest.permission.BLUETOOTH_SCAN)
+    } else {
+        listOf(Manifest.permission.ACCESS_FINE_LOCATION)
+    }
+
+/** Android 11 及以下扫描蓝牙要定位权限和定位开关；12 起声明了 neverForLocation 就不用。 */
+fun nearbyDevicesNeedLocation(sdkInt: Int): Boolean = sdkInt < Build.VERSION_CODES.S
+
+/** 「附近设备」在这个系统版本上的名称：11 及以下系统设置里没有「附近设备」，写作「精确位置」。 */
+@StringRes
+fun nearbyDevicesLabel(sdkInt: Int): Int =
+    if (nearbyDevicesNeedLocation(sdkInt)) R.string.permission_location_precise else R.string.permission_nearby_devices

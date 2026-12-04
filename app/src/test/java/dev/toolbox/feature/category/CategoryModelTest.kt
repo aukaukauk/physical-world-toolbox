@@ -163,7 +163,9 @@ class CategoryModelTest {
         val position = state(Category.POSITION).sources.associate { it.source to it.status }
         assertEquals(SourcePillStatus.AVAILABLE, position[DataSourceId.MAGNETIC_FIELD])
         assertEquals(SourcePillStatus.AVAILABLE, position[DataSourceId.PRESSURE])
-        assertEquals(SourcePillStatus.PENDING, position[DataSourceId.GNSS_MEASUREMENTS])
+        assertEquals(SourcePillStatus.AVAILABLE, position[DataSourceId.GNSS_MEASUREMENTS])
+        val wirelessAll = state(Category.WIRELESS).sources.associate { it.source to it.status }
+        assertEquals(SourcePillStatus.AVAILABLE, wirelessAll[DataSourceId.BLUETOOTH])
 
         val noBarometer = HardwareInventory(everything.present - Hardware.BAROMETER)
         val pressure = state(Category.POSITION, noBarometer).sources.single { it.source == DataSourceId.PRESSURE }

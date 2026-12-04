@@ -1,0 +1,169 @@
+package dev.toolbox.core.source.bluetooth
+
+import kotlin.math.exp
+
+/*
+ * 蓝牙扫描的纯计算：设备表（合并广播、平滑 RSSI、过期）、排序、地址尾、开始扫描的次数限制。
+ * 不碰 Android 的类，单元测试覆盖。
+ */
+
+/**
+ * 附近的一台 BLE 设备（最近 [BLE_DEVICE_TTL_NANOS] 之内收到过它的广播）。
+ *
+ * @property address 完整的设备地址。只用作表格行的键和去重，界面上只显示末两段（[macTail]）。
+ * @property name 广播包里的设备名（`ScanRecord.deviceName`）；从来没有广播过名称为 null。
+ * @property rssiDbm 平滑后的信号强度（dBm），见 [smoothRssi]。
+ * @property connectable 最近 [BLE_DEVICE_TTL_NANOS] 之内发过可连接的广播。
+ * @property lastSeenNanos 最近一次收到广播的时间（`elapsedRealtimeNanos` 基准）。
+ */
+data class BleDevice(
+    val address: String,
+    val name: String?,
+    val rssiDbm: Float,
+    val connectable: Boolean,
+    val lastSeenNanos: Long,
+)
+
+/** 一条广播（一次扫描回调），从 `ScanResult` 取出来的几项。 */
+data class BleAdvert(
+    val address: String,
+    val name: String?,
+    val rssiDbm: Int,
+    val connectable: Boolean,
+    val timestampNanos: Long,
+)
+
+/** 超过这么久没收到广播的设备从表里去掉：10 秒。 */
+const val BLE_DEVICE_TTL_NANOS = 10_000_000_000L
+
+/**
+ * RSSI 平滑的时间常数：1 秒。广播 RSSI 每条都要跳几个 dB，不平滑的话表格每秒都在换行；
+ * 1 秒对拿着手机走近、走远的变化仍然跟得上。按时间算，和每台设备广播得多快无关。
+ */
+const val BLE_RSSI_TAU_NANOS = 1_000_000_000L
+
+/**
+ * 按时间的一阶平滑：[dtNanos] 越长，新值占的比重越大；没有上一个值（[previous] 为 null）时就是新值。
+ * 时间倒退（乱序回调）时按 0 算，只做最小的修正。
+ */
+fun smoothRssi(previous: Float?, rssiDbm: Int, dtNanos: Long, tauNanos: Long = BLE_RSSI_TAU_NANOS): Float {
+    if (previous == null || !previous.isFinite()) return rssiDbm.toFloat()
+    val dt = dtNanos.coerceAtLeast(0L).toDouble()
+    val k = 1.0 - exp(-dt / tauNanos.toDouble())
+    return (previous + (rssiDbm - previous) * k).toFloat()
+}
+
+/**
+ * 地址末两段（「3A:9F」），界面上前面再加「…」。完整地址不上屏。
+ * 不是「XX:XX:…」这种格式的（理论上不会有）只取最后五个字符，太短的原样返回。统一成大写。
+ */
+fun macTail(address: String): String {
+    val parts = address.trim().split(':')
+    val tail = if (parts.size >= 2 && parts.takeLast(2).all { it.length == 2 }) {
+        parts.takeLast(2).joinToString(":")
+    } else {
+        address.trim().takeLast(5)
+    }
+    return tail.uppercase()
+}
+
+/** 按信号从强到弱；一样强时按地址，顺序每次都一样，表格不会无故换行。 */
+fun rankByRssi(devices: Collection<BleDevice>): List<BleDevice> =
+    devices.sortedWith(compareByDescending<BleDevice> { it.rssiDbm }.thenBy { it.address })
+
+/**
+ * 扫描到的设备表：同一个地址的广播合并成一台，RSSI 平滑，名称和「可连接」记住最近见过的，
+ * 超过 [ttlNanos] 没有广播的去掉。不是线程安全的，调用方加锁（扫描回调在主线程，取快照在后台）。
+ */
+class BleDeviceTable(private val ttlNanos: Long = BLE_DEVICE_TTL_NANOS) {
+
+    private class Entry(
+        var name: String?,
+        var rssi: Float,
+        var lastSeen: Long,
+        var lastConnectable: Long?,
+    )
+
+    private val entries = LinkedHashMap<String, Entry>()
+
+    val size: Int get() = entries.size
+
+    /** 收到一条广播。名称只在这条带了非空名称时更新：广播包和扫描响应交替到达，只有一种带名称。 */
+    fun add(advert: BleAdvert) {
+        val name = advert.name?.trim()?.takeIf { it.isNotEmpty() }
+        val e = entries[advert.address]
+        if (e == null) {
+            entries[advert.address] = Entry(
+                name = name,
+                rssi = advert.rssiDbm.toFloat(),
+                lastSeen = advert.timestampNanos,
+                lastConnectable = advert.timestampNanos.takeIf { advert.connectable },
+            )
+            return
+        }
+        e.rssi = smoothRssi(e.rssi, advert.rssiDbm, advert.timestampNanos - e.lastSeen)
+        e.lastSeen = maxOf(e.lastSeen, advert.timestampNanos)
+        if (name != null) e.name = name
+        if (advert.connectable) e.lastConnectable = maxOf(e.lastConnectable ?: Long.MIN_VALUE, advert.timestampNanos)
+    }
+
+    /** 去掉超过 [ttlNanos] 没有广播的设备。 */
+    fun prune(nowNanos: Long) {
+        entries.values.removeAll { nowNanos - it.lastSeen > ttlNanos }
+    }
+
+    fun clear() = entries.clear()
+
+    /** 当前的设备，按信号从强到弱（[rankByRssi]）。先 [prune] 再调用。 */
+    fun snapshot(nowNanos: Long): List<BleDevice> = rankByRssi(
+        entries.map { (address, e) ->
+            BleDevice(
+                address = address,
+                name = e.name,
+                rssiDbm = e.rssi,
+                connectable = e.lastConnectable?.let { nowNanos - it <= ttlNanos } == true,
+                lastSeenNanos = e.lastSeen,
+            )
+        },
+    )
+}
+
+/**
+ * 开始扫描的次数限制。系统规定一个应用 30 秒内最多开始 5 次扫描，第 6 次不报错、只是什么也扫不到
+ * （日志里「App is scanning too frequently」）。这里在开始之前先问一下还要等多久，宁可晚一点开，也不让扫描悄悄失效。
+ *
+ * 时间用 `SystemClock.elapsedRealtime()`（毫秒）。线程安全。
+ *
+ * @param windowMillis 比系统的 30 秒多留一秒余量。
+ */
+class ScanStartBudget(
+    private val maxStarts: Int = MAX_SCAN_STARTS,
+    private val windowMillis: Long = SCAN_START_WINDOW_MILLIS,
+) {
+    private val starts = ArrayDeque<Long>()
+
+    /** 现在开始扫描还要等多少毫秒；0 表示可以马上开始。 */
+    @Synchronized
+    fun waitMillis(nowMillis: Long): Long {
+        prune(nowMillis)
+        if (starts.size < maxStarts) return 0L
+        return (starts.first() + windowMillis - nowMillis).coerceAtLeast(1L)
+    }
+
+    /** 记下一次开始。 */
+    @Synchronized
+    fun record(nowMillis: Long) {
+        prune(nowMillis)
+        starts.addLast(nowMillis)
+    }
+
+    private fun prune(nowMillis: Long) {
+        while (starts.isNotEmpty() && nowMillis - starts.first() >= windowMillis) starts.removeFirst()
+    }
+
+    companion object {
+        /** 系统的上限：30 秒内 5 次。 */
+        const val MAX_SCAN_STARTS = 5
+        const val SCAN_START_WINDOW_MILLIS = 31_000L
+    }
+}

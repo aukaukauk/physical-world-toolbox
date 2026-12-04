@@ -91,17 +91,19 @@ data class CategoryTileUi(val category: Category, val toolCount: Int) {
  * - [Kind.MICROPHONE]：麦克风。有权限时和传感器一样；没有权限时不订阅、不申请，读数显示「—」，点进去由数据源页处理权限。
  * - [Kind.WIFI]、[Kind.CELLULAR]：当前 Wi-Fi 连接的 RSSI、服务小区的主读数（dBm），不要权限；没连上、无服务时是「—」。
  * - [Kind.STATIC]：不订阅、只显示一个静态的数（厂商私有这一组：本机有几个，单位「个」），没有迷你曲线，可点。
+ * - [Kind.GNSS_MEASUREMENTS]：GNSS 原始观测量，读数是每历元的观测量条数。和麦克风一样：有精确位置权限、
+ *   系统定位开着时才订阅，否则「—」，首页从不申请。
  * - [Kind.PENDING]：这一轮不接的数据源（目录里 `pending`），只显示名称和「待做」，不可点、不订阅。
  *
  * @property count [Kind.STATIC] 的行显示的数；其余为 null。
  */
 data class HomeSourceRow(val source: DataSourceId, val kind: Kind, val count: Int? = null) {
-    enum class Kind { SENSOR, MICROPHONE, WIFI, CELLULAR, STATIC, PENDING }
+    enum class Kind { SENSOR, MICROPHONE, WIFI, CELLULAR, GNSS_MEASUREMENTS, STATIC, PENDING }
 
     val clickable: Boolean get() = kind != Kind.PENDING
 
     /** 首页要订阅、画迷你曲线的行。 */
-    val live: Boolean get() = kind == Kind.SENSOR || kind == Kind.MICROPHONE || kind == Kind.WIFI || kind == Kind.CELLULAR
+    val live: Boolean get() = kind != Kind.STATIC && kind != Kind.PENDING
 
     companion object {
         /**
@@ -114,6 +116,7 @@ data class HomeSourceRow(val source: DataSourceId, val kind: Kind, val count: In
                 id == DataSourceId.MICROPHONE -> HomeSourceRow(id, Kind.MICROPHONE)
                 id == DataSourceId.WIFI -> HomeSourceRow(id, Kind.WIFI)
                 id == DataSourceId.CELLULAR -> HomeSourceRow(id, Kind.CELLULAR)
+                id == DataSourceId.GNSS_MEASUREMENTS -> HomeSourceRow(id, Kind.GNSS_MEASUREMENTS)
                 id == DataSourceId.VENDOR_SENSORS -> HomeSourceRow(id, Kind.STATIC, count = vendorSensorCount)
                 SensorTypes.typeOf(id) != null -> HomeSourceRow(id, Kind.SENSOR)
                 else -> HomeSourceRow(id, Kind.PENDING)
@@ -222,10 +225,12 @@ object HomeFormat {
     }
 
     /**
-     * 「数据源」页签一行的读数。麦克风按 dBFS 一位小数；Wi-Fi、蜂窝的 dBm 是整数；其余按数据源页的精度（[SourceFormat]）。
+     * 「数据源」页签一行的读数。麦克风按 dBFS 一位小数；Wi-Fi、蜂窝的 dBm 是整数；GNSS 原始观测量是条数，取整；
+     * 其余按数据源页的精度（[SourceFormat]）。
      */
     fun source(id: DataSourceId, value: Float): String = when (id) {
         DataSourceId.WIFI, DataSourceId.CELLULAR -> SourceFormat.number(value, 0)
+        DataSourceId.GNSS_MEASUREMENTS -> value.roundToInt().toString()
         else -> SourceFormat.format(id, value)
     }
 

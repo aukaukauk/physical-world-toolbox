@@ -1,0 +1,240 @@
+package dev.toolbox.core.source.bluetooth
+
+import android.annotation.SuppressLint
+import android.bluetooth.BluetoothAdapter
+import android.bluetooth.BluetoothManager
+import android.bluetooth.le.BluetoothLeScanner
+import android.bluetooth.le.ScanCallback
+import android.bluetooth.le.ScanResult
+import android.bluetooth.le.ScanSettings
+import android.content.Context
+import android.content.pm.PackageManager
+import android.location.LocationManager
+import android.os.Build
+import android.os.SystemClock
+import android.util.Log
+import androidx.core.content.ContextCompat
+import androidx.core.location.LocationManagerCompat
+import dev.toolbox.core.catalog.DataSourceId
+import dev.toolbox.core.catalog.SourceKey
+import dev.toolbox.core.permission.nearbyDevicesNeedLocation
+import dev.toolbox.core.permission.nearbyDevicesPermissions
+import dev.toolbox.core.source.DataSource
+import dev.toolbox.core.source.Reading
+import dev.toolbox.core.source.SourceInfo
+import dev.toolbox.core.source.shareWhileForeground
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.SharedFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.flow
+import java.util.concurrent.atomic.AtomicInteger
+
+/** 扫描现在处在什么状态。页面按它决定显示表格还是原因。 */
+enum class BleScanState {
+    /** 正在扫描（刚开始时设备表可能还是空的）。 */
+    SCANNING,
+
+    /** 蓝牙关着。打开后自动开始扫描。 */
+    BLUETOOTH_OFF,
+
+    /** 没有「附近设备」权限（Android 11 及以下是精确位置）。页面应该先过权限闸门；这里防权限中途被收回。 */
+    NO_PERMISSION,
+
+    /** Android 11 及以下：系统定位开关关着时扫不到任何设备。 */
+    LOCATION_OFF,
+
+    /** 30 秒内开始扫描的次数到了系统上限（[ScanStartBudget]），稍等自动开始。 */
+    WAITING,
+
+    /** 系统拒绝开始扫描（`onScanFailed`），过一会儿自动重试。错误码在 [BleScanSnapshot.failureCode]。 */
+    FAILED,
+}
+
+/**
+ * 一次扫描快照，每秒一份：当前状态和最近 10 秒内收到过广播的设备（已按信号从强到弱排好）。
+ * 每秒一份而不是每条广播一份：低延迟扫描时一秒可能有上百条回调，表格每秒换一次就够，行也不会跳得看不清。
+ */
+data class BleScanSnapshot(
+    val state: BleScanState,
+    val devices: List<BleDevice>,
+    override val timestampNanos: Long,
+    val failureCode: Int? = null,
+) : Reading
+
+/** 蓝牙的硬件信息。适配器名称要 `BLUETOOTH_CONNECT` 才能读，这里不读。 */
+data class BluetoothInfo(override val name: String = "", override val vendor: String = "") : SourceInfo
+
+/**
+ * 蓝牙数据源：BLE 广播扫描（低延迟模式），每秒发一份设备表快照。
+ *
+ * - 只扫 BLE，不做经典蓝牙的发现（`startDiscovery`）：发现要十几秒、很耗电，还会让正连着的蓝牙耳机断续。
+ *   所以表格里的设备都是 BLE，「可连接」看广播里的可连接标志。
+ * - 设备名从广播包里读（`ScanRecord.deviceName`），不调 `BluetoothDevice.getName()`，所以不需要 `BLUETOOTH_CONNECT`。
+ *   完整地址只在内部当键用，界面只显示末两段。
+ * - 订阅时开始扫描，没有订阅者或 app 不在前台时立即停止（[shareWhileForeground]）。
+ * - 开始扫描前先看 [ScanStartBudget]：30 秒内最多开始 5 次，到上限时状态是 [BleScanState.WAITING]，等够了再开。
+ * - 每秒检查一次：蓝牙开关、权限、（Android 11 及以下）定位开关。蓝牙关掉时停扫描、清空设备表；打开后自动重新开始。
+ * - 超过 10 秒没有广播的设备从表里去掉（[BleDeviceTable]）。
+ *
+ * 日志标签 `BluetoothScanSource` 打印每次开始和停止。
+ */
+class BluetoothScanSource(
+    context: Context,
+    foreground: StateFlow<Boolean>,
+    scope: CoroutineScope,
+) : DataSource<BleScanSnapshot> {
+    override val key: SourceKey = DataSourceId.BLUETOOTH.key
+    override val id = DataSourceId.BLUETOOTH
+    override val info: BluetoothInfo = BluetoothInfo()
+
+    private val appContext = context.applicationContext
+    private val adapter: BluetoothAdapter? = context.getSystemService(BluetoothManager::class.java)?.adapter
+    private val locationManager: LocationManager? = context.getSystemService(LocationManager::class.java)
+
+    /** 整个 app 共用一份：页面进出多少次，系统的「30 秒 5 次」都算在一起。 */
+    private val budget = ScanStartBudget()
+
+    override val readings: SharedFlow<BleScanSnapshot> = flow {
+        val session = Session()
+        try {
+            while (true) {
+                emit(session.step())
+                delay(TICK_MILLIS)
+            }
+        } finally {
+            session.stop()
+        }
+    }.shareWhileForeground(foreground, scope)
+
+    /** 一次订阅期间的扫描：设备表、扫描回调、是否在扫。[step] 和 [stop] 只在收集的协程里调用。 */
+    private inner class Session {
+        private val lock = Any()
+        private val table = BleDeviceTable()
+        private val failure = AtomicInteger(NO_FAILURE)
+        private var scanner: BluetoothLeScanner? = null
+        private var lastFailure: Int? = null
+        private var failedAtMillis = 0L
+
+        private val callback = object : ScanCallback() {
+            override fun onScanResult(callbackType: Int, result: ScanResult) = record(result)
+
+            override fun onBatchScanResults(results: MutableList<ScanResult>) = results.forEach(::record)
+
+            override fun onScanFailed(errorCode: Int) {
+                failure.set(errorCode)
+            }
+
+            private fun record(result: ScanResult) {
+                val advert = BleAdvert(
+                    address = result.device.address,
+                    name = result.scanRecord?.deviceName,
+                    rssiDbm = result.rssi,
+                    connectable = result.isConnectable,
+                    timestampNanos = result.timestampNanos,
+                )
+                synchronized(lock) { table.add(advert) }
+            }
+        }
+
+        /** 检查一遍开关和权限，该开就开、该停就停，返回这一秒的快照。 */
+        fun step(): BleScanSnapshot {
+            val nowNanos = SystemClock.elapsedRealtimeNanos()
+            val nowMillis = SystemClock.elapsedRealtime()
+            val blocker = when {
+                !hasPermission() -> BleScanState.NO_PERMISSION
+                adapter?.isEnabled != true -> BleScanState.BLUETOOTH_OFF
+                nearbyDevicesNeedLocation(Build.VERSION.SDK_INT) && !locationOn() -> BleScanState.LOCATION_OFF
+                else -> null
+            }
+            if (blocker != null) {
+                stop()
+                synchronized(lock) { table.clear() }
+                return BleScanSnapshot(blocker, emptyList(), nowNanos)
+            }
+
+            val code = failure.getAndSet(NO_FAILURE)
+            // 「已经在扫」不算失败：本来就在扫
+            if (code != NO_FAILURE && code != ScanCallback.SCAN_FAILED_ALREADY_STARTED) {
+                Log.w(TAG, "onScanFailed $code")
+                scanner = null
+                lastFailure = code
+                failedAtMillis = nowMillis
+            }
+            if (scanner == null) {
+                val failed = lastFailure
+                if (failed != null && nowMillis - failedAtMillis < FAILURE_RETRY_MILLIS) {
+                    return BleScanSnapshot(BleScanState.FAILED, emptyList(), nowNanos, failed)
+                }
+                if (budget.waitMillis(nowMillis) > 0L) {
+                    return BleScanSnapshot(BleScanState.WAITING, emptyList(), nowNanos)
+                }
+                start(nowMillis)?.let { return BleScanSnapshot(it, emptyList(), nowNanos, lastFailure) }
+            }
+            val devices = synchronized(lock) {
+                table.prune(nowNanos)
+                table.snapshot(nowNanos)
+            }
+            return BleScanSnapshot(BleScanState.SCANNING, devices, nowNanos)
+        }
+
+        /** 开始扫描。成功返回 null；失败返回该显示的状态。 */
+        @SuppressLint("MissingPermission") // step() 里已经查过权限，SecurityException 另外接住
+        private fun start(nowMillis: Long): BleScanState? {
+            // 蓝牙正在关的那一刻可能拿不到扫描器
+            val le = adapter?.bluetoothLeScanner ?: return BleScanState.BLUETOOTH_OFF
+            val settings = ScanSettings.Builder()
+                .setScanMode(ScanSettings.SCAN_MODE_LOW_LATENCY)
+                .build()
+            return try {
+                budget.record(nowMillis)
+                le.startScan(null, settings, callback)
+                scanner = le
+                lastFailure = null
+                synchronized(lock) { table.clear() }
+                Log.i(TAG, "startScan lowLatency")
+                null
+            } catch (e: SecurityException) {
+                Log.w(TAG, "startScan 被拒绝", e)
+                BleScanState.NO_PERMISSION
+            } catch (e: IllegalStateException) {
+                // 蓝牙在检查之后、开始之前被关掉
+                Log.w(TAG, "startScan 时蓝牙不可用", e)
+                BleScanState.BLUETOOTH_OFF
+            }
+        }
+
+        @SuppressLint("MissingPermission")
+        fun stop() {
+            val le = scanner ?: return
+            scanner = null
+            try {
+                le.stopScan(callback)
+                Log.i(TAG, "stopScan")
+            } catch (e: SecurityException) {
+                Log.w(TAG, "stopScan 被拒绝", e)
+            } catch (e: IllegalStateException) {
+                // 蓝牙已经关了，系统自己停掉了扫描
+                Log.i(TAG, "stopScan：蓝牙已关（${e.message}）")
+            }
+        }
+    }
+
+    private fun hasPermission(): Boolean = nearbyDevicesPermissions(Build.VERSION.SDK_INT).all {
+        ContextCompat.checkSelfPermission(appContext, it) == PackageManager.PERMISSION_GRANTED
+    }
+
+    private fun locationOn(): Boolean = locationManager?.let { LocationManagerCompat.isLocationEnabled(it) } == true
+
+    private companion object {
+        const val TAG = "BluetoothScanSource"
+
+        /** 每秒一份快照，同时检查一遍开关。 */
+        const val TICK_MILLIS = 1_000L
+
+        /** 系统拒绝开始扫描后，隔这么久再试（还要过 [ScanStartBudget]）。 */
+        const val FAILURE_RETRY_MILLIS = 10_000L
+
+        const val NO_FAILURE = -1
+    }
+}

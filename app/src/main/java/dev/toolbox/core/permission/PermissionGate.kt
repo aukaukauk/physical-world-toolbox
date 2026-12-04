@@ -151,7 +151,11 @@ class PermissionGate internal constructor(
             record = record.copy(permanentlyDenied = false)
             store.write(permission, record)
         }
-        return PermissionUiState(permission, status, locationEnabled = if (permission.isLocation) locationEnabled() else true)
+        return PermissionUiState(
+            permission,
+            status,
+            locationEnabled = if (permission.requiresLocationOn) locationEnabled() else true,
+        )
     }
 
     private fun grants(): Map<String, Boolean> = permission.manifestPermissions.associateWith {
@@ -212,7 +216,7 @@ fun rememberPermissionGate(permission: AppPermission): PermissionGate {
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
 
-    if (permission.isLocation) {
+    if (permission.requiresLocationOn) {
         DisposableEffect(gate) {
             val receiver = object : BroadcastReceiver() {
                 override fun onReceive(c: Context, intent: Intent) = gate.refresh()

@@ -17,7 +17,7 @@ import dev.toolbox.R
  * @property axes 数值有几个分量：3 表示三轴（显示三轴 + 合成值），1 表示单值，0 表示不是数值型（麦克风、GNSS 等）。
  * @property reference 详情页的一句物理参照；没有为 null。
  * @property hasDetailPage v0.0.1 是否做了详情页（九种传感器 + 麦克风）。
- * @property pending 这一轮还没接入（蓝牙、GNSS 原始观测量）：列表里可以显示名称并标「待做」，
+ * @property pending 目录里留着的「待做」开关：标了的数据源列表里只显示名称并标「待做」，
  *   不订阅、不申请权限，`DataSources.get` 返回 null。
  */
 enum class DataSourceId(
@@ -84,11 +84,12 @@ enum class DataSourceId(
         R.string.unit_steps, 1, null, false,
     ),
 
-    // 以下是这一轮不接的非传感器数据源，只有名称和单位，标「待做」
+    // 以下是非传感器数据源。标 pending 的还没接入，只有名称和单位，标「待做」
+    /** GNSS 原始观测量（`GnssMeasurementsEvent`）：每个历元每颗卫星每个频点一条。首页读数是每历元的条数。 */
     GNSS_MEASUREMENTS(
         Category.POSITION, Hardware.GNSS, R.string.source_gnss_measurements,
         R.string.unit_entries, 0, R.string.source_gnss_measurements_reference, false,
-        shortTitle = R.string.source_gnss_measurements_short, pending = true,
+        shortTitle = R.string.source_gnss_measurements_short,
     ),
 
     /** 蜂窝小区：服务小区的信号强度（不要权限）和小区身份（要精确位置）。见 `CellularSource`。 */
@@ -103,9 +104,10 @@ enum class DataSourceId(
         Category.WIRELESS, Hardware.WIFI, R.string.source_wifi,
         R.string.unit_dbm, 0, R.string.source_wifi_reference, false,
     ),
+    /** 蓝牙：附近 BLE 设备的广播扫描。 */
     BLUETOOTH(
         Category.WIRELESS, Hardware.BLUETOOTH_LE, R.string.source_bluetooth,
-        R.string.unit_devices, 0, R.string.source_bluetooth_reference, false, pending = true,
+        R.string.unit_devices, 0, R.string.source_bluetooth_reference, false,
     ),
 
     /**

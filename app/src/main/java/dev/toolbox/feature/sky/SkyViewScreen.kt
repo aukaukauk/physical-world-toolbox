@@ -47,6 +47,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.toolbox.R
 import dev.toolbox.core.appViewModel
 import dev.toolbox.core.catalog.Category
+import dev.toolbox.core.catalog.DataSourceId
 import dev.toolbox.core.nav.AppNavigator
 import dev.toolbox.core.permission.AppPermission
 import dev.toolbox.core.permission.PermissionPrompt
@@ -88,6 +89,7 @@ fun SkyViewRoute(nav: AppNavigator) {
         onPermissionAction = gate::performNextAction,
         onBack = nav::back,
         onRecord = vm::onRecord,
+        onRawMeasurements = { nav.openDataSource(DataSourceId.GNSS_MEASUREMENTS) },
     )
 }
 
@@ -99,6 +101,7 @@ fun SkyViewScreen(
     onPermissionAction: () -> Unit,
     onBack: () -> Unit,
     onRecord: () -> Unit,
+    onRawMeasurements: () -> Unit,
 ) {
     var showInfo by rememberSaveable { mutableStateOf(false) }
     val category = Category.POSITION.color
@@ -117,8 +120,8 @@ fun SkyViewScreen(
                         modifier = Modifier.fillMaxWidth(),
                     )
                 },
-                // 原始观测量这一版不做，按钮置灰
-                secondary = { SecondaryActionButton(stringResource(R.string.sky_raw), onClick = {}, enabled = false) },
+                // 打开「GNSS 原始观测量」数据源页
+                secondary = { SecondaryActionButton(stringResource(R.string.sky_raw), onClick = onRawMeasurements) },
             )
         },
         overlay = {
@@ -451,7 +454,7 @@ private val ready = PermissionUiState(AppPermission.LOCATION_PRECISE, Permission
 @Composable
 private fun SkyPreview(state: SkyViewUiState, permission: PermissionUiState = ready) {
     ToolboxTheme(reducedMotion = true) {
-        SkyViewScreen(state, permission, {}, {}, {})
+        SkyViewScreen(state, permission, {}, {}, {}, {})
     }
 }
 

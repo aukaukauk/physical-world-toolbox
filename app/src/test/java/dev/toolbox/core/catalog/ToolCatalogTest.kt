@@ -210,13 +210,9 @@ class ToolCatalogTest {
     }
 
     @Test
-    fun `pending sources are the non-sensor ones not wired this round`() {
-        assertEquals(
-            setOf(
-                DataSourceId.GNSS_MEASUREMENTS, DataSourceId.BLUETOOTH,
-            ),
-            DataSourceId.entries.filter { it.pending }.toSet(),
-        )
+    fun `every catalog data source is wired now`() {
+        // 这一轮把剩下的六个数据源都接上了：目录里不再有「待做」的数据源
+        assertEquals(emptySet<DataSourceId>(), DataSourceId.entries.filter { it.pending }.toSet())
         assertEquals(10, DataSourceId.homeList.size)
     }
 
