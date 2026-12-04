@@ -1,6 +1,7 @@
 package dev.toolbox.feature.datasource
 
 import android.content.Context
+import android.os.SystemClock
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dev.toolbox.core.catalog.Category
@@ -10,16 +11,19 @@ import dev.toolbox.core.catalog.SourceKey
 import dev.toolbox.core.catalog.ToolCatalog
 import dev.toolbox.core.permission.AppPermission
 import dev.toolbox.core.record.RecordStore
+import dev.toolbox.core.record.RecorderState
 import dev.toolbox.core.record.StopCause
 import dev.toolbox.core.record.isActive
 import dev.toolbox.core.source.DataSources
 import dev.toolbox.core.source.HistorySnapshot
+import dev.toolbox.core.source.ReportingMode
 import dev.toolbox.core.source.SensorReading
 import dev.toolbox.core.source.SensorSource
 import dev.toolbox.core.source.SensorStatus
 import dev.toolbox.core.source.historySnapshots
 import dev.toolbox.core.source.smoothPerFrame
 import dev.toolbox.core.stateInScreen
+import java.util.concurrent.atomic.AtomicBoolean
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -162,6 +166,19 @@ class SensorDetailViewModel(
     @Volatile
     private var latestLength: Int? = null
 
+    /** 最近一条读数（节流之后的）。 */
+    @Volatile
+    private var latestReading: SensorReading? = null
+
+    /**
+     * 不是持续上报的传感器（光线、接近、计步这类「变了才报」的）：读数不变时开始录制后可能很久都没有新读数，
+     * 所以录制器一开始先记一行手里最新的读数，时间是开始的那一刻（和测光表、蜂窝信号工具一样）。
+     */
+    private val seedsFirstRow = source != null && source.info.reportingMode != ReportingMode.CONTINUOUS
+
+    /** 刚点了开始、还没记过一行。 */
+    private val seedPending = AtomicBoolean(false)
+
     /**
      * 每一条读数都经过这里（状态流里、合并到每帧之前，Default 线程上一条接一条）：
      * 节流后填成一行，放进导出的缓冲；在录时追加到记录里。曲线为了滚动补出来的点（[holdLast]）不经过这里。
@@ -169,12 +186,14 @@ class SensorDetailViewModel(
     private fun take(r: SensorReading) {
         if (!throttle.tryPass(r.timestampNanos)) return
         latestLength = r.values.size
+        latestReading = r
         val spec = SensorRecording.spec(layout, r.values.size)
         val buffer = exportBuffer?.takeIf { it.spec == spec } ?: ExportBuffer(spec).also { exportBuffer = it }
         SensorRecording.fill(spec, r.values, r.accuracy, buffer.row)
         buffer.rows.add(r.timestampNanos, buffer.row)
         val plan = recordPlan ?: return
         if (!recorder.isRecording) return
+        seedPending.set(false)
         if (plan.spec == spec) {
             recorder.append(buffer.row, r.timestampNanos)
         } else {
@@ -197,6 +216,7 @@ class SensorDetailViewModel(
         val length = latestLength ?: return
         val spec = SensorRecording.spec(layout, length)
         recordPlan = RecordPlan(spec)
+        seedPending.set(seedsFirstRow)
         recorder.start(
             tool = null,
             toolName = title,
@@ -302,6 +322,20 @@ class SensorDetailViewModel(
             viewModelScope.launch {
                 s.status.collect { if (it is SensorStatus.Unavailable) recorder.stop(StopCause.SOURCE_LOST) }
             }
+        }
+        // 每次真正开始录（新的一条记录）时，「变了才报」的传感器先记一行当前读数；自己用一个数组，不碰读数线程上复用的那些
+        viewModelScope.launch {
+            recorder.state
+                .map { (it as? RecorderState.Recording)?.recordId }
+                .distinctUntilChanged()
+                .collect { id ->
+                    if (id == null || !seedPending.compareAndSet(true, false)) return@collect
+                    val plan = recordPlan ?: return@collect
+                    val r = latestReading ?: return@collect
+                    val seed = DoubleArray(plan.spec.width)
+                    SensorRecording.fill(plan.spec, r.values, r.accuracy, seed)
+                    recorder.append(seed, SystemClock.elapsedRealtimeNanos())
+                }
         }
     }
 

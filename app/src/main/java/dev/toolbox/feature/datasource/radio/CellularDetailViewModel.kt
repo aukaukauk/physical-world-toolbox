@@ -1,11 +1,13 @@
 package dev.toolbox.feature.datasource.radio
 
 import android.content.Context
+import android.os.SystemClock
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dev.toolbox.core.catalog.DataSourceId
 import dev.toolbox.core.catalog.ToolCatalog
 import dev.toolbox.core.record.RecordStore
+import dev.toolbox.core.record.RecorderState
 import dev.toolbox.core.record.isActive
 import dev.toolbox.core.source.HardwareInventory
 import dev.toolbox.core.source.HistorySnapshot
@@ -18,6 +20,7 @@ import dev.toolbox.feature.datasource.RecentRows
 import dev.toolbox.feature.datasource.SourceCsvExporter
 import dev.toolbox.feature.datasource.sourceRecorder
 import dev.toolbox.feature.datasource.toolChips
+import java.util.concurrent.atomic.AtomicBoolean
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -32,6 +35,7 @@ import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.onStart
+import kotlinx.coroutines.launch
 
 /**
  * 蜂窝小区数据源页。
@@ -72,13 +76,41 @@ class CellularDetailViewModel(
     @Volatile
     private var latestCells: CellInfoSnapshot? = null
 
+    /** 最近一条信号读数；开始录制时先记它一行。 */
+    @Volatile
+    private var latestReading: CellularReading? = null
+
+    /** 刚点了开始、还没记过一行。 */
+    private val seedPending = AtomicBoolean(false)
+
+    init {
+        // 调制解调器变了才报：信号稳定时开始录制后可能很久都没有新读数。录制器一开始先记一行
+        // 手里最新的读数（页面开着，它就是现在的状态），时间是开始的那一刻
+        viewModelScope.launch {
+            recorder.state
+                .map { (it as? RecorderState.Recording)?.recordId }
+                .distinctUntilChanged()
+                .collect { id ->
+                    if (id == null || !seedPending.compareAndSet(true, false)) return@collect
+                    val r = latestReading ?: return@collect
+                    val seed = DoubleArray(CellularDetailRecording.COLUMNS.size)
+                    CellularDetailRecording.fill(r, latestCells, seed)
+                    recorder.append(seed, SystemClock.elapsedRealtimeNanos())
+                }
+        }
+    }
+
     /**
      * 每条信号读数都经过这里：放进导出的缓冲，在录时追加一行。飞行模式、无服务时也录（状态一列写明，信号各列留空）。
      */
     private fun take(r: CellularReading) {
+        latestReading = r
         CellularDetailRecording.fill(r, latestCells, row)
         recent.add(r.timestampNanos, row)
-        if (recorder.isRecording) recorder.append(row, r.timestampNanos)
+        if (recorder.isRecording) {
+            seedPending.set(false)
+            recorder.append(row, r.timestampNanos)
+        }
     }
 
     /** 开始 / 停止录制。[title] 是页面标题（「蜂窝小区」）。 */
@@ -86,6 +118,7 @@ class CellularDetailViewModel(
         if (recorder.state.value.isActive) {
             recorder.stop()
         } else {
+            seedPending.set(true)
             recorder.start(
                 tool = null,
                 toolName = title,
