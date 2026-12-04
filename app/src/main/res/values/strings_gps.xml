@@ -70,6 +70,6 @@
     <!-- 说明卡 -->
     <string name="gps_info_what">手机的经纬度、海拔、速度和运动方向，全部来自卫星定位（GNSS）。需要精确位置权限，系统定位开关也要打开。</string>
     <string name="gps_info_range">全球。UTM 只覆盖南纬 80° 到北纬 84°。</string>
-    <string name="gps_info_error">空旷处水平约 ±3\u00A0m，城市楼间可能到 ±20\u00A0m 甚至更差；海拔的误差一般是水平的 1.5–2 倍。显示的精度是系统给的估计，不是实测。静止时速度会有零点几 km/h 的漂移，方向在静止时没有意义，系统通常不给。</string>
+    <string name="gps_info_error">空旷处水平约 ±3\u00A0m，城市楼间可能到 ±20\u00A0m 甚至更差；海拔的误差一般是水平的 1.5–2\u00A0倍。显示的精度是系统给的估计，不是实测。静止时速度会有零点几 km/h 的漂移，方向在静止时没有意义，系统通常不给。</string>
     <string name="gps_info_failure">室内、地下、隧道，或高楼之间信号被挡、被反射时。冷启动后第一次定位可能要 30\u00A0秒到几分钟。</string>
 </resources>
