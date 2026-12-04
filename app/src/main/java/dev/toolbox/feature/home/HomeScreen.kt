@@ -1,6 +1,11 @@
 package dev.toolbox.feature.home
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.core.updateTransition
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -30,10 +35,13 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -89,6 +97,7 @@ import dev.toolbox.ui.components.scrollEdgeFade
 import dev.toolbox.ui.icon
 import dev.toolbox.ui.theme.ToolboxDimens
 import dev.toolbox.ui.theme.ToolboxTheme
+import dev.toolbox.ui.theme.motionItem
 import dev.toolbox.ui.theme.sharedCard
 import kotlinx.coroutines.delay
 
@@ -189,42 +198,78 @@ fun HomeScreen(
         bottom = insets.calculateBottomPadding() + ToolboxDimens.ScreenPadding + ToolboxDimens.BottomNavClearance,
     )
     val missing = stringResource(R.string.value_missing)
-    val listState = listStates[tab.ordinal]
+    val motion = ToolboxTheme.motion
+    // 每个列表停没停在最顶上：只在「是 / 否」变的时候通知，滚动时不让首页重组
+    val atTop = listStates.map { s ->
+        remember(s) { derivedStateOf { s.firstVisibleItemIndex == 0 && s.firstVisibleItemScrollOffset == 0 } }
+    }
+    val tabs = updateTransition(tab, label = "home-tab")
 
     Box(
         Modifier
             .fillMaxSize()
             .background(ToolboxTheme.colors.background),
     ) {
-        LazyColumn(
-            state = listState,
-            modifier = Modifier
-                .fillMaxSize()
-                .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top))
-                // 标题、分段切换跟着列表滚；滚上去时在状态栏下面 24 dp 里淡进底色。静止时标题离这里还有 28，不画
-                .scrollEdgeFade(listState, ToolboxTheme.colors.background),
-            contentPadding = padding,
-        ) {
-            item(key = "title") {
-                TitleRow(
-                    title = stringResource(if (tab == HomeTab.RECORDS) R.string.home_records_title else R.string.home_title),
-                    onSearch = onSearch,
-                )
-            }
-            if (tab.showsSegment) {
-                item(key = "segment") {
-                    SegmentedToggle(
-                        labels = listOf(stringResource(R.string.home_tab_tools), stringResource(R.string.home_tab_sources)),
-                        selectedIndex = HomeTab.segments.indexOf(tab),
-                        onSelect = { onSelectTab(HomeTab.segments[it]) },
-                        modifier = Modifier.padding(top = ToolboxDimens.HomeSectionGap),
-                    )
+        // 切换页签：每个页签一个列表（各自的滚动位置），旧列表的正文先淡出、新列表的正文再淡入（contentSwap 的节奏）。
+        // 过渡由各项自己做（animateEnterExit），外层不做：标题和分段切换在两个列表里位置相同时原地不动，
+        // 不会跟着正文闪一下
+        tabs.AnimatedContent(
+            modifier = Modifier.fillMaxSize(),
+            transitionSpec = { EnterTransition.None togetherWith ExitTransition.None using null },
+            contentKey = { it },
+        ) { shown ->
+            val listState = listStates[shown.ordinal]
+            val swap = remember(motion) { motion.contentSwap() }
+            val bodyMotion = Modifier.animateEnterExit(swap.targetContentEnter, swap.initialContentExit, "home-tab-body")
+            // 切换前的页签（过渡结束前一直是它）
+            val from = tabs.currentState
+            val to = tabs.targetState
+            // 标题和分段只有在涉及的列表都有分段、都停在最顶上时才原地不动（两份叠在一起看不出来）；
+            // 否则（换到「记录」、某个列表滚下去了）跟正文一起淡出淡入，不会在新内容上留下一个旧标题
+            val headerStill = remember(from, to) {
+                Snapshot.withoutReadObservation {
+                    HomeTabMotion.headerStill(listOf(from, to, shown)) { atTop[it.ordinal].value }
                 }
             }
-            when (tab) {
-                HomeTab.TOOLS -> toolsTab(state, live, onTool, onCategory)
-                HomeTab.SOURCES -> sourcesTab(state, live, sparklines, missing, onSource)
-                HomeTab.RECORDS -> recordsTab(records, onRecord)
+            val headerMotion = if (headerStill) Modifier else bodyMotion
+            LazyColumn(
+                state = listState,
+                modifier = Modifier
+                    .fillMaxSize()
+                    .leavingHidden(this)
+                    .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top))
+                    // 标题、分段切换跟着列表滚；滚上去时在状态栏下面 24 dp 里淡进底色。静止时标题离这里还有 28，不画
+                    .scrollEdgeFade(listState, ToolboxTheme.colors.background),
+                contentPadding = padding,
+            ) {
+                item(key = "title") {
+                    TitleRow(
+                        title = stringResource(if (shown == HomeTab.RECORDS) R.string.home_records_title else R.string.home_title),
+                        onSearch = onSearch,
+                        modifier = headerMotion,
+                    )
+                }
+                if (shown.showsSegment) {
+                    item(key = "segment") {
+                        // 新列表里的分段是刚建的：先停在切换前的那一格，下一帧再换到这个页签，
+                        // 选中状态照旧从旧的一格过渡到新的一格（和同一个分段切换时一样）
+                        var selected by remember {
+                            mutableIntStateOf(HomeTabMotion.initialSegment(from = from, shown = shown))
+                        }
+                        LaunchedEffect(shown) { selected = HomeTab.segments.indexOf(shown) }
+                        SegmentedToggle(
+                            labels = listOf(stringResource(R.string.home_tab_tools), stringResource(R.string.home_tab_sources)),
+                            selectedIndex = selected,
+                            onSelect = { onSelectTab(HomeTab.segments[it]) },
+                            modifier = headerMotion.padding(top = ToolboxDimens.HomeSectionGap),
+                        )
+                    }
+                }
+                when (shown) {
+                    HomeTab.TOOLS -> toolsTab(state, live, onTool, onCategory, bodyMotion)
+                    HomeTab.SOURCES -> sourcesTab(state, live, sparklines, missing, onSource, bodyMotion)
+                    HomeTab.RECORDS -> recordsTab(records, onRecord, bodyMotion)
+                }
             }
         }
         BottomNavBar(
@@ -256,8 +301,8 @@ private const val SPARKLINE_POINTS = 16
 private const val SPARKLINE_INTERVAL_MILLIS = 250L
 
 @Composable
-private fun TitleRow(title: String, onSearch: () -> Unit) {
-    Row(verticalAlignment = Alignment.CenterVertically) {
+private fun TitleRow(title: String, onSearch: () -> Unit, modifier: Modifier = Modifier) {
+    Row(modifier, verticalAlignment = Alignment.CenterVertically) {
         Text(
             text = title,
             style = ToolboxTheme.typography.displayTitle,
@@ -277,11 +322,15 @@ private fun LazyListScope.toolsTab(
     live: () -> HomeLive,
     onTool: (ToolId) -> Unit,
     onCategory: (Category) -> Unit,
+    tabMotion: Modifier,
 ) {
     if (state.liveTiles.isNotEmpty()) {
         item(key = "live") {
             Column(
-                modifier = Modifier.padding(top = ToolboxDimens.HomeSectionGap),
+                modifier = Modifier
+                    .then(motionItem())
+                    .then(tabMotion)
+                    .padding(top = ToolboxDimens.HomeSectionGap),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 SectionLabel(stringResource(R.string.home_live_label), live = true)
@@ -290,7 +339,14 @@ private fun LazyListScope.toolsTab(
         }
     }
     item(key = "categories") {
-        CategoryGrid(state.categories, onCategory, Modifier.padding(top = ToolboxDimens.HomeSectionGap))
+        CategoryGrid(
+            state.categories,
+            onCategory,
+            Modifier
+                .then(motionItem())
+                .then(tabMotion)
+                .padding(top = ToolboxDimens.HomeSectionGap),
+        )
     }
 }
 
@@ -376,15 +432,22 @@ private fun LazyListScope.sourcesTab(
     sparklines: Map<DataSourceId, TimeSeriesBuffer>,
     missing: String,
     onSource: (SourceKey) -> Unit,
+    tabMotion: Modifier,
 ) {
     item(key = "sources-label") {
         SectionLabel(
             stringResource(R.string.home_sources_label),
-            Modifier.padding(top = ToolboxDimens.HomeSectionGap, bottom = RowGap),
+            Modifier
+                .then(motionItem())
+                .then(tabMotion)
+                .padding(top = ToolboxDimens.HomeSectionGap, bottom = RowGap),
         )
     }
     items(state.sourceRows, key = { "source-" + it.source.name }) { row ->
-        val modifier = Modifier.padding(bottom = RowGap)
+        val modifier = Modifier
+            .then(motionItem())
+            .then(tabMotion)
+            .padding(bottom = RowGap)
         val count = row.count
         if (row.kind == HomeSourceRow.Kind.STATIC && count != null) {
             // 厂商私有这一组：本机有几个，不订阅、没有迷你曲线；点开是组的列表
@@ -425,10 +488,23 @@ private fun LazyListScope.sourcesTab(
     val sensors = state.sensors
     if (sensors.total > 0) {
         item(key = "sensors-header") {
-            SensorsHeader(sensors, Modifier.padding(top = ToolboxDimens.HomeSectionGap - RowGap, bottom = RowGap))
+            SensorsHeader(
+                sensors,
+                Modifier
+                    .then(motionItem())
+                    .then(tabMotion)
+                    .padding(top = ToolboxDimens.HomeSectionGap - RowGap, bottom = RowGap),
+            )
         }
         items(sensors.entries, key = { "sensor-" + it.key.encode() }) { entry ->
-            SensorRow(entry, onClick = { onSource(entry.key) }, modifier = Modifier.padding(bottom = RowGap))
+            SensorRow(
+                entry,
+                onClick = { onSource(entry.key) },
+                modifier = Modifier
+                    .then(motionItem())
+                    .then(tabMotion)
+                    .padding(bottom = RowGap),
+            )
         }
     }
 }
