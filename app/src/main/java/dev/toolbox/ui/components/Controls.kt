@@ -182,7 +182,7 @@ private fun StepButton(icon: ImageVector, contentDescription: String, enabled: B
     val isEnabled by rememberUpdatedState(enabled)
     val interaction = remember { MutableInteractionSource() }
     val scope = rememberCoroutineScope()
-    val bg by animateColorAsState(if (enabled) colors.ink else colors.track, ToolboxTheme.motion.controlColor(), label = "step-bg")
+    val bg by animateColorAsState(if (enabled) colors.inkFill else colors.track, ToolboxTheme.motion.controlColor(), label = "step-bg")
     // 图标和底色一起渐变，不要底色在变、图标先跳
     val fg by animateColorAsState(if (enabled) colors.onInk else colors.inkSecondary, ToolboxTheme.motion.controlColor(), label = "step-fg")
     Box(
@@ -350,7 +350,7 @@ fun ScrollingOptionGroup(
             .clip(shape)
             .background(colors.track)
             .horizontalScroll(scroll)
-            .drawBehind { drawSegmentIndicator(indicator, spans, colors.ink, shape) }
+            .drawBehind { drawSegmentIndicator(indicator, spans, colors.inkFill, shape) }
             .selectableGroup(),
     ) { measurables, constraints ->
         // 横向滚动把最大宽度放开成无限，最小宽度还是外面给的（fillMaxWidth）：它就是看得见的那一段的宽度
@@ -508,7 +508,7 @@ internal fun SegmentRow(
             .clip(shape)
             .background(colors.track)
             // 选中块画在底槽上、各格文字下面，位置在绘制阶段读
-            .drawBehind { drawSegmentIndicator(indicator, spans, colors.ink, shape) }
+            .drawBehind { drawSegmentIndicator(indicator, spans, colors.inkFill, shape) }
             .segmentDrag(
                 state = indicator,
                 spans = spans,
@@ -574,8 +574,8 @@ internal fun SegmentRow(
     }
 }
 
-@Preview(name = "控件", widthDp = 390, backgroundColor = 0xFFF2F4F7, showBackground = true)
-@Preview(name = "控件 · 窄屏大字", widthDp = 360, fontScale = 1.5f, backgroundColor = 0xFFF2F4F7, showBackground = true)
+@Preview(name = "控件", widthDp = 390, backgroundColor = 0xFFF4F2EE, showBackground = true)
+@Preview(name = "控件 · 窄屏大字", widthDp = 360, fontScale = 1.5f, backgroundColor = 0xFFF4F2EE, showBackground = true)
 @Composable
 private fun ControlsPreview() {
     ToolboxTheme(reducedMotion = true) {

@@ -488,7 +488,7 @@ internal fun Modifier.segmentDrag(
 /** 拖动起手时选中块左右各放宽多少还算按在它上面（相邻两格之间的缝和底槽内边距）。 */
 private val HitSlop = 4.dp
 
-@Preview(name = "分段切换", widthDp = 360, backgroundColor = 0xFFF2F4F7, showBackground = true)
+@Preview(name = "分段切换", widthDp = 360, backgroundColor = 0xFFF4F2EE, showBackground = true)
 @Composable
 private fun SegmentedTogglePreview() {
     ToolboxTheme(reducedMotion = true) {

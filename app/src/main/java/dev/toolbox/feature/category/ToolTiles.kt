@@ -60,7 +60,7 @@ private val ToolCardStatus.tileStatus: ToolTileStatus
         ToolCardStatus.UNSUPPORTED -> ToolTileStatus.Unsupported
     }
 
-@Preview(name = "工具卡", widthDp = 360, backgroundColor = 0xFFF2F4F7, showBackground = true)
+@Preview(name = "工具卡", widthDp = 360, backgroundColor = 0xFFF4F2EE, showBackground = true)
 @Composable
 private fun CatalogToolTilePreview() {
     val cards = listOf(

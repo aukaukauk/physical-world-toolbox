@@ -425,10 +425,10 @@ private fun StrobeSheet(
                 .padding(12.dp)
                 .fillMaxWidth()
                 .clip(ToolboxTheme.shapes.sheet)
-                .background(colors.ink)
+                .background(colors.inkFill)
                 .pointerInput(Unit) { detectTapGestures { } }
                 .semantics { paneTitle = title }
-                .scrollEdgeFade(scroll, colors.ink)
+                .scrollEdgeFade(scroll, colors.inkFill)
                 .verticalScroll(scroll)
                 .padding(22.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp),
@@ -571,7 +571,7 @@ private fun ScreenStrobe(hz: Double, onFrames: Int, onStop: () -> Unit) {
                 modifier = Modifier
                     .padding(bottom = 24.dp)
                     .clip(ToolboxTheme.shapes.pill)
-                    .background(colors.ink)
+                    .background(colors.inkFill)
                     .padding(horizontal = 16.dp, vertical = 10.dp),
             )
         }

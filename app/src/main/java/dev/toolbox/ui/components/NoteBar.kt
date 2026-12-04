@@ -67,7 +67,7 @@ fun NoteBar(
         modifier = modifier
             .fillMaxWidth()
             .clip(if (content != null) ToolboxTheme.shapes.tile else ToolboxTheme.shapes.card)
-            .background(if (caution) colors.ink else colors.card)
+            .background(if (caution) colors.inkFill else colors.card)
             .padding(horizontal = 16.dp, vertical = if (content != null) 16.dp else 14.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
@@ -142,7 +142,7 @@ private fun ScaleMarks(marks: List<ScaleMark>) {
     }
 }
 
-@Preview(name = "说明条", widthDp = 360, backgroundColor = 0xFFF2F4F7, showBackground = true)
+@Preview(name = "说明条", widthDp = 360, backgroundColor = 0xFFF4F2EE, showBackground = true)
 @Composable
 private fun NoteBarPreview() {
     ToolboxTheme(reducedMotion = true) {

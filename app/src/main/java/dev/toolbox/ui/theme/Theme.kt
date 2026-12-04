@@ -93,15 +93,15 @@ object ToolboxTheme {
 
 /** Material 3 配色映射到本主题的固定颜色。 */
 private val MaterialColors = lightColorScheme(
-    primary = DefaultColors.ink,
+    primary = DefaultColors.inkFill,
     onPrimary = DefaultColors.onInk,
-    primaryContainer = DefaultColors.ink,
+    primaryContainer = DefaultColors.inkFill,
     onPrimaryContainer = DefaultColors.onInk,
     secondary = DefaultColors.inkSecondary,
     onSecondary = DefaultColors.onInk,
     secondaryContainer = DefaultColors.track,
     onSecondaryContainer = DefaultColors.ink,
-    tertiary = DefaultColors.ink,
+    tertiary = DefaultColors.inkFill,
     onTertiary = DefaultColors.onInk,
     background = DefaultColors.background,
     onBackground = DefaultColors.ink,
@@ -114,7 +114,7 @@ private val MaterialColors = lightColorScheme(
     surfaceContainer = DefaultColors.card,
     surfaceContainerHigh = DefaultColors.card,
     surfaceContainerHighest = DefaultColors.track,
-    inverseSurface = DefaultColors.ink,
+    inverseSurface = DefaultColors.inkFill,
     inverseOnSurface = DefaultColors.onInk,
     error = DefaultColors.alert,
     onError = DefaultColors.onAlert,

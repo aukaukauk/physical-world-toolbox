@@ -28,35 +28,38 @@ ToolboxDimens.ScreenPadding / SectionGap / SectionGapCompact / HomeSectionGap / 
 
 | 名称 | 色值 | 用途 |
 | --- | --- | --- |
-| `background` | `#F2F4F7` | 页面底色 |
-| `card` | `#FFFFFF` | 白卡片、圆形按钮、次要按钮 |
-| `ink` | `#14181F` | 文字和图形；深色卡片、主按钮、选中的分段 |
-| `inkSecondary` | `#4A5464` | 次要文字（浅底上） |
-| `onInk` | `#FFFFFF` | 深底上的文字 |
-| `onInkSecondary` | `#C8D0DA` | 深底上的次要文字 |
-| `track` | `#E1E6EC` | 分段切换底槽、浅灰标签、不可用按钮底 |
-| `alert` / `onAlert` | `#CE2C31` / 白 | 只用于警示和录制中 |
+| `background` | `#F4F2EE` | 页面底色（暖白） |
+| `card` | `#FEFCF9` | 浅色卡片、圆形按钮、次要按钮 |
+| `ink` | `#2A2E47` | 文字和图形（深靛蓝，不是黑）。不拿来铺大块的底 |
+| `inkFill` | `#41517C` | 深色块的底：主按钮、选中的分段和导航项、深色卡片、说明卡、深色标签。比 ink 浅一档的灰蓝，铺成大块不发闷 |
+| `inkSecondary` | `#57596F` | 次要文字（浅底上） |
+| `onInk` | `#FFFFFF` | 深色块（inkFill）上的文字，7.8:1 |
+| `onInkSecondary` | `#DBDDEB` | 深色块上的次要文字，5.8:1 |
+| `track` | `#E5E3DD` | 分段切换底槽、浅灰标签、不可用按钮底 |
+| `alert` / `onAlert` | `#C43F3E` / 白 | 只用于警示和录制中 |
 | `meterOff` / `guide` / `scaleTrack` | ink 16% / 22% / 18% | 分类色上的未亮刻度、参考环和十字线、刻度条底轨（只画图形，不做文字） |
-| `barInactive` | `#B8C2CE` | 白卡片上未激活的柱子 |
+| `barInactive` | `#C1BDB5` | 卡片上未激活的柱子 |
 | `dimBackground` / `dimReading` / `dimHint` | 黑 / `#C9A227` / `#8A8F98` | 测光表压暗模式 |
-| `seriesX` / `seriesY` / `seriesZ` | `#C2410C` / `#1D6FD6` / `#6B7280` | v2 曲线图的 X / Y / Z 三条细线（合成值用 ink 粗线）。白底上 5.2 / 4.9 / 4.8:1 |
-| `referenceBand` | `#AEB9C6` | 参照刻度条上的「正常范围」带（只画图形，旁边有数字说明） |
-| `viewfinder` / `onViewfinder` | `#262B33` / `#8A93A0` | 相机取景框占位底色和上面的「相机画面」字（4.6:1） |
-| `trackOnInk` | `#3A424E` | 深色底上的底轨 |
+| `seriesX` / `seriesY` / `seriesZ` | `#C2410C` / `#1D6FD6` / `#6B7280` | v2 曲线图的 X / Y / Z 三条细线（合成值用 ink 粗线）。卡片上 5.1 / 4.8 / 4.7:1 |
+| `referenceBand` | `#B8B4AA` | 参照刻度条上的「正常范围」带（只画图形，旁边有数字说明） |
+| `viewfinder` / `onViewfinder` | `#35394D` / `#AEB0BE` | 相机取景框占位底色和上面的「相机画面」字（5.3:1） |
+| `trackOnInk` | `#68769B` | 深色块上的底轨 |
 
-分类色是 `CategoryColor(container, onContainerSecondary)`，`content` 固定是 ink。工具页的主读数区用所属分类的 `container`；色块上的次要文字（物理参照、副标题、刻度数字）用 `onContainerSecondary`；在深色底上（说明卡）直接用 `container` 当强调色。框架里的分类枚举通过 `ui/CategoryStyle.kt` 映射到这七个属性：用 `Category.color` 或 `DataSourceId.color` 取，不要自己写 `when`。
+**ink 和 inkFill 怎么分：** 写字、画线、画图标用 `ink`；一整块深色的底用 `inkFill`，上面的内容用 `onInk` / `onInkSecondary`。判断办法：这块颜色上面要不要放白字——要，就是 `inkFill`。
+
+分类色是 `CategoryColor(container, onContainerSecondary)`，`content` 固定是 ink。工具页的主读数区用所属分类的 `container`；色块上的次要文字（物理参照、副标题、刻度数字）用 `onContainerSecondary`；在深色块上（说明卡）直接用 `container` 当强调色（在 inkFill 上 4.6–5.3:1）。七个色在同一档明度和彩度上，只有色相不同。框架里的分类枚举通过 `ui/CategoryStyle.kt` 映射到这七个属性：用 `Category.color` 或 `DataSourceId.color` 取，不要自己写 `when`。
 
 | 分类 | container | onContainerSecondary |
 | --- | --- | --- |
-| `light` 光与色 | `#FFD23F` | `#3D3206` |
-| `sound` 声音 | `#FF8A65` | `#47190B` |
-| `motion` 运动与振动 | `#B9A7FF` | `#251A57` |
-| `size` 尺寸与角度 | `#7EE0B8` | `#0D3B28` |
-| `position` 位置与导航 | `#7CC4FF` | `#0B2F4D` |
-| `wireless` 无线信号 | `#FF9ECF` | `#4D0F30` |
-| `device` 设备本体 | `#CBD5E1` | `#1F2937` |
+| `light` 光与色 | `#E8D397` | `#3D3206` |
+| `sound` 声音 | `#EDBCAD` | `#47190B` |
+| `motion` 运动与振动 | `#C9C2ED` | `#251A57` |
+| `size` 尺寸与角度 | `#A5D6BF` | `#0D3B28` |
+| `position` 位置与导航 | `#A9CEEE` | `#0B2F4D` |
+| `wireless` 无线信号 | `#E8BACF` | `#4D0F30` |
+| `device` 设备本体 | `#C3CAD1` | `#1F2937` |
 
-所有定义的文字 / 底色组合都 ≥ 4.5:1，最低的是 `onAlert` 在 `alert` 上 5.2:1，各值写在 `Color.kt` 的注释里。原型里的组合全部达标，没有改色。
+所有定义的文字 / 底色组合都 ≥ 4.5:1（`ContrastTest` 里逐组检查），最低的是分类色在 inkFill 上当强调色（4.6:1），各值写在 `Color.kt` 的注释里。配色在 v3 整体调柔过：暖白底、深靛蓝文字、灰蓝深色块、拉到同一档的分类色，前后的色值对照在 `Color.kt` 末尾。
 
 ### 圆角
 
@@ -273,7 +276,7 @@ debug 包每次请求打一行日志：`adb logcat -s ToolboxHaptics`，内容�
 | `RecordingActionRow(state, onToggle, onOpenRecord, onDismiss, modifier, enabled, secondary)` / `RecordingStatus(state, onOpenRecord, onDismiss, modifier, gap)` | 带录制的操作行，见 `docs/recording.md`。状态条出现时展开（`expandEnter()`）、消失时收起（`collapseExit()`），录制中 → 已保存 / 出错原地换内容（`contentSwap()`，按状态的种类，计时、行数的更新不算） |
 | `ToolTopBar(title, onBack, backContentDescription, modifier, onInfo, infoContentDescription, titleStyle, titleColor)` | 返回 / 标题 / 说明卡按钮。标题最多两行；厂商传感器那种没有空格的长名字在「.」「_」「/」后面断行，两行还放不下时去掉中间一段换成「…」，读屏念完整标题 |
 | `ToolScaffold(title, onBack, backContentDescription, modifier, onInfo, infoContentDescription, bottomBar, overlay, sectionGap, titleStyle, titleColor) { … }` | 工具页骨架：顶栏固定，下面的内容可滚动，`overlay` 放浮层；滚动区从顶栏下边缘开始，内容滚上去时在那里柔和地淡出（`scrollEdgeFade`），状态栏和顶栏后面始终是底色，静止时内容离顶栏 `sectionGap`，和以前一样；`sectionGap` 默认 14，v2 页面传 `SectionGapCompact`。左右 20 留白（加 safe drawing 的左右边）只是内容的内边距，滚动区本身贴着屏幕左右边和底边，不在留白处裁切。`bottomBar`（操作行）浮在滚动内容上方：内容可以从按钮两边、中间和下面滚过，一直到屏幕底边（手势条后面）；静止时内容底部留「操作行实测高度 + `sectionGap` + 手势条」，滚到底和以前一样落在按钮上方。没有底部操作行时内容底部留手势条 + 20。操作行变高变矮（录制状态条展开）时这段留白用 `layoutChange()` 弹簧平滑过渡（只重新排版、不重组）；`bottomBar` 从 null 变成有时操作行升起来（`sheetEnter()`），变回 null 时落下去，留白同样过渡。焦点控件（输入框）滚进视野时按「顶边过渡带下面、操作行上方」算，不会停在淡出的过渡带里或按钮后面；软键盘弹出时操作行和滚动区一起让到键盘上方。分类页也用它（`titleStyle = sectionLabel`、`titleColor = inkSecondary`） |
-| `InfoSheet(visible, onDismiss, accentColor, title, closeContentDescription, rows, modifier)` | 说明卡；`rows` 是 `InfoSheetRow(label, text)` 列表，小标题由页面传：测量类用 `ui_info_measures / range / error / failure`（能测什么 / 范围 / 误差 / 何时失灵），发出类（闪光、色光、频闪）用 `ui_info_does / range / caution / failure`（能做什么 / 范围 / 注意 / 何时失灵），行数不限。项目名一栏按最长的项目名定宽，不折行；窄屏大字下这一栏要超过三成宽度时，改成项目名在上、内容在下。内容长到要在卡片里滚动时，滚上去的部分在卡片上沿淡进 ink 底 |
+| `InfoSheet(visible, onDismiss, accentColor, title, closeContentDescription, rows, modifier)` | 说明卡；`rows` 是 `InfoSheetRow(label, text)` 列表，小标题由页面传：测量类用 `ui_info_measures / range / error / failure`（能测什么 / 范围 / 误差 / 何时失灵），发出类（闪光、色光、频闪）用 `ui_info_does / range / caution / failure`（能做什么 / 范围 / 注意 / 何时失灵），行数不限。项目名一栏按最长的项目名定宽，不折行；窄屏大字下这一栏要超过三成宽度时，改成项目名在上、内容在下。内容长到要在卡片里滚动时，滚上去的部分在卡片上沿淡进 inkFill 底 |
 | `Modifier.scrollEdgeFade(state, color)` | 滚动区顶边的柔和过渡，`state` 是 `ScrollState` 或 `LazyListState`，`color` 是滚动区后面的底色。见下面「滚动区顶边」 |
 | `SectionLabel(text, modifier, live)` | 13 sp 小节标签，`live` 时前面有闪烁红点 |
 | `SectionTitle(text, modifier, tag)` | 15 sp 分栏标题 + 浅灰小标签，标签太长时换到下一行 |

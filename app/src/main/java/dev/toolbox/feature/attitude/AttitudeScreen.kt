@@ -189,7 +189,7 @@ private fun Horizon(horizon: () -> Attitude?, status: String?, description: Stri
             .fillMaxWidth()
             .height(300.dp)
             .clip(ToolboxTheme.shapes.viewfinder)
-            .background(colors.ink),
+            .background(colors.inkFill),
     ) {
         Canvas(
             Modifier

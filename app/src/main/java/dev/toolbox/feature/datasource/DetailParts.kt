@@ -116,7 +116,7 @@ internal fun StatusPanel(title: String, text: String, modifier: Modifier = Modif
 }
 
 /**
- * 深色说明卡（DataVendor 稿）：ink 底、圆角 28，上面 15 / 800 白色标题，下面 13 sp 次要白字。
+ * 深色说明卡（DataVendor 稿）：inkFill 底、圆角 28，上面 15 / 800 白色标题，下面 13 sp 次要白字。
  * 厂商私有和不认识的类型用它代替「参照」。
  */
 @Composable
@@ -125,7 +125,7 @@ internal fun RawNoteCard(title: String, body: String, modifier: Modifier = Modif
         modifier = modifier
             .fillMaxWidth()
             .clip(ToolboxTheme.shapes.tile)
-            .background(ToolboxTheme.colors.ink)
+            .background(ToolboxTheme.colors.inkFill)
             .padding(horizontal = 18.dp, vertical = 16.dp)
             .semantics(mergeDescendants = true) { },
         verticalArrangement = Arrangement.spacedBy(6.dp),
@@ -291,7 +291,7 @@ private fun ExportNotice(state: SourceExportState, onDismiss: () -> Unit) {
         modifier = Modifier
             .fillMaxWidth()
             .clip(ToolboxTheme.shapes.card)
-            .background(if (failed) colors.alert else colors.ink)
+            .background(if (failed) colors.alert else colors.inkFill)
             .pressable(onClickLabel = stringResource(R.string.datasource_export_dismiss), onClick = onDismiss)
             .padding(horizontal = 16.dp, vertical = 12.dp)
             .semantics { liveRegion = LiveRegionMode.Polite },
@@ -396,7 +396,7 @@ private fun ValueCellTile(cell: ValueCell, line: ChartLine?, onSelect: (Int) -> 
         modifier = interaction
             .fillMaxHeight()
             .clip(ToolboxTheme.shapes.card)
-            .background(if (cell.selected) colors.ink else colors.card)
+            .background(if (cell.selected) colors.inkFill else colors.card)
             .heightIn(min = ToolboxDimens.MinTouchTarget)
             .padding(horizontal = 14.dp, vertical = 10.dp),
         verticalArrangement = Arrangement.spacedBy(4.dp),

@@ -182,7 +182,7 @@ private fun LevelStage(state: LevelUiState, bubble: () -> LevelBubble) {
     val colors = ToolboxTheme.colors
     val motion = ToolboxTheme.motion
     val level = state.isLevel
-    val stageBg = if (level) colors.ink else category.container
+    val stageBg = if (level) colors.inkFill else category.container
     val markTarget = if (level) category.container else colors.ink
     val mark by animateColorAsState(markTarget, motion.stateChange(), label = "level-mark")
     val ringScale by animateFloatAsState(if (level) 1.18f else 1f, motion.stateEmphasis(), label = "level-ring")
@@ -221,8 +221,9 @@ private fun LevelStage(state: LevelUiState, bubble: () -> LevelBubble) {
         }
         StatusChip(
             text = status,
-            containerColor = markTarget,
-            contentColor = stageBg,
+            // 标签和仪表区反色：没调平是深色块配分类色的字，调平后是分类色底配深字
+            containerColor = if (level) category.container else colors.inkFill,
+            contentColor = if (level) colors.ink else category.container,
             modifier = Modifier
                 .align(Alignment.TopStart)
                 .padding(18.dp),

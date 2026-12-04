@@ -286,8 +286,8 @@ internal fun previewItem(
     rowsText = "6,650",
 )
 
-@Preview(name = "记录行", widthDp = 360, backgroundColor = 0xFFF2F4F7, showBackground = true)
-@Preview(name = "记录行 · 窄屏大字", widthDp = 360, fontScale = 1.5f, backgroundColor = 0xFFF2F4F7, showBackground = true)
+@Preview(name = "记录行", widthDp = 360, backgroundColor = 0xFFF4F2EE, showBackground = true)
+@Preview(name = "记录行 · 窄屏大字", widthDp = 360, fontScale = 1.5f, backgroundColor = 0xFFF4F2EE, showBackground = true)
 @Composable
 private fun RecordRowsPreview() {
     ToolboxTheme(reducedMotion = true) {
@@ -308,8 +308,8 @@ private fun RecordRowsPreview() {
     }
 }
 
-@Preview(name = "记录行 · 数据源", widthDp = 360, backgroundColor = 0xFFF2F4F7, showBackground = true)
-@Preview(name = "记录行 · 数据源 · 大字", widthDp = 360, fontScale = 1.5f, backgroundColor = 0xFFF2F4F7, showBackground = true)
+@Preview(name = "记录行 · 数据源", widthDp = 360, backgroundColor = 0xFFF4F2EE, showBackground = true)
+@Preview(name = "记录行 · 数据源 · 大字", widthDp = 360, fontScale = 1.5f, backgroundColor = 0xFFF4F2EE, showBackground = true)
 @Composable
 private fun SourceRecordRowsPreview() {
     ToolboxTheme(reducedMotion = true) {

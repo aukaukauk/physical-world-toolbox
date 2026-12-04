@@ -345,8 +345,8 @@ fun EmptyState(
     }
 }
 
-@Preview(name = "列表行", widthDp = 390, backgroundColor = 0xFFF2F4F7, showBackground = true)
-@Preview(name = "列表行 · 窄屏大字", widthDp = 360, fontScale = 1.5f, backgroundColor = 0xFFF2F4F7, showBackground = true)
+@Preview(name = "列表行", widthDp = 390, backgroundColor = 0xFFF4F2EE, showBackground = true)
+@Preview(name = "列表行 · 窄屏大字", widthDp = 360, fontScale = 1.5f, backgroundColor = 0xFFF4F2EE, showBackground = true)
 @Composable
 private fun ListRowsPreview() {
     ToolboxTheme(reducedMotion = true) {

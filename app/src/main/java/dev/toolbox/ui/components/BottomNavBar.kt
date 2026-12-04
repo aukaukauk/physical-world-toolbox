@@ -100,7 +100,7 @@ fun BottomNavBar(
             .background(colors.card)
             .padding(6.dp)
             // 选中的深色胶囊在各项下面滑动（和分段切换同一套，只滑不拖），位置在绘制阶段读
-            .drawBehind { drawSegmentIndicator(indicator, spans, colors.ink, shape) }
+            .drawBehind { drawSegmentIndicator(indicator, spans, colors.inkFill, shape) }
             .semantics { this.paneTitle = paneTitle }
             .selectableGroup(),
         horizontalArrangement = Arrangement.spacedBy(4.dp),
@@ -235,8 +235,8 @@ private fun IconLabel(gap: Dp, content: @Composable () -> Unit) {
     Layout(content = content, measurePolicy = policy)
 }
 
-@Preview(name = "底部导航栏", widthDp = 390, heightDp = 200, backgroundColor = 0xFFF2F4F7, showBackground = true)
-@Preview(name = "底部导航栏 · 窄屏大字", widthDp = 360, heightDp = 260, fontScale = 1.6f, backgroundColor = 0xFFF2F4F7, showBackground = true)
+@Preview(name = "底部导航栏", widthDp = 390, heightDp = 200, backgroundColor = 0xFFF4F2EE, showBackground = true)
+@Preview(name = "底部导航栏 · 窄屏大字", widthDp = 360, heightDp = 260, fontScale = 1.6f, backgroundColor = 0xFFF4F2EE, showBackground = true)
 @Composable
 private fun BottomNavBarPreview() {
     ToolboxTheme(reducedMotion = true) {

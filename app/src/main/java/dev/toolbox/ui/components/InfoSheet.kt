@@ -70,7 +70,7 @@ data class InfoSheetRow(val label: String, val text: String)
  * - 测量类：能测什么 / 范围 / 误差 / 何时失灵；
  * - 发出类（v2 稿的颜色发生器、频闪仪）：能做什么 / 范围 / 注意 / 何时失灵。
  * 这六个小标题在 `strings_ui.xml` 里有现成的（`ui_info_*`），新页面直接用；行数也不限于四行。
- * 项目名和关闭按钮用所属分类色 [accentColor]（七个分类色在深底上对比度都 ≥ 7.6:1）。
+ * 项目名和关闭按钮用所属分类色 [accentColor]（七个分类色在 inkFill 底上对比度都 ≥ 4.5:1）。
  *
  * 要放在铺满整屏的容器里（[ToolScaffold] 的 overlay 参数就是这样的位置），它自己处理系统栏避让。
  * 打开时：点卡片外面、按返回键、点关闭按钮、把卡片往下拖都会调用 [onDismiss]；卡片后面的页面不响应点击。
@@ -138,7 +138,7 @@ private fun InfoSheetCard(
             // 只在绘制阶段读拖动距离：拖的时候不重组
             .graphicsLayer { translationY = drag.offset }
             .clip(ToolboxTheme.shapes.sheet)
-            .background(colors.ink)
+            .background(colors.inkFill)
             // 吃掉卡片上的点击，免得落到后面的透明层把卡片关掉
             .pointerInput(Unit) { detectTapGestures { } }
             // 内容能滚时由滚动把拖动转给 drag（滚到顶以后）；内容不用滚时由这里直接拖
@@ -150,7 +150,7 @@ private fun InfoSheetCard(
             )
             .semantics { paneTitle = title }
             // 内容长到要滚时（大字体），滚上去的内容在卡片上沿渐渐淡进深色底，不是被上沿一刀切；不滚时不画
-            .scrollEdgeFade(scroll, colors.ink)
+            .scrollEdgeFade(scroll, colors.inkFill)
             .verticalScroll(scroll)
             .padding(22.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp),
@@ -283,8 +283,8 @@ private const val DismissFraction = 0.25f
 /** 往下甩的速度超过这个就关掉，不管拖了多远。 */
 private val DismissVelocity = 900.dp
 
-@Preview(name = "说明卡", widthDp = 390, heightDp = 600, backgroundColor = 0xFFF2F4F7, showBackground = true)
-@Preview(name = "说明卡 · 窄屏大字", widthDp = 360, heightDp = 800, fontScale = 1.5f, backgroundColor = 0xFFF2F4F7, showBackground = true)
+@Preview(name = "说明卡", widthDp = 390, heightDp = 600, backgroundColor = 0xFFF4F2EE, showBackground = true)
+@Preview(name = "说明卡 · 窄屏大字", widthDp = 360, heightDp = 800, fontScale = 1.5f, backgroundColor = 0xFFF4F2EE, showBackground = true)
 @Composable
 private fun InfoSheetPreview() {
     ToolboxTheme(reducedMotion = true) {

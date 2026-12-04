@@ -224,7 +224,7 @@ private fun CalibrationCard(onDismiss: () -> Unit, state: CalibrationSheetState,
             // 只在绘制阶段读拖动距离：拖的时候不重组
             .graphicsLayer { translationY = drag.offset }
             .clip(ToolboxTheme.shapes.sheet)
-            .background(colors.ink)
+            .background(colors.inkFill)
             // 吃掉卡片上的点击（免得落到后面的透明层把卡片关掉）；点空白处收起键盘
             .pointerInput(Unit) { detectTapGestures { focus.clearFocus() } }
             .nestedScroll(drag)
@@ -235,7 +235,7 @@ private fun CalibrationCard(onDismiss: () -> Unit, state: CalibrationSheetState,
             )
             .semantics { paneTitle = title }
             // 和说明卡一样：大字体下内容要滚时，滚上去的部分在卡片上沿淡进深色底
-            .scrollEdgeFade(scroll, colors.ink)
+            .scrollEdgeFade(scroll, colors.inkFill)
             .verticalScroll(scroll)
             .animateContentSize(motion.control())
             .padding(22.dp),
@@ -768,16 +768,16 @@ private fun SheetPreview(state: CalibrationSheetState) {
     }
 }
 
-@Preview(name = "校准卡", widthDp = 390, heightDp = 900, backgroundColor = 0xFFF2F4F7, showBackground = true)
+@Preview(name = "校准卡", widthDp = 390, heightDp = 900, backgroundColor = 0xFFF4F2EE, showBackground = true)
 @Composable
 private fun CalibrationSheetPreview() = SheetPreview(previewState)
 
-@Preview(name = "校准卡 · 测量中", widthDp = 390, heightDp = 900, backgroundColor = 0xFFF2F4F7, showBackground = true)
+@Preview(name = "校准卡 · 测量中", widthDp = 390, heightDp = 900, backgroundColor = 0xFFF4F2EE, showBackground = true)
 @Composable
 private fun CalibrationMeasuringPreview() =
     SheetPreview(previewState.copy(compare = CompareStep.Measuring(1, 0.42f, 3)))
 
-@Preview(name = "校准卡 · 输入参照 · 窄屏大字", widthDp = 360, heightDp = 900, fontScale = 1.3f, backgroundColor = 0xFFF2F4F7, showBackground = true)
+@Preview(name = "校准卡 · 输入参照 · 窄屏大字", widthDp = 360, heightDp = 900, fontScale = 1.3f, backgroundColor = 0xFFF4F2EE, showBackground = true)
 @Composable
 private fun CalibrationEntryPreview() = SheetPreview(
     previewState.copy(

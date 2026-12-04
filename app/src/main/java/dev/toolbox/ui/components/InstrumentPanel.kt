@@ -129,7 +129,7 @@ internal object ReadingUnits {
     fun attachesToNumber(unit: String): Boolean = unit.trim() in ATTACHED
 }
 
-@Preview(name = "主读数区", widthDp = 360, backgroundColor = 0xFFF2F4F7, showBackground = true)
+@Preview(name = "主读数区", widthDp = 360, backgroundColor = 0xFFF4F2EE, showBackground = true)
 @Composable
 private fun InstrumentPanelPreview() {
     ToolboxTheme(reducedMotion = true) {

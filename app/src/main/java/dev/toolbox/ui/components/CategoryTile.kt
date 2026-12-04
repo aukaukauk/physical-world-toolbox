@@ -127,8 +127,8 @@ fun CategoryBanner(
     }
 }
 
-@Preview(name = "分类色块 v2", widthDp = 390, backgroundColor = 0xFFF2F4F7, showBackground = true)
-@Preview(name = "分类色块 v2 · 窄屏大字", widthDp = 360, fontScale = 1.5f, backgroundColor = 0xFFF2F4F7, showBackground = true)
+@Preview(name = "分类色块 v2", widthDp = 390, backgroundColor = 0xFFF4F2EE, showBackground = true)
+@Preview(name = "分类色块 v2 · 窄屏大字", widthDp = 360, fontScale = 1.5f, backgroundColor = 0xFFF4F2EE, showBackground = true)
 @Composable
 private fun CategoryTileV2Preview() {
     ToolboxTheme(reducedMotion = true) {

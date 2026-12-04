@@ -339,10 +339,10 @@ private fun FrequencySheet(currentHz: Double, onEnter: (Double) -> Unit, onCance
                 .padding(12.dp)
                 .fillMaxWidth()
                 .clip(ToolboxTheme.shapes.sheet)
-                .background(colors.ink)
+                .background(colors.inkFill)
                 .pointerInput(Unit) { detectTapGestures { } }
                 .semantics { paneTitle = title }
-                .scrollEdgeFade(scroll, colors.ink)
+                .scrollEdgeFade(scroll, colors.inkFill)
                 .verticalScroll(scroll)
                 .padding(22.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp),

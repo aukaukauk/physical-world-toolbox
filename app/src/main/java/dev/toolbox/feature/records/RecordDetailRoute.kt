@@ -856,7 +856,7 @@ private fun DeleteConfirmCard(onDelete: () -> Unit, onCancel: () -> Unit, modifi
         modifier = modifier
             .fillMaxWidth()
             .clip(ToolboxTheme.shapes.tile)
-            .background(colors.ink)
+            .background(colors.inkFill)
             .padding(18.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
@@ -912,7 +912,7 @@ private fun MessageStrip(message: DetailMessage, modifier: Modifier = Modifier) 
         color = if (failed) colors.onAlert else colors.onInk,
         modifier = modifier
             .clip(ToolboxTheme.shapes.pill)
-            .background(if (failed) colors.alert else colors.ink)
+            .background(if (failed) colors.alert else colors.inkFill)
             .padding(horizontal = 16.dp, vertical = 10.dp)
             .semantics { liveRegion = LiveRegionMode.Polite },
     )

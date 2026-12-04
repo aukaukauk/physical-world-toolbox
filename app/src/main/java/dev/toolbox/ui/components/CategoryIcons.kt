@@ -114,7 +114,7 @@ object CategoryIcons {
     val all: List<ImageVector> get() = listOf(Light, Sound, Motion, Size, Position, Wireless, Device)
 }
 
-@Preview(name = "分类图标", backgroundColor = 0xFFF2F4F7, showBackground = true, widthDp = 360)
+@Preview(name = "分类图标", backgroundColor = 0xFFF4F2EE, showBackground = true, widthDp = 360)
 @Composable
 private fun CategoryIconsPreview() {
     ToolboxTheme(reducedMotion = true) {

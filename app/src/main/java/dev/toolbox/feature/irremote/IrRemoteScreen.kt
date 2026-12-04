@@ -376,8 +376,8 @@ private fun RemoteKey(cell: KeyCell, enabled: Boolean, flashing: Boolean, action
     val bg by animateColorAsState(
         targetValue = when {
             !enabled -> colors.ink.copy(alpha = 0.05f)
-            flashing -> if (strong) colors.card else colors.ink
-            strong -> colors.ink
+            flashing -> if (strong) colors.card else colors.inkFill
+            strong -> colors.inkFill
             else -> colors.ink.copy(alpha = 0.1f)
         },
         animationSpec = ToolboxTheme.motion.controlColor(),

@@ -28,18 +28,23 @@ class ContrastTest {
         DefaultCategoryColors.all.forEachIndexed { i, c ->
             assertText("分类 $i ink", ink, c.container)
             assertText("分类 $i 次要文字", c.onContainerSecondary, c.container)
-            // 深色卡片上的强调色（说明卡项目名、分类页实时读数）
-            assertText("分类 $i 在 ink 上", c.container, ink)
+            // 深色块上的强调色（说明卡项目名、分类页实时读数）
+            assertText("分类 $i 在 inkFill 上", c.container, DefaultColors.inkFill)
         }
     }
 
     @Test
     fun `neutral text pairs`() {
         val c = DefaultColors
+        assertText("ink / card", c.ink, c.card)
+        assertText("ink / background", c.ink, c.background)
+        assertText("ink / track", c.ink, c.track)
         assertText("inkSecondary / card", c.inkSecondary, c.card)
         assertText("inkSecondary / background", c.inkSecondary, c.background)
         assertText("inkSecondary / track", c.inkSecondary, c.track)
-        assertText("onInkSecondary / ink", c.onInkSecondary, c.ink)
+        // 深色块：上面的两种文字
+        assertText("onInk / inkFill", c.onInk, c.inkFill)
+        assertText("onInkSecondary / inkFill", c.onInkSecondary, c.inkFill)
         assertText("onAlert / alert", c.onAlert, c.alert)
         assertText("onViewfinder / viewfinder", c.onViewfinder, c.viewfinder)
         assertText("dimReading / dimBackground", c.dimReading, c.dimBackground)

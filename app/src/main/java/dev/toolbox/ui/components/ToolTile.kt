@@ -49,7 +49,7 @@ enum class ToolTileStatus {
  *
  * - **普通**：白底，说明是次要文字色；说明前面可以带一个小号硬件要求标签 [requirement]（「需 ARCore」）。
  * - **实时读数**（[liveValue] 不为 null）：深色底、白色工具名，第二行是「318 lx · 实时」，用 [accentColor]
- *   （所属分类色，在 ink 上 ≥ 7.7:1）、13 / 700 等宽数字。v2 稿里每个分类只有已经实现的那一个工具是这样。
+ *   （所属分类色，在 inkFill 上 ≥ 4.5:1）、13 / 700 等宽数字。v2 稿里每个分类只有已经实现的那一个工具是这样。
  * - **待做 / 本机不支持**（[status]）：v2 稿没有画，按同一套语言补的：浅灰（track）底、工具名和说明都用
  *   深色 / 次要文字色（不再整体半透明，v0.0.1 那种做法在半透明的白卡上次要文字只有约 2.6:1），
  *   工具名后面跟一个白底小标签写明状态，整张卡不可点。
@@ -87,7 +87,7 @@ fun ToolTile(
     val available = status == ToolTileStatus.Available
     val dark = available && liveValue != null
     val container = when {
-        dark -> colors.ink
+        dark -> colors.inkFill
         available -> colors.card
         else -> colors.track
     }
@@ -247,8 +247,8 @@ private fun EqualHeightRow(spacing: Dp, columns: Int, content: @Composable () ->
 
 private enum class GridSlot { Measure, Place }
 
-@Preview(name = "工具卡 v2", widthDp = 390, backgroundColor = 0xFFF2F4F7, showBackground = true)
-@Preview(name = "工具卡 v2 · 窄屏大字", widthDp = 360, fontScale = 1.5f, backgroundColor = 0xFFF2F4F7, showBackground = true)
+@Preview(name = "工具卡 v2", widthDp = 390, backgroundColor = 0xFFF4F2EE, showBackground = true)
+@Preview(name = "工具卡 v2 · 窄屏大字", widthDp = 360, fontScale = 1.5f, backgroundColor = 0xFFF4F2EE, showBackground = true)
 @Composable
 private fun ToolTilePreview() {
     ToolboxTheme(reducedMotion = true) {

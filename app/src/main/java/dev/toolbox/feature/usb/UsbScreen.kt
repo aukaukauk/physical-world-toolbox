@@ -632,7 +632,7 @@ private fun TerminalScreen(lines: List<TerminalLine>, open: Boolean) {
             .fillMaxWidth()
             .height(210.dp)
             .clip(RoundedCornerShape(18.dp))
-            .background(colors.ink)
+            .background(colors.inkFill)
             .padding(horizontal = 14.dp, vertical = 12.dp),
     ) {
         if (lines.isEmpty()) {
@@ -742,7 +742,7 @@ private fun SendButton(enabled: Boolean, onClick: () -> Unit) {
             color = if (enabled) colors.onInk else colors.inkSecondary,
             modifier = Modifier
                 .clip(ToolboxTheme.shapes.pill)
-                .background(if (enabled) colors.ink else colors.track)
+                .background(if (enabled) colors.inkFill else colors.track)
                 .heightIn(min = 44.dp)
                 .padding(horizontal = 16.dp, vertical = 12.dp),
         )
@@ -812,7 +812,7 @@ private fun ChoiceChip(text: String, selected: Boolean, onClick: () -> Unit) {
             color = if (selected) colors.onInk else colors.ink,
             modifier = Modifier
                 .clip(ToolboxTheme.shapes.pill)
-                .background(if (selected) colors.ink else colors.track)
+                .background(if (selected) colors.inkFill else colors.track)
                 .heightIn(min = 38.dp)
                 .padding(horizontal = 12.dp, vertical = 10.dp),
         )

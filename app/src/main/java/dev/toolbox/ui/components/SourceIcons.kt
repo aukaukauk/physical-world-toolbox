@@ -253,7 +253,7 @@ object SourceIcons {
         )
 }
 
-@Preview(name = "数据源图标", backgroundColor = 0xFFF2F4F7, showBackground = true, widthDp = 360)
+@Preview(name = "数据源图标", backgroundColor = 0xFFF4F2EE, showBackground = true, widthDp = 360)
 @Composable
 private fun SourceIconsPreview() {
     ToolboxTheme(reducedMotion = true) {

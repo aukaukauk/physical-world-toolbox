@@ -82,7 +82,7 @@ fun PermissionPrompt(
     PermissionPrompt(gate.state, rationale, onAction = gate::performNextAction, modifier = modifier, containerColor = containerColor)
 }
 
-@Preview(name = "权限提示", widthDp = 360, backgroundColor = 0xFFF2F4F7, showBackground = true)
+@Preview(name = "权限提示", widthDp = 360, backgroundColor = 0xFFF4F2EE, showBackground = true)
 @Composable
 private fun PermissionPromptPreview() {
     ToolboxTheme(reducedMotion = true) {

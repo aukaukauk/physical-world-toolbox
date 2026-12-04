@@ -85,7 +85,7 @@ fun LiveDot(modifier: Modifier = Modifier, color: Color = ToolboxTheme.colors.al
     }
 }
 
-@Preview(name = "小节标签", backgroundColor = 0xFFF2F4F7, showBackground = true)
+@Preview(name = "小节标签", backgroundColor = 0xFFF4F2EE, showBackground = true)
 @Composable
 private fun SectionLabelPreview() {
     ToolboxTheme(reducedMotion = true) {

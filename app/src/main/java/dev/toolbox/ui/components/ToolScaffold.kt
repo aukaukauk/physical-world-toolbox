@@ -484,7 +484,7 @@ private class VisibleViewport(
         parent.calculateScrollDistance(offset - topPx, size, (containerSize - topPx - space.obscuredPx).coerceAtLeast(0f))
 }
 
-@Preview(name = "顶栏 · 长标题", widthDp = 360, fontScale = 1.5f, backgroundColor = 0xFFF2F4F7, showBackground = true)
+@Preview(name = "顶栏 · 长标题", widthDp = 360, fontScale = 1.5f, backgroundColor = 0xFFF4F2EE, showBackground = true)
 @Composable
 private fun ToolTopBarLongTitlePreview() {
     ToolboxTheme(reducedMotion = true) {

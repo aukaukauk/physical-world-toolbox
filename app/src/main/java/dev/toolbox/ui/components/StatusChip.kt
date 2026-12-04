@@ -38,7 +38,7 @@ fun StatusChip(
 ) {
     val colors = ToolboxTheme.colors
     when (tone) {
-        ChipTone.Ink -> StatusChip(text, colors.ink, colors.onInk, modifier)
+        ChipTone.Ink -> StatusChip(text, colors.inkFill, colors.onInk, modifier)
         ChipTone.Alert -> StatusChip(text, colors.alert, colors.onAlert, modifier)
         ChipTone.Track -> {
             Text(
@@ -79,7 +79,7 @@ fun StatusChip(
     )
 }
 
-@Preview(name = "状态标签", backgroundColor = 0xFFF19376, showBackground = true)
+@Preview(name = "状态标签", backgroundColor = 0xFFEDBCAD, showBackground = true)
 @Composable
 private fun StatusChipPreview() {
     ToolboxTheme(reducedMotion = true) {

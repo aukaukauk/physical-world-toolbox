@@ -227,7 +227,7 @@ fun PillRow(
     }
 }
 
-@Preview(name = "标签和药丸", widthDp = 360, backgroundColor = 0xFFF2F4F7, showBackground = true)
+@Preview(name = "标签和药丸", widthDp = 360, backgroundColor = 0xFFF4F2EE, showBackground = true)
 @Composable
 private fun PillsPreview() {
     ToolboxTheme(reducedMotion = true) {

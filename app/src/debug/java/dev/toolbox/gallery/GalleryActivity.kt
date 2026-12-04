@@ -180,9 +180,10 @@ private fun GalleryScreen(
         Section("颜色") {
             ColorSwatch("background", colors.background, colors.ink)
             ColorSwatch("card", colors.card, colors.ink)
-            ColorSwatch("ink", colors.ink, colors.onInk)
+            ColorSwatch("ink（文字和图形）", colors.card, colors.ink)
+            ColorSwatch("inkFill（深色块的底）", colors.inkFill, colors.onInk)
             ColorSwatch("inkSecondary（白上）", colors.card, colors.inkSecondary, showText = colors.inkSecondary)
-            ColorSwatch("onInkSecondary（深上）", colors.ink, colors.onInkSecondary, showText = colors.onInkSecondary)
+            ColorSwatch("onInkSecondary（深上）", colors.inkFill, colors.onInkSecondary, showText = colors.onInkSecondary)
             ColorSwatch("track", colors.track, colors.ink)
             ColorSwatch("alert", colors.alert, colors.onAlert)
             ColorSwatch("viewfinder / onViewfinder", colors.viewfinder, colors.onViewfinder)
@@ -371,10 +372,15 @@ private fun GalleryScreen(
                 Text("≈ 直射日光", style = type.bodyStrong, color = cats.light.onContainerSecondary)
             }
             var flat by remember { mutableStateOf(false) }
-            val stageColor = if (flat) colors.ink else cats.size.container
+            val stageColor = if (flat) colors.inkFill else cats.size.container
             val mark = if (flat) cats.size.container else colors.ink
             InstrumentStage(stageColor, Modifier.pressable { flat = !flat }) {
-                StatusChip(if (flat) "已水平" else "未水平", mark, stageColor, Modifier.align(Alignment.TopStart).padding(18.dp))
+                StatusChip(
+                    text = if (flat) "已水平" else "未水平",
+                    containerColor = if (flat) cats.size.container else colors.inkFill,
+                    contentColor = if (flat) colors.ink else cats.size.container,
+                    modifier = Modifier.align(Alignment.TopStart).padding(18.dp),
+                )
                 val ring by animateDpAsState(if (flat) 84.dp * 1.18f else 84.dp, ToolboxTheme.motion.stateEmphasis(), label = "ring")
                 Box(Modifier.size(ring).clip(CircleShape).background(mark.copy(alpha = 0.22f)))
                 Text("点一下切换反色", style = type.label, color = mark, modifier = Modifier.align(Alignment.BottomCenter).padding(18.dp))
@@ -588,7 +594,7 @@ private fun CategorySwatch(name: String, c: CategoryColor) {
             Modifier
                 .padding(top = 6.dp)
                 .clip(ToolboxTheme.shapes.pill)
-                .background(ToolboxTheme.colors.ink)
+                .background(ToolboxTheme.colors.inkFill)
                 .padding(horizontal = 12.dp, vertical = 6.dp),
         ) {
             Text("深底强调：能测什么", style = ToolboxTheme.typography.chip, color = c.container)
@@ -620,7 +626,7 @@ private fun androidx.compose.foundation.layout.RowScope.ShapeSample(name: String
                 .fillMaxWidth()
                 .height(64.dp)
                 .clip(shape)
-                .background(ToolboxTheme.colors.ink),
+                .background(ToolboxTheme.colors.inkFill),
         )
         Text(name, style = ToolboxTheme.typography.label, color = ToolboxTheme.colors.inkSecondary)
     }

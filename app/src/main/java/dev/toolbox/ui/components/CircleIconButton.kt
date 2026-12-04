@@ -83,7 +83,7 @@ fun SearchButton(onClick: () -> Unit, contentDescription: String, modifier: Modi
     CircleIconButton(ToolboxIcons.Search, onClick, contentDescription, modifier)
 }
 
-@Preview(name = "圆形图标按钮", backgroundColor = 0xFFF2F4F7, showBackground = true)
+@Preview(name = "圆形图标按钮", backgroundColor = 0xFFF4F2EE, showBackground = true)
 @Composable
 private fun CircleIconButtonPreview() {
     ToolboxTheme(reducedMotion = true) {

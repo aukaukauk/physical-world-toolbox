@@ -69,7 +69,7 @@ fun ReadingCard(
 ) {
     val colors = ToolboxTheme.colors
     val typography = ToolboxTheme.typography
-    val container = if (dark) colors.ink else colors.card
+    val container = if (dark) colors.inkFill else colors.card
     val primary = if (dark) colors.onInk else colors.ink
     val secondary = if (dark) colors.onInkSecondary else colors.inkSecondary
     val valueStyle: TextStyle = when (size) {
@@ -165,7 +165,7 @@ private fun MeasureOnly(content: @Composable () -> Unit) {
     )
 }
 
-@Preview(name = "读数卡", widthDp = 360, backgroundColor = 0xFFF2F4F7, showBackground = true)
+@Preview(name = "读数卡", widthDp = 360, backgroundColor = 0xFFF4F2EE, showBackground = true)
 @Composable
 private fun ReadingCardPreview() {
     ToolboxTheme(reducedMotion = true) {

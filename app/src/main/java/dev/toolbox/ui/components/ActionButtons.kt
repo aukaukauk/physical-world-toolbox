@@ -82,7 +82,7 @@ fun PrimaryActionButton(
         targetValue = when {
             !enabled -> colors.track
             active -> activeContainerColor
-            else -> colors.ink
+            else -> colors.inkFill
         },
         animationSpec = motion.controlColor(),
         label = "primary-bg",
@@ -228,7 +228,7 @@ fun ToolActionRow(
     }
 }
 
-@Preview(name = "操作按钮", widthDp = 360, backgroundColor = 0xFFF2F4F7, showBackground = true)
+@Preview(name = "操作按钮", widthDp = 360, backgroundColor = 0xFFF4F2EE, showBackground = true)
 @Composable
 private fun ActionButtonsPreview() {
     ToolboxTheme(reducedMotion = true) {

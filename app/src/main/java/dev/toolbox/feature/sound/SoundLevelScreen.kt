@@ -376,7 +376,7 @@ private fun CalibrationChip(text: String, onClick: (() -> Unit)?) {
         Row(
             modifier = Modifier
                 .clip(ToolboxTheme.shapes.pill)
-                .background(colors.ink)
+                .background(colors.inkFill)
                 .padding(start = 12.dp, end = 8.dp, top = 6.dp, bottom = 6.dp),
             horizontalArrangement = Arrangement.spacedBy(4.dp),
             verticalAlignment = Alignment.CenterVertically,

@@ -218,7 +218,7 @@ private fun StatusStrip(state: RecorderState, onOpenRecord: (String) -> Unit, on
                     RecordFormat.rows(state.rows),
                 ),
                 detail = savedDetail(state),
-                container = ToolboxTheme.colors.ink,
+                container = ToolboxTheme.colors.inkFill,
                 content = ToolboxTheme.colors.onInk,
                 secondaryContent = ToolboxTheme.colors.onInkSecondary,
                 recordId = state.recordId,
@@ -353,8 +353,8 @@ private fun NoticeStrip(
     }
 }
 
-@Preview(name = "录制操作行", widthDp = 360, backgroundColor = 0xFFF2F4F7, showBackground = true)
-@Preview(name = "录制操作行 · 窄屏大字", widthDp = 360, fontScale = 1.5f, backgroundColor = 0xFFF2F4F7, showBackground = true)
+@Preview(name = "录制操作行", widthDp = 360, backgroundColor = 0xFFF4F2EE, showBackground = true)
+@Preview(name = "录制操作行 · 窄屏大字", widthDp = 360, fontScale = 1.5f, backgroundColor = 0xFFF4F2EE, showBackground = true)
 @Composable
 private fun RecordingControlsPreview() {
     ToolboxTheme(reducedMotion = true) {

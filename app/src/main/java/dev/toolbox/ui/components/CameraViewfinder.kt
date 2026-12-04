@@ -137,7 +137,7 @@ fun CameraViewfinderPlaceholder(modifier: Modifier = Modifier) {
 
 private const val GLYPH_ALPHA = 0.3f
 
-@Preview(name = "相机取景框", widthDp = 390, backgroundColor = 0xFFF2F4F7, showBackground = true)
+@Preview(name = "相机取景框", widthDp = 390, backgroundColor = 0xFFF4F2EE, showBackground = true)
 @Composable
 private fun CameraViewfinderPreview() {
     ToolboxTheme(reducedMotion = true) {
