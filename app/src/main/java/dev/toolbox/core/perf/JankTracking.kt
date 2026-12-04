@@ -4,6 +4,7 @@ import android.util.Log
 import androidx.activity.ComponentActivity
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.NonRestartableComposable
 import androidx.compose.ui.platform.LocalView
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
@@ -108,6 +109,7 @@ object JankTracking {
      * 「转场中」按返回栈里同时可见的条目多于一个算（打开、返回的动画期间新旧两页都可见）。
      */
     @Composable
+    @NonRestartableComposable // 不生成重组用的 lambda：非 profile 包里这里只剩一个 return，R8 能把它整个去掉
     fun TrackPageForJank(navController: NavController) {
         if (!BuildConfig.JANK_STATS) return
         val view = LocalView.current
