@@ -29,6 +29,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.toolbox.R
 import dev.toolbox.core.appViewModel
 import dev.toolbox.core.catalog.Category
@@ -39,6 +40,8 @@ import dev.toolbox.core.permission.PermissionPrompt
 import dev.toolbox.core.permission.PermissionStatus
 import dev.toolbox.core.permission.PermissionUiState
 import dev.toolbox.core.permission.rememberPermissionGate
+import dev.toolbox.core.record.RecorderState
+import dev.toolbox.core.record.StopRecordingWhenHidden
 import dev.toolbox.core.source.audio.MicFailure
 import dev.toolbox.feature.sound.PreferencesCalibrationStore
 import dev.toolbox.feature.sound.SoundCalibration
@@ -54,9 +57,9 @@ import dev.toolbox.ui.components.PrimaryActionButton
 import dev.toolbox.ui.components.ReadingCard
 import dev.toolbox.ui.components.ReadingCardRow
 import dev.toolbox.ui.components.ReadingCardSize
+import dev.toolbox.ui.components.RecordingActionRow
 import dev.toolbox.ui.components.SecondaryActionButton
 import dev.toolbox.ui.components.StatusChip
-import dev.toolbox.ui.components.ToolActionRow
 import dev.toolbox.ui.components.ToolScaffold
 import dev.toolbox.ui.theme.ToolboxDimens
 import dev.toolbox.ui.theme.ToolboxTheme
@@ -76,9 +79,18 @@ fun SpectrumRoute(nav: AppNavigator) {
     val appContext = LocalContext.current.applicationContext
     val vm = appViewModel {
         // 声级计页的校准只读：这里只调 load() 和 offset()，不写
-        SpectrumViewModel(it.sources.microphone, SoundCalibration(PreferencesCalibrationStore(appContext)))
+        SpectrumViewModel(
+            it.sources.microphone,
+            SoundCalibration(PreferencesCalibrationStore(appContext)),
+            records = { it.records },
+            appScope = it.appScope,
+        )
     }
     val state by vm.state.collectAsStateWhenSettled()
+    val recording by vm.recorder.state.collectAsStateWithLifecycle()
+    // 离开页面、切到后台：录制停止并保存（麦克风这时也关了）
+    StopRecordingWhenHidden(vm.recorder)
+    val toolName = stringResource(R.string.tool_spectrum)
     val gate = rememberPermissionGate(AppPermission.MICROPHONE)
     LaunchedEffect(gate.state.isReady) { vm.setActive(gate.state.isReady) }
     SpectrumScreen(
@@ -86,18 +98,26 @@ fun SpectrumRoute(nav: AppNavigator) {
         permission = gate.state,
         onPermissionAction = gate::performNextAction,
         onBack = nav::back,
-        onRecord = vm::onRecord,
+        onRecord = { vm.toggleRecording(toolName) },
         onRawData = { nav.openDataSource(DataSourceId.MICROPHONE) },
         onRetry = vm::retry,
         onSelectView = vm::selectView,
         onSelectAxis = vm::selectAxis,
         onSelectAveraging = vm::selectAveraging,
+        recording = recording,
+        onOpenRecord = nav::openRecord,
+        onDismissRecording = vm::dismissRecording,
     )
 }
 
 /**
  * 频谱分析仪页面（无状态）：主读数区（显示方式、峰值、柱状图或频谱图、频率轴）、三格读数（峰值频率、峰值电平、分辨率）、
  * 显示方式 / 频率轴 / 平均的选择、参照说明。
+ *
+ * 录制的是和显示设置无关的摘要（见 [SpectrumRecording]），所以录制中显示方式、频率轴、平均照常可以切换。
+ *
+ * @param onRecord 录制按钮：没在录就开始，在录就停止。
+ * @param recording 录制器的状态（`vm.recorder.state`），画按钮和上面的状态条。
  */
 @Composable
 fun SpectrumScreen(
@@ -111,6 +131,9 @@ fun SpectrumScreen(
     onSelectView: (Int) -> Unit = {},
     onSelectAxis: (Int) -> Unit = {},
     onSelectAveraging: (Int) -> Unit = {},
+    recording: RecorderState = RecorderState.Idle,
+    onOpenRecord: (String) -> Unit = {},
+    onDismissRecording: () -> Unit = {},
 ) {
     var showInfo by rememberSaveable { mutableStateOf(false) }
     val category = Category.SOUND.color
@@ -123,15 +146,13 @@ fun SpectrumScreen(
         infoContentDescription = stringResource(R.string.spectrum_show_info),
         sectionGap = ToolboxDimens.SectionGapCompact,
         bottomBar = {
-            ToolActionRow(
-                primary = {
-                    PrimaryActionButton(
-                        text = stringResource(if (state.recordHint) R.string.spectrum_later_version else R.string.spectrum_record),
-                        onClick = onRecord,
-                        modifier = Modifier.fillMaxWidth(),
-                        recordDot = true,
-                    )
-                },
+            RecordingActionRow(
+                state = recording,
+                onToggle = onRecord,
+                onOpenRecord = onOpenRecord,
+                onDismiss = onDismissRecording,
+                // 没有权限、麦克风打不开时不能开始（在录时总能停）
+                enabled = permission.isReady && state.failure == null,
                 secondary = { SecondaryActionButton(stringResource(R.string.action_raw_data), onRawData) },
             )
         },
@@ -461,15 +482,26 @@ private fun sampleFrame(averaging: Averaging = Averaging.LIVE, clipping: Boolean
 )
 
 @Composable
-private fun SpectrumPreview(state: SpectrumUiState, permission: PermissionUiState = granted) {
+private fun SpectrumPreview(
+    state: SpectrumUiState,
+    permission: PermissionUiState = granted,
+    recording: RecorderState = RecorderState.Idle,
+) {
     ToolboxTheme(reducedMotion = true) {
-        SpectrumScreen(state, permission, {}, {}, {}, {})
+        SpectrumScreen(state, permission, {}, {}, {}, {}, recording = recording)
     }
 }
 
 @Preview(name = "频谱分析仪 · 柱状", widthDp = 390, heightDp = 844)
 @Composable
 private fun SpectrumBarsPreview() = SpectrumPreview(SpectrumUiState(frame = sampleFrame(), sourceName = "未处理"))
+
+@Preview(name = "频谱分析仪 · 录制中", widthDp = 390, heightDp = 844)
+@Composable
+private fun SpectrumRecordingPreview() = SpectrumPreview(
+    SpectrumUiState(frame = sampleFrame(), sourceName = "未处理"),
+    recording = RecorderState.Recording("p", 83_000_000_000, 1_660, 98_765),
+)
 
 @Preview(name = "频谱分析仪 · 峰值保持 · 削波", widthDp = 390, heightDp = 844)
 @Composable

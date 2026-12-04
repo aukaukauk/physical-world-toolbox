@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- 频谱分析仪（feature/spectrum）的文案。资源名用 spectrum_ 前缀。 -->
 <resources>
-    <string name="spectrum_rationale">频谱分析仪需要麦克风来分析声音的频率成分。只在这一页打开时采集，不录音、不保存。</string>
+    <string name="spectrum_rationale">频谱分析仪需要麦克风来分析声音的频率成分。只在这一页打开时采集，不保存声音；点「录制」时只保存峰值、各频带电平这些数字。</string>
 
     <string name="spectrum_show_info">查看说明卡</string>
     <string name="spectrum_info_title">说明卡</string>
@@ -44,9 +44,6 @@
     <string name="spectrum_reference_no_source">电平按当前音源的标称灵敏度换算成声压级（dB，不计权），%1$s。手机麦克风的频率响应不平，100 Hz 以下和 10 kHz 以上偏差较大，电平只是近似值。</string>
     <string name="spectrum_uncalibrated">未校准</string>
     <string name="spectrum_calibrated">已计入声级计页的校准偏移 %1$s dB</string>
-
-    <string name="spectrum_record">录制</string>
-    <string name="spectrum_later_version">后续版本提供</string>
 
     <!-- 说明卡 -->
     <string name="spectrum_info_what">声音在各个频率上的能量分布。每 20 ms 用最近 4096 个采样（48 kHz 时约 85 ms）去掉直流、加 Hann 窗做一次 FFT，合并成 40 个频段：对数轴从 20 Hz 起，线性轴从 0 起，都到采样率的一半。「实时」是约 0.1 秒的平均，「平均」约 1 秒，「峰值保持」记下切换以来每个频率的最大值。峰值是最强的频率（相邻 bin 插值），峰值电平是它附近 5 个 bin 的能量，相当于这个单音的声压级。频谱图是最近 8 秒，每 0.2 秒一行，最上面一行最新。</string>

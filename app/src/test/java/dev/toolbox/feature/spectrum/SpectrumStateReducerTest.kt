@@ -31,7 +31,7 @@ class SpectrumStateReducerTest {
     fun `a fresh frame is shown with the source and its calibration`() {
         val f = frame()
         val s = SpectrumStateReducer().reduce(
-            f, running, settings, false,
+            f, running, settings,
             mapOf(MicAudioSource.UNPROCESSED to -2.5f, MicAudioSource.VOICE_RECOGNITION to 4f),
             MicAudioSource.VOICE_RECOGNITION, 24_000f,
         )
@@ -46,7 +46,7 @@ class SpectrumStateReducerTest {
     @Test
     fun `before recording the expected source's calibration is shown`() {
         val s = SpectrumStateReducer().reduce(
-            null, MicStatus.Opening, settings, true,
+            null, MicStatus.Opening, settings,
             mapOf(MicAudioSource.VOICE_RECOGNITION to 4f),
             MicAudioSource.VOICE_RECOGNITION, 24_000f,
         )
@@ -54,21 +54,20 @@ class SpectrumStateReducerTest {
         assertNull(s.sourceName)
         assertEquals(4f, s.calibrationDb, 0f)
         assertEquals(24_000f, s.nyquistHz, 0f)
-        assertEquals(true, s.recordHint)
     }
 
     @Test
     fun `failure hides the last frame and recovery waits for a new one`() {
         val r = SpectrumStateReducer()
         val f = frame()
-        r.reduce(f, running, settings, false, emptyMap(), null, 24_000f)
-        val failed = r.reduce(f, MicStatus.Failed(MicFailure.STREAM_ERROR), settings, false, emptyMap(), null, 24_000f)
+        r.reduce(f, running, settings, emptyMap(), null, 24_000f)
+        val failed = r.reduce(f, MicStatus.Failed(MicFailure.STREAM_ERROR), settings, emptyMap(), null, 24_000f)
         assertEquals(MicFailure.STREAM_ERROR, failed.failure)
         assertNull(failed.frame)
-        val retried = r.reduce(f, MicStatus.Opening, settings, false, emptyMap(), null, 24_000f)
+        val retried = r.reduce(f, MicStatus.Opening, settings, emptyMap(), null, 24_000f)
         assertNull(retried.frame)
         assertNull(retried.failure)
         val fresh = frame()
-        assertSame(fresh, r.reduce(fresh, running, settings, false, emptyMap(), null, 24_000f).frame)
+        assertSame(fresh, r.reduce(fresh, running, settings, emptyMap(), null, 24_000f).frame)
     }
 }

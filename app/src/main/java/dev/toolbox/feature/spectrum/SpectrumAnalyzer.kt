@@ -97,6 +97,20 @@ class SpectrumAnalyzer {
     private var peak: PeakEstimate? = null
 
     /**
+     * 上一次 [process] 这一帧的原始单边功率谱（没有平滑，各 bin 之和 = 均方，满幅 = 1）；这一帧没有做 FFT
+     * （静音、缓冲还没攒满、重放的旧帧）时为 null。数组是分析器自己的，下一帧会被改写：只读、不要留着。录制用。
+     */
+    var lastFramePower: DoubleArray? = null
+        private set
+
+    /** 上一次 [process] 这一帧里有没有采样接近满幅（不是 [SpectrumFrame.clipping] 那样保持 1 秒）。 */
+    var lastFrameClipped: Boolean = false
+        private set
+
+    /** 当前的 bin 宽（Hz），还不知道采样率时为 0。 */
+    val currentBinHz: Float get() = binHz
+
+    /**
      * 处理一帧。
      *
      * @param offsetDb dBFS → dB 的偏移（音源的标称灵敏度加用户校准）；为 0 时电平就是 dBFS。
@@ -110,6 +124,8 @@ class SpectrumAnalyzer {
         averaging: Averaging,
         timestampNanos: Long = NO_TIMESTAMP,
     ): SpectrumFrame? {
+        lastFramePower = null
+        lastFrameClipped = false
         if (samples.isEmpty() || sampleRateHz <= 0) return null
         if (timestampNanos != NO_TIMESTAMP) {
             val last = lastTimestampNanos
@@ -131,6 +147,7 @@ class SpectrumAnalyzer {
             squares += s.toDouble() * s
             if (abs(s) >= SoundMath.CLIP_THRESHOLD) clipped = true
         }
+        lastFrameClipped = clipped
         clipSamplesLeft = if (clipped) (CLIP_HOLD_SECONDS * sampleRateHz).toLong() else max(0L, clipSamplesLeft - n)
         val mean = sum / n
         val signal = SoundMath.hasSignal((squares / n - mean * mean).coerceAtLeast(0.0))
@@ -145,6 +162,7 @@ class SpectrumAnalyzer {
             push(samples)
             if (ringFilled >= size) {
                 transform()
+                lastFramePower = bins
                 updateSpectra(frameSeconds, averaging)
                 addRowFrame(valid = true, n, offsetDb)
             } else {

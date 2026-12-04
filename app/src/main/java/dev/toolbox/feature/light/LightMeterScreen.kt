@@ -53,6 +53,8 @@ import dev.toolbox.R
 import dev.toolbox.core.appViewModel
 import dev.toolbox.core.catalog.Category
 import dev.toolbox.core.nav.AppNavigator
+import dev.toolbox.core.record.RecorderState
+import dev.toolbox.core.record.StopRecordingWhenHidden
 import dev.toolbox.ui.components.ReadingCardRow
 import dev.toolbox.ui.color
 import dev.toolbox.ui.components.HeroReading
@@ -60,13 +62,12 @@ import dev.toolbox.ui.components.InfoSheet
 import dev.toolbox.ui.components.InfoSheetRow
 import dev.toolbox.ui.components.InstrumentPanel
 import dev.toolbox.ui.components.NumericText
-import dev.toolbox.ui.components.PrimaryActionButton
 import dev.toolbox.ui.components.ReadingCard
 
 import dev.toolbox.ui.components.ReadingCardSize
+import dev.toolbox.ui.components.RecordingActionRow
 import dev.toolbox.ui.components.SecondaryActionButton
 import dev.toolbox.ui.components.StatusChip
-import dev.toolbox.ui.components.ToolActionRow
 import dev.toolbox.ui.components.ToolScaffold
 import dev.toolbox.ui.theme.ToolboxTheme
 import dev.toolbox.ui.theme.rememberTrajectoryValue
@@ -74,11 +75,15 @@ import dev.toolbox.ui.theme.rememberTrajectoryValue
 /** 测光表入口。签名固定，导航图直接调用。 */
 @Composable
 fun LightMeterRoute(nav: AppNavigator) {
-    val vm = appViewModel { LightMeterViewModel(it.sources) }
+    val vm = appViewModel { LightMeterViewModel(it.sources, records = { it.records }, appScope = it.appScope) }
     val state by vm.state.collectAsStateWithLifecycle()
     // 游标每个显示帧都可能动（平滑轨迹按帧时间求值）：只传 State，在绘制阶段读
     val luxTrajectory = vm.lux.collectAsStateWithLifecycle()
     val lux = rememberTrajectoryValue { luxTrajectory.value }
+    val recording by vm.recorder.state.collectAsStateWithLifecycle()
+    // 离开页面、切到后台：录制停止并保存（传感器这时也注销了）
+    StopRecordingWhenHidden(vm.recorder)
+    val toolName = stringResource(R.string.tool_light_meter)
 
     ScreenBrightnessOverride(minimum = state.dimmed)
     BackHandler(enabled = state.dimmed) { vm.setDimmed(false) }
@@ -89,7 +94,10 @@ fun LightMeterRoute(nav: AppNavigator) {
         onBack = nav::back,
         onDim = { vm.setDimmed(true) },
         onExitDim = { vm.setDimmed(false) },
-        onRecord = vm::onRecord,
+        onRecord = { vm.toggleRecording(toolName) },
+        recording = recording,
+        onOpenRecord = nav::openRecord,
+        onDismissRecording = vm::dismissRecording,
     )
 }
 
@@ -122,7 +130,12 @@ private tailrec fun Context.findActivity(): Activity? = when (this) {
 /**
  * 测光表页面，只收状态。
  *
+ * 底部操作行：主按钮是录制（[RecordingActionRow]），「压暗屏幕测量」是旁边的次要按钮。
+ * 压暗只影响显示，录制照常进行。
+ *
  * @param liveLux 平滑后的照度，每个显示帧都可能变；只在绘制阶段调用（刻度条游标）。
+ * @param onRecord 录制按钮：没在录就开始，在录就停止。
+ * @param recording 录制器的状态（`vm.recorder.state`），画按钮和上面的状态条。
  */
 @Composable
 fun LightMeterScreen(
@@ -133,6 +146,9 @@ fun LightMeterScreen(
     onExitDim: () -> Unit,
     onRecord: () -> Unit,
     modifier: Modifier = Modifier,
+    recording: RecorderState = RecorderState.Idle,
+    onOpenRecord: (String) -> Unit = {},
+    onDismissRecording: () -> Unit = {},
 ) {
     var showInfo by rememberSaveable { mutableStateOf(false) }
     val category = Category.LIGHT_COLOR.color
@@ -145,18 +161,18 @@ fun LightMeterScreen(
         onInfo = { showInfo = true },
         infoContentDescription = stringResource(R.string.light_show_info),
         bottomBar = {
-            ToolActionRow(
-                primary = {
-                    PrimaryActionButton(
+            RecordingActionRow(
+                state = recording,
+                onToggle = onRecord,
+                onOpenRecord = onOpenRecord,
+                onDismiss = onDismissRecording,
+                // 没有光线传感器时不能开始（在录时总能停）
+                enabled = state.available,
+                secondary = {
+                    SecondaryActionButton(
                         text = stringResource(R.string.light_dim),
                         onClick = onDim,
                         enabled = state.available,
-                    )
-                },
-                secondary = {
-                    SecondaryActionButton(
-                        text = stringResource(if (state.recordingNotice) R.string.light_record_later else R.string.light_record),
-                        onClick = onRecord,
                     )
                 },
             )
@@ -376,9 +392,12 @@ private fun lightInfoRows(maxRangeLux: Float?): List<InfoSheetRow> {
 // ── 预览 ──
 
 @Composable
-private fun LightPreviewFrame(state: LightMeterUiState) {
+private fun LightPreviewFrame(state: LightMeterUiState, recording: RecorderState = RecorderState.Idle) {
     ToolboxTheme(reducedMotion = true) {
-        LightMeterScreen(state, liveLux = { state.lux }, onBack = {}, onDim = {}, onExitDim = {}, onRecord = {})
+        LightMeterScreen(
+            state, liveLux = { state.lux }, onBack = {}, onDim = {}, onExitDim = {}, onRecord = {},
+            recording = recording,
+        )
     }
 }
 
@@ -388,9 +407,12 @@ private val sample = LightMeterUiState(lux = 318f, min = 41f, average = 296f, ma
 @Composable
 private fun LightIndoorPreview() = LightPreviewFrame(sample)
 
-@Preview(name = "直射日光 · 360 dp", widthDp = 360, heightDp = 740)
+@Preview(name = "直射日光 · 360 dp · 录制中", widthDp = 360, heightDp = 740)
 @Composable
-private fun LightSunPreview() = LightPreviewFrame(sample.copy(lux = 98_765f, max = 100_000f, recordingNotice = true))
+private fun LightSunPreview() = LightPreviewFrame(
+    sample.copy(lux = 98_765f, max = 100_000f),
+    recording = RecorderState.Recording("p", 83_000_000_000, 412, 9_876),
+)
 
 @Preview(name = "压暗模式", widthDp = 390, heightDp = 844)
 @Composable

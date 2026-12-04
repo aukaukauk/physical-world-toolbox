@@ -1,7 +1,13 @@
 package dev.toolbox.feature.spectrum
 
+import android.os.SystemClock
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import dev.toolbox.core.catalog.ToolId
+import dev.toolbox.core.record.RecordStore
+import dev.toolbox.core.record.Recorder
+import dev.toolbox.core.record.StopCause
+import dev.toolbox.core.record.isActive
 import dev.toolbox.core.source.audio.MicAudioSource
 import dev.toolbox.core.source.audio.MicFailure
 import dev.toolbox.core.source.audio.MicStatus
@@ -9,10 +15,9 @@ import dev.toolbox.core.source.audio.MicrophoneSource
 import dev.toolbox.core.stateInScreen
 import dev.toolbox.feature.sound.SoundCalibration
 import dev.toolbox.feature.sound.SoundMath
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
-import kotlinx.coroutines.Job
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -40,7 +45,6 @@ data class SpectrumSettings(
  *
  * @property frame 最近一帧的结果；还没有、麦克风出错时为 null。
  * @property failure 麦克风打不开或中途断了：页面说明原因并给「重试」。
- * @property recordHint 刚点了「录制」：按钮暂时显示「后续版本提供」。
  * @property sourceName 实际在用的音源名（「未处理」「语音识别」）；没在录音时为 null。
  * @property calibrationDb 当前音源在声级计页校准的偏移（dB），没校准为 0。
  * @property nyquistHz 频率轴的上限；还没有数据时按预计的采样率。
@@ -49,7 +53,6 @@ data class SpectrumUiState(
     val settings: SpectrumSettings = SpectrumSettings(),
     val frame: SpectrumFrame? = null,
     val failure: MicFailure? = null,
-    val recordHint: Boolean = false,
     val sourceName: String? = null,
     val calibrationDb: Float = 0f,
     val nyquistHz: Float = DEFAULT_NYQUIST_HZ,
@@ -65,19 +68,38 @@ data class SpectrumUiState(
  *
  * 电平按每帧实际的音源换算：标称灵敏度（[SoundMath.splOffset]）加上声级计页存的用户校准（[SoundCalibration]，
  * 这里只读）。存的偏移在后台线程上读出来之后才开始测量。
+ *
+ * 录制：每 0.05 秒一行摘要（峰值、总电平、倍频程各带，见 [SpectrumRecording]），和显示设置无关。
  */
 @OptIn(ExperimentalCoroutinesApi::class)
 class SpectrumViewModel(
     private val microphone: MicrophoneSource?,
     private val calibration: SoundCalibration,
+    records: () -> RecordStore,
+    appScope: CoroutineScope,
 ) : ViewModel() {
     private val active = MutableStateFlow(false)
     private val settings = MutableStateFlow(SpectrumSettings())
-    private val recordHint = MutableStateFlow(false)
-    private var hintJob: Job? = null
+
+    /**
+     * 录制器。时间戳用麦克风帧自带的 `elapsedRealtimeNanos`，所以时钟也用它。
+     * 离开页面（[onCleared]、页面的 `StopRecordingWhenHidden`）停止并保存。
+     */
+    val recorder = Recorder(
+        store = records,
+        scope = viewModelScope,
+        finishScope = appScope,
+        clock = SystemClock::elapsedRealtimeNanos,
+    )
 
     init {
         viewModelScope.launch(Dispatchers.IO) { calibration.load() }
+        // 麦克风打不开或中途断了：再录下去只是空白，停止并保存已经录下的
+        microphone?.let { mic ->
+            viewModelScope.launch {
+                mic.status.collect { if (it is MicStatus.Failed) recorder.stop(StopCause.SOURCE_LOST) }
+            }
+        }
     }
 
     /** 权限到位后由页面置 true，此时才订阅麦克风。 */
@@ -105,14 +127,20 @@ class SpectrumViewModel(
         settings.update { it.copy(averaging = a) }
     }
 
-    /** 录制这一版不做：按钮文字换成「后续版本提供」约两秒。 */
-    fun onRecord() {
-        hintJob?.cancel()
-        recordHint.value = true
-        hintJob = viewModelScope.launch {
-            delay(RECORD_HINT_MILLIS)
-            recordHint.value = false
+    /** 录制按钮：没在录就开始，在录就停止并保存。[toolName] 是工具名（页面从资源里取），拼进默认标题。 */
+    fun toggleRecording(toolName: String) {
+        if (recorder.state.value.isActive) {
+            recorder.stop()
+        } else {
+            recorder.start(ToolId.SPECTRUM, toolName, SpectrumRecording.COLUMNS, sourceKey = SpectrumRecording.SOURCE_KEY)
         }
+    }
+
+    /** 「已保存」「出错」的提示看过了。 */
+    fun dismissRecording() = recorder.dismiss()
+
+    override fun onCleared() {
+        recorder.close()
     }
 
     // 存的偏移读出来之后才订阅，电平不会先跳一下未校准的值
@@ -123,15 +151,34 @@ class SpectrumViewModel(
         .conflate()
         .flowOn(Dispatchers.Default)
 
-    /** 一次订阅：新的分析器；显示方式和偏移每帧读一次。每次（重新）开始先发一个 null。 */
+    /**
+     * 一次订阅：新的分析器；显示方式和偏移每帧读一次。每次（重新）开始先发一个 null。
+     * 录制的摘要在这里、合并到界面之前攒：每一帧都经过（[conflate] 在它下游）。
+     */
     private fun analysis(mic: MicrophoneSource): Flow<SpectrumFrame?> = flow {
         emit(null)
         val analyzer = SpectrumAnalyzer()
+        val rows = SpectrumRecordRows()
         mic.readings.collect { frame ->
             val s = settings.value
             val offset = SoundMath.splOffset(frame.audioSource) + calibration.offset(frame.audioSource)
-            analyzer.process(frame.samples, frame.sampleRateHz, offset, s.axis, s.averaging, frame.timestampNanos)
-                ?.let { emit(it) }
+            val result = analyzer.process(frame.samples, frame.sampleRateHz, offset, s.axis, s.averaging, frame.timestampNanos)
+                ?: return@collect
+            if (recorder.isRecording) {
+                val ready = rows.add(
+                    framePower = analyzer.lastFramePower,
+                    frameSamples = frame.samples.size,
+                    sampleRateHz = frame.sampleRateHz,
+                    binHz = analyzer.currentBinHz,
+                    offsetDb = offset,
+                    frameClipped = analyzer.lastFrameClipped,
+                )
+                if (ready) recorder.append(rows.row, frame.timestampNanos)
+            } else {
+                // 没在录时不攒，下一次开始录时从一整行开始
+                rows.reset()
+            }
+            emit(result)
         }
     }
 
@@ -144,15 +191,10 @@ class SpectrumViewModel(
         frames.onStart { emit(null) },
         microphone?.status ?: flowOf(MicStatus.Idle),
         settings,
-        recordHint,
         calibration.offsets,
-    ) { frame, status, s, hint, offsets ->
-        reducer.reduce(frame, status, s, hint, offsets, microphone?.info?.audioSource, fallbackNyquist)
+    ) { frame, status, s, offsets ->
+        reducer.reduce(frame, status, s, offsets, microphone?.info?.audioSource, fallbackNyquist)
     }.stateInScreen(viewModelScope, SpectrumUiState())
-
-    private companion object {
-        const val RECORD_HINT_MILLIS = 2_000L
-    }
 }
 
 /**
@@ -167,7 +209,6 @@ internal class SpectrumStateReducer {
         frame: SpectrumFrame?,
         status: MicStatus,
         settings: SpectrumSettings,
-        recordHint: Boolean,
         offsets: Map<MicAudioSource, Float>,
         expectedSource: MicAudioSource?,
         fallbackNyquistHz: Float,
@@ -176,7 +217,6 @@ internal class SpectrumStateReducer {
         val source = running?.source ?: expectedSource
         val base = SpectrumUiState(
             settings = settings,
-            recordHint = recordHint,
             sourceName = running?.sourceName,
             calibrationDb = source?.let { offsets[it] } ?: 0f,
             nyquistHz = fallbackNyquistHz,
