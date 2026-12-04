@@ -170,7 +170,7 @@ class CellSignalModelTest {
     @Test
     fun `state ties reading, cells and history together`() {
         val reading = CellularReading(CellState.IN_SERVICE, CellMode.LTE, CellSignal(CellRat.LTE, -92, -10, 12), 1, 10 * sec)
-        val state = buildCellState(true, reading, dualSim, emptyList(), recordHint = false)
+        val state = buildCellState(true, reading, dualSim, emptyList())
         assertEquals(CellPageStatus.LIVE, state.status)
         assertEquals(4, state.bars)
         assertEquals(CellQuality.STRONG, state.quality)
@@ -178,18 +178,17 @@ class CellSignalModelTest {
         assertTrue(state.cellsReceived)
         assertEquals(2, state.sims.size)
 
-        val noCells = buildCellState(true, reading, null, emptyList(), recordHint = true)
+        val noCells = buildCellState(true, reading, null, emptyList())
         assertFalse(noCells.cellsReceived)
         assertTrue(noCells.locationOn)
         assertNull(noCells.serving)
-        assertTrue(noCells.recordHint)
 
-        val airplane = buildCellState(true, CellularReading(CellState.AIRPLANE, null, null, null, 0), null, emptyList(), false)
+        val airplane = buildCellState(true, CellularReading(CellState.AIRPLANE, null, null, null, 0), null, emptyList())
         assertEquals(CellPageStatus.AIRPLANE, airplane.status)
         assertNull(airplane.primary)
         assertEquals(0, airplane.bars)
 
-        val locationOff = buildCellState(true, reading, SimCellsSnapshot(emptyList(), locationOn = false, timestampNanos = 1), emptyList(), false)
+        val locationOff = buildCellState(true, reading, SimCellsSnapshot(emptyList(), locationOn = false, timestampNanos = 1), emptyList())
         assertFalse(locationOff.locationOn)
     }
 

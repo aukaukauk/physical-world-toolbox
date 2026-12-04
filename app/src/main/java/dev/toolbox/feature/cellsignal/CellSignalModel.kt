@@ -235,7 +235,6 @@ fun chartSpan(points: List<SeriesPoint>, base: Span = BASE_SPAN, step: Float = 5
  * @property sims 每张卡一节，按卡槽顺序。
  * @property serving 主读数对应的服务小区（频段、PCI 用它）。
  * @property locationOn 系统定位开关；关着时系统不给小区信息。
- * @property recordHint 刚点了「录制」：按钮暂时显示「后续版本提供」。
  */
 data class CellSignalUiState(
     val present: Boolean = true,
@@ -245,7 +244,6 @@ data class CellSignalUiState(
     val serving: CellRow? = null,
     val locationOn: Boolean = true,
     val history: List<SeriesPoint> = emptyList(),
-    val recordHint: Boolean = false,
 ) {
     val status: CellPageStatus get() = cellPageStatus(present, reading?.state)
     val primary: CellSignal? get() = reading?.primary?.takeIf { status == CellPageStatus.LIVE }
@@ -259,7 +257,6 @@ fun buildCellState(
     reading: CellularReading?,
     cells: SimCellsSnapshot?,
     history: List<SeriesPoint>,
-    recordHint: Boolean,
 ): CellSignalUiState {
     val sims = cells?.sims.orEmpty().map(::simSection)
     return CellSignalUiState(
@@ -270,7 +267,6 @@ fun buildCellState(
         serving = servingRow(sims, reading?.primary?.rat),
         locationOn = cells?.locationOn ?: true,
         history = history,
-        recordHint = recordHint,
     )
 }
 
