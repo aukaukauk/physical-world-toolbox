@@ -1,7 +1,12 @@
 package dev.toolbox.feature.noisegen
 
+import android.content.ActivityNotFoundException
+import android.content.Intent
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -33,7 +38,9 @@ import dev.toolbox.core.audio.AudioLevel
 import dev.toolbox.core.audio.AudioPageEffects
 import dev.toolbox.core.audio.message
 import dev.toolbox.core.catalog.Category
+import dev.toolbox.core.export.Exports
 import dev.toolbox.core.nav.AppNavigator
+import dev.toolbox.core.record.RecordFormat
 import dev.toolbox.ui.color
 import dev.toolbox.ui.components.ControlCard
 import dev.toolbox.ui.components.InfoSheet
@@ -76,6 +83,24 @@ fun NoiseGenRoute(nav: AppNavigator) {
         }
     }
 
+    // 导出写好了：交给系统分享面板；也可以另存到用户选的位置
+    val activity = LocalContext.current
+    val shareTitle = stringResource(R.string.noisegen_export_share_title)
+    LaunchedEffect(vm) {
+        vm.shareRequests.collect { file ->
+            try {
+                activity.startActivity(Intent.createChooser(Exports.shareIntent(activity, file, WAV_MIME), shareTitle))
+            } catch (_: ActivityNotFoundException) {
+                vm.onShareFailed()
+            } catch (_: IllegalArgumentException) {
+                vm.onShareFailed()
+            }
+        }
+    }
+    val saveLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument(WAV_MIME)) { uri ->
+        if (uri != null) vm.saveTo(activity.contentResolver, uri)
+    }
+
     NoiseGenScreen(
         state = state,
         sweepNow = sweepNow,
@@ -86,8 +111,20 @@ fun NoiseGenRoute(nav: AppNavigator) {
         onSelectSweepMode = vm::selectSweepMode,
         onStepSweep = vm::stepSweepSeconds,
         onStepLevel = vm::stepLevel,
+        onShareExport = vm::shareAgain,
+        onSaveExport = {
+            vm.exportedFileName()?.let { name ->
+                try {
+                    saveLauncher.launch(name)
+                } catch (_: ActivityNotFoundException) {
+                    vm.onShareFailed()
+                }
+            }
+        },
     )
 }
+
+private const val WAV_MIME = "audio/wav"
 
 /** 噪声 / 扫频页面（无状态）。 */
 @Composable
@@ -102,6 +139,8 @@ fun NoiseGenScreen(
     onStepSweep: (up: Boolean) -> Unit,
     onStepLevel: (up: Boolean) -> Unit,
     modifier: Modifier = Modifier,
+    onShareExport: () -> Unit = {},
+    onSaveExport: () -> Unit = {},
 ) {
     var showInfo by rememberSaveable { mutableStateOf(false) }
     val category = Category.SOUND.color
@@ -131,8 +170,13 @@ fun NoiseGenScreen(
                     )
                 },
                 secondary = {
+                    val writing = state.export as? WavExportState.Writing
                     SecondaryActionButton(
-                        text = stringResource(if (state.exportHint) R.string.noisegen_later_version else R.string.noisegen_export),
+                        text = if (writing != null) {
+                            stringResource(R.string.noisegen_export_cancel, (writing.progress * 100).toInt())
+                        } else {
+                            stringResource(R.string.noisegen_export)
+                        },
                         onClick = onExport,
                     )
                 },
@@ -213,6 +257,7 @@ fun NoiseGenScreen(
                 incrementContentDescription = stringResource(R.string.noisegen_level_higher),
             )
         }
+        ExportNote(state, modes, onShareExport, onSaveExport)
         NoteBar(text = stringResource(R.string.noisegen_usage), label = stringResource(R.string.ui_note_usage))
         if (state.loud) {
             NoteBar(text = stringResource(R.string.noisegen_warn_loud), label = stringResource(R.string.ui_note_caution))
@@ -270,6 +315,57 @@ private fun SpectrumBars(kind: NoiseKind, highlight: Int) {
 
 private const val SWEEP_PEAK = 0.95f
 
+/**
+ * 「导出」说明条：点之前写明会导出什么（时长、格式、大小、电平），写的时候是进度，写完是文件名和「分享」「保存到…」，
+ * 失败写明原因。
+ */
+@Composable
+private fun ExportNote(
+    state: NoiseGenUiState,
+    modes: Array<String>,
+    onShare: () -> Unit,
+    onSave: () -> Unit,
+) {
+    val spec = state.exportSpec
+    val size = RecordFormat.bytes(spec.fileBytes)
+    val export = state.export
+    val text = when (export) {
+        is WavExportState.Writing -> stringResource(R.string.noisegen_export_writing, (export.progress * 100).toInt())
+        is WavExportState.Done -> stringResource(R.string.noisegen_export_done, export.fileName, RecordFormat.bytes(export.bytes)) +
+            when (export.notice) {
+                ExportNotice.SAVED -> stringResource(R.string.noisegen_export_saved)
+                ExportNotice.SAVE_FAILED -> stringResource(R.string.noisegen_export_save_failed)
+                ExportNotice.SHARE_FAILED -> stringResource(R.string.noisegen_export_share_failed)
+                null -> ""
+            }
+        is WavExportState.Failed -> when (export.reason) {
+            ExportFailure.NO_SPACE -> stringResource(R.string.noisegen_export_no_space, RecordFormat.bytes(export.neededBytes))
+            ExportFailure.WRITE_FAILED -> stringResource(R.string.noisegen_export_write_failed)
+        }
+        WavExportState.Idle -> {
+            val rate = NoiseExportText.sampleRate(spec.sampleRate)
+            val level = AudioLevel.formatDb(spec.settings.levelDb)
+            if (spec.kind == NoiseKind.SWEEP) {
+                stringResource(R.string.noisegen_export_plan_sweep, modes[spec.settings.sweep.mode.ordinal], spec.seconds, rate, size, level)
+            } else {
+                val kinds = stringArrayResource(R.array.noisegen_kinds)
+                stringResource(R.string.noisegen_export_plan_noise, kinds[spec.kind.ordinal], spec.seconds, rate, size, level)
+            }
+        }
+    }
+    val actions: (@Composable ColumnScope.() -> Unit)? = if (export is WavExportState.Done) {
+        {
+            Row(horizontalArrangement = Arrangement.spacedBy(ToolboxDimens.GridGap)) {
+                SecondaryActionButton(stringResource(R.string.noisegen_export_share), onShare, Modifier.weight(1f))
+                SecondaryActionButton(stringResource(R.string.noisegen_export_save), onSave, Modifier.weight(1f))
+            }
+        }
+    } else {
+        null
+    }
+    NoteBar(text = text, label = stringResource(R.string.noisegen_export_label), content = actions)
+}
+
 // ── 预览 ──
 
 @Composable
@@ -294,6 +390,17 @@ private fun NoiseSweepPreview() = NoisePreview(
     sweepNow = SweepNow(NoiseMath.formatHz(1234.0), NoiseMath.barIndex(1234.0)),
 )
 
-@Preview(name = "噪声 · 布朗噪 · 360 dp 大字 · 导出提示", widthDp = 360, heightDp = 800, fontScale = 1.3f)
+@Preview(name = "噪声 · 布朗噪 · 360 dp 大字 · 正在导出", widthDp = 360, heightDp = 800, fontScale = 1.3f)
 @Composable
-private fun NoiseNarrowPreview() = NoisePreview(NoiseGenUiState(NoiseSettings(kind = NoiseKind.BROWN), exportHint = true))
+private fun NoiseNarrowPreview() = NoisePreview(
+    NoiseGenUiState(NoiseSettings(kind = NoiseKind.BROWN), export = WavExportState.Writing(0.37f)),
+)
+
+@Preview(name = "噪声 · 粉噪 · 导出完成", widthDp = 390, heightDp = 844)
+@Composable
+private fun NoiseExportedPreview() = NoisePreview(
+    NoiseGenUiState(
+        NoiseSettings(kind = NoiseKind.PINK),
+        export = WavExportState.Done("粉噪 60 秒 -12dBFS_20261204_1530.wav", 5_760_044),
+    ),
+)

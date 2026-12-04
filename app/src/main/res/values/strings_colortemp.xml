@@ -38,9 +38,6 @@
     <string name="colortemp_usage">把手机背面的摄像头对准被这盏灯照亮的白纸或白墙，让它占满画面，稍等一两秒。</string>
     <string name="colortemp_reference_text">烛光约 1900 K，暖白灯约 2700 K，正午日光约 5500 K，阴天约 6500 K。</string>
 
-    <string name="colortemp_record">录制</string>
-    <string name="colortemp_record_later">后续版本提供</string>
-
     <string name="colortemp_info_what">光源的相关色温。</string>
     <string name="colortemp_info_range">约 2000–10000 K。</string>
     <string name="colortemp_info_error">约 ±300 K。摄像头没有专门校准，参考级。</string>

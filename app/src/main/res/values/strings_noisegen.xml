@@ -46,7 +46,23 @@
     <string name="noisegen_play">播放</string>
     <string name="noisegen_stop">停止</string>
     <string name="noisegen_export">导出 WAV</string>
-    <string name="noisegen_later_version">后续版本提供</string>
+    <string name="noisegen_export_cancel">取消 %1$d%%</string>
+
+    <string name="noisegen_export_label">导出</string>
+    <string name="noisegen_export_plan_noise">%1$s %2$d 秒 · WAV 16 位 %3$s 单声道 · %4$s。电平按上面设的 %5$s（相对满幅）写进文件。</string>
+    <string name="noisegen_export_plan_sweep">%1$s扫频 20 Hz–20 kHz 完整一遍 %2$d 秒 · WAV 16 位 %3$s 单声道 · %4$s。电平按上面设的 %5$s（相对满幅）写进文件。</string>
+    <string name="noisegen_export_writing">正在导出 %1$d%%，再点一次按钮取消。</string>
+    <string name="noisegen_export_done">已导出 %1$s（%2$s）。</string>
+    <string name="noisegen_export_saved">已保存。</string>
+    <string name="noisegen_export_save_failed">保存失败，没有写进选的位置。</string>
+    <string name="noisegen_export_share_failed">没有能接收 WAV 文件的应用，可以用「保存到…」存进文件夹。</string>
+    <string name="noisegen_export_no_space">导出失败：存储空间不够，这个文件约 %1$s。</string>
+    <string name="noisegen_export_write_failed">导出失败：写文件出错。</string>
+    <string name="noisegen_export_share">分享</string>
+    <string name="noisegen_export_save">保存到…</string>
+    <string name="noisegen_export_share_title">分享 WAV</string>
+    <string name="noisegen_export_name_noise">%1$s %2$d 秒 %3$s</string>
+    <string name="noisegen_export_name_sweep">扫频 %1$s 20–20000 Hz %2$d 秒 %3$s</string>
 
     <string name="noisegen_info_does">发出白噪、粉噪、布朗噪或扫频信号。</string>
     <string name="noisegen_info_range">20 Hz–20 kHz，扫频时长 1–60 秒，扫完从头再来。上面的柱子是信号本身的频谱形状，不是用麦克风测出来的。</string>

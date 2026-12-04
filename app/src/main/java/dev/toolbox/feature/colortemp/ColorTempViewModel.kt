@@ -9,17 +9,22 @@ import dev.toolbox.core.camera.ColorCalibration
 import dev.toolbox.core.camera.FrameAnalyzer
 import dev.toolbox.core.camera.YuvSampling
 import dev.toolbox.core.catalog.DataSourceId
+import dev.toolbox.core.catalog.ToolId
 import dev.toolbox.core.measure.OneEuroState
 import dev.toolbox.core.measure.Smoothing
+import dev.toolbox.core.record.RecordColumn
+import dev.toolbox.core.record.RecordStore
+import dev.toolbox.core.record.Recorder
+import dev.toolbox.core.record.StopCause
+import dev.toolbox.core.record.isActive
 import dev.toolbox.core.source.DataSources
 import dev.toolbox.core.source.SensorReading
 import dev.toolbox.core.source.SmoothedFrame
 import dev.toolbox.core.source.oneEuro
 import dev.toolbox.core.source.smoothPerFrame
 import dev.toolbox.core.stateInScreen
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.Job
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
@@ -27,7 +32,6 @@ import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onStart
-import kotlinx.coroutines.launch
 import kotlin.math.abs
 
 /** 用哪种办法从相机估计光源颜色。 */
@@ -51,6 +55,7 @@ enum class ColorTempHint { DARK, BRIGHT }
  * @property kelvin 相关色温；还没有结果时为 null。
  * @property lux 光线传感器的照度（和色温无关，原稿同屏显示）。
  * @property method 估计办法；相机还没打开时为 null。
+ * @property cameraOpen 相机开着（能开始录制的条件之一）。
  */
 data class ColorTempUiState(
     val kelvin: Double? = null,
@@ -59,8 +64,11 @@ data class ColorTempUiState(
     val luxAvailable: Boolean = true,
     val method: CctMethod? = null,
     val hint: ColorTempHint? = null,
-    val recordHint: Boolean = false,
+    val cameraOpen: Boolean = false,
 ) {
+    /** 能开始录制：相机开着，并且这台相机能估计（办法已经选好、不是 UNSUPPORTED）。权限由页面另外看。 */
+    val canRecord: Boolean get() = cameraOpen && (method == CctMethod.AWB_NEUTRAL || method == CctMethod.DAYLIGHT_PRESET)
+
     val referenceIndex: Int? get() = kelvin?.let(ColorTempMath::referenceIndex)
     val outOfRange: Boolean get() = kelvin != null && (kelvin < ColorTempMath.RANGE_LOW_K || kelvin > ColorTempMath.RANGE_HIGH_K)
     val offLocus: Boolean get() = duv != null && abs(duv) > ColorTempMath.OFF_LOCUS_DUV
@@ -70,7 +78,11 @@ data class ColorTempUiState(
  * 色温估算。逐帧在分析线程上估计一次光源色度，取最近约 1 秒的中位数（按 mired），每秒更新 4 次。
  * 办法见 [ColorTempMath]：首选自动白平衡 + DNG 标定矩阵；相机没有标定矩阵时改用日光预设。
  */
-class ColorTempViewModel(sources: DataSources) : ViewModel() {
+class ColorTempViewModel(
+    sources: DataSources,
+    records: () -> RecordStore,
+    appScope: CoroutineScope,
+) : ViewModel() {
 
     private val light = sources.sensor(DataSourceId.LIGHT)
 
@@ -82,7 +94,19 @@ class ColorTempViewModel(sources: DataSources) : ViewModel() {
 
     private val estimate = MutableStateFlow<Pair<Double, Double>?>(null)
     private val hint = MutableStateFlow<ColorTempHint?>(null)
-    private val recordHint = MutableStateFlow(false)
+    private val cameraOpen = MutableStateFlow(false)
+
+    /**
+     * 录制：每发布一次估计（约每 0.25 秒）记一行，见 [ColorTempRecording]。时间戳用录制器自己的单调时钟
+     * （`System.nanoTime`，在发布的那一刻取）：相机帧的 `SENSOR_TIMESTAMP` 的时基随机型而定
+     * （`SENSOR_INFO_TIMESTAMP_SOURCE` 为 UNKNOWN 时不是 `elapsedRealtimeNanos`），而发布的值本来就是约 1 秒窗口的中位数，
+     * 几十毫秒的分析延迟无关紧要。离开页面（[onCleared]、页面的 `StopRecordingWhenHidden`）停止并保存；
+     * 相机中途出错、被别的应用占用时停止并写明「数据源中断」（[onCamera]）。
+     */
+    val recorder = Recorder(store = records, scope = viewModelScope, finishScope = appScope)
+
+    // 只在分析线程上用（录制器会复制）
+    private val row = DoubleArray(ColorTempRecording.COLUMNS.size)
 
     @Volatile
     private var calibration: ColorCalibration? = null
@@ -92,8 +116,15 @@ class ColorTempViewModel(sources: DataSources) : ViewModel() {
      * 回到前台、重新打开相机时不先显示旧场景的色温。打开后按这台相机的能力选办法。
      */
     fun onCamera(status: CameraStatus) {
+        cameraOpen.value = status is CameraStatus.Open
         if (status !is CameraStatus.Open) {
-            if (tracker.cameraLeft()) clearReadings()
+            val wasOpen = tracker.cameraLeft()
+            if (wasOpen) clearReadings()
+            // 相机出错、被占用，或者开着的相机断开后重新排队打开：再录下去只是空白，停止并保存已经录下的。
+            // 变成 Idle（退后台、离开页面）不在这里停：那由 StopRecordingWhenHidden / onCleared 以「离开页面」停
+            if (status is CameraStatus.Failed || (wasOpen && status is CameraStatus.Opening)) {
+                recorder.stop(StopCause.SOURCE_LOST)
+            }
             return
         }
         val info = status.info
@@ -122,8 +153,14 @@ class ColorTempViewModel(sources: DataSources) : ViewModel() {
         } ?: return
         val cct = ColorTempMath.cct(xy[0], xy[1])
         val published = tracker.add(cct.kelvin, cct.duv, frame.timestampNanos) ?: return
-        // 算的时候相机关过（代数变了）：这一份是旧场景的，不发
-        if (tracker.generation == gen) estimate.value = published
+        // 算的时候相机关过（代数变了）：这一份是旧场景的，不发、不录
+        if (tracker.generation != gen) return
+        estimate.value = published
+        if (recorder.isRecording) {
+            val lux = if (light == null) null else lastLux
+            ColorTempRecording.fill(row, published.first, published.second, lux, tracker.method.value)
+            recorder.append(row)
+        }
     }
 
     /** 首选：白平衡估计的光源颜色（中性点，或增益的倒数）经标定矩阵换回 xy。 */
@@ -176,7 +213,7 @@ class ColorTempViewModel(sources: DataSources) : ViewModel() {
         .flowOn(Dispatchers.Default)
         .onStart { emit(lastLux) }
 
-    val state: StateFlow<ColorTempUiState> = combine(estimate, lux, method, hint, recordHint) { e, l, m, h, r ->
+    val state: StateFlow<ColorTempUiState> = combine(estimate, lux, method, hint, cameraOpen) { e, l, m, h, open ->
         ColorTempUiState(
             kelvin = e?.first,
             duv = e?.second,
@@ -184,26 +221,65 @@ class ColorTempViewModel(sources: DataSources) : ViewModel() {
             luxAvailable = light != null,
             method = m,
             hint = h,
-            recordHint = r,
+            cameraOpen = open,
         )
     }.stateInScreen(viewModelScope, ColorTempUiState(luxAvailable = light != null))
 
-    private var hintJob: Job? = null
-
-    /** 录制：这一版还没有，按钮暂时显示「后续版本提供」。 */
-    fun onRecord() {
-        hintJob?.cancel()
-        recordHint.value = true
-        hintJob = viewModelScope.launch {
-            delay(RECORD_HINT_MILLIS)
-            recordHint.value = false
+    /**
+     * 录制按钮：没在录就开始（相机开着、能估计时），在录就停止并保存。[toolName] 是工具名（页面从资源里取），拼进默认标题。
+     */
+    fun toggleRecording(toolName: String) {
+        if (recorder.state.value.isActive) {
+            recorder.stop()
+        } else if (cameraOpen.value && tracker.method.value.let { it == CctMethod.AWB_NEUTRAL || it == CctMethod.DAYLIGHT_PRESET }) {
+            recorder.start(ToolId.COLOR_TEMPERATURE, toolName, ColorTempRecording.COLUMNS)
         }
+    }
+
+    /** 「已保存」「出错」的提示看过了。 */
+    fun dismissRecording() = recorder.dismiss()
+
+    override fun onCleared() {
+        recorder.close()
     }
 
     private companion object {
         const val CENTER_FRACTION = 0.6f
         const val DARK_Y = 20.0
         const val BRIGHT_Y = 240.0
-        const val RECORD_HINT_MILLIS = 2_000L
+    }
+}
+
+/**
+ * 色温估算录什么：每发布一次估计（约每 0.25 秒，窗口约 1 秒的中位数）一行。
+ *
+ * 两种估计办法的可信程度不一样，录制中办法也可能变（相机不报白平衡结果时从「白平衡中性点」退到「日光预设」），
+ * 所以每一行都记下这一行是哪种办法得到的（[METHOD_AWB_NEUTRAL] / [METHOD_DAYLIGHT_PRESET]，编码表写在列名里），
+ * 办法变了也接着录：看这一列就分得出来。
+ */
+internal object ColorTempRecording {
+    const val METHOD_AWB_NEUTRAL = 1.0
+    const val METHOD_DAYLIGHT_PRESET = 2.0
+
+    val COLUMNS = listOf(
+        RecordColumn("cct", "相关色温（摄像头估计，约 1 秒中位数）", "K"),
+        RecordColumn("duv", "Duv（离黑体轨迹的距离，正为偏绿）", null),
+        RecordColumn("lux", "照度（光线传感器，同页面显示）", "lx"),
+        RecordColumn("method", "估计办法（1 = 白平衡中性点 + 色彩标定，2 = 日光白平衡下的画面平均色）", null),
+    )
+
+    /** 办法 → 编码；没有办法或不支持时 NaN（这时本来不会有估计）。 */
+    fun methodCode(method: CctMethod?): Double = when (method) {
+        CctMethod.AWB_NEUTRAL -> METHOD_AWB_NEUTRAL
+        CctMethod.DAYLIGHT_PRESET -> METHOD_DAYLIGHT_PRESET
+        CctMethod.UNSUPPORTED, null -> Double.NaN
+    }
+
+    /** 把一次估计填进 [row]（按 [COLUMNS] 的顺序）。没有照度读数（没有传感器、还没读到）时那一格是 NaN。 */
+    fun fill(row: DoubleArray, kelvin: Double, duv: Double, lux: Float?, method: CctMethod?) {
+        row[0] = kelvin.takeIf { it.isFinite() } ?: Double.NaN
+        row[1] = duv.takeIf { it.isFinite() } ?: Double.NaN
+        row[2] = lux?.toDouble()?.takeIf { it.isFinite() } ?: Double.NaN
+        row[3] = methodCode(method)
     }
 }
