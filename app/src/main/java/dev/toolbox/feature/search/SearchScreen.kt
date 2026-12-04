@@ -4,6 +4,7 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibilityScope
 import androidx.compose.animation.EnterExitState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.interaction.DragInteraction
 import androidx.compose.foundation.layout.Arrangement
@@ -27,6 +28,7 @@ import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyItemScope
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -93,9 +95,10 @@ import dev.toolbox.ui.components.pressable
 import dev.toolbox.ui.components.scrollEdgeFade
 import dev.toolbox.ui.icon
 import dev.toolbox.ui.theme.ToolboxDimens
+import dev.toolbox.ui.theme.ToolboxDurations
+import dev.toolbox.ui.theme.ToolboxEasing
 import dev.toolbox.ui.theme.ToolboxTheme
 import dev.toolbox.ui.theme.headingLineBreak
-import dev.toolbox.ui.theme.motionItem
 import dev.toolbox.ui.theme.rememberPageSettled
 import dev.toolbox.ui.theme.sharedCard
 
@@ -221,7 +224,7 @@ fun SearchScreen(
             )
         }
         // 空输入、没有结果、有结果之间换内容：旧的先淡出，新的再淡入（contentSwap）。只按阶段换，
-        // 打字时结果变了（阶段没变）不整块换，由结果行自己淡入淡出、补位（motionItem）
+        // 打字时结果变了（阶段没变）不整块换，由结果行自己淡入淡出、补位（searchItem）
         AnimatedContent(
             targetState = state,
             modifier = Modifier
@@ -276,7 +279,7 @@ fun SearchScreen(
                             SectionLabel(
                                 text = stringResource(R.string.search_result_count, shown.results.size),
                                 modifier = Modifier
-                                    .then(motionItem())
+                                    .then(searchItem())
                                     .semantics { liveRegion = LiveRegionMode.Polite },
                             )
                         }
@@ -288,7 +291,7 @@ fun SearchScreen(
                                     focusManager.clearFocus()
                                     onResult(result.target)
                                 },
-                                modifier = Modifier.then(motionItem()),
+                                modifier = Modifier.then(searchItem()),
                             )
                         }
                     }
@@ -296,6 +299,26 @@ fun SearchScreen(
             }
         }
     }
+}
+
+/**
+ * 结果行的增删和补位：补位同 [dev.toolbox.ui.theme.motionItem] 的弹簧；淡入淡出用 contentSwap 的节奏（去掉的 90 ms 淡出，
+ * 新出现的等它淡完再用 180 ms 淡入）。打字时结果连着变，同时淡入淡出的话，正在淡出的旧行会和滑过来的行叠在一起，
+ * 看着乱；错开以后旧行先走、新行后到。「减少动态效果」打开时什么也不做。
+ */
+@Composable
+private fun LazyItemScope.searchItem(): Modifier {
+    val motion = ToolboxTheme.motion
+    if (motion.reduced) return Modifier
+    return Modifier.animateItem(
+        fadeInSpec = tween(
+            ToolboxDurations.ContentFadeIn,
+            delayMillis = ToolboxDurations.ContentFadeOut,
+            easing = ToolboxEasing.EaseOut,
+        ),
+        placementSpec = motion.itemPlacement(),
+        fadeOutSpec = tween(ToolboxDurations.ContentFadeOut, easing = ToolboxEasing.Ease),
+    )
 }
 
 /**
