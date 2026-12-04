@@ -1,0 +1,131 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- NfcRoute 的文案。资源名用 nfc_ 前缀。 -->
+<resources>
+    <string name="nfc_show_info">查看说明卡</string>
+    <string name="nfc_info_title">说明卡</string>
+    <string name="nfc_close_info">关闭说明卡</string>
+    <string name="nfc_info_measures">读标签的类型、UID、支持的技术和 NDEF 内容；把文本或网址写成 NDEF；读交通联合卡的余额、有效期和最近交易。</string>
+    <string name="nfc_info_range">标签贴近手机背面 1–3 cm。NFC 天线的位置各机型不同，常在背面上部或中部，贴着慢慢移动找一找。</string>
+    <string name="nfc_info_caution">写入会覆盖标签上原有的全部内容，锁定为只读的标签写不进去。卡号、余额只显示在这一页，不保存、不上传。</string>
+    <string name="nfc_info_failure">不同手机能读的卡不一样：MIFARE Classic 只有部分 NFC 芯片（主要是 NXP 的）支持。门禁卡、银行卡等加密的卡只能看到 UID 和类型，读不到内容。金属外壳、厚手机壳会读不到。</string>
+
+    <!-- 三种可用状态 -->
+    <string name="nfc_status_unsupported">本机没有 NFC</string>
+    <string name="nfc_unsupported_text">这台设备没有 NFC 硬件，或者系统没有提供 NFC 接口，读写标签和交通卡都用不了。</string>
+    <string name="nfc_status_disabled">NFC 未开启</string>
+    <string name="nfc_disabled_text">在系统设置里打开 NFC，回到这里会自动继续。</string>
+    <string name="nfc_open_settings">打开 NFC 设置</string>
+
+    <string name="nfc_status_waiting">等待标签靠近</string>
+    <string name="nfc_status_paused">已暂停读取</string>
+    <string name="nfc_status_reading">正在读取，别移开</string>
+    <string name="nfc_status_writing">正在写入，别移开</string>
+    <string name="nfc_status_write_armed">等待要写入的标签</string>
+    <string name="nfc_status_write_idle">先填内容，再点「写入标签」</string>
+    <string name="nfc_hint_place">把标签贴在手机背面</string>
+    <string name="nfc_hint_place_card">把交通卡贴在手机背面</string>
+    <string name="nfc_hint_place_write">贴上要写入的标签，写完前别移开</string>
+    <string name="nfc_hint_hold">贴住，直到显示结果</string>
+    <string name="nfc_hint_paused">点「开始读取」继续</string>
+    <string name="nfc_hint_write_idle">写入前不会碰标签</string>
+    <string name="nfc_hint_unarmed_tap">读到了标签，但还没开始写入</string>
+    <string name="nfc_hint_read_done">%1$s · 已读取</string>
+
+    <string-array name="nfc_modes">
+        <item>读取</item>
+        <item>写入</item>
+        <item>交通卡</item>
+    </string-array>
+    <string name="nfc_start">开始读取</string>
+    <string name="nfc_stop">停止读取</string>
+    <string name="nfc_write_start">写入标签</string>
+    <string name="nfc_write_cancel">取消写入</string>
+
+    <!-- 读取 -->
+    <string name="nfc_read_title">上次读取的标签</string>
+    <string name="nfc_read_empty">还没有读到标签。贴上以后，这里显示类型、UID、容量和里面的记录。</string>
+    <string name="nfc_read_failed">读取失败：标签可能在读取时移开了，请重新贴卡。</string>
+    <string name="nfc_key_type">类型</string>
+    <string name="nfc_key_uid">UID</string>
+    <string name="nfc_key_techs">技术</string>
+    <string name="nfc_key_atqa_sak">ATQA / SAK</string>
+    <string name="nfc_key_max_transceive">单次收发上限</string>
+    <string name="nfc_key_storage">存储</string>
+    <string name="nfc_storage_value">%1$d 扇区 · %2$d 块 · %3$d 字节</string>
+    <string name="nfc_key_version">版本响应</string>
+    <string name="nfc_key_ndef">NDEF</string>
+    <string name="nfc_ndef_none">不是 NDEF 格式</string>
+    <string name="nfc_key_capacity">容量</string>
+    <string name="nfc_key_used">当前消息</string>
+    <string name="nfc_key_writable">可写</string>
+    <string name="nfc_writable_yes">是</string>
+    <string name="nfc_writable_no">否（只读）</string>
+    <string name="nfc_key_lockable">可锁定为只读</string>
+    <string name="nfc_yes">是</string>
+    <string name="nfc_no">否</string>
+    <string name="nfc_bytes">%1$d 字节</string>
+    <string name="nfc_records_title">NDEF 记录</string>
+    <string name="nfc_records_count">%1$d 条</string>
+    <string name="nfc_records_empty">标签上还没有 NDEF 消息。</string>
+    <string name="nfc_records_incomplete">NDEF 内容没读完：标签可能在读取时移开了，请贴住重读。上面的信息是贴卡瞬间拿到的。</string>
+    <string name="nfc_not_ndef_note">这张卡上没有 NDEF 数据。门禁卡、银行卡等加密的卡只能看到 UID 和类型，读不到内容。</string>
+    <string name="nfc_isodep_hint">这张卡是 CPU 卡（支持 IsoDep）。如果是交通卡，可以切到「交通卡」读余额。</string>
+    <string name="nfc_record_text">文本</string>
+    <string name="nfc_record_uri">网址</string>
+    <string name="nfc_record_poster">智能海报</string>
+    <string name="nfc_record_mime">MIME</string>
+    <string name="nfc_record_app">Android 应用</string>
+    <string name="nfc_record_external">外部类型（十六进制）</string>
+    <string name="nfc_record_unknown">未知类型（十六进制）</string>
+    <string name="nfc_record_empty">空记录</string>
+    <string name="nfc_record_number">记录 %1$d · %2$s</string>
+
+    <!-- 写入 -->
+    <string name="nfc_write_title">要写入的内容</string>
+    <string-array name="nfc_write_kinds">
+        <item>文本</item>
+        <item>网址</item>
+    </string-array>
+    <string name="nfc_write_text_hint">要写入的文字</string>
+    <string name="nfc_write_uri_hint">例如 example.com</string>
+    <string name="nfc_write_text_field">要写入的文字</string>
+    <string name="nfc_write_uri_field">要写入的网址</string>
+    <string name="nfc_write_size">大小 %1$d 字节</string>
+    <string name="nfc_write_uri_target">将写入 %1$s</string>
+    <string name="nfc_write_empty">先填写内容</string>
+    <string name="nfc_write_invalid_uri">网址格式不对</string>
+    <string name="nfc_write_over_capacity">比上次读到的标签容量（%1$d 字节）大，那张标签写不下</string>
+    <string name="nfc_write_overwrite">写入会覆盖标签上原有的全部内容，不能撤销。写之前可以先在「读取」里看看上面有什么。</string>
+    <string name="nfc_write_result_title">写入结果</string>
+    <string name="nfc_write_ok">已写入，读回的内容一致</string>
+    <string name="nfc_write_ok_unverified">已写入，但没能读回确认。可以切到「读取」再贴一次检查。</string>
+    <string name="nfc_write_ok_mismatch">已写入，但读回的内容和要写的不一致，请重新写入。</string>
+    <string name="nfc_write_readonly">标签是只读的，写不进去。</string>
+    <string name="nfc_write_too_large">内容太大：需要 %1$d 字节，标签只有 %2$d 字节。</string>
+    <string name="nfc_write_not_ndef">这张标签不支持 NDEF，写不进去。</string>
+    <string name="nfc_write_failed">写入失败：%1$s</string>
+
+    <!-- 交通卡 -->
+    <string name="nfc_transit_title">交通卡</string>
+    <string name="nfc_transit_empty">把带「交通联合」标志的公交卡贴在手机背面，读取余额、有效期和最近 10 笔交易。</string>
+    <string name="nfc_transit_balance">余额</string>
+    <string name="nfc_transit_unit">元</string>
+    <string name="nfc_key_scheme">卡种</string>
+    <string name="nfc_scheme_tunion">交通联合</string>
+    <string name="nfc_key_card_number">卡号</string>
+    <string name="nfc_key_valid">有效期</string>
+    <string name="nfc_valid_range">%1$s 至 %2$s</string>
+    <string name="nfc_transit_tx_title">最近交易</string>
+    <string name="nfc_transit_tx_empty">卡里没有交易记录。</string>
+    <string name="nfc_tx_purchase">消费</string>
+    <string name="nfc_tx_recharge">充值</string>
+    <string name="nfc_tx_other">其他</string>
+    <string name="nfc_tx_terminal">终端 %1$s</string>
+    <string name="nfc_transit_not_tunion">不是交通联合卡。只支持带「交通联合」标志的卡，各城市自有的老卡（只在本地刷的公交卡）读不了。</string>
+    <string name="nfc_transit_no_isodep">这张卡不是 CPU 卡（不支持 IsoDep），不会是交通联合卡。可以切到「读取」看它是什么卡。</string>
+    <string name="nfc_transit_connect_failed">连不上卡片：可能移开了。请贴住，直到显示结果。</string>
+    <string name="nfc_transit_failed">读取失败：%1$s。请贴住卡片重试。</string>
+    <string name="nfc_transit_limit">只读交通联合电子钱包。金额是卡里记录的数，交易地点只能看到终端编号。卡号、余额只显示在这一页，不保存、不上传，离开页面就清掉。</string>
+
+    <string name="nfc_reference">不同手机能读的卡不一样：MIFARE Classic 只有部分 NFC 芯片支持；加密的卡（门禁卡、银行卡等）只能看到 UID 和类型，读不到内容。</string>
+</resources>

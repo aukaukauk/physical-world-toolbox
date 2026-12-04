@@ -1,0 +1,795 @@
+package dev.toolbox.feature.nfc
+
+import android.content.ActivityNotFoundException
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
+import android.nfc.NfcAdapter
+import android.provider.Settings
+import androidx.activity.compose.LocalActivity
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.input.KeyboardActionHandler
+import androidx.compose.foundation.text.input.TextFieldLineLimits
+import androidx.compose.foundation.text.input.rememberTextFieldState
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.res.stringArrayResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.dp
+import androidx.core.content.ContextCompat
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.compose.currentStateAsState
+import dev.toolbox.R
+import dev.toolbox.core.appViewModel
+import dev.toolbox.core.catalog.Category
+import dev.toolbox.core.nav.AppNavigator
+import dev.toolbox.core.nfc.MifareClassicInfo
+import dev.toolbox.core.nfc.NdefInfo
+import dev.toolbox.core.nfc.NdefWriteResult
+import dev.toolbox.core.nfc.NfcAvailability
+import dev.toolbox.core.nfc.NfcReader
+import dev.toolbox.core.nfc.NfcTagSummary
+import dev.toolbox.core.nfc.textRecord
+import dev.toolbox.core.nfc.transit.TransitCard
+import dev.toolbox.core.nfc.transit.TransitScheme
+import dev.toolbox.core.nfc.transit.TransitTransaction
+import dev.toolbox.core.nfc.uriRecord
+import dev.toolbox.ui.color
+import dev.toolbox.ui.components.ControlCard
+import dev.toolbox.ui.components.HeroReading
+import dev.toolbox.ui.components.InfoSheet
+import dev.toolbox.ui.components.InfoSheetRow
+import dev.toolbox.ui.components.InstrumentPanel
+import dev.toolbox.ui.components.NoteBar
+import dev.toolbox.ui.components.OptionGroup
+import dev.toolbox.ui.components.PrimaryActionButton
+import dev.toolbox.ui.components.SegmentedToggle
+import dev.toolbox.ui.components.StatusChip
+import dev.toolbox.ui.components.ToolActionRow
+import dev.toolbox.ui.components.ToolScaffold
+import dev.toolbox.ui.theme.ToolboxDimens
+import dev.toolbox.ui.theme.ToolboxTheme
+import dev.toolbox.ui.theme.pingPong
+import dev.toolbox.ui.theme.rememberLoopProgress
+import dev.toolbox.ui.theme.rememberPageLeaving
+import dev.toolbox.ui.theme.rememberPageSettled
+import java.time.LocalDate
+import java.time.LocalDateTime
+
+/**
+ * NFC 入口。签名固定，导航图直接调用。
+ *
+ * 读卡模式（reader mode）只在这一页处于前台、转场走完、NFC 已开时打开；离开页面、退到后台、
+ * 用户暂停时关掉。可用性在进入页面、回到前台、系统 NFC 开关变化时重查。
+ */
+@Composable
+fun NfcRoute(nav: AppNavigator) {
+    val context = LocalContext.current
+    val activity = LocalActivity.current
+    val reader = remember(activity) { activity?.let(::NfcReader) }
+    // 第一帧就是真实状态，没有 NFC 的机器不会先闪一下「等待标签」。
+    val vm = appViewModel { NfcViewModel(reader?.availability() ?: NfcAvailability.UNSUPPORTED) }
+    val state by vm.state.collectAsStateWithLifecycle()
+
+    val lifecycleState by LocalLifecycleOwner.current.lifecycle.currentStateAsState()
+    val resumed = lifecycleState.isAtLeast(Lifecycle.State.RESUMED)
+    val settled by rememberPageSettled()
+    val leaving by rememberPageLeaving()
+
+    LaunchedEffect(reader, resumed) {
+        vm.setAvailability(reader?.availability() ?: NfcAvailability.UNSUPPORTED)
+    }
+    // 快捷设置里开关 NFC 不一定让页面暂停，所以也听系统广播。
+    DisposableEffect(reader, context) {
+        if (reader == null) return@DisposableEffect onDispose { }
+        val receiver = object : BroadcastReceiver() {
+            override fun onReceive(c: Context, intent: Intent) = vm.setAvailability(reader.availability())
+        }
+        ContextCompat.registerReceiver(
+            context, receiver, IntentFilter(NfcAdapter.ACTION_ADAPTER_STATE_CHANGED), ContextCompat.RECEIVER_NOT_EXPORTED,
+        )
+        onDispose { context.unregisterReceiver(receiver) }
+    }
+
+    val readerOn = resumed && settled && !leaving && state.availability == NfcAvailability.READY && state.readerWanted
+    DisposableEffect(reader, readerOn) {
+        if (reader != null && readerOn) reader.start { tag -> vm.onTag(AndroidTagHandle(tag)) }
+        onDispose { reader?.stop() }
+    }
+
+    NfcScreen(
+        state = state,
+        onBack = nav::back,
+        onOpenSettings = {
+            val intent = reader?.settingsIntent() ?: Intent(Settings.ACTION_WIRELESS_SETTINGS)
+            try {
+                context.startActivity(intent)
+            } catch (_: ActivityNotFoundException) {
+                context.startActivity(Intent(Settings.ACTION_SETTINGS))
+            }
+        },
+        onSelectMode = vm::selectMode,
+        onToggleListening = vm::toggleListening,
+        onSelectWriteKind = vm::selectWriteKind,
+        onWriteInput = vm::setWriteInput,
+        onArmWrite = vm::armWrite,
+        onCancelWrite = vm::cancelWrite,
+    )
+}
+
+/** NFC 页面（无状态）：分类色读数区（状态、贴卡圆环、页签）+ 各页签的白卡片 + 底部主按钮。 */
+@Composable
+fun NfcScreen(
+    state: NfcUiState,
+    onBack: () -> Unit,
+    onOpenSettings: () -> Unit,
+    onSelectMode: (NfcMode) -> Unit,
+    onToggleListening: () -> Unit,
+    onSelectWriteKind: (WriteKind) -> Unit,
+    onWriteInput: (String) -> Unit,
+    onArmWrite: () -> Unit,
+    onCancelWrite: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    var showInfo by rememberSaveable { mutableStateOf(false) }
+    val category = Category.WIRELESS.color
+    val colors = ToolboxTheme.colors
+    val typography = ToolboxTheme.typography
+    val ready = state.availability == NfcAvailability.READY
+    ToolScaffold(
+        title = stringResource(R.string.tool_nfc),
+        onBack = onBack,
+        backContentDescription = stringResource(R.string.action_back),
+        modifier = modifier,
+        onInfo = { showInfo = true },
+        infoContentDescription = stringResource(R.string.nfc_show_info),
+        sectionGap = ToolboxDimens.SectionGapCompact,
+        bottomBar = when (state.availability) {
+            NfcAvailability.UNSUPPORTED -> null
+            NfcAvailability.DISABLED -> {
+                { ToolActionRow(primary = { PrimaryActionButton(stringResource(R.string.nfc_open_settings), onOpenSettings, Modifier.fillMaxWidth()) }) }
+            }
+            NfcAvailability.READY -> {
+                { NfcActionRow(state, onToggleListening, onArmWrite, onCancelWrite) }
+            }
+        },
+        overlay = {
+            InfoSheet(
+                visible = showInfo,
+                onDismiss = { showInfo = false },
+                accentColor = category.container,
+                title = stringResource(R.string.nfc_info_title),
+                closeContentDescription = stringResource(R.string.nfc_close_info),
+                rows = listOf(
+                    InfoSheetRow(stringResource(R.string.ui_info_measures), stringResource(R.string.nfc_info_measures)),
+                    InfoSheetRow(stringResource(R.string.ui_info_range), stringResource(R.string.nfc_info_range)),
+                    InfoSheetRow(stringResource(R.string.ui_info_caution), stringResource(R.string.nfc_info_caution)),
+                    InfoSheetRow(stringResource(R.string.ui_info_failure), stringResource(R.string.nfc_info_failure)),
+                ),
+            )
+        },
+    ) {
+        if (!ready) {
+            InstrumentPanel(containerColor = category.container, verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                val unsupported = state.availability == NfcAvailability.UNSUPPORTED
+                StatusChip(stringResource(if (unsupported) R.string.nfc_status_unsupported else R.string.nfc_status_disabled))
+                Text(
+                    stringResource(if (unsupported) R.string.nfc_unsupported_text else R.string.nfc_disabled_text),
+                    style = typography.bodyStrong,
+                    color = colors.ink,
+                )
+            }
+            NoteBar(text = stringResource(R.string.nfc_reference), label = stringResource(R.string.ui_note_reference))
+            return@ToolScaffold
+        }
+
+        InstrumentPanel(containerColor = category.container, verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            StatusChip(statusText(state))
+            TagRing(
+                waiting = state.busy == null && state.readerWantedAndActive(),
+                modifier = Modifier.align(Alignment.CenterHorizontally),
+            )
+            Text(
+                hintText(state),
+                style = typography.secondaryButton,
+                color = colors.ink,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.fillMaxWidth(),
+            )
+            SegmentedToggle(
+                labels = stringArrayResource(R.array.nfc_modes).toList(),
+                selectedIndex = state.mode.ordinal,
+                onSelect = { onSelectMode(NfcMode.entries[it]) },
+            )
+        }
+        when (state.mode) {
+            NfcMode.READ -> ReadSection(state.read)
+            NfcMode.WRITE -> WriteSection(state, onSelectWriteKind, onWriteInput)
+            NfcMode.TRANSIT -> TransitSection(state.transit)
+        }
+        NoteBar(text = stringResource(R.string.nfc_reference), label = stringResource(R.string.ui_note_reference))
+    }
+}
+
+/** 读卡模式这一刻是否在等标签（写入页签要先点「写入标签」）。 */
+private fun NfcUiState.readerWantedAndActive(): Boolean = when (mode) {
+    NfcMode.WRITE -> writeArmed
+    else -> listening
+}
+
+@Composable
+private fun NfcActionRow(state: NfcUiState, onToggleListening: () -> Unit, onArmWrite: () -> Unit, onCancelWrite: () -> Unit) {
+    val category = Category.WIRELESS.color
+    ToolActionRow(
+        primary = {
+            if (state.mode == NfcMode.WRITE) {
+                PrimaryActionButton(
+                    text = stringResource(if (state.writeArmed) R.string.nfc_write_cancel else R.string.nfc_write_start),
+                    onClick = if (state.writeArmed) onCancelWrite else onArmWrite,
+                    modifier = Modifier.fillMaxWidth(),
+                    active = state.writeArmed,
+                    activeContainerColor = category.container,
+                    activeContentColor = ToolboxTheme.colors.ink,
+                    enabled = state.busy == null && (state.writeArmed || state.draft is WriteDraft.Ready),
+                )
+            } else {
+                PrimaryActionButton(
+                    text = stringResource(if (state.listening) R.string.nfc_stop else R.string.nfc_start),
+                    onClick = onToggleListening,
+                    modifier = Modifier.fillMaxWidth(),
+                    active = state.listening,
+                    activeContainerColor = category.container,
+                    activeContentColor = ToolboxTheme.colors.ink,
+                )
+            }
+        },
+    )
+}
+
+@Composable
+private fun statusText(state: NfcUiState): String = stringResource(
+    when {
+        state.busy == NfcMode.WRITE -> R.string.nfc_status_writing
+        state.busy != null -> R.string.nfc_status_reading
+        state.mode == NfcMode.WRITE -> if (state.writeArmed) R.string.nfc_status_write_armed else R.string.nfc_status_write_idle
+        state.listening -> R.string.nfc_status_waiting
+        else -> R.string.nfc_status_paused
+    },
+)
+
+@Composable
+private fun hintText(state: NfcUiState): String {
+    if (state.busy != null) return stringResource(R.string.nfc_hint_hold)
+    return when (state.mode) {
+        NfcMode.WRITE -> when {
+            state.writeArmed -> stringResource(R.string.nfc_hint_place_write)
+            state.unarmedTap -> stringResource(R.string.nfc_hint_unarmed_tap)
+            else -> stringResource(R.string.nfc_hint_write_idle)
+        }
+        NfcMode.READ -> {
+            val read = state.read
+            when {
+                !state.listening -> stringResource(R.string.nfc_hint_paused)
+                read is ReadOutcome.Read -> stringResource(R.string.nfc_hint_read_done, read.facts.typeLabel)
+                else -> stringResource(R.string.nfc_hint_place)
+            }
+        }
+        NfcMode.TRANSIT ->
+            stringResource(if (state.listening) R.string.nfc_hint_place_card else R.string.nfc_hint_paused)
+    }
+}
+
+/** 贴卡圆环：等标签时轻轻起伏（「减少动态效果」时静止），只画图形，读屏忽略。 */
+@Composable
+private fun TagRing(waiting: Boolean, modifier: Modifier = Modifier) {
+    val ink = ToolboxTheme.colors.ink
+    val progress = if (waiting) rememberLoopProgress(periodMillis = 1600) else null
+    Canvas(
+        modifier
+            .size(120.dp)
+            .graphicsLayer {
+                val p = progress?.value
+                val s = if (p == null) 1f else 1.02f + 0.1f * pingPong(p)
+                scaleX = s
+                scaleY = s
+            },
+    ) {
+        val stroke = 6.dp.toPx()
+        drawCircle(ink, radius = size.minDimension / 2 - stroke / 2, style = Stroke(stroke))
+        drawCircle(ink, radius = 26.dp.toPx(), center = Offset(size.width / 2, size.height / 2))
+    }
+}
+
+// ── 读取 ──
+
+@Composable
+private fun ReadSection(read: ReadOutcome?) {
+    val colors = ToolboxTheme.colors
+    val typography = ToolboxTheme.typography
+    val missing = stringResource(R.string.value_missing)
+    when (read) {
+        null -> ControlCard(title = stringResource(R.string.nfc_read_title)) {
+            Text(stringResource(R.string.nfc_read_empty), style = typography.note, color = colors.inkSecondary)
+        }
+        ReadOutcome.Failed -> ControlCard(title = stringResource(R.string.nfc_read_title)) {
+            Text(stringResource(R.string.nfc_read_failed), style = typography.note, color = colors.ink)
+        }
+        is ReadOutcome.Read -> {
+            val f = read.facts
+            val rows = buildList {
+                add(stringResource(R.string.nfc_key_type) to f.typeLabel)
+                add(stringResource(R.string.nfc_key_uid) to f.uid.ifEmpty { missing })
+                add(stringResource(R.string.nfc_key_techs) to f.techs.joinToString(" · ").ifEmpty { missing })
+                f.atqaSak?.let { add(stringResource(R.string.nfc_key_atqa_sak) to it) }
+                f.classic?.let { add(stringResource(R.string.nfc_key_storage) to classicText(it)) }
+                f.versionHex?.let { add(stringResource(R.string.nfc_key_version) to it) }
+                f.maxTransceive?.let { add(stringResource(R.string.nfc_key_max_transceive) to stringResource(R.string.nfc_bytes, it)) }
+                add(stringResource(R.string.nfc_key_ndef) to (f.ndefType ?: stringResource(R.string.nfc_ndef_none)))
+                if (f.ndefType != null) {
+                    add(stringResource(R.string.nfc_key_capacity) to (f.capacity?.let { stringResource(R.string.nfc_bytes, it) } ?: missing))
+                    add(stringResource(R.string.nfc_key_used) to (f.usedBytes?.let { stringResource(R.string.nfc_bytes, it) } ?: missing))
+                    f.writable?.let {
+                        add(stringResource(R.string.nfc_key_writable) to stringResource(if (it) R.string.nfc_writable_yes else R.string.nfc_writable_no))
+                    }
+                    f.canLock?.let {
+                        add(stringResource(R.string.nfc_key_lockable) to stringResource(if (it) R.string.nfc_yes else R.string.nfc_no))
+                    }
+                }
+            }
+            FieldCard(stringResource(R.string.nfc_read_title), rows)
+            RecordsCard(f)
+            if (f.hasIsoDep) NoteBar(text = stringResource(R.string.nfc_isodep_hint), label = stringResource(R.string.ui_note_usage))
+        }
+    }
+}
+
+@Composable
+private fun classicText(info: MifareClassicInfo): String =
+    stringResource(R.string.nfc_storage_value, info.sectorCount, info.blockCount, info.sizeBytes)
+
+@Composable
+private fun RecordsCard(f: TagFacts) {
+    val colors = ToolboxTheme.colors
+    val typography = ToolboxTheme.typography
+    val records = f.records
+    val count = records?.size?.takeIf { it > 0 }
+    val trailing: (@Composable () -> Unit)? = if (count == null) {
+        null
+    } else {
+        { Text(stringResource(R.string.nfc_records_count, count), style = typography.label, color = colors.inkSecondary) }
+    }
+    ControlCard(title = stringResource(R.string.nfc_records_title), trailing = trailing) {
+        when {
+            f.ndefIncomplete -> Text(stringResource(R.string.nfc_records_incomplete), style = typography.note, color = colors.ink)
+            records == null -> Text(stringResource(R.string.nfc_not_ndef_note), style = typography.note, color = colors.inkSecondary)
+            records.isEmpty() -> Text(stringResource(R.string.nfc_records_empty), style = typography.note, color = colors.inkSecondary)
+            else -> records.forEachIndexed { index, row ->
+                if (index > 0) Separator()
+                RecordItem(index + 1, row)
+            }
+        }
+    }
+}
+
+@Composable
+private fun RecordItem(number: Int, row: RecordRow) {
+    val colors = ToolboxTheme.colors
+    val typography = ToolboxTheme.typography
+    val kind = stringResource(
+        when (row.kind) {
+            RecordKind.TEXT -> R.string.nfc_record_text
+            RecordKind.URI -> R.string.nfc_record_uri
+            RecordKind.SMART_POSTER -> R.string.nfc_record_poster
+            RecordKind.MIME -> R.string.nfc_record_mime
+            RecordKind.ANDROID_APP -> R.string.nfc_record_app
+            RecordKind.EXTERNAL -> R.string.nfc_record_external
+            RecordKind.UNKNOWN -> R.string.nfc_record_unknown
+            RecordKind.EMPTY -> R.string.nfc_record_empty
+        },
+    )
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        val title = stringResource(R.string.nfc_record_number, number, kind)
+        Text(
+            if (row.detail != null) "$title · ${row.detail}" else title,
+            style = typography.label,
+            color = colors.inkSecondary,
+        )
+        if (row.body.isNotEmpty() || row.kind != RecordKind.EMPTY) {
+            Text(
+                row.body.ifEmpty { stringResource(R.string.value_missing) },
+                style = if (row.hex) typography.numericCaption else typography.bodyStrong,
+                color = colors.ink,
+            )
+        }
+    }
+}
+
+/** 白卡片里的「项目名 … 值」列表（设计稿里上次读取的标签、交通卡的字段）。值长了换行，不截断。 */
+@Composable
+private fun FieldCard(title: String, rows: List<Pair<String, String>>, top: (@Composable () -> Unit)? = null) {
+    ControlCard(title = title) {
+        top?.invoke()
+        rows.forEachIndexed { index, (k, v) ->
+            if (index > 0 || top != null) Separator()
+            FieldRow(k, v)
+        }
+    }
+}
+
+@Composable
+private fun FieldRow(label: String, value: String) {
+    val colors = ToolboxTheme.colors
+    val typography = ToolboxTheme.typography
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .semantics(mergeDescendants = true) { },
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(label, style = typography.sectionLabel, color = colors.inkSecondary)
+        Text(
+            value,
+            style = typography.numericLabel,
+            color = colors.ink,
+            textAlign = TextAlign.End,
+            modifier = Modifier.weight(1f),
+        )
+    }
+}
+
+/** 行间的 2 dp 底色条（设计稿的分隔）。 */
+@Composable
+private fun Separator() {
+    Box(
+        Modifier
+            .fillMaxWidth()
+            .height(2.dp)
+            .background(ToolboxTheme.colors.background),
+    )
+}
+
+// ── 写入 ──
+
+@Composable
+private fun WriteSection(state: NfcUiState, onSelectWriteKind: (WriteKind) -> Unit, onWriteInput: (String) -> Unit) {
+    val colors = ToolboxTheme.colors
+    val typography = ToolboxTheme.typography
+    ControlCard(title = stringResource(R.string.nfc_write_title)) {
+        OptionGroup(
+            labels = stringArrayResource(R.array.nfc_write_kinds).toList(),
+            selectedIndex = state.writeKind.ordinal,
+            onSelect = { onSelectWriteKind(WriteKind.entries[it]) },
+        )
+        key(state.writeKind) {
+            WriteField(
+                kind = state.writeKind,
+                initial = if (state.writeKind == WriteKind.TEXT) state.textInput else state.uriInput,
+                onText = onWriteInput,
+            )
+        }
+        val draft = state.draft
+        val line = when (draft) {
+            WriteDraft.Empty -> stringResource(R.string.nfc_write_empty)
+            WriteDraft.InvalidUri -> stringResource(R.string.nfc_write_invalid_uri)
+            is WriteDraft.Ready -> {
+                val size = stringResource(R.string.nfc_write_size, draft.sizeBytes)
+                if (state.writeKind == WriteKind.URI) size + "\n" + stringResource(R.string.nfc_write_uri_target, draft.normalized) else size
+            }
+        }
+        Text(line, style = typography.note, color = if (draft is WriteDraft.InvalidUri) colors.alert else colors.inkSecondary)
+        val capacity = state.lastCapacity
+        if (draft is WriteDraft.Ready && capacity != null && draft.sizeBytes > capacity) {
+            Text(stringResource(R.string.nfc_write_over_capacity, capacity), style = typography.note, color = colors.alert)
+        }
+    }
+    state.write?.let { WriteResultCard(it) }
+    NoteBar(text = stringResource(R.string.nfc_write_overwrite), label = stringResource(R.string.ui_note_caution))
+}
+
+@Composable
+private fun WriteResultCard(outcome: WriteOutcome) {
+    val colors = ToolboxTheme.colors
+    val typography = ToolboxTheme.typography
+    val text = when (val r = outcome.result) {
+        NdefWriteResult.Written -> stringResource(
+            when (outcome.verified) {
+                true -> R.string.nfc_write_ok
+                false -> R.string.nfc_write_ok_mismatch
+                null -> R.string.nfc_write_ok_unverified
+            },
+        )
+        NdefWriteResult.ReadOnly -> stringResource(R.string.nfc_write_readonly)
+        is NdefWriteResult.TooLarge -> stringResource(R.string.nfc_write_too_large, r.needed, r.capacity)
+        NdefWriteResult.NotNdef -> stringResource(R.string.nfc_write_not_ndef)
+        is NdefWriteResult.Failed -> stringResource(R.string.nfc_write_failed, r.reason)
+    }
+    ControlCard(title = stringResource(R.string.nfc_write_result_title)) {
+        Text(text, style = typography.bodyStrong, color = colors.ink)
+    }
+}
+
+/** 写入内容的输入框：文本可以多行，网址单行、网址键盘。 */
+@Composable
+private fun WriteField(kind: WriteKind, initial: String, onText: (String) -> Unit) {
+    val colors = ToolboxTheme.colors
+    val typography = ToolboxTheme.typography
+    val field = rememberTextFieldState(initial)
+    val update by rememberUpdatedState(onText)
+    val focus = LocalFocusManager.current
+    val uri = kind == WriteKind.URI
+    val description = stringResource(if (uri) R.string.nfc_write_uri_field else R.string.nfc_write_text_field)
+    LaunchedEffect(field) {
+        snapshotFlow { field.text.toString() }.collect { update(it) }
+    }
+    Box(
+        Modifier
+            .fillMaxWidth()
+            .clip(ToolboxTheme.shapes.card)
+            .background(colors.track)
+            .padding(horizontal = 16.dp, vertical = 14.dp),
+    ) {
+        if (field.text.isEmpty()) {
+            Text(
+                stringResource(if (uri) R.string.nfc_write_uri_hint else R.string.nfc_write_text_hint),
+                style = typography.cardTitle,
+                color = colors.inkSecondary,
+            )
+        }
+        BasicTextField(
+            state = field,
+            textStyle = typography.cardTitle.copy(color = colors.ink),
+            lineLimits = if (uri) TextFieldLineLimits.SingleLine else TextFieldLineLimits.MultiLine(maxHeightInLines = 6),
+            cursorBrush = SolidColor(colors.ink),
+            keyboardOptions = if (uri) {
+                KeyboardOptions(autoCorrectEnabled = false, keyboardType = KeyboardType.Uri, imeAction = ImeAction.Done)
+            } else {
+                KeyboardOptions(keyboardType = KeyboardType.Text, imeAction = ImeAction.Default)
+            },
+            onKeyboardAction = if (uri) KeyboardActionHandler { focus.clearFocus() } else null,
+            modifier = Modifier
+                .fillMaxWidth()
+                .semantics { contentDescription = description },
+        )
+    }
+}
+
+// ── 交通卡 ──
+
+@Composable
+private fun TransitSection(transit: TransitOutcome?) {
+    val colors = ToolboxTheme.colors
+    val typography = ToolboxTheme.typography
+    if (transit is TransitOutcome.Card) {
+        TransitCardView(transit.card)
+    } else {
+        val message = when (transit) {
+            null -> stringResource(R.string.nfc_transit_empty)
+            TransitOutcome.NotTransit -> stringResource(R.string.nfc_transit_not_tunion)
+            TransitOutcome.NoIsoDep -> stringResource(R.string.nfc_transit_no_isodep)
+            TransitOutcome.ConnectFailed -> stringResource(R.string.nfc_transit_connect_failed)
+            is TransitOutcome.Failed -> stringResource(R.string.nfc_transit_failed, transit.reason)
+            is TransitOutcome.Card -> ""
+        }
+        ControlCard(title = stringResource(R.string.nfc_transit_title)) {
+            Text(message, style = typography.note, color = if (transit == null) colors.inkSecondary else colors.ink)
+        }
+    }
+    NoteBar(text = stringResource(R.string.nfc_transit_limit), label = stringResource(R.string.ui_note_limit))
+}
+
+@Composable
+private fun TransitCardView(card: TransitCard) {
+    val colors = ToolboxTheme.colors
+    val typography = ToolboxTheme.typography
+    val missing = stringResource(R.string.value_missing)
+    val from = formatDate(card.validFrom)
+    val until = formatDate(card.validUntil)
+    val valid = when {
+        from != null && until != null -> stringResource(R.string.nfc_valid_range, from, until)
+        else -> until ?: from ?: missing
+    }
+    val scheme = when (card.scheme) {
+        TransitScheme.T_UNION -> stringResource(R.string.nfc_scheme_tunion)
+    }
+    val balanceLabel = stringResource(R.string.nfc_transit_balance)
+    val unit = stringResource(R.string.nfc_transit_unit)
+    val balance = formatYuan(card.balanceFen)
+    FieldCard(
+        title = stringResource(R.string.nfc_transit_title),
+        rows = listOf(
+            stringResource(R.string.nfc_key_scheme) to scheme,
+            stringResource(R.string.nfc_key_card_number) to formatCardNumber(card.cardNumber),
+            stringResource(R.string.nfc_key_valid) to valid,
+        ),
+        top = {
+            Column(Modifier.semantics(mergeDescendants = true) { contentDescription = "$balanceLabel $balance $unit" }) {
+                Text(balanceLabel, style = typography.label, color = colors.inkSecondary)
+                HeroReading(value = balance, unit = unit, style = typography.readingLarge, unitStyle = typography.unitMedium)
+            }
+        },
+    )
+    ControlCard(title = stringResource(R.string.nfc_transit_tx_title)) {
+        if (card.transactions.isEmpty()) {
+            Text(stringResource(R.string.nfc_transit_tx_empty), style = typography.note, color = colors.inkSecondary)
+        }
+        card.transactions.forEachIndexed { index, tx ->
+            if (index > 0) Separator()
+            TransactionRow(tx)
+        }
+    }
+}
+
+@Composable
+private fun TransactionRow(tx: TransitTransaction) {
+    val colors = ToolboxTheme.colors
+    val typography = ToolboxTheme.typography
+    val kind = stringResource(
+        when (tx.kind) {
+            TransitTransaction.Kind.PURCHASE -> R.string.nfc_tx_purchase
+            TransitTransaction.Kind.RECHARGE -> R.string.nfc_tx_recharge
+            TransitTransaction.Kind.OTHER -> R.string.nfc_tx_other
+        },
+    )
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .semantics(mergeDescendants = true) { },
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text(
+                formatDateTime(tx.time) ?: stringResource(R.string.value_missing),
+                style = typography.numericLabel,
+                color = colors.ink,
+            )
+            val terminal = tx.terminal
+            Text(
+                if (terminal != null) "$kind · ${stringResource(R.string.nfc_tx_terminal, terminal)}" else kind,
+                style = typography.label,
+                color = colors.inkSecondary,
+            )
+        }
+        Text(formatTransactionAmount(tx), style = typography.readingInline, color = colors.ink)
+    }
+}
+
+// ── 预览 ──
+
+@Composable
+private fun NfcPreviewFrame(state: NfcUiState) {
+    ToolboxTheme(reducedMotion = true) {
+        NfcScreen(
+            state, onBack = {}, onOpenSettings = {}, onSelectMode = {}, onToggleListening = {},
+            onSelectWriteKind = {}, onWriteInput = {}, onArmWrite = {}, onCancelWrite = {},
+        )
+    }
+}
+
+private val previewTag = NfcTagSummary(
+    uidHex = "04:A2:3F:1A:6C:80:00",
+    techs = listOf("NfcA", "MifareUltralight", "Ndef"),
+    typeLabel = "NTAG215",
+    atqaHex = "4400",
+    sakHex = "00",
+    maxTransceiveLength = 253,
+    mifareClassic = null,
+    ultralight = null,
+    ndef = NdefInfo(
+        type = "org.nfcforum.ndef.type2",
+        maxSize = 492,
+        isWritable = true,
+        canMakeReadOnly = true,
+        message = listOf(uriRecord("https://example.com"), textRecord("会议室 3 号门")),
+    ),
+)
+
+@Preview(name = "就绪 · 等待贴卡", widthDp = 390, heightDp = 844)
+@Composable
+private fun NfcWaitingPreview() = NfcPreviewFrame(NfcUiState())
+
+@Preview(name = "读到标签", widthDp = 390, heightDp = 1100)
+@Composable
+private fun NfcReadPreview() = NfcPreviewFrame(NfcUiState(read = ReadOutcome.Read(tagFacts(previewTag))))
+
+@Preview(name = "读取中移开 · 360 dp 大字", widthDp = 360, heightDp = 1000, fontScale = 1.3f)
+@Composable
+private fun NfcIncompletePreview() = NfcPreviewFrame(
+    NfcUiState(read = ReadOutcome.Read(tagFacts(previewTag.copy(ndef = previewTag.ndef?.copy(message = null))))),
+)
+
+@Preview(name = "写入 · 等待标签", widthDp = 390, heightDp = 900)
+@Composable
+private fun NfcWriteArmedPreview() = NfcPreviewFrame(
+    NfcUiState(
+        mode = NfcMode.WRITE,
+        writeKind = WriteKind.URI,
+        uriInput = "example.com",
+        draft = writeDraft(WriteKind.URI, "example.com"),
+        writeArmed = true,
+    ),
+)
+
+@Preview(name = "写入 · 容量不够", widthDp = 390, heightDp = 900)
+@Composable
+private fun NfcWriteTooLargePreview() = NfcPreviewFrame(
+    NfcUiState(
+        mode = NfcMode.WRITE,
+        textInput = "一段很长的文字",
+        draft = writeDraft(WriteKind.TEXT, "一段很长的文字"),
+        write = WriteOutcome(NdefWriteResult.TooLarge(needed = 180, capacity = 137)),
+    ),
+)
+
+@Preview(name = "交通卡", widthDp = 390, heightDp = 1200)
+@Composable
+private fun NfcTransitPreview() = NfcPreviewFrame(
+    NfcUiState(
+        mode = NfcMode.TRANSIT,
+        transit = TransitOutcome.Card(
+            TransitCard(
+                scheme = TransitScheme.T_UNION,
+                cardNumber = "3100000000000000001",
+                balanceFen = 2350,
+                validFrom = LocalDate.of(2024, 2, 29),
+                validUntil = LocalDate.of(2034, 2, 28),
+                transactions = listOf(
+                    TransitTransaction(LocalDateTime.of(2024, 12, 29, 14, 17), 200, TransitTransaction.Kind.PURCHASE, "000000000001"),
+                    TransitTransaction(LocalDateTime.of(2024, 12, 1, 9, 30), 5000, TransitTransaction.Kind.RECHARGE, null),
+                ),
+            ),
+        ),
+    ),
+)
+
+@Preview(name = "不是交通联合卡", widthDp = 390, heightDp = 844)
+@Composable
+private fun NfcNotTransitPreview() = NfcPreviewFrame(NfcUiState(mode = NfcMode.TRANSIT, transit = TransitOutcome.NotTransit))
+
+@Preview(name = "NFC 未开启", widthDp = 390, heightDp = 844)
+@Composable
+private fun NfcDisabledPreview() = NfcPreviewFrame(NfcUiState(availability = NfcAvailability.DISABLED))
+
+@Preview(name = "本机没有 NFC", widthDp = 390, heightDp = 844)
+@Composable
+private fun NfcUnsupportedPreview() = NfcPreviewFrame(NfcUiState(availability = NfcAvailability.UNSUPPORTED))
