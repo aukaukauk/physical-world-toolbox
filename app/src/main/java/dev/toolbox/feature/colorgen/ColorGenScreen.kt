@@ -322,11 +322,22 @@ private object HexInputTransformation : InputTransformation {
     }
 }
 
-/** 全屏纯色：盖住整个窗口；点任意处或按返回退出。开头几秒显示退出提示，随后淡出，只留纯色。 */
+/**
+ * 全屏纯色：盖住整个窗口；点任意处或按返回退出。进入、退出时整块淡入淡出（「减少动态效果」时直接出现、消失）。
+ * 开头几秒显示退出提示，随后淡出，只留纯色。
+ */
 @Composable
 private fun FullscreenColor(visible: Boolean, color: Color, textOnInk: Boolean, onExit: () -> Unit) {
-    if (!visible) return
-    BackHandler(onBack = onExit)
+    // 返回键只在全屏时拦（同原来：不全屏时不拦）
+    BackHandler(enabled = visible, onBack = onExit)
+    val motion = ToolboxTheme.motion
+    AnimatedVisibility(visible = visible, enter = motion.fadeEnter(), exit = motion.fadeExit()) {
+        FullscreenColorContent(color, textOnInk, onExit)
+    }
+}
+
+@Composable
+private fun FullscreenColorContent(color: Color, textOnInk: Boolean, onExit: () -> Unit) {
     val colors = ToolboxTheme.colors
     val motion = ToolboxTheme.motion
     var hint by remember { mutableStateOf(true) }

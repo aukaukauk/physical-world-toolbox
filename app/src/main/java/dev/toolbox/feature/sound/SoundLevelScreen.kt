@@ -1,5 +1,7 @@
 package dev.toolbox.feature.sound
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Animatable
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -9,6 +11,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
@@ -38,6 +41,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -197,30 +201,82 @@ fun SoundLevelScreen(
             )
         },
     ) {
-        if (!permission.isReady) {
-            PermissionPrompt(
-                state = permission,
-                rationale = stringResource(R.string.sound_rationale),
-                onAction = onPermissionAction,
-                containerColor = category.container,
-            )
-        } else {
-            val m = state.measurement
-            val failure = state.failure
-            if (failure != null) {
-                FailurePanel(failure, onRetry)
-            } else {
-                LevelPanel(
-                    level = m?.levelDb,
-                    clipping = m?.clipping == true,
-                    noSignal = m?.noSignal == true,
-                    userOffsetDb = userOffsetDb,
-                    onCalibrate = if (recordingActive) null else ({ showCalibration = true }),
-                )
+        val motion = ToolboxTheme.motion
+        val m = state.measurement
+        val failure = state.failure
+        val slot = when {
+            !permission.isReady -> PanelSlot.Permission(permission)
+            failure != null -> PanelSlot.Failure(failure)
+            else -> PanelSlot.Level
+        }
+        // 授权后三格读数和频谱卡片连同上面的间距一起展开（没有权限时只有权限提示）；外层列的固定间距不跳
+        FollowedBy(
+            value = Unit.takeIf { permission.isReady },
+            gap = ToolboxDimens.SectionGap,
+            above = {
+                // 权限提示、出错面板、读数区之间按种类换（淡出淡入、高度过渡）；读数变化不触发过渡
+                AnimatedContent(
+                    targetState = slot,
+                    modifier = Modifier.fillMaxWidth(),
+                    transitionSpec = { motion.contentSwap() },
+                    contentKey = { it::class },
+                    label = "sound-panel",
+                ) { shown ->
+                    when (shown) {
+                        is PanelSlot.Permission -> PermissionPrompt(
+                            state = shown.permission,
+                            rationale = stringResource(R.string.sound_rationale),
+                            onAction = onPermissionAction,
+                            containerColor = category.container,
+                        )
+                        is PanelSlot.Failure -> FailurePanel(shown.failure, onRetry)
+                        PanelSlot.Level -> LevelPanel(
+                            level = m?.levelDb,
+                            clipping = m?.clipping == true,
+                            noSignal = m?.noSignal == true,
+                            userOffsetDb = userOffsetDb,
+                            onCalibrate = if (recordingActive) null else ({ showCalibration = true }),
+                        )
+                    }
+                }
+            },
+        ) {
+            Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(ToolboxDimens.SectionGap)) {
+                // 传格式化好的文字：最小 / 平均 / 最大多数帧不变，文字相同时这一排跳过重组
+                StatsRow(min = formatDb(m?.minDb), avg = formatDb(m?.leqDb), max = formatDb(m?.maxDb))
+                SpectrumCard(m?.spectrum)
             }
-            // 传格式化好的文字：最小 / 平均 / 最大多数帧不变，文字相同时这一排跳过重组
-            StatsRow(min = formatDb(m?.minDb), avg = formatDb(m?.leqDb), max = formatDb(m?.maxDb))
-            SpectrumCard(m?.spectrum)
+        }
+    }
+}
+
+/** 主读数区的位置上放什么。 */
+private sealed interface PanelSlot {
+    data class Permission(val permission: PermissionUiState) : PanelSlot
+    data class Failure(val failure: MicFailure) : PanelSlot
+    data object Level : PanelSlot
+}
+
+/**
+ * [above] 下面跟一块可有可无的内容（[value] 为 null 时没有）：出现、消失时连同间距 [gap] 一起展开、收起，
+ * 外层列的固定间距不会跳。收起的过程中画的是最后一次的值。「减少动态效果」时直接出现、消失。
+ */
+@Composable
+private fun <T : Any> FollowedBy(value: T?, gap: Dp, above: @Composable () -> Unit, below: @Composable (T) -> Unit) {
+    val motion = ToolboxTheme.motion
+    val last = remember { arrayOfNulls<Any>(1) }
+    if (value != null) last[0] = value
+    Column(Modifier.fillMaxWidth()) {
+        above()
+        AnimatedVisibility(visible = value != null, enter = motion.expandEnter(), exit = motion.collapseExit()) {
+            @Suppress("UNCHECKED_CAST")
+            val shown = last[0] as T?
+            if (shown != null) {
+                Column(Modifier.fillMaxWidth()) {
+                    Spacer(Modifier.height(gap))
+                    below(shown)
+                }
+            }
         }
     }
 }
@@ -308,22 +364,27 @@ private fun LevelPanel(level: Float?, clipping: Boolean, noSignal: Boolean, user
             unit = stringResource(R.string.sound_unit_dba),
             modifier = Modifier.semantics(mergeDescendants = true) { contentDescription = description },
         )
-        LevelBar(level)
-        if (noSignal) {
-            // 数字静音：不给假读数，说明一句可能的原因，语气平和
-            Text(
-                text = stringResource(R.string.sound_no_signal),
-                style = ToolboxTheme.typography.bodyStrong,
-                color = category.content,
-            )
-            Text(
-                text = stringResource(R.string.sound_no_signal_hint),
-                style = ToolboxTheme.typography.label,
-                color = category.onContainerSecondary,
-            )
+        // 数字静音：不给假读数，说明一句可能的原因，语气平和。进入有延时、退出立刻，不会来回闪，
+        // 所以连同上面的间距一起展开、收起
+        FollowedBy(value = Unit.takeIf { noSignal }, gap = PanelGap, above = { LevelBar(level) }) {
+            Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(PanelGap)) {
+                Text(
+                    text = stringResource(R.string.sound_no_signal),
+                    style = ToolboxTheme.typography.bodyStrong,
+                    color = category.content,
+                )
+                Text(
+                    text = stringResource(R.string.sound_no_signal_hint),
+                    style = ToolboxTheme.typography.label,
+                    color = category.onContainerSecondary,
+                )
+            }
         }
     }
 }
+
+/** 主读数区（[InstrumentPanel] 默认）各块之间的间距。 */
+private val PanelGap = 10.dp
 
 /**
  * 主读数区左上角的校准标签：样子和状态标签（深底白字的胶囊）一样，后面多一个「›」表示能点，点了打开校准卡。

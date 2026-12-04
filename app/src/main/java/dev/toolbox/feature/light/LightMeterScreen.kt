@@ -70,15 +70,18 @@ import dev.toolbox.ui.components.SecondaryActionButton
 import dev.toolbox.ui.components.StatusChip
 import dev.toolbox.ui.components.ToolScaffold
 import dev.toolbox.ui.theme.ToolboxTheme
+import dev.toolbox.ui.theme.collectAsStateWhenSettled
 import dev.toolbox.ui.theme.rememberTrajectoryValue
 
 /** 测光表入口。签名固定，导航图直接调用。 */
 @Composable
 fun LightMeterRoute(nav: AppNavigator) {
     val vm = appViewModel { LightMeterViewModel(it.sources, records = { it.records }, appScope = it.appScope) }
-    val state by vm.state.collectAsStateWithLifecycle()
+    // 转场走完再订阅：光线传感器不在页面展开的中途注册，读数也不在转场里逐帧重组页面。
+    // 转场期间是初始状态（读数「—」、没有游标），版式和有读数时一样
+    val state by vm.state.collectAsStateWhenSettled()
     // 游标每个显示帧都可能动（平滑轨迹按帧时间求值）：只传 State，在绘制阶段读
-    val luxTrajectory = vm.lux.collectAsStateWithLifecycle()
+    val luxTrajectory = vm.lux.collectAsStateWhenSettled()
     val lux = rememberTrajectoryValue { luxTrajectory.value }
     val recording by vm.recorder.state.collectAsStateWithLifecycle()
     // 离开页面、切到后台：录制停止并保存（传感器这时也注销了）

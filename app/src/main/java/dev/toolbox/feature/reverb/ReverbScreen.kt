@@ -33,16 +33,17 @@ import dev.toolbox.core.catalog.Category
 import dev.toolbox.core.catalog.DataSourceId
 import dev.toolbox.core.nav.AppNavigator
 import dev.toolbox.core.permission.AppPermission
-import dev.toolbox.core.permission.PermissionPrompt
 import dev.toolbox.core.permission.PermissionStatus
 import dev.toolbox.core.permission.PermissionUiState
 import dev.toolbox.core.permission.rememberPermissionGate
 import dev.toolbox.core.source.audio.MicFailure
-import dev.toolbox.feature.actimer.MicFailurePanel
-import dev.toolbox.feature.actimer.NoSignalNote
-import dev.toolbox.feature.actimer.PanelNote
+import dev.toolbox.feature.actimer.FollowedBy
+import dev.toolbox.feature.actimer.MicPanelSwitch
+import dev.toolbox.feature.actimer.PanelNoteText
 import dev.toolbox.feature.actimer.StopWhenHidden
+import dev.toolbox.feature.actimer.SwappingPanelNote
 import dev.toolbox.feature.actimer.formatFixed
+import dev.toolbox.feature.actimer.noSignalNoteText
 import dev.toolbox.ui.color
 import dev.toolbox.ui.components.HeroReading
 import dev.toolbox.ui.components.InfoSheet
@@ -58,6 +59,7 @@ import dev.toolbox.ui.components.SecondaryActionButton
 import dev.toolbox.ui.components.StatusChip
 import dev.toolbox.ui.components.ToolActionRow
 import dev.toolbox.ui.components.ToolScaffold
+import dev.toolbox.ui.haptics.QuietHaptics
 import dev.toolbox.ui.theme.ToolboxDimens
 import dev.toolbox.ui.theme.ToolboxTheme
 import dev.toolbox.ui.theme.collectAsStateWhenSettled
@@ -73,6 +75,8 @@ fun ReverbRoute(nav: AppNavigator) {
     val gate = rememberPermissionGate(AppPermission.MICROPHONE)
     LaunchedEffect(gate.state.isReady) { vm.setPermitted(gate.state.isReady) }
     StopWhenHidden(state.measuring, vm::stop)
+    // 测量时在等一声拍手、再录它的衰减：马达那一下可能被当成激励声或混进衰减，测量期间整个界面不出触感
+    QuietHaptics(active = state.measuring, reason = "reverb-measuring")
     ReverbScreen(
         state = state,
         permission = gate.state,
@@ -139,17 +143,14 @@ fun ReverbScreen(
             )
         },
     ) {
-        val failure = state.failure
-        when {
-            !permission.isReady -> PermissionPrompt(
-                state = permission,
-                rationale = stringResource(R.string.reverb_rationale),
-                onAction = onPermissionAction,
-                containerColor = category.container,
-            )
-            failure != null -> MicFailurePanel(failure, onRetry)
-            else -> ReverbPanel(state)
-        }
+        MicPanelSwitch(
+            permission = permission,
+            failure = state.failure,
+            rationale = stringResource(R.string.reverb_rationale),
+            onPermissionAction = onPermissionAction,
+            onRetry = onRetry,
+            label = "reverb-panel",
+        ) { ReverbPanel(state) }
         ReadingCardRow {
             ReadingCard(stringResource(R.string.reverb_t20), result?.t20?.let { seconds(it) } ?: missing, dark = true, size = ReadingCardSize.Small)
             ReadingCard(stringResource(R.string.reverb_t30), result?.t30?.let { seconds(it) } ?: missing, size = ReadingCardSize.Small)
@@ -179,48 +180,64 @@ private fun ReverbPanel(state: ReverbUiState) {
     val description = stringResource(R.string.reverb_reading_description, valueText)
     InstrumentPanel(category.container, verticalArrangement = Arrangement.spacedBy(12.dp)) {
         StatusChip(stringResource(status), modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
-        HeroReading(
-            value = valueText,
-            unit = stringResource(R.string.reverb_unit_seconds),
-            style = typography.readingPanel,
-            modifier = Modifier.semantics(mergeDescendants = true) { contentDescription = description },
-        )
-        if (result != null) {
-            Text(
-                text = if (rt != null) {
-                    stringResource(R.string.reverb_compare, stringResource(roomFor(rt)))
-                } else {
-                    stringResource(R.string.reverb_no_t20, result.dynamicRangeDb.roundToInt())
-                },
-                style = typography.bodyStrong,
-                color = category.onContainerSecondary,
-            )
+        // 测完多出来的一行（像什么房间 / 动态范围不够）：连同间距一起展开、收起
+        val compare = result?.let {
+            if (rt != null) {
+                stringResource(R.string.reverb_compare, stringResource(roomFor(rt)))
+            } else {
+                stringResource(R.string.reverb_no_t20, it.dynamicRangeDb.roundToInt())
+            }
+        }
+        FollowedBy(
+            value = compare,
+            gap = 12.dp,
+            above = {
+                HeroReading(
+                    value = valueText,
+                    unit = stringResource(R.string.reverb_unit_seconds),
+                    style = typography.readingPanel,
+                    modifier = Modifier.semantics(mergeDescendants = true) { contentDescription = description },
+                )
+            },
+        ) {
+            Text(text = it, style = typography.bodyStrong, color = category.onContainerSecondary)
         }
         DecayCurve(result)
         PanelStatus(state)
     }
 }
 
-/** 主读数区下方的一段说明：测量中是下一步做什么，测完是结果好不好、为什么没测成。 */
+/**
+ * 主读数区下方的一段说明：测量中是下一步做什么，测完是结果好不好、为什么没测成。
+ * 换一种说明时淡出淡入、高度平滑过渡（数字静音这一条要静音持续一会儿才出现，不会来回开合）。
+ */
 @Composable
 private fun PanelStatus(state: ReverbUiState) {
+    SwappingPanelNote(panelNote(state), label = "reverb-note")
+}
+
+@Composable
+private fun panelNote(state: ReverbUiState): PanelNoteText {
     val snapshot = state.snapshot
     if (state.measuring) {
-        when {
-            snapshot?.noSignal == true -> NoSignalNote()
-            state.interrupted -> PanelNote(stringResource(R.string.reverb_interrupted), stringResource(R.string.reverb_interrupted_hint))
-            state.phase == ReverbPhase.ARMED -> PanelNote(stringResource(R.string.reverb_hint_armed))
-            state.phase == ReverbPhase.CAPTURING -> PanelNote(stringResource(R.string.reverb_hint_capturing))
-            else -> PanelNote(stringResource(R.string.reverb_hint_preparing))
+        return when {
+            snapshot?.noSignal == true -> noSignalNoteText()
+            state.interrupted -> PanelNoteText(
+                R.string.reverb_interrupted,
+                stringResource(R.string.reverb_interrupted),
+                stringResource(R.string.reverb_interrupted_hint),
+            )
+            state.phase == ReverbPhase.ARMED -> note(R.string.reverb_hint_armed)
+            state.phase == ReverbPhase.CAPTURING -> note(R.string.reverb_hint_capturing)
+            else -> note(R.string.reverb_hint_preparing)
         }
-        return
     }
-    when (val outcome = state.outcome) {
-        null -> PanelNote(stringResource(R.string.reverb_hint_idle))
+    return when (val outcome = state.outcome) {
+        null -> note(R.string.reverb_hint_idle)
         is ReverbOutcome.Failure -> when (outcome.reason) {
-            ReverbFailure.TOO_QUIET -> PanelNote(stringResource(R.string.reverb_fail_quiet), stringResource(R.string.reverb_fail_quiet_hint))
-            ReverbFailure.TOO_SHORT -> PanelNote(stringResource(R.string.reverb_fail_short), stringResource(R.string.reverb_fail_short_hint))
-            ReverbFailure.INTERFERED -> PanelNote(stringResource(R.string.reverb_fail_interfered), stringResource(R.string.reverb_fail_interfered_hint))
+            ReverbFailure.TOO_QUIET -> note(R.string.reverb_fail_quiet, R.string.reverb_fail_quiet_hint)
+            ReverbFailure.TOO_SHORT -> note(R.string.reverb_fail_short, R.string.reverb_fail_short_hint)
+            ReverbFailure.INTERFERED -> note(R.string.reverb_fail_interfered, R.string.reverb_fail_interfered_hint)
         }
         is ReverbOutcome.Success -> {
             val r = outcome.result
@@ -228,13 +245,19 @@ private fun PanelStatus(state: ReverbUiState) {
                 if (r.clipped) add(stringResource(R.string.reverb_warn_clipped))
                 if (r.curved) add(stringResource(R.string.reverb_warn_curved))
             }
-            PanelNote(
+            PanelNoteText(
+                key = R.string.reverb_quality,
                 title = stringResource(R.string.reverb_quality, r.dynamicRangeDb.roundToInt()),
                 detail = warnings.takeIf { it.isNotEmpty() }?.joinToString(separator = "\n"),
             )
         }
     }
 }
+
+/** 一段说明，种类就是标题的资源号。 */
+@Composable
+private fun note(title: Int, detail: Int? = null): PanelNoteText =
+    PanelNoteText(title, stringResource(title), detail?.let { stringResource(it) })
 
 private fun roomFor(rt60: Double): Int = when {
     rt60 < 0.35 -> R.string.reverb_room_studio

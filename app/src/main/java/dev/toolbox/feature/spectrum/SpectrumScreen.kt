@@ -1,9 +1,13 @@
 package dev.toolbox.feature.spectrum
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -12,6 +16,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -28,6 +33,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.toolbox.R
@@ -173,15 +179,30 @@ fun SpectrumScreen(
         },
     ) {
         val failure = state.failure
-        when {
-            !permission.isReady -> PermissionPrompt(
-                state = permission,
-                rationale = stringResource(R.string.spectrum_rationale),
-                onAction = onPermissionAction,
-                containerColor = category.container,
-            )
-            failure != null -> MicFailurePanel(failure, onRetry)
-            else -> SpectrumPanel(state)
+        val motion = ToolboxTheme.motion
+        val slot = when {
+            !permission.isReady -> PanelSlot.Permission(permission)
+            failure != null -> PanelSlot.Failure(failure)
+            else -> PanelSlot.Reading
+        }
+        // 权限提示、出错面板、图表区之间按种类换（淡出淡入、高度过渡）；读数变化不触发过渡
+        AnimatedContent(
+            targetState = slot,
+            modifier = Modifier.fillMaxWidth(),
+            transitionSpec = { motion.contentSwap() },
+            contentKey = { it::class },
+            label = "spectrum-panel",
+        ) { shown ->
+            when (shown) {
+                is PanelSlot.Permission -> PermissionPrompt(
+                    state = shown.permission,
+                    rationale = stringResource(R.string.spectrum_rationale),
+                    onAction = onPermissionAction,
+                    containerColor = category.container,
+                )
+                is PanelSlot.Failure -> MicFailurePanel(shown.failure, onRetry)
+                PanelSlot.Reading -> SpectrumPanel(state)
+            }
         }
         val frame = state.frame
         val peak = frame?.peak
@@ -317,18 +338,65 @@ private fun SpectrumPanel(state: SpectrumUiState) {
             .fillMaxWidth()
             .height(200.dp)
             .semantics { contentDescription = description }
-        if (settings.view == SpectrumView.SPECTROGRAM) {
-            SpectrogramPlot(frame?.spectrogram, plot)
-        } else {
-            BarsPlot(frame, plot)
+        // 换显示方式（用户点的）时两种图交叉淡化；两种图一样高，只按显示方式过渡，每帧的数据变化不触发
+        val motion = ToolboxTheme.motion
+        AnimatedContent(
+            targetState = settings.view,
+            modifier = Modifier.fillMaxWidth(),
+            transitionSpec = { motion.contentSwap() },
+            label = "spectrum-view",
+        ) { view ->
+            if (view == SpectrumView.SPECTROGRAM) {
+                SpectrogramPlot(frame?.spectrogram, plot)
+            } else {
+                BarsPlot(frame, plot)
+            }
         }
-        AxisLabels(axis, state.nyquistHz)
-        if (frame?.noSignal == true) {
+        // 「没有信号」的说明（数字静音，进入有延时、退出立刻）连同上面的间距一起展开、收起
+        FollowedBy(
+            value = (frame?.noSignal == true).takeIf { it },
+            gap = PanelGap,
+            above = { AxisLabels(axis, state.nyquistHz) },
+        ) {
             Text(
                 text = stringResource(R.string.spectrum_no_signal_hint),
                 style = typography.label,
                 color = category.onContainerSecondary,
             )
+        }
+    }
+}
+
+/** 主读数区的位置上放什么。 */
+private sealed interface PanelSlot {
+    data class Permission(val permission: PermissionUiState) : PanelSlot
+    data class Failure(val failure: MicFailure) : PanelSlot
+    data object Reading : PanelSlot
+}
+
+/** 读数区里各块之间的间距。 */
+private val PanelGap = 12.dp
+
+/**
+ * [above] 下面跟一块可有可无的内容（[value] 为 null 时没有）：出现、消失时连同间距 [gap] 一起展开、收起，
+ * 外层列的固定间距不会跳。收起的过程中画的是最后一次的值。「减少动态效果」时直接出现、消失。
+ */
+@Composable
+private fun <T : Any> FollowedBy(value: T?, gap: Dp, above: @Composable () -> Unit, below: @Composable (T) -> Unit) {
+    val motion = ToolboxTheme.motion
+    val last = remember { arrayOfNulls<Any>(1) }
+    if (value != null) last[0] = value
+    Column(Modifier.fillMaxWidth()) {
+        above()
+        AnimatedVisibility(visible = value != null, enter = motion.expandEnter(), exit = motion.collapseExit()) {
+            @Suppress("UNCHECKED_CAST")
+            val shown = last[0] as T?
+            if (shown != null) {
+                Column(Modifier.fillMaxWidth()) {
+                    Spacer(Modifier.height(gap))
+                    below(shown)
+                }
+            }
         }
     }
 }
@@ -398,7 +466,8 @@ private fun SpectrogramPlot(spectrogram: Spectrogram?, modifier: Modifier) {
 @Composable
 private fun AxisLabels(axis: FrequencyAxis, nyquistHz: Float) {
     val category = Category.SOUND.color
-    val style = ToolboxTheme.typography.numericAxis.copy(fontWeight = FontWeight.Bold)
+    val typography = ToolboxTheme.typography
+    val style = remember(typography) { typography.numericAxis.copy(fontWeight = FontWeight.Bold) }
     val marks = SpectrumMath.axisMarks(axis, nyquistHz)
     val texts = marks.mapIndexed { i, hz ->
         val number = SpectrumMath.axisNumber(hz)

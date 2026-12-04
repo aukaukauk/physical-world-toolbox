@@ -61,12 +61,14 @@ import dev.toolbox.ui.components.StatusChip
 import dev.toolbox.ui.components.ToolScaffold
 import dev.toolbox.ui.theme.ToolboxDimens
 import dev.toolbox.ui.theme.ToolboxTheme
+import dev.toolbox.ui.theme.collectAsStateWhenSettled
 
 /** 色温估算入口。签名固定，导航图直接调用。 */
 @Composable
 fun ColorTempRoute(nav: AppNavigator) {
     val vm = appViewModel { ColorTempViewModel(it.sources, records = { it.records }, appScope = it.appScope) }
-    val state by vm.state.collectAsStateWithLifecycle()
+    // 转场走完再订阅：照度那一格背后的光线传感器不在页面展开的中途注册（相机由会话自己等转场走完）
+    val state by vm.state.collectAsStateWhenSettled()
     val recording by vm.recorder.state.collectAsStateWithLifecycle()
     // 离开页面、切到后台：停止并保存（相机这时本来就关了）
     StopRecordingWhenHidden(vm.recorder)

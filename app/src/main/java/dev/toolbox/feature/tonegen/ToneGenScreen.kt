@@ -1,6 +1,7 @@
 package dev.toolbox.feature.tonegen
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -44,6 +45,7 @@ import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringArrayResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -55,8 +57,8 @@ import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.toolbox.R
 import dev.toolbox.core.appViewModel
 import dev.toolbox.core.audio.AudioLevel
@@ -88,6 +90,7 @@ import dev.toolbox.ui.components.scrollEdgeFade
 import dev.toolbox.ui.haptics.ToggleHaptic
 import dev.toolbox.ui.theme.ToolboxDimens
 import dev.toolbox.ui.theme.ToolboxTheme
+import dev.toolbox.ui.theme.collectAsStateWhenSettled
 import dev.toolbox.ui.theme.rememberLoopProgress
 
 /** 音调发生器入口。签名固定，导航图直接调用。 */
@@ -95,7 +98,8 @@ import dev.toolbox.ui.theme.rememberLoopProgress
 fun ToneGenRoute(nav: AppNavigator) {
     val context = LocalContext.current.applicationContext
     val vm = appViewModel { ToneGenViewModel(context) }
-    val state by vm.state.collectAsStateWithLifecycle()
+    // 转场走完再订阅：输出路由的监听不在页面展开的中途注册（转场中画初始状态，布局和之后一样）
+    val state by vm.state.collectAsStateWhenSettled()
     AudioPageEffects(playing = state.playing, onStop = vm::stop)
     ToneGenScreen(
         state = state,
@@ -198,8 +202,12 @@ fun ToneGenScreen(
                 decrementContentDescription = stringResource(R.string.tonegen_lower),
                 incrementContentDescription = stringResource(R.string.tonegen_higher),
             )
-            WaveformPicture(state.settings.waveform, moving = state.playing)
-            state.stopReason?.message?.let {
+            // 停下的原因（耳机拔出等）连同上面的间距一起展开、收起
+            FollowedBy(
+                value = state.stopReason?.message,
+                gap = PanelGap,
+                above = { WaveformPicture(state.settings.waveform, moving = state.playing) },
+            ) {
                 Text(stringResource(it), style = typography.bodyStrong, color = colors.ink)
             }
         }
@@ -222,27 +230,34 @@ fun ToneGenScreen(
                 incrementContentDescription = stringResource(R.string.tonegen_level_higher),
             )
         }
-        ReadingCardRow {
-            ReadingCard(stringResource(R.string.tonegen_note), note?.label ?: missing, size = ReadingCardSize.Small)
-            ReadingCard(stringResource(R.string.tonegen_period), ToneMath.formatPeriod(state.hz), size = ReadingCardSize.Small)
-            ReadingCard(
-                stringResource(R.string.tonegen_output),
-                stringResource(state.route.label),
-                size = ReadingCardSize.Small,
-                numeric = false,
-            )
-        }
-        state.warnings.forEach { warning ->
-            NoteBar(
-                text = stringResource(
-                    when (warning) {
-                        ToneWarning.HIGH_FREQUENCY -> R.string.tonegen_warn_high
-                        ToneWarning.LOW_ON_SPEAKER -> R.string.tonegen_warn_low
-                        ToneWarning.LOUD -> R.string.tonegen_warn_loud
-                    },
-                ),
-                label = stringResource(R.string.ui_note_caution),
-            )
+        // 提醒由用户改的频率、电平和输出路由决定（不是跟着读数抖的门限）：每条连同上面的间距一起展开、收起，
+        // 顺序和 [ToneMath.warnings] 一样按枚举顺序
+        val warnings = state.warnings
+        Column(Modifier.fillMaxWidth()) {
+            ReadingCardRow {
+                ReadingCard(stringResource(R.string.tonegen_note), note?.label ?: missing, size = ReadingCardSize.Small)
+                ReadingCard(stringResource(R.string.tonegen_period), ToneMath.formatPeriod(state.hz), size = ReadingCardSize.Small)
+                ReadingCard(
+                    stringResource(R.string.tonegen_output),
+                    stringResource(state.route.label),
+                    size = ReadingCardSize.Small,
+                    numeric = false,
+                )
+            }
+            ToneWarning.entries.forEach { warning ->
+                FollowedBy(value = warning.takeIf { it in warnings }, gap = ToolboxDimens.SectionGapCompact, above = {}) {
+                    NoteBar(
+                        text = stringResource(
+                            when (it) {
+                                ToneWarning.HIGH_FREQUENCY -> R.string.tonegen_warn_high
+                                ToneWarning.LOW_ON_SPEAKER -> R.string.tonegen_warn_low
+                                ToneWarning.LOUD -> R.string.tonegen_warn_loud
+                            },
+                        ),
+                        label = stringResource(R.string.ui_note_caution),
+                    )
+                }
+            }
         }
         NoteBar(
             text = stringResource(R.string.tonegen_caution),
@@ -261,13 +276,16 @@ private fun WaveformPicture(waveform: Waveform, moving: Boolean) {
     val ink = ToolboxTheme.colors.ink
     val progress = if (moving) rememberLoopProgress(WAVE_LOOP_MILLIS) else null
     val path = remember { Path() }
+    // 线型每帧都一样，按像素宽记住，不在绘制里每帧新建
+    val strokePx = with(LocalDensity.current) { 3.dp.toPx() }
+    val line = remember(strokePx) { Stroke(width = strokePx, cap = StrokeCap.Round, join = StrokeJoin.Round) }
     Canvas(
         Modifier
             .fillMaxWidth()
             .height(80.dp)
             .clearAndSetSemantics { },
     ) {
-        val stroke = 3.dp.toPx()
+        val stroke = line.width
         val top = stroke
         val amplitude = (size.height - 2 * stroke) / 2
         val mid = top + amplitude
@@ -280,7 +298,34 @@ private fun WaveformPicture(waveform: Waveform, moving: Boolean) {
             val y = mid - amplitude * ToneMath.shape(waveform, phase).toFloat()
             if (i == 0) path.moveTo(x, y) else path.lineTo(x, y)
         }
-        drawPath(path, ink, style = Stroke(width = stroke, cap = StrokeCap.Round, join = StrokeJoin.Round))
+        drawPath(path, ink, style = line)
+    }
+}
+
+/** 主读数区里各块之间的间距。 */
+private val PanelGap = 12.dp
+
+/**
+ * [above] 下面跟一块可有可无的内容（[value] 为 null 时没有）：出现、消失时连同间距 [gap] 一起展开、收起，
+ * 外层列的固定间距不会跳。收起的过程中画的是最后一次的值。「减少动态效果」时直接出现、消失。
+ */
+@Composable
+private fun <T : Any> FollowedBy(value: T?, gap: Dp, above: @Composable () -> Unit, below: @Composable (T) -> Unit) {
+    val motion = ToolboxTheme.motion
+    val last = remember { arrayOfNulls<Any>(1) }
+    if (value != null) last[0] = value
+    Column(Modifier.fillMaxWidth()) {
+        above()
+        AnimatedVisibility(visible = value != null, enter = motion.expandEnter(), exit = motion.collapseExit()) {
+            @Suppress("UNCHECKED_CAST")
+            val shown = last[0] as T?
+            if (shown != null) {
+                Column(Modifier.fillMaxWidth()) {
+                    Spacer(Modifier.height(gap))
+                    below(shown)
+                }
+            }
+        }
     }
 }
 
