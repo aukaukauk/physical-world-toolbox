@@ -25,20 +25,20 @@
     <string name="gatt_pick_chip_waiting">稍等</string>
     <string name="gatt_pick_chip_failed">没能开始</string>
     <string name="gatt_pick_title">选择要连接的设备</string>
-    <string name="gatt_pick_count">附近 %1$d 台可连接的设备</string>
+    <string name="gatt_pick_count">附近 %1$d\u00A0台可连接的设备</string>
     <string name="gatt_pick_count_none">还没有发现可连接的设备</string>
     <string name="gatt_pick_list_title">可连接的设备</string>
     <string name="gatt_pick_list_caption">点一台即连接</string>
     <string name="gatt_pick_empty">正在扫描，附近还没有可连接的低功耗蓝牙设备。设备要在广播、没被别的手机连着才找得到。</string>
     <string name="gatt_pick_starting">正在开始扫描…</string>
     <string name="gatt_pick_stopped">扫描已停止。点「继续扫描」重新开始。</string>
-    <string name="gatt_pick_waiting">系统限制 30 秒内最多开始 5 次扫描，稍等几秒会自动开始。</string>
+    <string name="gatt_pick_waiting">系统限制 30\u00A0秒内最多开始 5\u00A0次扫描，稍等几秒会自动开始。</string>
     <string name="gatt_pick_failed">系统没能开始扫描，稍后自动重试。</string>
     <string name="gatt_pick_failed_code">系统没能开始扫描（错误码 %1$d），稍后自动重试。</string>
     <string name="gatt_pick_blocked">暂时扫描不了：这个系统版本扫描蓝牙要打开系统定位。</string>
-    <string name="gatt_pick_footer_capped">只列出信号最强的 %1$d 台</string>
+    <string name="gatt_pick_footer_capped">只列出信号最强的 %1$d\u00A0台</string>
     <string name="gatt_pick_row_action">连接</string>
-    <string name="gatt_pick_row_description">%1$s，%2$s dBm，点击连接</string>
+    <string name="gatt_pick_row_description">%1$s，%2$s\u00A0dBm，点击连接</string>
     <string name="gatt_stop_scan">停止扫描</string>
     <string name="gatt_resume_scan">继续扫描</string>
 
@@ -51,17 +51,17 @@
     <string name="gatt_chip_failed">连接失败</string>
     <string name="gatt_unnamed">未命名设备</string>
     <string name="gatt_address_tail">…%1$s</string>
-    <string name="gatt_dbm">%1$s dBm</string>
+    <string name="gatt_dbm">%1$s\u00A0dBm</string>
     <string name="gatt_mtu">MTU %1$d</string>
-    <string name="gatt_connecting_text">最长等 15 秒；设备要在附近、没被别的手机连着。</string>
+    <string name="gatt_connecting_text">最长等 15\u00A0秒；设备要在附近、没被别的手机连着。</string>
     <string name="gatt_discovering_text">正在读取设备的服务列表…</string>
-    <string name="gatt_services_count">%1$d 个服务 · %2$d 个特征</string>
+    <string name="gatt_services_count">%1$d\u00A0个服务 · %2$d\u00A0个特征</string>
     <string name="gatt_services_unit">个服务</string>
     <string name="gatt_focus_hint">点开一个特征可以读取、写入或订阅。</string>
     <string name="gatt_focus_none">还没有读到值 · 点「读取」或订阅通知</string>
     <string name="gatt_focus_read_at">%1$s · 读取于 %2$s</string>
     <string name="gatt_focus_notified">%1$s · 通知 %2$s</string>
-    <string name="gatt_focus_notified_every">%1$s · 约每 %2$s 秒通知一次</string>
+    <string name="gatt_focus_notified_every">%1$s · 约每 %2$s\u00A0秒通知一次</string>
     <string name="gatt_hero_description">%1$s：%2$s</string>
 
     <string name="gatt_drop_user">你断开了连接。</string>
@@ -69,7 +69,7 @@
     <string name="gatt_drop_remote">设备断开了连接。</string>
     <string name="gatt_drop_out_of_range">连接超时，设备可能超出范围（状态码 %1$d）。</string>
     <string name="gatt_drop_local">本机断开了连接（状态码 %1$d）。</string>
-    <string name="gatt_drop_timeout">连接超时：15 秒内没有连上。设备可能不在附近、没在广播，或已被别的手机连着。</string>
+    <string name="gatt_drop_timeout">连接超时：15\u00A0秒内没有连上。设备可能不在附近、没在广播，或已被别的手机连着。</string>
     <string name="gatt_drop_timeout_code">连接超时（状态码 %1$d）。</string>
     <string name="gatt_drop_not_established">没能建立连接，设备可能不在附近或拒绝连接（状态码 %1$d）。</string>
     <string name="gatt_drop_bluetooth_off">蓝牙被关闭，连接已断开。</string>
@@ -102,7 +102,7 @@
     <string name="gatt_custom_service">自定义服务</string>
     <string name="gatt_custom_characteristic">自定义特征</string>
     <string name="gatt_custom_descriptor">自定义描述符</string>
-    <string name="gatt_service_caption">%1$s · %2$d 个特征</string>
+    <string name="gatt_service_caption">%1$s · %2$d\u00A0个特征</string>
     <string name="gatt_service_action_expand">展开服务</string>
     <string name="gatt_service_action_collapse">收起服务</string>
     <string name="gatt_char_action_open">展开特征</string>
@@ -119,8 +119,8 @@
     <string name="gatt_read">读取</string>
     <string name="gatt_reading">正在读…</string>
     <string name="gatt_value_none">还没有读到值。</string>
-    <string name="gatt_value_read_at">读取于 %1$s · %2$d 字节</string>
-    <string name="gatt_value_notified_at">通知于 %1$s · %2$d 字节</string>
+    <string name="gatt_value_read_at">读取于 %1$s · %2$d\u00A0字节</string>
+    <string name="gatt_value_notified_at">通知于 %1$s · %2$d\u00A0字节</string>
     <string name="gatt_parsed_title">解析</string>
     <string name="gatt_raw_title">原始值</string>
     <string name="gatt_write_title">写入</string>
@@ -136,15 +136,15 @@
     <string name="gatt_write_empty">输入要写入的值。</string>
     <string name="gatt_write_bad_char">「%1$s」不是十六进制字符：只能用 0–9、A–F，字节之间可以用空格、冒号或逗号隔开。</string>
     <string name="gatt_write_odd">十六进制位数是单数：每个字节两位，例如 0A 而不是 A。</string>
-    <string name="gatt_write_too_long">%1$d 字节，超过 %2$d 字节的上限。</string>
-    <string name="gatt_write_too_long_mtu">%1$d 字节，超过无应答写一次能带的 %2$d 字节（当前 MTU %3$d − 3）。</string>
-    <string name="gatt_write_ok">%1$d 字节：%2$s</string>
-    <string name="gatt_write_split">%1$d 字节，超过单包的 %2$d 字节，系统会分段写入；有的设备不支持分段写。</string>
-    <string name="gatt_write_done">%1$s 写入 %2$d 字节（%3$s），设备已接受。</string>
-    <string name="gatt_write_sent">%1$s 发出 %2$d 字节（%3$s），无应答写不确认设备是否收到。</string>
+    <string name="gatt_write_too_long">%1$d\u00A0字节，超过 %2$d\u00A0字节的上限。</string>
+    <string name="gatt_write_too_long_mtu">%1$d\u00A0字节，超过无应答写一次能带的 %2$d\u00A0字节（当前 MTU %3$d − 3）。</string>
+    <string name="gatt_write_ok">%1$d\u00A0字节：%2$s</string>
+    <string name="gatt_write_split">%1$d\u00A0字节，超过单包的 %2$d\u00A0字节，系统会分段写入；有的设备不支持分段写。</string>
+    <string name="gatt_write_done">%1$s 写入 %2$d\u00A0字节（%3$s），设备已接受。</string>
+    <string name="gatt_write_sent">%1$s 发出 %2$d\u00A0字节（%3$s），无应答写不确认设备是否收到。</string>
     <string name="gatt_write_caution">每次写入都要你点「写入」，不会自动写。向不认识的设备乱写可能改变它的设置，甚至让它停止工作。</string>
     <string name="gatt_log_title">最近通知</string>
-    <string name="gatt_log_count">保留最近 %1$d 条</string>
+    <string name="gatt_log_count">保留最近 %1$d\u00A0条</string>
     <string name="gatt_log_clear">清空</string>
     <string name="gatt_log_empty">已订阅，等设备发来新值。</string>
     <string name="gatt_descriptors_title">描述符</string>
@@ -171,8 +171,8 @@
     <string name="gatt_note_reference">标准服务和特征按蓝牙技术联盟公布的编号显示名称，电量、心率、温湿度、设备信息等常见特征按规范解析；其余显示十六进制、文字和整数几种看法，含义要看设备自己的文档。</string>
 
     <string name="gatt_info_what">连接一台低功耗蓝牙设备，列出它的服务、特征和描述符；读取、写入特征值，订阅通知或指示。常见标准特征（电量、心率、温度、湿度、设备名、厂商名……）直接显示数值。</string>
-    <string name="gatt_info_range">一般 10–30 m。只连 BLE；一次连一台；离开这一页或退到后台即断开。</string>
-    <string name="gatt_info_error">数值来自设备本身，本页只按规范换算；私有格式只显示原始字节。信号强度是连接后的 RSSI，每 2 秒读一次，只能粗略判断远近。</string>
+    <string name="gatt_info_range">一般 10–30\u00A0m。只连 BLE；一次连一台；离开这一页或退到后台即断开。</string>
+    <string name="gatt_info_error">数值来自设备本身，本页只按规范换算；私有格式只显示原始字节。信号强度是连接后的 RSSI，每 2\u00A0秒读一次，只能粗略判断远近。</string>
     <string name="gatt_info_failure">设备已被别的手机连着、需要私有加密配对、只支持经典蓝牙，或换了随机地址时。需要「附近设备」权限（Android 11 及以下扫描要精确位置权限并打开定位）。</string>
 
     <!-- 蓝牙扫描页详情里的入口 -->

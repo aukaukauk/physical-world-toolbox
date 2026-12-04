@@ -11,7 +11,7 @@
     <string name="wifisignal_chip_off">Wi-Fi 已关闭</string>
     <string name="wifisignal_chip_disconnected">未连接</string>
     <string name="wifisignal_chip_connected">已连接</string>
-    <string name="wifisignal_hero_description">当前连接的信号强度 %1$s dBm</string>
+    <string name="wifisignal_hero_description">当前连接的信号强度 %1$s\u00A0dBm</string>
     <string name="wifisignal_off">Wi-Fi 关着</string>
     <string name="wifisignal_off_hint">打开 Wi-Fi 后显示当前连接和周围热点。</string>
     <string name="wifisignal_disconnected">没有连接</string>
@@ -24,41 +24,41 @@
     <string name="wifisignal_channel">信道</string>
     <string name="wifisignal_width">带宽</string>
     <string name="wifisignal_speed">速率</string>
-    <string name="wifisignal_mhz">%1$s MHz</string>
+    <string name="wifisignal_mhz">%1$s\u00A0MHz</string>
     <string name="wifisignal_mbps">%1$d Mbps</string>
 
     <string name="wifisignal_chart_title">周围热点占用的信道</string>
     <string name="wifisignal_chart_caption">实心是当前连接</string>
-    <string name="wifisignal_chart_description">%1$s 频段的信道占用图，%2$d 个热点</string>
+    <string name="wifisignal_chart_description">%1$s 频段的信道占用图，%2$d\u00A0个热点</string>
     <string name="wifisignal_chart_empty">这个频段没有扫描到热点</string>
     <string name="wifisignal_waiting">正在读取扫描结果…</string>
 
     <string name="wifisignal_list_title">周围热点</string>
-    <string name="wifisignal_list_caption">%1$d 个 · 当前连接在前，其余按信号排</string>
+    <string name="wifisignal_list_caption">%1$d\u00A0个 · 当前连接在前，其余按信号排</string>
     <string name="wifisignal_list_empty">没有扫描到热点。</string>
     <string name="wifisignal_blocked_wifi_off">Wi-Fi 关着，打开后才能扫描周围的热点。</string>
     <string name="wifisignal_blocked_location_off">系统定位关着时系统不给扫描结果。打开定位后自动刷新。</string>
     <string name="wifisignal_status_scanning">正在扫描…</string>
-    <string name="wifisignal_status_age">结果是 %1$d 秒前的</string>
-    <string name="wifisignal_status_age_minutes">结果是 %1$d 分钟前的</string>
+    <string name="wifisignal_status_age">结果是 %1$d\u00A0秒前的</string>
+    <string name="wifisignal_status_age_minutes">结果是 %1$d\u00A0分钟前的</string>
     <string name="wifisignal_status_no_results">还没有扫描结果</string>
     <string name="wifisignal_status_refused">刚才的扫描请求被系统拒绝（次数限制）</string>
     <string name="wifisignal_status_idle">点「扫描周围」持续刷新</string>
-    <string name="wifisignal_status_next">%1$d 秒后再扫</string>
+    <string name="wifisignal_status_next">%1$d\u00A0秒后再扫</string>
 
     <string name="wifisignal_hidden">隐藏网络</string>
-    <string name="wifisignal_row_rssi">%1$s dBm</string>
+    <string name="wifisignal_row_rssi">%1$s\u00A0dBm</string>
     <string name="wifisignal_row_channel">信道 %1$d</string>
-    <string name="wifisignal_row_age">%1$d 秒前</string>
-    <string name="wifisignal_row_age_minutes">%1$d 分钟前</string>
+    <string name="wifisignal_row_age">%1$d\u00A0秒前</string>
+    <string name="wifisignal_row_age_minutes">%1$d\u00A0分钟前</string>
     <string name="wifisignal_tag_current">当前连接</string>
     <string name="wifisignal_tag_rtt">支持 802.11mc 测距</string>
-    <string name="wifisignal_row_description">%1$s，%2$s dBm，%3$s，%4$s</string>
+    <string name="wifisignal_row_description">%1$s，%2$s\u00A0dBm，%3$s，%4$s</string>
 
-    <string name="wifisignal_band_2_4">2.4 GHz</string>
-    <string name="wifisignal_band_5">5 GHz</string>
-    <string name="wifisignal_band_6">6 GHz</string>
-    <string name="wifisignal_band_60">60 GHz</string>
+    <string name="wifisignal_band_2_4">2.4\u00A0GHz</string>
+    <string name="wifisignal_band_5">5\u00A0GHz</string>
+    <string name="wifisignal_band_6">6\u00A0GHz</string>
+    <string name="wifisignal_band_60">60\u00A0GHz</string>
 
     <string name="wifisignal_gen_legacy">802.11a/b/g</string>
     <string name="wifisignal_gen_4">Wi-Fi 4</string>
@@ -75,21 +75,21 @@
     <string name="wifisignal_sec_wpa2_wpa3">WPA2/WPA3</string>
     <string name="wifisignal_sec_wpa3">WPA3</string>
     <string name="wifisignal_sec_eap">企业级（802.1X）</string>
-    <string name="wifisignal_sec_eap_192">WPA3 企业级 192 位</string>
+    <string name="wifisignal_sec_eap_192">WPA3 企业级 192\u00A0位</string>
     <string name="wifisignal_sec_wapi_psk">WAPI</string>
     <string name="wifisignal_sec_wapi_cert">WAPI 证书</string>
     <string name="wifisignal_sec_other">其他加密</string>
 
-    <string name="wifisignal_note_throttle">系统限制前台应用每 2 分钟最多主动扫描 4 次，所以「扫描周围」大约每 30 秒刷新一次；系统自己的扫描结果也会显示出来。在开发者选项里关掉「WLAN 扫描调节」可以更快。</string>
-    <string name="wifisignal_note_unthrottled">扫描调节已关闭（开发者选项），「扫描周围」每 10 秒扫描一次。</string>
-    <string name="wifisignal_note_reference">RSSI 高于 −60 dBm 算强，−60 到 −80 dBm 中等，低于 −80 dBm 容易掉速、断流。隔一堵墙通常少 5–15 dB。</string>
+    <string name="wifisignal_note_throttle">系统限制前台应用每 2\u00A0分钟最多主动扫描 4\u00A0次，所以「扫描周围」大约每 30\u00A0秒刷新一次；系统自己的扫描结果也会显示出来。在开发者选项里关掉「WLAN 扫描调节」可以更快。</string>
+    <string name="wifisignal_note_unthrottled">扫描调节已关闭（开发者选项），「扫描周围」每 10\u00A0秒扫描一次。</string>
+    <string name="wifisignal_note_reference">RSSI 高于 −60\u00A0dBm 算强，−60 到 −80\u00A0dBm 中等，低于 −80\u00A0dBm 容易掉速、断流。隔一堵墙通常少 5–15\u00A0dB。</string>
 
     <string name="wifisignal_scan">扫描周围</string>
     <string name="wifisignal_stop_scan">停止扫描</string>
     <string name="wifisignal_raw">原始数据</string>
 
     <string name="wifisignal_info_what">当前 Wi-Fi 连接的信号强度、信道、带宽和速率，以及周围热点的名称、信号、频段、信道和加密方式。</string>
-    <string name="wifisignal_info_range">RSSI 约 −100 到 −20 dBm；2.4、5、6 GHz 频段。</string>
-    <string name="wifisignal_info_error">RSSI 由网卡报告，同一台手机约 ±2 dB；不同手机之间可能差 5 dB 以上。</string>
-    <string name="wifisignal_info_failure">没有精确位置权限、系统定位关着时看不到周围热点。系统限制每 2 分钟主动扫描 4 次，可以在开发者选项里关掉这个限制。</string>
+    <string name="wifisignal_info_range">RSSI 约 −100 到 −20\u00A0dBm；2.4、5、6\u00A0GHz 频段。</string>
+    <string name="wifisignal_info_error">RSSI 由网卡报告，同一台手机约 ±2\u00A0dB；不同手机之间可能差 5\u00A0dB 以上。</string>
+    <string name="wifisignal_info_failure">没有精确位置权限、系统定位关着时看不到周围热点。系统限制每 2\u00A0分钟主动扫描 4\u00A0次，可以在开发者选项里关掉这个限制。</string>
 </resources>

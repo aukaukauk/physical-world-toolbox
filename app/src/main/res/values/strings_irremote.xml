@@ -87,13 +87,13 @@
     </string-array>
     <string name="irremote_address">地址</string>
     <string name="irremote_command">命令</string>
-    <string name="irremote_field_bits">%1$d 位 · %2$s</string>
+    <string name="irremote_field_bits">%1$d\u00A0位 · %2$s</string>
     <string name="irremote_field_invalid_hex">只能填十六进制数字 0–9、A–F</string>
     <string name="irremote_field_invalid_dec">只能填十进制数字 0–9</string>
     <string name="irremote_field_out_of_range">超出范围，最大 0x%1$s（%2$d）</string>
     <string name="irremote_field_hint_hex">十六进制</string>
     <string name="irremote_field_hint_dec">十进制</string>
-    <string name="irremote_custom_hint">地址和命令按协议的习惯写法填：NEC 扩展的地址是 16 位，低字节先发；索尼 20 位的地址低 5 位是设备号、高 8 位是子设备号；RC5 命令可以用到第 7 位（64–127）。RC5、RC6 每按一次自动翻转翻转位。</string>
+    <string name="irremote_custom_hint">地址和命令按协议的习惯写法填：NEC 扩展的地址是 16\u00A0位，低字节先发；索尼 20\u00A0位的地址低 5\u00A0位是设备号、高 8\u00A0位是子设备号；RC5 命令可以用到第 7\u00A0位（64–127）。RC5、RC6 每按一次自动翻转翻转位。</string>
     <string name="irremote_send">发送</string>
     <string name="irremote_sending_button">发送中</string>
 
@@ -117,7 +117,7 @@
 
     <!-- 说明条 -->
     <string name="irremote_ranges_label">频段</string>
-    <string name="irremote_ranges">本机红外头公布的载波频段：%1$s。常见遥控是 36–40 kHz。</string>
+    <string name="irremote_ranges">本机红外头公布的载波频段：%1$s。常见遥控是 36–40\u00A0kHz。</string>
     <string name="irremote_ranges_none">系统没有公布本机红外头的载波频段。</string>
     <!-- 型号里的连字符是型号本身的写法 -->
     <string name="irremote_limits" tools:ignore="TypographyDashes">只内置了两套电视键表（索尼 KDL-46W905A、三星 BN59-01315B，来自开源码库 Flipper-IRDB），换别的牌子、型号多半不行，可以用自定义码或 Pronto 码。手机没有红外接收头，不能学习原来的遥控器。空调这类带状态的长码这一版不支持。</string>

@@ -23,13 +23,13 @@
     <string name="blescan_chip_failed">没能开始</string>
     <string name="blescan_chip_blocked">暂停</string>
     <string name="blescan_chip_tracking">跟踪中</string>
-    <string name="blescan_chip_gone">已 %1$d 秒没有收到广播</string>
+    <string name="blescan_chip_gone">已 %1$d\u00A0秒没有收到广播</string>
     <string name="blescan_unit_devices">台</string>
-    <string name="blescan_count_description">附近 %1$s 台设备</string>
-    <string name="blescan_strongest">最强 %1$s dBm</string>
+    <string name="blescan_count_description">附近 %1$s\u00A0台设备</string>
+    <string name="blescan_strongest">最强 %1$s\u00A0dBm</string>
     <string name="blescan_scanned">已扫描 %1$s</string>
-    <string name="blescan_seconds">%1$d 秒</string>
-    <string name="blescan_minutes_seconds">%1$d 分 %2$d 秒</string>
+    <string name="blescan_seconds">%1$d\u00A0秒</string>
+    <string name="blescan_minutes_seconds">%1$d\u00A0分 %2$d\u00A0秒</string>
 
     <string name="blescan_filter_title">搜索和筛选</string>
     <string name="blescan_search_hint">名称、厂商或地址尾</string>
@@ -50,22 +50,22 @@
     <string name="blescan_empty">正在扫描，还没有收到附近设备的广播。</string>
     <string name="blescan_empty_stopped">扫描已停止，没有设备。点「已停止 · 点击继续」重新开始。</string>
     <string name="blescan_no_match">没有符合筛选条件的设备。</string>
-    <string name="blescan_waiting">系统限制 30 秒内最多开始 5 次扫描，稍等几秒会自动开始。</string>
+    <string name="blescan_waiting">系统限制 30\u00A0秒内最多开始 5\u00A0次扫描，稍等几秒会自动开始。</string>
     <string name="blescan_failed">系统没能开始扫描，稍后自动重试。</string>
     <string name="blescan_failed_code">系统没能开始扫描（错误码 %1$d），稍后自动重试。</string>
     <string name="blescan_unnamed">未命名</string>
     <string name="blescan_address_tail">…%1$s</string>
     <string name="blescan_connectable">可连接</string>
     <string name="blescan_not_connectable">不可连接</string>
-    <string name="blescan_row_description">%1$s，%2$s dBm，%3$s</string>
+    <string name="blescan_row_description">%1$s，%2$s\u00A0dBm，%3$s</string>
     <string name="blescan_row_action">查看详情</string>
-    <string name="blescan_footer">显示 %1$d / %2$d 台</string>
-    <string name="blescan_footer_capped">显示前 %1$d 台，符合条件 %2$d 台，附近一共 %3$d 台；用搜索或筛选缩小范围</string>
+    <string name="blescan_footer">显示 %1$d / %2$d\u00A0台</string>
+    <string name="blescan_footer_capped">显示前 %1$d\u00A0台，符合条件 %2$d\u00A0台，附近一共 %3$d\u00A0台；用搜索或筛选缩小范围</string>
 
-    <string name="blescan_detail_description">这台设备的信号强度 %1$s dBm</string>
-    <string name="blescan_chart_title">信号 · 最近 60 秒</string>
-    <string name="blescan_chart_legend">%1$s 到 %2$s dBm</string>
-    <string name="blescan_chart_description">这台设备最近 60 秒的信号强度曲线</string>
+    <string name="blescan_detail_description">这台设备的信号强度 %1$s\u00A0dBm</string>
+    <string name="blescan_chart_title">信号 · 最近 60\u00A0秒</string>
+    <string name="blescan_chart_legend">%1$s 到 %2$s\u00A0dBm</string>
+    <string name="blescan_chart_description">这台设备最近 60\u00A0秒的信号强度曲线</string>
     <string name="blescan_fact_last_rssi">最近一条</string>
     <string name="blescan_fact_tx_power">发射功率</string>
     <string name="blescan_fact_interval">广播间隔</string>
@@ -75,10 +75,10 @@
     <string name="blescan_fact_connectable">可连接</string>
     <string name="blescan_fact_appearance">外观</string>
     <string name="blescan_fact_name">广播名称</string>
-    <string name="blescan_dbm">%1$s dBm</string>
-    <string name="blescan_interval">≈ %1$d ms</string>
+    <string name="blescan_dbm">%1$s\u00A0dBm</string>
+    <string name="blescan_interval">≈ %1$d\u00A0ms</string>
     <string name="blescan_just_now">刚刚</string>
-    <string name="blescan_seconds_ago">%1$d 秒前</string>
+    <string name="blescan_seconds_ago">%1$d\u00A0秒前</string>
     <string name="blescan_yes">是</string>
     <string name="blescan_no">否</string>
 
@@ -86,7 +86,7 @@
     <string name="blescan_manufacturer_none">广播里没有厂商数据。</string>
     <string name="blescan_company">%1$s（%2$s）</string>
     <string name="blescan_ibeacon_uuid">UUID %1$s</string>
-    <string name="blescan_ibeacon_numbers">Major %1$d · Minor %2$d · 1 米处 %3$s dBm</string>
+    <string name="blescan_ibeacon_numbers">Major %1$d · Minor %2$d · 1\u00A0米处 %3$s\u00A0dBm</string>
     <string name="blescan_no_data">（没有数据）</string>
     <string name="blescan_services_title">服务</string>
     <string name="blescan_services_none">广播里没有列出服务。</string>
@@ -95,14 +95,14 @@
     <string name="blescan_service_data">数据 %1$s</string>
 
     <string name="blescan_note_limit">只扫描低功耗蓝牙（BLE）的广播。已经连着手机的耳机、手表多数不再广播，不在表里；很多设备用随机地址、隔一段时间换一次，同一台可能变成新的一行。Android 12 起本页按「不用于定位」的方式扫描，系统会把一部分信标广播从结果里过滤掉（官方没有说明是哪几种），所以表里没有 iBeacon、Eddystone 不等于周围没有信标。</string>
-    <string name="blescan_note_reference">RSSI 越接近 0 信号越强：高于 −60 dBm 一般就在旁边，低于 −85 dBm 多半隔着墙或在十几米外。遮挡和手机朝向能让它差 10 dB 以上。</string>
+    <string name="blescan_note_reference">RSSI 越接近 0 信号越强：高于 −60\u00A0dBm 一般就在旁边，低于 −85\u00A0dBm 多半隔着墙或在十几米外。遮挡和手机朝向能让它差 10\u00A0dB 以上。</string>
 
     <string name="blescan_stop">停止扫描</string>
     <string name="blescan_resume">已停止 · 点击继续</string>
     <string name="blescan_raw">原始数据</string>
 
-    <string name="blescan_info_what">周围在广播的低功耗蓝牙设备：名称、信号强度、是否可连接，以及广播里的厂商数据、服务、发射功率和广播间隔。点一台可以跟踪它最近 60 秒的信号。</string>
-    <string name="blescan_info_range">一般 10–30 m；RSSI 约 −100 到 −30 dBm。</string>
+    <string name="blescan_info_what">周围在广播的低功耗蓝牙设备：名称、信号强度、是否可连接，以及广播里的厂商数据、服务、发射功率和广播间隔。点一台可以跟踪它最近 60\u00A0秒的信号。</string>
+    <string name="blescan_info_range">一般 10–30\u00A0m；RSSI 约 −100 到 −30\u00A0dBm。</string>
     <string name="blescan_info_error">RSSI 波动大，只能粗略判断远近；广播间隔是按收到的时间估计的，漏收时偏大。</string>
     <string name="blescan_info_failure">设备没在广播、已经连着别的手机，或本机关了蓝牙时。需要「附近设备」权限（Android 11 及以下要精确位置权限并打开定位）。</string>
 </resources>

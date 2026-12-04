@@ -15,7 +15,7 @@
     <string name="speed_accuracy_line">速度精度 ±%1$s %2$s</string>
     <string name="speed_drift_line">速度精度 ±%1$s %2$s · 低于精度，可能是静止时的漂移</string>
     <string name="speed_waiting">正在等待卫星定位…到室外或窗边会快一些</string>
-    <string name="speed_lost">%1$d 秒没有新的定位，没有卫星信号</string>
+    <string name="speed_lost">%1$d\u00A0秒没有新的定位，没有卫星信号</string>
     <string name="speed_no_speed">这次定位没有给出速度</string>
 
     <string name="speed_unit_kmh">km/h</string>
@@ -26,19 +26,19 @@
     <string name="speed_max">最高</string>
     <string name="speed_avg">平均</string>
     <string name="speed_vertical">垂直</string>
-    <string name="speed_vertical_value">%1$s m/s</string>
+    <string name="speed_vertical_value">%1$s\u00A0m/s</string>
     <string name="speed_vertical_from_baro">气压计</string>
     <string name="speed_vertical_no_baro">本机没有气压计</string>
     <string name="speed_unit_title">单位</string>
 
-    <string name="speed_reference">水平速度是卫星接收机用多普勒频移直接测的，不是两次位置相减，信号好时约 ±0.5 km/h。静止时 GNSS 速度也会在 0–2 km/h 之间漂移，读数低于速度精度时不一定真的在动。最高、平均从打开这一页或上次「清零」起算，平均按时间加权、停下来的时间也算在内，信号丢了的那段不计；信号差时的跳变也会被算进最高。垂直速度用气压换算的高度在最近 4 秒里的变化率，约晚 2 秒；开关门窗、车里开空调时会跳。</string>
+    <string name="speed_reference">水平速度是卫星接收机用多普勒频移直接测的，不是两次位置相减，信号好时约 ±0.5\u00A0km/h。静止时 GNSS 速度也会在 0–2\u00A0km/h 之间漂移，读数低于速度精度时不一定真的在动。最高、平均从打开这一页或上次「清零」起算，平均按时间加权、停下来的时间也算在内，信号丢了的那段不计；信号差时的跳变也会被算进最高。垂直速度用气压换算的高度在最近 4\u00A0秒里的变化率，约晚 2\u00A0秒；开关门窗、车里开空调时会跳。</string>
 
     <!-- 底部按钮 -->
     <string name="speed_reset">清零</string>
 
     <!-- 说明卡 -->
     <string name="speed_info_what">移动速度。水平速度来自卫星定位（GNSS），垂直速度来自气压的变化。水平速度需要精确位置权限，垂直速度要有气压计。</string>
-    <string name="speed_info_range">水平 0–500 km/h（满刻度随最高速度自动放大）；垂直约 ±10 m/s。</string>
-    <string name="speed_info_error">水平速度信号好时约 ±0.5 km/h，显示的速度精度是系统给的估计；垂直速度约 ±0.1 m/s。</string>
+    <string name="speed_info_range">水平 0–500\u00A0km/h（满刻度随最高速度自动放大）；垂直约 ±10\u00A0m/s。</string>
+    <string name="speed_info_error">水平速度信号好时约 ±0.5\u00A0km/h，显示的速度精度是系统给的估计；垂直速度约 ±0.1\u00A0m/s。</string>
     <string name="speed_info_failure">低速步行时抖动大，静止时也会有零点几 km/h；隧道、地下、高楼之间没有卫星信号时。车里关窗开空调、开关车门时垂直速度会跳。</string>
 </resources>
