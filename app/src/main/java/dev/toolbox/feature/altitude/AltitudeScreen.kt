@@ -1,6 +1,8 @@
 package dev.toolbox.feature.altitude
 
 import androidx.activity.compose.LocalActivity
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.VisibilityThreshold
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -34,6 +36,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
@@ -485,7 +488,13 @@ private fun CalibrationCard(
                 containerColor = colors.track,
             )
         }
-        Text(calibrationText(state), style = typography.label, color = colors.inkSecondary)
+        // 校准状态的一句话长短不一（一行 / 两行）：换句时卡片高度平滑过渡，下面的说明条跟着让位
+        Text(
+            calibrationText(state),
+            style = typography.label,
+            color = colors.inkSecondary,
+            modifier = Modifier.animateContentSize(ToolboxTheme.motion.layoutChange(IntSize.VisibilityThreshold)),
+        )
     }
 }
 

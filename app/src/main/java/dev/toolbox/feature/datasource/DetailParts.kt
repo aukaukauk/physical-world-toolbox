@@ -1,6 +1,8 @@
 package dev.toolbox.feature.datasource
 
 import androidx.annotation.StringRes
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.VisibilityThreshold
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -27,6 +29,7 @@ import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import dev.toolbox.R
 import dev.toolbox.core.catalog.ToolId
@@ -341,7 +344,13 @@ internal fun ValueCellGrid(
     modifier: Modifier = Modifier,
 ) {
     val largeFont = LocalDensity.current.fontScale >= LARGE_FONT_SCALE
-    Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    // 展开 / 收起全部分量时格子区高度平滑过渡，下面的曲线、说明跟着让位
+    Column(
+        modifier
+            .fillMaxWidth()
+            .animateContentSize(ToolboxTheme.motion.layoutChange(IntSize.VisibilityThreshold)),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
         BoxWithConstraints(Modifier.fillMaxWidth()) {
             val columns = if (maxWidth >= 480.dp && !largeFont) 3 else 2
             TileGrid(itemCount = cells.size, columns = columns, spacing = 8.dp) { i ->

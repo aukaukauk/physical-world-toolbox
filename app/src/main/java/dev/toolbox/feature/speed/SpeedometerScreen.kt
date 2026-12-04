@@ -1,12 +1,21 @@
 package dev.toolbox.feature.speed
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.ContentTransform
+import androidx.compose.animation.EnterExitState
+import androidx.compose.animation.SizeTransform
+import androidx.compose.animation.core.VisibilityThreshold
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.foundation.Canvas
+import androidx.compose.animation.core.snap
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -21,8 +30,10 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.geometry.center
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.res.stringResource
@@ -30,6 +41,7 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.toolbox.R
@@ -61,6 +73,9 @@ import dev.toolbox.ui.components.SecondaryActionButton
 import dev.toolbox.ui.components.StatusChip
 import dev.toolbox.ui.components.ToolScaffold
 import dev.toolbox.ui.theme.ToolboxDimens
+import dev.toolbox.ui.theme.ToolboxDurations
+import dev.toolbox.ui.theme.ToolboxEasing
+import dev.toolbox.ui.theme.ToolboxMotion
 import dev.toolbox.ui.theme.ToolboxTheme
 import dev.toolbox.ui.theme.collectAsStateWhenSettled
 import kotlin.math.max
@@ -158,17 +173,26 @@ fun SpeedometerScreen(
             )
         },
     ) {
-        when {
-            !state.gnssPresent -> InstrumentPanel(containerColor = category.container) {
-                Text(stringResource(R.string.speed_no_gnss), style = ToolboxTheme.typography.cardTitle, color = colors.ink)
+        // 没有硬件 / 权限提示 / 速度表之间换：新的盖在旧的上面淡入，高度平滑过渡；只按种类换，每秒的定位不触发。
+        // 权限提示带着当时的权限状态，退场的那一份照旧画退场前的样子
+        val panel = when {
+            !state.gnssPresent -> SpeedPanelKind.NO_GNSS
+            !permission.isReady -> SpeedPanelKind.PROMPT
+            else -> SpeedPanelKind.GAUGE
+        }
+        PanelSwap(target = panel to permission, key = { it.first }) { (shown, shownPermission) ->
+            when (shown) {
+                SpeedPanelKind.NO_GNSS -> InstrumentPanel(containerColor = category.container) {
+                    Text(stringResource(R.string.speed_no_gnss), style = ToolboxTheme.typography.cardTitle, color = colors.ink)
+                }
+                SpeedPanelKind.PROMPT -> PermissionPrompt(
+                    state = shownPermission,
+                    rationale = stringResource(R.string.speed_rationale),
+                    onAction = onPermissionAction,
+                    containerColor = category.container,
+                )
+                SpeedPanelKind.GAUGE -> SpeedPanel(state, unitLabel)
             }
-            !permission.isReady -> PermissionPrompt(
-                state = permission,
-                rationale = stringResource(R.string.speed_rationale),
-                onAction = onPermissionAction,
-                containerColor = category.container,
-            )
-            else -> SpeedPanel(state, unitLabel)
         }
         fun inUnit(mps: Double?): String = mps?.takeIf { ready }?.let { SpeedMath.format(state.unit.fromMetersPerSecond(it)) } ?: missing
         ReadingCardRow {
@@ -194,6 +218,9 @@ fun SpeedometerScreen(
         NoteBar(text = stringResource(R.string.speed_reference), label = stringResource(R.string.ui_note_reference))
     }
 }
+
+/** 主读数区放什么。 */
+private enum class SpeedPanelKind { NO_GNSS, PROMPT, GAUGE }
 
 /** 主读数区：说明标签、满刻度、弧形表和读数、速度精度或状态。 */
 @OptIn(ExperimentalLayoutApi::class)
@@ -260,16 +287,24 @@ private fun SpeedGauge(fraction: Float?, value: String, unit: String, descriptio
             .clearAndSetSemantics { contentDescription = description },
         contentAlignment = Alignment.Center,
     ) {
-        Canvas(Modifier.size(GAUGE_SIZE)) {
-            val stroke = Stroke(width = 16.dp.toPx(), cap = StrokeCap.Round)
-            val r = size.minDimension * GAUGE_RADIUS_FRACTION
-            val topLeft = Offset(center.x - r, center.y - r)
-            val arc = Size(r * 2, r * 2)
-            drawArc(colors.scaleTrack, START_DEGREES, SWEEP_DEGREES, false, topLeft, arc, style = stroke)
-            if (visible) {
-                drawArc(colors.ink, START_DEGREES, max(1f, SWEEP_DEGREES * sweep.value), false, topLeft, arc, style = stroke)
-            }
-        }
+        // 弧在读数过渡中每帧重画：线样、外接框只跟尺寸有关，放进绘制缓存，不每帧新建 Stroke
+        Spacer(
+            Modifier
+                .size(GAUGE_SIZE)
+                .drawWithCache {
+                    val stroke = Stroke(width = 16.dp.toPx(), cap = StrokeCap.Round)
+                    val r = size.minDimension * GAUGE_RADIUS_FRACTION
+                    val c = size.center
+                    val topLeft = Offset(c.x - r, c.y - r)
+                    val arc = Size(r * 2, r * 2)
+                    onDrawBehind {
+                        drawArc(colors.scaleTrack, START_DEGREES, SWEEP_DEGREES, false, topLeft, arc, style = stroke)
+                        if (visible) {
+                            drawArc(colors.ink, START_DEGREES, max(1f, SWEEP_DEGREES * sweep.value), false, topLeft, arc, style = stroke)
+                        }
+                    }
+                },
+        )
         // 数字限制在弧的内圈里（内半径 87，留点边），三四位数时自动缩小，不压到弧上
         Column(
             horizontalAlignment = Alignment.CenterHorizontally,
@@ -300,6 +335,40 @@ private fun unitLabel(unit: SpeedUnit): Int = when (unit) {
     SpeedUnit.MS -> R.string.speed_unit_ms
     SpeedUnit.MPH -> R.string.speed_unit_mph
 }
+
+/**
+ * 主读数区换一种内容（权限提示、说明、读数区）：新的盖在旧的上面淡入，高度平滑过渡（[swapOver]）。
+ * 只在 [key] 变了时过渡，读数变化不触发；正在退场的旧内容不给读屏，免得旧的、新的都念一遍。
+ */
+@Composable
+private fun <S> PanelSwap(target: S, key: (S) -> Any?, content: @Composable (S) -> Unit) {
+    val motion = ToolboxTheme.motion
+    AnimatedContent(
+        targetState = target,
+        transitionSpec = { motion.swapOver() },
+        contentKey = key,
+        label = "speed-panel",
+    ) { shown ->
+        val leaving = transition.targetState == EnterExitState.PostExit
+        Box(if (leaving) Modifier.clearAndSetSemantics { } else Modifier) { content(shown) }
+    }
+}
+
+/**
+ * 同一个位置换两块底色相同的内容（权限提示和读数区都是分类色底）：新的盖在旧的上面淡入，旧的等新的完全不透明再拿掉，
+ * 尺寸用 layoutChange 过渡、过渡中按当前尺寸裁切。[ToolboxMotion.contentSwap] 是先淡出再淡入，同色的大色块中间会闪一下页面底色。
+ * 「减少动态效果」时和 contentSwap 一样瞬间换。私有规格，建议收进 Motion.kt。
+ */
+private fun ToolboxMotion.swapOver(): ContentTransform =
+    if (reduced) {
+        contentSwap()
+    } else {
+        ContentTransform(
+            targetContentEnter = fadeIn(tween(ToolboxDurations.ContentFadeIn, easing = ToolboxEasing.EaseOut)),
+            initialContentExit = fadeOut(snap(ToolboxDurations.ContentFadeIn)),
+            sizeTransform = SizeTransform(clip = true) { _, _ -> layoutChange(IntSize.VisibilityThreshold) },
+        )
+    }
 
 // ── 预览 ──
 

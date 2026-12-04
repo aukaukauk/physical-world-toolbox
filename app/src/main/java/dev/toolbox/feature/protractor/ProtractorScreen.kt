@@ -1,5 +1,7 @@
 package dev.toolbox.feature.protractor
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.gestures.awaitEachGesture
@@ -10,9 +12,10 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.BoxWithConstraintsScope
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -29,15 +32,19 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.util.lerp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.toolbox.R
 import dev.toolbox.core.appViewModel
@@ -76,6 +83,7 @@ import dev.toolbox.ui.theme.ToolboxDimens
 import dev.toolbox.ui.theme.ToolboxTheme
 import kotlin.math.cos
 import kotlin.math.hypot
+import kotlin.math.roundToInt
 import kotlin.math.sin
 
 /** 量角器入口。签名固定，导航图直接调用。 */
@@ -244,11 +252,19 @@ fun ProtractorScreen(
                 disabledIndices = if (state.cameraAvailable) emptySet() else setOf(ProtractorMode.CAMERA.ordinal),
             )
         }
-        NoteBar(
-            text = stringResource(if (cameraMode) R.string.protractor_usage_camera else R.string.protractor_usage_screen),
-            label = stringResource(R.string.ui_note_usage),
-        )
-        if (cameraMode) NoteBar(text = stringResource(R.string.protractor_camera_limit), label = stringResource(R.string.ui_note_limit))
+        // 相机量角多一条「限制」：和用法说明放在一起，连同间距一起展开、收起
+        Column {
+            NoteBar(
+                text = stringResource(if (cameraMode) R.string.protractor_usage_camera else R.string.protractor_usage_screen),
+                label = stringResource(R.string.ui_note_usage),
+            )
+            val motion = ToolboxTheme.motion
+            AnimatedVisibility(visible = cameraMode, enter = motion.expandEnter(), exit = motion.collapseExit()) {
+                Box(Modifier.padding(top = ToolboxDimens.SectionGapCompact)) {
+                    NoteBar(text = stringResource(R.string.protractor_camera_limit), label = stringResource(R.string.ui_note_limit))
+                }
+            }
+        }
     }
 }
 
@@ -274,12 +290,33 @@ private fun ReadingPanel(
             },
         )
         HeroReading(value = state.angleText, unit = stringResource(R.string.protractor_unit), style = typography.readingPanel)
-        BoxWithConstraints(Modifier.fillMaxWidth()) {
-            val height = maxWidth * (viewHeight(state.fullCircle) / VIEW_WIDTH)
-            Box(Modifier.fillMaxWidth().height(height)) {
-                BoxWithConstraints(Modifier.matchParentSize()) { background() }
-                ProtractorDial(state, onCamera = state.mode == ProtractorMode.CAMERA, onMoveArm = onMoveArm, modifier = Modifier.matchParentSize())
-            }
+        // 半圆 ↔ 整圆：表盘高度用版面弹簧（不回弹）从 170 长到 306（或反过来），顶点跟着从底边上方挪到正中，
+        // 下半圈随着高度展开露出来。进度只在布局和绘制阶段读，过渡中不重组
+        val fullness = animateFloatAsState(
+            targetValue = if (state.fullCircle) 1f else 0f,
+            animationSpec = ToolboxTheme.motion.layoutChange(),
+            label = "protractor-full",
+        )
+        Box(
+            Modifier
+                .fillMaxWidth()
+                .layout { measurable, constraints ->
+                    val width = constraints.maxWidth
+                    val half = (width.toDp() * (viewHeight(false) / VIEW_WIDTH)).roundToPx()
+                    val full = (width.toDp() * (viewHeight(true) / VIEW_WIDTH)).roundToPx()
+                    val height = lerp(half.toFloat(), full.toFloat(), fullness.value).roundToInt()
+                    val placeable = measurable.measure(Constraints.fixed(width, height))
+                    layout(width, height) { placeable.place(0, 0) }
+                },
+        ) {
+            BoxWithConstraints(Modifier.matchParentSize()) { background() }
+            ProtractorDial(
+                state,
+                fullness = { fullness.value },
+                onCamera = state.mode == ProtractorMode.CAMERA,
+                onMoveArm = onMoveArm,
+                modifier = Modifier.matchParentSize(),
+            )
         }
     }
 }
@@ -290,7 +327,13 @@ private fun ReadingPanel(
  * 相机量角时画成白色、带深色描边，在画面上看得清。
  */
 @Composable
-private fun ProtractorDial(state: ProtractorUiState, onCamera: Boolean, onMoveArm: (Arm, Float) -> Unit, modifier: Modifier = Modifier) {
+private fun ProtractorDial(
+    state: ProtractorUiState,
+    fullness: () -> Float,
+    onCamera: Boolean,
+    onMoveArm: (Arm, Float) -> Unit,
+    modifier: Modifier = Modifier,
+) {
     val colors = ToolboxTheme.colors
     val latest by rememberUpdatedState(state)
     val move by rememberUpdatedState(onMoveArm)
@@ -320,7 +363,7 @@ private fun ProtractorDial(state: ProtractorUiState, onCamera: Boolean, onMoveAr
                     val down = awaitFirstDown()
                     val s = latest
                     if (!s.armsMovable) return@awaitEachGesture
-                    val center = vertexOf(Size(size.width.toFloat(), size.height.toFloat()), s.fullCircle)
+                    val center = vertexOf(Size(size.width.toFloat(), size.height.toFloat()), fullness())
                     val minRadius = MIN_TOUCH_RADIUS.toPx()
                     var previous = ProtractorMath.angleOf(down.position.x - center.x, down.position.y - center.y)
                         ?.takeIf { hypot(down.position.x - center.x, down.position.y - center.y) >= minRadius }
@@ -344,13 +387,22 @@ private fun ProtractorDial(state: ProtractorUiState, onCamera: Boolean, onMoveAr
                 }
             },
     ) {
-        drawProtractor(state, ink = colors.ink, light = colors.onInk, onCamera = onCamera)
+        val t = fullness()
+        if (t > 0f && t < 1f) {
+            // 半圆和整圆之间：整圆的下半圈随着高度展开露出来，超出当前高度的部分不画
+            clipRect { drawProtractor(state, t, ink = colors.ink, light = colors.onInk, onCamera = onCamera) }
+        } else {
+            drawProtractor(state, t, ink = colors.ink, light = colors.onInk, onCamera = onCamera)
+        }
     }
 }
 
-private fun DrawScope.drawProtractor(state: ProtractorUiState, ink: Color, light: Color, onCamera: Boolean) {
+/** [fullness]：0 = 半圆，1 = 整圆，之间是切换的过渡（高度和顶点位置跟着插值）。 */
+private fun DrawScope.drawProtractor(state: ProtractorUiState, fullness: Float, ink: Color, light: Color, onCamera: Boolean) {
     val s = size.width / VIEW_WIDTH
-    val center = vertexOf(size, state.fullCircle)
+    val center = vertexOf(size, fullness)
+    // 过渡中（收起时 fullCircle 已经是 false）照旧画整圈的弧和刻度，到半圆停稳再换回半圆
+    val drawFull = state.fullCircle || fullness > 0f
     val main = if (onCamera) light else ink
     fun point(radius: Float, degrees: Float): Offset {
         val r = Math.toRadians(degrees.toDouble())
@@ -366,13 +418,13 @@ private fun DrawScope.drawProtractor(state: ProtractorUiState, ink: Color, light
     val arcTopLeft = Offset(center.x - ARC_RADIUS * s, center.y - ARC_RADIUS * s)
     val arcSize = Size(2 * ARC_RADIUS * s, 2 * ARC_RADIUS * s)
     val arcColor = main.copy(alpha = if (onCamera) CAMERA_ARC_ALPHA else ARC_ALPHA)
-    if (state.fullCircle) {
+    if (drawFull) {
         drawCircle(arcColor, radius = ARC_RADIUS * s, center = center, style = Stroke(ARC_WIDTH * s))
     } else {
         drawArc(arcColor, startAngle = 180f, sweepAngle = 180f, useCenter = false, topLeft = arcTopLeft, size = arcSize, style = Stroke(ARC_WIDTH * s))
     }
     // 刻度：每 10° 一条，30° 的倍数长一些
-    val last = if (state.fullCircle) 350 else 180
+    val last = if (drawFull) 350 else 180
     for (d in 0..last step 10) {
         val inner = if (d % 30 == 0) TICK_LONG_INNER else TICK_INNER
         line(point(inner, d.toFloat()), point(TICK_OUTER, d.toFloat()), TICK_WIDTH)
@@ -396,10 +448,20 @@ private fun DrawScope.drawProtractor(state: ProtractorUiState, ink: Color, light
     drawCircle(main, radius = DOT_RADIUS * s, center = center)
 }
 
-/** 顶点位置：半圆在底边上方 10（原型 306 × 170 里的 (153, 160)），整圆在正中。 */
-private fun vertexOf(size: Size, fullCircle: Boolean): Offset {
+/**
+ * 顶点位置：半圆（[fullness] = 0）在底边上方 10（原型 306 × 170 里的 (153, 160)），整圆（1）在正中，
+ * 切换的过渡中按当前高度在两者之间插值。
+ */
+private fun vertexOf(size: Size, fullness: Float): Offset {
     val s = size.width / VIEW_WIDTH
-    return if (fullCircle) Offset(size.width / 2f, size.height / 2f) else Offset(size.width / 2f, size.height - VERTEX_BOTTOM * s)
+    val half = size.height - VERTEX_BOTTOM * s
+    val full = size.height / 2f
+    val y = when {
+        fullness <= 0f -> half
+        fullness >= 1f -> full
+        else -> lerp(half, full, fullness)
+    }
+    return Offset(size.width / 2f, y)
 }
 
 private fun viewHeight(fullCircle: Boolean): Float = if (fullCircle) VIEW_WIDTH else VIEW_HALF_HEIGHT

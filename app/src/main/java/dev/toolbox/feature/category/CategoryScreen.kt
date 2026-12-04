@@ -29,13 +29,15 @@ import dev.toolbox.ui.components.ToolScaffold
 import dev.toolbox.ui.icon
 import dev.toolbox.ui.theme.ToolboxDimens
 import dev.toolbox.ui.theme.ToolboxTheme
+import dev.toolbox.ui.theme.collectAsStateWhenSettled
 
 /** 分类页入口。签名固定，导航图直接调用。 */
 @Composable
 fun CategoryRoute(category: Category, nav: AppNavigator) {
     val vm = appViewModel(key = category.name) { CategoryViewModel(category, it.catalog, it.sources) }
     val state by vm.state.collectAsStateWithLifecycle()
-    val live = vm.live.collectAsStateWithLifecycle()
+    // 深色实时卡的传感器等页面展开完再订阅：转场里卡片写「—」，不在容器变换中间打开传感器、刷新读数
+    val live = vm.live.collectAsStateWhenSettled()
     CategoryScreen(
         state = state,
         live = { live.value },

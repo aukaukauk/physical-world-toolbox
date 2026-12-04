@@ -1,11 +1,21 @@
 package dev.toolbox.feature.ruler
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.ContentTransform
+import androidx.compose.animation.EnterExitState
+import androidx.compose.animation.SizeTransform
+import androidx.compose.animation.core.VisibilityThreshold
+import androidx.compose.animation.core.snap
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.drag
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.WindowInsets
@@ -41,10 +51,12 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.progressBarRangeInfo
 import androidx.compose.ui.semantics.setProgress
 import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.toolbox.R
@@ -66,6 +78,9 @@ import dev.toolbox.ui.components.StepperRow
 import dev.toolbox.ui.components.ToolActionRow
 import dev.toolbox.ui.components.ToolScaffold
 import dev.toolbox.ui.theme.ToolboxDimens
+import dev.toolbox.ui.theme.ToolboxDurations
+import dev.toolbox.ui.theme.ToolboxEasing
+import dev.toolbox.ui.theme.ToolboxMotion
 import dev.toolbox.ui.theme.ToolboxTheme
 import java.util.Locale
 import kotlin.math.min
@@ -172,40 +187,43 @@ fun RulerScreen(
         infoContentDescription = stringResource(R.string.ruler_show_info),
         sectionGap = ToolboxDimens.SectionGapCompact,
         bottomBar = {
-            if (draft == null) {
-                ToolActionRow(
-                    primary = {
-                        PrimaryActionButton(
-                            text = stringResource(if (state.locked) R.string.ruler_locked else R.string.ruler_lock),
-                            onClick = onToggleLock,
-                            modifier = Modifier.fillMaxWidth(),
-                            active = state.locked,
-                            activeContainerColor = category.container,
-                            activeContentColor = colors.ink,
-                            enabled = state.scale != null,
-                        )
-                    },
-                    secondary = {
-                        SecondaryActionButton(
-                            text = stringResource(R.string.ruler_calibrate),
-                            onClick = { calibration.onStart(usablePx) },
-                            enabled = state.scale != null && usablePx > 0f,
-                        )
-                    },
-                )
-            } else {
-                ToolActionRow(
-                    primary = {
-                        PrimaryActionButton(
-                            text = stringResource(R.string.ruler_save_calibration),
-                            onClick = calibration.onSave,
-                            modifier = Modifier.fillMaxWidth(),
-                        )
-                    },
-                    secondary = {
-                        SecondaryActionButton(text = stringResource(R.string.ruler_cancel_calibration), onClick = calibration.onCancel)
-                    },
-                )
+            // 进入、退出校准：两组按钮交叉淡入淡出（高度一样，位置不动）
+            RulerSwap(target = draft != null, key = { it }) { calibrating ->
+                if (!calibrating) {
+                    ToolActionRow(
+                        primary = {
+                            PrimaryActionButton(
+                                text = stringResource(if (state.locked) R.string.ruler_locked else R.string.ruler_lock),
+                                onClick = onToggleLock,
+                                modifier = Modifier.fillMaxWidth(),
+                                active = state.locked,
+                                activeContainerColor = category.container,
+                                activeContentColor = colors.ink,
+                                enabled = state.scale != null,
+                            )
+                        },
+                        secondary = {
+                            SecondaryActionButton(
+                                text = stringResource(R.string.ruler_calibrate),
+                                onClick = { calibration.onStart(usablePx) },
+                                enabled = state.scale != null && usablePx > 0f,
+                            )
+                        },
+                    )
+                } else {
+                    ToolActionRow(
+                        primary = {
+                            PrimaryActionButton(
+                                text = stringResource(R.string.ruler_save_calibration),
+                                onClick = calibration.onSave,
+                                modifier = Modifier.fillMaxWidth(),
+                            )
+                        },
+                        secondary = {
+                            SecondaryActionButton(text = stringResource(R.string.ruler_cancel_calibration), onClick = calibration.onCancel)
+                        },
+                    )
+                }
             }
         },
         overlay = {
@@ -231,21 +249,60 @@ fun RulerScreen(
             onMoveCursor = onMoveCursor,
             onMoveLine = calibration.onMoveLine,
         )
-        if (draft == null) {
-            ControlCard(title = stringResource(R.string.ruler_unit_title)) {
-                OptionGroup(
-                    labels = listOf(stringResource(R.string.ruler_unit_option_mm), stringResource(R.string.ruler_unit_option_inch)),
-                    selectedIndex = state.unit.ordinal,
-                    onSelect = { onSelectUnit(RulerUnit.entries[it]) },
-                )
+        // 进入、退出校准：单位卡和校准卡交叉淡入淡出，高度平滑过渡。淡出的校准卡照旧画淡出前的草稿
+        RulerSwap(target = draft, key = { it != null }) { shownDraft ->
+            Column(verticalArrangement = Arrangement.spacedBy(ToolboxDimens.SectionGapCompact)) {
+                if (shownDraft == null) {
+                    ControlCard(title = stringResource(R.string.ruler_unit_title)) {
+                        OptionGroup(
+                            labels = listOf(stringResource(R.string.ruler_unit_option_mm), stringResource(R.string.ruler_unit_option_inch)),
+                            selectedIndex = state.unit.ordinal,
+                            onSelect = { onSelectUnit(RulerUnit.entries[it]) },
+                        )
+                    }
+                    state.scale?.let { NoteBar(text = referenceText(it), label = stringResource(R.string.ui_note_reference)) }
+                } else {
+                    state.scale?.let { CalibrationCard(it, shownDraft, usablePx, calibration) }
+                    NoteBar(text = stringResource(R.string.ruler_calibration_usage), label = stringResource(R.string.ui_note_usage))
+                }
             }
-            state.scale?.let { NoteBar(text = referenceText(it), label = stringResource(R.string.ui_note_reference)) }
-        } else {
-            state.scale?.let { CalibrationCard(it, draft, usablePx, calibration) }
-            NoteBar(text = stringResource(R.string.ruler_calibration_usage), label = stringResource(R.string.ui_note_usage))
         }
     }
 }
+
+/**
+ * 同一个位置换一组内容（进入、退出校准）：新的盖在旧的上面淡入，高度平滑过渡（[swapOver]）。
+ * 只在 [key] 变了时过渡（拖动横线、点步进器不触发）；正在退场的旧内容不给读屏，免得旧的、新的都念一遍。
+ */
+@Composable
+private fun <S> RulerSwap(target: S, key: (S) -> Any?, content: @Composable (S) -> Unit) {
+    val motion = ToolboxTheme.motion
+    AnimatedContent(
+        targetState = target,
+        transitionSpec = { motion.swapOver() },
+        contentKey = key,
+        label = "ruler-mode",
+    ) { shown ->
+        val leaving = transition.targetState == EnterExitState.PostExit
+        Box(if (leaving) Modifier.clearAndSetSemantics { } else Modifier) { content(shown) }
+    }
+}
+
+/**
+ * 同一个位置换两块样子相近的内容（白卡换白卡、按钮换按钮）：新的盖在旧的上面淡入，旧的等新的完全不透明再拿掉，
+ * 尺寸用 layoutChange 过渡、过渡中按当前尺寸裁切。[ToolboxMotion.contentSwap] 是先淡出再淡入，卡片中间会闪一下页面底色。
+ * 「减少动态效果」时和 contentSwap 一样瞬间换。私有规格，建议收进 Motion.kt。
+ */
+private fun ToolboxMotion.swapOver(): ContentTransform =
+    if (reduced) {
+        contentSwap()
+    } else {
+        ContentTransform(
+            targetContentEnter = fadeIn(tween(ToolboxDurations.ContentFadeIn, easing = ToolboxEasing.EaseOut)),
+            initialContentExit = fadeOut(snap(ToolboxDurations.ContentFadeIn)),
+            sizeTransform = SizeTransform(clip = true) { _, _ -> layoutChange(IntSize.VisibilityThreshold) },
+        )
+    }
 
 /** 直尺区的高度：窗口高度减去顶栏、单位卡、底部按钮和间距，夹在 [MinRulerHeight]..[MaxRulerHeight]。 */
 @Composable
@@ -302,6 +359,9 @@ private fun RulerPanel(
 
     val textMeasurer = rememberTextMeasurer()
     val labelStyle = typography.numericLabel.copy(color = colors.ink)
+    // 刻度数字（整厘米、整英寸）的排版按数字缓存：拖动横线时每帧都重画，不再每帧逐个量字、拼字符串。
+    // 字号、颜色、密度变了（换了样式或测量器）才重新量
+    val labelLayouts = remember(textMeasurer, labelStyle) { HashMap<Int, TextLayoutResult>() }
 
     Box(
         modifier = Modifier
@@ -350,7 +410,7 @@ private fun RulerPanel(
                 // 零线本身就是一条通栏的线，不再标 0
                 val label = t.label
                 if (label != null && label > 0) {
-                    val layout = textMeasurer.measure(label.toString(), labelStyle)
+                    val layout = labelLayouts.getOrPut(label) { textMeasurer.measure(label.toString(), labelStyle) }
                     drawText(layout, topLeft = Offset(LabelStart.toPx(), y - layout.size.height / 2f))
                 }
             }

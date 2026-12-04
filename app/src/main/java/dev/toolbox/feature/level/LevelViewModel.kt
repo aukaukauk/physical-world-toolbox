@@ -90,6 +90,9 @@ class LevelViewModel(sources: DataSources) : ViewModel() {
     private val steadyY = DisplayHysteresis(TENTH_DEGREE)
     private val steadyTotal = DisplayHysteresis(TENTH_DEGREE)
 
+    /** 上一次是不是超出量程（「太斜了」带回差，见 [LevelMath.tooSteep]）。同样只在文字那一路里读写。 */
+    private var steep = false
+
     // 一个上游、一个平滑器：气泡和文字共用同一次订阅。重力向量的三个分量各自过 One Euro（Smoothing.GRAVITY），
     // 每条读数都进滤波器（在 Default 上，不占主线程）；之后每秒最多发 60 次。气泡和文字都从同一份平滑结果算，
     // 不会一个快一个慢。
@@ -141,7 +144,7 @@ class LevelViewModel(sources: DataSources) : ViewModel() {
         val zeroed = c.reference != null
         if (g == null) return LevelUiState(sensorKind, zeroed = zeroed)
         val raw = TiltMath.fromGravity(g) ?: return LevelUiState(sensorKind, zeroed = zeroed)
-        val tooSteep = raw.total > LevelMath.RANGE_DEGREES
+        val tooSteep = LevelMath.tooSteep(raw.total, steep).also { steep = it }
         val shown = if (c.reference != null) TiltMath.fromGravity(LevelMath.relativeTo(c.reference, g)) else raw
         val steady = shown?.let { Tilt(steadyX.apply(it.x), steadyY.apply(it.y), steadyTotal.apply(it.total)) }
         return LevelUiState(sensorKind, tilt = steady, tooSteep = tooSteep, zeroed = zeroed)

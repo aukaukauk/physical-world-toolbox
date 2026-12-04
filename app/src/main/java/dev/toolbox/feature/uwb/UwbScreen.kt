@@ -1,13 +1,22 @@
 package dev.toolbox.feature.uwb
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.ContentTransform
+import androidx.compose.animation.EnterExitState
+import androidx.compose.animation.SizeTransform
+import androidx.compose.animation.core.VisibilityThreshold
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.foundation.Canvas
+import androidx.compose.animation.core.snap
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -30,6 +39,7 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.StrokeCap
@@ -45,6 +55,7 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.core.uwb.UwbManager
 import androidx.lifecycle.Lifecycle
@@ -80,6 +91,9 @@ import dev.toolbox.ui.components.StatusChip
 import dev.toolbox.ui.components.ToolActionRow
 import dev.toolbox.ui.components.ToolScaffold
 import dev.toolbox.ui.theme.ToolboxDimens
+import dev.toolbox.ui.theme.ToolboxDurations
+import dev.toolbox.ui.theme.ToolboxEasing
+import dev.toolbox.ui.theme.ToolboxMotion
 import dev.toolbox.ui.theme.ToolboxTheme
 import dev.toolbox.ui.theme.collectAsStateWhenSettled
 import dev.toolbox.ui.theme.rememberPageLeaving
@@ -201,23 +215,38 @@ fun UwbScreen(
             )
         },
     ) {
-        when {
-            state.support == UwbSupport.TOO_OLD -> MessagePanel(stringResource(R.string.uwb_too_old))
-            state.support == UwbSupport.NO_HARDWARE -> MessagePanel(stringResource(R.string.uwb_no_hardware))
-            permission != null && !permission.isReady -> PermissionPrompt(
-                state = permission,
-                rationale = stringResource(R.string.uwb_rationale),
-                onAction = onPermissionAction,
-                containerColor = category.container,
-            )
-            state.support == UwbSupport.SERVICE_UNAVAILABLE ->
-                MessagePanel(stringResource(R.string.uwb_service_unavailable), onRetry)
-            state.support == UwbSupport.UWB_OFF -> MessagePanel(stringResource(R.string.uwb_off), onRetry)
-            state.support == UwbSupport.ERROR -> MessagePanel(
-                state.problemDetail?.let { stringResource(R.string.uwb_error_detail, it) } ?: stringResource(R.string.uwb_error),
-                onRetry,
-            )
-            else -> ReadingPanel(state)
+        // 不能测的几种原因 / 权限提示 / 读数区之间换：新的盖在旧的上面淡入，高度平滑过渡；只按种类换，测距读数不触发。
+        // 带着当时的权限状态和页面状态，退场的那一份照旧画退场前的样子
+        val panel = when {
+            state.support == UwbSupport.TOO_OLD -> UwbPanel.TOO_OLD
+            state.support == UwbSupport.NO_HARDWARE -> UwbPanel.NO_HARDWARE
+            permission != null && !permission.isReady -> UwbPanel.PROMPT
+            state.support == UwbSupport.SERVICE_UNAVAILABLE -> UwbPanel.SERVICE_UNAVAILABLE
+            state.support == UwbSupport.UWB_OFF -> UwbPanel.UWB_OFF
+            state.support == UwbSupport.ERROR -> UwbPanel.ERROR
+            else -> UwbPanel.READING
+        }
+        PanelSwap(target = UwbPanelTarget(panel, permission, state), key = { it.kind }) { shown ->
+            val shownState = shown.state
+            when (shown.kind) {
+                UwbPanel.TOO_OLD -> MessagePanel(stringResource(R.string.uwb_too_old))
+                UwbPanel.NO_HARDWARE -> MessagePanel(stringResource(R.string.uwb_no_hardware))
+                UwbPanel.PROMPT -> shown.permission?.let {
+                    PermissionPrompt(
+                        state = it,
+                        rationale = stringResource(R.string.uwb_rationale),
+                        onAction = onPermissionAction,
+                        containerColor = category.container,
+                    )
+                }
+                UwbPanel.SERVICE_UNAVAILABLE -> MessagePanel(stringResource(R.string.uwb_service_unavailable), onRetry)
+                UwbPanel.UWB_OFF -> MessagePanel(stringResource(R.string.uwb_off), onRetry)
+                UwbPanel.ERROR -> MessagePanel(
+                    shownState.problemDetail?.let { stringResource(R.string.uwb_error_detail, it) } ?: stringResource(R.string.uwb_error),
+                    onRetry,
+                )
+                UwbPanel.READING -> ReadingPanel(shownState)
+            }
         }
         ReadingCards(state.takeUnless { unsupported })
         if (!unsupported && permitted) {
@@ -231,6 +260,12 @@ fun UwbScreen(
         NoteBar(text = stringResource(R.string.uwb_reference), label = stringResource(R.string.ui_note_reference))
     }
 }
+
+/** 主读数区放什么。 */
+private enum class UwbPanel { TOO_OLD, NO_HARDWARE, PROMPT, SERVICE_UNAVAILABLE, UWB_OFF, ERROR, READING }
+
+/** 主读数区换内容时带上画这一份要用的数据，退场的那份照旧画旧的。 */
+private data class UwbPanelTarget(val kind: UwbPanel, val permission: PermissionUiState?, val state: UwbUiState)
 
 /** 本机不能测时代替读数区的一段说明，需要时带「重试」。 */
 @Composable
@@ -349,28 +384,34 @@ private fun AzimuthDial(azimuth: Float?, modifier: Modifier = Modifier) {
         stringResource(R.string.uwb_dial_description_none)
     }
     val hasAzimuth = azimuth != null
-    Canvas(
+    // 指针在读数过渡中每帧重画：圆环的线样和几个尺寸只跟大小有关，放进绘制缓存，不每帧新建 Stroke
+    Spacer(
         modifier
             .size(DialSize)
-            .clearAndSetSemantics { contentDescription = description },
-    ) {
-        val ring = RingWidth.toPx()
-        val radius = size.minDimension / 2f
-        drawCircle(colors.guide, radius = radius - ring / 2f, style = Stroke(ring))
-        if (hasAzimuth) {
-            val needle = NeedleWidth.toPx()
-            rotate(angle) {
-                drawLine(
-                    color = colors.ink,
-                    start = center,
-                    end = Offset(center.x, center.y - NeedleLength.toPx() + needle / 2f),
-                    strokeWidth = needle,
-                    cap = StrokeCap.Round,
-                )
-            }
-        }
-        drawCircle(colors.ink, radius = NeedleWidth.toPx() / 2f, center = center)
-    }
+            .clearAndSetSemantics { contentDescription = description }
+            .drawWithCache {
+                val ring = RingWidth.toPx()
+                val ringStroke = Stroke(ring)
+                val radius = size.minDimension / 2f
+                val needle = NeedleWidth.toPx()
+                val needleLength = NeedleLength.toPx()
+                onDrawBehind {
+                    drawCircle(colors.guide, radius = radius - ring / 2f, style = ringStroke)
+                    if (hasAzimuth) {
+                        rotate(angle) {
+                            drawLine(
+                                color = colors.ink,
+                                start = center,
+                                end = Offset(center.x, center.y - needleLength + needle / 2f),
+                                strokeWidth = needle,
+                                cap = StrokeCap.Round,
+                            )
+                        }
+                    }
+                    drawCircle(colors.ink, radius = needle / 2f, center = center)
+                }
+            },
+    )
 }
 
 /** 三张读数卡：仰角、上次读数多久以前、实测刷新率。 */
@@ -536,6 +577,40 @@ private val DialSize = 150.dp
 private val RingWidth = 4.dp
 private val NeedleWidth = 10.dp
 private val NeedleLength = 55.dp
+
+/**
+ * 主读数区换一种内容（权限提示、说明、读数区）：新的盖在旧的上面淡入，高度平滑过渡（[swapOver]）。
+ * 只在 [key] 变了时过渡，读数变化不触发；正在退场的旧内容不给读屏，免得旧的、新的都念一遍。
+ */
+@Composable
+private fun <S> PanelSwap(target: S, key: (S) -> Any?, content: @Composable (S) -> Unit) {
+    val motion = ToolboxTheme.motion
+    AnimatedContent(
+        targetState = target,
+        transitionSpec = { motion.swapOver() },
+        contentKey = key,
+        label = "uwb-panel",
+    ) { shown ->
+        val leaving = transition.targetState == EnterExitState.PostExit
+        Box(if (leaving) Modifier.clearAndSetSemantics { } else Modifier) { content(shown) }
+    }
+}
+
+/**
+ * 同一个位置换两块底色相同的内容（权限提示和读数区都是分类色底）：新的盖在旧的上面淡入，旧的等新的完全不透明再拿掉，
+ * 尺寸用 layoutChange 过渡、过渡中按当前尺寸裁切。[ToolboxMotion.contentSwap] 是先淡出再淡入，同色的大色块中间会闪一下页面底色。
+ * 「减少动态效果」时和 contentSwap 一样瞬间换。私有规格，建议收进 Motion.kt。
+ */
+private fun ToolboxMotion.swapOver(): ContentTransform =
+    if (reduced) {
+        contentSwap()
+    } else {
+        ContentTransform(
+            targetContentEnter = fadeIn(tween(ToolboxDurations.ContentFadeIn, easing = ToolboxEasing.EaseOut)),
+            initialContentExit = fadeOut(snap(ToolboxDurations.ContentFadeIn)),
+            sizeTransform = SizeTransform(clip = true) { _, _ -> layoutChange(IntSize.VisibilityThreshold) },
+        )
+    }
 
 // ── 预览 ──
 

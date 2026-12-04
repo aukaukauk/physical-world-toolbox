@@ -3,7 +3,17 @@ package dev.toolbox.feature.gps
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.os.Build
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.ContentTransform
+import androidx.compose.animation.EnterExitState
+import androidx.compose.animation.SizeTransform
+import androidx.compose.animation.core.VisibilityThreshold
+import androidx.compose.animation.core.snap
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -23,6 +33,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import dev.toolbox.R
 import dev.toolbox.core.appViewModel
@@ -55,6 +66,9 @@ import dev.toolbox.ui.components.StatusChip
 import dev.toolbox.ui.components.ToolActionRow
 import dev.toolbox.ui.components.ToolScaffold
 import dev.toolbox.ui.theme.ToolboxDimens
+import dev.toolbox.ui.theme.ToolboxDurations
+import dev.toolbox.ui.theme.ToolboxEasing
+import dev.toolbox.ui.theme.ToolboxMotion
 import dev.toolbox.ui.theme.ToolboxTheme
 import dev.toolbox.ui.theme.collectAsStateWhenSettled
 import java.util.Locale
@@ -146,17 +160,26 @@ fun GpsScreen(
             )
         },
     ) {
-        when {
-            !state.gnssPresent -> InstrumentPanel(containerColor = category.container) {
-                Text(stringResource(R.string.gps_no_gnss), style = ToolboxTheme.typography.cardTitle, color = colors.ink)
+        // 没有硬件 / 权限提示 / 坐标之间换：新的盖在旧的上面淡入，高度平滑过渡；只按种类换，每秒的定位不触发。
+        // 权限提示带着当时的权限状态，退场的那一份照旧画退场前的样子
+        val panel = when {
+            !state.gnssPresent -> GpsPanel.NO_GNSS
+            !permission.isReady -> GpsPanel.PROMPT
+            else -> GpsPanel.COORDINATES
+        }
+        PanelSwap(target = panel to permission, key = { it.first }) { (shown, shownPermission) ->
+            when (shown) {
+                GpsPanel.NO_GNSS -> InstrumentPanel(containerColor = category.container) {
+                    Text(stringResource(R.string.gps_no_gnss), style = ToolboxTheme.typography.cardTitle, color = colors.ink)
+                }
+                GpsPanel.PROMPT -> PermissionPrompt(
+                    state = shownPermission,
+                    rationale = stringResource(R.string.gps_rationale),
+                    onAction = onPermissionAction,
+                    containerColor = category.container,
+                )
+                GpsPanel.COORDINATES -> CoordinatePanel(state)
             }
-            !permission.isReady -> PermissionPrompt(
-                state = permission,
-                rationale = stringResource(R.string.gps_rationale),
-                onAction = onPermissionAction,
-                containerColor = category.container,
-            )
-            else -> CoordinatePanel(state)
         }
         val fix = state.fix.takeIf { ready }
         val missing = stringResource(R.string.value_missing)
@@ -232,6 +255,9 @@ fun GpsScreen(
         NoteBar(text = stringResource(R.string.gps_reference), label = stringResource(R.string.ui_note_reference))
     }
 }
+
+/** 主读数区放什么。 */
+private enum class GpsPanel { NO_GNSS, PROMPT, COORDINATES }
 
 /** 主读数区：精度标签、两行坐标、定位状态。 */
 @OptIn(ExperimentalLayoutApi::class)
@@ -351,6 +377,40 @@ private fun details(fix: GnssLocation?, visible: Int?): List<KeyValue> {
 /** m/s → km/h，一位小数。 */
 private fun kmh(mps: Float): String? =
     if (mps.isFinite() && mps >= 0f) String.format(Locale.ROOT, "%.1f", mps * 3.6f) else null
+
+/**
+ * 主读数区换一种内容（权限提示、说明、读数区）：新的盖在旧的上面淡入，高度平滑过渡（[swapOver]）。
+ * 只在 [key] 变了时过渡，读数变化不触发；正在退场的旧内容不给读屏，免得旧的、新的都念一遍。
+ */
+@Composable
+private fun <S> PanelSwap(target: S, key: (S) -> Any?, content: @Composable (S) -> Unit) {
+    val motion = ToolboxTheme.motion
+    AnimatedContent(
+        targetState = target,
+        transitionSpec = { motion.swapOver() },
+        contentKey = key,
+        label = "gps-panel",
+    ) { shown ->
+        val leaving = transition.targetState == EnterExitState.PostExit
+        Box(if (leaving) Modifier.clearAndSetSemantics { } else Modifier) { content(shown) }
+    }
+}
+
+/**
+ * 同一个位置换两块底色相同的内容（权限提示和读数区都是分类色底）：新的盖在旧的上面淡入，旧的等新的完全不透明再拿掉，
+ * 尺寸用 layoutChange 过渡、过渡中按当前尺寸裁切。[ToolboxMotion.contentSwap] 是先淡出再淡入，同色的大色块中间会闪一下页面底色。
+ * 「减少动态效果」时和 contentSwap 一样瞬间换。私有规格，建议收进 Motion.kt。
+ */
+private fun ToolboxMotion.swapOver(): ContentTransform =
+    if (reduced) {
+        contentSwap()
+    } else {
+        ContentTransform(
+            targetContentEnter = fadeIn(tween(ToolboxDurations.ContentFadeIn, easing = ToolboxEasing.EaseOut)),
+            initialContentExit = fadeOut(snap(ToolboxDurations.ContentFadeIn)),
+            sizeTransform = SizeTransform(clip = true) { _, _ -> layoutChange(IntSize.VisibilityThreshold) },
+        )
+    }
 
 // ── 预览 ──
 

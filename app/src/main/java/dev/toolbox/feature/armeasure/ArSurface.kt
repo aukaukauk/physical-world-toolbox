@@ -4,8 +4,8 @@ import android.opengl.GLSurfaceView
 import android.view.Surface
 import android.view.View
 import androidx.compose.animation.core.Animatable
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
@@ -15,6 +15,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -33,6 +34,7 @@ import androidx.compose.ui.text.TextMeasurer
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -120,12 +122,49 @@ internal fun ArOverlay(
     val measurer = rememberTextMeasurer()
     val labelStyle = ToolboxTheme.typography.numericLabel.copy(color = colors.ink)
     val labels = rememberValueLabels()
-    Canvas(modifier) {
-        if (!visible.value) return@Canvas
-        val s = snapshot.value ?: return@Canvas
-        val tracking = s.tracking == ArTracking.TRACKING
-        if (tracking) drawMeasurement(s, mode, colors.onInk, colors.ink, measurer, labelStyle, labels)
-        drawCrosshair(colors.onInk, hit = tracking && s.hit != null)
+    // 跟着相机每帧重画：面积多边形的 Path、虚线样式、准星的线样只跟屏幕密度有关，放进绘制缓存，不每帧新建
+    Spacer(
+        modifier.drawWithCache {
+            val tools = ArDrawTools(this)
+            onDrawBehind {
+                if (!visible.value) return@onDrawBehind
+                val s = snapshot.value ?: return@onDrawBehind
+                val tracking = s.tracking == ArTracking.TRACKING
+                if (tracking) drawMeasurement(s, mode, colors.onInk, colors.ink, measurer, labelStyle, labels, tools)
+                drawCrosshair(colors.onInk, hit = tracking && s.hit != null, tools)
+            }
+        },
+    )
+}
+
+/** 每帧画点线要用的、只跟屏幕密度有关的东西：建一次反复用。[area] 每次用前先 rewind。 */
+private class ArDrawTools(density: Density) {
+    val area = Path()
+    val solid: Float
+    val dashed: PathEffect
+    val dot: Float
+    val dotCore: Float
+    val padH: Float
+    val padV: Float
+    val crossRadius: Float
+    val crossDot: Float
+    val crossHit: Stroke
+    val crossMiss: Stroke
+
+    init {
+        with(density) {
+            solid = 4.dp.toPx()
+            dashed = PathEffect.dashPathEffect(floatArrayOf(10.dp.toPx(), 8.dp.toPx()))
+            dot = 9.dp.toPx()
+            dotCore = 2.5.dp.toPx()
+            padH = 8.dp.toPx()
+            padV = 3.dp.toPx()
+            crossRadius = 14.dp.toPx()
+            crossDot = 3.dp.toPx()
+            val stroke = 3.dp.toPx()
+            crossHit = Stroke(stroke)
+            crossMiss = Stroke(stroke, pathEffect = PathEffect.dashPathEffect(floatArrayOf(5.dp.toPx(), 5.dp.toPx())))
+        }
     }
 }
 
@@ -154,6 +193,7 @@ private fun DrawScope.drawMeasurement(
     measurer: TextMeasurer,
     labelStyle: TextStyle,
     labels: ValueLabels,
+    tools: ArDrawTools,
 ) {
     if (s.width <= 0 || s.height <= 0) return
     val w = s.width.toFloat()
@@ -167,8 +207,8 @@ private fun DrawScope.drawMeasurement(
 
     val points = s.points
     val live = s.hit?.position
-    val solid = 4.dp.toPx()
-    val dashed = PathEffect.dashPathEffect(floatArrayOf(10.dp.toPx(), 8.dp.toPx()))
+    val solid = tools.solid
+    val dashed = tools.dashed
     val tags = ArrayList<Pair<Offset, String>>()
     fun tag(p: Offset, q: Offset, a: Vec3, b: Vec3) {
         val value = Measure.segmentValue(mode, a, b)
@@ -182,7 +222,8 @@ private fun DrawScope.drawMeasurement(
         if (vertices.size >= 3) {
             val projected = vertices.map { point(it) }
             if (projected.all { it != null }) {
-                val path = Path().apply {
+                val path = tools.area.apply {
+                    rewind()
                     projected.forEachIndexed { i, o -> if (i == 0) moveTo(o!!.x, o.y) else lineTo(o!!.x, o.y) }
                     close()
                 }
@@ -216,12 +257,12 @@ private fun DrawScope.drawMeasurement(
     }
     points.forEach { p ->
         point(p)?.let {
-            drawCircle(line, 9.dp.toPx(), it)
-            drawCircle(ink, 2.5.dp.toPx(), it)
+            drawCircle(line, tools.dot, it)
+            drawCircle(ink, tools.dotCore, it)
         }
     }
-    val padH = 8.dp.toPx()
-    val padV = 3.dp.toPx()
+    val padH = tools.padH
+    val padV = tools.padV
     tags.forEach { (center, text) ->
         val layout = measurer.measure(text, labelStyle)
         val bw = layout.size.width + padH * 2
@@ -233,18 +274,17 @@ private fun DrawScope.drawMeasurement(
 }
 
 /** 屏幕中心的准星：有命中时实线圆加圆心点，没有命中时半透明虚线圆。 */
-private fun DrawScope.drawCrosshair(color: Color, hit: Boolean) {
-    val r = 14.dp.toPx()
-    val stroke = 3.dp.toPx()
+private fun DrawScope.drawCrosshair(color: Color, hit: Boolean, tools: ArDrawTools) {
+    val r = tools.crossRadius
     if (hit) {
-        drawCircle(color, r, center, style = Stroke(stroke))
-        drawCircle(color, 3.dp.toPx(), center)
+        drawCircle(color, r, center, style = tools.crossHit)
+        drawCircle(color, tools.crossDot, center)
     } else {
         drawCircle(
             color.copy(alpha = NO_HIT_ALPHA),
             r,
             center,
-            style = Stroke(stroke, pathEffect = PathEffect.dashPathEffect(floatArrayOf(5.dp.toPx(), 5.dp.toPx()))),
+            style = tools.crossMiss,
         )
     }
 }

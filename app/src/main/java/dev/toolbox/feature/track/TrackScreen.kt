@@ -4,17 +4,31 @@ import android.content.ActivityNotFoundException
 import android.content.Intent
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.LocalActivity
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.ContentTransform
+import androidx.compose.animation.EnterExitState
+import androidx.compose.animation.SizeTransform
+import androidx.compose.animation.core.VisibilityThreshold
+import androidx.compose.animation.core.snap
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -30,6 +44,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
@@ -65,6 +80,9 @@ import dev.toolbox.ui.components.StatusChip
 import dev.toolbox.ui.components.ToolActionRow
 import dev.toolbox.ui.components.ToolScaffold
 import dev.toolbox.ui.theme.ToolboxDimens
+import dev.toolbox.ui.theme.ToolboxDurations
+import dev.toolbox.ui.theme.ToolboxEasing
+import dev.toolbox.ui.theme.ToolboxMotion
 import dev.toolbox.ui.theme.ToolboxTheme
 import dev.toolbox.ui.theme.collectAsStateWhenSettled
 import dev.toolbox.ui.theme.rememberPageSettled
@@ -219,15 +237,20 @@ internal fun TrackScreen(
         },
     ) {
         // 已经记下的轨迹在权限收回、定位关掉以后照样显示；还没有点时才用权限提示占住主读数区
-        if (!state.hasPoints && !permission.isReady) {
-            PermissionPrompt(
-                state = permission,
-                rationale = stringResource(R.string.track_rationale),
-                onAction = onPermissionAction,
-                containerColor = category.container,
-            )
-        } else {
-            TrackPanel(state)
+        // 权限提示和轨迹面板之间换：新的盖在旧的上面淡入，高度平滑过渡；只按种类换，新记下的点不触发。
+        // 带着当时的权限状态，退场的那一份照旧画退场前的样子
+        val prompt = !state.hasPoints && !permission.isReady
+        PanelSwap(target = prompt to permission, key = { it.first }) { (shownPrompt, shownPermission) ->
+            if (shownPrompt) {
+                PermissionPrompt(
+                    state = shownPermission,
+                    rationale = stringResource(R.string.track_rationale),
+                    onAction = onPermissionAction,
+                    containerColor = category.container,
+                )
+            } else {
+                TrackPanel(state)
+            }
         }
         val shape = state.shape
         val areaCaption = when {
@@ -235,17 +258,28 @@ internal fun TrackScreen(
             shape.gapToStartMeters != null -> stringResource(R.string.track_gap, TrackFormat.meters(shape.gapToStartMeters))
             else -> null
         }
-        ReadingCardRow {
-            ReadingCard(stringResource(R.string.track_distance), TrackFormat.distance(state.distanceMeters), dark = true, size = ReadingCardSize.Small)
-            ReadingCard(stringResource(R.string.track_area), TrackFormat.area(shape.areaSquareMeters), size = ReadingCardSize.Small, caption = areaCaption)
-            ReadingCard(
-                stringResource(R.string.track_points),
-                if (state.hasPoints || state.recordState != RecordState.IDLE) state.pointCount.toString() else missing,
-                size = ReadingCardSize.Small,
-            )
+        // 退出提醒、导出失败的提示条跟在三格读数下面展开 / 收起，连同间距一起长出来，下面的内容平滑让位；
+        // 收起时照旧显示最后那句话
+        val problem = exportProblem(state.export)
+        val lastProblem = remember { arrayOfNulls<Int>(1) }
+        if (problem != null) lastProblem[0] = problem
+        Column {
+            ReadingCardRow {
+                ReadingCard(stringResource(R.string.track_distance), TrackFormat.distance(state.distanceMeters), dark = true, size = ReadingCardSize.Small)
+                ReadingCard(stringResource(R.string.track_area), TrackFormat.area(shape.areaSquareMeters), size = ReadingCardSize.Small, caption = areaCaption)
+                ReadingCard(
+                    stringResource(R.string.track_points),
+                    if (state.hasPoints || state.recordState != RecordState.IDLE) state.pointCount.toString() else missing,
+                    size = ReadingCardSize.Small,
+                )
+            }
+            ExpandingBelow(visible = exitArmed) {
+                NoteBar(text = stringResource(R.string.track_exit_warning), tone = NoteTone.Caution)
+            }
+            ExpandingBelow(visible = problem != null) {
+                lastProblem[0]?.let { NoteBar(text = stringResource(it), tone = NoteTone.Caution) }
+            }
         }
-        if (exitArmed) NoteBar(text = stringResource(R.string.track_exit_warning), tone = NoteTone.Caution)
-        exportProblem(state.export)?.let { NoteBar(text = stringResource(it), tone = NoteTone.Caution) }
         TrackActions(state, onToggleClosed, onClear, onExport)
         NoteBar(
             text = stringResource(R.string.track_reference, TrackFormat.meters(TrackShape.CLOSE_RADIUS_M)),
@@ -255,6 +289,18 @@ internal fun TrackScreen(
 }
 
 private const val EXIT_CONFIRM_MILLIS = 3_000L
+
+/** 插在上一块下面、连同上面的间距一起展开 / 收起的一块（页面内容列按固定间距排，单独插进去间距会跳一下）。 */
+@Composable
+private fun ExpandingBelow(visible: Boolean, content: @Composable () -> Unit) {
+    AnimatedVisibility(
+        visible = visible,
+        enter = ToolboxTheme.motion.expandEnter(),
+        exit = ToolboxTheme.motion.collapseExit(),
+    ) {
+        Box(Modifier.padding(top = ToolboxDimens.SectionGapCompact)) { content() }
+    }
+}
 
 private fun exportProblem(status: ExportStatus): Int? = when (status) {
     ExportStatus.WRITE_FAILED -> R.string.track_export_write_failed
@@ -323,6 +369,9 @@ private fun TrackMap(shape: TrackShape, viewport: TrackViewport) {
     } else {
         stringResource(R.string.track_map_description, shape.local.size, gridLabel)
     }
+    // 每来一个点都要重描轨迹：两条 Path 建一次反复用（用前 rewind），画出来一样
+    val linePath = remember { Path() }
+    val fillPath = remember { Path() }
     Canvas(
         Modifier
             .fillMaxWidth()
@@ -354,10 +403,11 @@ private fun TrackMap(shape: TrackShape, viewport: TrackViewport) {
 
         val pts = shape.local
         if (pts.isEmpty()) return@Canvas
-        val path = Path()
+        val path = linePath.apply { rewind() }
         pts.forEachIndexed { i, p -> if (i == 0) path.moveTo(x(p.east), y(p.north)) else path.lineTo(x(p.east), y(p.north)) }
         if (shape.closed) {
-            val fill = Path().apply {
+            val fill = fillPath.apply {
+                rewind()
                 addPath(path)
                 close()
             }
@@ -414,6 +464,40 @@ private fun TrackActions(state: TrackUiState, onToggleClosed: () -> Unit, onClea
         }
     }
 }
+
+/**
+ * 主读数区换一种内容（权限提示、说明、读数区）：新的盖在旧的上面淡入，高度平滑过渡（[swapOver]）。
+ * 只在 [key] 变了时过渡，读数变化不触发；正在退场的旧内容不给读屏，免得旧的、新的都念一遍。
+ */
+@Composable
+private fun <S> PanelSwap(target: S, key: (S) -> Any?, content: @Composable (S) -> Unit) {
+    val motion = ToolboxTheme.motion
+    AnimatedContent(
+        targetState = target,
+        transitionSpec = { motion.swapOver() },
+        contentKey = key,
+        label = "track-panel",
+    ) { shown ->
+        val leaving = transition.targetState == EnterExitState.PostExit
+        Box(if (leaving) Modifier.clearAndSetSemantics { } else Modifier) { content(shown) }
+    }
+}
+
+/**
+ * 同一个位置换两块底色相同的内容（权限提示和读数区都是分类色底）：新的盖在旧的上面淡入，旧的等新的完全不透明再拿掉，
+ * 尺寸用 layoutChange 过渡、过渡中按当前尺寸裁切。[ToolboxMotion.contentSwap] 是先淡出再淡入，同色的大色块中间会闪一下页面底色。
+ * 「减少动态效果」时和 contentSwap 一样瞬间换。私有规格，建议收进 Motion.kt。
+ */
+private fun ToolboxMotion.swapOver(): ContentTransform =
+    if (reduced) {
+        contentSwap()
+    } else {
+        ContentTransform(
+            targetContentEnter = fadeIn(tween(ToolboxDurations.ContentFadeIn, easing = ToolboxEasing.EaseOut)),
+            initialContentExit = fadeOut(snap(ToolboxDurations.ContentFadeIn)),
+            sizeTransform = SizeTransform(clip = true) { _, _ -> layoutChange(IntSize.VisibilityThreshold) },
+        )
+    }
 
 // ── 预览 ──
 
