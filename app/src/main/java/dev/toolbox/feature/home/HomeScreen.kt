@@ -96,6 +96,7 @@ import dev.toolbox.ui.components.leavingHidden
 import dev.toolbox.ui.components.motionItem
 import dev.toolbox.ui.components.pressable
 import dev.toolbox.ui.components.scrollEdgeFade
+import dev.toolbox.ui.haptics.rememberSelectionHaptic
 import dev.toolbox.ui.icon
 import dev.toolbox.ui.theme.ToolboxDimens
 import dev.toolbox.ui.theme.ToolboxTheme
@@ -205,6 +206,9 @@ fun HomeScreen(
         remember(s) { derivedStateOf { s.firstVisibleItemIndex == 0 && s.firstVisibleItemScrollOffset == 0 } }
     }
     val tabs = updateTransition(tab, label = "home-tab")
+    // 分段切换在每个页签的列表里各有一份，被点的那一份跟着旧列表淡出，看不到选中项变化：
+    // 点选的触感记在列表外面，页签真的换了才振（从底部导航栏换的不算，那边自己振）
+    val segmentHaptic = rememberSelectionHaptic(HomeTab.segments.indexOf(tab), "SegmentedToggle")
 
     Box(
         Modifier
@@ -263,6 +267,7 @@ fun HomeScreen(
                             selectedIndex = selected,
                             onSelect = { onSelectTab(HomeTab.segments[it]) },
                             modifier = headerMotion.padding(top = ToolboxDimens.HomeSectionGap),
+                            selectionHaptic = segmentHaptic,
                         )
                     }
                 }

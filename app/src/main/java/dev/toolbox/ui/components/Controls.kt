@@ -70,6 +70,7 @@ import androidx.compose.ui.unit.dp
 import dev.toolbox.R
 import dev.toolbox.ui.haptics.HapticKind
 import dev.toolbox.ui.haptics.LocalToolboxHaptics
+import dev.toolbox.ui.haptics.SelectionHaptic
 import dev.toolbox.ui.haptics.rememberChangeHaptic
 import dev.toolbox.ui.haptics.rememberSelectionHaptic
 import dev.toolbox.ui.theme.ToolboxTheme
@@ -486,12 +487,13 @@ internal fun SegmentRow(
     textStyle: TextStyle,
     role: Role,
     hapticOrigin: String,
+    sharedSelectionHaptic: SelectionHaptic? = null,
 ) {
     val colors = ToolboxTheme.colors
     val motion = ToolboxTheme.motion
     val shape = ToolboxTheme.shapes.pill
-    // 选中项真的变了才振（点已选中的、页面没接受的都不振）
-    val selectionHaptic = rememberSelectionHaptic(selectedIndex, hapticOrigin)
+    // 选中项真的变了才振（点已选中的、页面没接受的都不振）。调用方给了就用调用方的（见 SegmentedToggle 的说明）
+    val selectionHaptic = sharedSelectionHaptic ?: rememberSelectionHaptic(selectedIndex, hapticOrigin)
     val haptics = LocalToolboxHaptics.current
     val indicator = rememberSegmentIndicator(selectedIndex, labels.size)
     val spans = remember { SegmentSpans() }
