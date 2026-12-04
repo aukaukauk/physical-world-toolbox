@@ -298,7 +298,12 @@ private fun HeaderCard(
                     )
                 }
                 Text(
-                    stringResource(R.string.records_row_subtitle, toolName, recordTimeText(detail.startTime), detail.sizeText),
+                    stringResource(
+                        R.string.records_row_subtitle,
+                        toolName,
+                        RecordDetails.noBreak(recordTimeText(detail.startTime)),
+                        RecordDetails.noBreak(detail.sizeText),
+                    ),
                     style = typography.label,
                     color = colors.inkSecondary,
                 )

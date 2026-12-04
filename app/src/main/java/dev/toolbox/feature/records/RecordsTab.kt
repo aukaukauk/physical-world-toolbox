@@ -104,7 +104,13 @@ internal fun RecordListRow(item: RecordListItem, onClick: () -> Unit, modifier: 
     val colors = ToolboxTheme.colors
     val typography = ToolboxTheme.typography
     val toolName = originName(item.origin)
-    val subtitle = stringResource(R.string.records_row_subtitle, toolName, recordTimeText(item.time), item.sizeText)
+    // 时间和大小各自不拆开（大字时「963 / B」「今天 / 02:47」）
+    val subtitle = stringResource(
+        R.string.records_row_subtitle,
+        toolName,
+        RecordDetails.noBreak(recordTimeText(item.time)),
+        RecordDetails.noBreak(item.sizeText),
+    )
     val openLabel = stringResource(R.string.records_open_description, item.title)
     Row(
         modifier = modifier

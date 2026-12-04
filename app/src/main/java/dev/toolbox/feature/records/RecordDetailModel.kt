@@ -159,6 +159,9 @@ object RecordDetails {
         return c in 'A'..'Z' || c in 'a'..'z' || c in '0'..'9'
     }
 
+    /** 把普通空格换成不换行空格：数和单位（「963 B」）、日期和钟点（「今天 02:47」）不被拆到两行。 */
+    fun noBreak(text: String): String = text.replace(' ', ' ')
+
     /** 不换行连接符。 */
     const val WORD_JOINER = '⁠'
 
@@ -172,7 +175,27 @@ object RecordDetails {
      */
     fun optionLabels(columns: List<RecordColumn>): List<String> {
         val short = columns.map { c -> c.label.substringBefore('（').substringBefore('(').trim() }
-        return if (short.any { it.isEmpty() } || short.toSet().size != short.size) columns.map { it.label } else short
+        val labels = if (short.any { it.isEmpty() } || short.toSet().size != short.size) columns.map { it.label } else short
+        return withoutCommonPrefix(labels)
+    }
+
+    /**
+     * 各列都以同一个词开头时（数据源页录的列都带传感器名：「光线传感器 照度」「光线传感器 系统报告的精度」）
+     * 选项上去掉这个词，只留「照度」「系统报告的精度」：选项短了，两列时也不会一格一行、一格两行。
+     * 只去到最后一个公共空格为止，不切断词；去掉以后有空的就不去。完整的列名写在选项下面。
+     */
+    private fun withoutCommonPrefix(labels: List<String>): List<String> {
+        if (labels.size < 2) return labels
+        var common = labels[0].length
+        for (l in labels) {
+            var i = 0
+            while (i < common && i < l.length && l[i] == labels[0][i]) i++
+            common = i
+        }
+        val cut = labels[0].lastIndexOf(' ', common - 1) + 1
+        if (cut <= 0) return labels
+        val stripped = labels.map { it.substring(cut).trim() }
+        return if (stripped.any { it.isEmpty() } || stripped.toSet().size != stripped.size) labels else stripped
     }
 
     /** 列数不超过这个数时用一排等宽的格子（字可以折行），再多就用按文字宽度、可以横向滚动的那种。 */

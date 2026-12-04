@@ -175,6 +175,23 @@ class RecordsModelTest {
         assertEquals(emptyList<String>(), labels())
     }
 
+    @Test fun optionLabelsDropTheSensorNameEveryColumnStartsWith() {
+        fun labels(vararg names: String) = RecordDetails.optionLabels(names.map { RecordColumn("k", it, null) })
+        assertEquals(
+            listOf("照度", "系统报告的精度"),
+            labels("光线传感器 照度", "光线传感器 系统报告的精度（−1 未接触 / 0 不可信）"),
+        )
+        assertEquals(
+            listOf("X 轴", "Y 轴", "合成值"),
+            labels("加速度计 X 轴（设备坐标系）", "加速度计 Y 轴（设备坐标系）", "加速度计 合成值（前三个分量）"),
+        )
+        // 公共部分不在空格处结束：不切断词
+        assertEquals(listOf("GPS 观测量条数", "GLONASS 观测量条数"), labels("GPS 观测量条数", "GLONASS 观测量条数"))
+        // 只有一列、或者去掉以后有空的：不动
+        assertEquals(listOf("气压计 气压"), labels("气压计 气压"))
+        assertEquals(listOf("a b", "a"), labels("a b", "a"))
+    }
+
     @Test fun axisNumbersUseThreeSignificantDigitsAndARealMinus() {
         assertEquals("0", RecordDetails.axisNumber(0.0))
         assertEquals("0", RecordDetails.axisNumber(-0.0))
