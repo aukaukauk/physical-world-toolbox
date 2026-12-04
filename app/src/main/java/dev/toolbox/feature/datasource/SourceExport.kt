@@ -10,7 +10,10 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.repeatOnLifecycle
 import dev.toolbox.R
 import dev.toolbox.core.export.Exports
 import dev.toolbox.core.export.exportFileName
@@ -121,19 +124,16 @@ class SourceCsvExporter(
         }
     }
 
+    /** 提示由页面计时消失（[rememberSourceExport]：只在页面看得见时计时，分享面板盖着时不算）。 */
     private fun notice(state: SourceExportState) {
         job?.cancel()
         mutable.value = state
-        job = scope.launch {
-            delay(NOTICE_MILLIS)
-            mutable.value = SourceExportState.Idle
-        }
     }
 
     companion object {
         private const val TAG = "SourceExport"
 
-        /** 提示显示多久。 */
+        /** 提示在页面看得见时显示多久。 */
         const val NOTICE_MILLIS = 5_000L
     }
 }
@@ -158,6 +158,17 @@ internal fun rememberSourceExport(exporter: SourceCsvExporter): SourceExportStat
             false // FileProvider 不认这个位置
         }
         if (shown) exporter.onShown() else exporter.onShareFailed()
+    }
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    val notice = state is SourceExportState.Done || state == SourceExportState.Empty ||
+        state == SourceExportState.Failed
+    LaunchedEffect(state, lifecycle) {
+        if (!notice) return@LaunchedEffect
+        // 只在页面看得见时计时：分享面板盖着页面时不算，回到页面后从头再给几秒
+        lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+            delay(SourceCsvExporter.NOTICE_MILLIS)
+            exporter.dismiss()
+        }
     }
     return state
 }
