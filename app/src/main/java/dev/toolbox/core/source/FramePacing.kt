@@ -1,26 +1,42 @@
 package dev.toolbox.core.source
 
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.conflate
 import kotlinx.coroutines.flow.flow
 
 /*
- * 界面刷新的统一节拍：每个显示帧最多一次，且不超过 [MAX_REFRESH_HZ]。
+ * 界面刷新的统一节拍：每个显示帧最多一次，且不超过给定的频率。
  *
- * 传感器按约 120 Hz 注册（[SENSOR_PERIOD_MICROS]），实际可能更快一些（硬件按自己支持的档位取整），几个传感器
- * 加起来就更多；屏幕每秒画 60–120 帧。读数文字、气泡、表盘、曲线快照都只需要「每帧最新的那一条」，所以在做任何
- * 要花时间的事（拼界面状态、复制历史快照、建 Map）之前先用 [perFrame] 合并：上游照常逐条收，下游每帧最多算一次。
+ * - 工具页、数据源详情页：[MAX_REFRESH_HZ]（60 Hz）。传感器也按 60 Hz 注册（[SENSOR_PERIOD_MICROS]），实际可能更快一些
+ *   （硬件按自己支持的档位取整），几个传感器加起来就更多。读数文字、曲线快照只需要「每帧最新的那一条」，所以在做任何
+ *   要花时间的事（拼界面状态、复制历史快照、建 Map）之前先用 [perFrame] 合并：上游照常逐条收，下游每帧最多算一次。
+ *   气泡、表盘、游标这类图形在 120 Hz 屏幕上照样每帧动：界面拿到的是平滑后的轨迹（`core.measure.Trajectory`），
+ *   在每个显示帧上求值，不靠 ViewModel 每帧发新状态。
+ * - 一屏同时显示很多读数的页面（首页「常用 · 实时读数」、分类页的实时卡片、「数据源」列表）：[LIST_REFRESH_HZ]（10 Hz），
+ *   传感器也按慢的档位订阅（[LIST_SENSOR_PERIOD_MICROS]）。数字看得清、不闪，也省电。
+ *
  * 不要再在各页面里写 `sample(200)` 这类固定间隔。
  */
 
-/** 传感器采样和界面刷新的上限：120 Hz（目标机型的屏幕就是 120 Hz）。 */
-const val MAX_REFRESH_HZ: Int = 120
+/** 工具页、数据源详情页的传感器采样和界面刷新上限：60 Hz。 */
+const val MAX_REFRESH_HZ: Int = 60
+
+/** 一屏显示很多读数的页面（首页、分类页、数据源列表）的界面刷新上限：10 Hz。 */
+const val LIST_REFRESH_HZ: Int = 10
 
 /**
- * 两次刷新之间至少隔多久：120 Hz 一帧的 90%（7.5 ms）。留 10% 是给 120 Hz 屏幕的帧时间抖动，免得偶尔丢一帧；
- * 144 Hz 屏幕一帧 6.9 ms，不够这么久，就隔一帧刷新一次（72 Hz，间隔均匀）。
+ * 按 [maxHz] 刷新时，两次刷新之间至少隔多久：一个周期的 90%。留 10% 是给帧时间抖动，免得偶尔丢一帧。
+ * 60 Hz 时是 15 ms：60 Hz 屏幕每帧刷新；120 Hz 屏幕隔一帧刷新一次（60 Hz，间隔均匀）；90 Hz 屏幕隔一帧（45 Hz）；
+ * 144 Hz 屏幕隔两帧（48 Hz）。图形按显示帧求值，不受这个影响。
  */
-const val MIN_FRAME_INTERVAL_NANOS: Long = 1_000_000_000L / MAX_REFRESH_HZ * 9 / 10
+fun minFrameIntervalNanos(maxHz: Int): Long {
+    require(maxHz > 0) { "刷新频率必须为正" }
+    return 1_000_000_000L / maxHz * 9 / 10
+}
+
+/** [MAX_REFRESH_HZ] 下两次刷新之间至少隔多久（15 ms）。 */
+val MIN_FRAME_INTERVAL_NANOS: Long = minFrameIntervalNanos(MAX_REFRESH_HZ)
 
 /** 等下一帧的办法。正式运行时是屏幕的 vsync（[DisplayFrameClock]）；单元测试换成虚拟时间。 */
 fun interface FrameClock {
@@ -31,20 +47,31 @@ fun interface FrameClock {
 /**
  * 屏幕的帧：主线程 `Choreographer` 的 vsync 回调（`kotlinx.coroutines.android.awaitFrame`）。
  * 帧率跟着屏幕走（60 / 90 / 120 Hz），屏幕降频或熄灭时也跟着慢下来、停下来。可以在任何线程上等。
+ * 帧时间和 `System.nanoTime()` 同一个基准。
  */
 object DisplayFrameClock : FrameClock {
     override suspend fun awaitFrame(): Long = kotlinx.coroutines.android.awaitFrame()
 }
 
-/** 等到离 [lastFrame] 至少 [MIN_FRAME_INTERVAL_NANOS] 的那一帧，返回它的帧时间。 */
-private suspend fun FrameClock.awaitPacedFrame(lastFrame: Long): Long {
+/**
+ * 等到离 [lastFrame] 至少 [minInterval] 的那一帧，返回它的帧时间。离目标还远（慢节拍，如 10 Hz）时先睡到差不多，
+ * 不在中间的每一帧都醒一次。
+ */
+internal suspend fun FrameClock.awaitPacedFrame(lastFrame: Long, minInterval: Long = MIN_FRAME_INTERVAL_NANOS): Long {
     var t = awaitFrame()
-    while (t - lastFrame < MIN_FRAME_INTERVAL_NANOS) t = awaitFrame()
+    while (t - lastFrame < minInterval) {
+        val remaining = minInterval - (t - lastFrame)
+        if (remaining > SLEEP_MARGIN_NANOS) delay((remaining - SLEEP_MARGIN_NANOS) / 1_000_000L)
+        t = awaitFrame()
+    }
     return t
 }
 
+/** 慢节拍先睡到离目标还差这么多（比 60 Hz 的一帧长），再按帧等。 */
+private const val SLEEP_MARGIN_NANOS = 20_000_000L
+
 /**
- * 每帧最多发一次（且不超过 [MAX_REFRESH_HZ]），发的总是最新值。
+ * 每帧最多发一次（且不超过 [maxHz]），发的总是最新值。
  *
  * - 来一个值时如果这一帧还没发过，立即发出（不额外等一帧）；然后等到下一帧。等的期间来的值只留最新一个，
  *   下一帧一到就发它。读数比帧快时每帧发一次；比帧慢时每条都发，一条不丢、不延迟。
@@ -53,29 +80,33 @@ private suspend fun FrameClock.awaitPacedFrame(lastFrame: Long): Long {
  * - 上游在自己的协程里逐条收（`conflate`），不会被慢的下游卡住；下游的计算每帧最多一次。
  *   上游和下游在两个协程里跑：两边如果要碰同一份可变状态，要自己加锁（见 [historySnapshots]）。
  */
-fun <T> Flow<T>.perFrame(clock: FrameClock = DisplayFrameClock): Flow<T> {
+fun <T> Flow<T>.perFrame(clock: FrameClock = DisplayFrameClock, maxHz: Int = MAX_REFRESH_HZ): Flow<T> {
     val upstream = this
+    val minInterval = minFrameIntervalNanos(maxHz)
     return flow {
         // 每个收集者自己记上一次的帧
         var lastFrame = NO_FRAME
         upstream.conflate().collect { value ->
             emit(value)
-            lastFrame = clock.awaitPacedFrame(lastFrame)
+            lastFrame = clock.awaitPacedFrame(lastFrame, minInterval)
         }
     }
 }
 
 /** 「还没有上一帧」：离任何帧时间都足够远，减法也不会溢出。 */
-private const val NO_FRAME = Long.MIN_VALUE / 2
+internal const val NO_FRAME = Long.MIN_VALUE / 2
 
 /**
- * 每帧发一次帧时间（同样不超过 [MAX_REFRESH_HZ]）。给不靠新读数推动、但随时间变化的值用：测光表的时间加权平均、
+ * 每帧发一次帧时间（同样不超过 [maxHz]）。给不靠新读数推动、但随时间变化的值用：测光表的时间加权平均、
  * 数据源曲线在读数不变时往左滚。收集期间一直按帧醒来，只在页面可见时收集（`stateInScreen` 会在没人看时停掉）。
  */
-fun frameTicks(clock: FrameClock = DisplayFrameClock): Flow<Long> = flow {
-    var lastFrame = NO_FRAME
-    while (true) {
-        lastFrame = clock.awaitPacedFrame(lastFrame)
-        emit(lastFrame)
+fun frameTicks(clock: FrameClock = DisplayFrameClock, maxHz: Int = MAX_REFRESH_HZ): Flow<Long> {
+    val minInterval = minFrameIntervalNanos(maxHz)
+    return flow {
+        var lastFrame = NO_FRAME
+        while (true) {
+            lastFrame = clock.awaitPacedFrame(lastFrame, minInterval)
+            emit(lastFrame)
+        }
     }
 }

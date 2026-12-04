@@ -15,6 +15,9 @@ dev.toolbox
 │   │   ├── TiltMath.kt        重力 → 倾角（左右、前后、总倾角），首页和水平仪共用
 │   │   ├── HeadingMath.kt     旋转向量或加速度计 + 磁力计 → 磁北方向角、八方位，首页和指南针共用
 │   │   ├── AngleMath.kt       角度归一化、跨 0° / 360° 的最短差和插值
+│   │   ├── OneEuroFilter.kt   One Euro 平滑（连续时间写法，支持对数、角度周期）+ Trajectory（按帧求值的轨迹）
+│   │   ├── Smoothing.kt       各种读数的 One Euro 参数（重力、方向角、磁场、照度……）
+│   │   ├── DisplayHysteresis.kt 显示最后一位的回差
 │   │   └── LowPass.kt         按时间常数的一阶低通
 │   ├── catalog/             工具目录（纯数据，无界面类型）
 │   │   ├── Category.kt        七个分类 + Direction（测 / 发）
@@ -27,6 +30,9 @@ dev.toolbox
 │   ├── source/              数据源
 │   │   ├── DataSource.kt      DataSource<R> 接口、Reading、SourceInfo、shareWhileForeground
 │   │   ├── SensorSource.kt    任意一个 SensorManager 传感器，带 status
+│   │   ├── RateSharedFlow.kt  每个订阅者各要一个采样间隔、硬件按最快的注册一次
+│   │   ├── FramePacing.kt     perFrame / frameTicks：每帧最多一次，60 Hz（工具页）或 10 Hz（列表页）
+│   │   ├── SmoothPerFrame.kt  smoothPerFrame：每条读数进平滑器，按帧发出平滑后的轨迹
 │   │   ├── SensorListing.kt   系统传感器列表 → 去重排序后的清单（纯函数）
 │   │   ├── RollingHistory.kt  按时间窗口的多轴滚动历史 + historySnapshots 操作符
 │   │   ├── DataSources.kt     全部数据源的入口（按 id 或键取，传感器用到才创建）
@@ -132,14 +138,26 @@ fun LightMeterRoute(nav: AppNavigator) {
   和 `appViewModel` 一样从 `AppContainer` 取依赖，多一个 `SavedStateHandle`。不需要的页面照常用 `appViewModel`。
 - 用 `collectAsStateWithLifecycle()`，页面不在前台时停止收集。
 - 用 `stateInScreen(...)`（`WhileSubscribed(1 s)`），不要自己写 `SharingStarted.Eagerly`，否则离开页面后传感器不关。
-- 传感器按约 120 Hz 注册（`MAX_REFRESH_HZ`），硬件可能给得更快一些，几个传感器加起来更多；屏幕是 60–120 Hz。
-  界面统一**每帧刷新一次、最多 120 Hz**：在拼界面状态、换算、复制快照之前先用 `core/source/FramePacing.kt` 的
-  `perFrame()` 合并（上游照常逐条收，下游每帧最多算一次，最后一条一定发出），不要再写 `sample(200)` 这类固定间隔。
-  两次刷新至少隔 `MIN_FRAME_INTERVAL_NANOS`（7.5 ms）：120 Hz 屏幕每帧都刷新，144 Hz 屏幕隔一帧刷新一次。
-  要吃每一条读数的计算（低通、统计）放在 `perFrame()` 之前，并且 `flowOn(Dispatchers.Default)`，别在主线程上逐条跑。
-  读数不变时也要随时间变的值（时间加权平均）用 `frameTicks()`。
+- 刷新节拍分两档（`core/source/FramePacing.kt`）：
+  - 工具页、数据源详情页：传感器按 60 Hz 注册（`SENSOR_PERIOD_MICROS`，16667 µs），界面**每帧最多一次、最多 60 Hz**
+    （`MAX_REFRESH_HZ`）。两次刷新至少隔 `MIN_FRAME_INTERVAL_NANOS`（15 ms）：60 Hz 屏幕每帧刷新，120 Hz 屏幕隔一帧，
+    90 Hz 屏幕 45 Hz，144 Hz 屏幕 48 Hz。
+  - 一屏很多读数的页面（首页「常用 · 实时读数」和「数据源」页签、分类页的深色实时卡）：`LIST_REFRESH_HZ`（10 Hz），
+    传感器用 `sensor.readings(LIST_SENSOR_PERIOD_MICROS)` 订阅（66667 µs，约 15 Hz，同 `SENSOR_DELAY_UI`）。
+    `perFrame(maxHz = LIST_REFRESH_HZ)`；几个读数合起来之后再合并一次。慢节拍之间先睡、再按帧等，不在中间的每一帧都醒。
+  在拼界面状态、换算、复制快照之前先用 `perFrame()` 合并（上游照常逐条收，下游每帧最多算一次，最后一条一定发出），
+  不要再写 `sample(200)` 这类固定间隔。要吃每一条读数的计算（平滑、统计）放在合并之前，并且
+  `flowOn(Dispatchers.Default)`，别在主线程上逐条跑。读数不变时也要随时间变的值（时间加权平均）用 `frameTicks()`。
+- **平滑**：工具页（水平仪、指南针、测光表、曝光、色温的照度一格）和数据源详情页的主读数区用 One Euro 滤波
+  （`core/measure/OneEuroFilter.kt`，参数在 `Smoothing.kt`）：静止时截止频率低（数字和图形稳），动起来时随速度升高
+  （跟手）。按连续时间写，和采样率无关；读数停下来（「变了才报」的光线传感器）后输出照样按时间走到最后一条。
+  用 `readings.smoothPerFrame(oneEuro(Smoothing.X) { … })`：每条读数都进滤波器，按帧发出 `SmoothedFrame(state, nanos)`，
+  没停稳时读数停了也接着每帧发。文字按 `state.at(nanos)` 求值（整度、0.1° 这类最后一位用 `DisplayHysteresis` 防跳）；
+  图形（气泡、表盘、游标）把 `state` 这条轨迹交给界面，用 `rememberTrajectoryValue { flow.value }`（ui/theme/Motion.kt）
+  在每个显示帧的帧时间上求值，120 Hz 屏幕上也每帧动，不多一点滞后。曲线、原始数据格、统计（最小 / 平均 / 最大）不平滑。
+  列表页不平滑（每秒只换 10 次）。时间统一用 `System.nanoTime()`（和 Choreographer 的帧时间同一个基准）。
 - 仪表的角度、位置在绘制阶段读（`Modifier.drawBehind { … }`、`graphicsLayer { … }` 里读 `State`），
-  只重画不重组。读数已经每帧一条，不要再给它们加跟随动画（`readingFollow` 之类的过渡会让指针落后于手）。
+  只重画不重组。平滑已经在轨迹里了，不要再给它们加跟随动画（`readingFollow` 之类的过渡会让指针落后于手）。
 - 主题和组件从 `ui/` 来。
 
 ## 数据源
@@ -149,8 +167,9 @@ interface DataSource<out R : Reading> {
     val key: SourceKey
     val id: DataSourceId?         // = key.builtinId；厂商私有等没有 DataSourceId 的传感器为 null
     val info: SourceInfo          // name、vendor，各实现有更多字段
-    val readings: SharedFlow<R>   // 订阅即开始，replay = 1
+    val readings: Flow<R>         // 热流：订阅即开始，replay = 1
 }
+// 传感器还可以按订阅者要的间隔订阅：SensorSource.readings(periodMicros)
 ```
 
 - 从 `container.sources` 拿：`sensor(DataSourceId.X)`（九种传感器和计步）、`sensor(key)`（任意传感器）、
@@ -162,11 +181,15 @@ interface DataSource<out R : Reading> {
 - 传感器读数 `SensorReading`：`values`（原始数组拷贝）、`timestampNanos`、`accuracy`（系统报告的精度，
   指南针的校准状态用它）、`sampleRateHz`（最近 1 秒实测；「变了才报」的传感器读数不变时为 null）。
   硬件信息 `SensorHardwareInfo`：名称、厂商、量程、分辨率、功耗、最快间隔、上报方式。
-- 采样间隔统一是 `SENSOR_PERIOD_MICROS`（8333 µs，约 120 Hz，和目标机型的屏幕一样）。最快间隔比这慢的传感器按自己的
-  最快间隔跑（模拟器上连续上报的传感器最快 100 Hz）；「变了才报」的传感器照旧变了才报，这个间隔只是上限。
-  硬件常按自己支持的档位取整，实际可能比请求的快一些（例如 200 Hz），界面每帧只取最新一条，不影响。
-  请求的间隔不短于 5 ms（200 Hz），所以不需要 `HIGH_SAMPLING_RATE_SENSORS` 权限。硬件信息里的 `requestedPeriodMicros` 是两者里较慢的那个，
-  注册时日志标签 `SensorSource` 打印 `periodUs=…`；数据源页显示的「实际采样率」是 `sampleRateHz` 的实测值。
+- 采样间隔按订阅者要的来，一个传感器只注册一次，按所有订阅者里**最快**的那个注册（`RateSharedFlow`）：
+  `readings` 是 `SENSOR_PERIOD_MICROS`（16667 µs，60 Hz），工具页和数据源详情页用；`readings(LIST_SENSOR_PERIOD_MICROS)`
+  （66667 µs，约 15 Hz）给列表页。只有列表页在看时按 15 Hz 注册；工具页或详情页一打开，先注销再按 60 Hz 注册，
+  共享流不断、列表页照常收（收到的是快的读数）；详情页关了再换回 15 Hz。最快间隔比请求的慢的传感器按自己的最快间隔跑；
+  「变了才报」的传感器照旧变了才报，这个间隔只是上限。硬件常按自己支持的档位取整，实际可能比请求的快一些，
+  界面每帧只取最新一条，不影响。请求的间隔不短于 5 ms（200 Hz），所以不需要 `HIGH_SAMPLING_RATE_SENSORS` 权限。
+  硬件信息里的 `requestedPeriodMicros` 是 60 Hz 和最快间隔里较慢的那个（详情页打开时一定按它注册），
+  注册时日志标签 `SensorSource` 打印 `periodUs=…`（换间隔时也打一次）；数据源页显示的「实际采样率」是 `sampleRateHz` 的实测值
+  （每次注册重新计）。
 - 注册和注销（`registerListener` / `unregisterListener`）都排在同一个后台单线程上（`DataSources` 里的
   `Dispatchers.IO.limitedParallelism(1)`，传给 `SensorSource(registration = …)`）：系统的 `SensorManager` 注册、注销共用一把锁，
   首页一次订阅七八个传感器时，在主线程上并发注册会互相等锁（日志里的 `Long monitor contention`）。
@@ -246,12 +269,12 @@ class SensorChartViewModel(source: SensorSource) : ViewModel() {
   几个页面不必各写一份裁剪逻辑。
 - `RollingHistory(axes, windowNanos, capacity, bucketNanos)` 是定长环形缓冲，按读数自带的时间戳裁剪，窗口起点之前多留一个点，
   曲线能画到左边缘。**按格抽稀**：窗口分成 `HISTORY_BUCKETS`（1000）格，一格 10 ms，同一格里第三条读数起只留各分量的
-  最低、最高两个点（合成值在原始读数上算好，也取最低、最高）。120 Hz 的传感器每格一两条，10 秒约 1200 个点原样保留；
+  最低、最高两个点（合成值在原始读数上算好，也取最低、最高）。60 Hz 的传感器每格最多一条，10 秒约 600 个点原样保留；
   硬件给到 200 Hz 也一条不少；再快才合成包络。所以 10 秒窗口最多约 2000 个点（`HISTORY_CAPACITY`），一定装得下整整 10 秒。
   `snapshot()` 返回不可变的 `HistorySnapshot`（`timeAt`、`valueAt`、`magnitudeAt`、`xFraction`、`range`），可以跨线程交给界面；
   `snapshot(select = intArrayOf(…))` 只复制挑出的分量（厂商私有传感器几十个通道、只画一个时用）。
 - `historySnapshots` 逐条写缓冲、**每帧最多复制一份快照**（`perFrame`），停下来时最后一条也一定发出；先发一个空快照。
-  120 Hz 时每帧复制约 1200 个点，三轴加合成值约 29 KB（上限约 2000 个点、48 KB）。非有限值在数据源层已经丢掉了。
+  60 Hz 时每帧复制约 600 个点，三轴加合成值约 14 KB（上限约 2000 个点、48 KB）。非有限值在数据源层已经丢掉了。
 - 「变化时」的传感器读数不变时曲线也要往左滚：数据源页用 `holdLast()`（feature/datasource），超过 100 ms 没有新读数后每帧补一个
   和上一条相同的点。
 - 界面这一侧用 `ui/HistoryCharts.kt` 的 `rememberHistoryBuffer(vm.history, …)` 把快照流接到 `TimeSeriesChart`：

@@ -49,17 +49,19 @@ import dev.toolbox.ui.components.StatusChip
 import dev.toolbox.ui.components.ToolActionRow
 import dev.toolbox.ui.components.ToolScaffold
 import dev.toolbox.ui.theme.ToolboxTheme
+import dev.toolbox.ui.theme.rememberTrajectoryValue
 
 /** 水平仪入口。签名固定，导航图直接调用。 */
 @Composable
 fun LevelRoute(nav: AppNavigator) {
     val vm = appViewModel { LevelViewModel(it.sources) }
     val state by vm.state.collectAsStateWithLifecycle()
-    // 气泡每条读数都变：只把 State 传下去，在绘制阶段读，不在这里读 value（否则整屏跟着重组）
-    val bubble = vm.bubble.collectAsStateWithLifecycle()
+    // 气泡的轨迹每秒换 60 次，位置每个显示帧都变：只把 State 传下去，在绘制阶段读，不在这里读 value（否则整屏跟着重组）
+    val trajectory = vm.bubble.collectAsStateWithLifecycle()
+    val bubble = rememberTrajectoryValue { trajectory.value }
     LevelScreen(
         state = state,
-        bubble = { bubble.value },
+        bubble = { bubble.value ?: LevelBubble.Hidden },
         onBack = nav::back,
         onToggleHold = vm::toggleHold,
         onZero = vm::zero,
@@ -69,7 +71,7 @@ fun LevelRoute(nav: AppNavigator) {
 /**
  * 水平仪页面，只收状态。
  *
- * @param bubble 气泡位置，每帧可能都不同；只在绘制阶段调用。
+ * @param bubble 气泡位置，每个显示帧都可能不同；只在绘制阶段调用。
  */
 @Composable
 fun LevelScreen(

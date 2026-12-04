@@ -19,13 +19,14 @@ import dev.toolbox.core.catalog.SourceKey
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.channels.awaitClose
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.buffer
 import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.update
 import kotlin.coroutines.CoroutineContext
 import kotlin.coroutines.EmptyCoroutineContext
 
@@ -114,7 +115,8 @@ data class SensorHardwareInfo(
     val reportingMode: ReportingMode,
     val isWakeUp: Boolean,
     /**
-     * 本 app 向系统请求的采样间隔（微秒）：统一的间隔（约 120 Hz）和 [minDelayMicros] 里较慢的那个。
+     * 工具页、数据源详情页向系统请求的采样间隔（微秒）：60 Hz 和 [minDelayMicros] 里较慢的那个。只有列表页在看时
+     * 按更慢的间隔注册（见 [SensorSource]），详情页打开时一定是这个。
      * 「变了才报」的传感器只是上限，读数不变就没有新读数。
      */
     val requestedPeriodMicros: Int,
@@ -176,8 +178,10 @@ enum class SensorUnavailable(@StringRes val label: Int) {
 /**
  * `SensorManager` 里的一个传感器。由 [DataSources] 创建，不要自己 new。
  *
- * 采样间隔固定为 [samplingPeriodMicros]（默认 [SENSOR_PERIOD_MICROS]，约 120 Hz；传感器最快间隔比这慢的按自己的最快间隔），
- * 所有订阅者共用。每条读数都原样发给订阅者；界面不要逐条重算，先用 [perFrame] 合并到每帧一次。
+ * 所有订阅者共用一次注册，按订阅者里要得最快的间隔注册（[RateSharedFlow]）：[readings] 按 [samplingPeriodMicros]
+ * （默认 [SENSOR_PERIOD_MICROS]，60 Hz）；一屏很多读数的页面用 `readings(LIST_SENSOR_PERIOD_MICROS)`（约 15 Hz）。
+ * 只有列表页在看时按 15 Hz 注册，工具页或详情页一打开就换成 60 Hz。传感器最快间隔比请求的慢的按自己的最快间隔。
+ * 每条读数都原样发给订阅者；界面不要逐条重算，先用 [perFrame] 合并到每帧一次。
  *
  * 读不到数的情况都不抛异常：一次性触发的不注册；需要权限而没有的不注册；系统拒绝注册的停在
  * [SensorStatus.Unavailable]。这些情况下 [readings] 不发出任何读数。
@@ -198,7 +202,7 @@ class SensorSource internal constructor(
     foreground: StateFlow<Boolean>,
     scope: CoroutineScope,
     private val samplingPeriodMicros: Int = SENSOR_PERIOD_MICROS,
-    registration: CoroutineContext = EmptyCoroutineContext,
+    private val registration: CoroutineContext = EmptyCoroutineContext,
 ) : DataSource<SensorReading> {
 
     override val info: SensorHardwareInfo = SensorHardwareInfo.from(sensor, samplingPeriodMicros)
@@ -216,7 +220,25 @@ class SensorSource internal constructor(
     /** 当前能不能读到数。见 [SensorStatus]。 */
     val status: StateFlow<SensorStatus> = _status.asStateFlow()
 
-    override val readings: SharedFlow<SensorReading> = callbackFlow {
+    private val shared = RateSharedFlow(
+        foreground = foreground,
+        scope = scope,
+        // 换间隔时不经过这里，状态一直是「已注册」；真正停下来才回到 Idle（读不到数的状态留着）
+        onStop = { _status.update { if (it == SensorStatus.Listening) SensorStatus.Idle else it } },
+        open = ::register,
+    )
+
+    /** 按 [samplingPeriodMicros]（60 Hz）订阅：工具页、数据源详情页用。 */
+    override val readings: Flow<SensorReading> = shared.at(samplingPeriodMicros)
+
+    /**
+     * 按 [periodMicros] 订阅。一屏显示很多读数的页面传 [LIST_SENSOR_PERIOD_MICROS]（约 15 Hz）：没有别的页面要更快时，
+     * 传感器就按这个间隔注册，省电；有的话按快的注册，这里也收到快的读数。
+     */
+    fun readings(periodMicros: Int): Flow<SensorReading> = shared.at(periodMicros)
+
+    /** 按 [periodMicros] 注册的冷流：订阅时注册，取消时注销。 */
+    private fun register(periodMicros: Int): Flow<SensorReading> = callbackFlow {
         val unavailable = when {
             info.reportingMode == ReportingMode.ONE_SHOT -> SensorUnavailable.TRIGGER_ONLY
             !hasPermission(typeInfo?.permission) -> SensorUnavailable.NEEDS_PERMISSION
@@ -259,13 +281,13 @@ class SensorSource internal constructor(
             }
         }
         val ok = try {
-            manager.registerListener(listener, sensor, samplingPeriodMicros, handler)
+            manager.registerListener(listener, sensor, periodMicros, handler)
         } catch (e: RuntimeException) {
             // 个别 ROM 对受保护的传感器直接抛 SecurityException / IllegalStateException
             Log.w(TAG, "register $label threw", e)
             false
         }
-        Log.i(TAG, "register $label ok=$ok periodUs=${info.requestedPeriodMicros}")
+        Log.i(TAG, "register $label ok=$ok periodUs=${effectivePeriodMicros(periodMicros, sensor.minDelay)}")
         if (!ok) {
             _status.value = SensorStatus.Unavailable(SensorUnavailable.REGISTER_FAILED)
             close()
@@ -275,7 +297,6 @@ class SensorSource internal constructor(
         _status.value = SensorStatus.Listening
         awaitClose {
             manager.unregisterListener(listener)
-            _status.value = SensorStatus.Idle
             Log.i(TAG, "unregister $label")
         }
     }
@@ -283,7 +304,6 @@ class SensorSource internal constructor(
         .buffer(capacity = 256, onBufferOverflow = BufferOverflow.DROP_OLDEST)
         // 上面整块（注册，以及 awaitClose 里的注销）在 registration 上执行；和 buffer 合成同一个通道，不多一层
         .flowOn(registration)
-        .shareWhileForeground(foreground, scope)
 
     private fun hasPermission(permission: SensorPermission?): Boolean =
         permission == null || permission.manifestPermissions.any {

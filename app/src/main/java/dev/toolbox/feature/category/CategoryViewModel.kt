@@ -18,7 +18,7 @@ import kotlinx.coroutines.flow.flowOn
 /**
  * 分类页。内容只由目录和硬件决定，进入页面时算一次；另有一个实时读数（深色卡），
  * 只在页面可见时订阅对应的传感器（[stateInScreen]），这个分类没有免权限的实时读数时什么也不订阅。
- * 读数每帧刷新一次（[LiveReadings] 已经按帧合并）。
+ * 读数按列表页的节奏：传感器约 15 Hz 订阅，每秒最多刷新 10 次（[LiveReadings] 已经合并好，见 `LIST_REFRESH_HZ`）。
  */
 class CategoryViewModel(
     category: Category,

@@ -12,7 +12,7 @@ import dev.toolbox.core.source.SensorReading
 import dev.toolbox.core.source.SensorSource
 import dev.toolbox.core.source.SensorStatus
 import dev.toolbox.core.source.historySnapshots
-import dev.toolbox.core.source.perFrame
+import dev.toolbox.core.source.smoothPerFrame
 import dev.toolbox.core.stateInScreen
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -48,7 +48,8 @@ internal const val LATER_HINT_MILLIS = 2_000L
  * - 只取这一个传感器（`DataSources.sensor(key)`），只在页面收集时订阅（[stateInScreen]），
  *   离开页面一秒后、或者退到后台时注销。
  * - 曲线的滚动历史在这里（[history]），每个收集者一份缓冲，离开页面即释放。
- * - 读数文字每帧刷新一次（[perFrame]：读数比帧快时只取每帧最新的一条，页面状态每帧最多拼一次）；
+ * - 读数文字每秒最多刷新 60 次（`smoothPerFrame`：每条读数都进平滑器，页面状态每帧最多拼一次）。主读数区的大数字和
+ *   三轴数值是平滑后的（[smoothingFor]），格子、曲线是原始读数；
  *   离开页面再回来时，先显示上一次看到的读数，新读数到了再换。
  */
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -95,20 +96,27 @@ class SensorDetailViewModel(
     private val flags = MutableStateFlow(DetailFlags())
     private var hintJob: Job? = null
 
+    /** 一次刷新：原始读数和主读数区平滑后的分量（不平滑时为 null）。 */
+    private class LiveFrame(val reading: SensorReading, val panel: List<Float>?)
+
     /** 上一次看到的读数（按帧取的），重新订阅时先拿它垫着。只在状态流的那一个协程里读写。 */
     @Volatile
-    private var lastSeen: SensorReading? = null
+    private var lastSeen: LiveFrame? = null
 
     val state: StateFlow<SensorDetailUiState> = if (source == null) {
         flags.map { static.reduce(null, null, false, it) }
     } else {
-        val live: Flow<SensorReading?> = source.readings
-            .perFrame()
+        // 每条读数都进主读数区的平滑器（参数按传感器类型，见 smoothingFor），每秒最多发 60 次；
+        // 光线这类「变了才报」的读数停下来后照样每帧发，直到大数字走到最后一条读数
+        val smoother = panelSmoother(smoothingFor(layout, type, source.info.reportingMode), panelComponents(layout))
+        val live: Flow<LiveFrame?> = source.readings
+            .smoothPerFrame(smoother)
+            .map { f -> LiveFrame(f.state.raw, f.state.at(f.nanos)) }
             .onEach { lastSeen = it }
-            .map<SensorReading, SensorReading?> { it }
+            .map<LiveFrame, LiveFrame?> { it }
             .onStart { emit(lastSeen) }
-        combine(source.status, live, waitedLong(source), flags) { status, reading, waited, f ->
-            static.reduce(status, reading, waited, f)
+        combine(source.status, live, waitedLong(source), flags) { status, frame, waited, f ->
+            static.reduce(status, frame?.reading, waited, f, frame?.panel)
         }
     }
         .flowOn(Dispatchers.Default)

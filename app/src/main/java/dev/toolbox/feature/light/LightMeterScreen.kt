@@ -69,14 +69,16 @@ import dev.toolbox.ui.components.StatusChip
 import dev.toolbox.ui.components.ToolActionRow
 import dev.toolbox.ui.components.ToolScaffold
 import dev.toolbox.ui.theme.ToolboxTheme
+import dev.toolbox.ui.theme.rememberTrajectoryValue
 
 /** 测光表入口。签名固定，导航图直接调用。 */
 @Composable
 fun LightMeterRoute(nav: AppNavigator) {
     val vm = appViewModel { LightMeterViewModel(it.sources) }
     val state by vm.state.collectAsStateWithLifecycle()
-    // 游标每条读数都动：只传 State，在绘制阶段读
-    val lux = vm.lux.collectAsStateWithLifecycle()
+    // 游标每个显示帧都可能动（平滑轨迹按帧时间求值）：只传 State，在绘制阶段读
+    val luxTrajectory = vm.lux.collectAsStateWithLifecycle()
+    val lux = rememberTrajectoryValue { luxTrajectory.value }
 
     ScreenBrightnessOverride(minimum = state.dimmed)
     BackHandler(enabled = state.dimmed) { vm.setDimmed(false) }
@@ -120,7 +122,7 @@ private tailrec fun Context.findActivity(): Activity? = when (this) {
 /**
  * 测光表页面，只收状态。
  *
- * @param liveLux 最新照度，每条读数都可能变；只在绘制阶段调用（刻度条游标）。
+ * @param liveLux 平滑后的照度，每个显示帧都可能变；只在绘制阶段调用（刻度条游标）。
  */
 @Composable
 fun LightMeterScreen(

@@ -351,6 +351,8 @@ data class DetailFlags(
  * @property blocker 读不到读数的原因；能读时为 null。
  * @property waiting 已经注册、但好一会儿没有收到任何读数（「变化时」的传感器读数一直不变）。
  * @property reading 最近一条读数；还没有时为 null。离开页面再回来时保留上一次的，直到新读数到来。
+ * @property panel 主读数区（大数字、三轴数值、参照刻度条）用的平滑后的分量（见 [smoothingFor]）；
+ *   这种传感器不平滑、或者还没有读数时为 null，主读数区用原始读数。格子和曲线总是原始读数。
  * @property fields 硬件信息格。
  */
 data class SensorDetailUiState(
@@ -361,11 +363,15 @@ data class SensorDetailUiState(
     val blocker: Blocker? = null,
     val waiting: Boolean = false,
     val reading: LiveReading? = null,
+    val panel: List<Float>? = null,
     val fields: List<InfoField> = emptyList(),
     val tools: List<ToolChip> = emptyList(),
     val flags: DetailFlags = DetailFlags(),
 ) {
     val readable: Boolean get() = blocker == null
+
+    /** 主读数区显示的分量：平滑后的，不平滑时是原始读数。 */
+    val panelValues: List<Float>? get() = panel ?: reading?.values
 
     val cells: List<ValueCell>
         get() = valueCells(layout, reading?.values.orEmpty(), flags.selectedChannel, flags.cellsExpanded)
@@ -391,12 +397,17 @@ data class SensorStatic(
     val showIdentity: Boolean,
 )
 
-/** 合成页面状态。纯函数，单元测试覆盖。 */
+/**
+ * 合成页面状态。纯函数，单元测试覆盖。
+ *
+ * @param panel 主读数区平滑后的分量；不平滑时为 null。读不到数（有 [Blocker]）时和读数一起丢掉。
+ */
 fun SensorStatic.reduce(
     status: SensorStatus?,
     reading: SensorReading?,
     waitedLong: Boolean,
     flags: DetailFlags,
+    panel: List<Float>? = null,
 ): SensorDetailUiState {
     val present = info != null
     val blocker = blockerOf(present, status, info?.reportingMode, permission)
@@ -409,6 +420,7 @@ fun SensorStatic.reduce(
         blocker = blocker,
         waiting = blocker == null && waitedLong && status is SensorStatus.Listening,
         reading = live,
+        panel = panel?.takeIf { live != null },
         fields = info?.let { sensorInfoFields(it, layout, kind, basedOn, live, showIdentity) }.orEmpty(),
         tools = tools,
         flags = flags,
