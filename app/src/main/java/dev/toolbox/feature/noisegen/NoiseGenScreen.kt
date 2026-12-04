@@ -356,8 +356,9 @@ private fun ExportNote(
     val actions: (@Composable ColumnScope.() -> Unit)? = if (export is WavExportState.Done) {
         {
             Row(horizontalArrangement = Arrangement.spacedBy(ToolboxDimens.GridGap)) {
-                SecondaryActionButton(stringResource(R.string.noisegen_export_share), onShare, Modifier.weight(1f))
-                SecondaryActionButton(stringResource(R.string.noisegen_export_save), onSave, Modifier.weight(1f))
+                // 说明条是白底：用深色按钮，白色的次要按钮在这里看不出边界
+                PrimaryActionButton(stringResource(R.string.noisegen_export_share), onShare, Modifier.weight(1f))
+                PrimaryActionButton(stringResource(R.string.noisegen_export_save), onSave, Modifier.weight(1f))
             }
         }
     } else {
