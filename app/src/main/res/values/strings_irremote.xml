@@ -1,0 +1,125 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- IrRemoteRoute 的文案。资源名用 irremote_ 前缀。 -->
+<resources xmlns:tools="http://schemas.android.com/tools">
+    <string name="irremote_show_info">查看说明卡</string>
+    <string name="irremote_info_title">说明卡</string>
+    <string name="irremote_close_info">关闭说明卡</string>
+    <string name="irremote_info_does">用手机的红外发射头发出电视遥控信号：内置两套电视键表，也可以按协议填地址和命令，或者粘贴 Pronto 学习码。</string>
+    <string name="irremote_info_range">正对设备，几米以内。载波要落在本机发射头公布的频段里（页面上写着）。</string>
+    <string name="irremote_info_caution">只能发不能收：手机没有红外接收头，不能「学习」原来的遥控器。空调那种带状态的长码这一版不支持。</string>
+    <string name="irremote_info_failure">手机没有红外头；设备不是这两套键表对应的型号；没有对准、太远、隔着东西；阳光直射接收窗。</string>
+
+    <string-array name="irremote_modes">
+        <item>遥控器</item>
+        <item>自定义码</item>
+        <item>Pronto 码</item>
+    </string-array>
+
+    <!-- 没有红外头 -->
+    <string name="irremote_no_emitter_chip">本机不支持</string>
+    <string name="irremote_no_emitter">本机没有红外发射头，红外遥控用不了。带红外头的手机一般在顶部边框上有一个小小的黑色窗口。</string>
+
+    <!-- 遥控器面板 -->
+    <string name="irremote_profile_chip">%1$s%2$s · %3$s</string>
+    <string name="irremote_sending">发送中</string>
+    <string name="irremote_digits">数字键</string>
+    <string name="irremote_key_unavailable">%1$s，这套键表里没有</string>
+    <string name="irremote_switch_profile">切换设备</string>
+
+    <!-- 按键：面板上的字 -->
+    <string name="irremote_key_power">电源</string>
+    <string name="irremote_key_mute">静音</string>
+    <string name="irremote_key_input">信号源</string>
+    <string name="irremote_key_volume_up">音量 +</string>
+    <string name="irremote_key_volume_down">音量 −</string>
+    <string name="irremote_key_channel_up">频道 +</string>
+    <string name="irremote_key_channel_down">频道 −</string>
+    <string name="irremote_key_up">↑</string>
+    <string name="irremote_key_down">↓</string>
+    <string name="irremote_key_left">←</string>
+    <string name="irremote_key_right">→</string>
+    <string name="irremote_key_ok">OK</string>
+    <string name="irremote_key_back">返回</string>
+    <string name="irremote_key_home">主页</string>
+    <string name="irremote_key_menu">菜单</string>
+    <!-- 按键：读屏念的 -->
+    <string name="irremote_key_up_description">上</string>
+    <string name="irremote_key_down_description">下</string>
+    <string name="irremote_key_left_description">左</string>
+    <string name="irremote_key_right_description">右</string>
+    <string name="irremote_key_ok_description">确定</string>
+    <string name="irremote_key_volume_up_description">音量加</string>
+    <string name="irremote_key_volume_down_description">音量减</string>
+    <string name="irremote_key_channel_up_description">频道加</string>
+    <string name="irremote_key_channel_down_description">频道减</string>
+
+    <!-- 三格读数 -->
+    <string name="irremote_reading_protocol">协议</string>
+    <string name="irremote_reading_carrier">载波</string>
+    <string name="irremote_reading_library">码库</string>
+    <string name="irremote_reading_duration">时长 ms</string>
+    <string name="irremote_reading_pulses">脉冲数</string>
+    <string name="irremote_library_value">IRDB</string>
+    <string-array name="irremote_families">
+        <item>NEC</item>
+        <item>三星</item>
+        <item>SIRC</item>
+        <item>RC5</item>
+        <item>RC6</item>
+    </string-array>
+
+    <!-- 自定义码 -->
+    <string name="irremote_protocol_title">协议</string>
+    <string-array name="irremote_protocols">
+        <item>NEC</item>
+        <item>NEC 扩展</item>
+        <item>三星 32</item>
+        <item>索尼 12</item>
+        <item>索尼 15</item>
+        <item>索尼 20</item>
+        <item>RC5</item>
+        <item>RC6</item>
+    </string-array>
+    <string name="irremote_fields_title">地址和命令</string>
+    <string-array name="irremote_bases">
+        <item>十六进制</item>
+        <item>十进制</item>
+    </string-array>
+    <string name="irremote_address">地址</string>
+    <string name="irremote_command">命令</string>
+    <string name="irremote_field_bits">%1$d 位 · %2$s</string>
+    <string name="irremote_field_invalid_hex">只能填十六进制数字 0–9、A–F</string>
+    <string name="irremote_field_invalid_dec">只能填十进制数字 0–9</string>
+    <string name="irremote_field_out_of_range">超出范围，最大 0x%1$s（%2$d）</string>
+    <string name="irremote_field_hint_hex">十六进制</string>
+    <string name="irremote_field_hint_dec">十进制</string>
+    <string name="irremote_custom_hint">地址和命令按协议的习惯写法填：NEC 扩展的地址是 16 位，低字节先发；索尼 20 位的地址低 5 位是设备号、高 8 位是子设备号；RC5 命令可以用到第 7 位（64–127）。RC5、RC6 每按一次自动翻转翻转位。</string>
+    <string name="irremote_send">发送</string>
+    <string name="irremote_sending_button">发送中</string>
+
+    <!-- Pronto -->
+    <string name="irremote_pronto_title">Pronto 码</string>
+    <string name="irremote_pronto_sample">填入示例</string>
+    <string name="irremote_pronto_hint">粘贴 0000 开头的 Pronto 十六进制码，四位一组，空格隔开</string>
+    <string name="irremote_pronto_field">Pronto 码输入框</string>
+    <string name="irremote_pronto_ok_plain">解析成功，可以发送。</string>
+    <string name="irremote_pronto_error">解析失败：%1$s</string>
+    <string name="irremote_pronto_note">只支持 0000 开头的学习码（原始时序）。码里有「首次」和「重复」两段时，按一次各发一遍。</string>
+
+    <!-- 能不能发 -->
+    <string name="irremote_block_label">发不了</string>
+    <string name="irremote_block_no_emitter">本机没有红外发射头。</string>
+    <string name="irremote_block_no_ranges">系统没有公布本机红外头支持哪些载波频率，无法确认能不能发，所以不发。</string>
+    <string name="irremote_block_carrier">载波 %1$s 不在本机红外头的频段（%2$s）里，系统会拒绝发射。</string>
+    <string name="irremote_block_invalid">波形有问题：%1$s</string>
+    <string name="irremote_snapped">载波 %1$s 不在本机公布的频点上，按最近的 %2$s 发（偏 %3$s，接收头一般不受影响）。</string>
+    <string name="irremote_failure">发射失败：%1$s</string>
+
+    <!-- 说明条 -->
+    <string name="irremote_ranges_label">频段</string>
+    <string name="irremote_ranges">本机红外头公布的载波频段：%1$s。常见遥控是 36–40 kHz。</string>
+    <string name="irremote_ranges_none">系统没有公布本机红外头的载波频段。</string>
+    <!-- 型号里的连字符是型号本身的写法 -->
+    <string name="irremote_limits" tools:ignore="TypographyDashes">只内置了两套电视键表（索尼 KDL-46W905A、三星 BN59-01315B，来自开源码库 Flipper-IRDB），换别的牌子、型号多半不行，可以用自定义码或 Pronto 码。手机没有红外接收头，不能学习原来的遥控器。空调这类带状态的长码这一版不支持。</string>
+    <string name="irremote_usage">红外头一般在手机顶部，对准设备的接收窗，距离几米以内。点一下发一次；按住按协议重复发，松手就停。离开本页或切到后台时立即停止。</string>
+</resources>

@@ -287,6 +287,7 @@ object ToolCatalog {
             ToolId.IR_REMOTE, R.string.tool_ir_remote, R.string.tool_ir_remote_blurb, WIRELESS, E,
             requires = listOf(needs(Hardware.CONSUMER_IR)),
             tag = R.string.tool_ir_remote_tag,
+            implemented = true,
         ),
 
         // ── 设备本体 ──
