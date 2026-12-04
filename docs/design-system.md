@@ -5,7 +5,7 @@
 ## 规则
 
 - **只用主题里的值。** 颜色、圆角、字号都从 `ToolboxTheme` 取，不在页面里写色值或 `RoundedCornerShape(…)`。
-- **不用阴影、渐变、描边。** 层次只靠色块。不要用 Material 的 `Card`（自带阴影）、`OutlinedButton` 之类。
+- **不用阴影、渐变、描边。** 层次只靠色块。不要用 Material 的 `Card`（自带阴影）、`OutlinedButton` 之类。唯一的例外是 `ToolScaffold` 底部浮在内容上方的操作按钮：组件自己加一层很淡的 ink 色阴影（6 dp），页面不用管。
 - **可点击区域 ≥ 48 dp。** 自己做可点的东西时，用 `Modifier.sizeIn(minWidth = 48.dp, minHeight = 48.dp)` 或 `minimumInteractiveComponentSize()`。
 - **读数一律用 `NumericText` / `HeroReading` / `ReadingCard`**，不要用 `Text` 直接显示数字：它们负责等宽数字、放不下时自动缩小、按原型收紧行高。
 - **文字全部从 `strings.xml` 取。** 组件只收参数，不带文案。
@@ -167,11 +167,11 @@ val angle by animateFloatAsState(heading, ToolboxTheme.motion.readingFollow())
 | `StatusChip(text, containerColor, contentColor, modifier)` | 自定颜色，颜色变化有过渡（水平仪反色） |
 | `InstrumentPanel(containerColor, modifier, contentPadding, verticalArrangement) { … }` | 分类色主读数区，圆角 36 |
 | `InstrumentStage(containerColor, modifier) { … }` | 正方形仪表区，圆角 44，内容居中叠放并裁切 |
-| `PrimaryActionButton(text, onClick, modifier, active, activeContainerColor, activeContentColor, recordDot, enabled)` | 60 dp 主按钮；`active` 时圆角 30 → 20 并换色 |
-| `SecondaryActionButton(text, onClick, modifier, enabled)` | 60 dp 白色次要按钮 |
+| `PrimaryActionButton(text, onClick, modifier, active, activeContainerColor, activeContentColor, recordDot, enabled)` | 60 dp 主按钮；`active` 时圆角 30 → 20 并换色。放在 `ToolScaffold` 的 `bottomBar` 里时带 6 dp 的淡阴影（ink 色），放在页面内容里时没有 |
+| `SecondaryActionButton(text, onClick, modifier, enabled)` | 60 dp 白色次要按钮；阴影规则同主按钮 |
 | `ToolActionRow(primary, modifier, secondary)` | 工具页底部的主 + 次按钮行 |
 | `ToolTopBar(title, onBack, backContentDescription, modifier, onInfo, infoContentDescription, titleStyle, titleColor)` | 返回 / 标题 / 说明卡按钮。标题最多两行；厂商传感器那种没有空格的长名字在「.」「_」「/」后面断行，两行还放不下时去掉中间一段换成「…」，读屏念完整标题 |
-| `ToolScaffold(title, onBack, backContentDescription, modifier, onInfo, infoContentDescription, bottomBar, overlay, sectionGap) { … }` | 工具页骨架：safe drawing 避让、20 留白、内容可滚动、底部操作行固定、`overlay` 放浮层；`sectionGap` 默认 14，v2 页面传 `SectionGapCompact` |
+| `ToolScaffold(title, onBack, backContentDescription, modifier, onInfo, infoContentDescription, bottomBar, overlay, sectionGap, titleStyle, titleColor) { … }` | 工具页骨架：顶栏固定，下面的内容可滚动，`overlay` 放浮层；`sectionGap` 默认 14，v2 页面传 `SectionGapCompact`。左右 20 留白（加 safe drawing 的左右边）只是内容的内边距，滚动区本身贴着屏幕左右边和底边，不在留白处裁切。`bottomBar`（操作行）浮在滚动内容上方：内容可以从按钮两边、中间和下面滚过，一直到屏幕底边（手势条后面）；静止时内容底部留「操作行实测高度 + `sectionGap` + 手势条」，滚到底和以前一样落在按钮上方。没有底部操作行时内容底部留手势条 + 20。焦点控件（输入框）滚进视野时按「操作行上方」算，不会停在按钮后面；软键盘弹出时操作行和滚动区一起让到键盘上方。分类页也用它（`titleStyle = sectionLabel`、`titleColor = inkSecondary`） |
 | `InfoSheet(visible, onDismiss, accentColor, title, closeContentDescription, rows, modifier)` | 说明卡；`rows` 是 `InfoSheetRow(label, text)` 列表，小标题由页面传：测量类用 `ui_info_measures / range / error / failure`（能测什么 / 范围 / 误差 / 何时失灵），发出类（闪光、色光、频闪）用 `ui_info_does / range / caution / failure`（能做什么 / 范围 / 注意 / 何时失灵），行数不限。项目名一栏按最长的项目名定宽，不折行；窄屏大字下这一栏要超过三成宽度时，改成项目名在上、内容在下 |
 | `SectionLabel(text, modifier, live)` | 13 sp 小节标签，`live` 时前面有闪烁红点 |
 | `SectionTitle(text, modifier, tag)` | 15 sp 分栏标题 + 浅灰小标签，标签太长时换到下一行 |
@@ -201,8 +201,8 @@ v0.0.1 首页的循环小图形色块（`CategoryTile { glyph }` 和七个 `*Gly
 | `RecordRow(title, subtitle, duration, color, onClick, modifier)` | 记录列表行 | Records |
 | `RecordsHeader(summary, modifier, action, onAction, actionEnabled)` | 记录页顶部：条数 / 占用 + 「全部导出」小按钮 | Records |
 | `EmptyState(title, message, modifier, icon, action, onAction)` | 空列表。稿里没画，按白卡片 + 图标 + 说明补的 | — |
-| `ToolTile(name, blurb, onClick, modifier, status, statusLabel, requirement, liveValue, accentColor)` | v2 分类页工具卡：普通白卡；有 `liveValue` 时深色卡 +「318 lx · 实时」；`ToolTileStatus.Todo / Unsupported` 浅灰底 + 白底状态标签、不可点（稿里没画，不用半透明） | Cat*.dc.html `.c` |
-| `TileGrid(itemCount, modifier, columns = 2, spacing = TileGap) { index -> … }` | 两列等高网格，放工具卡 | Cat* |
+| `ToolTile(name, blurb, onClick, modifier, status, statusLabel, requirement, liveValue, accentColor, wide)` | v2 分类页工具卡：普通白卡；有 `liveValue` 时深色卡 +「318 lx · 实时」；`ToolTileStatus.Todo / Unsupported` 浅灰底 + 白底状态标签、不可点（稿里没画，不用半透明）。`wide` 是横跨整行的横排版式（稿里没画，照首页「设备本体」宽色块补的）：最低 58 dp，左边名称，后面跟硬件要求标签和说明（放不下时换到名称下面），状态标签或「· 实时」那一行靠右 | Cat*.dc.html `.c` |
+| `TileGrid(itemCount, modifier, columns = 2, spacing = TileGap, widenLast = false) { index -> … }` | 两列等高网格，放工具卡。`widenLast = true` 时张数是单数的那一栏，最后一张独占一行、横跨整行，`item` 里用 `isWide`（`TileGridScope`）传给 `ToolTile(wide = …)`；分类页每一栏都这么用。数据源详情页的键值小格不放宽 | Cat* |
 | `Tag(text, modifier, compact)` | 浅灰小标签（「需 ARCore」「不需要权限」） | Cat* / DataDetail |
 | `SourcePill(text, onClick, modifier, dotColor, enabled = true, disabledReason)` / `ToolPill(text, containerColor, onClick, modifier, statusLabel)` / `SmallPillButton(text, onClick, modifier, enabled, containerColor)` | 药丸：数据源（白底 + 色点）、工具（分类色）、小按钮。看起来 40 高，点击区补到 48。`SourcePill(enabled = false)`：浅灰底、次要文字色、灰圆点、不可点，读屏在名称后念 `disabledReason`（「本机没有」「待做」）。`ToolPill(statusLabel = …)`：浅灰底、名称后面跟白底状态标签（「待做」「本机不支持」）、不可点。这两种状态稿里没画，按工具卡「待做」的样子补的 | Cat*「背后的数据源」、DataDetail「用到它的工具」 |
 | `PillRow(modifier, label) { pills }` | 一行会换行的药丸，可带小标题 | 同上 |
@@ -215,7 +215,7 @@ v0.0.1 首页的循环小图形色块（`CategoryTile { glyph }` 和七个 `*Gly
 | `KeyValueGrid(items: List<KeyValue>, modifier, columns = 3)` | 键值格（型号、量程、采样率…），每格文字可换行，大字体下格子长高。`KeyValue(label, value, wide = true)` 的格子独占一整行，给型号、厂商这种长值，值在「.」「_」「/」后面断行、不从单词中间折断；宽格子放在前面，后面的普通格子照常按 `columns` 排 | DataDetail「这个传感器」 |
 | `DataReadingPanel(label, value: () -> String, unit, modifier) { trailing }` | 数据源详情页的白色读数区，圆角 32，`readingLarge` + `unitMedium`（用 `HeroReading`，角度单位紧贴数字） | DataAccel / DataLight 顶部 |
 | `AxisValues(labels, lines, values: () -> List<String>, modifier)` | 每个分量一行：一小段对应颜色的线 + 轴名 + 右对齐的值。各行的值一栏一样宽：至少 56 dp，放得下出现过的最长的值（按当前字号量，大字体也放得下），只增不减 | DataAccel |
-| `CameraViewfinder(modifier, height = 250.dp, label, overlay, contentDescription) { preview }` | 相机取景框外壳：深灰占位 + 「相机画面」字；`ViewfinderOverlay.Crosshair` / `SampleRing { color }` / `None`。真的预览放进 content | ColorPick / Flicker / Magnifier |
+| `CameraViewfinder(modifier, height = 250.dp, label, overlay, contentDescription) { preview }` | 相机取景框外壳：深灰占位 + 「相机画面」字；`ViewfinderOverlay.Crosshair` / `SampleRing { color }` / `None`。真的预览放进 content | ColorPick / Flicker |
 
 ### 图标
 

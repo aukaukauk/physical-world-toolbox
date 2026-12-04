@@ -25,7 +25,7 @@ import dev.toolbox.core.permission.AppPermission.USB_DEVICE
  *
  * @property title 栏标题：测量、发出、随手量、测距、读写与发射、工具；位置与导航的两栏直接用「不需要权限」「需要定位权限」做标题。
  * @property note 栏标题旁的灰色标签（「用摄像头的需要相机权限」「不需要权限」）；没有为 null。
- * @property countLabel 头部统计里这一栏叫什么（「6 个测量，3 个发出」里的「测量」「发出」）；为 null 的分类头部只写总数。
+ * @property countLabel 头部统计里这一栏叫什么（「5 个测量，3 个发出」里的「测量」「发出」）；为 null 的分类头部只写总数。
  * @property tools 按显示顺序。
  */
 data class ToolSection(
@@ -36,7 +36,7 @@ data class ToolSection(
 )
 
 /**
- * 分类页头部的统计：「9 个工具 · 6 个测量，3 个发出」，或只有「4 个工具」（[parts] 为空）。
+ * 分类页头部的统计：「8 个工具 · 5 个测量，3 个发出」，或只有「4 个工具」（[parts] 为空）。
  * 纯数据；拼成文字用 [format]，传入取字符串的函数，例如
  * `header.format { id, args -> context.getString(id, *args) }`。
  */
@@ -54,7 +54,7 @@ data class CategoryHeader(val total: Int, val parts: List<Part>) {
 }
 
 /**
- * 工具目录：全部 47 个工具。首页的工具数、分类页的卡片都从这里生成，页面里不写死。
+ * 工具目录：全部 46 个工具。首页的工具数、分类页的卡片都从这里生成，页面里不写死。
  *
  * 加一个工具：在 [ToolId] 加标识，在下面的列表加一条，在 [sections] 里放进某一栏，
  * 在 `strings_catalog.xml` 加名称和说明。每类的数量由单元测试 `ToolCatalogTest` 锁定，改数量要同时改测试。
@@ -92,8 +92,6 @@ object ToolCatalog {
             implemented = true,
         ),
         camera(ToolId.FLICKER_DETECTOR, R.string.tool_flicker_detector, R.string.tool_flicker_detector_blurb),
-        // 补光用闪光灯，没有闪光灯也能放大，所以只要求后置摄像头
-        camera(ToolId.MAGNIFIER, R.string.tool_magnifier, R.string.tool_magnifier_blurb),
         // 手电筒模式（CameraManager.setTorchMode）不需要相机权限
         Tool(
             ToolId.FLASHLIGHT, R.string.tool_flashlight, R.string.tool_flashlight_blurb, LIGHT_COLOR, E,
@@ -292,7 +290,7 @@ object ToolCatalog {
                 R.string.section_measure, R.string.section_note_light_measure, R.string.section_measure,
                 listOf(
                     ToolId.LIGHT_METER, ToolId.COLOR_PICKER, ToolId.COLOR_TEMPERATURE, ToolId.EXPOSURE,
-                    ToolId.FLICKER_DETECTOR, ToolId.MAGNIFIER,
+                    ToolId.FLICKER_DETECTOR,
                 ),
             ),
             ToolSection(

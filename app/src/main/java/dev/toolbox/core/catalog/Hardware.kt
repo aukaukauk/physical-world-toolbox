@@ -30,7 +30,7 @@ enum class Hardware {
     /** 任意一个摄像头（前置也算）。 */
     CAMERA,
 
-    /** 后置摄像头（`FEATURE_CAMERA`）。取色、色温、频闪检测、放大镜都要它。 */
+    /** 后置摄像头（`FEATURE_CAMERA`）。取色、色温、频闪检测都要它。 */
     BACK_CAMERA,
 
     /** 闪光灯（`FEATURE_CAMERA_FLASH`），手电用。 */
