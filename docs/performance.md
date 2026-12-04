@@ -144,7 +144,7 @@ I ToolboxJank: page=tool/level frames=412 jank=3 (0.7%) jankInTransition=2 worst
 | --- | --- | --- |
 | `baseline-prof.txt` 规则条数 | — | 32,715（其中 `Ldev/toolbox/` 6,129） |
 | `startup-prof.txt` 规则条数 | — | 21,168 |
-| profile 包里 `assets/dexopt/baseline.prof` | 10,525 字节，2,177 个类 | 13,119 字节（上一次生成时 12,920 字节，3,729 个类） |
+| profile 包里 `assets/dexopt/baseline.prof` | 10,525 字节，2,177 个类 | 13,266 字节（上一次生成时 12,920 字节，3,729 个类） |
 | profile 包的 dex | 1 个 `classes.dex` | 启动用到的类单独放进 `classes.dex`，其余在 `classes2.dex` |
 | 装上、写入配置后的 `dumpsys package` | `[status=speed-profile]` | `[status=speed-profile]`，参考配置约多 40%（上一次生成时量的：35,110 行比 24,906 行） |
 
