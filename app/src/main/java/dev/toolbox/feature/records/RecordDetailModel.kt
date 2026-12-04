@@ -16,6 +16,7 @@ import dev.toolbox.core.record.totalBytes
 import java.time.ZoneId
 import java.util.Locale
 import kotlin.math.abs
+import kotlin.math.pow
 
 /** 详情页里「结束原因」那一格写什么；用户正常停止时没有这一格。 */
 enum class EndReason { RECORDING, ROW_LIMIT, SIZE_LIMIT, BUFFER_LIMIT, ATTACHMENT_LIMIT, INTERRUPTED, WRITE_ERROR }
@@ -162,6 +163,10 @@ object RecordDetails {
     /** 把普通空格换成不换行空格：数和单位（「963 B」）、日期和钟点（「今天 02:47」）不被拆到两行。 */
     fun noBreak(text: String): String = text.replace(' ', ' ')
 
+    /** [axisNumber] 从这里起用指数写法。 */
+    private const val SCIENTIFIC_ABOVE = 1e7
+    private const val SCIENTIFIC_BELOW = 1e-4
+
     /** 不换行连接符。 */
     const val WORD_JOINER = '⁠'
 
@@ -226,6 +231,18 @@ object RecordDetails {
     fun axisNumber(v: Double): String {
         val a = abs(v)
         if (a == 0.0) return "0"
+        if (!a.isFinite()) return "—"
+        // 特别大、特别小的（模拟器的环境温度报 −1e30）用「−1.00e30」，和数据源页一样；
+        // 照常写会是三十几位的数字，图例折成两行、纵轴的字挤满一行
+        if (a >= SCIENTIFIC_ABOVE || a < SCIENTIFIC_BELOW) {
+            var exp = kotlin.math.floor(kotlin.math.log10(a)).toInt()
+            var mantissa = v / 10.0.pow(exp)
+            if (abs(String.format(Locale.ROOT, "%.2f", mantissa).toDouble()) >= 10.0) {
+                mantissa /= 10.0
+                exp += 1
+            }
+            return (String.format(Locale.ROOT, "%.2f", mantissa) + "e" + exp).replace('-', '−')
+        }
         val text = when {
             a >= 1000 -> String.format(Locale.ROOT, "%.0f", v)
             a >= 10 -> String.format(Locale.ROOT, "%.1f", v)
