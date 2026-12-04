@@ -58,6 +58,7 @@ dev.toolbox
 │   ├── export/              Exports：工具导出的一次性文件（GPX、WAV、清单）写进缓存目录再交给系统分享面板
 │   ├── search/              搜索：SearchIndex、CatalogSearch（工具和数据源的条目）、Pinyin（拼音和首字母匹配）
 │   ├── permission/          权限：AppPermission、PermissionGate、PermissionPrompt
+│   ├── perf/                JankTracking：profile 包里按页面记录掉帧（见 docs/performance.md）
 │   └── nav/                 Routes、AppNavigator、ToolboxNavHost、PageTransitionSpec
 ├── feature/                 每屏一个包
 │   ├── home/ category/ datasource/ search/ records/                      首页、分类页、数据源详情页、搜索、记录（列表和详情）
@@ -543,6 +544,8 @@ if (!gate.state.isReady) PermissionPrompt(gate, rationale = stringResource(R.str
 
 ## 测试与验证
 
+- 帧数字和基线配置见 `docs/performance.md`：`:baselineprofile` 模块（Macrobenchmark 测帧 + 基线配置生成器）、`tools/perf/` 的脚本、
+  profile 包里的掉帧记录（`core/perf`，logcat 标签 `ToolboxJank`）。加了新页面以后要把它加进用户路径、重新生成基线配置。
 - `.\gradlew.bat testDebugUnitTest`：目录数量和分区、采样率、共享 / 前台规则、权限推断、路由和键的编码、
   传感器清单去重排序、滚动历史、录制的文件格式和状态、搜索的匹配和排序、红外编码、NDEF 和 GATT 数值解析、
   `core/measure` 的姿态和角度、各屏的纯计算（EV、对数刻度、电平和 FFT、卫星落点……）。

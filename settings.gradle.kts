@@ -22,3 +22,5 @@ dependencyResolutionManagement {
 
 rootProject.name = "physical-world-toolbox"
 include(":app")
+// 测帧基准和基线配置生成器（Macrobenchmark + UiAutomator），见 docs/performance.md
+include(":baselineprofile")

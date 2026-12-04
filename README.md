@@ -88,6 +88,8 @@ app/src/main/java/dev/toolbox/
 ├── feature/     每屏一个包：home、category、datasource、search、records，加上每个工具一个包
 └── ui/          设计系统：主题（颜色、字体、形状、动效）和组件
 app/src/test/    纯计算部分的单元测试
+baselineprofile/ 测帧基准和基线配置生成器（Macrobenchmark）
+tools/perf/      测帧、生成基线配置、看帧统计的脚本
 docs/            开发文档
 licenses/        第三方字体许可
 ```
@@ -97,6 +99,7 @@ licenses/        第三方字体许可
 - [`docs/architecture.md`](docs/architecture.md)：框架怎么用，一屏怎么写，数据源和权限的约定。
 - [`docs/design-system.md`](docs/design-system.md)：颜色、字体、动效和组件的速查。
 - [`docs/recording.md`](docs/recording.md)：给工具接上录制的步骤。
+- [`docs/performance.md`](docs/performance.md)：测帧、重新生成基线配置、看掉帧记录。
 - [`docs/v0.0.1-任务书.md`](docs/v0.0.1-任务书.md)、[`docs/v0.0.2-任务书.md`](docs/v0.0.2-任务书.md)：最早两轮的范围和验收清单，是当时的记录，和现在的范围已经不一样。
 
 产品需求文档和网页原型不在仓库里。

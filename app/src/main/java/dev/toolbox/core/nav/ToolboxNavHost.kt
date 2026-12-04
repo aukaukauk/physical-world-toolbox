@@ -12,6 +12,7 @@ import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
+import dev.toolbox.core.perf.JankTracking
 import dev.toolbox.feature.actimer.AcousticTimerRoute
 import dev.toolbox.feature.altitude.AltitudeRoute
 import dev.toolbox.feature.armeasure.ArMeasureRoute
@@ -82,6 +83,8 @@ fun ToolboxNavHost(
     navController: NavHostController = rememberNavController(),
 ) {
     val reduced = ToolboxTheme.motion.reduced
+    // profile 包里把当前页面和是否在转场中交给掉帧记录（core/perf）；别的包里什么也不做
+    JankTracking.TrackPageForJank(navController)
     SharedTransitionLayout(modifier) {
         val transitions = remember(this) { PageTransitions(this) }
         val spec = remember(transitions, reduced) { PageTransitionSpec(transitions, reduced) }
