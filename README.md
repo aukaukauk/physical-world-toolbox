@@ -100,6 +100,7 @@ licenses/        第三方字体许可
 - [`docs/design-system.md`](docs/design-system.md)：颜色、字体、动效和组件的速查。
 - [`docs/recording.md`](docs/recording.md)：给工具接上录制的步骤。
 - [`docs/performance.md`](docs/performance.md)：测帧、重新生成基线配置、看掉帧记录。
+- [`docs/handoff.md`](docs/handoff.md)：2026 年 12 月开发环境换到 macOS 时的交接说明：仓库之外要带什么、工作约定、还没定的事。
 - [`docs/v0.0.1-任务书.md`](docs/v0.0.1-任务书.md)、[`docs/v0.0.2-任务书.md`](docs/v0.0.2-任务书.md)：最早两轮的范围和验收清单，是当时的记录，和现在的范围已经不一样。
 
 产品需求文档和网页原型不在仓库里。

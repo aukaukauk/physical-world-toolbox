@@ -14,3 +14,7 @@ build/
 # 本地设计参考（PRD、网页原型源码），不进仓库
 /.design-ref/
 /.claude/worktrees/
+
+# 交给 Codex 的任务说明和它写的报告，只留在本地
+/.codex-tasks/
+CODEX_REPORT.md
