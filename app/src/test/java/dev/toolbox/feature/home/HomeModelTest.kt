@@ -153,8 +153,10 @@ class HomeModelTest {
             DataSourceId.LIGHT, DataSourceId.PRESSURE,
         ).forEach { assertEquals(HomeSourceRow.Kind.SENSOR, kinds[it]) }
         assertEquals(HomeSourceRow.Kind.MICROPHONE, kinds[DataSourceId.MICROPHONE])
+        assertEquals(HomeSourceRow.Kind.CELLULAR, kinds[DataSourceId.CELLULAR])
+        assertEquals(HomeSourceRow.Kind.WIFI, kinds[DataSourceId.WIFI])
         listOf(
-            DataSourceId.GNSS_MEASUREMENTS, DataSourceId.CELLULAR, DataSourceId.WIFI, DataSourceId.VENDOR_SENSORS,
+            DataSourceId.GNSS_MEASUREMENTS, DataSourceId.VENDOR_SENSORS,
         ).forEach { assertEquals(HomeSourceRow.Kind.PENDING, kinds[it]) }
         // 待做的不可点，其余都可点（麦克风点进去由数据源页处理权限）
         assertEquals(rows.filter { it.source.pending }, rows.filterNot { it.clickable })
@@ -164,6 +166,13 @@ class HomeModelTest {
     fun `non-sensor sources without a reading are shown as pending`() {
         // 卫星定位不在新稿的列表里；万一出现，首页也没有办法读它
         assertEquals(HomeSourceRow.Kind.PENDING, HomeSourceRow.of(listOf(DataSourceId.GNSS)).single().kind)
+    }
+
+    @Test
+    fun `wifi and cellular rows show whole dBm`() {
+        assertEquals("−58", HomeFormat.source(DataSourceId.WIFI, -58f))
+        assertEquals("−97", HomeFormat.source(DataSourceId.CELLULAR, -97f))
+        assertEquals("−38.4", HomeFormat.source(DataSourceId.MICROPHONE, -38.4f))
     }
 
     @Test

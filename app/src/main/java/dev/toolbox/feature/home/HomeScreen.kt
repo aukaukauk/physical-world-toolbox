@@ -536,6 +536,8 @@ private fun HomeSourcesPreview() {
                         DataSourceId.MAGNETIC_FIELD to 47.3f,
                         DataSourceId.LIGHT to 318f,
                         DataSourceId.PRESSURE to 1013.2f,
+                        DataSourceId.CELLULAR to -97f,
+                        DataSourceId.WIFI to -58f,
                     ),
                 )
             },

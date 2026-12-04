@@ -41,7 +41,9 @@ dev.toolbox
 │   │   ├── SampleRateMeter.kt / SensorMath.kt
 │   │   ├── location/LocationSource.kt   一次性大致位置 + 持续卫星定位
 │   │   ├── audio/MicrophoneSource.kt    48 kHz 单声道 AudioRecord，优先「未处理」音源，退回「语音识别」
-│   │   └── gnss/GnssStatusSource.kt     GnssStatus 回调 → 卫星列表
+│   │   ├── gnss/GnssStatusSource.kt     GnssStatus 回调 → 卫星列表
+│   │   ├── wifi/WifiSource.kt           当前 Wi-Fi 连接的 RSSI、频率、速率、代际、加密方式（WifiMath 是纯函数）
+│   │   └── cellular/CellularSource.kt   服务小区的信号强度、制式；小区身份（CellularMath 是纯函数）
 │   ├── permission/          权限：AppPermission、PermissionGate、PermissionPrompt
 │   └── nav/                 Routes、AppNavigator、ToolboxNavHost
 ├── feature/
@@ -202,8 +204,8 @@ interface DataSource<out R : Reading> {
 ```
 
 - 从 `container.sources` 拿：`sensor(DataSourceId.X)`（九种传感器和计步）、`sensor(key)`（任意传感器）、
-  `microphone`、`gnssStatus`、`location`、或 `get(id)` / `get(key)`。**本机没有的返回 null**，页面据此显示「本机没有」，
-  不要自己查 `SensorManager`。`DataSourceId.pending` 为 true 的（电池、Wi-Fi、蜂窝、蓝牙、GNSS 原始观测量、
+  `microphone`、`gnssStatus`、`location`、`wifi`、`cellular`、或 `get(id)` / `get(key)`。**本机没有的返回 null**，页面据此显示「本机没有」，
+  不要自己查 `SensorManager`。`DataSourceId.pending` 为 true 的（电池、蓝牙、GNSS 原始观测量、
   厂商传感器这一条目录项）这一轮只是目录条目，`get(id)` 返回 null，也不申请它们的权限。
 - 约定：多个页面订阅同一个数据源只注册一次；没人订阅立即注销；app 不在前台时注销，回来后自动恢复。
   所以页面里不需要处理 onPause / onResume。
@@ -235,6 +237,23 @@ interface DataSource<out R : Reading> {
 - GNSS 状态：`GnssSnapshot`（`Satellite` 列表：星座、方位角、仰角、C/N0、是否参与定位）。
 - 两者都照 `SensorSource` 的写法：`callbackFlow { 打开硬件; awaitClose { 关闭 } }.shareWhileForeground(foreground, scope)`，
   退到后台即释放麦克风、注销 GNSS 回调。
+
+### Wi-Fi 和蜂窝
+
+两者的 `readings` 都**不需要运行时权限**，照上面的写法共享、没人订阅即注销、退后台即注销；日志标签 `WifiSource`、`CellularSource`
+打印每次注册和注销。无效值（−127、`Int.MAX_VALUE`、范围外的数）在 `WifiMath` / `CellularMath` 里换成 null，界面写「—」，不写 0。
+
+- **Wi-Fi**（`WifiReading`）：`link`（关闭 / 未连接 / 已连接）、RSSI、频率、信道（由频率推出）、协商速率、代际（Android 11 起）、
+  加密方式（Android 12 起）。连上 / 断开靠 `ConnectivityManager` 的网络回调立即重读；数值每 500 ms 读一次
+  `WifiManager.getConnectionInfo()`：系统只在信号格数变化时才发广播、才更新回调里的 `WifiInfo`，逐次的 RSSI 只能这样拿。
+  只用清单里的普通权限 `ACCESS_WIFI_STATE`、`ACCESS_NETWORK_STATE`。带宽只在扫描结果里有：**已经**有精确位置权限时按 BSSID
+  去系统缓存的扫描结果里找（不触发扫描），没有就是 null；这个数据源从不申请位置。
+- **蜂窝**（`CellularReading`）：大状态（飞行模式 / 没有 SIM / 无服务 / 在服务中）、制式、主读数那一路 `CellSignal`
+  （LTE 的 RSRP、RSRQ、RSSNR；NR 的 SS-RSRP 等；WCDMA、TD-SCDMA、GSM、CDMA 只有它们有的）、卡槽。跟着移动数据用的那张卡。
+  信号和服务状态来自 `TelephonyCallback`（Android 10、11 用 `PhoneStateListener`），调制解调器几秒报一次，不轮询；
+  制式由信号类型推（LTE 加 NR 是 5G NSA，主读数取 LTE 锚点），卡槽用 `SubscriptionManager` 的静态方法，都**不要 `READ_PHONE_STATE`**。
+- **小区身份**：`cellular.cellInfo`（`CellInfoSnapshot`，频段、PCI、信道号、LTE 带宽、是否已注册）要精确位置权限，系统规定的。
+  没有权限时流直接结束；页面用权限闸门拿到权限后再订阅，约每 3 秒 `requestCellInfoUpdate` 一次。
 
 ### 全部传感器
 

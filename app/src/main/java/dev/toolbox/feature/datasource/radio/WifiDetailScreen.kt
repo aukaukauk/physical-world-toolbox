@@ -1,0 +1,175 @@
+package dev.toolbox.feature.datasource.radio
+
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.tooling.preview.Preview
+import dev.toolbox.R
+import dev.toolbox.core.appViewModel
+import dev.toolbox.core.catalog.DataSourceId
+import dev.toolbox.core.catalog.ToolCatalog
+import dev.toolbox.core.catalog.ToolId
+import dev.toolbox.core.nav.AppNavigator
+import dev.toolbox.core.source.HistorySnapshot
+import dev.toolbox.core.source.RollingHistory
+import dev.toolbox.core.source.wifi.WifiChannelWidth
+import dev.toolbox.core.source.wifi.WifiGeneration
+import dev.toolbox.core.source.wifi.WifiLink
+import dev.toolbox.core.source.wifi.WifiReading
+import dev.toolbox.core.source.wifi.WifiSecurity
+import dev.toolbox.feature.datasource.ChartSpan
+import dev.toolbox.feature.datasource.LaterAction
+import dev.toolbox.feature.datasource.LaterActionBar
+import dev.toolbox.feature.datasource.StatusPanel
+import dev.toolbox.feature.datasource.UsedByRow
+import dev.toolbox.feature.datasource.toolChips
+import dev.toolbox.ui.components.DataReadingPanel
+import dev.toolbox.ui.components.NoteBar
+import dev.toolbox.ui.components.ToolScaffold
+import dev.toolbox.ui.theme.ToolboxDimens
+import dev.toolbox.ui.theme.ToolboxTheme
+import dev.toolbox.ui.theme.collectAsStateWhenSettled
+import dev.toolbox.ui.theme.whenSettled
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlin.math.sin
+
+/** Wi-Fi 数据源页入口。 */
+@Composable
+internal fun WifiDetailRoute(nav: AppNavigator) {
+    val vm = appViewModel(key = "wifi") { WifiDetailViewModel(it.sources.wifi, it.catalog, it.hardware) }
+    // 页面展开完才收集，数据源也就那时才开始读
+    val state by vm.state.collectAsStateWhenSettled()
+    val span by vm.span.collectAsStateWhenSettled()
+    WifiDetailScreen(
+        state = state,
+        history = vm.history.whenSettled(),
+        span = span,
+        onBack = nav::back,
+        onTool = nav::openTool,
+        onRecord = { vm.onLater(LaterAction.RECORD) },
+        onExport = { vm.onLater(LaterAction.EXPORT) },
+    )
+}
+
+/**
+ * Wi-Fi 数据源页（v2 稿 DataWifi）：RSSI 读数区、最近 10 秒曲线、参照、当前连接的参数、用到它的工具、录制 / 导出。
+ *
+ * Wi-Fi 关着、没连上时，读数区换成说明，不画曲线、不列参数、不放底部按钮（不显示 0 或断开前的旧值）。
+ * 带宽只在已经有精确位置权限时才有（见 `WifiSource`），这一页不申请权限，没有时写「—」。
+ */
+@Composable
+fun WifiDetailScreen(
+    state: WifiDetailUiState,
+    history: Flow<HistorySnapshot>,
+    span: ChartSpan,
+    onBack: () -> Unit,
+    onTool: (ToolId) -> Unit,
+    onRecord: () -> Unit,
+    onExport: () -> Unit,
+) {
+    val title = stringResource(DataSourceId.WIFI.title)
+    ToolScaffold(
+        title = title,
+        onBack = onBack,
+        backContentDescription = stringResource(R.string.action_back),
+        bottomBar = if (state.readable) {
+            { LaterActionBar(state.laterHint, onRecord, onExport) }
+        } else {
+            null
+        },
+        sectionGap = ToolboxDimens.SectionGapCompact,
+    ) {
+        when (state.status) {
+            WifiStatus.ABSENT -> StatusPanel(
+                stringResource(R.string.datasource_blocked_title),
+                stringResource(R.string.datasource_wifi_absent),
+            )
+            WifiStatus.OFF -> StatusPanel(
+                stringResource(R.string.datasource_wifi_off_title),
+                stringResource(R.string.datasource_wifi_off),
+            )
+            WifiStatus.DISCONNECTED -> StatusPanel(
+                stringResource(R.string.datasource_wifi_disconnected_title),
+                stringResource(R.string.datasource_wifi_disconnected),
+            )
+            WifiStatus.WAITING, WifiStatus.CONNECTED -> {
+                val rssi = wifiHero(state.reading) ?: stringResource(R.string.value_missing)
+                DataReadingPanel(
+                    label = stringResource(R.string.datasource_wifi_rssi),
+                    value = { rssi },
+                    unit = stringResource(R.string.unit_dbm),
+                )
+                SignalChart(history, span, title)
+            }
+        }
+        NoteBar(stringResource(R.string.source_wifi_reference), label = stringResource(R.string.ui_note_reference))
+        if (state.readable) RadioInfoGrid(wifiFields(state.reading))
+        UsedByRow(state.tools, onTool)
+    }
+}
+
+// ── 预览 ──
+
+private val previewTools = toolChips(ToolCatalog.usingSource(DataSourceId.WIFI)) { true }
+
+@Composable
+private fun WifiPreview(state: WifiDetailUiState, history: Flow<HistorySnapshot>? = null) {
+    ToolboxTheme(reducedMotion = true) {
+        WifiDetailScreen(
+            state = state,
+            history = history ?: MutableStateFlow(HistorySnapshot.empty(1)),
+            span = WIFI_SPAN,
+            onBack = {},
+            onTool = {},
+            onRecord = {},
+            onExport = {},
+        )
+    }
+}
+
+private fun rssiHistory(): Flow<HistorySnapshot> {
+    val h = RollingHistory(1)
+    for (i in 0..200) h.add(i * 50_000_000L, floatArrayOf((-58f + 2f * sin(i * 0.05f) + sin(i * 0.22f)).toInt().toFloat()))
+    return MutableStateFlow(h.snapshot())
+}
+
+private val previewReading = WifiReading(
+    link = WifiLink.CONNECTED,
+    rssiDbm = -58,
+    frequencyMhz = 5180,
+    linkSpeedMbps = 866,
+    generation = WifiGeneration.WIFI_6,
+    security = WifiSecurity.WPA3_SAE,
+    channelWidth = WifiChannelWidth.MHZ_80,
+    timestampNanos = 0L,
+)
+
+@Preview(name = "数据源 · Wi-Fi（已连接）", widthDp = 390, heightDp = 1000)
+@Composable
+private fun WifiConnectedPreview() = WifiPreview(
+    WifiDetailUiState(reading = previewReading, tools = previewTools),
+    rssiHistory(),
+)
+
+@Preview(name = "数据源 · Wi-Fi（没有位置权限，窄屏大字）", widthDp = 360, heightDp = 1400, fontScale = 1.5f)
+@Composable
+private fun WifiLargeFontPreview() = WifiPreview(
+    WifiDetailUiState(
+        reading = previewReading.copy(channelWidth = null, security = WifiSecurity.WPA_EAP),
+        tools = previewTools,
+        laterHint = LaterAction.EXPORT,
+    ),
+)
+
+@Preview(name = "数据源 · Wi-Fi（已关闭）", widthDp = 390, heightDp = 800)
+@Composable
+private fun WifiOffPreview() = WifiPreview(
+    WifiDetailUiState(reading = WifiReading(WifiLink.OFF, timestampNanos = 0L), tools = previewTools),
+)
+
+@Preview(name = "数据源 · Wi-Fi（未连接）", widthDp = 390, heightDp = 800)
+@Composable
+private fun WifiDisconnectedPreview() = WifiPreview(
+    WifiDetailUiState(reading = WifiReading(WifiLink.DISCONNECTED, timestampNanos = 0L), tools = previewTools),
+)

@@ -89,10 +89,11 @@ data class CategoryTileUi(val category: Category, val toolCount: Int) {
  *
  * - [Kind.SENSOR]：传感器，页签可见时订阅，显示迷你曲线和主读数。
  * - [Kind.MICROPHONE]：麦克风。有权限时和传感器一样；没有权限时不订阅、不申请，读数显示「—」，点进去由数据源页处理权限。
+ * - [Kind.WIFI]、[Kind.CELLULAR]：当前 Wi-Fi 连接的 RSSI、服务小区的主读数（dBm），不要权限；没连上、无服务时是「—」。
  * - [Kind.PENDING]：这一轮不接的数据源（目录里 `pending`），只显示名称和「待做」，不可点、不订阅。
  */
 data class HomeSourceRow(val source: DataSourceId, val kind: Kind) {
-    enum class Kind { SENSOR, MICROPHONE, PENDING }
+    enum class Kind { SENSOR, MICROPHONE, WIFI, CELLULAR, PENDING }
 
     val clickable: Boolean get() = kind != Kind.PENDING
 
@@ -105,6 +106,8 @@ data class HomeSourceRow(val source: DataSourceId, val kind: Kind) {
             val kind = when {
                 id.pending -> Kind.PENDING
                 id == DataSourceId.MICROPHONE -> Kind.MICROPHONE
+                id == DataSourceId.WIFI -> Kind.WIFI
+                id == DataSourceId.CELLULAR -> Kind.CELLULAR
                 SensorTypes.typeOf(id) != null -> Kind.SENSOR
                 else -> Kind.PENDING
             }
@@ -213,9 +216,12 @@ object HomeFormat {
     }
 
     /**
-     * 「数据源」页签一行的读数。麦克风按 dBFS 一位小数；其余按数据源页的精度（[SourceFormat]）。
+     * 「数据源」页签一行的读数。麦克风按 dBFS 一位小数；Wi-Fi、蜂窝的 dBm 是整数；其余按数据源页的精度（[SourceFormat]）。
      */
-    fun source(id: DataSourceId, value: Float): String = SourceFormat.format(id, value)
+    fun source(id: DataSourceId, value: Float): String = when (id) {
+        DataSourceId.WIFI, DataSourceId.CELLULAR -> SourceFormat.number(value, 0)
+        else -> SourceFormat.format(id, value)
+    }
 
     /** 八方位名称。北 = 0，顺时针每 45° 一格；每格以方位为中心，±22.5°。和指南针页共用 [HeadingMath.octant]。 */
     @StringRes

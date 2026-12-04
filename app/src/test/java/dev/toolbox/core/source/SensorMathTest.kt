@@ -78,7 +78,7 @@ class SensorMathTest {
             ),
             inventory.homeSources,
         )
-        assertTrue(DataSourceId.WIFI.pending)
+        assertFalse(DataSourceId.WIFI.pending)
         assertFalse(DataSourceId.LIGHT.pending)
     }
 }

@@ -1,0 +1,46 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Wi-Fi 数据源页。名称、参照说明在 strings_catalog.xml（source_wifi*）。 -->
+<resources>
+    <string name="datasource_wifi_rssi">RSSI</string>
+
+    <!-- 键值格 -->
+    <string name="datasource_wifi_frequency">频率</string>
+    <string name="datasource_wifi_channel">信道</string>
+    <string name="datasource_wifi_width">带宽</string>
+    <string name="datasource_wifi_link_speed">协商速率</string>
+    <string name="datasource_wifi_generation">代际</string>
+    <string name="datasource_wifi_security">安全</string>
+    <string name="datasource_wifi_mhz">MHz</string>
+    <string name="datasource_wifi_mbps">Mbps</string>
+
+    <!-- 代际 -->
+    <string name="datasource_wifi_gen_legacy">802.11a/b/g</string>
+    <string name="datasource_wifi_gen_4">Wi-Fi 4</string>
+    <string name="datasource_wifi_gen_5">Wi-Fi 5</string>
+    <string name="datasource_wifi_gen_6">Wi-Fi 6</string>
+    <string name="datasource_wifi_gen_6e">Wi-Fi 6E</string>
+    <string name="datasource_wifi_gen_7">Wi-Fi 7</string>
+    <string name="datasource_wifi_gen_wigig">WiGig</string>
+
+    <!-- 加密方式 -->
+    <string name="datasource_wifi_sec_open">开放</string>
+    <string name="datasource_wifi_sec_wep">WEP</string>
+    <string name="datasource_wifi_sec_wpa_psk">WPA/WPA2</string>
+    <string name="datasource_wifi_sec_wpa_eap">WPA/WPA2 企业</string>
+    <string name="datasource_wifi_sec_wpa3_sae">WPA3</string>
+    <string name="datasource_wifi_sec_wpa3_eap">WPA3 企业</string>
+    <string name="datasource_wifi_sec_wpa3_eap_192">WPA3 企业 192 位</string>
+    <string name="datasource_wifi_sec_owe">OWE</string>
+    <string name="datasource_wifi_sec_wapi_psk">WAPI</string>
+    <string name="datasource_wifi_sec_wapi_cert">WAPI 证书</string>
+    <string name="datasource_wifi_sec_osen">OSEN</string>
+    <string name="datasource_wifi_sec_passpoint">Passpoint</string>
+    <string name="datasource_wifi_sec_dpp">DPP</string>
+
+    <!-- 读不到读数 -->
+    <string name="datasource_wifi_absent">本机没有 Wi-Fi。</string>
+    <string name="datasource_wifi_off_title">Wi-Fi 已关闭</string>
+    <string name="datasource_wifi_off">打开 Wi-Fi 并连上一个网络后，这里显示当前连接的信号强度。</string>
+    <string name="datasource_wifi_disconnected_title">没有连接 Wi-Fi</string>
+    <string name="datasource_wifi_disconnected">Wi-Fi 开着，但还没有连上网络。连上以后，这里显示当前连接的信号强度。</string>
+</resources>

@@ -213,7 +213,7 @@ class ToolCatalogTest {
     fun `pending sources are the non-sensor ones not wired this round`() {
         assertEquals(
             setOf(
-                DataSourceId.GNSS_MEASUREMENTS, DataSourceId.CELLULAR, DataSourceId.WIFI,
+                DataSourceId.GNSS_MEASUREMENTS,
                 DataSourceId.BLUETOOTH, DataSourceId.BATTERY, DataSourceId.VENDOR_SENSORS,
             ),
             DataSourceId.entries.filter { it.pending }.toSet(),

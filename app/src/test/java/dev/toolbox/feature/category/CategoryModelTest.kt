@@ -174,7 +174,7 @@ class CategoryModelTest {
         val noWifi = HardwareInventory(everything.present - Hardware.WIFI)
         val wireless = state(Category.WIRELESS, noWifi).sources.associate { it.source to it.status }
         assertEquals(SourcePillStatus.ABSENT, wireless[DataSourceId.WIFI])
-        assertEquals(SourcePillStatus.PENDING, wireless[DataSourceId.CELLULAR])
+        assertEquals(SourcePillStatus.AVAILABLE, wireless[DataSourceId.CELLULAR])
 
         // 只有本机有、这一轮接了的可点
         Category.entries.forEach { c ->
