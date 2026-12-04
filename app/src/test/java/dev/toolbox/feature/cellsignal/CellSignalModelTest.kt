@@ -107,6 +107,46 @@ class CellSignalModelTest {
     }
 
     @Test
+    fun `keys follow the cell, not its position in the list`() {
+        val a = lte(87, 1300, -101)
+        val b = lte(302, 100, -106)
+        val first = organizeCells(listOf(a, b)).associate { it.pci to it.key }
+        // 下一秒系统换了报的顺序、信号也变了：键跟着小区走
+        val second = organizeCells(listOf(b.copy(signal = CellSignal(CellRat.LTE, -90)), a)).associate { it.pci to it.key }
+        assertEquals(first, second)
+        assertTrue(organizeCells(listOf(a, b)).all { it.stable })
+    }
+
+    @Test
+    fun `cells without channel or pci use the cell id, else fall back to an unstable key`() {
+        val withId = CellIdentityInfo(CellRat.GSM, false, cellId = 4711L, signal = CellSignal(CellRat.GSM, -80))
+        val anonymous = CellIdentityInfo(CellRat.GSM, false, signal = CellSignal(CellRat.GSM, -85))
+        assertEquals("GSM:cid:4711", cellKey(withId))
+        assertNull(cellKey(anonymous))
+        val rows = organizeCells(listOf(anonymous, withId))
+        val byPower = rows.associateBy { it.power }
+        assertEquals("GSM:cid:4711", byPower[-80]!!.key)
+        assertTrue(byPower[-80]!!.stable)
+        // 认不出的按序号：键不重复，但标成不稳定，页面不给它做出现的动画
+        assertFalse(byPower[-85]!!.stable)
+        // 位置换了也还是同一个键
+        assertEquals("GSM:cid:4711", organizeCells(listOf(withId, anonymous)).first { it.power == -80 }.key)
+    }
+
+    @Test
+    fun `only the cell id rows that clash fall back to position keys`() {
+        val one = CellIdentityInfo(CellRat.GSM, false, cellId = 9L, signal = CellSignal(CellRat.GSM, -80))
+        val again = CellIdentityInfo(CellRat.GSM, false, cellId = 9L, signal = CellSignal(CellRat.GSM, -90))
+        val other = CellIdentityInfo(CellRat.GSM, false, cellId = 10L, signal = CellSignal(CellRat.GSM, -95))
+        val rows = organizeCells(listOf(one, again, other))
+        // 只有小区编号的不去重（和以前一样），两行都留着
+        assertEquals(3, rows.size)
+        assertEquals(rows.size, rows.map { it.key }.toSet().size)
+        assertEquals(listOf(false, false, true), rows.map { it.stable })
+        assertEquals("GSM:cid:10", rows.last().key)
+    }
+
+    @Test
     fun `rows carry band, frequency, ids and plmn`() {
         val row = cellRow(
             CellIdentityInfo(

@@ -11,6 +11,7 @@ import dev.toolbox.core.gatt.GattClient
 import dev.toolbox.core.gatt.GattConnectionState
 import dev.toolbox.core.gatt.GattStatusException
 import dev.toolbox.core.source.bluetooth.BluetoothScanSource
+import dev.toolbox.feature.blescan.stableSignalOrder
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicLong
@@ -84,6 +85,9 @@ class GattViewModel(
     private val session = AtomicReference<Session?>(null)
     private val logIds = AtomicLong()
 
+    /** 选设备列表带回差的信号顺序（见 [stableSignalOrder]）。只在收集扫描快照的那个协程里读写。 */
+    private var pickOrder: List<String> = emptyList()
+
     /** 一次连接：一个 [GattClient] 和挂在它上面的全部协程。 */
     private inner class Session(val client: GattClient) {
         val scope = CoroutineScope(SupervisorJob(viewModelScope.coroutineContext.job) + Dispatchers.Default)
@@ -105,7 +109,9 @@ class GattViewModel(
                 combine(conditions, _state.map { it.stage == GattStage.PICK && it.scanRunning && it.bluetoothOn }.distinctUntilChanged()) { c, scan ->
                     c.ok && scan
                 }.distinctUntilChanged().flatMapLatest { on -> if (on) scanner.readings else emptyFlow() }.collect { snapshot ->
-                    val (rows, capped) = pickRows(snapshot.devices)
+                    // 排序带回差，信号差不多的几台不会每秒换位置；只在这一个协程里读写
+                    pickOrder = stableSignalOrder(pickOrder, snapshot.devices.filter { it.connectable })
+                    val (rows, capped) = pickRows(snapshot.devices, signalOrder = pickOrder)
                     _state.update { s ->
                         if (s.stage != GattStage.PICK) s else s.copy(scan = snapshot.state, scanFailure = snapshot.failureCode, candidates = rows, candidatesCapped = capped)
                     }

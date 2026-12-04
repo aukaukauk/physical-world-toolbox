@@ -61,10 +61,12 @@ enum class CellRole { SERVING, SECONDARY, NEIGHBOR }
 /**
  * 小区列表的一行。
  *
- * @property key 行的键：制式、信道号、PCI（都没有时加上序号）。
+ * @property key 行的键（[cellKey]）：制式、信道号、PCI；都没有时制式和小区编号；什么标识都没有时按序号。
  * @property band 频段文字（「B3」「n78」「GSM 900」）；推不出来为 null。
  * @property frequencyMhz 下行中心频率。
  * @property plmn 「460-00」；没有报告为 null。
+ * @property stable [key] 每次都指同一个小区。按序号生成的键不是（下一秒同一个序号可能是另一个小区），
+ *   这种行不做出现的动画，免得把两个小区当成同一个。
  */
 data class CellRow(
     val key: String,
@@ -80,7 +82,20 @@ data class CellRow(
     val cellId: Long? = null,
     val areaCode: Int? = null,
     val plmn: String? = null,
+    val stable: Boolean = true,
 )
+
+/**
+ * 一个小区跨快照不变的标识（行的键）：
+ * - 有信道号或 PCI 时是「制式:信道号:PCI」（和去重同一个规则）；
+ * - 都没有但报了小区编号时是「制式:cid:小区编号」；
+ * - 什么都没有时为 null：认不出是哪个小区，只能按序号。
+ */
+fun cellKey(cell: CellIdentityInfo): String? = when {
+    cell.channel != null || cell.pci != null -> "${cell.rat}:${cell.channel}:${cell.pci}"
+    cell.cellId != null -> "${cell.rat}:cid:${cell.cellId}"
+    else -> null
+}
 
 /** 一个小区是什么角色：系统说是主 / 辅服务小区的照办；没说时已注册的算服务小区。 */
 fun roleOf(cell: CellIdentityInfo): CellRole = when {
@@ -111,14 +126,22 @@ fun cellRow(cell: CellIdentityInfo, key: String): CellRow = CellRow(
  * 1. 去重：同一制式、同一信道号、同一 PCI 的算同一个小区（有的调制解调器同一个邻区报两次），
  *    留角色更靠前的，一样时留信号强的；信道号和 PCI 都没有的不去重。
  * 2. 排序：服务小区、辅小区、邻区；同一类里信号强的在前，没有信号值的在后；再按制式、信道号、PCI，顺序稳定。
+ * 3. 键（[cellKey]）：认不出是哪个小区的按序号，标成不稳定（[CellRow.stable]）；
+ *    只有小区编号的两行撞了键（同一个编号报了两次又没去重）时也都退回按序号，键在一张卡里不重复。
  */
 fun organizeCells(cells: List<CellIdentityInfo>): List<CellRow> {
     val rows = cells.mapIndexed { i, c ->
-        val key = if (c.channel != null || c.pci != null) "${c.rat}:${c.channel}:${c.pci}" else "${c.rat}:#$i"
-        cellRow(c, key)
+        val id = cellKey(c)
+        // 去重的分组仍然只看制式、信道号、PCI；两样都没有的不去重
+        val group = if (c.channel != null || c.pci != null) id else "#$i"
+        Triple(group, i, cellRow(c, id ?: "${c.rat}:#$i").copy(stable = id != null))
     }
     val better = compareBy<CellRow> { it.role.ordinal }.thenByDescending { it.power ?: Int.MIN_VALUE }
-    val unique = rows.groupBy { it.key }.map { (_, same) -> same.minWith(better) }
+    val deduped = rows.groupBy { it.first }.map { (_, same) -> same.minWith { a, b -> better.compare(a.third, b.third) } }
+    val clashing = deduped.groupingBy { it.third.key }.eachCount().filterValues { it > 1 }.keys
+    val unique = deduped.map { (_, i, row) ->
+        if (row.key in clashing) row.copy(key = "${row.rat}:#$i", stable = false) else row
+    }
     return unique.sortedWith(
         compareBy<CellRow> { it.role.ordinal }
             .thenByDescending { it.power ?: Int.MIN_VALUE }

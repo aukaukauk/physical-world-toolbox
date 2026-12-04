@@ -183,18 +183,22 @@ sealed interface TreeRow {
     }
 }
 
-/** 按服务顺序摊平：服务一行，展开的服务下面是它的特征。 */
-fun treeRows(services: List<GattServiceInfo>, expanded: Set<Int>): List<TreeRow> = buildList {
-    services.forEachIndexed { si, service ->
-        val open = si in expanded
-        add(TreeRow.Service(si, service.uuid, attrName(service.uuid, AttrKind.SERVICE), service.primary, service.characteristics.size, open))
-        if (open) {
-            service.characteristics.forEachIndexed { ci, ch ->
-                add(TreeRow.Characteristic(CharKey(si, ci), ch, attrName(ch.uuid, AttrKind.CHARACTERISTIC), charProps(ch)))
-            }
-        }
-    }
+/** 一个服务的行和它全部特征的行（收起的服务也带着特征，页面收起时要把它们收回去）。 */
+data class ServiceGroup(val service: TreeRow.Service, val characteristics: List<TreeRow.Characteristic>)
+
+/** 按服务顺序，每个服务一组。 */
+fun serviceGroups(services: List<GattServiceInfo>, expanded: Set<Int>): List<ServiceGroup> = services.mapIndexed { si, service ->
+    ServiceGroup(
+        service = TreeRow.Service(si, service.uuid, attrName(service.uuid, AttrKind.SERVICE), service.primary, service.characteristics.size, si in expanded),
+        characteristics = service.characteristics.mapIndexed { ci, ch ->
+            TreeRow.Characteristic(CharKey(si, ci), ch, attrName(ch.uuid, AttrKind.CHARACTERISTIC), charProps(ch))
+        },
+    )
 }
+
+/** 按服务顺序摊平：服务一行，展开的服务下面是它的特征。 */
+fun treeRows(services: List<GattServiceInfo>, expanded: Set<Int>): List<TreeRow> =
+    serviceGroups(services, expanded).flatMap { g -> listOf(g.service) + if (g.service.expanded) g.characteristics else emptyList() }
 
 // ── 值的看法 ──
 
@@ -427,9 +431,19 @@ fun connectFailure(failure: Throwable, state: GattConnectionState): LinkDrop {
 /** 选设备列表最多列这么多台。 */
 const val PICK_LIMIT = 40
 
-/** 只留可连接的设备，信号强的在前，最多 [limit] 台。第二项是有没有被截掉。 */
-fun pickRows(devices: List<BleDevice>, limit: Int = PICK_LIMIT): Pair<List<PickRow>, Boolean> {
-    val connectable = devices.filter { it.connectable }.sortedWith(compareByDescending<BleDevice> { it.rssiDbm }.thenBy { it.address })
+/**
+ * 只留可连接的设备，信号强的在前，最多 [limit] 台。第二项是有没有被截掉。
+ *
+ * @param signalOrder 带回差的信号顺序（蓝牙扫描页的 [dev.toolbox.feature.blescan.stableSignalOrder]）：
+ *   信号差不多的几台不会每秒换位置。不在里面的设备排在后面、按现在的 RSSI；空的就直接按 RSSI 排。行上写的仍是真实 RSSI。
+ */
+fun pickRows(devices: List<BleDevice>, limit: Int = PICK_LIMIT, signalOrder: List<String> = emptyList()): Pair<List<PickRow>, Boolean> {
+    val rank = HashMap<String, Int>(signalOrder.size * 2)
+    signalOrder.forEachIndexed { i, a -> rank[a] = i }
+    val connectable = devices.filter { it.connectable }
+        .sortedWith(
+            compareBy<BleDevice> { rank[it.address] ?: Int.MAX_VALUE }.thenByDescending { it.rssiDbm }.thenBy { it.address },
+        )
     val rows = connectable.take(limit).map { PickRow(it.address, it.name, macTail(it.address), it.rssiDbm.roundToInt()) }
     return rows to (connectable.size > limit)
 }

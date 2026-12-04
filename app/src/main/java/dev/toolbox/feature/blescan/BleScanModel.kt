@@ -78,9 +78,81 @@ fun matchesFilter(device: BleDevice, filter: BleFilter): Boolean {
 /** 名称的排序：中文按拼音。每次新建一个（`Collator` 不是线程安全的）。 */
 fun chineseOrder(): Comparator<in String> = Collator.getInstance(Locale.CHINA)
 
-/** 排序。每种方式最后都按信号、地址兜底，顺序每次都一样，表格不会无故换行。 */
-fun sortDevices(devices: List<BleDevice>, sort: BleSort, names: Comparator<in String> = chineseOrder()): List<BleDevice> {
-    val bySignal = compareByDescending<BleDevice> { it.rssiDbm }.thenBy { it.address }
+// ── 稳定的信号排序 ──
+
+/**
+ * 按信号排序时的回差（dB）。平滑后的 RSSI 每秒还会抖几个 dB，直接按它排，信号差不多的几台每秒都在换位置，
+ * 行一直在跳、手指点不准。所以信号顺序带回差（[stableSignalOrder]）：相邻的两台，后面的比前面的强过这么多才交换。
+ *
+ * 取 5：平滑后同一位置每秒的抖动（±3–4 dB）不会让行换位置；差 6 dB 及以上（自由空间里约等于距离差一倍）才换。
+ * 代价是表格上相邻两行最多「排反」5 dB、任意两行最多 10 dB（[stableSignalOrder] 保证），整体仍然是强的在前。
+ * 表格上每行照旧写真实的 RSSI，排序只是不再为一两个 dB 抖动。
+ */
+const val BLE_SORT_HYSTERESIS_DB = 5
+
+/**
+ * 带回差的信号顺序（从强到弱的地址）。[previous] 是上一份快照的结果（第一次为空）。
+ *
+ * 1. 上一次就在的设备保持上一次的先后；新出现的按现在的信号插进去（排在第一台比它弱的前面）；不在 [devices] 里的去掉。
+ * 2. 然后反复调整，直到不再变：一台设备往前越过紧挨着的、比它弱的那些设备，
+ *    条件是紧挨着的那一台比它弱超过 [hysteresisDb]，或者再往前某一台比它弱超过两倍 [hysteresisDb]
+ *    （防止好几台各差一点、连起来差很多）。每一步都只让强的越过弱的，所以一定会停。
+ *
+ * 结果：任何一台都不会比排在它前面紧挨着的那台强过 [hysteresisDb]，也不会比前面任何一台强过两倍 [hysteresisDb]。
+ * 信号用取整的 dBm（和表格上写的一样）。
+ */
+fun stableSignalOrder(previous: List<String>, devices: List<BleDevice>, hysteresisDb: Int = BLE_SORT_HYSTERESIS_DB): List<String> {
+    val rssi = HashMap<String, Int>(devices.size * 2)
+    for (d in devices) rssi[d.address] = d.rssiDbm.roundToInt()
+    val order = ArrayList<String>(devices.size)
+    for (a in previous) if (a in rssi && a !in order) order += a
+    val known = order.toHashSet()
+    devices.filter { it.address !in known }
+        .sortedWith(compareByDescending<BleDevice> { it.rssiDbm }.thenBy { it.address })
+        .forEach { d ->
+            val r = rssi.getValue(d.address)
+            val at = order.indexOfFirst { rssi.getValue(it) < r }
+            order.add(if (at < 0) order.size else at, d.address)
+        }
+    var changed = true
+    while (changed) {
+        changed = false
+        for (j in 1 until order.size) {
+            val r = rssi.getValue(order[j])
+            // 往前越过紧挨着的、比它弱的那一串，找最远的一台够条件的
+            var target = -1
+            var i = j - 1
+            while (i >= 0 && rssi.getValue(order[i]) < r) {
+                val margin = if (i == j - 1) hysteresisDb else 2 * hysteresisDb
+                if (r - rssi.getValue(order[i]) > margin) target = i
+                i--
+            }
+            if (target >= 0) {
+                order.add(target, order.removeAt(j))
+                changed = true
+            }
+        }
+    }
+    return order
+}
+
+/**
+ * 排序。每种方式最后都按信号、地址兜底，顺序每次都一样，表格不会无故换行。
+ *
+ * @param signalOrder 带回差的信号顺序（[stableSignalOrder]）：给了就按它排信号，不在里面的排在后面；
+ *   空的就直接按 RSSI 排。
+ */
+fun sortDevices(
+    devices: List<BleDevice>,
+    sort: BleSort,
+    names: Comparator<in String> = chineseOrder(),
+    signalOrder: List<String> = emptyList(),
+): List<BleDevice> {
+    val rank = HashMap<String, Int>(signalOrder.size * 2)
+    signalOrder.forEachIndexed { i, a -> rank[a] = i }
+    val bySignal = compareBy<BleDevice> { rank[it.address] ?: Int.MAX_VALUE }
+        .thenByDescending { it.rssiDbm }
+        .thenBy { it.address }
     val comparator = when (sort) {
         BleSort.SIGNAL -> bySignal
         BleSort.NAME -> compareBy<BleDevice> { it.name == null }.thenBy(nullsLast(names)) { it.name }.then(bySignal)
@@ -90,8 +162,13 @@ fun sortDevices(devices: List<BleDevice>, sort: BleSort, names: Comparator<in St
 }
 
 /** 先筛选再排序。 */
-fun filterAndSort(devices: List<BleDevice>, filter: BleFilter, sort: BleSort, names: Comparator<in String> = chineseOrder()): List<BleDevice> =
-    sortDevices(devices.filter { matchesFilter(it, filter) }, sort, names)
+fun filterAndSort(
+    devices: List<BleDevice>,
+    filter: BleFilter,
+    sort: BleSort,
+    names: Comparator<in String> = chineseOrder(),
+    signalOrder: List<String> = emptyList(),
+): List<BleDevice> = sortDevices(devices.filter { matchesFilter(it, filter) }, sort, names, signalOrder)
 
 /**
  * 表格的一行。
@@ -355,6 +432,9 @@ class BleScanTracker(windowNanos: Long = BLE_HISTORY_WINDOW_NANOS) {
     private var lastScanningNanos: Long? = null
     private var selectedCache: BleDevice? = null
 
+    /** 带回差的信号顺序（[stableSignalOrder]），每份快照更新一次。 */
+    private var signalOrder: List<String> = emptyList()
+
     /** 新的一份快照（每秒一份）。 */
     fun onSnapshot(s: BleScanSnapshot) {
         val previous = lastScanningNanos
@@ -365,6 +445,7 @@ class BleScanTracker(windowNanos: Long = BLE_HISTORY_WINDOW_NANOS) {
             lastScanningNanos = null
         }
         snapshot = s
+        signalOrder = stableSignalOrder(signalOrder, s.devices)
         history.add(s.timestampNanos, s.devices)
     }
 
@@ -380,12 +461,13 @@ class BleScanTracker(windowNanos: Long = BLE_HISTORY_WINDOW_NANOS) {
         scannedNanos = 0L
         lastScanningNanos = null
         selectedCache = null
+        signalOrder = emptyList()
     }
 
     fun state(present: Boolean, controls: BleControls, names: Comparator<in String> = chineseOrder()): BleScanUiState {
         val s = snapshot
         val devices = s?.devices.orEmpty()
-        val matched = filterAndSort(devices, controls.filter, controls.sort, names)
+        val matched = filterAndSort(devices, controls.filter, controls.sort, names, signalOrder)
         return BleScanUiState(
             present = present,
             running = controls.running,
