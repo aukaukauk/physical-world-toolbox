@@ -1,0 +1,87 @@
+package dev.toolbox.core.record
+
+import java.time.Instant
+import java.time.ZoneId
+import java.util.Locale
+
+/**
+ * 录制相关的数字格式（纯函数，单元测试覆盖）。界面、按钮、列表、详情页都用这一份，写法一致。
+ * 数字不分语言，单位用国际写法；中文的「今天 / 昨天」在页面里按 [RecordTime] 取文案。
+ */
+object RecordFormat {
+
+    /** 时长：「0:05」「2:13」「1:02:03」（列表、详情页，同设计稿）。负数当 0。 */
+    fun duration(millis: Long): String {
+        val total = millis.coerceAtLeast(0) / 1000
+        val h = total / 3600
+        val m = (total % 3600) / 60
+        val s = total % 60
+        return if (h > 0) String.format(Locale.ROOT, "%d:%02d:%02d", h, m, s) else String.format(Locale.ROOT, "%d:%02d", m, s)
+    }
+
+    /** 录制按钮上的计时：「00:12」「12:34」「1:02:03」，分钟补足两位，跳秒时宽度不变。 */
+    fun timer(nanos: Long): String {
+        val total = nanos.coerceAtLeast(0) / 1_000_000_000
+        val h = total / 3600
+        val m = (total % 3600) / 60
+        val s = total % 60
+        return if (h > 0) String.format(Locale.ROOT, "%d:%02d:%02d", h, m, s) else String.format(Locale.ROOT, "%02d:%02d", m, s)
+    }
+
+    /**
+     * 文件大小，按 1000 进位（上限 200 MB 写出来就是「200 MB」）：「512 B」「12.3 KB」「125 KB」「1.5 MB」。
+     * 小于 100 时一位小数，否则取整。
+     */
+    fun bytes(bytes: Long): String {
+        val b = bytes.coerceAtLeast(0)
+        if (b < 1000) return "$b B"
+        val units = arrayOf("KB", "MB", "GB")
+        var value = b / 1000.0
+        var unit = 0
+        // 先取整再比较：999.96 KB 四舍五入后是 1000，要进到 MB
+        while (unit < units.lastIndex && roundForDisplay(value) >= 1000.0) {
+            value /= 1000.0
+            unit++
+        }
+        val text = if (value < 99.95) String.format(Locale.ROOT, "%.1f", value) else String.format(Locale.ROOT, "%.0f", value)
+        return "$text ${units[unit]}"
+    }
+
+    private fun roundForDisplay(value: Double): Double =
+        if (value < 99.95) Math.round(value * 10) / 10.0 else Math.round(value).toDouble()
+
+    /** 行数，千分位：「6,650」。 */
+    fun rows(rows: Long): String = String.format(Locale.ROOT, "%,d", rows.coerceAtLeast(0))
+}
+
+/** 记录的开始时间该怎么写：今天 / 昨天只写时刻，今年写月日，更早写年月日。 */
+data class RecordTime(val kind: Kind, val year: Int, val month: Int, val day: Int, val clock: String) {
+    enum class Kind { TODAY, YESTERDAY, THIS_YEAR, EARLIER }
+
+    companion object {
+        fun of(epochMillis: Long, nowMillis: Long, zone: ZoneId): RecordTime {
+            val t = Instant.ofEpochMilli(epochMillis).atZone(zone)
+            val today = Instant.ofEpochMilli(nowMillis).atZone(zone).toLocalDate()
+            val date = t.toLocalDate()
+            val kind = when {
+                date == today -> Kind.TODAY
+                date == today.minusDays(1) -> Kind.YESTERDAY
+                date.year == today.year -> Kind.THIS_YEAR
+                else -> Kind.EARLIER
+            }
+            return RecordTime(kind, t.year, t.monthValue, t.dayOfMonth, String.format(Locale.ROOT, "%02d:%02d", t.hour, t.minute))
+        }
+    }
+}
+
+/** 录制的默认标题。 */
+object RecordTitles {
+    /**
+     * 「工具名 + 月日 时:分」，例如「声级计 12月3日 20:45」。标题是写进记录里的数据，ViewModel 里生成，不经过资源；
+     * 界面只有中文。用户可以在详情页改名。
+     */
+    fun default(toolName: String, epochMillis: Long, zone: ZoneId = ZoneId.systemDefault()): String {
+        val t = Instant.ofEpochMilli(epochMillis).atZone(zone)
+        return String.format(Locale.ROOT, "%s %d月%d日 %02d:%02d", toolName, t.monthValue, t.dayOfMonth, t.hour, t.minute)
+    }
+}

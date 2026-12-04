@@ -1,0 +1,141 @@
+package dev.toolbox.feature.records
+
+import dev.toolbox.core.catalog.Category
+import dev.toolbox.core.catalog.ToolId
+import dev.toolbox.core.record.RecordColumn
+import dev.toolbox.core.record.RecordMeta
+import dev.toolbox.core.record.RecordStatus
+import dev.toolbox.core.record.RecordStopReason
+import dev.toolbox.core.record.RecordTime
+import java.time.Instant
+import java.time.ZoneOffset
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class RecordsModelTest {
+    private val zone = ZoneOffset.ofHours(8)
+    private val now = Instant.parse("2026-12-03T12:00:00Z").toEpochMilli()
+    private val columns = listOf(RecordColumn("laf", "A 计权声级 LAF", "dB(A)"), RecordColumn("user_offset", "校准偏移", "dB"))
+
+    private fun meta(
+        id: String,
+        startedAgoMillis: Long,
+        durationMillis: Long?,
+        complete: Boolean,
+        reason: RecordStopReason?,
+        tool: ToolId? = ToolId.SOUND_LEVEL,
+        bytes: Long = 125_000,
+        rows: Long = 6_650,
+    ) = RecordMeta(
+        id = id,
+        tool = tool,
+        sourceKey = null,
+        title = "标题 $id",
+        startedAtEpochMillis = now - startedAgoMillis,
+        endedAtEpochMillis = durationMillis?.let { now - startedAgoMillis + it },
+        columns = columns,
+        rowCount = rows,
+        fileBytes = bytes,
+        complete = complete,
+        stopReason = reason,
+    )
+
+    @Test fun listRowsShowStatusDurationSizeAndCategory() {
+        val metas = listOf(
+            meta("live", 42_000, null, complete = false, reason = null),
+            meta("done", 3_600_000, 133_000, complete = true, reason = RecordStopReason.USER),
+            meta("cut", 2 * 86_400_000L, null, complete = false, reason = RecordStopReason.INTERRUPTED, tool = null, bytes = 999),
+            meta("big", 3_000_000, 21_720_000, complete = true, reason = RecordStopReason.SIZE_LIMIT, bytes = 200_000_000),
+        )
+        val tab = RecordsModel.tab(metas, now, zone)
+        assertEquals("200 MB", tab.totalBytesText)
+        val (live, done, cut, big) = tab.items
+        assertEquals(RecordStatus.RECORDING, live.status)
+        assertEquals("0:42", live.durationText) // 正在录：到现在的时长
+        assertEquals(Category.SOUND, live.category)
+        assertEquals(RecordTime.Kind.TODAY, live.time.kind)
+        assertEquals("19:59", live.time.clock)
+
+        assertEquals(RecordStatus.COMPLETE, done.status)
+        assertEquals("2:13", done.durationText)
+        assertEquals("125 KB", done.sizeText)
+        assertEquals("6,650", done.rowsText)
+        assertEquals("标题 done", done.title)
+
+        assertEquals(RecordStatus.INTERRUPTED, cut.status)
+        assertNull(cut.durationText) // 不知道结束时间
+        assertNull(cut.category)
+        assertEquals(RecordTime.Kind.THIS_YEAR, cut.time.kind)
+        assertEquals("999 B", cut.sizeText)
+
+        assertEquals(RecordStatus.LIMITED, big.status)
+        assertEquals("6:02:00", big.durationText)
+    }
+
+    @Test fun emptyStoreIsAnEmptyReadyTab() {
+        val tab = RecordsModel.tab(emptyList(), now, zone)
+        assertTrue(tab.items.isEmpty())
+        assertEquals("0 B", tab.totalBytesText)
+    }
+
+    @Test fun detailMapsEndReasonsAndWhatCanBeDone() {
+        val done = RecordDetails.of(meta("a", 60_000, 30_000, true, RecordStopReason.USER), now, zone)
+        assertNull(done.endReason)
+        assertTrue(done.canExport)
+        assertTrue(done.toolOpenable) // 声级计已经做好
+        assertEquals("0:30", done.durationText)
+        assertEquals(columns, done.columns)
+
+        val live = RecordDetails.of(meta("b", 5_000, null, false, null), now, zone)
+        assertEquals(EndReason.RECORDING, live.endReason)
+        assertFalse(live.canExport)
+        assertEquals("0:05", live.durationText)
+
+        val cut = RecordDetails.of(meta("c", 5_000, null, false, RecordStopReason.INTERRUPTED), now, zone)
+        assertEquals(EndReason.INTERRUPTED, cut.endReason)
+        assertTrue(cut.canExport) // 没正常结束也能看、能导出
+        assertNull(cut.durationText)
+
+        val failed = RecordDetails.of(meta("d", 5_000, null, false, RecordStopReason.WRITE_ERROR), now, zone)
+        assertEquals(EndReason.WRITE_ERROR, failed.endReason)
+        assertTrue(failed.canExport)
+
+        fun limited(r: RecordStopReason) = RecordDetails.of(meta("e", 5_000, 1_000, true, r), now, zone).endReason
+        assertEquals(EndReason.ROW_LIMIT, limited(RecordStopReason.ROW_LIMIT))
+        assertEquals(EndReason.SIZE_LIMIT, limited(RecordStopReason.SIZE_LIMIT))
+        assertEquals(EndReason.BUFFER_LIMIT, limited(RecordStopReason.BUFFER_LIMIT))
+
+        val unknown = RecordDetails.of(meta("f", 5_000, 1_000, true, RecordStopReason.USER, tool = null), now, zone)
+        assertFalse(unknown.toolOpenable)
+        assertNull(unknown.category)
+    }
+
+    @Test fun renameInputIsCleaned() {
+        assertNull(RecordDetails.cleanTitle("   "))
+        assertNull(RecordDetails.cleanTitle(""))
+        assertEquals("楼下 车流", RecordDetails.cleanTitle("  楼下\n车流 "))
+        val long = "🔬".repeat(100)
+        val cleaned = RecordDetails.cleanTitle(long)!!
+        assertEquals(RecordDetails.MAX_TITLE.toLong(), cleaned.codePoints().count())
+    }
+
+    @Test fun flatLinesGetAReadableFixedRange() {
+        assertEquals(-1f to 1f, RecordDetails.flatRange(0.0 to 0.0))
+        assertEquals(90f to 110f, RecordDetails.flatRange(100.0 to 100.0))
+        assertNull(RecordDetails.flatRange(28.0 to 30.1))
+        assertNull(RecordDetails.flatRange(0.0 to 0.01))
+    }
+
+    @Test fun axisNumbersUseThreeSignificantDigitsAndARealMinus() {
+        assertEquals("0", RecordDetails.axisNumber(0.0))
+        assertEquals("0", RecordDetails.axisNumber(-0.0))
+        assertEquals("74.9", RecordDetails.axisNumber(74.94))
+        assertEquals("1013", RecordDetails.axisNumber(1013.2))
+        assertEquals("−2.50", RecordDetails.axisNumber(-2.5))
+        assertEquals("0.0210", RecordDetails.axisNumber(0.021))
+        assertEquals("−120.5", RecordDetails.axisNumber(-120.5))
+    }
+}

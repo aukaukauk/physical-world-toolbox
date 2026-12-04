@@ -1,16 +1,24 @@
 package dev.toolbox.feature.sound
 
+import android.os.SystemClock
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import dev.toolbox.core.catalog.DataSourceId
+import dev.toolbox.core.catalog.SourceKey
+import dev.toolbox.core.catalog.ToolId
+import dev.toolbox.core.record.RecordColumn
+import dev.toolbox.core.record.RecordStore
+import dev.toolbox.core.record.Recorder
+import dev.toolbox.core.record.StopCause
+import dev.toolbox.core.record.isActive
 import dev.toolbox.core.source.audio.MicAudioSource
 import dev.toolbox.core.source.audio.MicFailure
 import dev.toolbox.core.source.audio.MicStatus
 import dev.toolbox.core.source.audio.MicrophoneSource
 import dev.toolbox.core.stateInScreen
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
-import kotlinx.coroutines.Job
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
@@ -30,7 +38,7 @@ import kotlinx.coroutines.launch
  * @property measurement 最近一帧的结果；还没收到第一帧、或麦克风出了问题时为 null。
  * @property audioSource 实际打开的音源，说明卡里写明；还没打开时为 null。
  * @property failure 麦克风打不开或中途断了：页面说明原因并给「重试」，不显示旧读数。
- * @property recordHint 刚点了「录制」：按钮暂时显示「后续版本提供」。
+ * @property recordHint 不再使用（录制已经接上，状态在 SoundLevelViewModel.recorder），一直是 false；留着是为了 [SoundStateReducer] 的签名不变。
  * @property calibrationSource 校准作用在哪个音源上：在录音时是实际的音源，没在录音时是预计会用的那个。
  * @property userOffsets 每个音源的用户校准偏移（dB）；没校准的不在表里。
  * @property calibrationReady 存的校准偏移已经读出来了，校准卡里的按钮这时才可用。
@@ -64,17 +72,37 @@ data class SoundLevelUiState(
 class SoundLevelViewModel(
     private val microphone: MicrophoneSource?,
     private val calibration: SoundCalibration,
+    records: () -> RecordStore,
+    appScope: CoroutineScope,
 ) : ViewModel() {
     private val active = MutableStateFlow(false)
-    private val recordHint = MutableStateFlow(false)
-    private var hintJob: Job? = null
     private val compare = CompareController()
+
+    /**
+     * 录制：每来一帧麦克风（约 20 ms，每秒约 50 行）记一行 LAF 和当时的校准偏移。时间戳用帧自带的
+     * `elapsedRealtimeNanos`，所以录制器的时钟也用它。离开页面（[onCleared]、页面的 `StopRecordingWhenHidden`）停止并保存。
+     */
+    val recorder = Recorder(
+        store = records,
+        scope = viewModelScope,
+        finishScope = appScope,
+        clock = SystemClock::elapsedRealtimeNanos,
+    )
+
+    // 每帧一个，读数线程上复用（录制器会复制）
+    private val row = DoubleArray(SoundRecording.COLUMNS.size)
 
     // 只在 Default 线程上串行使用；统计跨越前后台切换保留，对应「这次打开页面」
     private val analyzer = SoundAnalyzer()
 
     init {
         viewModelScope.launch(Dispatchers.IO) { calibration.load() }
+        // 麦克风打不开或中途断了：再录下去只是空白，停止并保存已经录下的
+        microphone?.let { mic ->
+            viewModelScope.launch {
+                mic.status.collect { if (it is MicStatus.Failed) recorder.stop(StopCause.SOURCE_LOST) }
+            }
+        }
     }
 
     /** 权限到位后由页面置 true，此时才订阅麦克风。 */
@@ -87,14 +115,23 @@ class SoundLevelViewModel(
         microphone?.retry()
     }
 
-    /** 录制这一版不做：按钮文字换成「后续版本提供」约两秒。 */
-    fun onRecord() {
-        hintJob?.cancel()
-        recordHint.value = true
-        hintJob = viewModelScope.launch {
-            delay(RECORD_HINT_MILLIS)
-            recordHint.value = false
+    /**
+     * 录制按钮：没在录就开始，在录就停止并保存。[toolName] 是工具名（页面从资源里取），拼进默认标题。
+     * 录制中不能打开校准卡（改偏移会改变读数的含义），见 `SoundLevelScreen`；偏移也写进了每一行。
+     */
+    fun toggleRecording(toolName: String) {
+        if (recorder.state.value.isActive) {
+            recorder.stop()
+        } else {
+            recorder.start(ToolId.SOUND_LEVEL, toolName, SoundRecording.COLUMNS, sourceKey = SoundRecording.SOURCE_KEY)
         }
+    }
+
+    /** 「已保存」「出错」的提示看过了。 */
+    fun dismissRecording() = recorder.dismiss()
+
+    override fun onCleared() {
+        recorder.close()
     }
 
     // ---- 校准 ----
@@ -135,9 +172,16 @@ class SoundLevelViewModel(
         // 每一帧带着实际的音源，标称偏移和用户偏移都按它取；
         // 时间戳用来跳过重放的旧帧、发现退到后台造成的断档
         .mapNotNull { frame ->
-            analyzer.userCalibrationDb = calibration.offset(frame.audioSource)
+            val offset = calibration.offset(frame.audioSource)
+            analyzer.userCalibrationDb = offset
             analyzer.process(frame.samples, frame.sampleRateHz, frame.audioSource, frame.timestampNanos)?.also {
                 compare.onFrame(analyzer.lastFrameSumOfSquares, analyzer.lastFrameSamples, frame.sampleRateHz, frame.audioSource)
+                if (recorder.isRecording) {
+                    // 数字静音的帧没有读数：LAF 一格留空
+                    row[0] = it.levelDb?.toDouble() ?: Double.NaN
+                    row[1] = offset.toDouble()
+                    recorder.append(row, frame.timestampNanos)
+                }
             }
         }
         // 分析要吃到每一帧（统计、对比的 5 秒 LAeq 都按收到的样本算），界面只要最新的一次结果。
@@ -155,10 +199,9 @@ class SoundLevelViewModel(
     val state: StateFlow<SoundLevelUiState> = combine(
         measurements.onStart<SoundMeasurement?> { emit(null) },
         microphone?.status ?: flowOf(MicStatus.Idle),
-        recordHint,
         calibrationState,
-    ) { m, status, hint, (offsets, loaded, step) ->
-        val base = reducer.reduce(m, status, hint)
+    ) { m, status, (offsets, loaded, step) ->
+        val base = reducer.reduce(m, status, hint = false)
         base.copy(
             calibrationSource = base.audioSource ?: microphone?.info?.audioSource,
             userOffsets = offsets,
@@ -167,10 +210,21 @@ class SoundLevelViewModel(
         )
     }
         .stateInScreen(viewModelScope, SoundLevelUiState())
+}
 
-    companion object {
-        const val RECORD_HINT_MILLIS = 2_000L
-    }
+/** 声级计录什么：每帧一行。 */
+internal object SoundRecording {
+    /** 数据源：麦克风（详情页以后可以据此链到数据源页）。 */
+    val SOURCE_KEY: String = SourceKey.Builtin(DataSourceId.MICROPHONE).encode()
+
+    /**
+     * 两列：A 计权、Fast 时间计权的声级（已含校准偏移；数字静音的帧留空），和这一帧用的用户校准偏移
+     * （没校准为 0）。计权方式写在列名里：这个工具只有 A 计权、Fast 一种。
+     */
+    val COLUMNS = listOf(
+        RecordColumn("laf", "A 计权声级 LAF", "dB(A)"),
+        RecordColumn("user_offset", "校准偏移", "dB"),
+    )
 }
 
 /**

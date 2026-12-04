@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- 声级计。归 feature/sound 的作者所有。 -->
 <resources>
-    <string name="sound_rationale">声级计需要麦克风来测量声音。只在这一页打开时采集，不录音、不保存。</string>
+    <string name="sound_rationale">声级计需要麦克风来测量声音。只在这一页打开时采集，不录音；点「录制」时只保存声级读数，不保存声音。</string>
 
     <string name="sound_back">返回</string>
     <string name="sound_show_info">查看说明卡</string>
@@ -39,9 +39,6 @@
     <string name="sound_axis_2k">2 k</string>
     <string name="sound_axis_20k">20 kHz</string>
     <string name="sound_spectrum_description">频谱，20 赫兹到 20 千赫兹，峰值 %1$s</string>
-
-    <string name="sound_record">录制</string>
-    <string name="sound_later_version">后续版本提供</string>
 
     <!-- 音源名称，MicrophoneSource 也用 -->
     <string name="sound_source_unprocessed">未处理</string>

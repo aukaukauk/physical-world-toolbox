@@ -1,0 +1,267 @@
+package dev.toolbox.core.record
+
+import dev.toolbox.core.catalog.ToolId
+import java.util.concurrent.atomic.AtomicLong
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+
+/** 录制器对外的状态。界面（[dev.toolbox.ui.components.RecordingActionRow]）直接按它画按钮和提示。 */
+sealed interface RecorderState {
+    /** 没在录。 */
+    data object Idle : RecorderState
+
+    /** 点了录制，正在建文件（第一次还要读盘），很快就会变成 [Recording] 或 [Failed]。 */
+    data object Starting : RecorderState
+
+    /**
+     * 正在录。[elapsedNanos] 从开始算起，约每 [Recorder.TICK_MILLIS] 更新一次；[rows] 是已经交给写盘的行数，
+     * [bytes] 是已经写进文件的大小（写盘每秒冲刷一次，所以比行数慢一点）。
+     */
+    data class Recording(val recordId: String, val elapsedNanos: Long, val rows: Long, val bytes: Long) : RecorderState
+
+    /** 停下了，正在把排队的行写完。 */
+    data class Saving(val recordId: String) : RecorderState
+
+    /**
+     * 已保存。[reason] 是存储层记下的结束原因（用户停止 = `USER`；行数、大小上限、写盘积压是其余几种），
+     * [cause] 是谁让它停的（用户、离开页面、数据源断了、到了上限）。[durationMillis] 按墙上时间算。
+     */
+    data class Saved(
+        val recordId: String,
+        val rows: Long,
+        val bytes: Long,
+        val durationMillis: Long,
+        val reason: RecordStopReason,
+        val cause: StopCause,
+    ) : RecorderState
+
+    /** 出错。开始时就失败（[recordId] 为 null，什么也没留下）；写到一半出错时已经写下的完整行留在那条记录里。 */
+    data class Failed(val recordId: String?, val error: RecorderError) : RecorderState
+}
+
+/** 是谁让录制停下的。 */
+enum class StopCause {
+    /** 用户点了停止。 */
+    USER,
+
+    /** 页面不在前台了：离开页面、切到后台、锁屏。这一版没有前台服务，硬件跟着页面关，录制也停下并保存。 */
+    LEFT_SCREEN,
+
+    /** 数据源断了（麦克风被占用、传感器出错……），工具自己判断后调用。 */
+    SOURCE_LOST,
+
+    /** 到了行数 / 文件大小上限，或写盘跟不上。原因见 [RecorderState.Saved.reason]。 */
+    LIMIT,
+}
+
+enum class RecorderError {
+    /** 建不了文件（存储满了、目录不可写）。 */
+    START_FAILED,
+
+    /** 写到一半出错。 */
+    WRITE_FAILED,
+}
+
+/** 正在开始、正在录或正在保存：录制按钮这时是「停止」，会改变数据含义的设置这时要禁用。 */
+val RecorderState.isActive: Boolean
+    get() = this is RecorderState.Starting || this is RecorderState.Recording || this is RecorderState.Saving
+
+/**
+ * 各工具共用的录制器，放在工具的 ViewModel 里（每个页面一个）。用法见 `docs/recording.md`：
+ *
+ * ```
+ * val recorder = Recorder(store = { container.records }, scope = viewModelScope, finishScope = container.appScope)
+ * recorder.start(ToolId.SOUND_LEVEL, toolName, columns)     // 点「录制」
+ * recorder.append(doubleArrayOf(level, offset))             // 每来一个读数，任何线程，不阻塞
+ * recorder.stop()                                           // 点「停止」
+ * override fun onCleared() = recorder.close()               // 离开页面：停止并保存
+ * ```
+ *
+ * - 时间戳用单调时钟（[clock]，默认 `System.nanoTime`）的纳秒差，第一列是从开始录制算起的秒数。
+ *   读数自带时间戳（传感器、麦克风帧是 `elapsedRealtimeNanos`）时，构造时把 [clock] 换成同一个时钟，
+ *   再用 `append(values, timestampNanos)` 传进来；开始之前的读数（重放的旧帧）丢掉。
+ * - [append] 只是入队（[ActiveRecording.append] 的 `trySend`），不碰文件，读数线程上直接调。
+ *   写盘跟不上（队列满）时存储层自动收尾，状态变成 [RecorderState.Saved]，原因 `BUFFER_LIMIT`。
+ * - 停止在 [finishScope]（进程级作用域，`container.appScope`）里完成：ViewModel 清掉了也会把排队的行写完、收尾。
+ *
+ * 线程：[start]、[stop]、[dismiss]、[close] 可以在任何线程调；状态在 [scope] 和 [finishScope] 里更新。
+ *
+ * @param store 取存储。第一次取会读盘，所以在 [io] 上调用。
+ */
+class Recorder(
+    private val store: () -> RecordStore,
+    private val scope: CoroutineScope,
+    private val finishScope: CoroutineScope,
+    private val clock: () -> Long = System::nanoTime,
+    private val wallClock: () -> Long = System::currentTimeMillis,
+    private val io: CoroutineDispatcher = Dispatchers.IO,
+    private val tickMillis: Long = TICK_MILLIS,
+) {
+    private class Session(val recording: ActiveRecording, val startNanos: Long) {
+        val id: String = recording.meta.value.id
+        val rows = AtomicLong()
+        var watcher: Job? = null
+    }
+
+    private val lock = Any()
+    private val mutable = MutableStateFlow<RecorderState>(RecorderState.Idle)
+    val state: StateFlow<RecorderState> = mutable.asStateFlow()
+
+    @Volatile
+    private var session: Session? = null
+
+    // 下面两个只在 lock 里读写
+    private var starting = false
+    private var pendingStop: StopCause? = null
+
+    /** 正在录（[append] 会被收下）。 */
+    val isRecording: Boolean get() = session != null
+
+    /**
+     * 开始录制。已经在开始、在录时什么也不做。
+     *
+     * @param toolName 工具名（`stringResource(tool.name)` 由页面传进 ViewModel），用来拼默认标题。
+     * @param columns 各列的标识、名称、单位，顺序就是 [append] 里数值的顺序。
+     * @param sourceKey 可选，数据来自哪个数据源（`SourceKey.encode()`）。
+     */
+    fun start(
+        tool: ToolId?,
+        toolName: String,
+        columns: List<RecordColumn>,
+        sourceKey: String? = null,
+        title: String = RecordTitles.default(toolName, wallClock()),
+    ) {
+        synchronized(lock) {
+            if (starting || session != null) return
+            starting = true
+            pendingStop = null
+            mutable.value = RecorderState.Starting
+        }
+        // 建文件放在进程级作用域里，不随页面取消：建好了却没人收尾，那条记录就会一直挂着「正在录制」
+        finishScope.launch {
+            val recording = try {
+                withContext(io) { store().start(tool, sourceKey, title, columns) }
+            } catch (_: Exception) {
+                synchronized(lock) {
+                    starting = false
+                    pendingStop = null
+                    mutable.value = RecorderState.Failed(null, RecorderError.START_FAILED)
+                }
+                return@launch
+            }
+            val s = Session(recording, clock())
+            val stopNow = synchronized(lock) {
+                starting = false
+                session = s
+                mutable.value = RecorderState.Recording(s.id, 0, 0, recording.meta.value.fileBytes)
+                pendingStop.also { pendingStop = null }
+            }
+            // 建文件期间点了停止、或页面已经没了（ViewModel 清掉，scope 取消）：马上收尾
+            if (stopNow != null || !scope.isActive) {
+                finish(stopNow ?: StopCause.LEFT_SCREEN)
+                return@launch
+            }
+            s.watcher = scope.launch { watch(s) }
+        }
+    }
+
+    /**
+     * 追加一行，[values] 按列的顺序，没有读数的格子传 `Double.NaN`（CSV 里是空格子）。不在录时忽略。
+     * 不阻塞、不碰文件；数组会被复制，调用方可以复用。
+     *
+     * @param timestampNanos 这一行的时刻，和构造时的 [clock] 同一个时钟；默认取现在。
+     */
+    fun append(values: DoubleArray, timestampNanos: Long = clock()) {
+        val s = session ?: return
+        val elapsed = timestampNanos - s.startNanos
+        if (elapsed < 0) return
+        s.recording.append(elapsed, values)
+        s.rows.incrementAndGet()
+    }
+
+    /** 停止并保存。[cause] 默认是用户点了停止；离开页面、数据源断了时传对应的原因。 */
+    fun stop(cause: StopCause = StopCause.USER) = finish(cause)
+
+    /** 已保存 / 出错的提示看过了（点了关闭或提示到时间）：回到空闲。在录时什么也不做。 */
+    fun dismiss() {
+        synchronized(lock) {
+            val current = mutable.value
+            if (current is RecorderState.Saved || current is RecorderState.Failed) mutable.value = RecorderState.Idle
+        }
+    }
+
+    /** ViewModel 清掉时调用（`onCleared`）：在录就停止并保存，不丢弃。 */
+    fun close() = finish(StopCause.LEFT_SCREEN)
+
+    private suspend fun watch(s: Session) = coroutineScope {
+        // 存储层自己收尾（上限、积压）或写盘出错时，元数据先变；这里看到后走同一条收尾路径
+        val ending = launch {
+            s.recording.meta.collect { m ->
+                if (m.complete || m.stopReason == RecordStopReason.WRITE_ERROR) finish(StopCause.LIMIT)
+            }
+        }
+        while (isActive) {
+            val current = synchronized(lock) {
+                (session === s).also { mine ->
+                    if (mine) {
+                        val bytes = s.recording.meta.value.fileBytes
+                        mutable.value = RecorderState.Recording(s.id, clock() - s.startNanos, s.rows.get(), bytes)
+                    }
+                }
+            }
+            if (!current) break
+            delay(tickMillis)
+        }
+        ending.cancel()
+    }
+
+    private fun finish(cause: StopCause) {
+        val s = synchronized(lock) {
+            if (starting) {
+                if (pendingStop == null) pendingStop = cause
+                return
+            }
+            val current = session ?: return
+            session = null
+            mutable.value = RecorderState.Saving(current.id)
+            current
+        }
+        s.watcher?.cancel()
+        finishScope.launch {
+            val result = try {
+                val meta = s.recording.stop()
+                val reason = meta.stopReason ?: RecordStopReason.USER
+                val limited = reason != RecordStopReason.USER
+                RecorderState.Saved(
+                    recordId = meta.id,
+                    rows = meta.rowCount,
+                    bytes = meta.fileBytes,
+                    durationMillis = meta.durationMillis ?: 0L,
+                    reason = reason,
+                    cause = if (limited) StopCause.LIMIT else cause,
+                )
+            } catch (_: Exception) {
+                RecorderState.Failed(s.id, RecorderError.WRITE_FAILED)
+            }
+            synchronized(lock) {
+                // 这期间又开始了新的一次（保存很快，一般不会）：不要盖掉新的状态
+                if (session == null && !starting) mutable.value = result
+            }
+        }
+    }
+
+    companion object {
+        /** 录制中的时长、行数多久刷新一次。 */
+        const val TICK_MILLIS = 250L
+    }
+}

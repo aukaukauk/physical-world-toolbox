@@ -51,6 +51,9 @@ import dev.toolbox.core.permission.PermissionPrompt
 import dev.toolbox.core.permission.PermissionStatus
 import dev.toolbox.core.permission.PermissionUiState
 import dev.toolbox.core.permission.rememberPermissionGate
+import dev.toolbox.core.record.RecorderState
+import dev.toolbox.core.record.StopRecordingWhenHidden
+import dev.toolbox.core.record.isActive
 import dev.toolbox.core.source.audio.MicAudioSource
 import dev.toolbox.core.source.audio.MicFailure
 import dev.toolbox.ui.color
@@ -64,9 +67,9 @@ import dev.toolbox.ui.components.PrimaryActionButton
 import dev.toolbox.ui.components.ReadingCard
 import dev.toolbox.ui.components.ReadingCardRow
 import dev.toolbox.ui.components.ReadingCardSize
+import dev.toolbox.ui.components.RecordingActionRow
 import dev.toolbox.ui.components.SecondaryActionButton
 import dev.toolbox.ui.components.StatusChip
-import dev.toolbox.ui.components.ToolActionRow
 import dev.toolbox.ui.components.ToolScaffold
 import dev.toolbox.ui.components.ToolboxIcons
 import dev.toolbox.ui.components.pressable
@@ -82,9 +85,18 @@ import kotlin.math.roundToInt
 fun SoundLevelRoute(nav: AppNavigator) {
     val appContext = LocalContext.current.applicationContext
     val vm = appViewModel {
-        SoundLevelViewModel(it.sources.microphone, SoundCalibration(PreferencesCalibrationStore(appContext)))
+        SoundLevelViewModel(
+            microphone = it.sources.microphone,
+            calibration = SoundCalibration(PreferencesCalibrationStore(appContext)),
+            records = { it.records },
+            appScope = it.appScope,
+        )
     }
     val state by vm.state.collectAsStateWithLifecycle()
+    val recording by vm.recorder.state.collectAsStateWithLifecycle()
+    // 离开页面、切到后台：录制停止并保存（麦克风这时也关了）
+    StopRecordingWhenHidden(vm.recorder)
+    val toolName = stringResource(R.string.tool_sound_level)
     val gate = rememberPermissionGate(AppPermission.MICROPHONE)
     LaunchedEffect(gate.state.isReady) { vm.setActive(gate.state.isReady) }
     val calibration = remember(vm) {
@@ -101,10 +113,13 @@ fun SoundLevelRoute(nav: AppNavigator) {
         permission = gate.state,
         onPermissionAction = gate::performNextAction,
         onBack = nav::back,
-        onRecord = vm::onRecord,
+        onRecord = { vm.toggleRecording(toolName) },
         onRawData = { nav.openDataSource(DataSourceId.MICROPHONE) },
         onRetry = vm::retry,
         calibration = calibration,
+        recording = recording,
+        onOpenRecord = nav::openRecord,
+        onDismissRecording = vm::dismissRecording,
     )
 }
 
@@ -115,6 +130,10 @@ fun SoundLevelRoute(nav: AppNavigator) {
  * 读数变化时它们保持同一个实例，跳过重组，只有读数相关的几块跟着重组。
  *
  * 主读数区左上角的标签（「未校准 · 相对值」/「已校准 · −2.5 dB」）可以点，打开校准卡（[SoundCalibrationSheet]）。
+ * 录制中这个标签不能点：改校准偏移会让录下的读数前后含义不同（每行也记了当时的偏移）。
+ *
+ * @param onRecord 录制按钮：没在录就开始，在录就停止。
+ * @param recording 录制器的状态（`vm.recorder.state`），画按钮和上面的状态条。
  */
 @Composable
 fun SoundLevelScreen(
@@ -127,11 +146,15 @@ fun SoundLevelScreen(
     onRetry: () -> Unit = {},
     calibration: CalibrationActions = CalibrationActions.Noop,
     initiallyShowCalibration: Boolean = false,
+    recording: RecorderState = RecorderState.Idle,
+    onOpenRecord: (String) -> Unit = {},
+    onDismissRecording: () -> Unit = {},
 ) {
     var showInfo by rememberSaveable { mutableStateOf(false) }
     var showCalibration by rememberSaveable { mutableStateOf(initiallyShowCalibration) }
     val category = Category.SOUND.color
-    val recordHint = state.recordHint
+    val recordingActive = recording.isActive
+    val canRecord = permission.isReady && state.failure == null
     val audioSource = state.audioSource
     val userOffsetDb = state.userOffsetDb
     val sheetState = calibrationSheetState(state)
@@ -142,15 +165,12 @@ fun SoundLevelScreen(
         onInfo = { showInfo = true },
         infoContentDescription = stringResource(R.string.sound_show_info),
         bottomBar = {
-            ToolActionRow(
-                primary = {
-                    PrimaryActionButton(
-                        text = stringResource(if (recordHint) R.string.sound_later_version else R.string.sound_record),
-                        onClick = onRecord,
-                        modifier = Modifier.fillMaxWidth(),
-                        recordDot = true,
-                    )
-                },
+            RecordingActionRow(
+                state = recording,
+                onToggle = onRecord,
+                onOpenRecord = onOpenRecord,
+                onDismiss = onDismissRecording,
+                enabled = canRecord,
                 secondary = { SecondaryActionButton(stringResource(R.string.action_raw_data), onRawData) },
             )
         },
@@ -193,7 +213,7 @@ fun SoundLevelScreen(
                     clipping = m?.clipping == true,
                     noSignal = m?.noSignal == true,
                     userOffsetDb = userOffsetDb,
-                    onCalibrate = { showCalibration = true },
+                    onCalibrate = if (recordingActive) null else ({ showCalibration = true }),
                 )
             }
             // 传格式化好的文字：最小 / 平均 / 最大多数帧不变，文字相同时这一排跳过重组
@@ -239,11 +259,11 @@ private fun soundInfoRows(audioSourceName: String, userOffsetDb: Float): List<In
  * @param level 当前 LAF（已含校准）；还没有读数或这一帧是数字静音时为 null，显示「—」。
  * @param noSignal 数字静音持续了一会儿，说明可能的原因。
  * @param userOffsetDb 当前音源的用户校准偏移，0 表示没校准。
- * @param onCalibrate 点校准标签：打开校准卡。
+ * @param onCalibrate 点校准标签：打开校准卡。录制中为 null，标签不能点。
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun LevelPanel(level: Float?, clipping: Boolean, noSignal: Boolean, userOffsetDb: Float, onCalibrate: () -> Unit) {
+private fun LevelPanel(level: Float?, clipping: Boolean, noSignal: Boolean, userOffsetDb: Float, onCalibrate: (() -> Unit)?) {
     val category = Category.SOUND.color
     // 只把分档交给下面这一行：读数每帧都变，分档很少变，这一行就不用跟着重组
     val reference = level?.let(::referenceText)
@@ -305,15 +325,15 @@ private fun LevelPanel(level: Float?, clipping: Boolean, noSignal: Boolean, user
 
 /**
  * 主读数区左上角的校准标签：样子和状态标签（深底白字的胶囊）一样，后面多一个「›」表示能点，点了打开校准卡。
- * 可点区域补到 48 dp 高，按下整块缩放。
+ * 可点区域补到 48 dp 高，按下整块缩放。[onClick] 为 null（录制中）时不能点，也不画「›」。
  */
 @Composable
-private fun CalibrationChip(text: String, onClick: () -> Unit) {
+private fun CalibrationChip(text: String, onClick: (() -> Unit)?) {
     val colors = ToolboxTheme.colors
     Box(
         modifier = Modifier
             .heightIn(min = ToolboxDimens.MinTouchTarget)
-            .pressable(onClickLabel = stringResource(R.string.sound_calibrate_action), onClick = onClick),
+            .pressable(enabled = onClick != null, onClickLabel = stringResource(R.string.sound_calibrate_action), onClick = { onClick?.invoke() }),
         contentAlignment = Alignment.CenterStart,
     ) {
         Row(
@@ -326,7 +346,7 @@ private fun CalibrationChip(text: String, onClick: () -> Unit) {
         ) {
             Text(text = text, style = ToolboxTheme.typography.chip, color = colors.onInk)
             // 返回箭头左右翻过来就是「›」
-            Icon(
+            if (onClick != null) Icon(
                 imageVector = ToolboxIcons.Back,
                 contentDescription = null,
                 tint = colors.onInk,
@@ -546,9 +566,14 @@ internal fun sampleMeasurement(level: Float = 46.2f, clipping: Boolean = false) 
 private val granted = PermissionUiState(AppPermission.MICROPHONE, PermissionStatus.Granted)
 
 @Composable
-private fun SoundPreview(state: SoundLevelUiState, permission: PermissionUiState = granted, showCalibration: Boolean = false) {
+private fun SoundPreview(
+    state: SoundLevelUiState,
+    permission: PermissionUiState = granted,
+    showCalibration: Boolean = false,
+    recording: RecorderState = RecorderState.Idle,
+) {
     ToolboxTheme(reducedMotion = true) {
-        SoundLevelScreen(state, permission, {}, {}, {}, {}, {}, initiallyShowCalibration = showCalibration)
+        SoundLevelScreen(state, permission, {}, {}, {}, {}, {}, initiallyShowCalibration = showCalibration, recording = recording)
     }
 }
 
@@ -611,7 +636,9 @@ private fun SoundDeniedPreview() = SoundPreview(
     PermissionUiState(AppPermission.MICROPHONE, PermissionStatus.PermanentlyDenied),
 )
 
-@Preview(name = "声级计 · 360dp 大字体 · 录制提示", widthDp = 360, heightDp = 800, fontScale = 1.5f)
+@Preview(name = "声级计 · 360dp 大字体 · 录制中", widthDp = 360, heightDp = 800, fontScale = 1.5f)
 @Composable
-private fun SoundNarrowPreview() =
-    SoundPreview(SoundLevelUiState(sampleMeasurement(clipping = true), recordHint = true))
+private fun SoundNarrowPreview() = SoundPreview(
+    SoundLevelUiState(sampleMeasurement(clipping = true)),
+    recording = RecorderState.Recording("p", 83_000_000_000, 4_150, 61_234),
+)
