@@ -75,17 +75,49 @@ enum class AppPermission(
 
     /** USB 由系统按设备弹窗授权，不是运行时权限。 */
     USB_DEVICE(R.string.permission_usb_device, emptyList(), false),
+
+    /**
+     * Wi-Fi RTT 测距（`WifiRttManager.startRanging`）。SDK 的 `@RequiresPermission` 是精确位置加
+     * `ACCESS_WIFI_STATE`、`CHANGE_WIFI_STATE`、`NEARBY_WIFI_DEVICES`（后两个普通权限安装时就有；
+     * `NEARBY_WIFI_DEVICES` 是 Android 13 起的运行时权限）。测距本身就是在推断位置，清单里的
+     * `NEARBY_WIFI_DEVICES` 没有写 `neverForLocation`，所以各版本都要精确位置，系统定位开关也要开着。
+     * 发请求要的 `ScanResult` 来自 `getScanResults`，那也要精确位置。见 [wifiRangingPermissions]。
+     */
+    WIFI_RANGING(
+        wifiRangingLabel(Build.VERSION.SDK_INT),
+        wifiRangingPermissions(Build.VERSION.SDK_INT),
+        true,
+    ),
     ;
 
     val isLocation: Boolean get() = this == LOCATION_APPROXIMATE || this == LOCATION_PRECISE
 
     /**
-     * 要系统定位开关开着才能用：两种定位权限，以及 Android 11 及以下的蓝牙扫描。
+     * 要系统定位开关开着才能用：两种定位权限，Android 11 及以下的蓝牙扫描，以及 Wi-Fi RTT 测距。
      * 闸门据此检查定位开关（[PermissionUiState.locationEnabled]）、监听开关变化，提示里给「打开定位」。
      */
     val requiresLocationOn: Boolean
-        get() = isLocation || (this == NEARBY_DEVICES && nearbyDevicesNeedLocation(Build.VERSION.SDK_INT))
+        get() = isLocation ||
+            (this == NEARBY_DEVICES && nearbyDevicesNeedLocation(Build.VERSION.SDK_INT)) ||
+            this == WIFI_RANGING
 }
+
+/**
+ * Wi-Fi RTT 测距在这个系统版本上申请哪些权限（见 [AppPermission.WIFI_RANGING]）。纯函数，单元测试覆盖。
+ * 精确位置照 Android 12 起的规定和大致位置一起申请；Android 13 起再加 `NEARBY_WIFI_DEVICES`
+ * （和蓝牙扫描同属「附近设备」一组，系统只弹一个对话框问这一组）。
+ */
+@SuppressLint("InlinedApi")
+fun wifiRangingPermissions(sdkInt: Int): List<String> = buildList {
+    add(Manifest.permission.ACCESS_FINE_LOCATION)
+    add(Manifest.permission.ACCESS_COARSE_LOCATION)
+    if (sdkInt >= Build.VERSION_CODES.TIRAMISU) add(Manifest.permission.NEARBY_WIFI_DEVICES)
+}
+
+/** Wi-Fi RTT 测距权限的名称：Android 12L 及以下只有精确位置；13 起是「精确位置和附近设备」。 */
+@StringRes
+fun wifiRangingLabel(sdkInt: Int): Int =
+    if (sdkInt >= Build.VERSION_CODES.TIRAMISU) R.string.permission_wifi_ranging else R.string.permission_location_precise
 
 /**
  * 「附近设备」在这个系统版本上实际申请哪些权限（见 [AppPermission.NEARBY_DEVICES]）。纯函数，单元测试覆盖。

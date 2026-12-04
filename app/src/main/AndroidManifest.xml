@@ -40,6 +40,12 @@
     <uses-permission android:name="android.permission.VIBRATE" />
 
     <uses-permission android:name="android.permission.BLUETOOTH_CONNECT" />
+    <!-- Wi-Fi RTT 测距：Android 13 起 WifiRttManager.startRanging 要它（运行时权限，「附近设备」一组），只在测距页申请。
+         测距就是在推断位置，所以不写 neverForLocation：各版本另外都要精确位置（上面已声明，不加 maxSdkVersion）。
+         别的页面读 Wi-Fi 扫描结果仍然只靠精确位置，不受它影响 -->
+    <uses-permission
+        android:name="android.permission.NEARBY_WIFI_DEVICES"
+        tools:targetApi="tiramisu" />
     <!-- 硬件都不是必需的：没有的硬件对应的工具和数据源自动隐藏 -->
     <uses-feature android:name="android.hardware.nfc" android:required="false" />
     <uses-feature android:name="android.hardware.consumerir" android:required="false" />
@@ -51,6 +57,7 @@
     <uses-feature android:name="android.hardware.bluetooth_le" android:required="false" />
     <!-- CHANGE_WIFI_STATE 会隐含要求 Wi-Fi 硬件，显式写成非必需 -->
     <uses-feature android:name="android.hardware.wifi" android:required="false" />
+    <uses-feature android:name="android.hardware.wifi.rtt" android:required="false" />
     <uses-feature android:name="android.hardware.sensor.accelerometer" android:required="false" />
     <uses-feature android:name="android.hardware.sensor.gyroscope" android:required="false" />
     <uses-feature android:name="android.hardware.sensor.compass" android:required="false" />
