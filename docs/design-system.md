@@ -5,7 +5,8 @@
 ## 规则
 
 - **只用主题里的值。** 颜色、圆角、字号都从 `ToolboxTheme` 取，不在页面里写色值或 `RoundedCornerShape(…)`。
-- **不用阴影、渐变、描边。** 层次只靠色块。不要用 Material 的 `Card`（自带阴影）、`OutlinedButton` 之类。唯一的例外是 `ToolScaffold` 底部浮在内容上方的操作按钮：组件自己加一层很淡的 ink 色阴影（6 dp），页面不用管。
+- **不用阴影、渐变、描边。** 层次只靠色块。不要用 Material 的 `Card`（自带阴影）、`OutlinedButton` 之类。例外只有两个，都由组件自己处理，页面不用管：
+  `ToolScaffold` 底部浮在内容上方的操作按钮带一层很淡的 ink 色阴影（6 dp）；滚动区顶边的柔和过渡（`Modifier.scrollEdgeFade`，见下面「滚动区顶边」）是一条底色到透明的渐变。
 - **可点击区域 ≥ 48 dp。** 自己做可点的东西时，用 `Modifier.sizeIn(minWidth = 48.dp, minHeight = 48.dp)` 或 `minimumInteractiveComponentSize()`。
 - **读数一律用 `NumericText` / `HeroReading` / `ReadingCard`**，不要用 `Text` 直接显示数字：它们负责等宽数字、放不下时自动缩小、按原型收紧行高。
 - **文字全部从 `strings.xml` 取。** 组件只收参数，不带文案。
@@ -191,8 +192,9 @@ val bubble = rememberTrajectoryValue { state.value.bubble }   // 在 Canvas / gr
 | `SecondaryActionButton(text, onClick, modifier, enabled)` | 60 dp 白色次要按钮；阴影规则同主按钮 |
 | `ToolActionRow(primary, modifier, secondary)` | 工具页底部的主 + 次按钮行 |
 | `ToolTopBar(title, onBack, backContentDescription, modifier, onInfo, infoContentDescription, titleStyle, titleColor)` | 返回 / 标题 / 说明卡按钮。标题最多两行；厂商传感器那种没有空格的长名字在「.」「_」「/」后面断行，两行还放不下时去掉中间一段换成「…」，读屏念完整标题 |
-| `ToolScaffold(title, onBack, backContentDescription, modifier, onInfo, infoContentDescription, bottomBar, overlay, sectionGap, titleStyle, titleColor) { … }` | 工具页骨架：顶栏固定，下面的内容可滚动，`overlay` 放浮层；`sectionGap` 默认 14，v2 页面传 `SectionGapCompact`。左右 20 留白（加 safe drawing 的左右边）只是内容的内边距，滚动区本身贴着屏幕左右边和底边，不在留白处裁切。`bottomBar`（操作行）浮在滚动内容上方：内容可以从按钮两边、中间和下面滚过，一直到屏幕底边（手势条后面）；静止时内容底部留「操作行实测高度 + `sectionGap` + 手势条」，滚到底和以前一样落在按钮上方。没有底部操作行时内容底部留手势条 + 20。焦点控件（输入框）滚进视野时按「操作行上方」算，不会停在按钮后面；软键盘弹出时操作行和滚动区一起让到键盘上方。分类页也用它（`titleStyle = sectionLabel`、`titleColor = inkSecondary`） |
-| `InfoSheet(visible, onDismiss, accentColor, title, closeContentDescription, rows, modifier)` | 说明卡；`rows` 是 `InfoSheetRow(label, text)` 列表，小标题由页面传：测量类用 `ui_info_measures / range / error / failure`（能测什么 / 范围 / 误差 / 何时失灵），发出类（闪光、色光、频闪）用 `ui_info_does / range / caution / failure`（能做什么 / 范围 / 注意 / 何时失灵），行数不限。项目名一栏按最长的项目名定宽，不折行；窄屏大字下这一栏要超过三成宽度时，改成项目名在上、内容在下 |
+| `ToolScaffold(title, onBack, backContentDescription, modifier, onInfo, infoContentDescription, bottomBar, overlay, sectionGap, titleStyle, titleColor) { … }` | 工具页骨架：顶栏固定，下面的内容可滚动，`overlay` 放浮层；滚动区从顶栏下边缘开始，内容滚上去时在那里柔和地淡出（`scrollEdgeFade`），状态栏和顶栏后面始终是底色，静止时内容离顶栏 `sectionGap`，和以前一样；`sectionGap` 默认 14，v2 页面传 `SectionGapCompact`。左右 20 留白（加 safe drawing 的左右边）只是内容的内边距，滚动区本身贴着屏幕左右边和底边，不在留白处裁切。`bottomBar`（操作行）浮在滚动内容上方：内容可以从按钮两边、中间和下面滚过，一直到屏幕底边（手势条后面）；静止时内容底部留「操作行实测高度 + `sectionGap` + 手势条」，滚到底和以前一样落在按钮上方。没有底部操作行时内容底部留手势条 + 20。焦点控件（输入框）滚进视野时按「顶边过渡带下面、操作行上方」算，不会停在淡出的过渡带里或按钮后面；软键盘弹出时操作行和滚动区一起让到键盘上方。分类页也用它（`titleStyle = sectionLabel`、`titleColor = inkSecondary`） |
+| `InfoSheet(visible, onDismiss, accentColor, title, closeContentDescription, rows, modifier)` | 说明卡；`rows` 是 `InfoSheetRow(label, text)` 列表，小标题由页面传：测量类用 `ui_info_measures / range / error / failure`（能测什么 / 范围 / 误差 / 何时失灵），发出类（闪光、色光、频闪）用 `ui_info_does / range / caution / failure`（能做什么 / 范围 / 注意 / 何时失灵），行数不限。项目名一栏按最长的项目名定宽，不折行；窄屏大字下这一栏要超过三成宽度时，改成项目名在上、内容在下。内容长到要在卡片里滚动时，滚上去的部分在卡片上沿淡进 ink 底 |
+| `Modifier.scrollEdgeFade(state, color)` | 滚动区顶边的柔和过渡，`state` 是 `ScrollState` 或 `LazyListState`，`color` 是滚动区后面的底色。见下面「滚动区顶边」 |
 | `SectionLabel(text, modifier, live)` | 13 sp 小节标签，`live` 时前面有闪烁红点 |
 | `SectionTitle(text, modifier, tag)` | 15 sp 分栏标题 + 浅灰小标签，标签太长时换到下一行 |
 | `LiveDot(modifier, color)` | 闪烁的实时红点 |
@@ -201,6 +203,19 @@ val bubble = rememberTrajectoryValue { state.value.bubble }   // 在 Canvas / gr
 | `PermissionPrompt(state, rationale, onAction, modifier, containerColor)`（`core/permission`） | 权限提示，占主读数区的位置；`containerColor` 传所属分类色，和主读数区一致 |
 
 v0.0.1 首页的循环小图形色块（`CategoryTile { glyph }` 和七个 `*Glyph`）在 v0.0.2 删掉了，v2 只用静态的 `CategoryIcons`。
+
+### 滚动区顶边
+
+固定的顶栏（或状态栏）和滚动内容相接的地方，不用一条直线把内容切掉，而是用 `Modifier.scrollEdgeFade(state, color)` 让内容渐渐淡进底色（类似 iOS 的 scroll edge）：
+
+- 过渡带高 24 dp，从滚动区上边缘的纯底色到完全透明，不透明度按 smoothstep 曲线变化（两头平缓，看不出起止线）。状态栏和顶栏后面始终是底色，标题和按钮后面不透出内容。
+- **静止在顶部时不画**，页面和没有过渡带时完全一样。往上滚的头 12 dp 里浓度从 0 线性加到满（跟着滚动距离，不是按时间的动画），滚回顶部又消失。
+  12 dp 不超过工具页内容离顶栏的距离（`sectionGap` 12 / 14），内容碰到上边缘时过渡带已经是满的。
+- 做法是在内容上面盖一条同色渐变，不是离屏图层 + `BlendMode.DstIn` 的透明度遮罩：滚动区后面都是一整块纯色，两种做法算出来的像素一样（浮动按钮的淡阴影也一样），
+  盖渐变每帧只多画一个矩形，不用在 120 Hz 下把整个滚动区（连同相机预览、图表）先画进一张屏幕大小的离屏缓冲。所以 `color` 必须等于滚动区后面的底色。
+- 滚动位置只在绘制阶段读，滚动时不重组。
+- 已经用上的：`ToolScaffold`（全部工具页、数据源详情页、分类页）、首页列表（状态栏下面那条线）、`InfoSheet` 的内部滚动。
+  新写「固定头部 + 滚动内容」时也加上：放在 `verticalScroll` 外面（或 `LazyColumn` 的 modifier 上）、避让系统栏的内边距之后，过渡带从这个修饰符的上边缘画起。
 
 ### v2 新增组件
 
