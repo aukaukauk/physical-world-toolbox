@@ -90,6 +90,7 @@ import dev.toolbox.ui.components.SwapPane
 import dev.toolbox.ui.components.ToolActionRow
 import dev.toolbox.ui.components.ToolScaffold
 import dev.toolbox.ui.components.rememberLastNonNull
+import dev.toolbox.ui.haptics.TransitionHaptic
 import dev.toolbox.ui.theme.ToolboxDimens
 import dev.toolbox.ui.theme.ToolboxTheme
 import dev.toolbox.ui.theme.pingPong
@@ -179,6 +180,8 @@ fun NfcScreen(
     val colors = ToolboxTheme.colors
     val typography = ToolboxTheme.typography
     val ready = state.availability == NfcAvailability.READY
+    // 一张卡处理完时的触感（规则见 NfcUiState.outcomeHaptic）
+    TransitionHaptic(state.busy, origin = "nfc") { from, to -> if (from != null && to == null) state.outcomeHaptic(from) else null }
     ToolScaffold(
         title = stringResource(R.string.tool_nfc),
         onBack = onBack,

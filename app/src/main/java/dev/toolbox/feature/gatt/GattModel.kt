@@ -12,6 +12,7 @@ import dev.toolbox.core.gatt.shortOrNull
 import dev.toolbox.core.source.bluetooth.BleDevice
 import dev.toolbox.core.source.bluetooth.BleScanState
 import dev.toolbox.core.source.bluetooth.macTail
+import dev.toolbox.ui.haptics.HapticKind
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
@@ -39,6 +40,20 @@ enum class DropKind { USER, BACKGROUND, REMOTE, OUT_OF_RANGE, LOCAL, TIMEOUT, NO
 
 /** @property code 系统给的状态码；@property detail 没有更具体分类时的原因文字（来自 `GattClient`）。 */
 data class LinkDrop(val kind: DropKind, val code: Int? = null, val detail: String? = null)
+
+/**
+ * 连接状态从 [from] 变到 [to] 时出哪种触感：连上了（服务也发现完了）出「确认」；没连上、连着的时候掉了出「拒绝」。
+ * 用户自己断开的、退到后台被断开的不出。
+ */
+fun linkHaptic(from: LinkPhase, to: LinkPhase, drop: LinkDrop?): HapticKind? = when {
+    from == to -> null
+    to == LinkPhase.CONNECTED -> HapticKind.CONFIRM
+    to == LinkPhase.FAILED || to == LinkPhase.DISCONNECTED -> when (drop?.kind) {
+        null, DropKind.USER, DropKind.BACKGROUND -> null
+        else -> HapticKind.REJECT
+    }
+    else -> null
+}
 
 /** 服务列表里一个特征：第几个服务的第几个特征（同一 UUID 可能有多个实例，下标才唯一）。 */
 data class CharKey(val service: Int, val characteristic: Int)

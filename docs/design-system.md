@@ -133,7 +133,7 @@ ToolboxDimens.ScreenPadding / SectionGap / SectionGapCompact / HomeSectionGap / 
 | 读数图形 | `rememberTrajectoryValue { … }` 按显示帧求平滑轨迹 | 水平仪气泡、指南针表盘、测光表游标 |
 | 读数过渡 | `readingSettle()` 130 ms 缓出；`readingFollow()` 90 ms 匀速，都不回弹 | 频谱柱、电平条；不经过平滑、偶尔跳一下的值 |
 | 版面变化 | `contentSwap()` 先淡出再淡入；`expandEnter()` / `collapseExit()` 展开、收起高度并淡入淡出；`layoutChange()` 不回弹的弹簧 | 同一位置换内容（加载 → 列表、权限提示 → 读数区）；插进版面的提示条、状态条；`animateContentSize` |
-| 列表 | `motionItem()`（LazyColumn 的项）；`itemPlacement()` / `itemFade()`；`boundsChange()`（非 Lazy 的一组东西重排） | 项增删时淡入淡出、其余项滑动补位。每秒都在重排的列表先让顺序稳定，再加动画 |
+| 列表 | `Modifier.motionItem(scope, motion)`（LazyColumn 的项）、`motionSwapItem`（一块换成另一块时错开淡出淡入）、`MotionRow`（非 Lazy 的行），都在 `ui/components/ListMotion.kt`；规格是 `itemPlacement()` / `itemFade()` / `boundsChange()` | 项增删时淡入淡出、其余项滑动补位。每秒都在重排的列表先让顺序稳定，再加动画 |
 | 环境 | `rememberLoopProgress(periodMillis)` + `pingPong(progress, phase)` | 首页色块上的循环小图形、实时红点 |
 | 页面 | 卡片 → 页面的容器变换（`Modifier.sharedCard(路由, 形状)`）；找不到卡片时整屏横滑；晚到的内容（相机画面）150 ms 淡入 | 打开、关闭工具页、分类页、数据源页；返回只走系统返回手势，页面不跟手 |
 
@@ -209,8 +209,8 @@ val bubble = rememberTrajectoryValue { state.value.bubble }   // 在 Canvas / gr
 | --- | --- | --- |
 | `SELECTION` | SegmentTick（34；CONTEXT_CLICK） | 分段切换、选项组、横向滚动的选项组、色块、底部页签：选中项**真的变了**才振，点已选中的、页面没接受的都不振 |
 | `TOGGLE_ON` / `TOGGLE_OFF` | ToggleOn / ToggleOff（34；CONTEXT_CLICK / CLOCK_TICK） | 手电亮 / 灭、频闪开始 / 停止、音调和噪声开始 / 停止（`ToggleHaptic(on, origin)`，按状态出，没开成不振，退到后台自动停下不振） |
-| `CONFIRM` | Confirm（30；VIRTUAL_KEY） | 录制开始、录制保存 |
-| `REJECT` | Reject（30；LONG_PRESS） | 录制到上限、数据源断了、出错 |
+| `CONFIRM` | Confirm（30；VIRTUAL_KEY） | 录制开始、录制保存；记录另存好了、删掉了；NFC 写成了；GATT 连上了 |
+| `REJECT` | Reject（30；LONG_PRESS） | 录制到上限、数据源断了、出错；记录的保存、分享、改名、删除没成；NFC 没读出来、没写成；GATT 没连上、掉线（用户自己断开的不振） |
 | `ARRIVE` | GestureThresholdActivate（34；CONTEXT_CLICK） | 水平仪调平、指南针指北、量角器到整 90° |
 | `STEP` | SegmentFrequentTick（34；CLOCK_TICK） | 步进器每走一格（值真的变了才振，最密 50 ms 一下） |
 
@@ -242,6 +242,7 @@ debug 包每次请求打一行日志：`adb logcat -s ToolboxHaptics`，内容�
 ### 加新工具时
 
 - 用共用组件（`OptionGroup`、`StepperRow`、`RecordingActionRow`……）就自动有触感和安静规则，不用另写。
+- 后台做完才知道成败的事（保存文件、写标签、连接设备）用 `TransitionHaptic(value, origin) { from, to -> … }`：状态变了才问一次规则，进入页面时已有的状态不振。规则写成页面模型里的纯函数并加测试（例子：`linkHaptic`、`NfcUiState.outcomeHaptic`）。系统自己会振的时刻（NFC 贴上标签的那一下）不要再叠一次。
 - 自己的开关用 `ToggleHaptic`；「到位」先想清楚是不是真的有意义，再用 `ArrivalDetector`，不要每过一个刻度就振。
 - 本身就用振动马达做功能的工具（节拍器的振动）不要再加触感。
 

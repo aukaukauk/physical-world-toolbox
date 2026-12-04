@@ -83,6 +83,9 @@ import dev.toolbox.ui.components.TimeSeriesChart
 import dev.toolbox.ui.components.ToolActionRow
 import dev.toolbox.ui.components.ToolScaffold
 import dev.toolbox.ui.components.leavingHidden
+import dev.toolbox.ui.haptics.HapticKind
+import dev.toolbox.ui.haptics.LocalToolboxHaptics
+import dev.toolbox.ui.haptics.TransitionHaptic
 import dev.toolbox.ui.theme.ToolboxDimens
 import dev.toolbox.ui.theme.ToolboxTheme
 import dev.toolbox.ui.theme.collectAsStateWhenSettled
@@ -101,7 +104,22 @@ fun RecordDetailRoute(recordId: String, nav: AppNavigator) {
     val preview by vm.preview.collectAsStateWhenSettled()
     val message by vm.message.collectAsStateWithLifecycle()
     val deleted by vm.isDeleted.collectAsStateWithLifecycle()
-    LaunchedEffect(deleted) { if (deleted) nav.back() }
+    val haptics = LocalToolboxHaptics.current
+    LaunchedEffect(deleted) {
+        if (deleted) {
+            // 删掉了：确认一下再退回去
+            haptics.perform(HapticKind.CONFIRM, "records.delete")
+            nav.back()
+        }
+    }
+    // 结果提示出现时：存好了是确认，没成（保存、分享、改名、删除）是拒绝
+    TransitionHaptic(message, origin = "records.message") { _, shown ->
+        when (shown) {
+            null -> null
+            DetailMessage.SAVED -> HapticKind.CONFIRM
+            else -> HapticKind.REJECT
+        }
+    }
 
     val context = LocalContext.current
     val saveLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument(CSV_MIME)) { uri ->

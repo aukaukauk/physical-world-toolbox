@@ -80,6 +80,7 @@ import dev.toolbox.ui.components.ToolActionRow
 import dev.toolbox.ui.components.ToolScaffold
 import dev.toolbox.ui.components.pressable
 import dev.toolbox.ui.components.rememberRowMotion
+import dev.toolbox.ui.haptics.TransitionHaptic
 import dev.toolbox.ui.theme.ToolboxDimens
 import dev.toolbox.ui.theme.ToolboxTheme
 import java.util.UUID
@@ -123,6 +124,8 @@ fun GattScreen(
     val category = Category.WIRELESS.color
     val usable = state.present && permissionReady
     val backToPick = state.stage == GattStage.DEVICE && state.fromPicker
+    // 连上、没连上、掉线时的触感（规则见 linkHaptic）
+    TransitionHaptic(state.link, origin = "gatt.link") { from, to -> linkHaptic(from, to, state.drop) }
     ToolScaffold(
         title = stringResource(R.string.tool_gatt_browser),
         onBack = actions.onBack,

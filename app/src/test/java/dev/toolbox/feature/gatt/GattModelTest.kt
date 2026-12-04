@@ -9,6 +9,7 @@ import dev.toolbox.core.permission.nearbyConnectPermissions
 import dev.toolbox.core.permission.nearbyDevicesPermissions
 import dev.toolbox.core.source.bluetooth.BleDevice
 import dev.toolbox.feature.blescan.stableSignalOrder
+import dev.toolbox.ui.haptics.HapticKind
 import java.io.IOException
 import java.time.ZoneOffset
 import java.util.UUID
@@ -203,5 +204,22 @@ class GattModelTest {
         // Android 10、11：连接不是运行时权限，扫描和蓝牙扫描页一样要精确位置
         assertEquals(nearbyDevicesPermissions(30), nearbyConnectPermissions(30))
         assertEquals(listOf("android.permission.BLUETOOTH_SCAN"), nearbyDevicesPermissions(31))
+    }
+
+    @Test
+    fun `link haptic confirms a connection and rejects only drops the user did not ask for`() {
+        assertEquals(HapticKind.CONFIRM, linkHaptic(LinkPhase.DISCOVERING, LinkPhase.CONNECTED, null))
+        assertNull(linkHaptic(LinkPhase.IDLE, LinkPhase.CONNECTING, null))
+        assertNull(linkHaptic(LinkPhase.CONNECTING, LinkPhase.DISCOVERING, null))
+        assertNull(linkHaptic(LinkPhase.CONNECTED, LinkPhase.CONNECTED, null))
+
+        assertEquals(HapticKind.REJECT, linkHaptic(LinkPhase.CONNECTING, LinkPhase.FAILED, LinkDrop(DropKind.TIMEOUT)))
+        assertEquals(HapticKind.REJECT, linkHaptic(LinkPhase.CONNECTED, LinkPhase.DISCONNECTED, LinkDrop(DropKind.REMOTE)))
+        assertEquals(HapticKind.REJECT, linkHaptic(LinkPhase.CONNECTED, LinkPhase.DISCONNECTED, LinkDrop(DropKind.OUT_OF_RANGE)))
+        // 用户自己断开、退到后台被断开：不振
+        assertNull(linkHaptic(LinkPhase.CONNECTED, LinkPhase.DISCONNECTED, LinkDrop(DropKind.USER)))
+        assertNull(linkHaptic(LinkPhase.CONNECTING, LinkPhase.FAILED, LinkDrop(DropKind.USER)))
+        assertNull(linkHaptic(LinkPhase.CONNECTED, LinkPhase.DISCONNECTED, LinkDrop(DropKind.BACKGROUND)))
+        assertNull(linkHaptic(LinkPhase.CONNECTED, LinkPhase.IDLE, null))
     }
 }

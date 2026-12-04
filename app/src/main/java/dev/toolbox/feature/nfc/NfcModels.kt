@@ -12,6 +12,7 @@ import dev.toolbox.core.nfc.textRecord
 import dev.toolbox.core.nfc.transit.TransitCard
 import dev.toolbox.core.nfc.transit.TransitTransaction
 import dev.toolbox.core.nfc.uriRecord
+import dev.toolbox.ui.haptics.HapticKind
 import java.nio.ByteBuffer
 import java.nio.charset.CharacterCodingException
 import java.time.LocalDate
@@ -51,6 +52,21 @@ data class NfcUiState(
     /** 读卡模式要不要开着（还要页面在前台、NFC 已开）。 */
     val readerWanted: Boolean
         get() = if (mode == NfcMode.WRITE) true else listening
+}
+
+/**
+ * 一张卡处理完时出哪种触感，[finished] 是发起这次处理的页签。贴上标签的那一下系统自己会振，所以读出来了不再出；
+ * 没读出来、没写成出「拒绝」，写成了出「确认」（可以拿开了）。写进去但读回来不一致也算没写成。
+ */
+fun NfcUiState.outcomeHaptic(finished: NfcMode): HapticKind? = when (finished) {
+    NfcMode.READ -> if (read == ReadOutcome.Failed) HapticKind.REJECT else null
+    NfcMode.WRITE -> write?.let {
+        if (it.result == NdefWriteResult.Written && it.verified != false) HapticKind.CONFIRM else HapticKind.REJECT
+    }
+    NfcMode.TRANSIT -> when (transit) {
+        null, is TransitOutcome.Card -> null
+        else -> HapticKind.REJECT
+    }
 }
 
 /** 一次读取的结果。 */

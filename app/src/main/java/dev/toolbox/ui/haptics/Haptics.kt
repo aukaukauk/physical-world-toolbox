@@ -7,7 +7,9 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.Stable
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
@@ -158,6 +160,27 @@ fun ToggleHaptic(on: Boolean, origin: String) {
         }
     }
 }
+
+/**
+ * 「结果出来了」的触感：[value] 变了以后调 [kind]（旧值、新值），它返回哪一种就出哪一种，返回 null 不出。
+ * 进入页面时已经有的状态不出。用在后台做完一件事才知道结果的地方（保存文件、写标签、连接设备）；
+ * 规则写成页面模型里的纯函数，这里只负责在变化时调它。
+ */
+@Composable
+fun <T> TransitionHaptic(value: T, origin: String, kind: (from: T, to: T) -> HapticKind?) {
+    val haptics = LocalToolboxHaptics.current
+    val currentKind by rememberUpdatedState(kind)
+    val last = remember { LastValue(value) }
+    LaunchedEffect(value) {
+        val from = last.value
+        if (from != value) {
+            last.value = value
+            currentKind(from, value)?.let { haptics.perform(it, origin) }
+        }
+    }
+}
+
+private class LastValue<T>(var value: T)
 
 /**
  * 读数驱动的「到位」触感：每次参数变化喂给 [detector]（见 [ArrivalDetector] 的回差、间隔、屏蔽期），

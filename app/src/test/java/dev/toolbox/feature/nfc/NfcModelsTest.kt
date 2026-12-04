@@ -3,11 +3,13 @@ package dev.toolbox.feature.nfc
 import dev.toolbox.core.nfc.MifareClassicInfo
 import dev.toolbox.core.nfc.NdefInfo
 import dev.toolbox.core.nfc.NdefRecordData
+import dev.toolbox.core.nfc.NdefWriteResult
 import dev.toolbox.core.nfc.NfcTagSummary
 import dev.toolbox.core.nfc.UltralightInfo
 import dev.toolbox.core.nfc.textRecord
 import dev.toolbox.core.nfc.uriRecord
 import dev.toolbox.core.nfc.transit.TransitTransaction
+import dev.toolbox.ui.haptics.HapticKind
 import java.time.LocalDate
 import java.time.LocalDateTime
 import org.junit.Assert.assertEquals
@@ -149,5 +151,36 @@ class NfcModelsTest {
         assertNull(formatDate(null))
         assertEquals("2024-12-01 09:05", formatDateTime(LocalDateTime.of(2024, 12, 1, 9, 5, 59)))
         assertNull(formatDateTime(null))
+    }
+
+    @Test
+    fun `outcome haptic stays silent for a tag that was read`() {
+        // 贴上标签的那一下系统已经振过，读出来了不再叠一次
+        val read = NfcUiState(read = ReadOutcome.Read(tagFacts(summary(ndef = null))))
+        assertNull(read.outcomeHaptic(NfcMode.READ))
+        assertEquals(HapticKind.REJECT, NfcUiState(read = ReadOutcome.Failed).outcomeHaptic(NfcMode.READ))
+        assertNull(NfcUiState().outcomeHaptic(NfcMode.READ))
+    }
+
+    @Test
+    fun `outcome haptic confirms a write only when it was not read back wrong`() {
+        fun write(result: NdefWriteResult, verified: Boolean? = null) =
+            NfcUiState(write = WriteOutcome(result, verified)).outcomeHaptic(NfcMode.WRITE)
+        assertEquals(HapticKind.CONFIRM, write(NdefWriteResult.Written, verified = true))
+        assertEquals(HapticKind.CONFIRM, write(NdefWriteResult.Written, verified = null))
+        assertEquals(HapticKind.REJECT, write(NdefWriteResult.Written, verified = false))
+        assertEquals(HapticKind.REJECT, write(NdefWriteResult.ReadOnly))
+        assertEquals(HapticKind.REJECT, write(NdefWriteResult.TooLarge(needed = 200, capacity = 137)))
+        assertEquals(HapticKind.REJECT, write(NdefWriteResult.Failed("io")))
+        assertNull(NfcUiState().outcomeHaptic(NfcMode.WRITE))
+    }
+
+    @Test
+    fun `outcome haptic rejects a card that is not a readable transit card`() {
+        assertEquals(HapticKind.REJECT, NfcUiState(transit = TransitOutcome.NotTransit).outcomeHaptic(NfcMode.TRANSIT))
+        assertEquals(HapticKind.REJECT, NfcUiState(transit = TransitOutcome.ConnectFailed).outcomeHaptic(NfcMode.TRANSIT))
+        assertNull(NfcUiState().outcomeHaptic(NfcMode.TRANSIT))
+        // 只看发起这次处理的页签的结果，别的页签留着的旧结果不算
+        assertNull(NfcUiState(read = ReadOutcome.Failed).outcomeHaptic(NfcMode.TRANSIT))
     }
 }
