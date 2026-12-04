@@ -132,6 +132,8 @@ ToolboxDimens.ScreenPadding / SectionGap / SectionGapCompact / HomeSectionGap / 
 | 状态 | `stateChange()` 250 ms；`stateEmphasis()` 弹簧强回弹 | 整块换色（水平仪调平反色）、中心环放大 |
 | 读数图形 | `rememberTrajectoryValue { … }` 按显示帧求平滑轨迹 | 水平仪气泡、指南针表盘、测光表游标 |
 | 读数过渡 | `readingSettle()` 130 ms 缓出；`readingFollow()` 90 ms 匀速，都不回弹 | 频谱柱、电平条；不经过平滑、偶尔跳一下的值 |
+| 版面变化 | `contentSwap()` 先淡出再淡入；`expandEnter()` / `collapseExit()` 展开、收起高度并淡入淡出；`layoutChange()` 不回弹的弹簧 | 同一位置换内容（加载 → 列表、权限提示 → 读数区）；插进版面的提示条、状态条；`animateContentSize` |
+| 列表 | `motionItem()`（LazyColumn 的项）；`itemPlacement()` / `itemFade()`；`boundsChange()`（非 Lazy 的一组东西重排） | 项增删时淡入淡出、其余项滑动补位。每秒都在重排的列表先让顺序稳定，再加动画 |
 | 环境 | `rememberLoopProgress(periodMillis)` + `pingPong(progress, phase)` | 首页色块上的循环小图形、实时红点 |
 | 页面 | 卡片 → 页面的容器变换（`Modifier.sharedCard(路由, 形状)`）；找不到卡片时整屏横滑；晚到的内容（相机画面）150 ms 淡入 | 打开、关闭工具页、分类页、数据源页；返回只走系统返回手势，页面不跟手 |
 

@@ -4,8 +4,11 @@ import android.database.ContentObserver
 import android.os.Handler
 import android.os.Looper
 import android.provider.Settings
+import androidx.compose.animation.BoundsTransform
+import androidx.compose.animation.ContentTransform
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.Easing
 import androidx.compose.animation.core.FiniteAnimationSpec
@@ -17,10 +20,13 @@ import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
+import androidx.compose.foundation.lazy.LazyItemScope
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.Immutable
@@ -33,10 +39,14 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.withFrameNanos
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import dev.toolbox.core.measure.Trajectory
 import kotlinx.coroutines.flow.collectLatest
@@ -107,6 +117,10 @@ object ToolboxSprings {
     /** 说明卡收起、拖下去后关闭或弹回：不回弹，快一些。 */
     const val SheetSettleDamping = 1f
     const val SheetSettleStiffness = 600f
+
+    /** 版面尺寸变化（一块内容展开、收起，把别的内容顶开）：不回弹。整块内容跟着尺寸来回晃很难看，所以不带过冲。 */
+    const val LayoutDamping = 1f
+    const val LayoutStiffness = 500f
 }
 
 /** 时长，单位毫秒。只剩颜色和读数用补间；控件的位移、缩放、形状见 [ToolboxSprings]。 */
@@ -125,6 +139,15 @@ object ToolboxDurations {
 
     /** 读数过渡：频谱柱、电平条、刻度条游标。 */
     const val ReadingSettle = 130
+
+    /** 同一位置换内容：旧内容淡出。 */
+    const val ContentFadeOut = 90
+
+    /** 同一位置换内容：新内容淡入，等旧内容淡出后开始。 */
+    const val ContentFadeIn = 180
+
+    /** 列表项、插进版面的一块内容出现和消失时的淡入淡出。 */
+    const val ItemFade = 150
 }
 
 /**
@@ -196,6 +219,67 @@ class ToolboxMotion(
             fadeOut(tween(ToolboxDurations.SheetFade, easing = ToolboxEasing.Ease))
     }
 
+    // ── 版面变化：内容出现、消失、换一种状态、列表项增删 ──
+
+    /** 版面尺寸变化（展开、收起、被顶开）：弹簧，不回弹。给 `animateContentSize` 和下面几个过渡用。 */
+    fun <T> layoutChange(visibilityThreshold: T? = null): FiniteAnimationSpec<T> =
+        spring(ToolboxSprings.LayoutDamping, ToolboxSprings.LayoutStiffness, visibilityThreshold)
+
+    /**
+     * 插进版面的一块内容出现（提示条、状态条、展开的详情）：从上往下展开高度并淡入，下面的内容被平滑地顶开。
+     * 配 [collapseExit] 用在 `AnimatedVisibility` 上。读数在阈值附近抖动触发的提示要先加回差，否则会一直开合。
+     */
+    fun expandEnter(): EnterTransition =
+        if (reduced) {
+            EnterTransition.None
+        } else {
+            expandVertically(layoutChange(IntSize.VisibilityThreshold), expandFrom = Alignment.Top) +
+                fadeIn(tween(ToolboxDurations.ItemFade, easing = ToolboxEasing.Ease))
+        }
+
+    /** 插进版面的一块内容消失：淡出并收起高度。 */
+    fun collapseExit(): ExitTransition =
+        if (reduced) {
+            ExitTransition.None
+        } else {
+            shrinkVertically(layoutChange(IntSize.VisibilityThreshold), shrinkTowards = Alignment.Top) +
+                fadeOut(tween(ToolboxDurations.ItemFade, easing = ToolboxEasing.Ease))
+        }
+
+    /**
+     * 同一个位置换内容（加载中 → 列表、权限提示 → 读数区、一种模式 → 另一种）：旧的先淡出，新的再淡入，
+     * 容器尺寸用 [layoutChange] 过渡。给 `AnimatedContent(transitionSpec = { motion.contentSwap() })` 用。
+     * `contentKey` 要按「状态的种类」取，不要让每秒变一次的读数、计时文字触发过渡。
+     */
+    fun contentSwap(): ContentTransform {
+        if (reduced) {
+            return ContentTransform(
+                targetContentEnter = EnterTransition.None,
+                initialContentExit = ExitTransition.None,
+                sizeTransform = SizeTransform(clip = false) { _, _ -> snap() },
+            )
+        }
+        return ContentTransform(
+            targetContentEnter = fadeIn(
+                tween(ToolboxDurations.ContentFadeIn, delayMillis = ToolboxDurations.ContentFadeOut, easing = ToolboxEasing.EaseOut),
+            ),
+            initialContentExit = fadeOut(tween(ToolboxDurations.ContentFadeOut, easing = ToolboxEasing.Ease)),
+            sizeTransform = SizeTransform(clip = false) { _, _ -> layoutChange(IntSize.VisibilityThreshold) },
+        )
+    }
+
+    /** 列表项补位（别的项增删、重排后滑到新位置）：弹簧，轻微回弹。 */
+    fun itemPlacement(): FiniteAnimationSpec<IntOffset> = control(IntOffset.VisibilityThreshold)
+
+    /** 列表项出现、消失的淡入淡出。 */
+    fun itemFade(): FiniteAnimationSpec<Float> = spec(ToolboxDurations.ItemFade, ToolboxEasing.Ease)
+
+    /**
+     * 不是 Lazy 布局的一组东西重排、变大小时滑到新位置（`LookaheadScope` + `Modifier.animateBounds` 的 boundsTransform）：
+     * 和列表项补位同一个弹簧。
+     */
+    fun boundsChange(): BoundsTransform = BoundsTransform { _, _ -> control(Rect.VisibilityThreshold) }
+
     /** 整页内容淡入，例如压暗模式出现。 */
     fun fadeEnter(durationMillis: Int = 300): EnterTransition =
         if (reduced) EnterTransition.None else fadeIn(tween(durationMillis, easing = ToolboxEasing.EaseOut))
@@ -209,6 +293,24 @@ class ToolboxMotion(
 
     private fun <T> spring(dampingRatio: Float, stiffness: Float, visibilityThreshold: T? = null): FiniteAnimationSpec<T> =
         if (reduced) snap() else androidx.compose.animation.core.spring(dampingRatio, stiffness, visibilityThreshold)
+}
+
+/**
+ * LazyColumn 里一项的增删和补位动画：出现、消失时淡入淡出，别的项增删后用弹簧滑到新位置。
+ * 加在项最外层的 modifier 上（`Modifier.then(motionItem())` 或直接作为起点），项要有稳定的 key。
+ * 「减少动态效果」打开时什么也不做。
+ *
+ * 内容每秒都在重排的列表（按信号强度排序的扫描结果）不要用：整屏会一直在动。先让顺序稳定下来。
+ */
+@Composable
+fun LazyItemScope.motionItem(): Modifier {
+    val motion = ToolboxTheme.motion
+    if (motion.reduced) return Modifier
+    return Modifier.animateItem(
+        fadeInSpec = motion.itemFade(),
+        placementSpec = motion.itemPlacement(),
+        fadeOutSpec = motion.itemFade(),
+    )
 }
 
 /**
