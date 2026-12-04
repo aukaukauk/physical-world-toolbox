@@ -43,8 +43,8 @@ import dev.toolbox.ui.theme.ToolboxTheme
  */
 internal val LocalFloatingActions = staticCompositionLocalOf { false }
 
-/** 浮动操作按钮的阴影高度：淡淡的一圈，不是 Material 卡片那种明显的投影。 */
-private val FloatingActionElevation = 6.dp
+/** 浮动操作按钮（和首页浮动导航栏）的阴影高度：淡淡的一圈，不是 Material 卡片那种明显的投影。 */
+internal val FloatingActionElevation = 6.dp
 
 /** 浮在内容上方时（[floating]，取自 [LocalFloatingActions]）按按钮的形状加阴影；否则什么都不做。 */
 private fun Modifier.floatingShadow(floating: Boolean, shape: Shape, color: Color): Modifier =

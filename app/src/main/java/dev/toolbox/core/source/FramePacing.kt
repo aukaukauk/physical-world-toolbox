@@ -26,6 +26,13 @@ const val MAX_REFRESH_HZ: Int = 60
 const val LIST_REFRESH_HZ: Int = 10
 
 /**
+ * 希望屏幕跑的刷新率：120 Hz（MainActivity 按它选显示模式，见 [choosePreferredDisplayMode]）。
+ * 和上面两个不是一回事：读数仍按 60 / 10 Hz 刷新，这里管的是转场、按下反馈、气泡这类每帧都画的东西。
+ * 185 Hz 之类更高的档位不要：多耗电，界面也用不上。
+ */
+const val PREFERRED_DISPLAY_HZ: Int = 120
+
+/**
  * 按 [maxHz] 刷新时，两次刷新之间至少隔多久：一个周期的 90%。留 10% 是给帧时间抖动，免得偶尔丢一帧。
  * 60 Hz 时是 15 ms：60 Hz 屏幕每帧刷新；120 Hz 屏幕隔一帧刷新一次（60 Hz，间隔均匀）；90 Hz 屏幕隔一帧（45 Hz）；
  * 144 Hz 屏幕隔两帧（48 Hz）。图形按显示帧求值，不受这个影响。

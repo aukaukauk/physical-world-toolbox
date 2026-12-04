@@ -90,12 +90,19 @@ internal class PageTransitionSpec(
 
     private fun closesIntoCard(closing: NavBackStackEntry): Boolean = closing.id in openedFromCard
 
+    /** 记下本次转场：[page] 是展开或收起的那一页，为 null 表示不走容器变换（这时所有卡片都不配对）。 */
+    private fun begin(page: NavBackStackEntry?, predictive: Boolean) {
+        transitions.predictiveBack = predictive
+        transitions.activeKey = page?.let(::pageKey)
+    }
+
     val enter: AnimatedContentTransitionScope<NavBackStackEntry>.() -> EnterTransition = {
-        transitions.predictiveBack = false
+        val card = !reduced && opensFromCard(targetState)
+        begin(targetState.takeIf { card }, predictive = false)
         when {
             reduced -> EnterTransition.None
             // 页面在共享边界里从卡片展开；万一卡片没对上，至少淡入，不会硬切
-            opensFromCard(targetState) -> fadeIn(tween(PAGE_FALLBACK_FADE_MILLIS))
+            card -> fadeIn(tween(PAGE_FALLBACK_FADE_MILLIS))
             else -> slideIntoContainer(SlideDirection.Start, PageMotion.SlideOffset)
         }
     }
@@ -111,10 +118,11 @@ internal class PageTransitionSpec(
     }
 
     val popEnter: AnimatedContentTransitionScope<NavBackStackEntry>.() -> EnterTransition = {
-        transitions.predictiveBack = false
+        val card = !reduced && closesIntoCard(initialState)
+        begin(initialState.takeIf { card }, predictive = false)
         when {
             reduced -> EnterTransition.None
-            closesIntoCard(initialState) -> EnterTransition.None
+            card -> EnterTransition.None
             else -> slideIntoContainer(SlideDirection.End, PageMotion.SlideOffset) { parallax(it) } +
                 unveilIn(PageMotion.slide(), PageMotion.Veil)
         }
@@ -130,10 +138,11 @@ internal class PageTransitionSpec(
 
     /** 返回手势拖动：下面那页。[swipeEdge] 是 [BackEventCompat.EDGE_LEFT] / [BackEventCompat.EDGE_RIGHT]（和 NavigationEvent 的取值相同）。 */
     val predictivePopEnter: AnimatedContentTransitionScope<NavBackStackEntry>.(Int) -> EnterTransition = { swipeEdge ->
-        transitions.predictiveBack = true
+        val card = !reduced && closesIntoCard(initialState)
+        begin(initialState.takeIf { card }, predictive = true)
         when {
             reduced -> EnterTransition.None
-            closesIntoCard(initialState) -> EnterTransition.None
+            card -> EnterTransition.None
             // 从哪边划进来，下面那页就从那边错开着露出来
             else -> slideInHorizontally(PageMotion.predictive()) { w ->
                 if (swipeEdge == BackEventCompat.EDGE_RIGHT) parallax(w) else -parallax(w)
@@ -143,7 +152,7 @@ internal class PageTransitionSpec(
 
     /** 返回手势拖动：当前页跟着手指往划的方向走（从右边缘划就往左走），松手后线性走完。 */
     val predictivePopExit: AnimatedContentTransitionScope<NavBackStackEntry>.(Int) -> ExitTransition = { swipeEdge ->
-        transitions.predictiveBack = true
+        begin(initialState.takeIf { !reduced && closesIntoCard(initialState) }, predictive = true)
         when {
             reduced -> ExitTransition.None
             closesIntoCard(initialState) ->

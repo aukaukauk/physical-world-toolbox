@@ -24,6 +24,7 @@ import androidx.compose.ui.unit.dp
 import dev.toolbox.ui.theme.CategoryColor
 import dev.toolbox.ui.theme.ToolboxTheme
 import dev.toolbox.ui.theme.headingLineBreak
+import dev.toolbox.ui.theme.sharedCard
 
 /** v2 首页色块的最低高度（HomeD.dc.html）：100。 */
 private val TileMinHeightV2 = 100.dp
@@ -37,6 +38,8 @@ private val TileMinHeightV2 = 100.dp
  * ```
  * CategoryTile(stringResource(category.title), "9 个工具", category.color, category.icon, onClick = …)
  * ```
+ *
+ * [sharedKey] 是点开的页面的路由（`Routes.category(c)`）：分类页从这块色块展开、关闭时收回来（[sharedCard]）。
  */
 @Composable
 fun CategoryTile(
@@ -47,9 +50,11 @@ fun CategoryTile(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     wide: Boolean = false,
+    sharedKey: String? = null,
 ) {
     val typography = ToolboxTheme.typography
     val base = modifier
+        .sharedCard(sharedKey, ToolboxTheme.shapes.tile)
         .pressable(onClick = onClick)
         .clip(ToolboxTheme.shapes.tile)
         .background(color.container)

@@ -1,8 +1,6 @@
 package dev.toolbox.ui.components
 
-import android.os.SystemClock
 import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.IndicationNodeFactory
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.indication
@@ -17,21 +15,17 @@ import androidx.compose.ui.node.DelegatableNode
 import androidx.compose.ui.node.DrawModifierNode
 import androidx.compose.ui.node.currentValueOf
 import androidx.compose.ui.semantics.Role
-import dev.toolbox.ui.theme.LocalReducedMotion
-import dev.toolbox.ui.theme.ToolboxDurations
-import dev.toolbox.ui.theme.ToolboxEasing
+import dev.toolbox.ui.theme.LocalToolboxMotion
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 /** 按下时缩到的比例，和原型 `.t:active { transform: scale(.94) }` 一致。 */
 const val PressedScale = 0.94f
 
-/** 一次很快的点按，缩放至少保持这么久才回弹，否则几乎看不见。 */
-private const val MinPressMillis = 90L
-
 /**
- * 按下缩放反馈：按下时缩到 0.94，松开后带回弹地恢复，都用控件动效（280 ms，回弹缓动）。
+ * 按下缩放反馈：按下时用硬弹簧立刻缩到 0.94（不回弹），松开后用软一点的弹簧带一点回弹地恢复
+ * （[dev.toolbox.ui.theme.ToolboxSprings]）。弹簧接着当前的速度走：很快的点按缩到一半就松开，会从那里直接弹回去，
+ * 不用等缩到底，也不会顿一下。
  * 「减少动态效果」打开时不做过渡，按住时直接显示缩小后的样子，松开立即恢复。
  *
  * ToolboxTheme 已把它设为默认的 LocalIndication，所以普通的 `Modifier.clickable { }` 也会有这个反馈。
@@ -52,35 +46,29 @@ private class PressScaleNode(
 
     private val scale = Animatable(1f)
     private var job: Job? = null
-    private var pressedAt = 0L
 
     override fun onAttach() {
         coroutineScope.launch {
             interactionSource.interactions.collect { interaction ->
                 when (interaction) {
-                    is PressInteraction.Press -> {
-                        pressedAt = SystemClock.uptimeMillis()
-                        animateTo(PressedScale, waitMillis = 0L)
-                    }
-                    is PressInteraction.Release, is PressInteraction.Cancel -> {
-                        val held = SystemClock.uptimeMillis() - pressedAt
-                        animateTo(1f, waitMillis = (MinPressMillis - held).coerceAtLeast(0L))
-                    }
+                    is PressInteraction.Press -> animateTo(pressed = true)
+                    is PressInteraction.Release, is PressInteraction.Cancel -> animateTo(pressed = false)
                 }
             }
         }
     }
 
-    private fun animateTo(target: Float, waitMillis: Long) {
+    private fun animateTo(pressed: Boolean) {
         job?.cancel()
-        val reduced = currentValueOf(LocalReducedMotion)
+        val motion = currentValueOf(LocalToolboxMotion)
+        val target = if (pressed) PressedScale else 1f
         job = coroutineScope.launch {
-            if (reduced) {
+            if (motion.reduced) {
                 scale.snapTo(target)
-                return@launch
+            } else {
+                // Animatable 换目标时保留当前速度
+                scale.animateTo(target, if (pressed) motion.pressDown() else motion.pressRelease())
             }
-            if (waitMillis > 0) delay(waitMillis)
-            scale.animateTo(target, tween(ToolboxDurations.Press, easing = ToolboxEasing.Overshoot))
         }
     }
 

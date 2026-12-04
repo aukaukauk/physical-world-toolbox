@@ -25,6 +25,7 @@ import dev.toolbox.ui.theme.ToolboxDimens
 import dev.toolbox.ui.theme.ToolboxMotion
 import dev.toolbox.ui.theme.ToolboxTheme
 import dev.toolbox.ui.theme.headingLineBreak
+import dev.toolbox.ui.theme.sharedCard
 
 /** 读数卡里数字的大小，对应原型里的三种用法。 */
 enum class ReadingCardSize {
@@ -52,6 +53,7 @@ enum class ReadingCardSize {
  * @param numeric 读数是数字时用 Space Grotesk；为 false 时用系统字体（例如「良好」这种文字状态）。
  * @param caption 读数下面的一行说明，例如首页常用读数的单位「lux」。
  * @param onClick 不为 null 时整张卡可点，带按下缩放。
+ * @param sharedKey 可点时点开的页面的路由：页面从这张卡展开、关闭时收回来（[sharedCard]）。
  */
 @Composable
 fun ReadingCard(
@@ -63,6 +65,7 @@ fun ReadingCard(
     numeric: Boolean = true,
     caption: String? = null,
     onClick: (() -> Unit)? = null,
+    sharedKey: String? = null,
 ) {
     val colors = ToolboxTheme.colors
     val typography = ToolboxTheme.typography
@@ -78,7 +81,7 @@ fun ReadingCard(
     val labelStyle = typography.label.copy(lineHeight = LabelLineHeight, lineHeightStyle = LabelLineStyle).headingLineBreak()
     Column(
         modifier = modifier
-            .then(if (onClick != null) Modifier.pressable(onClick = onClick) else Modifier)
+            .then(if (onClick != null) Modifier.sharedCard(sharedKey, ToolboxTheme.shapes.card).pressable(onClick = onClick) else Modifier)
             .clip(ToolboxTheme.shapes.card)
             .background(container)
             .padding(horizontal = 14.dp, vertical = 12.dp),

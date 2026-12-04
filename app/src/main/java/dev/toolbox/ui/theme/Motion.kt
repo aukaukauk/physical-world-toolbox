@@ -11,6 +11,7 @@ import androidx.compose.animation.core.Easing
 import androidx.compose.animation.core.FiniteAnimationSpec
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.VisibilityThreshold
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
@@ -35,6 +36,7 @@ import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalInspectionMode
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import dev.toolbox.core.measure.Trajectory
 import kotlinx.coroutines.flow.collectLatest
@@ -42,26 +44,24 @@ import kotlinx.coroutines.flow.collectLatest
 /*
  * 动效分三类（PRD「设计语言 · 动效」）：
  *
- * - 控件：按钮按下、标签切换、说明卡弹出、录制按钮变形。带回弹，250–350 ms。
- * - 读数：数字、频谱、电平条、水平仪气泡。不回弹，90–130 ms，如实跟随数据。
+ * - 控件：按钮按下、标签切换、说明卡弹出、录制按钮变形。用弹簧（[ToolboxSprings]），不用固定时长的补间：
+ *   弹簧被打断时带着当前速度转向新目标，连点、按下又松开、拖到一半松手都不会顿一下再从零速度起步。
+ *   位移和缩放带一点回弹；颜色不回弹，用 150 ms 的短补间。
+ * - 读数：数字、频谱、电平条。不回弹，90–130 ms，如实跟随数据。气泡、表盘、游标按帧求平滑轨迹
+ *   （[rememberTrajectoryValue]），不再加过渡。
  * - 环境：首页分类色块上的小图形。持续循环的慢动画。
+ * - 页面转场（打开、关闭工具）在 Transitions.kt。
  *
  * 系统关闭动画（开发者选项或无障碍里的「移除动画」，表现为 animator duration scale = 0）时，
  * 全部动画和过渡都关掉。唯一的判断来源是 [ToolboxMotion.reduced]，由 ToolboxTheme 统一提供。
  * 用这里的 spec 和 [rememberLoopProgress] 写动画，就自动遵守这条规则。
  */
 
-/** 缓动曲线，数值和原型的 CSS 一致。 */
+/**
+ * 缓动曲线，数值和原型的 CSS 一致。原型里控件的回弹曲线（`cubic-bezier(.34, 1.56, .64, 1)` 这类）
+ * 换成了弹簧（[ToolboxSprings]），这里只剩不回弹的。
+ */
 object ToolboxEasing {
-    /** 控件回弹：`cubic-bezier(.34, 1.56, .64, 1)`。 */
-    val Overshoot: Easing = CubicBezierEasing(0.34f, 1.56f, 0.64f, 1f)
-
-    /** 说明卡升起，回弹稍弱：`cubic-bezier(.34, 1.4, .64, 1)`。 */
-    val OvershootSoft: Easing = CubicBezierEasing(0.34f, 1.4f, 0.64f, 1f)
-
-    /** 状态反馈的强回弹，例如水平仪调平时中心环放大：`cubic-bezier(.34, 1.8, .64, 1)`。 */
-    val OvershootStrong: Easing = CubicBezierEasing(0.34f, 1.8f, 0.64f, 1f)
-
     /** CSS `ease`，原型里颜色过渡的默认曲线。 */
     val Ease: Easing = CubicBezierEasing(0.25f, 0.1f, 0.25f, 1f)
 
@@ -75,22 +75,50 @@ object ToolboxEasing {
     val Linear: Easing = LinearEasing
 }
 
-/** 时长，单位毫秒。 */
+/**
+ * 控件动效的弹簧：阻尼比（1 = 不回弹，越小回弹越多）和刚度（越大越快）。
+ * 换算成体感：刚度 400 的临界阻尼弹簧约 200 ms 走完九成，刚度 1400 约 100 ms。
+ */
+object ToolboxSprings {
+    /** 按下：很硬、不回弹，手指一碰就缩下去。 */
+    const val PressDamping = 1f
+    const val PressStiffness = 1400f
+
+    /** 松开：带一点回弹地弹回原大小（约 1% 的过冲）。 */
+    const val ReleaseDamping = 0.55f
+    const val ReleaseStiffness = 600f
+
+    /** 控件的位移和缩放：选中块滑动、说明卡升起。轻微回弹。 */
+    const val ControlDamping = 0.8f
+    const val ControlStiffness = 500f
+
+    /** 主操作按钮变形（圆角 30 → 20）：回弹比一般控件明显，原型的 cubic-bezier(.34, 1.56, .64, 1) 的弹簧版。 */
+    const val MorphDamping = 0.6f
+    const val MorphStiffness = 400f
+
+    /** 状态强调（水平仪调平时中心环放大）：明显回弹。 */
+    const val EmphasisDamping = 0.45f
+    const val EmphasisStiffness = 400f
+
+    /** 说明卡升起：带一点回弹地停住。 */
+    const val SheetDamping = 0.75f
+    const val SheetStiffness = 420f
+
+    /** 说明卡收起、拖下去后关闭或弹回：不回弹，快一些。 */
+    const val SheetSettleDamping = 1f
+    const val SheetSettleStiffness = 600f
+}
+
+/** 时长，单位毫秒。只剩颜色和读数用补间；控件的位移、缩放、形状见 [ToolboxSprings]。 */
 object ToolboxDurations {
-    /** 按下缩放和回弹。 */
-    const val Press = 280
-
-    /** 主操作按钮变形（圆角 30 → 20）。 */
-    const val Morph = 350
-
-    /** 控件颜色过渡：分段切换、按钮变色。 */
-    const val ControlColor = 250
-
-    /** 说明卡升起。 */
-    const val Sheet = 350
+    /** 控件颜色过渡：分段切换、按钮变色。短，手指一离开颜色就到位。 */
+    const val ControlColor = 150
 
     /** 整块颜色的状态反馈，例如水平仪调平后仪表区反色。 */
-    const val StateChange = 350
+    const val StateChange = 250
+
+    /** 说明卡收起时的淡出。 */
+    const val SheetFade = 150
 
     /** 读数跟随：气泡、表盘。 */
     const val ReadingFollow = 90
@@ -112,20 +140,33 @@ class ToolboxMotion(
     /** 系统关闭了动画。为 true 时所有规格都是瞬间完成，环境动画静止。 */
     val reduced: Boolean,
 ) {
-    /** 控件：按下缩放、标签切换等位移 / 缩放，带回弹，280 ms。 */
-    fun <T> control(): FiniteAnimationSpec<T> = spec(ToolboxDurations.Press, ToolboxEasing.Overshoot)
+    /** 控件：选中块滑动、标签切换等位移 / 缩放，弹簧，轻微回弹。 */
+    fun <T> control(visibilityThreshold: T? = null): FiniteAnimationSpec<T> =
+        spring(ToolboxSprings.ControlDamping, ToolboxSprings.ControlStiffness, visibilityThreshold)
 
-    /** 控件：主操作按钮的形状变化，带回弹，350 ms。 */
-    fun <T> morph(): FiniteAnimationSpec<T> = spec(ToolboxDurations.Morph, ToolboxEasing.Overshoot)
+    /** 控件：主操作按钮的形状变化，弹簧，回弹明显一些。 */
+    fun <T> morph(visibilityThreshold: T? = null): FiniteAnimationSpec<T> =
+        spring(ToolboxSprings.MorphDamping, ToolboxSprings.MorphStiffness, visibilityThreshold)
 
-    /** 控件：颜色过渡（分段选中、按钮变色），不回弹（颜色回弹没有意义），250 ms。 */
+    /** 按下缩放：硬弹簧、不回弹（[dev.toolbox.ui.components.PressScaleIndication]）。 */
+    fun <T> pressDown(): FiniteAnimationSpec<T> = spring(ToolboxSprings.PressDamping, ToolboxSprings.PressStiffness)
+
+    /** 松开恢复：软一点的弹簧，带一点回弹。 */
+    fun <T> pressRelease(): FiniteAnimationSpec<T> = spring(ToolboxSprings.ReleaseDamping, ToolboxSprings.ReleaseStiffness)
+
+    /** 控件：颜色过渡（分段选中、按钮变色），不回弹（颜色回弹没有意义），150 ms。 */
     fun <T> controlColor(): FiniteAnimationSpec<T> = spec(ToolboxDurations.ControlColor, ToolboxEasing.Ease)
 
-    /** 状态反馈：整块换色，350 ms。 */
+    /** 状态反馈：整块换色，250 ms。 */
     fun <T> stateChange(): FiniteAnimationSpec<T> = spec(ToolboxDurations.StateChange, ToolboxEasing.Ease)
 
-    /** 状态反馈：带强回弹的放大，例如水平仪调平时中心环放大，400 ms。 */
-    fun <T> stateEmphasis(): FiniteAnimationSpec<T> = spec(400, ToolboxEasing.OvershootStrong)
+    /** 状态反馈：带强回弹的放大，例如水平仪调平时中心环放大。 */
+    fun <T> stateEmphasis(): FiniteAnimationSpec<T> =
+        spring(ToolboxSprings.EmphasisDamping, ToolboxSprings.EmphasisStiffness)
+
+    /** 说明卡拖下去后松手：关闭时滑出去、不够远时弹回原位。不回弹。 */
+    fun <T> sheetSettle(): FiniteAnimationSpec<T> =
+        spring(ToolboxSprings.SheetSettleDamping, ToolboxSprings.SheetSettleStiffness)
 
     /**
      * 读数：匀速跟随，90 ms。传感器驱动的气泡、表盘、游标不用它：它们拿的是平滑后的轨迹，按帧求值
@@ -136,22 +177,23 @@ class ToolboxMotion(
     /** 读数：短过渡，130 ms，不回弹。用于频谱柱高度、电平条、刻度条游标。 */
     fun <T> readingSettle(): FiniteAnimationSpec<T> = spec(ToolboxDurations.ReadingSettle, ToolboxEasing.EaseOut)
 
-    /** 底部卡片升起：上移 40 dp 并淡入，带回弹。 */
+    /** 底部卡片升起：上移 40 dp 并淡入，弹簧，带一点回弹。 */
     @Composable
     fun sheetEnter(): EnterTransition {
         if (reduced) return EnterTransition.None
         val offset = with(LocalDensity.current) { 40.dp.roundToPx() }
-        return slideInVertically(tween(ToolboxDurations.Sheet, easing = ToolboxEasing.OvershootSoft)) { offset } +
-            fadeIn(tween(ToolboxDurations.Sheet, easing = ToolboxEasing.Ease))
+        return slideInVertically(
+            spring(ToolboxSprings.SheetDamping, ToolboxSprings.SheetStiffness, IntOffset.VisibilityThreshold),
+        ) { offset } + fadeIn(tween(ToolboxDurations.SheetFade, easing = ToolboxEasing.Ease))
     }
 
-    /** 底部卡片收起：下移并淡出，不回弹，比升起快。 */
+    /** 底部卡片收起：下移并淡出，不回弹。拖下去关闭时接着拖到的位置继续往下走。 */
     @Composable
     fun sheetExit(): ExitTransition {
         if (reduced) return ExitTransition.None
         val offset = with(LocalDensity.current) { 40.dp.roundToPx() }
-        return slideOutVertically(tween(200, easing = ToolboxEasing.Ease)) { offset } +
-            fadeOut(tween(200, easing = ToolboxEasing.Ease))
+        return slideOutVertically(sheetSettle()) { offset } +
+            fadeOut(tween(ToolboxDurations.SheetFade, easing = ToolboxEasing.Ease))
     }
 
     /** 整页内容淡入，例如压暗模式出现。 */
@@ -164,6 +206,9 @@ class ToolboxMotion(
 
     private fun <T> spec(durationMillis: Int, easing: Easing): FiniteAnimationSpec<T> =
         if (reduced) snap() else tween(durationMillis, easing = easing)
+
+    private fun <T> spring(dampingRatio: Float, stiffness: Float, visibilityThreshold: T? = null): FiniteAnimationSpec<T> =
+        if (reduced) snap() else androidx.compose.animation.core.spring(dampingRatio, stiffness, visibilityThreshold)
 }
 
 /**

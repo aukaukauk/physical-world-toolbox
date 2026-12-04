@@ -1,8 +1,5 @@
 package dev.toolbox.core.source
 
-/** 希望屏幕跑的刷新率：120 Hz。185 Hz 之类更高的档位不要（多耗电，界面也用不上）。 */
-const val PREFERRED_DISPLAY_HZ: Int = 120
-
 /** 屏幕的一个显示模式，只留选模式要用的几项（`android.view.Display.Mode` 在单元测试里造不出来）。 */
 data class DisplayModeInfo(val id: Int, val width: Int, val height: Int, val refreshHz: Float)
 

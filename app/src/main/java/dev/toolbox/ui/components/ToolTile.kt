@@ -29,6 +29,7 @@ import dev.toolbox.ui.theme.ToolboxDimens
 import dev.toolbox.ui.theme.ToolboxMotion
 import dev.toolbox.ui.theme.ToolboxTheme
 import dev.toolbox.ui.theme.headingLineBreak
+import dev.toolbox.ui.theme.sharedCard
 
 /** 分类页工具卡的状态。和目录里的「实现了没有」「本机支持不支持」对应，由页面换算。 */
 enum class ToolTileStatus {
@@ -65,6 +66,7 @@ enum class ToolTileStatus {
  * @param statusLabel 待做 / 本机不支持时标签上的字（从 strings.xml 取，例如「待做」）。
  * @param wide 横跨整行的横排版式，一般直接传 [TileGridScope.isWide]。
  * @param onClick 只在 [ToolTileStatus.Available] 时生效。
+ * @param sharedKey 点开的页面的路由：页面从这张卡片展开、关闭时收回来（[sharedCard]）。只在可点时生效。
  */
 @Composable
 fun ToolTile(
@@ -78,6 +80,7 @@ fun ToolTile(
     liveValue: (() -> String)? = null,
     accentColor: Color = ToolboxTheme.colors.onInkSecondary,
     wide: Boolean = false,
+    sharedKey: String? = null,
 ) {
     val colors = ToolboxTheme.colors
     val typography = ToolboxTheme.typography
@@ -88,7 +91,7 @@ fun ToolTile(
         available -> colors.card
         else -> colors.track
     }
-    val base = (if (available) modifier.pressable(onClick = onClick) else modifier.semantics(mergeDescendants = true) {})
+    val base = (if (available) modifier.sharedCard(sharedKey, ToolboxTheme.shapes.card).pressable(onClick = onClick) else modifier.semantics(mergeDescendants = true) {})
         .clip(ToolboxTheme.shapes.card)
         .background(container)
     val nameText: @Composable () -> Unit = {

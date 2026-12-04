@@ -116,24 +116,43 @@ ToolboxDimens.ScreenPadding / SectionGap / SectionGapCompact / HomeSectionGap / 
 
 ## 动效
 
-三类，规格都在 `ToolboxTheme.motion`：
+规格都在 `ToolboxTheme.motion`（`ui/theme/Motion.kt`），页面转场在 `ui/theme/Transitions.kt`：
 
 | 类别 | 规格 | 用在 |
 | --- | --- | --- |
-| 控件 | `control()` 280 ms 回弹；`morph()` 350 ms 回弹；`controlColor()` 250 ms | 按下缩放、标签切换、按钮变形和变色 |
-| 弹出 | `sheetEnter()` / `sheetExit()`；`fadeEnter()` / `fadeExit()` | 说明卡、压暗模式 |
-| 状态 | `stateChange()` 350 ms；`stateEmphasis()` 400 ms 强回弹 | 整块换色（水平仪调平反色）、中心环放大 |
-| 读数 | `readingFollow()` 90 ms 匀速；`readingSettle()` 130 ms 缓出，都不回弹 | 气泡、表盘角度；频谱柱、电平条、游标 |
+| 控件 | `pressDown()` / `pressRelease()` 弹簧；`control()` 弹簧轻回弹；`morph()` 弹簧回弹；`controlColor()` 150 ms | 按下缩放、标签切换、按钮变形和变色 |
+| 弹出 | `sheetEnter()` / `sheetExit()` / `sheetSettle()` 弹簧；`fadeEnter()` / `fadeExit()` | 说明卡（可往下拖着关）、压暗模式 |
+| 状态 | `stateChange()` 250 ms；`stateEmphasis()` 弹簧强回弹 | 整块换色（水平仪调平反色）、中心环放大 |
+| 读数图形 | `rememberTrajectoryValue { … }` 按显示帧求平滑轨迹 | 水平仪气泡、指南针表盘、测光表游标 |
+| 读数过渡 | `readingSettle()` 130 ms 缓出；`readingFollow()` 90 ms 匀速，都不回弹 | 频谱柱、电平条；不经过平滑、偶尔跳一下的值 |
 | 环境 | `rememberLoopProgress(periodMillis)` + `pingPong(progress, phase)` | 首页色块上的循环小图形、实时红点 |
+| 页面 | 卡片 → 页面的容器变换（`Modifier.sharedCard(路由, 形状)`）；找不到卡片时整屏横滑 | 打开、关闭工具页、分类页、数据源页；返回手势拖动时页面跟手 |
 
-回弹曲线是原型的 `cubic-bezier(.34, 1.56, .64, 1)`，见 `ToolboxEasing`。读数动画不加回弹（原型里电平条的高亮段有回弹，按 PRD 去掉了）。
+**控件用弹簧，不用固定时长的补间。** 弹簧被打断时带着当前速度转向新目标：连点、按下马上松开、拖到一半松手都不会顿一下再从零速度起步。
+参数在 `ToolboxSprings`：按下是硬弹簧、不回弹（手指一碰就缩下去）；松开、选中块滑动、说明卡升起带一点回弹；颜色不回弹，用 150 ms 的短补间。
+原型的回弹曲线（`cubic-bezier(.34, 1.56, .64, 1)` 等）对应到这些弹簧上，不再直接使用。读数动画不加回弹（原型里电平条的高亮段有回弹，按 PRD 去掉了）。
 
 ```kotlin
 val bg by animateColorAsState(target, ToolboxTheme.motion.controlColor())
-val angle by animateFloatAsState(heading, ToolboxTheme.motion.readingFollow())
+val radius by animateDpAsState(target, ToolboxTheme.motion.morph())
+val bubble = rememberTrajectoryValue { state.value.bubble }   // 在 Canvas / graphicsLayer 里读 bubble.value
 ```
 
-指南针这类角度要自己处理 0° / 360° 交界（取最短路径），规格不管这个。每秒几十次的读数（气泡位置、表盘角度）在绘制阶段读：在 `Canvas` / `graphicsLayer { }` / `Modifier.offset { }` 的 lambda 里读 State，避免整屏重组。
+气泡、表盘、游标这类传感器驱动的图形不要再套 `animate*AsState`：ViewModel 给的是平滑后的轨迹（One Euro 滤波），`rememberTrajectoryValue`
+在每个显示帧上求值，120 Hz 屏幕上每帧都动，又不比数据多一点滞后；再加一层过渡只会让指针落后于手。
+指南针这类角度要自己处理 0° / 360° 交界（取最短路径）。每帧变化的值都在绘制阶段读：在 `Canvas` / `graphicsLayer { }` / `Modifier.offset { }` 的 lambda 里读 State，避免整屏重组。
+
+### 页面转场
+
+- **从卡片打开**：点开的页面从那张卡片的位置和大小展开到整屏，圆角从卡片的圆角变成直角，页面按卡片宽度缩小后淡入、盖住卡片；关闭时收回卡片。
+  卡片上加 `Modifier.sharedCard(Routes.tool(id), ToolboxTheme.shapes.card)`（放在修饰符链最前面，外边距之后），`ToolTile`、`CategoryTile`、
+  `ReadingCard`、`DataSourceRow` 有现成的 `sharedKey` 参数。页面这一边由导航图统一处理，页面自己不用写。同一屏上不要有两张同键的卡片；
+  不同页上可以有（例如首页的测光表实时卡片和分类页里的测光表磁贴）：每次转场只有展开或收起的那一页的键参与配对。
+- **找不到卡片**（应用刚打开的第一页、配置变化后重建）：整屏横向滑动，下面那页错开四分之一并稍微压暗。临界阻尼弹簧，约 300 ms 走完。
+- **返回手势**（预测性返回，Android 14 起）：拖动时页面沿着收回卡片的路径跟着手指缩，开头缩得慢（拖过屏宽三分之一约缩到九成），
+  越往后越快；松手才真正返回，沿同一条曲线飞回卡片（剩下的部分按时间走完，最长 400 ms）；取消就弹回整屏。整屏横滑的页面跟着手指往外滑。
+- 刷新率：`MainActivity` 在屏幕低于 120 Hz 时申请当前分辨率下不超过 120 Hz 的最高档（`PREFERRED_DISPLAY_HZ`），转场和按下反馈按屏幕帧率画；
+  读数刷新仍是 60 / 10 Hz（`MAX_REFRESH_HZ` / `LIST_REFRESH_HZ`）。
 
 ### 减少动态效果
 
@@ -143,6 +162,7 @@ val angle by animateFloatAsState(heading, ToolboxTheme.motion.readingFollow())
 - `ToolboxTheme.motion` 的每个规格在 reduced 时都返回 `snap()` 或 `EnterTransition.None` / `ExitTransition.None`，所以 **只要用这些规格，就自动正确**。
 - `rememberLoopProgress` 在 reduced 时返回 `null`，调用方画静止的样子（原型里不加 transform 的初始状态）。七个分类小图形和 `LiveDot` 已经这样处理。
 - 按下缩放在 reduced 时不做过渡：按住时直接显示缩小后的样子。
+- 页面转场在 reduced 时没有动画（直接换页），卡片的 `sharedCard` 也不生效；说明卡照样能往下拖着关，只是松手后直接到位。
 
 不要直接写 `tween(…)`、`spring()`、`rememberInfiniteTransition()`、不带规格的 `AnimatedVisibility` / `animateContentSize()`；需要别的时长时在 `ToolboxMotion` 里加一个，或者自己判断 `ToolboxTheme.motion.reduced`。
 

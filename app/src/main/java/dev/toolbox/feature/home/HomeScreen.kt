@@ -58,6 +58,7 @@ import dev.toolbox.core.catalog.SourceKey
 import dev.toolbox.core.catalog.ToolCatalog
 import dev.toolbox.core.catalog.ToolId
 import dev.toolbox.core.nav.AppNavigator
+import dev.toolbox.core.nav.Routes
 import dev.toolbox.core.permission.AppPermission
 import dev.toolbox.core.permission.rememberPermissionGate
 import dev.toolbox.core.source.HardwareInventory
@@ -84,6 +85,7 @@ import dev.toolbox.ui.components.pressable
 import dev.toolbox.ui.icon
 import dev.toolbox.ui.theme.ToolboxDimens
 import dev.toolbox.ui.theme.ToolboxTheme
+import dev.toolbox.ui.theme.sharedCard
 import kotlinx.coroutines.delay
 
 /** 首页入口。签名固定，导航图直接调用。 */
@@ -282,18 +284,21 @@ private fun LiveTiles(tiles: List<LiveTile>, live: () -> HomeLive, onTool: (Tool
         tiles.forEach { tile ->
             val label = stringResource(ToolCatalog[tile.tool].name)
             val onClick = { onTool(tile.tool) }
+            val sharedKey = Routes.tool(tile.tool)
             when (tile) {
                 LiveTile.LIGHT -> ReadingCard(
                     label = label,
                     value = values.lux?.let { HomeFormat.liveNumber(tile, it) } ?: missing,
                     caption = stringResource(R.string.unit_lux),
                     onClick = onClick,
+                    sharedKey = sharedKey,
                 )
                 LiveTile.LEVEL -> ReadingCard(
                     label = label,
                     value = values.tiltDegrees?.let { HomeFormat.liveNumber(tile, it) } ?: missing,
                     caption = stringResource(R.string.home_tile_level_caption),
                     onClick = onClick,
+                    sharedKey = sharedKey,
                 )
                 LiveTile.COMPASS -> {
                     val heading = values.headingDegrees
@@ -303,6 +308,7 @@ private fun LiveTiles(tiles: List<LiveTile>, live: () -> HomeLive, onTool: (Tool
                         caption = heading?.let { stringResource(HomeFormat.compassPoint(it)) }
                             ?: stringResource(R.string.home_tile_compass_caption),
                         onClick = onClick,
+                        sharedKey = sharedKey,
                     )
                 }
             }
@@ -339,6 +345,7 @@ private fun HomeCategoryTile(
         onClick = { onCategory(tile.category) },
         modifier = modifier,
         wide = wide,
+        sharedKey = Routes.category(tile.category),
     )
 }
 
@@ -370,6 +377,7 @@ private fun LazyListScope.sourcesTab(
                 modifier = modifier,
                 icon = id.icon,
                 sparkline = sparklines[id]?.let { buffer -> { Sparkline(buffer) } },
+                sharedKey = Routes.dataSource(id.key),
             )
         } else {
             DataSourceRow(
@@ -443,6 +451,7 @@ private fun SensorRow(entry: SensorEntry, onClick: () -> Unit, modifier: Modifie
     Row(
         modifier = modifier
             .fillMaxWidth()
+            .sharedCard(Routes.dataSource(entry.key), ToolboxTheme.shapes.row)
             .pressable(onClick = onClick)
             .clip(ToolboxTheme.shapes.row)
             .background(colors.card)
