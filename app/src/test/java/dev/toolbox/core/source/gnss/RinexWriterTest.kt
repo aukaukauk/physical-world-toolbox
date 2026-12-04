@@ -199,6 +199,32 @@ class RinexWriterTest {
         )
     }
 
+    /**
+     * 一颗远离中的卫星（伪距率 +500 m/s）连续十个历元：相位每秒增加 500 / λ 周、多普勒是 −500 / λ Hz。
+     * 顺便把文件写到 build/ 下，给仓库外的独立检查脚本用。
+     */
+    @Test fun phaseGrowsWithRangeWhileDopplerIsNegativeForReceding() {
+        val out = MemoryOutput()
+        val writer = RinexObsWriter(info)
+        for (i in 0 until 10) {
+            val obs = listOf(
+                gps(5, range = 21_000_000.0 + 500.0 * i, adr = 500.0 * i, prr = 500.0),
+                gps(5, hz = l5, range = 21_000_002.0 + 500.0 * i, adr = 500.0 * i, prr = 500.0),
+                gps(9, hz = 1602.5625e6, range = 20_100_000.0 - 300.0 * i, adr = -300.0 * i, prr = -300.0, type = RawConstellation.GLONASS),
+            )
+            assertTrue(writer.write(snap(start + i * 1_000_000_000L, obs), out))
+        }
+        val lines = body(out.text.toString()).filter { it.startsWith("G05") }
+        val l1 = lines.map { it.substring(19, 33).trim().toDouble() }
+        val d1 = lines.map { it.substring(35, 49).trim().toDouble() }
+        for (k in 1 until l1.size) {
+            val rate = l1[k] - l1[k - 1]
+            assertEquals(500.0 / lambda1, rate, 0.002)
+            assertEquals(-rate, d1[k], 0.002)
+        }
+        java.io.File("build").takeIf { it.isDirectory }?.let { java.io.File(it, "rinex-sample.obs").writeText(out.text.toString()) }
+    }
+
     @Test fun formattingHelpers() {
         assertEquals("  21234567.123", f14(21_234_567.1234))
         assertEquals("        -0.500", f14(-0.5))
