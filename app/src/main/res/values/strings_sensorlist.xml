@@ -69,7 +69,11 @@
     <string name="sensorlist_reference">清单和参数都是系统传感器列表里厂商自己填的，有的填得不准（例如功耗、分辨率填 0）。来历按类型判断：融合传感器是由别的传感器算出来的，标成硬件的也可能是厂商用软件模拟的。</string>
 
     <string name="sensorlist_export">导出列表</string>
-    <string name="sensorlist_later_version">后续版本提供</string>
+    <string name="sensorlist_exporting">正在导出…</string>
+    <string name="sensorlist_export_chooser">分享传感器列表</string>
+    <string name="sensorlist_export_failed">导出失败：没能写出文件，或者没有能接收文件的应用</string>
+    <string name="sensorlist_csv_yes">是</string>
+    <string name="sensorlist_csv_no">否</string>
 
     <string name="sensorlist_info_what">系统报告的每一个传感器：名称、厂商、类型、版本、量程、分辨率、功耗、最快和最慢采样间隔、FIFO、是否唤醒型、上报方式。点一行看它的原始读数。</string>
     <string name="sensorlist_info_range">包括标准传感器和厂商私有传感器。同一个传感器的唤醒、非唤醒两个版本合成一项。</string>

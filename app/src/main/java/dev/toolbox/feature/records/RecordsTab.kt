@@ -17,6 +17,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.tooling.preview.Preview
@@ -24,6 +25,8 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import dev.toolbox.R
 import dev.toolbox.core.catalog.Category
+import dev.toolbox.core.catalog.DataSourceId
+import dev.toolbox.core.catalog.SourceKey
 import dev.toolbox.core.catalog.ToolCatalog
 import dev.toolbox.core.catalog.ToolId
 import dev.toolbox.core.record.RecordStatus
@@ -33,6 +36,7 @@ import dev.toolbox.ui.components.ChipTone
 import dev.toolbox.ui.components.EmptyState
 import dev.toolbox.ui.components.NumericText
 import dev.toolbox.ui.components.RecordsHeader
+import dev.toolbox.ui.components.SourceIcons
 import dev.toolbox.ui.components.StatusChip
 import dev.toolbox.ui.components.Tag
 import dev.toolbox.ui.components.ToolboxIcons
@@ -97,7 +101,7 @@ private val RowGap = 10.dp
 internal fun RecordListRow(item: RecordListItem, onClick: () -> Unit, modifier: Modifier = Modifier) {
     val colors = ToolboxTheme.colors
     val typography = ToolboxTheme.typography
-    val toolName = item.tool?.let { stringResource(ToolCatalog[it].name) } ?: stringResource(R.string.records_tool_unknown)
+    val toolName = originName(item.origin)
     val subtitle = stringResource(R.string.records_row_subtitle, toolName, recordTimeText(item.time), item.sizeText)
     val openLabel = stringResource(R.string.records_open_description, item.title)
     Row(
@@ -111,11 +115,11 @@ internal fun RecordListRow(item: RecordListItem, onClick: () -> Unit, modifier: 
         horizontalArrangement = Arrangement.spacedBy(12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        ToolSwatch(item.category, 44.dp)
+        ToolSwatch(item.category, 44.dp, originIcon(item.origin, item.category))
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
             Text(item.title, style = typography.secondaryButton.headingLineBreak(), color = colors.ink)
             Text(subtitle, style = typography.label, color = colors.inkSecondary)
-            StatusMark(item.status, Modifier.padding(top = 2.dp))
+            OriginAndStatus(item.origin, item.status, Modifier.padding(top = 2.dp))
         }
         NumericText(
             item.durationText ?: stringResource(R.string.value_missing),
@@ -138,9 +142,49 @@ internal fun StatusMark(status: RecordStatus, modifier: Modifier = Modifier) {
     }
 }
 
-/** 分类色圆角方块，中间一个分类图标（装饰，读屏跳过）。不知道工具时是浅灰底、记录图标。 */
+/**
+ * 数据源录的记录在状态标记前面加一个「数据源」小标签（和搜索结果行的「工具 / 数据源」标签同一个样子）；
+ * 工具录的照旧只有状态标记。
+ */
 @Composable
-internal fun ToolSwatch(category: Category?, size: Dp) {
+internal fun OriginAndStatus(origin: RecordOrigin, status: RecordStatus, modifier: Modifier = Modifier) {
+    if (origin !is RecordOrigin.Source) {
+        StatusMark(status, modifier)
+        return
+    }
+    FlowRow(
+        modifier = modifier,
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        verticalArrangement = Arrangement.spacedBy(4.dp),
+        itemVerticalAlignment = Alignment.CenterVertically,
+    ) {
+        Tag(stringResource(R.string.records_kind_source), compact = true)
+        StatusMark(status)
+    }
+}
+
+/** 记录来源的名称：工具名、数据源名（厂商私有的用系统给的名称），都不知道时「未知工具」。 */
+@Composable
+internal fun originName(origin: RecordOrigin): String = when (origin) {
+    is RecordOrigin.Tool -> stringResource(ToolCatalog[origin.id].name)
+    is RecordOrigin.Source -> when (val name = RecordOrigins.sourceName(origin.key)) {
+        is SourceName.Res -> stringResource(name.id)
+        is SourceName.Raw -> name.text
+        is SourceName.Unnamed -> stringResource(R.string.records_source_unnamed, name.type)
+    }
+    RecordOrigin.Unknown -> stringResource(R.string.records_tool_unknown)
+}
+
+/** 方块里的图标：工具用分类图标；数据源用它自己的图标（首页数据源页签、搜索页同一套）；不知道来源用记录图标。 */
+internal fun originIcon(origin: RecordOrigin, category: Category?): ImageVector = when (origin) {
+    is RecordOrigin.Tool -> category?.icon ?: ToolboxIcons.NavRecords
+    is RecordOrigin.Source -> RecordOrigins.iconSource(origin.key)?.icon ?: SourceIcons.Sensor
+    RecordOrigin.Unknown -> ToolboxIcons.NavRecords
+}
+
+/** 分类色圆角方块，中间一个图标（装饰，读屏跳过）。不知道来源时是浅灰底、记录图标。 */
+@Composable
+internal fun ToolSwatch(category: Category?, size: Dp, icon: ImageVector = category?.icon ?: ToolboxIcons.NavRecords) {
     Box(
         Modifier
             .size(size)
@@ -149,7 +193,7 @@ internal fun ToolSwatch(category: Category?, size: Dp) {
         contentAlignment = Alignment.Center,
     ) {
         Icon(
-            imageVector = category?.icon ?: ToolboxIcons.NavRecords,
+            imageVector = icon,
             contentDescription = null,
             tint = ToolboxTheme.colors.ink,
             modifier = Modifier.size(size * 0.55f),
@@ -175,11 +219,21 @@ internal fun previewItem(
     status: RecordStatus,
     kind: RecordTime.Kind,
     duration: String?,
+    source: SourceKey? = null,
 ) = RecordListItem(
     id = id,
     title = title,
     tool = tool,
-    category = tool?.let { ToolCatalog[it].category },
+    origin = when {
+        tool != null -> RecordOrigin.Tool(tool)
+        source != null -> RecordOrigin.Source(source)
+        else -> RecordOrigin.Unknown
+    },
+    category = when {
+        tool != null -> RecordOrigins.category(RecordOrigin.Tool(tool))
+        source != null -> RecordOrigins.category(RecordOrigin.Source(source))
+        else -> null
+    },
     status = status,
     time = RecordTime(kind, 2026, 11, 30, "14:20"),
     durationText = duration,
@@ -198,6 +252,26 @@ private fun RecordRowsPreview() {
             RecordListRow(previewItem("b", "声级计 12月2日 09:05", ToolId.SOUND_LEVEL, RecordStatus.COMPLETE, RecordTime.Kind.YESTERDAY, "2:13"), {})
             RecordListRow(previewItem("c", "楼下的车流", ToolId.SOUND_LEVEL, RecordStatus.INTERRUPTED, RecordTime.Kind.THIS_YEAR, null), {})
             RecordListRow(previewItem("d", "气压 11月30日 06:00", ToolId.ALTITUDE_PRESSURE, RecordStatus.LIMITED, RecordTime.Kind.EARLIER, "6:02:00"), {})
+        }
+    }
+}
+
+@Preview(name = "记录行 · 数据源", widthDp = 360, backgroundColor = 0xFFF2F4F7, showBackground = true)
+@Preview(name = "记录行 · 数据源 · 大字", widthDp = 360, fontScale = 1.5f, backgroundColor = 0xFFF2F4F7, showBackground = true)
+@Composable
+private fun SourceRecordRowsPreview() {
+    ToolboxTheme(reducedMotion = true) {
+        Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            val vendor = SourceKey.Sensor(65_601, "qti.sensor.amd_lite", "Qualcomm", wakeUp = false)
+            val gameRotation = SourceKey.Sensor(15, "Game Rotation Vector", "AOSP", wakeUp = false)
+            RecordListRow(
+                previewItem("e", "加速度计 12月3日 14:20", null, RecordStatus.COMPLETE, RecordTime.Kind.TODAY, "0:42", SourceKey.Builtin(DataSourceId.ACCELEROMETER)),
+                {},
+            )
+            RecordListRow(previewItem("f", "气压计 12月3日 09:05", null, RecordStatus.INTERRUPTED, RecordTime.Kind.TODAY, null, SourceKey.Builtin(DataSourceId.PRESSURE)), {})
+            RecordListRow(previewItem("g", "qti.sensor.amd_lite 12月2日 21:10", null, RecordStatus.COMPLETE, RecordTime.Kind.YESTERDAY, "5:13", vendor), {})
+            RecordListRow(previewItem("h", "游戏旋转向量 11月30日 08:00", null, RecordStatus.COMPLETE, RecordTime.Kind.THIS_YEAR, "1:00", gameRotation), {})
+            RecordListRow(previewItem("i", "来源解析不了的旧记录", null, RecordStatus.COMPLETE, RecordTime.Kind.EARLIER, "0:10"), {})
         }
     }
 }

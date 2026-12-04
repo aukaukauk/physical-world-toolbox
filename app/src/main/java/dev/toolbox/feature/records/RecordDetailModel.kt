@@ -1,6 +1,7 @@
 package dev.toolbox.feature.records
 
 import dev.toolbox.core.catalog.Category
+import dev.toolbox.core.catalog.SourceKey
 import dev.toolbox.core.catalog.ToolCatalog
 import dev.toolbox.core.catalog.ToolId
 import dev.toolbox.core.record.RecordColumn
@@ -24,11 +25,13 @@ enum class EndReason { RECORDING, ROW_LIMIT, SIZE_LIMIT, BUFFER_LIMIT, INTERRUPT
  * @property durationText 录完的时长；没正常结束（不知道结束时间）时为 null，页面改用曲线读出来的「数据跨度」。
  * @property canExport 可以分享、保存、删除、看曲线：不在录制中。没正常结束的也可以（已经写下的完整行都在）。
  * @property toolOpenable 对应的工具做好了，可以「打开工具」。
+ * @property sourceOpenable 数据源录的记录，这台手机上有这个数据源，可以「打开〈数据源名〉」。
  */
 data class RecordDetail(
     val id: String,
     val title: String,
     val tool: ToolId?,
+    val origin: RecordOrigin,
     val category: Category?,
     val status: RecordStatus,
     val startTime: RecordTime,
@@ -39,17 +42,26 @@ data class RecordDetail(
     val columns: List<RecordColumn>,
     val canExport: Boolean,
     val toolOpenable: Boolean,
+    val sourceOpenable: Boolean = false,
 )
 
 object RecordDetails {
 
-    fun of(meta: RecordMeta, nowMillis: Long, zone: ZoneId): RecordDetail {
+    /** @param sourceAvailable 这台手机上有没有这个数据源（[RecordOrigins.sourceAvailable]）；预览、测试里默认没有。 */
+    fun of(
+        meta: RecordMeta,
+        nowMillis: Long,
+        zone: ZoneId,
+        sourceAvailable: (SourceKey) -> Boolean = { false },
+    ): RecordDetail {
         val status = meta.status
+        val origin = RecordOrigins.of(meta)
         return RecordDetail(
             id = meta.id,
             title = meta.title,
             tool = meta.tool,
-            category = meta.tool?.let { ToolCatalog[it].category },
+            origin = origin,
+            category = RecordOrigins.category(origin),
             status = status,
             startTime = RecordTime.of(meta.startedAtEpochMillis, nowMillis, zone),
             durationText = when (status) {
@@ -62,6 +74,7 @@ object RecordDetails {
             columns = meta.columns,
             canExport = status != RecordStatus.RECORDING,
             toolOpenable = meta.tool?.let { ToolCatalog[it].implemented } == true,
+            sourceOpenable = (origin as? RecordOrigin.Source)?.key?.let(sourceAvailable) == true,
         )
     }
 

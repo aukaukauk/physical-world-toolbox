@@ -6,6 +6,7 @@ import android.content.Intent
 import android.net.Uri
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import dev.toolbox.core.catalog.SourceKey
 import dev.toolbox.core.record.RecordMeta
 import dev.toolbox.core.record.RecordStatus
 import dev.toolbox.core.record.RecordStore
@@ -13,6 +14,7 @@ import dev.toolbox.core.record.copyTo
 import dev.toolbox.core.record.shareIntent
 import dev.toolbox.core.record.status
 import dev.toolbox.core.record.suggestedFileName
+import dev.toolbox.core.source.HardwareInventory
 import dev.toolbox.core.stateInScreen
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
@@ -68,8 +70,12 @@ enum class DetailMessage { SAVED, SAVE_FAILED, SHARE_FAILED, RENAME_FAILED, DELE
 class RecordDetailViewModel(
     private val recordId: String,
     store: () -> RecordStore,
+    private val hardware: HardwareInventory? = null,
     private val io: CoroutineDispatcher = Dispatchers.IO,
 ) : ViewModel() {
+
+    /** 数据源录的记录：这台手机上有没有这个数据源（有才给「打开…」按钮）。不知道硬件时当作没有。 */
+    fun sourceAvailable(key: SourceKey): Boolean = hardware?.let { RecordOrigins.sourceAvailable(key, it) } == true
 
     private val loaded = MutableStateFlow<RecordStore?>(null)
     private val storeFailed = MutableStateFlow(false)
