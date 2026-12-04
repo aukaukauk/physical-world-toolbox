@@ -113,7 +113,13 @@ ToolboxDimens.ScreenPadding / SectionGap / SectionGapCompact / HomeSectionGap / 
 大字体下不会只剩一个字落到下一行（「无线信 / 号」变成「无线 / 信号」）。按词组、宽松断行两项 API 33 起才有，更早的系统只用平均分行（minSdk 29 起都支持）。
 组件里的标题、名称、短标签都已经用上：`CategoryTile` / `CategoryBanner` 的名称和副标题、`ToolTile` 的名称、说明和「· 实时」那一行、
 `SectionLabel`、`SectionTitle`、`Tag`、药丸、`ChartCard` 和 `InfoSheet` 的标题、`EmptyState` 标题、`RecordRow` 标题、`DataSourceRow` 名称、
-`ReadingCard` 的标签和说明、`ToolTopBar` 标题。页面里自己写的标题也可以用；正文段落不要用，平均分行会让每一行都短一截。
+`ReadingCard` 的标签和说明、`ToolTopBar` 标题、录制状态条里的几行字。页面里自己写的标题也可以用；正文段落不要用，平均分行会让每一行都短一截。
+
+**不该拆开的字**：数字和单位（「5500 K」「0.016 Wh」「100 ms」）、「数字 × 数字」之间用不换行空格 U+00A0；
+正文最后一个词不想被拆成「…清 / 零。」时在两个字之间放词连接符 U+2060；带连字符的名称（「CDC-ACM」）在连字符后面放 U+2060。
+一律写成转义，不写看不见的字面字符：XML 里 ` `、`⁠`，Kotlin 里 `' '`、`"⁠"`。
+拼出来的文字（时间、文件大小）在代码里把空格换掉，例如记录列表的 `RecordDetails.noBreak`；
+中文标题要整词不拆时用 `RecordDetails.keepWordsTogether`（只在空格处换行）。
 
 ## 动效
 
