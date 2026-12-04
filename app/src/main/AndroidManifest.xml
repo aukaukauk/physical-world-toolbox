@@ -36,6 +36,8 @@
         tools:targetApi="s" />
 
     <uses-permission android:name="android.permission.BLUETOOTH_CONNECT" />
+    <!-- UWB 测距：Android 12 起的运行时权限（「附近设备」一组），只在 UWB 页申请。更低的系统不认识它，没有影响 -->
+    <uses-permission android:name="android.permission.UWB_RANGING" />
     <!-- 硬件都不是必需的：没有的硬件对应的工具和数据源自动隐藏 -->
     <uses-feature android:name="android.hardware.nfc" android:required="false" />
     <uses-feature android:name="android.hardware.consumerir" android:required="false" />
@@ -59,6 +61,7 @@
     <uses-feature android:name="android.hardware.camera.any" android:required="false" />
     <uses-feature android:name="android.hardware.camera.autofocus" android:required="false" />
     <uses-feature android:name="android.hardware.camera.flash" android:required="false" />
+    <uses-feature android:name="android.hardware.uwb" android:required="false" />
 
     <!-- enableOnBackInvokedCallback="false"：不用预测性返回，只用系统的返回手势。手势进行中只有系统自己的返回箭头，
          页面不跟手；松手（或按返回键）后才返回，页面照常收回卡片或横滑出去。跟手的版本和系统手势、页面里的横划互相打架。
