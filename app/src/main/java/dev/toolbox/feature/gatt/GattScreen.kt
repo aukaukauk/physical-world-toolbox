@@ -2,6 +2,7 @@ package dev.toolbox.feature.gatt
 
 import android.os.Build
 import androidx.annotation.StringRes
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -34,6 +35,7 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.layout.LookaheadScope
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
@@ -58,6 +60,8 @@ import dev.toolbox.core.permission.PermissionUiState
 import dev.toolbox.core.permission.nearbyDevicesNeedLocation
 import dev.toolbox.core.source.bluetooth.BleScanState
 import dev.toolbox.core.source.bluetooth.macTail
+import dev.toolbox.feature.blescan.MotionRow
+import dev.toolbox.feature.blescan.rememberRowMotion
 import dev.toolbox.ui.color
 import dev.toolbox.ui.components.ChipTone
 import dev.toolbox.ui.components.HeroReading
@@ -301,7 +305,16 @@ private fun PickContent(state: GattUiState, actions: GattActions) {
             EmptyLine(empty)
         } else {
             val unnamed = stringResource(R.string.gatt_unnamed)
-            state.candidates.forEach { row -> key(row.address) { PickRowView(row, unnamed) { actions.onPick(row) } } }
+            val rowMotion = rememberRowMotion()
+            // 排序带回差（pickRows 的 signalOrder），不会每秒换位置；增删时新行淡入、其余的滑到新位置
+            LookaheadScope {
+                val lookahead = this.takeIf { rowMotion }
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    state.candidates.forEach { row ->
+                        key(row.address) { MotionRow(lookahead) { PickRowView(row, unnamed) { actions.onPick(row) } } }
+                    }
+                }
+            }
             if (state.candidatesCapped) {
                 Text(
                     stringResource(R.string.gatt_pick_footer_capped, state.candidates.size),
@@ -504,8 +517,9 @@ private fun descriptorTitle(name: AttrName): String =
 private fun TreeCard(state: GattUiState, actions: GattActions) {
     val colors = ToolboxTheme.colors
     val typography = ToolboxTheme.typography
-    val rows = remember(state.services, state.expanded) { treeRows(state.services, state.expanded) }
+    val groups = remember(state.services, state.expanded) { serviceGroups(state.services, state.expanded) }
     val allOpen = state.services.isNotEmpty() && state.expanded.size == state.services.size
+    val motion = ToolboxTheme.motion
     WhiteCard {
         FlowRow(
             modifier = Modifier.fillMaxWidth(),
@@ -523,15 +537,28 @@ private fun TreeCard(state: GattUiState, actions: GattActions) {
         }
         if (state.services.isEmpty()) EmptyLine(stringResource(R.string.gatt_tree_empty))
         val connected = state.link == LinkPhase.CONNECTED
-        rows.forEach { row ->
-            key(row.key) {
-                when (row) {
-                    is TreeRow.Service -> ServiceRowView(row) { actions.onToggleService(row.index) }
-                    is TreeRow.Characteristic -> {
-                        val selected = state.selected == row.charKey
-                        val c = state.charState(row.charKey)
-                        CharRowView(row, c, selected) { actions.onSelect(row.charKey) }
-                        if (selected) CharDetail(row, c, state.mtu ?: DEFAULT_MTU, connected, actions)
+        // 展开、收起一个服务时它的特征行整块展开、收回（下面的服务被平滑地顶开）；点开特征时详情同样展开。
+        // 和卡片的块间距一样的 10 放在展开的那一块里面，收起到最后不会再跳一下
+        groups.forEach { group ->
+            val service = group.service
+            key(service.key) {
+                Column {
+                    ServiceRowView(service) { actions.onToggleService(service.index) }
+                    AnimatedVisibility(visible = service.expanded, enter = motion.expandEnter(), exit = motion.collapseExit()) {
+                        Column(Modifier.padding(top = 10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                            group.characteristics.forEach { row ->
+                                key(row.key) {
+                                    val selected = state.selected == row.charKey
+                                    val c = state.charState(row.charKey)
+                                    Column {
+                                        CharRowView(row, c, selected) { actions.onSelect(row.charKey) }
+                                        AnimatedVisibility(visible = selected, enter = motion.expandEnter(), exit = motion.collapseExit()) {
+                                            CharDetail(row, c, state.mtu ?: DEFAULT_MTU, connected, actions, Modifier.padding(top = 10.dp))
+                                        }
+                                    }
+                                }
+                            }
+                        }
                     }
                 }
             }
@@ -652,12 +679,20 @@ private fun propsText(props: List<CharProp>): String {
 
 /** 点开的特征：值、读 / 订阅、写入、通知记录、描述符。浅灰底，缩进和特征行对齐。 */
 @Composable
-private fun CharDetail(row: TreeRow.Characteristic, c: CharState, mtu: Int, connected: Boolean, actions: GattActions) {
+private fun CharDetail(
+    row: TreeRow.Characteristic,
+    c: CharState,
+    mtu: Int,
+    connected: Boolean,
+    actions: GattActions,
+    modifier: Modifier = Modifier,
+) {
     val colors = ToolboxTheme.colors
     val key = row.charKey
     val info = row.info
+    val motion = ToolboxTheme.motion
     Column(
-        modifier = Modifier
+        modifier = modifier
             .padding(start = 16.dp)
             .fillMaxWidth()
             .clip(ToolboxTheme.shapes.card)
@@ -688,7 +723,10 @@ private fun CharDetail(row: TreeRow.Characteristic, c: CharState, mtu: Int, conn
         if (info.canAnyWrite) {
             key(key) { WriteBlock(info, c, mtu, connected) { bytes, withResponse -> actions.onWrite(key, bytes, withResponse) } }
         }
-        if (c.sub != SubState.OFF || c.log.isNotEmpty()) LogBlock(info.uuid, c) { actions.onClearLog(key) }
+        // 通知记录这一块在订阅后展开出来；里面的记录每条通知都追加，不加动画
+        AnimatedVisibility(visible = c.sub != SubState.OFF || c.log.isNotEmpty(), enter = motion.expandEnter(), exit = motion.collapseExit()) {
+            LogBlock(info.uuid, c) { actions.onClearLog(key) }
+        }
         if (info.descriptors.isNotEmpty()) DescriptorBlock(info, c, connected) { actions.onReadDescriptor(key, it) }
     }
 }

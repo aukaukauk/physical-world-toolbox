@@ -178,4 +178,51 @@ class SensorListLogicTest {
         assertEquals(1, groups.size)
         assertEquals(listOf("BMI Gyroscope", "BMI Accelerometer"), names(groups.single().items))
     }
+
+    // ── 摊平成行（页面的键） ──
+
+    private fun keys(rows: List<SensorListRow>) = rows.map { it.key }
+
+    @Test
+    fun `rows flatten groups with a header each, none for the ungrouped list`() {
+        val flat = SensorListLogic.rows(SensorListLogic.arrange(items, "", SensorSort.DEFAULT, SensorGrouping.NONE, noTitle))
+        assertTrue(flat.all { it is SensorListRow.Sensor })
+        assertEquals(items.map { it.entry.key }, keys(flat))
+
+        val grouped = SensorListLogic.rows(SensorListLogic.arrange(items, "", SensorSort.DEFAULT, SensorGrouping.KIND, noTitle))
+        val headers = grouped.filterIsInstance<SensorListRow.Header>()
+        assertEquals(SensorListLogic.group(items, SensorGrouping.KIND).map { it.key }, headers.map { it.group })
+        assertEquals(listOf(true) + List(headers.size - 1) { false }, headers.map { it.first })
+        assertEquals(headers.sumOf { it.count }, grouped.count { it is SensorListRow.Sensor })
+        assertTrue(grouped.first() is SensorListRow.Header)
+    }
+
+    @Test
+    fun `a sensor keeps its key across sorting, grouping and filtering`() {
+        fun keyOf(rows: List<SensorListRow>, name: String) =
+            rows.filterIsInstance<SensorListRow.Sensor>().single { it.item.entry.name == name }.key
+        val layouts = listOf(
+            SensorListLogic.arrange(items, "", SensorSort.DEFAULT, SensorGrouping.NONE, noTitle),
+            SensorListLogic.arrange(items, "", SensorSort.POWER, SensorGrouping.VENDOR, noTitle),
+            SensorListLogic.arrange(items, "", SensorSort.NAME, SensorGrouping.REPORTING, titles),
+            SensorListLogic.arrange(items, "gyro", SensorSort.RATE, SensorGrouping.KIND, noTitle),
+        ).map(SensorListLogic::rows)
+        val gyro = layouts.map { keyOf(it, "BMI Gyroscope") }.toSet()
+        assertEquals(1, gyro.size)
+        // 和打开数据源页的卡片是同一个键
+        assertEquals(items.single { it.entry.name == "BMI Gyroscope" }.entry.key, gyro.single())
+        layouts.forEach { rows -> assertEquals(rows.size, keys(rows).toSet().size) }
+    }
+
+    @Test
+    fun `header keys never equal sensor keys and duplicate sensor keys are told apart`() {
+        val grouped = SensorListLogic.rows(SensorListLogic.arrange(items, "", SensorSort.DEFAULT, SensorGrouping.REPORTING, noTitle))
+        val headerKeys = grouped.filterIsInstance<SensorListRow.Header>().map { it.key }.toSet()
+        val sensorKeys = grouped.filterIsInstance<SensorListRow.Sensor>().map { it.key }.toSet()
+        assertTrue(headerKeys.intersect(sensorKeys).isEmpty())
+        // 万一同一个数据源键出现两次（不该发生），两行的键仍然不同
+        val twice = listOf(items[0], items[0].copy(index = 99))
+        val rows = SensorListLogic.rows(listOf(SensorGroup(SensorGroupKey.All, twice)))
+        assertEquals(2, keys(rows).toSet().size)
+    }
 }

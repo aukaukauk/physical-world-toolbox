@@ -7,14 +7,24 @@ import android.os.Build
 import android.provider.Settings
 import androidx.activity.compose.BackHandler
 import androidx.annotation.StringRes
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.ContentTransform
+import androidx.compose.animation.SizeTransform
+import androidx.compose.animation.core.VisibilityThreshold
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.snap
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.foundation.background
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
@@ -36,13 +46,16 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.layout.LookaheadScope
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -52,6 +65,7 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import dev.toolbox.R
 import dev.toolbox.core.appViewModel
@@ -99,6 +113,7 @@ import dev.toolbox.ui.components.ToolActionRow
 import dev.toolbox.ui.components.ToolScaffold
 import dev.toolbox.ui.components.pressable
 import dev.toolbox.ui.theme.ToolboxDimens
+import dev.toolbox.ui.theme.ToolboxMotion
 import dev.toolbox.ui.theme.ToolboxTheme
 import dev.toolbox.ui.theme.collectAsStateWhenSettled
 import kotlin.math.roundToInt
@@ -218,44 +233,102 @@ fun BleScanScreen(
         },
     ) {
         val detail = state.detail
-        when {
-            !state.present -> MessagePanel(stringResource(R.string.blescan_absent_title), stringResource(R.string.blescan_absent_text))
-            !permission.isReady -> PermissionPrompt(
-                state = permission,
-                rationale = stringResource(
-                    if (nearbyDevicesNeedLocation(Build.VERSION.SDK_INT)) R.string.blescan_rationale_location else R.string.blescan_rationale,
-                ),
-                onAction = actions.onPermissionAction,
-                containerColor = category.container,
-            )
-            state.scan == BleScanState.BLUETOOTH_OFF -> MessagePanel(
-                stringResource(R.string.blescan_off_title),
-                stringResource(R.string.blescan_off_text),
-            ) {
-                PrimaryActionButton(
-                    text = stringResource(R.string.blescan_open_settings),
-                    onClick = actions.onBluetoothSettings,
-                    modifier = Modifier.fillMaxWidth(),
-                )
+        val motion = ToolboxTheme.motion
+        // 详情退出的过渡期间 state.detail 已经是 null，退出的那一份画最后一次的详情
+        val shownDetail = rememberLastNonNull(detail)
+        // 从详情回到列表时，刚才点的那一行要在视野里
+        var returnTo by remember { mutableStateOf<String?>(null) }
+        LaunchedEffect(detail?.device?.address) { detail?.device?.address?.let { returnTo = it } }
+        AnimatedContent(
+            targetState = bodyKind(state, permission),
+            transitionSpec = {
+                when {
+                    initialState == BodyKind.LIST && targetState == BodyKind.DETAIL -> drill(motion, forward = true)
+                    initialState == BodyKind.DETAIL && targetState == BodyKind.LIST -> drill(motion, forward = false)
+                    else -> motion.contentSwap()
+                }
+            },
+            label = "ble-body",
+        ) { kind ->
+            SwapPane(ToolboxDimens.SectionGapCompact) {
+                when (kind) {
+                    BodyKind.ABSENT -> MessagePanel(stringResource(R.string.blescan_absent_title), stringResource(R.string.blescan_absent_text))
+                    BodyKind.PERMISSION -> PermissionPrompt(
+                        state = permission,
+                        rationale = stringResource(
+                            if (nearbyDevicesNeedLocation(Build.VERSION.SDK_INT)) R.string.blescan_rationale_location else R.string.blescan_rationale,
+                        ),
+                        onAction = actions.onPermissionAction,
+                        containerColor = category.container,
+                    )
+                    BodyKind.BLUETOOTH_OFF -> MessagePanel(
+                        stringResource(R.string.blescan_off_title),
+                        stringResource(R.string.blescan_off_text),
+                    ) {
+                        PrimaryActionButton(
+                            text = stringResource(R.string.blescan_open_settings),
+                            onClick = actions.onBluetoothSettings,
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                    }
+                    // 下面两种权限闸门一般先拦住了；数据源每秒自己再查一遍，防中途变化
+                    BodyKind.LOCATION_OFF -> MessagePanel(
+                        stringResource(R.string.blescan_blocked_title),
+                        stringResource(R.string.blescan_location_off),
+                    )
+                    BodyKind.NO_PERMISSION -> MessagePanel(
+                        stringResource(R.string.blescan_blocked_title),
+                        stringResource(R.string.blescan_rationale),
+                    )
+                    BodyKind.DETAIL -> shownDetail?.let { DetailContent(it, state.running, actions.onOpenGatt) }
+                    BodyKind.LIST -> ListContent(state, actions, returnTo) { returnTo = null }
+                }
             }
-            // 下面两种权限闸门一般先拦住了；数据源每秒自己再查一遍，防中途变化
-            state.scan == BleScanState.LOCATION_OFF -> MessagePanel(
-                stringResource(R.string.blescan_blocked_title),
-                stringResource(R.string.blescan_location_off),
-            )
-            state.scan == BleScanState.NO_PERMISSION -> MessagePanel(
-                stringResource(R.string.blescan_blocked_title),
-                stringResource(R.string.blescan_rationale),
-            )
-            detail != null -> DetailContent(detail, state.running, actions.onOpenGatt)
-            else -> ListContent(state, actions)
         }
-        if (detail == null) {
-            NoteBar(stringResource(R.string.blescan_note_limit), label = stringResource(R.string.ui_note_limit))
+        // 「最多列 100 台」只在列表时有；进详情时收起。和下一块的间距放在收起的那一块里，收到最后不跳
+        Column {
+            AnimatedVisibility(visible = detail == null, enter = motion.expandEnter(), exit = motion.collapseExit()) {
+                Box(Modifier.padding(bottom = ToolboxDimens.SectionGapCompact)) {
+                    NoteBar(stringResource(R.string.blescan_note_limit), label = stringResource(R.string.ui_note_limit))
+                }
+            }
+            NoteBar(stringResource(R.string.blescan_note_reference), label = stringResource(R.string.ui_note_reference))
         }
-        NoteBar(stringResource(R.string.blescan_note_reference), label = stringResource(R.string.ui_note_reference))
     }
 }
+
+/** 正文是哪一种：同一种之间（每秒的新读数）不做过渡，换了种类才淡入淡出或滑动。 */
+private enum class BodyKind { ABSENT, PERMISSION, BLUETOOTH_OFF, LOCATION_OFF, NO_PERMISSION, DETAIL, LIST }
+
+private fun bodyKind(state: BleScanUiState, permission: PermissionUiState): BodyKind = when {
+    !state.present -> BodyKind.ABSENT
+    !permission.isReady -> BodyKind.PERMISSION
+    state.scan == BleScanState.BLUETOOTH_OFF -> BodyKind.BLUETOOTH_OFF
+    state.scan == BleScanState.LOCATION_OFF -> BodyKind.LOCATION_OFF
+    state.scan == BleScanState.NO_PERMISSION -> BodyKind.NO_PERMISSION
+    state.detail != null -> BodyKind.DETAIL
+    else -> BodyKind.LIST
+}
+
+/**
+ * 列表 ↔ 详情：在 [ToolboxMotion.contentSwap] 的先淡出、再淡入上加一段横向位移，进详情时新内容从右边过来，
+ * 回列表时反过来。高度直接换成新内容的（不做高度过渡）：列表最多 100 行，和详情差得多，
+ * 高度慢慢变的话滚动范围也跟着慢慢变，回到列表时没法马上把刚才那一行滚进视野。
+ */
+private fun drill(motion: ToolboxMotion, forward: Boolean): ContentTransform {
+    val swap = motion.contentSwap()
+    if (motion.reduced) return swap
+    val spec = motion.layoutChange(IntOffset.VisibilityThreshold)
+    val sign = if (forward) 1 else -1
+    return ContentTransform(
+        targetContentEnter = slideInHorizontally(spec) { sign * it / DRILL_SHIFT_DIVISOR } + swap.targetContentEnter,
+        initialContentExit = slideOutHorizontally(spec) { -sign * it / DRILL_SHIFT_DIVISOR } + swap.initialContentExit,
+        sizeTransform = SizeTransform(clip = false) { _, _ -> snap() },
+    )
+}
+
+/** 列表 ↔ 详情横向位移的距离：内容宽度的十分之一，只是给一个方向感。 */
+private const val DRILL_SHIFT_DIVISOR = 10
 
 /** 主读数区位置上的一段说明（本机没有蓝牙、蓝牙关着、被拦住），可以带一个按钮。 */
 @Composable
@@ -270,11 +343,20 @@ private fun MessagePanel(title: String, text: String, action: (@Composable () ->
 
 // ── 列表模式 ──
 
+/**
+ * @param returnTo 刚从详情回来时那台设备的地址：它这一行出现后滚进视野（已经在视野里就不动），然后调 [onReturned]。
+ */
 @Composable
-private fun ListContent(state: BleScanUiState, actions: BleScanActions) {
+private fun ListContent(state: BleScanUiState, actions: BleScanActions, returnTo: String?, onReturned: () -> Unit) {
     CountPanel(state)
     FilterCard(state, actions)
-    DeviceCard(state, actions.onSelect)
+    DeviceCard(state, actions.onSelect, returnTo)
+    // 行在第一次组合时记下要不要滚进视野；之后清掉，那台设备以后消失又出现时不会再滚
+    val latest by rememberUpdatedState(onReturned)
+    LaunchedEffect(Unit) {
+        withFrameNanos { }
+        latest()
+    }
 }
 
 @Composable
@@ -399,9 +481,10 @@ private fun SearchField(query: String, onQuery: (String) -> Unit) {
 }
 
 @Composable
-private fun DeviceCard(state: BleScanUiState, onSelect: (String) -> Unit) {
+private fun DeviceCard(state: BleScanUiState, onSelect: (String) -> Unit, returnTo: String?) {
     val colors = ToolboxTheme.colors
     val typography = ToolboxTheme.typography
+    val rowMotion = rememberRowMotion()
     WhiteCard {
         Header(stringResource(R.string.blescan_list_title), stringResource(R.string.blescan_list_caption))
         val empty = when {
@@ -418,9 +501,20 @@ private fun DeviceCard(state: BleScanUiState, onSelect: (String) -> Unit) {
             Text(empty, style = typography.note, color = colors.inkSecondary)
         } else {
             val unnamed = stringResource(R.string.blescan_unnamed)
-            state.rows.forEach { row ->
-                // 键是完整地址：重新排序时行跟着设备走
-                key(row.key) { DeviceRow(row, unnamed) { onSelect(row.key) } }
+            // 排序带回差（BLE_SORT_HYSTERESIS_DB），行不会每秒换位置；偶尔真的换了、或者上面的行增删时，行滑到新位置。
+            // 新出现的设备淡入；消失的直接拿走
+            LookaheadScope {
+                val lookahead = this.takeIf { rowMotion }
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    state.rows.forEach { row ->
+                        // 键是完整地址：重新排序时行跟着设备走
+                        key(row.key) {
+                            MotionRow(lookahead) {
+                                DeviceRow(row, unnamed, bringIntoView = row.key == returnTo) { onSelect(row.key) }
+                            }
+                        }
+                    }
+                }
             }
             val footer = if (state.matched > state.rows.size) {
                 stringResource(R.string.blescan_footer_capped, state.rows.size, state.matched, state.total)
@@ -432,8 +526,11 @@ private fun DeviceCard(state: BleScanUiState, onSelect: (String) -> Unit) {
     }
 }
 
+/**
+ * @param bringIntoView 第一次出现时把这一行滚进视野（刚从它的详情回来）。只看第一次组合时的值。
+ */
 @Composable
-private fun DeviceRow(row: BleRow, unnamed: String, onClick: () -> Unit) {
+private fun DeviceRow(row: BleRow, unnamed: String, bringIntoView: Boolean, onClick: () -> Unit) {
     val colors = ToolboxTheme.colors
     val typography = ToolboxTheme.typography
     val name = row.name ?: unnamed
@@ -443,9 +540,19 @@ private fun DeviceRow(row: BleRow, unnamed: String, onClick: () -> Unit) {
     val rssi = signed(row.rssiDbm)
     val description = stringResource(R.string.blescan_row_description, name, rssi, caption)
     val divider = colors.background
+    val requester = remember { BringIntoViewRequester() }
+    val scrollHere = remember { bringIntoView }
+    if (scrollHere) {
+        LaunchedEffect(requester) {
+            // 等这一行排好版（有了位置）再请求；已经在视野里时不会滚
+            withFrameNanos { }
+            requester.bringIntoView()
+        }
+    }
     Row(
         modifier = Modifier
             .fillMaxWidth()
+            .bringIntoViewRequester(requester)
             .heightIn(min = ToolboxDimens.MinTouchTarget)
             .drawBehind { drawRect(divider, Offset.Zero, Size(size.width, 2.dp.toPx())) }
             .pressable(onClickLabel = stringResource(R.string.blescan_row_action), onClick = onClick)
@@ -483,25 +590,26 @@ private fun DeviceRow(row: BleRow, unnamed: String, onClick: () -> Unit) {
     }
 }
 
-/** 信号条：96 × 8、圆角 4，深色部分的长度是 [fraction]（同设计稿）。 */
+/**
+ * 信号条：96 × 8、圆角 4，深色部分的长度是 [fraction]（同设计稿）。
+ * 每秒的新长度用 [ToolboxMotion.readingSettle]（130 ms，不回弹）过渡过去，在绘制阶段读，只重画不重组。
+ */
 @Composable
 private fun SignalBar(fraction: Float, modifier: Modifier = Modifier) {
     val colors = ToolboxTheme.colors
+    val track = colors.track
+    val ink = colors.ink
+    val length = animateFloatAsState(fraction, ToolboxTheme.motion.readingSettle(), label = "ble-signal")
     Box(
         modifier
             .width(96.dp)
             .height(8.dp)
-            .clip(ToolboxTheme.shapes.pill)
-            .background(colors.track),
-    ) {
-        Box(
-            Modifier
-                .fillMaxWidth(fraction)
-                .fillMaxHeight()
-                .clip(ToolboxTheme.shapes.pill)
-                .background(colors.ink),
-        )
-    }
+            .drawBehind {
+                val radius = CornerRadius(size.height / 2)
+                drawRoundRect(track, cornerRadius = radius)
+                drawRoundRect(ink, size = Size(size.width * length.value.coerceIn(0f, 1f), size.height), cornerRadius = radius)
+            },
+    )
 }
 
 // ── 详情模式 ──

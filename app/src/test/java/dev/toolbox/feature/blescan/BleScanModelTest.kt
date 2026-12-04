@@ -16,6 +16,7 @@ import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import kotlin.math.roundToInt
 
 class BleScanModelTest {
 
@@ -121,6 +122,124 @@ class BleScanModelTest {
     fun `filter and sort combine`() {
         val result = filterAndSort(all, BleFilter(connectableOnly = true, minRssiDbm = -60), BleSort.NAME, natural)
         assertEquals(listOf(band, earbuds), result)
+    }
+
+    // ── 带回差的信号排序 ──
+
+    /** 一份快照：按带回差的信号顺序排，返回地址和下一份要用的顺序。 */
+    private fun order(previous: List<String>, vararg devices: BleDevice): Pair<List<String>, List<String>> {
+        val next = stableSignalOrder(previous, devices.toList())
+        return sortDevices(devices.toList(), BleSort.SIGNAL, natural, next).map { it.address } to next
+    }
+
+    @Test
+    fun `small rssi wobble does not swap rows`() {
+        val (first, o1) = order(emptyList(), device("A", null, -60f), device("B", null, -62f))
+        assertEquals(listOf("A", "B"), first)
+        // 两台各抖了 3–4 dB，B 现在反而强 4 dB：不换位置
+        val (second, o2) = order(o1, device("A", null, -63.4f), device("B", null, -59f))
+        assertEquals(listOf("A", "B"), second)
+        // 正好强 5 dB 也还不动
+        val (third, o3) = order(o2, device("A", null, -65f), device("B", null, -60f))
+        assertEquals(listOf("A", "B"), third)
+        // 强 6 dB 才换
+        val (fourth, _) = order(o3, device("A", null, -65f), device("B", null, -59f))
+        assertEquals(listOf("B", "A"), fourth)
+    }
+
+    @Test
+    fun `a real change of more than the hysteresis swaps rows`() {
+        val (_, o1) = order(emptyList(), device("A", null, -60f), device("B", null, -62f), device("C", null, -64f))
+        // C 走近了：一下子越过两台
+        val (second, o2) = order(o1, device("A", null, -61f), device("B", null, -62f), device("C", null, -50f))
+        assertEquals(listOf("C", "A", "B"), second)
+        // A 走远了：被 B 越过
+        val (third, _) = order(o2, device("A", null, -70f), device("B", null, -62f), device("C", null, -50f))
+        assertEquals(listOf("C", "B", "A"), third)
+    }
+
+    @Test
+    fun `small steps cannot add up to a large inversion`() {
+        val (_, o1) = order(emptyList(), device("A", null, -60f), device("B", null, -60f), device("C", null, -60f))
+        assertEquals(listOf("A", "B", "C"), o1)
+        // 每一对相邻的只差 5 dB 以内，C 比 A 强 9 dB：还不动
+        val (second, o2) = order(o1, device("A", null, -60f), device("B", null, -56f), device("C", null, -51f))
+        assertEquals(listOf("A", "B", "C"), second)
+        // C 比 A 强 11 dB，超过两倍回差：C 越过 B 和 A
+        val (third, _) = order(o2, device("A", null, -60f), device("B", null, -56f), device("C", null, -49f))
+        assertEquals(listOf("C", "A", "B"), third)
+    }
+
+    @Test
+    fun `a new device is placed by its current signal`() {
+        val (_, o1) = order(emptyList(), device("A", null, -50f), device("B", null, -70f))
+        val (second, o2) = order(o1, device("A", null, -52f), device("B", null, -68f), device("C", null, -60f))
+        assertEquals(listOf("A", "C", "B"), second)
+        // 新设备比谁都强就排第一
+        val (third, _) = order(o2, device("A", null, -52f), device("B", null, -68f), device("C", null, -60f), device("D", null, -40f))
+        assertEquals(listOf("D", "A", "C", "B"), third)
+    }
+
+    @Test
+    fun `a device that leaves is forgotten and comes back with its new signal`() {
+        val (_, o1) = order(emptyList(), device("A", null, -50f), device("B", null, -60f), device("C", null, -70f))
+        val (second, o2) = order(o1, device("A", null, -51f), device("C", null, -69f))
+        assertEquals(listOf("A", "C"), second)
+        assertFalse("B" in o2)
+        // 回来时按回来那一刻的信号插进去
+        val (third, _) = order(o2, device("A", null, -51f), device("B", null, -75f), device("C", null, -69f))
+        assertEquals(listOf("A", "C", "B"), third)
+    }
+
+    @Test
+    fun `stable order still keeps strong devices first`() {
+        // 二十台设备，每秒随机抖 ±4 dB，偶尔一台猛地变强或变弱
+        fun simulate(stable: Boolean): Int {
+            val random = java.util.Random(42)
+            val base = FloatArray(20) { -45f - it * 2.5f }
+            var signalOrder = emptyList<String>()
+            var previous: List<String>? = null
+            var swaps = 0
+            repeat(300) { tick ->
+                if (tick % 40 == 39) base[random.nextInt(base.size)] += if (random.nextBoolean()) 15f else -15f
+                val devices = base.mapIndexed { i, b -> device("D%02d".format(i), null, b + (random.nextFloat() * 8f - 4f)) }
+                if (stable) signalOrder = stableSignalOrder(signalOrder, devices)
+                val sorted = sortDevices(devices, BleSort.SIGNAL, natural, signalOrder)
+                if (stable) {
+                    // 任何时候：后一行不比紧挨着的前一行强过回差，也不比前面任何一行强过两倍回差
+                    val rssi = sorted.map { it.rssiDbm.roundToInt() }
+                    for (j in 1 until rssi.size) {
+                        assertTrue("第 $tick 秒：第 $j 行 $rssi", rssi[j] - rssi[j - 1] <= BLE_SORT_HYSTERESIS_DB)
+                        for (i in 0 until j) {
+                            assertTrue("第 $tick 秒：第 $j、$i 行 $rssi", rssi[j] - rssi[i] <= 2 * BLE_SORT_HYSTERESIS_DB)
+                        }
+                    }
+                }
+                val now = sorted.map { it.address }
+                previous?.let { p -> swaps += now.indices.count { now[it] != p[it] } }
+                previous = now
+            }
+            return swaps
+        }
+        val swaps = simulate(stable = true)
+        val unstable = simulate(stable = false)
+        // 不带回差时这样的抖动几乎每秒都换位置；带回差后只零星地换
+        assertTrue("带回差 $swaps 次换位，不带 $unstable 次", swaps * 5 < unstable)
+    }
+
+    @Test
+    fun `tracker keeps the order steady but shows the real rssi`() {
+        val tracker = BleScanTracker()
+        tracker.onSnapshot(snapshot(1 * sec, device("A", "甲", -60f), device("B", "乙", -62f)))
+        tracker.onSnapshot(snapshot(2 * sec, device("A", "甲", -63f), device("B", "乙", -59f)))
+        val rows = tracker.state(true, BleControls(), natural).rows
+        assertEquals(listOf("A", "B"), rows.map { it.key })
+        // 行上是这一秒真实的 RSSI
+        assertEquals(listOf(-63, -59), rows.map { it.rssiDbm })
+        // 清掉以后重新按当前信号排
+        tracker.reset()
+        tracker.onSnapshot(snapshot(3 * sec, device("A", "甲", -63f), device("B", "乙", -59f)))
+        assertEquals(listOf("B", "A"), tracker.state(true, BleControls(), natural).rows.map { it.key })
     }
 
     // ── 表格行 ──

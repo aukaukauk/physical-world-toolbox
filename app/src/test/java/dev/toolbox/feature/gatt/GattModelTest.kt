@@ -8,6 +8,7 @@ import dev.toolbox.core.gatt.uuid16
 import dev.toolbox.core.permission.nearbyConnectPermissions
 import dev.toolbox.core.permission.nearbyDevicesPermissions
 import dev.toolbox.core.source.bluetooth.BleDevice
+import dev.toolbox.feature.blescan.stableSignalOrder
 import java.io.IOException
 import java.time.ZoneOffset
 import java.util.UUID
@@ -168,6 +169,33 @@ class GattModelTest {
         assertEquals(-60, rows.first().rssiDbm)
         assertFalse(capped)
         assertTrue(pickRows(devices, limit = 1).second)
+    }
+
+    @Test fun pickListKeepsItsOrderThroughSmallWobbles() {
+        fun d(addr: String, rssi: Float) = BleDevice(addr, null, rssi, true, 0L)
+        var order = stableSignalOrder(emptyList(), listOf(d("A", -60f), d("B", -62f)))
+        assertEquals(listOf("A", "B"), pickRows(listOf(d("A", -60f), d("B", -62f)), signalOrder = order).first.map { it.address })
+        // B 比 A 强了 3 dB：位置不动，行上写真实的 −58
+        val wobble = listOf(d("A", -61f), d("B", -58f))
+        order = stableSignalOrder(order, wobble)
+        val (rows, _) = pickRows(wobble, signalOrder = order)
+        assertEquals(listOf("A", "B"), rows.map { it.address })
+        assertEquals(listOf(-61, -58), rows.map { it.rssiDbm })
+        // B 比 A 强 7 dB：换到前面
+        val moved = listOf(d("A", -61f), d("B", -54f))
+        order = stableSignalOrder(order, moved)
+        assertEquals(listOf("B", "A"), pickRows(moved, signalOrder = order).first.map { it.address })
+    }
+
+    @Test fun serviceGroupsCarryCollapsedCharacteristics() {
+        val services = listOf(service(0x180F, 1), service(0x181A, 2))
+        val groups = serviceGroups(services, setOf(1))
+        assertEquals(listOf(false, true), groups.map { it.service.expanded })
+        // 收起的服务也带着它的特征（收起的动画要用），键和摊平的行一样
+        assertEquals(listOf(1, 2), groups.map { it.characteristics.size })
+        assertEquals(treeRows(services, setOf(1)).map { it.key }, listOf("s0", "s1", "c1.0", "c1.1"))
+        val allKeys = groups.flatMap { g -> listOf(g.service.key) + g.characteristics.map { it.key } }
+        assertEquals(allKeys.size, allKeys.toSet().size)
     }
 
     @Test fun permissionListsPerSdk() {

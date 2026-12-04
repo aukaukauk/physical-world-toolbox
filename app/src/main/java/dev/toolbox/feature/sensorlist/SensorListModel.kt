@@ -64,6 +64,25 @@ sealed interface SensorGroupKey {
 
 data class SensorGroup(val key: SensorGroupKey, val items: List<SensorListItem>)
 
+/**
+ * 摊平后的列表里的一行：分组标题或一个传感器。页面把它们放在同一列里，各用 [key] 做键，
+ * 换排序、换分组、筛选时同一个传感器还是同一行，能滑到新位置（跨组也一样）。
+ */
+sealed interface SensorListRow {
+    /** 行的键：跨排序、分组、筛选不变，同一份列表里不重复。 */
+    val key: Any
+
+    /** 分组标题；[first] 是第一组的（上面没有别的组）。 */
+    data class Header(val group: SensorGroupKey, val count: Int, val first: Boolean) : SensorListRow {
+        override val key: Any get() = HeaderKey(group)
+    }
+
+    data class Sensor(val item: SensorListItem, override val key: Any) : SensorListRow
+}
+
+/** 分组标题的键，和传感器的键（[SourceKey]）不会相等。 */
+data class HeaderKey(val group: SensorGroupKey)
+
 /** 头部的几个数。 */
 data class SensorCounts(val total: Int, val vendorPrivate: Int, val onChange: Int, val raw: Int) {
     /** 唤醒 / 非唤醒合并掉了几个。 */
@@ -160,6 +179,21 @@ object SensorListLogic {
         grouping: SensorGrouping,
         title: (SensorEntry) -> String?,
     ): List<SensorGroup> = group(sort(filter(items, query, title), sort, title), grouping)
+
+    /**
+     * 把分组摊平成一列行：每组一个标题（不分组时的「全部」没有标题），后面是这组的传感器。
+     * 传感器的键是它的 [SourceKey]（和打开数据源页的卡片同一个）；万一同一个键出现两次，后来的加上清单序号区分。
+     */
+    fun rows(groups: List<SensorGroup>): List<SensorListRow> = buildList {
+        val seen = HashSet<Any>()
+        groups.forEachIndexed { gi, group ->
+            if (group.key != SensorGroupKey.All) add(SensorListRow.Header(group.key, group.items.size, first = gi == 0))
+            group.items.forEach { item ->
+                val key: Any = if (seen.add(item.entry.key)) item.entry.key else item.entry.key to item.index
+                add(SensorListRow.Sensor(item, key))
+            }
+        }
+    }
 
     /** 行上显示的名称：系统给的名称，空的时候用中文类型名，再不行用字符串类型。 */
     fun displayName(entry: SensorEntry, title: (SensorEntry) -> String?): String =

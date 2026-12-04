@@ -1,9 +1,12 @@
 package dev.toolbox.feature.cellsignal
 
 import androidx.annotation.StringRes
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -56,6 +59,8 @@ import dev.toolbox.core.source.cellular.CellState
 import dev.toolbox.core.source.cellular.CellularReading
 import dev.toolbox.core.source.cellular.SimCells
 import dev.toolbox.core.source.cellular.SimCellsSnapshot
+import dev.toolbox.feature.blescan.MotionRow
+import dev.toolbox.feature.blescan.SwapPane
 import dev.toolbox.ui.color
 import dev.toolbox.ui.components.ChartCard
 import dev.toolbox.ui.components.ChartLegend
@@ -167,22 +172,38 @@ fun CellSignalScreen(
     ) {
         HeroPanel(state)
         if (status != CellPageStatus.ABSENT) {
+            val motion = ToolboxTheme.motion
+            val gap = ToolboxDimens.SectionGapCompact
             // 飞行模式下射频全关，小区列表必然为空，不用要权限
             val cellsApply = status != CellPageStatus.AIRPLANE
-            if (cellsApply && !permission.isReady) {
-                PermissionPrompt(
-                    state = permission,
-                    rationale = stringResource(R.string.cellsignal_rationale),
-                    onAction = onPermissionAction,
-                    containerColor = category.container,
-                )
+            // 权限提示、读数卡和曲线、小区列表随权限和状态展开、收起（下面的块被平滑地顶开）。
+            // 它们和下一块的间距都放在展开的那一块里（下内边距），展开开始、收起结束时不会跳一下
+            Column {
+                AnimatedVisibility(visible = cellsApply && !permission.isReady, enter = motion.expandEnter(), exit = motion.collapseExit()) {
+                    Box(Modifier.padding(bottom = gap)) {
+                        PermissionPrompt(
+                            state = permission,
+                            rationale = stringResource(R.string.cellsignal_rationale),
+                            onAction = onPermissionAction,
+                            containerColor = category.container,
+                        )
+                    }
+                }
+                AnimatedVisibility(
+                    visible = status == CellPageStatus.LIVE || status == CellPageStatus.WAITING,
+                    enter = motion.expandEnter(),
+                    exit = motion.collapseExit(),
+                ) {
+                    Column(Modifier.padding(bottom = gap), verticalArrangement = Arrangement.spacedBy(gap)) {
+                        Tiles(state)
+                        HistoryCard(state)
+                    }
+                }
+                AnimatedVisibility(visible = cellsApply && permission.isReady, enter = motion.expandEnter(), exit = motion.collapseExit()) {
+                    Box(Modifier.padding(bottom = gap)) { SimSections(state) }
+                }
+                NoteBar(stringResource(R.string.cellsignal_note_neighbors), label = stringResource(R.string.ui_note_limit))
             }
-            if (status == CellPageStatus.LIVE || status == CellPageStatus.WAITING) {
-                Tiles(state)
-                HistoryCard(state)
-            }
-            if (cellsApply && permission.isReady) SimSections(state)
-            NoteBar(stringResource(R.string.cellsignal_note_neighbors), label = stringResource(R.string.ui_note_limit))
             NoteBar(stringResource(R.string.cellsignal_note_reference), label = stringResource(R.string.ui_note_reference))
         }
     }
@@ -191,38 +212,54 @@ fun CellSignalScreen(
 @Composable
 private fun HeroPanel(state: CellSignalUiState) {
     val category = Category.WIRELESS.color
+    InstrumentPanel(containerColor = category.container, verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        StatusChip(chipText(state))
+        // 读数区在「读数」和「飞行模式 / 没有卡 / 无服务」之间换的时候淡入淡出；
+        // 键只按种类取，每秒变的读数不会触发过渡
+        val kind = when (state.status) {
+            CellPageStatus.LIVE, CellPageStatus.WAITING -> CellPageStatus.LIVE
+            else -> state.status
+        }
+        val swap = ToolboxTheme.motion
+        AnimatedContent(targetState = kind, transitionSpec = { swap.contentSwap() }, label = "cell-hero") { shown ->
+            SwapPane(12.dp) { HeroBody(state, shown) }
+        }
+    }
+}
+
+/** 读数区状态标签下面的部分。[shown] 是这一份画的种类（过渡期间退出的那一份是旧的种类）。 */
+@Composable
+private fun HeroBody(state: CellSignalUiState, shown: CellPageStatus) {
+    val category = Category.WIRELESS.color
     val colors = ToolboxTheme.colors
     val typography = ToolboxTheme.typography
     val primary = state.primary
-    InstrumentPanel(containerColor = category.container, verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        StatusChip(chipText(state))
-        when (state.status) {
-            CellPageStatus.LIVE, CellPageStatus.WAITING -> {
-                val value = primary?.power?.let(::signed) ?: stringResource(R.string.value_missing)
-                val label = stringResource(powerLabel(primary?.rat))
-                val description = stringResource(R.string.cellsignal_hero_description, label, value, state.bars)
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clearAndSetSemantics { contentDescription = description },
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.Bottom,
-                ) {
-                    HeroReading(
-                        value = value,
-                        unit = stringResource(R.string.unit_dbm),
-                        style = typography.readingPanelCompact,
-                        modifier = Modifier.weight(1f, fill = false),
-                    )
-                    LevelBars(state.bars)
-                }
-                val quality = state.quality?.let { stringResource(R.string.cellsignal_quality, stringResource(qualityLabel(it))) }
-                Text(listOfNotNull(label, quality).joinToString(" · "), style = typography.bodyStrong, color = category.onContainerSecondary)
+    when (shown) {
+        CellPageStatus.LIVE, CellPageStatus.WAITING -> {
+            val value = primary?.power?.let(::signed) ?: stringResource(R.string.value_missing)
+            val label = stringResource(powerLabel(primary?.rat))
+            val description = stringResource(R.string.cellsignal_hero_description, label, value, state.bars)
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clearAndSetSemantics { contentDescription = description },
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.Bottom,
+            ) {
+                HeroReading(
+                    value = value,
+                    unit = stringResource(R.string.unit_dbm),
+                    style = typography.readingPanelCompact,
+                    modifier = Modifier.weight(1f, fill = false),
+                )
+                LevelBars(state.bars)
             }
-            else -> {
-                Text(stringResource(statusTitle(state.status)), style = typography.displayTitle, color = colors.ink)
-                Text(stringResource(statusHint(state.status)), style = typography.bodyStrong, color = category.onContainerSecondary)
-            }
+            val quality = state.quality?.let { stringResource(R.string.cellsignal_quality, stringResource(qualityLabel(it))) }
+            Text(listOfNotNull(label, quality).joinToString(" · "), style = typography.bodyStrong, color = category.onContainerSecondary)
+        }
+        else -> {
+            Text(stringResource(statusTitle(shown)), style = typography.displayTitle, color = colors.ink)
+            Text(stringResource(statusHint(shown)), style = typography.bodyStrong, color = category.onContainerSecondary)
         }
     }
 }
@@ -330,14 +367,20 @@ private fun SimSections(state: CellSignalUiState) {
         state.sims.isEmpty() -> R.string.cellsignal_cells_no_sim
         else -> null
     }
-    if (message != null) {
-        WhiteCard {
-            CardHeader(stringResource(R.string.cellsignal_cells_title), null, null)
-            Text(stringResource(message), style = ToolboxTheme.typography.note, color = colors.inkSecondary)
+    // 「等小区信息」「定位关着」这类说明和每张卡的小区列表之间换的时候淡入淡出；键只按种类取
+    val swap = ToolboxTheme.motion
+    AnimatedContent(targetState = message, transitionSpec = { swap.contentSwap() }, label = "cell-sims") { shown ->
+        SwapPane(ToolboxDimens.SectionGapCompact) {
+            if (shown != null) {
+                WhiteCard {
+                    CardHeader(stringResource(R.string.cellsignal_cells_title), null, null)
+                    Text(stringResource(shown), style = ToolboxTheme.typography.note, color = colors.inkSecondary)
+                }
+            } else {
+                state.sims.forEach { sim -> key(sim.slotIndex) { SimCard(sim) } }
+            }
         }
-        return
     }
-    state.sims.forEach { sim -> key(sim.slotIndex) { SimCard(sim) } }
 }
 
 @Composable
@@ -356,7 +399,9 @@ private fun SimCard(sim: SimSection) {
             !sim.received -> Text(stringResource(R.string.cellsignal_sim_waiting), style = ToolboxTheme.typography.note, color = colors.inkSecondary)
             sim.rows.isEmpty() -> Text(stringResource(R.string.cellsignal_sim_empty), style = ToolboxTheme.typography.note, color = colors.inkSecondary)
             else -> {
-                sim.rows.forEach { row -> key(row.key) { CellRowView(row) } }
+                // 新出现的小区淡入，其余的不做补位：同一类里按信号排，邻区每秒都可能换位置，整块跟着动会晃眼。
+                // 认不出是哪个小区的行（按序号的键，见 CellRow.stable）连淡入也不做，免得把两个小区当成一个
+                sim.rows.forEach { row -> key(row.key) { MotionRow(lookahead = null, appear = row.stable) { CellRowView(row) } } }
                 if (sim.neighborCount == 0) {
                     Text(stringResource(R.string.cellsignal_no_neighbors), style = ToolboxTheme.typography.note, color = colors.inkSecondary)
                 }

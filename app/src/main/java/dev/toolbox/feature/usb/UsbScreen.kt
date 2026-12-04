@@ -1,5 +1,8 @@
 package dev.toolbox.feature.usb
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -23,6 +26,7 @@ import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -32,6 +36,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.layout.LookaheadScope
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -52,6 +57,10 @@ import dev.toolbox.core.permission.AppPermission
 import dev.toolbox.core.permission.PermissionPrompt
 import dev.toolbox.core.permission.PermissionStatus
 import dev.toolbox.core.permission.PermissionUiState
+import dev.toolbox.feature.blescan.MotionRow
+import dev.toolbox.feature.blescan.SwapPane
+import dev.toolbox.feature.blescan.rememberLastNonNull
+import dev.toolbox.feature.blescan.rememberRowMotion
 import dev.toolbox.ui.color
 import dev.toolbox.ui.components.CameraViewfinder
 import dev.toolbox.ui.components.CameraViewfinderPlaceholder
@@ -149,31 +158,45 @@ fun UsbScreen(
             }
             return@ToolScaffold
         }
-        if (state.devices.size > 1) DevicePicker(state.devices, state.selected, onSelectDevice)
-        when (state.tab) {
-            UsbTab.DESCRIPTORS -> {
-                DescriptorCard(state, device)
-                InterfacesCard(device)
-                if (!device.hasPermission) {
-                    if (state.permissionDenied) {
-                        NoteBar(stringResource(R.string.usb_note_denied), label = stringResource(R.string.ui_note_caution))
-                    } else {
-                        NoteBar(stringResource(R.string.usb_note_auth), label = stringResource(R.string.ui_note_usage))
+        val motion = ToolboxTheme.motion
+        // 接上第二台设备时设备列表展开出来，拔到只剩一台时收起。和下面的块间距放在展开的那一块里，收起到最后不跳
+        val pickerDevices = rememberLastNonNull(state.devices.takeIf { it.size > 1 })
+        Column {
+            AnimatedVisibility(visible = state.devices.size > 1, enter = motion.expandEnter(), exit = motion.collapseExit()) {
+                Box(Modifier.padding(bottom = ToolboxDimens.SectionGapCompact)) {
+                    pickerDevices?.let { DevicePicker(it, state.selected, onSelectDevice) }
+                }
+            }
+            // 切分页：旧的淡出、新的淡入，高度跟着过渡。终端输出、预览画面本身不加动画
+            AnimatedContent(targetState = state.tab, transitionSpec = { motion.contentSwap() }, label = "usb-tab") { tab ->
+                SwapPane(ToolboxDimens.SectionGapCompact) {
+                    when (tab) {
+                        UsbTab.DESCRIPTORS -> {
+                            DescriptorCard(state, device)
+                            InterfacesCard(device)
+                            if (!device.hasPermission) {
+                                if (state.permissionDenied) {
+                                    NoteBar(stringResource(R.string.usb_note_denied), label = stringResource(R.string.ui_note_caution))
+                                } else {
+                                    NoteBar(stringResource(R.string.usb_note_auth), label = stringResource(R.string.ui_note_usage))
+                                }
+                            }
+                            NoteBar(stringResource(R.string.usb_note_speed), label = stringResource(R.string.ui_note_reference))
+                        }
+                        UsbTab.TERMINAL -> TerminalSection(state, device, terminal, onSend, onCoding, onMode, onEnding, onClear)
+                        UsbTab.CAMERA -> CameraSection(
+                            state = state,
+                            device = device,
+                            status = previewStatus,
+                            permission = cameraPermission,
+                            onSelectCamera = onSelectCamera,
+                            onPermission = onCameraPermission,
+                            onRetry = onRetryPreview,
+                            preview = cameraPreview,
+                        )
                     }
                 }
-                NoteBar(stringResource(R.string.usb_note_speed), label = stringResource(R.string.ui_note_reference))
             }
-            UsbTab.TERMINAL -> TerminalSection(state, device, terminal, onSend, onCoding, onMode, onEnding, onClear)
-            UsbTab.CAMERA -> CameraSection(
-                state = state,
-                device = device,
-                status = previewStatus,
-                permission = cameraPermission,
-                onSelectCamera = onSelectCamera,
-                onPermission = onCameraPermission,
-                onRetry = onRetryPreview,
-                preview = cameraPreview,
-            )
         }
     }
 }
@@ -316,29 +339,47 @@ private fun DevicePicker(devices: List<UsbDeviceSnapshot>, selected: String?, on
         title = stringResource(R.string.usb_devices_title),
         trailing = { Text(stringResource(R.string.usb_devices_count, devices.size), style = typography.label, color = colors.inkSecondary) },
     ) {
-        devices.forEach { d ->
-            val isSelected = d.name == selected
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .pressable(role = Role.RadioButton, onClick = { onSelect(d.name) })
-                    .semantics(mergeDescendants = true) { this.selected = isSelected }
-                    .clip(ToolboxTheme.shapes.row)
-                    .background(if (isSelected) category.container else colors.track)
-                    .heightIn(min = ToolboxDimens.MinTouchTarget)
-                    .padding(horizontal = 14.dp, vertical = 8.dp),
-                verticalArrangement = Arrangement.spacedBy(2.dp),
-            ) {
-                Text(
-                    TitleFit.breakable(UsbClassify.displayName(d) ?: stringResource(R.string.usb_device_unnamed)),
-                    style = typography.segment,
-                    color = colors.ink,
-                )
-                Text(
-                    stringResource(R.string.usb_vid_pid, UsbVersions.hex4(d.vendorId), UsbVersions.hex4(d.productId)),
-                    style = typography.numericCaption,
-                    color = colors.inkSecondary,
-                )
+        val rowMotion = rememberRowMotion()
+        // 插拔时新设备淡入，其余的滑到新位置
+        LookaheadScope {
+            val lookahead = this.takeIf { rowMotion }
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                devices.forEach { d ->
+                    // 键是系统的设备名（/dev/bus/usb/…），插拔、重新排列时行跟着设备走
+                    key(d.name) {
+                        val isSelected = d.name == selected
+                        // 选中的底色过渡过去，不是一下跳过去
+                        val background by animateColorAsState(
+                            if (isSelected) category.container else colors.track,
+                            ToolboxTheme.motion.controlColor(),
+                            label = "usb-device",
+                        )
+                        MotionRow(lookahead) {
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .pressable(role = Role.RadioButton, onClick = { onSelect(d.name) })
+                                    .semantics(mergeDescendants = true) { this.selected = isSelected }
+                                    .clip(ToolboxTheme.shapes.row)
+                                    .drawBehind { drawRect(background) }
+                                    .heightIn(min = ToolboxDimens.MinTouchTarget)
+                                    .padding(horizontal = 14.dp, vertical = 8.dp),
+                                verticalArrangement = Arrangement.spacedBy(2.dp),
+                            ) {
+                                Text(
+                                    TitleFit.breakable(UsbClassify.displayName(d) ?: stringResource(R.string.usb_device_unnamed)),
+                                    style = typography.segment,
+                                    color = colors.ink,
+                                )
+                                Text(
+                                    stringResource(R.string.usb_vid_pid, UsbVersions.hex4(d.vendorId), UsbVersions.hex4(d.productId)),
+                                    style = typography.numericCaption,
+                                    color = colors.inkSecondary,
+                                )
+                            }
+                        }
+                    }
+                }
             }
         }
     }
