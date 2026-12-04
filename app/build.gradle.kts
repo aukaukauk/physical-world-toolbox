@@ -1,6 +1,10 @@
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.compose)
+    // 基线配置（baseline profile）：读入 src/main/generated/baselineProfiles/ 下我们自己生成的规则和启动配置，
+    // 并为 :baselineprofile 模块建出 nonMinified* / benchmark* 两组变体。它的设备任务（generateBaselineProfile 等）不要跑，
+    // 生成和测帧用 tools/perf/ 的脚本，见 docs/performance.md
+    alias(libs.plugins.androidx.baselineprofile)
 }
 
 android {
@@ -17,6 +21,8 @@ android {
         targetSdk = 36
         versionCode = 1
         versionName = "0.0.1"
+        // 应用内掉帧记录（core/perf/JankTracking），只在 profile 包里打开；别的包里是常量 false，R8 把整段去掉
+        buildConfigField("boolean", "JANK_STATS", "false")
     }
 
     buildTypes {
@@ -31,6 +37,21 @@ android {
             initWith(getByName("release"))
             signingConfig = signingConfigs.getByName("debug")
             matchingFallbacks += "release"
+            buildConfigField("boolean", "JANK_STATS", "true")
+        }
+        // 下面两个是 androidx.baselineprofile 插件要的构建类型，照着 release 建，只改签名：release 没有签名配置，
+        // 用 debug 签名才能直接 adb install。可调试、profileable、nonMinifiedRelease 的 R8 开关由插件覆盖。
+        // benchmarkRelease：和 release 一样经过 R8、带基线配置，测帧用；
+        // nonMinifiedRelease：不经 R8，生成基线配置用（规则对着未混淆的名字，打包时 AGP 按 R8 的映射改写）
+        create("benchmarkRelease") {
+            initWith(getByName("release"))
+            signingConfig = signingConfigs.getByName("debug")
+            matchingFallbacks += "release"
+        }
+        create("nonMinifiedRelease") {
+            initWith(getByName("release"))
+            signingConfig = signingConfigs.getByName("debug")
+            matchingFallbacks += "release"
         }
     }
 
@@ -41,7 +62,16 @@ android {
 
     buildFeatures {
         compose = true
+        buildConfig = true
     }
+}
+
+baselineProfile {
+    // 生成的规则放进 src/main/generated/baselineProfiles/（所有非 debug 包都用同一份），提交进仓库；
+    // 构建时不自动生成（那要连设备）
+    mergeIntoMain = true
+    saveInSrc = true
+    automaticGenerationDuringBuild = false
 }
 
 dependencies {
@@ -52,6 +82,10 @@ dependencies {
     implementation(libs.androidx.navigation.compose)
     // 安装后把 Compose 等库自带的基线配置（baseline profile）交给系统预编译，首次打开和首次动画不再走解释执行
     implementation(libs.androidx.profileinstaller)
+    // 生成基线配置的测试模块（只在生成时用，不进包）
+    baselineProfile(project(":baselineprofile"))
+    // JankStats：profile 包里按页面记录掉帧（core/perf）
+    implementation(libs.androidx.metrics.performance)
 
     // 相机：取色、色温、频闪检测、曝光计算。具体封装由做相机工具的人写
     implementation(libs.androidx.camera.core)
