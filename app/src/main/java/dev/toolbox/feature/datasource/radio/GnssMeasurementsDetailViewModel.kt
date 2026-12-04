@@ -43,7 +43,7 @@ private const val GAP_CHECK_MILLIS = 1_000L
  *
  * 录制：每个历元一行摘要（[GnssMeasurementsRecording]），在合并成表格之前追加，每个历元都录。
  * 时间戳用快照自带的时间：历元的 `GnssClock.elapsedRealtimeNanos`（系统没给时是收到回调的时刻），
- * 录制器的时钟也用 `elapsedRealtimeNanos`。
+ * 录制器的时钟也用 `elapsedRealtimeNanos`；自带的时间对不上时用收到的时刻（[GnssMeasurementsRecording.epochTimestamp]）。
  */
 @OptIn(ExperimentalCoroutinesApi::class)
 class GnssMeasurementsDetailViewModel(
@@ -119,14 +119,15 @@ class GnssMeasurementsDetailViewModel(
 
     /** 每个历元都经过这里（在按帧合并之前）：录一行，或者因为不支持、定位关了、没权限停止录制。 */
     private fun record(snapshot: GnssMeasurementSnapshot) {
-        if (snapshot.status == GnssRawStatus.RUNNING) lastEpochNanos = snapshot.timestampNanos
+        val time = GnssMeasurementsRecording.epochTimestamp(snapshot.timestampNanos, SystemClock.elapsedRealtimeNanos())
+        if (snapshot.status == GnssRawStatus.RUNNING) lastEpochNanos = time
         if (!recorder.isRecording) return
         if (snapshot.status != GnssRawStatus.RUNNING) {
             recorder.stop(StopCause.SOURCE_LOST)
             return
         }
         GnssMeasurementsRecording.fill(snapshot, epochRow)
-        recorder.append(epochRow, snapshot.timestampNanos)
+        recorder.append(epochRow, time)
     }
 
     val state: StateFlow<GnssMeasurementsDetailUiState> = if (source == null) {

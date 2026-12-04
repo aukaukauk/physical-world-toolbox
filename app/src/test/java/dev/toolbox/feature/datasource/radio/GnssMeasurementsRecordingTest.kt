@@ -104,6 +104,14 @@ class GnssMeasurementsRecordingTest {
     }
 
     @Test
+    fun epochTimeFallsBackToArrivalWhenImplausible() {
+        val now = 100_000_000_000L
+        assertEquals(now - 300_000_000L, GnssMeasurementsRecording.epochTimestamp(now - 300_000_000L, now))
+        assertEquals(now, GnssMeasurementsRecording.epochTimestamp(now - 60_000_000_000L, now)) // 太早
+        assertEquals(now, GnssMeasurementsRecording.epochTimestamp(now + 1_000L, now)) // 在收到之后
+    }
+
+    @Test
     fun gapRowsAfterTwoSecondsWithoutAnEpoch() {
         assertTrue(GnssMeasurementsRecording.needsEmptyRow(null, 0L))
         assertFalse(GnssMeasurementsRecording.needsEmptyRow(1_000_000_000L, 2_500_000_000L))

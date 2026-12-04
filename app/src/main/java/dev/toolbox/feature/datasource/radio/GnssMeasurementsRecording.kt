@@ -96,6 +96,17 @@ internal object GnssMeasurementsRecording {
         return if (pick.isEmpty()) null else pick.map { it.levelDb }.average()
     }
 
+    /** 历元自带的时间最多比收到它的时刻早这么多，再早（或者在收到之后）就不可信。 */
+    const val MAX_EPOCH_AGE_NANOS = 5_000_000_000L
+
+    /**
+     * 这一行用的时间：快照自带的时间（`GnssClock.elapsedRealtimeNanos`）落在收到前 [MAX_EPOCH_AGE_NANOS] 之内时用它，
+     * 否则用收到的时刻 [nowNanos]。有的实现（模拟器上见过）给的值和 `SystemClock.elapsedRealtimeNanos` 对不上，
+     * 照用的话录制器会把整行当成开始之前的旧数据丢掉。
+     */
+    fun epochTimestamp(snapshotNanos: Long, nowNanos: Long): Long =
+        if (snapshotNanos <= nowNanos && nowNanos - snapshotNanos <= MAX_EPOCH_AGE_NANOS) snapshotNanos else nowNanos
+
     /** 这一秒要不要补一行空的：从没收到过历元，或者最近一次已经超过 [EMPTY_ROW_AFTER_NANOS]。 */
     fun needsEmptyRow(lastEpochNanos: Long?, nowNanos: Long): Boolean =
         lastEpochNanos == null || nowNanos - lastEpochNanos > EMPTY_ROW_AFTER_NANOS
