@@ -51,7 +51,8 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.toolbox.R
 import dev.toolbox.core.appViewModel
-import dev.toolbox.core.catalog.ToolCatalog
+import dev.toolbox.core.catalog.DataSourceId
+import dev.toolbox.core.catalog.SourceKey
 import dev.toolbox.core.catalog.ToolId
 import dev.toolbox.core.nav.AppNavigator
 import dev.toolbox.core.record.RecordColumn
@@ -88,7 +89,7 @@ import java.time.ZoneId
  */
 @Composable
 fun RecordDetailRoute(recordId: String, nav: AppNavigator) {
-    val vm = appViewModel(key = "record-$recordId") { RecordDetailViewModel(recordId, { it.records }) }
+    val vm = appViewModel(key = "record-$recordId") { RecordDetailViewModel(recordId, { it.records }, it.hardware) }
     val meta by vm.meta.collectAsStateWithLifecycle()
     // 读 CSV 做预览是重活：等页面展开完再开始
     val preview by vm.preview.collectAsStateWhenSettled()
@@ -126,6 +127,8 @@ fun RecordDetailRoute(recordId: String, nav: AppNavigator) {
         },
         onDelete = vm::delete,
         onOpenTool = nav::openTool,
+        onOpenSource = nav::openDataSource,
+        sourceAvailable = vm::sourceAvailable,
     )
 }
 
@@ -148,9 +151,13 @@ fun RecordDetailScreen(
     onDelete: () -> Unit,
     onOpenTool: (ToolId) -> Unit,
     initiallyConfirmingDelete: Boolean = false,
+    onOpenSource: (SourceKey) -> Unit = {},
+    sourceAvailable: (SourceKey) -> Boolean = { false },
 ) {
     val present = meta as? DetailMeta.Present
-    val detail = remember(present?.meta) { present?.let { RecordDetails.of(it.meta, System.currentTimeMillis(), ZoneId.systemDefault()) } }
+    val detail = remember(present?.meta, sourceAvailable) {
+        present?.let { RecordDetails.of(it.meta, System.currentTimeMillis(), ZoneId.systemDefault(), sourceAvailable) }
+    }
     ToolScaffold(
         title = stringResource(R.string.records_detail_title),
         onBack = onBack,
@@ -178,7 +185,7 @@ fun RecordDetailScreen(
         },
     ) {
         when {
-            detail != null -> DetailContent(detail, preview, onRename, onDelete, onOpenTool, initiallyConfirmingDelete)
+            detail != null -> DetailContent(detail, preview, onRename, onDelete, onOpenTool, onOpenSource, initiallyConfirmingDelete)
             meta == DetailMeta.Missing -> EmptyState(
                 title = stringResource(R.string.records_missing_title),
                 message = stringResource(R.string.records_missing_message),
@@ -201,9 +208,10 @@ private fun DetailContent(
     onRename: (String) -> Unit,
     onDelete: () -> Unit,
     onOpenTool: (ToolId) -> Unit,
+    onOpenSource: (SourceKey) -> Unit,
     initiallyConfirmingDelete: Boolean,
 ) {
-    HeaderCard(detail, onRename, onOpenTool)
+    HeaderCard(detail, onRename, onOpenTool, onOpenSource)
     if (detail.status == RecordStatus.RECORDING) {
         NoteBar(stringResource(R.string.records_recording_note), tone = NoteTone.Caution)
     }
@@ -214,13 +222,21 @@ private fun DetailContent(
     if (detail.canExport) DeleteSection(onDelete, initiallyConfirmingDelete)
 }
 
-/** 标题卡：分类色方块 + 标题（可改名）+「工具 · 开始时间」+ 状态，下面一排小按钮。 */
+/**
+ * 标题卡：分类色方块 + 标题（可改名）+「工具 · 开始时间」+ 状态，下面一排小按钮。
+ * 数据源录的记录写数据源名、带「数据源」小标签，按钮是「打开〈数据源名〉」（这台手机上有这个数据源时）。
+ */
 @Composable
-private fun HeaderCard(detail: RecordDetail, onRename: (String) -> Unit, onOpenTool: (ToolId) -> Unit) {
+private fun HeaderCard(
+    detail: RecordDetail,
+    onRename: (String) -> Unit,
+    onOpenTool: (ToolId) -> Unit,
+    onOpenSource: (SourceKey) -> Unit,
+) {
     val colors = ToolboxTheme.colors
     val typography = ToolboxTheme.typography
     var editing by rememberSaveable { mutableStateOf(false) }
-    val toolName = detail.tool?.let { stringResource(ToolCatalog[it].name) } ?: stringResource(R.string.records_tool_unknown)
+    val toolName = originName(detail.origin)
     Column(
         modifier = Modifier
             .fillMaxWidth()
@@ -230,7 +246,7 @@ private fun HeaderCard(detail: RecordDetail, onRename: (String) -> Unit, onOpenT
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         Row(horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically) {
-            ToolSwatch(detail.category, 52.dp)
+            ToolSwatch(detail.category, 52.dp, originIcon(detail.origin, detail.category))
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 if (!editing) {
                     Text(
@@ -245,7 +261,7 @@ private fun HeaderCard(detail: RecordDetail, onRename: (String) -> Unit, onOpenT
                     style = typography.label,
                     color = colors.inkSecondary,
                 )
-                StatusMark(detail.status)
+                OriginAndStatus(detail.origin, detail.status)
             }
         }
         if (editing) {
@@ -261,10 +277,17 @@ private fun HeaderCard(detail: RecordDetail, onRename: (String) -> Unit, onOpenT
             PillRow {
                 SmallPillButton(stringResource(R.string.records_rename), { editing = true }, containerColor = colors.track)
                 val tool = detail.tool
+                val source = (detail.origin as? RecordOrigin.Source)?.key
                 if (tool != null && detail.toolOpenable) {
                     SmallPillButton(
                         stringResource(R.string.records_open_tool, toolName),
                         { onOpenTool(tool) },
+                        containerColor = colors.track,
+                    )
+                } else if (source != null && detail.sourceOpenable) {
+                    SmallPillButton(
+                        stringResource(R.string.records_open_tool, toolName),
+                        { onOpenSource(source) },
                         containerColor = colors.track,
                     )
                 }
@@ -532,12 +555,17 @@ private fun MessageStrip(message: DetailMessage) {
 
 // ── 预览 ──
 
-private fun previewMeta(status: RecordStatus) = DetailMeta.Present(
+private fun previewMeta(
+    status: RecordStatus,
+    tool: ToolId? = ToolId.SOUND_LEVEL,
+    sourceKey: String? = null,
+    title: String = "声级计 12月3日 14:20",
+) = DetailMeta.Present(
     dev.toolbox.core.record.RecordMeta(
         id = "p",
-        tool = ToolId.SOUND_LEVEL,
-        sourceKey = null,
-        title = "声级计 12月3日 14:20",
+        tool = tool,
+        sourceKey = sourceKey,
+        title = title,
         startedAtEpochMillis = System.currentTimeMillis() - 3_600_000,
         endedAtEpochMillis = if (status == RecordStatus.COMPLETE) System.currentTimeMillis() - 3_467_000 else null,
         columns = listOf(RecordColumn("laf", "A 计权声级 LAF", "dB(A)"), RecordColumn("offset", "校准偏移", "dB")),
@@ -563,11 +591,40 @@ private fun previewChart(): PreviewState {
 }
 
 @Composable
-private fun DetailPreview(meta: DetailMeta, preview: PreviewState, confirming: Boolean = false) {
+private fun DetailPreview(
+    meta: DetailMeta,
+    preview: PreviewState,
+    confirming: Boolean = false,
+    sourceAvailable: (SourceKey) -> Boolean = { false },
+) {
     ToolboxTheme(reducedMotion = true) {
-        RecordDetailScreen(meta, preview, null, {}, {}, {}, {}, {}, {}, initiallyConfirmingDelete = confirming)
+        RecordDetailScreen(
+            meta, preview, null, {}, {}, {}, {}, {}, {},
+            initiallyConfirmingDelete = confirming,
+            sourceAvailable = sourceAvailable,
+        )
     }
 }
+
+@Preview(name = "记录详情 · 数据源（本机有，可以打开）", widthDp = 390, heightDp = 700)
+@Composable
+private fun RecordDetailSourcePreview() = DetailPreview(
+    previewMeta(RecordStatus.COMPLETE, tool = null, sourceKey = SourceKey.Builtin(DataSourceId.PRESSURE).encode(), title = "气压计 12月3日 14:20"),
+    previewChart(),
+    sourceAvailable = { true },
+)
+
+@Preview(name = "记录详情 · 厂商私有传感器（本机没有）", widthDp = 360, heightDp = 700, fontScale = 1.5f)
+@Composable
+private fun RecordDetailVendorSourcePreview() = DetailPreview(
+    previewMeta(
+        RecordStatus.COMPLETE,
+        tool = null,
+        sourceKey = SourceKey.Sensor(65_601, "qti.sensor.amd_lite", "Qualcomm", wakeUp = false).encode(),
+        title = "qti.sensor.amd_lite 12月3日 14:20",
+    ),
+    previewChart(),
+)
 
 @Preview(name = "记录详情", widthDp = 390, heightDp = 1300)
 @Composable

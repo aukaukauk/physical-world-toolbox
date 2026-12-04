@@ -1,7 +1,6 @@
 package dev.toolbox.feature.records
 
 import dev.toolbox.core.catalog.Category
-import dev.toolbox.core.catalog.ToolCatalog
 import dev.toolbox.core.catalog.ToolId
 import dev.toolbox.core.record.RecordFormat
 import dev.toolbox.core.record.RecordMeta
@@ -14,12 +13,15 @@ import java.time.ZoneId
 /**
  * 「记录」页签的一行（纯数据，[RecordsModel.items] 生成）。
  *
+ * @property origin 从哪里录的：工具、数据源，或者不知道（显示「未知工具」）。
+ * @property category 分类色；不知道来源时为 null（浅灰底）。
  * @property durationText 录完的时长；正在录时是到现在的时长；没正常结束的不知道结束时间，为 null（显示「—」）。
  */
 data class RecordListItem(
     val id: String,
     val title: String,
     val tool: ToolId?,
+    val origin: RecordOrigin,
     val category: Category?,
     val status: RecordStatus,
     val time: RecordTime,
@@ -54,11 +56,13 @@ object RecordsModel {
             RecordStatus.RECORDING -> nowMillis - meta.startedAtEpochMillis
             else -> meta.durationMillis
         }
+        val origin = RecordOrigins.of(meta)
         return RecordListItem(
             id = meta.id,
             title = meta.title,
             tool = meta.tool,
-            category = meta.tool?.let { ToolCatalog[it].category },
+            origin = origin,
+            category = RecordOrigins.category(origin),
             status = status,
             time = RecordTime.of(meta.startedAtEpochMillis, nowMillis, zone),
             durationText = duration?.let(RecordFormat::duration),

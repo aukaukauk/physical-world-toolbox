@@ -32,6 +32,10 @@
     <!-- 一行的第二行：「声级计 · 今天 14:20 · 125 KB」 -->
     <string name="records_row_subtitle">%1$s · %2$s · %3$s</string>
     <string name="records_tool_unknown">未知工具</string>
+    <!-- 从数据源详情页录的记录：行上、详情页标题卡上的小标签（和搜索结果的「数据源」标签一样） -->
+    <string name="records_kind_source">数据源</string>
+    <!-- 系统没给名称的传感器（厂商私有等）：「传感器（类型 65601）」 -->
+    <string name="records_source_unnamed">传感器（类型 %1$d）</string>
     <string name="records_time_today">今天 %1$s</string>
     <string name="records_time_yesterday">昨天 %1$s</string>
     <string name="records_time_this_year">%1$d月%2$d日 %3$s</string>

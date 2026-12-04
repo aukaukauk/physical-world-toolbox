@@ -32,6 +32,7 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import dev.toolbox.R
 import dev.toolbox.core.catalog.Category
+import dev.toolbox.core.record.RecorderState
 import dev.toolbox.core.source.battery.BatteryHealth
 import dev.toolbox.core.source.battery.BatteryPlugged
 import dev.toolbox.core.source.battery.BatteryReading
@@ -52,7 +53,6 @@ import dev.toolbox.ui.components.KeyValue
 import dev.toolbox.ui.components.KeyValueGrid
 import dev.toolbox.ui.components.NoteBar
 import dev.toolbox.ui.components.NumericText
-import dev.toolbox.ui.components.PrimaryActionButton
 import dev.toolbox.ui.components.ReadingCard
 import dev.toolbox.ui.components.ReadingCardRow
 import dev.toolbox.ui.components.ReadingCardSize
@@ -62,7 +62,7 @@ import dev.toolbox.ui.components.StatusChip
 import dev.toolbox.ui.components.Tag
 import dev.toolbox.ui.components.TimeSeriesBuffer
 import dev.toolbox.ui.components.TimeSeriesChart
-import dev.toolbox.ui.components.ToolActionRow
+import dev.toolbox.ui.components.RecordingActionRow
 import dev.toolbox.ui.components.ToolScaffold
 import dev.toolbox.ui.theme.ToolboxDimens
 import dev.toolbox.ui.theme.ToolboxTheme
@@ -86,6 +86,9 @@ fun BatteryScreen(
     onRawData: () -> Unit,
     onResetStats: () -> Unit,
     modifier: Modifier = Modifier,
+    recording: RecorderState = RecorderState.Idle,
+    onOpenRecord: (String) -> Unit = {},
+    onDismissRecording: () -> Unit = {},
 ) {
     var showInfo by rememberSaveable { mutableStateOf(false) }
     val category = Category.DEVICE.color
@@ -98,14 +101,13 @@ fun BatteryScreen(
         infoContentDescription = stringResource(R.string.battery_show_info),
         sectionGap = ToolboxDimens.SectionGapCompact,
         bottomBar = {
-            ToolActionRow(
-                primary = {
-                    PrimaryActionButton(
-                        text = stringResource(if (state.recordHint) R.string.battery_later_version else R.string.battery_record),
-                        onClick = onRecord,
-                        modifier = Modifier.fillMaxWidth(),
-                    )
-                },
+            RecordingActionRow(
+                state = recording,
+                onToggle = onRecord,
+                onOpenRecord = onOpenRecord,
+                onDismiss = onDismissRecording,
+                // 没有电池、还没收到读数时不能开始（在录时总能停）
+                enabled = state.canRecord,
                 secondary = { SecondaryActionButton(stringResource(R.string.battery_raw_data), onClick = onRawData) },
             )
         },
@@ -584,13 +586,13 @@ private fun BatteryChargingPreview() {
             state = BatteryUiState(
                 reading = charging,
                 estimate = BatteryEstimate.Pending(EstimateTarget.FULL, EstimatePending.COLLECTING),
-                recordHint = true,
             ),
             chart = previewChart(),
             onBack = {},
             onRecord = {},
             onRawData = {},
             onResetStats = {},
+            recording = RecorderState.Recording("p", 83_000_000_000L, 83, 6_120),
         )
     }
 }

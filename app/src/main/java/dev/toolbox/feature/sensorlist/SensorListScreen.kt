@@ -35,7 +35,9 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.tooling.preview.Preview
@@ -78,14 +80,15 @@ import dev.toolbox.ui.theme.sharedCard
  * 版式按稿子：分类色主读数区（「这台手机」、传感器个数、厂商私有和只在变化时上报的个数），
  * 下面「全部传感器」一行一个、点开是该传感器的数据源页（原始读数）。稿子之外加了搜索框、分组与排序，
  * 和「展开参数」（每行列出版本、量程、分辨率、功耗、采样间隔、FIFO、唤醒、上报方式）。
- * 列表是静态信息，不订阅传感器，所以没有稿子里的「暂停刷新」；「导出列表」这一版只提示后续版本提供。
+ * 列表是静态信息，不订阅传感器，所以没有稿子里的「暂停刷新」。「导出列表」把整份清单写成 CSV（[SensorListCsv]）
+ * 交给系统分享面板；写失败、没有能接收的应用时按钮上方一条红色提示。
  */
 @Composable
 fun SensorListScreen(
     counts: SensorCounts,
     items: List<SensorListItem>,
     options: SensorListOptions,
-    exportHint: Boolean,
+    export: SensorExportState,
     onBack: () -> Unit,
     onQuery: (String) -> Unit,
     onGrouping: (SensorGrouping) -> Unit,
@@ -114,15 +117,22 @@ fun SensorListScreen(
         infoContentDescription = stringResource(R.string.sensorlist_show_info),
         sectionGap = ToolboxDimens.SectionGapCompact,
         bottomBar = {
-            ToolActionRow(
-                primary = {
-                    PrimaryActionButton(
-                        text = stringResource(if (exportHint) R.string.sensorlist_later_version else R.string.sensorlist_export),
-                        onClick = onExport,
-                        modifier = Modifier.fillMaxWidth(),
-                    )
-                },
-            )
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                if (export == SensorExportState.Failed) ExportFailedStrip()
+                ToolActionRow(
+                    primary = {
+                        PrimaryActionButton(
+                            text = stringResource(
+                                if (export == SensorExportState.Working) R.string.sensorlist_exporting else R.string.sensorlist_export,
+                            ),
+                            onClick = onExport,
+                            modifier = Modifier.fillMaxWidth(),
+                            // 清单是空的（模拟器、电视盒子）时没有可导出的
+                            enabled = items.isNotEmpty() && export != SensorExportState.Working,
+                        )
+                    },
+                )
+            }
         },
         overlay = {
             InfoSheet(
@@ -187,6 +197,22 @@ fun SensorListScreen(
 
 /** 行间距 8，和首页列表、厂商私有传感器页一样。 */
 private val RowGap = 8.dp
+
+/** 导出失败的提示：红底胶囊，和记录详情页操作失败的提示一个样子。 */
+@Composable
+private fun ExportFailedStrip() {
+    val colors = ToolboxTheme.colors
+    Text(
+        text = stringResource(R.string.sensorlist_export_failed),
+        style = ToolboxTheme.typography.sectionLabel,
+        color = colors.onAlert,
+        modifier = Modifier
+            .clip(ToolboxTheme.shapes.pill)
+            .background(colors.alert)
+            .padding(horizontal = 16.dp, vertical = 10.dp)
+            .semantics { liveRegion = LiveRegionMode.Polite },
+    )
+}
 
 // ── 主读数区 ──
 
@@ -533,13 +559,17 @@ private val previewItems = listOf(
 ).mapIndexed { i, e -> SensorListItem(e, SensorExtras(200_000, 300, 10_000, dynamic = false, additionalInfo = false), i) }
 
 @Composable
-private fun SensorListPreviewFrame(options: SensorListOptions, items: List<SensorListItem> = previewItems) {
+private fun SensorListPreviewFrame(
+    options: SensorListOptions,
+    items: List<SensorListItem> = previewItems,
+    export: SensorExportState = SensorExportState.Idle,
+) {
     ToolboxTheme(reducedMotion = true) {
         SensorListScreen(
             counts = SensorListLogic.counts(items.map { it.entry }, items.size + 1),
             items = items,
             options = options,
-            exportHint = false,
+            export = export,
             onBack = {},
             onQuery = {},
             onGrouping = {},
@@ -557,7 +587,8 @@ private fun SensorListPreview() = SensorListPreviewFrame(SensorListOptions())
 
 @Preview(name = "全传感器列表 · 按来历分组、展开参数（窄屏大字）", widthDp = 360, heightDp = 2400, fontScale = 1.5f)
 @Composable
-private fun SensorListDetailsPreview() = SensorListPreviewFrame(SensorListOptions(grouping = SensorGrouping.KIND, details = true))
+private fun SensorListDetailsPreview() =
+    SensorListPreviewFrame(SensorListOptions(grouping = SensorGrouping.KIND, details = true), export = SensorExportState.Failed)
 
 @Preview(name = "全传感器列表 · 没有", widthDp = 390, heightDp = 844)
 @Composable
