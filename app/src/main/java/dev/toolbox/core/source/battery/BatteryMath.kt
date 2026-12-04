@@ -95,6 +95,9 @@ enum class BatteryHealth(@StringRes val label: Int) {
  * @property temperatureCelsius 电池温度（°C）。
  * @property technology 电池类型（「Li-ion」「Li-poly」），系统原样给的字符串。
  * @property cycleCount 充放电循环次数；Android 14 起才有，低版本为 null。
+ * @property maxChargingMicroAmps 充电器声明能给的最大电流（µA），广播里的 `max_charging_current`。
+ *   不是公开 API 里的常量，多数机型接着电源时有，没接电源、本机不报或报 0 时为 null。
+ * @property maxChargingMicroVolts 充电器声明的最大电压（µV），`max_charging_voltage`，同上。
  */
 data class BatteryState(
     val levelPercent: Int? = null,
@@ -105,6 +108,8 @@ data class BatteryState(
     val temperatureCelsius: Float? = null,
     val technology: String? = null,
     val cycleCount: Int? = null,
+    val maxChargingMicroAmps: Int? = null,
+    val maxChargingMicroVolts: Int? = null,
 ) {
     companion object {
         val UNKNOWN = BatteryState()
@@ -117,9 +122,23 @@ data class BatteryReading(
     val currentMilliAmps: Float?,
     val state: BatteryState,
     override val timestampNanos: Long,
+    /** 电量计的剩余电荷（µAh，`BATTERY_PROPERTY_CHARGE_COUNTER`）；本机不报时为 null。个别机型报的是 mAh。 */
+    val chargeCounterMicroAmpHours: Int? = null,
+    /** 系统估的充满还要多久（ms，`BatteryManager.computeChargeTimeRemaining()`）；不在充电或系统算不出时为 null。 */
+    val chargeTimeRemainingMillis: Long? = null,
 ) : Reading {
     /** 功率（W），见 [BatteryMath.powerWatts]。 */
     val powerWatts: Float? get() = BatteryMath.powerWatts(state.voltageVolts, currentMilliAmps)
+}
+
+/** 每秒读一次的两项计数：电量计剩余电荷和系统估的充满时间。没有的为 null。 */
+data class BatteryCounters(
+    val chargeCounterMicroAmpHours: Int? = null,
+    val chargeTimeRemainingMillis: Long? = null,
+) {
+    companion object {
+        val NONE = BatteryCounters()
+    }
 }
 
 /** 电池没有型号、厂商可报，两项都是空字符串。 */
@@ -132,6 +151,10 @@ object BatteryMath {
 
     /** 循环次数从这个系统版本起才有（Android 14）。 */
     const val CYCLE_COUNT_SDK = 34
+
+    /** 充电器最大电流、最大电压的 extra。系统一直在发，但常量没有公开，写字面值。 */
+    const val EXTRA_MAX_CHARGING_CURRENT = "max_charging_current"
+    const val EXTRA_MAX_CHARGING_VOLTAGE = "max_charging_voltage"
 
     /** 温度在这个范围（°C）之外当作没有上报（有的机型没有温度传感器时报 0 或一个极端值）。 */
     private const val MIN_CELSIUS = -40f
@@ -188,8 +211,21 @@ object BatteryMath {
             temperatureCelsius = int(BatteryManager.EXTRA_TEMPERATURE)?.let(::temperatureCelsius),
             technology = string(BatteryManager.EXTRA_TECHNOLOGY)?.trim()?.takeIf { it.isNotEmpty() },
             cycleCount = if (sdkInt >= CYCLE_COUNT_SDK) int(EXTRA_CYCLE_COUNT)?.takeIf { it >= 0 } else null,
+            maxChargingMicroAmps = int(EXTRA_MAX_CHARGING_CURRENT)?.takeIf { it > 0 },
+            maxChargingMicroVolts = int(EXTRA_MAX_CHARGING_VOLTAGE)?.takeIf { it > 0 },
         )
     }
+
+    /**
+     * 两项计数的原始值 → [BatteryCounters]。
+     *
+     * @param chargeCounter `getIntProperty(BATTERY_PROPERTY_CHARGE_COUNTER)`：不支持时是 `Int.MIN_VALUE` 或 0，都当没有。
+     * @param chargeTimeRemaining `computeChargeTimeRemaining()`：算不出时是 −1；0 也当没有（页面不写「还要 0 分钟」）。
+     */
+    fun counters(chargeCounter: Int?, chargeTimeRemaining: Long?): BatteryCounters = BatteryCounters(
+        chargeCounterMicroAmpHours = chargeCounter?.takeIf { it > 0 },
+        chargeTimeRemainingMillis = chargeTimeRemaining?.takeIf { it > 0 },
+    )
 }
 
 // ── 电流的单位和正负号 ──
