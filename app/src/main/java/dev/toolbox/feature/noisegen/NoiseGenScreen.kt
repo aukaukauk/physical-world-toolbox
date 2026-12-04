@@ -368,7 +368,7 @@ private fun ExportNote(
 }
 
 /** 说明条是一段长文字：「5.8 MB」「48 kHz」「−12 dB」里的空格换成不换行空格，折行时数字和单位不拆开。 */
-private fun keepTogether(value: String): String = value.replace(' ', ' ')
+private fun keepTogether(value: String): String = value.replace(' ', '\u00A0')
 
 // ── 预览 ──
 

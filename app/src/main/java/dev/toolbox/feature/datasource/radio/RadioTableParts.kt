@@ -150,7 +150,7 @@ internal fun rowDescription(headers: List<String>, values: List<String>): String
         .joinToString(separator)
 }
 
-private const val WORD_JOINER = "⁠"
+private const val WORD_JOINER = "\u2060"
 
 @Composable
 private fun Divider() {
