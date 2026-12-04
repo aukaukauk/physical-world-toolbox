@@ -177,6 +177,26 @@ class AcousticTimerEngineTest {
         val ambient = last.ambientDbfs!!
         assertEquals(-60f, ambient, 1.5f)
         assertEquals(20f, last.triggerDbfs!! - ambient, 0.01f)
-        assertTrue(last.levelDbfs!! > ambient - 10f && last.levelDbfs!! < ambient + 10f)
+        val level = last.levelDbfs!!
+        assertTrue(level > ambient - 10f && level < ambient + 10f)
+    }
+
+    @Test
+    fun `digital silence after calibration has no level and leaves the ambient estimate alone`() {
+        // 听够环境声之后麦克风被系统关掉：电平没有读数（不是「比环境声低几十 dB」），
+        // 环境声和触发线保留（滤波器的余响不算数），麦克风回来时同样的底噪不触发
+        val engine = AcousticTimerEngine { 20.0 }
+        val muted = engine.feed(noise(1.0) + FloatArray(rate))
+        val last = muted.last()
+        assertNull(last.levelDbfs)
+        assertEquals(-60f, last.ambientDbfs!!, 1.5f)
+        assertEquals(20f, last.triggerDbfs!! - last.ambientDbfs!!, 0.01f)
+        assertEquals(TimerPhase.WAITING, last.phase)
+
+        // 接着上一段的时间戳往下排（100 帧 × 20 ms），采样是连续的
+        val back = engine.feed(noise(1.0, seed = 9), startNanos = 3_000_000_000L)
+        assertTrue(back.all { it.phase == TimerPhase.WAITING })
+        assertNotNull(back.last().levelDbfs)
+        assertEquals(-60f, back.last().ambientDbfs!!, 1.5f)
     }
 }

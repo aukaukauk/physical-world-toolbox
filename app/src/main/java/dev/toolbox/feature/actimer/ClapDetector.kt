@@ -40,6 +40,9 @@ class ClapDetector(val sampleRateHz: Int) {
     private val blockLength = max(1, sampleRateHz / 100)
     private var blockSum = 0.0
     private var blockCount = 0
+
+    /** 这一块的输入（滤波之前）里有没有不是 0 的采样。 */
+    private var blockHeard = false
     private val calibrationBlocks = (CALIBRATION_SECONDS * 100).roundToInt()
     private val ambient = AmbientTracker(AMBIENT_FALL, AMBIENT_RISE_DB_PER_S / 100, warmupBlocks = calibrationBlocks)
     private val ambientDb: Double get() = ambient.db
@@ -102,10 +105,14 @@ class ClapDetector(val sampleRateHz: Int) {
             history[(index % hl).toInt()] = abs(y).toFloat()
 
             blockSum += e
+            if (samples[i] != 0f) blockHeard = true
             if (++blockCount == blockLength) {
-                updateAmbient(blockSum / blockLength)
+                // 整块输入都是 0（麦克风中途被系统关掉）时不算：滤波后还有一段余响，照算会把环境声一路往下带，
+                // 麦克风回来时触发线就压在真实的底噪下面
+                if (blockHeard) updateAmbient(blockSum / blockLength)
                 blockSum = 0.0
                 blockCount = 0
+                blockHeard = false
             }
             if (!ready) continue
 
@@ -138,6 +145,7 @@ class ClapDetector(val sampleRateHz: Int) {
         history.fill(0f)
         blockSum = 0.0
         blockCount = 0
+        blockHeard = false
         ambient.reset()
         inEvent = false
         quietRun = 0

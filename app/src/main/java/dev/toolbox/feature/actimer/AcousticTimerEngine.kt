@@ -31,6 +31,7 @@ enum class TimerNotice {
  *   还没有结果时为 null。
  * @property completedSeconds 这一帧里刚完成的一次计时；没有为 null。ViewModel 把它加进历史。
  * @property levelDbfs 这一帧里 1 ms 均方的最大值（dBFS，高通之后），电平条用；还没听够环境声时为 null。
+ *   整帧是数字静音（麦克风被系统关掉、模拟器没接麦克风）时也为 null：那不是一个很低的电平，是没有信号。
  * @property ambientDbfs 环境声（dBFS）；还没听够时为 null。
  * @property triggerDbfs 触发线（dBFS）；还没听够时为 null。
  */
@@ -118,7 +119,11 @@ class AcousticTimerEngine(private val thresholdDb: () -> Double = { ClapDetector
             completedSeconds = completed,
             notice = notice,
             noSignal = noSignal,
-            levelDbfs = if (d.ready) powerDb(d.framePeakMeanSquare, MIN_DISPLAY_DB).toFloat() else null,
+            levelDbfs = if (d.ready && d.framePeakMeanSquare > MIN_DISPLAY_POWER) {
+                powerDb(d.framePeakMeanSquare, MIN_DISPLAY_DB).toFloat()
+            } else {
+                null
+            },
             ambientDbfs = if (d.ready) powerDb(d.ambientMeanSquare, MIN_DISPLAY_DB).toFloat() else null,
             triggerDbfs = if (d.ready) powerDb(d.triggerMeanSquare, MIN_DISPLAY_DB).toFloat() else null,
         )
@@ -129,5 +134,8 @@ class AcousticTimerEngine(private val thresholdDb: () -> Double = { ClapDetector
         const val MAX_SECONDS = 600.0
 
         private const val MIN_DISPLAY_DB = -120.0
+
+        /** [MIN_DISPLAY_DB] 对应的均方。真实麦克风的底噪远在它之上，到不了这里的只有数字静音和滤波器的余响。 */
+        private const val MIN_DISPLAY_POWER = 1e-12
     }
 }
