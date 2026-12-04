@@ -31,14 +31,14 @@
     <string name="flicker_depth">调制深度</string>
     <string name="flicker_index">闪烁指数</string>
 
-    <string name="flicker_reference_text">50 Hz 交流电地区的灯常见 100 Hz 闪烁。用 PWM 调光的屏幕常见 240–480 Hz，亮度越低越明显。</string>
+    <string name="flicker_reference_text">50\u00A0Hz 交流电地区的灯常见 100\u00A0Hz 闪烁。用 PWM 调光的屏幕常见 240–480\u00A0Hz，亮度越低越明显。</string>
 
     <string name="flicker_start">开始检测</string>
     <string name="flicker_stop">停止检测</string>
     <string name="flicker_switch_lens">切换镜头</string>
 
     <string name="flicker_info_what">灯或屏幕是否在高频闪烁，以及闪烁频率。</string>
-    <string name="flicker_info_range">约 60 Hz–2 kHz。</string>
+    <string name="flicker_info_range">约 60\u00A0Hz–2\u00A0kHz。</string>
     <string name="flicker_info_error">频率约 ±2%，取决于摄像头逐行读出的时间。</string>
-    <string name="flicker_info_failure">光源太暗、频率高于约 2 kHz、画面里没有均匀亮面时。</string>
+    <string name="flicker_info_failure">光源太暗、频率高于约 2\u00A0kHz、画面里没有均匀亮面时。</string>
 </resources>
