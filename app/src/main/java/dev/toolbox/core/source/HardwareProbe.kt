@@ -153,7 +153,11 @@ class HardwareProbe(private val context: Context) {
         feature(PackageManager.FEATURE_CAMERA_ANY, Hardware.CAMERA)
         feature(PackageManager.FEATURE_CAMERA, Hardware.BACK_CAMERA)
         feature(PackageManager.FEATURE_CAMERA_FLASH, Hardware.FLASH)
-        feature(PackageManager.FEATURE_CAMERA_AR, Hardware.ARCORE)
+        // 系统的 camera.ar 特性只有一部分支持 ARCore 的手机带；已经装了 ARCore 服务的也算有。
+        // 两样都没有的手机也可能支持，但那要联网问 ARCore 才知道，启动时不查，按没有算。
+        if (pm.hasSystemFeature(PackageManager.FEATURE_CAMERA_AR) || hasPackage(pm, ARCORE_PACKAGE)) {
+            present += Hardware.ARCORE
+        }
         feature(PackageManager.FEATURE_LOCATION_GPS, Hardware.GNSS)
         feature(PackageManager.FEATURE_WIFI, Hardware.WIFI)
         feature(PackageManager.FEATURE_WIFI_RTT, Hardware.WIFI_RTT)
@@ -191,8 +195,24 @@ class HardwareProbe(private val context: Context) {
             context.getSystemService(Vibrator::class.java)?.hasVibrator() == true
         }
 
+    /** 这个包装了没有。只能问清单 `<queries>` 里列了的包（ARCore 的包由它的 SDK 列进去了）。 */
+    private fun hasPackage(pm: PackageManager, name: String): Boolean = try {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            pm.getPackageInfo(name, PackageManager.PackageInfoFlags.of(0))
+        } else {
+            @Suppress("DEPRECATION")
+            pm.getPackageInfo(name, 0)
+        }
+        true
+    } catch (e: PackageManager.NameNotFoundException) {
+        false
+    }
+
     private companion object {
         const val TAG = "HardwareProbe"
+
+        /** 「Google Play Services for AR」的包名。 */
+        const val ARCORE_PACKAGE = "com.google.ar.core"
 
         // PackageManager.FEATURE_UWB 是 API 31 才有的常量，这里直接写字符串，minSdk 29 也能查
         const val FEATURE_UWB = "android.hardware.uwb"

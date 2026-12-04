@@ -36,7 +36,10 @@ enum class Hardware {
     /** 闪光灯（`FEATURE_CAMERA_FLASH`），手电用。 */
     FLASH,
 
-    /** ARCore。不引入 ARCore SDK，暂用系统的 camera.ar 特性近似判断。 */
+    /**
+     * ARCore。启动时只做不联网的判断：系统带 camera.ar 特性，或者已经装了 ARCore 服务。
+     * 能不能真的用，AR 测量页再问 ARCore 自己（可能要联网），页面上说明「需要安装」或「本机不支持」。
+     */
     ARCORE,
 
     // 定位与无线
