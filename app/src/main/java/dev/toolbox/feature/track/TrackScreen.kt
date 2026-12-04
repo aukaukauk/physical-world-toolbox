@@ -26,7 +26,6 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
@@ -51,6 +50,7 @@ import dev.toolbox.ui.components.ControlCard
 import dev.toolbox.ui.components.InfoSheet
 import dev.toolbox.ui.components.InfoSheetRow
 import dev.toolbox.ui.components.InstrumentPanel
+import dev.toolbox.ui.components.KeepScreenOn
 import dev.toolbox.ui.components.NoteBar
 import dev.toolbox.ui.components.NoteTone
 import dev.toolbox.ui.components.NumericText
@@ -96,11 +96,7 @@ fun TrackRoute(nav: AppNavigator) {
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
     // 记录中保持亮屏：一锁屏记录就停了
-    val view = LocalView.current
-    DisposableEffect(view, state.recording) {
-        view.keepScreenOn = state.recording
-        onDispose { view.keepScreenOn = false }
-    }
+    KeepScreenOn(state.recording)
     // 导出：写好的 GPX 直接交给系统分享面板（发给别的应用，或用面板里的「保存到文件」之类的目标存下来）
     val context = LocalContext.current
     val chooserTitle = stringResource(R.string.track_export_chooser)
