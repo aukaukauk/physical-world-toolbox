@@ -10,9 +10,12 @@ import dev.toolbox.core.catalog.SourceKey
 import dev.toolbox.core.record.RecordMeta
 import dev.toolbox.core.record.RecordStatus
 import dev.toolbox.core.record.RecordStore
+import dev.toolbox.core.record.attachmentShareIntent
+import dev.toolbox.core.record.copyAttachmentTo
 import dev.toolbox.core.record.copyTo
 import dev.toolbox.core.record.shareIntent
 import dev.toolbox.core.record.status
+import dev.toolbox.core.record.suggestedAttachmentName
 import dev.toolbox.core.record.suggestedFileName
 import dev.toolbox.core.source.HardwareInventory
 import dev.toolbox.core.stateInScreen
@@ -174,6 +177,22 @@ class RecordDetailViewModel(
         val s = loaded.value ?: return
         viewModelScope.launch {
             val ok = runCatching { withContext(io) { s.copyTo(resolver, recordId, target) } }.isSuccess
+            show(if (ok) DetailMessage.SAVED else DetailMessage.SAVE_FAILED)
+        }
+    }
+
+    /** 附件「保存到…」的建议文件名（和 CSV 同一个「标题_日期时间」，后缀用附件的）；没有附件时为 null。 */
+    fun suggestedAttachmentName(): String? = runCatching { loaded.value?.suggestedAttachmentName(recordId) }.getOrNull()
+
+    /** 分享附件的 Intent；没有附件、读不到时为 null。 */
+    fun shareAttachmentIntent(context: Context): Intent? =
+        runCatching { loaded.value?.attachmentShareIntent(context, recordId) }.getOrNull()
+
+    /** 附件：文档选择器选好了位置，在 IO 线程上复制过去。 */
+    fun saveAttachmentTo(resolver: ContentResolver, target: Uri) {
+        val s = loaded.value ?: return
+        viewModelScope.launch {
+            val ok = runCatching { withContext(io) { s.copyAttachmentTo(resolver, recordId, target) } }.isSuccess
             show(if (ok) DetailMessage.SAVED else DetailMessage.SAVE_FAILED)
         }
     }

@@ -49,6 +49,13 @@ internal fun saveMeta(file: File, meta: RecordMeta) {
     p.setProperty("fileBytes", meta.fileBytes.toString())
     p.setProperty("complete", meta.complete.toString())
     meta.stopReason?.let { p.setProperty("stopReason", it.name) }
+    meta.attachment?.let { a ->
+        p.setProperty("attachment.kind", a.kind)
+        p.setProperty("attachment.extension", a.extension)
+        p.setProperty("attachment.name", a.displayName)
+        p.setProperty("attachment.mime", a.mimeType)
+        p.setProperty("attachment.bytes", a.bytes.toString())
+    }
     p.setProperty("columns", meta.columns.size.toString())
     for ((i, column) in meta.columns.withIndex()) {
         p.setProperty("column.$i.key", column.key)
@@ -84,7 +91,37 @@ internal fun loadMeta(file: File): RecordMeta {
         fileBytes = field("fileBytes").toLong(),
         complete = field("complete").toBooleanStrict(),
         stopReason = p.getProperty("stopReason")?.let(RecordStopReason::valueOf),
+        // 以前的记录没有这几项：没有附件
+        attachment = p.getProperty("attachment.kind")?.let { kind ->
+            RecordAttachment(
+                kind = kind,
+                extension = field("attachment.extension"),
+                displayName = field("attachment.name"),
+                mimeType = field("attachment.mime"),
+                bytes = field("attachment.bytes").toLong(),
+            )
+        },
     )
+}
+
+/**
+ * 恢复附件。附件的内容格式存储层不认识，以旁文件里登记的长度为准：写附件的协程每写完一个完整单元
+ * （例如一个 RINEX 历元）就记下长度，最多每 [RecordingLimits.flushMillis] 写一次旁文件。文件比登记的长
+ * （最后一次登记之后又写了、或写到一半进程没了）就截回登记的长度；比登记的短（文件系统丢了尾巴）就以文件为准。
+ * 文件不见了：正常结束的记录去掉附件，没结束的建一个空文件、长度记 0。
+ */
+internal fun recoverAttachment(file: File, meta: RecordMeta): RecordMeta {
+    val a = meta.attachment ?: return meta
+    if (!file.isFile) {
+        if (meta.complete) return meta.copy(attachment = null)
+        file.parentFile?.let { Files.createDirectories(it.toPath()) }
+        file.writeBytes(ByteArray(0))
+        return meta.copy(attachment = a.copy(bytes = 0))
+    }
+    val length = file.length()
+    val keep = minOf(length, a.bytes)
+    if (length > keep) RandomAccessFile(file, "rw").use { it.setLength(keep) }
+    return if (keep == a.bytes) meta else meta.copy(attachment = a.copy(bytes = keep))
 }
 
 /** 表头也可能含有带引号的换行。数据行均为数值，逐块扫描 CRLF 即可，最后一行只保留完整的。 */

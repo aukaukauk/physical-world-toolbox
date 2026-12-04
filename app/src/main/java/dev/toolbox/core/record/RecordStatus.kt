@@ -13,20 +13,24 @@ enum class RecordStatus {
     /** 用户点了停止（或离开页面时自动停止），正常收尾。 */
     COMPLETE,
 
-    /** 达到行数 / 文件大小上限、或写盘积压，自动停止；文件是完整的。 */
+    /** 达到行数 / 文件大小 / 附件大小上限、或写盘积压，自动停止；文件是完整的。 */
     LIMITED,
 
     /** 上次没来得及收尾（进程被结束）。已经写下的完整行都在，可以查看和导出。 */
     INTERRUPTED,
 
-    /** 写盘出错停下。已经写下的完整行都在。 */
+    /** 写盘出错停下（CSV 或附件）。已经写下的完整行、附件里已经写完的部分都在。 */
     WRITE_FAILED,
 }
 
 val RecordMeta.status: RecordStatus
     get() = when {
         complete -> when (stopReason) {
-            RecordStopReason.ROW_LIMIT, RecordStopReason.SIZE_LIMIT, RecordStopReason.BUFFER_LIMIT -> RecordStatus.LIMITED
+            RecordStopReason.ROW_LIMIT, RecordStopReason.SIZE_LIMIT, RecordStopReason.BUFFER_LIMIT,
+            RecordStopReason.ATTACHMENT_LIMIT,
+            -> RecordStatus.LIMITED
+            // 附件写盘出错时 CSV 是正常收尾的，但这条记录不完整
+            RecordStopReason.WRITE_ERROR -> RecordStatus.WRITE_FAILED
             else -> RecordStatus.COMPLETE
         }
         stopReason == RecordStopReason.WRITE_ERROR -> RecordStatus.WRITE_FAILED

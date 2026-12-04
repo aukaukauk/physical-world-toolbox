@@ -36,5 +36,20 @@
     <string name="gnss_raw_not_allowed">系统不允许读取原始观测量。</string>
     <string name="gnss_raw_absent">本机没有卫星定位接收机。</string>
 
-    <string name="gnss_raw_rationale">GNSS 原始观测量需要精确位置权限。只在这一页打开时接收，离开即停止；不记录位置。</string>
+    <string name="gnss_raw_rationale">GNSS 原始观测量需要精确位置权限。只在这一页打开时接收，离开即停止。录制时写下的 RINEX 观测文件可以解算出录制地点。</string>
+
+    <!-- 伪距列：千米取整；算不出伪距的那条是「—」 -->
+    <string name="gnss_raw_col_range">伪&#8288;距 km</string>
+
+    <!-- RINEX：录制按钮、进度条、说明 -->
+    <string name="gnss_raw_record_rinex">记录 RINEX</string>
+    <string name="gnss_raw_rinex_label">RINEX</string>
+    <!-- 还没录：「这一历元 14 / 22 条观测量算得出伪距，录制时连同载波相位、多普勒、C/N0 写进 RINEX 3.05 观测文件。」 -->
+    <string name="gnss_raw_rinex_idle">这一历元 %1$d / %2$d 条观测量算得出伪距，录制时连同载波相位、多普勒、C/N0 写进 RINEX 3.05 观测文件。</string>
+    <!-- 录制中 / 录完：「已写 120 个历元 · 356 KB · 最近一个历元 9 颗卫星」 -->
+    <string name="gnss_raw_rinex_progress">已写 %1$d 个历元 · %2$s · 最近一个历元 %3$d 颗卫星</string>
+    <!-- 接在进度后面：「…；跳过 3 个历元（接收机钟还没校准 2 个）」 -->
+    <string name="gnss_raw_rinex_skipped">；跳过 %1$d 个历元（接收机钟还没校准 %2$d 个）</string>
+    <string name="gnss_raw_rinex_note_label">RINEX 里有什么</string>
+    <string name="gnss_raw_rinex_note">每个历元按 GPS 时间写一行，每颗卫星写伪距 C、载波相位 L、多普勒 D、信号强度 S 四种观测值，观测码由频段和码型定（如 GPS L1 C/A 是 C1C、L5 Q 路是 C5Q，北斗 B1I 是 C2I）。还没解出卫星的周内时、时间不确定度太大或者接收机钟还没校准时算不出伪距，那颗卫星的 C 留空，其余照写；相位对不齐标准的信号不写相位；GLONASS 不知道轨位号的卫星不写。位置隐私：文件里不写坐标，但伪距足以解算出录制地点，分享前请留意。</string>
 </resources>
