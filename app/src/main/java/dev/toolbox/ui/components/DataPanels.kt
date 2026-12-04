@@ -189,7 +189,12 @@ fun AxisValues(
     val measurer = rememberTextMeasurer()
     // 见过的最长的值有多宽（像素）。字号或屏幕密度变了重新量
     val widest = remember(style, density) { IntArray(1) }
-    widest[0] = axisValueWidth(widest[0], v.map { measurer.measure(it, style, maxLines = 1, softWrap = false).size.width })
+    // 读数每秒几十次，同一个字符串只量一次（量过的宽度记下来）
+    val widths = remember(style, density, measurer) { TextWidthCache() }
+    widest[0] = axisValueWidth(
+        widest[0],
+        v.map { value -> widths.width(value) { measurer.measure(it, style, maxLines = 1, softWrap = false).size.width } },
+    )
     val valueWidth = with(density) { maxOf(56.dp, widest[0].toDp()) }
     Column(modifier, verticalArrangement = Arrangement.spacedBy(6.dp), horizontalAlignment = Alignment.End) {
         labels.forEachIndexed { i, label ->
@@ -213,6 +218,21 @@ fun AxisValues(
 
 /** [AxisValues] 数值一栏的宽度：之前的宽度和这次各个值的宽度取最大，只增不减。 */
 internal fun axisValueWidth(previous: Int, valueWidths: List<Int>): Int = maxOf(previous, valueWidths.maxOrNull() ?: 0)
+
+/**
+ * 量过的文字宽度（像素），按字符串记。读数在一小撮值之间来回跳（噪声），记下来以后大多不用再量。
+ * 记满 [capacity] 个就清空重来，不会无限增长。只在主线程用。
+ */
+internal class TextWidthCache(private val capacity: Int = 256) {
+    private val widths = HashMap<String, Int>()
+
+    /** [text] 的宽度；没量过时用 [measure] 量一次并记下。 */
+    fun width(text: String, measure: (String) -> Int): Int {
+        widths[text]?.let { return it }
+        if (widths.size >= capacity) widths.clear()
+        return measure(text).also { widths[text] = it }
+    }
+}
 
 /**
  * 「最近 10 秒」这种带标题的白卡片：圆角 28、内边距 16、块间距 10，标题 15 / 800，右边放图例。

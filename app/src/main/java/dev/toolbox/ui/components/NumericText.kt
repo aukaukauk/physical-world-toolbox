@@ -2,16 +2,19 @@ package dev.toolbox.ui.components
 
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.text.TextAutoSize
+import androidx.compose.foundation.text.modifiers.TextAutoSizeLayoutScope
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.unit.Constraints
+import kotlin.math.floor
 import kotlin.math.min
 import kotlin.math.roundToInt
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.takeOrElse
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -28,7 +31,7 @@ import dev.toolbox.ui.theme.ToolboxTheme
  *
  * 放不下时自动缩小字号（最小到 [minFontSize]），而不是截断或换行：
  * 窄屏和大字体下，104 sp 的主读数、三格读数卡里的数字都可能放不下。
- * 需要缩小的情况只在位数变化时出现，平时字号不会跳。
+ * 需要缩小的情况只在位数变化时出现，平时字号不会跳。放得下时每次文字变化只试排一次（[ShrinkToFit]）。
  *
  * @param style 一般取 [ToolboxTheme.typography] 里的 reading* 样式。
  * @param color 不指定时用 style 的颜色，再没有就用 LocalContentColor。
@@ -57,16 +60,67 @@ fun NumericText(
         softWrap = false,
         overflow = TextOverflow.Clip,
         autoSize = if (autoShrink && style.fontSize.isSp) {
-            TextAutoSize.StepBased(
-                minFontSize = minOf(minFontSize, style.fontSize),
-                maxFontSize = style.fontSize,
-                stepSize = 1.sp,
-            )
+            remember(minFontSize, style.fontSize) {
+                ShrinkToFit(minFontSize = minOf(minFontSize, style.fontSize), maxFontSize = style.fontSize, stepSize = 1.sp)
+            }
         } else {
             null
         },
     )
 }
+
+/**
+ * 自动缩小字号。选出的字号和 `TextAutoSize.StepBased`（同样的最小、最大字号和 1 sp 步长）**完全一样**，
+ * 只是平时少量几轮：读数每变一次，StepBased 都要在最小到最大字号之间二分试排七八次；
+ * 这里先按最大字号排一次，放得下（绝大多数时候）就不再试排，直接按「每一档都放得下」走完同样的二分，得到同样的字号。
+ * 放不下时照 StepBased 原样逐轮试排。见 [stepBasedFontSizePx]、[shrinkToFitFontSizePx]。
+ *
+ * 只适用于 [TextOverflow.Clip]（[NumericText] 固定用它）：「放不下」就是排出来超宽或超高。
+ */
+private class ShrinkToFit(
+    private val minFontSize: TextUnit,
+    private val maxFontSize: TextUnit,
+    private val stepSize: TextUnit,
+) : TextAutoSize {
+    override fun TextAutoSizeLayoutScope.getFontSize(constraints: Constraints, text: AnnotatedString): TextUnit {
+        val px = shrinkToFitFontSizePx(minFontSize.toPx(), maxFontSize.toPx(), stepSize.toPx()) { size ->
+            val layout = performLayout(constraints, text, size.toSp())
+            !layout.didOverflowWidth && !layout.didOverflowHeight
+        }
+        return px.toSp()
+    }
+
+    override fun equals(other: Any?): Boolean =
+        other is ShrinkToFit && other.minFontSize == minFontSize && other.maxFontSize == maxFontSize && other.stepSize == stepSize
+
+    override fun hashCode(): Int = (minFontSize.hashCode() * 31 + maxFontSize.hashCode()) * 31 + stepSize.hashCode()
+}
+
+/**
+ * `TextAutoSize.StepBased` 选字号的算法，逐句照抄（Compose Foundation 1.13）：在 [minPx]..[maxPx] 之间二分，
+ * 区间小于一个步长时停，向下取到整档，再试一下高一档放不放得下。单位是像素。纯函数，单元测试覆盖。
+ *
+ * @param fits 按这个字号排，放不放得下。
+ */
+internal inline fun stepBasedFontSizePx(minPx: Float, maxPx: Float, stepPx: Float, fits: (Float) -> Boolean): Float {
+    var lo = minPx
+    var hi = maxPx
+    var mid = (lo + hi) / 2f
+    while (hi - lo >= stepPx) {
+        if (fits(mid)) lo = mid else hi = mid
+        mid = (lo + hi) / 2f
+    }
+    var result = floor(((lo - minPx) / stepPx).toDouble()).toFloat() * stepPx + minPx
+    if (result + stepPx <= maxPx && fits(result + stepPx)) result += stepPx
+    return result
+}
+
+/**
+ * 和 [stepBasedFontSizePx] 选出同样的字号，先只试排最大字号：放得下时，字号越小越放得下，
+ * 二分里试的每一档（都不超过最大字号）也都放得下，所以不用真的去排，结果一样。
+ */
+internal inline fun shrinkToFitFontSizePx(minPx: Float, maxPx: Float, stepPx: Float, fits: (Float) -> Boolean): Float =
+    if (fits(maxPx)) stepBasedFontSizePx(minPx, maxPx, stepPx) { true } else stepBasedFontSizePx(minPx, maxPx, stepPx, fits)
 
 /**
  * 让单行读数的高度等于「字号 × 行高倍数」，多出来的字体行距上下各裁一半，对应 CSS 的 `line-height: 1`。
