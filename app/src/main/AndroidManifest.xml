@@ -44,6 +44,8 @@
     <uses-feature android:name="android.hardware.camera.any" android:required="false" />
     <uses-feature android:name="android.hardware.camera.autofocus" android:required="false" />
     <uses-feature android:name="android.hardware.camera.flash" android:required="false" />
+    <!-- USB 工具：主机模式（OTG）。没有的手机也能装，工具显示本机不支持 -->
+    <uses-feature android:name="android.hardware.usb.host" android:required="false" />
 
     <!-- enableOnBackInvokedCallback="false"：不用预测性返回，只用系统的返回手势。手势进行中只有系统自己的返回箭头，
          页面不跟手；松手（或按返回键）后才返回，页面照常收回卡片或横滑出去。跟手的版本和系统手势、页面里的横划互相打架。

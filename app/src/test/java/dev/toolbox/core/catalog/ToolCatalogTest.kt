@@ -155,9 +155,12 @@ class ToolCatalogTest {
     fun `implemented tools only need permissions this version can request`() {
         ToolCatalog.all.filter { it.implemented }.forEach { tool ->
             (tool.permissions + tool.optionalPermissions).forEach {
+                // USB 设备的授权不是运行时权限：USB 页面自己按设备走 UsbManager.requestPermission
+                if (it == AppPermission.USB_DEVICE) return@forEach
                 assertTrue("${tool.id} 需要 $it", it.supportedInThisVersion)
             }
         }
+        assertEquals(setOf(AppPermission.USB_DEVICE), ToolCatalog[ToolId.USB].permissions)
         assertEquals(setOf(AppPermission.MICROPHONE), ToolCatalog[ToolId.SOUND_LEVEL].permissions)
         assertEquals(setOf(AppPermission.LOCATION_PRECISE), ToolCatalog[ToolId.SKY_VIEW].permissions)
         assertTrue(ToolCatalog[ToolId.COMPASS].permissions.isEmpty())

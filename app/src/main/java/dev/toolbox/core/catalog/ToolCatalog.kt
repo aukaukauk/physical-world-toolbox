@@ -268,13 +268,17 @@ object ToolCatalog {
             ToolId.BATTERY, R.string.tool_battery, R.string.tool_battery_blurb, DEVICE, M,
             sources = listOf(DataSourceId.BATTERY),
             requires = listOf(needs(Hardware.BATTERY)),
+            implemented = true,
         ),
         Tool(
             ToolId.USB, R.string.tool_usb, R.string.tool_usb_blurb, DEVICE, M,
             permissions = setOf(USB_DEVICE),
+            // UVC 摄像头的预览要相机权限，只在点「打开预览」时申请
+            optionalPermissions = setOf(CAMERA),
             requires = listOf(needs(Hardware.USB_HOST)),
+            implemented = true,
         ),
-        Tool(ToolId.SENSOR_LIST, R.string.tool_sensor_list, R.string.tool_sensor_list_blurb, DEVICE, M),
+        Tool(ToolId.SENSOR_LIST, R.string.tool_sensor_list, R.string.tool_sensor_list_blurb, DEVICE, M, implemented = true),
     )
 
     private val byId: Map<ToolId, Tool> = all.associateBy { it.id }
