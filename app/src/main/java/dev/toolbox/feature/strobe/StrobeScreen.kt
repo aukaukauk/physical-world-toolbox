@@ -3,9 +3,7 @@ package dev.toolbox.feature.strobe
 import android.app.Activity
 import android.content.Context
 import android.content.ContextWrapper
-import android.view.WindowManager
 import androidx.activity.compose.BackHandler
-import androidx.activity.compose.LocalActivity
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -84,6 +82,7 @@ import dev.toolbox.ui.components.ControlCard
 import dev.toolbox.ui.components.InfoSheet
 import dev.toolbox.ui.components.InfoSheetRow
 import dev.toolbox.ui.components.InstrumentPanel
+import dev.toolbox.ui.components.KeepScreenOn
 import dev.toolbox.ui.components.NoteBar
 import dev.toolbox.ui.components.NoteTone
 import dev.toolbox.ui.components.OptionGroup
@@ -126,6 +125,7 @@ fun StrobeRoute(nav: AppNavigator) {
     LaunchedEffect(view, state.running) {
         view.display?.refreshRate?.let(vm::setRefreshRate)
     }
+    // 运行中保持亮屏，免得闪着闪着熄屏（熄屏就会退到后台、停止）
     KeepScreenOn(state.running)
     ImmersiveMode(state.running && state.source == StrobeSource.SCREEN)
 
@@ -143,20 +143,6 @@ fun StrobeRoute(nav: AppNavigator) {
         onAskRpm = vm::askRpm,
         onRpm = vm::setRpm,
     )
-}
-
-/**
- * 运行中保持亮屏，免得闪着闪着熄屏（熄屏就会退到后台、停止）。
- * 直接改窗口的标志，不用 View.keepScreenOn：后者在退到后台（窗口已停）时清掉，系统那边收不到更新，回到前台后一直亮屏。
- */
-@Composable
-private fun KeepScreenOn(enabled: Boolean) {
-    val window = LocalActivity.current?.window
-    DisposableEffect(window, enabled) {
-        if (!enabled || window == null) return@DisposableEffect onDispose { }
-        window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
-        onDispose { window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON) }
-    }
 }
 
 /** 屏幕闪烁时隐藏状态栏和导航栏；停止或离开页面时恢复。 */

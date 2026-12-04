@@ -5,10 +5,10 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.rememberUpdatedState
-import androidx.compose.ui.platform.LocalView
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import dev.toolbox.ui.components.KeepScreenOn
 import dev.toolbox.ui.theme.rememberPageLeaving
 
 /**
@@ -38,10 +38,5 @@ fun AudioPageEffects(playing: Boolean, onStop: () -> Unit) {
     val leaving by rememberPageLeaving()
     LaunchedEffect(leaving) { if (leaving) stop() }
 
-    val view = LocalView.current
-    DisposableEffect(view, playing) {
-        if (!playing) return@DisposableEffect onDispose { }
-        view.keepScreenOn = true
-        onDispose { view.keepScreenOn = false }
-    }
+    KeepScreenOn(playing)
 }

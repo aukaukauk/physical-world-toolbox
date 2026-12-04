@@ -1,7 +1,5 @@
 package dev.toolbox.feature.actimer
 
-import android.view.WindowManager
-import androidx.activity.compose.LocalActivity
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -50,6 +48,7 @@ import dev.toolbox.ui.components.HeroReading
 import dev.toolbox.ui.components.InfoSheet
 import dev.toolbox.ui.components.InfoSheetRow
 import dev.toolbox.ui.components.InstrumentPanel
+import dev.toolbox.ui.components.KeepScreenOn
 import dev.toolbox.ui.components.NumericText
 import dev.toolbox.ui.components.PrimaryActionButton
 import dev.toolbox.ui.components.SecondaryActionButton
@@ -99,14 +98,7 @@ internal fun StopWhenHidden(listening: Boolean, stop: () -> Unit) {
             stop()
         }
     }
-    // 直接改窗口的标志，不用 View.keepScreenOn：后者在退到后台（窗口已停）时清掉，
-    // 系统那边的窗口属性收不到更新，回到前台后仍然一直亮屏（模拟器上用 dumpsys window 确认过）
-    val window = LocalActivity.current?.window
-    DisposableEffect(window, listening) {
-        if (!listening || window == null) return@DisposableEffect onDispose { }
-        window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
-        onDispose { window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON) }
-    }
+    KeepScreenOn(listening)
 }
 
 /** 声学秒表页面（无状态）。 */
