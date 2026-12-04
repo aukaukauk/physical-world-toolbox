@@ -48,8 +48,8 @@ object SoundMath {
     }
 
     /**
-     * dBFS → 读数（dB(A)）的总偏移：音源的标称偏移，加上用户校准偏移 [userCalibrationDb]。
-     * 现在还没有校准界面，用户偏移恒为 0；以后的校准只需要改这一个数。
+     * dBFS → 读数（dB(A)）的总偏移：音源的标称偏移，加上用户校准偏移 [userCalibrationDb]
+     * （和参照设备对比得出，按音源分别保存，见 [SoundCalibration]）。
      */
     fun levelOffset(source: MicAudioSource, userCalibrationDb: Float = 0f): Float = splOffset(source) + userCalibrationDb
 

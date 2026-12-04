@@ -9,9 +9,12 @@
     <string name="sound_close_info">关闭说明卡</string>
 
     <string name="sound_uncalibrated">未校准 · 相对值</string>
+    <string name="sound_calibrated">已校准 · %1$s dB</string>
+    <string name="sound_calibrate_action">校准</string>
     <string name="sound_clipping">声音过大，读数偏低</string>
     <string name="sound_unit_dba">dB(A)</string>
     <string name="sound_level_description">声级 %1$s 分贝，A 计权，未校准</string>
+    <string name="sound_level_description_calibrated">声级 %1$s 分贝，A 计权，已校准</string>
     <string name="sound_ref_format">≈ %1$s</string>
     <string name="sound_ref_0">几乎无声</string>
     <string name="sound_ref_1">安静的卧室</string>
@@ -50,7 +53,46 @@
     <string name="sound_info_range_label">范围</string>
     <string name="sound_info_range">下限是手机麦克风自身的噪声，一般在 30–40 dB(A)，更安静的环境读不出来。上限是麦克风满幅（0 dBFS），对应的分贝数取决于音源，再大就削波，会出现红色提示。频谱的频率分辨率约 11.7 Hz（48 kHz 采样）。</string>
     <string name="sound_info_error_label">误差</string>
-    <string name="sound_info_error">未校准：按 Android 兼容性规范对当前音源给出的标称灵敏度换算（「语音识别」是 1 kHz 时 90 dB 对应 −22.4 dBFS，「未处理」是 94 dB 对应 −36 dBFS）。不同手机的实际灵敏度常差几 dB，有的机型更多，麦克风的频率响应也不平，所以读数只是近似值，不同手机之间不能直接比较。当前音源：%1$s。</string>
+    <string name="sound_info_error">默认按 Android 兼容性规范对当前音源给出的标称灵敏度换算（「语音识别」是 1 kHz 时 90 dB 对应 −22.4 dBFS，「未处理」是 94 dB 对应 −36 dBFS）。不同手机的实际灵敏度常差几 dB，麦克风的频率响应也不平，所以读数只是近似值，不同手机之间不能直接比较。点主读数区左上角的标签，可以和一台可信的声级计（如 Apple Watch 的「噪声」）对比校准，偏移按音源分别保存，最多 ±15 dB；校准只修正灵敏度，频率响应的偏差还在。当前音源：%1$s，%2$s。</string>
+    <string name="sound_info_error_uncalibrated">未校准</string>
+    <string name="sound_info_error_calibrated">已校准，偏移 %1$s dB</string>
+
+    <!-- 校准卡 -->
+    <string name="sound_cal_title">校准</string>
+    <string name="sound_cal_close">关闭校准</string>
+    <string name="sound_cal_current">当前读数</string>
+    <string name="sound_cal_step_place">手机紧挨参照设备（如 Apple Watch「噪声」），麦克风朝同一方向。</string>
+    <string name="sound_cal_step_distance">距离影响很大：离声源近一半，读数约高 6 dB，所以两者要放在同一处。</string>
+    <string name="sound_cal_step_sound">用稳定的声音（风扇、流水、固定音量的白噪声，60–75 dB 最好），不用说话声。</string>
+    <string name="sound_cal_step_wait">两边读数都稳定后点「对比」。</string>
+    <string name="sound_cal_compare">对比</string>
+    <string name="sound_cal_measuring">正在测 5 秒平均 · 还剩 %1$s 秒</string>
+    <string name="sound_cal_measuring_description">测量进度</string>
+    <string name="sound_cal_cancel">取消</string>
+    <string name="sound_cal_measured">这 5 秒的平均</string>
+    <string name="sound_cal_reference">参照设备的读数</string>
+    <string name="sound_cal_reference_description">参照设备的读数，分贝</string>
+    <string name="sound_cal_minus_1">−1</string>
+    <string name="sound_cal_minus_01">−0.1</string>
+    <string name="sound_cal_plus_01">+0.1</string>
+    <string name="sound_cal_plus_1">+1</string>
+    <string name="sound_cal_minus_1_description">参照读数减 1 分贝</string>
+    <string name="sound_cal_minus_01_description">参照读数减 0.1 分贝</string>
+    <string name="sound_cal_plus_01_description">参照读数加 0.1 分贝</string>
+    <string name="sound_cal_plus_1_description">参照读数加 1 分贝</string>
+    <string name="sound_cal_preview">偏移将设为 %1$s dB</string>
+    <string name="sound_cal_preview_clamped">相差超过 15 dB，偏移只能设到 %1$s dB。多半是摆放不同，请检查两者是否在同一位置。</string>
+    <string name="sound_cal_reference_invalid">请输入 20–140 之间的数</string>
+    <string name="sound_cal_apply">校准</string>
+    <string name="sound_cal_offset">校准偏移</string>
+    <string name="sound_cal_offset_value">%1$s dB</string>
+    <string name="sound_cal_offset_step">每次 0.5 dB</string>
+    <string name="sound_cal_offset_down">偏移减 0.5 分贝</string>
+    <string name="sound_cal_offset_up">偏移加 0.5 分贝</string>
+    <string name="sound_cal_reset">恢复默认</string>
+    <string name="sound_cal_source_line">音源：%1$s，按标称 %2$s 换算 · 总偏移 %3$s dB</string>
+    <string name="sound_cal_basis_unprocessed">94 dB = −36.0 dBFS</string>
+    <string name="sound_cal_basis_voice_recognition">90 dB = −22.4 dBFS</string>
 
     <!-- 麦克风打不开或中途断了 -->
     <string name="sound_mic_open_failed">麦克风打不开。可能被其他应用占用（通话、带声音的录屏），或者系统暂时不让用。</string>
