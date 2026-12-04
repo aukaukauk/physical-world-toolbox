@@ -75,7 +75,7 @@
 
     <string name="battery_raw_data">原始数据</string>
 
-    <string name="battery_info_what">电池这一端的电压、电流、功率、温度和电量，以及健康状态、循环次数、电源类型；按最近的电流估算充满或用完还要多久。</string>
+    <string name="battery_info_what">电池这一端的电压、电流、功率、温度和电量，以及健康状态、循环次数、电源类型；按最近的电流估算充满或用完还要多\u2060久。</string>
     <string name="battery_info_range">循环次数要 Android\u00A014 以上。电流每秒读 4\u00A0次，曲线保留最近 10\u00A0分钟。</string>
     <string name="battery_info_error">电流由电量计芯片估算，机型之间精度差别很大。充满 / 用完的时间是估算，假定接下来的用法和最近几分钟一样，只能作参考。</string>
     <string name="battery_info_failure">有的机型不上报电流，或只在充电时上报；个别机型电流的单位或正负号和文档相反，读数可能不对。</string>
