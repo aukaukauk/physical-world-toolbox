@@ -51,8 +51,6 @@
     <string name="datasource_blocked_permission_unknown">读数需要额外的权限。这一版不申请，所以只列出，不读取。</string>
     <string name="datasource_blocked_register_failed">系统拒绝注册这个传感器，多半是只开放给系统应用的厂商传感器。</string>
     <string name="datasource_pending">这个数据源这一版还没有接入，只在目录里列出，不读取、不申请权限。</string>
-    <string name="datasource_vendor_group_label">本机的厂商私有传感器</string>
-    <string name="datasource_vendor_group_empty">本机没有厂商私有传感器。</string>
 
     <!-- 硬件信息 -->
     <string name="datasource_info_name">型号</string>

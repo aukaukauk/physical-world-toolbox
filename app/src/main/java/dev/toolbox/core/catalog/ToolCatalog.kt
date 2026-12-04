@@ -211,7 +211,7 @@ object ToolCatalog {
             tag = R.string.tool_altitude_pressure_tag,
         ),
         gnss(ToolId.GPS, R.string.tool_gps, R.string.tool_gps_blurb),
-        // 「原始观测量」按钮通往 GNSS 原始观测量数据源（这一轮待做）
+        // 「原始观测量」按钮通往 GNSS 原始观测量数据源页
         gnss(
             ToolId.SKY_VIEW, R.string.tool_sky_view, R.string.tool_sky_view_blurb, implemented = true,
             extraSources = listOf(DataSourceId.GNSS_MEASUREMENTS),
@@ -375,7 +375,7 @@ object ToolCatalog {
         },
     )
 
-    /** 每个分类页底部「背后的数据源」，按新稿顺序。是否出现还要看本机硬件；待做的照样列出。 */
+    /** 每个分类页底部「背后的数据源」，按新稿顺序。是否出现还要看本机硬件。 */
     fun sourcesBehind(category: Category): List<DataSourceId> = when (category) {
         LIGHT_COLOR -> listOf(DataSourceId.LIGHT)
         SOUND -> listOf(DataSourceId.MICROPHONE)
