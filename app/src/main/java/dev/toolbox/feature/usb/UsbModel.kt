@@ -144,9 +144,9 @@ object UsbClassify {
 object UsbFormat {
     /** 字节数：一万以下写整数「B」，再大写一位小数的 KB、MB（1024 进制）。 */
     fun bytes(n: Long): String = when {
-        n < 10_000 -> "$n B"
-        n < 10L * 1_048_576 -> String.format(Locale.ROOT, "%.1f KB", n / 1_024.0)
-        else -> String.format(Locale.ROOT, "%.1f MB", n / 1_048_576.0)
+        n < 10_000 -> "$n\u00A0B"
+        n < 10L * 1_048_576 -> String.format(Locale.ROOT, "%.1f\u00A0KB", n / 1_024.0)
+        else -> String.format(Locale.ROOT, "%.1f\u00A0MB", n / 1_048_576.0)
     }
 }
 

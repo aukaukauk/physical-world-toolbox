@@ -105,11 +105,11 @@ class UsbModelTest {
 
     @Test
     fun formatsByteCounts() {
-        assertEquals("0 B", UsbFormat.bytes(0))
-        assertEquals("9999 B", UsbFormat.bytes(9_999))
-        assertEquals("9.8 KB", UsbFormat.bytes(10_000))
-        assertEquals("1024.0 KB", UsbFormat.bytes(1_048_576))
-        assertEquals("10.0 MB", UsbFormat.bytes(10L * 1_048_576))
+        assertEquals("0\u00A0B", UsbFormat.bytes(0))
+        assertEquals("9999\u00A0B", UsbFormat.bytes(9_999))
+        assertEquals("9.8\u00A0KB", UsbFormat.bytes(10_000))
+        assertEquals("1024.0\u00A0KB", UsbFormat.bytes(1_048_576))
+        assertEquals("10.0\u00A0MB", UsbFormat.bytes(10L * 1_048_576))
     }
 
     // ── 外接相机 ──

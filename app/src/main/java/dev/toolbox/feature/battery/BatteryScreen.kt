@@ -66,6 +66,7 @@ import dev.toolbox.ui.components.RecordingActionRow
 import dev.toolbox.ui.components.ToolScaffold
 import dev.toolbox.ui.theme.ToolboxDimens
 import dev.toolbox.ui.theme.ToolboxTheme
+import dev.toolbox.ui.theme.headingLineBreak
 import kotlin.math.sin
 
 /**
@@ -488,7 +489,8 @@ private fun SessionSection(stats: SessionStats, onReset: () -> Unit) {
             }
         }
         KeyValueGrid(items, columns = 2)
-        Text(stringResource(R.string.battery_session_note), style = typography.label, color = colors.inkSecondary)
+        // 大字下折成两行时平均分行，不让「零。」单独成行
+        Text(stringResource(R.string.battery_session_note), style = typography.label.headingLineBreak(), color = colors.inkSecondary)
     }
 }
 

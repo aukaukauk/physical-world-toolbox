@@ -4,8 +4,8 @@
     <string name="usb_show_info">查看说明卡</string>
     <string name="usb_info_title">说明卡</string>
     <string name="usb_close_info">关闭说明卡</string>
-    <string name="usb_info_does">列出接入的 USB 设备，看描述符（厂商、类、接口、端点、电流）；和 CDC-ACM 串口设备收发数据；系统支持外接相机时预览 UVC 摄像头。</string>
-    <string name="usb_info_range">需要手机支持 USB 主机（OTG）。每台设备由系统单独授权，拔掉再插要重新授权。串口这一版只支持 CDC-ACM（很多开发板、原生 USB 的单片机）；FTDI、CH340、CP210x、PL2303 要专用驱动，后续版本提供。</string>
+    <string name="usb_info_does">列出接入的 USB 设备，看描述符（厂商、类、接口、端点、电流）；和 CDC-\u2060ACM 串口设备收发数据；系统支持外接相机时预览 UVC 摄像头。</string>
+    <string name="usb_info_range">需要手机支持 USB 主机（OTG）。每台设备由系统单独授权，拔掉再插要重新授权。串口这一版只支持 CDC-\u2060ACM（很多开发板、原生 USB 的单片机）；FTDI、CH340、CP210x、PL2303 要专用驱动，后续版本提供。</string>
     <string name="usb_info_caution">外接设备的电来自手机电池。打开串口会拉高 DTR，有些开发板会因此复位。速度是按端点包长推测的，系统不提供设备实际连在什么速度上。</string>
     <string name="usb_info_failure">键盘、鼠标和集线器由系统接管，不在列表里；系统没有外接相机支持时，UVC 摄像头不能预览；转到后台时串口会关闭，回来要重新打开。</string>
 
@@ -18,8 +18,8 @@
     <string name="usb_status_preview">预览中</string>
     <string name="usb_status_loading">正在查找</string>
     <string name="usb_device_unnamed">USB 设备</string>
-    <string name="usb_vid_pid">VID %1$s · PID %2$s</string>
-    <string name="usb_usb_version">USB %1$s</string>
+    <string name="usb_vid_pid">VID\u00A0%1$s · PID\u00A0%2$s</string>
+    <string name="usb_usb_version">USB\u00A0%1$s</string>
     <string name="usb_speed_low_or_full">低速或全速（推测）</string>
     <string name="usb_speed_full">全速（推测）</string>
     <string name="usb_speed_high">高速（推测）</string>
@@ -34,7 +34,7 @@
 
     <!-- 设备列表 -->
     <string name="usb_devices_title">接入的设备</string>
-    <string name="usb_devices_count">%1$d 台</string>
+    <string name="usb_devices_count">%1$d\u00A0台</string>
     <string name="usb_empty_title">没有接入的 USB 设备</string>
     <string name="usb_empty_message">用 OTG 转接头或 Type-C 数据线接上设备，插上会自动出现在这里。键盘、鼠标和集线器由系统接管，不会出现在列表里。</string>
     <string name="usb_unsupported_message">系统没有声明 USB 主机（OTG）功能，接上的设备这里读不到。模拟器也没有这项功能。</string>
@@ -48,7 +48,7 @@
     <string name="usb_action_close_preview">关闭预览</string>
     <string name="usb_action_rescan">重新扫描</string>
     <string name="usb_action_disconnect">断开设备</string>
-    <string name="usb_action_cdc_only">这一版只支持 CDC-ACM</string>
+    <string name="usb_action_cdc_only">这一版只支持 CDC-\u2060ACM</string>
     <string name="usb_action_not_serial">不是串口设备</string>
     <string name="usb_action_no_camera">没有外接相机</string>
     <string name="usb_action_unsupported">本机不支持</string>
@@ -65,20 +65,20 @@
     <string name="usb_desc_device_version">设备版本</string>
     <string name="usb_desc_usb_version">USB 版本</string>
     <string name="usb_desc_ep0">端点 0 包长</string>
-    <string name="usb_desc_bytes">%1$d 字节</string>
+    <string name="usb_desc_bytes">%1$d\u00A0字节</string>
     <string name="usb_desc_interfaces">接口数</string>
     <string name="usb_desc_endpoints">端点</string>
-    <string name="usb_desc_endpoints_value">%1$d 个</string>
+    <string name="usb_desc_endpoints_value">%1$d\u00A0个</string>
     <string name="usb_desc_max_power">最大电流</string>
-    <string name="usb_desc_max_power_value">%1$d mA</string>
+    <string name="usb_desc_max_power_value">%1$d\u00A0mA</string>
     <string name="usb_desc_power">供电</string>
     <string name="usb_desc_self_powered">自供电</string>
     <string name="usb_desc_bus_powered">总线供电</string>
     <string name="usb_desc_remote_wakeup">%1$s · 可远程唤醒</string>
     <string name="usb_desc_configs">配置数</string>
     <string name="usb_desc_raw">原始描述符</string>
-    <string name="usb_desc_raw_skipped">%1$d 字节 · %2$d 项未解读</string>
-    <string name="usb_desc_raw_truncated">%1$d 字节 · 不完整</string>
+    <string name="usb_desc_raw_skipped">%1$d\u00A0字节 · %2$d\u00A0项未解读</string>
+    <string name="usb_desc_raw_truncated">%1$d\u00A0字节 · 不完整</string>
     <string name="usb_desc_serial_chip">串口芯片</string>
     <string name="usb_desc_chip_unsupported">%1$s（这一版不支持）</string>
     <string name="usb_class_value">%1$s %2$s</string>
@@ -88,8 +88,8 @@
     <string name="usb_iface_header_alt">接口 %1$d · 备用设置 %2$d</string>
     <string name="usb_iface_class">%1$s（%2$s）· 子类 %3$s · 协议 %4$s</string>
     <string name="usb_iface_no_endpoints">只用控制端点</string>
-    <string name="usb_ep_line">端点 %1$s · %2$s · %3$s · %4$d 字节</string>
-    <string name="usb_ep_line_interval">端点 %1$s · %2$s · %3$s · %4$d 字节 · 间隔 %5$d</string>
+    <string name="usb_ep_line">端点\u00A0%1$s · %2$s · %3$s · %4$d\u00A0字节</string>
+    <string name="usb_ep_line_interval">端点\u00A0%1$s · %2$s · %3$s · %4$d\u00A0字节 · 间隔\u00A0%5$d</string>
     <string name="usb_ep_in">输入</string>
     <string name="usb_ep_out">输出</string>
     <string name="usb_ep_control">控制</string>
@@ -127,7 +127,7 @@
     <string name="usb_class_unknown">未登记</string>
 
     <!-- 串口芯片 -->
-    <string name="usb_chip_cdc_acm">CDC-ACM</string>
+    <string name="usb_chip_cdc_acm">CDC-\u2060ACM</string>
     <string name="usb_chip_ftdi">FTDI</string>
     <string name="usb_chip_ch34x">CH340 / CH341</string>
     <string name="usb_chip_cp210x">CP210x</string>
@@ -138,8 +138,8 @@
     <string name="usb_term_empty">还没有收到数据</string>
     <string name="usb_term_closed">串口没有打开</string>
     <string name="usb_term_need_auth">先授权访问这台设备，才能打开串口。</string>
-    <string name="usb_term_chip_unsupported">识别为 %1$s 串口芯片。这一版只支持 CDC-ACM，这种芯片要专用驱动，后续版本提供。</string>
-    <string name="usb_term_not_serial">这台设备没有 CDC-ACM 串口接口，也不像常见的串口芯片。</string>
+    <string name="usb_term_chip_unsupported">识别为 %1$s 串口芯片。这一版只支持 CDC-\u2060ACM，这种芯片要专用驱动，后续版本提供。</string>
+    <string name="usb_term_not_serial">这台设备没有 CDC-\u2060ACM 串口接口，也不像常见的串口芯片。</string>
     <string name="usb_term_input_text">要发送的文字</string>
     <string name="usb_term_input_hex">十六进制，例如 48 65 6C</string>
     <string name="usb_term_input_description">发送内容</string>
@@ -165,7 +165,7 @@
     <string name="usb_term_event_coding">线路设置改为 %1$s</string>
     <string name="usb_term_event_coding_rejected">设备没有接受线路设置 %1$s</string>
     <string name="usb_term_event_write_failed">发送失败</string>
-    <string name="usb_term_failed_layout">没找到 CDC-ACM 的数据接口，打不开。</string>
+    <string name="usb_term_failed_layout">没找到 CDC-\u2060ACM 的数据接口，打不开。</string>
     <string name="usb_term_failed_open">系统没能打开这台设备：可能刚被拔掉，或授权已失效。</string>
     <string name="usb_term_failed_claim">接口被系统驱动或别的应用占着，认领不了。</string>
     <string name="usb_term_failed_coding">设备拒绝了线路设置。</string>
@@ -179,8 +179,8 @@
     <string name="usb_camera_label_off">预览已关闭</string>
     <string name="usb_camera_label_opening">正在打开摄像头</string>
     <string name="usb_camera_label_live">相机画面</string>
-    <string name="usb_camera_mode">%1$d × %2$d · %3$d fps</string>
-    <string name="usb_camera_mode_no_fps">%1$d × %2$d</string>
+    <string name="usb_camera_mode">%1$d\u00A0×\u00A0%2$d · %3$d\u00A0fps</string>
+    <string name="usb_camera_mode_no_fps">%1$d\u00A0×\u00A0%2$d</string>
     <string name="usb_camera_format_note">画面由系统解码后显示，看不到摄像头传的是 MJPEG 还是 YUV。</string>
     <string name="usb_camera_rationale">预览外接摄像头要用相机权限。只在这一页打开预览时使用，不拍照、不保存。</string>
     <string name="usb_camera_failed_in_use">摄像头被别的应用占用了。</string>
