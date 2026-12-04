@@ -151,6 +151,20 @@ val bubble = rememberTrajectoryValue { state.value.bubble }   // 在 Canvas / gr
 在每个显示帧上求值，120 Hz 屏幕上每帧都动，又不比数据多一点滞后；再加一层过渡只会让指针落后于手。
 指南针这类角度要自己处理 0° / 360° 交界（取最短路径）。每帧变化的值都在绘制阶段读：在 `Canvas` / `graphicsLayer { }` / `Modifier.offset { }` 的 lambda 里读 State，避免整屏重组。
 
+### 选中块
+
+分段切换、选项组、横向滚动的选项组、底部页签的选中项是一块在各格下面滑动的深色胶囊（`SegmentedToggle.kt` 里的 `SegmentIndicatorState`，几何是纯函数 `SegmentTrack`，有单元测试）：
+
+- **滑**：点另一格，选中块用 `control()` 弹簧滑过去，宽度在两格之间渐变（各格宽度按量出来的胶囊矩形走，不假设等宽）。连点、滑到一半又点别的，弹簧带着当前速度转向。
+  文字（底栏连同图标）颜色按选中块盖住这一格的比例在深字和白字之间插值，所以白字总是落在深色块上。位置、宽度、文字颜色都在绘制阶段读，滑动期间不重组。
+- **拖**（只有分段切换和选项组）：按住选中块横向拖，它跟着手指在首尾两格之间走，经过的格子文字跟着变白；松手按位置和速度（往前推 0.1 秒）吸到最近的可选的格，同一个弹簧、带着松手时的速度。
+  **松手落位才回调 `onSelect`**，拖动途中不改设置。起手要按在选中块上，并且先走出触摸阈值、横向分量大于纵向才接管：竖着划照常滚动页面，没走出阈值就松手算轻点。
+  别的格都不可选时（录制中锁住）不接管拖动，样子和点击都和以前一样；拖动时不会落在不可选的格上。屏幕边缘的系统返回手势归系统，不做排除区域。
+- **触感**：轻点照旧（选中项真的变了才振一下 `SELECTION`）。拖动途中每越过一格振一下同一种（日志的 origin 是 `OptionGroup.drag` / `SegmentedToggle.drag`），松手落位不再振；只有甩出去落到了另一格才在松手时补一下。都走 `ToolboxHaptics`，录制中的安静规则照样生效。
+- 第一次出现、格数变了、原来没有选中项：直接放在选中的格上。旋转、字体放大后重新排版：位置以格为单位，选中块自然在对的地方，不会飞过来。
+- 横向滚动的选项组只滑不拖（那里横向手势是滚动）；选中块画在滚动的内容里，跟着内容走，滚出底槽的部分被裁掉。
+- 按下选中的那一格时选中块和文字一起缩到 0.94（和以前整块胶囊缩放一样）。「减少动态效果」时直接到位，拖动照样能用、松手直接落位。
+
 ### 页面转场
 
 - **从卡片打开**：点开的页面从那张卡片的位置和大小展开到整屏，圆角从卡片的圆角变成直角，页面按卡片宽度缩小后淡入、盖住卡片；关闭时收回卡片。
@@ -243,7 +257,7 @@ debug 包每次请求打一行日志：`adb logcat -s ToolboxHaptics`，内容�
 | `CircleIconButton(icon, onClick, contentDescription, …, containerColor, contentColor, enabled, size = 48.dp)` | 圆形图标按钮；`size` < 48 时点击区仍补到 48 |
 | `BackButton` / `InfoButton` / `SearchButton(onClick, contentDescription)` | 顶栏的三种按钮 |
 | `ToolboxIcons.*` / `CategoryIcons.*` / `SourceIcons.*` | 矢量图标，见下面「图标」 |
-| `SegmentedToggle(labels, selectedIndex, onSelect, modifier, disabledIndices)` | 页签式切换（白底槽里一个深色块）：工具 / 数据源、磁北 / 真北。读屏是 Tab。选参数值用下面的 `OptionGroup` |
+| `SegmentedToggle(labels, selectedIndex, onSelect, modifier, disabledIndices)` | 页签式切换（白底槽里一个深色块）：工具 / 数据源、磁北 / 真北。读屏是 Tab。选参数值用下面的 `OptionGroup`。选中块会滑、能拖，见「动效」一节的「选中块」 |
 | `NumericText(text, modifier, style, color, textAlign, minFontSize, autoShrink)` | 单行读数，放不下自动缩小。只按宽度缩小：量文字时不受父布局的高度上限影响，放进固定高度的格子里也不会越缩越小 |
 | `HeroReading(value, unit, modifier, style = readingHero, color, unitStyle)` | 大读数 + 单位，基线对齐、间距 8。角度的「°」「′」「″」紧贴数字，和数字同一个字号（「12.3°」）；「°C」「m/s²」「lux」照常留间距 |
 | `ReadingCard(label, value, modifier, dark, size, numeric, caption, onClick)` | 读数卡，白 / 深两种；`size` 是 `ReadingCardSize.Compact/Small/Medium/Large`（18/24/28/30），Compact 用于色彩侦测的 RGB / HSL 三格。标签和说明行高固定 1.5 倍、字形按比例放置，拉丁字母（「RGB」「lux」）和中文（「亮度」「倾角」）并排时基线对齐 |
@@ -287,7 +301,7 @@ v0.0.1 首页的循环小图形色块（`CategoryTile { glyph }` 和七个 `*Gly
 
 | 组件 | 说明 | 设计稿 |
 | --- | --- | --- |
-| `BottomNavBar(items: List<BottomNavItem>, selectedIndex, onSelect, modifier)` | 底部导航栏：白色药丸浮在内容上，外边距 20，选中项深色。自己避让手势条；页面内容底部留 `BottomNavClearance`。读屏是 Tab，大字体下文字换到图标下面 | HomeA / DataList / Records 底部 |
+| `BottomNavBar(items: List<BottomNavItem>, selectedIndex, onSelect, modifier)` | 底部导航栏：白色药丸浮在内容上，外边距 20，选中项深色（深色胶囊滑过去，不能拖）。自己避让手势条；页面内容底部留 `BottomNavClearance`。读屏是 Tab，大字体下文字换到图标下面 | HomeA / DataList / Records 底部 |
 | `TimeSeriesBuffer(capacity, lineCount = 1..16)` | 定长环形缓冲：`add(t, v…)`、`clear()`、`replaceAll(…)`、`TimeSeriesBuffer.of(spanMillis, lines…)`。写入只改 `version`，图表在绘制阶段读它重画，不触发重组。常见的是三轴加合成值 4 条；厂商私有的原始数组按分量挑线时最多 16 条 | — |
 | `rememberHistoryBuffer(history: Flow<HistorySnapshot>, lineCount = 4, withMagnitude = true, capacity, minActiveState = STARTED)` / `TimeSeriesBuffer.setFrom(snapshot, withMagnitude)`（`ui/HistoryCharts.kt`） | 把数据源的 `historySnapshots(…)` 快照流接到图表上：每份快照整段替换缓冲（`replaceAll`），只重画图表、不重组页面。只在页面至少 `STARTED` 时收集（`repeatOnLifecycle`），退到后台不再读快照。线序是各分量、最后合成值：三轴数据源对上 `ChartLines.threeAxisWithMagnitude`；单分量传 `lineCount = 1, withMagnitude = false`；分量不止三个时 `withMagnitude = false`，有几条线填几个分量 | — |
 | `rememberHistoryBuffer(history, axes: List<Int>, withMagnitude = false, …)` / `TimeSeriesBuffer.setFrom(snapshot, axes, withMagnitude)` | 按下标挑分量：第 k 条线是第 `axes[k]` 个分量，`withMagnitude` 时最后加一条前三个分量的合成值；下标超出范围的线是空的。四元数传 `axes = listOf(0, 1, 2, 3)`，厂商数组的某个通道传 `listOf(channel)` | — |
@@ -307,7 +321,7 @@ v0.0.1 首页的循环小图形色块（`CategoryTile { glyph }` 和七个 `*Gly
 | `PillRow(modifier, label) { pills }` | 一行会换行的药丸，可带小标题 | 同上 |
 | `ControlCard(modifier, title, trailing) { … }` | 白色控件卡，圆角 22 | Exposure / Strobe / ColorGen |
 | `StepperRow(value, caption, onDecrement, onIncrement, modifier, canDecrement, canIncrement, valueStyle, valueColor, captionColor, …ContentDescription)` | − 值 + 步进器，56 dp 圆按钮。长按连续：400 ms 后开始，每步间隔 ×0.85 直到 30 ms。值有 `liveRegion`，读屏能听到变化 | Exposure 光圈、Strobe Hz、ColorGen 亮度 |
-| `OptionGroup(labels, selectedIndex, onSelect, modifier, disabledIndices)` | 选参数值的一排药丸（读屏是单选）。和 `SegmentedToggle` 的区别：这个选「值」，那个切「页签」 | Exposure ISO、Strobe 光源 |
+| `OptionGroup(labels, selectedIndex, onSelect, modifier, disabledIndices)` | 选参数值的一排药丸（读屏是单选）。和 `SegmentedToggle` 的区别：这个选「值」，那个切「页签」。选中块和它一样会滑、能拖，**拖到别的格松手时才回调 `onSelect`** | Exposure ISO、Strobe 光源 |
 | `SwatchPicker(colors, selectedIndex, onSelect, contentDescriptions, modifier, columns = 6)` | 色块选择器：44 dp 色块，内侧 2 dp 浅灰边（白色块要看得见），选中外圈 3 dp ink | ColorGen 预设 |
 | `NoteBar(text, modifier, label, tone, content)` | 说明条：小标题（`ui_note_reference / caution / usage / formula / limit`）+ 正文；`NoteTone.Caution` 是深色底白字；有 `content` 时圆角 28，下面放 `ReferenceScale` | 各页底部「参照」「注意」 |
 | `ReferenceScale(position: () -> Float?, modifier, band, marks: List<ScaleMark>)` | 0–1 的参照刻度条：正常范围带 + 当前位置圆点 + 刻度字 | DataAccel / DataLight「参照」 |
