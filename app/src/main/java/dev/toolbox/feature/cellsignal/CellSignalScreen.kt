@@ -387,11 +387,12 @@ private fun CellRowView(row: CellRow) {
         row.quality?.let { stringResource(R.string.cellsignal_row_metric, stringResource(qualityTileLabel(row.rat)), signed(it)) },
         row.sinr?.let { stringResource(R.string.cellsignal_row_metric, stringResource(sinrTileLabel(row.rat)), signed(it)) },
     ).joinToString(" · ")
-    val ids = listOfNotNull(
+    val idParts = listOfNotNull(
         row.cellId?.let { stringResource(R.string.cellsignal_row_id, stringResource(cellIdLabel(row.rat)), it.toString()) },
         row.areaCode?.let { stringResource(R.string.cellsignal_row_id, stringResource(areaLabel(row.rat)), it.toString()) },
         row.plmn,
-    ).joinToString(" · ")
+    )
+    val ids = idParts.joinToString(" · ")
     val role = when (row.role) {
         CellRole.SERVING -> stringResource(R.string.cellsignal_role_serving)
         CellRole.SECONDARY -> stringResource(R.string.cellsignal_role_secondary)
@@ -419,7 +420,16 @@ private fun CellRowView(row: CellRow) {
                 itemVerticalAlignment = Alignment.CenterVertically,
             ) {
                 if (role != null) Tag(role, compact = true)
-                if (ids.isNotEmpty()) NumericText(ids, style = typography.numericCaption, color = colors.inkSecondary, autoShrink = false)
+                // 「NCI … · TAC … · 460-00」有四十来个字符，窄屏、大字号下一行放不下：每一段各占一格，
+                // 放不下时整段换到下一行，不从中间截断
+                idParts.forEachIndexed { i, part ->
+                    NumericText(
+                        if (i < idParts.lastIndex) "$part ·" else part,
+                        style = typography.numericCaption,
+                        color = colors.inkSecondary,
+                        autoShrink = false,
+                    )
+                }
             }
         }
     }

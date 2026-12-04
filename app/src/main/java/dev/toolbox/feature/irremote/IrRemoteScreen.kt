@@ -39,6 +39,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.input.pointer.PointerInputChange
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
@@ -116,6 +117,7 @@ fun IrRemoteRoute(nav: AppNavigator) {
             onSelectMode = vm::selectMode,
             onKeyDown = vm::pressKey,
             onKeyUp = vm::releaseKey,
+            onKeyCancel = vm::cancelKey,
             onKeyTap = vm::tapKey,
             onNextProfile = vm::nextProfile,
             onProtocol = vm::selectProtocol,
@@ -135,6 +137,7 @@ data class IrRemoteActions(
     val onSelectMode: (IrMode) -> Unit,
     val onKeyDown: (IrKey) -> Unit,
     val onKeyUp: () -> Unit,
+    val onKeyCancel: () -> Unit,
     val onKeyTap: (IrKey) -> Unit,
     val onNextProfile: () -> Unit,
     val onProtocol: (IrProtocol) -> Unit,
@@ -146,7 +149,7 @@ data class IrRemoteActions(
     val onSend: () -> Unit,
 ) {
     companion object {
-        val Noop = IrRemoteActions({}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {})
+        val Noop = IrRemoteActions({}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {})
     }
 }
 
@@ -335,7 +338,8 @@ private val KeyShape = RoundedCornerShape(20.dp)
 
 /**
  * 一个遥控器按键，54 dp 高、圆角 20。电源和 OK 是深底白字，其他是浅一层的深色。
- * 按下立即发；按住时由 ViewModel 按协议重复，松手（或手指滑走、被系统取消）就停。
+ * 点一下在松手时发（按下不到 [PRESS_START_DELAY_MILLIS] 就松手）；按住到这个时刻发首帧，再由 ViewModel 按协议重复，
+ * 松手（或手指滑走、被系统取消）就停。手指落在键上划动滚动页面时手势被取消，一帧都不发。
  * 正在发射时颜色反一下，作为轻的视觉反馈。
  */
 @Composable
@@ -347,6 +351,7 @@ private fun RemoteKey(cell: KeyCell, enabled: Boolean, flashing: Boolean, action
     val isEnabled by rememberUpdatedState(enabled)
     val down by rememberUpdatedState(actions.onKeyDown)
     val up by rememberUpdatedState(actions.onKeyUp)
+    val cancelPress by rememberUpdatedState(actions.onKeyCancel)
     val interaction = remember { MutableInteractionSource() }
     val bg by animateColorAsState(
         targetValue = when {
@@ -384,9 +389,15 @@ private fun RemoteKey(cell: KeyCell, enabled: Boolean, flashing: Boolean, action
                     first.consume()
                     val press = PressInteraction.Press(first.position)
                     interaction.tryEmit(press)
+                    // 首帧由 ViewModel 等一下再发（PRESS_START_DELAY_MILLIS）：这段时间里页面滚动抢走手势
+                    // （waitForUpOrCancellation 返回 null）就一帧不发
                     down(cell.key)
-                    val release = waitForUpOrCancellation()
-                    up()
+                    var release: PointerInputChange? = null
+                    try {
+                        release = waitForUpOrCancellation()
+                    } finally {
+                        if (release != null) up() else cancelPress()
+                    }
                     interaction.tryEmit(if (release != null) PressInteraction.Release(press) else PressInteraction.Cancel(press))
                 }
             }

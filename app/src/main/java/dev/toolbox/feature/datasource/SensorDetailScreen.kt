@@ -2,19 +2,27 @@ package dev.toolbox.feature.datasource
 
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import dev.toolbox.R
 import dev.toolbox.core.appViewModel
+import dev.toolbox.core.catalog.Category
 import dev.toolbox.core.catalog.DataSourceId
 import dev.toolbox.core.catalog.SensorTypes
 import dev.toolbox.core.catalog.SourceKey
 import dev.toolbox.core.catalog.ToolCatalog
 import dev.toolbox.core.catalog.ToolId
 import dev.toolbox.core.nav.AppNavigator
+import dev.toolbox.core.permission.AppPermission
+import dev.toolbox.core.permission.PermissionPrompt
+import dev.toolbox.core.permission.PermissionStatus
+import dev.toolbox.core.permission.PermissionUiState
+import dev.toolbox.core.permission.rememberPermissionGate
 import dev.toolbox.core.source.HistorySnapshot
 import dev.toolbox.core.source.ReportingMode
 import dev.toolbox.core.source.RollingHistory
@@ -23,6 +31,7 @@ import dev.toolbox.core.source.SensorHardwareInfo
 import dev.toolbox.core.source.SensorReading
 import dev.toolbox.core.source.SensorStatus
 import dev.toolbox.core.source.SensorUnavailable
+import dev.toolbox.ui.color
 import dev.toolbox.ui.components.AxisValues
 import dev.toolbox.ui.components.ChartCard
 import dev.toolbox.ui.components.ChartLegend
@@ -51,6 +60,10 @@ internal fun SensorDetailRoute(key: SourceKey, nav: AppNavigator) {
     // 页面展开完才订阅传感器：转场里是完整的版式（读数「—」或上次的读数、空曲线），不逐帧重组、重画曲线
     val state by vm.state.collectAsStateWhenSettled()
     val span by vm.span.collectAsStateWhenSettled()
+    // 计步器、步伐检测：和计步工具一样走权限闸门，拿到「身体活动」权限才订阅（进入页面不自己弹对话框）
+    val gate = vm.permission?.let { rememberPermissionGate(it) }
+    val ready = gate?.state?.isReady ?: true
+    LaunchedEffect(ready) { vm.setActive(ready) }
     SensorDetailScreen(
         state = state,
         history = vm.history.whenSettled(),
@@ -61,6 +74,9 @@ internal fun SensorDetailRoute(key: SourceKey, nav: AppNavigator) {
         onToggleCells = vm::toggleCells,
         onRecord = { vm.onLater(LaterAction.RECORD) },
         onExport = { vm.onLater(LaterAction.EXPORT) },
+        permission = gate?.state,
+        permissionCategory = vm.category,
+        onPermissionAction = { gate?.performNextAction() },
     )
 }
 
@@ -68,7 +84,7 @@ internal fun SensorDetailRoute(key: SourceKey, nav: AppNavigator) {
  * 传感器数据源页（v2 稿 Data*.dc.html）。一套布局按 [SensorLayout] 取舍：
  *
  * 1. 厂商私有 / 不认识的类型：深色说明卡。
- * 2. 主读数区（合成值、w 或单值，右边各分量）；读不到时换成原因。
+ * 2. 主读数区（合成值、w 或单值，右边各分量）；读不到时换成原因；要申请的权限还没拿到时换成权限提示。
  * 3. 分量格（多出来的分量，或者整个原始数组；通道版式点格子切换曲线）。
  * 4. 「最近 10 秒」曲线（读不到时不画）。
  * 5. 「参照」说明和刻度条。
@@ -77,6 +93,8 @@ internal fun SensorDetailRoute(key: SourceKey, nav: AppNavigator) {
  * 8. 底部录制 / 导出 CSV（能读时才有）。
  *
  * @param history 曲线快照，在图表里收集，快照来了只重画图表。
+ * @param permission 本应用会为这个传感器申请的权限的闸门状态（计步器、步伐检测）；不需要申请时为 null。
+ * @param permissionCategory 权限提示的底色用哪个分类。
  */
 @Composable
 fun SensorDetailScreen(
@@ -89,17 +107,21 @@ fun SensorDetailScreen(
     onToggleCells: () -> Unit,
     onRecord: () -> Unit,
     onExport: () -> Unit,
+    permission: PermissionUiState? = null,
+    permissionCategory: Category? = null,
+    onPermissionAction: () -> Unit = {},
 ) {
     val layout = state.layout
     val title = when (val t = state.title) {
         is DetailTitle.Res -> stringResource(t.id)
         is DetailTitle.Raw -> t.text
     }
+    val needsPrompt = permission != null && !permission.isReady
     ToolScaffold(
         title = title,
         onBack = onBack,
         backContentDescription = stringResource(R.string.action_back),
-        bottomBar = if (state.readable) {
+        bottomBar = if (state.readable && !needsPrompt) {
             { LaterActionBar(state.flags.laterHint, onRecord, onExport) }
         } else {
             null
@@ -118,7 +140,15 @@ fun SensorDetailScreen(
             else -> Unit
         }
         val blocker = state.blocker
-        if (blocker != null) {
+        if (needsPrompt && permission != null) {
+            // 和别的数据源页一样：权限提示占读数区的位置，用所属分类色底
+            PermissionPrompt(
+                state = permission,
+                rationale = stringResource(R.string.datasource_activity_rationale),
+                onAction = onPermissionAction,
+                containerColor = permissionCategory?.color?.container ?: Color.Unspecified,
+            )
+        } else if (blocker != null) {
             StatusPanel(stringResource(R.string.datasource_blocked_title), blockerText(blocker))
         } else {
             if (layout.panel != PanelKind.NONE) ReadingPanel(state)
@@ -357,6 +387,8 @@ private fun SensorPreview(
     state: SensorDetailUiState,
     history: Flow<HistorySnapshot> = MutableStateFlow(HistorySnapshot.empty(1)),
     span: ChartSpan? = null,
+    permission: PermissionUiState? = null,
+    permissionCategory: Category? = null,
 ) {
     ToolboxTheme(reducedMotion = true) {
         SensorDetailScreen(
@@ -369,6 +401,8 @@ private fun SensorPreview(
             onToggleCells = {},
             onRecord = {},
             onExport = {},
+            permission = permission,
+            permissionCategory = permissionCategory,
         )
     }
 }
@@ -516,12 +550,25 @@ private fun WaitingPreview() = SensorPreview(
     ),
 )
 
-@Preview(name = "数据源 · 读不到：需要权限（计步）", widthDp = 390, heightDp = 900)
+@Preview(name = "数据源 · 计步器：权限提示", widthDp = 390, heightDp = 900)
 @Composable
 private fun NeedsPermissionPreview() = SensorPreview(
     previewState(
         DataSourceId.STEP_COUNTER.key,
         previewInfo("Step Counter", 19, 1e9f, 1f, mode = ReportingMode.ON_CHANGE, vendor = "Google"),
+        values = null,
+        status = SensorStatus.Idle,
+    ),
+    permission = PermissionUiState(AppPermission.ACTIVITY_RECOGNITION, PermissionStatus.NotRequested),
+    permissionCategory = SensorTypes[19]?.category,
+)
+
+@Preview(name = "数据源 · 读不到：需要权限（心率，不申请）", widthDp = 390, heightDp = 900)
+@Composable
+private fun BodySensorsPreview() = SensorPreview(
+    previewState(
+        SourceKey.Sensor(21, "Heart Rate", "Google", wakeUp = false),
+        previewInfo("Heart Rate", 21, 300f, 1f, mode = ReportingMode.ON_CHANGE, vendor = "Google"),
         values = null,
         status = SensorStatus.Unavailable(SensorUnavailable.NEEDS_PERMISSION),
     ),

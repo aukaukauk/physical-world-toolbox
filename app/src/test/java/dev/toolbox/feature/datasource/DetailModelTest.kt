@@ -7,6 +7,7 @@ import dev.toolbox.core.catalog.SensorTypes
 import dev.toolbox.core.catalog.SourceKey
 import dev.toolbox.core.catalog.ToolCatalog
 import dev.toolbox.core.catalog.ToolId
+import dev.toolbox.core.permission.AppPermission
 import dev.toolbox.core.source.ReportingMode
 import dev.toolbox.core.source.SensorAccuracy
 import dev.toolbox.core.source.SensorHardwareInfo
@@ -66,7 +67,7 @@ class DetailModelTest {
             blockerOf(true, SensorStatus.Unavailable(SensorUnavailable.TRIGGER_ONLY), ReportingMode.ONE_SHOT, null),
         )
         assertEquals(
-            Blocker.NeedsPermission(R.string.permission_activity_recognition),
+            Blocker.NeedsPermission(R.string.permission_activity_recognition, requested = true),
             blockerOf(
                 true, SensorStatus.Unavailable(SensorUnavailable.NEEDS_PERMISSION), ReportingMode.ON_CHANGE,
                 SensorPermission.ACTIVITY_RECOGNITION,
@@ -92,6 +93,21 @@ class DetailModelTest {
         )
         assertNull(blockerOf(true, SensorStatus.Idle, ReportingMode.CONTINUOUS, null))
         assertNull(blockerOf(true, null, ReportingMode.CONTINUOUS, null))
+    }
+
+    @Test
+    fun `activity recognition is requested like the pedometer, body sensors are not`() {
+        assertEquals(AppPermission.ACTIVITY_RECOGNITION, requestablePermission(SensorPermission.ACTIVITY_RECOGNITION))
+        assertTrue(AppPermission.ACTIVITY_RECOGNITION.supportedInThisVersion)
+        assertNull(requestablePermission(SensorPermission.BODY_SENSORS))
+        assertNull(requestablePermission(null))
+        // 计步器、步伐检测要的是会申请的那个；心率仍是「这一版不申请」
+        assertEquals(SensorPermission.ACTIVITY_RECOGNITION, SensorTypes[19]?.permission)
+        assertEquals(SensorPermission.ACTIVITY_RECOGNITION, SensorTypes[18]?.permission)
+        assertEquals(
+            Blocker.NeedsPermission(R.string.permission_body_sensors, requested = false),
+            blockerOf(true, SensorStatus.Unavailable(SensorUnavailable.NEEDS_PERMISSION), ReportingMode.ON_CHANGE, SensorPermission.BODY_SENSORS),
+        )
     }
 
     // ── 硬件信息 ──
@@ -273,7 +289,7 @@ class DetailModelTest {
         val state = step.reduce(
             SensorStatus.Unavailable(SensorUnavailable.NEEDS_PERMISSION), reading(12f), waitedLong = true, flags = DetailFlags(),
         )
-        assertEquals(Blocker.NeedsPermission(R.string.permission_activity_recognition), state.blocker)
+        assertEquals(Blocker.NeedsPermission(R.string.permission_activity_recognition, requested = true), state.blocker)
         assertNull(state.reading)
         assertFalse(state.waiting)
         // 硬件信息照样有

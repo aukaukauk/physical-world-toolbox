@@ -13,7 +13,12 @@ fun interface ApduTransport {
 
 enum class TransitScheme { T_UNION }
 
-/** 卡号保留完整数字，金额均以分为单位，时间使用卡内的本地时间。 */
+/**
+ * 卡号保留完整数字，金额均以分为单位，时间使用卡内的本地时间。
+ *
+ * @property balanceFen 余额；有透支时为负。实际余额为 0、卡片又不回答透支查询时就是 0（没有透支信息，不是查到没透支）。
+ * @property transactionsError 交易记录没读全时的原因（[transactions] 只有出错之前读到的那几条）；读全了为 null。
+ */
 data class TransitCard(
     val scheme: TransitScheme,
     val cardNumber: String,
@@ -21,6 +26,7 @@ data class TransitCard(
     val validFrom: LocalDate?,
     val validUntil: LocalDate?,
     val transactions: List<TransitTransaction>,
+    val transactionsError: String? = null,
 )
 
 /** [amountFen] 是记录内的无符号金额，[kind] 表示交易类型。 */
@@ -62,6 +68,14 @@ object TransitCardReader {
         if (number.length !in 16..19 || !number.all { it in '0'..'9' }) {
             throw ReadFailure("读取公共应用信息失败，卡号格式错误")
         }
+        val transactions = mutableListOf<TransitTransaction>()
+        val transactionsError = try {
+            transport.readTransactions(transactions)
+            null
+        } catch (failure: ReadFailure) {
+            // 余额、卡号已经读到了：保留它们和出错之前的记录，只标出记录没读全
+            failure.reason
+        }
         return TransitResult.Success(
             TransitCard(
                 scheme = TransitScheme.T_UNION,
@@ -69,7 +83,8 @@ object TransitCardReader {
                 balanceFen = balance,
                 validFrom = info.dateAt(20),
                 validUntil = info.dateAt(24),
-                transactions = transport.readTransactions(),
+                transactions = transactions.toList(),
+                transactionsError = transactionsError,
             ),
         )
     }
@@ -79,11 +94,14 @@ object TransitCardReader {
         val balance = wallet.uint32At(0).toInt().toLong()
         if (balance != 0L) return balance
         // 分开维护实际余额和已透支金额的卡，实际余额为零时仍可能有欠款。
+        // 很多卡不支持这条查询（回 6A86、6D00 等）：当作没有透支信息，余额就是读到的 0。通信断了照常报错。
         val debt = exchange("读取已透支金额", "805C020204".hexToByteArray())
-        return -debt.dataOrThrow(4).uint32At(0)
+        if (debt.status != 0x9000 || debt.data.size != 4) return balance
+        return -debt.data.uint32At(0)
     }
 
-    private fun ApduTransport.readTransactions(): List<TransitTransaction> = buildList {
+    /** 按卡内顺序把记录加进 [into]；中途出错抛 [ReadFailure]，已经加进去的留着。 */
+    private fun ApduTransport.readTransactions(into: MutableList<TransitTransaction>) {
         // 循环文件 0x18 有十条记录，其中记录 1 最新。按卡内顺序保留无时间的记录。
         for (recordNumber in 1..10) {
             val command = byteArrayOf(0, 0xB2.toByte(), recordNumber.toByte(), 0xC4.toByte(), 0)
@@ -97,7 +115,7 @@ object TransitCardReader {
                 else -> TransitTransaction.Kind.OTHER
             }
             val terminal = record.toHexString(10, 16).uppercase()
-            add(
+            into.add(
                 TransitTransaction(
                     time = record.dateTimeAt(16),
                     amountFen = record.uint32At(5),

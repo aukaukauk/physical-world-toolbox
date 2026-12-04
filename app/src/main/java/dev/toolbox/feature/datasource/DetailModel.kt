@@ -9,6 +9,7 @@ import dev.toolbox.core.catalog.SensorTypes
 import dev.toolbox.core.catalog.SourceKey
 import dev.toolbox.core.catalog.Tool
 import dev.toolbox.core.catalog.ToolId
+import dev.toolbox.core.permission.AppPermission
 import dev.toolbox.core.source.ReportingMode
 import dev.toolbox.core.source.SensorAccuracy
 import dev.toolbox.core.source.SensorHardwareInfo
@@ -37,8 +38,11 @@ sealed interface Blocker {
     /** 一次性触发的传感器：只列出，不订阅。 */
     data object TriggerOnly : Blocker
 
-    /** 需要本应用没有申请的权限。[permission] 是权限名（「身体活动」）；不知道是哪个时为 null。 */
-    data class NeedsPermission(@StringRes val permission: Int?) : Blocker
+    /**
+     * 需要权限才能读。[permission] 是权限名（「身体活动」）；不知道是哪个时为 null。
+     * [requested] 为 true 时本应用会申请它（页面上有权限提示），false 时这一版不申请（心率这类）。
+     */
+    data class NeedsPermission(@StringRes val permission: Int?, val requested: Boolean = false) : Blocker
 
     /** 系统拒绝注册。 */
     data object RegisterFailed : Blocker
@@ -62,13 +66,22 @@ fun blockerOf(
     !present -> Blocker.Absent
     status is SensorStatus.Unavailable -> when (status.reason) {
         SensorUnavailable.TRIGGER_ONLY -> Blocker.TriggerOnly
-        SensorUnavailable.NEEDS_PERMISSION -> Blocker.NeedsPermission(permission?.label)
+        SensorUnavailable.NEEDS_PERMISSION -> Blocker.NeedsPermission(permission?.label, requestablePermission(permission) != null)
         SensorUnavailable.REGISTER_FAILED -> Blocker.RegisterFailed
     }
     status is SensorStatus.Listening -> null
     reportingMode == ReportingMode.ONE_SHOT -> Blocker.TriggerOnly
-    permission != null -> Blocker.NeedsPermission(permission.label)
+    permission != null -> Blocker.NeedsPermission(permission.label, requestablePermission(permission) != null)
     else -> null
+}
+
+/**
+ * 传感器要的权限里，本应用会申请的那一个（和计步工具一样走权限闸门）：计步、步伐检测要「身体活动」。
+ * 心率这类要的身体传感器权限这一版不申请，返回 null，页面照旧只列出、说明不申请。
+ */
+fun requestablePermission(permission: SensorPermission?): AppPermission? = when (permission) {
+    SensorPermission.ACTIVITY_RECOGNITION -> AppPermission.ACTIVITY_RECOGNITION
+    SensorPermission.BODY_SENSORS, null -> null
 }
 
 /** 界面要显示的一条读数（已经降频）。 */

@@ -23,6 +23,21 @@ class CellularMathTest {
         assertEquals(0, CellularMath.valid(0, CellularMath.EARFCN))
     }
 
+    // ── 数据卡 ──
+
+    @Test
+    fun `data subscription takes the first valid candidate in order`() {
+        // 顺序：当前数据卡（通话时的临时切换也算）、默认数据卡、默认卡
+        assertEquals(3, CellularMath.dataSubscription(listOf(3, 2, 1)))
+        assertEquals(2, CellularMath.dataSubscription(listOf(-1, 2, 1)))
+        // Android 10 没有 getActiveDataSubscriptionId（null），退到默认数据卡、默认卡
+        assertEquals(2, CellularMath.dataSubscription(listOf(null, 2, 1)))
+        assertEquals(1, CellularMath.dataSubscription(listOf(null, -1, 1)))
+        assertEquals(0, CellularMath.dataSubscription(listOf(null, 0, 1)))
+        assertEquals(CellularMath.INVALID_SUBSCRIPTION_ID, CellularMath.dataSubscription(listOf(null, -1, -1)))
+        assertEquals(CellularMath.INVALID_SUBSCRIPTION_ID, CellularMath.dataSubscription(emptyList()))
+    }
+
     // ── 主读数、制式 ──
 
     @Test

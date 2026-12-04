@@ -80,7 +80,12 @@ internal fun blockerText(blocker: Blocker): String = when (blocker) {
     Blocker.Absent -> stringResource(R.string.datasource_blocked_absent)
     Blocker.TriggerOnly -> stringResource(R.string.datasource_blocked_trigger_only)
     is Blocker.NeedsPermission -> blocker.permission
-        ?.let { stringResource(R.string.datasource_blocked_permission, stringResource(it)) }
+        ?.let {
+            stringResource(
+                if (blocker.requested) R.string.datasource_blocked_permission_requested else R.string.datasource_blocked_permission,
+                stringResource(it),
+            )
+        }
         ?: stringResource(R.string.datasource_blocked_permission_unknown)
     Blocker.RegisterFailed -> stringResource(R.string.datasource_blocked_register_failed)
 }
