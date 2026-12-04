@@ -327,11 +327,11 @@ private fun ExportNote(
     onSave: () -> Unit,
 ) {
     val spec = state.exportSpec
-    val size = RecordFormat.bytes(spec.fileBytes)
+    val size = keepTogether(RecordFormat.bytes(spec.fileBytes))
     val export = state.export
     val text = when (export) {
         is WavExportState.Writing -> stringResource(R.string.noisegen_export_writing, (export.progress * 100).toInt())
-        is WavExportState.Done -> stringResource(R.string.noisegen_export_done, export.fileName, RecordFormat.bytes(export.bytes)) +
+        is WavExportState.Done -> stringResource(R.string.noisegen_export_done, export.fileName, keepTogether(RecordFormat.bytes(export.bytes))) +
             when (export.notice) {
                 ExportNotice.SAVED -> stringResource(R.string.noisegen_export_saved)
                 ExportNotice.SAVE_FAILED -> stringResource(R.string.noisegen_export_save_failed)
@@ -339,12 +339,12 @@ private fun ExportNote(
                 null -> ""
             }
         is WavExportState.Failed -> when (export.reason) {
-            ExportFailure.NO_SPACE -> stringResource(R.string.noisegen_export_no_space, RecordFormat.bytes(export.neededBytes))
+            ExportFailure.NO_SPACE -> stringResource(R.string.noisegen_export_no_space, keepTogether(RecordFormat.bytes(export.neededBytes)))
             ExportFailure.WRITE_FAILED -> stringResource(R.string.noisegen_export_write_failed)
         }
         WavExportState.Idle -> {
-            val rate = NoiseExportText.sampleRate(spec.sampleRate)
-            val level = AudioLevel.formatDb(spec.settings.levelDb)
+            val rate = keepTogether(NoiseExportText.sampleRate(spec.sampleRate))
+            val level = keepTogether(AudioLevel.formatDb(spec.settings.levelDb))
             if (spec.kind == NoiseKind.SWEEP) {
                 stringResource(R.string.noisegen_export_plan_sweep, modes[spec.settings.sweep.mode.ordinal], spec.seconds, rate, size, level)
             } else {
@@ -366,6 +366,9 @@ private fun ExportNote(
     }
     NoteBar(text = text, label = stringResource(R.string.noisegen_export_label), content = actions)
 }
+
+/** 说明条是一段长文字：「5.8 MB」「48 kHz」「−12 dB」里的空格换成不换行空格，折行时数字和单位不拆开。 */
+private fun keepTogether(value: String): String = value.replace(' ', ' ')
 
 // ── 预览 ──
 

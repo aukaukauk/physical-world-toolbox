@@ -9,7 +9,7 @@
 
     <string name="spectrum_mode_log">对数频率</string>
     <string name="spectrum_mode_linear">线性频率</string>
-    <string name="spectrum_mode_recent">最近 8 秒</string>
+    <string name="spectrum_mode_recent">最近 8&#160;秒</string>
     <string name="spectrum_mode_average">%1$s · 平均</string>
     <string name="spectrum_mode_hold">%1$s · 峰值保持</string>
     <string name="spectrum_peak">峰值 %1$s</string>
@@ -20,10 +20,10 @@
     <string name="spectrum_description">频谱，%1$s，%2$s</string>
     <string name="spectrum_description_empty">频谱，暂无数据</string>
 
-    <string name="spectrum_hz">%1$s Hz</string>
-    <string name="spectrum_khz">%1$s kHz</string>
+    <string name="spectrum_hz">%1$s&#160;Hz</string>
+    <string name="spectrum_khz">%1$s&#160;kHz</string>
     <string name="spectrum_k">%1$s k</string>
-    <string name="spectrum_db">%1$s dB</string>
+    <string name="spectrum_db">%1$s&#160;dB</string>
 
     <string name="spectrum_peak_frequency">峰值频率</string>
     <string name="spectrum_peak_level">峰值电平</string>
@@ -40,15 +40,15 @@
     <string name="spectrum_averaging_average">平均</string>
     <string name="spectrum_averaging_hold">峰值保持</string>
 
-    <string name="spectrum_reference_source">电平按「%1$s」音源的标称灵敏度换算成声压级（dB，不计权），%2$s。手机麦克风的频率响应不平，100 Hz 以下和 10 kHz 以上偏差较大，电平只是近似值。</string>
-    <string name="spectrum_reference_no_source">电平按当前音源的标称灵敏度换算成声压级（dB，不计权），%1$s。手机麦克风的频率响应不平，100 Hz 以下和 10 kHz 以上偏差较大，电平只是近似值。</string>
+    <string name="spectrum_reference_source">电平按「%1$s」音源的标称灵敏度换算成声压级（dB，不计权），%2$s。手机麦克风的频率响应不平，100&#160;Hz 以下和 10&#160;kHz 以上偏差较大，电平只是近似值。</string>
+    <string name="spectrum_reference_no_source">电平按当前音源的标称灵敏度换算成声压级（dB，不计权），%1$s。手机麦克风的频率响应不平，100&#160;Hz 以下和 10&#160;kHz 以上偏差较大，电平只是近似值。</string>
     <string name="spectrum_uncalibrated">未校准</string>
-    <string name="spectrum_calibrated">已计入声级计页的校准偏移 %1$s dB</string>
+    <string name="spectrum_calibrated">已计入声级计页的校准偏移 %1$s&#160;dB</string>
 
     <!-- 说明卡 -->
-    <string name="spectrum_info_what">声音在各个频率上的能量分布。每 20 ms 用最近 4096 个采样（48 kHz 时约 85 ms）去掉直流、加 Hann 窗做一次 FFT，合并成 40 个频段：对数轴从 20 Hz 起，线性轴从 0 起，都到采样率的一半。「实时」是约 0.1 秒的平均，「平均」约 1 秒，「峰值保持」记下切换以来每个频率的最大值。峰值是最强的频率（相邻 bin 插值），峰值电平是它附近 5 个 bin 的能量，相当于这个单音的声压级。频谱图是最近 8 秒，每 0.2 秒一行，最上面一行最新。</string>
-    <string name="spectrum_info_range">20 Hz–24 kHz（48 kHz 采样；少数手机是 44.1 kHz，到约 22 kHz）。分辨率是采样率除以 4096，约 11.7 Hz；最低的几个对数频段比一个 bin 还窄，柱高是插值的。柱子显示每个频段 10–90 dB。</string>
-    <string name="spectrum_info_error">电平按音源的标称灵敏度换算，不同手机实际差几 dB；在声级计页校准过的话按同一个偏移修正，但只修正灵敏度，麦克风的频率响应没有修正。稳定单音的峰值频率误差约 ±1 Hz；相距不到约 25 Hz 的两个音分不开。</string>
+    <string name="spectrum_info_what">声音在各个频率上的能量分布。每 20&#160;ms 用最近 4096&#160;个采样（48&#160;kHz 时约 85&#160;ms）去掉直流、加 Hann 窗做一次 FFT，合并成 40&#160;个频段：对数轴从 20&#160;Hz 起，线性轴从 0 起，都到采样率的一半。「实时」是约 0.1&#160;秒的平均，「平均」约 1&#160;秒，「峰值保持」记下切换以来每个频率的最大值。峰值是最强的频率（相邻 bin 插值），峰值电平是它附近 5&#160;个 bin 的能量，相当于这个单音的声压级。频谱图是最近 8&#160;秒，每 0.2&#160;秒一行，最上面一行最新。</string>
+    <string name="spectrum_info_range">20&#160;Hz–24&#160;kHz（48&#160;kHz 采样；少数手机是 44.1&#160;kHz，到约 22&#160;kHz）。分辨率是采样率除以 4096，约 11.7&#160;Hz；最低的几个对数频段比一个 bin 还窄，柱高是插值的。柱子显示每个频段 10–90&#160;dB。</string>
+    <string name="spectrum_info_error">电平按音源的标称灵敏度换算，不同手机实际差几 dB；在声级计页校准过的话按同一个偏移修正，但只修正灵敏度，麦克风的频率响应没有修正。稳定单音的峰值频率误差约 ±1&#160;Hz；相距不到约 25&#160;Hz 的两个音分不开。</string>
     <string name="spectrum_info_failure">系统的降噪、回声消除开启时（手机不提供「未处理」音源），频谱会被改动；声音太大削波时会多出假的谐波（页面会提示）；通话或其他 app 占用麦克风时没有数据。</string>
 
     <!-- 麦克风打不开或中途断了 -->

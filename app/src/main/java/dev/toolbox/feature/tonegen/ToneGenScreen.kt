@@ -51,6 +51,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.tooling.preview.Preview
@@ -292,7 +293,8 @@ private fun FrequencySheet(currentHz: Double, onEnter: (Double) -> Unit, onCance
     val colors = ToolboxTheme.colors
     val typography = ToolboxTheme.typography
     val category = Category.SOUND.color
-    val field = rememberTextFieldState(ToneMath.formatHz(currentHz))
+    // 当前频率整段选中：直接打字就替换掉，不会接在「440.0」后面
+    val field = ToneMath.formatHz(currentHz).let { rememberTextFieldState(it, TextRange(0, it.length)) }
     val value = ToneMath.parseHz(field.text.toString())
     val focus = remember { FocusRequester() }
     val scroll = rememberScrollState()
