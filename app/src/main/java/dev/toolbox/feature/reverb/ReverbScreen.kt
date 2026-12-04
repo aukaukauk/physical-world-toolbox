@@ -37,7 +37,6 @@ import dev.toolbox.core.permission.PermissionStatus
 import dev.toolbox.core.permission.PermissionUiState
 import dev.toolbox.core.permission.rememberPermissionGate
 import dev.toolbox.core.source.audio.MicFailure
-import dev.toolbox.feature.actimer.FollowedBy
 import dev.toolbox.feature.actimer.MicPanelSwitch
 import dev.toolbox.feature.actimer.PanelNoteText
 import dev.toolbox.feature.actimer.StopWhenHidden
@@ -45,6 +44,7 @@ import dev.toolbox.feature.actimer.SwappingPanelNote
 import dev.toolbox.feature.actimer.formatFixed
 import dev.toolbox.feature.actimer.noSignalNoteText
 import dev.toolbox.ui.color
+import dev.toolbox.ui.components.FollowedBy
 import dev.toolbox.ui.components.HeroReading
 import dev.toolbox.ui.components.InfoSheet
 import dev.toolbox.ui.components.InfoSheetRow

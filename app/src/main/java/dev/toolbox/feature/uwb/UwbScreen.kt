@@ -1,15 +1,6 @@
 package dev.toolbox.feature.uwb
 
-import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.ContentTransform
-import androidx.compose.animation.EnterExitState
-import androidx.compose.animation.SizeTransform
-import androidx.compose.animation.core.VisibilityThreshold
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.snap
-import androidx.compose.animation.core.tween
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -55,7 +46,6 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.tooling.preview.Preview
-import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.core.uwb.UwbManager
 import androidx.lifecycle.Lifecycle
@@ -82,6 +72,7 @@ import dev.toolbox.ui.components.NoteBar
 import dev.toolbox.ui.components.NoteTone
 import dev.toolbox.ui.components.NumericText
 import dev.toolbox.ui.components.OptionGroup
+import dev.toolbox.ui.components.PanelSwap
 import dev.toolbox.ui.components.PrimaryActionButton
 import dev.toolbox.ui.components.ReadingCard
 import dev.toolbox.ui.components.ReadingCardRow
@@ -91,9 +82,6 @@ import dev.toolbox.ui.components.StatusChip
 import dev.toolbox.ui.components.ToolActionRow
 import dev.toolbox.ui.components.ToolScaffold
 import dev.toolbox.ui.theme.ToolboxDimens
-import dev.toolbox.ui.theme.ToolboxDurations
-import dev.toolbox.ui.theme.ToolboxEasing
-import dev.toolbox.ui.theme.ToolboxMotion
 import dev.toolbox.ui.theme.ToolboxTheme
 import dev.toolbox.ui.theme.collectAsStateWhenSettled
 import dev.toolbox.ui.theme.rememberPageLeaving
@@ -577,40 +565,6 @@ private val DialSize = 150.dp
 private val RingWidth = 4.dp
 private val NeedleWidth = 10.dp
 private val NeedleLength = 55.dp
-
-/**
- * 主读数区换一种内容（权限提示、说明、读数区）：新的盖在旧的上面淡入，高度平滑过渡（[swapOver]）。
- * 只在 [key] 变了时过渡，读数变化不触发；正在退场的旧内容不给读屏，免得旧的、新的都念一遍。
- */
-@Composable
-private fun <S> PanelSwap(target: S, key: (S) -> Any?, content: @Composable (S) -> Unit) {
-    val motion = ToolboxTheme.motion
-    AnimatedContent(
-        targetState = target,
-        transitionSpec = { motion.swapOver() },
-        contentKey = key,
-        label = "uwb-panel",
-    ) { shown ->
-        val leaving = transition.targetState == EnterExitState.PostExit
-        Box(if (leaving) Modifier.clearAndSetSemantics { } else Modifier) { content(shown) }
-    }
-}
-
-/**
- * 同一个位置换两块底色相同的内容（权限提示和读数区都是分类色底）：新的盖在旧的上面淡入，旧的等新的完全不透明再拿掉，
- * 尺寸用 layoutChange 过渡、过渡中按当前尺寸裁切。[ToolboxMotion.contentSwap] 是先淡出再淡入，同色的大色块中间会闪一下页面底色。
- * 「减少动态效果」时和 contentSwap 一样瞬间换。私有规格，建议收进 Motion.kt。
- */
-private fun ToolboxMotion.swapOver(): ContentTransform =
-    if (reduced) {
-        contentSwap()
-    } else {
-        ContentTransform(
-            targetContentEnter = fadeIn(tween(ToolboxDurations.ContentFadeIn, easing = ToolboxEasing.EaseOut)),
-            initialContentExit = fadeOut(snap(ToolboxDurations.ContentFadeIn)),
-            sizeTransform = SizeTransform(clip = true) { _, _ -> layoutChange(IntSize.VisibilityThreshold) },
-        )
-    }
 
 // ── 预览 ──
 

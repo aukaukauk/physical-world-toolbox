@@ -1,7 +1,6 @@
 package dev.toolbox.feature.sound
 
 import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Animatable
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -11,7 +10,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
@@ -41,7 +39,6 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.Density
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -62,6 +59,7 @@ import dev.toolbox.core.source.audio.MicAudioSource
 import dev.toolbox.core.source.audio.MicFailure
 import dev.toolbox.ui.color
 import dev.toolbox.ui.components.ChipTone
+import dev.toolbox.ui.components.FollowedBy
 import dev.toolbox.ui.components.HeroReading
 import dev.toolbox.ui.components.InfoSheet
 import dev.toolbox.ui.components.InfoSheetRow
@@ -255,30 +253,6 @@ private sealed interface PanelSlot {
     data class Permission(val permission: PermissionUiState) : PanelSlot
     data class Failure(val failure: MicFailure) : PanelSlot
     data object Level : PanelSlot
-}
-
-/**
- * [above] 下面跟一块可有可无的内容（[value] 为 null 时没有）：出现、消失时连同间距 [gap] 一起展开、收起，
- * 外层列的固定间距不会跳。收起的过程中画的是最后一次的值。「减少动态效果」时直接出现、消失。
- */
-@Composable
-private fun <T : Any> FollowedBy(value: T?, gap: Dp, above: @Composable () -> Unit, below: @Composable (T) -> Unit) {
-    val motion = ToolboxTheme.motion
-    val last = remember { arrayOfNulls<Any>(1) }
-    if (value != null) last[0] = value
-    Column(Modifier.fillMaxWidth()) {
-        above()
-        AnimatedVisibility(visible = value != null, enter = motion.expandEnter(), exit = motion.collapseExit()) {
-            @Suppress("UNCHECKED_CAST")
-            val shown = last[0] as T?
-            if (shown != null) {
-                Column(Modifier.fillMaxWidth()) {
-                    Spacer(Modifier.height(gap))
-                    below(shown)
-                }
-            }
-        }
-    }
 }
 
 /** 最小 / 平均 / 最大三格，单位 dB(A) 写在标签里。null 显示「—」。 */

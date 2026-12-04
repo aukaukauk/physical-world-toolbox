@@ -1,11 +1,8 @@
 package dev.toolbox.feature.metronome
 
-import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.size
@@ -27,7 +24,6 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.tooling.preview.Preview
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.toolbox.R
@@ -40,6 +36,7 @@ import dev.toolbox.core.catalog.Hardware
 import dev.toolbox.core.nav.AppNavigator
 import dev.toolbox.ui.color
 import dev.toolbox.ui.components.ControlCard
+import dev.toolbox.ui.components.FollowedBy
 import dev.toolbox.ui.components.InfoSheet
 import dev.toolbox.ui.components.InfoSheetRow
 import dev.toolbox.ui.components.InstrumentPanel
@@ -204,30 +201,6 @@ fun MetronomeScreen(
 
 /** 主读数区里各块之间的间距。 */
 private val PanelGap = 12.dp
-
-/**
- * [above] 下面跟一块可有可无的内容（[value] 为 null 时没有）：出现、消失时连同间距 [gap] 一起展开、收起，
- * 外层列的固定间距不会跳。收起的过程中画的是最后一次的值。「减少动态效果」时直接出现、消失。
- */
-@Composable
-private fun <T : Any> FollowedBy(value: T?, gap: Dp, above: @Composable () -> Unit, below: @Composable (T) -> Unit) {
-    val motion = ToolboxTheme.motion
-    val last = remember { arrayOfNulls<Any>(1) }
-    if (value != null) last[0] = value
-    Column(Modifier.fillMaxWidth()) {
-        above()
-        AnimatedVisibility(visible = value != null, enter = motion.expandEnter(), exit = motion.collapseExit()) {
-            @Suppress("UNCHECKED_CAST")
-            val shown = last[0] as T?
-            if (shown != null) {
-                Column(Modifier.fillMaxWidth()) {
-                    Spacer(Modifier.height(gap))
-                    below(shown)
-                }
-            }
-        }
-    }
-}
 
 /**
  * 每小节一排圆点：重拍大、次重拍中、轻拍小；正在放的那一拍是白的。只在拍子变了时重组（[beat] 在这里读）。读屏跳过。

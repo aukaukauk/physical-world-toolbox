@@ -2,14 +2,7 @@ package dev.toolbox.feature.ruler
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.ContentTransform
 import androidx.compose.animation.EnterExitState
-import androidx.compose.animation.SizeTransform
-import androidx.compose.animation.core.VisibilityThreshold
-import androidx.compose.animation.core.snap
-import androidx.compose.animation.core.tween
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.awaitEachGesture
@@ -56,7 +49,6 @@ import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.toolbox.R
@@ -78,9 +70,6 @@ import dev.toolbox.ui.components.StepperRow
 import dev.toolbox.ui.components.ToolActionRow
 import dev.toolbox.ui.components.ToolScaffold
 import dev.toolbox.ui.theme.ToolboxDimens
-import dev.toolbox.ui.theme.ToolboxDurations
-import dev.toolbox.ui.theme.ToolboxEasing
-import dev.toolbox.ui.theme.ToolboxMotion
 import dev.toolbox.ui.theme.ToolboxTheme
 import java.util.Locale
 import kotlin.math.min
@@ -287,22 +276,6 @@ private fun <S> RulerSwap(target: S, key: (S) -> Any?, content: @Composable (S) 
         Box(if (leaving) Modifier.clearAndSetSemantics { } else Modifier) { content(shown) }
     }
 }
-
-/**
- * 同一个位置换两块样子相近的内容（白卡换白卡、按钮换按钮）：新的盖在旧的上面淡入，旧的等新的完全不透明再拿掉，
- * 尺寸用 layoutChange 过渡、过渡中按当前尺寸裁切。[ToolboxMotion.contentSwap] 是先淡出再淡入，卡片中间会闪一下页面底色。
- * 「减少动态效果」时和 contentSwap 一样瞬间换。私有规格，建议收进 Motion.kt。
- */
-private fun ToolboxMotion.swapOver(): ContentTransform =
-    if (reduced) {
-        contentSwap()
-    } else {
-        ContentTransform(
-            targetContentEnter = fadeIn(tween(ToolboxDurations.ContentFadeIn, easing = ToolboxEasing.EaseOut)),
-            initialContentExit = fadeOut(snap(ToolboxDurations.ContentFadeIn)),
-            sizeTransform = SizeTransform(clip = true) { _, _ -> layoutChange(IntSize.VisibilityThreshold) },
-        )
-    }
 
 /** 直尺区的高度：窗口高度减去顶栏、单位卡、底部按钮和间距，夹在 [MinRulerHeight]..[MaxRulerHeight]。 */
 @Composable

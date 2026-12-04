@@ -267,6 +267,20 @@ class ToolboxMotion(
         )
     }
 
+    /**
+     * 同一个位置换两块**底色相同**的内容（权限提示和读数区都是分类色底）：新的盖在旧的上面淡入，旧的等新的完全不透明再拿掉，
+     * 容器尺寸用 [layoutChange] 过渡、过渡中按当前尺寸裁切。[contentSwap] 是先淡出再淡入，两块同色的大色块之间会闪一下页面底色，
+     * 这种地方用这个。一般经 `PanelSwap`（ui/components）用。
+     */
+    fun swapOver(): ContentTransform {
+        if (reduced) return contentSwap()
+        return ContentTransform(
+            targetContentEnter = fadeIn(tween(ToolboxDurations.ContentFadeIn, easing = ToolboxEasing.EaseOut)),
+            initialContentExit = fadeOut(snap(ToolboxDurations.ContentFadeIn)),
+            sizeTransform = SizeTransform(clip = true) { _, _ -> layoutChange(IntSize.VisibilityThreshold) },
+        )
+    }
+
     /** 列表项补位（别的项增删、重排后滑到新位置）：弹簧，轻微回弹。 */
     fun itemPlacement(): FiniteAnimationSpec<IntOffset> = control(IntOffset.VisibilityThreshold)
 

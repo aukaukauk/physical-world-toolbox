@@ -18,7 +18,6 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
@@ -65,7 +64,6 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
@@ -81,6 +79,7 @@ import dev.toolbox.core.catalog.Category
 import dev.toolbox.core.nav.AppNavigator
 import dev.toolbox.ui.color
 import dev.toolbox.ui.components.ControlCard
+import dev.toolbox.ui.components.FollowedBy
 import dev.toolbox.ui.components.InfoSheet
 import dev.toolbox.ui.components.InfoSheetRow
 import dev.toolbox.ui.components.InstrumentPanel
@@ -379,30 +378,6 @@ private fun StrobeReadings(state: StrobeUiState, dutyPercent: Int, dutyDescripti
 
 /** 主读数区里各块之间的间距（同 [InstrumentPanel] 里给的 10 dp）。 */
 private val PanelGap = 10.dp
-
-/**
- * [above] 下面跟一块可有可无的内容（[value] 为 null 时没有）：出现、消失时连同间距 [gap] 一起展开、收起，
- * 外层列的固定间距不会跳。收起的过程中画的是最后一次的值。「减少动态效果」时直接出现、消失。
- */
-@Composable
-private fun <T : Any> FollowedBy(value: T?, gap: Dp, above: @Composable () -> Unit, below: @Composable (T) -> Unit) {
-    val motion = ToolboxTheme.motion
-    val last = remember { arrayOfNulls<Any>(1) }
-    if (value != null) last[0] = value
-    Column(Modifier.fillMaxWidth()) {
-        above()
-        AnimatedVisibility(visible = value != null, enter = motion.expandEnter(), exit = motion.collapseExit()) {
-            @Suppress("UNCHECKED_CAST")
-            val shown = last[0] as T?
-            if (shown != null) {
-                Column(Modifier.fillMaxWidth()) {
-                    Spacer(Modifier.height(gap))
-                    below(shown)
-                }
-            }
-        }
-    }
-}
 
 /** 右上角的小灯：闪光灯模式跟着每个开关边沿亮灭（只重画，不重组）；屏幕模式运行中常亮。 */
 @Composable

@@ -2,14 +2,7 @@ package dev.toolbox.feature.height
 
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.ContentTransform
 import androidx.compose.animation.EnterExitState
-import androidx.compose.animation.SizeTransform
-import androidx.compose.animation.core.VisibilityThreshold
-import androidx.compose.animation.core.snap
-import androidx.compose.animation.core.tween
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
@@ -39,7 +32,6 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.tooling.preview.Preview
-import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.toolbox.R
@@ -74,9 +66,6 @@ import dev.toolbox.ui.components.ToolActionRow
 import dev.toolbox.ui.components.ToolScaffold
 import dev.toolbox.ui.components.ViewfinderOverlay
 import dev.toolbox.ui.theme.ToolboxDimens
-import dev.toolbox.ui.theme.ToolboxDurations
-import dev.toolbox.ui.theme.ToolboxEasing
-import dev.toolbox.ui.theme.ToolboxMotion
 import dev.toolbox.ui.theme.ToolboxTheme
 import dev.toolbox.ui.theme.collectAsStateWhenSettled
 import kotlin.math.min
@@ -301,22 +290,6 @@ private fun <S> HeightSwap(target: S, key: (S) -> Any?, content: @Composable (S)
         Box(if (leaving) Modifier.clearAndSetSemantics { } else Modifier) { content(shown) }
     }
 }
-
-/**
- * 同一个位置换两块底色相同的内容（都是分类色的读数区）：新的盖在旧的上面淡入，旧的等新的完全不透明再拿掉，
- * 尺寸用 layoutChange 过渡、过渡中按当前尺寸裁切。[ToolboxMotion.contentSwap] 是先淡出再淡入，同色的大色块中间会闪一下页面底色。
- * 「减少动态效果」时和 contentSwap 一样瞬间换。私有规格，建议收进 Motion.kt。
- */
-private fun ToolboxMotion.swapOver(): ContentTransform =
-    if (reduced) {
-        contentSwap()
-    } else {
-        ContentTransform(
-            targetContentEnter = fadeIn(tween(ToolboxDurations.ContentFadeIn, easing = ToolboxEasing.EaseOut)),
-            initialContentExit = fadeOut(snap(ToolboxDurations.ContentFadeIn)),
-            sizeTransform = SizeTransform(clip = true) { _, _ -> layoutChange(IntSize.VisibilityThreshold) },
-        )
-    }
 
 /** 分类色主读数区：步骤、高度、角度和距离、误差放大系数、提示，最下面是示意图或取景框。 */
 @Composable

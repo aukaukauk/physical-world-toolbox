@@ -1,9 +1,7 @@
 package dev.toolbox.feature.compass
 
-import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -43,7 +41,6 @@ import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.tooling.preview.Preview
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -55,6 +52,7 @@ import dev.toolbox.core.catalog.ToolId
 import dev.toolbox.core.measure.AngleMath
 import dev.toolbox.core.measure.HeadingMath
 import dev.toolbox.core.nav.AppNavigator
+import dev.toolbox.ui.components.ExpandingBelow
 import dev.toolbox.ui.components.ReadingCardRow
 import dev.toolbox.core.permission.AppPermission
 import dev.toolbox.core.permission.PermissionAction
@@ -77,7 +75,6 @@ import dev.toolbox.ui.components.ToolActionRow
 import dev.toolbox.ui.components.ToolScaffold
 import dev.toolbox.ui.haptics.ArrivalDetector
 import dev.toolbox.ui.haptics.ArrivalHaptic
-import dev.toolbox.ui.theme.ToolboxDimens
 import dev.toolbox.ui.theme.ToolboxTheme
 import dev.toolbox.ui.theme.collectAsStateWhenSettled
 import dev.toolbox.ui.theme.rememberTrajectoryValue
@@ -400,18 +397,6 @@ private fun CompassStage(heading: Float?, dialHeading: () -> Float?) {
                 modifier = Modifier.padding(horizontal = 72.dp),
             )
         }
-    }
-}
-
-/**
- * 插在上一块下面的一块（提示条、临时说明）：出现时展开高度并淡入，把下面的内容平滑地顶开，消失时反过来。
- * 和上一块放在同一个 Column 里，块间距 [gap] 也一起展开（放在外层的 spacedBy 里会在第一帧就跳出一个间距）。
- */
-@Composable
-private fun ExpandingBelow(visible: Boolean, gap: Dp = ToolboxDimens.SectionGap, content: @Composable () -> Unit) {
-    val motion = ToolboxTheme.motion
-    AnimatedVisibility(visible = visible, enter = motion.expandEnter(), exit = motion.collapseExit()) {
-        Box(Modifier.padding(top = gap)) { content() }
     }
 }
 

@@ -1,19 +1,14 @@
 package dev.toolbox.feature.actimer
 
 import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import dev.toolbox.R
 import dev.toolbox.core.catalog.Category
@@ -120,30 +115,6 @@ internal fun SwappingPanelNote(note: PanelNoteText, label: String) {
         contentKey = { it.key },
         label = label,
     ) { PanelNote(it.title, it.detail) }
-}
-
-/**
- * [above] 下面跟一块可有可无的内容（[value] 为 null 时没有）：出现、消失时连同上面的间距 [gap] 一起展开、收起，
- * 外层列的固定间距不会在动画开始或结束时跳一下。收起的过程中画的是最后一次的值。「减少动态效果」时直接出现、消失。
- */
-@Composable
-internal fun <T : Any> FollowedBy(value: T?, gap: Dp, above: @Composable () -> Unit, below: @Composable (T) -> Unit) {
-    val motion = ToolboxTheme.motion
-    val last = remember { arrayOfNulls<Any>(1) }
-    if (value != null) last[0] = value
-    Column(Modifier.fillMaxWidth()) {
-        above()
-        AnimatedVisibility(visible = value != null, enter = motion.expandEnter(), exit = motion.collapseExit()) {
-            @Suppress("UNCHECKED_CAST")
-            val shown = last[0] as T?
-            if (shown != null) {
-                Column(Modifier.fillMaxWidth()) {
-                    Spacer(Modifier.height(gap))
-                    below(shown)
-                }
-            }
-        }
-    }
 }
 
 /** 「没有收到声音」那一段说明（数字静音）。 */
