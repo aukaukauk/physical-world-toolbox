@@ -1,0 +1,298 @@
+package dev.toolbox.core.record
+
+import dev.toolbox.core.catalog.ToolId
+import java.io.File
+import java.time.Instant
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+import java.util.Locale
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.withTimeout
+import org.junit.Assert.assertArrayEquals
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertTrue
+import org.junit.Assert.assertThrows
+import org.junit.Rule
+import org.junit.Test
+import org.junit.rules.TemporaryFolder
+
+class RecordStoreTest {
+    @get:Rule val temp = TemporaryFolder()
+    private val time = Instant.parse("2026-12-03T20:45:00Z").toEpochMilli()
+    private val column = RecordColumn("db", "声级", "dB")
+    private fun RecordStore.begin(title: String = "声级计") = start(ToolId.SOUND_LEVEL, null, title, listOf(column))
+    private fun sidecar(root: File, id: String) = File(root, "$id.properties")
+
+    @Test fun csvUsesBomRfcQuotingAndLocaleIndependentPrecision() = runBlocking {
+        // RFC 4180 第 2 节第 1、6、7 条：CRLF、带逗号/换行的引号字段、双写引号。
+        val rfcFields = listOf(RecordColumn("a", "aaa", null), RecordColumn("b", "b\"bb", null), RecordColumn("c", "ccc", null))
+        assertEquals("\uFEFF时间 (s),aaa,\"b\"\"bb\",ccc\r\n", csvHeader(rfcFields).toString(Charsets.UTF_8))
+        val previous = Locale.getDefault()
+        Locale.setDefault(Locale.GERMANY)
+        try {
+            val store = RecordStore(temp.newFolder()) { time }
+            val rec = store.start(null, "来源", "测试", listOf(
+                RecordColumn("x", "左,\"右\"\r\n轴", "米"), RecordColumn("y", "无单位", null),
+            ))
+            val sample = doubleArrayOf(12345.678987, Double.NaN)
+            rec.append(1_234_567_890L, sample)
+            sample[0] = 999.0
+            rec.append(500, doubleArrayOf(0.0000001234567899, -987654321.9))
+            rec.append(2_000_000_000, doubleArrayOf(Double.POSITIVE_INFINITY, -0.0))
+            val meta = rec.stop()
+            val expected = "\uFEFF时间 (s),\"左,\"\"右\"\"\r\n轴 (米)\",无单位\r\n" +
+                "1.234568,12345.679,\r\n0.000001,0.00000012345679,-987654322\r\n2.000000,,0\r\n"
+            assertArrayEquals(expected.toByteArray(), store.csvFile(meta.id).readBytes())
+            assertEquals(expected.toByteArray().size.toLong(), meta.fileBytes)
+            assertEquals(3L, meta.rowCount)
+        } finally {
+            Locale.setDefault(previous)
+        }
+    }
+
+    @Test fun metadataRoundTripsUnicodeNullsAndOrdering() = runBlocking {
+        val root = temp.newFolder()
+        var now = time
+        val store = RecordStore(root) { now }
+        val first = store.begin()
+        now++
+        val columns = mutableListOf(RecordColumn("n", "原始值", null))
+        val title = "源记录\n=原名\\中文"
+        val second = store.start(null, "s-源=键", title, columns)
+        columns.clear()
+        val third = store.begin()
+        val thirdMeta = third.stop()
+        val secondMeta = second.stop()
+        val firstMeta = first.stop()
+        val expected = listOf(thirdMeta, secondMeta, firstMeta)
+        assertEquals(expected, store.records.value)
+        assertEquals(expected, RecordStore(root).records.value)
+        assertEquals(listOf(RecordColumn("n", "原始值", null)), secondMeta.columns)
+        assertEquals(time + 1, firstMeta.endedAtEpochMillis)
+        assertEquals(RecordStopReason.USER, secondMeta.stopReason)
+    }
+
+    @Test fun independentWritersRenameDeleteAndRepeatedStops() = runBlocking {
+        val store = RecordStore(temp.newFolder()) { time }
+        val old = store.begin().stop()
+        val a = store.begin("甲")
+        val b = store.begin("乙")
+        val producers = listOf(a, b).map { rec ->
+            async(Dispatchers.Default) {
+                repeat(200) { rec.append(it * 1000L, doubleArrayOf(it.toDouble())) }
+            }
+        }
+        store.rename(a.meta.value.id, "改名")
+        store.delete(old.id)
+        store.recover()
+        producers.awaitAll()
+        val stopped = listOf(a, a, b).map { async(Dispatchers.Default) { it.stop() } }.awaitAll()
+        assertEquals(stopped[0], stopped[1])
+        assertEquals("改名", stopped[0].title)
+        assertEquals(200L, stopped[0].rowCount)
+        assertEquals(200L, stopped[2].rowCount)
+        assertEquals(2, store.records.value.size)
+        store.rename(stopped[2].id, "乙改名")
+        assertEquals("乙改名", store.records.value.first { it.id == stopped[2].id }.title)
+        assertFalse(store.records.value.any { it.id == old.id })
+        a.append(0, doubleArrayOf(-1.0))
+        assertEquals(200L, a.stop().rowCount)
+    }
+
+    @Test fun discardIsIdempotentAcrossThreadsAndOldHandlesCannotDeleteNewRows() = runBlocking {
+        val root = temp.newFolder()
+        val store = RecordStore(root) { time }
+        val rec = store.begin()
+        rec.append(42, doubleArrayOf(42.0))
+        val id = rec.meta.value.id
+        val csv = store.csvFile(id)
+        assertThrows(IllegalStateException::class.java) { store.delete(id) }
+        coroutineScope {
+            awaitAll(async(Dispatchers.IO) { rec.discard() }, async(Dispatchers.Default) { rec.discard() })
+        }
+        assertFalse(csv.exists())
+        assertFalse(sidecar(root, id).exists())
+        assertTrue(store.records.value.isEmpty())
+        val replacement = store.begin()
+        rec.discard()
+        assertNotEquals(id, replacement.meta.value.id)
+        assertEquals(replacement.stop(), store.records.value.single())
+    }
+
+    @Test fun recoveryCountsOnlyCompleteRowsAndPreservesMultilineHeader() = runBlocking {
+        val root = temp.newFolder()
+        val store = RecordStore(root) { time }
+        val rec = store.start(null, "sensor-x", "被中断", listOf(RecordColumn("x", "含\r\n换行", null)))
+        val id = rec.meta.value.id
+        val initialMeta = sidecar(root, id).readBytes()
+        rec.append(0, doubleArrayOf(1.0))
+        rec.append(1_000_000, doubleArrayOf(2.0))
+        rec.stop()
+        val file = store.csvFile(id)
+        val validLength = file.length()
+        file.appendText("0.003000,3\r")
+        sidecar(root, id).writeBytes(initialMeta)
+        val restarted = RecordStore(root)
+        val recovered = restarted.records.value.single()
+        assertEquals(2L, recovered.rowCount)
+        assertEquals(validLength, recovered.fileBytes)
+        assertEquals(validLength, file.length())
+        assertFalse(recovered.complete)
+        assertEquals(null, recovered.endedAtEpochMillis)
+        assertEquals(RecordStopReason.INTERRUPTED, recovered.stopReason)
+        restarted.recover()
+        assertEquals(recovered, RecordStore(root).records.value.single())
+    }
+
+    @Test fun recoveryRestoresTruncatedHeaderAndFinishesInterruptedDeletion() = runBlocking {
+        val root = temp.newFolder()
+        val store = RecordStore(root) { time }
+        val rec = store.begin()
+        val id = rec.meta.value.id
+        val initialMeta = sidecar(root, id).readBytes()
+        val csv = store.csvFile(id)
+        val header = csv.readBytes()
+        rec.stop()
+        csv.writeBytes(header.copyOf(2))
+        sidecar(root, id).writeBytes(initialMeta)
+        val recovered = RecordStore(root).records.value.single()
+        assertArrayEquals(header, csv.readBytes())
+        assertEquals(0L, recovered.rowCount)
+        assertTrue(sidecar(root, id).renameTo(File(root, "$id.deleting")))
+        assertTrue(RecordStore(root).records.value.isEmpty())
+        assertFalse(csv.exists())
+    }
+
+    @Test fun preservesShortDamagedCsvAndLoadsOtherRecords() = runBlocking {
+        val root = temp.newFolder()
+        val store = RecordStore(root) { time }
+        val damaged = store.begin()
+        val id = damaged.meta.value.id
+        val file = store.csvFile(id)
+        val initial = sidecar(root, id).readBytes()
+        damaged.stop()
+        val other = store.begin().stop()
+        // 尾部貌似完整的数值行，内容却不匹配表头前缀。也覆盖只匹配 BOM 的情况。
+        for (bad in listOf("12,34\r\n", "\uFEFF坏")) {
+            file.writeText(bad)
+            sidecar(root, id).writeBytes(initial)
+            val restarted = RecordStore(root)
+            restarted.recover()
+            assertEquals(listOf(other), restarted.records.value)
+            assertArrayEquals(bad.toByteArray(), file.readBytes())
+            assertArrayEquals(initial, sidecar(root, id).readBytes())
+        }
+    }
+
+    @Test fun immediateDeletionFromEitherCompletionFlowDoesNotResurrectRecord() = runBlocking {
+        val root = temp.newFolder()
+        val store = RecordStore(root) { time }
+        for (observeSession in listOf(false, true)) {
+            val rec = store.begin()
+            val id = rec.meta.value.id
+            val csv = store.csvFile(id)
+            // 在发布终态的线程上同步恢复，直接从终态观察者删除同一条记录。
+            val observer = async(Dispatchers.Unconfined) {
+                if (observeSession) rec.meta.first { it.complete }
+                else store.records.first { list -> list.any { it.id == id && it.complete } }
+                store.delete(id)
+                assertTrue(store.records.value.isEmpty())
+            }
+            assertEquals(id, rec.stop().id)
+            observer.await()
+            assertFalse(csv.exists())
+            assertFalse(sidecar(root, id).exists())
+            assertTrue(store.records.value.isEmpty())
+            assertTrue(RecordStore(root).records.value.isEmpty())
+        }
+    }
+
+    @Test fun idleWriterFlushesWithoutAnotherAppendOrStop() = runBlocking {
+        val store = RecordStore(temp.newFolder(), { time }, RecordingLimits(flushMillis = 40))
+        val rec = store.begin()
+        rec.append(0, doubleArrayOf(5.0))
+        val live = withTimeout(5000) { rec.meta.first { it.rowCount == 1L } }
+        assertFalse(live.complete)
+        assertEquals(live.fileBytes, store.csvFile(live.id).length())
+        assertEquals(live, store.records.value.single())
+        rec.stop()
+        Unit
+    }
+
+    @Test fun automaticallyClosesOnRowAndByteLimits() = runBlocking {
+        suspend fun capped(limits: RecordingLimits, expected: RecordStopReason, expectedRows: Long) {
+            val root = temp.newFolder()
+            val store = RecordStore(root, { time }, limits)
+            val rec = store.begin()
+            repeat(4) { rec.append(0, doubleArrayOf(1.0)) }
+            val final = withTimeout(5000) { rec.meta.first { it.complete } }
+            assertEquals(expected, final.stopReason)
+            assertEquals(expectedRows, final.rowCount)
+            assertEquals(final.fileBytes, store.csvFile(final.id).length())
+            assertTrue(final.fileBytes <= limits.bytes)
+            assertEquals(final, rec.stop())
+            assertEquals(final, RecordStore(root).records.value.single())
+        }
+        capped(RecordingLimits(rows = 2), RecordStopReason.ROW_LIMIT, 2)
+        // 每条 “0.000000,1\r\n” 占 12 字节。多出 1 字节时也不会写下半行。
+        val header = "\uFEFF时间 (s),声级 (dB)\r\n".toByteArray().size.toLong()
+        capped(RecordingLimits(bytes = header + 12), RecordStopReason.SIZE_LIMIT, 1)
+        capped(RecordingLimits(bytes = header + 13), RecordStopReason.SIZE_LIMIT, 1)
+    }
+
+    @Test fun overloadStopsExplicitlyAndDrainsEveryAcceptedSample() = runTest {
+        val store = RecordStore(
+            temp.newFolder(), { time }, RecordingLimits(queueRows = 2), StandardTestDispatcher(testScheduler),
+        )
+        val rec = store.begin()
+        // 写协程尚未获得调度，前两行入队，第三行触发容量保护。
+        repeat(4) { rec.append(it * 1000L, doubleArrayOf(it.toDouble())) }
+        val closed = rec.stop()
+        assertEquals(RecordStopReason.BUFFER_LIMIT, closed.stopReason)
+        assertEquals(2L, closed.rowCount)
+        assertTrue(store.csvFile(closed.id).readText().endsWith("0.000000,0\r\n0.000001,1\r\n"))
+    }
+
+    @Test fun recoversWhenCreationStopsAfterSidecarButBeforeCsv() = runBlocking {
+        val root = temp.newFolder()
+        val store = RecordStore(root) { time }
+        val rec = store.begin()
+        val id = rec.meta.value.id
+        val file = store.csvFile(id)
+        val initialMeta = sidecar(root, id).readBytes()
+        rec.stop()
+        assertTrue(file.delete())
+        sidecar(root, id).writeBytes(initialMeta)
+        val recovered = RecordStore(root).records.value.single()
+        assertEquals(RecordStopReason.INTERRUPTED, recovered.stopReason)
+        assertEquals(0L, recovered.rowCount)
+        assertEquals("\uFEFF时间 (s),声级 (dB)\r\n", file.readText())
+    }
+
+    @Test fun validatesKeysShapeAndSanitizesSuggestedNames() = runBlocking {
+        val store = RecordStore(temp.newFolder()) { time }
+        assertThrows(IllegalArgumentException::class.java) { RecordColumn("N,1", "错", null) }
+        assertThrows(IllegalArgumentException::class.java) { store.start(null, null, "", listOf(column, column)) }
+        assertThrows(IllegalArgumentException::class.java) { store.csvFile("../越界") }
+        val rec = store.begin(" ../声级:计*? ")
+        assertThrows(IllegalArgumentException::class.java) { rec.append(-1, doubleArrayOf(1.0)) }
+        assertThrows(IllegalArgumentException::class.java) { rec.append(0, doubleArrayOf()) }
+        val id = rec.stop().id
+        val suffix = DateTimeFormatter.ofPattern("yyyyMMdd_HHmm", Locale.ROOT)
+            .format(Instant.ofEpochMilli(time).atZone(ZoneId.systemDefault()))
+        assertEquals("声级_计_${suffix}.csv", store.suggestedFileName(id))
+        store.rename(id, "***")
+        assertEquals("录制_${suffix}.csv", store.suggestedFileName(id))
+        store.rename(id, "🔬".repeat(100))
+        assertTrue(store.suggestedFileName(id).toByteArray().size <= 255)
+    }
+}
