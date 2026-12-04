@@ -291,7 +291,7 @@ private fun HeaderCard(
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 if (!editing) {
                     Text(
-                        detail.title,
+                        remember(detail.title) { RecordDetails.keepWordsTogether(detail.title) },
                         style = typography.pageTitle.headingLineBreak(),
                         color = colors.ink,
                         modifier = Modifier.semantics { heading() },
@@ -319,15 +319,19 @@ private fun HeaderCard(
                 SmallPillButton(stringResource(R.string.records_rename), { editing = true }, containerColor = colors.track)
                 val tool = detail.tool
                 val source = (detail.origin as? RecordOrigin.Source)?.key
+                val openLabel = stringResource(
+                    if (RecordDetails.openLabelNeedsSpace(toolName)) R.string.records_open_tool_spaced else R.string.records_open_tool,
+                    toolName,
+                )
                 if (tool != null && detail.toolOpenable) {
                     SmallPillButton(
-                        stringResource(R.string.records_open_tool, toolName),
+                        openLabel,
                         { onOpenTool(tool) },
                         containerColor = colors.track,
                     )
                 } else if (source != null && detail.sourceOpenable) {
                     SmallPillButton(
-                        stringResource(R.string.records_open_tool, toolName),
+                        openLabel,
                         { onOpenSource(source) },
                         containerColor = colors.track,
                     )
@@ -444,11 +448,19 @@ private fun AttachmentCard(
                 .semantics(mergeDescendants = true) { },
             horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            Text(attachment.name, style = ToolboxTheme.typography.bodyStrong, color = colors.ink, modifier = Modifier.weight(1f))
+            Text(
+                attachment.name,
+                style = ToolboxTheme.typography.bodyStrong,
+                color = colors.ink,
+                modifier = Modifier
+                    .weight(1f)
+                    .alignByBaseline(),
+            )
             Text(
                 stringResource(R.string.records_attachment_meta, attachment.extension, attachment.sizeText),
                 style = ToolboxTheme.typography.label,
                 color = colors.inkSecondary,
+                modifier = Modifier.alignByBaseline(),
             )
         }
         Text(
@@ -504,19 +516,22 @@ private fun PreviewCard(detail: RecordDetail, preview: PreviewState) {
     val empty = remember { TimeSeriesBuffer(2) }
     val buffer = remember(ready, column, range) { ready?.takeIf { range != null }?.let { previewBuffer(it, column) } }
     val unit = columns.getOrNull(column)?.unit?.takeIf { it.isNotBlank() }
+    // 整段是一条平线时纵轴是围着它的固定范围（flatRange），图例不写「纵轴 1.00 到 1.00」，写「一直是 1.00」
+    val flat = range?.let { RecordDetails.flatRange(it) }
+    val flatValue = range?.let { RecordDetails.flatValue(it) }?.let { RecordDetails.axisNumber(it) }
     ChartCard(
         title = stringResource(R.string.records_chart_title),
         legend = if (range != null && ready.lastTimeSeconds != null) {
             {
                 val lo = RecordDetails.axisNumber(range.first)
                 val hi = RecordDetails.axisNumber(range.second)
+                val span = RecordFormat.duration((ready.lastTimeSeconds * 1000).toLong())
                 ChartLegend(
-                    stringResource(
-                        R.string.records_chart_legend,
-                        lo,
-                        unit?.let { "$hi $it" } ?: hi,
-                        RecordFormat.duration((ready.lastTimeSeconds * 1000).toLong()),
-                    ),
+                    if (flatValue != null) {
+                        stringResource(R.string.records_chart_legend_flat, unit?.let { "$flatValue $it" } ?: flatValue, span)
+                    } else {
+                        stringResource(R.string.records_chart_legend, lo, unit?.let { "$hi $it" } ?: hi, span)
+                    },
                 )
             }
         } else {
@@ -551,17 +566,19 @@ private fun PreviewCard(detail: RecordDetail, preview: PreviewState) {
             is PreviewState.Ready -> stringResource(R.string.records_chart_empty)
         }
         val name = columns.getOrNull(column)?.let { columnTitle(it) }.orEmpty()
-        val description = if (range != null) {
-            stringResource(R.string.records_chart_description, name, RecordDetails.axisNumber(range.first), RecordDetails.axisNumber(range.second))
-        } else {
-            status
+        val description = when {
+            flatValue != null -> stringResource(R.string.records_chart_description_flat, name, flatValue)
+            range != null -> stringResource(
+                R.string.records_chart_description, name, RecordDetails.axisNumber(range.first), RecordDetails.axisNumber(range.second),
+            )
+            else -> status
         }
         TimeSeriesChart(
             data = buffer ?: empty,
             lines = listOf(ChartLines.primary),
             contentDescription = description,
             windowMillis = buffer?.latestTime?.coerceAtLeast(1) ?: 1,
-            range = range?.let { RecordDetails.flatRange(it) }?.let { ChartRange.Fixed(it.first, it.second) } ?: ChartRange.Auto(),
+            range = flat?.let { ChartRange.Fixed(it.first, it.second) } ?: ChartRange.Auto(),
             yLabels = { RecordDetails.axisNumber(it.toDouble()) },
             emptyText = status,
             height = 140.dp,
@@ -591,8 +608,22 @@ private fun ColumnLine(name: String, detail: String) {
             .semantics(mergeDescendants = true) { },
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        Text(name, style = ToolboxTheme.typography.bodyStrong, color = ToolboxTheme.colors.ink, modifier = Modifier.weight(1f))
-        Text(detail, style = ToolboxTheme.typography.label, color = ToolboxTheme.colors.inkSecondary)
+        // 名称和单位字号不同：按第一行的基线对齐（顶对齐时小字的单位比名称高出一截）
+        // 列名是名称：折行时各行长度平均，不让最后一两个字（「力）」）单独落到下一行
+        Text(
+            name,
+            style = ToolboxTheme.typography.bodyStrong.headingLineBreak(),
+            color = ToolboxTheme.colors.ink,
+            modifier = Modifier
+                .weight(1f)
+                .alignByBaseline(),
+        )
+        Text(
+            detail,
+            style = ToolboxTheme.typography.label,
+            color = ToolboxTheme.colors.inkSecondary,
+            modifier = Modifier.alignByBaseline(),
+        )
     }
 }
 

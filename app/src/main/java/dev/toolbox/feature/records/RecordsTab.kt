@@ -14,6 +14,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -118,7 +119,7 @@ internal fun RecordListRow(item: RecordListItem, onClick: () -> Unit, modifier: 
     ) {
         ToolSwatch(item.category, 44.dp, originIcon(item.origin, item.category))
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-            Text(item.title, style = typography.secondaryButton.headingLineBreak(), color = colors.ink)
+            Text(remember(item.title) { RecordDetails.keepWordsTogether(item.title) }, style = typography.secondaryButton.headingLineBreak(), color = colors.ink)
             Text(subtitle, style = typography.label, color = colors.inkSecondary)
             OriginAndStatus(item.origin, item.status, Modifier.padding(top = 2.dp), item.attachmentKind)
         }

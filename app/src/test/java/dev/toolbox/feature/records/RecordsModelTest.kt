@@ -129,6 +129,38 @@ class RecordsModelTest {
         assertNull(RecordDetails.flatRange(0.0 to 0.01))
     }
 
+    @Test fun openLabelsSpaceLatinNames() {
+        assertTrue(RecordDetails.openLabelNeedsSpace("G 值仪表"))
+        assertTrue(RecordDetails.openLabelNeedsSpace("Wi-Fi"))
+        assertTrue(RecordDetails.openLabelNeedsSpace("GNSS 原始观测量"))
+        assertTrue(RecordDetails.openLabelNeedsSpace("qti.sensor.amd_lite"))
+        assertFalse(RecordDetails.openLabelNeedsSpace("声级计"))
+        assertFalse(RecordDetails.openLabelNeedsSpace(""))
+    }
+
+    @Test fun titlesOnlyBreakAtSpaces() {
+        val j = RecordDetails.WORD_JOINER
+        assertEquals("海${j}拔${j}与${j}气${j}压${j}趋${j}势 1${j}2${j}月${j}3${j}日 1${j}4${j}:${j}2${j}0",
+            RecordDetails.keepWordsTogether("海拔与气压趋势 12月3日 14:20"))
+        assertEquals("", RecordDetails.keepWordsTogether(""))
+        assertEquals("a  b", RecordDetails.keepWordsTogether("a  b"))
+        // 表情（代理对）不会被拆开
+        assertEquals("🔬${j}x", RecordDetails.keepWordsTogether("🔬x"))
+        // 太长的段不连
+        val long = "这是一个用户自己起的很长很长的标题"
+        assertEquals(long, RecordDetails.keepWordsTogether(long))
+        // 去掉连接符就是原来的标题
+        val t = "GNSS 原始观测量 12月4日 02:04"
+        assertEquals(t, RecordDetails.keepWordsTogether(t).replace(j.toString(), ""))
+    }
+
+    @Test fun flatLinesAreDescribedByTheirValueNotAnEmptyRange() {
+        assertEquals(1.0, RecordDetails.flatValue(1.0 to 1.0)!!, 0.0)
+        assertEquals(0.0, RecordDetails.flatValue(0.0 to 0.0)!!, 0.0)
+        assertEquals("1013", RecordDetails.axisNumber(RecordDetails.flatValue(1013.25 to 1013.25001)!!))
+        assertNull(RecordDetails.flatValue(28.0 to 30.1))
+    }
+
     @Test fun optionLabelsDropTheExplanationInBrackets() {
         fun labels(vararg names: String) = RecordDetails.optionLabels(names.map { RecordColumn("k", it, null) })
         assertEquals(
