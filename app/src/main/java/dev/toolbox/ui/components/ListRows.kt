@@ -117,7 +117,9 @@ fun DataSourceRow(
                 gap = gap,
                 nameNeed = DataSourceRowLayout.nameNeed(nameSlot.single().maxIntrinsicWidth(Constraints.Infinity), nameEm),
             )
-            if (fits) m.measure(loose) else null
+            // 放不下也照样测量，只是不摆放：卡片展开动画会先做一遍 lookahead 测量，两遍对「放不放得下」
+            // 的判断可能不一样；只在一遍里测量，另一遍摆放时就会崩（LookaheadDelegate has not been measured）。
+            m.measure(loose).takeIf { fits }
         }
         val used = leading.width + valueMeasured.width + 2 * gap + (spark?.let { it.width + gap } ?: 0)
         val nameMax = if (constraints.hasBoundedWidth) (constraints.maxWidth - used).coerceAtLeast(0) else Constraints.Infinity
