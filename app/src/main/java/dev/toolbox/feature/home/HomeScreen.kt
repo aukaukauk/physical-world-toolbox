@@ -92,12 +92,13 @@ import dev.toolbox.ui.components.Sparkline
 import dev.toolbox.ui.components.Tag
 import dev.toolbox.ui.components.TimeSeriesBuffer
 import dev.toolbox.ui.components.ToolboxIcons
+import dev.toolbox.ui.components.leavingHidden
+import dev.toolbox.ui.components.motionItem
 import dev.toolbox.ui.components.pressable
 import dev.toolbox.ui.components.scrollEdgeFade
 import dev.toolbox.ui.icon
 import dev.toolbox.ui.theme.ToolboxDimens
 import dev.toolbox.ui.theme.ToolboxTheme
-import dev.toolbox.ui.theme.motionItem
 import dev.toolbox.ui.theme.sharedCard
 import kotlinx.coroutines.delay
 
@@ -328,7 +329,7 @@ private fun LazyListScope.toolsTab(
         item(key = "live") {
             Column(
                 modifier = Modifier
-                    .then(motionItem())
+                    .motionItem(this, ToolboxTheme.motion)
                     .then(tabMotion)
                     .padding(top = ToolboxDimens.HomeSectionGap),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
@@ -343,7 +344,7 @@ private fun LazyListScope.toolsTab(
             state.categories,
             onCategory,
             Modifier
-                .then(motionItem())
+                .motionItem(this, ToolboxTheme.motion)
                 .then(tabMotion)
                 .padding(top = ToolboxDimens.HomeSectionGap),
         )
@@ -438,14 +439,14 @@ private fun LazyListScope.sourcesTab(
         SectionLabel(
             stringResource(R.string.home_sources_label),
             Modifier
-                .then(motionItem())
+                .motionItem(this, ToolboxTheme.motion)
                 .then(tabMotion)
                 .padding(top = ToolboxDimens.HomeSectionGap, bottom = RowGap),
         )
     }
     items(state.sourceRows, key = { "source-" + it.source.name }) { row ->
         val modifier = Modifier
-            .then(motionItem())
+            .motionItem(this, ToolboxTheme.motion)
             .then(tabMotion)
             .padding(bottom = RowGap)
         val count = row.count
@@ -491,7 +492,7 @@ private fun LazyListScope.sourcesTab(
             SensorsHeader(
                 sensors,
                 Modifier
-                    .then(motionItem())
+                    .motionItem(this, ToolboxTheme.motion)
                     .then(tabMotion)
                     .padding(top = ToolboxDimens.HomeSectionGap - RowGap, bottom = RowGap),
             )
@@ -501,7 +502,7 @@ private fun LazyListScope.sourcesTab(
                 entry,
                 onClick = { onSource(entry.key) },
                 modifier = Modifier
-                    .then(motionItem())
+                    .motionItem(this, ToolboxTheme.motion)
                     .then(tabMotion)
                     .padding(bottom = RowGap),
             )

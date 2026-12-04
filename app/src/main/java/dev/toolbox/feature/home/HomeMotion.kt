@@ -1,11 +1,5 @@
 package dev.toolbox.feature.home
 
-import androidx.compose.animation.AnimatedVisibilityScope
-import androidx.compose.animation.EnterExitState
-import androidx.compose.runtime.Composable
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.semantics.clearAndSetSemantics
-
 /** 首页切换页签时的几条判断（纯函数，有单元测试）。 */
 internal object HomeTabMotion {
     /**
@@ -23,11 +17,3 @@ internal object HomeTabMotion {
     fun initialSegment(from: HomeTab, shown: HomeTab): Int =
         HomeTab.segments.indexOf(from).takeIf { it >= 0 } ?: HomeTab.segments.indexOf(shown).coerceAtLeast(0)
 }
-
-/**
- * 过渡中正在离开的那一份内容：读屏不再念它（新旧两份同时在场时只念新的）。
- * 只在进出状态变的时候重组一次。
- */
-@Composable
-internal fun Modifier.leavingHidden(scope: AnimatedVisibilityScope): Modifier =
-    if (scope.transition.targetState == EnterExitState.PostExit) clearAndSetSemantics { } else this

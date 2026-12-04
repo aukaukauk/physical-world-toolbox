@@ -7,11 +7,13 @@ import androidx.compose.animation.animateBounds
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.VisibilityThreshold
 import androidx.compose.animation.core.snap
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.lazy.LazyItemScope
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -22,15 +24,67 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.LookaheadScope
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.unit.Dp
+import dev.toolbox.ui.theme.ToolboxDurations
+import dev.toolbox.ui.theme.ToolboxEasing
 import dev.toolbox.ui.theme.ToolboxMotion
 import dev.toolbox.ui.theme.ToolboxTheme
 import dev.toolbox.ui.theme.rememberPageLeaving
 import dev.toolbox.ui.theme.rememberPageSettled
 
 /*
- * 不是 Lazy 的列表（整页是 ToolScaffold 的滚动列）里一行的增删、补位动效。
- * 蓝牙扫描、GATT、Wi-Fi、蜂窝、USB、传感器清单几页共用；规格都来自 ToolboxMotion，「减少动态效果」时什么也不做。
+ * 列表里一项的增删、补位动效。规格都来自 ToolboxMotion，「减少动态效果」时什么也不做。
+ * - LazyColumn 的项：motionItem、motionSwapItem（首页、搜索、记录）。
+ * - 不是 Lazy 的列表（整页是 ToolScaffold 的滚动列）里的行：MotionRow（蓝牙扫描、GATT、Wi-Fi、蜂窝、USB、传感器清单）。
+ * - AnimatedContent / AnimatedVisibility 里正在离开的那一份内容：leavingHidden、SwapPane、rememberLastNonNull。
  */
+
+/**
+ * LazyColumn 里一项的增删和补位：出现、消失时淡入淡出（[ToolboxMotion.itemFade]），别的项增删后用弹簧滑到新位置
+ * （[ToolboxMotion.itemPlacement]）。放在项最外层 modifier 的最前面，项要有稳定的 key。
+ * [scope] 传 `item { }` / `items { }` 里的 `this`，[motion] 传 `ToolboxTheme.motion`。
+ *
+ * 内容每秒都在重排的列表（按信号强度排序的扫描结果）不要用：整屏会一直在动。先让顺序稳定下来。
+ */
+fun Modifier.motionItem(scope: LazyItemScope, motion: ToolboxMotion): Modifier {
+    if (motion.reduced) return this
+    return with(scope) {
+        this@motionItem.animateItem(
+            fadeInSpec = motion.itemFade(),
+            placementSpec = motion.itemPlacement(),
+            fadeOutSpec = motion.itemFade(),
+        )
+    }
+}
+
+/**
+ * 同 [motionItem]，但淡入淡出错开，和 [ToolboxMotion.contentSwap] 一个节奏：去掉的先用 90 ms 淡出，
+ * 新出现的等它淡完再用 180 ms 淡入。
+ *
+ * 用在「一块换成另一块」的列表上：空状态换成第一条记录、加载中换成列表、打字时搜索结果连着变。
+ * 这时旧的和新的在同一个位置，同时淡入淡出会叠在一起；错开以后旧的先走、新的后到。
+ * 新的一项出现在最上面时，下面的先让开，它再淡进来。
+ */
+fun Modifier.motionSwapItem(scope: LazyItemScope, motion: ToolboxMotion): Modifier {
+    if (motion.reduced) return this
+    return with(scope) {
+        this@motionSwapItem.animateItem(
+            fadeInSpec = tween(
+                ToolboxDurations.ContentFadeIn,
+                delayMillis = ToolboxDurations.ContentFadeOut,
+                easing = ToolboxEasing.EaseOut,
+            ),
+            placementSpec = motion.itemPlacement(),
+            fadeOutSpec = tween(ToolboxDurations.ContentFadeOut, easing = ToolboxEasing.Ease),
+        )
+    }
+}
+
+/**
+ * 过渡中正在离开的那一份内容：读屏不再念它（新旧两份同时在场时只念新的）。
+ * [scope] 传 `AnimatedContent` / `AnimatedVisibility` 内容里的 `this`。只在进出状态变的时候重组一次。
+ */
+fun Modifier.leavingHidden(scope: AnimatedVisibilityScope): Modifier =
+    if (scope.transition.targetState == EnterExitState.PostExit) clearAndSetSemantics { } else this
 
 /**
  * 这一刻能不能做行的补位动画：页面展开完、没在离开、没有「减少动态效果」。
@@ -101,11 +155,10 @@ private class LastValue<T : Any> {
  */
 @Composable
 fun AnimatedVisibilityScope.SwapPane(spacing: Dp, content: @Composable ColumnScope.() -> Unit) {
-    val exiting = transition.targetState == EnterExitState.PostExit
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .then(if (exiting) Modifier.clearAndSetSemantics {} else Modifier),
+            .leavingHidden(this),
         verticalArrangement = Arrangement.spacedBy(spacing),
         content = content,
     )

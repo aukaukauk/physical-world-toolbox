@@ -26,7 +26,6 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
-import androidx.compose.foundation.lazy.LazyItemScope
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.Immutable
@@ -293,24 +292,6 @@ class ToolboxMotion(
 
     private fun <T> spring(dampingRatio: Float, stiffness: Float, visibilityThreshold: T? = null): FiniteAnimationSpec<T> =
         if (reduced) snap() else androidx.compose.animation.core.spring(dampingRatio, stiffness, visibilityThreshold)
-}
-
-/**
- * LazyColumn 里一项的增删和补位动画：出现、消失时淡入淡出，别的项增删后用弹簧滑到新位置。
- * 加在项最外层的 modifier 上（`Modifier.then(motionItem())` 或直接作为起点），项要有稳定的 key。
- * 「减少动态效果」打开时什么也不做。
- *
- * 内容每秒都在重排的列表（按信号强度排序的扫描结果）不要用：整屏会一直在动。先让顺序稳定下来。
- */
-@Composable
-fun LazyItemScope.motionItem(): Modifier {
-    val motion = ToolboxTheme.motion
-    if (motion.reduced) return Modifier
-    return Modifier.animateItem(
-        fadeInSpec = motion.itemFade(),
-        placementSpec = motion.itemPlacement(),
-        fadeOutSpec = motion.itemFade(),
-    )
 }
 
 /**
