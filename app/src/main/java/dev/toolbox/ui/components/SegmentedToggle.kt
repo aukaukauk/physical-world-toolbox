@@ -44,6 +44,7 @@ fun SegmentedToggle(
         disabledIndices = disabledIndices,
         textStyle = ToolboxTheme.typography.segment,
         role = Role.Tab,
+        hapticOrigin = "SegmentedToggle",
     )
 }
 

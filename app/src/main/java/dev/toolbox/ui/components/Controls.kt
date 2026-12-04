@@ -66,6 +66,9 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
 import dev.toolbox.R
+import dev.toolbox.ui.haptics.HapticKind
+import dev.toolbox.ui.haptics.rememberChangeHaptic
+import dev.toolbox.ui.haptics.rememberSelectionHaptic
 import dev.toolbox.ui.theme.ToolboxTheme
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
@@ -135,12 +138,17 @@ fun StepperRow(
     decrementContentDescription: String = stringResource(R.string.ui_decrease),
     incrementContentDescription: String = stringResource(R.string.ui_increase),
 ) {
+    // 每走一格（显示的值真的变了）一下；到头了值不变就不振。长按连发时由触感入口限到最密 50 ms 一下
+    val stepHaptic = rememberChangeHaptic(value, HapticKind.STEP, "StepperRow")
     Row(
         modifier = modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.spacedBy(12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        StepButton(ToolboxIcons.Minus, decrementContentDescription, canDecrement, onDecrement)
+        StepButton(ToolboxIcons.Minus, decrementContentDescription, canDecrement) {
+            stepHaptic.noteAction()
+            onDecrement()
+        }
         Column(
             modifier = Modifier
                 .weight(1f)
@@ -151,7 +159,10 @@ fun StepperRow(
             NumericText(value, style = valueStyle, color = valueColor, textAlign = TextAlign.Center)
             Text(caption, style = ToolboxTheme.typography.sectionLabel, color = captionColor, textAlign = TextAlign.Center)
         }
-        StepButton(ToolboxIcons.Plus, incrementContentDescription, canIncrement, onIncrement)
+        StepButton(ToolboxIcons.Plus, incrementContentDescription, canIncrement) {
+            stepHaptic.noteAction()
+            onIncrement()
+        }
     }
 }
 
@@ -235,6 +246,7 @@ fun OptionGroup(
         disabledIndices = disabledIndices,
         textStyle = ToolboxTheme.typography.segment.copy(fontSize = ToolboxTheme.typography.bodyStrong.fontSize),
         role = Role.RadioButton,
+        hapticOrigin = "OptionGroup",
     )
 }
 
@@ -257,6 +269,7 @@ fun ScrollingOptionGroup(
     val motion = ToolboxTheme.motion
     val textStyle = ToolboxTheme.typography.segment.copy(fontSize = ToolboxTheme.typography.bodyStrong.fontSize)
     val scroll = rememberScrollState()
+    val selectionHaptic = rememberSelectionHaptic(selectedIndex, "ScrollingOptionGroup")
     // 各格在这一排里的起点和终点（像素），排版时写、滚动时读
     val edges = remember { CellEdges() }
     LaunchedEffect(selectedIndex) {
@@ -295,7 +308,10 @@ fun ScrollingOptionGroup(
                             role = Role.RadioButton,
                             interactionSource = interaction,
                             indication = null,
-                            onClick = { onSelect(index) },
+                            onClick = {
+                                selectionHaptic.noteTap(index, selectedIndex)
+                                onSelect(index)
+                            },
                         )
                         .semantics { contentDescription = description }
                         // 底槽内边距 4 dp，相邻两格之间也是 4 dp（各让 2 dp）
@@ -389,6 +405,7 @@ fun SwatchPicker(
     val ink = ToolboxTheme.colors.ink
     val track = ToolboxTheme.colors.track
     val motion = ToolboxTheme.motion
+    val selectionHaptic = rememberSelectionHaptic(selectedIndex, "SwatchPicker")
     // 每格左右各带 4 dp（半个间距）的透明触控边；整组向两边各伸出 4 dp，色块的外沿和卡片内容对齐
     Column(
         modifier = modifier
@@ -413,7 +430,10 @@ fun SwatchPicker(
                                 role = Role.RadioButton,
                                 interactionSource = interaction,
                                 indication = null,
-                                onClick = { onSelect(i) },
+                                onClick = {
+                                    selectionHaptic.noteTap(i, selectedIndex)
+                                    onSelect(i)
+                                },
                             )
                             .semantics { contentDescription = contentDescriptions.getOrElse(i) { "" } }
                             .padding(4.dp)
@@ -460,9 +480,12 @@ internal fun SegmentRow(
     disabledIndices: Set<Int>,
     textStyle: TextStyle,
     role: Role,
+    hapticOrigin: String,
 ) {
     val colors = ToolboxTheme.colors
     val motion = ToolboxTheme.motion
+    // 选中项真的变了才振（点已选中的、页面没接受的都不振）
+    val selectionHaptic = rememberSelectionHaptic(selectedIndex, hapticOrigin)
     Row(
         modifier = modifier
             .fillMaxWidth()
@@ -500,7 +523,10 @@ internal fun SegmentRow(
                         role = role,
                         interactionSource = interaction,
                         indication = null,
-                        onClick = { onSelect(index) },
+                        onClick = {
+                            selectionHaptic.noteTap(index, selectedIndex)
+                            onSelect(index)
+                        },
                     )
                     // 底槽内边距 4 dp，相邻两格之间也是 4 dp（各让 2 dp）
                     .padding(
