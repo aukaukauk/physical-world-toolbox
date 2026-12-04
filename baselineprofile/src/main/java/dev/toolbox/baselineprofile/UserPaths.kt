@@ -87,9 +87,7 @@ internal fun MacrobenchmarkScope.switchTabs() {
 /** 路径 4：点分类色块进分类页（卡片展开成页面），再返回（收回卡片）。 */
 internal fun MacrobenchmarkScope.openCategories() {
     for (category in listOf(CATEGORY_SOUND, CATEGORY_MOTION)) {
-        waitText(category).click()
-        waitDesc(DESC_BACK_HOME)
-        settle(SETTLE_MS)
+        openCategory(category)
         backTo { device.hasObject(By.desc(DESC_SEARCH)) }
         settle(SETTLE_MS)
     }
@@ -98,21 +96,21 @@ internal fun MacrobenchmarkScope.openCategories() {
 /** 路径 5：从首页打开几个工具再返回。水平仪（传感器）、声级计（麦克风）、振动频谱（曲线）；工具页里开关说明卡、切一次分段选项。 */
 internal fun MacrobenchmarkScope.openTools() {
     // 水平仪：首页的常用读数卡
-    waitText(TILE_LEVEL).click()
+    clickUntil(By.text(TILE_LEVEL), By.desc(DESC_SHOW_INFO))
     openAndCloseInfo()
     backTo { device.hasObject(By.desc(DESC_SEARCH)) }
     settle(SETTLE_MS)
 
     // 声级计：声音分类里
-    waitText(CATEGORY_SOUND).click()
-    waitText(TOOL_SOUND_LEVEL).click()
+    openCategory(CATEGORY_SOUND)
+    clickUntil(By.text(TOOL_SOUND_LEVEL), By.desc(DESC_SHOW_INFO))
     openAndCloseInfo()
     backTo { device.hasObject(By.desc(DESC_SEARCH)) }
     settle(SETTLE_MS)
 
     // 振动频谱：运动与振动分类里，带曲线和采样率的分段选项
-    waitText(CATEGORY_MOTION).click()
-    waitText(TOOL_VIBRATION).click()
+    openCategory(CATEGORY_MOTION)
+    clickUntil(By.text(TOOL_VIBRATION), By.desc(DESC_SHOW_INFO))
     openAndCloseInfo()
     device.wait(Until.findObject(By.textStartsWith(VIBRATION_RATE_HIGH_PREFIX)), FIND_TIMEOUT_MS)?.let {
         it.click()
@@ -132,8 +130,7 @@ internal fun MacrobenchmarkScope.search() {
     settle(SHORT_SETTLE_MS)
     field.text = SEARCH_QUERY
     // 结果列表里的声级计（输入框里是拼音，不会和它重名）
-    waitText(TOOL_SOUND_LEVEL).click()
-    waitDesc(DESC_SHOW_INFO)
+    clickUntil(By.text(TOOL_SOUND_LEVEL), By.desc(DESC_SHOW_INFO))
     settle(SETTLE_MS)
     backTo { device.hasObject(By.desc(DESC_SEARCH)) }
     settle(SETTLE_MS)
@@ -142,8 +139,9 @@ internal fun MacrobenchmarkScope.search() {
 /** 路径 7：数据源页签 → 加速度计详情页 → 返回。 */
 internal fun MacrobenchmarkScope.openDataSource() {
     bottomTab(TAB_SOURCES).click()
-    waitText(SOURCE_ACCELEROMETER).click()
-    waitDesc(DESC_BACK)
+    waitText(SOURCE_ACCELEROMETER)
+    settle(SHORT_SETTLE_MS)
+    clickUntil(By.text(SOURCE_ACCELEROMETER), By.desc(DESC_BACK))
     settle(SETTLE_MS)
     backTo { device.hasObject(By.desc(DESC_SEARCH)) }
     settle(SETTLE_MS)
@@ -173,13 +171,32 @@ internal fun MacrobenchmarkScope.openRecord() {
 
 // ── 小工具 ──
 
+/**
+ * 点 [target]，等 [expected] 出现。页面转场期间的点击会被应用挡掉（防止连点），所以等不到时再点一次。
+ */
+private fun MacrobenchmarkScope.clickUntil(target: BySelector, expected: BySelector) {
+    repeat(2) {
+        val obj = device.wait(Until.findObject(target), FIND_TIMEOUT_MS) ?: error("$FIND_TIMEOUT_MS ms 内没找到 $target")
+        obj.click()
+        if (device.wait(Until.hasObject(expected), FIND_TIMEOUT_MS / 2)) return
+    }
+    error("点了两次 $target 都没等到 $expected")
+}
+
+/** 首页点分类色块进分类页，等展开的转场走完。 */
+private fun MacrobenchmarkScope.openCategory(title: String) {
+    clickUntil(By.text(title), By.desc(DESC_BACK_HOME))
+    settle(SETTLE_MS)
+}
+
+/** 工具页：等打开的转场走完，点「查看说明卡」，等说明卡展开，再点「关闭说明卡」收起。 */
 private fun MacrobenchmarkScope.openAndCloseInfo() {
     waitDesc(DESC_SHOW_INFO)
     settle(SETTLE_MS)
-    device.findObject(By.desc(DESC_SHOW_INFO))?.click()
-    val close = device.wait(Until.findObject(By.desc(DESC_CLOSE_INFO)), FIND_TIMEOUT_MS)
+    clickUntil(By.desc(DESC_SHOW_INFO), By.desc(DESC_CLOSE_INFO))
     settle(SETTLE_MS)
-    if (close != null) device.findObject(By.desc(DESC_CLOSE_INFO))?.click() else device.pressBack()
+    waitDesc(DESC_CLOSE_INFO).click()
+    if (!device.wait(Until.gone(By.desc(DESC_CLOSE_INFO)), FIND_TIMEOUT_MS)) error("说明卡没有收起")
     settle(SHORT_SETTLE_MS)
 }
 
