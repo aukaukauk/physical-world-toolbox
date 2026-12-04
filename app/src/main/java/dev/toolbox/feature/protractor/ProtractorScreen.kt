@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -69,6 +70,8 @@ import dev.toolbox.ui.components.SecondaryActionButton
 import dev.toolbox.ui.components.StatusChip
 import dev.toolbox.ui.components.ToolActionRow
 import dev.toolbox.ui.components.ToolScaffold
+import dev.toolbox.ui.haptics.ArrivalDetector
+import dev.toolbox.ui.haptics.ArrivalHaptic
 import dev.toolbox.ui.theme.ToolboxDimens
 import dev.toolbox.ui.theme.ToolboxTheme
 import kotlin.math.cos
@@ -140,6 +143,21 @@ fun ProtractorScreen(
     val colors = ToolboxTheme.colors
     val cameraMode = state.mode == ProtractorMode.CAMERA
     val canLock = !cameraMode || state.locked || (permission.isReady && camera is CameraStatus.Open)
+    // 拖到整 90°（0°、90°、180°、270°）时轻轻一下，像刻度上的卡位；拖开 1° 以上才重新上膛
+    val rightAngle = remember {
+        ArrivalDetector(
+            minIntervalNanos = ArrivalDetector.DRAG_MIN_INTERVAL_NANOS,
+            holdoffNanos = 0L,
+            crossWindow = ProtractorMath.RIGHT_ANGLE_CROSS_WINDOW_DEGREES,
+        )
+    }
+    ArrivalHaptic(
+        detector = rightAngle,
+        offset = ProtractorMath.rightAngleOffset(state.angle),
+        enter = ProtractorMath.RIGHT_ANGLE_ENTER_DEGREES,
+        exit = ProtractorMath.RIGHT_ANGLE_EXIT_DEGREES,
+        origin = "protractor.right_angle",
+    )
     ToolScaffold(
         title = stringResource(R.string.tool_protractor),
         onBack = onBack,

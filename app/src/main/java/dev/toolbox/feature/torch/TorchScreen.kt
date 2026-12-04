@@ -63,6 +63,7 @@ import dev.toolbox.ui.components.StatusChip
 import dev.toolbox.ui.components.StepperRow
 import dev.toolbox.ui.components.ToolActionRow
 import dev.toolbox.ui.components.ToolScaffold
+import dev.toolbox.ui.haptics.ToggleHaptic
 import dev.toolbox.ui.theme.ToolboxDimens
 import dev.toolbox.ui.theme.ToolboxTheme
 
@@ -108,6 +109,8 @@ fun TorchScreen(
     modifier: Modifier = Modifier,
 ) {
     var showInfo by rememberSaveable { mutableStateOf(false) }
+    // 开灯 / 关灯（摩尔斯：开始发送 / 停下）各一下，按状态出：闪光灯被占用没开成时不振
+    ToggleHaptic(on = state.active, origin = "torch")
     val category = Category.LIGHT_COLOR.color
     val colors = ToolboxTheme.colors
     val typography = ToolboxTheme.typography

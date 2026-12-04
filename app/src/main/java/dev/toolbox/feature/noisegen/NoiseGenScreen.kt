@@ -57,6 +57,7 @@ import dev.toolbox.ui.components.StepperRow
 import dev.toolbox.ui.components.ToolActionRow
 import dev.toolbox.ui.components.ToolScaffold
 import dev.toolbox.ui.theme.ToolboxDimens
+import dev.toolbox.ui.haptics.ToggleHaptic
 import dev.toolbox.ui.theme.ToolboxTheme
 
 /** 扫频此刻放到哪：频率文字和落在第几根柱子。只在变了的时候换，页面跟着少重组。 */
@@ -143,6 +144,8 @@ fun NoiseGenScreen(
     onSaveExport: () -> Unit = {},
 ) {
     var showInfo by rememberSaveable { mutableStateOf(false) }
+    // 开始 / 停止发声各一下，按状态出
+    ToggleHaptic(on = state.playing, origin = "noisegen")
     val category = Category.SOUND.color
     val colors = ToolboxTheme.colors
     val typography = ToolboxTheme.typography

@@ -24,6 +24,21 @@ internal object CompassMath {
     fun roundHeading(heading: Float): Int? =
         if (heading.isFinite()) AngleMath.normalize(heading).roundToInt() % 360 else null
 
+    /**
+     * 方向角离正北差多少（度，−180 到 180，往东为正）；指北触感用。|偏差| < [NORTH_ENTER_DEGREES] 时读数显示「0°」。
+     * NaN / 无穷大返回 null。
+     */
+    fun northOffset(heading: Float): Float? {
+        if (!heading.isFinite()) return null
+        val h = AngleMath.normalize(heading)
+        return if (h > 180f) h - 360f else h
+    }
+
+    /** 指北触感：进入（读数显示 0°）和离开（偏开 5° 以上才重新上膛）的阈值，一帧转过正北（20° 以内换了正负号）也算。 */
+    const val NORTH_ENTER_DEGREES = 0.5f
+    const val NORTH_EXIT_DEGREES = 5f
+    const val NORTH_CROSS_WINDOW_DEGREES = 20f
+
     /** 「247°」。NaN / 无穷大写「—」。 */
     fun formatHeading(heading: Float): String = roundHeading(heading)?.let { "$it°" } ?: NO_READING_TEXT
 

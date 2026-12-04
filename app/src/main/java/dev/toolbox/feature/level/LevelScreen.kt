@@ -12,6 +12,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -48,6 +49,8 @@ import dev.toolbox.ui.components.SecondaryActionButton
 import dev.toolbox.ui.components.StatusChip
 import dev.toolbox.ui.components.ToolActionRow
 import dev.toolbox.ui.components.ToolScaffold
+import dev.toolbox.ui.haptics.ArrivalDetector
+import dev.toolbox.ui.haptics.ArrivalHaptic
 import dev.toolbox.ui.theme.ToolboxTheme
 import dev.toolbox.ui.theme.rememberTrajectoryValue
 
@@ -86,6 +89,9 @@ fun LevelScreen(
     val category = Category.SIZE_ANGLE.color
     val colors = ToolboxTheme.colors
     val available = state.sensor != LevelSensor.NONE
+    // 调平的那一刻轻轻一下，和仪表区反色同一个判定；离开 1° 以外才重新上膛，报出后 0.4 s 内的抖动不算离开
+    val levelDetector = remember { ArrivalDetector() }
+    ArrivalHaptic(levelDetector, inside = state.isLevel, beyondExit = state.farFromLevel, origin = "level.arrive")
     ToolScaffold(
         title = stringResource(R.string.tool_level),
         onBack = onBack,

@@ -47,6 +47,12 @@ data class LevelUiState(
 ) {
     val isLevel: Boolean get() = tilt != null && !tooSteep && LevelMath.isLevel(tilt.total)
 
+    /**
+     * 离水平够远了（[LevelMath.LEAVE_LEVEL_DEGREES] 以外，或超出量程）：调平的触感这时才重新上膛。
+     * 和 [isLevel] 之间留一段回差，在 0.5° 附近抖动不会连振。还没有读数时为 false。
+     */
+    val farFromLevel: Boolean get() = tooSteep || (tilt != null && !LevelMath.isLevel(tilt.total) && tilt.total >= LevelMath.LEAVE_LEVEL_DEGREES)
+
     /** 置零要求有读数、在量程内、没锁定。 */
     val canZero: Boolean get() = tilt != null && !tooSteep && !held
 }

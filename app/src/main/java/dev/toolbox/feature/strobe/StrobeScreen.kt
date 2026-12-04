@@ -96,6 +96,7 @@ import dev.toolbox.ui.components.StepperRow
 import dev.toolbox.ui.components.ToolActionRow
 import dev.toolbox.ui.components.ToolScaffold
 import dev.toolbox.ui.components.scrollEdgeFade
+import dev.toolbox.ui.haptics.ToggleHaptic
 import dev.toolbox.ui.theme.ToolboxDimens
 import dev.toolbox.ui.theme.ToolboxTheme
 import kotlinx.coroutines.delay
@@ -197,6 +198,8 @@ fun StrobeScreen(
     val typography = ToolboxTheme.typography
     val sources = stringArrayResource(R.array.strobe_sources)
     val flashRunning = state.running && state.source == StrobeSource.FLASH
+    // 开始 / 停止各一下（按状态出：没开成不振，退到后台自动停下不振）
+    ToggleHaptic(on = state.running, origin = "strobe")
 
     // 闪光灯模式运行中：按返回键先停止（再按一次才离开页面）
     BackHandler(enabled = flashRunning, onBack = onStop)
