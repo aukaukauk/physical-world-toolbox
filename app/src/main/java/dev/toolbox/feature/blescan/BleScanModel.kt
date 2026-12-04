@@ -1,0 +1,423 @@
+package dev.toolbox.feature.blescan
+
+import dev.toolbox.core.source.bluetooth.BleAdData
+import dev.toolbox.core.source.bluetooth.BleBytes
+import dev.toolbox.core.source.bluetooth.BleDevice
+import dev.toolbox.core.source.bluetooth.BleScanSnapshot
+import dev.toolbox.core.source.bluetooth.BleScanState
+import dev.toolbox.core.source.bluetooth.EDDYSTONE_UUID
+import dev.toolbox.core.source.bluetooth.EddystoneFrame
+import dev.toolbox.core.source.bluetooth.IBeacon
+import dev.toolbox.core.source.bluetooth.eddystoneFrameOf
+import dev.toolbox.core.source.bluetooth.iBeaconOf
+import dev.toolbox.core.source.bluetooth.macTail
+import java.text.Collator
+import java.util.Locale
+import kotlin.math.ceil
+import kotlin.math.floor
+import kotlin.math.roundToInt
+
+/*
+ * 蓝牙扫描页的界面状态和纯计算：筛选、排序、表格行、每台设备最近 60 秒的信号、设备详情里的广播内容。
+ * 不碰 Android 的类，单元测试覆盖。
+ */
+
+/** 排序方式。 */
+enum class BleSort {
+    /** 信号从强到弱。 */
+    SIGNAL,
+
+    /** 按名称（中文按拼音），没有名称的排在最后、按信号。 */
+    NAME,
+
+    /** 最近才出现的在前：刚打开的设备一眼能找到。 */
+    RECENT,
+}
+
+/** 信号门槛的几档：全部、−90、−80、−70 dBm 及以上。 */
+val BLE_SIGNAL_THRESHOLDS: List<Int?> = listOf(null, -90, -80, -70)
+
+/**
+ * 筛选条件。
+ *
+ * @property query 搜索词：匹配名称、厂商（或信标类型）、地址尾，不分大小写。
+ * @property minRssiDbm 只看信号不低于这个值的（取整后比较）；null 为全部。
+ * @property connectableOnly 只看发过可连接广播的。
+ */
+data class BleFilter(
+    val query: String = "",
+    val minRssiDbm: Int? = null,
+    val connectableOnly: Boolean = false,
+) {
+    val isActive: Boolean get() = query.isNotBlank() || minRssiDbm != null || connectableOnly
+}
+
+/**
+ * 一台设备的「品牌」：是 iBeacon / Eddystone 信标时写信标类型（比公司名更能说明它是什么），
+ * 否则是厂商数据里认得出的第一个公司名；都没有为 null。
+ */
+fun brandOf(device: BleDevice): String? {
+    val ad = device.advertising ?: return null
+    if (ad.manufacturerData.any { iBeaconOf(it) != null }) return BRAND_IBEACON
+    if (ad.serviceData.any { eddystoneFrameOf(it) != null } || EDDYSTONE_UUID in ad.serviceUuids) return BRAND_EDDYSTONE
+    return ad.manufacturerData.firstNotNullOfOrNull { BleNames.company(it.companyId) }
+}
+
+const val BRAND_IBEACON = "iBeacon"
+const val BRAND_EDDYSTONE = "Eddystone"
+
+fun matchesFilter(device: BleDevice, filter: BleFilter): Boolean {
+    if (filter.connectableOnly && !device.connectable) return false
+    val min = filter.minRssiDbm
+    if (min != null && device.rssiDbm.roundToInt() < min) return false
+    val q = filter.query.trim()
+    if (q.isEmpty()) return true
+    return listOfNotNull(device.name, brandOf(device), macTail(device.address)).any { it.contains(q, ignoreCase = true) }
+}
+
+/** 名称的排序：中文按拼音。每次新建一个（`Collator` 不是线程安全的）。 */
+fun chineseOrder(): Comparator<in String> = Collator.getInstance(Locale.CHINA)
+
+/** 排序。每种方式最后都按信号、地址兜底，顺序每次都一样，表格不会无故换行。 */
+fun sortDevices(devices: List<BleDevice>, sort: BleSort, names: Comparator<in String> = chineseOrder()): List<BleDevice> {
+    val bySignal = compareByDescending<BleDevice> { it.rssiDbm }.thenBy { it.address }
+    val comparator = when (sort) {
+        BleSort.SIGNAL -> bySignal
+        BleSort.NAME -> compareBy<BleDevice> { it.name == null }.thenBy(nullsLast(names)) { it.name }.then(bySignal)
+        BleSort.RECENT -> compareByDescending<BleDevice> { it.firstSeenNanos }.then(bySignal)
+    }
+    return devices.sortedWith(comparator)
+}
+
+/** 先筛选再排序。 */
+fun filterAndSort(devices: List<BleDevice>, filter: BleFilter, sort: BleSort, names: Comparator<in String> = chineseOrder()): List<BleDevice> =
+    sortDevices(devices.filter { matchesFilter(it, filter) }, sort, names)
+
+/**
+ * 表格的一行。
+ *
+ * @property key 完整地址，只用作行的键和选中的设备，不上屏。
+ * @property name 广播名称；没有为 null，界面写「未命名」。
+ * @property tail 地址末两段（「3A:9F」）。
+ * @property fraction 信号条的长度（0.04–1）：−100 dBm 最短，−40 dBm 满格（同设计稿）。
+ */
+data class BleRow(
+    val key: String,
+    val name: String?,
+    val tail: String,
+    val rssiDbm: Int,
+    val fraction: Float,
+    val connectable: Boolean,
+    val brand: String?,
+)
+
+fun signalFraction(rssiDbm: Int): Float = ((rssiDbm + 100) / 60f).coerceIn(0.04f, 1f)
+
+fun bleRow(device: BleDevice): BleRow {
+    val rssi = device.rssiDbm.roundToInt()
+    return BleRow(
+        key = device.address,
+        name = device.name,
+        tail = macTail(device.address),
+        rssiDbm = rssi,
+        fraction = signalFraction(rssi),
+        connectable = device.connectable,
+        brand = brandOf(device),
+    )
+}
+
+/** 表格最多画多少行；再多的用筛选缩小范围（整页是普通的滚动列，行太多每秒刷新会卡）。 */
+const val BLE_MAX_ROWS = 100
+
+// ── 信号历史 ──
+
+/** 曲线上的一个点（毫秒、dBm）。值为 NaN 时曲线在这里断开。 */
+data class RssiPoint(val timeMillis: Long, val value: Float)
+
+/** 曲线窗口：60 秒。 */
+const val BLE_HISTORY_WINDOW_NANOS = 60_000_000_000L
+const val BLE_HISTORY_WINDOW_MILLIS = 60_000L
+
+/**
+ * 每台设备最近 [windowNanos] 的信号（平滑后的 RSSI），每份快照（每秒）最多一个点。
+ *
+ * - 自上一个点以来又收到过它的广播才记点；广播得慢的设备（信标常常一两秒一次）点就稀一些，线照样连着。
+ * - 从设备表里消失（10 秒没有广播）时记一个断点，再出现时另起一段。
+ * - 一个有效点都不剩、也不在表里的设备整个去掉。
+ *
+ * 不是线程安全的，只在收集快照的那一个协程里用。
+ */
+class BleSignalHistory(private val windowNanos: Long = BLE_HISTORY_WINDOW_NANOS) {
+
+    private class Track {
+        val times = ArrayDeque<Long>()
+        val values = ArrayDeque<Float>()
+        var heardNanos = Long.MIN_VALUE
+        var device: BleDevice? = null
+
+        fun append(timeNanos: Long, value: Float) {
+            times.addLast(timeNanos)
+            values.addLast(value)
+        }
+
+        fun gap(timeNanos: Long) {
+            if (values.isNotEmpty() && !values.last().isNaN()) append(timeNanos, Float.NaN)
+        }
+
+        fun prune(nowNanos: Long, windowNanos: Long) {
+            while (times.isNotEmpty() && (nowNanos - times.first() > windowNanos || values.first().isNaN())) {
+                times.removeFirst()
+                values.removeFirst()
+            }
+        }
+    }
+
+    private val tracks = HashMap<String, Track>()
+    private var lastNanos = Long.MIN_VALUE
+
+    /** 记着几台设备。 */
+    val size: Int get() = tracks.size
+
+    fun add(nowNanos: Long, devices: List<BleDevice>) {
+        // 时间倒退只可能是换了时间基准，旧的不要了
+        if (nowNanos < lastNanos) clear()
+        lastNanos = nowNanos
+        val present = HashSet<String>(devices.size * 2)
+        for (d in devices) {
+            present += d.address
+            val t = tracks.getOrPut(d.address) { Track() }
+            t.device = d
+            if (d.lastSeenNanos > t.heardNanos) {
+                t.heardNanos = d.lastSeenNanos
+                t.append(nowNanos, d.rssiDbm)
+            }
+        }
+        val it = tracks.entries.iterator()
+        while (it.hasNext()) {
+            val (address, t) = it.next()
+            val inTable = address in present
+            if (!inTable) t.gap(nowNanos)
+            t.prune(nowNanos, windowNanos)
+            if (!inTable && t.values.isEmpty()) it.remove()
+        }
+    }
+
+    /** 一台设备的点（时间是毫秒，0 最旧）；没有记录为空。 */
+    fun points(address: String): List<RssiPoint> {
+        val t = tracks[address] ?: return emptyList()
+        return t.times.indices.map { RssiPoint(t.times[it] / 1_000_000L, t.values[it]) }
+    }
+
+    /** 最近一次在表里时的样子；已经整个去掉的为 null。 */
+    fun lastKnown(address: String): BleDevice? = tracks[address]?.device
+
+    fun clear() {
+        tracks.clear()
+        lastNanos = Long.MIN_VALUE
+    }
+}
+
+/** 曲线纵轴：平时 −100 到 −40 dBm；读数超出时按 10 dB 往外扩。 */
+data class RssiSpan(val lo: Float, val hi: Float)
+
+val BLE_BASE_SPAN = RssiSpan(-100f, -40f)
+
+fun rssiSpan(points: List<RssiPoint>, base: RssiSpan = BLE_BASE_SPAN, step: Float = 10f): RssiSpan {
+    val finite = points.map { it.value }.filter { it.isFinite() }
+    if (finite.isEmpty()) return base
+    return RssiSpan(
+        lo = minOf(base.lo, floor(finite.min() / step) * step),
+        hi = maxOf(base.hi, ceil(finite.max() / step) * step),
+    )
+}
+
+// ── 设备详情 ──
+
+/**
+ * 厂商数据的一项。
+ *
+ * @property company 认得出的公司名；不认识为 null（界面只写编号）。
+ * @property dataHex 公司编号之后的数据，十六进制（太长的截断，见 [hexPreview]）。
+ */
+data class ManufacturerItem(val companyId: Int, val company: String?, val dataHex: String, val iBeacon: IBeacon?)
+
+/**
+ * 服务的一项：广播里列出的服务 UUID，以及带服务数据的 UUID（两者合并）。
+ *
+ * @property name 认得出的服务名称。
+ * @property dataHex 这个服务的服务数据；没有为 null。
+ */
+data class ServiceItem(val uuid: String, val name: String?, val dataHex: String?, val eddystone: EddystoneFrame?)
+
+/** 十六进制最多显示的字节数，再多的写「…」。 */
+const val HEX_PREVIEW_BYTES = 24
+
+fun hexPreview(bytes: BleBytes, max: Int = HEX_PREVIEW_BYTES): String =
+    if (bytes.size <= max) bytes.hex() else bytes.slice(0, max).hex() + " …"
+
+fun manufacturerItems(ad: BleAdData?): List<ManufacturerItem> = ad?.manufacturerData.orEmpty().map {
+    ManufacturerItem(it.companyId, BleNames.company(it.companyId), hexPreview(it.data), iBeaconOf(it))
+}
+
+fun serviceItems(ad: BleAdData?): List<ServiceItem> {
+    if (ad == null) return emptyList()
+    val data = ad.serviceData.associateBy { it.uuid }
+    val uuids = (ad.serviceUuids + ad.serviceData.map { it.uuid }).distinct()
+    return uuids.map { uuid ->
+        val d = data[uuid]
+        ServiceItem(
+            uuid = uuid,
+            name = BleNames.service(uuid),
+            dataHex = d?.takeUnless { it.data.isEmpty() }?.let { hexPreview(it.data) },
+            eddystone = d?.let(::eddystoneFrameOf),
+        )
+    }
+}
+
+/**
+ * 选中的设备。
+ *
+ * @property inRange 还在设备表里（最近 10 秒收到过它的广播）。
+ * @property silentSeconds 距最近一次收到广播多少秒。
+ * @property seenSeconds 这一次出现以来多少秒（第一次到最近一次收到）。
+ * @property history 最近 60 秒的信号。
+ */
+data class BleDetail(
+    val device: BleDevice,
+    val inRange: Boolean,
+    val silentSeconds: Int,
+    val seenSeconds: Int,
+    val history: List<RssiPoint>,
+) {
+    val span: RssiSpan get() = rssiSpan(history)
+    val manufacturers: List<ManufacturerItem> get() = manufacturerItems(device.advertising)
+    val services: List<ServiceItem> get() = serviceItems(device.advertising)
+}
+
+// ── 页面状态 ──
+
+/**
+ * 页面上的操作：扫描开关、排序、筛选、选中的设备。
+ *
+ * @property running 「停止扫描」没按下。停下时停止扫描（不占用蓝牙、不耗电），表格停在停下那一刻。
+ * @property selected 选中的设备地址（详情模式）；null 为列表模式。
+ */
+data class BleControls(
+    val running: Boolean = true,
+    val sort: BleSort = BleSort.SIGNAL,
+    val filter: BleFilter = BleFilter(),
+    val selected: String? = null,
+)
+
+/**
+ * 蓝牙扫描页的状态。纯数据，预览可以直接构造。
+ *
+ * @property present 本机有没有低功耗蓝牙。
+ * @property scan 扫描状态；还没收到快照（刚进页面、没有权限）为 null。
+ * @property total 附近设备（最近 10 秒内有广播的）台数，不受筛选影响。
+ * @property strongestDbm 最强的 RSSI（取整）。
+ * @property scannedSeconds 一共扫描了多少秒（停下的时间不算）。
+ * @property rows 筛选、排序后的行，最多 [BLE_MAX_ROWS] 行。
+ * @property matched 筛选后一共几台（可能比 [rows] 多）。
+ * @property detail 选中的设备；null 为列表模式。
+ */
+data class BleScanUiState(
+    val present: Boolean = true,
+    val running: Boolean = true,
+    val scan: BleScanState? = null,
+    val failureCode: Int? = null,
+    val total: Int = 0,
+    val connectable: Int = 0,
+    val strongestDbm: Int? = null,
+    val scannedSeconds: Int = 0,
+    val rows: List<BleRow> = emptyList(),
+    val matched: Int = 0,
+    val sort: BleSort = BleSort.SIGNAL,
+    val filter: BleFilter = BleFilter(),
+    val detail: BleDetail? = null,
+)
+
+/**
+ * 把扫描快照和页面操作合成页面状态，同时记着每台设备的信号历史和一共扫描了多久。
+ * 不是线程安全的：所有调用都在同一个协程里按顺序来（ViewModel 里把两路输入合并成一条流）。
+ */
+class BleScanTracker(windowNanos: Long = BLE_HISTORY_WINDOW_NANOS) {
+    private val history = BleSignalHistory(windowNanos)
+    private var snapshot: BleScanSnapshot? = null
+    private var scannedNanos = 0L
+    private var lastScanningNanos: Long? = null
+    private var selectedCache: BleDevice? = null
+
+    /** 新的一份快照（每秒一份）。 */
+    fun onSnapshot(s: BleScanSnapshot) {
+        val previous = lastScanningNanos
+        if (s.state == BleScanState.SCANNING) {
+            if (previous != null) scannedNanos += (s.timestampNanos - previous).coerceIn(0L, MAX_TICK_NANOS)
+            lastScanningNanos = s.timestampNanos
+        } else {
+            lastScanningNanos = null
+        }
+        snapshot = s
+        history.add(s.timestampNanos, s.devices)
+    }
+
+    /** 按了「停止扫描」：停下的这段时间不算进扫描时长。 */
+    fun onPaused() {
+        lastScanningNanos = null
+    }
+
+    /** 权限没了：全部清掉。 */
+    fun reset() {
+        history.clear()
+        snapshot = null
+        scannedNanos = 0L
+        lastScanningNanos = null
+        selectedCache = null
+    }
+
+    fun state(present: Boolean, controls: BleControls, names: Comparator<in String> = chineseOrder()): BleScanUiState {
+        val s = snapshot
+        val devices = s?.devices.orEmpty()
+        val matched = filterAndSort(devices, controls.filter, controls.sort, names)
+        return BleScanUiState(
+            present = present,
+            running = controls.running,
+            scan = s?.state,
+            failureCode = s?.failureCode,
+            total = devices.size,
+            connectable = devices.count { it.connectable },
+            strongestDbm = devices.maxOfOrNull { it.rssiDbm }?.roundToInt(),
+            scannedSeconds = (scannedNanos / NANOS_PER_SECOND).toInt(),
+            rows = matched.take(BLE_MAX_ROWS).map(::bleRow),
+            matched = matched.size,
+            sort = controls.sort,
+            filter = controls.filter,
+            detail = controls.selected?.let { detail(it, s) },
+        )
+    }
+
+    private fun detail(address: String, s: BleScanSnapshot?): BleDetail? {
+        if (s == null) return null
+        val live = s.devices.firstOrNull { it.address == address }
+        // 离开设备表后先用历史里记着的，历史也过期了用选中时记下的那份
+        val device = live ?: history.lastKnown(address) ?: selectedCache?.takeIf { it.address == address } ?: return null
+        selectedCache = device
+        return BleDetail(
+            device = device,
+            inRange = live != null,
+            silentSeconds = ((s.timestampNanos - device.lastSeenNanos) / NANOS_PER_SECOND).toInt().coerceAtLeast(0),
+            seenSeconds = ((device.lastSeenNanos - device.firstSeenNanos) / NANOS_PER_SECOND).toInt().coerceAtLeast(0),
+            history = history.points(address),
+        )
+    }
+
+    private companion object {
+        const val NANOS_PER_SECOND = 1_000_000_000L
+
+        /** 两份快照之间最多算 2 秒：中间断过（退到后台、蓝牙关过）的时间不算扫描时长。 */
+        const val MAX_TICK_NANOS = 2_000_000_000L
+    }
+}
+
+/** 整数 dBm，负号用「−」。 */
+fun signed(value: Int): String = if (value < 0) "−${-value}" else value.toString()

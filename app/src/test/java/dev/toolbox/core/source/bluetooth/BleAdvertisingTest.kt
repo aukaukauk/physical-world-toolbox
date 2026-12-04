@@ -1,0 +1,200 @@
+package dev.toolbox.core.source.bluetooth
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class BleAdvertisingTest {
+
+    private fun bytes(vararg v: Int) = ByteArray(v.size) { v[it].toByte() }
+
+    /** 一段 AD 结构：长度、类型、数据。 */
+    private fun ad(type: Int, vararg data: Int) = bytes(data.size + 1, type, *data)
+
+    private fun packet(vararg parts: ByteArray): ByteArray = parts.fold(ByteArray(0)) { acc, p -> acc + p }
+
+    // ── 拆包 ──
+
+    @Test
+    fun `parses the common ad types`() {
+        val raw = packet(
+            ad(0x01, 0x06),
+            ad(0x03, 0x0F, 0x18, 0x0D, 0x18), // 电池 0x180F、心率 0x180D
+            ad(0x09, *"手环".toByteArray().map { it.toInt() and 0xFF }.toIntArray()),
+            ad(0x0A, 0xF4), // −12 dBm
+            ad(0x19, 0xC1, 0x03), // 键盘 0x03C1
+            ad(0x16, 0xAA, 0xFE, 0x10, 0x00, 0x01), // Eddystone URL 帧
+            ad(0xFF, 0x4C, 0x00, 0x10, 0x05),
+        )
+        val parsed = parseBleAdvertising(raw)!!
+        assertEquals(0x06, parsed.flags)
+        assertEquals(listOf(bleUuid16(0x180F), bleUuid16(0x180D)), parsed.serviceUuids)
+        assertEquals("手环", parsed.localName)
+        assertEquals(-12, parsed.txPowerDbm)
+        assertEquals(0x03C1, parsed.appearance)
+        assertEquals(listOf(BleServiceData(EDDYSTONE_UUID, BleBytes(bytes(0x10, 0x00, 0x01)))), parsed.serviceData)
+        assertEquals(listOf(BleManufacturerData(COMPANY_APPLE, BleBytes(bytes(0x10, 0x05)))), parsed.manufacturerData)
+    }
+
+    @Test
+    fun `128 bit uuids are stored little endian, 32 bit ones expand on the base uuid`() {
+        val uuid128 = IntArray(16) { 0x0F - it } // 0F 0E … 00，倒过来是 00 01 … 0F
+        val parsed = parseBleAdvertising(packet(ad(0x07, *uuid128), ad(0x05, 0x78, 0x56, 0x34, 0x12)))!!
+        assertEquals(listOf("00010203-0405-0607-0809-0a0b0c0d0e0f", bleUuid16(0x12345678)), parsed.serviceUuids)
+        assertEquals("12345678-0000-1000-8000-00805f9b34fb", bleUuid16(0x12345678))
+        assertEquals(0x12345678L, bleShortUuid(bleUuid16(0x12345678)))
+        assertEquals(0x180FL, bleShortUuid("0000180F-0000-1000-8000-00805F9B34FB"))
+        assertNull(bleShortUuid("00010203-0405-0607-0809-0a0b0c0d0e0f"))
+    }
+
+    @Test
+    fun `complete name wins over the shortened one in either order`() {
+        val shortFirst = parseBleAdvertising(packet(ad(0x08, 'A'.code), ad(0x09, 'A'.code, 'B'.code)))!!
+        assertEquals("AB", shortFirst.localName)
+        val completeFirst = parseBleAdvertising(packet(ad(0x09, 'A'.code, 'B'.code), ad(0x08, 'A'.code)))!!
+        assertEquals("AB", completeFirst.localName)
+        // 只有空白或 0 字节的名字不算
+        assertNull(parseBleAdvertising(ad(0x09, 0x00, 0x20)))
+    }
+
+    @Test
+    fun `stops at padding or a truncated structure and keeps what came before`() {
+        val padded = packet(ad(0x0A, 0x04), bytes(0x00, 0x00, 0x00), ad(0x0A, 0x08))
+        assertEquals(4, parseBleAdvertising(padded)!!.txPowerDbm)
+        // 第二段说有 5 个字节，包里只剩 2 个
+        val truncated = packet(ad(0x01, 0x1A), bytes(0x05, 0xFF, 0x4C))
+        val parsed = parseBleAdvertising(truncated)!!
+        assertEquals(0x1A, parsed.flags)
+        assertTrue(parsed.manufacturerData.isEmpty())
+        assertNull(parseBleAdvertising(null))
+        assertNull(parseBleAdvertising(ByteArray(0)))
+        assertNull(parseBleAdvertising(bytes(0x00, 0x00)))
+        // 太短的项不要
+        assertNull(parseBleAdvertising(packet(ad(0xFF, 0x4C), ad(0x16, 0xAA))))
+    }
+
+    @Test
+    fun `merging keeps older fields the new packet does not carry`() {
+        val advert = BleAdData(
+            flags = 0x06,
+            serviceUuids = listOf(bleUuid16(0x180F)),
+            manufacturerData = listOf(BleManufacturerData(0x0075, BleBytes(bytes(1)))),
+        )
+        val response = BleAdData(
+            localName = "电视",
+            serviceUuids = listOf(bleUuid16(0x1812)),
+            manufacturerData = listOf(BleManufacturerData(0x0075, BleBytes(bytes(2)))),
+        )
+        val merged = response.mergedOver(advert)
+        assertEquals(0x06, merged.flags)
+        assertEquals("电视", merged.localName)
+        assertEquals(listOf(bleUuid16(0x1812), bleUuid16(0x180F)), merged.serviceUuids)
+        // 同一个公司编号留新的
+        assertEquals(listOf(BleManufacturerData(0x0075, BleBytes(bytes(2)))), merged.manufacturerData)
+        assertEquals(response, response.mergedOver(null))
+    }
+
+    @Test
+    fun `bytes compare by content and print as hex`() {
+        assertEquals(BleBytes(bytes(1, 2)), BleBytes(bytes(1, 2)))
+        assertNotEquals(BleBytes(bytes(1, 2)), BleBytes(bytes(2, 1)))
+        assertEquals("4C 00 FF", BleBytes(bytes(0x4C, 0x00, 0xFF)).hex())
+        assertEquals(0xFF, BleBytes(bytes(0xFF))[0])
+        assertEquals("00 FF", BleBytes(bytes(0x4C, 0x00, 0xFF)).slice(1).hex())
+        assertEquals("", BleBytes(bytes(1)).slice(5).hex())
+    }
+
+    // ── 认得出的格式 ──
+
+    @Test
+    fun `ibeacon is decoded from apple manufacturer data`() {
+        val data = bytes(
+            0x02, 0x15,
+            0xE2, 0xC5, 0x6D, 0xB5, 0xDF, 0xFB, 0x48, 0xD2, 0xB0, 0x60, 0xD0, 0xF5, 0xA7, 0x10, 0x96, 0xE0,
+            0x00, 0x01, 0x01, 0x2A, 0xC5,
+        )
+        val beacon = iBeaconOf(BleManufacturerData(COMPANY_APPLE, BleBytes(data)))!!
+        assertEquals("E2C56DB5-DFFB-48D2-B060-D0F5A71096E0", beacon.uuid)
+        assertEquals(1, beacon.major)
+        assertEquals(0x012A, beacon.minor)
+        assertEquals(-59, beacon.measuredPowerDbm)
+        // 别的公司、别的类型、太短的都不是
+        assertNull(iBeaconOf(BleManufacturerData(0x0075, BleBytes(data))))
+        assertNull(iBeaconOf(BleManufacturerData(COMPANY_APPLE, BleBytes(bytes(0x10, 0x05, 0x01)))))
+        assertNull(iBeaconOf(BleManufacturerData(COMPANY_APPLE, BleBytes(data.copyOf(22)))))
+    }
+
+    @Test
+    fun `eddystone frame types`() {
+        fun frame(first: Int) = eddystoneFrameOf(BleServiceData(EDDYSTONE_UUID, BleBytes(bytes(first, 0))))
+        assertEquals(EddystoneFrame.UID, frame(0x00))
+        assertEquals(EddystoneFrame.URL, frame(0x10))
+        assertEquals(EddystoneFrame.TLM, frame(0x20))
+        assertEquals(EddystoneFrame.EID, frame(0x30))
+        assertNull(frame(0x40))
+        assertNull(eddystoneFrameOf(BleServiceData(bleUuid16(0xFE95), BleBytes(bytes(0x10)))))
+        assertNull(eddystoneFrameOf(BleServiceData(EDDYSTONE_UUID, BleBytes(ByteArray(0)))))
+    }
+
+    // ── 广播间隔 ──
+
+    private val ms = 1_000_000L
+
+    @Test
+    fun `interval is the lower quartile of the gaps and ignores scan responses`() {
+        // 每 100 ms 一次广播，每次后面 2 ms 跟一条扫描响应，中间漏收了两次（间隔变成 200 ms）
+        val events = listOf(0, 100, 200, 400, 500, 700, 800, 900)
+        val arrivals = events.flatMap { listOf(it * ms, it * ms + 2 * ms) }.shuffled(java.util.Random(1)).toLongArray()
+        assertEquals(100, estimateAdvertisingIntervalMillis(arrivals))
+    }
+
+    @Test
+    fun `interval needs enough samples`() {
+        assertNull(estimateAdvertisingIntervalMillis(LongArray(0)))
+        assertNull(estimateAdvertisingIntervalMillis(longArrayOf(0L)))
+        // 3 个间隔不够
+        assertNull(estimateAdvertisingIntervalMillis(longArrayOf(0L, 100 * ms, 200 * ms, 300 * ms)))
+        assertEquals(100, estimateAdvertisingIntervalMillis(longArrayOf(0L, 100 * ms, 200 * ms, 300 * ms, 400 * ms)))
+        // 同一次广播事件里的几条不算间隔
+        assertNull(estimateAdvertisingIntervalMillis(longArrayOf(0L, 1 * ms, 2 * ms, 3 * ms, 4 * ms, 5 * ms)))
+        // 四舍五入到毫秒
+        assertEquals(153, estimateAdvertisingIntervalMillis(LongArray(6) { it * 152_600_000L }))
+    }
+
+    // ── 设备表里的新字段 ──
+
+    @Test
+    fun `device table counts adverts, merges content and estimates the interval`() {
+        val table = BleDeviceTable()
+        val nameAd = BleAdData(localName = "手环")
+        val makerAd = BleAdData(manufacturerData = listOf(BleManufacturerData(0x0157, BleBytes(bytes(1, 2)))), txPowerDbm = -8)
+        for (i in 0 until 10) {
+            val t = 1_000 * ms + i * 200 * ms
+            table.add(BleAdvert("AA:BB", null, -60 - i, true, t, advertising = if (i % 2 == 0) nameAd else makerAd))
+        }
+        val d = table.snapshot(3_000 * ms).single()
+        assertEquals(10, d.advertCount)
+        assertEquals(1_000 * ms, d.firstSeenNanos)
+        assertEquals(2_800 * ms, d.lastSeenNanos)
+        assertEquals(-69, d.lastRssiDbm)
+        assertEquals(200, d.intervalMillis)
+        assertEquals("手环", d.advertising?.localName)
+        assertEquals(0x0157, d.advertising?.manufacturerData?.single()?.companyId)
+        // 扫描结果里没有发射功率时用广播里声明的
+        assertEquals(-8, d.txPowerDbm)
+        table.add(BleAdvert("AA:BB", null, -60, true, 2_900 * ms, txPowerDbm = 4))
+        assertEquals(4, table.snapshot(3_000 * ms).single().txPowerDbm)
+    }
+
+    @Test
+    fun `interval only uses the most recent arrivals`() {
+        val table = BleDeviceTable()
+        // 先 1 秒一次，后来 100 ms 一次：留下的最近 16 条都是 100 ms 的
+        var t = 0L
+        repeat(10) { table.add(BleAdvert("CC", null, -70, false, t)); t += 1_000 * ms }
+        repeat(BLE_ARRIVALS_KEPT) { table.add(BleAdvert("CC", null, -70, false, t)); t += 100 * ms }
+        assertEquals(100, table.snapshot(t).single().intervalMillis)
+    }
+}

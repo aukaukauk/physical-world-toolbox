@@ -1,0 +1,278 @@
+package dev.toolbox.feature.cellsignal
+
+import dev.toolbox.core.source.cellular.CellConnection
+import dev.toolbox.core.source.cellular.CellFrequencies
+import dev.toolbox.core.source.cellular.CellIdentityInfo
+import dev.toolbox.core.source.cellular.CellRat
+import dev.toolbox.core.source.cellular.CellSignal
+import dev.toolbox.core.source.cellular.CellState
+import dev.toolbox.core.source.cellular.CellularReading
+import dev.toolbox.core.source.cellular.SimCells
+import dev.toolbox.core.source.cellular.SimCellsSnapshot
+import kotlin.math.ceil
+import kotlin.math.floor
+
+/*
+ * 蜂窝信号页的界面状态和纯计算：信号格数、小区整理（去重、服务小区在前、按信号排）、每张卡一节、60 秒曲线。
+ * 单元测试覆盖。
+ */
+
+/** 页面的大状态。 */
+enum class CellPageStatus { ABSENT, WAITING, AIRPLANE, NO_SIM, NO_SERVICE, LIVE }
+
+fun cellPageStatus(present: Boolean, state: CellState?): CellPageStatus = when {
+    !present -> CellPageStatus.ABSENT
+    state == null -> CellPageStatus.WAITING
+    state == CellState.AIRPLANE -> CellPageStatus.AIRPLANE
+    state == CellState.NO_SIM -> CellPageStatus.NO_SIM
+    state == CellState.NO_SERVICE -> CellPageStatus.NO_SERVICE
+    else -> CellPageStatus.LIVE
+}
+
+/**
+ * 信号格数（1–5，没有读数为 0）。阈值按制式：LTE 照设计稿 −85 / −95 / −105 / −115 dBm；
+ * NR 的 SS-RSRP 高 5 dB 起算；WCDMA、TD-SCDMA 的 RSCP 和 LTE 同一档；GSM、CDMA 按 RSSI。
+ */
+fun signalBars(signal: CellSignal?): Int {
+    val p = signal?.power ?: return 0
+    val steps = when (signal.rat) {
+        CellRat.LTE, CellRat.WCDMA, CellRat.TDSCDMA -> intArrayOf(-85, -95, -105, -115)
+        CellRat.NR -> intArrayOf(-80, -90, -100, -110)
+        CellRat.GSM -> intArrayOf(-89, -97, -103, -107)
+        CellRat.CDMA -> intArrayOf(-75, -85, -95, -100)
+    }
+    val above = steps.indexOfFirst { p > it }
+    return if (above < 0) 1 else 5 - above
+}
+
+/** 主读数下面的「信号强 / 中等 / 弱」：4–5 格强，3 格中等，1–2 格弱（设计稿的分法）。 */
+enum class CellQuality { STRONG, MEDIUM, WEAK }
+
+fun cellQuality(bars: Int): CellQuality? = when {
+    bars <= 0 -> null
+    bars >= 4 -> CellQuality.STRONG
+    bars == 3 -> CellQuality.MEDIUM
+    else -> CellQuality.WEAK
+}
+
+/** 小区和本机的关系。 */
+enum class CellRole { SERVING, SECONDARY, NEIGHBOR }
+
+/**
+ * 小区列表的一行。
+ *
+ * @property key 行的键：制式、信道号、PCI（都没有时加上序号）。
+ * @property band 频段文字（「B3」「n78」「GSM 900」）；推不出来为 null。
+ * @property frequencyMhz 下行中心频率。
+ * @property plmn 「460-00」；没有报告为 null。
+ */
+data class CellRow(
+    val key: String,
+    val role: CellRole,
+    val rat: CellRat,
+    val band: String? = null,
+    val channel: Int? = null,
+    val frequencyMhz: Double? = null,
+    val pci: Int? = null,
+    val power: Int? = null,
+    val quality: Int? = null,
+    val sinr: Int? = null,
+    val cellId: Long? = null,
+    val areaCode: Int? = null,
+    val plmn: String? = null,
+)
+
+/** 一个小区是什么角色：系统说是主 / 辅服务小区的照办；没说时已注册的算服务小区。 */
+fun roleOf(cell: CellIdentityInfo): CellRole = when {
+    cell.connection == CellConnection.PRIMARY -> CellRole.SERVING
+    cell.connection == CellConnection.SECONDARY -> CellRole.SECONDARY
+    cell.registered -> CellRole.SERVING
+    else -> CellRole.NEIGHBOR
+}
+
+fun cellRow(cell: CellIdentityInfo, key: String): CellRow = CellRow(
+    key = key,
+    role = roleOf(cell),
+    rat = cell.rat,
+    band = CellFrequencies.bandLabel(cell),
+    channel = cell.channel,
+    frequencyMhz = CellFrequencies.downlinkMhz(cell.rat, cell.channel),
+    pci = cell.pci,
+    power = cell.signal?.power,
+    quality = cell.signal?.quality,
+    sinr = cell.signal?.sinr,
+    cellId = cell.cellId,
+    areaCode = cell.areaCode,
+    plmn = if (cell.mcc != null && cell.mnc != null) "${cell.mcc}-${cell.mnc}" else null,
+)
+
+/**
+ * 整理一张卡报告的小区：
+ * 1. 去重：同一制式、同一信道号、同一 PCI 的算同一个小区（有的调制解调器同一个邻区报两次），
+ *    留角色更靠前的，一样时留信号强的；信道号和 PCI 都没有的不去重。
+ * 2. 排序：服务小区、辅小区、邻区；同一类里信号强的在前，没有信号值的在后；再按制式、信道号、PCI，顺序稳定。
+ */
+fun organizeCells(cells: List<CellIdentityInfo>): List<CellRow> {
+    val rows = cells.mapIndexed { i, c ->
+        val key = if (c.channel != null || c.pci != null) "${c.rat}:${c.channel}:${c.pci}" else "${c.rat}:#$i"
+        cellRow(c, key)
+    }
+    val better = compareBy<CellRow> { it.role.ordinal }.thenByDescending { it.power ?: Int.MIN_VALUE }
+    val unique = rows.groupBy { it.key }.map { (_, same) -> same.minWith(better) }
+    return unique.sortedWith(
+        compareBy<CellRow> { it.role.ordinal }
+            .thenByDescending { it.power ?: Int.MIN_VALUE }
+            .thenBy { it.rat.ordinal }
+            .thenBy { it.channel ?: Int.MAX_VALUE }
+            .thenBy { it.pci ?: Int.MAX_VALUE },
+    )
+}
+
+/**
+ * 一张卡的一节。
+ *
+ * @property received 这张卡回过小区信息（哪怕是空的）。
+ */
+data class SimSection(
+    val slotIndex: Int,
+    val operatorName: String?,
+    val dataSim: Boolean,
+    val received: Boolean,
+    val rows: List<CellRow>,
+) {
+    val servingCount: Int get() = rows.count { it.role != CellRole.NEIGHBOR }
+    val neighborCount: Int get() = rows.count { it.role == CellRole.NEIGHBOR }
+}
+
+fun simSection(sim: SimCells): SimSection = SimSection(
+    slotIndex = sim.slotIndex,
+    operatorName = sim.operatorName,
+    dataSim = sim.isDataSim,
+    received = sim.cells != null,
+    rows = organizeCells(sim.cells.orEmpty()),
+)
+
+/**
+ * 主读数对应的服务小区：数据卡（没有标出数据卡时取第一张卡）的服务小区里，和主读数同一制式的那个；
+ * 没有同制式的取第一个服务小区。
+ */
+fun servingRow(sims: List<SimSection>, rat: CellRat?): CellRow? {
+    val sim = sims.firstOrNull { it.dataSim } ?: sims.firstOrNull() ?: return null
+    val serving = sim.rows.filter { it.role == CellRole.SERVING }
+    return serving.firstOrNull { it.rat == rat } ?: serving.firstOrNull()
+}
+
+/** 曲线上的一个点。值为 NaN 时曲线在这里断开。 */
+data class SeriesPoint(val timeMillis: Long, val value: Float)
+
+/**
+ * 最近 [windowNanos] 的主读数，每秒记一个点（调制解调器几秒才报一次，按秒补上最后一个值，曲线照样往左走）。
+ * 没有读数（无服务、飞行模式）时记一个断点，前后两段不连成一条线。不是线程安全的。
+ */
+class SignalSeries(private val windowNanos: Long = HISTORY_WINDOW_NANOS) {
+    private val times = ArrayDeque<Long>()
+    private val values = ArrayDeque<Float>()
+
+    fun add(timeNanos: Long, value: Float?) {
+        if (times.isNotEmpty() && timeNanos < times.last()) clear()
+        val v = value ?: Float.NaN
+        // 连续的断点只留一个
+        if (v.isNaN() && (values.isEmpty() || values.last().isNaN())) {
+            prune(timeNanos)
+            return
+        }
+        times.addLast(timeNanos)
+        values.addLast(v)
+        prune(timeNanos)
+    }
+
+    /** 窗口里的点（时间是毫秒）；一个有效值都没有时为空。 */
+    fun points(): List<SeriesPoint> {
+        if (values.none { !it.isNaN() }) return emptyList()
+        return times.indices.map { SeriesPoint(times[it] / 1_000_000L, values[it]) }
+    }
+
+    fun clear() {
+        times.clear()
+        values.clear()
+    }
+
+    private fun prune(nowNanos: Long) {
+        while (times.isNotEmpty() && nowNanos - times.first() > windowNanos) {
+            times.removeFirst()
+            values.removeFirst()
+        }
+        while (values.isNotEmpty() && values.first().isNaN()) {
+            times.removeFirst()
+            values.removeFirst()
+        }
+    }
+}
+
+/** 曲线窗口：60 秒（设计稿）。 */
+const val HISTORY_WINDOW_NANOS = 60_000_000_000L
+const val HISTORY_WINDOW_MILLIS = 60_000L
+
+/** 曲线纵轴：平时 −120 到 −70 dBm；读数超出时按 5 dB 往外扩。 */
+data class Span(val lo: Float, val hi: Float)
+
+val BASE_SPAN = Span(-120f, -70f)
+
+fun chartSpan(points: List<SeriesPoint>, base: Span = BASE_SPAN, step: Float = 5f): Span {
+    val finite = points.map { it.value }.filter { it.isFinite() }
+    if (finite.isEmpty()) return base
+    return Span(
+        lo = minOf(base.lo, floor(finite.min() / step) * step),
+        hi = maxOf(base.hi, ceil(finite.max() / step) * step),
+    )
+}
+
+/**
+ * 蜂窝信号页的状态。纯数据，预览可以直接构造。
+ *
+ * @property reading 数据卡的信号（不需要权限）。
+ * @property cellsReceived 收到过各卡的小区信息（要精确位置权限）。
+ * @property sims 每张卡一节，按卡槽顺序。
+ * @property serving 主读数对应的服务小区（频段、PCI 用它）。
+ * @property locationOn 系统定位开关；关着时系统不给小区信息。
+ * @property recordHint 刚点了「录制」：按钮暂时显示「后续版本提供」。
+ */
+data class CellSignalUiState(
+    val present: Boolean = true,
+    val reading: CellularReading? = null,
+    val cellsReceived: Boolean = false,
+    val sims: List<SimSection> = emptyList(),
+    val serving: CellRow? = null,
+    val locationOn: Boolean = true,
+    val history: List<SeriesPoint> = emptyList(),
+    val recordHint: Boolean = false,
+) {
+    val status: CellPageStatus get() = cellPageStatus(present, reading?.state)
+    val primary: CellSignal? get() = reading?.primary?.takeIf { status == CellPageStatus.LIVE }
+    val bars: Int get() = signalBars(primary)
+    val quality: CellQuality? get() = cellQuality(bars)
+    val span: Span get() = chartSpan(history)
+}
+
+fun buildCellState(
+    present: Boolean,
+    reading: CellularReading?,
+    cells: SimCellsSnapshot?,
+    history: List<SeriesPoint>,
+    recordHint: Boolean,
+): CellSignalUiState {
+    val sims = cells?.sims.orEmpty().map(::simSection)
+    return CellSignalUiState(
+        present = present,
+        reading = reading,
+        cellsReceived = cells != null,
+        sims = sims,
+        serving = servingRow(sims, reading?.primary?.rat),
+        locationOn = cells?.locationOn ?: true,
+        history = history,
+        recordHint = recordHint,
+    )
+}
+
+/** 整数 dBm / dB，负号用「−」。 */
+fun signed(value: Int): String = if (value < 0) "−${-value}" else value.toString()

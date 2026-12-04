@@ -17,7 +17,6 @@ import dev.toolbox.core.permission.AppPermission.LOCATION_APPROXIMATE
 import dev.toolbox.core.permission.AppPermission.LOCATION_PRECISE
 import dev.toolbox.core.permission.AppPermission.MICROPHONE
 import dev.toolbox.core.permission.AppPermission.NEARBY_DEVICES
-import dev.toolbox.core.permission.AppPermission.PHONE_STATE
 import dev.toolbox.core.permission.AppPermission.USB_DEVICE
 
 /**
@@ -229,23 +228,27 @@ object ToolCatalog {
         ),
 
         // ── 无线信号 ──
+        // 蜂窝：小区信息只要精确位置；数卡槽、运营商名称、信号强度用的都是不要权限的方法，不需要电话状态权限
         Tool(
             ToolId.CELLULAR, R.string.tool_cellular, R.string.tool_cellular_blurb, WIRELESS, M,
-            permissions = setOf(LOCATION_PRECISE, PHONE_STATE),
+            permissions = setOf(LOCATION_PRECISE),
             sources = listOf(DataSourceId.CELLULAR),
             requires = listOf(needs(Hardware.TELEPHONY)),
+            implemented = true,
         ),
         Tool(
             ToolId.WIFI_SIGNAL, R.string.tool_wifi_signal, R.string.tool_wifi_signal_blurb, WIRELESS, M,
             permissions = setOf(LOCATION_PRECISE),
             sources = listOf(DataSourceId.WIFI),
             requires = listOf(needs(Hardware.WIFI)),
+            implemented = true,
         ),
         Tool(
             ToolId.BLE_SCAN, R.string.tool_ble_scan, R.string.tool_ble_scan_blurb, WIRELESS, M,
             permissions = setOf(NEARBY_DEVICES),
             sources = listOf(DataSourceId.BLUETOOTH),
             requires = listOf(needs(Hardware.BLUETOOTH_LE)),
+            implemented = true,
         ),
         Tool(
             ToolId.GATT_BROWSER, R.string.tool_gatt_browser, R.string.tool_gatt_browser_blurb, WIRELESS, M,

@@ -15,6 +15,12 @@ import kotlin.math.exp
  * @property rssiDbm 平滑后的信号强度（dBm），见 [smoothRssi]。
  * @property connectable 最近 [BLE_DEVICE_TTL_NANOS] 之内发过可连接的广播。
  * @property lastSeenNanos 最近一次收到广播的时间（`elapsedRealtimeNanos` 基准）。
+ * @property firstSeenNanos 这一次出现在表里时第一次收到广播的时间。
+ * @property lastRssiDbm 最近一条广播的原始 RSSI（没有平滑）。
+ * @property advertCount 出现在表里以后一共收到几条广播（含扫描响应）。
+ * @property intervalMillis 估计的广播间隔（[estimateAdvertisingIntervalMillis]），样本不够时为 null。
+ * @property txPowerDbm 发射功率：扫描结果里的（扩展广播才有），没有时用广播内容里声明的（AD 类型 0x0A）。
+ * @property advertising 广播内容（合并了最近收到的广播包和扫描响应），一项也没认出来时为 null。
  */
 data class BleDevice(
     val address: String,
@@ -22,16 +28,32 @@ data class BleDevice(
     val rssiDbm: Float,
     val connectable: Boolean,
     val lastSeenNanos: Long,
+    val firstSeenNanos: Long = lastSeenNanos,
+    val lastRssiDbm: Int? = null,
+    val advertCount: Int = 0,
+    val intervalMillis: Int? = null,
+    val txPowerDbm: Int? = null,
+    val advertising: BleAdData? = null,
 )
 
-/** 一条广播（一次扫描回调），从 `ScanResult` 取出来的几项。 */
+/**
+ * 一条广播（一次扫描回调），从 `ScanResult` 取出来的几项。
+ *
+ * @property txPowerDbm `ScanResult.getTxPower()`，系统给 127（没有）时为 null。
+ * @property advertising 拆好的广播内容（[parseBleAdvertising]）。
+ */
 data class BleAdvert(
     val address: String,
     val name: String?,
     val rssiDbm: Int,
     val connectable: Boolean,
     val timestampNanos: Long,
+    val txPowerDbm: Int? = null,
+    val advertising: BleAdData? = null,
 )
+
+/** 每台设备记住最近这么多条广播的到达时间，用来估计广播间隔。 */
+const val BLE_ARRIVALS_KEPT = 16
 
 /** 超过这么久没收到广播的设备从表里去掉：10 秒。 */
 const val BLE_DEVICE_TTL_NANOS = 10_000_000_000L
@@ -82,7 +104,26 @@ class BleDeviceTable(private val ttlNanos: Long = BLE_DEVICE_TTL_NANOS) {
         var rssi: Float,
         var lastSeen: Long,
         var lastConnectable: Long?,
-    )
+        val firstSeen: Long,
+    ) {
+        var lastRssi: Int = 0
+        var count: Int = 0
+        var scanTxPower: Int? = null
+        var advertising: BleAdData? = null
+
+        /** 最近 [BLE_ARRIVALS_KEPT] 条广播的到达时间，环形存放。 */
+        val arrivals = LongArray(BLE_ARRIVALS_KEPT)
+
+        fun arrived(advert: BleAdvert) {
+            arrivals[count % arrivals.size] = advert.timestampNanos
+            count++
+            lastRssi = advert.rssiDbm
+            if (advert.txPowerDbm != null) scanTxPower = advert.txPowerDbm
+            advert.advertising?.let { advertising = it.mergedOver(advertising) }
+        }
+
+        fun interval(): Int? = estimateAdvertisingIntervalMillis(arrivals.copyOf(minOf(count, arrivals.size)))
+    }
 
     private val entries = LinkedHashMap<String, Entry>()
 
@@ -98,13 +139,15 @@ class BleDeviceTable(private val ttlNanos: Long = BLE_DEVICE_TTL_NANOS) {
                 rssi = advert.rssiDbm.toFloat(),
                 lastSeen = advert.timestampNanos,
                 lastConnectable = advert.timestampNanos.takeIf { advert.connectable },
-            )
+                firstSeen = advert.timestampNanos,
+            ).also { it.arrived(advert) }
             return
         }
         e.rssi = smoothRssi(e.rssi, advert.rssiDbm, advert.timestampNanos - e.lastSeen)
         e.lastSeen = maxOf(e.lastSeen, advert.timestampNanos)
         if (name != null) e.name = name
         if (advert.connectable) e.lastConnectable = maxOf(e.lastConnectable ?: Long.MIN_VALUE, advert.timestampNanos)
+        e.arrived(advert)
     }
 
     /** 去掉超过 [ttlNanos] 没有广播的设备。 */
@@ -123,6 +166,12 @@ class BleDeviceTable(private val ttlNanos: Long = BLE_DEVICE_TTL_NANOS) {
                 rssiDbm = e.rssi,
                 connectable = e.lastConnectable?.let { nowNanos - it <= ttlNanos } == true,
                 lastSeenNanos = e.lastSeen,
+                firstSeenNanos = e.firstSeen,
+                lastRssiDbm = e.lastRssi,
+                advertCount = e.count,
+                intervalMillis = e.interval(),
+                txPowerDbm = e.scanTxPower ?: e.advertising?.txPowerDbm,
+                advertising = e.advertising,
             )
         },
     )

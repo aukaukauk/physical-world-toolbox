@@ -4,6 +4,7 @@ import android.Manifest
 import android.annotation.SuppressLint
 import android.content.Context
 import android.content.pm.PackageManager
+import android.location.LocationManager
 import android.os.Build
 import android.os.Handler
 import android.os.HandlerThread
@@ -17,6 +18,7 @@ import android.telephony.CellInfoLte
 import android.telephony.CellInfoNr
 import android.telephony.CellInfoTdscdma
 import android.telephony.CellInfoWcdma
+import android.telephony.CellSignalStrength
 import android.telephony.CellSignalStrengthCdma
 import android.telephony.CellSignalStrengthGsm
 import android.telephony.CellSignalStrengthLte
@@ -32,6 +34,7 @@ import android.telephony.TelephonyManager
 import android.util.Log
 import androidx.annotation.RequiresApi
 import androidx.core.content.ContextCompat
+import androidx.core.location.LocationManagerCompat
 import dev.toolbox.core.catalog.DataSourceId
 import dev.toolbox.core.catalog.SourceKey
 import dev.toolbox.core.source.DataSource
@@ -69,6 +72,36 @@ data class CellularReading(
 /** 一次小区信息：本卡看得到的全部小区（已注册的和邻区）。需要精确位置权限。 */
 data class CellInfoSnapshot(
     val cells: List<CellIdentityInfo>,
+    override val timestampNanos: Long,
+) : Reading
+
+/**
+ * 一张卡（一个卡槽）看得到的小区。
+ *
+ * @property slotIndex 卡槽，从 0 起。
+ * @property operatorName 注册的网络名称（`getNetworkOperatorName`），没有时用卡上的运营商名称；都没有为 null。
+ * @property isDataSim 是移动数据用的那张卡。
+ * @property cells 最近一次的小区列表；这张卡还没有回过结果为 null。
+ * @property updatedNanos [cells] 是什么时候收到的（`elapsedRealtimeNanos` 基准）。
+ */
+data class SimCells(
+    val slotIndex: Int,
+    val subscriptionId: Int,
+    val operatorName: String?,
+    val isDataSim: Boolean,
+    val cells: List<CellIdentityInfo>?,
+    val updatedNanos: Long?,
+)
+
+/**
+ * 每张卡各自的小区信息。
+ *
+ * @property sims 有卡的卡槽，按卡槽顺序；一张卡都没有时为空。
+ * @property locationOn 系统定位开关开着。关着时系统不给小区信息（列表一直为空）。
+ */
+data class SimCellsSnapshot(
+    val sims: List<SimCells>,
+    val locationOn: Boolean,
     override val timestampNanos: Long,
 ) : Reading
 
@@ -212,6 +245,118 @@ class CellularSource(
         .flowOn(Dispatchers.IO)
         .shareWhileForeground(foreground, scope)
 
+    /**
+     * 每张卡各自的小区信息（双卡时两张卡分开）。和 [cellInfo] 一样要精确位置权限，没有时流直接结束。
+     *
+     * 每 [CELL_INFO_MILLIS] 重新数一遍有卡的卡槽（插拔卡、切换数据卡都跟得上），再给每张卡各请求一次
+     * `requestCellInfoUpdate`。数卡槽、取订阅号、取运营商名称用的都是不要权限的方法，不需要 `READ_PHONE_STATE`。
+     * 每张卡回结果、每轮开始时各发一份快照。
+     */
+    @SuppressLint("MissingPermission") // 下面先检查了精确位置权限
+    val simCells: SharedFlow<SimCellsSnapshot> = callbackFlow {
+        val base = telephony
+        val fine = ContextCompat.checkSelfPermission(app, Manifest.permission.ACCESS_FINE_LOCATION) ==
+            PackageManager.PERMISSION_GRANTED
+        if (base == null || !fine) {
+            Log.i(TAG, "没有精确位置权限，不读各卡的小区信息")
+            close()
+            return@callbackFlow
+        }
+        val subscriptions = app.getSystemService(SubscriptionManager::class.java)
+        val lock = Any()
+        var sims: List<SimSlot> = emptyList()
+        val latest = HashMap<Int, Pair<List<CellIdentityInfo>, Long>>() // 订阅号 → （小区，收到的时间）
+
+        fun publish() {
+            val now = SystemClock.elapsedRealtimeNanos()
+            val list = synchronized(lock) {
+                sims.map { s ->
+                    val got = latest[s.subId]
+                    SimCells(s.slot, s.subId, s.operatorName, s.isDataSim, got?.first, got?.second)
+                }
+            }
+            trySend(SimCellsSnapshot(list, locationOn(), now))
+        }
+
+        Log.i(TAG, "sim cells start")
+        val poller = launch {
+            while (isActive) {
+                val found = runCatching { activeSims(base, subscriptions) }
+                    .onFailure { Log.w(TAG, "数卡槽出错", it) }
+                    .getOrDefault(emptyList())
+                synchronized(lock) {
+                    sims = found
+                    latest.keys.retainAll(found.mapTo(HashSet()) { it.subId })
+                }
+                publish()
+                for (sim in found) {
+                    val callback = object : TelephonyManager.CellInfoCallback() {
+                        override fun onCellInfo(cellInfo: MutableList<CellInfo>) {
+                            val cells = cellInfo.mapNotNull { it.toIdentity() }
+                            synchronized(lock) { latest[sim.subId] = cells to SystemClock.elapsedRealtimeNanos() }
+                            publish()
+                        }
+
+                        override fun onError(errorCode: Int, detail: Throwable?) {
+                            Log.w(TAG, "卡槽 ${sim.slot} 小区信息请求失败 code=$errorCode ${detail?.message.orEmpty()}")
+                        }
+                    }
+                    try {
+                        base.createForSubscriptionId(sim.subId).requestCellInfoUpdate(executor, callback)
+                    } catch (e: SecurityException) {
+                        Log.w(TAG, "没有权限读小区信息", e)
+                        this@callbackFlow.close()
+                        return@launch
+                    } catch (e: RuntimeException) {
+                        Log.w(TAG, "卡槽 ${sim.slot} 小区信息请求出错", e)
+                    }
+                }
+                delay(CELL_INFO_MILLIS)
+            }
+        }
+        awaitClose {
+            poller.cancel()
+            Log.i(TAG, "sim cells stop")
+        }
+    }
+        .flowOn(Dispatchers.IO)
+        .shareWhileForeground(foreground, scope)
+
+    /** 一个有卡的卡槽。 */
+    private data class SimSlot(val slot: Int, val subId: Int, val operatorName: String?, val isDataSim: Boolean)
+
+    /** 有卡的卡槽，按卡槽顺序。 */
+    private fun activeSims(base: TelephonyManager, subscriptions: SubscriptionManager?): List<SimSlot> {
+        val count = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            base.activeModemCount
+        } else {
+            @Suppress("DEPRECATION")
+            base.phoneCount
+        }
+        val dataSub = dataSubscriptionId()
+        return (0 until count).mapNotNull { slot ->
+            val subId = subscriptionIdOf(slot, subscriptions) ?: return@mapNotNull null
+            val tm = base.createForSubscriptionId(subId)
+            val name = listOf({ tm.networkOperatorName }, { tm.simOperatorName })
+                .firstNotNullOfOrNull { read -> runCatching(read).getOrNull()?.trim()?.takeIf { it.isNotEmpty() } }
+            SimSlot(slot, subId, name, subId == dataSub)
+        }
+    }
+
+    /** 卡槽里那张卡的订阅号；没有卡为 null。 */
+    private fun subscriptionIdOf(slot: Int, subscriptions: SubscriptionManager?): Int? {
+        val id = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+            SubscriptionManager.getSubscriptionId(slot)
+        } else {
+            @Suppress("DEPRECATION")
+            subscriptions?.getSubscriptionIds(slot)?.firstOrNull() ?: SubscriptionManager.INVALID_SUBSCRIPTION_ID
+        }
+        return id.takeIf { SubscriptionManager.isValidSubscriptionId(it) }
+    }
+
+    private fun locationOn(): Boolean =
+        app.getSystemService(LocationManager::class.java)?.let { LocationManagerCompat.isLocationEnabled(it) } == true
+
     /** Android 12 起：注册 [TelephonyCallback]，返回注销的办法。 */
     @RequiresApi(Build.VERSION_CODES.S)
     private fun registerCallback(
@@ -285,8 +430,11 @@ private class LegacySignalListener(
 }
 
 /** 系统的信号强度 → 各路信号，范围外的值去掉。 */
-internal fun SignalStrength.toSignals(): List<CellSignal> = cellSignalStrengths.mapNotNull { s ->
-    when (s) {
+internal fun SignalStrength.toSignals(): List<CellSignal> = cellSignalStrengths.mapNotNull { it.toSignal() }
+
+/** 一路信号强度 → [CellSignal]，范围外的值去掉。不认识的类型为 null。 */
+internal fun CellSignalStrength.toSignal(): CellSignal? {
+    return when (val s = this) {
         is CellSignalStrengthNr -> CellSignal(
             CellRat.NR,
             power = CellularMath.valid(s.ssRsrp, CellularMath.NR_SS_RSRP),
@@ -315,9 +463,13 @@ internal fun SignalStrength.toSignals(): List<CellSignal> = cellSignalStrengths.
     }
 }
 
-/** 系统的小区信息 → 小区身份，范围外的值去掉。CDMA 没有这些字段，只记制式和是否注册。 */
+/**
+ * 系统的小区信息 → 小区身份，范围外的值去掉。CDMA 没有这些字段，只记制式、是否注册和信号。
+ * 同时带上这个小区自己的信号强度和服务关系（邻区也有）。
+ */
 @Suppress("DEPRECATION") // CellInfoCdma：CDMA 网络已经关停，类标为过时，老机型上仍可能报告
 internal fun CellInfo.toIdentity(): CellIdentityInfo? {
+    val connection = CellularMath.connectionOf(cellConnectionStatus)
     return when (this) {
         is CellInfoLte -> cellIdentity.let { id ->
             CellIdentityInfo(
@@ -327,6 +479,12 @@ internal fun CellInfo.toIdentity(): CellIdentityInfo? {
                 pci = CellularMath.valid(id.pci, CellularMath.LTE_PCI),
                 channel = CellularMath.valid(id.earfcn, CellularMath.EARFCN),
                 bandwidthKhz = CellularMath.valid(id.bandwidth, CellularMath.LTE_BANDWIDTH_KHZ),
+                cellId = CellularMath.valid(id.ci.toLong(), CellularMath.LTE_ECI),
+                areaCode = CellularMath.valid(id.tac, CellularMath.LTE_TAC),
+                mcc = CellularMath.plmnPart(id.mccString, 3..3),
+                mnc = CellularMath.plmnPart(id.mncString, 2..3),
+                signal = cellSignalStrength.toSignal(),
+                connection = connection,
             )
         }
         is CellInfoNr -> (cellIdentity as? CellIdentityNr)?.let { id ->
@@ -336,6 +494,12 @@ internal fun CellInfo.toIdentity(): CellIdentityInfo? {
                 bands = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) id.bands.toList() else emptyList(),
                 pci = CellularMath.valid(id.pci, CellularMath.NR_PCI),
                 channel = CellularMath.valid(id.nrarfcn, CellularMath.NR_ARFCN),
+                cellId = CellularMath.valid(id.nci, CellularMath.NR_NCI),
+                areaCode = CellularMath.valid(id.tac, CellularMath.NR_TAC),
+                mcc = CellularMath.plmnPart(id.mccString, 3..3),
+                mnc = CellularMath.plmnPart(id.mncString, 2..3),
+                signal = cellSignalStrength.toSignal(),
+                connection = connection,
             )
         }
         is CellInfoWcdma -> cellIdentity.let { id ->
@@ -344,6 +508,12 @@ internal fun CellInfo.toIdentity(): CellIdentityInfo? {
                 isRegistered,
                 pci = CellularMath.valid(id.psc, CellularMath.WCDMA_PSC),
                 channel = CellularMath.valid(id.uarfcn, CellularMath.UARFCN),
+                cellId = CellularMath.valid(id.cid.toLong(), CellularMath.UTRAN_CID),
+                areaCode = CellularMath.valid(id.lac, CellularMath.LAC),
+                mcc = CellularMath.plmnPart(id.mccString, 3..3),
+                mnc = CellularMath.plmnPart(id.mncString, 2..3),
+                signal = cellSignalStrength.toSignal(),
+                connection = connection,
             )
         }
         is CellInfoTdscdma -> cellIdentity.let { id ->
@@ -352,6 +522,12 @@ internal fun CellInfo.toIdentity(): CellIdentityInfo? {
                 isRegistered,
                 pci = CellularMath.valid(id.cpid, CellularMath.TDSCDMA_CPID),
                 channel = CellularMath.valid(id.uarfcn, CellularMath.TDSCDMA_UARFCN),
+                cellId = CellularMath.valid(id.cid.toLong(), CellularMath.UTRAN_CID),
+                areaCode = CellularMath.valid(id.lac, CellularMath.LAC),
+                mcc = CellularMath.plmnPart(id.mccString, 3..3),
+                mnc = CellularMath.plmnPart(id.mncString, 2..3),
+                signal = cellSignalStrength.toSignal(),
+                connection = connection,
             )
         }
         is CellInfoGsm -> cellIdentity.let { id ->
@@ -360,9 +536,20 @@ internal fun CellInfo.toIdentity(): CellIdentityInfo? {
                 isRegistered,
                 pci = CellularMath.valid(id.bsic, CellularMath.GSM_BSIC),
                 channel = CellularMath.valid(id.arfcn, CellularMath.GSM_ARFCN),
+                cellId = CellularMath.valid(id.cid.toLong(), CellularMath.GSM_CID),
+                areaCode = CellularMath.valid(id.lac, CellularMath.LAC),
+                mcc = CellularMath.plmnPart(id.mccString, 3..3),
+                mnc = CellularMath.plmnPart(id.mncString, 2..3),
+                signal = cellSignalStrength.toSignal(),
+                connection = connection,
             )
         }
-        is CellInfoCdma -> CellIdentityInfo(CellRat.CDMA, isRegistered)
+        is CellInfoCdma -> CellIdentityInfo(
+            CellRat.CDMA,
+            isRegistered,
+            signal = cellSignalStrength.toSignal(),
+            connection = connection,
+        )
         else -> null
     }
 }

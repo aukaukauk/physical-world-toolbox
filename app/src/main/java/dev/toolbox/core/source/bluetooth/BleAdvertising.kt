@@ -1,0 +1,279 @@
+package dev.toolbox.core.source.bluetooth
+
+/*
+ * BLE 广播内容的纯计算：把广播包的原始字节（`ScanRecord.getBytes()`）拆成 AD 结构、合并同一台设备先后收到的几条，
+ * 以及按到达时间估计广播间隔。不碰 Android 的类（`ScanRecord` 在单元测试里用不了），单元测试覆盖。
+ *
+ * AD 结构：每段是「长度 1 字节、类型 1 字节、数据（长度 − 1 字节）」，长度为 0 表示后面是填充。
+ * 类型编号见 Bluetooth Assigned Numbers 的「Common Data Types」。
+ */
+
+/**
+ * 一段不可变的字节。数据类里直接放 `ByteArray` 时 `equals` 比的是引用，这里按内容比较。
+ */
+class BleBytes(bytes: ByteArray) {
+    private val data = bytes.copyOf()
+
+    val size: Int get() = data.size
+
+    /** 第 [index] 个字节，按无符号 0..255。 */
+    operator fun get(index: Int): Int = data[index].toInt() and 0xFF
+
+    fun isEmpty(): Boolean = data.isEmpty()
+
+    /** 从 [from] 起（含）到 [to]（不含）的一段。 */
+    fun slice(from: Int, to: Int = size): BleBytes = BleBytes(data.copyOfRange(from.coerceIn(0, size), to.coerceIn(from.coerceIn(0, size), size)))
+
+    /** 大写十六进制，两位一组、空格分开：「4C 00 02 15」。 */
+    fun hex(): String = data.joinToString(" ") { "%02X".format(it.toInt() and 0xFF) }
+
+    override fun equals(other: Any?): Boolean = other is BleBytes && data.contentEquals(other.data)
+
+    override fun hashCode(): Int = data.contentHashCode()
+
+    override fun toString(): String = hex()
+}
+
+/** 厂商自定义数据（AD 类型 0xFF）：前两个字节是公司编号（小端），后面是厂商自己的格式。 */
+data class BleManufacturerData(val companyId: Int, val data: BleBytes)
+
+/** 服务数据（AD 类型 0x16 / 0x20 / 0x21）：服务 UUID 加上服务自己的数据。 */
+data class BleServiceData(val uuid: String, val data: BleBytes)
+
+/**
+ * 一台设备的广播里认出来的内容。没有的项为 null 或空列表。
+ *
+ * @property flags AD 类型 0x01 的标志字节。
+ * @property localName 完整或缩短的设备名（0x09 / 0x08），UTF-8。
+ * @property txPowerDbm 广播里声明的发射功率（0x0A，有符号）。
+ * @property serviceUuids 服务 UUID（0x02–0x07），统一写成 128 位小写的完整形式（见 [bleUuid16]），去重、按出现顺序。
+ * @property appearance 外观编号（0x19，小端两字节）。
+ */
+data class BleAdData(
+    val flags: Int? = null,
+    val localName: String? = null,
+    val txPowerDbm: Int? = null,
+    val serviceUuids: List<String> = emptyList(),
+    val serviceData: List<BleServiceData> = emptyList(),
+    val manufacturerData: List<BleManufacturerData> = emptyList(),
+    val appearance: Int? = null,
+) {
+    val isEmpty: Boolean
+        get() = flags == null && localName == null && txPowerDbm == null && serviceUuids.isEmpty() &&
+            serviceData.isEmpty() && manufacturerData.isEmpty() && appearance == null
+
+    /**
+     * 和同一台设备以前收到的内容合并：这一条有的项用这一条的，没有的保留以前的。
+     * 广播包和扫描响应交替到达、各带一部分内容，只看最新一条会时有时无。
+     * 厂商数据按公司编号、服务数据按 UUID 各留最新的一份；服务 UUID 取并集（新的在前）。
+     */
+    fun mergedOver(older: BleAdData?): BleAdData {
+        if (older == null) return this
+        return BleAdData(
+            flags = flags ?: older.flags,
+            localName = localName ?: older.localName,
+            txPowerDbm = txPowerDbm ?: older.txPowerDbm,
+            serviceUuids = (serviceUuids + older.serviceUuids).distinct(),
+            serviceData = (serviceData + older.serviceData).distinctBy { it.uuid },
+            manufacturerData = (manufacturerData + older.manufacturerData).distinctBy { it.companyId },
+            appearance = appearance ?: older.appearance,
+        )
+    }
+}
+
+/** 蓝牙基础 UUID 的后半段：16 位、32 位的短 UUID 都是 `0000xxxx-0000-1000-8000-00805f9b34fb` 的简写。 */
+private const val BASE_UUID_SUFFIX = "-0000-1000-8000-00805f9b34fb"
+
+/** 16 位或 32 位短 UUID → 完整的 128 位写法（小写）。 */
+fun bleUuid16(value: Long): String = "%08x".format(value and 0xFFFF_FFFFL) + BASE_UUID_SUFFIX
+
+/** 完整 UUID 是基础 UUID 上的短 UUID 时返回那个短值（16 位或 32 位），否则 null。 */
+fun bleShortUuid(uuid: String): Long? {
+    val u = uuid.lowercase()
+    if (u.length != 36 || !u.endsWith(BASE_UUID_SUFFIX)) return null
+    return u.substring(0, 8).toLongOrNull(16)
+}
+
+/** AD 类型编号。 */
+private object AdType {
+    const val FLAGS = 0x01
+    const val UUID16_INCOMPLETE = 0x02
+    const val UUID16_COMPLETE = 0x03
+    const val UUID32_INCOMPLETE = 0x04
+    const val UUID32_COMPLETE = 0x05
+    const val UUID128_INCOMPLETE = 0x06
+    const val UUID128_COMPLETE = 0x07
+    const val NAME_SHORT = 0x08
+    const val NAME_COMPLETE = 0x09
+    const val TX_POWER = 0x0A
+    const val SERVICE_DATA_16 = 0x16
+    const val APPEARANCE = 0x19
+    const val SERVICE_DATA_32 = 0x20
+    const val SERVICE_DATA_128 = 0x21
+    const val MANUFACTURER = 0xFF
+}
+
+/**
+ * 拆广播包。坏数据（某段长度超出了包尾）停在那一段之前，前面已经拆出来的照样返回；长度 0 之后是填充，不再往下看。
+ * 一个可用的项也没有时返回 null。
+ */
+fun parseBleAdvertising(bytes: ByteArray?): BleAdData? {
+    if (bytes == null || bytes.isEmpty()) return null
+    var flags: Int? = null
+    var name: String? = null
+    var nameComplete = false
+    var tx: Int? = null
+    val uuids = LinkedHashSet<String>()
+    val serviceData = ArrayList<BleServiceData>()
+    val manufacturer = ArrayList<BleManufacturerData>()
+    var appearance: Int? = null
+
+    var i = 0
+    while (i < bytes.size) {
+        val length = bytes[i].toInt() and 0xFF
+        if (length == 0) break
+        val end = i + 1 + length // 这一段之后的位置
+        if (end > bytes.size) break
+        val type = bytes[i + 1].toInt() and 0xFF
+        val from = i + 2
+        val size = length - 1
+        when (type) {
+            AdType.FLAGS -> if (size >= 1) flags = u8(bytes, from)
+            AdType.UUID16_INCOMPLETE, AdType.UUID16_COMPLETE ->
+                for (k in 0 until size / 2) uuids += bleUuid16(le(bytes, from + 2 * k, 2))
+            AdType.UUID32_INCOMPLETE, AdType.UUID32_COMPLETE ->
+                for (k in 0 until size / 4) uuids += bleUuid16(le(bytes, from + 4 * k, 4))
+            AdType.UUID128_INCOMPLETE, AdType.UUID128_COMPLETE ->
+                for (k in 0 until size / 16) uuids += uuid128(bytes, from + 16 * k)
+            AdType.NAME_SHORT, AdType.NAME_COMPLETE -> {
+                val text = String(bytes, from, size, Charsets.UTF_8).trim { it <= ' ' || it == '\u0000' }
+                // 完整名称优先于缩短的名称
+                if (text.isNotEmpty() && (name == null || (type == AdType.NAME_COMPLETE && !nameComplete))) {
+                    name = text
+                    nameComplete = type == AdType.NAME_COMPLETE
+                }
+            }
+            AdType.TX_POWER -> if (size >= 1) tx = bytes[from].toInt()
+            AdType.APPEARANCE -> if (size >= 2) appearance = le(bytes, from, 2).toInt()
+            AdType.SERVICE_DATA_16 -> if (size >= 2) {
+                serviceData += BleServiceData(bleUuid16(le(bytes, from, 2)), slice(bytes, from + 2, end))
+            }
+            AdType.SERVICE_DATA_32 -> if (size >= 4) {
+                serviceData += BleServiceData(bleUuid16(le(bytes, from, 4)), slice(bytes, from + 4, end))
+            }
+            AdType.SERVICE_DATA_128 -> if (size >= 16) {
+                serviceData += BleServiceData(uuid128(bytes, from), slice(bytes, from + 16, end))
+            }
+            AdType.MANUFACTURER -> if (size >= 2) {
+                manufacturer += BleManufacturerData(le(bytes, from, 2).toInt(), slice(bytes, from + 2, end))
+            }
+        }
+        i = end
+    }
+    val ad = BleAdData(
+        flags = flags,
+        localName = name,
+        txPowerDbm = tx,
+        serviceUuids = uuids.toList(),
+        serviceData = serviceData,
+        manufacturerData = manufacturer,
+        appearance = appearance,
+    )
+    return ad.takeUnless { it.isEmpty }
+}
+
+private fun u8(bytes: ByteArray, at: Int): Int = bytes[at].toInt() and 0xFF
+
+/** 小端的 [count] 字节无符号整数。 */
+private fun le(bytes: ByteArray, at: Int, count: Int): Long {
+    var v = 0L
+    for (k in count - 1 downTo 0) v = (v shl 8) or (bytes[at + k].toLong() and 0xFF)
+    return v
+}
+
+private fun slice(bytes: ByteArray, from: Int, to: Int): BleBytes = BleBytes(bytes.copyOfRange(from, to))
+
+/** 广播里的 128 位 UUID 是小端存的：倒过来才是通常的写法。 */
+private fun uuid128(bytes: ByteArray, at: Int): String {
+    val hex = (15 downTo 0).joinToString("") { "%02x".format(bytes[at + it].toInt() and 0xFF) }
+    return "${hex.substring(0, 8)}-${hex.substring(8, 12)}-${hex.substring(12, 16)}-${hex.substring(16, 20)}-${hex.substring(20)}"
+}
+
+// ── 认得出的几种格式 ──
+
+/** Apple 的公司编号。 */
+const val COMPANY_APPLE = 0x004C
+
+/**
+ * iBeacon：Apple 厂商数据里类型 0x02、长度 0x15 的那一种。
+ *
+ * @property uuid 大写、带连字符的 UUID（大端，和配置 iBeacon 时写的一样）。
+ * @property measuredPowerDbm 发射方标定的「1 米处的 RSSI」。
+ */
+data class IBeacon(val uuid: String, val major: Int, val minor: Int, val measuredPowerDbm: Int)
+
+/** 厂商数据是 iBeacon 时拆出来，否则 null。 */
+fun iBeaconOf(m: BleManufacturerData): IBeacon? {
+    val d = m.data
+    if (m.companyId != COMPANY_APPLE || d.size < 23 || d[0] != 0x02 || d[1] != 0x15) return null
+    val hex = (2 until 18).joinToString("") { "%02X".format(d[it]) }
+    val uuid = "${hex.substring(0, 8)}-${hex.substring(8, 12)}-${hex.substring(12, 16)}-${hex.substring(16, 20)}-${hex.substring(20)}"
+    val major = (d[18] shl 8) or d[19]
+    val minor = (d[20] shl 8) or d[21]
+    val power = d[22].toByte().toInt()
+    return IBeacon(uuid, major, minor, power)
+}
+
+/** Eddystone 的服务 UUID（0xFEAA）。 */
+val EDDYSTONE_UUID: String = bleUuid16(0xFEAA)
+
+/** Eddystone 的帧类型（服务数据的第一个字节）。 */
+enum class EddystoneFrame { UID, URL, TLM, EID }
+
+/** 服务数据是 Eddystone 时给出帧类型，否则 null。 */
+fun eddystoneFrameOf(s: BleServiceData): EddystoneFrame? {
+    if (s.uuid != EDDYSTONE_UUID || s.data.isEmpty()) return null
+    return when (s.data[0]) {
+        0x00 -> EddystoneFrame.UID
+        0x10 -> EddystoneFrame.URL
+        0x20 -> EddystoneFrame.TLM
+        0x30 -> EddystoneFrame.EID
+        else -> null
+    }
+}
+
+// ── 广播间隔 ──
+
+/**
+ * 同一次广播事件里先后到达的两条（广播包和它的扫描响应）间隔很短，不算一个广播间隔。
+ * 规范里两次广播事件至少隔 20 ms（再加 0–10 ms 的随机延迟）。
+ */
+const val SAME_EVENT_NANOS = 15_000_000L
+
+/** 估计广播间隔至少要几个间隔样本。 */
+const val MIN_INTERVAL_SAMPLES = 4
+
+/**
+ * 按收到广播的时间估计广播间隔（毫秒）。先把同一次广播事件里先后到达的几条（和这次事件的第一条相隔不超过
+ * [SAME_EVENT_NANOS]，例如广播包和它的扫描响应）合成一次，再取相邻两次事件开头的时间差的下四分位数。
+ *
+ * 为什么不取平均或中位数：扫描每次只听一个广播信道，又在三个信道之间轮换，经常漏收，漏一次时间差就翻倍；
+ * 漏收只会让时间差变长，不会变短，所以偏短的那一端更接近真实间隔。同一台设备每次还要加 0–10 ms 的随机延迟，
+ * 结果是「大约」。时间差少于 [MIN_INTERVAL_SAMPLES] 个时返回 null。
+ *
+ * @param arrivalsNanos 收到广播的时间（同一时间基准），不要求排好序。
+ */
+fun estimateAdvertisingIntervalMillis(arrivalsNanos: LongArray): Int? {
+    if (arrivalsNanos.size < 2) return null
+    val sorted = arrivalsNanos.sortedArray()
+    val events = ArrayList<Long>(sorted.size)
+    for (t in sorted) {
+        if (events.isEmpty() || t - events.last() > SAME_EVENT_NANOS) events += t
+    }
+    val gaps = ArrayList<Long>(events.size)
+    for (k in 1 until events.size) gaps += events[k] - events[k - 1]
+    if (gaps.size < MIN_INTERVAL_SAMPLES) return null
+    gaps.sort()
+    val q = gaps[(gaps.size - 1) / 4]
+    return ((q + 500_000L) / 1_000_000L).toInt()
+}

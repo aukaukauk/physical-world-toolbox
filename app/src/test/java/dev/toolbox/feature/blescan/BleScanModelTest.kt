@@ -1,0 +1,338 @@
+package dev.toolbox.feature.blescan
+
+import dev.toolbox.core.source.bluetooth.BleAdData
+import dev.toolbox.core.source.bluetooth.BleBytes
+import dev.toolbox.core.source.bluetooth.BleDevice
+import dev.toolbox.core.source.bluetooth.BleManufacturerData
+import dev.toolbox.core.source.bluetooth.BleScanSnapshot
+import dev.toolbox.core.source.bluetooth.BleScanState
+import dev.toolbox.core.source.bluetooth.BleServiceData
+import dev.toolbox.core.source.bluetooth.EDDYSTONE_UUID
+import dev.toolbox.core.source.bluetooth.EddystoneFrame
+import dev.toolbox.core.source.bluetooth.bleUuid16
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class BleScanModelTest {
+
+    private val sec = 1_000_000_000L
+
+    private fun device(
+        address: String,
+        name: String?,
+        rssi: Float,
+        connectable: Boolean = true,
+        firstSeen: Long = 0L,
+        lastSeen: Long = 10 * sec,
+        ad: BleAdData? = null,
+    ) = BleDevice(address, name, rssi, connectable, lastSeen, firstSeenNanos = firstSeen, advertising = ad)
+
+    private fun bytes(vararg v: Int) = BleBytes(ByteArray(v.size) { v[it].toByte() })
+
+    private val appleAd = BleAdData(manufacturerData = listOf(BleManufacturerData(0x004C, bytes(0x10, 0x05))))
+    private val beaconAd = BleAdData(
+        manufacturerData = listOf(
+            BleManufacturerData(0x004C, bytes(0x02, 0x15, *IntArray(16) { it }, 0x00, 0x01, 0x00, 0x02, 0xC5)),
+        ),
+    )
+    private val eddystoneAd = BleAdData(serviceData = listOf(BleServiceData(EDDYSTONE_UUID, bytes(0x10, 0x00))))
+
+    private val earbuds = device("00:00:00:00:3A:9F", "耳机", -48f, firstSeen = 5 * sec, ad = appleAd)
+    private val band = device("00:00:00:00:C1:07", "手环", -55f, firstSeen = 1 * sec)
+    private val beacon = device("00:00:00:00:5B:D4", null, -66f, connectable = false, firstSeen = 8 * sec, ad = beaconAd)
+    private val tv = device("00:00:00:00:0F:A8", "Apple TV", -70f, firstSeen = 2 * sec)
+    private val unknown = device("00:00:00:00:E7:31", null, -83f, connectable = false, firstSeen = 3 * sec)
+    private val all = listOf(unknown, tv, beacon, band, earbuds)
+
+    private val natural: Comparator<in String> = naturalOrder<String>()
+
+    // ── 品牌 ──
+
+    @Test
+    fun `brand prefers beacon type over company name`() {
+        assertEquals("Apple", brandOf(earbuds))
+        assertEquals(BRAND_IBEACON, brandOf(beacon))
+        assertEquals(BRAND_EDDYSTONE, brandOf(device("a", null, -60f, ad = eddystoneAd)))
+        assertEquals(BRAND_EDDYSTONE, brandOf(device("a", null, -60f, ad = BleAdData(serviceUuids = listOf(EDDYSTONE_UUID)))))
+        assertNull(brandOf(band))
+        assertNull(brandOf(device("a", null, -60f, ad = BleAdData(manufacturerData = listOf(BleManufacturerData(0x7FFF, bytes(1)))))))
+    }
+
+    // ── 筛选 ──
+
+    @Test
+    fun `filter by text matches name, brand and address tail ignoring case`() {
+        fun names(q: String) = all.filter { matchesFilter(it, BleFilter(query = q)) }.map { it.address.takeLast(5) }.toSet()
+        assertEquals(setOf("3A:9F", "0F:A8"), names("apple")) // 耳机的厂商、电视的名字
+        assertEquals(setOf("5B:D4"), names("ibeacon"))
+        assertEquals(setOf("E7:31"), names("e7:3"))
+        assertEquals(setOf("C1:07"), names(" 手环 "))
+        assertEquals(all.size, names("").size)
+        assertTrue(names("没有这个").isEmpty())
+    }
+
+    @Test
+    fun `filter by signal threshold and connectable`() {
+        val strong = all.filter { matchesFilter(it, BleFilter(minRssiDbm = -70)) }
+        assertEquals(setOf(earbuds, band, beacon, tv), strong.toSet())
+        // 取整后比较：−70.4 算 −70
+        assertTrue(matchesFilter(device("x", null, -70.4f), BleFilter(minRssiDbm = -70)))
+        assertFalse(matchesFilter(device("x", null, -70.6f), BleFilter(minRssiDbm = -70)))
+        val connectable = all.filter { matchesFilter(it, BleFilter(connectableOnly = true)) }
+        assertEquals(setOf(earbuds, band, tv), connectable.toSet())
+        assertTrue(BleFilter(connectableOnly = true).isActive)
+        assertTrue(BleFilter(query = "a").isActive)
+        assertFalse(BleFilter(query = "  ").isActive)
+        assertEquals(BLE_SIGNAL_THRESHOLDS, listOf(null, -90, -80, -70))
+    }
+
+    // ── 排序 ──
+
+    @Test
+    fun `sort by signal, by name with unnamed last, and by first seen`() {
+        assertEquals(listOf(earbuds, band, beacon, tv, unknown), sortDevices(all, BleSort.SIGNAL, natural))
+        // 有名字的按名字，没名字的放最后、按信号
+        assertEquals(listOf(tv, band, earbuds, beacon, unknown), sortDevices(all, BleSort.NAME, natural))
+        assertEquals(listOf(beacon, earbuds, unknown, tv, band), sortDevices(all, BleSort.RECENT, natural))
+    }
+
+    @Test
+    fun `equal keys fall back to signal then address so the order is stable`() {
+        val a = device("A", "同名", -60f)
+        val b = device("B", "同名", -60f)
+        val c = device("C", "同名", -50f)
+        assertEquals(listOf(c, a, b), sortDevices(listOf(b, a, c), BleSort.NAME, natural))
+        assertEquals(listOf(c, a, b), sortDevices(listOf(b, c, a), BleSort.SIGNAL, natural))
+    }
+
+    @Test
+    fun `chinese names sort by pinyin`() {
+        val names = listOf("温湿度计", "电视", "耳机", "手环")
+        val sorted = names.sortedWith(chineseOrder())
+        // diàn、ěr、shǒu、wēn
+        assertEquals(listOf("电视", "耳机", "手环", "温湿度计"), sorted)
+    }
+
+    @Test
+    fun `filter and sort combine`() {
+        val result = filterAndSort(all, BleFilter(connectableOnly = true, minRssiDbm = -60), BleSort.NAME, natural)
+        assertEquals(listOf(band, earbuds), result)
+    }
+
+    // ── 表格行 ──
+
+    @Test
+    fun `row rounds rssi and sizes the bar like the design`() {
+        val row = bleRow(device("00:11:22:33:3a:9f", null, -47.6f, ad = appleAd))
+        assertEquals(-48, row.rssiDbm)
+        assertEquals("3A:9F", row.tail)
+        assertEquals("Apple", row.brand)
+        assertEquals((100 - 48) / 60f, row.fraction, 1e-6f)
+        assertEquals(1f, signalFraction(-30), 0f)
+        assertEquals(0.04f, signalFraction(-100), 0f)
+        assertEquals(0.04f, signalFraction(-120), 0f)
+    }
+
+    // ── 信号历史 ──
+
+    @Test
+    fun `history records a point only when the device was heard again`() {
+        val h = BleSignalHistory()
+        val d = device("A", null, -60f, lastSeen = 1 * sec)
+        h.add(1 * sec, listOf(d))
+        // 这一秒没有新广播：不记点
+        h.add(2 * sec, listOf(d))
+        h.add(3 * sec, listOf(d.copy(rssiDbm = -62f, lastSeenNanos = 3 * sec)))
+        assertEquals(listOf(RssiPoint(1_000, -60f), RssiPoint(3_000, -62f)), h.points("A"))
+        assertEquals(-62f, h.lastKnown("A")!!.rssiDbm, 0f)
+        assertTrue(h.points("B").isEmpty())
+        assertNull(h.lastKnown("B"))
+    }
+
+    @Test
+    fun `leaving the table adds one gap and the track expires after the window`() {
+        val h = BleSignalHistory()
+        h.add(1 * sec, listOf(device("A", null, -60f, lastSeen = 1 * sec)))
+        h.add(2 * sec, emptyList())
+        h.add(3 * sec, emptyList())
+        val points = h.points("A")
+        assertEquals(2, points.size)
+        assertTrue(points.last().value.isNaN())
+        assertNotNull(h.lastKnown("A"))
+        // 回来：另起一段
+        h.add(4 * sec, listOf(device("A", null, -58f, lastSeen = 4 * sec)))
+        assertEquals(listOf(1_000L, 2_000L, 4_000L), h.points("A").map { it.timeMillis })
+        // 再走掉、过了一分钟：整个去掉
+        h.add(5 * sec, emptyList())
+        h.add(70 * sec, emptyList())
+        assertEquals(0, h.size)
+        assertNull(h.lastKnown("A"))
+    }
+
+    @Test
+    fun `history drops points older than the window`() {
+        val h = BleSignalHistory()
+        for (t in 0..90) h.add(t * sec, listOf(device("A", null, -60f - t % 3, lastSeen = t * sec)))
+        val points = h.points("A")
+        assertEquals(30_000L, points.first().timeMillis)
+        assertEquals(90_000L, points.last().timeMillis)
+        assertEquals(61, points.size)
+        // 时间倒退：清空
+        h.add(1 * sec, emptyList())
+        assertEquals(0, h.size)
+    }
+
+    @Test
+    fun `span widens in 10 dB steps`() {
+        assertEquals(BLE_BASE_SPAN, rssiSpan(emptyList()))
+        assertEquals(BLE_BASE_SPAN, rssiSpan(listOf(RssiPoint(0, -70f), RssiPoint(1, Float.NaN))))
+        assertEquals(RssiSpan(-110f, -40f), rssiSpan(listOf(RssiPoint(0, -103f))))
+        assertEquals(RssiSpan(-100f, -30f), rssiSpan(listOf(RssiPoint(0, -35f))))
+    }
+
+    // ── 详情 ──
+
+    @Test
+    fun `manufacturer and service items decode what they can`() {
+        val items = manufacturerItems(beaconAd)
+        assertEquals(1, items.size)
+        assertEquals("Apple", items.single().company)
+        assertEquals(1, items.single().iBeacon?.major)
+        assertEquals(2, items.single().iBeacon?.minor)
+        assertNull(manufacturerItems(BleAdData(manufacturerData = listOf(BleManufacturerData(0x7FFF, bytes(1))))).single().company)
+        assertTrue(manufacturerItems(null).isEmpty())
+
+        val ad = BleAdData(
+            serviceUuids = listOf(bleUuid16(0x180F), EDDYSTONE_UUID),
+            serviceData = listOf(BleServiceData(EDDYSTONE_UUID, bytes(0x20, 0x00)), BleServiceData(bleUuid16(0xFE95), bytes(0x50, 0x20))),
+        )
+        val services = serviceItems(ad)
+        assertEquals(listOf(bleUuid16(0x180F), EDDYSTONE_UUID, bleUuid16(0xFE95)), services.map { it.uuid })
+        assertEquals(listOf("电池", "Eddystone", "小米"), services.map { it.name })
+        assertEquals(listOf(null, EddystoneFrame.TLM, null), services.map { it.eddystone })
+        assertEquals(listOf(null, "20 00", "50 20"), services.map { it.dataHex })
+        assertTrue(serviceItems(null).isEmpty())
+    }
+
+    @Test
+    fun `long data is cut short`() {
+        val long = BleBytes(ByteArray(30) { it.toByte() })
+        val preview = hexPreview(long)
+        assertTrue(preview.endsWith(" …"))
+        assertEquals(HEX_PREVIEW_BYTES, preview.removeSuffix(" …").split(' ').size)
+        assertEquals("01 02", hexPreview(bytes(1, 2)))
+    }
+
+    @Test
+    fun `names for companies, services, appearances and uuids`() {
+        assertEquals("Apple", BleNames.company(0x004C))
+        assertNull(BleNames.company(0x7FFF))
+        assertEquals("心率", BleNames.service(bleUuid16(0x180D)))
+        assertNull(BleNames.service(bleUuid16(0x12345678)))
+        assertNull(BleNames.service("00010203-0405-0607-0809-0a0b0c0d0e0f"))
+        assertEquals("键盘", BleNames.appearance(0x03C1))
+        assertEquals("输入设备", BleNames.appearance(0x03C0))
+        assertEquals("手表", BleNames.appearance(0x00C1))
+        assertEquals("耳机", BleNames.appearance(0x0941))
+        assertNull(BleNames.appearance(0x0000))
+        assertEquals("0x004C", companyIdText(0x004C))
+        assertEquals("0x180F", uuidText(bleUuid16(0x180F)))
+        assertEquals("0x12345678", uuidText(bleUuid16(0x12345678)))
+        assertEquals("00010203-0405-0607-0809-0A0B0C0D0E0F", uuidText("00010203-0405-0607-0809-0a0b0c0d0e0f"))
+    }
+
+    // ── 页面状态 ──
+
+    private fun snapshot(t: Long, vararg devices: BleDevice, state: BleScanState = BleScanState.SCANNING) =
+        BleScanSnapshot(state, devices.toList(), t)
+
+    @Test
+    fun `tracker builds counts, rows and the scanning time`() {
+        val tracker = BleScanTracker()
+        for (t in 1..5) tracker.onSnapshot(snapshot(t * sec, *all.map { it.copy(lastSeenNanos = t * sec) }.toTypedArray()))
+        val state = tracker.state(true, BleControls(filter = BleFilter(connectableOnly = true)), natural)
+        assertEquals(BleScanState.SCANNING, state.scan)
+        assertEquals(5, state.total)
+        assertEquals(3, state.connectable)
+        assertEquals(-48, state.strongestDbm)
+        assertEquals(3, state.matched)
+        assertEquals(listOf("耳机", "手环", "Apple TV"), state.rows.map { it.name })
+        assertEquals(4, state.scannedSeconds)
+        assertNull(state.detail)
+    }
+
+    @Test
+    fun `scanning time skips pauses and blocked states`() {
+        val tracker = BleScanTracker()
+        tracker.onSnapshot(snapshot(1 * sec))
+        tracker.onSnapshot(snapshot(2 * sec))
+        tracker.onPaused()
+        // 停了一分钟
+        tracker.onSnapshot(snapshot(62 * sec))
+        tracker.onSnapshot(snapshot(63 * sec))
+        tracker.onSnapshot(snapshot(64 * sec, state = BleScanState.BLUETOOTH_OFF))
+        tracker.onSnapshot(snapshot(65 * sec))
+        tracker.onSnapshot(snapshot(66 * sec))
+        assertEquals(3, tracker.state(true, BleControls(), natural).scannedSeconds)
+    }
+
+    @Test
+    fun `rows are capped but the match count is not`() {
+        val many = (0 until BLE_MAX_ROWS + 20).map { device("D$it", null, -50f - it % 40) }
+        val tracker = BleScanTracker()
+        tracker.onSnapshot(snapshot(1 * sec, *many.toTypedArray()))
+        val state = tracker.state(true, BleControls(), natural)
+        assertEquals(BLE_MAX_ROWS, state.rows.size)
+        assertEquals(BLE_MAX_ROWS + 20, state.matched)
+    }
+
+    @Test
+    fun `detail follows the selected device after it leaves the table`() {
+        val tracker = BleScanTracker()
+        val d = earbuds.copy(firstSeenNanos = 1 * sec)
+        tracker.onSnapshot(snapshot(1 * sec, d.copy(lastSeenNanos = 1 * sec)))
+        tracker.onSnapshot(snapshot(2 * sec, d.copy(lastSeenNanos = 2 * sec, rssiDbm = -50f)))
+        val controls = BleControls(selected = d.address)
+        val live = tracker.state(true, controls, natural).detail!!
+        assertTrue(live.inRange)
+        assertEquals(0, live.silentSeconds)
+        assertEquals(1, live.seenSeconds)
+        assertEquals(listOf(-48f, -50f), live.history.map { it.value })
+        assertEquals("Apple", live.manufacturers.single().company)
+
+        tracker.onSnapshot(snapshot(14 * sec))
+        val gone = tracker.state(true, controls, natural).detail!!
+        assertFalse(gone.inRange)
+        assertEquals(12, gone.silentSeconds)
+        assertTrue(gone.history.last().value.isNaN())
+
+        // 历史也过期了：用选中时记下的那份
+        tracker.onSnapshot(snapshot(80 * sec))
+        val expired = tracker.state(true, controls, natural).detail!!
+        assertEquals(d.address, expired.device.address)
+        assertTrue(expired.history.isEmpty())
+
+        // 不认识的地址、没有快照：没有详情
+        assertNull(tracker.state(true, BleControls(selected = "nope"), natural).detail)
+        tracker.reset()
+        assertNull(tracker.state(true, controls, natural).detail)
+        assertNull(tracker.state(true, controls, natural).scan)
+        assertEquals(0, tracker.state(true, controls, natural).scannedSeconds)
+    }
+
+    @Test
+    fun `state echoes the controls`() {
+        val controls = BleControls(running = false, sort = BleSort.RECENT, filter = BleFilter(query = "x"))
+        val state = BleScanTracker().state(false, controls, natural)
+        assertFalse(state.present)
+        assertFalse(state.running)
+        assertEquals(BleSort.RECENT, state.sort)
+        assertEquals("x", state.filter.query)
+        assertNull(state.scan)
+        assertTrue(state.rows.isEmpty())
+    }
+}

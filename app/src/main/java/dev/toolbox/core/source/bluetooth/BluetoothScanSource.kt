@@ -76,6 +76,8 @@ data class BluetoothInfo(override val name: String = "", override val vendor: St
  * - 开始扫描前先看 [ScanStartBudget]：30 秒内最多开始 5 次，到上限时状态是 [BleScanState.WAITING]，等够了再开。
  * - 每秒检查一次：蓝牙开关、权限、（Android 11 及以下）定位开关。蓝牙关掉时停扫描、清空设备表；打开后自动重新开始。
  * - 超过 10 秒没有广播的设备从表里去掉（[BleDeviceTable]）。
+ * - 每条广播的原始内容（`ScanRecord.getBytes()`）当场拆开（[parseBleAdvertising]），设备表里合并保存，
+ *   连同广播次数、估计的广播间隔一起放进 [BleDevice]。
  *
  * 日志标签 `BluetoothScanSource` 打印每次开始和停止。
  */
@@ -126,12 +128,15 @@ class BluetoothScanSource(
             }
 
             private fun record(result: ScanResult) {
+                val record = result.scanRecord
                 val advert = BleAdvert(
                     address = result.device.address,
-                    name = result.scanRecord?.deviceName,
+                    name = record?.deviceName,
                     rssiDbm = result.rssi,
                     connectable = result.isConnectable,
                     timestampNanos = result.timestampNanos,
+                    txPowerDbm = result.txPower.takeIf { it != ScanResult.TX_POWER_NOT_PRESENT },
+                    advertising = parseBleAdvertising(record?.bytes),
                 )
                 synchronized(lock) { table.add(advert) }
             }
