@@ -3,8 +3,10 @@ package dev.toolbox.feature.datasource.radio
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.tooling.preview.Preview
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.toolbox.R
 import dev.toolbox.core.appViewModel
 import dev.toolbox.core.catalog.Category
@@ -17,6 +19,8 @@ import dev.toolbox.core.permission.PermissionPrompt
 import dev.toolbox.core.permission.PermissionStatus
 import dev.toolbox.core.permission.PermissionUiState
 import dev.toolbox.core.permission.rememberPermissionGate
+import dev.toolbox.core.record.RecorderState
+import dev.toolbox.core.record.StopRecordingWhenHidden
 import dev.toolbox.core.source.HistorySnapshot
 import dev.toolbox.core.source.RollingHistory
 import dev.toolbox.core.source.cellular.CellIdentityInfo
@@ -27,9 +31,12 @@ import dev.toolbox.core.source.cellular.CellSignal
 import dev.toolbox.core.source.cellular.CellState
 import dev.toolbox.core.source.cellular.CellularReading
 import dev.toolbox.feature.datasource.ChartSpan
-import dev.toolbox.feature.datasource.LaterAction
-import dev.toolbox.feature.datasource.LaterActionBar
+import dev.toolbox.feature.datasource.SourceActionBar
+import dev.toolbox.feature.datasource.SourceBarActions
+import dev.toolbox.feature.datasource.SourceExportState
 import dev.toolbox.feature.datasource.StatusPanel
+import dev.toolbox.feature.datasource.rememberSourceExport
+import dev.toolbox.feature.datasource.showSourceBar
 import dev.toolbox.feature.datasource.UsedByRow
 import dev.toolbox.feature.datasource.toolChips
 import dev.toolbox.ui.color
@@ -47,13 +54,21 @@ import kotlin.math.sin
 /** 蜂窝小区数据源页入口。 */
 @Composable
 internal fun CellularDetailRoute(nav: AppNavigator) {
-    val vm = appViewModel(key = "cellular") { CellularDetailViewModel(it.sources.cellular, it.catalog, it.hardware) }
+    val vm = appViewModel(key = "cellular") {
+        CellularDetailViewModel(it.sources.cellular, it.catalog, it.hardware, records = { it.records }, appScope = it.appScope)
+    }
     // 页面展开完才收集，数据源也就那时才注册
     val state by vm.state.collectAsStateWhenSettled()
     val span by vm.span.collectAsStateWhenSettled()
     // 精确位置只为小区身份；没有时信号强度照样显示
     val gate = rememberPermissionGate(AppPermission.LOCATION_PRECISE)
     LaunchedEffect(gate.state.isReady) { vm.setActive(gate.state.isReady) }
+    val recording by vm.recorder.state.collectAsStateWithLifecycle()
+    // 离开页面、切到后台：停止并保存
+    StopRecordingWhenHidden(vm.recorder)
+    val export = rememberSourceExport(vm.exporter)
+    val context = LocalContext.current
+    val title = stringResource(DataSourceId.CELLULAR.title)
     CellularDetailScreen(
         state = state,
         history = vm.history.whenSettled(),
@@ -62,8 +77,15 @@ internal fun CellularDetailRoute(nav: AppNavigator) {
         onPermissionAction = gate::performNextAction,
         onBack = nav::back,
         onTool = nav::openTool,
-        onRecord = { vm.onLater(LaterAction.RECORD) },
-        onExport = { vm.onLater(LaterAction.EXPORT) },
+        recording = recording,
+        export = export,
+        actions = SourceBarActions(
+            onRecord = { vm.toggleRecording(title) },
+            onOpenRecord = nav::openRecord,
+            onDismissRecording = vm::dismissRecording,
+            onExport = { vm.export(context, title) },
+            onDismissExport = vm::dismissExport,
+        ),
     )
 }
 
@@ -74,6 +96,8 @@ internal fun CellularDetailRoute(nav: AppNavigator) {
  * - 信号强度、制式、RSRQ、SINR、卡槽不需要权限。频段、PCI、信道号、带宽、邻区要精确位置权限：
  *   没有时在键值格上面放权限提示（进入页面不自己弹系统对话框），这几项写「—」。
  * - 飞行模式、没有 SIM 卡、无服务时，读数区换成说明，不画曲线、不列参数、不放底部按钮。
+ *   正在录制时底部按钮留着：录制照常继续（服务状态一列写明，信号各列留空，见 [CellularDetailRecording]）。
+ * - 录制不需要精确位置权限：没有时小区身份那几列留空。
  */
 @Composable
 fun CellularDetailScreen(
@@ -84,8 +108,9 @@ fun CellularDetailScreen(
     onPermissionAction: () -> Unit,
     onBack: () -> Unit,
     onTool: (ToolId) -> Unit,
-    onRecord: () -> Unit,
-    onExport: () -> Unit,
+    recording: RecorderState = RecorderState.Idle,
+    export: SourceExportState = SourceExportState.Idle,
+    actions: SourceBarActions = SourceBarActions.Noop,
 ) {
     val title = stringResource(DataSourceId.CELLULAR.title)
     val live = state.status == CellularStatus.LIVE
@@ -93,8 +118,12 @@ fun CellularDetailScreen(
         title = title,
         onBack = onBack,
         backContentDescription = stringResource(R.string.action_back),
-        bottomBar = if (live) {
-            { LaterActionBar(state.laterHint, onRecord, onExport) }
+        bottomBar = if (showSourceBar(live, recording)) {
+            {
+                // 收到第一条信号读数、在服务中才能开始
+                val ready = live && state.reading != null
+                SourceActionBar(recording, export, canRecord = ready, canExport = state.reading != null, actions = actions)
+            }
         } else {
             null
         },
@@ -152,6 +181,7 @@ private fun CellularPreview(
     state: CellularDetailUiState,
     status: PermissionStatus = PermissionStatus.Granted,
     history: Flow<HistorySnapshot>? = null,
+    recording: RecorderState = RecorderState.Idle,
 ) {
     ToolboxTheme(reducedMotion = true) {
         CellularDetailScreen(
@@ -162,8 +192,7 @@ private fun CellularPreview(
             onPermissionAction = {},
             onBack = {},
             onTool = {},
-            onRecord = {},
-            onExport = {},
+            recording = recording,
         )
     }
 }
@@ -220,8 +249,8 @@ private fun CellularWcdmaPreview() = CellularPreview(
         ),
         cells = CellInfoSnapshot(listOf(CellIdentityInfo(CellRat.WCDMA, true, pci = 301, channel = 10_713)), 0L),
         tools = previewTools,
-        laterHint = LaterAction.RECORD,
     ),
+    recording = RecorderState.Recording("preview", 61_000_000_000, 23, 2_400),
 )
 
 @Preview(name = "数据源 · 蜂窝（飞行模式）", widthDp = 390, heightDp = 800)

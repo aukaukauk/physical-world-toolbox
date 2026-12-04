@@ -2,14 +2,18 @@ package dev.toolbox.feature.datasource.radio
 
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.tooling.preview.Preview
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.toolbox.R
 import dev.toolbox.core.appViewModel
 import dev.toolbox.core.catalog.DataSourceId
 import dev.toolbox.core.catalog.ToolCatalog
 import dev.toolbox.core.catalog.ToolId
 import dev.toolbox.core.nav.AppNavigator
+import dev.toolbox.core.record.RecorderState
+import dev.toolbox.core.record.StopRecordingWhenHidden
 import dev.toolbox.core.source.HistorySnapshot
 import dev.toolbox.core.source.RollingHistory
 import dev.toolbox.core.source.wifi.WifiChannelWidth
@@ -18,9 +22,12 @@ import dev.toolbox.core.source.wifi.WifiLink
 import dev.toolbox.core.source.wifi.WifiReading
 import dev.toolbox.core.source.wifi.WifiSecurity
 import dev.toolbox.feature.datasource.ChartSpan
-import dev.toolbox.feature.datasource.LaterAction
-import dev.toolbox.feature.datasource.LaterActionBar
+import dev.toolbox.feature.datasource.SourceActionBar
+import dev.toolbox.feature.datasource.SourceBarActions
+import dev.toolbox.feature.datasource.SourceExportState
 import dev.toolbox.feature.datasource.StatusPanel
+import dev.toolbox.feature.datasource.rememberSourceExport
+import dev.toolbox.feature.datasource.showSourceBar
 import dev.toolbox.feature.datasource.UsedByRow
 import dev.toolbox.feature.datasource.toolChips
 import dev.toolbox.ui.components.DataReadingPanel
@@ -37,18 +44,33 @@ import kotlin.math.sin
 /** Wi-Fi 数据源页入口。 */
 @Composable
 internal fun WifiDetailRoute(nav: AppNavigator) {
-    val vm = appViewModel(key = "wifi") { WifiDetailViewModel(it.sources.wifi, it.catalog, it.hardware) }
+    val vm = appViewModel(key = "wifi") {
+        WifiDetailViewModel(it.sources.wifi, it.catalog, it.hardware, records = { it.records }, appScope = it.appScope)
+    }
     // 页面展开完才收集，数据源也就那时才开始读
     val state by vm.state.collectAsStateWhenSettled()
     val span by vm.span.collectAsStateWhenSettled()
+    val recording by vm.recorder.state.collectAsStateWithLifecycle()
+    // 离开页面、切到后台：停止并保存
+    StopRecordingWhenHidden(vm.recorder)
+    val export = rememberSourceExport(vm.exporter)
+    val context = LocalContext.current
+    val title = stringResource(DataSourceId.WIFI.title)
     WifiDetailScreen(
         state = state,
         history = vm.history.whenSettled(),
         span = span,
         onBack = nav::back,
         onTool = nav::openTool,
-        onRecord = { vm.onLater(LaterAction.RECORD) },
-        onExport = { vm.onLater(LaterAction.EXPORT) },
+        recording = recording,
+        export = export,
+        actions = SourceBarActions(
+            onRecord = { vm.toggleRecording(title) },
+            onOpenRecord = nav::openRecord,
+            onDismissRecording = vm::dismissRecording,
+            onExport = { vm.export(context, title) },
+            onDismissExport = vm::dismissExport,
+        ),
     )
 }
 
@@ -56,6 +78,7 @@ internal fun WifiDetailRoute(nav: AppNavigator) {
  * Wi-Fi 数据源页（v2 稿 DataWifi）：RSSI 读数区、最近 10 秒曲线、参照、当前连接的参数、用到它的工具、录制 / 导出。
  *
  * Wi-Fi 关着、没连上时，读数区换成说明，不画曲线、不列参数、不放底部按钮（不显示 0 或断开前的旧值）。
+ * 正在录制时底部按钮留着：掉线期间录制照常继续（各列留空，见 [WifiDetailRecording]），停止按钮不能消失。
  * 带宽只在已经有精确位置权限时才有（见 `WifiSource`），这一页不申请权限，没有时写「—」。
  */
 @Composable
@@ -65,16 +88,20 @@ fun WifiDetailScreen(
     span: ChartSpan,
     onBack: () -> Unit,
     onTool: (ToolId) -> Unit,
-    onRecord: () -> Unit,
-    onExport: () -> Unit,
+    recording: RecorderState = RecorderState.Idle,
+    export: SourceExportState = SourceExportState.Idle,
+    actions: SourceBarActions = SourceBarActions.Noop,
 ) {
     val title = stringResource(DataSourceId.WIFI.title)
     ToolScaffold(
         title = title,
         onBack = onBack,
         backContentDescription = stringResource(R.string.action_back),
-        bottomBar = if (state.readable) {
-            { LaterActionBar(state.laterHint, onRecord, onExport) }
+        bottomBar = if (showSourceBar(state.readable, recording)) {
+            {
+                val connected = state.status == WifiStatus.CONNECTED
+                SourceActionBar(recording, export, canRecord = connected, canExport = state.reading != null, actions = actions)
+            }
         } else {
             null
         },
@@ -114,7 +141,12 @@ fun WifiDetailScreen(
 private val previewTools = toolChips(ToolCatalog.usingSource(DataSourceId.WIFI)) { true }
 
 @Composable
-private fun WifiPreview(state: WifiDetailUiState, history: Flow<HistorySnapshot>? = null) {
+private fun WifiPreview(
+    state: WifiDetailUiState,
+    history: Flow<HistorySnapshot>? = null,
+    recording: RecorderState = RecorderState.Idle,
+    export: SourceExportState = SourceExportState.Idle,
+) {
     ToolboxTheme(reducedMotion = true) {
         WifiDetailScreen(
             state = state,
@@ -122,8 +154,8 @@ private fun WifiPreview(state: WifiDetailUiState, history: Flow<HistorySnapshot>
             span = WIFI_SPAN,
             onBack = {},
             onTool = {},
-            onRecord = {},
-            onExport = {},
+            recording = recording,
+            export = export,
         )
     }
 }
@@ -158,14 +190,21 @@ private fun WifiLargeFontPreview() = WifiPreview(
     WifiDetailUiState(
         reading = previewReading.copy(channelWidth = null, security = WifiSecurity.WPA_EAP),
         tools = previewTools,
-        laterHint = LaterAction.EXPORT,
     ),
+    export = SourceExportState.Failed,
 )
 
 @Preview(name = "数据源 · Wi-Fi（已关闭）", widthDp = 390, heightDp = 800)
 @Composable
 private fun WifiOffPreview() = WifiPreview(
     WifiDetailUiState(reading = WifiReading(WifiLink.OFF, timestampNanos = 0L), tools = previewTools),
+)
+
+@Preview(name = "数据源 · Wi-Fi（录制中掉线）", widthDp = 390, heightDp = 900)
+@Composable
+private fun WifiDroppedWhileRecordingPreview() = WifiPreview(
+    WifiDetailUiState(reading = WifiReading(WifiLink.DISCONNECTED, timestampNanos = 0L), tools = previewTools),
+    recording = RecorderState.Recording("preview", 42_000_000_000, 84, 3_900),
 )
 
 @Preview(name = "数据源 · Wi-Fi（未连接）", widthDp = 390, heightDp = 800)
