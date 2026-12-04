@@ -2,7 +2,7 @@ package dev.toolbox.ui.haptics
 
 /**
  * 触感的种类，按**含义**分，不按系统常量分。宁少勿多：新地方先看能不能归进已有的一种。
- * 对应的系统触感见 [platformType]（`ui/haptics/PlatformHaptics.kt`）。
+ * 对应的系统触感见 [platformType]（`ui/haptics/Haptics.kt`）。
  *
  * @property minIntervalNanos 同一种触感两次之间至少隔多久，更密的被压掉（[HapticResult.THROTTLED]）。
  *   只有一下一下连着走的 [STEP] 需要；「到位」的间隔另由 [ArrivalDetector] 管。
