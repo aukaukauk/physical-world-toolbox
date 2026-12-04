@@ -1,0 +1,54 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- TimegrapherRoute 的文案。资源名用 timegrapher_ 前缀。麦克风出错、没有信号用 strings_actimer.xml 里的。 -->
+<resources>
+    <string name="timegrapher_show_info">查看说明卡</string>
+    <string name="timegrapher_info_title">说明卡</string>
+    <string name="timegrapher_close_info">关闭说明卡</string>
+    <string name="timegrapher_rationale">校表仪需要麦克风来听机械表的嘀嗒声。只在这一页点了「开始测量」以后才采集，不录音、不保存。</string>
+
+    <string name="timegrapher_status_idle">未开始</string>
+    <string name="timegrapher_status_listening">正在听嘀嗒声</string>
+    <string name="timegrapher_status_bph">节拍 %1$d 次/时</string>
+    <string name="timegrapher_status_last">上次结果 · %1$d 次/时</string>
+
+    <string name="timegrapher_unit_rate">秒/天</string>
+    <string name="timegrapher_summary">摆幅 %1$s° · 偏振 %2$s ms</string>
+    <string name="timegrapher_reading_description">日差 %1$s 秒每天，摆幅 %2$s 度，偏振 %3$s 毫秒</string>
+
+    <string name="timegrapher_plot_description">走时记录：每个点是一声嘀嗒，嘀和嗒各成一列，整体往右上走表示走快，往右下走表示走慢，两列的间距是偏振</string>
+    <string name="timegrapher_plot_caption">走时记录 · 往右上是走快</string>
+    <string name="timegrapher_plot_range">纵向 ±%1$s ms</string>
+
+    <string name="timegrapher_quality">用了最近 %1$d 声（%2$s 秒）· 抖动 %3$s ms</string>
+    <string name="timegrapher_no_amplitude">分辨不出每一声里的解锁和落下，算不出摆幅。</string>
+    <string name="timegrapher_hint_idle">把表贴着手机的麦克风，点「开始测量」，听几秒钟出结果。</string>
+    <string name="timegrapher_hint_starting">正在打开麦克风…</string>
+    <string name="timegrapher_hint_collecting">听到 %1$d 声，正在找节拍（要几秒）</string>
+    <string name="timegrapher_hint_quiet">听不到嘀嗒声</string>
+    <string name="timegrapher_hint_quiet_detail">把表壳贴紧手机的主麦克风（一般在底部），周围要安静。表放在软垫上时声音传不过来。</string>
+    <string name="timegrapher_hint_no_lock">听到了声音，但对不上 %1$d 次/时</string>
+    <string name="timegrapher_hint_no_lock_detail">节拍可能选错了，换成「自动」试试；或者周围太吵。</string>
+    <string name="timegrapher_interrupted">麦克风断过，重新开始听</string>
+    <string name="timegrapher_interrupted_hint">退到后台、被别的应用占用或丢了数据时，前后的嘀嗒声接不上，之前听到的已清掉。</string>
+
+    <string name="timegrapher_rate">日差</string>
+    <string name="timegrapher_rate_value">%1$s s/d</string>
+    <string name="timegrapher_amplitude">摆幅</string>
+    <string name="timegrapher_beat_error">偏振</string>
+    <string name="timegrapher_degrees">%1$d°</string>
+    <string name="timegrapher_ms">%1$s ms</string>
+
+    <string name="timegrapher_bph_title">节拍</string>
+    <string name="timegrapher_bph_auto">自动</string>
+    <string name="timegrapher_lift_caption">提升角 · 算摆幅用，看机芯资料，不知道就用 52°</string>
+
+    <string name="timegrapher_usage_text">环境要安静。表冠朝上，把表壳贴紧手机的主麦克风（一般在底部），可以把表平放在桌上、手机压在表上。听满 15 秒以后读数最稳。</string>
+
+    <string name="timegrapher_start">开始测量</string>
+    <string name="timegrapher_stop">停止测量</string>
+
+    <string name="timegrapher_info_what">机械表每天快还是慢（日差，秒/天）、偏振（嘀和嗒两种间隔不一样长，ms）和摆幅（摆轮摆动的角度）。听的是擒纵机构每一声的撞击，用最近 15 秒的嘀嗒声算，每半秒更新一次。</string>
+    <string name="timegrapher_info_range">节拍 18000–36000 次/时（自动认 18000、19800、21600、25200、28800、36000）；日差约 ±1000 秒/天；摆幅 130–360°。</string>
+    <string name="timegrapher_info_error">日差按麦克风的采样数算，绝对精度受手机采样时钟的偏差限制（常见几十 ppm，也就是几秒/天），手机上没法校准，同一部手机前后比较更可靠。偏振约 ±0.1 ms。摆幅要填对提升角，提升角错 1° 摆幅约错 2%；还要能分辨出每声里解锁和落下两下，否则不给。</string>
+    <string name="timegrapher_info_failure">环境嘈杂、表离麦克风太远、表放在软垫上；节拍不是上面这几种；36000 次/时的表要是每隔一声都听不到，会被认成 18000。</string>
+</resources>
