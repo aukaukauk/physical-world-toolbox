@@ -89,9 +89,13 @@ class CategoryModelTest {
     fun `card status follows implementation and hardware`() {
         val sound = cards(Category.SOUND)
         assertEquals(ToolCardStatus.READY, sound.getValue(ToolId.SOUND_LEVEL).status)
-        assertEquals(ToolCardStatus.TODO, sound.getValue(ToolId.ACOUSTIC_STOPWATCH).status)
         assertTrue(sound.getValue(ToolId.SOUND_LEVEL).clickable)
-        assertFalse(sound.getValue(ToolId.ACOUSTIC_STOPWATCH).clickable)
+        // 硬件齐全时：做完的工具可以点，没做完的显示「待做」、不可点。跟着目录走，不写死哪个工具没做完
+        Category.entries.flatMap { cards(it).values }.forEach { card ->
+            val expected = if (card.tool.implemented) ToolCardStatus.READY else ToolCardStatus.TODO
+            assertEquals(card.tool.id.name, expected, card.status)
+            assertEquals(card.tool.id.name, card.tool.implemented, card.clickable)
+        }
 
         val withoutMic = cards(Category.SOUND, HardwareInventory(everything.present - Hardware.MICROPHONE))
         // 本机不支持优先于待做，已实现的工具也不可点
