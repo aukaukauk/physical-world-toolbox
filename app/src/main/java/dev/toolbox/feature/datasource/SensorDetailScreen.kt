@@ -1,14 +1,32 @@
 package dev.toolbox.feature.datasource
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.ContentTransform
+import androidx.compose.animation.EnterExitState
+import androidx.compose.animation.SizeTransform
+import androidx.compose.animation.core.VisibilityThreshold
+import androidx.compose.animation.core.snap
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.State
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.toolbox.R
@@ -49,6 +67,9 @@ import dev.toolbox.ui.components.TimeSeriesChart
 import dev.toolbox.ui.components.ToolScaffold
 import dev.toolbox.ui.rememberHistoryBuffer
 import dev.toolbox.ui.theme.ToolboxDimens
+import dev.toolbox.ui.theme.ToolboxDurations
+import dev.toolbox.ui.theme.ToolboxEasing
+import dev.toolbox.ui.theme.ToolboxMotion
 import dev.toolbox.ui.theme.ToolboxTheme
 import dev.toolbox.ui.theme.collectAsStateWhenSettled
 import dev.toolbox.ui.theme.whenSettled
@@ -63,8 +84,10 @@ internal fun SensorDetailRoute(key: SourceKey, nav: AppNavigator) {
     val vm = appViewModel(key = "sensor:" + key.encode()) {
         SensorDetailViewModel(key, it.sources, it.catalog, records = { it.records }, appScope = it.appScope)
     }
-    // 页面展开完才订阅传感器：转场里是完整的版式（读数「—」或上次的读数、空曲线），不逐帧重组、重画曲线
-    val state by vm.state.collectAsStateWhenSettled()
+    // 页面展开完才订阅传感器：转场里是完整的版式（读数「—」或上次的读数、空曲线），不逐帧重组、重画曲线。
+    // 这里不读状态本身（读了每条读数都要重组整页），交给页面按块读；标题单独派生，只在变了时重组
+    val state = vm.state.collectAsStateWhenSettled()
+    val titleSource by remember(state) { derivedStateOf { state.value.title } }
     val span by vm.span.collectAsStateWhenSettled()
     // 计步器、步伐检测：和计步工具一样走权限闸门，拿到「身体活动」权限才订阅（进入页面不自己弹对话框）
     val gate = vm.permission?.let { rememberPermissionGate(it) }
@@ -75,11 +98,11 @@ internal fun SensorDetailRoute(key: SourceKey, nav: AppNavigator) {
     StopRecordingWhenHidden(vm.recorder)
     val export = rememberSourceExport(vm.exporter)
     val context = LocalContext.current
-    val title = when (val t = state.title) {
+    val title = when (val t = titleSource) {
         is DetailTitle.Res -> stringResource(t.id)
         is DetailTitle.Raw -> t.text
     }
-    SensorDetailScreen(
+    SensorDetailContent(
         state = state,
         history = vm.history.whenSettled(),
         span = span,
@@ -137,20 +160,95 @@ fun SensorDetailScreen(
     permissionCategory: Category? = null,
     onPermissionAction: () -> Unit = {},
 ) {
-    val layout = state.layout
-    val title = when (val t = state.title) {
+    SensorDetailContent(
+        state = rememberUpdatedState(state),
+        history = history,
+        span = span,
+        onBack = onBack,
+        onTool = onTool,
+        onSelectChannel = onSelectChannel,
+        onToggleCells = onToggleCells,
+        recording = recording,
+        export = export,
+        actions = actions,
+        permission = permission,
+        permissionCategory = permissionCategory,
+        onPermissionAction = onPermissionAction,
+    )
+}
+
+/**
+ * 页面里不随每条读数变的部分：标题、版式、读不到的原因、有没有读数、在不在等、曲线画哪个通道、硬件信息、工具。
+ * 从页面状态派生，内容相同就不通知，读数来了不重组整页（只重组主读数区、分量格、刻度条这些真正显示读数的块）。
+ */
+private data class SensorFrame(
+    val title: DetailTitle,
+    val layout: SensorLayout,
+    val typeNumber: Int,
+    val blocker: Blocker?,
+    val hasReading: Boolean,
+    val waiting: Boolean,
+    val channel: Int,
+    val fields: List<InfoField>,
+    val tools: List<ToolChip>,
+) {
+    constructor(state: SensorDetailUiState) : this(
+        title = state.title,
+        layout = state.layout,
+        typeNumber = state.typeNumber,
+        blocker = state.blocker,
+        hasReading = state.reading != null,
+        waiting = state.waiting,
+        channel = state.channel,
+        fields = state.fields,
+        tools = state.tools,
+    )
+
+    val readable: Boolean get() = blocker == null
+}
+
+/** 主读数区放什么：权限提示、读不到的原因、读数（主读数区 + 分量格 + 曲线）。 */
+private sealed interface SensorPanel {
+    data class Prompt(val permission: PermissionUiState) : SensorPanel
+    data class Blocked(val blocker: Blocker) : SensorPanel
+    data object Readings : SensorPanel
+}
+
+/**
+ * [SensorDetailScreen] 的实际内容。[state] 不在这一层读：整页只读派生出来的 [SensorFrame]，
+ * 每条读数只让真正显示读数的几块重组（3.7）。
+ */
+@Composable
+private fun SensorDetailContent(
+    state: State<SensorDetailUiState>,
+    history: Flow<HistorySnapshot>,
+    span: ChartSpan?,
+    onBack: () -> Unit,
+    onTool: (ToolId) -> Unit,
+    onSelectChannel: (Int) -> Unit,
+    onToggleCells: () -> Unit,
+    recording: RecorderState,
+    export: SourceExportState,
+    actions: SourceBarActions,
+    permission: PermissionUiState?,
+    permissionCategory: Category?,
+    onPermissionAction: () -> Unit,
+) {
+    val frame by remember(state) { derivedStateOf { SensorFrame(state.value) } }
+    val layout = frame.layout
+    val title = when (val t = frame.title) {
         is DetailTitle.Res -> stringResource(t.id)
         is DetailTitle.Raw -> t.text
     }
     val needsPrompt = permission != null && !permission.isReady
-    val readable = state.readable && !needsPrompt
+    val readable = frame.readable && !needsPrompt
     ToolScaffold(
         title = title,
         onBack = onBack,
         backContentDescription = stringResource(R.string.action_back),
         bottomBar = if (showSourceBar(readable, recording)) {
             {
-                val hasReading = readable && state.reading != null
+                val hasReading = readable && frame.hasReading
                 SourceActionBar(recording, export, canRecord = hasReading, canExport = hasReading, actions = actions)
             }
         } else {
@@ -165,29 +263,46 @@ fun SensorDetailScreen(
             )
             LayoutFamily.UNKNOWN_TYPE -> RawNoteCard(
                 stringResource(R.string.datasource_unknown_title),
-                stringResource(R.string.datasource_unknown_body, state.typeNumber),
+                stringResource(R.string.datasource_unknown_body, frame.typeNumber),
             )
             else -> Unit
         }
-        val blocker = state.blocker
-        if (needsPrompt && permission != null) {
-            // 和别的数据源页一样：权限提示占读数区的位置，用所属分类色底
-            PermissionPrompt(
-                state = permission,
-                rationale = stringResource(R.string.datasource_activity_rationale),
-                onAction = onPermissionAction,
-                containerColor = permissionCategory?.color?.container ?: Color.Unspecified,
-            )
-        } else if (blocker != null) {
-            StatusPanel(stringResource(R.string.datasource_blocked_title), blockerText(blocker))
-        } else {
-            if (layout.panel != PanelKind.NONE) ReadingPanel(state)
-            if (layout.hasCells) Cells(state, onSelectChannel, onToggleCells)
-            HistoryChart(state, title, history, span)
+        val blocker = frame.blocker
+        val panel = when {
+            needsPrompt -> SensorPanel.Prompt(permission)
+            blocker != null -> SensorPanel.Blocked(blocker)
+            else -> SensorPanel.Readings
         }
-        Reference(state)
-        InfoGrid(state.fields)
-        if (layout.showTools) UsedByRow(state.tools, onTool)
+        // 权限提示 / 读不到的原因 / 读数之间换：新的盖在旧的上面淡入，高度平滑过渡。
+        // 只按种类（和读不到的是哪种原因）换，读数、权限进度不触发；提示和原因带着当时的值，退场的那份照旧画旧的
+        PanelSwap(
+            target = panel,
+            key = {
+                when (it) {
+                    is SensorPanel.Prompt -> SensorPanel.Prompt::class
+                    else -> it
+                }
+            },
+        ) { shown ->
+            when (shown) {
+                // 和别的数据源页一样：权限提示占读数区的位置，用所属分类色底
+                is SensorPanel.Prompt -> PermissionPrompt(
+                    state = shown.permission,
+                    rationale = stringResource(R.string.datasource_activity_rationale),
+                    onAction = onPermissionAction,
+                    containerColor = permissionCategory?.color?.container ?: Color.Unspecified,
+                )
+                is SensorPanel.Blocked -> StatusPanel(stringResource(R.string.datasource_blocked_title), blockerText(shown.blocker))
+                SensorPanel.Readings -> Column(verticalArrangement = Arrangement.spacedBy(ToolboxDimens.SectionGapCompact)) {
+                    if (layout.panel != PanelKind.NONE) ReadingPanel(state)
+                    if (layout.hasCells) Cells(state, onSelectChannel, onToggleCells)
+                    HistoryChart(frame, title, history, span)
+                }
+            }
+        }
+        Reference(frame, state)
+        InfoGrid(frame.fields)
+        if (layout.showTools) UsedByRow(frame.tools, onTool)
     }
 }
 
@@ -201,8 +316,10 @@ private val SELECTED_CHANNEL_LINE = listOf(0)
 private val axisLines: List<ChartLine>
     @Composable get() = listOf(ChartLines.x, ChartLines.y, ChartLines.z)
 
+/** 主读数区：每条读数都重组，只重组这一块。 */
 @Composable
-private fun ReadingPanel(state: SensorDetailUiState) {
+private fun ReadingPanel(stateHolder: State<SensorDetailUiState>) {
+    val state = stateHolder.value
     val layout = state.layout
     // 大数字和三轴数值用平滑后的分量（不平滑的传感器就是原始读数）；下面的格子仍是原始读数
     val values = state.panelValues
@@ -245,8 +362,10 @@ private fun ReadingPanel(state: SensorDetailUiState) {
     )
 }
 
+/** 分量格：每条读数都重组，只重组这一块。 */
 @Composable
-private fun Cells(state: SensorDetailUiState, onSelect: (Int) -> Unit, onToggle: () -> Unit) {
+private fun Cells(stateHolder: State<SensorDetailUiState>, onSelect: (Int) -> Unit, onToggle: () -> Unit) {
+    val state = stateHolder.value
     val cells = state.cells
     if (cells.isEmpty()) {
         // 主读数区不显示的版式，格子就是全部读数：没有读数时写明在等，不留一块空白
@@ -269,8 +388,9 @@ private fun Cells(state: SensorDetailUiState, onSelect: (Int) -> Unit, onToggle:
     )
 }
 
+/** 曲线：快照在图表里收集，这一块只跟版式、通道、在不在等有关，读数来了不重组。 */
 @Composable
-private fun HistoryChart(state: SensorDetailUiState, title: String, history: Flow<HistorySnapshot>, span: ChartSpan?) {
+private fun HistoryChart(state: SensorFrame, title: String, history: Flow<HistorySnapshot>, span: ChartSpan?) {
     val layout = state.layout
     val unit = layout.unit?.let { stringResource(it) }
     // 缓冲跟着页面的生命周期收集：退到后台就停，数据源随之注销
@@ -323,7 +443,7 @@ private fun HistoryChart(state: SensorDetailUiState, title: String, history: Flo
 
 /** 「参照」：稿子里的一句话（接近传感器按本机量程写），下面按需要加刻度条（读不到时不画圆点）。 */
 @Composable
-private fun Reference(state: SensorDetailUiState) {
+private fun Reference(state: SensorFrame, live: State<SensorDetailUiState>) {
     val layout = state.layout
     val text = when {
         layout.proximityMaxRange != null -> stringResource(
@@ -339,10 +459,44 @@ private fun Reference(state: SensorDetailUiState) {
         NoteBar(text, label = label)
     } else {
         NoteBar(text, label = label) {
-            ScaleFor(scale) { state.panelValues?.let { panelValue(layout, it) } }
+            ScaleFor(scale) { live.value.panelValues?.let { panelValue(layout, it) } }
         }
     }
 }
+
+/**
+ * 主读数区换一种内容（权限提示、说明、读数区）：新的盖在旧的上面淡入，高度平滑过渡（[swapOver]）。
+ * 只在 [key] 变了时过渡，读数变化不触发；正在退场的旧内容不给读屏，免得旧的、新的都念一遍。
+ */
+@Composable
+private fun <S> PanelSwap(target: S, key: (S) -> Any?, content: @Composable (S) -> Unit) {
+    val motion = ToolboxTheme.motion
+    AnimatedContent(
+        targetState = target,
+        transitionSpec = { motion.swapOver() },
+        contentKey = key,
+        label = "sensor-panel",
+    ) { shown ->
+        val leaving = transition.targetState == EnterExitState.PostExit
+        Box(if (leaving) Modifier.clearAndSetSemantics { } else Modifier) { content(shown) }
+    }
+}
+
+/**
+ * 同一个位置换两块底色相同的内容（权限提示和读数区都是分类色底）：新的盖在旧的上面淡入，旧的等新的完全不透明再拿掉，
+ * 尺寸用 layoutChange 过渡、过渡中按当前尺寸裁切。[ToolboxMotion.contentSwap] 是先淡出再淡入，同色的大色块中间会闪一下页面底色。
+ * 「减少动态效果」时和 contentSwap 一样瞬间换。私有规格，建议收进 Motion.kt。
+ */
+private fun ToolboxMotion.swapOver(): ContentTransform =
+    if (reduced) {
+        contentSwap()
+    } else {
+        ContentTransform(
+            targetContentEnter = fadeIn(tween(ToolboxDurations.ContentFadeIn, easing = ToolboxEasing.EaseOut)),
+            initialContentExit = fadeOut(snap(ToolboxDurations.ContentFadeIn)),
+            sizeTransform = SizeTransform(clip = true) { _, _ -> layoutChange(IntSize.VisibilityThreshold) },
+        )
+    }
 
 // ── 预览 ──
 
