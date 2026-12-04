@@ -242,10 +242,11 @@ object ToolCatalog {
             requires = listOf(needs(Hardware.GNSS)),
             implemented = true,
         ),
-        gnss(ToolId.TRACK, R.string.tool_track, R.string.tool_track_blurb),
+        gnss(ToolId.TRACK, R.string.tool_track, R.string.tool_track_blurb, implemented = true),
         Tool(
             ToolId.SUN_MOON, R.string.tool_sun_moon, R.string.tool_sun_moon_blurb, POSITION, M,
             permissions = setOf(LOCATION_APPROXIMATE),
+            implemented = true,
         ),
 
         // ── 无线信号 ──
