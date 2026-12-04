@@ -1,0 +1,94 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- UwbRoute 的文案。资源名用 uwb_ 前缀。 -->
+<resources>
+    <string name="uwb_show_info">查看说明卡</string>
+    <string name="uwb_info_title">说明卡</string>
+    <string name="uwb_close_info">关闭说明卡</string>
+    <string name="uwb_rationale">UWB 测距需要「附近设备」权限，用来和另一台 UWB 手机测距。只在这一页点了开始后才测，离开即停止，不保存任何数据。</string>
+
+    <!-- 本机不能测 -->
+    <string name="uwb_too_old">UWB 测距需要 Android 12 或更高版本，本机系统版本太低。</string>
+    <string name="uwb_no_hardware">本机没有 UWB 芯片，测不了。UWB 只在部分高端机型上有。</string>
+    <string name="uwb_service_unavailable">UWB 服务不可用。这台手机的 UWB 要通过 Google Play 服务或系统的 UWB 服务来用：请确认 Google Play 服务已安装并更新到最新。</string>
+    <string name="uwb_off">UWB 已关闭。请在系统设置里打开「UWB」（常在「连接」或「蓝牙和设备」里）；飞行模式和部分地区也会关闭 UWB。打开后这里会自动更新。</string>
+    <string name="uwb_error">准备 UWB 会话时出错。</string>
+    <string name="uwb_error_detail">准备 UWB 会话时出错：%1$s</string>
+    <string name="uwb_retry">重试</string>
+
+    <!-- 读数区 -->
+    <string name="uwb_needs_peer">需对端设备</string>
+    <string name="uwb_chip_preparing">准备中</string>
+    <string name="uwb_chip_idle">未开始</string>
+    <string name="uwb_chip_stopped">已停止</string>
+    <string name="uwb_chip_waiting">等待对端</string>
+    <string name="uwb_chip_ranging">测距中</string>
+    <string name="uwb_chip_peer_lost">对端丢失</string>
+    <string name="uwb_chip_failed">测距失败</string>
+    <string name="uwb_unit_meters">m</string>
+    <string name="uwb_distance_description">距离 %1$s 米</string>
+    <string name="uwb_azimuth">方位 %1$s</string>
+    <string name="uwb_azimuth_unsupported">方位 —（本机不报角度，只有距离）</string>
+    <string name="uwb_dial_description">对端方向：方位 %1$s</string>
+    <string name="uwb_dial_description_none">对端方向：没有方位读数</string>
+    <string name="uwb_status_waiting">已开始，等另一台也点「开始测距」。两台相距几米、正面相对最容易连上。</string>
+    <string name="uwb_status_peer_lost">对端不见了：可能已停止、离开了这一页，或者被人体、墙挡住。会话还在，对端回来会接着测。</string>
+    <string name="uwb_status_idle">两台都在这一页填好对方的信息，再各自点「开始测距」。</string>
+
+    <!-- 失败原因 -->
+    <string name="uwb_failure_unknown">测距中断了，原因未知。点「开始测距」再试一次。</string>
+    <string name="uwb_failure_bad_parameters">本机不接受这组会话参数。检查两边输入的地址和配对码是否一致，或在发起方点「换一组」。</string>
+    <string name="uwb_failure_failed_to_start">会话没能开始。确认两边输入的信息一致，再试一次。</string>
+    <string name="uwb_failure_stopped_by_peer">对端停止了测距。</string>
+    <string name="uwb_failure_stopped_by_local">本机停止了测距。</string>
+    <string name="uwb_failure_system_policy">系统停止了测距（UWB 被关闭、飞行模式，或系统的省电策略）。</string>
+    <string name="uwb_failure_max_retry">一直收不到对端的回应，测距停止了。确认另一台也开始了测距、两边信息一致，靠近一些再试。</string>
+    <string name="uwb_problem_already_running">上一轮测距还在结束，稍等一两秒再点开始。</string>
+    <string name="uwb_problem_permission">没有「附近设备」权限，测不了。</string>
+    <string name="uwb_problem_off">UWB 已关闭，测距停止了。</string>
+    <string name="uwb_problem_service">UWB 服务不可用（Google Play 服务缺失或太旧）。</string>
+    <string name="uwb_problem_no_hardware">系统说本机没有 UWB 硬件。</string>
+
+    <!-- 读数卡 -->
+    <string name="uwb_elevation">仰角</string>
+    <string name="uwb_elevation_unsupported">本机不报</string>
+    <string name="uwb_age">上次读数</string>
+    <string name="uwb_age_value">%1$s s</string>
+    <string name="uwb_age_caption">之前</string>
+    <string name="uwb_rate">刷新</string>
+    <string name="uwb_rate_value">%1$s Hz</string>
+
+    <!-- 配对 -->
+    <string name="uwb_pairing_title">配对</string>
+    <string name="uwb_regenerate">换一组</string>
+    <string name="uwb_role_controller">发起方</string>
+    <string name="uwb_role_controlee">响应方</string>
+    <string name="uwb_pairing_steps">两台都打开这一页：一台选「发起方」，另一台选「响应方」。互相把对方屏幕上的内容输进自己的输入框，再各自点「开始测距」。</string>
+    <string name="uwb_local_preparing">正在准备本机的 UWB 会话…</string>
+    <string name="uwb_local_unavailable">本机 UWB 不可用，没有可交换的信息。</string>
+    <string name="uwb_controller_show">在另一台（响应方）输入这串配对码</string>
+    <string name="uwb_controller_details">本机地址 %1$s · 信道 %2$d · 前导码 %3$d · 会话码 %4$s</string>
+    <string name="uwb_controlee_show">在另一台（发起方）输入本机地址</string>
+    <string name="uwb_controller_input">响应方的地址</string>
+    <string name="uwb_controller_input_hint">响应方显示的 4 位，例如 C3D4</string>
+    <string name="uwb_controlee_input">发起方的配对码</string>
+    <string name="uwb_controlee_input_hint">发起方显示的 12 位</string>
+    <string name="uwb_input_empty">先输入对端显示的内容。</string>
+    <string name="uwb_input_bad_characters">只能输入 0–9 和 A–F。</string>
+    <string name="uwb_input_bad_length_address">位数不对：地址是 4 位（少数机型 16 位）。</string>
+    <string name="uwb_input_bad_length_code">位数不对：配对码是 12 位（少数机型 24 位）。</string>
+    <string name="uwb_input_bad_channel">配对码里的信道不对，请对照发起方重新输入。</string>
+    <string name="uwb_input_bad_preamble">配对码里的前导码不对，请对照发起方重新输入。</string>
+    <string name="uwb_input_same_as_local">输入的是本机自己的地址，请输入另一台显示的内容。</string>
+
+    <!-- 按钮 -->
+    <string name="uwb_start">开始测距</string>
+    <string name="uwb_stop">停止</string>
+
+    <!-- 说明 -->
+    <string name="uwb_caution">会话密钥由 4 位会话码按固定算法推导（静态 STS），任何知道会话码的人都能算出来，只适合在自己的两台手机之间测试，不适合当门禁、钥匙这类安全用途。</string>
+    <string name="uwb_reference">需要两台都带 UWB 的手机（或兼容 FiRa 的 UWB 配件），并且都打开这一页。距离精度约十厘米量级，中间有人体、墙遮挡或天线朝向不对时会变差；有的手机只报距离、不报方位角和仰角。</string>
+    <string name="uwb_info_what">到另一台 UWB 设备的距离；设备支持时还有对端的方位角和仰角。</string>
+    <string name="uwb_info_range">约 0.1–50 m，视距内最稳；手机之间常见几米到二三十米。</string>
+    <string name="uwb_info_error">距离约 ±10 cm；方位约 ±5°，只在对端大致位于手机正前方一定角度内时可信，偏到侧面或身后时角度不可信。</string>
+    <string name="uwb_info_failure">对端没有 UWB 或没在测距、两边输入的信息不一致、中间有人体或墙遮挡、手机的 UWB 被关闭（飞行模式等）时。</string>
+</resources>

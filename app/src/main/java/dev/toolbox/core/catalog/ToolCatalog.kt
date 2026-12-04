@@ -18,6 +18,7 @@ import dev.toolbox.core.permission.AppPermission.LOCATION_PRECISE
 import dev.toolbox.core.permission.AppPermission.MICROPHONE
 import dev.toolbox.core.permission.AppPermission.NEARBY_DEVICES
 import dev.toolbox.core.permission.AppPermission.USB_DEVICE
+import dev.toolbox.core.permission.AppPermission.UWB_RANGING
 
 /**
  * 分类页上的一栏（新稿）。
@@ -205,9 +206,10 @@ object ToolCatalog {
         ),
         Tool(
             ToolId.UWB_RANGING, R.string.tool_uwb_ranging, R.string.tool_uwb_ranging_blurb, SIZE_ANGLE, M,
-            permissions = setOf(NEARBY_DEVICES),
+            permissions = setOf(UWB_RANGING),
             requires = listOf(needs(Hardware.UWB)),
             tag = R.string.tool_uwb_ranging_tag,
+            implemented = true,
         ),
 
         // ── 位置与导航 ──
