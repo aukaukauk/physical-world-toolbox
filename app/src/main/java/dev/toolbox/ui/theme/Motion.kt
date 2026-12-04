@@ -227,21 +227,28 @@ class ToolboxMotion(
     /**
      * 插进版面的一块内容出现（提示条、状态条、展开的详情）：从上往下展开高度并淡入，下面的内容被平滑地顶开。
      * 配 [collapseExit] 用在 `AnimatedVisibility` 上。读数在阈值附近抖动触发的提示要先加回差，否则会一直开合。
+     *
+     * @param fromHeight 高度从多少像素开始长，一般是 0。容器自己在内容上方多占了一截不算进版面的地方时
+     *   （给浮动元素的阴影留的 `Modifier.haloRoom()`）传那一截的高度：否则高度先长完那一截，版面才开始动，慢半拍。
      */
-    fun expandEnter(): EnterTransition =
+    fun expandEnter(fromHeight: Int = 0): EnterTransition =
         if (reduced) {
             EnterTransition.None
         } else {
-            expandVertically(layoutChange(IntSize.VisibilityThreshold), expandFrom = Alignment.Top) +
+            expandVertically(layoutChange(IntSize.VisibilityThreshold), expandFrom = Alignment.Top) { fromHeight } +
                 fadeIn(tween(ToolboxDurations.ItemFade, easing = ToolboxEasing.Ease))
         }
 
-    /** 插进版面的一块内容消失：淡出并收起高度。 */
-    fun collapseExit(): ExitTransition =
+    /**
+     * 插进版面的一块内容消失：淡出并收起高度。
+     *
+     * @param toHeight 高度收到多少像素为止，和 [expandEnter] 的 `fromHeight` 是一对。
+     */
+    fun collapseExit(toHeight: Int = 0): ExitTransition =
         if (reduced) {
             ExitTransition.None
         } else {
-            shrinkVertically(layoutChange(IntSize.VisibilityThreshold), shrinkTowards = Alignment.Top) +
+            shrinkVertically(layoutChange(IntSize.VisibilityThreshold), shrinkTowards = Alignment.Top) { toHeight } +
                 fadeOut(tween(ToolboxDurations.ItemFade, easing = ToolboxEasing.Ease))
         }
 

@@ -6,7 +6,7 @@
 
 - **只用主题里的值。** 颜色、圆角、字号都从 `ToolboxTheme` 取，不在页面里写色值或 `RoundedCornerShape(…)`。
 - **不用阴影、渐变、描边。** 层次只靠色块。不要用 Material 的 `Card`（自带阴影）、`OutlinedButton` 之类。例外只有两个，都由组件自己处理，页面不用管：
-  浮在内容上方的元素（`ToolScaffold` 底部的操作按钮和录制状态条、首页的浮动导航栏）四周带一圈很淡的 ink 色阴影（`Modifier.floatingHalo`：不往任何方向偏，沿着形状均匀晕开 14 dp；不用 `Modifier.shadow` 那种光从上方打下来、影子往下偏的高度阴影。把浮动元素包进会淡入淡出或裁剪内容的容器（`AnimatedVisibility`、`AnimatedContent`）时，容器加 `Modifier.haloRoom()`、里面的内容加 `Modifier.insideHaloRoom()`，否则过渡中这圈阴影会被裁掉、过渡完才突然出现）；滚动区顶边的柔和过渡（`Modifier.scrollEdgeFade`，见下面「滚动区顶边」）是一条底色到透明的渐变。
+  浮在内容上方的元素（`ToolScaffold` 底部的操作按钮和录制状态条、首页的浮动导航栏）四周带一圈又宽又淡的 ink 色阴影（`Modifier.floatingHalo`：不往任何方向偏，沿着形状均匀晕开，模糊半径 19 dp、不透明度 0.15，贴着边只比底色暗 7% 左右，往外二十多 dp 淡到看不见，像一团雾托着元素，不是贴着边描一圈深色；不用 `Modifier.shadow` 那种光从上方打下来、影子往下偏的高度阴影。把浮动元素包进会淡入淡出或裁剪内容的容器（`AnimatedVisibility`、`AnimatedContent`）时，容器加 `Modifier.haloRoom()`、里面的内容加 `Modifier.insideHaloRoom()`，否则过渡中这圈阴影会被裁掉、过渡完才突然出现；容器的高度会展开、收起时，再把上方那一截的像素数传给 `expandEnter(fromHeight)` / `collapseExit(toHeight)`，版面才不会慢半拍）；滚动区顶边的柔和过渡（`Modifier.scrollEdgeFade`，见下面「滚动区顶边」）是一条底色到透明的渐变。
 - **可点击区域 ≥ 48 dp。** 自己做可点的东西时，用 `Modifier.sizeIn(minWidth = 48.dp, minHeight = 48.dp)` 或 `minimumInteractiveComponentSize()`。
 - **读数一律用 `NumericText` / `HeroReading` / `ReadingCard`**，不要用 `Text` 直接显示数字：它们负责等宽数字、放不下时自动缩小、按原型收紧行高。
 - **文字全部从 `strings.xml` 取。** 组件只收参数，不带文案。

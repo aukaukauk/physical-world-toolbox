@@ -15,14 +15,14 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.offset
 
-/** 浮动元素那一圈阴影晕开多远。 */
-internal val FloatingHaloBlur = 14.dp
+/** 浮动元素那一圈阴影的模糊半径：又宽又淡，像一团雾托着元素，而不是贴着边描一圈深色。 */
+internal val FloatingHaloBlur = 19.dp
 
-/** 浮动元素那一圈阴影贴着边最深处的不透明度（乘在颜色上）。 */
-internal const val FloatingHaloAlpha = 0.28f
+/** 浮动元素那一圈阴影的不透明度（乘在颜色上）；贴着直边的地方大约是它的一半，往外二十多 dp 淡到看不见。 */
+internal const val FloatingHaloAlpha = 0.15f
 
-/** 那一圈阴影在元素边界外面占的地方（比 [FloatingHaloBlur] 多留一点），给 [haloRoom] 用。 */
-internal val FloatingHaloRoom = 16.dp
+/** 那一圈阴影在元素边界外面占的地方（再往外不到一个色阶），给 [haloRoom] 用。 */
+internal val FloatingHaloRoom = 24.dp
 
 /**
  * 浮在内容上方的元素（[ToolScaffold] 底部的操作按钮和录制状态条、首页的浮动导航栏）的阴影：光从屏幕正前方照下来，

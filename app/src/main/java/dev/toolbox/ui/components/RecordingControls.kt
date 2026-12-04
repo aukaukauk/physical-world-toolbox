@@ -20,6 +20,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
@@ -152,12 +153,14 @@ fun RecordingStatus(
     val strip = recordingStrip(state, memo.current)
     memo.current = strip
     if (strip != null) memo.last = strip
+    // 给阴影留的那一截在条的上方、不算进版面：高度从这一截开始长、收到这一截为止，版面上的高度才是从 0 平滑地变
+    val haloTop = with(LocalDensity.current) { FloatingHaloRoom.roundToPx() }
     AnimatedVisibility(
         visible = strip != null,
         // 状态条四周的阴影算进这一层的边界：展开、收起、换内容时不会被裁掉，过渡完才出现
         modifier = modifier.haloRoom(),
-        enter = motion.expandEnter(),
-        exit = motion.collapseExit(),
+        enter = motion.expandEnter(fromHeight = haloTop),
+        exit = motion.collapseExit(toHeight = haloTop),
         label = "recording-status",
     ) {
         // 收起时 strip 已经是 null：画最后一次的内容
