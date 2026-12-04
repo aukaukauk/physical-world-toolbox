@@ -5,10 +5,21 @@ import kotlin.math.max
 /**
  * 一次卫星定位结果，记录用。
  *
- * @property timeMillis 定位时刻，开机以来的毫秒数（和 `SystemClock.elapsedRealtime` 同一个时钟）。
+ * @property timeMillis 定位时刻，开机以来的毫秒数（和 `SystemClock.elapsedRealtime` 同一个时钟），过滤和用时按它算。
  * @property accuracyMeters 水平精度（68% 置信半径）；系统没给为 null。
+ * @property utcMillis 定位时刻的 UTC 时间（GNSS 时间换算来的），导出 GPX 的 `<time>` 用；没有为 null。
+ * @property mslAltitudeMeters 海平面高（不是椭球高），导出 GPX 的 `<ele>` 用；系统给不出（Android 14 以下、2D 定位）为 null。
+ * @property segment 第几段：每次「继续记录」开始新的一段（从 0 起），导出时分成几个 `<trkseg>`。
+ *   距离、面积照旧把各段首尾连起来算。
  */
-internal data class TrackPoint(val position: GeoPoint, val accuracyMeters: Float?, val timeMillis: Long)
+internal data class TrackPoint(
+    val position: GeoPoint,
+    val accuracyMeters: Float?,
+    val timeMillis: Long,
+    val utcMillis: Long? = null,
+    val mslAltitudeMeters: Double? = null,
+    val segment: Int = 0,
+)
 
 internal enum class RecordState {
     /** 还没开始，或者刚清空。 */
@@ -63,6 +74,7 @@ internal object TrackFilter {
  * 一条轨迹的记录状态（纯数据，所有变化都是返回新对象的纯函数，有单元测试）。
  *
  * 时间都用开机以来的毫秒数：[recordedMillis] 是已经结束的各段记录时长之和，[runningSince] 是这一段开始的时刻。
+ * [segment] 是正在记的这一段的编号，停下后再继续就加一，新记的点带着它（[TrackPoint.segment]）。
  */
 internal data class TrackSession(
     val state: RecordState = RecordState.IDLE,
@@ -73,6 +85,7 @@ internal data class TrackSession(
     val runningSince: Long? = null,
     val autoStopped: Boolean = false,
     val lastDecision: FixDecision? = null,
+    val segment: Int = 0,
     private val jumpRun: Int = 0,
     private val jumpAnchor: TrackPoint? = null,
 ) {
@@ -87,6 +100,7 @@ internal data class TrackSession(
         } else {
             copy(
                 state = RecordState.RECORDING,
+                segment = if (state == RecordState.STOPPED) segment + 1 else segment,
                 runningSince = now,
                 autoStopped = false,
                 lastDecision = null,
@@ -153,7 +167,7 @@ internal data class TrackSession(
         val lastIsOutlier = before == null ||
             (p.timeMillis > before.timeMillis && TrackMath.distanceMeters(before.position, p.position) <= TrackFilter.reachable(before, p))
         if (!lastIsOutlier) return accept(p, TrackMath.distanceMeters(points.last().position, p.position))
-        val replaced = points.dropLast(1) + p
+        val replaced = points.dropLast(1) + p.copy(segment = segment)
         return copy(
             points = replaced,
             distanceMeters = TrackMath.pathLength(replaced.map { it.position }),
@@ -164,9 +178,9 @@ internal data class TrackSession(
         )
     }
 
-    private fun accept(p: TrackPoint, segment: Double) = copy(
-        points = points + p,
-        distanceMeters = distanceMeters + segment,
+    private fun accept(p: TrackPoint, length: Double) = copy(
+        points = points + p.copy(segment = segment),
+        distanceMeters = distanceMeters + length,
         lastDecision = FixDecision.ACCEPTED,
         jumpRun = 0,
         jumpAnchor = null,

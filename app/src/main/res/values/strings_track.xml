@@ -42,8 +42,11 @@
     <string name="track_clear">清空</string>
     <string name="track_clear_confirm">再点一次清空</string>
     <string name="track_export">导出 GPX</string>
-    <string name="track_later_version">后续版本提供</string>
-    <string name="track_exit_warning">这条轨迹不会保存，再按一次返回就丢掉了。</string>
+    <string name="track_exporting">正在导出…</string>
+    <string name="track_export_chooser">分享 GPX 轨迹</string>
+    <string name="track_export_write_failed">GPX 文件没写成，可能是存储空间不够。轨迹还在，可以再试一次。</string>
+    <string name="track_export_share_failed">没有能接收 GPX 文件的应用。</string>
+    <string name="track_exit_warning">这条轨迹不会自动保存，再按一次返回就丢掉了；要留下先点「导出 GPX」。</string>
 
     <!-- 参照 -->
     <string name="track_reference">走一圈回到起点（%1$s m 以内）就自动闭合并算面积，也可以点「闭合」直接连回起点。只在这一页开着时记录，没有后台服务：锁屏或切到别的应用会停下。卫星定位通常 ±3–5 m，几百平方米以下的面积只能作参考。</string>
@@ -58,5 +61,5 @@
     <string name="track_info_what">走过的路线长度、用时，以及走一圈围起来的面积。只画轨迹形状和比例尺网格，不显示地图。</string>
     <string name="track_info_range">几米到几十公里。距离按 WGS84 椭球逐段累加，面积投影到起点处的平面上用鞋带公式算，10 km 以内投影误差可以忽略。</string>
     <string name="track_info_error">取决于卫星定位精度，开阔地通常 ±3–5 m。精度差于 ±20 m 的点、站着不动时 3 m（或精度半径）以内的漂移都不记。按速度算超过 180 km/h 的跳点先不记，连续 3 次落在一致的新位置才认：之前孤立的那个点（比如开头偏了的第一个点）换成新位置，跳过去的那段不算距离。面积越小相对误差越大：边长 10 m 的方块（100 m²）可能差几十平方米。</string>
-    <string name="track_info_failure">室内、楼间、树下信号差时会长时间不记点或者轨迹发飘。只在这一页开着、手机亮屏时记录；离开这一页轨迹就丢了（这一版不保存，也不能导出）。</string>
+    <string name="track_info_failure">室内、楼间、树下信号差时会长时间不记点或者轨迹发飘。只在这一页开着、手机亮屏时记录。轨迹不会自动保存，离开这一页就丢了；要留下先点「导出 GPX」，存成别的地图和运动软件能打开的 GPX 文件（停下再继续的地方分成几段，有海平面高时带海拔）。</string>
 </resources>
