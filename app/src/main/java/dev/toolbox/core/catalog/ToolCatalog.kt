@@ -134,23 +134,27 @@ object ToolCatalog {
             ToolId.G_METER, R.string.tool_g_meter, R.string.tool_g_meter_blurb, MOTION, M,
             sources = listOf(DataSourceId.ACCELEROMETER),
             requires = listOf(needs(Hardware.ACCELEROMETER)),
+            implemented = true,
         ),
         Tool(
             ToolId.ATTITUDE, R.string.tool_attitude, R.string.tool_attitude_blurb, MOTION, M,
             sources = listOf(DataSourceId.ROTATION_VECTOR),
             requires = listOf(needs(Hardware.ROTATION_VECTOR)),
+            implemented = true,
         ),
         Tool(
             ToolId.VIBRATION_SPECTRUM, R.string.tool_vibration_spectrum, R.string.tool_vibration_spectrum_blurb,
             MOTION, M,
             sources = listOf(DataSourceId.ACCELEROMETER),
             requires = listOf(needs(Hardware.ACCELEROMETER)),
+            implemented = true,
         ),
         Tool(
             ToolId.PEDOMETER, R.string.tool_pedometer, R.string.tool_pedometer_blurb, MOTION, M,
             permissions = setOf(ACTIVITY_RECOGNITION),
             sources = listOf(DataSourceId.STEP_COUNTER),
             requires = listOf(needs(Hardware.STEP_COUNTER)),
+            implemented = true,
         ),
 
         // ── 尺寸与角度 ──

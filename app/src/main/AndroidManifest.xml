@@ -25,6 +25,14 @@
     <uses-permission
         android:name="android.permission.BLUETOOTH_ADMIN"
         android:maxSdkVersion="30" />
+    <!-- 计步：读计步器、步伐检测（Android 10 起是运行时权限「身体活动」），只在计步页打开时申请 -->
+    <uses-permission android:name="android.permission.ACTIVITY_RECOGNITION" />
+    <!-- 振动频谱的「高采样」档：Android 12 起加速度计超过 200 Hz 要它。普通权限，安装时就给，不弹对话框。
+         测振动频谱确实要高采样率，所以压掉 lint 的 HighSamplingRate 提示 -->
+    <uses-permission
+        android:name="android.permission.HIGH_SAMPLING_RATE_SENSORS"
+        tools:ignore="HighSamplingRate"
+        tools:targetApi="s" />
 
     <!-- 硬件都不是必需的：没有的硬件对应的工具和数据源自动隐藏 -->
     <uses-feature android:name="android.hardware.nfc" android:required="false" />
@@ -40,6 +48,8 @@
     <uses-feature android:name="android.hardware.sensor.light" android:required="false" />
     <uses-feature android:name="android.hardware.sensor.barometer" android:required="false" />
     <uses-feature android:name="android.hardware.sensor.proximity" android:required="false" />
+    <uses-feature android:name="android.hardware.sensor.stepcounter" android:required="false" />
+    <uses-feature android:name="android.hardware.sensor.stepdetector" android:required="false" />
     <uses-feature android:name="android.hardware.screen.portrait" android:required="false" />
     <!-- 声明相机权限会隐含要求 camera 和 camera.autofocus，显式写成非必需，没有相机的设备也能装 -->
     <uses-feature android:name="android.hardware.camera" android:required="false" />

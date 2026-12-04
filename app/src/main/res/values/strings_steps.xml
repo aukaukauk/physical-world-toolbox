@@ -1,0 +1,46 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- PedometerRoute 的文案。资源名用 steps_ 前缀。 -->
+<resources>
+    <string name="steps_show_info">查看说明卡</string>
+    <string name="steps_info_title">说明卡</string>
+    <string name="steps_close_info">关闭说明卡</string>
+    <string name="steps_rationale">计步要读系统的计步传感器，需要「身体活动」权限。只在这一页打开时读取，不上传、不保存。</string>
+
+    <string name="steps_mode_free">本次打开以来</string>
+    <string name="steps_mode_walking">步行记录中</string>
+    <string name="steps_mode_done">这次步行</string>
+
+    <string name="steps_distance">按步长 %1$s m 估算约 %2$s</string>
+    <string name="steps_meters">%1$d m</string>
+    <string name="steps_kilometers">%1$s km</string>
+    <string name="steps_waiting">等计步器的第一个读数：有的手机要走几步才开始报。</string>
+    <string name="steps_reading_description">%1$s 步</string>
+    <string name="steps_bars_description">最近 24 分钟每分钟的步数</string>
+    <string name="steps_axis_start">24 分钟前</string>
+    <string name="steps_axis_middle">12 分钟前</string>
+    <string name="steps_axis_now">现在</string>
+
+    <string name="steps_cadence">步频</string>
+    <string name="steps_cadence_unit">步 / 分</string>
+    <string name="steps_elapsed">用时</string>
+    <string name="steps_source">来源</string>
+    <string name="steps_source_counter">系统计步</string>
+    <string name="steps_source_detector">另有步伐检测</string>
+
+    <string name="steps_stride_caption">步长，单位米</string>
+
+    <string name="steps_limit_text">没有后台服务：只在这一页开着时计数，离开这一页就清零，进程被系统回收时也会丢。切到后台再回来，期间的步数会一次补上。计步器要先确认你在走路，开头一两步可能不算，数字也会晚几秒才跳。</string>
+
+    <string name="steps_start_walk">记录一次步行</string>
+    <string name="steps_stop_walk">停止记录</string>
+    <string name="steps_reset">清零</string>
+
+    <string name="steps_no_sensor">这台手机没有计步传感器，计步用不了。</string>
+    <string name="steps_failure">计步传感器没有打开。</string>
+    <string name="steps_retry">重试</string>
+
+    <string name="steps_info_what">系统计步传感器数到的步数（需要身体活动权限），以及按步长估算的距离。</string>
+    <string name="steps_info_range">从打开这一页（或清零）算起；步频看最近 20 秒。</string>
+    <string name="steps_info_error">正常走路约 ±5%；距离按步长估算，误差更大。</string>
+    <string name="steps_info_failure">推婴儿车、手机在包里晃动很小、骑车或坐车颠簸时。</string>
+</resources>

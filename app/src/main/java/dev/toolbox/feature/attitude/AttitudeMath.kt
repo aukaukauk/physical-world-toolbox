@@ -1,0 +1,83 @@
+package dev.toolbox.feature.attitude
+
+import java.util.Locale
+import kotlin.math.abs
+import kotlin.math.asin
+import kotlin.math.atan2
+import kotlin.math.roundToInt
+import kotlin.math.sqrt
+
+/**
+ * 姿态角（度）。约定把手机当飞机：平放、屏幕朝上是零位，顶边是机头。
+ *
+ * @property pitch 俯仰：顶边抬起为正，−90…90。
+ * @property roll 横滚：右边沉下为正，−180…180（屏幕朝下时接近 ±180）。
+ * @property heading 航向：顶边指向的磁北方位角，0…360；手机接近竖直、算不出时为 null。
+ */
+data class Attitude(val pitch: Float, val roll: Float, val heading: Float?)
+
+/**
+ * 旋转向量（TYPE_ROTATION_VECTOR）→ 俯仰、横滚。纯函数，不依赖 Android，单元测试覆盖。航向用
+ * [dev.toolbox.core.measure.HeadingMath.fromRotationVector]，和指南针同一个算法。
+ *
+ * 做法：从四元数算出「竖直向上」在手机坐标里的方向 u（旋转矩阵第三行，见 `SensorManager.getRotationMatrixFromVector`），
+ * 俯仰 = asin(u_y)，横滚 = atan2(−u_x, u_z)。u 和四元数的正负号无关（q 和 −q 是同一个姿态），
+ * 也正好是要平滑的量：三个分量连续，过 ±180° 不跳。
+ */
+object AttitudeMath {
+
+    /** 俯仰超过这个角度（手机接近竖直）时，横滚和航向没有意义：显示「—」并提示。 */
+    const val NEAR_VERTICAL_DEGREES = 80f
+
+    /**
+     * 「竖直向上」在手机坐标里的单位向量 (x 右、y 顶边、z 屏幕外)。
+     *
+     * @param values 旋转向量传感器的数组：x、y、z，可能还有 w 和精度估计。没有 w 时按单位四元数补出来。
+     * @return 不足三个分量或含非有限值时返回 null。
+     */
+    fun upVector(values: FloatArray): FloatArray? {
+        if (values.size < 3) return null
+        for (i in 0 until minOf(4, values.size)) if (!values[i].isFinite()) return null
+        val x = values[0].toDouble()
+        val y = values[1].toDouble()
+        val z = values[2].toDouble()
+        val w = if (values.size >= 4) values[3].toDouble() else sqrt((1.0 - x * x - y * y - z * z).coerceAtLeast(0.0))
+        // R[6]、R[7]、R[8]
+        val ux = 2 * x * z - 2 * y * w
+        val uy = 2 * y * z + 2 * x * w
+        val uz = 1 - 2 * x * x - 2 * y * y
+        return floatArrayOf(ux.toFloat(), uy.toFloat(), uz.toFloat())
+    }
+
+    /**
+     * 由「向上」向量（不必是单位长度，平滑后会略短）算俯仰、横滚。长度接近 0 或含非有限值时返回 null。
+     * 航向另给（[heading]），这里只原样带上。
+     */
+    fun fromUp(up: FloatArray, heading: Float? = null): Attitude? {
+        if (up.size < 3) return null
+        val ux = up[0].toDouble()
+        val uy = up[1].toDouble()
+        val uz = up[2].toDouble()
+        val norm = sqrt(ux * ux + uy * uy + uz * uz)
+        if (!norm.isFinite() || norm < 1e-6) return null
+        val pitch = Math.toDegrees(asin((uy / norm).coerceIn(-1.0, 1.0)))
+        val roll = Math.toDegrees(atan2(-ux, uz))
+        return Attitude(pitch.toFloat(), roll.toFloat(), heading)
+    }
+
+    /** 手机接近竖直：横滚、航向不可信。 */
+    fun isNearVertical(pitch: Float): Boolean = abs(pitch) > NEAR_VERTICAL_DEGREES
+
+    /** 角度，一位小数，带「°」，负号用 U+2212；取整后是 0 时不带负号。 */
+    fun formatAngle(degrees: Float): String {
+        val s = String.format(Locale.ROOT, "%.1f", degrees)
+        val text = if (s == "-0.0") "0.0" else s.replace('-', '−')
+        return "$text°"
+    }
+
+    /** 航向，整数度，0…359。 */
+    fun formatHeading(degrees: Float): String {
+        val d = degrees.roundToInt() % 360
+        return "${if (d < 0) d + 360 else d}°"
+    }
+}
