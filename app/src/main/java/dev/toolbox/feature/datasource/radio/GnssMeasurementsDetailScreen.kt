@@ -5,7 +5,6 @@ import android.content.pm.PackageManager
 import android.location.GnssMeasurement
 import android.location.GnssStatus
 import android.os.Build
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.runtime.Composable
@@ -212,8 +211,9 @@ private fun GnssActionBar(
     tool: ToolChip?,
     onTool: (ToolId) -> Unit,
 ) {
-    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        RecordingStatus(recording, onOpenRecord, onDismissRecording)
+    Column(Modifier.fillMaxWidth()) {
+        // 条和按钮之间的 10 算在条里，跟着它展开、收起（放在 spacedBy 里的话，条收完的那一下间距会跳掉）
+        RecordingStatus(recording, onOpenRecord, onDismissRecording, gap = 10.dp)
         ToolActionRow(
             primary = {
                 if (recording.isActive) {

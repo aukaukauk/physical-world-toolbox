@@ -205,21 +205,19 @@ fun UsbScreen(
 
 @Composable
 private fun BottomBar(state: UsbUiState, onPrimary: () -> Unit, onDisconnect: () -> Unit) {
-    val primary: @Composable () -> Unit = { PrimaryButton(state.primary, onPrimary) }
-    if (state.devices.isEmpty()) {
-        ToolActionRow(primary = primary)
+    // 同一个调用点：「断开设备」出现、消失时主按钮的宽度才会过渡（ToolActionRow 的宽度过渡记在这一个实例上）
+    val secondary: (@Composable () -> Unit)? = if (state.devices.isEmpty()) {
+        null
     } else {
-        ToolActionRow(
-            primary = primary,
-            secondary = {
-                SecondaryActionButton(
-                    text = stringResource(R.string.usb_action_disconnect),
-                    onClick = onDisconnect,
-                    enabled = state.canDisconnect,
-                )
-            },
-        )
+        {
+            SecondaryActionButton(
+                text = stringResource(R.string.usb_action_disconnect),
+                onClick = onDisconnect,
+                enabled = state.canDisconnect,
+            )
+        }
     }
+    ToolActionRow(primary = { PrimaryButton(state.primary, onPrimary) }, secondary = secondary)
 }
 
 @Composable
