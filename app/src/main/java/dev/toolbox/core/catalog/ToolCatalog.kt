@@ -119,14 +119,17 @@ object ToolCatalog {
         Tool(
             ToolId.TONE_GENERATOR, R.string.tool_tone_generator, R.string.tool_tone_generator_blurb, SOUND, E,
             requires = listOf(needs(Hardware.SPEAKER)),
+            implemented = true,
         ),
         Tool(
             ToolId.NOISE_GENERATOR, R.string.tool_noise_generator, R.string.tool_noise_generator_blurb, SOUND, E,
             requires = listOf(needs(Hardware.SPEAKER)),
+            implemented = true,
         ),
         Tool(
             ToolId.METRONOME, R.string.tool_metronome, R.string.tool_metronome_blurb, SOUND, E,
             requires = listOf(anyOf(Hardware.SPEAKER, Hardware.VIBRATOR)),
+            implemented = true,
         ),
 
         // ── 运动与振动 ──
@@ -191,6 +194,7 @@ object ToolCatalog {
             permissions = setOf(MICROPHONE),
             sources = listOf(DataSourceId.MICROPHONE),
             requires = listOf(needs(Hardware.SPEAKER), needs(Hardware.MICROPHONE)),
+            implemented = true,
         ),
         Tool(
             ToolId.WIFI_RTT, R.string.tool_wifi_rtt, R.string.tool_wifi_rtt_blurb, SIZE_ANGLE, M,
