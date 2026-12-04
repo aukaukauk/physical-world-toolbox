@@ -113,9 +113,9 @@ object ToolCatalog {
         mic(ToolId.PITCH, R.string.tool_pitch, R.string.tool_pitch_blurb, implemented = true),
         mic(ToolId.OSCILLOSCOPE, R.string.tool_oscilloscope, R.string.tool_oscilloscope_blurb, implemented = true),
         mic(ToolId.SPECTRUM, R.string.tool_spectrum, R.string.tool_spectrum_blurb, implemented = true),
-        mic(ToolId.ACOUSTIC_STOPWATCH, R.string.tool_acoustic_stopwatch, R.string.tool_acoustic_stopwatch_blurb),
-        mic(ToolId.REVERB_RT60, R.string.tool_reverb_rt60, R.string.tool_reverb_rt60_blurb),
-        mic(ToolId.TIMEGRAPHER, R.string.tool_timegrapher, R.string.tool_timegrapher_blurb),
+        mic(ToolId.ACOUSTIC_STOPWATCH, R.string.tool_acoustic_stopwatch, R.string.tool_acoustic_stopwatch_blurb, implemented = true),
+        mic(ToolId.REVERB_RT60, R.string.tool_reverb_rt60, R.string.tool_reverb_rt60_blurb, implemented = true),
+        mic(ToolId.TIMEGRAPHER, R.string.tool_timegrapher, R.string.tool_timegrapher_blurb, implemented = true),
         Tool(
             ToolId.TONE_GENERATOR, R.string.tool_tone_generator, R.string.tool_tone_generator_blurb, SOUND, E,
             requires = listOf(needs(Hardware.SPEAKER)),
