@@ -186,7 +186,7 @@ class SkyMathTest {
 
     @Test
     fun stateBeforeAnything() {
-        val s = buildSkyState(null, null, recordHint = false)
+        val s = buildSkyState(null, null)
         assertFalse(s.received)
         assertTrue(s.searching)
         assertNull(s.accuracyMeters)
@@ -199,7 +199,7 @@ class SkyMathTest {
             listOf(sat(svid = 1, cn0 = 41f), sat(svid = 2, cn0 = 22f, used = false), sat(beidou, 3, cn0 = 35f)),
             timestampNanos = 20_000_000_000L,
         )
-        val s = buildSkyState(snapshot, fix(19_000_000_000L), recordHint = true)
+        val s = buildSkyState(snapshot, fix(19_000_000_000L))
         assertTrue(s.received)
         assertFalse(s.searching)
         assertEquals(3, s.visibleCount)
@@ -208,18 +208,17 @@ class SkyMathTest {
         assertEquals(listOf(41f, 35f, 22f), s.bars.map { it.cn0DbHz })
         assertEquals(listOf(Constellation.GPS to 2, Constellation.BEIDOU to 1), s.legend)
         assertEquals(4.5f, s.accuracyMeters!!, 0f)
-        assertTrue(s.recordHint)
     }
 
     @Test
     fun staleFixHidesAccuracy() {
         val snapshot = GnssSnapshot(listOf(sat()), timestampNanos = 60_000_000_000L)
-        assertNull(buildSkyState(snapshot, fix(10_000_000_000L), recordHint = false).accuracyMeters)
+        assertNull(buildSkyState(snapshot, fix(10_000_000_000L)).accuracyMeters)
     }
 
     @Test
     fun emptySnapshotIsReceivedButSearching() {
-        val s = buildSkyState(GnssSnapshot(emptyList(), 1L), null, recordHint = false)
+        val s = buildSkyState(GnssSnapshot(emptyList(), 1L), null)
         assertTrue(s.received)
         assertTrue(s.searching)
         assertEquals(0, s.visibleCount)
@@ -227,16 +226,15 @@ class SkyMathTest {
 
     @Test
     fun noGnssHardwareIsNotSearching() {
-        val s = buildSkyState(null, null, recordHint = false, gnssPresent = false)
+        val s = buildSkyState(null, null, gnssPresent = false)
         assertFalse(s.gnssPresent)
         assertFalse(s.searching)
         assertFalse(s.received)
         assertNull(s.accuracyMeters)
         // 即便有数据进来（不应该发生），也不显示卫星
-        val withData = buildSkyState(GnssSnapshot(listOf(sat()), 1L), fix(1L), recordHint = true, gnssPresent = false)
+        val withData = buildSkyState(GnssSnapshot(listOf(sat()), 1L), fix(1L), gnssPresent = false)
         assertEquals(0, withData.visibleCount)
         assertFalse(withData.searching)
-        assertTrue(withData.recordHint)
     }
 
     @Test

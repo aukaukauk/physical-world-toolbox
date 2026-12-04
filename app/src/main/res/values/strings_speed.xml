@@ -34,8 +34,6 @@
     <string name="speed_reference">水平速度是卫星接收机用多普勒频移直接测的，不是两次位置相减，信号好时约 ±0.5 km/h。静止时 GNSS 速度也会在 0–2 km/h 之间漂移，读数低于速度精度时不一定真的在动。最高、平均从打开这一页或上次「清零」起算，平均按时间加权、停下来的时间也算在内，信号丢了的那段不计；信号差时的跳变也会被算进最高。垂直速度用气压换算的高度在最近 4 秒里的变化率，约晚 2 秒；开关门窗、车里开空调时会跳。</string>
 
     <!-- 底部按钮 -->
-    <string name="speed_record">开始记录</string>
-    <string name="speed_later_version">后续版本提供</string>
     <string name="speed_reset">清零</string>
 
     <!-- 说明卡 -->

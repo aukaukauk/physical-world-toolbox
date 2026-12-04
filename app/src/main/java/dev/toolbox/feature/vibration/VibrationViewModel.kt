@@ -3,11 +3,17 @@ package dev.toolbox.feature.vibration
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dev.toolbox.core.catalog.DataSourceId
+import dev.toolbox.core.catalog.ToolId
+import dev.toolbox.core.record.RecordStore
+import dev.toolbox.core.record.Recorder
+import dev.toolbox.core.record.StopCause
+import dev.toolbox.core.record.isActive
 import dev.toolbox.core.source.DataSources
+import dev.toolbox.core.source.SensorStatus
 import dev.toolbox.core.stateInScreen
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
-import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -48,7 +54,6 @@ data class VibrationUiState(
     val highRateHz: Int? = null,
     val spectrum: VibrationSpectrum? = null,
     val progress: Float = 0f,
-    val recordHint: Boolean = false,
 ) {
     /** 这一档预计的采样率（还没有实测时用来写上限和坐标轴）。 */
     val expectedRateHz: Int get() = if (mode == SamplingMode.HIGH && highRateHz != null) highRateHz else defaultRateHz
@@ -70,7 +75,11 @@ data class VibrationUiState(
 }
 
 @OptIn(ExperimentalCoroutinesApi::class)
-class VibrationViewModel(sources: DataSources) : ViewModel() {
+class VibrationViewModel(
+    sources: DataSources,
+    records: () -> RecordStore,
+    appScope: CoroutineScope,
+) : ViewModel() {
 
     private val source = sources.sensor(DataSourceId.ACCELEROMETER)
     private val nominalHz: Float? = source?.info?.nominalRateHz
@@ -78,12 +87,28 @@ class VibrationViewModel(sources: DataSources) : ViewModel() {
     private val highRateHz: Int? = nominalHz?.takeIf { it > DEFAULT_RATE_HZ * HIGH_MIN_RATIO }?.roundToInt()
 
     private val mode = MutableStateFlow(SamplingMode.DEFAULT)
-    private val recordHint = MutableStateFlow(false)
-    private var hintJob: Job? = null
 
     /**
-     * 按档位订阅加速度计，每条读数（带传感器时间戳）进环形缓冲；另一个协程每 [ANALYSIS_INTERVAL_MILLIS] 分析一次。
-     * 换档时整个重来（旧的订阅取消、缓冲清空）。页面不看了（WhileSubscribed 到期）就注销传感器。
+     * 录制：每分析一次记一行摘要（每秒 4 行），列见 [VibrationRecording]。录制中采样率档位不能切换。
+     * 离开页面（[onCleared]、页面的 `StopRecordingWhenHidden`）停止并保存。
+     */
+    val recorder = Recorder(store = records, scope = viewModelScope, finishScope = appScope)
+
+    // 只在分析协程里用，录制器会复制
+    private val row = DoubleArray(VibrationRecording.COLUMNS.size)
+
+    init {
+        // 传感器注册失败：再录下去只是空白，停止并保存已经录下的
+        source?.let { s ->
+            viewModelScope.launch {
+                s.status.collect { if (it is SensorStatus.Unavailable) recorder.stop(StopCause.SOURCE_LOST) }
+            }
+        }
+    }
+
+    /**
+     * 按档位订阅加速度计，每条读数（带传感器时间戳）进环形缓冲；另一个协程每 [ANALYSIS_INTERVAL_MILLIS] 分析一次，
+     * 录制中顺便记一行。换档时整个重来（旧的订阅取消、缓冲清空）。页面不看了（WhileSubscribed 到期）就注销传感器。
      */
     private val analysis: Flow<VibrationAnalysis> = mode.flatMapLatest { m ->
         val s = source ?: return@flatMapLatest flowOf(VibrationAnalysis(null, 0f))
@@ -95,13 +120,17 @@ class VibrationViewModel(sources: DataSources) : ViewModel() {
                 delay(ANALYSIS_INTERVAL_MILLIS)
                 var progress = 0f
                 val spectrum = analyzer.analyze { progress = it }
+                if (recorder.isRecording) {
+                    VibrationRecording.fill(spectrum, row)
+                    recorder.append(row)
+                }
                 send(VibrationAnalysis(spectrum, progress))
             }
         }.onStart { emit(VibrationAnalysis(null, 0f)) }
     }.flowOn(Dispatchers.Default)
 
     val state: StateFlow<VibrationUiState> =
-        combine(analysis, mode, recordHint) { a, m, hint ->
+        combine(analysis, mode) { a, m ->
             VibrationUiState(
                 available = source != null,
                 mode = m,
@@ -109,26 +138,33 @@ class VibrationViewModel(sources: DataSources) : ViewModel() {
                 highRateHz = highRateHz,
                 spectrum = a.spectrum,
                 progress = a.progress,
-                recordHint = hint,
             )
         }.stateInScreen(
             viewModelScope,
             VibrationUiState(available = source != null, defaultRateHz = defaultRateHz, highRateHz = highRateHz),
         )
 
+    /** 换采样率档位。录制中不换（页面上也禁用了）：同一条记录里的上限和分辨率不能变。 */
     fun selectMode(m: SamplingMode) {
         if (m == SamplingMode.HIGH && highRateHz == null) return
+        if (recorder.state.value.isActive) return
         mode.value = m
     }
 
-    /** 录制：这一版还没有，按钮暂时显示「后续版本提供」。 */
-    fun onRecord() {
-        hintJob?.cancel()
-        recordHint.value = true
-        hintJob = viewModelScope.launch {
-            delay(RECORD_HINT_MILLIS)
-            recordHint.value = false
+    /** 录制按钮：没在录就开始，在录就停止并保存。[toolName] 是工具名（页面从资源里取），拼进默认标题。 */
+    fun toggleRecording(toolName: String) {
+        if (recorder.state.value.isActive) {
+            recorder.stop()
+        } else {
+            recorder.start(ToolId.VIBRATION_SPECTRUM, toolName, VibrationRecording.COLUMNS, sourceKey = VibrationRecording.SOURCE_KEY)
         }
+    }
+
+    /** 「已保存」「出错」的提示看过了。 */
+    fun dismissRecording() = recorder.dismiss()
+
+    override fun onCleared() {
+        recorder.close()
     }
 
     companion object {
@@ -143,6 +179,5 @@ class VibrationViewModel(sources: DataSources) : ViewModel() {
         const val HIGH_MIN_RATIO = 1.2f
 
         const val ANALYSIS_INTERVAL_MILLIS = 250L
-        const val RECORD_HINT_MILLIS = 2_000L
     }
 }

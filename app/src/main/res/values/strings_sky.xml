@@ -35,8 +35,6 @@
     <string name="sky_cn0_empty">还没有收到卫星信号。到室外或窗边，等一会儿。</string>
     <string name="sky_cn0_description">信噪比柱状图，%1$d 颗卫星，最强 %2$s dB-Hz</string>
 
-    <string name="sky_record">记录 RINEX</string>
-    <string name="sky_later_version">后续版本提供</string>
     <string name="sky_raw">原始观测量</string>
 
     <!-- 说明卡 -->

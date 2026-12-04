@@ -1,0 +1,37 @@
+package dev.toolbox.feature.vibration
+
+import dev.toolbox.core.catalog.DataSourceId
+import dev.toolbox.core.catalog.SourceKey
+import dev.toolbox.core.record.RecordColumn
+
+/**
+ * 振动频谱录什么：每分析一次（[VibrationViewModel.ANALYSIS_INTERVAL_MILLIS]，每秒 4 行，和页面刷新频谱的节奏一样）
+ * 记一行摘要，不逐样本录原始加速度（高采样档每秒几百条）。
+ *
+ * 采样率档位录制中不能切换（页面上禁用）；实测采样率每行都记，上限（奈奎斯特频率）是它的一半。
+ * 窗口长度跟着实测采样率自动选（约 [VibrationMath.WINDOW_SECONDS] 秒），不是用户设置。
+ */
+internal object VibrationRecording {
+    val SOURCE_KEY: String = SourceKey.Builtin(DataSourceId.ACCELEROMETER).encode()
+
+    val COLUMNS = listOf(
+        RecordColumn("dominant_hz", "主频（没有明显主频时留空）", "Hz"),
+        RecordColumn("dominant_rms_g", "主频分量幅值（RMS，三轴合计，靠近上限时偏低）", "g"),
+        RecordColumn("rms_g", "振动总量 RMS（三轴合成，去掉重力和静态偏置，最近约 2.5 秒）", "g"),
+        RecordColumn("peak_g", "振动峰值（同一段，去掉重力和静态偏置）", "g"),
+        RecordColumn("sample_rate_hz", "实测采样率", "Hz"),
+    )
+
+    /** 一次分析 → 一行，写进 [out]。还在攒第一段数据（[spectrum] 为 null）时整行留空；没有主频时主频两格留空。 */
+    fun fill(spectrum: VibrationSpectrum?, out: DoubleArray) {
+        if (spectrum == null) {
+            out.fill(Double.NaN)
+            return
+        }
+        out[0] = spectrum.dominantHz ?: Double.NaN
+        out[1] = spectrum.dominantRmsG ?: Double.NaN
+        out[2] = spectrum.rmsG
+        out[3] = spectrum.peakG
+        out[4] = spectrum.sampleRateHz
+    }
+}

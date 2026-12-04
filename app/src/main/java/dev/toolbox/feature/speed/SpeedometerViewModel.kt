@@ -3,6 +3,11 @@ package dev.toolbox.feature.speed
 import android.os.SystemClock
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import dev.toolbox.core.catalog.ToolId
+import dev.toolbox.core.record.RecordStore
+import dev.toolbox.core.record.Recorder
+import dev.toolbox.core.record.StopCause
+import dev.toolbox.core.record.isActive
 import dev.toolbox.core.source.LIST_REFRESH_HZ
 import dev.toolbox.core.source.SensorSource
 import dev.toolbox.core.source.location.GnssLocation
@@ -11,9 +16,9 @@ import dev.toolbox.core.source.perFrame
 import dev.toolbox.core.stateInScreen
 import dev.toolbox.feature.altitude.BaroMath
 import dev.toolbox.feature.altitude.VerticalSpeedEstimator
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
-import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -27,7 +32,6 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.flow.update
-import kotlinx.coroutines.launch
 
 /**
  * 速度表的界面状态（纯数据，速度都是 m/s，界面按 [unit] 换算）。
@@ -48,7 +52,6 @@ data class SpeedometerUiState(
     val avgMps: Double? = null,
     val verticalMps: Double? = null,
     val unit: SpeedUnit = SpeedUnit.KMH,
-    val recordHint: Boolean = false,
 ) {
     /** 满刻度（km/h）：放得下当前速度和最高速度的最小档。 */
     val fullScaleKmh: Double
@@ -64,21 +67,50 @@ class SpeedometerViewModel(
     private val location: LocationSource,
     private val pressure: SensorSource?,
     gnssPresent: Boolean,
+    records: () -> RecordStore,
+    appScope: CoroutineScope,
 ) : ViewModel() {
 
     private val baseState = SpeedometerUiState(gnssPresent = gnssPresent, barometerPresent = pressure != null)
     private val active = MutableStateFlow(false)
 
-    private data class Controls(val unit: SpeedUnit = SpeedUnit.KMH, val recordHint: Boolean = false, val resets: Int = 0)
+    private data class Controls(val unit: SpeedUnit = SpeedUnit.KMH, val resets: Int = 0)
 
     private val controls = MutableStateFlow(Controls())
-    private var hintJob: Job? = null
 
     /** 最高、平均：每次定位在收定位的协程里更新一次；「清零」在主线程上，所以加锁。 */
     private val stats = SpeedStats()
 
+    /**
+     * 录制：每次定位一行，信号断了每秒补一行空的定位，列见 [SpeedRecording]。时间戳用定位自带的
+     * `elapsedRealtimeNanos`，所以录制器的时钟也用它。离开页面（[onCleared]、`StopRecordingWhenHidden`）停止并保存。
+     */
+    val recorder = Recorder(
+        store = records,
+        scope = viewModelScope,
+        finishScope = appScope,
+        clock = SystemClock::elapsedRealtimeNanos,
+    )
+
+    // 定位和每秒的空行在 combine 的两个上游协程里，可能同时跑：各用各的数组（录制器会复制）
+    private val fixRow = DoubleArray(SpeedRecording.COLUMNS.size)
+    private val emptyRow = DoubleArray(SpeedRecording.COLUMNS.size)
+
+    @Volatile
+    private var lastFixNanos: Long? = null
+
+    /** 最近一次气压计算出的垂直速度，录制的每一行都带上。 */
+    @Volatile
+    private var lastVerticalMps: Double? = null
+
+    /**
+     * 权限和定位开关到位后由页面置 true，此时才订阅卫星定位。录制中变成 false（收回了权限、关了定位）：
+     * 定位没了，停止并保存已经录下的。
+     */
     fun setActive(value: Boolean) {
-        active.value = value && baseState.gnssPresent
+        val on = value && baseState.gnssPresent
+        if (!on && active.value) recorder.stop(StopCause.SOURCE_LOST)
+        active.value = on
     }
 
     private val fixes: Flow<GnssLocation?> = active.flatMapLatest { on ->
@@ -86,7 +118,14 @@ class SpeedometerViewModel(
             flowOf(null)
         } else {
             location.gnssLocations
-                .onEach { f -> f.speedMetersPerSecond?.let { synchronized(stats) { stats.add(f.timestampNanos, it.toDouble()) } } }
+                .onEach { f ->
+                    f.speedMetersPerSecond?.let { synchronized(stats) { stats.add(f.timestampNanos, it.toDouble()) } }
+                    lastFixNanos = f.timestampNanos
+                    if (recorder.isRecording) {
+                        SpeedRecording.fill(f, lastVerticalMps, fixRow)
+                        recorder.append(fixRow, f.timestampNanos)
+                    }
+                }
                 .map<GnssLocation, GnssLocation?> { it }
                 .onStart { emit(null) }
         }
@@ -102,13 +141,20 @@ class SpeedometerViewModel(
             }
         }
             .flowOn(Dispatchers.Default)
+            .onEach { lastVerticalMps = it }
             .perFrame(maxHz = LIST_REFRESH_HZ)
             .onStart { emit(null) }
     } ?: flowOf(null)
 
     private val ticks: Flow<Long> = flow {
         while (true) {
-            emit(SystemClock.elapsedRealtimeNanos())
+            val now = SystemClock.elapsedRealtimeNanos()
+            // 信号断了（或者还没定位）：这一秒补一行定位留空的
+            if (recorder.isRecording && SpeedRecording.needsEmptyRow(lastFixNanos, now)) {
+                SpeedRecording.fill(null, lastVerticalMps, emptyRow)
+                recorder.append(emptyRow, now)
+            }
+            emit(now)
             delay(TICK_MILLIS)
         }
     }
@@ -127,7 +173,6 @@ class SpeedometerViewModel(
                 avgMps = avg,
                 verticalMps = v,
                 unit = c.unit,
-                recordHint = c.recordHint,
             )
         }
             .flowOn(Dispatchers.Default)
@@ -135,25 +180,30 @@ class SpeedometerViewModel(
 
     fun selectUnit(unit: SpeedUnit) = controls.update { it.copy(unit = unit) }
 
-    /** 最高、平均从现在重新算；满刻度跟着回到最小档。 */
+    /** 最高、平均从现在重新算；满刻度跟着回到最小档。录下的每一行不受影响。 */
     fun reset() {
         synchronized(stats) { stats.reset() }
         controls.update { it.copy(resets = it.resets + 1) }
     }
 
-    /** 记录这一版不做：按钮文字换成「后续版本提供」约两秒。 */
-    fun onRecord() {
-        hintJob?.cancel()
-        controls.update { it.copy(recordHint = true) }
-        hintJob = viewModelScope.launch {
-            delay(HINT_MILLIS)
-            controls.update { it.copy(recordHint = false) }
+    /** 录制按钮：没在录就开始，在录就停止并保存。[toolName] 是工具名（页面从资源里取），拼进默认标题。 */
+    fun toggleRecording(toolName: String) {
+        if (recorder.state.value.isActive) {
+            recorder.stop()
+        } else {
+            recorder.start(ToolId.SPEEDOMETER, toolName, SpeedRecording.COLUMNS, sourceKey = SpeedRecording.SOURCE_KEY)
         }
+    }
+
+    /** 「已保存」「出错」的提示看过了。 */
+    fun dismissRecording() = recorder.dismiss()
+
+    override fun onCleared() {
+        recorder.close()
     }
 
     companion object {
         const val TICK_MILLIS = 1_000L
-        const val HINT_MILLIS = 2_000L
 
         /** 超过这么多秒没有新定位就不再显示速度（GNSS 每秒一次）。 */
         const val STALE_SECONDS = 3

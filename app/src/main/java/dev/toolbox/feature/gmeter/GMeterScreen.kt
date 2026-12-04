@@ -25,10 +25,13 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.toolbox.R
 import dev.toolbox.core.appViewModel
 import dev.toolbox.core.catalog.Category
 import dev.toolbox.core.nav.AppNavigator
+import dev.toolbox.core.record.RecorderState
+import dev.toolbox.core.record.StopRecordingWhenHidden
 import dev.toolbox.ui.color
 import dev.toolbox.ui.components.ChipTone
 import dev.toolbox.ui.components.HeroReading
@@ -36,13 +39,12 @@ import dev.toolbox.ui.components.InfoSheet
 import dev.toolbox.ui.components.InfoSheetRow
 import dev.toolbox.ui.components.InstrumentPanel
 import dev.toolbox.ui.components.NoteBar
-import dev.toolbox.ui.components.PrimaryActionButton
 import dev.toolbox.ui.components.ReadingCard
 import dev.toolbox.ui.components.ReadingCardRow
 import dev.toolbox.ui.components.ReadingCardSize
+import dev.toolbox.ui.components.RecordingActionRow
 import dev.toolbox.ui.components.SecondaryActionButton
 import dev.toolbox.ui.components.StatusChip
-import dev.toolbox.ui.components.ToolActionRow
 import dev.toolbox.ui.components.ToolScaffold
 import dev.toolbox.ui.theme.ToolboxDimens
 import dev.toolbox.ui.theme.ToolboxTheme
@@ -53,17 +55,24 @@ import java.util.Locale
 /** G 值仪表入口。签名固定，导航图直接调用。 */
 @Composable
 fun GMeterRoute(nav: AppNavigator) {
-    val vm = appViewModel { GMeterViewModel(it.sources) }
+    val vm = appViewModel { GMeterViewModel(it.sources, records = { it.records }, appScope = it.appScope) }
     val state by vm.state.collectAsStateWhenSettled()
     // 小球的轨迹每秒换 60 次，位置每个显示帧都变：只把 State 传下去，在绘制阶段读
     val trajectory = vm.ball.collectAsStateWhenSettled()
     val ball = rememberTrajectoryValue { trajectory.value }
+    val recording by vm.recorder.state.collectAsStateWithLifecycle()
+    // 离开页面、切到后台：录制停止并保存（加速度计这时也注销了）
+    StopRecordingWhenHidden(vm.recorder)
+    val toolName = stringResource(R.string.tool_g_meter)
     GMeterScreen(
         state = state,
         ball = { ball.value },
         onBack = nav::back,
-        onRecord = vm::onRecord,
+        onRecord = { vm.toggleRecording(toolName) },
         onResetPeak = vm::resetPeak,
+        recording = recording,
+        onOpenRecord = nav::openRecord,
+        onDismissRecording = vm::dismissRecording,
     )
 }
 
@@ -71,6 +80,8 @@ fun GMeterRoute(nav: AppNavigator) {
  * G 值仪表页面（无状态）。
  *
  * @param ball 小球位置（g，x 右、y 上），每个显示帧都可能不同；只在绘制阶段调用。没有读数时为 null。
+ * @param onRecord 录制按钮：没在录就开始，在录就停止。
+ * @param recording 录制器的状态（`vm.recorder.state`），画按钮和上面的状态条。
  */
 @Composable
 fun GMeterScreen(
@@ -80,11 +91,13 @@ fun GMeterScreen(
     onRecord: () -> Unit,
     onResetPeak: () -> Unit,
     modifier: Modifier = Modifier,
+    recording: RecorderState = RecorderState.Idle,
+    onOpenRecord: (String) -> Unit = {},
+    onDismissRecording: () -> Unit = {},
 ) {
     var showInfo by rememberSaveable { mutableStateOf(false) }
     val category = Category.MOTION.color
     val missing = stringResource(R.string.value_missing)
-    val recordHint = state.recordHint
     val rangeG = state.rangeG
     ToolScaffold(
         title = stringResource(R.string.tool_g_meter),
@@ -95,15 +108,12 @@ fun GMeterScreen(
         infoContentDescription = stringResource(R.string.gmeter_show_info),
         sectionGap = ToolboxDimens.SectionGapCompact,
         bottomBar = {
-            ToolActionRow(
-                primary = {
-                    PrimaryActionButton(
-                        text = stringResource(if (recordHint) R.string.gmeter_record_later else R.string.gmeter_record),
-                        onClick = onRecord,
-                        modifier = Modifier.fillMaxWidth(),
-                        recordDot = true,
-                    )
-                },
+            RecordingActionRow(
+                state = recording,
+                onToggle = onRecord,
+                onOpenRecord = onOpenRecord,
+                onDismiss = onDismissRecording,
+                enabled = state.available,
                 secondary = {
                     SecondaryActionButton(
                         text = stringResource(R.string.gmeter_reset_peak),
@@ -248,9 +258,13 @@ private fun formatRange(g: Float): String {
 // ── 预览 ──
 
 @Composable
-private fun GMeterPreviewFrame(state: GMeterUiState, ball: Pair<Float, Float>?) {
+private fun GMeterPreviewFrame(
+    state: GMeterUiState,
+    ball: Pair<Float, Float>?,
+    recording: RecorderState = RecorderState.Idle,
+) {
     ToolboxTheme(reducedMotion = true) {
-        GMeterScreen(state, ball = { ball }, onBack = {}, onRecord = {}, onResetPeak = {})
+        GMeterScreen(state, ball = { ball }, onBack = {}, onRecord = {}, onResetPeak = {}, recording = recording)
     }
 }
 
@@ -261,7 +275,7 @@ private fun GMeterLivePreview() = GMeterPreviewFrame(
     0.21f to -0.28f,
 )
 
-@Preview(name = "顶到量程 · 后续版本 · 360 dp 大字", widthDp = 360, heightDp = 800, fontScale = 1.3f)
+@Preview(name = "顶到量程 · 录制中 · 360 dp 大字", widthDp = 360, heightDp = 800, fontScale = 1.3f)
 @Composable
 private fun GMeterSaturatedPreview() = GMeterPreviewFrame(
     GMeterUiState(
@@ -269,9 +283,9 @@ private fun GMeterSaturatedPreview() = GMeterPreviewFrame(
         total = 0.99f,
         peak = GPeak(7.86f, saturated = true),
         rangeG = 8f,
-        recordHint = true,
     ),
     0.02f to 0.01f,
+    recording = RecorderState.Recording("p", 42_000_000_000, 2_520, 98_304),
 )
 
 @Preview(name = "等待读数", widthDp = 390, heightDp = 844)

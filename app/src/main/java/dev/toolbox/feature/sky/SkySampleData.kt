@@ -47,5 +47,4 @@ internal fun sampleSkyState(): SkyViewUiState = buildSkyState(
         latitude = 31.23, longitude = 121.47, altitudeMeters = 12.0, accuracyMeters = 3.2f,
         provider = "gps", timeMillis = 0L, timestampNanos = 9_500_000_000L,
     ),
-    recordHint = false,
 )
