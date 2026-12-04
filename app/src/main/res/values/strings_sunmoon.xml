@@ -7,19 +7,19 @@
     <string name="sunmoon_rationale">太阳 / 月亮需要大致位置，才能算出你那里的方位、高度和升落时刻。只在这一页打开时取一次，不在后台定位。</string>
 
     <!-- 主读数区 -->
-    <string name="sunmoon_chip_live">%1$d 月 %2$d 日 %3$s · 当地时间</string>
-    <string name="sunmoon_chip_locked">%1$d 月 %2$d 日 %3$s · 已锁定</string>
+    <string name="sunmoon_chip_live">%1$d\u00A0月 %2$d\u00A0日 %3$s · 当地时间</string>
+    <string name="sunmoon_chip_locked">%1$d\u00A0月 %2$d\u00A0日 %3$s · 已锁定</string>
     <string name="sunmoon_azimuth">方位 %1$s</string>
     <string name="sunmoon_altitude">高度 %1$s</string>
     <string name="sunmoon_locating">正在获取大致位置…</string>
     <string name="sunmoon_waiting">拿到大致位置后开始计算。</string>
     <string name="sunmoon_unavailable">没有拿到位置。到窗边或连上网络后再试。</string>
     <string name="sunmoon_retry">重试</string>
-    <string name="sunmoon_hour_0">0 时</string>
-    <string name="sunmoon_hour_6">6 时</string>
-    <string name="sunmoon_hour_12">12 时</string>
-    <string name="sunmoon_hour_18">18 时</string>
-    <string name="sunmoon_hour_24">24 时</string>
+    <string name="sunmoon_hour_0">0\u00A0时</string>
+    <string name="sunmoon_hour_6">6\u00A0时</string>
+    <string name="sunmoon_hour_12">12\u00A0时</string>
+    <string name="sunmoon_hour_18">18\u00A0时</string>
+    <string name="sunmoon_hour_24">24\u00A0时</string>
     <string name="sunmoon_curve_sun_description">太阳这一天的高度变化，横轴是当地时间，横线是地平线。日出 %1$s，日落 %2$s。此刻方位 %3$s，高度 %4$s</string>
     <string name="sunmoon_curve_moon_description">月亮这一天的高度变化，横轴是当地时间，横线是地平线。月出 %1$s，月落 %2$s。此刻方位 %3$s，高度 %4$s</string>
 
@@ -30,7 +30,7 @@
     <string name="sunmoon_moonrise">月出</string>
     <string name="sunmoon_moonset">月落</string>
     <string name="sunmoon_phase">月相</string>
-    <string name="sunmoon_duration">%1$d 时 %2$d 分</string>
+    <string name="sunmoon_duration">%1$d\u00A0时 %2$d\u00A0分</string>
     <string name="sunmoon_phase_value">%1$s %2$d%%</string>
     <string name="sunmoon_always_up_sun">整天不落</string>
     <string name="sunmoon_always_down_sun">整天不升</string>
@@ -46,16 +46,16 @@
 
     <!-- 日期 -->
     <string name="sunmoon_date">日期</string>
-    <string name="sunmoon_date_value">%1$d 月 %2$d 日</string>
-    <string name="sunmoon_date_value_year">%1$d 年 %2$d 月 %3$d 日</string>
+    <string name="sunmoon_date_value">%1$d\u00A0月 %2$d\u00A0日</string>
+    <string name="sunmoon_date_value_year">%1$d\u00A0年 %2$d\u00A0月 %3$d\u00A0日</string>
     <string name="sunmoon_today">今天</string>
     <string name="sunmoon_tomorrow">明天</string>
     <string name="sunmoon_yesterday">昨天</string>
     <plurals name="sunmoon_days_later">
-        <item quantity="other">%1$d 天后</item>
+        <item quantity="other">%1$d\u00A0天后</item>
     </plurals>
     <plurals name="sunmoon_days_earlier">
-        <item quantity="other">%1$d 天前</item>
+        <item quantity="other">%1$d\u00A0天前</item>
     </plurals>
     <string name="sunmoon_date_caption">%1$s · %2$s</string>
     <string name="sunmoon_back_to_today">回到今天</string>
@@ -89,12 +89,12 @@
     <string name="sunmoon_illuminated">照亮比例</string>
     <string name="sunmoon_illuminated_value">%1$d%%</string>
     <string name="sunmoon_age">月龄</string>
-    <string name="sunmoon_age_value">%1$s 天</string>
+    <string name="sunmoon_age_value">%1$s\u00A0天</string>
     <string name="sunmoon_next_full">下次满月</string>
     <string name="sunmoon_next_new">下次新月</string>
-    <string name="sunmoon_event_time">%1$d 月 %2$d 日 %3$s</string>
+    <string name="sunmoon_event_time">%1$d\u00A0月 %2$d\u00A0日 %3$s</string>
     <string name="sunmoon_distance">地心距离</string>
-    <string name="sunmoon_distance_value">%1$s km</string>
+    <string name="sunmoon_distance_value">%1$s\u00A0km</string>
     <string name="sunmoon_phase_name">此刻</string>
 
     <!-- 月相名：完整名用在详情里，简称用在读数格 -->
@@ -131,7 +131,7 @@
 
     <!-- 说明卡 -->
     <string name="sunmoon_info_what">太阳和月亮此刻的方位角、高度角；日出日落、正午、民用 / 航海 / 天文晨昏（太阳在地平线下 6° / 12° / 18°）、黄金时刻（太阳在 −4° 到 +6° 之间）；月出月落、月相、照亮比例和月龄。</string>
-    <string name="sunmoon_info_range">任意日期（前后 100 年以内），全球任意地点。纯计算，不需要网络。</string>
-    <string name="sunmoon_info_error">升落时刻约 ±1 分钟，方位、高度约 ±0.1°（太阳按 NOAA / Meeus 的算法，月亮按 Meeus 的月球理论并计入视差）。大气折射按标准大气估算，地平线附近天气不同可差 1–2 分钟。大致位置偏几公里只差几秒。</string>
+    <string name="sunmoon_info_range">任意日期（前后 100\u00A0年以内），全球任意地点。纯计算，不需要网络。</string>
+    <string name="sunmoon_info_error">升落时刻约 ±1\u00A0分钟，方位、高度约 ±0.1°（太阳按 NOAA / Meeus 的算法，月亮按 Meeus 的月球理论并计入视差）。大气折射按标准大气估算，地平线附近天气不同可差 1–2\u00A0分钟。大致位置偏几公里只差几秒。</string>
     <string name="sunmoon_info_failure">拿不到大致位置时算不了（这一版还不能手动选城市）。时刻按手机设置的时区显示。不考虑地形、楼房遮挡和所在海拔。极地附近太阳、月亮可能整天不升不落，这时升落显示「—」。</string>
 </resources>

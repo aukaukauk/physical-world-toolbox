@@ -5,7 +5,7 @@
     <string name="nfc_info_title">说明卡</string>
     <string name="nfc_close_info">关闭说明卡</string>
     <string name="nfc_info_measures">读标签的类型、UID、支持的技术和 NDEF 内容；把文本或网址写成 NDEF；读交通联合卡的余额、有效期和最近交易。</string>
-    <string name="nfc_info_range">标签贴近手机背面 1–3 cm。NFC 天线的位置各机型不同，常在背面上部或中部，贴着慢慢移动找一找。</string>
+    <string name="nfc_info_range">标签贴近手机背面 1–3\u00A0cm。NFC 天线的位置各机型不同，常在背面上部或中部，贴着慢慢移动找一找。</string>
     <string name="nfc_info_caution">写入会覆盖标签上原有的全部内容，锁定为只读的标签写不进去。卡号、余额只显示在这一页，不保存、不上传。</string>
     <string name="nfc_info_failure">不同手机能读的卡不一样：MIFARE Classic 只有部分 NFC 芯片（主要是 NXP 的）支持。门禁卡、银行卡等加密的卡只能看到 UID 和类型，读不到内容。金属外壳、厚手机壳会读不到。</string>
 
@@ -51,7 +51,7 @@
     <string name="nfc_key_atqa_sak">ATQA / SAK</string>
     <string name="nfc_key_max_transceive">单次收发上限</string>
     <string name="nfc_key_storage">存储</string>
-    <string name="nfc_storage_value">%1$d 扇区 · %2$d 块 · %3$d 字节</string>
+    <string name="nfc_storage_value">%1$d 扇区 · %2$d 块 · %3$d\u00A0字节</string>
     <string name="nfc_key_version">版本响应</string>
     <string name="nfc_key_ndef">NDEF</string>
     <string name="nfc_ndef_none">不是 NDEF 格式</string>
@@ -63,9 +63,9 @@
     <string name="nfc_key_lockable">可锁定为只读</string>
     <string name="nfc_yes">是</string>
     <string name="nfc_no">否</string>
-    <string name="nfc_bytes">%1$d 字节</string>
+    <string name="nfc_bytes">%1$d\u00A0字节</string>
     <string name="nfc_records_title">NDEF 记录</string>
-    <string name="nfc_records_count">%1$d 条</string>
+    <string name="nfc_records_count">%1$d\u00A0条</string>
     <string name="nfc_records_empty">标签上还没有 NDEF 消息。</string>
     <string name="nfc_records_incomplete">NDEF 内容没读完：标签可能在读取时移开了，请贴住重读。上面的信息是贴卡瞬间拿到的。</string>
     <string name="nfc_not_ndef_note">这张卡上没有 NDEF 数据。门禁卡、银行卡等加密的卡只能看到 UID 和类型，读不到内容。</string>
@@ -90,18 +90,18 @@
     <string name="nfc_write_uri_hint">例如 example.com</string>
     <string name="nfc_write_text_field">要写入的文字</string>
     <string name="nfc_write_uri_field">要写入的网址</string>
-    <string name="nfc_write_size">大小 %1$d 字节</string>
+    <string name="nfc_write_size">大小 %1$d\u00A0字节</string>
     <string name="nfc_write_uri_target">将写入 %1$s</string>
     <string name="nfc_write_empty">先填写内容</string>
     <string name="nfc_write_invalid_uri">网址格式不对</string>
-    <string name="nfc_write_over_capacity">比上次读到的标签容量（%1$d 字节）大，那张标签写不下</string>
+    <string name="nfc_write_over_capacity">比上次读到的标签容量（%1$d\u00A0字节）大，那张标签写不下</string>
     <string name="nfc_write_overwrite">写入会覆盖标签上原有的全部内容，不能撤销。写之前可以先在「读取」里看看上面有什么。</string>
     <string name="nfc_write_result_title">写入结果</string>
     <string name="nfc_write_ok">已写入，读回的内容一致</string>
     <string name="nfc_write_ok_unverified">已写入，但没能读回确认。可以切到「读取」再贴一次检查。</string>
     <string name="nfc_write_ok_mismatch">已写入，但读回的内容和要写的不一致，请重新写入。</string>
     <string name="nfc_write_readonly">标签是只读的，写不进去。</string>
-    <string name="nfc_write_too_large">内容太大：需要 %1$d 字节，标签只有 %2$d 字节。</string>
+    <string name="nfc_write_too_large">内容太大：需要 %1$d\u00A0字节，标签只有 %2$d\u00A0字节。</string>
     <string name="nfc_write_not_ndef">这张标签不支持 NDEF，写不进去。</string>
     <string name="nfc_write_failed">写入失败：%1$s</string>
 
@@ -117,7 +117,7 @@
     <string name="nfc_valid_range">%1$s 至 %2$s</string>
     <string name="nfc_transit_tx_title">最近交易</string>
     <string name="nfc_transit_tx_empty">卡里没有交易记录。</string>
-    <string name="nfc_transit_tx_incomplete">记录没读全：%1$s。下面只有出错前读到的 %2$d 条，余额和卡号不受影响。把卡移开再贴一次可以重读。</string>
+    <string name="nfc_transit_tx_incomplete">记录没读全：%1$s。下面只有出错前读到的 %2$d\u00A0条，余额和卡号不受影响。把卡移开再贴一次可以重读。</string>
     <string name="nfc_tx_purchase">消费</string>
     <string name="nfc_tx_recharge">充值</string>
     <string name="nfc_tx_other">其他</string>

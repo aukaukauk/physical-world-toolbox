@@ -20,7 +20,7 @@
     <string name="cellsignal_no_sim_hint">插入 SIM 卡（或启用 eSIM）后显示信号和小区。</string>
     <string name="cellsignal_no_service_title">无服务</string>
     <string name="cellsignal_no_service_hint">有卡但没有连上网络，可能在信号盲区或只能拨打紧急电话。</string>
-    <string name="cellsignal_hero_description">%1$s %2$s dBm，信号 %3$d 格</string>
+    <string name="cellsignal_hero_description">%1$s %2$s\u00A0dBm，信号 %3$d\u00A0格</string>
     <string name="cellsignal_quality">信号%1$s</string>
     <string name="cellsignal_quality_strong">强</string>
     <string name="cellsignal_quality_medium">中等</string>
@@ -59,13 +59,13 @@
     <string name="cellsignal_label_tac">TAC</string>
     <string name="cellsignal_label_lac">LAC</string>
 
-    <string name="cellsignal_db">%1$s dB</string>
-    <string name="cellsignal_dbm">%1$s dBm</string>
-    <string name="cellsignal_mhz">%1$s MHz</string>
+    <string name="cellsignal_db">%1$s\u00A0dB</string>
+    <string name="cellsignal_dbm">%1$s\u00A0dBm</string>
+    <string name="cellsignal_mhz">%1$s\u00A0MHz</string>
 
-    <string name="cellsignal_chart_title">最近 60 秒</string>
-    <string name="cellsignal_chart_legend">%1$s 到 %2$s dBm</string>
-    <string name="cellsignal_chart_description">%1$s 最近 60 秒的变化曲线</string>
+    <string name="cellsignal_chart_title">最近 60\u00A0秒</string>
+    <string name="cellsignal_chart_legend">%1$s 到 %2$s\u00A0dBm</string>
+    <string name="cellsignal_chart_description">%1$s 最近 60\u00A0秒的变化曲线</string>
 
     <string name="cellsignal_cells_title">小区</string>
     <string name="cellsignal_cells_location_off">系统定位关着时系统不给小区信息。打开定位后自动刷新。</string>
@@ -81,16 +81,16 @@
     <string name="cellsignal_role_serving">服务小区</string>
     <string name="cellsignal_role_secondary">辅小区</string>
     <string name="cellsignal_row_id">%1$s %2$s</string>
-    <string name="cellsignal_row_metric">%1$s %2$s dB</string>
+    <string name="cellsignal_row_metric">%1$s %2$s\u00A0dB</string>
 
     <string name="cellsignal_note_neighbors">邻区只是网络让调制解调器测量的那些小区，一般和服务小区同一运营商；多数手机不给邻区的小区标识（CI、TAC），只有 PCI 和信道号。搜索所有运营商的基站要系统级权限，普通应用做不到。</string>
-    <string name="cellsignal_note_reference">LTE 的 RSRP 高于 −85 dBm 很好，低于 −105 dBm 容易掉速，低于 −115 dBm 接近脱网。SINR 高于 20 dB 很好，0 dB 以下很差。</string>
+    <string name="cellsignal_note_reference">LTE 的 RSRP 高于 −85\u00A0dBm 很好，低于 −105\u00A0dBm 容易掉速，低于 −115\u00A0dBm 接近脱网。SINR 高于 20\u00A0dB 很好，0\u00A0dB 以下很差。</string>
 
     <string name="cellsignal_raw">原始数据</string>
 
     <string name="cellsignal_info_what">数据卡的信号强度和质量（LTE 的 RSRP、RSRQ、SINR，5G 的 SS-RSRP 等），以及每张卡的服务小区和邻区：制式、频段、信道号、PCI 和信号。</string>
-    <string name="cellsignal_info_range">RSRP 约 −140 到 −44 dBm；RSRQ 约 −20 到 −3 dB；SINR 约 −20 到 30 dB。</string>
-    <string name="cellsignal_info_error">数值由调制解调器报告，同一台手机约 ±3 dB；不同手机、不同芯片之间差别更大。邻区的读数可能是几秒前测的。</string>
+    <string name="cellsignal_info_range">RSRP 约 −140 到 −44\u00A0dBm；RSRQ 约 −20 到 −3\u00A0dB；SINR 约 −20 到 30\u00A0dB。</string>
+    <string name="cellsignal_info_error">数值由调制解调器报告，同一台手机约 ±3\u00A0dB；不同手机、不同芯片之间差别更大。邻区的读数可能是几秒前测的。</string>
     <string name="cellsignal_info_failure">飞行模式、没有 SIM 卡或无服务时没有读数。小区列表要精确位置权限并打开定位；邻区只有网络让手机测量的那些。</string>
     <string name="cellsignal_info_record_title">录制</string>
     <string name="cellsignal_info_record">数据卡每报一次信号记一行（信号变了才报，几秒一次；长时间不变时行就稀疏，不补行），开始时先记一行当时的读数。各制式的指标各占一列，当时不是这个制式的格子为空；5G NSA 时读数在 LTE 的列里。「服务状态」「制式」两列是数字，编码写在列名里。飞行模式、无服务时照常记行，指标为空。切换数据卡后接着录，「数据卡卡槽」一列会变。服务小区的 PCI 和信道号要精确位置权限，没有时为空。</string>
