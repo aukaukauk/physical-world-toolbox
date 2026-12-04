@@ -16,6 +16,7 @@ import dev.toolbox.core.record.totalBytes
 import java.time.ZoneId
 import java.util.Locale
 import kotlin.math.abs
+import kotlin.math.pow
 
 /** 详情页里「结束原因」那一格写什么；用户正常停止时没有这一格。 */
 enum class EndReason { RECORDING, ROW_LIMIT, SIZE_LIMIT, BUFFER_LIMIT, ATTACHMENT_LIMIT, INTERRUPTED, WRITE_ERROR }
@@ -127,13 +128,79 @@ object RecordDetails {
     const val MAX_TITLE = 60
 
     /**
+     * 标题显示用：空格隔开的每一段（「海拔与气压趋势」「12月4日」「02:04」）里每两个字之间插一个
+     * 不换行连接符（U+2060 WORD JOINER），换行只落在空格上，不会把「趋势」拆成「趋 / 势」。
+     * 中文没有词间空格，系统的按词断行（`LineBreak.Heading` 的 Phrase）对中文不起作用，所以要自己连起来。
+     * 超过 [MAX_JOINED_SEGMENT] 个字的段（用户改的长标题、没有空格）不连：一段比一行还宽时只能在段里断开。
+     * 只用来画，改名框、分享文件名用原来的标题。
+     */
+    fun keepWordsTogether(title: String): String {
+        if (title.isEmpty()) return title
+        return title.split(' ').joinToString(" ") { segment ->
+            val points = segment.codePoints().toArray()
+            if (points.size < 2 || points.size > MAX_JOINED_SEGMENT) {
+                segment
+            } else {
+                buildString {
+                    points.forEachIndexed { i, cp ->
+                        if (i > 0) append(WORD_JOINER)
+                        appendCodePoint(cp)
+                    }
+                }
+            }
+        }
+    }
+
+    /**
+     * 「打开〈名称〉」：名称以拉丁字母或数字开头时中间留一个空格（「打开 G 值仪表」「打开 Wi-Fi」），
+     * 中文开头的不留（「打开声级计」），和全应用中西文之间留空格的写法一致。
+     */
+    fun openLabelNeedsSpace(name: String): Boolean {
+        val c = name.firstOrNull() ?: return false
+        return c in 'A'..'Z' || c in 'a'..'z' || c in '0'..'9'
+    }
+
+    /** 把普通空格换成不换行空格：数和单位（「963 B」）、日期和钟点（「今天 02:47」）不被拆到两行。 */
+    fun noBreak(text: String): String = text.replace(' ', ' ')
+
+    /** [axisNumber] 从这里起用指数写法。 */
+    private const val SCIENTIFIC_ABOVE = 1e7
+    private const val SCIENTIFIC_BELOW = 1e-4
+
+    /** 不换行连接符。 */
+    const val WORD_JOINER = '⁠'
+
+    /** 连成一体的段最多几个字：再长就可能比一行宽（大字体、窄屏上一行约 8–10 个汉字）。 */
+    const val MAX_JOINED_SEGMENT = 10
+
+    /**
      * 切换看哪一列的那排选项上写的字：列名去掉第一个括号起的说明
      * （「服务状态（1 在服务中，0 无服务…）」→「服务状态」），完整的列名写在选项下面和「各列」卡里。
      * 去掉以后有空的或者重名的（分不清是哪一列）就都用完整的列名。
      */
     fun optionLabels(columns: List<RecordColumn>): List<String> {
         val short = columns.map { c -> c.label.substringBefore('（').substringBefore('(').trim() }
-        return if (short.any { it.isEmpty() } || short.toSet().size != short.size) columns.map { it.label } else short
+        val labels = if (short.any { it.isEmpty() } || short.toSet().size != short.size) columns.map { it.label } else short
+        return withoutCommonPrefix(labels)
+    }
+
+    /**
+     * 各列都以同一个词开头时（数据源页录的列都带传感器名：「光线传感器 照度」「光线传感器 系统报告的精度」）
+     * 选项上去掉这个词，只留「照度」「系统报告的精度」：选项短了，两列时也不会一格一行、一格两行。
+     * 只去到最后一个公共空格为止，不切断词；去掉以后有空的就不去。完整的列名写在选项下面。
+     */
+    private fun withoutCommonPrefix(labels: List<String>): List<String> {
+        if (labels.size < 2) return labels
+        var common = labels[0].length
+        for (l in labels) {
+            var i = 0
+            while (i < common && i < l.length && l[i] == labels[0][i]) i++
+            common = i
+        }
+        val cut = labels[0].lastIndexOf(' ', common - 1) + 1
+        if (cut <= 0) return labels
+        val stripped = labels.map { it.substring(cut).trim() }
+        return if (stripped.any { it.isEmpty() } || stripped.toSet().size != stripped.size) labels else stripped
     }
 
     /** 列数不超过这个数时用一排等宽的格子（字可以折行），再多就用按文字宽度、可以横向滚动的那种。 */
@@ -152,11 +219,30 @@ object RecordDetails {
     }
 
     /**
+     * 整段是一条平线（[flatRange] 不为 null）时，图例写的那个值（「读数一直是 1.00」）；不是平线时返回 null，
+     * 图例照常写「纵轴 lo 到 hi」。平线时纵轴是围着它的固定范围，写「纵轴 1.00 到 1.00」和画出来的刻度对不上。
+     */
+    fun flatValue(range: Pair<Double, Double>): Double? =
+        if (flatRange(range) != null) (range.first + range.second) / 2 else null
+
+    /**
      * 图例、纵轴上的数：三位有效数字左右，负号用「−」。「74.9」「1013」「0.0210」「−3.20」。
      */
     fun axisNumber(v: Double): String {
         val a = abs(v)
         if (a == 0.0) return "0"
+        if (!a.isFinite()) return "—"
+        // 特别大、特别小的（模拟器的环境温度报 −1e30）用「−1.00e30」，和数据源页一样；
+        // 照常写会是三十几位的数字，图例折成两行、纵轴的字挤满一行
+        if (a >= SCIENTIFIC_ABOVE || a < SCIENTIFIC_BELOW) {
+            var exp = kotlin.math.floor(kotlin.math.log10(a)).toInt()
+            var mantissa = v / 10.0.pow(exp)
+            if (abs(String.format(Locale.ROOT, "%.2f", mantissa).toDouble()) >= 10.0) {
+                mantissa /= 10.0
+                exp += 1
+            }
+            return (String.format(Locale.ROOT, "%.2f", mantissa) + "e" + exp).replace('-', '−')
+        }
         val text = when {
             a >= 1000 -> String.format(Locale.ROOT, "%.0f", v)
             a >= 10 -> String.format(Locale.ROOT, "%.1f", v)

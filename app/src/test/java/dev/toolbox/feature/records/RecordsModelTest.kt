@@ -129,6 +129,38 @@ class RecordsModelTest {
         assertNull(RecordDetails.flatRange(0.0 to 0.01))
     }
 
+    @Test fun openLabelsSpaceLatinNames() {
+        assertTrue(RecordDetails.openLabelNeedsSpace("G 值仪表"))
+        assertTrue(RecordDetails.openLabelNeedsSpace("Wi-Fi"))
+        assertTrue(RecordDetails.openLabelNeedsSpace("GNSS 原始观测量"))
+        assertTrue(RecordDetails.openLabelNeedsSpace("qti.sensor.amd_lite"))
+        assertFalse(RecordDetails.openLabelNeedsSpace("声级计"))
+        assertFalse(RecordDetails.openLabelNeedsSpace(""))
+    }
+
+    @Test fun titlesOnlyBreakAtSpaces() {
+        val j = RecordDetails.WORD_JOINER
+        assertEquals("海${j}拔${j}与${j}气${j}压${j}趋${j}势 1${j}2${j}月${j}3${j}日 1${j}4${j}:${j}2${j}0",
+            RecordDetails.keepWordsTogether("海拔与气压趋势 12月3日 14:20"))
+        assertEquals("", RecordDetails.keepWordsTogether(""))
+        assertEquals("a  b", RecordDetails.keepWordsTogether("a  b"))
+        // 表情（代理对）不会被拆开
+        assertEquals("🔬${j}x", RecordDetails.keepWordsTogether("🔬x"))
+        // 太长的段不连
+        val long = "这是一个用户自己起的很长很长的标题"
+        assertEquals(long, RecordDetails.keepWordsTogether(long))
+        // 去掉连接符就是原来的标题
+        val t = "GNSS 原始观测量 12月4日 02:04"
+        assertEquals(t, RecordDetails.keepWordsTogether(t).replace(j.toString(), ""))
+    }
+
+    @Test fun flatLinesAreDescribedByTheirValueNotAnEmptyRange() {
+        assertEquals(1.0, RecordDetails.flatValue(1.0 to 1.0)!!, 0.0)
+        assertEquals(0.0, RecordDetails.flatValue(0.0 to 0.0)!!, 0.0)
+        assertEquals("1013", RecordDetails.axisNumber(RecordDetails.flatValue(1013.25 to 1013.25001)!!))
+        assertNull(RecordDetails.flatValue(28.0 to 30.1))
+    }
+
     @Test fun optionLabelsDropTheExplanationInBrackets() {
         fun labels(vararg names: String) = RecordDetails.optionLabels(names.map { RecordColumn("k", it, null) })
         assertEquals(
@@ -143,6 +175,23 @@ class RecordsModelTest {
         assertEquals(emptyList<String>(), labels())
     }
 
+    @Test fun optionLabelsDropTheSensorNameEveryColumnStartsWith() {
+        fun labels(vararg names: String) = RecordDetails.optionLabels(names.map { RecordColumn("k", it, null) })
+        assertEquals(
+            listOf("照度", "系统报告的精度"),
+            labels("光线传感器 照度", "光线传感器 系统报告的精度（−1 未接触 / 0 不可信）"),
+        )
+        assertEquals(
+            listOf("X 轴", "Y 轴", "合成值"),
+            labels("加速度计 X 轴（设备坐标系）", "加速度计 Y 轴（设备坐标系）", "加速度计 合成值（前三个分量）"),
+        )
+        // 公共部分不在空格处结束：不切断词
+        assertEquals(listOf("GPS 观测量条数", "GLONASS 观测量条数"), labels("GPS 观测量条数", "GLONASS 观测量条数"))
+        // 只有一列、或者去掉以后有空的：不动
+        assertEquals(listOf("气压计 气压"), labels("气压计 气压"))
+        assertEquals(listOf("a b", "a"), labels("a b", "a"))
+    }
+
     @Test fun axisNumbersUseThreeSignificantDigitsAndARealMinus() {
         assertEquals("0", RecordDetails.axisNumber(0.0))
         assertEquals("0", RecordDetails.axisNumber(-0.0))
@@ -151,5 +200,12 @@ class RecordsModelTest {
         assertEquals("−2.50", RecordDetails.axisNumber(-2.5))
         assertEquals("0.0210", RecordDetails.axisNumber(0.021))
         assertEquals("−120.5", RecordDetails.axisNumber(-120.5))
+        // 特别大、特别小的用指数写法，不写三十几位数字
+        assertEquals("−1.00e30", RecordDetails.axisNumber(-1.00000002e30))
+        assertEquals("1.50e7", RecordDetails.axisNumber(1.5e7))
+        assertEquals("9999999", RecordDetails.axisNumber(9_999_999.0))
+        assertEquals("5.96e−8", RecordDetails.axisNumber(5.96046e-8))
+        assertEquals("1.00e−5", RecordDetails.axisNumber(9.999e-6))
+        assertEquals("0.000100", RecordDetails.axisNumber(1e-4))
     }
 }
