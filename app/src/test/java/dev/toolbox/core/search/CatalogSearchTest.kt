@@ -88,6 +88,25 @@ class CatalogSearchTest {
     }
 
     @Test
+    fun aUnitOrSystemNameAlsoFindsTheDataSourcesAndToolsBehindIt() {
+        fun ids(query: String) = index.search(query).map { it.entry.id }
+        // 照度的单位：工具在前，光线传感器也要出来
+        assertEquals("tool:LIGHT_METER", ids("lux").first())
+        assertTrue("source:LIGHT" in ids("lux"))
+        assertTrue("source:LIGHT" in ids("zhaodu"))
+        // GPS：名字就叫 GPS 的工具在前，用卫星定位的其他工具和两个数据源也要出来
+        val gps = ids("gps")
+        assertEquals("tool:GPS", gps.first())
+        for (id in listOf("tool:SKY_VIEW", "tool:SPEEDOMETER", "tool:TRACK", "source:GNSS", "source:GNSS_MEASUREMENTS")) {
+            assertTrue(id, id in gps)
+        }
+        assertTrue("tool:SKY_VIEW" in ids("gnss") && "tool:GPS" in ids("gnss"))
+        assertEquals("source:GNSS_MEASUREMENTS", ids("rinex").first())
+        assertEquals("source:GNSS_MEASUREMENTS", ids("伪距").first())
+        assertEquals("tool:TRACK", ids("gpx").first())
+    }
+
+    @Test
     fun warmCatalogQueriesTakeLessThanFiveMilliseconds() {
         val queries = listOf("声级", "sjj", "shengjiji", "fenbei", "dingwei", "hongwai", "jiasudu", "xzyq")
         repeat(12) { queries.forEach { index.search(it) } }
