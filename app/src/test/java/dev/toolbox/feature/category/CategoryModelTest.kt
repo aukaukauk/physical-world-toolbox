@@ -97,7 +97,7 @@ class CategoryModelTest {
         // 本机不支持优先于待做，已实现的工具也不可点
         assertEquals(ToolCardStatus.UNSUPPORTED, withoutMic.getValue(ToolId.SOUND_LEVEL).status)
         assertEquals(ToolCardStatus.UNSUPPORTED, withoutMic.getValue(ToolId.PITCH).status)
-        assertEquals(ToolCardStatus.TODO, withoutMic.getValue(ToolId.TONE_GENERATOR).status)
+        assertEquals(ToolCardStatus.READY, withoutMic.getValue(ToolId.TONE_GENERATOR).status)
         assertFalse(withoutMic.getValue(ToolId.SOUND_LEVEL).clickable)
     }
 

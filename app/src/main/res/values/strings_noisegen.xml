@@ -1,0 +1,55 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- NoiseGenRoute 的文案。资源名用 noisegen_ 前缀。 -->
+<resources>
+    <string name="noisegen_show_info">查看说明卡</string>
+    <string name="noisegen_info_title">说明卡</string>
+    <string name="noisegen_close_info">关闭说明卡</string>
+
+    <string-array name="noisegen_kinds">
+        <item>白噪</item>
+        <item>粉噪</item>
+        <item>布朗噪</item>
+        <item>扫频</item>
+    </string-array>
+    <string-array name="noisegen_kind_descriptions">
+        <item>各频率能量相同</item>
+        <item>每倍频程能量相同</item>
+        <item>低频能量更多</item>
+        <item>20 Hz 到 20 kHz</item>
+    </string-array>
+    <string name="noisegen_kind_title">类型</string>
+
+    <string name="noisegen_axis_20">20 Hz</string>
+    <string name="noisegen_axis_200">200</string>
+    <string name="noisegen_axis_2k">2 k</string>
+    <string name="noisegen_axis_20k">20 kHz</string>
+
+    <string name="noisegen_sweep_title">扫频</string>
+    <string-array name="noisegen_sweep_modes">
+        <item>对数</item>
+        <item>线性</item>
+    </string-array>
+    <string name="noisegen_sweep_caption">扫频时长</string>
+    <string name="noisegen_sweep_shorter">缩短扫频时长</string>
+    <string name="noisegen_sweep_longer">加长扫频时长</string>
+
+    <string name="noisegen_level_title">电平</string>
+    <string name="noisegen_level_caption">相对满幅 · 系统媒体音量另算</string>
+    <string name="noisegen_level_lower">降低电平</string>
+    <string name="noisegen_level_higher">提高电平</string>
+
+    <string name="noisegen_usage">白噪和粉噪可以测音箱、耳机的频响；扫频可以找房间共振和异响。</string>
+    <string name="noisegen_warn_loud">电平接近满幅：噪声和扫频的能量分布很宽，长时间大音量播放可能损坏扬声器。</string>
+    <string name="noisegen_caution">从小音量开始，长时间听大音量的噪声会伤耳朵。</string>
+    <string name="noisegen_caution_sweep">从小音量开始。扫频会一直扫到 20 kHz，高频听起来不响也可能伤耳朵，不要贴近耳朵。</string>
+
+    <string name="noisegen_play">播放</string>
+    <string name="noisegen_stop">停止</string>
+    <string name="noisegen_export">导出 WAV</string>
+    <string name="noisegen_later_version">后续版本提供</string>
+
+    <string name="noisegen_info_does">发出白噪、粉噪、布朗噪或扫频信号。</string>
+    <string name="noisegen_info_range">20 Hz–20 kHz，扫频时长 1–60 秒，扫完从头再来。上面的柱子是信号本身的频谱形状，不是用麦克风测出来的。</string>
+    <string name="noisegen_info_caution">低频部分手机扬声器放不出来，接外部音箱才准。电平是相对满幅的数字增益，四种信号的均方根相同。</string>
+    <string name="noisegen_info_failure">蓝牙编码会压缩高频。</string>
+</resources>

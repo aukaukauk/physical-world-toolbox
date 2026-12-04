@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- core/audio（共用的声音输出）的文案。资源名用 audio_ 前缀。 -->
+<resources>
+    <string name="audio_route_speaker">扬声器</string>
+    <string name="audio_route_earpiece">听筒</string>
+    <string name="audio_route_wired">耳机</string>
+    <string name="audio_route_bluetooth">蓝牙</string>
+    <string name="audio_route_other">外接设备</string>
+
+    <string name="audio_stopped_focus">来电或别的 app 开始放声音，已停止。</string>
+    <string name="audio_stopped_noisy">耳机断开了，已停止，免得突然从扬声器外放。</string>
+    <string name="audio_open_failed">声音放不出来：可能正在通话，或者音频被别的 app 占着。</string>
+    <string name="audio_stream_error">播放中途出错，已停止。</string>
+</resources>

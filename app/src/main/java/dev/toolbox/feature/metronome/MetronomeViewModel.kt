@@ -1,0 +1,194 @@
+package dev.toolbox.feature.metronome
+
+import android.content.Context
+import android.media.AudioAttributes
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import dev.toolbox.core.audio.AudioFocusMode
+import dev.toolbox.core.audio.AudioOutput
+import dev.toolbox.core.audio.AudioOutputConfig
+import dev.toolbox.core.audio.AudioOutputState
+import dev.toolbox.core.audio.StopReason
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+
+/** 用户设定的参数。 */
+data class MetronomeSettings(
+    val bpm: Int = MetronomeMath.DEFAULT_BPM,
+    val meter: Meter = Meter.FOUR_FOUR,
+    val output: BeatOutput = BeatOutput.BOTH,
+)
+
+/**
+ * 节拍器的界面状态（纯数据）。
+ *
+ * @property outputs 本机能用的输出方式（没有振动马达时只有声音，没有扬声器时只有振动）。
+ * @property stopReason 上一次不是用户自己停的原因（拔耳机、声音打不开）；为 null 不提示。
+ */
+data class MetronomeUiState(
+    val settings: MetronomeSettings = MetronomeSettings(),
+    val running: Boolean = false,
+    val outputs: List<BeatOutput> = BeatOutput.entries,
+    val stopReason: StopReason? = null,
+) {
+    val bpm: Int get() = settings.bpm
+    val canSlower: Boolean get() = bpm > MetronomeMath.MIN_BPM
+    val canFaster: Boolean get() = bpm < MetronomeMath.MAX_BPM
+    val canCycleOutput: Boolean get() = outputs.size > 1
+}
+
+/** 指示灯：此刻在放小节里的第几拍。 */
+data class BeatIndicator(val beatInBar: Int, val meter: Meter)
+
+/**
+ * 节拍器。
+ *
+ * - **有声音时**：[AudioOutput]（不要音频焦点，可以跟着音乐练）+ [MetronomeGenerator]，拍子按音频流的采样位置排，
+ *   速度、拍号从下一拍起生效（[MetronomeClock]）。要振动时另开 [VibrationLoop]，按 `AudioTrack` 的时间戳对齐到声音。
+ * - **只振动时**：不开音频，振动线程按单调时钟的绝对时刻排（[VirtualTimebase]），同样不累积误差。
+ * - 指示灯：页面每帧问 [beatAt]，按此刻放出来的帧号查节拍表，和声音同步。
+ * - 退到后台、离开页面立即停止（页面里的 `AudioPageEffects`）；拔耳机时声音那一路停下，振动也跟着停。
+ */
+class MetronomeViewModel(context: Context, hasSpeaker: Boolean) : ViewModel() {
+
+    private val output = AudioOutput(
+        context,
+        AudioOutputConfig(focus = AudioFocusMode.NONE, contentType = AudioAttributes.CONTENT_TYPE_SONIFICATION),
+    )
+    private val vibrator = BeatVibrator(context)
+    private val outputs: List<BeatOutput> = when {
+        vibrator.available && hasSpeaker -> BeatOutput.entries
+        vibrator.available -> listOf(BeatOutput.VIBRATION)
+        else -> listOf(BeatOutput.SOUND)
+    }
+    private val tapTempo = TapTempo()
+
+    private val _state = MutableStateFlow(
+        MetronomeUiState(
+            settings = MetronomeSettings(output = if (BeatOutput.BOTH in outputs) BeatOutput.BOTH else outputs.first()),
+            outputs = outputs,
+        ),
+    )
+    val state: StateFlow<MetronomeUiState> = _state.asStateFlow()
+
+    @Volatile
+    private var clock: MetronomeClock? = null
+
+    @Volatile
+    private var timebase: BeatTimebase? = null
+    private var vibration: VibrationLoop? = null
+
+    init {
+        // 声音那一路自己停了（拔耳机、打不开、出错）：整个节拍器跟着停，说明原因
+        viewModelScope.launch {
+            output.state.collect { out ->
+                val reason = (out as? AudioOutputState.Idle)?.lastStop ?: return@collect
+                if (reason != StopReason.REQUESTED && _state.value.running && _state.value.settings.output.sound) {
+                    halt()
+                    _state.update { it.copy(stopReason = reason) }
+                }
+            }
+        }
+    }
+
+    fun toggle() {
+        if (_state.value.running) stop() else start()
+    }
+
+    private fun start() {
+        val s = _state.value.settings
+        val rate = output.sampleRate
+        val c = MetronomeClock(rate, s.bpm, s.meter)
+        clock = c
+        if (s.output.sound) {
+            val tb = AudioTimebase(output)
+            timebase = tb
+            output.gain = 1f
+            output.start(MetronomeGenerator(rate, c))
+            if (s.output.vibrate) vibration = VibrationLoop(c, tb, vibrator, drivesClock = false).also { it.start() }
+        } else {
+            val tb = VirtualTimebase(System.nanoTime() + VIBRATION_LEAD_NANOS, rate)
+            timebase = tb
+            vibration = VibrationLoop(c, tb, vibrator, drivesClock = true).also { it.start() }
+        }
+        _state.update { it.copy(running = true, stopReason = null) }
+    }
+
+    /** 立即停止。离开页面、退到后台时页面调用。 */
+    fun stop() {
+        if (!_state.value.running && clock == null) return
+        halt()
+    }
+
+    private fun halt() {
+        vibration?.stop()
+        vibration = null
+        output.stop()
+        clock = null
+        timebase = null
+        _state.update { it.copy(running = false) }
+    }
+
+    fun step(up: Boolean) = setBpm(_state.value.bpm + if (up) 1 else -1)
+
+    private fun setBpm(bpm: Int) {
+        val clamped = MetronomeMath.clampBpm(bpm)
+        _state.update { it.copy(settings = it.settings.copy(bpm = clamped)) }
+        clock?.requestBpm(clamped)
+    }
+
+    fun selectMeter(meter: Meter) {
+        _state.update { it.copy(settings = it.settings.copy(meter = meter)) }
+        clock?.requestMeter(meter)
+    }
+
+    /** 输出方式轮换：声音 → 振动 → 声音 + 振动（只在本机能用的里面换）。 */
+    fun cycleOutput() {
+        val current = _state.value.settings.output
+        val next = outputs[(outputs.indexOf(current) + 1) % outputs.size]
+        if (next == current) return
+        _state.update { it.copy(settings = it.settings.copy(output = next)) }
+        if (!_state.value.running) return
+        if (next.sound != current.sound) {
+            // 要不要音频流变了（换了时基）：重新开始
+            halt()
+            start()
+        } else if (next.vibrate != current.vibrate) {
+            vibration?.stop()
+            vibration = null
+            val c = clock
+            val tb = timebase
+            if (next.vibrate && c != null && tb != null) {
+                vibration = VibrationLoop(c, tb, vibrator, drivesClock = false).also { it.start() }
+            }
+        }
+    }
+
+    /** 点按测速：点两次以上得出速度，立即用上（在跑时从下一拍起）。 */
+    fun tap() {
+        tapTempo.tap(System.nanoTime())?.let(::setBpm)
+    }
+
+    /** 此刻（[nanoTime]，帧时间）放出来的是小节里的第几拍；没在跑或第一拍还没出来时为 null。 */
+    fun beatAt(nanoTime: Long): BeatIndicator? {
+        val c = clock ?: return null
+        val frame = timebase?.frameAt(nanoTime) ?: return null
+        val s = c.schedule
+        val k = s.beatAt(frame)
+        if (k < 0) return null
+        return BeatIndicator(s.beatInBar(k), s.meterOf(k))
+    }
+
+    override fun onCleared() {
+        vibration?.stop()
+        output.release()
+    }
+
+    private companion object {
+        /** 只振动时第一拍稍微晚一点，振动线程先起来。 */
+        const val VIBRATION_LEAD_NANOS = 100_000_000L
+    }
+}

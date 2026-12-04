@@ -1,0 +1,254 @@
+package dev.toolbox.feature.metronome
+
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.size
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringArrayResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import dev.toolbox.R
+import dev.toolbox.core.appViewModel
+import dev.toolbox.core.audio.AudioPageEffects
+import dev.toolbox.core.audio.StopReason
+import dev.toolbox.core.audio.message
+import dev.toolbox.core.catalog.Category
+import dev.toolbox.core.catalog.Hardware
+import dev.toolbox.core.nav.AppNavigator
+import dev.toolbox.ui.color
+import dev.toolbox.ui.components.ControlCard
+import dev.toolbox.ui.components.InfoSheet
+import dev.toolbox.ui.components.InfoSheetRow
+import dev.toolbox.ui.components.InstrumentPanel
+import dev.toolbox.ui.components.OptionGroup
+import dev.toolbox.ui.components.PrimaryActionButton
+import dev.toolbox.ui.components.ReadingCard
+import dev.toolbox.ui.components.ReadingCardRow
+import dev.toolbox.ui.components.ReadingCardSize
+import dev.toolbox.ui.components.SecondaryActionButton
+import dev.toolbox.ui.components.StepperRow
+import dev.toolbox.ui.components.ToolActionRow
+import dev.toolbox.ui.components.ToolScaffold
+import dev.toolbox.ui.theme.ToolboxDimens
+import dev.toolbox.ui.theme.ToolboxTheme
+
+/** 节拍器入口。签名固定，导航图直接调用。 */
+@Composable
+fun MetronomeRoute(nav: AppNavigator) {
+    val context = LocalContext.current.applicationContext
+    val vm = appViewModel { MetronomeViewModel(context, hasSpeaker = it.hardware.has(Hardware.SPEAKER)) }
+    val state by vm.state.collectAsStateWithLifecycle()
+    AudioPageEffects(playing = state.running, onStop = vm::stop)
+
+    // 指示灯：每帧按此刻放出来的帧号查是第几拍，变了才更新
+    var beat by remember { mutableStateOf<BeatIndicator?>(null) }
+    LaunchedEffect(vm, state.running) {
+        beat = null
+        if (!state.running) return@LaunchedEffect
+        while (true) {
+            withFrameNanos { t ->
+                val next = vm.beatAt(t)
+                if (next != beat) beat = next
+            }
+        }
+    }
+
+    MetronomeScreen(
+        state = state,
+        beat = beat,
+        onBack = nav::back,
+        onToggle = vm::toggle,
+        onStep = vm::step,
+        onSelectMeter = vm::selectMeter,
+        onCycleOutput = vm::cycleOutput,
+        onTap = vm::tap,
+    )
+}
+
+/** 节拍器页面（无状态）。[beat] 是指示灯此刻亮第几拍；没在跑时为 null。 */
+@Composable
+fun MetronomeScreen(
+    state: MetronomeUiState,
+    beat: BeatIndicator?,
+    onBack: () -> Unit,
+    onToggle: () -> Unit,
+    onStep: (up: Boolean) -> Unit,
+    onSelectMeter: (Meter) -> Unit,
+    onCycleOutput: () -> Unit,
+    onTap: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    var showInfo by rememberSaveable { mutableStateOf(false) }
+    val category = Category.SOUND.color
+    val colors = ToolboxTheme.colors
+    val typography = ToolboxTheme.typography
+    val tempoNames = stringArrayResource(R.array.metronome_tempo_names)
+    val meters = stringArrayResource(R.array.metronome_meters)
+    val outputNames = stringArrayResource(R.array.metronome_outputs)
+    val settings = state.settings
+    ToolScaffold(
+        title = stringResource(R.string.tool_metronome),
+        onBack = onBack,
+        backContentDescription = stringResource(R.string.action_back),
+        modifier = modifier,
+        onInfo = { showInfo = true },
+        infoContentDescription = stringResource(R.string.metronome_show_info),
+        sectionGap = ToolboxDimens.SectionGapCompact,
+        bottomBar = {
+            ToolActionRow(
+                primary = {
+                    PrimaryActionButton(
+                        text = stringResource(if (state.running) R.string.metronome_stop else R.string.metronome_start),
+                        onClick = onToggle,
+                        modifier = Modifier.fillMaxWidth(),
+                        active = state.running,
+                        activeContainerColor = category.container,
+                        activeContentColor = colors.ink,
+                    )
+                },
+                secondary = { SecondaryActionButton(text = stringResource(R.string.metronome_tap), onClick = onTap) },
+            )
+        },
+        overlay = {
+            InfoSheet(
+                visible = showInfo,
+                onDismiss = { showInfo = false },
+                accentColor = category.container,
+                title = stringResource(R.string.metronome_info_title),
+                closeContentDescription = stringResource(R.string.metronome_close_info),
+                rows = listOf(
+                    InfoSheetRow(stringResource(R.string.ui_info_does), stringResource(R.string.metronome_info_does)),
+                    InfoSheetRow(stringResource(R.string.ui_info_range), stringResource(R.string.metronome_info_range)),
+                    InfoSheetRow(stringResource(R.string.ui_info_caution), stringResource(R.string.metronome_info_caution)),
+                    InfoSheetRow(stringResource(R.string.ui_info_failure), stringResource(R.string.metronome_info_failure)),
+                ),
+            )
+        },
+    ) {
+        InstrumentPanel(containerColor = category.container, verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            StepperRow(
+                value = settings.bpm.toString(),
+                caption = stringResource(R.string.metronome_caption, tempoNames[MetronomeMath.tempoIndex(settings.bpm)]),
+                onDecrement = { onStep(false) },
+                onIncrement = { onStep(true) },
+                canDecrement = state.canSlower,
+                canIncrement = state.canFaster,
+                valueStyle = typography.readingStepperLarge,
+                captionColor = category.onContainerSecondary,
+                decrementContentDescription = stringResource(R.string.metronome_slower),
+                incrementContentDescription = stringResource(R.string.metronome_faster),
+            )
+            // 拍号刚换、新的一小节还没开始时，指示灯按正在放的那一拍的拍号画
+            BeatDots(meter = beat?.meter ?: settings.meter, current = beat?.beatInBar ?: -1)
+            state.stopReason?.message?.let {
+                Text(stringResource(it), style = typography.bodyStrong, color = colors.ink)
+            }
+        }
+        ControlCard(title = stringResource(R.string.metronome_meter_title)) {
+            OptionGroup(
+                labels = meters.toList(),
+                selectedIndex = settings.meter.ordinal,
+                onSelect = { onSelectMeter(Meter.entries[it]) },
+            )
+        }
+        val outputName = outputNames[settings.output.ordinal]
+        val outputDescription = stringResource(R.string.metronome_output_description, outputName)
+        ReadingCardRow {
+            ReadingCard(stringResource(R.string.metronome_beat), MetronomeMath.formatBeatMillis(settings.bpm), size = ReadingCardSize.Small)
+            ReadingCard(
+                stringResource(R.string.metronome_bar),
+                stringResource(R.string.metronome_bar_value, settings.meter.beats),
+                size = ReadingCardSize.Small,
+            )
+            ReadingCard(
+                label = stringResource(R.string.metronome_output),
+                value = outputName,
+                size = ReadingCardSize.Small,
+                numeric = false,
+                caption = if (state.canCycleOutput) stringResource(R.string.metronome_output_cycle) else null,
+                onClick = if (state.canCycleOutput) onCycleOutput else null,
+                modifier = if (state.canCycleOutput) Modifier.semantics { contentDescription = outputDescription } else Modifier,
+            )
+        }
+    }
+}
+
+/**
+ * 每小节一排圆点：重拍大、次重拍中、轻拍小；正在放的那一拍是白的。只在拍子变了时重组。读屏跳过。
+ */
+@Composable
+private fun BeatDots(meter: Meter, current: Int) {
+    val colors = ToolboxTheme.colors
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(40.dp)
+            .clearAndSetSemantics { },
+        horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterHorizontally),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        for (i in 0 until meter.beats) {
+            val accent = MetronomeMath.accent(i, meter)
+            val size = when (accent) {
+                Accent.STRONG -> 36.dp
+                Accent.MEDIUM -> 32.dp
+                Accent.NORMAL -> 28.dp
+            }
+            val color = when {
+                i == current -> colors.onInk
+                accent == Accent.STRONG -> colors.ink
+                else -> colors.meterOff
+            }
+            Canvas(Modifier.size(size)) { drawCircle(color) }
+        }
+    }
+}
+
+// ── 预览 ──
+
+@Composable
+private fun MetronomePreview(state: MetronomeUiState, beat: BeatIndicator? = null) {
+    ToolboxTheme(reducedMotion = true) {
+        MetronomeScreen(state, beat, {}, {}, {}, {}, {}, {})
+    }
+}
+
+@Preview(name = "节拍器 · 120 BPM", widthDp = 390, heightDp = 844)
+@Composable
+private fun MetronomeIdlePreview() = MetronomePreview(MetronomeUiState())
+
+@Preview(name = "节拍器 · 运行中 · 第 2 拍", widthDp = 390, heightDp = 844)
+@Composable
+private fun MetronomeRunningPreview() = MetronomePreview(
+    MetronomeUiState(running = true),
+    beat = BeatIndicator(1, Meter.FOUR_FOUR),
+)
+
+@Preview(name = "节拍器 · 6/8 · 只有声音 · 360 dp 大字", widthDp = 360, heightDp = 800, fontScale = 1.3f)
+@Composable
+private fun MetronomeNarrowPreview() = MetronomePreview(
+    MetronomeUiState(
+        settings = MetronomeSettings(bpm = 72, meter = Meter.SIX_EIGHT, output = BeatOutput.SOUND),
+        outputs = listOf(BeatOutput.SOUND),
+        stopReason = StopReason.BECOMING_NOISY,
+    ),
+)

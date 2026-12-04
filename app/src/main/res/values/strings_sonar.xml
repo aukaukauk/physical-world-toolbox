@@ -1,0 +1,49 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SonarRoute 的文案。资源名用 sonar_ 前缀。 -->
+<resources>
+    <string name="sonar_show_info">查看说明卡</string>
+    <string name="sonar_info_title">说明卡</string>
+    <string name="sonar_close_info">关闭说明卡</string>
+    <string name="sonar_rationale">声呐测距要用麦克风听扬声器发出的声音和它的回波。只在测量时采集，不录音、不保存。</string>
+
+    <string name="sonar_status_ready">未测量</string>
+    <string name="sonar_status_starting">准备中</string>
+    <string name="sonar_status_measuring">测量中</string>
+    <string name="sonar_status_last">上次结果</string>
+    <string name="sonar_status_not_heard">没听到发出的声音</string>
+    <string name="sonar_status_no_echo">没找到回波</string>
+    <string name="sonar_rough">粗略</string>
+
+    <string name="sonar_unit_m">m</string>
+    <string name="sonar_delay">回波延迟 %1$s ms</string>
+    <string name="sonar_plot_description">回波图：发出的声音和之后 30 毫秒内收到的回波</string>
+    <string name="sonar_axis_emit">发出</string>
+    <string name="sonar_axis_mid">15 ms</string>
+    <string name="sonar_axis_end">30 ms</string>
+
+    <string name="sonar_speed">声速</string>
+    <string name="sonar_snr">信噪比</string>
+    <string name="sonar_recent">最近 5 次</string>
+
+    <string name="sonar_temp_caption">气温，用来算声速</string>
+    <string name="sonar_colder">气温降低 1 度</string>
+    <string name="sonar_warmer">气温升高 1 度</string>
+
+    <string name="sonar_warn_external">声音正从%1$s出来，麦克风听不到，测不了。拔掉耳机或断开蓝牙再测。</string>
+    <string name="sonar_limit">结果是粗略的。扬声器直接传到麦克风的声音当作时间零点，按两者在同一点算；房间里的多次回声、地面和桌面的反射、软的或斜的表面、环境噪声都会让读数跳动，或者测到别的东西。</string>
+    <string name="sonar_formula">距离 = 声速 × 回波延迟 ÷ 2，声速 = 331.3 + 0.606 × 气温（m/s）。气温差 10 °C，距离差约 2%。</string>
+    <string name="sonar_caution">测量时每 0.25 秒发一声短促的高频声，不要贴近耳朵。</string>
+
+    <string name="sonar_start">开始测量</string>
+    <string name="sonar_stop">停止测量</string>
+    <string name="sonar_once">发一次</string>
+
+    <string name="sonar_mic_open_failed">麦克风打不开。可能被其他应用占用（通话、带声音的录屏），或者系统暂时不让用。</string>
+    <string name="sonar_mic_stream_error">麦克风的数据中途断了，测量已停止。</string>
+    <string name="sonar_mic_retry">重试</string>
+
+    <string name="sonar_info_measures">手机底部对着正前方的墙或大物体，测到它的距离。会发出短促的高频声，「发一次」连发 3 声取中位数。</string>
+    <string name="sonar_info_range">约 0.3–5 m（找回波的范围是 0.25–6 m）。</string>
+    <string name="sonar_info_error">粗略，理想情况下约 ±5–20 cm。扬声器和麦克风之间隔着几厘米，距离会差这个的一半左右；气温设错 10 °C 差约 2%。</string>
+    <string name="sonar_info_failure">面前是软的或斜的表面、房间回声多、环境吵，或者声音从耳机、蓝牙出来时。</string>
+</resources>
