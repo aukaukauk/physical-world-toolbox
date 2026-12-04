@@ -25,6 +25,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.text.BasicText
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -49,6 +50,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.layout
+import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
@@ -67,6 +69,7 @@ import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
 import dev.toolbox.R
 import dev.toolbox.ui.haptics.HapticKind
+import dev.toolbox.ui.haptics.LocalToolboxHaptics
 import dev.toolbox.ui.haptics.rememberChangeHaptic
 import dev.toolbox.ui.haptics.rememberSelectionHaptic
 import dev.toolbox.ui.theme.ToolboxTheme
@@ -179,6 +182,8 @@ private fun StepButton(icon: ImageVector, contentDescription: String, enabled: B
     val interaction = remember { MutableInteractionSource() }
     val scope = rememberCoroutineScope()
     val bg by animateColorAsState(if (enabled) colors.ink else colors.track, ToolboxTheme.motion.controlColor(), label = "step-bg")
+    // 图标和底色一起渐变，不要底色在变、图标先跳
+    val fg by animateColorAsState(if (enabled) colors.onInk else colors.inkSecondary, ToolboxTheme.motion.controlColor(), label = "step-fg")
     Box(
         modifier = Modifier
             .size(56.dp)
@@ -218,7 +223,7 @@ private fun StepButton(icon: ImageVector, contentDescription: String, enabled: B
             .background(bg),
         contentAlignment = Alignment.Center,
     ) {
-        Icon(icon, contentDescription = null, tint = if (enabled) colors.onInk else colors.inkSecondary, modifier = Modifier.size(26.dp))
+        Icon(icon, contentDescription = null, tint = fg, modifier = Modifier.size(26.dp))
     }
 }
 
@@ -284,21 +289,20 @@ fun ScrollingOptionGroup(
         }
         if (motion.reduced) scroll.scrollTo(target) else scroll.animateScrollTo(target)
     }
+    // 选中块和分段切换一样滑过去（不跟手：这里横向手势是滚动）。它画在滚动的内容里，跟着内容走，滚出底槽的部分被裁掉
+    val shape = ToolboxTheme.shapes.pill
+    val indicator = rememberSegmentIndicator(selectedIndex, labels.size)
+    val spans = remember { SegmentSpans() }
+    spans.ensureCount(labels.size)
     Layout(
         content = {
             labels.forEachIndexed { index, label ->
                 val selected = index == selectedIndex
                 val interaction = remember { MutableInteractionSource() }
-                val bg by animateColorAsState(
-                    targetValue = if (selected) colors.ink else Color.Transparent,
-                    animationSpec = motion.controlColor(),
-                    label = "scroll-option-bg",
-                )
-                val fg by animateColorAsState(
-                    targetValue = if (selected) colors.onInk else colors.ink,
-                    animationSpec = motion.controlColor(),
-                    label = "scroll-option-fg",
-                )
+                LaunchedEffect(interaction, index) { interaction.interactions.collect { indicator.onInteraction(index, it) } }
+                val fg = remember(indicator, index, colors.ink, colors.onInk) {
+                    indicator.contentColor(index, { colors.ink }, colors.onInk)
+                }
                 val description = descriptions.getOrElse(index) { label }
                 Box(
                     modifier = Modifier
@@ -321,14 +325,14 @@ fun ScrollingOptionGroup(
                             top = 4.dp,
                             bottom = 4.dp,
                         )
+                        .onPlaced { spans.record(index, it) }
                         .pressScale(interaction)
-                        .clip(ToolboxTheme.shapes.pill)
-                        .background(bg)
+                        .clip(shape)
                         .heightIn(min = 40.dp)
                         .padding(horizontal = 14.dp, vertical = 6.dp),
                     contentAlignment = Alignment.Center,
                 ) {
-                    Text(
+                    BasicText(
                         text = label,
                         style = textStyle,
                         color = fg,
@@ -342,9 +346,10 @@ fun ScrollingOptionGroup(
         },
         modifier = modifier
             .fillMaxWidth()
-            .clip(ToolboxTheme.shapes.pill)
+            .clip(shape)
             .background(colors.track)
             .horizontalScroll(scroll)
+            .drawBehind { drawSegmentIndicator(indicator, spans, colors.ink, shape) }
             .selectableGroup(),
     ) { measurables, constraints ->
         // 横向滚动把最大宽度放开成无限，最小宽度还是外面给的（fillMaxWidth）：它就是看得见的那一段的宽度
@@ -484,13 +489,37 @@ internal fun SegmentRow(
 ) {
     val colors = ToolboxTheme.colors
     val motion = ToolboxTheme.motion
+    val shape = ToolboxTheme.shapes.pill
     // 选中项真的变了才振（点已选中的、页面没接受的都不振）
     val selectionHaptic = rememberSelectionHaptic(selectedIndex, hapticOrigin)
+    val haptics = LocalToolboxHaptics.current
+    val indicator = rememberSegmentIndicator(selectedIndex, labels.size)
+    val spans = remember { SegmentSpans() }
+    spans.ensureCount(labels.size)
+    val currentDisabled by rememberUpdatedState(disabledIndices)
+    val currentOnSelect by rememberUpdatedState(onSelect)
+    val currentHaptics by rememberUpdatedState(haptics)
+    val dragOrigin = "$hapticOrigin.drag"
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .clip(ToolboxTheme.shapes.pill)
+            .clip(shape)
             .background(colors.track)
+            // 选中块画在底槽上、各格文字下面，位置在绘制阶段读
+            .drawBehind { drawSegmentIndicator(indicator, spans, colors.ink, shape) }
+            .segmentDrag(
+                state = indicator,
+                spans = spans,
+                disabled = { currentDisabled },
+                // 拖动途中每越过一格振一下（和点选同一种）；落位不再振，除非甩出去落到了另一格
+                onHover = { currentHaptics.perform(HapticKind.SELECTION, dragOrigin) },
+                onSettle = { target, lastHover ->
+                    if (target != lastHover) currentHaptics.perform(HapticKind.SELECTION, dragOrigin)
+                    // 松手落位才提交；拖动已经振过了，不让点选的触感再振一次
+                    selectionHaptic.forget()
+                    if (target != indicator.selected) currentOnSelect(target)
+                },
+            )
             .height(IntrinsicSize.Min)
             .selectableGroup(),
     ) {
@@ -498,20 +527,14 @@ internal fun SegmentRow(
             val selected = index == selectedIndex
             val enabled = index !in disabledIndices
             val interaction = remember { MutableInteractionSource() }
-            val bg by animateColorAsState(
-                targetValue = if (selected) colors.ink else Color.Transparent,
-                animationSpec = motion.controlColor(),
-                label = "segment-bg",
-            )
-            val fg by animateColorAsState(
-                targetValue = when {
-                    selected -> colors.onInk
-                    enabled -> colors.ink
-                    else -> colors.inkSecondary
-                },
+            LaunchedEffect(interaction, index) { interaction.interactions.collect { indicator.onInteraction(index, it) } }
+            // 没被选中块盖住时的颜色；被盖住多少就往白字插值多少（选中块滑过、拖过时跟着变）
+            val base = animateColorAsState(
+                targetValue = if (enabled) colors.ink else colors.inkSecondary,
                 animationSpec = motion.controlColor(),
                 label = "segment-fg",
             )
+            val fg = remember(indicator, index, base, colors.onInk) { indicator.contentColor(index, { base.value }, colors.onInk) }
             Box(
                 modifier = Modifier
                     .weight(1f)
@@ -535,14 +558,15 @@ internal fun SegmentRow(
                         top = 4.dp,
                         bottom = 4.dp,
                     )
+                    // 胶囊的矩形，选中块按它走
+                    .onPlaced { spans.record(index, it) }
                     .pressScale(interaction)
-                    .clip(ToolboxTheme.shapes.pill)
-                    .background(bg)
+                    .clip(shape)
                     .heightIn(min = 40.dp)
                     .padding(horizontal = 8.dp, vertical = 6.dp),
                 contentAlignment = Alignment.Center,
             ) {
-                Text(text = label, style = textStyle, color = fg, textAlign = TextAlign.Center)
+                BasicText(text = label, style = textStyle.copy(textAlign = TextAlign.Center), color = fg)
             }
         }
     }

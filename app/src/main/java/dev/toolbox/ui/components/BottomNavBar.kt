@@ -1,6 +1,5 @@
 package dev.toolbox.ui.components
 
-import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
@@ -19,10 +18,10 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
-import androidx.compose.material3.Icon
-import androidx.compose.material3.Text
+import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
@@ -30,9 +29,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.shadow
-import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.graphics.vector.rememberVectorPainter
 import androidx.compose.ui.layout.IntrinsicMeasurable
 import androidx.compose.ui.layout.IntrinsicMeasureScope
 import androidx.compose.ui.layout.Layout
@@ -40,6 +41,7 @@ import androidx.compose.ui.layout.Measurable
 import androidx.compose.ui.layout.MeasurePolicy
 import androidx.compose.ui.layout.MeasureResult
 import androidx.compose.ui.layout.MeasureScope
+import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.paneTitle
@@ -82,6 +84,10 @@ fun BottomNavBar(
     val paneTitle = stringResource(R.string.ui_main_navigation)
     // 换了页签才振；点已选中的（页面用来滚回顶部）不振
     val selectionHaptic = rememberSelectionHaptic(selectedIndex, "BottomNavBar")
+    val shape = ToolboxTheme.shapes.pill
+    val indicator = rememberSegmentIndicator(selectedIndex, items.size)
+    val spans = remember { SegmentSpans() }
+    spans.ensureCount(items.size)
     Row(
         modifier = modifier
             .fillMaxWidth()
@@ -94,6 +100,8 @@ fun BottomNavBar(
             .clip(ToolboxTheme.shapes.pill)
             .background(colors.card)
             .padding(6.dp)
+            // 选中的深色胶囊在各项下面滑动（和分段切换同一套，只滑不拖），位置在绘制阶段读
+            .drawBehind { drawSegmentIndicator(indicator, spans, colors.ink, shape) }
             .semantics { this.paneTitle = paneTitle }
             .selectableGroup(),
         horizontalArrangement = Arrangement.spacedBy(4.dp),
@@ -101,7 +109,10 @@ fun BottomNavBar(
         items.forEachIndexed { index, item ->
             NavItem(
                 item = item,
+                index = index,
                 selected = index == selectedIndex,
+                indicator = indicator,
+                spans = spans,
                 onClick = {
                     selectionHaptic.noteTap(index, selectedIndex)
                     onSelect(index)
@@ -115,12 +126,21 @@ fun BottomNavBar(
 }
 
 @Composable
-private fun NavItem(item: BottomNavItem, selected: Boolean, onClick: () -> Unit, modifier: Modifier) {
+private fun NavItem(
+    item: BottomNavItem,
+    index: Int,
+    selected: Boolean,
+    indicator: SegmentIndicatorState,
+    spans: SegmentSpans,
+    onClick: () -> Unit,
+    modifier: Modifier,
+) {
     val colors = ToolboxTheme.colors
-    val motion = ToolboxTheme.motion
     val interaction = remember { MutableInteractionSource() }
-    val bg by animateColorAsState(if (selected) colors.ink else Color.Transparent, motion.controlColor(), label = "nav-bg")
-    val fg by animateColorAsState(if (selected) colors.onInk else colors.ink, motion.controlColor(), label = "nav-fg")
+    LaunchedEffect(interaction, index) { interaction.interactions.collect { indicator.onInteraction(index, it) } }
+    // 图标和文字的颜色跟着选中块盖住这一项的比例变（滑过来时逐渐变白），在绘制阶段求值
+    val fg = remember(indicator, index, colors.ink, colors.onInk) { indicator.contentColor(index, { colors.ink }, colors.onInk) }
+    val painter = rememberVectorPainter(item.icon)
     Box(
         modifier = modifier
             .heightIn(min = 56.dp)
@@ -133,13 +153,19 @@ private fun NavItem(item: BottomNavItem, selected: Boolean, onClick: () -> Unit,
             )
             .pressScale(interaction)
             .clip(ToolboxTheme.shapes.pill)
-            .background(bg)
+            // 整项的矩形，选中块按它走
+            .onPlaced { spans.record(index, it) }
             .padding(horizontal = 6.dp, vertical = 6.dp),
         contentAlignment = Alignment.Center,
     ) {
         IconLabel(gap = 8.dp) {
-            Icon(item.icon, contentDescription = null, tint = fg, modifier = Modifier.size(20.dp))
-            Text(item.label, style = ToolboxTheme.typography.navLabel, color = fg, textAlign = TextAlign.Center)
+            // 和 Icon(tint = …) 画法一样（SrcIn 着色），只是颜色在绘制阶段取
+            Box(
+                Modifier
+                    .size(20.dp)
+                    .drawBehind { with(painter) { draw(size, colorFilter = ColorFilter.tint(fg())) } },
+            )
+            BasicText(item.label, style = ToolboxTheme.typography.navLabel.copy(textAlign = TextAlign.Center), color = fg)
         }
     }
 }
