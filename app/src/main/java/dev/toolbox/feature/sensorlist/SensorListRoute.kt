@@ -1,14 +1,32 @@
 package dev.toolbox.feature.sensorlist
 
+import android.hardware.SensorManager
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.platform.LocalContext
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import dev.toolbox.core.appViewModel
 import dev.toolbox.core.nav.AppNavigator
 
-/**
- * 全传感器列表的入口（导航图已经接好，签名不要改）。
- *
- * 还没做：目录里 `implemented = false`，`AppNavigator.openTool` 不会打开这一页。
- * 做这一屏的人换掉这个文件（入口函数可以挪到本包的任意文件里），做完后在目录里把 `implemented` 改成 true。
- */
-@Suppress("UNUSED_PARAMETER")
+/** 全传感器列表的入口。签名固定，导航图直接调用。 */
 @Composable
-fun SensorListRoute(nav: AppNavigator) = Unit
+fun SensorListRoute(nav: AppNavigator) {
+    val appContext = LocalContext.current.applicationContext
+    val vm = appViewModel { SensorListViewModel(it.hardware, appContext.getSystemService(SensorManager::class.java)) }
+    val items by vm.items.collectAsStateWithLifecycle()
+    val options by vm.options.collectAsStateWithLifecycle()
+    val exportHint by vm.exportHint.collectAsStateWithLifecycle()
+    SensorListScreen(
+        counts = vm.counts,
+        items = items,
+        options = options,
+        exportHint = exportHint,
+        onBack = nav::back,
+        onQuery = vm::setQuery,
+        onGrouping = vm::setGrouping,
+        onSort = vm::setSort,
+        onToggleDetails = vm::toggleDetails,
+        onSensor = nav::openDataSource,
+        onExport = vm::onExport,
+    )
+}
