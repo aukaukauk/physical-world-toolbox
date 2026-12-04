@@ -39,7 +39,7 @@
     <string name="blescan_sort_name">名称</string>
     <string name="blescan_sort_recent">新出现</string>
     <string name="blescan_signal_label">信号</string>
-    <string name="blescan_signal_at_least">%1$s 以上</string>
+    <string name="blescan_signal_at_least">%1$s 以\u2060上</string>
     <string name="blescan_type_label">类型</string>
     <string name="blescan_all">全部</string>
     <string name="blescan_connectable_only">只看可连接</string>
