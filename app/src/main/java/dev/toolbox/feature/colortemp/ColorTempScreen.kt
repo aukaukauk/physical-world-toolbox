@@ -41,6 +41,8 @@ import dev.toolbox.core.permission.AppPermission
 import dev.toolbox.core.permission.PermissionStatus
 import dev.toolbox.core.permission.PermissionUiState
 import dev.toolbox.core.permission.rememberPermissionGate
+import dev.toolbox.core.record.RecorderState
+import dev.toolbox.core.record.StopRecordingWhenHidden
 import dev.toolbox.feature.light.LightMath
 import dev.toolbox.ui.color
 import dev.toolbox.ui.components.HeroReading
@@ -48,15 +50,14 @@ import dev.toolbox.ui.components.InfoSheet
 import dev.toolbox.ui.components.InfoSheetRow
 import dev.toolbox.ui.components.InstrumentPanel
 import dev.toolbox.ui.components.NoteBar
-import dev.toolbox.ui.components.PrimaryActionButton
 import dev.toolbox.ui.components.ReadingCard
 import dev.toolbox.ui.components.ReadingCardRow
 import dev.toolbox.ui.components.ReadingCardSize
+import dev.toolbox.ui.components.RecordingActionRow
 import dev.toolbox.ui.components.ReferenceScale
 import dev.toolbox.ui.components.ScaleMark
 import dev.toolbox.ui.components.SecondaryActionButton
 import dev.toolbox.ui.components.StatusChip
-import dev.toolbox.ui.components.ToolActionRow
 import dev.toolbox.ui.components.ToolScaffold
 import dev.toolbox.ui.theme.ToolboxDimens
 import dev.toolbox.ui.theme.ToolboxTheme
@@ -64,8 +65,12 @@ import dev.toolbox.ui.theme.ToolboxTheme
 /** 色温估算入口。签名固定，导航图直接调用。 */
 @Composable
 fun ColorTempRoute(nav: AppNavigator) {
-    val vm = appViewModel { ColorTempViewModel(it.sources) }
+    val vm = appViewModel { ColorTempViewModel(it.sources, records = { it.records }, appScope = it.appScope) }
     val state by vm.state.collectAsStateWithLifecycle()
+    val recording by vm.recorder.state.collectAsStateWithLifecycle()
+    // 离开页面、切到后台：停止并保存（相机这时本来就关了）
+    StopRecordingWhenHidden(vm.recorder)
+    val toolName = stringResource(R.string.tool_color_temperature)
     val method by vm.method.collectAsStateWithLifecycle()
     val gate = rememberPermissionGate(AppPermission.CAMERA)
     // 不需要取景画面，只要逐帧的颜色和拍摄参数；日光预设办法要把白平衡固定住
@@ -85,12 +90,20 @@ fun ColorTempRoute(nav: AppNavigator) {
         onPermissionAction = gate::performNextAction,
         onRetry = session::retry,
         onBack = nav::back,
-        onRecord = vm::onRecord,
+        onRecord = { vm.toggleRecording(toolName) },
         onRawData = { nav.openDataSource(DataSourceId.LIGHT) },
+        recording = recording,
+        onOpenRecord = nav::openRecord,
+        onDismissRecording = vm::dismissRecording,
     )
 }
 
-/** 色温估算页面（无状态）。原稿没有取景框：只看颜色，不显示画面。 */
+/**
+ * 色温估算页面（无状态）。原稿没有取景框：只看颜色，不显示画面。
+ *
+ * @param onRecord 录制按钮：没在录就开始，在录就停止。没有相机权限、相机没打开、这台相机不能估计时不能开始（在录时总能停）。
+ * @param recording 录制器的状态（`vm.recorder.state`），画按钮和上面的状态条。
+ */
 @Composable
 fun ColorTempScreen(
     state: ColorTempUiState,
@@ -102,6 +115,9 @@ fun ColorTempScreen(
     onRecord: () -> Unit,
     onRawData: () -> Unit,
     modifier: Modifier = Modifier,
+    recording: RecorderState = RecorderState.Idle,
+    onOpenRecord: (String) -> Unit = {},
+    onDismissRecording: () -> Unit = {},
 ) {
     var showInfo by rememberSaveable { mutableStateOf(false) }
     val category = Category.LIGHT_COLOR.color
@@ -115,15 +131,12 @@ fun ColorTempScreen(
         infoContentDescription = stringResource(R.string.colortemp_show_info),
         sectionGap = ToolboxDimens.SectionGapCompact,
         bottomBar = {
-            ToolActionRow(
-                primary = {
-                    PrimaryActionButton(
-                        text = stringResource(if (state.recordHint) R.string.colortemp_record_later else R.string.colortemp_record),
-                        onClick = onRecord,
-                        modifier = Modifier.fillMaxWidth(),
-                        recordDot = true,
-                    )
-                },
+            RecordingActionRow(
+                state = recording,
+                onToggle = onRecord,
+                onOpenRecord = onOpenRecord,
+                onDismiss = onDismissRecording,
+                enabled = permission.isReady && camera is CameraStatus.Open && state.canRecord,
                 secondary = { SecondaryActionButton(stringResource(R.string.action_raw_data), onRawData) },
             )
         },
@@ -256,6 +269,7 @@ private fun ColorTempPreviewFrame(
     state: ColorTempUiState,
     permission: PermissionUiState = PermissionUiState(AppPermission.CAMERA, PermissionStatus.Granted),
     camera: CameraStatus = CameraStatus.Open(previewInfo),
+    recording: RecorderState = RecorderState.Idle,
 ) {
     ToolboxTheme(reducedMotion = true) {
         ColorTempScreen(
@@ -267,6 +281,7 @@ private fun ColorTempPreviewFrame(
             onBack = {},
             onRecord = {},
             onRawData = {},
+            recording = recording,
         )
     }
 }
@@ -274,13 +289,14 @@ private fun ColorTempPreviewFrame(
 @Preview(name = "白天日光", widthDp = 390, heightDp = 844)
 @Composable
 private fun ColorTempDaylightPreview() = ColorTempPreviewFrame(
-    ColorTempUiState(kelvin = 5240.0, duv = 0.0031, lux = 318f, method = CctMethod.AWB_NEUTRAL),
+    ColorTempUiState(kelvin = 5240.0, duv = 0.0031, lux = 318f, method = CctMethod.AWB_NEUTRAL, cameraOpen = true),
 )
 
-@Preview(name = "暖白灯 · 日光预设 · 360 dp 大字", widthDp = 360, heightDp = 800, fontScale = 1.3f)
+@Preview(name = "暖白灯 · 日光预设 · 360 dp 大字 · 录制中", widthDp = 360, heightDp = 800, fontScale = 1.3f)
 @Composable
 private fun ColorTempWarmPreview() = ColorTempPreviewFrame(
-    ColorTempUiState(kelvin = 2710.0, duv = -0.0012, lux = 86f, method = CctMethod.DAYLIGHT_PRESET, recordHint = true),
+    ColorTempUiState(kelvin = 2710.0, duv = -0.0012, lux = 86f, method = CctMethod.DAYLIGHT_PRESET, cameraOpen = true),
+    recording = RecorderState.Recording("p", 42_000_000_000, 168, 6_120),
 )
 
 @Preview(name = "估算中 · 没有光线传感器", widthDp = 390, heightDp = 844)
