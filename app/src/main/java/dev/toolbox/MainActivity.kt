@@ -13,12 +13,14 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.ui.Modifier
 import androidx.core.content.ContextCompat
+import dev.toolbox.core.camera.CameraWarmup
+import dev.toolbox.core.catalog.Hardware
 import dev.toolbox.core.nav.ToolboxNavHost
 import dev.toolbox.core.source.DisplayModeInfo
 import dev.toolbox.core.source.choosePreferredDisplayMode
 import dev.toolbox.ui.theme.ToolboxTheme
 
-/** 唯一的 Activity，竖屏锁定（见清单）。负责套主题、放导航图，并向系统要 120 Hz 刷新率。 */
+/** 唯一的 Activity，竖屏锁定（见清单）。负责套主题、放导航图、预热相机（[CameraWarmup]），并向系统要 120 Hz 刷新率。 */
 class MainActivity : ComponentActivity() {
 
     private var displayListener: DisplayManager.DisplayListener? = null
@@ -39,6 +41,9 @@ class MainActivity : ComponentActivity() {
         }
         requestPreferredDisplayMode()
         watchDisplayChanges()
+        // 首页第一帧之后，在后台线程把 CameraX 和闪光灯信息准备好（打开相机类工具时不用再等）
+        val hardware = (application as ToolboxApp).container.hardware
+        CameraWarmup.start(this, hasCamera = hardware.has(Hardware.CAMERA), hasFlash = hardware.has(Hardware.FLASH))
     }
 
     override fun onDestroy() {

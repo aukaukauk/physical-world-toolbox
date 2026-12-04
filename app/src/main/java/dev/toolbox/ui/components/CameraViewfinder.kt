@@ -15,7 +15,9 @@ import androidx.compose.runtime.Stable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -46,7 +48,8 @@ sealed interface ViewfinderOverlay {
  * 相机取景框的外壳（v2 稿 ToolColorPick / ToolFlicker 的「相机画面」）：深灰底（viewfinder）、圆角 26、裁切，
  * 一般放在分类色主读数区 [InstrumentPanel] 里面（外框 36，里面 26）。
  *
- * - [content] 放真正的相机预览（CameraX 的 PreviewView 之类），铺满整个框；没有画面时露出深灰底。
+ * - [content] 放真正的相机预览（`core/camera` 的 CameraPreview），铺满整个框。画面出来之前（页面打开的转场里、
+ *   相机打开中）CameraPreview 自己盖着 [CameraViewfinderPlaceholder]，看起来是同一个取景框，不会闪。
  * - [overlay] 画在预览上面：十字或取样圈。
  * - [label] 左上角的小字（「相机画面」、或「没有相机权限」这类状态），11 / 700，onViewfinder 色（4.6:1）。
  * - 读屏把整个取景框当一个元素，念 [contentDescription]（给 null 就念 [label]）。
@@ -99,6 +102,41 @@ fun CameraViewfinder(
     }
 }
 
+/**
+ * 还没有相机画面时取景框里的样子：取景框底色（viewfinder），正中一个淡淡的相机图形（onViewfinder，三成不透明）。
+ * 不转圈、不写字，打开转场里和真画面出来前看着都是安静的、做完的页面。铺满父布局，不拦触摸、读屏不念。
+ */
+@Composable
+fun CameraViewfinderPlaceholder(modifier: Modifier = Modifier) {
+    val colors = ToolboxTheme.colors
+    Canvas(modifier) {
+        drawRect(colors.viewfinder)
+        val glyph = colors.onViewfinder.copy(alpha = GLYPH_ALPHA)
+        val stroke = 2.dp.toPx()
+        val bodyW = 30.dp.toPx()
+        val bodyH = 22.dp.toPx()
+        val left = center.x - bodyW / 2f
+        val top = center.y - bodyH / 2f + 2.dp.toPx()
+        // 机身
+        drawRoundRect(
+            glyph,
+            topLeft = Offset(left, top),
+            size = Size(bodyW, bodyH),
+            cornerRadius = CornerRadius(5.dp.toPx()),
+            style = Stroke(stroke),
+        )
+        // 机身顶上的取景器凸起
+        val bumpW = 10.dp.toPx()
+        drawLine(glyph, Offset(center.x - bumpW / 2f, top - 4.dp.toPx()), Offset(center.x + bumpW / 2f, top - 4.dp.toPx()), stroke, StrokeCap.Round)
+        drawLine(glyph, Offset(center.x - bumpW / 2f, top - 4.dp.toPx()), Offset(center.x - bumpW / 2f - 2.dp.toPx(), top), stroke, StrokeCap.Round)
+        drawLine(glyph, Offset(center.x + bumpW / 2f, top - 4.dp.toPx()), Offset(center.x + bumpW / 2f + 2.dp.toPx(), top), stroke, StrokeCap.Round)
+        // 镜头
+        drawCircle(glyph, radius = 6.dp.toPx(), center = Offset(center.x, top + bodyH / 2f), style = Stroke(stroke))
+    }
+}
+
+private const val GLYPH_ALPHA = 0.3f
+
 @Preview(name = "相机取景框", widthDp = 390, backgroundColor = 0xFFF2F4F7, showBackground = true)
 @Composable
 private fun CameraViewfinderPreview() {
@@ -111,6 +149,11 @@ private fun CameraViewfinderPreview() {
             InstrumentPanel(light.container) {
                 StatusChip("检测到闪烁")
                 CameraViewfinder(height = 200.dp, label = "相机画面", overlay = ViewfinderOverlay.Crosshair)
+            }
+            InstrumentPanel(light.container) {
+                CameraViewfinder(height = 200.dp, label = "正在打开摄像头") {
+                    CameraViewfinderPlaceholder(Modifier.matchParentSize())
+                }
             }
         }
     }

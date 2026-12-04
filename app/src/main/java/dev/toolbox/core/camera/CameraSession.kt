@@ -54,8 +54,10 @@ import java.util.concurrent.Executors
  * 一个页面的相机会话：CameraX 的预览 + 逐帧分析，外加 Camera2 互操作（手动曝光、白平衡、色调曲线、每帧拍摄参数）。
  *
  * 用 [rememberCameraSession] 在页面里拿到它，不要自己 new。约定（和数据源一样）：
- * - **只在页面可见、并且页面说可以（拿到相机权限）时打开**；页面不可见（跳到别的页、退后台）、离开页面立即解绑释放。
- *   `adb shell dumpsys media.camera` 里此时看不到本 app 的客户端。
+ * - **只在 app 在前台、页面的打开转场走完了、并且页面说可以（拿到相机权限）时打开**；退后台立即解绑释放，
+ *   离开页面（返回、被别的页盖住）时等离开的转场走完、页面离开组合再解绑：转场中间不做绑定、解绑这类主线程重活。
+ *   离开途中（[setQuiet]）预览照常出帧（被占位盖住），但不再分析、不再发拍摄参数，页面不会因此重组。
+ *   页面不在了、app 在后台时，`adb shell dumpsys media.camera` 里看不到本 app 的客户端。
  * - 分析在专用的后台线程上，`STRATEGY_KEEP_ONLY_LATEST`，处理慢了丢中间帧，不阻塞预览。
  * - 打不开（没有这个摄像头、被占用、被系统禁用、出错）时 [status] 是 [CameraStatus.Failed]，不抛异常；
  *   页面显示原因和「重试」（[retry]）。被占用的情况，相机空出来后 CameraX 会自己打开，状态回到 [CameraStatus.Open]。
@@ -95,7 +97,12 @@ class CameraSession internal constructor(private val context: Context) {
     private var settings = CameraSettings()
     private var enabled = false
     private var hostStarted = false
+    private var pageSettled = false
     private var released = false
+
+    /** 页面正在离开：不再分析、不再发拍摄参数，也不再新打开；已经打开的保持到 [release]。分析线程会读。 */
+    @Volatile
+    private var quiet = false
 
     /** 出错后不自动重开（避免一直重试），直到 [retry]、页面重新可见或换了配置。 */
     private var blocked = false
@@ -125,10 +132,32 @@ class CameraSession internal constructor(private val context: Context) {
 
     // ── 页面调用（经 rememberCameraSession） ──
 
+    /** app（Activity）至少 STARTED，即在前台、可见。 */
     internal fun setHostStarted(started: Boolean) {
+        if (started != hostStarted) Log.d(TAG, "host started=$started")
         if (started && !hostStarted) blocked = false
         hostStarted = started
         reconcile()
+    }
+
+    /** 页面的打开转场走完了（[dev.toolbox.ui.theme.rememberPageSettled]）。之前不绑定相机。 */
+    internal fun setPageSettled(settled: Boolean) {
+        if (settled == pageSettled) return
+        Log.d(TAG, "page settled=$settled")
+        pageSettled = settled
+        reconcile()
+    }
+
+    /** 页面正在离开（[dev.toolbox.ui.theme.rememberPageLeaving]）。离开被打断、页面又回来时设回 false。 */
+    internal fun setQuiet(value: Boolean) {
+        if (value == quiet) return
+        Log.d(TAG, "page leaving=$value")
+        quiet = value
+        if (value) {
+            results.clear()
+        } else {
+            reconcile()
+        }
     }
 
     internal fun update(config: CameraConfig, analyzer: FrameAnalyzer?, enabled: Boolean) {
@@ -138,6 +167,7 @@ class CameraSession internal constructor(private val context: Context) {
             blocked = false
             close()
         }
+        if (enabled != this.enabled) Log.d(TAG, "enabled=$enabled")
         this.enabled = enabled
         reconcile()
     }
@@ -180,11 +210,12 @@ class CameraSession internal constructor(private val context: Context) {
 
     // ── 打开 / 关闭 ──
 
-    private fun shouldRun() = hostStarted && enabled && !released && !blocked
+    private fun shouldRun() = hostStarted && enabled && pageSettled && !released && !blocked
 
     private fun reconcile() {
         if (shouldRun()) {
-            if (bound == null) open()
+            // 离开途中不新打开（绑定是主线程重活）；已经开着的留到页面离开组合再关
+            if (bound == null && !quiet) open()
         } else {
             close()
             if (!blocked) _status.value = CameraStatus.Idle
@@ -200,8 +231,17 @@ class CameraSession internal constructor(private val context: Context) {
         val p = provider
         if (p == null) {
             if (providerLoading) return
-            providerLoading = true
             val future = ProcessCameraProvider.getInstance(context)
+            // 一般已经预热好了（CameraWarmup，启动后在后台线程初始化）：直接绑定，不再绕一圈主线程消息
+            if (future.isDone) {
+                val ready = runCatching { future.get() }.getOrNull()
+                if (ready != null) {
+                    provider = ready
+                    bind(ready)
+                    return
+                }
+            }
+            providerLoading = true
             future.addListener({
                 providerLoading = false
                 try {
@@ -267,6 +307,7 @@ class CameraSession internal constructor(private val context: Context) {
             .camera2Interop { repeatingCaptureCallback = captureCallback }
             .build()
         val lifecycle = SessionLifecycle()
+        val begin = System.nanoTime()
         val camera = try {
             provider.bindToLifecycle(lifecycle, selector, sessionConfig)
         } catch (e: IllegalArgumentException) {
@@ -285,7 +326,7 @@ class CameraSession internal constructor(private val context: Context) {
         val info = buildInfo(camera, config.lens)
         val b = Bound(camera, sessionConfig, preview, analysis, lifecycle, executor, info)
         bound = b
-        Log.i(TAG, "open $info analysis=${analysis?.resolutionInfo?.resolution}")
+        Log.i(TAG, "open $info analysis=${analysis?.resolutionInfo?.resolution} bind=${(System.nanoTime() - begin) / 1_000_000} ms")
 
         previewView?.let { preview?.surfaceProvider = it.surfaceProvider }
         val cameraInfo = camera.cameraInfo
@@ -330,6 +371,7 @@ class CameraSession internal constructor(private val context: Context) {
     private fun close() {
         val b = bound ?: return
         bound = null
+        val begin = System.nanoTime()
         val cameraInfo = b.camera.cameraInfo
         b.stateObserver?.let { cameraInfo.cameraState.removeObserver(it) }
         b.zoomObserver?.let { cameraInfo.zoomState.removeObserver(it) }
@@ -348,7 +390,7 @@ class CameraSession internal constructor(private val context: Context) {
         _zoom.value = null
         _torchOn.value = false
         CameraArbiter.sessionClosed(this)
-        Log.i(TAG, "release ${b.info.cameraId}")
+        Log.i(TAG, "release ${b.info.cameraId} unbind=${(System.nanoTime() - begin) / 1_000_000} ms")
     }
 
     private fun fail(reason: CameraFailure, why: String) {
@@ -437,6 +479,7 @@ class CameraSession internal constructor(private val context: Context) {
 
     private val captureCallback = object : CameraCaptureSession.CaptureCallback() {
         override fun onCaptureCompleted(session: CameraCaptureSession, request: CaptureRequest, result: TotalCaptureResult) {
+            if (quiet) return
             val md = result.toMetadata() ?: return
             results.put(md)
             _metadata.value = md
@@ -446,6 +489,7 @@ class CameraSession internal constructor(private val context: Context) {
     private fun analyze(image: ImageProxy) {
         try {
             val a = analyzer ?: return
+            if (quiet) return
             if (image.format != ImageFormat.YUV_420_888 || image.planes.size < 3) return
             val p = image.planes
             val w = image.width

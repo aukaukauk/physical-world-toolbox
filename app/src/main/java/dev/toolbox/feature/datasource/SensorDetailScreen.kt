@@ -7,7 +7,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.toolbox.R
 import dev.toolbox.core.appViewModel
 import dev.toolbox.core.catalog.DataSourceId
@@ -38,6 +37,8 @@ import dev.toolbox.ui.components.ToolScaffold
 import dev.toolbox.ui.rememberHistoryBuffer
 import dev.toolbox.ui.theme.ToolboxDimens
 import dev.toolbox.ui.theme.ToolboxTheme
+import dev.toolbox.ui.theme.collectAsStateWhenSettled
+import dev.toolbox.ui.theme.whenSettled
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlin.math.cos
@@ -47,11 +48,12 @@ import kotlin.math.sin
 @Composable
 internal fun SensorDetailRoute(key: SourceKey, nav: AppNavigator) {
     val vm = appViewModel(key = "sensor:" + key.encode()) { SensorDetailViewModel(key, it.sources, it.catalog) }
-    val state by vm.state.collectAsStateWithLifecycle()
-    val span by vm.span.collectAsStateWithLifecycle()
+    // 页面展开完才订阅传感器：转场里是完整的版式（读数「—」或上次的读数、空曲线），不逐帧重组、重画曲线
+    val state by vm.state.collectAsStateWhenSettled()
+    val span by vm.span.collectAsStateWhenSettled()
     SensorDetailScreen(
         state = state,
-        history = vm.history,
+        history = vm.history.whenSettled(),
         span = span,
         onBack = nav::back,
         onTool = nav::openTool,

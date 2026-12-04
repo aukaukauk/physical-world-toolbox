@@ -127,7 +127,7 @@ ToolboxDimens.ScreenPadding / SectionGap / SectionGapCompact / HomeSectionGap / 
 | 读数图形 | `rememberTrajectoryValue { … }` 按显示帧求平滑轨迹 | 水平仪气泡、指南针表盘、测光表游标 |
 | 读数过渡 | `readingSettle()` 130 ms 缓出；`readingFollow()` 90 ms 匀速，都不回弹 | 频谱柱、电平条；不经过平滑、偶尔跳一下的值 |
 | 环境 | `rememberLoopProgress(periodMillis)` + `pingPong(progress, phase)` | 首页色块上的循环小图形、实时红点 |
-| 页面 | 卡片 → 页面的容器变换（`Modifier.sharedCard(路由, 形状)`）；找不到卡片时整屏横滑 | 打开、关闭工具页、分类页、数据源页；返回手势拖动时页面跟手 |
+| 页面 | 卡片 → 页面的容器变换（`Modifier.sharedCard(路由, 形状)`）；找不到卡片时整屏横滑；晚到的内容（相机画面）150 ms 淡入 | 打开、关闭工具页、分类页、数据源页；返回只走系统返回手势，页面不跟手 |
 
 **控件用弹簧，不用固定时长的补间。** 弹簧被打断时带着当前速度转向新目标：连点、按下马上松开、拖到一半松手都不会顿一下再从零速度起步。
 参数在 `ToolboxSprings`：按下是硬弹簧、不回弹（手指一碰就缩下去）；松开、选中块滑动、说明卡升起带一点回弹；颜色不回弹，用 150 ms 的短补间。
@@ -150,8 +150,13 @@ val bubble = rememberTrajectoryValue { state.value.bubble }   // 在 Canvas / gr
   `ReadingCard`、`DataSourceRow` 有现成的 `sharedKey` 参数。页面这一边由导航图统一处理，页面自己不用写。同一屏上不要有两张同键的卡片；
   不同页上可以有（例如首页的测光表实时卡片和分类页里的测光表磁贴）：每次转场只有展开或收起的那一页的键参与配对。
 - **找不到卡片**（应用刚打开的第一页、配置变化后重建）：整屏横向滑动，下面那页错开四分之一并稍微压暗。临界阻尼弹簧，约 300 ms 走完。
-- **返回手势**（预测性返回，Android 14 起）：拖动时页面沿着收回卡片的路径跟着手指缩，开头缩得慢（拖过屏宽三分之一约缩到九成），
-  越往后越快；松手才真正返回，沿同一条曲线飞回卡片（剩下的部分按时间走完，最长 400 ms）；取消就弹回整屏。整屏横滑的页面跟着手指往外滑。
+- **返回**：只用系统的返回手势和返回键，不做预测性返回（清单里 `android:enableOnBackInvokedCallback="false"`）。
+  手势进行中只有系统自己的返回箭头，页面不跟手；松手后才返回，页面照常收回卡片或横滑出去，和点左上角返回一样。
+  页面里的 `BackHandler`（说明卡、首页回到第一个标签、测光表压暗、频闪仪、调色板）照常先拦截。
+- **展开完之前不做重活**：转场期间页面只画「做完的样子」，相机、麦克风、实时读数、曲线都等转场停稳再开始（`rememberPageSettled()`，规则见 `docs/architecture.md`）。
+  这段时间显示和完成后同样大小的占位：读数是「—」或上次的读数，曲线是空坐标格，取景框是 `CameraViewfinderPlaceholder`（取景框底色、正中一个淡淡的相机图形，
+  不转圈、不写字）。真内容到了直接换上；相机画面第一帧出来后占位 150 ms 淡出（`PageMotion.contentFade`）。
+  关闭时反过来：相机画面先被占位盖回去（150 ms），收起途中不分析、不重组，等页面离开组合再释放相机。
 - 刷新率：`MainActivity` 在屏幕低于 120 Hz 时申请当前分辨率下不超过 120 Hz 的最高档（`PREFERRED_DISPLAY_HZ`），转场和按下反馈按屏幕帧率画；
   读数刷新仍是 60 / 10 Hz（`MAX_REFRESH_HZ` / `LIST_REFRESH_HZ`）。
 
@@ -163,7 +168,8 @@ val bubble = rememberTrajectoryValue { state.value.bubble }   // 在 Canvas / gr
 - `ToolboxTheme.motion` 的每个规格在 reduced 时都返回 `snap()` 或 `EnterTransition.None` / `ExitTransition.None`，所以 **只要用这些规格，就自动正确**。
 - `rememberLoopProgress` 在 reduced 时返回 `null`，调用方画静止的样子（原型里不加 transform 的初始状态）。七个分类小图形和 `LiveDot` 已经这样处理。
 - 按下缩放在 reduced 时不做过渡：按住时直接显示缩小后的样子。
-- 页面转场在 reduced 时没有动画（直接换页），卡片的 `sharedCard` 也不生效；说明卡照样能往下拖着关，只是松手后直接到位。
+- 页面转场在 reduced 时没有动画（直接换页），卡片的 `sharedCard` 也不生效，页面一出来就算展开完（相机、读数立即开始），相机画面直接出现不淡入；
+  说明卡照样能往下拖着关，只是松手后直接到位。
 
 不要直接写 `tween(…)`、`spring()`、`rememberInfiniteTransition()`、不带规格的 `AnimatedVisibility` / `animateContentSize()`；需要别的时长时在 `ToolboxMotion` 里加一个，或者自己判断 `ToolboxTheme.motion.reduced`。
 
