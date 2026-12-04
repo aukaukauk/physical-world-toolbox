@@ -25,7 +25,6 @@ data class BatteryDetailUiState(
     val present: Boolean = true,
     val reading: BatteryReading? = null,
     val tools: List<ToolChip> = emptyList(),
-    val laterHint: LaterAction? = null,
 ) {
     /** 收到了读数，但本机不上报电流：读数区换成原因，不画曲线。其余各项照常。 */
     val currentUnsupported: Boolean get() = reading != null && reading.currentMilliAmps == null

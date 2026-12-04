@@ -35,6 +35,7 @@ import dev.toolbox.core.record.RecorderError
 import dev.toolbox.core.record.RecorderState
 import dev.toolbox.core.record.StopCause
 import dev.toolbox.ui.theme.ToolboxTheme
+import dev.toolbox.ui.theme.headingLineBreak
 import kotlinx.coroutines.delay
 
 /**
@@ -117,6 +118,8 @@ fun RecordButton(
  * - 录制中：白底，闪烁红点 +「录制中 · 1,234 行 · 56.3 KB」，下面一行写明只在这一页开着时录制。
  * - 已保存：深色底，「已保存到记录 · 2:13 · 6,650 行」，自动停止时再写一句原因；右边「查看」和关闭。
  * - 出错：警示红底，写明原因；有记录时也能「查看」已经写下的部分。
+ *
+ * 条里的文字在窄屏大字下会折成两三行：按均衡折行（[headingLineBreak]），不让最后一个字单独占一行。
  */
 @Composable
 fun RecordingStatus(
@@ -215,11 +218,11 @@ private fun LiveStrip(state: RecorderState.Recording, modifier: Modifier) {
             LiveDot()
             Text(
                 text = stringResource(R.string.recording_live, RecordFormat.rows(state.rows), RecordFormat.bytes(state.bytes)),
-                style = typography.sectionLabel,
+                style = typography.sectionLabel.headingLineBreak(),
                 color = colors.ink,
             )
         }
-        Text(stringResource(R.string.recording_live_hint), style = typography.label, color = colors.inkSecondary)
+        Text(stringResource(R.string.recording_live_hint), style = typography.label.headingLineBreak(), color = colors.inkSecondary)
     }
 }
 
@@ -255,8 +258,8 @@ private fun NoticeStrip(
                 .semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite },
             verticalArrangement = Arrangement.spacedBy(2.dp),
         ) {
-            Text(title, style = typography.sectionLabel, color = content)
-            if (detail != null) Text(detail, style = typography.label, color = secondaryContent)
+            Text(title, style = typography.sectionLabel.headingLineBreak(), color = content)
+            if (detail != null) Text(detail, style = typography.label.headingLineBreak(), color = secondaryContent)
         }
         if (recordId != null) {
             SmallPillButton(stringResource(R.string.recording_view), onClick = { onOpenRecord(recordId) })

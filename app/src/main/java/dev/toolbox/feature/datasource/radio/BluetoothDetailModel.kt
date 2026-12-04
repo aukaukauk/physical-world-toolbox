@@ -4,7 +4,6 @@ import dev.toolbox.core.source.bluetooth.BleDevice
 import dev.toolbox.core.source.bluetooth.BleScanSnapshot
 import dev.toolbox.core.source.bluetooth.BleScanState
 import dev.toolbox.core.source.bluetooth.macTail
-import dev.toolbox.feature.datasource.LaterAction
 import dev.toolbox.feature.datasource.SourceFormat
 import dev.toolbox.feature.datasource.ToolChip
 import kotlin.math.roundToInt
@@ -47,7 +46,6 @@ data class BluetoothDetailUiState(
     val strongestDbm: Int? = null,
     val rows: List<BtRow> = emptyList(),
     val tool: ToolChip? = null,
-    val laterHint: LaterAction? = null,
 )
 
 /** 一台设备 → 一行。 */

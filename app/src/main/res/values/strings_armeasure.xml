@@ -75,11 +75,11 @@
     <string name="armeasure_add">添加点</string>
     <string name="armeasure_undo">撤销</string>
 
-    <string name="armeasure_note_caution">误差一般是百分之几：量 1 m 差几厘米。距离越远、表面反光或没有纹理、光线越暗，误差越大。量之前先拿着手机从几个角度慢慢看一圈。不要拿它当卷尺做精确施工。</string>
+    <string name="armeasure_note_caution">误差一般是百分之几：量 1\u00A0m 差几厘米。距离越远、表面反光或没有纹理、光线越暗，误差越大。量之前先拿着手机从几个角度慢慢看一圈。不要拿它当卷尺做精确施工。</string>
     <string name="armeasure_note_usage">高度是两点在重力方向上的高差，两个点都要落在识别出的平面上（比如地面和桌面）。面积按顺序点出多边形的各个角，点不在同一平面时按最贴合的平面算。</string>
 
     <string name="armeasure_info_what">用相机量两点之间的距离、竖直高差，和多边形的面积。</string>
-    <string name="armeasure_info_range">约 0.2–5 m。太近对不上焦，太远平面识别不准。</string>
+    <string name="armeasure_info_range">约 0.2–5\u00A0m。太近对不上焦，太远平面识别不准。</string>
     <string name="armeasure_info_error">一般是百分之几，越远越大；反光、没有纹理的表面和暗光下更差。</string>
     <string name="armeasure_info_failure">光线暗、表面没有纹理（白墙、玻璃、镜面）、手机移动太快，或者刚打开还没识别出平面时。</string>
 </resources>

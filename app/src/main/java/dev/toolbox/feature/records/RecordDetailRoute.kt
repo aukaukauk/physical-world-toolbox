@@ -55,6 +55,7 @@ import dev.toolbox.core.catalog.DataSourceId
 import dev.toolbox.core.catalog.SourceKey
 import dev.toolbox.core.catalog.ToolId
 import dev.toolbox.core.nav.AppNavigator
+import dev.toolbox.core.record.RecordAttachmentKinds
 import dev.toolbox.core.record.RecordColumn
 import dev.toolbox.core.record.RecordFormat
 import dev.toolbox.core.record.RecordStatus
@@ -102,7 +103,15 @@ fun RecordDetailRoute(recordId: String, nav: AppNavigator) {
     val saveLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument(CSV_MIME)) { uri ->
         if (uri != null) vm.saveTo(context.contentResolver, uri)
     }
+    // 附件的 MIME 类型跟着附件走（RINEX 是 application/octet-stream）；合同在注册时就要定，所以用通用的，
+    // 文档选择器按建议文件名的后缀存
+    val saveAttachmentLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.CreateDocument(ATTACHMENT_MIME),
+    ) { uri ->
+        if (uri != null) vm.saveAttachmentTo(context.contentResolver, uri)
+    }
     val chooserTitle = stringResource(R.string.records_share)
+    val attachmentChooserTitle = stringResource(R.string.records_attachment_share)
     RecordDetailScreen(
         meta = meta,
         preview = preview,
@@ -130,14 +139,37 @@ fun RecordDetailRoute(recordId: String, nav: AppNavigator) {
         onOpenTool = nav::openTool,
         onOpenSource = nav::openDataSource,
         sourceAvailable = vm::sourceAvailable,
+        onShareAttachment = {
+            val intent = vm.shareAttachmentIntent(context)
+            try {
+                if (intent == null) {
+                    vm.onShareFailed()
+                } else {
+                    context.startActivity(Intent.createChooser(intent, attachmentChooserTitle))
+                }
+            } catch (_: ActivityNotFoundException) {
+                vm.onShareFailed()
+            }
+        },
+        onSaveAttachment = {
+            vm.suggestedAttachmentName()?.let { name ->
+                try {
+                    saveAttachmentLauncher.launch(name)
+                } catch (_: ActivityNotFoundException) {
+                    vm.onShareFailed()
+                }
+            }
+        },
     )
 }
 
 private const val CSV_MIME = "text/csv"
+private const val ATTACHMENT_MIME = "application/octet-stream"
 
 /**
  * 记录详情页（无状态）。从上到下：标题卡（分类色方块、标题、工具和开始时间、状态；改名、打开工具）、
- * 键值格（时长、行数、大小、结束原因）、整段曲线（多列时可以切换）、各列的名称和单位、CSV 格式说明、删除。
+ * 键值格（时长、行数、大小、结束原因）、附件卡（有附件时，例如 RINEX 观测文件：是什么、多大，分享、保存到…）、
+ * 整段曲线（多列时可以切换）、各列的名称和单位、CSV 格式说明、删除。
  * 底部是「分享 CSV」「保存到…」。正在录制的记录不能导出、删除，写明原因。
  */
 @Composable
@@ -154,6 +186,8 @@ fun RecordDetailScreen(
     initiallyConfirmingDelete: Boolean = false,
     onOpenSource: (SourceKey) -> Unit = {},
     sourceAvailable: (SourceKey) -> Boolean = { false },
+    onShareAttachment: () -> Unit = {},
+    onSaveAttachment: () -> Unit = {},
 ) {
     val present = meta as? DetailMeta.Present
     val detail = remember(present?.meta, sourceAvailable) {
@@ -186,7 +220,10 @@ fun RecordDetailScreen(
         },
     ) {
         when {
-            detail != null -> DetailContent(detail, preview, onRename, onDelete, onOpenTool, onOpenSource, initiallyConfirmingDelete)
+            detail != null -> DetailContent(
+                detail, preview, onRename, onDelete, onOpenTool, onOpenSource, initiallyConfirmingDelete,
+                onShareAttachment, onSaveAttachment,
+            )
             meta == DetailMeta.Missing -> EmptyState(
                 title = stringResource(R.string.records_missing_title),
                 message = stringResource(R.string.records_missing_message),
@@ -211,12 +248,15 @@ private fun DetailContent(
     onOpenTool: (ToolId) -> Unit,
     onOpenSource: (SourceKey) -> Unit,
     initiallyConfirmingDelete: Boolean,
+    onShareAttachment: () -> Unit,
+    onSaveAttachment: () -> Unit,
 ) {
     HeaderCard(detail, onRename, onOpenTool, onOpenSource)
     if (detail.status == RecordStatus.RECORDING) {
         NoteBar(stringResource(R.string.records_recording_note), tone = NoteTone.Caution)
     }
     InfoGrid(detail, (preview as? PreviewState.Ready)?.preview)
+    detail.attachment?.let { AttachmentCard(it, detail, onShareAttachment, onSaveAttachment) }
     PreviewCard(detail, preview)
     ColumnsCard(detail.columns)
     NoteBar(stringResource(R.string.records_csv_note), label = stringResource(R.string.records_csv_label))
@@ -262,7 +302,7 @@ private fun HeaderCard(
                     style = typography.label,
                     color = colors.inkSecondary,
                 )
-                OriginAndStatus(detail.origin, detail.status)
+                OriginAndStatus(detail.origin, detail.status, attachmentKind = detail.attachment?.kind)
             }
         }
         if (editing) {
@@ -379,10 +419,71 @@ private fun endReasonText(reason: EndReason): String = stringResource(
         EndReason.ROW_LIMIT -> R.string.records_end_row_limit
         EndReason.SIZE_LIMIT -> R.string.records_end_size_limit
         EndReason.BUFFER_LIMIT -> R.string.records_end_buffer_limit
+        EndReason.ATTACHMENT_LIMIT -> R.string.records_end_attachment_limit
         EndReason.INTERRUPTED -> R.string.records_end_interrupted
         EndReason.WRITE_ERROR -> R.string.records_end_write_error
     },
 )
+
+/**
+ * 附件卡：附件是什么（「RINEX 3.05 观测文件」）、后缀和大小、和 CSV 的关系，下面「分享」「保存到…」两个小按钮。
+ * 录制中不能导出（同底部按钮）。
+ */
+@Composable
+private fun AttachmentCard(
+    attachment: AttachmentInfo,
+    detail: RecordDetail,
+    onShare: () -> Unit,
+    onSave: () -> Unit,
+) {
+    val colors = ToolboxTheme.colors
+    ControlCard(title = stringResource(R.string.records_attachment_heading)) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .semantics(mergeDescendants = true) { },
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Text(attachment.name, style = ToolboxTheme.typography.bodyStrong, color = colors.ink, modifier = Modifier.weight(1f))
+            Text(
+                stringResource(R.string.records_attachment_meta, attachment.extension, attachment.sizeText),
+                style = ToolboxTheme.typography.label,
+                color = colors.inkSecondary,
+            )
+        }
+        Text(
+            attachmentDescription(attachment, detail),
+            style = ToolboxTheme.typography.note,
+            color = colors.inkSecondary,
+        )
+        PillRow {
+            SmallPillButton(
+                stringResource(R.string.records_attachment_share),
+                onShare,
+                enabled = detail.canExport,
+                containerColor = colors.track,
+            )
+            SmallPillButton(
+                stringResource(R.string.records_save_to),
+                onSave,
+                enabled = detail.canExport,
+                containerColor = colors.track,
+            )
+        }
+    }
+}
+
+/** 附件的说明：RINEX 观测文件有专门的一句；别的附件只写和 CSV 一起录下。后面接 CSV 自己的大小。 */
+@Composable
+private fun attachmentDescription(attachment: AttachmentInfo, detail: RecordDetail): String {
+    val body = if (attachment.kind == RecordAttachmentKinds.RINEX_OBS) {
+        stringResource(R.string.records_attachment_rinex_note)
+    } else {
+        stringResource(R.string.records_attachment_generic_note)
+    }
+    val csv = detail.csvSizeText ?: return body
+    return stringResource(R.string.records_attachment_with_csv, body, csv)
+}
 
 /** 列名加单位：「A 计权声级 LAF (dB(A))」那样写在 CSV 表头里，这里写成「名称 · 单位」。 */
 @Composable
@@ -575,6 +676,7 @@ private fun previewMeta(
     tool: ToolId? = ToolId.SOUND_LEVEL,
     sourceKey: String? = null,
     title: String = "声级计 12月3日 14:20",
+    attachment: dev.toolbox.core.record.RecordAttachment? = null,
 ) = DetailMeta.Present(
     dev.toolbox.core.record.RecordMeta(
         id = "p",
@@ -592,6 +694,7 @@ private fun previewMeta(
             RecordStatus.INTERRUPTED -> dev.toolbox.core.record.RecordStopReason.INTERRUPTED
             else -> null
         },
+        attachment = attachment,
     ),
 )
 
@@ -637,6 +740,21 @@ private fun RecordDetailVendorSourcePreview() = DetailPreview(
         tool = null,
         sourceKey = SourceKey.Sensor(65_601, "qti.sensor.amd_lite", "Qualcomm", wakeUp = false).encode(),
         title = "qti.sensor.amd_lite 12月3日 14:20",
+    ),
+    previewChart(),
+)
+
+@Preview(name = "记录详情 · 带 RINEX 附件", widthDp = 390, heightDp = 1500)
+@Composable
+private fun RecordDetailAttachmentPreview() = DetailPreview(
+    previewMeta(
+        RecordStatus.COMPLETE,
+        tool = null,
+        sourceKey = SourceKey.Builtin(DataSourceId.GNSS_MEASUREMENTS).encode(),
+        title = "GNSS 原始观测量 12月3日 14:20",
+        attachment = dev.toolbox.core.record.RecordAttachment(
+            RecordAttachmentKinds.RINEX_OBS, "obs", "RINEX 3.05 观测文件", "application/octet-stream", 364_544,
+        ),
     ),
     previewChart(),
 )

@@ -18,6 +18,23 @@ import kotlin.math.roundToInt
  * @property pseudorangeRateMps 伪距率（m/s），正数表示卫星在远离。
  * @property adrState 累积载波相位（ADR）的状态位（`GnssMeasurement.ADR_STATE_*`）。
  * @property agcDb 这条观测量带的 AGC（Android 13 以前每条观测量各带一个）；没有为 null。
+ *
+ * 下面这些是算伪距、载波相位要用的原始量（`GnssMeasurement` 的同名字段，原样拷贝），都有默认值：
+ * 只关心条数、C/N0 的调用方（首页、天空图）不用管它们。伪距由数据源按 [pseudorangeOf] 算好放进
+ * [pseudorangeMeters]；算不出来时为 null，原因在 [rangeIssue]。
+ *
+ * @property state 跟踪状态位（`GnssMeasurement.STATE_*`，见 [RawState]）。
+ * @property receivedSvTimeNanos 收到的卫星时间：GLONASS 是日内纳秒，其余是周内纳秒；有效范围看 [state]。
+ * @property receivedSvTimeUncertaintyNanos 上一项的不确定度（1σ）。
+ * @property timeOffsetNanos 这条观测量的测量时刻相对 `GnssClock.timeNanos` 的偏移（测量时刻 = timeNanos + offset）。
+ * @property pseudorangeRateUncertaintyMps 伪距率的不确定度（1σ）。
+ * @property adrMeters 累积载波相位（ADR，米），只有 [adrState] 带 `ADR_STATE_VALID` 时有意义。
+ * @property adrUncertaintyMeters ADR 的不确定度。
+ * @property codeType 观测码的属性字母（Android 10 起，RINEX 的写法，例如 GPS L1 是「C」、L5 是「Q」）；系统不给为 null。
+ * @property multipathIndicator 多路径指示（0 不知道、1 检测到、2 没有）。
+ * @property pseudorangeMeters 伪距（米）。包含接收机钟差，和载波相位同一个钟。
+ * @property rangeIssue 没有伪距的原因；有伪距时为 null。
+ * @property galileoAmbiguous Galileo 只锁到 E1C 二次码（没有周内秒）时为 true：伪距是按 100 ms 的模糊度推出来的。
  */
 data class GnssObservation(
     val constellationType: Int,
@@ -27,6 +44,18 @@ data class GnssObservation(
     val pseudorangeRateMps: Double,
     val adrState: Int,
     val agcDb: Double? = null,
+    val state: Int = 0,
+    val receivedSvTimeNanos: Long = 0L,
+    val receivedSvTimeUncertaintyNanos: Long = 0L,
+    val timeOffsetNanos: Double = 0.0,
+    val pseudorangeRateUncertaintyMps: Double = Double.NaN,
+    val adrMeters: Double = Double.NaN,
+    val adrUncertaintyMeters: Double = Double.NaN,
+    val codeType: String? = null,
+    val multipathIndicator: Int = 0,
+    val pseudorangeMeters: Double? = null,
+    val rangeIssue: RangeIssue? = null,
+    val galileoAmbiguous: Boolean = false,
 )
 
 /** Android 13 起整个历元一组的 AGC（`GnssAutomaticGainControl`）：哪个星座、哪个频点、多少 dB。 */

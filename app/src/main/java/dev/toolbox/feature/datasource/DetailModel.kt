@@ -346,14 +346,10 @@ fun channelCount(size: Int): Int = size.coerceIn(1, SensorLayouts.MAX_CHANNELS)
 
 // ── 页面状态 ──
 
-/** 底部按钮刚被点过、正显示「后续版本提供」的是哪一个。 */
-enum class LaterAction { RECORD, EXPORT }
-
-/** 页面上用户能改的东西：选中的通道、格子展没展开、按钮提示。 */
+/** 页面上用户能改的东西：选中的通道、格子展没展开。 */
 data class DetailFlags(
     val selectedChannel: Int = 0,
     val cellsExpanded: Boolean = false,
-    val laterHint: LaterAction? = null,
 )
 
 /**

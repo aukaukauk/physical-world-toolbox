@@ -66,6 +66,7 @@
     <string name="records_end_interrupted">没有正常结束（app 被关闭或崩溃）。已经写下的完整行都在，可以查看和导出</string>
     <string name="records_end_write_error">写入出错停下。已经写下的完整行都在，可以查看和导出</string>
     <string name="records_end_recording">正在录制</string>
+    <string name="records_end_attachment_limit">附件达到 200 MB 的上限，自动停止；已经写下的完整历元都在附件里</string>
     <string name="records_recording_note">这条记录正在录制。录制结束后才能看曲线、导出和删除。</string>
 
     <string name="records_columns_title">各列</string>
@@ -86,16 +87,29 @@
     <string name="records_csv_label">CSV</string>
     <string name="records_csv_note">UTF-8（带 BOM，Excel 直接打开不乱码），CRLF 换行。第一列是从开始录制算起的秒数，其余每列一个读数，空格子表示那一刻没有读数。</string>
 
+    <!-- 附件卡（例如 GNSS 页的 RINEX 观测文件）。不叫 _title，理由同下面的删除确认 -->
+    <string name="records_attachment_heading">附件</string>
+    <!-- 「.obs · 356 KB」 -->
+    <string name="records_attachment_meta">.%1$s · %2$s</string>
+    <string name="records_attachment_rinex_note">和 CSV 同时录下的 RINEX 3.05 混合观测文件：每个历元的伪距、载波相位、多普勒和信号强度，RTKLIB 等后处理软件可以直接打开。文件里不写坐标，但能解算出录制地点，分享前请留意。</string>
+    <string name="records_attachment_generic_note">和 CSV 同时录下的附件。</string>
+    <!-- 「…分享前请留意。CSV 本身 12 KB。」 -->
+    <string name="records_attachment_with_csv">%1$s CSV 本身 %2$s。</string>
+    <string name="records_attachment_share">分享附件</string>
+    <!-- 列表、详情标题卡上的附件小标签 -->
+    <string name="records_tag_rinex">RINEX</string>
+    <string name="records_tag_attachment">附件</string>
+
     <string name="records_share">分享 CSV</string>
     <string name="records_save_to">保存到…</string>
     <string name="records_saved_to_file">已保存</string>
     <string name="records_save_failed">保存失败，换个位置再试</string>
-    <string name="records_share_failed">没有可以接收 CSV 的应用</string>
+    <string name="records_share_failed">没有可以接收这个文件的应用</string>
     <string name="records_open_tool">打开%1$s</string>
     <string name="records_delete">删除这条记录</string>
     <!-- 不叫 _title：以 _title 结尾的字符串都会进搜索的读音检查（CatalogSearchTest），这句不需要被搜到 -->
     <string name="records_delete_confirm_question">删除这条记录？</string>
-    <string name="records_delete_confirm_body">CSV 文件会一起删除，不能恢复。</string>
+    <string name="records_delete_confirm_body">CSV 文件（和附件）会一起删除，不能恢复。</string>
     <string name="records_delete_confirm">删除</string>
     <string name="records_delete_cancel">取消</string>
     <string name="records_delete_failed">删除失败</string>

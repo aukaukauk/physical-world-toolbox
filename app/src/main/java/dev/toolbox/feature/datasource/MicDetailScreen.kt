@@ -5,8 +5,10 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.tooling.preview.Preview
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.toolbox.R
 import dev.toolbox.core.appViewModel
 import dev.toolbox.core.catalog.Category
@@ -19,6 +21,8 @@ import dev.toolbox.core.permission.PermissionPrompt
 import dev.toolbox.core.permission.PermissionStatus
 import dev.toolbox.core.permission.PermissionUiState
 import dev.toolbox.core.permission.rememberPermissionGate
+import dev.toolbox.core.record.RecorderState
+import dev.toolbox.core.record.StopRecordingWhenHidden
 import dev.toolbox.core.source.HistorySnapshot
 import dev.toolbox.core.source.RollingHistory
 import dev.toolbox.core.source.audio.MicFailure
@@ -50,11 +54,19 @@ private val LEVEL_STYLE = NumberStyle(1)
 /** 麦克风数据源页入口。 */
 @Composable
 internal fun MicDetailRoute(nav: AppNavigator) {
-    val vm = appViewModel(key = "microphone") { MicDetailViewModel(it.sources.microphone, it.catalog, it.hardware) }
+    val vm = appViewModel(key = "microphone") {
+        MicDetailViewModel(it.sources.microphone, it.catalog, it.hardware, records = { it.records }, appScope = it.appScope)
+    }
     // 页面展开完才收集，麦克风也就那时才打开（setActive 只是开关，要有人收集才真的订阅）
     val state by vm.state.collectAsStateWhenSettled()
     val gate = rememberPermissionGate(AppPermission.MICROPHONE)
     LaunchedEffect(gate.state.isReady) { vm.setActive(gate.state.isReady) }
+    val recording by vm.recorder.state.collectAsStateWithLifecycle()
+    // 离开页面、切到后台：停止并保存
+    StopRecordingWhenHidden(vm.recorder)
+    val export = rememberSourceExport(vm.exporter)
+    val context = LocalContext.current
+    val title = stringResource(DataSourceId.MICROPHONE.title)
     MicDetailScreen(
         state = state,
         history = vm.history.whenSettled(),
@@ -63,8 +75,15 @@ internal fun MicDetailRoute(nav: AppNavigator) {
         onBack = nav::back,
         onTool = nav::openTool,
         onRetry = vm::retry,
-        onRecord = { vm.onLater(LaterAction.RECORD) },
-        onExport = { vm.onLater(LaterAction.EXPORT) },
+        recording = recording,
+        export = export,
+        actions = SourceBarActions(
+            onRecord = { vm.toggleRecording(title) },
+            onOpenRecord = nav::openRecord,
+            onDismissRecording = vm::dismissRecording,
+            onExport = { vm.export(context, title) },
+            onDismissExport = vm::dismissExport,
+        ),
     )
 }
 
@@ -83,8 +102,9 @@ fun MicDetailScreen(
     onBack: () -> Unit,
     onTool: (ToolId) -> Unit,
     onRetry: () -> Unit,
-    onRecord: () -> Unit,
-    onExport: () -> Unit,
+    recording: RecorderState = RecorderState.Idle,
+    export: SourceExportState = SourceExportState.Idle,
+    actions: SourceBarActions = SourceBarActions.Noop,
 ) {
     val title = stringResource(DataSourceId.MICROPHONE.title)
     val readable = state.present && permission.isReady && state.failure == null
@@ -92,8 +112,12 @@ fun MicDetailScreen(
         title = title,
         onBack = onBack,
         backContentDescription = stringResource(R.string.action_back),
-        bottomBar = if (readable) {
-            { LaterActionBar(state.laterHint, onRecord, onExport) }
+        bottomBar = if (showSourceBar(readable, recording)) {
+            {
+                // 麦克风打开、有了第一帧才能开始（音源这时才确定）
+                val live = readable && state.live != null
+                SourceActionBar(recording, export, canRecord = live, canExport = live, actions = actions)
+            }
         } else {
             null
         },
@@ -176,7 +200,13 @@ private fun LevelChart(state: MicDetailUiState, title: String, history: Flow<His
 private val previewTools = toolChips(ToolCatalog.usingSource(DataSourceId.MICROPHONE)) { true }
 
 @Composable
-private fun MicPreview(state: MicDetailUiState, status: PermissionStatus = PermissionStatus.Granted, history: Flow<HistorySnapshot>? = null) {
+private fun MicPreview(
+    state: MicDetailUiState,
+    status: PermissionStatus = PermissionStatus.Granted,
+    history: Flow<HistorySnapshot>? = null,
+    recording: RecorderState = RecorderState.Idle,
+    export: SourceExportState = SourceExportState.Idle,
+) {
     ToolboxTheme(reducedMotion = true) {
         MicDetailScreen(
             state = state,
@@ -186,8 +216,8 @@ private fun MicPreview(state: MicDetailUiState, status: PermissionStatus = Permi
             onBack = {},
             onTool = {},
             onRetry = {},
-            onRecord = {},
-            onExport = {},
+            recording = recording,
+            export = export,
         )
     }
 }
@@ -218,8 +248,8 @@ private fun MicSilentPreview() = MicPreview(
         sourceName = "语音识别",
         sampleRateHz = 48_000,
         tools = previewTools,
-        laterHint = LaterAction.RECORD,
     ),
+    export = SourceExportState.Done(500),
 )
 
 @Preview(name = "数据源 · 麦克风（未授权）", widthDp = 390, heightDp = 900)

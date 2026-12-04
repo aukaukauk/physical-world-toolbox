@@ -5,15 +5,21 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.tooling.preview.Preview
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.toolbox.R
 import dev.toolbox.core.appViewModel
 import dev.toolbox.core.catalog.DataSourceId
 import dev.toolbox.core.catalog.ToolCatalog
 import dev.toolbox.core.catalog.ToolId
 import dev.toolbox.core.nav.AppNavigator
+import dev.toolbox.core.record.RecordStopReason
+import dev.toolbox.core.record.RecorderState
+import dev.toolbox.core.record.StopCause
+import dev.toolbox.core.record.StopRecordingWhenHidden
 import dev.toolbox.core.source.HistorySnapshot
 import dev.toolbox.core.source.RollingHistory
 import dev.toolbox.core.source.battery.BatteryHealth
@@ -43,18 +49,33 @@ import kotlin.math.sin
 /** 电池数据源页入口。从设备本体分类页「背后的数据源」进入，不在首页列表里。 */
 @Composable
 internal fun BatteryDetailRoute(nav: AppNavigator) {
-    val vm = appViewModel(key = "battery") { BatteryDetailViewModel(it.sources.battery, it.catalog, it.hardware) }
+    val vm = appViewModel(key = "battery") {
+        BatteryDetailViewModel(it.sources.battery, it.catalog, it.hardware, records = { it.records }, appScope = it.appScope)
+    }
     // 页面展开完才收集，电池广播和电流轮询也就那时才开始
     val state by vm.state.collectAsStateWhenSettled()
     val span by vm.span.collectAsStateWhenSettled()
+    val recording by vm.recorder.state.collectAsStateWithLifecycle()
+    // 离开页面、打开别的页面、切到后台：停止并保存
+    StopRecordingWhenHidden(vm.recorder)
+    val export = rememberSourceExport(vm.exporter)
+    val context = LocalContext.current
+    val title = stringResource(DataSourceId.BATTERY.title)
     BatteryDetailScreen(
         state = state,
         history = vm.history.whenSettled(),
         span = span,
         onBack = nav::back,
         onTool = nav::openTool,
-        onRecord = { vm.onLater(LaterAction.RECORD) },
-        onExport = { vm.onLater(LaterAction.EXPORT) },
+        recording = recording,
+        export = export,
+        actions = SourceBarActions(
+            onRecord = { vm.toggleRecording(title) },
+            onOpenRecord = nav::openRecord,
+            onDismissRecording = vm::dismissRecording,
+            onExport = { vm.export(context, title) },
+            onDismissExport = vm::dismissExport,
+        ),
     )
 }
 
@@ -74,16 +95,21 @@ fun BatteryDetailScreen(
     span: ChartSpan?,
     onBack: () -> Unit,
     onTool: (ToolId) -> Unit,
-    onRecord: () -> Unit,
-    onExport: () -> Unit,
+    recording: RecorderState = RecorderState.Idle,
+    export: SourceExportState = SourceExportState.Idle,
+    actions: SourceBarActions = SourceBarActions.Noop,
 ) {
     val title = stringResource(DataSourceId.BATTERY.title)
     ToolScaffold(
         title = title,
         onBack = onBack,
         backContentDescription = stringResource(R.string.action_back),
-        bottomBar = if (state.present) {
-            { LaterActionBar(state.laterHint, onRecord, onExport) }
+        bottomBar = if (showSourceBar(state.present, recording)) {
+            {
+                // 收到第一条读数（数据源开着）才能开始；本机不报电流时其余各列照录
+                val live = state.present && state.reading != null
+                SourceActionBar(recording, export, canRecord = live, canExport = live, actions = actions)
+            }
         } else {
             null
         },
@@ -177,7 +203,12 @@ private fun currentHistory(): Flow<HistorySnapshot> {
 }
 
 @Composable
-private fun BatteryPreview(state: BatteryDetailUiState, span: ChartSpan? = null, history: Flow<HistorySnapshot>? = null) {
+private fun BatteryPreview(
+    state: BatteryDetailUiState,
+    span: ChartSpan? = null,
+    history: Flow<HistorySnapshot>? = null,
+    recording: RecorderState = RecorderState.Idle,
+) {
     ToolboxTheme(reducedMotion = true) {
         BatteryDetailScreen(
             state = state,
@@ -185,8 +216,7 @@ private fun BatteryPreview(state: BatteryDetailUiState, span: ChartSpan? = null,
             span = span,
             onBack = {},
             onTool = {},
-            onRecord = {},
-            onExport = {},
+            recording = recording,
         )
     }
 }
@@ -209,8 +239,8 @@ private fun BatteryChargingPreview() = BatteryPreview(
             0L,
         ),
         tools = previewTools,
-        laterHint = LaterAction.EXPORT,
     ),
+    recording = RecorderState.Saved("preview", 125, 6_100, 125_000, RecordStopReason.USER, StopCause.USER),
 )
 
 @Preview(name = "数据源 · 电池（不上报电流）", widthDp = 390, heightDp = 900)

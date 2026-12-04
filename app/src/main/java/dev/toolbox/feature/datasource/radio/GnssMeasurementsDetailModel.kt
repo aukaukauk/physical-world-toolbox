@@ -13,7 +13,6 @@ import dev.toolbox.core.source.gnss.rowKey
 import dev.toolbox.core.source.gnss.satelliteLabel
 import dev.toolbox.core.source.gnss.sortedByCn0
 import dev.toolbox.feature.datasource.DetailFormat
-import dev.toolbox.feature.datasource.LaterAction
 import dev.toolbox.feature.datasource.NumberStyle
 import dev.toolbox.feature.datasource.SourceFormat
 import dev.toolbox.feature.datasource.ToolChip
@@ -32,6 +31,7 @@ private val ONE_DECIMAL = NumberStyle(1)
  * @property band 「L1」「B1I」「E5a」。
  * @property cn0 「46.1」。
  * @property rate 「+501.2」「−312.4」。
+ * @property pseudorange 伪距，千米取整（「21,345」）；这条观测量算不出伪距（还没解出周内时、不确定度太大……）为 null。
  */
 data class GnssRow(
     val key: String,
@@ -40,6 +40,7 @@ data class GnssRow(
     val cn0: String,
     val rate: String,
     val adr: AdrState,
+    val pseudorange: String? = null,
 )
 
 /**
@@ -53,6 +54,7 @@ data class GnssRow(
  * @property rows 表格里的前 [GNSS_TABLE_ROWS] 条。
  * @property constellations 这一历元里出现的星座（[CONSTELLATION_ORDER] 的顺序），表格下面的图例用。
  * @property tool 底部按钮链到的工具（卫星天空图）。
+ * @property ranged 这一历元里算得出伪距的观测量条数。
  */
 data class GnssMeasurementsDetailUiState(
     val present: Boolean = true,
@@ -63,7 +65,7 @@ data class GnssMeasurementsDetailUiState(
     val rows: List<GnssRow> = emptyList(),
     val constellations: List<Int> = emptyList(),
     val tool: ToolChip? = null,
-    val laterHint: LaterAction? = null,
+    val ranged: Int = 0,
 )
 
 /** 一条观测量 → 一行。 */
@@ -74,7 +76,10 @@ fun gnssRow(o: GnssObservation): GnssRow = GnssRow(
     cn0 = DetailFormat.value(o.cn0DbHz.toFloat(), ONE_DECIMAL) ?: "",
     rate = DetailFormat.signed(o.pseudorangeRateMps.toFloat(), ONE_DECIMAL) ?: "",
     adr = adrStateOf(o.adrState),
+    pseudorange = o.pseudorangeMeters?.let { SourceFormat.number((it / METERS_PER_KM).toFloat(), 0) },
 )
+
+private const val METERS_PER_KM = 1_000.0
 
 /** AGC 一位小数，用正式负号（「−2.1」）。 */
 fun agcText(db: Double): String = SourceFormat.number(db.toFloat(), 1)
@@ -104,6 +109,7 @@ fun gnssMeasurementsDetailState(
     if (snapshot == null) {
         return base.copy(
             status = null, total = 0, dualFrequency = 0, agcDb = null, rows = emptyList(), constellations = emptyList(),
+            ranged = 0,
         )
     }
     val observations = snapshot.observations
@@ -115,5 +121,6 @@ fun gnssMeasurementsDetailState(
         agcDb = agcL1Db(snapshot.agc, observations),
         rows = sorted.take(GNSS_TABLE_ROWS).map(::gnssRow),
         constellations = constellationsIn(observations),
+        ranged = observations.count { it.pseudorangeMeters != null },
     )
 }

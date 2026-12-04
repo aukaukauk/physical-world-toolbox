@@ -317,7 +317,14 @@ private fun warning(state: HeightUiState): String? {
         aiming && live != null && !HeightMath.usableAngle(live) -> stringResource(R.string.height_warning_out_of_range)
         state.topAngle?.let(HeightMath::isSteep) == true || (aiming && live != null && HeightMath.isSteep(live)) ->
             stringResource(R.string.height_warning_steep)
-        state.topAngle != null && state.height == null -> stringResource(R.string.height_warning_no_result)
+        state.topAngle != null && state.height == null -> stringResource(
+            // 眼高法算不出来只会是瞄得太低（俯角大到结果是负的），不是「先瞄底部」的问题
+            if (state.method == HeightMethod.EYE_LEVEL && (state.topAngle ?: 0f) < 0f) {
+                R.string.height_warning_below_feet
+            } else {
+                R.string.height_warning_no_result
+            },
+        )
         state.unsteady -> {
             val spread = listOfNotNull(state.base, state.top).maxOf { it.spread }
             stringResource(R.string.height_warning_unsteady, HeightMath.formatAngle(spread))

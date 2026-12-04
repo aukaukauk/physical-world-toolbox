@@ -17,11 +17,17 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 
+/**
+ * @property attachmentBytes 附件的大小上限（和 CSV 分开算）。
+ * @property attachmentQueue 附件排队的代码块最多几个（一个 RINEX 历元一个，约每秒一个）。
+ */
 internal data class RecordingLimits(
     val rows: Long = 20_000_000,
     val bytes: Long = 200_000_000,
     val queueRows: Int = 1024,
     val flushMillis: Long = 1000,
+    val attachmentBytes: Long = 200_000_000,
+    val attachmentQueue: Int = 256,
 )
 
 /** 一个进程内每个目录共用一个实例。[forApp] 为各页面返回同一个存储。同步文件操作放在 IO 线程。 */
@@ -35,6 +41,7 @@ class RecordStore internal constructor(
         this(rootDir, clock, RecordingLimits())
 
     private val csvDir = File(rootDir, "csv")
+    private val attachDir = File(rootDir, ATTACH_DIR)
     private val byId = mutableMapOf<String, RecordMeta>()
     private val active = mutableMapOf<String, ActiveRecording>()
     private val listing = MutableStateFlow<List<RecordMeta>>(emptyList())
@@ -42,16 +49,28 @@ class RecordStore internal constructor(
 
     init {
         Files.createDirectories(csvDir.toPath())
+        Files.createDirectories(attachDir.toPath())
         recover()
     }
 
     private fun sidecar(id: String) = File(rootDir, "$id.properties")
     private fun csv(id: String) = File(csvDir, "$id.csv")
     private fun deletion(id: String) = File(rootDir, "$id.deleting")
+    private fun attachment(id: String, extension: String) = File(attachDir, "$id.$extension")
 
-    /** 每个已开始的会话独占一个 CSV。返回前已经写下表头和初始元数据。 */
+    /**
+     * 每个已开始的会话独占一个 CSV（有附件时再加一个附件文件）。返回前已经写下表头和初始元数据。
+     *
+     * @param attachment 可选的附件（[RecordAttachment.bytes] 忽略，从 0 开始）。
+     */
     @Synchronized
-    fun start(tool: ToolId?, sourceKey: String?, title: String, columns: List<RecordColumn>): ActiveRecording {
+    fun start(
+        tool: ToolId?,
+        sourceKey: String?,
+        title: String,
+        columns: List<RecordColumn>,
+        attachment: RecordAttachment? = null,
+    ): ActiveRecording {
         val copy = Collections.unmodifiableList(ArrayList(columns))
         require(copy.map { it.key }.distinct().size == copy.size) { "列标识不能重复" }
         val header = csvHeader(copy)
@@ -65,17 +84,21 @@ class RecordStore internal constructor(
         val id = "$stamp-$sequence-${java.util.UUID.randomUUID()}"
         if (sidecar(id).exists() || csv(id).exists()) throw IOException("录制文件名冲突")
 
-        val meta = RecordMeta(id, tool, sourceKey, title, now, null, copy, 0, header.size.toLong(), false)
-        // 先登记元数据。即使尚未来得及创建 CSV 进程就退出，恢复时也能重建空表。
+        val attached = attachment?.copy(bytes = 0)
+        val attachedFile = attached?.let { attachment(id, it.extension) }
+        val meta = RecordMeta(id, tool, sourceKey, title, now, null, copy, 0, header.size.toLong(), false, attachment = attached)
+        // 先登记元数据。即使尚未来得及创建 CSV、附件进程就退出，恢复时也能重建空表、空附件。
         saveMeta(sidecar(id), meta)
         try {
             csv(id).writeBytes(header)
+            attachedFile?.writeBytes(ByteArray(0))
         } catch (error: Exception) {
             Files.deleteIfExists(csv(id).toPath())
+            attachedFile?.let { Files.deleteIfExists(it.toPath()) }
             Files.deleteIfExists(sidecar(id).toPath())
             throw error
         }
-        val recording = ActiveRecording(this, csv(id), meta, limits, writerDispatcher)
+        val recording = ActiveRecording(this, csv(id), meta, limits, writerDispatcher, attachedFile)
         active[id] = recording
         byId[id] = meta
         publish()
@@ -106,11 +129,20 @@ class RecordStore internal constructor(
 
     private fun finishDeletion(id: String) {
         Files.deleteIfExists(csv(id).toPath())
+        // 附件的后缀记在旁文件里，删除到一半时旁文件可能已经改名：按记录 id 前缀找（id 里带 UUID，不会误删别的）
+        attachDir.listFiles { f -> f.name.startsWith("$id.") }?.forEach { Files.deleteIfExists(it.toPath()) }
         Files.deleteIfExists(deletion(id).toPath())
     }
 
     @Synchronized
     fun csvFile(id: String): File = csv(get(id).id)
+
+    /** 这条记录的附件文件；没有附件时为 null。 */
+    @Synchronized
+    fun attachmentFile(id: String): File? {
+        val meta = get(id)
+        return meta.attachment?.let { attachment(meta.id, it.extension) }
+    }
 
     @Synchronized
     internal fun get(id: String): RecordMeta = requireNotNull(byId[id]) { "找不到录制记录" }
@@ -134,7 +166,8 @@ class RecordStore internal constructor(
                     }
                     if (meta.complete && !csv(id).isFile) continue
                     val actual = try {
-                        if (meta.complete) meta else recoverCsv(csv(id), meta)
+                        val rows = if (meta.complete) meta else recoverCsv(csv(id), meta)
+                        rows.attachment?.let { recoverAttachment(attachment(id, it.extension), rows) } ?: rows
                     } catch (_: IllegalArgumentException) {
                         // 表头格式不匹配时保留原件，继续恢复其他记录。
                         continue
@@ -154,10 +187,22 @@ class RecordStore internal constructor(
         update(get(id).copy(rowCount = rows, fileBytes = bytes))
     }
 
+    /** 附件写完一个单元：更新长度；[persist] 时同时写旁文件（崩溃恢复以它为准，见 [recoverAttachment]）。 */
     @Synchronized
-    internal fun finish(id: String, rows: Long, bytes: Long, reason: RecordStopReason): RecordMeta {
-        val meta = get(id).copy(
+    internal fun attachmentProgress(id: String, bytes: Long, persist: Boolean) {
+        val current = get(id)
+        val attachment = current.attachment ?: return
+        val updated = current.copy(attachment = attachment.copy(bytes = bytes))
+        if (persist) saveMeta(sidecar(id), updated)
+        update(updated)
+    }
+
+    @Synchronized
+    internal fun finish(id: String, rows: Long, bytes: Long, reason: RecordStopReason, attachmentBytes: Long? = null): RecordMeta {
+        val before = get(id)
+        val meta = before.copy(
             rowCount = rows, fileBytes = bytes, endedAtEpochMillis = clock(), complete = true, stopReason = reason,
+            attachment = before.attachment?.let { a -> attachmentBytes?.let { a.copy(bytes = it) } ?: a },
         )
         saveMeta(sidecar(id), meta)
         // Unconfined 观察者可能在赋值处立即重入并删除或改名。先提交内部状态，
@@ -196,6 +241,9 @@ class RecordStore internal constructor(
     }
 
     companion object {
+        /** 附件放在记录目录下的这个子目录（FileProvider 的路径配置 `res/xml/record_paths.xml` 里登记了）。 */
+        const val ATTACH_DIR = "attach"
+
         private val idStamp = DateTimeFormatter.ofPattern("yyyyMMdd-HHmmss-SSS", Locale.ROOT).withZone(ZoneOffset.UTC)
         private var appStore: RecordStore? = null
 

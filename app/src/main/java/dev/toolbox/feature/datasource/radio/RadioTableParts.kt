@@ -28,17 +28,16 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import dev.toolbox.R
 import dev.toolbox.core.catalog.ToolId
-import dev.toolbox.feature.datasource.LaterAction
+import dev.toolbox.core.record.RecorderState
 import dev.toolbox.feature.datasource.ToolChip
 import dev.toolbox.feature.datasource.ToolState
 import dev.toolbox.ui.color
 import dev.toolbox.ui.components.FloatingActionElevation
 import dev.toolbox.ui.components.LocalFloatingActions
 import dev.toolbox.ui.components.NumericText
-import dev.toolbox.ui.components.PrimaryActionButton
+import dev.toolbox.ui.components.RecordingActionRow
 import dev.toolbox.ui.components.StatusTag
 import dev.toolbox.ui.components.Tag
-import dev.toolbox.ui.components.ToolActionRow
 import dev.toolbox.ui.components.pressable
 import dev.toolbox.ui.theme.ToolboxDimens
 import dev.toolbox.ui.theme.ToolboxTheme
@@ -151,7 +150,7 @@ internal fun rowDescription(headers: List<String>, values: List<String>): String
         .joinToString(separator)
 }
 
-private const val WORD_JOINER = "⁠"
+private const val WORD_JOINER = "\u2060"
 
 @Composable
 private fun Divider() {
@@ -230,29 +229,27 @@ internal fun TagCell(text: String) {
 // ── 底部按钮 ──
 
 /**
- * 底部按钮行：左边「录制」（这一版不做，点了以后按钮文字换成「后续版本提供」约两秒），
+ * 底部按钮行：左边录制按钮（[RecordingActionRow]：空闲「● 录制」，录制中「停止 01:23」，上面一条录制状态），
  * 右边链到相关工具的按钮（分类色胶囊，见 [ToolLinkButton]）。
+ *
+ * @param enabled 能不能开始录（扫描、观测量正在进行）。在录时总能停。
  */
 @Composable
 internal fun RadioActionBar(
-    hint: LaterAction?,
+    recording: RecorderState,
     onRecord: () -> Unit,
+    onOpenRecord: (String) -> Unit,
+    onDismissRecording: () -> Unit,
+    enabled: Boolean,
     tool: ToolChip?,
     onTool: (ToolId) -> Unit,
 ) {
-    ToolActionRow(
-        primary = {
-            PrimaryActionButton(
-                text = if (hint == LaterAction.RECORD) {
-                    stringResource(R.string.datasource_later_version)
-                } else {
-                    stringResource(R.string.datasource_record)
-                },
-                onClick = onRecord,
-                modifier = Modifier.fillMaxWidth(),
-                recordDot = true,
-            )
-        },
+    RecordingActionRow(
+        state = recording,
+        onToggle = onRecord,
+        onOpenRecord = onOpenRecord,
+        onDismiss = onDismissRecording,
+        enabled = enabled,
         secondary = tool?.let { { ToolLinkButton(it, onTool) } },
     )
 }

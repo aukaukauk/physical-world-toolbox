@@ -25,9 +25,16 @@ sealed interface RecorderState {
 
     /**
      * 正在录。[elapsedNanos] 从开始算起，约每 [Recorder.TICK_MILLIS] 更新一次；[rows] 是已经交给写盘的行数，
-     * [bytes] 是已经写进文件的大小（写盘每秒冲刷一次，所以比行数慢一点）。
+     * [bytes] 是已经写进文件的大小（写盘每秒冲刷一次，所以比行数慢一点）；[attachmentBytes] 是附件已经写完的大小
+     * （没有附件为 0）。
      */
-    data class Recording(val recordId: String, val elapsedNanos: Long, val rows: Long, val bytes: Long) : RecorderState
+    data class Recording(
+        val recordId: String,
+        val elapsedNanos: Long,
+        val rows: Long,
+        val bytes: Long,
+        val attachmentBytes: Long = 0,
+    ) : RecorderState
 
     /** 停下了，正在把排队的行写完。 */
     data class Saving(val recordId: String) : RecorderState
@@ -43,6 +50,7 @@ sealed interface RecorderState {
         val durationMillis: Long,
         val reason: RecordStopReason,
         val cause: StopCause,
+        val attachmentBytes: Long = 0,
     ) : RecorderState
 
     /** 出错。开始时就失败（[recordId] 为 null，什么也没留下）；写到一半出错时已经写下的完整行留在那条记录里。 */
@@ -133,6 +141,7 @@ class Recorder(
      * @param toolName 工具名（`stringResource(tool.name)` 由页面传进 ViewModel），用来拼默认标题。
      * @param columns 各列的标识、名称、单位，顺序就是 [append] 里数值的顺序。
      * @param sourceKey 可选，数据来自哪个数据源（`SourceKey.encode()`）。
+     * @param attachment 可选，这条记录除了 CSV 还带一个附件（例如 RINEX 观测文件），录制中用 [appendAttachment] 往里写。
      */
     fun start(
         tool: ToolId?,
@@ -140,6 +149,7 @@ class Recorder(
         columns: List<RecordColumn>,
         sourceKey: String? = null,
         title: String = RecordTitles.default(toolName, wallClock()),
+        attachment: RecordAttachment? = null,
     ) {
         synchronized(lock) {
             if (starting || session != null) return
@@ -150,7 +160,7 @@ class Recorder(
         // 建文件放在进程级作用域里，不随页面取消：建好了却没人收尾，那条记录就会一直挂着「正在录制」
         finishScope.launch {
             val recording = try {
-                withContext(io) { store().start(tool, sourceKey, title, columns) }
+                withContext(io) { store().start(tool, sourceKey, title, columns, attachment) }
             } catch (_: Exception) {
                 synchronized(lock) {
                     starting = false
@@ -189,6 +199,16 @@ class Recorder(
         s.rows.incrementAndGet()
     }
 
+    /**
+     * 往附件里写一个完整单元（见 [AttachmentSink]）：[block] 排队，在写盘协程上按调用顺序执行，不阻塞调用方，
+     * 可以在读数线程上直接调。不在录、这次录制没有附件时忽略（[block] 不会执行）。
+     * [block] 里用到的状态只在写盘协程上碰（例如一个 RINEX 写出器），不要和别的线程共享。
+     */
+    fun appendAttachment(block: (AttachmentSink) -> Unit) {
+        val s = session ?: return
+        s.recording.appendAttachment(block)
+    }
+
     /** 停止并保存。[cause] 默认是用户点了停止；离开页面、数据源断了时传对应的原因。 */
     fun stop(cause: StopCause = StopCause.USER) = finish(cause)
 
@@ -214,8 +234,10 @@ class Recorder(
             val current = synchronized(lock) {
                 (session === s).also { mine ->
                     if (mine) {
-                        val bytes = s.recording.meta.value.fileBytes
-                        mutable.value = RecorderState.Recording(s.id, clock() - s.startNanos, s.rows.get(), bytes)
+                        val m = s.recording.meta.value
+                        mutable.value = RecorderState.Recording(
+                            s.id, clock() - s.startNanos, s.rows.get(), m.fileBytes, m.attachment?.bytes ?: 0,
+                        )
                     }
                 }
             }
@@ -242,14 +264,20 @@ class Recorder(
                 val meta = s.recording.stop()
                 val reason = meta.stopReason ?: RecordStopReason.USER
                 val limited = reason != RecordStopReason.USER
-                RecorderState.Saved(
-                    recordId = meta.id,
-                    rows = meta.rowCount,
-                    bytes = meta.fileBytes,
-                    durationMillis = meta.durationMillis ?: 0L,
-                    reason = reason,
-                    cause = if (limited) StopCause.LIMIT else cause,
-                )
+                if (reason == RecordStopReason.WRITE_ERROR) {
+                    // 附件写盘出错：CSV 正常收尾了，但这条记录不完整，按出错报告
+                    RecorderState.Failed(meta.id, RecorderError.WRITE_FAILED)
+                } else {
+                    RecorderState.Saved(
+                        recordId = meta.id,
+                        rows = meta.rowCount,
+                        bytes = meta.fileBytes,
+                        durationMillis = meta.durationMillis ?: 0L,
+                        reason = reason,
+                        cause = if (limited) StopCause.LIMIT else cause,
+                        attachmentBytes = meta.attachment?.bytes ?: 0,
+                    )
+                }
             } catch (_: Exception) {
                 RecorderState.Failed(s.id, RecorderError.WRITE_FAILED)
             }

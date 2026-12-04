@@ -21,13 +21,16 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.dp
 import dev.toolbox.R
 import dev.toolbox.core.catalog.ToolId
+import dev.toolbox.core.record.RecorderState
 import dev.toolbox.ui.color
 import dev.toolbox.ui.components.ChartLine
 import dev.toolbox.ui.components.ChartLineSwatch
@@ -35,13 +38,12 @@ import dev.toolbox.ui.components.KeyValue
 import dev.toolbox.ui.components.KeyValueGrid
 import dev.toolbox.ui.components.NumericText
 import dev.toolbox.ui.components.PillRow
-import dev.toolbox.ui.components.PrimaryActionButton
+import dev.toolbox.ui.components.RecordingActionRow
 import dev.toolbox.ui.components.ReferenceScale
 import dev.toolbox.ui.components.ScaleMark
 import dev.toolbox.ui.components.SecondaryActionButton
 import dev.toolbox.ui.components.SmallPillButton
 import dev.toolbox.ui.components.TileGrid
-import dev.toolbox.ui.components.ToolActionRow
 import dev.toolbox.ui.components.ToolPill
 import dev.toolbox.ui.components.pressable
 import dev.toolbox.ui.theme.ToolboxDimens
@@ -208,27 +210,88 @@ internal fun UsedByRow(tools: List<ToolChip>, onTool: (ToolId) -> Unit, modifier
 
 // ── 底部按钮 ──
 
+/** 底部按钮行的回调。预览里用 [Noop]。 */
+class SourceBarActions(
+    /** 没在录 → 开始；在录 → 停止。 */
+    val onRecord: () -> Unit,
+    /** 录制状态条上的「查看」：打开记录详情。 */
+    val onOpenRecord: (String) -> Unit,
+    /** 关掉「已保存」「出错」的提示。 */
+    val onDismissRecording: () -> Unit,
+    /** 「导出 CSV」。 */
+    val onExport: () -> Unit,
+    /** 关掉导出的提示。 */
+    val onDismissExport: () -> Unit = {},
+) {
+    companion object {
+        val Noop = SourceBarActions({}, {}, {}, {})
+    }
+}
+
 /**
- * 录制 / 导出 CSV。这一版都不做，和各工具页一样：点了以后按钮文字换成「后续版本提供」约两秒。
+ * 数据源页底部的「● 录制」+「导出 CSV」（v2 稿 Data*：深色主按钮、白色次要按钮），五个数据源页共用。
+ *
+ * - 录制用工具页同一套 [RecordingActionRow]：录制中、已保存、出错的状态条在按钮上面。
+ * - 「导出 CSV」放在 `secondary`，导出最近 10 秒的读数；写文件时文字换成「正在导出…」。
+ *   导出完（分享面板弹出来以后）、没有读数、失败时，在按钮上面短暂写一句（[ExportNotice]）。
+ *
+ * @param canRecord 能不能开始录制（权限、数据源、读数都到位）。在录时总能停。
+ * @param canExport 能不能导出（有读数）。
  */
 @Composable
-internal fun LaterActionBar(hint: LaterAction?, onRecord: () -> Unit, onExport: () -> Unit) {
-    val later = stringResource(R.string.datasource_later_version)
-    ToolActionRow(
-        primary = {
-            PrimaryActionButton(
-                text = if (hint == LaterAction.RECORD) later else stringResource(R.string.datasource_record),
-                onClick = onRecord,
-                modifier = Modifier.fillMaxWidth(),
-                recordDot = true,
-            )
-        },
-        secondary = {
-            SecondaryActionButton(
-                text = if (hint == LaterAction.EXPORT) later else stringResource(R.string.datasource_export_csv),
-                onClick = onExport,
-            )
-        },
+internal fun SourceActionBar(
+    recording: RecorderState,
+    export: SourceExportState,
+    canRecord: Boolean,
+    canExport: Boolean,
+    actions: SourceBarActions,
+) {
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        ExportNotice(export, actions.onDismissExport)
+        val working = export == SourceExportState.Working
+        RecordingActionRow(
+            state = recording,
+            onToggle = actions.onRecord,
+            onOpenRecord = actions.onOpenRecord,
+            onDismiss = actions.onDismissRecording,
+            enabled = canRecord,
+            secondary = {
+                SecondaryActionButton(
+                    text = stringResource(if (working) R.string.datasource_exporting else R.string.datasource_export_csv),
+                    onClick = actions.onExport,
+                    enabled = canExport && !working,
+                )
+            },
+        )
+    }
+}
+
+/** 底部按钮行要不要出现：页面能读数时；读不到了但录制还没收尾、提示还没看时也留着（停止按钮、「已保存」不能消失）。 */
+internal fun showSourceBar(readable: Boolean, recording: RecorderState): Boolean =
+    readable || recording != RecorderState.Idle
+
+/** 导出后的一句话：导出了最近 10 秒的几行（深色）、没有读数（深色）、失败（警示红）。点一下关掉。 */
+@Composable
+private fun ExportNotice(state: SourceExportState, onDismiss: () -> Unit) {
+    val text = when (state) {
+        is SourceExportState.Done -> stringResource(R.string.datasource_export_done, state.rows)
+        SourceExportState.Empty -> stringResource(R.string.datasource_export_empty)
+        SourceExportState.Failed -> stringResource(R.string.datasource_export_failed)
+        else -> return
+    }
+    val colors = ToolboxTheme.colors
+    val failed = state == SourceExportState.Failed
+    Text(
+        text = text,
+        style = ToolboxTheme.typography.label,
+        color = if (failed) colors.onAlert else colors.onInk,
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(ToolboxTheme.shapes.card)
+            .background(if (failed) colors.alert else colors.ink)
+            .pressable(onClickLabel = stringResource(R.string.datasource_export_dismiss), onClick = onDismiss)
+            .padding(horizontal = 16.dp, vertical = 12.dp)
+            .semantics { liveRegion = LiveRegionMode.Polite },
     )
 }
 

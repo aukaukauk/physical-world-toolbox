@@ -38,7 +38,7 @@ object UwbPairing {
     private const val STS_IV_BYTES = 6
     private const val DERIVE_PREFIX = "dev.toolbox.uwb/test-session/"
 
-    private val SEPARATORS = setOf(' ', '-', ':', '·', '.', '_', ' ')
+    private val SEPARATORS = setOf(' ', '-', ':', '·', '.', '_', '\u00A0')
 
     /** 输入的问题，界面按它给一句说明。 */
     enum class InputError { EMPTY, BAD_CHARACTERS, BAD_LENGTH, BAD_CHANNEL, BAD_PREAMBLE, SAME_AS_LOCAL }

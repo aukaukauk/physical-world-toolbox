@@ -46,7 +46,8 @@ class XxxViewModel(
   详情页切换看哪一列的那排选项只显示第一个括号之前的字，所以括号前面要是一个能单独看懂、各列不重名的短名字。
 - 追加放在**每一条读数**都会经过的地方（`perFrame()` 之前），不要放在界面状态里（那里每帧最多一次，会丢数据）。
 - 「变了才报」的数据源（光线、蜂窝信号）读数不变时没有新行，这是如实的，不按固定节拍补行；
-  但开始录制时先补一行手里最新的读数，免得读数一直不变时整条记录是空的（`feature/light`、`feature/cellsignal`）。
+  但开始录制时先补一行手里最新的读数，免得读数一直不变时整条记录是空的（`feature/light`、`feature/cellsignal`，
+  数据源页里的蜂窝小区和不是持续上报的传感器）。
 - 读数很密、或者一条读数是一整段频谱时，录摘要而不是原样照录：振动每秒 4 行，频谱每 0.05 秒一行（峰值、总电平、各倍频程）。
   每秒不要超过约 100 行。
 - 数据源断了（麦克风被占用、传感器出错）时调用 `recorder.stop(StopCause.SOURCE_LOST)`，状态条会写「数据源中断，已自动停止并保存」。
@@ -97,7 +98,11 @@ RecordingActionRow(
 - 数据源详情页：`tool = null`，`toolName` 传页面标题，`sourceKey = key.encode()`。
   记录显示数据源的名字、图标和「数据源」标签；这台手机上有这个数据源时详情页有「打开〈数据源名〉」。
   数据源页录的是原始读数（各分量、原始数组的每一项），不是工具页那种换算、平滑过的量。
-- 同一个量在工具页和数据源页都录时，列的 `key`、名称、单位保持一致（不要跨 feature 包引用，各写一份）。
+- 同一个量在工具页和数据源页都录时，列的 `key`、名称、单位、编码保持一致（不要跨 feature 包引用，各写一份，
+  用单元测试逐项核对：电池、蜂窝都是这样）。
+- 数据源详情页共用的部件在 `feature/datasource`：`sourceRecorder(…)`（时钟是 `elapsedRealtimeNanos`，追加时传读数自带的时间戳）、
+  `SourceActionBar`（「● 录制」加「导出 CSV」的底部按钮行）、`RecentRows` 加 `SourceCsvExporter`
+  （「导出 CSV」导出最近 10 秒的行，列和录制的一样）、`RowThrottle`（快的数据源每秒最多约 100 行）。
 
 ## 4. 一次性导出的文件
 
@@ -106,7 +111,38 @@ RecordingActionRow(
 在 IO 线程上写完后 `Exports.shareIntent` 打开系统分享面板，要「保存到…」时用 `CreateDocument` 加 `Exports.copyTo`。
 CSV 的写法和记录一致：UTF-8 带 BOM、CRLF、第一行表头、数值用 `Locale.ROOT` 的普通十进制、非有限值留空。
 
-## 5. 测
+## 5. 附件：CSV 之外再带一个文件
 
-- 单元测试：列定义（key 合法、不重复）、追加的值（NaN 的处理）。录制器本身的状态机已经在 `core/record/RecorderTest` 里测过。
+有的数据除了每行一组数，还要存成行业通用的格式（GNSS 原始观测量页的 RINEX 观测文件）。这时一条记录带一个附件，
+和 CSV 放在一起、一起删、一起算进占用的空间，详情页有一张附件卡（是什么、多大，「分享附件」「保存到…」），
+列表上打一个小标签（RINEX 是「RINEX」，别的是「附件」）。
+
+```kotlin
+recorder.start(tool = null, toolName = title, columns = COLUMNS, sourceKey = KEY,
+    attachment = RecordAttachment(kind = "rinex_obs", extension = "obs", displayName = "RINEX 3.05 观测文件",
+        mimeType = "application/octet-stream"))
+// 每来一份读数：照常 append 一行，再排一个写附件的代码块
+recorder.append(row, timestampNanos)
+recorder.appendAttachment { sink -> writer.write(snapshot, sink) }   // 在写盘协程上执行，不阻塞读数线程
+```
+
+- `kind` 是稳定的类型标识（小写字母、数字、下划线），界面按它出标签和说明，已知的在 `RecordAttachmentKinds`；
+  `extension` 是文件后缀；`mimeType` 是分享、另存时给系统的类型。文件在 `records/attach/<记录 id>.<后缀>`，
+  FileProvider 的 `res/xml/record_paths.xml` 已经登记，接收方看到的文件名是「记录标题_日期时间.后缀」（和 CSV 同一个前缀）。
+- 一个代码块是一个完整单元（例如一个历元）。`AttachmentSink.append` 写到文件尾，`overwrite` 原地改已经写下的字节
+  （例如头部里预留的定长区域）。块里抛异常时文件截回块开始时的长度；先改头部、再追加正文。
+- 代码块按调用顺序在附件自己的写盘协程上执行，里面用到的状态（例如写出器）只在那里碰，不要和读数线程共享；
+  传进去的读数要是不可变的。
+- 崩溃恢复：每个块写完记下长度，最多每秒写一次元数据旁文件；进程被杀后重开时附件截回旁文件里的长度，
+  所以附件到最后一个登记过的完整单元为止都是好的（最多丢最后一秒）。格式本身要保证「截在任一单元之后都合法」，
+  例如 RINEX 头部不写 `TIME OF LAST OBS` 这种事后才知道的项。
+- 上限：附件单独有 200 MB 上限（`RecordingLimits.attachmentBytes`），到了自动停止，原因「附件达到上限」；
+  代码块排队太多（256 个）和行一样按「写盘跟不上」停止；块里出别的错时整条记录按写入出错收尾，已经写完的单元留着。
+- 录制中的附件大小在 `RecorderState.Recording.attachmentBytes`，保存后在 `Saved.attachmentBytes`。
+- 老记录（没有附件的那几项）照常读，没有附件。
+
+## 6. 测
+
+- 单元测试：列定义（key 合法、不重复）、追加的值（NaN 的处理）。录制器本身的状态机已经在 `core/record/RecorderTest` 里测过，
+  附件的存储、恢复、上限在 `core/record/RecordAttachmentTest`。
 - 模拟器：开始 → 时长在走 → 停止 → 「查看」进详情看曲线；录制中按返回、按 Home，回来后「记录」里有这一条、标着正常结束。

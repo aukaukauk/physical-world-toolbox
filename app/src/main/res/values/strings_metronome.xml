@@ -21,21 +21,22 @@
         <item>4/4</item>
         <item>6/8</item>
     </string-array>
-    <!-- 顺序对应 BeatOutput -->
+    <!-- 顺序对应 BeatOutput。第三项放在三格并排的窄卡片里：字之间是不换行的 WJ（U+2060），「+」后是不换行空格，
+         放不下时只会在「声音」后面折成「声音 / + 振动」两行，不会把「振动」拆开 -->
     <string-array name="metronome_outputs">
         <item>声音</item>
         <item>振动</item>
-        <item>声音 + 振动</item>
+        <item>声&#x2060;音 +&#160;振&#x2060;动</item>
     </string-array>
 
     <string name="metronome_caption">BPM · %1$s</string>
-    <string name="metronome_slower">减慢 1 BPM</string>
-    <string name="metronome_faster">加快 1 BPM</string>
+    <string name="metronome_slower">减慢 1&#160;BPM</string>
+    <string name="metronome_faster">加快 1&#160;BPM</string>
     <string name="metronome_meter_title">拍号</string>
 
     <string name="metronome_beat">每拍</string>
     <string name="metronome_bar">每小节</string>
-    <string name="metronome_bar_value">%1$d 拍</string>
+    <string name="metronome_bar_value">%1$d&#160;拍</string>
     <string name="metronome_output">输出</string>
     <string name="metronome_output_cycle">点按切换</string>
     <string name="metronome_output_description">输出：%1$s，点按切换</string>
@@ -45,7 +46,7 @@
     <string name="metronome_tap">点按测速</string>
 
     <string name="metronome_info_does">按设定的速度和拍号发出节拍声或振动，第一拍重。「点按测速」跟着音乐点两下以上，取间隔的中位数当速度。</string>
-    <string name="metronome_info_range" tools:ignore="TypographyFractions">30–260 BPM，2/4、3/4、4/4、6/8。改速度、拍号从下一拍起生效。</string>
+    <string name="metronome_info_range" tools:ignore="TypographyFractions">30–260&#160;BPM，2/4、3/4、4/4、6/8。改速度、拍号从下一拍起生效。</string>
     <string name="metronome_info_caution">拍子按音频流的采样位置排，长时间运行不会漂。振动比声音晚十几毫秒，属于马达的机械延迟。</string>
     <string name="metronome_info_failure">退到后台或离开页面会停。蓝牙耳机有一两百毫秒的延迟，跟别人合奏时用手机扬声器或有线耳机。</string>
 </resources>

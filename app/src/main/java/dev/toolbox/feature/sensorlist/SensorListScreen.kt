@@ -32,6 +32,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
@@ -40,7 +41,9 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import dev.toolbox.R
 import dev.toolbox.core.catalog.Category
@@ -60,8 +63,8 @@ import dev.toolbox.ui.components.InfoSheet
 import dev.toolbox.ui.components.InfoSheetRow
 import dev.toolbox.ui.components.InstrumentPanel
 import dev.toolbox.ui.components.NoteBar
-import dev.toolbox.ui.components.OptionGroup
 import dev.toolbox.ui.components.PrimaryActionButton
+import dev.toolbox.ui.components.ScrollingOptionGroup
 import dev.toolbox.ui.components.SmallPillButton
 import dev.toolbox.ui.components.SourceIcons
 import dev.toolbox.ui.components.StatusChip
@@ -307,9 +310,10 @@ private fun ArrangeCard(options: SensorListOptions, onGrouping: (SensorGrouping)
     val typography = ToolboxTheme.typography
     val groupings = listOf(SensorGrouping.NONE, SensorGrouping.KIND, SensorGrouping.VENDOR, SensorGrouping.REPORTING)
     val sorts = listOf(SensorSort.DEFAULT, SensorSort.NAME, SensorSort.RATE, SensorSort.POWER)
+    // 每格按文字宽度、不折行（等宽的 OptionGroup 在大字下把「上报方式」折成「上报方 / 式」），放不下时横向滚动
     ControlCard(title = stringResource(R.string.sensorlist_arrange_title)) {
         Text(stringResource(R.string.sensorlist_group_label), style = typography.label, color = colors.inkSecondary)
-        OptionGroup(
+        ScrollingOptionGroup(
             labels = listOf(
                 stringResource(R.string.sensorlist_group_none),
                 stringResource(R.string.sensorlist_group_kind),
@@ -320,7 +324,7 @@ private fun ArrangeCard(options: SensorListOptions, onGrouping: (SensorGrouping)
             onSelect = { onGrouping(groupings[it]) },
         )
         Text(stringResource(R.string.sensorlist_sort_label), style = typography.label, color = colors.inkSecondary)
-        OptionGroup(
+        ScrollingOptionGroup(
             labels = listOf(
                 stringResource(R.string.sensorlist_sort_default),
                 stringResource(R.string.sensorlist_sort_name),
@@ -446,7 +450,12 @@ private fun SensorDetails(item: SensorListItem, title: String?) {
     val extras = item.extras
     val missing = stringResource(R.string.value_missing)
     val unit = e.typeInfo?.unit?.let { stringResource(it) }
-    fun withUnit(v: String): String = if (unit == null) v else "$v $unit"
+    // 角度的「°」紧跟数字（「360°」）；其余单位和数字之间用不换行空格，不拆到两行
+    fun withUnit(v: String): String = when (unit) {
+        null -> v
+        DEGREE -> "$v$unit"
+        else -> "$v\u00A0$unit"
+    }
     val rows = buildList {
         add(
             stringResource(R.string.sensorlist_detail_type) to
@@ -483,16 +492,25 @@ private fun SensorDetails(item: SensorListItem, title: String?) {
         )
         add(stringResource(R.string.sensorlist_detail_reporting) to stringResource(e.reportingMode.label))
     }
+    // 参数名一栏按最长的名称量宽度：系统字体放大后「采样间隔」「上报方式」也不折成「采样间 / 隔」
+    val labelStyle = ToolboxTheme.typography.labelSmall
+    val measurer = rememberTextMeasurer()
+    val density = LocalDensity.current
+    val labels = rows.map { it.first }
+    val labelWidth = remember(labels, labelStyle, density) {
+        val widest = labels.maxOfOrNull { measurer.measure(it, labelStyle, softWrap = false, maxLines = 1).size.width } ?: 0
+        with(density) { widest.toDp() }.coerceAtLeast(DetailLabelMinWidth)
+    }
     Column(
         modifier = Modifier.padding(top = 6.dp),
         verticalArrangement = Arrangement.spacedBy(3.dp),
     ) {
-        rows.forEach { (label, value) -> DetailLine(label, value) }
+        rows.forEach { (label, value) -> DetailLine(label, value, labelWidth) }
     }
 }
 
 @Composable
-private fun DetailLine(label: String, value: String) {
+private fun DetailLine(label: String, value: String, labelWidth: Dp) {
     val colors = ToolboxTheme.colors
     val typography = ToolboxTheme.typography
     Row(
@@ -501,13 +519,15 @@ private fun DetailLine(label: String, value: String) {
             .semantics(mergeDescendants = true) { },
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        Text(label, style = typography.labelSmall, color = colors.inkSecondary, modifier = Modifier.width(DetailLabelWidth))
+        Text(label, style = typography.labelSmall, color = colors.inkSecondary, maxLines = 1, softWrap = false, modifier = Modifier.width(labelWidth))
         Text(TitleFit.breakable(value), style = typography.label, color = colors.ink, modifier = Modifier.weight(1f))
     }
 }
 
-/** 参数名一栏的宽度：放得下四个字（「采样间隔」）。 */
-private val DetailLabelWidth = 56.dp
+private const val DEGREE = "°"
+
+/** 参数名一栏至少这么宽（默认字号下正好放得下四个字），各行的值左边对齐。 */
+private val DetailLabelMinWidth = 56.dp
 
 // ── 预览 ──
 

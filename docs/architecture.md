@@ -43,7 +43,7 @@ dev.toolbox
 │   │   ├── audio/MicrophoneSource.kt    48 kHz 单声道 AudioRecord，优先「未处理」音源，退回「语音识别」
 │   │   ├── battery/                     电池：BatterySource（广播 + 电流轮询）、BatteryMath（换算，纯函数）
 │   │   ├── gnss/GnssStatusSource.kt     GnssStatus 回调 → 卫星列表
-│   │   ├── gnss/GnssMeasurementSource.kt 原始观测量（每历元一份）；GnssMeasurementMath.kt 是纯计算
+│   │   ├── gnss/GnssMeasurementSource.kt 原始观测量（每历元一份）；GnssMeasurementMath.kt、GnssRanging.kt（伪距）、RinexCodes.kt / RinexWriter.kt（RINEX 观测文件）是纯计算
 │   │   ├── bluetooth/BluetoothScanSource.kt BLE 扫描，每秒一份设备表；BleDevices.kt、BleAdvertising.kt 是纯计算
 │   │   ├── wifi/                        WifiSource：当前连接的 RSSI、频率、速率、代际、加密方式，以及周围热点的扫描结果（WifiScan）；
 │   │   │                                WifiRtt、WifiRttRanger：802.11mc / az 往返时间测距；WifiMath 是纯函数
@@ -54,7 +54,7 @@ dev.toolbox
 │   ├── nfc/                 NFC 读卡：NfcReader（前台读卡模式）、标签摘要、NDEF 解析；transit/ 是交通卡的只读查询
 │   ├── ir/                  红外：IrTransmitter（ConsumerIrManager）、IrEncoder（NEC、Samsung32、Sony、RC5、RC6 编码）、Pronto 学习码
 │   ├── gatt/                BLE GATT：GattClient（连接、发现服务、读写、订阅，一次一个操作排队）、名称表、数值解析
-│   ├── record/              录制：Recorder、RecordStore（CSV + 元数据）、导出；见 docs/recording.md
+│   ├── record/              录制：Recorder、RecordStore（CSV + 元数据 + 可选附件）、导出；见 docs/recording.md
 │   ├── export/              Exports：工具导出的一次性文件（GPX、WAV、清单）写进缓存目录再交给系统分享面板
 │   ├── search/              搜索：SearchIndex、CatalogSearch（工具和数据源的条目）、Pinyin（拼音和首字母匹配）
 │   ├── permission/          权限：AppPermission、PermissionGate、PermissionPrompt
@@ -277,6 +277,11 @@ interface DataSource<out R : Reading> {
   这一历元的 `GnssObservation` 列表、Android 13 起的 AGC 列表）。订阅时同时向 GPS 请求每秒一次定位（很多机型没人定位就不开引擎）。
   `readings` 在 Android 12 起要求完整跟踪（载波相位才连续），数据源页用；`listReadings` 不要求，首页列表用。
   星座字母、频段名、双频、载波相位状态、AGC 在 `GnssMeasurementMath.kt`（纯函数，有单元测试）。
+  快照还带这一历元的钟（`GnssClockData`）、固定的钟基准（`ClockReference`：每次订阅第一次拿到的 `fullBiasNanos` / `biasNanos`，
+  硬件钟不连续时重取）和接收时刻的 GPS 时；每条观测量带原始量（卫星时间及不确定度、时间偏移、状态位、ADR、伪距率不确定度、
+  码型、多路径）和算好的伪距（算不出时 `rangeIssue` 写原因）。伪距、载波相位、多普勒的换算在 `GnssRanging.kt`
+  （各星座的时间基准、周 / 日翻转、Galileo 100 ms 模糊度），RINEX 3.05 观测码表和相位对齐在 `RinexCodes.kt`，
+  观测文件写出器在 `RinexWriter.kt`，三者都是纯 Kotlin、有单元测试。GNSS 原始观测量页录制时把 RINEX 写成记录的附件。
 - 蓝牙：`BleScanSnapshot`（扫描状态 + 最近 10 秒有广播的设备，已按信号排序），每秒一份。只做低延迟 BLE 扫描，
   不做经典蓝牙发现；设备名从广播包读，不需要 `BLUETOOTH_CONNECT`。开始扫描前先过 `ScanStartBudget`（系统限制 30 秒 5 次），
   到上限时状态是 `WAITING`。蓝牙关着时状态是 `BLUETOOTH_OFF`，设备表清空，打开后自动开始。界面只显示地址末两段（`macTail`）。
@@ -435,6 +440,8 @@ class SensorChartViewModel(source: SensorSource) : ViewModel() {
   `ui/components/RecordingControls.kt`。没有前台服务，只在工具页开着时录，离开页面、退到后台时停止并保存。
   接法、列的约定、时间戳用哪个时钟都在 [`docs/recording.md`](recording.md)，样板是 `feature/sound`。
   记录列表在首页「记录」页签，详情页（曲线、改名、分享、保存、删除）在 `feature/records`，接上的工具不用管。
+  一条记录可以再带一个附件（`RecordAttachment`，文件在 `records/attach/`，由 `Recorder.appendAttachment` 在写盘协程上写），
+  详情页有附件卡、列表上有小标签；见 `docs/recording.md` 第 5 节。
 - **导出一次性文件**（GPX、WAV、传感器清单这类不进「记录」的文件）：`core/export/Exports.kt`。`exportFileName(标题, 扩展名, 时间)` 起名，
   `Exports.newFile` 给出缓存目录 `exports/` 里的位置（顺便清掉 24 小时以前的），写完后 `Exports.shareIntent` 交给系统分享面板，
   或者让用户选位置再 `Exports.copyTo`。文件经 `FileProvider`（`${applicationId}.records`）给出去，不需要存储权限。

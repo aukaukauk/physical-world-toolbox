@@ -57,7 +57,6 @@ data class MicDetailUiState(
     val sampleRateHz: Int? = null,
     val waiting: Boolean = false,
     val tools: List<ToolChip> = emptyList(),
-    val laterHint: LaterAction? = null,
 ) {
     /** 收到的采样全是 0（模拟器的麦克风就是这样）。 */
     val silent: Boolean get() = live != null && live.levelDbfs <= MIC_SILENCE_DBFS

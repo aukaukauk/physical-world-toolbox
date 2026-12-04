@@ -1,6 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <paths xmlns:android="http://schemas.android.com/apk/res/android">
     <files-path name="record_csv" path="records/csv/" />
+    <!-- 记录的附件（GNSS 原始观测量的 RINEX 观测文件），见 core/record/RecordStore.kt 的 ATTACH_DIR -->
+    <files-path name="record_attachments" path="records/attach/" />
     <!-- 工具导出的一次性文件（GPX、WAV、清单），见 core/export/Exports.kt -->
     <cache-path name="exports" path="exports/" />
 </paths>

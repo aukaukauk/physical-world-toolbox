@@ -1,9 +1,12 @@
 package dev.toolbox.feature.datasource.radio
 
+import android.content.Context
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dev.toolbox.core.catalog.DataSourceId
 import dev.toolbox.core.catalog.ToolCatalog
+import dev.toolbox.core.record.RecordStore
+import dev.toolbox.core.record.isActive
 import dev.toolbox.core.source.HardwareInventory
 import dev.toolbox.core.source.HistorySnapshot
 import dev.toolbox.core.source.wifi.WifiLink
@@ -11,21 +14,21 @@ import dev.toolbox.core.source.wifi.WifiReading
 import dev.toolbox.core.source.wifi.WifiSource
 import dev.toolbox.core.stateInScreen
 import dev.toolbox.feature.datasource.ChartSpan
-import dev.toolbox.feature.datasource.LATER_HINT_MILLIS
-import dev.toolbox.feature.datasource.LaterAction
+import dev.toolbox.feature.datasource.RecentRows
+import dev.toolbox.feature.datasource.SourceCsvExporter
+import dev.toolbox.feature.datasource.sourceRecorder
 import dev.toolbox.feature.datasource.toolChips
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.Job
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.onStart
-import kotlinx.coroutines.launch
 
 /**
  * Wi-Fi 数据源页。不需要运行时权限，页面展开完开始收集就订阅；数据源每秒读两次当前连接。
@@ -35,6 +38,8 @@ class WifiDetailViewModel(
     private val wifi: WifiSource?,
     catalog: ToolCatalog,
     hardware: HardwareInventory,
+    records: () -> RecordStore,
+    appScope: CoroutineScope,
 ) : ViewModel() {
 
     private val base = WifiDetailUiState(
@@ -42,24 +47,54 @@ class WifiDetailViewModel(
         tools = toolChips(catalog.usingSource(DataSourceId.WIFI)) { hardware.supports(it) },
     )
 
-    private val hint = MutableStateFlow<LaterAction?>(null)
-    private var hintJob: Job? = null
+    /** 录制器。Wi-Fi 读数的时间戳是 `elapsedRealtimeNanos`，录制器用同一个时钟。 */
+    val recorder = sourceRecorder(records, viewModelScope, appScope)
 
-    fun onLater(action: LaterAction) {
-        hint.value = action
-        hintJob?.cancel()
-        hintJob = viewModelScope.launch {
-            delay(LATER_HINT_MILLIS)
-            hint.value = null
+    /** 「导出 CSV」：最近 10 秒的读数（约 20 行），列和录制的一样（[WifiDetailRecording]）。 */
+    val exporter = SourceCsvExporter(viewModelScope)
+    private val recent = RecentRows(WifiDetailRecording.COLUMNS.size)
+    private val row = DoubleArray(WifiDetailRecording.COLUMNS.size)
+
+    /** 每条读数（约 500 ms 一条）都经过这里：放进导出的缓冲，在录时追加一行。断开、关闭时也录（各列留空）。 */
+    private fun take(r: WifiReading) {
+        WifiDetailRecording.fill(r, row)
+        recent.add(r.timestampNanos, row)
+        if (recorder.isRecording) recorder.append(row, r.timestampNanos)
+    }
+
+    /** 开始 / 停止录制。[title] 是页面标题（「Wi-Fi」）。 */
+    fun toggleRecording(title: String) {
+        if (recorder.state.value.isActive) {
+            recorder.stop()
+        } else {
+            recorder.start(
+                tool = null,
+                toolName = title,
+                columns = WifiDetailRecording.COLUMNS,
+                sourceKey = DataSourceId.WIFI.key.encode(),
+            )
         }
     }
 
+    fun dismissRecording() = recorder.dismiss()
+
+    fun export(context: Context, title: String) =
+        exporter.export(context, title, WifiDetailRecording.COLUMNS, recent.snapshot())
+
+    fun dismissExport() = exporter.dismiss()
+
+    override fun onCleared() {
+        recorder.close()
+    }
+
     val state: StateFlow<WifiDetailUiState> = if (wifi == null) {
-        hint.map { base.copy(laterHint = it) }
+        flowOf(base)
     } else {
-        combine(wifi.readings.map<_, WifiReading?> { it }.onStart { emit(null) }, hint) { r, h ->
-            base.copy(reading = r, laterHint = h)
-        }
+        wifi.readings
+            .onEach(::take)
+            .map<_, WifiReading?> { it }
+            .onStart { emit(null) }
+            .map { r -> base.copy(reading = r) }
     }
         .stateInScreen(viewModelScope, base)
 

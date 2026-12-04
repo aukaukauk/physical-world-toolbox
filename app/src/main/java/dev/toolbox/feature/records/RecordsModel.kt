@@ -8,6 +8,7 @@ import dev.toolbox.core.record.RecordStatus
 import dev.toolbox.core.record.RecordTime
 import dev.toolbox.core.record.durationMillis
 import dev.toolbox.core.record.status
+import dev.toolbox.core.record.totalBytes
 import java.time.ZoneId
 
 /**
@@ -16,6 +17,8 @@ import java.time.ZoneId
  * @property origin 从哪里录的：工具、数据源，或者不知道（显示「未知工具」）。
  * @property category 分类色；不知道来源时为 null（浅灰底）。
  * @property durationText 录完的时长；正在录时是到现在的时长；没正常结束的不知道结束时间，为 null（显示「—」）。
+ * @property sizeText CSV 加附件的大小。
+ * @property attachmentKind 附件类型（`rinex_obs`），列表上打小标签；没有附件为 null。
  */
 data class RecordListItem(
     val id: String,
@@ -28,6 +31,7 @@ data class RecordListItem(
     val durationText: String?,
     val sizeText: String,
     val rowsText: String,
+    val attachmentKind: String? = null,
 )
 
 /** 「记录」页签的状态。 */
@@ -38,7 +42,7 @@ sealed interface RecordsTabState {
     /** 读不了记录目录。 */
     data object Failed : RecordsTabState
 
-    /** 记录按开始时间倒序（新的在前，存储层排好的）；[totalBytesText] 是全部 CSV 的大小。 */
+    /** 记录按开始时间倒序（新的在前，存储层排好的）；[totalBytesText] 是全部记录（CSV 和附件）的大小。 */
     data class Ready(val items: List<RecordListItem>, val totalBytesText: String) : RecordsTabState
 }
 
@@ -46,7 +50,7 @@ sealed interface RecordsTabState {
 object RecordsModel {
 
     fun tab(metas: List<RecordMeta>, nowMillis: Long, zone: ZoneId): RecordsTabState.Ready =
-        RecordsTabState.Ready(items(metas, nowMillis, zone), RecordFormat.bytes(metas.sumOf { it.fileBytes }))
+        RecordsTabState.Ready(items(metas, nowMillis, zone), RecordFormat.bytes(metas.sumOf { it.totalBytes }))
 
     fun items(metas: List<RecordMeta>, nowMillis: Long, zone: ZoneId): List<RecordListItem> = metas.map { item(it, nowMillis, zone) }
 
@@ -66,8 +70,9 @@ object RecordsModel {
             status = status,
             time = RecordTime.of(meta.startedAtEpochMillis, nowMillis, zone),
             durationText = duration?.let(RecordFormat::duration),
-            sizeText = RecordFormat.bytes(meta.fileBytes),
+            sizeText = RecordFormat.bytes(meta.totalBytes),
             rowsText = RecordFormat.rows(meta.rowCount),
+            attachmentKind = meta.attachment?.kind,
         )
     }
 }

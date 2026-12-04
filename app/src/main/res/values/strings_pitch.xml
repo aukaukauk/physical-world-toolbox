@@ -7,34 +7,35 @@
     <string name="pitch_info_title">说明卡</string>
     <string name="pitch_close_info">关闭说明卡</string>
 
-    <string name="pitch_reference_chip">参考 A4 = %1$s Hz</string>
-    <string name="pitch_hz">%1$s Hz</string>
+    <string name="pitch_reference_chip">参考 A4 = %1$s&#160;Hz</string>
+    <string name="pitch_hz">%1$s&#160;Hz</string>
     <string name="pitch_status_listening">正在听…</string>
     <string name="pitch_status_quiet">声音太小</string>
     <string name="pitch_status_unclear">没有明确的音高</string>
     <string name="pitch_no_signal">没有收到声音信号</string>
     <string name="pitch_no_signal_hint">麦克风送来的是完全的静音，这时不估计音高。可能是系统的麦克风开关关着，或者另一个 app 正在使用麦克风。</string>
-    <string name="pitch_reading_description">%1$s，%2$s 赫兹，偏差 %3$s 音分</string>
+    <string name="pitch_reading_description">%1$s，%2$s 赫兹，偏差 %3$s&#160;音分</string>
     <string name="pitch_no_reading_description">没有读数</string>
 
     <string name="pitch_cents_axis_low">−50</string>
     <string name="pitch_cents_axis_label">音分</string>
     <string name="pitch_cents_axis_high">+50</string>
 
-    <string name="pitch_deviation">偏差（音分）</string>
+    <!-- 「音分」之间是 WJ（U+2060）：大字下窄卡片放不下时折成「偏差 / （音分）」，不拆开「音分」 -->
+    <string name="pitch_deviation">偏差（音&#x2060;分）</string>
     <string name="pitch_octave">八度</string>
     <string name="pitch_clarity">清晰度</string>
 
     <string name="pitch_reference_title">参考音高</string>
-    <string name="pitch_reference_text">标准音 A4 = 440 Hz，不少乐团调到 442 Hz。偏差在 5 音分以内，多数人听不出差别。</string>
+    <string name="pitch_reference_text">标准音 A4 = 440&#160;Hz，不少乐团调到 442&#160;Hz。偏差在 5&#160;音分以内，多数人听不出差别。</string>
 
     <string name="pitch_lock">锁定读数</string>
     <string name="pitch_locked">已锁定 · 点击继续</string>
 
     <!-- 说明卡 -->
-    <string name="pitch_info_what" formatted="false">单个音的基频，和十二平均律里最接近的音名、八度、偏差（音分，一个半音是 100 音分）。每 20 ms 估计一次，用最近约 85 ms 的声音（McLeod 方法）。清晰度表示声音有多像一个单一的周期音：乐器和持续的元音一般在 90% 以上，低于 80% 不给读数。</string>
-    <string name="pitch_info_range">约 30 Hz–4 kHz（从 B0 附近到 B7 附近）。太小的声音（按标称灵敏度约 40 dB 以下）不估计。</string>
-    <string name="pitch_info_error">稳定的单音约 ±1 音分。读数做了约 0.1 秒的平滑，音名在两个音的分界附近多留 10 音分的余量，不来回跳；声音停下后读数再保留半秒。</string>
+    <string name="pitch_info_what" formatted="false">单个音的基频，和十二平均律里最接近的音名、八度、偏差（音分，一个半音是 100&#160;音分）。每 20&#160;ms 估计一次，用最近约 85&#160;ms 的声音（McLeod 方法）。清晰度表示声音有多像一个单一的周期音：乐器和持续的元音一般在 90% 以上，低于 80% 不给读数。</string>
+    <string name="pitch_info_range">约 30&#160;Hz–4&#160;kHz（从 B0 附近到 B7 附近）。太小的声音（按标称灵敏度约 40&#160;dB 以下）不估计。</string>
+    <string name="pitch_info_error">稳定的单音约 ±1&#160;音分。读数做了约 0.1&#160;秒的平滑，音名在两个音的分界附近多留 10&#160;音分的余量，不来回跳；声音停下后读数再保留半秒。</string>
     <string name="pitch_info_failure">和弦、几个人同时说话、环境噪声大时没有明确的音高。低音乐器泛音很强时，偶尔会认成高一个八度。系统的降噪处理也可能改变音色。</string>
 
     <!-- 麦克风打不开或中途断了 -->
