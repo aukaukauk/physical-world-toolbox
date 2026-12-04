@@ -41,6 +41,7 @@ dev.toolbox
 │   │   ├── SampleRateMeter.kt / SensorMath.kt
 │   │   ├── location/LocationSource.kt   一次性大致位置 + 持续卫星定位
 │   │   ├── audio/MicrophoneSource.kt    48 kHz 单声道 AudioRecord，优先「未处理」音源，退回「语音识别」
+│   │   ├── battery/                     电池：BatterySource（广播 + 电流轮询）、BatteryMath（换算，纯函数）
 │   │   └── gnss/GnssStatusSource.kt     GnssStatus 回调 → 卫星列表
 │   ├── permission/          权限：AppPermission、PermissionGate、PermissionPrompt
 │   └── nav/                 Routes、AppNavigator、ToolboxNavHost
@@ -202,9 +203,9 @@ interface DataSource<out R : Reading> {
 ```
 
 - 从 `container.sources` 拿：`sensor(DataSourceId.X)`（九种传感器和计步）、`sensor(key)`（任意传感器）、
-  `microphone`、`gnssStatus`、`location`、或 `get(id)` / `get(key)`。**本机没有的返回 null**，页面据此显示「本机没有」，
-  不要自己查 `SensorManager`。`DataSourceId.pending` 为 true 的（电池、Wi-Fi、蜂窝、蓝牙、GNSS 原始观测量、
-  厂商传感器这一条目录项）这一轮只是目录条目，`get(id)` 返回 null，也不申请它们的权限。
+  `microphone`、`gnssStatus`、`location`、`battery`、或 `get(id)` / `get(key)`。**本机没有的返回 null**，页面据此显示「本机没有」，
+  不要自己查 `SensorManager`。`DataSourceId.pending` 为 true 的（Wi-Fi、蜂窝、蓝牙、GNSS 原始观测量）
+  这一轮只是目录条目，`get(id)` 返回 null，也不申请它们的权限。
 - 约定：多个页面订阅同一个数据源只注册一次；没人订阅立即注销；app 不在前台时注销，回来后自动恢复。
   所以页面里不需要处理 onPause / onResume。
 - 传感器读数 `SensorReading`：`values`（原始数组拷贝）、`timestampNanos`、`accuracy`（系统报告的精度，
@@ -235,6 +236,33 @@ interface DataSource<out R : Reading> {
 - GNSS 状态：`GnssSnapshot`（`Satellite` 列表：星座、方位角、仰角、C/N0、是否参与定位）。
 - 两者都照 `SensorSource` 的写法：`callbackFlow { 打开硬件; awaitClose { 关闭 } }.shareWhileForeground(foreground, scope)`，
   退到后台即释放麦克风、注销 GNSS 回调。
+
+### 电池
+
+`sources.battery`（`core/source/battery/BatterySource.kt`）发 `BatteryReading`：`currentMilliAmps`（充电为正、放电为负；
+本机不上报时为 null）、`state: BatteryState`（电量、充电状态、电源、健康、电压、温度、类型、循环次数，系统没给的项为 null）、
+`powerWatts`（|V × I|）。
+
+- 订阅时注册 `ACTION_BATTERY_CHANGED` 接收器（粘性广播，注册当下就有一份），同时每 250 ms 读一次
+  `BATTERY_PROPERTY_CURRENT_NOW`（电流没有广播，只能轮询，约 4 Hz）。没人订阅、退到后台时注销、停止轮询（`shareWhileForeground`）。
+- 电流的换算在 `BatteryCurrent.normalize`（纯函数，有单元测试）。文档说是微安、充电为正，厂商实现不一，所以：
+  - **单位看大小**：绝对值 ≥ 20000 一定是微安（按毫安算就超过 20 A），见过一次就认定。没认定时，放电中的小数值按毫安算，
+    连续 3 条就认定毫安；充电中的小数值也按毫安算但不拿来认定；方向不明（充满、接着电源没在充）时按文档的微安算。
+  - **正负号看充电状态**：没接电源或系统说在放电 → 负数，顺便记下本机放电时报正还是负；充电 → 正数
+    （不照记下的约定：模拟器不管充放电都报 +900000，照约定的话充电会一直是负数）；方向不明（充满、接着电源没在充）
+    → 照记下的约定，没有约定时原样。
+  - 认出来的约定存在数据源里，跨订阅保留；日志标签 `BatterySource` 打印注册、注销和认定的约定（`unit=… inverted=…`）。
+- 电压按 mV（个别机型报 V、µV，按大小认），温度是 0.1 °C（−40 到 100 °C 之外当作没报），循环次数只在 Android 14 起读
+  （`android.os.extra.CYCLE_COUNT`）。
+- 数据源页 `BatteryDetailRoute`：电流读数区、最近 10 秒曲线（纵轴自动取整、总包含 0）、参照（写明上面的猜法）、键值格、
+  用到它的工具。电池不在首页列表里，从设备本体分类页「背后的数据源」进入。
+
+### 厂商私有传感器这一组
+
+`DataSourceId.VENDOR_SENSORS` 是一组，不是一个传感器：首页一行显示本机有几个（`HomeSourceRow.Kind.STATIC`，不订阅、没有迷你曲线），
+点开是 `VendorSensorsRoute` 列表（`HardwareInventory.vendorSensors`，能订阅的在前、再按名称排，`vendorSensorRows` 有单元测试），
+每行点开是通用的传感器数据源页（`SourceKey.Sensor`）。只有一个也列出来，不自动跳过去；一个都没有时 `Hardware.VENDOR_SENSORS`
+不存在，首页没有这一行，分类页的药丸是「本机没有」。列表页是静态信息，没有录制 / 导出。
 
 ### 全部传感器
 

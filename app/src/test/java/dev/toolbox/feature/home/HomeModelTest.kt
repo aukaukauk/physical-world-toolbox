@@ -145,7 +145,7 @@ class HomeModelTest {
 
     @Test
     fun `home source rows follow the design order and mark pending ones`() {
-        val rows = HomeSourceRow.of(DataSourceId.homeList)
+        val rows = HomeSourceRow.of(DataSourceId.homeList, vendorSensorCount = 3)
         assertEquals(DataSourceId.homeList, rows.map { it.source })
         val kinds = rows.associate { it.source to it.kind }
         listOf(
@@ -154,10 +154,40 @@ class HomeModelTest {
         ).forEach { assertEquals(HomeSourceRow.Kind.SENSOR, kinds[it]) }
         assertEquals(HomeSourceRow.Kind.MICROPHONE, kinds[DataSourceId.MICROPHONE])
         listOf(
-            DataSourceId.GNSS_MEASUREMENTS, DataSourceId.CELLULAR, DataSourceId.WIFI, DataSourceId.VENDOR_SENSORS,
+            DataSourceId.GNSS_MEASUREMENTS, DataSourceId.CELLULAR, DataSourceId.WIFI,
         ).forEach { assertEquals(HomeSourceRow.Kind.PENDING, kinds[it]) }
+        assertEquals(HomeSourceRow.Kind.STATIC, kinds[DataSourceId.VENDOR_SENSORS])
         // 待做的不可点，其余都可点（麦克风点进去由数据源页处理权限）
         assertEquals(rows.filter { it.source.pending }, rows.filterNot { it.clickable })
+    }
+
+    @Test
+    fun `vendor group row is a clickable static count without a sparkline`() {
+        val row = HomeSourceRow.of(listOf(DataSourceId.VENDOR_SENSORS), vendorSensorCount = 3).single()
+        assertEquals(HomeSourceRow.Kind.STATIC, row.kind)
+        assertEquals(3, row.count)
+        assertTrue(row.clickable)
+        assertFalse(row.live)
+        // 只有传感器和麦克风订阅、画迷你曲线
+        val rows = HomeSourceRow.of(DataSourceId.homeList, vendorSensorCount = 3)
+        assertEquals(
+            rows.filter { it.kind == HomeSourceRow.Kind.SENSOR || it.kind == HomeSourceRow.Kind.MICROPHONE },
+            rows.filter { it.live },
+        )
+        assertTrue(rows.filter { it.kind != HomeSourceRow.Kind.STATIC }.all { it.count == null })
+    }
+
+    @Test
+    fun `vendor group row disappears when this phone has none`() {
+        // 本机没有厂商私有传感器：硬件清单里没有这一组，首页不出这一行
+        val none = inventoryOf(raw(Sensor.TYPE_ACCELEROMETER, "Accel"))
+        assertFalse(DataSourceId.VENDOR_SENSORS in none.homeSources)
+        val some = inventoryOf(
+            raw(Sensor.TYPE_ACCELEROMETER, "Accel"),
+            raw(65_571, "Vendor thing", stringType = "com.vendor.sensor.thing"),
+        )
+        val row = HomeSourceRow.of(some.homeSources, some.vendorSensorCount).single { it.source == DataSourceId.VENDOR_SENSORS }
+        assertEquals(1, row.count)
     }
 
     @Test

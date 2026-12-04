@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- 电池数据源页 -->
+    <string name="source_battery_current_label">电流（负值是放电）</string>
+    <string name="source_battery_note">电流由系统上报，各厂商的单位和正负号不统一。这里按数值大小判断是微安还是毫安，按充电状态定正负：放电为负、充电为正，个别机型可能仍不准。功率是电压乘电流算出来的。</string>
+    <string name="source_battery_absent">本机没有报告电池。</string>
+    <string name="source_battery_current_unsupported_title">读不到电流</string>
+    <string name="source_battery_current_unsupported">本机不上报电池电流。电压、温度、电量照常显示。</string>
+
+    <!-- 键值格 -->
+    <string name="source_battery_voltage">电压</string>
+    <string name="source_battery_power">功率</string>
+    <string name="source_battery_temperature">温度</string>
+    <string name="source_battery_level">电量</string>
+    <string name="source_battery_status">状态</string>
+    <string name="source_battery_cycle_count">循环次数</string>
+    <string name="source_battery_plugged">电源</string>
+    <string name="source_battery_health">健康</string>
+    <string name="source_battery_technology">类型</string>
+    <string name="source_battery_unit_volt">V</string>
+    <string name="source_battery_unit_watt">W</string>
+    <string name="source_battery_level_value">%1$d%%</string>
+
+    <!-- 充电状态 -->
+    <string name="source_battery_status_charging">充电中</string>
+    <string name="source_battery_status_discharging">放电中</string>
+    <string name="source_battery_status_not_charging">未在充电</string>
+    <string name="source_battery_status_full">已充满</string>
+    <string name="source_battery_status_unknown">未知</string>
+
+    <!-- 电源 -->
+    <string name="source_battery_plugged_none">未接入</string>
+    <string name="source_battery_plugged_ac">交流电源</string>
+    <string name="source_battery_plugged_usb">USB</string>
+    <string name="source_battery_plugged_wireless">无线充电</string>
+    <string name="source_battery_plugged_dock">底座</string>
+    <string name="source_battery_plugged_other">其他</string>
+
+    <!-- 健康 -->
+    <string name="source_battery_health_good">良好</string>
+    <string name="source_battery_health_overheat">过热</string>
+    <string name="source_battery_health_dead">损坏</string>
+    <string name="source_battery_health_over_voltage">电压过高</string>
+    <string name="source_battery_health_failure">故障</string>
+    <string name="source_battery_health_cold">过冷</string>
+    <string name="source_battery_health_unknown">未知</string>
+</resources>
