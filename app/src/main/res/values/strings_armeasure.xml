@@ -1,0 +1,85 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- ArMeasureRoute 的文案。资源名用 armeasure_ 前缀。 -->
+<resources>
+    <string name="armeasure_show_info">查看说明卡</string>
+    <string name="armeasure_info_title">说明卡</string>
+    <string name="armeasure_close_info">关闭说明卡</string>
+    <string name="armeasure_rationale">AR 测量要用后置摄像头看周围，识别地面、桌面和墙面。只在这一页打开时使用，不保存画面。</string>
+
+    <!-- ARCore 可用性 -->
+    <string name="armeasure_checking_title">正在检查 ARCore</string>
+    <string name="armeasure_checking_text">看看这台手机能不能用 Google 的 ARCore。</string>
+    <string name="armeasure_unsupported_title">本机不支持</string>
+    <string name="armeasure_unsupported_text">这台手机不在 ARCore 支持的机型里，AR 测量用不了。量长度可以改用「直尺」，量高度可以用「测高仪」。</string>
+    <string name="armeasure_install_title">需要 Google Play Services for AR</string>
+    <string name="armeasure_install_text">AR 测量靠 Google 的 ARCore 识别平面、跟踪手机的位置。本机支持 ARCore，但还没有安装「Google Play Services for AR」。点下面的按钮会打开应用商店，装不装由你决定。</string>
+    <string name="armeasure_update_text">本机的「Google Play Services for AR」版本太旧，需要更新后才能用。点下面的按钮会打开应用商店，更不更新由你决定。</string>
+    <string name="armeasure_install">去安装</string>
+    <string name="armeasure_update">去更新</string>
+    <string name="armeasure_installing_title">等待安装</string>
+    <string name="armeasure_installing_text">在应用商店里装好「Google Play Services for AR」以后回到这里，就能开始测量。</string>
+    <string name="armeasure_installing_continue">已经装好了</string>
+    <string name="armeasure_declined_title">没有安装</string>
+    <string name="armeasure_declined_text">没有「Google Play Services for AR」，AR 测量用不了。想用的时候再点下面的按钮。</string>
+    <string name="armeasure_unknown_title">暂时查不到</string>
+    <string name="armeasure_unknown_text">暂时查不到这台手机能不能用 ARCore（可能没联网，或应用商店不可用）。</string>
+    <string name="armeasure_recheck">重新检查</string>
+
+    <!-- 会话打不开 -->
+    <string name="armeasure_failure_in_use">摄像头正被占用（别的应用，或刚才的相机工具还没放开）。关掉那边以后点重试。</string>
+    <string name="armeasure_failure_incompatible">ARCore 和这台手机或系统版本不兼容，打不开 AR 会话。</string>
+    <string name="armeasure_failure_error">AR 会话打开失败，可以点重试。</string>
+
+    <!-- 读数区 -->
+    <string name="armeasure_chip_starting">正在启动</string>
+    <string name="armeasure_chip_searching">正在识别平面</string>
+    <string name="armeasure_chip_ready">已识别平面</string>
+    <string name="armeasure_chip_paused">跟踪暂停</string>
+    <string name="armeasure_clear">清空</string>
+    <string name="armeasure_mode_distance">距离</string>
+    <string name="armeasure_mode_height">高度</string>
+    <string name="armeasure_mode_area">面积</string>
+    <string name="armeasure_viewfinder_description">AR 相机画面。%1$s</string>
+    <string name="armeasure_viewfinder_reading">AR 相机画面。当前读数 %1$s。%2$s</string>
+
+    <string name="armeasure_guide_starting">正在打开相机，稍等。</string>
+    <string name="armeasure_guide_searching">慢慢移动手机，对着有纹理的平面（地板、桌面、贴着东西的墙）。</string>
+    <string name="armeasure_guide_no_hit">准星没对准识别出的平面。把它移到地面、桌面或墙上。</string>
+    <string name="armeasure_guide_aim_first">把准星对准起点，点「添加点」。</string>
+    <string name="armeasure_guide_aim_next">对准下一个点，点「添加点」。虚线是放在准星处的结果。</string>
+    <string name="armeasure_guide_aim_next_height">对准另一个点，点「添加点」。读数是两点的竖直高差。</string>
+    <string name="armeasure_guide_aim_next_area">按顺序对准每个角，点「添加点」。最后一条边自动连回起点。</string>
+    <string name="armeasure_guide_max_points">最多放 %1$d 个点。撤销或清空后再量。</string>
+    <string name="armeasure_guide_low_light">光线太暗，跟踪暂停了。开灯，或换到亮一点的地方。</string>
+    <string name="armeasure_guide_too_fast">手机移动太快，跟踪暂停了。慢一点。</string>
+    <string name="armeasure_guide_few_features">画面里能辨认的细节太少（白墙、玻璃、反光面），跟踪暂停了。对着有纹理的地方。</string>
+    <string name="armeasure_guide_camera">摄像头暂时不可用，跟踪暂停了。</string>
+    <string name="armeasure_guide_lost">跟踪丢失了。慢慢移动手机，让它重新认出周围。</string>
+
+    <!-- 读数卡 -->
+    <string name="armeasure_points">点数</string>
+    <string name="armeasure_total">总长</string>
+    <string name="armeasure_height_span">最大高差</string>
+    <string name="armeasure_perimeter">周长</string>
+    <string name="armeasure_surface">平面</string>
+    <string name="armeasure_surface_horizontal">水平面</string>
+    <string name="armeasure_surface_vertical">竖直面</string>
+    <string name="armeasure_surface_depth">深度点</string>
+
+    <string name="armeasure_value_format">%1$s %2$s</string>
+    <string name="armeasure_unit_m">m</string>
+    <string name="armeasure_unit_cm">cm</string>
+    <string name="armeasure_unit_m2">m²</string>
+    <string name="armeasure_unit_cm2">cm²</string>
+
+    <string name="armeasure_add">添加点</string>
+    <string name="armeasure_undo">撤销</string>
+
+    <string name="armeasure_note_caution">误差一般是百分之几：量 1 m 差几厘米。距离越远、表面反光或没有纹理、光线越暗，误差越大。量之前先拿着手机从几个角度慢慢看一圈。不要拿它当卷尺做精确施工。</string>
+    <string name="armeasure_note_usage">高度是两点在重力方向上的高差，两个点都要落在识别出的平面上（比如地面和桌面）。面积按顺序点出多边形的各个角，点不在同一平面时按最贴合的平面算。</string>
+
+    <string name="armeasure_info_what">用相机量两点之间的距离、竖直高差，和多边形的面积。</string>
+    <string name="armeasure_info_range">约 0.2–5 m。太近对不上焦，太远平面识别不准。</string>
+    <string name="armeasure_info_error">一般是百分之几，越远越大；反光、没有纹理的表面和暗光下更差。</string>
+    <string name="armeasure_info_failure">光线暗、表面没有纹理（白墙、玻璃、镜面）、手机移动太快，或者刚打开还没识别出平面时。</string>
+</resources>

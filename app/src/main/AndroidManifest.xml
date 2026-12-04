@@ -74,6 +74,8 @@
         android:supportsRtl="true"
         android:theme="@style/Theme.Toolbox"
         tools:targetApi="33">
+        <!-- AR 测量：ARCore 是可选的，没有 ARCore 的手机也能安装，页面里说明「需要安装」或「本机不支持」 -->
+        <meta-data android:name="com.google.ar.core" android:value="optional" />
         <!-- 锁定竖屏是 v0.0.1 的既定决定（任务书「设计语言落地 · 方向」），横屏不在这一版范围内，所以压掉 lint 的方向提示 -->
         <activity
             android:name=".MainActivity"
