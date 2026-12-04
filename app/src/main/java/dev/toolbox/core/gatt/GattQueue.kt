@@ -10,9 +10,15 @@ import kotlinx.coroutines.withTimeout
 
 sealed interface GattConnectionState {
     data object Connecting : GattConnectionState
+
+    /** 链路已建立，正在发现服务（在 [Connecting] 和 [Connected] 之间）。 */
+    data object Discovering : GattConnectionState
     data object Connected : GattConnectionState
     data class Disconnected(val status: Int?, val reason: String?) : GattConnectionState
 }
+
+/** 外设或协议栈回复了非 0 的状态码。消息与 [statusReason] 相同，调用方可按 [status] 分类显示。 */
+class GattStatusException(val status: Int) : IOException(statusReason(status))
 
 data class GattCharacteristicInfo(val uuid: UUID, val properties: Int, val descriptors: List<UUID>) {
     val canRead: Boolean get() = properties and 0x02 != 0
@@ -28,9 +34,9 @@ fun gattPermissions(sdkInt: Int): List<String> =
     if (sdkInt >= 31) listOf("android.permission.BLUETOOTH_CONNECT") else emptyList()
 
 internal data class Attribute(val service: UUID, val characteristic: UUID)
-internal enum class GattAction { CONNECT, DISCOVER, READ, WRITE, CCCD, MTU }
-internal data class GattOperation(val action: GattAction, val attribute: Attribute? = null)
-internal data class GattReply(val status: Int, val value: ByteArray = byteArrayOf(), val mtu: Int = 0)
+internal enum class GattAction { CONNECT, DISCOVER, READ, WRITE, CCCD, MTU, RSSI, DESCRIPTOR_READ }
+internal data class GattOperation(val action: GattAction, val attribute: Attribute? = null, val descriptor: UUID? = null)
+internal data class GattReply(val status: Int, val value: ByteArray = byteArrayOf(), val mtu: Int = 0, val rssi: Int = 0)
 
 /** Core Vol 3, Part G §3.3.3.3。两种方式都可用时选通知。 */
 internal fun cccdValue(properties: Int, enable: Boolean): ByteArray = when {
@@ -72,7 +78,7 @@ internal class GattQueue(private val abandon: () -> Unit) {
             try {
                 if (!start()) throw IOException("系统未接受 GATT 请求（${operation.action}）")
                 val reply = withTimeout(timeoutMs) { result.await() }
-                if (reply.status != 0) throw IOException(statusReason(reply.status))
+                if (reply.status != 0) throw GattStatusException(reply.status)
                 reply
             } catch (cancelled: CancellationException) {
                 close("GATT 请求已取消或超时")

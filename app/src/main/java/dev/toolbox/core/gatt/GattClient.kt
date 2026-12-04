@@ -61,7 +61,9 @@ class GattClient(context: Context, private val address: String) {
                     gatt != null
                 }
             }
-            queue.execute(GattOperation(GattAction.DISCOVER)) { link().discoverServices() }
+            synchronized(guard) { if (!closed) mutableState.value = GattConnectionState.Discovering }
+            // 属性多、连接间隔长的外设发现服务常要好几秒，和建立连接用同一个上限
+            queue.execute(GattOperation(GattAction.DISCOVER), 15000) { link().discoverServices() }
             synchronized(guard) {
                 val snapshot = link().services.map { service ->
                     GattServiceInfo(service.uuid, service.type == BluetoothGattService.SERVICE_TYPE_PRIMARY,
@@ -79,9 +81,13 @@ class GattClient(context: Context, private val address: String) {
         }
     }
 
-    suspend fun read(service: UUID, characteristic: UUID): ByteArray {
+    /**
+     * [timeoutMs]：读加密特征时系统会先弹配对框，回调要等用户配对完才到；页面可给更长的上限。
+     * 超时仍会释放整条连接（见 [GattQueue]）。
+     */
+    suspend fun read(service: UUID, characteristic: UUID, timeoutMs: Long = 5000): ByteArray {
         val target = Attribute(service, characteristic)
-        return queue.execute(GattOperation(GattAction.READ, target)) {
+        return queue.execute(GattOperation(GattAction.READ, target), timeoutMs) {
             val current = link()
             val ch = lookup(current, target)
             require(ch.properties and BluetoothGattCharacteristic.PROPERTY_READ != 0) { "特征不支持读取" }
@@ -89,10 +95,10 @@ class GattClient(context: Context, private val address: String) {
         }.value
     }
 
-    suspend fun write(service: UUID, characteristic: UUID, value: ByteArray, withResponse: Boolean) {
+    suspend fun write(service: UUID, characteristic: UUID, value: ByteArray, withResponse: Boolean, timeoutMs: Long = 5000) {
         val target = Attribute(service, characteristic)
         val bytes = value.copyOf()
-        queue.execute(GattOperation(GattAction.WRITE, target)) {
+        queue.execute(GattOperation(GattAction.WRITE, target), timeoutMs) {
             val current = link()
             val ch = lookup(current, target)
             val property = if (withResponse) BluetoothGattCharacteristic.PROPERTY_WRITE else BluetoothGattCharacteristic.PROPERTY_WRITE_NO_RESPONSE
@@ -109,8 +115,24 @@ class GattClient(context: Context, private val address: String) {
         }
     }
 
-    fun notifications(service: UUID, characteristic: UUID): Flow<ByteArray> =
-        subscriptions.values(Attribute(service, characteristic))
+    /** [onActive]：外设确认启用通知 / 指示后调用一次。 */
+    fun notifications(service: UUID, characteristic: UUID, onActive: () -> Unit = {}): Flow<ByteArray> =
+        subscriptions.values(Attribute(service, characteristic), onActive)
+
+    /** 读一个描述符的值（例如 0x2901 用户描述、0x2904 显示格式）。 */
+    suspend fun readDescriptor(service: UUID, characteristic: UUID, descriptor: UUID, timeoutMs: Long = 5000): ByteArray {
+        val target = Attribute(service, characteristic)
+        return queue.execute(GattOperation(GattAction.DESCRIPTOR_READ, target, descriptor), timeoutMs) {
+            val current = link()
+            val d = lookup(current, target).descriptors.singleOrNull { it.uuid == descriptor }
+                ?: throw IOException("找不到唯一匹配的描述符")
+            current.readDescriptor(d)
+        }.value
+    }
+
+    /** 读一次当前连接的信号强度（dBm）。走同一个队列，不和其他请求并发。 */
+    suspend fun readRssi(): Int =
+        queue.execute(GattOperation(GattAction.RSSI)) { link().readRemoteRssi() }.rssi
 
     private suspend fun configureSubscription(target: Attribute, enable: Boolean) {
         val current = link()
@@ -230,6 +252,25 @@ class GattClient(context: Context, private val address: String) {
             if (descriptor.uuid == cccd && active(gatt)) {
                 queue.complete(GattOperation(GattAction.CCCD, descriptor.characteristic.target()), GattReply(status))
             }
+        }
+
+        override fun onDescriptorRead(gatt: BluetoothGatt, descriptor: BluetoothGattDescriptor, status: Int, value: ByteArray) {
+            if (active(gatt)) {
+                val op = GattOperation(GattAction.DESCRIPTOR_READ, descriptor.characteristic.target(), descriptor.uuid)
+                queue.complete(op, GattReply(status, value.copyOf()))
+            }
+        }
+
+        override fun onDescriptorRead(gatt: BluetoothGatt, descriptor: BluetoothGattDescriptor, status: Int) {
+            // 旧系统通过描述符对象交付数据，在回调返回前复制。
+            if (active(gatt)) {
+                val op = GattOperation(GattAction.DESCRIPTOR_READ, descriptor.characteristic.target(), descriptor.uuid)
+                queue.complete(op, GattReply(status, descriptor.value?.copyOf() ?: byteArrayOf()))
+            }
+        }
+
+        override fun onReadRemoteRssi(gatt: BluetoothGatt, rssi: Int, status: Int) {
+            if (active(gatt)) queue.complete(GattOperation(GattAction.RSSI), GattReply(status, rssi = rssi))
         }
 
         override fun onCharacteristicChanged(gatt: BluetoothGatt, ch: BluetoothGattCharacteristic, value: ByteArray) =

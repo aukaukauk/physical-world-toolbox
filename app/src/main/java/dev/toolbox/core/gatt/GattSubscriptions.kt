@@ -19,7 +19,8 @@ internal class GattSubscriptions(
     private val listeners = mutableMapOf<Attribute, MutableSet<SendChannel<ByteArray>>>()
     private var closedReason: String? = null
 
-    fun values(target: Attribute): Flow<ByteArray> = callbackFlow {
+    /** [onActive] 在外设确认启用后（或已由前一位收集者启用时）调用一次，页面据此把开关从「正在订阅」切到「已订阅」。 */
+    fun values(target: Attribute, onActive: () -> Unit = {}): Flow<ByteArray> = callbackFlow {
         changes.withLock {
             val first = synchronized(listeners) {
                 closedReason?.let { throw IOException(it) }
@@ -38,6 +39,7 @@ internal class GattSubscriptions(
                 }
             }
         }
+        onActive()
         try {
             awaitClose()
         } finally {

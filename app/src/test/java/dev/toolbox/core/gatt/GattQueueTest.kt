@@ -95,4 +95,15 @@ class GattQueueTest {
         queue.close("主动关闭")
         assertEquals("主动关闭", waiting.await()?.message)
     }
+
+    @Test fun rejectedReplyCarriesItsStatusCode() = runTest {
+        val queue = GattQueue { error("被拒绝的请求无需拆除连接") }
+        val failure = runCatching { queue.execute(read) { queue.complete(read, GattReply(5)); true } }.exceptionOrNull()
+        assertTrue(failure is GattStatusException)
+        assertEquals(5, (failure as GattStatusException).status)
+        assertEquals(statusReason(5), failure.message)
+        val rssi = GattOperation(GattAction.RSSI)
+        val reply = queue.execute(rssi) { queue.complete(rssi, GattReply(0, rssi = -61)); true }
+        assertEquals(-61, reply.rssi)
+    }
 }
