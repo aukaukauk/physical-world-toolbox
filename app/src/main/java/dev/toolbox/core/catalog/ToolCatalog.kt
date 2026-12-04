@@ -110,8 +110,8 @@ object ToolCatalog {
 
         // ── 声音 ──
         mic(ToolId.SOUND_LEVEL, R.string.tool_sound_level, R.string.tool_sound_level_blurb, implemented = true),
-        mic(ToolId.PITCH, R.string.tool_pitch, R.string.tool_pitch_blurb),
-        mic(ToolId.OSCILLOSCOPE, R.string.tool_oscilloscope, R.string.tool_oscilloscope_blurb),
+        mic(ToolId.PITCH, R.string.tool_pitch, R.string.tool_pitch_blurb, implemented = true),
+        mic(ToolId.OSCILLOSCOPE, R.string.tool_oscilloscope, R.string.tool_oscilloscope_blurb, implemented = true),
         mic(ToolId.SPECTRUM, R.string.tool_spectrum, R.string.tool_spectrum_blurb),
         mic(ToolId.ACOUSTIC_STOPWATCH, R.string.tool_acoustic_stopwatch, R.string.tool_acoustic_stopwatch_blurb),
         mic(ToolId.REVERB_RT60, R.string.tool_reverb_rt60, R.string.tool_reverb_rt60_blurb),
