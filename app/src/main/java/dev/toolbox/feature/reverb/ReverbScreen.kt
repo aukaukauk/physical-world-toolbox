@@ -72,7 +72,7 @@ fun ReverbRoute(nav: AppNavigator) {
     val state by vm.state.collectAsStateWhenSettled()
     val gate = rememberPermissionGate(AppPermission.MICROPHONE)
     LaunchedEffect(gate.state.isReady) { vm.setPermitted(gate.state.isReady) }
-    StopWhenHidden(vm::stop)
+    StopWhenHidden(state.measuring, vm::stop)
     ReverbScreen(
         state = state,
         permission = gate.state,

@@ -49,6 +49,12 @@ class NoiseGenerator(private val sampleRate: Int, seed: Long = 0x5EED_1234L) : A
     private var sweepSettings: SweepSettings? = null
 
     override fun render(out: FloatArray, frames: Int, startFrame: Long) {
+        if (startFrame == 0L) {
+            // 新的一次播放：帧号从 0 重新数，上一次播放留下的扫频安排（起点是上次的帧号）作废
+            plan = null
+            sweepSettings = null
+            sweepPhase = 0.0
+        }
         val wanted = kind
         if (wanted != current) {
             previous = current

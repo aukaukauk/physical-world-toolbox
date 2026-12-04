@@ -47,9 +47,9 @@ class ColorGenViewModel : ViewModel() {
         it.copy(color = ColorGenMath.withChannel(it.color, it.channel, it.channelValue + delta))
     }
 
-    /** @param seed 从「跟随系统」第一次调整时的起点。 */
-    fun stepBrightness(up: Boolean, seed: Int) = _state.update {
-        it.copy(brightness = ColorGenMath.stepBrightness(it.brightness, seed, up))
+    /** 从「跟随系统」第一次调整时先到 [ColorGenMath.BRIGHTNESS_START]。 */
+    fun stepBrightness(up: Boolean) = _state.update {
+        it.copy(brightness = ColorGenMath.stepBrightness(it.brightness, up))
     }
 
     fun setFullscreen(on: Boolean) = _state.update { it.copy(fullscreen = on) }

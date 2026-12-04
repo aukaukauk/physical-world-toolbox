@@ -1,5 +1,7 @@
 package dev.toolbox.feature.actimer
 
+import android.view.WindowManager
+import androidx.activity.compose.LocalActivity
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -66,7 +68,7 @@ fun AcousticTimerRoute(nav: AppNavigator) {
     val state by vm.state.collectAsStateWhenSettled()
     val gate = rememberPermissionGate(AppPermission.MICROPHONE)
     LaunchedEffect(gate.state.isReady) { vm.setPermitted(gate.state.isReady) }
-    StopWhenHidden(vm::stop)
+    StopWhenHidden(state.listening, vm::stop)
     AcousticTimerScreen(
         state = state,
         permission = gate.state,
@@ -80,9 +82,14 @@ fun AcousticTimerRoute(nav: AppNavigator) {
     )
 }
 
-/** 退到后台、锁屏、离开页面时停止监听（麦克风随之关闭）；回来后要再点一次开始。 */
+/**
+ * 退到后台、锁屏、离开页面时停止监听（麦克风随之关闭）；回来后要再点一次开始。
+ *
+ * [listening] 时保持亮屏：这几页测量时不用碰屏幕，系统到时间熄屏就等于退到后台，会把测量停掉。
+ * 停下、离开页面（离开组合）、退到后台（[stop] 让 [listening] 变回 false）时恢复。
+ */
 @Composable
-internal fun StopWhenHidden(stop: () -> Unit) {
+internal fun StopWhenHidden(listening: Boolean, stop: () -> Unit) {
     val lifecycleOwner = LocalLifecycleOwner.current
     DisposableEffect(lifecycleOwner, stop) {
         val observer = LifecycleEventObserver { _, event -> if (event == Lifecycle.Event.ON_STOP) stop() }
@@ -91,6 +98,14 @@ internal fun StopWhenHidden(stop: () -> Unit) {
             lifecycleOwner.lifecycle.removeObserver(observer)
             stop()
         }
+    }
+    // 直接改窗口的标志，不用 View.keepScreenOn：后者在退到后台（窗口已停）时清掉，
+    // 系统那边的窗口属性收不到更新，回到前台后仍然一直亮屏（模拟器上用 dumpsys window 确认过）
+    val window = LocalActivity.current?.window
+    DisposableEffect(window, listening) {
+        if (!listening || window == null) return@DisposableEffect onDispose { }
+        window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        onDispose { window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON) }
     }
 }
 

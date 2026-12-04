@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -83,6 +84,8 @@ fun ColorPickRoute(nav: AppNavigator) {
         analyzer = vm.analyzer,
     )
     val camera by session.status.collectAsStateWithLifecycle()
+    // 不跟页面生命周期：退后台时相机释放（Idle）也要让 ViewModel 知道，回来时不先显示旧颜色
+    LaunchedEffect(session) { session.status.collect { vm.onCamera(it) } }
     val context = LocalContext.current
     val clipLabel = stringResource(R.string.colorpick_clip_label)
     ColorPickScreen(

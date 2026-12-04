@@ -5,7 +5,6 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.ContextWrapper
-import android.provider.Settings
 import android.view.WindowManager
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
@@ -90,7 +89,6 @@ fun ColorGenRoute(nav: AppNavigator) {
     val vm = appViewModel { ColorGenViewModel() }
     val state by vm.state.collectAsStateWithLifecycle()
     val context = LocalContext.current
-    val seed = remember(context) { ColorGenMath.seedBrightness(systemBrightness(context)) }
     val clipLabel = stringResource(R.string.colorgen_clip_label)
 
     WindowBrightness(percent = state.brightness)
@@ -103,7 +101,7 @@ fun ColorGenRoute(nav: AppNavigator) {
         onHexInput = vm::setColor,
         onSelectChannel = vm::selectChannel,
         onStepChannel = vm::stepChannel,
-        onStepBrightness = { up -> vm.stepBrightness(up, seed) },
+        onStepBrightness = vm::stepBrightness,
         onFullscreen = vm::setFullscreen,
         onCopy = {
             context.getSystemService(ClipboardManager::class.java)
@@ -112,10 +110,6 @@ fun ColorGenRoute(nav: AppNavigator) {
         },
     )
 }
-
-/** 系统亮度设置（0..1）；读不到时为 null。只用来给亮度步进器定起点，不改系统设置。 */
-private fun systemBrightness(context: Context): Float? =
-    runCatching { Settings.System.getInt(context.contentResolver, Settings.System.SCREEN_BRIGHTNESS) / 255f }.getOrNull()
 
 /**
  * 把本窗口的亮度设成 [percent]；为 null 时不动。离开页面（返回、被销毁）时恢复进入前的值。
@@ -256,7 +250,11 @@ fun ColorGenScreen(
             val b = state.brightness
             StepperRow(
                 value = if (b == null) stringResource(R.string.colorgen_brightness_auto) else stringResource(R.string.colorgen_brightness_value, b),
-                caption = stringResource(if (b == null) R.string.colorgen_brightness_caption_auto else R.string.colorgen_brightness),
+                caption = if (b == null) {
+                    stringResource(R.string.colorgen_brightness_caption_auto, ColorGenMath.BRIGHTNESS_START)
+                } else {
+                    stringResource(R.string.colorgen_brightness)
+                },
                 onDecrement = { onStepBrightness(false) },
                 onIncrement = { onStepBrightness(true) },
                 canDecrement = b == null || b > ColorGenMath.BRIGHTNESS_MIN,

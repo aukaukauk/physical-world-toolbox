@@ -166,7 +166,7 @@ internal object FlickerMath {
 
     /** 这个曝光时间下还能测到的最高频率（基波的 sinc 不低于 0.2）。 */
     fun upperLimitHz(exposureSec: Double): Double {
-        // sinc(x) = 0.2 在 x ≈ 2.4 处（x = π f T）
+        // x = π f T。sinc(x) = 0.2 在 x ≈ 2.6 处；这里取 2.4（sinc ≈ 0.28），偏保守
         return min(MAX_HZ, 2.4 / (PI * exposureSec))
     }
 
