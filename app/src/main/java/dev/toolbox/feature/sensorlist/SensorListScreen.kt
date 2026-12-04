@@ -1,5 +1,15 @@
 package dev.toolbox.feature.sensorlist
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.core.Transition
+import androidx.compose.animation.core.VisibilityThreshold
+import androidx.compose.animation.core.updateTransition
+import androidx.compose.animation.expandHorizontally
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkHorizontally
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -22,6 +32,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
@@ -32,6 +43,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.layout.LookaheadScope
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.stringResource
@@ -44,6 +56,7 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import dev.toolbox.R
 import dev.toolbox.core.catalog.Category
@@ -54,6 +67,8 @@ import dev.toolbox.core.nav.Routes
 import dev.toolbox.core.source.ReportingMode
 import dev.toolbox.core.source.SensorEntry
 import dev.toolbox.core.source.SensorHardwareInfo
+import dev.toolbox.feature.blescan.MotionRow
+import dev.toolbox.feature.blescan.rememberRowMotion
 import dev.toolbox.feature.datasource.DetailFormat
 import dev.toolbox.ui.color
 import dev.toolbox.ui.components.ControlCard
@@ -74,6 +89,7 @@ import dev.toolbox.ui.components.ToolActionRow
 import dev.toolbox.ui.components.ToolScaffold
 import dev.toolbox.ui.components.pressable
 import dev.toolbox.ui.theme.ToolboxDimens
+import dev.toolbox.ui.theme.ToolboxMotion
 import dev.toolbox.ui.theme.ToolboxTheme
 import dev.toolbox.ui.theme.sharedCard
 
@@ -120,8 +136,15 @@ fun SensorListScreen(
         infoContentDescription = stringResource(R.string.sensorlist_show_info),
         sectionGap = ToolboxDimens.SectionGapCompact,
         bottomBar = {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                if (export == SensorExportState.Failed) ExportFailedStrip()
+            Column {
+                // 导出失败的提示在按钮上方展开、收起；和按钮之间的 10 放在展开的那一块里，收起到最后不跳
+                AnimatedVisibility(
+                    visible = export == SensorExportState.Failed,
+                    enter = ToolboxTheme.motion.expandEnter(),
+                    exit = ToolboxTheme.motion.collapseExit(),
+                ) {
+                    Box(Modifier.padding(bottom = 10.dp)) { ExportFailedStrip() }
+                }
                 ToolActionRow(
                     primary = {
                         PrimaryActionButton(
@@ -177,20 +200,30 @@ fun SensorListScreen(
                 icon = SourceIcons.Sensor,
             )
         }
-        groups.forEach { group ->
-            Column(verticalArrangement = Arrangement.spacedBy(RowGap)) {
-                if (group.key != SensorGroupKey.All) {
-                    Text(
-                        text = stringResource(R.string.sensorlist_group_header, groupTitle(group.key), group.items.size),
-                        style = ToolboxTheme.typography.sectionLabel,
-                        color = ToolboxTheme.colors.inkSecondary,
-                        modifier = Modifier
-                            .padding(top = 4.dp)
-                            .semantics { heading() },
-                    )
-                }
-                group.items.forEach { item ->
-                    SensorRow(item, titleOf(item.entry), options.details, onClick = { onSensor(item.entry.key) })
+        val rows = remember(groups) { SensorListLogic.rows(groups) }
+        if (rows.isNotEmpty()) {
+            // 分组标题和传感器行摊平在同一列里、各有自己的键：换排序、换分组、筛选时同一个传感器还是同一行，
+            // 滑到新位置（跨组也一样），新出现的淡入。每行只有一份，打开数据源页的卡片（sharedCard）不会同键两张
+            val rowMotion = rememberRowMotion()
+            // 「展开参数」同时改变每一行的高度：这时行的位置不补位（补位会按展开后的位置先跳过去、中间空出缝），
+            // 跟着展开一起自然往下推；展开完再恢复补位
+            val detailsMotion = updateTransition(options.details, label = "details")
+            LookaheadScope {
+                val lookahead = this.takeIf { rowMotion && !detailsMotion.isRunning }
+                Column(verticalArrangement = Arrangement.spacedBy(RowGap)) {
+                    rows.forEach { row ->
+                        key(row.key) {
+                            MotionRow(lookahead) {
+                                when (row) {
+                                    is SensorListRow.Header -> GroupHeader(row)
+                                    is SensorListRow.Sensor -> {
+                                        val item = row.item
+                                        SensorRow(item, titleOf(item.entry), detailsMotion, onClick = { onSensor(item.entry.key) })
+                                    }
+                                }
+                            }
+                        }
+                    }
                 }
             }
         }
@@ -200,6 +233,23 @@ fun SensorListScreen(
 
 /** 行间距 8，和首页列表、厂商私有传感器页一样。 */
 private val RowGap = 8.dp
+
+/**
+ * 分组标题。上面留 4；不是第一组时再多留「块间距 − 行间距」，和以前每组单独一块时的间距一样
+ * （上一组最后一行到这个标题 12 + 4）。
+ */
+@Composable
+private fun GroupHeader(header: SensorListRow.Header) {
+    val top = if (header.first) 4.dp else 4.dp + ToolboxDimens.SectionGapCompact - RowGap
+    Text(
+        text = stringResource(R.string.sensorlist_group_header, groupTitle(header.group), header.count),
+        style = ToolboxTheme.typography.sectionLabel,
+        color = ToolboxTheme.colors.inkSecondary,
+        modifier = Modifier
+            .padding(top = top)
+            .semantics { heading() },
+    )
+}
 
 /** 导出失败的提示：红底胶囊，和记录详情页操作失败的提示一个样子。 */
 @Composable
@@ -291,7 +341,9 @@ private fun SearchField(text: String, onText: (String) -> Unit) {
                     .semantics { contentDescription = description },
             )
         }
-        if (field.text.isNotEmpty()) {
+        // 「清除」有字时从右边展开出来、清空后收回，输入框的宽度跟着平滑地变
+        val motion = ToolboxTheme.motion
+        AnimatedVisibility(visible = field.text.isNotEmpty(), enter = sideEnter(motion), exit = sideExit(motion)) {
             SmallPillButton(
                 text = stringResource(R.string.sensorlist_search_clear),
                 onClick = {
@@ -303,6 +355,25 @@ private fun SearchField(text: String, onText: (String) -> Unit) {
         }
     }
 }
+
+/**
+ * 一行里横着插进来的小按钮出现：宽度从右边展开（[ToolboxMotion.layoutChange]）并淡入（[ToolboxMotion.itemFade]）。
+ * [ToolboxMotion.expandEnter] 的横向版本；「减少动态效果」时没有动画。
+ */
+private fun sideEnter(motion: ToolboxMotion): EnterTransition =
+    if (motion.reduced) {
+        EnterTransition.None
+    } else {
+        expandHorizontally(motion.layoutChange(IntSize.VisibilityThreshold), expandFrom = Alignment.Start) + fadeIn(motion.itemFade())
+    }
+
+/** [sideEnter] 的反过程：淡出并收起宽度。 */
+private fun sideExit(motion: ToolboxMotion): ExitTransition =
+    if (motion.reduced) {
+        ExitTransition.None
+    } else {
+        shrinkHorizontally(motion.layoutChange(IntSize.VisibilityThreshold), shrinkTowards = Alignment.Start) + fadeOut(motion.itemFade())
+    }
 
 @Composable
 private fun ArrangeCard(options: SensorListOptions, onGrouping: (SensorGrouping) -> Unit, onSort: (SensorSort) -> Unit) {
@@ -385,7 +456,7 @@ private fun groupTitle(key: SensorGroupKey): String = when (key) {
  * 展开参数时，下面再列硬件参数。
  */
 @Composable
-private fun SensorRow(item: SensorListItem, title: String?, details: Boolean, onClick: () -> Unit) {
+private fun SensorRow(item: SensorListItem, title: String?, details: Transition<Boolean>, onClick: () -> Unit) {
     val colors = ToolboxTheme.colors
     val typography = ToolboxTheme.typography
     val e = item.entry
@@ -430,7 +501,10 @@ private fun SensorRow(item: SensorListItem, title: String?, details: Boolean, on
                 }
                 if (item.extras?.dynamic == true) Tag(stringResource(R.string.sensorlist_tag_dynamic), compact = true)
             }
-            if (details) SensorDetails(item, title)
+            // 展开参数：每行的参数从摘要下面展开出来（展开时外面不补位，见列表那里）
+            details.AnimatedVisibility(visible = { it }, enter = ToolboxTheme.motion.expandEnter(), exit = ToolboxTheme.motion.collapseExit()) {
+                SensorDetails(item, title)
+            }
         }
     }
 }

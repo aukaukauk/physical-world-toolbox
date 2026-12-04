@@ -8,6 +8,8 @@ import android.content.IntentFilter
 import android.nfc.NfcAdapter
 import android.provider.Settings
 import androidx.activity.compose.LocalActivity
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -73,6 +75,8 @@ import dev.toolbox.core.nfc.transit.TransitCard
 import dev.toolbox.core.nfc.transit.TransitScheme
 import dev.toolbox.core.nfc.transit.TransitTransaction
 import dev.toolbox.core.nfc.uriRecord
+import dev.toolbox.feature.blescan.SwapPane
+import dev.toolbox.feature.blescan.rememberLastNonNull
 import dev.toolbox.ui.color
 import dev.toolbox.ui.components.ControlCard
 import dev.toolbox.ui.components.HeroReading
@@ -241,10 +245,16 @@ fun NfcScreen(
                 onSelect = { onSelectMode(NfcMode.entries[it]) },
             )
         }
-        when (state.mode) {
-            NfcMode.READ -> ReadSection(state.read)
-            NfcMode.WRITE -> WriteSection(state, onSelectWriteKind, onWriteInput)
-            NfcMode.TRANSIT -> TransitSection(state.transit)
+        // 切页签：旧的白卡片淡出、新的淡入，高度跟着过渡
+        val swap = ToolboxTheme.motion
+        AnimatedContent(targetState = state.mode, transitionSpec = { swap.contentSwap() }, label = "nfc-mode") { mode ->
+            SwapPane(ToolboxDimens.SectionGapCompact) {
+                when (mode) {
+                    NfcMode.READ -> ReadSection(state.read)
+                    NfcMode.WRITE -> WriteSection(state, onSelectWriteKind, onWriteInput)
+                    NfcMode.TRANSIT -> TransitSection(state.transit)
+                }
+            }
         }
         NoteBar(text = stringResource(R.string.nfc_reference), label = stringResource(R.string.ui_note_reference))
     }
@@ -341,8 +351,28 @@ private fun TagRing(waiting: Boolean, modifier: Modifier = Modifier) {
 
 // ── 读取 ──
 
+/** 读取结果的种类：同一种之间（换了一张卡）直接换内容，换了种类（读到卡、没读成）才淡入淡出。 */
+private enum class ReadKind { NONE, FAILED, READ }
+
 @Composable
 private fun ReadSection(read: ReadOutcome?) {
+    val kind = when (read) {
+        null -> ReadKind.NONE
+        ReadOutcome.Failed -> ReadKind.FAILED
+        is ReadOutcome.Read -> ReadKind.READ
+    }
+    // 读到的结果退出的过渡期间 read 已经换了，退出的那一份画最后一次读到的
+    val lastRead = rememberLastNonNull(read as? ReadOutcome.Read)
+    val swap = ToolboxTheme.motion
+    AnimatedContent(targetState = kind, transitionSpec = { swap.contentSwap() }, label = "nfc-read") { shown ->
+        SwapPane(ToolboxDimens.SectionGapCompact) {
+            ReadContent(if (shown == ReadKind.READ) lastRead else if (shown == ReadKind.FAILED) ReadOutcome.Failed else null)
+        }
+    }
+}
+
+@Composable
+private fun ReadContent(read: ReadOutcome?) {
     val colors = ToolboxTheme.colors
     val typography = ToolboxTheme.typography
     val missing = stringResource(R.string.value_missing)
@@ -494,35 +524,52 @@ private fun Separator() {
 private fun WriteSection(state: NfcUiState, onSelectWriteKind: (WriteKind) -> Unit, onWriteInput: (String) -> Unit) {
     val colors = ToolboxTheme.colors
     val typography = ToolboxTheme.typography
-    ControlCard(title = stringResource(R.string.nfc_write_title)) {
-        OptionGroup(
-            labels = stringArrayResource(R.array.nfc_write_kinds).toList(),
-            selectedIndex = state.writeKind.ordinal,
-            onSelect = { onSelectWriteKind(WriteKind.entries[it]) },
-        )
-        key(state.writeKind) {
-            WriteField(
-                kind = state.writeKind,
-                initial = if (state.writeKind == WriteKind.TEXT) state.textInput else state.uriInput,
-                onText = onWriteInput,
+    val motion = ToolboxTheme.motion
+    Column {
+        ControlCard(title = stringResource(R.string.nfc_write_title)) {
+            OptionGroup(
+                labels = stringArrayResource(R.array.nfc_write_kinds).toList(),
+                selectedIndex = state.writeKind.ordinal,
+                onSelect = { onSelectWriteKind(WriteKind.entries[it]) },
             )
-        }
-        val draft = state.draft
-        val line = when (draft) {
-            WriteDraft.Empty -> stringResource(R.string.nfc_write_empty)
-            WriteDraft.InvalidUri -> stringResource(R.string.nfc_write_invalid_uri)
-            is WriteDraft.Ready -> {
-                val size = stringResource(R.string.nfc_write_size, draft.sizeBytes)
-                if (state.writeKind == WriteKind.URI) size + "\n" + stringResource(R.string.nfc_write_uri_target, draft.normalized) else size
+            key(state.writeKind) {
+                WriteField(
+                    kind = state.writeKind,
+                    initial = if (state.writeKind == WriteKind.TEXT) state.textInput else state.uriInput,
+                    onText = onWriteInput,
+                )
+            }
+            val draft = state.draft
+            val line = when (draft) {
+                WriteDraft.Empty -> stringResource(R.string.nfc_write_empty)
+                WriteDraft.InvalidUri -> stringResource(R.string.nfc_write_invalid_uri)
+                is WriteDraft.Ready -> {
+                    val size = stringResource(R.string.nfc_write_size, draft.sizeBytes)
+                    if (state.writeKind == WriteKind.URI) size + "\n" + stringResource(R.string.nfc_write_uri_target, draft.normalized) else size
+                }
+            }
+            val capacity = state.lastCapacity
+            val over = draft is WriteDraft.Ready && capacity != null && draft.sizeBytes > capacity
+            // 「超出上次那张卡的容量」随输入展开、收起；和上一行的间距放在展开的那一块里，收起到最后不跳
+            Column {
+                Text(line, style = typography.note, color = if (draft is WriteDraft.InvalidUri) colors.alert else colors.inkSecondary)
+                val shownCapacity = rememberLastNonNull(capacity.takeIf { over })
+                AnimatedVisibility(visible = over, enter = motion.expandEnter(), exit = motion.collapseExit()) {
+                    Text(
+                        stringResource(R.string.nfc_write_over_capacity, shownCapacity ?: 0),
+                        style = typography.note,
+                        color = colors.alert,
+                        modifier = Modifier.padding(top = 10.dp),
+                    )
+                }
             }
         }
-        Text(line, style = typography.note, color = if (draft is WriteDraft.InvalidUri) colors.alert else colors.inkSecondary)
-        val capacity = state.lastCapacity
-        if (draft is WriteDraft.Ready && capacity != null && draft.sizeBytes > capacity) {
-            Text(stringResource(R.string.nfc_write_over_capacity, capacity), style = typography.note, color = colors.alert)
+        // 写入结果：写完一次后在写入卡片下面展开出来（块间距放在展开的那一块里）
+        val shownWrite = rememberLastNonNull(state.write)
+        AnimatedVisibility(visible = state.write != null, enter = motion.expandEnter(), exit = motion.collapseExit()) {
+            Box(Modifier.padding(top = ToolboxDimens.SectionGapCompact)) { shownWrite?.let { WriteResultCard(it) } }
         }
     }
-    state.write?.let { WriteResultCard(it) }
     NoteBar(text = stringResource(R.string.nfc_write_overwrite), label = stringResource(R.string.ui_note_caution))
 }
 

@@ -1,8 +1,12 @@
 package dev.toolbox.feature.wifisignal
 
 import androidx.annotation.StringRes
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.EnterExitState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -23,6 +27,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.layout.LookaheadScope
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
@@ -50,6 +55,9 @@ import dev.toolbox.core.source.wifi.WifiScanSnapshot
 import dev.toolbox.core.source.wifi.WifiScanState
 import dev.toolbox.core.source.wifi.WifiScanStatus
 import dev.toolbox.core.source.wifi.WifiSecurity
+import dev.toolbox.feature.blescan.MotionRow
+import dev.toolbox.feature.blescan.SwapPane
+import dev.toolbox.feature.blescan.rememberRowMotion
 import dev.toolbox.ui.color
 import dev.toolbox.ui.components.HeroReading
 import dev.toolbox.ui.components.InfoSheet
@@ -151,23 +159,38 @@ fun WifiSignalScreen(
         if (!state.present) {
             AbsentPanel()
         } else {
+            val motion = ToolboxTheme.motion
             HeroPanel(state)
-            if (permission.isReady) {
-                ChannelCard(state, onSelectBand)
-            } else {
-                PermissionPrompt(
-                    state = permission,
-                    rationale = stringResource(R.string.wifisignal_rationale),
-                    onAction = onPermissionAction,
-                    containerColor = category.container,
-                )
+            // 拿到权限：权限提示淡出，信道图淡入（高度跟着过渡）；周围热点卡片从下面展开出来
+            AnimatedContent(
+                targetState = permission.isReady,
+                transitionSpec = { motion.contentSwap() },
+                label = "wifi-channel",
+            ) { ready ->
+                SwapPane(ToolboxDimens.SectionGapCompact) {
+                    if (ready) {
+                        ChannelCard(state, onSelectBand)
+                    } else {
+                        PermissionPrompt(
+                            state = permission,
+                            rationale = stringResource(R.string.wifisignal_rationale),
+                            onAction = onPermissionAction,
+                            containerColor = category.container,
+                        )
+                    }
+                }
             }
             Tiles(state)
-            if (permission.isReady) AccessPointCard(state)
-            NoteBar(
-                text = stringResource(if (state.throttled) R.string.wifisignal_note_throttle else R.string.wifisignal_note_unthrottled),
-                label = stringResource(R.string.ui_note_limit),
-            )
+            // 和下一块的间距放在展开的那一块里，展开开始、收起结束时不跳
+            Column {
+                AnimatedVisibility(visible = permission.isReady, enter = motion.expandEnter(), exit = motion.collapseExit()) {
+                    Box(Modifier.padding(bottom = ToolboxDimens.SectionGapCompact)) { AccessPointCard(state) }
+                }
+                NoteBar(
+                    text = stringResource(if (state.throttled) R.string.wifisignal_note_throttle else R.string.wifisignal_note_unthrottled),
+                    label = stringResource(R.string.ui_note_limit),
+                )
+            }
             NoteBar(stringResource(R.string.wifisignal_note_reference), label = stringResource(R.string.ui_note_reference))
         }
     }
@@ -198,21 +221,36 @@ private fun HeroPanel(state: WifiSignalUiState) {
             ).joinToString(" · ").ifEmpty { stringResource(R.string.wifisignal_chip_connected) }
         }
         StatusChip(chip)
-        if (reading == null || state.connected) {
-            val value = state.rssiDbm?.let(::signed) ?: stringResource(R.string.value_missing)
-            val description = stringResource(R.string.wifisignal_hero_description, value)
-            HeroReading(
-                value = value,
-                unit = stringResource(R.string.unit_dbm),
-                style = typography.readingPanel,
-                modifier = Modifier.clearAndSetSemantics { contentDescription = description },
-            )
-        } else {
-            Text(
-                stringResource(if (reading.link == WifiLink.OFF) R.string.wifisignal_off else R.string.wifisignal_disconnected),
-                style = typography.displayTitle,
-                color = colors.ink,
-            )
+        // 读数和「Wi-Fi 已关闭 / 未连接」之间换的时候淡入淡出；读数每秒变不算换（按种类取键）
+        val kind = when {
+            reading == null || state.connected -> WifiLink.CONNECTED
+            else -> reading.link
+        }
+        val swap = ToolboxTheme.motion
+        AnimatedContent(
+            targetState = kind,
+            transitionSpec = { swap.contentSwap() },
+            label = "wifi-hero",
+        ) { shown ->
+            // 正在退出的那一份不给读屏念
+            val exiting = transition.targetState == EnterExitState.PostExit
+            if (shown == WifiLink.CONNECTED) {
+                val value = state.rssiDbm?.let(::signed) ?: stringResource(R.string.value_missing)
+                val description = stringResource(R.string.wifisignal_hero_description, value)
+                HeroReading(
+                    value = value,
+                    unit = stringResource(R.string.unit_dbm),
+                    style = typography.readingPanel,
+                    modifier = Modifier.clearAndSetSemantics { if (!exiting) contentDescription = description },
+                )
+            } else {
+                Text(
+                    stringResource(if (shown == WifiLink.OFF) R.string.wifisignal_off else R.string.wifisignal_disconnected),
+                    style = typography.displayTitle,
+                    color = colors.ink,
+                    modifier = if (exiting) Modifier.clearAndSetSemantics {} else Modifier,
+                )
+            }
         }
         val quality = state.quality?.let { stringResource(R.string.wifisignal_quality, stringResource(qualityLabel(it))) }
         val subtitle = when {
@@ -308,9 +346,16 @@ private fun AccessPointCard(state: WifiSignalUiState) {
         if (state.accessPoints.isEmpty()) {
             Text(stringResource(scanBlockedText(state.scanState)), style = ToolboxTheme.typography.note, color = colors.inkSecondary)
         } else {
-            state.accessPoints.forEach { row ->
-                // 键是 BSSID：重新排序时行跟着接入点走
-                key(row.bssid) { AccessPointRow(row) }
+            // 连续扫描约 30 秒才出一份新结果：新结果来了，接入点滑到新的位置，新出现的淡入
+            val rowMotion = rememberRowMotion()
+            LookaheadScope {
+                val lookahead = this.takeIf { rowMotion }
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    state.accessPoints.forEach { row ->
+                        // 键是 BSSID：重新排序时行跟着接入点走
+                        key(row.bssid) { MotionRow(lookahead) { AccessPointRow(row) } }
+                    }
+                }
             }
         }
     }
