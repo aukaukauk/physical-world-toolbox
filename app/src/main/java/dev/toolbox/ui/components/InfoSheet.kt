@@ -2,8 +2,12 @@ package dev.toolbox.ui.components
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.animate
 import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.draggable
+import androidx.compose.foundation.gestures.rememberDraggableState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -21,11 +25,24 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.Stable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.heading
@@ -33,10 +50,15 @@ import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import dev.toolbox.ui.theme.ToolboxMotion
 import dev.toolbox.ui.theme.ToolboxTheme
 import dev.toolbox.ui.theme.headingLineBreak
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.launch
 
 /** 说明卡的一行：左边是项目名，右边是内容。 */
 @Immutable
@@ -51,8 +73,9 @@ data class InfoSheetRow(val label: String, val text: String)
  * 项目名和关闭按钮用所属分类色 [accentColor]（七个分类色在深底上对比度都 ≥ 7.6:1）。
  *
  * 要放在铺满整屏的容器里（[ToolScaffold] 的 overlay 参数就是这样的位置），它自己处理系统栏避让。
- * 打开时：点卡片外面、按返回键、点关闭按钮都会调用 [onDismiss]；卡片后面的页面不响应点击。
- * 内容太长（大字体）时卡片内部可以滚动。
+ * 打开时：点卡片外面、按返回键、点关闭按钮、把卡片往下拖都会调用 [onDismiss]；卡片后面的页面不响应点击。
+ * 往下拖时卡片跟着手指走，松手时甩得够快或拖过卡片高度的四分之一就关掉，否则弹回原位。
+ * 内容太长（大字体）时卡片内部可以滚动，滚到顶以后再往下拖才拖卡片。
  */
 @Composable
 fun InfoSheet(
@@ -100,13 +123,30 @@ private fun InfoSheetCard(
 ) {
     val colors = ToolboxTheme.colors
     val typography = ToolboxTheme.typography
+    val scope = rememberCoroutineScope()
+    val motion = ToolboxTheme.motion
+    val dismissVelocity = with(LocalDensity.current) { DismissVelocity.toPx() }
+    val currentOnDismiss by rememberUpdatedState(onDismiss)
+    val drag = remember(scope, motion, dismissVelocity) {
+        SheetDrag(scope, motion, dismissVelocity) { currentOnDismiss() }
+    }
     Column(
         modifier = Modifier
             .fillMaxWidth()
+            .onSizeChanged { drag.height = it.height }
+            // 只在绘制阶段读拖动距离：拖的时候不重组
+            .graphicsLayer { translationY = drag.offset }
             .clip(ToolboxTheme.shapes.sheet)
             .background(colors.ink)
             // 吃掉卡片上的点击，免得落到后面的透明层把卡片关掉
             .pointerInput(Unit) { detectTapGestures { } }
+            // 内容能滚时由滚动把拖动转给 drag（滚到顶以后）；内容不用滚时由这里直接拖
+            .nestedScroll(drag)
+            .draggable(
+                state = rememberDraggableState { delta -> drag.dragBy(delta) },
+                orientation = Orientation.Vertical,
+                onDragStopped = { velocity -> drag.release(velocity) },
+            )
             .semantics { paneTitle = title }
             .verticalScroll(rememberScrollState())
             .padding(22.dp),
@@ -173,6 +213,69 @@ private fun InfoSheetCard(
         }
     }
 }
+
+/**
+ * 说明卡往下拖：[offset] 跟着手指（只能往下，往上拖到原位为止），松手时按速度和距离决定关掉还是弹回。
+ * 同时是卡片内容滚动的 [NestedScrollConnection]：内容滚到顶以后剩下的下拉交给卡片，卡片被拖下去时上推先把卡片推回去。
+ */
+@Stable
+private class SheetDrag(
+    private val scope: CoroutineScope,
+    private val motion: ToolboxMotion,
+    private val dismissVelocity: Float,
+    private val onDismiss: () -> Unit,
+) : NestedScrollConnection {
+
+    /** 卡片往下移了多少（px）。 */
+    var offset by mutableFloatStateOf(0f)
+        private set
+
+    /** 卡片高度（px），用来算拖过多少算关掉、关掉时滑多远。 */
+    var height = 0
+
+    private var settling: Job? = null
+
+    /** 拖动 [delta]（往下为正），返回实际用掉的部分。 */
+    fun dragBy(delta: Float): Float {
+        settling?.cancel()
+        val next = (offset + delta).coerceAtLeast(0f)
+        val used = next - offset
+        offset = next
+        return used
+    }
+
+    /** 松手：甩得够快，或拖过卡片高度的 [DismissFraction] 且没有往回甩，就关掉；否则弹回。 */
+    fun release(velocity: Float) {
+        if (offset <= 0f) return
+        val dismiss = velocity > dismissVelocity || (velocity > -dismissVelocity && offset > height * DismissFraction)
+        if (dismiss) onDismiss()
+        val target = if (dismiss) height.toFloat() else 0f
+        settling?.cancel()
+        settling = scope.launch {
+            animate(offset, target, initialVelocity = velocity, animationSpec = motion.sheetSettle()) { value, _ ->
+                offset = value
+            }
+        }
+    }
+
+    override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset =
+        if (source == NestedScrollSource.UserInput && available.y < 0f && offset > 0f) Offset(0f, dragBy(available.y)) else Offset.Zero
+
+    override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset =
+        if (source == NestedScrollSource.UserInput && available.y > 0f) Offset(0f, dragBy(available.y)) else Offset.Zero
+
+    override suspend fun onPreFling(available: Velocity): Velocity {
+        if (offset <= 0f) return Velocity.Zero
+        release(available.y)
+        return available
+    }
+}
+
+/** 拖过卡片高度的这个比例，松手就关掉。 */
+private const val DismissFraction = 0.25f
+
+/** 往下甩的速度超过这个就关掉，不管拖了多远。 */
+private val DismissVelocity = 900.dp
 
 @Preview(name = "说明卡", widthDp = 390, heightDp = 600, backgroundColor = 0xFFF2F4F7, showBackground = true)
 @Preview(name = "说明卡 · 窄屏大字", widthDp = 360, heightDp = 800, fontScale = 1.5f, backgroundColor = 0xFFF2F4F7, showBackground = true)

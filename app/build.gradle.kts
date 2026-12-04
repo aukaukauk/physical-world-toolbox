@@ -21,7 +21,16 @@ android {
 
     buildTypes {
         release {
-            isMinifyEnabled = false
+            // R8：压缩、优化、去掉用不到的代码和资源。Compose 在 debug 包里慢得多，看流畅度要用 release 或下面的 profile 包
+            isMinifyEnabled = true
+            isShrinkResources = true
+            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
+        }
+        // 看性能用的包：和 release 一样经过 R8、不可调试，但用 debug 签名，可以 `adb install -r` 直接盖在 debug 包上
+        create("profile") {
+            initWith(getByName("release"))
+            signingConfig = signingConfigs.getByName("debug")
+            matchingFallbacks += "release"
         }
     }
 
@@ -41,6 +50,8 @@ dependencies {
     implementation(libs.androidx.lifecycle.runtime.compose)
     implementation(libs.androidx.lifecycle.viewmodel.compose)
     implementation(libs.androidx.navigation.compose)
+    // 安装后把 Compose 等库自带的基线配置（baseline profile）交给系统预编译，首次打开和首次动画不再走解释执行
+    implementation(libs.androidx.profileinstaller)
 
     // 相机：取色、色温、频闪检测、曝光计算。具体封装由做相机工具的人写
     implementation(libs.androidx.camera.core)

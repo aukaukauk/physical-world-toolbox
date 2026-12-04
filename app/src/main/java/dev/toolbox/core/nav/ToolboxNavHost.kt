@@ -1,13 +1,15 @@
 package dev.toolbox.core.nav
 
+import androidx.compose.animation.SharedTransitionLayout
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.navigation.NavBackStackEntry
 import androidx.navigation.NavHostController
 import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
-import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import dev.toolbox.feature.category.CategoryRoute
@@ -25,18 +27,51 @@ import dev.toolbox.feature.sky.SkyViewRoute
 import dev.toolbox.feature.sound.SoundLevelRoute
 import dev.toolbox.feature.strobe.StrobeRoute
 import dev.toolbox.feature.torch.TorchRoute
+import dev.toolbox.ui.theme.LocalPageTransitions
+import dev.toolbox.ui.theme.PageTransitions
+import dev.toolbox.ui.theme.ToolboxTheme
 
 /**
  * 导航图。每个页面的入口函数签名在这里固定下来：做页面的人只改自己包里的文件，不改这里。
  *
  * 首页 → 分类页 → 工具页；工具页 ↔ 数据源详情页。
+ *
+ * 转场：从卡片打开的页面从卡片展开、关闭时收回卡片，其余整屏横向滑动；返回手势拖动时页面跟着手指走
+ * （见 [PageTransitionSpec] 和 `ui/theme/Transitions.kt`）。下面的 `composable` 是本包里的同名版本
+ * （在 PageTransitionSpec.kt），它给每个页面套上转场需要的那一层。
  */
 @Composable
 fun ToolboxNavHost(
     modifier: Modifier = Modifier,
     navController: NavHostController = rememberNavController(),
 ) {
-    NavHost(navController = navController, startDestination = Routes.HOME, modifier = modifier) {
+    val reduced = ToolboxTheme.motion.reduced
+    SharedTransitionLayout(modifier) {
+        val transitions = remember(this) { PageTransitions(this) }
+        val spec = remember(transitions, reduced) { PageTransitionSpec(transitions, reduced) }
+        CompositionLocalProvider(LocalPageTransitions provides transitions) {
+            ToolboxNavGraph(
+                navController = navController,
+                spec = spec,
+                modifier = Modifier.onSizeChanged { transitions.rootWidth = it.width.toFloat() },
+            )
+        }
+    }
+}
+
+@Composable
+private fun ToolboxNavGraph(navController: NavHostController, spec: PageTransitionSpec, modifier: Modifier) {
+    NavHost(
+        navController = navController,
+        startDestination = Routes.HOME,
+        modifier = modifier,
+        enterTransition = spec.enter,
+        exitTransition = spec.exit,
+        popEnterTransition = spec.popEnter,
+        popExitTransition = spec.popExit,
+        predictivePopEnterTransition = spec.predictivePopEnter,
+        predictivePopExitTransition = spec.predictivePopExit,
+    ) {
         composable(Routes.HOME) { entry ->
             HomeRoute(nav = rememberNavigator(navController, entry))
         }

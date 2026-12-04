@@ -16,7 +16,7 @@ import kotlinx.coroutines.flow.Flow
  * 组件本身只认 TimeSeriesBuffer，不依赖 core；和 CategoryStyle.kt 一样，两边只在 ui 根包这里相遇。
  */
 
-/** 缓冲默认存多少个点：和滚动历史的容量一样（10 秒最多约 2000 个点，120 Hz 时约 1200 个，不随采样率涨）。 */
+/** 缓冲默认存多少个点：和滚动历史的容量一样（10 秒最多约 2000 个点，按 60 Hz 采样时约 600 个，不随采样率涨）。 */
 private const val DEFAULT_CAPACITY = HISTORY_CAPACITY
 
 /** [lineSources] 里表示「这条线画合成值」。 */
@@ -96,7 +96,7 @@ private fun TimeSeriesBuffer.fill(snapshot: HistorySnapshot, source: (line: Int)
  *
  * @param lineCount 缓冲有几条线，线序见 [setFrom]。单分量的数据源传 `lineCount = 1, withMagnitude = false`。
  * @param capacity 缓冲最多存多少个点。快照每帧最多一份，里面是按格抽稀过的历史（每 10 ms 最多两个点），
- *   10 秒最多约 2000 个（120 Hz 时约 1200 个），和采样率无关；默认和滚动历史的容量一样。迷你曲线只看最后 16 个点。
+ *   10 秒最多约 2000 个（按 60 Hz 采样时约 600 个），和采样率无关；默认和滚动历史的容量一样。迷你曲线只看最后 16 个点。
  */
 @Composable
 fun rememberHistoryBuffer(

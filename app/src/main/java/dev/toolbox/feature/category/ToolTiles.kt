@@ -9,6 +9,7 @@ import androidx.compose.ui.unit.dp
 import dev.toolbox.R
 import dev.toolbox.core.catalog.ToolCatalog
 import dev.toolbox.core.catalog.ToolId
+import dev.toolbox.core.nav.Routes
 import dev.toolbox.ui.color
 import dev.toolbox.ui.components.TileGrid
 import dev.toolbox.ui.components.ToolTile
@@ -48,6 +49,7 @@ fun CatalogToolTile(
         liveValue = liveValue.takeIf { card.clickable },
         accentColor = tool.category.color.container,
         wide = wide,
+        sharedKey = Routes.tool(tool.id).takeIf { card.clickable },
     )
 }
 
