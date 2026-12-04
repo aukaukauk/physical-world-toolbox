@@ -1,0 +1,72 @@
+package dev.toolbox.core.nfc
+
+import java.util.Locale
+
+/** 一次贴卡读到的摘要。ATQA 按空中传输的字节顺序显示，UID 各字节以冒号隔开。 */
+data class NfcTagSummary(
+    val uidHex: String,
+    val techs: List<String>,
+    val typeLabel: String,
+    val atqaHex: String?,
+    val sakHex: String?,
+    val maxTransceiveLength: Int?,
+    val mifareClassic: MifareClassicInfo?,
+    val ultralight: UltralightInfo?,
+    val ndef: NdefInfo?,
+)
+
+/** 系统报告的 Classic 兼容存储布局。 */
+data class MifareClassicInfo(val sectorCount: Int, val blockCount: Int, val sizeBytes: Int)
+
+/** 型号来自版本响应或系统的类型提示。versionHex 为读到的八字节版本响应。 */
+data class UltralightInfo(val model: String, val versionHex: String?)
+
+/** message 为空列表表示标签尚无消息，null 表示本次读取失败。 */
+data class NdefInfo(
+    val type: String,
+    val maxSize: Int,
+    val isWritable: Boolean,
+    val canMakeReadOnly: Boolean?,
+    val message: List<NdefRecordData>?,
+)
+
+internal fun ByteArray.tagHex(separator: String = ""): String =
+    joinToString(separator) { "%02X".format(Locale.ROOT, it.toInt() and 0xff) }
+
+/** NXP NTAG213/215/216 表 28、MF0ULX1 表 15。匹配完整版本，以免仅凭容量误认其他芯片。 */
+internal fun versionModel(version: ByteArray): String? = when (version.tagHex()) {
+    "0004040201000F03" -> "NTAG213"
+    "0004040201001103" -> "NTAG215"
+    "0004040201001303" -> "NTAG216"
+    "0004030101000B03", "0004030201000B03" -> "MIFARE Ultralight EV1 (48 B)"
+    "0004030101000E03", "0004030201000E03" -> "MIFARE Ultralight EV1 (128 B)"
+    else -> null
+}
+
+/** NXP AN10833 表 3、4。仅用于决定是否尝试读 Type 2 版本，不据此断言型号。 */
+internal fun mayBeType2(sak: Int?, atqa: ByteArray?): Boolean =
+    sak == 0 && atqa.contentEquals(byteArrayOf(0x44, 0x00))
+
+internal fun classicLabel(family: String, size: Int): String = when (size) {
+    320 -> "$family Mini"
+    1024 -> "$family 1K"
+    2048 -> "$family 2K"
+    4096 -> "$family 4K"
+    else -> family
+}
+
+/** 缺少型号响应或系统专用技术时，显示协议或兼容系列。ATQA 单独不足以识别芯片。 */
+internal fun tagFamilyLabel(techs: List<String>, sak: Int?, atqa: ByteArray?): String = when {
+    "IsoDep" in techs -> "ISO 14443-4 (CPU 卡)"
+    "NfcF" in techs -> "FeliCa"
+    "NfcV" in techs -> "ISO 15693 (NFC-V)"
+    "NfcB" in techs -> "ISO 14443-3 B"
+    "NfcA" in techs -> when {
+        sak != null && sak and 0x24 == 0x20 -> "ISO 14443-4 (CPU 卡)"
+        mayBeType2(sak, atqa) -> "NFC-A（可能为 Type 2 标签）"
+        sak == 0x08 || sak == 0x18 -> "MIFARE Classic / Plus 兼容卡"
+        else -> "ISO 14443-3 A"
+    }
+    "NfcBarcode" in techs -> "NFC 条码"
+    else -> "未知 NFC 标签"
+}
