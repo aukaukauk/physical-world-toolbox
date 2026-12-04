@@ -272,8 +272,12 @@ private const val ARC_MARKER = 16f
 /** 标记在地平线下时的透明度。 */
 private const val BELOW_HORIZON_ALPHA = 0.45f
 
+/** 纵轴顶端的高度角：这一天的最高点再留一成余量，不低于 20°、不超过 90°（冬天太阳很低时曲线也看得清）。 */
+private const val ARC_MIN_TOP_DEG = 20f
+private const val ARC_TOP_HEADROOM = 1.15f
+
 /**
- * 这一天的高度曲线：横轴是当地时间 0–24 时，纵轴是高度角（地平线以上 90° 占满，地平线以下只露出十几度），
+ * 这一天的高度曲线：横轴是当地时间 0–24 时，纵轴是高度角（按这一天的最高点缩放，地平线以下只露出一小段），
  * 点线是一整天的轨迹，实心圆是显示的那一刻；月亮画成当时的月相，北半球盈月右边亮。
  */
 @Composable
@@ -289,6 +293,8 @@ private fun SkyArc(state: SunMoonUiState, description: String) {
     val fraction = state.dayFraction
     val illumination = state.now?.moon?.illumination
     val southern = (state.located?.latitude ?: 0.0) < 0.0
+    val highest = maxOf(curve?.altitudes?.maxOrNull() ?: 0f, position?.altitudeDeg?.toFloat() ?: 0f)
+    val topDeg = (highest * ARC_TOP_HEADROOM).coerceIn(ARC_MIN_TOP_DEG, 90f)
     Canvas(
         Modifier
             .fillMaxWidth()
@@ -300,7 +306,7 @@ private fun SkyArc(state: SunMoonUiState, description: String) {
         val r = ARC_MARKER * s
         val horizonY = size.height * ARC_HORIZON / ARC_HEIGHT
         fun x(f: Float) = r + f * (size.width - 2 * r)
-        fun y(altitude: Float) = horizonY - altitude / 90f * (horizonY - r)
+        fun y(altitude: Float) = horizonY - altitude / topDeg * (horizonY - r)
 
         if (curve != null && curve.size > 1) {
             val path = Path()

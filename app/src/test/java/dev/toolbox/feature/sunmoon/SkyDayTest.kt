@@ -157,6 +157,22 @@ class SkyDayTest {
         assertTrue(sun.set!! in evening.startMillis..evening.endMillis)
     }
 
+    /**
+     * 手机时区和所在地对不上（北京的位置、手机设成洛杉矶时间）：北京的傍晚落在洛杉矶时间的凌晨，
+     * 仍要按太阳的升降分出早上和傍晚的黄金时刻，而不是按钟点。
+     */
+    @Test
+    fun goldenHoursFollowTheSunNotTheClock() {
+        val place = Place(beijing.latitude, beijing.longitude, ZoneId.of("America/Los_Angeles"))
+        val sun = report(place, LocalDate.of(2024, 12, 3)).sun
+        val morning = sun.goldenMorning!!
+        val evening = sun.goldenEvening!!
+        assertTrue(sun.rise!! in morning.startMillis..morning.endMillis)
+        assertTrue(sun.set!! in evening.startMillis..evening.endMillis)
+        // 这一天（洛杉矶时间）里，傍晚那段反而在前
+        assertTrue(evening.endMillis < morning.startMillis)
+    }
+
     /** USNO 逐时高度方位表：北京 2024-06-21。 */
     @Test
     fun positionsMatchUsnoTables() {

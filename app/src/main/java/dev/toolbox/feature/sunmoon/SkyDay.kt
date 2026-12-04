@@ -79,6 +79,9 @@ internal object SkyDays {
     /** 黄金时刻的高度范围（摄影里常用的定义）。 */
     const val GOLDEN_LOW_DEG = -4.0
     const val GOLDEN_HIGH_DEG = 6.0
+
+    /** 一段黄金时刻首尾的高度差在这个范围内，视为先升后降（中间到顶），早上、傍晚都算它。 */
+    private const val GOLDEN_DIRECTION_DEG = 1.0
     const val CIVIL_DEG = -6.0
     const val NAUTICAL_DEG = -12.0
     const val ASTRONOMICAL_DEG = -18.0
@@ -175,7 +178,9 @@ internal object SkyDays {
 
         val noon = upperTransit(startMillis, endMillis, longitudeDeg)
         val golden = windows(s, alt, listOf(GOLDEN_LOW_DEG, GOLDEN_HIGH_DEG)) { it in GOLDEN_LOW_DEG..GOLDEN_HIGH_DEG }
-        val pivot = noon ?: ((startMillis + endMillis) / 2)
+        // 早上、傍晚按太阳在这段里是升还是降来分，不按钟点：手机时区和所在地的经度对不上时，
+        // 当地的傍晚可能落在手机时间的上午。太阳整天都没升到 6°（高纬度的冬天）时，同一段先升后降，既是早上也是傍晚
+        val climb = { w: TimeWindow -> alt(w.endMillis) - alt(w.startMillis) }
         val day = SunDay(
             kind = kind,
             rise = horizon.firstOrNull { it.rising }?.timeMillis,
@@ -186,9 +191,8 @@ internal object SkyDays {
             civil = twilight(s, CIVIL_DEG, alt),
             nautical = twilight(s, NAUTICAL_DEG, alt),
             astronomical = twilight(s, ASTRONOMICAL_DEG, alt),
-            // 开始于正午之前的是早上的，之后的是傍晚的；太阳整天都没升到 6°（高纬度的冬天）时同一段既是早上也是傍晚
-            goldenMorning = golden.firstOrNull { it.startMillis < pivot },
-            goldenEvening = golden.lastOrNull { it.endMillis > pivot },
+            goldenMorning = golden.firstOrNull { climb(it) > -GOLDEN_DIRECTION_DEG },
+            goldenEvening = golden.lastOrNull { climb(it) < GOLDEN_DIRECTION_DEG },
         )
         return day to curve(s)
     }
