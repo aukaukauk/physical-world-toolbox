@@ -24,6 +24,10 @@ class RecordingHapticsTest {
     fun startConfirmsOnlyOnPlainPages() {
         assertEquals(HapticKind.CONFIRM, RecordingHaptics.feedback(RecorderState.Starting, recording, sensitive = false))
         assertNull(RecordingHaptics.feedback(RecorderState.Starting, recording, sensitive = true))
+        // 界面没看到「正在开始」那一帧，直接从空闲或上一条的「已保存」进到录制中，也算开始
+        assertEquals(HapticKind.CONFIRM, RecordingHaptics.feedback(RecorderState.Idle, recording, sensitive = false))
+        assertEquals(HapticKind.CONFIRM, RecordingHaptics.feedback(saved(StopCause.USER), recording, sensitive = false))
+        assertNull(RecordingHaptics.feedback(RecorderState.Idle, recording, sensitive = true))
         // 点下去那一刻（空闲 → 正在开始）什么都不出
         assertNull(RecordingHaptics.feedback(RecorderState.Idle, RecorderState.Starting, sensitive = false))
     }

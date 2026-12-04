@@ -12,7 +12,7 @@ import dev.toolbox.core.record.StopCause
  *
  * | 变化 | 普通页面 | 敏感页面（数据来自加速度计、陀螺仪、磁力计、麦克风） |
  * | --- | --- | --- |
- * | 正在开始 → 录制中 | 确认 | 不出（否则记录的头几十毫秒里就是我们自己的振动） |
+ * | （空闲、正在开始、已保存）→ 录制中 | 确认 | 不出（否则记录的头几十毫秒里就是我们自己的振动） |
  * | → 已保存（用户停止） | 确认 | 确认（录制器这时已经停了、文件已经收尾） |
  * | → 已保存（到上限、数据源断了） | 拒绝 | 拒绝 |
  * | → 已保存（离开页面） | 不出 | 不出 |
@@ -26,7 +26,8 @@ object RecordingHaptics {
     fun feedback(from: RecorderState, to: RecorderState, sensitive: Boolean): HapticKind? {
         if (from::class == to::class) return null
         return when (to) {
-            is RecorderState.Recording -> if (sensitive || from != RecorderState.Starting) null else HapticKind.CONFIRM
+            // 「正在开始」常常只停留一帧，界面未必看得到，所以从任何非录制状态进来都算开始
+            is RecorderState.Recording -> if (sensitive || from is RecorderState.Saving) null else HapticKind.CONFIRM
             is RecorderState.Saved -> when (to.cause) {
                 StopCause.USER -> HapticKind.CONFIRM
                 StopCause.LIMIT, StopCause.SOURCE_LOST -> HapticKind.REJECT
