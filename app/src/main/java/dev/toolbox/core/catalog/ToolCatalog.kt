@@ -218,11 +218,14 @@ object ToolCatalog {
         Tool(
             ToolId.ALTITUDE_PRESSURE, R.string.tool_altitude_pressure, R.string.tool_altitude_pressure_blurb,
             POSITION, M,
+            // 用卫星海拔校准参考气压时才要精确位置
+            optionalPermissions = setOf(LOCATION_PRECISE),
             sources = listOf(DataSourceId.PRESSURE),
             requires = listOf(needs(Hardware.BAROMETER)),
+            implemented = true,
             tag = R.string.tool_altitude_pressure_tag,
         ),
-        gnss(ToolId.GPS, R.string.tool_gps, R.string.tool_gps_blurb),
+        gnss(ToolId.GPS, R.string.tool_gps, R.string.tool_gps_blurb, implemented = true),
         // 「原始观测量」按钮通往 GNSS 原始观测量数据源页
         gnss(
             ToolId.SKY_VIEW, R.string.tool_sky_view, R.string.tool_sky_view_blurb, implemented = true,
@@ -233,6 +236,7 @@ object ToolCatalog {
             permissions = setOf(LOCATION_PRECISE),
             sources = listOf(DataSourceId.GNSS, DataSourceId.PRESSURE),
             requires = listOf(needs(Hardware.GNSS)),
+            implemented = true,
         ),
         gnss(ToolId.TRACK, R.string.tool_track, R.string.tool_track_blurb),
         Tool(
