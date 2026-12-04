@@ -29,5 +29,5 @@ internal object HomeTabMotion {
  * 只在进出状态变的时候重组一次。
  */
 @Composable
-internal fun AnimatedVisibilityScope.leavingHidden(): Modifier =
-    if (transition.targetState == EnterExitState.PostExit) Modifier.clearAndSetSemantics { } else Modifier
+internal fun Modifier.leavingHidden(scope: AnimatedVisibilityScope): Modifier =
+    if (scope.transition.targetState == EnterExitState.PostExit) clearAndSetSemantics { } else this

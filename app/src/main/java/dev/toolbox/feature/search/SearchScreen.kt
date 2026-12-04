@@ -245,7 +245,7 @@ fun SearchScreen(
                 state = phaseState,
                 modifier = Modifier
                     .fillMaxSize()
-                    .then(leavingHidden())
+                    .leavingHidden(this)
                     .scrollEdgeFade(phaseState, colors.background),
                 // 底部的 safe drawing 包含键盘：键盘弹出时内容也能滚到键盘上方
                 contentPadding = PaddingValues(
@@ -279,7 +279,7 @@ fun SearchScreen(
                             SectionLabel(
                                 text = stringResource(R.string.search_result_count, shown.results.size),
                                 modifier = Modifier
-                                    .then(searchItem())
+                                    .searchItem(this)
                                     .semantics { liveRegion = LiveRegionMode.Polite },
                             )
                         }
@@ -291,7 +291,7 @@ fun SearchScreen(
                                     focusManager.clearFocus()
                                     onResult(result.target)
                                 },
-                                modifier = Modifier.then(searchItem()),
+                                modifier = Modifier.searchItem(this),
                             )
                         }
                     }
@@ -307,18 +307,20 @@ fun SearchScreen(
  * 看着乱；错开以后旧行先走、新行后到。「减少动态效果」打开时什么也不做。
  */
 @Composable
-private fun LazyItemScope.searchItem(): Modifier {
+private fun Modifier.searchItem(scope: LazyItemScope): Modifier {
     val motion = ToolboxTheme.motion
-    if (motion.reduced) return Modifier
-    return Modifier.animateItem(
-        fadeInSpec = tween(
-            ToolboxDurations.ContentFadeIn,
-            delayMillis = ToolboxDurations.ContentFadeOut,
-            easing = ToolboxEasing.EaseOut,
-        ),
-        placementSpec = motion.itemPlacement(),
-        fadeOutSpec = tween(ToolboxDurations.ContentFadeOut, easing = ToolboxEasing.Ease),
-    )
+    if (motion.reduced) return this
+    return with(scope) {
+        this@searchItem.animateItem(
+            fadeInSpec = tween(
+                ToolboxDurations.ContentFadeIn,
+                delayMillis = ToolboxDurations.ContentFadeOut,
+                easing = ToolboxEasing.EaseOut,
+            ),
+            placementSpec = motion.itemPlacement(),
+            fadeOutSpec = tween(ToolboxDurations.ContentFadeOut, easing = ToolboxEasing.Ease),
+        )
+    }
 }
 
 /**
@@ -326,8 +328,8 @@ private fun LazyItemScope.searchItem(): Modifier {
  * 只在进出状态变的时候重组一次。
  */
 @Composable
-private fun AnimatedVisibilityScope.leavingHidden(): Modifier =
-    if (transition.targetState == EnterExitState.PostExit) Modifier.clearAndSetSemantics { } else Modifier
+private fun Modifier.leavingHidden(scope: AnimatedVisibilityScope): Modifier =
+    if (scope.transition.targetState == EnterExitState.PostExit) clearAndSetSemantics { } else this
 
 /** 行与行之间 8（和首页数据源列表一样）。 */
 private val RowGap = 8.dp

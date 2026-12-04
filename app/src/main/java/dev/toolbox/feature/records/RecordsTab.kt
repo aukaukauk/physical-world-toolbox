@@ -69,7 +69,7 @@ fun LazyListScope.recordsTab(state: RecordsTabState, onOpen: (String) -> Unit, t
                 style = ToolboxTheme.typography.sectionLabel,
                 color = ToolboxTheme.colors.inkSecondary,
                 modifier = Modifier
-                    .then(recordsItem())
+                    .recordsItem(this)
                     .then(tabMotion)
                     .padding(top = ToolboxDimens.HomeSectionGap),
             )
@@ -79,7 +79,7 @@ fun LazyListScope.recordsTab(state: RecordsTabState, onOpen: (String) -> Unit, t
                 title = stringResource(R.string.records_load_failed),
                 message = stringResource(R.string.records_empty_message),
                 modifier = Modifier
-                    .then(recordsItem())
+                    .recordsItem(this)
                     .then(tabMotion)
                     .padding(top = ToolboxDimens.HomeSectionGap),
             )
@@ -90,7 +90,7 @@ fun LazyListScope.recordsTab(state: RecordsTabState, onOpen: (String) -> Unit, t
                     title = stringResource(R.string.records_empty_title),
                     message = stringResource(R.string.records_empty_message),
                     modifier = Modifier
-                        .then(recordsItem())
+                        .recordsItem(this)
                         .then(tabMotion)
                         .padding(top = ToolboxDimens.HomeSectionGap),
                 )
@@ -100,7 +100,7 @@ fun LazyListScope.recordsTab(state: RecordsTabState, onOpen: (String) -> Unit, t
                 RecordsHeader(
                     summary = stringResource(R.string.records_summary, state.items.size, state.totalBytesText),
                     modifier = Modifier
-                        .then(recordsItem())
+                        .recordsItem(this)
                         .then(tabMotion)
                         .padding(top = ToolboxDimens.HomeSectionGap, bottom = RowGap),
                 )
@@ -110,7 +110,7 @@ fun LazyListScope.recordsTab(state: RecordsTabState, onOpen: (String) -> Unit, t
                     item,
                     onClick = { onOpen(item.id) },
                     modifier = Modifier
-                        .then(recordsItem())
+                        .recordsItem(this)
                         .then(tabMotion)
                         .padding(bottom = RowGap),
                 )
@@ -126,18 +126,20 @@ fun LazyListScope.recordsTab(state: RecordsTabState, onOpen: (String) -> Unit, t
  * 「减少动态效果」打开时什么也不做。
  */
 @Composable
-private fun LazyItemScope.recordsItem(): Modifier {
+private fun Modifier.recordsItem(scope: LazyItemScope): Modifier {
     val motion = ToolboxTheme.motion
-    if (motion.reduced) return Modifier
-    return Modifier.animateItem(
-        fadeInSpec = tween(
-            ToolboxDurations.ContentFadeIn,
-            delayMillis = ToolboxDurations.ContentFadeOut,
-            easing = ToolboxEasing.EaseOut,
-        ),
-        placementSpec = motion.itemPlacement(),
-        fadeOutSpec = tween(ToolboxDurations.ContentFadeOut, easing = ToolboxEasing.Ease),
-    )
+    if (motion.reduced) return this
+    return with(scope) {
+        this@recordsItem.animateItem(
+            fadeInSpec = tween(
+                ToolboxDurations.ContentFadeIn,
+                delayMillis = ToolboxDurations.ContentFadeOut,
+                easing = ToolboxEasing.EaseOut,
+            ),
+            placementSpec = motion.itemPlacement(),
+            fadeOutSpec = tween(ToolboxDurations.ContentFadeOut, easing = ToolboxEasing.Ease),
+        )
+    }
 }
 
 /** 行间距 10（设计稿记录页 `gap: 10px`）。 */

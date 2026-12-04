@@ -236,7 +236,7 @@ fun HomeScreen(
                 state = listState,
                 modifier = Modifier
                     .fillMaxSize()
-                    .then(leavingHidden())
+                    .leavingHidden(this)
                     .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top))
                     // 标题、分段切换跟着列表滚；滚上去时在状态栏下面 24 dp 里淡进底色。静止时标题离这里还有 28，不画
                     .scrollEdgeFade(listState, ToolboxTheme.colors.background),

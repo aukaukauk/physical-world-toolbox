@@ -246,7 +246,7 @@ fun RecordDetailScreen(
             label = "record-detail",
         ) { body ->
             Column(
-                modifier = Modifier.then(leavingHidden()),
+                modifier = Modifier.leavingHidden(this),
                 verticalArrangement = Arrangement.spacedBy(ToolboxDimens.SectionGapCompact),
             ) {
                 when (body) {
@@ -306,8 +306,8 @@ internal sealed interface DetailBody {
  * 只在进出状态变的时候重组一次。
  */
 @Composable
-private fun AnimatedVisibilityScope.leavingHidden(): Modifier =
-    if (transition.targetState == EnterExitState.PostExit) Modifier.clearAndSetSemantics { } else Modifier
+private fun Modifier.leavingHidden(scope: AnimatedVisibilityScope): Modifier =
+    if (scope.transition.targetState == EnterExitState.PostExit) clearAndSetSemantics { } else this
 
 @Composable
 private fun DetailContent(
@@ -433,7 +433,7 @@ private fun HeaderCard(
                         editing = false
                     },
                     onCancel = { editing = false },
-                    modifier = Modifier.then(leavingHidden()),
+                    modifier = Modifier.leavingHidden(this),
                 )
             } else {
                 HeaderActions(
@@ -445,7 +445,7 @@ private fun HeaderCard(
                     },
                     onOpenTool,
                     onOpenSource,
-                    Modifier.then(leavingHidden()),
+                    Modifier.leavingHidden(this),
                 )
             }
         }
@@ -828,12 +828,12 @@ private fun DeleteSection(onDelete: () -> Unit, initiallyConfirming: Boolean, mo
         transitionSpec = { motion.contentSwap() },
     ) { shownConfirming ->
         if (shownConfirming) {
-            DeleteConfirmCard(onDelete, onCancel = { confirming = false }, Modifier.then(leavingHidden()))
+            DeleteConfirmCard(onDelete, onCancel = { confirming = false }, Modifier.leavingHidden(this))
         } else {
             SmallPillButton(
                 stringResource(R.string.records_delete),
                 { confirming = true },
-                modifier = Modifier.then(leavingHidden()),
+                modifier = Modifier.leavingHidden(this),
                 containerColor = colors.card,
             )
         }
