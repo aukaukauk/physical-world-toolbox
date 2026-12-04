@@ -9,7 +9,7 @@ import dev.toolbox.R
 /**
  * 工具可以声明的权限。工具目录用它显示「所需权限」；[rememberPermissionGate] 负责申请。
  *
- * 清单里声明了麦克风、定位、相机、附近设备（[supportedInThisVersion]）。其余几项只用于目录展示，
+ * 清单里声明了麦克风、定位、相机、附近设备、身体活动（[supportedInThisVersion]）。其余几项只用于目录展示，
  * 做到对应工具时再进清单、再接入申请流程。
  *
  * @property manifestPermissions 申请时一起提交给系统的权限。空表示不是运行时权限（例如 USB 按设备授权）。
@@ -66,10 +66,11 @@ enum class AppPermission(
 
     PHONE_STATE(R.string.permission_phone_state, listOf(Manifest.permission.READ_PHONE_STATE), false),
 
+    /** 身体活动：计步工具读计步器、步伐检测要它（Android 10 起是运行时权限）。 */
     ACTIVITY_RECOGNITION(
         R.string.permission_activity_recognition,
         listOf(Manifest.permission.ACTIVITY_RECOGNITION),
-        false,
+        true,
     ),
 
     /** USB 由系统按设备弹窗授权，不是运行时权限。 */

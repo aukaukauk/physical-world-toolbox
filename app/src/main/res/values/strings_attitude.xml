@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- AttitudeRoute 的文案。资源名用 attitude_ 前缀。 -->
+<resources>
+    <string name="attitude_show_info">查看说明卡</string>
+    <string name="attitude_info_title">说明卡</string>
+    <string name="attitude_close_info">关闭说明卡</string>
+
+    <string name="attitude_horizon_description">人工地平线。白色是天空，深色是地面，中间的横条是手机。</string>
+    <string name="attitude_horizon_reading">俯仰 %1$s，横滚 %2$s</string>
+    <string name="attitude_waiting">等待读数</string>
+    <string name="attitude_near_vertical">接近竖直，横滚和航向没有意义</string>
+
+    <string name="attitude_pitch">俯仰</string>
+    <string name="attitude_roll">横滚</string>
+    <string name="attitude_heading">航向</string>
+
+    <string name="attitude_reference">把手机当飞机：平放、屏幕朝上是零位，顶边是机头。顶边抬起俯仰为正，右边沉下横滚为正。航向是顶边指向的磁北方位，不是真北。</string>
+
+    <string name="attitude_hold">锁定姿态</string>
+    <string name="attitude_held">已锁定 · 点击继续</string>
+    <string name="attitude_no_sensor">这台手机没有旋转向量传感器，姿态仪用不了。</string>
+
+    <string name="attitude_info_what">手机相对水平面的俯仰、横滚，以及顶边指向的磁北航向。来自系统的旋转向量（加速度计、陀螺仪、磁力计融合）。</string>
+    <string name="attitude_info_range">俯仰 ±90°，横滚 ±180°，航向 0–360°。俯仰超过约 80° 时横滚和航向没有意义。</string>
+    <string name="attitude_info_error">静止时俯仰、横滚约 ±0.5°。航向常有几度误差，靠近铁器、磁铁时更大。</string>
+    <string name="attitude_info_failure">在车里、电梯里持续加速或转弯时，「向下」会被带偏；附近有强磁场或磁力计需要校准时，航向不准（可以到指南针页按提示画 8 字）。</string>
+</resources>
