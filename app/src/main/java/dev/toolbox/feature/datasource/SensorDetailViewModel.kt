@@ -1,5 +1,6 @@
 package dev.toolbox.feature.datasource
 
+import android.content.Context
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dev.toolbox.core.catalog.Category
@@ -8,6 +9,9 @@ import dev.toolbox.core.catalog.SensorTypes
 import dev.toolbox.core.catalog.SourceKey
 import dev.toolbox.core.catalog.ToolCatalog
 import dev.toolbox.core.permission.AppPermission
+import dev.toolbox.core.record.RecordStore
+import dev.toolbox.core.record.StopCause
+import dev.toolbox.core.record.isActive
 import dev.toolbox.core.source.DataSources
 import dev.toolbox.core.source.HistorySnapshot
 import dev.toolbox.core.source.SensorReading
@@ -16,10 +20,9 @@ import dev.toolbox.core.source.SensorStatus
 import dev.toolbox.core.source.historySnapshots
 import dev.toolbox.core.source.smoothPerFrame
 import dev.toolbox.core.stateInScreen
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
-import kotlinx.coroutines.Job
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -42,9 +45,6 @@ import kotlinx.coroutines.withTimeoutOrNull
 /** 注册后这么久还没有任何读数，就说明「已注册，等待读数变化」，不让读数区一直空着。 */
 internal const val WAITING_AFTER_MILLIS = 1_500L
 
-/** 「后续版本提供」显示多久。 */
-internal const val LATER_HINT_MILLIS = 2_000L
-
 /**
  * 一个系统传感器的数据源页（除麦克风以外全部传感器，含厂商私有）。按键构造，一个页面一份。
  *
@@ -60,6 +60,8 @@ class SensorDetailViewModel(
     key: SourceKey,
     sources: DataSources,
     catalog: ToolCatalog,
+    records: () -> RecordStore,
+    appScope: CoroutineScope,
 ) : ViewModel() {
 
     private val source: SensorSource? = sources.sensor(key)
@@ -113,7 +115,10 @@ class SensorDetailViewModel(
      * 同一采样间隔的订阅还在的话，拿到权限后也不会重开。
      */
     fun setActive(ready: Boolean) {
-        if (permission != null) active.value = ready
+        if (permission == null) return
+        active.value = ready
+        // 权限被收回：数据源不再给读数
+        if (!ready) recorder.stop(StopCause.SOURCE_LOST)
     }
 
     /** 这一页用的读数：[active] 为 false 时什么也不订阅。 */
@@ -124,7 +129,92 @@ class SensorDetailViewModel(
     }
 
     private val flags = MutableStateFlow(DetailFlags())
-    private var hintJob: Job? = null
+
+    // ── 录制和导出 ──
+
+    /** 录制器。读数的时间戳是 `elapsedRealtimeNanos`，录制器用同一个时钟。 */
+    val recorder = sourceRecorder(records, viewModelScope, appScope)
+
+    /** 「导出 CSV」。 */
+    val exporter = SourceCsvExporter(viewModelScope)
+
+    /** 每秒最多约 100 行（硬件比 60 Hz 快时）。录制和导出用同一份节流。 */
+    private val throttle = RowThrottle(FAST_ROW_INTERVAL_NANOS)
+
+    /** 导出用的最近 10 秒：列按最近一条读数的数组长度定，长度变了从头积累。 */
+    private class ExportBuffer(val spec: SensorRowSpec) {
+        val rows = RecentRows(spec.width)
+        val row = DoubleArray(spec.width)
+    }
+
+    @Volatile
+    private var exportBuffer: ExportBuffer? = null
+
+    /** 这次录制的列（开始那一刻定下）和复用的一行。 */
+    private class RecordPlan(val spec: SensorRowSpec) {
+        val row = DoubleArray(spec.width)
+    }
+
+    @Volatile
+    private var recordPlan: RecordPlan? = null
+
+    /** 最近一条读数的数组长度；还没有读数时为 null（这时不能开始录制）。 */
+    @Volatile
+    private var latestLength: Int? = null
+
+    /**
+     * 每一条读数都经过这里（状态流里、合并到每帧之前，Default 线程上一条接一条）：
+     * 节流后填成一行，放进导出的缓冲；在录时追加到记录里。曲线为了滚动补出来的点（[holdLast]）不经过这里。
+     */
+    private fun take(r: SensorReading) {
+        if (!throttle.tryPass(r.timestampNanos)) return
+        latestLength = r.values.size
+        val spec = SensorRecording.spec(layout, r.values.size)
+        val buffer = exportBuffer?.takeIf { it.spec == spec } ?: ExportBuffer(spec).also { exportBuffer = it }
+        SensorRecording.fill(spec, r.values, r.accuracy, buffer.row)
+        buffer.rows.add(r.timestampNanos, buffer.row)
+        val plan = recordPlan ?: return
+        if (!recorder.isRecording) return
+        if (plan.spec == spec) {
+            recorder.append(buffer.row, r.timestampNanos)
+        } else {
+            SensorRecording.fill(plan.spec, r.values, r.accuracy, plan.row)
+            recorder.append(plan.row, r.timestampNanos)
+        }
+    }
+
+    /**
+     * 开始 / 停止录制。列按最近一条读数定（[SensorRecording.spec]）；还没有读数时什么也不做（按钮这时是禁用的）。
+     *
+     * @param title 页面标题（传感器名），做记录的默认标题和列名的开头。
+     * @param text 取字符串资源（分量含义、单位）。
+     */
+    fun toggleRecording(title: String, text: (Int) -> String) {
+        if (recorder.state.value.isActive) {
+            recorder.stop()
+            return
+        }
+        val length = latestLength ?: return
+        val spec = SensorRecording.spec(layout, length)
+        recordPlan = RecordPlan(spec)
+        recorder.start(
+            tool = null,
+            toolName = title,
+            columns = SensorRecording.columns(spec, typeInfo, title, text),
+            sourceKey = canonical.encode(),
+        )
+    }
+
+    fun dismissRecording() = recorder.dismiss()
+
+    /** 「导出 CSV」：最近 10 秒的读数，列和录制的一样。 */
+    fun export(context: Context, title: String, text: (Int) -> String) {
+        val buffer = exportBuffer
+        val columns = buffer?.let { SensorRecording.columns(it.spec, typeInfo, title, text) }.orEmpty()
+        exporter.export(context, title, columns, buffer?.rows?.snapshot().orEmpty())
+    }
+
+    fun dismissExport() = exporter.dismiss()
 
     /** 一次刷新：原始读数和主读数区平滑后的分量（不平滑时为 null）。 */
     private class LiveFrame(val reading: SensorReading, val panel: List<Float>?)
@@ -140,6 +230,7 @@ class SensorDetailViewModel(
         // 光线这类「变了才报」的读数停下来后照样每帧发，直到大数字走到最后一条读数
         val smoother = panelSmoother(smoothingFor(layout, type, source.info.reportingMode), panelComponents(layout))
         val live: Flow<LiveFrame?> = readings
+            .onEach(::take)
             .smoothPerFrame(smoother)
             .map { f -> LiveFrame(f.state.raw, f.state.at(f.nanos)) }
             .onEach { lastSeen = it }
@@ -205,14 +296,17 @@ class SensorDetailViewModel(
         flags.update { it.copy(cellsExpanded = !it.cellsExpanded) }
     }
 
-    /** 录制、导出这一版都不做：按钮文字换成「后续版本提供」约两秒。 */
-    fun onLater(action: LaterAction) {
-        flags.update { it.copy(laterHint = action) }
-        hintJob?.cancel()
-        hintJob = viewModelScope.launch {
-            delay(LATER_HINT_MILLIS)
-            flags.update { it.copy(laterHint = null) }
+    init {
+        // 传感器出错、被系统拒绝注册：数据源断了，停止并保存
+        source?.let { s ->
+            viewModelScope.launch {
+                s.status.collect { if (it is SensorStatus.Unavailable) recorder.stop(StopCause.SOURCE_LOST) }
+            }
         }
+    }
+
+    override fun onCleared() {
+        recorder.close()
     }
 
     /**

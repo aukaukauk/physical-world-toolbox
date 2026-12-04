@@ -1,9 +1,12 @@
 package dev.toolbox.feature.datasource.radio
 
+import android.content.Context
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dev.toolbox.core.catalog.DataSourceId
 import dev.toolbox.core.catalog.ToolCatalog
+import dev.toolbox.core.record.RecordStore
+import dev.toolbox.core.record.isActive
 import dev.toolbox.core.source.HardwareInventory
 import dev.toolbox.core.source.HistorySnapshot
 import dev.toolbox.core.source.cellular.CellInfoSnapshot
@@ -11,13 +14,13 @@ import dev.toolbox.core.source.cellular.CellularReading
 import dev.toolbox.core.source.cellular.CellularSource
 import dev.toolbox.core.stateInScreen
 import dev.toolbox.feature.datasource.ChartSpan
-import dev.toolbox.feature.datasource.LATER_HINT_MILLIS
-import dev.toolbox.feature.datasource.LaterAction
+import dev.toolbox.feature.datasource.RecentRows
+import dev.toolbox.feature.datasource.SourceCsvExporter
+import dev.toolbox.feature.datasource.sourceRecorder
 import dev.toolbox.feature.datasource.toolChips
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
-import kotlinx.coroutines.Job
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -27,8 +30,8 @@ import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.onStart
-import kotlinx.coroutines.launch
 
 /**
  * 蜂窝小区数据源页。
@@ -41,6 +44,8 @@ class CellularDetailViewModel(
     private val cellular: CellularSource?,
     catalog: ToolCatalog,
     hardware: HardwareInventory,
+    records: () -> RecordStore,
+    appScope: CoroutineScope,
 ) : ViewModel() {
 
     private val base = CellularDetailUiState(
@@ -50,24 +55,59 @@ class CellularDetailViewModel(
 
     /** 精确位置权限到位后由页面置 true。 */
     private val active = MutableStateFlow(false)
-    private val hint = MutableStateFlow<LaterAction?>(null)
-    private var hintJob: Job? = null
 
     fun setActive(value: Boolean) {
         active.value = value
     }
 
-    fun onLater(action: LaterAction) {
-        hint.value = action
-        hintJob?.cancel()
-        hintJob = viewModelScope.launch {
-            delay(LATER_HINT_MILLIS)
-            hint.value = null
+    /** 录制器。蜂窝读数的时间戳是 `elapsedRealtimeNanos`，录制器用同一个时钟。 */
+    val recorder = sourceRecorder(records, viewModelScope, appScope)
+
+    /** 「导出 CSV」：最近 10 秒的信号读数，列和录制的一样（[CellularDetailRecording]）。 */
+    val exporter = SourceCsvExporter(viewModelScope)
+    private val recent = RecentRows(CellularDetailRecording.COLUMNS.size)
+    private val row = DoubleArray(CellularDetailRecording.COLUMNS.size)
+
+    /** 最近一次小区信息（没有权限、不在服务中时为 null），填小区身份那几列。 */
+    @Volatile
+    private var latestCells: CellInfoSnapshot? = null
+
+    /**
+     * 每条信号读数都经过这里：放进导出的缓冲，在录时追加一行。飞行模式、无服务时也录（状态一列写明，信号各列留空）。
+     */
+    private fun take(r: CellularReading) {
+        CellularDetailRecording.fill(r, latestCells, row)
+        recent.add(r.timestampNanos, row)
+        if (recorder.isRecording) recorder.append(row, r.timestampNanos)
+    }
+
+    /** 开始 / 停止录制。[title] 是页面标题（「蜂窝小区」）。 */
+    fun toggleRecording(title: String) {
+        if (recorder.state.value.isActive) {
+            recorder.stop()
+        } else {
+            recorder.start(
+                tool = null,
+                toolName = title,
+                columns = CellularDetailRecording.COLUMNS,
+                sourceKey = DataSourceId.CELLULAR.key.encode(),
+            )
         }
     }
 
+    fun dismissRecording() = recorder.dismiss()
+
+    fun export(context: Context, title: String) =
+        exporter.export(context, title, CellularDetailRecording.COLUMNS, recent.snapshot())
+
+    fun dismissExport() = exporter.dismiss()
+
+    override fun onCleared() {
+        recorder.close()
+    }
+
     val state: StateFlow<CellularDetailUiState> = if (cellular == null) {
-        hint.map { base.copy(laterHint = it) }
+        flowOf(base)
     } else {
         val signal = cellular.readings.map<_, CellularReading?> { it }.onStart { emit(null) }
         // 只在有权限、且页面在显示读数时读小区信息；飞行模式、没有卡、无服务时不去请求
@@ -77,7 +117,10 @@ class CellularDetailViewModel(
             .flatMapLatest { on ->
                 if (on) cellular.cellInfo.map<_, CellInfoSnapshot?> { it }.onStart { emit(null) } else flowOf(null)
             }
-        combine(signal, cells, hint) { r, c, h -> base.copy(reading = r, cells = c, laterHint = h) }
+            .onEach { latestCells = it }
+        // 录制和导出另订阅一次信号（数据源是共享的热流，只注册一次）：每条读数都要经过，不能被 combine 合并掉
+        val recorded = cellular.readings.onEach(::take).map { }.onStart { emit(Unit) }
+        combine(signal, cells, recorded) { r, c, _ -> base.copy(reading = r, cells = c) }
     }
         .stateInScreen(viewModelScope, base)
 

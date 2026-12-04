@@ -1,9 +1,12 @@
 package dev.toolbox.feature.datasource
 
+import android.content.Context
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dev.toolbox.core.catalog.DataSourceId
 import dev.toolbox.core.catalog.ToolCatalog
+import dev.toolbox.core.record.RecordStore
+import dev.toolbox.core.record.isActive
 import dev.toolbox.core.source.HardwareInventory
 import dev.toolbox.core.source.HistorySnapshot
 import dev.toolbox.core.source.SensorAccuracy
@@ -12,19 +15,18 @@ import dev.toolbox.core.source.battery.BatteryReading
 import dev.toolbox.core.source.battery.BatterySource
 import dev.toolbox.core.source.historySnapshots
 import dev.toolbox.core.stateInScreen
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.Job
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.mapNotNull
+import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.onStart
-import kotlinx.coroutines.launch
 
 /**
  * 电池数据源页。有人收集 [state] / [history] 时才订阅电池（[stateInScreen]），页面展开完才收集
@@ -36,6 +38,8 @@ class BatteryDetailViewModel(
     private val battery: BatterySource?,
     catalog: ToolCatalog,
     hardware: HardwareInventory,
+    records: () -> RecordStore,
+    appScope: CoroutineScope,
 ) : ViewModel() {
 
     private val base = BatteryDetailUiState(
@@ -43,25 +47,58 @@ class BatteryDetailViewModel(
         tools = toolChips(catalog.usingSource(DataSourceId.BATTERY)) { hardware.supports(it) },
     )
 
-    private val hint = MutableStateFlow<LaterAction?>(null)
-    private var hintJob: Job? = null
+    /** 录制器。电池读数的时间戳是 `elapsedRealtimeNanos`，录制器用同一个时钟。 */
+    val recorder = sourceRecorder(records, viewModelScope, appScope)
 
-    /** 录制、导出这一版都不做：按钮文字换成「后续版本提供」约两秒。 */
-    fun onLater(action: LaterAction) {
-        hint.value = action
-        hintJob?.cancel()
-        hintJob = viewModelScope.launch {
-            delay(LATER_HINT_MILLIS)
-            hint.value = null
+    /** 「导出 CSV」：最近 10 秒的每一条读数（约每秒 4 行），列和录制的一样（[BatteryDetailRecording]）。 */
+    val exporter = SourceCsvExporter(viewModelScope)
+    private val recent = RecentRows(BatteryDetailRecording.COLUMNS.size)
+    private val row = DoubleArray(BatteryDetailRecording.COLUMNS.size)
+    private val throttle = RowThrottle(BatteryDetailRecording.MIN_ROW_INTERVAL_NANOS)
+
+    /** 每条读数都经过这里（Default 线程上一条接一条）：放进导出的缓冲；在录时每秒最多追加一行。 */
+    private fun take(r: BatteryReading) {
+        BatteryDetailRecording.fill(r, row)
+        recent.add(r.timestampNanos, row)
+        if (!recorder.isRecording) {
+            throttle.reset()
+            return
+        }
+        if (throttle.tryPass(r.timestampNanos)) recorder.append(row, r.timestampNanos)
+    }
+
+    /** 开始 / 停止录制。[title] 是页面标题（「电池」）。 */
+    fun toggleRecording(title: String) {
+        if (recorder.state.value.isActive) {
+            recorder.stop()
+        } else {
+            recorder.start(
+                tool = null,
+                toolName = title,
+                columns = BatteryDetailRecording.COLUMNS,
+                sourceKey = DataSourceId.BATTERY.key.encode(),
+            )
         }
     }
 
+    fun dismissRecording() = recorder.dismiss()
+
+    fun export(context: Context, title: String) =
+        exporter.export(context, title, BatteryDetailRecording.COLUMNS, recent.snapshot())
+
+    fun dismissExport() = exporter.dismiss()
+
+    override fun onCleared() {
+        recorder.close()
+    }
+
     val state: StateFlow<BatteryDetailUiState> = if (battery == null) {
-        hint.map { base.copy(laterHint = it) }
+        flowOf(base)
     } else {
-        combine(battery.readings.onStart<BatteryReading?> { emit(null) }, hint) { r, h ->
-            base.copy(reading = r, laterHint = h)
-        }
+        battery.readings
+            .onEach(::take)
+            .onStart<BatteryReading?> { emit(null) }
+            .map { r -> base.copy(reading = r) }
     }
         .flowOn(Dispatchers.Default)
         .stateInScreen(viewModelScope, base)

@@ -8,7 +8,6 @@ import dev.toolbox.core.source.wifi.WifiReading
 import dev.toolbox.core.source.wifi.WifiSecurity
 import dev.toolbox.feature.datasource.ChartSpan
 import dev.toolbox.feature.datasource.InfoValue
-import dev.toolbox.feature.datasource.LaterAction
 import dev.toolbox.feature.datasource.ToolChip
 
 /** Wi-Fi 曲线的纵轴（v2 稿 DataWifi：−95 到 −30 dBm）。读数超出时往外扩，见 [signalSpan]。 */
@@ -42,7 +41,6 @@ data class WifiDetailUiState(
     val present: Boolean = true,
     val reading: WifiReading? = null,
     val tools: List<ToolChip> = emptyList(),
-    val laterHint: LaterAction? = null,
 ) {
     val status: WifiStatus get() = wifiStatus(present, reading)
 

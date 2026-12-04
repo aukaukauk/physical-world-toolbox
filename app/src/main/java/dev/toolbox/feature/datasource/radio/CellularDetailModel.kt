@@ -10,7 +10,6 @@ import dev.toolbox.core.source.cellular.CellularMath
 import dev.toolbox.core.source.cellular.CellularReading
 import dev.toolbox.feature.datasource.ChartSpan
 import dev.toolbox.feature.datasource.InfoValue
-import dev.toolbox.feature.datasource.LaterAction
 import dev.toolbox.feature.datasource.ToolChip
 
 /** 蜂窝曲线的纵轴（v2 稿 DataCell：−125 到 −70 dBm）。读数超出时往外扩，见 [signalSpan]。 */
@@ -39,7 +38,6 @@ data class CellularDetailUiState(
     val reading: CellularReading? = null,
     val cells: CellInfoSnapshot? = null,
     val tools: List<ToolChip> = emptyList(),
-    val laterHint: LaterAction? = null,
 ) {
     val status: CellularStatus get() = cellularStatus(present, reading?.state)
 }

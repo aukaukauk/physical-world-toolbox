@@ -6,9 +6,11 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.toolbox.R
 import dev.toolbox.core.appViewModel
 import dev.toolbox.core.catalog.Category
@@ -23,6 +25,8 @@ import dev.toolbox.core.permission.PermissionPrompt
 import dev.toolbox.core.permission.PermissionStatus
 import dev.toolbox.core.permission.PermissionUiState
 import dev.toolbox.core.permission.rememberPermissionGate
+import dev.toolbox.core.record.RecorderState
+import dev.toolbox.core.record.StopRecordingWhenHidden
 import dev.toolbox.core.source.HistorySnapshot
 import dev.toolbox.core.source.ReportingMode
 import dev.toolbox.core.source.RollingHistory
@@ -56,7 +60,9 @@ import kotlin.math.sin
 /** 传感器数据源页入口（麦克风以外的全部传感器）。 */
 @Composable
 internal fun SensorDetailRoute(key: SourceKey, nav: AppNavigator) {
-    val vm = appViewModel(key = "sensor:" + key.encode()) { SensorDetailViewModel(key, it.sources, it.catalog) }
+    val vm = appViewModel(key = "sensor:" + key.encode()) {
+        SensorDetailViewModel(key, it.sources, it.catalog, records = { it.records }, appScope = it.appScope)
+    }
     // 页面展开完才订阅传感器：转场里是完整的版式（读数「—」或上次的读数、空曲线），不逐帧重组、重画曲线
     val state by vm.state.collectAsStateWhenSettled()
     val span by vm.span.collectAsStateWhenSettled()
@@ -64,6 +70,15 @@ internal fun SensorDetailRoute(key: SourceKey, nav: AppNavigator) {
     val gate = vm.permission?.let { rememberPermissionGate(it) }
     val ready = gate?.state?.isReady ?: true
     LaunchedEffect(ready) { vm.setActive(ready) }
+    val recording by vm.recorder.state.collectAsStateWithLifecycle()
+    // 离开页面、打开别的页面、切到后台：停止并保存
+    StopRecordingWhenHidden(vm.recorder)
+    val export = rememberSourceExport(vm.exporter)
+    val context = LocalContext.current
+    val title = when (val t = state.title) {
+        is DetailTitle.Res -> stringResource(t.id)
+        is DetailTitle.Raw -> t.text
+    }
     SensorDetailScreen(
         state = state,
         history = vm.history.whenSettled(),
@@ -72,8 +87,15 @@ internal fun SensorDetailRoute(key: SourceKey, nav: AppNavigator) {
         onTool = nav::openTool,
         onSelectChannel = vm::selectChannel,
         onToggleCells = vm::toggleCells,
-        onRecord = { vm.onLater(LaterAction.RECORD) },
-        onExport = { vm.onLater(LaterAction.EXPORT) },
+        recording = recording,
+        export = export,
+        actions = SourceBarActions(
+            onRecord = { vm.toggleRecording(title, context::getString) },
+            onOpenRecord = nav::openRecord,
+            onDismissRecording = vm::dismissRecording,
+            onExport = { vm.export(context, title, context::getString) },
+            onDismissExport = vm::dismissExport,
+        ),
         permission = gate?.state,
         permissionCategory = vm.category,
         onPermissionAction = { gate?.performNextAction() },
@@ -90,9 +112,12 @@ internal fun SensorDetailRoute(key: SourceKey, nav: AppNavigator) {
  * 5. 「参照」说明和刻度条。
  * 6. 硬件信息格。
  * 7. 用到它的工具。
- * 8. 底部录制 / 导出 CSV（能读时才有）。
+ * 8. 底部录制 / 导出 CSV（能读时才有；读不到了但录制还没收尾时也留着）。有了第一条读数才能开始录制
+ *    （列按读数的数组长度定，见 [SensorRecording]）。
  *
  * @param history 曲线快照，在图表里收集，快照来了只重画图表。
+ * @param recording 录制器的状态。
+ * @param export 「导出 CSV」的状态。
  * @param permission 本应用会为这个传感器申请的权限的闸门状态（计步器、步伐检测）；不需要申请时为 null。
  * @param permissionCategory 权限提示的底色用哪个分类。
  */
@@ -105,8 +130,9 @@ fun SensorDetailScreen(
     onTool: (ToolId) -> Unit,
     onSelectChannel: (Int) -> Unit,
     onToggleCells: () -> Unit,
-    onRecord: () -> Unit,
-    onExport: () -> Unit,
+    recording: RecorderState = RecorderState.Idle,
+    export: SourceExportState = SourceExportState.Idle,
+    actions: SourceBarActions = SourceBarActions.Noop,
     permission: PermissionUiState? = null,
     permissionCategory: Category? = null,
     onPermissionAction: () -> Unit = {},
@@ -117,12 +143,16 @@ fun SensorDetailScreen(
         is DetailTitle.Raw -> t.text
     }
     val needsPrompt = permission != null && !permission.isReady
+    val readable = state.readable && !needsPrompt
     ToolScaffold(
         title = title,
         onBack = onBack,
         backContentDescription = stringResource(R.string.action_back),
-        bottomBar = if (state.readable && !needsPrompt) {
-            { LaterActionBar(state.flags.laterHint, onRecord, onExport) }
+        bottomBar = if (showSourceBar(readable, recording)) {
+            {
+                val hasReading = readable && state.reading != null
+                SourceActionBar(recording, export, canRecord = hasReading, canExport = hasReading, actions = actions)
+            }
         } else {
             null
         },
@@ -389,6 +419,7 @@ private fun SensorPreview(
     span: ChartSpan? = null,
     permission: PermissionUiState? = null,
     permissionCategory: Category? = null,
+    recording: RecorderState = RecorderState.Idle,
 ) {
     ToolboxTheme(reducedMotion = true) {
         SensorDetailScreen(
@@ -399,8 +430,7 @@ private fun SensorPreview(
             onTool = {},
             onSelectChannel = {},
             onToggleCells = {},
-            onRecord = {},
-            onExport = {},
+            recording = recording,
             permission = permission,
             permissionCategory = permissionCategory,
         )
@@ -422,6 +452,17 @@ private fun AccelerometerPreview() = SensorPreview(
             else -> 9.8f + 0.2f * sin(i * 0.5f)
         }
     },
+)
+
+@Preview(name = "数据源 · 磁力计（录制中）", widthDp = 390, heightDp = 1200)
+@Composable
+private fun RecordingPreview() = SensorPreview(
+    previewState(
+        DataSourceId.MAGNETIC_FIELD.key,
+        previewInfo("AK09918 Magnetometer", 2, 4912f, 0.15f, vendor = "AKM"),
+        floatArrayOf(21.3f, -4.2f, -38.9f),
+    ),
+    recording = RecorderState.Recording("preview", 83_000_000_000, 4_150, 312_000),
 )
 
 @Preview(name = "数据源 · 光线", widthDp = 390, heightDp = 1100)
