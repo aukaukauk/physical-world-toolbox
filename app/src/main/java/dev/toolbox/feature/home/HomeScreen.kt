@@ -50,6 +50,7 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.repeatOnLifecycle
 import dev.toolbox.R
+import dev.toolbox.core.appViewModel
 import dev.toolbox.core.appViewModelWithSavedState
 import dev.toolbox.core.catalog.Category
 import dev.toolbox.core.catalog.DataSourceId
@@ -65,12 +66,14 @@ import dev.toolbox.core.source.HardwareInventory
 import dev.toolbox.core.source.ReportingMode
 import dev.toolbox.core.source.SensorEntry
 import dev.toolbox.core.source.SensorHardwareInfo
+import dev.toolbox.feature.records.RecordsListViewModel
+import dev.toolbox.feature.records.RecordsTabState
+import dev.toolbox.feature.records.recordsTab
 import dev.toolbox.ui.color
 import dev.toolbox.ui.components.BottomNavBar
 import dev.toolbox.ui.components.BottomNavItem
 import dev.toolbox.ui.components.CategoryTile
 import dev.toolbox.ui.components.DataSourceRow
-import dev.toolbox.ui.components.EmptyState
 import dev.toolbox.ui.components.ReadingCard
 import dev.toolbox.ui.components.ReadingCardRow
 import dev.toolbox.ui.components.SearchButton
@@ -98,6 +101,9 @@ fun HomeRoute(nav: AppNavigator) {
     }
     val state by vm.state.collectAsStateWithLifecycle()
     val live = vm.live.collectAsStateWithLifecycle()
+    // 「记录」页签：存储层的记录清单（第一次取在 IO 线程上读盘）
+    val recordsVm = appViewModel { RecordsListViewModel({ it.records }) }
+    val records by recordsVm.state.collectAsStateWithLifecycle()
 
     // 麦克风：只看有没有权限（回到前台时重查），首页从不申请
     val microphone = rememberPermissionGate(AppPermission.MICROPHONE)
@@ -120,6 +126,8 @@ fun HomeRoute(nav: AppNavigator) {
         onCategory = nav::openCategory,
         onSource = nav::openDataSource,
         onSearch = nav::openSearch,
+        records = records,
+        onRecord = nav::openRecord,
     )
 }
 
@@ -130,6 +138,8 @@ fun HomeRoute(nav: AppNavigator) {
  * 整页是一个懒加载列表：「数据源」页签下的全部传感器在真机上可能有五六十项。
  *
  * @param live 实时读数。传函数而不是值：只有显示读数的那几小块在读数变化时重组，标题、色块、列表不动。
+ * @param records 「记录」页签的内容（feature/records 的 [recordsTab]）。
+ * @param onRecord 点了一条记录：打开详情页。
  */
 @Composable
 fun HomeScreen(
@@ -140,6 +150,8 @@ fun HomeScreen(
     onCategory: (Category) -> Unit,
     onSource: (SourceKey) -> Unit,
     onSearch: () -> Unit,
+    records: RecordsTabState = RecordsTabState.Loading,
+    onRecord: (String) -> Unit = {},
 ) {
     val tab = state.tab
     // 每个页签一个滚动位置，切回来时停在原处
@@ -212,7 +224,7 @@ fun HomeScreen(
             when (tab) {
                 HomeTab.TOOLS -> toolsTab(state, live, onTool, onCategory)
                 HomeTab.SOURCES -> sourcesTab(state, live, sparklines, missing, onSource)
-                HomeTab.RECORDS -> recordsTab()
+                HomeTab.RECORDS -> recordsTab(records, onRecord)
             }
         }
         BottomNavBar(
@@ -512,19 +524,6 @@ private fun IconDot(icon: ImageVector, color: Color) {
     }
 }
 
-// ── 记录页签 ──
-
-/** 录制这一轮不做：只有空状态，写明以后会有。不放示例记录。 */
-private fun LazyListScope.recordsTab() {
-    item(key = "records-empty") {
-        EmptyState(
-            title = stringResource(R.string.home_records_empty_title),
-            message = stringResource(R.string.home_records_empty_message),
-            modifier = Modifier.padding(top = ToolboxDimens.HomeSectionGap),
-        )
-    }
-}
-
 // ── 预览 ──
 
 @Preview(name = "首页 · 工具", widthDp = 390, heightDp = 844)
@@ -571,6 +570,7 @@ private fun HomeRecordsPreview() {
             state = previewState(HomeTab.RECORDS),
             live = { HomeLive() },
             onSelectTab = {}, onTool = {}, onCategory = {}, onSource = {}, onSearch = {},
+            records = RecordsTabState.Ready(emptyList(), "0 B"),
         )
     }
 }

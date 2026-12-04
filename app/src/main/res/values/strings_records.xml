@@ -1,0 +1,101 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 录制（各工具页的录制按钮、状态条）和记录（首页「记录」页签、记录详情页）。归 core/record、feature/records 的作者所有。 -->
+<resources>
+    <!-- 录制按钮和状态条（ui/components/RecordingControls.kt） -->
+    <string name="recording_start">录制</string>
+    <string name="recording_starting">准备录制…</string>
+    <!-- 录制中的按钮：「停止 01:23」 -->
+    <string name="recording_stop">停止 %1$s</string>
+    <string name="recording_saving">正在保存…</string>
+    <!-- 「录制中 · 1,234 行 · 56.3 KB」 -->
+    <string name="recording_live">录制中 · %1$s 行 · %2$s</string>
+    <string name="recording_live_hint">只在这一页开着时录制，离开或切到后台会自动停止并保存</string>
+    <!-- 「已保存到记录 · 2:13 · 6,650 行」 -->
+    <string name="recording_saved">已保存到记录 · %1$s · %2$s 行</string>
+    <string name="recording_saved_left">离开了这一页，已自动停止并保存</string>
+    <string name="recording_saved_source_lost">数据源中断，已自动停止并保存</string>
+    <string name="recording_saved_row_limit">达到每条 2000 万行的上限，已自动停止</string>
+    <string name="recording_saved_size_limit">文件达到 200 MB 的上限，已自动停止</string>
+    <string name="recording_saved_buffer_limit">写盘跟不上读数，已自动停止，已经收下的数据都保存了</string>
+    <string name="recording_failed_start">没能开始录制：建不了文件，存储空间可能已满</string>
+    <string name="recording_failed_write">写入出错，录制已停止。已经写下的部分保留在记录里</string>
+    <string name="recording_view">查看</string>
+    <string name="recording_dismiss">关闭提示</string>
+
+    <!-- 首页「记录」页签 -->
+    <!-- 「12 条记录 · 占用 3.4 MB」 -->
+    <string name="records_summary">%1$d 条记录 · 占用 %2$s</string>
+    <string name="records_loading">正在读取记录…</string>
+    <string name="records_empty_title">还没有记录</string>
+    <string name="records_empty_message">在工具页点「录制」开始，录下的数据会出现在这里，可以看曲线、分享或保存成 CSV。录制只在工具页开着时进行，离开或切到后台会自动停止并保存。</string>
+    <string name="records_load_failed">读不了记录目录。</string>
+    <!-- 一行的第二行：「声级计 · 今天 14:20 · 125 KB」 -->
+    <string name="records_row_subtitle">%1$s · %2$s · %3$s</string>
+    <string name="records_tool_unknown">未知工具</string>
+    <string name="records_time_today">今天 %1$s</string>
+    <string name="records_time_yesterday">昨天 %1$s</string>
+    <string name="records_time_this_year">%1$d月%2$d日 %3$s</string>
+    <string name="records_time_earlier">%1$d年%2$d月%3$d日 %4$s</string>
+    <string name="records_status_recording">录制中</string>
+    <string name="records_status_interrupted">未正常结束</string>
+    <string name="records_status_failed">写入出错</string>
+    <string name="records_status_limited">已达上限</string>
+    <string name="records_open_description">打开记录 %1$s</string>
+
+    <!-- 记录详情页 -->
+    <string name="records_detail_title">记录</string>
+    <string name="records_back">返回</string>
+    <string name="records_rename">改名</string>
+    <string name="records_rename_save">保存</string>
+    <string name="records_rename_cancel">取消</string>
+    <string name="records_rename_field">记录名称</string>
+    <string name="records_rename_failed">改名失败</string>
+    <string name="records_info_duration">时长</string>
+    <string name="records_info_data_span">数据跨度</string>
+    <string name="records_info_rows">行数</string>
+    <string name="records_info_size">文件大小</string>
+    <string name="records_info_end">结束原因</string>
+    <!-- 结束原因：用户正常停止时不显示这一格 -->
+    <string name="records_end_row_limit">达到每条 2000 万行的上限，自动停止</string>
+    <string name="records_end_size_limit">文件达到 200 MB 的上限，自动停止</string>
+    <string name="records_end_buffer_limit">写盘跟不上读数，自动停止；已经收下的数据都在文件里</string>
+    <string name="records_end_interrupted">没有正常结束（app 被关闭或崩溃）。已经写下的完整行都在，可以查看和导出</string>
+    <string name="records_end_write_error">写入出错停下。已经写下的完整行都在，可以查看和导出</string>
+    <string name="records_end_recording">正在录制</string>
+    <string name="records_recording_note">这条记录正在录制。录制结束后才能看曲线、导出和删除。</string>
+
+    <string name="records_columns_title">各列</string>
+    <!-- 第一列 -->
+    <string name="records_column_time">时间</string>
+    <string name="records_column_time_detail">s · 从开始录制算起</string>
+    <string name="records_column_no_unit">无单位</string>
+
+    <string name="records_chart_title">曲线</string>
+    <string name="records_chart_loading">正在读取…</string>
+    <string name="records_chart_empty">没有读数</string>
+    <string name="records_chart_failed">读不了这个文件</string>
+    <!-- 「纵轴 38.2 到 74.9 dB(A) · 横轴 0 到 2:13」 -->
+    <string name="records_chart_legend">纵轴 %1$s 到 %2$s · 横轴 0 到 %3$s</string>
+    <string name="records_chart_note">点多时每一小段画最低和最高，峰值不会被抹掉</string>
+    <string name="records_chart_description">%1$s 的整段曲线，纵轴 %2$s 到 %3$s</string>
+
+    <string name="records_csv_label">CSV</string>
+    <string name="records_csv_note">UTF-8（带 BOM，Excel 直接打开不乱码），CRLF 换行。第一列是从开始录制算起的秒数，其余每列一个读数，空格子表示那一刻没有读数。</string>
+
+    <string name="records_share">分享 CSV</string>
+    <string name="records_save_to">保存到…</string>
+    <string name="records_saved_to_file">已保存</string>
+    <string name="records_save_failed">保存失败，换个位置再试</string>
+    <string name="records_share_failed">没有可以接收 CSV 的应用</string>
+    <string name="records_open_tool">打开%1$s</string>
+    <string name="records_delete">删除这条记录</string>
+    <!-- 不叫 _title：以 _title 结尾的字符串都会进搜索的读音检查（CatalogSearchTest），这句不需要被搜到 -->
+    <string name="records_delete_confirm_question">删除这条记录？</string>
+    <string name="records_delete_confirm_body">CSV 文件会一起删除，不能恢复。</string>
+    <string name="records_delete_confirm">删除</string>
+    <string name="records_delete_cancel">取消</string>
+    <string name="records_delete_failed">删除失败</string>
+
+    <string name="records_missing_title">找不到这条记录</string>
+    <string name="records_missing_message">它可能已经被删除了。</string>
+</resources>
