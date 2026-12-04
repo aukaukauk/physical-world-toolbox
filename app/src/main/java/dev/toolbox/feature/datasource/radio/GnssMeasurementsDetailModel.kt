@@ -13,7 +13,6 @@ import dev.toolbox.core.source.gnss.rowKey
 import dev.toolbox.core.source.gnss.satelliteLabel
 import dev.toolbox.core.source.gnss.sortedByCn0
 import dev.toolbox.feature.datasource.DetailFormat
-import dev.toolbox.feature.datasource.LaterAction
 import dev.toolbox.feature.datasource.NumberStyle
 import dev.toolbox.feature.datasource.SourceFormat
 import dev.toolbox.feature.datasource.ToolChip
@@ -63,7 +62,6 @@ data class GnssMeasurementsDetailUiState(
     val rows: List<GnssRow> = emptyList(),
     val constellations: List<Int> = emptyList(),
     val tool: ToolChip? = null,
-    val laterHint: LaterAction? = null,
 )
 
 /** 一条观测量 → 一行。 */

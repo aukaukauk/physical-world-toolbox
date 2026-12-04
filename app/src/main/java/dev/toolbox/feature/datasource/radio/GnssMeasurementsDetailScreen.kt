@@ -9,6 +9,7 @@ import androidx.compose.runtime.key
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.tooling.preview.Preview
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.toolbox.R
 import dev.toolbox.core.appViewModel
 import dev.toolbox.core.catalog.Category
@@ -21,11 +22,12 @@ import dev.toolbox.core.permission.PermissionPrompt
 import dev.toolbox.core.permission.PermissionStatus
 import dev.toolbox.core.permission.PermissionUiState
 import dev.toolbox.core.permission.rememberPermissionGate
+import dev.toolbox.core.record.RecorderState
+import dev.toolbox.core.record.StopRecordingWhenHidden
 import dev.toolbox.core.source.gnss.AdrState
 import dev.toolbox.core.source.gnss.GnssMeasurementSnapshot
 import dev.toolbox.core.source.gnss.GnssObservation
 import dev.toolbox.core.source.gnss.GnssRawStatus
-import dev.toolbox.feature.datasource.LaterAction
 import dev.toolbox.feature.datasource.StatusPanel
 import dev.toolbox.feature.datasource.toolChips
 import dev.toolbox.ui.color
@@ -50,10 +52,16 @@ private val GNSS_COLUMNS = listOf(
 @Composable
 internal fun GnssMeasurementsDetailRoute(nav: AppNavigator) {
     val vm = appViewModel(key = "gnss-measurements") {
-        GnssMeasurementsDetailViewModel(it.sources.gnssMeasurements, it.catalog, it.hardware)
+        GnssMeasurementsDetailViewModel(
+            it.sources.gnssMeasurements, it.catalog, it.hardware, records = { it.records }, appScope = it.appScope,
+        )
     }
     // 页面展开完才收集，观测量回调也就那时才注册
     val state by vm.state.collectAsStateWhenSettled()
+    val recording by vm.recorder.state.collectAsStateWithLifecycle()
+    // 离开页面、切到后台：录制停止并保存（观测量回调这时也注销了）
+    StopRecordingWhenHidden(vm.recorder)
+    val title = stringResource(DataSourceId.GNSS_MEASUREMENTS.title)
     val gate = rememberPermissionGate(AppPermission.LOCATION_PRECISE)
     LaunchedEffect(gate.state.isReady) { vm.setActive(gate.state.isReady) }
     GnssMeasurementsDetailScreen(
@@ -62,7 +70,10 @@ internal fun GnssMeasurementsDetailRoute(nav: AppNavigator) {
         onPermissionAction = gate::performNextAction,
         onBack = nav::back,
         onTool = nav::openTool,
-        onRecord = { vm.onLater(LaterAction.RECORD) },
+        onRecord = { vm.toggleRecording(title) },
+        recording = recording,
+        onOpenRecord = nav::openRecord,
+        onDismissRecording = vm::dismissRecording,
     )
 }
 
@@ -71,6 +82,11 @@ internal fun GnssMeasurementsDetailRoute(nav: AppNavigator) {
  * 参照、录制和「卫星天空图」。
  *
  * 没有精确位置权限或系统定位关着时读数区换成权限提示；本机不提供原始观测量时说明原因（天空图照样能用，按钮还在）。
+ *
+ * 录制的是每个历元一行的摘要（条数、各星座条数、C/N0、载波相位、AGC，见 [GnssMeasurementsRecording]），
+ * 不是 RINEX 观测文件。正在收到观测量时才能开始录。
+ *
+ * @param recording 录制器的状态（`vm.recorder.state`），画按钮和上面的状态条。
  */
 @Composable
 fun GnssMeasurementsDetailScreen(
@@ -80,6 +96,9 @@ fun GnssMeasurementsDetailScreen(
     onBack: () -> Unit,
     onTool: (ToolId) -> Unit,
     onRecord: () -> Unit,
+    recording: RecorderState = RecorderState.Idle,
+    onOpenRecord: (String) -> Unit = {},
+    onDismissRecording: () -> Unit = {},
 ) {
     val ready = state.present && permission.isReady
     ToolScaffold(
@@ -87,7 +106,17 @@ fun GnssMeasurementsDetailScreen(
         onBack = onBack,
         backContentDescription = stringResource(R.string.action_back),
         bottomBar = if (ready) {
-            { RadioActionBar(state.laterHint, onRecord, state.tool, onTool) }
+            {
+                RadioActionBar(
+                    recording = recording,
+                    onRecord = onRecord,
+                    onOpenRecord = onOpenRecord,
+                    onDismissRecording = onDismissRecording,
+                    enabled = state.status == GnssRawStatus.RUNNING,
+                    tool = state.tool,
+                    onTool = onTool,
+                )
+            }
         } else {
             null
         },
@@ -249,6 +278,7 @@ private fun GnssPreview(
     state: GnssMeasurementsDetailUiState,
     status: PermissionStatus = PermissionStatus.Granted,
     locationEnabled: Boolean = true,
+    recording: RecorderState = RecorderState.Idle,
 ) {
     ToolboxTheme(reducedMotion = true) {
         GnssMeasurementsDetailScreen(
@@ -258,6 +288,7 @@ private fun GnssPreview(
             onBack = {},
             onTool = {},
             onRecord = {},
+            recording = recording,
         )
     }
 }
@@ -267,10 +298,12 @@ private fun GnssPreview(
 private fun GnssRunningPreview() =
     GnssPreview(gnssMeasurementsDetailState(GnssMeasurementsDetailUiState(), previewSnapshot()))
 
-@Preview(name = "数据源 · GNSS 原始观测量（窄屏大字）", widthDp = 360, heightDp = 1400, fontScale = 1.3f)
+@Preview(name = "数据源 · GNSS 原始观测量（窄屏大字、录制中）", widthDp = 360, heightDp = 1400, fontScale = 1.3f)
 @Composable
-private fun GnssLargeFontPreview() =
-    GnssPreview(gnssMeasurementsDetailState(GnssMeasurementsDetailUiState(), previewSnapshot()))
+private fun GnssLargeFontPreview() = GnssPreview(
+    gnssMeasurementsDetailState(GnssMeasurementsDetailUiState(), previewSnapshot()),
+    recording = RecorderState.Recording("p", 61_000_000_000, 61, 7_168),
+)
 
 @Preview(name = "数据源 · GNSS 原始观测量（等待历元）", widthDp = 390, heightDp = 800)
 @Composable
