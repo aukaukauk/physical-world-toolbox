@@ -1,0 +1,176 @@
+package dev.toolbox.feature.gps
+
+import android.os.SystemClock
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import dev.toolbox.core.source.gnss.GnssSnapshot
+import dev.toolbox.core.source.gnss.GnssStatusSource
+import dev.toolbox.core.source.location.GnssLocation
+import dev.toolbox.core.source.location.LocationSource
+import dev.toolbox.core.stateInScreen
+import dev.toolbox.feature.sky.SkyMath
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.onStart
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+
+/**
+ * GPS 的界面状态（纯数据）。
+ *
+ * @property fix 最近一次定位；还没定位成功为 null。信号丢了以后仍保留最后一次（[lostSeconds] 说明多久没更新）。
+ * @property lostSeconds 多少秒没有新定位；不到 [GpsViewModel.STALE_SECONDS] 秒为 0。
+ * @property waitedSeconds 还没定位成功时，从开始请求定位已经等了多久（秒）。
+ * @property usedSatellites 参与定位的卫星数（同一颗星的多个频点算一颗）；还没收到卫星状态为 null。
+ * @property firstFixNanos 本次打开后首次定位用时：从开始请求定位到第一个定位结果的时刻。
+ * @property copied 刚复制了坐标：按钮暂时显示「已复制」。
+ */
+data class GpsUiState(
+    val gnssPresent: Boolean = true,
+    val fix: GnssLocation? = null,
+    val lostSeconds: Int = 0,
+    val waitedSeconds: Double = 0.0,
+    val usedSatellites: Int? = null,
+    val visibleSatellites: Int? = null,
+    val firstFixNanos: Long? = null,
+    val format: CoordinateFormat = CoordinateFormat.DECIMAL,
+    val held: Boolean = false,
+    val copied: Boolean = false,
+) {
+    val lost: Boolean get() = fix != null && lostSeconds > 0
+    val hasAltitude: Boolean get() = fix?.altitudeMeters != null
+}
+
+/**
+ * GPS。权限和定位开关都到位后（页面调用 [setActive]）才订阅卫星定位和卫星状态；离开页面或退到后台时由数据源注销。
+ */
+@OptIn(ExperimentalCoroutinesApi::class)
+class GpsViewModel(
+    private val gnss: GnssStatusSource?,
+    private val location: LocationSource,
+) : ViewModel() {
+
+    val gnssPresent: Boolean = gnss != null
+
+    private val active = MutableStateFlow(false)
+
+    private data class Controls(
+        val format: CoordinateFormat = CoordinateFormat.DECIMAL,
+        val held: GpsUiState? = null,
+        val copied: Boolean = false,
+    )
+
+    private val controls = MutableStateFlow(Controls())
+    private var copiedJob: Job? = null
+
+    /** 权限和定位开关都到位后由页面置 true。本机没有卫星定位硬件时始终不打开。 */
+    fun setActive(value: Boolean) {
+        active.value = value && gnssPresent
+    }
+
+    /** 一次「请求定位」：开始时刻、最近一次定位、首次定位用时。 */
+    private class Session(val startNanos: Long, val fix: GnssLocation?, val firstFixNanos: Long?)
+
+    // 每次开始订阅（进入页面、回到前台）都重新计首次定位用时
+    private val sessions: Flow<Session?> = active.flatMapLatest { on ->
+        if (!on) {
+            flowOf(null)
+        } else {
+            flow {
+                val start = SystemClock.elapsedRealtimeNanos()
+                var first: Long? = null
+                emit(Session(start, null, null))
+                location.gnssLocations.collect { f ->
+                    if (first == null) first = (f.timestampNanos - start).coerceAtLeast(0L)
+                    emit(Session(start, f, first))
+                }
+            }
+        }
+    }
+
+    private val snapshots: Flow<GnssSnapshot?> = active.flatMapLatest { on ->
+        if (on && gnss != null) gnss.readings.map<GnssSnapshot, GnssSnapshot?> { it }.onStart { emit(null) } else flowOf(null)
+    }
+
+    /** 每秒一次：算「多久没有新定位」「已经等了多久」。 */
+    private val ticks: Flow<Long> = flow {
+        while (true) {
+            emit(SystemClock.elapsedRealtimeNanos())
+            delay(TICK_MILLIS)
+        }
+    }
+
+    val state: StateFlow<GpsUiState> =
+        combine(sessions, snapshots, ticks, controls) { session, snapshot, now, c ->
+            c.held?.copy(format = c.format, copied = c.copied) ?: build(session, snapshot, now, c)
+        }
+            .flowOn(Dispatchers.Default)
+            .stateInScreen(viewModelScope, GpsUiState(gnssPresent = gnssPresent))
+
+    private fun build(session: Session?, snapshot: GnssSnapshot?, now: Long, c: Controls): GpsUiState {
+        val fix = session?.fix
+        val visible = snapshot?.let { SkyMath.visibleSatellites(it.satellites) }
+        return GpsUiState(
+            gnssPresent = gnssPresent,
+            fix = fix,
+            lostSeconds = fix?.let { GpsLogic.lostSeconds(it.timestampNanos, now) } ?: 0,
+            waitedSeconds = session?.let { ((now - it.startNanos).coerceAtLeast(0L)) / 1e9 } ?: 0.0,
+            usedSatellites = visible?.let(SkyMath::usedCount),
+            visibleSatellites = visible?.size,
+            firstFixNanos = session?.firstFixNanos,
+            format = c.format,
+            copied = c.copied,
+        )
+    }
+
+    fun selectFormat(format: CoordinateFormat) = controls.update { it.copy(format = format) }
+
+    /** 锁定 / 继续。还没有定位时不锁。 */
+    fun toggleHold() {
+        controls.update { c ->
+            when {
+                c.held != null -> c.copy(held = null)
+                state.value.fix != null -> c.copy(held = state.value.copy(held = true))
+                else -> c
+            }
+        }
+    }
+
+    /** 页面把坐标放进剪贴板以后调用：按钮暂时显示「已复制」。 */
+    fun onCopied() {
+        copiedJob?.cancel()
+        controls.update { it.copy(copied = true) }
+        copiedJob = viewModelScope.launch {
+            delay(HINT_MILLIS)
+            controls.update { it.copy(copied = false) }
+        }
+    }
+
+    companion object {
+        const val TICK_MILLIS = 1_000L
+        const val HINT_MILLIS = 2_000L
+
+        /** 超过这么多秒没有新定位就算信号丢了（GNSS 每秒一次）。 */
+        const val STALE_SECONDS = 5
+    }
+}
+
+/** GPS 页的小判断，纯函数，单元测试覆盖。 */
+object GpsLogic {
+    /** 多少秒没有新定位；不到 [GpsViewModel.STALE_SECONDS] 秒返回 0（还算新鲜）。 */
+    fun lostSeconds(fixNanos: Long, nowNanos: Long): Int {
+        val age = ((nowNanos - fixNanos) / 1_000_000_000L).toInt()
+        return if (age >= GpsViewModel.STALE_SECONDS) age else 0
+    }
+}

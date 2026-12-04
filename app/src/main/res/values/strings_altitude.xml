@@ -1,0 +1,81 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 海拔与气压趋势。归 feature/altitude 的作者所有。 -->
+<resources>
+    <string name="altitude_no_barometer">本机没有气压计，测不了气压高度。</string>
+
+    <string name="altitude_show_info">查看说明卡</string>
+    <string name="altitude_info_title">说明卡</string>
+    <string name="altitude_close_info">关闭说明卡</string>
+
+    <!-- 主读数区 -->
+    <string name="altitude_chip">气压高度</string>
+    <string name="altitude_unit_m">m</string>
+    <string name="altitude_hero_description">气压高度 %1$s 米</string>
+    <string name="altitude_pressure_line">%1$s hPa · 参考 %2$s hPa</string>
+    <string name="altitude_waiting">正在等气压计的读数…</string>
+
+    <!-- 趋势 -->
+    <string name="altitude_trend_title">最近 %1$s</string>
+    <string name="altitude_trend_change">变化 %1$s hPa</string>
+    <string name="altitude_trend_description">最近 %1$s 的气压曲线</string>
+    <string name="altitude_trend_ago">%1$s前</string>
+    <string name="altitude_trend_now">现在</string>
+    <string name="altitude_trend_empty">打开这一页后开始记录</string>
+    <string name="altitude_window_10m">10 分钟</string>
+    <string name="altitude_window_30m">30 分钟</string>
+    <string name="altitude_window_1h">1 小时</string>
+    <string name="altitude_window_3h">3 小时</string>
+    <string name="altitude_window_6h">6 小时</string>
+
+    <!-- 读数卡 -->
+    <string name="altitude_floors">楼层变化</string>
+    <string name="altitude_floors_value">%1$s 层</string>
+    <string name="altitude_floors_caption">按每层 3 m 估</string>
+    <string name="altitude_relative">相对起点</string>
+    <string name="altitude_meters_value">%1$s m</string>
+    <string name="altitude_relative_caption">点按归零</string>
+    <string name="altitude_vertical">垂直速度</string>
+    <string name="altitude_vertical_value">%1$s m/s</string>
+
+    <!-- 参考气压 -->
+    <string name="altitude_reference_title">参考气压</string>
+    <string name="altitude_reference_caption">海平面参考气压 hPa</string>
+    <string name="altitude_reference_decrease">减小参考气压</string>
+    <string name="altitude_reference_increase">增大参考气压</string>
+    <string name="altitude_reset_standard">恢复标准大气</string>
+    <string name="altitude_ref_standard">标准大气，没有校准：天气不同，绝对海拔可能差几十米。</string>
+    <string name="altitude_ref_manual">手动设定。可以填当地气象台发布的海平面气压。</string>
+    <string name="altitude_ref_known">按已知海拔 %1$s m 校准。</string>
+    <string name="altitude_ref_gnss">按卫星定位的海拔 %1$s m（±%2$s m）校准。</string>
+    <string name="altitude_ref_gnss_plain">按卫星定位的海拔 %1$s m 校准。</string>
+
+    <!-- 校准 -->
+    <string name="altitude_calibrate_title">按海拔校准</string>
+    <string name="altitude_calibrate_hint">站在知道海拔的地方（地图、地名牌、建筑标注），填入海拔，或者用卫星定位给出的海拔，按此刻的气压反推参考气压。</string>
+    <string name="altitude_known_hint">此处海拔（米）</string>
+    <string name="altitude_known_field">此处的已知海拔，单位米</string>
+    <string name="altitude_known_apply">校准</string>
+    <string name="altitude_gnss_apply">用卫星海拔校准</string>
+    <string name="altitude_gnss_cancel">取消等待</string>
+    <string name="altitude_gnss_waiting">正在等卫星定位给出海拔（最长 90 秒），到室外或窗边会快一些…</string>
+    <string name="altitude_gnss_needs_android14">卫星海拔校准需要 Android 14 及以上：更早的系统只给椭球高，和海拔可能差几十米。</string>
+    <string name="altitude_gnss_unavailable">本机没有卫星定位，只能按已知海拔校准。</string>
+    <string name="altitude_error_no_pressure">还没有气压读数，稍等再试。</string>
+    <string name="altitude_error_input">海拔要在 −500 到 9000 m 之间。</string>
+    <string name="altitude_error_out_of_range">算出的参考气压是 %1$s hPa，不在 900–1100 hPa 之间，检查一下海拔。</string>
+    <string name="altitude_error_out_of_range_plain">算出的参考气压不在 900–1100 hPa 之间，检查一下海拔。</string>
+    <string name="altitude_error_timeout">90 秒内没有拿到卫星海拔。到室外再试，或者按已知海拔校准。</string>
+    <string name="altitude_error_permission">没有精确位置权限或定位没打开，用不了卫星海拔；可以按已知海拔校准。</string>
+
+    <string name="altitude_reference_note">气压高度是把气压按标准大气换算成高度：气压低 1 hPa 约等于高 8 m。天气变化时气压一天能变 10 hPa 以上，所以即使人不动，读数也会慢慢漂移几十米；相对起点和楼层变化看的是短时间内的差，受影响小，但放久了也会漂，隔一阵点「相对起点」归零。绝对海拔要准，先在已知海拔处校准，过几小时再校一次。车里关窗、室内开空调或开关门时气压会跳。趋势曲线只在这一页打开时记录，离开后有空白。</string>
+
+    <!-- 底部按钮 -->
+    <string name="altitude_record">记录趋势</string>
+    <string name="altitude_later_version">后续版本提供</string>
+
+    <!-- 说明卡 -->
+    <string name="altitude_info_what">用气压计的读数换算成海拔，看气压在最近几小时里怎么变，按高度变化估算上下了几层楼。不需要权限；用卫星海拔校准时才需要精确位置权限。</string>
+    <string name="altitude_info_range">约 −500 到 9000 m（气压 300–1100 hPa）。</string>
+    <string name="altitude_info_error">高度变化在短时间内约 ±0.5 m；绝对海拔取决于参考气压准不准，没校准时可能差几十米，用卫星海拔校准约 ±10 m。</string>
+    <string name="altitude_info_failure">天气变化时绝对海拔会慢慢漂移；车里关窗、室内开空调、开关门窗时读数会跳；把手机握在手心捂热时也会偏。</string>
+</resources>
