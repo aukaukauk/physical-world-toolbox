@@ -166,7 +166,7 @@ fun ArMeasureScreen(
                     SecondaryActionButton(
                         text = stringResource(R.string.armeasure_undo),
                         onClick = onUndo,
-                        enabled = ready && state.pointCount > 0,
+                        enabled = ready && state.canEditPoints && state.pointCount > 0,
                     )
                 },
             )
@@ -262,7 +262,7 @@ private fun MeasurePanel(
             SmallPillButton(
                 text = stringResource(R.string.armeasure_clear),
                 onClick = onClear,
-                enabled = state.pointCount > 0,
+                enabled = state.canEditPoints && state.pointCount > 0,
             )
         }
         CameraViewfinder(
@@ -432,6 +432,7 @@ private val previewMeasuring = ArMeasureUiState(
     planesDetected = true,
     pointCount = 2,
     canAdd = true,
+    canEditPoints = true,
     headline = MeasureText("1.42", MeasureUnit.M),
     summary = MeasureText("87.3", MeasureUnit.CM),
     surface = HitSurface.HORIZONTAL,

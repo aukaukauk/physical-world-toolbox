@@ -75,26 +75,45 @@ class ArGuidesTest {
     @Test
     fun `ui state only measures while the session runs`() {
         val snap = snapshot(points = 2)
-        val running = ArMeasureUiState.from(ArAvailability.Ready, ArSessionStatus.Running, MeasureMode.DISTANCE, snap)
+        val running = ArMeasureUiState.from(ArAvailability.Ready, ArSessionStatus.Running, MeasureMode.DISTANCE, snap, streaming = true)
         assertEquals(ArGuide.AIM_NEXT, running.guide)
         assertTrue(running.canAdd)
         assertTrue(running.tracking)
         assertEquals(HitSurface.HORIZONTAL, running.surface)
         assertEquals(MeasureText("1.00", MeasureUnit.M), running.summary)
 
-        val paused = ArMeasureUiState.from(ArAvailability.Ready, ArSessionStatus.Idle, MeasureMode.DISTANCE, snap)
+        val paused = ArMeasureUiState.from(ArAvailability.Ready, ArSessionStatus.Idle, MeasureMode.DISTANCE, snap, streaming = true)
         assertEquals(ArGuide.STARTING, paused.guide)
         assertFalse(paused.canAdd)
         assertNull(paused.surface)
         // 已经放下的点和量出的数保留
         assertEquals(2, paused.pointCount)
         assertEquals(MeasureText("1.00", MeasureUnit.M), paused.headline)
+        // 会话停着时撤销、清空不能点（命令会攒到恢复后一起执行）
+        assertTrue(running.canEditPoints)
+        assertFalse(paused.canEditPoints)
+    }
+
+    @Test
+    fun `points cannot be edited until the resumed session shows a new frame`() {
+        // 刚恢复：状态已经是 Running，但还没有新画面，手里只有暂停前的旧快照
+        val stale = snapshot(points = 2)
+        val s = ArMeasureUiState.from(ArAvailability.Ready, ArSessionStatus.Running, MeasureMode.DISTANCE, stale, streaming = false)
+        assertFalse(s.canEditPoints)
+        assertFalse("旧快照里的准星不能拿来加点", s.canAdd)
+        assertEquals(ArGuide.STARTING, s.guide)
+        assertEquals(2, s.pointCount)
+        assertEquals(MeasureText("1.00", MeasureUnit.M), s.headline)
+
+        val starting = ArMeasureUiState.from(ArAvailability.Ready, ArSessionStatus.Starting, MeasureMode.DISTANCE, stale, streaming = false)
+        assertFalse(starting.canEditPoints)
+        assertFalse(starting.canAdd)
     }
 
     @Test
     fun `ui state ignores the crosshair while tracking is paused`() {
         val snap = snapshot(ArTracking.PAUSED, ArFailure.EXCESSIVE_MOTION, points = 1)
-        val s = ArMeasureUiState.from(ArAvailability.Ready, ArSessionStatus.Running, MeasureMode.DISTANCE, snap)
+        val s = ArMeasureUiState.from(ArAvailability.Ready, ArSessionStatus.Running, MeasureMode.DISTANCE, snap, streaming = true)
         assertEquals(ArGuide.TOO_FAST, s.guide)
         assertNull(s.headline)
         assertNull(s.surface)

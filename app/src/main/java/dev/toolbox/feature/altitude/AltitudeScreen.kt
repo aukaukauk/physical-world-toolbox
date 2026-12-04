@@ -1,5 +1,6 @@
 package dev.toolbox.feature.altitude
 
+import androidx.activity.compose.LocalActivity
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -14,6 +15,7 @@ import androidx.compose.foundation.text.input.TextFieldLineLimits
 import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -34,6 +36,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
 import dev.toolbox.R
@@ -97,6 +100,15 @@ fun AltitudeRoute(nav: AppNavigator) {
     val gate = rememberPermissionGate(AppPermission.LOCATION_PRECISE)
     var awaitingPermission by remember { mutableStateOf(false) }
     val lifecycle = LocalLifecycleOwner.current.lifecycle
+    // 退到后台、被别的页面盖住：中断正在等的卫星海拔校准（配置变化重建时不算）
+    val activity = LocalActivity.current
+    DisposableEffect(lifecycle, vm, activity) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_STOP && activity?.isChangingConfigurations != true) vm.onPageHidden()
+        }
+        lifecycle.addObserver(observer)
+        onDispose { lifecycle.removeObserver(observer) }
+    }
     LaunchedEffect(awaitingPermission) {
         if (!awaitingPermission) return@LaunchedEffect
         if (awaitPermissionOutcome(gate, lifecycle)) vm.calibrateWithGnss() else vm.onGnssPermissionDenied()
@@ -470,6 +482,7 @@ private fun calibrationText(state: AltitudeUiState): String = when (val c = stat
             ?: stringResource(R.string.altitude_error_out_of_range_plain)
         CalibrationError.NO_PERMISSION -> stringResource(R.string.altitude_error_permission)
         CalibrationError.GNSS_TIMEOUT -> stringResource(R.string.altitude_error_timeout)
+        CalibrationError.GNSS_INTERRUPTED -> stringResource(R.string.altitude_error_interrupted)
         CalibrationError.NEEDS_ANDROID_14 -> stringResource(R.string.altitude_gnss_needs_android14)
     }
     CalibrationStatus.Idle -> when {

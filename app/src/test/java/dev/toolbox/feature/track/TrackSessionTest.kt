@@ -77,10 +77,77 @@ class TrackSessionTest {
         s = s.onFix(at(800.0, 0.0, seconds = 2))
         s = s.onFix(at(805.0, 0.0, seconds = 3))
         assertEquals(FixDecision.JUMP, s.lastDecision)
-        // 第三次仍在那附近：确实到了那里
+        // 第三次仍在那附近：确实在那里。孤立的第一个点是坏点，换成新位置，跳过去的 800 m 不算距离
         s = s.onFix(at(810.0, 0.0, seconds = 4))
         assertEquals(FixDecision.ACCEPTED, s.lastDecision)
-        assertEquals(2, s.points.size)
+        assertEquals(1, s.points.size)
+        assertEquals(at(810.0, 0.0, seconds = 4), s.points.single())
+        assertEquals(0.0, s.distanceMeters, 0.0)
+        // 接着正常走
+        s = s.onFix(at(820.0, 0.0, seconds = 8))
+        assertEquals(FixDecision.ACCEPTED, s.lastDecision)
+        assertEquals(10.0, s.distanceMeters, 0.05)
+    }
+
+    /** 开始时第一个点偏了 300 m，之后一直在真实位置走一圈：距离和面积都不带上那 300 m。 */
+    @Test
+    fun aBadFirstPointDoesNotCountTowardsDistanceOrArea() {
+        var s = recording().onFix(at(-300.0, 0.0, seconds = 1))
+        s = s.onFix(at(0.0, 0.0, seconds = 2))
+        s = s.onFix(at(0.0, 1.0, seconds = 3))
+        assertEquals(FixDecision.JUMP, s.lastDecision)
+        s = s.onFix(at(1.0, 0.0, seconds = 4))
+        assertEquals(FixDecision.ACCEPTED, s.lastDecision)
+        listOf(50.0 to 0.0, 50.0 to 50.0, 0.0 to 50.0, 1.0 to 2.0).forEachIndexed { i, (e, n) ->
+            s = s.onFix(at(e, n, seconds = 40 * (i + 1)))
+            assertEquals(FixDecision.ACCEPTED, s.lastDecision)
+        }
+        assertEquals(5, s.points.size)
+        val walked = 49.0 + 50.0 + 50.0 + Math.hypot(1.0, 48.0)
+        assertEquals(walked, s.distanceMeters, 0.5)
+        val shape = TrackShape.of(s.points, s.closedManually)
+        assertTrue(shape.autoClosed)
+        val expected = TrackMath.shoelaceArea(
+            listOf(LocalPoint(0.0, 0.0), LocalPoint(49.0, 0.0), LocalPoint(49.0, 50.0), LocalPoint(-1.0, 50.0), LocalPoint(0.0, 2.0)),
+        )
+        assertEquals(expected, shape.areaSquareMeters!!, expected * 0.005)
+    }
+
+    /** 已经走了一段，然后真的快速移动（坐车）到了远处：一致的新位置接在后面，这段距离照常算。 */
+    @Test
+    fun fastTravelOnAnEstablishedTrackIsAcceptedAndCounted() {
+        var s = recording()
+            .onFix(at(0.0, 0.0, seconds = 1))
+            .onFix(at(10.0, 0.0, seconds = 5))
+            .onFix(at(20.0, 0.0, seconds = 9))
+        assertEquals(20.0, s.distanceMeters, 0.05)
+        s = s.onFix(at(520.0, 0.0, seconds = 10))
+        s = s.onFix(at(525.0, 0.0, seconds = 11))
+        assertEquals(FixDecision.JUMP, s.lastDecision)
+        assertEquals(3, s.points.size)
+        s = s.onFix(at(530.0, 0.0, seconds = 12))
+        assertEquals(FixDecision.ACCEPTED, s.lastDecision)
+        assertEquals(4, s.points.size)
+        assertEquals(at(20.0, 0.0, seconds = 9), s.points[2])
+        assertEquals(530.0, s.distanceMeters, 0.5)
+    }
+
+    /** 中途收下了一个尖刺（隔得久，速度上没被拦住），之后的点回到原来那条线附近：尖刺换掉，距离按换后的算。 */
+    @Test
+    fun aSpikeIsReplacedWhenTheTrackComesBack() {
+        var s = recording()
+            .onFix(at(0.0, 0.0, seconds = 1))
+            .onFix(at(10.0, 0.0, seconds = 10))
+            .onFix(at(300.0, 0.0, seconds = 20))
+        assertEquals(3, s.points.size)
+        s = s.onFix(at(20.0, 0.0, seconds = 21))
+        s = s.onFix(at(22.0, 0.0, seconds = 22))
+        assertEquals(FixDecision.JUMP, s.lastDecision)
+        s = s.onFix(at(24.0, 0.0, seconds = 23))
+        assertEquals(FixDecision.ACCEPTED, s.lastDecision)
+        assertEquals(3, s.points.size)
+        assertEquals(at(24.0, 0.0, seconds = 23), s.points.last())
+        assertEquals(24.0, s.distanceMeters, 0.05)
     }
 
     @Test
