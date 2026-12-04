@@ -33,6 +33,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.toolbox.R
 import dev.toolbox.core.appViewModel
 import dev.toolbox.core.catalog.Category
@@ -43,6 +44,8 @@ import dev.toolbox.core.permission.PermissionPrompt
 import dev.toolbox.core.permission.PermissionStatus
 import dev.toolbox.core.permission.PermissionUiState
 import dev.toolbox.core.permission.rememberPermissionGate
+import dev.toolbox.core.record.RecorderState
+import dev.toolbox.core.record.StopRecordingWhenHidden
 import dev.toolbox.core.source.cellular.CellConnection
 import dev.toolbox.core.source.cellular.CellFrequencies
 import dev.toolbox.core.source.cellular.CellIdentityInfo
@@ -64,16 +67,15 @@ import dev.toolbox.ui.components.InfoSheetRow
 import dev.toolbox.ui.components.InstrumentPanel
 import dev.toolbox.ui.components.NoteBar
 import dev.toolbox.ui.components.NumericText
-import dev.toolbox.ui.components.PrimaryActionButton
 import dev.toolbox.ui.components.ReadingCard
 import dev.toolbox.ui.components.ReadingCardRow
 import dev.toolbox.ui.components.ReadingCardSize
+import dev.toolbox.ui.components.RecordingActionRow
 import dev.toolbox.ui.components.SecondaryActionButton
 import dev.toolbox.ui.components.StatusChip
 import dev.toolbox.ui.components.Tag
 import dev.toolbox.ui.components.TimeSeriesBuffer
 import dev.toolbox.ui.components.TimeSeriesChart
-import dev.toolbox.ui.components.ToolActionRow
 import dev.toolbox.ui.components.ToolScaffold
 import dev.toolbox.ui.theme.ToolboxDimens
 import dev.toolbox.ui.theme.ToolboxTheme
@@ -82,10 +84,14 @@ import dev.toolbox.ui.theme.collectAsStateWhenSettled
 /** 蜂窝信号入口。签名固定，导航图直接调用。 */
 @Composable
 fun CellSignalRoute(nav: AppNavigator) {
-    val vm = appViewModel { CellSignalViewModel(it.sources.cellular) }
+    val vm = appViewModel { CellSignalViewModel(it.sources.cellular, records = { it.records }, appScope = it.appScope) }
     // 页面展开完才收集，数据源也就那时才注册
     val state by vm.state.collectAsStateWhenSettled()
-    // 精确位置只为各卡的小区信息；没有时信号强度照样显示
+    val recording by vm.recorder.state.collectAsStateWithLifecycle()
+    // 离开页面、切到后台：录制停止并保存（数据源这时也注销了）
+    StopRecordingWhenHidden(vm.recorder)
+    val toolName = stringResource(R.string.tool_cellular)
+    // 精确位置只为各卡的小区信息；没有时信号强度照样显示，也照样能录（PCI、信道号两列为空）
     val gate = rememberPermissionGate(AppPermission.LOCATION_PRECISE)
     LaunchedEffect(gate.state.isReady) { vm.setActive(gate.state.isReady) }
     CellSignalScreen(
@@ -93,8 +99,11 @@ fun CellSignalRoute(nav: AppNavigator) {
         permission = gate.state,
         onPermissionAction = gate::performNextAction,
         onBack = nav::back,
-        onRecord = vm::onRecord,
+        onRecord = { vm.toggleRecording(toolName) },
         onRawData = { nav.openDataSource(DataSourceId.CELLULAR) },
+        recording = recording,
+        onOpenRecord = nav::openRecord,
+        onDismissRecording = vm::dismissRecording,
     )
 }
 
@@ -102,6 +111,10 @@ fun CellSignalRoute(nav: AppNavigator) {
  * 蜂窝信号页面（无状态）：数据卡的主读数和信号格、三格读数、最近 60 秒曲线、每张卡的服务小区和邻区。
  *
  * 信号强度不需要权限；小区列表要精确位置权限，没有时列表的位置换成权限提示。
+ * 收到第一条读数后才能开始录制（本机没有蜂窝网络时不能录）；飞行模式、没有卡、无服务时也能录。
+ *
+ * @param onRecord 录制按钮：没在录就开始，在录就停止。
+ * @param recording 录制器的状态（`vm.recorder.state`），画按钮和上面的状态条。
  */
 @Composable
 fun CellSignalScreen(
@@ -111,6 +124,9 @@ fun CellSignalScreen(
     onBack: () -> Unit,
     onRecord: () -> Unit,
     onRawData: () -> Unit,
+    recording: RecorderState = RecorderState.Idle,
+    onOpenRecord: (String) -> Unit = {},
+    onDismissRecording: () -> Unit = {},
 ) {
     var showInfo by rememberSaveable { mutableStateOf(false) }
     val category = Category.WIRELESS.color
@@ -123,15 +139,12 @@ fun CellSignalScreen(
         infoContentDescription = stringResource(R.string.cellsignal_show_info),
         sectionGap = ToolboxDimens.SectionGapCompact,
         bottomBar = {
-            ToolActionRow(
-                primary = {
-                    PrimaryActionButton(
-                        text = stringResource(if (state.recordHint) R.string.cellsignal_later_version else R.string.cellsignal_record),
-                        onClick = onRecord,
-                        modifier = Modifier.fillMaxWidth(),
-                        enabled = state.present,
-                    )
-                },
+            RecordingActionRow(
+                state = recording,
+                onToggle = onRecord,
+                onOpenRecord = onOpenRecord,
+                onDismiss = onDismissRecording,
+                enabled = state.present && state.reading != null,
                 secondary = { SecondaryActionButton(stringResource(R.string.cellsignal_raw), onClick = onRawData) },
             )
         },
@@ -147,6 +160,7 @@ fun CellSignalScreen(
                     InfoSheetRow(stringResource(R.string.ui_info_range), stringResource(R.string.cellsignal_info_range)),
                     InfoSheetRow(stringResource(R.string.ui_info_error), stringResource(R.string.cellsignal_info_error)),
                     InfoSheetRow(stringResource(R.string.ui_info_failure), stringResource(R.string.cellsignal_info_failure)),
+                    InfoSheetRow(stringResource(R.string.cellsignal_info_record_title), stringResource(R.string.cellsignal_info_record)),
                 ),
             )
         },
@@ -602,27 +616,38 @@ private val previewHistory = (0..60).map { i ->
 private val ready = PermissionUiState(AppPermission.LOCATION_PRECISE, PermissionStatus.Granted)
 
 @Composable
-private fun CellPreview(state: CellSignalUiState, permission: PermissionUiState = ready) {
+private fun CellPreview(
+    state: CellSignalUiState,
+    permission: PermissionUiState = ready,
+    recording: RecorderState = RecorderState.Idle,
+) {
     ToolboxTheme(reducedMotion = true) {
-        CellSignalScreen(state, permission, {}, {}, {}, {})
+        CellSignalScreen(state, permission, {}, {}, {}, {}, recording = recording)
     }
 }
 
 @Preview(name = "蜂窝信号 · 双卡", widthDp = 390, heightDp = 1500)
 @Composable
-private fun CellDualSimPreview() = CellPreview(buildCellState(true, previewReading, previewCells, previewHistory, false))
+private fun CellDualSimPreview() = CellPreview(buildCellState(true, previewReading, previewCells, previewHistory))
+
+@Preview(name = "蜂窝信号 · 录制中", widthDp = 390, heightDp = 844)
+@Composable
+private fun CellRecordingPreview() = CellPreview(
+    buildCellState(true, previewReading, previewCells, previewHistory),
+    recording = RecorderState.Recording("p", 83_000_000_000, 41, 3_210),
+)
 
 @Preview(name = "蜂窝信号 · 未授权", widthDp = 390, heightDp = 1000)
 @Composable
 private fun CellPromptPreview() = CellPreview(
-    buildCellState(true, previewReading, null, previewHistory, true),
+    buildCellState(true, previewReading, null, previewHistory),
     PermissionUiState(AppPermission.LOCATION_PRECISE, PermissionStatus.NotRequested),
 )
 
 @Preview(name = "蜂窝信号 · 飞行模式", widthDp = 390, heightDp = 844)
 @Composable
 private fun CellAirplanePreview() = CellPreview(
-    buildCellState(true, CellularReading(CellState.AIRPLANE, null, null, null, 0L), null, emptyList(), false),
+    buildCellState(true, CellularReading(CellState.AIRPLANE, null, null, null, 0L), null, emptyList()),
 )
 
 @Preview(name = "蜂窝信号 · 本机没有蜂窝网络", widthDp = 390, heightDp = 844)
@@ -631,4 +656,4 @@ private fun CellAbsentPreview() = CellPreview(CellSignalUiState(present = false)
 
 @Preview(name = "蜂窝信号 · 窄屏大字", widthDp = 360, heightDp = 1900, fontScale = 1.5f)
 @Composable
-private fun CellLargeFontPreview() = CellPreview(buildCellState(true, previewReading, previewCells, previewHistory, false))
+private fun CellLargeFontPreview() = CellPreview(buildCellState(true, previewReading, previewCells, previewHistory))
