@@ -46,7 +46,7 @@ class HomeViewModel(
     private val microphoneAllowed = MutableStateFlow(false)
 
     private val structure: HomeUiState = run {
-        val rows = HomeSourceRow.of(sources.hardware.homeSources)
+        val rows = HomeSourceRow.of(sources.hardware.homeSources, sources.hardware.vendorSensorCount)
         HomeUiState(
             liveTiles = LiveTile.available(present),
             categories = CategoryTileUi.all(catalog),
@@ -101,7 +101,7 @@ class HomeViewModel(
             when (row.kind) {
                 HomeSourceRow.Kind.SENSOR -> sensorValues(row.source)
                 HomeSourceRow.Kind.MICROPHONE -> if (microphone) microphoneValues() else null
-                HomeSourceRow.Kind.PENDING -> null
+                HomeSourceRow.Kind.STATIC, HomeSourceRow.Kind.PENDING -> null
             }
         }
         if (flows.isEmpty()) return flowOf(HomeLive())

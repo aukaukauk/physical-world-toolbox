@@ -17,7 +17,7 @@ import dev.toolbox.R
  * @property axes 数值有几个分量：3 表示三轴（显示三轴 + 合成值），1 表示单值，0 表示不是数值型（麦克风、GNSS 等）。
  * @property reference 详情页的一句物理参照；没有为 null。
  * @property hasDetailPage v0.0.1 是否做了详情页（九种传感器 + 麦克风）。
- * @property pending 这一轮还没接入（电池、Wi-Fi、蜂窝、蓝牙、GNSS 原始观测量）：列表里可以显示名称并标「待做」，
+ * @property pending 这一轮还没接入（Wi-Fi、蜂窝、蓝牙、GNSS 原始观测量）：列表里可以显示名称并标「待做」，
  *   不订阅、不申请权限，`DataSources.get` 返回 null。
  */
 enum class DataSourceId(
@@ -103,20 +103,25 @@ enum class DataSourceId(
         Category.WIRELESS, Hardware.BLUETOOTH_LE, R.string.source_bluetooth,
         R.string.unit_devices, 0, R.string.source_bluetooth_reference, false, pending = true,
     ),
+
+    /**
+     * 电池：电流（轮询）和电池广播里的电压、温度、电量等（`core/source/battery`）。
+     * 不在首页列表里，从设备本体分类页「背后的数据源」进入。
+     */
     BATTERY(
         Category.DEVICE, Hardware.BATTERY, R.string.source_battery,
-        R.string.unit_milliamp, 0, R.string.source_battery_reference, false, pending = true,
+        R.string.unit_milliamp, 0, R.string.source_battery_reference, false,
     ),
 
     /**
-     * 厂商私有传感器这一组（不是单个传感器）。首页一行显示本机有几个（单位「个」），
+     * 厂商私有传感器这一组（不是单个传感器）。首页一行显示本机有几个（单位「个」），点开是组的列表页，
      * 组里每个传感器用 [SourceKey.Sensor] 打开；列表见 `HardwareInventory.vendorSensors`。
-     * 组本身的页面还没做，所以标「待做」；组里的单个传感器已经可以订阅。
+     * 本机一个都没有时 [Hardware.VENDOR_SENSORS] 不存在，这一行不出现。
      */
     VENDOR_SENSORS(
         Category.DEVICE, Hardware.VENDOR_SENSORS, R.string.source_vendor_sensors,
         R.string.unit_sensors, 0, R.string.source_vendor_sensors_reference, false,
-        shortTitle = R.string.source_vendor_sensors_short, pending = true,
+        shortTitle = R.string.source_vendor_sensors_short,
     ),
     ;
 

@@ -214,7 +214,7 @@ class ToolCatalogTest {
         assertEquals(
             setOf(
                 DataSourceId.GNSS_MEASUREMENTS, DataSourceId.CELLULAR, DataSourceId.WIFI,
-                DataSourceId.BLUETOOTH, DataSourceId.BATTERY, DataSourceId.VENDOR_SENSORS,
+                DataSourceId.BLUETOOTH,
             ),
             DataSourceId.entries.filter { it.pending }.toSet(),
         )

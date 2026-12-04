@@ -142,7 +142,7 @@ fun HomeScreen(
     // 每个页签一个滚动位置，切回来时停在原处
     val listStates = HomeTab.entries.map { rememberLazyListState() }
     val sparklines = remember(state.sourceRows) {
-        state.sourceRows.filter { it.clickable }.associate { it.source to TimeSeriesBuffer(SPARKLINE_POINTS) }
+        state.sourceRows.filter { it.live }.associate { it.source to TimeSeriesBuffer(SPARKLINE_POINTS) }
     }
     if (tab == HomeTab.SOURCES) {
         // 迷你曲线：按固定时间（不是按读数刷新的节奏）取一次当前读数添一个点，读数没变也往前走；
@@ -370,7 +370,21 @@ private fun LazyListScope.sourcesTab(
     }
     items(state.sourceRows, key = { "source-" + it.source.name }) { row ->
         val modifier = Modifier.padding(bottom = RowGap)
-        if (row.clickable) {
+        val count = row.count
+        if (row.kind == HomeSourceRow.Kind.STATIC && count != null) {
+            // 厂商私有这一组：本机有几个，不订阅、没有迷你曲线；点开是组的列表
+            val id = row.source
+            DataSourceRow(
+                name = stringResource(id.shortTitle),
+                value = { count.toString() },
+                unit = id.unit?.let { stringResource(it) },
+                dotColor = id.color.container,
+                onClick = { onSource(id.key) },
+                modifier = modifier,
+                icon = id.icon,
+                sharedKey = Routes.dataSource(id.key),
+            )
+        } else if (row.clickable) {
             val id = row.source
             DataSourceRow(
                 name = stringResource(id.shortTitle),
@@ -582,7 +596,7 @@ private fun previewState(tab: HomeTab): HomeUiState {
             ),
         ),
     )
-    val rows = HomeSourceRow.of(inventory.homeSources)
+    val rows = HomeSourceRow.of(inventory.homeSources, inventory.vendorSensorCount)
     return HomeUiState(
         tab = tab,
         liveTiles = LiveTile.entries,

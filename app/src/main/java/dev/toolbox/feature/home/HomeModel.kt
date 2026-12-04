@@ -89,26 +89,32 @@ data class CategoryTileUi(val category: Category, val toolCount: Int) {
  *
  * - [Kind.SENSOR]：传感器，页签可见时订阅，显示迷你曲线和主读数。
  * - [Kind.MICROPHONE]：麦克风。有权限时和传感器一样；没有权限时不订阅、不申请，读数显示「—」，点进去由数据源页处理权限。
+ * - [Kind.STATIC]：不订阅、只显示一个静态的数（厂商私有这一组：本机有几个，单位「个」），没有迷你曲线，可点。
  * - [Kind.PENDING]：这一轮不接的数据源（目录里 `pending`），只显示名称和「待做」，不可点、不订阅。
+ *
+ * @property count [Kind.STATIC] 的行显示的数；其余为 null。
  */
-data class HomeSourceRow(val source: DataSourceId, val kind: Kind) {
-    enum class Kind { SENSOR, MICROPHONE, PENDING }
+data class HomeSourceRow(val source: DataSourceId, val kind: Kind, val count: Int? = null) {
+    enum class Kind { SENSOR, MICROPHONE, STATIC, PENDING }
 
     val clickable: Boolean get() = kind != Kind.PENDING
 
+    /** 首页要订阅、画迷你曲线的行。 */
+    val live: Boolean get() = kind == Kind.SENSOR || kind == Kind.MICROPHONE
+
     companion object {
         /**
-         * [homeSources] 是 `HardwareInventory.homeSources`（本机有的，按新稿顺序）。
+         * [homeSources] 是 `HardwareInventory.homeSources`（本机有的，按新稿顺序）；[vendorSensorCount] 是本机厂商私有传感器的个数。
          * 既不是传感器也不是麦克风、又没有标 pending 的（目录以后加的非传感器数据源）也按「待做」处理：首页没有办法读它。
          */
-        fun of(homeSources: List<DataSourceId>): List<HomeSourceRow> = homeSources.map { id ->
-            val kind = when {
-                id.pending -> Kind.PENDING
-                id == DataSourceId.MICROPHONE -> Kind.MICROPHONE
-                SensorTypes.typeOf(id) != null -> Kind.SENSOR
-                else -> Kind.PENDING
+        fun of(homeSources: List<DataSourceId>, vendorSensorCount: Int = 0): List<HomeSourceRow> = homeSources.map { id ->
+            when {
+                id.pending -> HomeSourceRow(id, Kind.PENDING)
+                id == DataSourceId.MICROPHONE -> HomeSourceRow(id, Kind.MICROPHONE)
+                id == DataSourceId.VENDOR_SENSORS -> HomeSourceRow(id, Kind.STATIC, count = vendorSensorCount)
+                SensorTypes.typeOf(id) != null -> HomeSourceRow(id, Kind.SENSOR)
+                else -> HomeSourceRow(id, Kind.PENDING)
             }
-            HomeSourceRow(id, kind)
         }
     }
 }
