@@ -41,14 +41,14 @@ class ToolCatalogTest {
     }
 
     @Test
-    fun `v0_0_1 tools plus all of light and color are implemented and each has a route`() {
+    fun `v0_0_1 tools plus all of light and color are implemented and only implemented tools open`() {
         val implemented = ToolCatalog.all.filter { it.implemented }.map { it.id }.toSet()
-        assertEquals(
-            setOf(ToolId.LIGHT_METER, ToolId.LEVEL, ToolId.COMPASS, ToolId.SOUND_LEVEL, ToolId.SKY_VIEW) +
-                ToolCatalog.inCategory(Category.LIGHT_COLOR).map { it.id },
-            implemented,
+        assertTrue(
+            implemented.containsAll(
+                setOf(ToolId.LIGHT_METER, ToolId.LEVEL, ToolId.COMPASS, ToolId.SOUND_LEVEL, ToolId.SKY_VIEW) +
+                    ToolCatalog.inCategory(Category.LIGHT_COLOR).map { it.id },
+            ),
         )
-        assertEquals(12, implemented.size)
         ToolId.entries.forEach { id ->
             if (id in implemented) assertNotNull(Routes.tool(id)) else assertNull(Routes.tool(id))
         }

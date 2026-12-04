@@ -107,6 +107,20 @@ dev.toolbox
 @Composable fun StrobeRoute(nav: AppNavigator)       // feature/strobe
 ```
 
+其余 34 个工具的入口也已经接进导航图，每个工具一个包，包里先放了一个空的入口函数（`feature/<包>/<入口>.kt`）：
+
+| 分类 | 工具 → 包 / 入口 |
+| --- | --- |
+| 声音 | 音调侦测 `pitch/PitchRoute`、示波器 `scope/ScopeRoute`、频谱分析仪 `spectrum/SpectrumRoute`、声学秒表 `actimer/AcousticTimerRoute`、混响时间 `reverb/ReverbRoute`、校表仪 `timegrapher/TimegrapherRoute`、音调发生器 `tonegen/ToneGenRoute`、噪声 / 扫频 `noisegen/NoiseGenRoute`、节拍器 `metronome/MetronomeRoute` |
+| 运动与振动 | G 值仪表 `gmeter/GMeterRoute`、姿态仪 `attitude/AttitudeRoute`、振动频谱 `vibration/VibrationRoute`、计步 `steps/PedometerRoute` |
+| 尺寸与角度 | 直尺 `ruler/RulerRoute`、量角器 `protractor/ProtractorRoute`、测高仪 `height/HeightRoute`、AR 测量 `armeasure/ArMeasureRoute`、声呐测距 `sonar/SonarRoute`、Wi-Fi RTT `rtt/WifiRttRoute`、UWB `uwb/UwbRoute` |
+| 位置与导航 | 海拔与气压趋势 `altitude/AltitudeRoute`、GPS `gps/GpsRoute`、速度表 `speed/SpeedometerRoute`、轨迹测量 `track/TrackRoute`、太阳 / 月亮 `sunmoon/SunMoonRoute` |
+| 无线信号 | 蜂窝信号 `cellsignal/CellSignalRoute`、Wi-Fi 信号 `wifisignal/WifiSignalRoute`、蓝牙扫描 `blescan/BleScanRoute`、GATT 浏览器 `gatt/GattRoute`、NFC `nfc/NfcRoute`、红外遥控 `irremote/IrRemoteRoute` |
+| 设备本体 | 充电与电池 `battery/BatteryRoute`、USB `usb/UsbRoute`、全传感器列表 `sensorlist/SensorListRoute` |
+
+`Routes.toolRoute(id)` 是每个工具的路由（导航图用它注册），`Routes.tool(id)` 只对目录里 `implemented = true` 的工具返回路由，
+所以没做完的工具点不开。做完一个工具：换掉自己包里的入口函数（签名不变，可以挪到包里任意文件），再把目录里的 `implemented` 改成 true。
+
 导航图调的是 `DataSourceRoute(key, nav)`：Builtin 键转给原来的 `DataSourceRoute(source, nav)`，
 其余传感器先用一个原始读数页（名称、不可读的原因、`values[i]` 列表）。做数据源页的人可以把它换成正式版式，签名不变。
 
@@ -423,7 +437,7 @@ if (!gate.state.isReady) PermissionPrompt(gate, rationale = stringResource(R.str
 1. `ToolId` 加一个值；`ToolCatalog.all` 里在对应分类的位置加一条：名称、说明、分类、方向、权限、数据源、硬件要求。
 2. `strings_catalog.xml` 加 `tool_<名字>`、`tool_<名字>_blurb`，需要的话加 `_tag`；在 `ToolCatalog` 的分区表、
    `usedBy`（「用到它的工具」）和 `sourcesBehind`（分类页「背后的数据源」）里补上。
-3. 做页面：`Routes` 加路由、`Routes.tool()` 加映射、`ToolboxNavHost` 加一行、`implemented = true`。
+3. 做页面：`Routes` 加路由、`Routes.toolRoute()` 加映射、`ToolboxNavHost` 加一行，做完后 `implemented = true`。
 4. 每类工具数由 `ToolCatalogTest` 锁住，数量变了要同步改测试。
 
 以上前三步都改 core，由负责人统一做。

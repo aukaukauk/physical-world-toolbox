@@ -30,10 +30,11 @@ class RoutesTest {
     }
 
     @Test
-    fun `tool routes are distinct`() {
-        val routes = ToolId.entries.mapNotNull { Routes.tool(it) }
-        assertEquals(12, routes.size)
+    fun `every tool has its own route`() {
+        val routes = ToolId.entries.map { Routes.toolRoute(it) }
+        assertEquals(46, routes.size)
         assertEquals(routes.size, routes.toSet().size)
+        routes.forEach { assertTrue(it, it.startsWith("tool/")) }
     }
 
     @Test

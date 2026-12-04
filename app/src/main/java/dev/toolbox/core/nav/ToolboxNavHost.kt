@@ -12,7 +12,14 @@ import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
+import dev.toolbox.feature.actimer.AcousticTimerRoute
+import dev.toolbox.feature.altitude.AltitudeRoute
+import dev.toolbox.feature.armeasure.ArMeasureRoute
+import dev.toolbox.feature.attitude.AttitudeRoute
+import dev.toolbox.feature.battery.BatteryRoute
+import dev.toolbox.feature.blescan.BleScanRoute
 import dev.toolbox.feature.category.CategoryRoute
+import dev.toolbox.feature.cellsignal.CellSignalRoute
 import dev.toolbox.feature.colorgen.ColorGenRoute
 import dev.toolbox.feature.colorpick.ColorPickRoute
 import dev.toolbox.feature.colortemp.ColorTempRoute
@@ -20,13 +27,40 @@ import dev.toolbox.feature.compass.CompassRoute
 import dev.toolbox.feature.datasource.DataSourceRoute
 import dev.toolbox.feature.exposure.ExposureRoute
 import dev.toolbox.feature.flicker.FlickerRoute
+import dev.toolbox.feature.gatt.GattRoute
+import dev.toolbox.feature.gmeter.GMeterRoute
+import dev.toolbox.feature.gps.GpsRoute
+import dev.toolbox.feature.height.HeightRoute
 import dev.toolbox.feature.home.HomeRoute
+import dev.toolbox.feature.irremote.IrRemoteRoute
 import dev.toolbox.feature.level.LevelRoute
 import dev.toolbox.feature.light.LightMeterRoute
+import dev.toolbox.feature.metronome.MetronomeRoute
+import dev.toolbox.feature.nfc.NfcRoute
+import dev.toolbox.feature.noisegen.NoiseGenRoute
+import dev.toolbox.feature.pitch.PitchRoute
+import dev.toolbox.feature.protractor.ProtractorRoute
+import dev.toolbox.feature.reverb.ReverbRoute
+import dev.toolbox.feature.rtt.WifiRttRoute
+import dev.toolbox.feature.ruler.RulerRoute
+import dev.toolbox.feature.scope.ScopeRoute
+import dev.toolbox.feature.sensorlist.SensorListRoute
 import dev.toolbox.feature.sky.SkyViewRoute
+import dev.toolbox.feature.sonar.SonarRoute
 import dev.toolbox.feature.sound.SoundLevelRoute
+import dev.toolbox.feature.spectrum.SpectrumRoute
+import dev.toolbox.feature.speed.SpeedometerRoute
+import dev.toolbox.feature.steps.PedometerRoute
 import dev.toolbox.feature.strobe.StrobeRoute
+import dev.toolbox.feature.sunmoon.SunMoonRoute
+import dev.toolbox.feature.timegrapher.TimegrapherRoute
+import dev.toolbox.feature.tonegen.ToneGenRoute
 import dev.toolbox.feature.torch.TorchRoute
+import dev.toolbox.feature.track.TrackRoute
+import dev.toolbox.feature.usb.UsbRoute
+import dev.toolbox.feature.uwb.UwbRoute
+import dev.toolbox.feature.vibration.VibrationRoute
+import dev.toolbox.feature.wifisignal.WifiSignalRoute
 import dev.toolbox.ui.theme.LocalPageTransitions
 import dev.toolbox.ui.theme.PageTransitions
 import dev.toolbox.ui.theme.ToolboxTheme
@@ -101,6 +135,52 @@ private fun ToolboxNavGraph(navController: NavHostController, spec: PageTransiti
         composable(Routes.TORCH) { entry -> TorchRoute(nav = rememberNavigator(navController, entry)) }
         composable(Routes.COLOR_GEN) { entry -> ColorGenRoute(nav = rememberNavigator(navController, entry)) }
         composable(Routes.STROBE) { entry -> StrobeRoute(nav = rememberNavigator(navController, entry)) }
+
+        // 声音
+        composable(Routes.PITCH) { entry -> PitchRoute(nav = rememberNavigator(navController, entry)) }
+        composable(Routes.SCOPE) { entry -> ScopeRoute(nav = rememberNavigator(navController, entry)) }
+        composable(Routes.SPECTRUM) { entry -> SpectrumRoute(nav = rememberNavigator(navController, entry)) }
+        composable(Routes.ACOUSTIC_TIMER) { entry -> AcousticTimerRoute(nav = rememberNavigator(navController, entry)) }
+        composable(Routes.REVERB) { entry -> ReverbRoute(nav = rememberNavigator(navController, entry)) }
+        composable(Routes.TIMEGRAPHER) { entry -> TimegrapherRoute(nav = rememberNavigator(navController, entry)) }
+        composable(Routes.TONE_GEN) { entry -> ToneGenRoute(nav = rememberNavigator(navController, entry)) }
+        composable(Routes.NOISE_GEN) { entry -> NoiseGenRoute(nav = rememberNavigator(navController, entry)) }
+        composable(Routes.METRONOME) { entry -> MetronomeRoute(nav = rememberNavigator(navController, entry)) }
+
+        // 运动与振动
+        composable(Routes.G_METER) { entry -> GMeterRoute(nav = rememberNavigator(navController, entry)) }
+        composable(Routes.ATTITUDE) { entry -> AttitudeRoute(nav = rememberNavigator(navController, entry)) }
+        composable(Routes.VIBRATION) { entry -> VibrationRoute(nav = rememberNavigator(navController, entry)) }
+        composable(Routes.PEDOMETER) { entry -> PedometerRoute(nav = rememberNavigator(navController, entry)) }
+
+        // 尺寸与角度
+        composable(Routes.RULER) { entry -> RulerRoute(nav = rememberNavigator(navController, entry)) }
+        composable(Routes.PROTRACTOR) { entry -> ProtractorRoute(nav = rememberNavigator(navController, entry)) }
+        composable(Routes.HEIGHT) { entry -> HeightRoute(nav = rememberNavigator(navController, entry)) }
+        composable(Routes.AR_MEASURE) { entry -> ArMeasureRoute(nav = rememberNavigator(navController, entry)) }
+        composable(Routes.SONAR) { entry -> SonarRoute(nav = rememberNavigator(navController, entry)) }
+        composable(Routes.WIFI_RTT) { entry -> WifiRttRoute(nav = rememberNavigator(navController, entry)) }
+        composable(Routes.UWB) { entry -> UwbRoute(nav = rememberNavigator(navController, entry)) }
+
+        // 位置与导航
+        composable(Routes.ALTITUDE) { entry -> AltitudeRoute(nav = rememberNavigator(navController, entry)) }
+        composable(Routes.GPS) { entry -> GpsRoute(nav = rememberNavigator(navController, entry)) }
+        composable(Routes.SPEEDOMETER) { entry -> SpeedometerRoute(nav = rememberNavigator(navController, entry)) }
+        composable(Routes.TRACK) { entry -> TrackRoute(nav = rememberNavigator(navController, entry)) }
+        composable(Routes.SUN_MOON) { entry -> SunMoonRoute(nav = rememberNavigator(navController, entry)) }
+
+        // 无线信号
+        composable(Routes.CELL_SIGNAL) { entry -> CellSignalRoute(nav = rememberNavigator(navController, entry)) }
+        composable(Routes.WIFI_SIGNAL) { entry -> WifiSignalRoute(nav = rememberNavigator(navController, entry)) }
+        composable(Routes.BLE_SCAN) { entry -> BleScanRoute(nav = rememberNavigator(navController, entry)) }
+        composable(Routes.GATT) { entry -> GattRoute(nav = rememberNavigator(navController, entry)) }
+        composable(Routes.NFC) { entry -> NfcRoute(nav = rememberNavigator(navController, entry)) }
+        composable(Routes.IR_REMOTE) { entry -> IrRemoteRoute(nav = rememberNavigator(navController, entry)) }
+
+        // 设备本体
+        composable(Routes.BATTERY) { entry -> BatteryRoute(nav = rememberNavigator(navController, entry)) }
+        composable(Routes.USB) { entry -> UsbRoute(nav = rememberNavigator(navController, entry)) }
+        composable(Routes.SENSOR_LIST) { entry -> SensorListRoute(nav = rememberNavigator(navController, entry)) }
     }
 }
 
