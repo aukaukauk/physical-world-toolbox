@@ -117,6 +117,7 @@
     <string name="nfc_valid_range">%1$s 至 %2$s</string>
     <string name="nfc_transit_tx_title">最近交易</string>
     <string name="nfc_transit_tx_empty">卡里没有交易记录。</string>
+    <string name="nfc_transit_tx_incomplete">记录没读全：%1$s。下面只有出错前读到的 %2$d 条，余额和卡号不受影响。把卡移开再贴一次可以重读。</string>
     <string name="nfc_tx_purchase">消费</string>
     <string name="nfc_tx_recharge">充值</string>
     <string name="nfc_tx_other">其他</string>

@@ -48,6 +48,8 @@
     <string name="datasource_blocked_absent">本机没有这个传感器。</string>
     <string name="datasource_blocked_trigger_only">这是一次性触发的传感器：触发一次系统就自动注销，用来做「拿起亮屏」这类事。这一版只列出，不读取。</string>
     <string name="datasource_blocked_permission">读数需要「%1$s」权限。这一版不申请这个权限，所以只列出，不读取。</string>
+    <string name="datasource_blocked_permission_requested">读数需要「%1$s」权限，还没有拿到。授权后这里显示读数。</string>
+    <string name="datasource_activity_rationale">读计步器、步伐检测的读数需要「身体活动」权限。进入本页才开始读取，离开即停止，不上传、不保存。</string>
     <string name="datasource_blocked_permission_unknown">读数需要额外的权限。这一版不申请，所以只列出，不读取。</string>
     <string name="datasource_blocked_register_failed">系统拒绝注册这个传感器，多半是只开放给系统应用的厂商传感器。</string>
     <string name="datasource_pending">这个数据源这一版还没有接入，只在目录里列出，不读取、不申请权限。</string>

@@ -649,7 +649,15 @@ private fun TransitCardView(card: TransitCard) {
         },
     )
     ControlCard(title = stringResource(R.string.nfc_transit_tx_title)) {
-        if (card.transactions.isEmpty()) {
+        val txError = card.transactionsError
+        if (txError != null) {
+            Text(
+                stringResource(R.string.nfc_transit_tx_incomplete, txError, card.transactions.size),
+                style = typography.note,
+                color = colors.ink,
+            )
+            if (card.transactions.isNotEmpty()) Separator()
+        } else if (card.transactions.isEmpty()) {
             Text(stringResource(R.string.nfc_transit_tx_empty), style = typography.note, color = colors.inkSecondary)
         }
         card.transactions.forEachIndexed { index, tx ->
@@ -777,6 +785,27 @@ private fun NfcTransitPreview() = NfcPreviewFrame(
                     TransitTransaction(LocalDateTime.of(2024, 12, 29, 14, 17), 200, TransitTransaction.Kind.PURCHASE, "000000000001"),
                     TransitTransaction(LocalDateTime.of(2024, 12, 1, 9, 30), 5000, TransitTransaction.Kind.RECHARGE, null),
                 ),
+            ),
+        ),
+    ),
+)
+
+@Preview(name = "交通卡 · 记录没读全 · 360 dp 大字", widthDp = 360, heightDp = 1200, fontScale = 1.3f)
+@Composable
+private fun NfcTransitIncompletePreview() = NfcPreviewFrame(
+    NfcUiState(
+        mode = NfcMode.TRANSIT,
+        transit = TransitOutcome.Card(
+            TransitCard(
+                scheme = TransitScheme.T_UNION,
+                cardNumber = "3100000000000000001",
+                balanceFen = 0,
+                validFrom = null,
+                validUntil = LocalDate.of(2034, 2, 28),
+                transactions = listOf(
+                    TransitTransaction(LocalDateTime.of(2024, 12, 29, 14, 17), 200, TransitTransaction.Kind.PURCHASE, "000000000001"),
+                ),
+                transactionsError = "读取第 2 条交易记录失败，状态字 6A82",
             ),
         ),
     ),

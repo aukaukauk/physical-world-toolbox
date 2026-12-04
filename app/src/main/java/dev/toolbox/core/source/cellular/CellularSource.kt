@@ -43,11 +43,17 @@ import dev.toolbox.core.source.SourceInfo
 import dev.toolbox.core.source.shareWhileForeground
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.callbackFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.emitAll
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
@@ -110,6 +116,7 @@ data class CellularSourceInfo(override val name: String = "", override val vendo
 
 /**
  * 蜂窝小区数据源。跟着「移动数据」用的那张卡（双卡时是数据卡），不需要 `READ_PHONE_STATE`。
+ * 页面开着时用户切换了数据卡，[readings] 和 [cellInfo] 换到新卡（见 [dataSubscription]）。
  *
  * - [readings]：信号强度（`TelephonyCallback.SignalStrengthsListener`，Android 11 及以下用 `PhoneStateListener`）
  *   和服务状态，**不需要运行时权限**，首页和数据源页的主读数、曲线用它。信号变化时由调制解调器上报，几秒一次，
@@ -139,14 +146,59 @@ class CellularSource(
         Executor { handler.post(it) }
     }
 
-    override val readings: SharedFlow<CellularReading> = callbackFlow {
+    /**
+     * 移动数据用的那张卡的订阅号：订阅时先发一次，系统换了数据卡（用户在设置里切换、通话时临时切换）再发一次。
+     * 只在有人订阅期间监听：Android 12 起用 `TelephonyCallback.ActiveDataSubscriptionIdListener`，
+     * Android 10、11 用 `PhoneStateListener.LISTEN_ACTIVE_DATA_SUBSCRIPTION_ID_CHANGE`，都不要权限；
+     * 注册不上时退回每 [DATA_SUB_POLL_MILLIS] 重新查一次。
+     */
+    private val dataSubscription: Flow<Int> = callbackFlow {
+        trySend(dataSubscriptionId())
+        val onChange: (Int) -> Unit = { reported -> trySend(dataSubscriptionId(reported)) }
+        val unregister: (() -> Unit)? = telephony?.let { tm ->
+            try {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                    registerDataSubCallback(tm, onChange)
+                } else {
+                    registerLegacyDataSubListener(tm, onChange)
+                }
+            } catch (e: RuntimeException) {
+                Log.w(TAG, "数据卡变化监听注册失败，改为定时查", e)
+                null
+            }
+        }
+        val poller = if (unregister == null) {
+            launch {
+                while (isActive) {
+                    delay(DATA_SUB_POLL_MILLIS)
+                    trySend(dataSubscriptionId())
+                }
+            }
+        } else {
+            null
+        }
+        awaitClose {
+            unregister?.let { runCatching(it) }
+            poller?.cancel()
+        }
+    }
+        .distinctUntilChanged()
+        .flowOn(Dispatchers.IO)
+
+    /** 信号读数：跟着数据卡，换了卡就注销旧卡的回调、注册新卡的。 */
+    @OptIn(ExperimentalCoroutinesApi::class)
+    override val readings: SharedFlow<CellularReading> = dataSubscription
+        .flatMapLatest { subId -> signalReadings(subId) }
+        .shareWhileForeground(foreground, scope)
+
+    /** 一张卡（[subId]）的信号读数；[subId] 无效时用默认的 TelephonyManager。 */
+    private fun signalReadings(subId: Int): Flow<CellularReading> = callbackFlow {
         val base = telephony
         if (base == null) {
             Log.i(TAG, "没有 TelephonyManager，不注册")
             close()
             return@callbackFlow
         }
-        val subId = dataSubscriptionId()
         val validSub = SubscriptionManager.isValidSubscriptionId(subId)
         val tm = if (validSub) base.createForSubscriptionId(subId) else base
         val slot = if (validSub) SubscriptionManager.getSlotIndex(subId).takeIf { it >= 0 } else null
@@ -194,22 +246,32 @@ class CellularSource(
     }
         // 注册、第一次读都是跨进程调用，放在 IO 线程上
         .flowOn(Dispatchers.IO)
-        .shareWhileForeground(foreground, scope)
 
     /**
-     * 小区信息。没有精确位置权限时直接结束，不抛异常。定位开关关着时系统返回空列表。
+     * 小区信息。没有精确位置权限时直接结束，不抛异常。定位开关关着时系统返回空列表。跟着数据卡，换了卡就换着请求。
      */
+    @OptIn(ExperimentalCoroutinesApi::class)
+    val cellInfo: SharedFlow<CellInfoSnapshot> = flow {
+        if (telephony == null || !hasFineLocation()) {
+            Log.i(TAG, "没有精确位置权限，不读小区信息")
+            return@flow
+        }
+        emitAll(dataSubscription.flatMapLatest { subId -> cellInfoUpdates(subId) })
+    }
+        .shareWhileForeground(foreground, scope)
+
+    private fun hasFineLocation(): Boolean =
+        ContextCompat.checkSelfPermission(app, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
+
+    /** 一张卡（[subId]）的小区信息，每 [CELL_INFO_MILLIS] 请求一次。 */
     @SuppressLint("MissingPermission") // 下面先检查了精确位置权限
-    val cellInfo: SharedFlow<CellInfoSnapshot> = callbackFlow {
+    private fun cellInfoUpdates(subId: Int): Flow<CellInfoSnapshot> = callbackFlow {
         val base = telephony
-        val fine = ContextCompat.checkSelfPermission(app, Manifest.permission.ACCESS_FINE_LOCATION) ==
-            PackageManager.PERMISSION_GRANTED
-        if (base == null || !fine) {
+        if (base == null || !hasFineLocation()) {
             Log.i(TAG, "没有精确位置权限，不读小区信息")
             close()
             return@callbackFlow
         }
-        val subId = dataSubscriptionId()
         val tm = if (SubscriptionManager.isValidSubscriptionId(subId)) base.createForSubscriptionId(subId) else base
         val callback = object : TelephonyManager.CellInfoCallback() {
             override fun onCellInfo(cellInfo: MutableList<CellInfo>) {
@@ -243,7 +305,6 @@ class CellularSource(
         }
     }
         .flowOn(Dispatchers.IO)
-        .shareWhileForeground(foreground, scope)
 
     /**
      * 每张卡各自的小区信息（双卡时两张卡分开）。和 [cellInfo] 一样要精确位置权限，没有时流直接结束。
@@ -381,27 +442,64 @@ class CellularSource(
         return { tm.listen(listener, PhoneStateListener.LISTEN_NONE) }
     }
 
+    /** Android 12 起：监听移动数据换卡，返回注销的办法。 */
+    @RequiresApi(Build.VERSION_CODES.S)
+    private fun registerDataSubCallback(tm: TelephonyManager, onChange: (Int) -> Unit): () -> Unit {
+        val callback = DataSubCallback(onChange)
+        tm.registerTelephonyCallback(executor, callback)
+        return { tm.unregisterTelephonyCallback(callback) }
+    }
+
+    /** Android 10、11：监听移动数据换卡，返回注销的办法。 */
+    @Suppress("DEPRECATION")
+    private fun registerLegacyDataSubListener(tm: TelephonyManager, onChange: (Int) -> Unit): () -> Unit {
+        val listener = LegacyDataSubListener(executor, onChange)
+        tm.listen(listener, PhoneStateListener.LISTEN_ACTIVE_DATA_SUBSCRIPTION_ID_CHANGE)
+        return { tm.listen(listener, PhoneStateListener.LISTEN_NONE) }
+    }
+
     private fun airplaneMode(): Boolean =
         runCatching { Settings.Global.getInt(app.contentResolver, Settings.Global.AIRPLANE_MODE_ON, 0) != 0 }
             .getOrDefault(false)
 
-    /** 移动数据用的那张卡；没有时退到默认卡。都是不要权限的静态方法。 */
-    private fun dataSubscriptionId(): Int {
-        val candidates = buildList {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) add(SubscriptionManager.getActiveDataSubscriptionId())
-            add(SubscriptionManager.getDefaultDataSubscriptionId())
-            add(SubscriptionManager.getDefaultSubscriptionId())
-        }
-        return candidates.firstOrNull { SubscriptionManager.isValidSubscriptionId(it) }
-            ?: SubscriptionManager.INVALID_SUBSCRIPTION_ID
-    }
+    /**
+     * 移动数据用的那张卡；没有时退到默认卡。都是不要权限的静态方法。
+     * [reported] 是换卡回调报来的订阅号，排在最前（Android 10 没有 `getActiveDataSubscriptionId`）。
+     */
+    private fun dataSubscriptionId(reported: Int? = null): Int = CellularMath.dataSubscription(
+        listOf(
+            reported,
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) SubscriptionManager.getActiveDataSubscriptionId() else null,
+            SubscriptionManager.getDefaultDataSubscriptionId(),
+            SubscriptionManager.getDefaultSubscriptionId(),
+        ),
+    )
 
     private companion object {
         const val TAG = "CellularSource"
 
         /** 小区信息多久请求一次。屏幕亮着时系统对两秒内的重复请求返回缓存。 */
         const val CELL_INFO_MILLIS = 3_000L
+
+        /** 换卡监听注册不上时，多久重新查一次数据卡。 */
+        const val DATA_SUB_POLL_MILLIS = 5_000L
     }
+}
+
+@RequiresApi(Build.VERSION_CODES.S)
+private class DataSubCallback(
+    private val onChange: (Int) -> Unit,
+) : TelephonyCallback(), TelephonyCallback.ActiveDataSubscriptionIdListener {
+    override fun onActiveDataSubscriptionIdChanged(subId: Int) = onChange(subId)
+}
+
+/** Android 10、11 的写法。 */
+@Suppress("DEPRECATION", "OVERRIDE_DEPRECATION")
+private class LegacyDataSubListener(
+    executor: Executor,
+    private val onChange: (Int) -> Unit,
+) : PhoneStateListener(executor) {
+    override fun onActiveDataSubscriptionIdChanged(subId: Int) = onChange(subId)
 }
 
 @RequiresApi(Build.VERSION_CODES.S)

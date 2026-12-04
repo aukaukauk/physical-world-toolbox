@@ -85,12 +85,12 @@ class IrRemoteViewModel(context: Context) : ViewModel() {
     )
     val state: StateFlow<IrRemoteUiState> = _state.asStateFlow()
 
-    private data class PressJob(val id: Long, val frames: PressFrames, val key: IrKey?)
+    private class PressJob(val frames: PressFrames, val key: IrKey?, phase: PressPhase) {
+        val phase = MutableStateFlow(phase)
+    }
 
-    private var nextId = 0L
-
-    /** 还按着的那一次按下；0 表示没有按着。 */
-    private var heldId = 0L
+    /** 还按着的那一次按下；没有按着时为 null。 */
+    private var held: PressJob? = null
 
     /** RC5 / RC6 的翻转位，每次新按下翻转。 */
     private var toggle = false
@@ -99,8 +99,12 @@ class IrRemoteViewModel(context: Context) : ViewModel() {
 
     // ── 遥控器 ──
 
-    /** 手指按下某个键：立即排进队列；松手调 [releaseKey]。 */
+    /**
+     * 手指落在某个键上：排进队列，首帧等手指的结果再发（见 [runPress]）。
+     * 松手调 [releaseKey]（点一下也算），手势被页面滚动抢走调 [cancelKey]。
+     */
     fun pressKey(key: IrKey) {
+        endHeld(PressPhase.RELEASED)
         val s = _state.value
         val code = s.profile.keys[key] ?: return
         if (code.protocol.usesToggle()) toggle = !toggle
@@ -112,13 +116,19 @@ class IrRemoteViewModel(context: Context) : ViewModel() {
             repeat = repeat.copy(carrierHz = plan.pattern.carrierHz),
             dedicatedRepeat = code.protocol.hasDedicatedRepeat(),
         )
-        val id = ++nextId
-        heldId = id
-        if (!queue.offer(PressJob(id, frames, key))) heldId = 0
+        val job = PressJob(frames, key, PressPhase.HELD)
+        if (queue.offer(job)) held = job
     }
 
-    fun releaseKey() {
-        heldId = 0
+    /** 松手：还没发首帧就立即发一帧（点一下），已经在重发就停。 */
+    fun releaseKey() = endHeld(PressPhase.RELEASED)
+
+    /** 手势被页面滚动抢走：还没发首帧就一帧不发，已经在重发就停。 */
+    fun cancelKey() = endHeld(PressPhase.CANCELLED)
+
+    private fun endHeld(phase: PressPhase) {
+        held?.phase?.value = phase
+        held = null
     }
 
     /** 读屏的「双击激活」：按一下就松开。 */
@@ -164,17 +174,24 @@ class IrRemoteViewModel(context: Context) : ViewModel() {
             }
             IrMode.PRONTO -> s.prontoPlan?.first
         } ?: return
-        queue.offer(PressJob(++nextId, PressFrames(plan.pattern, plan.pattern, dedicatedRepeat = false), key = null))
+        queue.offer(PressJob(PressFrames(plan.pattern, plan.pattern, dedicatedRepeat = false), key = null, PressPhase.RELEASED))
     }
 
     private suspend fun run(job: PressJob) {
-        _state.update { it.copy(sending = true, sendingKey = job.key, failure = null) }
+        var started = false
         try {
             runPress(
                 frames = job.frames,
-                isHeld = { heldId == job.id },
+                phase = job.phase,
                 nowMillis = SystemClock::uptimeMillis,
-                transmit = { transmitter.transmit(it) },
+                transmit = {
+                    // 真的开始发才亮键：被滚动取消的按下不闪
+                    if (!started) {
+                        started = true
+                        _state.update { s -> s.copy(sending = true, sendingKey = job.key, failure = null) }
+                    }
+                    transmitter.transmit(it)
+                },
             )
         } catch (e: CancellationException) {
             throw e
@@ -189,7 +206,7 @@ class IrRemoteViewModel(context: Context) : ViewModel() {
 
     /** 停掉正在发的、清空排队的。离开页面、退到后台、换键表、换发法时调用。 */
     fun stopAll() {
-        heldId = 0
+        endHeld(PressPhase.CANCELLED)
         queue.cancelAll()
         _state.update { it.copy(sending = false, sendingKey = null) }
     }

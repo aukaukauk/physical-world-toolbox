@@ -54,6 +54,7 @@ class TransitCardReaderTest {
             TransitTransaction(LocalDateTime.of(2024, 12, 1, 9, 30), 10000,
                 TransitTransaction.Kind.RECHARGE, "000000000002"),
         ), card.transactions)
+        assertNull(card.transactionsError)
     }
 
     @Test fun readsSignedAndSeparateOverdraftBalances() {
@@ -82,11 +83,46 @@ class TransitCardReaderTest {
             read(select to "90") to "选择",
             read(select to "9000", balance to balanceResponse, info to "01029000") to "公共应用信息",
             read(select to "9000", balance to balanceResponse, info to publicInfo.replace(pan, "03100000B00000000001")) to "卡号",
-            read(*prefix, "00B201C400" to "00809000") to "第 1 条",
-            read(*prefix, "00B201C400" to "6A82") to "6A82",
-            read(select to "9000", balance to "000000009000", "805C020204" to "6982") to "已透支金额",
+            read(select to "9000", balance to "000000009000", "805C020204" to "断开") to "已透支金额",
         )
         for ((result, detail) in cases) assertTrue((result as TransitResult.Failed).reason.contains(detail))
+    }
+
+    @Test fun zeroBalanceStaysReadableWhenTheOverdraftQueryIsRejected() {
+        // 很多卡不支持 P1=02：回错误状态字或长度不对时，没有透支信息，余额照常是 0，后面照常读
+        for (reply in listOf("6A86", "6D00", "6982", "00009000")) {
+            val card = (read(
+                select to "9000", balance to "000000009000", "805C020204" to reply,
+                info to publicInfo, "00B201C400" to "6A83",
+            ) as TransitResult.Success).card
+            assertEquals(reply, 0L, card.balanceFen)
+            assertEquals("3100000000000000001", card.cardNumber)
+            assertNull(card.transactionsError)
+        }
+    }
+
+    @Test fun keepsBalanceNumberAndEarlierRecordsWhenARecordFails() {
+        val first = "0002000000000001F409000000000001202412291417409000"
+        val second = "00010000000000271002000000000002202412010930009000"
+        for ((failing, detail) in listOf("6A82" to "6A82", "6F00" to "6F00", "00809000" to "第 3 条", "断开" to "第 3 条")) {
+            val card = (read(
+                *prefix,
+                "00B201C400" to first,
+                "00B202C400" to second,
+                "00B203C400" to failing,
+            ) as TransitResult.Success).card
+            assertEquals(2755L, card.balanceFen)
+            assertEquals("3100000000000000001", card.cardNumber)
+            assertEquals(LocalDate.of(2034, 2, 28), card.validUntil)
+            assertEquals(2, card.transactions.size)
+            assertEquals(LocalDateTime.of(2024, 12, 1, 9, 30), card.transactions[1].time)
+            val error = card.transactionsError
+            assertTrue("$failing → $error", error != null && error.contains(detail))
+        }
+        // 第一条就失败：没有记录，但有标记，不当成「卡里没有记录」
+        val none = (read(*prefix, "00B201C400" to "6A82") as TransitResult.Success).card
+        assertTrue(none.transactions.isEmpty())
+        assertTrue(none.transactionsError!!.contains("第 1 条"))
     }
 
     @Test fun handlesCorrectLengthAndChainedResponse() {

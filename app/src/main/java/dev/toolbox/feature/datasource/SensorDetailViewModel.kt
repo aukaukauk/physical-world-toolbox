@@ -2,10 +2,12 @@ package dev.toolbox.feature.datasource
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import dev.toolbox.core.catalog.Category
 import dev.toolbox.core.catalog.SensorTypeInfo
 import dev.toolbox.core.catalog.SensorTypes
 import dev.toolbox.core.catalog.SourceKey
 import dev.toolbox.core.catalog.ToolCatalog
+import dev.toolbox.core.permission.AppPermission
 import dev.toolbox.core.source.DataSources
 import dev.toolbox.core.source.HistorySnapshot
 import dev.toolbox.core.source.SensorReading
@@ -24,6 +26,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flow
@@ -93,6 +96,33 @@ class SensorDetailViewModel(
 
     private val layout = static.layout
 
+    /**
+     * 本应用会为这个传感器申请的权限（计步器、步伐检测的「身体活动」，见 [requestablePermission]）；不需要时为 null。
+     * 页面用权限闸门申请，拿到之前不订阅（[setActive]），和计步工具一样。
+     */
+    val permission: AppPermission? = requestablePermission(typeInfo?.permission).takeIf { source != null }
+
+    /** 所属分类（权限提示的底色）。 */
+    val category: Category? = typeInfo?.category
+
+    /** 能不能订阅：不需要申请权限的一直是 true；需要的等页面的权限闸门说可以。 */
+    private val active = MutableStateFlow(permission == null)
+
+    /**
+     * 页面的权限闸门变了：拿到权限才订阅。没拿到时一次也不订阅：数据源没有权限时打开一次就停在「需要权限」，
+     * 同一采样间隔的订阅还在的话，拿到权限后也不会重开。
+     */
+    fun setActive(ready: Boolean) {
+        if (permission != null) active.value = ready
+    }
+
+    /** 这一页用的读数：[active] 为 false 时什么也不订阅。 */
+    private val readings: Flow<SensorReading> = if (source == null) {
+        emptyFlow()
+    } else {
+        active.flatMapLatest { if (it) source.readings else emptyFlow() }
+    }
+
     private val flags = MutableStateFlow(DetailFlags())
     private var hintJob: Job? = null
 
@@ -109,7 +139,7 @@ class SensorDetailViewModel(
         // 每条读数都进主读数区的平滑器（参数按传感器类型，见 smoothingFor），每秒最多发 60 次；
         // 光线这类「变了才报」的读数停下来后照样每帧发，直到大数字走到最后一条读数
         val smoother = panelSmoother(smoothingFor(layout, type, source.info.reportingMode), panelComponents(layout))
-        val live: Flow<LiveFrame?> = source.readings
+        val live: Flow<LiveFrame?> = readings
             .smoothPerFrame(smoother)
             .map { f -> LiveFrame(f.state.raw, f.state.at(f.nanos)) }
             .onEach { lastSeen = it }
@@ -131,7 +161,7 @@ class SensorDetailViewModel(
      */
     val history: StateFlow<HistorySnapshot> = when {
         source == null -> MutableStateFlow(HistorySnapshot.empty(1)).asStateFlow()
-        layout.channelMode -> source.readings
+        layout.channelMode -> readings
             .map { channelCount(it.values.size) }
             .distinctUntilChanged()
             .flatMapLatest { n ->
@@ -139,11 +169,11 @@ class SensorDetailViewModel(
                     .map { effectiveChannel(it.selectedChannel, n) }
                     .distinctUntilChanged()
                     .map { intArrayOf(it) }
-                source.readings.holdLast().historySnapshots(n, select = picked)
+                readings.holdLast().historySnapshots(n, select = picked)
             }
             .flowOn(Dispatchers.Default)
             .stateInScreen(viewModelScope, HistorySnapshot.empty(1))
-        else -> source.readings
+        else -> readings
             .map { r ->
                 val v = historyValues(layout, r.values)
                 if (v === r.values) r else SensorReading(v, r.timestampNanos, r.accuracy, r.sampleRateHz)
@@ -195,9 +225,9 @@ class SensorDetailViewModel(
         } else {
             flow {
                 emit(false)
-                if (withTimeoutOrNull(WAITING_AFTER_MILLIS) { source.readings.first() } == null) {
+                if (withTimeoutOrNull(WAITING_AFTER_MILLIS) { readings.first() } == null) {
                     emit(true)
-                    source.readings.first()
+                    readings.first()
                     emit(false)
                 }
             }

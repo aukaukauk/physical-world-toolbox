@@ -129,6 +129,16 @@ object CellularMath {
     const val CONNECTION_PRIMARY_SERVING = 1
     const val CONNECTION_SECONDARY_SERVING = 2
 
+    /** `SubscriptionManager.INVALID_SUBSCRIPTION_ID`。 */
+    const val INVALID_SUBSCRIPTION_ID = -1
+
+    /**
+     * 移动数据用哪张卡：按优先顺序给出的几个订阅号里第一个有效的（和 `SubscriptionManager.isValidSubscriptionId`
+     * 一样，大于 −1 才算）；没有为 [INVALID_SUBSCRIPTION_ID]。null 表示这一项拿不到（系统版本没有这个接口）。
+     */
+    fun dataSubscription(candidates: List<Int?>): Int =
+        candidates.firstOrNull { it != null && it > INVALID_SUBSCRIPTION_ID } ?: INVALID_SUBSCRIPTION_ID
+
     /** 在 [range] 里才算有效。 */
     fun valid(value: Int, range: IntRange): Int? = value.takeIf { it != UNAVAILABLE && it in range }
 
