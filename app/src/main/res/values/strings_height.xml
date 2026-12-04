@@ -25,6 +25,7 @@
     <string name="height_warning_out_of_range">角度超过 80°，不给读数。</string>
     <string name="height_warning_unsteady">记录时手在晃（±%1$s°），可以重测。</string>
     <string name="height_warning_no_result">算不出高度：顶部要比底部高，先瞄底部、再瞄顶部。</string>
+    <string name="height_warning_below_feet">算不出高度：瞄准点比你脚下还低。物体底部比你低时改用「瞄准底部」。</string>
     <string name="height_diagram_description">测高示意：站在离物体一定距离的地方，瞄准顶部</string>
     <string name="height_viewfinder_description">相机画面，中心的十字是瞄准点</string>
 
