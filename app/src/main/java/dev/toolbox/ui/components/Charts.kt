@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -16,6 +17,7 @@ import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
@@ -27,10 +29,13 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.TextMeasurer
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import dev.toolbox.R
@@ -76,11 +81,14 @@ object ChartLines {
  * 「最近 10 秒」曲线（v2 数据源详情页）：一到四条线画在同一个纵轴上，横轴是最近 [windowMillis] 毫秒，最新的在最右边。
  *
  * - 线的样子按 [lines] 的顺序对应缓冲里的线；粗线最后画，压在细线上面（合成值在最上层）。
- * - 纵轴 [range]：固定（[ChartRange.Fixed]）或按窗口里的数据自适应（[ChartRange.Auto]）。
+ * - 纵轴 [range]：固定（[ChartRange.Fixed]）或按窗口里的数据自适应（[ChartRange.Auto]）。自适应时数据超出就立即放大；
+ *   需要的范围明显变小（空出四分之一以上）时在一两秒里慢慢收回，不跟着窗口里的最大最小值每帧抖（[settleAutoRange]）。
+ *   刻度数字和曲线按同一个范围画，任何时候都对得上；「减少动态效果」时直接收到位。
  * - [referenceLines]：浅灰的水平参考线（原型在 0 处画了一条；也可以画 9.81）。
  * - [yLabels] 不为 null 时在左边画上、中、下三个刻度数字（原型没有，用文字「纵轴 −4 到 12」代替；页面自己选）。
  * - 缓冲为空时显示 [emptyText]。
  * - 数据在 **绘制阶段** 读，每来一条数据只重绘这一块。点多时每个像素列只连最高、最低两个点。
+ *   画笔按尺寸缓存，刻度数字只在纵轴范围变了时重新格式化、重新量。
  *
  * 读屏把整张图当一个元素，念 [contentDescription]（例如「加速度计最近十秒的曲线」）；具体数值由旁边的读数提供。
  */
@@ -103,6 +111,9 @@ fun TimeSeriesChart(
     val path = remember { Path() }
     val order = remember(lines) { lines.indices.sortedBy { lines[it].width.value } }
     val labelStyle = typography.numericAxis.copy(color = colors.inkSecondary)
+    // 自适应纵轴上一帧画到哪（见 settleAutoRange）。换了缓冲、范围规则或参考线就从头来
+    val axis = remember(data, range, referenceLines) { AxisState() }
+    val smoothAxis = !ToolboxTheme.motion.reduced
     Box(
         modifier = modifier
             .fillMaxWidth()
@@ -110,44 +121,57 @@ fun TimeSeriesChart(
             .clearAndSetSemantics { this.contentDescription = contentDescription },
         contentAlignment = Alignment.Center,
     ) {
-        Canvas(Modifier.matchParentSize()) {
-            data.version // 订阅：数据变化时只重绘
-            val latest = data.latestTime ?: return@Canvas
-            val from = latest - windowMillis
-            val first = firstVisibleIndex(data, from)
-            val (lo, hi) = visibleRange(data, first, lines.size, range, referenceLines) ?: return@Canvas
+        Spacer(
+            Modifier
+                .matchParentSize()
+                .drawWithCache {
+                    // 只在尺寸、线样、标签样式变了时重建；每来一条数据只走下面的 onDrawBehind
+                    val strokes = lines.map { lineStroke(it) }
+                    // 上下留出半个最粗线宽，线不会被裁掉
+                    val inset = (lines.maxOfOrNull { it.width } ?: 2.dp).toPx() / 2f
+                    val labelGap = 6.dp.toPx()
+                    val referenceWidth = 2.dp.toPx()
+                    val labels = yLabels?.let { YAxisLabels(measurer, labelStyle, it) }
+                    onDrawBehind {
+                        data.version // 订阅：数据变化时只重绘
+                        val latest = data.latestTime ?: return@onDrawBehind
+                        val from = latest - windowMillis
+                        val first = firstVisibleIndex(data, from)
+                        if (!axis.update(data, first, lines.size, range, referenceLines, latest, smoothAxis)) return@onDrawBehind
+                        val lo = axis.lo
+                        val hi = axis.hi
 
-            var left = 0f
-            if (yLabels != null) {
-                val texts = listOf(hi, (hi + lo) / 2f, lo).map { yLabels(it) }
-                val widths = texts.map { measurer.measure(it, labelStyle).size.width }
-                left = (widths.maxOrNull() ?: 0) + 6.dp.toPx()
-                drawYLabels(measurer, texts, labelStyle, left - 6.dp.toPx())
-            }
-            // 上下留出半个最粗线宽，线不会被裁掉
-            val inset = (lines.maxOfOrNull { it.width } ?: 2.dp).toPx() / 2f
-            val plot = PlotMapping(
-                from = from,
-                windowMillis = windowMillis,
-                left = left,
-                width = size.width - left,
-                lo = lo,
-                hi = hi,
-                top = inset,
-                bottom = size.height - inset,
-            )
+                        var left = 0f
+                        if (labels != null) {
+                            // 三个刻度数字只在纵轴范围变了时重新格式化、重新量
+                            labels.update(lo, hi)
+                            left = labels.width + labelGap
+                            labels.draw(this, left - labelGap)
+                        }
+                        val plot = PlotMapping(
+                            from = from,
+                            windowMillis = windowMillis,
+                            left = left,
+                            width = size.width - left,
+                            lo = lo,
+                            hi = hi,
+                            top = inset,
+                            bottom = size.height - inset,
+                        )
 
-            referenceLines.forEach { r ->
-                if (r.isFinite() && r in lo..hi) {
-                    drawLine(colors.track, Offset(left, plot.y(r)), Offset(size.width, plot.y(r)), strokeWidth = 2.dp.toPx())
-                }
-            }
-            for (line in order) {
-                if (line >= data.lineCount) continue
-                buildDecimatedPath(path, data, line, first, plot)
-                drawPath(path, lines[line].color, style = lineStroke(lines[line]))
-            }
-        }
+                        referenceLines.forEach { r ->
+                            if (r.isFinite() && r in lo..hi) {
+                                drawLine(colors.track, Offset(left, plot.y(r)), Offset(size.width, plot.y(r)), strokeWidth = referenceWidth)
+                            }
+                        }
+                        for (line in order) {
+                            if (line >= data.lineCount) continue
+                            buildDecimatedPath(path, data, line, first, plot)
+                            drawPath(path, lines[line].color, style = strokes[line])
+                        }
+                    }
+                },
+        )
         if (data.isEmpty && emptyText != null) {
             Text(emptyText, style = typography.label, color = colors.inkSecondary)
         }
@@ -155,7 +179,7 @@ fun TimeSeriesChart(
 }
 
 /** 原型的点线：1 px 长的点、间隔 5，圆头，所以看起来是一串圆点。 */
-private fun DrawScope.lineStroke(line: ChartLine): Stroke {
+private fun Density.lineStroke(line: ChartLine): Stroke {
     val w = line.width.toPx()
     return Stroke(
         width = w,
@@ -166,15 +190,76 @@ private fun DrawScope.lineStroke(line: ChartLine): Stroke {
     )
 }
 
-private fun DrawScope.drawYLabels(measurer: TextMeasurer, texts: List<String>, style: androidx.compose.ui.text.TextStyle, right: Float) {
-    texts.forEachIndexed { i, t ->
-        val layout = measurer.measure(t, style)
-        val yCenter = when (i) {
-            0 -> layout.size.height / 2f
-            1 -> size.height / 2f
-            else -> size.height - layout.size.height / 2f
+/**
+ * 曲线这一帧的纵轴范围。固定范围照用；自适应范围交给 [settleAutoRange]：放大立即、缩小慢慢收，
+ * 曲线不再随窗口里的最大最小值每帧整体上下抖。只在绘制阶段读写，不是状态。
+ */
+private class AxisState {
+    private var window: AxisWindow? = null
+    var lo = 0f
+        private set
+    var hi = 0f
+        private set
+
+    /** 算出这一帧的 [lo]、[hi]；没有可画的数据时返回 false。 */
+    fun update(
+        data: TimeSeriesBuffer,
+        first: Int,
+        lineCount: Int,
+        range: ChartRange,
+        references: List<Float>,
+        latest: Long,
+        smooth: Boolean,
+    ): Boolean {
+        val (needLo, needHi) = visibleRange(data, first, lineCount, range, references) ?: return false
+        if (range is ChartRange.Auto) {
+            val next = settleAutoRange(window, needLo, needHi, latest, smooth)
+            window = next
+            lo = next.lo
+            hi = next.hi
+        } else {
+            lo = needLo
+            hi = needHi
         }
-        drawText(layout, topLeft = Offset(right - layout.size.width, yCenter - layout.size.height / 2f))
+        return true
+    }
+}
+
+/**
+ * 纵轴左边上、中、下三个刻度数字。范围（[lo]、[hi]）没变时沿用上次格式化、量好的结果，
+ * 不在每一帧都拼字符串、量文字。画出来的位置和以前逐帧量的完全一样。
+ */
+private class YAxisLabels(
+    private val measurer: TextMeasurer,
+    private val style: TextStyle,
+    private val format: (Float) -> String,
+) {
+    private var lo = Float.NaN
+    private var hi = Float.NaN
+    private var layouts: List<TextLayoutResult> = emptyList()
+
+    /** 三个数字里最宽的那个（像素）。 */
+    var width = 0
+        private set
+
+    fun update(lo: Float, hi: Float) {
+        if (lo == this.lo && hi == this.hi) return
+        this.lo = lo
+        this.hi = hi
+        layouts = listOf(hi, (hi + lo) / 2f, lo).map { measurer.measure(format(it), style) }
+        width = layouts.maxOfOrNull { it.size.width } ?: 0
+    }
+
+    /** 右对齐到 [right]，上、中、下三个分别贴顶、居中、贴底。 */
+    fun draw(scope: DrawScope, right: Float) = with(scope) {
+        layouts.forEachIndexed { i, layout ->
+            val yCenter = when (i) {
+                0 -> layout.size.height / 2f
+                1 -> size.height / 2f
+                else -> size.height - layout.size.height / 2f
+            }
+            drawText(layout, topLeft = Offset(right - layout.size.width, yCenter - layout.size.height / 2f))
+        }
     }
 }
 
@@ -306,13 +391,20 @@ fun Sparkline(
     color: Color = ToolboxTheme.colors.ink,
 ) {
     val path = remember { Path() }
-    Canvas(modifier.size(64.dp, 24.dp)) {
-        data.version
-        val n = minOf(maxPoints, data.size)
-        if (n == 0 || line >= data.lineCount) return@Canvas
-        val start = data.size - n
-        drawSpark(path, n, color) { data.valueAt(line, start + it) }
-    }
+    Spacer(
+        modifier
+            .size(64.dp, 24.dp)
+            .drawWithCache {
+                val stroke = sparkStroke()
+                onDrawBehind {
+                    data.version
+                    val n = minOf(maxPoints, data.size)
+                    if (n == 0 || line >= data.lineCount) return@onDrawBehind
+                    val start = data.size - n
+                    drawSpark(path, n, color, stroke) { data.valueAt(line, start + it) }
+                }
+            },
+    )
 }
 
 /** 静态数据的迷你曲线，预览或一次性的数据用。 */
@@ -325,11 +417,14 @@ fun Sparkline(
     val path = remember { Path() }
     Canvas(modifier.size(64.dp, 24.dp)) {
         if (values.isEmpty()) return@Canvas
-        drawSpark(path, values.size, color) { values[it] }
+        drawSpark(path, values.size, color, sparkStroke()) { values[it] }
     }
 }
 
-private inline fun DrawScope.drawSpark(path: Path, n: Int, color: Color, value: (Int) -> Float) {
+/** 迷你曲线的线：ink 线宽 2，圆头圆角。 */
+private fun Density.sparkStroke(): Stroke = Stroke(width = 2.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round)
+
+private inline fun DrawScope.drawSpark(path: Path, n: Int, color: Color, stroke: Stroke, value: (Int) -> Float) {
     var lo = Float.POSITIVE_INFINITY
     var hi = Float.NEGATIVE_INFINITY
     for (i in 0 until n) {
@@ -355,7 +450,7 @@ private inline fun DrawScope.drawSpark(path: Path, n: Int, color: Color, value: 
         if (penDown) path.lineTo(xv, yv) else path.moveTo(xv, yv)
         penDown = true
     }
-    drawPath(path, color, style = Stroke(width = 2.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
+    drawPath(path, color, style = stroke)
 }
 
 /** 图例上的线样：14 × 4 的短条（点线是三个圆点），和曲线里的线一个样子。装饰，读屏跳过。 */
