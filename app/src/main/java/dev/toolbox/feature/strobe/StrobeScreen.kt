@@ -94,6 +94,7 @@ import dev.toolbox.ui.components.StatusChip
 import dev.toolbox.ui.components.StepperRow
 import dev.toolbox.ui.components.ToolActionRow
 import dev.toolbox.ui.components.ToolScaffold
+import dev.toolbox.ui.components.scrollEdgeFade
 import dev.toolbox.ui.theme.ToolboxDimens
 import dev.toolbox.ui.theme.ToolboxTheme
 import kotlinx.coroutines.delay
@@ -382,6 +383,7 @@ private fun StrobeSheet(
 ) {
     val colors = ToolboxTheme.colors
     val category = Category.LIGHT_COLOR.color
+    val scroll = rememberScrollState()
     BackHandler(onBack = onCancel)
     Box(Modifier.fillMaxSize()) {
         Box(
@@ -400,7 +402,8 @@ private fun StrobeSheet(
                 .background(colors.ink)
                 .pointerInput(Unit) { detectTapGestures { } }
                 .semantics { paneTitle = title }
-                .verticalScroll(rememberScrollState())
+                .scrollEdgeFade(scroll, colors.ink)
+                .verticalScroll(scroll)
                 .padding(22.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {

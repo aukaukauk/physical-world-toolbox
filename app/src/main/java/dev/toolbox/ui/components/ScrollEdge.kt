@@ -37,7 +37,8 @@ import androidx.compose.ui.unit.dp
  * Column(Modifier.fillMaxSize().scrollEdgeFade(scroll, ToolboxTheme.colors.background).verticalScroll(scroll)) { … }
  * ```
  *
- * 已经用上的：[ToolScaffold]（工具页、数据源页、分类页）、首页列表（状态栏下面那条线）、[InfoSheet] 的内部滚动。
+ * 已经用上的：[ToolScaffold]（工具页、数据源页、分类页）、首页列表（状态栏下面那条线）、[InfoSheet] 的内部滚动，
+ * 以及频闪的确认卡、声级计的校准卡。
  *
  * @param state [ScrollState] 或 [LazyListState]；别的可滚动状态只按「是否已经往下滚过」开关，没有渐入。
  */

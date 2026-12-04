@@ -90,6 +90,7 @@ import dev.toolbox.ui.components.NumericText
 import dev.toolbox.ui.components.StatusChip
 import dev.toolbox.ui.components.ToolboxIcons
 import dev.toolbox.ui.components.pressable
+import dev.toolbox.ui.components.scrollEdgeFade
 import dev.toolbox.ui.theme.ToolboxMotion
 import dev.toolbox.ui.theme.ToolboxTheme
 import dev.toolbox.ui.theme.headingLineBreak
@@ -215,6 +216,7 @@ private fun CalibrationCard(onDismiss: () -> Unit, state: CalibrationSheetState,
     }
     val title = stringResource(R.string.sound_cal_title)
     val step = state.compare
+    val scroll = rememberScrollState()
     Column(
         modifier = Modifier
             .fillMaxWidth()
@@ -232,7 +234,9 @@ private fun CalibrationCard(onDismiss: () -> Unit, state: CalibrationSheetState,
                 onDragStopped = { velocity -> drag.release(velocity) },
             )
             .semantics { paneTitle = title }
-            .verticalScroll(rememberScrollState())
+            // 和说明卡一样：大字体下内容要滚时，滚上去的部分在卡片上沿淡进深色底
+            .scrollEdgeFade(scroll, colors.ink)
+            .verticalScroll(scroll)
             .animateContentSize(motion.control())
             .padding(22.dp),
         verticalArrangement = Arrangement.spacedBy(18.dp),
