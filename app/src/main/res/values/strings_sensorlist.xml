@@ -36,7 +36,7 @@
     <string name="sensorlist_vendor_blank">没填厂商</string>
 
     <string name="sensorlist_subtitle">%1$s · %2$s</string>
-    <string name="sensorlist_rate_max">最高 %1$s Hz</string>
+    <string name="sensorlist_rate_max">最高 %1$s\u00A0Hz</string>
     <string name="sensorlist_tag_wakeup">唤醒型</string>
     <string name="sensorlist_tag_has_wakeup">另有唤醒版</string>
     <string name="sensorlist_tag_dynamic">外接</string>
@@ -45,13 +45,13 @@
     <string name="sensorlist_detail_range">量程</string>
     <string name="sensorlist_detail_resolution">分辨率</string>
     <string name="sensorlist_detail_power">功耗</string>
-    <string name="sensorlist_detail_power_value">%1$s mA</string>
+    <string name="sensorlist_detail_power_value">%1$s\u00A0mA</string>
     <string name="sensorlist_detail_delay">采样间隔</string>
-    <string name="sensorlist_detail_delay_range">%1$s – %2$s µs</string>
-    <string name="sensorlist_detail_delay_min">最快 %1$s µs</string>
+    <string name="sensorlist_detail_delay_range">%1$s – %2$s\u00A0µs</string>
+    <string name="sensorlist_detail_delay_min">最快 %1$s\u00A0µs</string>
     <string name="sensorlist_detail_delay_none">没有固定间隔</string>
     <string name="sensorlist_detail_fifo">FIFO</string>
-    <string name="sensorlist_detail_fifo_value">预留 %1$d · 最多 %2$d 条</string>
+    <string name="sensorlist_detail_fifo_value">预留 %1$d · 最多 %2$d\u00A0条</string>
     <string name="sensorlist_detail_fifo_none">没有</string>
     <string name="sensorlist_detail_wakeup">唤醒</string>
     <string name="sensorlist_detail_wakeup_yes">唤醒型</string>

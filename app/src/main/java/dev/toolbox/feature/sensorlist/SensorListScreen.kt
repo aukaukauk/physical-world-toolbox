@@ -449,7 +449,12 @@ private fun SensorDetails(item: SensorListItem, title: String?) {
     val extras = item.extras
     val missing = stringResource(R.string.value_missing)
     val unit = e.typeInfo?.unit?.let { stringResource(it) }
-    fun withUnit(v: String): String = if (unit == null) v else "$v $unit"
+    // 角度的「°」紧跟数字（「360°」）；其余单位和数字之间用不换行空格，不拆到两行
+    fun withUnit(v: String): String = when (unit) {
+        null -> v
+        DEGREE -> "$v$unit"
+        else -> "$v\u00A0$unit"
+    }
     val rows = buildList {
         add(
             stringResource(R.string.sensorlist_detail_type) to
@@ -517,6 +522,8 @@ private fun DetailLine(label: String, value: String, labelWidth: Dp) {
         Text(TitleFit.breakable(value), style = typography.label, color = colors.ink, modifier = Modifier.weight(1f))
     }
 }
+
+private const val DEGREE = "°"
 
 /** 参数名一栏至少这么宽（默认字号下正好放得下四个字），各行的值左边对齐。 */
 private val DetailLabelMinWidth = 56.dp
