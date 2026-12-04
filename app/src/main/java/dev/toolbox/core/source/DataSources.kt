@@ -11,8 +11,10 @@ import dev.toolbox.core.catalog.SensorTypes
 import dev.toolbox.core.catalog.SourceKey
 import dev.toolbox.core.source.audio.MicrophoneSource
 import dev.toolbox.core.source.battery.BatterySource
+import dev.toolbox.core.source.cellular.CellularSource
 import dev.toolbox.core.source.gnss.GnssStatusSource
 import dev.toolbox.core.source.location.LocationSource
+import dev.toolbox.core.source.wifi.WifiSource
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.StateFlow
@@ -115,11 +117,20 @@ class DataSources(
     val battery: BatterySource? =
         if (hardware.has(Hardware.BATTERY)) BatterySource(context, foreground, scope) else null
 
+    /** 当前 Wi-Fi 连接；本机没有 Wi-Fi 返回 null。 */
+    val wifi: WifiSource? = if (hardware.has(Hardware.WIFI)) WifiSource(context, foreground, scope) else null
+
+    /** 蜂窝小区；本机没有蜂窝网络返回 null。 */
+    val cellular: CellularSource? =
+        if (hardware.has(Hardware.TELEPHONY)) CellularSource(context, foreground, scope) else null
+
     /** 按 id 取任意数据源；没有实现、这一轮不接（[DataSourceId.pending]）或本机没有返回 null。 */
     fun get(id: DataSourceId): DataSource<Reading>? = when (id) {
         DataSourceId.MICROPHONE -> microphone
         DataSourceId.GNSS -> gnssStatus
         DataSourceId.BATTERY -> battery
+        DataSourceId.WIFI -> wifi
+        DataSourceId.CELLULAR -> cellular
         else -> if (id.pending) null else sensor(id)
     }
 

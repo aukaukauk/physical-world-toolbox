@@ -153,8 +153,10 @@ class HomeModelTest {
             DataSourceId.LIGHT, DataSourceId.PRESSURE,
         ).forEach { assertEquals(HomeSourceRow.Kind.SENSOR, kinds[it]) }
         assertEquals(HomeSourceRow.Kind.MICROPHONE, kinds[DataSourceId.MICROPHONE])
+        assertEquals(HomeSourceRow.Kind.CELLULAR, kinds[DataSourceId.CELLULAR])
+        assertEquals(HomeSourceRow.Kind.WIFI, kinds[DataSourceId.WIFI])
         listOf(
-            DataSourceId.GNSS_MEASUREMENTS, DataSourceId.CELLULAR, DataSourceId.WIFI,
+            DataSourceId.GNSS_MEASUREMENTS,
         ).forEach { assertEquals(HomeSourceRow.Kind.PENDING, kinds[it]) }
         assertEquals(HomeSourceRow.Kind.STATIC, kinds[DataSourceId.VENDOR_SENSORS])
         // 待做的不可点，其余都可点（麦克风点进去由数据源页处理权限）
@@ -168,10 +170,13 @@ class HomeModelTest {
         assertEquals(3, row.count)
         assertTrue(row.clickable)
         assertFalse(row.live)
-        // 只有传感器和麦克风订阅、画迷你曲线
+        // 只有传感器、麦克风、Wi-Fi、蜂窝订阅、画迷你曲线
         val rows = HomeSourceRow.of(DataSourceId.homeList, vendorSensorCount = 3)
+        val liveKinds = setOf(
+            HomeSourceRow.Kind.SENSOR, HomeSourceRow.Kind.MICROPHONE, HomeSourceRow.Kind.WIFI, HomeSourceRow.Kind.CELLULAR,
+        )
         assertEquals(
-            rows.filter { it.kind == HomeSourceRow.Kind.SENSOR || it.kind == HomeSourceRow.Kind.MICROPHONE },
+            rows.filter { it.kind in liveKinds },
             rows.filter { it.live },
         )
         assertTrue(rows.filter { it.kind != HomeSourceRow.Kind.STATIC }.all { it.count == null })
@@ -194,6 +199,13 @@ class HomeModelTest {
     fun `non-sensor sources without a reading are shown as pending`() {
         // 卫星定位不在新稿的列表里；万一出现，首页也没有办法读它
         assertEquals(HomeSourceRow.Kind.PENDING, HomeSourceRow.of(listOf(DataSourceId.GNSS)).single().kind)
+    }
+
+    @Test
+    fun `wifi and cellular rows show whole dBm`() {
+        assertEquals("−58", HomeFormat.source(DataSourceId.WIFI, -58f))
+        assertEquals("−97", HomeFormat.source(DataSourceId.CELLULAR, -97f))
+        assertEquals("−38.4", HomeFormat.source(DataSourceId.MICROPHONE, -38.4f))
     }
 
     @Test

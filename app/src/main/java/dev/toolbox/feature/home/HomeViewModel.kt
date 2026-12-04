@@ -11,6 +11,7 @@ import dev.toolbox.core.source.LIST_SENSOR_PERIOD_MICROS
 import dev.toolbox.core.source.SensorMath
 import dev.toolbox.core.source.audio.MicStatus
 import dev.toolbox.core.source.perFrame
+import dev.toolbox.core.source.wifi.WifiLink
 import dev.toolbox.core.stateInScreen
 import dev.toolbox.feature.datasource.AudioLevelMath
 import kotlinx.coroutines.Dispatchers
@@ -101,6 +102,8 @@ class HomeViewModel(
             when (row.kind) {
                 HomeSourceRow.Kind.SENSOR -> sensorValues(row.source)
                 HomeSourceRow.Kind.MICROPHONE -> if (microphone) microphoneValues() else null
+                HomeSourceRow.Kind.WIFI -> wifiValues()
+                HomeSourceRow.Kind.CELLULAR -> cellularValues()
                 HomeSourceRow.Kind.STATIC, HomeSourceRow.Kind.PENDING -> null
             }
         }
@@ -131,6 +134,24 @@ class HomeViewModel(
         return combine(level, mic.status) { v, status ->
             DataSourceId.MICROPHONE to v.takeUnless { status is MicStatus.Failed }
         }
+    }
+
+    /** 当前 Wi-Fi 连接的 RSSI（dBm），数据源每秒读两次。没连上时没有值（「—」），不显示 0。不要权限。 */
+    private fun wifiValues(): Flow<Pair<DataSourceId, Float?>>? {
+        val wifi = sources.wifi ?: return null
+        return wifi.readings
+            .map<_, Pair<DataSourceId, Float?>> { r ->
+                DataSourceId.WIFI to r.rssiDbm?.takeIf { r.link == WifiLink.CONNECTED }?.toFloat()
+            }
+            .onStart { emit(DataSourceId.WIFI to null) }
+    }
+
+    /** 服务小区的主读数（LTE / NR 是 RSRP，dBm），信号变化时由调制解调器上报。无服务时没有值。不要权限。 */
+    private fun cellularValues(): Flow<Pair<DataSourceId, Float?>>? {
+        val cellular = sources.cellular ?: return null
+        return cellular.readings
+            .map<_, Pair<DataSourceId, Float?>> { DataSourceId.CELLULAR to it.primary?.power?.toFloat() }
+            .onStart { emit(DataSourceId.CELLULAR to null) }
     }
 
     private companion object {

@@ -5,6 +5,8 @@ import dev.toolbox.core.catalog.DataSourceId
 import dev.toolbox.core.catalog.SensorTypes
 import dev.toolbox.core.catalog.SourceKey
 import dev.toolbox.core.nav.AppNavigator
+import dev.toolbox.feature.datasource.radio.CellularDetailRoute
+import dev.toolbox.feature.datasource.radio.WifiDetailRoute
 
 /**
  * 数据源页入口（导航图调用这一个）。签名固定。
@@ -12,9 +14,10 @@ import dev.toolbox.core.nav.AppNavigator
  * - 麦克风 → [MicDetailRoute]。
  * - 电池 → [BatteryDetailRoute]。
  * - 厂商私有这一组 → [VendorSensorsRoute]（列表；组里每一个用 [SourceKey.Sensor] 打开传感器页）。
+ * - Wi-Fi → [WifiDetailRoute]；蜂窝小区 → [CellularDetailRoute]。
  * - 传感器（九种的默认实例、计步，以及系统传感器列表里的其余每一个，含厂商私有）→ [SensorDetailRoute]，
  *   版式按 [SensorLayouts.of] 选。
- * - 这一版没有详情页的（GNSS、Wi-Fi、蜂窝、蓝牙、GNSS 原始观测量）→ [PendingSourceRoute]。
+ * - 这一版没有详情页的（GNSS、蓝牙、GNSS 原始观测量）→ [PendingSourceRoute]。
  */
 @Composable
 fun DataSourceRoute(key: SourceKey, nav: AppNavigator) {
@@ -22,6 +25,8 @@ fun DataSourceRoute(key: SourceKey, nav: AppNavigator) {
         key.builtinId == DataSourceId.MICROPHONE -> MicDetailRoute(nav)
         key.builtinId == DataSourceId.BATTERY -> BatteryDetailRoute(nav)
         key.builtinId == DataSourceId.VENDOR_SENSORS -> VendorSensorsRoute(nav)
+        key.builtinId == DataSourceId.WIFI -> WifiDetailRoute(nav)
+        key.builtinId == DataSourceId.CELLULAR -> CellularDetailRoute(nav)
         key is SourceKey.Builtin && SensorTypes.typeOf(key.id) == null -> PendingSourceRoute(key.id, nav)
         else -> SensorDetailRoute(key, nav)
     }

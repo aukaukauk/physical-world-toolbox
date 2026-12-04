@@ -1,0 +1,51 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 蜂窝小区数据源页。名称、参照说明在 strings_catalog.xml（source_cellular*）。 -->
+<resources>
+    <!-- 主读数：LTE / NR 是 RSRP，WCDMA / TD-SCDMA 是 RSCP，GSM / CDMA 是 RSSI -->
+    <string name="datasource_cell_rsrp">RSRP</string>
+    <string name="datasource_cell_rscp">RSCP</string>
+    <string name="datasource_cell_rssi">RSSI</string>
+
+    <!-- 键值格 -->
+    <string name="datasource_cell_mode">制式</string>
+    <string name="datasource_cell_rsrq">RSRQ</string>
+    <string name="datasource_cell_ecno">Ec/No</string>
+    <string name="datasource_cell_sinr">SINR</string>
+    <string name="datasource_cell_band">频段</string>
+    <string name="datasource_cell_pci">PCI</string>
+    <string name="datasource_cell_psc">PSC</string>
+    <string name="datasource_cell_bsic">BSIC</string>
+    <string name="datasource_cell_cpid">CPID</string>
+    <string name="datasource_cell_earfcn">EARFCN</string>
+    <string name="datasource_cell_nrarfcn">NR-ARFCN</string>
+    <string name="datasource_cell_uarfcn">UARFCN</string>
+    <string name="datasource_cell_arfcn">ARFCN</string>
+    <string name="datasource_cell_bandwidth">带宽</string>
+    <string name="datasource_cell_neighbors">邻区</string>
+    <string name="datasource_cell_slot">卡槽</string>
+    <string name="datasource_cell_neighbor_count">%1$d 个</string>
+    <string name="datasource_cell_slot_value">SIM %1$d</string>
+    <string name="datasource_cell_db">dB</string>
+    <string name="datasource_cell_mhz">MHz</string>
+
+    <!-- 制式 -->
+    <string name="datasource_cell_mode_nr_sa">5G SA</string>
+    <string name="datasource_cell_mode_nr_nsa">5G NSA</string>
+    <string name="datasource_cell_mode_lte">LTE</string>
+    <string name="datasource_cell_mode_wcdma">WCDMA</string>
+    <string name="datasource_cell_mode_tdscdma">TD-SCDMA</string>
+    <string name="datasource_cell_mode_gsm">GSM</string>
+    <string name="datasource_cell_mode_cdma">CDMA</string>
+
+    <!-- 精确位置权限：只为小区身份申请 -->
+    <string name="datasource_cell_rationale">频段、PCI、信道号、带宽和邻区算位置信息，要精确位置权限才能读到。只在本页读取，信号强度不需要权限。</string>
+
+    <!-- 读不到读数 -->
+    <string name="datasource_cell_absent">本机没有蜂窝网络。</string>
+    <string name="datasource_cell_airplane_title">飞行模式已开启</string>
+    <string name="datasource_cell_airplane">关闭飞行模式、连上移动网络后，这里显示服务小区的信号强度。</string>
+    <string name="datasource_cell_no_sim_title">没有 SIM 卡</string>
+    <string name="datasource_cell_no_sim">插入 SIM 卡或启用 eSIM、连上移动网络后，这里显示服务小区的信号强度。</string>
+    <string name="datasource_cell_no_service_title">无服务</string>
+    <string name="datasource_cell_no_service">有 SIM 卡，但现在没有连上移动网络。连上以后，这里显示服务小区的信号强度。</string>
+</resources>
