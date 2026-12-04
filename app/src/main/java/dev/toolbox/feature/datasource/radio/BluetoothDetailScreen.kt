@@ -14,6 +14,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.tooling.preview.Preview
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.toolbox.R
 import dev.toolbox.core.appViewModel
 import dev.toolbox.core.catalog.Category
@@ -27,8 +28,9 @@ import dev.toolbox.core.permission.PermissionStatus
 import dev.toolbox.core.permission.PermissionUiState
 import dev.toolbox.core.permission.nearbyDevicesNeedLocation
 import dev.toolbox.core.permission.rememberPermissionGate
+import dev.toolbox.core.record.RecorderState
+import dev.toolbox.core.record.StopRecordingWhenHidden
 import dev.toolbox.core.source.bluetooth.BleScanState
-import dev.toolbox.feature.datasource.LaterAction
 import dev.toolbox.feature.datasource.StatusPanel
 import dev.toolbox.feature.datasource.toolChips
 import dev.toolbox.ui.color
@@ -52,9 +54,15 @@ private val BT_COLUMNS = listOf(
 /** 蓝牙数据源页入口。 */
 @Composable
 internal fun BluetoothDetailRoute(nav: AppNavigator) {
-    val vm = appViewModel(key = "bluetooth") { BluetoothDetailViewModel(it.sources.bluetooth, it.catalog, it.hardware) }
+    val vm = appViewModel(key = "bluetooth") {
+        BluetoothDetailViewModel(it.sources.bluetooth, it.catalog, it.hardware, records = { it.records }, appScope = it.appScope)
+    }
     // 页面展开完才收集，扫描也就那时才开始
     val state by vm.state.collectAsStateWhenSettled()
+    val recording by vm.recorder.state.collectAsStateWithLifecycle()
+    // 离开页面、切到后台：录制停止并保存（扫描这时也停了）
+    StopRecordingWhenHidden(vm.recorder)
+    val title = stringResource(DataSourceId.BLUETOOTH.title)
     val gate = rememberPermissionGate(AppPermission.NEARBY_DEVICES)
     LaunchedEffect(gate.state.isReady) { vm.setActive(gate.state.isReady) }
     val context = LocalContext.current
@@ -65,7 +73,10 @@ internal fun BluetoothDetailRoute(nav: AppNavigator) {
         onBack = nav::back,
         onTool = nav::openTool,
         onBluetoothSettings = { openBluetoothSettings(context) },
-        onRecord = { vm.onLater(LaterAction.RECORD) },
+        onRecord = { vm.toggleRecording(title) },
+        recording = recording,
+        onOpenRecord = nav::openRecord,
+        onDismissRecording = vm::dismissRecording,
     )
 }
 
@@ -87,6 +98,11 @@ private fun openBluetoothSettings(context: Context) {
  *
  * 没有权限时读数区换成权限提示（进入页面不自己弹系统对话框）；蓝牙关着时说明原因、给「打开蓝牙设置」，
  * 打开后自动开始扫描。设备的完整地址不上屏，只显示末两段。
+ *
+ * 录制的是每秒一行的摘要（台数、RSSI 等，见 [BluetoothRecording]），不写任何设备的地址和名称。
+ * 蓝牙关着、还没开始扫描时不能开始录。
+ *
+ * @param recording 录制器的状态（`vm.recorder.state`），画按钮和上面的状态条。
  */
 @Composable
 fun BluetoothDetailScreen(
@@ -97,6 +113,9 @@ fun BluetoothDetailScreen(
     onTool: (ToolId) -> Unit,
     onBluetoothSettings: () -> Unit,
     onRecord: () -> Unit,
+    recording: RecorderState = RecorderState.Idle,
+    onOpenRecord: (String) -> Unit = {},
+    onDismissRecording: () -> Unit = {},
 ) {
     val ready = state.present && permission.isReady
     ToolScaffold(
@@ -104,7 +123,17 @@ fun BluetoothDetailScreen(
         onBack = onBack,
         backContentDescription = stringResource(R.string.action_back),
         bottomBar = if (ready) {
-            { RadioActionBar(state.laterHint, onRecord, state.tool, onTool) }
+            {
+                RadioActionBar(
+                    recording = recording,
+                    onRecord = onRecord,
+                    onOpenRecord = onOpenRecord,
+                    onDismissRecording = onDismissRecording,
+                    enabled = BluetoothRecording.canStart(state.scan),
+                    tool = state.tool,
+                    onTool = onTool,
+                )
+            }
         } else {
             null
         },
@@ -223,7 +252,11 @@ private val previewRows = listOf(
 ).map { (name, tail, rssi) -> BtRow("00:00:00:00:$tail", name, tail, rssi) }
 
 @Composable
-private fun BtPreview(state: BluetoothDetailUiState, status: PermissionStatus = PermissionStatus.Granted) {
+private fun BtPreview(
+    state: BluetoothDetailUiState,
+    status: PermissionStatus = PermissionStatus.Granted,
+    recording: RecorderState = RecorderState.Idle,
+) {
     ToolboxTheme(reducedMotion = true) {
         BluetoothDetailScreen(
             state = state.copy(tool = previewTool),
@@ -233,6 +266,7 @@ private fun BtPreview(state: BluetoothDetailUiState, status: PermissionStatus = 
             onTool = {},
             onBluetoothSettings = {},
             onRecord = {},
+            recording = recording,
         )
     }
 }
@@ -248,8 +282,8 @@ private fun BtScanningPreview() = BtPreview(
 private fun BtLargeFontPreview() = BtPreview(
     BluetoothDetailUiState(
         scan = BleScanState.SCANNING, total = 14, connectable = 9, strongestDbm = -48, rows = previewRows,
-        laterHint = LaterAction.RECORD,
     ),
+    recording = RecorderState.Recording("p", 83_000_000_000, 83, 9_216),
 )
 
 @Preview(name = "数据源 · 蓝牙（还没有设备）", widthDp = 390, heightDp = 800)
