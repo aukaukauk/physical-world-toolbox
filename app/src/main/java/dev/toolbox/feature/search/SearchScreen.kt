@@ -359,7 +359,8 @@ private fun SearchResultRow(result: SearchResultUi, onClick: () -> Unit, modifie
             ) {
                 // 浅灰行上的标签用白底，否则看不见
                 if (ready) Tag(kind, compact = true) else WhiteTag(kind)
-                result.subtitle?.let { Text(it, style = typography.label, color = colors.inkSecondary) }
+                // 大字下说明挤到标签下一行时平均分行，不让最后一个字（分类名的半个）单独成行
+                result.subtitle?.let { Text(it, style = typography.label.headingLineBreak(), color = colors.inkSecondary) }
             }
         }
         if (statusLabel != null) WhiteTag(statusLabel)
