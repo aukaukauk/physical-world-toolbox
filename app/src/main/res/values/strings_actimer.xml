@@ -21,7 +21,7 @@
     <string name="actimer_status_stopped">已停止</string>
 
     <string name="actimer_unit_seconds">s</string>
-    <string name="actimer_reading_description">计时 %1$s 秒</string>
+    <string name="actimer_reading_description">计时 %1$s&#160;秒</string>
 
     <string name="actimer_hint_idle">点「开始监听」，然后拍两下手：第一声开始计时，第二声停止。</string>
     <string name="actimer_hint_calibrating">先听一下环境声（不到半秒），请保持安静。</string>
@@ -30,18 +30,18 @@
     <string name="actimer_hint_stopped">再响一声开始下一次。</string>
     <string name="actimer_notice_interrupted">这次计时作废</string>
     <string name="actimer_notice_interrupted_hint">计时途中麦克风断过（退到后台、被别的应用占用或丢了数据），前后接不上。</string>
-    <string name="actimer_notice_timeout">超过 10 分钟没有第二声，这次作废</string>
+    <string name="actimer_notice_timeout">超过 10&#160;分钟没有第二声，这次作废</string>
 
-    <string name="actimer_threshold_value">+%1$d dB</string>
+    <string name="actimer_threshold_value">+%1$d&#160;dB</string>
     <string name="actimer_threshold_caption">触发阈值 · 比环境声高多少</string>
     <string name="actimer_level_label">现在比环境声高</string>
-    <string name="actimer_level_value">%1$s dB</string>
+    <string name="actimer_level_value">%1$s&#160;dB</string>
     <string name="actimer_level_description">电平条：现在比环境声高 %1$s，越过竖线就算一声</string>
 
     <string name="actimer_history">历史</string>
     <string name="actimer_history_empty">还没有记录。</string>
     <string name="actimer_history_number">#%1$d</string>
-    <string name="actimer_history_value">%1$s s</string>
+    <string name="actimer_history_value">%1$s&#160;s</string>
     <string name="actimer_history_more">还有 %1$d 条更早的记录没有显示</string>
 
     <string name="actimer_start">开始监听</string>
@@ -49,7 +49,7 @@
     <string name="actimer_clear">清空</string>
 
     <string name="actimer_info_what">两次响声之间隔了多久：第一声开始计时，第二声停止。比如拍手到回声、发令到撞线、东西落地的两次撞击。</string>
-    <string name="actimer_info_range">20 ms 到 10 分钟。两声相隔不到 20 ms 时当作同一声。</string>
-    <string name="actimer_info_error">时间按麦克风的采样数算（48 kHz，一个采样约 0.02 ms），不受系统调度影响；响声起点的判断约 ±0.5 ms。声音在空气里每米要走约 2.9 ms，两个声源离手机远近不同时会多出这段差。手机采样时钟的偏差一般在万分之一以内。</string>
+    <string name="actimer_info_range">20&#160;ms 到 10&#160;分钟。两声相隔不到 20&#160;ms 时当作同一声。</string>
+    <string name="actimer_info_error">时间按麦克风的采样数算（48&#160;kHz，一个采样约 0.02&#160;ms），不受系统调度影响；响声起点的判断约 ±0.5&#160;ms。声音在空气里每米要走约 2.9&#160;ms，两个声源离手机远近不同时会多出这段差。手机采样时钟的偏差一般在万分之一以内。</string>
     <string name="actimer_info_failure">环境声忽大忽小、阈值太低时会被杂音触发；响声比环境声高不过阈值时不触发；第一声的余音很长（空旷的大厅）时，紧跟着的第二声可能分不出来。退到后台或麦克风被占用时，正在走的那次作废。</string>
 </resources>

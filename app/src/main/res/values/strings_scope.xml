@@ -7,7 +7,7 @@
     <string name="scope_info_title">说明卡</string>
     <string name="scope_close_info">关闭说明卡</string>
 
-    <string name="scope_timebase_chip">时基 %1$d ms / 格</string>
+    <string name="scope_timebase_chip">时基 %1$d&#160;ms / 格</string>
     <string name="scope_triggered">触发 上升沿</string>
     <string name="scope_free_run">未触发 · 自由运行</string>
     <string name="scope_listening">正在听…</string>
@@ -19,18 +19,18 @@
     <string name="scope_waveform_empty">麦克风实时波形，暂无波形</string>
 
     <string name="scope_axis_start">0</string>
-    <string name="scope_axis_scale">纵向 %1$s FS / 格</string>
+    <string name="scope_axis_scale">纵向 %1$s&#160;FS / 格</string>
     <string name="scope_axis_scale_auto">纵向 自动</string>
-    <string name="scope_axis_end">%1$d ms</string>
+    <string name="scope_axis_end">%1$d&#160;ms</string>
 
     <string name="scope_peak_to_peak">峰峰值（FS）</string>
     <string name="scope_frequency">频率</string>
     <string name="scope_rms">RMS（dBFS）</string>
-    <string name="scope_hz">%1$s Hz</string>
-    <string name="scope_khz">%1$s kHz</string>
+    <string name="scope_hz">%1$s&#160;Hz</string>
+    <string name="scope_khz">%1$s&#160;kHz</string>
 
     <string name="scope_timebase_title">时基</string>
-    <string name="scope_timebase_option">%1$d ms</string>
+    <string name="scope_timebase_option">%1$d&#160;ms</string>
 
     <string name="scope_reference_text">幅度以满幅（FS，麦克风能送来的最大值）为单位，是相对值，没有校准。纵向量程按 1、2、5 自动换挡。</string>
 
@@ -39,9 +39,9 @@
 
     <!-- 说明卡 -->
     <string name="scope_info_what">麦克风收到的声音波形，以及这段波形的峰峰值、均方根（RMS）和频率。波形从上升沿开始画（触发电平取平均值，带回差），周期性的声音每次从同一个相位开始，看起来是静止的；找不到上升沿时自由运行，直接显示最新的一段。</string>
-    <string name="scope_info_range">时间窗 4、20、80 ms（横向 4 格，每格 1、5、20 ms）。采样率通常是 48 kHz，最高到 24 kHz（少数手机是 44.1 kHz，到 22 kHz）；接近这个频率时一个周期只有两三个采样点，只看得出起伏。频率读数约 15 Hz 以上。</string>
-    <string name="scope_info_error" formatted="false">幅度是相对值（满幅 = 1 FS），没有校准，不同手机之间不能直接比较。RMS 以满幅方波为 0 dBFS，满幅正弦约 −3 dBFS。频率按最近 0.2 秒里上升沿的平均间隔算，稳定的单音误差通常在 0.1% 以内；读数每秒更新约 5 次。</string>
-    <string name="scope_info_failure">系统的降噪、回声消除、自动增益会改变波形（尽量使用不经处理的音源，但不是每台手机都有）。泛音很强、一个周期里两次越过电平的声音，频率可能不给出，波形也可能不稳。多数手机麦克风在 20 Hz 以下、20 kHz 以上响应很弱。</string>
+    <string name="scope_info_range">时间窗 4、20、80&#160;ms（横向 4&#160;格，每格 1、5、20&#160;ms）。采样率通常是 48&#160;kHz，最高到 24&#160;kHz（少数手机是 44.1&#160;kHz，到 22&#160;kHz）；接近这个频率时一个周期只有两三个采样点，只看得出起伏。频率读数约 15&#160;Hz 以上。</string>
+    <string name="scope_info_error" formatted="false">幅度是相对值（满幅 = 1&#160;FS），没有校准，不同手机之间不能直接比较。RMS 以满幅方波为 0&#160;dBFS，满幅正弦约 −3&#160;dBFS。频率按最近 0.2&#160;秒里上升沿的平均间隔算，稳定的单音误差通常在 0.1% 以内；读数每秒更新约 5&#160;次。</string>
+    <string name="scope_info_failure">系统的降噪、回声消除、自动增益会改变波形（尽量使用不经处理的音源，但不是每台手机都有）。泛音很强、一个周期里两次越过电平的声音，频率可能不给出，波形也可能不稳。多数手机麦克风在 20&#160;Hz 以下、20&#160;kHz 以上响应很弱。</string>
 
     <!-- 麦克风打不开或中途断了 -->
     <string name="scope_mic_open_failed">麦克风打不开。可能被其他应用占用（通话、带声音的录屏），或者系统暂时不让用。</string>
