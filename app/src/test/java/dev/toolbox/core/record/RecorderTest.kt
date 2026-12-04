@@ -261,6 +261,68 @@ class RecorderTest {
         }
     }
 
+    private val attachment = RecordAttachment("rinex_obs", "obs", "RINEX", "application/octet-stream")
+
+    @Test fun attachmentBlocksRunOnTheWriterAndReportSize() = runBlocking {
+        val store = RecordStore(temp.newFolder(), { wall }, RecordingLimits(flushMillis = 10))
+        val rec = recorder({ store })
+        // 没在录：忽略，代码块不执行
+        var ran = false
+        rec.appendAttachment { ran = true }
+        rec.start(null, "GNSS", columns, sourceKey = "gnss-raw", attachment = attachment)
+        rec.awaitRecording()
+        val caller = Thread.currentThread()
+        val threads = mutableListOf<Thread>()
+        repeat(3) { i ->
+            nanos.addAndGet(1_000_000)
+            rec.append(doubleArrayOf(i.toDouble(), 0.0))
+            rec.appendAttachment { sink ->
+                threads += Thread.currentThread()
+                sink.append("> epoch $i\n".toByteArray())
+            }
+        }
+        val live = rec.await { it is RecorderState.Recording && it.attachmentBytes == 30L } as RecorderState.Recording
+        assertEquals(30L, live.attachmentBytes)
+        rec.stop()
+        val saved = rec.awaitEnd() as RecorderState.Saved
+        assertFalse(ran)
+        assertEquals(3, threads.size)
+        assertTrue(threads.none { it === caller })
+        assertEquals(30L, saved.attachmentBytes)
+        assertEquals(3L, saved.rows)
+        assertEquals("> epoch 0\n> epoch 1\n> epoch 2\n", store.attachmentFile(saved.recordId)!!.readText())
+        // 停了以后再写：忽略
+        rec.appendAttachment { ran = true }
+        assertFalse(ran)
+    }
+
+    @Test fun attachmentLimitStopsWithReasonAndWriteErrorFails() = runBlocking {
+        val store = RecordStore(temp.newFolder(), { wall }, RecordingLimits(attachmentBytes = 10))
+        val rec = recorder({ store })
+        rec.start(null, "GNSS", columns, attachment = attachment)
+        rec.awaitRecording()
+        rec.appendAttachment { it.append("0123456".toByteArray()) }
+        rec.appendAttachment { it.append("789ab".toByteArray()) }
+        val saved = rec.awaitEnd() as RecorderState.Saved
+        assertEquals(RecordStopReason.ATTACHMENT_LIMIT, saved.reason)
+        assertEquals(StopCause.LIMIT, saved.cause)
+        assertEquals(7L, saved.attachmentBytes)
+        assertEquals(RecordStatus.LIMITED, store.records.value.single().status)
+
+        // 代码块抛出别的异常：按写盘出错报告，已经写完的单元留着
+        rec.dismiss()
+        rec.start(null, "GNSS", columns, attachment = attachment)
+        rec.awaitRecording()
+        rec.appendAttachment { it.append("ok".toByteArray()) }
+        rec.appendAttachment { it.append("half".toByteArray()); throw IOException("坏了") }
+        val failed = rec.awaitEnd() as RecorderState.Failed
+        assertEquals(RecorderError.WRITE_FAILED, failed.error)
+        val meta = store.get(requireNotNull(failed.recordId))
+        assertEquals(RecordStopReason.WRITE_ERROR, meta.stopReason)
+        assertEquals(RecordStatus.WRITE_FAILED, meta.status)
+        assertEquals("ok", store.attachmentFile(meta.id)!!.readText())
+    }
+
     private fun localClock(epochMillis: Long): String {
         val t = Instant.ofEpochMilli(epochMillis).atZone(java.time.ZoneId.systemDefault())
         return String.format(java.util.Locale.ROOT, "%02d:%02d", t.hour, t.minute)

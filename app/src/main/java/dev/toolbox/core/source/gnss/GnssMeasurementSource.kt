@@ -50,12 +50,20 @@ enum class GnssRawStatus {
  * 一个历元（约每秒一次）的原始观测量。状态不是 [GnssRawStatus.RUNNING] 时观测量为空。
  *
  * @property agc Android 13 起整个历元一组的 AGC；更早的系统为空，AGC 在各条观测量里。
+ * @property clock 这一历元的接收机钟（`GnssClock` 的拷贝）；状态不是 RUNNING 时为 null。
+ * @property reference 算伪距用的钟基准：这次订阅里第一次拿到的 `fullBiasNanos + biasNanos`，硬件钟不连续时重取
+ *   （见 [ClockReferenceTracker]）。这一历元没有 `fullBiasNanos` 时为 null，这时所有观测量都没有伪距。
+ * @property gpsTimeNanos 这一历元的接收时刻，GPS 时（从 1980-01-06 起的纳秒，按 [reference] 换算，含接收机钟差）；
+ *   [reference] 为 null 时为 null。
  */
 data class GnssMeasurementSnapshot(
     val status: GnssRawStatus,
     val observations: List<GnssObservation>,
     val agc: List<GnssAgc>,
     override val timestampNanos: Long,
+    val clock: GnssClockData? = null,
+    val reference: ClockReference? = null,
+    val gpsTimeNanos: Long? = null,
 ) : Reading
 
 /**
@@ -127,10 +135,12 @@ class GnssMeasurementSource(
         var status = if (capable) GnssRawStatus.STARTING else GnssRawStatus.NOT_SUPPORTED
         trySend(snapshot(status))
 
+        // 这次注册的钟基准：伪距和载波相位在整段订阅里对着同一个钟（见 GnssRanging.kt）
+        val clockReference = ClockReferenceTracker()
         val callback = object : GnssMeasurementsEvent.Callback() {
             override fun onGnssMeasurementsReceived(event: GnssMeasurementsEvent) {
                 status = GnssRawStatus.RUNNING
-                trySend(event.toSnapshot())
+                trySend(event.toSnapshot(clockReference))
             }
 
             // Android 12 起这个回调只会报 READY，不能靠它判断「不支持」；以前的系统照它走
@@ -201,8 +211,20 @@ class GnssMeasurementSource(
     }
 }
 
-/** 系统的一个历元 → 快照。 */
-private fun GnssMeasurementsEvent.toSnapshot(): GnssMeasurementSnapshot {
+/** 系统的一个历元 → 快照：拷贝原始量，按 [tracker] 的钟基准算好每条观测量的伪距。在回调线程上调用。 */
+private fun GnssMeasurementsEvent.toSnapshot(tracker: ClockReferenceTracker): GnssMeasurementSnapshot {
+    val c = clock
+    val clockData = GnssClockData(
+        timeNanos = c.timeNanos,
+        fullBiasNanos = if (c.hasFullBiasNanos()) c.fullBiasNanos else null,
+        biasNanos = if (c.hasBiasNanos()) c.biasNanos else null,
+        biasUncertaintyNanos = if (c.hasBiasUncertaintyNanos()) c.biasUncertaintyNanos else null,
+        driftNanosPerSecond = if (c.hasDriftNanosPerSecond()) c.driftNanosPerSecond else null,
+        driftUncertaintyNanosPerSecond = if (c.hasDriftUncertaintyNanosPerSecond()) c.driftUncertaintyNanosPerSecond else null,
+        hardwareClockDiscontinuityCount = c.hardwareClockDiscontinuityCount,
+        leapSecond = if (c.hasLeapSecond()) c.leapSecond else null,
+    )
+    val reference = tracker.update(clockData)
     val observations = measurements.map { m ->
         GnssObservation(
             constellationType = m.constellationType,
@@ -212,12 +234,32 @@ private fun GnssMeasurementsEvent.toSnapshot(): GnssMeasurementSnapshot {
             pseudorangeRateMps = m.pseudorangeRateMetersPerSecond,
             adrState = m.accumulatedDeltaRangeState,
             agcDb = measurementAgc(m),
-        )
+            state = m.state,
+            receivedSvTimeNanos = m.receivedSvTimeNanos,
+            receivedSvTimeUncertaintyNanos = m.receivedSvTimeUncertaintyNanos,
+            timeOffsetNanos = m.timeOffsetNanos,
+            pseudorangeRateUncertaintyMps = m.pseudorangeRateUncertaintyMetersPerSecond,
+            adrMeters = m.accumulatedDeltaRangeMeters,
+            adrUncertaintyMeters = m.accumulatedDeltaRangeUncertaintyMeters,
+            codeType = if (m.hasCodeType()) m.codeType.takeIf { it != CODE_TYPE_UNKNOWN } else null,
+            multipathIndicator = m.multipathIndicator,
+        ).withRange(clockData.timeNanos, reference, clockData.leapSecond)
     }
     val agc = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) eventAgc(this) else emptyList()
-    val time = if (clock.hasElapsedRealtimeNanos()) clock.elapsedRealtimeNanos else SystemClock.elapsedRealtimeNanos()
-    return GnssMeasurementSnapshot(GnssRawStatus.RUNNING, observations, agc, time)
+    val time = if (c.hasElapsedRealtimeNanos()) c.elapsedRealtimeNanos else SystemClock.elapsedRealtimeNanos()
+    return GnssMeasurementSnapshot(
+        status = GnssRawStatus.RUNNING,
+        observations = observations,
+        agc = agc,
+        timestampNanos = time,
+        clock = clockData,
+        reference = reference,
+        gpsTimeNanos = reference?.let { receiverGpsNanos(clockData.timeNanos, it) },
+    )
 }
+
+/** `GnssMeasurement.CODE_TYPE_UNKNOWN`（API 30 才有这个常量；`getCodeType` 本身 API 29 就有）。 */
+private const val CODE_TYPE_UNKNOWN = "UNKNOWN"
 
 /** Android 13 以前每条观测量自己带 AGC（13 起这个字段废弃，改成整个历元一组）。 */
 @Suppress("DEPRECATION")

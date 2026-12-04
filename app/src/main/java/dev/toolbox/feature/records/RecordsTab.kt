@@ -29,6 +29,7 @@ import dev.toolbox.core.catalog.DataSourceId
 import dev.toolbox.core.catalog.SourceKey
 import dev.toolbox.core.catalog.ToolCatalog
 import dev.toolbox.core.catalog.ToolId
+import dev.toolbox.core.record.RecordAttachmentKinds
 import dev.toolbox.core.record.RecordStatus
 import dev.toolbox.core.record.RecordTime
 import dev.toolbox.ui.color
@@ -119,7 +120,7 @@ internal fun RecordListRow(item: RecordListItem, onClick: () -> Unit, modifier: 
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
             Text(item.title, style = typography.secondaryButton.headingLineBreak(), color = colors.ink)
             Text(subtitle, style = typography.label, color = colors.inkSecondary)
-            OriginAndStatus(item.origin, item.status, Modifier.padding(top = 2.dp))
+            OriginAndStatus(item.origin, item.status, Modifier.padding(top = 2.dp), item.attachmentKind)
         }
         NumericText(
             item.durationText ?: stringResource(R.string.value_missing),
@@ -144,11 +145,16 @@ internal fun StatusMark(status: RecordStatus, modifier: Modifier = Modifier) {
 
 /**
  * 数据源录的记录在状态标记前面加一个「数据源」小标签（和搜索结果行的「工具 / 数据源」标签同一个样子）；
- * 工具录的照旧只有状态标记。
+ * 带附件的再加一个附件标签（RINEX 观测文件是「RINEX」，别的是「附件」）。工具录、没附件的照旧只有状态标记。
  */
 @Composable
-internal fun OriginAndStatus(origin: RecordOrigin, status: RecordStatus, modifier: Modifier = Modifier) {
-    if (origin !is RecordOrigin.Source) {
+internal fun OriginAndStatus(
+    origin: RecordOrigin,
+    status: RecordStatus,
+    modifier: Modifier = Modifier,
+    attachmentKind: String? = null,
+) {
+    if (origin !is RecordOrigin.Source && attachmentKind == null) {
         StatusMark(status, modifier)
         return
     }
@@ -158,10 +164,17 @@ internal fun OriginAndStatus(origin: RecordOrigin, status: RecordStatus, modifie
         verticalArrangement = Arrangement.spacedBy(4.dp),
         itemVerticalAlignment = Alignment.CenterVertically,
     ) {
-        Tag(stringResource(R.string.records_kind_source), compact = true)
+        if (origin is RecordOrigin.Source) Tag(stringResource(R.string.records_kind_source), compact = true)
+        if (attachmentKind != null) Tag(attachmentTag(attachmentKind), compact = true)
         StatusMark(status)
     }
 }
+
+/** 附件小标签的字。 */
+@Composable
+internal fun attachmentTag(kind: String): String = stringResource(
+    if (kind == RecordAttachmentKinds.RINEX_OBS) R.string.records_tag_rinex else R.string.records_tag_attachment,
+)
 
 /** 记录来源的名称：工具名、数据源名（厂商私有的用系统给的名称），都不知道时「未知工具」。 */
 @Composable
@@ -252,6 +265,13 @@ private fun RecordRowsPreview() {
             RecordListRow(previewItem("b", "声级计 12月2日 09:05", ToolId.SOUND_LEVEL, RecordStatus.COMPLETE, RecordTime.Kind.YESTERDAY, "2:13"), {})
             RecordListRow(previewItem("c", "楼下的车流", ToolId.SOUND_LEVEL, RecordStatus.INTERRUPTED, RecordTime.Kind.THIS_YEAR, null), {})
             RecordListRow(previewItem("d", "气压 11月30日 06:00", ToolId.ALTITUDE_PRESSURE, RecordStatus.LIMITED, RecordTime.Kind.EARLIER, "6:02:00"), {})
+            RecordListRow(
+                previewItem(
+                    "e", "GNSS 原始观测量 11月30日 08:00", null, RecordStatus.COMPLETE, RecordTime.Kind.EARLIER, "12:00",
+                    source = SourceKey.Builtin(DataSourceId.GNSS_MEASUREMENTS),
+                ).copy(attachmentKind = RecordAttachmentKinds.RINEX_OBS),
+                {},
+            )
         }
     }
 }

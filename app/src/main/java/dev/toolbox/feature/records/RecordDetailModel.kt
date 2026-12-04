@@ -12,12 +12,28 @@ import dev.toolbox.core.record.RecordStopReason
 import dev.toolbox.core.record.RecordTime
 import dev.toolbox.core.record.durationMillis
 import dev.toolbox.core.record.status
+import dev.toolbox.core.record.totalBytes
 import java.time.ZoneId
 import java.util.Locale
 import kotlin.math.abs
 
 /** 详情页里「结束原因」那一格写什么；用户正常停止时没有这一格。 */
-enum class EndReason { RECORDING, ROW_LIMIT, SIZE_LIMIT, BUFFER_LIMIT, INTERRUPTED, WRITE_ERROR }
+enum class EndReason { RECORDING, ROW_LIMIT, SIZE_LIMIT, BUFFER_LIMIT, ATTACHMENT_LIMIT, INTERRUPTED, WRITE_ERROR }
+
+/**
+ * 记录的附件（例如 GNSS 页的 RINEX 观测文件）：详情页单独一张卡，可以分享、保存。
+ *
+ * @property kind 附件种类（`rinex_obs`），列表页按它打标签。
+ * @property name 给人看的名字（「RINEX 3.05 观测文件」）。
+ * @property extension 文件后缀，不带点（`obs`）。
+ * @property sizeText 附件大小。
+ */
+data class AttachmentInfo(
+    val kind: String,
+    val name: String,
+    val extension: String,
+    val sizeText: String,
+)
 
 /**
  * 详情页要显示的东西（纯数据，[RecordDetails.of] 生成）。
@@ -26,6 +42,9 @@ enum class EndReason { RECORDING, ROW_LIMIT, SIZE_LIMIT, BUFFER_LIMIT, INTERRUPT
  * @property canExport 可以分享、保存、删除、看曲线：不在录制中。没正常结束的也可以（已经写下的完整行都在）。
  * @property toolOpenable 对应的工具做好了，可以「打开工具」。
  * @property sourceOpenable 数据源录的记录，这台手机上有这个数据源，可以「打开〈数据源名〉」。
+ * @property sizeText CSV 和附件加起来的大小（记录占的空间）。
+ * @property attachment 附件；没有为 null。
+ * @property csvSizeText 有附件时单独写 CSV 的大小；没有附件时为 null（[sizeText] 就是 CSV 的）。
  */
 data class RecordDetail(
     val id: String,
@@ -43,6 +62,8 @@ data class RecordDetail(
     val canExport: Boolean,
     val toolOpenable: Boolean,
     val sourceOpenable: Boolean = false,
+    val attachment: AttachmentInfo? = null,
+    val csvSizeText: String? = null,
 )
 
 object RecordDetails {
@@ -69,12 +90,16 @@ object RecordDetails {
                 else -> meta.durationMillis?.let(RecordFormat::duration)
             },
             rowsText = RecordFormat.rows(meta.rowCount),
-            sizeText = RecordFormat.bytes(meta.fileBytes),
+            sizeText = RecordFormat.bytes(meta.totalBytes),
             endReason = endReason(meta),
             columns = meta.columns,
             canExport = status != RecordStatus.RECORDING,
             toolOpenable = meta.tool?.let { ToolCatalog[it].implemented } == true,
             sourceOpenable = (origin as? RecordOrigin.Source)?.key?.let(sourceAvailable) == true,
+            attachment = meta.attachment?.let {
+                AttachmentInfo(it.kind, it.displayName, it.extension, RecordFormat.bytes(it.bytes))
+            },
+            csvSizeText = meta.attachment?.let { RecordFormat.bytes(meta.fileBytes) },
         )
     }
 
@@ -85,6 +110,7 @@ object RecordDetails {
         RecordStatus.LIMITED -> when (meta.stopReason) {
             RecordStopReason.ROW_LIMIT -> EndReason.ROW_LIMIT
             RecordStopReason.SIZE_LIMIT -> EndReason.SIZE_LIMIT
+            RecordStopReason.ATTACHMENT_LIMIT -> EndReason.ATTACHMENT_LIMIT
             else -> EndReason.BUFFER_LIMIT
         }
         RecordStatus.COMPLETE -> null

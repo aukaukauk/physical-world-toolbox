@@ -1,5 +1,6 @@
 package dev.toolbox.feature.datasource.radio
 
+import android.os.Build
 import android.os.SystemClock
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -13,6 +14,8 @@ import dev.toolbox.core.source.HardwareInventory
 import dev.toolbox.core.source.gnss.GnssMeasurementSnapshot
 import dev.toolbox.core.source.gnss.GnssMeasurementSource
 import dev.toolbox.core.source.gnss.GnssRawStatus
+import dev.toolbox.core.source.gnss.RinexObsWriter
+import dev.toolbox.core.source.gnss.RinexStats
 import dev.toolbox.core.source.perFrame
 import dev.toolbox.core.stateInScreen
 import dev.toolbox.feature.datasource.toolChips
@@ -23,6 +26,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.flowOn
@@ -52,6 +56,7 @@ class GnssMeasurementsDetailViewModel(
     hardware: HardwareInventory,
     records: () -> RecordStore,
     appScope: CoroutineScope,
+    private val appVersion: String = "",
 ) : ViewModel() {
 
     private val base = GnssMeasurementsDetailUiState(
@@ -93,11 +98,22 @@ class GnssMeasurementsDetailViewModel(
             return
         }
         if (!active.value || state.value.status != GnssRawStatus.RUNNING) return
+        // 每次录制一个新的 RINEX 写出器：只在附件的写盘协程上用（appendAttachment 的代码块里）
+        rinexWriter = RinexObsWriter(
+            GnssMeasurementsRinex.info(
+                appVersion = appVersion,
+                hardwareModel = source?.info?.name.orEmpty(),
+                androidRelease = Build.VERSION.RELEASE.orEmpty(),
+                nowMillis = System.currentTimeMillis(),
+            ),
+        )
+        rinex.value = RinexStats()
         recorder.start(
             tool = null,
             toolName = title,
             columns = GnssMeasurementsRecording.COLUMNS,
             sourceKey = GnssMeasurementsRecording.SOURCE_KEY,
+            attachment = GnssMeasurementsRinex.ATTACHMENT,
         )
         // 历元停了：每秒补一行空的，录制一结束就退出
         gapJob?.cancel()
@@ -128,7 +144,21 @@ class GnssMeasurementsDetailViewModel(
         }
         GnssMeasurementsRecording.fill(snapshot, epochRow)
         recorder.append(epochRow, time)
+        // RINEX：快照是不可变的，整个交给写盘协程，在那里换算、格式化、写文件，不占读数线程
+        val writer = rinexWriter ?: return
+        recorder.appendAttachment { sink ->
+            writer.write(snapshot, AttachmentRinexOutput(sink))
+            if (rinexWriter === writer) rinex.value = writer.stats
+        }
     }
+
+    @Volatile
+    private var rinexWriter: RinexObsWriter? = null
+
+    private val rinex = MutableStateFlow<RinexStats?>(null)
+
+    /** RINEX 附件写到现在的统计（历元数、跳过的历元）；还没录过为 null。录完以后保留最后一次的。 */
+    val rinexStats: StateFlow<RinexStats?> = rinex.asStateFlow()
 
     val state: StateFlow<GnssMeasurementsDetailUiState> = if (source == null) {
         flowOf(base)
