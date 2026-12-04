@@ -76,7 +76,7 @@
     <string name="sensorlist_csv_no">否</string>
 
     <string name="sensorlist_info_what">系统报告的每一个传感器：名称、厂商、类型、版本、量程、分辨率、功耗、最快和最慢采样间隔、FIFO、是否唤醒型、上报方式。点一行看它的原始读数。</string>
-    <string name="sensorlist_info_range">包括标准传感器和厂商私有传感器。同一个传感器的唤醒、非唤醒两个版本合成一项。</string>
+    <string name="sensorlist_info_range">包括标准传感器和厂商私有传感器。同一个传感器的唤醒、非唤醒两个版本合成一\u2060项。</string>
     <string name="sensorlist_info_error">这些参数是厂商填的声明值，不是实测；实际采样率要点进去看。</string>
     <string name="sensorlist_info_failure">有的机型隐藏了部分传感器，或者把软件算出来的传感器也报成硬件；列表只能照系统给的写。</string>
 </resources>
