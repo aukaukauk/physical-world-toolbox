@@ -1,4 +1,4 @@
-package dev.toolbox.feature.blescan
+package dev.toolbox.ui.components
 
 import androidx.compose.animation.AnimatedVisibilityScope
 import androidx.compose.animation.BoundsTransform
@@ -12,8 +12,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.ui.semantics.clearAndSetSemantics
-import androidx.compose.ui.unit.Dp
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -22,6 +20,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.LookaheadScope
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.unit.Dp
 import dev.toolbox.ui.theme.ToolboxMotion
 import dev.toolbox.ui.theme.ToolboxTheme
 import dev.toolbox.ui.theme.rememberPageLeaving
@@ -30,7 +30,6 @@ import dev.toolbox.ui.theme.rememberPageSettled
 /*
  * 不是 Lazy 的列表（整页是 ToolScaffold 的滚动列）里一行的增删、补位动效。
  * 蓝牙扫描、GATT、Wi-Fi、蜂窝、USB、传感器清单几页共用；规格都来自 ToolboxMotion，「减少动态效果」时什么也不做。
- * 以后可以收进 ui/theme/Motion.kt。
  */
 
 /**
@@ -38,7 +37,7 @@ import dev.toolbox.ui.theme.rememberPageSettled
  * 页面打开、关闭的转场期间不让行追着版面跑（转场时整页在缩放，那时的版面变化不该有动画）。
  */
 @Composable
-internal fun rememberRowMotion(): Boolean {
+fun rememberRowMotion(): Boolean {
     val settled by rememberPageSettled()
     val leaving by rememberPageLeaving()
     return settled && !leaving && !ToolboxTheme.motion.reduced
@@ -48,7 +47,7 @@ internal fun rememberRowMotion(): Boolean {
  * 行的补位：只做「同样大小、换了位置」的滑动（[ToolboxMotion.boundsChange] 的弹簧）。
  * 大小变了（展开参数、换行、里面有一块在展开）时直接到位，让里面自己的展开动画来管高度，不和它抢。
  */
-internal fun rowBounds(motion: ToolboxMotion): BoundsTransform = BoundsTransform { initial, target ->
+fun rowBounds(motion: ToolboxMotion): BoundsTransform = BoundsTransform { initial, target ->
     if (initial.size == target.size) motion.control(Rect.VisibilityThreshold) else snap()
 }
 
@@ -61,7 +60,7 @@ internal fun rowBounds(motion: ToolboxMotion): BoundsTransform = BoundsTransform
  * 消失不做动画：行直接移走，下面的行滑上来补位。每秒都在增删的扫描结果这样最轻，也不会留着已经不在的设备。
  */
 @Composable
-internal fun MotionRow(
+fun MotionRow(
     lookahead: LookaheadScope?,
     modifier: Modifier = Modifier,
     appear: Boolean = true,
@@ -86,7 +85,7 @@ internal fun MotionRow(
  * 退出的那一份还要接着画原来的内容。只在组合里记一个普通字段，不是快照状态，不会引起额外的重组。
  */
 @Composable
-internal fun <T : Any> rememberLastNonNull(value: T?): T? {
+fun <T : Any> rememberLastNonNull(value: T?): T? {
     val last = remember { LastValue<T>() }
     if (value != null) last.value = value
     return last.value
@@ -101,7 +100,7 @@ private class LastValue<T : Any> {
  * 正在退出的那一份对读屏隐藏，过渡期间读屏不会把旧内容和新内容都念一遍。
  */
 @Composable
-internal fun AnimatedVisibilityScope.SwapPane(spacing: Dp, content: @Composable ColumnScope.() -> Unit) {
+fun AnimatedVisibilityScope.SwapPane(spacing: Dp, content: @Composable ColumnScope.() -> Unit) {
     val exiting = transition.targetState == EnterExitState.PostExit
     Column(
         modifier = Modifier

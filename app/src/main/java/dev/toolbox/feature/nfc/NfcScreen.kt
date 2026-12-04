@@ -75,8 +75,6 @@ import dev.toolbox.core.nfc.transit.TransitCard
 import dev.toolbox.core.nfc.transit.TransitScheme
 import dev.toolbox.core.nfc.transit.TransitTransaction
 import dev.toolbox.core.nfc.uriRecord
-import dev.toolbox.feature.blescan.SwapPane
-import dev.toolbox.feature.blescan.rememberLastNonNull
 import dev.toolbox.ui.color
 import dev.toolbox.ui.components.ControlCard
 import dev.toolbox.ui.components.HeroReading
@@ -88,8 +86,10 @@ import dev.toolbox.ui.components.OptionGroup
 import dev.toolbox.ui.components.PrimaryActionButton
 import dev.toolbox.ui.components.SegmentedToggle
 import dev.toolbox.ui.components.StatusChip
+import dev.toolbox.ui.components.SwapPane
 import dev.toolbox.ui.components.ToolActionRow
 import dev.toolbox.ui.components.ToolScaffold
+import dev.toolbox.ui.components.rememberLastNonNull
 import dev.toolbox.ui.theme.ToolboxDimens
 import dev.toolbox.ui.theme.ToolboxTheme
 import dev.toolbox.ui.theme.pingPong

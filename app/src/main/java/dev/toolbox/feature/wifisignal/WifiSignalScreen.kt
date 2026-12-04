@@ -55,14 +55,12 @@ import dev.toolbox.core.source.wifi.WifiScanSnapshot
 import dev.toolbox.core.source.wifi.WifiScanState
 import dev.toolbox.core.source.wifi.WifiScanStatus
 import dev.toolbox.core.source.wifi.WifiSecurity
-import dev.toolbox.feature.blescan.MotionRow
-import dev.toolbox.feature.blescan.SwapPane
-import dev.toolbox.feature.blescan.rememberRowMotion
 import dev.toolbox.ui.color
 import dev.toolbox.ui.components.HeroReading
 import dev.toolbox.ui.components.InfoSheet
 import dev.toolbox.ui.components.InfoSheetRow
 import dev.toolbox.ui.components.InstrumentPanel
+import dev.toolbox.ui.components.MotionRow
 import dev.toolbox.ui.components.NoteBar
 import dev.toolbox.ui.components.NumericText
 import dev.toolbox.ui.components.OptionGroup
@@ -72,9 +70,11 @@ import dev.toolbox.ui.components.ReadingCardRow
 import dev.toolbox.ui.components.ReadingCardSize
 import dev.toolbox.ui.components.SecondaryActionButton
 import dev.toolbox.ui.components.StatusChip
+import dev.toolbox.ui.components.SwapPane
 import dev.toolbox.ui.components.Tag
 import dev.toolbox.ui.components.ToolActionRow
 import dev.toolbox.ui.components.ToolScaffold
+import dev.toolbox.ui.components.rememberRowMotion
 import dev.toolbox.ui.theme.ToolboxDimens
 import dev.toolbox.ui.theme.ToolboxTheme
 import dev.toolbox.ui.theme.collectAsStateWhenSettled

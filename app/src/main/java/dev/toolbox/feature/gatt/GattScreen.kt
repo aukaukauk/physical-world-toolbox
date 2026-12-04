@@ -60,8 +60,6 @@ import dev.toolbox.core.permission.PermissionUiState
 import dev.toolbox.core.permission.nearbyDevicesNeedLocation
 import dev.toolbox.core.source.bluetooth.BleScanState
 import dev.toolbox.core.source.bluetooth.macTail
-import dev.toolbox.feature.blescan.MotionRow
-import dev.toolbox.feature.blescan.rememberRowMotion
 import dev.toolbox.ui.color
 import dev.toolbox.ui.components.ChipTone
 import dev.toolbox.ui.components.HeroReading
@@ -69,6 +67,7 @@ import dev.toolbox.ui.components.InfoSheet
 import dev.toolbox.ui.components.InfoSheetRow
 import dev.toolbox.ui.components.InstrumentPanel
 import dev.toolbox.ui.components.LiveDot
+import dev.toolbox.ui.components.MotionRow
 import dev.toolbox.ui.components.NoteBar
 import dev.toolbox.ui.components.NumericText
 import dev.toolbox.ui.components.OptionGroup
@@ -80,6 +79,7 @@ import dev.toolbox.ui.components.Tag
 import dev.toolbox.ui.components.ToolActionRow
 import dev.toolbox.ui.components.ToolScaffold
 import dev.toolbox.ui.components.pressable
+import dev.toolbox.ui.components.rememberRowMotion
 import dev.toolbox.ui.theme.ToolboxDimens
 import dev.toolbox.ui.theme.ToolboxTheme
 import java.util.UUID

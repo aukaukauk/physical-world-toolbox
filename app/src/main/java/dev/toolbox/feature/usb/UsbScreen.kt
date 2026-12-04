@@ -57,10 +57,6 @@ import dev.toolbox.core.permission.AppPermission
 import dev.toolbox.core.permission.PermissionPrompt
 import dev.toolbox.core.permission.PermissionStatus
 import dev.toolbox.core.permission.PermissionUiState
-import dev.toolbox.feature.blescan.MotionRow
-import dev.toolbox.feature.blescan.SwapPane
-import dev.toolbox.feature.blescan.rememberLastNonNull
-import dev.toolbox.feature.blescan.rememberRowMotion
 import dev.toolbox.ui.color
 import dev.toolbox.ui.components.CameraViewfinder
 import dev.toolbox.ui.components.CameraViewfinderPlaceholder
@@ -70,6 +66,7 @@ import dev.toolbox.ui.components.EmptyState
 import dev.toolbox.ui.components.InfoSheet
 import dev.toolbox.ui.components.InfoSheetRow
 import dev.toolbox.ui.components.InstrumentPanel
+import dev.toolbox.ui.components.MotionRow
 import dev.toolbox.ui.components.NoteBar
 import dev.toolbox.ui.components.OptionGroup
 import dev.toolbox.ui.components.PrimaryActionButton
@@ -77,10 +74,13 @@ import dev.toolbox.ui.components.SecondaryActionButton
 import dev.toolbox.ui.components.SegmentedToggle
 import dev.toolbox.ui.components.SmallPillButton
 import dev.toolbox.ui.components.StatusChip
+import dev.toolbox.ui.components.SwapPane
 import dev.toolbox.ui.components.TitleFit
 import dev.toolbox.ui.components.ToolActionRow
 import dev.toolbox.ui.components.ToolScaffold
 import dev.toolbox.ui.components.pressable
+import dev.toolbox.ui.components.rememberLastNonNull
+import dev.toolbox.ui.components.rememberRowMotion
 import dev.toolbox.ui.theme.ToolboxDimens
 import dev.toolbox.ui.theme.ToolboxTheme
 

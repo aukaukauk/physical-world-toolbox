@@ -59,8 +59,6 @@ import dev.toolbox.core.source.cellular.CellState
 import dev.toolbox.core.source.cellular.CellularReading
 import dev.toolbox.core.source.cellular.SimCells
 import dev.toolbox.core.source.cellular.SimCellsSnapshot
-import dev.toolbox.feature.blescan.MotionRow
-import dev.toolbox.feature.blescan.SwapPane
 import dev.toolbox.ui.color
 import dev.toolbox.ui.components.ChartCard
 import dev.toolbox.ui.components.ChartLegend
@@ -70,6 +68,7 @@ import dev.toolbox.ui.components.HeroReading
 import dev.toolbox.ui.components.InfoSheet
 import dev.toolbox.ui.components.InfoSheetRow
 import dev.toolbox.ui.components.InstrumentPanel
+import dev.toolbox.ui.components.MotionRow
 import dev.toolbox.ui.components.NoteBar
 import dev.toolbox.ui.components.NumericText
 import dev.toolbox.ui.components.ReadingCard
@@ -78,6 +77,7 @@ import dev.toolbox.ui.components.ReadingCardSize
 import dev.toolbox.ui.components.RecordingActionRow
 import dev.toolbox.ui.components.SecondaryActionButton
 import dev.toolbox.ui.components.StatusChip
+import dev.toolbox.ui.components.SwapPane
 import dev.toolbox.ui.components.Tag
 import dev.toolbox.ui.components.TimeSeriesBuffer
 import dev.toolbox.ui.components.TimeSeriesChart

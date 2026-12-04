@@ -67,8 +67,6 @@ import dev.toolbox.core.nav.Routes
 import dev.toolbox.core.source.ReportingMode
 import dev.toolbox.core.source.SensorEntry
 import dev.toolbox.core.source.SensorHardwareInfo
-import dev.toolbox.feature.blescan.MotionRow
-import dev.toolbox.feature.blescan.rememberRowMotion
 import dev.toolbox.feature.datasource.DetailFormat
 import dev.toolbox.ui.color
 import dev.toolbox.ui.components.ControlCard
@@ -77,6 +75,7 @@ import dev.toolbox.ui.components.HeroReading
 import dev.toolbox.ui.components.InfoSheet
 import dev.toolbox.ui.components.InfoSheetRow
 import dev.toolbox.ui.components.InstrumentPanel
+import dev.toolbox.ui.components.MotionRow
 import dev.toolbox.ui.components.NoteBar
 import dev.toolbox.ui.components.PrimaryActionButton
 import dev.toolbox.ui.components.ScrollingOptionGroup
@@ -88,6 +87,7 @@ import dev.toolbox.ui.components.TitleFit
 import dev.toolbox.ui.components.ToolActionRow
 import dev.toolbox.ui.components.ToolScaffold
 import dev.toolbox.ui.components.pressable
+import dev.toolbox.ui.components.rememberRowMotion
 import dev.toolbox.ui.theme.ToolboxDimens
 import dev.toolbox.ui.theme.ToolboxMotion
 import dev.toolbox.ui.theme.ToolboxTheme
