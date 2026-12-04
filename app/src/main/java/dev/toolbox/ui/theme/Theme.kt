@@ -14,6 +14,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.unit.dp
 import dev.toolbox.ui.components.PressScaleIndication
+import dev.toolbox.ui.haptics.LocalToolboxHaptics
+import dev.toolbox.ui.haptics.ToolboxHaptics
+import dev.toolbox.ui.haptics.rememberToolboxHaptics
 
 internal val LocalToolboxColors = staticCompositionLocalOf { DefaultColors }
 internal val LocalCategoryColors = staticCompositionLocalOf { DefaultCategoryColors }
@@ -32,6 +35,7 @@ val LocalReducedMotion = staticCompositionLocalOf { false }
  * - 固定的浅色配色，不用 dynamic color。
  * - 同时设好 Material 3 的配色和圆角，这样偶尔用到的 Material 组件也不会跑出别的颜色。
  * - 默认的点击反馈换成按下缩放（[PressScaleIndication]），不用水波纹。
+ * - 提供触感入口 [LocalToolboxHaptics]（预览里是空实现）。
  *
  * @param reducedMotion 是否关闭全部动画。默认跟随系统；预览和组件展示页可以手动指定。
  */
@@ -42,6 +46,7 @@ fun ToolboxTheme(
 ) {
     val colors = DefaultColors
     val motion = remember(reducedMotion) { ToolboxMotion(reducedMotion) }
+    val haptics = rememberToolboxHaptics()
     MaterialTheme(
         colorScheme = MaterialColors,
         shapes = MaterialShapes,
@@ -53,6 +58,7 @@ fun ToolboxTheme(
             LocalToolboxShapes provides DefaultShapes,
             LocalReducedMotion provides reducedMotion,
             LocalToolboxMotion provides motion,
+            LocalToolboxHaptics provides haptics,
             LocalIndication provides PressScaleIndication,
             LocalContentColor provides colors.ink,
             LocalTextStyle provides DefaultTypography.body,
@@ -79,6 +85,10 @@ object ToolboxTheme {
 
     val motion: ToolboxMotion
         @Composable @ReadOnlyComposable get() = LocalToolboxMotion.current
+
+    /** 触感入口（`ui/haptics`）：`ToolboxTheme.haptics.perform(HapticKind.CONFIRM, "…")`。规则见 docs/design-system.md「触感」。 */
+    val haptics: ToolboxHaptics
+        @Composable @ReadOnlyComposable get() = LocalToolboxHaptics.current
 }
 
 /** Material 3 配色映射到本主题的固定颜色。 */
