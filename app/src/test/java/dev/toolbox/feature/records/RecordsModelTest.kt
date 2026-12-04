@@ -202,7 +202,10 @@ class RecordsModelTest {
         assertEquals("1013", RecordDetails.axisNumber(1013.2))
         assertEquals("−2.50", RecordDetails.axisNumber(-2.5))
         assertEquals("0.0210", RecordDetails.axisNumber(0.021))
-        assertEquals("−120.5", RecordDetails.axisNumber(-120.5))
+        assertEquals("−121", RecordDetails.axisNumber(-120.6))
+        assertEquals("450", RecordDetails.axisNumber(450.0))
+        assertEquals("99.9", RecordDetails.axisNumber(99.94))
+        assertEquals("100", RecordDetails.axisNumber(99.96))
         // 特别大、特别小的用指数写法，不写三十几位数字
         assertEquals("−1.00e30", RecordDetails.axisNumber(-1.00000002e30))
         assertEquals("1.50e7", RecordDetails.axisNumber(1.5e7))

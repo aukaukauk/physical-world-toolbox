@@ -246,7 +246,7 @@ object RecordDetails {
             return (String.format(Locale.ROOT, "%.2f", mantissa) + "e" + exp).replace('-', '−')
         }
         val text = when {
-            a >= 1000 -> String.format(Locale.ROOT, "%.0f", v)
+            a >= 99.95 -> String.format(Locale.ROOT, "%.0f", v)
             a >= 10 -> String.format(Locale.ROOT, "%.1f", v)
             a >= 1 -> String.format(Locale.ROOT, "%.2f", v)
             else -> String.format(Locale.ROOT, "%.3g", v)
