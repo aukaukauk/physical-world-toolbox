@@ -182,7 +182,10 @@ private fun InfoSheetCard(
             // 这一栏要超过 30% 才放得下时（窄屏 + 大字体），改成项目名在上、内容在下，内容才有足够的宽度。
             val measurer = rememberTextMeasurer()
             val density = LocalDensity.current
-            val widest = rows.maxOfOrNull { measurer.measure(it.label, labelStyle, maxLines = 1).size.width } ?: 0
+            // 量一次记下来，重组时不再重量（项目名、字号、密度变了才重量）
+            val widest = remember(rows, labelStyle, measurer) {
+                rows.maxOfOrNull { measurer.measure(it.label, labelStyle, maxLines = 1).size.width } ?: 0
+            }
             val labelWidth = with(density) { maxOf(76.sp.toDp(), widest.toDp()) }
             val stacked = labelWidth > maxWidth * 0.3f
             Column(verticalArrangement = Arrangement.spacedBy(if (stacked) 14.dp else 10.dp)) {

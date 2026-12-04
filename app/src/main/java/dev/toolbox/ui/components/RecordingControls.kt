@@ -1,5 +1,7 @@
 package dev.toolbox.ui.components
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -12,6 +14,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -24,6 +27,7 @@ import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -55,7 +59,8 @@ import kotlinx.coroutines.delay
  * }
  * ```
  *
- * 状态条浮在内容上方，和按钮一样带一层淡阴影。「已保存」的提示不打断操作：不挡读数、不用对话框，
+ * 状态条浮在内容上方，和按钮一样带一层淡阴影。出现时从按钮上方展开，消失时收起；「录制中」→「已保存」是原地换内容
+ * （见 [RecordingStatus]）。「已保存」的提示不打断操作：不挡读数、不用对话框，
  * 用户停止的约 [SAVED_NOTICE_MILLIS] 毫秒后自己消失（只在页面开着时计时，切到后台回来还能看到）；
  * 自动停止（离开页面、到了上限）和出错的提示一直留着，直到点关闭或开始下一次录制。
  *
@@ -71,8 +76,9 @@ fun RecordingActionRow(
     enabled: Boolean = true,
     secondary: (@Composable () -> Unit)? = null,
 ) {
-    Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        RecordingStatus(state, onOpenRecord, onDismiss)
+    Column(modifier.fillMaxWidth()) {
+        // 状态条和按钮之间的 10 dp 算在状态条里，跟着它一起展开、收起
+        RecordingStatus(state, onOpenRecord, onDismiss, gap = 10.dp)
         ToolActionRow(
             primary = { RecordButton(state, onToggle, Modifier.fillMaxWidth(), enabled) },
             secondary = secondary,
@@ -108,6 +114,8 @@ fun RecordButton(
         modifier = modifier,
         active = active,
         recordDot = true,
+        // 「录制」→「停止 00:00」→「正在保存…」→「录制」换文字时过渡；计时每秒变不算
+        textKey = recordButtonPhase(state),
         // 在录时一定能停；保存那一瞬间不能再点
         enabled = when (state) {
             is RecorderState.Saving -> false
@@ -118,13 +126,20 @@ fun RecordButton(
 }
 
 /**
- * 操作行上面的录制状态条。空闲、正在开始时不占位置。
+ * 操作行上面的录制状态条。空闲时不占位置。
  *
  * - 录制中：白底，闪烁红点 +「录制中 · 1,234 行 · 56.3 KB」，下面一行写明只在这一页开着时录制。
  * - 已保存：深色底，「已保存到记录 · 2:13 · 6,650 行」，自动停止时再写一句原因；右边「查看」和关闭。
  * - 出错：警示红底，写明原因；有记录时也能「查看」已经写下的部分。
  *
  * 条里的文字在窄屏大字下会折成两三行：按均衡折行（[headingLineBreak]），不让最后一个字单独占一行。
+ *
+ * 动效（[dev.toolbox.ui.theme.ToolboxMotion]）：条从没有到有时展开（`expandEnter`），从有到没有时收起（`collapseExit`），
+ * 收起的过程中还显示最后的内容；录制中 → 已保存 / 出错是原地换内容（`contentSwap`），不先收起再展开。
+ * 换内容只按状态的种类算，录制中每 250 ms 一次的时长、行数、大小变化原地更新，不触发过渡。
+ * 「正在开始」「正在保存」那一瞬间条不动，保持之前的样子（见 [recordingStrip]）。「减少动态效果」时直接出现和消失。
+ *
+ * @param gap 条下面和按钮之间的距离，算在条里跟着展开、收起。放在 `spacedBy` 的 Column 里时保持 0。
  */
 @Composable
 fun RecordingStatus(
@@ -132,7 +147,65 @@ fun RecordingStatus(
     onOpenRecord: (String) -> Unit,
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier,
+    gap: Dp = 0.dp,
 ) {
+    val motion = ToolboxTheme.motion
+    val memo = remember { StripMemo() }
+    val strip = recordingStrip(state, memo.current)
+    memo.current = strip
+    if (strip != null) memo.last = strip
+    AnimatedVisibility(
+        visible = strip != null,
+        modifier = modifier,
+        enter = motion.expandEnter(),
+        exit = motion.collapseExit(),
+        label = "recording-status",
+    ) {
+        // 收起时 strip 已经是 null：画最后一次的内容
+        val shown = strip ?: memo.last ?: return@AnimatedVisibility
+        AnimatedContent(
+            targetState = shown,
+            transitionSpec = { motion.contentSwap() },
+            contentKey = { it::class },
+            label = "recording-status-kind",
+            modifier = Modifier.padding(bottom = gap),
+        ) { s ->
+            StatusStrip(s, onOpenRecord, onDismiss)
+        }
+    }
+    // 按真实状态计时，不按画出来的
+    if (state is RecorderState.Saved && state.cause == StopCause.USER) AutoDismiss(state.recordId, onDismiss)
+}
+
+/** [RecordingStatus] 记住的状态条：现在显示的（可能为 null）和最后一次不为 null 的（收起时画它）。 */
+private class StripMemo {
+    var current: RecorderState? = null
+    var last: RecorderState? = null
+}
+
+/**
+ * 录制器在 [state] 时状态条显示哪一种（纯函数，单元测试覆盖）：录制中、已保存、出错各自显示；
+ * 「正在开始」「正在保存」只停留一瞬间，保持 [shown]（现在显示的那一种，可能为 null），条不会先收起再展开；
+ * 空闲时没有。
+ */
+internal fun recordingStrip(state: RecorderState, shown: RecorderState?): RecorderState? = when (state) {
+    is RecorderState.Recording, is RecorderState.Saved, is RecorderState.Failed -> state
+    RecorderState.Starting, is RecorderState.Saving -> shown
+    else -> null
+}
+
+/** 录制按钮文字的种类（[PrimaryActionButton] 的 textKey）：只有这个变了才做文字过渡。 */
+internal enum class RecordButtonPhase { IDLE, RUNNING, SAVING }
+
+/** 「正在开始」和「录制中」算同一种（前者通常只有一帧），时长每秒变化不算换种类。纯函数，单元测试覆盖。 */
+internal fun recordButtonPhase(state: RecorderState): RecordButtonPhase = when (state) {
+    RecorderState.Starting, is RecorderState.Recording -> RecordButtonPhase.RUNNING
+    is RecorderState.Saving -> RecordButtonPhase.SAVING
+    else -> RecordButtonPhase.IDLE
+}
+
+@Composable
+private fun StatusStrip(state: RecorderState, onOpenRecord: (String) -> Unit, onDismiss: () -> Unit, modifier: Modifier = Modifier) {
     when (state) {
         is RecorderState.Recording -> LiveStrip(state, modifier)
         is RecorderState.Saved -> {
@@ -151,7 +224,6 @@ fun RecordingStatus(
                 onDismiss = onDismiss,
                 modifier = modifier,
             )
-            if (state.cause == StopCause.USER) AutoDismiss(state.recordId, onDismiss)
         }
         is RecorderState.Failed -> NoticeStrip(
             title = stringResource(

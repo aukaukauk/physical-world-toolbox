@@ -1,5 +1,8 @@
 package dev.toolbox.ui.components
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.MutableTransitionState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.BringIntoViewSpec
 import androidx.compose.foundation.gestures.LocalBringIntoViewSpec
@@ -26,12 +29,14 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -54,6 +59,8 @@ import androidx.compose.ui.unit.offset
 import dev.toolbox.ui.theme.ToolboxDimens
 import dev.toolbox.ui.theme.ToolboxTheme
 import dev.toolbox.ui.theme.headingLineBreak
+import kotlinx.coroutines.flow.collectLatest
+import kotlin.math.roundToInt
 
 /**
  * 工具页顶栏：左边返回，中间标题，右边说明卡按钮「i」。
@@ -185,6 +192,8 @@ internal object TitleFit {
  *   按钮带一层很淡的阴影（见 [PrimaryActionButton]），浮在白卡片上也分得出来。
  *   内容列底部按操作行的实际高度留白（再加 [sectionGap]），不滚动时排版和操作行不浮动时一样，
  *   滚到底时最后一块停在按钮上方；获得焦点的输入框也只会被滚到按钮上方，不会停在按钮后面。
+ *   操作行变高变矮（录制状态条展开、收起）时这段留白跟着平滑变化；[bottomBar] 从 null 变成有（数据源页收到第一条读数）
+ *   时操作行从下面升起来，变回 null 时落下去，留白同样平滑过渡。
  *   键盘弹出时操作行停在键盘上方。
  * - [overlay] 画在最上层、铺满整屏（不受留白和系统栏约束），用来放 [InfoSheet] 这类浮层。
  * - [sectionGap]：块间距。v0.0.1 的五个工具页是 14；v2 稿的新工具页、分类页、数据源页是 12，
@@ -272,7 +281,20 @@ private fun ScrollingBody(
     modifier: Modifier = Modifier,
 ) {
     val space = remember { FloatingBarSpace() }
-    val hasBar = bottomBar != null
+    val motion = ToolboxTheme.motion
+    // 操作行从没有到有（数据源页收到第一条读数后）升起来，从有到没有时落下去；落下去的过程中还画着最后一次的内容
+    val barVisibility = remember { MutableTransitionState(bottomBar != null) }
+    barVisibility.targetState = bottomBar != null
+    val lastBar = remember { arrayOf(bottomBar) }
+    if (bottomBar != null) lastBar[0] = bottomBar
+    // 内容列的底部留白：跟着操作行的高度平滑变化（状态条展开、操作行出现），不一下子跳
+    val bottomPadding = rememberSmoothPx()
+    // 有操作行时留白按操作行的高度算；操作行正在落下、留白还在收的时候也按这种算法排，收完再换回没有操作行的排法。
+    // 有操作行时不读后面几个状态，平时不会因为它们重组
+    val hasBar = bottomBar != null || barVisibility.currentState || !barVisibility.isIdle || bottomPadding.running
+    val wantsBar = bottomBar != null
+    val safeBottom = WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom)
+    val imeInsets = WindowInsets.ime
     val parentSpec = LocalBringIntoViewSpec.current
     val fadePx = with(LocalDensity.current) { ScrollEdge.FadeHeight.toPx() }
     // 滚动把某一块带进视野时（获得焦点的输入框、键盘切换焦点），可见区域在顶边过渡带下面、操作行上方
@@ -289,7 +311,7 @@ private fun ScrollingBody(
                     .verticalScroll(scroll)
                     .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))
                     .padding(start = ToolboxDimens.ScreenPadding, top = sectionGap, end = ToolboxDimens.ScreenPadding)
-                    .bottomSpace(space, sectionGap, hasBar, WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom)),
+                    .bottomSpace(bottomPadding, hasBar, safeBottom),
                 verticalArrangement = Arrangement.spacedBy(sectionGap),
             ) {
                 // 内容里面的滚动容器（横向列表之类）照常用外面的规则
@@ -298,18 +320,26 @@ private fun ScrollingBody(
         }
     }
     val bar: @Composable () -> Unit = {
-        if (bottomBar != null) {
-            Box(
-                Modifier
-                    .fillMaxWidth()
-                    .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom))
-                    .padding(
-                        start = ToolboxDimens.ScreenPadding,
-                        end = ToolboxDimens.ScreenPadding,
-                        bottom = ToolboxDimens.ScreenPadding,
-                    ),
-            ) {
-                CompositionLocalProvider(LocalFloatingActions provides true, content = bottomBar)
+        AnimatedVisibility(
+            visibleState = barVisibility,
+            enter = motion.sheetEnter(),
+            exit = motion.sheetExit(),
+            label = "bottom-bar",
+        ) {
+            val shown = bottomBar ?: lastBar[0]
+            if (shown != null) {
+                Box(
+                    Modifier
+                        .fillMaxWidth()
+                        .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom))
+                        .padding(
+                            start = ToolboxDimens.ScreenPadding,
+                            end = ToolboxDimens.ScreenPadding,
+                            bottom = ToolboxDimens.ScreenPadding,
+                        ),
+                ) {
+                    CompositionLocalProvider(LocalFloatingActions provides true, content = shown)
+                }
             }
         }
     }
@@ -326,6 +356,10 @@ private fun ScrollingBody(
         // 在量内容之前写好：内容列的底部留白在测量阶段读它
         space.barPx = bars.maxOfOrNull { it.height } ?: 0
         space.gapPx = sectionGap.roundToPx()
+        // 留白要过渡到的值。没有操作行时和 bottomSpace 的另一种排法一样：手势条（键盘弹出时不算，见上面的 ime）+ 20
+        val noBarPx = (safeBottom.getBottom(this) - imeInsets.getBottom(this)).coerceAtLeast(0) +
+            ToolboxDimens.ScreenPadding.roundToPx()
+        bottomPadding.setTarget(if (wantsBar) space.obscuredPx else noBarPx)
         val bodies = bodyMeasurables.map { it.measure(Constraints.fixed(width, height)) }
         layout(width, height) {
             bodies.forEach { it.placeRelative(0, 0) }
@@ -350,13 +384,14 @@ private class FloatingBarSpace {
 
 /**
  * 内容列的底部留白，放在 verticalScroll 里面（留白也能滚动）：
- * 有操作行时是操作行占掉的高度 + 块间距，在测量阶段读 [FloatingBarSpace]；
+ * 有操作行时是操作行占掉的高度 + 块间距（[FloatingBarSpace.obscuredPx]），经 [padding] 平滑过渡，在测量阶段读，
+ * 过渡的每一帧只重新排这一层（里面的内容列约束不变，不重新测量），不重组；
  * 没有时是手势条（[bottomInsets]）+ 20，和四周留白一样。
  */
-private fun Modifier.bottomSpace(space: FloatingBarSpace, gap: Dp, hasBar: Boolean, bottomInsets: WindowInsets): Modifier =
+private fun Modifier.bottomSpace(padding: SmoothPx, hasBar: Boolean, bottomInsets: WindowInsets): Modifier =
     if (hasBar) {
         layout { measurable, constraints ->
-            val extra = if (space.barPx > 0) space.barPx + gap.roundToPx() else 0
+            val extra = padding.current()
             val placeable = measurable.measure(constraints.offset(vertical = -extra))
             layout(placeable.width, constraints.constrainHeight(placeable.height + extra)) {
                 placeable.placeRelative(0, 0)
@@ -365,6 +400,71 @@ private fun Modifier.bottomSpace(space: FloatingBarSpace, gap: Dp, hasBar: Boole
     } else {
         windowInsetsPadding(bottomInsets).padding(bottom = ToolboxDimens.ScreenPadding)
     }
+
+/**
+ * 在测量阶段跟随一个像素值（操作行占掉的高度、次要按钮的宽度），并让它用 [dev.toolbox.ui.theme.ToolboxMotion.layoutChange]
+ * 平滑地过渡到新值。目标在测量时写入（[setTarget] / [follow]），过渡中的值也在测量时读（[current]）：
+ * 只触发重新排版，不重组。第一次的值直接到位，不从 0 长出来；「减少动态效果」时一律直接到位。
+ * 用 [rememberSmoothPx] 创建。
+ */
+@Stable
+internal class SmoothPx {
+    internal val value = Animatable(0f)
+    internal val target = mutableIntStateOf(UNSET)
+    private var lastTarget = UNSET
+
+    /** 已经有过一个值（之后的变化才做过渡）。 */
+    internal var started = false
+    internal var reduced = false
+
+    /** 正在过渡。只在过渡开始、结束时变，组合阶段可以读。 */
+    var running by mutableStateOf(false)
+        internal set
+
+    /** 记下要到的值（测量阶段调用）。 */
+    fun setTarget(px: Int) {
+        if (px == lastTarget) return
+        lastTarget = px
+        target.intValue = px
+    }
+
+    /** 这一帧该用的值（测量阶段读）。 */
+    fun current(): Int = if (reduced || !started) target.intValue.coerceAtLeast(0) else value.value.roundToInt()
+
+    /** [setTarget] 并返回这一帧该用的值；目标和读值在同一次测量里时用它。 */
+    fun follow(px: Int): Int {
+        setTarget(px)
+        return if (reduced || !started) px else value.value.roundToInt()
+    }
+
+    private companion object {
+        const val UNSET = -1
+    }
+}
+
+@Composable
+internal fun rememberSmoothPx(): SmoothPx {
+    val motion = ToolboxTheme.motion
+    val smooth = remember { SmoothPx() }
+    smooth.reduced = motion.reduced
+    LaunchedEffect(smooth, motion.reduced) {
+        snapshotFlow { smooth.target.intValue }.collectLatest { px ->
+            if (px < 0) return@collectLatest
+            if (!smooth.started || motion.reduced) {
+                smooth.value.snapTo(px.toFloat())
+                smooth.started = true
+                return@collectLatest
+            }
+            smooth.running = true
+            try {
+                smooth.value.animateTo(px.toFloat(), motion.layoutChange())
+            } finally {
+                smooth.running = false
+            }
+        }
+    }
+    return smooth
+}
 
 /**
  * 滚动视野里真正看得清的部分：上边缘去掉顶边过渡带（[topPx]），下边缘到操作行上方为止。

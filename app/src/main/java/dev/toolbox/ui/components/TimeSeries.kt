@@ -232,6 +232,71 @@ internal fun resolveRange(range: ChartRange, dataMin: Float, dataMax: Float, ref
 }
 
 /**
+ * 自适应纵轴（[ChartRange.Auto]）这一帧画出来的范围 [lo]..[hi]，由 [settleAutoRange] 逐帧推进。
+ * [needLo]..[needHi] 是这一帧数据需要的范围（[resolveRange] 的结果），[timeMillis] 是这一帧最新采样的时间。
+ */
+@Immutable
+internal data class AxisWindow(
+    val lo: Float,
+    val hi: Float,
+    val needLo: Float,
+    val needHi: Float,
+    val timeMillis: Long,
+    val shrinking: Boolean,
+)
+
+/** [settleAutoRange] 的参数。 */
+internal object AutoRangeSettle {
+    /** 画出来的范围里有这么大比例是空着的（数据用不到），才开始往回收。小于它就不动，噪声进出窗口时纵轴不抖。 */
+    const val LOOSE_FRACTION = 0.25f
+
+    /** 往回收的快慢：按数据的时间指数逼近，时间常数（毫秒）。约 1.2 秒走完九成五，两三秒完全落到位。 */
+    const val SHRINK_TIME_CONSTANT_MILLIS = 400.0
+
+    /** 空着的部分不到画出范围的这么大比例时，直接落到需要的范围，结束这次收缩。 */
+    const val LANDED_FRACTION = 0.01f
+}
+
+/**
+ * 自适应纵轴的下一帧范围（纯函数）。曲线每画一帧调一次，[previous] 是上一帧的结果。
+ *
+ * - 需要的范围（[needLo]..[needHi]）超出了画出来的范围：超出的那一边**立即**放大，曲线从不画到纵轴外面。
+ * - 需要的范围比画出来的小得不多（空着的不到 [AutoRangeSettle.LOOSE_FRACTION]）：不动。
+ * - 小得多了：两边按数据时间慢慢收向需要的范围（[AutoRangeSettle.SHRINK_TIME_CONSTANT_MILLIS]），
+ *   收的过程中范围始终包住需要的范围，最后正好落在它上面。[smooth] 为 false（减少动态效果）时直接落到位。
+ * - 时间倒退（数据清空后重来），或者时间没动、需要的范围却变了（整段数据换掉了，例如记录详情换了一列）：直接用需要的范围。
+ *
+ * 纵轴标签和曲线都按返回的 [AxisWindow.lo]..[AxisWindow.hi] 画，所以标出来的数和曲线始终对得上。
+ */
+internal fun settleAutoRange(
+    previous: AxisWindow?,
+    needLo: Float,
+    needHi: Float,
+    timeMillis: Long,
+    smooth: Boolean,
+): AxisWindow {
+    fun exact() = AxisWindow(needLo, needHi, needLo, needHi, timeMillis, shrinking = false)
+    if (previous == null || timeMillis < previous.timeMillis) return exact()
+    val dt = timeMillis - previous.timeMillis
+    if (dt == 0L) {
+        return if (needLo == previous.needLo && needHi == previous.needHi) previous else exact()
+    }
+    val lo = minOf(previous.lo, needLo)
+    val hi = maxOf(previous.hi, needHi)
+    val need = needHi - needLo
+    val shrinking = previous.shrinking || need < (hi - lo) * (1f - AutoRangeSettle.LOOSE_FRACTION)
+    if (!shrinking) return AxisWindow(lo, hi, needLo, needHi, timeMillis, shrinking = false)
+    if (!smooth) return exact()
+    val k = (1.0 - kotlin.math.exp(-dt / AutoRangeSettle.SHRINK_TIME_CONSTANT_MILLIS)).toFloat()
+    // lo ≤ needLo、hi ≥ needHi，往需要的范围插值不会越过它
+    val nextLo = minOf(lo + (needLo - lo) * k, needLo)
+    val nextHi = maxOf(hi + (needHi - hi) * k, needHi)
+    val slack = (needLo - nextLo) + (nextHi - needHi)
+    if (slack <= (nextHi - nextLo) * AutoRangeSettle.LANDED_FRACTION) return exact()
+    return AxisWindow(nextLo, nextHi, needLo, needHi, timeMillis, shrinking = true)
+}
+
+/**
  * 迷你曲线的纵坐标：把值映射到 [top, bottom]（像素，向下为正），最大值在 top。
  * 全部相等时画在正中间，和原型的 `hi === lo ? 12` 一致。非有限值返回 NaN。
  */

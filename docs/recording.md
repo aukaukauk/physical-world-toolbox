@@ -86,7 +86,10 @@ RecordingActionRow(
 
 `RecordingActionRow` 自己处理：空闲「● 录制」，录制中红色「停止 01:23」和上面一条「录制中 · 行数 · 大小 · 只在这一页开着时录制」，
 停止后「已保存到记录 · 时长 · 行数」带「查看」（用户停止的几秒后自己消失），到上限、离开页面、出错时写明原因。
-只要按钮不要状态条时用 `RecordButton(state, onClick)`。
+状态条出现时从按钮上方展开、消失时收起，正文底部的留白跟着平滑变化；「录制中」→「已保存」是原地淡出淡入换内容，
+「正在保存」那一瞬间录制中的条留着不动。时长、行数每秒更新不触发过渡。「减少动态效果」时直接出现和消失。
+只要按钮不要状态条时用 `RecordButton(state, onClick)`；自己排状态条和按钮时用 `RecordingStatus(state, onOpenRecord, onDismiss, gap = 10.dp)`，
+间距算在状态条里跟着展开（放进 `spacedBy` 的 Column 时状态条出现那一下间距会跳 10 dp）。
 
 ## 3. 记录是谁录的：`tool` 和 `sourceKey`
 
