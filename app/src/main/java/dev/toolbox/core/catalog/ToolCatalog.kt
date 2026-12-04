@@ -222,7 +222,7 @@ object ToolCatalog {
             sources = listOf(DataSourceId.GNSS, DataSourceId.PRESSURE),
             requires = listOf(needs(Hardware.GNSS)),
         ),
-        gnss(ToolId.TRACK, R.string.tool_track, R.string.tool_track_blurb),
+        gnss(ToolId.TRACK, R.string.tool_track, R.string.tool_track_blurb, implemented = true),
         Tool(
             ToolId.SUN_MOON, R.string.tool_sun_moon, R.string.tool_sun_moon_blurb, POSITION, M,
             permissions = setOf(LOCATION_APPROXIMATE),

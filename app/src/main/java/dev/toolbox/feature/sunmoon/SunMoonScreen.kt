@@ -474,7 +474,13 @@ private fun DateCard(state: SunMoonUiState, onShiftDate: (Int) -> Unit, onToday:
             decrementContentDescription = stringResource(R.string.sunmoon_earlier_day),
             incrementContentDescription = stringResource(R.string.sunmoon_later_day),
         )
-        SmallPillButton(stringResource(R.string.sunmoon_back_to_today), onToday, enabled = offset != 0)
+        // 白卡片上用页面底色做胶囊底，不然看不出按钮
+        SmallPillButton(
+            stringResource(R.string.sunmoon_back_to_today),
+            onToday,
+            enabled = offset != 0,
+            containerColor = ToolboxTheme.colors.background,
+        )
     }
 }
 
