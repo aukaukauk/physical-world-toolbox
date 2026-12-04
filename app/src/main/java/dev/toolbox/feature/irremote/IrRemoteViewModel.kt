@@ -1,0 +1,200 @@
+package dev.toolbox.feature.irremote
+
+import android.content.Context
+import android.os.SystemClock
+import android.util.Log
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import dev.toolbox.core.ir.IrEncoder
+import dev.toolbox.core.ir.IrKey
+import dev.toolbox.core.ir.IrPattern
+import dev.toolbox.core.ir.IrProfiles
+import dev.toolbox.core.ir.IrProtocol
+import dev.toolbox.core.ir.IrRemoteProfile
+import dev.toolbox.core.ir.IrTransmitter
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
+
+/** 三种发法：内置遥控器、自定义码、Pronto 码。 */
+enum class IrMode { REMOTE, CUSTOM, PRONTO }
+
+/**
+ * 红外遥控的界面状态（纯数据，预览里直接构造）。派生的东西（面板布局、能不能发、解析结果）都由这些字段算出来。
+ *
+ * @property hasEmitter 本机有没有红外发射头。
+ * @property carrierRanges 发射头公布的载波频段（Hz）；没有发射头或系统没公布时为空。
+ * @property sendingKey 正在发的遥控器按键（面板上那一格闪一下）。
+ * @property sending 正在发射（任何一种发法）。
+ * @property failure 上一次发射失败时系统给的原因。
+ * @property prontoRevision Pronto 文字被页面以外改了（填入示例）时加一，输入框据此重建。
+ */
+data class IrRemoteUiState(
+    val hasEmitter: Boolean = true,
+    val carrierRanges: List<IntRange> = emptyList(),
+    val mode: IrMode = IrMode.REMOTE,
+    val profileIndex: Int = 0,
+    val custom: CustomCodeInput = CustomCodeInput(),
+    val prontoText: String = "",
+    val prontoRevision: Int = 0,
+    val sendingKey: IrKey? = null,
+    val sending: Boolean = false,
+    val failure: String? = null,
+) {
+    val profile: IrRemoteProfile get() = IrProfiles.all[profileIndex.coerceIn(0, IrProfiles.all.lastIndex)]
+    val layout: RemoteLayout by lazy { remoteLayout(profile) }
+    val profileCarriers: List<Int> by lazy { profileCarriers(profile) }
+
+    /** 当前键表发不出去的原因（按它用到的每个载波各看一次）；能发时为 null。 */
+    val remoteBlock: SendBlock? by lazy {
+        profile.keys.values.mapNotNull { encodeOrNull(it) }
+            .distinctBy { it.carrierHz }
+            .firstNotNullOfOrNull { planSend(it, hasEmitter, carrierRanges).second }
+    }
+
+    val customPattern: IrPattern? by lazy { custom.code?.let { encodeOrNull(it) } }
+    val customPlan: Pair<SendPlan?, SendBlock?>? by lazy { customPattern?.let { planSend(it, hasEmitter, carrierRanges) } }
+
+    val pronto: ProntoResult by lazy { checkPronto(prontoText) }
+    val prontoPlan: Pair<SendPlan?, SendBlock?>? by lazy {
+        (pronto as? ProntoResult.Ok)?.let { planSend(it.pattern, hasEmitter, carrierRanges) }
+    }
+
+    /** 自定义码 / Pronto 页的「发送」能不能点。 */
+    val canSendOnce: Boolean
+        get() = when (mode) {
+            IrMode.REMOTE -> false
+            IrMode.CUSTOM -> customPlan?.first != null
+            IrMode.PRONTO -> prontoPlan?.first != null
+        }
+}
+
+/**
+ * 红外遥控。发射走 [IrTransmitter]（`TRANSMIT_IR` 是普通权限，不用运行时申请）。
+ * 所有发射排进一个串行队列（[SerialQueue]），每次按下的时序见 [runPress]。
+ * 页面离开、退到后台时页面调用 [stopAll]：停掉正在发的、清空排队的。
+ */
+class IrRemoteViewModel(context: Context) : ViewModel() {
+
+    private val transmitter = IrTransmitter(context.applicationContext)
+
+    private val _state = MutableStateFlow(
+        IrRemoteUiState(hasEmitter = transmitter.hasEmitter, carrierRanges = transmitter.carrierRanges),
+    )
+    val state: StateFlow<IrRemoteUiState> = _state.asStateFlow()
+
+    private data class PressJob(val id: Long, val frames: PressFrames, val key: IrKey?)
+
+    private var nextId = 0L
+
+    /** 还按着的那一次按下；0 表示没有按着。 */
+    private var heldId = 0L
+
+    /** RC5 / RC6 的翻转位，每次新按下翻转。 */
+    private var toggle = false
+
+    private val queue = SerialQueue<PressJob>(viewModelScope) { run(it) }
+
+    // ── 遥控器 ──
+
+    /** 手指按下某个键：立即排进队列；松手调 [releaseKey]。 */
+    fun pressKey(key: IrKey) {
+        val s = _state.value
+        val code = s.profile.keys[key] ?: return
+        if (code.protocol.usesToggle()) toggle = !toggle
+        val first = encodeOrNull(code, toggle) ?: return
+        val repeat = runCatching { IrEncoder.repeat(code, toggle) }.getOrNull() ?: return
+        val plan = planSend(first, s.hasEmitter, s.carrierRanges).first ?: return
+        val frames = PressFrames(
+            first = plan.pattern,
+            repeat = repeat.copy(carrierHz = plan.pattern.carrierHz),
+            dedicatedRepeat = code.protocol.hasDedicatedRepeat(),
+        )
+        val id = ++nextId
+        heldId = id
+        if (!queue.offer(PressJob(id, frames, key))) heldId = 0
+    }
+
+    fun releaseKey() {
+        heldId = 0
+    }
+
+    /** 读屏的「双击激活」：按一下就松开。 */
+    fun tapKey(key: IrKey) {
+        pressKey(key)
+        releaseKey()
+    }
+
+    fun nextProfile() {
+        stopAll()
+        _state.update { it.copy(profileIndex = (it.profileIndex + 1) % IrProfiles.all.size) }
+    }
+
+    // ── 自定义码 / Pronto ──
+
+    fun selectMode(mode: IrMode) {
+        if (mode == _state.value.mode) return
+        stopAll()
+        _state.update { it.copy(mode = mode, failure = null) }
+    }
+
+    fun selectProtocol(protocol: IrProtocol) = _state.update { it.copy(custom = it.custom.copy(protocol = protocol)) }
+
+    fun selectBase(base: NumberBase) = _state.update { it.copy(custom = it.custom.withBase(base)) }
+
+    fun setAddress(text: String) = _state.update { it.copy(custom = it.custom.copy(address = text)) }
+
+    fun setCommand(text: String) = _state.update { it.copy(custom = it.custom.copy(command = text)) }
+
+    fun setProntoText(text: String) = _state.update { it.copy(prontoText = text) }
+
+    fun fillProntoSample() = _state.update { it.copy(prontoText = samplePronto(), prontoRevision = it.prontoRevision + 1) }
+
+    /** 自定义码 / Pronto 页的「发送」：发一次（不重复）。 */
+    fun sendOnce() {
+        val s = _state.value
+        val plan = when (s.mode) {
+            IrMode.REMOTE -> null
+            IrMode.CUSTOM -> {
+                val code = s.custom.code ?: return
+                if (code.protocol.usesToggle()) toggle = !toggle
+                encodeOrNull(code, toggle)?.let { planSend(it, s.hasEmitter, s.carrierRanges).first }
+            }
+            IrMode.PRONTO -> s.prontoPlan?.first
+        } ?: return
+        queue.offer(PressJob(++nextId, PressFrames(plan.pattern, plan.pattern, dedicatedRepeat = false), key = null))
+    }
+
+    private suspend fun run(job: PressJob) {
+        _state.update { it.copy(sending = true, sendingKey = job.key, failure = null) }
+        try {
+            runPress(
+                frames = job.frames,
+                isHeld = { heldId == job.id },
+                nowMillis = SystemClock::uptimeMillis,
+                transmit = { transmitter.transmit(it) },
+            )
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: RuntimeException) {
+            // 系统拒绝（载波不支持、发射头忙、厂商实现抛错）：记下原因，后面排队的照常发
+            Log.w(TAG, "transmit failed", e)
+            _state.update { it.copy(failure = e.message ?: e.javaClass.simpleName) }
+        } finally {
+            _state.update { it.copy(sending = false, sendingKey = null) }
+        }
+    }
+
+    /** 停掉正在发的、清空排队的。离开页面、退到后台、换键表、换发法时调用。 */
+    fun stopAll() {
+        heldId = 0
+        queue.cancelAll()
+        _state.update { it.copy(sending = false, sendingKey = null) }
+    }
+
+    private companion object {
+        const val TAG = "IrRemote"
+    }
+}
