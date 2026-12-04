@@ -17,9 +17,13 @@ import org.junit.Test
 class FramePacingTest {
 
     /** 收集 perFrame 的输出，记下每个值发出时的虚拟时间（毫秒）。 */
-    private fun TestScope.paced(src: MutableSharedFlow<Int>, frames: FrameClock): MutableList<Pair<Long, Int>> {
+    private fun TestScope.paced(
+        src: MutableSharedFlow<Int>,
+        frames: FrameClock,
+        maxHz: Int = MAX_REFRESH_HZ,
+    ): MutableList<Pair<Long, Int>> {
         val out = mutableListOf<Pair<Long, Int>>()
-        backgroundScope.launch { src.perFrame(frames).collect { out += testScheduler.currentTime to it } }
+        backgroundScope.launch { src.perFrame(frames, maxHz).collect { out += testScheduler.currentTime to it } }
         runCurrent()
         return out
     }
@@ -27,18 +31,19 @@ class FramePacingTest {
     @Test
     fun `a source faster than the screen is cut to one value per frame, always the newest`() = runTest {
         val src = MutableSharedFlow<Int>(extraBufferCapacity = 64)
-        val out = paced(src, TestFrameClock(testScheduler, periodMillis = 10))
-        // 500 Hz：每 2 ms 一条，共 100 ms；帧是 10 ms 一帧
+        // 60 Hz 的屏幕：16 ms 一帧，每帧都放行
+        val out = paced(src, TestFrameClock(testScheduler, periodMillis = 16))
+        // 500 Hz：每 2 ms 一条，共 100 ms
         for (i in 0 until 50) {
             src.tryEmit(i)
             advanceTimeBy(2)
         }
-        advanceTimeBy(30)
+        advanceTimeBy(40)
         runCurrent()
-        // 第一条立即发；之后每帧一条（100 ms 是十帧）
-        assertTrue("got ${out.size}", out.size in 10..12)
+        // 第一条立即发；之后每帧一条（100 ms 是六帧）
+        assertTrue("got ${out.size}", out.size in 6..9)
         assertEquals(0L to 0, out.first())
-        assertTrue(out.drop(1).all { it.first % 10 == 0L })
+        assertTrue(out.drop(1).all { it.first % 16 == 0L })
         assertEquals(out.size, out.map { it.first }.distinct().size)
         // 合并只丢中间值，不乱序，最后一条一定发出
         assertTrue(out.zipWithNext().all { (a, b) -> b.second > a.second })
@@ -48,7 +53,7 @@ class FramePacingTest {
     @Test
     fun `a source slower than the screen passes every value through without delay`() = runTest {
         val src = MutableSharedFlow<Int>(extraBufferCapacity = 64)
-        val out = paced(src, TestFrameClock(testScheduler, periodMillis = 10))
+        val out = paced(src, TestFrameClock(testScheduler, periodMillis = 16))
         // 20 Hz：比帧慢，每条都在到达的那一刻发出
         for (i in 0 until 4) {
             src.tryEmit(i)
@@ -61,7 +66,7 @@ class FramePacingTest {
     @Test
     fun `the last value of a burst is never lost`() = runTest {
         val src = MutableSharedFlow<Int>(extraBufferCapacity = 64)
-        val out = paced(src, TestFrameClock(testScheduler, periodMillis = 10))
+        val out = paced(src, TestFrameClock(testScheduler, periodMillis = 16))
         src.tryEmit(1)
         src.tryEmit(2)
         src.tryEmit(3)
@@ -76,35 +81,63 @@ class FramePacingTest {
     }
 
     @Test
-    fun `screens faster than 120 Hz are refreshed every other frame`() = runTest {
+    fun `screens faster than 60 Hz are refreshed at most 60 times a second`() = runTest {
         val src = MutableSharedFlow<Int>(extraBufferCapacity = 128)
-        // 约 144 Hz：7 ms 一帧，比 120 Hz 的下限（7.5 ms）还短
-        val out = paced(src, TestFrameClock(testScheduler, periodMillis = 7))
+        // 120 Hz：8 ms 一帧，隔一帧刷新一次
+        val out = paced(src, TestFrameClock(testScheduler, periodMillis = 8))
         for (i in 0 until 70) {
             src.tryEmit(i)
             advanceTimeBy(1)
         }
-        advanceTimeBy(30)
+        advanceTimeBy(40)
         runCurrent()
         val gaps = out.map { it.first }.zipWithNext { a, b -> b - a }
-        // 第一条立即发、接着是第一帧；之后每两帧（14 ms）一次，不会超过 120 Hz
-        assertTrue("gaps $gaps", gaps.drop(1).all { it >= 14 })
+        // 第一条立即发、接着是第一帧；之后每两帧（16 ms）一次
+        assertTrue("gaps $gaps", gaps.drop(1).all { it == 16L })
         assertEquals(69, out.last().second)
     }
 
     @Test
-    fun `the cap sits just under one 120 Hz frame`() {
-        assertEquals(120, MAX_REFRESH_HZ)
-        // 120 Hz 的帧（8.33 ms）都放行，144 Hz 的帧（6.94 ms）不放行
-        assertTrue(MIN_FRAME_INTERVAL_NANOS in 6_944_445L..8_333_333L)
+    fun `the cap sits just under one 60 Hz frame`() {
+        assertEquals(60, MAX_REFRESH_HZ)
+        // 60 Hz 的帧（16.67 ms）都放行，120 Hz 的帧（8.33 ms）不放行
+        assertTrue(MIN_FRAME_INTERVAL_NANOS in 8_333_334L..16_666_666L)
+        assertEquals(MIN_FRAME_INTERVAL_NANOS, minFrameIntervalNanos(MAX_REFRESH_HZ))
+        // 列表页 10 Hz：100 ms 的 90%
+        assertEquals(10, LIST_REFRESH_HZ)
+        assertEquals(90_000_000L, minFrameIntervalNanos(LIST_REFRESH_HZ))
     }
 
     @Test
-    fun `frame ticks follow the frame clock, at most 120 a second`() = runTest {
-        val ticks = frameTicks(TestFrameClock(testScheduler, periodMillis = 8)).take(3).toList()
-        assertEquals(listOf(8_000_000L, 16_000_000L, 24_000_000L), ticks)
-        // 7 ms 一帧的屏幕：隔一帧一次
-        val fast = frameTicks(TestFrameClock(testScheduler, periodMillis = 7)).take(3).toList()
-        assertEquals(listOf(14_000_000L, 14_000_000L), fast.zipWithNext { a, b -> b - a })
+    fun `frame ticks follow the frame clock, at most 60 a second`() = runTest {
+        val ticks = frameTicks(TestFrameClock(testScheduler, periodMillis = 16)).take(3).toList()
+        assertEquals(listOf(16_000_000L, 32_000_000L, 48_000_000L), ticks)
+        // 8 ms 一帧的屏幕：隔一帧一次
+        val fast = frameTicks(TestFrameClock(testScheduler, periodMillis = 8)).take(3).toList()
+        assertEquals(listOf(16_000_000L, 16_000_000L), fast.zipWithNext { a, b -> b - a })
+        // 7 ms 一帧（约 144 Hz）：隔两帧一次（48 Hz）
+        val faster = frameTicks(TestFrameClock(testScheduler, periodMillis = 7)).take(3).toList()
+        assertEquals(listOf(21_000_000L, 21_000_000L), faster.zipWithNext { a, b -> b - a })
+    }
+
+    @Test
+    fun `list pages refresh ten times a second and sleep between refreshes`() = runTest {
+        var awaited = 0
+        val frames = TestFrameClock(testScheduler, periodMillis = 8)
+        val counting = FrameClock { awaited++; frames.awaitFrame() }
+        val src = MutableSharedFlow<Int>(extraBufferCapacity = 128)
+        val out = paced(src, counting, maxHz = LIST_REFRESH_HZ)
+        // 60 Hz 的读数，120 Hz 的屏幕，一秒
+        for (i in 0 until 60) {
+            src.tryEmit(i)
+            advanceTimeBy(16)
+        }
+        runCurrent()
+        val gaps = out.map { it.first }.zipWithNext { a, b -> b - a }
+        assertTrue("got ${out.size}", out.size in 10..12)
+        // 第一条立即发，第二条在第一帧之后到达也立即发；之后两次刷新之间至少 90 ms（帧间隔 96 ms）
+        assertTrue("gaps $gaps", gaps.drop(2).all { it >= 90 })
+        // 不在中间的每一帧都醒：一秒 120 帧，只等了不到一半
+        assertTrue("awaited $awaited frames", awaited < 60)
     }
 }

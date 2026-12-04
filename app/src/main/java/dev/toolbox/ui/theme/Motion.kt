@@ -23,15 +23,21 @@ import androidx.compose.animation.slideOutVertically
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.unit.dp
+import dev.toolbox.core.measure.Trajectory
+import kotlinx.coroutines.flow.collectLatest
 
 /*
  * 动效分三类（PRD「设计语言 · 动效」）：
@@ -121,7 +127,10 @@ class ToolboxMotion(
     /** 状态反馈：带强回弹的放大，例如水平仪调平时中心环放大，400 ms。 */
     fun <T> stateEmphasis(): FiniteAnimationSpec<T> = spec(400, ToolboxEasing.OvershootStrong)
 
-    /** 读数：匀速跟随，90 ms。用于气泡位置、表盘角度这类每秒几十次的连续值。 */
+    /**
+     * 读数：匀速跟随，90 ms。传感器驱动的气泡、表盘、游标不用它：它们拿的是平滑后的轨迹，按帧求值
+     * （[rememberTrajectoryValue]），再加一层过渡只会让指针落后于手。留给不经过平滑、偶尔跳一下的值。
+     */
     fun <T> readingFollow(): FiniteAnimationSpec<T> = spec(ToolboxDurations.ReadingFollow, ToolboxEasing.Linear)
 
     /** 读数：短过渡，130 ms，不回弹。用于频谱柱高度、电平条、刻度条游标。 */
@@ -173,6 +182,41 @@ fun rememberLoopProgress(periodMillis: Int): State<Float>? {
         animationSpec = infiniteRepeatable(tween(periodMillis, easing = LinearEasing), RepeatMode.Restart),
         label = "ambient-progress",
     )
+}
+
+/**
+ * 平滑读数的图形位置：在每个显示帧的帧时间上求 [trajectory] 的值（见 `core.measure.Trajectory`）。
+ *
+ * ViewModel 每秒最多给 60 份轨迹，这里在它们之间每帧求值：120 Hz 屏幕上气泡、表盘、游标每帧都动，又不比数据多一点
+ * 滞后（不是在两个值之间补动画，是滤波器本来就会这么走）。轨迹停稳后不再按帧醒来。
+ * 「减少动态效果」打开时不按帧补，只在每份新轨迹到来时求一次值。
+ *
+ * [trajectory] 在快照里读（通常是 `{ flow.value }`），返回的 State 应在绘制阶段读，这样每帧只重绘不重组。
+ */
+@Composable
+fun <T> rememberTrajectoryValue(trajectory: () -> Trajectory<T>?): State<T?> {
+    val value = remember { mutableStateOf<T?>(null) }
+    val latest by rememberUpdatedState(trajectory)
+    val reduced = ToolboxTheme.motion.reduced
+    LaunchedEffect(reduced) {
+        snapshotFlow { latest() }.collectLatest { current ->
+            if (current == null) {
+                value.value = null
+                return@collectLatest
+            }
+            if (reduced) {
+                value.value = current.at(System.nanoTime())
+                return@collectLatest
+            }
+            while (true) {
+                // 帧时间和 System.nanoTime() 同一个基准（Choreographer），和读数的到达时间对得上
+                val t = withFrameNanos { it }
+                value.value = current.at(t)
+                if (current.isSettled(t)) break
+            }
+        }
+    }
+    return value
 }
 
 /**

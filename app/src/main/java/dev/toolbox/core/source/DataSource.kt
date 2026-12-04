@@ -31,6 +31,7 @@ interface SourceInfo {
  *
  * 约定（所有实现都要遵守）：
  * - [readings] 是热流：多个订阅者共享同一次硬件注册（传感器只注册一次，麦克风只开一个 AudioRecord）。
+ *   传感器还可以按订阅者要的速度订阅（[SensorSource.readings]），仍然只注册一次，按最快的要求注册。
  * - 没有订阅者时立即关闭硬件；app 不在前台时也关闭，回到前台且仍有订阅者时自动重新打开。
  * - 新订阅者会先拿到最近一条读数（replay = 1），之后是实时读数。
  * - 需要权限的数据源，在没有权限时不发出任何读数，也不抛异常；页面应先用权限闸门拿到权限再订阅。
@@ -46,7 +47,7 @@ interface DataSource<out R : Reading> {
     val id: DataSourceId? get() = key.builtinId
 
     val info: SourceInfo
-    val readings: SharedFlow<R>
+    val readings: Flow<R>
 }
 
 /**

@@ -6,14 +6,16 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dev.toolbox.core.SCREEN_STOP_TIMEOUT_MILLIS
 import dev.toolbox.core.catalog.DataSourceId
+import dev.toolbox.core.measure.DisplayHysteresis
 import dev.toolbox.core.measure.HeadingMath
-import dev.toolbox.core.measure.LowPass
+import dev.toolbox.core.measure.Trajectory
+import dev.toolbox.core.measure.map
 import dev.toolbox.core.permission.PermissionStatus
 import dev.toolbox.core.permission.PermissionUiState
 import dev.toolbox.core.source.DataSources
 import dev.toolbox.core.source.SensorAccuracy
-import dev.toolbox.core.source.SensorMath
-import dev.toolbox.core.source.perFrame
+import dev.toolbox.core.source.SmoothedFrame
+import dev.toolbox.core.source.smoothPerFrame
 import dev.toolbox.core.stateInScreen
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -26,6 +28,7 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.flow.shareIn
 import kotlinx.coroutines.flow.update
@@ -38,9 +41,9 @@ enum class HeadingSource { ROTATION_VECTOR, ACCEL_MAGNETOMETER, NONE }
 enum class CompassNotice { LOCATING, NO_LOCATION, PERMISSION_DENIED, PERMISSION_PERMANENTLY_DENIED, LOCATION_OFF }
 
 /**
- * 指南针的文字状态，每帧刷新一次。表盘角度另走 [CompassViewModel.dialHeading]，也是每帧一次，只重画不重组。
+ * 指南针的文字状态，每秒最多刷新 60 次。表盘角度另走 [CompassViewModel.dialHeading] 的轨迹，按显示帧求值，只重画不重组。
  *
- * @property heading 显示的方向角（已按模式换算成磁北或真北），低通后；没有读数或手机竖直时为 null。
+ * @property heading 显示的方向角（已按模式换算成磁北或真北），平滑后、整度带回差；没有读数或手机竖直时为 null。
  * @property trueNorthSelected 分段切换选中「真北」（含正在定位、还没换算的时候）。
  * @property declination 真北已生效时的磁偏角（东偏为正）；只有这时才显示「磁偏角」一格。
  * @property skyViewSupported 本机支持卫星天空图（有卫星定位硬件）；不支持时「卫星天空图」按钮不可用。
@@ -91,16 +94,13 @@ class CompassViewModel(
         skyViewSupported = skyViewSupported,
     )
 
-    /** 一条合并后的读数：磁北方向角、磁场强度、精度。 */
-    private class Sample(val heading: Float?, val field: Float, val accuracy: SensorAccuracy)
-
     private data class Controls(
         val trueNorthSelected: Boolean = false,
         /** 已算出的磁偏角；本次打开期间一直有效。 */
         val declination: Float? = null,
         val notice: CompassNotice? = null,
         val heldState: CompassUiState? = null,
-        val heldDial: Float? = null,
+        val heldDial: Trajectory<Float?>? = null,
     ) {
         /** 真北已生效：选中了真北，且有磁偏角。 */
         val appliedDeclination: Float? get() = if (trueNorthSelected) declination else null
@@ -108,43 +108,47 @@ class CompassViewModel(
 
     private val controls = MutableStateFlow(Controls())
 
-    // 退路算法：加速度计含手的晃动，磁力计有噪声，各给一个短低通（τ 100 ms）
-    private val accelFilter = LowPass(0.1f)
-    private val magFilter = LowPass(0.1f)
-
-    /**
-     * 磁北方向角，每帧最多一个。旋转向量先按帧合并再算方向角；退路算法的低通要吃每一条读数，
-     * 滤完再按帧合并，方向角每帧最多算两次（两个传感器各来一次）。
-     */
-    private fun headingFlow(): Flow<Float?> = when (headingSource) {
-        HeadingSource.ROTATION_VECTOR -> rotation!!.readings.perFrame().map { HeadingMath.fromRotationVector(it.values) }
-        HeadingSource.ACCEL_MAGNETOMETER -> combine(
-            accelerometer!!.readings.map { accelFilter.update(it.values.copyOf(3), it.timestampNanos) }.perFrame(),
-            magnetometer!!.readings.map { magFilter.update(it.values.copyOf(3), it.timestampNanos) }.perFrame(),
-        ) { a, m -> HeadingMath.fromAccelerometerAndMagnetometer(a, m) }
-        HeadingSource.NONE -> emptyFlow()
+    /** 几个传感器的读数按到达顺序合成一路，每条都进 [CompassSmoother]。 */
+    private fun inputs(): Flow<CompassInput> {
+        val field = magnetometer!!.readings.map { CompassInput.Field(it.values, it.accuracy) }
+        return when (headingSource) {
+            HeadingSource.ROTATION_VECTOR -> merge(
+                rotation!!.readings.map { CompassInput.Heading(HeadingMath.fromRotationVector(it.values)) },
+                field,
+            )
+            HeadingSource.ACCEL_MAGNETOMETER -> merge(accelerometer!!.readings.map { CompassInput.Gravity(it.values) }, field)
+            HeadingSource.NONE -> emptyFlow()
+        }
     }
 
+    // 方向角（360° 周期）和磁场强度各过一个 One Euro（Smoothing.HEADING / MAGNETIC_FIELD）。每条读数都进滤波器
+    // （在 Default 上），之后每秒最多发 60 次；「变了才报」或读数停下来时也接着发，直到停稳，表盘和文字不会停在半路。
     private val samples = if (headingSource == HeadingSource.NONE || magnetometer == null) {
         emptyFlow()
     } else {
-        combine(headingFlow(), magnetometer.readings.perFrame()) { h, m -> h to m }
-            // 文字不另做低通：低通只在新读数到来时前进，传感器「变了才报」时会停在半路，和表盘对不上。
-            .map { (h, m) -> Sample(h, SensorMath.magnitude(m.values), m.accuracy) }
-            // 读数和低通都在 Default 上；shareIn 在 viewModelScope（主线程）里收集，主线程只收到按帧合并后的
+        val fromVectors = headingSource == HeadingSource.ACCEL_MAGNETOMETER
+        inputs()
+            .smoothPerFrame({ CompassSmoother(fromVectors) })
             .flowOn(Dispatchers.Default)
     }.shareIn(viewModelScope, SharingStarted.WhileSubscribed(SCREEN_STOP_TIMEOUT_MILLIS), replay = 1)
 
-    /** 表盘角度（显示的方向角，未平滑），每帧更新；界面在绘制阶段读。 */
-    val dialHeading: StateFlow<Float?> =
-        combine(samples, controls) { s, c ->
-            c.heldDial ?: s.heading?.let { h -> c.appliedDeclination?.let { CompassMath.trueHeading(h, it) } ?: h }
-        }.stateInScreen(viewModelScope, null)
+    /** 文字最后一位的回差（方向角 1°、磁场 0.1 µT）。只在文字那一路（单个收集者）里用。 */
+    private val steadyHeading = DisplayHysteresis(step = 1f, period = 360f)
+    private val steadyField = DisplayHysteresis(step = 0.1f)
 
-    /** 文字状态，和表盘一样每帧更新。 */
+    /**
+     * 表盘角度（显示的方向角）的轨迹：平滑后的磁北方向角，真北时加上磁偏角。每秒最多换 60 次，界面在每个显示帧上
+     * 求值、在绘制阶段读。
+     */
+    val dialHeading: StateFlow<Trajectory<Float?>> =
+        combine(samples, controls) { s, c ->
+            c.heldDial ?: s.state.map { v -> v.heading?.let { h -> toShown(h, c) } }
+        }.stateInScreen(viewModelScope, Trajectory.constant(null))
+
+    /** 文字状态：和表盘同一份平滑结果，每秒最多刷新 60 次。 */
     val state: StateFlow<CompassUiState> =
         combine(
-            samples.map<Sample, Sample?> { it }.onStart { emit(null) },
+            samples.map<SmoothedFrame<CompassSmoothed>, SmoothedFrame<CompassSmoothed>?> { it }.onStart { emit(null) },
             controls,
         ) { s, c ->
             c.heldState?.copy(trueNorthSelected = c.trueNorthSelected, notice = c.notice) ?: build(s, c)
@@ -158,7 +162,8 @@ class CompassViewModel(
             if (c.heldState != null) {
                 c.copy(heldState = null, heldDial = null)
             } else {
-                c.copy(heldState = state.value.copy(held = true), heldDial = dialHeading.value)
+                val frozen = Trajectory.constant(dialHeading.value.at(System.nanoTime()))
+                c.copy(heldState = state.value.copy(held = true), heldDial = frozen)
             }
         }
     }
@@ -217,15 +222,19 @@ class CompassViewModel(
         }
     }
 
-    private fun build(s: Sample?, c: Controls): CompassUiState {
-        val declination = c.appliedDeclination
-        val heading = s?.heading?.let { h -> declination?.let { CompassMath.trueHeading(h, it) } ?: h }
+    /** 磁北方向角换成显示的方向角：真北已生效时加上磁偏角。 */
+    private fun toShown(magneticHeading: Float, c: Controls): Float =
+        c.appliedDeclination?.let { CompassMath.trueHeading(magneticHeading, it) } ?: magneticHeading
+
+    private fun build(s: SmoothedFrame<CompassSmoothed>?, c: Controls): CompassUiState {
+        val values = s?.let { it.state.at(it.nanos) }
+        val heading = values?.heading?.let { steadyHeading.apply(toShown(it, c)) }
         return baseState.copy(
             heading = heading,
-            fieldMicroTesla = s?.field,
-            accuracy = s?.accuracy,
+            fieldMicroTesla = values?.fieldMicroTesla?.let(steadyField::apply),
+            accuracy = s?.state?.accuracy,
             trueNorthSelected = c.trueNorthSelected,
-            declination = declination,
+            declination = c.appliedDeclination,
             notice = c.notice,
         )
     }

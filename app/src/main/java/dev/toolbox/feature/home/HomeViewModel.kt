@@ -6,6 +6,8 @@ import androidx.lifecycle.viewModelScope
 import dev.toolbox.core.catalog.DataSourceId
 import dev.toolbox.core.catalog.ToolCatalog
 import dev.toolbox.core.source.DataSources
+import dev.toolbox.core.source.LIST_REFRESH_HZ
+import dev.toolbox.core.source.LIST_SENSOR_PERIOD_MICROS
 import dev.toolbox.core.source.SensorMath
 import dev.toolbox.core.source.audio.MicStatus
 import dev.toolbox.core.source.perFrame
@@ -78,17 +80,21 @@ class HomeViewModel(
         microphoneAllowed.value = allowed
     }
 
-    /** 三格常用读数，每帧最多刷新一次：每个传感器先按帧合并（[LiveReadings]），合起来的状态很小，不再合并一次。 */
+    /**
+     * 三格常用读数，每秒最多刷新 [LIST_REFRESH_HZ]（10）次：每个传感器先按这个节奏合并（[LiveReadings]），
+     * 三个合起来再合并一次，几个传感器错开到来时也不会多刷新。
+     */
     private fun toolsLive(): Flow<HomeLive> {
         fun of(tile: LiveTile) = if (tile in structure.liveTiles) LiveReadings.of(tile, sources, present) else flowOf(null)
         return combine(of(LiveTile.LIGHT), of(LiveTile.LEVEL), of(LiveTile.COMPASS)) { l, t, h ->
             HomeLive(lux = l, tiltDegrees = t, headingDegrees = h)
-        }
+        }.perFrame(maxHz = LIST_REFRESH_HZ)
     }
 
     /**
-     * 「数据源」页签上半部分的主读数，每帧最多刷新一次。迷你曲线不跟着这里的节奏走，由页面按固定时间取样
-     * （`HomeScreen` 的 SPARKLINE_INTERVAL_MILLIS），文字跟手而曲线的时间跨度不变。
+     * 「数据源」页签上半部分的主读数，每秒最多刷新 [LIST_REFRESH_HZ]（10）次：一屏好几个数，刷得太快反而看不清，
+     * 也费电。传感器按 [LIST_SENSOR_PERIOD_MICROS]（约 15 Hz）订阅。迷你曲线不跟着这里的节奏走，由页面按固定时间取样
+     * （`HomeScreen` 的 SPARKLINE_INTERVAL_MILLIS），曲线的时间跨度不变。
      */
     private fun sourcesLive(microphone: Boolean): Flow<HomeLive> {
         val flows: List<Flow<Pair<DataSourceId, Float?>>> = structure.sourceRows.mapNotNull { row ->
@@ -101,19 +107,22 @@ class HomeViewModel(
         if (flows.isEmpty()) return flowOf(HomeLive())
         return combine(flows) { pairs ->
             HomeLive(sources = buildMap { pairs.forEach { (id, v) -> if (v != null) put(id, v) } })
-        }
+        }.perFrame(maxHz = LIST_REFRESH_HZ)
     }
 
-    /** 一个传感器的主读数：先按帧合并再换算，读数比帧快时每帧只算、只合成一次。 */
+    /** 一个传感器的主读数：按列表页的间隔订阅，先合并到每秒 10 次再换算。 */
     private fun sensorValues(id: DataSourceId): Flow<Pair<DataSourceId, Float?>>? {
         val sensor = sources.sensor(id) ?: return null
-        return sensor.readings
-            .perFrame()
+        return sensor.readings(LIST_SENSOR_PERIOD_MICROS)
+            .perFrame(maxHz = LIST_REFRESH_HZ)
             .map<_, Pair<DataSourceId, Float?>> { id to SensorMath.primaryValue(id, it.values) }
             .onStart { emit(id to null) }
     }
 
-    /** 麦克风每个音频帧（20 ms）的电平（dBFS），比屏幕帧慢，每帧都显示。打不开或断了时不显示旧值。 */
+    /**
+     * 麦克风每个音频帧（20 ms）的电平（dBFS）。麦克风本身不动，合起来的状态每秒最多刷新 10 次，显示的是最近一帧。
+     * 打不开或断了时不显示旧值。
+     */
     private fun microphoneValues(): Flow<Pair<DataSourceId, Float?>>? {
         val mic = sources.microphone ?: return null
         val level = mic.readings

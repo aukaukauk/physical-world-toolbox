@@ -78,13 +78,19 @@ internal val SENSOR_HARDWARE: Map<Hardware, Int> = mapOf(
 )
 
 /**
- * 本 app 统一的传感器采样间隔：[MAX_REFRESH_HZ]（120 Hz）一条，8333 µs，和目标机型的屏幕刷新率一样，界面每帧都有新读数。
- * 最快间隔比这慢的传感器（模拟器上是 100 Hz）按自己的最快间隔跑；「变了才报」的传感器照旧变了才报，这个间隔只是上限。
+ * 工具页、数据源详情页的传感器采样间隔：[MAX_REFRESH_HZ]（60 Hz）一条，16667 µs，界面每次刷新都有新读数。
+ * 最快间隔比这慢的传感器（气压计常见 25 Hz）按自己的最快间隔跑；「变了才报」的传感器照旧变了才报，这个间隔只是上限。
  * 硬件可能按自己支持的档位取整、给得比请求的快一些，界面每帧只取最新一条（见 [perFrame]），不会多画。
  * 不到 200 Hz，用不着 `HIGH_SAMPLING_RATE_SENSORS`。
- * 硬件信息里的「请求的间隔」按它换算（[effectivePeriodMicros]）。
+ * 硬件信息里的「请求的间隔」按它换算（[effectivePeriodMicros]）：数据源详情页打开时一定按这个间隔注册（见 [SensorSource]）。
  */
-internal const val SENSOR_PERIOD_MICROS = 1_000_000 / MAX_REFRESH_HZ
+internal const val SENSOR_PERIOD_MICROS = 16_667
+
+/**
+ * 一屏显示很多读数的页面（首页、分类页、数据源列表）订阅时请求的间隔：66667 µs，约 15 Hz，和 `SENSOR_DELAY_UI` 一样。
+ * 这些页面按 [LIST_REFRESH_HZ]（10 Hz）刷新，15 Hz 的读数够用。同一个传感器还有别的页面按 60 Hz 订阅时按快的注册。
+ */
+internal const val LIST_SENSOR_PERIOD_MICROS = 66_667
 
 /**
  * 实际请求到的间隔（微秒）：`registerListener` 的间隔参数（0–3 是 `SENSOR_DELAY_*` 常量，更大的数本身就是微秒）

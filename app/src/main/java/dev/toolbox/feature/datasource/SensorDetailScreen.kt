@@ -142,7 +142,8 @@ private val axisLines: List<ChartLine>
 @Composable
 private fun ReadingPanel(state: SensorDetailUiState) {
     val layout = state.layout
-    val values = state.reading?.values
+    // 大数字和三轴数值用平滑后的分量（不平滑的传感器就是原始读数）；下面的格子仍是原始读数
+    val values = state.panelValues
     val missing = stringResource(R.string.value_missing)
     val main = values?.let { panelValue(layout, it) }?.let { DetailFormat.value(it, layout.number) } ?: missing
     val axisLabels = layout.axisLabels.map { stringResource(it) }
@@ -276,7 +277,7 @@ private fun Reference(state: SensorDetailUiState) {
         NoteBar(text, label = label)
     } else {
         NoteBar(text, label = label) {
-            ScaleFor(scale) { state.reading?.values?.let { panelValue(layout, it) } }
+            ScaleFor(scale) { state.panelValues?.let { panelValue(layout, it) } }
         }
     }
 }

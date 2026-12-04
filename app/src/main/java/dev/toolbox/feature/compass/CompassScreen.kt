@@ -72,6 +72,7 @@ import dev.toolbox.ui.components.StatusChip
 import dev.toolbox.ui.components.ToolActionRow
 import dev.toolbox.ui.components.ToolScaffold
 import dev.toolbox.ui.theme.ToolboxTheme
+import dev.toolbox.ui.theme.rememberTrajectoryValue
 import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
@@ -83,8 +84,9 @@ import kotlinx.coroutines.withTimeoutOrNull
 fun CompassRoute(nav: AppNavigator) {
     val vm = appViewModel { CompassViewModel(it.sources, skyViewSupported = it.hardware.supports(ToolCatalog[ToolId.SKY_VIEW])) }
     val state by vm.state.collectAsStateWithLifecycle()
-    // 表盘每条读数都转：只传 State，在绘制阶段读
-    val dial = vm.dialHeading.collectAsStateWithLifecycle()
+    // 表盘每个显示帧都转（轨迹每秒换 60 次，帧间按帧时间求值）：只传 State，在绘制阶段读
+    val dialTrajectory = vm.dialHeading.collectAsStateWithLifecycle()
+    val dial = rememberTrajectoryValue { dialTrajectory.value }
 
     // 定位权限只在点「真北」时才申请，进入页面不申请
     val gate = rememberPermissionGate(AppPermission.LOCATION_APPROXIMATE)
