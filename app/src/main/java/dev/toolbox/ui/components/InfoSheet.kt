@@ -75,7 +75,7 @@ data class InfoSheetRow(val label: String, val text: String)
  * 要放在铺满整屏的容器里（[ToolScaffold] 的 overlay 参数就是这样的位置），它自己处理系统栏避让。
  * 打开时：点卡片外面、按返回键、点关闭按钮、把卡片往下拖都会调用 [onDismiss]；卡片后面的页面不响应点击。
  * 往下拖时卡片跟着手指走，松手时甩得够快或拖过卡片高度的四分之一就关掉，否则弹回原位。
- * 内容太长（大字体）时卡片内部可以滚动，滚到顶以后再往下拖才拖卡片。
+ * 内容太长（大字体）时卡片内部可以滚动，滚到顶以后再往下拖才拖卡片；滚上去的内容在卡片上沿淡出（[scrollEdgeFade]）。
  */
 @Composable
 fun InfoSheet(
@@ -130,6 +130,7 @@ private fun InfoSheetCard(
     val drag = remember(scope, motion, dismissVelocity) {
         SheetDrag(scope, motion, dismissVelocity) { currentOnDismiss() }
     }
+    val scroll = rememberScrollState()
     Column(
         modifier = Modifier
             .fillMaxWidth()
@@ -148,7 +149,9 @@ private fun InfoSheetCard(
                 onDragStopped = { velocity -> drag.release(velocity) },
             )
             .semantics { paneTitle = title }
-            .verticalScroll(rememberScrollState())
+            // 内容长到要滚时（大字体），滚上去的内容在卡片上沿渐渐淡进深色底，不是被上沿一刀切；不滚时不画
+            .scrollEdgeFade(scroll, colors.ink)
+            .verticalScroll(scroll)
             .padding(22.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {

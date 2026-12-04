@@ -82,6 +82,7 @@ import dev.toolbox.ui.components.Tag
 import dev.toolbox.ui.components.TimeSeriesBuffer
 import dev.toolbox.ui.components.ToolboxIcons
 import dev.toolbox.ui.components.pressable
+import dev.toolbox.ui.components.scrollEdgeFade
 import dev.toolbox.ui.icon
 import dev.toolbox.ui.theme.ToolboxDimens
 import dev.toolbox.ui.theme.ToolboxTheme
@@ -162,7 +163,7 @@ fun HomeScreen(
         }
     }
 
-    // 顶部状态栏那一条不放内容（列表在它下面裁掉，滚动时不压住时间和电量）；
+    // 顶部状态栏那一条不放内容（列表在它下面收住，滚动时不压住时间和电量），收住的地方是柔和过渡、不是一条直线；
     // 底部和两侧放进列表的内边距，列表可以滚到浮动导航栏和手势条后面
     val insets = WindowInsets.safeDrawing.asPaddingValues()
     val direction = LocalLayoutDirection.current
@@ -173,6 +174,7 @@ fun HomeScreen(
         bottom = insets.calculateBottomPadding() + ToolboxDimens.ScreenPadding + ToolboxDimens.BottomNavClearance,
     )
     val missing = stringResource(R.string.value_missing)
+    val listState = listStates[tab.ordinal]
 
     Box(
         Modifier
@@ -180,10 +182,12 @@ fun HomeScreen(
             .background(ToolboxTheme.colors.background),
     ) {
         LazyColumn(
-            state = listStates[tab.ordinal],
+            state = listState,
             modifier = Modifier
                 .fillMaxSize()
-                .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top)),
+                .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top))
+                // 标题、分段切换跟着列表滚；滚上去时在状态栏下面 24 dp 里淡进底色。静止时标题离这里还有 28，不画
+                .scrollEdgeFade(listState, ToolboxTheme.colors.background),
             contentPadding = padding,
         ) {
             item(key = "title") {
