@@ -2,6 +2,15 @@ package dev.toolbox.feature.armeasure
 
 import androidx.activity.compose.LocalActivity
 import androidx.annotation.StringRes
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.ContentTransform
+import androidx.compose.animation.EnterExitState
+import androidx.compose.animation.SizeTransform
+import androidx.compose.animation.core.VisibilityThreshold
+import androidx.compose.animation.core.snap
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -26,9 +35,11 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
@@ -62,6 +73,9 @@ import dev.toolbox.ui.components.StatusChip
 import dev.toolbox.ui.components.ToolActionRow
 import dev.toolbox.ui.components.ToolScaffold
 import dev.toolbox.ui.theme.ToolboxDimens
+import dev.toolbox.ui.theme.ToolboxDurations
+import dev.toolbox.ui.theme.ToolboxEasing
+import dev.toolbox.ui.theme.ToolboxMotion
 import dev.toolbox.ui.theme.ToolboxTheme
 import dev.toolbox.ui.theme.rememberPageLeaving
 import dev.toolbox.ui.theme.rememberPageSettled
@@ -188,27 +202,37 @@ fun ArMeasureScreen(
         },
     ) {
         val session = state.session
-        when {
-            state.availability != ArAvailability.Ready -> AvailabilityPanel(state.availability, onInstall, onRecheck)
-            !permission.isReady -> PermissionPrompt(
-                state = permission,
-                rationale = stringResource(R.string.armeasure_rationale),
-                onAction = onPermissionAction,
-                containerColor = category.container,
-            )
-            session is ArSessionStatus.Failed -> MessagePanel(
-                title = null,
-                text = stringResource(
-                    when (session.reason) {
-                        ArSessionFailure.CAMERA_IN_USE -> R.string.armeasure_failure_in_use
-                        ArSessionFailure.NOT_COMPATIBLE -> R.string.armeasure_failure_incompatible
-                        ArSessionFailure.ERROR -> R.string.armeasure_failure_error
-                    },
-                ),
-                action = if (session.reason == ArSessionFailure.NOT_COMPATIBLE) null else stringResource(R.string.camera_retry),
-                onAction = onRetry,
-            )
-            else -> MeasurePanel(state, labels, onSelectMode, onClear, camera)
+        if (state.availability == ArAvailability.Ready && permission.isReady && session !is ArSessionStatus.Failed) {
+            // 取景框里是 GLSurfaceView：它单独合成、不跟着透明度走，淡入淡出只会一下子出现，所以测量区进出照旧直接换
+            MeasurePanel(state, labels, onSelectMode, onClear, camera)
+        } else {
+            // 检查 ARCore / 权限提示 / 打不开相机这几种文字面板之间换：新的盖在旧的上面淡入，高度平滑过渡。
+            // 带着当时的状态，退场的那一份照旧画退场前的样子
+            PanelSwap(target = ArMessageTarget(permission, state), key = { it.key }) { shown ->
+                val shownSession = shown.state.session
+                when {
+                    shown.state.availability != ArAvailability.Ready ->
+                        AvailabilityPanel(shown.state.availability, onInstall, onRecheck)
+                    !shown.permission.isReady -> PermissionPrompt(
+                        state = shown.permission,
+                        rationale = stringResource(R.string.armeasure_rationale),
+                        onAction = onPermissionAction,
+                        containerColor = category.container,
+                    )
+                    shownSession is ArSessionStatus.Failed -> MessagePanel(
+                        title = null,
+                        text = stringResource(
+                            when (shownSession.reason) {
+                                ArSessionFailure.CAMERA_IN_USE -> R.string.armeasure_failure_in_use
+                                ArSessionFailure.NOT_COMPATIBLE -> R.string.armeasure_failure_incompatible
+                                ArSessionFailure.ERROR -> R.string.armeasure_failure_error
+                            },
+                        ),
+                        action = if (shownSession.reason == ArSessionFailure.NOT_COMPATIBLE) null else stringResource(R.string.camera_retry),
+                        onAction = onRetry,
+                    )
+                }
+            }
         }
         ReadingCardRow {
             ReadingCard(
@@ -308,6 +332,19 @@ private fun MeasurePanel(
 }
 
 /** ARCore 还不能用时占主读数区的位置：说明，加上能做的那一步（安装、重新检查）。 */
+/**
+ * 文字面板换内容时带上画这一份要用的状态，退场的那份照旧画旧的。
+ * [key] 只看换成了哪一种面板（ARCore 的哪种状态、权限提示、哪种打不开），权限进度和其它状态变化不触发过渡。
+ */
+private data class ArMessageTarget(val permission: PermissionUiState, val state: ArMeasureUiState) {
+    val key: Any
+        get() = when {
+            state.availability != ArAvailability.Ready -> state.availability
+            !permission.isReady -> "prompt"
+            else -> (state.session as? ArSessionStatus.Failed)?.reason ?: "measure"
+        }
+}
+
 @Composable
 private fun AvailabilityPanel(availability: ArAvailability, onInstall: () -> Unit, onRecheck: () -> Unit) {
     when (availability) {
@@ -399,6 +436,40 @@ private fun surfaceText(surface: HitSurface): Int = when (surface) {
     HitSurface.VERTICAL -> R.string.armeasure_surface_vertical
     HitSurface.DEPTH -> R.string.armeasure_surface_depth
 }
+
+/**
+ * 主读数区换一种内容（权限提示、说明、读数区）：新的盖在旧的上面淡入，高度平滑过渡（[swapOver]）。
+ * 只在 [key] 变了时过渡，读数变化不触发；正在退场的旧内容不给读屏，免得旧的、新的都念一遍。
+ */
+@Composable
+private fun <S> PanelSwap(target: S, key: (S) -> Any?, content: @Composable (S) -> Unit) {
+    val motion = ToolboxTheme.motion
+    AnimatedContent(
+        targetState = target,
+        transitionSpec = { motion.swapOver() },
+        contentKey = key,
+        label = "armeasure-panel",
+    ) { shown ->
+        val leaving = transition.targetState == EnterExitState.PostExit
+        Box(if (leaving) Modifier.clearAndSetSemantics { } else Modifier) { content(shown) }
+    }
+}
+
+/**
+ * 同一个位置换两块底色相同的内容（权限提示和读数区都是分类色底）：新的盖在旧的上面淡入，旧的等新的完全不透明再拿掉，
+ * 尺寸用 layoutChange 过渡、过渡中按当前尺寸裁切。[ToolboxMotion.contentSwap] 是先淡出再淡入，同色的大色块中间会闪一下页面底色。
+ * 「减少动态效果」时和 contentSwap 一样瞬间换。私有规格，建议收进 Motion.kt。
+ */
+private fun ToolboxMotion.swapOver(): ContentTransform =
+    if (reduced) {
+        contentSwap()
+    } else {
+        ContentTransform(
+            targetContentEnter = fadeIn(tween(ToolboxDurations.ContentFadeIn, easing = ToolboxEasing.EaseOut)),
+            initialContentExit = fadeOut(snap(ToolboxDurations.ContentFadeIn)),
+            sizeTransform = SizeTransform(clip = true) { _, _ -> layoutChange(IntSize.VisibilityThreshold) },
+        )
+    }
 
 // ── 预览 ──
 

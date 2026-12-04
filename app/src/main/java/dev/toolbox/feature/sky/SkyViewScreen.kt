@@ -1,8 +1,19 @@
 package dev.toolbox.feature.sky
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.ContentTransform
+import androidx.compose.animation.EnterExitState
+import androidx.compose.animation.SizeTransform
+import androidx.compose.animation.core.VisibilityThreshold
+import androidx.compose.animation.core.snap
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -20,6 +31,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -41,6 +53,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -70,7 +83,12 @@ import dev.toolbox.ui.components.RecordingActionRow
 import dev.toolbox.ui.components.SecondaryActionButton
 import dev.toolbox.ui.components.StatusChip
 import dev.toolbox.ui.components.ToolScaffold
+import dev.toolbox.ui.theme.ToolboxDimens
+import dev.toolbox.ui.theme.ToolboxDurations
+import dev.toolbox.ui.theme.ToolboxEasing
+import dev.toolbox.ui.theme.ToolboxMotion
 import dev.toolbox.ui.theme.ToolboxTheme
+import dev.toolbox.ui.theme.collectAsStateWhenSettled
 import java.util.Locale
 import kotlin.math.PI
 import kotlin.math.cos
@@ -83,7 +101,8 @@ fun SkyViewRoute(nav: AppNavigator) {
     val vm = appViewModel {
         SkyViewViewModel(it.sources.gnssStatus, it.sources.location, records = { it.records }, appScope = it.appScope)
     }
-    val state by vm.state.collectAsStateWithLifecycle()
+    // 页面展开完才订阅卫星状态：转场里是完整的版式（空天空图、「—」），不在容器变换中间重组
+    val state by vm.state.collectAsStateWhenSettled()
     val recording by vm.recorder.state.collectAsStateWithLifecycle()
     // 离开页面、切到后台：录制停止并保存（卫星状态这时也注销了）
     StopRecordingWhenHidden(vm.recorder)
@@ -158,36 +177,104 @@ fun SkyViewScreen(
             )
         },
     ) {
-        if (!state.gnssPresent) {
-            // 本机没有卫星定位硬件：只说明这一点，不给申请权限的按钮
-            NoGnssPanel()
-        } else if (!permission.isReady) {
-            PermissionPrompt(
-                state = permission,
-                rationale = stringResource(R.string.sky_rationale),
-                onAction = onPermissionAction,
-                containerColor = category.container,
-            )
-        } else {
-            SkyPlot(state)
-            if (state.legend.isNotEmpty()) Legend(state.legend)
-            val missing = stringResource(R.string.value_missing)
-            ReadingCardRow {
-                ReadingCard(
-                    stringResource(R.string.sky_used),
-                    if (state.received) state.usedCount.toString() else missing,
-                    dark = true,
+        // 没有硬件 / 权限提示 / 天空图之间换：旧的淡出、新的淡入，高度平滑过渡；只按种类换，每秒的读数不触发
+        val panel = when {
+            !state.gnssPresent -> SkyPanel.NoGnss
+            !permission.isReady -> SkyPanel.Prompt(permission)
+            else -> SkyPanel.Sky
+        }
+        PanelSwap(target = panel, key = { it::class }) { shown ->
+            when (shown) {
+                // 本机没有卫星定位硬件：只说明这一点，不给申请权限的按钮
+                SkyPanel.NoGnss -> NoGnssPanel()
+                is SkyPanel.Prompt -> PermissionPrompt(
+                    state = shown.permission,
+                    rationale = stringResource(R.string.sky_rationale),
+                    onAction = onPermissionAction,
+                    containerColor = category.container,
                 )
-                ReadingCard(stringResource(R.string.sky_visible), if (state.received) state.visibleCount.toString() else missing)
-                ReadingCard(
-                    stringResource(R.string.sky_accuracy),
-                    state.accuracyMeters?.let { stringResource(R.string.sky_accuracy_value, formatAccuracy(it)) } ?: missing,
-                )
+                SkyPanel.Sky -> SkyContent(state)
             }
-            Cn0Card(state)
         }
     }
 }
+
+/** 主读数区放什么。权限提示带着当时的权限状态：淡出的那一份照旧画淡出前的样子。 */
+private sealed interface SkyPanel {
+    data object NoGnss : SkyPanel
+    data class Prompt(val permission: PermissionUiState) : SkyPanel
+    data object Sky : SkyPanel
+}
+
+/** 有权限时的内容：天空图、图例、三个读数、信噪比柱状图。 */
+@Composable
+private fun SkyContent(state: SkyViewUiState) {
+    Column(verticalArrangement = Arrangement.spacedBy(ToolboxDimens.SectionGap)) {
+        // 图例在第一批卫星到来时插进来：和天空图放在一起，连同间距一起展开
+        Column {
+            SkyPlot(state)
+            val motion = ToolboxTheme.motion
+            // 收起的过程中图例已经是空的：接着显示收起前的那一份（不是状态，图例一变这里本来就会重组）
+            val lastLegend = remember { arrayOf(state.legend) }
+            if (state.legend.isNotEmpty()) lastLegend[0] = state.legend
+            AnimatedVisibility(
+                visible = state.legend.isNotEmpty(),
+                enter = motion.expandEnter(),
+                exit = motion.collapseExit(),
+            ) {
+                Box(Modifier.padding(top = ToolboxDimens.SectionGap)) { Legend(lastLegend[0]) }
+            }
+        }
+        val missing = stringResource(R.string.value_missing)
+        ReadingCardRow {
+            ReadingCard(
+                stringResource(R.string.sky_used),
+                if (state.received) state.usedCount.toString() else missing,
+                dark = true,
+            )
+            ReadingCard(stringResource(R.string.sky_visible), if (state.received) state.visibleCount.toString() else missing)
+            ReadingCard(
+                stringResource(R.string.sky_accuracy),
+                state.accuracyMeters?.let { stringResource(R.string.sky_accuracy_value, formatAccuracy(it)) } ?: missing,
+            )
+        }
+        Cn0Card(state)
+    }
+}
+
+/**
+ * 主读数区换一种内容（没有硬件 / 权限提示 / 天空图）：新的盖在旧的上面淡入，高度平滑过渡（[swapOver]）。
+ * 只在 [key] 变了时过渡，每秒的读数不触发；正在退场的旧内容不给读屏，免得旧的、新的都念一遍。
+ */
+@Composable
+private fun <S> PanelSwap(target: S, key: (S) -> Any?, content: @Composable (S) -> Unit) {
+    val motion = ToolboxTheme.motion
+    AnimatedContent(
+        targetState = target,
+        transitionSpec = { motion.swapOver() },
+        contentKey = key,
+        label = "sky-panel",
+    ) { shown ->
+        val leaving = transition.targetState == EnterExitState.PostExit
+        Box(if (leaving) Modifier.clearAndSetSemantics { } else Modifier) { content(shown) }
+    }
+}
+
+/**
+ * 同一个位置换两块底色相同的内容（权限提示和读数区都是分类色底）：新的盖在旧的上面淡入，旧的等新的完全不透明再拿掉，
+ * 尺寸用 layoutChange 过渡、过渡中按当前尺寸裁切。[ToolboxMotion.contentSwap] 是先淡出再淡入，同色的大色块中间会闪一下页面底色。
+ * 「减少动态效果」时和 contentSwap 一样瞬间换。私有规格，建议收进 Motion.kt。
+ */
+private fun ToolboxMotion.swapOver(): ContentTransform =
+    if (reduced) {
+        contentSwap()
+    } else {
+        ContentTransform(
+            targetContentEnter = fadeIn(tween(ToolboxDurations.ContentFadeIn, easing = ToolboxEasing.EaseOut)),
+            initialContentExit = fadeOut(snap(ToolboxDurations.ContentFadeIn)),
+            sizeTransform = SizeTransform(clip = true) { _, _ -> layoutChange(IntSize.VisibilityThreshold) },
+        )
+    }
 
 /** 本机没有卫星定位硬件时，主读数区的说明。 */
 @Composable
@@ -216,6 +303,8 @@ private fun SkyPlot(state: SkyViewUiState) {
     val colors = ToolboxTheme.colors
     val typography = ToolboxTheme.typography
     val description = stringResource(R.string.sky_plot_description, state.visibleCount, state.usedCount)
+    // 三角、六边形的卫星图形共用一个 Path，每次画之前清空，不在绘制里逐颗新建
+    val markerPath = remember { Path() }
     InstrumentStage(
         containerColor = category.container,
         modifier = Modifier.clearAndSetSemantics { contentDescription = description },
@@ -238,6 +327,7 @@ private fun SkyPlot(state: SkyViewUiState) {
                     diameter = SkyMath.markerDiameterDp(sat.cn0DbHz).dp.toPx(),
                     color = colors.ink,
                     alpha = if (sat.usedInFix) 1f else UNUSED_ALPHA,
+                    path = markerPath,
                 )
             }
         }
@@ -272,12 +362,19 @@ private fun SkyPlot(state: SkyViewUiState) {
                 unplaced > 0 -> pluralStringResource(R.plurals.sky_no_position, unplaced, unplaced)
                 else -> null
             }
-            if (chip != null) {
+            // 盖在图上、不占版面：只淡入淡出；淡出的过程中接着显示消失前的那一句
+            val lastChip = remember { arrayOfNulls<String>(1) }
+            if (chip != null) lastChip[0] = chip
+            val motion = ToolboxTheme.motion
+            AnimatedVisibility(
+                visible = chip != null,
+                enter = fadeIn(motion.itemFade()),
+                exit = fadeOut(motion.itemFade()),
+                modifier = Modifier.align(Alignment.BottomStart),
+            ) {
                 StatusChip(
-                    text = chip,
-                    modifier = Modifier
-                        .align(Alignment.BottomStart)
-                        .padding(18.dp),
+                    text = lastChip[0].orEmpty(),
+                    modifier = Modifier.padding(18.dp),
                 )
             }
         }
@@ -293,6 +390,7 @@ private const val UNUSED_ALPHA = 0.35f
 /**
  * 按星座画一个图形，[center] 是中心，[diameter] 是外接尺寸：
  * GPS 圆、北斗圆角方块、Galileo 菱形（方块转 45°）、GLONASS 三角、其他六边形。
+ * [path] 是三角、六边形用的 Path，画之前会清空；逐帧、逐颗画时传一个复用的进来。
  */
 internal fun DrawScope.drawSatelliteMarker(
     constellation: Constellation,
@@ -300,6 +398,7 @@ internal fun DrawScope.drawSatelliteMarker(
     diameter: Float,
     color: Color,
     alpha: Float = 1f,
+    path: Path? = null,
 ) {
     val r = diameter / 2
     val corner = CornerRadius(minOf(3.dp.toPx(), r / 2))
@@ -311,16 +410,16 @@ internal fun DrawScope.drawSatelliteMarker(
             drawRoundRect(color, Offset(center.x - r, center.y - r), Size(diameter, diameter), corner, alpha = alpha)
         }
         Constellation.GLONASS -> {
-            val path = Path().apply {
+            val shape = (path?.apply { rewind() } ?: Path()).apply {
                 moveTo(center.x, center.y - r)
                 lineTo(center.x + r, center.y + r)
                 lineTo(center.x - r, center.y + r)
                 close()
             }
-            drawPath(path, color, alpha)
+            drawPath(shape, color, alpha)
         }
         Constellation.OTHER -> {
-            val path = Path().apply {
+            val shape = (path?.apply { rewind() } ?: Path()).apply {
                 for (i in 0 until 6) {
                     val a = PI / 3 * i - PI / 2
                     val x = center.x + r * cos(a).toFloat()
@@ -329,7 +428,7 @@ internal fun DrawScope.drawSatelliteMarker(
                 }
                 close()
             }
-            drawPath(path, color, alpha)
+            drawPath(shape, color, alpha)
         }
     }
 }
@@ -438,6 +537,7 @@ private fun Cn0Card(state: SkyViewUiState) {
 @Composable
 private fun Cn0Bars(bars: List<Satellite>, modifier: Modifier) {
     val colors = ToolboxTheme.colors
+    val path = remember { Path() }
     Canvas(modifier) {
         // 至少按 18 个位置排（原型的数量），卫星少时柱子不会变成宽块，靠左排列
         val n = maxOf(bars.size, MIN_BAR_SLOTS)
@@ -446,7 +546,6 @@ private fun Cn0Bars(bars: List<Satellite>, modifier: Modifier) {
         val w = ((size.width - gap * (n - 1)) / n).coerceAtLeast(1f)
         val top = CornerRadius(minOf(4.dp.toPx(), w / 2))
         val bottom = CornerRadius(minOf(2.dp.toPx(), w / 2))
-        val path = Path()
         bars.forEachIndexed { i, sat ->
             val h = SkyMath.cn0BarFraction(sat.cn0DbHz) * size.height
             val x = i * (w + gap)
