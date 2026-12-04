@@ -22,7 +22,6 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.flowOn
@@ -75,10 +74,11 @@ class ColorTempViewModel(sources: DataSources) : ViewModel() {
 
     private val light = sources.sensor(DataSourceId.LIGHT)
 
-    private val _method = MutableStateFlow<CctMethod?>(null)
+    /** 办法、代数和最近约 1 秒的窗口（见 [CctTracker]）。 */
+    private val tracker = CctTracker()
 
     /** 估计办法；页面按它决定白平衡设置（日光预设时固定白平衡）。 */
-    val method: StateFlow<CctMethod?> = _method.asStateFlow()
+    val method: StateFlow<CctMethod?> = tracker.method
 
     private val estimate = MutableStateFlow<Pair<Double, Double>?>(null)
     private val hint = MutableStateFlow<ColorTempHint?>(null)
@@ -87,39 +87,26 @@ class ColorTempViewModel(sources: DataSources) : ViewModel() {
     @Volatile
     private var calibration: ColorCalibration? = null
 
-    @Volatile
-    private var daylightSupported = false
-
-    /** 换了办法（或重新打开相机）时加一，分析线程看到后清空累积的结果。 */
-    @Volatile
-    private var generation = 0
-
-    // ── 只在分析线程上用 ──
-    private var seenGeneration = -1
-    private val mireds = ArrayDeque<Double>()
-    private val duvs = ArrayDeque<Double>()
-    private var withoutNeutral = 0
-    private var lastPublish = Long.MIN_VALUE
-
-    /** 相机状态变了（页面调用）：打开后按这台相机的能力选办法。 */
+    /**
+     * 相机状态变了（页面调用，每次变化都要调，包括退后台时的 Idle）。离开 Open、重新进入 Open 时都清空读数：
+     * 回到前台、重新打开相机时不先显示旧场景的色温。打开后按这台相机的能力选办法。
+     */
     fun onCamera(status: CameraStatus) {
-        if (status !is CameraStatus.Open) return
+        if (status !is CameraStatus.Open) {
+            if (tracker.cameraLeft()) clearReadings()
+            return
+        }
         val info = status.info
         calibration = info.colorCalibration
-        daylightSupported = CameraMetadata.CONTROL_AWB_MODE_DAYLIGHT in info.awbModes
-        setMethod(
-            when {
-                calibration != null -> CctMethod.AWB_NEUTRAL
-                daylightSupported -> CctMethod.DAYLIGHT_PRESET
-                else -> CctMethod.UNSUPPORTED
-            },
+        tracker.cameraOpened(
+            cameraId = info.cameraId,
+            hasCalibration = info.colorCalibration != null,
+            daylightSupported = CameraMetadata.CONTROL_AWB_MODE_DAYLIGHT in info.awbModes,
         )
+        clearReadings()
     }
 
-    private fun setMethod(m: CctMethod) {
-        if (_method.value == m) return
-        _method.value = m
-        generation++
+    private fun clearReadings() {
         estimate.value = null
         hint.value = null
     }
@@ -127,44 +114,29 @@ class ColorTempViewModel(sources: DataSources) : ViewModel() {
     val analyzer = FrameAnalyzer { frame -> analyze(frame) }
 
     private fun analyze(frame: CameraFrame) {
-        if (seenGeneration != generation) {
-            seenGeneration = generation
-            mireds.clear()
-            duvs.clear()
-            withoutNeutral = 0
-        }
-        val xy = when (_method.value) {
-            CctMethod.AWB_NEUTRAL -> awbNeutral(frame)
+        val gen = tracker.beginFrame()
+        val xy = when (tracker.method.value) {
+            CctMethod.AWB_NEUTRAL -> awbNeutral(frame, gen)
             CctMethod.DAYLIGHT_PRESET -> daylightPreset(frame)
             CctMethod.UNSUPPORTED, null -> null
         } ?: return
         val cct = ColorTempMath.cct(xy[0], xy[1])
-        mireds.addLast(1e6 / cct.kelvin)
-        duvs.addLast(cct.duv)
-        while (mireds.size > WINDOW) {
-            mireds.removeFirst()
-            duvs.removeFirst()
-        }
-        val now = frame.timestampNanos
-        if (mireds.size >= MIN_FRAMES && (lastPublish == Long.MIN_VALUE || now - lastPublish >= PUBLISH_INTERVAL_NANOS)) {
-            lastPublish = now
-            estimate.value = 1e6 / median(mireds) to median(duvs)
-        }
+        val published = tracker.add(cct.kelvin, cct.duv, frame.timestampNanos) ?: return
+        // 算的时候相机关过（代数变了）：这一份是旧场景的，不发
+        if (tracker.generation == gen) estimate.value = published
     }
 
     /** 首选：白平衡估计的光源颜色（中性点，或增益的倒数）经标定矩阵换回 xy。 */
-    private fun awbNeutral(frame: CameraFrame): DoubleArray? {
+    private fun awbNeutral(frame: CameraFrame, gen: Int): DoubleArray? {
         val cal = calibration ?: return null
         val md = frame.metadata
         val neutral = md?.neutralColorPoint?.toDoubleArray() ?: md?.colorGains?.let(ColorTempMath::neutralFromGains)
         if (neutral == null) {
-            // 这台相机不报告白平衡结果：改用日光预设
-            if (++withoutNeutral >= NO_NEUTRAL_FRAMES) {
-                setMethod(if (daylightSupported) CctMethod.DAYLIGHT_PRESET else CctMethod.UNSUPPORTED)
-            }
+            // 这台相机不报告白平衡结果：改用日光预设，并记住这台相机，之后重新打开不再改回
+            if (tracker.neutralMissing(gen) != null) clearReadings()
             return null
         }
-        withoutNeutral = 0
+        tracker.neutralSeen()
         hint.value = exposureHint(frame)
         return ColorTempMath.neutralToXy(neutral, cal)
     }
@@ -204,7 +176,7 @@ class ColorTempViewModel(sources: DataSources) : ViewModel() {
         .flowOn(Dispatchers.Default)
         .onStart { emit(lastLux) }
 
-    val state: StateFlow<ColorTempUiState> = combine(estimate, lux, _method, hint, recordHint) { e, l, m, h, r ->
+    val state: StateFlow<ColorTempUiState> = combine(estimate, lux, method, hint, recordHint) { e, l, m, h, r ->
         ColorTempUiState(
             kelvin = e?.first,
             duv = e?.second,
@@ -229,20 +201,9 @@ class ColorTempViewModel(sources: DataSources) : ViewModel() {
     }
 
     private companion object {
-        /** 约 1 秒的帧。 */
-        const val WINDOW = 30
-        const val MIN_FRAMES = 5
-        const val PUBLISH_INTERVAL_NANOS = 250_000_000L
-        const val NO_NEUTRAL_FRAMES = 20
         const val CENTER_FRACTION = 0.6f
         const val DARK_Y = 20.0
         const val BRIGHT_Y = 240.0
         const val RECORD_HINT_MILLIS = 2_000L
-
-        fun median(values: Collection<Double>): Double {
-            val sorted = values.sorted()
-            val n = sorted.size
-            return if (n % 2 == 1) sorted[n / 2] else (sorted[n / 2 - 1] + sorted[n / 2]) / 2
-        }
     }
 }

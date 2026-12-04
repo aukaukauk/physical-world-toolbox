@@ -76,7 +76,8 @@ fun ColorTempRoute(nav: AppNavigator) {
         settings = CameraSettings(awb = if (method == CctMethod.DAYLIGHT_PRESET) AwbSetting.DAYLIGHT else AwbSetting.AUTO),
     )
     val camera by session.status.collectAsStateWithLifecycle()
-    LaunchedEffect(camera) { vm.onCamera(camera) }
+    // 不跟页面生命周期：退后台时相机释放（Idle）也要让 ViewModel 知道，回来时清空旧场景的读数
+    LaunchedEffect(session) { session.status.collect { vm.onCamera(it) } }
     ColorTempScreen(
         state = state,
         permission = gate.state,

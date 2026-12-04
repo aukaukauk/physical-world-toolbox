@@ -114,8 +114,13 @@ class StrobeViewModel(context: Context) : ViewModel() {
 
     fun askRpm(show: Boolean) = _state.update { it.copy(askingRpm = show) }
 
+    /** 换占空比：闪光灯的上限跟着占空比变（[StrobeMath.flashCap]），设定频率超过新上限时降下来。 */
     fun cycleDuty() {
-        _state.update { it.copy(dutyIndex = (it.dutyIndex + 1) % StrobeMath.DUTY_OPTIONS.size) }
+        _state.update {
+            val next = it.copy(dutyIndex = (it.dutyIndex + 1) % StrobeMath.DUTY_OPTIONS.size)
+            val cap = synchronized(latencies) { StrobeMath.flashCap(latencies.toList(), next.duty) }
+            next.copy(flashCapHz = cap ?: next.flashCapHz).withHz(next.hz)
+        }
         restartIfRunning()
     }
 
@@ -201,13 +206,14 @@ class StrobeViewModel(context: Context) : ViewModel() {
 
     /** 记下一次开关的耗时；样本够了以后更新上限，设定频率超过上限时自动降下来。 */
     private fun measured(nanos: Long) {
+        val s = _state.value
         val cap = synchronized(latencies) {
             latencies.addLast(nanos)
             if (latencies.size > LATENCY_WINDOW) latencies.removeFirst()
-            StrobeMath.flashCap(latencies.toList())
+            StrobeMath.flashCap(latencies.toList(), s.duty)
         } ?: return
-        val s = _state.value
-        if (s.flashCapHz != cap) _state.update { it.copy(flashCapHz = cap) }
+        // 这期间换了占空比时，上限已经由 cycleDuty 按新的占空比算过了
+        if (s.flashCapHz != cap) _state.update { if (it.dutyIndex == s.dutyIndex) it.copy(flashCapHz = cap) else it }
         if (s.source == StrobeSource.FLASH && s.hz > cap + 1e-9) {
             viewModelScope.launch {
                 // 回到主线程再判断一次：前面排队的那次可能已经降过了

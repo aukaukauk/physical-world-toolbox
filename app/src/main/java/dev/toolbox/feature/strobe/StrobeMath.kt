@@ -56,16 +56,20 @@ internal object StrobeMath {
 
     /**
      * 按实测的开关耗时估计闪光灯能跟上的最高频率：一个周期要开、关各一次，每次调用都要在
-     * 下一个边沿之前做完并留出余量，取「周期 ≥ 4 × 耗时」，即 f ≤ 1 / (4 × 耗时)；再夹到 1–15 Hz。
+     * 下一个边沿之前做完并留出余量。亮、灭两段里较短的那段至少是耗时的 2 倍：
+     * `min(占空比, 1 − 占空比) × 周期 ≥ 2 × 耗时`，即 f ≤ min(占空比, 1 − 占空比) / (2 × 耗时)；再夹到 1–15 Hz。
+     * 占空比 50% 时就是「周期 ≥ 4 × 耗时」；占空比小时亮灯时间短，上限跟着降，否则关灯的调用赶不上，
+     * 实际亮的时间会被开关灯的耗时撑长，和显示的占空比不符。
      * 耗时用最近若干次的第 90 百分位，偶尔一次慢的不影响，持续慢就会降。
      *
      * @return 样本不够（少于 [MIN_SAMPLES]）时为 null。
      */
-    fun flashCap(latenciesNanos: List<Long>): Double? {
+    fun flashCap(latenciesNanos: List<Long>, duty: Double = 0.5): Double? {
         if (latenciesNanos.size < MIN_SAMPLES) return null
         val sorted = latenciesNanos.sorted()
         val p90 = sorted[((sorted.size - 1) * 0.9).roundToInt()].coerceAtLeast(1L)
-        val cap = 1e9 / (4.0 * p90)
+        val shorter = min(duty, 1 - duty).coerceIn(0.01, 0.5)
+        val cap = shorter * 1e9 / (2.0 * p90)
         return floor(cap.coerceIn(1.0, FLASH_HARD_CAP_HZ) * GRID) / GRID
     }
 

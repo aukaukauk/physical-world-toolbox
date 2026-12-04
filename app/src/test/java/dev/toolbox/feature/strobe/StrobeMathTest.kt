@@ -64,6 +64,20 @@ class StrobeMathTest {
     }
 
     @Test
+    fun flashCapFollowsTheDutyCycle() {
+        val sevenMs = List(16) { 7_000_000L }
+        // 50%：周期 ≥ 4 × 耗时，35.7 Hz 夹到 15
+        assertEquals(15.0, StrobeMath.flashCap(sevenMs, duty = 0.5)!!, 1e-9)
+        // 25%：亮 0.25 × 周期 ≥ 14 ms → 17.9 Hz，夹到 15
+        assertEquals(15.0, StrobeMath.flashCap(sevenMs, duty = 0.25)!!, 1e-9)
+        // 10%：亮 0.1 × 周期 ≥ 14 ms → 7.1 Hz。12 Hz 时亮灯只有 8.3 ms，比两次开关的耗时还短
+        assertEquals(7.1, StrobeMath.flashCap(sevenMs, duty = 0.1)!!, 1e-9)
+        // 亮灯时间在上限处至少是耗时的 2 倍
+        val cap = StrobeMath.flashCap(sevenMs, duty = 0.1)!!
+        assertTrue(0.1 / cap * 1e9 >= 2 * 7_000_000L)
+    }
+
+    @Test
     fun screenFramesAndDuty() {
         assertEquals(30.0, StrobeMath.screenCap(60.0), 1e-9)
         assertEquals(60.0, StrobeMath.screenCap(120.0), 1e-9)

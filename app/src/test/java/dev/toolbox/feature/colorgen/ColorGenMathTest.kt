@@ -55,16 +55,13 @@ class ColorGenMathTest {
 
     @Test
     fun brightnessSteps() {
-        assertEquals(50, ColorGenMath.seedBrightness(null))
-        assertEquals(70, ColorGenMath.seedBrightness(0.68f))
-        assertEquals(10, ColorGenMath.seedBrightness(0.01f))
-        assertEquals(100, ColorGenMath.seedBrightness(1f))
-        // 第一次调整：从系统亮度接管，画面不跳
-        assertEquals(60, ColorGenMath.stepBrightness(null, 60, up = true))
-        assertEquals(60, ColorGenMath.stepBrightness(null, 60, up = false))
-        assertEquals(70, ColorGenMath.stepBrightness(60, 60, up = true))
-        assertEquals(100, ColorGenMath.stepBrightness(100, 60, up = true))
-        assertEquals(10, ColorGenMath.stepBrightness(10, 60, up = false))
+        // 第一次调整：不论加减都先到固定的起点档，不从系统亮度设置推
+        assertEquals(ColorGenMath.BRIGHTNESS_START, ColorGenMath.stepBrightness(null, up = true))
+        assertEquals(ColorGenMath.BRIGHTNESS_START, ColorGenMath.stepBrightness(null, up = false))
+        assertEquals(70, ColorGenMath.stepBrightness(60, up = true))
+        assertEquals(50, ColorGenMath.stepBrightness(60, up = false))
+        assertEquals(100, ColorGenMath.stepBrightness(100, up = true))
+        assertEquals(10, ColorGenMath.stepBrightness(10, up = false))
     }
 
     @Test

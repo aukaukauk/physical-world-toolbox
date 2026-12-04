@@ -166,8 +166,13 @@ class ScopeMathTest {
         // 0.1 FS / 格放得下 ±0.18（两格的 90%）
         assertEquals(0.1f, ScopeMath.fitScale(0.17f), 0f)
         assertEquals(0.2f, ScopeMath.fitScale(0.19f), 0f)
-        assertEquals(0.5f, ScopeMath.fitScale(1.0f), 0f)
+        // 满幅正弦（峰 1 FS）放不进 0.5 FS / 格（±0.9），用 1 FS / 格
+        assertEquals(1f, ScopeMath.fitScale(0.91f), 0f)
+        assertEquals(1f, ScopeMath.fitScale(1.0f), 0f)
+        // 满幅又带直流偏置，去掉直流后峰值 1.6 FS 也放得下（±1.8）
+        assertEquals(1f, ScopeMath.fitScale(1.6f), 0f)
         assertEquals(0.0001f, ScopeMath.fitScale(0f), 0f)
+        assertEquals("1", ScopeMath.formatScale(1f))
     }
 
     @Test

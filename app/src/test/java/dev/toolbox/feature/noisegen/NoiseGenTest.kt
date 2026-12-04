@@ -198,6 +198,21 @@ class NoiseGenTest {
         }
     }
 
+    @Test
+    fun `a new playback restarts the sweep from frame 0`() {
+        val gen = NoiseGenerator(rate).apply { sweep = SweepSettings(SweepMode.LOG, seconds = 10) }
+        // 先放白噪，10 s 时切到扫频，再放 1 s 后停止
+        render(gen, 10 * rate)
+        gen.kind = NoiseKind.SWEEP
+        render(gen, rate, startFrame = 10L * rate)
+        assertEquals(10L * rate, gen.plan!!.startFrame)
+        // 再放一次：帧号从 0 重新数，这一轮扫频也从第 0 帧起
+        render(gen, 2 * rate)
+        assertEquals(0L, gen.plan!!.startFrame)
+        // 2 s 时对数扫频（10 s 一轮）在 20 Hz × 1000^0.2 ≈ 80 Hz，不是卡在 20 Hz
+        assertEquals(20.0 * Math.pow(1000.0, 0.2), gen.plan!!.frequencyAt(2L * rate), 1e-6)
+    }
+
     // ── 理论谱形和格式 ──
 
     @Test

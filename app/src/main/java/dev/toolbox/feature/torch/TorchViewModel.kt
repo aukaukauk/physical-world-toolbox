@@ -105,6 +105,9 @@ class TorchViewModel(context: Context) : ViewModel() {
 
     private var job: Job? = null
 
+    /** 常亮模式的点灯请求排在同一个后台单线程上，按点击的先后执行。 */
+    private val steadyDispatcher = Dispatchers.IO.limitedParallelism(1, "torch-steady")
+
     init {
         // 别的应用开了相机（或本 app 的相机工具抢走了闪光灯）：系统已经把灯关了，这边跟着停
         viewModelScope.launch {
@@ -154,7 +157,8 @@ class TorchViewModel(context: Context) : ViewModel() {
         val c = controls.value
         if (c.active && c.mode == TorchMode.STEADY) {
             val claim = torch.claim()
-            viewModelScope.launch(Dispatchers.IO) { report(torch.setOn(true, next, claim)) }
+            // 串行执行、执行时读最新的档位：快速连点时不会让较早的一档最后生效
+            viewModelScope.launch(steadyDispatcher) { report(torch.setOn(true, controls.value.level, claim)) }
         }
     }
 
@@ -166,7 +170,7 @@ class TorchViewModel(context: Context) : ViewModel() {
         // 凭证在主线程拿：之后页面一关灯（stopAll），后台线程里晚到的开灯请求全部作废
         val claim = torch.claim()
         job = when (c.mode) {
-            TorchMode.STEADY -> viewModelScope.launch(Dispatchers.IO) {
+            TorchMode.STEADY -> viewModelScope.launch(steadyDispatcher) {
                 val r = torch.setOn(true, c.level, claim)
                 report(r)
                 if (r is TorchResult.Failed) controls.update { it.copy(active = false) }

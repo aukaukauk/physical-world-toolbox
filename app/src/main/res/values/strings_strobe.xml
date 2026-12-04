@@ -58,6 +58,6 @@
 
     <string name="strobe_info_does">让闪光灯或屏幕按设定频率闪烁，配合观察转动的物体。</string>
     <string name="strobe_info_range">0.5–60 Hz，闪光灯一般只能到 15 Hz 左右。</string>
-    <string name="strobe_info_caution">上限受闪光灯响应速度和屏幕刷新率限制。</string>
+    <string name="strobe_info_caution">上限受闪光灯响应速度和屏幕刷新率限制。闪光灯模式下占空比越小，亮灯时间越短，能跟上的频率越低。</string>
     <string name="strobe_info_failure">闪光灯过热时系统会自动降亮度或关闭。</string>
 </resources>

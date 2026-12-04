@@ -2,6 +2,7 @@ package dev.toolbox.feature.colorpick
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import dev.toolbox.core.camera.CameraStatus
 import dev.toolbox.core.camera.ColorMath
 import dev.toolbox.core.camera.FrameAnalyzer
 import dev.toolbox.core.camera.Hsl
@@ -59,22 +60,32 @@ class ColorPickViewModel : ViewModel() {
     private val controls = MutableStateFlow(Controls())
     private val live = MutableStateFlow<YuvMean?>(null)
 
-    // 只在分析线程上读写
-    private var smoothed: YuvMean? = null
-    private var lastPublish = Long.MIN_VALUE
+    private val sampler = LiveColorSampler()
 
     /** 交给相机会话的分析器（分析线程上调用）。冻结时不更新。 */
     val analyzer = FrameAnalyzer { frame ->
         if (controls.value.frozen) return@FrameAnalyzer
+        val gen = sampler.beginFrame()
         val rect = YuvSampling.centerSquare(frame.width, frame.height, ColorPickMath.SAMPLE_FRACTION)
         val mean = YuvSampling.mean(frame, rect, step = 2)
         if (mean.count == 0) return@FrameAnalyzer
-        val s = ColorPickMath.smooth(smoothed, mean)
-        smoothed = s
-        if (lastPublish == Long.MIN_VALUE || frame.timestampNanos - lastPublish >= ColorPickMath.PUBLISH_INTERVAL_NANOS) {
-            lastPublish = frame.timestampNanos
-            live.value = s
-        }
+        val s = sampler.add(mean, frame.timestampNanos) ?: return@FrameAnalyzer
+        // 算的时候取消过冻结或相机关过：这一份是旧的，不发
+        if (sampler.generation == gen) live.value = s
+    }
+
+    /**
+     * 相机状态变了（页面调用，每次变化都要调，包括退后台时的 Idle）。离开 Open 时清掉当前颜色，
+     * 回到前台、重新打开相机时不先显示旧场景的颜色。冻结的颜色不受影响。
+     */
+    fun onCamera(status: CameraStatus) {
+        if (status is CameraStatus.Open) return
+        clearLive()
+    }
+
+    private fun clearLive() {
+        sampler.reset()
+        live.value = null
     }
 
     val state: StateFlow<ColorPickUiState> = combine(live, controls) { m, c ->
@@ -87,8 +98,12 @@ class ColorPickViewModel : ViewModel() {
         )
     }.stateInScreen(viewModelScope, ColorPickUiState())
 
-    /** 冻结（记进历史）/ 继续。还没取到颜色时不冻结。 */
+    /**
+     * 冻结（记进历史）/ 继续。还没取到颜色时不冻结。继续时清掉冻结以前的颜色，
+     * 等新的一帧（约 0.1 秒）再显示，免得马上再冻结时记进历史的是旧颜色。
+     */
     fun toggleFreeze() {
+        if (controls.value.frozen) clearLive()
         val m = live.value
         controls.update {
             when {

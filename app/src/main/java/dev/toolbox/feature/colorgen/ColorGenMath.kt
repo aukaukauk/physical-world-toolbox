@@ -69,15 +69,15 @@ internal object ColorGenMath {
         }
     }
 
-    /** 亮度从「跟随系统」第一次调整时的起点：系统亮度（0..1，读不到为 null）四舍五入到整 10%。 */
-    fun seedBrightness(system: Float?): Int {
-        val p = ((system ?: 0.5f) * 100 / BRIGHTNESS_STEP).let { Math.round(it) } * BRIGHTNESS_STEP
-        return p.coerceIn(BRIGHTNESS_MIN, BRIGHTNESS_MAX)
-    }
+    /**
+     * 从「跟随系统」第一次按加 / 减时用的固定档位。不从系统亮度设置推：Android 9 起设置值和亮度滑条不是线性关系，
+     * 有的厂商范围大于 255，自动亮度开着时也对不上，推出来的起点可能突然很亮或很暗。
+     */
+    const val BRIGHTNESS_START = 50
 
-    /** 亮度加减一档。[current] 为 null 表示还在跟随系统，从 [seed] 起算。 */
-    fun stepBrightness(current: Int?, seed: Int, up: Boolean): Int {
-        if (current == null) return seed
+    /** 亮度加减一档。[current] 为 null 表示还在跟随系统，这时不论加减都先到 [BRIGHTNESS_START]。 */
+    fun stepBrightness(current: Int?, up: Boolean): Int {
+        if (current == null) return BRIGHTNESS_START
         val next = current + if (up) BRIGHTNESS_STEP else -BRIGHTNESS_STEP
         return next.coerceIn(BRIGHTNESS_MIN, BRIGHTNESS_MAX)
     }

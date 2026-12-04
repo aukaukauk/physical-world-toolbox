@@ -3,7 +3,9 @@ package dev.toolbox.feature.strobe
 import android.app.Activity
 import android.content.Context
 import android.content.ContextWrapper
+import android.view.WindowManager
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.LocalActivity
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -143,14 +145,17 @@ fun StrobeRoute(nav: AppNavigator) {
     )
 }
 
-/** 运行中保持亮屏，免得闪着闪着熄屏（熄屏就会退到后台、停止）。 */
+/**
+ * 运行中保持亮屏，免得闪着闪着熄屏（熄屏就会退到后台、停止）。
+ * 直接改窗口的标志，不用 View.keepScreenOn：后者在退到后台（窗口已停）时清掉，系统那边收不到更新，回到前台后一直亮屏。
+ */
 @Composable
 private fun KeepScreenOn(enabled: Boolean) {
-    val view = LocalView.current
-    DisposableEffect(view, enabled) {
-        if (!enabled) return@DisposableEffect onDispose { }
-        view.keepScreenOn = true
-        onDispose { view.keepScreenOn = false }
+    val window = LocalActivity.current?.window
+    DisposableEffect(window, enabled) {
+        if (!enabled || window == null) return@DisposableEffect onDispose { }
+        window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        onDispose { window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON) }
     }
 }
 
