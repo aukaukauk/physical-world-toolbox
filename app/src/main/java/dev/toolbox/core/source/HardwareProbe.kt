@@ -81,7 +81,7 @@ internal val SENSOR_HARDWARE: Map<Hardware, Int> = mapOf(
  * 工具页、数据源详情页的传感器采样间隔：[MAX_REFRESH_HZ]（60 Hz）一条，16667 µs，界面每次刷新都有新读数。
  * 最快间隔比这慢的传感器（气压计常见 25 Hz）按自己的最快间隔跑；「变了才报」的传感器照旧变了才报，这个间隔只是上限。
  * 硬件可能按自己支持的档位取整、给得比请求的快一些，界面每帧只取最新一条（见 [perFrame]），不会多画。
- * 不到 200 Hz，用不着 `HIGH_SAMPLING_RATE_SENSORS`。
+ * 这个间隔不到 200 Hz，用不着 `HIGH_SAMPLING_RATE_SENSORS`（清单里声明它，是给振动频谱的「高采样」档用的）。
  * 硬件信息里的「请求的间隔」按它换算（[effectivePeriodMicros]）：数据源详情页打开时一定按这个间隔注册（见 [SensorSource]）。
  */
 internal const val SENSOR_PERIOD_MICROS = 16_667

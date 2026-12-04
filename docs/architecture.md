@@ -1,6 +1,6 @@
 # 框架说明（给写页面的人）
 
-v0.0.1 第 2 步搭好的非界面框架，v0.0.2 补上全部传感器、滚动历史、相机权限和光与色七个入口（原来的八个里砍掉了放大镜）。写页面之前读这一篇。
+非界面框架和各页面共用的约定。目录里的 46 个工具都已经做成页面，录制、「记录」页签和搜索也接上了。写页面、改页面之前读这一篇。
 
 ## 包结构
 
@@ -9,7 +9,7 @@ dev.toolbox
 ├── ToolboxApp.kt            Application，建 AppContainer
 ├── MainActivity.kt          唯一的 Activity，竖屏；套主题、放导航图
 ├── core/
-│   ├── AppContainer.kt      手写依赖容器：hardware、sources、catalog、foreground
+│   ├── AppContainer.kt      手写依赖容器：hardware、sources、catalog、foreground、appScope、records（记录存储，用到才建）
 │   ├── ViewModelSupport.kt  appViewModel { … }、appViewModelWithSavedState { … }、stateInScreen(…)
 │   ├── measure/             共用的姿态 / 角度计算（纯函数，有单元测试）
 │   │   ├── TiltMath.kt        重力 → 倾角（左右、前后、总倾角），首页和水平仪共用
@@ -39,19 +39,35 @@ dev.toolbox
 │   │   ├── HardwareProbe.kt   启动时检测硬件 → HardwareInventory（含全部传感器清单）
 │   │   ├── ForegroundTracker.kt
 │   │   ├── SampleRateMeter.kt / SensorMath.kt
-│   │   ├── location/LocationSource.kt   一次性大致位置 + 持续卫星定位
+│   │   ├── location/LocationSource.kt   一次性大致位置 + 持续卫星定位（gnssFixes；gnssLocations 多带速度、航向、海拔和各自的精度）
 │   │   ├── audio/MicrophoneSource.kt    48 kHz 单声道 AudioRecord，优先「未处理」音源，退回「语音识别」
 │   │   ├── battery/                     电池：BatterySource（广播 + 电流轮询）、BatteryMath（换算，纯函数）
 │   │   ├── gnss/GnssStatusSource.kt     GnssStatus 回调 → 卫星列表
 │   │   ├── gnss/GnssMeasurementSource.kt 原始观测量（每历元一份）；GnssMeasurementMath.kt 是纯计算
-│   │   ├── bluetooth/BluetoothScanSource.kt BLE 扫描，每秒一份设备表；BleDevices.kt 是纯计算
-│   │   ├── wifi/WifiSource.kt           当前 Wi-Fi 连接的 RSSI、频率、速率、代际、加密方式（WifiMath 是纯函数）
+│   │   ├── bluetooth/BluetoothScanSource.kt BLE 扫描，每秒一份设备表；BleDevices.kt、BleAdvertising.kt 是纯计算
+│   │   ├── wifi/                        WifiSource：当前连接的 RSSI、频率、速率、代际、加密方式，以及周围热点的扫描结果（WifiScan）；
+│   │   │                                WifiRtt、WifiRttRanger：802.11mc / az 往返时间测距；WifiMath 是纯函数
 │   │   └── cellular/CellularSource.kt   服务小区的信号强度、制式；小区身份（CellularMath 是纯函数）
+│   ├── audio/               发声：AudioOutput（AudioTrack 播放线程、音频焦点、输出路由）、AudioGenerator、AudioLevel、AudioPageEffects
+│   ├── camera/              相机：CameraSession（CameraX 预览 + 逐帧分析 + Camera2 互操作）、rememberCameraSession / CameraPreview、
+│   │                        TorchController（闪光灯）、CameraArbiter（相机和闪光灯同一时刻只给一方）、CameraWarmup、取样和颜色计算
+│   ├── nfc/                 NFC 读卡：NfcReader（前台读卡模式）、标签摘要、NDEF 解析；transit/ 是交通卡的只读查询
+│   ├── ir/                  红外：IrTransmitter（ConsumerIrManager）、IrEncoder（NEC、Samsung32、Sony、RC5、RC6 编码）、Pronto 学习码
+│   ├── gatt/                BLE GATT：GattClient（连接、发现服务、读写、订阅，一次一个操作排队）、名称表、数值解析
+│   ├── record/              录制：Recorder、RecordStore（CSV + 元数据）、导出；见 docs/recording.md
+│   ├── export/              Exports：工具导出的一次性文件（GPX、WAV、清单）写进缓存目录再交给系统分享面板
+│   ├── search/              搜索：SearchIndex、CatalogSearch（工具和数据源的条目）、Pinyin（拼音和首字母匹配）
 │   ├── permission/          权限：AppPermission、PermissionGate、PermissionPrompt
-│   └── nav/                 Routes、AppNavigator、ToolboxNavHost
-├── feature/
-│   ├── home/ category/ datasource/ light/ level/ compass/ sound/ sky/   每屏一个包
-│   └── colorpick/ colortemp/ exposure/ flicker/ torch/ colorgen/ strobe/   光与色（v0.0.2）
+│   └── nav/                 Routes、AppNavigator、ToolboxNavHost、PageTransitionSpec
+├── feature/                 每屏一个包
+│   ├── home/ category/ datasource/ search/ records/                      首页、分类页、数据源详情页、搜索、记录（列表和详情）
+│   ├── light/ colorpick/ colortemp/ exposure/ flicker/ torch/ colorgen/ strobe/            光与色
+│   ├── sound/ pitch/ scope/ spectrum/ actimer/ reverb/ timegrapher/ tonegen/ noisegen/ metronome/   声音
+│   ├── gmeter/ attitude/ vibration/ steps/                               运动与振动
+│   ├── level/ ruler/ protractor/ height/ armeasure/ sonar/ rtt/ uwb/     尺寸与角度
+│   ├── compass/ sky/ altitude/ gps/ speed/ track/ sunmoon/               位置与导航
+│   ├── cellsignal/ wifisignal/ blescan/ gatt/ nfc/ irremote/             无线信号
+│   └── battery/ usb/ sensorlist/                                         设备本体
 └── ui/                      设计系统（主题、组件、CategoryStyle），由设计那边维护
 ```
 
@@ -62,18 +78,13 @@ dev.toolbox
 | 首页 | `feature/home/**`、`res/values/strings_home.xml` |
 | 分类页 | `feature/category/**`、`strings_category.xml` |
 | 数据源详情页 | `feature/datasource/**`、`strings_datasource.xml` |
-| 测光表 / 水平仪 / 指南针 | `feature/light|level|compass/**`、对应的 `strings_light|level|compass.xml` |
-| 声级计 | `feature/sound/**`、`strings_sound.xml`、`core/source/audio/MicrophoneSource.kt` |
-| 卫星天空图 | `feature/sky/**`、`strings_sky.xml`、`core/source/gnss/GnssStatusSource.kt` |
-| 色彩侦测 | `feature/colorpick/**`、`strings_colorpick.xml` |
-| 色温估算 | `feature/colortemp/**`、`strings_colortemp.xml` |
-| 曝光计算 | `feature/exposure/**`、`strings_exposure.xml` |
-| 频闪检测 | `feature/flicker/**`、`strings_flicker.xml` |
-| 手电 | `feature/torch/**`、`strings_torch.xml` |
-| 颜色发生器 | `feature/colorgen/**`、`strings_colorgen.xml` |
-| 频闪仪 | `feature/strobe/**`、`strings_strobe.xml` |
+| 搜索 | `feature/search/**`、`strings_search.xml` |
+| 记录（列表和详情） | `feature/records/**`、`strings_records.xml` |
+| 某个工具页 | `feature/<工具的包>/**`、对应的 `strings_<包>.xml`（包名见上面的包结构和下面的入口表） |
 
-四个相机工具（色彩侦测、色温估算、频闪检测、用相机测光时的曝光计算）共用一份 CameraX 封装。它放在 `core/` 里，由负责人统一加；在那之前先写在自己的包里，不要各自往 core 里加。
+用相机的工具（色彩侦测、色温估算、频闪检测、量角器的相机量角、测高仪）共用 `core/camera` 的会话封装，手电和频闪仪用其中的
+`TorchController`；发声的工具（音调发生器、噪声 / 扫频、节拍器、声呐）共用 `core/audio`。不要在自己的包里另写一份。
+AR 测量自己管 ARCore 会话，但也要向 `CameraArbiter` 登记，和别的相机会话、闪光灯互斥。
 
 不要改：`core/nav/ToolboxNavHost.kt`、`core/catalog/**`、`strings_catalog.xml`、`strings_permission.xml`、
 `AppContainer`、`DataSources`、清单和构建文件、别人的 `feature/` 包。确实需要改 core，先和负责人说，
@@ -105,9 +116,12 @@ dev.toolbox
 @Composable fun TorchRoute(nav: AppNavigator)        // feature/torch
 @Composable fun ColorGenRoute(nav: AppNavigator)     // feature/colorgen
 @Composable fun StrobeRoute(nav: AppNavigator)       // feature/strobe
+@Composable fun SearchRoute(nav: AppNavigator)       // feature/search
+@Composable fun RecordDetailRoute(recordId: String, nav: AppNavigator)   // feature/records
+@Composable fun GattRoute(nav: AppNavigator, address: String?)   // feature/gatt；address 不为 null 时直接连这台设备
 ```
 
-其余 34 个工具的入口也已经接进导航图，每个工具一个包，包里先放了一个空的入口函数（`feature/<包>/<入口>.kt`）：
+其余工具的入口，每个工具一个包（`feature/<包>/<入口>.kt`）：
 
 | 分类 | 工具 → 包 / 入口 |
 | --- | --- |
@@ -119,14 +133,15 @@ dev.toolbox
 | 设备本体 | 充电与电池 `battery/BatteryRoute`、USB `usb/UsbRoute`、全传感器列表 `sensorlist/SensorListRoute` |
 
 `Routes.toolRoute(id)` 是每个工具的路由（导航图用它注册），`Routes.tool(id)` 只对目录里 `implemented = true` 的工具返回路由，
-所以没做完的工具点不开。做完一个工具：换掉自己包里的入口函数（签名不变，可以挪到包里任意文件），再把目录里的 `implemented` 改成 true。
+所以没做完的工具点不开。现在 46 个工具都是 `implemented = true`；以后新加的工具做完之前先标 false，分类页会显示「待做」。
 
-导航图调的是 `DataSourceRoute(key, nav)`：Builtin 键转给原来的 `DataSourceRoute(source, nav)`，
-其余传感器先用一个原始读数页（名称、不可读的原因、`values[i]` 列表）。做数据源页的人可以把它换成正式版式，签名不变。
+导航图调的是 `DataSourceRoute(key, nav)`：Builtin 键转给 `DataSourceRoute(source, nav)`，
+其余传感器用通用的传感器数据源页（名称、不可读的原因、`values[i]` 列表）。
 
 `AppNavigator` 提供 `back()`、`openCategory(Category)`、`openTool(ToolId)`、`openDataSource(SourceKey)`
-（`openDataSource(DataSourceId)` 仍可用，等于 `openDataSource(SourceKey.Builtin(id))`）。
-没实现的工具 `openTool` 什么也不做。预览里用 `AppNavigator.Noop`。转场期间的重复点击已经被挡掉。
+（`openDataSource(DataSourceId)` 等于 `openDataSource(SourceKey.Builtin(id))`）、`openSearch()`、
+`openRecord(id)`（记录详情页；id 不合法时什么也不做）、`openGattDevice(address)`（蓝牙扫描页点「连接并查看服务」时用，
+地址不合法时什么也不做）。没实现的工具 `openTool` 什么也不做。预览里用 `AppNavigator.Noop`。转场期间的重复点击已经被挡掉。
 
 ### 页面转场：返回和「展开完了没有」
 
@@ -234,7 +249,9 @@ interface DataSource<out R : Reading> {
   （66667 µs，约 15 Hz）给列表页。只有列表页在看时按 15 Hz 注册；工具页或详情页一打开，先注销再按 60 Hz 注册，
   共享流不断、列表页照常收（收到的是快的读数）；详情页关了再换回 15 Hz。最快间隔比请求的慢的传感器按自己的最快间隔跑；
   「变了才报」的传感器照旧变了才报，这个间隔只是上限。硬件常按自己支持的档位取整，实际可能比请求的快一些，
-  界面每帧只取最新一条，不影响。请求的间隔不短于 5 ms（200 Hz），所以不需要 `HIGH_SAMPLING_RATE_SENSORS` 权限。
+  界面每帧只取最新一条，不影响。这两档都远不到 200 Hz，用不着 `HIGH_SAMPLING_RATE_SENSORS`。
+  只有振动频谱按更快的间隔订阅：默认档 200 Hz（5 ms），「高采样」档请求传感器的最快速率，Android 12 起超过 200 Hz 要
+  `HIGH_SAMPLING_RATE_SENSORS`（普通权限，清单里声明了，安装时就给）。
   硬件信息里的 `requestedPeriodMicros` 是 60 Hz 和最快间隔里较慢的那个（详情页打开时一定按它注册），
   注册时日志标签 `SensorSource` 打印 `periodUs=…`（换间隔时也打一次）；数据源页显示的「实际采样率」是 `sampleRateHz` 的实测值
   （每次注册重新计）。
@@ -243,8 +260,10 @@ interface DataSource<out R : Reading> {
   首页一次订阅七八个传感器时，在主线程上并发注册会互相等锁（日志里的 `Long monitor contention`）。
   读数回调和共享规则不变：仍然只注册一次、没人订阅立即注销、退后台注销。
 - 数据源的单位、轴数、物理参照、所属分类在 `DataSourceId` 上；主读数用 `SensorMath.primaryValue`。
-- 位置：`location.currentApproximate()` 一次性拿大致位置（磁偏角用），`location.gnssFixes` 是持续卫星定位。
-  `currentApproximate()` 也跟随前后台：等待中退到后台会立即取消并注销监听，回到前台重新请求。
+- 位置：`location.currentApproximate()` 一次性拿大致位置（磁偏角、日出日落用），`location.gnssFixes` 是持续卫星定位
+  （`LocationFix`：经纬度、海拔、水平精度；卫星天空图、轨迹测量用）。要速度、航向、平均海平面高和各自精度的页面
+  （GPS、速度表、海拔的卫星校准）用 `location.gnssLocations`（`GnssLocation`，系统没给的项为 null）。两条流都是每秒一次、共享注册、退后台注销；
+  没有权限时流直接结束，不抛异常。`currentApproximate()` 也跟随前后台：等待中退到后台会立即取消并注销监听，回到前台重新请求。
 - 麦克风：`AudioFrame`（归一化到 −1..1 的 PCM，20 ms 一帧，目标 48 kHz，实际值在 `sampleRateHz`）。
   系统声明支持 `UNPROCESSED` 时用它，否则或打开失败时用 `VOICE_RECOGNITION`，实际用的音源见 `info`。
   每帧带着实际打开的音源 `audioSource`，换算分贝按它来。
@@ -299,6 +318,11 @@ interface DataSource<out R : Reading> {
   `WifiManager.getConnectionInfo()`：系统只在信号格数变化时才发广播、才更新回调里的 `WifiInfo`，逐次的 RSSI 只能这样拿。
   只用清单里的普通权限 `ACCESS_WIFI_STATE`、`ACCESS_NETWORK_STATE`。带宽只在扫描结果里有：**已经**有精确位置权限时按 BSSID
   去系统缓存的扫描结果里找（不触发扫描），没有就是 null；这个数据源从不申请位置。
+- **周围热点**：`wifi.scans(continuous, rescans)`（`WifiScanSnapshot`，每秒一份，Wi-Fi 信号工具和 Wi-Fi RTT 用）要精确位置权限和
+  系统定位开关，页面用权限闸门拿到后再订阅；缺哪样在快照的状态里写明（`WIFI_OFF / LOCATION_OFF / NO_PERMISSION`）。
+  结果读系统缓存；主动扫描（`startScan`，`CHANGE_WIFI_STATE`）由 `WifiScanPlanner` 按系统的次数限制安排，不去撞限制：
+  `continuous` 为 true 时在限额内一直扫，`rescans` 每发一次就在允许的最早时刻扫一次。冷流，退后台即停。
+  测距在 `WifiRttRanger`，权限见下面「权限」里的 `WIFI_RANGING`。
 - **蜂窝**（`CellularReading`）：大状态（飞行模式 / 没有 SIM / 无服务 / 在服务中）、制式、主读数那一路 `CellSignal`
   （LTE 的 RSRP、RSRQ、RSSNR；NR 的 SS-RSRP 等；WCDMA、TD-SCDMA、GSM、CDMA 只有它们有的）、卡槽。跟着移动数据用的那张卡。
   信号和服务状态来自 `TelephonyCallback`（Android 10、11 用 `PhoneStateListener`），调制解调器几秒报一次，不轮询；
@@ -386,6 +410,34 @@ class SensorChartViewModel(source: SensorSource) : ViewModel() {
 新建 `core/source/<名字>/XxxSource.kt`，实现 `DataSource<你的读数>`，在 `DataSources` 里加一个属性
 （这一步要动 core，先说一声）。需要权限的数据源，没有权限时 `close()` 而不是抛异常。
 
+## 不走数据源的硬件
+
+下面几样不是「订阅一条读数流」的形状，各有自己的封装，都在 `core/` 里。规矩和数据源一样：页面开着才用，离开页面、退到后台就放开。
+
+- **相机**（`core/camera`）：页面里用 `rememberCameraSession` + `CameraPreview`，生命周期和转场的处理见上面「页面转场」。
+  手电、频闪仪用 `TorchController`（不要相机权限）。相机会话、闪光灯、AR 会话同一时刻只有一方能用，由 `CameraArbiter` 协调。
+- **发声**（`core/audio`）：`AudioOutput` 开一条播放线程，反复向 `AudioGenerator.render` 要下一段 PCM，起停带淡入淡出。
+  停下的原因在 `StopReason`（用户自己停、失去音频焦点、耳机拔出、打不开、中途出错），页面按 `StopReason.message` 说明。
+  发声页面在 `XxxRoute` 里放一行 `AudioPageEffects(playing, onStop = vm::stop)`：退到后台、页面开始离开时立即停，发声时保持亮屏。
+- **NFC**（`core/nfc`）：`NfcReader` 用前台读卡模式，页面进入时 `start`、离开时 `stop`；标签摘要、NDEF 解析是纯函数。
+  `transit/` 只读交通卡的余额和交易记录，不写卡。
+- **红外**（`core/ir`）：`IrTransmitter` 包着系统的 `ConsumerIrManager`；`IrEncoder` 把协议、地址、命令编成亮灭时长，
+  `Pronto` 解析学习码。
+- **GATT**（`core/gatt`）：`GattClient` 一个实例管一次连接，断开后换新实例；读、写、订阅排队逐个执行、各有超时；
+  几个收集者订阅同一个特征时共用一个 CCCD。只在 GATT 浏览器页开着时连接，离开即断开。
+
+## 录制、导出、搜索
+
+- **录制**：工具页用 `core/record/Recorder` 把读数写成一条记录（CSV + 元数据，存在应用私有目录），按钮和状态条是
+  `ui/components/RecordingControls.kt`。没有前台服务，只在工具页开着时录，离开页面、退到后台时停止并保存。
+  接法、列的约定、时间戳用哪个时钟都在 [`docs/recording.md`](recording.md)，样板是 `feature/sound`。
+  记录列表在首页「记录」页签，详情页（曲线、改名、分享、保存、删除）在 `feature/records`，接上的工具不用管。
+- **导出一次性文件**（GPX、WAV、传感器清单这类不进「记录」的文件）：`core/export/Exports.kt`。`exportFileName(标题, 扩展名, 时间)` 起名，
+  `Exports.newFile` 给出缓存目录 `exports/` 里的位置（顺便清掉 24 小时以前的），写完后 `Exports.shareIntent` 交给系统分享面板，
+  或者让用户选位置再 `Exports.copyTo`。文件经 `FileProvider`（`${applicationId}.records`）给出去，不需要存储权限。
+- **搜索**（`core/search`、`feature/search`）：首页的搜索按钮打开搜索页，按名称、说明、拼音和拼音首字母找工具和数据源。
+  条目由 `CatalogSearch` 从工具目录生成，新加的工具不用另外登记。
+
 ## 权限
 
 工具在目录里声明权限（`Tool.permissions`，可选的放 `optionalPermissions`）。页面里：
@@ -398,16 +450,25 @@ if (!gate.state.isReady) PermissionPrompt(gate, rationale = stringResource(R.str
 
 - `gate.state: PermissionUiState`，纯数据，可以传给无状态的 Screen 做预览：
   `status` 是 `NotRequested / Denied / PermanentlyDenied / ApproximateOnly(canUpgrade) / Granted`，
-  `locationEnabled` 是系统定位开关（只对 `requiresLocationOn` 的权限有意义：定位权限，以及 Android 11 及以下的附近设备），
+  `locationEnabled` 是系统定位开关（只对 `requiresLocationOn` 的权限有意义：定位权限、Wi-Fi 测距，以及 Android 11 及以下的蓝牙扫描），
   `isReady` = 已授权且定位开关开着，
   `nextAction` 告诉界面该显示哪个按钮（允许 / 去设置 / 打开定位）。
 - 动作：`gate.performNextAction()`，或分别 `request()`、`openAppSettings()`、`openLocationSettings()`。
 - 状态在进入页面、申请返回、回到前台、定位开关变化时自动重查。
 - ViewModel 要等 `isReady` 才订阅需要权限的数据源（见上面的 `setActive`）。权限闸门在页面里，不在 ViewModel 里。
-- 只有 `MICROPHONE`、`LOCATION_APPROXIMATE`、`LOCATION_PRECISE`、`CAMERA`、`NEARBY_DEVICES` 在清单里声明了，可以真正申请。
-- 附近设备（蓝牙扫描）随系统版本不同：Android 12 起是 `BLUETOOTH_SCAN`（清单里 `neverForLocation`，不要定位权限和定位开关）；
-  Android 10、11 是精确位置加系统定位开关（`BLUETOOTH` / `BLUETOOTH_ADMIN` 安装时就有，`maxSdkVersion="30"`），
+- 清单里声明了、可以真正申请的：`MICROPHONE`、`LOCATION_APPROXIMATE`、`LOCATION_PRECISE`、`CAMERA`、`NEARBY_DEVICES`、
+  `NEARBY_DEVICES_CONNECT`、`BLUETOOTH_CONNECT`、`UWB_RANGING`、`WIFI_RANGING`、`ACTIVITY_RECOGNITION`。
+  `PHONE_STATE`、`USB_DEVICE` 只用于目录展示：蜂窝的读数不要 `READ_PHONE_STATE`，USB 由系统按设备弹窗授权。
+- 附近设备（蓝牙扫描，`NEARBY_DEVICES`）随系统版本不同：Android 12 起是 `BLUETOOTH_SCAN`（清单里 `neverForLocation`，不要定位权限和
+  定位开关）；Android 10、11 是精确位置加系统定位开关（`BLUETOOTH` / `BLUETOOTH_ADMIN` 安装时就有，`maxSdkVersion="30"`），
   名称也写作「精确位置」。见 `nearbyDevicesPermissions(sdkInt)`。
+- 系统设置里同属「附近设备」一组的还有几项，各自申请、各自记录，拒绝一个不影响另一个：
+  - `NEARBY_DEVICES_CONNECT`（GATT 浏览器选设备）：Android 12 起 `BLUETOOTH_SCAN` + `BLUETOOTH_CONNECT`，系统只弹一次；更低的系统同 `NEARBY_DEVICES`。
+  - `BLUETOOTH_CONNECT`（GATT 浏览器带地址直接连一台设备）：Android 12 起只要 `BLUETOOTH_CONNECT`；更低的系统没有运行时权限，页面直接放行。
+  - `UWB_RANGING`：Android 12 起的 `UWB_RANGING`；更低的系统没有 UWB 接口，UWB 页直接说明，不用闸门。
+  - `WIFI_RANGING`（Wi-Fi RTT）：精确位置，Android 13 起再加 `NEARBY_WIFI_DEVICES`（清单里没有写 `neverForLocation`，测距就是在推断位置），
+    系统定位开关也要开着。别的页面读 Wi-Fi 扫描结果只要精确位置。
+- 身体活动（`ACTIVITY_RECOGNITION`）：计步页读计步器、步伐检测前申请。
 - 相机：`rememberPermissionGate(AppPermission.CAMERA)`，用途说明没有更具体的说法时用
   `stringResource(AppPermission.CAMERA.defaultRationale!!)`。「仅本次允许」被系统收回后（系统会结束进程），
   回到页面闸门按申请记录重查，状态是 `Denied`（还能再弹），不会误判为永久拒绝。
@@ -450,6 +511,10 @@ if (!gate.state.isReady) PermissionPrompt(gate, rationale = stringResource(R.str
 - `inventory.sensors` 等：全部传感器清单，见上面「全部传感器」。
 - `inventory.supports(tool)`：工具的硬件要求是否满足（分类页的「本机不支持」）。
 - 相机：`Hardware.BACK_CAMERA`（`FEATURE_CAMERA`，后置）、`Hardware.FLASH`（`FEATURE_CAMERA_FLASH`）。只查系统声明，不打开相机。
+- `Hardware.ARCORE`：系统声明了 `FEATURE_CAMERA_AR`，或者装着 ARCore 服务（`com.google.ar.core`）就算有。很多支持 ARCore 的手机并不声明
+  这个系统特性；到底能不能用，AR 测量页打开时再问 ARCore（需要安装、需要更新、本机不支持各有说明）。
+- NFC、红外发射器、UWB、Wi-Fi RTT、USB 主机模式同样只查系统特性。清单里它们都是 `required="false"`，没有的机器也能安装，
+  对应工具在分类页标「本机不支持」。
 
 ## 目录（对应新设计）
 
@@ -469,8 +534,9 @@ if (!gate.state.isReady) PermissionPrompt(gate, rationale = stringResource(R.str
 ## 测试与验证
 
 - `.\gradlew.bat testDebugUnitTest`：目录数量和分区、采样率、共享 / 前台规则、权限推断、路由和键的编码、
-  传感器清单去重排序、滚动历史、
+  传感器清单去重排序、滚动历史、录制的文件格式和状态、搜索的匹配和排序、红外编码、NDEF 和 GATT 数值解析、
   `core/measure` 的姿态和角度、各屏的纯计算（EV、对数刻度、电平和 FFT、卫星落点……）。
+  单元测试是纯 JVM 的 JUnit 4：`android.*` 的类和 `org.json` 在测试里用不了，要测的逻辑写成不碰它们的纯函数。
 - 模拟器：`adb emu sensor set light 1234`、`emu sensor set acceleration 0:9.8:0`、
   `emu sensor set magnetic-field 20:30:-40`、`emu geo fix <经度> <纬度>`。
 - 退到后台后 `adb shell dumpsys sensorservice` 里不应有本 app 的活动连接；
