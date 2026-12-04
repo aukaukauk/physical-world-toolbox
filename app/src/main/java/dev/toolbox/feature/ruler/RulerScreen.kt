@@ -376,7 +376,7 @@ private fun RulerPanel(
 }
 
 /**
- * 直尺区上的两样东西：读数（右侧，跟着横线，下面放得下就在横线下面，否则在上面）和右下角的提示。
+ * 直尺区上的两样东西：读数（右侧，跟着横线，下面放得下就在横线下面，否则在上面，并且不压到提示）和右下角的提示。
  * 横线位置在布局阶段读。
  */
 @Composable
@@ -392,7 +392,8 @@ private fun RulerOverlay(lineY: () -> Float, modifier: Modifier = Modifier, cont
         val chipTop = height - margin - chip.height
         val y = lineY().roundToInt()
         val below = y + gap
-        val top = if (below + readout.height <= chipTop - gap / 2) below else y - gap - readout.height
+        // 放在横线上面时也不能压到提示：横线落在提示那一截里（量到直尺区最底下）时，读数停在提示上方
+        val top = if (below + readout.height <= chipTop - gap / 2) below else minOf(y - gap, chipTop - gap / 2) - readout.height
         layout(width, height) {
             readout.place(width - ReadoutEnd.roundToPx() - readout.width, top.coerceIn(0, (height - readout.height).coerceAtLeast(0)))
             chip.place(width - margin - chip.width, chipTop)
