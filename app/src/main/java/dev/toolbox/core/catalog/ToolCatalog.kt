@@ -226,6 +226,7 @@ object ToolCatalog {
         Tool(
             ToolId.SUN_MOON, R.string.tool_sun_moon, R.string.tool_sun_moon_blurb, POSITION, M,
             permissions = setOf(LOCATION_APPROXIMATE),
+            implemented = true,
         ),
 
         // ── 无线信号 ──
