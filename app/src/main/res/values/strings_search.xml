@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="search_back">返回</string>
+    <string name="search_placeholder">搜索工具和数据源</string>
+    <string name="search_clear">清空搜索词</string>
+
+    <!-- 结果 -->
+    <string name="search_result_count">%1$d 个结果</string>
+    <string name="search_kind_tool">工具</string>
+    <string name="search_kind_source">数据源</string>
+    <string name="search_status_todo">待做</string>
+    <string name="search_status_unsupported">本机不支持</string>
+    <string name="search_status_pending">待做</string>
+    <string name="search_status_absent">本机没有</string>
+
+    <!-- 没有结果 -->
+    <string name="search_empty_title">没有找到「%1$s」</string>
+    <string name="search_empty_message">换个说法再试试，也可以用拼音、首字母或英文，例如 shengji、sjj、lux。</string>
+
+    <!-- 空输入 -->
+    <string name="search_examples_label">可以这样搜</string>
+    <string name="search_examples_note">中文、拼音全拼、拼音首字母、英文都可以，点一下填入。</string>
+    <string name="search_example_pill">%1$s · %2$s</string>
+    <string name="search_example_chinese">水平</string>
+    <string name="search_example_chinese_kind">中文</string>
+    <string name="search_example_pinyin" translatable="false">shengji</string>
+    <string name="search_example_pinyin_kind">全拼</string>
+    <string name="search_example_initials" translatable="false">znz</string>
+    <string name="search_example_initials_kind">首字母</string>
+    <string name="search_example_english" translatable="false">lux</string>
+    <string name="search_example_english_kind">英文</string>
+    <string name="search_categories_label">按分类找</string>
+</resources>
