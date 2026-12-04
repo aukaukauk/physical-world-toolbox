@@ -199,16 +199,19 @@ internal class ArSessionController(context: Context) {
         }
     }
 
-    fun addPoint() {
-        commands += PointCommand.ADD
-    }
+    fun addPoint() = enqueue(PointCommand.ADD)
 
-    fun undo() {
-        commands += PointCommand.UNDO
-    }
+    fun undo() = enqueue(PointCommand.UNDO)
 
-    fun clear() {
-        commands += PointCommand.CLEAR
+    fun clear() = enqueue(PointCommand.CLEAR)
+
+    /**
+     * 命令在 GL 线程的下一帧相机画面里执行。会话没在跑、或这次恢复后还没有画面时不收：
+     * 否则会攒起来，恢复后一次执行好几条（连点几下「撤销」，回来一次删掉好几个点）。
+     */
+    private fun enqueue(command: PointCommand) {
+        if (released || !desired || !_streaming.value) return
+        commands += command
     }
 
     /** ViewModel 清掉时调用：在会话线程上暂停、关闭会话，然后结束线程。 */
@@ -327,6 +330,8 @@ internal class ArSessionController(context: Context) {
             was
         }
         _streaming.value = false
+        // 暂停前没来得及处理的命令丢掉，不留到下次恢复
+        commands.clear()
         if (_status.value !is ArSessionStatus.Failed) _status.value = ArSessionStatus.Idle
         CameraArbiter.sessionClosed(this)
         if (wasResumed) Log.i(TAG, "会话已暂停")

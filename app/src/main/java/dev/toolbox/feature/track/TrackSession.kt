@@ -138,8 +138,30 @@ internal data class TrackSession(
                 TrackMath.distanceMeters(anchor.position, p.position) <= TrackFilter.reachable(anchor, p)
             val run = if (consistent) jumpRun + 1 else 1
             if (run < TrackFilter.JUMPS_TO_ACCEPT) return copy(lastDecision = FixDecision.JUMP, jumpRun = run, jumpAnchor = p)
+            return acceptJump(p)
         }
         return accept(p, d)
+    }
+
+    /**
+     * 连续几次都跳到了一致的新位置，承认确实在那里。之前那个孤立的点（只有它一个点，比如开始时第一个点就偏了；
+     * 或者它前一个点能正常走到新位置，说明它是个尖刺）是坏点：换成新位置，跳过去的那段不算距离、不进面积。
+     * 否则是真的快速移动了（坐车），新位置接在后面，这一段照常累加。
+     */
+    private fun acceptJump(p: TrackPoint): TrackSession {
+        val before = points.getOrNull(points.size - 2)
+        val lastIsOutlier = before == null ||
+            (p.timeMillis > before.timeMillis && TrackMath.distanceMeters(before.position, p.position) <= TrackFilter.reachable(before, p))
+        if (!lastIsOutlier) return accept(p, TrackMath.distanceMeters(points.last().position, p.position))
+        val replaced = points.dropLast(1) + p
+        return copy(
+            points = replaced,
+            distanceMeters = TrackMath.pathLength(replaced.map { it.position }),
+            closedManually = closedManually && replaced.size >= 3,
+            lastDecision = FixDecision.ACCEPTED,
+            jumpRun = 0,
+            jumpAnchor = null,
+        )
     }
 
     private fun accept(p: TrackPoint, segment: Double) = copy(

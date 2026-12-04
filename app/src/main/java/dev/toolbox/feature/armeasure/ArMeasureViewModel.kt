@@ -30,8 +30,8 @@ class ArMeasureViewModel(context: Context) : ViewModel() {
     val streaming: StateFlow<Boolean> = controller.streaming
 
     val state: StateFlow<ArMeasureUiState> =
-        combine(controller.availability, controller.status, mode, controller.snapshot) { a, s, m, snap ->
-            ArMeasureUiState.from(a, s, m, snap)
+        combine(controller.availability, controller.status, mode, controller.snapshot, controller.streaming) { a, s, m, snap, live ->
+            ArMeasureUiState.from(a, s, m, snap, live)
         }
             .distinctUntilChanged()
             .flowOn(Dispatchers.Default)

@@ -1,6 +1,7 @@
 package dev.toolbox.feature.track
 
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.LocalActivity
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -74,10 +75,14 @@ fun TrackRoute(nav: AppNavigator) {
     val gate = rememberPermissionGate(AppPermission.LOCATION_PRECISE)
     val settled by rememberPageSettled()
     LaunchedEffect(gate.state.isReady, settled) { vm.setActive(gate.state.isReady && settled) }
-    // 退到后台、锁屏：停下记录（没有后台服务，卫星定位这时也由数据源关掉）
+    // 退到后台、锁屏：停下记录（没有后台服务，卫星定位这时也由数据源关掉）。
+    // 配置变化（深色模式、字号、分屏、折叠屏开合）重建 Activity 时也先走 ON_STOP，这时 app 还在前台、定位也没关，不停
     val lifecycleOwner = LocalLifecycleOwner.current
-    DisposableEffect(lifecycleOwner, vm) {
-        val observer = LifecycleEventObserver { _, event -> if (event == Lifecycle.Event.ON_STOP) vm.onBackground() }
+    val activity = LocalActivity.current
+    DisposableEffect(lifecycleOwner, vm, activity) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_STOP && activity?.isChangingConfigurations != true) vm.onBackground()
+        }
         lifecycleOwner.lifecycle.addObserver(observer)
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }

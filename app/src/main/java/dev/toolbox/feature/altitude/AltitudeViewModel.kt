@@ -48,7 +48,17 @@ data class Reference(
 )
 
 /** 校准没成功的原因。 */
-enum class CalibrationError { NO_PRESSURE, INVALID_ALTITUDE, OUT_OF_RANGE, NO_PERMISSION, GNSS_TIMEOUT, NEEDS_ANDROID_14 }
+enum class CalibrationError {
+    NO_PRESSURE,
+    INVALID_ALTITUDE,
+    OUT_OF_RANGE,
+    NO_PERMISSION,
+    GNSS_TIMEOUT,
+
+    /** 等卫星海拔时离开了页面（退后台、锁屏、打开了别的页面），已取消。 */
+    GNSS_INTERRUPTED,
+    NEEDS_ANDROID_14,
+}
 
 /** 按海拔校准的进度。 */
 sealed interface CalibrationStatus {
@@ -88,7 +98,7 @@ data class AltitudeUiState(
 
 /**
  * 海拔与气压趋势。只用气压计，不需要权限：页面收集 [state] 时订阅气压计，离开页面或退到后台时由数据源注销。
- * 用卫星海拔校准时才临时订阅卫星定位（页面先确认精确位置权限），拿到海拔或超时就退订。
+ * 用卫星海拔校准时才临时订阅卫星定位（页面先确认精确位置权限），拿到海拔、超时或页面不在前台（[onPageHidden]）就退订。
  *
  * 趋势曲线、起点、参考气压都存在 ViewModel 里：退到后台再回来接着记（中间断开），离开这一页就没了。
  */
@@ -261,6 +271,17 @@ class AltitudeViewModel(
                 applyAltitude(msl, ReferenceKind.GNSS, samples.orEmpty().mapNotNull { it.mslAltitudeAccuracyMeters }.minOrNull())
             }
         }
+    }
+
+    /**
+     * 页面不在前台了（退到后台、锁屏、被别的页面盖住）：正在等卫星海拔就取消，状态写「已中断」。
+     * 退到后台时数据源已经关了定位，再等下去只会在回来后显示成超时；被别的页面盖住时也不该接着要 GPS。
+     * 配置变化重建页面时不调用。
+     */
+    fun onPageHidden() {
+        if (gnssJob?.isActive != true) return
+        gnssJob?.cancel()
+        fail(CalibrationError.GNSS_INTERRUPTED)
     }
 
     /** 页面申请精确位置权限没成功（或定位没打开）时调用。 */

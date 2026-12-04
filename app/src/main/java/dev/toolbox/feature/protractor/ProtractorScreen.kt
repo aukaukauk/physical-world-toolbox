@@ -14,10 +14,8 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -91,10 +89,9 @@ fun ProtractorRoute(nav: AppNavigator) {
         enabled = cameraMode && gate.state.isReady && !state.locked,
     )
     val camera by session.status.collectAsStateWithLifecycle()
-    // 定格的画面（预览控件的截图，和取景框同样大小）。离开相机量角、解除定格时丢掉
-    var frozen by remember { mutableStateOf<ImageBitmap?>(null) }
+    // 定格的画面（预览控件的截图，和取景框同样大小）放在 ViewModel 里，配置变化重建后还在。离开相机量角、解除定格时丢掉
+    val frozen by vm.frozenFrame.collectAsStateWithLifecycle()
     val showFrozen = cameraMode && state.locked
-    LaunchedEffect(showFrozen) { if (!showFrozen) frozen = null }
     ProtractorScreen(
         state = state,
         permission = gate.state,
@@ -108,10 +105,7 @@ fun ProtractorRoute(nav: AppNavigator) {
         onToggleLock = {
             when {
                 !cameraMode || state.locked -> vm.setLocked(!state.locked)
-                else -> session.snapshot()?.let { shot ->
-                    frozen = shot.asImageBitmap()
-                    vm.setLocked(true)
-                }
+                else -> session.snapshot()?.let { shot -> vm.freeze(shot.asImageBitmap()) }
             }
         },
         frozenFrame = frozen.takeIf { showFrozen },

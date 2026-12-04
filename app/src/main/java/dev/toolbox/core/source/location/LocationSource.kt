@@ -202,7 +202,13 @@ class LocationSource(
             return@callbackFlow
         }
         val listener = LocationListener { trySend(LocationFix.from(it)) }
-        lm.requestLocationUpdates(LocationManager.GPS_PROVIDER, 1_000L, 0f, listener, Looper.getMainLooper())
+        try {
+            lm.requestLocationUpdates(LocationManager.GPS_PROVIDER, 1_000L, 0f, listener, Looper.getMainLooper())
+        } catch (e: SecurityException) {
+            Log.w(TAG, "gnssFixes: 注册被拒绝", e)
+            close()
+            return@callbackFlow
+        }
         Log.i(TAG, "register gnssFixes")
         awaitClose {
             lm.removeUpdates(listener)

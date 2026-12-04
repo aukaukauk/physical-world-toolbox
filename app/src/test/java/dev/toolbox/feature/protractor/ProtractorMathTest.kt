@@ -1,10 +1,13 @@
 package dev.toolbox.feature.protractor
 
+import androidx.compose.ui.graphics.ImageBitmap
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.lang.reflect.Proxy
 
 class ProtractorMathTest {
 
@@ -138,6 +141,37 @@ class ProtractorMathTest {
         vm.moveArm(Arm.SECOND, 90f)
         assertEquals(90f, vm.state.value.second, 0f)
     }
+
+    /** 定格的画面和「定格」状态都在 ViewModel 里：页面重建（配置变化）后两者一致；解除定格、换方式时一起丢掉。 */
+    @Test
+    fun `frozen frame lives and dies with the camera lock`() {
+        val vm = ProtractorViewModel(hasCamera = true)
+        vm.selectMode(ProtractorMode.CAMERA)
+        val frame = fakeBitmap()
+        vm.freeze(frame)
+        assertTrue(vm.state.value.locked)
+        assertSame(frame, vm.frozenFrame.value)
+
+        vm.setLocked(false)
+        assertFalse(vm.state.value.locked)
+        assertNull(vm.frozenFrame.value)
+
+        vm.freeze(fakeBitmap())
+        vm.selectMode(ProtractorMode.SCREEN)
+        assertFalse(vm.state.value.locked)
+        assertNull(vm.frozenFrame.value)
+    }
+
+    /** 测试里只看引用，不画：用代理代替真的位图（JVM 上建不了 Android 的 Bitmap）。 */
+    private fun fakeBitmap(): ImageBitmap =
+        Proxy.newProxyInstance(ImageBitmap::class.java.classLoader, arrayOf(ImageBitmap::class.java)) { proxy, method, args ->
+            when (method.name) {
+                "equals" -> proxy === args?.get(0)
+                "hashCode" -> System.identityHashCode(proxy)
+                "toString" -> "FakeBitmap"
+                else -> throw UnsupportedOperationException(method.name)
+            }
+        } as ImageBitmap
 
     @Test
     fun `camera mode is unavailable without a back camera`() {

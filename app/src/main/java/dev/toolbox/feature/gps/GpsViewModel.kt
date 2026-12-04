@@ -92,7 +92,8 @@ class GpsViewModel(
                 var first: Long? = null
                 emit(Session(start, null, null))
                 location.gnssLocations.collect { f ->
-                    if (first == null) first = (f.timestampNanos - start).coerceAtLeast(0L)
+                    // 共享流可能先重放别的页面刚拿到的结果（早于开始时刻）：不算首次定位，等下一个
+                    if (first == null) first = GpsLogic.timeToFirstFix(f.timestampNanos, start) ?: return@collect
                     emit(Session(start, f, first))
                 }
             }
@@ -173,4 +174,10 @@ object GpsLogic {
         val age = ((nowNanos - fixNanos) / 1_000_000_000L).toInt()
         return if (age >= GpsViewModel.STALE_SECONDS) age else 0
     }
+
+    /**
+     * 首次定位用时：从开始请求定位（[startNanos]）到这个结果的时刻。结果早于开始时刻（共享流重放的旧结果，
+     * 比如刚离开另一个用卫星定位的页面）返回 null：它不是这次请求得到的，不算首次定位。
+     */
+    fun timeToFirstFix(fixNanos: Long, startNanos: Long): Long? = (fixNanos - startNanos).takeIf { it >= 0L }
 }

@@ -13,6 +13,11 @@ data class ArMeasureUiState(
     val planesDetected: Boolean = false,
     val pointCount: Int = 0,
     val canAdd: Boolean = false,
+    /**
+     * 「撤销」「清空」能不能点：会话在跑、这次恢复后已经有画面。命令要等下一帧相机画面才执行，
+     * 会话停着时点了会攒起来，恢复后一次删掉好几个点。
+     */
+    val canEditPoints: Boolean = false,
     /** 主读数（取景框上方）：距离 / 高度差 / 面积。 */
     val headline: MeasureText? = null,
     /** 读数卡里的概括：总长 / 最大高差 / 周长。 */
@@ -21,14 +26,16 @@ data class ArMeasureUiState(
     val surface: HitSurface? = null,
 ) {
     companion object {
+        /** @param streaming 这次恢复会话以后已经有相机画面了（[ArSessionController.streaming]）。 */
         fun from(
             availability: ArAvailability,
             session: ArSessionStatus,
             mode: MeasureMode,
             snapshot: ArFrameSnapshot?,
+            streaming: Boolean,
         ): ArMeasureUiState {
-            // 会话没在跑时，上一份快照只用来保留已经量出的数（锚点还在会话里）
-            val live = snapshot.takeIf { session is ArSessionStatus.Running }
+            // 会话没在跑、或刚恢复还没有新画面时，上一份快照只用来保留已经量出的数（锚点还在会话里），不能拿来加点
+            val live = snapshot.takeIf { session is ArSessionStatus.Running && streaming }
             val tracking = live?.tracking == ArTracking.TRACKING
             val points = snapshot?.points.orEmpty()
             val hit = live?.hit?.takeIf { tracking }
@@ -42,6 +49,7 @@ data class ArMeasureUiState(
                 planesDetected = live?.planesDetected == true,
                 pointCount = points.size,
                 canAdd = ArGuides.canAddPoint(live),
+                canEditPoints = live != null,
                 headline = MeasureFormat.headline(mode, result.headline),
                 summary = MeasureFormat.length(result.summary),
                 surface = hit?.surface,

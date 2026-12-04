@@ -51,4 +51,13 @@ class GpsFormatTest {
         assertEquals(5, GpsLogic.lostSeconds(0L, 5_000_000_000L))
         assertEquals(12, GpsLogic.lostSeconds(1_000_000_000L, 13_500_000_000L))
     }
+
+    @Test
+    fun `fixes from before the request do not count as the first fix`() {
+        val start = 100_000_000_000L
+        assertEquals(4_200_000_000L, GpsLogic.timeToFirstFix(start + 4_200_000_000L, start))
+        assertEquals(0L, GpsLogic.timeToFirstFix(start, start))
+        // 共享流重放的、别的页面刚拿到的结果：不算，不能显示成 0.0 秒
+        assertNull(GpsLogic.timeToFirstFix(start - 300_000_000L, start))
+    }
 }

@@ -65,6 +65,7 @@
     <string name="altitude_error_out_of_range">算出的参考气压是 %1$s hPa，不在 900–1100 hPa 之间，检查一下海拔。</string>
     <string name="altitude_error_out_of_range_plain">算出的参考气压不在 900–1100 hPa 之间，检查一下海拔。</string>
     <string name="altitude_error_timeout">90 秒内没有拿到卫星海拔。到室外再试，或者按已知海拔校准。</string>
+    <string name="altitude_error_interrupted">等卫星海拔时切到了后台或别的页面，校准已中断，参考气压没有改。要校准就再点一次。</string>
     <string name="altitude_error_permission">没有精确位置权限或定位没打开，用不了卫星海拔；可以按已知海拔校准。</string>
 
     <string name="altitude_reference_note">气压高度是把气压按标准大气换算成高度：气压低 1 hPa 约等于高 8 m。天气变化时气压一天能变 10 hPa 以上，所以即使人不动，读数也会慢慢漂移几十米；相对起点和楼层变化看的是短时间内的差，受影响小，但放久了也会漂，隔一阵点「相对起点」归零。绝对海拔要准，先在已知海拔处校准，过几小时再校一次。车里关窗、室内开空调或开关门时气压会跳。趋势曲线只在这一页打开时记录，离开后有空白。</string>
