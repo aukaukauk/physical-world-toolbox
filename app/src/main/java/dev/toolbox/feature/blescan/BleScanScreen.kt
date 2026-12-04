@@ -128,6 +128,7 @@ fun BleScanRoute(nav: AppNavigator) {
             onMinRssi = vm::setMinRssi,
             onConnectableOnly = vm::setConnectableOnly,
             onSelect = vm::select,
+            onOpenGatt = nav::openGattDevice,
         ),
     )
 }
@@ -144,6 +145,8 @@ class BleScanActions(
     val onMinRssi: (Int?) -> Unit = {},
     val onConnectableOnly: (Boolean) -> Unit = {},
     val onSelect: (String?) -> Unit = {},
+    /** 用 GATT 浏览器连这台设备（完整地址）。 */
+    val onOpenGatt: (String) -> Unit = {},
 )
 
 /**
@@ -244,7 +247,7 @@ fun BleScanScreen(
                 stringResource(R.string.blescan_blocked_title),
                 stringResource(R.string.blescan_rationale),
             )
-            detail != null -> DetailContent(detail, state.running)
+            detail != null -> DetailContent(detail, state.running, actions.onOpenGatt)
             else -> ListContent(state, actions)
         }
         if (detail == null) {
@@ -504,10 +507,11 @@ private fun SignalBar(fraction: Float, modifier: Modifier = Modifier) {
 // ── 详情模式 ──
 
 @Composable
-private fun DetailContent(detail: BleDetail, running: Boolean) {
+private fun DetailContent(detail: BleDetail, running: Boolean, onOpenGatt: (String) -> Unit) {
     DetailPanel(detail, running)
     HistoryCard(detail)
     FactsGrid(detail)
+    GattEntry(detail.device, onOpenGatt)
     val manufacturers = detail.manufacturers
     val services = detail.services
     WhiteCard {
@@ -524,6 +528,24 @@ private fun DetailContent(detail: BleDetail, running: Boolean) {
             EmptyLine(stringResource(R.string.blescan_services_none))
         } else {
             services.forEach { ServiceView(it) }
+        }
+    }
+}
+
+/** 进入 GATT 浏览器：可连接的设备给按钮；不可连接的只写一句原因。 */
+@Composable
+private fun GattEntry(device: BleDevice, onOpenGatt: (String) -> Unit) {
+    WhiteCard {
+        Header(stringResource(R.string.gatt_entry_title), null)
+        if (device.connectable) {
+            EmptyLine(stringResource(R.string.gatt_entry_connectable))
+            SecondaryActionButton(
+                text = stringResource(R.string.gatt_entry_button),
+                onClick = { onOpenGatt(device.address) },
+                modifier = Modifier.fillMaxWidth(),
+            )
+        } else {
+            EmptyLine(stringResource(R.string.gatt_entry_not_connectable))
         }
     }
 }
@@ -677,7 +699,8 @@ private fun ItemBlock(title: String, tag: String?, lines: List<String>) {
             Text(title, style = typography.segment, color = colors.ink)
             if (tag != null) Tag(tag, compact = true)
         }
-        lines.forEach { NumericText(it, style = typography.numericCaption, color = colors.inkSecondary, autoShrink = false) }
+        // 十六进制、UUID 这类长串用会换行的 Text（同一个等宽数字样式）：NumericText 是单行裁切，窄屏或大字号下后半段会看不到
+        lines.forEach { Text(it, style = typography.numericCaption, color = colors.inkSecondary) }
     }
 }
 

@@ -95,6 +95,31 @@ class GattSubscriptionsTest {
     }
 
     @Test
+    fun onActiveRunsAfterEnableIsAcknowledgedAndNotOnFailure() = runTest {
+        val acknowledgement = CompletableDeferred<Unit>()
+        val subscriptions = GattSubscriptions({ _, enable -> if (enable) acknowledgement.await() }, { throw AssertionError(it) })
+        var active = 0
+        val first = launch { subscriptions.values(target) { active++ }.collect { } }
+        runCurrent()
+        assertEquals(0, active)
+        acknowledgement.complete(Unit)
+        runCurrent()
+        assertEquals(1, active)
+        // 已由前一位收集者启用：第二位立即生效
+        val second = launch { subscriptions.values(target) { active++ }.collect { } }
+        runCurrent()
+        assertEquals(2, active)
+        first.cancelAndJoin()
+        second.cancelAndJoin()
+
+        val failing = GattSubscriptions({ _, _ -> throw IOException("缺少 CCCD") }, { throw AssertionError(it) })
+        var failedActive = false
+        val failure = runCatching { failing.values(target) { failedActive = true }.collect { } }.exceptionOrNull()
+        assertEquals("缺少 CCCD", failure?.message)
+        assertTrue(!failedActive)
+    }
+
+    @Test
     fun collectorsShareEnableAndDisconnectStopsWithoutWritingToClosedLink() = runTest {
         val calls = mutableListOf<Boolean>()
         val subscriptions = GattSubscriptions({ _, enable -> calls.add(enable) }, { throw AssertionError(it) })

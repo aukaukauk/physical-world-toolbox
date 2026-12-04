@@ -16,7 +16,7 @@
     <!-- Wi-Fi 信号工具主动扫描周围热点（WifiManager.startScan）。安装时就给的普通权限 -->
     <uses-permission android:name="android.permission.CHANGE_WIFI_STATE" />
     <!-- 蓝牙数据源的 BLE 扫描。Android 12 起只要 BLUETOOTH_SCAN，neverForLocation 表示不用扫描结果推断位置，
-         所以不需要定位权限；设备名从广播包里读，不申请 BLUETOOTH_CONNECT。
+         所以不需要定位权限；设备名从广播包里读，扫描用不着 BLUETOOTH_CONNECT。
          Android 11 及以下是安装时就给的 BLUETOOTH / BLUETOOTH_ADMIN，扫描另外要上面的精确位置 -->
     <uses-permission
         android:name="android.permission.BLUETOOTH_SCAN"
@@ -38,7 +38,8 @@
         tools:targetApi="s" />
     <!-- 节拍器的振动。安装时就给的普通权限 -->
     <uses-permission android:name="android.permission.VIBRATE" />
-
+    <!-- GATT 浏览器连接 BLE 外设：Android 12 起的运行时权限（「附近设备」一组），只在 GATT 浏览器页申请；
+         蓝牙扫描页和蓝牙数据源不申请它。更低的系统不认识它，连接靠上面安装时就给的 BLUETOOTH -->
     <uses-permission android:name="android.permission.BLUETOOTH_CONNECT" />
     <!-- UWB 测距：Android 12 起的运行时权限（「附近设备」一组），只在 UWB 页申请。更低的系统不认识它，没有影响 -->
     <uses-permission android:name="android.permission.UWB_RANGING" />
