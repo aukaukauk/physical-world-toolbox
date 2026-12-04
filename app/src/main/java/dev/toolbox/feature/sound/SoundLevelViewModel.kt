@@ -14,6 +14,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.conflate
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.flatMapLatest
@@ -139,6 +140,10 @@ class SoundLevelViewModel(
                 compare.onFrame(analyzer.lastFrameSumOfSquares, analyzer.lastFrameSamples, frame.sampleRateHz, frame.audioSource)
             }
         }
+        // 分析要吃到每一帧（统计、对比的 5 秒 LAeq 都按收到的样本算），界面只要最新的一次结果。
+        // 不合并的话，主线程一慢，背压会一路传回麦克风的读线程，那边的缓冲满了就丢帧：
+        // 模拟器上实测分析一阵阵停住、读线程丢了约 13% 的帧，5 秒的对比十几秒才测完
+        .conflate()
         .flowOn(Dispatchers.Default)
 
     private val reducer = SoundStateReducer()
