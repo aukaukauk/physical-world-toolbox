@@ -71,6 +71,8 @@ import dev.toolbox.ui.components.SegmentedToggle
 import dev.toolbox.ui.components.StatusChip
 import dev.toolbox.ui.components.ToolActionRow
 import dev.toolbox.ui.components.ToolScaffold
+import dev.toolbox.ui.haptics.ArrivalDetector
+import dev.toolbox.ui.haptics.ArrivalHaptic
 import dev.toolbox.ui.theme.ToolboxTheme
 import dev.toolbox.ui.theme.rememberTrajectoryValue
 import kotlinx.coroutines.flow.filter
@@ -177,6 +179,15 @@ fun CompassScreen(
     val category = Category.POSITION.color
     val colors = ToolboxTheme.colors
     val missing = stringResource(R.string.value_missing)
+    // 读数走到正北（显示 0°）的那一刻轻轻一下；偏开 5° 以上才重新上膛，报出后 0.4 s 内的抖动（马达线圈对磁力计的影响）不算离开
+    val northDetector = remember { ArrivalDetector(crossWindow = CompassMath.NORTH_CROSS_WINDOW_DEGREES) }
+    ArrivalHaptic(
+        detector = northDetector,
+        offset = state.heading?.let(CompassMath::northOffset),
+        enter = CompassMath.NORTH_ENTER_DEGREES,
+        exit = CompassMath.NORTH_EXIT_DEGREES,
+        origin = "compass.north",
+    )
     ToolScaffold(
         title = stringResource(R.string.tool_compass),
         onBack = onBack,

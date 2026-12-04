@@ -50,6 +50,7 @@ import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import dev.toolbox.R
+import dev.toolbox.ui.haptics.rememberSelectionHaptic
 import dev.toolbox.ui.theme.ToolboxDimens
 import dev.toolbox.ui.theme.ToolboxTheme
 
@@ -79,6 +80,8 @@ fun BottomNavBar(
 ) {
     val colors = ToolboxTheme.colors
     val paneTitle = stringResource(R.string.ui_main_navigation)
+    // 换了页签才振；点已选中的（页面用来滚回顶部）不振
+    val selectionHaptic = rememberSelectionHaptic(selectedIndex, "BottomNavBar")
     Row(
         modifier = modifier
             .fillMaxWidth()
@@ -99,7 +102,10 @@ fun BottomNavBar(
             NavItem(
                 item = item,
                 selected = index == selectedIndex,
-                onClick = { onSelect(index) },
+                onClick = {
+                    selectionHaptic.noteTap(index, selectedIndex)
+                    onSelect(index)
+                },
                 modifier = Modifier
                     .weight(1f)
                     .fillMaxHeight(),

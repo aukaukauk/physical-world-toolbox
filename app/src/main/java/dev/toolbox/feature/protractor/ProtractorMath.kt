@@ -22,6 +22,20 @@ object ProtractorMath {
     const val MIN_RADIUS_PX = 1f
 
     /**
+     * 读数离最近的整 90°（0°、90°、180°、270°、360°）差多少（带符号）；到位触感用。非有限时为 null。
+     * |偏差| < [RIGHT_ANGLE_ENTER_DEGREES] 时读数显示整数（「90.0°」）。
+     */
+    fun rightAngleOffset(degrees: Float): Float? {
+        if (!degrees.isFinite()) return null
+        return degrees - (degrees / 90f).roundToInt() * 90f
+    }
+
+    /** 到整 90° 的触感：显示到 0.1°，偏差 < 0.05° 时显示整数；拖开 1° 以上才重新上膛；一帧跳过（10° 以内换了正负号）也算。 */
+    const val RIGHT_ANGLE_ENTER_DEGREES = 0.05f
+    const val RIGHT_ANGLE_EXIT_DEGREES = 1f
+    const val RIGHT_ANGLE_CROSS_WINDOW_DEGREES = 10f
+
+    /**
      * 手指相对顶点的位移（屏幕坐标，y 向下）→ 方向角，[0, 360)。离顶点太近或非有限时为 null。
      */
     fun angleOf(dx: Float, dy: Float): Float? {

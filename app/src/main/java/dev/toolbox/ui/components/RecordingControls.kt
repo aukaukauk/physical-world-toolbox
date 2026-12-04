@@ -34,6 +34,7 @@ import dev.toolbox.core.record.RecordStopReason
 import dev.toolbox.core.record.RecorderError
 import dev.toolbox.core.record.RecorderState
 import dev.toolbox.core.record.StopCause
+import dev.toolbox.ui.haptics.RecordingHapticsEffect
 import dev.toolbox.ui.theme.ToolboxTheme
 import dev.toolbox.ui.theme.headingLineBreak
 import kotlinx.coroutines.delay
@@ -82,6 +83,9 @@ fun RecordingActionRow(
 /**
  * 录制主按钮（设计稿 Sound / ToolGMeter 的录制按钮）：空闲时深色「● 录制」；录制中变成警示红、圆角 30 → 20、
  * 圆点变方块，文字「停止 01:23」；保存时不可点「正在保存…」。
+ *
+ * 触感按录制器状态的变化出（[RecordingHapticsEffect]）：开始确认、保存确认、到上限 / 数据源断了 / 出错拒绝。
+ * 所在页面的数据来自加速度计、陀螺仪、磁力计或麦克风时，开始那一下不出，录制期间整个界面不出任何触感。
  */
 @Composable
 fun RecordButton(
@@ -90,6 +94,7 @@ fun RecordButton(
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
 ) {
+    RecordingHapticsEffect(state)
     val text = when (state) {
         RecorderState.Starting -> stringResource(R.string.recording_starting)
         is RecorderState.Recording -> stringResource(R.string.recording_stop, RecordFormat.timer(state.elapsedNanos))

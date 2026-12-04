@@ -181,6 +181,56 @@ val bubble = rememberTrajectoryValue { state.value.bubble }   // 在 Canvas / gr
 
 不要直接写 `tween(…)`、`spring()`、`rememberInfiniteTransition()`、不带规格的 `AnimatedVisibility` / `animateContentSize()`；需要别的时长时在 `ToolboxMotion` 里加一个，或者自己判断 `ToolboxTheme.motion.reduced`。
 
+## 触感
+
+很轻的触感让同样的动画显得「有分量」。代码在 `ui/haptics/`，入口是 `ToolboxTheme.haptics`（`LocalToolboxHaptics`），由 `ToolboxTheme` 提供，预览里是空实现。
+
+**触感标记的是「状态变了」和「到位了」，不是「点到了」。** 普通按钮的普通点击不振；振的是选中项变了、开关变了、一件事开始或结束了、读数走到了一个有意义的位置。宁少勿多。
+
+### 分几种
+
+按含义分（`HapticKind`），不按系统常量分。只用系统定义的触感（Compose 的 `HapticFeedbackType`，经 `View.performHapticFeedback` 发出），跟随系统的触感开关和强度，不申请 `VIBRATE`，不自己写波形。系统关了触感、设备没有马达时什么都不发生。「减少动态效果」和触感无关。
+
+| 种类 | 系统触感（最低 API；更低的系统由 AndroidX 换成） | 用在 |
+| --- | --- | --- |
+| `SELECTION` | SegmentTick（34；CONTEXT_CLICK） | 分段切换、选项组、横向滚动的选项组、色块、底部页签：选中项**真的变了**才振，点已选中的、页面没接受的都不振 |
+| `TOGGLE_ON` / `TOGGLE_OFF` | ToggleOn / ToggleOff（34；CONTEXT_CLICK / CLOCK_TICK） | 手电亮 / 灭、频闪开始 / 停止、音调和噪声开始 / 停止（`ToggleHaptic(on, origin)`，按状态出，没开成不振，退到后台自动停下不振） |
+| `CONFIRM` | Confirm（30；VIRTUAL_KEY） | 录制开始、录制保存 |
+| `REJECT` | Reject（30；LONG_PRESS） | 录制到上限、数据源断了、出错 |
+| `ARRIVE` | GestureThresholdActivate（34；CONTEXT_CLICK） | 水平仪调平、指南针指北、量角器到整 90° |
+| `STEP` | SegmentFrequentTick（34；CLOCK_TICK） | 步进器每走一格（值真的变了才振，最密 50 ms 一下） |
+
+拖动开始 / 落位、长按这两种这一版没有用到（没有长按操作；说明卡往下拖不加），所以没有设。需要时先看能不能归进已有的一种。
+
+### 测量工具的安静规则
+
+马达一动，加速度计、陀螺仪都能测到，麦克风能听到，磁力计也可能受线圈电流影响。**触感不能污染读数**：
+
+- 哪些页面「敏感」从目录推出来，不手写名单：`VibrationSensitivity`（`core/catalog`）。工具看 `Tool.sources` 里有没有会被振动污染的数据源（加速度计、陀螺仪、磁力计、麦克风以及由它们融合出来的），或者要不要麦克风权限；数据源页看这个数据源。判定「默认算敏感」：只有光线、气压、距离、温湿度这些明确不受影响的传感器类型和非传感器数据源（卫星、无线、电池）不算。录制按钮从导航图给页面的路由认出所在页面（`HapticPages`），认不出也算敏感。单元测试锁住了推导出来的敏感工具。
+- 敏感页面**录制期间**（正在开始、录制中、正在保存）整个界面不出任何触感；开始的那一下也不出（否则记录的头几十毫秒里就是我们自己的振动）；停止的那一下等录制器真的停了、文件收尾了（「已保存」）才出。这些由 `RecordButton` 自己处理，接录制的页面不用管。
+- 没在录制时：用户自己点出来的触感照常出；读数自动触发的「到位」只在专门设计过的工具里出（上表）。
+- 页面要在别的时候安静（例如以后某个工具在测量一个声音事件），用 `QuietHaptics(active, reason)`：登记着的时候整个界面的触感都被压掉，离开组合自动解除。
+
+### 「到位」的回差和间隔
+
+读数驱动的触感一律用 `ArrivalDetector`（纯函数，有单元测试）配 `ArrivalHaptic(…)`：
+
+- **回差**：进入的判定比离开的判定窄。水平仪进入用和反色同一个判定（显示 0.4° 以内），离开要到 1.0°；指南针进入是读数显示 0°，离开要偏开 5°；量角器进入是显示整 90.0°，离开要拖开 1°。报过一次以后要先离开再回来才会再报，在两个阈值之间抖动不会连发。
+- **一开始不上膛**：打开页面时读数已经在目标上（手机平放着打开水平仪）不振。
+- **屏蔽期**：报出后 0.4 秒里的读数不能让它重新上膛。触感本身会让加速度计、磁力计抖一下，这一下不算离开，不会「离开 → 再进入 → 再振」地循环。
+- **最小间隔**：读数驱动的两次至少隔 1.5 秒，手拖动的（量角器）0.3 秒。间隔没到时回到目标上，这一次直接作废，不会等间隔到了再补一下。
+- 拖得快、转得快时一帧可能跳过很窄的进入区间：给 `crossWindow`，偏差在窗口里换了正负号也算到位。
+
+### 调试
+
+debug 包每次请求打一行日志：`adb logcat -s ToolboxHaptics`，内容是 `kind=… origin=… result=PERFORMED / QUIET / THROTTLED`（被安静压掉的写 `by=recording`），以及 `quiet on / off`。模拟器没有马达，靠这些日志验证。
+
+### 加新工具时
+
+- 用共用组件（`OptionGroup`、`StepperRow`、`RecordingActionRow`……）就自动有触感和安静规则，不用另写。
+- 自己的开关用 `ToggleHaptic`；「到位」先想清楚是不是真的有意义，再用 `ArrivalDetector`，不要每过一个刻度就振。
+- 本身就用振动马达做功能的工具（节拍器的振动）不要再加触感。
+
 ## 组件
 
 一行一个，参数详见代码里的 KDoc。

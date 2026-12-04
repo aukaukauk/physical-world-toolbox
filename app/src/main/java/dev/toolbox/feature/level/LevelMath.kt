@@ -13,6 +13,12 @@ internal object LevelMath {
     /** 平放模式的量程：总倾角超过它就不给读数。 */
     const val RANGE_DEGREES = 45f
 
+    /**
+     * 调平触感的离开阈值：总倾角到这么大才算离开了水平，下次回到水平才再振一下。
+     * 进入阈值就是 [isLevel]（显示 0.4° 以内），两者之间的回差挡住读数在 0.5° 附近的抖动和马达自己的振动。
+     */
+    const val LEAVE_LEVEL_DEGREES = 1.0f
+
     /** 原型的气泡灵敏度：350 的仪表区里每度 32。 */
     const val BUBBLE_UNITS_PER_DEGREE = 32f
 
