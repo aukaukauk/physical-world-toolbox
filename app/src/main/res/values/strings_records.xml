@@ -104,7 +104,7 @@
     <string name="records_save_to">保存到…</string>
     <string name="records_saved_to_file">已保存</string>
     <string name="records_save_failed">保存失败，换个位置再试</string>
-    <string name="records_share_failed">没有可以接收 CSV 的应用</string>
+    <string name="records_share_failed">没有可以接收这个文件的应用</string>
     <string name="records_open_tool">打开%1$s</string>
     <string name="records_delete">删除这条记录</string>
     <!-- 不叫 _title：以 _title 结尾的字符串都会进搜索的读音检查（CatalogSearchTest），这句不需要被搜到 -->
