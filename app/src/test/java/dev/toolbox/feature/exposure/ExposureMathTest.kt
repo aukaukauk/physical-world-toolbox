@@ -24,6 +24,14 @@ class ExposureMathTest {
     }
 
     @Test
+    fun readingThatDisplaysAsZeroHasNoExposure() {
+        // 平滑后逼近 0 的照度：页面写「0 lx」，就不能再给出 EV 和快门
+        assertEquals("0", LightMath.formatLux(0.001f))
+        assertNull(ExposureMath.ev100(0.001f))
+        assertNull(ExposureMath.shutter(0.001f, 800, f28))
+    }
+
+    @Test
     fun isoShiftsEvByStops() {
         assertEquals(1.0, ExposureMath.ev(0.0, 200), 1e-12)
         assertEquals(3.0, ExposureMath.ev(0.0, 800), 1e-12)

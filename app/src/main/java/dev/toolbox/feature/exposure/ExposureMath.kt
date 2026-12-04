@@ -67,8 +67,11 @@ internal object ExposureMath {
     const val EV_MIN = -2.0
     const val EV_MAX = 18.0
 
-    /** ISO 100 下的曝光值；照度无效时为 null。 */
-    fun ev100(lux: Float): Double? = LightMath.ev(lux)
+    /**
+     * ISO 100 下的曝光值；照度无效、或显示成「0 lx」时为 null。
+     * 平滑后的照度在读数归零后会逼近 0，不能一边写「照度 0 lx」一边算出 EV −11、30 s 的快门。
+     */
+    fun ev100(lux: Float): Double? = LightMath.displayEv(lux)
 
     /** 给定 ISO 的曝光值。 */
     fun ev(ev100: Double, iso: Int): Double = ev100 + ln(iso / 100.0) / ln(2.0)

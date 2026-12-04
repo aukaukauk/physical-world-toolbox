@@ -56,7 +56,7 @@ internal object LightMath {
      * 2/3 s 及以上一律写秒数，不会出现「1/1 s」。时间不是正的有限值时返回 null（无读数）。
      */
     fun shutterDisplay(seconds: Double): ShutterDisplay? = when {
-        !seconds.isFinite() || seconds <= 0.0 -> null
+        !seconds.isFinite() || seconds <= 0.0 || seconds > MAX_SHUTTER_SECONDS -> null
         seconds >= 10 -> ShutterDisplay.Seconds(seconds.roundToInt().toString())
         seconds >= FRACTION_MAX_SECONDS -> ShutterDisplay.Seconds(String.format(Locale.ROOT, "%.1f", seconds))
         else -> ShutterDisplay.Fraction((1 / seconds).roundToInt())
@@ -64,6 +64,18 @@ internal object LightMath {
 
     /** 分数形式和秒数形式的分界。 */
     const val FRACTION_MAX_SECONDS = 2.0 / 3.0
+
+    /** 超过一小时的快门没有实际意义（照度接近 0 时会算出几十亿秒），不显示。 */
+    const val MAX_SHUTTER_SECONDS = 3600.0
+
+    /**
+     * 低于这个照度时读数显示成「0」（一位小数四舍五入后就是 0.0）。
+     * 平滑后的照度在读数归零后会无限逼近 0，按它算出的 EV 是 −40 这类没有意义的数，曝光换算这时显示「—」。
+     */
+    const val ZERO_DISPLAY_LUX = 0.05f
+
+    /** 显示用的曝光值：照度显示成「0」时没有曝光值。 */
+    fun displayEv(lux: Float): Double? = if (lux < ZERO_DISPLAY_LUX) null else ev(lux)
 
     /** EV 的文字：一位小数，负号用 U+2212。NaN / 无穷大写「—」。 */
     fun formatEv(ev: Double): String {
@@ -80,7 +92,7 @@ internal object LightMath {
         !lux.isFinite() -> NO_READING_TEXT
         lux >= 10_000f -> String.format(Locale.ROOT, "%.1fk", lux / 1000f)
         lux >= 10f -> lux.roundToInt().toString()
-        lux <= 0f -> "0"
+        lux < ZERO_DISPLAY_LUX -> "0"
         else -> String.format(Locale.ROOT, "%.1f", lux)
     }
 }
