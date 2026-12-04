@@ -128,6 +128,18 @@ class SensorRecordingTest {
     }
 
     @Test
+    fun `a quantity named like its sensor is written once`() {
+        // 相对湿度传感器的量也叫「相对湿度」：列名不写成「相对湿度 相对湿度」
+        val type = 12 // Sensor.TYPE_RELATIVE_HUMIDITY
+        val info = SensorTypes[type]!!
+        val layout = SensorLayouts.of(SourceKey.Sensor(type, "Humidity", "AOSP", wakeUp = false), type, info, 100f)
+        val spec = SensorRecording.spec(layout, 1)
+        val quantity = text(info.axes[0])
+        assertEquals(quantity, SensorRecording.columns(spec, info, quantity, text)[0].label)
+        assertEquals("湿度计 $quantity", SensorRecording.columns(spec, info, "湿度计", text)[0].label)
+    }
+
+    @Test
     fun `array length changes during a recording`() {
         val spec = SensorRecording.spec(vendorLayout(), 3)
         val out = DoubleArray(spec.width)

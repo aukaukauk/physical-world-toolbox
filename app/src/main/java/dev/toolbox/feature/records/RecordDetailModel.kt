@@ -161,14 +161,14 @@ object RecordDetails {
     }
 
     /** 把普通空格换成不换行空格：数和单位（「963 B」）、日期和钟点（「今天 02:47」）不被拆到两行。 */
-    fun noBreak(text: String): String = text.replace(' ', ' ')
+    fun noBreak(text: String): String = text.replace(' ', '\u00A0')
 
     /** [axisNumber] 从这里起用指数写法。 */
     private const val SCIENTIFIC_ABOVE = 1e7
     private const val SCIENTIFIC_BELOW = 1e-4
 
     /** 不换行连接符。 */
-    const val WORD_JOINER = '⁠'
+    const val WORD_JOINER = '\u2060'
 
     /** 连成一体的段最多几个字：再长就可能比一行宽（大字体、窄屏上一行约 8–10 个汉字）。 */
     const val MAX_JOINED_SEGMENT = 10
@@ -188,6 +188,7 @@ object RecordDetails {
      * 各列都以同一个词开头时（数据源页录的列都带传感器名：「光线传感器 照度」「光线传感器 系统报告的精度」）
      * 选项上去掉这个词，只留「照度」「系统报告的精度」：选项短了，两列时也不会一格一行、一格两行。
      * 只去到最后一个公共空格为止，不切断词；去掉以后有空的就不去。完整的列名写在选项下面。
+     * 有一列的名字正好就是这个词时（「相对湿度」和「相对湿度 系统报告的精度」），那一列留着全名，其余的去掉它。
      */
     private fun withoutCommonPrefix(labels: List<String>): List<String> {
         if (labels.size < 2) return labels
@@ -197,9 +198,10 @@ object RecordDetails {
             while (i < common && i < l.length && l[i] == labels[0][i]) i++
             common = i
         }
-        val cut = labels[0].lastIndexOf(' ', common - 1) + 1
+        val whole = labels.all { it.length == common || it[common] == ' ' }
+        val cut = if (whole) common else labels[0].lastIndexOf(' ', common - 1) + 1
         if (cut <= 0) return labels
-        val stripped = labels.map { it.substring(cut).trim() }
+        val stripped = labels.map { if (it.length == cut) it else it.substring(cut).trim() }
         return if (stripped.any { it.isEmpty() } || stripped.toSet().size != stripped.size) labels else stripped
     }
 

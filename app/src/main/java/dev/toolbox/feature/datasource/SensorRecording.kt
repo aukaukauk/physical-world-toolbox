@@ -82,7 +82,8 @@ object SensorRecording {
      * 各列的标识、名称、单位，顺序同 [fill]。
      *
      * - 名称带上传感器名（页面标题），离开页面也看得懂是哪个传感器：「加速度计 X 轴（设备坐标系）」
-     *   「旋转向量 四元数 x 分量」「气压计 气压」。类型表里没写含义的分量就叫 `values[i]`，不猜。
+     *   「旋转向量 四元数 x 分量」「气压计 气压」。量的名字和传感器名一样时只写一遍（「相对湿度」）。
+     *   类型表里没写含义的分量就叫 `values[i]`，不猜。
      * - 单位用类型表里的；没有含义的分量、本身没有单位的分量（「触发时为 1」「1 / 0」）不写单位。
      *
      * @param title 传感器名，和页面标题一样。
@@ -100,6 +101,7 @@ object SensorRecording {
                 meaning == null -> "$title values[$i]"
                 meaning in DEVICE_AXES -> "$title ${text(meaning)} 轴（设备坐标系）"
                 meaning in QUATERNION -> "$title 四元数 ${text(meaning)} 分量"
+                text(meaning) == title -> title
                 else -> "$title ${text(meaning)}"
             }
             list += RecordColumn(key, label, unit.takeIf { meaning != null && meaning !in UNITLESS })

@@ -187,9 +187,12 @@ class RecordsModelTest {
         )
         // 公共部分不在空格处结束：不切断词
         assertEquals(listOf("GPS 观测量条数", "GLONASS 观测量条数"), labels("GPS 观测量条数", "GLONASS 观测量条数"))
-        // 只有一列、或者去掉以后有空的：不动
+        // 只有一列：不动
         assertEquals(listOf("气压计 气压"), labels("气压计 气压"))
-        assertEquals(listOf("a b", "a"), labels("a b", "a"))
+        assertEquals(listOf("b", "a"), labels("a b", "a"))
+        // 有一列的名字正好是公共的那个词：它留全名，其余的去掉这个词
+        assertEquals(listOf("相对湿度", "系统报告的精度"), labels("相对湿度", "相对湿度 系统报告的精度（−1 未接触）"))
+        assertEquals(listOf("相对湿度", "相对湿度计 精度"), labels("相对湿度", "相对湿度计 精度"))
     }
 
     @Test fun axisNumbersUseThreeSignificantDigitsAndARealMinus() {
