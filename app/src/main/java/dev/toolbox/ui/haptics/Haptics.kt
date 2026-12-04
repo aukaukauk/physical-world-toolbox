@@ -93,6 +93,14 @@ class SelectionHaptic internal constructor() {
         if (index != selectedIndex) pending = index
     }
 
+    /**
+     * 忘掉记下的点击：选中项接下来的变化不是点出来的（拖动选中块松手落位，拖动途中已经振过），不再振。
+     * 也清掉之前被页面拒绝、一直留着的那一次点击。
+     */
+    fun forget() {
+        pending = null
+    }
+
     internal fun consume(selectedIndex: Int): Boolean = (pending == selectedIndex).also { pending = null }
 }
 
