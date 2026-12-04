@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- MetronomeRoute 的文案。资源名用 metronome_ 前缀。 -->
-<resources>
+<resources xmlns:tools="http://schemas.android.com/tools">
     <string name="metronome_show_info">查看说明卡</string>
     <string name="metronome_info_title">说明卡</string>
     <string name="metronome_close_info">关闭说明卡</string>
@@ -14,8 +14,8 @@
         <item>快板</item>
         <item>急板</item>
     </string-array>
-    <!-- 顺序对应 Meter -->
-    <string-array name="metronome_meters">
+    <!-- 顺序对应 Meter。拍号不是分数，不用 ¾ 这类分数字符 -->
+    <string-array name="metronome_meters" tools:ignore="TypographyFractions">
         <item>2/4</item>
         <item>3/4</item>
         <item>4/4</item>
@@ -45,7 +45,7 @@
     <string name="metronome_tap">点按测速</string>
 
     <string name="metronome_info_does">按设定的速度和拍号发出节拍声或振动，第一拍重。「点按测速」跟着音乐点两下以上，取间隔的中位数当速度。</string>
-    <string name="metronome_info_range">30–260 BPM，2/4、3/4、4/4、6/8。改速度、拍号从下一拍起生效。</string>
+    <string name="metronome_info_range" tools:ignore="TypographyFractions">30–260 BPM，2/4、3/4、4/4、6/8。改速度、拍号从下一拍起生效。</string>
     <string name="metronome_info_caution">拍子按音频流的采样位置排，长时间运行不会漂。振动比声音晚十几毫秒，属于马达的机械延迟。</string>
     <string name="metronome_info_failure">退到后台或离开页面会停。蓝牙耳机有一两百毫秒的延迟，跟别人合奏时用手机扬声器或有线耳机。</string>
 </resources>
