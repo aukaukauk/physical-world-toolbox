@@ -1,5 +1,6 @@
 package dev.toolbox.feature.records
 
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -9,6 +10,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.LazyItemScope
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.Icon
@@ -45,28 +47,41 @@ import dev.toolbox.ui.components.ToolboxIcons
 import dev.toolbox.ui.components.pressable
 import dev.toolbox.ui.icon
 import dev.toolbox.ui.theme.ToolboxDimens
+import dev.toolbox.ui.theme.ToolboxDurations
+import dev.toolbox.ui.theme.ToolboxEasing
 import dev.toolbox.ui.theme.ToolboxTheme
 import dev.toolbox.ui.theme.headingLineBreak
 
 /**
  * 首页「记录」页签的内容（设计稿 HomeD 的记录页）：头部「N 条记录 · 占用 X」，下面按开始时间倒序一条一行。
  * 没有记录时是空状态，写明去工具页点「录制」。由首页的懒加载列表调用。
+ *
+ * 加载中、失败、空、有记录几种状态之间，以及记录的增删，都是列表项的增删（[recordsItem]）：旧的先淡出、新的再淡入，
+ * 其余项滑到新位置。录制中的那一条每秒更新内容，键不变，不会触发增删。
+ *
+ * @param tabMotion 首页切换页签时这一页正文的进出（首页给）。
  */
-fun LazyListScope.recordsTab(state: RecordsTabState, onOpen: (String) -> Unit) {
+fun LazyListScope.recordsTab(state: RecordsTabState, onOpen: (String) -> Unit, tabMotion: Modifier = Modifier) {
     when (state) {
         RecordsTabState.Loading -> item(key = "records-loading") {
             Text(
                 stringResource(R.string.records_loading),
                 style = ToolboxTheme.typography.sectionLabel,
                 color = ToolboxTheme.colors.inkSecondary,
-                modifier = Modifier.padding(top = ToolboxDimens.HomeSectionGap),
+                modifier = Modifier
+                    .then(recordsItem())
+                    .then(tabMotion)
+                    .padding(top = ToolboxDimens.HomeSectionGap),
             )
         }
         RecordsTabState.Failed -> item(key = "records-failed") {
             EmptyState(
                 title = stringResource(R.string.records_load_failed),
                 message = stringResource(R.string.records_empty_message),
-                modifier = Modifier.padding(top = ToolboxDimens.HomeSectionGap),
+                modifier = Modifier
+                    .then(recordsItem())
+                    .then(tabMotion)
+                    .padding(top = ToolboxDimens.HomeSectionGap),
             )
         }
         is RecordsTabState.Ready -> if (state.items.isEmpty()) {
@@ -74,21 +89,55 @@ fun LazyListScope.recordsTab(state: RecordsTabState, onOpen: (String) -> Unit) {
                 EmptyState(
                     title = stringResource(R.string.records_empty_title),
                     message = stringResource(R.string.records_empty_message),
-                    modifier = Modifier.padding(top = ToolboxDimens.HomeSectionGap),
+                    modifier = Modifier
+                        .then(recordsItem())
+                        .then(tabMotion)
+                        .padding(top = ToolboxDimens.HomeSectionGap),
                 )
             }
         } else {
             item(key = "records-header") {
                 RecordsHeader(
                     summary = stringResource(R.string.records_summary, state.items.size, state.totalBytesText),
-                    modifier = Modifier.padding(top = ToolboxDimens.HomeSectionGap, bottom = RowGap),
+                    modifier = Modifier
+                        .then(recordsItem())
+                        .then(tabMotion)
+                        .padding(top = ToolboxDimens.HomeSectionGap, bottom = RowGap),
                 )
             }
             items(state.items, key = { "record-" + it.id }) { item ->
-                RecordListRow(item, onClick = { onOpen(item.id) }, modifier = Modifier.padding(bottom = RowGap))
+                RecordListRow(
+                    item,
+                    onClick = { onOpen(item.id) },
+                    modifier = Modifier
+                        .then(recordsItem())
+                        .then(tabMotion)
+                        .padding(bottom = RowGap),
+                )
             }
         }
     }
+}
+
+/**
+ * 记录列表一项的增删和补位：和 [dev.toolbox.ui.theme.motionItem] 同一个补位弹簧，淡入淡出用 contentSwap 的节奏（旧的 90 ms 淡出，
+ * 新的等它淡完再用 180 ms 淡入）。空状态换成第一条记录、加载中换成列表时，旧的一块和新的一块在同一个位置，
+ * 同时淡入淡出会叠在一起；错开以后不重叠。新记录出现在最上面时，下面的先让开，它再淡进来。
+ * 「减少动态效果」打开时什么也不做。
+ */
+@Composable
+private fun LazyItemScope.recordsItem(): Modifier {
+    val motion = ToolboxTheme.motion
+    if (motion.reduced) return Modifier
+    return Modifier.animateItem(
+        fadeInSpec = tween(
+            ToolboxDurations.ContentFadeIn,
+            delayMillis = ToolboxDurations.ContentFadeOut,
+            easing = ToolboxEasing.EaseOut,
+        ),
+        placementSpec = motion.itemPlacement(),
+        fadeOutSpec = tween(ToolboxDurations.ContentFadeOut, easing = ToolboxEasing.Ease),
+    )
 }
 
 /** 行间距 10（设计稿记录页 `gap: 10px`）。 */

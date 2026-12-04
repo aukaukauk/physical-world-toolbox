@@ -4,6 +4,11 @@ import android.content.ActivityNotFoundException
 import android.content.Intent
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.AnimatedVisibilityScope
+import androidx.compose.animation.EnterExitState
+import androidx.compose.animation.core.updateTransition
 import androidx.compose.foundation.background
 import androidx.compose.foundation.relocation.BringIntoViewRequester
 import androidx.compose.foundation.relocation.bringIntoViewRequester
@@ -27,6 +32,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -40,13 +46,13 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.tooling.preview.Preview
-import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.toolbox.R
@@ -189,6 +195,7 @@ fun RecordDetailScreen(
     onShareAttachment: () -> Unit = {},
     onSaveAttachment: () -> Unit = {},
 ) {
+    val motion = ToolboxTheme.motion
     val present = meta as? DetailMeta.Present
     val detail = remember(present?.meta, sourceAvailable) {
         present?.let { RecordDetails.of(it.meta, System.currentTimeMillis(), ZoneId.systemDefault(), sourceAvailable) }
@@ -200,8 +207,18 @@ fun RecordDetailScreen(
         sectionGap = ToolboxDimens.SectionGapCompact,
         bottomBar = detail?.let { d ->
             {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    if (message != null) MessageStrip(message)
+                Column {
+                    // 消息条展开、收起，按钮被平滑地顶上去、落回来。收起时还显示刚才那句
+                    val shownMessage = rememberLastNonNull(message)
+                    AnimatedVisibility(
+                        visible = message != null,
+                        enter = motion.expandEnter(),
+                        exit = motion.collapseExit(),
+                        label = "record-message",
+                    ) {
+                        // 和按钮之间的 10 dp 放在展开的这一块里，跟着高度一起展开，不在开始时跳一下
+                        shownMessage?.let { MessageStrip(it, Modifier.padding(bottom = 10.dp)) }
+                    }
                     ToolActionRow(
                         primary = {
                             PrimaryActionButton(
@@ -219,25 +236,78 @@ fun RecordDetailScreen(
             }
         },
     ) {
-        when {
-            detail != null -> DetailContent(
-                detail, preview, onRename, onDelete, onOpenTool, onOpenSource, initiallyConfirmingDelete,
-                onShareAttachment, onSaveAttachment,
-            )
-            meta == DetailMeta.Missing -> EmptyState(
-                title = stringResource(R.string.records_missing_title),
-                message = stringResource(R.string.records_missing_message),
-                action = stringResource(R.string.records_back),
-                onAction = onBack,
-            )
-            else -> Text(
-                stringResource(R.string.records_chart_loading),
-                style = ToolboxTheme.typography.sectionLabel,
-                color = ToolboxTheme.colors.inkSecondary,
-            )
+        // 读到记录以后内容淡入（旧的「正在读取」先淡出）。只按「读取中 / 找不到 / 有内容」换；
+        // 有内容时改名、录制中每秒变的时长和行数原地更新，不触发过渡
+        AnimatedContent(
+            targetState = DetailBody.of(detail, meta),
+            modifier = Modifier.fillMaxWidth(),
+            transitionSpec = { motion.contentSwap() },
+            contentKey = { it.kind },
+            label = "record-detail",
+        ) { body ->
+            Column(
+                modifier = Modifier.then(leavingHidden()),
+                verticalArrangement = Arrangement.spacedBy(ToolboxDimens.SectionGapCompact),
+            ) {
+                when (body) {
+                    is DetailBody.Content -> DetailContent(
+                        body.detail, preview, onRename, onDelete, onOpenTool, onOpenSource, initiallyConfirmingDelete,
+                        onShareAttachment, onSaveAttachment,
+                    )
+                    DetailBody.Missing -> EmptyState(
+                        title = stringResource(R.string.records_missing_title),
+                        message = stringResource(R.string.records_missing_message),
+                        action = stringResource(R.string.records_back),
+                        onAction = onBack,
+                    )
+                    DetailBody.Loading -> Text(
+                        stringResource(R.string.records_chart_loading),
+                        style = ToolboxTheme.typography.sectionLabel,
+                        color = ToolboxTheme.colors.inkSecondary,
+                    )
+                }
+            }
         }
     }
 }
+
+/**
+ * 详情页正文显示哪一种：读取中、找不到、有内容。[kind] 是过渡的键：只有种类变了才换内容，
+ * 同一条记录的元数据变了（改名、录制中的进度）原地更新。
+ */
+internal sealed interface DetailBody {
+    val kind: Kind
+
+    enum class Kind { LOADING, MISSING, CONTENT }
+
+    data object Loading : DetailBody {
+        override val kind get() = Kind.LOADING
+    }
+
+    data object Missing : DetailBody {
+        override val kind get() = Kind.MISSING
+    }
+
+    data class Content(val detail: RecordDetail) : DetailBody {
+        override val kind get() = Kind.CONTENT
+    }
+
+    companion object {
+        fun of(detail: RecordDetail?, meta: DetailMeta): DetailBody = when {
+            detail != null -> Content(detail)
+            meta == DetailMeta.Missing -> Missing
+            else -> Loading
+        }
+    }
+}
+
+/**
+ * 过渡中正在离开的那一份内容：读屏不再念它（新旧两份同时在场时只念新的）。
+ * 只在进出状态变的时候重组一次。
+ */
+@Composable
+private fun AnimatedVisibilityScope.leavingHidden(): Modifier =
+    if (transition.targetState == EnterExitState.PostExit) Modifier.clearAndSetSemantics { } else Modifier
 
 @Composable
 private fun DetailContent(
@@ -251,16 +321,40 @@ private fun DetailContent(
     onShareAttachment: () -> Unit,
     onSaveAttachment: () -> Unit,
 ) {
-    HeaderCard(detail, onRename, onOpenTool, onOpenSource)
-    if (detail.status == RecordStatus.RECORDING) {
-        NoteBar(stringResource(R.string.records_recording_note), tone = NoteTone.Caution)
+    val motion = ToolboxTheme.motion
+    Column {
+        HeaderCard(detail, onRename, onOpenTool, onOpenSource)
+        // 录制结束（看着详情页时停了录制）：提示条收起，下面的内容平滑地补上来。
+        // 和标题卡之间的间距放在收起的这一块里，跟着高度一起收
+        AnimatedVisibility(
+            visible = detail.status == RecordStatus.RECORDING,
+            enter = motion.expandEnter(),
+            exit = motion.collapseExit(),
+            label = "record-recording-note",
+        ) {
+            NoteBar(
+                stringResource(R.string.records_recording_note),
+                modifier = Modifier.padding(top = ToolboxDimens.SectionGapCompact),
+                tone = NoteTone.Caution,
+            )
+        }
     }
     InfoGrid(detail, (preview as? PreviewState.Ready)?.preview)
     detail.attachment?.let { AttachmentCard(it, detail, onShareAttachment, onSaveAttachment) }
     PreviewCard(detail, preview)
     ColumnsCard(detail.columns)
-    NoteBar(stringResource(R.string.records_csv_note), label = stringResource(R.string.records_csv_label))
-    if (detail.canExport) DeleteSection(onDelete, initiallyConfirmingDelete)
+    Column {
+        NoteBar(stringResource(R.string.records_csv_note), label = stringResource(R.string.records_csv_label))
+        // 录制结束后才能删：「删除」展开出来，不是突然多一块
+        AnimatedVisibility(
+            visible = detail.canExport,
+            enter = motion.expandEnter(),
+            exit = motion.collapseExit(),
+            label = "record-delete",
+        ) {
+            DeleteSection(onDelete, initiallyConfirmingDelete, Modifier.padding(top = ToolboxDimens.SectionGapCompact))
+        }
+    }
 }
 
 /**
@@ -276,7 +370,9 @@ private fun HeaderCard(
 ) {
     val colors = ToolboxTheme.colors
     val typography = ToolboxTheme.typography
+    val motion = ToolboxTheme.motion
     var editing by rememberSaveable { mutableStateOf(false) }
+    var renameSession by rememberSaveable { mutableIntStateOf(0) }
     val toolName = originName(detail.origin)
     Column(
         modifier = Modifier
@@ -288,66 +384,117 @@ private fun HeaderCard(
     ) {
         Row(horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically) {
             ToolSwatch(detail.category, 52.dp, originIcon(detail.origin, detail.category))
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                if (!editing) {
+            Column(Modifier.weight(1f)) {
+                // 改名时标题收起、下面换成输入框；改完标题再展开。和下一行之间的 4 dp 放在收起的这一块里
+                AnimatedVisibility(
+                    visible = !editing,
+                    enter = motion.expandEnter(),
+                    exit = motion.collapseExit(),
+                    label = "record-title",
+                ) {
                     Text(
                         remember(detail.title) { RecordDetails.keepWordsTogether(detail.title) },
                         style = typography.pageTitle.headingLineBreak(),
                         color = colors.ink,
-                        modifier = Modifier.semantics { heading() },
+                        modifier = Modifier
+                            .padding(bottom = 4.dp)
+                            .semantics { heading() },
                     )
                 }
-                Text(
-                    stringResource(
-                        R.string.records_row_subtitle,
-                        toolName,
-                        RecordDetails.noBreak(recordTimeText(detail.startTime)),
-                        RecordDetails.noBreak(detail.sizeText),
-                    ),
-                    style = typography.label,
-                    color = colors.inkSecondary,
-                )
-                OriginAndStatus(detail.origin, detail.status, attachmentKind = detail.attachment?.kind)
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text(
+                        stringResource(
+                            R.string.records_row_subtitle,
+                            toolName,
+                            RecordDetails.noBreak(recordTimeText(detail.startTime)),
+                            RecordDetails.noBreak(detail.sizeText),
+                        ),
+                        style = typography.label,
+                        color = colors.inkSecondary,
+                    )
+                    OriginAndStatus(detail.origin, detail.status, attachmentKind = detail.attachment?.kind)
+                }
             }
         }
-        if (editing) {
-            RenameField(
-                initial = detail.title,
-                onSave = {
-                    onRename(it)
-                    editing = false
-                },
-                onCancel = { editing = false },
-            )
-        } else {
-            PillRow {
-                SmallPillButton(stringResource(R.string.records_rename), { editing = true }, containerColor = colors.track)
-                val tool = detail.tool
-                val source = (detail.origin as? RecordOrigin.Source)?.key
-                val openLabel = stringResource(
-                    if (RecordDetails.openLabelNeedsSpace(toolName)) R.string.records_open_tool_spaced else R.string.records_open_tool,
-                    toolName,
+        // 小按钮一排和输入框互换：旧的先淡出，新的再淡入，卡片高度跟着平滑变化。
+        // 输入框进来时就请求焦点（和原来一样），键盘不等淡入
+        AnimatedContent(
+            targetState = editing,
+            modifier = Modifier.fillMaxWidth(),
+            transitionSpec = { motion.contentSwap() },
+            label = "record-rename",
+        ) { renaming ->
+            if (renaming) {
+                RenameField(
+                    initial = detail.title,
+                    session = renameSession,
+                    onSave = {
+                        onRename(it)
+                        editing = false
+                    },
+                    onCancel = { editing = false },
+                    modifier = Modifier.then(leavingHidden()),
                 )
-                if (tool != null && detail.toolOpenable) {
-                    SmallPillButton(
-                        openLabel,
-                        { onOpenTool(tool) },
-                        containerColor = colors.track,
-                    )
-                } else if (source != null && detail.sourceOpenable) {
-                    SmallPillButton(
-                        openLabel,
-                        { onOpenSource(source) },
-                        containerColor = colors.track,
-                    )
-                }
+            } else {
+                HeaderActions(
+                    detail,
+                    toolName,
+                    onEdit = {
+                        renameSession++
+                        editing = true
+                    },
+                    onOpenTool,
+                    onOpenSource,
+                    Modifier.then(leavingHidden()),
+                )
             }
         }
     }
 }
 
+/** 标题卡下面一排小按钮：改名、打开工具或数据源。 */
 @Composable
-private fun RenameField(initial: String, onSave: (String) -> Unit, onCancel: () -> Unit) {
+private fun HeaderActions(
+    detail: RecordDetail,
+    toolName: String,
+    onEdit: () -> Unit,
+    onOpenTool: (ToolId) -> Unit,
+    onOpenSource: (SourceKey) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val colors = ToolboxTheme.colors
+    PillRow(modifier) {
+        SmallPillButton(stringResource(R.string.records_rename), onEdit, containerColor = colors.track)
+        val tool = detail.tool
+        val source = (detail.origin as? RecordOrigin.Source)?.key
+        val openLabel = stringResource(
+            if (RecordDetails.openLabelNeedsSpace(toolName)) R.string.records_open_tool_spaced else R.string.records_open_tool,
+            toolName,
+        )
+        if (tool != null && detail.toolOpenable) {
+            SmallPillButton(
+                openLabel,
+                { onOpenTool(tool) },
+                containerColor = colors.track,
+            )
+        } else if (source != null && detail.sourceOpenable) {
+            SmallPillButton(
+                openLabel,
+                { onOpenSource(source) },
+                containerColor = colors.track,
+            )
+        }
+    }
+}
+
+@Composable
+private fun RenameField(
+    initial: String,
+    session: Int,
+    onSave: (String) -> Unit,
+    onCancel: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
     val colors = ToolboxTheme.colors
     val typography = ToolboxTheme.typography
     val field = rememberTextFieldState(initial)
@@ -358,11 +505,13 @@ private fun RenameField(initial: String, onSave: (String) -> Unit, onCancel: () 
         focusManager.clearFocus()
         onSave(field.text.toString())
     }
-    LaunchedEffect(Unit) {
+    // 每次点「改名」都重来一遍（[session] 变了）：取消后在输入框淡出途中又点了「改名」，
+    // 这一块不会重建，也要照样填回原标题、拿到焦点
+    LaunchedEffect(session) {
         field.setTextAndPlaceCursorAtEnd(initial)
         focus.requestFocus()
     }
-    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+    Column(modifier, verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Box(
             Modifier
                 .fillMaxWidth()
@@ -512,6 +661,7 @@ private fun columnTitle(column: RecordColumn): String =
  */
 @Composable
 private fun PreviewCard(detail: RecordDetail, preview: PreviewState) {
+    val motion = ToolboxTheme.motion
     val columns = detail.columns
     var selected by rememberSaveable(detail.id) { mutableIntStateOf(0) }
     val column = selected.coerceIn(0, (columns.size - 1).coerceAtLeast(0))
@@ -545,23 +695,38 @@ private fun PreviewCard(detail: RecordDetail, preview: PreviewState) {
     ) {
         if (columns.size > 1) {
             val options = remember(columns) { RecordDetails.optionLabels(columns) }
-            if (columns.size <= RecordDetails.MAX_EQUAL_OPTIONS) {
-                OptionGroup(labels = options, selectedIndex = column, onSelect = { selected = it })
+            // 选项上的字是缩短过的：下面写这一列完整的名称和单位。换到没缩短的一列时这一行收起，
+            // 收起途中还写着刚才那一列；和选项之间的 10 dp（ChartCard 的块间距）放在收起的这一块里
+            val fullName = if (options[column] != columns[column].label || columns.size > RecordDetails.MAX_EQUAL_OPTIONS) {
+                columnTitle(columns[column])
             } else {
-                ScrollingOptionGroup(
-                    labels = options,
-                    selectedIndex = column,
-                    onSelect = { selected = it },
-                    descriptions = columns.map { it.label },
-                )
+                null
             }
-            // 选项上的字是缩短过的：下面写这一列完整的名称和单位
-            if (options[column] != columns[column].label || columns.size > RecordDetails.MAX_EQUAL_OPTIONS) {
-                Text(
-                    columnTitle(columns[column]),
-                    style = ToolboxTheme.typography.label,
-                    color = ToolboxTheme.colors.inkSecondary,
-                )
+            val shownName = rememberLastNonNull(fullName)
+            Column {
+                if (columns.size <= RecordDetails.MAX_EQUAL_OPTIONS) {
+                    OptionGroup(labels = options, selectedIndex = column, onSelect = { selected = it })
+                } else {
+                    ScrollingOptionGroup(
+                        labels = options,
+                        selectedIndex = column,
+                        onSelect = { selected = it },
+                        descriptions = columns.map { it.label },
+                    )
+                }
+                AnimatedVisibility(
+                    visible = fullName != null,
+                    enter = motion.expandEnter(),
+                    exit = motion.collapseExit(),
+                    label = "record-column-name",
+                ) {
+                    Text(
+                        shownName.orEmpty(),
+                        style = ToolboxTheme.typography.label,
+                        color = ToolboxTheme.colors.inkSecondary,
+                        modifier = Modifier.padding(top = 10.dp),
+                    )
+                }
             }
         }
         val status = when (preview) {
@@ -634,26 +799,53 @@ private fun ColumnLine(name: String, detail: String) {
 
 /** 删除：先是一个小按钮，点了以后原地换成深色确认卡（「删除」「取消」），不用对话框。 */
 @Composable
-private fun DeleteSection(onDelete: () -> Unit, initiallyConfirming: Boolean) {
+private fun DeleteSection(onDelete: () -> Unit, initiallyConfirming: Boolean, modifier: Modifier = Modifier) {
     var confirming by rememberSaveable { mutableStateOf(initiallyConfirming) }
     val colors = ToolboxTheme.colors
-    if (!confirming) {
-        SmallPillButton(stringResource(R.string.records_delete), { confirming = true }, containerColor = colors.card)
-        return
-    }
-    // 确认卡在页面最底下，展开后会被底部按钮挡住：滚到能看见整张卡，再往下多留出底部按钮的高度
+    val motion = ToolboxTheme.motion
+    val swap = updateTransition(confirming, label = "record-delete")
+    // 确认卡在页面最底下，展开后会被底部按钮挡住：滚到能看见整张卡，再往下多留出底部按钮的高度。
+    // 等胶囊换成确认卡的过渡（连同高度）走完再滚：高度还在长的时候滚动区还没变长，只能滚到一半
     val bringIntoView = remember { BringIntoViewRequester() }
     val barAllowance = with(LocalDensity.current) { 120.dp.toPx() }
-    var cardSize by remember { mutableStateOf(IntSize.Zero) }
-    LaunchedEffect(cardSize) {
-        if (cardSize != IntSize.Zero && !initiallyConfirming) {
-            bringIntoView.bringIntoView(Rect(0f, 0f, cardSize.width.toFloat(), cardSize.height + barAllowance))
+    // 尺寸不放进 State：高度动画每帧都在变，不让这一块每帧重组
+    val size = remember { IntArray(2) }
+    val settled = swap.currentState == swap.targetState
+    LaunchedEffect(confirming, settled) {
+        if (!confirming || !settled || initiallyConfirming) return@LaunchedEffect
+        withFrameNanos { } // 等这一帧排完版，量到的是确认卡最后的大小
+        if (size[1] > 0) bringIntoView.bringIntoView(Rect(0f, 0f, size[0].toFloat(), size[1] + barAllowance))
+    }
+    // 胶囊按钮原地换成深色确认卡：旧的先淡出、新的再淡入，高度平滑地长出来（取消时反过来）
+    swap.AnimatedContent(
+        modifier = modifier
+            .fillMaxWidth()
+            .bringIntoViewRequester(bringIntoView)
+            .onSizeChanged {
+                size[0] = it.width
+                size[1] = it.height
+            },
+        transitionSpec = { motion.contentSwap() },
+    ) { shownConfirming ->
+        if (shownConfirming) {
+            DeleteConfirmCard(onDelete, onCancel = { confirming = false }, Modifier.then(leavingHidden()))
+        } else {
+            SmallPillButton(
+                stringResource(R.string.records_delete),
+                { confirming = true },
+                modifier = Modifier.then(leavingHidden()),
+                containerColor = colors.card,
+            )
         }
     }
+}
+
+/** 删除的确认卡：深底，「删除这条记录？」和说明，下面「删除」「取消」。 */
+@Composable
+private fun DeleteConfirmCard(onDelete: () -> Unit, onCancel: () -> Unit, modifier: Modifier = Modifier) {
+    val colors = ToolboxTheme.colors
     Column(
-        modifier = Modifier
-            .bringIntoViewRequester(bringIntoView)
-            .onSizeChanged { cardSize = it }
+        modifier = modifier
             .fillMaxWidth()
             .clip(ToolboxTheme.shapes.tile)
             .background(colors.ink)
@@ -676,13 +868,26 @@ private fun DeleteSection(onDelete: () -> Unit, initiallyConfirming: Boolean) {
                     active = true,
                 )
             },
-            secondary = { SecondaryActionButton(stringResource(R.string.records_delete_cancel), { confirming = false }) },
+            secondary = { SecondaryActionButton(stringResource(R.string.records_delete_cancel), onCancel) },
         )
     }
 }
 
+/** 一块内容收起途中还显示收起前的样子：返回最近一次不为 null 的 [value]。 */
 @Composable
-private fun MessageStrip(message: DetailMessage) {
+private fun <T : Any> rememberLastNonNull(value: T?): T? {
+    val last = remember { LastValue<T>() }
+    if (value != null) last.value = value
+    return last.value
+}
+
+/** [rememberLastNonNull] 的存放处。不是 State：它只跟着 [value] 变，变的时候调用的地方本来就在重组。 */
+private class LastValue<T : Any> {
+    var value: T? = null
+}
+
+@Composable
+private fun MessageStrip(message: DetailMessage, modifier: Modifier = Modifier) {
     val colors = ToolboxTheme.colors
     val failed = message != DetailMessage.SAVED
     Text(
@@ -697,7 +902,7 @@ private fun MessageStrip(message: DetailMessage) {
         ),
         style = ToolboxTheme.typography.sectionLabel,
         color = if (failed) colors.onAlert else colors.onInk,
-        modifier = Modifier
+        modifier = modifier
             .clip(ToolboxTheme.shapes.pill)
             .background(if (failed) colors.alert else colors.ink)
             .padding(horizontal = 16.dp, vertical = 10.dp)

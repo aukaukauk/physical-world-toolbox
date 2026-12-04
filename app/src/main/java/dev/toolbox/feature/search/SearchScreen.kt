@@ -1,6 +1,9 @@
 package dev.toolbox.feature.search
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibilityScope
+import androidx.compose.animation.EnterExitState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.interaction.DragInteraction
 import androidx.compose.foundation.layout.Arrangement
@@ -9,6 +12,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.asPaddingValues
@@ -54,6 +58,7 @@ import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
@@ -90,6 +95,7 @@ import dev.toolbox.ui.icon
 import dev.toolbox.ui.theme.ToolboxDimens
 import dev.toolbox.ui.theme.ToolboxTheme
 import dev.toolbox.ui.theme.headingLineBreak
+import dev.toolbox.ui.theme.motionItem
 import dev.toolbox.ui.theme.rememberPageSettled
 import dev.toolbox.ui.theme.sharedCard
 
@@ -139,10 +145,14 @@ fun SearchScreen(
     onCategory: (Category) -> Unit,
 ) {
     val colors = ToolboxTheme.colors
+    val motion = ToolboxTheme.motion
     val keyboard = LocalSoftwareKeyboardController.current
     val focusManager = LocalFocusManager.current
     val focusRequester = remember { FocusRequester() }
+    // 结果列表的滚动位置（从工具页回来时保住）；空输入、没有结果各自一个，过渡期间新旧两个列表同时在场，不能共用
     val listState = rememberLazyListState()
+    val idleListState = rememberLazyListState()
+    val emptyListState = rememberLazyListState()
 
     // 第一次进来时聚焦、弹键盘；等转场走完，不在页面展开途中弹
     var autoFocused by rememberSaveable { mutableStateOf(false) }
@@ -162,8 +172,10 @@ fun SearchScreen(
         focusManager.clearFocus()
     }
     // 用手拖动列表时收起键盘，看得到更多结果
-    LaunchedEffect(listState) {
-        listState.interactionSource.interactions.collect { if (it is DragInteraction.Start) keyboard?.hide() }
+    for (s in listOf(listState, idleListState, emptyListState)) {
+        LaunchedEffect(s) {
+            s.interactionSource.interactions.collect { if (it is DragInteraction.Start) keyboard?.hide() }
+        }
     }
     // 搜索词变了回到列表顶上；从工具页回来（词没变）保持原来的位置
     var listedQuery by rememberSaveable { mutableStateOf(state.query) }
@@ -208,61 +220,91 @@ fun SearchScreen(
                     .onFocusChanged { fieldFocused = it.isFocused },
             )
         }
-        LazyColumn(
-            state = listState,
+        // 空输入、没有结果、有结果之间换内容：旧的先淡出，新的再淡入（contentSwap）。只按阶段换，
+        // 打字时结果变了（阶段没变）不整块换，由结果行自己淡入淡出、补位（motionItem）
+        AnimatedContent(
+            targetState = state,
             modifier = Modifier
                 .weight(1f)
-                .fillMaxWidth()
-                .scrollEdgeFade(listState, colors.background),
-            // 底部的 safe drawing 包含键盘：键盘弹出时内容也能滚到键盘上方
-            contentPadding = PaddingValues(
-                start = start,
-                top = ToolboxDimens.SectionGapCompact,
-                end = end,
-                bottom = insets.calculateBottomPadding() + ToolboxDimens.ScreenPadding,
-            ),
-            verticalArrangement = Arrangement.spacedBy(RowGap),
-        ) {
-            when (state.phase) {
-                SearchPhase.IDLE -> idleContent(
-                    onExample = { field.setTextAndPlaceCursorAtEnd(it) },
-                    onCategory = { category ->
-                        keyboard?.hide()
-                        focusManager.clearFocus()
-                        onCategory(category)
-                    },
-                )
-                SearchPhase.SEARCHING -> Unit
-                SearchPhase.NO_RESULTS -> item(key = "empty") {
-                    EmptyState(
-                        title = stringResource(R.string.search_empty_title, state.query.trim()),
-                        message = stringResource(R.string.search_empty_message),
-                        icon = ToolboxIcons.Search,
-                        modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+                .fillMaxWidth(),
+            transitionSpec = { motion.contentSwap() },
+            contentKey = { it.phase },
+            label = "search-phase",
+        ) { shown ->
+            val phaseState = when (shown.phase) {
+                SearchPhase.IDLE -> idleListState
+                SearchPhase.NO_RESULTS -> emptyListState
+                SearchPhase.RESULTS -> listState
+                SearchPhase.SEARCHING -> null
+            }
+            // 进程恢复后的第一帧（还没算出结果）：什么也不显示，也不占用结果列表的滚动位置
+            if (phaseState == null) Spacer(Modifier.fillMaxSize()) else LazyColumn(
+                state = phaseState,
+                modifier = Modifier
+                    .fillMaxSize()
+                    .then(leavingHidden())
+                    .scrollEdgeFade(phaseState, colors.background),
+                // 底部的 safe drawing 包含键盘：键盘弹出时内容也能滚到键盘上方
+                contentPadding = PaddingValues(
+                    start = start,
+                    top = ToolboxDimens.SectionGapCompact,
+                    end = end,
+                    bottom = insets.calculateBottomPadding() + ToolboxDimens.ScreenPadding,
+                ),
+                verticalArrangement = Arrangement.spacedBy(RowGap),
+            ) {
+                when (shown.phase) {
+                    SearchPhase.IDLE -> idleContent(
+                        onExample = { field.setTextAndPlaceCursorAtEnd(it) },
+                        onCategory = { category ->
+                            keyboard?.hide()
+                            focusManager.clearFocus()
+                            onCategory(category)
+                        },
                     )
-                }
-                SearchPhase.RESULTS -> {
-                    item(key = "count") {
-                        SectionLabel(
-                            text = stringResource(R.string.search_result_count, state.results.size),
+                    SearchPhase.SEARCHING -> Unit
+                    SearchPhase.NO_RESULTS -> item(key = "empty") {
+                        EmptyState(
+                            title = stringResource(R.string.search_empty_title, shown.query.trim()),
+                            message = stringResource(R.string.search_empty_message),
+                            icon = ToolboxIcons.Search,
                             modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
                         )
                     }
-                    items(state.results, key = { it.id }) { result ->
-                        SearchResultRow(
-                            result = result,
-                            onClick = {
-                                keyboard?.hide()
-                                focusManager.clearFocus()
-                                onResult(result.target)
-                            },
-                        )
+                    SearchPhase.RESULTS -> {
+                        item(key = "count") {
+                            SectionLabel(
+                                text = stringResource(R.string.search_result_count, shown.results.size),
+                                modifier = Modifier
+                                    .then(motionItem())
+                                    .semantics { liveRegion = LiveRegionMode.Polite },
+                            )
+                        }
+                        items(shown.results, key = { it.id }) { result ->
+                            SearchResultRow(
+                                result = result,
+                                onClick = {
+                                    keyboard?.hide()
+                                    focusManager.clearFocus()
+                                    onResult(result.target)
+                                },
+                                modifier = Modifier.then(motionItem()),
+                            )
+                        }
                     }
                 }
             }
         }
     }
 }
+
+/**
+ * 过渡中正在离开的那一份内容：读屏不再念它（新旧两份同时在场时只念新的）。
+ * 只在进出状态变的时候重组一次。
+ */
+@Composable
+private fun AnimatedVisibilityScope.leavingHidden(): Modifier =
+    if (transition.targetState == EnterExitState.PostExit) Modifier.clearAndSetSemantics { } else Modifier
 
 /** 行与行之间 8（和首页数据源列表一样）。 */
 private val RowGap = 8.dp
