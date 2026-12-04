@@ -27,7 +27,7 @@
     <string name="records_summary">%1$d 条记录 · 占用 %2$s</string>
     <string name="records_loading">正在读取记录…</string>
     <string name="records_empty_title">还没有记录</string>
-    <string name="records_empty_message">在工具页点「录制」开始，录下的数据会出现在这里，可以看曲线、分享或保存成 CSV。录制只在工具页开着时进行，离开或切到后台会自动停止并保存。</string>
+    <string name="records_empty_message">在工具页或数据源页点「录制」开始，录下的数据会出现在这里，可以看曲线、分享或保存成 CSV。录制只在那一页开着时进行，离开或切到后台会自动停止并保存。</string>
     <string name="records_load_failed">读不了记录目录。</string>
     <!-- 一行的第二行：「声级计 · 今天 14:20 · 125 KB」 -->
     <string name="records_row_subtitle">%1$s · %2$s · %3$s</string>
