@@ -1,0 +1,82 @@
+package dev.toolbox.core.export
+
+import android.content.ClipData
+import android.content.ContentResolver
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
+import androidx.core.content.FileProvider
+import java.io.File
+import java.io.IOException
+import java.time.Instant
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+import java.util.Locale
+
+/**
+ * 工具导出的一次性文件（GPX 轨迹、WAV、传感器清单……）：先写进缓存目录的 `exports/`，再交给系统分享面板，
+ * 或者复制到用户用「保存到…」（`ACTION_CREATE_DOCUMENT`）选的位置。
+ *
+ * 和录制记录的 CSV 共用一个 FileProvider（清单里的 `<包名>.records`，路径在 `res/xml/record_paths.xml`）。
+ * 录制记录本身的分享、另存在 `core/record/RecordExport.kt`，不走这里。
+ *
+ * 都是磁盘操作，在 IO 线程上调用。
+ */
+object Exports {
+
+    /**
+     * 在 `exports/` 里准备一个空位置，调用方自己往返回的文件里写。同名的旧文件会被覆盖；
+     * 放了超过 [KEEP_MILLIS] 的旧导出顺手删掉（分享出去的文件接收方当时就读完了）。
+     *
+     * @param fileName 文件名（带扩展名），用 [exportFileName] 生成。
+     */
+    fun newFile(context: Context, fileName: String, nowMillis: Long = System.currentTimeMillis()): File {
+        val dir = File(context.cacheDir, DIR)
+        if (!dir.isDirectory && !dir.mkdirs()) throw IOException("无法创建导出目录")
+        dir.listFiles()?.forEach { old -> if (nowMillis - old.lastModified() > KEEP_MILLIS) old.delete() }
+        return File(dir, fileName)
+    }
+
+    /** 分享 [file]（必须是 [newFile] 给的位置）。接收的应用拿到临时的只读授权，看到的文件名就是 [file] 的名字。 */
+    fun shareIntent(context: Context, file: File, mimeType: String): Intent {
+        val uri = FileProvider.getUriForFile(context, "${context.packageName}.records", file, file.name)
+        return Intent(Intent.ACTION_SEND).apply {
+            type = mimeType
+            putExtra(Intent.EXTRA_STREAM, uri)
+            clipData = ClipData.newRawUri(file.name, uri)
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        }
+    }
+
+    /** 把 [file] 复制到 `ACTION_CREATE_DOCUMENT` 选中的位置。 */
+    fun copyTo(resolver: ContentResolver, file: File, target: Uri) {
+        file.inputStream().use { input ->
+            val output = resolver.openOutputStream(target, "wt") ?: throw IOException("无法打开目标文件")
+            output.use { input.copyTo(it) }
+        }
+    }
+
+    private const val DIR = "exports"
+    private const val KEEP_MILLIS = 24L * 60 * 60 * 1000
+}
+
+private val stamp = DateTimeFormatter.ofPattern("yyyyMMdd_HHmm", Locale.ROOT)
+private val invalidNameChars = Regex("""[\p{Cntrl}<>:"/\\|?*]+""")
+
+/**
+ * 导出文件名：「标题_20261203_2305.扩展名」。标题里文件系统不认的字符换成下划线，最多留 55 个字
+ * （给日期和扩展名留出余地，长的中文标题不会超出文件名的字节上限）；标题空了用「导出」。纯函数。
+ *
+ * @param extension 扩展名，不带点。
+ */
+fun exportFileName(
+    title: String,
+    extension: String,
+    epochMillis: Long,
+    zone: ZoneId = ZoneId.systemDefault(),
+): String {
+    val cleaned = title.replace(invalidNameChars, "_").trim(' ', '.', '_')
+    val short = cleaned.codePoints().limit(55).toArray().let { String(it, 0, it.size) }.ifEmpty { "导出" }
+    val time = stamp.format(Instant.ofEpochMilli(epochMillis).atZone(zone))
+    return "${short}_$time.$extension"
+}

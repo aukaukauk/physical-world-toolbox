@@ -1,4 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <paths xmlns:android="http://schemas.android.com/apk/res/android">
     <files-path name="record_csv" path="records/csv/" />
+    <!-- 工具导出的一次性文件（GPX、WAV、清单），见 core/export/Exports.kt -->
+    <cache-path name="exports" path="exports/" />
 </paths>
