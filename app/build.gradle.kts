@@ -97,6 +97,9 @@ dependencies {
     implementation(libs.androidx.core.uwb)
     implementation(libs.google.arcore)
 
+    // 条码生成、屏幕传文件：二维码和一维码的编码、解码。只用 core，不引入 android 扩展包
+    implementation(libs.zxing.core)
+
     implementation(platform(libs.androidx.compose.bom))
     implementation(libs.androidx.compose.ui)
     implementation(libs.androidx.compose.ui.graphics)

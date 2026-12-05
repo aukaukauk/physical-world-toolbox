@@ -47,7 +47,16 @@ enum class Hardware {
     WIFI,
     WIFI_RTT,
     BLUETOOTH_LE,
+
+    /** 经典蓝牙（`FEATURE_BLUETOOTH`）：查找周围的经典蓝牙设备、把手机当蓝牙键鼠（HID 设备）。 */
+    BLUETOOTH_CLASSIC,
+
+    /** 蓝牙信道探测（系统特性 `android.hardware.bluetooth_le.channel_sounding`，Android 16、蓝牙 6.0 芯片）。 */
+    BLUETOOTH_CS,
     NFC,
+
+    /** NFC 主机卡模拟（`FEATURE_NFC_HOST_CARD_EMULATION`）：标签模拟、读卡器探测。 */
+    NFC_HCE,
     CONSUMER_IR,
     UWB,
     TELEPHONY,

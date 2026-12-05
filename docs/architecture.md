@@ -1,6 +1,6 @@
 # 框架说明（给写页面的人）
 
-非界面框架和各页面共用的约定。目录里的 46 个工具都已经做成页面，录制、「记录」页签和搜索也接上了。写页面、改页面之前读这一篇。
+非界面框架和各页面共用的约定。目录里有 88 个工具，其中 46 个已经做成页面，其余 42 个先登记在目录里、标「待做」；录制、「记录」页签和搜索也接上了。写页面、改页面之前读这一篇。
 
 ## 包结构
 
@@ -25,8 +25,8 @@ dev.toolbox
 │   │   ├── DataSourceId.kt    数据层数据源：分类、单位、轴数、物理参照、pending（待做）
 │   │   ├── SourceKey.kt       数据源的键：Builtin(DataSourceId) 或 Sensor(任意一个系统传感器)
 │   │   ├── SensorTypes.kt     标准传感器类型表：中文名、单位、各轴含义、所需权限
-│   │   ├── Tool.kt            ToolId（46 个）+ Tool
-│   │   └── ToolCatalog.kt     46 条目录、分区、头部统计、「背后的数据源」「用到它的工具」
+│   │   ├── Tool.kt            ToolId（88 个）+ Tool
+│   │   └── ToolCatalog.kt     88 条目录、分区、头部统计、「背后的数据源」「用到它的工具」
 │   ├── source/              数据源
 │   │   ├── DataSource.kt      DataSource<R> 接口、Reading、SourceInfo、shareWhileForeground
 │   │   ├── SensorSource.kt    任意一个 SensorManager 传感器，带 status
@@ -59,16 +59,25 @@ dev.toolbox
 │   ├── search/              搜索：SearchIndex、CatalogSearch（工具和数据源的条目）、Pinyin（拼音和首字母匹配）
 │   ├── permission/          权限：AppPermission、PermissionGate、PermissionPrompt
 │   ├── perf/                JankTracking：profile 包里按页面记录掉帧（见 docs/performance.md）
-│   └── nav/                 Routes、AppNavigator、ToolboxNavHost、PageTransitionSpec
+│   └── nav/                 Routes、AppNavigator、ToolboxNavHost、PageTransitionSpec、
+│                            PendingToolPage（还没做的工具的占位页，全部做完后删掉）
 ├── feature/                 每屏一个包
 │   ├── home/ category/ datasource/ search/ records/                      首页、分类页、数据源详情页、搜索、记录（列表和详情）
 │   ├── light/ colorpick/ colortemp/ exposure/ flicker/ torch/ colorgen/ strobe/            光与色
+│   │   barcode/ qrtransfer/
 │   ├── sound/ pitch/ scope/ spectrum/ actimer/ reverb/ timegrapher/ tonegen/ noisegen/ metronome/   声音
+│   │   bounce/ taptest/ tacho/ mains/ doppler/ dtmf/ hearing/ radioclock/
 │   ├── gmeter/ attitude/ vibration/ steps/                               运动与振动
+│   │   freefall/ friction/ elevator/ jumprope/ pdr/ dice/
 │   ├── level/ ruler/ protractor/ height/ armeasure/ sonar/ rtt/ uwb/     尺寸与角度
+│   │   pairrange/ csranging/
 │   ├── compass/ sky/ altitude/ gps/ speed/ track/ sunmoon/               位置与导航
+│   │   sextant/ satpass/ carperf/ gnsstime/ navmsg/ dualfreq/
 │   ├── cellsignal/ wifisignal/ blescan/ gatt/ nfc/ irremote/             无线信号
+│   │   celllog/ signalmap/ blefinder/ trackers/ btclassic/ droneid/ beacon/ blesensor/ hid/
+│   │   tagemu/ readerprobe/ bankcard/ passport/ irlibrary/ irshutter/ vault/
 │   └── battery/ usb/ sensorlist/                                         设备本体
+│       audiocheck/ inputtest/
 └── ui/                      设计系统（主题、组件、CategoryStyle），由设计那边维护
 ```
 
@@ -126,15 +135,17 @@ AR 测量自己管 ARCore 会话，但也要向 `CameraArbiter` 登记，和别�
 
 | 分类 | 工具 → 包 / 入口 |
 | --- | --- |
-| 声音 | 音调侦测 `pitch/PitchRoute`、示波器 `scope/ScopeRoute`、频谱分析仪 `spectrum/SpectrumRoute`、声学秒表 `actimer/AcousticTimerRoute`、混响时间 `reverb/ReverbRoute`、校表仪 `timegrapher/TimegrapherRoute`、音调发生器 `tonegen/ToneGenRoute`、噪声 / 扫频 `noisegen/NoiseGenRoute`、节拍器 `metronome/MetronomeRoute` |
-| 运动与振动 | G 值仪表 `gmeter/GMeterRoute`、姿态仪 `attitude/AttitudeRoute`、振动频谱 `vibration/VibrationRoute`、计步 `steps/PedometerRoute` |
-| 尺寸与角度 | 直尺 `ruler/RulerRoute`、量角器 `protractor/ProtractorRoute`、测高仪 `height/HeightRoute`、AR 测量 `armeasure/ArMeasureRoute`、声呐测距 `sonar/SonarRoute`、Wi-Fi RTT `rtt/WifiRttRoute`、UWB `uwb/UwbRoute` |
-| 位置与导航 | 海拔与气压趋势 `altitude/AltitudeRoute`、GPS `gps/GpsRoute`、速度表 `speed/SpeedometerRoute`、轨迹测量 `track/TrackRoute`、太阳 / 月亮 `sunmoon/SunMoonRoute` |
-| 无线信号 | 蜂窝信号 `cellsignal/CellSignalRoute`、Wi-Fi 信号 `wifisignal/WifiSignalRoute`、蓝牙扫描 `blescan/BleScanRoute`、GATT 浏览器 `gatt/GattRoute`、NFC `nfc/NfcRoute`、红外遥控 `irremote/IrRemoteRoute` |
-| 设备本体 | 充电与电池 `battery/BatteryRoute`、USB `usb/UsbRoute`、全传感器列表 `sensorlist/SensorListRoute` |
+| 光与色 | 条码生成 `barcode/BarcodeRoute`、屏幕传文件 `qrtransfer/QrTransferRoute` |
+| 声音 | 音调侦测 `pitch/PitchRoute`、示波器 `scope/ScopeRoute`、频谱分析仪 `spectrum/SpectrumRoute`、声学秒表 `actimer/AcousticTimerRoute`、混响时间 `reverb/ReverbRoute`、校表仪 `timegrapher/TimegrapherRoute`、音调发生器 `tonegen/ToneGenRoute`、噪声 / 扫频 `noisegen/NoiseGenRoute`、节拍器 `metronome/MetronomeRoute`、弹跳球 `bounce/BounceRoute`、敲击听诊 `taptest/TapTestRoute`、声学转速表 `tacho/TachoRoute`、电网频率表 `mains/MainsRoute`、多普勒测速 `doppler/DopplerRoute`、DTMF 按键音 `dtmf/DtmfRoute`、听力上限 `hearing/HearingTestRoute`、电波钟对时 `radioclock/RadioClockRoute` |
+| 运动与振动 | G 值仪表 `gmeter/GMeterRoute`、姿态仪 `attitude/AttitudeRoute`、振动频谱 `vibration/VibrationRoute`、计步 `steps/PedometerRoute`、自由落体测高 `freefall/FreeFallRoute`、摩擦系数 `friction/FrictionRoute`、电梯测速 `elevator/ElevatorRoute`、跳绳计数 `jumprope/JumpRopeRoute`、室内步行轨迹 `pdr/PdrRoute`、物理骰子 `dice/DiceRoute` |
+| 尺寸与角度 | 直尺 `ruler/RulerRoute`、量角器 `protractor/ProtractorRoute`、测高仪 `height/HeightRoute`、AR 测量 `armeasure/ArMeasureRoute`、声呐测距 `sonar/SonarRoute`、Wi-Fi RTT `rtt/WifiRttRoute`、UWB `uwb/UwbRoute`、双机声学测距 `pairrange/PairRangeRoute`、蓝牙测距 `csranging/CsRangingRoute` |
+| 位置与导航 | 海拔与气压趋势 `altitude/AltitudeRoute`、GPS `gps/GpsRoute`、速度表 `speed/SpeedometerRoute`、轨迹测量 `track/TrackRoute`、太阳 / 月亮 `sunmoon/SunMoonRoute`、电子六分仪 `sextant/SextantRoute`、空间站过境 `satpass/SatPassRoute`、车辆性能计 `carperf/CarPerfRoute`、卫星授时 `gnsstime/GnssTimeRoute`、导航电文 `navmsg/NavMessageRoute`、双频实验 `dualfreq/DualFreqRoute` |
+| 无线信号 | 蜂窝信号 `cellsignal/CellSignalRoute`、Wi-Fi 信号 `wifisignal/WifiSignalRoute`、蓝牙扫描 `blescan/BleScanRoute`、GATT 浏览器 `gatt/GattRoute`、NFC `nfc/NfcRoute`、红外遥控 `irremote/IrRemoteRoute`、基站收集簿 `celllog/CellLogRoute`、信号地图 `signalmap/SignalMapRoute`、蓝牙寻物 `blefinder/BleFinderRoute(nav, address: String?)`、跟踪器雷达 `trackers/TrackersRoute`、经典蓝牙 `btclassic/BtClassicRoute`、无人机识别 `droneid/DroneIdRoute`、信标发射 `beacon/BeaconRoute`、BLE 传感器 `blesensor/BleSensorRoute`、蓝牙键鼠 `hid/HidRoute`、标签模拟 `tagemu/TagEmuRoute`、读卡器探测 `readerprobe/ReaderProbeRoute`、银行卡 `bankcard/BankCardRoute`、电子护照 `passport/PassportRoute`、红外码库 `irlibrary/IrLibraryRoute`、红外快门 `irshutter/IrShutterRoute`、收藏柜 `vault/VaultRoute` |
+| 设备本体 | 充电与电池 `battery/BatteryRoute`、USB `usb/UsbRoute`、全传感器列表 `sensorlist/SensorListRoute`、声学硬件体检 `audiocheck/AudioCheckRoute`、手柄与键盘 `inputtest/InputTestRoute` |
 
 `Routes.toolRoute(id)` 是每个工具的路由（导航图用它注册），`Routes.tool(id)` 只对目录里 `implemented = true` 的工具返回路由，
-所以没做完的工具点不开。现在 46 个工具都是 `implemented = true`；以后新加的工具做完之前先标 false，分类页会显示「待做」。
+所以没做完的工具点不开。目录里 88 个工具，其中 46 个是 `implemented = true`，其余做完之前标 false，分类页显示「待做」。
+还没做的工具的入口文件现在都调 `PendingToolPage`（只有标题和返回），做一个工具时把它包里的入口文件整个换掉。
 
 导航图调的是 `DataSourceRoute(key, nav)`：Builtin 键转给 `DataSourceRoute(source, nav)`，
 其余传感器用通用的传感器数据源页（名称、不可读的原因、`values[i]` 列表）。
@@ -142,7 +153,8 @@ AR 测量自己管 ARCore 会话，但也要向 `CameraArbiter` 登记，和别�
 `AppNavigator` 提供 `back()`、`openCategory(Category)`、`openTool(ToolId)`、`openDataSource(SourceKey)`
 （`openDataSource(DataSourceId)` 等于 `openDataSource(SourceKey.Builtin(id))`）、`openSearch()`、
 `openRecord(id)`（记录详情页；id 不合法时什么也不做）、`openGattDevice(address)`（蓝牙扫描页点「连接并查看服务」时用，
-地址不合法时什么也不做）。没实现的工具 `openTool` 什么也不做。预览里用 `AppNavigator.Noop`。转场期间的重复点击已经被挡掉。
+地址不合法时什么也不做）、`openBleFinder(address)`（直接找某台设备的蓝牙寻物；蓝牙寻物还没实现、或地址不合法时
+什么也不做，路由是 `Routes.BLE_FINDER_DEVICE`，参数和 GATT 的一样）。没实现的工具 `openTool` 什么也不做。预览里用 `AppNavigator.Noop`。转场期间的重复点击已经被挡掉。
 
 ### 页面转场：返回和「展开完了没有」
 
@@ -468,7 +480,8 @@ if (!gate.state.isReady) PermissionPrompt(gate, rationale = stringResource(R.str
 - 状态在进入页面、申请返回、回到前台、定位开关变化时自动重查。
 - ViewModel 要等 `isReady` 才订阅需要权限的数据源（见上面的 `setActive`）。权限闸门在页面里，不在 ViewModel 里。
 - 清单里声明了、可以真正申请的：`MICROPHONE`、`LOCATION_APPROXIMATE`、`LOCATION_PRECISE`、`CAMERA`、`NEARBY_DEVICES`、
-  `NEARBY_DEVICES_CONNECT`、`BLUETOOTH_CONNECT`、`UWB_RANGING`、`WIFI_RANGING`、`ACTIVITY_RECOGNITION`。
+  `NEARBY_DEVICES_CONNECT`、`BLUETOOTH_CONNECT`、`UWB_RANGING`、`WIFI_RANGING`、`ACTIVITY_RECOGNITION`、
+  `BLUETOOTH_ADVERTISE`、`BLUETOOTH_PERIPHERAL`、`BLE_CS_RANGING`。
   `PHONE_STATE`、`USB_DEVICE` 只用于目录展示：蜂窝的读数不要 `READ_PHONE_STATE`，USB 由系统按设备弹窗授权。
 - 附近设备（蓝牙扫描，`NEARBY_DEVICES`）随系统版本不同：Android 12 起是 `BLUETOOTH_SCAN`（清单里 `neverForLocation`，不要定位权限和
   定位开关）；Android 10、11 是精确位置加系统定位开关（`BLUETOOTH` / `BLUETOOTH_ADMIN` 安装时就有，`maxSdkVersion="30"`），
@@ -479,6 +492,12 @@ if (!gate.state.isReady) PermissionPrompt(gate, rationale = stringResource(R.str
   - `UWB_RANGING`：Android 12 起的 `UWB_RANGING`；更低的系统没有 UWB 接口，UWB 页直接说明，不用闸门。
   - `WIFI_RANGING`（Wi-Fi RTT）：精确位置，Android 13 起再加 `NEARBY_WIFI_DEVICES`（清单里没有写 `neverForLocation`，测距就是在推断位置），
     系统定位开关也要开着。别的页面读 Wi-Fi 扫描结果只要精确位置。
+  - `BLUETOOTH_ADVERTISE`（发 BLE 广播，信标发射）：Android 12 起 `BLUETOOTH_ADVERTISE`；更低的系统靠安装时的 `BLUETOOTH_ADMIN`，
+    页面直接放行。见 `bluetoothAdvertisePermissions(sdkInt)`。
+  - `BLUETOOTH_PERIPHERAL`（手机当蓝牙外设：BLE 传感器、蓝牙键鼠）：Android 12 起 `BLUETOOTH_ADVERTISE` + `BLUETOOTH_CONNECT`，
+    系统只弹一次；更低的系统页面直接放行。见 `bluetoothPeripheralPermissions(sdkInt)`。
+  - `BLE_CS_RANGING`（蓝牙测距，信道探测）：Android 16 起 `BLUETOOTH_SCAN` + `BLUETOOTH_CONNECT` + `BLUETOOTH_ADVERTISE` + `RANGING`；
+    更低的系统没有这个接口，页面直接说明，不用闸门。见 `bleCsRangingPermissions(sdkInt)`。
 - 身体活动（`ACTIVITY_RECOGNITION`）：计步页读计步器、步伐检测前申请。
 - 相机：`rememberPermissionGate(AppPermission.CAMERA)`，用途说明没有更具体的说法时用
   `stringResource(AppPermission.CAMERA.defaultRationale!!)`。「仅本次允许」被系统收回后（系统会结束进程），
@@ -524,14 +543,17 @@ if (!gate.state.isReady) PermissionPrompt(gate, rationale = stringResource(R.str
 - 相机：`Hardware.BACK_CAMERA`（`FEATURE_CAMERA`，后置）、`Hardware.FLASH`（`FEATURE_CAMERA_FLASH`）。只查系统声明，不打开相机。
 - `Hardware.ARCORE`：系统声明了 `FEATURE_CAMERA_AR`，或者装着 ARCore 服务（`com.google.ar.core`）就算有。很多支持 ARCore 的手机并不声明
   这个系统特性；到底能不能用，AR 测量页打开时再问 ARCore（需要安装、需要更新、本机不支持各有说明）。
-- NFC、红外发射器、UWB、Wi-Fi RTT、USB 主机模式同样只查系统特性。清单里它们都是 `required="false"`，没有的机器也能安装，
+- NFC、红外发射器、UWB、Wi-Fi RTT、USB 主机模式同样只查系统特性。
+- `Hardware.BLUETOOTH_CLASSIC`（`FEATURE_BLUETOOTH`，经典蓝牙）、`Hardware.NFC_HCE`（`FEATURE_NFC_HOST_CARD_EMULATION`，
+  NFC 主机卡模拟）、`Hardware.BLUETOOTH_CS`（`android.hardware.bluetooth_le.channel_sounding`，蓝牙信道探测；常量是 API 36 才有的，
+  照 UWB 直接写字符串）也只查系统特性。系统版本的要求（读卡器探测要 Android 15、蓝牙测距要 Android 16）不进 `Hardware`，由页面自己判断。清单里它们都是 `required="false"`，没有的机器也能安装，
   对应工具在分类页标「本机不支持」。
 
 ## 目录（对应新设计）
 
 - `ToolCatalog.sections(category)`：分类页的分区（标题、说明、计数文案、工具），`showsSectionCounts` 表示分区标题旁是否带数量。
 - `ToolCatalog.header(category).format { id, args -> resources.getString(id, *args) }`（`resources` 取自
-  `LocalContext.current.resources`）：头部统计，例如「8 个工具 · 5 个测量，3 个发出」。
+  `LocalContext.current.resources`）：头部统计，例如「10 个工具 · 5 个测量，5 个发出」。
 - `ToolCatalog.sourcesBehind(category)`：分类页底部「背后的数据源」；`ToolCatalog.usingSource(id)`：数据源页「用到它的工具」。
 - `Tool.tag`（卡片上的小标签）、`Tool.cardTitle`（卡片上的名称，水平仪的卡片名和页面标题不同）。
 - `HardwareInventory.EVERYTHING` 给预览用。

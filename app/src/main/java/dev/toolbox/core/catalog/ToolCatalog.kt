@@ -12,6 +12,10 @@ import dev.toolbox.core.catalog.Category.WIRELESS
 import dev.toolbox.core.catalog.Direction.EMIT
 import dev.toolbox.core.catalog.Direction.MEASURE
 import dev.toolbox.core.permission.AppPermission.ACTIVITY_RECOGNITION
+import dev.toolbox.core.permission.AppPermission.BLE_CS_RANGING
+import dev.toolbox.core.permission.AppPermission.BLUETOOTH_ADVERTISE
+import dev.toolbox.core.permission.AppPermission.BLUETOOTH_CONNECT
+import dev.toolbox.core.permission.AppPermission.BLUETOOTH_PERIPHERAL
 import dev.toolbox.core.permission.AppPermission.CAMERA
 import dev.toolbox.core.permission.AppPermission.LOCATION_APPROXIMATE
 import dev.toolbox.core.permission.AppPermission.LOCATION_PRECISE
@@ -25,7 +29,8 @@ import dev.toolbox.core.permission.AppPermission.WIFI_RANGING
 /**
  * 分类页上的一栏（新稿）。
  *
- * @property title 栏标题：测量、发出、随手量、测距、读写与发射、工具；位置与导航的两栏直接用「不需要权限」「需要定位权限」做标题。
+ * @property title 栏标题：测量、实验、发出、随手量、测距、工具，无线信号按技术分栏（蜂窝与 Wi-Fi、蓝牙、NFC、红外、收藏）；
+ *   位置与导航的前两栏直接用「不需要权限」「需要定位权限」做标题。
  * @property note 栏标题旁的灰色标签（「用摄像头的需要相机权限」「不需要权限」）；没有为 null。
  * @property countLabel 头部统计里这一栏叫什么（「5 个测量，3 个发出」里的「测量」「发出」）；为 null 的分类头部只写总数。
  * @property tools 按显示顺序。
@@ -56,7 +61,7 @@ data class CategoryHeader(val total: Int, val parts: List<Part>) {
 }
 
 /**
- * 工具目录：全部 46 个工具。首页的工具数、分类页的卡片都从这里生成，页面里不写死。
+ * 工具目录：全部 88 个工具。首页的工具数、分类页的卡片都从这里生成，页面里不写死。
  *
  * 加一个工具：在 [ToolId] 加标识，在下面的列表加一条，在 [sections] 里放进某一栏，
  * 在 `strings_catalog.xml` 加名称和说明。每类的数量由单元测试 `ToolCatalogTest` 锁定，改数量要同时改测试。
@@ -109,6 +114,11 @@ object ToolCatalog {
             ToolId.STROBE, R.string.tool_strobe, R.string.tool_strobe_blurb, LIGHT_COLOR, E,
             implemented = true,
         ),
+        Tool(ToolId.BARCODE, R.string.tool_barcode, R.string.tool_barcode_blurb, LIGHT_COLOR, E),
+        Tool(
+            ToolId.QR_TRANSFER, R.string.tool_qr_transfer, R.string.tool_qr_transfer_blurb, LIGHT_COLOR, E,
+            optionalPermissions = setOf(CAMERA),
+        ),
 
         // ── 声音 ──
         mic(ToolId.SOUND_LEVEL, R.string.tool_sound_level, R.string.tool_sound_level_blurb, implemented = true),
@@ -118,6 +128,11 @@ object ToolCatalog {
         mic(ToolId.ACOUSTIC_STOPWATCH, R.string.tool_acoustic_stopwatch, R.string.tool_acoustic_stopwatch_blurb, implemented = true),
         mic(ToolId.REVERB_RT60, R.string.tool_reverb_rt60, R.string.tool_reverb_rt60_blurb, implemented = true),
         mic(ToolId.TIMEGRAPHER, R.string.tool_timegrapher, R.string.tool_timegrapher_blurb, implemented = true),
+        mic(ToolId.BOUNCING_BALL, R.string.tool_bouncing_ball, R.string.tool_bouncing_ball_blurb),
+        mic(ToolId.TAP_TEST, R.string.tool_tap_test, R.string.tool_tap_test_blurb),
+        mic(ToolId.ACOUSTIC_TACHOMETER, R.string.tool_acoustic_tachometer, R.string.tool_acoustic_tachometer_blurb),
+        mic(ToolId.MAINS_FREQUENCY, R.string.tool_mains_frequency, R.string.tool_mains_frequency_blurb),
+        mic(ToolId.DOPPLER, R.string.tool_doppler, R.string.tool_doppler_blurb),
         Tool(
             ToolId.TONE_GENERATOR, R.string.tool_tone_generator, R.string.tool_tone_generator_blurb, SOUND, E,
             requires = listOf(needs(Hardware.SPEAKER)),
@@ -132,6 +147,21 @@ object ToolCatalog {
             ToolId.METRONOME, R.string.tool_metronome, R.string.tool_metronome_blurb, SOUND, E,
             requires = listOf(anyOf(Hardware.SPEAKER, Hardware.VIBRATOR)),
             implemented = true,
+        ),
+        Tool(
+            ToolId.DTMF, R.string.tool_dtmf, R.string.tool_dtmf_blurb, SOUND, E,
+            optionalPermissions = setOf(MICROPHONE),
+            sources = listOf(DataSourceId.MICROPHONE),
+            requires = listOf(needs(Hardware.SPEAKER)),
+        ),
+        Tool(
+            ToolId.HEARING_TEST, R.string.tool_hearing_test, R.string.tool_hearing_test_blurb, SOUND, E,
+            requires = listOf(needs(Hardware.SPEAKER)),
+        ),
+        Tool(
+            ToolId.RADIO_CLOCK, R.string.tool_radio_clock, R.string.tool_radio_clock_blurb, SOUND, E,
+            optionalPermissions = setOf(LOCATION_PRECISE),
+            requires = listOf(needs(Hardware.SPEAKER)),
         ),
 
         // ── 运动与振动 ──
@@ -160,6 +190,37 @@ object ToolCatalog {
             sources = listOf(DataSourceId.STEP_COUNTER),
             requires = listOf(needs(Hardware.STEP_COUNTER)),
             implemented = true,
+        ),
+        Tool(
+            ToolId.FREE_FALL, R.string.tool_free_fall, R.string.tool_free_fall_blurb, MOTION, M,
+            sources = listOf(DataSourceId.ACCELEROMETER),
+            requires = listOf(needs(Hardware.ACCELEROMETER)),
+        ),
+        Tool(
+            ToolId.FRICTION, R.string.tool_friction, R.string.tool_friction_blurb, MOTION, M,
+            sources = listOf(DataSourceId.ACCELEROMETER),
+            requires = listOf(needs(Hardware.ACCELEROMETER)),
+        ),
+        Tool(
+            ToolId.ELEVATOR, R.string.tool_elevator, R.string.tool_elevator_blurb, MOTION, M,
+            sources = listOf(DataSourceId.ACCELEROMETER, DataSourceId.GRAVITY, DataSourceId.PRESSURE),
+            requires = listOf(needs(Hardware.ACCELEROMETER)),
+        ),
+        Tool(
+            ToolId.JUMP_ROPE, R.string.tool_jump_rope, R.string.tool_jump_rope_blurb, MOTION, M,
+            sources = listOf(DataSourceId.ACCELEROMETER),
+            requires = listOf(needs(Hardware.ACCELEROMETER)),
+        ),
+        Tool(
+            ToolId.INDOOR_TRACK, R.string.tool_indoor_track, R.string.tool_indoor_track_blurb, MOTION, M,
+            permissions = setOf(ACTIVITY_RECOGNITION),
+            sources = listOf(DataSourceId.ROTATION_VECTOR, DataSourceId.PRESSURE),
+            requires = listOf(needs(Hardware.STEP_COUNTER), needs(Hardware.ROTATION_VECTOR)),
+        ),
+        Tool(
+            ToolId.DICE, R.string.tool_dice, R.string.tool_dice_blurb, MOTION, M,
+            sources = listOf(DataSourceId.ACCELEROMETER),
+            requires = listOf(needs(Hardware.ACCELEROMETER)),
         ),
 
         // ── 尺寸与角度 ──
@@ -214,6 +275,19 @@ object ToolCatalog {
             tag = R.string.tool_uwb_ranging_tag,
             implemented = true,
         ),
+        Tool(
+            ToolId.PAIR_RANGING, R.string.tool_pair_ranging, R.string.tool_pair_ranging_blurb, SIZE_ANGLE, M,
+            permissions = setOf(MICROPHONE),
+            sources = listOf(DataSourceId.MICROPHONE),
+            requires = listOf(needs(Hardware.SPEAKER), needs(Hardware.MICROPHONE)),
+        ),
+        Tool(
+            ToolId.BLE_CS_RANGING, R.string.tool_ble_cs_ranging, R.string.tool_ble_cs_ranging_blurb, SIZE_ANGLE, M,
+            permissions = setOf(BLE_CS_RANGING),
+            sources = listOf(DataSourceId.BLUETOOTH),
+            requires = listOf(needs(Hardware.BLUETOOTH_CS)),
+            tag = R.string.tool_ble_cs_ranging_tag,
+        ),
 
         // ── 位置与导航 ──
         Tool(
@@ -234,6 +308,12 @@ object ToolCatalog {
             implemented = true,
             tag = R.string.tool_altitude_pressure_tag,
         ),
+        Tool(
+            ToolId.SEXTANT, R.string.tool_sextant, R.string.tool_sextant_blurb, POSITION, M,
+            optionalPermissions = setOf(CAMERA, LOCATION_APPROXIMATE),
+            sources = listOf(DataSourceId.GRAVITY, DataSourceId.ACCELEROMETER),
+            requires = listOf(anyOf(Hardware.GRAVITY, Hardware.ACCELEROMETER)),
+        ),
         gnss(ToolId.GPS, R.string.tool_gps, R.string.tool_gps_blurb, implemented = true),
         // 「原始观测量」按钮通往 GNSS 原始观测量数据源页
         gnss(
@@ -253,6 +333,33 @@ object ToolCatalog {
             permissions = setOf(LOCATION_APPROXIMATE),
             implemented = true,
         ),
+        Tool(
+            ToolId.SAT_PASS, R.string.tool_sat_pass, R.string.tool_sat_pass_blurb, POSITION, M,
+            permissions = setOf(LOCATION_APPROXIMATE),
+        ),
+        Tool(
+            ToolId.VEHICLE_PERFORMANCE, R.string.tool_vehicle_performance, R.string.tool_vehicle_performance_blurb,
+            POSITION, M,
+            permissions = setOf(LOCATION_PRECISE),
+            sources = listOf(DataSourceId.GNSS, DataSourceId.ACCELEROMETER),
+            requires = listOf(needs(Hardware.GNSS), needs(Hardware.ACCELEROMETER)),
+        ),
+        Tool(
+            ToolId.GNSS_TIME, R.string.tool_gnss_time, R.string.tool_gnss_time_blurb, POSITION, M,
+            permissions = setOf(LOCATION_PRECISE),
+            sources = listOf(DataSourceId.GNSS_MEASUREMENTS),
+            requires = listOf(needs(Hardware.GNSS)),
+        ),
+        Tool(
+            ToolId.NAV_MESSAGE, R.string.tool_nav_message, R.string.tool_nav_message_blurb, POSITION, M,
+            permissions = setOf(LOCATION_PRECISE),
+            requires = listOf(needs(Hardware.GNSS)),
+            tag = R.string.tool_nav_message_tag,
+        ),
+        gnss(
+            ToolId.DUAL_FREQ, R.string.tool_dual_freq, R.string.tool_dual_freq_blurb,
+            extraSources = listOf(DataSourceId.GNSS_MEASUREMENTS),
+        ).copy(tag = R.string.tool_dual_freq_tag),
 
         // ── 无线信号 ──
         // 蜂窝：小区信息只要精确位置；数卡槽、运营商名称、信号强度用的都是不要权限的方法，不需要电话状态权限
@@ -271,6 +378,17 @@ object ToolCatalog {
             implemented = true,
         ),
         Tool(
+            ToolId.CELL_LOG, R.string.tool_cell_log, R.string.tool_cell_log_blurb, WIRELESS, M,
+            permissions = setOf(LOCATION_PRECISE),
+            sources = listOf(DataSourceId.CELLULAR, DataSourceId.GNSS),
+            requires = listOf(needs(Hardware.TELEPHONY)),
+        ),
+        Tool(
+            ToolId.SIGNAL_MAP, R.string.tool_signal_map, R.string.tool_signal_map_blurb, WIRELESS, M,
+            sources = listOf(DataSourceId.WIFI, DataSourceId.CELLULAR),
+            requires = listOf(anyOf(Hardware.WIFI, Hardware.TELEPHONY)),
+        ),
+        Tool(
             ToolId.BLE_SCAN, R.string.tool_ble_scan, R.string.tool_ble_scan_blurb, WIRELESS, M,
             permissions = setOf(NEARBY_DEVICES),
             sources = listOf(DataSourceId.BLUETOOTH),
@@ -286,9 +404,67 @@ object ToolCatalog {
             implemented = true,
         ),
         Tool(
+            ToolId.BLE_FINDER, R.string.tool_ble_finder, R.string.tool_ble_finder_blurb, WIRELESS, M,
+            permissions = setOf(NEARBY_DEVICES),
+            sources = listOf(DataSourceId.BLUETOOTH),
+            requires = listOf(needs(Hardware.BLUETOOTH_LE)),
+        ),
+        Tool(
+            ToolId.TRACKER_RADAR, R.string.tool_tracker_radar, R.string.tool_tracker_radar_blurb, WIRELESS, M,
+            permissions = setOf(NEARBY_DEVICES),
+            sources = listOf(DataSourceId.BLUETOOTH),
+            requires = listOf(needs(Hardware.BLUETOOTH_LE)),
+        ),
+        Tool(
+            ToolId.BT_CLASSIC, R.string.tool_bt_classic, R.string.tool_bt_classic_blurb, WIRELESS, M,
+            permissions = setOf(NEARBY_DEVICES),
+            optionalPermissions = setOf(BLUETOOTH_CONNECT),
+            requires = listOf(needs(Hardware.BLUETOOTH_CLASSIC)),
+        ),
+        Tool(
+            ToolId.DRONE_ID, R.string.tool_drone_id, R.string.tool_drone_id_blurb, WIRELESS, M,
+            permissions = setOf(NEARBY_DEVICES),
+            sources = listOf(DataSourceId.BLUETOOTH),
+            requires = listOf(needs(Hardware.BLUETOOTH_LE)),
+        ),
+        Tool(
+            ToolId.BLE_BEACON, R.string.tool_ble_beacon, R.string.tool_ble_beacon_blurb, WIRELESS, E,
+            permissions = setOf(BLUETOOTH_ADVERTISE),
+            requires = listOf(needs(Hardware.BLUETOOTH_LE)),
+        ),
+        Tool(
+            ToolId.BLE_SENSOR, R.string.tool_ble_sensor, R.string.tool_ble_sensor_blurb, WIRELESS, E,
+            permissions = setOf(BLUETOOTH_PERIPHERAL),
+            sources = listOf(DataSourceId.PRESSURE, DataSourceId.LIGHT, DataSourceId.BATTERY),
+            requires = listOf(needs(Hardware.BLUETOOTH_LE), anyOf(Hardware.BAROMETER, Hardware.LIGHT)),
+        ),
+        Tool(
+            ToolId.BLUETOOTH_HID, R.string.tool_bluetooth_hid, R.string.tool_bluetooth_hid_blurb, WIRELESS, E,
+            permissions = setOf(BLUETOOTH_PERIPHERAL),
+            sources = listOf(DataSourceId.GYROSCOPE, DataSourceId.GRAVITY),
+            requires = listOf(needs(Hardware.BLUETOOTH_CLASSIC)),
+        ),
+        Tool(
             ToolId.NFC, R.string.tool_nfc, R.string.tool_nfc_blurb, WIRELESS, setOf(MEASURE, EMIT),
             requires = listOf(needs(Hardware.NFC)),
             implemented = true,
+        ),
+        Tool(
+            ToolId.TAG_EMULATOR, R.string.tool_tag_emulator, R.string.tool_tag_emulator_blurb, WIRELESS, E,
+            requires = listOf(needs(Hardware.NFC), needs(Hardware.NFC_HCE)),
+        ),
+        Tool(
+            ToolId.READER_PROBE, R.string.tool_reader_probe, R.string.tool_reader_probe_blurb, WIRELESS, M,
+            requires = listOf(needs(Hardware.NFC), needs(Hardware.NFC_HCE)),
+            tag = R.string.tool_reader_probe_tag,
+        ),
+        Tool(
+            ToolId.BANK_CARD, R.string.tool_bank_card, R.string.tool_bank_card_blurb, WIRELESS, M,
+            requires = listOf(needs(Hardware.NFC)),
+        ),
+        Tool(
+            ToolId.PASSPORT, R.string.tool_passport, R.string.tool_passport_blurb, WIRELESS, M,
+            requires = listOf(needs(Hardware.NFC)),
         ),
         Tool(
             ToolId.IR_REMOTE, R.string.tool_ir_remote, R.string.tool_ir_remote_blurb, WIRELESS, E,
@@ -296,6 +472,17 @@ object ToolCatalog {
             tag = R.string.tool_ir_remote_tag,
             implemented = true,
         ),
+        Tool(
+            ToolId.IR_LIBRARY, R.string.tool_ir_library, R.string.tool_ir_library_blurb, WIRELESS, E,
+            requires = listOf(needs(Hardware.CONSUMER_IR)),
+            tag = R.string.tool_ir_library_tag,
+        ),
+        Tool(
+            ToolId.IR_SHUTTER, R.string.tool_ir_shutter, R.string.tool_ir_shutter_blurb, WIRELESS, E,
+            requires = listOf(needs(Hardware.CONSUMER_IR)),
+            tag = R.string.tool_ir_shutter_tag,
+        ),
+        Tool(ToolId.VAULT, R.string.tool_vault, R.string.tool_vault_blurb, WIRELESS, E),
 
         // ── 设备本体 ──
         Tool(
@@ -313,6 +500,13 @@ object ToolCatalog {
             implemented = true,
         ),
         Tool(ToolId.SENSOR_LIST, R.string.tool_sensor_list, R.string.tool_sensor_list_blurb, DEVICE, M, implemented = true),
+        Tool(
+            ToolId.AUDIO_CHECK, R.string.tool_audio_check, R.string.tool_audio_check_blurb, DEVICE, M,
+            optionalPermissions = setOf(MICROPHONE),
+            sources = listOf(DataSourceId.MICROPHONE),
+            requires = listOf(needs(Hardware.SPEAKER), needs(Hardware.MICROPHONE)),
+        ),
+        Tool(ToolId.INPUT_TEST, R.string.tool_input_test, R.string.tool_input_test_blurb, DEVICE, M),
     )
 
     private val byId: Map<ToolId, Tool> = all.associateBy { it.id }
@@ -333,7 +527,10 @@ object ToolCatalog {
             ),
             ToolSection(
                 R.string.section_emit, R.string.section_note_no_permission, R.string.section_emit,
-                listOf(ToolId.FLASHLIGHT, ToolId.COLOR_GENERATOR, ToolId.STROBE),
+                listOf(
+                    ToolId.FLASHLIGHT, ToolId.COLOR_GENERATOR, ToolId.STROBE, ToolId.BARCODE,
+                    ToolId.QR_TRANSFER,
+                ),
             ),
         ),
         SOUND to listOf(
@@ -345,51 +542,116 @@ object ToolCatalog {
                 ),
             ),
             ToolSection(
+                R.string.section_lab, R.string.section_note_sound_measure, R.string.section_lab,
+                listOf(
+                    ToolId.BOUNCING_BALL, ToolId.TAP_TEST, ToolId.ACOUSTIC_TACHOMETER, ToolId.MAINS_FREQUENCY,
+                    ToolId.DOPPLER,
+                ),
+            ),
+            ToolSection(
                 R.string.section_emit, R.string.section_note_no_permission, R.string.section_emit,
-                listOf(ToolId.TONE_GENERATOR, ToolId.NOISE_GENERATOR, ToolId.METRONOME),
+                listOf(
+                    ToolId.TONE_GENERATOR, ToolId.NOISE_GENERATOR, ToolId.METRONOME, ToolId.DTMF,
+                    ToolId.HEARING_TEST, ToolId.RADIO_CLOCK,
+                ),
             ),
         ),
         MOTION to listOf(
             ToolSection(
                 R.string.section_measure, R.string.section_note_motion_measure, null,
-                listOf(ToolId.G_METER, ToolId.ATTITUDE, ToolId.VIBRATION_SPECTRUM, ToolId.PEDOMETER),
+                listOf(
+                    ToolId.G_METER, ToolId.ATTITUDE, ToolId.VIBRATION_SPECTRUM, ToolId.PEDOMETER,
+                ),
+            ),
+            ToolSection(
+                R.string.section_lab, R.string.section_note_motion_lab, null,
+                listOf(
+                    ToolId.FREE_FALL, ToolId.FRICTION, ToolId.ELEVATOR, ToolId.JUMP_ROPE, ToolId.INDOOR_TRACK,
+                    ToolId.DICE,
+                ),
             ),
         ),
         SIZE_ANGLE to listOf(
             ToolSection(
                 R.string.section_handy, R.string.section_note_no_permission, R.string.section_handy,
-                listOf(ToolId.LEVEL, ToolId.RULER, ToolId.PROTRACTOR, ToolId.HEIGHT_METER),
+                listOf(
+                    ToolId.LEVEL, ToolId.RULER, ToolId.PROTRACTOR, ToolId.HEIGHT_METER,
+                ),
             ),
             ToolSection(
                 R.string.section_ranging, R.string.section_note_ranging, R.string.section_ranging,
-                listOf(ToolId.AR_MEASURE, ToolId.SONAR, ToolId.WIFI_RTT, ToolId.UWB_RANGING),
+                listOf(
+                    ToolId.AR_MEASURE, ToolId.SONAR, ToolId.WIFI_RTT, ToolId.UWB_RANGING, ToolId.PAIR_RANGING,
+                    ToolId.BLE_CS_RANGING,
+                ),
             ),
         ),
         POSITION to listOf(
             ToolSection(
                 R.string.section_note_no_permission, null, null,
-                listOf(ToolId.COMPASS, ToolId.ALTITUDE_PRESSURE),
+                listOf(
+                    ToolId.COMPASS, ToolId.ALTITUDE_PRESSURE, ToolId.SEXTANT,
+                ),
             ),
             ToolSection(
                 R.string.section_note_location, null, null,
-                listOf(ToolId.GPS, ToolId.SKY_VIEW, ToolId.SPEEDOMETER, ToolId.TRACK, ToolId.SUN_MOON),
+                listOf(
+                    ToolId.GPS, ToolId.SKY_VIEW, ToolId.SPEEDOMETER, ToolId.TRACK, ToolId.SUN_MOON,
+                    ToolId.SAT_PASS, ToolId.VEHICLE_PERFORMANCE,
+                ),
+            ),
+            ToolSection(
+                R.string.section_gnss_signal, R.string.section_note_location, null,
+                listOf(
+                    ToolId.GNSS_TIME, ToolId.NAV_MESSAGE, ToolId.DUAL_FREQ,
+                ),
             ),
         ),
         WIRELESS to listOf(
             ToolSection(
-                R.string.section_measure, R.string.section_note_wireless_measure, R.string.section_measure,
-                listOf(ToolId.CELLULAR, ToolId.WIFI_SIGNAL, ToolId.BLE_SCAN, ToolId.GATT_BROWSER),
+                R.string.section_cell_wifi, R.string.section_note_cell_wifi, null,
+                listOf(
+                    ToolId.CELLULAR, ToolId.WIFI_SIGNAL, ToolId.CELL_LOG, ToolId.SIGNAL_MAP,
+                ),
             ),
             ToolSection(
-                R.string.section_read_write_emit, R.string.section_note_no_permission,
-                R.string.section_read_write_emit_count,
-                listOf(ToolId.NFC, ToolId.IR_REMOTE),
+                R.string.section_bt_nearby, R.string.section_note_bt_nearby, null,
+                listOf(
+                    ToolId.BLE_SCAN, ToolId.GATT_BROWSER, ToolId.BLE_FINDER, ToolId.TRACKER_RADAR,
+                    ToolId.BT_CLASSIC, ToolId.DRONE_ID,
+                ),
+            ),
+            ToolSection(
+                R.string.section_bt_peripheral, R.string.section_note_bt_peripheral, null,
+                listOf(
+                    ToolId.BLE_BEACON, ToolId.BLE_SENSOR, ToolId.BLUETOOTH_HID,
+                ),
+            ),
+            ToolSection(
+                R.string.section_nfc, R.string.section_note_no_permission, null,
+                listOf(
+                    ToolId.NFC, ToolId.TAG_EMULATOR, ToolId.READER_PROBE, ToolId.BANK_CARD, ToolId.PASSPORT,
+                ),
+            ),
+            ToolSection(
+                R.string.section_ir, R.string.section_note_no_permission, null,
+                listOf(
+                    ToolId.IR_REMOTE, ToolId.IR_LIBRARY, ToolId.IR_SHUTTER,
+                ),
+            ),
+            ToolSection(
+                R.string.section_vault, R.string.section_note_no_permission, null,
+                listOf(
+                    ToolId.VAULT,
+                ),
             ),
         ),
         DEVICE to listOf(
             ToolSection(
                 R.string.section_tools, R.string.section_note_no_permission, null,
-                listOf(ToolId.BATTERY, ToolId.USB, ToolId.SENSOR_LIST),
+                listOf(
+                    ToolId.BATTERY, ToolId.USB, ToolId.SENSOR_LIST, ToolId.AUDIO_CHECK, ToolId.INPUT_TEST,
+                ),
             ),
         ),
     )

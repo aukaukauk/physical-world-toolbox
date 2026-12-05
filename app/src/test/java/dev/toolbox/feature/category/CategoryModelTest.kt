@@ -40,28 +40,32 @@ class CategoryModelTest {
                 s.sections.flatMap { it.cards }.map { it.tool.id }.sorted(),
             )
         }
-        assertEquals(listOf(8, 10, 4, 8, 7, 6, 3), Category.entries.map { c -> state(c).sections.sumOf { it.cards.size } })
+        assertEquals(listOf(10, 18, 10, 10, 13, 22, 5), Category.entries.map { c -> state(c).sections.sumOf { it.cards.size } })
     }
 
     @Test
     fun `sound sections carry the prototype notes`() {
-        val (measure, emit) = state(Category.SOUND).sections
+        val (measure, lab, emit) = state(Category.SOUND).sections
         assertEquals(R.string.section_measure, measure.title)
         assertEquals(R.string.section_note_sound_measure, measure.note)
+        assertEquals(R.string.section_lab, lab.title)
+        assertEquals(R.string.section_note_sound_measure, lab.note)
         assertEquals(R.string.section_emit, emit.title)
         assertEquals(R.string.section_note_no_permission, emit.note)
-        // 位置页两栏的标题本身就是权限说明，旁边不再有标签
-        assertEquals(listOf(null, null), state(Category.POSITION).sections.map { it.note })
+        // 位置页前两栏的标题本身就是权限说明，旁边不再有标签；「卫星信号」栏另有标签
+        assertEquals(
+            listOf(null, null, R.string.section_note_location),
+            state(Category.POSITION).sections.map { it.note },
+        )
     }
 
     @Test
     fun `header counts come from the catalog`() {
         val light = state(Category.LIGHT_COLOR).header
-        assertEquals(8, light.total)
-        assertEquals(listOf(5, 3), light.parts.map { it.count })
-        assertEquals(listOf(4, 4), state(Category.SIZE_ANGLE).header.parts.map { it.count })
-        assertEquals(listOf(4, 2), state(Category.WIRELESS).header.parts.map { it.count })
-        for (c in listOf(Category.MOTION, Category.POSITION, Category.DEVICE)) {
+        assertEquals(10, light.total)
+        assertEquals(listOf(5, 5), light.parts.map { it.count })
+        assertEquals(listOf(4, 6), state(Category.SIZE_ANGLE).header.parts.map { it.count })
+        for (c in listOf(Category.MOTION, Category.POSITION, Category.WIRELESS, Category.DEVICE)) {
             assertTrue(state(c).header.parts.isEmpty())
         }
     }
@@ -80,7 +84,7 @@ class CategoryModelTest {
                 else -> error("unexpected string $id")
             }
         }
-        assertEquals("8 个工具 · 5 个测量，3 个发出", text)
+        assertEquals("10 个工具 · 5 个测量，5 个发出", text)
     }
 
     // ── 工具卡 ──
@@ -106,8 +110,14 @@ class CategoryModelTest {
     }
 
     @Test
-    fun `all light tools open, the camera ones need a back camera`() {
-        assertTrue(cards(Category.LIGHT_COLOR).values.all { it.status == ToolCardStatus.READY })
+    fun `the first eight light tools open, the camera ones need a back camera`() {
+        val firstEight = setOf(
+            ToolId.LIGHT_METER, ToolId.COLOR_PICKER, ToolId.COLOR_TEMPERATURE, ToolId.EXPOSURE,
+            ToolId.FLICKER_DETECTOR, ToolId.FLASHLIGHT, ToolId.COLOR_GENERATOR, ToolId.STROBE,
+        )
+        assertTrue(
+            cards(Category.LIGHT_COLOR).filterKeys { it in firstEight }.values.all { it.status == ToolCardStatus.READY },
+        )
         val noCamera = cards(Category.LIGHT_COLOR, HardwareInventory(everything.present - Hardware.BACK_CAMERA))
         assertEquals(
             setOf(ToolId.COLOR_PICKER, ToolId.COLOR_TEMPERATURE, ToolId.FLICKER_DETECTOR),

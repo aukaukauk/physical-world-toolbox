@@ -240,7 +240,7 @@ private fun hintFor(state: AcousticTimerUiState, phase: TimerPhase?): Int = when
  * 条的长度是这一帧最响的 1 ms 比环境声高多少，竖线是触发线，越过竖线就算一声。
  */
 @Composable
-private fun ThresholdCard(thresholdDb: Int, levelDb: Float?, triggerDb: Float?, onDown: () -> Unit, onUp: () -> Unit) {
+internal fun ThresholdCard(thresholdDb: Int, levelDb: Float?, triggerDb: Float?, onDown: () -> Unit, onUp: () -> Unit) {
     val colors = ToolboxTheme.colors
     val typography = ToolboxTheme.typography
     ControlCard {

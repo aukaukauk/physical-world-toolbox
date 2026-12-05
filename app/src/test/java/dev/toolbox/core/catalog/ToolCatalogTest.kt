@@ -13,21 +13,21 @@ import org.junit.Test
 class ToolCatalogTest {
 
     @Test
-    fun `46 tools, one per id`() {
-        assertEquals(46, ToolCatalog.all.size)
+    fun `88 tools, one per id`() {
+        assertEquals(88, ToolCatalog.all.size)
         assertEquals(ToolId.entries.toSet(), ToolCatalog.all.map { it.id }.toSet())
     }
 
     @Test
     fun `tool counts per category`() {
         val expected = mapOf(
-            Category.LIGHT_COLOR to 8,
-            Category.SOUND to 10,
-            Category.MOTION to 4,
-            Category.SIZE_ANGLE to 8,
-            Category.POSITION to 7,
-            Category.WIRELESS to 6,
-            Category.DEVICE to 3,
+            Category.LIGHT_COLOR to 10,
+            Category.SOUND to 18,
+            Category.MOTION to 10,
+            Category.SIZE_ANGLE to 10,
+            Category.POSITION to 13,
+            Category.WIRELESS to 22,
+            Category.DEVICE to 5,
         )
         assertEquals(expected, Category.entries.associateWith { ToolCatalog.inCategory(it).size })
     }
@@ -41,12 +41,15 @@ class ToolCatalogTest {
     }
 
     @Test
-    fun `v0_0_1 tools plus all of light and color are implemented and only implemented tools open`() {
+    fun `v0_0_1 tools plus the first eight light tools are implemented and only implemented tools open`() {
         val implemented = ToolCatalog.all.filter { it.implemented }.map { it.id }.toSet()
         assertTrue(
             implemented.containsAll(
                 setOf(ToolId.LIGHT_METER, ToolId.LEVEL, ToolId.COMPASS, ToolId.SOUND_LEVEL, ToolId.SKY_VIEW) +
-                    ToolCatalog.inCategory(Category.LIGHT_COLOR).map { it.id },
+                    setOf(
+                        ToolId.COLOR_PICKER, ToolId.COLOR_TEMPERATURE, ToolId.EXPOSURE, ToolId.FLICKER_DETECTOR,
+                        ToolId.FLASHLIGHT, ToolId.COLOR_GENERATOR, ToolId.STROBE,
+                    ),
             ),
         )
         ToolId.entries.forEach { id ->
@@ -87,16 +90,16 @@ class ToolCatalogTest {
             assertEquals("$category", ToolCatalog.inCategory(category).map { it.id }, sectioned)
         }
         fun counts(c: Category) = ToolCatalog.sections(c).map { it.tools.size }
-        assertEquals(listOf(5, 3), counts(Category.LIGHT_COLOR))
-        assertEquals(listOf(7, 3), counts(Category.SOUND))
-        assertEquals(listOf(4), counts(Category.MOTION))
-        assertEquals(listOf(4, 4), counts(Category.SIZE_ANGLE))
-        assertEquals(listOf(2, 5), counts(Category.POSITION))
-        assertEquals(listOf(4, 2), counts(Category.WIRELESS))
-        assertEquals(listOf(3), counts(Category.DEVICE))
-        // 头部分栏统计：光与色、声音、尺寸与角度、无线信号
+        assertEquals(listOf(5, 5), counts(Category.LIGHT_COLOR))
+        assertEquals(listOf(7, 5, 6), counts(Category.SOUND))
+        assertEquals(listOf(4, 6), counts(Category.MOTION))
+        assertEquals(listOf(4, 6), counts(Category.SIZE_ANGLE))
+        assertEquals(listOf(3, 7, 3), counts(Category.POSITION))
+        assertEquals(listOf(4, 6, 3, 5, 3, 1), counts(Category.WIRELESS))
+        assertEquals(listOf(5), counts(Category.DEVICE))
+        // 头部分栏统计：光与色、声音、尺寸与角度
         assertEquals(
-            setOf(Category.LIGHT_COLOR, Category.SOUND, Category.SIZE_ANGLE, Category.WIRELESS),
+            setOf(Category.LIGHT_COLOR, Category.SOUND, Category.SIZE_ANGLE),
             Category.entries.filter { ToolCatalog.showsSectionCounts(it) }.toSet(),
         )
     }
@@ -111,12 +114,13 @@ class ToolCatalogTest {
             R.string.catalog_section_separator to "，",
             R.string.section_measure to "测量",
             R.string.section_emit to "发出",
-            R.string.section_read_write_emit_count to "读写发射",
+            R.string.section_lab to "实验",
         )
         val string = { id: Int, args: Array<Any> -> String.format(fake.getValue(id), *args) }
-        assertEquals("8 个工具 · 5 个测量，3 个发出", ToolCatalog.header(Category.LIGHT_COLOR).format(string))
-        assertEquals("6 个工具 · 4 个测量，2 个读写发射", ToolCatalog.header(Category.WIRELESS).format(string))
-        assertEquals("7 个工具", ToolCatalog.header(Category.POSITION).format(string))
+        assertEquals("10 个工具 · 5 个测量，5 个发出", ToolCatalog.header(Category.LIGHT_COLOR).format(string))
+        assertEquals("18 个工具 · 7 个测量，5 个实验，6 个发出", ToolCatalog.header(Category.SOUND).format(string))
+        assertEquals("22 个工具", ToolCatalog.header(Category.WIRELESS).format(string))
+        assertEquals("13 个工具", ToolCatalog.header(Category.POSITION).format(string))
     }
 
     @Test
@@ -139,7 +143,11 @@ class ToolCatalogTest {
         assertEquals(R.string.tool_level_card, ToolCatalog[ToolId.LEVEL].cardTitle)
         assertEquals(R.string.tool_compass, ToolCatalog[ToolId.COMPASS].cardTitle)
         assertEquals(
-            setOf(ToolId.AR_MEASURE, ToolId.WIFI_RTT, ToolId.UWB_RANGING, ToolId.ALTITUDE_PRESSURE, ToolId.IR_REMOTE),
+            setOf(
+                ToolId.AR_MEASURE, ToolId.WIFI_RTT, ToolId.UWB_RANGING, ToolId.ALTITUDE_PRESSURE, ToolId.IR_REMOTE,
+                ToolId.NAV_MESSAGE, ToolId.DUAL_FREQ, ToolId.BLE_CS_RANGING, ToolId.READER_PROBE, ToolId.IR_LIBRARY,
+                ToolId.IR_SHUTTER,
+            ),
             ToolCatalog.all.filter { it.tag != null }.map { it.id }.toSet(),
         )
     }
@@ -203,7 +211,10 @@ class ToolCatalogTest {
         assertTrue(ToolCatalog.usingSource(DataSourceId.GYROSCOPE).isEmpty())
         // 新稿没画的按工具声明推出来
         assertEquals(
-            listOf(ToolId.GPS, ToolId.SKY_VIEW, ToolId.SPEEDOMETER, ToolId.TRACK),
+            listOf(
+                ToolId.GPS, ToolId.SKY_VIEW, ToolId.SPEEDOMETER, ToolId.TRACK, ToolId.VEHICLE_PERFORMANCE,
+                ToolId.DUAL_FREQ, ToolId.CELL_LOG,
+            ),
             ToolCatalog.usingSource(DataSourceId.GNSS).map { it.id },
         )
         // 列出来的工具都真的读这个数据源（「用到它的工具」不能是凭空写的）

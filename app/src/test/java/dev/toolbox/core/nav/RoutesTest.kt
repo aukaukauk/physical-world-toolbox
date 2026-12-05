@@ -32,7 +32,7 @@ class RoutesTest {
     @Test
     fun `every tool has its own route`() {
         val routes = ToolId.entries.map { Routes.toolRoute(it) }
-        assertEquals(46, routes.size)
+        assertEquals(88, routes.size)
         assertEquals(routes.size, routes.toSet().size)
         routes.forEach { assertTrue(it, it.startsWith("tool/")) }
     }
@@ -59,6 +59,13 @@ class RoutesTest {
         // 不合法的地址不出路由；合法地址在 GATT 浏览器实现后是 tool/gatt/<12 位十六进制>
         assertNull(Routes.gattDevice("not-a-mac"))
         Routes.gattDevice("aa:bb:0c:1d:2e:3f")?.let { assertEquals("tool/gatt/AABB0C1D2E3F", it) }
+    }
+
+    @Test
+    fun `ble finder addresses use the same route argument`() {
+        // 不合法的地址不出路由；合法地址在蓝牙寻物实现后是 tool/ble_finder/<12 位十六进制>，反解析和 GATT 共用
+        assertNull(Routes.bleFinderDevice("not-a-mac"))
+        Routes.bleFinderDevice("aa:bb:0c:1d:2e:3f")?.let { assertEquals("tool/ble_finder/AABB0C1D2E3F", it) }
     }
 
     @Test

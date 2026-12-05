@@ -16,9 +16,13 @@ class VibrationSensitivityTest {
                 // 麦克风
                 ToolId.SOUND_LEVEL, ToolId.PITCH, ToolId.OSCILLOSCOPE, ToolId.SPECTRUM, ToolId.ACOUSTIC_STOPWATCH,
                 ToolId.REVERB_RT60, ToolId.TIMEGRAPHER, ToolId.SONAR,
+                ToolId.BOUNCING_BALL, ToolId.TAP_TEST, ToolId.ACOUSTIC_TACHOMETER, ToolId.MAINS_FREQUENCY, ToolId.DOPPLER,
+                ToolId.PAIR_RANGING, ToolId.DTMF, ToolId.AUDIO_CHECK,
                 // 加速度计、陀螺仪、旋转向量、计步
                 ToolId.G_METER, ToolId.ATTITUDE, ToolId.VIBRATION_SPECTRUM, ToolId.PEDOMETER,
                 ToolId.LEVEL, ToolId.HEIGHT_METER,
+                ToolId.FREE_FALL, ToolId.FRICTION, ToolId.ELEVATOR, ToolId.JUMP_ROPE, ToolId.INDOOR_TRACK, ToolId.DICE,
+                ToolId.SEXTANT, ToolId.VEHICLE_PERFORMANCE, ToolId.BLUETOOTH_HID,
                 // 磁力计
                 ToolId.COMPASS,
             ),

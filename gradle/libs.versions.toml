@@ -10,6 +10,7 @@ camerax = "1.7.0"
 profileinstaller = "1.4.1"
 uwb = "1.0.0"
 arcore = "1.57.0"
+zxing = "3.5.4"
 junit = "4.13.2"
 coroutinesTest = "1.11.0"
 # 测帧和生成基线配置（:baselineprofile 模块）。Macrobenchmark 和 androidx.baselineprofile 插件发布时用同一个版本号
@@ -33,6 +34,7 @@ androidx-camera-view = { module = "androidx.camera:camera-view", version.ref = "
 androidx-profileinstaller = { module = "androidx.profileinstaller:profileinstaller", version.ref = "profileinstaller" }
 androidx-core-uwb = { module = "androidx.core.uwb:uwb", version.ref = "uwb" }
 google-arcore = { module = "com.google.ar:core", version.ref = "arcore" }
+zxing-core = { module = "com.google.zxing:core", version.ref = "zxing" }
 androidx-compose-bom ={ module = "androidx.compose:compose-bom", version.ref = "composeBom" }
 androidx-compose-ui = { module = "androidx.compose.ui:ui" }
 androidx-compose-ui-graphics = { module = "androidx.compose.ui:ui-graphics" }

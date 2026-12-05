@@ -49,8 +49,18 @@
     <uses-permission
         android:name="android.permission.NEARBY_WIFI_DEVICES"
         tools:targetApi="tiramisu" />
+    <!-- 发 BLE 广播：信标发射、BLE 传感器、蓝牙键鼠的「可被发现」、蓝牙测距的响应方。Android 12 起的运行时权限
+         （「附近设备」一组），只在这几个页面申请。更低的系统靠上面安装时就给的 BLUETOOTH_ADMIN -->
+    <uses-permission
+        android:name="android.permission.BLUETOOTH_ADVERTISE"
+        tools:targetApi="s" />
+    <!-- 蓝牙测距（信道探测）：Android 16 起的运行时权限（「附近设备」一组），只在蓝牙测距页申请。更低的系统没有这个接口 -->
+    <uses-permission
+        android:name="android.permission.RANGING"
+        tools:targetApi="36" />
     <!-- 硬件都不是必需的：没有的硬件对应的工具和数据源自动隐藏 -->
     <uses-feature android:name="android.hardware.nfc" android:required="false" />
+    <uses-feature android:name="android.hardware.nfc.hce" android:required="false" />
     <uses-feature android:name="android.hardware.consumerir" android:required="false" />
     <uses-feature android:name="android.hardware.microphone" android:required="false" />
     <uses-feature android:name="android.hardware.location" android:required="false" />
@@ -78,6 +88,7 @@
     <!-- USB 工具：主机模式（OTG）。没有的手机也能装，工具显示本机不支持 -->
     <uses-feature android:name="android.hardware.usb.host" android:required="false" />
     <uses-feature android:name="android.hardware.uwb" android:required="false" />
+    <uses-feature android:name="android.hardware.bluetooth_le.channel_sounding" android:required="false" />
 
     <!-- enableOnBackInvokedCallback="false"：不用预测性返回，只用系统的返回手势。手势进行中只有系统自己的返回箭头，
          页面不跟手；松手（或按返回键）后才返回，页面照常收回卡片或横滑出去。跟手的版本和系统手势、页面里的横划互相打架。

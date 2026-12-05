@@ -10,8 +10,8 @@ import dev.toolbox.core.gatt.gattPermissions
 /**
  * 工具可以声明的权限。工具目录用它显示「所需权限」；[rememberPermissionGate] 负责申请。
  *
- * 清单里声明了麦克风、定位、相机、附近设备（蓝牙扫描、UWB 测距）、身体活动（[supportedInThisVersion]）。其余几项只用于目录展示，
- * 做到对应工具时再进清单、再接入申请流程。
+ * 清单里声明了麦克风、定位、相机、附近设备（蓝牙扫描、UWB 测距、发蓝牙广播、蓝牙测距）、身体活动
+ * （[supportedInThisVersion]）。其余几项只用于目录展示，做到对应工具时再进清单、再接入申请流程。
  *
  * @property manifestPermissions 申请时一起提交给系统的权限。空表示不是运行时权限（例如 USB 按设备授权）。
  */
@@ -122,6 +122,36 @@ enum class AppPermission(
         wifiRangingPermissions(Build.VERSION.SDK_INT),
         true,
     ),
+
+    /**
+     * 发 BLE 广播（信标发射）：Android 12 起的运行时权限 `BLUETOOTH_ADVERTISE`（「附近设备」一组）。
+     * Android 10、11 靠安装时的 `BLUETOOTH_ADMIN`，[manifestPermissions] 为空，页面直接放行（做法同 [BLUETOOTH_CONNECT]）。
+     */
+    BLUETOOTH_ADVERTISE(
+        R.string.permission_nearby_devices,
+        bluetoothAdvertisePermissions(Build.VERSION.SDK_INT),
+        true,
+    ),
+
+    /**
+     * 手机当蓝牙外设（BLE 传感器、蓝牙键鼠）：发广播或请求「可被发现」，再加上被对方连接。
+     * Android 12 起 `BLUETOOTH_ADVERTISE` + `BLUETOOTH_CONNECT`，同属「附近设备」一组，系统只弹一次；更低的系统为空。
+     */
+    BLUETOOTH_PERIPHERAL(
+        R.string.permission_nearby_devices,
+        bluetoothPeripheralPermissions(Build.VERSION.SDK_INT),
+        true,
+    ),
+
+    /**
+     * 蓝牙信道探测测距：Android 16 起 `BLUETOOTH_SCAN` + `BLUETOOTH_CONNECT` + `BLUETOOTH_ADVERTISE` + `RANGING`（都在「附近设备」一组）。
+     * 更低的系统没有这个接口，[manifestPermissions] 为空，页面显示「系统版本太低」，不用闸门。
+     */
+    BLE_CS_RANGING(
+        R.string.permission_nearby_devices,
+        bleCsRangingPermissions(Build.VERSION.SDK_INT),
+        true,
+    ),
     ;
 
     val isLocation: Boolean get() = this == LOCATION_APPROXIMATE || this == LOCATION_PRECISE
@@ -189,3 +219,29 @@ fun nearbyDevicesNeedLocation(sdkInt: Int): Boolean = sdkInt < Build.VERSION_COD
 @StringRes
 fun nearbyDevicesLabel(sdkInt: Int): Int =
     if (nearbyDevicesNeedLocation(sdkInt)) R.string.permission_location_precise else R.string.permission_nearby_devices
+
+/** 发 BLE 广播在这个系统版本上申请哪些权限（见 [AppPermission.BLUETOOTH_ADVERTISE]）。纯函数，单元测试覆盖。 */
+@SuppressLint("InlinedApi")
+fun bluetoothAdvertisePermissions(sdkInt: Int): List<String> =
+    if (sdkInt >= Build.VERSION_CODES.S) listOf(Manifest.permission.BLUETOOTH_ADVERTISE) else emptyList()
+
+/** 手机当蓝牙外设在这个系统版本上申请哪些权限（见 [AppPermission.BLUETOOTH_PERIPHERAL]）。 */
+@SuppressLint("InlinedApi")
+fun bluetoothPeripheralPermissions(sdkInt: Int): List<String> =
+    if (sdkInt >= Build.VERSION_CODES.S) {
+        listOf(Manifest.permission.BLUETOOTH_ADVERTISE, Manifest.permission.BLUETOOTH_CONNECT)
+    } else {
+        emptyList()
+    }
+
+/** 蓝牙信道探测测距在这个系统版本上申请哪些权限（见 [AppPermission.BLE_CS_RANGING]）。 */
+@SuppressLint("InlinedApi")
+fun bleCsRangingPermissions(sdkInt: Int): List<String> =
+    if (sdkInt >= Build.VERSION_CODES.BAKLAVA) {
+        listOf(
+            Manifest.permission.BLUETOOTH_SCAN, Manifest.permission.BLUETOOTH_CONNECT,
+            Manifest.permission.BLUETOOTH_ADVERTISE, Manifest.permission.RANGING,
+        )
+    } else {
+        emptyList()
+    }

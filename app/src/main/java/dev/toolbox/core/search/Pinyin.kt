@@ -88,18 +88,20 @@ ben 本
 ben,fen 奔
 bi 壁必毕笔避闭鼻
 bi,pi 比
+bi,yin 币
 bian 变编辩边遍
 bian,ban,pian 辨
 bian,pian 便
 biao 标表
 bie 别
-bing 兵并病
+bing 兵并病柄
 bing,ning 冰
-bo 博播玻
+bo 博播玻拨
 bo,bai,mo,ba 伯
 bo,bao,pu 剥
 bo,bei,bi 波
 bu 布步补
+bu,bo 簿
 bu,fou,fu 不
 bu,pou 部
 ca 擦
@@ -133,7 +135,7 @@ cheng 城成程
 cheng,chen 称
 cheng,sheng 乘
 cheng,zheng 承
-chi 持
+chi 持迟
 chi,che 尺
 chi,qi 吃
 chi,tuo,che 池
@@ -181,7 +183,7 @@ di 低帝第
 di,de 底
 di,hua 敌
 di,ti,tui 弟
-dian 店点电癫
+dian 店点电癫垫
 dian,tian 典
 diao,nuo 掉
 diao,tiao 调
@@ -251,7 +253,7 @@ ge,rong,ji 隔
 gei,ji 给
 gen 根跟
 geng 更
-gong 供公功工巩攻
+gong 供公功工巩攻宫
 gong,hong 共
 gou 够构沟狗
 gu 估固姑故股顾骨鼓
@@ -264,6 +266,7 @@ guan,huan 灌
 guang 光
 guang,an,yan 广
 gui 规贵轨鬼
+gui,ju 柜
 gun 滚
 guo 国过
 guo,luo,guan 果
@@ -289,7 +292,7 @@ hen,yan,ken,hang 狠
 heng 衡
 heng,guang,huang 横
 heng,hng 哼
-hong 轰
+hong 轰宏
 hong,gong 红
 hou 候厚后
 hu 乎互忽户护湖糊胡虎
@@ -370,7 +373,7 @@ ken 肯
 kong 孔空
 kong,qiang 控
 kou 口
-ku 哭
+ku 哭库
 ku,gu,hu 苦
 kuai 快
 kuai,yue 块
@@ -387,10 +390,12 @@ lang 廊浪
 lao 劳老
 le,liao 了
 le,yue 乐
-lei 泪类
+lei 泪类雷
+lei,le 勒
 lei,lv,lie 累
 leng,ling 冷
 li 丽利力历厉理璃里
+li,chan 厘
 li,chi 离
 li,lie 例
 li,wei 立
@@ -429,7 +434,7 @@ mang 忙
 mao 帽毛矛
 mao,mo 冒
 me,ma,yao,mo 么
-mei 妹每煤眉美
+mei 妹每煤眉美媒
 mei,mo,me 没
 men 们门
 meng 梦猛
@@ -487,7 +492,7 @@ pai,bo 拍
 pai,pa,mai,bai 派
 pan 判盘
 pang,peng,beng,bang 旁
-pao 泡
+pao 泡抛
 pao,bao 炮
 pao,bo 跑
 pei 佩配
@@ -496,7 +501,7 @@ pen 盆
 peng 朋碰
 peng,feng 捧
 pi 批皮
-pian 偏篇
+pian 偏篇骗
 pian,pan 片
 piao 票
 piao,biao 漂
@@ -511,7 +516,7 @@ po,pai 迫
 pu 普谱铺
 pu,bao 曝
 pu,pi 扑
-qi 七企启器弃旗气起骑
+qi 七企启器弃旗气起骑欺
 qi,gai,yi 汽
 qi,ji 其期齐
 qi,ji,ai,yi 奇
@@ -520,7 +525,7 @@ qian 千签钱
 qian,jian 前浅
 qiang 墙抢枪
 qiang,jiang 强
-qiao 巧悄桥瞧
+qiao 巧悄桥瞧敲
 qie,ju,cu 且
 qie,qi 切
 qin 侵
@@ -550,6 +555,7 @@ rong,yong 容
 rou,ru 肉
 ru 入如
 ruan 软
+run 闰
 ruo 弱
 ruo,re 若
 sai 赛
@@ -557,6 +563,7 @@ san 三散
 sao 嫂扫
 se,shai 色
 sha 杀
+sha,cha 刹
 sha,suo 沙
 shan 善山扇闪
 shang 上伤商
@@ -584,7 +591,7 @@ shi,zhi 识
 shi,zi 事
 shou 守手授收首
 shou,dao 受
-shu 书叔束树竖输述
+shu 书叔束树竖输述鼠
 shu,shou 熟
 shu,shuo 数
 shu,yu 舒
@@ -637,6 +644,7 @@ tong 同痛统通铜
 tong,dong 筒
 tou 偷头
 tou,dou 投
+tou,gu 骰
 tou,shu 透
 tu 凸图徒突途
 tu,chu,ye 涂
@@ -658,8 +666,9 @@ wei 为伟伪卫危唯喂围委威微惟未纬维谓
 wei,li 位
 wei,mei 味
 wei,yi 尾
-wen 文稳纹问闻
+wen 文稳纹问闻蚊
 wen,yun 温
+weng 嗡
 wo 卧我窝
 wo,ou 握
 wu 五伍务午屋武物舞误
@@ -704,7 +713,7 @@ xun 循训讯询迅
 xun,xin 寻
 ya 压牙
 ya,xia 呀
-yan 严沿演颜验
+yan 严沿演颜验延
 yan,wen 眼
 yan,xing 研
 yan,yin 烟言
@@ -719,7 +728,7 @@ ye,shi 液
 ye,shu 野
 ye,xie 叶
 ye,yi 也
-yi 一义亿仪依医异役意易益艺衣议
+yi 一义亿仪依医异役意易益艺衣议译
 yi,chi 移
 yi,ning 疑
 yi,si 以已
@@ -774,11 +783,11 @@ zhe 哲者遮
 zhe,she,ti 折
 zhe,zhao,zhuo 着
 zhe,zhei 这
-zhen 侦振真针镇阵
+zhen 侦振真针镇阵诊
 zhen,shen 震
 zhen,zheng 帧
 zheng 争征政整正睁证
-zhi 值制只址志执指植止直知纸织置职质
+zhi 值制只址志执指植止直知纸织置职质掷
 zhi,chi 治
 zhi,die 至
 zhi,qi 支枝
@@ -819,4 +828,5 @@ zuan 钻
 zui 嘴罪
 zui,cuo 最
 zun 尊
-zuo 作做坐左座昨"""
+zuo 作做坐左座昨
+"""

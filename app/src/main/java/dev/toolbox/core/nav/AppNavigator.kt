@@ -37,6 +37,12 @@ interface AppNavigator {
      */
     fun openGattDevice(address: String)
 
+    /**
+     * 打开蓝牙寻物并直接找 [address]（`AA:BB:CC:DD:EE:FF` 形式的 MAC 地址）这台设备。
+     * 蓝牙寻物还没实现、或地址不合法时什么也不做。不带地址的入口是 `openTool(ToolId.BLE_FINDER)`。
+     */
+    fun openBleFinder(address: String)
+
     companion object {
         /** 预览用：什么也不做。 */
         val Noop: AppNavigator = object : AppNavigator {
@@ -47,6 +53,7 @@ interface AppNavigator {
             override fun openSearch() = Unit
             override fun openRecord(id: String) = Unit
             override fun openGattDevice(address: String) = Unit
+            override fun openBleFinder(address: String) = Unit
         }
     }
 }
@@ -82,6 +89,10 @@ internal class NavControllerNavigator(
 
     override fun openGattDevice(address: String) {
         Routes.gattDevice(address)?.let(::go)
+    }
+
+    override fun openBleFinder(address: String) {
+        Routes.bleFinderDevice(address)?.let(::go)
     }
 
     private fun go(route: String) {

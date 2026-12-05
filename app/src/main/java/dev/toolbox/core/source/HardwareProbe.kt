@@ -162,7 +162,10 @@ class HardwareProbe(private val context: Context) {
         feature(PackageManager.FEATURE_WIFI, Hardware.WIFI)
         feature(PackageManager.FEATURE_WIFI_RTT, Hardware.WIFI_RTT)
         feature(PackageManager.FEATURE_BLUETOOTH_LE, Hardware.BLUETOOTH_LE)
+        feature(PackageManager.FEATURE_BLUETOOTH, Hardware.BLUETOOTH_CLASSIC)
+        feature(FEATURE_BLUETOOTH_CS, Hardware.BLUETOOTH_CS)
         feature(PackageManager.FEATURE_NFC, Hardware.NFC)
+        feature(PackageManager.FEATURE_NFC_HOST_CARD_EMULATION, Hardware.NFC_HCE)
         feature(PackageManager.FEATURE_CONSUMER_IR, Hardware.CONSUMER_IR)
         feature(FEATURE_UWB, Hardware.UWB)
         feature(PackageManager.FEATURE_TELEPHONY, Hardware.TELEPHONY)
@@ -216,6 +219,9 @@ class HardwareProbe(private val context: Context) {
 
         // PackageManager.FEATURE_UWB 是 API 31 才有的常量，这里直接写字符串，minSdk 29 也能查
         const val FEATURE_UWB = "android.hardware.uwb"
+
+        // PackageManager.FEATURE_BLUETOOTH_LE_CHANNEL_SOUNDING 是 API 36 才有的常量，照 FEATURE_UWB 直接写字符串
+        const val FEATURE_BLUETOOTH_CS = "android.hardware.bluetooth_le.channel_sounding"
     }
 }
 
