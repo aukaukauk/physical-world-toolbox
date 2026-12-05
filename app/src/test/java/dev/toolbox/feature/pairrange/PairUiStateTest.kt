@@ -2,6 +2,7 @@ package dev.toolbox.feature.pairrange
 
 import dev.toolbox.core.audio.OutputRoute
 import dev.toolbox.core.audio.StopReason
+import dev.toolbox.core.source.audio.MicFailure
 import dev.toolbox.feature.sonar.SonarMath
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -115,5 +116,56 @@ class PairUiStateTest {
         assertNull(outputStopReason(StopReason.REQUESTED, running = true))
         assertNull(outputStopReason(StopReason.BECOMING_NOISY, running = false))
         assertNull(outputStopReason(null, running = true))
+    }
+
+    @Test
+    fun `stopping keeps the reading and the zero, so the last result shows`() {
+        val m = PairMeasure(running = true, readout = PairReadout(phase = PairPhase.RANGING, recent = three), zeroX = 0.0003)
+        val halted = m.halted()
+        assertFalse(halted.running)
+        assertEquals(m.readout, halted.readout)
+        assertEquals(0.0003, halted.zeroX!!, 0.0)
+        assertEquals(PairStatus.LAST, PairUiState(measure = halted).status)
+    }
+
+    @Test
+    fun `starting again clears the reading, failure and stop reason but keeps the zero`() {
+        val m = PairMeasure(
+            running = false,
+            readout = PairReadout(phase = PairPhase.RANGING, recent = three),
+            zeroX = 0.0003,
+            failure = MicFailure.STREAM_ERROR,
+            stopReason = StopReason.BECOMING_NOISY,
+        )
+        val started = m.started()
+        assertTrue(started.running)
+        assertNull(started.readout)
+        assertNull(started.failure)
+        assertNull(started.stopReason)
+        assertEquals(0.0003, started.zeroX!!, 0.0)
+        assertEquals(PairStatus.STARTING, PairUiState(measure = started).status)
+    }
+
+    @Test
+    fun `a frame arriving after the stop does not change the last result`() {
+        val last = PairReadout(phase = PairPhase.RANGING, recent = three)
+        val late = PairReadout(phase = PairPhase.LOST)
+        val stopped = PairMeasure(running = true, readout = last).halted()
+        assertEquals(last, stopped.withStep(late).readout)
+        assertEquals(late, PairMeasure(running = true, readout = last).withStep(late).readout)
+    }
+
+    @Test
+    fun `a mic failure or the output stopping on its own halts with the reason and keeps the reading`() {
+        val m = PairMeasure(running = true, readout = PairReadout(phase = PairPhase.RANGING, recent = three))
+        val failed = m.failed(MicFailure.OPEN_FAILED)
+        assertFalse(failed.running)
+        assertEquals(MicFailure.OPEN_FAILED, failed.failure)
+        assertEquals(m.readout, failed.readout)
+
+        val noisy = m.outputStopped(StopReason.BECOMING_NOISY)
+        assertFalse(noisy.running)
+        assertEquals(StopReason.BECOMING_NOISY, noisy.stopReason)
+        assertEquals(PairStatus.LAST, PairUiState(measure = noisy).status)
     }
 }

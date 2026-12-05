@@ -104,6 +104,21 @@ data class PairUiState(
 internal fun outputStopReason(lastStop: StopReason?, running: Boolean): StopReason? =
     lastStop?.takeIf { running && it != StopReason.REQUESTED }
 
+/** 点了开始：清掉上一次的读数、失败和停止原因；零点留着（只在这次打开页面期间有效）。 */
+internal fun PairMeasure.started(): PairMeasure = copy(running = true, readout = null, failure = null, stopReason = null)
+
+/** 停下：读数留着，页面显示成「上次结果」。 */
+internal fun PairMeasure.halted(): PairMeasure = copy(running = false)
+
+/** 麦克风打不开或中途断了：停下并记下原因。 */
+internal fun PairMeasure.failed(reason: MicFailure): PairMeasure = halted().copy(failure = reason)
+
+/** 声音那一路自己停了：停下并记下原因。 */
+internal fun PairMeasure.outputStopped(reason: StopReason): PairMeasure = halted().copy(stopReason = reason)
+
+/** 新的一帧读数：只在还在测时收下，停下之后迟到的一帧不改「上次结果」。 */
+internal fun PairMeasure.withStep(readout: PairReadout): PairMeasure = if (running) copy(readout = readout) else this
+
 /** 点「归零 / 取消归零」：已归零就取消；否则把当前的中位数记成零点（攒够次数之前不变）。 */
 internal fun toggledZero(zeroX: Double?, recent: List<Double>): Double? =
     if (zeroX != null) null else PairMath.shownMedian(recent)
@@ -143,7 +158,7 @@ class PairRangeViewModel(context: Context, private val microphone: MicrophoneSou
             output.state.collect { out ->
                 val reason = outputStopReason((out as? AudioOutputState.Idle)?.lastStop, running = job != null) ?: return@collect
                 halt()
-                measure.update { it.copy(stopReason = reason) }
+                measure.update { it.outputStopped(reason) }
             }
         }
     }
@@ -172,10 +187,10 @@ class PairRangeViewModel(context: Context, private val microphone: MicrophoneSou
     private fun begin() {
         val mic = microphone
         if (mic == null) {
-            measure.update { it.copy(failure = MicFailure.OPEN_FAILED) }
+            measure.update { it.failed(MicFailure.OPEN_FAILED) }
             return
         }
-        measure.update { it.copy(running = true, readout = null, failure = null, stopReason = null) }
+        measure.update { it.started() }
         job = viewModelScope.launch {
             val since = SystemClock.elapsedRealtimeNanos()
             var framesSeen = false
@@ -210,21 +225,21 @@ class PairRangeViewModel(context: Context, private val microphone: MicrophoneSou
                     session.push(frame.samples, frame.sampleRateHz, frame.timestampNanos, generator.renderedUpTo, playRate)
                 }
                 step.emitAtFrame?.let(generator::schedule)
-                measure.update { if (it.running) it.copy(readout = step.readout) else it }
+                measure.update { it.withStep(step.readout) }
             }
         }
     }
 
     private fun fail(reason: MicFailure) {
         halt()
-        measure.update { it.copy(failure = reason) }
+        measure.update { it.failed(reason) }
     }
 
     private fun halt() {
         job?.cancel()
         job = null
         output.stop()
-        measure.update { it.copy(running = false) }
+        measure.update { it.halted() }
     }
 
     override fun onCleared() {

@@ -186,6 +186,38 @@ class PairProtocolTest {
         assertEquals(((2.7 + PairMath.REPLY_SECONDS - OFFSET - 0.005) * rate).roundToLong(), next.emitAtFrame)
     }
 
+    /**
+     * 两次没等到之后来一声晚 5 ms 的自己（[full] 为满幅、会被重新锁定；否则幅度只有 0.1 倍、不认），返回那之后的一步。
+     * 每次没等到：对方一声排出应答，不喂自己的落点，过了预期落点 + 0.25 s。
+     */
+    private fun PairProtocol.twoMissesThenLateOwn(full: Boolean): ProtocolStep {
+        for (t in listOf(1.2, 2.2)) {
+            assertNotNull(at(t + 0.05, partner(t)).emitAtFrame)
+            assertFalse(at(t + PairMath.REPLY_SECONDS + PairMath.MISS_SECONDS + 0.01).booting)
+        }
+        val frame = at(3.25, partner(3.2)).emitAtFrame!!
+        val late = at(3.8, own(landing(frame) + 0.005, amplitude = if (full) 0.3 else 0.03))
+        assertEquals(full, late.relocked)
+        return at(3.2 + PairMath.REPLY_SECONDS + PairMath.MISS_SECONDS + 0.01)
+    }
+
+    @Test
+    fun `relocking clears the missed count like an on-time landing`() {
+        val p = booted()
+        assertFalse(p.twoMissesThenLateOwn(full = true).booting)
+        // 重新锁定清过没等到的计数：再没等到两声也还不到三次
+        for (t in listOf(4.2, 5.2)) {
+            assertNotNull(p.at(t + 0.05, partner(t)).emitAtFrame)
+            assertFalse("$t 那一声没等到后不该重新自举", p.at(t + PairMath.REPLY_SECONDS + PairMath.MISS_SECONDS + 0.01).booting)
+        }
+    }
+
+    @Test
+    fun `without the relock the third missed sound starts a new boot`() {
+        val p = booted()
+        assertTrue(p.twoMissesThenLateOwn(full = false).booting)
+    }
+
     @Test
     fun `a sound landing 5 ms late but much weaker is not ours`() {
         val p = booted()

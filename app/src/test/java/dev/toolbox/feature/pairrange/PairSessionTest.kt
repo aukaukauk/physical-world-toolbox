@@ -2,6 +2,7 @@ package dev.toolbox.feature.pairrange
 
 import dev.toolbox.feature.sonar.SonarMath
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import kotlin.math.abs
@@ -201,6 +202,31 @@ class PairSessionTest {
     }
 
     @Test
+    fun `a gap in the recording restarts the boot after the last sound and a quiet gap`() {
+        // 单独一台、全是静音：墙上时钟按采样数走，放音渲染到的帧号跟着它；第 3 帧后录音断了 100 ms
+        val session = PairSession(Random(1))
+        val silence = FloatArray(FRAME)
+        fun push(wall: Int) = session.push(silence, RATE, wall * 1_000_000_000L / RATE, wall.toLong(), RATE)
+
+        val boot = push(0).emitAtFrame
+        assertEquals((PairMath.BOOT_LEAD_SECONDS * RATE).toLong(), boot)
+        assertNull(push(FRAME).emitAtFrame)
+        assertNull(push(2 * FRAME).emitAtFrame)
+
+        // 断档后从头自举，但要等已经排出去的那一声放完、再静 0.3 s
+        val quietUntil = boot!! + CHIRP_FRAMES + (PairMath.RESET_QUIET_SECONDS * RATE).toLong()
+        var wall = 3 * FRAME + GAP
+        while (wall < quietUntil) {
+            val step = push(wall)
+            assertNull("$wall 帧时还在等那一声放完", step.emitAtFrame)
+            assertEquals(PairPhase.BOOT, step.readout.phase)
+            wall += FRAME
+        }
+        assertEquals(quietUntil, wall.toLong())
+        assertEquals(wall + (PairMath.BOOT_LEAD_SECONDS * RATE).toLong(), push(wall).emitAtFrame)
+    }
+
+    @Test
     fun `dropping a single frame is caught by relocking within 3 s`() {
         val dropAt = 8.0
         val r = run(25.0, setup = { a, _ ->
@@ -243,5 +269,7 @@ class PairSessionTest {
         const val PARTNER_DELAY = 280
         const val NOISE = 0.001
         const val TOTAL = 25 * RATE + RATE
+        const val CHIRP_FRAMES = 960
+        const val GAP = 4_800
     }
 }

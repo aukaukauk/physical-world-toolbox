@@ -400,12 +400,20 @@ private fun PairLostPreview() = PairPreview(
 private fun PairNotHeardPreview() = PairPreview(
     PairUiState(
         tempC = -5,
+        measure = PairMeasure(running = true, readout = PairReadout(phase = PairPhase.NOT_HEARD)),
+        route = OutputRoute.WIRED,
+    ),
+)
+
+@Preview(name = "双机测距 · 上次结果 · 拔了耳机", widthDp = 390, heightDp = 1000)
+@Composable
+private fun PairStoppedByOutputPreview() = PairPreview(
+    PairUiState(
         measure = PairMeasure(
-            running = true,
-            readout = PairReadout(phase = PairPhase.NOT_HEARD),
+            running = false,
+            readout = PairReadout(phase = PairPhase.RANGING, recent = previewRecent, snrDb = 18.4, replyErrorSeconds = 10e-6),
             stopReason = StopReason.BECOMING_NOISY,
         ),
-        route = OutputRoute.WIRED,
     ),
 )
 
