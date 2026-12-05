@@ -1,0 +1,418 @@
+package dev.toolbox.feature.hid
+
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import dev.toolbox.core.stateInScreen
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import java.util.concurrent.atomic.AtomicReference
+
+/**
+ * 蓝牙键鼠页的 ViewModel：取 HID 设备代理、注册、连主机，把页面上的按键、触控板、空中鼠标、键入的文字变成输入报告发出去。
+ *
+ * - 没有蓝牙适配器（[port] 为 null）：第一帧就是「本机不支持」。
+ * - 蓝牙开着才要代理；第一次要代理 [proxyTimeoutMillis] 内没有回应，算系统没开放这项服务。
+ * - 注册以后 [registerTimeoutMillis] 内系统没回话算失败。
+ * - 蓝牙开关每秒查一次（中途被关系统不一定回调），挂在 [state] 的上游，页面不收集时不跑。
+ *
+ * 发报告排在 [sender] 上（一次一条，保证先后）；断开时先在主线程上补发三种全零报告（免得对方卡键）再注销。
+ * 空中鼠标只在手指按住触控区时订阅陀螺仪。所有公开方法在主线程上调。
+ *
+ * @param port 系统 HID 设备服务；本机没有蓝牙时为 null。
+ * @param bluetoothOn 读系统蓝牙开关（不需要权限）。
+ * @param gyroscope 陀螺仪（rad/s）；本机没有时为 null，空中鼠标不可选。
+ * @param gravity 重力（m/s²）；没有时按平放算竖直方向。
+ */
+class HidViewModel(
+    private val port: HidPort?,
+    private val bluetoothOn: () -> Boolean,
+    private val gyroscope: Flow<MotionSample>?,
+    private val gravity: Flow<MotionSample>?,
+    private val sender: CoroutineDispatcher = Dispatchers.Default.limitedParallelism(1, "hid-send"),
+    private val pollMillis: Long = BLUETOOTH_POLL_MILLIS,
+    private val proxyTimeoutMillis: Long = PROXY_TIMEOUT_MILLIS,
+    private val registerTimeoutMillis: Long = REGISTER_TIMEOUT_MILLIS,
+    private val keyGapMillis: Long = KEY_GAP_MILLIS,
+) : ViewModel() {
+
+    private val core = MutableStateFlow(
+        HidUiState(
+            link = HidLinkState(
+                phase = when {
+                    port == null -> HidPhase.UNSUPPORTED
+                    !bluetoothOn() -> HidPhase.BLUETOOTH_OFF
+                    else -> HidPhase.IDLE
+                },
+            ),
+            hasGyroscope = gyroscope != null,
+        ),
+    )
+
+    // 以下字段只在主线程上读写
+    private var permissionReady = false
+    private var proxyEverReady = false
+    private var proxyTimeout: Job? = null
+    private var registerTimeout: Job? = null
+    private var typingJob: Job? = null
+    private var airJob: Job? = null
+    private var discoverableJob: Job? = null
+    private val touchpad = PointerAccumulator()
+
+    /** 断开或停止时加一：排在 [sender] 上还没发的旧报告不再发。 */
+    @Volatile private var generation = 0
+
+    /** 每秒查一次蓝牙开关；等主机时顺带刷新配对过的设备（新设备可能刚配对上）。 */
+    private val poller: Flow<Unit> =
+        if (port == null) {
+            flowOf(Unit)
+        } else {
+            flow {
+                var last: Boolean? = null
+                while (true) {
+                    val on = bluetoothOn()
+                    if (on != last) {
+                        last = on
+                        onBluetooth(on)
+                    }
+                    if (on && core.value.showHosts) refreshHosts()
+                    emit(Unit)
+                    delay(pollMillis)
+                }
+            }
+        }
+
+    val state: StateFlow<HidUiState> = combine(core, poller) { s, _ -> s }.stateInScreen(viewModelScope, core.value)
+
+    init {
+        // 先订阅再要代理：事件流没有订阅者时会丢事件
+        if (port != null) viewModelScope.launch { port.events.collect(::onEvent) }
+    }
+
+    /** 权限闸门的结果；权限没了就断开。 */
+    fun setPermissionReady(ready: Boolean) {
+        permissionReady = ready
+        if (!ready) stop()
+    }
+
+    /** 主按钮：「开始 ↔ 断开」。 */
+    fun toggle() {
+        if (core.value.link.registered) stop() else start()
+    }
+
+    private fun start() {
+        val p = port ?: return
+        if (!permissionReady || !core.value.link.canStart || !bluetoothOn()) return
+        val accepted = p.register()
+        reduce(HidEvent.RegisterSent(accepted))
+        core.update { it.copy(bluetoothName = p.localName(), discoverable = Discoverable.NONE, typingSent = 0) }
+        if (!accepted) return
+        registerTimeout?.cancel()
+        registerTimeout = viewModelScope.launch {
+            delay(registerTimeoutMillis)
+            if (core.value.link.phase == HidPhase.REGISTERING) {
+                reduce(HidEvent.Timeout)
+                p.unregister()
+            }
+        }
+    }
+
+    /** 断开（点「断开」、退到后台、锁屏、离开页面、权限没了）。可以重复调用；没注册时不动，失败原因留着。 */
+    fun stop() {
+        val link = core.value.link
+        if (!link.registered) return
+        val p = port ?: return
+        if (link.connected) releaseAll(p)
+        reduce(HidEvent.Stop)
+        p.unregister()
+    }
+
+    /** 在列表里点了一台配对过的设备。 */
+    fun connect(host: HidHost) {
+        val p = port ?: return
+        if (core.value.link.phase != HidPhase.WAITING_HOST) return
+        if (p.connect(host.address)) reduce(HidEvent.Connect(host.name, host.address))
+    }
+
+    /** 「允许被发现」对话框的结果码（0 是被拒绝，否则是秒数）。 */
+    fun onDiscoverableResult(resultCode: Int) {
+        val result = discoverableResult(resultCode)
+        discoverableJob?.cancel()
+        discoverableJob = null
+        if (!core.value.link.registered) return
+        core.update { it.copy(discoverable = result) }
+        if (result == Discoverable.ON) {
+            discoverableJob = viewModelScope.launch {
+                delay(resultCode * 1_000L)
+                core.update { it.copy(discoverable = Discoverable.NONE) }
+            }
+        }
+    }
+
+    fun selectTab(tab: HidTab) {
+        core.update { it.copy(tab = tab) }
+    }
+
+    fun selectPointerMode(mode: PointerMode) {
+        if (mode == PointerMode.AIR && gyroscope == null) return
+        stopAir()
+        touchpad.reset()
+        core.update { it.copy(pointerMode = mode) }
+    }
+
+    fun selectSpeed(speed: PointerSpeed) {
+        core.update { it.copy(speed = speed) }
+    }
+
+    // ── 按键 ──
+
+    /** 键盘上的一个键：按下、隔一会儿、松开。 */
+    fun pressKey(usage: Int, modifiers: Int = 0) {
+        if (!core.value.link.connected) return
+        viewModelScope.launch {
+            send(REPORT_KEYBOARD, keyboardReport(modifiers, usage))
+            delay(keyGapMillis)
+            send(REPORT_KEYBOARD, keyboardReport(0, 0))
+        }
+    }
+
+    /** 多媒体键（Consumer 页的用途编号）。 */
+    fun pressMedia(usage: Int) {
+        if (!core.value.link.connected) return
+        viewModelScope.launch {
+            send(REPORT_CONSUMER, consumerReport(usage))
+            delay(keyGapMillis)
+            send(REPORT_CONSUMER, consumerReport(0))
+        }
+    }
+
+    /** 鼠标按键单击（[MOUSE_LEFT]、[MOUSE_RIGHT]）。 */
+    fun click(buttons: Int) {
+        if (!core.value.link.connected) return
+        viewModelScope.launch {
+            send(REPORT_MOUSE, mouseReport(buttons, 0, 0, 0))
+            delay(keyGapMillis)
+            send(REPORT_MOUSE, mouseReport(0, 0, 0, 0))
+        }
+    }
+
+    // ── 触控板 ──
+
+    /** 触控板上手指移动了（dp，向右、向下为正）。 */
+    fun touchpadMove(dxDp: Float, dyDp: Float) {
+        val s = core.value
+        if (!s.link.connected || s.pointerMode != PointerMode.TOUCHPAD) return
+        val (dx, dy) = touchpad.add(touchpadStep(dxDp, dyDp, s.speed.touchCountsPerDp))
+        if (dx != 0 || dy != 0) send(REPORT_MOUSE, mouseReport(0, dx, dy, 0))
+    }
+
+    /** 手指抬起：没凑满一个计数的余数不带到下一次。 */
+    fun touchpadRelease() {
+        touchpad.reset()
+    }
+
+    /** 触控板上轻点一下：左键单击。 */
+    fun touchpadTap() {
+        if (core.value.pointerMode == PointerMode.TOUCHPAD) click(MOUSE_LEFT)
+    }
+
+    // ── 空中鼠标 ──
+
+    /** 手指按住、松开触控区。按住期间订阅陀螺仪，按住后的第一条只记时间。 */
+    fun setAirHeld(held: Boolean) {
+        stopAir()
+        if (!held) return
+        val gyro = gyroscope ?: return
+        val s = core.value
+        if (!s.link.connected || s.pointerMode != PointerMode.AIR) return
+        val countsPerRadian = s.speed.airCountsPerRadian
+        airJob = viewModelScope.launch {
+            val up = AtomicReference<FloatArray?>(null)
+            gravity?.let { g -> launch { g.collect { up.set(floatArrayOf(it.x, it.y, it.z)) } } }
+            val tracker = AirMouseTracker()
+            val accumulator = PointerAccumulator()
+            gyro
+                .map { w -> accumulator.add(tracker.step(w.x, w.y, w.z, w.timestampNanos, up.get(), countsPerRadian)) }
+                // 换算和发送排在同一条线上，先后不乱
+                .flowOn(sender)
+                .collect { (dx, dy) -> if (dx != 0 || dy != 0) send(REPORT_MOUSE, mouseReport(0, dx, dy, 0)) }
+        }
+    }
+
+    private fun stopAir() {
+        airJob?.cancel()
+        airJob = null
+    }
+
+    // ── 键入 ──
+
+    fun setTypingText(text: String) {
+        core.update { if (it.typingText == text) it else it.copy(typingText = text, typingSent = if (it.typing) it.typingSent else 0) }
+    }
+
+    /** 「发送 ↔ 停止」。 */
+    fun toggleTyping() {
+        if (core.value.typing) cancelTyping() else startTyping()
+    }
+
+    private fun startTyping() {
+        val s = core.value
+        if (!s.link.connected) return
+        val strokes = s.typingText.take(MAX_TYPING_CHARS).mapNotNull(::asciiKeystroke)
+        if (strokes.isEmpty()) return
+        core.update { it.copy(typing = true, typingSent = 0) }
+        typingJob = viewModelScope.launch {
+            strokes.forEachIndexed { i, stroke ->
+                send(REPORT_KEYBOARD, keyboardReport(stroke.modifiers, stroke.usage))
+                delay(keyGapMillis)
+                send(REPORT_KEYBOARD, keyboardReport(0, 0))
+                delay(keyGapMillis)
+                core.update { it.copy(typingSent = i + 1) }
+            }
+            core.update { it.copy(typing = false) }
+            typingJob = null
+        }
+    }
+
+    private fun cancelTyping() {
+        val job = typingJob ?: return
+        job.cancel()
+        typingJob = null
+        core.update { it.copy(typing = false) }
+        // 可能停在按下和松开之间
+        if (core.value.link.connected) send(REPORT_KEYBOARD, keyboardReport(0, 0))
+    }
+
+    // ── 系统事件 ──
+
+    private fun onBluetooth(on: Boolean) {
+        if (on) {
+            reduce(HidEvent.Bluetooth(true))
+            requestProxy()
+        } else {
+            proxyTimeout?.cancel()
+            proxyTimeout = null
+            val wasRegistered = core.value.link.registered
+            reduce(HidEvent.Bluetooth(false))
+            // 系统关蓝牙时已经收回了注册，这里只是把自己这边归位
+            if (wasRegistered) port?.unregister()
+        }
+    }
+
+    private fun requestProxy() {
+        val p = port ?: return
+        val link = core.value.link
+        if (link.proxyReady || link.phase == HidPhase.UNSUPPORTED) return
+        if (!p.open()) {
+            reduce(HidEvent.ProxyUnavailable)
+            return
+        }
+        // 只在第一次要代理时限时：拿到过一次就说明系统有这项服务，蓝牙关了再开时等它自己回来
+        if (proxyEverReady || proxyTimeout != null) return
+        proxyTimeout = viewModelScope.launch {
+            delay(proxyTimeoutMillis)
+            proxyTimeout = null
+            if (!proxyEverReady) reduce(HidEvent.ProxyUnavailable)
+        }
+    }
+
+    private fun onEvent(event: HidEvent) {
+        if (event == HidEvent.ProxyReady) {
+            proxyEverReady = true
+            proxyTimeout?.cancel()
+            proxyTimeout = null
+        }
+        reduce(event)
+    }
+
+    /** 归约一个事件，再做状态变化带来的收尾。 */
+    private fun reduce(event: HidEvent) {
+        val before = core.value.link
+        val after = HidSession.reduce(before, event)
+        if (after == before) return
+        core.update { it.copy(link = after) }
+        if (before.phase == HidPhase.REGISTERING && after.phase != HidPhase.REGISTERING) {
+            registerTimeout?.cancel()
+            registerTimeout = null
+        }
+        if (before.phase == HidPhase.REGISTERING && after.phase == HidPhase.WAITING_HOST) {
+            refreshHosts()
+            core.update { it.copy(bluetoothName = port?.localName()) }
+        }
+        if (before.connected && !after.connected) endInput()
+        if (before.registered && !after.registered) {
+            endInput()
+            discoverableJob?.cancel()
+            discoverableJob = null
+            core.update { it.copy(discoverable = Discoverable.NONE) }
+        }
+        if (after.phase == HidPhase.UNSUPPORTED) {
+            proxyTimeout?.cancel()
+            proxyTimeout = null
+            port?.close()
+        }
+    }
+
+    /** 连接断了或停了：停掉键入、空中鼠标，丢掉还没发的报告。 */
+    private fun endInput() {
+        generation++
+        typingJob?.cancel()
+        typingJob = null
+        stopAir()
+        touchpad.reset()
+        core.update { it.copy(typing = false) }
+    }
+
+    private fun refreshHosts() {
+        val hosts = port?.bonded() ?: return
+        core.update { if (it.hosts == hosts) it else it.copy(hosts = hosts) }
+    }
+
+    /** 排一条报告到发送线上；排队期间断开或停止了就不发。 */
+    private fun send(id: Int, data: ByteArray) {
+        val p = port ?: return
+        val g = generation
+        viewModelScope.launch(sender) {
+            if (g == generation) p.send(id, data)
+        }
+    }
+
+    /** 断开前直接补发三种全零报告：松开所有键和按钮。 */
+    private fun releaseAll(p: HidPort) {
+        endInput()
+        p.send(REPORT_KEYBOARD, keyboardReport(0, 0))
+        p.send(REPORT_MOUSE, mouseReport(0, 0, 0, 0))
+        p.send(REPORT_CONSUMER, consumerReport(0))
+    }
+
+    override fun onCleared() {
+        val p = port ?: return
+        if (core.value.link.connected) releaseAll(p)
+        p.close()
+    }
+
+    companion object {
+        /** 页面开着时多久查一次蓝牙开关。 */
+        const val BLUETOOTH_POLL_MILLIS = 1_000L
+
+        /** 第一次要代理时等多久。 */
+        const val PROXY_TIMEOUT_MILLIS = 3_000L
+
+        /** 注册以后等系统回话多久。 */
+        const val REGISTER_TIMEOUT_MILLIS = 5_000L
+
+        /** 按下和松开之间、两个字符之间隔多久（保守值，主机来不及时会丢键）。 */
+        const val KEY_GAP_MILLIS = 12L
+    }
+}

@@ -456,6 +456,7 @@ object ToolCatalog {
             permissions = setOf(BLUETOOTH_PERIPHERAL),
             sources = listOf(DataSourceId.GYROSCOPE, DataSourceId.GRAVITY),
             requires = listOf(needs(Hardware.BLUETOOTH_CLASSIC)),
+            implemented = true,
         ),
         Tool(
             ToolId.NFC, R.string.tool_nfc, R.string.tool_nfc_blurb, WIRELESS, setOf(MEASURE, EMIT),
