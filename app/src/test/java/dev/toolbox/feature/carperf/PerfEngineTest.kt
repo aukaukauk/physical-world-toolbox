@@ -1,0 +1,269 @@
+package dev.toolbox.feature.carperf
+
+import kotlin.math.PI
+import kotlin.math.cos
+import kotlin.math.sqrt
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class PerfEngineTest {
+
+    private val engine = PerfEngine()
+    private val sim = DriveSim(engine)
+
+    private fun snapshot() = engine.snapshot(sim.nowNanos)
+
+    /** 停着攒够支架姿态，然后布置加速模式。 */
+    private fun armAccelAtRest(vibration: (Double) -> DoubleArray? = { null }) {
+        engine.activate(sim.baseNanos)
+        sim.run(4.0, vibration = vibration)
+        engine.arm(sim.nowNanos)
+    }
+
+    @Test
+    fun `a full 0 to 100 run is timed within a tenth of a second`() {
+        armAccelAtRest()
+        assertEquals(PerfPhase.ACCEL_READY, engine.phase)
+        // 0.37 s 后以 5 m/s² 起步：0–60 真值 3.333 s，0–100 真值 5.556 s
+        sim.run(0.37)
+        sim.run(7.0, forward = { 5.0 })
+        assertEquals(PerfPhase.RESULT, engine.phase)
+        val r = snapshot().accel!!
+        assertEquals(PerfMath.SPEED_60 / 5.0, r.t60!!, 0.1)
+        assertEquals(PerfMath.SPEED_100 / 5.0, r.t100!!, 0.1)
+        assertEquals(5.0 / PerfMath.STANDARD_G, r.peakG!!, 0.02)
+        assertEquals(FixQuality.GOOD, r.quality)
+        assertTrue("起步后知道了车头方向", snapshot().headingKnown)
+        // 定位没有延迟：倒推的零速时刻就是起步时刻
+        assertEquals(0.0, engine.takeLagProbe()!!, 0.1)
+        assertNull("每次结果只给一次", engine.takeLagProbe())
+    }
+
+    @Test
+    fun `timing shows elapsed seconds and the 60 split before 100`() {
+        armAccelAtRest()
+        sim.run(4.5, forward = { 5.0 })
+        val s = snapshot()
+        assertEquals(PerfPhase.ACCEL_TIMING, s.phase)
+        assertEquals(4.5, s.elapsedSeconds!!, 0.1)
+        val partial = s.accel!!
+        assertEquals(PerfMath.SPEED_60 / 5.0, partial.t60!!, 0.1)
+        assertNull(partial.t100)
+    }
+
+    @Test
+    fun `idle vibration does not start the timer`() {
+        // 30 Hz、0.3 m/s²，方向在竖直和前向之间
+        val vibration = { t: Double ->
+            val v = 0.3 * cos(2 * PI * 30 * t + PI / 4)
+            doubleArrayOf(v / sqrt(2.0), 0.0, v / sqrt(2.0))
+        }
+        armAccelAtRest(vibration)
+        assertEquals(PerfPhase.ACCEL_READY, engine.phase)
+        sim.run(10.0, vibration = vibration)
+        assertEquals(PerfPhase.ACCEL_READY, engine.phase)
+    }
+
+    @Test
+    fun `a gentle start is reported as too gentle`() {
+        armAccelAtRest()
+        sim.run(6.0, forward = { 0.5 })
+        assertEquals(PerfPhase.VOID, engine.phase)
+        assertEquals(VoidReason.TOO_GENTLE, snapshot().voidReason)
+    }
+
+    @Test
+    fun `a trigger without moving goes back to ready`() {
+        armAccelAtRest()
+        sim.reportedSpeed = 0.0
+        sim.run(0.6, forward = { 2.0 })
+        assertEquals(PerfPhase.ACCEL_TIMING, engine.phase)
+        sim.run(3.0)
+        assertEquals(PerfPhase.ACCEL_READY, engine.phase)
+    }
+
+    @Test
+    fun `losing fixes for three seconds voids the run`() {
+        armAccelAtRest()
+        sim.run(1.5, forward = { 4.0 })
+        assertEquals(PerfPhase.ACCEL_TIMING, engine.phase)
+        sim.fixesOn = false
+        sim.run(3.0, forward = { 4.0 })
+        assertEquals(PerfPhase.VOID, engine.phase)
+        assertEquals(VoidReason.FIX_LOST, snapshot().voidReason)
+    }
+
+    @Test
+    fun `lifting before 60 voids, after 60 keeps the split`() {
+        armAccelAtRest()
+        sim.run(3.0, forward = { 4.0 })
+        sim.run(3.0, forward = { -3.0 })
+        assertEquals(VoidReason.LIFTED_EARLY, snapshot().voidReason)
+
+        val other = PerfEngine()
+        val s = DriveSim(other)
+        other.activate(s.baseNanos)
+        s.run(4.0)
+        other.arm(s.nowNanos)
+        s.run(5.0, forward = { 4.0 })
+        s.run(3.0, forward = { -3.0 })
+        assertEquals(PerfPhase.RESULT, other.phase)
+        val r = other.snapshot(s.nowNanos).accel!!
+        assertEquals(PerfMath.SPEED_60 / 4.0, r.t60!!, 0.1)
+        assertNull(r.t100)
+    }
+
+    @Test
+    fun `waiting states come in order`() {
+        engine.activate(sim.baseNanos)
+        engine.arm(sim.nowNanos)
+        assertEquals(PerfPhase.WAIT_FIX, engine.phase)
+        sim.run(0.5)
+        assertEquals("有定位了，还没有姿态", PerfPhase.WAIT_REFERENCE, engine.phase)
+        sim.run(3.0)
+        assertEquals(PerfPhase.ACCEL_READY, engine.phase)
+        // 定位断了回到等定位
+        sim.fixesOn = false
+        sim.run(2.0)
+        assertEquals(PerfPhase.WAIT_FIX, engine.phase)
+    }
+
+    @Test
+    fun `fixes from before activation are dropped`() {
+        engine.activate(sim.baseNanos)
+        engine.onFix(sim.baseNanos - 5_000_000_000L, 20.0, 0.3, 0.0)
+        assertNull(engine.snapshot(sim.baseNanos).speedMps)
+        engine.selectMode(PerfMode.BRAKE)
+        engine.arm(sim.baseNanos)
+        assertEquals(PerfPhase.WAIT_FIX, engine.phase)
+    }
+
+    @Test
+    fun `a brake from cruise gives distance, decel and a heading`() {
+        engine.activate(sim.baseNanos)
+        engine.selectMode(PerfMode.BRAKE)
+        sim.speed = 25.0
+        sim.run(1.0)
+        engine.arm(sim.nowNanos)
+        assertEquals(PerfPhase.BRAKE_READY, engine.phase)
+        sim.run(4.3)
+        assertEquals(PerfPhase.BRAKE_READY, engine.phase)
+        assertEquals(25.0, snapshot().speedMps!!, 1e-6)
+        // 25 m/s 以 8 m/s² 刹停用 3.125 s；停下以后车不再有加速度
+        sim.run(3.2, forward = { -8.0 })
+        sim.run(2.0)
+        assertEquals(PerfPhase.RESULT, engine.phase)
+        val b = snapshot().brake!!
+        assertEquals(25.0 * 25.0 / 16.0, b.distance, 0.5)
+        assertNull(b.distanceFrom100)
+        assertEquals(8.0 / PerfMath.STANDARD_G, b.peakDecelG!!, 0.03)
+        assertTrue(snapshot().headingKnown)
+    }
+
+    @Test
+    fun `releasing the brake before stopping is not a result`() {
+        engine.activate(sim.baseNanos)
+        engine.selectMode(PerfMode.BRAKE)
+        sim.speed = 25.0
+        sim.run(1.0)
+        engine.arm(sim.nowNanos)
+        sim.run(3.0)
+        sim.run(2.0, forward = { -6.0 })
+        assertEquals(PerfPhase.BRAKING, engine.phase)
+        sim.run(2.0, forward = { 3.0 })
+        assertEquals(PerfPhase.VOID, engine.phase)
+        assertEquals(VoidReason.NOT_STOPPED, snapshot().voidReason)
+    }
+
+    @Test
+    fun `cornering records the peak and splits left and right once the heading is known`() {
+        // 先起步一次，知道车头方向
+        armAccelAtRest()
+        sim.run(7.0, forward = { 5.0 })
+        assertEquals(PerfPhase.RESULT, engine.phase)
+        sim.run(2.0)
+        engine.selectMode(PerfMode.CORNER)
+        engine.arm(sim.nowNanos)
+        assertEquals(PerfPhase.CORNERING, engine.phase)
+        // 右弯 3 m/s²（向左为正，所以是 −3），转向时方向角在变
+        sim.run(3.0, left = { -3.0 }, turnRate = -20.0)
+        sim.run(1.0, turnRate = 0.0)
+        // 左弯 2 m/s²
+        sim.run(3.0, left = { 2.0 }, turnRate = 15.0)
+        engine.stop()
+        assertEquals(PerfPhase.RESULT, engine.phase)
+        val c = snapshot().corner!!
+        assertEquals(3.0 / PerfMath.STANDARD_G, c.peakG, 0.01)
+        assertEquals(3.0 / PerfMath.STANDARD_G, c.rightG!!, 0.01)
+        assertEquals(2.0 / PerfMath.STANDARD_G, c.leftG!!, 0.01)
+    }
+
+    @Test
+    fun `cornering without a heading only gives the peak`() {
+        engine.activate(sim.baseNanos)
+        engine.selectMode(PerfMode.CORNER)
+        engine.arm(sim.nowNanos)
+        assertEquals(PerfPhase.WAIT_REFERENCE, engine.phase)
+        // 直线匀速也能攒姿态；转弯时方向角在变，不会把横向加速度并进姿态里
+        sim.speed = 15.0
+        sim.run(4.0)
+        assertEquals(PerfPhase.CORNERING, engine.phase)
+        sim.run(2.0, left = { 4.0 }, turnRate = 20.0)
+        assertEquals(4.0 / PerfMath.STANDARD_G, snapshot().liveG!!, 0.02)
+        val c = snapshot().corner!!
+        assertEquals(4.0 / PerfMath.STANDARD_G, c.peakG, 0.02)
+        assertNull(c.leftG)
+        assertNull(c.rightG)
+    }
+
+    @Test
+    fun `leaving the page while armed interrupts and forgets the mount`() {
+        armAccelAtRest()
+        engine.deactivate()
+        val s = snapshot()
+        assertEquals(PerfPhase.IDLE, s.phase)
+        assertTrue(s.interrupted)
+        assertFalse(s.headingKnown)
+        // 回来以后要重新攒姿态
+        engine.activate(sim.nowNanos)
+        engine.arm(sim.nowNanos)
+        sim.run(1.5)
+        assertEquals(PerfPhase.WAIT_REFERENCE, engine.phase)
+    }
+
+    @Test
+    fun `mode can only change while not armed and reset clears results`() {
+        armAccelAtRest()
+        engine.selectMode(PerfMode.BRAKE)
+        assertEquals(PerfMode.ACCEL, engine.mode)
+        engine.stop()
+        assertEquals(PerfPhase.IDLE, engine.phase)
+        engine.selectMode(PerfMode.BRAKE)
+        assertEquals(PerfMode.BRAKE, engine.mode)
+
+        engine.selectMode(PerfMode.ACCEL)
+        engine.arm(sim.nowNanos)
+        sim.run(7.0, forward = { 5.0 })
+        assertNotNull(snapshot().accel)
+        engine.reset()
+        assertNull(snapshot().accel)
+        assertEquals(PerfPhase.IDLE, engine.phase)
+        assertTrue("支架姿态和车头方向留着", snapshot().headingKnown)
+    }
+
+    @Test
+    fun `poor speed accuracy is flagged on the result`() {
+        sim.accuracy = 2.0
+        armAccelAtRest()
+        // 速度精度 2 m/s 时就绪要求车速低于 2：停着可以
+        assertEquals(PerfPhase.ACCEL_READY, engine.phase)
+        sim.run(7.0, forward = { 5.0 })
+        assertEquals(FixQuality.POOR, snapshot().accel!!.quality)
+        assertNotEquals(FixQuality.GOOD, snapshot().accel!!.quality)
+    }
+}
