@@ -14,7 +14,10 @@ class PhasePicker {
 
     fun reset() = chosen.clear()
 
-    /** 这一历元每颗星选定那一路的载波相位。这一历元没有那一路的星不出现在结果里。 */
+    /**
+     * 这一历元每颗星选定那一路的载波相位。这一历元没有那一路的星不出现在结果里：
+     * 同频段另一种码的那一路也不拿来顶替（ADR 差一个常数，顶上就是一个假台阶）。
+     */
     fun pick(observations: List<GnssObservation>): Map<Int, PhaseObs> {
         val result = HashMap<Int, PhaseObs>()
         observations.groupBy { satelliteKey(it.constellationType, it.svid) }.forEach { (key, list) ->
@@ -25,9 +28,9 @@ class PhasePicker {
                 )
                 Signal(bandOf(best.constellationType, best.carrierFrequencyHz), best.codeType)
             }
-            val sameBand = list.filter { bandOf(it.constellationType, it.carrierFrequencyHz) == signal.band }
-            val o = sameBand.filter { it.codeType == signal.codeType }.maxByOrNull { it.cn0DbHz }
-                ?: sameBand.maxByOrNull { it.cn0DbHz }
+            val o = list
+                .filter { bandOf(it.constellationType, it.carrierFrequencyHz) == signal.band && it.codeType == signal.codeType }
+                .maxByOrNull { it.cn0DbHz }
                 ?: return@forEach
             result[key] = PhaseObs(o.adrMeters, hasUsablePhase(o))
         }

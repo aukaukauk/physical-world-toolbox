@@ -69,6 +69,22 @@ class DualFreqMathTest {
     }
 
     @Test
+    fun `when the chosen channel drops the phase difference breaks instead of switching`() {
+        val pairer = DualPairer()
+        fun observations(withB: Boolean) = listOfNotNull(
+            Fx.obs(RawConstellation.GALILEO, 11, Fx.L1_HZ, adr = 100.0, cn0 = 45.0, codeType = "B").takeIf { withB },
+            Fx.obs(RawConstellation.GALILEO, 11, Fx.L1_HZ, adr = 100.0476, cn0 = 40.0, codeType = "C"),
+            Fx.obs(RawConstellation.GALILEO, 11, e5aHz, adr = 50.0, codeType = "Q"),
+        )
+        assertEquals(50.0, pairer.pairs(observations(withB = true)).single().gfPhaseMeters!!, 1e-9)
+        val dropped = pairer.pairs(observations(withB = false)).single()
+        assertNull("选定的那一路缺了：断开，不换成另一路", dropped.gfPhaseMeters)
+        // 断开以后重新挑，从此跟着 C；B 回来了也不换回去
+        assertEquals(50.0476, pairer.pairs(observations(withB = false)).single().gfPhaseMeters!!, 1e-9)
+        assertEquals(50.0476, pairer.pairs(observations(withB = true)).single().gfPhaseMeters!!, 1e-9)
+    }
+
+    @Test
     fun `phase difference is missing when either carrier phase is not usable`() {
         val pairs = dualPairs(
             listOf(

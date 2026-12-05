@@ -131,6 +131,56 @@ class ShiftSessionTest {
     }
 
     @Test
+    fun `picker does not swap in the other code when the chosen one is missing`() {
+        val p = PhasePicker()
+        val key = satelliteKey(RawConstellation.GALILEO, 11)
+        val first = p.pick(
+            listOf(
+                Fx.obs(RawConstellation.GALILEO, 11, Fx.L1_HZ, adr = 1.0, cn0 = 45.0, codeType = "B"),
+                Fx.obs(RawConstellation.GALILEO, 11, Fx.L1_HZ, adr = 1.0476, cn0 = 40.0, codeType = "C"),
+            ),
+        )
+        assertEquals(1.0, first.getValue(key).adrMeters, 0.0)
+        // B 这一路缺了一个历元：同频段的 C 不能顶上
+        val missing = p.pick(listOf(Fx.obs(RawConstellation.GALILEO, 11, Fx.L1_HZ, adr = 1.0476, codeType = "C")))
+        assertFalse(key in missing)
+    }
+
+    @Test
+    fun `a satellite whose chosen code drops for one epoch is left out of the experiment`() {
+        val session = ShiftSession()
+        val dropped = ShiftScene.SEVEN[3].key
+        session.start(start)
+        for (s in 0..34) {
+            val t = s - PhaseShift.STILL_BEFORE_SECONDS.toDouble()
+            val observations = scene.observations(t).map {
+                // 这一历元只剩另一种码，ADR 差四分之一周
+                if (s == 27 && satelliteKey(it.constellationType, it.svid) == dropped) {
+                    it.copy(codeType = "X", adrMeters = it.adrMeters + 0.0476)
+                } else {
+                    it
+                }
+            }
+            session.epoch(start + s * Fx.SECOND, 0, picker.pick(observations), scene.directions)
+        }
+        val result = session.outcome as ShiftOutcome.Success
+        assertEquals(6, result.satellites)
+        assertTrue(result.rows.none { it.key == dropped })
+        assertEquals(0.08, result.eastMeters, 1e-6)
+        assertEquals(-0.03, result.northMeters, 1e-6)
+    }
+
+    @Test
+    fun `a clock reference that is never set breaks neither the count nor the solve`() {
+        val c = PhaseContinuity()
+        repeat(3) { i -> c.update(i * Fx.SECOND, null, scene.sats.associate { it.key to PhaseObs(1.0, true) }) }
+        assertEquals(7, c.count(scene.directions))
+        val outcome = PhaseShift.solve(scene.epochs().map { it.copy(clockSerial = null) }, scene.directions)
+        assertTrue(outcome.toString(), outcome is ShiftOutcome.Success)
+        assertEquals(7, (outcome as ShiftOutcome.Success).satellites)
+    }
+
+    @Test
     fun `continuity counts satellites with three usable epochs and a known direction`() {
         val c = PhaseContinuity()
         val dirs = scene.directions - ShiftScene.SEVEN[0].key

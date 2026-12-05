@@ -173,6 +173,35 @@ class TecTrackerTest {
     }
 
     @Test
+    fun `alternating I and Q strength does not move the phase difference`() {
+        val pairer = DualPairer()
+        val tracker = TecTracker()
+        val e11 = satelliteKey(RawConstellation.GALILEO, 11)
+        // E1 的 B、C 两路 ADR 差四分之一周（约 4.8 cm，低于跳变阈值），载噪比轮流高
+        val quarter = 0.0476
+        repeat(40) { i ->
+            val strongB = i % 2 == 0
+            val observations = listOf(
+                Fx.obs(RawConstellation.GALILEO, 11, Fx.L1_HZ, adr = 100.0 + 0.01 * i, cn0 = if (strongB) 45.0 else 40.0, codeType = "B"),
+                Fx.obs(
+                    RawConstellation.GALILEO,
+                    11,
+                    Fx.L1_HZ,
+                    adr = 100.0 + 0.01 * i + quarter,
+                    cn0 = if (strongB) 40.0 else 45.0,
+                    codeType = "C",
+                ),
+                Fx.obs(RawConstellation.GALILEO, 11, Fx.L5_HZ, adr = 50.0 + 0.01 * i, codeType = "Q"),
+            )
+            tracker.update(TecEpoch(i * Fx.SECOND, 0, pairer.pairs(observations)), mapOf(e11 to SatDirection(60.0, 0.0)))
+        }
+        val row = tracker.snapshot().rows.single()
+        assertEquals(0, row.slips)
+        assertEquals(39L, row.arcSeconds)
+        assertEquals(0.0, row.deltaTecu!!, 1e-9)
+    }
+
+    @Test
     fun `reset forgets everything`() {
         val tracker = TecTracker()
         repeat(40) { i -> tracker.update(epoch(i, pair(5, 5.0, 1.0)), high) }

@@ -5,6 +5,7 @@ import androidx.lifecycle.viewModelScope
 import dev.toolbox.core.source.DisplayFrameClock
 import dev.toolbox.core.source.FrameClock
 import dev.toolbox.core.source.gnss.GnssMeasurementSnapshot
+import dev.toolbox.core.source.gnss.GnssObservation
 import dev.toolbox.core.source.gnss.GnssRawStatus
 import dev.toolbox.core.source.gnss.GnssSnapshot
 import dev.toolbox.core.source.gnss.dualFrequencyCount
@@ -53,9 +54,9 @@ data class ShiftView(
  * @property gnssPresent 本机有卫星定位（有原始观测量数据源）。
  * @property receiving 正在接收（权限到位、页面在前台）。
  * @property rawStatus 数据源最近报的状态；还没收到时为 null。
- * @property everRunning 这次接收里收到过观测量。
- * @property singleFrequency 收观测量满 [DualFreqReducer.DETECT_NANOS] 了，一颗双频星都没见过。
- * @property noPhase 收观测量满 [DualFreqReducer.DETECT_NANOS] 了，没有一条观测量的载波相位能用。
+ * @property everRunning 这次接收里收到过观测量（哪怕是空的历元）。
+ * @property singleFrequency 看得到卫星满 [DualFreqReducer.DETECT_NANOS] 了，一颗双频星都没见过。
+ * @property noPhase 看得到卫星满 [DualFreqReducer.DETECT_NANOS] 了，没有一条观测量的载波相位能用。
  */
 data class DualFreqUiState(
     val gnssPresent: Boolean = true,
@@ -106,10 +107,15 @@ sealed interface DualFreqEvent {
  * 双频实验页的归约：开始、停止、观测量、卫星方向、节拍、开始 / 取消实验、重新开始 → [DualFreqUiState]。
  * 纯类，不是线程安全的，只在一个协程里用（ViewModel 把所有事件合成一条流逐条交给它）。
  *
- * 共享流先重放一条旧值：时间戳早于这次开始的观测量、卫星状态不收。
+ * 共享流先重放一条旧值：时间戳早于这次开始的观测量历元、卫星状态不收。只报状态的那种（「不支持」「正在开始」）
+ * 例外：数据源只在注册时发一次，别的页面先订阅着的话，这边只能从重放里拿到它。
+ *
+ * 「单频」「不给载波相位」的 15 秒从第一次看到至少 [DETECT_MIN_SATELLITES] 颗卫星的历元算起：
+ * 刚启动、冷启动、室内时芯片照样每秒报 RUNNING，但历元是空的，这时还什么都说明不了。
  */
 class DualFreqReducer {
     private val tec = TecTracker()
+    private val pairer = DualPairer()
     private val picker = PhasePicker()
     private val continuity = PhaseContinuity()
     private val shift = ShiftSession()
@@ -117,7 +123,9 @@ class DualFreqReducer {
     private var sessionStart: Long? = null
     private var now = 0L
     private var rawStatus: GnssRawStatus? = null
-    private var runningSince: Long? = null
+    private var statusNanos = Long.MIN_VALUE
+    private var everRunning = false
+    private var detectSince: Long? = null
     private var sawDual = false
     private var sawPhase = false
     private var directions: Map<Int, SatDirection> = emptyMap()
@@ -130,11 +138,14 @@ class DualFreqReducer {
                 sessionStart = event.nanos
                 now = maxOf(now, event.nanos)
                 rawStatus = null
-                runningSince = null
+                statusNanos = Long.MIN_VALUE
+                everRunning = false
+                detectSince = null
                 sawDual = false
                 sawPhase = false
                 directions = emptyMap()
                 tec.reset()
+                pairer.reset()
                 picker.reset()
                 continuity.reset()
                 shift.cancel()
@@ -168,6 +179,7 @@ class DualFreqReducer {
             DualFreqEvent.CancelShift -> shift.cancel()
             DualFreqEvent.ResetIono -> {
                 tec.reset()
+                pairer.reset()
                 ionoDirty = true
             }
         }
@@ -175,16 +187,25 @@ class DualFreqReducer {
 
     private fun measurement(snapshot: GnssMeasurementSnapshot) {
         val start = sessionStart ?: return
-        if (snapshot.timestampNanos < start) return
+        val nanos = snapshot.timestampNanos
+        if (snapshot.status != GnssRawStatus.RUNNING) {
+            // 只报状态的：重放的旧值也收，只是不让旧的盖过新的
+            if (nanos < statusNanos) return
+            statusNanos = nanos
+            rawStatus = snapshot.status
+            return
+        }
+        if (nanos < start) return
+        statusNanos = maxOf(statusNanos, nanos)
         rawStatus = snapshot.status
-        now = maxOf(now, snapshot.timestampNanos)
-        if (snapshot.status != GnssRawStatus.RUNNING) return
-        if (runningSince == null) runningSince = snapshot.timestampNanos
+        now = maxOf(now, nanos)
+        everRunning = true
         val observations = snapshot.observations
+        if (detectSince == null && satelliteCount(observations) >= DETECT_MIN_SATELLITES) detectSince = nanos
         if (!sawDual && dualFrequencyCount(observations) > 0) sawDual = true
         if (!sawPhase && observations.any(::hasUsablePhase)) sawPhase = true
         val serial = snapshot.reference?.serial
-        tec.update(TecEpoch(snapshot.timestampNanos, serial, dualPairs(observations)), directions)
+        tec.update(TecEpoch(snapshot.timestampNanos, serial, pairer.pairs(observations)), directions)
         ionoDirty = true
         val phases = picker.pick(observations)
         continuity.update(snapshot.timestampNanos, serial, phases)
@@ -197,13 +218,13 @@ class DualFreqReducer {
             iono = tec.snapshot()
             ionoDirty = false
         }
-        val since = runningSince
+        val since = detectSince
         val detected = since != null && now - since >= DETECT_NANOS
         return DualFreqUiState(
             gnssPresent = gnssPresent,
             receiving = sessionStart != null,
             rawStatus = rawStatus,
-            everRunning = since != null,
+            everRunning = everRunning,
             singleFrequency = detected && !sawDual,
             noPhase = detected && !sawPhase,
             iono = iono,
@@ -219,6 +240,12 @@ class DualFreqReducer {
     companion object {
         /** 收了这么久还没有双频星（或没有载波相位），就说本机不支持。 */
         const val DETECT_NANOS: Long = 15_000_000_000L
+
+        /** 一个历元里至少看到这么多颗卫星，才开始算那 15 秒。 */
+        const val DETECT_MIN_SATELLITES: Int = 4
+
+        private fun satelliteCount(observations: List<GnssObservation>): Int =
+            observations.mapTo(HashSet()) { satelliteKey(it.constellationType, it.svid) }.size
     }
 }
 
@@ -276,8 +303,9 @@ class DualFreqViewModel(
         emit(DualFreqEvent.Started(start))
         emitAll(
             merge(
-                // 共享流先重放的那一条可能是别的页面留下的：早于开始时刻的不要
-                source.filter { it.timestampNanos >= start }.map { DualFreqEvent.Measurement(it) },
+                // 共享流先重放的那一条可能是别的页面留下的：早于开始时刻的历元不要；只报状态的照收（见归约）
+                source.filter { it.timestampNanos >= start || it.status != GnssRawStatus.RUNNING }
+                    .map { DualFreqEvent.Measurement(it) },
                 (satellites ?: emptyFlow()).filter { it.timestampNanos >= start }.map { DualFreqEvent.Satellites(it) },
                 ticks(),
             ),

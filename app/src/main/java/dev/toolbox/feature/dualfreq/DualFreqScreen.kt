@@ -205,24 +205,6 @@ fun DualFreqScreen(state: DualFreqUiState, permission: PermissionUiState, action
 /** 主读数区放什么。 */
 private enum class DualPanel { PROMPT, UNSUPPORTED, READING }
 
-/** 读数区里页签下面那一块的种类（过渡按它，不按读数）。 */
-private enum class PanelBody { IONO_SINGLE, IONO_WAIT, IONO_READING, SHIFT_NO_PHASE, SHIFT_IDLE, SHIFT_COUNTDOWN, SHIFT_RESULT, SHIFT_FAILED }
-
-private fun bodyOf(state: DualFreqUiState): PanelBody = when (state.tab) {
-    DualFreqTab.IONO -> when {
-        state.singleFrequency -> PanelBody.IONO_SINGLE
-        state.iono.reference == null -> PanelBody.IONO_WAIT
-        else -> PanelBody.IONO_READING
-    }
-    DualFreqTab.SHIFT -> when {
-        state.shift.running -> PanelBody.SHIFT_COUNTDOWN
-        state.shift.step == ShiftStep.RESULT -> PanelBody.SHIFT_RESULT
-        state.shift.step == ShiftStep.FAILED -> PanelBody.SHIFT_FAILED
-        state.noPhase -> PanelBody.SHIFT_NO_PHASE
-        else -> PanelBody.SHIFT_IDLE
-    }
-}
-
 @Composable
 private fun BottomActions(state: DualFreqUiState, ready: Boolean, actions: DualFreqActions) {
     val category = Category.POSITION.color
@@ -285,20 +267,16 @@ private fun ReadingPanel(state: DualFreqUiState, onSelectTab: (DualFreqTab) -> U
 }
 
 @StringRes
-private fun chipText(state: DualFreqUiState): Int = when (state.tab) {
-    DualFreqTab.IONO -> when {
-        state.singleFrequency -> R.string.dualfreq_status_unsupported
-        !state.everRunning -> R.string.dualfreq_chip_starting
-        state.iono.reference == null -> R.string.dualfreq_chip_waiting
-        else -> R.string.dualfreq_chip_tracking
-    }
-    DualFreqTab.SHIFT -> when {
-        state.shift.running -> R.string.dualfreq_chip_measuring
-        state.shift.step == ShiftStep.RESULT -> R.string.dualfreq_chip_result
-        state.shift.step == ShiftStep.FAILED -> R.string.dualfreq_chip_failed
-        state.noPhase -> R.string.dualfreq_status_unsupported
-        else -> R.string.dualfreq_chip_ready
-    }
+private fun chipText(state: DualFreqUiState): Int = when (chipOf(state)) {
+    PanelChip.UNSUPPORTED -> R.string.dualfreq_status_unsupported
+    PanelChip.STARTING -> R.string.dualfreq_chip_starting
+    PanelChip.WAITING -> R.string.dualfreq_chip_waiting
+    PanelChip.CODE_ONLY -> R.string.dualfreq_chip_code_only
+    PanelChip.TRACKING -> R.string.dualfreq_chip_tracking
+    PanelChip.MEASURING -> R.string.dualfreq_chip_measuring
+    PanelChip.RESULT -> R.string.dualfreq_chip_result
+    PanelChip.FAILED -> R.string.dualfreq_chip_failed
+    PanelChip.READY -> R.string.dualfreq_chip_ready
 }
 
 @Composable
@@ -321,6 +299,30 @@ private fun PanelContent(body: PanelBody, state: DualFreqUiState) {
                 style = typography.bodyStrong,
                 color = category.onContainerSecondary,
             )
+        }
+        PanelBody.IONO_NO_PHASE -> {
+            val row = codeOnlyReference(state.iono)
+            val value = row?.let { DualFreqFormat.plain(it.codeTecu, 0) } ?: missing
+            val label = row?.let { satelliteLabel(it.constellationType, it.svid) }.orEmpty()
+            val description = stringResource(R.string.dualfreq_code_ref_description, label, value)
+            HeroReading(
+                value = value,
+                unit = stringResource(R.string.dualfreq_unit_tecu),
+                style = typography.readingPanel,
+                modifier = Modifier.clearAndSetSemantics { contentDescription = description },
+            )
+            if (row != null) {
+                Text(
+                    text = stringResource(
+                        R.string.dualfreq_code_ref_line,
+                        label,
+                        row.elevationDeg?.let(DualFreqFormat::degrees) ?: missing,
+                    ),
+                    style = typography.bodyStrong,
+                    color = category.onContainerSecondary,
+                )
+            }
+            Text(stringResource(R.string.dualfreq_iono_no_phase), style = typography.bodyStrong, color = colors.ink)
         }
         PanelBody.IONO_READING -> {
             // 过渡退场时参考星可能已经没了：这时画「—」
@@ -394,6 +396,8 @@ private fun PanelContent(body: PanelBody, state: DualFreqUiState) {
                     color = category.onContainerSecondary,
                 )
             }
+            // 能直接重来时不多说；按钮是灰的就说为什么
+            if (retryHintOf(state) != RetryHint.RETRY) RetryLine(state)
         }
         PanelBody.SHIFT_FAILED -> {
             val failure = (state.shift.outcome as? ShiftOutcome.Failed)?.reason
@@ -405,9 +409,20 @@ private fun PanelContent(body: PanelBody, state: DualFreqUiState) {
                     modifier = Modifier.padding(top = 2.dp),
                 )
             }
-            Text(stringResource(R.string.dualfreq_fail_retry), style = typography.bodyStrong, color = category.onContainerSecondary)
+            RetryLine(state)
         }
     }
+}
+
+/** 出结果、没测成以后的那句：能不能重来，不能的话为什么。 */
+@Composable
+private fun RetryLine(state: DualFreqUiState) {
+    val text = when (retryHintOf(state)) {
+        RetryHint.NO_PHASE -> stringResource(R.string.dualfreq_no_phase)
+        RetryHint.FEW_SATELLITES -> stringResource(R.string.dualfreq_shift_continuous, state.shift.continuous)
+        RetryHint.RETRY -> stringResource(R.string.dualfreq_fail_retry)
+    }
+    Text(text, style = ToolboxTheme.typography.bodyStrong, color = Category.POSITION.color.onContainerSecondary)
 }
 
 @Composable
@@ -453,7 +468,7 @@ private fun IonoCards(state: DualFreqUiState) {
         )
         ReadingCard(
             label = stringResource(R.string.dualfreq_card_l1_delay),
-            value = reference?.let { stringResource(R.string.dualfreq_meters_value, DualFreqFormat.meters(it.l1DelayMeters)) } ?: missing,
+            value = l1DelayMeters(state)?.let { stringResource(R.string.dualfreq_meters_value, DualFreqFormat.meters(it)) } ?: missing,
             size = ReadingCardSize.Small,
             caption = stringResource(R.string.dualfreq_card_l1_caption),
         )
@@ -596,8 +611,9 @@ private fun StepsCard(outcome: ShiftOutcome) {
     }
     ControlCard(title = stringResource(R.string.dualfreq_steps_title)) {
         Text(stringResource(R.string.dualfreq_steps_note), style = typography.note, color = colors.inkSecondary)
+        val shown = visibleSteps(outcome.rows)
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            outcome.rows.forEach { row ->
+            shown.forEach { row ->
                 key(row.key) {
                     val label = labelOf(row.key)
                     val caption = stringResource(
@@ -606,9 +622,21 @@ private fun StepsCard(outcome: ShiftOutcome) {
                         DualFreqFormat.signedCentimeters(row.predictedMeters),
                         DualFreqFormat.signedCentimeters(row.differenceMeters),
                     )
-                    RowLine(label, caption, DualFreqFormat.signedCentimeters(row.measuredMeters), "$label，$caption")
+                    RowLine(
+                        label,
+                        caption,
+                        DualFreqFormat.signedCentimeters(row.measuredMeters),
+                        stringResource(R.string.dualfreq_step_description, label, caption),
+                    )
                 }
             }
+        }
+        if (outcome.rows.size > shown.size) {
+            Text(
+                stringResource(R.string.dualfreq_sats_footer_capped, shown.size, outcome.rows.size),
+                style = typography.label,
+                color = colors.inkSecondary,
+            )
         }
         if (referenceKey != null) {
             Text(
@@ -702,6 +730,22 @@ private fun DualFreqIonoPreview() = DualFreqPreview(trackingState)
 @Composable
 private fun DualFreqIonoWaitingPreview() = DualFreqPreview(
     DualFreqUiState(receiving = true, rawStatus = GnssRawStatus.RUNNING, everRunning = true, iono = TecSnapshot(dualCount = 3)),
+)
+
+@Preview(name = "双频实验 · 电离层 不给载波相位", widthDp = 390, heightDp = 1300)
+@Composable
+private fun DualFreqIonoNoPhasePreview() = DualFreqPreview(
+    DualFreqUiState(
+        receiving = true,
+        rawStatus = GnssRawStatus.RUNNING,
+        everRunning = true,
+        noPhase = true,
+        iono = TecSnapshot(
+            dualCount = 3,
+            rows = previewRows.take(3).map { it.copy(deltaTecu = null, alignedTecu = null, noiseTecu = null, arcSeconds = 0) },
+            rowTotal = 3,
+        ),
+    ),
 )
 
 @Preview(name = "双频实验 · 单频手机", widthDp = 390, heightDp = 1300)

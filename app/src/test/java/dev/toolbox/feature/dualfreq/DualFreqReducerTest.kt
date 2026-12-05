@@ -63,6 +63,61 @@ class DualFreqReducerTest {
     }
 
     @Test
+    fun `a status replayed from before the start still says raw measurements are not supported`() {
+        val r = started()
+        r.handle(DualFreqEvent.Measurement(Fx.status(t0 - 10 * Fx.SECOND, GnssRawStatus.NOT_SUPPORTED)))
+        assertEquals(GnssRawStatus.NOT_SUPPORTED, r.state(true).rawStatus)
+        assertTrue(r.state(true).rawUnsupported)
+    }
+
+    @Test
+    fun `an older status does not override a newer one`() {
+        val r = started()
+        r.handle(DualFreqEvent.Measurement(Fx.status(at(1.0), GnssRawStatus.STARTING)))
+        r.handle(DualFreqEvent.Measurement(Fx.status(t0 - Fx.SECOND, GnssRawStatus.NOT_SUPPORTED)))
+        assertEquals(GnssRawStatus.STARTING, r.state(true).rawStatus)
+        assertFalse(r.state(true).rawUnsupported)
+    }
+
+    @Test
+    fun `empty epochs while the chip warms up do not start the 15 seconds`() {
+        val r = started()
+        for (s in 0..20) r.handle(DualFreqEvent.Measurement(Fx.snapshot(at(s.toDouble()), emptyList())))
+        r.state(true).let {
+            assertTrue("收到过 RUNNING 的历元", it.everRunning)
+            assertFalse(it.singleFrequency)
+            assertFalse(it.noPhase)
+        }
+        // 只看到三颗也还不算
+        for (s in 21..40) {
+            r.handle(DualFreqEvent.Measurement(Fx.snapshot(at(s.toDouble()), scene.observations(s.toDouble()).take(3))))
+        }
+        assertFalse(r.state(true).singleFrequency)
+        // 看到足够多的卫星以后再满 15 秒才下结论
+        for (s in 41..55) r.sceneEpoch(at(s.toDouble()), s.toDouble())
+        assertFalse(r.state(true).singleFrequency)
+        r.sceneEpoch(at(56.0), 56.0)
+        assertTrue(r.state(true).singleFrequency)
+    }
+
+    @Test
+    fun `without carrier phase the ionosphere tab shows the pseudorange estimate instead of waiting`() {
+        val r = started()
+        for (s in 0..15) {
+            val t = s.toDouble()
+            val observations = scene.observations(t, state = { 0 }) +
+                Fx.obs(RawConstellation.GPS, 12, Fx.L5_HZ, adr = 0.0, pr = 2.1e7 + 4.0, adrState = 0)
+            r.handle(DualFreqEvent.Measurement(Fx.snapshot(at(t), observations)))
+        }
+        val s = r.state(true)
+        assertTrue(s.noPhase)
+        assertNull("没有载波相位就没有参考星", s.iono.reference)
+        assertEquals(PanelBody.IONO_NO_PHASE, bodyOf(s))
+        assertEquals(PanelChip.CODE_ONLY, chipOf(s))
+        assertEquals(DualFreqMath.l1DelayMeters(4.0), l1DelayMeters(s)!!, 1e-6)
+    }
+
+    @Test
     fun `single frequency is reported after 15 seconds without a second band`() {
         val r = started()
         for (s in 0..14) r.sceneEpoch(at(s.toDouble()), s.toDouble())

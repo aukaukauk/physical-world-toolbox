@@ -22,11 +22,15 @@
     <string name="dualfreq_chip_starting">正在开始</string>
     <string name="dualfreq_chip_waiting">等双频卫星</string>
     <string name="dualfreq_chip_tracking">跟踪中</string>
+    <string name="dualfreq_chip_code_only">只有伪距</string>
     <string name="dualfreq_unit_tecu">TECU</string>
     <string name="dualfreq_ref_line">%1$s · 仰角 %2$s° · 已连续 %3$s · 从开始跟踪到现在的变化</string>
     <string name="dualfreq_ref_description">参考卫星 %1$s 的电离层变化 %2$s TECU</string>
     <string name="dualfreq_iono_waiting_none">正在等第二个频点的观测量。</string>
     <string name="dualfreq_iono_waiting_arcs">已有 %d 颗双频卫星。载波相位连续满 30 秒后，选仰角最高的一颗当参考。</string>
+    <string name="dualfreq_iono_no_phase">这台手机不给载波相位，只有伪距算的估计：噪声十几个 TECU，看不出变化量。</string>
+    <string name="dualfreq_code_ref_line">%1$s · 仰角 %2$s° · 仰角最高的一颗，伪距估计</string>
+    <string name="dualfreq_code_ref_description">卫星 %1$s 伪距估计的 TEC %2$s TECU</string>
     <string name="dualfreq_single">没有收到第二个频点（L5 / E5a / B2a）。这台手机可能只有单频。</string>
     <string name="dualfreq_card_dual">双频卫星</string>
     <string name="dualfreq_card_l1_delay">L1 多走的路</string>
@@ -76,6 +80,7 @@
     <string name="dualfreq_steps_title">各卫星的相位台阶</string>
     <string name="dualfreq_steps_note">每颗星只量到位移在它那个方向上的投影：台阶 = 位移在「这颗星的方向减去参考星的方向」上的分量，取负号。</string>
     <string name="dualfreq_step_caption">测到 %1$s cm · 按位移算 %2$s cm · 差 %3$s cm</string>
+    <string name="dualfreq_step_description">%1$s，%2$s</string>
     <string name="dualfreq_steps_reference">参考卫星 %s：其余各颗都和它相减，消掉手机的钟。</string>
     <string name="dualfreq_phase_limit">只在静止、开阔、半分钟内成立。移动时卫星信号一断（周跳）这颗星就作废；转动手机会带来和位移无关的相位变化；附近有墙或金属反射时误差会到几厘米。实验性质，量不准不要拿来当尺子。</string>
 </resources>

@@ -79,7 +79,8 @@ class DualFreqViewModelTest {
 
     @Test
     fun `replayed readings are dropped and new ones counted`() = runTest(dispatcher) {
-        measurements.tryEmit(Fx.status(0L, GnssRawStatus.NOT_SUPPORTED))
+        // 别的页面留下的旧历元
+        measurements.tryEmit(Fx.snapshot(0L, scene.observations(-60.0)))
         val vm = viewModel()
         collect(vm)
         vm.setActive(true)
@@ -91,6 +92,18 @@ class DualFreqViewModelTest {
         epoch(-30.0)
         settle()
         assertEquals(GnssRawStatus.RUNNING, vm.state.value.rawStatus)
+    }
+
+    @Test
+    fun `a replayed status from another page still reaches the state`() = runTest(dispatcher) {
+        // 原始数据页先注册好，只报过一次「不支持」；这一页回来时只能从重放里拿到它
+        measurements.tryEmit(Fx.status(0L, GnssRawStatus.NOT_SUPPORTED))
+        val vm = viewModel()
+        collect(vm)
+        vm.setActive(true)
+        settle()
+        assertEquals(GnssRawStatus.NOT_SUPPORTED, vm.state.value.rawStatus)
+        assertTrue(vm.state.value.rawUnsupported)
     }
 
     @Test

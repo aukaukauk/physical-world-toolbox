@@ -65,30 +65,74 @@ data class FreqPair(
 }
 
 /**
- * 从一个历元的观测量里配出双频对：每颗星取低频档一条、高频档一条，两条都要有伪距。
- * 同一颗星同一个频段出现多条（I / Q 两路分开报）时留载噪比高的。按卫星编号排序，顺序每次一样。
+ * 从一个历元的观测量里配出双频对（只看这一个历元，没有记忆）：见 [DualPairer]。
  */
-fun dualPairs(observations: List<GnssObservation>): List<FreqPair> =
-    observations
-        .filter { it.pseudorangeMeters?.isFinite() == true }
-        .groupBy { satelliteKey(it.constellationType, it.svid) }
-        .toSortedMap()
-        .mapNotNull { (_, list) ->
-            val byBand = list.groupBy { bandOf(it.constellationType, it.carrierFrequencyHz) }
-            val low = byBand.filterKeys { it in LOW_BANDS }.values.flatten().maxByOrNull { it.cn0DbHz }
-            val high = byBand.filterKeys { it in HIGH_BANDS }.values.flatten().maxByOrNull { it.cn0DbHz }
-            if (low == null || high == null) return@mapNotNull null
-            val p1 = low.pseudorangeMeters ?: return@mapNotNull null
-            val p5 = high.pseudorangeMeters ?: return@mapNotNull null
-            FreqPair(
-                constellationType = low.constellationType,
-                svid = low.svid,
-                lowBand = bandOf(low.constellationType, low.carrierFrequencyHz),
-                highBand = bandOf(high.constellationType, high.carrierFrequencyHz),
-                gfCodeMeters = p5 - p1,
-                gfPhaseMeters = if (hasUsablePhase(low) && hasUsablePhase(high)) low.adrMeters - high.adrMeters else null,
-            )
-        }
+fun dualPairs(observations: List<GnssObservation>): List<FreqPair> = DualPairer().pairs(observations)
+
+/**
+ * 逐历元配双频对：每颗星取低频档一条、高频档一条，两条都要有伪距。按卫星编号排序，顺序每次一样。
+ *
+ * - 伪距差：同一颗星同一个频段出现多条（I / Q 两路分开报）时，取这一历元载噪比高的。
+ * - 载波相位差：每颗星固定用选定的那两路（频段 + 码）。I / Q 两路的 ADR 差一个常数（常是四分之一周，
+ *   L1 上约 4.8 cm，低于弧段的跳变阈值），历元之间换路会让相位差凭空跳一截而弧段不断。
+ *   选定的一路这一历元缺了或不能用，相位差为 null（弧段在这里断开），并且忘掉选择；
+ *   下一次重新挑（载波相位能用的优先，再按载噪比），反正弧段已经从头开始。
+ *
+ * 纯类，不是线程安全的，只在一个协程里用。
+ */
+class DualPairer {
+    private data class Signal(val band: String, val codeType: String?) {
+        fun find(list: List<GnssObservation>): GnssObservation? =
+            list.filter { bandOf(it.constellationType, it.carrierFrequencyHz) == band && it.codeType == codeType }
+                .maxByOrNull { it.cn0DbHz }
+    }
+
+    private class Lock(val low: Signal, val high: Signal)
+
+    private val locks = HashMap<Int, Lock>()
+
+    fun reset() = locks.clear()
+
+    fun pairs(observations: List<GnssObservation>): List<FreqPair> =
+        observations
+            .groupBy { satelliteKey(it.constellationType, it.svid) }
+            .toSortedMap()
+            .mapNotNull { (key, list) -> pair(key, list) }
+
+    private fun pair(key: Int, list: List<GnssObservation>): FreqPair? {
+        val ranged = list.filter { it.pseudorangeMeters?.isFinite() == true }
+        val low = strongest(ranged, LOW_BANDS) ?: return null
+        val high = strongest(ranged, HIGH_BANDS) ?: return null
+        val p1 = low.pseudorangeMeters ?: return null
+        val p5 = high.pseudorangeMeters ?: return null
+        val lock = locks[key] ?: Lock(
+            low = signalOf(phaseCandidate(list, LOW_BANDS) ?: low),
+            high = signalOf(phaseCandidate(list, HIGH_BANDS) ?: high),
+        )
+        val lowPhase = lock.low.find(list)?.takeIf(::hasUsablePhase)
+        val highPhase = lock.high.find(list)?.takeIf(::hasUsablePhase)
+        val gfPhase = if (lowPhase != null && highPhase != null) lowPhase.adrMeters - highPhase.adrMeters else null
+        if (gfPhase != null) locks[key] = lock else locks.remove(key)
+        return FreqPair(
+            constellationType = low.constellationType,
+            svid = low.svid,
+            lowBand = bandOf(low.constellationType, low.carrierFrequencyHz),
+            highBand = bandOf(high.constellationType, high.carrierFrequencyHz),
+            gfCodeMeters = p5 - p1,
+            gfPhaseMeters = gfPhase,
+        )
+    }
+
+    private fun strongest(list: List<GnssObservation>, bands: Set<String>): GnssObservation? =
+        list.filter { bandOf(it.constellationType, it.carrierFrequencyHz) in bands }.maxByOrNull { it.cn0DbHz }
+
+    /** 挑载波相位用哪一路：能用的优先，再按载噪比。 */
+    private fun phaseCandidate(list: List<GnssObservation>, bands: Set<String>): GnssObservation? =
+        list.filter { bandOf(it.constellationType, it.carrierFrequencyHz) in bands }
+            .maxWithOrNull(compareBy<GnssObservation> { hasUsablePhase(it) }.thenBy { it.cn0DbHz })
+
+    private fun signalOf(o: GnssObservation) = Signal(bandOf(o.constellationType, o.carrierFrequencyHz), o.codeType)
+}
 
 /** 低频档的频段名（给「每颗星取一条载波相位，优先 L1 档」用）。 */
 fun isLowBand(band: String): Boolean = band in LOW_BANDS
