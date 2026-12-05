@@ -7,7 +7,7 @@ import java.time.LocalDateTime
 enum class TransitField { CARD_NUMBER, VALIDITY, TRANSACTIONS }
 
 /** [fractionDigits] 是这种卡记账的最小单位有几位小数，不一定是币种本身的。 */
-enum class TransitCurrency(val fractionDigits: Int) { CNY(2), JPY(0) }
+enum class TransitCurrency(val fractionDigits: Int) { CNY(2), JPY(0), HKD(1) }
 
 /** 认得的卡种，自带显示要用的币种和字段。 */
 enum class TransitScheme(val currency: TransitCurrency, val fields: Set<TransitField>) {
@@ -28,6 +28,9 @@ enum class TransitScheme(val currency: TransitCurrency, val fields: Set<TransitF
      * IDm 不是卡面上的号，没有「卡号」一行，卡里也没有有效期。
      */
     JAPAN_IC(TransitCurrency.JPY, setOf(TransitField.TRANSACTIONS)),
+
+    /** 香港八达通。只读得到余额，按 0.1 港元记账；没有卡号、有效期，交易记录不认证读不到。 */
+    OCTOPUS(TransitCurrency.HKD, emptySet()),
 }
 
 /**
@@ -81,6 +84,9 @@ enum class TransitNotice {
 
     /** 十种互通卡分不出发卡方；站点只有原始代码；乘车记录只到日；金额是余额相减算的；后付费卡的余额没有意义。 */
     JAPAN_IC,
+
+    /** 余额是卡里存的数减去一个固定值，这里统一按 50 港元减；早年发的卡可能该减 35 港元，从卡上分不出。 */
+    OCTOPUS_OFFSET,
 }
 
 /**
@@ -154,6 +160,11 @@ sealed interface TransitResult {
     /** 还没读到任何能显示的东西，卡就断了；[scheme] 是断开前已经认出的卡种。 */
     data class Lost(val scheme: TransitScheme?) : TransitResult
 
-    /** 认出来了，关键一步被拒绝或格式不对。 */
-    data class Failed(val scheme: TransitScheme, val gap: TransitGap) : TransitResult
+    /**
+     * 认出来了，关键一步被拒绝或格式不对。
+     *
+     * @property otherGaps 读卡器给出的其余各部分没读成的原因（空表是其余部分都读过、没有缺口）。同一张卡上
+     *   别的应用读到了、这一项要一起列出时用它；为 null 时读卡器没有给，按 [gap] 推断。
+     */
+    data class Failed(val scheme: TransitScheme, val gap: TransitGap, val otherGaps: List<TransitGap>? = null) : TransitResult
 }

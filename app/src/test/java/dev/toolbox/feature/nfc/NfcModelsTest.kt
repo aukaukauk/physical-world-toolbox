@@ -203,6 +203,26 @@ class NfcModelsTest {
     }
 
     @Test
+    fun `Hong Kong dollars show one decimal place`() {
+        val hkd = TransitCurrency.HKD
+        assertEquals("450.0", formatMoney(4500, hkd))
+        assertEquals("0.0", formatMoney(0, hkd))
+        assertEquals("−50.0", formatMoney(-500, hkd))
+        assertEquals("−15.0", formatMoney(-150, hkd))
+        assertEquals("10000.0", formatMoney(100_000, hkd))
+    }
+
+    @Test
+    fun `an Octopus card shows only its balance`() {
+        val card = TransitCard(TransitScheme.OCTOPUS, null, 4500, null, null, emptyList())
+        // 没有卡号、有效期两行，也没有记录卡
+        assertTrue(card.fieldRows().isEmpty())
+        assertTrue(TransitScheme.OCTOPUS.fields.isEmpty())
+        // 余额没读成时，那句话说的是余额
+        assertEquals(R.string.nfc_transit_part_balance, transitPartLabel(TransitPart.BALANCE, TransitScheme.OCTOPUS, card))
+    }
+
+    @Test
     fun `a record without a year shows month, day and time only`() {
         val yearless = TransitTransaction(null, 200, TransitTransaction.Kind.PURCHASE, null, yearless = TransitYearlessTime(12, 5, 14, 17))
         assertEquals("12-05 14:17", transitWhen(yearless))
