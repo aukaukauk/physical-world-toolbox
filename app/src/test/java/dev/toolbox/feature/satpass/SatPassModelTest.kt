@@ -70,7 +70,7 @@ class SatPassModelTest {
 
     @Test
     fun `decoding drops a byte order mark and a cut last line`() {
-        val text = "﻿ISS\nline one\nline tw"
+        val text = "\uFEFFISS\nline one\nline tw"
         assertEquals("ISS\nline one\nline tw", SatPassModel.decode(text.toByteArray(), truncated = false))
         assertEquals("ISS\nline one\n", SatPassModel.decode(text.toByteArray(), truncated = true))
         assertEquals("", SatPassModel.decode("no newline".toByteArray(), truncated = true))

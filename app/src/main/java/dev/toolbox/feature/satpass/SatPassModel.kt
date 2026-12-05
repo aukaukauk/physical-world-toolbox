@@ -224,7 +224,7 @@ internal object SatPassModel {
      */
     fun decode(bytes: ByteArray, truncated: Boolean): String {
         var text = String(bytes, Charsets.UTF_8)
-        if (text.startsWith('﻿')) text = text.substring(1)
+        if (text.startsWith('\uFEFF')) text = text.substring(1)
         if (truncated) {
             val cut = text.lastIndexOf('\n')
             text = if (cut >= 0) text.substring(0, cut + 1) else ""
