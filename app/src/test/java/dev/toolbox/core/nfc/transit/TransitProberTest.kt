@@ -52,13 +52,20 @@ class TransitProberTest {
         exchanges: Array<out Exchange>,
         private val present: Boolean = true,
         private val opens: Boolean = true,
+        private val felica: FakeFelica? = null,
     ) : TransitTag {
         private val remaining = exchanges.iterator()
         val timeouts = mutableListOf<Int>()
         var reconnects = 0
         var closes = 0
         var openCalls = 0
+        var felicaOpenCalls = 0
         val sent = mutableListOf<String>()
+
+        override fun openFelica(): FelicaLink? {
+            felicaOpenCalls++
+            return felica
+        }
 
         override fun openApdu(): ApduLink? {
             openCalls++
@@ -97,6 +104,9 @@ class TransitProberTest {
         fun assertDone() = assertTrue("卡片回放尚有未发出的命令", !remaining.hasNext())
     }
 
+    /** APDU 路的两种卡（FeliCa 走另一条路，见文件末尾）。 */
+    private val apduTechs = listOf(TransitTech.ISO_DEP_A, TransitTech.ISO_DEP_B)
+
     /** 假时钟：毫秒，测试里随时拨。 */
     private var nowMillis = 0L
     private val clock = { nowMillis * 1_000_000 }
@@ -133,7 +143,7 @@ class TransitProberTest {
     }
 
     @Test fun readsTUnionWithProbeTimeoutFirstAndReadTimeoutOnceRecognized() {
-        for (tech in TransitTech.entries) {
+        for (tech in apduTechs) {
             val tag = FakeTag(
                 setOf(tech),
                 arrayOf(*tUnionCard, *cityUnionAbsent(tech), Exchange(shenzhenSelect, "6A82"), *lastWalletsAbsent),
@@ -395,7 +405,7 @@ class TransitProberTest {
     )
 
     @Test fun `a Shenzhen-only card is found after T-Union is absent`() {
-        for (tech in TransitTech.entries) {
+        for (tech in apduTechs) {
             val tag = FakeTag(setOf(tech), arrayOf(Exchange(select, "6A82"), *cityUnionAbsent(tech), *shenzhenCard, *lastWalletsAbsent))
             val card = (probe(tag) as TransitResult.Success).cards.single()
             assertEquals(TransitScheme.SHENZHEN, card.scheme)
@@ -554,7 +564,7 @@ class TransitProberTest {
     }
 
     @Test fun `a Wuhan-only card is found on both card types`() {
-        for (tech in TransitTech.entries) {
+        for (tech in apduTechs) {
             val tag = FakeTag(
                 setOf(tech),
                 arrayOf(
@@ -591,7 +601,7 @@ class TransitProberTest {
     )
 
     @Test fun `a Lingnan card is read through both of its applications once recognised`() {
-        for (tech in TransitTech.entries) {
+        for (tech in apduTechs) {
             lateinit var tag: FakeTag
             // 认出 PAY.APPY 以后，读卡信息和选钱包应用都已经是读取的超时
             val afterRecognition = { assertEquals(TransitProber.READ_TIMEOUT_MILLIS, tag.timeouts.last()) }
@@ -667,5 +677,294 @@ class TransitProberTest {
             cards[1].gaps,
         )
         assertEquals(0, tag.reconnects)
+    }
+
+    // ── FeliCa 路 ──
+
+    /**
+     * 假的 FeliCa 通道：按顺序回放「帧 → 应答」，帧不符或多发都算失败。应答写「不理」「断开」时抛通信异常。
+     * [present] 为 false 时重连失败（卡已经拿开）。
+     */
+    private class FakeFelica(
+        override val idm: ByteArray,
+        override val systemCode: Int?,
+        exchanges: Array<out Exchange>,
+        private val present: Boolean = true,
+    ) : FelicaLink {
+        private val remaining = exchanges.iterator()
+        val timeouts = mutableListOf<Int>()
+        var reconnects = 0
+        var closes = 0
+        val sent = mutableListOf<String>()
+
+        override fun transceive(frame: ByteArray): ByteArray {
+            val hex = frame.toHexString().uppercase()
+            sent += hex
+            if (!remaining.hasNext()) throw AssertionError("多余的帧：$hex")
+            val next = remaining.next()
+            assertEquals(next.command, hex)
+            next.after()
+            return when (next.response) {
+                "断开" -> throw IOException("Transceive failed: $hex")
+                "不理" -> throw IOException("Tag was lost.")
+                else -> next.response.hexToByteArray()
+            }
+        }
+
+        override fun reconnect(): Boolean {
+            reconnects++
+            return present
+        }
+
+        override fun setTimeout(millis: Int) {
+            timeouts += millis
+        }
+
+        override fun close() {
+            closes++
+        }
+
+        fun assertDone() = assertTrue("卡片回放尚有未发出的帧", !remaining.hasNext())
+    }
+
+    /** 发现标签时的 IDm，和轮询日本卡那个系统以后应答里的 IDm（第一个字节的高 4 位是系统号）。 */
+    private val discoveredIdm = "0102030405060708"
+    private val polledIdm = "1102030405060708"
+    private val requestSystemCodes = "0A0C$discoveredIdm"
+    private val pollJapan = "060000030100"
+
+    private fun systemCodes(vararg codes: Int) =
+        "%02X0D".format(11 + 2 * codes.size) + discoveredIdm + "%02X".format(codes.size) + codes.joinToString("") { "%04X".format(it) }
+
+    private fun pollReply(idm: String, code: Int) = "1401" + idm + "100B4B428485D0FF" + "%04X".format(code)
+
+    private fun readFrame(idm: String, service: Int, blocks: IntRange) =
+        felicaReadFrame(idm.hexToByteArray(), service, blocks.toList()).toHexString().uppercase()
+
+    private fun blocksReply(idm: String, vararg data: String) =
+        "%02X07".format(13 + 16 * data.size) + idm + "0000" + "%02X".format(data.size) + data.joinToString("")
+
+    /** 日本卡从余额块读到履历（一条记录：2026-12-05 进 E510 出 E520，余额 1234 日元）。 */
+    private fun japanCard(idm: String): Array<Exchange> {
+        val balanceBlock = "00".repeat(11) + "D204" + "00".repeat(3)
+        val record = "16010000" + "3585E510" + "E520D204" + "00010200"
+        return arrayOf(
+            Exchange(readFrame(idm, 0x008B, 0..0), blocksReply(idm, balanceBlock)),
+            Exchange(readFrame(idm, 0x090F, 0..11), blocksReply(idm, record, *Array(11) { "00".repeat(16) })),
+        )
+    }
+
+    private fun felicaTag(felica: FakeFelica, techs: Set<TransitTech> = setOf(TransitTech.FELICA)) =
+        FakeTag(techs, emptyArray(), felica = felica)
+
+    private fun probeFelica(felica: FakeFelica, vararg cards: FelicaCardReader): TransitResult? {
+        val tag = felicaTag(felica)
+        val result = if (cards.isEmpty()) {
+            TransitProber.read(tag, clock)
+        } else {
+            TransitProber.read(tag, clock, emptyList(), cards.toList())
+        }
+        felica.assertDone()
+        assertEquals(1, felica.closes)
+        return result
+    }
+
+    private fun assertJapanCard(result: TransitResult?) {
+        val card = (result as TransitResult.Success).cards.single()
+        assertEquals(TransitScheme.JAPAN_IC, card.scheme)
+        assertEquals(1234L, card.balanceMinor)
+        assertEquals(1, card.transactions.size)
+        assertTrue(card.gaps.isEmpty())
+    }
+
+    @Test fun `a Japanese card found at discovery is read with the discovery IDm and nothing else`() {
+        val felica = FakeFelica(discoveredIdm.hexToByteArray(), 0x0003, japanCard(discoveredIdm))
+        assertJapanCard(probeFelica(felica))
+        // 第一帧就是读余额块，没有请求系统码、没有轮询
+        assertEquals("1006${discoveredIdm}018B00018000", felica.sent.first())
+        assertEquals(listOf(TransitProber.FELICA_TIMEOUT_MILLIS), felica.timeouts)
+        assertEquals(0, felica.reconnects)
+    }
+
+    @Test fun `a Japanese card behind another system is polled and read with the polled IDm`() {
+        val felica = FakeFelica(
+            discoveredIdm.hexToByteArray(),
+            0xFE00,
+            arrayOf(
+                Exchange(requestSystemCodes, systemCodes(0xFE00, 0x0003, 0x86A7)),
+                Exchange(pollJapan, pollReply(polledIdm, 0x0003)),
+                *japanCard(polledIdm),
+            ),
+        )
+        assertJapanCard(probeFelica(felica))
+        assertEquals(listOf(requestSystemCodes, pollJapan), felica.sent.take(2))
+        // 轮询以后的读帧都换成了应答里的 IDm
+        assertTrue(felica.sent.drop(2).all { it.substring(4, 20) == polledIdm })
+        // 探测时短超时，开始读块前放宽
+        assertEquals(listOf(TransitProber.FELICA_PROBE_TIMEOUT_MILLIS, TransitProber.FELICA_TIMEOUT_MILLIS), felica.timeouts)
+        assertEquals(0, felica.reconnects)
+    }
+
+    @Test fun `a card that ignores the system code request is polled blindly after a reconnect`() {
+        val felica = FakeFelica(
+            discoveredIdm.hexToByteArray(),
+            0x8008,
+            arrayOf(Exchange(requestSystemCodes, "不理"), Exchange(pollJapan, pollReply(polledIdm, 0x0003)), *japanCard(polledIdm)),
+        )
+        assertJapanCard(probeFelica(felica))
+        assertEquals(1, felica.reconnects)
+    }
+
+    @Test fun `a garbled system code list is treated like no answer without reconnecting`() {
+        val felica = FakeFelica(
+            discoveredIdm.hexToByteArray(),
+            null,
+            arrayOf(Exchange(requestSystemCodes, "0F0D$discoveredIdm"), Exchange(pollJapan, pollReply(polledIdm, 0x0003)), *japanCard(polledIdm)),
+        )
+        assertJapanCard(probeFelica(felica))
+        assertEquals(0, felica.reconnects)
+    }
+
+    @Test fun `listed systems that are all unknown are not polled`() {
+        val felica = FakeFelica(
+            discoveredIdm.hexToByteArray(),
+            0xFE00,
+            arrayOf(Exchange(requestSystemCodes, systemCodes(0xFE00, 0x12FC))),
+        )
+        assertEquals(TransitResult.NotTransitCard, probeFelica(felica))
+        assertEquals(listOf(requestSystemCodes), felica.sent)
+    }
+
+    @Test fun `blind polls that go unanswered mean this is not a transit card`() {
+        val felica = FakeFelica(
+            discoveredIdm.hexToByteArray(),
+            0xFE00,
+            arrayOf(Exchange(requestSystemCodes, "不理"), Exchange(pollJapan, "不理")),
+        )
+        assertEquals(TransitResult.NotTransitCard, probeFelica(felica))
+        // 每次没应答都重连一次，确认卡还在
+        assertEquals(2, felica.reconnects)
+    }
+
+    @Test fun `a garbled poll reply means the system is not there`() {
+        val felica = FakeFelica(
+            discoveredIdm.hexToByteArray(),
+            0xFE00,
+            arrayOf(Exchange(requestSystemCodes, systemCodes(0x0003)), Exchange(pollJapan, "1201$polledIdm")),
+        )
+        assertEquals(TransitResult.NotTransitCard, probeFelica(felica))
+        assertEquals(0, felica.reconnects)
+    }
+
+    @Test fun `a card removed during the probe is lost before it is recognised`() {
+        val atRequest = FakeFelica(discoveredIdm.hexToByteArray(), 0xFE00, arrayOf(Exchange(requestSystemCodes, "不理")), present = false)
+        assertEquals(TransitResult.Lost(null), probeFelica(atRequest))
+        assertEquals(1, atRequest.reconnects)
+
+        val atPoll = FakeFelica(
+            discoveredIdm.hexToByteArray(),
+            0xFE00,
+            arrayOf(Exchange(requestSystemCodes, systemCodes(0x0003)), Exchange(pollJapan, "不理")),
+            present = false,
+        )
+        assertEquals(TransitResult.Lost(null), probeFelica(atPoll))
+        assertEquals(1, atPoll.reconnects)
+    }
+
+    @Test fun `a card removed while it is read is not retried`() {
+        val felica = FakeFelica(
+            discoveredIdm.hexToByteArray(),
+            0x0003,
+            arrayOf(Exchange(readFrame(discoveredIdm, 0x008B, 0..0), "断开")),
+        )
+        assertEquals(TransitResult.Lost(TransitScheme.JAPAN_IC), probeFelica(felica))
+        assertEquals(0, felica.reconnects)
+    }
+
+    @Test fun `nothing is sent to a FeliCa card once the probe budget is spent`() {
+        val felica = FakeFelica(discoveredIdm.hexToByteArray(), 0x0003, emptyArray())
+        val late = TransitProber.read(felicaTag(felica), { (nowMillis.also { nowMillis += TransitProber.PROBE_BUDGET_MILLIS }) * 1_000_000 })
+        assertEquals(TransitResult.NotTransitCard, late)
+        assertTrue(felica.sent.isEmpty())
+        assertEquals(1, felica.closes)
+    }
+
+    @Test fun `the history is skipped once the total budget is spent`() {
+        val felica = FakeFelica(
+            discoveredIdm.hexToByteArray(),
+            0x0003,
+            arrayOf(japanCard(discoveredIdm).first().let { Exchange(it.command, it.response) { nowMillis = TransitProber.TOTAL_BUDGET_MILLIS.toLong() } }),
+        )
+        val card = (probeFelica(felica) as TransitResult.Success).cards.single()
+        assertEquals(1234L, card.balanceMinor)
+        assertEquals(listOf(TransitGap(TransitPart.TRANSACTIONS, TransitGap.Cause.OUT_OF_TIME)), card.gaps)
+    }
+
+    @Test fun `a tag reported with both FeliCa and ISO-DEP takes the FeliCa path`() {
+        val felica = FakeFelica(discoveredIdm.hexToByteArray(), 0x0003, japanCard(discoveredIdm))
+        val tag = felicaTag(felica, setOf(TransitTech.FELICA, TransitTech.ISO_DEP_A))
+        assertJapanCard(TransitProber.read(tag, clock))
+        assertEquals(0, tag.openCalls)
+        assertEquals(1, tag.felicaOpenCalls)
+    }
+
+    @Test fun `a FeliCa tag that cannot be opened is a connect failure`() {
+        val tag = FakeTag(setOf(TransitTech.FELICA), emptyArray())
+        assertNull(TransitProber.read(tag, clock))
+        assertEquals(1, tag.felicaOpenCalls)
+        assertEquals(0, tag.openCalls)
+    }
+
+    /** 测试用的第二种 FeliCa 卡：读法和日本卡一样，只是系统码不同。 */
+    private object OtherSystem : FelicaCardReader by JapanIcReader {
+        override val systemCode = 0x12FC
+    }
+
+    @Test fun `every known system the card lists is polled and read with its own IDm`() {
+        val otherIdm = "2102030405060708"
+        val felica = FakeFelica(
+            discoveredIdm.hexToByteArray(),
+            0xFE00,
+            arrayOf(
+                Exchange(requestSystemCodes, systemCodes(0x0003, 0x12FC)),
+                Exchange(pollJapan, pollReply(polledIdm, 0x0003)),
+                *japanCard(polledIdm),
+                Exchange("060012FC0100", pollReply(otherIdm, 0x12FC)),
+                *japanCard(otherIdm),
+            ),
+        )
+        val cards = (probeFelica(felica, JapanIcReader, OtherSystem) as TransitResult.Success).cards
+        assertEquals(2, cards.size)
+        // 读完一个系统再轮询下一个，探测时换回短超时
+        assertEquals(
+            listOf(
+                TransitProber.FELICA_PROBE_TIMEOUT_MILLIS, TransitProber.FELICA_TIMEOUT_MILLIS,
+                TransitProber.FELICA_PROBE_TIMEOUT_MILLIS, TransitProber.FELICA_TIMEOUT_MILLIS,
+            ),
+            felica.timeouts,
+        )
+    }
+
+    @Test fun `a system read after another is still listed when the card is lifted`() {
+        val felica = FakeFelica(
+            discoveredIdm.hexToByteArray(),
+            0xFE00,
+            arrayOf(
+                Exchange(requestSystemCodes, systemCodes(0x0003, 0x12FC)),
+                Exchange(pollJapan, pollReply(polledIdm, 0x0003)),
+                *japanCard(polledIdm),
+                Exchange("060012FC0100", pollReply("2102030405060708", 0x12FC)),
+                Exchange(readFrame("2102030405060708", 0x008B, 0..0), "断开"),
+            ),
+        )
+        val cards = (probeFelica(felica, JapanIcReader, OtherSystem) as TransitResult.Success).cards
+        assertEquals(2, cards.size)
+        assertTrue(cards[0].gaps.isEmpty())
+        // 日本卡页面上没有卡号、有效期两行：只记余额和记录两条
+        assertEquals(
+            listOf(TransitGap(TransitPart.BALANCE, TransitGap.Cause.LOST), TransitGap(TransitPart.TRANSACTIONS, TransitGap.Cause.LOST)),
+            cards[1].gaps,
+        )
+        assertEquals(0, felica.reconnects)
     }
 }
