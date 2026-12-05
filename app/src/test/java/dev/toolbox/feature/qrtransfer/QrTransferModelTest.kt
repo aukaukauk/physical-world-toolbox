@@ -48,7 +48,94 @@ class QrTransferModelTest {
             SendUiState(kind = PayloadKind.FILE, file = PickedFile("big", 0), fileIssue = FileIssue.TOO_LARGE).status,
         )
         assertNull(SendUiState().blocks)
-        assertFalse(SendUiState(text = "hi", textBytes = 2, loading = true).ready)
+        // 正在读的文件只挡住发文件，不挡文字
+        assertFalse(SendUiState(kind = PayloadKind.FILE, file = PickedFile("a.bin", 10), loading = true).ready)
+        assertTrue(SendUiState(text = "hi", textBytes = 2, loading = true).ready)
+    }
+
+    @Test
+    fun `the content note agrees with the send status`() {
+        assertEquals(ContentNote.NONE, contentNote(SendUiState()))
+        // 只有空白的文字按没有内容算，不写大小
+        assertEquals(ContentNote.NONE, contentNote(SendUiState(text = " \n ", textBytes = 3)))
+        assertEquals(ContentNote.TEXT_SIZE, contentNote(SendUiState(text = "abc", textBytes = 3)))
+        assertEquals(
+            ContentNote.TEXT_TOO_LARGE,
+            contentNote(SendUiState(text = "x", textBytes = TransferContainer.MAX_DATA_BYTES + 1)),
+        )
+        val file = SendUiState(kind = PayloadKind.FILE, file = PickedFile("a.bin", 10))
+        assertEquals(ContentNote.FILE_SIZE, contentNote(file))
+        assertEquals(ContentNote.FILE_LOADING, contentNote(file.copy(loading = true)))
+        assertEquals(ContentNote.NO_PICKER, contentNote(file.copy(noPicker = true)))
+        assertTrue(file.copy(noPicker = true).ready)
+        assertEquals(ContentNote.FILE_UNREADABLE, contentNote(SendUiState(kind = PayloadKind.FILE, fileIssue = FileIssue.UNREADABLE)))
+        assertEquals(
+            ContentNote.FILE_TOO_LARGE,
+            contentNote(SendUiState(kind = PayloadKind.FILE, file = PickedFile("big", 0), fileIssue = FileIssue.TOO_LARGE)),
+        )
+        assertTrue(ContentNote.NO_PICKER.alert)
+        assertFalse(ContentNote.TEXT_SIZE.alert)
+    }
+
+    private fun receiving(phase: ReceivePhase, canReceive: Boolean = true) = QrTransferUiState(
+        canReceive = canReceive,
+        mode = TransferMode.RECEIVE,
+        receive = ReceiveUiState(progress = ReceiveProgress(phase = phase)),
+    )
+
+    @Test
+    fun `the camera opens only while receiving is possible and unfinished`() {
+        assertFalse(cameraWanted(QrTransferUiState(), permissionReady = true))
+        assertFalse(cameraWanted(receiving(ReceivePhase.WAITING, canReceive = false), permissionReady = true))
+        for (phase in ReceivePhase.entries) {
+            assertFalse(cameraWanted(receiving(phase), permissionReady = false))
+        }
+        assertTrue(cameraWanted(receiving(ReceivePhase.WAITING), permissionReady = true))
+        assertTrue(cameraWanted(receiving(ReceivePhase.RECEIVING), permissionReady = true))
+        assertTrue(cameraWanted(receiving(ReceivePhase.SOLVING), permissionReady = true))
+        assertFalse(cameraWanted(receiving(ReceivePhase.DONE), permissionReady = true))
+        assertFalse(cameraWanted(receiving(ReceivePhase.FAILED), permissionReady = true))
+    }
+
+    @Test
+    fun `the slot follows the mode and the back camera`() {
+        assertEquals(TransferSlot.SEND, transferSlot(QrTransferUiState()))
+        assertEquals(TransferSlot.SEND, transferSlot(QrTransferUiState(canReceive = false)))
+        assertEquals(TransferSlot.RECEIVE, transferSlot(receiving(ReceivePhase.WAITING)))
+        assertEquals(TransferSlot.UNSUPPORTED, transferSlot(receiving(ReceivePhase.WAITING, canReceive = false)))
+    }
+
+    @Test
+    fun `receive buttons follow the phase and the content`() {
+        val waiting = receiveButtons(ReceiveUiState())
+        assertEquals(ReceiveButtons(ReceivePrimary.RESTART, enabled = false, copied = false, again = false), waiting)
+        val seen = receiveButtons(
+            ReceiveUiState(progress = ReceiveProgress(phase = ReceivePhase.WAITING, foreign = 1)),
+        )
+        assertEquals(ReceivePrimary.RESTART, seen.primary)
+        assertTrue(seen.enabled)
+        val receivingNow = receiveButtons(
+            ReceiveUiState(progress = ReceiveProgress(phase = ReceivePhase.RECEIVING, rank = 3, k = 10, useful = 3)),
+        )
+        assertEquals(ReceiveButtons(ReceivePrimary.RESTART, enabled = true, copied = false, again = false), receivingNow)
+        val failed = receiveButtons(ReceiveUiState(progress = ReceiveProgress(phase = ReceivePhase.FAILED)))
+        assertEquals(ReceiveButtons(ReceivePrimary.RESTART, enabled = true, copied = false, again = false), failed)
+
+        val fileDone = ReceiveUiState(
+            progress = ReceiveProgress(phase = ReceivePhase.DONE, content = TransferContent.File("a.bin", ByteArray(3))),
+        )
+        assertEquals(ReceiveButtons(ReceivePrimary.SAVE, enabled = false, copied = false, again = true), receiveButtons(fileDone))
+        assertEquals(
+            ReceiveButtons(ReceivePrimary.SAVE, enabled = true, copied = false, again = true),
+            receiveButtons(fileDone.copy(savedFile = java.io.File("a.bin"))),
+        )
+
+        val textDone = ReceiveUiState(progress = ReceiveProgress(phase = ReceivePhase.DONE, content = TransferContent.Text("hi")))
+        assertEquals(ReceiveButtons(ReceivePrimary.COPY, enabled = true, copied = false, again = true), receiveButtons(textDone))
+        assertEquals(
+            ReceiveButtons(ReceivePrimary.COPY, enabled = true, copied = true, again = true),
+            receiveButtons(textDone.copy(outcome = ReceiveOutcome.COPIED)),
+        )
     }
 
     @Test

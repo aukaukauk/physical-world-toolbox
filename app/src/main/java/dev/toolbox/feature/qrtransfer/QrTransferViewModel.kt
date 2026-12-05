@@ -82,7 +82,7 @@ class QrTransferViewModel(
     fun loadFile(read: () -> FileRead) {
         stopSending()
         loadJob?.cancel()
-        _state.update { it.copy(send = it.send.copy(kind = PayloadKind.FILE, loading = true)) }
+        _state.update { it.copy(send = it.send.copy(kind = PayloadKind.FILE, loading = true, noPicker = false)) }
         loadJob = viewModelScope.launch {
             val result = withContext(io) { read() }
             when (result) {
@@ -102,8 +102,8 @@ class QrTransferViewModel(
         }
     }
 
-    /** 文件选择器打不开（系统里没有）。 */
-    fun onPickFailed() = editSend { it.copy(kind = PayloadKind.FILE, fileIssue = FileIssue.UNREADABLE) }
+    /** 文件选择器打不开（系统里没有）。已经选好的文件不动，照样能发。 */
+    fun onPickFailed() = editSend { it.copy(kind = PayloadKind.FILE, noPicker = true) }
 
     /** 开始播放：打包、切块，按设定的帧率一帧帧编成二维码。内容不就绪时什么也不做。 */
     fun startSending() {

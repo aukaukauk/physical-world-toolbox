@@ -131,8 +131,7 @@ fun QrTransferRoute(nav: AppNavigator) {
     val sendFrame = vm.sendFrame.collectAsStateWithLifecycle()
     val gate = rememberPermissionGate(AppPermission.CAMERA)
 
-    val receiving = state.mode == TransferMode.RECEIVE && state.canReceive && gate.state.isReady &&
-        !state.receive.progress.phase.finished
+    val receiving = cameraWanted(state, gate.state.isReady)
     val session = rememberCameraSession(
         config = CameraConfig(lens = CameraLens.BACK, analysis = RECEIVE_ANALYSIS),
         enabled = receiving,
@@ -278,7 +277,7 @@ fun QrTransferScreen(
     ToggleHaptic(on = send.playing, origin = "qrtransfer")
     TransitionHaptic(phase, origin = "qrtransfer") { from, to -> receiveHaptic(from, to) }
 
-    val receiveMode = state.mode == TransferMode.RECEIVE
+    val slot = transferSlot(state)
     ToolScaffold(
         title = stringResource(R.string.tool_qr_transfer),
         onBack = actions.onBack,
@@ -287,8 +286,8 @@ fun QrTransferScreen(
         onInfo = { showInfo = true },
         infoContentDescription = stringResource(R.string.qrtransfer_show_info),
         sectionGap = ToolboxDimens.SectionGapCompact,
-        bottomBar = when {
-            !receiveMode -> {
+        bottomBar = when (slot) {
+            TransferSlot.SEND -> {
                 {
                     ToolActionRow(
                         primary = {
@@ -307,9 +306,9 @@ fun QrTransferScreen(
                     )
                 }
             }
-            !state.canReceive -> null
-            else -> {
-                { ReceiveActionRow(receive, actions) }
+            TransferSlot.UNSUPPORTED -> null
+            TransferSlot.RECEIVE -> {
+                { ReceiveActionRow(receiveButtons(receive), actions) }
             }
         },
         overlay = {
@@ -329,16 +328,11 @@ fun QrTransferScreen(
             SendingOverlay(visible = send.playing, frame = sendFrame, onStop = actions.onStop)
         },
     ) {
-        val slot = when {
-            !receiveMode -> Slot.SEND
-            !state.canReceive -> Slot.UNSUPPORTED
-            else -> Slot.RECEIVE
-        }
         PanelSwap(target = slot, key = { it }) { shown ->
             when (shown) {
-                Slot.SEND -> SendPanel(send)
-                Slot.UNSUPPORTED -> UnsupportedPanel()
-                Slot.RECEIVE -> CameraPanelGate(
+                TransferSlot.SEND -> SendPanel(send)
+                TransferSlot.UNSUPPORTED -> UnsupportedPanel()
+                TransferSlot.RECEIVE -> CameraPanelGate(
                     permission = permission,
                     rationale = stringResource(R.string.qrtransfer_rationale),
                     onPermissionAction = actions.onPermissionAction,
@@ -361,14 +355,12 @@ fun QrTransferScreen(
         }
 
         when (slot) {
-            Slot.SEND -> SendControls(send, actions)
-            Slot.RECEIVE -> ReceiveDetails(receive, actions.onShare)
-            Slot.UNSUPPORTED -> Unit
+            TransferSlot.SEND -> SendControls(send, actions)
+            TransferSlot.RECEIVE -> ReceiveDetails(receive, actions.onShare)
+            TransferSlot.UNSUPPORTED -> Unit
         }
     }
 }
-
-private enum class Slot { SEND, RECEIVE, UNSUPPORTED }
 
 // ── 发送 ──
 
@@ -384,7 +376,7 @@ private fun SendPanel(send: SendUiState) {
         StatusChip(
             stringResource(
                 when {
-                    send.loading -> R.string.qrtransfer_chip_loading
+                    send.loadingFile -> R.string.qrtransfer_chip_loading
                     send.status == SendStatus.READY -> R.string.qrtransfer_chip_ready
                     send.status == SendStatus.TOO_LARGE -> R.string.qrtransfer_chip_too_large
                     else -> R.string.qrtransfer_chip_empty
@@ -461,8 +453,10 @@ private fun SendControls(send: SendUiState, actions: QrTransferActions) {
                 }
             }
         }
-        val (note, alert) = contentNote(send)
-        if (note != null) Text(note, style = typography.note, color = if (alert) colors.alert else colors.inkSecondary)
+        val note = contentNote(send)
+        contentNoteText(note, send)?.let { text ->
+            Text(text, style = typography.note, color = if (note.alert) colors.alert else colors.inkSecondary)
+        }
     }
 
     ControlCard(title = stringResource(R.string.qrtransfer_rate_title)) {
@@ -492,21 +486,17 @@ private fun SendControls(send: SendUiState, actions: QrTransferActions) {
     NoteBar(text = stringResource(R.string.qrtransfer_send_limit), label = stringResource(R.string.ui_note_limit))
 }
 
-/** 内容卡最后一行：大小，或问题（问题用警示色）。 */
+/** 内容卡最后一行的文字；[ContentNote.NONE] 时为 null。 */
 @Composable
-private fun contentNote(send: SendUiState): Pair<String?, Boolean> = when (send.kind) {
-    PayloadKind.TEXT -> when {
-        send.textBytes > TransferContainer.MAX_DATA_BYTES -> stringResource(R.string.qrtransfer_issue_too_large) to true
-        send.text.isEmpty() -> null to false
-        else -> stringResource(R.string.qrtransfer_text_size, QrTransferFormat.bytes(send.textBytes)) to false
-    }
-    PayloadKind.FILE -> when {
-        send.loading -> stringResource(R.string.qrtransfer_file_loading) to false
-        send.fileIssue == FileIssue.TOO_LARGE -> stringResource(R.string.qrtransfer_file_too_large) to true
-        send.fileIssue == FileIssue.UNREADABLE -> stringResource(R.string.qrtransfer_file_unreadable) to true
-        send.file != null -> stringResource(R.string.qrtransfer_file_size, QrTransferFormat.bytes(send.file.size)) to false
-        else -> null to false
-    }
+private fun contentNoteText(note: ContentNote, send: SendUiState): String? = when (note) {
+    ContentNote.NONE -> null
+    ContentNote.TEXT_SIZE -> stringResource(R.string.qrtransfer_text_size, QrTransferFormat.bytes(send.textBytes))
+    ContentNote.TEXT_TOO_LARGE -> stringResource(R.string.qrtransfer_issue_too_large)
+    ContentNote.FILE_LOADING -> stringResource(R.string.qrtransfer_file_loading)
+    ContentNote.NO_PICKER -> stringResource(R.string.qrtransfer_file_no_picker)
+    ContentNote.FILE_TOO_LARGE -> stringResource(R.string.qrtransfer_file_too_large)
+    ContentNote.FILE_UNREADABLE -> stringResource(R.string.qrtransfer_file_unreadable)
+    ContentNote.FILE_SIZE -> send.file?.let { stringResource(R.string.qrtransfer_file_size, QrTransferFormat.bytes(it.size)) }
 }
 
 @Composable
@@ -772,40 +762,29 @@ private fun outcomeText(outcome: ReceiveOutcome?): Pair<String, Boolean>? = when
     ReceiveOutcome.COPIED, null -> null
 }
 
-/**
- * 接收的底部按钮。没收完：「重新接收」（收到过帧才可点）；收完：文件「保存到…」/ 文字「复制」，次按钮「再收一个」。
- * 同一个调用，次按钮按状态给 null。
- */
+/** 接收的底部按钮，按 [receiveButtons] 的结果画。同一个调用，次按钮不要时给 null。 */
 @Composable
-private fun ReceiveActionRow(receive: ReceiveUiState, actions: QrTransferActions) {
-    val progress = receive.progress
-    val done = progress.phase == ReceivePhase.DONE
-    val content = progress.content
+private fun ReceiveActionRow(buttons: ReceiveButtons, actions: QrTransferActions) {
     ToolActionRow(
         primary = {
-            when {
-                done && content is TransferContent.File -> PrimaryActionButton(
-                    text = stringResource(R.string.qrtransfer_save),
-                    onClick = actions.onSave,
-                    modifier = Modifier.fillMaxWidth(),
-                    enabled = receive.savedFile != null,
-                )
-                done -> PrimaryActionButton(
-                    text = stringResource(
-                        if (receive.outcome == ReceiveOutcome.COPIED) R.string.qrtransfer_copied else R.string.qrtransfer_copy,
-                    ),
-                    onClick = actions.onCopy,
-                    modifier = Modifier.fillMaxWidth(),
-                )
-                else -> PrimaryActionButton(
-                    text = stringResource(R.string.qrtransfer_restart),
-                    onClick = actions.onRestart,
-                    modifier = Modifier.fillMaxWidth(),
-                    enabled = progress.anyFrame || progress.phase == ReceivePhase.FAILED,
-                )
-            }
+            PrimaryActionButton(
+                text = stringResource(
+                    when (buttons.primary) {
+                        ReceivePrimary.RESTART -> R.string.qrtransfer_restart
+                        ReceivePrimary.SAVE -> R.string.qrtransfer_save
+                        ReceivePrimary.COPY -> if (buttons.copied) R.string.qrtransfer_copied else R.string.qrtransfer_copy
+                    },
+                ),
+                onClick = when (buttons.primary) {
+                    ReceivePrimary.RESTART -> actions.onRestart
+                    ReceivePrimary.SAVE -> actions.onSave
+                    ReceivePrimary.COPY -> actions.onCopy
+                },
+                modifier = Modifier.fillMaxWidth(),
+                enabled = buttons.enabled,
+            )
         },
-        secondary = if (done) {
+        secondary = if (buttons.again) {
             { SecondaryActionButton(stringResource(R.string.qrtransfer_again), actions.onRestart) }
         } else {
             null

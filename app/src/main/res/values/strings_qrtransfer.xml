@@ -49,6 +49,7 @@
     <string name="qrtransfer_file_too_large">文件超过 256 KB，这里传不了</string>
     <string name="qrtransfer_file_unreadable">读不了这个文件</string>
     <string name="qrtransfer_file_loading">正在读取…</string>
+    <string name="qrtransfer_file_no_picker">系统里没有能用的文件选择器</string>
 
     <!-- 发送：密度和速度 -->
     <string name="qrtransfer_rate_title">密度和速度</string>

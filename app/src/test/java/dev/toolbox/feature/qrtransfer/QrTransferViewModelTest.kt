@@ -1,7 +1,9 @@
 package dev.toolbox.feature.qrtransfer
 
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.resetMain
@@ -47,7 +49,11 @@ class QrTransferViewModelTest {
         },
         canReceive: Boolean = true,
         clock: () -> Long = { nowNanos },
-    ) = QrTransferViewModel(store, canReceive, compute = dispatcher, io = dispatcher, random = Random(1), clock = clock)
+        io: CoroutineDispatcher = dispatcher,
+    ) = QrTransferViewModel(store, canReceive, compute = dispatcher, io = io, random = Random(1), clock = clock)
+
+    /** 读文件挂在这个调度器上，直到 `runCurrent` 才真正读。 */
+    private fun slowIo() = StandardTestDispatcher(dispatcher.scheduler)
 
     private fun schedulerClock(): () -> Long = { dispatcher.scheduler.currentTime * 1_000_000 }
 
@@ -179,8 +185,73 @@ class QrTransferViewModelTest {
     fun `a picker that cannot open is reported`() {
         val vm = viewModel()
         vm.onPickFailed()
-        assertEquals(FileIssue.UNREADABLE, vm.state.value.send.fileIssue)
+        assertTrue(vm.state.value.send.noPicker)
         assertEquals(PayloadKind.FILE, vm.state.value.send.kind)
+        assertEquals(ContentNote.NO_PICKER, contentNote(vm.state.value.send))
+        assertFalse(vm.state.value.send.ready)
+    }
+
+    @Test
+    fun `a picker that cannot open keeps the file already picked`() {
+        val vm = viewModel()
+        vm.loadFile { FileRead.Ok("a.pdf", ByteArray(1_000)) }
+        vm.onPickFailed()
+        val send = vm.state.value.send
+        assertEquals(PickedFile("a.pdf", 1_000), send.file)
+        assertNull(send.fileIssue)
+        assertEquals(SendStatus.READY, send.status)
+        assertTrue(send.ready)
+        assertEquals(ContentNote.NO_PICKER, contentNote(send))
+        // 提示说「还能发」，按开始发的就是这个文件
+        vm.startSending()
+        assertTrue(vm.state.value.send.playing)
+        vm.stopSending()
+        // 下一次选成了，提示就收起
+        vm.loadFile { FileRead.Ok("b.pdf", ByteArray(10)) }
+        assertFalse(vm.state.value.send.noPicker)
+        assertEquals(ContentNote.FILE_SIZE, contentNote(vm.state.value.send))
+    }
+
+    @Test
+    fun `a slow file read does not block sending text`() = runTest(dispatcher) {
+        val vm = viewModel(io = slowIo())
+        vm.loadFile { FileRead.Ok("cloud.pdf", ByteArray(1_000)) }
+        assertTrue(vm.state.value.send.loading)
+        assertFalse(vm.state.value.send.ready)
+        vm.selectKind(PayloadKind.TEXT)
+        vm.setText("hello")
+        val send = vm.state.value.send
+        assertTrue(send.loading)
+        assertFalse(send.loadingFile)
+        assertTrue(send.ready)
+        vm.startSending()
+        assertTrue(vm.state.value.send.playing)
+        vm.stopSending()
+        // 读完以后文件也就绪，但不会把选择改回文件
+        runCurrent()
+        val after = vm.state.value.send
+        assertEquals(PayloadKind.TEXT, after.kind)
+        assertEquals(PickedFile("cloud.pdf", 1_000), after.file)
+        assertFalse(after.loading)
+    }
+
+    @Test
+    fun `picking again while reading drops the first read`() = runTest(dispatcher) {
+        val vm = viewModel(io = slowIo())
+        vm.loadFile { FileRead.Ok("first.bin", ByteArray(100)) }
+        vm.loadFile { FileRead.Ok("second.bin", ByteArray(2_000)) }
+        assertTrue(vm.state.value.send.loading)
+        runCurrent()
+        val send = vm.state.value.send
+        assertEquals(PickedFile("second.bin", 2_000), send.file)
+        assertFalse(send.loading)
+        // 发出去的也是第二个文件：第一个只有一块，第二个有好几块
+        vm.startSending()
+        val stream = TransferContainer.pack(TransferContent.File("second.bin", ByteArray(2_000)))!!
+        val k = TransferFrame.blockCount(stream.size, Density.MEDIUM.blockSize)
+        assertTrue(k > 1)
+        assertEquals(k, vm.sendFrame.value!!.k)
+        vm.stopSending()
     }
 
     // ── 接收 ──

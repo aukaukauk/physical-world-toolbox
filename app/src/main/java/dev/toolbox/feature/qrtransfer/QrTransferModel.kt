@@ -52,6 +52,7 @@ enum class SendStatus { EMPTY, READY, TOO_LARGE }
  * @property textBytes 文字的 UTF-8 字节数（每次改文字时算好）。
  * @property file 选好的文件；[fileIssue] 不为 null 时是上一次没选成的原因。
  * @property loading 正在读选中的文件。
+ * @property noPicker 系统里打不开文件选择器。单独记，不动已经选好的文件和它的状态。
  */
 data class SendUiState(
     val kind: PayloadKind = PayloadKind.TEXT,
@@ -60,6 +61,7 @@ data class SendUiState(
     val file: PickedFile? = null,
     val fileIssue: FileIssue? = null,
     val loading: Boolean = false,
+    val noPicker: Boolean = false,
     val density: Density = Density.MEDIUM,
     val fps: Int = TransferSpeed.DEFAULT,
     val playing: Boolean = false,
@@ -83,7 +85,11 @@ data class SendUiState(
             else -> SendStatus.READY
         }
 
-    val ready: Boolean get() = status == SendStatus.READY && !loading
+    /** 正在读的文件只挡住发文件；读的过程中切回文字照样能发。 */
+    val ready: Boolean get() = status == SendStatus.READY && !loadingFile
+
+    /** 当前选的是文件，而且正在读。 */
+    val loadingFile: Boolean get() = kind == PayloadKind.FILE && loading
 
     /** 整段（容器）切成几块；不能发时为 null。 */
     val blocks: Int?
@@ -123,6 +129,81 @@ data class QrTransferUiState(
     val send: SendUiState = SendUiState(),
     val receive: ReceiveUiState = ReceiveUiState(),
 )
+
+/** 内容卡最后一行写什么。 */
+enum class ContentNote(val alert: Boolean = false) {
+    NONE,
+    TEXT_SIZE,
+    TEXT_TOO_LARGE(alert = true),
+    FILE_LOADING,
+    NO_PICKER(alert = true),
+    FILE_TOO_LARGE(alert = true),
+    FILE_UNREADABLE(alert = true),
+    FILE_SIZE,
+}
+
+/** 内容卡最后一行：大小，或问题。和 [SendUiState.status] 用同一套判断，只有空白的文字不写大小。 */
+fun contentNote(send: SendUiState): ContentNote = when (send.kind) {
+    PayloadKind.TEXT -> when {
+        send.status == SendStatus.TOO_LARGE -> ContentNote.TEXT_TOO_LARGE
+        send.dataBytes == null -> ContentNote.NONE
+        else -> ContentNote.TEXT_SIZE
+    }
+    PayloadKind.FILE -> when {
+        send.loading -> ContentNote.FILE_LOADING
+        send.noPicker -> ContentNote.NO_PICKER
+        send.fileIssue == FileIssue.TOO_LARGE -> ContentNote.FILE_TOO_LARGE
+        send.fileIssue == FileIssue.UNREADABLE -> ContentNote.FILE_UNREADABLE
+        send.file != null -> ContentNote.FILE_SIZE
+        else -> ContentNote.NONE
+    }
+}
+
+/** 读数区和下面几张卡显示哪一套。 */
+enum class TransferSlot { SEND, RECEIVE, UNSUPPORTED }
+
+/** 发送；接收但本机没有后置相机；接收。没有后置相机时底部不放按钮。 */
+fun transferSlot(state: QrTransferUiState): TransferSlot = when {
+    state.mode == TransferMode.SEND -> TransferSlot.SEND
+    !state.canReceive -> TransferSlot.UNSUPPORTED
+    else -> TransferSlot.RECEIVE
+}
+
+/** 相机（和接收时的常亮）只在「接收」、有后置相机、有权限、还没收完或校验失败时打开。 */
+fun cameraWanted(state: QrTransferUiState, permissionReady: Boolean): Boolean =
+    transferSlot(state) == TransferSlot.RECEIVE && permissionReady && !state.receive.progress.phase.finished
+
+/** 接收底部的主按钮是哪一个。 */
+enum class ReceivePrimary { RESTART, SAVE, COPY }
+
+/**
+ * 接收底部的按钮。
+ *
+ * @property enabled 主按钮能不能点。
+ * @property copied 文字已经复制过（「复制」的按钮写「已复制」）。
+ * @property again 有次按钮「再收一个」。
+ */
+data class ReceiveButtons(val primary: ReceivePrimary, val enabled: Boolean, val copied: Boolean, val again: Boolean)
+
+/**
+ * 没收完：「重新接收」，收到过帧或校验失败后才可点；收完：文件「保存到…」（写进缓存后才可点）/ 文字「复制」，
+ * 都带次按钮「再收一个」。
+ */
+fun receiveButtons(receive: ReceiveUiState): ReceiveButtons {
+    val progress = receive.progress
+    val copied = receive.outcome == ReceiveOutcome.COPIED
+    return when {
+        progress.phase != ReceivePhase.DONE -> ReceiveButtons(
+            ReceivePrimary.RESTART,
+            enabled = progress.anyFrame || progress.phase == ReceivePhase.FAILED,
+            copied = false,
+            again = false,
+        )
+        progress.content is TransferContent.File ->
+            ReceiveButtons(ReceivePrimary.SAVE, enabled = receive.savedFile != null, copied = false, again = true)
+        else -> ReceiveButtons(ReceivePrimary.COPY, enabled = true, copied = copied, again = true)
+    }
+}
 
 /** 发送时全屏层要画的一帧。单独一个流，只有全屏层收集。 */
 class SendFrame(val grid: ModuleGrid, val seq: Long, val k: Int)
