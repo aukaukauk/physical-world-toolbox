@@ -180,4 +180,38 @@ class PdrModelTest {
         assertNull(e.floors)
         assertEquals(0, e.session.steps)
     }
+
+    @Test
+    fun `panel shows the prompt only when there is no permission and no track`() {
+        val idle = PdrUiState()
+        assertEquals(PdrPanelKind.PROMPT, idle.panelKind(permissionReady = false))
+        assertEquals(PdrPanelKind.TRACK, idle.panelKind(permissionReady = true))
+        // 权限收回以后，已经走过的轨迹照样显示
+        val walked = PdrUiState(recordState = PdrState.STOPPED, steps = 12)
+        assertEquals(PdrPanelKind.TRACK, walked.panelKind(permissionReady = false))
+    }
+
+    @Test
+    fun `failure replaces the panel only when not recording`() {
+        val stopped = PdrUiState(failure = true, recordState = PdrState.STOPPED, steps = 3)
+        assertEquals(PdrPanelKind.FAILURE, stopped.panelKind(permissionReady = true))
+        assertEquals(PdrPanelKind.FAILURE, PdrUiState(failure = true).panelKind(permissionReady = true))
+        val recording = PdrUiState(failure = true, recordState = PdrState.RECORDING, steps = 3)
+        assertEquals(PdrPanelKind.TRACK, recording.panelKind(permissionReady = true))
+        // 没权限又没轨迹时先要权限
+        assertEquals(PdrPanelKind.PROMPT, PdrUiState(failure = true).panelKind(permissionReady = false))
+    }
+
+    @Test
+    fun `status label follows the record state`() {
+        assertEquals(PdrStatus.IDLE, PdrUiState().status)
+        assertEquals(PdrStatus.WAITING, PdrUiState(recordState = PdrState.RECORDING, steps = 0).status)
+        assertEquals(PdrStatus.RECORDING, PdrUiState(recordState = PdrState.RECORDING, steps = 4).status)
+        assertEquals(PdrStatus.STOPPED, PdrUiState(recordState = PdrState.STOPPED, steps = 4).status)
+        assertEquals(PdrStatus.AUTO_STOPPED, PdrUiState(recordState = PdrState.STOPPED, steps = 4, autoStopped = true).status)
+        assertEquals(PdrStatus.LIMIT, PdrUiState(recordState = PdrState.STOPPED, steps = 5000, limitReached = true).status)
+        // 到上限优先于退后台自动停
+        val both = PdrUiState(recordState = PdrState.STOPPED, steps = 5000, limitReached = true, autoStopped = true)
+        assertEquals(PdrStatus.LIMIT, both.status)
+    }
 }

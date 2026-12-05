@@ -11,6 +11,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.emitAll
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
@@ -34,7 +36,16 @@ class PdrViewModelTest {
     private class FakeSensor(initialStatus: SensorStatus = SensorStatus.Idle) {
         val readings = MutableSharedFlow<SensorReading>(extraBufferCapacity = 64)
         val status = MutableStateFlow(initialStatus)
-        val input = PdrInput(readings, status)
+        /** 读数流被订阅过几次（每次订阅对应一次注册传感器）。 */
+        var subscriptions = 0
+            private set
+        val input = PdrInput(
+            flow {
+                subscriptions++
+                emitAll(readings)
+            },
+            status,
+        )
         val subscribed: Boolean get() = readings.subscriptionCount.value > 0
     }
 
@@ -252,7 +263,16 @@ class PdrViewModelTest {
         settle()
         assertTrue(vm.state.value.failure)
         assertFalse(vm.state.value.canToggle(permissionReady = true))
+        assertEquals(1, detector.subscriptions)
+        assertEquals(1, gyro.subscriptions)
         vm.retry()
+        runCurrent()
+        // 重试要把步伐检测和当前的方向传感器都退订再重新订阅一次
+        assertEquals(2, detector.subscriptions)
+        assertEquals(2, gyro.subscriptions)
+        assertTrue(detector.subscribed)
+        assertTrue(gyro.subscribed)
+        assertEquals(0, compass.subscriptions)
         detector.status.value = SensorStatus.Listening
         settle()
         assertFalse(vm.state.value.failure)

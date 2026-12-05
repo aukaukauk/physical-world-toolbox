@@ -238,11 +238,7 @@ internal fun PdrScreen(
 
         // 权限提示 / 出错 / 轨迹之间换：只按种类换，新走的步子不触发。已经走过的轨迹在权限收回以后照样显示。
         // 带着当时的权限状态和读数，退场的那一份照旧画退场前的样子
-        val panel = when {
-            !permission.isReady && !state.hasTrack -> PdrPanelKind.PROMPT
-            state.failure && !state.recording -> PdrPanelKind.FAILURE
-            else -> PdrPanelKind.TRACK
-        }
+        val panel = state.panelKind(permission.isReady)
         PanelSwap(target = PdrPanelTarget(panel, permission, state), key = { it.kind }) { shown ->
             when (shown.kind) {
                 PdrPanelKind.PROMPT -> PermissionPrompt(
@@ -334,9 +330,6 @@ internal fun PdrScreen(
 
 private const val EXIT_CONFIRM_MILLIS = 3_000L
 
-/** 主读数区放什么。 */
-private enum class PdrPanelKind { PROMPT, FAILURE, TRACK }
-
 /** 主读数区换内容时带上画这一份要用的数据，退场的那份照旧画旧的。 */
 private data class PdrPanelTarget(val kind: PdrPanelKind, val permission: PermissionUiState, val state: PdrUiState)
 
@@ -372,14 +365,13 @@ private fun TrackPanel(state: PdrUiState) {
     }
 }
 
-private fun statusText(state: PdrUiState): Int = when (state.recordState) {
-    PdrState.RECORDING -> if (state.hasTrack) R.string.pdr_status_recording else R.string.pdr_status_waiting
-    PdrState.STOPPED -> when {
-        state.limitReached -> R.string.pdr_status_limit
-        state.autoStopped -> R.string.pdr_status_auto_stopped
-        else -> R.string.pdr_status_stopped
-    }
-    PdrState.IDLE -> R.string.pdr_status_idle
+private fun statusText(state: PdrUiState): Int = when (state.status) {
+    PdrStatus.IDLE -> R.string.pdr_status_idle
+    PdrStatus.WAITING -> R.string.pdr_status_waiting
+    PdrStatus.RECORDING -> R.string.pdr_status_recording
+    PdrStatus.LIMIT -> R.string.pdr_status_limit
+    PdrStatus.AUTO_STOPPED -> R.string.pdr_status_auto_stopped
+    PdrStatus.STOPPED -> R.string.pdr_status_stopped
 }
 
 /**

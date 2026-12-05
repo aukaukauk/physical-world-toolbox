@@ -81,6 +81,28 @@ internal data class PdrUiState(
     fun canToggle(permissionReady: Boolean): Boolean =
         recording || (permissionReady && available && !failure && !limitReached)
 
+    /**
+     * 主读数区放什么：没权限又没走过时给权限提示；出错且不在记录中给「重试」；其余画轨迹。
+     * 已经走过的轨迹在权限收回以后照样显示；记录中出错也不盖掉正在画的轨迹。
+     */
+    fun panelKind(permissionReady: Boolean): PdrPanelKind = when {
+        !permissionReady && !hasTrack -> PdrPanelKind.PROMPT
+        failure && !recording -> PdrPanelKind.FAILURE
+        else -> PdrPanelKind.TRACK
+    }
+
+    /** 轨迹上方的状态标签。停下时到上限优先于退后台自动停。 */
+    val status: PdrStatus
+        get() = when (recordState) {
+            PdrState.RECORDING -> if (hasTrack) PdrStatus.RECORDING else PdrStatus.WAITING
+            PdrState.STOPPED -> when {
+                limitReached -> PdrStatus.LIMIT
+                autoStopped -> PdrStatus.AUTO_STOPPED
+                else -> PdrStatus.STOPPED
+            }
+            PdrState.IDLE -> PdrStatus.IDLE
+        }
+
     /** 方向参照的哪几项不能选：本机缺的；开始记录以后另一项（换参照轨迹会折一下，要先清空）。 */
     val disabledModes: Set<HeadingMode>
         get() = buildSet {
@@ -89,6 +111,12 @@ internal data class PdrUiState(
             if (recordState != PdrState.IDLE) HeadingMode.entries.filterTo(this) { it != mode }
         }
 }
+
+/** 主读数区放什么。 */
+internal enum class PdrPanelKind { PROMPT, FAILURE, TRACK }
+
+/** 轨迹上方的状态标签。 */
+internal enum class PdrStatus { IDLE, WAITING, RECORDING, LIMIT, AUTO_STOPPED, STOPPED }
 
 /** 记录状态 → 界面状态（纯函数，有单元测试）。 */
 internal object PdrModel {
