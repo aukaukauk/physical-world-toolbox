@@ -70,7 +70,6 @@ import androidx.compose.ui.unit.dp
 import dev.toolbox.R
 import dev.toolbox.ui.haptics.HapticKind
 import dev.toolbox.ui.haptics.LocalToolboxHaptics
-import dev.toolbox.ui.haptics.SelectionHaptic
 import dev.toolbox.ui.haptics.rememberChangeHaptic
 import dev.toolbox.ui.haptics.rememberSelectionHaptic
 import dev.toolbox.ui.theme.ToolboxTheme
@@ -232,7 +231,7 @@ private fun StepButton(icon: ImageVector, contentDescription: String, enabled: B
  * 选项组（v2 稿曝光计算的 ISO、频闪仪的光源）：浅灰底槽里一排等宽小胶囊，单选，选中的深底白字。
  *
  * 和 [SegmentedToggle] 是同一个组件的两种用法，画法共用：
- * - [SegmentedToggle]：切换整块视图（工具 / 数据源、磁北 / 真北），读屏角色是 Tab，字 15 / 700。
+ * - [SegmentedToggle]：切换整块视图（如磁北 / 真北），读屏角色是 Tab，字 15 / 700。
  * - [OptionGroup]：选一个参数值，读屏角色是单选按钮，字 14 / 700。
  * 原型的胶囊高 38，这里和分段切换一样做 40（每格可点区域 48，底槽内边距 4）。
  */
@@ -487,13 +486,12 @@ internal fun SegmentRow(
     textStyle: TextStyle,
     role: Role,
     hapticOrigin: String,
-    sharedSelectionHaptic: SelectionHaptic? = null,
 ) {
     val colors = ToolboxTheme.colors
     val motion = ToolboxTheme.motion
     val shape = ToolboxTheme.shapes.pill
     // 选中项真的变了才振（点已选中的、页面没接受的都不振）。调用方给了就用调用方的（见 SegmentedToggle 的说明）
-    val selectionHaptic = sharedSelectionHaptic ?: rememberSelectionHaptic(selectedIndex, hapticOrigin)
+    val selectionHaptic = rememberSelectionHaptic(selectedIndex, hapticOrigin)
     val haptics = LocalToolboxHaptics.current
     val indicator = rememberSegmentIndicator(selectedIndex, labels.size)
     val spans = remember { SegmentSpans() }

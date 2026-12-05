@@ -35,15 +35,6 @@ class HomeModelTest {
     }
 
     @Test
-    fun `segment shows only on tools and sources, in the bottom nav order`() {
-        assertEquals(listOf(HomeTab.TOOLS, HomeTab.SOURCES), HomeTab.segments)
-        assertEquals(HomeTab.segments, HomeTab.entries.filter { it.showsSegment })
-        assertFalse(HomeTab.RECORDS.showsSegment)
-        // 底部导航的位置就是 ordinal，分段切换的位置和它一致
-        HomeTab.segments.forEachIndexed { i, tab -> assertEquals(i, tab.ordinal) }
-    }
-
-    @Test
     fun `saved tab name is restored, unknown names fall back to tools`() {
         HomeTab.entries.forEach { assertEquals(it, HomeTab.parse(it.name)) }
         assertEquals(HomeTab.TOOLS, HomeTab.parse(null))

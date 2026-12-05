@@ -200,7 +200,7 @@ private fun MacrobenchmarkScope.openAndCloseInfo() {
     settle(SHORT_SETTLE_MS)
 }
 
-/** 底部导航里的页签。「工具」「数据源」在首页的分段切换里也有，取屏幕上最靠下的那个。 */
+/** 底部导航里的页签。页签名可能和页面标题相同，取屏幕上最靠下的那个。 */
 private fun MacrobenchmarkScope.bottomTab(label: String): UiObject2 {
     waitText(label)
     return device.findObjects(By.text(label)).maxByOrNull { it.visibleBounds.top }

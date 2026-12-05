@@ -4,7 +4,7 @@
     <string name="home_title">工具箱</string>
     <string name="home_search">搜索工具</string>
 
-    <!-- 页签：分段切换用前两个，底部导航三个都用 -->
+    <!-- 底部导航页签 -->
     <string name="home_tab_tools">工具</string>
     <string name="home_tab_sources">数据源</string>
     <string name="home_tab_records">记录</string>

@@ -39,7 +39,6 @@ import androidx.compose.ui.layout.positionInParent
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
-import dev.toolbox.ui.haptics.SelectionHaptic
 import dev.toolbox.ui.theme.ToolboxMotion
 import dev.toolbox.ui.theme.ToolboxTheme
 import kotlinx.coroutines.CoroutineScope
@@ -52,7 +51,7 @@ import kotlin.math.roundToInt
 
 /**
  * 分段切换：浅灰底槽里两到三个等宽的胶囊，选中的一格是深底白字。
- * 原型里用于首页「工具 / 数据源」和指南针「磁北 / 真北」。
+ * 例如指南针的「磁北 / 真北」。
  *
  * 每一格的可点击区域是整格（含底槽的 4 dp 内边距），高 48 dp；胶囊本身 40 dp 高。
  * 大字体下胶囊随文字长高，文字可以换行，不会被截断。
@@ -66,9 +65,6 @@ import kotlin.math.roundToInt
  * @param selectedIndex 当前选中的格。
  * @param onSelect 点了某一格，或者把选中块拖到了另一格松手；点已选中的格也会回调，由调用方决定是否忽略。
  * @param disabledIndices 不可点的格，文字变淡，没有按下反馈，读屏会念「已停用」；拖动时选中块不会落在这些格上。
- * @param selectionHaptic 一般不用传。换了选中项以后这个分段切换本身会被换掉时（首页：每个页签的列表里各有一份，
- *   被点的那一份跟着旧列表淡出，等不到选中项变化）才传：在外面用
- *   [dev.toolbox.ui.haptics.rememberSelectionHaptic] 按页面真正的选中项建一个，几份共用，否则点了不振。
  */
 @Composable
 fun SegmentedToggle(
@@ -77,7 +73,6 @@ fun SegmentedToggle(
     onSelect: (Int) -> Unit,
     modifier: Modifier = Modifier,
     disabledIndices: Set<Int> = emptySet(),
-    selectionHaptic: SelectionHaptic? = null,
 ) {
     SegmentRow(
         labels = labels,
@@ -88,7 +83,6 @@ fun SegmentedToggle(
         textStyle = ToolboxTheme.typography.segment,
         role = Role.Tab,
         hapticOrigin = "SegmentedToggle",
-        sharedSelectionHaptic = selectionHaptic,
     )
 }
 
