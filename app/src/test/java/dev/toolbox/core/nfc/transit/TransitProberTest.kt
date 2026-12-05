@@ -1,5 +1,7 @@
 package dev.toolbox.core.nfc.transit
 
+import dev.toolbox.core.nfc.apdu.ApduLostException
+import dev.toolbox.core.nfc.apdu.send
 import java.io.IOException
 import kotlin.coroutines.cancellation.CancellationException
 import org.junit.Assert.assertArrayEquals
@@ -201,21 +203,41 @@ class TransitProberTest {
         assertEquals(listOf(TransitGap(TransitPart.TRANSACTIONS, TransitGap.Cause.OUT_OF_TIME)), card.gaps)
     }
 
-    @Test fun cardBytesNeverReachTheResultOrTheException() {
-        val tag = typeA(Exchange(select, "9000"), Exchange(balance, "断开"))
-        val result = probe(tag)
-        assertEquals(TransitResult.Lost(TransitScheme.T_UNION), result)
-        assertFalse(result.toString().contains("805C", ignoreCase = true))
-
-        val guarded = guardedTransport { throw IOException("Transceive failed: 805C000204 00000AC3") }
+    @Test fun cardBytesNeverReachTheExceptionChain() {
+        val leaky = "805C000204 00000AC3"
+        val guarded = guardedTransport { throw IOException("Transceive failed: $leaky") }
         try {
-            guarded.transceive(balance.hexToByteArray())
+            guarded.send(balance.hexToByteArray())
             fail("应当抛出通信异常")
-        } catch (lost: CardLostException) {
-            assertEquals("IOException", lost.message)
-            assertFalse(lost.toString().contains("805C", ignoreCase = true))
-            assertNull(lost.cause)
+        } catch (lost: ApduLostException) {
+            // 读卡时异常走的就是这条路：guardedTransport 包一层，send 再包一层
+            var layer: Throwable? = lost
+            val layers = mutableListOf<Throwable>()
+            while (layer != null) {
+                layers += layer
+                assertFalse(layer.message.orEmpty().contains("805C", ignoreCase = true))
+                assertFalse(layer.message.orEmpty().contains("0AC3", ignoreCase = true))
+                assertFalse(layer.toString().contains("805C", ignoreCase = true))
+                assertFalse(layer.toString().contains("0AC3", ignoreCase = true))
+                layer = layer.cause
+            }
+            assertEquals(listOf(ApduLostException::class, CardLostException::class), layers.map { it::class })
+            assertEquals("IOException", layers.last().message)
         }
+    }
+
+    @Test fun aResultWithALostGapCarriesNoCommandBytes() {
+        // 结果类型现在没有字符串字段；这条只防以后给它加上带原始字节的字段
+        val tag = typeA(
+            Exchange(select, "9000"),
+            Exchange(balance, "00000AC39000"),
+            Exchange(info, publicInfo),
+            Exchange(firstRecord, "断开"),
+        )
+        val result = probe(tag) as TransitResult.Success
+        assertEquals(TransitGap.Cause.LOST, result.cards.single().gaps.single().cause)
+        assertFalse(result.toString().contains(firstRecord, ignoreCase = true))
+        assertFalse(result.toString().contains("0AC3", ignoreCase = true))
     }
 
     @Test fun cancellationIsNotTurnedIntoALostCard() {
@@ -287,6 +309,36 @@ class TransitProberTest {
         val tag = typeA(Exchange(walletOne.selectCommand, "不理"), *tUnionCard)
         val result = probe(tag, walletOne, TUnionWallet)
         assertEquals(TransitScheme.T_UNION, (result as TransitResult.Success).cards.single().scheme)
+        assertEquals(1, tag.reconnects)
+    }
+
+    @Test fun aRecognizedCardIsKeptWhenTheNextProbeFindsTheCardGone() {
+        val tag = typeA(
+            Exchange(walletOne.selectCommand, "9000"),
+            Exchange(balance, "000003E89000"),
+            Exchange(info, publicInfo),
+            Exchange(firstRecord, "6A83"),
+            Exchange(walletTwo.selectCommand, "不理"),
+            present = false,
+        )
+        val card = (probe(tag, walletOne, walletTwo) as TransitResult.Success).cards.single()
+        assertEquals(1000L, card.balanceMinor)
+        assertTrue(card.gaps.isEmpty())
+        assertEquals(1, tag.reconnects)
+    }
+
+    @Test fun anEarlierFailureIsKeptWhenTheNextProbeFindsTheCardGone() {
+        val tag = typeA(
+            Exchange(walletOne.selectCommand, "9000"),
+            // 余额被拒、选应用时也没带卡信息：这一项认出来了，却一项能显示的都没有
+            Exchange(balance, "6985"),
+            Exchange(walletTwo.selectCommand, "不理"),
+            present = false,
+        )
+        assertEquals(
+            TransitResult.Failed(TransitScheme.T_UNION, TransitGap(TransitPart.BALANCE, TransitGap.Cause.REFUSED, 0x6985)),
+            probe(tag, walletOne, walletTwo),
+        )
         assertEquals(1, tag.reconnects)
     }
 
