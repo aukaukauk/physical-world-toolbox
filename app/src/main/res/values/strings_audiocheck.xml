@@ -1,0 +1,105 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- AudioCheckRoute 的文案。资源名用 audiocheck_ 前缀。 -->
+<resources>
+    <string name="audiocheck_show_info">查看说明卡</string>
+    <string name="audiocheck_info_title">说明卡</string>
+    <string name="audiocheck_close_info">关闭说明卡</string>
+    <string name="audiocheck_rationale">测频响需要麦克风把扬声器放出的扫频录回来。只在点了「测频响」的那几秒采集，不录音、不保存。上面的硬件信息不需要这个权限。</string>
+
+    <string name="audiocheck_start">测频响</string>
+    <string name="audiocheck_stop">停止</string>
+
+    <string name="audiocheck_status_idle">还没测</string>
+    <string name="audiocheck_status_measuring">正在测</string>
+    <string name="audiocheck_status_done">已测</string>
+    <string name="audiocheck_status_not_heard">没录到</string>
+    <string name="audiocheck_clipped">录音削顶</string>
+    <string name="audiocheck_chip_path">扬声器 → 麦克风</string>
+
+    <string name="audiocheck_unit_khz">kHz</string>
+    <string name="audiocheck_hero_description">可用上限 %1$s kHz</string>
+    <string name="audiocheck_hero_description_missing">可用上限：还没有读数</string>
+    <string name="audiocheck_hero_caption">比中频低不超过 20 dB 的最高频率</string>
+    <string name="audiocheck_ungated">。这次没能把失真和别的响声分出去，高频读数可能偏高。安静些再测一次。</string>
+    <string name="audiocheck_not_heard">没录到扫频。把媒体音量调到一半以上，周围安静些再测。</string>
+    <string name="audiocheck_volume_zero">媒体音量是 0，放不出声。调大再测。</string>
+    <string name="audiocheck_route_changed">声音改从%1$s出去了，这次没测完。</string>
+    <string name="audiocheck_gap">录音断了一下，再测一次。</string>
+
+    <string name="audiocheck_plot_description">频响曲线：扬声器放出、麦克风录回的各频率相对中频的强弱，横轴 220 赫到 22 千赫</string>
+    <string name="audiocheck_plot_description_empty">频响曲线：还没有测</string>
+    <string name="audiocheck_axis_low">220</string>
+    <string name="audiocheck_axis_mid">2.2k</string>
+    <string name="audiocheck_axis_high">22k</string>
+
+    <string name="audiocheck_card_mics">内置麦克风</string>
+    <string name="audiocheck_mic_unit">颗</string>
+    <string name="audiocheck_card_near_ultrasound">近超声 18–21 kHz</string>
+    <string name="audiocheck_card_high">高频 8–16 kHz</string>
+    <string name="audiocheck_grade_ok">能用</string>
+    <string name="audiocheck_grade_weak">偏弱</string>
+    <string name="audiocheck_grade_none">基本没有</string>
+    <string name="audiocheck_grade_unknown">测不到</string>
+
+    <string name="audiocheck_warn_external">声音现在从%1$s出来，麦克风听不到，测不了频响。先断开再测。</string>
+
+    <string name="audiocheck_section_system">系统声明</string>
+    <string name="audiocheck_key_mic_near_ultrasound">麦克风近超声</string>
+    <string name="audiocheck_key_speaker_near_ultrasound">扬声器近超声</string>
+    <string name="audiocheck_key_unprocessed">未处理音源</string>
+    <string name="audiocheck_key_output_rate">输出原生采样率</string>
+    <string name="audiocheck_key_output_buffer">输出缓冲</string>
+    <string name="audiocheck_key_low_latency">低延迟</string>
+    <string name="audiocheck_key_pro_audio">专业音频</string>
+    <string name="audiocheck_key_record_source">录音实际用的音源</string>
+    <string name="audiocheck_value_supported">支持</string>
+    <string name="audiocheck_value_unsupported">不支持</string>
+    <string name="audiocheck_value_yes">有</string>
+    <string name="audiocheck_value_no">没有</string>
+    <string name="audiocheck_value_hz">%1$d Hz</string>
+    <string name="audiocheck_value_frames">%1$d 帧</string>
+    <string name="audiocheck_vendor_missing">厂商未提供</string>
+
+    <string name="audiocheck_mic_title">麦克风 %1$d · %2$s</string>
+    <string name="audiocheck_mics_more">只列出前 %1$d 颗，系统一共给了 %2$d 颗。</string>
+    <string name="audiocheck_no_mic_list">系统没有给出麦克风清单。</string>
+    <string name="audiocheck_key_location">位置</string>
+    <string name="audiocheck_key_position">坐标（米，原点在机身左下后角）</string>
+    <string name="audiocheck_key_directionality">指向性</string>
+    <string name="audiocheck_key_sensitivity">灵敏度</string>
+    <string name="audiocheck_key_max_spl">最大声压级</string>
+    <string name="audiocheck_key_min_spl">最小声压级</string>
+    <string name="audiocheck_key_response_points">厂商频响点数</string>
+    <string name="audiocheck_key_device_type">设备类型</string>
+    <string name="audiocheck_value_dbfs">%1$s dBFS</string>
+    <string name="audiocheck_value_spl">%1$s dB SPL</string>
+    <string name="audiocheck_value_points">%1$d 个</string>
+    <string name="audiocheck_location_mainbody">机身</string>
+    <string name="audiocheck_location_movable">机身活动部件</string>
+    <string name="audiocheck_location_peripheral">外设</string>
+    <string name="audiocheck_dir_omni">全指向</string>
+    <string name="audiocheck_dir_bi">双指向（8 字形）</string>
+    <string name="audiocheck_dir_cardioid">心形</string>
+    <string name="audiocheck_dir_hyper">超心形</string>
+    <string name="audiocheck_dir_super">锐心形</string>
+    <string name="audiocheck_type_builtin">内置</string>
+    <string name="audiocheck_type_wired">有线耳机</string>
+    <string name="audiocheck_type_usb">USB</string>
+    <string name="audiocheck_type_bluetooth">蓝牙</string>
+    <string name="audiocheck_type_line">线路输入</string>
+    <string name="audiocheck_type_telephony">通话线路</string>
+    <string name="audiocheck_type_other">其他</string>
+
+    <string name="audiocheck_mic_open_failed">麦克风打不开，可能正被别的应用占用。</string>
+    <string name="audiocheck_mic_stream_error">录音中途断了。</string>
+    <string name="audiocheck_mic_retry">重试</string>
+
+    <string name="audiocheck_usage">点「测频响」，先静一会儿听环境声，再放约 4 秒的扫频、同时录回来，大约 6 秒出结果。近超声和高频两格是相对 1–4 kHz 中频的电平。</string>
+    <string name="audiocheck_limit">曲线是扬声器、机身、房间和麦克风合在一起的响应，分不出是哪一个的问题，也不是校准过的测量。录音用的是系统默认的那颗麦克风，不一定离扬声器最近。把手机平放在桌上、离墙远一点、保持安静，结果更稳定。</string>
+    <string name="audiocheck_caution">测量时会放大约 4 秒从低到高的扫频声，有点刺耳。</string>
+
+    <string name="audiocheck_info_measures">这台手机有几颗麦克风、系统和厂商怎么描述它们，以及扬声器放出的声音被麦克风录回来时各个频率的相对强弱。</string>
+    <string name="audiocheck_info_range">曲线从 220 Hz 到 22 kHz，以 1 到 4 kHz 的中位数为 0 dB。录音是 44.1 kHz 时只到约 20 kHz。</string>
+    <string name="audiocheck_info_error">同一个位置重测，中高频一般差几个分贝；换个位置、换个房间，差别会更大。这是我们按原理估的，没有拿仪器对照过。</string>
+    <string name="audiocheck_info_failure">声音从耳机或蓝牙出去、媒体音量太小、周围太吵、麦克风被别的应用占着时测不了。厂商没填的资料这里也变不出来。</string>
+</resources>

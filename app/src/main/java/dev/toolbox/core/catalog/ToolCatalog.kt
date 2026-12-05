@@ -510,6 +510,7 @@ object ToolCatalog {
             optionalPermissions = setOf(MICROPHONE),
             sources = listOf(DataSourceId.MICROPHONE),
             requires = listOf(needs(Hardware.SPEAKER), needs(Hardware.MICROPHONE)),
+            implemented = true,
         ),
         Tool(ToolId.INPUT_TEST, R.string.tool_input_test, R.string.tool_input_test_blurb, DEVICE, M),
     )
