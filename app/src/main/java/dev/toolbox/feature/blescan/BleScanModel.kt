@@ -121,16 +121,26 @@ const val BLE_SORT_HYSTERESIS_DB = 5
 fun stableSignalOrder(previous: List<String>, devices: List<BleDevice>, hysteresisDb: Int = BLE_SORT_HYSTERESIS_DB): List<String> {
     val rssi = HashMap<String, Int>(devices.size * 2)
     for (d in devices) rssi[d.address] = d.rssiDbm.roundToInt()
-    val order = ArrayList<String>(devices.size)
+    val newcomers = devices.sortedWith(compareByDescending<BleDevice> { it.rssiDbm }.thenBy { it.address }).map { it.address }
+    return orderWithHysteresis(previous, rssi, newcomers, hysteresisDb)
+}
+
+/** 同上，信号直接给（地址 → 取整的 dBm）：不是从设备表来的列表（跟踪器雷达的记账）用这个。 */
+fun stableSignalOrder(previous: List<String>, rssiDbm: Map<String, Int>, hysteresisDb: Int = BLE_SORT_HYSTERESIS_DB): List<String> {
+    val newcomers = rssiDbm.entries.sortedWith(compareByDescending<Map.Entry<String, Int>> { it.value }.thenBy { it.key }).map { it.key }
+    return orderWithHysteresis(previous, rssiDbm, newcomers, hysteresisDb)
+}
+
+/** [stableSignalOrder] 的做法。[newcomers] 是全部地址、按插进去的先后（信号从强到弱）排好，上一次就在的跳过。 */
+private fun orderWithHysteresis(previous: List<String>, rssi: Map<String, Int>, newcomers: List<String>, hysteresisDb: Int): List<String> {
+    val order = ArrayList<String>(rssi.size)
     for (a in previous) if (a in rssi && a !in order) order += a
     val known = order.toHashSet()
-    devices.filter { it.address !in known }
-        .sortedWith(compareByDescending<BleDevice> { it.rssiDbm }.thenBy { it.address })
-        .forEach { d ->
-            val r = rssi.getValue(d.address)
-            val at = order.indexOfFirst { rssi.getValue(it) < r }
-            order.add(if (at < 0) order.size else at, d.address)
-        }
+    newcomers.filter { it !in known }.forEach { address ->
+        val r = rssi.getValue(address)
+        val at = order.indexOfFirst { rssi.getValue(it) < r }
+        order.add(if (at < 0) order.size else at, address)
+    }
     var changed = true
     while (changed) {
         changed = false

@@ -4,6 +4,7 @@ import dev.toolbox.core.source.bluetooth.BLE_DEVICE_TTL_NANOS
 import dev.toolbox.core.source.bluetooth.BleScanSnapshot
 import dev.toolbox.core.source.bluetooth.BleScanState
 import dev.toolbox.core.source.bluetooth.macTail
+import dev.toolbox.feature.blescan.stableSignalOrder
 import dev.toolbox.feature.blescan.translate.AppleKind
 import dev.toolbox.feature.blescan.translate.TrackerSighting
 import dev.toolbox.feature.blescan.translate.TrackerState
@@ -65,8 +66,8 @@ data class TrackerRow(
  * @property nearby 现在附近一共几个查找网络设备（两张卡合起来，只数还在的）。
  * @property watchedSeconds 这一页一共扫描了多久（停下的时间不算）。
  * @property separated 第一张卡：已和主人分开的，待得最久的在最上。
- * @property others 第二张卡：其余的，信号强的在前，最多 [TRACKER_OTHER_ROWS] 行。
- * @property othersTotal 第二张卡一共有几个（可能比 [others] 多）。
+ * @property others 第二张卡：其余的，信号强的在前（带回差），最多 [TRACKER_OTHER_ROWS] 行。
+ * @property othersTotal 第二张卡一共有几个（可能比 [others] 多，也算上封顶时没记下的）。
  */
 data class TrackersUiState(
     val present: Boolean = true,
@@ -150,6 +151,8 @@ enum class TrackersEmpty {
  * - 状态取最新一次的；不在快照里的项留 [keepGoneNanos]，再久删掉。
  * - 总数封顶 [maxItems]。人多的地方离线的苹果手机、电脑一份快照就能超过上限，所以超出时先删第二张卡里的，
  *   第一张卡（已和主人分开的跟踪器，这一页要找的就是它）最后才删；同一张卡里先删已消失的，再删最久没见、信号最弱的。
+ *   封顶只是不记那么多项：这一份里因此没记下、但还在附近的照样算进数量（[TrackersUiState.nearby] 等）。
+ * - 第二张卡按信号排，带回差（[stableSignalOrder]）：信号差不多的几行不会每秒换位置，第 [TRACKER_OTHER_ROWS] 名上下的也不会每秒进出。
  * - 扫描（重新）开始时数据源的设备表是空的，要等各设备再广播一次才回到表里（数据源留设备 [BLE_DEVICE_TTL_NANOS]）。
  *   所以中断后重新扫的头 [BLE_DEVICE_TTL_NANOS]（[settleNanos]）里只更新见到的项：没见到的不算消失，
  *   这几份快照也不算进「出现比例」，免得每次继续扫描时整张表闪一下「刚消失」。
@@ -185,6 +188,13 @@ class TrackerLog(
     private var snapshots = 0
     private var scan: BleScanState? = null
     private var failureCode: Int? = null
+
+    /** 第二张卡里还在的项的先后（带回差的信号顺序），每份扫描快照更新一次。 */
+    private var othersOrder: List<String> = emptyList()
+
+    /** 最近一份扫描快照封顶时删掉的、还在附近的项：第一张卡的、第二张卡的各几个。 */
+    private var evictedSeparated = 0
+    private var evictedOthers = 0
 
     /** 记着几项。 */
     val size: Int get() = items.size
@@ -230,10 +240,17 @@ class TrackerLog(
                 if (clock - item.lastSeen > keepGoneNanos) it.remove()
             }
         }
+        evictedSeparated = 0
+        evictedOthers = 0
         while (items.size > maxItems) {
             val first = items.values.minWith(EVICTION_ORDER)
             items.remove(first.address)
+            if (first.present) {
+                if (countsAsSeparated(first.sighting)) evictedSeparated++ else evictedOthers++
+            }
         }
+        val othersNow = items.values.filter { it.present && !countsAsSeparated(it.sighting) }.associate { it.address to it.rssi }
+        othersOrder = stableSignalOrder(othersOrder, othersNow)
     }
 
     /** 按了「停止扫描」：停下的这段时间不算。 */
@@ -251,6 +268,9 @@ class TrackerLog(
         snapshots = 0
         scan = null
         failureCode = null
+        othersOrder = emptyList()
+        evictedSeparated = 0
+        evictedOthers = 0
     }
 
     private fun lingering(item: Item): Boolean {
@@ -273,20 +293,25 @@ class TrackerLog(
     fun state(present: Boolean, running: Boolean): TrackersUiState {
         val (first, rest) = items.values.partition { countsAsSeparated(it.sighting) }
         val separated = first.sortedWith(compareBy<Item> { it.firstSeen }.thenBy { it.address })
+        val rank = HashMap<String, Int>(othersOrder.size * 2)
+        othersOrder.forEachIndexed { i, a -> rank[a] = i }
         val others = rest.sortedWith(
-            compareByDescending<Item> { it.present }.thenByDescending { it.rssi }.thenBy { it.address },
+            compareByDescending<Item> { it.present }
+                .thenBy { rank[it.address] ?: Int.MAX_VALUE }
+                .thenByDescending { it.rssi }
+                .thenBy { it.address },
         )
         return TrackersUiState(
             present = present,
             running = running,
             scan = scan,
             failureCode = failureCode,
-            separatedNow = first.count { it.present },
-            nearby = items.values.count { it.present },
+            separatedNow = first.count { it.present } + evictedSeparated,
+            nearby = items.values.count { it.present } + evictedSeparated + evictedOthers,
             watchedSeconds = (clock / NANOS_PER_SECOND).toInt(),
             separated = separated.map(::row),
             others = others.take(TRACKER_OTHER_ROWS).map(::row),
-            othersTotal = others.size,
+            othersTotal = others.size + evictedOthers,
         )
     }
 

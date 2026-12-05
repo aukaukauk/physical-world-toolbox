@@ -183,6 +183,22 @@ class TrackerLogTest {
     }
 
     @Test
+    fun `counts are not capped with the table`() {
+        val log = TrackerLog()
+        // 人多的地方：一份快照里认出 70 个，表只记 50 个，数量照实说
+        val crowd = (0 until 69).map { device("T%02d".format(it), tile, rssi = -40f - it * 0.5f) }
+        for (i in 0..1) {
+            log.onSnapshot(BleScanSnapshot(BleScanState.SCANNING, crowd + device("TAG", airTag, rssi = -95f), i * sec))
+            assertEquals(50, log.size)
+            val state = log.state(true, true)
+            assertEquals(70, state.nearby)
+            assertEquals(69, state.othersTotal)
+            assertEquals(1, state.separatedNow)
+            assertEquals(TRACKER_OTHER_ROWS, state.others.size)
+        }
+    }
+
+    @Test
     fun `capping drops second card items that are gone before present ones`() {
         val log = TrackerLog(maxItems = 3)
         log.onSnapshot(snapshot(0, device("S", airTag), device("G", tile, rssi = -40f)))
@@ -276,6 +292,20 @@ class TrackerLogTest {
         assertEquals(TRACKER_OTHER_ROWS, state.others.size)
         assertEquals(25, state.othersTotal)
         assertEquals("T00", state.others.first().address)
+    }
+
+    @Test
+    fun `second card keeps its order through small signal swaps`() {
+        val log = TrackerLog()
+        for (i in 0..9) {
+            // 两台差 3 dB，每秒互相超过一次
+            val (a, b) = if (i % 2 == 0) -60f to -63f else -63f to -60f
+            log.onSnapshot(snapshot(i * sec, device("A", tile, rssi = a), device("B", nearOwner, rssi = b)))
+            assertEquals(listOf("A", "B"), log.state(true, true).others.map { it.address })
+        }
+        // 差得够多才换
+        log.onSnapshot(snapshot(10 * sec, device("A", tile, rssi = -70f), device("B", nearOwner, rssi = -60f)))
+        assertEquals(listOf("B", "A"), log.state(true, true).others.map { it.address })
     }
 
     @Test
