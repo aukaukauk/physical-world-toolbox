@@ -42,8 +42,11 @@ object TransitProber {
     }
 }
 
-/** 交通联合排第一：唯一在真卡上验证过的，A 型卡上它的选应用仍是整次读取的第一条命令。 */
-private val WALLET_VARIANTS: List<WalletVariant> = listOf(TUnionWallet)
+/**
+ * 交通联合排第一：唯一在真卡上验证过的，A 型卡上它的选应用仍是整次读取的第一条命令。
+ * 地方钱包排在后面，同一张卡上两个应用都在时各读各的。
+ */
+private val WALLET_VARIANTS: List<WalletVariant> = listOf(TUnionWallet, ShenzhenWallet)
 
 /**
  * APDU 路的一次探测。只用一次。

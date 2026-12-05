@@ -90,6 +90,44 @@ internal object TUnionWallet : WalletVariant {
     }
 }
 
+/** 深圳通（按名选 PAY.SZT 的 CPU 卡）。余额和记录的读法同交通联合，卡号存成小端的 4 字节整数。 */
+internal object ShenzhenWallet : WalletVariant {
+    override val scheme = TransitScheme.SHENZHEN
+    override val techs = setOf(TransitTech.ISO_DEP_A, TransitTech.ISO_DEP_B)
+
+    // 没有资料说这种卡支持透支查询，余额是 0 就显示 0
+    override val queriesOverdraft = false
+    override val recordFiles = listOf(0x18)
+
+    override fun open(apdu: ApduTransport): WalletOpen = selectByName(apdu, "00A40400075041592E535A5400")
+
+    override fun readInfo(apdu: ApduTransport, opened: WalletOpen.Opened): WalletInfo {
+        opened.info?.let { return it }
+        // 整个文件读出来（Le 为 0）：文件是 32 字节，写死 30 字节会截掉末尾
+        val reply = apdu.send("00B0950000".hexToByteArray())
+        if (!reply.ok) return WalletInfo.missing(TransitGap.Cause.REFUSED, reply.sw)
+        val info = reply.data
+        if (info.size < SHENZHEN_INFO_MIN_SIZE) return WalletInfo.missing(TransitGap.Cause.MALFORMED)
+        // 卡号在第 16 到 19 字节，低字节在前，按十进制写、不补零。全 0 说明这里没写卡号
+        val number = info.uint32LeAt(16).takeIf { it != 0L }?.toString()
+        return WalletInfo(
+            cardNumber = number,
+            validFrom = info.dateAt(20),
+            validUntil = info.dateAt(24),
+            gap = if (number == null) TransitGap(TransitPart.CARD_INFO, TransitGap.Cause.MALFORMED) else null,
+        )
+    }
+}
+
+/** 深圳通卡信息至少要到有效期为止（文件本身是 32 字节）。 */
+private const val SHENZHEN_INFO_MIN_SIZE = 28
+
+private fun ByteArray.uint32LeAt(offset: Int): Long {
+    var value = 0L
+    for (i in offset + 3 downTo offset) value = (value shl 8) or (this[i].toLong() and 0xFF)
+    return value
+}
+
 /** 按名选应用：9000 有，6A82 没有，别的状态字是有但选不中。 */
 internal fun selectByName(apdu: ApduTransport, command: String): WalletOpen {
     val reply = apdu.send(command.hexToByteArray())

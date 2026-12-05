@@ -704,6 +704,7 @@ private fun TransitSection(transit: TransitOutcome?) {
 private fun schemeName(scheme: TransitScheme): String = stringResource(
     when (scheme) {
         TransitScheme.T_UNION -> R.string.nfc_scheme_tunion
+        TransitScheme.SHENZHEN -> R.string.nfc_transit_scheme_shenzhen
     },
 )
 
@@ -1013,6 +1014,28 @@ private fun NfcTransitTwoCardsPreview() = NfcPreviewFrame(
                         TransitTransaction(null, null, TransitTransaction.Kind.OTHER, null),
                     ),
                     gaps = listOf(TransitGap(TransitPart.CARD_INFO, TransitGap.Cause.LOST)),
+                ),
+            ),
+        ),
+    ),
+)
+
+@Preview(name = "交通卡 · 深圳通", widthDp = 390, heightDp = 1200)
+@Composable
+private fun NfcTransitShenzhenPreview() = NfcPreviewFrame(
+    transitPreviewState(
+        TransitOutcome.Cards(
+            listOf(
+                TransitCard(
+                    scheme = TransitScheme.SHENZHEN,
+                    cardNumber = "123456789",
+                    balanceMinor = 1760,
+                    validFrom = LocalDate.of(2020, 1, 1),
+                    validUntil = LocalDate.of(2030, 12, 31),
+                    transactions = listOf(
+                        TransitTransaction(LocalDateTime.of(2024, 12, 5, 8, 42), 400, TransitTransaction.Kind.PURCHASE, "000060123401"),
+                        TransitTransaction(LocalDateTime.of(2024, 12, 1, 19, 5), 5000, TransitTransaction.Kind.RECHARGE, null),
+                    ),
                 ),
             ),
         ),
