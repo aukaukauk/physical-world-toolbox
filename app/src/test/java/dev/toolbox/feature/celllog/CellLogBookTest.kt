@@ -1,5 +1,6 @@
 package dev.toolbox.feature.celllog
 
+import dev.toolbox.core.source.cellular.CellConnection
 import dev.toolbox.core.source.cellular.CellIdentityInfo
 import dev.toolbox.core.source.cellular.CellRat
 import dev.toolbox.feature.celllog.CellLogFixtures.bookOf
@@ -192,6 +193,26 @@ class CellLogBookTest {
         assertEquals(0, update.book.size)
         assertFalse(update.dirty)
         assertEquals(setOf("LTE:1825:88"), update.unidentified)
+    }
+
+    @Test
+    fun `serving and secondary cells without a cell id are not counted as unknown neighbours`() {
+        val nsaNr = CellIdentityInfo(
+            rat = CellRat.NR,
+            registered = false,
+            pci = 500,
+            channel = 627264,
+            cellId = null,
+            areaCode = null,
+            mcc = null,
+            mnc = null,
+            signal = null,
+            connection = CellConnection.SECONDARY,
+        )
+        val serving = lte(cellId = null, pci = 214, channel = 1300)
+        val update = CellLogBook().observe(listOf(sighting(nsaNr), sighting(serving)), location(), 0L)
+        assertEquals(0, update.book.size)
+        assertTrue(update.unidentified.isEmpty())
     }
 
     @Test

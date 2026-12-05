@@ -144,4 +144,21 @@ class CellLogStateTest {
         assertNull(CellLogUiState(phase = LoadPhase.READY).storageProblem)
         assertFalse(CellLogUiState(phase = LoadPhase.TOO_NEW).canToggle)
     }
+
+    @Test
+    fun `an unreadable book can be cleared but one from a newer version cannot`() {
+        assertTrue(CellLogUiState(phase = LoadPhase.UNREADABLE).canClear)
+        assertFalse(CellLogUiState(phase = LoadPhase.UNREADABLE).canExport)
+        assertFalse(CellLogUiState(phase = LoadPhase.TOO_NEW).canClear)
+        assertFalse(CellLogUiState(phase = LoadPhase.READY).canClear)
+        assertTrue(CellLogUiState(phase = LoadPhase.READY, total = 1).canClear)
+    }
+
+    @Test
+    fun `an empty list says why it is empty`() {
+        assertEquals(EmptyReason.LOADING, CellLogUiState().emptyReason)
+        assertEquals(EmptyReason.BLOCKED, CellLogUiState(phase = LoadPhase.TOO_NEW).emptyReason)
+        assertEquals(EmptyReason.BLOCKED, CellLogUiState(phase = LoadPhase.UNREADABLE).emptyReason)
+        assertEquals(EmptyReason.NOTHING_YET, CellLogUiState(phase = LoadPhase.READY).emptyReason)
+    }
 }

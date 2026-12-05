@@ -453,7 +453,15 @@ private fun MapCard(state: CellLogUiState, onScope: (MapScope) -> Unit) {
         FootprintMap(
             map = state.map,
             description = stringResource(R.string.celllog_map_description, state.map.dots.size, grid),
-            emptyText = stringResource(R.string.celllog_map_empty).takeIf { state.map.located == 0 },
+            emptyText = if (state.map.located > 0) {
+                null
+            } else {
+                when (state.emptyReason) {
+                    EmptyReason.LOADING -> null
+                    EmptyReason.BLOCKED -> stringResource(R.string.celllog_map_blocked)
+                    EmptyReason.NOTHING_YET -> stringResource(R.string.celllog_map_empty)
+                }
+            },
         )
         Text(stringResource(R.string.celllog_map_caption, grid), style = ToolboxTheme.typography.label, color = colors.inkSecondary)
     }
@@ -470,24 +478,25 @@ private fun ListCard(state: CellLogUiState, actions: CellLogActions) {
             onSelect = { actions.onSort(CellLogSort.entries[it]) },
             modifier = Modifier.fillMaxWidth(),
         )
-        when {
-            !state.ready && state.phase == LoadPhase.LOADING ->
-                Text(stringResource(R.string.celllog_list_loading), style = typography.note, color = colors.inkSecondary)
-            state.rows.isEmpty() ->
-                Text(stringResource(R.string.celllog_list_empty), style = typography.note, color = colors.inkSecondary)
-            else -> {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    state.rows.forEach { row ->
-                        key(row.key) { CellRowView(row) { actions.onSelect(row.key) } }
-                    }
-                }
-                val footer = if (state.total > state.rows.size) {
-                    stringResource(R.string.celllog_list_footer_capped, state.rows.size, state.total)
-                } else {
-                    stringResource(R.string.celllog_list_footer, state.total)
-                }
-                Text(footer, style = typography.label, color = colors.inkSecondary)
+        if (state.rows.isEmpty()) {
+            val empty = when (state.emptyReason) {
+                EmptyReason.LOADING -> R.string.celllog_list_loading
+                EmptyReason.BLOCKED -> R.string.celllog_list_blocked
+                EmptyReason.NOTHING_YET -> R.string.celllog_list_empty
             }
+            Text(stringResource(empty), style = typography.note, color = colors.inkSecondary)
+        } else {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                state.rows.forEach { row ->
+                    key(row.key) { CellRowView(row) { actions.onSelect(row.key) } }
+                }
+            }
+            val footer = if (state.total > state.rows.size) {
+                stringResource(R.string.celllog_list_footer_capped, state.rows.size, state.total)
+            } else {
+                stringResource(R.string.celllog_list_footer, state.total)
+            }
+            Text(footer, style = typography.label, color = colors.inkSecondary)
         }
     }
 }
@@ -595,7 +604,7 @@ private fun ActionsCard(state: CellLogUiState, actions: CellLogActions) {
                 SmallPillButton(
                     stringResource(if (state.clearArmed) R.string.celllog_clear_confirm else R.string.celllog_clear),
                     actions.onClear,
-                    enabled = state.canEdit,
+                    enabled = state.canClear,
                     containerColor = pill,
                 )
             }
@@ -810,6 +819,12 @@ private fun CellLogUnsupportedPreview() = ToolboxTheme(reducedMotion = true) {
 @Composable
 private fun CellLogTooNewPreview() = ToolboxTheme(reducedMotion = true) {
     CellLogScreen(CellLogUiState(phase = LoadPhase.TOO_NEW), granted, CellLogActions())
+}
+
+@Preview(name = "基站收集簿 · 文件读不出来", widthDp = 390, heightDp = 1500)
+@Composable
+private fun CellLogUnreadablePreview() = ToolboxTheme(reducedMotion = true) {
+    CellLogScreen(CellLogUiState(phase = LoadPhase.UNREADABLE, clearArmed = true), granted, CellLogActions())
 }
 
 @Preview(name = "基站收集簿 · 360 dp 大字", widthDp = 360, heightDp = 2600, fontScale = 1.5f)

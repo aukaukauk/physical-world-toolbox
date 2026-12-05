@@ -1,5 +1,9 @@
 package dev.toolbox.feature.celllog
 
+import androidx.lifecycle.ViewModelProvider
+import androidx.lifecycle.ViewModelStore
+import androidx.lifecycle.viewmodel.initializer
+import androidx.lifecycle.viewmodel.viewModelFactory
 import dev.toolbox.core.source.cellular.CellIdentityInfo
 import dev.toolbox.core.source.cellular.SimCells
 import dev.toolbox.core.source.cellular.SimCellsSnapshot
@@ -16,6 +20,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.advanceTimeBy
+import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
@@ -38,11 +43,17 @@ class CellLogViewModelTest {
         var saves = 0
         var saved: CellLogBook? = null
         var failing = false
+        var discards = 0
+        var discardFailing = false
         override fun load(): LoadResult = result
         override fun save(book: CellLogBook) {
             if (failing) throw IOException("满了")
             saves++
             saved = book
+        }
+        override fun discard() {
+            if (discardFailing) throw IOException("改不了名")
+            discards++
         }
     }
 
@@ -91,6 +102,13 @@ class CellLogViewModelTest {
         )
         backgroundScope.launch(dispatcher) { vm.state.collect {} }
         return Harness(vm, cells, fixes, store, calls)
+    }
+
+    /** 走一遍离开页面时系统做的清理（`onCleared`）。 */
+    private fun clearViewModel(vm: CellLogViewModel) {
+        val owner = ViewModelStore()
+        ViewModelProvider(owner, viewModelFactory { initializer { vm } })[CellLogViewModel::class.java]
+        owner.clear()
     }
 
     private fun TestScope.nanos(): Long = testScheduler.currentTime * 1_000_000
@@ -237,10 +255,14 @@ class CellLogViewModelTest {
         assertFalse(h.vm.state.value.canToggle)
         assertFalse(h.vm.state.value.running)
         assertEquals(0, h.cells.subscriptionCount.value)
+        assertFalse(h.vm.state.value.canClear)
         h.vm.clear()
         h.vm.clear()
         h.vm.onBackground()
+        clearViewModel(h.vm)
+        advanceUntilIdle()
         assertEquals(0, h.store.saves)
+        assertEquals(0, h.store.discards)
         assertEquals(StorageProblem.TOO_NEW, h.vm.state.value.storageProblem)
     }
 
@@ -284,7 +306,7 @@ class CellLogViewModelTest {
     }
 
     @Test
-    fun `a failed save is shown and retried with the next change`() = runTest(dispatcher) {
+    fun `a failed save is shown and retried when the page goes to the background`() = runTest(dispatcher) {
         val store = MemoryStore().apply { failing = true }
         val h = harness(store = store)
         h.vm.setActive(true)
@@ -296,6 +318,129 @@ class CellLogViewModelTest {
         h.vm.onBackground()
         assertFalse(h.vm.state.value.writeFailed)
         assertEquals(1, store.saves)
+    }
+
+    @Test
+    fun `a failed save is retried with the next change`() = runTest(dispatcher) {
+        val store = MemoryStore().apply { failing = true }
+        val h = harness(store = store)
+        h.vm.setActive(true)
+        runCurrent()
+        h.cells.tryEmit(snapshot(lte()))
+        advanceTimeBy(10_001)
+        assertTrue(h.vm.state.value.writeFailed)
+        store.failing = false
+        h.cells.tryEmit(snapshot(lte(cellId = 2)))
+        runCurrent()
+        assertEquals(0, store.saves)
+        advanceTimeBy(10_001)
+        assertEquals(1, store.saves)
+        assertEquals(2, store.saved!!.size)
+        assertFalse(h.vm.state.value.writeFailed)
+    }
+
+    @Test
+    fun `leaving the page saves the last change without waiting`() = runTest(dispatcher) {
+        val h = harness()
+        h.vm.setActive(true)
+        runCurrent()
+        h.cells.tryEmit(snapshot(lte()))
+        runCurrent()
+        assertEquals(0, h.store.saves)
+        clearViewModel(h.vm)
+        advanceUntilIdle()
+        assertEquals(1, h.store.saves)
+        assertEquals(1, h.store.saved!!.size)
+    }
+
+    @Test
+    fun `leaving the page writes nothing when everything is saved`() = runTest(dispatcher) {
+        val h = harness()
+        h.vm.setActive(true)
+        runCurrent()
+        clearViewModel(h.vm)
+        advanceUntilIdle()
+        assertEquals(0, h.store.saves)
+
+        val saved = harness()
+        saved.vm.setActive(true)
+        runCurrent()
+        saved.cells.tryEmit(snapshot(lte()))
+        advanceTimeBy(10_001)
+        assertEquals(1, saved.store.saves)
+        clearViewModel(saved.vm)
+        advanceUntilIdle()
+        assertEquals(1, saved.store.saves)
+    }
+
+    @Test
+    fun `an unreadable book can be cleared and collecting starts over`() = runTest(dispatcher) {
+        val store = MemoryStore(LoadResult.Unreadable)
+        val h = harness(store = store)
+        h.vm.setActive(true)
+        runCurrent()
+        assertEquals(LoadPhase.UNREADABLE, h.vm.state.value.phase)
+        assertEquals(0, h.cells.subscriptionCount.value)
+        assertTrue(h.vm.state.value.canClear)
+        h.vm.clear()
+        assertTrue(h.vm.state.value.clearArmed)
+        assertEquals(0, store.discards)
+        h.vm.clear()
+        runCurrent()
+        assertEquals(1, store.discards)
+        assertEquals(LoadPhase.READY, h.vm.state.value.phase)
+        assertNull(h.vm.state.value.storageProblem)
+        assertEquals(1, h.cells.subscriptionCount.value)
+        h.cells.tryEmit(snapshot(lte()))
+        runCurrent()
+        assertEquals(1, h.vm.state.value.total)
+        advanceTimeBy(10_001)
+        assertEquals(1, store.saves)
+        assertEquals(1, store.saved!!.size)
+    }
+
+    @Test
+    fun `an unreadable book stays untouched when it cannot be moved aside`() = runTest(dispatcher) {
+        val store = MemoryStore(LoadResult.Unreadable).apply { discardFailing = true }
+        val h = harness(store = store)
+        h.vm.setActive(true)
+        runCurrent()
+        h.vm.clear()
+        h.vm.clear()
+        runCurrent()
+        assertEquals(LoadPhase.UNREADABLE, h.vm.state.value.phase)
+        assertEquals(0, h.cells.subscriptionCount.value)
+        h.vm.onBackground()
+        assertEquals(0, store.saves)
+        // 可以再试
+        store.discardFailing = false
+        h.vm.clear()
+        h.vm.clear()
+        runCurrent()
+        assertEquals(LoadPhase.READY, h.vm.state.value.phase)
+    }
+
+    @Test
+    fun `a failed export is shown for four seconds`() = runTest(dispatcher) {
+        val h = harness(store = MemoryStore(LoadResult.Loaded(bookOf(loggedLte()))))
+        h.vm.export(newFile = { throw IOException("没地方") }, title = "基站收集簿")
+        runCurrent()
+        assertEquals(ExportStatus.WRITE_FAILED, h.vm.state.value.export)
+        assertTrue(h.vm.state.value.canExport)
+        advanceTimeBy(3_999)
+        assertEquals(ExportStatus.WRITE_FAILED, h.vm.state.value.export)
+        advanceTimeBy(2)
+        assertEquals(ExportStatus.IDLE, h.vm.state.value.export)
+    }
+
+    @Test
+    fun `a share sheet that cannot open is shown for four seconds`() = runTest(dispatcher) {
+        val h = harness(store = MemoryStore(LoadResult.Loaded(bookOf(loggedLte()))))
+        h.vm.onShareFailed()
+        runCurrent()
+        assertEquals(ExportStatus.SHARE_FAILED, h.vm.state.value.export)
+        advanceTimeBy(4_001)
+        assertEquals(ExportStatus.IDLE, h.vm.state.value.export)
     }
 
     @Test

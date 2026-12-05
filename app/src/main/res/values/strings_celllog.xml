@@ -35,7 +35,7 @@
     <string name="celllog_unidentified">另见过 %1$d 个认不出的邻区</string>
 
     <string name="celllog_too_new">收集簿是更新的版本写的，这一版读不了，为了不弄坏它，这次不记录。</string>
-    <string name="celllog_unreadable">收集簿的文件读不出来，为了不弄坏它，这次不记录。</string>
+    <string name="celllog_unreadable">收集簿的文件读不出来，为了不弄坏它，这次不记录。想另起一本可以点「清空」，原文件会改名留一份。</string>
     <string name="celllog_write_failed">没能写进存储，这次的新发现只留到离开这一页。</string>
 
     <string name="celllog_card_today">今天新增</string>
@@ -47,6 +47,7 @@
     <string name="celllog_scope_all">全部</string>
     <string name="celllog_map_caption">每格 %1$s · 圆点是见到它信号最强的地方，不是基站的位置</string>
     <string name="celllog_map_empty">还没有带位置的记录</string>
+    <string name="celllog_map_blocked">收集簿没读出来</string>
     <string name="celllog_map_description">足迹图，%1$d 个带位置的小区，每格 %2$s</string>
     <string name="celllog_detail_map_description">足迹图，这个小区的 %1$d 个记录点，每格 %2$s</string>
 
@@ -55,6 +56,7 @@
     <string name="celllog_sort_strongest">信号最强</string>
     <string name="celllog_list_empty">还没有收集到。让这一页开着走动，换小区时会自动记下。</string>
     <string name="celllog_list_loading">正在读取收集簿。</string>
+    <string name="celllog_list_blocked">收集簿没读出来，这次不显示也不记录。</string>
     <string name="celllog_list_footer_capped">已列出 %1$d 个，共 %2$d 个</string>
     <string name="celllog_list_footer">共 %1$d 个</string>
     <string name="celllog_row_action">查看详情</string>

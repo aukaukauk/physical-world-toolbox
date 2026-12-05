@@ -11,6 +11,9 @@ internal interface CellLogStore {
 
     /** 整本写回去。失败时抛 [IOException]。 */
     fun save(book: CellLogBook)
+
+    /** 读不出来的旧文件改名留底，让出位置另起一本。失败时抛 [IOException]。 */
+    fun discard()
 }
 
 /**
@@ -37,6 +40,14 @@ internal class FileCellLogStore(private val file: File) : CellLogStore {
             tmp.delete()
             throw IOException("无法替换收集簿文件")
         }
+    }
+
+    override fun discard() {
+        if (!file.exists()) return
+        // 只留最近一份坏文件，免得反复另起时越堆越多
+        val bad = File(file.path + ".bad")
+        if (bad.exists() && !bad.delete()) throw IOException("无法删除上一份留底")
+        if (!file.renameTo(bad)) throw IOException("无法把收集簿文件改名留底")
     }
 
     companion object {

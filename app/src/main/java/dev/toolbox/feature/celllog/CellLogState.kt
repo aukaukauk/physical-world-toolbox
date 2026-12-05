@@ -18,7 +18,7 @@ internal enum class LoadPhase {
     /** 文件是更新的版本写的：不记录、不写盘，免得弄坏它。 */
     TOO_NEW,
 
-    /** 文件读不出来：同上。 */
+    /** 文件读不出来：同上，但可以清空（旧文件改名留底）另起一本。 */
     UNREADABLE,
 }
 
@@ -135,6 +135,17 @@ internal data class CellLogUiState(
     val canEdit: Boolean get() = ready && total > 0
     val canExport: Boolean get() = canEdit && export != ExportStatus.WRITING
 
+    /** 文件读不出来时也能清空（另起一本）；更新版本写的不行。 */
+    val canClear: Boolean get() = canEdit || phase == LoadPhase.UNREADABLE
+
+    /** 列表、足迹图空着时为什么空：读不了的时候不能说「还没收集到」。 */
+    val emptyReason: EmptyReason
+        get() = when (phase) {
+            LoadPhase.LOADING -> EmptyReason.LOADING
+            LoadPhase.TOO_NEW, LoadPhase.UNREADABLE -> EmptyReason.BLOCKED
+            LoadPhase.READY -> EmptyReason.NOTHING_YET
+        }
+
     /** 读盘、写盘的问题：读不了的时候说读不了，否则说写失败。 */
     val storageProblem: StorageProblem?
         get() = when {
@@ -151,6 +162,16 @@ internal data class CellLogUiState(
 }
 
 internal enum class StorageProblem { TOO_NEW, UNREADABLE, WRITE_FAILED }
+
+internal enum class EmptyReason {
+    LOADING,
+
+    /** 收集簿读不了：不显示也不记录。 */
+    BLOCKED,
+
+    /** 读好了，就是还没有。 */
+    NOTHING_YET,
+}
 
 /** 页面打开期间会变的数据（ViewModel 的内部状态）。 */
 internal data class CellLogSession(

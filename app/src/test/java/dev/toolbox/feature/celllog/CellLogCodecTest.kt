@@ -147,4 +147,23 @@ class CellLogCodecTest {
         file.writeText("celllog\t9\n")
         assertEquals(LoadResult.TooNew, FileCellLogStore(file).load())
     }
+
+    @Test
+    fun `discarding moves the unreadable file aside and leaves room for a new book`() {
+        val file = File(temp.root, "celllog/cells.tsv")
+        file.parentFile!!.mkdirs()
+        file.writeText("not a cell log\n")
+        val store = FileCellLogStore(file)
+        assertEquals(LoadResult.Unreadable, store.load())
+        store.discard()
+        assertFalse(file.exists())
+        assertEquals("not a cell log\n", File(file.path + ".bad").readText())
+        assertEquals(CellLogBook(), loaded(store.load()).book)
+        // 再挪一次时替换掉上一份留底
+        file.writeText("again\n")
+        store.discard()
+        assertEquals("again\n", File(file.path + ".bad").readText())
+        // 没有文件时什么也不做
+        store.discard()
+    }
 }

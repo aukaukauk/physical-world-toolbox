@@ -70,7 +70,7 @@ internal data class LogLocation(val lat: Double, val lon: Double, val accuracyM:
  *
  * @property added 这次新加进收集簿的小区数。
  * @property dirty 收集簿真的变了（新小区、来访次数、最强信号、记录点……），需要写盘。
- * @property unidentified 这份里认不全的小区：「制式:信道号:PCI」。不进收集簿，只给页面数个数。
+ * @property unidentified 这份里认不全的邻区：「制式:信道号:PCI」。不进收集簿，只给页面数个数。
  */
 internal data class LogUpdate(val book: CellLogBook, val added: Int, val dirty: Boolean, val unidentified: Set<String>)
 
@@ -82,7 +82,7 @@ internal data class CellLogBook(val cells: Map<String, LoggedCell> = emptyMap())
     val size: Int get() = cells.size
 
     /**
-     * 收进一份小区信息。认得出的小区新建或更新，认不出的只放进 [LogUpdate.unidentified]。
+     * 收进一份小区信息。认得出的小区新建或更新，认不出的邻区只放进 [LogUpdate.unidentified]。
      *
      * @param location 手上的位置；太旧（超过 [LOCATION_MAX_AGE_MILLIS]）或太粗（超过 [LOCATION_MAX_ACCURACY_M]）时不记点。
      * @param nowMillis 墙上时间。
@@ -100,13 +100,14 @@ internal data class CellLogBook(val cells: Map<String, LoggedCell> = emptyMap())
         for (s in sightings) {
             val cell = s.cell
             val key = cellLogKey(cell)
+            val serving = roleOf(cell) != CellRole.NEIGHBOR
             if (key == null) {
-                if (cell.rat != CellRat.CDMA && (cell.channel != null || cell.pci != null)) {
+                // 只数邻区：NSA 时正在用的 NR 辅小区常常不报 NCI，算成「认不出的邻区」就说错了
+                if (!serving && cell.rat != CellRat.CDMA && (cell.channel != null || cell.pci != null)) {
                     unidentified += "${cell.rat}:${cell.channel}:${cell.pci}"
                 }
                 continue
             }
-            val serving = roleOf(cell) != CellRole.NEIGHBOR
             // 卡上注册的网络名称只确定是服务小区的；邻区可能属于别的网络，不沾这个名字
             val operator = if (serving) s.operator?.takeIf { it.isNotBlank() } else null
             val dbm = cell.signal?.power

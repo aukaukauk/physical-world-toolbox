@@ -130,12 +130,20 @@ internal class CellLogViewModel(
         viewModelScope.launch { flush() }
     }
 
-    /** 清空要点两次：第一次按钮变成「再点一次清空」，[CONFIRM_MILLIS] 内再点才清。 */
+    /**
+     * 清空要点两次：第一次按钮变成「再点一次清空」，[CONFIRM_MILLIS] 内再点才清。
+     * 文件读不出来时清空是唯一的出路：旧文件改名留底，另起一本。更新版本写的文件不让清，留给新版读。
+     */
     fun clear() {
-        if (session.value.phase != LoadPhase.READY) return
+        val phase = session.value.phase
+        if (phase != LoadPhase.READY && phase != LoadPhase.UNREADABLE) return
         clearJob?.cancel()
         if (controls.value.clearArmed) {
             controls.update { it.copy(clearArmed = false, selected = null, deleteArmed = false) }
+            if (phase == LoadPhase.UNREADABLE) {
+                viewModelScope.launch { startOver() }
+                return
+            }
             session.update { it.copy(book = CellLogBook(), sessionNew = 0, unidentified = emptySet()) }
             dirty.set(true)
             viewModelScope.launch { flush() }
@@ -280,6 +288,24 @@ internal class CellLogViewModel(
             delay(SAVE_DELAY_MILLIS)
             saveScheduled.set(false)
             flush()
+        }
+    }
+
+    /** 把读不出来的文件挪开，用空簿重新开始；挪不开就还停在读不出来，可以再试。 */
+    private suspend fun startOver() {
+        saveLock.withLock {
+            if (session.value.phase != LoadPhase.UNREADABLE) return
+            try {
+                withContext(io) { store.discard() }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                return
+            }
+            dirty.set(false)
+            session.update {
+                it.copy(phase = LoadPhase.READY, book = CellLogBook(), sessionNew = 0, unidentified = emptySet(), writeFailed = false)
+            }
         }
     }
 
