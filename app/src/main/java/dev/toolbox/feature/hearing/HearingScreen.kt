@@ -228,7 +228,7 @@ fun HearingScreen(
             gap = ToolboxDimens.SectionGapCompact,
             above = {
                 ReadingCardRow {
-                    if (state.shownPlan == HearingPlan.SEPARATE) {
+                    if (state.resultPlan == HearingPlan.SEPARATE) {
                         ReadingCard(
                             stringResource(R.string.hearing_card_left),
                             outcomeText(state.session.left, missing),

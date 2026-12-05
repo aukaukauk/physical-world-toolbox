@@ -1,6 +1,7 @@
 package dev.toolbox.feature.hearing
 
 import android.content.Context
+import android.os.SystemClock
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dev.toolbox.core.audio.AudioLevel
@@ -18,6 +19,7 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.launch
 import kotlin.math.abs
+import kotlin.math.roundToLong
 
 /** 测试走到哪一步。 */
 enum class HearingPhase { IDLE, TESTING, DONE }
@@ -89,6 +91,19 @@ data class HearingSession(
 
     /** 收起上一次的停止原因（开始试听时）。 */
     fun clearNote(): HearingSession = copy(interruption = null)
+
+    companion object {
+        /**
+         * 答完一问之后多久不收下一个回答（也不收「再测一次」），毫秒。生成器换音要先收掉包络、静一段、再升上来，
+         * 这段时间里下一问的音还没放出来；连点、误触的第二下会替没听过的频率作答，或者把右耳第一问答掉。
+         */
+        val ANSWER_GUARD_MS: Long =
+            ((PulseEnvelope.RAMP_SECONDS + HearingToneGenerator.GAP_SECONDS + PulseEnvelope.RAMP_SECONDS) * 1000).roundToLong()
+
+        /** [lastActionMs] 是上一次作答（或开始测试）的时刻，没有为 null；[nowMs] 和它同一个时钟。 */
+        fun tooSoon(lastActionMs: Long?, nowMs: Long): Boolean =
+            lastActionMs != null && nowMs - lastActionMs < ANSWER_GUARD_MS
+    }
 
     /**
      * 声音输出的状态变了。测试中：第一次出声时记下设备，之后设备一变就中止；被系统停了也中止。
@@ -165,13 +180,20 @@ data class HearingUiState(
     /** 左右分开只在声音从耳机、蓝牙这类外接设备出来时可选：扬声器分不了左右耳。 */
     val canSeparate: Boolean get() = route.external
 
-    /** 选项卡上显示选中的测法：测试中是这次测试的，否则是开始时会用的。 */
+    /** 选项卡上显示选中的测法：测试中是这次测试的，否则是开始时会用的（完成后也是下一次的）。 */
     val shownPlan: HearingPlan
         get() = when {
             testing -> session.plan
             canSeparate -> plan
             else -> HearingPlan.BOTH
         }
+
+    /**
+     * 读数卡按哪种测法分格：完成时是这次结果实际用的测法，不跟着选项、路由变（选项那时已经是下一次的了）；
+     * 其余时候和 [shownPlan] 一样。
+     */
+    val resultPlan: HearingPlan
+        get() = if (phase == HearingPhase.DONE) session.plan else shownPlan
 
     /** 「怎么测」里不能点的项：测试中都不能点；不能分左右时「左右分开」不能点。 */
     val disabledPlans: Set<Int>
@@ -229,12 +251,21 @@ data class HearingUiState(
             }
         }
 
-    /** 两耳都测出了上限、而且差 [SPREAD_WARN_HZ] 以上：提醒去做正规检查。 */
+    /**
+     * 两耳差 [SPREAD_WARN_HZ] 以上：提醒去做正规检查。一耳 8 kHz 都没听到时只知道它低于 [HearingSearch.FLOOR_HZ]，
+     * 另一耳到 FLOOR_HZ + SPREAD_WARN_HZ 才能确定差够了；两耳都没听到不提醒（说明行已经让先查音量和耳机）。
+     */
     val spreadWarning: Boolean
         get() {
-            val l = session.left as? HearingOutcome.Limit ?: return false
-            val r = session.right as? HearingOutcome.Limit ?: return false
-            return phase == HearingPhase.DONE && abs(l.lowHz - r.lowHz) >= SPREAD_WARN_HZ
+            if (phase != HearingPhase.DONE) return false
+            val l = session.left ?: return false
+            val r = session.right ?: return false
+            return when {
+                l is HearingOutcome.Limit && r is HearingOutcome.Limit -> abs(l.lowHz - r.lowHz) >= SPREAD_WARN_HZ
+                l is HearingOutcome.Limit -> l.lowHz >= HearingSearch.FLOOR_HZ + SPREAD_WARN_HZ
+                r is HearingOutcome.Limit -> r.lowHz >= HearingSearch.FLOOR_HZ + SPREAD_WARN_HZ
+                else -> false
+            }
         }
 
     /** 有结果到了测试上限：提醒听到的可能是失真带出来的杂音。 */
@@ -281,6 +312,9 @@ class HearingViewModel(context: Context, private val hasSpeaker: Boolean) : View
     /** 这一次播放的生成器；只在主线程上读写。 */
     private var generator: HearingToneGenerator? = null
 
+    /** 上一次作答或开始测试的时刻（[SystemClock.elapsedRealtime]），用来挡连点；只在主线程上读写。 */
+    private var lastActionMs: Long? = null
+
     val state: StateFlow<HearingUiState> = combine(
         session,
         plan,
@@ -312,6 +346,10 @@ class HearingViewModel(context: Context, private val hasSpeaker: Boolean) : View
     /** 开始测试（完成后「再测一次」也走这里）。声音不从耳机出来时按双耳一起测。 */
     fun start() {
         if (!hasSpeaker || session.value.testing) return
+        val now = SystemClock.elapsedRealtime()
+        // 最后一问连点的第二下落在「再测一次」上，不能把刚出的结果清掉
+        if (HearingSession.tooSoon(lastActionMs, now)) return
+        lastActionMs = now
         val ui = state.value
         val out = output.state.value
         val next = session.value.start(ui.shownPlan, (out as? AudioOutputState.Playing)?.route)
@@ -321,6 +359,10 @@ class HearingViewModel(context: Context, private val hasSpeaker: Boolean) : View
 
     /** 回答一问：还没测完就换到下一个频率（或下一只耳朵），测完就停。 */
     fun answer(heard: Boolean) {
+        if (!session.value.testing) return
+        val now = SystemClock.elapsedRealtime()
+        if (HearingSession.tooSoon(lastActionMs, now)) return
+        lastActionMs = now
         val next = session.value.answer(heard)
         session.value = next
         val hz = next.probeHz

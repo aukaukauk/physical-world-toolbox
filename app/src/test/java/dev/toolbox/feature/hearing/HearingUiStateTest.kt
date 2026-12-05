@@ -101,7 +101,72 @@ class HearingUiStateTest {
     fun `two ears 2 kHz apart get the warning`() {
         assertTrue(HearingUiState(session = done(left = limit(16_000), right = limit(14_000))).spreadWarning)
         assertFalse(HearingUiState(session = done(left = limit(16_000), right = limit(14_250))).spreadWarning)
-        assertFalse(HearingUiState(session = done(left = limit(16_000), right = HearingOutcome.BelowFloor)).spreadWarning)
+    }
+
+    @Test
+    fun `an ear below 8 kHz counts as below 8 kHz for the spread warning`() {
+        // 没听到 8 kHz 的那只耳朵只知道低于 8 kHz：另一耳要到 10 kHz 才确定差了 2 kHz 以上
+        assertTrue(HearingUiState(session = done(left = limit(16_000), right = HearingOutcome.BelowFloor)).spreadWarning)
+        assertTrue(HearingUiState(session = done(left = HearingOutcome.BelowFloor, right = limit(10_000))).spreadWarning)
+        assertFalse(HearingUiState(session = done(left = HearingOutcome.BelowFloor, right = limit(9_500))).spreadWarning)
+        assertFalse(
+            HearingUiState(session = done(left = HearingOutcome.BelowFloor, right = HearingOutcome.BelowFloor)).spreadWarning,
+        )
+    }
+
+    // ── 读数卡 ──
+
+    @Test
+    fun `separate results keep their cards after the route or plan changes`() {
+        val separate = HearingUiState(
+            session = done(left = limit(16_000), right = limit(15_000)),
+            plan = HearingPlan.SEPARATE,
+            route = OutputRoute.WIRED,
+        )
+        assertEquals(HearingPlan.SEPARATE, separate.resultPlan)
+        // 拔掉耳机：选项退成双耳，卡片仍是左右耳
+        val unplugged = separate.copy(route = OutputRoute.SPEAKER)
+        assertEquals(HearingPlan.BOTH, unplugged.shownPlan)
+        assertEquals(HearingPlan.SEPARATE, unplugged.resultPlan)
+        // 选了下一次双耳一起
+        val switched = separate.copy(plan = HearingPlan.BOTH)
+        assertEquals(HearingPlan.BOTH, switched.shownPlan)
+        assertEquals(HearingPlan.SEPARATE, switched.resultPlan)
+    }
+
+    @Test
+    fun `both ears results keep their cards after switching to separate`() {
+        val both = HearingUiState(session = done(both = limit(15_000)), plan = HearingPlan.SEPARATE, route = OutputRoute.SPEAKER)
+        assertEquals(HearingPlan.BOTH, both.resultPlan)
+        // 插上耳机再选左右分开
+        val plugged = both.copy(route = OutputRoute.WIRED)
+        assertEquals(HearingPlan.SEPARATE, plugged.shownPlan)
+        assertEquals(HearingPlan.BOTH, plugged.resultPlan)
+    }
+
+    @Test
+    fun `before and during a test the cards follow the plan`() {
+        val ready = HearingUiState(plan = HearingPlan.SEPARATE, route = OutputRoute.WIRED)
+        assertEquals(HearingPlan.SEPARATE, ready.resultPlan)
+        assertEquals(HearingPlan.BOTH, ready.copy(route = OutputRoute.SPEAKER).resultPlan)
+        val testing = HearingUiState(
+            session = HearingSession().start(HearingPlan.BOTH, OutputRoute.WIRED),
+            plan = HearingPlan.SEPARATE,
+            route = OutputRoute.WIRED,
+        )
+        assertEquals(HearingPlan.BOTH, testing.resultPlan)
+    }
+
+    // ── 连点 ──
+
+    @Test
+    fun `answers within the tone switch are ignored`() {
+        // 收掉包络 + 中间静音 + 再升上来
+        assertEquals(250L, HearingSession.ANSWER_GUARD_MS)
+        assertFalse(HearingSession.tooSoon(null, 0L))
+        assertTrue(HearingSession.tooSoon(10_000L, 10_000L))
+        assertTrue(HearingSession.tooSoon(10_000L, 10_249L))
+        assertFalse(HearingSession.tooSoon(10_000L, 10_250L))
     }
 
     @Test
