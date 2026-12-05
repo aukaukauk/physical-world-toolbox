@@ -102,9 +102,12 @@ fun CsRangingRoute(nav: AppNavigator) {
         CsRangingViewModel(
             hasFeature = c.hardware.has(Hardware.BLUETOOTH_CS),
             createPort = {
-                // ViewModel 只在系统版本够的时候才调这里
-                check(Build.VERSION.SDK_INT >= Build.VERSION_CODES.BAKLAVA) { "android.ranging needs API 36" }
-                CsRanger(app)
+                // ViewModel 只在系统版本够的时候才调这里；写成 if 才能让 lint 认出版本判断
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.BAKLAVA) {
+                    CsRanger(app)
+                } else {
+                    error("android.ranging needs API 36")
+                }
             },
             advertiser = BleAdvertiser({ bluetoothAdapter(app) }),
             scans = c.sources.bluetooth?.readings,
