@@ -364,6 +364,7 @@ object ToolCatalog {
             permissions = setOf(LOCATION_PRECISE),
             requires = listOf(needs(Hardware.GNSS)),
             tag = R.string.tool_nav_message_tag,
+            implemented = true,
         ),
         gnss(
             ToolId.DUAL_FREQ, R.string.tool_dual_freq, R.string.tool_dual_freq_blurb,

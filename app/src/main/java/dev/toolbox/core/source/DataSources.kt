@@ -14,6 +14,7 @@ import dev.toolbox.core.source.battery.BatterySource
 import dev.toolbox.core.source.bluetooth.BluetoothScanSource
 import dev.toolbox.core.source.cellular.CellularSource
 import dev.toolbox.core.source.gnss.GnssMeasurementSource
+import dev.toolbox.core.source.gnss.GnssNavigationMessageSource
 import dev.toolbox.core.source.gnss.GnssStatusSource
 import dev.toolbox.core.source.location.LocationSource
 import dev.toolbox.core.source.wifi.WifiSource
@@ -129,6 +130,13 @@ class DataSources(
     /** GNSS 原始观测量；本机没有 GNSS 返回 null。有 GNSS 但芯片不提供观测量时照样存在，由它的状态说明。 */
     val gnssMeasurements: GnssMeasurementSource? =
         if (hardware.has(Hardware.GNSS)) GnssMeasurementSource(context, foreground, scope) else null
+
+    /**
+     * GNSS 导航电文；本机没有 GNSS 返回 null。有 GNSS 但芯片不上报电文时照样存在，由它的状态说明。
+     * 只有「导航电文」一个工具用，没有 `DataSourceId`，不进 [get]。
+     */
+    val gnssNavigationMessages: GnssNavigationMessageSource? =
+        if (hardware.has(Hardware.GNSS)) GnssNavigationMessageSource(context, foreground, scope) else null
 
     /** 蓝牙（BLE 扫描）；本机没有 BLE 返回 null。 */
     val bluetooth: BluetoothScanSource? =
