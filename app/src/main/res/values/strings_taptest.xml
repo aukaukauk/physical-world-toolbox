@@ -1,0 +1,82 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- TapTestRoute 的文案。资源名用 taptest_ 前缀。麦克风出错、没有信号、触发阈值卡用 strings_actimer.xml 里的。 -->
+<resources>
+    <string name="taptest_show_info">查看说明卡</string>
+    <string name="taptest_info_title">说明卡</string>
+    <string name="taptest_close_info">关闭说明卡</string>
+    <string name="taptest_rationale">敲击听诊需要麦克风来听敲击声。只在这一页点了「开始监听」以后才采集，不录音、不保存。</string>
+
+    <string name="taptest_start">开始监听</string>
+    <string name="taptest_stop">停止监听</string>
+    <string name="taptest_set_reference">设为参照</string>
+    <string name="taptest_clear_reference">取消参照</string>
+
+    <string name="taptest_status_idle">未开始</string>
+    <string name="taptest_status_last">上一下</string>
+    <string name="taptest_status_preparing">正在听环境声</string>
+    <string name="taptest_status_armed">等你敲一下</string>
+    <string name="taptest_status_capturing">正在听余音</string>
+    <string name="taptest_status_unsupported">本机不支持</string>
+    <string name="taptest_unsupported_text">这台设备没有麦克风，测不了。</string>
+    <string name="taptest_clipping">太响</string>
+
+    <string name="taptest_unit_hz">Hz</string>
+    <string name="taptest_reading_description">主频 %1$s 赫兹</string>
+
+    <string name="taptest_verdict_similar">和参照差不多</string>
+    <string name="taptest_verdict_duller_longer">比参照低沉、余音更长。在瓷砖和墙面上这通常是空鼓的声音，最后还得靠手敲耳听确认。</string>
+    <string name="taptest_verdict_duller">比参照低沉</string>
+    <string name="taptest_verdict_longer">余音比参照长</string>
+    <string name="taptest_verdict_brighter">比参照清脆</string>
+    <string name="taptest_verdict_shorter">余音比参照短</string>
+    <string name="taptest_verdict_different">和参照不一样</string>
+
+    <string name="taptest_bars_description">这一下的频谱，短横线是参照</string>
+    <string name="taptest_bars_empty">还没有敲击的频谱</string>
+    <string name="taptest_axis_low">60&#160;Hz</string>
+    <string name="taptest_axis_high">12&#160;kHz</string>
+
+    <string name="taptest_notice_interrupted">这一下作废</string>
+    <string name="taptest_notice_interrupted_hint">途中麦克风断过，前后接不上。</string>
+    <string name="taptest_notice_overlap">敲得太快，两下叠在一起了。</string>
+    <string name="taptest_notice_overlap_hint">等余音落下再敲。</string>
+    <string name="taptest_notice_clipped">这一下削波了</string>
+    <string name="taptest_notice_clipped_hint">离远一点或敲轻一点，这一下不适合拿来比。</string>
+    <string name="taptest_notice_heavier">这一下比参照重了约 %1$d&#160;dB</string>
+    <string name="taptest_notice_lighter">这一下比参照轻了约 %1$d&#160;dB</string>
+    <string name="taptest_notice_force_hint">力度尽量一致再比。</string>
+
+    <string name="taptest_hint_idle">点「开始监听」，先敲一下确定没问题的那块，点「设为参照」，再去敲别的。手机拿在手里，离敲的地方一拃远，每次一样。</string>
+    <string name="taptest_hint_calibrating">先听一下环境声（不到半秒），请保持安静。</string>
+    <string name="taptest_hint_armed">敲一下。</string>
+    <string name="taptest_hint_set_reference">这一下没问题的话，点「设为参照」；不满意就再敲一下。</string>
+    <string name="taptest_hint_compare">去敲要比的那块，力度和位置尽量和参照一样。</string>
+    <string name="taptest_hint_capturing">听到了，等余音落下，先别敲。</string>
+
+    <string name="taptest_card_decay">余音</string>
+    <string name="taptest_card_centroid">谱重心</string>
+    <string name="taptest_card_similarity">相似度</string>
+    <string name="taptest_hz">%1$s&#160;Hz</string>
+    <string name="taptest_ms">%1$s&#160;ms</string>
+    <string name="taptest_ms_beyond">&gt;&#160;%1$s&#160;ms</string>
+    <string name="taptest_percent">%1$s%%</string>
+
+    <string name="taptest_peaks_title">谱峰</string>
+    <string name="taptest_peaks_empty">敲一下以后，这里列出最强的几个频率。</string>
+    <string name="taptest_peak_value">%1$s&#160;dB · ×%2$s</string>
+
+    <string name="taptest_history_title">最近几下</string>
+    <string name="taptest_history_empty">还没有敲击。</string>
+    <string name="taptest_history_number">#%1$d</string>
+    <string name="taptest_tag_reference">参照</string>
+    <string name="taptest_history_value">%1$s&#160;Hz · %2$s</string>
+    <string name="taptest_history_value_similarity">%1$s&#160;Hz · %2$s · %3$s%%</string>
+    <string name="taptest_history_more">还有 %1$d 下没有显示</string>
+
+    <string name="taptest_limit_text">只能和参照比，说不出绝对的好坏。每一下的力度、位置、用什么敲、手机放多远都要尽量一样；手机不要放在被敲的那块东西上。100&#160;Hz 以下手机麦克风不灵敏，很闷的声音可能只看得到泛音。拿去敲西瓜也行：听个响、看个频率图个乐，熟不熟它不知道。</string>
+
+    <string name="taptest_info_what">敲一下之后的主频、几个泛音、余音多长，以及和参照那一下像不像。用来比两块瓷砖、两段墙、两只杯子。参照只留在这一页里，离开就清掉。</string>
+    <string name="taptest_info_range">主频 60&#160;Hz 到 12&#160;kHz；余音（降 20&#160;dB 用时）约 10&#160;ms 到 1.5&#160;s。敲击声要比环境声高出触发阈值（默认 20&#160;dB）才会被抓到。</string>
+    <string name="taptest_info_error">主频约 ±3&#160;Hz。余音约 ±5&#160;ms。相似度没有物理单位，只在同一组敲击之间比。</string>
+    <string name="taptest_info_failure">力度、位置、敲的东西换了；环境吵；敲得太快两下叠在一起；声音太闷（100&#160;Hz 以下）。</string>
+</resources>
