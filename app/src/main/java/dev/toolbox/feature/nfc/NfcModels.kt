@@ -19,6 +19,9 @@ import dev.toolbox.core.nfc.decode
 import dev.toolbox.core.nfc.encodeNdefMessage
 import dev.toolbox.core.nfc.textRecord
 import dev.toolbox.core.nfc.transit.TransitCard
+import dev.toolbox.core.nfc.transit.TransitCurrency
+import dev.toolbox.core.nfc.transit.TransitGap
+import dev.toolbox.core.nfc.transit.TransitScheme
 import dev.toolbox.core.nfc.transit.TransitTransaction
 import dev.toolbox.core.nfc.uriRecord
 import dev.toolbox.ui.haptics.HapticKind
@@ -73,7 +76,8 @@ fun NfcUiState.outcomeHaptic(finished: NfcMode): HapticKind? = when (finished) {
         if (it.result == NdefWriteResult.Written && it.verified != false) HapticKind.CONFIRM else HapticKind.REJECT
     }
     NfcMode.TRANSIT -> when (transit) {
-        null, is TransitOutcome.Card -> null
+        // 读到的卡哪怕不全也不振：页面上有东西可看，缺的部分写明了原因
+        null, is TransitOutcome.Cards -> null
         else -> HapticKind.REJECT
     }
 }
@@ -90,11 +94,19 @@ data class WriteOutcome(val result: NdefWriteResult, val verified: Boolean? = nu
 
 /** 一次交通卡读取的结果。卡号等只放在内存里的界面状态中，不保存、不写日志。 */
 sealed interface TransitOutcome {
-    data class Card(val card: TransitCard) : TransitOutcome
+    /** 读到了，至少一张；一张卡上有几个交通应用就有几张。 */
+    data class Cards(val cards: List<TransitCard>) : TransitOutcome
     data object NotTransit : TransitOutcome
-    data object NoIsoDep : TransitOutcome
+
+    /** 卡的射频技术这里读不了。 */
+    data object NoTech : TransitOutcome
     data object ConnectFailed : TransitOutcome
-    data class Failed(val reason: String) : TransitOutcome
+
+    /** 还没读到能显示的东西卡就被拿开了；[scheme] 是已经认出的卡种。 */
+    data class Interrupted(val scheme: TransitScheme?) : TransitOutcome
+
+    /** 认出来了，关键一步被拒绝或格式不对。 */
+    data class Failed(val scheme: TransitScheme, val gap: TransitGap) : TransitOutcome
 }
 
 /** 写入框里的内容是否能写。 */
@@ -280,25 +292,48 @@ fun writeDraft(kind: WriteKind, input: String): WriteDraft = when (kind) {
 
 const val MINUS_SIGN = '−'
 
-/** 分 → 「27.55」；负数用「−」。 */
-fun formatYuan(fen: Long): String {
-    val negative = fen < 0
-    val abs = if (negative) -(fen.toBigInteger()) else fen.toBigInteger()
-    val yuan = abs.divide(100.toBigInteger())
-    val cents = abs.mod(100.toBigInteger()).toInt()
-    val text = "$yuan.${cents.toString().padStart(2, '0')}"
+/** 交通卡页签的结果区该画什么。 */
+enum class TransitPhase { PAUSED, WAITING, READING, CARD, CARD_PARTIAL, NOT_TRANSIT, NO_TECH, NO_CONNECTION, INTERRUPTED, FAILED }
+
+fun NfcUiState.transitPhase(): TransitPhase = when {
+    busy == NfcMode.TRANSIT -> TransitPhase.READING
+    else -> when (val t = transit) {
+        null -> if (listening) TransitPhase.WAITING else TransitPhase.PAUSED
+        is TransitOutcome.Cards -> if (t.cards.any { it.gaps.isNotEmpty() }) TransitPhase.CARD_PARTIAL else TransitPhase.CARD
+        TransitOutcome.NotTransit -> TransitPhase.NOT_TRANSIT
+        TransitOutcome.NoTech -> TransitPhase.NO_TECH
+        TransitOutcome.ConnectFailed -> TransitPhase.NO_CONNECTION
+        is TransitOutcome.Interrupted -> TransitPhase.INTERRUPTED
+        is TransitOutcome.Failed -> TransitPhase.FAILED
+    }
+}
+
+/** 最小记账单位 → 「27.55」（小数位数按 [currency]，0 位时没有小数点）；负数用「−」，不加千位分隔。 */
+fun formatMoney(minor: Long, currency: TransitCurrency): String {
+    val negative = minor < 0
+    val abs = minor.toBigInteger().abs()
+    val digits = currency.fractionDigits
+    val text = if (digits == 0) {
+        abs.toString()
+    } else {
+        val scale = 10.toBigInteger().pow(digits)
+        "${abs.divide(scale)}.${abs.mod(scale).toString().padStart(digits, '0')}"
+    }
     return if (negative) "$MINUS_SIGN$text" else text
 }
 
-/** 交易金额：消费「−2.00」，充值「+50.00」，其他不带符号。 */
-fun formatTransactionAmount(tx: TransitTransaction): String = when (tx.kind) {
-    TransitTransaction.Kind.PURCHASE -> "$MINUS_SIGN${formatYuan(tx.amountFen)}"
-    TransitTransaction.Kind.RECHARGE -> "+${formatYuan(tx.amountFen)}"
-    TransitTransaction.Kind.OTHER -> formatYuan(tx.amountFen)
+/** 交易金额：消费「−2.00」，充值「+50.00」，其他不带符号。记录里没有金额时为 null（页面写「—」）。 */
+fun formatTransactionAmount(tx: TransitTransaction, currency: TransitCurrency): String? {
+    val amount = tx.amountMinor?.let { formatMoney(it, currency) } ?: return null
+    return when (tx.kind) {
+        TransitTransaction.Kind.PURCHASE -> "$MINUS_SIGN$amount"
+        TransitTransaction.Kind.RECHARGE -> "+$amount"
+        TransitTransaction.Kind.OTHER -> amount
+    }
 }
 
-/** 卡号每 4 位空一格。 */
-fun formatCardNumber(number: String): String = number.chunked(4).joinToString(" ")
+/** 卡号每 4 位空一格；没有卡号时为 null。 */
+fun formatCardNumber(number: String?): String? = number?.chunked(4)?.joinToString(" ")
 
 fun formatDate(date: LocalDate?): String? =
     date?.let { "%04d-%02d-%02d".format(Locale.ROOT, it.year, it.monthValue, it.dayOfMonth) }
@@ -306,6 +341,9 @@ fun formatDate(date: LocalDate?): String? =
 fun formatDateTime(time: LocalDateTime?): String? = time?.let {
     "%04d-%02d-%02d %02d:%02d".format(Locale.ROOT, it.year, it.monthValue, it.dayOfMonth, it.hour, it.minute)
 }
+
+/** 一笔交易的时间：有时分用时分，只有日期用日期，都没有为 null。 */
+fun transitWhen(tx: TransitTransaction): String? = formatDateTime(tx.time) ?: formatDate(tx.date)
 
 // ── 芯片体检 ──
 

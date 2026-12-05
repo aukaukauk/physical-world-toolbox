@@ -1,0 +1,104 @@
+package dev.toolbox.core.nfc.transit
+
+import java.time.LocalDate
+import java.time.LocalDateTime
+
+/** 卡上有哪些字段。页面只画这种卡本来就有的；有但这次没读到的写「—」。 */
+enum class TransitField { CARD_NUMBER, VALIDITY, TRANSACTIONS }
+
+/** [fractionDigits] 是这种卡记账的最小单位有几位小数，不一定是币种本身的。 */
+enum class TransitCurrency(val fractionDigits: Int) { CNY(2) }
+
+/** 认得的卡种，自带显示要用的币种和字段。 */
+enum class TransitScheme(val currency: TransitCurrency, val fields: Set<TransitField>) {
+    T_UNION(TransitCurrency.CNY, setOf(TransitField.CARD_NUMBER, TransitField.VALIDITY, TransitField.TRANSACTIONS)),
+}
+
+/**
+ * 读到的一张卡。卡号保留完整数字，只在内存里；金额以 [TransitScheme.currency] 的最小记账单位计；时间是卡内的本地时间。
+ *
+ * @property cardNumber 没有可读卡面号的卡、或这次没读到时为 null。
+ * @property balanceMinor 余额，有透支时为负；没读到为 null。实际余额为 0、卡片又不回答透支查询时就是 0
+ *   （没有透支信息，不是查到没透支）。
+ * @property transactions 最多 [MAX_TRANSACTIONS] 条，读卡器已经截好。
+ * @property gaps 没读成的部分；记录没读全时 [transactions] 只有出错之前读到的那几条。
+ */
+data class TransitCard(
+    val scheme: TransitScheme,
+    val cardNumber: String?,
+    val balanceMinor: Long?,
+    val validFrom: LocalDate?,
+    val validUntil: LocalDate?,
+    val transactions: List<TransitTransaction>,
+    val gaps: List<TransitGap> = emptyList(),
+)
+
+/**
+ * 一条交易记录。
+ *
+ * @property amountMinor 记录里的无符号金额；记录里没有金额的卡为 null。
+ * @property date 只有日期没有时间的记录（[time] 为 null 时看它）。
+ * @property balanceAfterMinor 记录里带「交易后余额」的卡。
+ * @property codes 站点、线路、机构等原始代码，原样显示。
+ */
+data class TransitTransaction(
+    val time: LocalDateTime?,
+    val amountMinor: Long?,
+    val kind: Kind,
+    val terminal: String?,
+    val date: LocalDate? = null,
+    val balanceAfterMinor: Long? = null,
+    val codes: List<TransitCode> = emptyList(),
+) {
+    enum class Kind { PURCHASE, RECHARGE, OTHER }
+}
+
+/** 记录里的一个原始代码，[hex] 原样显示。 */
+data class TransitCode(val kind: Kind, val hex: String) {
+    enum class Kind { FROM, TO, LINE, AGENCY }
+}
+
+/** 一张卡最多带出这么多条记录，读卡器截好，页面不再截。 */
+const val MAX_TRANSACTIONS = 20
+
+/**
+ * 一张卡里没读成的一部分。[sw] 是卡回的状态字（APDU 的两个状态字节）；[read] 是出错前已经读到的条数。
+ * 不带任何命令或应答的内容。
+ */
+data class TransitGap(val part: TransitPart, val cause: Cause, val sw: Int? = null, val read: Int = 0) {
+    enum class Cause {
+        /** 通信断了。 */
+        LOST,
+
+        /** 卡回了错误状态，见 [sw]。 */
+        REFUSED,
+
+        /** 长度或格式不对。 */
+        MALFORMED,
+
+        /** 读得太久，没有开始读这一部分。 */
+        OUT_OF_TIME,
+
+        /** 读到的值不合常理。 */
+        IMPLAUSIBLE,
+    }
+}
+
+/** 读卡的几个部分。 */
+enum class TransitPart { IDENTIFY, BALANCE, CARD_INFO, TRANSACTIONS, EXTRA }
+
+sealed interface TransitResult {
+    /** 读到了能显示的东西，至少一张卡。 */
+    data class Success(val cards: List<TransitCard>) : TransitResult
+
+    data object NotTransitCard : TransitResult
+
+    /** 卡的射频技术这里读不了。 */
+    data object NoSupportedTech : TransitResult
+
+    /** 还没读到任何能显示的东西，卡就断了；[scheme] 是断开前已经认出的卡种。 */
+    data class Lost(val scheme: TransitScheme?) : TransitResult
+
+    /** 认出来了，关键一步被拒绝或格式不对。 */
+    data class Failed(val scheme: TransitScheme, val gap: TransitGap) : TransitResult
+}

@@ -182,7 +182,7 @@ class NfcController(
     }
 
     private fun readTransit(tag: NfcTagHandle): TransitOutcome {
-        if (!tag.hasIsoDep) return TransitOutcome.NoIsoDep
+        if (!tag.hasIsoDep) return TransitOutcome.NoTech
         val result = try {
             tag.readTransit()
         } catch (e: CancellationException) {
@@ -192,9 +192,11 @@ class NfcController(
         }
         return when (result) {
             null -> TransitOutcome.ConnectFailed
-            is TransitResult.Success -> TransitOutcome.Card(result.card)
+            is TransitResult.Success -> TransitOutcome.Cards(result.cards)
             TransitResult.NotTransitCard -> TransitOutcome.NotTransit
-            is TransitResult.Failed -> TransitOutcome.Failed(result.reason)
+            TransitResult.NoSupportedTech -> TransitOutcome.NoTech
+            is TransitResult.Lost -> TransitOutcome.Interrupted(result.scheme)
+            is TransitResult.Failed -> TransitOutcome.Failed(result.scheme, result.gap)
         }
     }
 }
