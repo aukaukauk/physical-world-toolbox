@@ -575,6 +575,8 @@ class BleScanModelTest {
         )
         // 叠了别的条件：照常说「没有符合的」
         assertEquals(BleEmpty.NO_MATCH, scanning.copy(filter = broadcast.copy(query = "x")).emptyReason)
+        // 搜索框里只有空格：筛选没生效，仍按只筛「广播音频」说
+        assertEquals(BleEmpty.NO_BROADCAST, scanning.copy(filter = broadcast.copy(query = "  ")).emptyReason)
         // 还没收到任何广播：照常说「正在扫描」
         assertEquals(BleEmpty.NOTHING_YET, scanning.copy(total = 0).emptyReason)
         // 还不知道支不支持（null）时不下结论

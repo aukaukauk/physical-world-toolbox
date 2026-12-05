@@ -56,7 +56,8 @@ enum class BleScanState {
  * 一次扫描快照，每秒一份：当前状态和最近 10 秒内收到过广播的设备（已按信号从强到弱排好）。
  * 每秒一份而不是每条广播一份：低延迟扫描时一秒可能有上百条回调，表格每秒换一次就够，行也不会跳得看不清。
  *
- * @property extendedScan 状态是 [BleScanState.SCANNING] 时：这次扫描收不收扩展广播（本机支持才收）；其余状态为 null。
+ * @property extendedScan 状态是 [BleScanState.SCANNING] 时：这次扫描收不收扩展广播（本机支持、系统没拒绝过才收）；
+ *   应用自己关掉了扩展扫描时、以及其余状态都为 null。
  */
 data class BleScanSnapshot(
     val state: BleScanState,
@@ -83,6 +84,7 @@ data class BluetoothInfo(override val name: String = "", override val vendor: St
  * - 每条广播的原始内容（`ScanRecord.getBytes()`）当场拆开（[parseBleAdvertising]），设备表里合并保存，
  *   连同广播次数、估计的广播间隔一起放进 [BleDevice]。
  * - 本机支持时也收扩展广播（蓝牙 5，广播音频等只用它），只在 1M 主信道上收，见 [start]。
+ *   系统回「功能不支持」时改用旧式扫描（[ExtendedScanChoice]）。
  *
  * 日志标签 `BluetoothScanSource` 打印每次开始和停止。
  */
@@ -125,6 +127,7 @@ class BluetoothScanSource(
 
         /** 正在进行的扫描收不收扩展广播。 */
         private var wide = false
+        private val extendedChoice = ExtendedScanChoice(SCAN_EXTENDED)
 
         private val callback = object : ScanCallback() {
             override fun onScanResult(callbackType: Int, result: ScanResult) = record(result)
@@ -172,6 +175,7 @@ class BluetoothScanSource(
             // 「已经在扫」不算失败：本来就在扫
             if (code != NO_FAILURE && code != ScanCallback.SCAN_FAILED_ALREADY_STARTED) {
                 Log.w(TAG, "onScanFailed $code")
+                extendedChoice.onStartFailed(code == ScanCallback.SCAN_FAILED_FEATURE_UNSUPPORTED, wide)
                 scanner = null
                 lastFailure = code
                 failedAtMillis = nowMillis
@@ -190,7 +194,7 @@ class BluetoothScanSource(
                 table.prune(nowNanos)
                 table.snapshot(nowNanos)
             }
-            return BleScanSnapshot(BleScanState.SCANNING, devices, nowNanos, extendedScan = wide)
+            return BleScanSnapshot(BleScanState.SCANNING, devices, nowNanos, extendedScan = extendedChoice.report(wide))
         }
 
         /**
@@ -204,7 +208,7 @@ class BluetoothScanSource(
         private fun start(nowMillis: Long): BleScanState? {
             // 蓝牙正在关的那一刻可能拿不到扫描器
             val le = adapter?.bluetoothLeScanner ?: return BleScanState.BLUETOOTH_OFF
-            val extended = SCAN_EXTENDED && runCatching { adapter.isLeExtendedAdvertisingSupported }.getOrDefault(false)
+            val extended = extendedChoice.wants(runCatching { adapter.isLeExtendedAdvertisingSupported }.getOrDefault(false))
             val builder = ScanSettings.Builder().setScanMode(ScanSettings.SCAN_MODE_LOW_LATENCY)
             if (extended) builder.setLegacy(false).setPhy(BluetoothDevice.PHY_LE_1M)
             val settings = builder.build()

@@ -468,7 +468,7 @@ data class BleScanUiState(
                 // 选了「广播音频」而这台手机收不了扩展广播：换个地方也不会有，直接说原因
                 broadcastOnly && extendedScan == false -> BleEmpty.BROADCAST_UNSUPPORTED
                 // 只按「广播音频」筛、附近有设备但没有一台是：说它本来就少见。还叠了别的筛选条件时照常说「没有符合的」
-                broadcastOnly && total > 0 && filter == BleFilter(group = BleKindGroup.BROADCAST_AUDIO) -> BleEmpty.NO_BROADCAST
+                broadcastOnly && total > 0 && !filter.copy(group = null).isActive -> BleEmpty.NO_BROADCAST
                 total > 0 -> BleEmpty.NO_MATCH
                 else -> BleEmpty.NOTHING_YET
             }

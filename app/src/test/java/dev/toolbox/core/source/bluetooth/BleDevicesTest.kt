@@ -163,3 +163,36 @@ class BleDevicesTest {
         assertFalse(table.snapshot(20 * second).first { it.address == "Y" }.extended)
     }
 }
+
+class ExtendedScanChoiceTest {
+
+    @Test
+    fun `extended scan follows the switch and the hardware`() {
+        val on = ExtendedScanChoice(enabled = true)
+        assertTrue(on.wants(supported = true))
+        assertFalse(on.wants(supported = false))
+        assertEquals(true, on.report(true))
+        assertEquals(false, on.report(false))
+    }
+
+    @Test
+    fun `switch off reports no conclusion instead of unsupported`() {
+        val off = ExtendedScanChoice(enabled = false)
+        assertFalse(off.wants(supported = true))
+        assertNull(off.report(false))
+    }
+
+    @Test
+    fun `falls back to legacy after the system rejects extended scanning`() {
+        val choice = ExtendedScanChoice(enabled = true)
+        // 别的错误、或被拒的本来就是旧式扫描：不改
+        choice.onStartFailed(featureUnsupported = false, wasExtended = true)
+        assertTrue(choice.wants(supported = true))
+        choice.onStartFailed(featureUnsupported = true, wasExtended = false)
+        assertTrue(choice.wants(supported = true))
+        // 扩展扫描被回「功能不支持」：下次改用旧式，快照说收不了
+        choice.onStartFailed(featureUnsupported = true, wasExtended = true)
+        assertFalse(choice.wants(supported = true))
+        assertEquals(false, choice.report(false))
+    }
+}

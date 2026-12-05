@@ -238,3 +238,26 @@ class ScanStartBudget(
         const val SCAN_START_WINDOW_MILLIS = 31_000L
     }
 }
+
+/**
+ * 扫描收不收扩展广播，快照里又怎么说。一次订阅期间用一份，只在收集的协程里调用。
+ *
+ * 有的机器报告支持扩展广播，真开扫描时却回「功能不支持」。这时记下来，之后改用旧式扫描，
+ * 不然每次重试都用同样的设置，页面会一直停在出错，连普通设备也看不到。
+ *
+ * @param enabled 应用自己的开关。关着时快照不下结论（null）：那是应用没开，不是手机收不了。
+ */
+class ExtendedScanChoice(private val enabled: Boolean) {
+    private var rejected = false
+
+    /** 这次开始扫描要不要收扩展广播。[supported] 是本机报告的能力。 */
+    fun wants(supported: Boolean): Boolean = enabled && supported && !rejected
+
+    /** 系统拒绝开始扫描。[featureUnsupported] 是错误码为「功能不支持」，[wasExtended] 是被拒的那次收扩展广播。 */
+    fun onStartFailed(featureUnsupported: Boolean, wasExtended: Boolean) {
+        if (featureUnsupported && wasExtended) rejected = true
+    }
+
+    /** 快照里的「收不收扩展广播」：开关关着为 null，否则就是正在进行的扫描收不收。 */
+    fun report(extended: Boolean): Boolean? = if (enabled) extended else null
+}
