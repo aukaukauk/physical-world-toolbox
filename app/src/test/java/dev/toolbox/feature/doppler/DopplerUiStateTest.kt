@@ -2,6 +2,7 @@ package dev.toolbox.feature.doppler
 
 import dev.toolbox.R
 import dev.toolbox.core.audio.OutputRoute
+import dev.toolbox.core.audio.StopReason
 import dev.toolbox.core.source.audio.MicFailure
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -254,6 +255,36 @@ class DopplerUiStateTest {
         assertEquals(listOf(R.string.doppler_clipped), clipped.note.lines())
         // 双机只亮标签，说明不换
         assertEquals(NoteKind.TRACKING, listening(DopplerPhase.TRACKING) { copy(clipping = true) }.note.kind)
+    }
+
+    @Test
+    fun `a stopped reflect run keeps the last speed and goes back to the idle note`() {
+        // 发声自己停了（拔耳机）：测量跟着停，扬声器也不放了，读数留着单机那一份
+        val stopped = DopplerUiState(
+            settings = DopplerSettings(mode = DopplerMode.REFLECT),
+            listen = DopplerListen(
+                listening = false,
+                readout = DopplerReadout(
+                    phase = DopplerPhase.TRACKING,
+                    velocity = 0.5,
+                    level = 0.02,
+                    clipping = true,
+                    direction = GestureDirection.APPROACH,
+                ),
+                mode = DopplerMode.REFLECT,
+            ),
+            stopReason = StopReason.BECOMING_NOISY,
+        )
+        assertEquals(DopplerPhase.IDLE, stopped.phase)
+        assertEquals(R.string.doppler_status_stopped, stopped.statusLabel)
+        assertEquals("大读数停在最后的值", "+0.50", stopped.heroValue)
+        assertNull("载波电平只在听的时候有", stopped.levelText)
+        assertFalse("停下后不再亮削波", stopped.clipping)
+        assertEquals(NoteKind.IDLE_REFLECT, stopped.note.kind)
+        assertEquals(listOf(R.string.doppler_hint_idle_reflect), stopped.note.lines())
+        assertFalse(stopped.emitToggle)
+        assertFalse(stopped.canRezero)
+        assertFalse(stopped.running)
     }
 
     @Test

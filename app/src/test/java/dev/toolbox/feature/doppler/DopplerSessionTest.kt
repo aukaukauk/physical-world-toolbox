@@ -1,5 +1,6 @@
 package dev.toolbox.feature.doppler
 
+import dev.toolbox.core.audio.StopReason
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -212,5 +213,24 @@ class DopplerSessionTest {
         feed.play(0.2)
         assertFalse(feed.last.clipping)
     }
-}
 
+    // ── 发声那一路停了 ──
+
+    @Test
+    fun `the user stopping the sound needs no reason and no second stop`() {
+        assertNull(outputStopped(reflecting = true, lastStop = StopReason.REQUESTED))
+        assertNull(outputStopped(reflecting = false, lastStop = StopReason.REQUESTED))
+        // 没放过、或还在放
+        assertNull(outputStopped(reflecting = true, lastStop = null))
+        assertNull(outputStopped(reflecting = false, lastStop = null))
+    }
+
+    @Test
+    fun `a sound that stops on its own stops the reflect run and is explained`() {
+        for (reason in StopReason.entries - StopReason.REQUESTED) {
+            assertEquals(OutputStopAction(stopMeasuring = true, reason = reason), outputStopped(reflecting = true, lastStop = reason))
+            // 当声源、双机：只说明原因，听的那一路不受影响
+            assertEquals(OutputStopAction(stopMeasuring = false, reason = reason), outputStopped(reflecting = false, lastStop = reason))
+        }
+    }
+}

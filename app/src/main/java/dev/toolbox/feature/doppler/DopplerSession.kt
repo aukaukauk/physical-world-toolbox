@@ -1,5 +1,6 @@
 package dev.toolbox.feature.doppler
 
+import dev.toolbox.core.audio.StopReason
 import dev.toolbox.feature.actimer.SilenceWatch
 import dev.toolbox.feature.sonar.StreamGapDetector
 import dev.toolbox.feature.sound.SoundMath
@@ -186,3 +187,18 @@ class DopplerSession(private val carrierHz: Double, private val reflect: Boolean
         const val REFLECT_CLIP_HOLD_SECONDS = 1.0
     }
 }
+
+/**
+ * 发声那一路停下以后会话要做的事。
+ *
+ * @property stopMeasuring 先停掉整个测量：单机模式没了载波测不了。
+ * @property reason 停完以后页面要说明的原因。
+ */
+internal data class OutputStopAction(val stopMeasuring: Boolean, val reason: StopReason)
+
+/**
+ * 发声停在 [lastStop]（没在停、或从没放过为 null）时怎么办。用户自己停的不用说明，也不用再停一次；
+ * 别的原因（拔耳机、被抢焦点、打不开）都要说明，[reflecting]（单机在放载波）时还要先停掉整个测量。
+ */
+internal fun outputStopped(reflecting: Boolean, lastStop: StopReason?): OutputStopAction? =
+    lastStop?.takeIf { it != StopReason.REQUESTED }?.let { OutputStopAction(stopMeasuring = reflecting, reason = it) }

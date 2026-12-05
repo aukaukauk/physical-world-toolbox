@@ -99,11 +99,9 @@ class DopplerViewModel(
         // 发声自己停了（拔耳机、被抢焦点、打不开）：说明原因；单机模式没了载波测不了，整个测量跟着停
         viewModelScope.launch {
             output.state.collect { out ->
-                val reason = (out as? AudioOutputState.Idle)?.lastStop ?: return@collect
-                if (reason != StopReason.REQUESTED) {
-                    if (reflecting) stop()
-                    stopReason.value = reason
-                }
+                val action = outputStopped(reflecting, (out as? AudioOutputState.Idle)?.lastStop) ?: return@collect
+                if (action.stopMeasuring) stop()
+                stopReason.value = action.reason
             }
         }
     }

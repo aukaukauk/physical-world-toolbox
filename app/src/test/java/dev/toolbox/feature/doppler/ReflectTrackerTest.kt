@@ -238,6 +238,36 @@ class ReflectTrackerTest {
         assertEquals(0.0, after.last().displayVelocity!!, 0.0)
     }
 
+    @Test
+    fun `a confirmed direction flips only after the other side shows twice in a row`() {
+        val t = zeroed()
+        t.push(lit(up = 1e-9))
+        assertEquals(GestureDirection.APPROACH, t.push(lit(up = 1e-9)).direction)
+        // 反向只亮一帧：还在保持期，方向和读数都不动
+        val once = t.push(lit(down = 1e-9))
+        assertEquals(GestureDirection.APPROACH, once.direction)
+        assertTrue(once.displayVelocity!! > 0)
+        // 连续第二帧才翻过去，速度跟着变号
+        val twice = t.push(lit(down = 1e-9))
+        assertEquals(GestureDirection.RECEDE, twice.direction)
+        assertTrue(twice.displayVelocity!! < 0)
+        assertEquals(-DopplerMath.SPEED_OF_SOUND * 9 * binHz / (2 * carrier), twice.displayVelocity, 1e-9)
+    }
+
+    @Test
+    fun `the same direction seen again during the hold renews it at once`() {
+        val t = zeroed()
+        t.push(lit(up = 1e-9))
+        assertEquals(GestureDirection.APPROACH, t.push(lit(up = 1e-9)).direction)
+        repeat(5) { assertEquals(GestureDirection.APPROACH, t.push(frame()).direction) }
+        // 已确认的方向再出现一帧就续上，不用再等确认
+        assertEquals(GestureDirection.APPROACH, t.push(lit(up = 1e-9)).direction)
+        // 保持从这一帧重新算
+        val after = List(ReflectTracker.HOLD_FRAMES + 1) { t.push(frame()) }
+        assertTrue(after.take(ReflectTracker.HOLD_FRAMES).all { it.direction == GestureDirection.APPROACH })
+        assertEquals(GestureDirection.STILL, after.last().direction)
+    }
+
     /** 下侧超出量 1e-8 左右，上侧是它的 [times] 倍：连续两帧后的判定。 */
     private fun sideRatio(times: Double): GestureDirection? {
         val t = zeroed()
