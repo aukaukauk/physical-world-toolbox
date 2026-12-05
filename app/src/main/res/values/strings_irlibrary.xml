@@ -1,0 +1,136 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- IrLibraryRoute 的文案。资源名用 irlibrary_ 前缀。 -->
+<resources xmlns:tools="http://schemas.android.com/tools">
+    <string name="irlibrary_show_info">查看说明卡</string>
+    <string name="irlibrary_info_title">说明卡</string>
+    <string name="irlibrary_close_info">关闭说明卡</string>
+    <string name="irlibrary_info_does">把别人整理好的遥控器文件导进来当遥控器用：Flipper 的 .ir 文件和 IRDB 的 .csv 码表。还能把几个键排成一串（宏）一次发完，或者定个时间到点再发。</string>
+    <string name="irlibrary_info_range">正对设备，几米以内。载波要落在本机红外头公布的频段里，单个信号不能超过 2 秒。</string>
+    <string name="irlibrary_info_caution">应用不联网，也不自带码库；各家码库的许可不一样，用之前自己看一眼。只在自己的设备上用。宏和定时只在这一页开着、屏幕亮着时有效。按住不会连发。</string>
+    <string name="irlibrary_info_failure">手机没有红外头；文件里的协议这一版不会发；载波不在本机频段；没对准、太远、隔着东西。空调那种每次发整套状态的码能原样发，但改不了温度。</string>
+    <string name="irlibrary_back_to_list">返回遥控器列表</string>
+
+    <!-- 没有红外头 -->
+    <string name="irlibrary_chip_unsupported">本机不支持</string>
+    <string name="irlibrary_no_emitter">这台手机没有红外发射头，导入的遥控器发不出去。带红外头的手机一般在顶部边框上有一个小小的黑色窗口。</string>
+
+    <!-- 库这一层 -->
+    <string name="irlibrary_chip_loading">正在读取</string>
+    <string name="irlibrary_chip_empty">还没有导入</string>
+    <string name="irlibrary_chip_count">%1$d 个遥控器</string>
+    <string name="irlibrary_intro">导入 Flipper 的 .ir 文件或 IRDB 的 .csv 码表，就能当遥控器用。应用不联网，文件要自己先下载到手机里。</string>
+    <string name="irlibrary_list_title">已导入的遥控器</string>
+    <string name="irlibrary_list_empty">还没有遥控器。点下面的「导入文件」，选一个 .ir 或 .csv 文件。</string>
+    <string name="irlibrary_list_loading">正在读取已导入的遥控器。</string>
+    <string name="irlibrary_row_action">打开遥控器</string>
+    <string name="irlibrary_row_caption">%1$d 个键 · %2$s</string>
+    <string name="irlibrary_row_description">%1$s，%2$s</string>
+    <string name="irlibrary_raw_protocol">原始码</string>
+    <string name="irlibrary_untitled">遥控器 %1$d</string>
+    <string name="irlibrary_import">导入文件</string>
+    <string name="irlibrary_importing">正在导入</string>
+
+    <!-- 导入、删除的结果 -->
+    <string name="irlibrary_imported">已导入「%1$s」：%2$d 个键。</string>
+    <string name="irlibrary_imported_unsendable">其中 %1$d 个这一版发不了。</string>
+    <string name="irlibrary_imported_skipped">有 %1$d 段看不懂，跳过了（从第 %2$s 行开始的）。</string>
+    <string name="irlibrary_imported_truncated">只导入了前 %1$d 个。</string>
+    <string name="irlibrary_deleted">已删除「%1$s」。</string>
+    <string name="irlibrary_fail_empty">这个文件是空的。</string>
+    <string name="irlibrary_fail_too_large">文件超过 512 KB，不像是遥控器文件。</string>
+    <string name="irlibrary_fail_not_recognised">认不出这个文件。需要 Flipper 的 .ir（第一行是 Filetype: IR signals file）或 IRDB 的 .csv（第一行是 functionname,protocol,device,subdevice,function）。</string>
+    <string name="irlibrary_fail_no_signals">文件里没有能用的键。</string>
+    <string name="irlibrary_fail_unreadable">读不了这个文件。</string>
+    <string name="irlibrary_fail_no_picker">系统里没有可以选文件的应用。</string>
+    <string name="irlibrary_fail_full">最多保存 30 个遥控器，先删掉几个。</string>
+    <string name="irlibrary_fail_save">存不下这个文件，手机存储可能满了。</string>
+
+    <!-- 遥控器这一层 -->
+    <string-array name="irlibrary_tabs">
+        <item>按键</item>
+        <item>宏</item>
+        <item>定时</item>
+    </string-array>
+    <string name="irlibrary_sending">发送中</string>
+    <string name="irlibrary_macro_progress">正在执行 %1$d / %2$d</string>
+    <string name="irlibrary_hint_keys">点一下发一次。</string>
+    <string name="irlibrary_hint_macros">点一个宏开始执行。</string>
+    <string name="irlibrary_hint_editing">按顺序点按键，把它们加进宏。</string>
+    <string name="irlibrary_hint_timer">点一个按键或宏，选它到时发。</string>
+    <string name="irlibrary_hint_no_macros">这个遥控器还没有宏。</string>
+    <string name="irlibrary_cell_unavailable">%1$s，发不了：%2$s</string>
+    <string name="irlibrary_cell_send">发送</string>
+    <string name="irlibrary_cell_add">加进宏</string>
+    <string name="irlibrary_cell_run">执行宏</string>
+    <string name="irlibrary_cell_pick">选它到时发</string>
+    <string name="irlibrary_macro_prefix">宏：%1$s</string>
+    <string name="irlibrary_timer_chip">定时中</string>
+    <string name="irlibrary_timer_description">还有 %1$d 分 %2$d 秒</string>
+    <string name="irlibrary_timer_target">到时发：%1$s</string>
+    <string name="irlibrary_lost">这个遥控器的文件读不出来了，删掉重新导入。</string>
+
+    <!-- 按键页签 -->
+    <string name="irlibrary_reading_keys">键数</string>
+    <string name="irlibrary_reading_protocol">协议</string>
+    <string name="irlibrary_reading_carrier">载波</string>
+    <string name="irlibrary_caption_khz">kHz</string>
+    <string name="irlibrary_block_label">发不了</string>
+    <string name="irlibrary_block_count">%1$s：%2$d 个</string>
+    <string name="irlibrary_block_unknown">协议 %1$s 这一版不会发</string>
+    <string name="irlibrary_block_range">地址或命令超出 %1$s 协议的范围</string>
+    <string name="irlibrary_block_carrier">载波 %1$s 不在本机频段（%2$s）里</string>
+    <string name="irlibrary_block_carrier_band">载波 %1$s 不在红外遥控常用的 20–60 kHz 里</string>
+    <string name="irlibrary_block_too_long">这个信号长 %1$s 秒，系统一次只能发不到 2 秒</string>
+    <string name="irlibrary_block_no_ranges">系统没有公布本机频段，无法确认能不能发</string>
+    <string name="irlibrary_block_no_emitter">这台手机没有红外发射头</string>
+    <string name="irlibrary_block_macro_step">第 %1$d 步的按键发不了</string>
+    <string name="irlibrary_remote_title">这个遥控器</string>
+    <string name="irlibrary_remote_source">来自文件「%1$s」。删除后它的宏也一起删，不能恢复。</string>
+    <string name="irlibrary_remote_source_unknown">删除后它的宏也一起删，不能恢复。</string>
+    <string name="irlibrary_delete">删除</string>
+    <string name="irlibrary_delete_confirm">确认删除</string>
+
+    <!-- 宏页签 -->
+    <string name="irlibrary_macros_title">宏</string>
+    <string name="irlibrary_macros_empty">还没有宏。点「新建宏」，再按顺序点上面的按键。</string>
+    <string name="irlibrary_macro_caption">%1$d 步 · 约 %2$s 秒</string>
+    <string name="irlibrary_macro_caption_blocked">%1$d 步 · %2$s</string>
+    <string name="irlibrary_macro_delete_description">删除宏「%1$s」</string>
+    <string name="irlibrary_draft_title">新宏</string>
+    <string name="irlibrary_draft_name_hint">给宏起个名字</string>
+    <string name="irlibrary_draft_name_description">宏的名字</string>
+    <string name="irlibrary_draft_step">%1$d. %2$s × %3$d，等 %4$s 秒</string>
+    <string name="irlibrary_draft_empty">还没有步骤。点上面的按键，按顺序加进来。</string>
+    <string name="irlibrary_draft_full">最多 %1$d 步。</string>
+    <string name="irlibrary_draft_times_caption">最后一步发几次</string>
+    <string name="irlibrary_draft_gap_caption">发完等几秒</string>
+    <string name="irlibrary_draft_times_fewer">少发一次</string>
+    <string name="irlibrary_draft_times_more">多发一次</string>
+    <string name="irlibrary_draft_gap_shorter">少等一档</string>
+    <string name="irlibrary_draft_gap_longer">多等一档</string>
+    <string name="irlibrary_draft_undo">撤销上一步</string>
+    <string name="irlibrary_new_macro">新建宏</string>
+    <string name="irlibrary_save_macro">保存宏</string>
+    <string name="irlibrary_cancel">取消</string>
+    <string name="irlibrary_stop">停止</string>
+
+    <!-- 定时页签 -->
+    <string name="irlibrary_timer_title">定时发送</string>
+    <string name="irlibrary_timer_none">还没选。点上面的一个按键或宏。</string>
+    <string name="irlibrary_timer_minutes_caption">分钟后发</string>
+    <string name="irlibrary_timer_earlier">提前一档</string>
+    <string name="irlibrary_timer_later">推后一档</string>
+    <string name="irlibrary_timer_sent">已经发出。</string>
+    <string name="irlibrary_timer_cancelled">定时取消了：页面离开了前台。</string>
+    <string name="irlibrary_timer_caution">倒计时期间要留在这一页，屏幕会一直亮着，手机要一直对着设备。离开这一页、切到后台或锁屏，定时就取消。</string>
+    <string name="irlibrary_timer_start">开始倒计时</string>
+    <string name="irlibrary_timer_cancel">取消定时</string>
+
+    <!-- 说明条 -->
+    <string name="irlibrary_failure">发射失败：%1$s</string>
+    <string name="irlibrary_ranges_label">频段</string>
+    <string name="irlibrary_ranges">本机红外头公布的载波频段：%1$s。常见遥控是 36–40 kHz。</string>
+    <string name="irlibrary_ranges_none">系统没有公布本机红外头的载波频段。</string>
+    <string name="irlibrary_limits" tools:ignore="TypographyDashes">只认 Flipper 的 .ir 和 IRDB 的 .csv。.ir 里已解析的协议认 NEC、NECext、NEC42、NEC42ext、Samsung32、SIRC、SIRC15、SIRC20、RC5、RC5X、RC6、Kaseikyo、RCA、Pioneer；IRDB 认 NEC、NEC1、NEC2、NECx1、NECx2、Sony12 / 15 / 20、RC5、RC6、Panasonic，其余的键会置灰。除 NEC、三星、索尼外都是按公开资料编码，没有逐一实测。文件里的占空比用不上，系统接口不能设。宏只能用同一个遥控器里的键；要跨设备，把两个 .ir 文件里的信号拼进一个文件再导入。</string>
+    <string name="irlibrary_usage">点一下发一次。红外头一般在手机顶部，对准设备的接收窗。离开本页或切到后台时，正在发的、宏和定时都立即停止。</string>
+</resources>

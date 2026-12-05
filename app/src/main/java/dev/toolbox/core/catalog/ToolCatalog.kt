@@ -486,6 +486,7 @@ object ToolCatalog {
             ToolId.IR_LIBRARY, R.string.tool_ir_library, R.string.tool_ir_library_blurb, WIRELESS, E,
             requires = listOf(needs(Hardware.CONSUMER_IR)),
             tag = R.string.tool_ir_library_tag,
+            implemented = true,
         ),
         Tool(
             ToolId.IR_SHUTTER, R.string.tool_ir_shutter, R.string.tool_ir_shutter_blurb, WIRELESS, E,
