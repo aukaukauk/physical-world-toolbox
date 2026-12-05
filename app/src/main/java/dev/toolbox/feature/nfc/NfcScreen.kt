@@ -718,6 +718,9 @@ private fun schemeName(scheme: TransitScheme): String = stringResource(
         TransitScheme.OCTOPUS -> R.string.nfc_transit_scheme_octopus
         TransitScheme.TMONEY -> R.string.nfc_transit_scheme_tmoney
         TransitScheme.CASHBEE -> R.string.nfc_transit_scheme_cashbee
+        TransitScheme.EZ_LINK -> R.string.nfc_transit_scheme_ez_link
+        TransitScheme.NETS_FLASHPAY -> R.string.nfc_transit_scheme_nets_flashpay
+        TransitScheme.CEPAS_OTHER -> R.string.nfc_transit_scheme_cepas_other
         TransitScheme.OPAL -> R.string.nfc_transit_scheme_opal
     },
 )
@@ -729,6 +732,7 @@ private fun unitName(currency: TransitCurrency): String = stringResource(
         TransitCurrency.JPY -> R.string.nfc_transit_unit_jpy
         TransitCurrency.HKD -> R.string.nfc_transit_unit_hkd
         TransitCurrency.KRW -> R.string.nfc_transit_unit_krw
+        TransitCurrency.SGD -> R.string.nfc_transit_unit_sgd
         TransitCurrency.AUD -> R.string.nfc_transit_unit_aud
     },
 )
@@ -768,6 +772,7 @@ private fun noticeText(notice: TransitNotice): String = stringResource(
         TransitNotice.OCTOPUS_OFFSET -> R.string.nfc_transit_notice_octopus
         TransitNotice.KSX_NOT_PREPAID -> R.string.nfc_transit_notice_ksx_not_prepaid
         TransitNotice.OPAL_NO_HISTORY -> R.string.nfc_transit_notice_opal
+        TransitNotice.CEPAS_ACCOUNT_BASED -> R.string.nfc_transit_notice_cepas
     },
 )
 
@@ -880,6 +885,8 @@ private fun TransactionRow(tx: TransitTransaction, currency: TransitCurrency) {
         )
         tx.terminal?.let { add(stringResource(R.string.nfc_tx_terminal, it)) }
         addAll(codeTexts(tx.codes))
+        // 卡里原样存的文字，不解释
+        tx.note?.let { add(it) }
         tx.balanceAfterMinor?.let { add(stringResource(R.string.nfc_transit_tx_balance_after, formatMoney(it, currency))) }
     }
     Row(
@@ -1372,6 +1379,47 @@ private fun NfcTransitOpalBlockedPreview() = NfcPreviewFrame(
                         TransitFact(TransitFactKey.WEEKLY_TRIPS, TransitFactValue.Count(15)),
                         TransitFact(TransitFactKey.AUTO_TOP_UP, TransitFactValue.Flag(false)),
                         TransitFact(TransitFactKey.BLOCKED, TransitFactValue.Flag(true)),
+                    ),
+                ),
+            ),
+        ),
+    ),
+)
+
+/** 新加坡 EZ-Link：余额只有到期日，记录第二行接卡里原样存的 8 个字符（有才接）。 */
+private val previewEzLinkCard = TransitCard(
+    scheme = TransitScheme.EZ_LINK,
+    cardNumber = "1009876543210123",
+    balanceMinor = 838,
+    validFrom = null,
+    validUntil = LocalDate.of(2029, 12, 8),
+    transactions = listOf(
+        TransitTransaction(LocalDateTime.of(2024, 3, 2, 19, 5), 2000, TransitTransaction.Kind.RECHARGE, null),
+        TransitTransaction(LocalDateTime.of(2024, 3, 1, 18, 12), 92, TransitTransaction.Kind.PURCHASE, null, note = "BUS 174"),
+        TransitTransaction(LocalDateTime.of(2024, 3, 1, 8, 30), 187, TransitTransaction.Kind.PURCHASE, null, note = "AAA-BBB"),
+    ),
+    notices = listOf(TransitNotice.CEPAS_ACCOUNT_BASED),
+)
+
+@Preview(name = "交通卡 · EZ-Link", widthDp = 390, heightDp = 1400)
+@Composable
+private fun NfcTransitEzLinkPreview() = NfcPreviewFrame(transitPreviewState(TransitOutcome.Cards(listOf(previewEzLinkCard))))
+
+@Preview(name = "交通卡 · 新加坡 CEPAS 卡 · 卡号没读到 · 记录被拒 · 360 dp 大字", widthDp = 360, heightDp = 1500, fontScale = 1.3f)
+@Composable
+private fun NfcTransitCepasRefusedPreview() = NfcPreviewFrame(
+    transitPreviewState(
+        TransitOutcome.Cards(
+            listOf(
+                // 记录命令被拒：只剩钱包里自带的最近一笔
+                previewEzLinkCard.copy(
+                    scheme = TransitScheme.CEPAS_OTHER,
+                    cardNumber = null,
+                    balanceMinor = -150,
+                    transactions = previewEzLinkCard.transactions.takeLast(1),
+                    gaps = listOf(
+                        TransitGap(TransitPart.CARD_INFO, TransitGap.Cause.MALFORMED),
+                        TransitGap(TransitPart.TRANSACTIONS, TransitGap.Cause.REFUSED, sw = 0x6700),
                     ),
                 ),
             ),

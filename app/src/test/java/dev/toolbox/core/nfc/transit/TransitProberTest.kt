@@ -37,6 +37,12 @@ class TransitProberTest {
 
     private val opalSelect = "905A00000331455300"
 
+    private val cepasSelect = "00A4000002400000"
+
+    /** 新加坡 CEPAS 卡只在 B 型卡上试、排在最前：先按文件号选 4000（这里回 6A82，不是这种卡），A 型卡上不发。 */
+    private fun cepasAbsent(tech: TransitTech) =
+        if (tech == TransitTech.ISO_DEP_B) arrayOf(Exchange(cepasSelect, "6A82")) else emptyArray()
+
     /** A 型卡上前两族都没认出时再试 DESFire：这里回 6E00，不是 DESFire 卡，这一族就此跳过。 */
     private val desfireAbsent = arrayOf(Exchange(opalSelect, "6E00"))
 
@@ -127,9 +133,10 @@ class TransitProberTest {
 
     private fun probe(tag: FakeTag): TransitResult? = TransitProber.read(tag, clock).also { tag.assertDone() }
 
-    /** 只探测给出的这几项钱包，不带后面的韩国卡、DESFire 两族。 */
+    /** 只探测给出的这几项钱包，不带前面的新加坡卡、后面的韩国卡和 DESFire 三族。 */
     private fun probe(tag: FakeTag, vararg wallets: WalletVariant): TransitResult? =
-        TransitProber.read(tag, clock, wallets.toList(), ksx6924 = emptyList(), desfireCards = emptyList()).also { tag.assertDone() }
+        TransitProber.read(tag, clock, wallets.toList(), ksx6924 = emptyList(), desfireCards = emptyList(), cepas = false)
+            .also { tag.assertDone() }
 
     /** 测试用的钱包：读法和交通联合一样，只是选应用的命令、射频类型不同。 */
     private class TestWallet(
@@ -158,20 +165,22 @@ class TransitProberTest {
         for (tech in apduTechs) {
             val tag = FakeTag(
                 setOf(tech),
-                arrayOf(*tUnionCard, *cityUnionAbsent(tech), Exchange(shenzhenSelect, "6A82"), *lastWalletsAbsent),
+                arrayOf(*cepasAbsent(tech), *tUnionCard, *cityUnionAbsent(tech), Exchange(shenzhenSelect, "6A82"), *lastWalletsAbsent),
             )
             val card = (probe(tag) as TransitResult.Success).cards.single()
             assertEquals(TransitScheme.T_UNION, card.scheme)
             assertEquals("3100000000000000001", card.cardNumber)
             assertEquals(2755L, card.balanceMinor)
             assertTrue(card.gaps.isEmpty())
-            // 读完交通联合再探下一种钱包，探测时又换回短超时
+            // 读完交通联合再探下一种钱包，探测时又换回短超时；B 型卡在这之前先试新加坡卡
+            val cepasProbes = List(cepasAbsent(tech).size) { TransitProber.PROBE_TIMEOUT_MILLIS }
             val probes = List(cityUnionAbsent(tech).size + 1 + lastWalletsAbsent.size) { TransitProber.PROBE_TIMEOUT_MILLIS }
             assertEquals(
-                listOf(TransitProber.PROBE_TIMEOUT_MILLIS, TransitProber.READ_TIMEOUT_MILLIS) + probes,
+                cepasProbes + listOf(TransitProber.PROBE_TIMEOUT_MILLIS, TransitProber.READ_TIMEOUT_MILLIS) + probes,
                 tag.timeouts,
             )
-            assertEquals(select, tag.sent.first())
+            // A 型卡上交通联合的选应用仍是第一条命令
+            assertEquals(cepasAbsent(tech).map { it.command } + select, tag.sent.take(cepasAbsent(tech).size + 1))
             assertEquals(1, tag.closes)
             assertEquals(0, tag.reconnects)
         }
@@ -441,7 +450,10 @@ class TransitProberTest {
 
     @Test fun `a Shenzhen-only card is found after T-Union is absent`() {
         for (tech in apduTechs) {
-            val tag = FakeTag(setOf(tech), arrayOf(Exchange(select, "6A82"), *cityUnionAbsent(tech), *shenzhenCard, *lastWalletsAbsent))
+            val tag = FakeTag(
+                setOf(tech),
+                arrayOf(*cepasAbsent(tech), Exchange(select, "6A82"), *cityUnionAbsent(tech), *shenzhenCard, *lastWalletsAbsent),
+            )
             val card = (probe(tag) as TransitResult.Success).cards.single()
             assertEquals(TransitScheme.SHENZHEN, card.scheme)
             assertEquals("735902418", card.cardNumber)
@@ -592,7 +604,7 @@ class TransitProberTest {
         // B 型卡上住建部那一项不试：回放里没有它的选应用，发了就会失败
         val tag = FakeTag(
             setOf(TransitTech.ISO_DEP_B),
-            arrayOf(Exchange(select, "6A82"), Exchange(shenzhenSelect, "6A82"), *lastWalletsAbsent, *koreaAbsent),
+            arrayOf(Exchange(cepasSelect, "6A82"), Exchange(select, "6A82"), Exchange(shenzhenSelect, "6A82"), *lastWalletsAbsent, *koreaAbsent),
         )
         assertEquals(TransitResult.NotTransitCard, probe(tag))
         assertFalse(tag.sent.contains(cityUnionSelect))
@@ -603,6 +615,7 @@ class TransitProberTest {
             val tag = FakeTag(
                 setOf(tech),
                 arrayOf(
+                    *cepasAbsent(tech),
                     Exchange(select, "6A82"),
                     *cityUnionAbsent(tech),
                     Exchange(shenzhenSelect, "6A82"),
@@ -643,6 +656,7 @@ class TransitProberTest {
             tag = FakeTag(
                 setOf(tech),
                 arrayOf(
+                    *cepasAbsent(tech),
                     Exchange(select, "6A82"),
                     *cityUnionAbsent(tech),
                     Exchange(shenzhenSelect, "6A82"),
@@ -659,7 +673,7 @@ class TransitProberTest {
             assertEquals(2000L, card.balanceMinor)
             assertEquals(TransitYearlessTime(12, 5, 14, 17), card.transactions.single().yearless)
             assertEquals(listOf(TransitNotice.LINGNAN_NO_YEAR), card.notices)
-            val probes = List(cityUnionAbsent(tech).size + 4) { TransitProber.PROBE_TIMEOUT_MILLIS }
+            val probes = List(cepasAbsent(tech).size + cityUnionAbsent(tech).size + 4) { TransitProber.PROBE_TIMEOUT_MILLIS }
             assertEquals(probes + TransitProber.READ_TIMEOUT_MILLIS, tag.timeouts)
         }
     }
@@ -738,7 +752,7 @@ class TransitProberTest {
         for (tech in apduTechs) {
             val tag = FakeTag(
                 setOf(tech),
-                arrayOf(*walletsAbsent(tech), Exchange(tmoneySelect, "6A82"), Exchange(cashbeeSelect, koreaFci("0B")), *koreaRead),
+                arrayOf(*cepasAbsent(tech), *walletsAbsent(tech), Exchange(tmoneySelect, "6A82"), Exchange(cashbeeSelect, koreaFci("0B")), *koreaRead),
             )
             val card = (probe(tag) as TransitResult.Success).cards.single()
             assertEquals(TransitScheme.CASHBEE, card.scheme)
@@ -748,7 +762,8 @@ class TransitProberTest {
             // 钱包族的选应用全发了，T-money 一次，然后认出 Cashbee；后面再没有别的探测
             val selects = walletsAbsent(tech).map { it.command } + tmoneySelect + cashbeeSelect
             assertEquals(selects, tag.sent.filter { it.startsWith("00A404") })
-            assertEquals(List(selects.size) { TransitProber.PROBE_TIMEOUT_MILLIS } + TransitProber.READ_TIMEOUT_MILLIS, tag.timeouts)
+            val probes = cepasAbsent(tech).size + selects.size
+            assertEquals(List(probes) { TransitProber.PROBE_TIMEOUT_MILLIS } + TransitProber.READ_TIMEOUT_MILLIS, tag.timeouts)
             assertEquals(0, tag.reconnects)
             assertEquals(1, tag.closes)
         }
@@ -925,7 +940,10 @@ class TransitProberTest {
     }
 
     @Test fun `nothing DESFire is sent to a type B card`() {
-        val tag = FakeTag(setOf(TransitTech.ISO_DEP_B), arrayOf(*walletsAbsent(TransitTech.ISO_DEP_B), *koreaAbsent))
+        val tag = FakeTag(
+            setOf(TransitTech.ISO_DEP_B),
+            arrayOf(*cepasAbsent(TransitTech.ISO_DEP_B), *walletsAbsent(TransitTech.ISO_DEP_B), *koreaAbsent),
+        )
         assertEquals(TransitResult.NotTransitCard, probe(tag))
         assertTrue(tag.sent.none { it.startsWith("905A") })
     }
@@ -1026,6 +1044,141 @@ class TransitProberTest {
         // 认出了 Opal 就报 Opal
         val opal = typeA(Exchange(select, "6985"), *standardAbsent.drop(1).toTypedArray(), *opalCard)
         assertEquals(TransitScheme.OPAL, (probe(opal) as TransitResult.Success).cards.single().scheme)
+    }
+
+    // ── 新加坡卡 ──
+
+    private val cepasPurse = "9032030000"
+    private val cepasHistory = "90320300010000"
+
+    /** 照布局造的 3 号钱包（95 字节）加状态字：余额、卡号、到期日的天数、卡里记了 1 条记录、最近一笔。 */
+    private fun cepasPurseReply(
+        balance: String = "000346",
+        number: String = "1009876543210123",
+        days: String = "2393",
+        latest: String = "00".repeat(16),
+    ) = "0201" + balance + "000000" + number + "00".repeat(8) + days + "1B03" + "00".repeat(12) + "01" + "20" + "00000000" +
+        latest + "00".repeat(33) + "9000"
+
+    /** 一笔 1.87 新元的地铁，2024-03-01 08:30，带 8 个字符「AAA-BBB 」。 */
+    private val cepasRide = "30FFFF4536DBA1884141412D42424220"
+
+    /** 新加坡卡从选 4000 到读完：卡号 1009876543210123，余额 8.38 新元，一条记录。 */
+    private val cepasCard = arrayOf(
+        Exchange(cepasSelect, "9000"),
+        Exchange(cepasPurse, cepasPurseReply()),
+        Exchange(cepasHistory, cepasRide + "9000"),
+    )
+
+    private fun typeB(vararg exchanges: Exchange, present: Boolean = true) =
+        FakeTag(setOf(TransitTech.ISO_DEP_B), exchanges, present)
+
+    @Test fun `a CEPAS card on a type B tag is probed first and ends the probe`() {
+        val tag = typeB(*cepasCard)
+        val card = (probe(tag) as TransitResult.Success).cards.single()
+        assertEquals(TransitScheme.EZ_LINK, card.scheme)
+        assertEquals("1009876543210123", card.cardNumber)
+        assertEquals(838L, card.balanceMinor)
+        assertEquals(java.time.LocalDate.of(2019, 12, 8), card.validUntil)
+        assertEquals(listOf("AAA-BBB"), card.transactions.map { it.note })
+        assertEquals(listOf(TransitNotice.CEPAS_ACCOUNT_BASED), card.notices)
+        assertTrue(card.gaps.isEmpty())
+        // 第一条命令是选 4000；认出以后钱包族、韩国卡、DESFire 一条都没发
+        assertEquals(cepasCard.map { it.command }, tag.sent)
+        // 认卡的两步用探测超时，读记录前放宽
+        assertEquals(listOf(TransitProber.PROBE_TIMEOUT_MILLIS, TransitProber.READ_TIMEOUT_MILLIS), tag.timeouts)
+        assertEquals(0, tag.reconnects)
+        assertEquals(1, tag.closes)
+    }
+
+    @Test fun `a type B tag without the CEPAS purse file goes on to the wallets and the Korean cards`() {
+        val tag = typeB(Exchange(cepasSelect, "6A82"), *walletsAbsent(TransitTech.ISO_DEP_B), *koreaAbsent)
+        assertEquals(TransitResult.NotTransitCard, probe(tag))
+        assertEquals(cepasSelect, tag.sent.first())
+        // 住建部只在 A 型卡上试，DESFire 只有 A 型
+        assertFalse(tag.sent.contains(cityUnionSelect))
+        assertTrue(tag.sent.none { it.startsWith("905A") })
+        assertEquals(List(1 + walletsAbsent(TransitTech.ISO_DEP_B).size + koreaAbsent.size) { TransitProber.PROBE_TIMEOUT_MILLIS }, tag.timeouts)
+        assertEquals(0, tag.reconnects)
+    }
+
+    @Test fun `a type B wallet with a file 4000 but no CEPAS purse is still read as a wallet`() {
+        val tag = typeB(
+            Exchange(cepasSelect, "9000"),
+            Exchange(cepasPurse, "6D00"),
+            *tUnionCard,
+            Exchange(shenzhenSelect, "6A82"),
+            *lastWalletsAbsent,
+        )
+        assertEquals(TransitScheme.T_UNION, (probe(tag) as TransitResult.Success).cards.single().scheme)
+        assertEquals(0, tag.reconnects)
+    }
+
+    @Test fun `nothing CEPAS is sent to a type A tag`() {
+        val tag = typeA(*standardAbsent, *desfireAbsent)
+        assertEquals(TransitResult.NotTransitCard, probe(tag))
+        assertTrue(tag.sent.none { it.startsWith("00A40000") || it.startsWith("9032") })
+    }
+
+    @Test fun `a silent CEPAS selection reconnects to tell absent from removed`() {
+        val stillThere = typeB(Exchange(cepasSelect, "不理"), *walletsAbsent(TransitTech.ISO_DEP_B), *koreaAbsent)
+        assertEquals(TransitResult.NotTransitCard, probe(stillThere))
+        assertEquals(1, stillThere.reconnects)
+
+        val removed = typeB(Exchange(cepasSelect, "不理"), present = false)
+        assertEquals(TransitResult.Lost(null), probe(removed))
+        assertEquals(1, removed.reconnects)
+        assertEquals(1, removed.closes)
+    }
+
+    @Test fun `an unanswered CEPAS purse read is treated like a silent probe`() {
+        val tag = typeB(Exchange(cepasSelect, "9000"), Exchange(cepasPurse, "不理"), *walletsAbsent(TransitTech.ISO_DEP_B), *koreaAbsent)
+        assertEquals(TransitResult.NotTransitCard, probe(tag))
+        assertEquals(1, tag.reconnects)
+        // 还没认出：超时一直是探测的
+        assertTrue(tag.timeouts.all { it == TransitProber.PROBE_TIMEOUT_MILLIS })
+    }
+
+    @Test fun `a CEPAS card lifted while its history is read keeps its purse and is not retried`() {
+        val tag = typeB(Exchange(cepasSelect, "9000"), Exchange(cepasPurse, cepasPurseReply()), Exchange(cepasHistory, "断开"))
+        val card = (probe(tag) as TransitResult.Success).cards.single()
+        assertEquals(838L, card.balanceMinor)
+        assertEquals(listOf(TransitGap(TransitPart.TRANSACTIONS, TransitGap.Cause.LOST)), card.gaps)
+        assertEquals(0, tag.reconnects)
+        assertEquals(1, tag.closes)
+    }
+
+    @Test fun `a CEPAS card with nothing to show lifted while its history is read is lost as that scheme`() {
+        val junk = cepasPurseReply(balance = "7FFFFF", number = "F".repeat(16), days = "0000")
+        val tag = typeB(Exchange(cepasSelect, "9000"), Exchange(cepasPurse, junk), Exchange(cepasHistory, "断开"))
+        assertEquals(TransitResult.Lost(TransitScheme.CEPAS_OTHER), probe(tag))
+        assertEquals(0, tag.reconnects)
+    }
+
+    @Test fun `the CEPAS history is skipped once the total budget is spent`() {
+        val tag = typeB(
+            Exchange(cepasSelect, "9000"),
+            Exchange(cepasPurse, cepasPurseReply(latest = cepasRide)) { nowMillis = TransitProber.TOTAL_BUDGET_MILLIS.toLong() },
+        )
+        val card = (probe(tag) as TransitResult.Success).cards.single()
+        assertEquals(listOf(TransitGap(TransitPart.TRANSACTIONS, TransitGap.Cause.OUT_OF_TIME)), card.gaps)
+        // 钱包里自带的最近一笔照样显示
+        assertEquals(listOf(187L), card.transactions.map { it.amountMinor })
+    }
+
+    @Test fun `nothing is sent to a type B tag once the probe budget is spent`() {
+        nowMillis = 0
+        val tag = FakeTag(setOf(TransitTech.ISO_DEP_B), emptyArray())
+        val late = TransitProber.read(tag, { (nowMillis.also { nowMillis += TransitProber.PROBE_BUDGET_MILLIS }) * 1_000_000 })
+        assertEquals(TransitResult.NotTransitCard, late)
+        assertTrue(tag.sent.isEmpty())
+    }
+
+    @Test fun `the CEPAS select stays out of the same-refusal check`() {
+        // 按名选应用每条都回 6985：不认按名选应用。按文件号选 4000 回的 6A82 不算进比较，不然会报成交通联合被拒
+        val selects = walletsAbsent(TransitTech.ISO_DEP_B).map { it.command } + tmoneySelect + cashbeeSelect
+        val tag = typeB(Exchange(cepasSelect, "6A82"), *selects.map { Exchange(it, "6985") }.toTypedArray())
+        assertEquals(TransitResult.NotTransitCard, probe(tag))
     }
 
     // ── FeliCa 路 ──
