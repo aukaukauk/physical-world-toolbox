@@ -145,7 +145,11 @@ class GnssTimeEngine(
         if (!uncertaintyOk || !fixFresh(nowNanos)) return false
         lastLockedNanos = nowNanos
         lockedAnchor = anchor
-        if (sample != null) feed(Mode.FINE, epochErt, GnssTimeMath.systemOffsetNanos(utc, epochErt, sample.wallMillis, sample.ertNanos), nowNanos)
+        if (sample != null) {
+            val offset = GnssTimeMath.systemOffsetNanos(utc, epochErt, sample.wallMillis, sample.ertNanos)
+            // 没配对的历元用的是回调到达的时刻，晚几十到几百毫秒不等：按粗略样本的门槛判跳变
+            feed(Mode.FINE, epochErt, offset, nowNanos, if (paired != null) GnssTimeMath.JUMP_NANOS else GnssTimeMath.LOOSE_JUMP_NANOS)
+        }
         return true
     }
 
@@ -157,14 +161,18 @@ class GnssTimeEngine(
         val utc = fix.timeMillis * 1_000_000L
         coarseAnchor = TimeAnchor(utc, fix.timestampNanos)
         if (sample != null) {
-            feed(Mode.COARSE, fix.timestampNanos, GnssTimeMath.systemOffsetNanos(utc, fix.timestampNanos, sample.wallMillis, sample.ertNanos), nowNanos)
+            val offset = GnssTimeMath.systemOffsetNanos(utc, fix.timestampNanos, sample.wallMillis, sample.ertNanos)
+            feed(Mode.COARSE, fix.timestampNanos, offset, nowNanos, GnssTimeMath.LOOSE_JUMP_NANOS)
         }
     }
 
-    /** 系统最近一次网络对时推算的此刻时间（[networkMillis]，在开机时钟 [ertNanos] 读到）。 */
+    /**
+     * 系统最近一次网络对时推算的此刻时间（[networkMillis]，截断到毫秒，在开机时钟 [ertNanos] 读到）。
+     * 只和对上过的卫星时间比：等待时的历元可能只有网络注入的粗时间，粗略模式只准到 0.1 秒，都撑不起毫秒读数。
+     */
     fun acceptNetworkTime(networkMillis: Long, ertNanos: Long) {
-        val satellite = anchor?.utcAt(ertNanos) ?: return
-        networkDiffNanos = networkMillis * 1_000_000L - satellite
+        val satellite = lockedAnchor?.takeIf { mode == Mode.FINE }?.utcAt(ertNanos)
+        networkDiffNanos = satellite?.let { GnssTimeMath.truncatedMillisToNanos(networkMillis) - it }
     }
 
     /** 拿不到网络对时（系统没有对过、或这台手机不支持）。 */
@@ -178,12 +186,12 @@ class GnssTimeEngine(
     private fun coarseActive(nowNanos: Long): Boolean =
         rawStatus == GnssRawStatus.NOT_SUPPORTED || nowNanos - (lastGpsTimeNanos ?: startNanos) > COARSE_AFTER_NANOS
 
-    private fun feed(next: Mode, ertNanos: Long, offsetNanos: Long, nowNanos: Long) {
+    private fun feed(next: Mode, ertNanos: Long, offsetNanos: Long, nowNanos: Long, jumpNanos: Long) {
         if (mode != next) {
             tracker.clear()
             mode = next
         }
-        tracker.add(ertNanos, offsetNanos)
+        tracker.add(ertNanos, offsetNanos, jumpNanos)
         lastSampleNanos = nowNanos
     }
 
@@ -191,8 +199,9 @@ class GnssTimeEngine(
     fun reading(nowNanos: Long): GnssTimeReading {
         val median = tracker.medianNanos
         val fresh = lastSampleNanos.let { it != null && nowNanos - it <= STALE_NANOS }
+        // 已对上还要有卫星时间的钟差：对上的历元恰好没采到系统钟时，先别说「已对上」却给不出读数
         val phase = when {
-            lastLockedNanos.let { it != null && nowNanos - it <= STALE_NANOS } -> TimePhase.LOCKED
+            lastLockedNanos.let { it != null && nowNanos - it <= STALE_NANOS } && mode == Mode.FINE && median != null -> TimePhase.LOCKED
             mode == Mode.COARSE && fresh -> TimePhase.COARSE
             median != null -> TimePhase.LOST
             else -> TimePhase.WAITING
@@ -223,7 +232,7 @@ class GnssTimeEngine(
             paired = fine?.paired,
             pairUncertaintyNanos = fine?.pairUncertaintyNanos,
             receiverDriftPpb = fine?.driftPpb,
-            networkDiffNanos = networkDiffNanos,
+            networkDiffNanos = networkDiffNanos.takeIf { !coarse },
             leapHint = !coarse && fine != null && !fine.leapReported && median != null && GnssTimeMath.suspectLeapMismatch(median),
             points = tracker.points,
         )

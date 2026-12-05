@@ -16,10 +16,24 @@ class GnssTimeMathTest {
     @Test
     fun `system offset folds the wall clock back to the epoch`() {
         val utc = 1_700_000_000_000L * ms
-        // 历元在开机时钟 100 s；100.25 s 时墙上时钟读到「卫星 UTC + 253 ms」→ 手机快 3 ms
-        val offset = GnssTimeMath.systemOffsetNanos(utc, 100 * s, 1_700_000_000_253L, 100 * s + 250 * ms)
+        // 历元在开机时钟 100 s；100.2505 s 时墙上时钟实际在「卫星 UTC + 253.5 ms」，截断读到 253 → 手机快 3 ms
+        val offset = GnssTimeMath.systemOffsetNanos(utc, 100 * s, 1_700_000_000_253L, 100 * s + 250 * ms + 500_000L)
         assertEquals(3 * ms, offset)
-        assertEquals(-7 * ms, GnssTimeMath.systemOffsetNanos(utc, 100 * s, 1_700_000_000_243L, 100 * s + 250 * ms))
+        assertEquals(-7 * ms, GnssTimeMath.systemOffsetNanos(utc, 100 * s, 1_700_000_000_243L, 100 * s + 250 * ms + 500_000L))
+    }
+
+    @Test
+    fun `truncated millisecond readings are not biased early`() {
+        assertEquals(253 * ms + 500_000L, GnssTimeMath.truncatedMillisToNanos(253L))
+        // 手机和卫星完全一致：墙上时钟在一毫秒里的各个位置读，截断后的平均偏差应为 0
+        val utc = 1_700_000_000_000L * ms
+        val offsets = (0 until 10).map { i ->
+            val sampleErt = 100 * s + 250 * ms + i * 100_000L + 50_000L
+            val trueWall = utc + (sampleErt - 100 * s)
+            GnssTimeMath.systemOffsetNanos(utc, 100 * s, Math.floorDiv(trueWall, ms), sampleErt)
+        }
+        assertEquals(0L, offsets.sum())
+        assertTrue(offsets.all { kotlin.math.abs(it) < 500_000L })
     }
 
     @Test
@@ -59,6 +73,19 @@ class GnssTimeMathTest {
         assertEquals(500 * ms, t.medianNanos)
         assertNull(t.jitterNanos)
         assertEquals(listOf(OffsetPoint(10 * s, 500 * ms)), t.points)
+    }
+
+    @Test
+    fun `a looser jump threshold keeps noisy samples in the window`() {
+        val t = OffsetTracker()
+        listOf(3, 83, 3, 83, 3).forEachIndexed { i, v -> assertFalse(t.add(i * s, v * ms, GnssTimeMath.LOOSE_JUMP_NANOS)) }
+        assertEquals(5, t.points.size)
+        assertEquals(3 * ms, t.medianNanos)
+        // 同样的 80 ms 按配对样本的门槛就算跳变
+        assertTrue(t.add(5 * s, 83 * ms))
+        // 粗略门槛下真改了时钟（差 2 秒）仍然清空
+        assertTrue(t.add(6 * s, 2_083 * ms, GnssTimeMath.LOOSE_JUMP_NANOS))
+        assertEquals(listOf(OffsetPoint(6 * s, 2_083 * ms)), t.points)
     }
 
     @Test

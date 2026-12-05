@@ -38,7 +38,7 @@ object GnssTimeMath {
     /** 接收机钟的不确定度在这以内才算「对上了」：定位前芯片可能只有网络注入的粗时间。 */
     const val MAX_BIAS_UNCERTAINTY_NANOS = 1_000_000.0
 
-    /** 新样本离中位数超过这个，按系统时钟被改过处理（网络校时或手动改）。 */
+    /** 芯片配对过的样本离中位数超过这个，按系统时钟被改过处理（网络校时或手动改）。 */
     const val JUMP_NANOS = 50_000_000L
 
     /** 平滑窗口：保留最近这么多个钟差，显示其中最近 [MEDIAN_COUNT] 个的中位数。 */
@@ -59,7 +59,19 @@ object GnssTimeMath {
     /** 粗略模式（用定位结果里的时间）：只准到约 0.1 秒。 */
     const val COARSE_RESOLUTION_NANOS = 100_000_000L
 
+    /**
+     * 粗略模式和没配对的样本用的跳变门槛：它们本身就有几十到几百毫秒的噪声，用 [JUMP_NANOS]
+     * 会把正常的抖动当成改了时钟、一再清空窗口。
+     */
+    const val LOOSE_JUMP_NANOS = 5 * COARSE_RESOLUTION_NANOS
+
     private const val NANOS_PER_MILLI = 1_000_000L
+
+    /**
+     * 向下截断到毫秒的读数（`System.currentTimeMillis` 这类）折成纳秒：加半毫秒补截断，
+     * 不然平均早 0.5 毫秒，按整毫秒显示时会系统性地偏一格。
+     */
+    fun truncatedMillisToNanos(millis: Long): Long = millis * NANOS_PER_MILLI + NANOS_PER_MILLI / 2
 
     /** 芯片的配对时刻 [epochErtNanos] 可信时返回它；没有、比现在晚、或比现在早 5 秒以上返回 null。 */
     fun pairedEpochNanos(epochErtNanos: Long?, nowNanos: Long): Long? =
@@ -67,10 +79,10 @@ object GnssTimeMath {
 
     /**
      * 手机系统时钟比卫星时间快多少（纳秒，正 = 快）：把墙上时钟的读数按开机时钟折回到历元时刻，再减卫星 UTC。
-     * 两头相减的都是开机时钟，和 nanoTime 无关。
+     * 两头相减的都是开机时钟，和 nanoTime 无关。墙上时钟的读数是截断到毫秒的，按 [truncatedMillisToNanos] 折算。
      */
     fun systemOffsetNanos(utcNanos: Long, epochErtNanos: Long, wallMillis: Long, sampleErtNanos: Long): Long =
-        wallMillis * NANOS_PER_MILLI - (sampleErtNanos - epochErtNanos) - utcNanos
+        truncatedMillisToNanos(wallMillis) - (sampleErtNanos - epochErtNanos) - utcNanos
 
     /** 采一次墙上时钟：前后各读一次开机时钟取中点；两次相隔超过 [MAX_SAMPLE_SPREAD_NANOS] 返回 null。 */
     fun sampleClocks(elapsedNanos: () -> Long, wallMillis: () -> Long): ClockSample? {
@@ -197,16 +209,19 @@ object GnssTimeMath {
 /**
  * 钟差的平滑：保留最近 [GnssTimeMath.WINDOW_COUNT] 个，显示值是最近 [GnssTimeMath.MEDIAN_COUNT] 个的中位数，
  * 抖动是窗口里 (P90 − P10) / 2。另留最近 10 分钟的样本算走时快慢、画曲线。
- * 新样本离中位数超过 [GnssTimeMath.JUMP_NANOS]（系统时钟被改过）时全部清空，从这一个重新开始。不是线程安全的。
+ * 新样本离中位数超过跳变门槛（系统时钟被改过）时全部清空，从这一个重新开始。不是线程安全的。
  */
 class OffsetTracker {
     private val window = ArrayDeque<Long>()
     private val history = ArrayDeque<OffsetPoint>()
 
-    /** 加一个样本；返回 true 表示这一个让窗口清空重来了。 */
-    fun add(ertNanos: Long, offsetNanos: Long): Boolean {
+    /**
+     * 加一个样本；离中位数超过 [jumpNanos] 时先清空。返回 true 表示这一个让窗口清空重来了。
+     * 门槛按样本的质量给：配对过的用 [GnssTimeMath.JUMP_NANOS]，粗略或没配对的用 [GnssTimeMath.LOOSE_JUMP_NANOS]。
+     */
+    fun add(ertNanos: Long, offsetNanos: Long, jumpNanos: Long = GnssTimeMath.JUMP_NANOS): Boolean {
         val median = medianNanos
-        val jumped = median != null && abs(offsetNanos - median) > GnssTimeMath.JUMP_NANOS
+        val jumped = median != null && abs(offsetNanos - median) > jumpNanos
         if (jumped) clear()
         window.addLast(offsetNanos)
         while (window.size > GnssTimeMath.WINDOW_COUNT) window.removeFirst()

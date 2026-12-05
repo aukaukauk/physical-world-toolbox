@@ -172,6 +172,7 @@ fun GnssTimeScreen(
         ) { notice ->
             val text = when (notice) {
                 TickNotice.EXTERNAL -> stringResource(R.string.gnsstime_tick_external)
+                TickNotice.ROUTED_AWAY -> stringResource(R.string.gnsstime_tick_routed_away)
                 TickNotice.EXPIRED -> stringResource(R.string.gnsstime_tick_expired)
                 TickNotice.STOPPED -> state.stopReason?.message?.let { stringResource(it) }.orEmpty()
             }

@@ -33,6 +33,7 @@ import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.flow.onStart
+import kotlinx.coroutines.launch
 import java.time.Instant
 import java.time.ZoneId
 
@@ -43,7 +44,7 @@ import java.time.ZoneId
  * @property hasSpeaker 本机有扬声器：没有时不能放嘀声。
  * @property route 声音从哪里出来：在放时是 `AudioTrack` 实际的路由，没在放时是系统给媒体声音选的设备。
  * @property stopReason 嘀声上一次不是用户自己停的原因；为 null 不提示。
- * @property tickExpired 嘀声因为太久没有卫星时间被自动停了。
+ * @property autoStop 嘀声被页面自己停了的原因（太久没有卫星时间、改走外接设备）；没有为 null。
  */
 data class GnssTimeUiState(
     val gnssPresent: Boolean = true,
@@ -52,7 +53,7 @@ data class GnssTimeUiState(
     val ticking: Boolean = false,
     val route: OutputRoute = OutputRoute.SPEAKER,
     val stopReason: StopReason? = null,
-    val tickExpired: Boolean = false,
+    val autoStop: AutoStop? = null,
 ) {
     val locked: Boolean get() = reading.phase == TimePhase.LOCKED
 
@@ -62,19 +63,19 @@ data class GnssTimeUiState(
     /** 主按钮可点：能开始，或者正在放（总能停）。 */
     val tickButtonEnabled: Boolean get() = ticking || canTick
 
-    /** 主读数区下面那一行说明：走耳机时说为什么不能放；否则说上一次嘀声为什么停了。 */
+    /** 主读数区下面那一行说明：走耳机时说为什么不能放（放到一半改走的说已停）；否则说上一次嘀声为什么停了。 */
     val tickNotice: TickNotice?
         get() = when {
-            hasSpeaker && route.external -> TickNotice.EXTERNAL
+            hasSpeaker && route.external -> if (autoStop == AutoStop.EXTERNAL) TickNotice.ROUTED_AWAY else TickNotice.EXTERNAL
             ticking -> null
-            tickExpired -> TickNotice.EXPIRED
+            autoStop == AutoStop.EXPIRED -> TickNotice.EXPIRED
             stopReason != null -> TickNotice.STOPPED
             else -> null
         }
 }
 
 /** 嘀声相关的提示。 */
-enum class TickNotice { EXTERNAL, EXPIRED, STOPPED }
+enum class TickNotice { EXTERNAL, ROUTED_AWAY, EXPIRED, STOPPED }
 
 /** 订阅里合并成一条的事件，按顺序交给 [GnssTimeEngine]。 */
 private sealed interface TimeEvent {
@@ -89,7 +90,8 @@ private sealed interface TimeEvent {
  * 离开页面或退到后台时由数据源注销。每个历元在 [Dispatchers.Default] 上采一次系统钟、交给 [GnssTimeEngine]。
  *
  * 整秒嘀声用自己的 [AudioOutput]（临时焦点）：每个「已对上」的历元重算一次下一个整秒落在音频流的第几帧，
- * 差不到半毫秒不换（[GnssTimeMath.nextPlan]）。超过一分钟没有新的卫星时间自动停。
+ * 差不到半毫秒不换（[GnssTimeMath.nextPlan]）。超过一分钟没有新的卫星时间、或者途中改走耳机和蓝牙时自动停
+ * （何时停、何时重排见 [GnssTimeTick]）。
  */
 @OptIn(ExperimentalCoroutinesApi::class)
 class GnssTimeViewModel(
@@ -104,7 +106,19 @@ class GnssTimeViewModel(
     private val active = MutableStateFlow(false)
     private val output = AudioOutput(context)
     private val generator = SecondTickGenerator(output.sampleRate)
-    private val tickExpired = MutableStateFlow(false)
+    private val autoStop = MutableStateFlow<AutoStop?>(null)
+
+    init {
+        // 开始前已经拦住了外接设备；放到一半插耳机、连蓝牙时这里停下
+        viewModelScope.launch {
+            output.state.collect {
+                if (GnssTimeTick.stopForRoute(it)) {
+                    autoStop.value = AutoStop.EXTERNAL
+                    output.stop()
+                }
+            }
+        }
+    }
 
     // 跑动的时钟按它把每秒一次的刷新对齐到卫星整秒；只在订阅协程里写
     @Volatile
@@ -113,7 +127,10 @@ class GnssTimeViewModel(
     /** 权限和定位开关都到位后由页面置 true。本机没有卫星定位时始终不打开；关掉时嘀声一起停。 */
     fun setActive(value: Boolean) {
         active.value = value && gnssPresent
-        if (!active.value) stopTick()
+        if (!active.value) {
+            stopTick()
+            autoStop.value = null
+        }
     }
 
     private val readings: Flow<GnssTimeReading> = active.flatMapLatest { on ->
@@ -132,21 +149,33 @@ class GnssTimeViewModel(
             networkTimes(),
         ).collect { event ->
             val now = SystemClock.elapsedRealtimeNanos()
+            var lockedEpoch = false
             when (event) {
-                is TimeEvent.Epoch -> {
-                    if (engine.acceptEpoch(event.snapshot, now, sampleClocks())) retimeTick(engine.lockedAnchor)
-                }
+                is TimeEvent.Epoch -> lockedEpoch = engine.acceptEpoch(event.snapshot, now, sampleClocks())
                 is TimeEvent.Fix -> engine.acceptFix(event.fix, now, sampleClocks())
                 is TimeEvent.Network -> {
                     val millis = event.millis
                     if (millis == null) engine.clearNetworkTime() else engine.acceptNetworkTime(millis, event.ertNanos)
                 }
-                TimeEvent.Tick -> if (generator.plan == null) retimeTick(engine.lockedAnchor)
+                TimeEvent.Tick -> Unit
             }
-            if (output.state.value.active && GnssTimeMath.tickExpired(engine.lastLockedNanos, now)) {
-                output.stop()
-                tickExpired.value = true
+            val flag = autoStop.value
+            val step = GnssTimeTick.step(
+                ticking = output.state.value.active,
+                lockedEpoch = lockedEpoch,
+                timerTick = event == TimeEvent.Tick,
+                hasPlan = generator.plan != null,
+                lastLockedNanos = engine.lastLockedNanos,
+                nowNanos = now,
+                autoStop = flag,
+            )
+            when (step.action) {
+                TickAction.RETIME -> retimeTick(engine.lockedAnchor)
+                TickAction.STOP -> output.stop()
+                TickAction.NONE -> Unit
             }
+            // 主线程这时可能刚改过（开始嘀声、改走耳机）：只在没被改过时写
+            if (step.autoStop != flag) autoStop.compareAndSet(flag, step.autoStop)
             clockAnchor = engine.anchor
             emit(engine.reading(now))
         }
@@ -201,8 +230,8 @@ class GnssTimeViewModel(
         readings,
         output.state,
         observeOutputRoute(context).onStart { emit(OutputRoute.SPEAKER) },
-        tickExpired,
-    ) { reading, out, predicted, expired ->
+        autoStop,
+    ) { reading, out, predicted, stopped ->
         GnssTimeUiState(
             gnssPresent = gnssPresent,
             reading = reading,
@@ -210,7 +239,7 @@ class GnssTimeViewModel(
             ticking = out.active,
             route = (out as? AudioOutputState.Playing)?.route ?: predicted,
             stopReason = (out as? AudioOutputState.Idle)?.lastStop?.takeIf { it != StopReason.REQUESTED },
-            tickExpired = expired,
+            autoStop = stopped,
         )
     }.stateInScreen(viewModelScope, GnssTimeUiState(gnssPresent = gnssPresent, hasSpeaker = hasSpeaker))
 
@@ -221,7 +250,7 @@ class GnssTimeViewModel(
 
     private fun startTick() {
         if (!state.value.canTick) return
-        tickExpired.value = false
+        autoStop.value = null
         // 先不排：等音频时钟有了，下一个历元或下一秒再排，开头最多静一两秒
         generator.plan = null
         output.gain = AudioLevel.dbToGain(TICK_LEVEL_DB)

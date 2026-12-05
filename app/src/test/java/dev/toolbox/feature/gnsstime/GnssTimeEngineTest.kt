@@ -25,8 +25,14 @@ class GnssTimeEngineTest {
     private fun utcAt(ert: Long) = utcAtStart + (ert - start)
     private fun gpsAt(ert: Long) = gpsAtStart + (ert - start)
 
-    /** 手机比卫星快 [fastNanos] 时，开机时钟 [ert] 那一刻墙上时钟的读数。 */
-    private fun sample(ert: Long, fastNanos: Long = 3 * ms) = ClockSample(ert, Math.floorDiv(utcAt(ert) + fastNanos, ms))
+    /**
+     * 手机比卫星快 [fastNanos] 时，在开机时钟 [ert] 之后半毫秒采的墙上时钟：那一刻墙上时钟在毫秒正中，
+     * 截断到毫秒的读数加回半毫秒正好是真值。
+     */
+    private fun sample(ert: Long, fastNanos: Long = 3 * ms): ClockSample {
+        val at = ert + 500_000L
+        return ClockSample(at, Math.floorDiv(utcAt(at) + fastNanos, ms))
+    }
 
     private fun epoch(
         ert: Long,
@@ -262,10 +268,81 @@ class GnssTimeEngineTest {
         assertNull(e.reading(start).networkDiffNanos)
         e.lockedEpochs(start + s, 1)
         val t = start + 4 * s
-        e.acceptNetworkTime(Math.floorDiv(utcAt(t), ms) + 4, t)
+        // 在毫秒正中读到的网络对时：截断后加回半毫秒
+        e.acceptNetworkTime(Math.floorDiv(utcAt(t), ms) + 4, t + 500_000L)
         assertEquals(4 * ms, e.reading(t).networkDiffNanos)
         e.clearNetworkTime()
         assertNull(e.reading(t).networkDiffNanos)
+    }
+
+    @Test
+    fun `network time is not compared with an unverified or coarse satellite time`() {
+        // 有 GPS 时但还没定位：卫星时间还没对上
+        val waiting = GnssTimeEngine(start)
+        val t = start + 2 * s
+        waiting.acceptEpoch(epoch(t), t, sample(t))
+        waiting.acceptNetworkTime(Math.floorDiv(utcAt(t), ms) + 4, t)
+        assertEquals(TimePhase.WAITING, waiting.reading(t).phase)
+        assertNull(waiting.reading(t).networkDiffNanos)
+
+        // 粗略模式：定位时间只准到 0.1 秒
+        val coarse = GnssTimeEngine(start)
+        coarse.acceptEpoch(status(start + ms, GnssRawStatus.NOT_SUPPORTED), start + ms, null)
+        coarse.acceptFix(fix(start + s), start + s, sample(start + s))
+        coarse.acceptNetworkTime(Math.floorDiv(utcAt(start + s), ms) + 4, start + s)
+        assertEquals(TimePhase.COARSE, coarse.reading(start + s).phase)
+        assertNull(coarse.reading(start + s).networkDiffNanos)
+    }
+
+    @Test
+    fun `coarse samples within their own noise do not restart the window`() {
+        val e = GnssTimeEngine(start)
+        e.acceptEpoch(status(start + ms, GnssRawStatus.NOT_SUPPORTED), start + ms, null)
+        repeat(6) {
+            val t = start + (it + 1) * s
+            // 定位时间时早时晚 80 ms
+            e.acceptFix(fix(t, timeMillis = Math.floorDiv(utcAt(t), ms) - (it % 2) * 80), t, sample(t))
+        }
+        val r = e.reading(start + 6 * s)
+        assertEquals(TimePhase.COARSE, r.phase)
+        assertEquals(6, r.points.size)
+        // 真改了时钟（差 2 秒）还是清空
+        val t = start + 7 * s
+        e.acceptFix(fix(t), t, sample(t, 2_003 * ms))
+        assertEquals(1, e.reading(t).points.size)
+    }
+
+    @Test
+    fun `unpaired epochs within their arrival noise do not restart the window`() {
+        val e = GnssTimeEngine(start)
+        repeat(6) {
+            val t = start + (it + 1) * s
+            e.acceptFix(fix(t), t, sample(t))
+            // 没配对：用回调到达的时刻，晚 0 或 300 ms 不等，钟差跟着在 3 和 303 ms 之间跳
+            val arrival = t + (it % 2) * 300 * ms
+            e.acceptEpoch(epoch(t, chipErt = null, timestamp = arrival), arrival, sample(arrival))
+        }
+        val r = e.reading(start + 6 * s + 400 * ms)
+        assertEquals(false, r.paired)
+        assertEquals(6, r.points.size)
+    }
+
+    @Test
+    fun `a locked epoch without a clock sample does not claim a reading yet`() {
+        val e = GnssTimeEngine(start)
+        val t = start + s
+        e.acceptFix(fix(t), t, sample(t))
+        assertTrue(e.acceptEpoch(epoch(t), t, null))
+        var r = e.reading(t)
+        assertEquals(TimePhase.WAITING, r.phase)
+        assertFalse(r.hasOffset)
+        assertEquals(t, e.lastLockedNanos)
+        // 下一个历元采到了系统钟
+        e.acceptFix(fix(t + s), t + s, sample(t + s))
+        e.acceptEpoch(epoch(t + s), t + s, sample(t + s))
+        r = e.reading(t + s)
+        assertEquals(TimePhase.LOCKED, r.phase)
+        assertTrue(r.hasOffset)
     }
 
     @Test
@@ -300,8 +377,13 @@ class GnssTimeEngineTest {
         assertFalse(lostWhileTicking.canTick)
         assertTrue(lostWhileTicking.tickButtonEnabled)
 
-        assertEquals(TickNotice.EXPIRED, locked.copy(tickExpired = true, stopReason = StopReason.FOCUS_LOST).tickNotice)
+        assertEquals(TickNotice.EXPIRED, locked.copy(autoStop = AutoStop.EXPIRED, stopReason = StopReason.FOCUS_LOST).tickNotice)
         assertEquals(TickNotice.STOPPED, locked.copy(stopReason = StopReason.FOCUS_LOST).tickNotice)
         assertNull(locked.copy(stopReason = StopReason.FOCUS_LOST, ticking = true).tickNotice)
+
+        // 放到一半改走耳机被停了：说已停；拔掉耳机回到扬声器后不再提
+        val routedAway = locked.copy(route = OutputRoute.BLUETOOTH, autoStop = AutoStop.EXTERNAL)
+        assertEquals(TickNotice.ROUTED_AWAY, routedAway.tickNotice)
+        assertNull(locked.copy(autoStop = AutoStop.EXTERNAL).tickNotice)
     }
 }

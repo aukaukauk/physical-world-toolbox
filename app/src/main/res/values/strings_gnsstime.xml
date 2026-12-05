@@ -34,6 +34,7 @@
     <string name="gnsstime_searching">已等 %1$s 秒。到窗边或室外，定位成功后才有卫星时间。</string>
     <string name="gnsstime_leap_hint">差得正好约 1 秒：可能是闰秒变了，而这台手机没有报告闰秒。</string>
     <string name="gnsstime_tick_external">蓝牙和有线耳机会把声音推迟几十到几百毫秒，嘀声对不准，只用手机扬声器。</string>
+    <string name="gnsstime_tick_routed_away">声音改走了耳机或蓝牙，嘀声已停：它们会把声音推迟几十到几百毫秒，嘀声对不准，只用手机扬声器。</string>
     <string name="gnsstime_tick_expired">卫星时间丢了，嘀声已停。</string>
 
     <!-- 读数卡 -->
