@@ -1,0 +1,54 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- MainsRoute 的文案。资源名用 mains_ 前缀。麦克风出错、没有信号用 strings_actimer.xml 里的。 -->
+<resources>
+    <string name="mains_show_info">查看说明卡</string>
+    <string name="mains_info_title">说明卡</string>
+    <string name="mains_close_info">关闭说明卡</string>
+    <string name="mains_rationale">电网频率表需要麦克风来听电器的嗡嗡声。只在这一页打开时采集，不保存声音；点「录制」时只保存每秒的频率读数。</string>
+
+    <string name="mains_status_collecting">正在听 · 还要 %1$d 秒</string>
+    <string name="mains_status_tracking">测量中</string>
+    <string name="mains_status_single">只有一条谱线</string>
+    <string name="mains_status_none">没听到嗡声</string>
+    <string name="mains_status_conflict">谱线对不上</string>
+    <string name="mains_status_no_signal">没有信号</string>
+    <string name="mains_status_unsupported">本机不支持</string>
+    <string name="mains_unsupported_text">这台设备没有麦克风，测不了。</string>
+
+    <string name="mains_unit">Hz</string>
+    <string name="mains_reading_description">电网频率 %1$s 赫兹</string>
+    <string name="mains_basis">依据 %1$s&#160;Hz 这 %2$d 条谱线</string>
+    <string name="mains_basis_separator">、</string>
+    <string name="mains_hint_collecting">放稳别动，先攒 %1$d 秒的声音再出第一个读数。</string>
+    <string name="mains_hint_none">把手机靠近变压器、老式充电器、日光灯镇流器、微波炉这类通电时会嗡嗡响的东西，放稳别动。在 60&#160;Hz 电网的地区先把下面的标称频率改成 60。</string>
+    <string name="mains_hint_none_60">把手机靠近变压器、老式充电器、日光灯镇流器、微波炉这类通电时会嗡嗡响的东西，放稳别动。在 50&#160;Hz 电网的地区先把下面的标称频率改回 50。</string>
+    <string name="mains_hint_conflict">几条谱线算出来的频率互相对不上，多半是混进了别的声音（电机转动、音乐）。</string>
+    <string name="mains_hint_ambiguous">只听到 300&#160;Hz 这一条，它既是 50&#160;Hz 的 6 倍也是 60&#160;Hz 的 5 倍，分不出来。</string>
+    <string name="mains_hint_restarted">声音断过，重新攒数据。</string>
+    <string name="mains_hint_no_signal">声音回来后重新开始攒。</string>
+
+    <string name="mains_card_deviation">偏差</string>
+    <string name="mains_card_swing">一分钟波动</string>
+    <string name="mains_card_snr">嗡声强度</string>
+    <string name="mains_mhz">%1$s&#160;mHz</string>
+    <string name="mains_db">%1$s&#160;dB</string>
+
+    <string name="mains_chart_title">最近 10 分钟</string>
+    <string name="mains_chart_description">电网频率最近十分钟的曲线</string>
+
+    <string name="mains_nominal_title">标称频率</string>
+    <string-array name="mains_nominal_options">
+        <item>50&#160;Hz</item>
+        <item>60&#160;Hz</item>
+    </string-array>
+    <string name="mains_nominal_hint">中国大陆、欧洲大部分地区是 50&#160;Hz；北美、韩国、台湾地区是 60&#160;Hz。</string>
+    <string name="mains_nominal_locked">录制中不能切换</string>
+
+    <string name="mains_reference_text">国标（GB/T 15945）规定电网正常运行时频率偏差不超过 ±0.2&#160;Hz，平时的起伏比这小得多。用电多于发电时频率往下掉，反过来往上走。</string>
+    <string name="mains_limit_text">身边要有通电后嗡嗡响、但自己不转的东西。电机转动的声音不算：异步电机转得比电网略慢，会读出偏低的假值。手机麦克风在 100&#160;Hz 上已经不太灵敏，所以 50 到 400&#160;Hz 的 8 条谱线一起听。手机音频时钟本身有几十 ppm 的偏差，读数可能整体偏 0.001–0.003&#160;Hz，看涨落比看绝对值可靠。</string>
+
+    <string name="mains_info_what">从电器的嗡嗡声（电网频率的 1 到 8 倍）读出电网此刻的频率，每秒更新一次，是最近 4–16 秒的平均。</string>
+    <string name="mains_info_range">标称 50 或 60&#160;Hz 的 ±0.5&#160;Hz。</string>
+    <string name="mains_info_error">手机音频时钟本身有几十 ppm 的偏差，读数可能整体偏 0.001–0.003&#160;Hz，看涨落比看绝对值可靠。嗡声弱、或刚开始听的头 12 秒只显示两位小数。</string>
+    <string name="mains_info_failure">周围没有嗡声源；嗡声被别的声音盖住；听到的是电机转动而不是电磁嗡声；手机在动。</string>
+</resources>

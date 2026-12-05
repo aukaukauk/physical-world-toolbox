@@ -131,7 +131,7 @@ object ToolCatalog {
         mic(ToolId.BOUNCING_BALL, R.string.tool_bouncing_ball, R.string.tool_bouncing_ball_blurb, implemented = true),
         mic(ToolId.TAP_TEST, R.string.tool_tap_test, R.string.tool_tap_test_blurb, implemented = true),
         mic(ToolId.ACOUSTIC_TACHOMETER, R.string.tool_acoustic_tachometer, R.string.tool_acoustic_tachometer_blurb, implemented = true),
-        mic(ToolId.MAINS_FREQUENCY, R.string.tool_mains_frequency, R.string.tool_mains_frequency_blurb),
+        mic(ToolId.MAINS_FREQUENCY, R.string.tool_mains_frequency, R.string.tool_mains_frequency_blurb, implemented = true),
         mic(ToolId.DOPPLER, R.string.tool_doppler, R.string.tool_doppler_blurb),
         Tool(
             ToolId.TONE_GENERATOR, R.string.tool_tone_generator, R.string.tool_tone_generator_blurb, SOUND, E,
