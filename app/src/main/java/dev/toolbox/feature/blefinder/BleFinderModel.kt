@@ -85,9 +85,14 @@ fun FinderControls.paused(): FinderControls = if (target == null) this else copy
 fun feedbackLive(controls: FinderControls, active: Boolean, scan: BleScanState?): Boolean =
     controls.wantsFeedback && active && scan == BleScanState.SCANNING
 
-/** 声音输出要不要开着：节拍循环在跑且提示方式含声音。 */
-fun soundLive(controls: FinderControls, active: Boolean, scan: BleScanState?): Boolean =
-    feedbackLive(controls, active, scan) && controls.mode.sound
+/**
+ * 声音输出要不要开着：节拍循环在跑、提示方式含声音，并且声音没有被系统停下后还在等用户操作（[held]）。
+ *
+ * 系统停下声音（耳机拔出、打不开等，见 [systemStop]）以后，扫描状态来回变（蓝牙关了又开、失败后自动重试）会让前两条
+ * 再次成立；那时重开的话嗒声会改从扬声器出来。所以停下以后一直不开，等用户按暂停 / 继续、换提示方式或重新选设备。
+ */
+fun soundLive(controls: FinderControls, active: Boolean, scan: BleScanState?, held: Boolean = false): Boolean =
+    feedbackLive(controls, active, scan) && controls.mode.sound && !held
 
 /** 改找另一台（换了地址的候选）。从哪里进来的不变。 */
 fun FinderControls.switchedTo(address: String): FinderControls = copy(target = address)
@@ -127,7 +132,18 @@ data class BleFinderUiState(
 
     /** 收不到超过 [LOST_HINT_SECONDS]：读数区下面说可能的原因。 */
     val lostLong: Boolean get() = seeking && !reading.heard && reading.silentSeconds > LOST_HINT_SECONDS
+
+    /** 读数区下面那块要说的（收不到很久、换了地址的候选）；都没有为 null。 */
+    val lostNote: FinderLostNote? get() = FinderLostNote(lostLong, candidate).takeIf { it.lostLong || it.candidate != null }
 }
+
+/**
+ * 读数区下面「收不到」那一块的内容。整份交给页面：收起的过程中照旧画最后一份，不会先变成一条空的说明再缩掉。
+ *
+ * @property lostLong 收不到超过 [LOST_HINT_SECONDS]。
+ * @property candidate 「可能是它换了地址」的那一台。
+ */
+data class FinderLostNote(val lostLong: Boolean, val candidate: FinderPickRow?)
 
 /** 要找的那台。[name] 是广播名，没有时用认出来的名称；都没有为 null。 */
 data class FinderTarget(val address: String, val tail: String, val name: String?)
@@ -195,7 +211,8 @@ class FinderModel(initialTarget: String? = null) {
             )
         }
         val device = reading.device
-        val candidate = if (!reading.heard && device != null && s != null) sameLooking(device, s) else null
+        // 扫描刚重新开始时表是空的、各设备陆续回来，同款先回来不说明目标换了地址
+        val candidate = if (!reading.heard && !reading.resuming && device != null && s != null) sameLooking(device, s) else null
         return common.copy(
             stage = FinderStage.SEEK,
             fromPicker = controls.fromPicker,
@@ -213,7 +230,8 @@ class FinderModel(initialTarget: String? = null) {
 /**
  * 读数区左上角的状态。
  *
- * 扫描没在进行时说扫描的状态；收不到目标时说多久没收到；然后是暂停；最后是远近（「就在附近」优先于趋势）。
+ * 扫描没在进行时说扫描的状态；收不到目标时说多久没收到（扫描刚开始、刚重新开始还没收到过时说「正在开始」）；
+ * 然后是暂停；最后是远近（「就在附近」优先于趋势）。
  */
 enum class FinderChip { STARTING, WAITING, FAILED, BLOCKED, SILENT, PAUSED, NEAR, SETTLING, WARMER, COLDER, STEADY }
 
@@ -222,7 +240,7 @@ fun finderChip(state: BleFinderUiState): FinderChip = when {
     state.scan == BleScanState.WAITING -> FinderChip.WAITING
     state.scan == BleScanState.FAILED -> FinderChip.FAILED
     state.scan != BleScanState.SCANNING -> FinderChip.BLOCKED
-    !state.reading.heard -> FinderChip.SILENT
+    !state.reading.heard -> if (state.reading.resuming) FinderChip.STARTING else FinderChip.SILENT
     !state.feedbackOn -> FinderChip.PAUSED
     state.reading.near -> FinderChip.NEAR
     else -> when (state.reading.trend) {
@@ -233,12 +251,12 @@ fun finderChip(state: BleFinderUiState): FinderChip = when {
     }
 }
 
+/** 声音是被系统停下的（耳机拔出、打不开、放到一半出错）：返回原因；没停过、正在放、或是自己停的为 null。 */
+fun systemStop(output: AudioOutputState): StopReason? =
+    (output as? AudioOutputState.Idle)?.lastStop?.takeIf { it != StopReason.REQUESTED }
+
 /** 页面上要说明的声音停止原因：想要声音、声音却停着，且不是自己停的。 */
-fun audioStopShown(output: AudioOutputState, wantsSound: Boolean): StopReason? {
-    if (!wantsSound) return null
-    val stop = (output as? AudioOutputState.Idle)?.lastStop ?: return null
-    return stop.takeIf { it != StopReason.REQUESTED }
-}
+fun audioStopShown(output: AudioOutputState, wantsSound: Boolean): StopReason? = if (wantsSound) systemStop(output) else null
 
 /** 快照的时间戳早于订阅时刻这么多就不要：数据源会先重放上一份，可能是很久以前别的页面留下的。 */
 const val REPLAY_GRACE_NANOS = 2_000_000_000L
@@ -252,6 +270,10 @@ const val FEEDBACK_POLL_MILLIS = 200L
  * 提示的节拍循环，一直跑到被取消。每次醒来读最新的间隔（[interval]，收不到为 null）：到点了就按 [mode]
  * 放一声（[beep]）、振一下（[vibrate]，两次之间至少 [VIBRATE_MIN_GAP_MILLIS]），没到点就睡到点，
  * 但一次最多睡 [FEEDBACK_POLL_MILLIS]，间隔变短时最多晚这么久跟上。收不到时不提示，重新收到时马上响一下。
+ *
+ * 只振动时拍子本身不快过 [VIBRATE_MIN_GAP_MILLIS]：按更快的间隔排拍、再跳过离上次振动太近的那几拍，
+ * 振动周期会变成间隔的两三倍，越靠近反而振得越慢。有声音时按间隔排拍，振动跟着拍子、跳过太近的那几拍，
+ * 快慢由嗒声来听。
  *
  * 用协程的 `delay` 排，不按音频的采样位置排（见 [FinderBeeper]）。
  */
@@ -272,16 +294,17 @@ suspend fun runFinderFeedback(
             delay(FEEDBACK_POLL_MILLIS)
             continue
         }
-        val due = lastBeep?.plus(i) ?: now
+        val m = mode()
+        val step = if (m.sound) i.toLong() else maxOf(i.toLong(), VIBRATE_MIN_GAP_MILLIS)
+        val due = lastBeep?.plus(step) ?: now
         if (now >= due) {
-            val m = mode()
             if (m.sound) beep()
             if (m.vibrate && shouldVibrate(now, lastVibrate)) {
                 vibrate()
                 lastVibrate = now
             }
             lastBeep = now
-            delay(minOf(i.toLong(), FEEDBACK_POLL_MILLIS))
+            delay(minOf(step, FEEDBACK_POLL_MILLIS))
         } else {
             delay(minOf(due - now, FEEDBACK_POLL_MILLIS))
         }

@@ -410,10 +410,9 @@ private fun PickRowView(row: FinderPickRow, onClick: () -> Unit) {
 private fun SeekContent(state: BleFinderUiState, actions: BleFinderActions) {
     val missing = stringResource(R.string.value_missing)
     val reading = state.reading
-    // 收不到很久、或者有「可能是它」的候选时，读数区下面多一块
-    val lost = (state.lostLong || state.candidate != null).takeIf { it }
-    FollowedBy(value = lost, gap = ToolboxDimens.SectionGapCompact, above = { SeekPanel(state) }) {
-        LostNote(state, actions.onSwitch)
+    // 收不到很久、或者有「可能是它」的候选时，读数区下面多一块；收起时画的是最后一份内容
+    FollowedBy(value = state.lostNote, gap = ToolboxDimens.SectionGapCompact, above = { SeekPanel(state) }) {
+        LostNote(it, actions.onSwitch)
     }
     // 声音停下的原因（耳机拔出等），振动照常
     FollowedBy(
@@ -528,10 +527,10 @@ private fun HeatBar(heat: Float, modifier: Modifier = Modifier) {
 
 /** 收不到很久时的说明，和「可能是它换了地址」的候选（点了才换，不自动换）。 */
 @Composable
-private fun LostNote(state: BleFinderUiState, onSwitch: (FinderPickRow) -> Unit) {
-    val candidate = state.candidate
+private fun LostNote(note: FinderLostNote, onSwitch: (FinderPickRow) -> Unit) {
+    val candidate = note.candidate
     val texts = listOfNotNull(
-        stringResource(R.string.blefinder_lost).takeIf { state.lostLong },
+        stringResource(R.string.blefinder_lost).takeIf { note.lostLong },
         candidate?.let {
             stringResource(
                 R.string.blefinder_candidate,

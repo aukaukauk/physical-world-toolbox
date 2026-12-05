@@ -41,7 +41,8 @@ import kotlinx.coroutines.launch
  * - 快照和用户操作合并成一条流按顺序交给 [FinderModel]，不会被两个线程同时改。
  * - 提示：寻找中、没按「暂停提示」、扫描在进行时（[feedbackLive]），[runFinderFeedback] 循环按最新的间隔触发嗒声（[FinderBeeper]）和振动
  *   （节拍器的 [BeatVibrator]）。声音不要音频焦点、和别的声音混放（和节拍器同一套配置），来一条通知不会把提示停掉。
- *   声音被系统停下（耳机拔出等）时不自动重开，页面说明原因，振动照常；按一次暂停 / 继续再试。
+ *   声音被系统停下（耳机拔出等）时不自动重开（扫描状态来回变也不开，[soundHeld]），页面说明原因，振动照常；
+ *   按一次暂停 / 继续、换提示方式或重新选设备再试。
  * - [pauseFeedback] 由页面在退到后台、离开时调用（`AudioPageEffects`）。
  */
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -69,6 +70,9 @@ class BleFinderViewModel(
     )
     private val model = FinderModel(initialAddress)
 
+    /** 声音被系统停下了（[systemStop]），用户操作以前不再开。 */
+    private val soundHeld = MutableStateFlow(false)
+
     /** 最新的提示间隔，节拍循环读。在合并后的那条流里写。 */
     @Volatile
     private var interval: Int? = null
@@ -79,7 +83,10 @@ class BleFinderViewModel(
     }
 
     /** 在本页的列表里点了一台：开始找。 */
-    fun pick(row: FinderPickRow) = controls.update { if (it.target != null) it else it.picked(row.address) }
+    fun pick(row: FinderPickRow) {
+        controls.update { if (it.target != null) it else it.picked(row.address) }
+        releaseSound()
+    }
 
     /** 回到选设备（只在目标是本页选的时候由返回键触发）。 */
     fun backToPick() = controls.update { it.backToPick() }
@@ -87,7 +94,10 @@ class BleFinderViewModel(
     /** 改找「可能是它换了地址」的那一台。 */
     fun switchTo(row: FinderPickRow) = controls.update { if (it.target == null) it else it.switchedTo(row.address) }
 
-    fun toggleFeedback() = controls.update { it.copy(feedbackOn = !it.feedbackOn) }
+    fun toggleFeedback() {
+        controls.update { it.copy(feedbackOn = !it.feedbackOn) }
+        releaseSound()
+    }
 
     /** 暂停提示：退到后台、离开页面时也调用。 */
     fun pauseFeedback() {
@@ -95,7 +105,18 @@ class BleFinderViewModel(
         output.stop()
     }
 
-    fun setMode(mode: FinderMode) = controls.update { if (mode in modes) it.copy(mode = mode) else it }
+    fun setMode(mode: FinderMode) {
+        controls.update { if (mode in modes) it.copy(mode = mode) else it }
+        releaseSound()
+    }
+
+    /**
+     * 用户操作过，声音可以再试。在改完开关之后调：先放开的话，按「暂停」的那一下会有一瞬间
+     * 「提示开着、没被拦住」，声音又从扬声器出来。
+     */
+    private fun releaseSound() {
+        soundHeld.value = false
+    }
 
     private sealed interface Input {
         data class Controls(val value: FinderControls) : Input
@@ -162,9 +183,13 @@ class BleFinderViewModel(
                 }
             }
         }
+        // 声音被系统停下（耳机拔出等）：记住，扫描状态来回变时不自动重开
+        viewModelScope.launch {
+            output.state.collect { if (systemStop(it) != null) soundHeld.value = true }
+        }
         // 声音输出：节拍循环在跑且要声音时开着（不响的时候放的是静音），否则关掉
         viewModelScope.launch {
-            combine(controls, active, scan) { c, a, s -> soundLive(c, a, s) }.distinctUntilChanged().collect { on ->
+            combine(controls, active, scan, soundHeld) { c, a, s, h -> soundLive(c, a, s, h) }.distinctUntilChanged().collect { on ->
                 if (on) output.start(beeper) else output.stop()
             }
         }

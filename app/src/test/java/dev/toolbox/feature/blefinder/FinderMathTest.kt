@@ -148,6 +148,8 @@ class FinderMathTest {
         assertNull(a.intervalMillis)
         assertNull(a.rssiDbm)
         assertEquals(0, a.silentSeconds)
+        tracker.onSnapshot(snapshot(101 * sec), "AA")
+        tracker.onSnapshot(snapshot(102 * sec), "AA")
         val b = tracker.onSnapshot(snapshot(103 * sec), "AA")
         assertEquals(3, b.silentSeconds)
         assertNull(b.device)
@@ -176,6 +178,7 @@ class FinderMathTest {
         val brief = tracker.onSnapshot(snapshot(12 * sec), "AA")
         assertTrue(brief.heard)
         assertEquals(-70f, brief.rssiDbm!!, 0f)
+        for (t in 13..19) tracker.onSnapshot(snapshot(t * sec), "AA")
         val gone = tracker.onSnapshot(snapshot(20 * sec), "AA")
         assertFalse(gone.heard)
         assertEquals(10, gone.silentSeconds)
@@ -183,6 +186,18 @@ class FinderMathTest {
         assertTrue(back.heard)
         assertEquals(0, back.silentSeconds)
         assertNotNull(back.intervalMillis)
+    }
+
+    @Test
+    fun `silence counts from when the scan came back, not from before it stopped`() {
+        val tracker = FinderTracker()
+        for (t in 1..10) tracker.onSnapshot(snapshot(t * sec, device("AA", -60f, t * sec)), "AA")
+        // 中间扫描停过（退到后台）：两份快照隔了 40 秒，回来的第一份是空表
+        val back = tracker.onSnapshot(snapshot(50 * sec), "AA")
+        assertFalse(back.heard)
+        assertEquals(0, back.silentSeconds)
+        for (t in 51..59) tracker.onSnapshot(snapshot(t * sec), "AA")
+        assertEquals(10, tracker.onSnapshot(snapshot(60 * sec), "AA").silentSeconds)
     }
 
     @Test

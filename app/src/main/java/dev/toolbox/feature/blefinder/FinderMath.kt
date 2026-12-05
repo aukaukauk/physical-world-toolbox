@@ -149,7 +149,10 @@ class TrendTracker(
  * @property rssiDbm 收得到时的信号（已平滑）；收不到为 null。
  * @property heat 收得到时的热度（[heat]）。
  * @property intervalMillis 收得到时的提示间隔（[beepIntervalMillis]）；收不到为 null，不提示。
- * @property silentSeconds 收不到时已经多少秒没收到（从最后一条广播算；从来没收到过就从开始找算）；收得到为 0。
+ * @property silentSeconds 扫描在进行、收不到时已经多少秒没收到：从最后一条广播（从来没收到过就从开始找）和扫描最近一次
+ *   重新开始两者里晚的那个算起，扫描停着（退到后台、蓝牙关着、等额度、失败）的时间不算；收得到或扫描没在进行时为 0。
+ * @property resuming 扫描刚开始或刚重新开始（不到 [HEARD_WINDOW_NANOS]），目标还没收到：数据源的设备表刚清空，
+ *   还说不准它在不在，不当作「没收到」。
  * @property near 信号不低于 [NEAR_DBM]。
  * @property bestDbm 这次找到现在收到过的最强信号，只增不减。
  * @property device 最近一次在设备表里时的样子；从来没见过为 null。
@@ -162,6 +165,7 @@ data class FinderReading(
     val intervalMillis: Int? = null,
     val trend: FinderTrend = FinderTrend.SETTLING,
     val silentSeconds: Int = 0,
+    val resuming: Boolean = false,
     val near: Boolean = false,
     val bestDbm: Float? = null,
     val device: BleDevice? = null,
@@ -172,7 +176,13 @@ data class FinderReading(
  * 跟着一台目标设备：每份扫描快照（每秒）算一次 [FinderReading]。
  *
  * 目标暂时不在设备表里（扫描刚重开、表被清空）但最近一条广播还在 [HEARD_WINDOW_NANOS] 之内时，照样算收得到，
- * 用最后知道的信号，提示不会断一下。不是线程安全的，只在收集快照的那一个协程里用。
+ * 用最后知道的信号，提示不会断一下。
+ *
+ * 扫描停过再开始（上一份不是扫描状态，或者两份之间隔了超过 [RESUME_GAP_NANOS]：退到后台又回来时数据源重新开始了扫描）
+ * 时记下重新开始的时刻：「多久没收到」从这一刻起算，停着的那段不算。开始找、重新开始以后的头 [HEARD_WINDOW_NANOS] 里
+ * 一次也没收到目标时是 [FinderReading.resuming]，不说「已 N 秒没收到」。
+ *
+ * 不是线程安全的，只在收集快照的那一个协程里用。
  */
 class FinderTracker(private val trendTracker: TrendTracker = TrendTracker()) {
     private val history = BleSignalHistory()
@@ -181,9 +191,28 @@ class FinderTracker(private val trendTracker: TrendTracker = TrendTracker()) {
     private var lastDevice: BleDevice? = null
     private var best: Float? = null
 
+    /** 上一份快照的时间；上一份不是扫描状态时为 null。 */
+    private var lastScanningNanos: Long? = null
+
+    /** 扫描最近一次停过又开始的时刻；开始找以来没停过为 null。 */
+    private var resumedNanos: Long? = null
+
+    /** 开始找或扫描重新开始以后收到过目标。 */
+    private var heardSinceResume = false
+
     fun onSnapshot(snapshot: BleScanSnapshot, address: String): FinderReading {
         val now = snapshot.timestampNanos
+        val first = startNanos == null
         val start = startNanos ?: now.also { startNanos = it }
+        val scanning = snapshot.state == BleScanState.SCANNING
+        if (scanning) {
+            val last = lastScanningNanos
+            if (!first && (last == null || now - last > RESUME_GAP_NANOS)) {
+                resumedNanos = now
+                heardSinceResume = false
+            }
+        }
+        lastScanningNanos = now.takeIf { scanning }
         val live = snapshot.devices.firstOrNull { it.address == address }
         if (live != null) {
             lastDevice = live
@@ -193,18 +222,22 @@ class FinderTracker(private val trendTracker: TrendTracker = TrendTracker()) {
         history.add(now, listOfNotNull(live))
         val heardAt = lastHeardNanos
         val device = lastDevice
-        val heard = snapshot.state == BleScanState.SCANNING && heardAt != null && device != null && now - heardAt <= HEARD_WINDOW_NANOS
+        val heard = scanning && heardAt != null && device != null && now - heardAt <= HEARD_WINDOW_NANOS
         val rssi = if (heard) device.rssiDbm else null
         val trend = if (rssi != null) trendTracker.update(rssi, now) else trendTracker.trend
         if (rssi != null) best = best?.coerceAtLeast(rssi) ?: rssi
         val h = rssi?.let(::heat)
+        if (rssi != null) heardSinceResume = true
+        val listening = scanning && rssi == null
+        val silentSince = (heardAt ?: start).let { from -> resumedNanos?.let { maxOf(from, it) } ?: from }
         return FinderReading(
             heard = rssi != null,
             rssiDbm = rssi,
             heat = h,
             intervalMillis = h?.let(::beepIntervalMillis),
             trend = trend,
-            silentSeconds = if (rssi != null) 0 else ((now - (heardAt ?: start)) / NANOS_PER_SECOND).toInt().coerceAtLeast(0),
+            silentSeconds = if (listening) ((now - silentSince) / NANOS_PER_SECOND).toInt().coerceAtLeast(0) else 0,
+            resuming = listening && !heardSinceResume && now - (resumedNanos ?: start) < HEARD_WINDOW_NANOS,
             near = rssi != null && rssi >= NEAR_DBM,
             bestDbm = best,
             device = device,
@@ -214,6 +247,9 @@ class FinderTracker(private val trendTracker: TrendTracker = TrendTracker()) {
 
     private companion object {
         const val NANOS_PER_SECOND = 1_000_000_000L
+
+        /** 数据源每秒一份；两份之间超过 2.5 秒就当中间停过、数据源重新开始了扫描。偶尔晚到一份不算。 */
+        const val RESUME_GAP_NANOS = 2_500_000_000L
     }
 }
 

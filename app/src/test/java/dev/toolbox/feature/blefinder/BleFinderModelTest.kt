@@ -89,7 +89,7 @@ class BleFinderModelTest {
         model.state(controls, true, modes)
         model.onSnapshot(snapshot(1 * sec, device("AA", -50f, 1 * sec, "Band")))
         assertEquals(-50f, model.state(controls, true, modes).reading.bestDbm!!, 0f)
-        model.onSnapshot(snapshot(20 * sec, device("CC", -70f, 20 * sec, "Band")))
+        for (t in 2..20) model.onSnapshot(snapshot(t * sec, device("CC", -70f, t * sec, "Band")))
         val lost = model.state(controls, true, modes)
         assertFalse(lost.reading.heard)
         assertEquals("CC", lost.candidate?.address)
@@ -153,13 +153,87 @@ class BleFinderModelTest {
         val model = FinderModel(initialTarget = "AA")
         val controls = FinderControls(target = "AA")
         model.onSnapshot(snapshot(10 * sec, device("AA", -60f, 10 * sec)))
-        model.onSnapshot(snapshot(40 * sec))
+        for (t in 11..40) model.onSnapshot(snapshot(t * sec))
         assertFalse(model.state(controls, true, modes).lostLong)
         model.onSnapshot(snapshot(41 * sec))
         val state = model.state(controls, true, modes)
         assertTrue(state.lostLong)
         assertEquals(31, state.reading.silentSeconds)
         assertEquals(FinderChip.SILENT, finderChip(state))
+    }
+
+    // ── 扫描停过再开始 ──
+
+    @Test
+    fun `time away from the scan is not counted as silence`() {
+        val model = FinderModel(initialTarget = "AA")
+        val controls = FinderControls(target = "AA")
+        for (t in 1..10) model.onSnapshot(snapshot(t * sec, device("AA", -60f, t * sec)))
+        // 退到后台 40 秒再回来：数据源重新开始扫描，第一份是空表
+        model.onSnapshot(snapshot(50 * sec))
+        val back = model.state(controls, true, modes)
+        assertFalse(back.reading.heard)
+        assertFalse(back.lostLong)
+        assertEquals(FinderChip.STARTING, finderChip(back))
+        model.onSnapshot(snapshot(51 * sec, device("AA", -62f, 51 * sec)))
+        assertTrue(model.state(controls, true, modes).reading.heard)
+    }
+
+    @Test
+    fun `waiting or failing scans do not count as silence`() {
+        val model = FinderModel(initialTarget = "AA")
+        val controls = FinderControls(target = "AA")
+        for (t in 1..10) model.onSnapshot(snapshot(t * sec, device("AA", -60f, t * sec)))
+        for (t in 11..45) model.onSnapshot(snapshot(t * sec, state = BleScanState.FAILED))
+        assertFalse(model.state(controls, true, modes).lostLong)
+        model.onSnapshot(snapshot(46 * sec))
+        val resumed = model.state(controls, true, modes)
+        assertFalse(resumed.lostLong)
+        assertEquals(FinderChip.STARTING, finderChip(resumed))
+        // 重新扫满 5 秒还没收到：从重新开始的那一刻算
+        for (t in 47..51) model.onSnapshot(snapshot(t * sec))
+        val silent = model.state(controls, true, modes)
+        assertEquals(FinderChip.SILENT, finderChip(silent))
+        assertEquals(5, silent.reading.silentSeconds)
+    }
+
+    @Test
+    fun `a fresh scan says starting before it calls the target silent`() {
+        val model = FinderModel(initialTarget = "AA")
+        val controls = FinderControls(target = "AA")
+        model.onSnapshot(snapshot(sec))
+        assertEquals(FinderChip.STARTING, finderChip(model.state(controls, true, modes)))
+        for (t in 2..6) model.onSnapshot(snapshot(t * sec))
+        val silent = model.state(controls, true, modes)
+        assertEquals(FinderChip.SILENT, finderChip(silent))
+        assertEquals(5, silent.reading.silentSeconds)
+    }
+
+    @Test
+    fun `no candidate while a restarted scan is still refilling`() {
+        val model = FinderModel(initialTarget = "AA")
+        val controls = FinderControls(target = "AA")
+        for (t in 1..10) model.onSnapshot(snapshot(t * sec, device("AA", -60f, t * sec, "Band")))
+        // 回来的头几秒同款先进了表、目标还没再广播：不能就此说它换了地址
+        model.onSnapshot(snapshot(50 * sec, device("CC", -70f, 50 * sec, "Band")))
+        assertNull(model.state(controls, true, modes).candidate)
+        for (t in 51..55) model.onSnapshot(snapshot(t * sec, device("CC", -70f, t * sec, "Band")))
+        assertEquals("CC", model.state(controls, true, modes).candidate?.address)
+    }
+
+    @Test
+    fun `the lost note carries what it shows`() {
+        val candidate = FinderPickRow("CC", "Band", "CC", null, -70)
+        val base = BleFinderUiState(
+            stage = FinderStage.SEEK,
+            scan = BleScanState.SCANNING,
+            reading = FinderReading(heard = false, silentSeconds = 5),
+        )
+        assertNull(base.lostNote)
+        assertEquals(FinderLostNote(lostLong = false, candidate = candidate), base.copy(candidate = candidate).lostNote)
+        val long = base.copy(reading = FinderReading(heard = false, silentSeconds = 31))
+        assertEquals(FinderLostNote(lostLong = true, candidate = null), long.lostNote)
+        assertNull(base.copy(reading = FinderReading(heard = true)).lostNote)
     }
 
     // ── 状态标签 ──
@@ -200,6 +274,23 @@ class BleFinderModelTest {
         assertNull(audioStopShown(AudioOutputState.Idle(), wantsSound = true))
         assertNull(audioStopShown(AudioOutputState.Starting, wantsSound = true))
         assertNull(audioStopShown(AudioOutputState.Playing(OutputRoute.SPEAKER), wantsSound = true))
+    }
+
+    @Test
+    fun `sound stopped by the system stays off when the scan comes back`() {
+        val seeking = FinderControls(target = "AA")
+        // 耳机断开：系统停下的，记住；自己停的、正在放的不算
+        assertEquals(StopReason.BECOMING_NOISY, systemStop(AudioOutputState.Idle(StopReason.BECOMING_NOISY)))
+        assertEquals(StopReason.OPEN_FAILED, systemStop(AudioOutputState.Idle(StopReason.OPEN_FAILED)))
+        assertNull(systemStop(AudioOutputState.Idle(StopReason.REQUESTED)))
+        assertNull(systemStop(AudioOutputState.Idle()))
+        assertNull(systemStop(AudioOutputState.Playing(OutputRoute.SPEAKER)))
+        // 蓝牙关了又开、失败后自动重试：扫描回到 SCANNING 也不开声音，振动照常
+        for (scan in listOf(BleScanState.BLUETOOTH_OFF, BleScanState.FAILED, BleScanState.SCANNING)) {
+            assertFalse(soundLive(seeking, active = true, scan = scan, held = true))
+        }
+        assertTrue(feedbackLive(seeking, active = true, scan = BleScanState.SCANNING))
+        assertTrue(soundLive(seeking, active = true, scan = BleScanState.SCANNING, held = false))
     }
 
     @Test
@@ -259,6 +350,43 @@ class BleFinderModelTest {
         assertEquals(listOf(0L, 400L, 800L, 1200L, 1600L), rec.beeps)
         assertEquals(rec.beeps, rec.vibrations)
         job.cancel()
+    }
+
+    @Test
+    fun `vibration only keeps a 250 ms pace when hints are faster`() = runTest {
+        val rec = Recorder()
+        val job = launch {
+            runFinderFeedback({ 240 }, { FinderMode.VIBRATION }, { testScheduler.currentTime }, { rec.beeps += testScheduler.currentTime }, {
+                rec.vibrations += testScheduler.currentTime
+            })
+        }
+        runCurrent()
+        advanceTimeBy(800)
+        runCurrent()
+        assertEquals(listOf(0L, 250L, 500L, 750L), rec.vibrations)
+        assertTrue(rec.beeps.isEmpty())
+        job.cancel()
+    }
+
+    @Test
+    fun `vibration only never slows down as the hints speed up`() = runTest {
+        var last = Long.MAX_VALUE
+        for (interval in 400 downTo 120 step 5) {
+            val rec = Recorder()
+            val job = launch {
+                runFinderFeedback({ interval }, { FinderMode.VIBRATION }, { testScheduler.currentTime }, {}, {
+                    rec.vibrations += testScheduler.currentTime
+                })
+            }
+            advanceTimeBy(3000)
+            runCurrent()
+            job.cancel()
+            val gaps = rec.vibrations.zipWithNext { a, b -> b - a }.distinct()
+            assertEquals("interval $interval: $gaps", 1, gaps.size)
+            val gap = gaps.single()
+            assertTrue("interval $interval: $gap after $last", gap in VIBRATE_MIN_GAP_MILLIS..last)
+            last = gap
+        }
     }
 
     @Test
