@@ -62,6 +62,7 @@ internal data class HistoryRow(val key: Any, val label: String, val value: Strin
 
 /**
  * 结果历史：白卡片，最新的在前，最多画 [HISTORY_ROWS] 行，多的写一句 [moreText]。
+ * 调用方只需给前 [HISTORY_ROWS] 行（每行都要取字符串，画不出来的不必取），[total] 是总条数。
  * 多一条、清空时卡片高度平滑过渡（只动卡片高度，不做逐行动画）。
  *
  * @param trailing 标题右边的小字（例如总数）；没有时为 null。
@@ -71,6 +72,7 @@ internal fun ResultHistoryCard(
     title: String,
     emptyText: String,
     rows: List<HistoryRow>,
+    total: Int,
     moreText: @Composable (Int) -> String,
     trailing: String? = null,
 ) {
@@ -108,10 +110,12 @@ internal fun ResultHistoryCard(
                 }
             }
         }
-        if (rows.size > HISTORY_ROWS) {
-            Text(moreText(rows.size - HISTORY_ROWS), style = typography.label, color = colors.inkSecondary)
+        val shown = minOf(rows.size, HISTORY_ROWS)
+        if (total > shown) {
+            Text(moreText(total - shown), style = typography.label, color = colors.inkSecondary)
         }
     }
 }
 
-private const val HISTORY_ROWS = 6
+/** 历史卡最多画几行。 */
+internal const val HISTORY_ROWS = 6

@@ -181,7 +181,9 @@ class FreeFallDetector {
             return null
         }
         val dt = t - prevT
-        if (dt <= 0 || dt > FreeFallMath.GAP_NANOS) {
+        // 精度变化时数据流会把上一条原样再发一次（时间戳不变），不是新读数，跳过就行，别把正在进行的下落丢掉
+        if (dt == 0L) return null
+        if (dt < 0 || dt > FreeFallMath.GAP_NANOS) {
             reset()
             remember(t, m)
             return null

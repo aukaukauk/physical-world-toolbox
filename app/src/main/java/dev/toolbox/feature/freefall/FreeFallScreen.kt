@@ -98,7 +98,7 @@ fun FreeFallScreen(
                 ToolActionRow(
                     primary = {
                         PrimaryActionButton(
-                            text = stringResource(primaryLabel(state)),
+                            text = stringResource(state.primaryLabel()),
                             onClick = onNext,
                             modifier = Modifier.fillMaxWidth(),
                             active = state.armed,
@@ -195,13 +195,15 @@ fun FreeFallScreen(
         ResultHistoryCard(
             title = stringResource(R.string.freefall_history),
             emptyText = stringResource(R.string.freefall_history_empty),
-            rows = state.history.map { record ->
+            // 只给要画的那几行取字符串；总数另给，用来写「还有几条」
+            rows = state.history.take(HISTORY_ROWS).map { record ->
                 HistoryRow(
                     key = record.number,
                     label = stringResource(R.string.freefall_history_number, record.number, FreeFallMath.formatThree(record.fallSeconds)),
                     value = stringResource(R.string.freefall_history_value, FreeFallMath.formatTwo(record.heightMeters)),
                 )
             },
+            total = state.history.size,
             moreText = { n -> stringResource(R.string.freefall_history_more, n) },
         )
         NoteBar(text = stringResource(R.string.freefall_formula), label = stringResource(R.string.ui_note_formula))
@@ -211,12 +213,6 @@ fun FreeFallScreen(
 private enum class FreeFallPanel { CONFIRM, FAILURE, READING }
 
 private data class FreeFallPanelTarget(val kind: FreeFallPanel, val state: FreeFallUiState)
-
-private fun primaryLabel(state: FreeFallUiState): Int = when (state.stage) {
-    FreeFallStage.IDLE -> if (state.outcome != null) R.string.freefall_again else R.string.freefall_start
-    FreeFallStage.CONFIRM -> R.string.freefall_start_confirmed
-    FreeFallStage.ARMED -> R.string.freefall_cancel
-}
 
 /** 本次打开第一次点开始时的确认：手机会真的掉下去。 */
 @Composable
@@ -242,61 +238,20 @@ private fun ReadingPanel(state: FreeFallUiState) {
     val valueText = result?.let { FreeFallMath.formatTwo(it.heightMeters) } ?: stringResource(R.string.value_missing)
     val description = stringResource(R.string.freefall_reading_description, valueText)
     InstrumentPanel(category.container, verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        StatusChip(stringResource(statusLabel(state)), modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
+        StatusChip(stringResource(state.statusLabel()), modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
         HeroReading(
             value = valueText,
             unit = stringResource(R.string.freefall_unit_meters),
             style = typography.readingPanel,
             modifier = Modifier.semantics(mergeDescendants = true) { contentDescription = description },
         )
+        val note = state.panelNote()
         Text(
-            text = panelNote(state),
+            text = stringResource(note.res, *note.args.toTypedArray()),
             style = typography.bodyStrong,
             color = category.onContainerSecondary,
             modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
         )
-    }
-}
-
-private fun statusLabel(state: FreeFallUiState): Int {
-    if (state.armed) {
-        return when (state.live?.phase) {
-            null -> R.string.freefall_status_starting
-            FallPhase.SETTLING -> R.string.freefall_status_settling
-            FallPhase.READY -> R.string.freefall_status_ready
-            FallPhase.FALLING -> R.string.freefall_status_falling
-        }
-    }
-    return when (state.outcome) {
-        is FallOutcome.Measured -> R.string.freefall_status_result
-        is FallOutcome.Discarded -> R.string.freefall_status_discarded
-        null -> R.string.freefall_status_idle
-    }
-}
-
-@Composable
-private fun panelNote(state: FreeFallUiState): String {
-    if (state.armed) {
-        val phase = state.live?.phase
-        return stringResource(
-            if (phase == FallPhase.READY || phase == FallPhase.FALLING) R.string.freefall_hint_release else R.string.freefall_hint_settling,
-        )
-    }
-    return when (val outcome = state.outcome) {
-        is FallOutcome.Measured -> stringResource(
-            R.string.freefall_hint_result,
-            FreeFallMath.formatThree(outcome.record.fallSeconds),
-            FreeFallMath.formatTwo(outcome.record.impactSpeed),
-        )
-        is FallOutcome.Discarded -> stringResource(
-            when (outcome.reason) {
-                FallReject.THROWN -> R.string.freefall_reject_thrown
-                FallReject.NO_IMPACT -> R.string.freefall_reject_no_impact
-                FallReject.TOO_LONG -> R.string.freefall_reject_too_long
-                FallReject.TIMEOUT -> R.string.freefall_reject_timeout
-            },
-        )
-        null -> stringResource(R.string.freefall_hint_idle)
     }
 }
 
@@ -330,7 +285,7 @@ private fun FreeFallReadyPreview() = FreeFallPreview(
     FreeFallUiState(
         stage = FreeFallStage.ARMED,
         history = sampleHistory,
-        live = FallLive(FallPhase.READY, 400),
+        live = FallLive(FallPhase.READY),
         rateHz = 400,
     ),
 )

@@ -1,5 +1,6 @@
 package dev.toolbox.feature.freefall
 
+import dev.toolbox.R
 import dev.toolbox.ui.haptics.HapticKind
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -140,5 +141,73 @@ class FreeFallStageTest {
         assertNull(FreeFallUiState(outcome = FallOutcome.Discarded(FallReject.NO_IMPACT)).result)
         assertTrue(FreeFallUiState(stage = FreeFallStage.ARMED).armed)
         assertFalse(FreeFallUiState(stage = FreeFallStage.CONFIRM).armed)
+    }
+
+    @Test
+    fun `labels and notes while idle follow the last outcome`() {
+        val record = FallRecord(3, 451_600_000L, 2_500_000L)
+        val none = FreeFallUiState()
+        assertEquals(R.string.freefall_start, none.primaryLabel())
+        assertEquals(R.string.freefall_status_idle, none.statusLabel())
+        assertEquals(FallText(R.string.freefall_hint_idle), none.panelNote())
+
+        val measured = FreeFallUiState(outcome = FallOutcome.Measured(record))
+        assertEquals(R.string.freefall_again, measured.primaryLabel())
+        assertEquals(R.string.freefall_status_result, measured.statusLabel())
+        assertEquals(
+            FallText(
+                R.string.freefall_hint_result,
+                listOf(FreeFallMath.formatThree(record.fallSeconds), FreeFallMath.formatTwo(record.impactSpeed)),
+            ),
+            measured.panelNote(),
+        )
+
+        val notes = mapOf(
+            FallReject.THROWN to R.string.freefall_reject_thrown,
+            FallReject.NO_IMPACT to R.string.freefall_reject_no_impact,
+            FallReject.TOO_LONG to R.string.freefall_reject_too_long,
+            FallReject.TIMEOUT to R.string.freefall_reject_timeout,
+        )
+        assertEquals(FallReject.entries.toSet(), notes.keys)
+        for ((reason, note) in notes) {
+            val discarded = FreeFallUiState(outcome = FallOutcome.Discarded(reason))
+            assertEquals(R.string.freefall_again, discarded.primaryLabel())
+            assertEquals(R.string.freefall_status_discarded, discarded.statusLabel())
+            assertEquals(FallText(note), discarded.panelNote())
+        }
+    }
+
+    @Test
+    fun `labels and notes while armed follow the detector phase`() {
+        fun armed(phase: FallPhase?) = FreeFallUiState(stage = FreeFallStage.ARMED, live = phase?.let { FallLive(it) })
+        val expected = listOf(
+            Triple(null, R.string.freefall_status_starting, R.string.freefall_hint_settling),
+            Triple(FallPhase.SETTLING, R.string.freefall_status_settling, R.string.freefall_hint_settling),
+            Triple(FallPhase.READY, R.string.freefall_status_ready, R.string.freefall_hint_release),
+            Triple(FallPhase.FALLING, R.string.freefall_status_falling, R.string.freefall_hint_release),
+        )
+        assertEquals(FallPhase.entries.size + 1, expected.size)
+        for ((phase, status, note) in expected) {
+            val state = armed(phase)
+            assertEquals(R.string.freefall_cancel, state.primaryLabel())
+            assertEquals(status, state.statusLabel())
+            assertEquals(FallText(note), state.panelNote())
+        }
+        // 测量中不看上一次的结局（开始新的一次时 outcome 已清，这里防的是以后漏清）
+        val stale = FreeFallUiState(
+            stage = FreeFallStage.ARMED,
+            outcome = FallOutcome.Discarded(FallReject.THROWN),
+            live = FallLive(FallPhase.READY),
+        )
+        assertEquals(R.string.freefall_cancel, stale.primaryLabel())
+        assertEquals(R.string.freefall_status_ready, stale.statusLabel())
+        assertEquals(FallText(R.string.freefall_hint_release), stale.panelNote())
+    }
+
+    @Test
+    fun `the confirmation asks to start once confirmed`() {
+        assertEquals(R.string.freefall_start_confirmed, FreeFallUiState(stage = FreeFallStage.CONFIRM).primaryLabel())
+        val after = FreeFallUiState(stage = FreeFallStage.CONFIRM, outcome = FallOutcome.Discarded(FallReject.TIMEOUT))
+        assertEquals(R.string.freefall_start_confirmed, after.primaryLabel())
     }
 }

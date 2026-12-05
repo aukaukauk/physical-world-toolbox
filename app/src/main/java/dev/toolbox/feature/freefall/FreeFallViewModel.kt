@@ -1,8 +1,10 @@
 package dev.toolbox.feature.freefall
 
 import android.os.SystemClock
+import androidx.annotation.StringRes
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import dev.toolbox.R
 import dev.toolbox.core.catalog.DataSourceId
 import dev.toolbox.core.source.DataSources
 import dev.toolbox.core.source.SensorStatus
@@ -57,8 +59,14 @@ sealed interface FallOutcome {
     data class Discarded(val reason: FallReject) : FallOutcome
 }
 
-/** 测量中交给界面的快照：检测器的阶段、实测采样率（取整，拿不到时为 null）。 */
-data class FallLive(val phase: FallPhase, val rateHz: Int?)
+/**
+ * 测量中交给界面的快照：只有检测器的阶段。实测采样率按条抖动（399/400/401），放进来去重就不起作用了，
+ * 所以单独存，见 [FreeFallUiState.rateHz]。
+ */
+data class FallLive(val phase: FallPhase)
+
+/** 一句带参数的界面文字：资源 id 和已经格式化好的参数。 */
+data class FallText(@StringRes val res: Int, val args: List<String> = emptyList())
 
 /** 主按钮按下去以后去哪一步：没确认过垫子先去确认，确认过直接开始；测量中按下是取消。 */
 internal fun nextStage(stage: FreeFallStage, acknowledged: Boolean): FreeFallStage = when (stage) {
@@ -144,6 +152,57 @@ data class FreeFallUiState(
     /** 最近一次准备测出来的结果；作废、没测过、开始了新的一次时为 null。 */
     val result: FallRecord? get() = (outcome as? FallOutcome.Measured)?.record
 
+    /** 主按钮上的字：没在测时看有没有上一次的结局，确认面板上是「确认并开始」，测量中是取消。 */
+    @StringRes
+    fun primaryLabel(): Int = when (stage) {
+        FreeFallStage.IDLE -> if (outcome != null) R.string.freefall_again else R.string.freefall_start
+        FreeFallStage.CONFIRM -> R.string.freefall_start_confirmed
+        FreeFallStage.ARMED -> R.string.freefall_cancel
+    }
+
+    /** 读数区的状态标签：测量中跟着检测器的阶段走，没在测时看结局。 */
+    @StringRes
+    fun statusLabel(): Int {
+        if (armed) {
+            return when (live?.phase) {
+                null -> R.string.freefall_status_starting
+                FallPhase.SETTLING -> R.string.freefall_status_settling
+                FallPhase.READY -> R.string.freefall_status_ready
+                FallPhase.FALLING -> R.string.freefall_status_falling
+            }
+        }
+        return when (outcome) {
+            is FallOutcome.Measured -> R.string.freefall_status_result
+            is FallOutcome.Discarded -> R.string.freefall_status_discarded
+            null -> R.string.freefall_status_idle
+        }
+    }
+
+    /** 读数区下面那句说明：测量中是拿稳或松手的提示，没在测时是结果、作废原因或开始前的说明。 */
+    fun panelNote(): FallText {
+        if (armed) {
+            val phase = live?.phase
+            return FallText(
+                if (phase == FallPhase.READY || phase == FallPhase.FALLING) R.string.freefall_hint_release else R.string.freefall_hint_settling,
+            )
+        }
+        return when (val o = outcome) {
+            is FallOutcome.Measured -> FallText(
+                R.string.freefall_hint_result,
+                listOf(FreeFallMath.formatThree(o.record.fallSeconds), FreeFallMath.formatTwo(o.record.impactSpeed)),
+            )
+            is FallOutcome.Discarded -> FallText(
+                when (o.reason) {
+                    FallReject.THROWN -> R.string.freefall_reject_thrown
+                    FallReject.NO_IMPACT -> R.string.freefall_reject_no_impact
+                    FallReject.TOO_LONG -> R.string.freefall_reject_too_long
+                    FallReject.TIMEOUT -> R.string.freefall_reject_timeout
+                },
+            )
+            null -> FallText(R.string.freefall_hint_idle)
+        }
+    }
+
     /** 出结局时的触感：测出来了确认，作废了拒绝。 */
     fun outcomeHaptic(): HapticKind? = when (outcome) {
         is FallOutcome.Measured -> HapticKind.CONFIRM
@@ -154,7 +213,7 @@ data class FreeFallUiState(
 
 /**
  * 自由落体测高。只在「测量中」按最快采样率订阅加速度计，每条读数喂给一个新的 [FreeFallDetector]（Default 线程），
- * 有事件就记进 [FreeFallSession]；界面只拿阶段和采样率的快照（去重、conflate），几百赫兹的读数不逐条重组。
+ * 有事件就记进 [FreeFallSession]；界面只拿阶段的快照（去重、conflate），几百赫兹的读数不逐条重组。
  * 结果只留在 ViewModel 里，离开页面即清。
  */
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -184,12 +243,18 @@ class FreeFallViewModel(
                     // 数据流会先补发最近一条，可能是别的页面留下的旧读数
                     val since = clock()
                     val detector = FreeFallDetector()
-                    s.readings(FASTEST_PERIOD_MICROS).collect { r ->
-                        if (r.timestampNanos < since) return@collect
-                        detector.add(r.timestampNanos, r.x, r.y, r.z)?.let { event -> session.update { it.onEvent(event) } }
-                        val rate = r.sampleRateHz?.roundToInt()
-                        if (rate != null) rateHz.value = rate
-                        emit(FallLive(detector.phase, rate))
+                    var rate: Int? = null
+                    try {
+                        s.readings(FASTEST_PERIOD_MICROS).collect { r ->
+                            if (r.timestampNanos < since) return@collect
+                            detector.add(r.timestampNanos, r.x, r.y, r.z)?.let { event -> session.update { it.onEvent(event) } }
+                            r.sampleRateHz?.roundToInt()?.let { rate = it }
+                            // 采样率逐条在抖，只在第一次拿到时写一次，其余等这次测量结束再写，免得整页跟着读数重组
+                            if (rateHz.value == null) rateHz.value = rate
+                            emit(FallLive(detector.phase))
+                        }
+                    } finally {
+                        rate?.let { rateHz.value = it }
                     }
                 }
             }

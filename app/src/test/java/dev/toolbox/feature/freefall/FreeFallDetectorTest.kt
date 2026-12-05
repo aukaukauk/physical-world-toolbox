@@ -163,6 +163,30 @@ class FreeFallDetectorTest {
     }
 
     @Test
+    fun `a repeated reading in mid fall is skipped and the drop still lands`() {
+        val (f, expected) = drop(fallHold = 0.4)
+        val samples = signal(200, 1.5) { _, s -> f(s) }
+        val plain = run(samples)
+        // 0.75 s 处在失重段中间：同一条读数再来一次（精度变化时数据流就是这样补发的）
+        val i = samples.indexOfFirst { (it.t - T0) / 1e9 >= 0.75 }
+        val detector = FreeFallDetector()
+        run(samples.take(i + 1), detector)
+        assertEquals(FallPhase.FALLING, detector.phase)
+        val repeated = run(samples.take(i + 1) + samples[i] + samples.drop(i + 1))
+        assertLanded(repeated, expected, 1.0 / 200 + 0.001)
+        assertEquals(plain, repeated)
+    }
+
+    @Test
+    fun `a repeated reading while holding still keeps the ready timer`() {
+        val detector = FreeFallDetector()
+        val still = signal(200, 0.35) { _, _ -> 1.0 }
+        // 每条都重复一次也照样在 0.3 秒后可以松手
+        run(still.flatMap { listOf(it, it) }, detector)
+        assertEquals(FallPhase.READY, detector.phase)
+    }
+
+    @Test
     fun `holding still for over a minute times out once`() {
         assertEquals(listOf(FallEvent.Rejected(FallReject.TIMEOUT)), run(signal(200, 61.0) { _, _ -> 1.0 }))
     }
