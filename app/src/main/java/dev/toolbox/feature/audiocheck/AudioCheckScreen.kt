@@ -184,7 +184,7 @@ fun AudioCheckScreen(
                     onAction = onPermissionAction,
                     containerColor = category.container,
                 )
-                is PanelSlot.Failure -> FailurePanel(s.failure, onRetry)
+                is PanelSlot.Failure -> FailurePanel(s.failure, enabled = state.canToggle, onRetry = onRetry)
                 PanelSlot.Reading -> CheckPanel(state, missing)
             }
         }
@@ -464,9 +464,9 @@ private sealed interface PanelSlot {
 /** 主读数区里各行的间距。 */
 private val PanelGap = 12.dp
 
-/** 麦克风打不开或中途断了：占主读数区的位置，说明原因，给「重试」。 */
+/** 麦克风打不开或中途断了：占主读数区的位置，说明原因，给「重试」。「重试」和主按钮一样，外接输出时置灰。 */
 @Composable
-private fun FailurePanel(failure: MicFailure, onRetry: () -> Unit) {
+private fun FailurePanel(failure: MicFailure, enabled: Boolean, onRetry: () -> Unit) {
     InstrumentPanel(
         containerColor = Category.DEVICE.color.container,
         verticalArrangement = Arrangement.spacedBy(18.dp),
@@ -486,6 +486,7 @@ private fun FailurePanel(failure: MicFailure, onRetry: () -> Unit) {
             text = stringResource(R.string.audiocheck_mic_retry),
             onClick = onRetry,
             modifier = Modifier.fillMaxWidth(),
+            enabled = enabled,
         )
     }
 }
@@ -582,6 +583,6 @@ private fun AudioCheckNoListPreview() = AudioCheckPreview(
 private fun AudioCheckLargeFontPreview() = AudioCheckPreview(
     AudioCheckUiState(
         hardware = previewHardware,
-        measure = CheckMeasure(result = previewResult(), stopReason = StopReason.FOCUS_LOST),
+        measure = CheckMeasure(result = previewResult(gated = false, clipped = true), stopReason = StopReason.FOCUS_LOST),
     ),
 )

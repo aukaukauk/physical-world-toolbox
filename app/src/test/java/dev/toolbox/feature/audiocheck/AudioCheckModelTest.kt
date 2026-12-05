@@ -89,6 +89,23 @@ class AudioCheckModelTest {
         assertFalse(user.measuring)
         assertEquals(result, user.result)
         assertNull(user.note)
+        assertEquals(CheckStatus.DONE, stopped.status)
+        assertEquals(CheckStatus.DONE, user.status)
+    }
+
+    @Test
+    fun `aborting without a previous result reads as not measured yet`() {
+        val fresh = CheckMeasure().started()
+        val routed = fresh.routeChanged(OutputRoute.WIRED)
+        assertFalse(routed.measuring)
+        assertNull(routed.result)
+        assertEquals(CheckStatus.IDLE, routed.status)
+        val lost = fresh.outputStopped(StopReason.FOCUS_LOST)
+        assertNull(lost.result)
+        assertEquals(CheckStatus.IDLE, lost.status)
+        val user = fresh.stopped()
+        assertNull(user.result)
+        assertEquals(CheckStatus.IDLE, user.status)
     }
 
     @Test
@@ -106,6 +123,10 @@ class AudioCheckModelTest {
         assertFalse(AudioCheckUiState(route = OutputRoute.WIRED).canToggle)
         assertFalse(AudioCheckUiState(hasMicrophone = false).canToggle)
         assertTrue(AudioCheckUiState(route = OutputRoute.WIRED, measure = CheckMeasure(measuring = true)).canToggle)
+        // 出错面板的「重试」跟主按钮同一个条件：出错后接上耳机，不能再开始
+        val failed = CheckMeasure(failure = MicFailure.OPEN_FAILED)
+        assertTrue(AudioCheckUiState(measure = failed).canToggle)
+        assertFalse(AudioCheckUiState(route = OutputRoute.BLUETOOTH, measure = failed).canToggle)
         assertTrue(AudioCheckUiState(route = OutputRoute.BLUETOOTH).externalOutput)
         assertFalse(AudioCheckUiState(route = OutputRoute.EARPIECE).externalOutput)
     }

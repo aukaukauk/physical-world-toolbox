@@ -124,9 +124,9 @@ class AudioCheckViewModel(context: Context, private val microphone: MicrophoneSo
         if (job != null) stop() else begin()
     }
 
-    /** 麦克风出错后点「重试」：重新测一次（重新订阅会重新打开麦克风）。 */
+    /** 麦克风出错后点「重试」：重新测一次（重新订阅会重新打开麦克风）。条件和主按钮一样，外接输出时不开始。 */
     fun retry() {
-        if (job == null) begin()
+        if (job == null && state.value.canToggle) begin()
     }
 
     /** 立即停止。离开页面、退到后台、权限被收回时页面调用。 */
