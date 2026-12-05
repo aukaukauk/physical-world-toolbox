@@ -1,0 +1,117 @@
+package dev.toolbox.feature.freefall
+
+import androidx.compose.animation.animateContentSize
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.key
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.dp
+import dev.toolbox.core.catalog.Category
+import dev.toolbox.ui.color
+import dev.toolbox.ui.components.ControlCard
+import dev.toolbox.ui.components.InstrumentPanel
+import dev.toolbox.ui.components.NumericText
+import dev.toolbox.ui.components.PrimaryActionButton
+import dev.toolbox.ui.components.StatusChip
+import dev.toolbox.ui.theme.ToolboxTheme
+
+// 运动分类里「开始 → 做动作 → 出结果」这几页共用的小件：本机不支持面板、传感器出错面板、结果历史卡。
+// 都画成运动分类色，别的包直接 import。
+
+/** 本机没有要用的传感器：分类色块里一个状态标签加一句说明，占主读数区的位置。 */
+@Composable
+internal fun MotionUnsupportedPanel(chip: String, text: String) {
+    val typography = ToolboxTheme.typography
+    InstrumentPanel(containerColor = Category.MOTION.color.container, verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        StatusChip(chip)
+        Text(text, style = typography.bodyStrong, color = ToolboxTheme.colors.ink)
+    }
+}
+
+/** 测量中传感器读不到数：一句原因加「重试」，占主读数区的位置。 */
+@Composable
+internal fun MotionSensorFailurePanel(text: String, retryLabel: String, onRetry: () -> Unit) {
+    InstrumentPanel(containerColor = Category.MOTION.color.container, verticalArrangement = Arrangement.spacedBy(18.dp)) {
+        Text(
+            text,
+            style = ToolboxTheme.typography.cardTitle,
+            color = ToolboxTheme.colors.ink,
+            modifier = Modifier.padding(top = 2.dp),
+        )
+        PrimaryActionButton(text = retryLabel, onClick = onRetry, modifier = Modifier.fillMaxWidth())
+    }
+}
+
+/**
+ * 历史卡里的一行：左边编号一类的小字，右边结果。
+ *
+ * @property key 行的身份（一般是编号），只用来在增删时认出同一行。
+ */
+internal data class HistoryRow(val key: Any, val label: String, val value: String)
+
+/**
+ * 结果历史：白卡片，最新的在前，最多画 [HISTORY_ROWS] 行，多的写一句 [moreText]。
+ * 多一条、清空时卡片高度平滑过渡（只动卡片高度，不做逐行动画）。
+ *
+ * @param trailing 标题右边的小字（例如总数）；没有时为 null。
+ */
+@Composable
+internal fun ResultHistoryCard(
+    title: String,
+    emptyText: String,
+    rows: List<HistoryRow>,
+    moreText: @Composable (Int) -> String,
+    trailing: String? = null,
+) {
+    val colors = ToolboxTheme.colors
+    val typography = ToolboxTheme.typography
+    ControlCard(
+        title = title,
+        modifier = Modifier.animateContentSize(ToolboxTheme.motion.layoutChange()),
+        trailing = trailing?.let { text -> { NumericText(text, style = typography.numericLabel, color = colors.inkSecondary) } },
+    ) {
+        if (rows.isEmpty()) {
+            Text(emptyText, style = typography.note, color = colors.inkSecondary)
+            return@ControlCard
+        }
+        Column {
+            rows.take(HISTORY_ROWS).forEach { row ->
+                key(row.key) {
+                    Box(
+                        Modifier
+                            .fillMaxWidth()
+                            .height(2.dp)
+                            .background(colors.background),
+                    )
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 36.dp)
+                            .semantics(mergeDescendants = true) {},
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        NumericText(row.label, style = typography.numericLabel, color = colors.inkSecondary)
+                        NumericText(row.value, style = typography.readingInline, color = colors.ink)
+                    }
+                }
+            }
+        }
+        if (rows.size > HISTORY_ROWS) {
+            Text(moreText(rows.size - HISTORY_ROWS), style = typography.label, color = colors.inkSecondary)
+        }
+    }
+}
+
+private const val HISTORY_ROWS = 6

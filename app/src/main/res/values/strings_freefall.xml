@@ -1,0 +1,65 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- FreeFallRoute 的文案。资源名用 freefall_ 前缀。 -->
+<resources>
+    <string name="freefall_show_info">查看说明卡</string>
+    <string name="freefall_info_title">说明卡</string>
+    <string name="freefall_close_info">关闭说明卡</string>
+
+    <string name="freefall_unit_meters">m</string>
+    <string name="freefall_unit_seconds">s</string>
+    <string name="freefall_unit_speed">m/s</string>
+    <string name="freefall_unit_cm">cm</string>
+    <string name="freefall_reading_description">落差 %1$s 米</string>
+
+    <string name="freefall_status_unsupported">本机不支持</string>
+    <string name="freefall_unsupported_text">这台手机没有加速度计，测不了。</string>
+    <string name="freefall_status_idle">未开始</string>
+    <string name="freefall_status_starting">正在开始</string>
+    <string name="freefall_status_settling">先拿稳</string>
+    <string name="freefall_status_ready">可以松手</string>
+    <string name="freefall_status_falling">下落中</string>
+    <string name="freefall_status_result">结果</string>
+    <string name="freefall_status_discarded">没测成</string>
+
+    <string name="freefall_hint_idle">在床、沙发或厚垫子上方平着拿住手机，点「开始」，拿稳后松手。</string>
+    <string name="freefall_hint_settling">平着拿稳，别晃。</string>
+    <string name="freefall_hint_release">直接松手，不要往上抛，也不要往下扔。</string>
+    <string name="freefall_hint_result">失重 %1$s&#160;秒，落地时约 %2$s&#160;m/s。</string>
+    <string name="freefall_reject_thrown">松手前手机被往上推了一下，像是抛出去的，不算。</string>
+    <string name="freefall_reject_no_impact">没测到落地的冲击，不算。是不是被手接住了？</string>
+    <string name="freefall_reject_too_long">失重超过 1 秒，不像一次落下。</string>
+    <string name="freefall_reject_timeout">一分钟没有松手，已取消。</string>
+
+    <string name="freefall_confirm_title">垫子放好了吗？</string>
+    <string name="freefall_confirm_text">手机会真的掉下去。只往床、沙发、厚垫子上掉，离垫子别超过 1.5 米；摔坏了没法补救。</string>
+
+    <string name="freefall_failure">加速度计没有读数。</string>
+    <string name="freefall_retry">重试</string>
+
+    <string name="freefall_start">开始</string>
+    <string name="freefall_start_confirmed">垫子放好了，开始</string>
+    <string name="freefall_cancel">取消</string>
+    <string name="freefall_again">再来一次</string>
+    <string name="freefall_clear">清空</string>
+
+    <string name="freefall_caution">只能掉在床、沙发、厚垫子上。掉在地板、桌面上会摔坏手机。平着拿、直接松手，别往上抛。</string>
+
+    <string name="freefall_card_time">失重时长</string>
+    <string name="freefall_card_speed">落地速度</string>
+    <string name="freefall_card_error">误差</string>
+
+    <string name="freefall_history">历史</string>
+    <string name="freefall_history_empty">还没有结果。</string>
+    <string name="freefall_history_number">#%1$d · %2$s&#160;s</string>
+    <string name="freefall_history_value">%1$s&#160;m</string>
+    <string name="freefall_history_more">还有 %1$d 条更早的结果没有显示</string>
+
+    <string name="freefall_formula">h = ½ g t²，g 取 9.80665&#160;m/s²；t 是手机失重的时长。可以拿卷尺量一次对照。</string>
+
+    <string name="freefall_info_measures">手机从手里落到软垫上的高度差：数加速度计读数接近 0 的那段时间 t（失重），落差 h = ½ g t²，落地速度 v = g t。</string>
+    <string name="freefall_info_range">约 5&#160;cm 到 5&#160;m（失重 0.1–1 秒），实际别超过 1.5 米。</string>
+    <string name="freefall_info_error">时间分辨率是一个采样间隔：200&#160;Hz 时 5&#160;ms，1 米落差约 ±2&#160;cm，采样越快越准（本机约 %1$d&#160;Hz）。平着掉时空气阻力让结果略偏大，1 米约多 1&#160;cm。松手不干脆、垫子很软再差一两厘米。</string>
+    <string name="freefall_info_error_unknown">时间分辨率是一个采样间隔：200&#160;Hz 时 5&#160;ms，1 米落差约 ±2&#160;cm，采样越快越准（本机的采样率测一次以后显示在这里）。平着掉时空气阻力让结果略偏大，1 米约多 1&#160;cm。松手不干脆、垫子很软再差一两厘米。</string>
+    <string name="freefall_info_caution">只能掉在床、沙发、厚垫子上，离垫子别超过 1.5 米。掉在地板、桌面上会摔坏手机。</string>
+    <string name="freefall_info_failure">往上抛或往下扔；下落中翻滚得很快；被手接住；采样率被系统限得很低。</string>
+</resources>
