@@ -1,0 +1,138 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 空间站过境（SatPassRoute）的文案。资源名用 satpass_ 前缀。 -->
+<resources>
+    <string name="satpass_show_info">查看说明卡</string>
+    <string name="satpass_info_title">说明卡</string>
+    <string name="satpass_close_info">关闭说明卡</string>
+    <string name="satpass_rationale">空间站过境需要大致位置来算它从你头顶哪里经过。只取一次，不保存，不上传。</string>
+
+    <!-- 说明卡 -->
+    <string name="satpass_info_what">用你粘贴的两行轨道根数（TLE）和 SGP4 轨道模型，算出国际空间站、天宫这类近地卫星接下来三天从哪个方向升起、最高多高、何时落下，以及能不能用肉眼看见：要仰角 10° 以上、它被太阳照着、而你那里天已经黑了（太阳在地平线下 6° 以下）。</string>
+    <string name="satpass_info_range">只算近地轨道（周期 225 分钟以内），往后算 72 小时。根数超过 90 天不预报。</string>
+    <string name="satpass_info_error">根数新鲜（三天内）时，时刻误差一般在几秒到半分钟，方向差不到 1°。根数每旧一天，空间站的时间可能多差几十秒；轨道机动后旧根数会差得更多。地影按圆柱算，进出地影的时刻差几秒。指引的方向靠指南针，没校准时会偏十几度。</string>
+    <string name="satpass_info_failure">根数太旧或抄错了一位；空间站刚做过变轨；手机时钟不准；在磁铁、金属栏杆、汽车旁边时指南针被干扰；手机竖起来时方位算不准。</string>
+
+    <!-- 主读数区：还没有根数 -->
+    <string name="satpass_status_empty">还没有轨道根数</string>
+    <string name="satpass_empty_step_1">① 在浏览器里打开 celestrak.org，找到 Space Stations 那一组的 TLE 文本。</string>
+    <string name="satpass_empty_step_2">② 复制 ISS (ZARYA) 或 CSS (TIANHE) 开头的三行（整页全选复制也行）。</string>
+    <string name="satpass_empty_step_3">③ 回到这里点「粘贴根数」。</string>
+    <string name="satpass_copy_url">复制网址</string>
+    <string name="satpass_url" translatable="false">https://celestrak.org/NORAD/elements/gp.php?GROUP=stations&amp;FORMAT=tle</string>
+    <string name="satpass_copy_label">CelesTrak 空间站根数</string>
+
+    <!-- 主读数区：定位 -->
+    <string name="satpass_locating">正在定位</string>
+    <string name="satpass_locating_text">正在获取大致位置…</string>
+    <string name="satpass_unavailable">没有拿到位置</string>
+    <string name="satpass_unavailable_text">到窗边或连上网络后再试。</string>
+    <string name="satpass_retry">重试</string>
+
+    <!-- 主读数区：天空图 -->
+    <string name="satpass_north">北</string>
+    <string name="satpass_ring_60">60°</string>
+    <string name="satpass_ring_30">30°</string>
+    <string name="satpass_chip_computing">正在计算</string>
+    <string name="satpass_chip_unsupported">不能预报</string>
+    <string name="satpass_chip_expired">根数太旧</string>
+    <string name="satpass_chip_no_pass">三天内没有过境</string>
+    <string name="satpass_chip_in_hours">%1$d 小时 %2$d 分后升起</string>
+    <string name="satpass_chip_in_minutes">%1$d 分 %2$02d 秒后升起</string>
+    <string name="satpass_chip_in_progress">正在过境</string>
+    <string name="satpass_chip_aligned">对准了</string>
+    <string name="satpass_chip_not_visible">这次看不见</string>
+    <string name="satpass_sky_description">天空图，北在上。选中的这次过境从%1$s方升起，最高 %2$s，从%3$s方落下。%4$s</string>
+    <string name="satpass_sky_description_empty">天空图，北在上。还没有可以画的过境。%1$s</string>
+
+    <!-- 三格读数 -->
+    <string name="satpass_rise">升起</string>
+    <string name="satpass_peak">最高</string>
+    <string name="satpass_set">落下</string>
+    <string name="satpass_shadow">进入地影</string>
+    <string name="satpass_direction_caption">%1$s %2$s</string>
+    <string name="satpass_peak_caption">%1$s · %2$s</string>
+
+    <!-- 指引 -->
+    <string name="satpass_guide_title">指引</string>
+    <string name="satpass_guide_turn">把手机平举，顶边对着它：%1$s，%2$s。</string>
+    <string name="satpass_guide_turn_one">把手机平举，顶边对着它：%1$s。</string>
+    <string name="satpass_guide_right">向右转 %1$d°</string>
+    <string name="satpass_guide_left">向左转 %1$d°</string>
+    <string name="satpass_guide_up">再抬高 %1$d°</string>
+    <string name="satpass_guide_down">再放低 %1$d°</string>
+    <string name="satpass_guide_aligned">对准了。</string>
+    <string name="satpass_guide_vertical">手机快竖直了，方位不准，放平一点。</string>
+    <string name="satpass_guide_waiting">把手机平举，顶边朝前。</string>
+    <string name="satpass_guide_now">此刻方位 %1$s，仰角 %2$s，距离 %3$s km。</string>
+    <string name="satpass_guide_rise_at">它会从方位 %1$s（%2$s）的地平线升起。</string>
+    <string name="satpass_guide_no_sensor">这台手机没有姿态传感器，自己对着方位找。</string>
+    <string name="satpass_guide_calibrate">指南针需要校准：拿着手机画几个 8 字。</string>
+
+    <!-- 过境列表 -->
+    <string name="satpass_list_title">接下来三天</string>
+    <string name="satpass_list_empty">三天内没有高过地平线的过境。</string>
+    <string name="satpass_list_computing">正在计算接下来三天的过境…</string>
+    <string name="satpass_list_waiting">拿到位置后开始计算。</string>
+    <string name="satpass_list_unsupported">这颗卫星不能预报。</string>
+    <string name="satpass_list_expired">根数太旧，算出来没有意义。换一份新的。</string>
+    <string name="satpass_row_time">%1$d 月 %2$d 日 %3$s</string>
+    <string name="satpass_row_caption">最高 %1$s · 持续 %2$d 分钟</string>
+    <string name="satpass_row_action">画到天空图上</string>
+    <string name="satpass_row_description">%1$s，%2$s，%3$s</string>
+    <string name="satpass_kind_visible">看得见</string>
+    <string name="satpass_kind_daylight">天太亮</string>
+    <string name="satpass_kind_shadow">在地影里</string>
+    <string name="satpass_kind_low">太低</string>
+
+    <!-- 轨道根数 -->
+    <string name="satpass_elements_title">轨道根数</string>
+    <string name="satpass_clear">清除</string>
+    <string name="satpass_key_name">名称</string>
+    <string name="satpass_key_number">编号</string>
+    <string name="satpass_key_epoch">根数历元</string>
+    <string name="satpass_key_age">已过多久</string>
+    <string name="satpass_key_period">轨道周期</string>
+    <string name="satpass_key_inclination">倾角</string>
+    <string name="satpass_unnamed">没有名称</string>
+    <string name="satpass_epoch_value">%1$d-%2$02d-%3$02d %4$s UTC</string>
+    <string name="satpass_age_value">%1$d 天</string>
+    <string name="satpass_age_future">还没到</string>
+    <string name="satpass_period_value">%1$s 分钟</string>
+    <string name="satpass_age_aging">根数是 %1$d 天前的，时间可能差一两分钟。</string>
+    <string name="satpass_age_stale">根数是 %1$d 天前的，时间可能差十分钟以上，方位也会偏。换一份新的。</string>
+    <string name="satpass_age_expired">根数太旧，算出来没有意义。</string>
+    <string name="satpass_err_deep">只支持近地轨道（周期 225 分钟以内），这颗不行。</string>
+
+    <!-- 粘贴、导入的结果 -->
+    <string name="satpass_loaded">读到 %1$d 颗卫星的根数。</string>
+    <string name="satpass_loaded_dropped">只留了前 %1$d 颗（外加空间站），丢掉 %2$d 颗。</string>
+    <string name="satpass_loaded_skipped">跳过 %1$d 组有问题的：%2$s</string>
+    <string name="satpass_loaded_truncated">文件太大，只读了前 4 MB。</string>
+    <string name="satpass_err_none">没找到轨道根数。要的是以「1 」「2 」开头、各 69 个字符的两行。</string>
+    <string name="satpass_err_length">第 %1$d 行不是 69 个字符，复制时可能丢了空格。</string>
+    <string name="satpass_err_checksum">第 %1$d 行校验位不对，可能抄错了一位。</string>
+    <string name="satpass_err_mismatch">第 %1$d 行的卫星编号和上一行对不上。</string>
+    <string name="satpass_err_field">第 %1$d 行有一项读不出数字。</string>
+    <string name="satpass_clipboard_empty">剪贴板里没有文字。</string>
+    <string name="satpass_file_unreadable">这个文件读不出来。</string>
+    <string name="satpass_picker_missing">这台手机上没有能选文件的应用。</string>
+    <string name="satpass_url_copied">网址已复制，到浏览器里粘贴打开。</string>
+
+    <!-- 底栏 -->
+    <string name="satpass_paste">粘贴根数</string>
+    <string name="satpass_paste_update">粘贴新根数</string>
+    <string name="satpass_import">导入文件</string>
+
+    <string name="satpass_limit">不知道有没有云。根数是你粘贴的那一份，应用不联网、不会自己更新；空间站常调整轨道，根数超过一两周，时间会差几分钟。方向靠指南针，没校准时会偏十几度。</string>
+
+    <string-array name="satpass_octants">
+        <item>北</item>
+        <item>东北</item>
+        <item>东</item>
+        <item>东南</item>
+        <item>南</item>
+        <item>西南</item>
+        <item>西</item>
+        <item>西北</item>
+    </string-array>
+</resources>

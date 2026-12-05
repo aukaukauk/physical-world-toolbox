@@ -1,0 +1,397 @@
+package dev.toolbox.feature.satpass
+
+import dev.toolbox.core.source.SensorAccuracy
+import dev.toolbox.feature.attitude.Attitude
+import dev.toolbox.ui.haptics.HapticKind
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class SatPassModelTest {
+
+    private val minute = 60_000L
+
+    private fun pass(
+        rise: Long,
+        set: Long = rise + 10 * minute,
+        kind: PassKind = PassKind.VISIBLE,
+        visibleEnd: Long? = null,
+        endsInShadow: Boolean = false,
+    ) = SatPass(
+        riseMillis = rise,
+        riseAzimuthDeg = 300.0,
+        peakMillis = (rise + set) / 2,
+        peakElevationDeg = 60.0,
+        peakAzimuthDeg = 210.0,
+        setMillis = set,
+        setAzimuthDeg = 120.0,
+        kind = kind,
+        visibleStartMillis = visibleEnd?.let { rise + minute },
+        visibleEndMillis = visibleEnd,
+        visibleEndAzimuthDeg = visibleEnd?.let { 150.0 },
+        endsInShadow = endsInShadow,
+        track = emptyList(),
+    )
+
+    private fun tle(number: Int, name: String? = "SAT $number") = ISS.copy(catalogNumber = number, name = name)
+
+    // ── 选卫星 ──
+
+    @Test
+    fun `the two stations come first and the list is capped`() {
+        val all = (1..20).map { tle(it) } + tle(TleParser.CSS) + tle(TleParser.ISS)
+        val choices = SatPassModel.choices(all)
+        assertEquals(SatPassModel.MAX_CHOICES, choices.size)
+        assertEquals(listOf(TleParser.ISS, TleParser.CSS, 1, 2), choices.take(4).map { it.catalogNumber })
+    }
+
+    @Test
+    fun `a new set keeps the selected satellite when it is still there`() {
+        val all = listOf(tle(5), tle(TleParser.CSS), tle(7))
+        assertEquals(7, SatPassModel.selectionAfter(all, 7))
+        assertEquals(TleParser.CSS, SatPassModel.selectionAfter(all, 99))
+        assertEquals(TleParser.CSS, SatPassModel.selectionAfter(all, null))
+        assertNull(SatPassModel.selectionAfter(emptyList(), 7))
+    }
+
+    @Test
+    fun `element set falls back to the first choice`() {
+        val set = ElementSet(loaded = true, all = listOf(tle(5), tle(TleParser.ISS)), selected = 42)
+        assertEquals(TleParser.ISS, set.current?.catalogNumber)
+        assertEquals(5, set.copy(selected = 5).current?.catalogNumber)
+        assertNull(ElementSet(loaded = true).current)
+    }
+
+    // ── 文件 ──
+
+    @Test
+    fun `decoding drops a byte order mark and a cut last line`() {
+        val text = "﻿ISS\nline one\nline tw"
+        assertEquals("ISS\nline one\nline tw", SatPassModel.decode(text.toByteArray(), truncated = false))
+        assertEquals("ISS\nline one\n", SatPassModel.decode(text.toByteArray(), truncated = true))
+        assertEquals("", SatPassModel.decode("no newline".toByteArray(), truncated = true))
+    }
+
+    // ── 预报的前提 ──
+
+    @Test
+    fun `old elements are not forecast`() {
+        val f = SatPassModel.predictor(ISS, 39.9, 116.4, ISS.epochMillis + 91 * DAY)
+        assertSame(Forecast.Expired, f)
+        assertTrue(SatPassModel.predictor(ISS, 39.9, 116.4, ISS.epochMillis + 20 * DAY) is Forecast.Ready)
+    }
+
+    @Test
+    fun `deep space orbits are not supported`() {
+        assertSame(Forecast.Unsupported, SatPassModel.predictor(ISS.copy(meanMotionRevPerDay = 2.0), 39.9, 116.4, ISS.epochMillis))
+    }
+
+    // ── 一次过境的各个阶段 ──
+
+    @Test
+    fun `phase moves from upcoming to guide to in progress to ended`() {
+        val p = pass(rise = 100 * minute)
+        assertEquals(PassPhase.UPCOMING, SatPassModel.phase(p, 89 * minute))
+        assertEquals(PassPhase.GUIDE, SatPassModel.phase(p, 90 * minute))
+        assertEquals(PassPhase.GUIDE, SatPassModel.phase(p, 100 * minute - 1))
+        assertEquals(PassPhase.IN_PROGRESS, SatPassModel.phase(p, 100 * minute))
+        assertEquals(PassPhase.IN_PROGRESS, SatPassModel.phase(p, 110 * minute))
+        assertEquals(PassPhase.ENDED, SatPassModel.phase(p, 110 * minute + 1))
+    }
+
+    @Test
+    fun `finished passes leave the list and the list is capped`() {
+        val all = (0 until 20).map { pass(rise = it * 100 * minute) }
+        val now = 150 * minute
+        val up = SatPassModel.upcoming(all, now)
+        assertEquals(SatPassModel.MAX_LISTED, up.size)
+        assertEquals(200 * minute, up.first().riseMillis)
+        // 正在过境的还在列表里
+        assertEquals(100 * minute, SatPassModel.upcoming(all, 105 * minute).first().riseMillis)
+    }
+
+    @Test
+    fun `selected pass falls back to the next one when it is gone`() {
+        val up = listOf(pass(rise = 100 * minute), pass(rise = 200 * minute))
+        assertEquals(200 * minute, SatPassModel.selectPass(up, 200 * minute)?.riseMillis)
+        assertEquals(100 * minute, SatPassModel.selectPass(up, 5 * minute)?.riseMillis)
+        assertEquals(100 * minute, SatPassModel.selectPass(up, null)?.riseMillis)
+        assertNull(SatPassModel.selectPass(emptyList(), null))
+    }
+
+    @Test
+    fun `third reading is the shadow entry when the visible part ends in shadow`() {
+        val shadow = SatPassModel.endEvent(pass(rise = 0L, visibleEnd = 6 * minute, endsInShadow = true))
+        assertEquals(EndEvent(6 * minute, 150.0, intoShadow = true), shadow)
+        val set = SatPassModel.endEvent(pass(rise = 0L, visibleEnd = 6 * minute, endsInShadow = false))
+        assertEquals(EndEvent(10 * minute, 120.0, intoShadow = false), set)
+    }
+
+    // ── 指引 ──
+
+    @Test
+    fun `pointing adds the declination and needs a heading`() {
+        val p = SatPassModel.pointing(Attitude(pitch = 25f, roll = 0f, heading = 350f), declinationDeg = 20.0)!!
+        assertEquals(10.0, p.azimuthDeg, 1e-4)
+        assertEquals(25.0, p.elevationDeg, 1e-6)
+        assertNull(SatPassModel.pointing(Attitude(pitch = 85f, roll = 0f, heading = 10f), 0.0))
+        assertNull(SatPassModel.pointing(Attitude(pitch = 10f, roll = 0f, heading = null), 0.0))
+        assertNull(SatPassModel.pointing(null, 0.0))
+    }
+
+    @Test
+    fun `no guide outside the ten minutes before rise to set`() {
+        val p = pass(rise = 100 * minute)
+        assertNull(SatPassModel.guide(p, PassPhase.UPCOMING, null, null, 0.0, true, null))
+        assertNull(SatPassModel.guide(p, PassPhase.ENDED, null, null, 0.0, true, null))
+    }
+
+    @Test
+    fun `before rise the guide points at the rising point on the horizon`() {
+        val p = pass(rise = 100 * minute)
+        val attitude = Attitude(pitch = 10f, roll = 0f, heading = 280f)
+        val g = SatPassModel.guide(p, PassPhase.GUIDE, null, attitude, 0.0, true, SensorAccuracy.HIGH)!!
+        assertTrue(g.beforeRise)
+        assertEquals(300.0, g.target.azimuthDeg, 0.0)
+        assertEquals(0.0, g.target.elevationDeg, 0.0)
+        val aim = g.aim!!
+        assertEquals(20.0, aim.turnDeg, 1e-4)
+        assertEquals(-10.0, aim.raiseDeg, 1e-4)
+        assertFalse(g.needsCalibration)
+        assertFalse(g.nearVertical)
+    }
+
+    @Test
+    fun `during the pass the guide follows the live position`() {
+        val p = pass(rise = 100 * minute)
+        val live = LookAngle(135.0, 40.0, 720.0)
+        val g = SatPassModel.guide(p, PassPhase.IN_PROGRESS, live, Attitude(20f, 0f, 100f), 0.0, true, SensorAccuracy.LOW)!!
+        assertFalse(g.beforeRise)
+        assertEquals(live, g.target)
+        val aim = g.aim!!
+        assertEquals(35.0, aim.turnDeg, 1e-4)
+        assertEquals(20.0, aim.raiseDeg, 1e-4)
+        assertTrue(g.needsCalibration)
+        assertTrue(
+            SatPassModel.guide(p, PassPhase.IN_PROGRESS, live, Attitude(20f, 0f, 100f), 0.0, true, SensorAccuracy.UNRELIABLE)!!
+                .needsCalibration,
+        )
+    }
+
+    @Test
+    fun `without attitude sensors the guide only gives numbers`() {
+        val p = pass(rise = 100 * minute)
+        val g = SatPassModel.guide(p, PassPhase.IN_PROGRESS, LookAngle(1.0, 2.0, 3.0), Attitude(20f, 0f, 100f), 0.0, false, null)!!
+        assertFalse(g.hasSensors)
+        assertNull(g.aim)
+        assertFalse(g.needsCalibration)
+        assertFalse(g.nearVertical)
+    }
+
+    @Test
+    fun `a nearly vertical phone gets no aim and a hint`() {
+        val p = pass(rise = 100 * minute)
+        val g = SatPassModel.guide(p, PassPhase.IN_PROGRESS, LookAngle(1.0, 70.0, 3.0), Attitude(84f, 0f, 100f), 0.0, true, null)!!
+        assertTrue(g.nearVertical)
+        assertNull(g.aim)
+    }
+
+    @Test
+    fun `waiting for the first attitude reading`() {
+        val p = pass(rise = 100 * minute)
+        val g = SatPassModel.guide(p, PassPhase.GUIDE, null, null, 0.0, true, null)!!
+        assertTrue(g.hasSensors)
+        assertNull(g.aim)
+        assertFalse(g.nearVertical)
+    }
+
+    // ── 状态标签 ──
+
+    @Test
+    fun `sky chip priorities`() {
+        val visible = pass(rise = 100 * minute)
+        val ready = Forecast.Ready(listOf(visible), PREDICTOR)
+        assertEquals(SkyChip.Unsupported, SatPassModel.chip(Forecast.Unsupported, null, null, null, 0L))
+        assertEquals(SkyChip.Expired, SatPassModel.chip(Forecast.Expired, null, null, null, 0L))
+        assertEquals(SkyChip.Computing, SatPassModel.chip(Forecast.Computing, null, null, null, 0L))
+        assertEquals(SkyChip.Computing, SatPassModel.chip(Forecast.None, null, null, null, 0L))
+        assertEquals(SkyChip.NoPass, SatPassModel.chip(ready.copy(passes = emptyList()), null, null, null, 0L))
+        assertEquals(
+            SkyChip.Countdown(40 * minute),
+            SatPassModel.chip(ready, visible, PassPhase.UPCOMING, null, 60 * minute),
+        )
+        assertEquals(
+            SkyChip.NotVisible,
+            SatPassModel.chip(ready, visible.copy(kind = PassKind.SHADOW), PassPhase.UPCOMING, null, 60 * minute),
+        )
+        assertEquals(SkyChip.InProgress, SatPassModel.chip(ready, visible, PassPhase.IN_PROGRESS, null, 101 * minute))
+        val aligned = GuideUi(LookAngle(0.0, 0.0, 0.0), false, Aim(1.0, 1.0, 2.0), true, false, false)
+        assertEquals(SkyChip.Aligned, SatPassModel.chip(ready, visible, PassPhase.IN_PROGRESS, aligned, 101 * minute))
+        // 看不见的那种正在过境时也说「正在过境」
+        assertEquals(
+            SkyChip.InProgress,
+            SatPassModel.chip(ready, visible.copy(kind = PassKind.LOW), PassPhase.IN_PROGRESS, null, 101 * minute),
+        )
+    }
+
+    // ── 粘贴、导入的结果 ──
+
+    @Test
+    fun `notices confirm, reject or stay quiet`() {
+        assertEquals(HapticKind.CONFIRM, SatPassModel.noticeHaptic(ImportNotice.Loaded(1, 0, 0, null, false)))
+        assertEquals(HapticKind.REJECT, SatPassModel.noticeHaptic(ImportNotice.Failed(TleProblem.NoneFound)))
+        assertEquals(HapticKind.REJECT, SatPassModel.noticeHaptic(ImportNotice.ClipboardEmpty))
+        assertEquals(HapticKind.REJECT, SatPassModel.noticeHaptic(ImportNotice.FileUnreadable))
+        assertEquals(HapticKind.REJECT, SatPassModel.noticeHaptic(ImportNotice.PickerMissing))
+        assertNull(SatPassModel.noticeHaptic(ImportNotice.UrlCopied))
+        assertNull(SatPassModel.noticeHaptic(null))
+    }
+
+    @Test
+    fun `only good news goes away by itself`() {
+        assertTrue(ImportNotice.Loaded(1, 0, 0, null, false).transient)
+        assertTrue(ImportNotice.UrlCopied.transient)
+        assertFalse(ImportNotice.Failed(TleProblem.NoneFound).transient)
+        assertFalse(ImportNotice.ClipboardEmpty.transient)
+        assertFalse(ImportNotice.FileUnreadable.transient)
+        assertFalse(ImportNotice.PickerMissing.transient)
+    }
+
+    // ── 汇总 ──
+
+    private fun build(
+        place: PlaceState = BEIJING,
+        elements: ElementSet = ElementSet(loaded = true, all = listOf(ISS), selected = TleParser.ISS),
+        forecast: Forecast = FORECAST,
+        selectedRise: Long? = null,
+        now: Long,
+        attitude: Attitude? = null,
+        hasSensors: Boolean = true,
+    ) = SatPassModel.build(place, elements, forecast, selectedRise, null, now, attitude, null, 0.0, hasSensors)
+
+    @Test
+    fun `the initial state is a complete waiting state`() {
+        val s = SatPassUiState()
+        assertFalse(s.loaded)
+        assertFalse(s.hasElements)
+        assertFalse(s.located)
+        assertFalse(s.keepScreenOn)
+        assertEquals(SkyChip.Computing, s.chip)
+        assertNull(s.endEvent)
+    }
+
+    @Test
+    fun `without elements there is nothing to forecast`() {
+        val s = build(elements = ElementSet(loaded = true), forecast = Forecast.None, now = ISS.epochMillis)
+        assertTrue(s.loaded)
+        assertFalse(s.hasElements)
+        assertTrue(s.passes.isEmpty())
+        assertNull(s.selectedPass)
+        assertNull(s.guide)
+        assertEquals(SkyChip.Computing, s.chip)
+    }
+
+    @Test
+    fun `while locating the elements card is there but no passes`() {
+        val s = build(place = PlaceState.Locating, forecast = Forecast.None, now = ISS.epochMillis)
+        assertTrue(s.hasElements)
+        assertFalse(s.located)
+        assertEquals(TleParser.ISS, s.elements?.catalogNumber)
+        assertEquals("ISS (ZARYA)", s.elements?.name)
+        assertTrue(s.passes.isEmpty())
+    }
+
+    @Test
+    fun `an hour before the visible pass it counts down without a guide`() {
+        val s = build(now = VISIBLE_RISE - 60 * minute)
+        assertEquals(VISIBLE_RISE.toDouble(), s.selectedPass!!.riseMillis.toDouble(), 3_000.0)
+        assertEquals(PassPhase.UPCOMING, s.phase)
+        assertTrue(s.chip is SkyChip.Countdown)
+        assertNull(s.guide)
+        assertNull(s.live)
+        assertFalse(s.keepScreenOn)
+        assertTrue(s.endEvent!!.intoShadow)
+    }
+
+    @Test
+    fun `five minutes before rise the guide appears and the screen stays on`() {
+        val s = build(now = VISIBLE_RISE - 5 * minute)
+        assertEquals(PassPhase.GUIDE, s.phase)
+        assertNotNull(s.guide)
+        assertTrue(s.guide!!.beforeRise)
+        assertTrue(s.keepScreenOn)
+        assertNull(s.live)
+    }
+
+    @Test
+    fun `during the pass the live position is shown and aligning is reported`() {
+        val now = VISIBLE_RISE + 2 * minute
+        val first = build(now = now)
+        assertEquals(PassPhase.IN_PROGRESS, first.phase)
+        val live = first.live!!
+        assertTrue(live.elevationDeg > 0)
+        assertEquals(SkyChip.InProgress, first.chip)
+        // 顶边正对着它
+        val attitude = Attitude(live.elevationDeg.toFloat(), 0f, live.azimuthDeg.toFloat())
+        val aligned = build(now = now, attitude = attitude)
+        assertTrue(aligned.guide!!.aim!!.aligned)
+        assertEquals(SkyChip.Aligned, aligned.chip)
+    }
+
+    @Test
+    fun `without sensors the pass still shows numbers`() {
+        val s = build(now = VISIBLE_RISE + 2 * minute, attitude = Attitude(20f, 0f, 100f), hasSensors = false)
+        assertNotNull(s.guide)
+        assertNull(s.guide!!.aim)
+        assertEquals(SkyChip.InProgress, s.chip)
+    }
+
+    @Test
+    fun `after the pass ends the next one is selected`() {
+        val s = build(now = VISIBLE_RISE + 30 * minute, selectedRise = VISIBLE_RISE)
+        assertTrue(s.selectedPass!!.riseMillis > VISIBLE_RISE)
+        assertTrue(s.passes.none { it.setMillis < VISIBLE_RISE + 30 * minute })
+    }
+
+    @Test
+    fun `a pass picked from the list is the one on the sky plot`() {
+        val ready = FORECAST as Forecast.Ready
+        val third = ready.passes[2]
+        val s = build(now = ISS.epochMillis, selectedRise = third.riseMillis)
+        assertEquals(third, s.selectedPass)
+    }
+
+    @Test
+    fun `expired elements report the problem instead of passes`() {
+        val s = build(forecast = Forecast.Expired, now = ISS.epochMillis + 100 * DAY)
+        assertSame(Forecast.Expired, s.forecastProblem)
+        assertEquals(SkyChip.Expired, s.chip)
+        assertEquals(TleAge.EXPIRED, s.elements!!.age)
+        assertTrue(s.passes.isEmpty())
+    }
+
+    private companion object {
+        const val DAY = 86_400_000L
+
+        val ISS: Tle = TleParser.parse(
+            """
+            ISS (ZARYA)
+            1 25544U 98067A   08264.51782528 -.00002182  00000-0 -11606-4 0  2927
+            2 25544  51.6416 247.4627 0006703 130.5360 325.0288 15.72125391563537
+            """.trimIndent(),
+        ).elements.single()
+
+        val BEIJING = PlaceState.Located(39.9042, 116.4074)
+
+        /** 北京那次看得见、以进入地影结束的过境（2008-09-21 11:03:25 UTC 升起）。 */
+        const val VISIBLE_RISE = 1_221_995_005_000L
+
+        val FORECAST: Forecast by lazy { SatPassModel.forecast(ISS, BEIJING.latitude, BEIJING.longitude, ISS.epochMillis) }
+
+        val PREDICTOR: PassPredictor by lazy { (FORECAST as Forecast.Ready).predictor }
+    }
+}

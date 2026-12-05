@@ -344,6 +344,7 @@ object ToolCatalog {
         Tool(
             ToolId.SAT_PASS, R.string.tool_sat_pass, R.string.tool_sat_pass_blurb, POSITION, M,
             permissions = setOf(LOCATION_APPROXIMATE),
+            implemented = true,
         ),
         Tool(
             ToolId.VEHICLE_PERFORMANCE, R.string.tool_vehicle_performance, R.string.tool_vehicle_performance_blurb,
