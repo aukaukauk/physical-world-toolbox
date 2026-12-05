@@ -118,8 +118,14 @@ class TorchController(context: Context) {
     /** 本对象点亮过、还没关掉（锁里读写）。没点过、系统也说灯是灭的时，[off] 不再做系统调用。 */
     private var commandedOn = false
 
-    /** 开灯凭证：在决定开灯的那一刻（一般在主线程）拿，交给后台线程开灯时带上。 */
-    fun claim(): Long = synchronized(lock) { generation }
+    /**
+     * 开灯凭证：在决定开灯的那一刻（一般在主线程）拿，交给后台线程开灯时带上。
+     * 刚离开的相机工具可能还排着等释放（[CameraReleaseQueue]），在主线程上拿凭证时先让它当场放掉，免得开灯报占用。
+     */
+    fun claim(): Long {
+        CameraArbiter.releasePending()
+        return synchronized(lock) { generation }
+    }
 
     /**
      * 关灯，并让之前拿的凭证全部作废。阻塞到灯真正关掉（一般几毫秒），主线程可以直接调。

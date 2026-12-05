@@ -7,6 +7,7 @@ import android.opengl.GLSurfaceView
 import android.os.Handler
 import android.os.HandlerThread
 import android.os.Looper
+import android.os.Trace
 import android.util.Log
 import android.view.Surface
 import com.google.ar.core.Anchor
@@ -28,6 +29,8 @@ import com.google.ar.core.exceptions.UnavailableDeviceNotCompatibleException
 import com.google.ar.core.exceptions.UnavailableSdkTooOldException
 import com.google.ar.core.exceptions.UnavailableUserDeclinedInstallationException
 import dev.toolbox.core.camera.CameraArbiter
+import dev.toolbox.core.perf.JankTracking
+import dev.toolbox.core.perf.traceMillis
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -49,7 +52,12 @@ import kotlin.concurrent.withLock
  * 会话和锚点只在 [lock] 里碰。GL 线程用 `tryLock`：会话线程在 resume / pause 时，GL 线程这一帧只重画上一帧，
  * 不排队等（GLSurfaceView.onPause 在主线程上等 GL 线程停下，GL 线程不能被卡住）。
  *
- * ARCore 独占相机：打开前通知 [CameraArbiter]（关掉本 app 点着的手电），暂停后登记释放。
+ * ARCore 独占相机：打开前通知 [CameraArbiter]（在主线程上先把排着等释放的相机放掉，再关掉本 app 点着的手电），
+ * 暂停后登记释放。
+ *
+ * 离开页面：开始离开时页面让 GL 线程停画（不等它，见 [glSwitch]），会话在会话线程上暂停（摄像头随之关闭）；
+ * ViewModel 清掉时在会话线程上关闭。主线程上不做 ARCore 的暂停、关闭。`resume` / `pause` / `close` 在 systrace 里
+ * 各有一段 `ArMeasure.*`，耗时打在日志里（标签 `ArMeasure`）；profile 包里暂停、关闭期间的帧打上「相机释放中」。
  */
 internal class ArSessionController(context: Context) {
 
@@ -94,6 +102,10 @@ internal class ArSessionController(context: Context) {
     private val anchors = ArrayList<Anchor>()
 
     private val commands = ConcurrentLinkedQueue<PointCommand>()
+
+    /** 掉帧记录里「相机释放中」的两个标记：暂停（离开、退后台）和关闭（ViewModel 清掉）。 */
+    private val pauseMark = Any()
+    private val closeMark = Any()
 
     private enum class PointCommand { ADD, UNDO, CLEAR }
 
@@ -184,7 +196,11 @@ internal class ArSessionController(context: Context) {
         desired = active
         if (active) {
             cameraRetries = 0
+            // 刚离开的相机工具可能还排着等释放：在主线程上当场放掉，会话线程打开时摄像头已经空出来
+            CameraArbiter.releasePending()
             if (_status.value !is ArSessionStatus.Running) _status.value = ArSessionStatus.Starting
+        } else {
+            JankTracking.cameraReleasing(pauseMark, true)
         }
         worker.post(::reconcile)
     }
@@ -192,6 +208,7 @@ internal class ArSessionController(context: Context) {
     /** 会话打开失败后点「重试」。 */
     fun retry() {
         if (released) return
+        CameraArbiter.releasePending()
         _status.value = ArSessionStatus.Starting
         worker.post {
             cameraRetries = 0
@@ -220,35 +237,43 @@ internal class ArSessionController(context: Context) {
         released = true
         desired = false
         main.removeCallbacksAndMessages(null)
+        JankTracking.cameraReleasing(closeMark, true)
         worker.post {
+            var pauseMs = 0L
+            var closeMs = 0L
             lock.withLock {
                 runCatching {
                     anchors.forEach { it.detach() }
                     anchors.clear()
-                    if (resumed) session?.pause()
-                    session?.close()
+                    if (resumed) pauseMs = traceMillis("ArMeasure.pause") { session?.pause() }
+                    closeMs = traceMillis("ArMeasure.close") { session?.close() }
                 }.onFailure { Log.w(TAG, "关闭会话出错", it) }
                 resumed = false
                 session = null
             }
             CameraArbiter.sessionClosed(this)
-            Log.i(TAG, "会话已关闭")
+            Log.i(TAG, "会话已关闭 pause=$pauseMs ms close=$closeMs ms")
+            JankTracking.cameraReleasing(pauseMark, false)
+            JankTracking.cameraReleasing(closeMark, false)
             thread.quitSafely()
         }
     }
 
     private fun reconcile() {
-        if (released) return
-        if (desired) start() else stop()
+        if (!released) {
+            if (desired) start() else stop()
+        }
+        JankTracking.cameraReleasing(pauseMark, false)
     }
 
     private fun start() {
+        var resumeMs = 0L
         val failure: ArSessionFailure? = lock.withLock {
             if (resumed) return
             val s = session ?: createSession() ?: return
             CameraArbiter.sessionOpening(this)
             try {
-                s.resume()
+                resumeMs = traceMillis("ArMeasure.resume") { s.resume() }
                 resumed = true
                 null
             } catch (e: CameraNotAvailableException) {
@@ -265,7 +290,7 @@ internal class ArSessionController(context: Context) {
         if (failure == null) {
             cameraRetries = 0
             _status.value = ArSessionStatus.Running
-            Log.i(TAG, "会话已恢复")
+            Log.i(TAG, "会话已恢复 resume=$resumeMs ms")
             return
         }
         CameraArbiter.sessionClosed(this)
@@ -281,7 +306,13 @@ internal class ArSessionController(context: Context) {
     /** 在 lock 里调用。失败时设好状态并返回 null。 */
     private fun createSession(): Session? {
         return try {
-            val s = Session(appContext)
+            val begin = System.nanoTime()
+            Trace.beginSection("ArMeasure.createSession")
+            val s = try {
+                Session(appContext)
+            } finally {
+                Trace.endSection()
+            }
             val config = Config(s)
             config.setPlaneFindingMode(Config.PlaneFindingMode.HORIZONTAL_AND_VERTICAL)
             config.setFocusMode(Config.FocusMode.AUTO)
@@ -292,7 +323,7 @@ internal class ArSessionController(context: Context) {
                 if (s.isDepthModeSupported(Config.DepthMode.AUTOMATIC)) Config.DepthMode.AUTOMATIC else Config.DepthMode.DISABLED,
             )
             s.configure(config)
-            Log.i(TAG, "会话已创建，深度：${config.depthMode}")
+            Log.i(TAG, "会话已创建，深度：${config.depthMode} create=${(System.nanoTime() - begin) / 1_000_000} ms")
             session = s
             s
         } catch (e: UnavailableArcoreNotInstalledException) {
@@ -321,10 +352,13 @@ internal class ArSessionController(context: Context) {
     }
 
     private fun stop() {
+        var pauseMs = 0L
         val wasResumed = lock.withLock {
             val was = resumed
             if (resumed) {
-                runCatching { session?.pause() }.onFailure { Log.w(TAG, "pause 失败", it) }
+                pauseMs = traceMillis("ArMeasure.pause") {
+                    runCatching { session?.pause() }.onFailure { Log.w(TAG, "pause 失败", it) }
+                }
                 resumed = false
             }
             was
@@ -334,7 +368,7 @@ internal class ArSessionController(context: Context) {
         commands.clear()
         if (_status.value !is ArSessionStatus.Failed) _status.value = ArSessionStatus.Idle
         CameraArbiter.sessionClosed(this)
-        if (wasResumed) Log.i(TAG, "会话已暂停")
+        if (wasResumed) Log.i(TAG, "会话已暂停 pause=$pauseMs ms")
     }
 
     // ── GL 线程 ──

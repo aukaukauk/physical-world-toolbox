@@ -95,6 +95,8 @@ fun ArMeasureRoute(nav: AppNavigator) {
     val active = state.availability == ArAvailability.Ready && gate.state.isReady && settled && !leaving && hostStarted
     LaunchedEffect(vm, active) { vm.setActive(active) }
     DisposableEffect(vm) { onDispose { vm.setActive(false) } }
+    // GL 线程：开始离开时只停画，不在主线程上等它（见 glSwitch）
+    val glRun = glRunFor(active, leaving, hostStarted)
 
     // 点和线只在画面出来以后画；在绘制阶段读，不让整页重组
     val activeState = rememberUpdatedState(active)
@@ -113,7 +115,7 @@ fun ArMeasureRoute(nav: AppNavigator) {
         onUndo = vm::undo,
         onClear = vm::clear,
         camera = {
-            ArCameraView(vm, active, Modifier.matchParentSize())
+            ArCameraView(vm, glRun, Modifier.matchParentSize())
             ArOverlay(snapshot, overlayVisible, state.mode, Modifier.matchParentSize())
         },
     )

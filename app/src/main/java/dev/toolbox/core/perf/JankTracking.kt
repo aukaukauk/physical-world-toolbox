@@ -14,15 +14,19 @@ import androidx.metrics.performance.JankStats
 import androidx.metrics.performance.PerformanceMetricsState
 import androidx.navigation.NavController
 import dev.toolbox.BuildConfig
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.update
 
 /**
  * 应用内掉帧记录（JankStats），只在 profile 包里工作（`BuildConfig.JANK_STATS`；别的包里是常量 false，R8 把这里整段去掉）。
  *
- * - 导航图把当前页面的路由和「是不是在转场中」写进 JankStats 的状态（[TrackPageForJank]），每一帧都带着这两个状态。
- * - 每一帧在 JankStats 的回调线程（不是主线程）上累加：总帧数、卡顿帧数、其中转场中的卡顿帧数、最慢的一帧。
+ * - 导航图把当前页面的路由、「是不是在转场中」和「相机是不是在释放中」（[cameraReleasing]）写进 JankStats 的状态
+ *   （[TrackPageForJank]），每一帧都带着这几个状态。
+ * - 每一帧在 JankStats 的回调线程（不是主线程）上累加：总帧数、卡顿帧数、其中转场中的卡顿帧数、
+ *   相机释放中的帧数和卡顿帧数、最慢的一帧。
  * - 帧的页面变了（离开了上一个页面）或应用退到后台时，往 logcat 打一行汇总，标签 `ToolboxJank`；不每帧打日志。
  * - 回调里只做计数和比较，不分配对象。
  *
@@ -33,6 +37,7 @@ object JankTracking {
     private const val TAG = "ToolboxJank"
     private const val STATE_PAGE = "page"
     private const val STATE_TRANSITION = "transition"
+    private const val STATE_CAMERA_RELEASE = "cameraRelease"
     private const val NO_PAGE = "-"
 
     private val lock = Any()
@@ -42,7 +47,12 @@ object JankTracking {
     private var frames = 0
     private var jankFrames = 0
     private var jankInTransition = 0
+    private var framesInCameraRelease = 0
+    private var jankInCameraRelease = 0
     private var worstNanos = 0L
+
+    /** 正在释放相机的各方（相机会话的延后释放队列、AR 会话）。任何线程都可以改。 */
+    private val cameraReleasers = MutableStateFlow<Set<Any>>(emptySet())
 
     private val listener = JankStats.OnFrameListener { frame -> onFrame(frame) }
 
@@ -65,12 +75,14 @@ object JankTracking {
     private fun onFrame(frame: FrameData) {
         var framePage = NO_PAGE
         var inTransition = false
+        var inCameraRelease = false
         val states = frame.states
         for (i in states.indices) {
             val s = states[i]
             when (s.key) {
                 STATE_PAGE -> framePage = s.value
                 STATE_TRANSITION -> inTransition = true
+                STATE_CAMERA_RELEASE -> inCameraRelease = true
             }
         }
         // API 24 起有 CPU 耗时（UI 线程 + RenderThread），比只算 UI 线程更接近这一帧实际花的时间
@@ -81,9 +93,11 @@ object JankTracking {
                 page = framePage
             }
             frames++
+            if (inCameraRelease) framesInCameraRelease++
             if (frame.isJank) {
                 jankFrames++
                 if (inTransition) jankInTransition++
+                if (inCameraRelease) jankInCameraRelease++
             }
             if (duration > worstNanos) worstNanos = duration
         }
@@ -95,18 +109,30 @@ object JankTracking {
             Log.i(
                 TAG,
                 "page=$page frames=$frames jank=$jankFrames (${"%.1f".format(percent)}%) " +
-                    "jankInTransition=$jankInTransition worst=${"%.1f".format(worstNanos / 1e6)}ms reason=$reason",
+                    "jankInTransition=$jankInTransition cameraRelease=$jankInCameraRelease/$framesInCameraRelease " +
+                    "worst=${"%.1f".format(worstNanos / 1e6)}ms reason=$reason",
             )
         }
         frames = 0
         jankFrames = 0
         jankInTransition = 0
+        framesInCameraRelease = 0
+        jankInCameraRelease = 0
         worstNanos = 0L
     }
 
     /**
-     * 导航图里调一次：把当前页面的路由（`destination.route`，例如 `category/{category}`）和是否在转场中写进 JankStats 的状态。
-     * 「转场中」按返回栈里同时可见的条目多于一个算（打开、返回的动画期间新旧两页都可见）。
+     * 相机（或 AR 会话）开始 / 结束释放。[owner] 是释放的一方，同一方重复标记没关系；所有方都结束了，帧上的标记才去掉。
+     * 任何线程都可以调。非 profile 包里什么也不做。
+     */
+    fun cameraReleasing(owner: Any, active: Boolean) {
+        if (!BuildConfig.JANK_STATS) return
+        cameraReleasers.update { if (active) it + owner else it - owner }
+    }
+
+    /**
+     * 导航图里调一次：把当前页面的路由（`destination.route`，例如 `category/{category}`）、是否在转场中、相机是否在释放中
+     * 写进 JankStats 的状态。「转场中」按返回栈里同时可见的条目多于一个算（打开、返回的动画期间新旧两页都可见）。
      */
     @Composable
     @NonRestartableComposable // 不生成重组用的 lambda：非 profile 包里这里只剩一个 return，R8 能把它整个去掉
@@ -118,13 +144,17 @@ object JankTracking {
             combine(
                 navController.currentBackStackEntryFlow.map { it.destination.route ?: NO_PAGE },
                 navController.visibleEntries.map { it.size > 1 },
-            ) { route, transitioning -> route to transitioning }
+                cameraReleasers.map { it.isNotEmpty() },
+            ) { route, transitioning, releasing -> PageFrameState(route, transitioning, releasing) }
                 .distinctUntilChanged()
-                .collect { (route, transitioning) ->
+                .collect { (route, transitioning, releasing) ->
                     val state = holder.state ?: return@collect
                     state.putState(STATE_PAGE, route)
                     if (transitioning) state.putState(STATE_TRANSITION, "1") else state.removeState(STATE_TRANSITION)
+                    if (releasing) state.putState(STATE_CAMERA_RELEASE, "1") else state.removeState(STATE_CAMERA_RELEASE)
                 }
         }
     }
 }
+
+private data class PageFrameState(val route: String, val transitioning: Boolean, val releasing: Boolean)

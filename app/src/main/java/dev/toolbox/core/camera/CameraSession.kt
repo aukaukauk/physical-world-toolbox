@@ -13,6 +13,8 @@ import android.hardware.camera2.TotalCaptureResult
 import android.hardware.camera2.params.ColorSpaceTransform
 import android.hardware.camera2.params.TonemapCurve
 import android.os.Build
+import android.os.SystemClock
+import android.os.Trace
 import android.util.Log
 import android.util.Rational
 import android.util.Size
@@ -42,6 +44,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.LifecycleRegistry
 import androidx.lifecycle.Observer
+import dev.toolbox.core.perf.traceMillis
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -54,16 +57,20 @@ import java.util.concurrent.Executors
  * 一个页面的相机会话：CameraX 的预览 + 逐帧分析，外加 Camera2 互操作（手动曝光、白平衡、色调曲线、每帧拍摄参数）。
  *
  * 用 [rememberCameraSession] 在页面里拿到它，不要自己 new。约定（和数据源一样）：
- * - **只在 app 在前台、页面的打开转场走完了、并且页面说可以（拿到相机权限）时打开**；退后台立即解绑释放，
- *   离开页面（返回、被别的页盖住）时等离开的转场走完、页面离开组合再解绑：转场中间不做绑定、解绑这类主线程重活。
- *   离开途中（[setQuiet]）预览照常出帧（被占位盖住），但不再分析、不再发拍摄参数，页面不会因此重组。
- *   页面不在了、app 在后台时，`adb shell dumpsys media.camera` 里看不到本 app 的客户端。
+ * - **只在 app 在前台、页面的打开转场走完了、并且页面说可以（拿到相机权限）时打开**；退后台立即解绑释放。
+ *   离开页面（返回、被别的页盖住）时转场中间不做绑定、解绑这类主线程重活：
+ *   - 开始离开（[setQuiet]）时只做便宜、能撤回的事：摘掉分析器（不再出分析帧）、关补光、不再发拍摄参数；
+ *     预览照常出帧，被占位盖住、盖满后预览控件设为不可见（[CameraPreview]）。离开被打断、页面又回来时全部恢复。
+ *   - 页面离开组合（[release]）时也不当场解绑：交给 [CameraReleaseQueue]，等所有转场走完、主线程空闲时一步一步放掉，
+ *     最多再等 [CameraReleaseQueue.MAX_DELAY_MILLIS]；退后台、有新会话要用相机时当场放掉。
+ *   页面不在了（释放做完以后）、app 在后台时，`adb shell dumpsys media.camera` 里看不到本 app 的客户端。
  * - 分析在专用的后台线程上，`STRATEGY_KEEP_ONLY_LATEST`，处理慢了丢中间帧，不阻塞预览。
  * - 打不开（没有这个摄像头、被占用、被系统禁用、出错）时 [status] 是 [CameraStatus.Failed]，不抛异常；
  *   页面显示原因和「重试」（[retry]）。被占用的情况，相机空出来后 CameraX 会自己打开，状态回到 [CameraStatus.Open]。
  * - 参数用 [applySettings] 声明式地给（曝光、白平衡、缩放、补光），打开后、重新打开后自动应用。
  *
- * 所有方法在主线程调用。日志标签 `CameraSession` 打印每次打开、释放和出错。
+ * 所有方法在主线程调用。日志标签 `CameraSession` 打印每次打开、释放（含各步耗时、等了多久、为什么是这时）和出错；
+ * 绑定、预览挂接 / 摘除、解绑、销毁生命周期、关线程池在 systrace / Perfetto 里各有一段 `CameraSession.*`。
  */
 @androidx.annotation.OptIn(markerClass = [ExperimentalCamera2Interop::class])
 class CameraSession internal constructor(private val context: Context) {
@@ -107,6 +114,9 @@ class CameraSession internal constructor(private val context: Context) {
     /** 出错后不自动重开（避免一直重试），直到 [retry]、页面重新可见或换了配置。 */
     private var blocked = false
 
+    /** 页面开始离开后排进 [CameraReleaseQueue] 的释放；相机交给它（第一步做了）或者撤回后为 null。 */
+    private var pendingRelease: DeferredRelease? = null
+
     private var provider: ProcessCameraProvider? = null
     private var providerLoading = false
     private var bound: Bound? = null
@@ -128,6 +138,7 @@ class CameraSession internal constructor(private val context: Context) {
         var torchObserver: Observer<Int>? = null
         var applied: CameraSettings? = null
         var appliedZoom: Float? = null
+        var appliedTorch: Boolean? = null
     }
 
     // ── 页面调用（经 rememberCameraSession） ──
@@ -155,7 +166,15 @@ class CameraSession internal constructor(private val context: Context) {
         quiet = value
         if (value) {
             results.clear()
+            val b = bound ?: return
+            silence(b)
+            // 先在释放队列里记下（还不做）：离开途中有新会话要开、应用退后台时能被当场放掉；离开被打断时撤回
+            if (pendingRelease == null) pendingRelease = DeferredRelease().also(CameraReleaseQueue::hold)
         } else {
+            // 还没开始放就撤回，相机接着用；已经被当场放掉了（bound 为 null）就由 reconcile 重新打开
+            pendingRelease?.let(CameraReleaseQueue::cancel)
+            pendingRelease = null
+            bound?.let(::wake)
             reconcile()
         }
     }
@@ -193,19 +212,38 @@ class CameraSession internal constructor(private val context: Context) {
     internal fun attachPreview(view: PreviewView) {
         if (previewView === view) return
         previewView = view
-        bound?.preview?.surfaceProvider = view.surfaceProvider
+        val preview = bound?.preview ?: return
+        val ms = traceMillis("CameraSession.attachPreview") { preview.surfaceProvider = view.surfaceProvider }
+        Log.i(TAG, "preview attach=$ms ms")
     }
 
     internal fun detachPreview(view: PreviewView) {
         if (previewView !== view) return
         previewView = null
-        bound?.preview?.surfaceProvider = null
+        // 页面在离开、相机排着等释放：预览用例留给解绑一起拆，不在这一帧（收起转场的最后一帧）里单独摘一次
+        if (pendingRelease != null) return
+        val preview = bound?.preview ?: return
+        val ms = traceMillis("CameraSession.detachPreview") { preview.surfaceProvider = null }
+        Log.i(TAG, "preview detach=$ms ms")
     }
 
-    /** 页面离开：解绑并且之后不再打开。 */
+    /**
+     * 页面离开了组合：之后不再打开。开着的相机不在这一帧（正是收起转场的最后一帧）里解绑，
+     * 交给 [CameraReleaseQueue]，等转场都走完、主线程空闲时再一步一步放掉。
+     */
     internal fun release() {
+        if (released) return
         released = true
-        close()
+        val b = bound ?: return
+        if (!quiet) {
+            // 没经过离开阶段就离开了组合（例如没有转场）：先静默
+            quiet = true
+            results.clear()
+            silence(b)
+        }
+        val job = pendingRelease ?: DeferredRelease().also { pendingRelease = it }
+        job.armedAt = SystemClock.uptimeMillis()
+        CameraReleaseQueue.arm(job)
     }
 
     // ── 打开 / 关闭 ──
@@ -213,6 +251,8 @@ class CameraSession internal constructor(private val context: Context) {
     private fun shouldRun() = hostStarted && enabled && pageSettled && !released && !blocked
 
     private fun reconcile() {
+        // 页面已经离开：开着的相机交给了延后释放队列，这里既不再打开，也不当场关
+        if (released) return
         if (shouldRun()) {
             // 离开途中不新打开（绑定是主线程重活）；已经开着的留到页面离开组合再关
             if (bound == null && !quiet) open()
@@ -308,6 +348,7 @@ class CameraSession internal constructor(private val context: Context) {
             .build()
         val lifecycle = SessionLifecycle()
         val begin = System.nanoTime()
+        Trace.beginSection("CameraSession.bind")
         val camera = try {
             provider.bindToLifecycle(lifecycle, selector, sessionConfig)
         } catch (e: IllegalArgumentException) {
@@ -322,13 +363,19 @@ class CameraSession internal constructor(private val context: Context) {
             cleanupFailedBind(lifecycle, executor)
             fail(CameraFailure.ERROR, "绑定失败：${e.message}")
             return
+        } finally {
+            Trace.endSection()
         }
         val info = buildInfo(camera, config.lens)
         val b = Bound(camera, sessionConfig, preview, analysis, lifecycle, executor, info)
         bound = b
         Log.i(TAG, "open $info analysis=${analysis?.resolutionInfo?.resolution} bind=${(System.nanoTime() - begin) / 1_000_000} ms")
 
-        previewView?.let { preview?.surfaceProvider = it.surfaceProvider }
+        val view = previewView
+        if (view != null && preview != null) {
+            val ms = traceMillis("CameraSession.attachPreview") { preview.surfaceProvider = view.surfaceProvider }
+            Log.i(TAG, "preview attach=$ms ms")
+        }
         val cameraInfo = camera.cameraInfo
         b.stateObserver = Observer<CameraState> { state -> onCameraState(b, state) }.also {
             cameraInfo.cameraState.observeForever(it)
@@ -359,6 +406,7 @@ class CameraSession internal constructor(private val context: Context) {
             // 每次（重新）打开后把参数整组再设一遍：打开前设的可能没生效，被别的 app 抢走再回来时也要恢复
             b.applied = null
             b.appliedZoom = null
+            b.appliedTorch = null
             applyTo(b)
         }
         _status.value = when (mapped) {
@@ -368,29 +416,123 @@ class CameraSession internal constructor(private val context: Context) {
         }
     }
 
+    /** 当场全部释放：退后台、换配置、重试、出错。离开页面走的是延后释放（[release]）。 */
     private fun close() {
+        // 排着的延后释放还没开始就撤掉，改成当场放
+        pendingRelease?.let(CameraReleaseQueue::cancel)
+        pendingRelease = null
         val b = bound ?: return
         bound = null
-        val begin = System.nanoTime()
+        detachObservers(b)
+        b.analysis?.clearAnalyzer()
+        b.preview?.surfaceProvider = null
+        val unbindMs = unbind(b)
+        val destroyMs = destroyLifecycle(b)
+        val executorMs = shutdownAnalysis(b)
+        resetOutputs()
+        CameraArbiter.sessionClosed(this)
+        Log.i(TAG, "release ${b.info.cameraId} unbind=$unbindMs ms destroy=$destroyMs ms executor=$executorMs ms why=now")
+    }
+
+    private fun detachObservers(b: Bound) {
         val cameraInfo = b.camera.cameraInfo
         b.stateObserver?.let { cameraInfo.cameraState.removeObserver(it) }
         b.zoomObserver?.let { cameraInfo.zoomState.removeObserver(it) }
         b.torchObserver?.let { cameraInfo.torchState.removeObserver(it) }
-        b.analysis?.clearAnalyzer()
-        b.preview?.surfaceProvider = null
+    }
+
+    private fun resetOutputs() {
+        results.clear()
+        _metadata.value = null
+        _zoom.value = null
+        _torchOn.value = false
+    }
+
+    /** 解绑预览和分析：主线程上最重的一步。相机设备随后在 CameraX 的相机线程上关闭，隐私指示灯熄灭。 */
+    private fun unbind(b: Bound): Long = traceMillis("CameraSession.unbind") {
         try {
             provider?.unbind(b.sessionConfig)
         } catch (e: IllegalStateException) {
             Log.w(TAG, "解绑出错", e)
         }
-        b.lifecycle.destroy()
-        b.executor?.shutdown()
-        results.clear()
-        _metadata.value = null
-        _zoom.value = null
-        _torchOn.value = false
-        CameraArbiter.sessionClosed(this)
-        Log.i(TAG, "release ${b.info.cameraId} unbind=${(System.nanoTime() - begin) / 1_000_000} ms")
+    }
+
+    private fun destroyLifecycle(b: Bound): Long = traceMillis("CameraSession.destroyLifecycle") { b.lifecycle.destroy() }
+
+    /** `shutdown()` 不等任何东西：分析线程做完手上那一帧后在后台自己退出，主线程上只是改一下线程池的状态。 */
+    private fun shutdownAnalysis(b: Bound): Long = traceMillis("CameraSession.shutdownAnalysis") { b.executor?.shutdown() }
+
+    /**
+     * 页面开始离开：只做便宜、能撤回的事。摘掉分析器（CameraX 随之把分析流从重复请求里拿掉，不再出分析帧，
+     * 比收到再丢更省），补光关掉；预览照常出帧，由 [CameraPreview] 盖上占位、盖满后设为不可见。
+     */
+    private fun silence(b: Bound) {
+        val ms = traceMillis("CameraSession.silence") {
+            b.analysis?.clearAnalyzer()
+            applyTorch(b)
+        }
+        Log.d(TAG, "quiet ${b.info.cameraId} $ms ms")
+    }
+
+    /** 离开被打断、页面又回来：分析器接回去，补光按设置恢复。 */
+    private fun wake(b: Bound) {
+        val executor = b.executor
+        if (executor != null) b.analysis?.setAnalyzer(executor, ::analyze)
+        applyTorch(b)
+        Log.d(TAG, "resume ${b.info.cameraId}")
+    }
+
+    /** 延后释放的第一步：把开着的相机从会话上摘下来交给 [job]。会话从此算没开着，页面要是又回来就重新打开。 */
+    private fun takeForRelease(job: DeferredRelease): Bound? {
+        if (pendingRelease !== job) return null
+        pendingRelease = null
+        val b = bound ?: return null
+        bound = null
+        detachObservers(b)
+        resetOutputs()
+        if (!blocked) _status.value = CameraStatus.Idle
+        return b
+    }
+
+    /**
+     * 离开页面时交给 [CameraReleaseQueue] 的释放，分三步，一次一步：解绑（最重）→ 销毁会话的生命周期 → 关分析线程池。
+     * 在主线程上执行。打一行日志：各步耗时、从页面离开组合到解绑等了多久、解绑为什么是这时。
+     */
+    private inner class DeferredRelease : CameraReleaseQueue.Job {
+        override val steps = 3
+
+        /** 页面离开组合的时刻（uptime）；还在预备中就被当场放掉时为 0。 */
+        var armedAt = 0L
+
+        private var target: Bound? = null
+        private var unbindMs = 0L
+        private var destroyMs = 0L
+        private var waited = "-"
+        private var reason = ""
+
+        override fun run(step: Int, why: String) {
+            when (step) {
+                0 -> {
+                    val b = takeForRelease(this) ?: return
+                    target = b
+                    if (armedAt > 0L) waited = "${SystemClock.uptimeMillis() - armedAt} ms"
+                    reason = why
+                    unbindMs = unbind(b)
+                    CameraArbiter.sessionClosed(this@CameraSession)
+                }
+                1 -> target?.let { destroyMs = destroyLifecycle(it) }
+                else -> {
+                    val b = target ?: return
+                    target = null
+                    val executorMs = shutdownAnalysis(b)
+                    Log.i(
+                        TAG,
+                        "release ${b.info.cameraId} unbind=$unbindMs ms destroy=$destroyMs ms executor=$executorMs ms " +
+                            "waited=$waited why=$reason",
+                    )
+                }
+            }
+        }
     }
 
     private fun fail(reason: CameraFailure, why: String) {
@@ -415,8 +557,8 @@ class CameraSession internal constructor(private val context: Context) {
         val last = b.applied
         b.applied = s
         applyZoom(b)
+        applyTorch(b)
         val control = b.camera.cameraControl
-        if (b.info.hasFlash && (last == null || last.torch != s.torch)) control.enableTorch(s.torch)
         if (last != null && last.exposure == s.exposure && last.awb == s.awb && last.linearToneMap == s.linearToneMap) return
 
         Log.i(TAG, "参数 exposure=${s.exposure} awb=${s.awb} linear=${s.linearToneMap}")
@@ -465,6 +607,15 @@ class CameraSession internal constructor(private val context: Context) {
                 if (bound === b && !superseded) Log.w(TAG, "参数没生效", e)
             }
         }, mainExecutor)
+    }
+
+    /** 补光按设置开关；页面在离开时一律关。 */
+    private fun applyTorch(b: Bound) {
+        if (!b.info.hasFlash) return
+        val want = settings.torch && !quiet
+        if (b.appliedTorch == want) return
+        b.appliedTorch = want
+        b.camera.cameraControl.enableTorch(want)
     }
 
     private fun applyZoom(b: Bound) {

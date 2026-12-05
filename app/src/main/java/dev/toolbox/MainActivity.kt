@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.ui.Modifier
 import androidx.core.content.ContextCompat
+import dev.toolbox.core.camera.CameraReleaseQueue
 import dev.toolbox.core.camera.CameraWarmup
 import dev.toolbox.core.catalog.Hardware
 import dev.toolbox.core.input.ExternalInputTap
@@ -46,6 +47,8 @@ class MainActivity : ComponentActivity() {
         }
         // profile 包里按页面记录掉帧，汇总打到 logcat（标签 ToolboxJank）；别的包里什么也不做
         JankTracking.install(this)
+        // 离开相机工具时延后的相机释放，在退到后台、锁屏时立即做完
+        CameraReleaseQueue.install(this)
         requestPreferredDisplayMode()
         watchDisplayChanges()
         // 首页第一帧之后，在后台线程把 CameraX 和闪光灯信息准备好（打开相机类工具时不用再等）

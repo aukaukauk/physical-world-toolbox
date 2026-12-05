@@ -1,5 +1,6 @@
 package dev.toolbox.core.camera
 
+import android.view.View
 import androidx.activity.compose.LocalActivity
 import androidx.annotation.StringRes
 import androidx.camera.view.PreviewView
@@ -31,6 +32,7 @@ import androidx.lifecycle.Observer
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import dev.toolbox.R
 import dev.toolbox.core.permission.PermissionPrompt
+import dev.toolbox.core.perf.traceMillis
 import dev.toolbox.core.permission.PermissionUiState
 import dev.toolbox.ui.components.CameraViewfinderPlaceholder
 import dev.toolbox.ui.components.InstrumentPanel
@@ -47,8 +49,10 @@ import kotlinx.coroutines.flow.collectLatest
  *   （一般是「相机权限已授予」，再加上页面自己的开关）时打开。转场期间不绑定相机：绑定要在主线程上做几十毫秒，
  *   放在转场中间会掉帧；这段时间取景框显示占位（[CameraPreview]）。
  * - app 退后台、锁屏立即释放，回来后自动重新打开；
- * - 页面开始离开（返回、被别的页盖住）时先静默（[rememberPageLeaving]：不分析、预览盖上占位），
- *   等离开的转场走完、页面离开组合时才彻底释放，不在转场中间解绑。
+ * - 页面开始离开（返回、被别的页盖住）时先静默（[rememberPageLeaving]：不分析、关补光、预览盖上占位后设为不可见），
+ *   离开被打断、页面又回来时全部恢复；
+ * - 页面离开组合（离开的转场走完）时也不当场解绑：交给 [CameraReleaseQueue]，等所有转场走完、主线程空闲时再放，
+ *   最多再等 [CameraReleaseQueue.MAX_DELAY_MILLIS]。
  *
  * [config] 变了（例如切换前后镜头）会先释放再按新配置打开。[analyzer] 在分析线程上被调用，
  * 一般由 ViewModel 提供；[settings] 每次重组都声明一遍，没变就什么都不做。
@@ -83,10 +87,9 @@ fun rememberCameraSession(
             session.setHostStarted(lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED))
         }
         lifecycle.addObserver(observer)
-        onDispose {
-            lifecycle.removeObserver(observer)
-            session.setHostStarted(false)
-        }
+        // 离开组合时不在这里报「宿主停了」：那会让会话当场同步解绑（正是收起转场的最后一帧），
+        // 释放交给下面的 release。换了宿主时新的观察者一挂上就会报一次当前状态
+        onDispose { lifecycle.removeObserver(observer) }
     }
     DisposableEffect(session) {
         onDispose { session.release() }
@@ -116,6 +119,8 @@ fun rememberCameraSession(
  * - 打开转场期间连预览控件都不建，只有占位，看起来就是做完的页面；
  * - 第一帧画面出来（`PreviewView.StreamState.STREAMING`）后占位在 [PageMotion.ContentFadeMillis] 内淡出；
  * - 页面开始离开时占位淡回来盖住画面，收起转场里看到的是安静的占位；退后台再回来、切换镜头时也是一样。
+ *   占位盖满以后预览控件设为不可见：TextureView 不可见时不再接收新画面、不再参与合成，
+ *   收起转场里缩放、裁切的页面不用每帧重新合成相机画面。离开被打断时立即恢复可见，画面出来后占位照常淡出。
  */
 @Composable
 fun CameraPreview(session: CameraSession, modifier: Modifier = Modifier) {
@@ -123,6 +128,8 @@ fun CameraPreview(session: CameraSession, modifier: Modifier = Modifier) {
     val leaving = rememberPageLeaving()
     val reduced = ToolboxTheme.motion.reduced
     val streaming = remember { mutableStateOf(false) }
+    // 离开途中占位已经盖满：预览控件不可见
+    val hidden = remember { mutableStateOf(false) }
     Box(modifier) {
         if (settled) {
             val observer = remember { Observer<PreviewView.StreamState> { streaming.value = it == PreviewView.StreamState.STREAMING } }
@@ -131,23 +138,35 @@ fun CameraPreview(session: CameraSession, modifier: Modifier = Modifier) {
                     PreviewView(ctx).apply {
                         implementationMode = PreviewView.ImplementationMode.COMPATIBLE
                         scaleType = PreviewView.ScaleType.FILL_CENTER
-                        importantForAccessibility = android.view.View.IMPORTANT_FOR_ACCESSIBILITY_NO
+                        importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
                         previewStreamState.observeForever(observer)
                     }
                 },
                 modifier = Modifier.matchParentSize(),
-                update = { session.attachPreview(it) },
+                update = { view ->
+                    session.attachPreview(view)
+                    // 读 hidden：它变了这里会再执行一次（不经过重组）
+                    val visibility = if (hidden.value) View.INVISIBLE else View.VISIBLE
+                    if (view.visibility != visibility) {
+                        traceMillis("CameraPreview.visibility") { view.visibility = visibility }
+                    }
+                },
                 onRelease = {
-                    it.previewStreamState.removeObserver(observer)
-                    streaming.value = false
-                    session.detachPreview(it)
+                    traceMillis("CameraPreview.release") {
+                        it.previewStreamState.removeObserver(observer)
+                        streaming.value = false
+                        session.detachPreview(it)
+                    }
                 },
             )
         }
         val cover = remember { Animatable(1f) }
         LaunchedEffect(cover, reduced) {
-            snapshotFlow { streaming.value && !leaving.value }.collectLatest { show ->
-                cover.animateTo(if (show) 0f else 1f, PageMotion.contentFade(reduced))
+            snapshotFlow { streaming.value to leaving.value }.collectLatest { (live, away) ->
+                if (!away) hidden.value = false
+                cover.animateTo(if (live && !away) 0f else 1f, PageMotion.contentFade(reduced))
+                // 走到这里说明占位已经盖满、这期间离开没被打断（被打断时上面的动画会被取消）
+                if (away) hidden.value = true
             }
         }
         CameraViewfinderPlaceholder(Modifier.matchParentSize().graphicsLayer { alpha = cover.value })

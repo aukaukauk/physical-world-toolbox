@@ -1,6 +1,9 @@
 package dev.toolbox.feature.armeasure
 
+import android.content.Context
 import android.opengl.GLSurfaceView
+import android.util.AttributeSet
+import android.util.Log
 import android.view.Surface
 import android.view.View
 import androidx.compose.animation.core.Animatable
@@ -40,6 +43,7 @@ import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.toolbox.R
 import dev.toolbox.core.catalog.Category
+import dev.toolbox.core.perf.traceMillis
 import dev.toolbox.ui.color
 import dev.toolbox.ui.components.CameraViewfinderPlaceholder
 import dev.toolbox.ui.theme.PageMotion
@@ -52,11 +56,12 @@ import java.util.Locale
  * 相机画面：一个 GLSurfaceView（[ArSessionController.renderer] 画背景），上面盖着取景框占位。
  *
  * - 页面打开的转场走完以前不建 GLSurfaceView（SurfaceView 不跟着页面的缩放转场走），只画占位；
- * - [active] 为 true 时 GL 线程运行，否则 `onPause`（会话由 ViewModel 同时暂停）；
+ * - GL 线程按 [run] 切换（[glSwitch]）：会话在跑时连续画；开始离开时只停画，不在主线程上等 GL 线程；
+ *   退后台、会话没在跑时 `onPause`（会话由 ViewModel 同时在会话线程上暂停）；
  * - 这次恢复后的第一帧画出来以后占位淡出；暂停、离开时占位淡回来盖住画面。
  */
 @Composable
-internal fun ArCameraView(vm: ArMeasureViewModel, active: Boolean, modifier: Modifier = Modifier) {
+internal fun ArCameraView(vm: ArMeasureViewModel, run: GlRun, modifier: Modifier = Modifier) {
     val settled by rememberPageSettled()
     val streaming = vm.streaming.collectAsStateWithLifecycle()
     val renderer = vm.controller.renderer
@@ -69,7 +74,7 @@ internal fun ArCameraView(vm: ArMeasureViewModel, active: Boolean, modifier: Mod
         renderer.fillColor = fill.toGl()
     }
     val reduced = ToolboxTheme.motion.reduced
-    val isActive by rememberUpdatedState(active)
+    val isActive by rememberUpdatedState(run == GlRun.RUNNING)
     Box(
         modifier.onSizeChanged { size ->
             val corner = (shape as? CornerBasedShape)?.topStart
@@ -79,7 +84,7 @@ internal fun ArCameraView(vm: ArMeasureViewModel, active: Boolean, modifier: Mod
         if (settled) {
             AndroidView(
                 factory = { ctx ->
-                    GLSurfaceView(ctx).apply {
+                    ArGlSurfaceView(ctx).apply {
                         preserveEGLContextOnPause = true
                         setEGLContextClientVersion(2)
                         setEGLConfigChooser(8, 8, 8, 8, 16, 0)
@@ -91,13 +96,23 @@ internal fun ArCameraView(vm: ArMeasureViewModel, active: Boolean, modifier: Mod
                 modifier = Modifier.matchParentSize(),
                 update = { view ->
                     renderer.displayRotation = view.display?.rotation ?: Surface.ROTATION_0
-                    // GL 线程跟着会话：在跑时 onResume，否则 onPause（只在变化时调用）
-                    if (view.tag != active) {
-                        if (active) view.onResume() else view.onPause()
-                        view.tag = active
+                    // GL 线程跟着会话（只在变化时调用）；当前状态记在 tag 上
+                    val switch = glSwitch(view.tag as? GlRun, run)
+                    switch.continuous?.let {
+                        view.renderMode = if (it) GLSurfaceView.RENDERMODE_CONTINUOUSLY else GLSurfaceView.RENDERMODE_WHEN_DIRTY
                     }
+                    if (switch.resume) view.onResume()
+                    if (switch.pause) {
+                        val ms = traceMillis("ArMeasure.glPause") { view.onPause() }
+                        Log.i(TAG, "GL 线程暂停 pause=$ms ms")
+                    }
+                    view.tag = switch.result
                 },
-                onRelease = { it.onPause() },
+                onRelease = { view ->
+                    // 离开时 GL 线程已经不画了（IDLE），这里等得很短
+                    val ms = traceMillis("ArMeasure.glPause") { view.onPause() }
+                    Log.i(TAG, "GL 线程暂停 pause=$ms ms（离开组合）")
+                },
             )
         }
         val cover = remember { Animatable(1f) }
@@ -107,6 +122,17 @@ internal fun ArCameraView(vm: ArMeasureViewModel, active: Boolean, modifier: Mod
             }
         }
         CameraViewfinderPlaceholder(Modifier.matchParentSize().graphicsLayer { alpha = cover.value })
+    }
+}
+
+/**
+ * 量一下拆掉 GL 画面要多久：离开组合时 GLSurfaceView 在主线程上等 GL 线程退出、销毁 EGL 表面和上下文，
+ * 然后 SurfaceView 拆掉自己的表面。这一步躲不开（视图要随页面离开），只记下来，真机上看它占了最后一帧多少。
+ */
+private class ArGlSurfaceView(context: Context, attrs: AttributeSet? = null) : GLSurfaceView(context, attrs) {
+    override fun onDetachedFromWindow() {
+        val ms = traceMillis("ArMeasure.glDetach") { super.onDetachedFromWindow() }
+        Log.i(TAG, "GL 画面拆除 detach=$ms ms")
     }
 }
 
@@ -291,5 +317,6 @@ private fun DrawScope.drawCrosshair(color: Color, hit: Boolean, tools: ArDrawToo
 
 private fun Color.toGl(): FloatArray = floatArrayOf(red, green, blue, alpha)
 
+private const val TAG = "ArMeasure"
 private const val AREA_FILL_ALPHA = 0.22f
 private const val NO_HIT_ALPHA = 0.55f

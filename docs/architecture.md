@@ -178,9 +178,14 @@ AR 测量自己管 ARCore 会话，但也要向 `CameraArbiter` 登记，和别�
 - 展开完以前页面照常画完整的版式，读数是「—」或上次的读数、曲线是空坐标格，大小和有数据时一样，换上真内容时版式不跳。
 - 离开时：条目的生命周期一开始就降到 CREATED，`collectAsStateWithLifecycle` / 图表的收集随之停下，收起途中页面不再逐帧重组。
 - **相机**：`rememberCameraSession` 的前后台跟 Activity 的生命周期（退后台立即释放），打开还要等 settled；页面开始离开时会话静默
-  （不分析、不发拍摄参数、不新打开），预览被占位盖回去，等页面离开组合（离开的转场走完）才解绑。绑定、解绑都在主线程上，
-  所以都不放在转场中间。`CameraPreview` 在 settled 以前不建 PreviewView，只画 `CameraViewfinderPlaceholder`；
+  （摘掉分析器、关补光、不发拍摄参数、不新打开），预览被占位盖回去、盖满后 PreviewView 设为不可见（TextureView 不再合成）；
+  离开被打断时全部恢复。页面离开组合（离开的转场走完）时也不当场解绑：释放交给 `CameraReleaseQueue`，等所有页面的转场走完
+  （`PageTransitionCount`）、主线程空闲时一次一步（解绑 → 销毁会话生命周期 → 关分析线程池），最多再等 600 ms；
+  退后台、新的相机会话 / AR / 手电要用相机前（`CameraArbiter.releasePending`）当场全部做完。排程规则 `ReleasePlan` 有单元测试。
+  绑定、解绑都在主线程上，所以都不放在转场中间。`CameraPreview` 在 settled 以前不建 PreviewView，只画 `CameraViewfinderPlaceholder`；
   第一帧出来（`PreviewView.StreamState.STREAMING`）后占位 150 ms 淡出。
+- **AR 测量**：开始离开时 GLSurfaceView 只改成按需渲染（不调 `onPause`，主线程不等 GL 线程画完手上那一帧），ARCore 会话在
+  会话线程上暂停；ViewModel 清掉时在会话线程上关闭。
 - **相机预热**：`MainActivity` 启动约一秒后（`CameraWarmup.start`），在后台线程初始化 CameraX（`ProcessCameraProvider.getInstance`，
   只读设备信息，不打开摄像头、不要权限）并读好闪光灯信息（`TorchController.prewarm`）。没有摄像头的设备什么也不做。
   `CameraSession` 打开时 future 已经完成就直接绑定。

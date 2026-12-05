@@ -118,18 +118,22 @@
 
 profile 包（`assembleProfile`）里，`JankTracking` 用 JankStats 统计每一帧：
 
-- 导航图把当前页面的路由（例如 `category/{category}`、`tool/level`）和「是不是在转场中」交给 JankStats，
-  每一帧都带着这两个状态。转场中 = 返回栈里同时可见的条目多于一个（打开、返回的动画期间）。
+- 导航图把当前页面的路由（例如 `category/{category}`、`tool/level`）、「是不是在转场中」和「相机是不是在释放中」交给 JankStats，
+  每一帧都带着这几个状态。转场中 = 返回栈里同时可见的条目多于一个（打开、返回的动画期间）。相机释放中 = 离开相机工具后
+  延后释放还没做完，或者 AR 会话正在暂停、关闭。
   点开一页的那一刻路由就换成新页面，所以打开和返回的转场帧都算在要去的那一页上。
 - 离开一个页面或应用退到后台时打一行汇总：
 
 ```
 adb -s <序列号> logcat -s ToolboxJank
-I ToolboxJank: page=tool/level frames=412 jank=3 (0.7%) jankInTransition=2 worst=21.4ms reason=离开
+I ToolboxJank: page=tool/level frames=412 jank=3 (0.7%) jankInTransition=2 cameraRelease=0/0 worst=21.4ms reason=离开
 ```
 
 `frames` 总帧数，`jank` 卡顿帧数（JankStats 的判定：这一帧的耗时超过刷新间隔的 2 倍），`jankInTransition` 其中发生在转场中的，
-`worst` 最慢的一帧（CPU 耗时）。用户自己在手机上用一段时间，再看 logcat，就知道哪一页卡。
+`cameraRelease` 相机释放中的卡顿帧数 / 帧数，`worst` 最慢的一帧（CPU 耗时）。用户自己在手机上用一段时间，再看 logcat，就知道哪一页卡。
+
+相机和 AR 的打开、释放各步骤另有日志（标签 `CameraSession`、`ArMeasure`，每步耗时、延后释放等了多久、为什么是这时），
+在 systrace / Perfetto 里也各有一段（`CameraSession.*`、`CameraPreview.*`、`ArMeasure.*`）。
 
 - debug 包、release 包里 `BuildConfig.JANK_STATS` 是 false，什么也不做（release 里 R8 把整段去掉）。
 - 回调在 JankStats 的后台线程上，只做计数，不分配对象、不每帧打日志。

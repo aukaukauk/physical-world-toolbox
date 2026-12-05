@@ -64,7 +64,8 @@ import kotlinx.coroutines.flow.map
  *   不做「页面跟着手指缩」的预测性返回（清单里关掉了 enableOnBackInvokedCallback），免得和系统手势打架。
  * - 「减少动态效果」打开时没有转场。
  * - 页面展开完之前不做重活（[rememberPageSettled]）：相机、麦克风、实时读数、曲线都等转场结束再开始，
- *   转场期间页面显示和完成后同样大小的占位，收起时也不在转场中间释放相机。
+ *   转场期间页面显示和完成后同样大小的占位，收起时也不在转场中间释放相机。相机的解绑还要再往后放：
+ *   等所有页面的转场都走完（[PageTransitionCount]）、主线程空闲时再一步一步做（`core/camera` 的 CameraReleaseQueue）。
  *
  * 用法：卡片上加 [sharedCard]（键用路由，例如 `Modifier.sharedCard(Routes.tool(id), shapes.card)`），页面这边由导航图统一处理，
  * 各页面不用管。导航图在 [dev.toolbox.core.nav.ToolboxNavHost]。
@@ -205,6 +206,25 @@ class PageStage internal constructor(settled: Boolean) {
 val LocalPageStage = staticCompositionLocalOf<PageStage?> { null }
 
 /**
+ * 整个导航图里现在有几页在转场中（打开、收起、横滑还没走完）。每页的 [rememberPageStage] 维护：
+ * 自己的转场开始时加一，走完或页面离开组合时减一。给「等转场都结束再做」的主线程重活用（相机的延后释放）。
+ * 只在主线程读写。
+ */
+object PageTransitionCount {
+    /** 正在转场的页面数；0 表示没有页面在动。 */
+    var running: Int = 0
+        private set
+
+    internal fun begin() {
+        running++
+    }
+
+    internal fun end() {
+        if (running > 0) running--
+    }
+}
+
+/**
  * [PageStage] 的判定（纯函数，有单元测试）。[EnterExitState] 是页面自己的进出场状态（`AnimatedVisibilityScope.transition`）：
  * 打开时 PreEnter → Visible，离开时 Visible → PostExit；没有转场的页面一开始就是 Visible → Visible。
  */
@@ -279,6 +299,21 @@ fun rememberPageStage(visibility: AnimatedVisibilityScope, lifecycle: Lifecycle)
             stage.settledState.value = settledNow
         }
     }
+    // 这一页的转场还在走时记进全局计数：导航图的转场在所有页面的动画走完后才把当前状态推到目标状态，
+    // 所以打开、收起的两页在整段转场里都算在内。离开组合（协程取消）时补上减一
+    LaunchedEffect(transition) {
+        var counted = false
+        try {
+            snapshotFlow { transition.currentState != transition.targetState }.collect { moving ->
+                if (moving != counted) {
+                    counted = moving
+                    if (moving) PageTransitionCount.begin() else PageTransitionCount.end()
+                }
+            }
+        } finally {
+            if (counted) PageTransitionCount.end()
+        }
+    }
     return stage
 }
 
@@ -300,7 +335,7 @@ fun rememberPageSettled(): State<Boolean> {
 
 /**
  * 当前页面是不是正在离开（返回时收起、被新页面盖住）。离开期间页面还在画，相机画面这类内容可以先盖上占位，
- * 真正的释放等页面离开组合（转场结束）再做，不在转场中间做重活。导航图外面一直是 false。
+ * 真正的释放等页面离开组合（转场结束）以后再做，不在转场中间做重活。导航图外面一直是 false。
  */
 @Composable
 fun rememberPageLeaving(): State<Boolean> {
