@@ -50,21 +50,18 @@ internal fun CellIconCard(state: CellSignalUiState) {
             if (i > 0) IconSeparator()
             IconFieldRow(stringResource(label), value)
         }
-        report?.verdict?.takeIf { report.icon != IconKind.UNKNOWN }?.let { verdict ->
+        report?.verdict?.takeIf { report.showsVerdict }?.let { verdict ->
             Text(stringResource(verdictText(verdict)), style = typography.note, color = colors.inkSecondary)
         }
     }
 }
 
-/** 「数据实际走」：拿得到图标类型时按系统给的制式；拿不到时按信号本身判断的制式。 */
+/** 「数据实际走」：来源见 [CellIconReport.dataNetwork]。 */
 @Composable
-private fun networkText(report: CellIconReport): String? {
-    val network = report.networkType
-    return if (report.unavailable == null && network != null) {
-        networkRat(network)?.let { stringResource(ratLabel(it)) }
-    } else {
-        report.mode?.let { stringResource(modeLabel(it)) }
-    }
+private fun networkText(report: CellIconReport): String? = when (val network = report.dataNetwork) {
+    is DataNetwork.ByRat -> stringResource(ratLabel(network.rat))
+    is DataNetwork.ByMode -> stringResource(modeLabel(network.mode))
+    null -> null
 }
 
 @Composable

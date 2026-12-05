@@ -18,6 +18,7 @@ import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.io.File
 
 class CellIconModelTest {
 
@@ -234,6 +235,56 @@ class CellIconModelTest {
         assertNull(report.cqi)
     }
 
+    // ── 结论句和「数据实际走」 ──
+
+    @Test
+    fun `verdict is hidden when the icon or the data network is not recognised`() {
+        val reading = CellularMath.reading(CellState.IN_SERVICE, listOf(lteSignal), 0, 1L)
+        val wifiCalling = cellIconReport(display(18, 0), reading, emptyList())!!
+        assertEquals(IconKind.WIFI_CALLING, wifiCalling.icon)
+        assertEquals(IconVerdict.AS_SHOWN, wifiCalling.verdict)
+        assertFalse(wifiCalling.showsVerdict)
+        assertNull(wifiCalling.dataNetwork)
+
+        val unknown = cellIconReport(display(0, 0), reading, emptyList())!!
+        assertEquals(IconKind.UNKNOWN, unknown.icon)
+        assertFalse(unknown.showsVerdict)
+
+        // 覆盖类型认得、制式不认得：图标有字样，「数据实际走」是「—」，同样不写结论
+        val overrideOnly = cellIconReport(display(0, 3), reading, emptyList())!!
+        assertEquals(IconKind.FIVE_G, overrideOnly.icon)
+        assertNull(overrideOnly.dataNetwork)
+        assertFalse(overrideOnly.showsVerdict)
+    }
+
+    @Test
+    fun `verdict shows when both sides are recognised`() {
+        val reading = CellularMath.reading(CellState.IN_SERVICE, listOf(lteSignal), 0, 1L)
+        assertTrue(cellIconReport(display(13, 0), reading, emptyList())!!.showsVerdict)
+        assertTrue(cellIconReport(display(13, 3), reading, emptyList())!!.showsVerdict)
+        assertTrue(cellIconReport(display(20, 0), reading, emptyList())!!.showsVerdict)
+        assertFalse(cellIconReport(unavailable(CellDisplayUnavailable.OS_TOO_OLD), reading, emptyList())!!.showsVerdict)
+    }
+
+    @Test
+    fun `data network uses the system rat when available`() {
+        // 信号本身判断是 NSA，系统给的制式是 LTE：按系统的
+        val reading = CellularMath.reading(CellState.IN_SERVICE, listOf(lteSignal, nrSignal), 0, 1L)
+        assertEquals(CellMode.NR_NSA, reading.mode)
+        val report = cellIconReport(display(13, 3), reading, emptyList())!!
+        assertEquals(DataNetwork.ByRat(CellRat.LTE), report.dataNetwork)
+        val sa = cellIconReport(display(20, 0), reading, emptyList())!!
+        assertEquals(DataNetwork.ByRat(CellRat.NR), sa.dataNetwork)
+    }
+
+    @Test
+    fun `data network falls back to the signal mode when the icon is unavailable`() {
+        val reading = CellularMath.reading(CellState.IN_SERVICE, listOf(lteSignal, nrSignal), 0, 1L)
+        val report = cellIconReport(unavailable(CellDisplayUnavailable.NEEDS_PHONE_PERMISSION), reading, emptyList())!!
+        assertEquals(DataNetwork.ByMode(CellMode.NR_NSA), report.dataNetwork)
+        assertNull(cellIconReport(unavailable(CellDisplayUnavailable.FAILED), null, emptyList())!!.dataNetwork)
+    }
+
     // ── 接进页面状态 ──
 
     @Test
@@ -288,5 +339,16 @@ class CellIconModelTest {
             CellDisplayUnavailable.entries.size,
             CellDisplayUnavailable.entries.map(::unavailableText).toSet().size,
         )
+    }
+
+    @Test
+    fun `numbers and units are joined by a no-break space`() {
+        // 单元测试的工作目录是 app 模块
+        val xml = File("src/main/res/values/strings_cellsignal_icon.xml").readText()
+            .replace(Regex("""<!--.*?-->""", RegexOption.DOT_MATCHES_ALL), "")
+        // 值右对齐，普通空格会让数字和单位在窄屏、大字号下拆到两行
+        val loose = Regex("""(%\d\$[sd]|\d)[ \t](dBm|MHz|个)""").findAll(xml).map { it.value }.toList()
+        assertEquals(emptyList<String>(), loose)
+        assertTrue(xml.contains("%2\$s\\u00A0dBm"))
     }
 }

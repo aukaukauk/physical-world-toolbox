@@ -96,6 +96,34 @@ data class CellIconReport(
     val showsNrLink: Boolean
         get() = verdict == IconVerdict.NSA_WITH_NR || verdict == IconVerdict.NSA_WITHOUT_NR ||
             (unavailable != null && nrLink != NrLink.NONE && mode != CellMode.NR_SA)
+
+    /**
+     * 「数据实际走」一行：拿得到图标类型时按系统给的制式（不认识的制式为 null）；拿不到时按信号本身判断的制式。
+     * 两路不混用：系统给了制式却不认识时写「—」，不拿信号的判断去顶。
+     */
+    val dataNetwork: DataNetwork?
+        get() {
+            val network = networkType
+            return if (unavailable == null && network != null) {
+                networkRat(network)?.let(DataNetwork::ByRat)
+            } else {
+                mode?.let(DataNetwork::ByMode)
+            }
+        }
+
+    /**
+     * 结论句出不出现：图标类型或「数据实际走」任一认不出来（「—」、Wi-Fi 通话等）时不出现，
+     * 否则会出现「数据实际走 —」配「图标和底层网络一致」这种对不上的话。
+     */
+    val showsVerdict: Boolean
+        get() = verdict != null && icon != null && icon != IconKind.UNKNOWN &&
+            networkType?.let(::networkRat) != null
+}
+
+/** 「数据实际走」一行的来源：系统给的制式，或按信号本身判断的制式。 */
+sealed interface DataNetwork {
+    data class ByRat(val rat: CellRat) : DataNetwork
+    data class ByMode(val mode: CellMode) : DataNetwork
 }
 
 private fun isLte(networkType: Int) = networkType == NETWORK_LTE || networkType == NETWORK_LTE_CA

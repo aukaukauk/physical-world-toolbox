@@ -20,16 +20,16 @@
     <string name="cellsignal_icon_kind_wifi_calling">Wi-Fi 通话</string>
 
     <string name="cellsignal_icon_nr_measured">测得到</string>
-    <string name="cellsignal_icon_nr_measured_power">测得到 · %1$s %2$s dBm</string>
+    <string name="cellsignal_icon_nr_measured_power">测得到 · %1$s %2$s\u00A0dBm</string>
     <string name="cellsignal_icon_nr_secondary">已连上（辅小区）</string>
     <string name="cellsignal_icon_nr_none">这会儿没有</string>
 
     <!-- %1$d 个数，%2$s 合计 MHz，%3$s 各自的 MHz（「20 + 20 + 20」） -->
-    <string name="cellsignal_icon_carriers_full">%1$d 个 · 共 %2$s MHz（%3$s）</string>
-    <string name="cellsignal_icon_carriers_single">1 个 · %1$s MHz</string>
+    <string name="cellsignal_icon_carriers_full">%1$d\u00A0个 · 共 %2$s\u00A0MHz（%3$s）</string>
+    <string name="cellsignal_icon_carriers_single">1\u00A0个 · %1$s\u00A0MHz</string>
     <!-- 只有一部分载波报了带宽：%2$s 是报了的那些（「20 + 10」） -->
-    <string name="cellsignal_icon_carriers_partial">%1$d 个（报了带宽的：%2$s MHz）</string>
-    <string name="cellsignal_icon_carriers_no_bandwidth">%1$d 个（带宽没报）</string>
+    <string name="cellsignal_icon_carriers_partial">%1$d\u00A0个（报了带宽的：%2$s\u00A0MHz）</string>
+    <string name="cellsignal_icon_carriers_no_bandwidth">%1$d\u00A0个（带宽没报）</string>
 
     <string name="cellsignal_icon_cqi_value">%1$d（0–15，越大越好）</string>
 
