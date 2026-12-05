@@ -20,8 +20,18 @@ data class JumpRopeSession(
     val epoch: Int = 0,
     val snapshot: JumpSnapshot = JumpSnapshot.EMPTY,
 ) {
-    /** 主按钮：开始 / 继续 ↔ 停止。 */
-    fun toggle(): JumpRopeSession = copy(counting = !counting)
+    /**
+     * 主按钮：开始 / 继续 ↔ 停止。
+     *
+     * 继续时先把这一串的状态清掉：停下时留着的「在串里」要等订阅后第一条新读数才会被计数器判断为断了，
+     * 在那之前界面会把旧的连跳和频率当成正在计数。停得不久、这一串其实还没断的，计数器下一份结果会把它接回来。
+     */
+    fun toggle(): JumpRopeSession =
+        if (counting) {
+            copy(counting = false)
+        } else {
+            copy(counting = true, snapshot = snapshot.copy(inRun = false, streak = 0, cadence = null))
+        }
 
     /** 停止（离开页面、退到后台时也调用）；数留着。 */
     fun stop(): JumpRopeSession = if (counting) copy(counting = false) else this

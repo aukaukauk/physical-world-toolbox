@@ -22,8 +22,24 @@ class JumpRopeSessionTest {
         assertEquals(stopped, counting.stop())
         val resumed = stopped.toggle()
         assertTrue(resumed.counting)
-        assertEquals(run, resumed.snapshot)
+        assertEquals(run.count, resumed.snapshot.count)
+        assertEquals(run.best, resumed.snapshot.best)
+        assertEquals(run.activeNanos, resumed.snapshot.activeNanos)
         assertEquals(0, resumed.epoch)
+    }
+
+    @Test
+    fun `resume does not show the old run as still going`() {
+        val resumed = JumpRopeSession().toggle().onSnapshot(0, run).toggle().toggle()
+        assertTrue(resumed.counting)
+        assertEquals(run.copy(inRun = false, streak = 0, cadence = null), resumed.snapshot)
+        val s = JumpRopeUiState(counting = true, snapshot = resumed.snapshot)
+        assertEquals(R.string.jumprope_status_waiting, s.statusLabel())
+        assertEquals(JumpText(R.string.jumprope_hint_waiting_more), s.panelNote())
+        assertNull(s.cadenceValue())
+        assertEquals("42", s.heroValue())
+        // 这一串其实没断：计数器下一份结果把它接回来
+        assertEquals(run, resumed.onSnapshot(0, run).snapshot)
     }
 
     @Test
