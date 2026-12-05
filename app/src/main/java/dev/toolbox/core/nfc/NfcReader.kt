@@ -34,12 +34,16 @@ class NfcReader(private val activity: Activity) {
 
     fun settingsIntent(): Intent = Intent(Settings.ACTION_NFC_SETTINGS)
 
-    /** 前台独占标签分发，每次发现标签都在系统读卡回调线程通知调用方。再次调用会替换回调。 */
-    fun start(onTag: (Tag) -> Unit) {
+    /**
+     * 前台独占标签分发，每次发现标签都在系统读卡回调线程通知调用方。再次调用会替换回调。
+     *
+     * @param techs 要轮询的技术（[TECH_ALL]、[TECH_ISO_DEP]）。
+     * @param skipNdefCheck 为真时不让系统先做 NDEF 探测：只和 CPU 卡对话的页面用，省掉贴卡后的那几次来回；
+     *   这时回调里的标签不能用 Ndef.get 读写。
+     */
+    fun start(techs: Int = TECH_ALL, skipNdefCheck: Boolean = false, onTag: (Tag) -> Unit) {
         val nfc = adapter ?: return
-        // 保留系统的 NDEF 探测，让回调中的标签可以通过 Ndef.get 读写。
-        val flags = NfcAdapter.FLAG_READER_NFC_A or NfcAdapter.FLAG_READER_NFC_B or
-            NfcAdapter.FLAG_READER_NFC_F or NfcAdapter.FLAG_READER_NFC_V
+        val flags = if (skipNdefCheck) techs or NfcAdapter.FLAG_READER_SKIP_NDEF_CHECK else techs
         nfc.enableReaderMode(activity, onTag, flags, null)
         started = true
     }
@@ -49,6 +53,15 @@ class NfcReader(private val activity: Activity) {
             adapter?.disableReaderMode(activity)
             started = false
         }
+    }
+
+    companion object {
+        /** 四种标签技术都轮询（NFC 页）。默认保留系统的 NDEF 探测，让回调中的标签可以通过 Ndef.get 读写。 */
+        const val TECH_ALL = NfcAdapter.FLAG_READER_NFC_A or NfcAdapter.FLAG_READER_NFC_B or
+            NfcAdapter.FLAG_READER_NFC_F or NfcAdapter.FLAG_READER_NFC_V
+
+        /** 只轮询 ISO 14443 A / B：银行卡、证件这类 CPU 卡都在这两种里。 */
+        const val TECH_ISO_DEP = NfcAdapter.FLAG_READER_NFC_A or NfcAdapter.FLAG_READER_NFC_B
     }
 }
 

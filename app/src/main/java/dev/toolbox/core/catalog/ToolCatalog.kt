@@ -475,6 +475,7 @@ object ToolCatalog {
         Tool(
             ToolId.BANK_CARD, R.string.tool_bank_card, R.string.tool_bank_card_blurb, WIRELESS, M,
             requires = listOf(needs(Hardware.NFC)),
+            implemented = true,
         ),
         Tool(
             ToolId.PASSPORT, R.string.tool_passport, R.string.tool_passport_blurb, WIRELESS, M,

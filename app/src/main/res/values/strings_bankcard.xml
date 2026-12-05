@@ -1,0 +1,96 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- BankCardRoute 的文案。资源名用 bankcard_ 前缀。 -->
+<resources>
+    <string name="bankcard_show_info">查看说明卡</string>
+    <string name="bankcard_info_title">说明卡</string>
+    <string name="bankcard_close_info">关闭说明卡</string>
+    <string name="bankcard_info_measures">读银行卡芯片对任何读卡器都公开的部分：卡组织、卡里的支付应用、有效期、卡号后四位，有的卡还给出交易计数、密码剩余次数、电子现金余额和最近的交易日志。</string>
+    <string name="bankcard_info_range">卡贴近手机背面 1–3 cm。NFC 天线的位置各机型不同，常在背面上部或中部，贴着慢慢移动找一找；读完之前别移开。</string>
+    <string name="bankcard_info_caution">只读自己的卡。读到的内容只在这一页的内存里，不保存、不导出、不上传，离开页面就清掉；卡号只显示后四位，持卡人姓名不读。</string>
+    <string name="bankcard_info_failure">纯磁条卡、关掉了闪付（非接）功能的卡读不到；手机钱包里的虚拟卡在另一台手机上，读不到；放在金属卡套或厚钱包里的卡、隔着金属手机壳都可能读不到。</string>
+
+    <!-- 三种可用状态 -->
+    <string name="bankcard_status_unsupported">本机没有 NFC</string>
+    <string name="bankcard_unsupported_text">这台设备没有 NFC 硬件，或者系统没有提供 NFC 接口，读不了银行卡。</string>
+    <string name="bankcard_status_disabled">NFC 未开启</string>
+    <string name="bankcard_disabled_text">在系统设置里打开 NFC，回到这里会自动继续。</string>
+    <string name="bankcard_open_settings">打开 NFC 设置</string>
+
+    <string name="bankcard_status_waiting">等待银行卡靠近</string>
+    <string name="bankcard_status_paused">已暂停读取</string>
+    <string name="bankcard_status_reading">正在读取，别移开</string>
+    <string name="bankcard_hint_place">把自己的银行卡贴在手机背面</string>
+    <string name="bankcard_hint_hold">贴住，直到显示结果</string>
+    <string name="bankcard_hint_paused">点「开始读取」继续</string>
+    <string name="bankcard_start">开始读取</string>
+    <string name="bankcard_stop">停止读取</string>
+    <string name="bankcard_clear">清除结果</string>
+
+    <!-- 结果 -->
+    <string name="bankcard_title">银行卡</string>
+    <string name="bankcard_empty">贴上带「闪付」或非接标志的银行卡，这里显示卡组织、卡里的应用、有效期和卡号后四位。</string>
+    <string name="bankcard_not_cpu">这张卡不是 CPU 卡，不是银行卡的芯片。公交卡、门禁卡可以用「NFC」工具看。</string>
+    <string name="bankcard_not_payment">这张卡上没有支付应用，不是银行卡。</string>
+    <string name="bankcard_connect_failed">连不上这张卡，可能刚贴上就移开了。贴住再试一次。</string>
+    <string name="bankcard_failed_rejected">在「%1$s」这一步被卡拒绝了（状态字 %2$s），一个支付应用都没选中。</string>
+    <string name="bankcard_failed_lost">在「%1$s」这一步卡移开了，一个支付应用都没选中。贴住再试一次。</string>
+    <string name="bankcard_problem_rejected">读到「%1$s」这一步被卡拒绝了（状态字 %2$s），上面是之前读到的。</string>
+    <string name="bankcard_problem_lost">读到「%1$s」这一步卡移开了，上面是之前读到的。贴住再读一次可以补全。</string>
+
+    <string name="bankcard_key_network">卡组织</string>
+    <string name="bankcard_key_app">应用</string>
+    <string name="bankcard_key_pan">卡号</string>
+    <string name="bankcard_pan_value">%1$s · 共 %2$d 位</string>
+    <string name="bankcard_key_expiry">有效期至</string>
+    <string name="bankcard_key_effective">生效日期</string>
+    <string name="bankcard_key_country">发卡国家 / 地区</string>
+    <string name="bankcard_key_atc">交易计数</string>
+    <string name="bankcard_key_pin_tries">密码剩余次数</string>
+    <string name="bankcard_times">%1$d 次</string>
+    <string name="bankcard_key_cash">电子现金余额</string>
+
+    <string name="bankcard_amount_yuan">%1$s 元</string>
+    <string name="bankcard_amount_code">%1$s %2$s</string>
+    <string name="bankcard_amount_unknown">%1$s（货币 %2$s）</string>
+
+    <string name="bankcard_network_unionpay">银联</string>
+    <string name="bankcard_network_visa">Visa</string>
+    <string name="bankcard_network_mastercard">Mastercard</string>
+    <string name="bankcard_network_amex">American Express</string>
+    <string name="bankcard_network_jcb">JCB</string>
+    <string name="bankcard_network_discover">Discover</string>
+    <string name="bankcard_network_other">其他</string>
+
+    <string name="bankcard_kind_debit">借记</string>
+    <string name="bankcard_kind_credit">贷记</string>
+    <string name="bankcard_kind_quasi_credit">准贷记</string>
+    <string name="bankcard_kind_cash">电子现金</string>
+
+    <string name="bankcard_country_cn">中国</string>
+    <string name="bankcard_country_hk">中国香港</string>
+    <string name="bankcard_country_mo">中国澳门</string>
+    <string name="bankcard_country_us">美国</string>
+
+    <string name="bankcard_step_directory">读支付目录</string>
+    <string name="bankcard_step_select">选择支付应用</string>
+    <string name="bankcard_step_gpo">取处理选项</string>
+    <string name="bankcard_step_records">读卡片记录</string>
+    <string name="bankcard_step_data">读计数器</string>
+    <string name="bankcard_step_log">读交易日志</string>
+
+    <string name="bankcard_apps_title">卡里的应用</string>
+    <string name="bankcard_app_aid">应用标识 %1$s</string>
+
+    <string name="bankcard_log_title">交易记录</string>
+    <string name="bankcard_log_count">%1$d 条</string>
+    <string name="bankcard_log_none">这张卡里没有可读的交易日志。多数信用卡和近几年发的借记卡都不存日志。</string>
+    <string name="bankcard_log_empty">卡里的交易日志是空的。</string>
+    <string name="bankcard_log_unreadable">卡里有交易日志，但格式读不到，这里不猜。</string>
+    <string name="bankcard_log_partial">记录没读全：读日志时卡移开了。下面只有之前读到的 %1$d 条，把卡移开再贴一次可以重读。</string>
+    <string name="bankcard_tx_purchase">消费</string>
+    <string name="bankcard_tx_cash">取现</string>
+    <string name="bankcard_tx_refund">退货</string>
+    <string name="bankcard_tx_other">其他（%1$s）</string>
+
+    <string name="bankcard_limit">读到的是银行卡对任何读卡器都公开的那部分：读不到密钥、密码和背面的安全码，不能支付，也不能复制。卡号只显示后四位。结果只在这一页的内存里，不保存、不导出，离开页面就清掉。读一次，卡里的交易计数器会加 1，和在刷卡机上放一下又拿开一样，不产生交易。</string>
+</resources>
