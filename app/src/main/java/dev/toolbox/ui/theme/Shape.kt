@@ -1,6 +1,5 @@
 package dev.toolbox.ui.theme
 
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.Immutable
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.unit.dp
@@ -8,7 +7,8 @@ import androidx.compose.ui.unit.dp
 /**
  * 圆角。层次只靠色块区分：不用阴影、渐变、描边。通过 [ToolboxTheme.shapes] 取用。
  *
- * 除胶囊（[pill]，两端是半圆，没有平滑余地）以外都是平滑（连续曲率）圆角 [SmoothCornerShape]，平滑度 [DefaultCornerSmoothing]。
+ * 全部是平滑（连续曲率）圆角 [SmoothCornerShape]，平滑度 [DefaultCornerSmoothing]。胶囊（[pill]）两端也是平滑端头，
+ * 正方形元素用它时仍是正圆。
  */
 @Immutable
 class ToolboxShapes internal constructor(
@@ -24,7 +24,10 @@ class ToolboxShapes internal constructor(
     val card: Shape,
     /** 数据源列表行：18。 */
     val row: Shape,
-    /** 按钮、分段、标签：全圆角。 */
+    /**
+     * 按钮、分段、标签、导航栏：全圆角的平滑胶囊（[SmoothCapsuleShape]），直边逐渐弯进两端，不是直接接半圆。
+     * 正方形元素（圆形图标按钮、圆点）用它也是正圆，和 `CircleShape` 一样。
+     */
     val pill: Shape,
     /** 主操作按钮在「进行中」状态（录制中、已锁定）变形后的圆角：20。 */
     val pillActive: Shape,
@@ -43,7 +46,7 @@ internal val DefaultShapes = ToolboxShapes(
     tile = SmoothCornerShape(28.dp),
     card = SmoothCornerShape(22.dp),
     row = SmoothCornerShape(18.dp),
-    pill = CircleShape,
+    pill = SmoothCapsuleShape,
     pillActive = SmoothCornerShape(20.dp),
     dataPanel = SmoothCornerShape(32.dp),
     viewfinder = SmoothCornerShape(26.dp),

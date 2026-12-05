@@ -65,7 +65,7 @@ ToolboxDimens.ScreenPadding / SectionGap / SectionGapCompact / HomeSectionGap / 
 
 `stage` 44（正方形仪表区）、`panel` 36（分类色主读数区）、`sheet` 32（说明卡）、`dataPanel` 32（数据源详情页的白色读数区）、`viewfinder` 26（相机取景框）、`tile` 28（分类色块、白色大卡片）、`card` 22（读数卡、小卡片）、`row` 18（数据源列表行）、`swatch` 14（色块选择器）、`pill` 全圆（按钮、分段、标签）、`pillActive` 20（主按钮「进行中」的形状）。
 
-圆角都是平滑（连续曲率）圆角，平滑度 0.6（Figma「圆角平滑」的 iOS 档），在 `ui/theme/SmoothCornerShape.kt`（形状 `SmoothCornerShape`，画布里用 `drawSmoothRoundRect` / `Path.addSmoothRoundRect`）；胶囊（`pill`）保持半圆端。
+圆角都是平滑（连续曲率）圆角，平滑度 0.6（Figma「圆角平滑」的 iOS 档），在 `ui/theme/SmoothCornerShape.kt`（形状 `SmoothCornerShape`，画布里用 `drawSmoothRoundRect` / `Path.addSmoothRoundRect`）；胶囊两端也是平滑端头（`pill` 是 `SmoothCapsuleShape`），正圆保持正圆。每个角沿水平边、沿竖直边的平滑度分开算，各自只受那条边一半长度的限制，所以胶囊的短边方向是两段圆弧在中点相接，长边方向照常平滑。正方形的圆形元素（圆形图标按钮、圆点）仍用 `CircleShape`。
 
 间距：工具页块间距 `SectionGap` 14（v1 工具页），v2 的新页面（曝光、频闪、色彩、数据源详情）用 `SectionGapCompact` 12，通过 `ToolScaffold(sectionGap = …)` 传；分类页工具卡间距 `TileGap` 8；首页 `HomeSectionGap` 18。有底部导航栏的页面，滚动内容底部要留 `BottomNavClearance` 88。
 

@@ -16,6 +16,7 @@ import androidx.compose.ui.graphics.asAndroidPath
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.DrawStyle
 import androidx.compose.ui.graphics.drawscope.Fill
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
@@ -36,13 +37,18 @@ import kotlin.math.tan
  * 文章里贝塞尔起点到第一个控制点的距离 a 取成第一、二个控制点间距 b 的两倍，这样接圆弧处的曲率约是 1.47 / r，
  * 和圆弧的 1 / r 对不上，那里仍有一道小的曲率突变；这里按「接圆弧处曲率正好是 1 / r」解出 b（a 跟着变），两头都连续。
  * 两种算法的起止点、切线方向和圆弧完全一样，外形最多差半径的 0.4%（44 dp 的角在 3 倍屏上不到半个像素）。
+ *
+ * 每个角沿两条边的过渡段分开算：沿水平边最多占宽度的一半，沿竖直边最多占高度的一半，两边的平滑度各自截断
+ * （推导里每一侧的贝塞尔只用到这一侧自己的平滑度，两侧本来就互不相干）。胶囊（半径 = 短边一半）短边方向没有余地，
+ * 那一侧不平滑，两端的圆弧在短边中点相接，圆心、半径都相同，曲率连续；长边方向照常平滑，直边先经过渡段逐渐弯进圆弧，
+ * 就是 iOS 那种连续胶囊。正圆两个方向都没有余地，仍是正圆。
  */
 
 /**
  * 平滑圆角的默认平滑度：0.6，Figma「圆角平滑」里标着 iOS 的那一档。
  *
  * 0 就是普通圆角；越大，直边到圆弧的过渡段越长、圆弧越短；1 时圆弧缩成一个点。
- * 角放不下 (1 + 平滑度) × 半径 时（短边不够长）会自动降低这个角的平滑度，半径不变。
+ * 某条边的一半放不下 (1 + 平滑度) × 半径 时，只降低这个角在这条边上的平滑度，半径和另一条边上的平滑度不变。
  */
 const val DefaultCornerSmoothing = 0.6f
 
@@ -50,8 +56,9 @@ const val DefaultCornerSmoothing = 0.6f
  * 四个角都是平滑圆角的形状，用法和 `RoundedCornerShape` 一样（继承同一个 [CornerBasedShape]，
  * Material 的 `Shapes`、读 `topStart` 的地方都能直接用）。
  *
- * 没有平滑余地时（胶囊、圆、全部直角、平滑度为 0）返回和 `RoundedCornerShape` 完全一样的轮廓，不建路径。
- * 尺寸取整到整像素后半径比短边的一半少了不到半个像素的，也按胶囊算。
+ * 每个角两个方向都没有平滑余地时（正圆、全部直角、平滑度为 0）返回和 `RoundedCornerShape` 完全一样的轮廓，不建路径。
+ * 胶囊只是短边方向没有余地，长边方向仍然平滑（两端是平滑端头），要建路径。
+ * 尺寸取整到整像素后半径比某条边的一半少了不到半个像素的，这个角在这条边上按胶囊端算（不平滑），另一条边照常。
  *
  * @param smoothing 平滑度，0..1，默认 [DefaultCornerSmoothing]。
  */
@@ -131,9 +138,15 @@ fun SmoothCornerShape(
     smoothing = smoothing,
 )
 
-/** 四个角都是短边的 [percent]%（0..100）。50% 就是胶囊，没有平滑余地，和 `CircleShape` 一样。 */
+/** 四个角都是短边的 [percent]%（0..100）。50% 是胶囊：长条时两端是平滑端头，正方形时是正圆（和 `CircleShape` 一样）。 */
 fun SmoothCornerShape(percent: Int, smoothing: Float = DefaultCornerSmoothing): SmoothCornerShape =
     SmoothCornerShape(CornerSize(percent), smoothing)
+
+/**
+ * 平滑胶囊：四个角都是短边的一半。长条（按钮、药丸、分段、导航栏）两端是平滑端头，直边逐渐弯进半圆；
+ * 正方形时就是正圆，和 `CircleShape` 画出来完全一样。
+ */
+val SmoothCapsuleShape: SmoothCornerShape = SmoothCornerShape(50)
 
 /** 四个角各自按短边的百分比指定，没给的角是直角。 */
 fun SmoothCornerShape(
@@ -173,20 +186,29 @@ internal fun cornerLayout(
 }
 
 /**
- * [corners] 的四个角（只看 x 半径）画成平滑圆角时需不需要路径：每个角实际的平滑度都是 0
- * （直角、半径够到或只差不到半个像素就够到短边一半的胶囊端、平滑度为 0）时，就是普通圆角矩形，不需要。
+ * [corners] 的四个角（只看 x 半径）画成平滑圆角时需不需要路径：每个角沿两条边的实际平滑度都是 0
+ * （直角、正圆、半径够到或只差不到半个像素就够到两条边的一半、平滑度为 0）时，就是普通圆角矩形，不需要。
+ * 胶囊只在短边方向是 0，长边方向要平滑，需要。
  */
 internal fun needsSmoothPath(corners: RoundRect, smoothing: Float): Boolean {
     val budget = cornerBudget(corners.width, corners.height)
-    return effectiveCornerSmoothing(corners.topLeftCornerRadius.x, smoothing, budget) > 0f ||
-        effectiveCornerSmoothing(corners.topRightCornerRadius.x, smoothing, budget) > 0f ||
-        effectiveCornerSmoothing(corners.bottomRightCornerRadius.x, smoothing, budget) > 0f ||
-        effectiveCornerSmoothing(corners.bottomLeftCornerRadius.x, smoothing, budget) > 0f
+    val halfW = corners.width / 2f
+    val halfH = corners.height / 2f
+    return cornerIsSmooth(corners.topLeftCornerRadius.x, smoothing, budget, halfW, halfH) ||
+        cornerIsSmooth(corners.topRightCornerRadius.x, smoothing, budget, halfW, halfH) ||
+        cornerIsSmooth(corners.bottomRightCornerRadius.x, smoothing, budget, halfW, halfH) ||
+        cornerIsSmooth(corners.bottomLeftCornerRadius.x, smoothing, budget, halfW, halfH)
+}
+
+/** 这个角沿水平边或沿竖直边有没有平滑的过渡段。 */
+private fun cornerIsSmooth(radius: Float, smoothing: Float, budget: Float, halfW: Float, halfH: Float): Boolean {
+    val r = cornerRadiusWithin(radius, budget)
+    return effectiveCornerSmoothing(r, smoothing, halfW) > 0f || effectiveCornerSmoothing(r, smoothing, halfH) > 0f
 }
 
 /**
- * 平滑圆角矩形的轮廓：全是直角时是 [Outline.Rectangle]；没有平滑余地时是 [Outline.Rounded]（和普通圆角一模一样，
- * 半径截到短边一半）；其它情况建一条路径，返回 [Outline.Generic]。
+ * 平滑圆角矩形的轮廓：全是直角时是 [Outline.Rectangle]；每个角两个方向都没有平滑余地时是 [Outline.Rounded]
+ * （和普通圆角一模一样，半径截到短边一半）；其它情况（包括胶囊）建一条路径，返回 [Outline.Generic]。
  */
 internal fun smoothCornerOutline(corners: RoundRect, smoothing: Float): Outline {
     val tl = corners.topLeftCornerRadius.x
@@ -228,20 +250,23 @@ internal interface SmoothCornerPathSink {
     fun close()
 }
 
-/** 每个角能用的长度：短边的一半。角的半径和整个过渡段都不能超过它，否则相邻两个角会叠在一起。 */
+/** 角的半径不能超过的长度：短边的一半，否则相邻两个角的圆弧会叠在一起。 */
 internal fun cornerBudget(width: Float, height: Float): Float = (min(width, height) / 2f).coerceAtLeast(0f)
 
+/** 截到 [budget]（短边一半）以内的半径；直角或没有地方时是 0。 */
+private fun cornerRadiusWithin(radius: Float, budget: Float): Float = if (radius <= 0f || budget <= 0f) 0f else min(radius, budget)
+
 /**
- * 半径离 budget 不到这么多（px）就算胶囊端。布局尺寸取整到整像素，dp 换算出的半径不取整：高 60 dp、圆角 30 dp 的按钮
- * 在 2.625 倍屏上高 158 px、半径 78.75 px，本该是胶囊，却会留出 0.003 的平滑度，白白建一条路径、丢掉圆角矩形轮廓。
- * 这时过渡段最多比半径长出不到半个像素，看不出来；半径跨过这一点时外形的变化远小于一个像素，变形动画里不会跳。
+ * 半径离一条边的一半不到这么多（px），这个角在这条边上就算胶囊端。布局尺寸取整到整像素，dp 换算出的半径不取整：
+ * 高 60 dp、圆角 30 dp 的按钮在 2.625 倍屏上高 158 px、半径 78.75 px，竖直方向本该没有余地，却会留出 0.003 的平滑度。
+ * 这时那一侧的过渡段最多比半径长出不到半个像素，看不出来；半径跨过这一点时外形的变化远小于一个像素，变形动画里不会跳。
  */
 private const val CapsuleSnapPx = 0.5f
 
 /**
- * 一个角实际用的平滑度。半径先截到 [budget] 以内；过渡段 (1 + 平滑度) × 半径 也要放得下，放不下就把平滑度
- * 降到正好放得下（保住半径，少平滑一点，和 Figma 的默认处理一样）。半径够到 [budget]（或只差不到 [CapsuleSnapPx]）
- * 的胶囊端没有平滑余地，是 0。
+ * 一个角沿一条边实际用的平滑度，[budget] 是这条边的一半。半径先截到 [budget] 以内；过渡段 (1 + 平滑度) × 半径
+ * 也要放得下，放不下就把平滑度降到正好放得下（保住半径，少平滑一点，和 Figma 的默认处理一样）。
+ * 半径够到 [budget]（或只差不到 [CapsuleSnapPx]）时这条边上没有平滑余地，是 0：胶囊的短边方向就是这样。
  */
 internal fun effectiveCornerSmoothing(radius: Float, smoothing: Float, budget: Float): Float {
     if (radius <= 0f || budget <= 0f) return 0f
@@ -250,14 +275,9 @@ internal fun effectiveCornerSmoothing(radius: Float, smoothing: Float, budget: F
     return min(smoothing.coerceIn(0f, 1f), budget / r - 1f).coerceAtLeast(0f)
 }
 
-/** 一个角从顶点往两条边各占多长（过渡段的起点到顶点的距离）。 */
-private fun cornerExtent(radius: Float, smoothing: Float, budget: Float): Float {
-    if (radius <= 0f || budget <= 0f) return 0f
-    return (1f + effectiveCornerSmoothing(radius, smoothing, budget)) * min(radius, budget)
-}
-
 /**
  * 平滑圆角矩形的路径：从左上角的过渡段终点出发，顺时针绕一圈，最后闭合。四个角半径各自给（px），0 是直角。
+ * 半径先截到短边一半；每个角沿水平边的平滑度只受宽度一半限制，沿竖直边的只受高度一半限制（见文件开头）。
  * 形状、画布、页面转场的裁切都用这一个函数，所以同样的参数画出来的外形完全一样。
  */
 internal fun smoothRoundRect(
@@ -272,33 +292,49 @@ internal fun smoothRoundRect(
     bottomLeft: Float,
     smoothing: Float,
 ) {
-    val budget = cornerBudget(right - left, bottom - top)
-    val pTl = cornerExtent(topLeft, smoothing, budget)
-    val pTr = cornerExtent(topRight, smoothing, budget)
-    val pBr = cornerExtent(bottomRight, smoothing, budget)
-    val pBl = cornerExtent(bottomLeft, smoothing, budget)
-    sink.moveTo(left + pTl, top)
-    sink.lineTo(right - pTr, top)
-    sink.corner(right, top, 1f, 0f, 0f, 1f, -90f, topRight, smoothing, budget)
-    sink.lineTo(right, bottom - pBr)
-    sink.corner(right, bottom, 0f, 1f, -1f, 0f, 0f, bottomRight, smoothing, budget)
-    sink.lineTo(left + pBl, bottom)
-    sink.corner(left, bottom, -1f, 0f, 0f, -1f, 90f, bottomLeft, smoothing, budget)
-    sink.lineTo(left, top + pTl)
-    sink.corner(left, top, 0f, -1f, 1f, 0f, 180f, topLeft, smoothing, budget)
+    val width = right - left
+    val height = bottom - top
+    val budget = cornerBudget(width, height)
+    val halfW = width / 2f
+    val halfH = height / 2f
+    val rTl = cornerRadiusWithin(topLeft, budget)
+    val rTr = cornerRadiusWithin(topRight, budget)
+    val rBr = cornerRadiusWithin(bottomRight, budget)
+    val rBl = cornerRadiusWithin(bottomLeft, budget)
+    // 每个角沿水平边（h）、沿竖直边（v）各自的平滑度
+    val hTl = effectiveCornerSmoothing(rTl, smoothing, halfW)
+    val vTl = effectiveCornerSmoothing(rTl, smoothing, halfH)
+    val hTr = effectiveCornerSmoothing(rTr, smoothing, halfW)
+    val vTr = effectiveCornerSmoothing(rTr, smoothing, halfH)
+    val hBr = effectiveCornerSmoothing(rBr, smoothing, halfW)
+    val vBr = effectiveCornerSmoothing(rBr, smoothing, halfH)
+    val hBl = effectiveCornerSmoothing(rBl, smoothing, halfW)
+    val vBl = effectiveCornerSmoothing(rBl, smoothing, halfH)
+    // 直边的两头是相邻两个角在这条边上的过渡段起点：(1 + 平滑度) × 半径
+    sink.moveTo(left + (1f + hTl) * rTl, top)
+    sink.lineTo(right - (1f + hTr) * rTr, top)
+    sink.corner(right, top, 1f, 0f, 0f, 1f, -90f, rTr, hTr, vTr)
+    sink.lineTo(right, bottom - (1f + vBr) * rBr)
+    sink.corner(right, bottom, 0f, 1f, -1f, 0f, 0f, rBr, vBr, hBr)
+    sink.lineTo(left + (1f + hBl) * rBl, bottom)
+    sink.corner(left, bottom, -1f, 0f, 0f, -1f, 90f, rBl, hBl, vBl)
+    sink.lineTo(left, top + (1f + vTl) * rTl)
+    sink.corner(left, top, 0f, -1f, 1f, 0f, 180f, rTl, vTl, hTl)
     sink.close()
 }
 
 /**
- * 画一个角：当前点在来路那条边上、离顶点 ([vx], [vy]) 一个过渡段长的地方，画完停在去路那条边上同样远的地方。
+ * 画一个角：当前点在来路那条边上、离顶点 ([vx], [vy]) 一个来路过渡段长的地方，画完停在去路那条边上、离顶点一个去路过渡段长的地方。
  * ([inX], [inY]) 是来路的方向，([outX], [outY]) 是去路的方向（都是单位向量）；[edgeDegrees] 是圆心指向来路切点的方向角。
+ * [radius] 已经截到短边一半以内，0 是直角；[xiIn]、[xiOut] 是这个角在来路、去路那条边上的平滑度。
  *
- * 以右上角为例（来路向右，去路向下），过渡段长 p = (1 + ξ) r，β = 45° × ξ：
- * - 贝塞尔从 (W − p, 0) 出发，前三个控制点都在上边上，所以起点处曲率是 0；末端切线转过 β，正好落在圆弧上、和圆弧相切，
- *   第一、二个控制点的间距 b 取成让末端曲率正好等于 1 / r（见文件开头）；
- * - 圆弧圆心 (W − r, r)，从 −90° + β 扫过 90° − 2β；
- * - 再对称地一段贝塞尔到 (W, p)。
- * ξ 为 0 时两段贝塞尔缩成一个点，只剩四分之一圆弧，就是普通圆角。
+ * 以右上角为例（来路向右，去路向下），β = 45° × ξ：
+ * - 贝塞尔从 (W − p_h, 0) 出发（p_h = (1 + ξ_h) r），前三个控制点都在上边上，所以起点处曲率是 0；末端切线转过 β_h，
+ *   正好落在圆弧上、和圆弧相切，第一、二个控制点的间距 b 取成让末端曲率正好等于 1 / r（见文件开头）；
+ * - 圆弧圆心 (W − r, r)，从 −90° + β_h 扫到 −β_v；
+ * - 再按 ξ_v 一段贝塞尔到 (W, p_v)。
+ * 每段贝塞尔只用到它那一侧的平滑度。某一侧的 ξ 为 0 时那一侧的贝塞尔缩成一个点，圆弧直接接直边（两侧都是 0 就是普通圆角）；
+ * 胶囊的短边方向就是这样，两个角的圆弧在短边中点相接。
  */
 private fun SmoothCornerPathSink.corner(
     vx: Float,
@@ -309,46 +345,67 @@ private fun SmoothCornerPathSink.corner(
     outY: Float,
     edgeDegrees: Float,
     radius: Float,
-    smoothing: Float,
-    budget: Float,
+    xiIn: Float,
+    xiOut: Float,
 ) {
     // 直角：前面那段直线已经走到顶点
-    if (radius <= 0f || budget <= 0f) return
-    val r = min(radius, budget)
-    val xi = effectiveCornerSmoothing(r, smoothing, budget)
+    if (radius <= 0f) return
+    val r = radius
     val cx = vx + r * (outX - inX)
     val cy = vy + r * (outY - inY)
-    if (xi <= 0f) {
-        arcTo(cx, cy, r, edgeDegrees, 90f)
-        return
-    }
-    val betaDegrees = 45f * xi
-    val beta = Math.toRadians(betaDegrees.toDouble()).toFloat()
+    // 来路这一侧：从顶点沿来路往回量（-in），离开这条边往角里是去路方向（out）
+    if (xiIn > 0f) transition(vx, vy, -inX, -inY, outX, outY, r, xiIn, towardArc = true)
+    val betaIn = 45f * xiIn
+    val betaOut = 45f * xiOut
+    arcTo(cx, cy, r, edgeDegrees + betaIn, 90f - betaIn - betaOut)
+    // 去路这一侧：沿去路量（out），离开这条边往角里是来路的反方向（-in）
+    if (xiOut > 0f) transition(vx, vy, outX, outY, -inX, -inY, r, xiOut, towardArc = false)
+}
+
+/**
+ * 角的一侧的过渡段（一段三次贝塞尔），只看这一侧的平滑度 [xi]。([alongX], [alongY]) 从顶点指向这一侧的直边，
+ * ([inwardX], [inwardY]) 从这条边指向角里面。[towardArc] 为 true 时从直边走到圆弧（来路一侧），否则从圆弧走回直边（去路一侧）。
+ */
+private fun SmoothCornerPathSink.transition(
+    vx: Float,
+    vy: Float,
+    alongX: Float,
+    alongY: Float,
+    inwardX: Float,
+    inwardY: Float,
+    r: Float,
+    xi: Float,
+    towardArc: Boolean,
+) {
+    val beta = Math.toRadians((45f * xi).toDouble()).toFloat()
     val sinB = sin(beta)
     val cosB = cos(beta)
     val p = (1f + xi) * r
-    // 圆弧两端在两条边方向上的跨度（Figma 推导里的 arcSectionLength）
+    // Figma 推导里的 arcSectionLength：两侧 β 相同时圆弧两端在边方向上的跨度
     val arcSpan = r * (cosB - sinB)
-    // 贝塞尔末段（第三个控制点 → 圆弧起点）在两条边方向上的分量
+    // 贝塞尔末段（第三个控制点 → 圆弧端点）沿边、离开边的分量
     val c = r * tan(beta / 2f) * cosB
     val d = r * tan(beta / 2f) * sinB
     // 末端曲率 (2/3)·b·sinβ / |P3 − P2|² = 1 / r，|P3 − P2| = r·tan(β/2)，化简得下式
     val b = 1.5f * r * sinB / ((1f + cosB) * (1f + cosB))
     val a = p - arcSpan - c - d - b
-    // 来路这一侧：控制点到顶点的距离依次是 p − a、p − a − b（= arcSpan + c + d），末端在圆弧起点
-    val near = p - a - b
-    cubicTo(
-        vx - (p - a) * inX, vy - (p - a) * inY,
-        vx - near * inX, vy - near * inY,
-        vx - (arcSpan + d) * inX + d * outX, vy - (arcSpan + d) * inY + d * outY,
-    )
-    arcTo(cx, cy, r, edgeDegrees + betaDegrees, 90f - 2f * betaDegrees)
-    // 去路这一侧和来路对称
-    cubicTo(
-        vx + near * outX, vy + near * outY,
-        vx + (p - a) * outX, vy + (p - a) * outY,
-        vx + p * outX, vy + p * outY,
-    )
+    // 各点到顶点沿边的距离：直边端 p，第二、三个控制点 p − a、p − a − b，圆弧端点 arcSpan + d（= r(1 − sinβ)，只和这一侧的 β 有关）
+    val far = p - a
+    val near = far - b
+    val arcEnd = arcSpan + d
+    if (towardArc) {
+        cubicTo(
+            vx + far * alongX, vy + far * alongY,
+            vx + near * alongX, vy + near * alongY,
+            vx + arcEnd * alongX + d * inwardX, vy + arcEnd * alongY + d * inwardY,
+        )
+    } else {
+        cubicTo(
+            vx + near * alongX, vy + near * alongY,
+            vx + far * alongX, vy + far * alongY,
+            vx + p * alongX, vy + p * alongY,
+        )
+    }
 }
 
 // ── 写进 Compose 的路径 ──
@@ -431,6 +488,46 @@ class SmoothRoundRectPath {
     /** 四个角一样大的版本。 */
     fun update(left: Float, top: Float, right: Float, bottom: Float, cornerRadius: Float, smoothing: Float = DefaultCornerSmoothing): Path =
         update(left, top, right, bottom, cornerRadius, cornerRadius, cornerRadius, cornerRadius, smoothing)
+
+    private val radii = FloatArray(4)
+
+    /**
+     * [shape] 在 [size] 上的轮廓（左上角在原点），画布里每帧都画同一个形状时用（滑动的选中块）。
+     * 半径的换算和 RTL 和这个形状自己的 `createOutline` 一样（[shapeCornerRadii]），画出来和它裁出来的外形重合；
+     * 尺寸不变时直接返回上次的路径。
+     */
+    fun update(shape: SmoothCornerShape, size: Size, layoutDirection: LayoutDirection, density: Density): Path {
+        shapeCornerRadii(shape, size, layoutDirection, density, radii)
+        return update(0f, 0f, size.width, size.height, radii[0], radii[1], radii[2], radii[3], shape.smoothing)
+    }
+}
+
+/**
+ * [shape] 在 [size] 上四个角的半径（px），按左上、右上、右下、左下写进 [out]，不分配。
+ * 和 [CornerBasedShape] 的 `createOutline` 换算得一样：同一侧上下两个角加起来超过短边时按比例缩小，
+ * 再按布局方向把 start / end 落到左右（和 [cornerLayout] 一样）。
+ */
+internal fun shapeCornerRadii(shape: CornerBasedShape, size: Size, layoutDirection: LayoutDirection, density: Density, out: FloatArray) {
+    var topStart = shape.topStart.toPx(size, density)
+    var topEnd = shape.topEnd.toPx(size, density)
+    var bottomEnd = shape.bottomEnd.toPx(size, density)
+    var bottomStart = shape.bottomStart.toPx(size, density)
+    val minDimension = size.minDimension
+    if (topStart + bottomStart > minDimension) {
+        val scale = minDimension / (topStart + bottomStart)
+        topStart *= scale
+        bottomStart *= scale
+    }
+    if (topEnd + bottomEnd > minDimension) {
+        val scale = minDimension / (topEnd + bottomEnd)
+        topEnd *= scale
+        bottomEnd *= scale
+    }
+    val ltr = layoutDirection == LayoutDirection.Ltr
+    out[0] = if (ltr) topStart else topEnd
+    out[1] = if (ltr) topEnd else topStart
+    out[2] = if (ltr) bottomEnd else bottomStart
+    out[3] = if (ltr) bottomStart else bottomEnd
 }
 
 /**

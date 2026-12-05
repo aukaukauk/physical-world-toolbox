@@ -1,5 +1,7 @@
 package dev.toolbox.ui.theme
 
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.unit.LayoutDirection
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -126,23 +128,38 @@ class SmoothCornerGeometryTest {
     // ── 放不下时截断 ──
 
     @Test
-    fun `radius beyond half the short side becomes a capsule and stays inside`() {
+    fun `radius beyond half the short side is clamped to a smooth capsule and stays inside`() {
         val path = trace(200f, 80f, 100f, 100f, 100f, 100f, DefaultCornerSmoothing)
-        assertTrue("胶囊没有平滑余地，不该有贝塞尔", path.segments.none { it is Cubic })
+        // 半径截到半高 40，和直接给 40 画出来的一模一样
+        assertEquals(trace(200f, 80f, 40f, 40f, 40f, 40f, DefaultCornerSmoothing).segments, path.segments)
+        assertTrue(path.segments.filterIsInstance<Arc>().all { abs(it.r - 40.0) < 1e-6 })
+        // 长边方向每端两段过渡（上下各一段），短边方向没有：两端各是两段圆弧在半高处相接
+        assertEquals(4, path.segments.count { it is Cubic })
         assertInside(path, 200.0, 80.0)
-        val worst = path.samples().maxOf { roundRectDistance(it, 200.0, 80.0, 40.0, 40.0, 40.0, 40.0) }
-        assertTrue("离胶囊最远 $worst px", worst < 1e-3)
+        assertTrue(path.maxJump < 1e-3)
+        assertTrue(path.closeGap < 1e-3)
     }
 
     @Test
-    fun `smoothing shrinks to fit when the transition would not fit`() {
-        // 预算 50：半径 40 放得下，过渡段 1.6 × 40 = 64 放不下，平滑度降到 50 / 40 − 1 = 0.25
+    fun `smoothing shrinks to fit only along the side that is too short`() {
+        // 竖直边一半 50：半径 40 放得下，过渡段 1.6 × 40 = 64 放不下，这一侧的平滑度降到 50 / 40 − 1 = 0.25
         assertEquals(0.25f, effectiveCornerSmoothing(40f, 0.6f, 50f), 1e-6f)
+        // 水平边一半 100：放得下，照常 0.6
+        assertEquals(0.6f, effectiveCornerSmoothing(40f, 0.6f, 100f), 0f)
         val path = trace(200f, 100f, 40f, 40f, 40f, 40f, DefaultCornerSmoothing)
-        assertPt(Pt(50.0, 0.0), path.start)
-        val top = path.segments.first() as Line
-        assertEquals(150.0, top.b.x, 1e-4)
-        assertTrue(path.segments.any { it is Cubic })
+        val lines = path.segments.filterIsInstance<Line>()
+        // 上下边：过渡段 64；左右边：过渡段正好占满一半，两个角在半高处相接
+        assertPt(Pt(64.0, 0.0), path.start)
+        assertPt(Pt(136.0, 0.0), lines[0].b)
+        assertPt(Pt(200.0, 50.0), lines[1].a)
+        assertPt(Pt(200.0, 50.0), lines[1].b)
+        assertPt(Pt(136.0, 100.0), lines[2].a)
+        assertPt(Pt(64.0, 100.0), lines[2].b)
+        assertPt(Pt(0.0, 50.0), lines[3].a)
+        assertPt(Pt(0.0, 50.0), lines[3].b)
+        // 每个角两段过渡，圆弧扫过 90° − 45° × (0.6 + 0.25)
+        assertEquals(8, path.segments.count { it is Cubic })
+        for (arc in path.segments.filterIsInstance<Arc>()) assertEquals(90.0 - 45.0 * 0.85, arc.sweepDeg, 1e-3)
         assertInside(path, 200.0, 100.0)
     }
 
@@ -164,20 +181,169 @@ class SmoothCornerGeometryTest {
     }
 
     @Test
-    fun `a near capsule traces the plain rounded rectangle and snaps without a visible step`() {
-        // 158 px 高、半径 78.75：和 Outline.Rounded 走的普通圆角一样，画布、转场里画出来的外形也一样
+    fun `a near capsule snaps only its short side and moves without a visible step`() {
+        // 158 px 高、半径 78.75：竖直方向离胶囊端不到半个像素，那一侧不平滑，两端是普通圆弧接 0.5 px 的直边；
+        // 水平方向照常平滑
         val near = trace(400f, 158f, 78.75f, 78.75f, 78.75f, 78.75f, DefaultCornerSmoothing)
-        assertTrue("离胶囊端不到半个像素，不该有贝塞尔", near.segments.none { it is Cubic })
-        val worst = near.samples().maxOf { roundRectDistance(it, 400.0, 158.0, 78.75, 78.75, 78.75, 78.75) }
-        assertTrue("离普通圆角矩形最远 $worst px", worst < 1e-3)
+        val cubics = near.segments.filterIsInstance<Cubic>()
+        assertEquals("只有上下两条长边上有过渡段", 4, cubics.size)
+        for (c in cubics) assertTrue("过渡段应贴着上下边：$c", abs(c.p0.y - c.p1.y) < 1e-6 || abs(c.p3.y - c.p2.y) < 1e-6)
+        for (arc in near.segments.filterIsInstance<Arc>()) assertEquals(90.0 - 45.0 * 0.6, arc.sweepDeg, 1e-3)
+        val ends = near.segments.filterIsInstance<Line>().filter { abs(it.a.x - it.b.x) < 1e-6 }
+        assertEquals(2, ends.size)
+        for (e in ends) assertEquals(158.0 - 2 * 78.75, e.length(), 1e-3)
         // 半径跨过「离胶囊端半个像素」那一点（变形动画里会连续地经过）时，外形几乎不动
         val smoothed = trace(400f, 158f, 78.5f, 78.5f, 78.5f, 78.5f, DefaultCornerSmoothing)
         val snapped = trace(400f, 158f, 78.501f, 78.501f, 78.501f, 78.501f, DefaultCornerSmoothing)
-        assertTrue(smoothed.segments.any { it is Cubic })
-        assertTrue(snapped.segments.none { it is Cubic })
+        assertEquals(8, smoothed.segments.count { it is Cubic })
+        assertEquals(4, snapped.segments.count { it is Cubic })
         val poly = snapped.samples(perSegment = 400)
         val step = smoothed.samples().maxOf { polylineDistance(it, poly) }
         assertTrue("跨过那一点时外形移动 $step px", step < 0.01)
+    }
+
+    // ── 胶囊 ──
+
+    @Test
+    fun `a horizontal capsule has smooth ends that meet at half height`() {
+        assertSmoothCapsule(300f, 60f)
+        // 高度不是整数、长短差得不多也一样
+        assertSmoothCapsule(129f, 48.5f)
+    }
+
+    @Test
+    fun `a vertical capsule has smooth ends that meet at half width`() {
+        assertSmoothCapsule(60f, 300f)
+        assertSmoothCapsule(48.5f, 129f)
+    }
+
+    @Test
+    fun `a capsule is mirror symmetric`() {
+        for ((w, h) in listOf(300.0 to 60.0, 60.0 to 300.0)) {
+            val path = trace(w.toFloat(), h.toFloat(), 1000f, 1000f, 1000f, 1000f, DefaultCornerSmoothing)
+            val poly = path.samples(perSegment = 200)
+            for (p in path.samples(perSegment = 24)) {
+                for (m in listOf(Pt(w - p.x, p.y), Pt(p.x, h - p.y), Pt(w - p.x, h - p.y))) {
+                    val d = polylineDistance(m, poly)
+                    assertTrue("${w}×$h：$p 的镜像 $m 离路径 $d px", d < 1e-2)
+                }
+            }
+        }
+    }
+
+    @Test
+    fun `a circle stays a circle`() {
+        val path = trace(80f, 80f, 40f, 40f, 40f, 40f, DefaultCornerSmoothing)
+        assertTrue("正圆两个方向都没有余地，不该有贝塞尔", path.segments.none { it is Cubic })
+        val arcs = path.segments.filterIsInstance<Arc>()
+        assertEquals(4, arcs.size)
+        assertTrue(arcs.all { abs(it.sweepDeg - 90.0) < 1e-6 && abs(it.r - 40.0) < 1e-6 })
+        val worst = path.samples().maxOf { abs((it - Pt(40.0, 40.0)).length() - 40.0) }
+        assertTrue("离圆最远 $worst px", worst < 1e-3)
+    }
+
+    @Test
+    fun `stretching a circle into a capsule moves the outline continuously`() {
+        // 正方形慢慢拉宽（短标签、几乎是正方形的药丸）：长边方向的平滑度从 0 连续地长上去，外形不跳。
+        // 宽度每次加 0.05 px，右半边跟着右移 0.05 px，平滑度一下子从 0 跳到 0.6 会让外形动约 0.4 px
+        var previous: Recorded? = null
+        for (i in 0..80) {
+            val w = 80f + i * 0.05f
+            val path = trace(w, 80f, 40f, 40f, 40f, 40f, DefaultCornerSmoothing)
+            assertInside(path, w.toDouble(), 80.0)
+            assertTrue(path.maxJump < 1e-3 && path.closeGap < 1e-3)
+            previous?.let { prev ->
+                val poly = path.samples(perSegment = 100)
+                val step = prev.samples(perSegment = 16).maxOf { polylineDistance(it, poly) }
+                assertTrue("宽 $w 时外形移动 $step px", step < 0.1)
+            }
+            previous = path
+        }
+        assertTrue(previous!!.segments.any { it is Cubic })
+    }
+
+    @Test
+    fun `the primary button morph from 30 to 20 moves the outline continuously`() {
+        // 高 60、宽 300 的主按钮：半径 30 是胶囊（竖直方向不平滑），降到 20 时竖直方向的平滑度连续地长到 0.5，
+        // 水平方向一直是 0.6。相邻两帧半径差 0.1 px 时外形最多动零点零几个像素，没有哪一帧跳
+        val h = 60f
+        val w = 300f
+        var previous: Recorded? = null
+        var previousXi = Float.NaN
+        var worst = 0.0
+        for (i in 0..100) {
+            val r = 20f + i * 0.1f
+            assertEquals(0.6f, effectiveCornerSmoothing(r, DefaultCornerSmoothing, w / 2f), 0f)
+            val xi = effectiveCornerSmoothing(r, DefaultCornerSmoothing, h / 2f)
+            if (!previousXi.isNaN()) {
+                assertTrue("r=$r 竖直方向的平滑度应随半径变大而变小：$previousXi → $xi", xi <= previousXi)
+                assertTrue("r=$r 竖直方向的平滑度跳了 ${previousXi - xi}", previousXi - xi < 0.025f)
+            }
+            previousXi = xi
+            val path = trace(w, h, r, r, r, r, DefaultCornerSmoothing)
+            assertInside(path, w.toDouble(), h.toDouble())
+            previous?.let { prev ->
+                val poly = path.samples(perSegment = 100)
+                worst = max(worst, prev.samples(perSegment = 16).maxOf { polylineDistance(it, poly) })
+            }
+            previous = path
+        }
+        assertEquals("半径 20 时竖直方向的平滑度", 0.5f, effectiveCornerSmoothing(20f, DefaultCornerSmoothing, 30f), 1e-6f)
+        assertEquals("半径 30 时是胶囊端", 0f, previousXi, 0f)
+        assertTrue("相邻两帧外形最多移动 $worst px", worst < 0.06)
+    }
+
+    // ── 一个角两个方向不同 ──
+
+    @Test
+    fun `each side of a corner smooths on its own`() {
+        // 300 × 100：左上 50 竖直方向是胶囊端（0）、水平 0.6；右上 20 两边都是 0.6；
+        // 右下 45 竖直方向放不下（50 / 45 − 1 ≈ 0.111）、水平 0.6；左下直角
+        val path = trace(300f, 100f, 50f, 20f, 45f, 0f, DefaultCornerSmoothing)
+        val lines = path.segments.filterIsInstance<Line>()
+        assertEquals(4, lines.size)
+        assertPt(Pt(80.0, 0.0), path.start)
+        assertPt(Pt(268.0, 0.0), lines[0].b)
+        assertPt(Pt(300.0, 32.0), lines[1].a)
+        assertPt(Pt(300.0, 50.0), lines[1].b)
+        assertPt(Pt(228.0, 100.0), lines[2].a)
+        assertPt(Pt(0.0, 100.0), lines[2].b)
+        assertPt(Pt(0.0, 100.0), lines[3].a)
+        assertPt(Pt(0.0, 50.0), lines[3].b)
+        assertEquals("左上 1 段、右上 2 段、右下 2 段", 5, path.segments.count { it is Cubic })
+        val sweeps = path.segments.filterIsInstance<Arc>().map { it.sweepDeg }
+        assertEquals(3, sweeps.size)
+        assertEquals("右上", 90.0 - 27.0 - 27.0, sweeps[0], 1e-3)
+        assertEquals("右下", 90.0 - 45.0 * (50.0 / 45.0 - 1) - 27.0, sweeps[1], 1e-3)
+        assertEquals("左上", 90.0 - 0.0 - 27.0, sweeps[2], 1e-3)
+        assertCurvatureRamps(path.segments.withoutEmptyLines(), "各角不同")
+        assertTangentContinuous(path.segments.withoutEmptyLines(), "各角不同")
+        assertInside(path, 300.0, 100.0)
+        assertTrue(path.maxJump < 1e-3)
+        assertTrue(path.closeGap < 1e-3)
+    }
+
+    @Test
+    fun `right to left mirrors the smooth outline`() {
+        // 四个角各不相同，有胶囊端、有放不下的、有直角：RTL 时外形是 LTR 的左右镜像
+        val size = Size(300f, 100f)
+        fun traceIn(direction: LayoutDirection): Recorded {
+            val c = cornerLayout(size, topStart = 50f, topEnd = 20f, bottomEnd = 45f, bottomStart = 0f, direction)
+            return trace(
+                300f, 100f,
+                c.topLeftCornerRadius.x, c.topRightCornerRadius.x, c.bottomRightCornerRadius.x, c.bottomLeftCornerRadius.x,
+                DefaultCornerSmoothing,
+            )
+        }
+        val ltr = traceIn(LayoutDirection.Ltr)
+        val rtl = traceIn(LayoutDirection.Rtl)
+        val poly = ltr.samples(perSegment = 200)
+        for (p in rtl.samples(perSegment = 24)) {
+            val d = polylineDistance(Pt(300.0 - p.x, p.y), poly)
+            assertTrue("RTL 的 $p 翻过来离 LTR 的外形 $d px", d < 1e-2)
+        }
+        // RTL 的右上角是 topStart：竖直方向是胶囊端，那一侧没有过渡段
+        assertPt(Pt(300.0, 50.0), rtl.segments.filterIsInstance<Line>()[1].a)
     }
 
     // ── 各角不同、直角 ──
@@ -328,6 +494,81 @@ class SmoothCornerGeometryTest {
         left: Float = 0f,
         top: Float = 0f,
     ): Recorded = Recorded().also { smoothRoundRect(it, left, top, left + w, top + h, tl, tr, br, bl, smoothing) }
+
+    /**
+     * [w] × [h] 的胶囊（半径给得很大，截到短边一半）：长边方向从直边经过渡段弯进圆弧，曲率从 0 长到 1 / r；
+     * 短边方向不平滑，两端各是两段同心同半径的圆弧，正好在短边中点相接，切线、曲率都连续；闭合、不越界。
+     */
+    private fun assertSmoothCapsule(w: Float, h: Float) {
+        val label = "${w}×$h"
+        val horizontal = w > h
+        val r = min(w, h) / 2.0
+        val path = trace(w, h, 1000f, 1000f, 1000f, 1000f, DefaultCornerSmoothing)
+        assertEquals(label, 1, path.moves)
+        assertTrue("$label 断开 ${path.maxJump} px", path.maxJump < 1e-3)
+        assertTrue("$label 没闭合 ${path.closeGap} px", path.closeGap < 1e-3)
+        assertInside(path, w.toDouble(), h.toDouble())
+        val segs = path.segments.withoutEmptyLines()
+        // 长边方向：两条直边，每条两头各一段过渡（长边一半放得下 1.6 r 时平滑度就是 0.6）
+        val xi = min(DefaultCornerSmoothing.toDouble(), (max(w, h) / 2.0) / r - 1)
+        assertEquals(label, 4, segs.count { it is Cubic })
+        for (i in segs.indices) {
+            val c = segs[i] as? Cubic ?: continue
+            val edgeEnd = if (segs[(i - 1 + segs.size) % segs.size] is Line) c.p0 else c.p3
+            val onLongSide = if (horizontal) abs(edgeEnd.y) < 1e-6 || abs(edgeEnd.y - h) < 1e-6 else abs(edgeEnd.x) < 1e-6 || abs(edgeEnd.x - w) < 1e-6
+            assertTrue("$label 过渡段应从长边出发：$edgeEnd", onLongSide)
+            val along = if (horizontal) min(edgeEnd.x, w - edgeEnd.x) else min(edgeEnd.y, h - edgeEnd.y)
+            assertEquals("$label 过渡段从离顶点 (1 + ξ) r 处出发", (1 + xi) * r, along, 1e-3)
+        }
+        assertCurvatureRamps(segs, label)
+        assertTangentContinuous(segs, label)
+        // 短边方向：两端各一对相邻的圆弧，圆心、半径相同，在短边中点相接
+        val joints = segs.indices.filter { segs[it] is Arc && segs[(it + 1) % segs.size] is Arc }
+        assertEquals(label, 2, joints.size)
+        for (i in joints) {
+            val a = segs[i] as Arc
+            val b = segs[(i + 1) % segs.size] as Arc
+            assertPt(a.c, b.c, 1e-4)
+            assertEquals("$label 两段圆弧半径（曲率）相同", a.r, b.r, 1e-6)
+            assertEquals(label, r, a.r, 1e-4)
+            assertTrue("$label 两段圆弧同向", a.sweepDeg > 0 && b.sweepDeg > 0)
+            assertEquals("$label 每段圆弧扫过 90° − 45° × ξ", 90.0 - 45.0 * xi, a.sweepDeg, 1e-3)
+            val joint = a.point(1.0)
+            assertPt(joint, b.point(0.0), 1e-4)
+            val mid = if (horizontal) listOf(Pt(0.0, h / 2.0), Pt(w.toDouble(), h / 2.0)) else listOf(Pt(w / 2.0, 0.0), Pt(w / 2.0, h.toDouble()))
+            assertTrue("$label 圆弧应在短边中点相接：$joint", mid.any { (it - joint).length() < 1e-3 })
+        }
+    }
+
+    /** 每段贝塞尔一头接直边、一头接圆弧：接直边处曲率 0，接圆弧处曲率 × r = 1，中间不超过 1.35 / r、不反弯。 */
+    private fun assertCurvatureRamps(segs: List<Segment>, label: String) {
+        for (i in segs.indices) {
+            val c = segs[i] as? Cubic ?: continue
+            val before = segs[(i - 1 + segs.size) % segs.size]
+            val after = segs[(i + 1) % segs.size]
+            val (edgeT, arcT, arc) = when {
+                before is Line && after is Arc -> Triple(0.0, 1.0, after)
+                before is Arc && after is Line -> Triple(1.0, 0.0, before)
+                else -> error("$label 第 $i 段贝塞尔两边是 $before / $after")
+            }
+            assertEquals("$label 接直边处曲率", 0.0, c.curvature(edgeT), 1e-9)
+            assertEquals("$label 接圆弧处曲率 × r", 1.0, c.curvature(arcT) * arc.r, 1e-3)
+            val ks = (0..100).map { c.curvature(it / 100.0) * arc.r }
+            assertTrue("$label 曲率 × r 最大 ${ks.max()}", ks.max() < 1.35)
+            assertTrue("$label 曲率 × r 最小 ${ks.min()}", ks.min() > -1e-9)
+        }
+    }
+
+    /** 各段接点处切线连续；直角（两段直边直接相接）除外。 */
+    private fun assertTangentContinuous(segs: List<Segment>, label: String) {
+        for (i in segs.indices) {
+            val a = segs[i]
+            val b = segs[(i + 1) % segs.size]
+            if (a is Line && b is Line) continue
+            val turn = angleBetween(a.tangent(1.0), b.tangent(0.0))
+            assertTrue("$label 第 $i 段和下一段的切线差 $turn rad", turn < 1e-4)
+        }
+    }
 
     // ── 几何工具 ──
 

@@ -19,7 +19,6 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithCache
-import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
@@ -28,6 +27,7 @@ import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.foundation.shape.CornerBasedShape
 import androidx.compose.ui.layout.onSizeChanged
@@ -47,7 +47,9 @@ import dev.toolbox.core.perf.traceMillis
 import dev.toolbox.ui.color
 import dev.toolbox.ui.components.CameraViewfinderPlaceholder
 import dev.toolbox.ui.theme.PageMotion
+import dev.toolbox.ui.theme.SmoothRoundRectPath
 import dev.toolbox.ui.theme.ToolboxTheme
+import dev.toolbox.ui.theme.drawSmoothRoundRect
 import dev.toolbox.ui.theme.rememberPageSettled
 import kotlinx.coroutines.flow.collectLatest
 import java.util.Locale
@@ -163,9 +165,18 @@ internal fun ArOverlay(
     )
 }
 
-/** 每帧画点线要用的、只跟屏幕密度有关的东西：建一次反复用。[area] 每次用前先 rewind。 */
+/** 每帧画点线要用的东西：线样只跟屏幕密度有关，路径每次用前重写；建一次反复用。[area] 每次用前先 rewind。 */
 private class ArDrawTools(density: Density) {
     val area = Path()
+
+    /** 读数标签的平滑胶囊底，一个标签一条，按出现的顺序取；文字宽度不变时路径不重建，只跟着标签平移。 */
+    private val tagPaths = ArrayList<SmoothRoundRectPath>()
+
+    fun tagPath(index: Int): SmoothRoundRectPath {
+        while (tagPaths.size <= index) tagPaths += SmoothRoundRectPath()
+        return tagPaths[index]
+    }
+
     val solid: Float
     val dashed: PathEffect
     val dot: Float
@@ -289,12 +300,13 @@ private fun DrawScope.drawMeasurement(
     }
     val padH = tools.padH
     val padV = tools.padV
-    tags.forEach { (center, text) ->
+    tags.forEachIndexed { i, (center, text) ->
         val layout = measurer.measure(text, labelStyle)
         val bw = layout.size.width + padH * 2
         val bh = layout.size.height + padV * 2
         val topLeft = Offset(center.x - bw / 2f, center.y - bh / 2f)
-        drawRoundRect(line, topLeft, Size(bw, bh), CornerRadius(bh / 2f))
+        // 胶囊底在原点建好再平移过去：标签每帧都跟着相机动，尺寸不变就不用重算路径
+        translate(topLeft.x, topLeft.y) { drawSmoothRoundRect(tools.tagPath(i), line, size = Size(bw, bh), cornerRadius = bh / 2f) }
         drawText(layout, topLeft = Offset(topLeft.x + padH, topLeft.y + padV))
     }
 }

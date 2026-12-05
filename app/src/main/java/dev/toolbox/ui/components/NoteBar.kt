@@ -11,8 +11,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.draw.clip
@@ -25,7 +25,9 @@ import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
+import dev.toolbox.ui.theme.SmoothRoundRectPath
 import dev.toolbox.ui.theme.ToolboxTheme
+import dev.toolbox.ui.theme.drawSmoothRoundRect
 import kotlin.math.roundToInt
 
 /** 说明条的配色。 */
@@ -97,6 +99,8 @@ fun ReferenceScale(
     marks: List<ScaleMark> = emptyList(),
 ) {
     val colors = ToolboxTheme.colors
+    // 底轨是平滑胶囊，和主题里的胶囊一样；路径只在宽度变了时重建，圆点每秒动几十次也不重算
+    val trackPath = remember { SmoothRoundRectPath() }
     Column(modifier.fillMaxWidth().clearAndSetSemantics { }, verticalArrangement = Arrangement.spacedBy(0.dp)) {
         Canvas(
             Modifier
@@ -105,7 +109,7 @@ fun ReferenceScale(
         ) {
             val trackH = 12.dp.toPx()
             val top = (size.height - trackH) / 2f
-            drawRoundRect(colors.track, Offset(0f, top), Size(size.width, trackH), CornerRadius(trackH / 2f))
+            drawSmoothRoundRect(trackPath, colors.track, Offset(0f, top), Size(size.width, trackH), cornerRadius = trackH / 2f)
             if (band != null) {
                 val s = band.start.coerceIn(0f, 1f) * size.width
                 val e = band.endInclusive.coerceIn(0f, 1f) * size.width

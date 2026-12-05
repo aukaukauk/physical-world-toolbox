@@ -32,16 +32,23 @@ class SmoothCornerShapeTest {
     private fun outline(shape: Shape, w: Float, h: Float, layoutDirection: LayoutDirection = LayoutDirection.Ltr): Outline =
         shape.createOutline(Size(w, h), layoutDirection, density)
 
-    // ── 没有平滑余地时和普通圆角一样 ──
+    // ── 胶囊：两端是平滑端头 ──
 
     @Test
-    fun `capsule falls back to the plain rounded outline`() {
-        val o = outline(SmoothCornerShape(30.dp), 200f, 60f)
-        assertTrue(o is Outline.Rounded)
-        assertEquals(RoundRect(0f, 0f, 200f, 60f, 30f, 30f), (o as Outline.Rounded).roundRect)
-        // 和 RoundedCornerShape 给的完全一样
-        assertEquals(o.roundRect, (outline(RoundedCornerShape(30.dp), 200f, 60f) as Outline.Rounded).roundRect)
+    fun `a capsule has smooth ends and needs a path`() {
+        // 200 × 60、半径 30：竖直方向没有余地（0），水平方向 0.6，要建路径，不再退回普通胶囊
+        val corners = cornerLayout(Size(200f, 60f), 30f, 30f, 30f, 30f, LayoutDirection.Ltr)
+        assertTrue(needsSmoothPath(corners, DefaultCornerSmoothing))
+        assertEquals(0f, effectiveCornerSmoothing(30f, DefaultCornerSmoothing, 30f), 0f)
+        assertEquals(DefaultCornerSmoothing, effectiveCornerSmoothing(30f, DefaultCornerSmoothing, 100f), 0f)
+        // 竖着的胶囊一样
+        assertTrue(needsSmoothPath(cornerLayout(Size(60f, 200f), 30f, 30f, 30f, 30f, LayoutDirection.Ltr), DefaultCornerSmoothing))
+        // 平滑度 0 的胶囊仍是普通胶囊
+        val plain = outline(SmoothCornerShape(30.dp, smoothing = 0f), 200f, 60f)
+        assertEquals(RoundRect(0f, 0f, 200f, 60f, 30f, 30f), (plain as Outline.Rounded).roundRect)
     }
+
+    // ── 没有平滑余地时和普通圆角一样 ──
 
     @Test
     fun `half percent is a circle`() {
@@ -50,30 +57,55 @@ class SmoothCornerShapeTest {
     }
 
     @Test
-    fun `radius larger than the short side is clamped to a capsule`() {
-        val o = outline(SmoothCornerShape(100.dp), 200f, 60f)
-        assertEquals(RoundRect(0f, 0f, 200f, 60f, 30f, 30f), (o as Outline.Rounded).roundRect)
+    fun `radius larger than the short side is clamped to a smooth capsule`() {
+        // 半径截到半高 30 以后和半径 30 一样：竖直方向是胶囊端，水平方向照常平滑，要路径（几何见 SmoothCornerGeometryTest）
+        val corners = cornerLayout(Size(200f, 60f), 100f, 100f, 100f, 100f, LayoutDirection.Ltr)
+        assertTrue(needsSmoothPath(corners, DefaultCornerSmoothing))
+        // 两个方向都放不下（正方形）时才是正圆
+        val circle = outline(SmoothCornerShape(100.dp), 60f, 60f)
+        assertEquals(RoundRect(0f, 0f, 60f, 60f, 30f, 30f), (circle as Outline.Rounded).roundRect)
     }
 
     @Test
-    fun `a capsule whose height was rounded to whole pixels stays a capsule`() {
+    fun `a capsule whose height was rounded to whole pixels snaps only its short side`() {
         // 布局尺寸取整到整像素，dp 换算出的半径不取整：高 60 dp 在 2.625 倍屏上是 158 px，半径 30 dp 是 78.75 px，
-        // 比半高少 0.25 px。主按钮（30 dp）、录制圆点（14 dp 见方、7 dp）在 2.625、2.8125 倍屏上都是这样
-        val cases = listOf(
+        // 比半高少 0.25 px。这时竖直方向按胶囊端算（不平滑），水平方向仍是 0.6，主按钮还是平滑胶囊
+        val capsules = listOf(
             Triple(Density(2.625f), Size(400f, 158f), 30.dp),
             Triple(Density(2.8125f), Size(400f, 169f), 30.dp),
-            Triple(Density(2.625f), Size(37f, 37f), 7.dp),
         )
-        for ((d, size, radius) in cases) {
+        for ((d, size, radius) in capsules) {
             val label = "${d.density} 倍屏 ${size.width}×${size.height} 圆角 $radius"
             val r = with(d) { radius.toPx() }
-            assertFalse("$label 不该要路径", needsSmoothPath(cornerLayout(size, r, r, r, r, LayoutDirection.Ltr), DefaultCornerSmoothing))
-            val o = SmoothCornerShape(radius).createOutline(size, LayoutDirection.Ltr, d)
-            assertTrue("$label 应是 Outline.Rounded，实际 $o", o is Outline.Rounded)
-            // 和 RoundedCornerShape 给的完全一样
-            val plain = RoundedCornerShape(radius).createOutline(size, LayoutDirection.Ltr, d) as Outline.Rounded
-            assertEquals(label, plain.roundRect, (o as Outline.Rounded).roundRect)
+            assertEquals("$label 竖直方向", 0f, effectiveCornerSmoothing(r, DefaultCornerSmoothing, size.height / 2f), 0f)
+            assertEquals("$label 水平方向", DefaultCornerSmoothing, effectiveCornerSmoothing(r, DefaultCornerSmoothing, size.width / 2f), 0f)
+            assertTrue("$label 要路径", needsSmoothPath(cornerLayout(size, r, r, r, r, LayoutDirection.Ltr), DefaultCornerSmoothing))
         }
+        // 录制圆点（14 dp 见方、7 dp）在 2.625 倍屏上是 37 px 见方、半径 18.375 px：两个方向都按胶囊端算，仍是正圆
+        val d = Density(2.625f)
+        val size = Size(37f, 37f)
+        val r = with(d) { 7.dp.toPx() }
+        assertFalse(needsSmoothPath(cornerLayout(size, r, r, r, r, LayoutDirection.Ltr), DefaultCornerSmoothing))
+        val o = SmoothCornerShape(7.dp).createOutline(size, LayoutDirection.Ltr, d)
+        assertTrue("应是 Outline.Rounded，实际 $o", o is Outline.Rounded)
+        // 和 RoundedCornerShape 给的完全一样
+        val plain = RoundedCornerShape(7.dp).createOutline(size, LayoutDirection.Ltr, d) as Outline.Rounded
+        assertEquals(plain.roundRect, (o as Outline.Rounded).roundRect)
+    }
+
+    @Test
+    fun `a circle stays a circle`() {
+        // 主题的胶囊用在正方形上就是正圆，和 CircleShape 给的完全一样；CircleShape 本身不受影响
+        for ((d, side) in listOf(Density(1f) to 48f, Density(2.625f) to 37f, Density(3f) to 144f)) {
+            val size = Size(side, side)
+            val pill = SmoothCapsuleShape.createOutline(size, LayoutDirection.Ltr, d)
+            assertTrue("$side px 见方应是 Outline.Rounded，实际 $pill", pill is Outline.Rounded)
+            val circle = CircleShape.createOutline(size, LayoutDirection.Ltr, d) as Outline.Rounded
+            assertEquals(RoundRect(0f, 0f, side, side, side / 2f, side / 2f), circle.roundRect)
+            assertEquals(circle.roundRect, (pill as Outline.Rounded).roundRect)
+        }
+        // 宽高只差不到半个像素（取整）也还是圆
+        assertFalse(needsSmoothPath(cornerLayout(Size(48.4f, 48f), 24f, 24f, 24f, 24f, LayoutDirection.Ltr), DefaultCornerSmoothing))
     }
 
     @Test
@@ -98,13 +130,46 @@ class SmoothCornerShapeTest {
         assertTrue(needs(300f, 120f, 0f, 0f, 22f, 0f))
         // 放不下 1.6 倍，但半径本身比短边一半小：降低平滑度，仍要路径
         assertTrue(needs(200f, 60f, 20f, 20f, 20f, 20f))
-        // 胶囊端、直角、平滑度 0：不要
-        assertFalse(needs(200f, 60f, 30f, 30f, 30f, 30f))
+        // 胶囊：短边方向没有余地，长边方向要平滑，要
+        assertTrue(needs(200f, 60f, 30f, 30f, 30f, 30f))
+        assertTrue(needs(60f, 200f, 30f, 30f, 30f, 30f))
+        // 正圆、半圆端（两个方向都够到一半）、直角、平滑度 0：不要
+        assertFalse(needs(100f, 100f, 50f, 50f, 50f, 50f))
         assertFalse(needs(100f, 100f, 50f, 0f, 0f, 50f))
         assertFalse(needs(300f, 120f, 22f, 22f, 22f, 22f, smoothing = 0f))
-        // 离胶囊端不到半个像素也算胶囊端；差半个像素以上仍要路径
-        assertFalse(needs(400f, 158f, 78.75f, 78.75f, 78.75f, 78.75f))
+        assertFalse(needs(200f, 60f, 30f, 30f, 30f, 30f, smoothing = 0f))
+        // 离胶囊端不到半个像素的只是那一侧不平滑，长边方向仍要路径；差半个像素以上两侧都平滑
+        assertTrue(needs(400f, 158f, 78.75f, 78.75f, 78.75f, 78.75f))
         assertTrue(needs(400f, 158f, 78.4f, 78.4f, 78.4f, 78.4f))
+        // 正方形上离半边不到半个像素：两个方向都按胶囊端算，不要
+        assertFalse(needs(158f, 158f, 78.75f, 78.75f, 78.75f, 78.75f))
+    }
+
+    @Test
+    fun `canvas radii match the shape's own conversion`() {
+        val out = FloatArray(4)
+        val d = Density(2f)
+        // dp 换算，start / end 按布局方向落到左右
+        val shape = SmoothCornerShape(topStart = 10.dp, topEnd = 20.dp, bottomEnd = 30.dp, bottomStart = 5.dp)
+        shapeCornerRadii(shape, Size(300f, 200f), LayoutDirection.Ltr, d, out)
+        assertEquals(listOf(20f, 40f, 60f, 10f), out.toList())
+        shapeCornerRadii(shape, Size(300f, 200f), LayoutDirection.Rtl, d, out)
+        assertEquals(listOf(40f, 20f, 10f, 60f), out.toList())
+        // 和 createOutline 第一步用的布局一致
+        val rtl = cornerLayout(Size(300f, 200f), 20f, 40f, 60f, 10f, LayoutDirection.Rtl)
+        assertEquals(
+            listOf(rtl.topLeftCornerRadius.x, rtl.topRightCornerRadius.x, rtl.bottomRightCornerRadius.x, rtl.bottomLeftCornerRadius.x),
+            out.toList(),
+        )
+        // 胶囊：短边的 50%
+        shapeCornerRadii(SmoothCapsuleShape, Size(300f, 60f), LayoutDirection.Ltr, d, out)
+        assertEquals(listOf(30f, 30f, 30f, 30f), out.toList())
+        // 同一侧上下两个角加起来超过短边时按比例缩小（和 CornerBasedShape 一样）
+        shapeCornerRadii(SmoothCornerShape(topStart = 60.dp, bottomStart = 40.dp), Size(300f, 100f), LayoutDirection.Ltr, Density(1f), out)
+        assertEquals(listOf(60f, 0f, 0f, 40f), out.toList())
+        shapeCornerRadii(SmoothCornerShape(topStart = 90.dp, bottomStart = 60.dp), Size(300f, 100f), LayoutDirection.Ltr, Density(1f), out)
+        assertEquals(60f, out[0], 1e-4f)
+        assertEquals(40f, out[3], 1e-4f)
     }
 
     // ── RTL ──
@@ -183,7 +248,9 @@ class SmoothCornerShapeTest {
             assertTrue("$name 应是平滑圆角", shape is SmoothCornerShape)
             assertEquals(name, SmoothCornerShape(radius.dp), shape)
         }
-        // 胶囊没有平滑余地，保持 CircleShape
-        assertSame(CircleShape, s.pill)
+        // 胶囊是平滑胶囊：四个角都是短边的 50%，平滑度和别的圆角一样
+        assertSame(SmoothCapsuleShape, s.pill)
+        assertEquals(SmoothCornerShape(50), s.pill)
+        assertEquals(DefaultCornerSmoothing, (s.pill as SmoothCornerShape).smoothing, 0f)
     }
 }

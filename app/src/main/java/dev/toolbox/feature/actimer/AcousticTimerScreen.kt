@@ -16,11 +16,11 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.res.stringResource
@@ -57,9 +57,11 @@ import dev.toolbox.ui.components.StepperRow
 import dev.toolbox.ui.components.ToolActionRow
 import dev.toolbox.ui.components.ToolScaffold
 import dev.toolbox.ui.haptics.QuietHaptics
+import dev.toolbox.ui.theme.SmoothRoundRectPath
 import dev.toolbox.ui.theme.ToolboxDimens
 import dev.toolbox.ui.theme.ToolboxTheme
 import dev.toolbox.ui.theme.collectAsStateWhenSettled
+import dev.toolbox.ui.theme.drawSmoothRoundRect
 
 /** 声学秒表入口。签名固定，导航图直接调用。 */
 @Composable
@@ -272,17 +274,20 @@ internal fun ThresholdCard(thresholdDb: Int, levelDb: Float?, triggerDb: Float?,
 private fun LevelMeter(levelDb: Float?, triggerDb: Float, modifier: Modifier = Modifier) {
     val colors = ToolboxTheme.colors
     val accent = Category.SOUND.color.container
+    // 底轨和电平都是平滑胶囊；各用一条可复用的路径，电平变了只重写那一条，不每次新建
+    val trackPath = remember { SmoothRoundRectPath() }
+    val levelPath = remember { SmoothRoundRectPath() }
     Canvas(
         modifier
             .fillMaxWidth()
             .height(14.dp),
     ) {
-        val radius = CornerRadius(size.height / 2f)
-        drawRoundRect(colors.track, cornerRadius = radius)
+        val radius = size.height / 2f
+        drawSmoothRoundRect(trackPath, colors.track, cornerRadius = radius)
         val level = levelDb
         if (level != null && level > 0f) {
             val w = size.width * (level / METER_RANGE_DB).coerceIn(0f, 1f)
-            drawRoundRect(if (level >= triggerDb) colors.ink else accent, size = Size(w, size.height), cornerRadius = radius)
+            drawSmoothRoundRect(levelPath, if (level >= triggerDb) colors.ink else accent, size = Size(w, size.height), cornerRadius = radius)
         }
         val x = size.width * (triggerDb / METER_RANGE_DB).coerceIn(0f, 1f)
         val stroke = 3.dp.toPx()

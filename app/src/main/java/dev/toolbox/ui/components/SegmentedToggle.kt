@@ -40,6 +40,8 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import dev.toolbox.ui.haptics.SelectionHaptic
+import dev.toolbox.ui.theme.SmoothCornerShape
+import dev.toolbox.ui.theme.SmoothRoundRectPath
 import dev.toolbox.ui.theme.ToolboxMotion
 import dev.toolbox.ui.theme.ToolboxTheme
 import kotlinx.coroutines.CoroutineScope
@@ -271,6 +273,9 @@ internal class SegmentIndicatorState(initial: Int, initialCount: Int, private va
     /** 按下选中块时的缩放（和别的按钮一样缩到 0.94 再弹回）。 */
     val scale: Float get() = pressScale.value
 
+    /** 选中块的轮廓路径（平滑胶囊）：滑动时每帧都画，尺寸不变就复用，变了也只是重写这一条，不每帧新建。只在绘制阶段用。 */
+    val outlinePath = SmoothRoundRectPath()
+
     /** 每次组合后调（SideEffect）：页面给的选中项或格数变了才动。 */
     fun update(selectedIndex: Int, itemCount: Int) {
         if (selectedIndex == selected && itemCount == count) return
@@ -388,14 +393,25 @@ internal fun DrawScope.drawSegmentIndicator(state: SegmentIndicatorState, spans:
     val bottom = spans.bottomAt(p)
     if (right <= left || bottom <= top) return
     val size = Size(right - left, bottom - top)
-    val outline = shape.createOutline(size, layoutDirection, this)
     val s = state.scale
     translate(left, top) {
         if (s == 1f) {
-            drawOutline(outline, color)
+            drawIndicatorShape(state, shape, size, color)
         } else {
-            scale(s, pivot = Offset(size.width / 2f, size.height / 2f)) { drawOutline(outline, color) }
+            scale(s, pivot = Offset(size.width / 2f, size.height / 2f)) { drawIndicatorShape(state, shape, size, color) }
         }
+    }
+}
+
+/**
+ * 在原点画选中块。平滑圆角（主题的胶囊）不走 `createOutline`（那样滑动时每帧都新建一条路径），
+ * 用选中块自己那条可复用的路径，外形和各格 `clip` 出来的一样；别的形状照常取轮廓。
+ */
+private fun DrawScope.drawIndicatorShape(state: SegmentIndicatorState, shape: Shape, size: Size, color: Color) {
+    if (shape is SmoothCornerShape) {
+        drawPath(state.outlinePath.update(shape, size, layoutDirection, this), color)
+    } else {
+        drawOutline(shape.createOutline(size, layoutDirection, this), color)
     }
 }
 
