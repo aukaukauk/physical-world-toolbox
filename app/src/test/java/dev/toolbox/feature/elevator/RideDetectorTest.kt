@@ -92,7 +92,9 @@ class RideDetectorTest {
         val events = run(detector, t, a)
         assertEquals(listOf(RideEvent.STARTED, RideEvent.REVERSED, RideEvent.ENDED), events.map { it.first })
         val duration = detector.durationSeconds!!
-        assertTrue("用时 $duration", ElevatorMath.isVetoed(duration, 0.3))
+        // 只靠用时就该否决：高度给一个够大的值，高度那一条不起作用
+        assertTrue("用时 $duration", duration < ElevatorMath.MIN_RIDE_SECONDS)
+        assertTrue("用时 $duration", ElevatorMath.isVetoed(duration, 30.0))
     }
 
     @Test

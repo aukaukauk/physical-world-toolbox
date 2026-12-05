@@ -96,7 +96,8 @@ fun ElevatorRoute(nav: AppNavigator) {
         trace = buffer,
         chartWindowMillis = trace.windowMillis,
         onBack = nav::back,
-        onPrimary = vm::primary,
+        // 带上页面此刻显示的阶段：引擎刚自动出了结果、标签还没换时，这一下按「手动结束」算，不会变成「再测一次」
+        onPrimary = { vm.primary(state.phase) },
         onRetry = vm::retry,
         onStepFloor = vm::stepFloor,
         onRawData = { nav.openDataSource(DataSourceId.ACCELEROMETER) },
@@ -337,7 +338,13 @@ private fun chipLabel(ride: ElevatorSnapshot): Int = when (ride.phase) {
 
 @Composable
 private fun panelLine(ride: ElevatorSnapshot): String = when (ride.phase) {
-    ElevatorPhase.IDLE -> stringResource(if (ride.interrupted) R.string.elevator_line_interrupted else R.string.elevator_line_idle)
+    ElevatorPhase.IDLE -> stringResource(
+        when (ride.interruption) {
+            ElevatorInterruption.PAGE_HIDDEN -> R.string.elevator_line_interrupted
+            ElevatorInterruption.READINGS_GAP -> R.string.elevator_line_gap
+            null -> R.string.elevator_line_idle
+        },
+    )
     ElevatorPhase.CALIBRATING ->
         stringResource(if (ride.unsteady) R.string.elevator_line_unsteady else R.string.elevator_line_calibrating)
     ElevatorPhase.ARMED -> stringResource(if (ride.vetoed) R.string.elevator_line_vetoed else R.string.elevator_line_armed)

@@ -3,12 +3,16 @@ package dev.toolbox.feature.elevator
 import android.os.SystemClock
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import dev.toolbox.core.source.DisplayFrameClock
+import dev.toolbox.core.source.FrameClock
 import dev.toolbox.core.source.LIST_REFRESH_HZ
+import dev.toolbox.core.source.SensorReading
 import dev.toolbox.core.source.SensorSource
 import dev.toolbox.core.source.SensorStatus
 import dev.toolbox.core.source.perFrame
 import dev.toolbox.core.stateInScreen
 import dev.toolbox.ui.haptics.HapticKind
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.delay
@@ -56,20 +60,36 @@ data class ElevatorUiState(
 fun resultHaptic(from: ElevatorPhase, to: ElevatorPhase): HapticKind? =
     if (from == ElevatorPhase.MOVING && to == ElevatorPhase.RESULT) HapticKind.CONFIRM else null
 
+/** 一路传感器：读数和注册状态。正式运行时来自 [SensorSource]，测试里换成可控的流。 */
+internal class ElevatorInput(val readings: Flow<SensorReading>, val status: Flow<SensorStatus>) {
+    constructor(source: SensorSource) : this(source.readings, source.status)
+}
+
 /**
  * 电梯测速。无权限：点「开始」以后才订阅加速度计、重力、气压计，待机、出结果以后退订。
  * 所有传感器事件汇成一条流，在 Default 上顺序喂进 [ElevatorEngine]（引擎不线程安全，用 [lock] 包住）；界面状态每秒最多刷新 10 次。
  * 结果只在页面上，离开就没了。
  *
- * @param clock 单调时钟（纳秒，和传感器时间戳同一个基准），测试里换掉。
+ * @param clock 单调时钟（纳秒，和传感器时间戳同一个基准）。
+ * @param frames 界面刷新等帧的办法。
+ * @param worker 喂引擎的线程。
  */
 @OptIn(ExperimentalCoroutinesApi::class)
-class ElevatorViewModel(
-    private val accelerometer: SensorSource?,
-    private val gravity: SensorSource?,
-    private val pressure: SensorSource?,
-    private val clock: () -> Long = SystemClock::elapsedRealtimeNanos,
+class ElevatorViewModel internal constructor(
+    private val accelerometer: ElevatorInput?,
+    private val gravity: ElevatorInput?,
+    private val pressure: ElevatorInput?,
+    private val clock: () -> Long,
+    frames: FrameClock = DisplayFrameClock,
+    worker: CoroutineDispatcher = Dispatchers.Default,
 ) : ViewModel() {
+
+    constructor(accelerometer: SensorSource?, gravity: SensorSource?, pressure: SensorSource?) : this(
+        accelerometer = accelerometer?.let(::ElevatorInput),
+        gravity = gravity?.let(::ElevatorInput),
+        pressure = pressure?.let(::ElevatorInput),
+        clock = SystemClock::elapsedRealtimeNanos,
+    )
 
     private val lock = Any()
     private val engine = ElevatorEngine(hasGravity = gravity != null)
@@ -109,15 +129,15 @@ class ElevatorViewModel(
             )
         }
     }
-        .flowOn(Dispatchers.Default)
-        .perFrame(maxHz = LIST_REFRESH_HZ)
+        .flowOn(worker)
+        .perFrame(clock = frames, maxHz = LIST_REFRESH_HZ)
 
     val state: StateFlow<ElevatorUiState> =
         combine(events.onStart { emit(Unit) }, revision) { _, _ -> build() }
             .stateInScreen(viewModelScope, build())
 
-    /** 主按钮：开始 / 再测一次 / 取消 / 手动结束。 */
-    fun primary() = act { engine.primary(clock()) }
+    /** 主按钮：开始 / 再测一次 / 取消 / 手动结束。[shown] 是点下去时页面上显示的阶段（见 [ElevatorEngine.primary]）。 */
+    fun primary(shown: ElevatorPhase) = act { engine.primary(clock(), shown) }
 
     /** 出错后重试：重新订阅、重新开始。 */
     fun retry() {
@@ -139,23 +159,27 @@ class ElevatorViewModel(
         ride = synchronized(lock) { engine.snapshot() },
     )
 
-    /** 在锁里喂一条事件，之后取曲线、看传感器还要不要开着。 */
+    /**
+     * 在锁里喂一条事件，之后取曲线、看传感器还要不要开着。
+     * [running] 也在锁里写：在锁外写的话，自动结束的这一条和主线程上的「再测一次」交错时，
+     * 后写的「关」会盖掉先写的「开」，引擎在校准却没有读数也没有时钟。
+     */
     private fun feed(block: () -> Unit) {
-        val (trace, on) = synchronized(lock) {
+        val trace = synchronized(lock) {
             block()
-            engine.takeTrace() to engine.isRunning
+            if (!engine.isRunning) running.value = false
+            engine.takeTrace()
         }
         if (trace != null) traceState.value = trace
-        if (!on) running.value = false
     }
 
     private fun act(block: () -> Unit) {
-        val (trace, on) = synchronized(lock) {
+        val trace = synchronized(lock) {
             block()
-            engine.takeTrace() to engine.isRunning
+            running.value = engine.isRunning && accelerometer != null
+            engine.takeTrace()
         }
         if (trace != null) traceState.value = trace
-        running.value = on && accelerometer != null
         revision.update { it + 1 }
     }
 

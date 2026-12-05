@@ -24,6 +24,15 @@ enum class ElevatorPhase {
     RESULT,
 }
 
+/** 上一次为什么没测完。 */
+enum class ElevatorInterruption {
+    /** 离开过这一页（退到后台、锁屏、被别的页面盖住）。 */
+    PAGE_HIDDEN,
+
+    /** 页面一直开着，但加速度读数断了一截（或时间戳倒退）。 */
+    READINGS_GAP,
+}
+
 /**
  * 引擎此刻的样子（纯数据）。
  *
@@ -32,7 +41,7 @@ enum class ElevatorPhase {
  * @property liveHeight 运动中的实时高度（米，带符号，同样会漂）。
  * @property result 最近一次结果（[ElevatorPhase.RESULT] 时）。
  * @property floorTenths 层高（十分之一米）。
- * @property interrupted 离开过这一页（或读数断了一截），上一次没测完。
+ * @property interruption 上一次没测完的原因；没被打断为 null。
  * @property unsteady 校准超过 [ElevatorEngine.UNSTEADY_NANOS] 还没稳。
  * @property vetoed 刚才那一下太短、太少，没算。
  * @property failed 开始以后加速度计一直没有读数（或系统报告读不到数）。
@@ -44,11 +53,14 @@ data class ElevatorSnapshot(
     val liveHeight: Double? = null,
     val result: RideResult? = null,
     val floorTenths: Int = ElevatorMath.FLOOR_DEFAULT_TENTHS,
-    val interrupted: Boolean = false,
+    val interruption: ElevatorInterruption? = null,
     val unsteady: Boolean = false,
     val vetoed: Boolean = false,
     val failed: Boolean = false,
 ) {
+    /** 上一次被打断了，没测完。 */
+    val interrupted: Boolean get() = interruption != null
+
     /** 楼层数（按当前层高重算）；没有结果时为 null。 */
     val floors: Int? get() = result?.let { ElevatorMath.floors(it.height, floorTenths) }
 
@@ -83,7 +95,7 @@ class ElevatorTrace(val timesMillis: LongArray, val speed: FloatArray, val accel
 class ElevatorEngine(private val hasGravity: Boolean) {
 
     private var phase = ElevatorPhase.IDLE
-    private var interrupted = false
+    private var interruption: ElevatorInterruption? = null
     private var unsteady = false
     private var vetoed = false
     private var failed = false
@@ -141,7 +153,7 @@ class ElevatorEngine(private val hasGravity: Boolean) {
         liveHeight = if (phase == ElevatorPhase.MOVING) liveHeight else null,
         result = if (phase == ElevatorPhase.RESULT) result else null,
         floorTenths = floorTenths,
-        interrupted = interrupted,
+        interruption = interruption,
         unsteady = unsteady,
         vetoed = vetoed,
         failed = failed,
@@ -149,8 +161,14 @@ class ElevatorEngine(private val hasGravity: Boolean) {
 
     // ── 用户操作 ──
 
-    /** 主按钮：待机、有结果时开始；校准、等启动时取消；运行中手动结束。[nowNanos] 是此刻（读数时间戳的基准）。 */
-    fun primary(nowNanos: Long) {
+    /**
+     * 主按钮：待机、有结果时开始；校准、等启动时取消；运行中手动结束。[nowNanos] 是此刻（读数时间戳的基准）。
+     *
+     * [shown] 是用户点下去时页面上的阶段。页面状态比引擎慢一拍：电梯停稳、自动出结果的那一刻，页面可能还显示「手动结束」。
+     * 按钮的动作按用户看到的标签算；引擎此刻的阶段已经对应另一个动作时，这一下不算，免得把刚出的结果当成「再测一次」丢掉。
+     */
+    fun primary(nowNanos: Long, shown: ElevatorPhase = phase) {
+        if (actionOf(shown) != actionOf(phase)) return
         when (phase) {
             ElevatorPhase.IDLE, ElevatorPhase.RESULT -> start(nowNanos)
             ElevatorPhase.CALIBRATING, ElevatorPhase.ARMED -> cancel()
@@ -163,7 +181,7 @@ class ElevatorEngine(private val hasGravity: Boolean) {
         clearRun()
         phase = ElevatorPhase.CALIBRATING
         startedNanos = nowNanos
-        interrupted = false
+        interruption = null
         failed = false
         result = null
         markTrace()
@@ -187,7 +205,7 @@ class ElevatorEngine(private val hasGravity: Boolean) {
     /** 页面不在前台了：传感器已经注销，样本断了。没测完的这一次作废。配置变化重建页面时不调用。 */
     fun hide() {
         if (!isRunning) return
-        interrupt()
+        interrupt(ElevatorInterruption.PAGE_HIDDEN)
     }
 
     /** 读数出错了（系统报告读不到数）。 */
@@ -239,7 +257,7 @@ class ElevatorEngine(private val hasGravity: Boolean) {
         if (!x.isFinite() || !y.isFinite() || !z.isFinite()) return
         val prev = lastAccelNanos
         if (prev != null && (nanos < prev || nanos - prev > MAX_GAP_NANOS)) {
-            interrupt()
+            interrupt(ElevatorInterruption.READINGS_GAP)
             return
         }
         lastAccelNanos = nanos
@@ -324,7 +342,7 @@ class ElevatorEngine(private val hasGravity: Boolean) {
         when (detector.update(nanos, a)) {
             RideEvent.ENDED -> finishRide(RideEnding.NORMAL)
             RideEvent.TIMEOUT -> finishRide(RideEnding.TIMEOUT)
-            RideEvent.RESET -> interrupt()
+            RideEvent.RESET -> interrupt(ElevatorInterruption.READINGS_GAP)
             else -> Unit
         }
     }
@@ -345,8 +363,9 @@ class ElevatorEngine(private val hasGravity: Boolean) {
         val start = detector.startNanos
         val end = detector.endNanos
         val duration = detector.durationSeconds
+        // 走不到：结束、超时、手动结束时起止时刻都已经有了。万一缺了，按读数出了问题处理
         if (start == null || end == null || duration == null) {
-            interrupt()
+            interrupt(ElevatorInterruption.READINGS_GAP)
             return
         }
         val t = ArrayList<Double>()
@@ -388,6 +407,9 @@ class ElevatorEngine(private val hasGravity: Boolean) {
     private fun backToArmed(vetoed: Boolean) {
         this.vetoed = vetoed
         detector.reset()
+        // 等启动的缓冲也要清：否则回来后的第一条读数拿否决前那条当上一条，dt 是整段被否决的时长，
+        // 基线跟随的系数一下子到 0.5 以上，一条手抖读数就把基线拉偏
+        armed.clear()
         ride.clear()
         rideSpeed.clear()
         liveSpeed = 0.0
@@ -396,10 +418,10 @@ class ElevatorEngine(private val hasGravity: Boolean) {
         markTrace()
     }
 
-    private fun interrupt() {
+    private fun interrupt(reason: ElevatorInterruption) {
         clearRun()
         phase = ElevatorPhase.IDLE
-        interrupted = true
+        interruption = reason
         markTrace()
     }
 
@@ -419,6 +441,9 @@ class ElevatorEngine(private val hasGravity: Boolean) {
         unsteady = false
         vetoed = false
     }
+
+    /** 当前的静止基线（m/s²），给测试看。 */
+    internal val baselineValue: Double get() = baseline
 
     private fun markTrace() {
         traceDirty = true
@@ -499,6 +524,13 @@ class ElevatorEngine(private val hasGravity: Boolean) {
 
         private const val NANOS_PER_MILLI = 1_000_000L
 
+        /** 主按钮在各阶段做的事：开始、取消、手动结束。 */
+        private fun actionOf(phase: ElevatorPhase): PrimaryAction = when (phase) {
+            ElevatorPhase.IDLE, ElevatorPhase.RESULT -> PrimaryAction.START
+            ElevatorPhase.CALIBRATING, ElevatorPhase.ARMED -> PrimaryAction.CANCEL
+            ElevatorPhase.MOVING -> PrimaryAction.FINISH
+        }
+
         private fun directionOf(sign: Int): RideDirection? = when {
             sign > 0 -> RideDirection.UP
             sign < 0 -> RideDirection.DOWN
@@ -537,6 +569,8 @@ class ElevatorEngine(private val hasGravity: Boolean) {
         }
     }
 }
+
+private enum class PrimaryAction { START, CANCEL, FINISH }
 
 /** 按时间递增的 (纳秒, 值) 序列：从尾部追加、从头部丢弃，不逐个挪动。 */
 internal class Samples {

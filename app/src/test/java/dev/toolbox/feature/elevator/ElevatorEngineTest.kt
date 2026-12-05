@@ -1,11 +1,15 @@
 package dev.toolbox.feature.elevator
 
 import java.util.Random
+import kotlin.math.PI
+import kotlin.math.abs
 import kotlin.math.pow
+import kotlin.math.sin
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -133,6 +137,8 @@ class ElevatorEngineTest {
         val snap = engine.snapshot()
         assertEquals(ElevatorPhase.IDLE, snap.phase)
         assertTrue(snap.interrupted)
+        // 页面一直开着：原因是读数断了，不是离开过
+        assertEquals(ElevatorInterruption.READINGS_GAP, snap.interruption)
         assertFalse(engine.isRunning)
     }
 
@@ -203,6 +209,7 @@ class ElevatorEngineTest {
         engine.hide()
         assertEquals(ElevatorPhase.IDLE, engine.snapshot().phase)
         assertTrue(engine.snapshot().interrupted)
+        assertEquals(ElevatorInterruption.PAGE_HIDDEN, engine.snapshot().interruption)
 
         val done = startedEngine()
         feed(done, SyntheticRide(pre = 4.0, post = 3.0))
@@ -275,6 +282,80 @@ class ElevatorEngineTest {
         assertEquals(ElevatorPhase.ARMED, snap.phase)
         assertTrue(snap.vetoed)
         assertNull(snap.result)
+    }
+
+    @Test
+    fun `a vetoed lift in a shaky hand leaves the baseline alone and a real ride still works`() {
+        // 回到等启动后的第一条读数落在手抖的不同相位上：每个都试一遍
+        for (k in 0 until 12) {
+            val engine = startedEngine()
+            val random = Random(11L + k)
+            val liftAt = 4.0 + k / 60.0
+            val vetoBy = liftAt + 4.0
+            val rideAt = liftAt + 14.0
+            val ride = SyntheticRide(pre = 1.0, post = 3.0)
+            val rate = 60.0
+            var sawMoving = false
+            var i = 0
+            while (true) {
+                val t = i / rate
+                if (t > rideAt + ride.totalSeconds) break
+                val lift = when {
+                    t < liftAt -> 0.0
+                    t < liftAt + 0.5 -> 0.8
+                    t < liftAt + 1.0 -> -0.8
+                    else -> 0.0
+                }
+                val a = 0.2 * sin(2 * PI * 9.0 * t) + 0.05 * random.nextGaussian() + lift + ride.a(t - rideAt)
+                val n = nanos(t)
+                engine.onGravity(n, 0f, 0f, g)
+                engine.onAccel(n, 0.1f, -0.05f, (g + a).toFloat())
+                val phase = engine.snapshot().phase
+                if (t < vetoBy && phase == ElevatorPhase.MOVING) sawMoving = true
+                if (t >= vetoBy && t < rideAt) {
+                    // 否决以后静止的十秒：不该再「启动」，基线也不该被手抖拉偏
+                    assertEquals("k=$k t=$t", ElevatorPhase.ARMED, phase)
+                }
+                if (abs(t - (rideAt - 0.5)) < 0.5 / rate) {
+                    assertTrue("k=$k 否决了", engine.snapshot().vetoed)
+                    val offset = engine.baselineValue - g
+                    assertTrue("k=$k 基线偏了 $offset", abs(offset) < 0.05)
+                }
+                i++
+            }
+            assertTrue("k=$k", sawMoving)
+            val snap = engine.snapshot()
+            assertEquals("k=$k", ElevatorPhase.RESULT, snap.phase)
+            val r = snap.result!!
+            assertEquals(RideDirection.UP, r.direction)
+            assertEquals(RideEnding.NORMAL, r.ending)
+            assertEquals("k=$k", 30.0, r.height, 1.5)
+        }
+    }
+
+    @Test
+    fun `a tap meant for the label on screen is ignored once the engine moved on`() {
+        val engine = startedEngine()
+        feed(engine, SyntheticRide(pre = 4.0, post = 3.0))
+        val result = engine.snapshot().result
+        assertNotNull(result)
+        // 页面还显示「手动结束」时点的：结果刚出来，不能当成「再测一次」丢掉
+        engine.primary(nanos(40.0), shown = ElevatorPhase.MOVING)
+        assertEquals(ElevatorPhase.RESULT, engine.snapshot().phase)
+        assertSame(result, engine.snapshot().result)
+        engine.primary(nanos(40.0), shown = ElevatorPhase.RESULT)
+        assertEquals(ElevatorPhase.CALIBRATING, engine.snapshot().phase)
+
+        // 校准和等启动是同一个「取消」：标签没变，照常取消
+        val armed = startedEngine()
+        var t = 0.0
+        while (t < 3.0) {
+            armed.onAccel(nanos(t), 0f, 0f, g)
+            t += 1 / 60.0
+        }
+        assertEquals(ElevatorPhase.ARMED, armed.snapshot().phase)
+        armed.primary(nanos(t), shown = ElevatorPhase.CALIBRATING)
+        assertEquals(ElevatorPhase.IDLE, armed.snapshot().phase)
     }
 
     @Test
