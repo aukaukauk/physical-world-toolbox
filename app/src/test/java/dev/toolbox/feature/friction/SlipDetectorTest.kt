@@ -147,6 +147,14 @@ class SlipDetectorTest {
     }
 
     @Test
+    fun `holding the phone upright at start is not flat`() {
+        // 竖着拿在手里点「开始」：法向分量只有 0.1 g，应当提示先放平，而不是太陡
+        val sim = Sim()
+        repeat(40) { sim.raw(planar = 0.99 * G, normal = 0.1 * G) }
+        assertEquals(listOf<SlipEvent>(SlipEvent.NotFlat), run(sim))
+    }
+
+    @Test
     fun `starting at 8 degrees is flat enough`() {
         assertTrue(run(Sim().hold(8.0, 0.5).lift(8.0, 20.0, 2.0)).isEmpty())
     }
@@ -231,10 +239,16 @@ class SlipDetectorTest {
     @Test
     fun `manual lock below 3 degrees gives nothing`() {
         val detector = SlipDetector()
-        run(Sim().lift(0.0, 2.0, 2.0).hold(2.0, 0.5), detector)
+        val sim = Sim().lift(0.0, 2.0, 2.0).hold(2.0, 0.5)
+        run(sim, detector)
         assertNull(detector.lockManual())
-        // 没锁成，之后照常判
-        assertNull(detector.live()?.takeIf { it.sliding })
+        // 没锁成，之后照常判：同一个检测器接着抬、滑、撞，自动锁定
+        val before = sim.samples.size
+        sim.lift(2.0, 25.0, 2.0).slide(25.0, 0.35, 0.3).impact(25.0)
+        val events = sim.samples.drop(before).mapNotNull { detector.add(it.t, it.x, it.y, it.z) }
+        val event = locked(events)
+        assertFalse(event.manual)
+        assertTrue("θs = ${event.angleDeg}", event.angleDeg in 24.5..25.3)
     }
 
     @Test

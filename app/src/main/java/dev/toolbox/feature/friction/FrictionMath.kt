@@ -162,6 +162,8 @@ class SlipDetector(private val sensitivity: () -> Sensitivity = { Sensitivity.ME
         if (FrictionMath.normal(z) < MIN_NORMAL_G * FrictionMath.G) {
             // 法向分量太小（立起来了，或者离开了板子）：读数不可信，不进时间窗，只算进「太陡」的计时
             if (onset != null) return finishSlide()
+            // 开始检查期间还没抬，这多半是竖着拿在手里：按「不平」算，不按「太陡」
+            if (!startChecked) return checkStart(t, UPRIGHT_DEG)
             return steep(t, over = true)
         }
 
@@ -176,12 +178,9 @@ class SlipDetector(private val sensitivity: () -> Sensitivity = { Sensitivity.ME
         rate = liftRate(t, th)
         updatePeak(t)
 
-        val t0 = startT ?: t
         if (!startChecked) {
-            startAngles += th
-            if (t - t0 < START_CHECK_NANOS) return null
-            startChecked = true
-            if (FrictionMath.median(startAngles) > START_MAX_DEG) return finish(SlipEvent.NotFlat)
+            checkStart(t, th)?.let { return it }
+            if (!startChecked) return null
         }
 
         val slideStart = onset
@@ -230,6 +229,14 @@ class SlipDetector(private val sensitivity: () -> Sensitivity = { Sensitivity.ME
         val th = theta ?: return null
         val sliding = onset != null
         return SlipLive(angleDeg = if (sliding) slipAngle else th, liftRate = rate, sliding = sliding)
+    }
+
+    /** 开始检查：收一条倾角；到 [START_CHECK_NANOS] 时判一次，不平返回 [SlipEvent.NotFlat]。 */
+    private fun checkStart(t: Long, angleDeg: Double): SlipEvent? {
+        startAngles += angleDeg
+        if (t - (startT ?: t) < START_CHECK_NANOS) return null
+        startChecked = true
+        return if (FrictionMath.median(startAngles) > START_MAX_DEG) finish(SlipEvent.NotFlat) else null
     }
 
     private fun steep(t: Long, over: Boolean): SlipEvent? {
@@ -309,6 +316,9 @@ class SlipDetector(private val sensitivity: () -> Sensitivity = { Sensitivity.ME
         /** 开始后这么久内的中位倾角超过 [START_MAX_DEG] 就判「不是从放平开始」。 */
         const val START_CHECK_NANOS = 300_000_000L
         const val START_MAX_DEG = 10.0
+
+        /** 开始检查期间法向分量太小的读数，按这个倾角记。 */
+        private const val UPRIGHT_DEG = 90.0
 
         /** [MIN_ANGLE_DEG] 以下不判滑动；连续 [STEEP_HOLD_NANOS] 超过 [MAX_ANGLE_DEG] 判太陡。 */
         const val MIN_ANGLE_DEG = 3.0

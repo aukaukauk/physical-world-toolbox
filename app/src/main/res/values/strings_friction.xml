@@ -23,6 +23,7 @@
     <string name="friction_hint_not_flat">开始时板子要放平（10° 以内），手机平躺在上面。</string>
     <string name="friction_hint_slowly">慢慢抬，每秒 2° 左右。</string>
     <string name="friction_hint_lifting">抬升 %1$s°/秒，等它自己滑。</string>
+    <string name="friction_hint_manual_how">自动没锁住：手机一开始滑就别再抬，然后点「手动锁定」。</string>
     <string name="friction_hint_too_fast">抬得太快了，慢一点。</string>
     <string name="friction_hint_locked">在 %1$s 开始下滑。</string>
     <string name="friction_hint_fast">抬得偏快，结果可能偏大，慢一点再测一次。</string>

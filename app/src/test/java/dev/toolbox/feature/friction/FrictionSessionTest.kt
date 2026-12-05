@@ -158,7 +158,10 @@ class FrictionSessionTest {
         assertEquals(emptyList<FrictionText>(), liftingState(null).panelNotes())
         assertEquals(listOf(FrictionText(R.string.friction_hint_slowly)), liftingState(live.copy(angleDeg = 1.0)).panelNotes())
         assertEquals(listOf(FrictionText(R.string.friction_hint_slowly)), liftingState(live.copy(liftRate = null)).panelNotes())
-        assertEquals(listOf(FrictionText(R.string.friction_hint_lifting, listOf("2.1"))), liftingState(live).panelNotes())
+        assertEquals(
+            listOf(FrictionText(R.string.friction_hint_lifting, listOf("2.1")), FrictionText(R.string.friction_hint_manual_how)),
+            liftingState(live).panelNotes(),
+        )
         assertEquals(listOf(FrictionText(R.string.friction_hint_too_fast)), liftingState(live.copy(liftRate = 5.2)).panelNotes())
         assertEquals(emptyList<FrictionText>(), liftingState(live.copy(sliding = true)).panelNotes())
     }

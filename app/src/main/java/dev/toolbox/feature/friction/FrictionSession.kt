@@ -185,7 +185,10 @@ data class FrictionUiState(
                 l.sliding -> emptyList()
                 l.angleDeg < SlipDetector.MIN_ANGLE_DEG || rate == null -> listOf(FrictionText(R.string.friction_hint_slowly))
                 rate > SlipDetector.FAST_LIFT_DEG_S -> listOf(FrictionText(R.string.friction_hint_too_fast))
-                else -> listOf(FrictionText(R.string.friction_hint_lifting, listOf(FrictionMath.formatRate(rate))))
+                else -> listOf(
+                    FrictionText(R.string.friction_hint_lifting, listOf(FrictionMath.formatRate(rate))),
+                    FrictionText(R.string.friction_hint_manual_how),
+                )
             }
         }
         return when (val o = outcome) {
