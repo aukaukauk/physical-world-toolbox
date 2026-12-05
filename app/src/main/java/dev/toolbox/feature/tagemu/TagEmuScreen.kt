@@ -40,9 +40,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.stringArrayResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
@@ -129,8 +127,14 @@ fun TagEmuRoute(nav: AppNavigator) {
     val wantWhenResumed = settled && !leaving && state.emulating && availability == EmuAvailability.READY
     val currentWantWhenResumed by rememberUpdatedState(wantWhenResumed)
     val want = resumed && wantWhenResumed
+    val currentWant by rememberUpdatedState(want)
+    // 回到前台时生命周期回调已经接上，下一帧 want 由假变真换键：这时旧那次的撤销不能跑，否则会撤了再接一轮。
+    // 只有 want 真的变假才撤；离开页面由下面按 hce 的那次兜底。
     DisposableEffect(hce, want) {
         if (hce != null && want) vm.engage(hce)
+        onDispose { if (!currentWant) vm.release() }
+    }
+    DisposableEffect(hce) {
         onDispose { vm.release() }
     }
     DisposableEffect(lifecycle, hce) {
@@ -182,10 +186,10 @@ fun TagEmuScreen(
     val colors = ToolboxTheme.colors
     val typography = ToolboxTheme.typography
     val ready = availability == EmuAvailability.READY
-    val emulating = state.emulating && ready
-    ToggleHaptic(emulating, origin = "tagemu")
+    // 触感跟着用户自己的开关走；NFC 在快捷设置里关掉时只是不再常亮
+    ToggleHaptic(state.emulating, origin = "tagemu")
     TransitionHaptic(state.reads, origin = "tagemu", kind = ::readHaptic)
-    KeepScreenOn(emulating)
+    KeepScreenOn(state.emulating && ready)
     ToolScaffold(
         title = stringResource(R.string.tool_tag_emulator),
         onBack = onBack,
@@ -323,6 +327,7 @@ private fun ContentCard(
                     initial = inputs.text,
                     keyboardType = KeyboardType.Text,
                     multiLine = true,
+                    autoCorrect = true,
                     onText = { onInput(EmuInput.TEXT, it) },
                 )
                 EmuKind.WIFI -> {
@@ -384,7 +389,6 @@ private fun ContentCard(
             draftText(draft),
             style = typography.note,
             color = if (draft is EmuDraft.Invalid) colors.alert else colors.inkSecondary,
-            modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
         )
     }
 }
@@ -422,6 +426,7 @@ private fun EmuField(
     onText: (String) -> Unit,
     secret: Boolean = false,
     multiLine: Boolean = false,
+    autoCorrect: Boolean = false,
 ) {
     val colors = ToolboxTheme.colors
     val typography = ToolboxTheme.typography
@@ -449,7 +454,7 @@ private fun EmuField(
                 lineLimits = if (multiLine) TextFieldLineLimits.MultiLine(maxHeightInLines = 6) else TextFieldLineLimits.SingleLine,
                 cursorBrush = SolidColor(colors.ink),
                 keyboardOptions = KeyboardOptions(
-                    autoCorrectEnabled = keyboardType == KeyboardType.Text,
+                    autoCorrectEnabled = autoCorrect,
                     keyboardType = keyboardType,
                     imeAction = if (multiLine) ImeAction.Default else ImeAction.Done,
                 ),
