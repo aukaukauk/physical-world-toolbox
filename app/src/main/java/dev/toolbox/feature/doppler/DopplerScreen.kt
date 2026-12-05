@@ -94,8 +94,8 @@ fun DopplerRoute(nav: AppNavigator) {
     AudioPageEffects(playing = state.running, onStop = vm::stop)
     // 听的时候马达那一下会混进录音：整个界面不出触感
     QuietHaptics(active = state.measuring, reason = "doppler-measuring")
-    // 当声源和音调发生器一样，开始 / 停止发声各一下；听的那一格不给
-    ToggleHaptic(on = state.emitting, origin = "doppler")
+    // 当声源和音调发生器一样，开始 / 停止发声各一下；听的两格不给（单机虽然也在放，但那时在听）
+    ToggleHaptic(on = state.emitToggle, origin = "doppler")
     // 进行中权限被收回：停
     LaunchedEffect(gate.state.isReady) { if (!gate.state.isReady) vm.stop() }
     DopplerScreen(
@@ -346,7 +346,7 @@ private fun DopplerPanel(state: DopplerUiState, carrierLabel: String, missing: S
     }
 }
 
-/** 页签「双机 / 当声源」。 */
+/** 页签「双机 / 单机 / 当声源」。 */
 @Composable
 private fun ModeTabs(state: DopplerUiState, onSelectMode: (DopplerMode) -> Unit) {
     SegmentedToggle(
@@ -401,6 +401,12 @@ private fun DopplerPreview(
 
 private fun listening(readout: DopplerReadout) = DopplerUiState(listen = DopplerListen(listening = true, readout = readout))
 
+private fun reflecting(readout: DopplerReadout) = DopplerUiState(
+    settings = DopplerSettings(mode = DopplerMode.REFLECT),
+    listen = DopplerListen(listening = true, readout = readout, mode = DopplerMode.REFLECT),
+    emitting = true,
+)
+
 @Preview(name = "多普勒 · 未开始", widthDp = 390, heightDp = 1100)
 @Composable
 private fun DopplerIdlePreview() = DopplerPreview(DopplerUiState())
@@ -425,6 +431,35 @@ private fun DopplerTrackingPreview() = DopplerPreview(
 @Composable
 private fun DopplerSearchingPreview() = DopplerPreview(
     listening(DopplerReadout(phase = DopplerPhase.SEARCHING, level = 0.0004, clipping = true)),
+)
+
+@Preview(name = "多普勒 · 单机 · 靠近", widthDp = 390, heightDp = 1100)
+@Composable
+private fun DopplerReflectPreview() = DopplerPreview(
+    reflecting(
+        DopplerReadout(
+            phase = DopplerPhase.TRACKING,
+            velocity = 0.5,
+            level = 0.04,
+            maxApproach = 0.84,
+            maxRecede = -0.61,
+            direction = GestureDirection.APPROACH,
+        ),
+    ),
+    points = List(120) { i -> if (i % 40 in 10..18) 0.5f else if (i % 40 in 25..30) -0.45f else 0f },
+)
+
+@Preview(name = "多普勒 · 单机 · 太弱 · 360 dp 大字", widthDp = 360, heightDp = 1300, fontScale = 1.3f)
+@Composable
+private fun DopplerWeakPreview() = DopplerPreview(
+    reflecting(DopplerReadout(phase = DopplerPhase.WEAK, level = 0.0002))
+        .copy(settings = DopplerSettings(mode = DopplerMode.REFLECT, carrierIndex = 2)),
+)
+
+@Preview(name = "多普勒 · 单机 · 削波", widthDp = 390, heightDp = 1100)
+@Composable
+private fun DopplerReflectClippedPreview() = DopplerPreview(
+    reflecting(DopplerReadout(phase = DopplerPhase.TRACKING, velocity = 0.0, level = 0.4, clipping = true, direction = GestureDirection.STILL)),
 )
 
 @Preview(name = "多普勒 · 发声中", widthDp = 390, heightDp = 1100)

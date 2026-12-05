@@ -119,8 +119,9 @@ class DopplerUiStateTest {
     }
 
     @Test
-    fun `without a speaker the emit tab is disabled`() {
-        assertEquals(setOf(DopplerMode.EMIT.ordinal), DopplerUiState(hasSpeaker = false).disabledModes)
+    fun `without a speaker the reflect and emit tabs are disabled`() {
+        assertEquals(setOf(1, 2), DopplerUiState(hasSpeaker = false).disabledModes)
+        assertEquals(setOf(DopplerMode.REFLECT.ordinal, DopplerMode.EMIT.ordinal), DopplerUiState(hasSpeaker = false).disabledModes)
         assertEquals(emptySet<Int>(), DopplerUiState(hasSpeaker = true).disabledModes)
     }
 
@@ -129,6 +130,8 @@ class DopplerUiStateTest {
         assertTrue(emitting().copy(route = OutputRoute.BLUETOOTH).warnExternal)
         assertFalse(emitting().copy(route = OutputRoute.SPEAKER).warnExternal)
         assertFalse(DopplerUiState(route = OutputRoute.WIRED).warnExternal)
+        // 单机：声音走耳机时本机麦克风听不到
+        assertTrue(DopplerUiState(settings = DopplerSettings(mode = DopplerMode.REFLECT), route = OutputRoute.WIRED).warnExternal)
     }
 
     @Test
@@ -183,5 +186,135 @@ class DopplerUiStateTest {
             }
             assertTrue(DopplerUiState(settings = DopplerSettings(carrierIndex = carrier)).note.lines().none { it in nearUltrasoundLines })
         }
+    }
+
+    // ── 单机 ──
+
+    private fun reflecting(phase: DopplerPhase, carrier: Int = 1, block: DopplerReadout.() -> DopplerReadout = { this }) =
+        DopplerUiState(
+            settings = DopplerSettings(mode = DopplerMode.REFLECT, carrierIndex = carrier),
+            listen = DopplerListen(listening = true, readout = DopplerReadout(phase = phase).block(), mode = DopplerMode.REFLECT),
+            // 单机时扬声器在放载波
+            emitting = true,
+        )
+
+    @Test
+    fun `reflect labels and notes for every phase`() {
+        val idle = DopplerUiState(settings = DopplerSettings(mode = DopplerMode.REFLECT))
+        assertEquals(R.string.doppler_status_idle, idle.statusLabel)
+        assertEquals(listOf(R.string.doppler_hint_idle_reflect), idle.note.lines())
+
+        val selfTest = reflecting(DopplerPhase.SEARCHING)
+        assertEquals("单机放着载波也不算「发声中」", DopplerPhase.SEARCHING, selfTest.phase)
+        assertEquals(R.string.doppler_status_self_test, selfTest.statusLabel)
+        assertEquals(NoteKind.SELF_TEST, selfTest.note.kind)
+        assertEquals(NoteLine(R.string.doppler_self_test, NoteArg.CARRIER), selfTest.note.title)
+
+        val weak = reflecting(DopplerPhase.WEAK)
+        assertEquals(R.string.doppler_status_weak, weak.statusLabel)
+        assertEquals(NoteLine(R.string.doppler_weak, NoteArg.CARRIER), weak.note.title)
+        assertEquals(R.string.doppler_weak_hint, weak.note.details.first().res)
+
+        val zeroing = reflecting(DopplerPhase.ZEROING)
+        assertEquals(R.string.doppler_status_zeroing, zeroing.statusLabel)
+        assertEquals(listOf(R.string.doppler_reflect_zeroing), zeroing.note.lines())
+        val slow = reflecting(DopplerPhase.ZEROING) { copy(zeroingSlow = true) }
+        assertEquals(listOf(R.string.doppler_reflect_zeroing, R.string.doppler_reflect_zeroing_slow), slow.note.lines())
+
+        val tracking = reflecting(DopplerPhase.TRACKING) { copy(direction = GestureDirection.STILL, velocity = 0.0) }
+        assertEquals(NoteKind.REFLECT_TRACKING, tracking.note.kind)
+        assertEquals(listOf(R.string.doppler_reflect_tracking, R.string.doppler_reflect_tracking_hint), tracking.note.lines())
+        assertEquals("没在动显示 0.00", "0.00", tracking.heroValue)
+    }
+
+    @Test
+    fun `while tracking the reflect label follows the hand`() {
+        val labels = mapOf(
+            GestureDirection.APPROACH to R.string.doppler_status_approach,
+            GestureDirection.RECEDE to R.string.doppler_status_recede,
+            GestureDirection.MOVING to R.string.doppler_status_moving,
+            GestureDirection.STILL to R.string.doppler_status_still,
+        )
+        labels.forEach { (direction, label) ->
+            val s = reflecting(DopplerPhase.TRACKING) { copy(direction = direction) }
+            assertEquals(label, s.statusLabel)
+            // 动向变了说明不跟着换
+            assertEquals(NoteKind.REFLECT_TRACKING, s.note.kind)
+        }
+        assertEquals(R.string.doppler_status_still, reflecting(DopplerPhase.TRACKING).statusLabel)
+        // 双机测速中仍是「测速中」
+        assertEquals(R.string.doppler_status_tracking, listening(DopplerPhase.TRACKING) { copy(direction = GestureDirection.APPROACH) }.statusLabel)
+    }
+
+    @Test
+    fun `reflect shows clipping in the note and the chip`() {
+        val clipped = reflecting(DopplerPhase.TRACKING) { copy(clipping = true) }
+        assertTrue(clipped.clipping)
+        assertEquals(NoteKind.CLIPPED, clipped.note.kind)
+        assertEquals(listOf(R.string.doppler_clipped), clipped.note.lines())
+        // 双机只亮标签，说明不换
+        assertEquals(NoteKind.TRACKING, listening(DopplerPhase.TRACKING) { copy(clipping = true) }.note.kind)
+    }
+
+    @Test
+    fun `digital silence in reflect uses the no-signal note instead of saying weak`() {
+        assertEquals(NoteKind.NO_SIGNAL, reflecting(DopplerPhase.WEAK) { copy(noSignal = true) }.note.kind)
+        assertEquals(NoteKind.NO_SIGNAL, reflecting(DopplerPhase.SEARCHING) { copy(noSignal = true) }.note.kind)
+        assertEquals(NoteKind.REFLECT_TRACKING, reflecting(DopplerPhase.TRACKING) { copy(noSignal = true) }.note.kind)
+    }
+
+    @Test
+    fun `the weak note carries both near-ultrasound sentences only on 18 and 20 kHz`() {
+        for (carrier in listOf(1, 2)) {
+            val lines = reflecting(DopplerPhase.WEAK, carrier).note.lines()
+            assertTrue(R.string.doppler_speaker_undeclared in lines)
+            assertTrue(R.string.doppler_mic_undeclared in lines)
+            val declared = reflecting(DopplerPhase.WEAK, carrier).copy(speakerNearUltrasound = true, micNearUltrasound = true).note.lines()
+            assertTrue(R.string.doppler_speaker_declared in declared)
+            assertTrue(R.string.doppler_mic_declared in declared)
+            // 别的阶段都没有
+            listOf(DopplerPhase.SEARCHING, DopplerPhase.ZEROING, DopplerPhase.TRACKING).forEach { phase ->
+                assertTrue(reflecting(phase, carrier).note.lines().none { it in nearUltrasoundLines })
+            }
+        }
+        val low = reflecting(DopplerPhase.WEAK, carrier = 0).note.lines()
+        assertTrue(low.none { it in nearUltrasoundLines })
+        assertEquals(listOf(R.string.doppler_weak, R.string.doppler_weak_hint_low), low)
+    }
+
+    @Test
+    fun `reflect reading cards, rezero and haptics`() {
+        val s = reflecting(DopplerPhase.TRACKING) { copy(maxApproach = 0.503, maxRecede = -0.447, level = 0.02, velocity = 0.503) }
+        assertEquals("+0.50", s.maxApproachText)
+        assertEquals("−0.45", s.maxRecedeText)
+        assertEquals("−34", s.levelText)
+        assertEquals("+0.50", s.heroValue)
+        assertTrue(s.canRezero)
+        assertTrue("单机在听：不出触感", s.measuring)
+        assertFalse("单机放载波不给开关触感", s.emitToggle)
+        assertTrue(emitting().emitToggle)
+        assertTrue(s.running)
+    }
+
+    @Test
+    fun `a reading from the other listening tab is not shown`() {
+        val listenReading = DopplerListen(readout = DopplerReadout(DopplerPhase.TRACKING, velocity = 1.2, maxApproach = 1.5))
+        val onReflect = DopplerUiState(settings = DopplerSettings(mode = DopplerMode.REFLECT), listen = listenReading)
+        assertNull(onReflect.heroValue)
+        assertNull(onReflect.maxApproachText)
+        assertEquals(R.string.doppler_status_idle, onReflect.statusLabel)
+        // 回到双机，读数还在
+        val back = onReflect.copy(settings = DopplerSettings(mode = DopplerMode.LISTEN))
+        assertEquals("+1.20", back.heroValue)
+        assertEquals(R.string.doppler_status_stopped, back.statusLabel)
+    }
+
+    @Test
+    fun `a microphone failure takes over the panel on the reflect tab too`() {
+        val failed = DopplerUiState(
+            settings = DopplerSettings(mode = DopplerMode.REFLECT),
+            listen = DopplerListen(failure = MicFailure.OPEN_FAILED, mode = DopplerMode.REFLECT),
+        )
+        assertEquals(MicFailure.OPEN_FAILED, failed.micFailure)
     }
 }

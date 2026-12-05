@@ -122,4 +122,95 @@ class DopplerSessionTest {
         feed.play(0.2, still)
         assertFalse(feed.last!!.clipping)
     }
+
+    // ── 单机 ──
+
+    /** 单机：本机载波加一条频率高 50 Hz 的回波，20 ms 一帧。 */
+    private class ReflectFeed(val rate: Int = 48_000) {
+        val session = DopplerSession(18_000.0, reflect = true)
+        private val direct = ToneSource(rate, noise = 1e-4, seed = 5)
+        private val echo = ToneSource(rate)
+        var nanos = 1_000_000_000L
+        val trends = mutableListOf<DopplerTrend>()
+        val readouts = mutableListOf<DopplerReadout>()
+        val last: DopplerReadout get() = readouts.last()
+
+        fun play(seconds: Double, echoAmplitude: Double = 0.0, level: Double = 0.1, rezero: Boolean = false) {
+            val n = rate / 50
+            repeat(Math.round(seconds * 50).toInt()) { i ->
+                val x = direct.next(n, 18_000.0, level)
+                val e = echo.next(n, 18_050.0, echoAmplitude)
+                for (k in x.indices) x[k] += e[k]
+                val update = session.push(x, rate, nanos, rezero && i == 0)
+                nanos += 20_000_000L
+                readouts += update.readout
+                update.trend?.let(trends::add)
+            }
+        }
+    }
+
+    @Test
+    fun `reflect self-tests, zeroes and tracks an approaching hand`() {
+        val feed = ReflectFeed()
+        feed.play(0.1)
+        assertEquals("第一帧谱出来之前是自检", DopplerPhase.SEARCHING, feed.last.phase)
+        feed.play(2.9)
+        assertEquals(DopplerPhase.TRACKING, feed.last.phase)
+        assertEquals(GestureDirection.STILL, feed.last.direction)
+        assertEquals(0.0, feed.last.velocity!!, 0.0)
+        // 载波电平是本机直接传过来的那一路
+        assertEquals(0.1, feed.last.level!!, 0.01)
+        feed.play(0.5, echoAmplitude = 0.001)
+        assertEquals(GestureDirection.APPROACH, feed.last.direction)
+        assertEquals(0.477, feed.last.velocity!!, 0.06)
+        // 回波刚出现的几帧谱被展宽，最快值可能偏出一两格
+        assertTrue(feed.last.maxApproach!! in 0.4..0.7)
+        assertNull(feed.last.maxRecede)
+        feed.play(1.0)
+        assertEquals(GestureDirection.STILL, feed.last.direction)
+        assertEquals(0.0, feed.last.velocity!!, 0.0)
+        // 曲线里没动的帧是 0，动的那一段是正的
+        val t = feed.trends.last()
+        assertTrue(t.values.any { it > 0.4f })
+        assertEquals(0f, t.values.last(), 0f)
+    }
+
+    @Test
+    fun `reflect says weak when the carrier does not come back`() {
+        val feed = ReflectFeed()
+        feed.play(1.5, level = 1e-4)
+        assertEquals(DopplerPhase.WEAK, feed.last.phase)
+        assertNull(feed.last.velocity)
+        assertEquals(1e-4, feed.last.level!!, 3e-5)
+        feed.play(2.5, level = 0.05)
+        assertEquals(DopplerPhase.TRACKING, feed.last.phase)
+    }
+
+    @Test
+    fun `reflect rezero goes back to the self-test`() {
+        val feed = ReflectFeed()
+        feed.play(3.0)
+        feed.play(0.5, echoAmplitude = 0.001)
+        assertNotNull(feed.last.maxApproach)
+        feed.play(0.02, rezero = true)
+        assertTrue(feed.last.phase == DopplerPhase.SEARCHING || feed.last.phase == DopplerPhase.ZEROING)
+        assertNull(feed.last.velocity)
+        assertNull(feed.last.direction)
+        assertNull(feed.last.maxApproach)
+        feed.play(2.0)
+        assertEquals(DopplerPhase.TRACKING, feed.last.phase)
+    }
+
+    @Test
+    fun `reflect keeps the clipping warning for a second`() {
+        val feed = ReflectFeed()
+        feed.play(0.2)
+        feed.session.push(FloatArray(960) { if (it == 100) 1f else 0f }, 48_000, feed.nanos).readout.let { assertTrue(it.clipping) }
+        feed.nanos += 20_000_000L
+        feed.play(0.9)
+        assertTrue(feed.last.clipping)
+        feed.play(0.2)
+        assertFalse(feed.last.clipping)
+    }
 }
+

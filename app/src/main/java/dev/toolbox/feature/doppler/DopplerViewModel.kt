@@ -36,17 +36,19 @@ import java.util.concurrent.atomic.AtomicBoolean
  *
  * - 双机：订阅麦克风（只在测量期间），每帧在计算线程上交给 [DopplerSession]（下变频 → 基带谱 → 找峰、校零、换算速度）。
  *   写法同声呐：丢掉订阅前重放的旧帧，另起协程盯麦克风状态，3 秒没有帧算打不开。
+ * - 单机：同时放和录。照声呐的顺序，先订阅麦克风，收到第一帧真实录音后才开始放载波，分析器减掉直流只看反射。
+ *   发声那一路自己停了（拔耳机、被抢焦点、打不开）时整个测量跟着停。
  * - 当声源：[ToneGenerator] 放正弦，经 [AudioOutput]。拔耳机、被抢焦点时停下并说明原因。
  *
  * 切页签、换载波时先停。退到后台、离开页面由页面调用 [stop]（`AudioPageEffects`）。
  *
  * @param microphone 麦克风数据源；本机没有麦克风时为 null（页面显示本机不支持）。
- * @param hasSpeaker 本机有扬声器；没有时当不了声源。
+ * @param hasSpeaker 本机有扬声器；没有时单机和当声源都做不了。
  */
 class DopplerViewModel(
     context: Context,
     private val microphone: MicrophoneSource?,
-    hasSpeaker: Boolean,
+    private val hasSpeaker: Boolean,
 ) : ViewModel() {
 
     private val output = AudioOutput(context)
@@ -90,12 +92,18 @@ class DopplerViewModel(
     /** 点了「重新校零」，下一帧在计算线程上生效。 */
     private val rezeroRequested = AtomicBoolean(false)
 
+    /** 这次听的测量放着载波（单机）。只在主线程上读写。 */
+    private var reflecting = false
+
     init {
-        // 发声自己停了（拔耳机、被抢焦点、打不开）：说明原因
+        // 发声自己停了（拔耳机、被抢焦点、打不开）：说明原因；单机模式没了载波测不了，整个测量跟着停
         viewModelScope.launch {
             output.state.collect { out ->
                 val reason = (out as? AudioOutputState.Idle)?.lastStop ?: return@collect
-                if (reason != StopReason.REQUESTED) stopReason.value = reason
+                if (reason != StopReason.REQUESTED) {
+                    if (reflecting) stop()
+                    stopReason.value = reason
+                }
             }
         }
     }
@@ -107,20 +115,23 @@ class DopplerViewModel(
             return
         }
         when (settings.value.mode) {
-            DopplerMode.LISTEN -> beginListening()
-            DopplerMode.EMIT -> emit()
+            DopplerMode.LISTEN -> beginListening(reflect = false)
+            DopplerMode.REFLECT -> if (hasSpeaker) beginListening(reflect = true)
+            DopplerMode.EMIT -> if (hasSpeaker) emit()
         }
     }
 
     /** 麦克风出错后点「重试」：重新开始听（重新订阅一次就会重新打开麦克风）。 */
     fun retry() {
-        if (job == null && settings.value.mode == DopplerMode.LISTEN) beginListening()
+        val mode = settings.value.mode
+        if (job == null && mode != DopplerMode.EMIT) beginListening(reflect = mode == DopplerMode.REFLECT)
     }
 
     /** 立即停止。离开页面、退到后台、权限被收回时页面调用。 */
     fun stop() {
         job?.cancel()
         job = null
+        reflecting = false
         output.stop()
         listen.update { it.copy(listening = false) }
     }
@@ -129,7 +140,7 @@ class DopplerViewModel(
         if (mode == settings.value.mode) return
         stop()
         stopReason.value = null
-        // 麦克风出错只属于听的那一格：换页签就清掉，回来时从未开始的样子重来
+        // 麦克风出错只属于出错时那一格：换页签就清掉，回来时从未开始的样子重来
         listen.update { it.copy(failure = null) }
         settings.update { it.copy(mode = mode) }
     }
@@ -151,6 +162,7 @@ class DopplerViewModel(
         if (job != null) rezeroRequested.set(true)
     }
 
+    /** 按当前的载波和电平开始放正弦（当声源，或单机的载波）。 */
     private fun emit() {
         val s = settings.value
         stopReason.value = null
@@ -160,17 +172,19 @@ class DopplerViewModel(
         output.start(tone)
     }
 
-    private fun beginListening() {
+    private fun beginListening(reflect: Boolean) {
         val mic = microphone
+        val mode = if (reflect) DopplerMode.REFLECT else DopplerMode.LISTEN
         if (mic == null) {
-            listen.update { it.copy(failure = MicFailure.OPEN_FAILED) }
+            listen.update { it.copy(failure = MicFailure.OPEN_FAILED, mode = mode) }
             return
         }
         val carrier = DopplerMath.carrierHz(settings.value.carrierIndex)
         rezeroRequested.set(false)
         stopReason.value = null
         trendState.value = DopplerTrend.EMPTY
-        listen.value = DopplerListen(listening = true)
+        listen.value = DopplerListen(listening = true, mode = mode)
+        reflecting = reflect
         job = viewModelScope.launch {
             val since = SystemClock.elapsedRealtimeNanos()
             var framesSeen = false
@@ -190,10 +204,12 @@ class DopplerViewModel(
                 delay(START_TIMEOUT_MILLIS)
                 if (!framesSeen) fail((mic.status.value as? MicStatus.Failed)?.reason ?: MicFailure.OPEN_FAILED)
             }
-            val session = DopplerSession(carrier)
+            val session = DopplerSession(carrier, reflect)
             mic.readings.collect { frame ->
                 // 跳过订阅前重放的旧帧
                 if (frame.timestampNanos < since) return@collect
+                // 单机：麦克风真的在录了才放载波，开头那一段才录得到
+                if (!framesSeen && reflect) emit()
                 framesSeen = true
                 val rezero = rezeroRequested.getAndSet(false)
                 val update = withContext(Dispatchers.Default) {

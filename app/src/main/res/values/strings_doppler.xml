@@ -8,6 +8,7 @@
 
     <string-array name="doppler_modes">
         <item>双机</item>
+        <item>单机</item>
         <item>当声源</item>
     </string-array>
     <string-array name="doppler_carriers">
@@ -23,6 +24,12 @@
     <string name="doppler_status_tracking">测速中</string>
     <string name="doppler_status_lost">声源丢了</string>
     <string name="doppler_status_emitting">发声中</string>
+    <string name="doppler_status_self_test">自检中</string>
+    <string name="doppler_status_weak">太弱</string>
+    <string name="doppler_status_approach">靠近</string>
+    <string name="doppler_status_recede">离开</string>
+    <string name="doppler_status_moving">在动</string>
+    <string name="doppler_status_still">没动</string>
     <string name="doppler_status_unsupported">本机不支持</string>
     <string name="doppler_unsupported_text">这台手机没有麦克风，测不了。</string>
     <string name="doppler_chip_clipped">削波</string>
@@ -44,6 +51,16 @@
     <string name="doppler_tracking_shift">频移 %1$s\u00A0Hz</string>
     <string name="doppler_lost">听不到声源了，读数停在这里。回到 2\u00A0m 内会接着测。</string>
     <string name="doppler_emitting">正在发 %1$s 的正弦波。</string>
+    <string name="doppler_hint_idle_reflect">手机平放，手在底部扬声器前 10–40\u00A0cm。</string>
+    <string name="doppler_self_test">正在听本机发出的 %1$s。</string>
+    <string name="doppler_weak">本机在 %1$s 收发太弱，这个模式用不了。</string>
+    <string name="doppler_weak_hint">把媒体音量调大；还不行就换别的频率，6\u00A0kHz 最容易收发。</string>
+    <string name="doppler_weak_hint_low">把媒体音量调大，别挡住底部的扬声器和麦克风。</string>
+    <string name="doppler_reflect_zeroing">手先别动，手机放稳。</string>
+    <string name="doppler_reflect_zeroing_slow">还没稳下来：手拿开，手机放在桌上别碰，旁边别有人走动。</string>
+    <string name="doppler_reflect_tracking">只在手机前 30–50\u00A0cm 内灵敏。</string>
+    <string name="doppler_reflect_tracking_hint">手没动却一直显示在动：点「重新校零」。</string>
+    <string name="doppler_clipped">麦克风顶到满幅了，把音量调小一点。</string>
     <string name="doppler_speaker_declared">系统声明这台手机的扬声器能放近超声。</string>
     <string name="doppler_speaker_undeclared">系统没有声明这台手机的扬声器能放近超声，放不放得出来要看另一台听不听得到。</string>
     <string name="doppler_mic_declared">系统声明这台手机的麦克风能收近超声。</string>
@@ -60,21 +77,21 @@
     <string name="doppler_trend_description">最近十秒的速度曲线</string>
 
     <string name="doppler_carrier_title">声源频率</string>
-    <string name="doppler_level_caption">发声电平（当声源时用）</string>
+    <string name="doppler_level_caption">发声电平（当声源和单机模式用）</string>
     <string name="doppler_level_lower">降低电平</string>
     <string name="doppler_level_higher">提高电平</string>
 
-    <string name="doppler_warn_external">声音正从%1$s出来。蓝牙会削掉高频，另一台手机可能听不到，拔掉耳机或断开蓝牙再试。</string>
+    <string name="doppler_warn_external">声音正从%1$s出来。蓝牙会削掉高频，另一台手机可能听不到；单机模式麦克风也听不到。拔掉耳机或断开蓝牙再试。</string>
     <string name="doppler_limit">只测沿两台手机连线方向的速度分量，侧着走过读数接近 0。主要用来演示多普勒效应，不是测速仪。室内的反射声会让读数抖。</string>
-    <string name="doppler_formula">速度 ≈ 声速 × 频移 ÷ 声源频率，声速按 20\u00A0°C 取 343\u00A0m/s。</string>
+    <string name="doppler_formula">速度 ≈ 声速 × 频移 ÷ 声源频率，声速按 20\u00A0°C 取 343\u00A0m/s；单机模式声音走一个来回，再除以 2。</string>
     <string name="doppler_caution">18\u00A0kHz 和 20\u00A0kHz 多数成年人听不见，但孩子、年轻人和猫狗可能听得到，别长时间开着；6\u00A0kHz 很刺耳，先把音量调小。</string>
 
     <string name="doppler_start">开始</string>
     <string name="doppler_stop">停止</string>
     <string name="doppler_rezero">重新校零</string>
 
-    <string name="doppler_info_measures">发声的手机和听的手机沿两者连线靠近或离开的速度。正数是靠近，负数是离开。</string>
+    <string name="doppler_info_measures">发声的手机和听的手机沿两者连线靠近或离开的速度；单机模式是手相对手机的速度。正数是靠近，负数是离开。</string>
     <string name="doppler_info_range">18\u00A0kHz 和 20\u00A0kHz 约 ±10\u00A0m/s，6\u00A0kHz 约 ±30\u00A0m/s；两台相距 2–3\u00A0m 以内。</string>
-    <string name="doppler_info_error">分辨约 0.02\u00A0m/s，室内的反射声会让读数抖。按听的一方在动来算；动的是声源时公式略有不同，3\u00A0m/s 时两种算法差约 1%。</string>
-    <string name="doppler_info_failure">侧着走（只有连线方向的分量）、两台离得远、手机放不出或听不到 18\u00A0kHz 以上的声音、声音走耳机或蓝牙、周围很吵（6\u00A0kHz 档）。</string>
+    <string name="doppler_info_error">分辨约 0.02\u00A0m/s，室内的反射声会让读数抖。按听的一方在动来算；动的是声源时公式略有不同，3\u00A0m/s 时两种算法差约 1%。单机模式一格约 0.06\u00A0m/s，只算粗略。</string>
+    <string name="doppler_info_failure">侧着走（只有连线方向的分量）、两台离得远、手机放不出或听不到 18\u00A0kHz 以上的声音、声音走耳机或蓝牙、周围很吵（6\u00A0kHz 档）。单机模式：手机扬声器放不出或麦克风收不到近超声、手离得远、旁边有人走动、手机拿在手里晃；周围突然变吵以后会一直显示在动，要重新校零。</string>
 </resources>

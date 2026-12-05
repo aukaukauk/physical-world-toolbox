@@ -9,8 +9,8 @@ import kotlin.math.log10
  * 多普勒测速的常量、换算和格式化。纯函数，单元测试覆盖（`DopplerMathTest`）。
  *
  * 信号链：麦克风采样 → [CarrierBaseband]（以载波为中心下变频、抽取 [DECIMATION] 倍）→ [DopplerAnalyzer]（[SPECTRUM_SIZE]
- * 点基带谱，每 [HOP] 个基带采样一帧）→ [ListenTracker]（找峰、校零、换算成速度）。真机上要调的门限都在这里和
- * [ListenTracker] 的 companion 里。
+ * 点基带谱，每 [HOP] 个基带采样一帧）→ [ListenTracker]（双机：找峰、校零、换算成速度）或 [ReflectTracker]（单机：
+ * 减掉直流后看载波两侧的回波）。真机上要调的门限都在这里和两个跟踪器的 companion 里。
  */
 object DopplerMath {
 

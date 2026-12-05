@@ -26,7 +26,9 @@ class DopplerTrend(val times: LongArray, val values: FloatArray) {
  * @property maxRecede 逐帧速度的最小负值（最快离开）。
  * @property zeroingSlow 校零等了 3 秒以上还没稳下来。
  * @property noSignal 麦克风送来的是数字静音。
- * @property clipping 最近 [DopplerSession.CLIP_HOLD_SECONDS] 内有采样接近满幅。
+ * @property clipping 最近一小段时间（双机 [DopplerSession.CLIP_HOLD_SECONDS]、单机 [DopplerSession.REFLECT_CLIP_HOLD_SECONDS]）
+ *   内有采样接近满幅。
+ * @property direction 单机模式下手的动向，见 [DopplerReading.direction]。
  */
 data class DopplerReadout(
     val phase: DopplerPhase = DopplerPhase.SEARCHING,
@@ -38,13 +40,16 @@ data class DopplerReadout(
     val zeroingSlow: Boolean = false,
     val noSignal: Boolean = false,
     val clipping: Boolean = false,
+    val direction: GestureDirection? = null,
 )
 
 /** 推入一帧录音的结果：新的读数，和到了该发的时候的一份曲线快照。 */
 class DopplerUpdate(val readout: DopplerReadout, val trend: DopplerTrend?)
 
 /**
- * 一次「听」的测量（双机模式）在计算线程上的全部状态：分析器、跟踪器、断档检测、数字静音、削波、最快值和曲线。
+ * 一次「听」的测量在计算线程上的全部状态：分析器、跟踪器、断档检测、数字静音、削波、最快值和曲线。
+ *
+ * [reflect] 为假是双机（听另一台的载波，[ListenTracker]）；为真是单机（本机放、本机听反射：分析器减掉直流，[ReflectTracker]）。
  *
  * - 采样率按每帧的 [push] 参数算；变了、或录音断档（[StreamGapDetector]）时分析器和跟踪器从头来（重新找声源、校零）。
  * - 曲线的时间按已处理的采样数推，这次测量里一直累加，断档重建时不清零（清零会让时间倒退、曲线乱掉）。
@@ -52,10 +57,11 @@ class DopplerUpdate(val readout: DopplerReadout, val trend: DopplerTrend?)
  *
  * 不是线程安全的：一次测量里只在一个协程里按顺序调用。
  */
-class DopplerSession(private val carrierHz: Double) {
+class DopplerSession(private val carrierHz: Double, private val reflect: Boolean = false) {
 
     private var analyzer: DopplerAnalyzer? = null
-    private var tracker = ListenTracker(carrierHz)
+    private var tracker: SpectrumTracker = newTracker()
+    private val clipHold = if (reflect) REFLECT_CLIP_HOLD_SECONDS else CLIP_HOLD_SECONDS
     private var rate = 0
     private val gaps = StreamGapDetector()
     private val silence = SilenceWatch()
@@ -93,7 +99,7 @@ class DopplerSession(private val carrierHz: Double) {
             rebuild()
         }
         if (!gaps.accept(timestampNanos, samples.size, sampleRate)) rebuild()
-        if (SoundMath.isClipping(samples)) clipUntil = elapsedSeconds + samples.size.toDouble() / sampleRate + CLIP_HOLD_SECONDS
+        if (SoundMath.isClipping(samples)) clipUntil = elapsedSeconds + samples.size.toDouble() / sampleRate + clipHold
         val noSignal = silence.add(samples, sampleRate)
 
         var last: DopplerReading? = null
@@ -125,6 +131,7 @@ class DopplerSession(private val carrierHz: Double) {
             zeroingSlow = last?.zeroingSlow ?: readout.zeroingSlow,
             noSignal = noSignal,
             clipping = elapsedSeconds < clipUntil,
+            direction = last?.direction ?: readout.direction.takeIf { tracker.phase == DopplerPhase.TRACKING },
         )
         var trend: DopplerTrend? = null
         if (framesSinceSnapshot >= TREND_EVERY) {
@@ -145,8 +152,8 @@ class DopplerSession(private val carrierHz: Double) {
     }
 
     private fun rebuild() {
-        analyzer = DopplerAnalyzer(rate, carrierHz, removeCarrier = false)
-        tracker = ListenTracker(carrierHz)
+        analyzer = DopplerAnalyzer(rate, carrierHz, removeCarrier = reflect)
+        tracker = newTracker()
         analyzerStart = elapsedSeconds
     }
 
@@ -161,6 +168,8 @@ class DopplerSession(private val carrierHz: Double) {
         trendDirty = true
     }
 
+    private fun newTracker(): SpectrumTracker = if (reflect) ReflectTracker(carrierHz) else ListenTracker(carrierHz)
+
     private val DopplerPhase.hasReading: Boolean get() = this == DopplerPhase.TRACKING || this == DopplerPhase.LOST
 
     companion object {
@@ -172,5 +181,8 @@ class DopplerSession(private val carrierHz: Double) {
 
         /** 削波提示至少亮多久（秒），免得一闪一闪。 */
         const val CLIP_HOLD_SECONDS = 0.5
+
+        /** 单机模式的削波提示至少亮多久（秒）：它要用户去调音量，留久一点。 */
+        const val REFLECT_CLIP_HOLD_SECONDS = 1.0
     }
 }
