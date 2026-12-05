@@ -1,0 +1,305 @@
+package dev.toolbox.feature.gnsstime
+
+import dev.toolbox.core.source.gnss.NANOS_PER_SECOND
+import java.util.Locale
+import kotlin.math.abs
+import kotlin.math.floor
+import kotlin.math.roundToLong
+
+/*
+ * 卫星授时的算术：钟差、平滑、走时快慢、嘀声的帧位置和格式。纯 Kotlin，不碰 android.*，单元测试覆盖。
+ *
+ * 时间基准有三种，别混：
+ * - UTC（Unix 纪元起的纳秒）：卫星时间换算来的，或系统墙上时钟；
+ * - ert：`SystemClock.elapsedRealtimeNanos`，开机以来的单调时钟，读数和芯片配对时间戳都是它；
+ * - nanoTime：`System.nanoTime()`，音频帧时间（`AudioOutput.frameToNanos`）是它。
+ */
+
+/** 一次系统钟采样：墙上时钟 [wallMillis] 读到的那一刻是 [ertNanos]（前后两次开机时钟的中点）。 */
+data class ClockSample(val ertNanos: Long, val wallMillis: Long)
+
+/** 一个钟差样本：历元在 [ertNanos]，手机比卫星快 [offsetNanos]。 */
+data class OffsetPoint(val ertNanos: Long, val offsetNanos: Long)
+
+/** 嘀声的排法：第 k 声从 `anchorFrame + k × 采样率` 帧开始，那一声对着这一分钟的第 `anchorSecondOfMinute + k` 秒。 */
+data class TickPlan(val anchorFrame: Long, val anchorSecondOfMinute: Int)
+
+/** 钟差读数怎么说。 */
+enum class OffsetVerdict { FAST, SLOW, SAME, WITHIN_JITTER }
+
+object GnssTimeMath {
+
+    /** 芯片给的配对时刻要落在「现在之前 0–5 秒」里才用（有的实现给的值和开机时钟对不上）。 */
+    const val MAX_PAIR_AGE_NANOS = 5_000_000_000L
+
+    /** 采一次墙上时钟前后两次读开机时钟相隔超过这个（被调度打断）就不要这一次。 */
+    const val MAX_SAMPLE_SPREAD_NANOS = 1_000_000L
+
+    /** 接收机钟的不确定度在这以内才算「对上了」：定位前芯片可能只有网络注入的粗时间。 */
+    const val MAX_BIAS_UNCERTAINTY_NANOS = 1_000_000.0
+
+    /** 新样本离中位数超过这个，按系统时钟被改过处理（网络校时或手动改）。 */
+    const val JUMP_NANOS = 50_000_000L
+
+    /** 平滑窗口：保留最近这么多个钟差，显示其中最近 [MEDIAN_COUNT] 个的中位数。 */
+    const val WINDOW_COUNT = 30
+    const val MEDIAN_COUNT = 10
+
+    /** 走时快慢：留最近 10 分钟，至少 [DRIFT_MIN_POINTS] 个点、跨度至少 [DRIFT_MIN_SPAN_NANOS] 才算。 */
+    const val DRIFT_WINDOW_NANOS = 600_000_000_000L
+    const val DRIFT_MIN_POINTS = 180
+    const val DRIFT_MIN_SPAN_NANOS = 180_000_000_000L
+
+    /** 新算出的嘀声锚点和旧锚点（顺延整数秒）相差不到半毫秒就不换，免得配对噪声让嘀声前后抖。 */
+    const val ANCHOR_KEEP_NANOS = 500_000L
+
+    /** 已对上时，超过这么久没有新的卫星时间，嘀声自动停。 */
+    const val TICK_EXPIRE_NANOS = 60_000_000_000L
+
+    /** 粗略模式（用定位结果里的时间）：只准到约 0.1 秒。 */
+    const val COARSE_RESOLUTION_NANOS = 100_000_000L
+
+    private const val NANOS_PER_MILLI = 1_000_000L
+
+    /** 芯片的配对时刻 [epochErtNanos] 可信时返回它；没有、比现在晚、或比现在早 5 秒以上返回 null。 */
+    fun pairedEpochNanos(epochErtNanos: Long?, nowNanos: Long): Long? =
+        epochErtNanos?.takeIf { it <= nowNanos && nowNanos - it <= MAX_PAIR_AGE_NANOS }
+
+    /**
+     * 手机系统时钟比卫星时间快多少（纳秒，正 = 快）：把墙上时钟的读数按开机时钟折回到历元时刻，再减卫星 UTC。
+     * 两头相减的都是开机时钟，和 nanoTime 无关。
+     */
+    fun systemOffsetNanos(utcNanos: Long, epochErtNanos: Long, wallMillis: Long, sampleErtNanos: Long): Long =
+        wallMillis * NANOS_PER_MILLI - (sampleErtNanos - epochErtNanos) - utcNanos
+
+    /** 采一次墙上时钟：前后各读一次开机时钟取中点；两次相隔超过 [MAX_SAMPLE_SPREAD_NANOS] 返回 null。 */
+    fun sampleClocks(elapsedNanos: () -> Long, wallMillis: () -> Long): ClockSample? {
+        val e1 = elapsedNanos()
+        val wall = wallMillis()
+        val e2 = elapsedNanos()
+        val spread = e2 - e1
+        if (spread < 0 || spread > MAX_SAMPLE_SPREAD_NANOS) return null
+        return ClockSample(e1 + spread / 2, wall)
+    }
+
+    /**
+     * 开机时钟减 nanoTime（两者亮屏时同速，差是个常数）：把开机时钟夹在两次 nanoTime 中间读，
+     * 连读 [tries] 次取夹得最紧的一次。这里是专门求两个单调时钟的偏移，所以才把它们相减。
+     */
+    fun ertMinusNanoTime(elapsedNanos: () -> Long, nanoTime: () -> Long, tries: Int = 3): Long {
+        var best = Long.MAX_VALUE
+        var result = 0L
+        repeat(tries) {
+            val n1 = nanoTime()
+            val e = elapsedNanos()
+            val n2 = nanoTime()
+            val width = n2 - n1
+            if (width in 0 until best) {
+                best = width
+                result = e - (n1 + width / 2)
+            }
+        }
+        return result
+    }
+
+    /** 从 [utcNanos] 到下一个 UTC 整秒还有多少纳秒；正好在整秒上返回一整秒。 */
+    fun nanosToNextSecond(utcNanos: Long): Long = NANOS_PER_SECOND - Math.floorMod(utcNanos, NANOS_PER_SECOND)
+
+    /** [utcNanos] 是这一分钟的第几秒（不管闰秒）。 */
+    fun secondOfMinute(utcNanos: Long): Int = Math.floorMod(Math.floorDiv(utcNanos, NANOS_PER_SECOND), 60L).toInt()
+
+    /** nanoTime 时刻 [nanoTick] 对应音频流的第几帧（第 0 帧在 [frameZeroNanos] 放出来）。 */
+    fun tickFrame(nanoTick: Long, frameZeroNanos: Long, sampleRate: Int): Long =
+        ((nanoTick - frameZeroNanos).toDouble() * sampleRate / NANOS_PER_SECOND).roundToLong()
+
+    /**
+     * 按最近一个历元（卫星 UTC [utcNanos] 对着开机时钟 [epochErtNanos]）排嘀声：下一个整秒的开机时钟时刻，
+     * 减 [ertMinusNano] 换到 nanoTime，再按音频时钟换成帧号。
+     */
+    fun planTick(utcNanos: Long, epochErtNanos: Long, ertMinusNano: Long, frameZeroNanos: Long, sampleRate: Int): TickPlan {
+        val toNext = nanosToNextSecond(utcNanos)
+        val nanoTick = epochErtNanos + toNext - ertMinusNano
+        return TickPlan(tickFrame(nanoTick, frameZeroNanos, sampleRate), secondOfMinute(utcNanos + toNext))
+    }
+
+    /** 新锚点 [newFrame] 和旧锚点 [oldFrame] 顺延整数秒后相差不到 [ANCHOR_KEEP_NANOS]：保留旧的。 */
+    fun keepAnchor(oldFrame: Long, newFrame: Long, sampleRate: Int): Boolean {
+        val rate = sampleRate.toLong()
+        val d = Math.floorMod(newFrame - oldFrame, rate)
+        val distance = minOf(d, rate - d)
+        return distance * NANOS_PER_SECOND < ANCHOR_KEEP_NANOS * rate
+    }
+
+    /** 每个历元重算出 [next] 后真正要用的排法：差得不多时保留 [current]。 */
+    fun nextPlan(current: TickPlan?, next: TickPlan, sampleRate: Int): TickPlan =
+        if (current != null && keepAnchor(current.anchorFrame, next.anchorFrame, sampleRate)) current else next
+
+    /** 正在放嘀声、最近一次「已对上」在 [lastLockedNanos]：到 [nowNanos] 是不是该自动停了。 */
+    fun tickExpired(lastLockedNanos: Long?, nowNanos: Long): Boolean =
+        lastLockedNanos == null || nowNanos - lastLockedNanos > TICK_EXPIRE_NANOS
+
+    /** 差得正好约 1 秒（±50 ms）：可能是闰秒变了而手机没有报告闰秒。 */
+    fun suspectLeapMismatch(offsetNanos: Long): Boolean = abs(abs(offsetNanos) - NANOS_PER_SECOND) < JUMP_NANOS
+
+    /**
+     * 钟差读数的说法：不比「分辨率和抖动里大的那个」大时不说快慢。分辨率在已对上时是 1 毫秒，粗略模式是 0.1 秒；
+     * 抖动也比 1 毫秒大时说「在抖动范围内」，不硬说「差不到 1 毫秒」。
+     */
+    fun verdict(offsetNanos: Long, jitterNanos: Long?, coarse: Boolean): OffsetVerdict {
+        val resolution = if (coarse) COARSE_RESOLUTION_NANOS else NANOS_PER_MILLI
+        val jitter = jitterNanos ?: 0L
+        return when {
+            abs(offsetNanos) >= maxOf(resolution, jitter) -> if (offsetNanos > 0) OffsetVerdict.FAST else OffsetVerdict.SLOW
+            jitter > resolution -> OffsetVerdict.WITHIN_JITTER
+            else -> OffsetVerdict.SAME
+        }
+    }
+
+    /**
+     * 走时快慢（毫秒 / 小时）：钟差对时间的最小二乘直线的斜率。点数不足 [DRIFT_MIN_POINTS] 或跨度不足
+     * [DRIFT_MIN_SPAN_NANOS] 时为 null。1 ppm = 3.6 ms / 小时。
+     */
+    fun driftMsPerHour(points: List<OffsetPoint>): Double? {
+        if (points.size < DRIFT_MIN_POINTS) return null
+        val t0 = points.first().ertNanos
+        val span = points.last().ertNanos - t0
+        if (span < DRIFT_MIN_SPAN_NANOS) return null
+        val y0 = points.first().offsetNanos
+        var sx = 0.0
+        var sy = 0.0
+        for (p in points) {
+            sx += (p.ertNanos - t0) / 1e9
+            sy += (p.offsetNanos - y0) / 1e6
+        }
+        val mx = sx / points.size
+        val my = sy / points.size
+        var sxy = 0.0
+        var sxx = 0.0
+        for (p in points) {
+            val x = (p.ertNanos - t0) / 1e9 - mx
+            val y = (p.offsetNanos - y0) / 1e6 - my
+            sxy += x * y
+            sxx += x * x
+        }
+        if (sxx <= 0.0) return null
+        return sxy / sxx * 3_600.0
+    }
+
+    /** 线性插值的分位数（[p] 在 0..1），[sorted] 已排好序、不为空。 */
+    internal fun percentile(sorted: List<Long>, p: Double): Double {
+        val pos = p * (sorted.size - 1)
+        val lo = floor(pos).toInt()
+        val hi = minOf(lo + 1, sorted.size - 1)
+        return sorted[lo] + (sorted[hi] - sorted[lo]) * (pos - lo)
+    }
+}
+
+/**
+ * 钟差的平滑：保留最近 [GnssTimeMath.WINDOW_COUNT] 个，显示值是最近 [GnssTimeMath.MEDIAN_COUNT] 个的中位数，
+ * 抖动是窗口里 (P90 − P10) / 2。另留最近 10 分钟的样本算走时快慢、画曲线。
+ * 新样本离中位数超过 [GnssTimeMath.JUMP_NANOS]（系统时钟被改过）时全部清空，从这一个重新开始。不是线程安全的。
+ */
+class OffsetTracker {
+    private val window = ArrayDeque<Long>()
+    private val history = ArrayDeque<OffsetPoint>()
+
+    /** 加一个样本；返回 true 表示这一个让窗口清空重来了。 */
+    fun add(ertNanos: Long, offsetNanos: Long): Boolean {
+        val median = medianNanos
+        val jumped = median != null && abs(offsetNanos - median) > GnssTimeMath.JUMP_NANOS
+        if (jumped) clear()
+        window.addLast(offsetNanos)
+        while (window.size > GnssTimeMath.WINDOW_COUNT) window.removeFirst()
+        history.addLast(OffsetPoint(ertNanos, offsetNanos))
+        while (history.isNotEmpty() && ertNanos - history.first().ertNanos > GnssTimeMath.DRIFT_WINDOW_NANOS) history.removeFirst()
+        return jumped
+    }
+
+    fun clear() {
+        window.clear()
+        history.clear()
+    }
+
+    /** 最近 [GnssTimeMath.MEDIAN_COUNT] 个的中位数；还没有样本为 null。 */
+    val medianNanos: Long?
+        get() {
+            if (window.isEmpty()) return null
+            val recent = window.toList().takeLast(GnssTimeMath.MEDIAN_COUNT).sorted()
+            val n = recent.size
+            return if (n % 2 == 1) recent[n / 2] else (recent[n / 2 - 1] + recent[n / 2]) / 2
+        }
+
+    /** 窗口里 (P90 − P10) / 2；不足 3 个样本为 null。 */
+    val jitterNanos: Long?
+        get() {
+            if (window.size < 3) return null
+            val sorted = window.sorted()
+            return ((GnssTimeMath.percentile(sorted, 0.9) - GnssTimeMath.percentile(sorted, 0.1)) / 2).roundToLong()
+        }
+
+    /** 最近 10 分钟的样本，旧的在前。 */
+    val points: List<OffsetPoint> get() = history.toList()
+
+    fun driftMsPerHour(): Double? = GnssTimeMath.driftMsPerHour(history)
+}
+
+/** 钟差读数：[value] 是数字，[seconds] 为 true 时单位是秒，否则是毫秒。 */
+data class OffsetText(val value: String, val seconds: Boolean)
+
+/** 卫星授时页的数字格式。`Locale.ROOT`，负号 U+2212。 */
+object GnssTimeFormat {
+    private const val MINUS = '−'
+
+    /**
+     * 钟差：已对上时四舍五入到毫秒（「+3」「−12」「0」），到 1 秒以上换成秒、两位小数（「+1.24」）；
+     * [coarse]（粗略模式）一律用秒、一位小数。[signed] 为 false 时不带正负号（句子里用）。
+     */
+    fun offset(nanos: Long, coarse: Boolean, signed: Boolean = true): OffsetText {
+        if (coarse) {
+            val tenths = Math.round(nanos / 1e8)
+            return OffsetText(sign(tenths, signed) + String.format(Locale.ROOT, "%.1f", abs(tenths) / 10.0), seconds = true)
+        }
+        val millis = Math.round(nanos / 1e6)
+        if (abs(millis) >= 1_000) {
+            val hundredths = Math.round(nanos / 1e7)
+            return OffsetText(sign(hundredths, signed) + String.format(Locale.ROOT, "%.2f", abs(hundredths) / 100.0), seconds = true)
+        }
+        return OffsetText(sign(millis, signed) + abs(millis).toString(), seconds = false)
+    }
+
+    private fun sign(rounded: Long, signed: Boolean): String = when {
+        !signed || rounded == 0L -> ""
+        rounded > 0 -> "+"
+        else -> MINUS.toString()
+    }
+
+    /** 正负都可能的小数，一位小数（走时快慢、晶振频偏）；四舍五入为 0 时不带符号。 */
+    fun signedTenths(value: Double): String {
+        val tenths = Math.round(value * 10)
+        return sign(tenths, true) + String.format(Locale.ROOT, "%.1f", abs(tenths) / 10.0)
+    }
+
+    /** 不确定度、抖动这类正数：小于 10 时一位小数，否则取整。 */
+    fun magnitude(value: Double): String =
+        if (abs(value) < 10) String.format(Locale.ROOT, "%.1f", abs(value)) else Math.round(abs(value)).toString()
+
+    /** 纳秒 → 毫秒的 [magnitude]。 */
+    fun millis(nanos: Double): String = magnitude(nanos / 1e6)
+
+    /** 时分秒「HH:mm:ss」：Unix 毫秒 [unixMillis] 加上时区偏移 [offsetSeconds]。 */
+    fun clock(unixMillis: Long, offsetSeconds: Int = 0): String {
+        val s = Math.floorMod(Math.floorDiv(unixMillis, 1_000L) + offsetSeconds, 86_400L)
+        return String.format(Locale.ROOT, "%02d:%02d:%02d", s / 3_600, s / 60 % 60, s % 60)
+    }
+
+    /** 时区标签：「UTC」「UTC+08:00」「UTC−03:30」。 */
+    fun utcOffset(offsetSeconds: Int): String {
+        if (offsetSeconds == 0) return "UTC"
+        val a = abs(offsetSeconds)
+        val sign = if (offsetSeconds > 0) "+" else MINUS.toString()
+        return String.format(Locale.ROOT, "UTC%s%02d:%02d", sign, a / 3_600, a / 60 % 60)
+    }
+
+    /** 周内秒，取整到秒。 */
+    fun tow(seconds: Double): String = floor(seconds).toLong().toString()
+}

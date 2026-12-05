@@ -88,7 +88,13 @@ object RawState {
     const val ADR_HALF_CYCLE_REPORTED = 16
 }
 
-/** `GnssClock` 的拷贝。系统没给的项为 null（`has…()` 为 false）。 */
+/**
+ * `GnssClock` 的拷贝。系统没给的项为 null（`has…()` 为 false）。
+ *
+ * @property elapsedRealtimeNanos 芯片把这一历元对到开机时钟（`SystemClock.elapsedRealtimeNanos` 基准）的时刻。
+ *   快照的 `timestampNanos` 在没有它时会换成回调到达的时刻，要区分两者（例如授时）时看这一项。
+ * @property elapsedRealtimeUncertaintyNanos 上一项的不确定度（68% 置信）。
+ */
 data class GnssClockData(
     val timeNanos: Long,
     val fullBiasNanos: Long? = null,
@@ -98,6 +104,8 @@ data class GnssClockData(
     val driftUncertaintyNanosPerSecond: Double? = null,
     val hardwareClockDiscontinuityCount: Int = 0,
     val leapSecond: Int? = null,
+    val elapsedRealtimeNanos: Long? = null,
+    val elapsedRealtimeUncertaintyNanos: Double? = null,
 )
 
 /**

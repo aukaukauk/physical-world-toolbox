@@ -1,0 +1,74 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- GnssTimeRoute 的文案。资源名用 gnsstime_ 前缀。 -->
+<resources>
+    <string name="gnsstime_rationale">卫星授时需要精确位置权限，才能读到卫星定位芯片的接收机钟和定位结果。只在这一页打开时使用，不在后台定位，也不保存位置。</string>
+    <string name="gnsstime_status_unsupported">本机不支持</string>
+    <string name="gnsstime_unsupported_text">这台手机没有卫星定位，对不了卫星时间。</string>
+
+    <string name="gnsstime_show_info">查看说明卡</string>
+    <string name="gnsstime_info_title">说明卡</string>
+    <string name="gnsstime_close_info">关闭说明卡</string>
+    <string name="gnsstime_info_measures">卫星定位芯片解出的 GPS 时间减去闰秒得到 UTC，再和手机系统时钟比。正数表示手机快。</string>
+    <string name="gnsstime_info_range">显示到 1 毫秒；差 1 秒以上按秒显示。</string>
+    <string name="gnsstime_info_error">卫星时间本身准到 0.1 微秒以内。误差主要来自芯片把卫星时刻对到手机开机时钟的那一步，页面上的「配对不确定度」是芯片自己的估计。嘀声经过音频通路，另有几毫秒抖动。</string>
+    <string name="gnsstime_info_failure">没定位成功；芯片不提供原始观测量（这时用定位结果里的时间，只准到约 0.1 秒）；刚改过系统时间。</string>
+
+    <!-- 主读数区 -->
+    <string name="gnsstime_chip_locked">已对上卫星时间</string>
+    <string name="gnsstime_chip_waiting">正在等卫星</string>
+    <string name="gnsstime_chip_lost">信号丢了 %1$d 秒</string>
+    <string name="gnsstime_chip_coarse">粗略</string>
+    <string name="gnsstime_unit_ms">ms</string>
+    <string name="gnsstime_unit_s">s</string>
+    <string name="gnsstime_unit_ms_spoken">毫秒</string>
+    <string name="gnsstime_unit_s_spoken">秒</string>
+    <string name="gnsstime_offset_description">手机时钟和卫星时间相差 %1$s %2$s</string>
+    <string name="gnsstime_offset_missing_description">还没有卫星时间</string>
+    <string name="gnsstime_fast">手机时钟快 %1$s 毫秒</string>
+    <string name="gnsstime_slow">手机时钟慢 %1$s 毫秒</string>
+    <string name="gnsstime_fast_seconds">手机时钟快 %1$s 秒</string>
+    <string name="gnsstime_slow_seconds">手机时钟慢 %1$s 秒</string>
+    <string name="gnsstime_same">和卫星时间差不到 1 毫秒</string>
+    <string name="gnsstime_same_coarse">和定位时间差不到 0.1 秒</string>
+    <string name="gnsstime_within_jitter">差值没有超出抖动，分不出快慢</string>
+    <string name="gnsstime_searching">已等 %1$s 秒。到窗边或室外，定位成功后才有卫星时间。</string>
+    <string name="gnsstime_leap_hint">差得正好约 1 秒：可能是闰秒变了，而这台手机没有报告闰秒。</string>
+    <string name="gnsstime_tick_external">蓝牙和有线耳机会把声音推迟几十到几百毫秒，嘀声对不准，只用手机扬声器。</string>
+    <string name="gnsstime_tick_expired">卫星时间丢了，嘀声已停。</string>
+
+    <!-- 读数卡 -->
+    <string name="gnsstime_satellite_time">卫星时间</string>
+    <string name="gnsstime_utc">UTC</string>
+    <string name="gnsstime_leap">闰秒</string>
+    <string name="gnsstime_leap_value">%1$d s</string>
+    <string name="gnsstime_leap_reported">系统报告</string>
+    <string name="gnsstime_leap_default">内置默认</string>
+
+    <!-- 曲线 -->
+    <string name="gnsstime_chart_title">最近十分钟的钟差</string>
+    <string name="gnsstime_chart_legend">纵轴单位毫秒，正数表示手机快</string>
+    <string name="gnsstime_chart_description">最近十分钟手机时钟和卫星时间之差的曲线</string>
+
+    <!-- 字段 -->
+    <string name="gnsstime_detail_week">GPS 周</string>
+    <string name="gnsstime_detail_tow">周内秒</string>
+    <string name="gnsstime_detail_bias_uncertainty">接收机钟不确定度</string>
+    <string name="gnsstime_detail_pair_uncertainty">配对不确定度</string>
+    <string name="gnsstime_detail_jitter">最近 30 秒的抖动</string>
+    <string name="gnsstime_detail_drift">手机时钟走时</string>
+    <string name="gnsstime_detail_receiver_drift">接收机晶振频偏</string>
+    <string name="gnsstime_detail_network">网络对时减卫星时间</string>
+    <string name="gnsstime_plus_minus_ns">±%1$s ns</string>
+    <string name="gnsstime_plus_minus_ms">±%1$s ms</string>
+    <string name="gnsstime_unpaired">未配对</string>
+    <string name="gnsstime_ms_per_hour">%1$s ms/小时</string>
+    <string name="gnsstime_ppb">%1$s ppb</string>
+    <string name="gnsstime_value_ms">%1$s ms</string>
+    <string name="gnsstime_value_s">%1$s s</string>
+
+    <string name="gnsstime_limit">要先定位成功，室内多半等不到。芯片把卫星时刻对到手机开机时钟这一步本身有几毫秒到几十毫秒的不确定，读数只说明量级。手机没报闰秒时按 18 秒算。系统时钟一般由网络校准，结论多半是只差几毫秒。</string>
+
+    <!-- 底栏 -->
+    <string name="gnsstime_tick_start">整秒嘀声</string>
+    <string name="gnsstime_tick_stop">停止嘀声</string>
+</resources>

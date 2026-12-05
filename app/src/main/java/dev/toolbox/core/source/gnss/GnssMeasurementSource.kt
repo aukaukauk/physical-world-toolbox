@@ -223,6 +223,9 @@ private fun GnssMeasurementsEvent.toSnapshot(tracker: ClockReferenceTracker): Gn
         driftUncertaintyNanosPerSecond = if (c.hasDriftUncertaintyNanosPerSecond()) c.driftUncertaintyNanosPerSecond else null,
         hardwareClockDiscontinuityCount = c.hardwareClockDiscontinuityCount,
         leapSecond = if (c.hasLeapSecond()) c.leapSecond else null,
+        elapsedRealtimeNanos = if (c.hasElapsedRealtimeNanos()) c.elapsedRealtimeNanos else null,
+        elapsedRealtimeUncertaintyNanos =
+            if (c.hasElapsedRealtimeUncertaintyNanos()) c.elapsedRealtimeUncertaintyNanos else null,
     )
     val reference = tracker.update(clockData)
     val observations = measurements.map { m ->

@@ -357,6 +357,7 @@ object ToolCatalog {
             permissions = setOf(LOCATION_PRECISE),
             sources = listOf(DataSourceId.GNSS_MEASUREMENTS),
             requires = listOf(needs(Hardware.GNSS)),
+            implemented = true,
         ),
         Tool(
             ToolId.NAV_MESSAGE, R.string.tool_nav_message, R.string.tool_nav_message_blurb, POSITION, M,
