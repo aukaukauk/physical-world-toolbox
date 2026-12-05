@@ -119,6 +119,8 @@ class BounceMathTest {
     fun `formatting`() {
         assertEquals("83.4", BounceMath.formatHeight(0.834))
         assertEquals("152", BounceMath.formatHeight(1.523))
+        assertEquals("99.9", BounceMath.formatHeight(0.9994))
+        assertEquals("100", BounceMath.formatHeight(0.9996))
         assertEquals("0.82", BounceMath.formatRestitution(0.8163))
         assertEquals("0.555", BounceMath.formatFlight(0.5551))
         assertEquals("64", BounceMath.formatPercent(0.6401))

@@ -38,6 +38,42 @@ class BounceSequenceTest {
     }
 
     @Test
+    fun `a second trigger shorter than the shortest flight is ignored instead of ending`() {
+        val s = BounceSequence()
+        s.feed(0.0, 0.6, 1.05)
+        assertSame(BounceStep.Continue, s.onImpact(1.05 + 0.03))
+        assertEquals(3, s.size)
+        assertSame(BounceStep.Continue, s.onImpact(1.05 + 0.34))
+        assertArrayEquals(doubleArrayOf(0.0, 0.6, 1.05, 1.39), s.times(), 1e-12)
+    }
+
+    @Test
+    fun `a second trigger right after the first landing is dropped instead of the first landing`() {
+        val s = BounceSequence()
+        s.feed(0.0, 0.06)
+        assertSame(BounceStep.Continue, s.onImpact(0.6))
+        assertArrayEquals(doubleArrayOf(0.0, 0.6), s.times(), 1e-12)
+        assertSame(BounceStep.Continue, s.onImpact(1.05))
+        assertArrayEquals(doubleArrayOf(0.0, 0.6, 1.05), s.times(), 1e-12)
+    }
+
+    @Test
+    fun `a lone impact followed much later starts over from the new one`() {
+        val s = BounceSequence()
+        s.feed(0.0)
+        assertSame(BounceStep.Continue, s.onImpact(3.0))
+        assertArrayEquals(doubleArrayOf(3.0), s.times(), 1e-12)
+    }
+
+    @Test
+    fun `two impacts followed much later start over from the new one`() {
+        val s = BounceSequence()
+        s.feed(0.0, 0.4)
+        assertSame(BounceStep.Continue, s.onImpact(3.0))
+        assertArrayEquals(doubleArrayOf(3.0), s.times(), 1e-12)
+    }
+
+    @Test
     fun `a longer interval after three impacts finishes truncated without it`() {
         val s = BounceSequence()
         s.feed(0.0, 0.6, 1.05)

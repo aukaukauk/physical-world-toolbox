@@ -22,6 +22,7 @@ sealed interface BounceStep {
  * - 新的一段比上一段短得太多（比值低于 [MIN_RATIO]）：一次落地被触发了两回，这一声不要。
  * - 新的一段短于 [MIN_FLIGHT_SECONDS]：球已经在地上颤了，到此为止（不含这一声）。
  * - 新的一段没有变短（比值高于 [MAX_RATIO]）：只有两个时刻时，多半第一声是别的响声，丢掉它、拿后两声重新开头；
+ *   但比值超过 [MAX_LEADING_RATIO] 时，是第二声离第一声太近（第一次落地触发了两回），丢的是第二声。
  *   已经有三个以上时，是漏听了一次或混进了别的响声，到此为止，标记截短。
  * - 上一次落地后过了「上一段 + [END_MARGIN_SECONDS]」还没有新的一声：下一段一定比上一段短，不会再来了，数完。
  *
@@ -69,12 +70,24 @@ class BounceSequence {
             return if (count >= MAX_IMPACTS) finish(truncated = false) else BounceStep.Continue
         }
         if (count == 2) {
-            if (flight > MAX_FLIGHT_SECONDS) {
-                times[0] = t
-                count = 1
-            } else {
-                times[0] = times[1]
-                times[1] = t
+            when {
+                flight > MAX_FLIGHT_SECONDS -> {
+                    times[0] = t
+                    count = 1
+                }
+                // 比值大到连松手声也解释不了：中间那一声是第一次落地的二次触发，丢它，留第一声
+                ratio > MAX_LEADING_RATIO -> {
+                    if (t - times[0] > MAX_FLIGHT_SECONDS) {
+                        times[0] = t
+                        count = 1
+                    } else {
+                        times[1] = t
+                    }
+                }
+                else -> {
+                    times[0] = times[1]
+                    times[1] = t
+                }
             }
             return BounceStep.Continue
         }
@@ -114,6 +127,12 @@ class BounceSequence {
 
         /** 相邻两段的比值高于它，算间隔没有变短。留给很弹的球和时刻误差。 */
         const val MAX_RATIO = 0.99
+
+        /**
+         * 只有两个时刻、新的一段没有变短时，比值高于它就丢中间那一声，否则丢第一声。
+         * 第一声是松手的声音时，比值是「第一次弹起的空中时间 ÷ 下落时间」= 2e，不到 2；超过 2 只能是中间那声来得太早。
+         */
+        const val MAX_LEADING_RATIO = 2.0
 
         /** 上一次落地后过了「上一段 + 这么久」还没有新的一声，就数完了。 */
         const val END_MARGIN_SECONDS = 0.10

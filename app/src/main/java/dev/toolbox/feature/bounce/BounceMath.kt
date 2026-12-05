@@ -6,6 +6,7 @@ import kotlin.math.abs
 import kotlin.math.exp
 import kotlin.math.ln
 import kotlin.math.roundToInt
+import kotlin.math.roundToLong
 
 /**
  * 一次弹跳：第 [index] 段空中时间（从 0 起，第 0 段是第一次落地到第二次落地之间）。
@@ -144,7 +145,9 @@ object BounceMath {
     /** 高度（厘米的数字，不带单位）：不到 1 m 写一位小数，1 m 以上取整。 */
     fun formatHeight(meters: Double): String {
         val cm = meters * 100
-        return if (meters < 1.0) String.format(Locale.ROOT, "%.1f", cm) else cm.roundToInt().toString()
+        // 按显示出来的一位小数选格式：99.96 cm 会进成「100.0」，应当写成「100」
+        val tenths = (cm * 10).roundToLong() / 10.0
+        return if (tenths < 100.0) String.format(Locale.ROOT, "%.1f", tenths) else cm.roundToInt().toString()
     }
 
     /** 空中时间（秒），三位小数。 */

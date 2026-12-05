@@ -149,6 +149,21 @@ class BounceEngineTest {
     }
 
     @Test
+    fun `an impact past the longest flight ends the lone one and starts a new round in the same frame`() {
+        val rate = 48_000
+        // 第二声在 3.10–3.12 s 这一帧里：3.10 s 的帧末检查还没过 2.5 s，第二声本身已经过了
+        val signal = noise(4.0, rate).clap(0.61, rate, 0.3).clap(3.115, rate, 0.3)
+        val snapshots = BounceEngine().feed(signal, rate)
+        val single = snapshots.filter { it.notice == BounceNotice.SINGLE }
+        assertEquals(1, single.size)
+        assertEquals(BouncePhase.TRACKING, single.single().phase)
+        assertEquals(1, single.single().impacts)
+        assertTrue(snapshots.none { it.result != null })
+        assertEquals(BouncePhase.TRACKING, snapshots.last().phase)
+        assertEquals(1, snapshots.last().impacts)
+    }
+
+    @Test
     fun `a frame not newer than the last one is dropped`() {
         val engine = BounceEngine()
         val frame = noise(0.02, 48_000)
