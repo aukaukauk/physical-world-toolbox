@@ -482,6 +482,7 @@ object ToolCatalog {
         Tool(
             ToolId.PASSPORT, R.string.tool_passport, R.string.tool_passport_blurb, WIRELESS, M,
             requires = listOf(needs(Hardware.NFC)),
+            implemented = true,
         ),
         Tool(
             ToolId.IR_REMOTE, R.string.tool_ir_remote, R.string.tool_ir_remote_blurb, WIRELESS, E,

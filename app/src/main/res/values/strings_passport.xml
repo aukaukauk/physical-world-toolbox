@@ -1,0 +1,123 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- PassportRoute 的文案。资源名用 passport_ 前缀。 -->
+<resources>
+    <string name="passport_show_info">查看说明卡</string>
+    <string name="passport_info_title">说明卡</string>
+    <string name="passport_close_info">关闭说明卡</string>
+    <string name="passport_info_measures">读电子护照芯片里的机读码文字、证件照和签名对象（SOD），再核对：文字和照片的哈希是否和签名对象里记的一致，签名对象的签名能否用芯片自带的签发证书验过。用护照号码、出生日期、有效期算出钥匙，走 BAC 认证。</string>
+    <string name="passport_info_range">合上护照，手机背面贴在封面或封底上，芯片多在封底或资料页那一张里。整本读完要 5–20 秒，照片最大，读的时候别动。</string>
+    <string name="passport_info_caution">只读自己手里的证件。三项和读到的资料只在这一页的内存里，不保存、不导出、不上传，离开页面就清掉；显示结果时这一页不能截屏。认证连续失败时有的芯片会故意变慢，先核对三项再试。</string>
+    <string name="passport_info_failure">只支持 PACE 认证的证件、二代身份证（协议不公开）读不了；不做主动认证和芯片认证，所以查不出克隆的芯片；没有各国的根证书，不能确认签发证书真是该国发的；照片是 JPEG 2000 时显示不了。</string>
+
+    <!-- 三种可用状态 -->
+    <string name="passport_status_unsupported">本机没有 NFC</string>
+    <string name="passport_unsupported_text">这台设备没有 NFC 硬件，或者系统没有提供 NFC 接口，读不了电子护照。</string>
+    <string name="passport_status_disabled">NFC 未开启</string>
+    <string name="passport_disabled_text">在系统设置里打开 NFC，回到这里会自动继续。</string>
+    <string name="passport_open_settings">打开 NFC 设置</string>
+
+    <!-- 读数区 -->
+    <string name="passport_status_fill">先填三项</string>
+    <string name="passport_status_ready">可以开始</string>
+    <string name="passport_status_waiting">等待护照靠近</string>
+    <string name="passport_status_auth">正在认证</string>
+    <string name="passport_status_dg1">正在读文字</string>
+    <string name="passport_status_sod">正在读签名</string>
+    <string name="passport_status_dg2">正在读照片</string>
+    <string name="passport_status_dg2_percent">正在读照片 %1$d%%</string>
+    <string name="passport_status_done">读完了</string>
+    <string name="passport_status_partial">没读完</string>
+    <string name="passport_status_failed">没读成</string>
+    <string name="passport_hint_fill">填好下面三项，点「开始读取」</string>
+    <string name="passport_hint_place">合上护照，把手机背面贴在封面或封底上，别动</string>
+    <string name="passport_hint_hold">贴住别动，整本读完要 5–20 秒</string>
+    <string name="passport_hint_moved">移开了。再贴一次可以重读。</string>
+    <string name="passport_hint_unarmed_tap">读到了卡，但还没点「开始读取」</string>
+    <string name="passport_hint_done">读完了。离开这一页，结果就清掉。</string>
+    <string name="passport_hint_again">点「开始读取」再读一次</string>
+
+    <!-- 三项 -->
+    <string name="passport_input_title">护照资料页上的三项</string>
+    <string name="passport_field_number">护照号码</string>
+    <string name="passport_field_birth">出生日期</string>
+    <string name="passport_field_expiry">有效期至</string>
+    <string name="passport_number_hint">例如 E12345678</string>
+    <string name="passport_date_hint">例如 19900131</string>
+    <string name="passport_input_ok">这三项只用来算出读芯片的钥匙，不保存。</string>
+    <string name="passport_input_missing">还没填「%1$s」。</string>
+    <string name="passport_input_short">「%1$s」要写满 8 位：年 4 位、月 2 位、日 2 位。</string>
+    <string name="passport_input_no_such_date">「%1$s」不是一个存在的日期。</string>
+
+    <!-- 按钮 -->
+    <string name="passport_start">开始读取</string>
+    <string name="passport_cancel">取消</string>
+    <string name="passport_clear">清除结果</string>
+
+    <!-- 结果：资料 -->
+    <string name="passport_data_title">芯片里的资料</string>
+    <string name="passport_key_name">姓名</string>
+    <string name="passport_key_number">护照号码</string>
+    <string name="passport_key_type">证件类型</string>
+    <string name="passport_key_issuer">签发国</string>
+    <string name="passport_key_nationality">国籍</string>
+    <string name="passport_key_birth">出生日期</string>
+    <string name="passport_key_sex">性别</string>
+    <string name="passport_key_expiry">有效期至</string>
+    <string name="passport_key_mrz">机读码</string>
+    <string name="passport_sex_female">女</string>
+    <string name="passport_sex_male">男</string>
+    <string name="passport_sex_unspecified">未写</string>
+    <string name="passport_photo_description">证件照</string>
+    <string name="passport_photo_jp2">照片是 JPEG 2000 格式（%1$d KB），安卓系统解不了这种格式，这里显示不了。</string>
+    <string name="passport_photo_not_read">照片没读完。</string>
+    <string name="passport_photo_unreadable">照片读完了，但没找到能显示的图像。</string>
+    <string name="passport_mrz_note">这种证件的机读码不是护照的两行格式，只显示原文。</string>
+
+    <!-- 结果：停下、没读成 -->
+    <string name="passport_stage_auth">认证</string>
+    <string name="passport_stage_dg1">读文字</string>
+    <string name="passport_stage_sod">读签名对象</string>
+    <string name="passport_stage_dg2">读照片</string>
+    <string name="passport_stopped_lost">读到「%1$s」这一步移开了，上面是已经读到的。再贴一次可以重读。</string>
+    <string name="passport_stopped_cancelled">读到「%1$s」这一步停下了，上面是已经读到的。</string>
+    <string name="passport_stopped_refused">读到「%1$s」这一步被芯片拒绝了（状态字 %2$s），上面是已经读到的。</string>
+    <string name="passport_stopped_error">读到「%1$s」这一步出错了（%2$s），上面是已经读到的。</string>
+    <string name="passport_failed_title">电子护照</string>
+    <string name="passport_failed_no_isodep">这张卡不是电子护照。二代身份证读不了。</string>
+    <string name="passport_failed_not_passport">这张卡上没有电子证件的应用，不是电子护照（状态字 %1$s）。二代身份证读不了。</string>
+    <string name="passport_failed_bac">认证没通过：多半是护照号码、出生日期或有效期填错了。先核对三项，别反复试（有的芯片连续失败后会故意变慢）。</string>
+    <string name="passport_failed_pace">这本证件支持 PACE 认证；三项确实没填错的话，它可能只接受 PACE，这一版读不了。</string>
+    <string name="passport_failed_lost">读到一半移开了，文字还没读到。合上护照贴住再试一次。</string>
+    <string name="passport_failed_connect">连不上这张卡，可能刚贴上就移开了。贴住再试一次。</string>
+    <string name="passport_failed_other">没读成：%1$s。贴住再试一次。</string>
+    <string name="passport_reason_sm">安全报文出错</string>
+    <string name="passport_reason_sm_sw">安全报文出错，状态字 %1$s</string>
+    <string name="passport_reason_refused">芯片拒绝了读取，状态字 %1$s</string>
+    <string name="passport_reason_too_large">文件太大，这一版读不了</string>
+    <string name="passport_reason_bad_data">芯片里的数据格式不认识</string>
+
+    <!-- 结果：核对 -->
+    <string name="passport_check_title">核对</string>
+    <string name="passport_check_text">文字的哈希</string>
+    <string name="passport_check_photo">照片的哈希</string>
+    <string name="passport_check_signature">签名对象的签名</string>
+    <string name="passport_check_signer">签发证书</string>
+    <string name="passport_check_root">到国家根证书</string>
+    <string name="passport_check_clone">防克隆</string>
+    <string name="passport_match">一致</string>
+    <string name="passport_mismatch">不一致</string>
+    <string name="passport_hash_unknown">算法不认识</string>
+    <string name="passport_not_read">没读完</string>
+    <string name="passport_signature_valid">有效（%1$s）</string>
+    <string name="passport_signature_invalid">无效</string>
+    <string name="passport_signature_unsupported">本机不支持这种算法</string>
+    <string name="passport_signature_unreadable">签名对象解析不了</string>
+    <string name="passport_signer_value">%1$s（有效期至 %2$s）</string>
+    <string name="passport_root_value">没法验证</string>
+    <string name="passport_clone_value">没检查</string>
+    <string name="passport_verdict_passed">读到的资料和芯片里签名对象记的一致，签名是用芯片里带的签发证书验过的。应用不联网、没有各国的根证书，所以不能确认这张签发证书真是该国发的。</string>
+    <string name="passport_verdict_failed">没能验证通过：可能是读取出了错、本工具解析有误，也可能是数据被改过。再读一次看看。</string>
+    <string name="passport_verdict_incomplete">有几项没能核对（没读完，或本机不支持），已核对的几项没有发现不一致。</string>
+
+    <string name="passport_limit">只能读自己手里、知道这三项的证件。读到的姓名、号码、照片只在这一页的内存里，不保存、不导出，离开页面就清掉；显示结果时这一页不能截屏。读不了二代身份证（协议不公开）。</string>
+</resources>
