@@ -190,7 +190,7 @@ class AcousticTimerEngineTest {
         val last = muted.last()
         assertNull(last.levelDbfs)
         assertEquals(-60f, last.ambientDbfs!!, 1.5f)
-        assertEquals(20f, last.triggerDbfs!! - last.ambientDbfs!!, 0.01f)
+        assertEquals(20f, last.triggerDbfs!! - last.ambientDbfs, 0.01f)
         assertEquals(TimerPhase.WAITING, last.phase)
 
         // 接着上一段的时间戳往下排（100 帧 × 20 ms），采样是连续的

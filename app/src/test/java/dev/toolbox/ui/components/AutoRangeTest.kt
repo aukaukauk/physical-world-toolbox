@@ -75,8 +75,8 @@ class AutoRangeTest {
             val hi = mid + half
             t += rnd.nextLong(0, 40)
             w = step(w, lo, hi, t)
-            assertTrue("lo ${w!!.lo} > $lo", w!!.lo <= lo)
-            assertTrue("hi ${w!!.hi} < $hi", w!!.hi >= hi)
+            assertTrue("lo ${w.lo} > $lo", w.lo <= lo)
+            assertTrue("hi ${w.hi} < $hi", w.hi >= hi)
         }
     }
 

@@ -42,7 +42,7 @@ class GnssRangingTest {
         val r = range(obs(RawConstellation.GPS, tow, rx))
         assertNull(r.issue)
         assertEquals(meters(travel), r.meters!!, 1e-6)
-        assertEquals(21_585_056.9, r.meters!!, 1.0)
+        assertEquals(21_585_056.9, r.meters, 1.0)
         // timeOffsetNanos 是接收时刻的偏移：加在接收这一边，伪距变长
         val shifted = range(obs(RawConstellation.GPS, RawState.TOW_KNOWN, rx, offset = 12.5))
         assertEquals(meters(travel, 12.5), shifted.meters!!, 1e-6)
