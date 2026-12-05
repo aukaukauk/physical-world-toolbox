@@ -1,0 +1,87 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- BleSensorRoute 的文案。资源名用 blesensor_ 前缀。 -->
+<resources>
+    <string name="blesensor_show_info">查看说明卡</string>
+    <string name="blesensor_info_title">说明卡</string>
+    <string name="blesensor_close_info">关闭说明卡</string>
+    <string name="blesensor_info_does">把这台手机临时当成一个低功耗蓝牙传感器：广播里按 BTHome v2 带上气压、照度和电量，每秒最多换一次；同时开一个环境传感服务（0x181A），别的设备连上来可以读或订阅气压和照度。</string>
+    <string name="blesensor_info_range">空旷处十几米到几十米，随接收端而变。气压编码精度 0.01\u00A0hPa，照度 0.01\u00A0lx。</string>
+    <string name="blesensor_info_caution">读数是明文广播，附近任何设备都收得到；发出去的只有气压、照度、电量，没有设备名。</string>
+    <string name="blesensor_info_failure">蓝牙关闭、锁屏或离开这一页；别的应用占满了系统的广播名额；有设备连着时有的手机会暂停广播。</string>
+
+    <string name="blesensor_rationale">BLE 传感器需要「附近设备」权限，用来发蓝牙广播、让别的设备连上来读数。只在这一页点了「开始」以后才发，离开即停止；发出去的只有气压、照度和电量。</string>
+
+    <!-- 不能发的几种情况 -->
+    <string name="blesensor_chip_unsupported">本机不支持</string>
+    <string name="blesensor_absent_text">这台设备没有低功耗蓝牙，或者气压计和光线传感器一个也没有。</string>
+    <string name="blesensor_chip_bluetooth_off">蓝牙已关闭</string>
+    <string name="blesensor_bluetooth_off_text">打开蓝牙后回到这里点「开始」。</string>
+    <string name="blesensor_advertiser_unsupported">这台手机的蓝牙不能发广播。</string>
+    <string name="blesensor_open_settings">打开蓝牙设置</string>
+
+    <!-- 读数区 -->
+    <string name="blesensor_chip_idle">未开始</string>
+    <string name="blesensor_chip_starting">正在开始</string>
+    <string name="blesensor_chip_advertising">广播中</string>
+    <string name="blesensor_chip_paused">广播暂停</string>
+    <string name="blesensor_chip_failed">没发出去</string>
+    <string name="blesensor_unit_hpa">hPa</string>
+    <string name="blesensor_unit_lux">lx</string>
+    <string name="blesensor_pressure_description">气压 %1$s\u00A0百帕</string>
+    <string name="blesensor_lux_description">照度 %1$s\u00A0勒克斯</string>
+    <string name="blesensor_status_idle">点「开始」，把下面三项读数发出去。</string>
+    <string name="blesensor_status_starting">正在开 GATT 服务、准备广播。</string>
+    <string name="blesensor_status_running">已更新 %1$d\u00A0次 · %2$d\u00A0台设备连着</string>
+    <string name="blesensor_status_paused_connected">有设备连着，系统暂停了广播；它断开后自动恢复。</string>
+    <string name="blesensor_status_paused">系统停了这组广播。点「停止」再点「开始」重发。</string>
+    <string name="blesensor_failed_too_large">内容超出了系统允许的长度。</string>
+    <string name="blesensor_failed_too_many">系统的广播名额用完了。关掉别的在发蓝牙广播的应用再试。</string>
+    <string name="blesensor_failed_internal">系统蓝牙出错，没发出去。再点一次「开始」试试。</string>
+    <string name="blesensor_failed_bluetooth_off">蓝牙刚被关掉，没发出去。</string>
+    <string name="blesensor_failed_no_permission">没有「附近设备」权限，没发出去。</string>
+    <string name="blesensor_failed_code">（错误码 %1$d）</string>
+
+    <!-- 读数卡 -->
+    <string name="blesensor_card_lux">照度</string>
+    <string name="blesensor_card_battery">电量</string>
+    <string name="blesensor_card_packet">包序号</string>
+    <string name="blesensor_lux_value">%1$s\u00A0lx</string>
+    <string name="blesensor_battery_value">%1$d%%</string>
+    <string name="blesensor_not_on_device">本机没有</string>
+    <string name="blesensor_packet_caption">0–255</string>
+
+    <!-- 广播内容 -->
+    <string name="blesensor_ad_title">广播里的内容</string>
+    <string name="blesensor_ad_format">格式</string>
+    <string name="blesensor_ad_format_value">BTHome v2，未加密</string>
+    <string name="blesensor_ad_service_data">服务数据</string>
+    <string name="blesensor_ad_service_data_value">0xFCD2</string>
+    <string name="blesensor_ad_bytes">字节</string>
+    <string name="blesensor_ad_bytes_description">服务数据的字节：%1$s</string>
+    <string name="blesensor_ad_update">更新</string>
+    <string name="blesensor_ad_update_value">每秒最多一次，读数没变不换包序号</string>
+    <string name="blesensor_ad_connectable">这一轮的广播可连接，另带环境传感服务的 UUID 0x181A。</string>
+    <string name="blesensor_ad_not_connectable">这一轮的广播不可连接，只带 BTHome。</string>
+
+    <!-- 可连接的服务 -->
+    <string name="blesensor_gatt_title">可连接的服务</string>
+    <string name="blesensor_gatt_service">环境传感</string>
+    <string name="blesensor_gatt_service_value">0x181A</string>
+    <string name="blesensor_gatt_pressure">气压 0x2A6D</string>
+    <string name="blesensor_gatt_pressure_value">可读、可订阅 · uint32，单位 0.1\u00A0Pa</string>
+    <string name="blesensor_gatt_lux">照度 0x2AFB</string>
+    <string name="blesensor_gatt_lux_value">可读、可订阅 · uint24，单位 0.01\u00A0lx</string>
+    <string name="blesensor_gatt_readers">读过或订阅过</string>
+    <string name="blesensor_gatt_readers_none">0\u00A0台</string>
+    <string name="blesensor_gatt_readers_value">%1$d\u00A0台（%2$s）</string>
+    <string name="blesensor_address_tail">…%1$s</string>
+    <string name="blesensor_reader_separator">、</string>
+    <string name="blesensor_gatt_failed">这台手机没能开出 GATT 服务，现在只发广播，别的设备连不上来。</string>
+    <string name="blesensor_gatt_idle_note">点「开始」后才开这个服务；离开这一页就关。</string>
+
+    <string name="blesensor_limit">一包广播最多 31\u00A0字节，这里放气压、照度、电量三项。广播地址由系统定，每隔十几分钟换一次：Home Assistant 这类按地址认设备的接收端，换一次就会多出一台「新设备」，不适合长期接入，临时看读数可以。离开这一页或锁屏就停。</string>
+    <string name="blesensor_usage">广播：接收端按 BTHome v2 解析服务数据 0xFCD2。连接：ESP32 这类设备扫到广播了 0x181A 的这台手机，连上后读或订阅；另一台手机可以用本应用的「BLE GATT 浏览器」读。</string>
+
+    <string name="blesensor_start">开始</string>
+    <string name="blesensor_stop">停止</string>
+</resources>

@@ -448,6 +448,7 @@ object ToolCatalog {
             permissions = setOf(BLUETOOTH_PERIPHERAL),
             sources = listOf(DataSourceId.PRESSURE, DataSourceId.LIGHT, DataSourceId.BATTERY),
             requires = listOf(needs(Hardware.BLUETOOTH_LE), anyOf(Hardware.BAROMETER, Hardware.LIGHT)),
+            implemented = true,
         ),
         Tool(
             ToolId.BLUETOOTH_HID, R.string.tool_bluetooth_hid, R.string.tool_bluetooth_hid_blurb, WIRELESS, E,
