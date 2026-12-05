@@ -126,6 +126,19 @@
                 android:name="android.support.FILE_PROVIDER_PATHS"
                 android:resource="@xml/record_paths" />
         </provider>
+        <!-- 标签模拟、读卡器探测：应用唯一的 Service。只能由系统的 NFC 服务绑定（BIND_NFC_SERVICE），不是后台任务；
+             只有「标签模拟」页在前台并点了开始时才应答，其余时候一律回「找不到」 -->
+        <service
+            android:name=".core.nfc.hce.TagEmulationService"
+            android:exported="true"
+            android:permission="android.permission.BIND_NFC_SERVICE">
+            <intent-filter>
+                <action android:name="android.nfc.cardemulation.action.HOST_APDU_SERVICE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.nfc.cardemulation.host_apdu_service"
+                android:resource="@xml/tag_emulation_service" />
+        </service>
     </application>
 
 </manifest>

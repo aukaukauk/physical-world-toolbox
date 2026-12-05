@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 卡模拟服务登记给系统的说明（系统设置的「感应式付款」/ 卡模拟列表里可能显示）。资源名用 hce_ 前缀。 -->
+<resources>
+    <string name="hce_service_description">标签模拟（只在该页面开着时应答）</string>
+    <string name="hce_aid_description">NDEF 标签</string>
+</resources>

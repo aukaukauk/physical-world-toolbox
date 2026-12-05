@@ -1,0 +1,80 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- TagEmuRoute 的文案。资源名用 tagemu_ 前缀。 -->
+<resources>
+    <string name="tagemu_show_info">查看说明卡</string>
+    <string name="tagemu_info_title">说明卡</string>
+    <string name="tagemu_close_info">关闭说明卡</string>
+    <string name="tagemu_info_does">让手机扮成一张只读的 NFC 标签（NFC Forum Type 4，NDEF）：另一台手机贴过来，就像碰了一张写着网址、文本、Wi-Fi 或名片的标签。这一页记下对方读完了几次。</string>
+    <string name="tagemu_info_range">两台手机背面贴近到 1–3\u00A0cm。NFC 天线的位置各机型不同，常在背面上部或中部，贴着慢慢移动找一找。内容最多 2046\u00A0字节。</string>
+    <string name="tagemu_info_caution">模拟期间，任何贴上来的读卡器都能读到这些内容，Wi-Fi 密码也一样。内容只在这一页的内存里，不保存；离开页面或退到后台就停止应答。</string>
+    <string name="tagemu_info_failure">锁屏、熄屏时不应答；门禁、公交、支付终端不认这种标签；每次靠近 UID 都是随机的，按 UID 认卡的系统认不出它。两台手机都在找对方时可能要多碰一次；装了别的标签模拟应用时，系统可能让对方选或交给那个应用。</string>
+
+    <!-- 可用状态 -->
+    <string name="tagemu_status_unsupported">本机没有 NFC</string>
+    <string name="tagemu_unsupported_text">这台设备没有 NFC 硬件，或者系统没有提供 NFC 接口，模拟不了标签。</string>
+    <string name="tagemu_status_no_hce">不支持卡模拟</string>
+    <string name="tagemu_no_hce_text">这台手机的 NFC 不支持卡模拟，只能读写标签，扮不成标签。</string>
+    <string name="tagemu_status_disabled">NFC 未开启</string>
+    <string name="tagemu_disabled_text">在系统设置里打开 NFC，回到这里会自动继续。</string>
+    <string name="tagemu_open_settings">打开 NFC 设置</string>
+
+    <!-- 读数区 -->
+    <string name="tagemu_status_idle">还没开始</string>
+    <string name="tagemu_status_emulating">模拟中，等对方靠近</string>
+    <string name="tagemu_status_not_preferred">没能设成首选，可能被别的应用抢答</string>
+    <string name="tagemu_hint_idle">先选好内容，再点「开始模拟」</string>
+    <string name="tagemu_hint_emulating">把另一台手机的背面贴过来，保持亮屏</string>
+    <string name="tagemu_start">开始模拟</string>
+    <string name="tagemu_stop">停止模拟</string>
+
+    <!-- 读数卡 -->
+    <string name="tagemu_reads">被读次数</string>
+    <string name="tagemu_size">内容大小</string>
+    <string name="tagemu_type">类型</string>
+    <string name="tagemu_bytes">%1$d\u00A0字节</string>
+
+    <!-- 内容 -->
+    <string name="tagemu_content_title">要模拟的内容</string>
+    <string-array name="tagemu_kinds">
+        <item>网址</item>
+        <item>文本</item>
+        <item>Wi-Fi</item>
+        <item>名片</item>
+    </string-array>
+    <string name="tagemu_field_uri">网址</string>
+    <string name="tagemu_field_uri_hint">example.com</string>
+    <string name="tagemu_field_text">文本</string>
+    <string name="tagemu_field_text_hint">要发出的文字</string>
+    <string name="tagemu_field_ssid">网络名称</string>
+    <string name="tagemu_field_ssid_hint">Wi-Fi 的名字</string>
+    <string name="tagemu_field_password">密码</string>
+    <string name="tagemu_field_password_hint">8–63\u00A0个字符</string>
+    <string name="tagemu_field_security">加密方式</string>
+    <string-array name="tagemu_security">
+        <item>有密码（WPA2）</item>
+        <item>无密码</item>
+    </string-array>
+    <string name="tagemu_field_name">姓名</string>
+    <string name="tagemu_field_name_hint">必填</string>
+    <string name="tagemu_field_phone">电话</string>
+    <string name="tagemu_field_email">邮箱</string>
+    <string name="tagemu_field_contact_hint">电话、邮箱至少填一个</string>
+    <string name="tagemu_wifi_wpa3">只有 WPA3 的网络（不兼容 WPA2）用这种格式表达不了，对方连不上。</string>
+
+    <!-- 校验结果 -->
+    <string name="tagemu_draft_empty">还没有内容。</string>
+    <string name="tagemu_draft_ready">%1$d\u00A0字节，可以开始。</string>
+    <string name="tagemu_draft_uri">将发出 %1$s</string>
+    <string name="tagemu_problem_bad_uri">这不是有效的网址。</string>
+    <string name="tagemu_problem_ssid_missing">填上网络名称。</string>
+    <string name="tagemu_problem_ssid_too_long">网络名称太长：最多 32\u00A0字节（一个汉字占 3\u00A0字节）。</string>
+    <string name="tagemu_problem_password_length">WPA2 密码要 8–63\u00A0个字符。</string>
+    <string name="tagemu_problem_password_chars">密码只能用英文字母、数字、空格和英文符号。</string>
+    <string name="tagemu_problem_name_missing">填上姓名。</string>
+    <string name="tagemu_problem_contact_missing">电话、邮箱至少填一个。</string>
+    <string name="tagemu_problem_too_large">内容太大：最多 2046\u00A0字节。</string>
+
+    <!-- 说明条 -->
+    <string name="tagemu_limit">只能扮成一种标签（NFC Forum Type 4，NDEF）。门禁、公交、支付不认它，每次靠近 UID 都是随机的。要亮屏并解锁，而且只在这一页开着时应答。对方是 iPhone 时读不读得到要自己试；Wi-Fi 和名片一般只有安卓手机会处理，纯文本多数手机没有反应。</string>
+    <string name="tagemu_wifi_caution">模拟期间，任何贴上来的手机都能拿到这个 Wi-Fi 的密码。</string>
+</resources>

@@ -466,6 +466,7 @@ object ToolCatalog {
         Tool(
             ToolId.TAG_EMULATOR, R.string.tool_tag_emulator, R.string.tool_tag_emulator_blurb, WIRELESS, E,
             requires = listOf(needs(Hardware.NFC), needs(Hardware.NFC_HCE)),
+            implemented = true,
         ),
         Tool(
             ToolId.READER_PROBE, R.string.tool_reader_probe, R.string.tool_reader_probe_blurb, WIRELESS, M,

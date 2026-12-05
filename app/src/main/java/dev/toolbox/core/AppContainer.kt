@@ -2,6 +2,7 @@ package dev.toolbox.core
 
 import android.app.Application
 import dev.toolbox.core.catalog.ToolCatalog
+import dev.toolbox.core.nfc.hce.HceHub
 import dev.toolbox.core.record.RecordStore
 import dev.toolbox.core.source.DataSources
 import dev.toolbox.core.source.ForegroundTracker
@@ -38,4 +39,7 @@ class AppContainer(app: Application, foregroundTracker: ForegroundTracker) {
      * 所以第一次要在 IO 线程上取：`withContext(Dispatchers.IO) { container.records }`。
      */
     val records: RecordStore by lazy { RecordStore.forApp(app) }
+
+    /** 卡模拟服务和页面的会合处：服务由系统创建，拿不到页面的 ViewModel，两边都从这里取同一份。 */
+    val hce: HceHub = HceHub()
 }
