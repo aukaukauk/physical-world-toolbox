@@ -546,8 +546,9 @@ if (!gate.state.isReady) PermissionPrompt(gate, rationale = stringResource(R.str
 - NFC、红外发射器、UWB、Wi-Fi RTT、USB 主机模式同样只查系统特性。
 - `Hardware.BLUETOOTH_CLASSIC`（`FEATURE_BLUETOOTH`，经典蓝牙）、`Hardware.NFC_HCE`（`FEATURE_NFC_HOST_CARD_EMULATION`，
   NFC 主机卡模拟）、`Hardware.BLUETOOTH_CS`（`android.hardware.bluetooth_le.channel_sounding`，蓝牙信道探测；常量是 API 36 才有的，
-  照 UWB 直接写字符串）也只查系统特性。系统版本的要求（读卡器探测要 Android 15、蓝牙测距要 Android 16）不进 `Hardware`，由页面自己判断。清单里它们都是 `required="false"`，没有的机器也能安装，
-  对应工具在分类页标「本机不支持」。
+  照 UWB 直接写字符串）也只查系统特性。系统版本的要求（读卡器探测要 Android 15、蓝牙测距要 Android 16）不进 `Hardware`，由页面自己判断。
+
+上面两条里的硬件在清单里都是 `required="false"`，没有的机器也能安装，对应工具在分类页标「本机不支持」。
 
 ## 目录（对应新设计）
 
