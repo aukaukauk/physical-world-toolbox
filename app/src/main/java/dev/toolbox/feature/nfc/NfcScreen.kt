@@ -723,21 +723,10 @@ private fun unitName(currency: TransitCurrency): String = stringResource(
     },
 )
 
-/** 哪一部分没读成。卡信息那一部分：没有「卡号」一行的卡不提卡号，笼统说卡信息。 */
+/** 哪一部分没读成；卡信息那一部分怎么说见 [transitPartLabel]。 */
 @Composable
-private fun partName(part: TransitPart, scheme: TransitScheme): String = stringResource(
-    when (part) {
-        TransitPart.IDENTIFY -> R.string.nfc_transit_part_identify
-        TransitPart.BALANCE -> R.string.nfc_transit_part_balance
-        TransitPart.CARD_INFO -> if (TransitField.CARD_NUMBER in scheme.fields) {
-            R.string.nfc_transit_part_card_info
-        } else {
-            R.string.nfc_transit_part_card_details
-        }
-        TransitPart.TRANSACTIONS -> R.string.nfc_transit_part_transactions
-        TransitPart.EXTRA -> R.string.nfc_transit_part_extra
-    },
-)
+private fun partName(part: TransitPart, scheme: TransitScheme, card: TransitCard? = null): String =
+    stringResource(transitPartLabel(part, scheme, card))
 
 @Composable
 private fun factName(key: TransitFactKey): String = stringResource(
@@ -814,7 +803,8 @@ private fun TransitCardView(card: TransitCard) {
         if (fieldGaps.isNotEmpty()) {
             Separator()
             Text(
-                fieldGaps.map { stringResource(R.string.nfc_transit_gap_field, partName(it.part, card.scheme), causeText(it)) }.joinToString(""),
+                fieldGaps.map { stringResource(R.string.nfc_transit_gap_field, partName(it.part, card.scheme, card), causeText(it)) }
+                    .joinToString(""),
                 style = typography.note,
                 color = colors.ink,
             )
@@ -829,7 +819,11 @@ private fun TransitCardView(card: TransitCard) {
         val txGap = card.gaps.firstOrNull { it.part == TransitPart.TRANSACTIONS }
         if (txGap != null) {
             Text(
-                stringResource(R.string.nfc_transit_gap_tx, causeText(txGap), card.transactions.size),
+                if (card.transactionsSkipped()) {
+                    stringResource(R.string.nfc_transit_gap_tx_skipped)
+                } else {
+                    stringResource(R.string.nfc_transit_gap_tx, causeText(txGap), card.transactions.size)
+                },
                 style = typography.note,
                 color = colors.ink,
             )
@@ -1184,6 +1178,29 @@ private fun NfcTransitLingnanPreview() = NfcPreviewFrame(
                         TransitTransaction(null, 300, TransitTransaction.Kind.PURCHASE, "010203040506"),
                     ),
                     notices = listOf(TransitNotice.LINGNAN_NO_YEAR),
+                ),
+            ),
+        ),
+    ),
+)
+
+@Preview(name = "交通卡 · 岭南通 · 钱包应用没选中", widthDp = 390, heightDp = 1200)
+@Composable
+private fun NfcTransitLingnanNoWalletPreview() = NfcPreviewFrame(
+    transitPreviewState(
+        TransitOutcome.Cards(
+            listOf(
+                TransitCard(
+                    scheme = TransitScheme.LINGNAN,
+                    cardNumber = "5100001234",
+                    balanceMinor = null,
+                    validFrom = null,
+                    validUntil = LocalDate.of(2030, 12, 31),
+                    transactions = emptyList(),
+                    gaps = listOf(
+                        TransitGap(TransitPart.BALANCE, TransitGap.Cause.REFUSED, sw = 0x6A82),
+                        TransitGap(TransitPart.TRANSACTIONS, TransitGap.Cause.REFUSED, sw = 0x6A82),
+                    ),
                 ),
             ),
         ),

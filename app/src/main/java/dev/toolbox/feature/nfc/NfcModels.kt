@@ -1,5 +1,7 @@
 package dev.toolbox.feature.nfc
 
+import androidx.annotation.StringRes
+import dev.toolbox.R
 import dev.toolbox.core.nfc.ChipInspection
 import dev.toolbox.core.nfc.MifareClassicInfo
 import dev.toolbox.core.nfc.NdefContent
@@ -380,6 +382,51 @@ fun TransitCard.fieldRows(): List<TransitRow> = buildList {
     if (TransitField.CARD_NUMBER in scheme.fields) add(TransitRow.CardNumber)
     facts.forEach { add(TransitRow.Fact(it)) }
     if (TransitField.VALIDITY in scheme.fields) add(TransitRow.Validity)
+}
+
+/**
+ * 「某某没读成 / 没读到」那句话里，没读成的这一部分叫什么。
+ * 卡信息那一部分要和页面上的行对得上：[card] 给出时看它实际缺了哪几行，没有卡可看（整体没读成）时按这种卡本来有的行说。
+ */
+@StringRes
+internal fun transitPartLabel(part: TransitPart, scheme: TransitScheme, card: TransitCard? = null): Int = when (part) {
+    TransitPart.IDENTIFY -> R.string.nfc_transit_part_identify
+    TransitPart.BALANCE -> R.string.nfc_transit_part_balance
+    TransitPart.CARD_INFO -> cardInfoLabel(scheme, card)
+    TransitPart.TRANSACTIONS -> R.string.nfc_transit_part_transactions
+    TransitPart.EXTRA -> R.string.nfc_transit_part_extra
+}
+
+/**
+ * 有「卡号」一行的卡：缺卡号说卡号，缺有效期说有效期，两样都缺说「卡号和有效期」。
+ * 没有「卡号」一行的卡不提卡号，笼统说卡信息；两样都在却记了缺口时也只能笼统说。
+ */
+@StringRes
+private fun cardInfoLabel(scheme: TransitScheme, card: TransitCard?): Int {
+    if (TransitField.CARD_NUMBER !in scheme.fields) return R.string.nfc_transit_part_card_details
+    val numberMissing = card?.cardNumber == null
+    // 有效期一行只要有一个日期就不是「—」
+    val validityMissing = TransitField.VALIDITY in scheme.fields && (card == null || card.validFrom == null && card.validUntil == null)
+    return when {
+        numberMissing && validityMissing -> R.string.nfc_transit_part_card_info
+        numberMissing -> R.string.nfc_transit_part_card_number
+        validityMissing -> R.string.nfc_transit_part_validity
+        else -> R.string.nfc_transit_part_card_details
+    }
+}
+
+/**
+ * 记录一条都没读、是因为余额没读成：读卡器这时不再读记录，记录的缺口跟着余额记。
+ * 记录卡顶上不能说「记录没读全……余额不受影响」，要说记录没有接着读。
+ * 余额只是数不合常理时记录照常读过，不算。
+ */
+internal fun TransitCard.transactionsSkipped(): Boolean {
+    val balanceGap = gaps.firstOrNull { it.part == TransitPart.BALANCE } ?: return false
+    val transactionsGap = gaps.firstOrNull { it.part == TransitPart.TRANSACTIONS } ?: return false
+    return balanceGap.cause != TransitGap.Cause.IMPLAUSIBLE &&
+        balanceMinor == null &&
+        transactionsGap.read == 0 &&
+        transactions.isEmpty()
 }
 
 // ── 芯片体检 ──
