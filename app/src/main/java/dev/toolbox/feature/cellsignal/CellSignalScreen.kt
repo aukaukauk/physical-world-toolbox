@@ -115,7 +115,8 @@ fun CellSignalRoute(nav: AppNavigator) {
 }
 
 /**
- * 蜂窝信号页面（无状态）：数据卡的主读数和信号格、三格读数、「5G 图标背后」、最近 60 秒曲线、每张卡的服务小区和邻区。
+ * 蜂窝信号页面（无状态）：数据卡的主读数和信号格、三格读数、「5G 图标背后」、「离服务基站」、最近 60 秒曲线、
+ * 每张卡的服务小区和邻区。
  *
  * 信号强度不需要权限；小区列表要精确位置权限，没有时列表的位置换成权限提示。
  * 收到第一条读数后才能开始录制（本机没有蜂窝网络时不能录）；飞行模式、没有卡、无服务时也能录。
@@ -200,6 +201,7 @@ fun CellSignalScreen(
                     Column(Modifier.padding(bottom = gap), verticalArrangement = Arrangement.spacedBy(gap)) {
                         Tiles(state)
                         CellIconCard(state)
+                        TimingAdvanceCard(state)
                         HistoryCard(state)
                     }
                 }
@@ -449,6 +451,7 @@ private fun CellRowView(row: CellRow) {
         row.frequencyMhz?.let { stringResource(R.string.cellsignal_mhz, CellFrequencies.mhzText(it)) },
         row.quality?.let { stringResource(R.string.cellsignal_row_metric, stringResource(qualityTileLabel(row.rat)), signed(it)) },
         row.sinr?.let { stringResource(R.string.cellsignal_row_metric, stringResource(sinrTileLabel(row.rat)), signed(it)) },
+        row.timingAdvance?.let { stringResource(R.string.cellsignal_ta_row, it) },
     ).joinToString(" · ")
     val idParts = listOfNotNull(
         row.cellId?.let { stringResource(R.string.cellsignal_row_id, stringResource(cellIdLabel(row.rat)), it.toString()) },
@@ -632,7 +635,7 @@ private val previewCells = SimCellsSnapshot(
                 CellIdentityInfo(
                     CellRat.LTE, registered = true, bands = listOf(3), pci = 214, channel = 1300, bandwidthKhz = 20_000,
                     cellId = 123_456_789L, areaCode = 21_514, mcc = "460", mnc = "00",
-                    signal = CellSignal(CellRat.LTE, -97, -11, 14), connection = CellConnection.PRIMARY,
+                    signal = CellSignal(CellRat.LTE, -97, -11, 14, timingAdvance = 12), connection = CellConnection.PRIMARY,
                 ),
                 CellIdentityInfo(CellRat.LTE, registered = false, pci = 87, channel = 1300, signal = CellSignal(CellRat.LTE, -101, -14)),
                 CellIdentityInfo(CellRat.LTE, registered = false, pci = 302, channel = 100, signal = CellSignal(CellRat.LTE, -106, -16)),
@@ -667,7 +670,7 @@ private val previewNsaReading = CellularReading(
     primary = CellSignal(CellRat.LTE, power = -97, quality = -11, sinr = 14, cqi = 11),
     slotIndex = 0,
     timestampNanos = 60 * SEC,
-    signals = listOf(CellSignal(CellRat.LTE, -97, -11, 14, cqi = 11), CellSignal(CellRat.NR, -88, -10, 20)),
+    signals = listOf(CellSignal(CellRat.LTE, -97, -11, 14, cqi = 11), CellSignal(CellRat.NR, -88, -10, 20, timingAdvance = 37)),
     cellBandwidthsKhz = listOf(20_000, 20_000, 20_000),
 )
 
@@ -711,6 +714,23 @@ private fun CellOldOsPreview() = CellPreview(
         true, previewNsaReading, null, previewHistory,
         CellDisplayReading(unavailable = CellDisplayUnavailable.OS_TOO_OLD, timestampNanos = 60 * SEC),
     ),
+    PermissionUiState(AppPermission.LOCATION_PRECISE, PermissionStatus.NotRequested),
+)
+
+/** 5G SA：只有 5G 一路的 TA 原始值，没有能换算距离的。 */
+private val previewSaReading = CellularReading(
+    state = CellState.IN_SERVICE,
+    mode = CellMode.NR_SA,
+    primary = CellSignal(CellRat.NR, power = -88, quality = -10, sinr = 20),
+    slotIndex = 0,
+    timestampNanos = 60 * SEC,
+    signals = listOf(CellSignal(CellRat.NR, -88, -10, 20, timingAdvance = 37)),
+)
+
+@Preview(name = "蜂窝信号 · 5G SA 只有 TA 原始值", widthDp = 390, heightDp = 1500)
+@Composable
+private fun CellSaTaPreview() = CellPreview(
+    buildCellState(true, previewSaReading, null, previewHistory, CellDisplayReading(20, 0, timestampNanos = 60 * SEC)),
     PermissionUiState(AppPermission.LOCATION_PRECISE, PermissionStatus.NotRequested),
 )
 

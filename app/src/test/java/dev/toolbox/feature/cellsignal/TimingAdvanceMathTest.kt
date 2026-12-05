@@ -1,0 +1,194 @@
+package dev.toolbox.feature.cellsignal
+
+import dev.toolbox.core.source.cellular.CellConnection
+import dev.toolbox.core.source.cellular.CellIdentityInfo
+import dev.toolbox.core.source.cellular.CellMode
+import dev.toolbox.core.source.cellular.CellRat
+import dev.toolbox.core.source.cellular.CellSignal
+import dev.toolbox.core.source.cellular.CellState
+import dev.toolbox.core.source.cellular.CellularReading
+import dev.toolbox.core.source.cellular.SimCells
+import dev.toolbox.core.source.cellular.SimCellsSnapshot
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import java.io.File
+
+class TimingAdvanceMathTest {
+
+    private val sec = 1_000_000_000L
+    private val now = 100 * sec
+
+    private fun reading(vararg signals: CellSignal, ageSec: Long = 0, state: CellState = CellState.IN_SERVICE) = CellularReading(
+        state = state,
+        mode = CellMode.LTE,
+        primary = signals.firstOrNull(),
+        slotIndex = 0,
+        timestampNanos = now - ageSec * sec,
+        signals = signals.toList(),
+    )
+
+    private fun row(rat: CellRat, ta: Int?) = CellRow(key = "k", role = CellRole.SERVING, rat = rat, timingAdvance = ta)
+
+    // ── 换算 ──
+
+    @Test
+    fun `distance follows the per rat step`() {
+        assertEquals(936.84, TimingAdvanceMath.distanceMeters(CellRat.LTE, 12)!!, 0.01)
+        assertEquals(0.0, TimingAdvanceMath.distanceMeters(CellRat.LTE, 0)!!, 0.0)
+        assertEquals(100_085.7, TimingAdvanceMath.distanceMeters(CellRat.LTE, 1282)!!, 1.0)
+        assertEquals(1660.38, TimingAdvanceMath.distanceMeters(CellRat.GSM, 3)!!, 0.01)
+        assertNull(TimingAdvanceMath.distanceMeters(CellRat.NR, 37))
+        assertNull(TimingAdvanceMath.distanceMeters(CellRat.WCDMA, 5))
+    }
+
+    @Test
+    fun `steps match the 3gpp definitions`() {
+        // LTE：16·Ts，Ts = 1/(15000×2048) s；GSM：48/13 µs；都取单程
+        val c = 299_792_458.0
+        assertEquals(c * 16 / (15_000.0 * 2048) / 2, TimingAdvanceMath.LTE_STEP_M, 0.01)
+        assertEquals(c * 48e-6 / 13 / 2, TimingAdvanceMath.GSM_STEP_M, 0.01)
+    }
+
+    @Test
+    fun `distance text rounds to 10 m below a kilometre`() {
+        assertEquals(TaDistanceText("940", TaDistanceUnit.METER), TimingAdvanceMath.distanceText(936.84))
+        assertEquals(TaDistanceText("80", TaDistanceUnit.METER), TimingAdvanceMath.distanceText(78.07))
+        assertEquals(TaDistanceText("1.0", TaDistanceUnit.KILOMETER), TimingAdvanceMath.distanceText(999.9))
+        assertEquals(TaDistanceText("2.3", TaDistanceUnit.KILOMETER), TimingAdvanceMath.distanceText(2345.0))
+        assertEquals(TaDistanceText("0", TaDistanceUnit.METER), TimingAdvanceMath.distanceText(0.0))
+    }
+
+    @Test
+    fun `hero reads below one step when ta is zero`() {
+        val zero = TaReading(CellRat.LTE, 0, 0.0, null).hero
+        assertEquals(TaHero(TaDistanceText("80", TaDistanceUnit.METER), below = true), zero)
+        val gsmZero = TaReading(CellRat.GSM, 0, 0.0, null).hero
+        assertEquals(TaHero(TaDistanceText("550", TaDistanceUnit.METER), below = true), gsmZero)
+        val twelve = TaReading(CellRat.LTE, 12, 936.84, null).hero
+        assertEquals(TaHero(TaDistanceText("940", TaDistanceUnit.METER), below = false), twelve)
+        assertNull(TaReading(CellRat.NR, 37, null, 37).hero)
+    }
+
+    @Test
+    fun `step and error are whole metres`() {
+        val lte = TaReading(CellRat.LTE, 12, 936.84, null)
+        assertEquals(78, lte.stepWholeMeters)
+        assertEquals(39, lte.errorWholeMeters)
+        val gsm = TaReading(CellRat.GSM, 3, 1660.38, null)
+        assertEquals(553, gsm.stepWholeMeters)
+        assertEquals(277, gsm.errorWholeMeters)
+        assertNull(TaReading(CellRat.NR, 37, null, 37).stepWholeMeters)
+        assertNull(TaReading(CellRat.NR, 37, null, 37).errorWholeMeters)
+    }
+
+    // ── 取哪一路 ──
+
+    @Test
+    fun `serving row wins over the signal callback`() {
+        val ta = servingTa(reading(CellSignal(CellRat.LTE, -97, timingAdvance = 12)), row(CellRat.LTE, 5), now)
+        assertEquals(TaReading(CellRat.LTE, 5, 5 * TimingAdvanceMath.LTE_STEP_M, null), ta)
+    }
+
+    @Test
+    fun `signal callback ta is used while fresh`() {
+        val ta = servingTa(reading(CellSignal(CellRat.LTE, -97, timingAdvance = 12), ageSec = 10), row(CellRat.LTE, null), now)!!
+        assertEquals(CellRat.LTE, ta.rat)
+        assertEquals(12, ta.value)
+        assertEquals(936.84, ta.distanceMeters!!, 0.01)
+        assertNull(ta.nrRaw)
+    }
+
+    @Test
+    fun `stale signal callback ta is ignored`() {
+        assertNull(servingTa(reading(CellSignal(CellRat.LTE, -97, timingAdvance = 12), ageSec = 40), row(CellRat.LTE, null), now))
+        // 刚好 30 秒还算
+        assertNotNull(servingTa(reading(CellSignal(CellRat.LTE, -97, timingAdvance = 12), ageSec = 30), null, now))
+        // 不判过期（预览）
+        assertNotNull(servingTa(reading(CellSignal(CellRat.LTE, -97, timingAdvance = 12), ageSec = 400), null, null))
+    }
+
+    @Test
+    fun `nsa carries the nr raw value alongside lte`() {
+        val r = reading(CellSignal(CellRat.LTE, -97, timingAdvance = 12), CellSignal(CellRat.NR, -88, timingAdvance = 37))
+        val ta = servingTa(r, null, now)!!
+        assertEquals(CellRat.LTE, ta.rat)
+        assertEquals(936.84, ta.distanceMeters!!, 0.01)
+        assertEquals(37, ta.nrRaw)
+    }
+
+    @Test
+    fun `nr only gives the raw value without distance`() {
+        val ta = servingTa(reading(CellSignal(CellRat.NR, -88, timingAdvance = 37)), null, now)!!
+        assertEquals(CellRat.NR, ta.rat)
+        assertEquals(37, ta.value)
+        assertNull(ta.distanceMeters)
+        assertEquals(37, ta.nrRaw)
+        // SA 时服务小区本身是 NR：它的 TA 也算 5G 原始值
+        val fromRow = servingTa(reading(CellSignal(CellRat.NR, -88)), row(CellRat.NR, 40), now)!!
+        assertEquals(TaReading(CellRat.NR, 40, null, 40), fromRow)
+    }
+
+    @Test
+    fun `gsm ta converts too`() {
+        val fromRow = servingTa(reading(CellSignal(CellRat.GSM, -80)), row(CellRat.GSM, 3), now)!!
+        assertEquals(1660.38, fromRow.distanceMeters!!, 0.01)
+        val fromSignal = servingTa(reading(CellSignal(CellRat.GSM, -80, timingAdvance = 2)), null, now)!!
+        assertEquals(CellRat.GSM, fromSignal.rat)
+        assertEquals(2, fromSignal.value)
+    }
+
+    @Test
+    fun `nothing reported gives null`() {
+        assertNull(servingTa(reading(CellSignal(CellRat.LTE, -97)), row(CellRat.LTE, null), now))
+        assertNull(servingTa(null, null, now))
+        // 不在服务中时信号回调那一路不算（这时页面也不显示这张卡）
+        assertNull(servingTa(reading(CellSignal(CellRat.LTE, -97, timingAdvance = 12), state = CellState.NO_SERVICE), null, now))
+        // 其余制式的行不换算
+        assertNull(servingTa(reading(CellSignal(CellRat.WCDMA, -90)), row(CellRat.WCDMA, 5), now))
+    }
+
+    // ── 进页面状态 ──
+
+    @Test
+    fun `page state picks up the serving cell ta and ages out the callback`() {
+        val cells = SimCellsSnapshot(
+            sims = listOf(
+                SimCells(
+                    slotIndex = 0, subscriptionId = 1, operatorName = null, isDataSim = true,
+                    cells = listOf(
+                        CellIdentityInfo(
+                            CellRat.LTE, registered = true, pci = 1, channel = 1300,
+                            signal = CellSignal(CellRat.LTE, -97, timingAdvance = 7), connection = CellConnection.PRIMARY,
+                        ),
+                    ),
+                    updatedNanos = now,
+                ),
+            ),
+            locationOn = true,
+            timestampNanos = now,
+        )
+        val withRow = buildCellState(true, reading(CellSignal(CellRat.LTE, -97, timingAdvance = 12)), cells, emptyList(), nowNanos = now)
+        assertEquals(7, withRow.ta?.value)
+        val callbackOnly = reading(CellSignal(CellRat.LTE, -97, timingAdvance = 12), ageSec = 10)
+        assertEquals(12, buildCellState(true, callbackOnly, null, emptyList(), nowNanos = now).ta?.value)
+        assertNull(buildCellState(true, callbackOnly, null, emptyList(), nowNanos = now + 25 * sec).ta)
+        // 不给时间（预览、现有调用）时不判过期
+        assertEquals(12, buildCellState(true, callbackOnly, null, emptyList()).ta?.value)
+    }
+
+    // ── 文案 ──
+
+    @Test
+    fun `units stay with their numbers`() {
+        val xml = File("src/main/res/values/strings_cellsignal_ta.xml").readText()
+            .replace(Regex("""<!--.*?-->""", RegexOption.DOT_MATCHES_ALL), "")
+        val loose = Regex("""(%\d\$[sd]|\d)[ \t](m|km|米|公里)""").findAll(xml).map { it.value }.toList()
+        assertEquals(emptyList<String>(), loose)
+        assertTrue(xml.contains("%3\$d\\u00A0m"))
+        assertFalse(xml.contains('\u00A0'))
+    }
+}

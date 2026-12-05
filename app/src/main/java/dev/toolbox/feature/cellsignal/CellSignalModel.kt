@@ -69,6 +69,7 @@ enum class CellRole { SERVING, SECONDARY, NEIGHBOR }
  * @property stable [key] 每次都指同一个小区。按序号生成的键不是（下一秒同一个序号可能是另一个小区），
  *   这种行不做出现的动画，免得把两个小区当成同一个。
  * @property bandwidthKhz 小区带宽（只有 LTE 报告）。
+ * @property timingAdvance 时间提前量的原始值（[CellSignal.timingAdvance]）；只有和这个小区有连接时才有。
  */
 data class CellRow(
     val key: String,
@@ -86,6 +87,7 @@ data class CellRow(
     val plmn: String? = null,
     val stable: Boolean = true,
     val bandwidthKhz: Int? = null,
+    val timingAdvance: Int? = null,
 )
 
 /**
@@ -123,6 +125,7 @@ fun cellRow(cell: CellIdentityInfo, key: String): CellRow = CellRow(
     areaCode = cell.areaCode,
     plmn = if (cell.mcc != null && cell.mnc != null) "${cell.mcc}-${cell.mnc}" else null,
     bandwidthKhz = cell.bandwidthKhz,
+    timingAdvance = cell.signal?.timingAdvance,
 )
 
 /**
@@ -263,6 +266,7 @@ fun chartSpan(points: List<SeriesPoint>, base: Span = BASE_SPAN, step: Float = 5
  * @property serving 主读数对应的服务小区（频段、PCI 用它）。
  * @property locationOn 系统定位开关；关着时系统不给小区信息。
  * @property display 状态栏图标背后的类型（不需要权限）；还没收到为 null。
+ * @property ta 服务基站的时间提前量（[servingTa]）；没有报告为 null。
  */
 data class CellSignalUiState(
     val present: Boolean = true,
@@ -273,6 +277,7 @@ data class CellSignalUiState(
     val locationOn: Boolean = true,
     val history: List<SeriesPoint> = emptyList(),
     val display: CellDisplayReading? = null,
+    val ta: TaReading? = null,
 ) {
     val status: CellPageStatus get() = cellPageStatus(present, reading?.state)
     val primary: CellSignal? get() = reading?.primary?.takeIf { status == CellPageStatus.LIVE }
@@ -290,17 +295,20 @@ fun buildCellState(
     cells: SimCellsSnapshot?,
     history: List<SeriesPoint>,
     display: CellDisplayReading? = null,
+    nowNanos: Long? = null,
 ): CellSignalUiState {
     val sims = cells?.sims.orEmpty().map(::simSection)
+    val serving = servingRow(sims, reading?.primary?.rat)
     return CellSignalUiState(
         present = present,
         reading = reading,
         cellsReceived = cells != null,
         sims = sims,
-        serving = servingRow(sims, reading?.primary?.rat),
+        serving = serving,
         locationOn = cells?.locationOn ?: true,
         history = history,
         display = display,
+        ta = servingTa(reading, serving, nowNanos),
     )
 }
 

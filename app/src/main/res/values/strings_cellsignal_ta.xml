@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 蜂窝信号页「离服务基站」那张卡和小区行里 TA 一项的文案。资源名用 cellsignal_ta_ 前缀。 -->
+<resources>
+    <string name="cellsignal_ta_title">离服务基站</string>
+    <string name="cellsignal_ta_caption">按时间提前量 TA 估</string>
+
+    <string name="cellsignal_ta_unit_m">m</string>
+    <string name="cellsignal_ta_unit_km">km</string>
+    <!-- TA 为 0：不到一档，%1$s 是一档的距离（「80」） -->
+    <string name="cellsignal_ta_below">&lt;\u00A0%1$s</string>
+
+    <!-- 读屏念的大数 -->
+    <string name="cellsignal_ta_description_m">离服务基站约 %1$s\u00A0米</string>
+    <string name="cellsignal_ta_description_km">离服务基站约 %1$s\u00A0公里</string>
+    <string name="cellsignal_ta_description_below">离服务基站不到 %1$s\u00A0米</string>
+
+    <!-- %1$d TA 原始值，%2$s 制式（LTE / GSM），%3$d 一档多少米，%4$d 半档（量化误差）多少米 -->
+    <string name="cellsignal_ta_detail">TA %1$d · %2$s 每档约 %3$d\u00A0m · 量化误差 ±%4$d\u00A0m</string>
+    <string name="cellsignal_ta_nr_extra">5G 载波的 TA 原始值 %1$d（各家调制解调器报法不一，不换算成距离）</string>
+    <string name="cellsignal_ta_nr_only">5G 的 TA 原始值 %1$d（各家调制解调器报法不一，不换算成距离）</string>
+    <string name="cellsignal_ta_none">调制解调器这会儿没报 TA。只有正在传数据时才有，很多机型一直不报。关掉 Wi-Fi、用移动数据刷点东西再回来看。</string>
+    <string name="cellsignal_ta_limit">这是按信号传播时间折算的直线距离，只说多远，不说方向。城市里信号绕路会偏大几百米；室内分布、拉远天线算到的是线缆那一头。</string>
+
+    <!-- 小区行第二行里的一项 -->
+    <string name="cellsignal_ta_row">TA %1$d</string>
+</resources>

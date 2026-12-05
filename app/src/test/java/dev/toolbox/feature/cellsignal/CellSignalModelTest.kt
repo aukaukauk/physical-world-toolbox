@@ -279,6 +279,14 @@ class CellSignalModelTest {
     }
 
     @Test
+    fun `cell row carries the timing advance`() {
+        val withTa = CellIdentityInfo(CellRat.LTE, true, pci = 1, channel = 1300, signal = CellSignal(CellRat.LTE, -97, timingAdvance = 12))
+        assertEquals(12, cellRow(withTa, "k").timingAdvance)
+        assertNull(cellRow(CellIdentityInfo(CellRat.LTE, true, pci = 1, signal = CellSignal(CellRat.LTE, -97)), "k").timingAdvance)
+        assertNull(cellRow(CellIdentityInfo(CellRat.LTE, true, pci = 1), "k").timingAdvance)
+    }
+
+    @Test
     fun `numbers use the minus sign`() {
         assertEquals("−97", signed(-97))
         assertEquals("14", signed(14))

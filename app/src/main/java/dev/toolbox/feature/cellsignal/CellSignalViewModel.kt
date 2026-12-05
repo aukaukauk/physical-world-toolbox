@@ -138,7 +138,10 @@ class CellSignalViewModel(
     } else {
         // 图标类型不要权限，不受 active 控制
         val display = cellular.displayInfo.map<CellDisplayReading, CellDisplayReading?> { it }.onStart { emit(null) }
-        combine(signal, cells, history, display) { r, c, h, d -> buildCellState(true, r, c, h, d) }
+        // 曲线每秒发一次，状态跟着每秒重算：信号回调那一路的 TA 过期判断靠它跟上
+        combine(signal, cells, history, display) { r, c, h, d ->
+            buildCellState(true, r, c, h, d, nowNanos = SystemClock.elapsedRealtimeNanos())
+        }
             .flowOn(Dispatchers.Default)
     }.stateInScreen(viewModelScope, CellSignalUiState(present = cellular != null))
 
