@@ -10,6 +10,20 @@ fun interface FelicaTransport {
     fun transceive(frame: ByteArray): ByteArray
 }
 
+/**
+ * 一条 DESFire 命令：命令码加参数。「还有后续帧」已经接好，[DesfireReply.status] 是最后一帧的状态码。
+ * 通信断了抛 [CardLostException]。
+ */
+fun interface DesfireTransport {
+    fun command(code: Int, params: ByteArray): DesfireReply
+}
+
+/**
+ * 一条 DESFire 命令的应答。[status] 是 DESFire 自己的状态码（00 成功、A0 没有这个应用……），
+ * [data] 是各帧的数据按顺序接起来；[status] 不是 00 时 [data] 只是出错之前收到的部分。
+ */
+class DesfireReply(val status: Int, val data: ByteArray)
+
 /** 卡是按哪种射频技术被发现的。一个标签对象只对应一种。 */
 enum class TransitTech { ISO_DEP_A, ISO_DEP_B, FELICA }
 

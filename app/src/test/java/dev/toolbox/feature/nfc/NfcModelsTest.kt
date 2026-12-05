@@ -14,6 +14,7 @@ import dev.toolbox.core.nfc.transit.TransitCurrency
 import dev.toolbox.core.nfc.transit.TransitFact
 import dev.toolbox.core.nfc.transit.TransitFactKey
 import dev.toolbox.core.nfc.transit.TransitFactValue
+import dev.toolbox.core.nfc.transit.TransitField
 import dev.toolbox.core.nfc.transit.TransitGap
 import dev.toolbox.core.nfc.transit.TransitPart
 import dev.toolbox.core.nfc.transit.TransitScheme
@@ -247,6 +248,70 @@ class NfcModelsTest {
             assertEquals(R.string.nfc_transit_part_card_number, transitPartLabel(TransitPart.CARD_INFO, scheme, dated))
         }
         assertEquals("1234 5678 9012 3456", formatCardNumber("1234567890123456"))
+    }
+
+    @Test
+    fun `Australian dollars show two decimal places`() {
+        val aud = TransitCurrency.AUD
+        assertEquals("−1.82", formatMoney(-182, aud))
+        assertEquals("12.50", formatMoney(1250, aud))
+        assertEquals("0.00", formatMoney(0, aud))
+        assertEquals("−100.00", formatMoney(-10_000, aud))
+        assertEquals("1000.00", formatMoney(100_000, aud))
+    }
+
+    @Test
+    fun `an Opal card shows a card number and its facts but no validity or records`() {
+        assertEquals(TransitCurrency.AUD, TransitScheme.OPAL.currency)
+        val lastTap = TransitFact(TransitFactKey.LAST_TAP, TransitFactValue.Moment(LocalDateTime.of(2015, 7, 27, 18, 24)))
+        val trips = TransitFact(TransitFactKey.WEEKLY_TRIPS, TransitFactValue.Count(2))
+        val card = TransitCard(TransitScheme.OPAL, null, -182, null, null, emptyList(), facts = listOf(lastTap, trips))
+        assertEquals(listOf(TransitRow.CardNumber, TransitRow.Fact(lastTap), TransitRow.Fact(trips)), card.fieldRows())
+        assertFalse(TransitField.TRANSACTIONS in TransitScheme.OPAL.fields)
+        // 卡号不合常理时那句话说的是卡号；没有有效期一行，不提有效期
+        assertEquals(R.string.nfc_transit_part_card_number, transitPartLabel(TransitPart.CARD_INFO, TransitScheme.OPAL, card))
+        assertEquals(R.string.nfc_transit_part_card_number, transitPartLabel(TransitPart.CARD_INFO, TransitScheme.OPAL))
+        assertEquals("3085 2201 2345 6783", formatCardNumber("3085220123456783"))
+    }
+
+    @Test
+    fun `fact values are written according to their row`() {
+        fun text(key: TransitFactKey, value: TransitFactValue) = TransitFact(key, value).text()
+        assertEquals(TransitFactText.Raw("7100"), text(TransitFactKey.CITY_CODE, TransitFactValue.Code("7100")))
+        // 时间到分钟，原样显示
+        assertEquals(
+            TransitFactText.Raw("2015-07-27 18:24"),
+            text(TransitFactKey.LAST_TAP, TransitFactValue.Moment(LocalDateTime.of(2015, 7, 27, 18, 24, 59))),
+        )
+        assertEquals(
+            TransitFactText.Raw("2026-01-02 03:04"),
+            text(TransitFactKey.LAST_TAP, TransitFactValue.Moment(LocalDateTime.of(2026, 1, 2, 3, 4))),
+        )
+        // 交通方式按序号取名字；没有名字的序号照原样写
+        assertEquals(TransitFactText.Res(R.string.nfc_transit_opal_mode_rail), text(TransitFactKey.LAST_MODE, TransitFactValue.Choice(0)))
+        assertEquals(TransitFactText.Res(R.string.nfc_transit_opal_mode_ferry), text(TransitFactKey.LAST_MODE, TransitFactValue.Choice(1)))
+        assertEquals(TransitFactText.Res(R.string.nfc_transit_opal_mode_bus), text(TransitFactKey.LAST_MODE, TransitFactValue.Choice(2)))
+        assertEquals(TransitFactText.Raw("3"), text(TransitFactKey.LAST_MODE, TransitFactValue.Choice(3)))
+        // 次数带「次」；到 15 写「15 次或更多」
+        assertEquals(TransitFactText.Res(R.string.nfc_transit_count_trips, 0), text(TransitFactKey.WEEKLY_TRIPS, TransitFactValue.Count(0)))
+        assertEquals(TransitFactText.Res(R.string.nfc_transit_count_trips, 14), text(TransitFactKey.WEEKLY_TRIPS, TransitFactValue.Count(14)))
+        assertEquals(TransitFactText.Res(R.string.nfc_transit_count_trips_max), text(TransitFactKey.WEEKLY_TRIPS, TransitFactValue.Count(15)))
+        // 开关的说法看是哪一行
+        assertEquals(TransitFactText.Res(R.string.nfc_transit_flag_on), text(TransitFactKey.AUTO_TOP_UP, TransitFactValue.Flag(true)))
+        assertEquals(TransitFactText.Res(R.string.nfc_transit_flag_off), text(TransitFactKey.AUTO_TOP_UP, TransitFactValue.Flag(false)))
+        assertEquals(TransitFactText.Res(R.string.nfc_transit_blocked_yes), text(TransitFactKey.BLOCKED, TransitFactValue.Flag(true)))
+        assertEquals(TransitFactText.Res(R.string.nfc_transit_blocked_no), text(TransitFactKey.BLOCKED, TransitFactValue.Flag(false)))
+    }
+
+    @Test
+    fun `the Opal mode names follow the codes on the card`() {
+        // 单元测试的工作目录是 app 模块
+        val xml = File("src/main/res/values/strings_nfc_transit.xml").readText()
+        fun named(name: String) = Regex("""<string name="$name">(.*?)</string>""").find(xml)?.groupValues?.get(1)
+        // 0 铁路、1 渡轮或轻轨、2 巴士：读卡器只给这三个序号
+        assertEquals("铁路", named("nfc_transit_opal_mode_rail"))
+        assertEquals("渡轮或轻轨", named("nfc_transit_opal_mode_ferry"))
+        assertEquals("巴士", named("nfc_transit_opal_mode_bus"))
     }
 
     @Test

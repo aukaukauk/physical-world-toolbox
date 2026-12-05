@@ -35,6 +35,11 @@ class TransitProberTest {
     /** 国内钱包一个都没认出时才试韩国卡：T-money、Cashbee 各选一次（这里都回 6A82）。 */
     private val koreaAbsent = arrayOf(Exchange(tmoneySelect, "6A82"), Exchange(cashbeeSelect, "6A82"))
 
+    private val opalSelect = "905A00000331455300"
+
+    /** A 型卡上前两族都没认出时再试 DESFire：这里回 6E00，不是 DESFire 卡，这一族就此跳过。 */
+    private val desfireAbsent = arrayOf(Exchange(opalSelect, "6E00"))
+
     /** 构造的公共应用信息：卡号 3100000000000000001，启用日 2024-02-29，有效期 2034-02-28。 */
     private val publicInfo = "00000000000000000201" + "03100000000000000001" + "202402292034022800009000"
 
@@ -122,9 +127,9 @@ class TransitProberTest {
 
     private fun probe(tag: FakeTag): TransitResult? = TransitProber.read(tag, clock).also { tag.assertDone() }
 
-    /** 只探测给出的这几项钱包，不带后面的韩国卡一族。 */
+    /** 只探测给出的这几项钱包，不带后面的韩国卡、DESFire 两族。 */
     private fun probe(tag: FakeTag, vararg wallets: WalletVariant): TransitResult? =
-        TransitProber.read(tag, clock, wallets.toList(), ksx6924 = emptyList()).also { tag.assertDone() }
+        TransitProber.read(tag, clock, wallets.toList(), ksx6924 = emptyList(), desfireCards = emptyList()).also { tag.assertDone() }
 
     /** 测试用的钱包：读法和交通联合一样，只是选应用的命令、射频类型不同。 */
     private class TestWallet(
@@ -179,9 +184,10 @@ class TransitProberTest {
             Exchange(shenzhenSelect, "6A82"),
             *lastWalletsAbsent,
             *koreaAbsent,
+            *desfireAbsent,
         )
         assertEquals(TransitResult.NotTransitCard, probe(tag))
-        assertEquals(List(7) { TransitProber.PROBE_TIMEOUT_MILLIS }, tag.timeouts)
+        assertEquals(List(8) { TransitProber.PROBE_TIMEOUT_MILLIS }, tag.timeouts)
         assertEquals(1, tag.closes)
     }
 
@@ -200,6 +206,7 @@ class TransitProberTest {
                     Exchange(shenzhenSelect, "6A82"),
                     *lastWalletsAbsent,
                     *koreaAbsent,
+                    *desfireAbsent,
                 ),
             ),
         )
@@ -213,6 +220,7 @@ class TransitProberTest {
                 Exchange(shenzhenSelect, "6A82"),
                 *lastWalletsAbsent,
                 *koreaAbsent,
+                *desfireAbsent,
             )
         assertEquals(TransitResult.NotTransitCard, probe(stillThere))
         assertEquals(1, stillThere.reconnects)
@@ -762,7 +770,12 @@ class TransitProberTest {
     }
 
     @Test fun `a Snapper card on the T-money application is not recognised`() {
-        val tag = typeA(*walletsAbsent(TransitTech.ISO_DEP_A), Exchange(tmoneySelect, koreaFci("02")), Exchange(cashbeeSelect, "6A82"))
+        val tag = typeA(
+            *walletsAbsent(TransitTech.ISO_DEP_A),
+            Exchange(tmoneySelect, koreaFci("02")),
+            Exchange(cashbeeSelect, "6A82"),
+            *desfireAbsent,
+        )
         assertEquals(TransitResult.NotTransitCard, probe(tag))
         assertFalse(tag.sent.contains(koreaBalance))
         // 没有放宽过超时：没有认出任何一项
@@ -780,7 +793,12 @@ class TransitProberTest {
     }
 
     @Test fun `a refused T-money selection is reported when nothing is recognised`() {
-        val tag = typeA(*walletsAbsent(TransitTech.ISO_DEP_A), Exchange(tmoneySelect, "6985"), Exchange(cashbeeSelect, "6A82"))
+        val tag = typeA(
+            *walletsAbsent(TransitTech.ISO_DEP_A),
+            Exchange(tmoneySelect, "6985"),
+            Exchange(cashbeeSelect, "6A82"),
+            *desfireAbsent,
+        )
         assertEquals(
             TransitResult.Failed(TransitScheme.TMONEY, TransitGap(TransitPart.IDENTIFY, TransitGap.Cause.REFUSED, 0x6985)),
             probe(tag),
@@ -789,7 +807,8 @@ class TransitProberTest {
 
     @Test fun `the same refusal from every select in both families means select by name is unsupported`() {
         val selects = walletsAbsent(TransitTech.ISO_DEP_A).map { it.command } + tmoneySelect + cashbeeSelect
-        val tag = typeA(*selects.map { Exchange(it, "6D00") }.toTypedArray())
+        // 不认这条命令的卡对包装过的 DESFire 命令也回 6D00：不是 DESFire 卡
+        val tag = typeA(*(selects + opalSelect).map { Exchange(it, "6D00") }.toTypedArray())
         assertEquals(TransitResult.NotTransitCard, probe(tag))
     }
 
@@ -798,6 +817,7 @@ class TransitProberTest {
             Exchange(walletOne.selectCommand, "不理"),
             Exchange(walletTwo.selectCommand, "不理"),
             *koreaAbsent,
+            *desfireAbsent,
         )
         val result = TransitProber.read(tag, clock, listOf(walletOne, walletTwo, TUnionWallet))
         tag.assertDone()
@@ -856,6 +876,156 @@ class TransitProberTest {
         )
         assertEquals(TransitResult.Lost(TransitScheme.CASHBEE), probe(tag))
         assertEquals(0, tag.reconnects)
+    }
+
+    // ── DESFire ──
+
+    private val opalReadFile = "90BD0000070700000000000000"
+
+    /** 照布局造的 Opal 文件 7：卡号 3085220123456783，余额 −1.50 澳元。 */
+    private val opalFile = "4E61BC00439A40EDFFC30BFDA358CDAB"
+
+    /** Opal 从选应用到读完。 */
+    private val opalCard = arrayOf(Exchange(opalSelect, "9100"), Exchange(opalReadFile, opalFile + "9100"))
+
+    /** A 型卡上标准选应用的两族该发的，都回 6A82。 */
+    private val standardAbsent = arrayOf(*walletsAbsent(TransitTech.ISO_DEP_A), *koreaAbsent)
+
+    /** 测试用的 DESFire 应用：读法和 Opal 一样，只是应用号不同。 */
+    private class TestDesfireCard(override val application: ByteArray) : DesfireCardReader by OpalReader
+
+    private val desfireTwo = TestDesfireCard("A1A2A3".hexToByteArray())
+    private val desfireTwoSelect = "905A000003A1A2A300"
+    private val desfireThree = TestDesfireCard("B1B2B3".hexToByteArray())
+    private val desfireThreeSelect = "905A000003B1B2B300"
+
+    /** 只探测给出的这几个 DESFire 应用，前面的两族不带。 */
+    private fun probeDesfire(tag: FakeTag, vararg cards: DesfireCardReader): TransitResult? =
+        TransitProber.read(tag, clock, emptyList(), ksx6924 = emptyList(), desfireCards = cards.toList()).also { tag.assertDone() }
+
+    @Test fun `an Opal card is read after every standard selection with no reconnect in between`() {
+        val tag = typeA(*standardAbsent, *opalCard)
+        val card = (probe(tag) as TransitResult.Success).cards.single()
+        assertEquals(TransitScheme.OPAL, card.scheme)
+        assertEquals("3085220123456783", card.cardNumber)
+        assertEquals(-150L, card.balanceMinor)
+        assertEquals(listOf(TransitNotice.OPAL_NO_HISTORY), card.notices)
+        // 钱包族 5 条、韩国族 2 条标准选应用，然后选 Opal，接着就是读文件 7
+        assertEquals(standardAbsent.map { it.command } + opalSelect + opalReadFile, tag.sent)
+        assertEquals(List(8) { TransitProber.PROBE_TIMEOUT_MILLIS } + TransitProber.READ_TIMEOUT_MILLIS, tag.timeouts)
+        assertEquals(0, tag.reconnects)
+        assertEquals(1, tag.closes)
+    }
+
+    @Test fun `a type A card without the Opal application is not a transit card`() {
+        val tag = typeA(*standardAbsent, Exchange(opalSelect, "91A0"))
+        assertEquals(TransitResult.NotTransitCard, probe(tag))
+        assertEquals(standardAbsent.map { it.command } + opalSelect, tag.sent)
+        assertEquals(0, tag.reconnects)
+    }
+
+    @Test fun `nothing DESFire is sent to a type B card`() {
+        val tag = FakeTag(setOf(TransitTech.ISO_DEP_B), arrayOf(*walletsAbsent(TransitTech.ISO_DEP_B), *koreaAbsent))
+        assertEquals(TransitResult.NotTransitCard, probe(tag))
+        assertTrue(tag.sent.none { it.startsWith("905A") })
+    }
+
+    @Test fun `a card that does not answer in DESFire form skips the rest of the family`() {
+        for (sw in listOf("6E00", "6D00", "6A82", "9000")) {
+            val tag = typeA(Exchange(opalSelect, sw))
+            assertEquals(TransitResult.NotTransitCard, probeDesfire(tag, OpalReader, desfireTwo))
+            assertFalse(tag.sent.contains(desfireTwoSelect))
+        }
+    }
+
+    @Test fun `a missing or unselectable application moves on to the next one`() {
+        for (status in listOf("91A0", "91AE", "919D")) {
+            val tag = typeA(
+                Exchange(opalSelect, status),
+                Exchange(desfireTwoSelect, "9100"),
+                Exchange(opalReadFile, opalFile + "9100"),
+            )
+            assertEquals(-150L, (probeDesfire(tag, OpalReader, desfireTwo) as TransitResult.Success).cards.single().balanceMinor)
+            assertEquals(
+                listOf(
+                    TransitProber.PROBE_TIMEOUT_MILLIS, TransitProber.PROBE_TIMEOUT_MILLIS, TransitProber.READ_TIMEOUT_MILLIS,
+                ),
+                tag.timeouts,
+            )
+        }
+    }
+
+    @Test fun `a recognised DESFire application ends the family`() {
+        val tag = typeA(*opalCard)
+        assertEquals(TransitScheme.OPAL, (probeDesfire(tag, OpalReader, desfireTwo) as TransitResult.Success).cards.single().scheme)
+        assertFalse(tag.sent.contains(desfireTwoSelect))
+    }
+
+    @Test fun `a silent DESFire selection reconnects to tell absent from removed`() {
+        val stillThere = typeA(Exchange(opalSelect, "不理"), Exchange(desfireTwoSelect, "91A0"))
+        assertEquals(TransitResult.NotTransitCard, probeDesfire(stillThere, OpalReader, desfireTwo))
+        assertEquals(1, stillThere.reconnects)
+
+        val removed = typeA(Exchange(opalSelect, "不理"), present = false)
+        assertEquals(TransitResult.Lost(null), probeDesfire(removed, OpalReader, desfireTwo))
+        assertEquals(1, removed.reconnects)
+        assertEquals(1, removed.closes)
+    }
+
+    @Test fun `two silent DESFire selections in a row end the family`() {
+        val tag = typeA(Exchange(opalSelect, "不理"), Exchange(desfireTwoSelect, "不理"))
+        assertEquals(TransitResult.NotTransitCard, probeDesfire(tag, OpalReader, desfireTwo, desfireThree))
+        assertFalse(tag.sent.contains(desfireThreeSelect))
+        assertEquals(2, tag.reconnects)
+    }
+
+    @Test fun `an Opal card lifted while its file is read is lost as Opal without a reconnect`() {
+        val tag = typeA(*standardAbsent, Exchange(opalSelect, "9100"), Exchange(opalReadFile, "断开"))
+        assertEquals(TransitResult.Lost(TransitScheme.OPAL), probe(tag))
+        assertEquals(0, tag.reconnects)
+        assertEquals(1, tag.closes)
+    }
+
+    @Test fun `an Opal file that needs authentication is a failure on the balance`() {
+        val tag = typeA(*standardAbsent, Exchange(opalSelect, "9100"), Exchange(opalReadFile, "91AE"))
+        val failed = probe(tag) as TransitResult.Failed
+        assertEquals(TransitScheme.OPAL, failed.scheme)
+        assertEquals(TransitGap(TransitPart.BALANCE, TransitGap.Cause.REFUSED, 0x91AE), failed.gap)
+    }
+
+    @Test fun `the DESFire family is not tried once the probe budget is spent`() {
+        val tag = typeA(
+            *walletsAbsent(TransitTech.ISO_DEP_A),
+            Exchange(tmoneySelect, "6A82"),
+            Exchange(cashbeeSelect, "6A82") { nowMillis = TransitProber.PROBE_BUDGET_MILLIS.toLong() },
+        )
+        assertEquals(TransitResult.NotTransitCard, probe(tag))
+        assertFalse(tag.sent.contains(opalSelect))
+    }
+
+    @Test fun `an Opal card is found even when every standard selection gets the same refusal`() {
+        val refusals = standardAbsent.map { Exchange(it.command, "6D00") }.toTypedArray()
+        val tag = typeA(*refusals, *opalCard)
+        assertEquals(TransitScheme.OPAL, (probe(tag) as TransitResult.Success).cards.single().scheme)
+
+        // DESFire 卡上没有 Opal：DESFire 的状态码不进「每条都回同一个状态字」的比较，仍然是不认按名选应用
+        val noOpal = typeA(*refusals, Exchange(opalSelect, "91A0"))
+        assertEquals(TransitResult.NotTransitCard, probe(noOpal))
+    }
+
+    @Test fun `a refused standard selection is still reported when no DESFire application is found`() {
+        val tag = typeA(
+            Exchange(select, "6985"),
+            *standardAbsent.drop(1).toTypedArray(),
+            Exchange(opalSelect, "91A0"),
+        )
+        assertEquals(
+            TransitResult.Failed(TransitScheme.T_UNION, TransitGap(TransitPart.IDENTIFY, TransitGap.Cause.REFUSED, 0x6985)),
+            probe(tag),
+        )
+        // 认出了 Opal 就报 Opal
+        val opal = typeA(Exchange(select, "6985"), *standardAbsent.drop(1).toTypedArray(), *opalCard)
+        assertEquals(TransitScheme.OPAL, (probe(opal) as TransitResult.Success).cards.single().scheme)
     }
 
     // ── FeliCa 路 ──

@@ -41,6 +41,7 @@ object TransitProber {
         wallets: List<WalletVariant>,
         felicaCards: List<FelicaCardReader> = FELICA_CARDS,
         ksx6924: List<Ksx6924Card> = KSX6924_CARDS,
+        desfireCards: List<DesfireCardReader> = DESFIRE_CARDS,
     ): TransitResult? {
         val start = nanoTime()
         val elapsedMillis = { (nanoTime() - start) / 1_000_000 }
@@ -61,7 +62,7 @@ object TransitProber {
         }
         val link = tag.openApdu() ?: return null
         return try {
-            ApduProbe(link, tech, elapsedMillis).run(wallets, ksx6924)
+            ApduProbe(link, tech, elapsedMillis).run(wallets, ksx6924, desfireCards)
         } finally {
             link.close()
         }
@@ -76,6 +77,12 @@ private val WALLET_VARIANTS: List<WalletVariant> = listOf(TUnionWallet, CityUnio
 
 /** 韩国交通卡，按这个顺序试：T-money 的应用号有几个来源确认过，Cashbee 的只有一个。 */
 private val KSX6924_CARDS: List<Ksx6924Card> = listOf(Ksx6924Card.TMONEY, Ksx6924Card.CASHBEE)
+
+/** 认得的 DESFire 应用，按选的顺序。 */
+private val DESFIRE_CARDS: List<DesfireCardReader> = listOf(OpalReader)
+
+/** DESFire 卡只有 A 型。 */
+private val DESFIRE_TECHS = setOf(TransitTech.ISO_DEP_A)
 
 /** 认得的 FeliCa 系统，按轮询的顺序；盲轮询时见 [FelicaCardReader.mayIgnoreSystemCodeRequest]。 */
 private val FELICA_CARDS: List<FelicaCardReader> = listOf(JapanIcReader, OctopusReader)
@@ -106,11 +113,13 @@ private class ApduProbe(
 
     /**
      * 按族探测，一族里认出了就不再试别的族。国内电子钱包族排第一，认出几个读几个（一张卡上可以同时有地方钱包和
-     * 交通联合）；韩国卡排第二，认出一个就停。
+     * 交通联合）；韩国卡排第二，认出一个就停；DESFire 排最后、只在 A 型卡上试：它的命令是私有的，
+     * 放在标准的选应用后面，认出一个就停。
      */
-    fun run(wallets: List<WalletVariant>, ksx6924: List<Ksx6924Card>): TransitResult {
+    fun run(wallets: List<WalletVariant>, ksx6924: List<Ksx6924Card>, desfireCards: List<DesfireCardReader>): TransitResult {
         var end = probeFamily(wallets.map(::walletProbe), firstOnly = false)
         if (end is ProbeEnd.Done && !recognized) end = probeFamily(ksx6924.map(::ksx6924Probe), firstOnly = true)
+        if (end is ProbeEnd.Done && !recognized && tech in DESFIRE_TECHS) end = probeDesfire(desfireCards)
         combine(outcomes)?.let { return it }
         if (end is ProbeEnd.Gone) return TransitResult.Lost(end.scheme)
         return unrecognized()
@@ -147,27 +156,62 @@ private class ApduProbe(
                 }
                 is WalletRead.Recognized -> {
                     answers += SW_SELECTED
-                    when (val result = read.result) {
-                        is TransitResult.Success -> {
-                            outcomes += result
-                            // 读到一半断了：卡已经拿开，不再选下一个应用
-                            if (result.cards.any { card -> card.gaps.any { it.cause == TransitGap.Cause.LOST } }) {
-                                return ProbeEnd.Gone(item.scheme)
-                            }
-                        }
-                        is TransitResult.Failed -> outcomes += result
-                        is TransitResult.Lost -> {
-                            outcomes += result
-                            return ProbeEnd.Gone(item.scheme)
-                        }
-                        // APDU 路的读卡器不会给这两种，留着让 when 穷尽
-                        TransitResult.NotTransitCard, TransitResult.NoSupportedTech -> Unit
-                    }
+                    if (record(read.result)) return ProbeEnd.Gone(item.scheme)
                     if (firstOnly) break
                 }
             }
         }
         return ProbeEnd.Done
+    }
+
+    /**
+     * DESFire 一族：逐个用包装成 APDU 的「选应用」试，认出一个就停。选应用回 A0（没有这个应用）或别的 91 xx
+     * 都算「不是这一种」，试下一种；回的不是 91 xx，这张卡不是 DESFire，或者不认这种包装，整族跳过。
+     * 这些状态码不进 [answers]：那里比的是标准选应用的回答。
+     *
+     * 前面不用重连：卡在一次激活里由第一条命令定下帧格式，前面的标准选应用和这里的包装命令是同一种格式。
+     */
+    private fun probeDesfire(readers: List<DesfireCardReader>): ProbeEnd {
+        val desfire = WrappedDesfire(transport)
+        var mutes = 0
+        for (reader in readers) {
+            if (!mayProbe()) break
+            link.setTimeout(TransitProber.PROBE_TIMEOUT_MILLIS)
+            val status = try {
+                desfire.selectApplication(reader.application)
+            } catch (_: NotDesfireException) {
+                break
+            } catch (_: CardLostException) {
+                if (!link.reconnect()) return ProbeEnd.Gone(null)
+                if (++mutes >= 2) break
+                continue
+            }
+            mutes = 0
+            if (status != DESFIRE_OK) continue
+            link.setTimeout(TransitProber.READ_TIMEOUT_MILLIS)
+            val result = reader.read(desfire) { elapsedMillis() >= TransitProber.TOTAL_BUDGET_MILLIS }
+            if (record(result)) return ProbeEnd.Gone(reader.scheme)
+            break
+        }
+        return ProbeEnd.Done
+    }
+
+    /** 记下认出来的一项读成什么样。返回 true 表示读到一半断了：卡已经拿开，不再选下一个应用。 */
+    private fun record(result: TransitResult): Boolean = when (result) {
+        is TransitResult.Success -> {
+            outcomes += result
+            result.cards.any { card -> card.gaps.any { it.cause == TransitGap.Cause.LOST } }
+        }
+        is TransitResult.Failed -> {
+            outcomes += result
+            false
+        }
+        is TransitResult.Lost -> {
+            outcomes += result
+            true
+        }
+        // APDU 路的读卡器不会给这两种，留着让 when 穷尽
+        TransitResult.NotTransitCard, TransitResult.NoSupportedTech -> false
     }
 
     private fun mayProbe(): Boolean = withinProbeBudget(elapsedMillis(), recognized)
@@ -316,10 +360,10 @@ private fun combine(outcomes: List<TransitResult>): TransitResult? {
 private fun cardsOf(outcome: TransitResult): List<TransitCard> = when (outcome) {
     is TransitResult.Success -> outcome.cards
     is TransitResult.Failed -> {
-        // 读卡器给了其余各部分的缺口就照用（日本交通 IC 卡余额没读成时照样读记录，八达通除了余额没有别的部分）。
-        // 没给的是 APDU 路的读卡器。国内钱包只在余额没读成、又没有卡信息时给这个，余额没读成就不再读记录，
-        // 所以记录记成没有去读，原因跟着余额。韩国卡一族只在国内钱包一个都没认出时才试、认出一个就停，
-        // 它的结果不会和别的卡一起列出，到不了这里
+        // 读卡器给了其余各部分的缺口就照用（日本交通 IC 卡余额没读成时照样读记录，八达通除了余额没有别的部分，
+        // Opal 的卡号和余额在同一个文件里）。没给的是钱包和韩国卡的读卡器。国内钱包只在余额没读成、又没有卡信息时
+        // 给这个，余额没读成就不再读记录，所以记录记成没有去读，原因跟着余额。韩国卡、DESFire 两族只在前面的族
+        // 一个都没认出时才试、认出一个就停，它们的结果不会和别的卡一起列出，到不了这里
         val others = outcome.otherGaps ?: listOfNotNull(
             TransitGap(TransitPart.TRANSACTIONS, outcome.gap.cause, outcome.gap.sw, skipped = true)
                 .takeIf { outcome.scheme.hasTransactions },

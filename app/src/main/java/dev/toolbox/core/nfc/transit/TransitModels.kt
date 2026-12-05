@@ -7,7 +7,7 @@ import java.time.LocalDateTime
 enum class TransitField { CARD_NUMBER, VALIDITY, TRANSACTIONS }
 
 /** [fractionDigits] 是这种卡记账的最小单位有几位小数，不一定是币种本身的。 */
-enum class TransitCurrency(val fractionDigits: Int) { CNY(2), JPY(0), HKD(1), KRW(0) }
+enum class TransitCurrency(val fractionDigits: Int) { CNY(2), JPY(0), HKD(1), KRW(0), AUD(2) }
 
 /** 认得的卡种，自带显示要用的币种和字段。 */
 enum class TransitScheme(val currency: TransitCurrency, val fields: Set<TransitField>) {
@@ -37,6 +37,12 @@ enum class TransitScheme(val currency: TransitCurrency, val fields: Set<TransitF
 
     /** 韩国 Cashbee。和 T-money 同一个标准，按同一套布局读。 */
     CASHBEE(TransitCurrency.KRW, setOf(TransitField.CARD_NUMBER, TransitField.VALIDITY, TransitField.TRANSACTIONS)),
+
+    /**
+     * 悉尼 Opal。不认证能读的只有一个 16 字节的文件：余额、卡号和最后一次刷卡的情况在 [TransitCard.facts] 里；
+     * 卡里没有有效期，逐笔记录不认证读不到。
+     */
+    OPAL(TransitCurrency.AUD, setOf(TransitField.CARD_NUMBER)),
 }
 
 /**
@@ -65,10 +71,22 @@ data class TransitCard(
 /** 字段卡里多出来的一行。页面按 [key] 取行名，按 [value] 的种类变成文字。 */
 data class TransitFact(val key: TransitFactKey, val value: TransitFactValue)
 
-/** [TransitFact] 的值。 */
+/** [TransitFact] 的值。怎么写成文字由页面按 [TransitFact.key] 定。 */
 sealed interface TransitFactValue {
     /** 卡里的原始代码，十六进制大写，原样显示。 */
     data class Code(val hex: String) : TransitFactValue
+
+    /** 一个次数。 */
+    data class Count(val n: Int) : TransitFactValue
+
+    /** 一个开关。 */
+    data class Flag(val on: Boolean) : TransitFactValue
+
+    /** 卡内的本地时间，原样显示，不换时区。 */
+    data class Moment(val time: LocalDateTime) : TransitFactValue
+
+    /** 一个小枚举的序号（交通方式 0、1、2），页面按键和序号取文字。 */
+    data class Choice(val index: Int) : TransitFactValue
 }
 
 /** 字段卡里多出来的行是哪一种。 */
@@ -78,6 +96,21 @@ enum class TransitFactKey {
 
     /** 卡里存的原始应用序列号，不一定等于卡面上印的号码。 */
     SERIAL_RAW,
+
+    /** 最后一次刷卡的时间（[TransitFactValue.Moment]）。 */
+    LAST_TAP,
+
+    /** 最后一次刷卡乘的交通方式（[TransitFactValue.Choice]：0 铁路、1 渡轮或轻轨、2 巴士）。 */
+    LAST_MODE,
+
+    /** 本周已经计费的行程数（[TransitFactValue.Count]），到 [OPAL_WEEKLY_TRIPS_CAP] 就不再增加。 */
+    WEEKLY_TRIPS,
+
+    /** 自动充值开没开（[TransitFactValue.Flag]）。 */
+    AUTO_TOP_UP,
+
+    /** 卡是不是被冻结了（[TransitFactValue.Flag]）。 */
+    BLOCKED,
 }
 
 /** 页面上必须写明的一条限制。 */
@@ -96,6 +129,9 @@ enum class TransitNotice {
 
     /** 韩国卡的卡类型不是普通储值卡（后付费的交通信用卡、手机里的卡……），余额可能没有意义。 */
     KSX_NOT_PREPAID,
+
+    /** 卡里只有余额和最后一次刷卡的情况，没有逐笔记录；时间是悉尼当地时间。 */
+    OPAL_NO_HISTORY,
 }
 
 /**
@@ -132,7 +168,8 @@ data class TransitCode(val kind: Kind, val hex: String) {
 const val MAX_TRANSACTIONS = 20
 
 /**
- * 一张卡里没读成的一部分。[sw] 是卡回的状态：APDU 是两个状态字节；FeliCa 是「状态标志 1 × 256 + 状态标志 2」。
+ * 一张卡里没读成的一部分。[sw] 是卡回的状态：APDU 是两个状态字节；FeliCa 是「状态标志 1 × 256 + 状态标志 2」；
+ * DESFire 是 0x9100 加 DESFire 的状态码（包装成 APDU 时卡回的就是这两个字节）。
  * [read] 是出错前已经读到的条数。不带任何命令或应答的内容。
  *
  * @property skipped 余额没读成，读卡器就没有去读这一部分：[cause]、[sw] 跟着余额记，不是这一部分自己的。
