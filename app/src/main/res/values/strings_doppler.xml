@@ -1,0 +1,78 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- DopplerRoute 的文案。资源名用 doppler_ 前缀。 -->
+<resources>
+    <string name="doppler_show_info">查看说明卡</string>
+    <string name="doppler_info_title">说明卡</string>
+    <string name="doppler_close_info">关闭说明卡</string>
+    <string name="doppler_rationale">多普勒测速需要麦克风来听声源的频率。只在这一页点了开始以后才采集，不录音、不保存。</string>
+
+    <string-array name="doppler_modes">
+        <item>双机</item>
+        <item>当声源</item>
+    </string-array>
+    <string-array name="doppler_carriers">
+        <item>6 kHz</item>
+        <item>18 kHz</item>
+        <item>20 kHz</item>
+    </string-array>
+
+    <string name="doppler_status_idle">未开始</string>
+    <string name="doppler_status_stopped">已停止</string>
+    <string name="doppler_status_searching">找声源</string>
+    <string name="doppler_status_zeroing">校零中</string>
+    <string name="doppler_status_tracking">测速中</string>
+    <string name="doppler_status_lost">声源丢了</string>
+    <string name="doppler_status_emitting">发声中</string>
+    <string name="doppler_status_unsupported">本机不支持</string>
+    <string name="doppler_unsupported_text">这台手机没有麦克风，测不了。</string>
+    <string name="doppler_chip_clipped">削波</string>
+
+    <string name="doppler_unit_speed">m/s</string>
+    <string name="doppler_unit_khz">kHz</string>
+    <string name="doppler_reading_description">速度 %1$s 米每秒</string>
+    <string name="doppler_emit_description">发声频率 %1$s 千赫</string>
+
+    <string name="doppler_hint_idle_listen">另一台手机在这一页选「当声源」并开始，两边选同一个频率。</string>
+    <string name="doppler_hint_idle_emit">点开始后持续发声，给另一台手机听。</string>
+    <string name="doppler_searching">没听到 %1$s 的声音。</string>
+    <string name="doppler_searching_hint">让另一台开始发声，靠近到 2 m 内。</string>
+    <string name="doppler_searching_high">有些手机放不出或听不到这么高的声音，换 6 kHz 试试。</string>
+    <string name="doppler_zeroing">保持不动。</string>
+    <string name="doppler_zeroing_hint">两台手机的音频时钟有差，先记下静止时听到的频率。</string>
+    <string name="doppler_zeroing_slow">还没稳下来：两台都放稳，别拿在手里；信号弱就靠近一点。</string>
+    <string name="doppler_tracking">正数是靠近，负数是离开。</string>
+    <string name="doppler_tracking_shift">频移 %1$s Hz</string>
+    <string name="doppler_lost">听不到声源了，读数停在这里。回到 2 m 内会接着测。</string>
+    <string name="doppler_emitting">正在发 %1$s 的正弦波。</string>
+    <string name="doppler_speaker_declared">系统声明这台手机的扬声器能放近超声。</string>
+    <string name="doppler_speaker_undeclared">系统没有声明这台手机的扬声器能放近超声，放不放得出来要看另一台听不听得到。</string>
+    <string name="doppler_mic_declared">系统声明这台手机的麦克风能收近超声。</string>
+    <string name="doppler_mic_undeclared">系统没有声明这台手机的麦克风能收近超声，不代表一定不行。</string>
+
+    <string name="doppler_max_approach">最快靠近</string>
+    <string name="doppler_max_recede">最快离开</string>
+    <string name="doppler_carrier_level">载波电平</string>
+
+    <string name="doppler_trend_title">最近 10 秒</string>
+    <string name="doppler_trend_empty">开始测速后这里画出速度曲线</string>
+    <string name="doppler_trend_description">最近十秒的速度曲线</string>
+
+    <string name="doppler_carrier_title">声源频率</string>
+    <string name="doppler_level_caption">发声电平（当声源时用）</string>
+    <string name="doppler_level_lower">降低电平</string>
+    <string name="doppler_level_higher">提高电平</string>
+
+    <string name="doppler_warn_external">声音正从%1$s出来。蓝牙会削掉高频，另一台手机可能听不到，拔掉耳机或断开蓝牙再试。</string>
+    <string name="doppler_limit">只测沿两台手机连线方向的速度分量，侧着走过读数接近 0。主要用来演示多普勒效应，不是测速仪。室内的反射声会让读数抖。</string>
+    <string name="doppler_formula">速度 ≈ 声速 × 频移 ÷ 声源频率，声速按 20 °C 取 343 m/s。</string>
+    <string name="doppler_caution">18 kHz 和 20 kHz 多数成年人听不见，但孩子、年轻人和猫狗可能听得到，别长时间开着；6 kHz 很刺耳，先把音量调小。</string>
+
+    <string name="doppler_start">开始</string>
+    <string name="doppler_stop">停止</string>
+    <string name="doppler_rezero">重新校零</string>
+
+    <string name="doppler_info_measures">发声的手机和听的手机沿两者连线靠近或离开的速度。正数是靠近，负数是离开。</string>
+    <string name="doppler_info_range">18 kHz 和 20 kHz 约 ±10 m/s，6 kHz 约 ±30 m/s；两台相距 2–3 m 以内。</string>
+    <string name="doppler_info_error">分辨约 0.02 m/s，室内的反射声会让读数抖。按听的一方在动来算；动的是声源时公式略有不同，3 m/s 时两种算法差约 1%。</string>
+    <string name="doppler_info_failure">侧着走（只有连线方向的分量）、两台离得远、手机放不出或听不到 18 kHz 以上的声音、声音走耳机或蓝牙、周围很吵（6 kHz 档）。</string>
+</resources>

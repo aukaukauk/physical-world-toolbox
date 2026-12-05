@@ -1,0 +1,125 @@
+package dev.toolbox.feature.doppler
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class DopplerSessionTest {
+
+    private val rate = 48_000
+    private val still = 18_000.9
+
+    /** 按 20 ms 一帧喂进去，时间戳连续（可以人为加一段断档）。 */
+    private class Feed(val rate: Int) {
+        val session = DopplerSession(18_000.0)
+        val tone = ToneSource(rate)
+        var nanos = 1_000_000_000L
+        val trends = mutableListOf<DopplerTrend>()
+        var last: DopplerReadout? = null
+
+        fun play(seconds: Double, hz: Double, amplitude: Double = 0.1, rezero: Boolean = false, sampleRate: Int = rate) {
+            val n = sampleRate / 50
+            repeat(Math.round(seconds * 50).toInt()) { i ->
+                val update = session.push(tone.next(n, hz, amplitude), sampleRate, nanos, rezero && i == 0)
+                nanos += 20_000_000L
+                last = update.readout
+                update.trend?.let(trends::add)
+            }
+        }
+
+        fun samples(values: FloatArray) {
+            last = session.push(values, rate, nanos).readout
+            nanos += 20_000_000L
+        }
+    }
+
+    @Test
+    fun `tracks, keeps the fastest both ways and draws the curve`() {
+        val feed = Feed(rate)
+        feed.play(2.0, still)
+        assertEquals(DopplerPhase.TRACKING, feed.last!!.phase)
+        feed.play(0.6, still + 52.41)
+        feed.play(0.6, still - 26.2)
+        val r = feed.last!!
+        assertEquals(1.0, r.maxApproach!!, 0.06)
+        assertEquals(-0.5, r.maxRecede!!, 0.06)
+        assertEquals(-0.50, r.velocity!!, 0.02)
+        assertEquals(-26.2, r.shiftHz!!, 0.5)
+        // 频移不在格点上时峰会矮一点（Hann 窗半格处约 −1.4 dB）
+        assertEquals(0.1, r.level!!, 0.02)
+        // 曲线快照：时间只增不减，值是逐帧速度
+        assertTrue(feed.trends.isNotEmpty())
+        val t = feed.trends.last()
+        for (k in 1 until t.size) assertTrue(t.times[k] > t.times[k - 1])
+        assertEquals(-0.5, t.values.last().toDouble(), 0.03)
+        assertTrue(t.values.any { it > 0.95f })
+    }
+
+    @Test
+    fun `a gap in the recording starts over but the curve time keeps going`() {
+        val feed = Feed(rate)
+        feed.play(2.0, still)
+        val before = feed.session.snapshot()
+        assertTrue(before.size > 0)
+        feed.nanos += 1_000_000_000L
+        feed.play(0.02, still)
+        assertEquals(DopplerPhase.SEARCHING, feed.last!!.phase)
+        assertNull(feed.last!!.velocity)
+        feed.play(2.0, still)
+        assertEquals(DopplerPhase.TRACKING, feed.last!!.phase)
+        val after = feed.session.snapshot()
+        for (k in 1 until after.size) assertTrue(after.times[k] > after.times[k - 1])
+        assertTrue(after.times.last() > before.times.last())
+    }
+
+    @Test
+    fun `a sample rate change starts over`() {
+        val feed = Feed(rate)
+        feed.play(2.0, still)
+        assertEquals(DopplerPhase.TRACKING, feed.last!!.phase)
+        feed.play(0.02, still, sampleRate = 44_100)
+        assertEquals(DopplerPhase.SEARCHING, feed.last!!.phase)
+    }
+
+    @Test
+    fun `rezero clears the reading and the fastest values`() {
+        val feed = Feed(rate)
+        feed.play(2.0, still)
+        feed.play(0.6, still + 52.41)
+        assertNotNull(feed.last!!.maxApproach)
+        feed.play(0.1, still + 52.41, rezero = true)
+        val r = feed.last!!
+        assertEquals(DopplerPhase.ZEROING, r.phase)
+        assertNull(r.velocity)
+        assertNull(r.maxApproach)
+        assertNull(r.maxRecede)
+    }
+
+    @Test
+    fun `digital silence is reported after half a second`() {
+        val feed = Feed(rate)
+        repeat(10) { feed.samples(FloatArray(960)) }
+        assertFalse(feed.last!!.noSignal)
+        repeat(20) { feed.samples(FloatArray(960)) }
+        assertTrue(feed.last!!.noSignal)
+        assertEquals(DopplerPhase.SEARCHING, feed.last!!.phase)
+        feed.play(0.1, still)
+        assertFalse(feed.last!!.noSignal)
+    }
+
+    @Test
+    fun `clipping shows for at least half a second`() {
+        val feed = Feed(rate)
+        feed.play(0.2, still)
+        assertFalse(feed.last!!.clipping)
+        feed.samples(FloatArray(960) { if (it == 100) 1f else 0f })
+        assertTrue(feed.last!!.clipping)
+        feed.play(0.4, still)
+        assertTrue(feed.last!!.clipping)
+        feed.play(0.2, still)
+        assertFalse(feed.last!!.clipping)
+    }
+}

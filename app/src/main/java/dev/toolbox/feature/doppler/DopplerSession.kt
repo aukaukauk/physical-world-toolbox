@@ -1,0 +1,176 @@
+package dev.toolbox.feature.doppler
+
+import dev.toolbox.feature.actimer.SilenceWatch
+import dev.toolbox.feature.sonar.StreamGapDetector
+import dev.toolbox.feature.sound.SoundMath
+
+/**
+ * 测速曲线的快照（不可变）：时间（毫秒，从这次开始算，按已处理的采样数推）和逐帧的速度。
+ */
+class DopplerTrend(val times: LongArray, val values: FloatArray) {
+    val size: Int get() = times.size
+
+    companion object {
+        val EMPTY = DopplerTrend(LongArray(0), FloatArray(0))
+    }
+}
+
+/**
+ * 一次「听」的测量里，界面要的数（每收到一帧录音更新一次）。
+ *
+ * @property phase 找声源 / 校零 / 测速 / 声源丢了。
+ * @property velocity 大读数（m/s），见 [DopplerReading.displayVelocity]。
+ * @property shiftHz 最近一个有效帧的频移。
+ * @property level 最强谱线的幅度（满幅为 1）。
+ * @property maxApproach 这次测量里逐帧速度的最大正值（最快靠近）。
+ * @property maxRecede 逐帧速度的最小负值（最快离开）。
+ * @property zeroingSlow 校零等了 3 秒以上还没稳下来。
+ * @property noSignal 麦克风送来的是数字静音。
+ * @property clipping 最近 [DopplerSession.CLIP_HOLD_SECONDS] 内有采样接近满幅。
+ */
+data class DopplerReadout(
+    val phase: DopplerPhase = DopplerPhase.SEARCHING,
+    val velocity: Double? = null,
+    val shiftHz: Double? = null,
+    val level: Double? = null,
+    val maxApproach: Double? = null,
+    val maxRecede: Double? = null,
+    val zeroingSlow: Boolean = false,
+    val noSignal: Boolean = false,
+    val clipping: Boolean = false,
+)
+
+/** 推入一帧录音的结果：新的读数，和到了该发的时候的一份曲线快照。 */
+class DopplerUpdate(val readout: DopplerReadout, val trend: DopplerTrend?)
+
+/**
+ * 一次「听」的测量（双机模式）在计算线程上的全部状态：分析器、跟踪器、断档检测、数字静音、削波、最快值和曲线。
+ *
+ * - 采样率按每帧的 [push] 参数算；变了、或录音断档（[StreamGapDetector]）时分析器和跟踪器从头来（重新找声源、校零）。
+ * - 曲线的时间按已处理的采样数推，这次测量里一直累加，断档重建时不清零（清零会让时间倒退、曲线乱掉）。
+ * - 曲线只收测速中的有效帧，每 [TREND_EVERY] 帧发一份快照，最多留 [TREND_POINTS] 个点。
+ *
+ * 不是线程安全的：一次测量里只在一个协程里按顺序调用。
+ */
+class DopplerSession(private val carrierHz: Double) {
+
+    private var analyzer: DopplerAnalyzer? = null
+    private var tracker = ListenTracker(carrierHz)
+    private var rate = 0
+    private val gaps = StreamGapDetector()
+    private val silence = SilenceWatch()
+
+    /** 这次测量已处理的秒数（按采样数）。 */
+    private var elapsedSeconds = 0.0
+
+    /** 当前分析器从这次测量的第几秒开始。 */
+    private var analyzerStart = 0.0
+    private var clipUntil = Double.NEGATIVE_INFINITY
+
+    private val trendTimes = LongArray(TREND_POINTS)
+    private val trendValues = FloatArray(TREND_POINTS)
+    private var trendStart = 0
+    private var trendSize = 0
+    private var framesSinceSnapshot = 0
+    private var trendDirty = false
+
+    private var readout = DopplerReadout()
+
+    /**
+     * 推入一帧录音。[rezero] 为真时先重新校零（并清掉最快值）。
+     * [samples] 只读，不会被改。
+     */
+    fun push(samples: FloatArray, sampleRate: Int, timestampNanos: Long, rezero: Boolean = false): DopplerUpdate {
+        if (rezero) {
+            tracker.rezero()
+            readout = DopplerReadout(noSignal = readout.noSignal, clipping = readout.clipping)
+        }
+        if (sampleRate <= 0) return DopplerUpdate(readout, null)
+        if (analyzer == null || rate != sampleRate) {
+            rate = sampleRate
+            gaps.reset()
+            silence.reset()
+            rebuild()
+        }
+        if (!gaps.accept(timestampNanos, samples.size, sampleRate)) rebuild()
+        if (SoundMath.isClipping(samples)) clipUntil = elapsedSeconds + samples.size.toDouble() / sampleRate + CLIP_HOLD_SECONDS
+        val noSignal = silence.add(samples, sampleRate)
+
+        var last: DopplerReading? = null
+        var approach = readout.maxApproach
+        var recede = readout.maxRecede
+        val frames = analyzer?.push(samples).orEmpty()
+        for (frame in frames) {
+            val r = tracker.push(frame)
+            last = r
+            val v = r.frameVelocity
+            if (v != null) {
+                val a = approach
+                val d = recede
+                if (v > 0 && (a == null || v > a)) approach = v
+                if (v < 0 && (d == null || v < d)) recede = v
+                appendTrend(((analyzerStart + frame.timeSeconds) * 1000).toLong(), v.toFloat())
+            }
+            framesSinceSnapshot++
+        }
+        elapsedSeconds += samples.size.toDouble() / sampleRate
+
+        readout = DopplerReadout(
+            phase = last?.phase ?: tracker.phase,
+            velocity = last?.displayVelocity ?: readout.velocity.takeIf { tracker.phase.hasReading },
+            shiftHz = last?.shiftHz ?: readout.shiftHz.takeIf { tracker.phase == DopplerPhase.TRACKING },
+            level = last?.peakAmplitude ?: readout.level,
+            maxApproach = approach,
+            maxRecede = recede,
+            zeroingSlow = last?.zeroingSlow ?: readout.zeroingSlow,
+            noSignal = noSignal,
+            clipping = elapsedSeconds < clipUntil,
+        )
+        var trend: DopplerTrend? = null
+        if (framesSinceSnapshot >= TREND_EVERY) {
+            framesSinceSnapshot = 0
+            if (trendDirty) {
+                trendDirty = false
+                trend = snapshot()
+            }
+        }
+        return DopplerUpdate(readout, trend)
+    }
+
+    /** 当前曲线的完整快照。 */
+    fun snapshot(): DopplerTrend {
+        val times = LongArray(trendSize) { trendTimes[(trendStart + it) % TREND_POINTS] }
+        val values = FloatArray(trendSize) { trendValues[(trendStart + it) % TREND_POINTS] }
+        return DopplerTrend(times, values)
+    }
+
+    private fun rebuild() {
+        analyzer = DopplerAnalyzer(rate, carrierHz, removeCarrier = false)
+        tracker = ListenTracker(carrierHz)
+        analyzerStart = elapsedSeconds
+    }
+
+    private fun appendTrend(millis: Long, value: Float) {
+        val i = if (trendSize < TREND_POINTS) {
+            (trendStart + trendSize++) % TREND_POINTS
+        } else {
+            trendStart.also { trendStart = (trendStart + 1) % TREND_POINTS }
+        }
+        trendTimes[i] = millis
+        trendValues[i] = value
+        trendDirty = true
+    }
+
+    private val DopplerPhase.hasReading: Boolean get() = this == DopplerPhase.TRACKING || this == DopplerPhase.LOST
+
+    companion object {
+        /** 曲线最多留几个点：每秒约 47 个，10 秒的窗口够用。 */
+        const val TREND_POINTS = 512
+
+        /** 每几帧谱发一份曲线快照。 */
+        const val TREND_EVERY = 3
+
+        /** 削波提示至少亮多久（秒），免得一闪一闪。 */
+        const val CLIP_HOLD_SECONDS = 0.5
+    }
+}
