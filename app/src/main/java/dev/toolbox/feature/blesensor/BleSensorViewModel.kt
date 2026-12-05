@@ -86,6 +86,12 @@ class BleSensorViewModel(
     /** 上一次看到的读数设备数，用来认「最后一台断开」。 */
     private var lastReaderCount = 0
 
+    /**
+     * 请广播器恢复以后，到第几拍还是暂停就改成重开一组；没有待查的为 null。
+     * 系统收回了整组广播（不只是暂停）时恢复不了，这时只能用当前内容重开。
+     */
+    private var resumeCheckTick: Long? = null
+
     private val bluetooth: Flow<Boolean> =
         if (!present) {
             flowOf(false)
@@ -172,6 +178,7 @@ class BleSensorViewModel(
         if (adv !is AdvertiserState.Idle) advertiser.stop()
         advertiseRequested = false
         lastReaderCount = 0
+        resumeCheckTick = null
         publisher.reset()
         model.update { it.copy(running = true, packetId = null, updates = 0, sentPayload = null, connectable = false) }
         server.open(hasPressure = pressure != null, hasLight = light != null)
@@ -185,6 +192,7 @@ class BleSensorViewModel(
         model.update { it.copy(running = false, packetId = null, sentPayload = null, connectable = false) }
         advertiseRequested = false
         lastReaderCount = 0
+        resumeCheckTick = null
         val adv = advertiser.state.value
         if (adv.isActive || adv is AdvertiserState.Paused) advertiser.stop()
         server.close()
@@ -195,6 +203,7 @@ class BleSensorViewModel(
         model.update { it.copy(running = false, packetId = null, sentPayload = null, connectable = false) }
         advertiseRequested = false
         lastReaderCount = 0
+        resumeCheckTick = null
         val adv = advertiser.state.value
         if (adv.isActive || adv is AdvertiserState.Paused) advertiser.onBluetoothOff()
         server.close()
@@ -207,7 +216,11 @@ class BleSensorViewModel(
                 if (!advertiseRequested) startAdvertising(connectable = true)
                 val count = s.readers.size
                 // 有设备连着时系统可能暂停了广播；最后一台读数设备断开时请它恢复，不循环重试
-                if (lastReaderCount > 0 && count == 0 && advertiser.state.value is AdvertiserState.Paused) advertiser.resume()
+                if (lastReaderCount > 0 && count == 0 && advertiser.state.value is AdvertiserState.Paused) {
+                    advertiser.resume()
+                    // 至少隔满一秒再查，给系统回调留时间
+                    resumeCheckTick = tick + 2
+                }
                 lastReaderCount = count
             }
             ServerState.Failed -> if (!advertiseRequested) startAdvertising(connectable = false)
@@ -221,6 +234,7 @@ class BleSensorViewModel(
             model.update { it.copy(running = false, packetId = null, sentPayload = null, connectable = false) }
             advertiseRequested = false
             lastReaderCount = 0
+            resumeCheckTick = null
             server.close()
         }
     }
@@ -243,12 +257,24 @@ class BleSensorViewModel(
         val m = model.value
         if (!m.running) return
         server.publish(m.pressureHpa, m.lux, tick)
+        checkResumed(m.connectable)
         val adv = advertiser.state.value
         // 广播组还没建好时换不了内容，等它开始发了再比
         if (!advertiseRequested || (adv !is AdvertiserState.Advertising && adv !is AdvertiserState.Paused)) return
         val payload = publisher.offer(currentReadings()) ?: return
         advertiser.update(sensorAdvertisement(payload, m.connectable).data)
         model.update { it.copy(packetId = publisher.packetId, updates = it.updates + 1, sentPayload = BleBytes(payload)) }
+    }
+
+    /** 恢复请求发出一秒多以后仍是暂停、也没有设备连着：广播组已被系统收回，用上一次的内容重开一组，只试这一次。 */
+    private fun checkResumed(connectable: Boolean) {
+        val due = resumeCheckTick ?: return
+        if (tick < due) return
+        resumeCheckTick = null
+        val readers = (server.state.value as? ServerState.Open)?.readers ?: return
+        if (advertiser.state.value !is AdvertiserState.Paused || readers.isNotEmpty()) return
+        val payload = publisher.lastPayload ?: return
+        advertiser.start(sensorAdvertisement(payload, connectable))
     }
 
     private fun currentReadings(): BtHomeReadings {

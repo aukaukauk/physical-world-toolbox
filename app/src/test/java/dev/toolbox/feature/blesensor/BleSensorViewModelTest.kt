@@ -40,6 +40,9 @@ class BleSensorViewModelTest {
         val started = mutableListOf<AdvertiseSpec>()
         val updates = mutableListOf<BleAdData>()
         var resumes = 0
+
+        /** 为 false 时模拟广播组已被系统收回：恢复请求没有效果。 */
+        var resumeWorks = true
         var startResult: AdvertiserState = AdvertiserState.Advertising(sinceMillis = 0, txPowerDbm = -7)
 
         override fun start(spec: AdvertiseSpec) {
@@ -54,7 +57,7 @@ class BleSensorViewModelTest {
 
         override fun resume() {
             resumes++
-            mutable.value = AdvertiserState.Advertising(0, -7)
+            if (resumeWorks) mutable.value = AdvertiserState.Advertising(0, -7)
         }
 
         override fun stop() {
@@ -337,6 +340,69 @@ class BleSensorViewModelTest {
         server.mutable.value = ServerState.Open(emptyList())
         assertEquals(1, advertiser.resumes)
         assertTrue(vm.state.value.advertising)
+    }
+
+    @Test
+    fun `a reclaimed advertisement is restarted once with the last contents when resuming does nothing`() = runTest(dispatcher) {
+        advertiser.resumeWorks = false
+        val vm = viewModel()
+        vm.toggle()
+        val first = advertiser.started.single()
+        server.mutable.value = ServerState.Open(listOf("A"))
+        advertiser.mutable.value = AdvertiserState.Paused
+        server.mutable.value = ServerState.Open(emptyList())
+        assertEquals(1, advertiser.resumes)
+        // 恢复后不满一秒不重开
+        ticks.emit(Unit)
+        assertEquals(1, advertiser.started.size)
+        ticks.emit(Unit)
+        assertEquals(2, advertiser.started.size)
+        assertEquals(first, advertiser.started.last())
+        assertTrue(vm.state.value.advertising)
+        // 只试一次
+        advertiser.mutable.value = AdvertiserState.Paused
+        ticks.emit(Unit)
+        ticks.emit(Unit)
+        assertEquals(2, advertiser.started.size)
+    }
+
+    @Test
+    fun `a resumed advertisement is not restarted`() = runTest(dispatcher) {
+        val vm = viewModel()
+        vm.toggle()
+        server.mutable.value = ServerState.Open(listOf("A"))
+        advertiser.mutable.value = AdvertiserState.Paused
+        server.mutable.value = ServerState.Open(emptyList())
+        ticks.emit(Unit)
+        ticks.emit(Unit)
+        ticks.emit(Unit)
+        assertEquals(1, advertiser.started.size)
+        assertTrue(vm.state.value.advertising)
+    }
+
+    @Test
+    fun `stopping while the server is still opening does not advertise once it opens`() = runTest(dispatcher) {
+        server.openResult = ServerState.Opening
+        val vm = viewModel()
+        vm.toggle()
+        vm.toggle()
+        server.mutable.value = ServerState.Open()
+        assertTrue(advertiser.started.isEmpty())
+        assertFalse(vm.state.value.running)
+    }
+
+    @Test
+    fun `stopping while the advertisement is starting sends no updates once it reports advertising`() = runTest(dispatcher) {
+        advertiser.startResult = AdvertiserState.Starting
+        val vm = viewModel()
+        vm.toggle()
+        vm.toggle()
+        advertiser.mutable.value = AdvertiserState.Advertising(0, -7)
+        light.emit(SensorSample(70f, 2_000))
+        ticks.emit(Unit)
+        assertFalse(vm.state.value.running)
+        assertTrue(advertiser.updates.isEmpty())
+        assertEquals(1, advertiser.started.size)
     }
 
     @Test

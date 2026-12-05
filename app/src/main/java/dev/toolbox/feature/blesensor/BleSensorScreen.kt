@@ -159,7 +159,7 @@ fun BleSensorScreen(
     val category = Category.WIRELESS.color
     val colors = ToolboxTheme.colors
     val panel = bleSensorPanel(state, permissionReady)
-    ToggleHaptic(on = state.advertising, origin = "blesensor")
+    ToggleHaptic(on = state.running, origin = "blesensor")
     ToolScaffold(
         title = stringResource(R.string.tool_ble_sensor),
         onBack = actions.onBack,
