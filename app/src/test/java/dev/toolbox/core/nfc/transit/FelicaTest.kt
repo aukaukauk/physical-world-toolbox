@@ -146,6 +146,27 @@ class FelicaTest {
         assertEquals(listOf(frame((0..11).toList())) + (0..5).map(::single), card.sent)
     }
 
+    @Test fun `a batch refused after an earlier batch was read goes on block by block from the first unread block`() {
+        val card = FrameTable(
+            mapOf(
+                frame((0..11).toList()) to readReply((0..11).toList()),
+                frame((12..19).toList()) to refusal(0xFF, 0xA2),
+                single(12) to readReply(listOf(12)),
+                single(13) to readReply(listOf(13)),
+                single(14) to refusal(0x01, 0xA8),
+            ),
+        )
+        val read = card.readBlocks(idm, 0x090F, 0, 20, batch = 12)
+        // 前一帧的 12 块不重读，也不跳过块
+        assertEquals((0..13).toList(), read.numbers())
+        assertNull(read.gap)
+        assertNull(read.flags)
+        assertEquals(
+            listOf(frame((0..11).toList()), frame((12..19).toList()), single(12), single(13), single(14)),
+            card.sent,
+        )
+    }
+
     @Test fun `a refusal before any block is read is a gap with the status flags`() {
         val card = FrameTable(mapOf(frame((0..11).toList()) to refusal(0xFF, 0xA2), single(0) to refusal(0x01, 0xA8)))
         val read = card.readBlocks(idm, 0x090F, 0, 20, batch = 12)
