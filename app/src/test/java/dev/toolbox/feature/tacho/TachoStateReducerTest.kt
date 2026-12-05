@@ -1,0 +1,168 @@
+package dev.toolbox.feature.tacho
+
+import dev.toolbox.core.source.audio.MicAudioSource
+import dev.toolbox.core.source.audio.MicFailure
+import dev.toolbox.core.source.audio.MicStatus
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class TachoStateReducerTest {
+
+    private val running = MicStatus.Running(MicAudioSource.UNPROCESSED, 48_000, "未处理")
+
+    private fun line(hz: Double, score: Double) =
+        SpectralLine(hz, prominenceDb = score, harmonics = 0, score = score, nearMains = false)
+
+    private fun frame(vararg lines: SpectralLine, ready: Boolean = true) = TachoFrame(
+        lines = lines.toList(),
+        ready = ready,
+        bandDb = FloatArray(40) { 30f },
+        binHz = 48_000.0 / 32_768,
+        nyquistHz = 24_000f,
+        noSignal = false,
+        clipping = false,
+        fill = if (ready) 1f else 0.5f,
+    )
+
+    @Test
+    fun `a ready frame gives the auto pick and its rpm`() {
+        val r = TachoStateReducer()
+        val f = frame(line(105.0, 30.0), line(300.0, 15.0))
+        val s = r.reduce(f, running, TachoSettings(count = 7))
+        assertSame(f, s.frame)
+        assertEquals(105.0, s.picked!!.frequencyHz, 0.0)
+        assertFalse(s.manual)
+        assertEquals(900.0, s.rpm!!, 1e-9)
+        assertEquals(TachoStatus.AUTO, s.status)
+        assertNull(s.hint)
+        assertEquals(1.46484375 * 60 / 7, s.stepRpm!!, 1e-9)
+    }
+
+    @Test
+    fun `a frame that is still filling picks nothing`() {
+        val s = TachoStateReducer().reduce(frame(ready = false), running, TachoSettings())
+        assertNull(s.picked)
+        assertNull(s.rpm)
+        assertEquals(TachoStatus.FILLING, s.status)
+        assertEquals(TachoHint.FILLING, s.hint)
+    }
+
+    @Test
+    fun `a ready frame without lines says there is none`() {
+        val s = TachoStateReducer().reduce(frame(), running, TachoSettings())
+        assertEquals(TachoStatus.NONE, s.status)
+        assertEquals(TachoHint.NONE, s.hint)
+    }
+
+    @Test
+    fun `microphone failure gives only the reason`() {
+        val r = TachoStateReducer()
+        val f = frame(line(105.0, 30.0))
+        r.reduce(f, running, TachoSettings())
+        val s = r.reduce(f, MicStatus.Failed(MicFailure.STREAM_ERROR), TachoSettings())
+        assertEquals(MicFailure.STREAM_ERROR, s.failure)
+        assertNull(s.frame)
+        assertNull(s.picked)
+        assertNull(s.rpm)
+    }
+
+    @Test
+    fun `after a failure the frame from before is not shown again`() {
+        val r = TachoStateReducer()
+        val old = frame(line(105.0, 30.0))
+        r.reduce(old, running, TachoSettings())
+        r.reduce(old, MicStatus.Failed(MicFailure.STREAM_ERROR), TachoSettings())
+        val recovered = r.reduce(old, running, TachoSettings())
+        assertNull(recovered.frame)
+        assertNull(recovered.picked)
+        val fresh = frame(line(210.0, 30.0))
+        assertEquals(210.0, r.reduce(fresh, running, TachoSettings()).picked!!.frequencyHz, 0.0)
+    }
+
+    @Test
+    fun `held keeps the reading and the list when new frames come`() {
+        val r = TachoStateReducer()
+        val first = frame(line(105.0, 30.0), line(300.0, 15.0))
+        r.reduce(first, running, TachoSettings())
+        val held = TachoSettings(held = true)
+        r.reduce(first, running, held)
+        val s = r.reduce(frame(line(200.0, 40.0)), running, held)
+        assertTrue(s.held)
+        assertEquals(TachoStatus.HELD, s.status)
+        assertSame(first, s.frame)
+        assertEquals(105.0, s.picked!!.frequencyHz, 0.0)
+        // 松开后等下一次分析
+        val next = frame(line(200.0, 40.0))
+        assertEquals(200.0, r.reduce(next, running, TachoSettings()).picked!!.frequencyHz, 0.0)
+    }
+
+    @Test
+    fun `changing the kind or count converts at once`() {
+        val r = TachoStateReducer()
+        val f = frame(line(105.0, 30.0))
+        assertEquals(6300.0, r.reduce(f, running, TachoSettings(count = 1)).rpm!!, 1e-9)
+        assertEquals(900.0, r.reduce(f, running, TachoSettings(count = 7)).rpm!!, 1e-9)
+        assertEquals(
+            105.0 * 60 / 2,
+            r.reduce(f, running, TachoSettings(kind = TachoKind.FOUR_STROKE, count = 4)).rpm!!,
+            1e-9,
+        )
+        // 锁定时也照新的每转次数换算
+        assertEquals(105.0 * 60 / 3, r.reduce(f, running, TachoSettings(count = 3, held = true)).rpm!!, 1e-9)
+    }
+
+    @Test
+    fun `selecting a line applies on the current frame and selecting again goes back to auto`() {
+        val r = TachoStateReducer()
+        val f = frame(line(105.0, 30.0), line(300.0, 15.0))
+        val auto = r.reduce(f, running, TachoSettings())
+        assertEquals(105.0, auto.picked!!.frequencyHz, 0.0)
+
+        val manual = r.reduce(f, running, TachoSettings(request = LineRequest(1, auto.selectionFor(300.0))))
+        assertTrue(manual.manual)
+        assertEquals(TachoStatus.MANUAL, manual.status)
+        assertEquals(300.0, manual.picked!!.frequencyHz, 0.0)
+        assertTrue(manual.isPicked(f.lines[1]))
+
+        // 再点同一条：回到自动
+        assertNull(manual.selectionFor(300.0))
+        val back = r.reduce(f, running, TachoSettings(request = LineRequest(2, manual.selectionFor(300.0))))
+        assertFalse(back.manual)
+        assertEquals(105.0, back.picked!!.frequencyHz, 0.0)
+    }
+
+    @Test
+    fun `a manual line that goes away is reported lost`() {
+        val r = TachoStateReducer()
+        val settings = TachoSettings(request = LineRequest(1, 300.0))
+        r.reduce(frame(line(105.0, 30.0), line(300.0, 15.0)), running, settings)
+        var s = r.reduce(frame(line(105.0, 30.0)), running, settings)
+        repeat(LineFollower.LOST_UPDATES - 1) { s = r.reduce(frame(line(105.0, 30.0)), running, settings) }
+        assertTrue(s.lost)
+        assertNull(s.picked)
+        assertEquals(TachoStatus.LOST, s.status)
+        assertEquals(TachoHint.LOST, s.hint)
+    }
+
+    @Test
+    fun `the same frame with changed settings does not count as a new analysis`() {
+        val r = TachoStateReducer()
+        val settings = TachoSettings(request = LineRequest(1, 300.0))
+        r.reduce(frame(line(300.0, 15.0)), running, settings)
+        val gone = frame(line(105.0, 30.0))
+        repeat(40) { i -> r.reduce(gone, running, settings.copy(count = 1 + i % 3)) }
+        // 只有一次新的分析，算一次没找到，没有丢
+        assertFalse(r.reduce(gone, running, settings).lost)
+    }
+
+    @Test
+    fun `picked band follows the line`() {
+        val s = TachoStateReducer().reduce(frame(line(105.0, 30.0)), running, TachoSettings())
+        assertTrue(s.pickedBand in 0 until 40)
+        assertEquals(-1, TachoUiState().pickedBand)
+    }
+}

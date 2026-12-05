@@ -1,0 +1,69 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- TachoRoute 的文案。资源名用 tacho_ 前缀。麦克风出错、没有信号用 strings_actimer.xml 里的。 -->
+<resources>
+    <string name="tacho_show_info">查看说明卡</string>
+    <string name="tacho_info_title">说明卡</string>
+    <string name="tacho_close_info">关闭说明卡</string>
+    <string name="tacho_rationale">声学转速表需要麦克风来听机器转动的声音。只在这一页打开时采集，不录音、不保存。</string>
+
+    <string name="tacho_hold">锁定读数</string>
+    <string name="tacho_held">已锁定 · 点击继续</string>
+
+    <string name="tacho_status_filling">正在听</string>
+    <string name="tacho_status_auto">自动选线</string>
+    <string name="tacho_status_manual">已选定谱线</string>
+    <string name="tacho_status_none">没有明显的谱线</string>
+    <string name="tacho_status_lost">选定的谱线不见了</string>
+    <string name="tacho_status_held">已锁定</string>
+    <string name="tacho_status_unsupported">本机不支持</string>
+    <string name="tacho_unsupported_text">这台设备没有麦克风，测不了。</string>
+    <string name="tacho_clipping">太响</string>
+
+    <string name="tacho_unit_rpm">rpm</string>
+    <string name="tacho_reading_description">约 %1$s 转每分</string>
+    <string name="tacho_line_summary">谱线 %1$s&#160;Hz ÷ 每转 %2$s 次</string>
+    <string name="tacho_hint_filling">正在攒声音，算一张精细的频谱（%1$d%%）。</string>
+    <string name="tacho_hint_none">没有哪条谱线明显高出底噪。靠近一点，或者等机器转稳。</string>
+    <string name="tacho_hint_lost">选定的谱线这 3 秒都没听到。等它回来，或者再点一次它回到自动。</string>
+    <string name="tacho_hint_searching">正在找选定的谱线。</string>
+
+    <string name="tacho_bars_description">平均过的频谱，20 赫兹到 %1$s 千赫，选中的谱线所在的那根是白色</string>
+    <string name="tacho_bars_empty">还没有频谱</string>
+    <string name="tacho_axis_low">20&#160;Hz</string>
+    <string name="tacho_axis_high">%1$s&#160;kHz</string>
+
+    <string name="tacho_card_line">谱线</string>
+    <string name="tacho_card_rps">每秒转数</string>
+    <string name="tacho_card_step">一格相当于</string>
+    <string name="tacho_hz">%1$s&#160;Hz</string>
+    <string name="tacho_rpm">%1$s&#160;rpm</string>
+
+    <string name="tacho_events_title">每转响几次</string>
+    <string-array name="tacho_kinds">
+        <item>叶片</item>
+        <item>四冲程</item>
+        <item>二冲程</item>
+    </string-array>
+    <string name="tacho_count_blades">叶片数</string>
+    <string name="tacho_count_cylinders">缸数</string>
+    <string name="tacho_events_hint">风扇、螺旋桨填叶片数；发动机填缸数。不知道就填 1，读数是「每分钟响几次」。</string>
+
+    <string name="tacho_lines_title">候选谱线</string>
+    <string name="tacho_lines_empty">还没有找到谱线。</string>
+    <string name="tacho_lines_filling">正在听，攒够约 2 秒的声音后列出候选。</string>
+    <string name="tacho_lines_hint">点一条谱线，读数就跟着它；再点一次回到自动。</string>
+    <string name="tacho_line_select">让读数跟着这条谱线</string>
+    <string name="tacho_line_unselect">回到自动选线</string>
+    <string name="tacho_tag_selected">已选</string>
+    <string name="tacho_tag_auto">自动</string>
+    <string name="tacho_tag_harmonics">有 %1$d 个倍频</string>
+    <string name="tacho_tag_mains">像电源嗡声</string>
+    <string name="tacho_line_description">谱线 %1$s 赫兹，%2$s 转每分</string>
+
+    <string name="tacho_limit_text">读数 = 选中的谱线 × 60 ÷ 每转次数，谱线选错读数就错。哪条谱线是转速要你自己判断：电机的电磁噪声（50&#160;Hz 的整数倍）、齿轮和换向器的声音都会混进来。基频太低听不到时，最低的候选可能是它的 2 倍、3 倍。环境吵的时候效果差。</string>
+
+    <string name="tacho_info_what">转动的机器在「转速 × 每转次数」处的那条谱线，换算成每分钟转数。</string>
+    <string name="tacho_info_range">谱线 20&#160;Hz 到 10&#160;kHz。7 叶风扇约 170&#160;rpm 起；每转 1 次时 1200&#160;rpm 起，上到几十万转。</string>
+    <string name="tacho_info_error">频率分辨率约 1.5&#160;Hz，稳定的声音插值后约 ±0.2&#160;Hz；折成转速见读数卡「一格相当于」。</string>
+    <string name="tacho_info_failure">谱线选错读数就错：电机的电磁噪声（50&#160;Hz 的整数倍）、齿轮和换向器的声音都会混进来；基频太低听不到时，最低的候选可能是它的倍频。环境吵、转速忽高忽低时谱线会糊开。</string>
+</resources>
