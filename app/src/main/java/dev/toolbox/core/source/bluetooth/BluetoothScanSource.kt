@@ -120,7 +120,7 @@ data class BluetoothInfo(override val name: String = "", override val vendor: St
  * - 每条广播的原始内容（`ScanRecord.getBytes()`）当场拆开（[parseBleAdvertising]），设备表里合并保存，
  *   连同广播次数、估计的广播间隔一起放进 [BleDevice]。
  * - 本机支持时也收扩展广播（蓝牙 5，广播音频等只用它），只在 1M 主信道上收，见 [start]。
- *   系统回「功能不支持」时改用旧式扫描（[ExtendedScanChoice]）。
+ *   系统回「功能不支持」时马上改用旧式扫描（[ExtendedScanChoice]），之后的订阅也直接用旧式扫描。
  *
  * 日志标签 `BluetoothScanSource` 打印每次开始和停止。
  */
@@ -140,6 +140,9 @@ class BluetoothScanSource(
 
     /** 整个 app 共用一份：页面进出多少次，系统的「30 秒 5 次」都算在一起。 */
     private val budget = ScanStartBudget()
+
+    /** [readings] 各次订阅共用一份：扩展扫描被系统拒过一次，之后每次订阅都直接用旧式扫描，不用再被拒一次。 */
+    private val extendedChoice = ExtendedScanChoice(SCAN_EXTENDED)
 
     override val readings: SharedFlow<BleScanSnapshot> = flow {
         val session = Session()
@@ -164,7 +167,6 @@ class BluetoothScanSource(
 
         /** 正在进行的扫描收不收扩展广播。 */
         private var wide = false
-        private val extendedChoice = ExtendedScanChoice(SCAN_EXTENDED)
 
         private val callback = object : ScanCallback() {
             override fun onScanResult(callbackType: Int, result: ScanResult) = record(result)
@@ -207,10 +209,12 @@ class BluetoothScanSource(
             // 「已经在扫」不算失败：本来就在扫
             if (code != NO_FAILURE && code != ScanCallback.SCAN_FAILED_ALREADY_STARTED) {
                 Log.w(TAG, "onScanFailed $code")
-                extendedChoice.onStartFailed(code == ScanCallback.SCAN_FAILED_FEATURE_UNSUPPORTED, wide)
                 scanner = null
-                lastFailure = code
-                failedAtMillis = nowMillis
+                // 扩展扫描被回「功能不支持」：这一拍就改用旧式扫描（额度够的话），不当作出错等 10 秒
+                if (!extendedChoice.onStartFailed(code == ScanCallback.SCAN_FAILED_FEATURE_UNSUPPORTED, wide)) {
+                    lastFailure = code
+                    failedAtMillis = nowMillis
+                }
             }
             if (scanner == null) {
                 val failed = lastFailure
@@ -327,7 +331,8 @@ class BluetoothScanSource(
                 )
             }
         }
-        val extendedChoice = ExtendedScanChoice(SCAN_EXTENDED)
+        // 带过滤器、长距离也收的扫描被拒的原因可能和 readings 的不同，各记各的
+        val serviceChoice = ExtendedScanChoice(SCAN_EXTENDED)
         var scanner: BluetoothLeScanner? = null
         var wide = false
         var startedAtMillis = 0L
@@ -358,7 +363,7 @@ class BluetoothScanSource(
         /** 开始扫描。成功返回 null；失败返回该报的状态。 */
         fun start(nowMillis: Long): BleScanState? {
             val le = adapter?.bluetoothLeScanner ?: return BleScanState.BLUETOOTH_OFF
-            val extended = extendedChoice.wants(runCatching { adapter.isLeExtendedAdvertisingSupported }.getOrDefault(false))
+            val extended = serviceChoice.wants(runCatching { adapter.isLeExtendedAdvertisingSupported }.getOrDefault(false))
             val builder = ScanSettings.Builder().setScanMode(ScanSettings.SCAN_MODE_LOW_LATENCY)
             if (extended) builder.setLegacy(false).setPhy(ScanSettings.PHY_LE_ALL_SUPPORTED)
             val filter = ScanFilter.Builder().setServiceData(uuid, prefix).build()
@@ -391,10 +396,11 @@ class BluetoothScanSource(
                     val code = failure.getAndSet(NO_FAILURE)
                     if (code != NO_FAILURE && code != ScanCallback.SCAN_FAILED_ALREADY_STARTED) {
                         Log.w(TAG, "service onScanFailed $code")
-                        extendedChoice.onStartFailed(code == ScanCallback.SCAN_FAILED_FEATURE_UNSUPPORTED, wide)
                         scanner = null
-                        lastFailure = code
-                        failedAtMillis = nowMillis
+                        if (!serviceChoice.onStartFailed(code == ScanCallback.SCAN_FAILED_FEATURE_UNSUPPORTED, wide)) {
+                            lastFailure = code
+                            failedAtMillis = nowMillis
+                        }
                     }
                     // 扫久了停下重开一次；额度不够时先接着扫，下一秒再看
                     if (scanner != null && nowMillis - startedAtMillis >= SCAN_RESTART_MILLIS && budget.waitMillis(nowMillis) == 0L) {

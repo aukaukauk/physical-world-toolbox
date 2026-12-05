@@ -195,4 +195,17 @@ class ExtendedScanChoiceTest {
         assertFalse(choice.wants(supported = true))
         assertEquals(false, choice.report(false))
     }
+
+    @Test
+    fun `only the fallback to legacy may restart at once`() {
+        val choice = ExtendedScanChoice(enabled = true)
+        // 别的错误、旧式扫描也被拒：当作出错，等一会儿再试
+        assertFalse(choice.onStartFailed(featureUnsupported = false, wasExtended = true))
+        assertFalse(choice.onStartFailed(featureUnsupported = true, wasExtended = false))
+        // 扩展扫描被拒：改用旧式扫描，马上再开，不用先显示出错
+        assertTrue(choice.onStartFailed(featureUnsupported = true, wasExtended = true))
+        assertFalse(choice.wants(supported = true))
+        // 改用旧式以后再被拒，就是真的出错了
+        assertFalse(choice.onStartFailed(featureUnsupported = true, wasExtended = choice.wants(supported = true)))
+    }
 }

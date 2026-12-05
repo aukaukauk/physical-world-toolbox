@@ -240,22 +240,29 @@ class ScanStartBudget(
 }
 
 /**
- * 扫描收不收扩展广播，快照里又怎么说。一次订阅期间用一份，只在收集的协程里调用。
+ * 扫描收不收扩展广播，快照里又怎么说。
  *
  * 有的机器报告支持扩展广播，真开扫描时却回「功能不支持」。这时记下来，之后改用旧式扫描，
- * 不然每次重试都用同样的设置，页面会一直停在出错，连普通设备也看不到。
+ * 不然每次重试都用同样的设置，页面会一直停在出错，连普通设备也看不到。手机的能力不会变，
+ * 所以一份可以给先后好几次订阅共用（每次订阅的扫描可能在不同的线程上，[rejected] 因此是 `@Volatile`）。
  *
  * @param enabled 应用自己的开关。关着时快照不下结论（null）：那是应用没开，不是手机收不了。
  */
 class ExtendedScanChoice(private val enabled: Boolean) {
+    @Volatile
     private var rejected = false
 
     /** 这次开始扫描要不要收扩展广播。[supported] 是本机报告的能力。 */
     fun wants(supported: Boolean): Boolean = enabled && supported && !rejected
 
-    /** 系统拒绝开始扫描。[featureUnsupported] 是错误码为「功能不支持」，[wasExtended] 是被拒的那次收扩展广播。 */
-    fun onStartFailed(featureUnsupported: Boolean, wasExtended: Boolean) {
-        if (featureUnsupported && wasExtended) rejected = true
+    /**
+     * 系统拒绝开始扫描。[featureUnsupported] 是错误码为「功能不支持」，[wasExtended] 是被拒的那次收扩展广播。
+     * 返回 true 表示被拒的是扩展扫描、之后改用旧式扫描：可以马上再开，不用当作出错等着重试。
+     */
+    fun onStartFailed(featureUnsupported: Boolean, wasExtended: Boolean): Boolean {
+        val fallBack = featureUnsupported && wasExtended
+        if (fallBack) rejected = true
+        return fallBack
     }
 
     /** 快照里的「收不收扩展广播」：开关关着为 null，否则就是正在进行的扫描收不收。 */
