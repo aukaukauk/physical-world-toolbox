@@ -12,6 +12,9 @@ enum class TransitCurrency(val fractionDigits: Int) { CNY(2) }
 /** 认得的卡种，自带显示要用的币种和字段。 */
 enum class TransitScheme(val currency: TransitCurrency, val fields: Set<TransitField>) {
     T_UNION(TransitCurrency.CNY, setOf(TransitField.CARD_NUMBER, TransitField.VALIDITY, TransitField.TRANSACTIONS)),
+
+    /** 住建部城市一卡通互联互通卡。卡里的序列号怎么换算成卡面号码没有定论：没有「卡号」一行，原始序列号放在 [TransitCard.facts] 里。 */
+    CITY_UNION(TransitCurrency.CNY, setOf(TransitField.VALIDITY, TransitField.TRANSACTIONS)),
     SHENZHEN(TransitCurrency.CNY, setOf(TransitField.CARD_NUMBER, TransitField.VALIDITY, TransitField.TRANSACTIONS)),
 }
 
@@ -23,6 +26,8 @@ enum class TransitScheme(val currency: TransitCurrency, val fields: Set<TransitF
  *   （没有透支信息，不是查到没透支）。
  * @property transactions 最多 [MAX_TRANSACTIONS] 条，读卡器已经截好。
  * @property gaps 没读成的部分；记录没读全时 [transactions] 只有出错之前读到的那几条。
+ * @property facts 这种卡特有的几行（城市代码、原始序列号……），按显示顺序。
+ * @property notices 页面上必须写明的限制，由解析函数按读到的内容给出。
  */
 data class TransitCard(
     val scheme: TransitScheme,
@@ -32,7 +37,33 @@ data class TransitCard(
     val validUntil: LocalDate?,
     val transactions: List<TransitTransaction>,
     val gaps: List<TransitGap> = emptyList(),
+    val facts: List<TransitFact> = emptyList(),
+    val notices: List<TransitNotice> = emptyList(),
 )
+
+/** 字段卡里多出来的一行。页面按 [key] 取行名，按 [value] 的种类变成文字。 */
+data class TransitFact(val key: TransitFactKey, val value: TransitFactValue)
+
+/** [TransitFact] 的值。 */
+sealed interface TransitFactValue {
+    /** 卡里的原始代码，十六进制大写，原样显示。 */
+    data class Code(val hex: String) : TransitFactValue
+}
+
+/** 字段卡里多出来的行是哪一种。 */
+enum class TransitFactKey {
+    /** 城市代码，4 位，等于城市邮政编码的前 4 位。 */
+    CITY_CODE,
+
+    /** 卡里存的原始应用序列号，不一定等于卡面上印的号码。 */
+    SERIAL_RAW,
+}
+
+/** 页面上必须写明的一条限制。 */
+enum class TransitNotice {
+    /** 应用序列号不一定等于卡面号码。 */
+    CITY_UNION_SERIAL,
+}
 
 /**
  * 一条交易记录。

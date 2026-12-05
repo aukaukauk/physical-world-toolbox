@@ -4,7 +4,7 @@
     <string name="nfc_transit_info_measures">读标签的类型、UID、支持的技术和 NDEF 内容；把文本或网址写成 NDEF；读交通卡里记的余额和最近记录。</string>
 
     <!-- 等卡和没读成 -->
-    <string name="nfc_transit_known">目前认得：交通联合、深圳通。</string>
+    <string name="nfc_transit_known">目前认得：交通联合、住建部城市一卡通、深圳通。</string>
     <string name="nfc_transit_waiting">把交通卡贴在手机背面，读卡里记的余额和最近记录。%1$s</string>
     <string name="nfc_transit_not_recognized">没有认出这张卡。%1$s只在本地刷的老式城市卡、加密的卡读不了。</string>
     <string name="nfc_transit_no_tech">这张卡的芯片类型这里读不了。可以切到「读取」看它是什么卡。</string>
@@ -40,7 +40,15 @@
     <string name="nfc_transit_code_agency">机构 %1$s</string>
 
     <!-- 卡种 -->
+    <string name="nfc_transit_scheme_city_union">城市一卡通（住建部互联互通）</string>
     <string name="nfc_transit_scheme_shenzhen">深圳通</string>
+
+    <!-- 字段卡里各卡特有的行 -->
+    <string name="nfc_transit_fact_city_code">城市代码</string>
+    <string name="nfc_transit_fact_serial_raw">应用序列号</string>
+
+    <!-- 各卡必须写明的限制 -->
+    <string name="nfc_transit_notice_city_union">「应用序列号」是卡里存的原始编号。各城市印在卡面上的号码算法不一样，多半只取它的后几位再换算，和这里对不上不代表读错了。</string>
 
     <string name="nfc_transit_limit">读到的是卡里记的数，不是运营方后台的数。只读卡片对任何读卡器都公开的内容，不用密钥，不写卡。卡号、余额只显示在这一页，不保存、不上传，离开页面就清掉。</string>
 </resources>

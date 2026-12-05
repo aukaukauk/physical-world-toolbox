@@ -118,6 +118,8 @@ internal object WalletReader {
                     validUntil = info.validUntil,
                     transactions = records.transactions,
                     gaps = listOfNotNull(balance.gap, info.gap, records.gap),
+                    facts = info.facts,
+                    notices = info.notices,
                 ),
             ),
         )
@@ -139,6 +141,8 @@ internal object WalletReader {
                     validUntil = early.validUntil,
                     transactions = emptyList(),
                     gaps = listOfNotNull(early.gap, balanceGap, transactionsGap),
+                    facts = early.facts,
+                    notices = early.notices,
                 ),
             ),
         )

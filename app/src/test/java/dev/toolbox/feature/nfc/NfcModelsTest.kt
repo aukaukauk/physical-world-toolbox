@@ -10,6 +10,9 @@ import dev.toolbox.core.nfc.textRecord
 import dev.toolbox.core.nfc.uriRecord
 import dev.toolbox.core.nfc.transit.TransitCard
 import dev.toolbox.core.nfc.transit.TransitCurrency
+import dev.toolbox.core.nfc.transit.TransitFact
+import dev.toolbox.core.nfc.transit.TransitFactKey
+import dev.toolbox.core.nfc.transit.TransitFactValue
 import dev.toolbox.core.nfc.transit.TransitGap
 import dev.toolbox.core.nfc.transit.TransitPart
 import dev.toolbox.core.nfc.transit.TransitScheme
@@ -170,6 +173,24 @@ class NfcModelsTest {
         assertEquals("2024-12-01 09:05", transitWhen(tx.copy(date = LocalDate.of(2023, 1, 1))))
         assertEquals("2024-11-30", transitWhen(tx.copy(time = null, date = LocalDate.of(2024, 11, 30))))
         assertNull(transitWhen(tx.copy(time = null)))
+    }
+
+    @Test
+    fun `field rows follow the scheme and the facts that were read`() {
+        val tUnion = TransitCard(TransitScheme.T_UNION, null, null, null, null, emptyList())
+        // 卡号、有效期是这种卡本来就有的：没读到也画（写「—」）
+        assertEquals(listOf(TransitRow.CardNumber, TransitRow.Validity), tUnion.fieldRows())
+
+        val city = TransitFact(TransitFactKey.CITY_CODE, TransitFactValue.Code("7100"))
+        val serial = TransitFact(TransitFactKey.SERIAL_RAW, TransitFactValue.Code("7100000100123456"))
+        val cityUnion = TransitCard(TransitScheme.CITY_UNION, null, 1400, null, null, emptyList(), facts = listOf(city, serial))
+        // 没有卡号一行；城市代码、应用序列号在有效期之前，按读卡器给的顺序
+        assertEquals(
+            listOf(TransitRow.Fact(city), TransitRow.Fact(serial), TransitRow.Validity),
+            cityUnion.fieldRows(),
+        )
+        // 特有的行只画读到了的
+        assertEquals(listOf(TransitRow.Validity), cityUnion.copy(facts = emptyList()).fieldRows())
     }
 
     @Test fun transitPhaseCoversEveryState() {

@@ -44,15 +44,20 @@ internal sealed interface WalletOpen {
     class Opened(val info: WalletInfo?, val wallet: Boolean = true, val sw: Int = 0x9000) : WalletOpen
 }
 
-/** 卡信息文件里取出的东西。没读成或格式不对时 [gap] 说明原因，取不出的字段为 null。 */
+/**
+ * 卡信息文件里取出的东西。没读成或格式不对时 [gap] 说明原因，取不出的字段为 null。
+ * [facts]、[notices] 原样放进 [TransitCard]。
+ */
 internal class WalletInfo(
     val cardNumber: String?,
     val validFrom: LocalDate?,
     val validUntil: LocalDate?,
     val gap: TransitGap? = null,
+    val facts: List<TransitFact> = emptyList(),
+    val notices: List<TransitNotice> = emptyList(),
 ) {
     /** 有没有任何一项能显示的东西。 */
-    val readable: Boolean get() = cardNumber != null || validFrom != null || validUntil != null
+    val readable: Boolean get() = cardNumber != null || validFrom != null || validUntil != null || facts.isNotEmpty()
 
     companion object {
         fun missing(cause: TransitGap.Cause, sw: Int? = null) =
@@ -89,6 +94,70 @@ internal object TUnionWallet : WalletVariant {
         )
     }
 }
+
+/**
+ * 住建部城市一卡通互联互通卡。余额和记录的读法同交通联合，记录可能分在几个文件里。
+ * 卡信息文件里的序列号怎么换算成卡面号码各家说法不一，不当卡号用，只原样给出序列号和城市代码。
+ */
+internal object CityUnionWallet : WalletVariant {
+    override val scheme = TransitScheme.CITY_UNION
+
+    // 有一种 B 型的校园卡也应这个应用号，但不是交通卡
+    override val techs = setOf(TransitTech.ISO_DEP_A)
+
+    // 没有资料说这种卡支持透支查询，余额是 0 就显示 0
+    override val queriesOverdraft = false
+
+    // 本地消费、异地消费、充值在有的城市分开记，哪个文件装什么说法不一：都按同一布局试读，合并后按时间排，不靠文件号判断收支
+    override val recordFiles = listOf(0x18, 0x10, 0x1A, 0x06)
+
+    override fun open(apdu: ApduTransport): WalletOpen = selectByName(apdu, "00A4040009A0000000038698070100")
+
+    override fun readInfo(apdu: ApduTransport, opened: WalletOpen.Opened): WalletInfo {
+        opened.info?.let { return it }
+        // 整个文件读出来（Le 为 0），标准长度是 30 字节
+        val reply = apdu.send("00B0950000".hexToByteArray())
+        if (!reply.ok) return WalletInfo.missing(TransitGap.Cause.REFUSED, reply.sw)
+        if (reply.data.size < CITY_UNION_INFO_MIN_SIZE) return WalletInfo.missing(TransitGap.Cause.MALFORMED)
+        return parseCityUnionInfo(reply.data)
+    }
+}
+
+/**
+ * 住建部卡的卡信息文件（至少 28 字节）：城市代码在第 2、3 字节，应用序列号在第 12 到 19 字节，
+ * 启用日、有效期在第 20、24 字节。两个日期都解析得出、启用日又不晚于有效期才用。
+ */
+internal fun parseCityUnionInfo(info: ByteArray): WalletInfo {
+    val city = info.toHexString(2, 4).uppercase()
+    // 重庆卡这份文件里日期和序列号的位置据说不一样（只有一个来源）：这两样不给，只给城市代码
+    if (city == CHONGQING_CITY_CODE) {
+        return WalletInfo(null, null, null, facts = listOf(TransitFact(TransitFactKey.CITY_CODE, TransitFactValue.Code(city))))
+    }
+    val serial = info.toHexString(12, 20).uppercase()
+    // 全 0、全 F 是没写过的序列号，和深圳通卡号为 0 一样按格式不对处理
+    val written = serial.any { it != '0' } && serial.any { it != 'F' }
+    val from = info.dateAt(20)
+    val until = info.dateAt(24)
+    val paired = from != null && until != null && !from.isAfter(until)
+    return WalletInfo(
+        cardNumber = null,
+        validFrom = from.takeIf { paired },
+        validUntil = until.takeIf { paired },
+        gap = if (written) null else TransitGap(TransitPart.CARD_INFO, TransitGap.Cause.MALFORMED),
+        facts = buildList {
+            add(TransitFact(TransitFactKey.CITY_CODE, TransitFactValue.Code(city)))
+            if (written) add(TransitFact(TransitFactKey.SERIAL_RAW, TransitFactValue.Code(serial)))
+        },
+        // 页面上出现了序列号，就要说明它不一定是卡面号码
+        notices = if (written) listOf(TransitNotice.CITY_UNION_SERIAL) else emptyList(),
+    )
+}
+
+/** 住建部卡信息至少要到有效期为止（标准长度是 30 字节）。 */
+private const val CITY_UNION_INFO_MIN_SIZE = 28
+
+/** 重庆的城市代码。 */
+private const val CHONGQING_CITY_CODE = "4000"
 
 /** 深圳通（按名选 PAY.SZT 的 CPU 卡）。余额和记录的读法同交通联合，卡号存成小端的 4 字节整数。 */
 internal object ShenzhenWallet : WalletVariant {
