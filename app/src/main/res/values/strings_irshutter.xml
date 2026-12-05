@@ -51,8 +51,8 @@
         <item>2 秒延时</item>
         <item>录像</item>
     </string-array>
-    <!-- 型号里的连字符是型号本身的写法 -->
-    <string-array name="irshutter_remotes" tools:ignore="TypographyDashes">
+    <!-- 型号里的连字符和数字是型号本身的写法 -->
+    <string-array name="irshutter_remotes" tools:ignore="TypographyDashes,Typos">
         <item>RMT-DSLR1 / DSLR2</item>
         <item>RC-1 / RC-5 / RC-6</item>
         <item>ML-L3</item>

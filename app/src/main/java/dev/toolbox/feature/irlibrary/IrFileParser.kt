@@ -70,7 +70,7 @@ fun parseRemoteFile(text: String): ParseResult {
 }
 
 /** 去掉开头的 BOM，按 `\n` 分行，每行去掉首尾空白（含 Windows 的 `\r`）。下标 + 1 就是行号。 */
-internal fun splitLines(text: String): List<String> = text.removePrefix("﻿").split('\n').map { it.trim() }
+internal fun splitLines(text: String): List<String> = text.removePrefix("\uFEFF").split('\n').map { it.trim() }
 
 private val FLIPPER_FILETYPES = setOf("ir signals file", "ir library file")
 
