@@ -4,7 +4,7 @@
     <string name="nfc_transit_info_measures">读标签的类型、UID、支持的技术和 NDEF 内容；把文本或网址写成 NDEF；读交通卡里记的余额和最近记录。</string>
 
     <!-- 等卡和没读成 -->
-    <string name="nfc_transit_known">目前认得：交通联合、住建部城市一卡通、深圳通、武汉通、岭南通 / 羊城通，日本的 Suica、PASMO、ICOCA 等十种互通卡，香港八达通，韩国 T-money、Cashbee。</string>
+    <string name="nfc_transit_known">目前认得：交通联合、住建部城市一卡通、深圳通、武汉通、岭南通 / 羊城通，日本的 Suica、PASMO、ICOCA 等十种互通卡，香港八达通，韩国 T-\u2060money、Cashbee。</string>
     <string name="nfc_transit_waiting">把交通卡贴在手机背面，读卡里记的余额和最近记录。%1$s</string>
     <string name="nfc_transit_not_recognized">没有认出这张卡。%1$s只在本地刷的老式城市卡、加密的卡读不了。</string>
     <string name="nfc_transit_no_tech">这张卡的芯片类型这里读不了。可以切到「读取」看它是什么卡。</string>
@@ -53,7 +53,7 @@
     <string name="nfc_transit_scheme_lingnan">岭南通 / 羊城通</string>
     <string name="nfc_transit_scheme_japan_ic">日本交通 IC 卡</string>
     <string name="nfc_transit_scheme_octopus">八达通</string>
-    <string name="nfc_transit_scheme_tmoney">T-money</string>
+    <string name="nfc_transit_scheme_tmoney">T-\u2060money</string>
     <string name="nfc_transit_scheme_cashbee">Cashbee</string>
 
     <!-- 字段卡里各卡特有的行 -->

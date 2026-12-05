@@ -20,6 +20,7 @@ import dev.toolbox.core.nfc.transit.TransitScheme
 import dev.toolbox.core.nfc.transit.TransitTransaction
 import dev.toolbox.core.nfc.transit.TransitYearlessTime
 import dev.toolbox.ui.haptics.HapticKind
+import java.io.File
 import java.time.LocalDate
 import java.time.LocalDateTime
 import org.junit.Assert.assertEquals
@@ -517,5 +518,19 @@ class NfcModelsTest {
         assertNull(NfcUiState().outcomeHaptic(NfcMode.TRANSIT))
         // 只看发起这次处理的页签的结果，别的页签留着的旧结果不算
         assertNull(NfcUiState(read = ReadOutcome.Failed).outcomeHaptic(NfcMode.TRANSIT))
+    }
+
+    @Test
+    fun `hyphenated card names are not split at the hyphen`() {
+        // 单元测试的工作目录是 app 模块
+        val xml = File("src/main/res/values/strings_nfc_transit.xml").readText()
+        val texts = Regex("""<string\b[^>]*>(.*?)</string>""", RegexOption.DOT_MATCHES_ALL)
+            .findAll(xml).map { it.groupValues[1] }.toList()
+        assertTrue(texts.isNotEmpty())
+        // 连字符后面紧跟字母或数字就是没放 U+2060，窄屏上会在连字符处断行
+        val bare = texts.flatMap { text -> Regex("""[A-Za-z0-9]-[A-Za-z0-9]""").findAll(text).map { it.value } }
+        assertEquals(emptyList<String>(), bare)
+        assertTrue(xml.contains("韩国 T-\\u2060money"))
+        assertTrue(xml.contains(">T-\\u2060money</string>"))
     }
 }
