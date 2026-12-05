@@ -173,6 +173,11 @@ internal class PerfEngine {
     private var crossFixes: List<SpeedFix> = emptyList()
     private val runFixes = ArrayList<SpeedFix>()
 
+    // 峰值 g 边走边算：一次加速可以比样本缓冲留得久，起步那一段到出结果时可能已经被覆盖
+    private var peakSmooth: Double? = null
+    private var peakLastT = 0L
+    private var peakMax: Double? = null
+
     // 刹车
     private val brakeFixes = ArrayList<SpeedFix>()
     private var onset = -1
@@ -231,7 +236,7 @@ internal class PerfEngine {
             val zero = if (heading != null) 0.0 else null
             cornerResult = CornerResult(peakG = 0.0, leftG = zero, rightG = zero)
         }
-        phase = if (mode == PerfMode.CORNER) PerfPhase.WAIT_REFERENCE else PerfPhase.WAIT_FIX
+        phase = PerfPhase.WAIT_FIX
         evaluate(nowNanos)
     }
 
@@ -297,7 +302,16 @@ internal class PerfEngine {
                 }
             }
             PerfPhase.ACCEL_TIMING -> {
-                if (runHeading == null && nanos >= t0 + HEADING_WINDOW_NANOS) runHeading = meanDirection(t0, t0 + HEADING_WINDOW_NANOS)
+                val headingWasKnown = runHeading != null
+                if (!headingWasKnown && nanos >= t0 + HEADING_WINDOW_NANOS) {
+                    runHeading = meanDirection(t0, t0 + HEADING_WINDOW_NANOS)
+                }
+                if (!headingWasKnown && runHeading != null) {
+                    // 刚知道车头方向：起步以来的样本改按纵向重算一遍（这一段还在缓冲里）
+                    recomputePeak(nanos)
+                } else {
+                    updatePeak(nanos, longitudinal(ringIndexFromNewest(0)))
+                }
             }
             PerfPhase.CORNERING -> trackCorner(h)
             else -> Unit
@@ -378,7 +392,14 @@ internal class PerfEngine {
                 else -> phase = if (freshFix(now) != null) PerfPhase.BRAKE_READY else PerfPhase.WAIT_FIX
             }
             PerfMode.CORNER -> {
-                if (phase != PerfPhase.CORNERING) phase = if (reference != null) PerfPhase.CORNERING else PerfPhase.WAIT_REFERENCE
+                // 姿态只在两次带速度的定位之间攒：没有定位时说「等定位」，不让用户以为停稳就行
+                if (phase != PerfPhase.CORNERING) {
+                    phase = when {
+                        reference != null -> PerfPhase.CORNERING
+                        freshFix(now) == null -> PerfPhase.WAIT_FIX
+                        else -> PerfPhase.WAIT_REFERENCE
+                    }
+                }
             }
         }
     }
@@ -425,6 +446,24 @@ internal class PerfEngine {
         triggerNanos = now
         runPrevFix = fix
         phase = PerfPhase.ACCEL_TIMING
+        recomputePeak(now)
+    }
+
+    /** 峰值从头算：对缓冲里 `[t0, to]` 的样本重放一遍平滑。 */
+    private fun recomputePeak(to: Long) {
+        peakSmooth = null
+        peakLastT = 0L
+        peakMax = null
+        forEachBetween(t0, to) { i -> updatePeak(ringT[i], longitudinal(i)) }
+    }
+
+    /** 纵向加速度做 0.3 s 平滑，记最大值。 */
+    private fun updatePeak(t: Long, a: Double) {
+        val s = peakSmooth
+        val next = if (s == null) a else s + (a - s) * LowPass.alpha(((t - peakLastT) / 1e9).toFloat(), PEAK_TAU_SECONDS)
+        peakSmooth = next
+        peakLastT = t
+        peakMax = max(peakMax ?: next, next)
     }
 
     private fun onTimingFix(fix: SpeedFix) {
@@ -481,23 +520,10 @@ internal class PerfEngine {
             finishVoid(if (timeout) VoidReason.TIMEOUT else VoidReason.LIFTED_EARLY)
             return
         }
-        val end = runPrevFix?.nanos ?: t0
-        // 峰值：纵向加速度 0.3 s 平滑后的最大值
-        var peak: Double? = null
-        var smooth: Double? = null
-        var lastT = 0L
-        forEachBetween(t0, end) { i ->
-            val a = longitudinal(i)
-            val s = smooth
-            val next = if (s == null) a else s + (a - s) * LowPass.alpha(((ringT[i] - lastT) / 1e9).toFloat(), PEAK_TAU_SECONDS)
-            smooth = next
-            lastT = ringT[i]
-            peak = max(peak ?: next, next)
-        }
         accelResult = AccelResult(
             t60 = split(c60),
             t100 = cross100?.let(::split),
-            peakG = peak?.let(PerfMath::toG),
+            peakG = peakMax?.let(PerfMath::toG),
             quality = FixQuality.of(crossFixes),
             lagProbeSeconds = lagProbe(),
         )
@@ -610,6 +636,9 @@ internal class PerfEngine {
         cross100 = null
         crossFixes = emptyList()
         runFixes.clear()
+        peakSmooth = null
+        peakLastT = 0L
+        peakMax = null
         brakeFixes.clear()
         onset = -1
         brakeLowest = 0.0
@@ -738,7 +767,10 @@ internal class PerfEngine {
         /** 倒推零速时刻只看起步后头几次定位。 */
         private const val LAG_PROBE_FIXES = 6
 
-        /** 处理过的样本留这么多：60 Hz 时约 34 秒，够一次刹车或加速往回看。 */
+        /**
+         * 处理过的样本留这么多：60 Hz 时约 34 秒。往回看的只有起步时刻、车头方向、两次定位之间的插值和一次刹车，
+         * 都远短于这个长度；加速的峰值边走边算，不靠它。
+         */
         private const val RING = 2048
     }
 }

@@ -116,7 +116,20 @@ class CarPerfViewModelTest {
     }
 
     @Test
-    fun `going to the background interrupts an armed run`() = runTest(dispatcher) {
+    fun `a second tap on start before the button changes does not stop`() = runTest(dispatcher) {
+        val vm = viewModel()
+        vm.setActive(true)
+        runCurrent()
+        // 同一帧里连点两下「开始」：第二下时页面上还是「开始」
+        vm.primary(shownArmed = false)
+        vm.primary(shownArmed = false)
+        runCurrent()
+        assertTrue(vm.state.value.armed)
+        assertEquals(PerfPhase.WAIT_FIX, vm.state.value.phase)
+    }
+
+    @Test
+    fun `going to the background interrupts an armed run`()= runTest(dispatcher) {
         val vm = viewModel()
         vm.setActive(true)
         runCurrent()

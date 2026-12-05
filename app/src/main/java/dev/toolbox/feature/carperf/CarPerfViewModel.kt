@@ -186,13 +186,15 @@ internal class CarPerfViewModel(
     fun onBackground() = act { engine.deactivate() }
 
     /**
-     * 主按钮：开始 ↔ 停止。[shownArmed] 是点下去时页面上按钮的样子：引擎刚自动出了结果、按钮还没换回「开始」时，
-     * 这一下按「停止」算（什么也不做），不会马上又布置一次。
+     * 主按钮：开始 ↔ 停止。[shownArmed] 是点下去时页面上按钮的样子，只有它和引擎一致时才做事：
+     * 引擎刚自动出了结果、按钮还没换回「开始」时点的不会马上又布置一次；按钮还没换成「停止」时连点的第二下
+     * 也不会把刚布置的这一次停掉。
      */
     fun primary(shownArmed: Boolean) = act {
+        val armed = engine.phase.armed
         when {
-            engine.phase.armed -> engine.stop()
-            !shownArmed -> engine.arm(clock())
+            armed && shownArmed -> engine.stop()
+            !armed && !shownArmed -> engine.arm(clock())
         }
     }
 
