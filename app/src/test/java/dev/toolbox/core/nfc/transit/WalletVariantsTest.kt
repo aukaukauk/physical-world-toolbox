@@ -395,9 +395,29 @@ class WalletVariantsTest {
             val info = parseCityUnionInfo(cityUnionInfo(serial = serial).dropLast(4).hexToByteArray())
             assertEquals(cityUnionFacts("7100"), info.facts)
             assertTrue(info.notices.isEmpty())
-            assertEquals(TransitGap(TransitPart.CARD_INFO, TransitGap.Cause.MALFORMED), info.gap)
+            assertNull(info.gap)
             assertEquals(LocalDate.of(2031, 2, 28), info.validUntil)
         }
+    }
+
+    @Test fun `a City Union card with an unwritten serial is read in full`() {
+        // 城市代码、有效期都显示着，不能再说卡信息没读到
+        val card = cardOf(
+            read(
+                CityUnionWallet,
+                cityUnionSelect to "9000",
+                balance to "000003E89000",
+                cityUnionInfo to cityUnionInfo(serial = "0000000000000000"),
+                localRecord to record("20241203100000"),
+                "00B202C400" to "6A83",
+                *noLaterFiles,
+            ),
+        )
+        assertEquals(cityUnionFacts("7100"), card.facts)
+        assertEquals(LocalDate.of(2021, 3, 1), card.validFrom)
+        assertEquals(LocalDate.of(2031, 2, 28), card.validUntil)
+        assertTrue(card.notices.isEmpty())
+        assertTrue(card.gaps.isEmpty())
     }
 
     @Test fun `City Union codes are upper-case hex`() {

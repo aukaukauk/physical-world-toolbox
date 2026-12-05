@@ -134,7 +134,8 @@ internal fun parseCityUnionInfo(info: ByteArray): WalletInfo {
         return WalletInfo(null, null, null, facts = listOf(TransitFact(TransitFactKey.CITY_CODE, TransitFactValue.Code(city))))
     }
     val serial = info.toHexString(12, 20).uppercase()
-    // 全 0、全 F 是没写过的序列号，和深圳通卡号为 0 一样按格式不对处理
+    // 全 0、全 F 是没写过的序列号，这一行不出。不记卡信息缺口：这种卡本来就不显示卡号，
+    // 城市代码和有效期又照常显示，再说卡信息没读到就和页面对不上了
     val written = serial.any { it != '0' } && serial.any { it != 'F' }
     val from = info.dateAt(20)
     val until = info.dateAt(24)
@@ -143,7 +144,6 @@ internal fun parseCityUnionInfo(info: ByteArray): WalletInfo {
         cardNumber = null,
         validFrom = from.takeIf { paired },
         validUntil = until.takeIf { paired },
-        gap = if (written) null else TransitGap(TransitPart.CARD_INFO, TransitGap.Cause.MALFORMED),
         facts = buildList {
             add(TransitFact(TransitFactKey.CITY_CODE, TransitFactValue.Code(city)))
             if (written) add(TransitFact(TransitFactKey.SERIAL_RAW, TransitFactValue.Code(serial)))
