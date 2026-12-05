@@ -11,6 +11,8 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.tooling.preview.Preview
 import dev.toolbox.R
 import dev.toolbox.core.nfc.ChipInspection
@@ -119,7 +121,14 @@ internal fun MemoryCard(memory: MemoryFacts) {
             )
         },
     ) {
-        Text(text, style = typography.numericCaption, color = colors.ink)
+        // 十六进制大段文本让读屏逐字念没法听，换成一句概括；读不出的页和密码页另有说明行
+        val description = stringResource(R.string.nfc_chip_memory_description, memory.pages, shown.size)
+        Text(
+            text,
+            style = typography.numericCaption,
+            color = colors.ink,
+            modifier = Modifier.semantics { contentDescription = description },
+        )
         if (collapsible) {
             SmallPillButton(
                 text = if (showAll) {

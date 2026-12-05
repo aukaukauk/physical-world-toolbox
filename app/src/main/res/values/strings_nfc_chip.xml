@@ -11,14 +11,14 @@
     <string name="nfc_chip_signature_none">芯片不回答读签名命令</string>
 
     <string name="nfc_chip_key_counter">计数器</string>
-    <string name="nfc_chip_counter_reads">已被读 %1$d 次（含这一次）</string>
+    <string name="nfc_chip_counter_reads">已被读 %1$d\u00A0次（含这一次）</string>
     <string name="nfc_chip_counter_disabled">没开启</string>
     <string name="nfc_chip_counter_unreadable">读不到</string>
 
     <string name="nfc_chip_key_protection">密码保护</string>
     <string name="nfc_chip_protection_off">没开</string>
-    <string name="nfc_chip_protection_write">从第 0x%1$s 页起，只防写</string>
-    <string name="nfc_chip_protection_read_write">从第 0x%1$s 页起，读写都防</string>
+    <string name="nfc_chip_protection_write">从第 0x%1$s\u00A0页起，只防写</string>
+    <string name="nfc_chip_protection_read_write">从第 0x%1$s\u00A0页起，读写都防</string>
     <string name="nfc_chip_protection_unknown">读不到配置页</string>
 
     <string name="nfc_chip_key_lock">锁定位</string>
@@ -32,10 +32,11 @@
     <string name="nfc_chip_key_pmm">厂商参数（PMm）</string>
 
     <string name="nfc_chip_memory_title">内存</string>
-    <string name="nfc_chip_memory_size">%1$d 页 · %2$d 字节</string>
-    <string name="nfc_chip_memory_show_all">显示全部 %1$d 页</string>
+    <string name="nfc_chip_memory_size">%1$d\u00A0页 · %2$d\u00A0字节</string>
+    <string name="nfc_chip_memory_show_all">显示全部 %1$d\u00A0页</string>
+    <string name="nfc_chip_memory_description">内存共 %1$d\u00A0页，这里列出了其中 %2$d\u00A0页的十六进制内容</string>
     <string name="nfc_chip_memory_collapse">收起</string>
-    <string name="nfc_chip_memory_unreadable_from">第 0x%1$s 页起读不出：有密码保护，或标签中途移开了。</string>
+    <string name="nfc_chip_memory_unreadable_from">第 0x%1$s\u00A0页起读不出：有密码保护，或标签中途移开了。</string>
     <string name="nfc_chip_memory_password_note">密码和密码应答两页按芯片规定总是读成 00。</string>
 
     <!-- 页的作用 -->
