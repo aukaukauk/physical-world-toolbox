@@ -30,12 +30,12 @@ internal object OpalReader : DesfireCardReader {
         return TransitResult.Success(listOf(parseOpalFile(reply.data)))
     }
 
-    /** 文件没读成：余额和卡号在同一个文件里，两样都没有，原因相同。 */
-    private fun failed(cause: TransitGap.Cause, sw: Int?) = TransitResult.Failed(
-        scheme,
-        TransitGap(TransitPart.BALANCE, cause, sw),
-        otherGaps = listOf(TransitGap(TransitPart.CARD_INFO, cause, sw)),
-    )
+    /**
+     * 文件没读成，缺口记在余额上。卡号也在这个文件里，但 DESFire 一族只在别的卡都没认出时才试、认出一个就停，
+     * 这个结果不会和别的卡一起列出，不另给其余部分的缺口。
+     */
+    private fun failed(cause: TransitGap.Cause, sw: Int?) =
+        TransitResult.Failed(scheme, TransitGap(TransitPart.BALANCE, cause, sw))
 }
 
 /** 文件 7 的长度。 */
