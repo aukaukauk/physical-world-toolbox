@@ -207,6 +207,7 @@ object ToolCatalog {
             ToolId.ELEVATOR, R.string.tool_elevator, R.string.tool_elevator_blurb, MOTION, M,
             sources = listOf(DataSourceId.ACCELEROMETER, DataSourceId.GRAVITY, DataSourceId.PRESSURE),
             requires = listOf(needs(Hardware.ACCELEROMETER)),
+            implemented = true,
         ),
         Tool(
             ToolId.JUMP_ROPE, R.string.tool_jump_rope, R.string.tool_jump_rope_blurb, MOTION, M,
