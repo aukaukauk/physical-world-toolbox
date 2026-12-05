@@ -4,7 +4,7 @@
     <string name="nfc_transit_info_measures">读标签的类型、UID、支持的技术和 NDEF 内容；把文本或网址写成 NDEF；读交通卡里记的余额和最近记录。</string>
 
     <!-- 等卡和没读成 -->
-    <string name="nfc_transit_known">目前认得：交通联合。</string>
+    <string name="nfc_transit_known">目前认得：交通联合、深圳通。</string>
     <string name="nfc_transit_waiting">把交通卡贴在手机背面，读卡里记的余额和最近记录。%1$s</string>
     <string name="nfc_transit_not_recognized">没有认出这张卡。%1$s只在本地刷的老式城市卡、加密的卡读不了。</string>
     <string name="nfc_transit_no_tech">这张卡的芯片类型这里读不了。可以切到「读取」看它是什么卡。</string>
@@ -30,6 +30,9 @@
 
     <!-- 读到的卡 -->
     <string name="nfc_transit_unit_cny">元</string>
+
+    <!-- 卡种 -->
+    <string name="nfc_transit_scheme_shenzhen">深圳通</string>
     <string name="nfc_transit_balance_missing">余额没有读到</string>
     <string name="nfc_transit_multi">这张卡上读到 %1$d 个交通应用，下面分开列出，余额各算各的。</string>
     <string name="nfc_transit_tx_balance_after">余额 %1$s</string>
