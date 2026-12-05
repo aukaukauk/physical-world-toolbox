@@ -10,6 +10,7 @@
     <string name="nfc_transit_no_tech">这张卡的芯片类型这里读不了。可以切到「读取」看它是什么卡。</string>
     <string name="nfc_transit_interrupted">读到一半卡被拿开了。请贴住，直到显示结果。</string>
     <string name="nfc_transit_failed_at">认出了「%1$s」，但%2$s没读成：%3$s。请贴住卡片重试。</string>
+    <string name="nfc_transit_failed_select">没能确认这是不是「%1$s」卡：选应用时%2$s。请贴住卡片重试。</string>
 
     <!-- 哪一部分没读成 -->
     <string name="nfc_transit_part_identify">选应用</string>
