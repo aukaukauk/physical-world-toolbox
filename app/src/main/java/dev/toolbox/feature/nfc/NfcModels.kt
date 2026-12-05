@@ -20,9 +20,12 @@ import dev.toolbox.core.nfc.pageRole
 import dev.toolbox.core.nfc.decode
 import dev.toolbox.core.nfc.encodeNdefMessage
 import dev.toolbox.core.nfc.textRecord
+import dev.toolbox.core.nfc.transit.OPAL_WEEKLY_TRIPS_CAP
 import dev.toolbox.core.nfc.transit.TransitCard
 import dev.toolbox.core.nfc.transit.TransitCurrency
 import dev.toolbox.core.nfc.transit.TransitFact
+import dev.toolbox.core.nfc.transit.TransitFactKey
+import dev.toolbox.core.nfc.transit.TransitFactValue
 import dev.toolbox.core.nfc.transit.TransitField
 import dev.toolbox.core.nfc.transit.TransitGap
 import dev.toolbox.core.nfc.transit.TransitPart
@@ -354,9 +357,11 @@ fun formatCardNumber(number: String?): String? = number?.chunked(4)?.joinToStrin
 fun formatDate(date: LocalDate?): String? =
     date?.let { "%04d-%02d-%02d".format(Locale.ROOT, it.year, it.monthValue, it.dayOfMonth) }
 
-fun formatDateTime(time: LocalDateTime?): String? = time?.let {
-    "%04d-%02d-%02d %02d:%02d".format(Locale.ROOT, it.year, it.monthValue, it.dayOfMonth, it.hour, it.minute)
-}
+fun formatDateTime(time: LocalDateTime?): String? = time?.let(::formatMoment)
+
+/** 到分钟的时间：「2015-07-27 18:24」。 */
+private fun formatMoment(time: LocalDateTime): String =
+    "%04d-%02d-%02d %02d:%02d".format(Locale.ROOT, time.year, time.monthValue, time.dayOfMonth, time.hour, time.minute)
 
 /** 一笔交易的时间：有时分用时分，只有日期用日期，再没有就用不带年的月日时分（「12-05 14:17」），都没有为 null。 */
 fun transitWhen(tx: TransitTransaction): String? = formatDateTime(tx.time) ?: formatDate(tx.date) ?: formatYearless(tx.yearless)
@@ -382,6 +387,47 @@ fun TransitCard.fieldRows(): List<TransitRow> = buildList {
     if (TransitField.CARD_NUMBER in scheme.fields) add(TransitRow.CardNumber)
     facts.forEach { add(TransitRow.Fact(it)) }
     if (TransitField.VALIDITY in scheme.fields) add(TransitRow.Validity)
+}
+
+/** 字段卡里特有的一行，值写成什么。 */
+sealed interface TransitFactText {
+    /** 卡里的原样内容（代码、时间），不经字符串资源。 */
+    data class Raw(val text: String) : TransitFactText
+
+    /** 一条字符串；[count] 不为 null 时代入它。 */
+    data class Res(@StringRes val id: Int, val count: Int? = null) : TransitFactText
+}
+
+/** Opal 的交通方式，按卡里的代码 0、1、2 排。 */
+private val OPAL_MODE_NAMES = listOf(
+    R.string.nfc_transit_opal_mode_rail,
+    R.string.nfc_transit_opal_mode_ferry,
+    R.string.nfc_transit_opal_mode_bus,
+)
+
+/**
+ * 特有的一行的值怎么写：代码原样，时间到分钟；次数带「次」，开关的说法看是哪一行（自动充值「开着 / 没开」，
+ * 卡状态「已冻结 / 正常」），交通方式按序号取名字。
+ */
+fun TransitFact.text(): TransitFactText = when (val v = value) {
+    is TransitFactValue.Code -> TransitFactText.Raw(v.hex)
+    is TransitFactValue.Moment -> TransitFactText.Raw(formatMoment(v.time))
+    is TransitFactValue.Count -> when {
+        key != TransitFactKey.WEEKLY_TRIPS -> TransitFactText.Raw(v.n.toString())
+        // 卡里的数到上限就不再增加，实际可能更多
+        v.n >= OPAL_WEEKLY_TRIPS_CAP -> TransitFactText.Res(R.string.nfc_transit_count_trips_max)
+        else -> TransitFactText.Res(R.string.nfc_transit_count_trips, v.n)
+    }
+    is TransitFactValue.Flag -> when (key) {
+        TransitFactKey.BLOCKED -> TransitFactText.Res(if (v.on) R.string.nfc_transit_blocked_yes else R.string.nfc_transit_blocked_no)
+        else -> TransitFactText.Res(if (v.on) R.string.nfc_transit_flag_on else R.string.nfc_transit_flag_off)
+    }
+    is TransitFactValue.Choice -> when (key) {
+        // 读卡器只给有名字的序号；万一越界，照原样写出序号
+        TransitFactKey.LAST_MODE -> OPAL_MODE_NAMES.getOrNull(v.index)?.let { TransitFactText.Res(it) }
+            ?: TransitFactText.Raw(v.index.toString())
+        else -> TransitFactText.Raw(v.index.toString())
+    }
 }
 
 /**

@@ -718,6 +718,7 @@ private fun schemeName(scheme: TransitScheme): String = stringResource(
         TransitScheme.OCTOPUS -> R.string.nfc_transit_scheme_octopus
         TransitScheme.TMONEY -> R.string.nfc_transit_scheme_tmoney
         TransitScheme.CASHBEE -> R.string.nfc_transit_scheme_cashbee
+        TransitScheme.OPAL -> R.string.nfc_transit_scheme_opal
     },
 )
 
@@ -728,6 +729,7 @@ private fun unitName(currency: TransitCurrency): String = stringResource(
         TransitCurrency.JPY -> R.string.nfc_transit_unit_jpy
         TransitCurrency.HKD -> R.string.nfc_transit_unit_hkd
         TransitCurrency.KRW -> R.string.nfc_transit_unit_krw
+        TransitCurrency.AUD -> R.string.nfc_transit_unit_aud
     },
 )
 
@@ -741,11 +743,19 @@ private fun factName(key: TransitFactKey): String = stringResource(
     when (key) {
         TransitFactKey.CITY_CODE -> R.string.nfc_transit_fact_city_code
         TransitFactKey.SERIAL_RAW -> R.string.nfc_transit_fact_serial_raw
+        TransitFactKey.LAST_TAP -> R.string.nfc_transit_fact_last_tap
+        TransitFactKey.LAST_MODE -> R.string.nfc_transit_fact_last_mode
+        TransitFactKey.WEEKLY_TRIPS -> R.string.nfc_transit_fact_weekly_trips
+        TransitFactKey.AUTO_TOP_UP -> R.string.nfc_transit_fact_auto_top_up
+        TransitFactKey.BLOCKED -> R.string.nfc_transit_fact_blocked
     },
 )
 
-private fun factText(value: TransitFactValue): String = when (value) {
-    is TransitFactValue.Code -> value.hex
+/** 特有的一行的值，写法见 [text]。 */
+@Composable
+private fun factText(fact: TransitFact): String = when (val text = fact.text()) {
+    is TransitFactText.Raw -> text.text
+    is TransitFactText.Res -> if (text.count != null) stringResource(text.id, text.count) else stringResource(text.id)
 }
 
 @Composable
@@ -756,6 +766,7 @@ private fun noticeText(notice: TransitNotice): String = stringResource(
         TransitNotice.JAPAN_IC -> R.string.nfc_transit_notice_japan
         TransitNotice.OCTOPUS_OFFSET -> R.string.nfc_transit_notice_octopus
         TransitNotice.KSX_NOT_PREPAID -> R.string.nfc_transit_notice_ksx_not_prepaid
+        TransitNotice.OPAL_NO_HISTORY -> R.string.nfc_transit_notice_opal
     },
 )
 
@@ -782,7 +793,7 @@ private fun TransitCardView(card: TransitCard) {
             when (row) {
                 TransitRow.CardNumber ->
                     add(stringResource(R.string.nfc_key_card_number) to (formatCardNumber(card.cardNumber) ?: missing))
-                is TransitRow.Fact -> add(factName(row.fact.key) to factText(row.fact.value))
+                is TransitRow.Fact -> add(factName(row.fact.key) to factText(row.fact))
                 TransitRow.Validity -> {
                     val from = formatDate(card.validFrom)
                     val until = formatDate(card.validUntil)
@@ -1316,6 +1327,51 @@ private fun NfcTransitCashbeePreview() = NfcPreviewFrame(
                     balanceMinor = 0,
                     gaps = listOf(TransitGap(TransitPart.CARD_INFO, TransitGap.Cause.MALFORMED)),
                     notices = listOf(TransitNotice.KSX_NOT_PREPAID),
+                ),
+            ),
+        ),
+    ),
+)
+
+/** Opal：没有有效期和记录卡；卡号下面是最后一次刷卡的情况、本周计费行程、自动充值和卡状态。 */
+private val previewOpalCard = TransitCard(
+    scheme = TransitScheme.OPAL,
+    cardNumber = "3085220123456783",
+    balanceMinor = 1250,
+    validFrom = null,
+    validUntil = null,
+    transactions = emptyList(),
+    facts = listOf(
+        TransitFact(TransitFactKey.LAST_TAP, TransitFactValue.Moment(LocalDateTime.of(2026, 12, 1, 8, 30))),
+        TransitFact(TransitFactKey.LAST_MODE, TransitFactValue.Choice(2)),
+        TransitFact(TransitFactKey.WEEKLY_TRIPS, TransitFactValue.Count(5)),
+        TransitFact(TransitFactKey.AUTO_TOP_UP, TransitFactValue.Flag(true)),
+        TransitFact(TransitFactKey.BLOCKED, TransitFactValue.Flag(false)),
+    ),
+    notices = listOf(TransitNotice.OPAL_NO_HISTORY),
+)
+
+@Preview(name = "交通卡 · Opal", widthDp = 390, heightDp = 1100)
+@Composable
+private fun NfcTransitOpalPreview() = NfcPreviewFrame(transitPreviewState(TransitOutcome.Cards(listOf(previewOpalCard))))
+
+@Preview(name = "交通卡 · Opal · 欠费 · 卡号不合常理 · 已冻结 · 360 dp 大字", widthDp = 360, heightDp = 1200, fontScale = 1.3f)
+@Composable
+private fun NfcTransitOpalBlockedPreview() = NfcPreviewFrame(
+    transitPreviewState(
+        TransitOutcome.Cards(
+            listOf(
+                previewOpalCard.copy(
+                    cardNumber = null,
+                    balanceMinor = -182,
+                    gaps = listOf(TransitGap(TransitPart.CARD_INFO, TransitGap.Cause.IMPLAUSIBLE)),
+                    // 交通方式是保留值时没有「上次乘坐」一行；本周行程到 15 写「15 次或更多」
+                    facts = listOf(
+                        TransitFact(TransitFactKey.LAST_TAP, TransitFactValue.Moment(LocalDateTime.of(2026, 11, 28, 23, 59))),
+                        TransitFact(TransitFactKey.WEEKLY_TRIPS, TransitFactValue.Count(15)),
+                        TransitFact(TransitFactKey.AUTO_TOP_UP, TransitFactValue.Flag(false)),
+                        TransitFact(TransitFactKey.BLOCKED, TransitFactValue.Flag(true)),
+                    ),
                 ),
             ),
         ),
