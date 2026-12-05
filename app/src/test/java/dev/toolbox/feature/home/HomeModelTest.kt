@@ -57,7 +57,7 @@ class HomeModelTest {
     fun `category tiles come from the catalog`() {
         val tiles = CategoryTileUi.all(ToolCatalog)
         assertEquals(Category.entries, tiles.map { it.category })
-        assertEquals(listOf(10, 18, 10, 10, 13, 22, 5), tiles.map { it.toolCount })
+        assertEquals(listOf(10, 18, 10, 10, 13, 21, 5), tiles.map { it.toolCount })
     }
 
     @Test

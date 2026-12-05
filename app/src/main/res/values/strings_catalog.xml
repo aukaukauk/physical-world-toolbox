@@ -33,7 +33,6 @@
     <string name="section_bt_peripheral">蓝牙 · 手机当外设</string>
     <string name="section_nfc">NFC</string>
     <string name="section_ir">红外</string>
-    <string name="section_vault">收藏</string>
     <string name="section_note_motion_lab">室内步行轨迹需要身体活动权限</string>
     <string name="section_note_cell_wifi">信号地图不需要权限，其余需要定位权限</string>
     <string name="section_note_bt_nearby">需要附近设备或定位权限</string>
@@ -408,8 +407,6 @@
     <string name="tool_ir_shutter">红外快门</string>
     <string name="tool_ir_shutter_tag">需红外头</string>
     <string name="tool_ir_shutter_blurb">相机无线快门，间隔拍摄</string>
-    <string name="tool_vault">收藏柜</string>
-    <string name="tool_vault_blurb">存下 NFC 内容和信标，回原工具再发</string>
 
     <!-- 工具：设备本体 -->
     <string name="tool_battery">充电与电池</string>

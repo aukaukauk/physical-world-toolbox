@@ -266,7 +266,6 @@ guan,huan 灌
 guang 光
 guang,an,yan 广
 gui 规贵轨鬼
-gui,ju 柜
 gun 滚
 guo 国过
 guo,luo,guan 果

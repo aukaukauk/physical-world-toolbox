@@ -3,7 +3,7 @@ package dev.toolbox.core.catalog
 import androidx.annotation.StringRes
 import dev.toolbox.core.permission.AppPermission
 
-/** 88 个工具的标识。前 46 个的顺序即 PRD「功能清单」表格里的顺序；后 42 个按分类追加在各自那一段的末尾。显示顺序看 [ToolCatalog.all]。 */
+/** 87 个工具的标识。前 46 个的顺序即 PRD「功能清单」表格里的顺序；后 41 个按分类追加在各自那一段的末尾。显示顺序看 [ToolCatalog.all]。 */
 enum class ToolId {
     // 光与色
     LIGHT_METER, COLOR_PICKER, COLOR_TEMPERATURE, EXPOSURE, FLICKER_DETECTOR,
@@ -30,7 +30,7 @@ enum class ToolId {
     // 无线信号
     CELLULAR, WIFI_SIGNAL, BLE_SCAN, GATT_BROWSER, NFC, IR_REMOTE,
     CELL_LOG, SIGNAL_MAP, BLE_FINDER, TRACKER_RADAR, BT_CLASSIC, DRONE_ID, BLE_BEACON, BLE_SENSOR,
-    BLUETOOTH_HID, TAG_EMULATOR, READER_PROBE, BANK_CARD, PASSPORT, IR_LIBRARY, IR_SHUTTER, VAULT,
+    BLUETOOTH_HID, TAG_EMULATOR, READER_PROBE, BANK_CARD, PASSPORT, IR_LIBRARY, IR_SHUTTER,
 
     // 设备本体
     BATTERY, USB, SENSOR_LIST,

@@ -125,7 +125,6 @@ object Routes {
     const val PASSPORT = "tool/passport"
     const val IR_LIBRARY = "tool/ir_library"
     const val IR_SHUTTER = "tool/ir_shutter"
-    const val VAULT = "tool/vault"
 
     // 设备本体
     const val BATTERY = "tool/battery"
@@ -259,7 +258,6 @@ object Routes {
         ToolId.PASSPORT -> PASSPORT
         ToolId.IR_LIBRARY -> IR_LIBRARY
         ToolId.IR_SHUTTER -> IR_SHUTTER
-        ToolId.VAULT -> VAULT
         ToolId.AUDIO_CHECK -> AUDIO_CHECK
         ToolId.INPUT_TEST -> INPUT_TEST
     }

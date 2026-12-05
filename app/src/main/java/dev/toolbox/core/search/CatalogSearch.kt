@@ -95,7 +95,6 @@ private val toolAliases = mapOf(
     ToolId.PASSPORT to listOf("证件", "机读码", "passport", "MRZ", "ICAO"),
     ToolId.IR_LIBRARY to listOf("遥控器文件", "导入遥控器", "宏", "定时发送", "Flipper", "ir file", "macro"),
     ToolId.IR_SHUTTER to listOf("相机遥控", "快门线", "延时摄影", "intervalometer", "camera shutter", "timelapse"),
-    ToolId.VAULT to listOf("收藏", "存档", "保存的标签", "回放", "vault", "saved", "archive"),
     ToolId.AUDIO_CHECK to listOf("扬声器频响", "麦克风信息", "近超声", "audio check", "frequency response", "ultrasound"),
     ToolId.INPUT_TEST to listOf("手柄测试", "键盘测试", "游戏手柄", "摇杆", "按键冲突", "gamepad", "controller", "joystick", "keyboard"),
 )

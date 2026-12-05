@@ -13,8 +13,8 @@ import org.junit.Test
 class ToolCatalogTest {
 
     @Test
-    fun `88 tools, one per id`() {
-        assertEquals(88, ToolCatalog.all.size)
+    fun `87 tools, one per id`() {
+        assertEquals(87, ToolCatalog.all.size)
         assertEquals(ToolId.entries.toSet(), ToolCatalog.all.map { it.id }.toSet())
     }
 
@@ -26,7 +26,7 @@ class ToolCatalogTest {
             Category.MOTION to 10,
             Category.SIZE_ANGLE to 10,
             Category.POSITION to 13,
-            Category.WIRELESS to 22,
+            Category.WIRELESS to 21,
             Category.DEVICE to 5,
         )
         assertEquals(expected, Category.entries.associateWith { ToolCatalog.inCategory(it).size })
@@ -95,7 +95,7 @@ class ToolCatalogTest {
         assertEquals(listOf(4, 6), counts(Category.MOTION))
         assertEquals(listOf(4, 6), counts(Category.SIZE_ANGLE))
         assertEquals(listOf(3, 7, 3), counts(Category.POSITION))
-        assertEquals(listOf(4, 6, 3, 5, 3, 1), counts(Category.WIRELESS))
+        assertEquals(listOf(4, 6, 3, 5, 3), counts(Category.WIRELESS))
         assertEquals(listOf(5), counts(Category.DEVICE))
         // 头部分栏统计：光与色、声音、尺寸与角度
         assertEquals(
@@ -119,7 +119,7 @@ class ToolCatalogTest {
         val string = { id: Int, args: Array<Any> -> String.format(fake.getValue(id), *args) }
         assertEquals("10 个工具 · 5 个测量，5 个发出", ToolCatalog.header(Category.LIGHT_COLOR).format(string))
         assertEquals("18 个工具 · 7 个测量，5 个实验，6 个发出", ToolCatalog.header(Category.SOUND).format(string))
-        assertEquals("22 个工具", ToolCatalog.header(Category.WIRELESS).format(string))
+        assertEquals("21 个工具", ToolCatalog.header(Category.WIRELESS).format(string))
         assertEquals("13 个工具", ToolCatalog.header(Category.POSITION).format(string))
     }
 

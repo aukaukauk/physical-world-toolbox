@@ -103,7 +103,6 @@ import dev.toolbox.feature.track.TrackRoute
 import dev.toolbox.feature.trackers.TrackersRoute
 import dev.toolbox.feature.usb.UsbRoute
 import dev.toolbox.feature.uwb.UwbRoute
-import dev.toolbox.feature.vault.VaultRoute
 import dev.toolbox.feature.vibration.VibrationRoute
 import dev.toolbox.feature.wifisignal.WifiSignalRoute
 import dev.toolbox.ui.theme.LocalPageTransitions
@@ -276,7 +275,6 @@ private fun ToolboxNavGraph(navController: NavHostController, spec: PageTransiti
         composable(Routes.PASSPORT) { entry -> PassportRoute(nav = rememberNavigator(navController, entry)) }
         composable(Routes.IR_LIBRARY) { entry -> IrLibraryRoute(nav = rememberNavigator(navController, entry)) }
         composable(Routes.IR_SHUTTER) { entry -> IrShutterRoute(nav = rememberNavigator(navController, entry)) }
-        composable(Routes.VAULT) { entry -> VaultRoute(nav = rememberNavigator(navController, entry)) }
 
         // 设备本体
         composable(Routes.BATTERY) { entry -> BatteryRoute(nav = rememberNavigator(navController, entry)) }

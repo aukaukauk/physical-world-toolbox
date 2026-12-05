@@ -61,7 +61,7 @@ data class CategoryHeader(val total: Int, val parts: List<Part>) {
 }
 
 /**
- * 工具目录：全部 88 个工具。首页的工具数、分类页的卡片都从这里生成，页面里不写死。
+ * 工具目录：全部 87 个工具。首页的工具数、分类页的卡片都从这里生成，页面里不写死。
  *
  * 加一个工具：在 [ToolId] 加标识，在下面的列表加一条，在 [sections] 里放进某一栏，
  * 在 `strings_catalog.xml` 加名称和说明。每类的数量由单元测试 `ToolCatalogTest` 锁定，改数量要同时改测试。
@@ -505,7 +505,6 @@ object ToolCatalog {
             tag = R.string.tool_ir_shutter_tag,
             implemented = true,
         ),
-        Tool(ToolId.VAULT, R.string.tool_vault, R.string.tool_vault_blurb, WIRELESS, E),
 
         // ── 设备本体 ──
         Tool(
@@ -661,12 +660,6 @@ object ToolCatalog {
                 R.string.section_ir, R.string.section_note_no_permission, null,
                 listOf(
                     ToolId.IR_REMOTE, ToolId.IR_LIBRARY, ToolId.IR_SHUTTER,
-                ),
-            ),
-            ToolSection(
-                R.string.section_vault, R.string.section_note_no_permission, null,
-                listOf(
-                    ToolId.VAULT,
                 ),
             ),
         ),
