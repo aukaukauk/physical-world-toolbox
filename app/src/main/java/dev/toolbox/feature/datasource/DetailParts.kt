@@ -20,6 +20,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
@@ -30,6 +33,7 @@ import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import dev.toolbox.R
 import dev.toolbox.core.catalog.ToolId
@@ -49,8 +53,10 @@ import dev.toolbox.ui.components.SmallPillButton
 import dev.toolbox.ui.components.TileGrid
 import dev.toolbox.ui.components.ToolPill
 import dev.toolbox.ui.components.pressable
+import dev.toolbox.ui.theme.SmoothRoundRectPath
 import dev.toolbox.ui.theme.ToolboxDimens
 import dev.toolbox.ui.theme.ToolboxTheme
+import dev.toolbox.ui.theme.drawSmoothRoundRect
 import kotlin.math.log10
 
 /*
@@ -430,21 +436,22 @@ private fun ValueCellTile(cell: ValueCell, line: ChartLine?, onSelect: (Int) -> 
 
 @Composable
 private fun ValueBar(fraction: Float, track: Color, fill: Color) {
+    // 读数按帧更新，填充的宽度跟着每帧变。不用带裁切的子布局：那样每变一次宽度都要重新测量、重建一条裁切路径。
+    // 这里在底槽里画，复用同一条路径，只重画；底槽尺寸不变，它的裁切轮廓只建一次，填充很窄时伸出底槽端头的部分由它裁掉
+    val fillPath = remember { SmoothRoundRectPath() }
     Box(
         Modifier
             .fillMaxWidth()
             .height(6.dp)
             .clip(ToolboxTheme.shapes.pill)
-            .background(track),
-    ) {
-        if (fraction > 0f) {
-            Box(
-                Modifier
-                    .fillMaxWidth(fraction)
-                    .fillMaxHeight()
-                    .clip(ToolboxTheme.shapes.pill)
-                    .background(fill),
-            )
-        }
-    }
+            .background(track)
+            .drawBehind {
+                if (fraction > 0f) {
+                    val w = size.width * fraction
+                    // 从起始边长出来：RTL 时从右边
+                    val left = if (layoutDirection == LayoutDirection.Rtl) size.width - w else 0f
+                    drawSmoothRoundRect(fillPath, fill, Offset(left, 0f), Size(w, size.height), cornerRadius = size.height / 2f)
+                }
+            },
+    )
 }
