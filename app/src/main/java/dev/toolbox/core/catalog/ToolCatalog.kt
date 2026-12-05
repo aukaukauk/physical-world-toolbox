@@ -423,6 +423,7 @@ object ToolCatalog {
             permissions = setOf(NEARBY_DEVICES),
             sources = listOf(DataSourceId.BLUETOOTH),
             requires = listOf(needs(Hardware.BLUETOOTH_LE)),
+            implemented = true,
         ),
         Tool(
             ToolId.BT_CLASSIC, R.string.tool_bt_classic, R.string.tool_bt_classic_blurb, WIRELESS, M,
