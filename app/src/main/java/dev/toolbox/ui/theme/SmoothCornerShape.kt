@@ -51,6 +51,7 @@ const val DefaultCornerSmoothing = 0.6f
  * Material 的 `Shapes`、读 `topStart` 的地方都能直接用）。
  *
  * 没有平滑余地时（胶囊、圆、全部直角、平滑度为 0）返回和 `RoundedCornerShape` 完全一样的轮廓，不建路径。
+ * 尺寸取整到整像素后半径比短边的一半少了不到半个像素的，也按胶囊算。
  *
  * @param smoothing 平滑度，0..1，默认 [DefaultCornerSmoothing]。
  */
@@ -173,7 +174,7 @@ internal fun cornerLayout(
 
 /**
  * [corners] 的四个角（只看 x 半径）画成平滑圆角时需不需要路径：每个角实际的平滑度都是 0
- * （直角、半径够到短边一半的胶囊端、平滑度为 0）时，就是普通圆角矩形，不需要。
+ * （直角、半径够到或只差不到半个像素就够到短边一半的胶囊端、平滑度为 0）时，就是普通圆角矩形，不需要。
  */
 internal fun needsSmoothPath(corners: RoundRect, smoothing: Float): Boolean {
     val budget = cornerBudget(corners.width, corners.height)
@@ -231,12 +232,21 @@ internal interface SmoothCornerPathSink {
 internal fun cornerBudget(width: Float, height: Float): Float = (min(width, height) / 2f).coerceAtLeast(0f)
 
 /**
+ * 半径离 budget 不到这么多（px）就算胶囊端。布局尺寸取整到整像素，dp 换算出的半径不取整：高 60 dp、圆角 30 dp 的按钮
+ * 在 2.625 倍屏上高 158 px、半径 78.75 px，本该是胶囊，却会留出 0.003 的平滑度，白白建一条路径、丢掉圆角矩形轮廓。
+ * 这时过渡段最多比半径长出不到半个像素，看不出来；半径跨过这一点时外形的变化远小于一个像素，变形动画里不会跳。
+ */
+private const val CapsuleSnapPx = 0.5f
+
+/**
  * 一个角实际用的平滑度。半径先截到 [budget] 以内；过渡段 (1 + 平滑度) × 半径 也要放得下，放不下就把平滑度
- * 降到正好放得下（保住半径，少平滑一点，和 Figma 的默认处理一样）。半径够到 [budget] 的胶囊端没有平滑余地，是 0。
+ * 降到正好放得下（保住半径，少平滑一点，和 Figma 的默认处理一样）。半径够到 [budget]（或只差不到 [CapsuleSnapPx]）
+ * 的胶囊端没有平滑余地，是 0。
  */
 internal fun effectiveCornerSmoothing(radius: Float, smoothing: Float, budget: Float): Float {
     if (radius <= 0f || budget <= 0f) return 0f
     val r = min(radius, budget)
+    if (budget - r < CapsuleSnapPx) return 0f
     return min(smoothing.coerceIn(0f, 1f), budget / r - 1f).coerceAtLeast(0f)
 }
 

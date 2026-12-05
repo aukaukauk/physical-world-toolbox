@@ -56,6 +56,27 @@ class SmoothCornerShapeTest {
     }
 
     @Test
+    fun `a capsule whose height was rounded to whole pixels stays a capsule`() {
+        // 布局尺寸取整到整像素，dp 换算出的半径不取整：高 60 dp 在 2.625 倍屏上是 158 px，半径 30 dp 是 78.75 px，
+        // 比半高少 0.25 px。主按钮（30 dp）、录制圆点（14 dp 见方、7 dp）在 2.625、2.8125 倍屏上都是这样
+        val cases = listOf(
+            Triple(Density(2.625f), Size(400f, 158f), 30.dp),
+            Triple(Density(2.8125f), Size(400f, 169f), 30.dp),
+            Triple(Density(2.625f), Size(37f, 37f), 7.dp),
+        )
+        for ((d, size, radius) in cases) {
+            val label = "${d.density} 倍屏 ${size.width}×${size.height} 圆角 $radius"
+            val r = with(d) { radius.toPx() }
+            assertFalse("$label 不该要路径", needsSmoothPath(cornerLayout(size, r, r, r, r, LayoutDirection.Ltr), DefaultCornerSmoothing))
+            val o = SmoothCornerShape(radius).createOutline(size, LayoutDirection.Ltr, d)
+            assertTrue("$label 应是 Outline.Rounded，实际 $o", o is Outline.Rounded)
+            // 和 RoundedCornerShape 给的完全一样
+            val plain = RoundedCornerShape(radius).createOutline(size, LayoutDirection.Ltr, d) as Outline.Rounded
+            assertEquals(label, plain.roundRect, (o as Outline.Rounded).roundRect)
+        }
+    }
+
+    @Test
     fun `zero smoothing is the plain rounded outline`() {
         val o = outline(SmoothCornerShape(20.dp, smoothing = 0f), 200f, 100f)
         assertEquals(RoundRect(0f, 0f, 200f, 100f, 20f, 20f), (o as Outline.Rounded).roundRect)
@@ -81,6 +102,9 @@ class SmoothCornerShapeTest {
         assertFalse(needs(200f, 60f, 30f, 30f, 30f, 30f))
         assertFalse(needs(100f, 100f, 50f, 0f, 0f, 50f))
         assertFalse(needs(300f, 120f, 22f, 22f, 22f, 22f, smoothing = 0f))
+        // 离胶囊端不到半个像素也算胶囊端；差半个像素以上仍要路径
+        assertFalse(needs(400f, 158f, 78.75f, 78.75f, 78.75f, 78.75f))
+        assertTrue(needs(400f, 158f, 78.4f, 78.4f, 78.4f, 78.4f))
     }
 
     // ── RTL ──

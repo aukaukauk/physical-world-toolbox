@@ -156,6 +156,28 @@ class SmoothCornerGeometryTest {
         // 放得下就用给的值；超出 0..1 的按边界算
         assertEquals(0.6f, effectiveCornerSmoothing(20f, 0.6f, 50f), 0f)
         assertEquals(1f, effectiveCornerSmoothing(10f, 3f, 50f), 0f)
+        // 离胶囊端不到半个像素：过渡段最多长出不到半个像素，看不出来，算胶囊端
+        assertEquals(0f, effectiveCornerSmoothing(78.75f, 0.6f, 79f), 0f)
+        assertEquals(0f, effectiveCornerSmoothing(49.6f, 0.6f, 50f), 0f)
+        // 差半个像素以上照常降低平滑度
+        assertEquals(79f / 78.4f - 1f, effectiveCornerSmoothing(78.4f, 0.6f, 79f), 1e-6f)
+    }
+
+    @Test
+    fun `a near capsule traces the plain rounded rectangle and snaps without a visible step`() {
+        // 158 px 高、半径 78.75：和 Outline.Rounded 走的普通圆角一样，画布、转场里画出来的外形也一样
+        val near = trace(400f, 158f, 78.75f, 78.75f, 78.75f, 78.75f, DefaultCornerSmoothing)
+        assertTrue("离胶囊端不到半个像素，不该有贝塞尔", near.segments.none { it is Cubic })
+        val worst = near.samples().maxOf { roundRectDistance(it, 400.0, 158.0, 78.75, 78.75, 78.75, 78.75) }
+        assertTrue("离普通圆角矩形最远 $worst px", worst < 1e-3)
+        // 半径跨过「离胶囊端半个像素」那一点（变形动画里会连续地经过）时，外形几乎不动
+        val smoothed = trace(400f, 158f, 78.5f, 78.5f, 78.5f, 78.5f, DefaultCornerSmoothing)
+        val snapped = trace(400f, 158f, 78.501f, 78.501f, 78.501f, 78.501f, DefaultCornerSmoothing)
+        assertTrue(smoothed.segments.any { it is Cubic })
+        assertTrue(snapped.segments.none { it is Cubic })
+        val poly = snapped.samples(perSegment = 400)
+        val step = smoothed.samples().maxOf { polylineDistance(it, poly) }
+        assertTrue("跨过那一点时外形移动 $step px", step < 0.01)
     }
 
     // ── 各角不同、直角 ──
