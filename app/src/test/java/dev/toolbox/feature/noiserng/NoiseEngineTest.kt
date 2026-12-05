@@ -90,6 +90,8 @@ class NoiseEngineTest {
         assertEquals(EngineSourceState.LOW_ENTROPY, e.state(NoiseSource.MIC).state)
         assertEquals(0L, e.snapshot(0).blocks)
         assertEquals(0L, e.state(NoiseSource.MIC).creditedMilli)
+        // 检测照样在跑、也失败过（九成的样本是 0）：只是先看估计，状态是「熵不够」
+        assertTrue(e.healthFailures(NoiseSource.MIC).second > 0)
     }
 
     @Test
@@ -99,6 +101,7 @@ class NoiseEngineTest {
         // 第一帧 240 个符号：第 61 个时重复计数检测已经失败，但状态不跟着变
         mic.feed(1) { 0 }
         assertEquals(EngineSourceState.PREPARING, e.state(NoiseSource.MIC).state)
+        assertEquals(3L to 0L, e.healthFailures(NoiseSource.MIC))
         mic.feed(17) { 0 }
         val m = e.state(NoiseSource.MIC)
         assertEquals(EngineSourceState.SILENT, m.state)
@@ -106,6 +109,9 @@ class NoiseEngineTest {
         mic.feed(18) { 0 }
         assertEquals(EngineSourceState.SILENT, e.state(NoiseSource.MIC).state)
         assertEquals(0L, e.snapshot(0).blocks)
+        // 36 帧 8640 个 0：重复计数检测在第 61、121、181……个失败（143 次），
+        // 适应比例检测每 512 个一段、在第 422 个失败（17 次）；两种对每个符号都跑
+        assertEquals(143L to 17L, e.healthFailures(NoiseSource.MIC))
     }
 
     @Test
@@ -157,6 +163,45 @@ class NoiseEngineTest {
     }
 
     @Test
+    fun `a constant axis that starts moving is used again`() {
+        val e = engine(NoiseSource.MAGNETOMETER)
+        val mag = SensorFeeder(e, NoiseSource.MAGNETOMETER, 4)
+        mag.feed(256 + 100) { axis -> if (axis == 2) 7000 else 4000 + gauss(4.0) }
+        assertEquals(1, e.state(NoiseSource.MAGNETOMETER).frozenLanes)
+        assertEquals(200L, e.snapshot(0).symbols)
+        // 手机拿起来了，z 也开始变：整个传感器重新识别 256 条，之后三轴都出位
+        mag.feed(256) { 4000 + gauss(4.0) }
+        assertEquals(0, e.state(NoiseSource.MAGNETOMETER).frozenLanes)
+        assertEquals(200L, e.snapshot(0).symbols)
+        mag.feed(10) { 4000 + gauss(4.0) }
+        assertEquals(230L, e.snapshot(0).symbols)
+    }
+
+    @Test
+    fun `an axis that almost never changes parity fails the proportion test`() {
+        val e = engine(NoiseSource.ACCELEROMETER)
+        val acc = SensorFeeder(e, NoiseSource.ACCELEROMETER, 13)
+        acc.feed(256) { 4000 + gauss(4.0) }
+        // x 轴的计数只有每第 100 条是奇数：同一个位最多连着 99 个，重复计数检测抓不到；
+        // y、z 照常，混在一起的窗口每符号约 0.5 位，前两个窗口计入。
+        // 适应比例检测的第一个窗口（1024 个 x 符号）里，到第 937 条（i = 936）和第一个相同的正好 928 个
+        var failedAt = -1
+        for (i in 0 until 1024) {
+            acc.feed(1) { axis ->
+                when {
+                    axis != 0 -> 4000 + gauss(4.0)
+                    i % 100 == 99 -> 4001 + 2 * gauss(2.0)
+                    else -> 4000 + 2 * gauss(2.0)
+                }
+            }
+            if (failedAt < 0 && e.state(NoiseSource.ACCELEROMETER).state == EngineSourceState.HEALTH_FAILED) failedAt = i
+        }
+        assertEquals(936, failedAt)
+        assertEquals(EngineSourceState.HEALTH_FAILED, e.state(NoiseSource.ACCELEROMETER).state)
+        assertEquals(0L to 1L, e.healthFailures(NoiseSource.ACCELEROMETER))
+    }
+
+    @Test
     fun `a sensor that never moves is frozen`() {
         val e = engine(NoiseSource.BAROMETER)
         repeat(300) { e.acceptSensor(NoiseSource.BAROMETER, floatArrayOf(1013.25f), 1_000_000_000L + it * 40_000_000L) }
@@ -191,6 +236,32 @@ class NoiseEngineTest {
         assertEquals(EngineSourceState.COUNTING, a.state)
         assertEquals(512_000L, a.creditedMilli)
         assertEquals(1L, e.snapshot(0).blocks)
+    }
+
+    @Test
+    fun `blocks dropped by a full buffer are not counted as output`() {
+        val e = engine(NoiseSource.MIC)
+        val mic = MicFeeder(e, 17)
+        // 每个窗口出 8 块：8 个窗口（约 137 帧）填满 64 块的缓冲
+        mic.feed(160) { gauss(5.0) }
+        var s = e.snapshot(mic.t)
+        assertTrue(s.bufferFull)
+        assertEquals(16384, s.availableBits)
+        assertTrue(s.rateBitsPerSecond!! > 0)
+        val blocks = s.blocks
+        // 再录 5 秒多：块照样压出来（「已压缩」在涨），但一块也没进缓冲，「产出」是 0
+        mic.feed(260) { gauss(5.0) }
+        s = e.snapshot(mic.t)
+        assertTrue(s.blocks > blocks)
+        assertEquals(16384, s.availableBits)
+        assertEquals(0.0, s.rateBitsPerSecond!!, 0.0)
+        // 重新开始：还没压出块时没有速率；压出来了、缓冲还满着时是 0
+        e.restart(mic.t)
+        assertNull(e.snapshot(mic.t).rateBitsPerSecond)
+        mic.feed(18) { gauss(5.0) }
+        s = e.snapshot(mic.t)
+        assertEquals(EngineSourceState.COUNTING, s.sources.getValue(NoiseSource.MIC).state)
+        assertEquals(0.0, s.rateBitsPerSecond!!, 0.0)
     }
 
     @Test
@@ -306,7 +377,7 @@ class NoiseEngineTest {
         val s = e.snapshot(0)
         assertEquals(0, s.availableBits)
         assertTrue(e.drawState().history.isEmpty())
-        assertEquals(0, s.sha.mapBits)
+        assertEquals(0, e.snapshot(0, BitViewKind.SHA).bitView.mapBits)
         assertEquals(0L, s.creditedMilli)
     }
 
@@ -315,14 +386,34 @@ class NoiseEngineTest {
         val e = engine(NoiseSource.ACCELEROMETER)
         val acc = SensorFeeder(e, NoiseSource.ACCELEROMETER, 61)
         acc.feed(256 + 400) { 4000 + gauss(4.0) }
-        val s = e.snapshot(0)
-        assertEquals(setOf(NoiseSource.ACCELEROMETER), s.raw.keys)
-        assertEquals(256, s.raw.getValue(NoiseSource.ACCELEROMETER).mapBits)
-        assertTrue(s.debiased.getValue(NoiseSource.ACCELEROMETER).mapBits > 0)
-        assertEquals(256, s.sha.mapBits)
+        val s = e.snapshot(0, BitViewKind.RAW, NoiseSource.ACCELEROMETER)
+        assertEquals(listOf(NoiseSource.ACCELEROMETER), s.viewSources)
+        assertEquals(256, s.bitView.mapBits)
+        val debiased = e.snapshot(0, BitViewKind.DEBIASED, NoiseSource.ACCELEROMETER).bitView
+        assertTrue(debiased.mapBits > 0)
+        assertEquals(256, e.snapshot(0, BitViewKind.SHA).bitView.mapBits)
         // 「SecureRandom」视图：每次快照追加 32 字节（测试里是 0x55）
-        assertEquals(256, s.secure.mapBits)
-        assertEquals(0x5555555555555555L, s.secure.map[0])
+        val secure = e.snapshot(0, BitViewKind.SECURE).bitView
+        assertEquals(256, secure.mapBits)
+        assertEquals(0x5555555555555555L, secure.map[0])
+    }
+
+    @Test
+    fun `only the chosen view is built, falling back to a running source`() {
+        val e = engine(NoiseSource.MIC, NoiseSource.ACCELEROMETER, NoiseSource.GYROSCOPE)
+        SensorFeeder(e, NoiseSource.ACCELEROMETER, 71).feed(256 + 100) { 4000 + gauss(4.0) }
+        SensorFeeder(e, NoiseSource.GYROSCOPE, 72).feed(256 + 10) { 4000 + gauss(4.0) }
+        // 麦克风没在录：退回第一个在运行的（加速度计 300 位，位图满 256）
+        val fallback = e.snapshot(0, BitViewKind.RAW, NoiseSource.MIC)
+        assertEquals(listOf(NoiseSource.ACCELEROMETER, NoiseSource.GYROSCOPE), fallback.viewSources)
+        assertEquals(256, fallback.bitView.mapBits)
+        assertEquals(256, e.snapshot(0).bitView.mapBits)
+        // 陀螺仪只有 30 位
+        assertEquals(30, e.snapshot(0, BitViewKind.RAW, NoiseSource.GYROSCOPE).bitView.mapBits)
+        // 没有在运行的源时原始位是空的，压缩后的照常
+        val idle = engine(NoiseSource.ACCELEROMETER)
+        assertEquals(0, idle.snapshot(0, BitViewKind.RAW, NoiseSource.ACCELEROMETER).bitView.mapBits)
+        assertTrue(idle.snapshot(0, BitViewKind.RAW).viewSources.isEmpty())
     }
 
     private companion object {

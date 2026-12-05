@@ -40,9 +40,6 @@ class MicInput(val readings: Flow<AudioFrame>, val status: StateFlow<MicStatus>,
 /** 一个运动传感器或气压计：读数（已按 200 Hz 订阅）、状态、系统报的分辨率。 */
 class SensorInput(val readings: Flow<SensorReading>, val status: StateFlow<SensorStatus>, val resolution: Float)
 
-/** 位图卡看哪一份位。 */
-enum class BitViewKind { RAW, DEBIASED, SHA, SECURE }
-
 /** 页面上的选择和输入框内容。 */
 data class NoiseSettings(
     val mode: NoiseMode = NoiseMode.COIN,
@@ -172,14 +169,8 @@ object NoiseRngReducer {
         }
         val range = NoiseFormat.checkRange(settings.minText, settings.maxText)
         val pickList = NoiseFormat.parseList(settings.listText)
-        val viewSources = NoiseSource.entries.filter { it in snapshot.raw }
-        val viewSource = settings.viewSource?.takeIf { it in viewSources } ?: viewSources.firstOrNull()
-        val bitView = when (settings.view) {
-            BitViewKind.RAW -> viewSource?.let { snapshot.raw[it] }
-            BitViewKind.DEBIASED -> viewSource?.let { snapshot.debiased[it] }
-            BitViewKind.SHA -> snapshot.sha
-            BitViewKind.SECURE -> snapshot.secure
-        } ?: BitView.EMPTY
+        val viewSources = snapshot.viewSources
+        val viewSource = viewSourceOf(settings.viewSource, viewSources)
         return NoiseRngUiState(
             supported = mic.present || NoiseSource.entries.any { it != NoiseSource.MIC && it.counts && it in snapshot.sources },
             overall = overall,
@@ -197,7 +188,8 @@ object NoiseRngReducer {
             inputValid = request(settings) != null,
             rows = rows,
             mic = mic,
-            bitView = bitView,
+            // 引擎按同样的选择算好的那一份；刚换了选择、新快照还没到的那一下仍是上一份
+            bitView = snapshot.bitView,
             viewSources = viewSources,
             viewSource = viewSource,
             chain = ChainCounts(
@@ -301,7 +293,7 @@ object NoiseRngReducer {
 
 /**
  * 噪声随机数。页面可见时订阅麦克风（用户打开后）和各运动传感器、气压计，在一个单线程调度器上逐条交给
- * [NoiseEngine]；界面每秒最多 10 次拿快照。缓冲、历史只在内存里，离开时清零。
+ * [NoiseEngine]；界面每秒最多 10 次拿快照（换了位图卡的选择时马上另拿一次）。缓冲、历史只在内存里，离开时清零。
  */
 @OptIn(ExperimentalCoroutinesApi::class)
 class NoiseRngViewModel(
@@ -342,7 +334,8 @@ class NoiseRngViewModel(
         input.readings.map { NoiseInput.Sensor(s, it.values, it.timestampNanos) }
     }
 
-    private val snapshots: Flow<NoiseSnapshot> = merge(micInputs, *sensorInputs.toTypedArray())
+    /** 引擎收了新输入：每帧最多一次。 */
+    private val inputTicks: Flow<Unit> = merge(micInputs, *sensorInputs.toTypedArray())
         .map { engine.accept(it) }
         .onStart {
             engine.restart(clock())
@@ -350,7 +343,14 @@ class NoiseRngViewModel(
         }
         .flowOn(engineContext)
         .perFrame(maxHz = LIST_REFRESH_HZ)
-        .map { withContext(engineContext) { engine.snapshot(clock()) } }
+
+    /** 位图卡选的那一份：快照只算它。 */
+    private val bitViewChoice: Flow<Pair<BitViewKind, NoiseSource?>> =
+        settings.map { it.view to it.viewSource }.distinctUntilChanged()
+
+    // 换了选择不等下一条输入，马上按新的选择再拿一次快照
+    private val snapshots: Flow<NoiseSnapshot> = combine(inputTicks, bitViewChoice) { _, choice -> choice }
+        .map { (view, source) -> withContext(engineContext) { engine.snapshot(clock(), view, source) } }
 
     private val micControl: Flow<MicControl> = combine(micWanted, micPermitted, mic?.status ?: flowOf(MicStatus.Idle)) { w, p, s ->
         MicControl(mic != null, w, p, s)

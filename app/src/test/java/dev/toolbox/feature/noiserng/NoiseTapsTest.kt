@@ -169,4 +169,25 @@ class NoiseTapsTest {
         assertNull(tap.steps)
         assertFalse(tap.frozen)
     }
+
+    @Test
+    fun `a constant axis that starts moving makes the whole sensor retrain`() {
+        val tap = SensorTap(3, 0f)
+        train(tap)
+        assertEquals(StepResult.Frozen, tap.steps!![2])
+        // z 只差一个 ulp：还算同一个值，x、y 照常出位
+        val lanes = mutableListOf<Int>()
+        tap.tap(floatArrayOf((q * 4003).toFloat(), (q * 2001).toFloat(), Math.nextUp(1f))) { lane, _, _ -> lanes += lane }
+        assertEquals(listOf(0, 1), lanes)
+        // z 真的变了：三轴一起重新识别，这一条算新一轮的第一条
+        tap.tap(floatArrayOf((q * 4004).toFloat(), (q * 2002).toFloat(), (q * 420).toFloat())) { _, _, _ ->
+            error("重新识别期间不出符号")
+        }
+        assertNull(tap.steps)
+        for (i in 1 until NoiseParams.STEP_TRAINING) {
+            val reading = floatArrayOf((q * (4000 + i % 7)).toFloat(), (q * (2000 + (i * 3) % 5)).toFloat(), (q * (418 + i % 3)).toFloat())
+            tap.tap(reading) { _, _, _ -> error("识别期间不出符号") }
+        }
+        assertTrue(tap.steps!!.all { it is StepResult.OnGrid })
+    }
 }

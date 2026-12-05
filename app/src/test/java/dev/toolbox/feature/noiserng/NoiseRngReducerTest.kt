@@ -30,10 +30,8 @@ class NoiseRngReducerTest {
         symbols = 0,
         creditedMilli = credited.values.sum(),
         usedBits = 0,
-        raw = emptyMap(),
-        debiased = emptyMap(),
-        sha = BitView.EMPTY,
-        secure = BitView.EMPTY,
+        viewSources = emptyList(),
+        bitView = BitView.EMPTY,
     )
 
     private val micOn = MicControl(present = true, wanted = true, permitted = true, status = MicStatus.Running(MicAudioSource.UNPROCESSED, 48_000, ""))
@@ -122,7 +120,7 @@ class NoiseRngReducerTest {
         val idle = snapshot(all(EngineSourceState.COUNTING)).let { s ->
             NoiseSnapshot(
                 s.sources.mapValues { (k, v) -> source(k, v.state, running = false) },
-                0, false, 0, null, 0, 0, 0, emptyMap(), emptyMap(), BitView.EMPTY, BitView.EMPTY,
+                0, false, 0, null, 0, 0, 0, emptyList(), BitView.EMPTY,
             )
         }
         assertTrue(reduce(idle).rows.all { it.status == SourceStatus.PREPARING })
@@ -223,18 +221,17 @@ class NoiseRngReducerTest {
         val snap = snapshot(all(EngineSourceState.COUNTING)).let { s ->
             NoiseSnapshot(
                 s.sources, 0, false, 0, null, 0, 0, 0,
-                raw = mapOf(NoiseSource.ACCELEROMETER to ring.view(), NoiseSource.GYROSCOPE to BitView.EMPTY),
-                debiased = mapOf(NoiseSource.ACCELEROMETER to BitView.EMPTY, NoiseSource.GYROSCOPE to BitView.EMPTY),
-                sha = BitView.EMPTY,
-                secure = BitView.EMPTY,
+                viewSources = listOf(NoiseSource.ACCELEROMETER, NoiseSource.GYROSCOPE),
+                bitView = ring.view(),
             )
         }
         val s = reduce(snap, settings = NoiseSettings(view = BitViewKind.RAW, viewSource = NoiseSource.MIC))
         assertEquals(listOf(NoiseSource.ACCELEROMETER, NoiseSource.GYROSCOPE), s.viewSources)
         assertEquals(NoiseSource.ACCELEROMETER, s.viewSource)
+        // 位图是引擎按同一个选择算好的（选哪个环见 NoiseEngineTest），这里原样带过去
         assertEquals(256, s.bitView.mapBits)
         val g = reduce(snap, settings = NoiseSettings(view = BitViewKind.RAW, viewSource = NoiseSource.GYROSCOPE))
         assertEquals(NoiseSource.GYROSCOPE, g.viewSource)
-        assertEquals(0, g.bitView.mapBits)
+        assertTrue(reduce(snapshot(all(EngineSourceState.COUNTING))).let { it.viewSources.isEmpty() && it.viewSource == null })
     }
 }

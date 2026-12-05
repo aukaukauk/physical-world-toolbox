@@ -217,8 +217,7 @@ object QuantStep {
         sorted.sort()
         val first = sorted[0]
         // 比这还小的差当成 float 的舍入，不算两个值
-        val maxAbs = max(abs(sorted.first()), abs(sorted.last()))
-        val eps = NoiseParams.FLOAT_EPS_ULPS * Math.ulp(maxAbs.toFloat()).toDouble()
+        val eps = tolerance(max(abs(sorted.first()), abs(sorted.last())))
         var distinct = 1
         var minDiff = Double.POSITIVE_INFINITY
         var last = first
@@ -245,6 +244,11 @@ object QuantStep {
         val step = if (r > 0 && r.isFinite() && r <= NoiseParams.RESOLUTION_MAX_STEPS * minDiff) r else minDiff
         return StepResult.OffGrid(step, first)
     }
+
+    /** [a]、[b] 的差在 float 的舍入以内：和 [detect] 一样当成同一个值。 */
+    fun same(a: Double, b: Double): Boolean = abs(a - b) <= tolerance(max(abs(a), abs(b)))
+
+    private fun tolerance(maxAbs: Double): Double = NoiseParams.FLOAT_EPS_ULPS * Math.ulp(maxAbs.toFloat()).toDouble()
 }
 
 /**
@@ -252,8 +256,9 @@ object QuantStep {
  * 之后每条读数每个在用的轴出 1 位：计数的奇偶。
  *
  * - 识别完以后，和上一条逐位相等的读数（同一次采样被系统重发、读数没变）整条丢掉，不出符号。
- * - 识别用的读数识别完就清零；之后只留上一条的位模式用来判重复。
- * - 识别时全部轴都不变、之后又来了不同的读数（手机被拿起来了）：重新识别。
+ * - 识别用的读数识别完就清零；之后只留上一条的位模式用来判重复，和「读数不变」的轴当时的值。
+ * - 识别成「读数不变」的轴后来变了（手机被拿起来了）：整个传感器重新识别，不管别的轴在不在出位。
+ *   不然这条轴一直不用，熵源行也一直说它读数不变。
  *
  * @param lanes 用前几个分量。
  */
@@ -262,6 +267,12 @@ class SensorTap(private val lanes: Int, private val resolution: Float) {
     private var trained = 0
     private val last = IntArray(lanes)
     private var hasLast = false
+
+    /**
+     * 识别成「读数不变」的轴识别时的值，别的轴不用。取绝对值最大的那个：识别时这条轴的每个值离它都在
+     * [QuantStep.same] 的容差以内，之后同样的值不会被当成「变了」。
+     */
+    private val frozenAt = DoubleArray(lanes)
 
     /** 每轴的识别结果；还在识别时为 null。 */
     var steps: List<StepResult>? = null
@@ -277,17 +288,19 @@ class SensorTap(private val lanes: Int, private val resolution: Float) {
         val repeated = hasLast && (0 until n).all { values[it].toRawBits() == last[it] }
         for (i in 0 until n) last[i] = values[i].toRawBits()
         hasLast = true
-        if (frozen) {
-            if (repeated) return
-            restartTraining()
-        }
+        // 「读数不变」的轴变了：重新识别，这一条算新一轮的第一条
+        if (moved(values, n)) restartTraining()
         val s = steps
         if (s == null) {
             // 识别时重复的也收：一直不变的传感器这样才能识别成「读数不变」
             for (i in 0 until n) training[i][trained] = values[i].toDouble()
             trained++
             if (trained == NoiseParams.STEP_TRAINING) {
-                steps = List(lanes) { QuantStep.detect(training[it], resolution) }
+                val result = List(lanes) { QuantStep.detect(training[it], resolution) }
+                for (i in 0 until lanes) {
+                    frozenAt[i] = if (result[i] == StepResult.Frozen) training[i].maxBy { abs(it) } else 0.0
+                }
+                steps = result
                 training.forEach { it.fill(0.0) }
             }
             return
@@ -299,9 +312,16 @@ class SensorTap(private val lanes: Int, private val resolution: Float) {
         }
     }
 
+    /** 有「读数不变」的轴离识别时的值超出了 float 的舍入。 */
+    private fun moved(values: FloatArray, n: Int): Boolean {
+        val s = steps ?: return false
+        return (0 until n).any { s[it] == StepResult.Frozen && !QuantStep.same(values[it].toDouble(), frozenAt[it]) }
+    }
+
     private fun restartTraining() {
         steps = null
         trained = 0
+        frozenAt.fill(0.0)
     }
 
     fun reset() {

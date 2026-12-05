@@ -977,6 +977,13 @@ private fun previewState(
     }
     val credited = sources.values.sumOf { it.creditedMilli }
     val running = sources.keys.filter { it != NoiseSource.MIC || micOn }
+    val viewSource = viewSourceOf(settings.viewSource, running)
+    val bitView = when (settings.view) {
+        BitViewKind.RAW -> viewSource?.let { previewRing(it.ordinal, bias = it == NoiseSource.GYROSCOPE).view() }
+        BitViewKind.DEBIASED -> viewSource?.let { previewRing(it.ordinal + 10).view() }
+        BitViewKind.SHA -> previewRing(20).view()
+        BitViewKind.SECURE -> previewRing(21).view()
+    } ?: BitView.EMPTY
     val snapshot = NoiseSnapshot(
         sources = sources,
         availableBits = available,
@@ -986,10 +993,8 @@ private fun previewState(
         symbols = 1_284_330,
         creditedMilli = credited,
         usedBits = 7_168,
-        raw = running.associateWith { previewRing(it.ordinal, bias = it == NoiseSource.GYROSCOPE).view() },
-        debiased = running.associateWith { previewRing(it.ordinal + 10).view() },
-        sha = previewRing(20).view(),
-        secure = previewRing(21).view(),
+        viewSources = running,
+        bitView = bitView,
     )
     val mic = MicControl(
         present = NoiseSource.MIC in present,
