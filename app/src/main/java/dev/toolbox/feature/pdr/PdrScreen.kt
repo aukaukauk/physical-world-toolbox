@@ -86,7 +86,7 @@ import kotlin.math.floor
 fun PdrRoute(nav: AppNavigator) {
     val appContext = LocalContext.current.applicationContext
     val vm = appViewModel { c ->
-        // 步伐检测、游戏旋转向量没有对应的 DataSourceId：按清单里的类型找默认实例
+        // 步伐检测、游戏旋转向量没有对应的 DataSourceId：在探测到的传感器里按类型找默认实例
         fun byType(type: Int) = c.hardware.sensors.firstOrNull { it.type == type && it.isDefault }?.key?.let { c.sources.sensor(it) }
         PdrViewModel(
             detector = byType(Sensor.TYPE_STEP_DETECTOR)?.let(::PdrInput),
