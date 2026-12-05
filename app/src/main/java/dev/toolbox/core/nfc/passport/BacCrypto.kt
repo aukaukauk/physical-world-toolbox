@@ -64,9 +64,8 @@ object BacCrypto {
             ByteArray(8)
         }
         val last = ByteArray(8) { (padded[padded.size - 8 + it].toInt() xor chain[it].toInt()).toByte() }
-        val cipher = Cipher.getInstance("DESede/ECB/NoPadding")
-        cipher.init(Cipher.ENCRYPT_MODE, SecretKeySpec(key24(key), "DESede"))
-        return cipher.doFinal(last)
+        // 只有一块：零 IV 的 CBC 和 ECB 结果相同，复用 CBC 免得引入 ECB 模式
+        return cbc(Cipher.ENCRYPT_MODE, key, last)
     }
 
     fun sha1(data: ByteArray): ByteArray = MessageDigest.getInstance("SHA-1").digest(data)
