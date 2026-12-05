@@ -1,0 +1,83 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- ReaderProbeRoute 的文案。资源名用 readerprobe_ 前缀。 -->
+<resources>
+    <string name="readerprobe_show_info">查看说明卡</string>
+    <string name="readerprobe_info_title">说明卡</string>
+    <string name="readerprobe_close_info">关闭说明卡</string>
+    <string name="readerprobe_info_measures">把手机的 NFC 切到观察模式：只听、不应答。读卡器为了找卡，会一轮一轮地发寻卡帧（A、B、F 三类卡各有各的帧）。这一页记下收到的帧，算出它在找哪几类卡、多久一轮、每轮的先后，以及场是一直开着还是一阵一阵地开。</string>
+    <string name="readerprobe_info_range">手机背面贴近读卡器 3\u00A0cm 以内。周期一般几十到几百毫秒。场强是芯片厂商自定的 0–255 相对值，不同手机之间不能比。</string>
+    <string name="readerprobe_info_caution">监听时手机对任何读卡器都不应答，钱包刷卡、交通卡、门禁卡都刷不了；停止监听、退到后台或离开这一页后恢复。收到的帧只在这一页的内存里，不保存、不导出。</string>
+    <string name="readerprobe_info_failure">要 Android 15 以上，而且 NFC 芯片支持观察模式。看不到读卡器和卡之间的交易内容；有的芯片报不出帧的数据或场强；装了别的钱包、卡模拟应用时，系统可能不让本应用进观察模式。</string>
+
+    <!-- 可用状态 -->
+    <string name="readerprobe_status_too_old">系统版本太低</string>
+    <string name="readerprobe_too_old_text">这台手机的系统是 Android\u00A0%1$s，观察模式要 Android\u00A015 以上。</string>
+    <string name="readerprobe_status_unsupported">本机没有 NFC</string>
+    <string name="readerprobe_unsupported_text">这台设备没有 NFC 硬件，或者系统没有提供 NFC 接口，探测不了读卡器。</string>
+    <string name="readerprobe_status_no_hce">不支持卡模拟</string>
+    <string name="readerprobe_no_hce_text">这台手机的 NFC 不支持卡模拟，观察模式要靠卡模拟服务收帧，用不了。</string>
+    <string name="readerprobe_status_disabled">NFC 未开启</string>
+    <string name="readerprobe_disabled_text">在系统设置里打开 NFC，回到这里会自动继续。</string>
+    <string name="readerprobe_open_settings">打开 NFC 设置</string>
+    <string name="readerprobe_status_no_observe">不支持观察模式</string>
+    <string name="readerprobe_no_observe_text">这台手机的 NFC 芯片不支持观察模式。</string>
+
+    <!-- 读数区 -->
+    <string name="readerprobe_status_idle">还没开始</string>
+    <string name="readerprobe_status_stopped">已停止</string>
+    <string name="readerprobe_status_entering">正在进入观察模式</string>
+    <string name="readerprobe_status_listening">监听中</string>
+    <string name="readerprobe_status_no_reader">附近没有读卡器</string>
+    <string name="readerprobe_unit_ms">ms</string>
+    <string name="readerprobe_period">轮询周期</string>
+    <string name="readerprobe_order">每轮 %1$s</string>
+    <string name="readerprobe_field_steady">场一直开着</string>
+    <string name="readerprobe_field_pulsed">场一阵一阵地开</string>
+    <string name="readerprobe_period_spoken">轮询周期 %1$s\u00A0毫秒</string>
+    <string name="readerprobe_period_unknown_spoken">轮询周期还没算出来</string>
+    <string name="readerprobe_sentence_join">，</string>
+    <string name="readerprobe_start">开始监听</string>
+    <string name="readerprobe_stop">停止监听</string>
+
+    <!-- 出错 -->
+    <string name="readerprobe_status_failed">没能进入观察模式</string>
+    <string name="readerprobe_failed_text">系统没让进入观察模式：可能有别的应用占着首选。回到桌面再进来试试。</string>
+    <string name="readerprobe_retry">重试</string>
+
+    <!-- 读数卡 -->
+    <string name="readerprobe_types">在找的卡</string>
+    <string name="readerprobe_gain">场强</string>
+    <string name="readerprobe_rate">帧 / 秒</string>
+
+    <!-- 线索 -->
+    <string name="readerprobe_clues_title">线索</string>
+    <string name="readerprobe_clues_waiting">把手机背面靠近读卡器（3\u00A0cm 以内），这里显示它在轮询哪几类卡。</string>
+    <string name="readerprobe_clue_only_a">只找 A 类卡：门禁、公交闸机和多数普通读卡器是这样。</string>
+    <string name="readerprobe_clue_a_and_b">同时找 A 和 B：银行卡的刷卡机（EMV）是这样，身份证读卡器也会找 B。</string>
+    <string name="readerprobe_clue_felica">还在找 FeliCa（F）：手机、通用读卡器和日本的交通设备会这样。</string>
+    <string name="readerprobe_clue_ecp">带苹果 ECP 帧：这台读卡器为 iPhone 的免验证刷卡做了适配。</string>
+    <string name="readerprobe_clue_none">这种组合没有现成的对照。</string>
+    <string name="readerprobe_clue_tail">只是线索，不是结论。</string>
+
+    <!-- 帧列表 -->
+    <string name="readerprobe_frames_title">最近的帧</string>
+    <string name="readerprobe_frames_count">共 %1$d 帧</string>
+    <string name="readerprobe_frames_empty">还没有收到读卡器的轮询帧。</string>
+    <string name="readerprobe_frames_description">最近 %1$d 帧，最新一帧是 %2$s</string>
+    <string name="readerprobe_frame_gap">+%1$s\u00A0ms</string>
+    <string name="readerprobe_frame_typed">%1$s · %2$s</string>
+    <string name="readerprobe_frame_reqa">REQA</string>
+    <string name="readerprobe_frame_wupa">WUPA</string>
+    <string name="readerprobe_frame_reqb">REQB</string>
+    <string name="readerprobe_frame_wupb">WUPB</string>
+    <string name="readerprobe_frame_sensf">SENSF_REQ · 系统码 %1$s</string>
+    <string name="readerprobe_frame_ecp">非标准帧（6A 开头，苹果的 ECP 用这种）</string>
+    <string name="readerprobe_frame_field_on">场开</string>
+    <string name="readerprobe_frame_field_off">场关</string>
+    <string name="readerprobe_frame_unknown">U · 认不出的帧</string>
+    <string name="readerprobe_frame_no_data">（没有数据）</string>
+
+    <!-- 说明 -->
+    <string name="readerprobe_caution">监听时手机对读卡器不作任何应答：这一页开着并在监听时，手机钱包的刷卡、公交卡、门禁卡都刷不了，停止或离开页面后恢复。</string>
+    <string name="readerprobe_limit">只能看到读卡器的轮询帧，看不到它和卡之间的交易内容。场强是芯片厂商自定的相对值。结果不保存、不导出。</string>
+</resources>

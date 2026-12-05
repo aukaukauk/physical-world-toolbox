@@ -472,6 +472,7 @@ object ToolCatalog {
             ToolId.READER_PROBE, R.string.tool_reader_probe, R.string.tool_reader_probe_blurb, WIRELESS, M,
             requires = listOf(needs(Hardware.NFC), needs(Hardware.NFC_HCE)),
             tag = R.string.tool_reader_probe_tag,
+            implemented = true,
         ),
         Tool(
             ToolId.BANK_CARD, R.string.tool_bank_card, R.string.tool_bank_card_blurb, WIRELESS, M,

@@ -1,10 +1,15 @@
 package dev.toolbox.core.nfc.hce
 
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
+@OptIn(ExperimentalCoroutinesApi::class)
 class HceHubTest {
     private fun hex(s: String) = s.hexToByteArray()
     private fun HceHub.send(apdu: String) = process(hex(apdu)).toHexString().uppercase()
@@ -67,5 +72,24 @@ class HceHubTest {
         hub.send("00A4040007D276000085010100")
         hub.send("00A4000C02E104")
         assertEquals("00109000", hub.send("00B0000002"))
+    }
+
+    @Test fun `polling frames reach subscribers with their arrival time`() = runTest(UnconfinedTestDispatcher()) {
+        val hub = HceHub()
+        val got = mutableListOf<FrameBatch>()
+        backgroundScope.launch { hub.frames.collect { got += it } }
+        hub.onFrames(listOf(PollFrame('A', hex("26"), 10L, 120)), arrivalNanos = 42L)
+        hub.onFrames(emptyList(), arrivalNanos = 43L)
+        assertEquals(1, got.size)
+        assertEquals(42L, got[0].arrivalNanos)
+        assertEquals('A', got[0].frames.single().type)
+    }
+
+    @Test fun `polling frames without a subscriber are dropped`() = runTest(UnconfinedTestDispatcher()) {
+        val hub = HceHub()
+        hub.onFrames(listOf(PollFrame('B', hex("050000"), 0L, -1)), arrivalNanos = 1L)
+        val got = mutableListOf<FrameBatch>()
+        backgroundScope.launch { hub.frames.collect { got += it } }
+        assertTrue(got.isEmpty())
     }
 }
