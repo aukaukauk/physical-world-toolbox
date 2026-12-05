@@ -5,6 +5,7 @@ import java.time.LocalDate
 import java.time.LocalDateTime
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -450,6 +451,373 @@ class WalletVariantsTest {
         // B 型的校园卡也应这个应用号
         assertEquals(setOf(TransitTech.ISO_DEP_A), CityUnionWallet.techs)
         assertEquals(listOf(0x18, 0x10, 0x1A, 0x06), CityUnionWallet.recordFiles)
+    }
+
+    // ── 武汉通 ──
+
+    private val wuhanSelect = "00A40400094150312E574843544300"
+    private val wuhanInfo = "00B0950000"
+
+    /**
+     * 武汉通应用内的卡信息文件（30 字节）：第 12 到 19 字节有一串编号（不用），启用日、有效期在第 20、24 字节，末尾 2 字节预留。
+     */
+    private fun wuhanInfo(from: String = "20190601", until: String = "20290531") =
+        "00".repeat(12) + "4300112233445566" + from + until + "0000" + "9000"
+
+    @Test fun `reads a Wuhan card with its dates and no card number`() {
+        val card = cardOf(
+            read(
+                WuhanWallet,
+                wuhanSelect to "9000",
+                balance to "00000C309000",
+                wuhanInfo to wuhanInfo(),
+                firstRecord to record("20241205084200", amount = 200),
+                secondRecord to "6A83",
+            ),
+        )
+        assertEquals(TransitScheme.WUHAN, card.scheme)
+        assertEquals(3120L, card.balanceMinor)
+        // 两种读法得出的编号对不上，哪个是卡面号码不知道：都不当卡号
+        assertNull(card.cardNumber)
+        assertTrue(card.facts.isEmpty())
+        assertTrue(card.notices.isEmpty())
+        assertEquals(LocalDate.of(2019, 6, 1), card.validFrom)
+        assertEquals(LocalDate.of(2029, 5, 31), card.validUntil)
+        assertEquals(
+            listOf(TransitTransaction(LocalDateTime.of(2024, 12, 5, 8, 42), 200, TransitTransaction.Kind.PURCHASE, "000060123401")),
+            card.transactions,
+        )
+        assertTrue(card.gaps.isEmpty())
+    }
+
+    @Test fun `Wuhan dates that do not make a plausible pair are dropped with a gap`() {
+        // 启用日、有效期的位置只有一个来源：对不上就都不用，说明卡信息格式不对，余额和记录照常
+        for ((from, until) in listOf("FFFFFFFF" to "FFFFFFFF", "20300101" to "20200101")) {
+            val card = cardOf(
+                read(
+                    WuhanWallet,
+                    wuhanSelect to "9000",
+                    balance to "00000C309000",
+                    wuhanInfo to wuhanInfo(from, until),
+                    firstRecord to record("20241205084200"),
+                    secondRecord to "6A83",
+                ),
+            )
+            assertNull(card.validFrom)
+            assertNull(card.validUntil)
+            assertEquals(3120L, card.balanceMinor)
+            assertEquals(1, card.transactions.size)
+            assertEquals(listOf(TransitGap(TransitPart.CARD_INFO, TransitGap.Cause.MALFORMED)), card.gaps)
+        }
+
+        fun datesOf(from: String, until: String): Pair<LocalDate?, LocalDate?> {
+            val info = parseWuhanInfo(wuhanInfo(from, until).dropLast(4).hexToByteArray())
+            assertNull(info.cardNumber)
+            return info.validFrom to info.validUntil
+        }
+        assertEquals(LocalDate.of(2019, 6, 1) to LocalDate.of(2019, 6, 1), datesOf("20190601", "20190601"))
+        // 有一个解析不出来，另一个也不用
+        assertEquals(null to null, datesOf("20191301", "20290531"))
+        assertEquals(null to null, datesOf("20190601", "00000000"))
+        assertEquals(
+            TransitGap(TransitPart.CARD_INFO, TransitGap.Cause.MALFORMED),
+            parseWuhanInfo(wuhanInfo("20190601", "20290230").dropLast(4).hexToByteArray()).gap,
+        )
+    }
+
+    @Test fun `a short or refused Wuhan info file only costs the card info`() {
+        // 28 字节刚好装下有效期，够用
+        val shortest = cardOf(
+            read(
+                WuhanWallet,
+                wuhanSelect to "9000",
+                balance to "00000C309000",
+                wuhanInfo to "00".repeat(20) + "20190601" + "20290531" + "9000",
+                firstRecord to "6A83",
+            ),
+        )
+        assertEquals(LocalDate.of(2029, 5, 31), shortest.validUntil)
+        assertTrue(shortest.gaps.isEmpty())
+
+        val tooShort = cardOf(
+            read(
+                WuhanWallet,
+                wuhanSelect to "9000",
+                balance to "00000C309000",
+                wuhanInfo to "00".repeat(20) + "20190601" + "202905" + "9000",
+                firstRecord to "6A83",
+            ),
+        )
+        assertNull(tooShort.validFrom)
+        assertEquals(3120L, tooShort.balanceMinor)
+        assertEquals(listOf(TransitGap(TransitPart.CARD_INFO, TransitGap.Cause.MALFORMED)), tooShort.gaps)
+
+        val refused = cardOf(
+            read(
+                WuhanWallet,
+                wuhanSelect to "9000",
+                balance to "00000C309000",
+                wuhanInfo to "6A82",
+                firstRecord to record("20241205084200"),
+                secondRecord to "6A83",
+            ),
+        )
+        assertEquals(3120L, refused.balanceMinor)
+        assertEquals(1, refused.transactions.size)
+        assertEquals(listOf(TransitGap(TransitPart.CARD_INFO, TransitGap.Cause.REFUSED, 0x6A82)), refused.gaps)
+    }
+
+    @Test fun `a zero Wuhan balance is not followed by an overdraft query`() {
+        val card = cardOf(
+            read(
+                WuhanWallet,
+                wuhanSelect to "9000",
+                balance to "000000009000",
+                wuhanInfo to wuhanInfo(),
+                firstRecord to "6A83",
+            ),
+        )
+        assertEquals(0L, card.balanceMinor)
+    }
+
+    @Test fun `Wuhan selection has three outcomes`() {
+        assertEquals(WalletRead.Absent, read(WuhanWallet, wuhanSelect to "6A82"))
+        assertEquals(WalletRead.Refused(0x6985), read(WuhanWallet, wuhanSelect to "6985"))
+        assertTrue(read(WuhanWallet, wuhanSelect to "9000", balance to "断开") is WalletRead.Recognized)
+        assertEquals(setOf(TransitTech.ISO_DEP_A, TransitTech.ISO_DEP_B), WuhanWallet.techs)
+        assertEquals(listOf(0x18), WuhanWallet.recordFiles)
+    }
+
+    // ── 岭南通 / 羊城通 ──
+
+    private val lingnanInfoApp = "00A40400085041592E4150505900"
+    private val lingnanWalletApp = "00A40400085041592E5449434C00"
+    private val lingnanInfo = "00B0950000"
+
+    /** 岭南通 PAY.APPY 下的卡信息文件：卡号在第 11 到 15 字节（BCD），有效期在第 27 字节，其余填 0，共 [size] 字节。 */
+    private fun lingnanInfo(number: String = "5100001234", until: String = "20301231", size: Int = 70) =
+        ("00".repeat(11) + number + "00".repeat(11) + until).take(size * 2).padEnd(size * 2, '0') + "9000"
+
+    /**
+     * 岭南通的一条记录加 9000：序号、预留 3 字节、金额（第 5 字节写 [high]，第 6 到 8 字节是金额）、类型、终端号、
+     * 第 16、17 字节 [price]、第 18 到 21 字节的月日时分 [monthDayTime]、第 22 字节。
+     */
+    private fun lingnanRecord(
+        monthDayTime: String = "12051417",
+        amount: Int = 200,
+        type: String = "06",
+        price: String = "00FA",
+        high: String = "00",
+    ) = "0005" + "000000" + high + amount.toString(16).padStart(6, '0') + type + "010203040506" + price + monthDayTime + "17" + "9000"
+
+    @Test fun `reads a Lingnan card through its two applications`() {
+        val card = cardOf(
+            read(
+                LingnanWallet,
+                lingnanInfoApp to "9000",
+                lingnanInfo to lingnanInfo(),
+                // 公开资料里的一段真实读卡数据（https://github.com/nfcim/flutter_nfc_kit/issues/32）：选 PAY.TICL 的应答
+                lingnanWalletApp to "6F3484085041592E5449434CA5289F0801029F0C21FFFFFFFFFFFFFFFF000000000000000000000000000000002019082400000186A0" + "9000",
+                balance to "000007D09000",
+                firstRecord to "0005000000000000C80601020304050600FA1205141717" + "9000",
+                secondRecord to "6A83",
+            ),
+        )
+        assertEquals(TransitScheme.LINGNAN, card.scheme)
+        // 卡号来自 PAY.APPY 的卡信息文件；PAY.TICL 应答里那段数据在同样的位置上是 0，不是卡信息
+        assertEquals("5100001234", card.cardNumber)
+        assertNull(card.validFrom)
+        assertEquals(LocalDate.of(2030, 12, 31), card.validUntil)
+        assertEquals(2000L, card.balanceMinor)
+        assertEquals(
+            listOf(
+                TransitTransaction(
+                    time = null,
+                    amountMinor = 200,
+                    kind = TransitTransaction.Kind.PURCHASE,
+                    terminal = "010203040506",
+                    yearless = TransitYearlessTime(12, 5, 14, 17),
+                ),
+            ),
+            card.transactions,
+        )
+        assertEquals(listOf(TransitNotice.LINGNAN_NO_YEAR), card.notices)
+        assertTrue(card.gaps.isEmpty())
+    }
+
+    @Test fun `a Lingnan record never takes its year from bytes that look like one`() {
+        val tx = parseLingnanRecord(lingnanRecord(price = "2024").dropLast(4).hexToByteArray())
+        assertNull(tx.time)
+        assertNull(tx.date)
+        assertEquals(TransitYearlessTime(12, 5, 14, 17), tx.yearless)
+    }
+
+    @Test fun `Lingnan record times must be a real month, day, hour and minute`() {
+        fun yearless(monthDayTime: String) = parseLingnanRecord(lingnanRecord(monthDayTime).dropLast(4).hexToByteArray()).yearless
+        assertEquals(TransitYearlessTime(12, 31, 23, 59), yearless("12312359"))
+        assertEquals(TransitYearlessTime(1, 1, 0, 0), yearless("01010000"))
+        // 年份不知道，2 月 29 日算合法
+        assertEquals(TransitYearlessTime(2, 29, 8, 0), yearless("02290800"))
+        for (bad in listOf("13051417", "00051417", "12001417", "12321417", "02301417", "04311417", "12052417", "12051460", "1A051417")) {
+            assertNull(bad, yearless(bad))
+        }
+    }
+
+    @Test fun `a Lingnan amount is the three bytes both record layouts agree on`() {
+        // 第 5 字节在通用布局里是金额的最高字节；这种卡只按第 6 到 8 字节读
+        val tx = parseLingnanRecord(lingnanRecord(amount = 0x0186A0, high = "01", type = "02").dropLast(4).hexToByteArray())
+        assertEquals(100_000L, tx.amountMinor)
+        assertEquals(TransitTransaction.Kind.RECHARGE, tx.kind)
+        assertEquals("010203040506", tx.terminal)
+    }
+
+    @Test fun `a Lingnan wallet that cannot be selected still shows the card number`() {
+        // 回放到选 PAY.TICL 为止：没选中就不发余额和记录的命令
+        val card = cardOf(
+            read(
+                LingnanWallet,
+                lingnanInfoApp to "9000",
+                lingnanInfo to lingnanInfo(),
+                lingnanWalletApp to "6A82",
+            ),
+        )
+        assertEquals("5100001234", card.cardNumber)
+        assertEquals(LocalDate.of(2030, 12, 31), card.validUntil)
+        assertNull(card.balanceMinor)
+        assertTrue(card.transactions.isEmpty())
+        assertEquals(
+            listOf(
+                TransitGap(TransitPart.BALANCE, TransitGap.Cause.REFUSED, 0x6A82),
+                TransitGap(TransitPart.TRANSACTIONS, TransitGap.Cause.REFUSED, 0x6A82),
+            ),
+            card.gaps,
+        )
+        // 一条记录都没有，就不用说明记录里没有年份
+        assertTrue(card.notices.isEmpty())
+    }
+
+    @Test fun `an unread Lingnan card info does not keep the wallet from being read`() {
+        val refused = cardOf(
+            read(
+                LingnanWallet,
+                lingnanInfoApp to "9000",
+                lingnanInfo to "6A82",
+                lingnanWalletApp to "9000",
+                balance to "000007D09000",
+                firstRecord to lingnanRecord(),
+                secondRecord to "6A83",
+            ),
+        )
+        assertNull(refused.cardNumber)
+        assertNull(refused.validUntil)
+        assertEquals(2000L, refused.balanceMinor)
+        assertEquals(1, refused.transactions.size)
+        assertEquals(listOf(TransitNotice.LINGNAN_NO_YEAR), refused.notices)
+        assertEquals(listOf(TransitGap(TransitPart.CARD_INFO, TransitGap.Cause.REFUSED, 0x6A82)), refused.gaps)
+
+        // 30 字节装不下有效期
+        val short = cardOf(
+            read(
+                LingnanWallet,
+                lingnanInfoApp to "9000",
+                lingnanInfo to lingnanInfo(size = 30),
+                lingnanWalletApp to "9000",
+                balance to "000007D09000",
+                firstRecord to "6A83",
+            ),
+        )
+        assertNull(short.cardNumber)
+        assertEquals(2000L, short.balanceMinor)
+        assertEquals(listOf(TransitGap(TransitPart.CARD_INFO, TransitGap.Cause.MALFORMED)), short.gaps)
+
+        // 31 字节刚好装下有效期，够用
+        val shortest = cardOf(
+            read(
+                LingnanWallet,
+                lingnanInfoApp to "9000",
+                lingnanInfo to lingnanInfo(size = 31),
+                lingnanWalletApp to "9000",
+                balance to "000007D09000",
+                firstRecord to "6A83",
+            ),
+        )
+        assertEquals("5100001234", shortest.cardNumber)
+        assertEquals(LocalDate.of(2030, 12, 31), shortest.validUntil)
+        assertTrue(shortest.gaps.isEmpty())
+    }
+
+    @Test fun `a Lingnan card number must be ten decimal digits`() {
+        for (number in listOf("51000012AB", "0000000000", "FFFFFFFFFF")) {
+            val info = parseLingnanInfo(lingnanInfo(number).dropLast(4).hexToByteArray())
+            assertNull(number, info.cardNumber)
+            assertEquals(TransitGap(TransitPart.CARD_INFO, TransitGap.Cause.MALFORMED), info.gap)
+            // 有效期是单独的字段，照常给
+            assertEquals(LocalDate.of(2030, 12, 31), info.validUntil)
+        }
+        val leadingZero = parseLingnanInfo(lingnanInfo("0100001234").dropLast(4).hexToByteArray())
+        assertEquals("0100001234", leadingZero.cardNumber)
+        assertNull(leadingZero.gap)
+    }
+
+    @Test fun `a Lingnan card taken away after it was recognised is not mistaken for another card`() {
+        // 认出以后读卡信息时断开：一项都没读到，是读到一半卡被拿开，不是「选应用没应答」
+        assertEquals(
+            WalletRead.Recognized(TransitResult.Lost(TransitScheme.LINGNAN)),
+            read(LingnanWallet, lingnanInfoApp to "9000", lingnanInfo to "断开"),
+        )
+
+        // 卡信息读到了，选 PAY.TICL 时断开：卡号留着，余额和记录记成卡移开了
+        val beforeWallet = cardOf(
+            read(LingnanWallet, lingnanInfoApp to "9000", lingnanInfo to lingnanInfo(), lingnanWalletApp to "断开"),
+        )
+        assertEquals("5100001234", beforeWallet.cardNumber)
+        assertNull(beforeWallet.balanceMinor)
+        assertEquals(
+            listOf(TransitGap(TransitPart.BALANCE, TransitGap.Cause.LOST), TransitGap(TransitPart.TRANSACTIONS, TransitGap.Cause.LOST)),
+            beforeWallet.gaps,
+        )
+
+        val atBalance = cardOf(
+            read(
+                LingnanWallet,
+                lingnanInfoApp to "9000",
+                lingnanInfo to lingnanInfo(),
+                lingnanWalletApp to "9000",
+                balance to "断开",
+            ),
+        )
+        assertEquals("5100001234", atBalance.cardNumber)
+        assertEquals(
+            listOf(TransitGap(TransitPart.BALANCE, TransitGap.Cause.LOST), TransitGap(TransitPart.TRANSACTIONS, TransitGap.Cause.LOST)),
+            atBalance.gaps,
+        )
+    }
+
+    @Test fun `the Lingnan year note comes only with a record whose time is shown`() {
+        // 记录的月日时分都不合法：时间写「—」，不用说明没有年份
+        val card = cardOf(
+            read(
+                LingnanWallet,
+                lingnanInfoApp to "9000",
+                lingnanInfo to lingnanInfo(),
+                lingnanWalletApp to "9000",
+                balance to "000007D09000",
+                firstRecord to lingnanRecord("13450000"),
+                secondRecord to "6A83",
+            ),
+        )
+        assertEquals(1, card.transactions.size)
+        assertNull(card.transactions.single().yearless)
+        assertTrue(card.notices.isEmpty())
+    }
+
+    @Test fun `Lingnan selection has three outcomes`() {
+        // 没有 PAY.APPY、或选不中：都不再发任何命令
+        assertEquals(WalletRead.Absent, read(LingnanWallet, lingnanInfoApp to "6A82"))
+        assertEquals(WalletRead.Refused(0x6985), read(LingnanWallet, lingnanInfoApp to "6985"))
+        assertEquals(setOf(TransitTech.ISO_DEP_A, TransitTech.ISO_DEP_B), LingnanWallet.techs)
+        assertEquals(listOf(0x18), LingnanWallet.recordFiles)
+        assertFalse(LingnanWallet.queriesOverdraft)
     }
 
     /** 23 字节的通用记录加 9000。[time] 是 14 位 BCD，[serial] 是交易序号。 */

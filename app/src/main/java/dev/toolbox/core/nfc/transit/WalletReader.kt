@@ -62,16 +62,19 @@ internal object WalletReader {
     private fun readOpened(
         apdu: ApduTransport,
         variant: WalletVariant,
-        opened: WalletOpen.Opened,
+        selected: WalletOpen.Opened,
         outOfTime: () -> Boolean,
     ): TransitResult {
         val scheme = variant.scheme
-        val early = opened.info
-        if (!opened.wallet) {
-            // 卡信息读到了，钱包应用没选中：不发余额和记录的命令
-            val refused = TransitGap(TransitPart.BALANCE, TransitGap.Cause.REFUSED, opened.sw)
-            return withoutBalance(scheme, early, refused)
+        val opened = try {
+            variant.enterWallet(apdu, selected)
+        } catch (_: ApduLostException) {
+            // 认出了卡，还没读到任何东西就断了
+            return TransitResult.Lost(scheme)
         }
+        val early = opened.info
+        // 钱包应用没进去：不发余额和记录的命令，读到的卡信息照样显示
+        opened.walletGap?.let { return withoutBalance(scheme, early, it) }
 
         val balance = try {
             readBalance(apdu, variant)
@@ -119,7 +122,7 @@ internal object WalletReader {
                     transactions = records.transactions,
                     gaps = listOfNotNull(balance.gap, info.gap, records.gap),
                     facts = info.facts,
-                    notices = info.notices,
+                    notices = info.notices + variant.recordNotices(records.transactions),
                 ),
             ),
         )
@@ -256,7 +259,8 @@ internal fun ByteArray.uint32At(offset: Int): Long {
     return value
 }
 
-private fun ByteArray.bcdAt(offset: Int): Int {
+/** 一个字节的 BCD 两位数；不是 BCD 时为 −1。 */
+internal fun ByteArray.bcdAt(offset: Int): Int {
     val value = this[offset].toInt() and 0xFF
     val tens = value ushr 4
     val ones = value and 15

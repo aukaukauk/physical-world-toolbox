@@ -26,6 +26,7 @@ import dev.toolbox.core.nfc.transit.TransitGap
 import dev.toolbox.core.nfc.transit.TransitPart
 import dev.toolbox.core.nfc.transit.TransitScheme
 import dev.toolbox.core.nfc.transit.TransitTransaction
+import dev.toolbox.core.nfc.transit.TransitYearlessTime
 import dev.toolbox.core.nfc.uriRecord
 import dev.toolbox.ui.haptics.HapticKind
 import java.nio.ByteBuffer
@@ -355,8 +356,11 @@ fun formatDateTime(time: LocalDateTime?): String? = time?.let {
     "%04d-%02d-%02d %02d:%02d".format(Locale.ROOT, it.year, it.monthValue, it.dayOfMonth, it.hour, it.minute)
 }
 
-/** 一笔交易的时间：有时分用时分，只有日期用日期，都没有为 null。 */
-fun transitWhen(tx: TransitTransaction): String? = formatDateTime(tx.time) ?: formatDate(tx.date)
+/** 一笔交易的时间：有时分用时分，只有日期用日期，再没有就用不带年的月日时分（「12-05 14:17」），都没有为 null。 */
+fun transitWhen(tx: TransitTransaction): String? = formatDateTime(tx.time) ?: formatDate(tx.date) ?: formatYearless(tx.yearless)
+
+private fun formatYearless(time: TransitYearlessTime?): String? =
+    time?.let { "%02d-%02d %02d:%02d".format(Locale.ROOT, it.month, it.day, it.hour, it.minute) }
 
 /** 交通卡字段卡里，卡种下面的一行。 */
 sealed interface TransitRow {

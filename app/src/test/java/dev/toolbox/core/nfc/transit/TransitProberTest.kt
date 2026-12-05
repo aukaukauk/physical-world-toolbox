@@ -19,10 +19,15 @@ class TransitProberTest {
     private val firstRecord = "00B201C400"
     private val shenzhenSelect = "00A40400075041592E535A5400"
     private val cityUnionSelect = "00A4040009A0000000038698070100"
+    private val wuhanSelect = "00A40400094150312E574843544300"
+    private val lingnanSelect = "00A40400085041592E4150505900"
 
     /** 住建部那一项只在 A 型卡上试：A 型卡读完交通联合以后先选它（这里回 6A82），B 型卡直接跳过。 */
     private fun cityUnionAbsent(tech: TransitTech) =
         if (tech == TransitTech.ISO_DEP_A) arrayOf(Exchange(cityUnionSelect, "6A82")) else emptyArray()
+
+    /** 武汉通、岭南通排在钱包族最后：前面的读完以后各选一次（这里都回 6A82）。 */
+    private val lastWalletsAbsent = arrayOf(Exchange(wuhanSelect, "6A82"), Exchange(lingnanSelect, "6A82"))
 
     /** 构造的公共应用信息：卡号 3100000000000000001，启用日 2024-02-29，有效期 2034-02-28。 */
     private val publicInfo = "00000000000000000201" + "03100000000000000001" + "202402292034022800009000"
@@ -129,14 +134,17 @@ class TransitProberTest {
 
     @Test fun readsTUnionWithProbeTimeoutFirstAndReadTimeoutOnceRecognized() {
         for (tech in TransitTech.entries) {
-            val tag = FakeTag(setOf(tech), arrayOf(*tUnionCard, *cityUnionAbsent(tech), Exchange(shenzhenSelect, "6A82")))
+            val tag = FakeTag(
+                setOf(tech),
+                arrayOf(*tUnionCard, *cityUnionAbsent(tech), Exchange(shenzhenSelect, "6A82"), *lastWalletsAbsent),
+            )
             val card = (probe(tag) as TransitResult.Success).cards.single()
             assertEquals(TransitScheme.T_UNION, card.scheme)
             assertEquals("3100000000000000001", card.cardNumber)
             assertEquals(2755L, card.balanceMinor)
             assertTrue(card.gaps.isEmpty())
             // 读完交通联合再探下一种钱包，探测时又换回短超时
-            val probes = List(cityUnionAbsent(tech).size + 1) { TransitProber.PROBE_TIMEOUT_MILLIS }
+            val probes = List(cityUnionAbsent(tech).size + 1 + lastWalletsAbsent.size) { TransitProber.PROBE_TIMEOUT_MILLIS }
             assertEquals(
                 listOf(TransitProber.PROBE_TIMEOUT_MILLIS, TransitProber.READ_TIMEOUT_MILLIS) + probes,
                 tag.timeouts,
@@ -148,9 +156,9 @@ class TransitProberTest {
     }
 
     @Test fun absentApplicationIsNotATransitCard() {
-        val tag = typeA(Exchange(select, "6A82"), Exchange(cityUnionSelect, "6A82"), Exchange(shenzhenSelect, "6A82"))
+        val tag = typeA(Exchange(select, "6A82"), Exchange(cityUnionSelect, "6A82"), Exchange(shenzhenSelect, "6A82"), *lastWalletsAbsent)
         assertEquals(TransitResult.NotTransitCard, probe(tag))
-        assertEquals(List(3) { TransitProber.PROBE_TIMEOUT_MILLIS }, tag.timeouts)
+        assertEquals(List(5) { TransitProber.PROBE_TIMEOUT_MILLIS }, tag.timeouts)
         assertEquals(1, tag.closes)
     }
 
@@ -162,12 +170,13 @@ class TransitProberTest {
         // 别的钱包回 6A82：只有交通联合选不中，照样报出来
         assertEquals(
             TransitResult.Failed(TransitScheme.T_UNION, TransitGap(TransitPart.IDENTIFY, TransitGap.Cause.REFUSED, 0x6985)),
-            probe(typeA(Exchange(select, "6985"), Exchange(cityUnionSelect, "6A82"), Exchange(shenzhenSelect, "6A82"))),
+            probe(typeA(Exchange(select, "6985"), Exchange(cityUnionSelect, "6A82"), Exchange(shenzhenSelect, "6A82"), *lastWalletsAbsent)),
         )
     }
 
     @Test fun silentFirstCommandReconnectsToTellAbsentFromRemoved() {
-        val stillThere = typeA(Exchange(select, "不理"), Exchange(cityUnionSelect, "6A82"), Exchange(shenzhenSelect, "6A82"))
+        val stillThere =
+            typeA(Exchange(select, "不理"), Exchange(cityUnionSelect, "6A82"), Exchange(shenzhenSelect, "6A82"), *lastWalletsAbsent)
         assertEquals(TransitResult.NotTransitCard, probe(stillThere))
         assertEquals(1, stillThere.reconnects)
         assertEquals(1, stillThere.closes)
@@ -387,24 +396,24 @@ class TransitProberTest {
 
     @Test fun `a Shenzhen-only card is found after T-Union is absent`() {
         for (tech in TransitTech.entries) {
-            val tag = FakeTag(setOf(tech), arrayOf(Exchange(select, "6A82"), *cityUnionAbsent(tech), *shenzhenCard))
+            val tag = FakeTag(setOf(tech), arrayOf(Exchange(select, "6A82"), *cityUnionAbsent(tech), *shenzhenCard, *lastWalletsAbsent))
             val card = (probe(tag) as TransitResult.Success).cards.single()
             assertEquals(TransitScheme.SHENZHEN, card.scheme)
             assertEquals("735902418", card.cardNumber)
             assertEquals(1760L, card.balanceMinor)
             // 钱包族里该试的选应用都发了；住建部只在 A 型卡上
-            val selects = listOf(select) + cityUnionAbsent(tech).map { it.command } + shenzhenSelect
+            val selects = listOf(select) + cityUnionAbsent(tech).map { it.command } + shenzhenSelect + wuhanSelect + lingnanSelect
             assertEquals(selects, tag.sent.filter { it.startsWith("00A404") })
         }
     }
 
     @Test fun `a card with T-Union and Shenzhen lists both without interleaving commands`() {
-        val tag = typeA(*tUnionCard, Exchange(cityUnionSelect, "6A82"), *shenzhenCard)
+        val tag = typeA(*tUnionCard, Exchange(cityUnionSelect, "6A82"), *shenzhenCard, *lastWalletsAbsent)
         val cards = (probe(tag) as TransitResult.Success).cards
         assertEquals(listOf(TransitScheme.T_UNION, TransitScheme.SHENZHEN), cards.map { it.scheme })
         assertEquals(listOf(2755L, 1760L), cards.map { it.balanceMinor })
         // 交通联合的命令全部发完才选下一个
-        val expected = tUnionCard.map { it.command } + cityUnionSelect + shenzhenCard.map { it.command }
+        val expected = tUnionCard.map { it.command } + cityUnionSelect + shenzhenCard.map { it.command } + wuhanSelect + lingnanSelect
         assertEquals(expected, tag.sent)
     }
 
@@ -416,6 +425,7 @@ class TransitProberTest {
             Exchange(firstRecord, "6A83") { nowMillis = TransitProber.PROBE_BUDGET_MILLIS + 1L },
             Exchange(cityUnionSelect, "6A82"),
             Exchange(shenzhenSelect, "6A82"),
+            *lastWalletsAbsent,
         )
         assertEquals(TransitScheme.T_UNION, (probe(tag) as TransitResult.Success).cards.single().scheme)
     }
@@ -448,7 +458,13 @@ class TransitProberTest {
     }
 
     @Test fun `a Shenzhen wallet whose balance is refused is still listed next to T-Union`() {
-        val tag = typeA(*tUnionCard, Exchange(cityUnionSelect, "6A82"), Exchange(shenzhenSelect, "9000"), Exchange(balance, "6985"))
+        val tag = typeA(
+            *tUnionCard,
+            Exchange(cityUnionSelect, "6A82"),
+            Exchange(shenzhenSelect, "9000"),
+            Exchange(balance, "6985"),
+            *lastWalletsAbsent,
+        )
         val cards = (probe(tag) as TransitResult.Success).cards
         assertEquals(listOf(TransitScheme.T_UNION, TransitScheme.SHENZHEN), cards.map { it.scheme })
         assertTrue(cards[0].gaps.isEmpty())
@@ -465,7 +481,7 @@ class TransitProberTest {
     }
 
     @Test fun `an unreadable T-Union wallet keeps its place before a Shenzhen card that was read`() {
-        val tag = typeA(Exchange(select, "9000"), Exchange(balance, "6985"), Exchange(cityUnionSelect, "6A82"), *shenzhenCard)
+        val tag = typeA(Exchange(select, "9000"), Exchange(balance, "6985"), Exchange(cityUnionSelect, "6A82"), *shenzhenCard, *lastWalletsAbsent)
         val cards = (probe(tag) as TransitResult.Success).cards
         assertEquals(listOf(TransitScheme.T_UNION, TransitScheme.SHENZHEN), cards.map { it.scheme })
         assertNull(cards[0].balanceMinor)
@@ -493,7 +509,7 @@ class TransitProberTest {
     )
 
     @Test fun `a City Union-only card is read with its city code and raw serial`() {
-        val tag = typeA(Exchange(select, "6A82"), *cityUnionCard, Exchange(shenzhenSelect, "6A82"))
+        val tag = typeA(Exchange(select, "6A82"), *cityUnionCard, Exchange(shenzhenSelect, "6A82"), *lastWalletsAbsent)
         val card = (probe(tag) as TransitResult.Success).cards.single()
         assertEquals(TransitScheme.CITY_UNION, card.scheme)
         assertEquals(1400L, card.balanceMinor)
@@ -511,17 +527,17 @@ class TransitProberTest {
     }
 
     @Test fun `a card with T-Union and City Union lists both without interleaving commands`() {
-        val tag = typeA(*tUnionCard, *cityUnionCard, Exchange(shenzhenSelect, "6A82"))
+        val tag = typeA(*tUnionCard, *cityUnionCard, Exchange(shenzhenSelect, "6A82"), *lastWalletsAbsent)
         val cards = (probe(tag) as TransitResult.Success).cards
         // 交通联合在前，余额各算各的
         assertEquals(listOf(TransitScheme.T_UNION, TransitScheme.CITY_UNION), cards.map { it.scheme })
         assertEquals(listOf(2755L, 1400L), cards.map { it.balanceMinor })
-        assertEquals((tUnionCard + cityUnionCard).map { it.command } + shenzhenSelect, tag.sent)
+        assertEquals((tUnionCard + cityUnionCard).map { it.command } + shenzhenSelect + wuhanSelect + lingnanSelect, tag.sent)
         assertEquals(
             listOf(
                 TransitProber.PROBE_TIMEOUT_MILLIS, TransitProber.READ_TIMEOUT_MILLIS,
                 TransitProber.PROBE_TIMEOUT_MILLIS, TransitProber.READ_TIMEOUT_MILLIS,
-                TransitProber.PROBE_TIMEOUT_MILLIS,
+                TransitProber.PROBE_TIMEOUT_MILLIS, TransitProber.PROBE_TIMEOUT_MILLIS, TransitProber.PROBE_TIMEOUT_MILLIS,
             ),
             tag.timeouts,
         )
@@ -529,8 +545,127 @@ class TransitProberTest {
 
     @Test fun `City Union is not selected on a type B card`() {
         // B 型卡上住建部那一项不试：回放里没有它的选应用，发了就会失败
-        val tag = FakeTag(setOf(TransitTech.ISO_DEP_B), arrayOf(Exchange(select, "6A82"), Exchange(shenzhenSelect, "6A82")))
+        val tag = FakeTag(
+            setOf(TransitTech.ISO_DEP_B),
+            arrayOf(Exchange(select, "6A82"), Exchange(shenzhenSelect, "6A82"), *lastWalletsAbsent),
+        )
         assertEquals(TransitResult.NotTransitCard, probe(tag))
         assertFalse(tag.sent.contains(cityUnionSelect))
+    }
+
+    @Test fun `a Wuhan-only card is found on both card types`() {
+        for (tech in TransitTech.entries) {
+            val tag = FakeTag(
+                setOf(tech),
+                arrayOf(
+                    Exchange(select, "6A82"),
+                    *cityUnionAbsent(tech),
+                    Exchange(shenzhenSelect, "6A82"),
+                    Exchange(wuhanSelect, "9000"),
+                    Exchange(balance, "00000C309000"),
+                    Exchange("00B0950000", "00".repeat(20) + "20190601" + "20290531" + "0000" + "9000"),
+                    Exchange(firstRecord, "6A83"),
+                    Exchange(lingnanSelect, "6A82"),
+                ),
+            )
+            val card = (probe(tag) as TransitResult.Success).cards.single()
+            assertEquals(TransitScheme.WUHAN, card.scheme)
+            assertEquals(3120L, card.balanceMinor)
+            assertNull(card.cardNumber)
+            assertTrue(card.gaps.isEmpty())
+        }
+    }
+
+    /** 岭南通卡信息文件（70 字节）：卡号 5100001234，有效期 2030-12-31。 */
+    private val lingnanInfo = ("00".repeat(11) + "5100001234" + "00".repeat(11) + "20301231").padEnd(140, '0') + "9000"
+    private val lingnanWalletSelect = "00A40400085041592E5449434C00"
+
+    /** 岭南通从选 PAY.APPY 到读完：一条没有年份的记录。 */
+    private val lingnanCard = arrayOf(
+        Exchange(lingnanSelect, "9000"),
+        Exchange("00B0950000", lingnanInfo),
+        Exchange(lingnanWalletSelect, "9000"),
+        Exchange(balance, "000007D09000"),
+        Exchange(firstRecord, "0005000000000000C80601020304050600FA1205141717" + "9000"),
+        Exchange("00B202C400", "6A83"),
+    )
+
+    @Test fun `a Lingnan card is read through both of its applications once recognised`() {
+        for (tech in TransitTech.entries) {
+            lateinit var tag: FakeTag
+            // 认出 PAY.APPY 以后，读卡信息和选钱包应用都已经是读取的超时
+            val afterRecognition = { assertEquals(TransitProber.READ_TIMEOUT_MILLIS, tag.timeouts.last()) }
+            tag = FakeTag(
+                setOf(tech),
+                arrayOf(
+                    Exchange(select, "6A82"),
+                    *cityUnionAbsent(tech),
+                    Exchange(shenzhenSelect, "6A82"),
+                    Exchange(wuhanSelect, "6A82"),
+                    Exchange(lingnanSelect, "9000"),
+                    Exchange("00B0950000", lingnanInfo, afterRecognition),
+                    Exchange(lingnanWalletSelect, "9000", afterRecognition),
+                    *lingnanCard.drop(3).toTypedArray(),
+                ),
+            )
+            val card = (probe(tag) as TransitResult.Success).cards.single()
+            assertEquals(TransitScheme.LINGNAN, card.scheme)
+            assertEquals("5100001234", card.cardNumber)
+            assertEquals(2000L, card.balanceMinor)
+            assertEquals(TransitYearlessTime(12, 5, 14, 17), card.transactions.single().yearless)
+            assertEquals(listOf(TransitNotice.LINGNAN_NO_YEAR), card.notices)
+            val probes = List(cityUnionAbsent(tech).size + 4) { TransitProber.PROBE_TIMEOUT_MILLIS }
+            assertEquals(probes + TransitProber.READ_TIMEOUT_MILLIS, tag.timeouts)
+        }
+    }
+
+    @Test fun `a card with T-Union and Lingnan lists both without interleaving commands`() {
+        val tag = typeA(
+            *tUnionCard,
+            Exchange(cityUnionSelect, "6A82"),
+            Exchange(shenzhenSelect, "6A82"),
+            Exchange(wuhanSelect, "6A82"),
+            *lingnanCard,
+        )
+        val cards = (probe(tag) as TransitResult.Success).cards
+        assertEquals(listOf(TransitScheme.T_UNION, TransitScheme.LINGNAN), cards.map { it.scheme })
+        assertEquals(listOf(2755L, 2000L), cards.map { it.balanceMinor })
+        val expected = tUnionCard.map { it.command } + cityUnionSelect + shenzhenSelect + wuhanSelect + lingnanCard.map { it.command }
+        assertEquals(expected, tag.sent)
+    }
+
+    @Test fun `a Lingnan card removed while its card info is read is reported as Lingnan`() {
+        // 选中 PAY.APPY 以后再断就是读到一半被拿开：不重连，不当成「这一项没应答」去试别的
+        val tag = typeA(
+            Exchange(select, "6A82"),
+            Exchange(cityUnionSelect, "6A82"),
+            Exchange(shenzhenSelect, "6A82"),
+            Exchange(wuhanSelect, "6A82"),
+            Exchange(lingnanSelect, "9000"),
+            Exchange("00B0950000", "断开"),
+        )
+        assertEquals(TransitResult.Lost(TransitScheme.LINGNAN), probe(tag))
+        assertEquals(0, tag.reconnects)
+        assertEquals(1, tag.closes)
+    }
+
+    @Test fun `a Lingnan wallet lost after its card info still lists the card number next to T-Union`() {
+        val tag = typeA(
+            *tUnionCard,
+            Exchange(cityUnionSelect, "6A82"),
+            Exchange(shenzhenSelect, "6A82"),
+            Exchange(wuhanSelect, "6A82"),
+            Exchange(lingnanSelect, "9000"),
+            Exchange("00B0950000", lingnanInfo),
+            Exchange(lingnanWalletSelect, "断开"),
+        )
+        val cards = (probe(tag) as TransitResult.Success).cards
+        assertEquals(listOf(TransitScheme.T_UNION, TransitScheme.LINGNAN), cards.map { it.scheme })
+        assertEquals("5100001234", cards[1].cardNumber)
+        assertEquals(
+            listOf(TransitGap(TransitPart.BALANCE, TransitGap.Cause.LOST), TransitGap(TransitPart.TRANSACTIONS, TransitGap.Cause.LOST)),
+            cards[1].gaps,
+        )
+        assertEquals(0, tag.reconnects)
     }
 }
