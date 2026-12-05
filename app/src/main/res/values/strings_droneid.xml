@@ -1,0 +1,101 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- DroneIdRoute（无人机识别）的文案。资源名用 droneid_ 前缀。 -->
+<resources>
+    <string name="droneid_show_info">查看说明卡</string>
+    <string name="droneid_info_title">说明卡</string>
+    <string name="droneid_close_info">关闭说明卡</string>
+    <string name="droneid_info_what">无人机按 ASTM F3411（Open Drone ID）在蓝牙上广播的身份、位置、高度、速度和操作者位置。</string>
+    <string name="droneid_info_range">蓝牙 4 广播一般百米以内；本机支持时也听蓝牙 5 长距离广播，能远一些。</string>
+    <string name="droneid_info_error">取决于无人机自己的定位。消息里带着精度档位，这一版不显示。</string>
+    <string name="droneid_info_failure">无人机没有发 Remote ID、用 Wi-Fi 发、用别的格式发时都收不到；这一页没开着时不听。</string>
+
+    <string name="droneid_rationale">接收无人机的身份广播需要「附近设备」权限。只在这一页打开时接收；不用来给你自己定位，也不保存。</string>
+    <string name="droneid_rationale_location">这个系统版本接收蓝牙广播需要精确位置权限，还要打开系统定位。只在这一页打开时接收；不用来给你自己定位，也不保存。</string>
+
+    <string name="droneid_status_unsupported">不支持</string>
+    <string name="droneid_unsupported_text">这台设备没有低功耗蓝牙，收不了无人机的身份广播。</string>
+    <string name="droneid_status_off">蓝牙已关闭</string>
+    <string name="droneid_off_text">打开蓝牙后自动开始接收。离开这一页即停止。</string>
+    <string name="droneid_status_blocked">暂停</string>
+    <string name="droneid_location_off">这个系统版本接收蓝牙广播要打开系统定位。打开后自动开始。</string>
+    <string name="droneid_no_permission">「附近设备」权限被收回了，接收不了。</string>
+    <string name="droneid_open_settings">打开蓝牙设置</string>
+
+    <string name="droneid_chip_starting">正在开始</string>
+    <string name="droneid_chip_listening">正在听</string>
+    <string name="droneid_chip_stopped">已停止</string>
+    <string name="droneid_chip_waiting">稍等</string>
+    <string name="droneid_chip_failed">没能开始</string>
+    <string name="droneid_chip_blocked">暂停</string>
+
+    <string name="droneid_unit">架</string>
+    <string name="droneid_count_description">现在收得到 %1$s 架无人机的广播</string>
+    <string name="droneid_line_long_range">蓝牙 4 和蓝牙 5 长距离广播都在听</string>
+    <string name="droneid_line_legacy">这台手机收不了长距离广播，只听蓝牙 4 广播</string>
+    <string name="droneid_line_starting">正在开始接收…</string>
+    <string name="droneid_line_stopped">已停止接收，卡片停在停下的那一刻</string>
+    <string name="droneid_line_waiting">系统限制 30 秒内最多开始 5 次扫描，稍等几秒会自动开始</string>
+    <string name="droneid_line_failed">系统没能开始接收，稍后自动重试</string>
+    <string name="droneid_line_failed_code">系统没能开始接收（错误码 %1$d），稍后自动重试</string>
+
+    <string name="droneid_empty_title">附近的无人机</string>
+    <string name="droneid_empty">还没有收到无人机的身份广播。只有发了 Remote ID 的无人机才看得到；国内的无人机多半用 Wi-Fi 发，这里现在只听蓝牙，收不到是常态。</string>
+
+    <string name="droneid_no_id">未报编号</string>
+    <string name="droneid_tag_long_range">蓝牙 5 长距离</string>
+    <string name="droneid_tag_legacy">蓝牙 4</string>
+    <string name="droneid_tag_stale">信号断了</string>
+
+    <string name="droneid_key_status">状态</string>
+    <string name="droneid_key_ua_type">机型</string>
+    <string name="droneid_key_position">位置</string>
+    <string name="droneid_key_height_takeoff">高度 · 相对起飞点</string>
+    <string name="droneid_key_height_ground">高度 · 相对地面</string>
+    <string name="droneid_key_altitude">海拔</string>
+    <string name="droneid_key_speed">水平速度</string>
+    <string name="droneid_key_direction">航向</string>
+    <string name="droneid_key_vertical">升降</string>
+    <string name="droneid_key_operator_takeoff">操作者位置 · 起飞点</string>
+    <string name="droneid_key_operator_live">操作者位置 · 实时</string>
+    <string name="droneid_key_operator_fixed">操作者位置 · 固定</string>
+    <string name="droneid_key_operator">操作者位置</string>
+    <string name="droneid_key_operator_distance">离操作者</string>
+    <string name="droneid_key_operator_id">操作者编号</string>
+    <string name="droneid_key_self_id">说明文字</string>
+    <string name="droneid_key_rssi">信号</string>
+    <string name="droneid_key_heard">最近收到</string>
+    <string name="droneid_seconds_ago">%1$d 秒前</string>
+
+    <!-- 下标就是协议里的状态值 0–4 -->
+    <string-array name="droneid_statuses">
+        <item>未报</item>
+        <item>在地面</item>
+        <item>飞行中</item>
+        <item>紧急</item>
+        <item>识别系统故障</item>
+    </string-array>
+    <!-- 下标就是协议里的机型值 0–15 -->
+    <string-array name="droneid_ua_types">
+        <item>未报</item>
+        <item>固定翼</item>
+        <item>多旋翼或直升机</item>
+        <item>旋翼机</item>
+        <item>垂直起降固定翼</item>
+        <item>扑翼</item>
+        <item>滑翔机</item>
+        <item>风筝</item>
+        <item>自由气球</item>
+        <item>系留气球</item>
+        <item>飞艇</item>
+        <item>降落伞</item>
+        <item>火箭</item>
+        <item>系留飞行器</item>
+        <item>地面障碍物</item>
+        <item>其他</item>
+    </string-array>
+
+    <string name="droneid_note_limit">位置、高度、速度都是无人机自己报的，这里原样显示，不验真假。蓝牙 4 广播一次只带一条消息，几种消息轮流发，刚出现时要等几秒才凑齐。接收距离一般几十到几百米。「离操作者」是广播里两个坐标之间的距离，不是离你多远。没有地图：应用不联网。</string>
+
+    <string name="droneid_stop">停止接收</string>
+    <string name="droneid_resume">已停止 · 点击继续</string>
+</resources>

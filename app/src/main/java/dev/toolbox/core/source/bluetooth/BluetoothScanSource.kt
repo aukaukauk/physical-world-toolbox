@@ -6,12 +6,14 @@ import android.bluetooth.BluetoothDevice
 import android.bluetooth.BluetoothManager
 import android.bluetooth.le.BluetoothLeScanner
 import android.bluetooth.le.ScanCallback
+import android.bluetooth.le.ScanFilter
 import android.bluetooth.le.ScanResult
 import android.bluetooth.le.ScanSettings
 import android.content.Context
 import android.content.pm.PackageManager
 import android.location.LocationManager
 import android.os.Build
+import android.os.ParcelUuid
 import android.os.SystemClock
 import android.util.Log
 import androidx.core.content.ContextCompat
@@ -25,9 +27,16 @@ import dev.toolbox.core.source.Reading
 import dev.toolbox.core.source.SourceInfo
 import dev.toolbox.core.source.shareWhileForeground
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.buffer
+import kotlinx.coroutines.flow.callbackFlow
+import kotlinx.coroutines.flow.emptyFlow
+import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flow
 import java.util.concurrent.atomic.AtomicInteger
 
@@ -67,6 +76,33 @@ data class BleScanSnapshot(
     val extendedScan: Boolean? = null,
 ) : Reading
 
+/** [BluetoothScanSource.serviceAdverts] 发出的：扫描状态，或一条没合并的广播。 */
+sealed interface BleServiceScan {
+    /**
+     * 扫描状态变了（同样的状态不重复发）。
+     *
+     * @property longRange 状态是 [BleScanState.SCANNING] 时：这次扫描也在长距离（Coded PHY）上收；其余状态为 false。
+     * @property failureCode [BleScanState.FAILED] 时系统给的错误码。
+     */
+    data class State(val state: BleScanState, val longRange: Boolean = false, val failureCode: Int? = null) : BleServiceScan
+
+    /**
+     * 一条广播回调，原样转发。
+     *
+     * @property address 完整地址，只当键用，不上屏。
+     * @property timestampNanos `ScanResult.timestampNanos`（elapsedRealtime 基准）。
+     * @property data 过滤用的那个 UUID 下的服务数据（不含 UUID 本身）。
+     * @property longRange 这条是在长距离（Coded PHY）主信道上收到的。
+     */
+    data class Advert(
+        val address: String,
+        val rssiDbm: Int,
+        val timestampNanos: Long,
+        val data: BleBytes,
+        val longRange: Boolean,
+    ) : BleServiceScan
+}
+
 /** 蓝牙的硬件信息。适配器名称要 `BLUETOOTH_CONNECT` 才能读，这里不读。 */
 data class BluetoothInfo(override val name: String = "", override val vendor: String = "") : SourceInfo
 
@@ -100,6 +136,7 @@ class BluetoothScanSource(
     private val appContext = context.applicationContext
     private val adapter: BluetoothAdapter? = context.getSystemService(BluetoothManager::class.java)?.adapter
     private val locationManager: LocationManager? = context.getSystemService(LocationManager::class.java)
+    private val foregroundState = foreground
 
     /** 整个 app 共用一份：页面进出多少次，系统的「30 秒 5 次」都算在一起。 */
     private val budget = ScanStartBudget()
@@ -159,12 +196,7 @@ class BluetoothScanSource(
         fun step(): BleScanSnapshot {
             val nowNanos = SystemClock.elapsedRealtimeNanos()
             val nowMillis = SystemClock.elapsedRealtime()
-            val blocker = when {
-                !hasPermission() -> BleScanState.NO_PERMISSION
-                adapter?.isEnabled != true -> BleScanState.BLUETOOTH_OFF
-                nearbyDevicesNeedLocation(Build.VERSION.SDK_INT) && !locationOn() -> BleScanState.LOCATION_OFF
-                else -> null
-            }
+            val blocker = blocker()
             if (blocker != null) {
                 stop()
                 synchronized(lock) { table.clear() }
@@ -247,6 +279,156 @@ class BluetoothScanSource(
         }
     }
 
+    /**
+     * 只收服务数据 UUID 为 [uuid16]、数据以 [prefix] 开头的广播，每条回调原样发一份，不合并、不平滑。
+     *
+     * 和 [readings] 不同：那里按设备合并、每秒一份快照，同一个 UUID 下轮流发的几种内容只留得下最新一种；
+     * 这里给每一条。另开一个带过滤器的扫描：回调只有符合条件的那几条；而且带过滤器的扫描开久了系统只是降档，
+     * 不会像不带过滤器的那样被降成「别人扫时才有结果」。
+     *
+     * - 冷流：每个收集者一份扫描；app 不在前台时停止，回到前台再开始。
+     * - 和 [readings] 共用「30 秒 5 次」的额度（[ScanStartBudget]），每秒检查一遍开关和权限，状态变了发一条 [BleServiceScan.State]。
+     * - 本机支持时也收扩展广播，并且 1M 和长距离两种主信道都收（这里要的就是距离）。
+     * - 连续扫了 [SCAN_RESTART_MILLIS] 就停下重开一次，免得被系统降级。
+     * - 回调线程只 `trySend`；收集慢时丢最旧的。
+     */
+    @OptIn(ExperimentalCoroutinesApi::class)
+    fun serviceAdverts(uuid16: Int, prefix: ByteArray): Flow<BleServiceScan> {
+        val filterData = prefix.copyOf()
+        return foregroundState
+            .flatMapLatest { inForeground -> if (inForeground) serviceSession(uuid16, filterData) else emptyFlow() }
+            .buffer(SERVICE_BUFFER, BufferOverflow.DROP_OLDEST)
+    }
+
+    /** 一次前台期间的过滤扫描。状态只在这个协程里读写。 */
+    @SuppressLint("MissingPermission") // 每秒先查权限，SecurityException 另外接住
+    private fun serviceSession(uuid16: Int, prefix: ByteArray): Flow<BleServiceScan> = callbackFlow {
+        val uuid = ParcelUuid.fromString(bleUuid16(uuid16.toLong()))
+        val failure = AtomicInteger(NO_FAILURE)
+        val callback = object : ScanCallback() {
+            override fun onScanResult(callbackType: Int, result: ScanResult) = forward(result)
+
+            override fun onBatchScanResults(results: MutableList<ScanResult>) = results.forEach(::forward)
+
+            override fun onScanFailed(errorCode: Int) {
+                failure.set(errorCode)
+            }
+
+            private fun forward(result: ScanResult) {
+                val data = result.scanRecord?.getServiceData(uuid) ?: return
+                trySend(
+                    BleServiceScan.Advert(
+                        address = result.device.address,
+                        rssiDbm = result.rssi,
+                        timestampNanos = result.timestampNanos,
+                        data = BleBytes(data),
+                        longRange = result.primaryPhy == BluetoothDevice.PHY_LE_CODED,
+                    ),
+                )
+            }
+        }
+        val extendedChoice = ExtendedScanChoice(SCAN_EXTENDED)
+        var scanner: BluetoothLeScanner? = null
+        var wide = false
+        var startedAtMillis = 0L
+        var lastFailure: Int? = null
+        var failedAtMillis = 0L
+        var sent: BleServiceScan.State? = null
+
+        fun report(state: BleServiceScan.State) {
+            if (state != sent) {
+                sent = state
+                trySend(state)
+            }
+        }
+
+        fun stop() {
+            val le = scanner ?: return
+            scanner = null
+            try {
+                le.stopScan(callback)
+                Log.i(TAG, "stopScan service ${uuid16.toString(16)}")
+            } catch (e: SecurityException) {
+                Log.w(TAG, "stopScan 被拒绝", e)
+            } catch (e: IllegalStateException) {
+                Log.i(TAG, "stopScan：蓝牙已关（${e.message}）")
+            }
+        }
+
+        /** 开始扫描。成功返回 null；失败返回该报的状态。 */
+        fun start(nowMillis: Long): BleScanState? {
+            val le = adapter?.bluetoothLeScanner ?: return BleScanState.BLUETOOTH_OFF
+            val extended = extendedChoice.wants(runCatching { adapter.isLeExtendedAdvertisingSupported }.getOrDefault(false))
+            val builder = ScanSettings.Builder().setScanMode(ScanSettings.SCAN_MODE_LOW_LATENCY)
+            if (extended) builder.setLegacy(false).setPhy(ScanSettings.PHY_LE_ALL_SUPPORTED)
+            val filter = ScanFilter.Builder().setServiceData(uuid, prefix).build()
+            return try {
+                budget.record(nowMillis)
+                le.startScan(listOf(filter), builder.build(), callback)
+                scanner = le
+                wide = extended
+                startedAtMillis = nowMillis
+                lastFailure = null
+                Log.i(TAG, "startScan service ${uuid16.toString(16)} extended=$extended")
+                null
+            } catch (e: SecurityException) {
+                Log.w(TAG, "startScan 被拒绝", e)
+                BleScanState.NO_PERMISSION
+            } catch (e: IllegalStateException) {
+                Log.w(TAG, "startScan 时蓝牙不可用", e)
+                BleScanState.BLUETOOTH_OFF
+            }
+        }
+
+        try {
+            while (true) {
+                val nowMillis = SystemClock.elapsedRealtime()
+                val blocked = blocker()
+                if (blocked != null) {
+                    stop()
+                    report(BleServiceScan.State(blocked))
+                } else {
+                    val code = failure.getAndSet(NO_FAILURE)
+                    if (code != NO_FAILURE && code != ScanCallback.SCAN_FAILED_ALREADY_STARTED) {
+                        Log.w(TAG, "service onScanFailed $code")
+                        extendedChoice.onStartFailed(code == ScanCallback.SCAN_FAILED_FEATURE_UNSUPPORTED, wide)
+                        scanner = null
+                        lastFailure = code
+                        failedAtMillis = nowMillis
+                    }
+                    // 扫久了停下重开一次；额度不够时先接着扫，下一秒再看
+                    if (scanner != null && nowMillis - startedAtMillis >= SCAN_RESTART_MILLIS && budget.waitMillis(nowMillis) == 0L) {
+                        stop()
+                    }
+                    val state = if (scanner != null) {
+                        null
+                    } else {
+                        val failed = lastFailure
+                        when {
+                            failed != null && nowMillis - failedAtMillis < FAILURE_RETRY_MILLIS -> BleServiceScan.State(BleScanState.FAILED, failureCode = failed)
+                            budget.waitMillis(nowMillis) > 0L -> BleServiceScan.State(BleScanState.WAITING)
+                            else -> start(nowMillis)?.let { BleServiceScan.State(it, failureCode = lastFailure) }
+                        }
+                    }
+                    report(state ?: BleServiceScan.State(BleScanState.SCANNING, longRange = wide && codedSupported()))
+                }
+                delay(TICK_MILLIS)
+            }
+        } finally {
+            stop()
+        }
+    }
+
+    /** 扫描被开关或权限挡住时返回原因；能扫为 null。 */
+    private fun blocker(): BleScanState? = when {
+        !hasPermission() -> BleScanState.NO_PERMISSION
+        adapter?.isEnabled != true -> BleScanState.BLUETOOTH_OFF
+        nearbyDevicesNeedLocation(Build.VERSION.SDK_INT) && !locationOn() -> BleScanState.LOCATION_OFF
+        else -> null
+    }
+
+    private fun codedSupported(): Boolean = runCatching { adapter?.isLeCodedPhySupported == true }.getOrDefault(false)
+
     private fun hasPermission(): Boolean = nearbyDevicesPermissions(Build.VERSION.SDK_INT).all {
         ContextCompat.checkSelfPermission(appContext, it) == PackageManager.PERMISSION_GRANTED
     }
@@ -266,5 +448,11 @@ class BluetoothScanSource(
 
         /** 也收扩展广播。真机上发现扫描变慢、设备变少时，在这一处改回 false。 */
         const val SCAN_EXTENDED = true
+
+        /** [serviceAdverts] 连续扫这么久就重开一次：系统大约 10 分钟后会给长时间的扫描降级，留些余量。 */
+        const val SCAN_RESTART_MILLIS = 8L * 60 * 1_000
+
+        /** [serviceAdverts] 收集跟不上时最多攒这么多条，再多丢最旧的。 */
+        const val SERVICE_BUFFER = 256
     }
 }

@@ -301,6 +301,9 @@ interface DataSource<out R : Reading> {
   到上限时状态是 `WAITING`。蓝牙关着时状态是 `BLUETOOTH_OFF`，设备表清空，打开后自动开始。界面只显示地址末两段（`macTail`）。
   本机支持时也收扩展广播（关掉 legacy，只在 1M 主信道上收；`BluetoothScanSource.SCAN_EXTENDED` 一处可关），
   系统回「功能不支持」时改用旧式扫描。快照的 `extendedScan` 说这次扫描收不收（开关关着时为 null，不说成手机不支持）；设备记着发没发过扩展广播、周期广播间隔，广播内容里解出广播名（AD 类型 0x30）。
+  `serviceAdverts(uuid16, prefix)` 另开一个带过滤器的扫描（只收某个服务数据 UUID 下、以某几个字节开头的广播），
+  每条回调原样发一份、不合并（同一个 UUID 下轮流发几种内容的格式，从每秒快照里会丢；无人机识别用它）。冷流，每个收集者一份，
+  退后台即停；和快照共用 `ScanStartBudget`，本机支持时 1M 和长距离主信道都收，连续扫 8 分钟重开一次。
 
 ### 电池
 
