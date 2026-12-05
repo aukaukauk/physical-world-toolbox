@@ -439,7 +439,7 @@ class WalletReaderTest {
         assertEquals(
             listOf(
                 TransitGap(TransitPart.BALANCE, TransitGap.Cause.REFUSED, sw = 0x6A82),
-                TransitGap(TransitPart.TRANSACTIONS, TransitGap.Cause.REFUSED, sw = 0x6A82),
+                TransitGap(TransitPart.TRANSACTIONS, TransitGap.Cause.REFUSED, sw = 0x6A82, skipped = true),
             ),
             unselected.gaps,
         )
@@ -449,7 +449,7 @@ class WalletReaderTest {
         assertEquals(
             listOf(
                 TransitGap(TransitPart.BALANCE, TransitGap.Cause.REFUSED, sw = 0x6985),
-                TransitGap(TransitPart.TRANSACTIONS, TransitGap.Cause.REFUSED, sw = 0x6985),
+                TransitGap(TransitPart.TRANSACTIONS, TransitGap.Cause.REFUSED, sw = 0x6985, skipped = true),
             ),
             refused.gaps,
         )
@@ -457,6 +457,8 @@ class WalletReaderTest {
         val removed = cardOf(readWith(openedWithInfo(earlyInfo), balance to "断开"))
         assertEquals("5100001234", removed.cardNumber)
         assertEquals(TransitGap.Cause.LOST, removed.gaps.single { it.part == TransitPart.TRANSACTIONS }.cause)
+        // 余额没读成就没有去读记录：记录的缺口标明是没去读，不是读的时候断的
+        assertTrue(removed.gaps.single { it.part == TransitPart.TRANSACTIONS }.skipped)
 
         // 卡信息里一项能显示的都没有：和没有卡信息一样整体失败
         val empty = WalletInfo.missing(TransitGap.Cause.MALFORMED)
@@ -484,7 +486,7 @@ class WalletReaderTest {
         assertEquals(
             listOf(
                 TransitGap(TransitPart.BALANCE, TransitGap.Cause.REFUSED, sw = 0x6985),
-                TransitGap(TransitPart.TRANSACTIONS, TransitGap.Cause.REFUSED, sw = 0x6985),
+                TransitGap(TransitPart.TRANSACTIONS, TransitGap.Cause.REFUSED, sw = 0x6985, skipped = true),
             ),
             refused.gaps,
         )

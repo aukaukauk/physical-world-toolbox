@@ -133,7 +133,7 @@ internal object WalletReader {
         if (early == null || !early.readable) {
             return if (balanceGap.cause == TransitGap.Cause.LOST) TransitResult.Lost(scheme) else TransitResult.Failed(scheme, balanceGap)
         }
-        val transactionsGap = TransitGap(TransitPart.TRANSACTIONS, balanceGap.cause, balanceGap.sw)
+        val transactionsGap = TransitGap(TransitPart.TRANSACTIONS, balanceGap.cause, balanceGap.sw, skipped = true)
         return TransitResult.Success(
             listOf(
                 TransitCard(

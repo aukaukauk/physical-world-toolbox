@@ -460,7 +460,7 @@ class TransitProberTest {
             listOf(
                 TransitGap(TransitPart.BALANCE, TransitGap.Cause.LOST),
                 TransitGap(TransitPart.CARD_INFO, TransitGap.Cause.LOST),
-                TransitGap(TransitPart.TRANSACTIONS, TransitGap.Cause.LOST),
+                TransitGap(TransitPart.TRANSACTIONS, TransitGap.Cause.LOST, skipped = true),
             ),
             shenzhen.gaps,
         )
@@ -484,7 +484,7 @@ class TransitProberTest {
         assertEquals(
             listOf(
                 TransitGap(TransitPart.BALANCE, TransitGap.Cause.REFUSED, 0x6985),
-                TransitGap(TransitPart.TRANSACTIONS, TransitGap.Cause.REFUSED, 0x6985),
+                TransitGap(TransitPart.TRANSACTIONS, TransitGap.Cause.REFUSED, 0x6985, skipped = true),
             ),
             shenzhen.gaps,
         )
@@ -498,7 +498,7 @@ class TransitProberTest {
         assertEquals(
             listOf(
                 TransitGap(TransitPart.BALANCE, TransitGap.Cause.REFUSED, 0x6985),
-                TransitGap(TransitPart.TRANSACTIONS, TransitGap.Cause.REFUSED, 0x6985),
+                TransitGap(TransitPart.TRANSACTIONS, TransitGap.Cause.REFUSED, 0x6985, skipped = true),
             ),
             cards[0].gaps,
         )
@@ -673,7 +673,10 @@ class TransitProberTest {
         assertEquals(listOf(TransitScheme.T_UNION, TransitScheme.LINGNAN), cards.map { it.scheme })
         assertEquals("5100001234", cards[1].cardNumber)
         assertEquals(
-            listOf(TransitGap(TransitPart.BALANCE, TransitGap.Cause.LOST), TransitGap(TransitPart.TRANSACTIONS, TransitGap.Cause.LOST)),
+            listOf(
+                TransitGap(TransitPart.BALANCE, TransitGap.Cause.LOST),
+                TransitGap(TransitPart.TRANSACTIONS, TransitGap.Cause.LOST, skipped = true),
+            ),
             cards[1].gaps,
         )
         assertEquals(0, tag.reconnects)
@@ -842,10 +845,10 @@ class TransitProberTest {
         val felica = FakeFelica(
             discoveredIdm.hexToByteArray(),
             0xFE00,
-            arrayOf(Exchange(requestSystemCodes, "不理"), Exchange(pollJapan, "不理"), Exchange(pollOctopus, "不理")),
+            arrayOf(Exchange(requestSystemCodes, "不理"), Exchange(pollOctopus, "不理"), Exchange(pollJapan, "不理")),
         )
         assertEquals(TransitResult.NotTransitCard, probeFelica(felica))
-        // 每次没应答都重连一次，确认卡还在：请求系统码、日本卡、八达通各一次
+        // 每次没应答都重连一次，确认卡还在：请求系统码、八达通、日本卡各一次
         assertEquals(3, felica.reconnects)
     }
 
@@ -965,7 +968,10 @@ class TransitProberTest {
         assertTrue(cards[0].gaps.isEmpty())
         // 日本卡页面上没有卡号、有效期两行：只记余额和记录两条
         assertEquals(
-            listOf(TransitGap(TransitPart.BALANCE, TransitGap.Cause.LOST), TransitGap(TransitPart.TRANSACTIONS, TransitGap.Cause.LOST)),
+            listOf(
+                TransitGap(TransitPart.BALANCE, TransitGap.Cause.LOST),
+                TransitGap(TransitPart.TRANSACTIONS, TransitGap.Cause.LOST, skipped = true),
+            ),
             cards[1].gaps,
         )
         assertEquals(0, felica.reconnects)
@@ -1017,12 +1023,21 @@ class TransitProberTest {
             0xFE00,
             arrayOf(
                 Exchange(requestSystemCodes, "不理"),
-                Exchange(pollJapan, "不理"),
                 Exchange(pollOctopus, pollReply(octopusIdm, 0x8008)),
                 *octopusCard(octopusIdm),
+                Exchange(pollJapan, "不理"),
             ),
         )
         assertOctopus((probeFelica(felica) as TransitResult.Success).cards.single())
+        // 盲轮询先轮询八达通：读余额之前只有请求系统码没应答、重连过一次，日本卡那次没应答的轮询排在读完以后
+        assertEquals(
+            listOf(requestSystemCodes, pollOctopus, readFrame(octopusIdm, 0x0117, 0..0), pollJapan),
+            felica.sent,
+        )
+        assertEquals(
+            listOf(TransitProber.FELICA_PROBE_TIMEOUT_MILLIS, TransitProber.FELICA_TIMEOUT_MILLIS, TransitProber.FELICA_PROBE_TIMEOUT_MILLIS),
+            felica.timeouts,
+        )
         // 请求系统码、日本卡的轮询没应答，各重连一次
         assertEquals(2, felica.reconnects)
     }
@@ -1074,6 +1089,8 @@ class TransitProberTest {
             ),
             cards[0].gaps,
         )
+        // 记录是读了被拒绝，不是余额没读成就没去读：页面不能说「记录没有接着读」
+        assertFalse(cards[0].gaps.single { it.part == TransitPart.TRANSACTIONS }.skipped)
         assertOctopus(cards[1])
     }
 
@@ -1116,7 +1133,11 @@ class TransitProberTest {
             arrayOf(Exchange(readFrame(discoveredIdm, 0x0117, 0..0), "0C07${discoveredIdm}01A8")),
         )
         assertEquals(
-            TransitResult.Failed(TransitScheme.OCTOPUS, TransitGap(TransitPart.BALANCE, TransitGap.Cause.REFUSED, sw = 0x01A8)),
+            TransitResult.Failed(
+                TransitScheme.OCTOPUS,
+                TransitGap(TransitPart.BALANCE, TransitGap.Cause.REFUSED, sw = 0x01A8),
+                otherGaps = emptyList(),
+            ),
             probeFelica(felica),
         )
     }

@@ -415,18 +415,36 @@ private fun cardInfoLabel(scheme: TransitScheme, card: TransitCard?): Int {
     }
 }
 
+/** 记录没读成时，记录卡顶上那句话怎么说。 */
+enum class TransitTxNote {
+    /** 余额没读成，读卡器就没有去读记录：说记录没有接着读。 */
+    SKIPPED,
+
+    /** 余额没读成，记录自己也没读到一条：照实说记录没读到、为什么，不说「余额不受影响」。 */
+    UNREAD,
+
+    /** 记录没读全：下面是出错前读到的几条，余额不受影响。 */
+    PARTIAL,
+}
+
 /**
- * 记录一条都没读、是因为余额没读成：读卡器这时不再读记录，记录的缺口跟着余额记。
- * 记录卡顶上不能说「记录没读全……余额不受影响」，要说记录没有接着读。
- * 余额只是数不合常理时记录照常读过，不算。
+ * 记录卡顶上的说明；记录没有缺口时为 null。记录是不是因为余额没读成才没去读，以读卡器记的为准（[TransitGap.skipped]），
+ * 不按缺口的样子猜：有的卡余额没读成时照样读记录，记录被拒绝或到点没读和「没有接着读」长得一样。
+ * 余额只是数不合常理时记录照常读过，照旧说没读全。
  */
-internal fun TransitCard.transactionsSkipped(): Boolean {
-    val balanceGap = gaps.firstOrNull { it.part == TransitPart.BALANCE } ?: return false
-    val transactionsGap = gaps.firstOrNull { it.part == TransitPart.TRANSACTIONS } ?: return false
-    return balanceGap.cause != TransitGap.Cause.IMPLAUSIBLE &&
+internal fun TransitCard.transactionsNote(): TransitTxNote? {
+    val transactionsGap = gaps.firstOrNull { it.part == TransitPart.TRANSACTIONS } ?: return null
+    val balanceGap = gaps.firstOrNull { it.part == TransitPart.BALANCE }
+    val nothingRead = balanceGap != null &&
+        balanceGap.cause != TransitGap.Cause.IMPLAUSIBLE &&
         balanceMinor == null &&
         transactionsGap.read == 0 &&
         transactions.isEmpty()
+    return when {
+        !nothingRead -> TransitTxNote.PARTIAL
+        transactionsGap.skipped -> TransitTxNote.SKIPPED
+        else -> TransitTxNote.UNREAD
+    }
 }
 
 // ── 芯片体检 ──
