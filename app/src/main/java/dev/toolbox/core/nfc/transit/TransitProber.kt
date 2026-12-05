@@ -61,10 +61,8 @@ private class ApduProbe(
     /** 读卡器看到的通道：系统抛的任何通信异常都换成不带内容的 [CardLostException]。 */
     private val transport = guardedTransport(link)
 
-    private val cards = mutableListOf<TransitCard>()
-
-    /** 认出来了、却一项能显示的都没读到的第一种卡。 */
-    private var failed: TransitResult.Failed? = null
+    /** 认出来的每一项读成什么样（[TransitResult.Success]、[TransitResult.Failed] 或 [TransitResult.Lost]），按探测顺序。 */
+    private val outcomes = mutableListOf<TransitResult>()
 
     /** 每条有应答的选应用回的状态字（选中记 9000），按发出的顺序。 */
     private val answers = mutableListOf<Int>()
@@ -72,12 +70,13 @@ private class ApduProbe(
     /** 第一个「有但选不中」的卡种和状态字。 */
     private var refused: Pair<TransitScheme, Int>? = null
 
-    private val recognized: Boolean get() = cards.isNotEmpty() || failed != null
+    private val recognized: Boolean get() = outcomes.isNotEmpty()
 
     fun run(wallets: List<WalletVariant>): TransitResult {
         val end = probeWallets(wallets)
-        if (cards.isNotEmpty()) return TransitResult.Success(cards.toList())
-        failed?.let { return it }
+        // 有一项读到了东西，别的认出来却没读成的应用也各列一张，不然看不出卡上还有一个应用没读到
+        if (outcomes.any { it is TransitResult.Success }) return TransitResult.Success(outcomes.flatMap(::cardsOf))
+        outcomes.firstOrNull { it is TransitResult.Failed }?.let { return it }
         if (end is End.Gone) return TransitResult.Lost(end.scheme)
         return unrecognized()
     }
@@ -116,14 +115,17 @@ private class ApduProbe(
                     answers += SW_SELECTED
                     when (val result = read.result) {
                         is TransitResult.Success -> {
-                            cards += result.cards
+                            outcomes += result
                             // 读到一半断了：卡已经拿开，不再选下一个应用
                             if (result.cards.any { card -> card.gaps.any { it.cause == TransitGap.Cause.LOST } }) {
                                 return End.Gone(variant.scheme)
                             }
                         }
-                        is TransitResult.Failed -> if (failed == null) failed = result
-                        is TransitResult.Lost -> return End.Gone(variant.scheme)
+                        is TransitResult.Failed -> outcomes += result
+                        is TransitResult.Lost -> {
+                            outcomes += result
+                            return End.Gone(variant.scheme)
+                        }
                         // 钱包读卡器不会给这两种，留着让 when 穷尽
                         TransitResult.NotTransitCard, TransitResult.NoSupportedTech -> Unit
                     }
@@ -158,6 +160,39 @@ private class ApduProbe(
         data class Gone(val scheme: TransitScheme?) : End
     }
 }
+
+/**
+ * 几个应用一起列出时，认出来的一项列成什么样：读到的照原样；一项都没读到的也列一张，各处写「—」，缺口说明原因。
+ */
+private fun cardsOf(outcome: TransitResult): List<TransitCard> = when (outcome) {
+    is TransitResult.Success -> outcome.cards
+    // 钱包读卡器只在余额没读成、又没有卡信息时给这个；余额没读成就不读记录，记录的缺口记同一个原因
+    is TransitResult.Failed -> listOf(
+        unreadCard(outcome.scheme, outcome.gap, TransitGap(TransitPart.TRANSACTIONS, outcome.gap.cause, outcome.gap.sw)),
+    )
+    // 选中以后卡就拿开了：后面没来得及读的每一部分各记一条
+    is TransitResult.Lost -> listOfNotNull(
+        outcome.scheme?.let { scheme ->
+            unreadCard(
+                scheme,
+                TransitGap(TransitPart.BALANCE, TransitGap.Cause.LOST),
+                TransitGap(TransitPart.CARD_INFO, TransitGap.Cause.LOST),
+                TransitGap(TransitPart.TRANSACTIONS, TransitGap.Cause.LOST),
+            )
+        },
+    )
+    TransitResult.NotTransitCard, TransitResult.NoSupportedTech -> emptyList()
+}
+
+private fun unreadCard(scheme: TransitScheme, vararg gaps: TransitGap) = TransitCard(
+    scheme = scheme,
+    cardNumber = null,
+    balanceMinor = null,
+    validFrom = null,
+    validUntil = null,
+    transactions = emptyList(),
+    gaps = gaps.toList(),
+)
 
 private const val SW_ABSENT = 0x6A82
 private const val SW_SELECTED = 0x9000
