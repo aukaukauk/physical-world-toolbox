@@ -10,9 +10,9 @@ import dev.toolbox.core.nfc.NdefWriteResult
 import dev.toolbox.core.nfc.NfcTagSummary
 import dev.toolbox.core.nfc.inspectChip
 import dev.toolbox.core.nfc.summarize
+import dev.toolbox.core.nfc.transit.AndroidTransitTag
+import dev.toolbox.core.nfc.transit.TransitProber
 import dev.toolbox.core.nfc.transit.TransitResult
-import dev.toolbox.core.nfc.transit.WalletReader
-import dev.toolbox.core.nfc.transit.asApduTransport
 import dev.toolbox.core.nfc.writeNdef
 import java.io.IOException
 
@@ -28,7 +28,7 @@ interface NfcTagHandle {
     /** 写完后重新读一次 NDEF 消息；读不到（标签移开、刚格式化的标签）时为 null。 */
     fun readBack(): List<NdefRecordData>?
 
-    /** 连接 IsoDep 读交通联合钱包；连不上时返回 null。 */
+    /** 探测并读交通卡（射频技术不合适也在结果里说明）；连不上时返回 null。 */
     fun readTransit(): TransitResult?
 
     /** 摘要之后的芯片体检（签名、内存、计数器、FeliCa 系统码）；不适用或没做成时为 null。 */
@@ -62,29 +62,5 @@ internal class AndroidTagHandle(private val tag: Tag) : NfcTagHandle {
         null
     }
 
-    override fun readTransit(): TransitResult? {
-        val iso = IsoDep.get(tag) ?: return null
-        return try {
-            iso.connect()
-            iso.timeout = TRANSIT_TIMEOUT_MILLIS
-            WalletReader.read(iso.asApduTransport())
-        } catch (_: IOException) {
-            null
-        } catch (_: SecurityException) {
-            null
-        } catch (_: IllegalStateException) {
-            null
-        } finally {
-            try {
-                iso.close()
-            } catch (_: IOException) {
-                // 卡已经移开，没有要关的连接
-            }
-        }
-    }
-
-    private companion object {
-        /** 部分交通卡的钱包命令要几百毫秒，系统默认的超时偏短。 */
-        const val TRANSIT_TIMEOUT_MILLIS = 3000
-    }
+    override fun readTransit(): TransitResult? = TransitProber.read(AndroidTransitTag(tag))
 }

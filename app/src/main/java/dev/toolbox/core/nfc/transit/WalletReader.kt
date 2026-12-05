@@ -42,12 +42,21 @@ internal object WalletReader {
     /**
      * 选中 [variant] 的应用并读完。选应用那一步通信断了时抛 [ApduLostException]（分不清是卡不理这条命令还是卡拿开了，
      * 留给调用方判断）；选中以后的一切异常都变成结果里的缺口。[outOfTime] 在开始读每个记录文件之前看一次。
+     * [onOpened] 在选中之后、发第一条读命令之前调一次（探测器在这里把超时放宽）。
      */
-    fun read(apdu: ApduTransport, variant: WalletVariant, outOfTime: () -> Boolean = { false }): WalletRead =
+    fun read(
+        apdu: ApduTransport,
+        variant: WalletVariant,
+        outOfTime: () -> Boolean = { false },
+        onOpened: () -> Unit = {},
+    ): WalletRead =
         when (val open = variant.open(apdu)) {
             WalletOpen.Absent -> WalletRead.Absent
             is WalletOpen.Refused -> WalletRead.Refused(open.sw)
-            is WalletOpen.Opened -> WalletRead.Recognized(readOpened(apdu, variant, open, outOfTime))
+            is WalletOpen.Opened -> {
+                onOpened()
+                WalletRead.Recognized(readOpened(apdu, variant, open, outOfTime))
+            }
         }
 
     private fun readOpened(

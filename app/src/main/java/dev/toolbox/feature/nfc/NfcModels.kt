@@ -65,6 +65,10 @@ data class NfcUiState(
     /** 读卡模式要不要开着（还要页面在前台、NFC 已开）。 */
     val readerWanted: Boolean
         get() = if (mode == NfcMode.WRITE) true else listening
+
+    /** 读卡模式要不要跳过系统的 NDEF 探测：交通卡页签用不到 NDEF，省掉贴卡后的那几次来回。 */
+    val skipsNdefCheck: Boolean
+        get() = mode == NfcMode.TRANSIT
 }
 
 /**

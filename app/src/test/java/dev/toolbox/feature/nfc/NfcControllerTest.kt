@@ -224,11 +224,12 @@ class NfcControllerTest {
     @Test fun transitOutcomes() = runTest {
         val c = controller()
         c.selectMode(NfcMode.TRANSIT)
-        val noIsoDep = FakeTag(hasIsoDep = false)
+        // 射频技术合不合适由读卡那一层判断，页面逻辑不再自己看 IsoDep
+        val noIsoDep = FakeTag(hasIsoDep = false, transit = TransitResult.NoSupportedTech)
         c.onTag(noIsoDep)
         testScheduler.advanceUntilIdle()
         assertEquals(TransitOutcome.NoTech, c.state.value.transit)
-        assertEquals(0, noIsoDep.transitCalls)
+        assertEquals(1, noIsoDep.transitCalls)
 
         val gap = TransitGap(TransitPart.BALANCE, TransitGap.Cause.REFUSED, sw = 0x6985)
         val card = TransitCard(TransitScheme.T_UNION, "3100000000000000001", 2755, null, null, emptyList())
@@ -295,6 +296,37 @@ class NfcControllerTest {
         assertFalse(c.state.value.readerWanted)
         c.selectMode(NfcMode.WRITE)
         assertTrue(c.state.value.readerWanted)
+    }
+
+    @Test fun onlyTheTransitTabSkipsTheNdefCheck() = runTest {
+        val c = controller()
+        assertFalse(c.state.value.skipsNdefCheck)
+        c.selectMode(NfcMode.TRANSIT)
+        assertTrue(c.state.value.skipsNdefCheck)
+        // 暂停、再开都不影响这一项，只看页签
+        c.toggleListening()
+        assertTrue(c.state.value.skipsNdefCheck)
+        c.selectMode(NfcMode.WRITE)
+        assertFalse(c.state.value.skipsNdefCheck)
+        c.selectMode(NfcMode.READ)
+        assertFalse(c.state.value.skipsNdefCheck)
+    }
+
+    @Test fun tagWithoutIsoDepStillReachesTheTransitReader() = runTest {
+        val c = controller()
+        c.selectMode(NfcMode.TRANSIT)
+        val tag = FakeTag(hasIsoDep = false, transit = TransitResult.NoSupportedTech)
+        c.onTag(tag)
+        assertEquals(TransitPhase.READING, c.state.value.transitPhase())
+        testScheduler.advanceUntilIdle()
+        assertEquals(TransitPhase.NO_TECH, c.state.value.transitPhase())
+        assertEquals(1, tag.transitCalls)
+        assertNull(c.state.value.busy)
+
+        // 连不上（null）是另一种结果
+        c.onTag(FakeTag(hasIsoDep = true, transit = null))
+        testScheduler.advanceUntilIdle()
+        assertEquals(TransitPhase.NO_CONNECTION, c.state.value.transitPhase())
     }
 
     private companion object {
