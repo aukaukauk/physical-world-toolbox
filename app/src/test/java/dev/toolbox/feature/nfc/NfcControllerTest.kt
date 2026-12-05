@@ -1,9 +1,13 @@
 package dev.toolbox.feature.nfc
 
+import dev.toolbox.core.nfc.ChipInspection
 import dev.toolbox.core.nfc.NdefInfo
 import dev.toolbox.core.nfc.NdefRecordData
 import dev.toolbox.core.nfc.NdefWriteResult
 import dev.toolbox.core.nfc.NfcTagSummary
+import dev.toolbox.core.nfc.Protection
+import dev.toolbox.core.nfc.SignatureCheck
+import dev.toolbox.core.nfc.Type2Chip
 import dev.toolbox.core.nfc.textRecord
 import dev.toolbox.core.nfc.transit.TransitCard
 import dev.toolbox.core.nfc.transit.TransitResult
@@ -24,6 +28,7 @@ class NfcControllerTest {
         val writeResult: NdefWriteResult = NdefWriteResult.Written,
         val back: List<NdefRecordData>? = null,
         val transit: TransitResult? = TransitResult.NotTransitCard,
+        val inspect: ((NfcTagSummary) -> ChipInspection?)? = null,
     ) : NfcTagHandle {
         val written = mutableListOf<List<NdefRecordData>>()
         override fun summarize() = summary()
@@ -33,6 +38,7 @@ class NfcControllerTest {
         }
         override fun readBack() = back
         override fun readTransit() = transit
+        override fun inspectChip(summary: NfcTagSummary) = inspect?.invoke(summary)
     }
 
     private fun TestScope.controller() = NfcController(this, StandardTestDispatcher(testScheduler))
@@ -46,6 +52,61 @@ class NfcControllerTest {
         assertNull(s.busy)
         assertEquals("NTAG215", (s.read as ReadOutcome.Read).facts.typeLabel)
         assertEquals(137, s.lastCapacity)
+    }
+
+    @Test fun `chip check arrives after the summary is already shown`() = runTest {
+        val c = controller()
+        var seenDuringInspection: NfcUiState? = null
+        val inspection = ChipInspection(
+            chip = Type2Chip.NTAG213, signature = SignatureCheck.Mismatch, counters = listOf(3), counterDisabled = false,
+            protection = Protection.Off, dump = null, felica = null,
+        )
+        c.onTag(
+            FakeTag(
+                inspect = { summary ->
+                    assertEquals("NTAG215", summary.typeLabel)
+                    seenDuringInspection = c.state.value
+                    inspection
+                },
+            ),
+        )
+        testScheduler.advanceUntilIdle()
+        val during = checkNotNull(seenDuringInspection)
+        val first = during.read as ReadOutcome.Read
+        assertNull(first.chip)
+        assertEquals(NfcMode.READ, during.busy)
+        val s = c.state.value
+        val read = s.read as ReadOutcome.Read
+        assertEquals(chipFacts(inspection), read.chip)
+        assertEquals(first.facts, read.facts)
+        assertNull(s.busy)
+    }
+
+    @Test fun `failing chip check keeps the summary and clears busy`() = runTest {
+        val c = controller()
+        c.onTag(FakeTag(inspect = { throw IllegalStateException("tag out of date") }))
+        testScheduler.advanceUntilIdle()
+        val read = c.state.value.read as ReadOutcome.Read
+        assertNull(read.chip)
+        assertEquals("NTAG215", read.facts.typeLabel)
+        assertNull(c.state.value.busy)
+        assertEquals(137, c.state.value.lastCapacity)
+    }
+
+    @Test fun `chip check with nothing to show leaves the read as it was`() = runTest {
+        val c = controller()
+        c.onTag(FakeTag(inspect = { ChipInspection(null, null, null, false, null, null, null) }))
+        testScheduler.advanceUntilIdle()
+        assertNull((c.state.value.read as ReadOutcome.Read).chip)
+    }
+
+    @Test fun `failed summary skips the chip check`() = runTest {
+        val c = controller()
+        var inspected = false
+        c.onTag(FakeTag(summary = { throw IllegalStateException("tag out of date") }, inspect = { inspected = true; null }))
+        testScheduler.advanceUntilIdle()
+        assertEquals(ReadOutcome.Failed, c.state.value.read)
+        assertFalse(inspected)
     }
 
     @Test fun onlyOneTagIsHandledAtATime() = runTest {

@@ -1,0 +1,56 @@
+package dev.toolbox.core.nfc
+
+import java.math.BigInteger
+
+/** SEC 2 的 secp128r1，恩智浦 NTAG21x / Ultralight EV1 的原厂签名用这条曲线。 */
+val SECP128R1: EcCurve = EcCurve(
+    p = hexInt("FFFFFFFDFFFFFFFFFFFFFFFFFFFFFFFF"),
+    a = hexInt("FFFFFFFDFFFFFFFFFFFFFFFFFFFFFFFC"),
+    b = hexInt("E87579C11079F43DD824993C2CEE5ED3"),
+    gx = hexInt("161FF7528B899B2D0C28607CA52C5B86"),
+    gy = hexInt("CF5AC8395BAFEB13C02DA292DDED7A83"),
+    n = hexInt("FFFFFFFE0000000075A30D1B9038A115"),
+)
+
+/**
+ * 恩智浦公开的原厂签名公钥（X ‖ Y）。取自 Proxmark3 客户端 `client/src/crypto/originality.c` 的公钥表，
+ * 三个点都核过在 secp128r1 上。
+ */
+enum class OriginalityKey(val x: BigInteger, val y: BigInteger) {
+    NTAG21X(hexInt("494E1A386D3D3CFE3DC10E5DE68A499B"), hexInt("1C202DB5B132393E89ED19FE5BE8BC61")),
+    ULTRALIGHT_EV1(hexInt("90933BDCD6E99B4E255E3DA55389A827"), hexInt("564E11718E017292FAF23226A96614B8")),
+    NXP_LEGACY(hexInt("A748B6A632FBEE2C0897702B33BEA1C0"), hexInt("74998E17B84ACA04FF267E5D2C91F6DC")),
+}
+
+/** 读签名命令的结果。 */
+sealed interface SignatureCheck {
+    /** 签名对上了 [key]。 */
+    data class Genuine(val key: OriginalityKey) : SignatureCheck
+
+    /** 有 32 字节签名，但没有对上任何一把已知公钥。 */
+    data object Mismatch : SignatureCheck
+
+    /** 芯片不回答读签名命令，或回的长度不对。 */
+    data object NoSignature : SignatureCheck
+
+    /** 读签名时标签移开了，不知道结果。 */
+    data object Interrupted : SignatureCheck
+}
+
+const val ORIGINALITY_SIGNATURE_BYTES = 32
+
+/**
+ * 用三把已知公钥逐一验 [signature]（r ‖ s，各 16 字节，大端）。消息就是 [uid] 当成大端整数，不做哈希。
+ * 签名长度不对时为 [SignatureCheck.NoSignature]。
+ */
+fun verifyOriginality(uid: ByteArray, signature: ByteArray): SignatureCheck {
+    if (signature.size != ORIGINALITY_SIGNATURE_BYTES || uid.isEmpty()) return SignatureCheck.NoSignature
+    val half = ORIGINALITY_SIGNATURE_BYTES / 2
+    val r = BigInteger(1, signature.copyOfRange(0, half))
+    val s = BigInteger(1, signature.copyOfRange(half, ORIGINALITY_SIGNATURE_BYTES))
+    val e = BigInteger(1, uid)
+    val key = OriginalityKey.entries.firstOrNull { ecdsaVerify(SECP128R1, it.x, it.y, e, r, s) }
+    return if (key != null) SignatureCheck.Genuine(key) else SignatureCheck.Mismatch
+}
+
+private fun hexInt(hex: String): BigInteger = BigInteger(hex, 16)

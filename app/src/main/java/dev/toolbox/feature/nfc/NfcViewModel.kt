@@ -2,9 +2,11 @@ package dev.toolbox.feature.nfc
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import dev.toolbox.core.nfc.ChipInspection
 import dev.toolbox.core.nfc.NdefRecordData
 import dev.toolbox.core.nfc.NdefWriteResult
 import dev.toolbox.core.nfc.NfcAvailability
+import dev.toolbox.core.nfc.NfcTagSummary
 import dev.toolbox.core.nfc.transit.TransitResult
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlinx.coroutines.CancellationException
@@ -105,9 +107,17 @@ class NfcController(
             try {
                 when (mode) {
                     NfcMode.READ -> {
-                        val outcome = readTag(tag)
+                        // 两步上屏：摘要先出来，体检做完再把结果补进同一次读取
+                        val summary = summarizeTag(tag)
+                        val outcome = summary?.let(::readOutcome) ?: ReadOutcome.Failed
                         val capacity = (outcome as? ReadOutcome.Read)?.facts?.capacity
                         _state.update { it.copy(read = outcome, lastCapacity = capacity ?: it.lastCapacity) }
+                        if (summary != null && outcome is ReadOutcome.Read) {
+                            val chip = inspectChip(tag, summary)?.let(::chipFacts)
+                            if (chip != null) {
+                                _state.update { if (it.read === outcome) it.copy(read = outcome.copy(chip = chip)) else it }
+                            }
+                        }
                     }
                     NfcMode.WRITE -> {
                         val outcome = writeTag(tag, records!!)
@@ -126,13 +136,30 @@ class NfcController(
         }
     }
 
-    private fun readTag(tag: NfcTagHandle): ReadOutcome = try {
-        ReadOutcome.Read(tagFacts(tag.summarize()))
+    /** summarize 自己吞掉了通信错误；这里兜住系统在标签失效时抛出的其他异常，返回 null 表示没读成。 */
+    private fun summarizeTag(tag: NfcTagHandle): NfcTagSummary? = try {
+        tag.summarize()
     } catch (e: CancellationException) {
         throw e
     } catch (_: Exception) {
-        // summarize 自己吞掉了通信错误；这里兜住系统在标签失效时抛出的其他异常。
+        null
+    }
+
+    private fun readOutcome(summary: NfcTagSummary): ReadOutcome = try {
+        ReadOutcome.Read(tagFacts(summary))
+    } catch (e: CancellationException) {
+        throw e
+    } catch (_: Exception) {
         ReadOutcome.Failed
+    }
+
+    /** 体检失败不影响已经上屏的摘要：任何异常都当没有结果。 */
+    private fun inspectChip(tag: NfcTagHandle, summary: NfcTagSummary): ChipInspection? = try {
+        tag.inspectChip(summary)
+    } catch (e: CancellationException) {
+        throw e
+    } catch (_: Exception) {
+        null
     }
 
     private fun writeTag(tag: NfcTagHandle, records: List<NdefRecordData>): WriteOutcome {

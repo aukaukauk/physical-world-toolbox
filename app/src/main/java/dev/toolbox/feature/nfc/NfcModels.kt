@@ -1,11 +1,20 @@
 package dev.toolbox.feature.nfc
 
+import dev.toolbox.core.nfc.ChipInspection
 import dev.toolbox.core.nfc.MifareClassicInfo
 import dev.toolbox.core.nfc.NdefContent
 import dev.toolbox.core.nfc.NdefRecordData
 import dev.toolbox.core.nfc.NdefWriteResult
 import dev.toolbox.core.nfc.NfcAvailability
 import dev.toolbox.core.nfc.NfcTagSummary
+import dev.toolbox.core.nfc.PageDump
+import dev.toolbox.core.nfc.PageRole
+import dev.toolbox.core.nfc.Protection
+import dev.toolbox.core.nfc.SignatureCheck
+import dev.toolbox.core.nfc.TYPE2_PAGE_BYTES
+import dev.toolbox.core.nfc.Type2Chip
+import dev.toolbox.core.nfc.ULTRALIGHT_C_KEY_PAGES
+import dev.toolbox.core.nfc.pageRole
 import dev.toolbox.core.nfc.decode
 import dev.toolbox.core.nfc.encodeNdefMessage
 import dev.toolbox.core.nfc.textRecord
@@ -71,7 +80,8 @@ fun NfcUiState.outcomeHaptic(finished: NfcMode): HapticKind? = when (finished) {
 
 /** 一次读取的结果。 */
 sealed interface ReadOutcome {
-    data class Read(val facts: TagFacts) : ReadOutcome
+    /** [chip] 是芯片体检的结果，摘要先上屏时为 null，体检做完（且有可显示的内容）再补上。 */
+    data class Read(val facts: TagFacts, val chip: ChipFacts? = null) : ReadOutcome
     data object Failed : ReadOutcome
 }
 
@@ -295,4 +305,129 @@ fun formatDate(date: LocalDate?): String? =
 
 fun formatDateTime(time: LocalDateTime?): String? = time?.let {
     "%04d-%02d-%02d %02d:%02d".format(Locale.ROOT, it.year, it.monthValue, it.dayOfMonth, it.hour, it.minute)
+}
+
+// ── 芯片体检 ──
+
+/** 计数器一行。 */
+sealed interface CounterFact {
+    /** NTAG21x 的读计数（含这一次）。 */
+    data class Reads(val count: Int) : CounterFact
+
+    /** NTAG21x 的读计数没开。 */
+    data object Disabled : CounterFact
+
+    /** NTAG21x 回 NAK 且配置页读不到，或标签移开了。 */
+    data object Unreadable : CounterFact
+
+    /** Ultralight EV1 的三个单向计数器，没读到的是 null。 */
+    data class Ev1(val values: List<Int?>) : CounterFact
+}
+
+/**
+ * 内存的一行：[page] 两位十六进制页号；[hex] 四个字节（读不出为 null）；[ascii] 可见字符，其余写「.」；
+ * [role] 这一页的作用，用户数据页为 null。
+ */
+data class DumpLine(val page: String, val hex: String?, val ascii: String?, val role: PageRole?)
+
+/**
+ * 「内存」卡片的数据。[firstUnreadable] 是从哪一页起读不出（两位十六进制），[hasPasswordPages] 读到了密码页
+ * （按芯片规定总读成 00，要提醒）。
+ */
+data class MemoryFacts(
+    val lines: List<DumpLine>,
+    val firstUnreadable: String?,
+    val hasPasswordPages: Boolean,
+) {
+    val pages: Int get() = lines.size
+    val bytes: Int get() = lines.size * TYPE2_PAGE_BYTES
+}
+
+/** FeliCa 的系统码（「0003、FE00」用的四位十六进制）和 PMm（十六进制，空格分隔）。 */
+data class FelicaFacts(val systemCodes: List<String>, val pmm: String?)
+
+/**
+ * 芯片体检的显示数据。null 的项不显示；Type 2 标签用前五项，FeliCa 只用 [felica]。
+ *
+ * @property lockBytes 第 2 页的后两个字节（静态锁定位），原样显示。
+ * @property locked 静态锁定位里有页被锁成只读（只看锁页的位，不看冻结锁定位本身的那三位）。
+ */
+data class ChipFacts(
+    val signature: SignatureCheck?,
+    val counter: CounterFact?,
+    val protection: Protection?,
+    val lockBytes: String?,
+    val locked: Boolean?,
+    val memory: MemoryFacts?,
+    val felica: FelicaFacts?,
+) {
+    /** 「芯片体检」卡片有没有可显示的行。 */
+    val hasCheckRows: Boolean
+        get() = signature != null || counter != null || protection != null || lockBytes != null || felica != null
+}
+
+/** 体检结果 → 显示数据；没有任何可显示的内容时为 null（页面和没做体检一样）。 */
+fun chipFacts(inspection: ChipInspection): ChipFacts? {
+    val felica = inspection.felica?.let { info ->
+        FelicaFacts(
+            systemCodes = info.systemCodes.map { "%04X".format(Locale.ROOT, it) },
+            pmm = info.pmm?.let { hexPreview(it) },
+        )
+    }
+    val chip = inspection.chip
+    val counters = inspection.counters
+    val counter = when {
+        inspection.counterDisabled -> CounterFact.Disabled
+        counters == null -> null
+        chip?.isNtag == true -> counters.firstOrNull()?.let { CounterFact.Reads(it) } ?: CounterFact.Unreadable
+        chip?.isEv1 == true -> CounterFact.Ev1(counters)
+        else -> null
+    }
+    val lockPage = inspection.dump?.pages?.getOrNull(2)
+    val memory = inspection.dump?.let { dump ->
+        if (dump.readPages == 0) return@let null
+        val lines = dumpLines(chip, dump)
+        MemoryFacts(
+            lines = lines,
+            firstUnreadable = dump.firstUnreadable?.let(::pageHex),
+            hasPasswordPages = lines.any { it.hex != null && (it.role == PageRole.PASSWORD || it.role == PageRole.PASSWORD_ACK) },
+        )
+    }
+    val facts = ChipFacts(
+        signature = inspection.signature,
+        counter = counter,
+        protection = inspection.protection,
+        lockBytes = lockPage?.copyOfRange(2, 4)?.let { hexPreview(it) },
+        locked = lockPage?.let { it[2].toInt() and STATIC_PAGE_LOCK_BITS != 0 || it[3].toInt() != 0 },
+        memory = memory,
+        felica = felica,
+    )
+    return facts.takeIf { it.hasCheckRows || it.memory != null }
+}
+
+/** 第 2 页第 3 个字节里锁第 3–7 页的位；低 3 位冻结的是锁定位本身。 */
+private const val STATIC_PAGE_LOCK_BITS = 0xF8
+
+/** 内存逐页的行；Ultralight C 的 4 个密钥页读不出，接在后面标出来。 */
+fun dumpLines(chip: Type2Chip?, dump: PageDump): List<DumpLine> {
+    val read = dump.pages.mapIndexed { index, page ->
+        DumpLine(
+            page = pageHex(index),
+            hex = page?.let { hexPreview(it) },
+            ascii = page?.let(::asciiOf),
+            role = pageRole(chip, index),
+        )
+    }
+    if (chip != Type2Chip.ULTRALIGHT_C || dump.totalPages != ULTRALIGHT_C_KEY_PAGES.first) return read
+    return read + ULTRALIGHT_C_KEY_PAGES.map { DumpLine(pageHex(it), hex = null, ascii = null, role = PageRole.KEY) }
+}
+
+/** 页号写成两位十六进制。 */
+fun pageHex(page: Int): String = "%02X".format(Locale.ROOT, page)
+
+private fun asciiOf(bytes: ByteArray): String = buildString {
+    for (b in bytes) {
+        val c = b.toInt() and 0xff
+        append(if (c in 0x20..0x7e) c.toChar() else '.')
+    }
 }

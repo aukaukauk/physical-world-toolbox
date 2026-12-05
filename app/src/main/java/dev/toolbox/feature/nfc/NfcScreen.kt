@@ -333,7 +333,7 @@ private fun hintText(state: NfcUiState): String {
 
 /** 贴卡圆环：等标签时轻轻起伏（「减少动态效果」时静止），只画图形，读屏忽略。 */
 @Composable
-private fun TagRing(waiting: Boolean, modifier: Modifier = Modifier) {
+internal fun TagRing(waiting: Boolean, modifier: Modifier = Modifier) {
     val ink = ToolboxTheme.colors.ink
     val progress = if (waiting) rememberLoopProgress(periodMillis = 1600) else null
     Canvas(
@@ -378,6 +378,7 @@ private fun ReadSection(read: ReadOutcome?) {
 private fun ReadContent(read: ReadOutcome?) {
     val colors = ToolboxTheme.colors
     val typography = ToolboxTheme.typography
+    val motion = ToolboxTheme.motion
     val missing = stringResource(R.string.value_missing)
     when (read) {
         null -> ControlCard(title = stringResource(R.string.nfc_read_title)) {
@@ -409,7 +410,14 @@ private fun ReadContent(read: ReadOutcome?) {
                 }
             }
             FieldCard(stringResource(R.string.nfc_read_title), rows)
-            RecordsCard(f)
+            // 芯片体检比摘要晚到：做完后在记录卡片下面展开（块间距放在展开的那一块里）
+            Column {
+                RecordsCard(f)
+                val chip = rememberLastNonNull(read.chip)
+                AnimatedVisibility(visible = read.chip != null, enter = motion.expandEnter(), exit = motion.collapseExit()) {
+                    chip?.let { ChipCards(it, Modifier.padding(top = ToolboxDimens.SectionGapCompact)) }
+                }
+            }
             if (f.hasIsoDep) NoteBar(text = stringResource(R.string.nfc_isodep_hint), label = stringResource(R.string.ui_note_usage))
         }
     }
@@ -478,7 +486,7 @@ private fun RecordItem(number: Int, row: RecordRow) {
 
 /** 白卡片里的「项目名 … 值」列表（设计稿里上次读取的标签、交通卡的字段）。值长了换行，不截断。 */
 @Composable
-private fun FieldCard(title: String, rows: List<Pair<String, String>>, top: (@Composable () -> Unit)? = null) {
+internal fun FieldCard(title: String, rows: List<Pair<String, String>>, top: (@Composable () -> Unit)? = null) {
     ControlCard(title = title) {
         top?.invoke()
         rows.forEachIndexed { index, (k, v) ->
@@ -489,7 +497,7 @@ private fun FieldCard(title: String, rows: List<Pair<String, String>>, top: (@Co
 }
 
 @Composable
-private fun FieldRow(label: String, value: String) {
+internal fun FieldRow(label: String, value: String) {
     val colors = ToolboxTheme.colors
     val typography = ToolboxTheme.typography
     Row(
@@ -512,7 +520,7 @@ private fun FieldRow(label: String, value: String) {
 
 /** 行间的 2 dp 底色条（设计稿的分隔）。 */
 @Composable
-private fun Separator() {
+internal fun Separator() {
     Box(
         Modifier
             .fillMaxWidth()
@@ -794,6 +802,20 @@ private fun NfcReadPreview() = NfcPreviewFrame(NfcUiState(read = ReadOutcome.Rea
 @Composable
 private fun NfcIncompletePreview() = NfcPreviewFrame(
     NfcUiState(read = ReadOutcome.Read(tagFacts(previewTag.copy(ndef = previewTag.ndef?.copy(message = null))))),
+)
+
+@Preview(name = "读到标签 · 芯片体检", widthDp = 390, heightDp = 2000)
+@Composable
+private fun NfcChipCheckPreview() = NfcPreviewFrame(
+    NfcUiState(read = ReadOutcome.Read(tagFacts(previewTag.copy(typeLabel = "NTAG213")), chipFacts(previewNtag213Inspection()))),
+)
+
+@Preview(name = "芯片体检 · 有读保护 · 360 dp 大字", widthDp = 360, heightDp = 2000, fontScale = 1.3f)
+@Composable
+private fun NfcChipProtectedPreview() = NfcPreviewFrame(
+    NfcUiState(
+        read = ReadOutcome.Read(tagFacts(previewTag.copy(typeLabel = "NTAG213")), chipFacts(previewNtag213Inspection(protectedFrom = 0x10))),
+    ),
 )
 
 @Preview(name = "写入 · 等待标签", widthDp = 390, heightDp = 900)

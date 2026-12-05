@@ -4,9 +4,11 @@ import android.nfc.FormatException
 import android.nfc.Tag
 import android.nfc.tech.IsoDep
 import android.nfc.tech.Ndef
+import dev.toolbox.core.nfc.ChipInspection
 import dev.toolbox.core.nfc.NdefRecordData
 import dev.toolbox.core.nfc.NdefWriteResult
 import dev.toolbox.core.nfc.NfcTagSummary
+import dev.toolbox.core.nfc.inspectChip
 import dev.toolbox.core.nfc.summarize
 import dev.toolbox.core.nfc.transit.TransitCardReader
 import dev.toolbox.core.nfc.transit.TransitResult
@@ -28,6 +30,9 @@ interface NfcTagHandle {
 
     /** 连接 IsoDep 读交通联合钱包；连不上时返回 null。 */
     fun readTransit(): TransitResult?
+
+    /** 摘要之后的芯片体检（签名、内存、计数器、FeliCa 系统码）；不适用或没做成时为 null。 */
+    fun inspectChip(summary: NfcTagSummary): ChipInspection? = null
 }
 
 /** 系统 [Tag] 的实现。 */
@@ -35,6 +40,8 @@ internal class AndroidTagHandle(private val tag: Tag) : NfcTagHandle {
     override val hasIsoDep: Boolean get() = IsoDep::class.java.name in tag.techList
 
     override fun summarize(): NfcTagSummary = tag.summarize()
+
+    override fun inspectChip(summary: NfcTagSummary): ChipInspection? = tag.inspectChip(summary)
 
     override fun write(records: List<NdefRecordData>): NdefWriteResult = writeNdef(tag, records)
 
