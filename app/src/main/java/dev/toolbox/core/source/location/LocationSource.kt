@@ -92,6 +92,8 @@ data class GnssLocation(
     val timeMillis: Long,
     /** 定位时刻（`elapsedRealtimeNanos` 基准，开机以来，单调）。 */
     override val timestampNanos: Long,
+    /** 这次结果来自模拟位置应用（开发者选项里的「模拟位置信息应用」），不是卫星算出来的。 */
+    val isMock: Boolean = false,
 ) : Reading {
     companion object {
         /** [location] 里有什么取什么（海平面高要么系统直接给，要么已由 `AltitudeConverter` 写进 [location]）。 */
@@ -113,6 +115,12 @@ data class GnssLocation(
                 provider = location.provider.orEmpty(),
                 timeMillis = location.time,
                 timestampNanos = location.elapsedRealtimeNanos,
+                isMock = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                    location.isMock
+                } else {
+                    @Suppress("DEPRECATION")
+                    location.isFromMockProvider
+                },
             )
         }
 

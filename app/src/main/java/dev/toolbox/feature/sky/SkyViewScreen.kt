@@ -63,6 +63,8 @@ import dev.toolbox.core.record.RecorderState
 import dev.toolbox.core.record.StopRecordingWhenHidden
 import dev.toolbox.core.source.gnss.Constellation
 import dev.toolbox.core.source.gnss.Satellite
+import dev.toolbox.feature.integrity.IntegrityUiState
+import dev.toolbox.feature.integrity.SignalIntegrityCard
 import dev.toolbox.ui.color
 import dev.toolbox.ui.components.InfoSheet
 import dev.toolbox.ui.components.InfoSheetRow
@@ -89,10 +91,17 @@ import kotlin.math.sin
 @Composable
 fun SkyViewRoute(nav: AppNavigator) {
     val vm = appViewModel {
-        SkyViewViewModel(it.sources.gnssStatus, it.sources.location, records = { it.records }, appScope = it.appScope)
+        SkyViewViewModel(
+            it.sources.gnssStatus,
+            it.sources.location,
+            records = { it.records },
+            appScope = it.appScope,
+            measurements = it.sources.gnssMeasurements,
+        )
     }
     // 页面展开完才订阅卫星状态：转场里是完整的版式（空天空图、「—」），不在容器变换中间重组
     val state by vm.state.collectAsStateWhenSettled()
+    val integrity by vm.integrity.collectAsStateWhenSettled()
     val recording by vm.recorder.state.collectAsStateWithLifecycle()
     // 离开页面、切到后台：录制停止并保存（卫星状态这时也注销了）
     StopRecordingWhenHidden(vm.recorder)
@@ -109,6 +118,8 @@ fun SkyViewRoute(nav: AppNavigator) {
         recording = recording,
         onOpenRecord = nav::openRecord,
         onDismissRecording = vm::dismissRecording,
+        integrity = integrity,
+        onResetIntegrity = vm::resetIntegrity,
     )
 }
 
@@ -119,6 +130,7 @@ fun SkyViewRoute(nav: AppNavigator) {
  *
  * @param onRecord 录制按钮：没在录就开始，在录就停止。没有卫星定位硬件、没有权限时不能开始。
  * @param recording 录制器的状态（`vm.recorder.state`），画按钮和上面的状态条。
+ * @param integrity 「信号环境」卡的状态；[onResetIntegrity] 是卡上的「重新记录正常值」。
  */
 @Composable
 fun SkyViewScreen(
@@ -131,6 +143,8 @@ fun SkyViewScreen(
     recording: RecorderState = RecorderState.Idle,
     onOpenRecord: (String) -> Unit = {},
     onDismissRecording: () -> Unit = {},
+    integrity: IntegrityUiState = IntegrityUiState(),
+    onResetIntegrity: () -> Unit = {},
 ) {
     var showInfo by rememberSaveable { mutableStateOf(false) }
     val category = Category.POSITION.color
@@ -183,7 +197,7 @@ fun SkyViewScreen(
                     onAction = onPermissionAction,
                     containerColor = category.container,
                 )
-                SkyPanel.Sky -> SkyContent(state)
+                SkyPanel.Sky -> SkyContent(state, integrity, onResetIntegrity)
             }
         }
     }
@@ -196,9 +210,9 @@ private sealed interface SkyPanel {
     data object Sky : SkyPanel
 }
 
-/** 有权限时的内容：天空图、图例、三个读数、信噪比柱状图。 */
+/** 有权限时的内容：天空图、图例、三个读数、信噪比柱状图、信号环境。 */
 @Composable
-private fun SkyContent(state: SkyViewUiState) {
+private fun SkyContent(state: SkyViewUiState, integrity: IntegrityUiState, onResetIntegrity: () -> Unit) {
     Column(verticalArrangement = Arrangement.spacedBy(ToolboxDimens.SectionGap)) {
         // 图例在第一批卫星到来时插进来：和天空图放在一起，连同间距一起展开
         Column {
@@ -229,6 +243,7 @@ private fun SkyContent(state: SkyViewUiState) {
             )
         }
         Cn0Card(state)
+        SignalIntegrityCard(integrity, onReset = onResetIntegrity)
     }
 }
 

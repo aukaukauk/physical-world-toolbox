@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 卫星天空图页「信号环境」卡（SignalIntegrityCard）的文案。资源名用 integrity_ 前缀。 -->
+<resources>
+    <string name="integrity_title">信号环境</string>
+
+    <!-- 右上角的判定标签；还没有数据时用 value_missing -->
+    <string name="integrity_level_learning">记录中</string>
+    <string name="integrity_level_normal">正常</string>
+    <string name="integrity_level_notice">留意</string>
+    <string name="integrity_level_suspicious">可疑</string>
+
+    <!-- 第一行：判定的一句话 -->
+    <string name="integrity_unknown">还没有卫星数据。</string>
+    <string name="integrity_learning">正在记录正常值，还要 %1$d 秒。这段时间请保持在开阔处。</string>
+    <string name="integrity_normal">没有发现异常。</string>
+    <string name="integrity_blocked">信噪比掉了 %1$s dB，接收机增益没变：多半是被遮挡，不是干扰。</string>
+    <string name="integrity_blocked_no_agc">信噪比掉了 %1$s dB，多半是被遮挡；这台手机没有增益读数，分不出是不是干扰。</string>
+    <string name="integrity_notice">有值得留意的情况，不一定是干扰。</string>
+    <string name="integrity_suspicious">卫星信号可能受到了干扰或欺骗。</string>
+
+    <!-- 原因，最多列三条 -->
+    <string name="integrity_reason_agc_only">接收机增益降了 %1$s dB，卫星信号还在：附近可能有发射设备。</string>
+    <string name="integrity_reason_time_vs_system">卫星时间和手机时钟差 %1$s 秒（也可能是手机时钟不准）。</string>
+    <string name="integrity_reason_uniform">%1$d 颗卫星的信号强度几乎一样（相差不到 1 dB），不太像真实天空。</string>
+    <string name="integrity_reason_mock">当前位置来自「模拟位置」应用，不是卫星算出来的。</string>
+    <string name="integrity_reason_jamming">接收机增益降了 %1$s dB，信噪比同时掉了 %2$s dB：附近可能有同频段的强信号。</string>
+    <string name="integrity_reason_position_jump">位置在 %1$s 秒里跳了 %2$s 千米。</string>
+    <string name="integrity_reason_time_jump">卫星时间跳了 %1$s 秒。</string>
+
+    <string name="integrity_no_agc">这台手机不报告接收机增益（AGC），只能看信噪比、位置和时间的跳变。</string>
+
+    <!-- 读数格 -->
+    <string name="integrity_agc_l1">AGC L1</string>
+    <string name="integrity_agc_l5">AGC L5</string>
+    <string name="integrity_cn0_top">强星平均 C/N0</string>
+    <string name="integrity_agc_value">%1$s dB</string>
+    <string name="integrity_agc_value_delta">%1$s dB (%2$s)</string>
+    <string name="integrity_cn0_value">%1$s dB-Hz</string>
+
+    <string name="integrity_footnote">只提示可疑，不下结论：阈值是经验值，没有拿真实干扰源验证过。只能发现打开这一页之后发生的变化。</string>
+    <string name="integrity_reset">重新记录正常值</string>
+</resources>

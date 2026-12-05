@@ -9,12 +9,16 @@ import dev.toolbox.core.record.Recorder
 import dev.toolbox.core.record.StopCause
 import dev.toolbox.core.record.isActive
 import dev.toolbox.core.source.gnss.Constellation
+import dev.toolbox.core.source.gnss.GnssMeasurementSource
 import dev.toolbox.core.source.gnss.GnssSnapshot
 import dev.toolbox.core.source.gnss.GnssStatusSource
 import dev.toolbox.core.source.gnss.Satellite
 import dev.toolbox.core.source.location.LocationFix
 import dev.toolbox.core.source.location.LocationSource
 import dev.toolbox.core.stateInScreen
+import dev.toolbox.feature.integrity.IntegrityEvent
+import dev.toolbox.feature.integrity.IntegrityMonitor
+import dev.toolbox.feature.integrity.IntegrityUiState
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -24,10 +28,13 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.launch
@@ -78,6 +85,8 @@ internal fun buildSkyState(
 /**
  * 卫星天空图。权限和系统定位开关都到位后（页面调用 [setActive]）才订阅卫星状态和卫星定位，
  * 两者都在离开页面或退到后台时由数据源关闭。
+ *
+ * [measurements] 给「信号环境」卡读 AGC 和接收机钟；为 null（本机没有原始观测量数据源）时那张卡只看信噪比和定位。
  */
 @OptIn(ExperimentalCoroutinesApi::class)
 class SkyViewViewModel(
@@ -85,6 +94,7 @@ class SkyViewViewModel(
     private val location: LocationSource,
     records: () -> RecordStore,
     appScope: CoroutineScope,
+    private val measurements: GnssMeasurementSource? = null,
 ) : ViewModel() {
     private val active = MutableStateFlow(false)
 
@@ -185,6 +195,41 @@ class SkyViewViewModel(
         combine(snapshots, fixes) { s, f -> buildSkyState(s, f, gnssPresent) }
             .flowOn(Dispatchers.Default)
             .stateInScreen(viewModelScope, SkyViewUiState(gnssPresent = gnssPresent))
+
+    /** 点一次「重新记录正常值」加一：信号环境那一路重新开始。 */
+    private val integrityReset = MutableStateFlow(0)
+
+    /**
+     * 「信号环境」卡（干扰和欺骗的提示）。和 [state]、录制完全分开：三路输入（卫星状态、完整的定位结果、
+     * 原始观测量）合成一个事件流，逐条喂给 [IntegrityMonitor]。卫星状态和天空图共享同一次注册；定位结果
+     * 要速度，订的是 `gnssLocations`（系统会和 `gnssFixes` 合并成一次请求）；原始观测量订的是不要完整跟踪的
+     * `listReadings`，AGC 和接收机钟每个历元都有，芯片照常省电。
+     */
+    val integrity: StateFlow<IntegrityUiState> = combine(active, integrityReset) { on, _ -> on }
+        .flatMapLatest { on ->
+            if (!on || gnss == null) {
+                flowOf(IntegrityUiState())
+            } else {
+                flow {
+                    val monitor = IntegrityMonitor(startNanos = SystemClock.elapsedRealtimeNanos(), rawSupported = measurements != null)
+                    emit(IntegrityUiState())
+                    merge(
+                        gnss.readings.map { IntegrityEvent.Status(it) },
+                        (measurements?.listReadings ?: emptyFlow()).map { IntegrityEvent.Raw(it) },
+                        location.gnssLocations.map { IntegrityEvent.Fix(it) },
+                    ).collect { event ->
+                        emit(monitor.accept(event, wallMillis = System.currentTimeMillis(), nowNanos = SystemClock.elapsedRealtimeNanos()))
+                    }
+                }
+            }
+        }
+        .flowOn(Dispatchers.Default)
+        .stateInScreen(viewModelScope, IntegrityUiState())
+
+    /** 「重新记录正常值」：清空正常值，重新记 30 秒。 */
+    fun resetIntegrity() {
+        integrityReset.value++
+    }
 
     companion object {
         /** 多久检查一次卫星状态有没有断。 */
