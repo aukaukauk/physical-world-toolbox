@@ -2,6 +2,7 @@ package dev.toolbox.feature.doppler
 
 import dev.toolbox.R
 import dev.toolbox.core.audio.OutputRoute
+import dev.toolbox.core.source.audio.MicFailure
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -94,9 +95,20 @@ class DopplerUiStateTest {
     @Test
     fun `reading cards show the fastest values and the level while listening`() {
         val s = listening(DopplerPhase.TRACKING) { copy(maxApproach = 1.234, maxRecede = -0.5, level = 0.0282) }
-        assertEquals("+1.23 m/s", s.maxApproachText)
-        assertEquals("−0.50 m/s", s.maxRecedeText)
-        assertEquals("−31 dBFS", s.levelText)
+        assertEquals("+1.23", s.maxApproachText)
+        assertEquals("−0.50", s.maxRecedeText)
+        assertEquals("−31", s.levelText)
+    }
+
+    @Test
+    fun `a microphone failure only takes over the panel on the listen tab`() {
+        val failed = DopplerUiState(listen = DopplerListen(failure = MicFailure.OPEN_FAILED))
+        assertEquals(MicFailure.OPEN_FAILED, failed.micFailure)
+        // 切到「当声源」：读数区回来，可以发声
+        val emit = failed.copy(settings = failed.settings.copy(mode = DopplerMode.EMIT))
+        assertNull(emit.micFailure)
+        assertEquals(R.string.doppler_status_idle, emit.statusLabel)
+        assertEquals(NoteKind.IDLE_EMIT, emit.note.kind)
     }
 
     @Test

@@ -83,6 +83,42 @@ class DopplerTrackerTest {
     }
 
     @Test
+    fun `the slow-zeroing hint counts again after the source goes away for a while`() {
+        val rig = Rig(rate, carrier)
+        rig.play(0.5, still)
+        assertEquals(DopplerPhase.ZEROING, rig.tracker.phase)
+        rig.play(5.0, still, amplitude = 0.0)
+        assertEquals(DopplerPhase.SEARCHING, rig.tracker.phase)
+        // 不稳的声：一直停在校零，前三秒不提示，之后才提示
+        val back = mutableListOf<DopplerReading>()
+        repeat(10) {
+            back += rig.play(0.2, still)
+            back += rig.play(0.2, still + 5.0)
+        }
+        val zeroing = back.dropWhile { it.phase != DopplerPhase.ZEROING }
+        assertFalse(zeroing.take(ListenTracker.SLOW_ZEROING_FRAMES).any { it.zeroingSlow })
+        assertTrue(back.last().zeroingSlow)
+    }
+
+    @Test
+    fun `a brief dropout while zeroing keeps counting toward the slow hint`() {
+        val rig = Rig(rate, carrier)
+        // 跳动的声等了 2.4 秒，断 0.2 秒（不到声源丢失的门限），再跳 1 秒：合起来超过三秒，要提示
+        repeat(6) {
+            rig.play(0.2, still)
+            rig.play(0.2, still + 5.0)
+        }
+        assertFalse(rig.readings.any { it.zeroingSlow })
+        rig.play(0.2, still, amplitude = 0.0)
+        val after = mutableListOf<DopplerReading>()
+        repeat(3) {
+            after += rig.play(0.2, still)
+            after += rig.play(0.2, still + 5.0)
+        }
+        assertTrue(after.last().zeroingSlow)
+    }
+
+    @Test
     fun `a second of silence loses the source, and it comes back with the same zero`() {
         val rig = Rig(rate, carrier)
         rig.play(2.0, still)

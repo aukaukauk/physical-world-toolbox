@@ -28,8 +28,7 @@ class DopplerMathTest {
         assertEquals("−1.30", DopplerMath.formatSpeed(-1.3))
         assertNull(DopplerMath.formatSpeed(null))
         assertNull(DopplerMath.formatSpeed(Double.NaN))
-        assertEquals("+1.23 m/s", DopplerMath.formatSpeedWithUnit(1.234))
-        assertNull(DopplerMath.formatSpeedWithUnit(null))
+        assertEquals("+1.23", DopplerMath.formatSpeed(1.234))
     }
 
     @Test
@@ -37,8 +36,8 @@ class DopplerMathTest {
         assertEquals("+52.4", DopplerMath.formatShift(52.41))
         assertEquals("−26.2", DopplerMath.formatShift(-26.2))
         assertNull(DopplerMath.formatShift(null))
-        assertEquals("−31 dBFS", DopplerMath.formatDbfs(10.0.pow(-31.0 / 20)))
-        assertEquals("0 dBFS", DopplerMath.formatDbfs(1.0))
+        assertEquals("−31", DopplerMath.formatDbfs(10.0.pow(-31.0 / 20)))
+        assertEquals("0", DopplerMath.formatDbfs(1.0))
         assertNull(DopplerMath.formatDbfs(0.0))
         assertNull(DopplerMath.formatDbfs(null))
         assertEquals("18", DopplerMath.formatKhz(18_000.0))

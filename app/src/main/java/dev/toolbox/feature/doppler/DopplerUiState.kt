@@ -89,6 +89,9 @@ data class DopplerUiState(
             else -> DopplerPhase.IDLE
         }
 
+    /** 主读数区要换成出错面板的麦克风错误：只属于听的那一格，当声源用不着麦克风。 */
+    val micFailure: MicFailure? get() = listen.failure.takeIf { mode == DopplerMode.LISTEN }
+
     /** 「重新校零」只在听的时候能点。 */
     val canRezero: Boolean get() = listen.listening && mode == DopplerMode.LISTEN
 
@@ -108,9 +111,9 @@ data class DopplerUiState(
     val heroValue: String?
         get() = if (mode == DopplerMode.EMIT) DopplerMath.formatKhz(carrierHz) else DopplerMath.formatSpeed(readout?.velocity)
 
-    /** 「最快靠近」「最快离开」「载波电平」三格；当声源时都没有。 */
-    val maxApproachText: String? get() = readout?.takeIf { mode == DopplerMode.LISTEN }?.maxApproach.let(DopplerMath::formatSpeedWithUnit)
-    val maxRecedeText: String? get() = readout?.takeIf { mode == DopplerMode.LISTEN }?.maxRecede.let(DopplerMath::formatSpeedWithUnit)
+    /** 「最快靠近」「最快离开」「载波电平」三格的数字（单位由页面从资源拼上）；当声源时都没有。 */
+    val maxApproachText: String? get() = readout?.takeIf { mode == DopplerMode.LISTEN }?.maxApproach.let(DopplerMath::formatSpeed)
+    val maxRecedeText: String? get() = readout?.takeIf { mode == DopplerMode.LISTEN }?.maxRecede.let(DopplerMath::formatSpeed)
     val levelText: String? get() = readout?.takeIf { mode == DopplerMode.LISTEN && listen.listening }?.level.let(DopplerMath::formatDbfs)
 
     /** 状态标签。 */

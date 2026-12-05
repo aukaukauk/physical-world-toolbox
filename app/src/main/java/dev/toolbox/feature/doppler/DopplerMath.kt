@@ -65,18 +65,14 @@ object DopplerMath {
     /** 带符号的速度，两位小数：「+0.42」「−1.30」；四舍五入为 0 时是「0.00」，不带符号。null 原样返回。 */
     fun formatSpeed(metersPerSecond: Double?): String? = metersPerSecond?.takeIf { it.isFinite() }?.let { signed(it, 2) }
 
-    /** 读数卡里的速度：带符号、带单位，「+1.23 m/s」。 */
-    fun formatSpeedWithUnit(metersPerSecond: Double?): String? = formatSpeed(metersPerSecond)?.let { "$it m/s" }
-
     /** 频移，一位小数、带符号：「+52.4」。 */
     fun formatShift(hz: Double?): String? = hz?.takeIf { it.isFinite() }?.let { signed(it, 1) }
 
-    /** 幅度（满幅为 1）→ 「−31 dBFS」；没有或为 0 时 null。 */
+    /** 幅度（满幅为 1）→ dBFS 的整数「−31」，单位由页面从资源拼上；没有或为 0 时 null。 */
     fun formatDbfs(amplitude: Double?): String? {
         if (amplitude == null || !amplitude.isFinite() || amplitude <= 0.0) return null
         val db = Math.round(20 * log10(amplitude)).toInt()
-        val text = if (db < 0) "−${-db}" else "$db"
-        return "$text dBFS"
+        return if (db < 0) "−${-db}" else "$db"
     }
 
     /** 当声源时主读数的千赫数：「18」「6」。 */

@@ -129,6 +129,8 @@ class DopplerViewModel(
         if (mode == settings.value.mode) return
         stop()
         stopReason.value = null
+        // 麦克风出错只属于听的那一格：换页签就清掉，回来时从未开始的样子重来
+        listen.update { it.copy(failure = null) }
         settings.update { it.copy(mode = mode) }
     }
 

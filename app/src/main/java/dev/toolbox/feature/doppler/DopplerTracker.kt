@@ -54,8 +54,14 @@ class ListenTracker(private val carrierHz: Double) {
     private var misses = 0
     private var display: Double? = null
 
-    /** 从开始校零起、到测上为止等了多少帧（中途掉回「找声源」也接着数）；-1 表示还没开始校零。 */
+    /**
+     * 从开始校零起、到测上为止等了多少帧；-1 表示还没开始校零。信号弱时有效帧时断时续，短暂掉回「找声源」也接着数，
+     * 不然一直闪断的人永远等不到「还没稳下来」那句；连续无效超过 [LOST_FRAMES] 帧算声源真的没了，回到 -1 重新数。
+     */
     private var waitingFrames = -1
+
+    /** 「找声源」时连续无效的帧数。 */
+    private var searchMisses = 0
 
     fun push(frame: BasebandFrame): DopplerReading {
         // 找最强的一格，底噪取这一段的中位数
@@ -82,7 +88,10 @@ class ListenTracker(private val carrierHz: Double) {
                 if (offset == null) {
                     zeroing.clear()
                     phase = DopplerPhase.SEARCHING
+                    searchMisses++
+                    if (searchMisses > LOST_FRAMES) waitingFrames = -1
                 } else {
+                    searchMisses = 0
                     if (waitingFrames < 0) waitingFrames = 0
                     phase = DopplerPhase.ZEROING
                     zeroing.addLast(offset)
@@ -140,6 +149,7 @@ class ListenTracker(private val carrierHz: Double) {
         misses = 0
         display = null
         waitingFrames = -1
+        searchMisses = 0
         hysteresis.reset()
     }
 

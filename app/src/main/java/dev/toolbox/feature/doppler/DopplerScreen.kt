@@ -1,9 +1,12 @@
 package dev.toolbox.feature.doppler
 
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -143,6 +146,7 @@ fun DopplerScreen(
     val category = Category.SOUND.color
     val colors = ToolboxTheme.colors
     val typography = ToolboxTheme.typography
+    val motion = ToolboxTheme.motion
     val missing = stringResource(R.string.value_missing)
     val carriers = stringArrayResource(R.array.doppler_carriers)
     ToolScaffold(
@@ -204,23 +208,45 @@ fun DopplerScreen(
             return@ToolScaffold
         }
         val carrierLabel = carriers.getOrElse(state.settings.carrierIndex) { missing }
-        MicPanelSwitch(
-            permission = permission,
-            failure = state.listen.failure,
-            rationale = stringResource(R.string.doppler_rationale),
-            onPermissionAction = onPermissionAction,
-            onRetry = onRetry,
-            label = "doppler-panel",
-        ) { DopplerPanel(state, carrierLabel, missing, onSelectMode) }
+        val failure = state.micFailure
+        Column(Modifier.fillMaxWidth()) {
+            // 出错面板占了读数区，页签也跟着没了：出错时把页签放到它上面，「当声源」不用麦克风，仍然切得过去
+            AnimatedVisibility(
+                visible = permission.isReady && failure != null,
+                enter = motion.expandEnter(),
+                exit = motion.collapseExit(),
+            ) {
+                Column(Modifier.fillMaxWidth()) {
+                    ModeTabs(state, onSelectMode)
+                    Spacer(Modifier.height(ToolboxDimens.SectionGapCompact))
+                }
+            }
+            MicPanelSwitch(
+                permission = permission,
+                failure = failure,
+                rationale = stringResource(R.string.doppler_rationale),
+                onPermissionAction = onPermissionAction,
+                onRetry = onRetry,
+                label = "doppler-panel",
+            ) { DopplerPanel(state, carrierLabel, missing, onSelectMode) }
+        }
         ReadingCardRow {
             ReadingCard(
                 stringResource(R.string.doppler_max_approach),
-                state.maxApproachText ?: missing,
+                state.maxApproachText?.let { stringResource(R.string.doppler_speed_value, it) } ?: missing,
                 dark = true,
                 size = ReadingCardSize.Small,
             )
-            ReadingCard(stringResource(R.string.doppler_max_recede), state.maxRecedeText ?: missing, size = ReadingCardSize.Small)
-            ReadingCard(stringResource(R.string.doppler_carrier_level), state.levelText ?: missing, size = ReadingCardSize.Small)
+            ReadingCard(
+                stringResource(R.string.doppler_max_recede),
+                state.maxRecedeText?.let { stringResource(R.string.doppler_speed_value, it) } ?: missing,
+                size = ReadingCardSize.Small,
+            )
+            ReadingCard(
+                stringResource(R.string.doppler_carrier_level),
+                state.levelText?.let { stringResource(R.string.doppler_level_value, it) } ?: missing,
+                size = ReadingCardSize.Small,
+            )
         }
         ControlCard(title = stringResource(R.string.doppler_trend_title)) {
             TimeSeriesChart(
@@ -302,12 +328,7 @@ private fun DopplerPanel(state: DopplerUiState, carrierLabel: String, missing: S
                 StatusChip(carrierLabel, tone = ChipTone.Track)
             }
         }
-        SegmentedToggle(
-            labels = stringArrayResource(R.array.doppler_modes).toList(),
-            selectedIndex = state.mode.ordinal,
-            onSelect = { onSelectMode(DopplerMode.entries[it]) },
-            disabledIndices = state.disabledModes,
-        )
+        ModeTabs(state, onSelectMode)
         HeroReading(
             value = value,
             unit = stringResource(if (emit) R.string.doppler_unit_khz else R.string.doppler_unit_speed),
@@ -323,6 +344,17 @@ private fun DopplerPanel(state: DopplerUiState, carrierLabel: String, missing: S
             Text(stringResource(it), style = typography.bodyStrong, color = colors.ink)
         }
     }
+}
+
+/** 页签「双机 / 当声源」。 */
+@Composable
+private fun ModeTabs(state: DopplerUiState, onSelectMode: (DopplerMode) -> Unit) {
+    SegmentedToggle(
+        labels = stringArrayResource(R.array.doppler_modes).toList(),
+        selectedIndex = state.mode.ordinal,
+        onSelect = { onSelectMode(DopplerMode.entries[it]) },
+        disabledIndices = state.disabledModes,
+    )
 }
 
 /** 把 [DopplerUiState.note] 变成要显示的文字。 */
