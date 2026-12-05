@@ -17,6 +17,7 @@ import dev.toolbox.core.nfc.transit.TransitGap
 import dev.toolbox.core.nfc.transit.TransitPart
 import dev.toolbox.core.nfc.transit.TransitScheme
 import dev.toolbox.core.nfc.transit.TransitTransaction
+import dev.toolbox.core.nfc.transit.TransitYearlessTime
 import dev.toolbox.ui.haptics.HapticKind
 import java.time.LocalDate
 import java.time.LocalDateTime
@@ -176,6 +177,16 @@ class NfcModelsTest {
     }
 
     @Test
+    fun `a record without a year shows month, day and time only`() {
+        val yearless = TransitTransaction(null, 200, TransitTransaction.Kind.PURCHASE, null, yearless = TransitYearlessTime(12, 5, 14, 17))
+        assertEquals("12-05 14:17", transitWhen(yearless))
+        assertEquals("01-02 03:04", transitWhen(yearless.copy(yearless = TransitYearlessTime(1, 2, 3, 4))))
+        // 有完整时间或日期时不看它
+        assertEquals("2024-12-01 09:05", transitWhen(yearless.copy(time = LocalDateTime.of(2024, 12, 1, 9, 5))))
+        assertEquals("2024-11-30", transitWhen(yearless.copy(date = LocalDate.of(2024, 11, 30))))
+    }
+
+    @Test
     fun `field rows follow the scheme and the facts that were read`() {
         val tUnion = TransitCard(TransitScheme.T_UNION, null, null, null, null, emptyList())
         // 卡号、有效期是这种卡本来就有的：没读到也画（写「—」）
@@ -191,6 +202,14 @@ class NfcModelsTest {
         )
         // 特有的行只画读到了的
         assertEquals(listOf(TransitRow.Validity), cityUnion.copy(facts = emptyList()).fieldRows())
+    }
+
+    @Test
+    fun `Wuhan has no card number row and Lingnan has one`() {
+        val wuhan = TransitCard(TransitScheme.WUHAN, null, 3120, null, null, emptyList())
+        assertEquals(listOf(TransitRow.Validity), wuhan.fieldRows())
+        val lingnan = TransitCard(TransitScheme.LINGNAN, null, 2000, null, LocalDate.of(2030, 12, 31), emptyList())
+        assertEquals(listOf(TransitRow.CardNumber, TransitRow.Validity), lingnan.fieldRows())
     }
 
     @Test fun transitPhaseCoversEveryState() {

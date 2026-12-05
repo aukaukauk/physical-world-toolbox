@@ -16,6 +16,12 @@ enum class TransitScheme(val currency: TransitCurrency, val fields: Set<TransitF
     /** 住建部城市一卡通互联互通卡。卡里的序列号怎么换算成卡面号码没有定论：没有「卡号」一行，原始序列号放在 [TransitCard.facts] 里。 */
     CITY_UNION(TransitCurrency.CNY, setOf(TransitField.VALIDITY, TransitField.TRANSACTIONS)),
     SHENZHEN(TransitCurrency.CNY, setOf(TransitField.CARD_NUMBER, TransitField.VALIDITY, TransitField.TRANSACTIONS)),
+
+    /** 武汉通。卡里有两套编号，哪套是卡面号码没有定论：没有「卡号」一行。 */
+    WUHAN(TransitCurrency.CNY, setOf(TransitField.VALIDITY, TransitField.TRANSACTIONS)),
+
+    /** 岭南通 / 羊城通。记录里没有年份，见 [TransitTransaction.yearless]。 */
+    LINGNAN(TransitCurrency.CNY, setOf(TransitField.CARD_NUMBER, TransitField.VALIDITY, TransitField.TRANSACTIONS)),
 }
 
 /**
@@ -63,6 +69,9 @@ enum class TransitFactKey {
 enum class TransitNotice {
     /** 应用序列号不一定等于卡面号码。 */
     CITY_UNION_SERIAL,
+
+    /** 记录里只有月、日和时分，没有年份。 */
+    LINGNAN_NO_YEAR,
 }
 
 /**
@@ -72,6 +81,7 @@ enum class TransitNotice {
  * @property date 只有日期没有时间的记录（[time] 为 null 时看它）。
  * @property balanceAfterMinor 记录里带「交易后余额」的卡。
  * @property codes 站点、线路、机构等原始代码，原样显示。
+ * @property yearless 只有月日时分、没有年的记录（[time]、[date] 都为 null 时看它）。
  */
 data class TransitTransaction(
     val time: LocalDateTime?,
@@ -81,9 +91,13 @@ data class TransitTransaction(
     val date: LocalDate? = null,
     val balanceAfterMinor: Long? = null,
     val codes: List<TransitCode> = emptyList(),
+    val yearless: TransitYearlessTime? = null,
 ) {
     enum class Kind { PURCHASE, RECHARGE, OTHER }
 }
+
+/** 没有年份的记录时间：月 1–12、日不超过这个月最多的天数（2 月按 29 天）、时 0–23、分 0–59。年份不猜。 */
+data class TransitYearlessTime(val month: Int, val day: Int, val hour: Int, val minute: Int)
 
 /** 记录里的一个原始代码，[hex] 原样显示。 */
 data class TransitCode(val kind: Kind, val hex: String) {

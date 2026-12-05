@@ -115,7 +115,7 @@ class WalletReaderTest {
     @Test fun selectingTheApplicationHasThreeOutcomes() {
         val opened = TUnionWallet.open(Replay(arrayOf(select to "9000"))) as WalletOpen.Opened
         assertNull(opened.info)
-        assertTrue(opened.wallet)
+        assertNull(opened.walletGap)
         assertEquals(WalletOpen.Absent, TUnionWallet.open(Replay(arrayOf(select to "6A82"))))
         assertEquals(WalletOpen.Refused(0x6985), TUnionWallet.open(Replay(arrayOf(select to "6985"))))
 
@@ -423,15 +423,17 @@ class WalletReaderTest {
         assertEquals((30 downTo 11).toList(), card.transactions.map { it.time?.dayOfMonth })
     }
 
-    /** 选应用时就带出卡信息的卡；[wallet] 为 false 时钱包没选中。 */
-    private fun openedWithInfo(info: WalletInfo, wallet: Boolean = true, sw: Int = 0x9000) = object : WalletVariant by TUnionWallet {
-        override fun open(apdu: ApduTransport): WalletOpen = WalletOpen.Opened(info, wallet, sw)
+    /** 选应用时就带出卡信息的卡；[walletGap] 不为 null 时钱包没进去。 */
+    private fun openedWithInfo(info: WalletInfo, walletGap: TransitGap? = null) = object : WalletVariant by TUnionWallet {
+        override fun open(apdu: ApduTransport): WalletOpen = WalletOpen.Opened(info, walletGap)
     }
 
     private val earlyInfo = WalletInfo("5100001234", null, LocalDate.of(2030, 12, 31))
 
     @Test fun showsCardInfoFromSelectionWhenTheBalanceIsMissing() {
-        val unselected = cardOf(readWith(openedWithInfo(earlyInfo, wallet = false, sw = 0x6A82)))
+        val unselected = cardOf(
+            readWith(openedWithInfo(earlyInfo, walletGap = TransitGap(TransitPart.BALANCE, TransitGap.Cause.REFUSED, sw = 0x6A82))),
+        )
         assertEquals("5100001234", unselected.cardNumber)
         assertNull(unselected.balanceMinor)
         assertEquals(

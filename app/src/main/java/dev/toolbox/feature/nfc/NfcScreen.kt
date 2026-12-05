@@ -84,6 +84,7 @@ import dev.toolbox.core.nfc.transit.TransitNotice
 import dev.toolbox.core.nfc.transit.TransitPart
 import dev.toolbox.core.nfc.transit.TransitScheme
 import dev.toolbox.core.nfc.transit.TransitTransaction
+import dev.toolbox.core.nfc.transit.TransitYearlessTime
 import dev.toolbox.core.nfc.uriRecord
 import dev.toolbox.ui.color
 import dev.toolbox.ui.components.ControlCard
@@ -689,7 +690,7 @@ private fun TransitSection(transit: TransitOutcome?) {
                 stringResource(
                     R.string.nfc_transit_failed_at,
                     schemeName(transit.scheme),
-                    partName(transit.gap.part),
+                    partName(transit.gap.part, transit.scheme),
                     causeText(transit.gap),
                 )
             } else {
@@ -710,6 +711,8 @@ private fun schemeName(scheme: TransitScheme): String = stringResource(
         TransitScheme.T_UNION -> R.string.nfc_scheme_tunion
         TransitScheme.CITY_UNION -> R.string.nfc_transit_scheme_city_union
         TransitScheme.SHENZHEN -> R.string.nfc_transit_scheme_shenzhen
+        TransitScheme.WUHAN -> R.string.nfc_transit_scheme_wuhan
+        TransitScheme.LINGNAN -> R.string.nfc_transit_scheme_lingnan
     },
 )
 
@@ -720,12 +723,17 @@ private fun unitName(currency: TransitCurrency): String = stringResource(
     },
 )
 
+/** 哪一部分没读成。卡信息那一部分：没有「卡号」一行的卡不提卡号，笼统说卡信息。 */
 @Composable
-private fun partName(part: TransitPart): String = stringResource(
+private fun partName(part: TransitPart, scheme: TransitScheme): String = stringResource(
     when (part) {
         TransitPart.IDENTIFY -> R.string.nfc_transit_part_identify
         TransitPart.BALANCE -> R.string.nfc_transit_part_balance
-        TransitPart.CARD_INFO -> R.string.nfc_transit_part_card_info
+        TransitPart.CARD_INFO -> if (TransitField.CARD_NUMBER in scheme.fields) {
+            R.string.nfc_transit_part_card_info
+        } else {
+            R.string.nfc_transit_part_card_details
+        }
         TransitPart.TRANSACTIONS -> R.string.nfc_transit_part_transactions
         TransitPart.EXTRA -> R.string.nfc_transit_part_extra
     },
@@ -747,6 +755,7 @@ private fun factText(value: TransitFactValue): String = when (value) {
 private fun noticeText(notice: TransitNotice): String = stringResource(
     when (notice) {
         TransitNotice.CITY_UNION_SERIAL -> R.string.nfc_transit_notice_city_union
+        TransitNotice.LINGNAN_NO_YEAR -> R.string.nfc_transit_notice_lingnan
     },
 )
 
@@ -805,7 +814,7 @@ private fun TransitCardView(card: TransitCard) {
         if (fieldGaps.isNotEmpty()) {
             Separator()
             Text(
-                fieldGaps.map { stringResource(R.string.nfc_transit_gap_field, partName(it.part), causeText(it)) }.joinToString(""),
+                fieldGaps.map { stringResource(R.string.nfc_transit_gap_field, partName(it.part, card.scheme), causeText(it)) }.joinToString(""),
                 style = typography.note,
                 color = colors.ink,
             )
@@ -1096,6 +1105,85 @@ private fun NfcTransitCityUnionPreview() = NfcPreviewFrame(
                         TransitFact(TransitFactKey.SERIAL_RAW, TransitFactValue.Code("7100000100123456")),
                     ),
                     notices = listOf(TransitNotice.CITY_UNION_SERIAL),
+                ),
+            ),
+        ),
+    ),
+)
+
+@Preview(name = "交通卡 · 武汉通", widthDp = 390, heightDp = 1200)
+@Composable
+private fun NfcTransitWuhanPreview() = NfcPreviewFrame(
+    transitPreviewState(
+        TransitOutcome.Cards(
+            listOf(
+                TransitCard(
+                    scheme = TransitScheme.WUHAN,
+                    cardNumber = null,
+                    balanceMinor = 3120,
+                    validFrom = LocalDate.of(2019, 6, 1),
+                    validUntil = LocalDate.of(2029, 5, 31),
+                    transactions = listOf(
+                        TransitTransaction(LocalDateTime.of(2024, 12, 5, 8, 42), 200, TransitTransaction.Kind.PURCHASE, "4300A0123401"),
+                        TransitTransaction(LocalDateTime.of(2024, 12, 2, 19, 5), 5000, TransitTransaction.Kind.RECHARGE, null),
+                    ),
+                ),
+            ),
+        ),
+    ),
+)
+
+@Preview(name = "交通卡 · 武汉通 · 有效期不成对", widthDp = 390, heightDp = 1200)
+@Composable
+private fun NfcTransitWuhanNoDatesPreview() = NfcPreviewFrame(
+    transitPreviewState(
+        TransitOutcome.Cards(
+            listOf(
+                TransitCard(
+                    scheme = TransitScheme.WUHAN,
+                    cardNumber = null,
+                    balanceMinor = 3120,
+                    validFrom = null,
+                    validUntil = null,
+                    transactions = emptyList(),
+                    gaps = listOf(TransitGap(TransitPart.CARD_INFO, TransitGap.Cause.MALFORMED)),
+                ),
+            ),
+        ),
+    ),
+)
+
+@Preview(name = "交通卡 · 岭南通 · 360 dp 大字", widthDp = 360, heightDp = 1500, fontScale = 1.3f)
+@Composable
+private fun NfcTransitLingnanPreview() = NfcPreviewFrame(
+    transitPreviewState(
+        TransitOutcome.Cards(
+            listOf(
+                TransitCard(
+                    scheme = TransitScheme.LINGNAN,
+                    cardNumber = "5100001234",
+                    balanceMinor = 2000,
+                    validFrom = null,
+                    validUntil = LocalDate.of(2030, 12, 31),
+                    transactions = listOf(
+                        TransitTransaction(
+                            time = null,
+                            amountMinor = 200,
+                            kind = TransitTransaction.Kind.PURCHASE,
+                            terminal = "010203040506",
+                            yearless = TransitYearlessTime(12, 5, 14, 17),
+                        ),
+                        TransitTransaction(
+                            time = null,
+                            amountMinor = 5000,
+                            kind = TransitTransaction.Kind.RECHARGE,
+                            terminal = "010203040507",
+                            yearless = TransitYearlessTime(11, 30, 9, 2),
+                        ),
+                        // 月日时分不合法的记录：时间写「—」
+                        TransitTransaction(null, 300, TransitTransaction.Kind.PURCHASE, "010203040506"),
+                    ),
+                    notices = listOf(TransitNotice.LINGNAN_NO_YEAR),
                 ),
             ),
         ),
