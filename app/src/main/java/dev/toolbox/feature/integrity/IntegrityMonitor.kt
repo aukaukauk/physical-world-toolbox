@@ -33,6 +33,21 @@ sealed interface IntegrityEvent {
     }
 }
 
+/** 信噪比掉了的那一刻，增益是什么情况。 */
+enum class BlockedAgc {
+    /** 增益和正常值比没变：多半是遮挡。 */
+    STEADY,
+
+    /**
+     * 手机报告增益，但这一刻没有可比的读数（读数断了，正常值还没记下，或者卫星全被压掉、观测量是空的）。
+     * 这时分不出是遮挡还是干扰，不能说成「多半是遮挡」。
+     */
+    MISSING,
+
+    /** 这台手机不报告增益。 */
+    NOT_REPORTED,
+}
+
 /** 卡片上的判定，从低到高。 */
 enum class IntegrityLevel { UNKNOWN, LEARNING, NORMAL, NOTICE, SUSPICIOUS }
 
@@ -50,8 +65,8 @@ sealed interface IntegrityReason {
         override val level get() = IntegrityLevel.NOTICE
     }
 
-    /** 只有信噪比掉了，增益没变（或者没有增益读数）：多半是遮挡。只换一句说明，不升级别。 */
-    data class Blocked(val cn0DropDb: Double, val agcKnown: Boolean) : IntegrityReason {
+    /** 只有信噪比掉了，增益没变（或者没有可比的增益读数）：只换一句说明，不升级别。[agc] 决定换哪一句。 */
+    data class Blocked(val cn0DropDb: Double, val agc: BlockedAgc) : IntegrityReason {
         override val level get() = IntegrityLevel.NORMAL
     }
 
@@ -84,7 +99,9 @@ sealed interface IntegrityReason {
 /**
  * 「信号环境」卡的状态。初值是一个完整能画的「还没有卫星数据」。
  *
- * @property learningSecondsLeft 记录正常值还要多少秒；0 表示记完了（或者还没开始）。
+ * @property learningSecondsLeft 记录正常值还要多少秒；0 表示记满了 30 秒（或者还没开始）。
+ * @property hasBaseline 至少有一个量（C/N0、L1 或 L5 的 AGC）记下了正常值。记满 30 秒但一个都没有时
+ *   （比如室内卫星太少、手机又不报增益）仍是「记录中」：没有正常值可比，不能说「正常」。
  * @property reasons 在场的全部原因，按级别从高到低、再按出现先后排。
  * @property agcAvailable 这台手机报告 L1 / L5 的接收机增益。还不知道时按「有」算，不提前说没有。
  * @property agcL1Db L1 的 AGC，最近 5 秒的中位数；[agcL1DeltaDb] 是它减正常值。没有为 null。
@@ -93,6 +110,7 @@ sealed interface IntegrityReason {
 data class IntegrityUiState(
     val level: IntegrityLevel = IntegrityLevel.UNKNOWN,
     val learningSecondsLeft: Int = 0,
+    val hasBaseline: Boolean = false,
     val reasons: List<IntegrityReason> = emptyList(),
     val agcAvailable: Boolean = true,
     val agcL1Db: Double? = null,
@@ -102,8 +120,8 @@ data class IntegrityUiState(
     val cn0TopDbHz: Double? = null,
     val cn0DeltaDb: Double? = null,
 ) {
-    /** 「重新记录正常值」能不能点：有卫星数据、而且没在记录。 */
-    val canReset: Boolean get() = level != IntegrityLevel.UNKNOWN && learningSecondsLeft == 0
+    /** 「重新记录正常值」能不能点：有卫星数据、记满了 30 秒，而且确实记下了正常值。 */
+    val canReset: Boolean get() = level != IntegrityLevel.UNKNOWN && learningSecondsLeft == 0 && hasBaseline
 
     /** 卡片上列出的原因（最多三条）：只在「留意」「可疑」时列，「正常」时遮挡那一句放在第一行。 */
     val shownReasons: List<IntegrityReason>
@@ -131,7 +149,8 @@ data class IntegrityUiState(
  *   这样卫星全被压掉时信噪比的下跌还看得见）。
  * - 每条原因在条件消失后再保留 [IntegrityMath.HOLD_NANOS]。
  *
- * @param startNanos 开始时刻（开机时钟）。早于它的事件是共享流重放的旧值，丢掉。
+ * @param startNanos 开始时刻（开机时钟）。早于它的事件是共享流重放的旧值，丢掉；只有「不支持原始观测量」
+ *   例外：它说的是设备能力，不是旧读数，而且数据源只在注册时发这一次，丢了就再也拿不到。
  * @param rawSupported 本机有原始观测量数据源；没有时一开始就按「不报告增益」算。
  */
 class IntegrityMonitor(private val startNanos: Long, rawSupported: Boolean = true) {
@@ -192,7 +211,8 @@ class IntegrityMonitor(private val startNanos: Long, rawSupported: Boolean = tru
      * @param nowNanos 这一刻的开机时钟（`SystemClock.elapsedRealtimeNanos`）。
      */
     fun accept(event: IntegrityEvent, wallMillis: Long, nowNanos: Long): IntegrityUiState {
-        if (event.timestampNanos >= startNanos) {
+        val capability = event is IntegrityEvent.Raw && event.snapshot.status == GnssRawStatus.NOT_SUPPORTED
+        if (event.timestampNanos >= startNanos || capability) {
             when (event) {
                 is IntegrityEvent.Status -> onStatus(event.snapshot, nowNanos)
                 is IntegrityEvent.Raw -> onRaw(event.snapshot, wallMillis, nowNanos)
@@ -238,7 +258,15 @@ class IntegrityMonitor(private val startNanos: Long, rawSupported: Boolean = tru
         when {
             agcDrop != null && cn0Drop != null -> raise(IntegrityReason.Jamming(agcDrop, cn0Drop), nowNanos)
             agcDrop != null -> raise(IntegrityReason.AgcOnly(agcDrop), nowNanos)
-            cn0Drop != null && blocked -> raise(IntegrityReason.Blocked(cn0Drop, agcKnown = dAgc != null), nowNanos)
+            cn0Drop != null && blocked -> {
+                // 没有变化量不等于手机不报增益：报增益的手机这一刻缺读数时只能说分不出
+                val agc = when {
+                    dAgc != null -> BlockedAgc.STEADY
+                    agcAvailable -> BlockedAgc.MISSING
+                    else -> BlockedAgc.NOT_REPORTED
+                }
+                raise(IntegrityReason.Blocked(cn0Drop, agc), nowNanos)
+            }
         }
 
         // 异常的这一秒不进基线：增益降了时都不进，只有信噪比掉了时只挡 C/N0
@@ -337,16 +365,19 @@ class IntegrityMonitor(private val startNanos: Long, rawSupported: Boolean = tru
             val covered = ((last - first) / 1_000_000_000L).toInt() + 1
             (IntegrityMath.LEARN_SECONDS - covered).coerceAtLeast(0)
         }
+        // 记满 30 秒不够：一个正常值都没有时信噪比和增益的检查都没在工作，不能说「正常」
+        val hasBaseline = cn0.baseline != null || agcL1.baseline != null || agcL5.baseline != null
         val top = reasons.firstOrNull()?.level
         val level = when {
             top != null && top >= IntegrityLevel.NOTICE -> top
             first == null -> IntegrityLevel.UNKNOWN
-            learningLeft > 0 -> IntegrityLevel.LEARNING
+            learningLeft > 0 || !hasBaseline -> IntegrityLevel.LEARNING
             else -> IntegrityLevel.NORMAL
         }
         return IntegrityUiState(
             level = level,
             learningSecondsLeft = learningLeft,
+            hasBaseline = hasBaseline,
             reasons = reasons,
             agcAvailable = agcAvailable,
             agcL1Db = agcL1.now,

@@ -79,6 +79,7 @@ class IntegrityMonitorTest {
         val st = m.second(29, -2.0, sky(42f))
         assertEquals(IntegrityLevel.NORMAL, st.level)
         assertEquals(0, st.learningSecondsLeft)
+        assertTrue(st.hasBaseline)
         assertTrue(st.canReset)
         assertEquals(-2.0, st.agcL1Db!!, 1e-9)
         assertEquals(0.0, st.agcL1DeltaDb!!, 1e-9)
@@ -91,6 +92,34 @@ class IntegrityMonitorTest {
         val st = m.accept(raw(at(0), -2.0), wallMillis = 0L, nowNanos = at(0))
         assertEquals(IntegrityLevel.UNKNOWN, st.level)
         assertFalse(st.canReset)
+    }
+
+    @Test
+    fun withoutAnyBaselineItKeepsLearning() {
+        // 室内只有两颗星（C/N0 进不了基线），手机又不报增益：没有任何正常值可比
+        val m = IntegrityMonitor(start, rawSupported = false)
+        val two = listOf(sat(1, 40f), sat(2, 38f))
+        var st: IntegrityUiState? = null
+        for (i in 0 until 60) {
+            st = m.accept(status(at(i), two), wallMillis = 0L, nowNanos = at(i))
+            assertEquals("第 $i 秒", IntegrityLevel.LEARNING, st.level)
+            assertFalse("第 $i 秒", st.canReset)
+        }
+        assertEquals(0, st!!.learningSecondsLeft)
+        assertFalse(st.hasBaseline)
+        assertTrue(st.reasons.isEmpty())
+    }
+
+    @Test
+    fun replayedNotSupportedFromBeforeStartStillCounts() {
+        // 重新记录时共享流只重放注册那一下的「不支持」，时间早于新的开始时刻
+        val m = IntegrityMonitor(start)
+        val st = m.accept(raw(start - 5 * s, null, status = GnssRawStatus.NOT_SUPPORTED), wallMillis = 0L, nowNanos = start)
+        assertFalse(st.agcAvailable)
+        // 旧的正常读数照样丢掉
+        val old = IntegrityMonitor(start)
+        repeat(12) { old.accept(raw(start - (20 - it) * s, null), wallMillis = 0L, nowNanos = start) }
+        assertTrue(old.accept(status(at(0), sky(42f)), wallMillis = 0L, nowNanos = at(0)).agcAvailable)
     }
 
     @Test
@@ -130,7 +159,7 @@ class IntegrityMonitorTest {
         assertEquals(IntegrityLevel.NORMAL, st.level)
         val blocked = present(st.blocked)
         assertEquals(12.0, blocked.cn0DropDb, 0.5)
-        assertTrue(blocked.agcKnown)
+        assertEquals(BlockedAgc.STEADY, blocked.agc)
         assertTrue(st.shownReasons.isEmpty())
     }
 
@@ -150,8 +179,27 @@ class IntegrityMonitorTest {
         m.run(0, 60, agc = null, top = 42f)
         val st = m.run(60, 65, agc = null, top = 30f)!!
         assertEquals(IntegrityLevel.NORMAL, st.level)
-        assertFalse(present(st.blocked).agcKnown)
+        assertEquals(BlockedAgc.NOT_REPORTED, present(st.blocked).agc)
         assertFalse(st.agcAvailable)
+    }
+
+    @Test
+    fun cn0DropWhileAgcReadingsStopIsNotCalledBlockedWithoutAgc() {
+        // 手机报增益，正常值也记下了；之后观测量里不再有 AGC（比如卫星全被压掉），同时信噪比掉了
+        val m = IntegrityMonitor(start)
+        m.run(0, 60, agc = -2.0, top = 42f)
+        var last: IntegrityReason.Blocked? = null
+        for (i in 60 until 68) {
+            val st = m.second(i, null, sky(30f))
+            assertTrue("第 $i 秒", st.agcAvailable)
+            val blocked = st.blocked
+            if (blocked != null) {
+                assertTrue("第 $i 秒", blocked.agc != BlockedAgc.NOT_REPORTED)
+                last = blocked
+            }
+        }
+        // 增益读数断了以后只能说分不出遮挡还是干扰
+        assertEquals(BlockedAgc.MISSING, present(last).agc)
     }
 
     @Test

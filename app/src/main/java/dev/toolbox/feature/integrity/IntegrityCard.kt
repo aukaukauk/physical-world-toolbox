@@ -43,6 +43,14 @@ fun SignalIntegrityCard(state: IntegrityUiState, onReset: () -> Unit, modifier: 
             color = if (state.level == IntegrityLevel.SUSPICIOUS) colors.alert else colors.ink,
             modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
         )
+        // 倒计时每秒变，单独一行、不设 liveRegion，不然读屏每秒都把上面那句重念一遍
+        if (state.level == IntegrityLevel.LEARNING && state.learningSecondsLeft > 0) {
+            Text(
+                stringResource(R.string.integrity_learning_left, state.learningSecondsLeft),
+                style = typography.note,
+                color = colors.inkSecondary,
+            )
+        }
         for (reason in state.shownReasons) {
             Text(reasonText(reason), style = typography.note, color = colors.inkSecondary)
         }
@@ -73,7 +81,9 @@ private fun levelLabel(level: IntegrityLevel): String = when (level) {
 @Composable
 private fun headline(state: IntegrityUiState): String = when (state.level) {
     IntegrityLevel.UNKNOWN -> stringResource(R.string.integrity_unknown)
-    IntegrityLevel.LEARNING -> stringResource(R.string.integrity_learning, state.learningSecondsLeft)
+    IntegrityLevel.LEARNING -> stringResource(
+        if (state.learningSecondsLeft > 0) R.string.integrity_learning else R.string.integrity_learning_no_baseline,
+    )
     IntegrityLevel.NORMAL -> state.blocked?.let { reasonText(it) } ?: stringResource(R.string.integrity_normal)
     IntegrityLevel.NOTICE -> stringResource(R.string.integrity_notice)
     IntegrityLevel.SUSPICIOUS -> stringResource(R.string.integrity_suspicious)
@@ -88,7 +98,11 @@ private fun reasonText(reason: IntegrityReason): String = when (reason) {
     )
     is IntegrityReason.AgcOnly -> stringResource(R.string.integrity_reason_agc_only, IntegrityMath.formatDrop(reason.agcDropDb))
     is IntegrityReason.Blocked -> stringResource(
-        if (reason.agcKnown) R.string.integrity_blocked else R.string.integrity_blocked_no_agc,
+        when (reason.agc) {
+            BlockedAgc.STEADY -> R.string.integrity_blocked
+            BlockedAgc.MISSING -> R.string.integrity_blocked_agc_missing
+            BlockedAgc.NOT_REPORTED -> R.string.integrity_blocked_no_agc
+        },
         IntegrityMath.formatDrop(reason.cn0DropDb),
     )
     is IntegrityReason.PositionJump -> stringResource(
@@ -157,6 +171,7 @@ private fun IntegrityPreview(state: IntegrityUiState) {
 
 private val normalState = IntegrityUiState(
     level = IntegrityLevel.NORMAL,
+    hasBaseline = true,
     agcL1Db = -2.1,
     agcL1DeltaDb = -0.3,
     agcL5Db = 1.4,
@@ -209,7 +224,8 @@ private fun IntegritySuspiciousPreview() = IntegrityPreview(
 private fun IntegrityNoAgcPreview() = IntegrityPreview(
     IntegrityUiState(
         level = IntegrityLevel.NORMAL,
-        reasons = listOf(IntegrityReason.Blocked(9.4, agcKnown = false)),
+        hasBaseline = true,
+        reasons = listOf(IntegrityReason.Blocked(9.4, BlockedAgc.NOT_REPORTED)),
         agcAvailable = false,
         cn0TopDbHz = 31.6,
         cn0DeltaDb = -9.4,

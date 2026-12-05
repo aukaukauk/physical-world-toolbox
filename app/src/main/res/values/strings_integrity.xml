@@ -11,10 +11,14 @@
 
     <!-- 第一行：判定的一句话 -->
     <string name="integrity_unknown">还没有卫星数据。</string>
-    <string name="integrity_learning">正在记录正常值，还要 %1$d 秒。这段时间请保持在开阔处。</string>
+    <string name="integrity_learning">正在记录正常值，这段时间请保持在开阔处。</string>
+    <!-- 第一行下面单独一行的倒计时（不随第一行朗读） -->
+    <string name="integrity_learning_left">还要 %1$d 秒。</string>
+    <string name="integrity_learning_no_baseline">还没有记下正常值，请到开阔处多等一会儿。</string>
     <string name="integrity_normal">没有发现异常。</string>
     <string name="integrity_blocked">信噪比掉了 %1$s dB，接收机增益没变：多半是被遮挡，不是干扰。</string>
     <string name="integrity_blocked_no_agc">信噪比掉了 %1$s dB，多半是被遮挡；这台手机没有增益读数，分不出是不是干扰。</string>
+    <string name="integrity_blocked_agc_missing">信噪比掉了 %1$s dB，暂时没有可比的增益读数，分不出是遮挡还是干扰。</string>
     <string name="integrity_notice">有值得留意的情况，不一定是干扰。</string>
     <string name="integrity_suspicious">卫星信号可能受到了干扰或欺骗。</string>
 
