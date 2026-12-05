@@ -1,0 +1,66 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- PdrRoute（室内步行轨迹）的文案。资源名用 pdr_ 前缀。 -->
+<resources>
+    <string name="pdr_show_info">查看说明卡</string>
+    <string name="pdr_info_title">说明卡</string>
+    <string name="pdr_close_info">关闭说明卡</string>
+
+    <string name="pdr_rationale">室内步行轨迹要读系统的步伐检测传感器来数步子，需要「身体活动」权限。只在这一页打开时读取，不定位、不上传、不保存。</string>
+
+    <string name="pdr_status_unsupported">本机不支持</string>
+    <string name="pdr_unsupported_no_detector">这台手机没有步伐检测传感器，画不了。</string>
+    <string name="pdr_unsupported_no_heading">这台手机没有旋转向量传感器，判断不了朝哪走，画不了。</string>
+    <string name="pdr_reference">每走一步，按步长朝手机所指的方向往前挪一格。不用卫星定位，也不用 Wi-Fi 和蓝牙。</string>
+
+    <string name="pdr_failure">步伐检测或方向传感器没有打开。</string>
+    <string name="pdr_retry">重试</string>
+
+    <string name="pdr_status_idle">点开始再走</string>
+    <string name="pdr_status_waiting">等第一步</string>
+    <string name="pdr_status_recording">记录中</string>
+    <string name="pdr_status_stopped">已停止</string>
+    <string name="pdr_status_auto_stopped">离开过，已停下</string>
+    <string name="pdr_status_limit">到上限了</string>
+
+    <string name="pdr_grid">网格 %1$s</string>
+    <string name="pdr_elapsed">用时 %1$s</string>
+    <string name="pdr_up_start">上方是出发时的前方</string>
+    <string name="pdr_up_north">上方是磁北</string>
+    <string name="pdr_map_description">走过的路线，%1$d 步，网格每格 %2$s，起点是实心圆点，当前位置是空心圆，别的楼层走的线段画得淡一些</string>
+    <string name="pdr_map_empty_description">还没有走过的路线，网格每格 %1$s</string>
+
+    <string name="pdr_distance">距离</string>
+    <string name="pdr_from_start">离起点 %1$s m</string>
+    <string name="pdr_steps">步数</string>
+    <string name="pdr_floors">楼层变化</string>
+    <string name="pdr_floors_value">%1$s 层</string>
+    <string name="pdr_floors_caption">气压计 · 按每层 3 m</string>
+    <string name="pdr_floors_no_barometer">没有气压计</string>
+    <string name="pdr_exit_warning">离开这一页轨迹就没了，再按一次返回离开。</string>
+
+    <string name="pdr_heading_title">方向参照</string>
+    <string name="pdr_heading_gyro">陀螺</string>
+    <string name="pdr_heading_compass">指南针</string>
+    <string name="pdr_heading_gyro_note">不受钢筋和磁铁影响，但方向会慢慢漂。</string>
+    <string name="pdr_heading_compass_note">指向磁北，在钢结构、车库里会被带偏。</string>
+    <string name="pdr_heading_locked">开始记录以后不能换，要换先清空。</string>
+
+    <string name="pdr_stride_title">步长</string>
+    <string name="pdr_stride_caption">步长（米）</string>
+    <string name="pdr_stride_decrease">步长减 1 厘米</string>
+    <string name="pdr_stride_increase">步长加 1 厘米</string>
+
+    <string name="pdr_usage">手机拿在手里，顶边（或竖着拿时的背面）朝着走的方向，别揣兜里。走之前先点开始。</string>
+    <string name="pdr_limit" formatted="false">只画大概的形状：距离常差 5%–10%，方向会被钢结构带偏或慢慢漂，走得越久歪得越多。不能拿来导航。离开这一页轨迹就没了。</string>
+
+    <string name="pdr_start">开始</string>
+    <string name="pdr_stop">停止</string>
+    <string name="pdr_resume">继续</string>
+    <string name="pdr_clear">清空</string>
+    <string name="pdr_clear_confirm">再点一次清空</string>
+
+    <string name="pdr_info_what">数你走的步子，每一步按步长、朝手机所指的方向往前挪一格，画出走过的路线；有气压计时顺带记上下了几层。不用卫星定位，地下车库、商场里也能画。</string>
+    <string name="pdr_info_range">从点「开始」算起，一次最多 5000 步（约 3.5 km）。步长 0.40–1.20 m 可调，和计步页共用同一个设置。</string>
+    <string name="pdr_info_error" formatted="false">距离常差 5%–10%，取决于步长设得准不准、步子匀不匀。方向：陀螺模式会慢慢漂；指南针模式在钢结构、车库、电器旁会被带偏几十度。误差会一路累积，走得越久终点离真实位置越远。楼层按每层 3 m 估算，只看相对起点上下了几层。</string>
+    <string name="pdr_info_failure">手机揣在兜里、甩着走、拿着不朝前时方向不对。跑、跳、上下楼梯时步长和平地不一样。只在这一页开着、手机亮屏时记录，离开这一页轨迹就没了。</string>
+</resources>

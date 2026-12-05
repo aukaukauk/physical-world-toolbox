@@ -219,6 +219,7 @@ object ToolCatalog {
             permissions = setOf(ACTIVITY_RECOGNITION),
             sources = listOf(DataSourceId.ROTATION_VECTOR, DataSourceId.PRESSURE),
             requires = listOf(needs(Hardware.STEP_COUNTER), needs(Hardware.ROTATION_VECTOR)),
+            implemented = true,
         ),
         Tool(
             ToolId.DICE, R.string.tool_dice, R.string.tool_dice_blurb, MOTION, M,
