@@ -715,6 +715,7 @@ private fun schemeName(scheme: TransitScheme): String = stringResource(
         TransitScheme.WUHAN -> R.string.nfc_transit_scheme_wuhan
         TransitScheme.LINGNAN -> R.string.nfc_transit_scheme_lingnan
         TransitScheme.JAPAN_IC -> R.string.nfc_transit_scheme_japan_ic
+        TransitScheme.OCTOPUS -> R.string.nfc_transit_scheme_octopus
     },
 )
 
@@ -723,6 +724,7 @@ private fun unitName(currency: TransitCurrency): String = stringResource(
     when (currency) {
         TransitCurrency.CNY -> R.string.nfc_transit_unit_cny
         TransitCurrency.JPY -> R.string.nfc_transit_unit_jpy
+        TransitCurrency.HKD -> R.string.nfc_transit_unit_hkd
     },
 )
 
@@ -749,6 +751,7 @@ private fun noticeText(notice: TransitNotice): String = stringResource(
         TransitNotice.CITY_UNION_SERIAL -> R.string.nfc_transit_notice_city_union
         TransitNotice.LINGNAN_NO_YEAR -> R.string.nfc_transit_notice_lingnan
         TransitNotice.JAPAN_IC -> R.string.nfc_transit_notice_japan
+        TransitNotice.OCTOPUS_OFFSET -> R.string.nfc_transit_notice_octopus
     },
 )
 
@@ -1255,6 +1258,27 @@ private val previewJapanIcCard = TransitCard(
 @Preview(name = "交通卡 · 日本交通 IC 卡 · 360 dp 大字", widthDp = 360, heightDp = 3200, fontScale = 1.3f)
 @Composable
 private fun NfcTransitJapanIcPreview() = NfcPreviewFrame(transitPreviewState(TransitOutcome.Cards(listOf(previewJapanIcCard))))
+
+/** 八达通：只有余额（0.1 港元记账，显示一位小数），没有卡号、有效期和记录。 */
+private val previewOctopusCard = TransitCard(
+    scheme = TransitScheme.OCTOPUS,
+    cardNumber = null,
+    balanceMinor = 4500,
+    validFrom = null,
+    validUntil = null,
+    transactions = emptyList(),
+    notices = listOf(TransitNotice.OCTOPUS_OFFSET),
+)
+
+@Preview(name = "交通卡 · 八达通", widthDp = 390, heightDp = 1000)
+@Composable
+private fun NfcTransitOctopusPreview() = NfcPreviewFrame(transitPreviewState(TransitOutcome.Cards(listOf(previewOctopusCard))))
+
+@Preview(name = "交通卡 · 八达通欠款 · 360 dp 大字", widthDp = 360, heightDp = 1000, fontScale = 1.3f)
+@Composable
+private fun NfcTransitOctopusOwingPreview() = NfcPreviewFrame(
+    transitPreviewState(TransitOutcome.Cards(listOf(previewOctopusCard.copy(balanceMinor = -150)))),
+)
 
 @Preview(name = "交通卡 · 读到一半被拿开", widthDp = 390, heightDp = 844)
 @Composable

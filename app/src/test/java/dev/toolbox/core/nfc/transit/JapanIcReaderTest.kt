@@ -391,7 +391,12 @@ class JapanIcReaderTest {
             readSingle(0) to refusal(0x01, 0xA6),
         )
         assertEquals(
-            TransitResult.Failed(TransitScheme.JAPAN_IC, TransitGap(TransitPart.BALANCE, TransitGap.Cause.REFUSED, sw = 0x01A6)),
+            TransitResult.Failed(
+                TransitScheme.JAPAN_IC,
+                TransitGap(TransitPart.BALANCE, TransitGap.Cause.REFUSED, sw = 0x01A6),
+                // 记录也被拒绝：照实带上，和别的系统一起列出时用
+                otherGaps = listOf(TransitGap(TransitPart.TRANSACTIONS, TransitGap.Cause.REFUSED, sw = 0x01A6)),
+            ),
             result,
         )
     }
@@ -399,7 +404,12 @@ class JapanIcReaderTest {
     @Test fun `a refused balance on a card without records is a failure`() {
         val (result, _) = read(readBalance to refusal(0x01, 0xA6), readFirstTwelve to blocks(*Array(12) { empty }))
         assertEquals(
-            TransitResult.Failed(TransitScheme.JAPAN_IC, TransitGap(TransitPart.BALANCE, TransitGap.Cause.REFUSED, sw = 0x01A6)),
+            // 记录读过了，卡里本来就没有：没有记录的缺口
+            TransitResult.Failed(
+                TransitScheme.JAPAN_IC,
+                TransitGap(TransitPart.BALANCE, TransitGap.Cause.REFUSED, sw = 0x01A6),
+                otherGaps = emptyList(),
+            ),
             result,
         )
     }
@@ -407,9 +417,23 @@ class JapanIcReaderTest {
     @Test fun `a malformed balance reply is reported as malformed`() {
         val (result, _) = read(readBalance to "0C07", readFirstTwelve to blocks(*Array(12) { empty }))
         assertEquals(
-            TransitResult.Failed(TransitScheme.JAPAN_IC, TransitGap(TransitPart.BALANCE, TransitGap.Cause.MALFORMED)),
+            TransitResult.Failed(TransitScheme.JAPAN_IC, TransitGap(TransitPart.BALANCE, TransitGap.Cause.MALFORMED), otherGaps = emptyList()),
             result,
         )
+    }
+
+    @Test fun `a refused balance with the history skipped for time carries both gaps`() {
+        // 读完余额块就到点：记录那一帧不发
+        val (result, replay) = read(readBalance to refusal(0x01, 0xA6), outOfTime = { true })
+        assertEquals(
+            TransitResult.Failed(
+                TransitScheme.JAPAN_IC,
+                TransitGap(TransitPart.BALANCE, TransitGap.Cause.REFUSED, sw = 0x01A6),
+                otherGaps = listOf(TransitGap(TransitPart.TRANSACTIONS, TransitGap.Cause.OUT_OF_TIME)),
+            ),
+            result,
+        )
+        assertEquals(listOf(readBalance), replay.sent)
     }
 
     @Test fun `a card lost on the first frame is lost`() {

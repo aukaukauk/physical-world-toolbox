@@ -732,6 +732,7 @@ class TransitProberTest {
     private val polledIdm = "1102030405060708"
     private val requestSystemCodes = "0A0C$discoveredIdm"
     private val pollJapan = "060000030100"
+    private val pollOctopus = "060080080100"
 
     private fun systemCodes(vararg codes: Int) =
         "%02X0D".format(11 + 2 * codes.size) + discoveredIdm + "%02X".format(codes.size) + codes.joinToString("") { "%04X".format(it) }
@@ -805,13 +806,15 @@ class TransitProberTest {
         assertEquals(0, felica.reconnects)
     }
 
+    // 下面两条只认日本卡一个系统：盲轮询时只发它一条，看的是请求系统码没应答、应答不对时怎么办
+
     @Test fun `a card that ignores the system code request is polled blindly after a reconnect`() {
         val felica = FakeFelica(
             discoveredIdm.hexToByteArray(),
-            0x8008,
+            0xFE00,
             arrayOf(Exchange(requestSystemCodes, "不理"), Exchange(pollJapan, pollReply(polledIdm, 0x0003)), *japanCard(polledIdm)),
         )
-        assertJapanCard(probeFelica(felica))
+        assertJapanCard(probeFelica(felica, JapanIcReader))
         assertEquals(1, felica.reconnects)
     }
 
@@ -821,7 +824,7 @@ class TransitProberTest {
             null,
             arrayOf(Exchange(requestSystemCodes, "0F0D$discoveredIdm"), Exchange(pollJapan, pollReply(polledIdm, 0x0003)), *japanCard(polledIdm)),
         )
-        assertJapanCard(probeFelica(felica))
+        assertJapanCard(probeFelica(felica, JapanIcReader))
         assertEquals(0, felica.reconnects)
     }
 
@@ -839,11 +842,11 @@ class TransitProberTest {
         val felica = FakeFelica(
             discoveredIdm.hexToByteArray(),
             0xFE00,
-            arrayOf(Exchange(requestSystemCodes, "不理"), Exchange(pollJapan, "不理")),
+            arrayOf(Exchange(requestSystemCodes, "不理"), Exchange(pollJapan, "不理"), Exchange(pollOctopus, "不理")),
         )
         assertEquals(TransitResult.NotTransitCard, probeFelica(felica))
-        // 每次没应答都重连一次，确认卡还在
-        assertEquals(2, felica.reconnects)
+        // 每次没应答都重连一次，确认卡还在：请求系统码、日本卡、八达通各一次
+        assertEquals(3, felica.reconnects)
     }
 
     @Test fun `a garbled poll reply means the system is not there`() {
@@ -965,6 +968,166 @@ class TransitProberTest {
             listOf(TransitGap(TransitPart.BALANCE, TransitGap.Cause.LOST), TransitGap(TransitPart.TRANSACTIONS, TransitGap.Cause.LOST)),
             cards[1].gaps,
         )
+        assertEquals(0, felica.reconnects)
+    }
+
+    // ── 八达通 ──
+
+    /** 轮询八达通那个系统以后应答里的 IDm。 */
+    private val octopusIdm = "2102030405060708"
+
+    /** 八达通读余额块：存的数 5000，余额 450.0 港元。 */
+    private fun octopusCard(idm: String) =
+        arrayOf(Exchange(readFrame(idm, 0x0117, 0..0), blocksReply(idm, "00001388" + "00".repeat(12))))
+
+    private fun assertOctopus(card: TransitCard) {
+        assertEquals(TransitScheme.OCTOPUS, card.scheme)
+        assertEquals(4500L, card.balanceMinor)
+        assertTrue(card.gaps.isEmpty())
+        assertEquals(listOf(TransitNotice.OCTOPUS_OFFSET), card.notices)
+    }
+
+    @Test fun `an Octopus card found at discovery is read with a single frame`() {
+        val felica = FakeFelica(discoveredIdm.hexToByteArray(), 0x8008, octopusCard(discoveredIdm))
+        assertOctopus((probeFelica(felica) as TransitResult.Success).cards.single())
+        assertEquals(listOf("1006${discoveredIdm}011701018000"), felica.sent)
+        assertEquals(listOf(TransitProber.FELICA_TIMEOUT_MILLIS), felica.timeouts)
+        assertEquals(0, felica.reconnects)
+    }
+
+    @Test fun `an Octopus card behind another system is polled with its system code`() {
+        val felica = FakeFelica(
+            discoveredIdm.hexToByteArray(),
+            0xFE00,
+            arrayOf(
+                Exchange(requestSystemCodes, systemCodes(0xFE00, 0x8008)),
+                Exchange(pollOctopus, pollReply(octopusIdm, 0x8008)),
+                *octopusCard(octopusIdm),
+            ),
+        )
+        assertOctopus((probeFelica(felica) as TransitResult.Success).cards.single())
+        // 日本卡的系统没列出来，不轮询它；读余额用的是轮询应答里的 IDm
+        assertEquals(listOf(requestSystemCodes, pollOctopus, readFrame(octopusIdm, 0x0117, 0..0)), felica.sent)
+        assertEquals(0, felica.reconnects)
+    }
+
+    @Test fun `an old Octopus card that ignores the system code request is found by a blind poll`() {
+        val felica = FakeFelica(
+            discoveredIdm.hexToByteArray(),
+            0xFE00,
+            arrayOf(
+                Exchange(requestSystemCodes, "不理"),
+                Exchange(pollJapan, "不理"),
+                Exchange(pollOctopus, pollReply(octopusIdm, 0x8008)),
+                *octopusCard(octopusIdm),
+            ),
+        )
+        assertOctopus((probeFelica(felica) as TransitResult.Success).cards.single())
+        // 请求系统码、日本卡的轮询没应答，各重连一次
+        assertEquals(2, felica.reconnects)
+    }
+
+    @Test fun `a card with both Japanese and Octopus systems lists both`() {
+        val felica = FakeFelica(
+            discoveredIdm.hexToByteArray(),
+            0xFE00,
+            arrayOf(
+                Exchange(requestSystemCodes, systemCodes(0xFE00, 0x0003, 0x8008)),
+                Exchange(pollJapan, pollReply(polledIdm, 0x0003)),
+                *japanCard(polledIdm),
+                Exchange(pollOctopus, pollReply(octopusIdm, 0x8008)),
+                *octopusCard(octopusIdm),
+            ),
+        )
+        val cards = (probeFelica(felica) as TransitResult.Success).cards
+        assertEquals(listOf(TransitScheme.JAPAN_IC, TransitScheme.OCTOPUS), cards.map { it.scheme })
+        assertJapanCard(TransitResult.Success(listOf(cards[0])))
+        assertOctopus(cards[1])
+    }
+
+    /** 日本卡的系统被轮询到了，余额块被拒绝，记录那一帧按 [history] 回。 */
+    private fun refusedJapanCard(vararg history: Exchange) = arrayOf(
+        Exchange(requestSystemCodes, systemCodes(0x0003, 0x8008)),
+        Exchange(pollJapan, pollReply(polledIdm, 0x0003)),
+        Exchange(readFrame(polledIdm, 0x008B, 0..0), "0C07${polledIdm}01A6"),
+        *history,
+        Exchange(pollOctopus, pollReply(octopusIdm, 0x8008)),
+        *octopusCard(octopusIdm),
+    )
+
+    @Test fun `an unread Japanese system next to Octopus keeps the history gap its reader gave`() {
+        val refused = FakeFelica(
+            discoveredIdm.hexToByteArray(),
+            0xFE00,
+            refusedJapanCard(
+                Exchange(readFrame(polledIdm, 0x090F, 0..11), "0C07${polledIdm}FFA2"),
+                Exchange(readFrame(polledIdm, 0x090F, 0..0), "0C07${polledIdm}01A6"),
+            ),
+        )
+        val cards = (probeFelica(refused) as TransitResult.Success).cards
+        assertEquals(listOf(TransitScheme.JAPAN_IC, TransitScheme.OCTOPUS), cards.map { it.scheme })
+        assertNull(cards[0].balanceMinor)
+        assertEquals(
+            listOf(
+                TransitGap(TransitPart.BALANCE, TransitGap.Cause.REFUSED, sw = 0x01A6),
+                TransitGap(TransitPart.TRANSACTIONS, TransitGap.Cause.REFUSED, sw = 0x01A6),
+            ),
+            cards[0].gaps,
+        )
+        assertOctopus(cards[1])
+    }
+
+    @Test fun `an unread Japanese system whose history was read empty gets no made-up history gap`() {
+        val empty = FakeFelica(
+            discoveredIdm.hexToByteArray(),
+            0xFE00,
+            refusedJapanCard(Exchange(readFrame(polledIdm, 0x090F, 0..11), blocksReply(polledIdm, *Array(12) { "00".repeat(16) }))),
+        )
+        val cards = (probeFelica(empty) as TransitResult.Success).cards
+        // 记录读过了、卡里没有：页面说「卡里没有交易记录」，不说「记录没有接着读」
+        assertEquals(listOf(TransitGap(TransitPart.BALANCE, TransitGap.Cause.REFUSED, sw = 0x01A6)), cards[0].gaps)
+        assertTrue(cards[0].transactions.isEmpty())
+        assertOctopus(cards[1])
+    }
+
+    @Test fun `a refused Octopus system next to a Japanese card is listed with only its balance gap`() {
+        val felica = FakeFelica(
+            discoveredIdm.hexToByteArray(),
+            0xFE00,
+            arrayOf(
+                Exchange(requestSystemCodes, systemCodes(0x0003, 0x8008)),
+                Exchange(pollJapan, pollReply(polledIdm, 0x0003)),
+                *japanCard(polledIdm),
+                Exchange(pollOctopus, pollReply(octopusIdm, 0x8008)),
+                Exchange(readFrame(octopusIdm, 0x0117, 0..0), "0C07${octopusIdm}01A8"),
+            ),
+        )
+        val cards = (probeFelica(felica) as TransitResult.Success).cards
+        assertEquals(listOf(TransitScheme.JAPAN_IC, TransitScheme.OCTOPUS), cards.map { it.scheme })
+        // 八达通页面上只有余额：没有卡号、有效期、记录的缺口
+        assertEquals(listOf(TransitGap(TransitPart.BALANCE, TransitGap.Cause.REFUSED, sw = 0x01A8)), cards[1].gaps)
+        assertNull(cards[1].balanceMinor)
+    }
+
+    @Test fun `a refused Octopus card on its own is a failure on the balance`() {
+        val felica = FakeFelica(
+            discoveredIdm.hexToByteArray(),
+            0x8008,
+            arrayOf(Exchange(readFrame(discoveredIdm, 0x0117, 0..0), "0C07${discoveredIdm}01A8")),
+        )
+        assertEquals(
+            TransitResult.Failed(TransitScheme.OCTOPUS, TransitGap(TransitPart.BALANCE, TransitGap.Cause.REFUSED, sw = 0x01A8)),
+            probeFelica(felica),
+        )
+    }
+
+    @Test fun `an Octopus card removed while its balance is read is lost as Octopus`() {
+        val felica = FakeFelica(
+            discoveredIdm.hexToByteArray(),
+            0x8008,
+            arrayOf(Exchange(readFrame(discoveredIdm, 0x0117, 0..0), "断开")),
+        )
+        assertEquals(TransitResult.Lost(TransitScheme.OCTOPUS), probeFelica(felica))
         assertEquals(0, felica.reconnects)
     }
 }

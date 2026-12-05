@@ -52,8 +52,11 @@ internal object JapanIcReader : FelicaCardReader {
 
         if (balance == null && history.isEmpty()) {
             if (historyGap?.cause == TransitGap.Cause.LOST) return TransitResult.Lost(scheme)
-            // 读到了一个不合常理的余额也要说出来；别的情况一项都没读到
-            if (balanceGap?.cause != TransitGap.Cause.IMPLAUSIBLE) return TransitResult.Failed(scheme, checkNotNull(balanceGap))
+            // 读到了一个不合常理的余额也要说出来；别的情况一项都没读到。记录那部分照实带上：
+            // 可能读过、卡里本来就没有记录（没有缺口），也可能被拒绝或到点没读
+            if (balanceGap?.cause != TransitGap.Cause.IMPLAUSIBLE) {
+                return TransitResult.Failed(scheme, checkNotNull(balanceGap), otherGaps = listOfNotNull(historyGap))
+            }
         }
         return TransitResult.Success(
             listOf(

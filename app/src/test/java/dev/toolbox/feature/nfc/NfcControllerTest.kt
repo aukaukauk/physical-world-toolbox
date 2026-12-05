@@ -241,6 +241,12 @@ class NfcControllerTest {
             TransitResult.Lost(TransitScheme.T_UNION) to TransitOutcome.Interrupted(TransitScheme.T_UNION),
             TransitResult.Lost(null) to TransitOutcome.Interrupted(null),
             TransitResult.Failed(TransitScheme.T_UNION, gap) to TransitOutcome.Failed(TransitScheme.T_UNION, gap),
+            // 读卡器给的其余缺口只在几个应用一起列出时用，单独失败时页面只说关键那一步
+            TransitResult.Failed(
+                TransitScheme.JAPAN_IC,
+                gap,
+                otherGaps = listOf(TransitGap(TransitPart.TRANSACTIONS, TransitGap.Cause.OUT_OF_TIME)),
+            ) to TransitOutcome.Failed(TransitScheme.JAPAN_IC, gap),
         )
         for ((result, outcome) in cases) {
             c.onTag(FakeTag(hasIsoDep = true, transit = result))

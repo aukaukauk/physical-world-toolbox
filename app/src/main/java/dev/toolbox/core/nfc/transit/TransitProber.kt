@@ -74,7 +74,7 @@ object TransitProber {
 private val WALLET_VARIANTS: List<WalletVariant> = listOf(TUnionWallet, CityUnionWallet, ShenzhenWallet, WuhanWallet, LingnanWallet)
 
 /** 认得的 FeliCa 系统，按轮询的顺序。 */
-private val FELICA_CARDS: List<FelicaCardReader> = listOf(JapanIcReader)
+private val FELICA_CARDS: List<FelicaCardReader> = listOf(JapanIcReader, OctopusReader)
 
 /**
  * APDU 路的一次探测。只用一次。
@@ -282,16 +282,14 @@ private fun combine(outcomes: List<TransitResult>): TransitResult? {
  */
 private fun cardsOf(outcome: TransitResult): List<TransitCard> = when (outcome) {
     is TransitResult.Success -> outcome.cards
-    // 钱包读卡器只在余额没读成、又没有卡信息时给这个；它余额没读成就不再读记录，所以记录的缺口记同一个原因。
-    // 日本交通 IC 卡余额没读成时照样读记录，这样推断对它不成立；FeliCa 路现在只认这一个系统，它的 Failed
-    // 只会单独出现、由 combine 原样返回，到不了这里。再认第二个 FeliCa 系统以前，要让读卡器自己给出记录那部分的缺口
-    is TransitResult.Failed -> listOf(
-        unreadCard(
-            outcome.scheme,
-            outcome.gap,
+    is TransitResult.Failed -> {
+        // 读卡器给了其余各部分的缺口就照用（日本交通 IC 卡余额没读成时照样读记录）。没给的是钱包读卡器：
+        // 它只在余额没读成、又没有卡信息时给这个，余额没读成就不再读记录，所以记录的缺口记同一个原因
+        val others = outcome.otherGaps ?: listOfNotNull(
             TransitGap(TransitPart.TRANSACTIONS, outcome.gap.cause, outcome.gap.sw).takeIf { outcome.scheme.hasTransactions },
-        ),
-    )
+        )
+        listOf(unreadCard(outcome.scheme, outcome.gap, *others.toTypedArray()))
+    }
     // 认出以后卡就拿开了：后面没来得及读的每一部分各记一条，只记这种卡页面上有的部分
     is TransitResult.Lost -> listOfNotNull(
         outcome.scheme?.let { scheme ->
@@ -316,7 +314,7 @@ private fun unreadCard(scheme: TransitScheme, vararg gaps: TransitGap?) = Transi
     gaps = gaps.filterNotNull(),
 )
 
-/** 页面上有卡号或有效期的行（日本交通 IC 卡两样都没有）。 */
+/** 页面上有卡号或有效期的行（日本交通 IC 卡、八达通两样都没有）。 */
 private val TransitScheme.hasCardInfo: Boolean
     get() = TransitField.CARD_NUMBER in fields || TransitField.VALIDITY in fields
 
