@@ -50,6 +50,19 @@ class TapUiStateTest {
     }
 
     @Test
+    fun `restarting clears the notice but keeps history and reference`() {
+        val before = TapSession().tap().toggleReference().tap()
+            .after(TapSnapshot(TapPhase.ARMED, notice = TapNotice.OVERLAP))
+        assertEquals(TapNotice.OVERLAP, before.notice)
+        val after = before.restarted()
+        assertNull(after.notice)
+        assertEquals(before.history, after.history)
+        assertEquals(before.reference, after.reference)
+        assertEquals(before.nextNumber, after.nextNumber)
+        assertEquals(TapNote.HINT_CALIBRATING, TapUiState(listening = true, session = after).note)
+    }
+
+    @Test
     fun `reference survives being pushed out of the history`() {
         var s = TapSession().tap().toggleReference()
         repeat(30) { s = s.tap() }

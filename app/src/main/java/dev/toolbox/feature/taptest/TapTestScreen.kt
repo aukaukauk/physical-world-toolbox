@@ -332,7 +332,7 @@ private fun panelNote(state: TapUiState): PanelNoteText = when (val kind = state
 
 /**
  * 频谱柱：[TapMath.BANDS] 根，高度是这一下每个频段相对最强频段的电平（[TapMath.barFraction]）。主频所在的那根是白色；
- * 有参照时每根柱子上有一道短横线，是参照那一下的高度。没有数据时只画一排矮的浅色柱子。
+ * 有参照时每根柱子上有一道短横线，是参照那一下的高度；落在柱子里面时用柱子的反色。没有数据时只画一排矮的浅色柱子。
  */
 @Composable
 private fun TapBars(current: FloatArray?, reference: FloatArray?, peakBand: Int, modifier: Modifier) {
@@ -351,11 +351,16 @@ private fun TapBars(current: FloatArray?, reference: FloatArray?, peakBand: Int,
                 b == peakBand -> colors.card
                 else -> colors.ink
             }
-            drawRoundRect(color, Offset(x, size.height - h), Size(w, h), radius)
+            val barTop = size.height - h
+            drawRoundRect(color, Offset(x, barTop), Size(w, h), radius)
             if (reference != null) {
                 val markH = 3.dp.toPx()
                 val y = size.height - max(minH, TapMath.barFraction(reference[b]) * size.height)
-                drawRect(colors.ink, Offset(x, (y - markH).coerceAtLeast(0f)), Size(w, markH))
+                val markTop = (y - markH).coerceAtLeast(0f)
+                // 参照比这一下低时短横线落在柱子里面，和柱子同色就看不见，所以换成柱子的反色
+                val inside = current != null && markTop + markH / 2f >= barTop
+                val markColor = if (inside && b != peakBand) colors.card else colors.ink
+                drawRect(markColor, Offset(x, markTop), Size(w, markH))
             }
         }
     }

@@ -48,7 +48,7 @@ enum class TapNote {
  *
  * @property history 最新的在前，最多 [MAX_HISTORY] 条。
  * @property reference 被设为参照的那一下；只在内存里，离开页面就没了。被挤出历史也还留着。
- * @property notice 最近一下为什么作废；开始截取下一下、出了新结果时清掉。
+ * @property notice 最近一下为什么作废；开始截取下一下、出了新结果、重新开始监听时清掉。
  */
 data class TapSession(
     val history: List<TapRecord> = emptyList(),
@@ -72,6 +72,9 @@ data class TapSession(
             else -> this
         }
     }
+
+    /** 重新开始监听：上一轮的作废原因不再相关，清掉；历史和参照留着。 */
+    fun restarted(): TapSession = if (notice == null) this else copy(notice = null)
 
     /** 把当前这一下设为参照；它已经是参照时取消参照。没有当前这一下时不变。 */
     fun toggleReference(): TapSession {
@@ -187,6 +190,7 @@ class TapTestViewModel(private val microphone: MicrophoneSource?) : ViewModel() 
         if (running.value) {
             stop()
         } else if (microphone != null) {
+            session.update { it.restarted() }
             running.value = true
         }
     }
