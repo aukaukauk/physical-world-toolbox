@@ -15,9 +15,9 @@ class CellLogCsvTest {
     private val t = 1_796_454_000_000L
 
     private fun lines(text: String): List<String> {
-        assertTrue("以 BOM 开头", text.startsWith("﻿"))
+        assertTrue("以 BOM 开头", text.startsWith("\uFEFF"))
         assertTrue("行尾是 CRLF", text.endsWith("\r\n"))
-        return text.removePrefix("﻿").removeSuffix("\r\n").split("\r\n")
+        return text.removePrefix("\uFEFF").removeSuffix("\r\n").split("\r\n")
     }
 
     @Test

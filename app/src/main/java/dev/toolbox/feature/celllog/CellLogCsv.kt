@@ -26,7 +26,7 @@ internal object CellLogCsv {
     private val TIME = DateTimeFormatter.ISO_OFFSET_DATE_TIME
 
     fun write(out: Appendable, cells: List<LoggedCell>, zone: ZoneId) {
-        out.append('﻿')
+        out.append('\uFEFF')
         out.append(COLUMNS.joinToString(",")).append("\r\n")
         for (cell in cells) {
             val site = if (cell.rat == CellRat.LTE) lteSite(cell.cellId) else null
