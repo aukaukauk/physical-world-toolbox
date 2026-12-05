@@ -93,7 +93,8 @@ internal object InputDevices {
  * - 摇杆：来源是摇杆、动作是 MOVE、设备在列表里才处理（吃掉）；其余（鼠标悬停、滚轮）照常分发。
  *   手柄事件是成批来的，先按顺序处理历史采样，再处理当前值。
  * - 按键：[shouldConsumeKey] 为真、并且设备在列表里才处理（吃掉）。设备不在列表里（刚连上、列表回调还没到）
- *   时重列一次。长按的重复事件只吃掉、不记。
+ *   时重列一次；重列后还不在（媒体键、翻页笔这类不列的设备），到设备列表下次变化前都直接放过，不再重列。
+ *   长按的重复事件只吃掉、不记，也不触发重列。
  */
 internal class InputTapListener(
     private val context: Context,
@@ -121,10 +122,14 @@ internal class InputTapListener(
     override fun onKey(event: KeyEvent): Boolean {
         val id = event.deviceId
         if (!vm.isListed(id)) {
+            if (event.repeatCount > 0 || !vm.shouldRelist(id)) return false
             val device = event.device ?: return false
             if (!shouldConsumeKey(device.isExternal, device.isVirtual, event.source)) return false
             vm.onDevices(InputDevices.list(context))
-            if (!vm.isListed(id)) return false
+            if (!vm.isListed(id)) {
+                vm.markUnlisted(id)
+                return false
+            }
         } else if (!shouldConsumeKey(external = true, virtual = false, source = event.source)) {
             // 列表里的设备都是外接、非虚拟的；只看这个事件的来源（键盘带触控板时，触控板的返回是鼠标来源）
             return false

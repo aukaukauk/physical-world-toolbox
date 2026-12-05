@@ -216,7 +216,7 @@ fun InputTestScreen(
             AxesCard(pad)
             NoteBar(stringResource(R.string.inputtest_note_limit_pad), label = stringResource(R.string.ui_note_limit))
         } else {
-            KeyboardPanel(device, state.keys, state.idle)
+            KeyboardPanel(device, state.keys)
             DevicePicker(state, actions.onSelect)
             PressedKeysCard(state.keys)
             LogCard(state.keys)
@@ -412,7 +412,7 @@ private fun StickPlot(label: String, stick: StickView, modifier: Modifier = Modi
 }
 
 @Composable
-private fun KeyboardPanel(device: InputDeviceInfo, keys: KeysView, idle: IdleHint) {
+private fun KeyboardPanel(device: InputDeviceInfo, keys: KeysView) {
     val category = Category.DEVICE.color
     val colors = ToolboxTheme.colors
     val typography = ToolboxTheme.typography
@@ -431,7 +431,6 @@ private fun KeyboardPanel(device: InputDeviceInfo, keys: KeysView, idle: IdleHin
             style = typography.bodyStrong,
             color = colors.ink,
         )
-        IdleLine(idle)
     }
 }
 
@@ -535,10 +534,12 @@ private fun TriggersCard(pad: PadView) {
             KeyEvent.KEYCODE_DPAD_RIGHT to R.string.inputtest_dpad_right,
             KeyEvent.KEYCODE_DPAD_DOWN to R.string.inputtest_dpad_down,
         ).filter { it.first in pad.dpad }.map { stringResource(it.second) }
-        FieldRow(
-            stringResource(R.string.inputtest_dpad),
-            if (arrows.isEmpty()) stringResource(R.string.inputtest_dpad_none) else arrows.joinToString(" "),
-        )
+        val dpadText = when {
+            !pad.hasDpad -> stringResource(R.string.value_missing)
+            arrows.isEmpty() -> stringResource(R.string.inputtest_dpad_none)
+            else -> arrows.joinToString(" ")
+        }
+        FieldRow(stringResource(R.string.inputtest_dpad), dpadText)
     }
 }
 

@@ -64,12 +64,14 @@ data class PadView(
     val rightTrigger: TriggerView?,
     /** 按着的方向键（键码），按键和方向键轴两种来源合在一起。 */
     val dpad: Set<Int>,
+    /** 有方向键轴，或者设备声明了方向键。都没有时方向键那一行不写「没有按」。 */
+    val hasDpad: Boolean,
     val rateHz: Float?,
     val axes: List<Pair<AxisInfo, Float>>,
     val rest: RestOutcome?,
 )
 
-/** 连上了但还没收到过事件时的提示。 */
+/** 手柄连上了但还没收到过事件时的提示。键盘不给：两句话说的是摇杆和手柄模式。 */
 enum class IdleHint { NONE, WAITING, SLOW }
 
 data class InputTestUiState(
@@ -115,11 +117,15 @@ class InputTestSession {
     private var manual = false
     private var restRun: RestRun? = null
 
+    /** 重列过一次仍不在列表里的设备（媒体键、翻页笔这类），列表下次变化前不再为它们重列。 */
+    private val unlisted = HashSet<Int>()
+
     val selected: Int? get() = selectedId
     val restMeasuring: Boolean get() = restRun != null
 
     fun setDevices(list: List<InputDeviceInfo>, nowMillis: Long) {
         devices = list
+        unlisted.clear()
         val ids = list.mapTo(HashSet()) { it.id }
         states.keys.retainAll(ids)
         for (info in list) {
@@ -139,6 +145,14 @@ class InputTestSession {
     }
 
     fun isListed(deviceId: Int): Boolean = deviceId in states
+
+    /** 这台设备的按键要不要触发重列：重列过一次还不在列表里的，到下次 [setDevices] 之前都不再重列。 */
+    fun shouldRelist(deviceId: Int): Boolean = deviceId !in states && deviceId !in unlisted
+
+    /** 重列以后这台设备仍不在列表里：记下来，免得它的每个按键都重列一遍。 */
+    fun markUnlisted(deviceId: Int) {
+        if (deviceId !in states) unlisted += deviceId
+    }
 
     /** 手柄各轴的轴号（按采样数组的顺序）；不是列表里的手柄返回 null。 */
     fun axesOf(deviceId: Int): IntArray? = states[deviceId]?.pad?.axisIds
@@ -236,14 +250,14 @@ class InputTestSession {
         val s = selectedState() ?: return InputTestUiState(devices = devices, selectedId = selectedId)
         val pad = s.pad
         val idle = when {
-            s.events > 0 -> IdleHint.NONE
+            pad == null || s.events > 0 -> IdleHint.NONE
             nowMillis - s.addedAtMillis >= SLOW_HINT_MILLIS -> IdleHint.SLOW
             else -> IdleHint.WAITING
         }
         return InputTestUiState(
             devices = devices,
             selectedId = selectedId,
-            pad = pad?.let { padView(it, s.keys, s.rest, nowMillis) },
+            pad = pad?.let { padView(it, s.info, s.keys, s.rest, nowMillis) },
             keys = keysView(s.keys, if (pad != null) declaredChips(s.info, pad.layout) else emptyList()),
             idle = idle,
             restMeasuring = restRun?.let { it.deviceId == selectedId } == true,
@@ -261,7 +275,7 @@ class InputTestSession {
     private fun defaultSelection(): Int? =
         (devices.firstOrNull { it.kind == DeviceKind.GAMEPAD } ?: devices.firstOrNull())?.id
 
-    private fun padView(pad: GamepadTracker, keys: KeyTracker, rest: RestOutcome?, nowMillis: Long): PadView {
+    private fun padView(pad: GamepadTracker, info: InputDeviceInfo, keys: KeyTracker, rest: RestOutcome?, nowMillis: Long): PadView {
         fun stick(tracker: StickTracker?, axes: StickAxes?): StickView? {
             if (tracker == null || axes == null) return null
             return StickView(tracker.x, tracker.y, tracker.hasData, tracker.trail(), flatOf(pad, axes), tracker.roundness())
@@ -273,6 +287,7 @@ class InputTestSession {
             leftTrigger = pad.trigger(left = true),
             rightTrigger = pad.trigger(left = false),
             dpad = StandardButtons.DPAD.filter { keys.isPressed(it.code) }.mapTo(LinkedHashSet()) { it.code },
+            hasDpad = pad.layout.hat != null || info.declaredKeys.any { k -> StandardButtons.DPAD.any { it.code == k.code } },
             rateHz = pad.rateHz(nowMillis),
             axes = pad.axes.map { it to pad.value(it.axis) },
             rest = rest,

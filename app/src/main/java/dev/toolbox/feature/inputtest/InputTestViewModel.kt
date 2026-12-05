@@ -54,6 +54,10 @@ class InputTestViewModel(
 
     fun isListed(deviceId: Int): Boolean = session.isListed(deviceId)
 
+    fun shouldRelist(deviceId: Int): Boolean = session.shouldRelist(deviceId)
+
+    fun markUnlisted(deviceId: Int) = session.markUnlisted(deviceId)
+
     /** 手柄各轴的轴号；不是列表里的手柄返回 null（这时摇杆事件不归本页处理）。 */
     fun axesOf(deviceId: Int): IntArray? = session.axesOf(deviceId)
 

@@ -61,6 +61,41 @@ class GamepadTrackerTest {
         assertNull(t.restsAbove)
     }
 
+    /** 没有扳机轴的手柄：Z、RZ 被推测成扳机，声明范围是 −1..1。 */
+    private val guessedAxes = listOf(
+        axis(MotionEvent.AXIS_X, "X"),
+        axis(MotionEvent.AXIS_Y, "Y"),
+        axis(MotionEvent.AXIS_Z, "Z"),
+        axis(MotionEvent.AXIS_RZ, "RZ"),
+        axis(MotionEvent.AXIS_RX, "RX"),
+        axis(MotionEvent.AXIS_RY, "RY"),
+    )
+
+    private fun guessedSample(z: Float) = floatArrayOf(0f, 0f, z, -1f, 0f, 0f)
+
+    @Test
+    fun `a guessed trigger with a minus one to one range is judged against that range`() {
+        val pad = GamepadTracker(guessedAxes, KeyTracker())
+        assertTrue(pad.layout.triggersGuessed)
+        listOf(-1f, 0.8f, -1f).forEachIndexed { i, v -> pad.onSample(i * 8L, guessedSample(v)) }
+        val t = pad.trigger(left = true)!!
+        assertNull(t.restsAbove)
+        assertEquals(0.8f, t.shortOfFull!!, 0f)
+        assertEquals(0f, t.fraction, 0f)
+        pad.onSample(24, guessedSample(1f))
+        assertNull(pad.trigger(left = true)!!.shortOfFull)
+        assertEquals(1f, pad.trigger(left = true)!!.fraction, 0f)
+    }
+
+    @Test
+    fun `a guessed trigger resting above minus one is reported`() {
+        val pad = GamepadTracker(guessedAxes, KeyTracker())
+        listOf(-0.9f, -0.9f).forEachIndexed { i, v -> pad.onSample(i * 8L, guessedSample(v)) }
+        val t = pad.trigger(left = true)!!
+        assertEquals(-0.9f, t.restsAbove!!, 0f)
+        assertEquals(0.05f, t.fraction, 1e-6f)
+    }
+
     @Test
     fun `event rate at 8 ms intervals is 125 Hz and goes away after a second of silence`() {
         val pad = GamepadTracker(axes, KeyTracker())

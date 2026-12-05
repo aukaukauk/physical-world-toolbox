@@ -154,6 +154,47 @@ class InputTestSessionTest {
         assertEquals(IdleHint.NONE, s.snapshot(11_000).idle)
     }
 
+    @Test
+    fun `a keyboard gets no idle hint because both lines talk about sticks and gamepad modes`() {
+        val s = InputTestSession()
+        s.setDevices(listOf(keyboard(1)), 1_000)
+        assertEquals(IdleHint.NONE, s.snapshot(1_000).idle)
+        assertEquals(IdleHint.NONE, s.snapshot(20_000).idle)
+    }
+
+    // ── 重列 ──
+
+    @Test
+    fun `an unlisted device is relisted once until the list changes`() {
+        val s = InputTestSession()
+        s.setDevices(listOf(pad(2)), 0)
+        assertFalse(s.shouldRelist(2))
+        assertTrue(s.shouldRelist(9))
+        s.setDevices(listOf(pad(2)), 10)
+        s.markUnlisted(9)
+        assertFalse(s.shouldRelist(9))
+        assertFalse(s.shouldRelist(9))
+        // 别的设备照样能重列一次
+        assertTrue(s.shouldRelist(11))
+        // 列表变了（比如这台设备换了模式重新连上）就再给一次机会
+        s.setDevices(listOf(pad(2)), 20)
+        assertTrue(s.shouldRelist(9))
+    }
+
+    // ── 方向键 ──
+
+    @Test
+    fun `the dpad row knows whether the device has a dpad at all`() {
+        val noHat = padAxes.take(4)
+        val s = InputTestSession()
+        s.setDevices(listOf(pad(2), pad(3, axes = noHat, declared = emptyList()), pad(4, axes = noHat, declared = StandardButtons.ALL)), 0)
+        assertTrue(s.snapshot(0).pad!!.hasDpad)
+        s.select(3)
+        assertFalse(s.snapshot(0).pad!!.hasDpad)
+        s.select(4)
+        assertTrue(s.snapshot(0).pad!!.hasDpad)
+    }
+
     // ── 按键胶囊 ──
 
     @Test
