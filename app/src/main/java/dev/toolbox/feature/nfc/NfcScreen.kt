@@ -716,6 +716,8 @@ private fun schemeName(scheme: TransitScheme): String = stringResource(
         TransitScheme.LINGNAN -> R.string.nfc_transit_scheme_lingnan
         TransitScheme.JAPAN_IC -> R.string.nfc_transit_scheme_japan_ic
         TransitScheme.OCTOPUS -> R.string.nfc_transit_scheme_octopus
+        TransitScheme.TMONEY -> R.string.nfc_transit_scheme_tmoney
+        TransitScheme.CASHBEE -> R.string.nfc_transit_scheme_cashbee
     },
 )
 
@@ -725,6 +727,7 @@ private fun unitName(currency: TransitCurrency): String = stringResource(
         TransitCurrency.CNY -> R.string.nfc_transit_unit_cny
         TransitCurrency.JPY -> R.string.nfc_transit_unit_jpy
         TransitCurrency.HKD -> R.string.nfc_transit_unit_hkd
+        TransitCurrency.KRW -> R.string.nfc_transit_unit_krw
     },
 )
 
@@ -752,6 +755,7 @@ private fun noticeText(notice: TransitNotice): String = stringResource(
         TransitNotice.LINGNAN_NO_YEAR -> R.string.nfc_transit_notice_lingnan
         TransitNotice.JAPAN_IC -> R.string.nfc_transit_notice_japan
         TransitNotice.OCTOPUS_OFFSET -> R.string.nfc_transit_notice_octopus
+        TransitNotice.KSX_NOT_PREPAID -> R.string.nfc_transit_notice_ksx_not_prepaid
     },
 )
 
@@ -1280,6 +1284,42 @@ private fun NfcTransitOctopusPreview() = NfcPreviewFrame(transitPreviewState(Tra
 @Composable
 private fun NfcTransitOctopusOwingPreview() = NfcPreviewFrame(
     transitPreviewState(TransitOutcome.Cards(listOf(previewOctopusCard.copy(balanceMinor = -150)))),
+)
+
+/** T-money：卡号 16 位，记录带交易后余额，一条记录的时间组不成合法日期（写「—」）。 */
+private val previewTmoneyCard = TransitCard(
+    scheme = TransitScheme.TMONEY,
+    cardNumber = "1234567890123456",
+    balanceMinor = 1590,
+    validFrom = LocalDate.of(2024, 4, 18),
+    validUntil = LocalDate.of(2029, 4, 17),
+    transactions = listOf(
+        TransitTransaction(LocalDateTime.of(2026, 12, 1, 8, 30, 15), 1250, TransitTransaction.Kind.PURCHASE, null, balanceAfterMinor = 1590),
+        TransitTransaction(LocalDateTime.of(2026, 11, 30, 19, 15), 2000, TransitTransaction.Kind.RECHARGE, null, balanceAfterMinor = 2840),
+        TransitTransaction(null, 1400, TransitTransaction.Kind.PURCHASE, null, balanceAfterMinor = 840),
+    ),
+)
+
+@Preview(name = "交通卡 · T-money", widthDp = 390, heightDp = 1200)
+@Composable
+private fun NfcTransitTmoneyPreview() = NfcPreviewFrame(transitPreviewState(TransitOutcome.Cards(listOf(previewTmoneyCard))))
+
+@Preview(name = "交通卡 · Cashbee · 不是储值卡 · 卡号没读到 · 360 dp 大字", widthDp = 360, heightDp = 1400, fontScale = 1.3f)
+@Composable
+private fun NfcTransitCashbeePreview() = NfcPreviewFrame(
+    transitPreviewState(
+        TransitOutcome.Cards(
+            listOf(
+                previewTmoneyCard.copy(
+                    scheme = TransitScheme.CASHBEE,
+                    cardNumber = null,
+                    balanceMinor = 0,
+                    gaps = listOf(TransitGap(TransitPart.CARD_INFO, TransitGap.Cause.MALFORMED)),
+                    notices = listOf(TransitNotice.KSX_NOT_PREPAID),
+                ),
+            ),
+        ),
+    ),
 )
 
 @Preview(name = "交通卡 · 读到一半被拿开", widthDp = 390, heightDp = 844)

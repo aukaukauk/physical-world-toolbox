@@ -29,6 +29,12 @@ class TransitProberTest {
     /** 武汉通、岭南通排在钱包族最后：前面的读完以后各选一次（这里都回 6A82）。 */
     private val lastWalletsAbsent = arrayOf(Exchange(wuhanSelect, "6A82"), Exchange(lingnanSelect, "6A82"))
 
+    private val tmoneySelect = "00A4040007D410000003000100"
+    private val cashbeeSelect = "00A4040007D410000014000100"
+
+    /** 国内钱包一个都没认出时才试韩国卡：T-money、Cashbee 各选一次（这里都回 6A82）。 */
+    private val koreaAbsent = arrayOf(Exchange(tmoneySelect, "6A82"), Exchange(cashbeeSelect, "6A82"))
+
     /** 构造的公共应用信息：卡号 3100000000000000001，启用日 2024-02-29，有效期 2034-02-28。 */
     private val publicInfo = "00000000000000000201" + "03100000000000000001" + "202402292034022800009000"
 
@@ -116,8 +122,9 @@ class TransitProberTest {
 
     private fun probe(tag: FakeTag): TransitResult? = TransitProber.read(tag, clock).also { tag.assertDone() }
 
+    /** 只探测给出的这几项钱包，不带后面的韩国卡一族。 */
     private fun probe(tag: FakeTag, vararg wallets: WalletVariant): TransitResult? =
-        TransitProber.read(tag, clock, wallets.toList()).also { tag.assertDone() }
+        TransitProber.read(tag, clock, wallets.toList(), ksx6924 = emptyList()).also { tag.assertDone() }
 
     /** 测试用的钱包：读法和交通联合一样，只是选应用的命令、射频类型不同。 */
     private class TestWallet(
@@ -166,9 +173,15 @@ class TransitProberTest {
     }
 
     @Test fun absentApplicationIsNotATransitCard() {
-        val tag = typeA(Exchange(select, "6A82"), Exchange(cityUnionSelect, "6A82"), Exchange(shenzhenSelect, "6A82"), *lastWalletsAbsent)
+        val tag = typeA(
+            Exchange(select, "6A82"),
+            Exchange(cityUnionSelect, "6A82"),
+            Exchange(shenzhenSelect, "6A82"),
+            *lastWalletsAbsent,
+            *koreaAbsent,
+        )
         assertEquals(TransitResult.NotTransitCard, probe(tag))
-        assertEquals(List(5) { TransitProber.PROBE_TIMEOUT_MILLIS }, tag.timeouts)
+        assertEquals(List(7) { TransitProber.PROBE_TIMEOUT_MILLIS }, tag.timeouts)
         assertEquals(1, tag.closes)
     }
 
@@ -180,13 +193,27 @@ class TransitProberTest {
         // 别的钱包回 6A82：只有交通联合选不中，照样报出来
         assertEquals(
             TransitResult.Failed(TransitScheme.T_UNION, TransitGap(TransitPart.IDENTIFY, TransitGap.Cause.REFUSED, 0x6985)),
-            probe(typeA(Exchange(select, "6985"), Exchange(cityUnionSelect, "6A82"), Exchange(shenzhenSelect, "6A82"), *lastWalletsAbsent)),
+            probe(
+                typeA(
+                    Exchange(select, "6985"),
+                    Exchange(cityUnionSelect, "6A82"),
+                    Exchange(shenzhenSelect, "6A82"),
+                    *lastWalletsAbsent,
+                    *koreaAbsent,
+                ),
+            ),
         )
     }
 
     @Test fun silentFirstCommandReconnectsToTellAbsentFromRemoved() {
         val stillThere =
-            typeA(Exchange(select, "不理"), Exchange(cityUnionSelect, "6A82"), Exchange(shenzhenSelect, "6A82"), *lastWalletsAbsent)
+            typeA(
+                Exchange(select, "不理"),
+                Exchange(cityUnionSelect, "6A82"),
+                Exchange(shenzhenSelect, "6A82"),
+                *lastWalletsAbsent,
+                *koreaAbsent,
+            )
         assertEquals(TransitResult.NotTransitCard, probe(stillThere))
         assertEquals(1, stillThere.reconnects)
         assertEquals(1, stillThere.closes)
@@ -557,7 +584,7 @@ class TransitProberTest {
         // B 型卡上住建部那一项不试：回放里没有它的选应用，发了就会失败
         val tag = FakeTag(
             setOf(TransitTech.ISO_DEP_B),
-            arrayOf(Exchange(select, "6A82"), Exchange(shenzhenSelect, "6A82"), *lastWalletsAbsent),
+            arrayOf(Exchange(select, "6A82"), Exchange(shenzhenSelect, "6A82"), *lastWalletsAbsent, *koreaAbsent),
         )
         assertEquals(TransitResult.NotTransitCard, probe(tag))
         assertFalse(tag.sent.contains(cityUnionSelect))
@@ -679,6 +706,155 @@ class TransitProberTest {
             ),
             cards[1].gaps,
         )
+        assertEquals(0, tag.reconnects)
+    }
+
+    // ── 韩国卡 ──
+
+    /** 钱包信息（47 字节）：预付卡，卡号 1234567890123456，有效期 2024-04-18 到 2029-04-17。 */
+    private fun koreaPurse(issuer: String) =
+        "001001" + issuer + "1234567890123456" + "1357924680" + "20240418" + "20290417" + "0100" + "0007A120" + "0000" + "00".repeat(14)
+
+    private fun koreaFci(issuer: String) = "6F31B02F" + koreaPurse(issuer) + "9000"
+
+    private val koreaBalance = "904C000004"
+
+    /** 选中以后读余额（1590 韩元）、记录（没有）。 */
+    private val koreaRead = arrayOf(Exchange(koreaBalance, "000006369000"), Exchange("00B2012400", "6A83"))
+
+    /** 国内钱包族在这种标签上该发的选应用，都回 6A82。 */
+    private fun walletsAbsent(tech: TransitTech) =
+        arrayOf(Exchange(select, "6A82"), *cityUnionAbsent(tech), Exchange(shenzhenSelect, "6A82"), *lastWalletsAbsent)
+
+    @Test fun `a Cashbee-only card is found after every wallet and T-money`() {
+        for (tech in apduTechs) {
+            val tag = FakeTag(
+                setOf(tech),
+                arrayOf(*walletsAbsent(tech), Exchange(tmoneySelect, "6A82"), Exchange(cashbeeSelect, koreaFci("0B")), *koreaRead),
+            )
+            val card = (probe(tag) as TransitResult.Success).cards.single()
+            assertEquals(TransitScheme.CASHBEE, card.scheme)
+            assertEquals(1590L, card.balanceMinor)
+            assertEquals("1234567890123456", card.cardNumber)
+            assertTrue(card.gaps.isEmpty())
+            // 钱包族的选应用全发了，T-money 一次，然后认出 Cashbee；后面再没有别的探测
+            val selects = walletsAbsent(tech).map { it.command } + tmoneySelect + cashbeeSelect
+            assertEquals(selects, tag.sent.filter { it.startsWith("00A404") })
+            assertEquals(List(selects.size) { TransitProber.PROBE_TIMEOUT_MILLIS } + TransitProber.READ_TIMEOUT_MILLIS, tag.timeouts)
+            assertEquals(0, tag.reconnects)
+            assertEquals(1, tag.closes)
+        }
+    }
+
+    @Test fun `a T-money card ends the Korean family`() {
+        val tag = typeA(*walletsAbsent(TransitTech.ISO_DEP_A), Exchange(tmoneySelect, koreaFci("08")), *koreaRead)
+        val card = (probe(tag) as TransitResult.Success).cards.single()
+        assertEquals(TransitScheme.TMONEY, card.scheme)
+        assertEquals(1590L, card.balanceMinor)
+        assertFalse(tag.sent.contains(cashbeeSelect))
+    }
+
+    @Test fun `a recognised wallet keeps the Korean family from being tried`() {
+        val tag = typeA(*tUnionCard, *cityUnionAbsent(TransitTech.ISO_DEP_A), Exchange(shenzhenSelect, "6A82"), *lastWalletsAbsent)
+        assertEquals(TransitScheme.T_UNION, (probe(tag) as TransitResult.Success).cards.single().scheme)
+        assertFalse(tag.sent.contains(tmoneySelect))
+        assertFalse(tag.sent.contains(cashbeeSelect))
+    }
+
+    @Test fun `a Snapper card on the T-money application is not recognised`() {
+        val tag = typeA(*walletsAbsent(TransitTech.ISO_DEP_A), Exchange(tmoneySelect, koreaFci("02")), Exchange(cashbeeSelect, "6A82"))
+        assertEquals(TransitResult.NotTransitCard, probe(tag))
+        assertFalse(tag.sent.contains(koreaBalance))
+        // 没有放宽过超时：没有认出任何一项
+        assertTrue(tag.timeouts.all { it == TransitProber.PROBE_TIMEOUT_MILLIS })
+    }
+
+    @Test fun `a T-money selection without purse info fails without trying Cashbee`() {
+        val tag = typeA(*walletsAbsent(TransitTech.ISO_DEP_A), Exchange(tmoneySelect, "9000"))
+        assertEquals(
+            TransitResult.Failed(TransitScheme.TMONEY, TransitGap(TransitPart.IDENTIFY, TransitGap.Cause.MALFORMED)),
+            probe(tag),
+        )
+        assertFalse(tag.sent.contains(cashbeeSelect))
+        assertFalse(tag.sent.contains(koreaBalance))
+    }
+
+    @Test fun `a refused T-money selection is reported when nothing is recognised`() {
+        val tag = typeA(*walletsAbsent(TransitTech.ISO_DEP_A), Exchange(tmoneySelect, "6985"), Exchange(cashbeeSelect, "6A82"))
+        assertEquals(
+            TransitResult.Failed(TransitScheme.TMONEY, TransitGap(TransitPart.IDENTIFY, TransitGap.Cause.REFUSED, 0x6985)),
+            probe(tag),
+        )
+    }
+
+    @Test fun `the same refusal from every select in both families means select by name is unsupported`() {
+        val selects = walletsAbsent(TransitTech.ISO_DEP_A).map { it.command } + tmoneySelect + cashbeeSelect
+        val tag = typeA(*selects.map { Exchange(it, "6D00") }.toTypedArray())
+        assertEquals(TransitResult.NotTransitCard, probe(tag))
+    }
+
+    @Test fun `two silent wallets end only their own family`() {
+        val tag = typeA(
+            Exchange(walletOne.selectCommand, "不理"),
+            Exchange(walletTwo.selectCommand, "不理"),
+            *koreaAbsent,
+        )
+        val result = TransitProber.read(tag, clock, listOf(walletOne, walletTwo, TUnionWallet))
+        tag.assertDone()
+        assertEquals(TransitResult.NotTransitCard, result)
+        assertFalse(tag.sent.contains(select))
+        assertEquals(2, tag.reconnects)
+    }
+
+    @Test fun `a silent T-money selection is followed by Cashbee after a reconnect`() {
+        val tag = typeA(
+            *walletsAbsent(TransitTech.ISO_DEP_A),
+            Exchange(tmoneySelect, "不理"),
+            Exchange(cashbeeSelect, koreaFci("0B")),
+            *koreaRead,
+        )
+        assertEquals(TransitScheme.CASHBEE, (probe(tag) as TransitResult.Success).cards.single().scheme)
+        assertEquals(1, tag.reconnects)
+    }
+
+    @Test fun `the Korean family is not tried once the probe budget is spent`() {
+        val tag = typeA(
+            Exchange(select, "6A82"),
+            Exchange(cityUnionSelect, "6A82"),
+            Exchange(shenzhenSelect, "6A82"),
+            Exchange(wuhanSelect, "6A82"),
+            Exchange(lingnanSelect, "6A82") { nowMillis = TransitProber.PROBE_BUDGET_MILLIS.toLong() },
+        )
+        assertEquals(TransitResult.NotTransitCard, probe(tag))
+        assertFalse(tag.sent.contains(tmoneySelect))
+    }
+
+    @Test fun `a T-money card lifted while it is read is not retried`() {
+        val tag = typeA(*walletsAbsent(TransitTech.ISO_DEP_A), Exchange(tmoneySelect, koreaFci("08")), Exchange(koreaBalance, "断开"))
+        val card = (probe(tag) as TransitResult.Success).cards.single()
+        // 钱包信息在选应用时就到手了：卡号、有效期照样显示
+        assertEquals(TransitScheme.TMONEY, card.scheme)
+        assertEquals("1234567890123456", card.cardNumber)
+        assertNull(card.balanceMinor)
+        assertEquals(
+            listOf(
+                TransitGap(TransitPart.BALANCE, TransitGap.Cause.LOST),
+                TransitGap(TransitPart.TRANSACTIONS, TransitGap.Cause.LOST, skipped = true),
+            ),
+            card.gaps,
+        )
+        assertEquals(0, tag.reconnects)
+        assertFalse(tag.sent.contains(cashbeeSelect))
+    }
+
+    @Test fun `a Cashbee card lifted before anything could be shown is lost as Cashbee`() {
+        val tag = typeA(
+            *walletsAbsent(TransitTech.ISO_DEP_A),
+            Exchange(tmoneySelect, "6A82"),
+            Exchange(cashbeeSelect, "9000"),
+            Exchange(koreaBalance, "断开"),
+        )
+        assertEquals(TransitResult.Lost(TransitScheme.CASHBEE), probe(tag))
         assertEquals(0, tag.reconnects)
     }
 

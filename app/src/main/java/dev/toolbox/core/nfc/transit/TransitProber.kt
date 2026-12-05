@@ -40,6 +40,7 @@ object TransitProber {
         nanoTime: () -> Long,
         wallets: List<WalletVariant>,
         felicaCards: List<FelicaCardReader> = FELICA_CARDS,
+        ksx6924: List<Ksx6924Card> = KSX6924_CARDS,
     ): TransitResult? {
         val start = nanoTime()
         val elapsedMillis = { (nanoTime() - start) / 1_000_000 }
@@ -60,7 +61,7 @@ object TransitProber {
         }
         val link = tag.openApdu() ?: return null
         return try {
-            ApduProbe(link, tech, elapsedMillis).run(wallets)
+            ApduProbe(link, tech, elapsedMillis).run(wallets, ksx6924)
         } finally {
             link.close()
         }
@@ -72,6 +73,9 @@ object TransitProber {
  * 住建部互联互通卡、地方钱包排在后面，同一张卡上几个应用都在时各读各的。
  */
 private val WALLET_VARIANTS: List<WalletVariant> = listOf(TUnionWallet, CityUnionWallet, ShenzhenWallet, WuhanWallet, LingnanWallet)
+
+/** 韩国交通卡，按这个顺序试：T-money 的应用号有几个来源确认过，Cashbee 的只有一个。 */
+private val KSX6924_CARDS: List<Ksx6924Card> = listOf(Ksx6924Card.TMONEY, Ksx6924Card.CASHBEE)
 
 /** 认得的 FeliCa 系统，按轮询的顺序；盲轮询时见 [FelicaCardReader.mayIgnoreSystemCodeRequest]。 */
 private val FELICA_CARDS: List<FelicaCardReader> = listOf(JapanIcReader, OctopusReader)
@@ -100,29 +104,33 @@ private class ApduProbe(
 
     private val recognized: Boolean get() = outcomes.isNotEmpty()
 
-    fun run(wallets: List<WalletVariant>): TransitResult {
-        val end = probeWallets(wallets)
+    /**
+     * 按族探测，一族里认出了就不再试别的族。国内电子钱包族排第一，认出几个读几个（一张卡上可以同时有地方钱包和
+     * 交通联合）；韩国卡排第二，认出一个就停。
+     */
+    fun run(wallets: List<WalletVariant>, ksx6924: List<Ksx6924Card>): TransitResult {
+        var end = probeFamily(wallets.map(::walletProbe), firstOnly = false)
+        if (end is ProbeEnd.Done && !recognized) end = probeFamily(ksx6924.map(::ksx6924Probe), firstOnly = true)
         combine(outcomes)?.let { return it }
         if (end is ProbeEnd.Gone) return TransitResult.Lost(end.scheme)
         return unrecognized()
     }
 
     /**
-     * 国内电子钱包族：逐项按名选应用，认出几个读几个（一张卡上可以同时有地方钱包和交通联合）。
-     * 每一项都读完再选下一个，读命令只作用在当前应用上。
+     * 一族里逐项按名选应用。每一项都读完再选下一个，读命令只作用在当前应用上。
+     * [firstOnly] 为 true 时认出一项就停。连着两项都没应答只停这一族，下一族照样试。
      */
-    private fun probeWallets(wallets: List<WalletVariant>): ProbeEnd {
+    private fun probeFamily(items: List<ApduProbeItem>, firstOnly: Boolean): ProbeEnd {
         var mutes = 0
-        for (variant in wallets) {
-            if (tech !in variant.techs) continue
+        for (item in items) {
+            if (tech !in item.techs) continue
             if (!mayProbe()) break
             link.setTimeout(TransitProber.PROBE_TIMEOUT_MILLIS)
             val read = try {
-                WalletReader.read(
+                item.read(
                     transport,
-                    variant,
-                    outOfTime = { elapsedMillis() >= TransitProber.TOTAL_BUDGET_MILLIS },
-                    onOpened = { link.setTimeout(TransitProber.READ_TIMEOUT_MILLIS) },
+                    { elapsedMillis() >= TransitProber.TOTAL_BUDGET_MILLIS },
+                    { link.setTimeout(TransitProber.READ_TIMEOUT_MILLIS) },
                 )
             } catch (_: ApduLostException) {
                 if (!link.reconnect()) return ProbeEnd.Gone(null)
@@ -135,7 +143,7 @@ private class ApduProbe(
                 WalletRead.Absent -> answers += SW_ABSENT
                 is WalletRead.Refused -> {
                     answers += read.sw
-                    if (refused == null) refused = variant.scheme to read.sw
+                    if (refused == null) refused = item.scheme to read.sw
                 }
                 is WalletRead.Recognized -> {
                     answers += SW_SELECTED
@@ -144,17 +152,18 @@ private class ApduProbe(
                             outcomes += result
                             // 读到一半断了：卡已经拿开，不再选下一个应用
                             if (result.cards.any { card -> card.gaps.any { it.cause == TransitGap.Cause.LOST } }) {
-                                return ProbeEnd.Gone(variant.scheme)
+                                return ProbeEnd.Gone(item.scheme)
                             }
                         }
                         is TransitResult.Failed -> outcomes += result
                         is TransitResult.Lost -> {
                             outcomes += result
-                            return ProbeEnd.Gone(variant.scheme)
+                            return ProbeEnd.Gone(item.scheme)
                         }
-                        // 钱包读卡器不会给这两种，留着让 when 穷尽
+                        // APDU 路的读卡器不会给这两种，留着让 when 穷尽
                         TransitResult.NotTransitCard, TransitResult.NoSupportedTech -> Unit
                     }
+                    if (firstOnly) break
                 }
             }
         }
@@ -172,6 +181,24 @@ private class ApduProbe(
         if (answers.size > 1 && answers.all { it == answers.first() }) return TransitResult.NotTransitCard
         return TransitResult.Failed(scheme, TransitGap(TransitPart.IDENTIFY, TransitGap.Cause.REFUSED, sw))
     }
+}
+
+/**
+ * APDU 路的一个探测项：按名选一个应用，选中了就交给它的读卡器读完。
+ * [read] 在选应用那一步通信断了时抛 [ApduLostException]，选中以后的异常都在结果里。
+ */
+private class ApduProbeItem(
+    val scheme: TransitScheme,
+    val techs: Set<TransitTech>,
+    val read: (apdu: ApduTransport, outOfTime: () -> Boolean, onOpened: () -> Unit) -> WalletRead,
+)
+
+private fun walletProbe(variant: WalletVariant) = ApduProbeItem(variant.scheme, variant.techs) { apdu, outOfTime, onOpened ->
+    WalletReader.read(apdu, variant, outOfTime, onOpened)
+}
+
+private fun ksx6924Probe(card: Ksx6924Card) = ApduProbeItem(card.scheme, KSX6924_TECHS) { apdu, outOfTime, onOpened ->
+    Ksx6924Reader.read(apdu, card, outOfTime, onOpened)
 }
 
 /**
@@ -290,8 +317,9 @@ private fun cardsOf(outcome: TransitResult): List<TransitCard> = when (outcome) 
     is TransitResult.Success -> outcome.cards
     is TransitResult.Failed -> {
         // 读卡器给了其余各部分的缺口就照用（日本交通 IC 卡余额没读成时照样读记录，八达通除了余额没有别的部分）。
-        // 没给的只有钱包读卡器：它只在余额没读成、又没有卡信息时给这个，余额没读成就不再读记录，
-        // 所以记录记成没有去读，原因跟着余额
+        // 没给的是 APDU 路的读卡器。国内钱包只在余额没读成、又没有卡信息时给这个，余额没读成就不再读记录，
+        // 所以记录记成没有去读，原因跟着余额。韩国卡一族只在国内钱包一个都没认出时才试、认出一个就停，
+        // 它的结果不会和别的卡一起列出，到不了这里
         val others = outcome.otherGaps ?: listOfNotNull(
             TransitGap(TransitPart.TRANSACTIONS, outcome.gap.cause, outcome.gap.sw, skipped = true)
                 .takeIf { outcome.scheme.hasTransactions },

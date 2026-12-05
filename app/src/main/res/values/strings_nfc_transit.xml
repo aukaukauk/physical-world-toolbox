@@ -4,7 +4,7 @@
     <string name="nfc_transit_info_measures">读标签的类型、UID、支持的技术和 NDEF 内容；把文本或网址写成 NDEF；读交通卡里记的余额和最近记录。</string>
 
     <!-- 等卡和没读成 -->
-    <string name="nfc_transit_known">目前认得：交通联合、住建部城市一卡通、深圳通、武汉通、岭南通 / 羊城通，日本的 Suica、PASMO、ICOCA 等十种互通卡，香港八达通。</string>
+    <string name="nfc_transit_known">目前认得：交通联合、住建部城市一卡通、深圳通、武汉通、岭南通 / 羊城通，日本的 Suica、PASMO、ICOCA 等十种互通卡，香港八达通，韩国 T-money、Cashbee。</string>
     <string name="nfc_transit_waiting">把交通卡贴在手机背面，读卡里记的余额和最近记录。%1$s</string>
     <string name="nfc_transit_not_recognized">没有认出这张卡。%1$s只在本地刷的老式城市卡、加密的卡读不了。</string>
     <string name="nfc_transit_no_tech">这张卡的芯片类型这里读不了。可以切到「读取」看它是什么卡。</string>
@@ -36,6 +36,7 @@
     <string name="nfc_transit_unit_cny">元</string>
     <string name="nfc_transit_unit_jpy">日元</string>
     <string name="nfc_transit_unit_hkd">港元</string>
+    <string name="nfc_transit_unit_krw">韩元</string>
     <string name="nfc_transit_balance_missing">余额没有读到</string>
     <string name="nfc_transit_multi">这张卡上读到 %1$d 个交通应用，下面分开列出，余额各算各的。</string>
     <string name="nfc_transit_tx_balance_after">余额 %1$s</string>
@@ -52,6 +53,8 @@
     <string name="nfc_transit_scheme_lingnan">岭南通 / 羊城通</string>
     <string name="nfc_transit_scheme_japan_ic">日本交通 IC 卡</string>
     <string name="nfc_transit_scheme_octopus">八达通</string>
+    <string name="nfc_transit_scheme_tmoney">T-money</string>
+    <string name="nfc_transit_scheme_cashbee">Cashbee</string>
 
     <!-- 字段卡里各卡特有的行 -->
     <string name="nfc_transit_fact_city_code">城市代码</string>
@@ -62,6 +65,7 @@
     <string name="nfc_transit_notice_lingnan">这种卡的记录里只有月、日和时分，没有年份。</string>
     <string name="nfc_transit_notice_japan">Suica、PASMO、ICOCA 等十种互通卡用的是同一种格式，从卡上分不出是哪一家发的。这一版不带站名表，进出站只显示原始代码。乘车记录只记到日，买东西的记录才有时分。每笔金额是用相邻两条的余额相减算出来的，最早一条算不出。PiTaPa 是后付费卡，余额这一项对它没有意义。</string>
     <string name="nfc_transit_notice_octopus">八达通卡里存的数要减去一个固定值才是余额，这里统一按减 50\u00A0港元算。2017\u00A0年 10\u00A0月以前发的实体卡，这个值可能还是 35\u00A0港元，实际余额会比这里多 15\u00A0港元；从卡上分不出是哪一种。卡里读不到交易记录。</string>
+    <string name="nfc_transit_notice_ksx_not_prepaid">这张卡的类型不是普通储值卡（可能是后付费的交通信用卡，或者手机里的卡），余额这一项可能没有意义。</string>
 
     <string name="nfc_transit_limit">读到的是卡里记的数，不是运营方后台的数。只读卡片对任何读卡器都公开的内容，不用密钥，不写卡。卡号、余额只显示在这一页，不保存、不上传，离开页面就清掉。</string>
 </resources>
