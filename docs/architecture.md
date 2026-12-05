@@ -54,6 +54,7 @@ dev.toolbox
 │   ├── nfc/                 NFC 读卡：NfcReader（前台读卡模式）、标签摘要、NDEF 解析；transit/ 是交通卡的只读查询
 │   ├── ir/                  红外：IrTransmitter（ConsumerIrManager）、IrEncoder（NEC、Samsung32、Sony、RC5、RC6 编码）、Pronto 学习码
 │   ├── gatt/                BLE GATT：GattClient（连接、发现服务、读写、订阅，一次一个操作排队）、名称表、数值解析
+│   ├── input/               ExternalInputTap：外接手柄、键盘的按键和摇杆事件由 MainActivity 先交给开着的测试页
 │   ├── record/              录制：Recorder、RecordStore（CSV + 元数据 + 可选附件）、导出；见 docs/recording.md
 │   ├── export/              Exports：工具导出的一次性文件（GPX、WAV、清单）写进缓存目录再交给系统分享面板
 │   ├── search/              搜索：SearchIndex、CatalogSearch（工具和数据源的条目）、Pinyin（拼音和首字母匹配）
@@ -446,6 +447,8 @@ class SensorChartViewModel(source: SensorSource) : ViewModel() {
   `Pronto` 解析学习码。
 - **GATT**（`core/gatt`）：`GattClient` 一个实例管一次连接，断开后换新实例；读、写、订阅排队逐个执行、各有超时；
   几个收集者订阅同一个特征时共用一个 CCCD。只在 GATT 浏览器页开着时连接，离开即断开。
+- **外接手柄、键盘**（`core/input`）：`MainActivity` 的 `dispatchKeyEvent` / `dispatchGenericMotionEvent` 先问 `ExternalInputTap`，
+  没有页面挂着监听者时照常分发。手柄与键盘页在前台、转场走完时挂上，离开时摘下；监听者当场取数，不保留事件对象。
 
 ## 录制、导出、搜索
 

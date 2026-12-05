@@ -1,0 +1,104 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- InputTestRoute 的文案。资源名用 inputtest_ 前缀。 -->
+<resources>
+    <string name="inputtest_show_info">查看说明卡</string>
+    <string name="inputtest_info_title">说明卡</string>
+    <string name="inputtest_close_info">关闭说明卡</string>
+    <string name="inputtest_info_measures">外接手柄的摇杆位置、扳机行程、方向键和按键，外接键盘的按键和同时按下的个数。摇杆是系统换算后的 −1 到 1，扳机是 0 到 1。</string>
+    <string name="inputtest_info_range">USB（要转接线）或蓝牙连上的手柄、键盘。手机自己的音量键、屏幕键盘不算。</string>
+    <string name="inputtest_info_error">圆度误差把一圈分成 36 段，取每段推到的最远位置和 1 的差再平均，要转满一圈才给数。静止偏移取 2 秒平均。系统会滤掉很小的变化，很轻的抖动可能看不到。</string>
+    <string name="inputtest_info_failure">手柄切到别的模式（Switch、PC 模式）后轴的对应关系会变。有的手柄的震动、电量系统不支持，按钮会是灰的。连接或断开设备时页面可能闪一下重建，已经测到的内容还在。</string>
+
+    <!-- 读数区 -->
+    <string name="inputtest_chip_waiting">等待设备</string>
+    <string name="inputtest_chip_connected">已连接</string>
+    <string name="inputtest_waiting_title">还没有外接手柄或键盘</string>
+    <string name="inputtest_waiting_text">用 USB 转接线插上，或者在系统蓝牙设置里配对，然后按任意键。</string>
+    <string name="inputtest_note_pairing">手柄一般要先进配对模式（长按配对键到指示灯快闪）。</string>
+    <string name="inputtest_open_bluetooth">打开蓝牙设置</string>
+    <string name="inputtest_device_unnamed">没有名字的设备</string>
+    <string name="inputtest_vid_pid">VID %1$s · PID %2$s</string>
+    <string name="inputtest_controller_number">%1$d\u00A0号手柄</string>
+    <string name="inputtest_battery">电量 %1$d%%</string>
+    <string name="inputtest_clear_trail">清除轨迹</string>
+    <string name="inputtest_hint_waiting">动一下摇杆或按任意键</string>
+    <string name="inputtest_hint_slow">一直没反应的话，换一种手柄模式或重新连接试试</string>
+
+    <!-- 摇杆 -->
+    <string name="inputtest_stick_left">左摇杆</string>
+    <string name="inputtest_stick_right">右摇杆</string>
+    <string name="inputtest_stick_xy">X %1$s　Y %2$s</string>
+    <string name="inputtest_stick_description">%1$s的位置：X %2$s，Y %3$s。图上画着最近的轨迹和单位圆。</string>
+    <string name="inputtest_stick_description_empty">%1$s：还没有收到数据。</string>
+
+    <!-- 读数卡 -->
+    <string name="inputtest_roundness_left">左圆度误差</string>
+    <string name="inputtest_roundness_right">右圆度误差</string>
+    <string name="inputtest_percent">%1$s\u00A0%%</string>
+    <string name="inputtest_roundness_more">再转 %1$d\u00A0段</string>
+    <string name="inputtest_roundness_absent">没有这个摇杆</string>
+    <string name="inputtest_rate">事件率</string>
+    <string name="inputtest_rate_value">%1$s\u00A0Hz</string>
+    <string name="inputtest_rate_caption">摇杆在动时</string>
+
+    <!-- 设备列表 -->
+    <string name="inputtest_devices_title">设备</string>
+
+    <!-- 静止偏移 -->
+    <string name="inputtest_rest_title">静止偏移</string>
+    <string name="inputtest_rest_hint">松开两个摇杆，点下面的「测静止偏移」，2 秒出结果</string>
+    <string name="inputtest_rest_measuring">正在测，别碰摇杆</string>
+    <string name="inputtest_rest_row">%1$s　(%2$s, %3$s)　偏移 %4$s</string>
+    <string name="inputtest_rest_no_data">还没收到过%1$s的数据，先推一下再测</string>
+    <string name="inputtest_rest_inside">系统声明的死区是 %1$s：偏移在里面，游戏一般感觉不到</string>
+    <string name="inputtest_rest_outside">偏移超出了声明的死区（%1$s）</string>
+    <string name="inputtest_rest_no_deadzone">偏移超过 0.1 左右时，死区设得小的游戏里角色可能自己动</string>
+    <string name="inputtest_rest_moved">测的时候摇杆被推动了，请松手重测</string>
+    <string name="inputtest_rest_start">测静止偏移</string>
+    <string name="inputtest_rest_running">正在测 · 别碰摇杆</string>
+    <string name="inputtest_vibrate">震动一下</string>
+
+    <!-- 扳机和方向键 -->
+    <string name="inputtest_triggers_title">扳机和方向键</string>
+    <string name="inputtest_trigger_left">左扳机</string>
+    <string name="inputtest_trigger_right">右扳机</string>
+    <string name="inputtest_trigger_value">%1$s　行程 %2$s–%3$s</string>
+    <string name="inputtest_trigger_short">见过的最大值是 %1$s，按到底应当接近 %2$s</string>
+    <string name="inputtest_trigger_rest">松开后停在 %1$s</string>
+    <string name="inputtest_trigger_guessed">这台手柄没有标明扳机轴，两个扳机按常见情况推测</string>
+    <string name="inputtest_dpad">方向键</string>
+    <string name="inputtest_dpad_none">没有按</string>
+    <string name="inputtest_dpad_up">↑</string>
+    <string name="inputtest_dpad_down">↓</string>
+    <string name="inputtest_dpad_left">←</string>
+    <string name="inputtest_dpad_right">→</string>
+
+    <!-- 按键 -->
+    <string name="inputtest_buttons_title">按键</string>
+    <string name="inputtest_buttons_count">已按过 %1$d / %2$d</string>
+    <string name="inputtest_buttons_empty">把手柄上的键挨个按一遍，按过的会列在这里</string>
+    <string name="inputtest_scan_code">扫描码 %1$d</string>
+    <string name="inputtest_chip_idle">%1$s，还没按过</string>
+    <string name="inputtest_chip_seen">%1$s，按过</string>
+    <string name="inputtest_chip_pressed">%1$s，正按着</string>
+
+    <!-- 全部轴 -->
+    <string name="inputtest_axes_title">全部轴</string>
+    <string name="inputtest_axis_value">%1$s　范围 %2$s–%3$s　死区 %4$s</string>
+    <string name="inputtest_axis_value_no_flat">%1$s　范围 %2$s–%3$s</string>
+    <string name="inputtest_axes_empty">这台设备没有报摇杆类的轴</string>
+    <string name="inputtest_note_limit_pad">这里看到的是系统换算后的值，不是手柄发出的原始报告。左右摇杆、扳机的对应关系按安卓的常见约定推测，对不上时以「全部轴」为准。</string>
+
+    <!-- 键盘 -->
+    <string name="inputtest_unit_pressed">个键按着</string>
+    <string name="inputtest_pressed_description">现在按着 %1$d\u00A0个键</string>
+    <string name="inputtest_keyboard_summary">最多同时认出 %1$d\u00A0个 · 已经按过 %2$d\u00A0个键</string>
+    <string name="inputtest_keys_title">按过的键</string>
+    <string name="inputtest_keys_empty">按任意键</string>
+    <string name="inputtest_log_title">最近的事件</string>
+    <string name="inputtest_log_down">↓ %1$s　键码 %2$d · 扫描码 %3$d</string>
+    <string name="inputtest_log_up">↑ %1$s　键码 %2$d · 扫描码 %3$d</string>
+    <string name="inputtest_clear_keys">清空记录</string>
+    <string name="inputtest_note_usage_keyboard">测按键冲突：同时按住几个键不放，看「最多同时认出」。常见的薄膜键盘有些组合只认 2–3 个键；走标准 USB 键盘协议的最多 6 个普通键加修饰键。</string>
+    <string name="inputtest_note_limit_keyboard">主屏、最近任务、锁屏这类系统键不会交给应用，这里看不到。</string>
+</resources>

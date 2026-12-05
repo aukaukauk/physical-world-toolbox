@@ -514,7 +514,7 @@ object ToolCatalog {
             requires = listOf(needs(Hardware.SPEAKER), needs(Hardware.MICROPHONE)),
             implemented = true,
         ),
-        Tool(ToolId.INPUT_TEST, R.string.tool_input_test, R.string.tool_input_test_blurb, DEVICE, M),
+        Tool(ToolId.INPUT_TEST, R.string.tool_input_test, R.string.tool_input_test_blurb, DEVICE, M, implemented = true),
     )
 
     private val byId: Map<ToolId, Tool> = all.associateBy { it.id }

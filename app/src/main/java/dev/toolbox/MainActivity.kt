@@ -5,6 +5,8 @@ import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.view.Display
+import android.view.KeyEvent
+import android.view.MotionEvent
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -15,6 +17,7 @@ import androidx.compose.ui.Modifier
 import androidx.core.content.ContextCompat
 import dev.toolbox.core.camera.CameraWarmup
 import dev.toolbox.core.catalog.Hardware
+import dev.toolbox.core.input.ExternalInputTap
 import dev.toolbox.core.nav.ToolboxNavHost
 import dev.toolbox.core.perf.JankTracking
 import dev.toolbox.core.source.DisplayModeInfo
@@ -48,6 +51,13 @@ class MainActivity : ComponentActivity() {
         val hardware = (application as ToolboxApp).container.hardware
         CameraWarmup.start(this, hasCamera = hardware.has(Hardware.CAMERA), hasFlash = hardware.has(Hardware.FLASH))
     }
+
+    // 外接手柄、键盘的事件先给开着的测试页（见 ExternalInputTap）；没有页面要时照常分发
+    override fun dispatchKeyEvent(event: KeyEvent): Boolean =
+        ExternalInputTap.dispatchKey(event) || super.dispatchKeyEvent(event)
+
+    override fun dispatchGenericMotionEvent(event: MotionEvent): Boolean =
+        ExternalInputTap.dispatchMotion(event) || super.dispatchGenericMotionEvent(event)
 
     override fun onDestroy() {
         displayListener?.let { getSystemService(DisplayManager::class.java)?.unregisterDisplayListener(it) }
