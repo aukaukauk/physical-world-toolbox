@@ -1,0 +1,54 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- JumpRopeRoute 的文案。资源名用 jumprope_ 前缀。 -->
+<resources>
+    <string name="jumprope_show_info">查看说明卡</string>
+    <string name="jumprope_info_title">说明卡</string>
+    <string name="jumprope_close_info">关闭说明卡</string>
+
+    <string name="jumprope_reading_description">跳了 %1$s 次</string>
+    <string name="jumprope_unit_count">次</string>
+
+    <string name="jumprope_status_unsupported">本机不支持</string>
+    <string name="jumprope_unsupported_text">这台手机没有加速度计，数不了。</string>
+    <string name="jumprope_status_idle">未开始</string>
+    <string name="jumprope_status_waiting">等你起跳</string>
+    <string name="jumprope_status_counting">计数中</string>
+    <string name="jumprope_status_stopped">已停止</string>
+
+    <string name="jumprope_hint_idle">点「开始」，把手机放进贴身的口袋（屏幕别锁），然后开始跳。连着跳到第 3 下才开始计数，前两下会补上。</string>
+    <string name="jumprope_hint_waiting">连着跳 3 下开始计数。</string>
+    <string name="jumprope_hint_waiting_more">连着跳 3 下接着计数。</string>
+    <string name="jumprope_hint_counting">连跳 %1$d · 最多 %2$d</string>
+    <string name="jumprope_hint_stopped">跳了 %1$d 下，最多连跳 %2$d。</string>
+
+    <string name="jumprope_failure">加速度计没有读数。</string>
+    <string name="jumprope_retry">重试</string>
+
+    <string name="jumprope_start">开始</string>
+    <string name="jumprope_stop">停止</string>
+    <string name="jumprope_resume">继续</string>
+    <string name="jumprope_clear">清零</string>
+
+    <string name="jumprope_card_cadence">频率</string>
+    <string name="jumprope_card_duration">用时</string>
+    <string name="jumprope_card_best">最多连跳</string>
+
+    <string name="jumprope_chart_title">合加速度 · 最近 10 秒</string>
+    <string name="jumprope_chart_legend">纵轴 0 到 4 g · 两条横线是腾空线和起跳线</string>
+    <string name="jumprope_chart_description">合加速度最近十秒的曲线</string>
+
+    <string name="jumprope_sensitivity_title">灵敏度</string>
+    <string-array name="jumprope_sensitivity_labels">
+        <item>低</item>
+        <item>中</item>
+        <item>高</item>
+    </string-array>
+    <string name="jumprope_sensitivity_note">起跳线 %1$s g，腾空线 %2$s g。数少了调高；走路也被数进去就调低。</string>
+
+    <string name="jumprope_limit">数的是落地的次数，不是绳子转的圈数：双摇只算一次，花样跳、跑着跳会数错。屏幕要一直亮着、停在这一页，锁屏或切走就停止计数。准确度没有实测过，先跳 50 下自己数一遍对一下。</string>
+
+    <string name="jumprope_info_measures">落地的次数、当前频率、连跳数。每跳一次，腾空时合加速度接近 0，落地蹬地时冲到 2–4 g，数的就是这一低一高。</string>
+    <string name="jumprope_info_range">每秒最多约 6 下。</string>
+    <string name="jumprope_info_error">没有做过对照实测；手机在口袋里甩得厉害会多数或少数。</string>
+    <string name="jumprope_info_failure">双摇、花样跳；宽松的口袋或背包；跑步、上下楼也会被数进去；跳得很轻；锁屏或切到别的应用。</string>
+</resources>
