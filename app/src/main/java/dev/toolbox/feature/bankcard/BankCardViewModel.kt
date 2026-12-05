@@ -40,12 +40,15 @@ class BankCardController(private val scope: CoroutineScope, private val io: Coro
         if (!busy.compareAndSet(false, true)) return
         _state.update { it.copy(busy = true) }
         scope.launch(io) {
+            var outcome: BankCardOutcome? = null
             try {
-                val outcome = read(handle)
-                _state.update { it.copy(result = outcome) }
+                outcome = read(handle)
             } finally {
                 busy.set(false)
-                _state.update { it.copy(busy = false) }
+                val done = outcome
+                _state.update {
+                    if (done == null) it.copy(busy = false) else it.copy(busy = false, result = done, finished = it.finished + 1)
+                }
             }
         }
     }

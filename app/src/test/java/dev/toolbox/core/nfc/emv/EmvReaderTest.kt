@@ -223,6 +223,54 @@ class EmvReaderTest {
         assertEquals("1234", card.panLast4)
     }
 
+    @Test fun `a log record the card rejects ends the log and keeps its status word`() {
+        val card = card(
+            ppse to ppseReply, selectDebit to fci + "9000", gpo to "80067C00080102009000",
+            record1, record2, atc, pinTries, cash, logFormat, log1,
+            "00B2025C00" to "6985",
+        )
+        // 卡没移开，是拒绝了这条：不算「没读全」，状态字留给页面显示
+        assertEquals(LogStatus.READ, card.logStatus)
+        assertEquals("COFFEE SHOP", card.log.single().merchant)
+        assertEquals(EmvProblem(EmvStep.LOG, 0x6985), card.problem)
+        assertEquals("1234", card.panLast4)
+    }
+
+    @Test fun `a rejected first log record is unreadable with its status word`() {
+        val card = card(
+            ppse to ppseReply, selectDebit to fci + "9000", gpo to "80067C00080102009000",
+            record1, record2, atc, pinTries, cash, logFormat,
+            "00B2015C00" to "6A82",
+        )
+        assertEquals(LogStatus.UNREADABLE, card.logStatus)
+        assertTrue(card.log.isEmpty())
+        assertEquals(EmvProblem(EmvStep.LOG, 0x6A82), card.problem)
+    }
+
+    @Test fun `losing the card on get data is reported as that step`() {
+        val card = card(
+            ppse to ppseReply, selectDebit to fci + "9000", gpo to "80067C00080102009000",
+            record1, record2,
+            "80CA9F3600" to "断开",
+        )
+        assertEquals(EmvProblem(EmvStep.DATA, null), card.problem)
+        assertEquals("1234", card.panLast4)
+        assertEquals(YearMonth.of(2027, 8), card.expiry)
+        assertNull(card.atc)
+        assertEquals(LogStatus.NONE, card.logStatus)
+    }
+
+    @Test fun `losing the card on GPO keeps the selected application`() {
+        val card = card(
+            ppse to ppseReply, selectDebit to fci + "9000",
+            gpo to "断开",
+        )
+        assertEquals(EmvProblem(EmvStep.PROCESSING_OPTIONS, null), card.problem)
+        assertEquals(CardNetwork.UNIONPAY, card.network)
+        assertEquals(listOf(EmvApp("A000000333010101", "UNIONPAY DEBIT", AppKind.DEBIT)), card.apps)
+        assertNull(card.panLast4)
+    }
+
     @Test fun `issuer country comes from tag 5F28 in a record`() {
         val card = card(
             ppse to ppseReply, selectDebit to fci + "9000", gpo to "80067C00080102009000",

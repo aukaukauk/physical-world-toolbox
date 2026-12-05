@@ -210,6 +210,7 @@ private class Session(
                 log = outcome.entries
                 logStatus = outcome.status
                 if (outcome.lost) problem = problem ?: EmvProblem(EmvStep.LOG, null)
+                outcome.rejected?.let { problem = problem ?: EmvProblem(EmvStep.LOG, it) }
             }
         } catch (lost: Lost) {
             problem = EmvProblem(lost.step, null)
@@ -242,7 +243,13 @@ private class Session(
         return findDeep(reply.data, tag)
     }
 
-    private class LogOutcome(val entries: List<EmvLogEntry>, val status: LogStatus, val lost: Boolean)
+    /** [rejected]：某条日志记录被卡拒绝时的状态字（6A83「没有这条」不算）。 */
+    private class LogOutcome(
+        val entries: List<EmvLogEntry>,
+        val status: LogStatus,
+        val lost: Boolean,
+        val rejected: Int? = null,
+    )
 
     /** 按卡给的格式读交易日志。格式取不到就不猜（[LogStatus.UNREADABLE]）。 */
     private fun readLog(entry: ByteArray): LogOutcome {
@@ -272,7 +279,9 @@ private class Session(
             }
             if (reply.sw == SW_RECORD_NOT_FOUND) break
             if (!reply.ok) {
-                return LogOutcome(entries.toList(), if (entries.isEmpty()) LogStatus.UNREADABLE else LogStatus.PARTIAL, false)
+                // 卡拒绝了这条（不是卡移开了）：重贴多半还是一样，已读到的按日志到此为止交出，状态字另记
+                val status = if (entries.isEmpty()) LogStatus.UNREADABLE else LogStatus.READ
+                return LogOutcome(entries.toList(), status, false, rejected = reply.sw)
             }
             val data = reply.data
             if (data.all { it == 0.toByte() }) break

@@ -34,8 +34,8 @@
     <string name="bankcard_connect_failed">连不上这张卡，可能刚贴上就移开了。贴住再试一次。</string>
     <string name="bankcard_failed_rejected">在「%1$s」这一步被卡拒绝了（状态字 %2$s），一个支付应用都没选中。</string>
     <string name="bankcard_failed_lost">在「%1$s」这一步卡移开了，一个支付应用都没选中。贴住再试一次。</string>
-    <string name="bankcard_problem_rejected">读到「%1$s」这一步被卡拒绝了（状态字 %2$s），上面是之前读到的。</string>
-    <string name="bankcard_problem_lost">读到「%1$s」这一步卡移开了，上面是之前读到的。贴住再读一次可以补全。</string>
+    <string name="bankcard_problem_rejected">读到「%1$s」这一步被卡拒绝了（状态字 %2$s），其余是之前读到的。</string>
+    <string name="bankcard_problem_lost">读到「%1$s」这一步卡移开了，其余是之前读到的。贴住再读一次可以补全。</string>
 
     <string name="bankcard_key_network">卡组织</string>
     <string name="bankcard_key_app">应用</string>

@@ -97,7 +97,7 @@ fun BankCardScreen(
     val colors = ToolboxTheme.colors
     val typography = ToolboxTheme.typography
     // 一张卡读完时的触感（规则见 BankCardUiState.outcomeHaptic）
-    TransitionHaptic(state.busy, origin = "bankcard") { from, to -> if (from && !to) state.outcomeHaptic() else null }
+    TransitionHaptic(state.finished, origin = "bankcard") { from, to -> if (to > from) state.outcomeHaptic() else null }
     ToolScaffold(
         title = stringResource(R.string.tool_bank_card),
         onBack = onBack,

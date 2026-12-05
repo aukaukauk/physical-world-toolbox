@@ -20,11 +20,14 @@ import java.util.Locale
  * @property listening 是否在等卡（用户可以暂停）。
  * @property busy 正在读一张卡。
  * @property result 上一次读卡的结果；还没读或清除了为 null。
+ * @property finished 读完了几张卡。每读完一张加 1，和 [result]、[busy] 在同一次更新里写入，
+ *   页面靠它出触感：[busy] 的 true 可能只存在几微秒，按帧收集时会被合并掉，看不到。
  */
 data class BankCardUiState(
     val listening: Boolean = true,
     val busy: Boolean = false,
     val result: BankCardOutcome? = null,
+    val finished: Int = 0,
 )
 
 /** 一次读卡的结果。 */

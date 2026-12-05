@@ -6,9 +6,13 @@ import dev.toolbox.core.nfc.emv.EmvProblem
 import dev.toolbox.core.nfc.emv.EmvResult
 import dev.toolbox.core.nfc.emv.EmvStep
 import dev.toolbox.core.nfc.emv.LogStatus
+import dev.toolbox.ui.haptics.HapticKind
 import java.io.IOException
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -94,6 +98,14 @@ class BankCardControllerTest {
         assertNull(c.state.value.result)
     }
 
+    @Test fun `clearing mid read still shows the card that was being read`() = runTest {
+        val c = controller()
+        c.onTag(FakeCard())
+        c.clear()
+        testScheduler.advanceUntilIdle()
+        assertEquals(BankCardOutcome.Read(card), c.state.value.result)
+    }
+
     @Test fun `paused page ignores cards`() = runTest {
         val c = controller()
         c.toggleListening()
@@ -105,6 +117,47 @@ class BankCardControllerTest {
         assertNull(c.state.value.result)
         c.toggleListening()
         assertTrue(c.state.value.listening)
+        // 再开始以后能正常读到新卡
+        c.onTag(tag)
+        testScheduler.advanceUntilIdle()
+        assertEquals(1, tag.reads)
+        assertEquals(BankCardOutcome.Read(card), c.state.value.result)
+    }
+
+    @Test fun `every finished card bumps the counter even when busy is never seen`() = runTest {
+        val c = controller()
+        assertEquals(0, c.state.value.finished)
+        val seen = mutableListOf<BankCardUiState>()
+        // 不读卡就立刻返回的标签：busy 的 true 只存在一瞬间，页面只能靠计数知道读完了一张
+        c.onTag(FakeCard(hasIsoDep = false))
+        testScheduler.advanceUntilIdle()
+        seen += c.state.value
+        c.onTag(FakeCard(result = { null }))
+        testScheduler.advanceUntilIdle()
+        seen += c.state.value
+        c.onTag(FakeCard())
+        testScheduler.advanceUntilIdle()
+        seen += c.state.value
+        assertEquals(listOf(1, 2, 3), seen.map { it.finished })
+        assertEquals(listOf(HapticKind.REJECT, HapticKind.REJECT, null), seen.map { it.outcomeHaptic() })
+        assertTrue(seen.none { it.busy })
+    }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test fun `result busy and the counter change in one update`() = runTest {
+        val c = controller()
+        val seen = mutableListOf<BankCardUiState>()
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { c.state.collect { seen += it } }
+        c.onTag(FakeCard(hasIsoDep = false))
+        testScheduler.advanceUntilIdle()
+        assertEquals(
+            listOf(
+                BankCardUiState(),
+                BankCardUiState(busy = true),
+                BankCardUiState(busy = false, result = BankCardOutcome.NotCpuCard, finished = 1),
+            ),
+            seen,
+        )
     }
 
     @Test fun `pausing mid read still shows the card that was being read`() = runTest {
