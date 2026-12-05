@@ -389,6 +389,7 @@ object ToolCatalog {
             permissions = setOf(LOCATION_PRECISE),
             sources = listOf(DataSourceId.CELLULAR, DataSourceId.GNSS),
             requires = listOf(needs(Hardware.TELEPHONY)),
+            implemented = true,
         ),
         Tool(
             ToolId.SIGNAL_MAP, R.string.tool_signal_map, R.string.tool_signal_map_blurb, WIRELESS, M,

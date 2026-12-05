@@ -1,0 +1,51 @@
+package dev.toolbox.feature.celllog
+
+import java.time.Instant
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+import java.time.temporal.ChronoUnit
+import java.util.Locale
+
+/** 「什么时候见到的」的三种说法，页面按种类取文案。 */
+internal sealed interface SeenText {
+    /** 今天：「今天 14:30」。 */
+    data class Today(val time: String) : SeenText
+
+    /** 7 天内：「3 天前」。 */
+    data class DaysAgo(val days: Int) : SeenText
+
+    /** 更早：「2026-11-02」。 */
+    data class OnDate(val date: String) : SeenText
+}
+
+/** 收集簿的文字格式（纯函数，有单元测试）。 */
+internal object CellLogFormat {
+
+    private val TIME = DateTimeFormatter.ofPattern("HH:mm", Locale.ROOT)
+    private val DATE = DateTimeFormatter.ofPattern("yyyy-MM-dd", Locale.ROOT)
+    private val DATE_TIME = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm", Locale.ROOT)
+
+    /** 一周以内说「n 天前」，再往前写日期。 */
+    const val DAYS_AGO_LIMIT = 7
+
+    /** 按本地日历算：同一天「今天 14:30」；1–6 天前「n 天前」；更早写日期。比现在还晚（改过系统时间）按今天算。 */
+    fun seenText(millis: Long, nowMillis: Long, zone: ZoneId): SeenText {
+        val seen = Instant.ofEpochMilli(millis).atZone(zone)
+        val today = Instant.ofEpochMilli(nowMillis).atZone(zone).toLocalDate()
+        val days = ChronoUnit.DAYS.between(seen.toLocalDate(), today)
+        return when {
+            days <= 0 -> SeenText.Today(TIME.format(seen))
+            days < DAYS_AGO_LIMIT -> SeenText.DaysAgo(days.toInt())
+            else -> SeenText.OnDate(DATE.format(seen))
+        }
+    }
+
+    /** 详情里的完整时间「2026-11-02 14:30」。 */
+    fun dateTime(millis: Long, zone: ZoneId): String = DATE_TIME.format(Instant.ofEpochMilli(millis).atZone(zone))
+
+    /** 信号「−97」：负号用 U+2212。 */
+    fun dbm(value: Int): String = if (value < 0) "−${-value}" else value.toString()
+
+    /** 位置精度、距离的整米数。 */
+    fun meters(value: Float): String = Math.round(value).toString()
+}

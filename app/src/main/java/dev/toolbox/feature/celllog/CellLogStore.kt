@@ -1,0 +1,50 @@
+package dev.toolbox.feature.celllog
+
+import android.content.Context
+import java.io.File
+import java.io.IOException
+
+/** 收集簿的存取。两个方法都是磁盘操作，在 IO 线程调。 */
+internal interface CellLogStore {
+    /** 读收集簿；文件不存在时是空簿。 */
+    fun load(): LoadResult
+
+    /** 整本写回去。失败时抛 [IOException]。 */
+    fun save(book: CellLogBook)
+}
+
+/**
+ * 存在一个文本文件里（格式见 [CellLogCodec]）。写时先写旁边的临时文件再改名，写到一半断电不会弄坏原来那份。
+ */
+internal class FileCellLogStore(private val file: File) : CellLogStore {
+
+    override fun load(): LoadResult {
+        if (!file.exists()) return LoadResult.Loaded(CellLogBook())
+        val text = try {
+            file.readText(Charsets.UTF_8)
+        } catch (_: IOException) {
+            return LoadResult.Unreadable
+        }
+        return CellLogCodec.decode(text)
+    }
+
+    override fun save(book: CellLogBook) {
+        val dir = file.parentFile
+        if (dir != null && !dir.isDirectory && !dir.mkdirs()) throw IOException("无法创建目录")
+        val tmp = File(file.path + ".tmp")
+        tmp.writeText(CellLogCodec.encode(book), Charsets.UTF_8)
+        if (!tmp.renameTo(file)) {
+            tmp.delete()
+            throw IOException("无法替换收集簿文件")
+        }
+    }
+
+    companion object {
+        /**
+         * 放在 `noBackupFilesDir`：记录带位置历史，页面上说「只存本机」。清单允许备份、也没有备份规则，
+         * 放在 `filesDir` 会进系统的云备份。
+         */
+        fun of(context: Context): FileCellLogStore =
+            FileCellLogStore(File(File(context.applicationContext.noBackupFilesDir, "celllog"), "cells.tsv"))
+    }
+}
