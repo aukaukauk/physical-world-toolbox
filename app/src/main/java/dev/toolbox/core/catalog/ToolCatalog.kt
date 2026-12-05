@@ -294,6 +294,7 @@ object ToolCatalog {
             sources = listOf(DataSourceId.BLUETOOTH),
             requires = listOf(needs(Hardware.BLUETOOTH_CS)),
             tag = R.string.tool_ble_cs_ranging_tag,
+            implemented = true,
         ),
 
         // ── 位置与导航 ──
