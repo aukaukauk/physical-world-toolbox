@@ -275,6 +275,46 @@ class NfcModelsTest {
     }
 
     @Test
+    fun `Singapore dollars show two decimal places`() {
+        val sgd = TransitCurrency.SGD
+        assertEquals("8.38", formatMoney(838, sgd))
+        assertEquals("−1.50", formatMoney(-150, sgd))
+        assertEquals("0.00", formatMoney(0, sgd))
+        assertEquals("1000.00", formatMoney(100_000, sgd))
+        val ride = TransitTransaction(null, 187, TransitTransaction.Kind.PURCHASE, null, note = "AAA-BBB")
+        assertEquals("−1.87", formatTransactionAmount(ride, sgd))
+        assertEquals("+20.00", formatTransactionAmount(ride.copy(amountMinor = 2000, kind = TransitTransaction.Kind.RECHARGE), sgd))
+    }
+
+    @Test
+    fun `Singapore cards show a card number, a validity row and records`() {
+        for (scheme in listOf(TransitScheme.EZ_LINK, TransitScheme.NETS_FLASHPAY, TransitScheme.CEPAS_OTHER)) {
+            assertEquals(TransitCurrency.SGD, scheme.currency)
+            assertTrue(TransitField.TRANSACTIONS in scheme.fields)
+            val card = TransitCard(scheme, null, 838, null, LocalDate.of(2029, 12, 8), emptyList())
+            assertEquals(listOf(TransitRow.CardNumber, TransitRow.Validity), card.fieldRows())
+            // 卡号不是 16 位数字、到期日照常读出：只说卡号没读到
+            assertEquals(R.string.nfc_transit_part_card_number, transitPartLabel(TransitPart.CARD_INFO, scheme, card))
+            // 到期日是 0（没写）而卡号在：说有效期
+            val undated = card.copy(cardNumber = "1009876543210123", validUntil = null)
+            assertEquals(R.string.nfc_transit_part_validity, transitPartLabel(TransitPart.CARD_INFO, scheme, undated))
+        }
+        assertEquals("1009 8765 4321 0123", formatCardNumber("1009876543210123"))
+    }
+
+    @Test
+    fun `a Singapore card whose history was refused still says its records are incomplete`() {
+        // 记录被拒，页面上只有钱包里自带的最近一笔：余额照常读到，说记录没读全
+        val latest = TransitTransaction(LocalDateTime.of(2024, 3, 1, 8, 30), 187, TransitTransaction.Kind.PURCHASE, null, note = "AAA-BBB")
+        val card = TransitCard(
+            TransitScheme.EZ_LINK, "1009876543210123", 838, null, LocalDate.of(2029, 12, 8), listOf(latest),
+            gaps = listOf(TransitGap(TransitPart.TRANSACTIONS, TransitGap.Cause.REFUSED, sw = 0x6700)),
+        )
+        assertEquals(TransitTxNote.PARTIAL, card.transactionsNote())
+        assertEquals(R.string.nfc_transit_part_transactions, transitPartLabel(TransitPart.TRANSACTIONS, TransitScheme.EZ_LINK, card))
+    }
+
+    @Test
     fun `fact values are written according to their row`() {
         fun text(key: TransitFactKey, value: TransitFactValue) = TransitFact(key, value).text()
         assertEquals(TransitFactText.Raw("7100"), text(TransitFactKey.CITY_CODE, TransitFactValue.Code("7100")))
@@ -606,5 +646,7 @@ class NfcModelsTest {
         assertEquals(emptyList<String>(), bare)
         assertTrue(xml.contains("韩国 T-\\u2060money"))
         assertTrue(xml.contains(">T-\\u2060money</string>"))
+        assertTrue(xml.contains("新加坡 EZ-\\u2060Link"))
+        assertTrue(xml.contains(">EZ-\\u2060Link</string>"))
     }
 }

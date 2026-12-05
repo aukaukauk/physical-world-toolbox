@@ -7,7 +7,7 @@ import java.time.LocalDateTime
 enum class TransitField { CARD_NUMBER, VALIDITY, TRANSACTIONS }
 
 /** [fractionDigits] 是这种卡记账的最小单位有几位小数，不一定是币种本身的。 */
-enum class TransitCurrency(val fractionDigits: Int) { CNY(2), JPY(0), HKD(1), KRW(0), AUD(2) }
+enum class TransitCurrency(val fractionDigits: Int) { CNY(2), JPY(0), HKD(1), KRW(0), SGD(2), AUD(2) }
 
 /** 认得的卡种，自带显示要用的币种和字段。 */
 enum class TransitScheme(val currency: TransitCurrency, val fields: Set<TransitField>) {
@@ -37,6 +37,15 @@ enum class TransitScheme(val currency: TransitCurrency, val fields: Set<TransitF
 
     /** 韩国 Cashbee。和 T-money 同一个标准，按同一套布局读。 */
     CASHBEE(TransitCurrency.KRW, setOf(TransitField.CARD_NUMBER, TransitField.VALIDITY, TransitField.TRANSACTIONS)),
+
+    /** 新加坡 EZ-Link 旧式卡（卡内储值的 CEPAS 卡，卡号以 100 开头）。有效期只有余额的到期日。 */
+    EZ_LINK(TransitCurrency.SGD, setOf(TransitField.CARD_NUMBER, TransitField.VALIDITY, TransitField.TRANSACTIONS)),
+
+    /** 新加坡 NETS FlashPay（CEPAS 卡，卡号以 111 开头）。读法和 EZ-Link 一样。 */
+    NETS_FLASHPAY(TransitCurrency.SGD, setOf(TransitField.CARD_NUMBER, TransitField.VALIDITY, TransitField.TRANSACTIONS)),
+
+    /** 别的新加坡 CEPAS 卡：卡号的开头归属说法不一，或者卡号没读出来。读法和 EZ-Link 一样。 */
+    CEPAS_OTHER(TransitCurrency.SGD, setOf(TransitField.CARD_NUMBER, TransitField.VALIDITY, TransitField.TRANSACTIONS)),
 
     /**
      * 悉尼 Opal。不认证能读的只有一个 16 字节的文件：余额、卡号和最后一次刷卡的情况在 [TransitCard.facts] 里；
@@ -132,6 +141,9 @@ enum class TransitNotice {
 
     /** 卡里只有余额和最后一次刷卡的情况，没有逐笔记录；时间是悉尼当地时间。 */
     OPAL_NO_HISTORY,
+
+    /** 新加坡的账户制卡余额记在运营方那里，从卡上认不出转没转：读到的余额可能是转之前的旧数。 */
+    CEPAS_ACCOUNT_BASED,
 }
 
 /**
@@ -142,6 +154,7 @@ enum class TransitNotice {
  * @property balanceAfterMinor 记录里带「交易后余额」的卡。
  * @property codes 站点、线路、机构等原始代码，原样显示。
  * @property yearless 只有月日时分、没有年的记录（[time]、[date] 都为 null 时看它）。
+ * @property note 卡里原样存的一小段可打印文字（站码、线路号之类），含义不解释，页面原样显示。
  */
 data class TransitTransaction(
     val time: LocalDateTime?,
@@ -152,6 +165,7 @@ data class TransitTransaction(
     val balanceAfterMinor: Long? = null,
     val codes: List<TransitCode> = emptyList(),
     val yearless: TransitYearlessTime? = null,
+    val note: String? = null,
 ) {
     enum class Kind { PURCHASE, RECHARGE, OTHER }
 }

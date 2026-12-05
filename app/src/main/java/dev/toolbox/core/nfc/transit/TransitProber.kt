@@ -42,6 +42,7 @@ object TransitProber {
         felicaCards: List<FelicaCardReader> = FELICA_CARDS,
         ksx6924: List<Ksx6924Card> = KSX6924_CARDS,
         desfireCards: List<DesfireCardReader> = DESFIRE_CARDS,
+        cepas: Boolean = true,
     ): TransitResult? {
         val start = nanoTime()
         val elapsedMillis = { (nanoTime() - start) / 1_000_000 }
@@ -62,7 +63,7 @@ object TransitProber {
         }
         val link = tag.openApdu() ?: return null
         return try {
-            ApduProbe(link, tech, elapsedMillis).run(wallets, ksx6924, desfireCards)
+            ApduProbe(link, tech, elapsedMillis).run(wallets, ksx6924, desfireCards, cepas)
         } finally {
             link.close()
         }
@@ -112,12 +113,19 @@ private class ApduProbe(
     private val recognized: Boolean get() = outcomes.isNotEmpty()
 
     /**
-     * 按族探测，一族里认出了就不再试别的族。国内电子钱包族排第一，认出几个读几个（一张卡上可以同时有地方钱包和
-     * 交通联合）；韩国卡排第二，认出一个就停；DESFire 排最后、只在 A 型卡上试：它的命令是私有的，
-     * 放在标准的选应用后面，认出一个就停。
+     * 按族探测，一族里认出了就不再试别的族。B 型卡上新加坡 CEPAS 卡排最前：它不认按名选应用，先走它自己的读法。
+     * 然后国内电子钱包族，认出几个读几个（一张卡上可以同时有地方钱包和交通联合）；韩国卡排第三，认出一个就停；
+     * DESFire 排最后、只在 A 型卡上试：它的命令是私有的，放在标准的选应用后面，认出一个就停。
+     * A 型卡上交通联合的选应用仍是整次读取的第一条命令。
      */
-    fun run(wallets: List<WalletVariant>, ksx6924: List<Ksx6924Card>, desfireCards: List<DesfireCardReader>): TransitResult {
-        var end = probeFamily(wallets.map(::walletProbe), firstOnly = false)
+    fun run(
+        wallets: List<WalletVariant>,
+        ksx6924: List<Ksx6924Card>,
+        desfireCards: List<DesfireCardReader>,
+        cepas: Boolean,
+    ): TransitResult {
+        var end: ProbeEnd = if (cepas && tech in CEPAS_TECHS) probeCepas() else ProbeEnd.Done
+        if (end is ProbeEnd.Done && !recognized) end = probeFamily(wallets.map(::walletProbe), firstOnly = false)
         if (end is ProbeEnd.Done && !recognized) end = probeFamily(ksx6924.map(::ksx6924Probe), firstOnly = true)
         if (end is ProbeEnd.Done && !recognized && tech in DESFIRE_TECHS) end = probeDesfire(desfireCards)
         combine(outcomes)?.let { return it }
@@ -162,6 +170,29 @@ private class ApduProbe(
             }
         }
         return ProbeEnd.Done
+    }
+
+    /**
+     * 新加坡 CEPAS 卡：按文件号选 4000，再读 3 号钱包，两步都过才算认出，认出以后只读记录。认不出就接着试按名选应用的几族。
+     * 两步里哪一步没应答都和别的探测项的第一条命令一样，重连一次来区分「不理这条命令」和「卡拿开了」。
+     * 这两条命令回的状态字不进 [answers]：那里比的是按名选应用的回答。
+     */
+    private fun probeCepas(): ProbeEnd {
+        if (!mayProbe()) return ProbeEnd.Done
+        link.setTimeout(TransitProber.PROBE_TIMEOUT_MILLIS)
+        val read = try {
+            CepasReader.read(
+                transport,
+                { elapsedMillis() >= TransitProber.TOTAL_BUDGET_MILLIS },
+                { link.setTimeout(TransitProber.READ_TIMEOUT_MILLIS) },
+            )
+        } catch (_: ApduLostException) {
+            return if (link.reconnect()) ProbeEnd.Done else ProbeEnd.Gone(null)
+        }
+        if (read !is WalletRead.Recognized) return ProbeEnd.Done
+        val result = read.result
+        // 卡种要看钱包里的卡号才知道：读到一半断了时报读卡器给的那一种
+        return if (record(result)) ProbeEnd.Gone((result as? TransitResult.Lost)?.scheme) else ProbeEnd.Done
     }
 
     /**
