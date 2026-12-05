@@ -1,0 +1,142 @@
+package dev.toolbox.feature.wifisignal
+
+import dev.toolbox.core.source.wifi.WifiAccessPoint
+import dev.toolbox.core.source.wifi.WifiBand
+import dev.toolbox.core.source.wifi.WifiLink
+import dev.toolbox.core.source.wifi.WifiReading
+import dev.toolbox.core.source.wifi.WifiScanSnapshot
+import dev.toolbox.core.source.wifi.WifiScanState
+import dev.toolbox.core.source.wifi.WifiScanStatus
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.test.setMain
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+
+@OptIn(ExperimentalCoroutinesApi::class)
+class WifiSignalViewModelTest {
+    private val dispatcher = UnconfinedTestDispatcher()
+    private val sec = 1_000_000_000L
+
+    @Before
+    fun setUp() = Dispatchers.setMain(dispatcher)
+
+    @After
+    fun tearDown() = Dispatchers.resetMain()
+
+    private val router = WifiAccessPoint("a4:2b:b0:12:34:56", "Home-5G", -58, 5180)
+    private val cafe = WifiAccessPoint("3c:84:6a:00:00:01", "Cafe", -70, 2412)
+
+    private fun snapshot(vararg aps: WifiAccessPoint, state: WifiScanState = WifiScanState.READY) =
+        WifiScanSnapshot(state, aps.toList(), if (aps.isEmpty()) null else 95 * sec, WifiScanStatus(), 100 * sec)
+
+    private class Harness(val vm: WifiSignalViewModel, val scans: MutableStateFlow<WifiScanSnapshot>, val ouiLoads: IntArray)
+
+    private fun TestScope.harness(): Harness {
+        val scans = MutableStateFlow(snapshot(router, cafe))
+        val loads = IntArray(1)
+        val vm = WifiSignalViewModel(
+            present = true,
+            readings = MutableStateFlow(WifiReading(WifiLink.DISCONNECTED, timestampNanos = 100 * sec)),
+            scans = { scans },
+            loadOui = {
+                loads[0]++
+                parseOuiTable(sequenceOf("A42BB0\tTP-Link"))
+            },
+            io = dispatcher,
+            compute = dispatcher,
+            sdkInt = 34,
+        )
+        backgroundScope.launch(dispatcher) { vm.state.collect {} }
+        vm.setActive(true)
+        return Harness(vm, scans, loads)
+    }
+
+    @Test
+    fun `the list shows no detail until a row is picked`() = runTest(dispatcher) {
+        val h = harness()
+        assertEquals(2, h.vm.state.value.accessPoints.size)
+        assertNull(h.vm.state.value.detail)
+        assertEquals(0, h.ouiLoads[0])
+    }
+
+    @Test
+    fun `picking a row opens its detail and loads the vendor table once`() = runTest(dispatcher) {
+        val h = harness()
+        h.vm.select(router.bssid)
+        val d = h.vm.state.value.detail!!
+        assertEquals(router, d.ap)
+        assertEquals(ApVendor(ApVendorKind.FOUND, "TP-Link", "A4:2B:B0"), d.vendor)
+        h.vm.select(null)
+        h.vm.select(cafe.bssid)
+        assertEquals(cafe, h.vm.state.value.detail!!.ap)
+        assertEquals(1, h.ouiLoads[0])
+    }
+
+    @Test
+    fun `back returns to the list`() = runTest(dispatcher) {
+        val h = harness()
+        h.vm.select(router.bssid)
+        h.vm.select(null)
+        assertNull(h.vm.state.value.detail)
+    }
+
+    @Test
+    fun `a network that drops out of the scan stays on screen marked gone`() = runTest(dispatcher) {
+        val h = harness()
+        h.vm.select(router.bssid)
+        h.scans.value = snapshot(cafe)
+        val gone = h.vm.state.value.detail!!
+        assertEquals(ApDetailStatus.GONE, gone.status)
+        assertEquals(router, gone.ap)
+        // 又扫到了
+        h.scans.value = snapshot(router.copy(rssiDbm = -50), cafe)
+        val back = h.vm.state.value.detail!!
+        assertEquals(ApDetailStatus.NEARBY, back.status)
+        assertEquals(-50, back.ap.rssiDbm)
+    }
+
+    @Test
+    fun `wifi turning off keeps the last detail`() = runTest(dispatcher) {
+        val h = harness()
+        h.vm.select(router.bssid)
+        h.scans.value = snapshot(state = WifiScanState.WIFI_OFF)
+        assertEquals(ApDetailStatus.GONE, h.vm.state.value.detail!!.status)
+        assertNull(h.vm.state.value.advice)
+    }
+
+    @Test
+    fun `losing the permission closes the detail`() = runTest(dispatcher) {
+        val h = harness()
+        h.vm.select(router.bssid)
+        h.vm.setActive(false)
+        assertNull(h.vm.state.value.detail)
+        assertFalse(h.vm.state.value.continuous)
+        h.vm.setActive(true)
+        assertNull(h.vm.state.value.detail)
+        assertTrue(h.vm.state.value.accessPoints.isNotEmpty())
+    }
+
+    @Test
+    fun `advice follows the chart band`() = runTest(dispatcher) {
+        val h = harness()
+        // 没连接：默认画热点最多的频段（两个频段各一个时取先出现的）
+        val first = h.vm.state.value.advice!!
+        assertNull(first.current)
+        h.vm.selectBand(WifiBand.GHZ_6)
+        assertNull(h.vm.state.value.advice)
+        h.vm.selectBand(WifiBand.GHZ_2_4)
+        assertEquals(3, h.vm.state.value.advice!!.candidates.size)
+    }
+}

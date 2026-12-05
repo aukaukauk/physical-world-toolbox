@@ -1,5 +1,6 @@
 package dev.toolbox.feature.wifisignal
 
+import androidx.activity.compose.BackHandler
 import androidx.annotation.StringRes
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
@@ -12,15 +13,20 @@ import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -28,9 +34,11 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.layout.LookaheadScope
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
@@ -46,6 +54,7 @@ import dev.toolbox.core.permission.PermissionUiState
 import dev.toolbox.core.permission.rememberPermissionGate
 import dev.toolbox.core.source.wifi.WifiAccessPoint
 import dev.toolbox.core.source.wifi.WifiApSecurity
+import dev.toolbox.core.source.wifi.WifiBeacon
 import dev.toolbox.core.source.wifi.WifiBand
 import dev.toolbox.core.source.wifi.WifiChannelWidth
 import dev.toolbox.core.source.wifi.WifiGeneration
@@ -55,6 +64,7 @@ import dev.toolbox.core.source.wifi.WifiScanSnapshot
 import dev.toolbox.core.source.wifi.WifiScanState
 import dev.toolbox.core.source.wifi.WifiScanStatus
 import dev.toolbox.core.source.wifi.WifiSecurity
+import dev.toolbox.core.source.wifi.WpsInfo
 import dev.toolbox.ui.color
 import dev.toolbox.ui.components.HeroReading
 import dev.toolbox.ui.components.InfoSheet
@@ -74,6 +84,8 @@ import dev.toolbox.ui.components.SwapPane
 import dev.toolbox.ui.components.Tag
 import dev.toolbox.ui.components.ToolActionRow
 import dev.toolbox.ui.components.ToolScaffold
+import dev.toolbox.ui.components.pressable
+import dev.toolbox.ui.components.rememberLastNonNull
 import dev.toolbox.ui.components.rememberRowMotion
 import dev.toolbox.ui.theme.ToolboxDimens
 import dev.toolbox.ui.theme.ToolboxTheme
@@ -82,20 +94,24 @@ import dev.toolbox.ui.theme.collectAsStateWhenSettled
 /** Wi-Fi 信号入口。签名固定，导航图直接调用。 */
 @Composable
 fun WifiSignalRoute(nav: AppNavigator) {
-    val vm = appViewModel { WifiSignalViewModel(it.sources.wifi) }
+    val appContext = LocalContext.current.applicationContext
+    val vm = appViewModel { WifiSignalViewModel(it.sources.wifi, loadOui = { loadOuiTable(appContext) }) }
     // 页面展开完才收集，数据源也就那时才注册
     val state by vm.state.collectAsStateWhenSettled()
     // 精确位置只为周围热点（和当前连接的名称）；没有时当前连接的信号照样显示
     val gate = rememberPermissionGate(AppPermission.LOCATION_PRECISE)
     LaunchedEffect(gate.state.isReady) { vm.setActive(gate.state.isReady) }
+    // 详情里返回键先回到列表
+    BackHandler(enabled = state.detail != null) { vm.select(null) }
     WifiSignalScreen(
         state = state,
         permission = gate.state,
         onPermissionAction = gate::performNextAction,
-        onBack = nav::back,
+        onBack = { if (state.detail != null) vm.select(null) else nav.back() },
         onToggleScan = vm::toggleScan,
         onSelectBand = vm::selectBand,
         onRawData = { nav.openDataSource(DataSourceId.WIFI) },
+        onSelectAp = vm::select,
     )
 }
 
@@ -103,6 +119,7 @@ fun WifiSignalRoute(nav: AppNavigator) {
  * Wi-Fi 信号页面（无状态）：当前连接的 RSSI、周围热点占用的信道图、信道 / 带宽 / 速率、周围热点列表。
  *
  * 周围热点要精确位置权限：没有时信道图和列表的位置换成权限提示，当前连接照常显示。
+ * 信道图下面是信道建议；点一行热点，正文换成这个热点的详情（页内下一层），顶栏返回和系统返回键先回到列表。
  */
 @Composable
 fun WifiSignalScreen(
@@ -113,6 +130,7 @@ fun WifiSignalScreen(
     onToggleScan: () -> Unit,
     onSelectBand: (WifiBand) -> Unit,
     onRawData: () -> Unit,
+    onSelectAp: (String?) -> Unit = {},
 ) {
     var showInfo by rememberSaveable { mutableStateOf(false) }
     val category = Category.WIRELESS.color
@@ -120,7 +138,7 @@ fun WifiSignalScreen(
     ToolScaffold(
         title = stringResource(R.string.tool_wifi_signal),
         onBack = onBack,
-        backContentDescription = stringResource(R.string.action_back),
+        backContentDescription = stringResource(if (state.detail != null) R.string.wifisignal_ap_back_to_list else R.string.action_back),
         onInfo = { showInfo = true },
         infoContentDescription = stringResource(R.string.wifisignal_show_info),
         sectionGap = ToolboxDimens.SectionGapCompact,
@@ -158,42 +176,75 @@ fun WifiSignalScreen(
     ) {
         if (!state.present) {
             AbsentPanel()
-        } else {
-            val motion = ToolboxTheme.motion
-            HeroPanel(state)
-            // 拿到权限：权限提示淡出，信道图淡入（高度跟着过渡）；周围热点卡片从下面展开出来
-            AnimatedContent(
-                targetState = permission.isReady,
-                transitionSpec = { motion.contentSwap() },
-                label = "wifi-channel",
-            ) { ready ->
-                SwapPane(ToolboxDimens.SectionGapCompact) {
-                    if (ready) {
-                        ChannelCard(state, onSelectBand)
-                    } else {
-                        PermissionPrompt(
-                            state = permission,
-                            rationale = stringResource(R.string.wifisignal_rationale),
-                            onAction = onPermissionAction,
-                            containerColor = category.container,
-                        )
-                    }
+            return@ToolScaffold
+        }
+        val motion = ToolboxTheme.motion
+        // 详情退出的过渡期间 state.detail 已经是 null，退出的那一份画最后一次的详情
+        val shownDetail = rememberLastNonNull(state.detail)
+        // 从详情回到列表时，刚才点的那一行要在视野里
+        var returnTo by remember { mutableStateOf<String?>(null) }
+        LaunchedEffect(state.detail?.ap?.bssid) { state.detail?.ap?.bssid?.let { returnTo = it } }
+        AnimatedContent(
+            targetState = state.detail != null,
+            transitionSpec = { motion.contentSwap() },
+            label = "wifi-body",
+        ) { showDetail ->
+            SwapPane(ToolboxDimens.SectionGapCompact) {
+                if (showDetail) {
+                    shownDetail?.let { ApDetailContent(it) }
+                } else {
+                    ListContent(state, permission, onPermissionAction, onSelectBand, onSelectAp, returnTo)
                 }
             }
-            Tiles(state)
-            // 和下一块的间距放在展开的那一块里，展开开始、收起结束时不跳
-            Column {
-                AnimatedVisibility(visible = permission.isReady, enter = motion.expandEnter(), exit = motion.collapseExit()) {
-                    Box(Modifier.padding(bottom = ToolboxDimens.SectionGapCompact)) { AccessPointCard(state) }
-                }
-                NoteBar(
-                    text = stringResource(if (state.throttled) R.string.wifisignal_note_throttle else R.string.wifisignal_note_unthrottled),
-                    label = stringResource(R.string.ui_note_limit),
-                )
-            }
-            NoteBar(stringResource(R.string.wifisignal_note_reference), label = stringResource(R.string.ui_note_reference))
         }
     }
+}
+
+/** 列表模式：当前连接、信道图和建议、读数卡、周围热点。 */
+@Composable
+private fun ListContent(
+    state: WifiSignalUiState,
+    permission: PermissionUiState,
+    onPermissionAction: () -> Unit,
+    onSelectBand: (WifiBand) -> Unit,
+    onSelectAp: (String?) -> Unit,
+    returnTo: String?,
+) {
+    val category = Category.WIRELESS.color
+    val motion = ToolboxTheme.motion
+    HeroPanel(state)
+    // 拿到权限：权限提示淡出，信道图淡入（高度跟着过渡）；周围热点卡片从下面展开出来
+    AnimatedContent(
+        targetState = permission.isReady,
+        transitionSpec = { motion.contentSwap() },
+        label = "wifi-channel",
+    ) { ready ->
+        SwapPane(ToolboxDimens.SectionGapCompact) {
+            if (ready) {
+                ChannelCard(state, onSelectBand)
+                ChannelAdviceCard(state)
+            } else {
+                PermissionPrompt(
+                    state = permission,
+                    rationale = stringResource(R.string.wifisignal_rationale),
+                    onAction = onPermissionAction,
+                    containerColor = category.container,
+                )
+            }
+        }
+    }
+    Tiles(state)
+    // 和下一块的间距放在展开的那一块里，展开开始、收起结束时不跳
+    Column {
+        AnimatedVisibility(visible = permission.isReady, enter = motion.expandEnter(), exit = motion.collapseExit()) {
+            Box(Modifier.padding(bottom = ToolboxDimens.SectionGapCompact)) { AccessPointCard(state, onSelectAp, returnTo) }
+        }
+        NoteBar(
+            text = stringResource(if (state.throttled) R.string.wifisignal_note_throttle else R.string.wifisignal_note_unthrottled),
+            label = stringResource(R.string.ui_note_limit),
+        )
+    }
+    NoteBar(stringResource(R.string.wifisignal_note_reference), label = stringResource(R.string.ui_note_reference))
 }
 
 /** 本机没有 Wi-Fi：只说明这一点。 */
@@ -289,7 +340,7 @@ private fun Tiles(state: WifiSignalUiState) {
 
 /** 白卡片：圆角 28、内边距 16、块间距 10（和设计稿一致）。 */
 @Composable
-private fun WhiteCard(content: @Composable () -> Unit) {
+internal fun WhiteCard(content: @Composable () -> Unit) {
     Column(
         modifier = Modifier
             .fillMaxWidth()
@@ -303,7 +354,7 @@ private fun WhiteCard(content: @Composable () -> Unit) {
 /** 卡片标题行：左边标题，右边一句说明，放不下时说明换到下一行。 */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun CardHeader(title: String, caption: String?) {
+internal fun CardHeader(title: String, caption: String?) {
     val colors = ToolboxTheme.colors
     FlowRow(
         modifier = Modifier.fillMaxWidth(),
@@ -337,7 +388,7 @@ private fun ChannelCard(state: WifiSignalUiState, onSelectBand: (WifiBand) -> Un
 }
 
 @Composable
-private fun AccessPointCard(state: WifiSignalUiState) {
+private fun AccessPointCard(state: WifiSignalUiState, onSelect: (String?) -> Unit, returnTo: String?) {
     val colors = ToolboxTheme.colors
     WhiteCard {
         val caption = if (state.accessPoints.isEmpty()) null else stringResource(R.string.wifisignal_list_caption, state.accessPoints.size)
@@ -353,7 +404,11 @@ private fun AccessPointCard(state: WifiSignalUiState) {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     state.accessPoints.forEach { row ->
                         // 键是 BSSID：重新排序时行跟着接入点走
-                        key(row.bssid) { MotionRow(lookahead) { AccessPointRow(row) } }
+                        key(row.bssid) {
+                            MotionRow(lookahead) {
+                                AccessPointRow(row, bringIntoView = row.bssid == returnTo) { onSelect(row.bssid) }
+                            }
+                        }
                     }
                 }
             }
@@ -389,9 +444,14 @@ private fun scanStatusText(state: WifiSignalUiState): String {
 private fun ageText(seconds: Long, @StringRes secondsRes: Int, @StringRes minutesRes: Int): String =
     if (seconds < 120L) stringResource(secondsRes, seconds) else stringResource(minutesRes, seconds / 60L)
 
+/**
+ * 周围热点的一行，点开看详情。
+ *
+ * @param bringIntoView 第一次出现时把这一行滚进视野（刚从它的详情回来）。只看第一次组合时的值。
+ */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun AccessPointRow(row: ApRow) {
+private fun AccessPointRow(row: ApRow, bringIntoView: Boolean, onClick: () -> Unit) {
     val colors = ToolboxTheme.colors
     val typography = ToolboxTheme.typography
     val name = row.ssid ?: stringResource(R.string.wifisignal_hidden)
@@ -411,38 +471,52 @@ private fun AccessPointRow(row: ApRow) {
     val bssid = row.bssid.uppercase()
     val description = stringResource(R.string.wifisignal_row_description, name, rssi, details, (tags + bssid).joinToString("，"))
     val divider = colors.background
+    val requester = remember { BringIntoViewRequester() }
+    val scrollHere = remember { bringIntoView }
+    if (scrollHere) {
+        LaunchedEffect(requester) {
+            // 等这一行排好版（有了位置）再请求；已经在视野里时不会滚
+            withFrameNanos { }
+            requester.bringIntoView()
+        }
+    }
     Column(
         modifier = Modifier
             .fillMaxWidth()
+            .bringIntoViewRequester(requester)
+            .heightIn(min = ToolboxDimens.MinTouchTarget)
             .drawBehind { drawRect(divider, Offset.Zero, Size(size.width, 2.dp.toPx())) }
-            .padding(top = 10.dp)
-            .clearAndSetSemantics { contentDescription = description },
-        verticalArrangement = Arrangement.spacedBy(3.dp),
+            .pressable(onClickLabel = stringResource(R.string.wifisignal_ap_row_action), onClick = onClick)
+            .semantics { contentDescription = description }
+            .padding(top = 10.dp),
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(
-                text = name,
-                style = typography.segment,
-                color = if (row.ssid == null) colors.inkSecondary else colors.ink,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f),
-            )
-            NumericText(
-                text = stringResource(R.string.wifisignal_row_rssi, rssi),
-                style = typography.numericLabel,
-                color = colors.ink,
-                autoShrink = false,
-            )
-        }
-        Text(details, style = typography.label, color = colors.inkSecondary)
-        FlowRow(
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
-            verticalArrangement = Arrangement.spacedBy(4.dp),
-            itemVerticalAlignment = Alignment.CenterVertically,
-        ) {
-            NumericText(bssid, style = typography.numericCaption, color = colors.inkSecondary, autoShrink = false)
-            tags.forEach { Tag(it, compact = true) }
+        // 整行一句读屏描述，里面的字不再单独念
+        Column(Modifier.clearAndSetSemantics {}, verticalArrangement = Arrangement.spacedBy(3.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    text = name,
+                    style = typography.segment,
+                    color = if (row.ssid == null) colors.inkSecondary else colors.ink,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f),
+                )
+                NumericText(
+                    text = stringResource(R.string.wifisignal_row_rssi, rssi),
+                    style = typography.numericLabel,
+                    color = colors.ink,
+                    autoShrink = false,
+                )
+            }
+            Text(details, style = typography.label, color = colors.inkSecondary)
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+                itemVerticalAlignment = Alignment.CenterVertically,
+            ) {
+                NumericText(bssid, style = typography.numericCaption, color = colors.inkSecondary, autoShrink = false)
+                tags.forEach { Tag(it, compact = true) }
+            }
         }
     }
 }
@@ -517,8 +591,20 @@ private val previewReading = WifiReading(
     bssid = "a4:2b:b0:12:34:56",
 )
 
+private val previewBeacon = WifiBeacon(
+    countryCode = "US",
+    stationCount = 7,
+    channelUtilization = 0.31f,
+    streams = 2,
+    wps = WpsInfo(manufacturer = "TP-LINK", modelName = "Archer AX55", modelNumber = "1.0", deviceName = "Archer AX55"),
+    vendorOuis = listOf(0x001018),
+    has11k = true,
+    has11v = true,
+    he = true,
+)
+
 private val previewAps = listOf(
-    WifiAccessPoint("a4:2b:b0:12:34:56", "Home-5G", -58, 5180, 5210, null, WifiChannelWidth.MHZ_80, WifiGeneration.WIFI_6, WifiApSecurity.WPA2_WPA3, rtt = true, lastSeenNanos = 95 * SEC),
+    WifiAccessPoint("a4:2b:b0:12:34:56", "Home-5G", -58, 5180, 5210, null, WifiChannelWidth.MHZ_80, WifiGeneration.WIFI_6, WifiApSecurity.WPA2_WPA3, rtt = true, lastSeenNanos = 95 * SEC, beacon = previewBeacon),
     WifiAccessPoint("a4:2b:b0:12:34:57", "Home", -49, 2437, 2437, null, WifiChannelWidth.MHZ_20, WifiGeneration.WIFI_6, WifiApSecurity.WPA_PSK, lastSeenNanos = 95 * SEC),
     WifiAccessPoint("3c:84:6a:00:00:01", "ChinaNet-7F2A", -71, 5220, 5230, null, WifiChannelWidth.MHZ_40, WifiGeneration.WIFI_5, WifiApSecurity.WPA_PSK, lastSeenNanos = 95 * SEC),
     WifiAccessPoint("3c:84:6a:00:00:02", null, -83, 5280, 5280, null, WifiChannelWidth.MHZ_20, WifiGeneration.WIFI_5, WifiApSecurity.WPA_PSK, lastSeenNanos = 95 * SEC),
@@ -573,6 +659,29 @@ private fun WifiOffPreview() = WifiPreview(
 @Preview(name = "Wi-Fi 信号 · 本机没有 Wi-Fi", widthDp = 390, heightDp = 844)
 @Composable
 private fun WifiAbsentPreview() = WifiPreview(WifiSignalUiState(present = false))
+
+@Preview(name = "Wi-Fi 信号 · 详情", widthDp = 390, heightDp = 1200)
+@Composable
+private fun WifiDetailPreview() = WifiPreview(
+    buildWifiState(true, previewReading, previewScan, continuous = true, bandChoice = null, selectedBssid = "a4:2b:b0:12:34:56"),
+)
+
+@Preview(name = "Wi-Fi 信号 · 建议 · 该换", widthDp = 390, heightDp = 1500)
+@Composable
+private fun WifiAdviceSwitchPreview() = WifiPreview(buildWifiState(true, previewReading, previewScan, continuous = false, bandChoice = WifiBand.GHZ_5))
+
+/** 国家码是 CN：没有 100–144，现在用的 36–48 和剩下最空的差得不多，不用换。 */
+@Preview(name = "Wi-Fi 信号 · 建议 · 不用换", widthDp = 390, heightDp = 1500)
+@Composable
+private fun WifiAdviceStayPreview() = WifiPreview(
+    buildWifiState(
+        true,
+        previewReading,
+        previewScan.copy(accessPoints = previewAps.map { if (it.beacon != null) it.copy(beacon = previewBeacon.copy(countryCode = "CN")) else it }),
+        continuous = false,
+        bandChoice = WifiBand.GHZ_5,
+    ),
+)
 
 @Preview(name = "Wi-Fi 信号 · 窄屏大字", widthDp = 360, heightDp = 1800, fontScale = 1.5f)
 @Composable

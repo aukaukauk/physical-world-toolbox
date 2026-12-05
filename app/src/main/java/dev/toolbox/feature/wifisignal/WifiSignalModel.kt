@@ -1,5 +1,6 @@
 package dev.toolbox.feature.wifisignal
 
+import android.os.Build
 import dev.toolbox.core.source.wifi.WifiAccessPoint
 import dev.toolbox.core.source.wifi.WifiApSecurity
 import dev.toolbox.core.source.wifi.WifiBand
@@ -79,6 +80,8 @@ data class BandOption(val band: WifiBand, val count: Int)
  * @property status 主动扫描的情况。
  * @property nextScanSeconds 还要几秒才能请求下一次扫描；不打算再请求为 null，0 表示马上。
  * @property widthMhz 当前连接的带宽：连接信息里没有时用扫描结果里同一个 BSSID 的。
+ * @property advice 信道图选的频段的信道建议；没有扫描结果、6 GHz、60 GHz 为 null。
+ * @property detail 点开的那个热点的详情；在列表里为 null。
  */
 data class WifiSignalUiState(
     val present: Boolean = true,
@@ -94,6 +97,8 @@ data class WifiSignalUiState(
     val status: WifiScanStatus? = null,
     val nextScanSeconds: Long? = null,
     val width: WifiChannelWidth? = null,
+    val advice: ChannelAdvice? = null,
+    val detail: ApDetail? = null,
 ) {
     val connected: Boolean get() = reading?.link == WifiLink.CONNECTED
     val rssiDbm: Int? get() = reading?.rssiDbm?.takeIf { connected }
@@ -207,6 +212,10 @@ fun apRow(ap: WifiAccessPoint, connectedBssid: String?, newestNanos: Long?): ApR
  *
  * @param scan 扫描快照；没有权限、还没收到为 null。
  * @param bandChoice 用户在信道图上选的频段；没选为 null。
+ * @param selectedBssid 点开详情的热点；在列表里为 null。
+ * @param lastDetail 上一份状态里的详情：选中的热点这次没扫到时接着显示它。
+ * @param oui 厂商表。
+ * @param sdkInt 系统版本（`Build.VERSION.SDK_INT`）；默认值只给预览和测试用。
  */
 fun buildWifiState(
     present: Boolean,
@@ -214,6 +223,10 @@ fun buildWifiState(
     scan: WifiScanSnapshot?,
     continuous: Boolean,
     bandChoice: WifiBand?,
+    selectedBssid: String? = null,
+    lastDetail: ApDetail? = null,
+    oui: OuiIndex = OuiIndex.EMPTY,
+    sdkInt: Int = Build.VERSION_CODES.R,
 ): WifiSignalUiState {
     if (!present) return WifiSignalUiState(present = false)
     val connected = reading?.link == WifiLink.CONNECTED
@@ -241,6 +254,8 @@ fun buildWifiState(
         status = scan?.status,
         nextScanSeconds = if (next != null && nowMillis != null && ready) ceilSeconds(next - nowMillis) else null,
         width = reading?.channelWidth?.takeIf { connected } ?: currentAp?.width,
+        advice = if (aps.isEmpty()) null else channelAdvice(band, aps, connectedBssid),
+        detail = detailFor(selectedBssid, aps, connectedBssid, oui, sdkInt, lastDetail),
     )
 }
 

@@ -1,0 +1,62 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- WifiSignalRoute 的热点详情和信道建议的文案。资源名用 wifisignal_ap_、wifisignal_advice_ 前缀。 -->
+<resources>
+    <string name="wifisignal_ap_back_to_list">返回列表</string>
+    <string name="wifisignal_ap_row_action">看这个热点的详情</string>
+
+    <string name="wifisignal_ap_chip_connected">当前连接</string>
+    <string name="wifisignal_ap_chip_nearby">周围热点</string>
+    <string name="wifisignal_ap_chip_gone">这次没扫到，显示的是上次的</string>
+    <string name="wifisignal_ap_hero_description">这个热点的信号强度 %1$s dBm</string>
+
+    <string name="wifisignal_ap_fact_vendor">厂商</string>
+    <string name="wifisignal_ap_fact_model">型号</string>
+    <string name="wifisignal_ap_fact_device_name">设备名</string>
+    <string name="wifisignal_ap_fact_bssid">BSSID</string>
+    <string name="wifisignal_ap_fact_chipset">芯片方案</string>
+    <string name="wifisignal_ap_fact_country">国家码</string>
+    <string name="wifisignal_ap_fact_generation">代际</string>
+    <string name="wifisignal_ap_fact_width">带宽</string>
+    <string name="wifisignal_ap_fact_streams">空间流</string>
+    <string name="wifisignal_ap_fact_security">加密</string>
+    <string name="wifisignal_ap_fact_stations">已连设备</string>
+    <string name="wifisignal_ap_fact_utilization">信道占用率</string>
+    <string name="wifisignal_ap_fact_roaming">漫游协议</string>
+    <string name="wifisignal_ap_fact_ranging">测距</string>
+    <string name="wifisignal_ap_fact_multilink">多链路</string>
+
+    <string name="wifisignal_ap_vendor_guessed">%1$s（按去掉派生位猜的）</string>
+    <string name="wifisignal_ap_vendor_local">派生地址，查不了</string>
+    <string name="wifisignal_ap_vendor_unknown">%1$s（厂商表里没有）</string>
+    <string name="wifisignal_ap_chipset_guess">%1$s（猜）</string>
+    <string name="wifisignal_ap_stations_value">%1$d 台</string>
+    <string name="wifisignal_ap_utilization_value">%1$d%%</string>
+    <string name="wifisignal_ap_roaming_k">k</string>
+    <string name="wifisignal_ap_roaming_v">v</string>
+    <string name="wifisignal_ap_roaming_r">r</string>
+    <string name="wifisignal_ap_ranging_mc">802.11mc</string>
+    <string name="wifisignal_ap_ranging_az">802.11az</string>
+    <string name="wifisignal_ap_yes">是</string>
+
+    <string name="wifisignal_ap_siblings_title">同一台路由器的其他网络</string>
+    <string name="wifisignal_ap_siblings_caption">按地址相近猜的</string>
+    <string name="wifisignal_ap_sibling_rssi">%1$s dBm</string>
+
+    <string name="wifisignal_ap_note">型号、设备名来自路由器自己广播的 WPS 信息，很多路由器不写，或者写的是方案商的默认值。芯片方案是按广播里带的厂商标记猜的。读这些要 Android 11 及以上。</string>
+    <string name="wifisignal_ap_note_old">这台是 Android 10，只能按地址查厂商。</string>
+
+    <string name="wifisignal_advice_title">信道建议</string>
+    <string name="wifisignal_advice_caption">按看得见的热点算</string>
+    <string name="wifisignal_advice_stay">你现在用的信道 %1$s 已经是最空的之一，不用换。</string>
+    <string name="wifisignal_advice_switch">换到信道 %1$s 会清静些（拥挤度 %2$s → %3$s）。在路由器的管理页面里改。</string>
+    <string name="wifisignal_advice_best">这个频段里信道 %1$s 最空。</string>
+    <string name="wifisignal_advice_sparse">这个频段热点很少，不用挑信道。</string>
+    <string name="wifisignal_advice_no_results">还没有扫描结果。</string>
+    <string name="wifisignal_advice_channel">信道 %1$s</string>
+    <string name="wifisignal_advice_tag_current">现在</string>
+    <string name="wifisignal_advice_tag_best">最空</string>
+    <string name="wifisignal_advice_tag_dfs">DFS</string>
+    <string name="wifisignal_advice_score">拥挤度 %1$s · %2$d 个热点</string>
+    <string name="wifisignal_advice_row_description">信道 %1$s，拥挤度 %2$s，%3$d 个热点%4$s</string>
+    <string name="wifisignal_advice_note">拥挤度大致是「相当于几个满信号的邻居」。只知道周围有哪些热点、各占多宽、多强，不知道它们实际有多忙；路由器自己报了占用率的会算进去。5 GHz 按 80 MHz 一组算；路由器能选哪些信道由它的地区设置决定，列出来的不一定都能选。</string>
+</resources>

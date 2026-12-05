@@ -19,6 +19,7 @@ import android.net.wifi.WifiManager
 import android.os.Build
 import android.os.SystemClock
 import android.util.Log
+import androidx.annotation.RequiresApi
 import androidx.core.content.ContextCompat
 import androidx.core.location.LocationManagerCompat
 import dev.toolbox.core.catalog.DataSourceId
@@ -445,5 +446,25 @@ private fun ScanResult.toAccessPoint(): WifiAccessPoint? {
         // timestamp 是开机以来的微秒数
         lastSeenNanos = timestamp * 1_000L,
         rtt80211az = Build.VERSION.SDK_INT >= Build.VERSION_CODES.VANILLA_ICE_CREAM && is80211azNtbResponder,
+        beacon = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) beaconOf(this) else null,
+        mldAddress = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            runCatching { apMldMacAddress?.toString()?.lowercase() }.getOrNull()
+        } else {
+            null
+        },
     )
 }
+
+/**
+ * 信息元素 → [WifiBeacon]。读扫描结果时做一次（约 5 秒一次或收到广播时），不放到页面状态里每秒重算。
+ * `getBytes()` 给的是 ByteBuffer，用副本读，不动系统那份的读写位置。
+ */
+@RequiresApi(Build.VERSION_CODES.R)
+private fun beaconOf(result: ScanResult): WifiBeacon? = runCatching {
+    parseBeacon(
+        result.informationElements.orEmpty().map { e ->
+            val buf = e.bytes.duplicate()
+            RawElement(e.id, e.idExt, ByteArray(buf.remaining()).also { buf.get(it) })
+        },
+    )
+}.onFailure { Log.w("WifiSource", "读信息元素失败", it) }.getOrNull()
