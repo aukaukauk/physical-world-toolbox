@@ -182,6 +182,8 @@ AR 测量自己管 ARCore 会话，但也要向 `CameraArbiter` 登记，和别�
   离开被打断时全部恢复。页面离开组合（离开的转场走完）时也不当场解绑：释放交给 `CameraReleaseQueue`，等所有页面的转场走完
   （`PageTransitionCount`）、主线程空闲时一次一步（解绑 → 销毁会话生命周期 → 关分析线程池），最多再等 600 ms；
   退后台、新的相机会话 / AR / 手电要用相机前（`CameraArbiter.releasePending`）当场全部做完。排程规则 `ReleasePlan` 有单元测试。
+  解绑以后相机设备还要一会儿（一般几百毫秒）才在 CameraX 的相机线程上关好，这之前系统报手电不可用、开灯报占用：
+  `TorchController` 在这段时间（`CameraArbiter.closingLeftMillis`，最多约 1 s）里先不报「不可用」，开灯报占用时等系统报能点再试一次。
   绑定、解绑都在主线程上，所以都不放在转场中间。`CameraPreview` 在 settled 以前不建 PreviewView，只画 `CameraViewfinderPlaceholder`；
   第一帧出来（`PreviewView.StreamState.STREAMING`）后占位 150 ms 淡出。
 - **AR 测量**：开始离开时 GLSurfaceView 只改成按需渲染（不调 `onPause`，主线程不等 GL 线程画完手上那一帧），ARCore 会话在

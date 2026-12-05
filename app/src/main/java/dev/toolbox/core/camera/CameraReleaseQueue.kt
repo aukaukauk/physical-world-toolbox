@@ -83,6 +83,7 @@ internal object CameraReleaseQueue {
     /** 页面开始离开：记下，还不做（离开可能被打断）。 */
     fun hold(job: Job) {
         plan.hold(job, job.steps)
+        CameraArbiter.releaseQueued(!plan.isEmpty)
     }
 
     /** 页面离开了组合：开始等转场走完、主线程空闲。 */
@@ -130,6 +131,7 @@ internal object CameraReleaseQueue {
     /** 按排程挂上空闲回调和最晚时刻的消息；没有待执行的就都撤掉。 */
     private fun schedule() {
         JankTracking.cameraReleasing(this, plan.releasing)
+        CameraArbiter.releaseQueued(!plan.isEmpty)
         handler.removeCallbacks(onDeadline)
         val queue = Looper.getMainLooper().queue
         val deadline = plan.deadline()

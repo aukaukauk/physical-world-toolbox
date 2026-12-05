@@ -5,11 +5,14 @@ import android.hardware.camera2.CameraAccessException
 import android.hardware.camera2.CameraCharacteristics
 import android.hardware.camera2.CameraManager
 import android.os.Build
+import android.os.Handler
+import android.os.Looper
 import android.util.Log
 import androidx.core.content.ContextCompat
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
 
 /** 手电点不亮的原因。 */
 enum class TorchFailure {
@@ -40,9 +43,11 @@ sealed interface TorchResult {
  *
  * - 用第一个有闪光灯的摄像头，优先后置。
  * - [lit] 是系统回调报告的实际状态（不是我们以为的状态）；[available] 为 false 表示系统说现在点不了（相机被占用）。
+ *   本 app 刚放掉的相机还没关好的那一小会儿（刚离开相机工具）不算：那是暂时的，过了这段还点不了才变 false。
  * - Android 13 起、设备支持多档亮度（`FLASH_INFO_STRENGTH_MAXIMUM_LEVEL` > 1）时，[maxStrengthLevel] > 1，
  *   [setOn] 可以带亮度档。
- * - [setOn] 是阻塞的系统调用（一般几毫秒），在后台线程调用。所有开关串行执行（同一把锁）。
+ * - [setOn] 里的系统调用是阻塞的（一般几毫秒），在后台线程调用。所有开关串行执行（同一把锁）。
+ *   刚离开相机工具时开灯可能要等相机关好再试一次（最多约 1 s），等的时候不占着锁。
  * - **关灯不会被晚到的开灯盖掉**：开灯前先拿凭证 [claim]，开灯时带上；[off] 会让之前的凭证全部作废。
  *   这样「后台线程正要开灯、页面这时关灯」的竞争下，最后一定是灭的。
  * - **用完一定调用 [close]**：关灯并注销回调。app 进程被杀时系统也会关灯。
@@ -80,6 +85,17 @@ class TorchController(context: Context) {
     private val _available = MutableStateFlow(true)
     val available: StateFlow<Boolean> = _available.asStateFlow()
 
+    /** 系统回调最近一次报的能不能点，不打折扣（[available] 在本 app 的相机还在关时先不跟着变 false）。主线程读写。 */
+    private var systemAvailable = true
+
+    /** 系统回调报「能点」（onTorchModeChanged）的次数。开灯报占用以后，它一变就说明相机关好了。 */
+    private val availableReports = MutableStateFlow(0)
+
+    private val handler = Handler(Looper.getMainLooper())
+
+    /** 先压着没报的「不可用」，到时候再看一次。 */
+    private val recheckUnavailable = Runnable { reportUnavailable() }
+
     private val _preempted = MutableStateFlow(false)
 
     /** 被本 app 的相机会话抢走过（手电已被关掉）。下次点亮成功后复位。 */
@@ -88,15 +104,30 @@ class TorchController(context: Context) {
     private val callback = object : CameraManager.TorchCallback() {
         override fun onTorchModeChanged(id: String, enabled: Boolean) {
             if (id != cameraId) return
+            handler.removeCallbacks(recheckUnavailable)
+            systemAvailable = true
             _available.value = true
             _lit.value = enabled
+            availableReports.update { it + 1 }
         }
 
         override fun onTorchModeUnavailable(id: String) {
             if (id != cameraId) return
-            _available.value = false
+            systemAvailable = false
             _lit.value = false
+            reportUnavailable()
         }
+    }
+
+    /**
+     * 系统说现在点不了。本 app 刚放掉的相机还没关好时（刚离开相机工具就打开手电页）这是暂时的，一般几百毫秒后系统就报能点：
+     * 先不报，等 [CameraArbiter.closingLeftMillis] 过完还点不了再报，免得页面上闪一下「不可用」。在主线程上调用。
+     */
+    private fun reportUnavailable() {
+        handler.removeCallbacks(recheckUnavailable)
+        if (systemAvailable) return
+        val left = CameraArbiter.closingLeftMillis()
+        if (left > 0L) handler.postDelayed(recheckUnavailable, left) else _available.value = false
     }
 
     @Volatile
@@ -120,7 +151,9 @@ class TorchController(context: Context) {
 
     /**
      * 开灯凭证：在决定开灯的那一刻（一般在主线程）拿，交给后台线程开灯时带上。
-     * 刚离开的相机工具可能还排着等释放（[CameraReleaseQueue]），在主线程上拿凭证时先让它当场放掉，免得开灯报占用。
+     * 刚离开的相机工具可能还排着等释放（[CameraReleaseQueue]）：在主线程上拿凭证时先让它当场解绑，本 app 就不再占着相机。
+     * 这不等于系统马上就能点灯：相机设备随后才在 CameraX 的相机线程上关好（一般几百毫秒），这之前开灯仍会报占用，
+     * 由 [setOn] 等它关好再试一次。
      */
     fun claim(): Long {
         CameraArbiter.releasePending()
@@ -137,17 +170,34 @@ class TorchController(context: Context) {
             CameraArbiter.torchOff(this)
             return TorchResult.Done(0L)
         }
-        setOn(false)
+        setOnLocked(false, null)
     }
 
     /**
      * 开或关。[level] 只在开、而且设备支持多档亮度时有用；为 null 用默认档。
      * [claim] 给了且已作废（之后调用过 [off]）时不开灯，返回 [TorchResult.Revoked]。
-     * 阻塞调用，在后台线程用。
+     * 系统调用是阻塞的，在后台线程用。
+     *
+     * 开灯报占用、而本 app 刚放掉的相机还没关好时（刚离开相机工具就开灯），不马上报失败：等系统报手电能点（最多约 1 s）
+     * 再试一次（[retryWhileCameraCloses]）。等的时候不占着锁；这期间关过灯（[off]）就作废，不再点。
+     * [TorchResult.Done.elapsedNanos] 只算点亮的那一次系统调用，不含等待。
      */
-    fun setOn(on: Boolean, level: Int? = null, claim: Long? = null): TorchResult = synchronized(lock) {
-        if (on && claim != null && claim != generation) return TorchResult.Revoked
-        setOnLocked(on, level)
+    suspend fun setOn(on: Boolean, level: Int? = null, claim: Long? = null): TorchResult {
+        val seenReports = availableReports.value
+        val (ticket, first) = synchronized(lock) {
+            if (on && claim != null && claim != generation) return TorchResult.Revoked
+            generation to setOnLocked(on, level)
+        }
+        if (!on) return first
+        return retryWhileCameraCloses(first, CameraArbiter.closingLeftMillis(), availableReports, seenReports) {
+            synchronized(lock) {
+                if (ticket != generation) {
+                    TorchResult.Revoked
+                } else {
+                    setOnLocked(true, level).also { Log.i(TAG, "相机关好后再开一次灯：$it") }
+                }
+            }
+        }
     }
 
     private fun setOnLocked(on: Boolean, level: Int?): TorchResult {
@@ -199,6 +249,7 @@ class TorchController(context: Context) {
             manager?.unregisterTorchCallback(callback)
             registered = false
         }
+        handler.removeCallbacks(recheckUnavailable)
         Log.i(TAG, "close")
     }
 
