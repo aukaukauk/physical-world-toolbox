@@ -300,6 +300,12 @@ class WalletReaderTest {
             assertEquals(reply, listOf(TransitGap(TransitPart.BALANCE, TransitGap.Cause.IMPLAUSIBLE)), card.gaps)
             assertEquals(reply, "3100000000000000001", card.cardNumber)
         }
+
+        // 余额不合常理、读卡信息时卡被拿开：一项能显示的都没有
+        assertEquals(
+            TransitResult.Lost(TransitScheme.T_UNION),
+            read(select to "9000", balance to "000F42419000", info to "断开"),
+        )
     }
 
     @Test fun recognizesRechargeAndPurchaseTypeCodes() {
@@ -375,11 +381,18 @@ class WalletReaderTest {
             "00B201C400" to record("20241203100000"),
             "00B202C400" to "6A83",
             "00B2018400" to "6A82",
-            "00B201D400" to record("20241202100000"),
-            "00B202D400" to "断开",
+            "00B201D400" to record("20241204100000", amount = 400),
+            // 和第一个文件里那条只差交易序号：同一笔
+            "00B202D400" to record("20241203100000", serial = "0099"),
+            "00B203D400" to "断开",
         ))
-        assertEquals(2, lost.transactions.size)
-        assertEquals(listOf(TransitGap(TransitPart.TRANSACTIONS, TransitGap.Cause.LOST, read = 2)), lost.gaps)
+        // 断开前读到的几个文件照样合并：去重，按时间从新到旧
+        assertEquals(
+            listOf(LocalDateTime.of(2024, 12, 4, 10, 0), LocalDateTime.of(2024, 12, 3, 10, 0)),
+            lost.transactions.map { it.time },
+        )
+        assertEquals(listOf(400L, 100L), lost.transactions.map { it.amountMinor })
+        assertEquals(listOf(TransitGap(TransitPart.TRANSACTIONS, TransitGap.Cause.LOST, read = 3)), lost.gaps)
         assertEquals(2755L, lost.balanceMinor)
     }
 

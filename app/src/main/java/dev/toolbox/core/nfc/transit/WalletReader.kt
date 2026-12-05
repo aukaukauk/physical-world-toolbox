@@ -77,6 +77,8 @@ internal object WalletReader {
         val info = try {
             variant.readInfo(apdu, opened)
         } catch (_: ApduLostException) {
+            // 余额不合常理又没读到卡信息：一项能显示的都没有，按卡被拿开处理
+            if (balance.minor == null) return TransitResult.Lost(scheme)
             return TransitResult.Success(
                 listOf(
                     TransitCard(
@@ -175,6 +177,8 @@ internal object WalletReader {
                     apdu.send(command)
                 } catch (_: ApduLostException) {
                     gap = TransitGap(TransitPart.TRANSACTIONS, TransitGap.Cause.LOST, read = read.size)
+                    // 断开前这个文件已读到的记录也要算进去，否则几个文件的记录不会去重和排序
+                    if (read.size > before) filesWithRecords++
                     break@files
                 }
                 if (reply.sw == 0x6A83) break
