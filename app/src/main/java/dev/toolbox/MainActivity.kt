@@ -1,5 +1,6 @@
 package dev.toolbox
 
+import android.annotation.SuppressLint
 import android.hardware.display.DisplayManager
 import android.os.Bundle
 import android.os.Handler
@@ -52,7 +53,10 @@ class MainActivity : ComponentActivity() {
         CameraWarmup.start(this, hasCamera = hardware.has(Hardware.CAMERA), hasFlash = hardware.has(Hardware.FLASH))
     }
 
-    // 外接手柄、键盘的事件先给开着的测试页（见 ExternalInputTap）；没有页面要时照常分发
+    // 外接手柄、键盘的事件先给开着的测试页（见 ExternalInputTap）；没有页面要时照常分发。
+    // dispatchKeyEvent 是 Activity 的公开方法，只是 androidx.core 的 ComponentActivity 把自己的覆盖标成了库内限定，
+    // lint 因此误报；覆盖它并调 super 是正常用法
+    @SuppressLint("RestrictedApi")
     override fun dispatchKeyEvent(event: KeyEvent): Boolean =
         ExternalInputTap.dispatchKey(event) || super.dispatchKeyEvent(event)
 
