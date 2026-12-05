@@ -197,7 +197,8 @@ internal fun SatPassScreen(
     val detector = remember { ArrivalDetector() }
     ArrivalHaptic(detector, inside = aim?.aligned == true, beyondExit = aim?.farOff ?: true, origin = "satpass.arrive")
     // 粘贴、导入的结果：读到了确认一下，出错拒绝一下
-    TransitionHaptic(state.notice, origin = "satpass.import") { _, to -> SatPassModel.noticeHaptic(to) }
+    // 按显示的那一次（带序号）判变化：同样的提示连着出两次也再给一次
+    TransitionHaptic(state.shownNotice, origin = "satpass.import") { _, to -> SatPassModel.noticeHaptic(to?.notice) }
     ToolScaffold(
         title = stringResource(R.string.tool_sat_pass),
         onBack = actions.onBack,
@@ -760,7 +761,8 @@ private fun previewState(
     val epochNow = tle.epochMillis
     // 预报从历元算起（预览里的「现在」可能在很多年以后，根数早就过期了）
     val forecast = if (place is PlaceState.Located) SatPassModel.forecast(tle, PREVIEW_LAT, PREVIEW_LON, epochNow) else Forecast.None
-    return SatPassModel.build(place, elements, forecast, null, notice, nowMillis, attitude, null, -7.0, hasSensors = true)
+    val shown = notice?.let { ShownNotice(it, seq = 1L) }
+    return SatPassModel.build(place, elements, forecast, null, shown, nowMillis, attitude, null, -7.0, hasSensors = true)
 }
 
 @Composable
@@ -806,7 +808,7 @@ private fun SatPassParseErrorPreview() = SatPassPreviewFrame(
     SatPassUiState(
         loaded = true,
         place = PlaceState.Located(PREVIEW_LAT, PREVIEW_LON),
-        notice = ImportNotice.Failed(TleProblem.BadChecksum(3)),
+        shownNotice = ShownNotice(ImportNotice.Failed(TleProblem.BadChecksum(3)), seq = 1L),
     ),
 )
 

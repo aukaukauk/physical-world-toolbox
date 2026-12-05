@@ -64,7 +64,7 @@ internal class SatPassViewModel(
     private val place = MutableStateFlow<PlaceState>(PlaceState.Waiting)
     private val elements = MutableStateFlow(ElementSet())
     private val selectedRise = MutableStateFlow<Long?>(null)
-    private val notice = MutableStateFlow<ImportNotice?>(null)
+    private val notice = MutableStateFlow<ShownNotice?>(null)
     private val declination = MutableStateFlow(0.0)
 
     // 下面两个 Job 只在主线程上读写
@@ -180,7 +180,7 @@ internal class SatPassViewModel(
 
     private fun show(n: ImportNotice) {
         noticeJob?.cancel()
-        notice.value = n
+        notice.value = SatPassModel.nextNotice(notice.value, n)
         if (n.transient) {
             noticeJob = viewModelScope.launch {
                 delay(NOTICE_MILLIS)
@@ -298,7 +298,7 @@ internal class SatPassViewModel(
         val elements: ElementSet,
         val forecast: Forecast,
         val selectedRise: Long?,
-        val notice: ImportNotice?,
+        val notice: ShownNotice?,
     )
 
     val state: StateFlow<SatPassUiState> =

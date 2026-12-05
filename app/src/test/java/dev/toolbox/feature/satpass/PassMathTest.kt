@@ -1,5 +1,6 @@
 package dev.toolbox.feature.satpass
 
+import dev.toolbox.feature.sunmoon.SkyDays
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -175,6 +176,70 @@ class PassMathTest {
         val p = passRisingNear(1_221_989_390_000L)
         assertEquals(7.7, p.peakElevationDeg, ANGLE_TOL)
         assertEquals(PassKind.LOW, p.kind)
+    }
+
+    // ── 天太亮（同一组根数，北纬 35° 和 50°、经度每 5° 一个观测点，各算 48 小时） ──
+
+    /** 一次过境里仰角 10° 以上的秒数：天够黑的、天还亮的。逐秒独立重算，不借用预报器的判定。 */
+    private data class HighSky(val dark: Int, val bright: Int)
+
+    private class Scanned(val observer: Observer, val predictor: PassPredictor, val pass: SatPass) {
+        val high: HighSky by lazy {
+            var dark = 0
+            var bright = 0
+            var t = pass.riseMillis
+            while (t <= pass.setMillis) {
+                if (predictor.elevation(t) >= PassMath.VISIBLE_MIN_ELEVATION_DEG) {
+                    val sun = SkyDays.sunHorizontal(t, observer.latitudeDeg, observer.longitudeDeg).altitudeDeg
+                    if (sun <= PassMath.DARK_SUN_ALTITUDE_DEG) dark++ else bright++
+                }
+                t += 1_000L
+            }
+            HighSky(dark, bright)
+        }
+    }
+
+    private val scanned: List<Scanned> by lazy {
+        val sgp4 = Sgp4.create(iss)!!
+        listOf(35.0, 50.0).flatMap { lat ->
+            (0 until 360 step 5).flatMap { lon ->
+                val o = Observer(lat, lon.toDouble())
+                val predictor = PassPredictor(sgp4, iss.epochMillis, o)
+                predictor.find(iss.epochMillis, 48 * 3_600_000L)
+                    .filter { it.peakElevationDeg >= PassMath.VISIBLE_MIN_ELEVATION_DEG }
+                    .map { Scanned(o, predictor, it) }
+            }
+        }
+    }
+
+    @Test
+    fun `a high pass with the sky bright all the way above ten degrees is daylight`() {
+        val bright = scanned.filter { it.high.dark == 0 && it.high.bright > 0 }
+        assertTrue(bright.isNotEmpty())
+        bright.forEach {
+            assertEquals(PassKind.DAYLIGHT, it.pass.kind)
+            assertNull(it.pass.visibleStartMillis)
+            assertTrue(it.pass.track.none { p -> p.visible })
+        }
+        // 北京那 48 小时里也有：白天高过 10° 的那几次
+        val beijingDay = passes.filter { it.kind == PassKind.DAYLIGHT }
+        assertTrue(beijingDay.isNotEmpty())
+        beijingDay.forEach {
+            assertTrue(it.peakElevationDeg >= PassMath.VISIBLE_MIN_ELEVATION_DEG)
+            assertNull(it.visibleStartMillis)
+        }
+    }
+
+    @Test
+    fun `a high pass that is dark for part of its high stretch is not daylight`() {
+        // 高过 10° 的那段跨过了 −6° 的晨昏线：天黑的那部分算数，不能说「天太亮」
+        val mixed = scanned.filter { it.high.dark > 0 && it.high.bright > 0 }
+        assertTrue(mixed.isNotEmpty())
+        mixed.forEach { assertTrue(it.pass.kind != PassKind.DAYLIGHT) }
+        // 整段都黑的也不是
+        val dark = scanned.filter { it.high.dark > 0 && it.high.bright == 0 }
+        assertTrue(dark.isNotEmpty())
+        dark.forEach { assertTrue(it.pass.kind == PassKind.VISIBLE || it.pass.kind == PassKind.SHADOW) }
     }
 
     @Test

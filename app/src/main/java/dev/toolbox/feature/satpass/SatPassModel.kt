@@ -84,6 +84,12 @@ internal sealed interface ImportNotice {
     val transient: Boolean get() = this is Loaded || this is UrlCopied
 }
 
+/**
+ * 显示出来的一次提示。[seq] 每显示一次加一：同样的提示连着出两次（比如剪贴板空着连点两下）
+ * 也是两个不同的值，触感照样再给一次，不会像按钮没反应。
+ */
+internal data class ShownNotice(val notice: ImportNotice, val seq: Long)
+
 /** 选中的那次过境此刻处在哪一段。 */
 internal enum class PassPhase {
     /** 离升起还有 10 分钟以上。 */
@@ -166,11 +172,13 @@ internal data class SatPassUiState(
     val guide: GuideUi? = null,
     val chip: SkyChip = SkyChip.Computing,
     val forecastProblem: Forecast? = null,
-    val notice: ImportNotice? = null,
+    val shownNotice: ShownNotice? = null,
     val nowMillis: Long = 0L,
     val declinationDeg: Double = 0.0,
 ) {
     val hasElements: Boolean get() = elements != null
+
+    val notice: ImportNotice? get() = shownNotice?.notice
 
     val located: Boolean get() = place is PlaceState.Located
 
@@ -249,9 +257,15 @@ internal object SatPassModel {
     fun upcoming(passes: List<SatPass>, nowMillis: Long): List<SatPass> =
         passes.filter { it.setMillis >= nowMillis }.take(MAX_LISTED)
 
-    /** 用户点过的那次（按升起时刻认）还在列表里就用它，否则用最近的一次。 */
+    /**
+     * 用户点过的那次（点的时候记下的升起时刻 [selectedRise]）还在列表里就用它，否则用最近的一次。
+     *
+     * 不能按升起时刻相等来认：每次重算的起点是当时的「现在」，同一次过境算出来的升起时刻会差零点几秒到一秒；
+     * 已经在过境中途的那次，升起还记为起算时刻，每次重算都往后挪。过境彼此不重叠，所以落下不早于 [selectedRise]
+     * 的第一次就是原来那一次；它已经结束、从列表里拿掉了，这样认出来的也正好是紧接着的下一次。
+     */
     fun selectPass(upcoming: List<SatPass>, selectedRise: Long?): SatPass? =
-        upcoming.firstOrNull { it.riseMillis == selectedRise } ?: upcoming.firstOrNull()
+        selectedRise?.let { rise -> upcoming.firstOrNull { it.setMillis >= rise } } ?: upcoming.firstOrNull()
 
     fun endEvent(pass: SatPass): EndEvent {
         val end = pass.visibleEndMillis
@@ -311,6 +325,9 @@ internal object SatPassModel {
         else -> SkyChip.Countdown((pass.riseMillis - nowMillis).coerceAtLeast(0L))
     }
 
+    /** 接着 [previous] 显示 [notice]：序号比上一次大，同样的提示也是一次新的显示。 */
+    fun nextNotice(previous: ShownNotice?, notice: ImportNotice): ShownNotice = ShownNotice(notice, (previous?.seq ?: 0L) + 1)
+
     /** 粘贴、导入的结果给什么触感：读到了确认，读不了拒绝；复制网址系统自己有提示，不振。 */
     fun noticeHaptic(notice: ImportNotice?): HapticKind? = when (notice) {
         is ImportNotice.Loaded -> HapticKind.CONFIRM
@@ -338,7 +355,7 @@ internal object SatPassModel {
         elements: ElementSet,
         forecast: Forecast,
         selectedRise: Long?,
-        notice: ImportNotice?,
+        notice: ShownNotice?,
         nowMillis: Long,
         attitude: Attitude?,
         accuracy: SensorAccuracy?,
@@ -353,7 +370,7 @@ internal object SatPassModel {
             choices = choices,
             selectedChoice = choices.indexOfFirst { it.catalogNumber == tle?.catalogNumber }.coerceAtLeast(0),
             elements = tle?.let { elementsInfo(it, nowMillis) },
-            notice = notice,
+            shownNotice = notice,
             nowMillis = nowMillis,
             declinationDeg = declinationDeg,
             forecastProblem = forecast.takeIf { it is Forecast.Unsupported || it is Forecast.Expired },

@@ -124,6 +124,38 @@ class SatPassModelTest {
     }
 
     @Test
+    fun `a recomputed rise a fraction of a second off is still the picked pass`() {
+        // 点的时候升起是 200 分整；重算后同一次差了零点几秒，前后各差一点都要认得出
+        val later = listOf(pass(rise = 100 * minute + 400), pass(rise = 200 * minute + 731), pass(rise = 300 * minute))
+        assertEquals(200 * minute + 731, SatPassModel.selectPass(later, 200 * minute)?.riseMillis)
+        val earlier = listOf(pass(rise = 100 * minute - 600), pass(rise = 200 * minute - 999), pass(rise = 300 * minute))
+        assertEquals(200 * minute - 999, SatPassModel.selectPass(earlier, 200 * minute)?.riseMillis)
+    }
+
+    @Test
+    fun `a picked pass already in progress keeps being picked when its rise moves to now`() {
+        // 正在过境的那次，重算后升起记为重算的时刻
+        val recomputed = listOf(pass(rise = 105 * minute, set = 110 * minute), pass(rise = 200 * minute))
+        assertEquals(105 * minute, SatPassModel.selectPass(recomputed, 100 * minute)?.riseMillis)
+    }
+
+    @Test
+    fun `the pass picked from one forecast is found again in the next one`() {
+        val start = ISS.epochMillis + 123L
+        val first = SatPassModel.forecast(ISS, BEIJING.latitude, BEIJING.longitude, start) as Forecast.Ready
+        val picked = first.passes[3]
+        // 十分钟后用新的「现在」重算：毫秒尾数不同，升起时刻差了一点
+        val now = start + 600_123L
+        val second = SatPassModel.forecast(ISS, BEIJING.latitude, BEIJING.longitude, now) as Forecast.Ready
+        val again = SatPassModel.selectPass(SatPassModel.upcoming(second.passes, now), picked.riseMillis)
+        assertNotNull(again)
+        assertEquals(picked.riseMillis.toDouble(), again!!.riseMillis.toDouble(), 2_000.0)
+        assertEquals(picked.setMillis.toDouble(), again.setMillis.toDouble(), 2_000.0)
+        // 不是最近的那一次
+        assertTrue(again.riseMillis > second.passes.first().setMillis)
+    }
+
+    @Test
     fun `third reading is the shadow entry when the visible part ends in shadow`() {
         val shadow = SatPassModel.endEvent(pass(rise = 0L, visibleEnd = 6 * minute, endsInShadow = true))
         assertEquals(EndEvent(6 * minute, 150.0, intoShadow = true), shadow)
@@ -249,6 +281,21 @@ class SatPassModelTest {
         assertEquals(HapticKind.REJECT, SatPassModel.noticeHaptic(ImportNotice.PickerMissing))
         assertNull(SatPassModel.noticeHaptic(ImportNotice.UrlCopied))
         assertNull(SatPassModel.noticeHaptic(null))
+    }
+
+    @Test
+    fun `the same notice shown twice is a new value each time`() {
+        val first = SatPassModel.nextNotice(null, ImportNotice.ClipboardEmpty)
+        val second = SatPassModel.nextNotice(first, ImportNotice.ClipboardEmpty)
+        assertTrue(first != second)
+        assertEquals(ImportNotice.ClipboardEmpty, second.notice)
+        val loaded = ImportNotice.Loaded(3, 0, 0, null, false)
+        val a = SatPassModel.nextNotice(second, loaded)
+        assertTrue(a != SatPassModel.nextNotice(a, loaded))
+        // 界面上显示的还是提示本身
+        val s = SatPassModel.build(BEIJING, ElementSet(loaded = true), Forecast.None, null, second, 0L, null, null, 0.0, true)
+        assertEquals(ImportNotice.ClipboardEmpty, s.notice)
+        assertEquals(second, s.shownNotice)
     }
 
     @Test
