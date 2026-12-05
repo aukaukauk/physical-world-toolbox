@@ -75,8 +75,12 @@ import dev.toolbox.core.nfc.textRecord
 import dev.toolbox.core.nfc.transit.TransitCard
 import dev.toolbox.core.nfc.transit.TransitCode
 import dev.toolbox.core.nfc.transit.TransitCurrency
+import dev.toolbox.core.nfc.transit.TransitFact
+import dev.toolbox.core.nfc.transit.TransitFactKey
+import dev.toolbox.core.nfc.transit.TransitFactValue
 import dev.toolbox.core.nfc.transit.TransitField
 import dev.toolbox.core.nfc.transit.TransitGap
+import dev.toolbox.core.nfc.transit.TransitNotice
 import dev.toolbox.core.nfc.transit.TransitPart
 import dev.toolbox.core.nfc.transit.TransitScheme
 import dev.toolbox.core.nfc.transit.TransitTransaction
@@ -704,6 +708,7 @@ private fun TransitSection(transit: TransitOutcome?) {
 private fun schemeName(scheme: TransitScheme): String = stringResource(
     when (scheme) {
         TransitScheme.T_UNION -> R.string.nfc_scheme_tunion
+        TransitScheme.CITY_UNION -> R.string.nfc_transit_scheme_city_union
         TransitScheme.SHENZHEN -> R.string.nfc_transit_scheme_shenzhen
     },
 )
@@ -727,6 +732,25 @@ private fun partName(part: TransitPart): String = stringResource(
 )
 
 @Composable
+private fun factName(key: TransitFactKey): String = stringResource(
+    when (key) {
+        TransitFactKey.CITY_CODE -> R.string.nfc_transit_fact_city_code
+        TransitFactKey.SERIAL_RAW -> R.string.nfc_transit_fact_serial_raw
+    },
+)
+
+private fun factText(value: TransitFactValue): String = when (value) {
+    is TransitFactValue.Code -> value.hex
+}
+
+@Composable
+private fun noticeText(notice: TransitNotice): String = stringResource(
+    when (notice) {
+        TransitNotice.CITY_UNION_SERIAL -> R.string.nfc_transit_notice_city_union
+    },
+)
+
+@Composable
 private fun causeText(gap: TransitGap): String = when (gap.cause) {
     TransitGap.Cause.LOST -> stringResource(R.string.nfc_transit_cause_lost)
     TransitGap.Cause.REFUSED ->
@@ -745,17 +769,21 @@ private fun TransitCardView(card: TransitCard) {
     val currency = card.scheme.currency
     val rows = buildList {
         add(stringResource(R.string.nfc_key_scheme) to schemeName(card.scheme))
-        if (TransitField.CARD_NUMBER in fields) {
-            add(stringResource(R.string.nfc_key_card_number) to (formatCardNumber(card.cardNumber) ?: missing))
-        }
-        if (TransitField.VALIDITY in fields) {
-            val from = formatDate(card.validFrom)
-            val until = formatDate(card.validUntil)
-            val valid = when {
-                from != null && until != null -> stringResource(R.string.nfc_valid_range, from, until)
-                else -> until ?: from ?: missing
+        card.fieldRows().forEach { row ->
+            when (row) {
+                TransitRow.CardNumber ->
+                    add(stringResource(R.string.nfc_key_card_number) to (formatCardNumber(card.cardNumber) ?: missing))
+                is TransitRow.Fact -> add(factName(row.fact.key) to factText(row.fact.value))
+                TransitRow.Validity -> {
+                    val from = formatDate(card.validFrom)
+                    val until = formatDate(card.validUntil)
+                    val valid = when {
+                        from != null && until != null -> stringResource(R.string.nfc_valid_range, from, until)
+                        else -> until ?: from ?: missing
+                    }
+                    add(stringResource(R.string.nfc_key_valid) to valid)
+                }
             }
-            add(stringResource(R.string.nfc_key_valid) to valid)
         }
     }
     // 余额和卡信息的缺口写在字段卡底部；记录的缺口写在记录卡里
@@ -782,6 +810,10 @@ private fun TransitCardView(card: TransitCard) {
                 color = colors.ink,
             )
         }
+    }
+    // 这种卡必须写明的限制：多条合成一段，每条一句
+    if (card.notices.isNotEmpty()) {
+        NoteBar(text = card.notices.map { noticeText(it) }.joinToString(""), label = stringResource(R.string.ui_note_caution))
     }
     if (TransitField.TRANSACTIONS !in fields) return
     ControlCard(title = stringResource(R.string.nfc_transit_tx_title)) {
@@ -1036,6 +1068,34 @@ private fun NfcTransitShenzhenPreview() = NfcPreviewFrame(
                         TransitTransaction(LocalDateTime.of(2024, 12, 5, 8, 42), 400, TransitTransaction.Kind.PURCHASE, "000060123401"),
                         TransitTransaction(LocalDateTime.of(2024, 12, 1, 19, 5), 5000, TransitTransaction.Kind.RECHARGE, null),
                     ),
+                ),
+            ),
+        ),
+    ),
+)
+
+@Preview(name = "交通卡 · 住建部互联互通卡", widthDp = 390, heightDp = 1500)
+@Composable
+private fun NfcTransitCityUnionPreview() = NfcPreviewFrame(
+    transitPreviewState(
+        TransitOutcome.Cards(
+            listOf(
+                TransitCard(
+                    scheme = TransitScheme.CITY_UNION,
+                    cardNumber = null,
+                    balanceMinor = 1400,
+                    validFrom = LocalDate.of(2021, 11, 10),
+                    validUntil = LocalDate.of(2099, 12, 30),
+                    transactions = listOf(
+                        TransitTransaction(LocalDateTime.of(2024, 12, 5, 8, 42), 200, TransitTransaction.Kind.PURCHASE, "7100A0123401"),
+                        TransitTransaction(LocalDateTime.of(2024, 12, 3, 18, 10), 150, TransitTransaction.Kind.PURCHASE, "310020203040"),
+                        TransitTransaction(LocalDateTime.of(2024, 11, 30, 12, 0), 5000, TransitTransaction.Kind.RECHARGE, "710010203040"),
+                    ),
+                    facts = listOf(
+                        TransitFact(TransitFactKey.CITY_CODE, TransitFactValue.Code("7100")),
+                        TransitFact(TransitFactKey.SERIAL_RAW, TransitFactValue.Code("7100000100123456")),
+                    ),
+                    notices = listOf(TransitNotice.CITY_UNION_SERIAL),
                 ),
             ),
         ),

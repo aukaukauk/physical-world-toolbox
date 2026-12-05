@@ -465,6 +465,29 @@ class WalletReaderTest {
         )
     }
 
+    @Test fun `facts and notices from the card info reach the card even without a balance`() {
+        val facts = listOf(TransitFact(TransitFactKey.CITY_CODE, TransitFactValue.Code("7100")))
+        val notices = listOf(TransitNotice.CITY_UNION_SERIAL)
+        val info = WalletInfo(null, null, null, facts = facts, notices = notices)
+
+        val read = cardOf(readWith(openedWithInfo(info), balance to balanceResponse, "00B201C400" to "6A83"))
+        assertEquals(facts, read.facts)
+        assertEquals(notices, read.notices)
+
+        // 只有事实行也算读到了能显示的东西：余额被拒时照样列出这张卡
+        val refused = cardOf(readWith(openedWithInfo(info), balance to "6985"))
+        assertNull(refused.balanceMinor)
+        assertEquals(facts, refused.facts)
+        assertEquals(notices, refused.notices)
+        assertEquals(
+            listOf(
+                TransitGap(TransitPart.BALANCE, TransitGap.Cause.REFUSED, sw = 0x6985),
+                TransitGap(TransitPart.TRANSACTIONS, TransitGap.Cause.REFUSED, sw = 0x6985),
+            ),
+            refused.gaps,
+        )
+    }
+
     @Test fun usesCardInfoFromSelectionWithoutReadingItAgain() {
         val card = cardOf(readWith(openedWithInfo(earlyInfo), balance to balanceResponse, "00B201C400" to "6A83"))
         assertEquals("5100001234", card.cardNumber)

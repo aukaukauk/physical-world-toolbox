@@ -20,6 +20,8 @@ import dev.toolbox.core.nfc.encodeNdefMessage
 import dev.toolbox.core.nfc.textRecord
 import dev.toolbox.core.nfc.transit.TransitCard
 import dev.toolbox.core.nfc.transit.TransitCurrency
+import dev.toolbox.core.nfc.transit.TransitFact
+import dev.toolbox.core.nfc.transit.TransitField
 import dev.toolbox.core.nfc.transit.TransitGap
 import dev.toolbox.core.nfc.transit.TransitPart
 import dev.toolbox.core.nfc.transit.TransitScheme
@@ -355,6 +357,26 @@ fun formatDateTime(time: LocalDateTime?): String? = time?.let {
 
 /** 一笔交易的时间：有时分用时分，只有日期用日期，都没有为 null。 */
 fun transitWhen(tx: TransitTransaction): String? = formatDateTime(tx.time) ?: formatDate(tx.date)
+
+/** 交通卡字段卡里，卡种下面的一行。 */
+sealed interface TransitRow {
+    data object CardNumber : TransitRow
+
+    /** 这种卡特有的一行。 */
+    data class Fact(val fact: TransitFact) : TransitRow
+
+    data object Validity : TransitRow
+}
+
+/**
+ * 字段卡里卡种下面画哪几行，按顺序：卡号、这种卡特有的几行、有效期。
+ * 卡号、有效期只画这种卡本来就有的（这次没读到也画，写「—」）；特有的行只画读到了的。
+ */
+fun TransitCard.fieldRows(): List<TransitRow> = buildList {
+    if (TransitField.CARD_NUMBER in scheme.fields) add(TransitRow.CardNumber)
+    facts.forEach { add(TransitRow.Fact(it)) }
+    if (TransitField.VALIDITY in scheme.fields) add(TransitRow.Validity)
+}
 
 // ── 芯片体检 ──
 
