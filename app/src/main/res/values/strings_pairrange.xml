@@ -1,0 +1,65 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- PairRangeRoute 的文案。资源名用 pairrange_ 前缀。 -->
+<resources>
+    <string name="pairrange_show_info">查看说明卡</string>
+    <string name="pairrange_info_title">说明卡</string>
+    <string name="pairrange_close_info">关闭说明卡</string>
+    <string name="pairrange_rationale">双机声学测距要用麦克风听两台手机发出的声音。只在测量时采集，不录音、不保存。</string>
+
+    <string name="pairrange_status_unsupported">本机不支持</string>
+    <string name="pairrange_unsupported_text">这台手机没有麦克风，测不了。</string>
+
+    <string name="pairrange_status_ready">未开始</string>
+    <string name="pairrange_status_starting">准备中</string>
+    <string name="pairrange_status_not_heard">没听到自己</string>
+    <string name="pairrange_status_searching">在找对方</string>
+    <string name="pairrange_status_ranging">测距中</string>
+    <string name="pairrange_status_lost">对方不见了</string>
+    <string name="pairrange_status_last">上次结果</string>
+
+    <string name="pairrange_text_ready">两台手机都打开这一页，都点「开始」。</string>
+    <string name="pairrange_text_starting">正在听本机发出的声音。</string>
+    <string name="pairrange_text_not_heard">麦克风没听到本机发的声音：把媒体音量调大，拔掉耳机。</string>
+    <string name="pairrange_text_searching">每两三秒发一声，等另一台回应。</string>
+    <string name="pairrange_text_ranging">对方每次都在听到后 0.5 秒整回应。</string>
+    <string name="pairrange_text_lost">3 秒没有收到回应：对方停了、太远，或者中间被挡住。</string>
+    <string name="pairrange_text_too_slow">这台手机的音频延迟太大，来不及在 0.5 秒内回应，当不了应答的一方。</string>
+    <string name="pairrange_text_last">测量已停止，显示的是停止前的读数。</string>
+
+    <string name="pairrange_chip_zeroed">已归零</string>
+    <string name="pairrange_chip_raw">未归零</string>
+    <string name="pairrange_chip_reply_bad">回应不准</string>
+    <string name="pairrange_unit_m">m</string>
+    <string name="pairrange_reading_description">两台手机相距 %1$s 米</string>
+
+    <string name="pairrange_spread">最近 5 次波动</string>
+    <string name="pairrange_spread_value">±%1$s cm</string>
+    <string name="pairrange_snr">对方信噪比</string>
+    <string name="pairrange_snr_value">%1$s dB</string>
+    <string name="pairrange_reply_error">回应偏差</string>
+    <string name="pairrange_reply_error_value">%1$s µs</string>
+
+    <string name="pairrange_temp_caption">气温，用来算声速（现在 %1$s）</string>
+    <string name="pairrange_colder">气温降低 1 度</string>
+    <string name="pairrange_warmer">气温升高 1 度</string>
+
+    <string name="pairrange_warn_external">声音正从%1$s出来，对方和本机的麦克风都听不到，测不了。拔掉耳机或断开蓝牙再测。</string>
+    <string name="pairrange_usage">两台都把媒体音量开到一半以上，底部朝向对方。想要更准：先把两台并排贴在一起，等读数稳了点「归零」，再拉开。</string>
+    <string name="pairrange_limit">两台都要装本应用。空旷处能到厘米级；室内的回声、手机朝向、中间有遮挡都会差出几厘米到几十厘米。不归零时含扬声器到麦克风那几厘米的固定偏差。</string>
+    <string name="pairrange_formula">距离 = 声速 ×（本机听到的两声间隔 − 0.5 s）÷ 2，声速 = 331.3 + 0.606 × 气温。</string>
+    <string name="pairrange_caution">测量时两台手机都会不断发出短促的高频声，不要贴近耳朵。</string>
+
+    <string name="pairrange_start">开始</string>
+    <string name="pairrange_stop">停止</string>
+    <string name="pairrange_zero">归零</string>
+    <string name="pairrange_unzero">取消归零</string>
+
+    <string name="pairrange_mic_open_failed">麦克风打不开。可能被其他应用占用（通话、带声音的录屏），或者系统暂时不让用。</string>
+    <string name="pairrange_mic_stream_error">麦克风的数据中途断了，测量已停止。</string>
+    <string name="pairrange_mic_retry">重试</string>
+
+    <string name="pairrange_info_measures">两台手机之间的距离。两台都打开这一页、都点「开始」，互相发声应答，两台各自显示读数。</string>
+    <string name="pairrange_info_range">约 0.1–10 m（算法上限约 25 m，实际取决于能不能听到对方）。</string>
+    <string name="pairrange_info_error">空旷处厘米级，归零后更好。气温设错 10 °C 差约 2%。</string>
+    <string name="pairrange_info_failure">回声重的房间、环境吵、两台之间被挡住，或者声音从耳机、蓝牙出来时。</string>
+</resources>

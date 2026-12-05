@@ -286,6 +286,7 @@ object ToolCatalog {
             permissions = setOf(MICROPHONE),
             sources = listOf(DataSourceId.MICROPHONE),
             requires = listOf(needs(Hardware.SPEAKER), needs(Hardware.MICROPHONE)),
+            implemented = true,
         ),
         Tool(
             ToolId.BLE_CS_RANGING, R.string.tool_ble_cs_ranging, R.string.tool_ble_cs_ranging_blurb, SIZE_ANGLE, M,
