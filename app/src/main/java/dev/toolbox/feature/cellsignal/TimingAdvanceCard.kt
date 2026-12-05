@@ -26,8 +26,8 @@ internal fun TimingAdvanceCard(state: CellSignalUiState) {
     WhiteCard {
         CardHeader(stringResource(R.string.cellsignal_ta_title), null, stringResource(R.string.cellsignal_ta_caption))
         val hero = ta?.hero
-        when {
-            ta != null && hero != null -> {
+        when (taBody(state)) {
+            TaBody.DISTANCE -> if (ta != null && hero != null) {
                 val number = if (hero.below) stringResource(R.string.cellsignal_ta_below, hero.text.number) else hero.text.number
                 val description = stringResource(descriptionText(hero), hero.text.number)
                 Box(Modifier.clearAndSetSemantics { contentDescription = description }) {
@@ -51,10 +51,11 @@ internal fun TimingAdvanceCard(state: CellSignalUiState) {
                     Text(stringResource(R.string.cellsignal_ta_nr_extra, it), style = typography.note, color = colors.inkSecondary)
                 }
             }
-            ta != null -> Text(stringResource(R.string.cellsignal_ta_nr_only, ta.value), style = typography.note, color = colors.ink)
-            // 还没收到第一条读数：先不下「没报」的结论
-            state.reading == null -> Text(stringResource(R.string.value_missing), style = typography.note, color = colors.inkSecondary)
-            else -> Text(stringResource(R.string.cellsignal_ta_none), style = typography.note, color = colors.inkSecondary)
+            TaBody.NR_ONLY -> if (ta != null) {
+                Text(stringResource(R.string.cellsignal_ta_nr_only, ta.value), style = typography.note, color = colors.ink)
+            }
+            TaBody.WAITING -> Text(stringResource(R.string.value_missing), style = typography.note, color = colors.inkSecondary)
+            TaBody.NONE -> Text(stringResource(R.string.cellsignal_ta_none), style = typography.note, color = colors.inkSecondary)
         }
         Text(stringResource(R.string.cellsignal_ta_limit), style = typography.label, color = colors.inkSecondary)
     }

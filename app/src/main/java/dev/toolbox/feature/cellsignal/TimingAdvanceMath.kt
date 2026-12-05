@@ -89,7 +89,8 @@ data class TaHero(val text: TaDistanceText, val below: Boolean)
 /**
  * 服务基站的 TA，取值顺序：
  * 1. 小区列表里的服务小区（制式是 LTE 或 GSM）：每 3 秒主动向调制解调器要一次，没有连接时会如实变回空；
- * 2. 信号回调里的 LTE、再 GSM 一路，只认 [TimingAdvanceMath.SIGNAL_FRESH_NANOS] 之内的读数；
+ * 2. 信号回调里的 LTE、再 GSM 一路，只认 [TimingAdvanceMath.SIGNAL_FRESH_NANOS] 之内的；按信号本身的时间
+ *    （[CellularReading.signalsNanos]）算，服务状态变化发的读数时间戳是新的，带的却是旧信号；
  * 3. 都没有时，5G 一路的原始值（信号回调里的，或服务小区本身就是 NR 时它的），不换算距离。
  * 有距离时顺带填上 5G 一路的原始值（NSA）。
  *
@@ -97,7 +98,7 @@ data class TaHero(val text: TaDistanceText, val below: Boolean)
  */
 fun servingTa(reading: CellularReading?, serving: CellRow?, nowNanos: Long?): TaReading? {
     val fresh = reading != null && reading.state == CellState.IN_SERVICE &&
-        (nowNanos == null || nowNanos - reading.timestampNanos <= TimingAdvanceMath.SIGNAL_FRESH_NANOS)
+        (nowNanos == null || nowNanos - reading.signalsNanos <= TimingAdvanceMath.SIGNAL_FRESH_NANOS)
     val signals = if (fresh) reading.signals else emptyList()
     fun signalTa(rat: CellRat): Int? = signals.firstOrNull { it.rat == rat && it.timingAdvance != null }?.timingAdvance
 
@@ -111,4 +112,30 @@ fun servingTa(reading: CellularReading?, serving: CellRow?, nowNanos: Long?): Ta
         return TaReading(rat, ta, TimingAdvanceMath.distanceMeters(rat, ta), nrRaw)
     }
     return nrRaw?.let { TaReading(CellRat.NR, it, null, it) }
+}
+
+/** 「离服务基站」卡片主体显示哪一种。 */
+enum class TaBody {
+    /** 有距离：大数加明细。 */
+    DISTANCE,
+
+    /** 只有 5G 的原始值，不换算距离。 */
+    NR_ONLY,
+
+    /** 还没收到第一条读数：先不下「没报」的结论。 */
+    WAITING,
+
+    /** 收到过读数，但没有 TA。 */
+    NONE,
+}
+
+/** 卡片主体按 [CellSignalUiState.ta] 和有没有收到过读数选；小区列表里的 TA 不依赖信号读数，有它就显示距离。 */
+fun taBody(state: CellSignalUiState): TaBody {
+    val ta = state.ta
+    return when {
+        ta?.hero != null -> TaBody.DISTANCE
+        ta != null -> TaBody.NR_ONLY
+        state.reading == null -> TaBody.WAITING
+        else -> TaBody.NONE
+    }
 }

@@ -6,6 +6,7 @@ import dev.toolbox.core.source.cellular.CellMode
 import dev.toolbox.core.source.cellular.CellRat
 import dev.toolbox.core.source.cellular.CellSignal
 import dev.toolbox.core.source.cellular.CellState
+import dev.toolbox.core.source.cellular.CellularMath
 import dev.toolbox.core.source.cellular.CellularReading
 import dev.toolbox.core.source.cellular.SimCells
 import dev.toolbox.core.source.cellular.SimCellsSnapshot
@@ -22,13 +23,19 @@ class TimingAdvanceMathTest {
     private val sec = 1_000_000_000L
     private val now = 100 * sec
 
-    private fun reading(vararg signals: CellSignal, ageSec: Long = 0, state: CellState = CellState.IN_SERVICE) = CellularReading(
+    private fun reading(
+        vararg signals: CellSignal,
+        ageSec: Long = 0,
+        signalAgeSec: Long = ageSec,
+        state: CellState = CellState.IN_SERVICE,
+    ) = CellularReading(
         state = state,
         mode = CellMode.LTE,
         primary = signals.firstOrNull(),
         slotIndex = 0,
         timestampNanos = now - ageSec * sec,
         signals = signals.toList(),
+        signalsNanos = now - signalAgeSec * sec,
     )
 
     private fun row(rat: CellRat, ta: Int?) = CellRow(key = "k", role = CellRole.SERVING, rat = rat, timingAdvance = ta)
@@ -112,6 +119,24 @@ class TimingAdvanceMathTest {
     }
 
     @Test
+    fun `service state refresh does not revive an old signal ta`() {
+        // 服务状态回调刚发了一条读数（时间戳是现在），带的还是 40 秒前信号回调留下的 TA
+        val refreshed = reading(CellSignal(CellRat.LTE, -97, timingAdvance = 12), ageSec = 0, signalAgeSec = 40)
+        assertNull(servingTa(refreshed, row(CellRat.LTE, null), now))
+        // 小区列表那一路不受影响
+        assertEquals(5, servingTa(refreshed, row(CellRat.LTE, 5), now)?.value)
+    }
+
+    @Test
+    fun `signal time defaults to the reading time and passes through`() {
+        val plain = CellularMath.reading(CellState.IN_SERVICE, listOf(CellSignal(CellRat.LTE, -97)), 0, now)
+        assertEquals(now, plain.signalsNanos)
+        val older = CellularMath.reading(CellState.IN_SERVICE, listOf(CellSignal(CellRat.LTE, -97)), 0, now, emptyList(), now - 40 * sec)
+        assertEquals(now - 40 * sec, older.signalsNanos)
+        assertEquals(now, older.timestampNanos)
+    }
+
+    @Test
     fun `nsa carries the nr raw value alongside lte`() {
         val r = reading(CellSignal(CellRat.LTE, -97, timingAdvance = 12), CellSignal(CellRat.NR, -88, timingAdvance = 37))
         val ta = servingTa(r, null, now)!!
@@ -178,6 +203,37 @@ class TimingAdvanceMathTest {
         assertNull(buildCellState(true, callbackOnly, null, emptyList(), nowNanos = now + 25 * sec).ta)
         // 不给时间（预览、现有调用）时不判过期
         assertEquals(12, buildCellState(true, callbackOnly, null, emptyList()).ta?.value)
+    }
+
+    // ── 卡片主体 ──
+
+    @Test
+    fun `card body follows the ta and the first reading`() {
+        val lte = TaReading(CellRat.LTE, 12, 936.84, null)
+        val nr = TaReading(CellRat.NR, 37, null, 37)
+        val r = reading(CellSignal(CellRat.LTE, -97))
+        assertEquals(TaBody.DISTANCE, taBody(CellSignalUiState(reading = r, ta = lte)))
+        assertEquals(TaBody.NR_ONLY, taBody(CellSignalUiState(reading = r, ta = nr)))
+        assertEquals(TaBody.WAITING, taBody(CellSignalUiState(reading = null, ta = null)))
+        assertEquals(TaBody.NONE, taBody(CellSignalUiState(reading = r, ta = null)))
+    }
+
+    @Test
+    fun `card body shows distance from the cell list before any signal reading`() {
+        // 还没收到信号读数（页面状态是等待），小区列表里的服务小区已经有 TA
+        val state = CellSignalUiState(reading = null, ta = servingTa(null, row(CellRat.LTE, 5), now))
+        assertEquals(CellPageStatus.WAITING, state.status)
+        assertEquals(TaBody.DISTANCE, taBody(state))
+    }
+
+    @Test
+    fun `card body falls back to none when the ta goes away`() {
+        val r = reading(CellSignal(CellRat.LTE, -97, timingAdvance = 12), ageSec = 10)
+        val before = buildCellState(true, r, null, emptyList(), nowNanos = now)
+        assertEquals(TaBody.DISTANCE, taBody(before))
+        // 信号回调那一路过期：退回「没报」，不是等待
+        val after = buildCellState(true, r, null, emptyList(), nowNanos = now + 25 * sec)
+        assertEquals(TaBody.NONE, taBody(after))
     }
 
     // ── 文案 ──

@@ -70,6 +70,8 @@ import java.util.concurrent.Executor
  * @property signals 在服务中时的全部各路信号（5G NSA 时有 LTE 和 NR 两路）；不在服务中时为空。
  * @property cellBandwidthsKhz 服务状态里报的各载波带宽（kHz，`ServiceState.getCellBandwidths()`），载波聚合时有几个；
  *   很多调制解调器不报，为空。
+ * @property signalsNanos [signals] 是什么时候从信号回调拿到的（`elapsedRealtimeNanos`）。服务状态变化也会发一条读数，
+ *   那时 [timestampNanos] 是新的，[signals] 却还是上一次信号回调留下的；要判断信号本身新不新得看这个。
  */
 data class CellularReading(
     val state: CellState?,
@@ -79,6 +81,7 @@ data class CellularReading(
     override val timestampNanos: Long,
     val signals: List<CellSignal> = emptyList(),
     val cellBandwidthsKhz: List<Int> = emptyList(),
+    val signalsNanos: Long = timestampNanos,
 ) : Reading
 
 /**
@@ -218,6 +221,7 @@ class CellularSource(
 
         // 两个回调在同一条线程上按顺序来；第一次读在注册之前，所以不用加锁
         var signals: List<CellSignal> = runCatching { tm.signalStrength?.toSignals() }.getOrNull().orEmpty()
+        var signalsNanos = SystemClock.elapsedRealtimeNanos()
         var service: Int? = null
         var bandwidths: List<Int> = emptyList()
         fun publish() {
@@ -229,12 +233,13 @@ class CellularSource(
                 serviceState = service,
                 signals = signals,
             )
-            trySend(CellularMath.reading(state, signals, slot, SystemClock.elapsedRealtimeNanos(), bandwidths))
+            trySend(CellularMath.reading(state, signals, slot, SystemClock.elapsedRealtimeNanos(), bandwidths, signalsNanos))
         }
         publish()
 
         val onSignal: (SignalStrength) -> Unit = {
             signals = it.toSignals()
+            signalsNanos = SystemClock.elapsedRealtimeNanos()
             publish()
         }
         val onService: (ServiceState) -> Unit = {

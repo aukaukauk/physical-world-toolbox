@@ -249,6 +249,7 @@ object CellularMath {
      *
      * @param slotIndex 卡槽，从 0 起；不知道为 null。
      * @param cellBandwidthsKhz 服务状态里报的各载波带宽（kHz）；范围外的去掉。
+     * @param signalsNanos [signals] 拿到的时间；默认和读数同时。
      */
     fun reading(
         state: CellState?,
@@ -256,6 +257,7 @@ object CellularMath {
         slotIndex: Int?,
         timestampNanos: Long,
         cellBandwidthsKhz: List<Int> = emptyList(),
+        signalsNanos: Long = timestampNanos,
     ): CellularReading {
         val live = state == CellState.IN_SERVICE || state == null
         val shown = if (live) signals else emptyList()
@@ -267,6 +269,7 @@ object CellularMath {
             timestampNanos = timestampNanos,
             signals = shown,
             cellBandwidthsKhz = if (live) cellBandwidthsKhz.filter { it in CELL_BANDWIDTH_KHZ } else emptyList(),
+            signalsNanos = signalsNanos,
         )
     }
 
