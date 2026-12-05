@@ -3,6 +3,7 @@ package dev.toolbox.feature.irshutter
 import dev.toolbox.core.ir.IrPattern
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.test.TestCoroutineScheduler
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
@@ -12,6 +13,7 @@ import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
+import kotlinx.coroutines.withContext
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -26,12 +28,16 @@ class IrShutterViewModelTest {
     private val dispatcher = UnconfinedTestDispatcher()
     private val scheduler: TestCoroutineScheduler get() = dispatcher.scheduler
 
-    /** 假的发射头：阻塞到这一段发完，记下开始时刻；[failOn] 里的第几次（从 0 数）抛异常。 */
+    /**
+     * 假的发射头：阻塞到这一段发完，记下开始时刻；[failOn] 里的第几次（从 0 数）抛异常。
+     * [stuckFailOn] 里的那几次像卡在系统调用里一样不理会取消，发完才抛异常。
+     */
     private class FakeEmitter(
         private val scheduler: TestCoroutineScheduler,
         override val hasEmitter: Boolean = true,
         override val carrierRanges: List<IntRange> = listOf(30_000..57_000),
         private val failOn: Set<Int> = emptySet(),
+        private val stuckFailOn: Set<Int> = emptySet(),
     ) : ShutterEmitter {
         val starts = mutableListOf<Long>()
         val patterns = mutableListOf<IrPattern>()
@@ -39,6 +45,12 @@ class IrShutterViewModelTest {
             val index = starts.size
             starts += scheduler.currentTime
             patterns += pattern
+            if (index in stuckFailOn) {
+                withContext(NonCancellable) {
+                    delay(pattern.totalMicros / 1000)
+                    throw IllegalStateException("发射头忙")
+                }
+            }
             delay(pattern.totalMicros / 1000)
             if (index in failOn) throw IllegalArgumentException("红外发射器未报告对该载波频率的支持")
         }
@@ -103,8 +115,8 @@ class IrShutterViewModelTest {
         assertNull(s.nextInMillis)
         assertFalse(s.sending)
         assertEquals(4_135L, s.elapsedMillis)
-        // 拍完以后剩余回到设定的张数，已拍的留着
-        assertEquals(5, s.remainingShots)
+        // 拍完以后读数留着：剩余是 0，不回到设定的张数
+        assertEquals(0, s.remainingShots)
     }
 
     @Test
@@ -139,11 +151,69 @@ class IrShutterViewModelTest {
 
     @Test
     fun `stopping by hand gives no reason`() = runTest(dispatcher) {
-        val vm = viewModel(FakeEmitter(scheduler))
+        val emitter = FakeEmitter(scheduler)
+        val vm = viewModel(emitter)
         vm.toggleRun()
         vm.toggleRun()
         assertEquals(ShutterPhase.STOPPED, vm.state.value.phase)
         assertNull(vm.state.value.stopReason)
+        advanceTimeBy(60_000)
+        assertEquals(1, emitter.starts.size)
+        assertEquals(ShutterPhase.STOPPED, vm.state.value.phase)
+    }
+
+    @Test
+    fun `a stopped run keeps the remaining count`() = runTest(dispatcher) {
+        val vm = viewModel(FakeEmitter(scheduler))
+        assertEquals(30, vm.state.value.remainingShots)
+        vm.toggleRun()
+        advanceTimeBy(6_000)
+        runCurrent()
+        vm.toggleRun()
+        val s = vm.state.value
+        assertEquals(ShutterPhase.STOPPED, s.phase)
+        assertEquals(2, s.shotsTaken)
+        assertEquals(28, s.remainingShots)
+    }
+
+    @Test
+    fun `a send that fails after a manual stop does not count as a failure`() = runTest(dispatcher) {
+        val emitter = FakeEmitter(scheduler, stuckFailOn = setOf(0))
+        val vm = viewModel(emitter)
+        vm.toggleRun()
+        assertTrue(vm.state.value.sending)
+        vm.toggleRun()
+        advanceUntilIdle()
+        val s = vm.state.value
+        assertEquals(ShutterPhase.STOPPED, s.phase)
+        assertNull(s.stopReason)
+        assertNull(s.failure)
+        assertFalse(s.sending)
+        assertEquals(1, emitter.starts.size)
+    }
+
+    @Test
+    fun `a late failure from the old run leaves a restarted run alone`() = runTest(dispatcher) {
+        val emitter = FakeEmitter(scheduler, stuckFailOn = setOf(0))
+        val vm = viewModel(emitter)
+        vm.toggleRun()
+        vm.toggleRun()
+        vm.toggleRun()
+        // 旧的那段 135 ms 后才放开发射头并抛异常，新一轮接着发
+        advanceTimeBy(300)
+        runCurrent()
+        var s = vm.state.value
+        assertEquals(ShutterPhase.RUNNING, s.phase)
+        assertNull(s.stopReason)
+        assertNull(s.failure)
+        assertEquals(1, s.shotsTaken)
+        assertEquals(2, emitter.starts.size)
+        // 新一轮还能正常停下，之后不再发
+        vm.toggleRun()
+        advanceTimeBy(60_000)
+        s = vm.state.value
+        assertEquals(ShutterPhase.STOPPED, s.phase)
+        assertEquals(2, emitter.starts.size)
     }
 
     @Test
@@ -249,6 +319,38 @@ class IrShutterViewModelTest {
         vm.shootOnce()
         advanceUntilIdle()
         assertEquals(2, vm.state.value.shotsTaken)
+    }
+
+    @Test
+    fun `leaving the page during a single shot clears sending and writes no failure`() = runTest(dispatcher) {
+        val emitter = FakeEmitter(scheduler, stuckFailOn = setOf(0))
+        val vm = viewModel(emitter)
+        vm.shootOnce()
+        assertTrue(vm.state.value.sending)
+        vm.stopAll()
+        advanceUntilIdle()
+        val s = vm.state.value
+        assertFalse(s.sending)
+        assertNull(s.failure)
+        assertEquals(0, s.shotsTaken)
+        assertEquals(ShutterPhase.IDLE, s.phase)
+    }
+
+    @Test
+    fun `a single shot after a run goes back to idle with the elapsed time cleared`() = runTest(dispatcher) {
+        val vm = viewModel(FakeEmitter(scheduler))
+        vm.fastest()
+        vm.toggleRun()
+        advanceUntilIdle()
+        assertEquals(ShutterPhase.DONE, vm.state.value.phase)
+        assertTrue(vm.state.value.elapsedMillis > 0)
+        vm.shootOnce()
+        advanceUntilIdle()
+        val s = vm.state.value
+        assertEquals(ShutterPhase.IDLE, s.phase)
+        assertEquals(0L, s.elapsedMillis)
+        assertEquals(6, s.shotsTaken)
+        assertEquals(5, s.remainingShots)
     }
 
     @Test

@@ -8,6 +8,7 @@ import dev.toolbox.feature.irremote.SendBlock
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -72,9 +73,9 @@ data class IrShutterUiState(
     /** 设定的张数；null 是不限。 */
     val shots: Int? get() = SHOTS_LADDER[shotsIndex.coerceIn(SHOTS_LADDER.indices)]
 
-    /** 还要拍几张：拍摄中是设定减已拍，其余时候是设定的张数；不限时为 null。 */
+    /** 还要拍几张：待机时是设定的张数，拍摄中和拍完、停下以后是设定减已拍；不限时为 null。 */
     val remainingShots: Int?
-        get() = shots?.let { if (running) (it - shotsTaken).coerceAtLeast(0) else it }
+        get() = shots?.let { if (phase == ShutterPhase.IDLE) it else (it - shotsTaken).coerceAtLeast(0) }
 
     /** 按当前设置拍完要多少秒；不限时为 null。 */
     val estimatedSeconds: Long? get() = estimatedSeconds(intervalSeconds, shots)
@@ -121,7 +122,10 @@ class IrShutterViewModel(
         val s = _state.value
         if (!s.canShoot) return
         val pattern = s.plan.first?.pattern ?: return
-        _state.update { it.copy(phase = ShutterPhase.IDLE, stopReason = null, sending = true, failure = null) }
+        // 回到待机：上一轮的用时一并清掉，和待机的读数对得上
+        _state.update {
+            it.copy(phase = ShutterPhase.IDLE, stopReason = null, elapsedMillis = 0, sending = true, failure = null)
+        }
         shotJob = viewModelScope.launch {
             try {
                 transmitLock.withLock { emitter.transmit(pattern) }
@@ -129,6 +133,8 @@ class IrShutterViewModel(
             } catch (e: CancellationException) {
                 throw e
             } catch (e: RuntimeException) {
+                // 阻塞中的发射在取消后才失败时，异常会原样传回已取消的协程；这时 stopAll 已经收尾，不能再写失败
+                currentCoroutineContext().ensureActive()
                 // 系统拒绝（载波不支持、发射头忙、厂商实现抛错）：记下原因
                 _state.update { it.copy(failure = e.failureText()) }
             } finally {
@@ -182,6 +188,9 @@ class IrShutterViewModel(
             } catch (e: CancellationException) {
                 throw e
             } catch (e: RuntimeException) {
+                // 阻塞中的发射在取消后才失败时，异常会原样传回已取消的协程；这时 stopRun 已经收尾，
+                // 而且可能已经开始了新的一轮，不能再把它写成发射失败
+                currentCoroutineContext().ensureActive()
                 _state.update {
                     it.copy(
                         phase = ShutterPhase.STOPPED, stopReason = ShutterStopReason.FAILED,
