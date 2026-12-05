@@ -168,6 +168,66 @@ class TrackerLogTest {
     }
 
     @Test
+    fun `a crowd of offline apple devices does not push out a separated tracker`() {
+        val log = TrackerLog()
+        // 地铁里：55 台离线的苹果手机信号都比那个 AirTag 强，同一份快照里一起出现
+        val crowd = (0 until 55).map { device("P%02d".format(it), offlineIphone, rssi = -40f - it * 0.5f) }
+        for (i in 0..2) {
+            log.onSnapshot(BleScanSnapshot(BleScanState.SCANNING, crowd + device("TAG", airTag, rssi = -95f), i * sec))
+            assertEquals(50, log.size)
+            val state = log.state(true, true)
+            assertEquals("TAG", state.separated.single().address)
+            assertEquals(1, state.separatedNow)
+        }
+        assertEquals(2, log.state(true, true).separated.single().nearbySeconds)
+    }
+
+    @Test
+    fun `capping drops second card items that are gone before present ones`() {
+        val log = TrackerLog(maxItems = 3)
+        log.onSnapshot(snapshot(0, device("S", airTag), device("G", tile, rssi = -40f)))
+        log.onSnapshot(snapshot(sec, device("S", airTag), device("T1", tile, rssi = -90f), device("T2", tile, rssi = -80f)))
+        // G 已经消失：信号再强也先删它
+        assertEquals(listOf("S", "T2", "T1"), log.rows().map { it.address })
+    }
+
+    @Test
+    fun `resuming after a stop does not mark the table gone while the scan refills`() {
+        val log = TrackerLog()
+        log.feed(0, 60 * sec) { listOf(device("A", airTag), device("B", airTag), device("T", tile)) }
+        log.onPaused()
+        // 数据源重新开始扫描时第一份是空表，接着各设备陆续回来
+        log.onSnapshot(snapshot(200 * sec))
+        var state = log.state(true, true)
+        assertEquals(2, state.separatedNow)
+        assertEquals(3, state.nearby)
+        assertTrue((state.separated + state.others).all { it.goneSeconds == null && it.rssiDbm != null })
+        log.feed(201 * sec, 209 * sec) { listOf(device("A", airTag)) }
+        state = log.state(true, true)
+        assertEquals(2, state.separatedNow)
+        assertEquals(3, state.nearby)
+        // 重新扫满 10 秒还没回来的才算消失
+        log.feed(210 * sec, 210 * sec) { listOf(device("A", airTag)) }
+        state = log.state(true, true)
+        assertEquals(1, state.separatedNow)
+        assertEquals(listOf("A", "B"), state.separated.map { it.address })
+        assertNull(state.separated[0].goneSeconds)
+        assertEquals(10, state.separated[1].goneSeconds)
+        assertEquals(10, state.others.single().goneSeconds)
+    }
+
+    @Test
+    fun `a gap in the snapshots is treated as a restart of the scan`() {
+        val log = TrackerLog()
+        log.feed(0, 60 * sec) { listOf(device("A", airTag)) }
+        // 退到后台又回来：没有停止扫描，但数据源重新开始了，第一份是空表
+        log.onSnapshot(snapshot(65 * sec))
+        val row = log.state(true, true).separated.single()
+        assertNull(row.goneSeconds)
+        assertEquals(1, log.state(true, true).separatedNow)
+    }
+
+    @Test
     fun `cards are split and sorted`() {
         val log = TrackerLog()
         log.onSnapshot(snapshot(0, device("S1", airTag, rssi = -80f)))

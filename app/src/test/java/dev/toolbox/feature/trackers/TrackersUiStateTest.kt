@@ -36,6 +36,18 @@ class TrackersUiStateTest {
     }
 
     @Test
+    fun `waiting or failed is still said when the first card has rows`() {
+        assertEquals(TrackersEmpty.WAITING, TrackersUiState(scan = BleScanState.WAITING, separated = listOf(row)).separatedNotice)
+        assertEquals(TrackersEmpty.FAILED, TrackersUiState(scan = BleScanState.FAILED, separated = listOf(row)).separatedNotice)
+        assertNull(TrackersUiState(scan = BleScanState.SCANNING, separated = listOf(row)).separatedNotice)
+        assertNull(TrackersUiState(running = false, scan = BleScanState.WAITING, separated = listOf(row)).separatedNotice)
+        // 没有行时由空状态那一句说
+        assertNull(TrackersUiState(scan = BleScanState.WAITING).separatedNotice)
+        // 这时数量和信号都不是现在的
+        assertFalse(TrackersUiState(scan = BleScanState.WAITING, separated = listOf(row)).showsCount)
+    }
+
+    @Test
     fun `switch can be pressed unless the system blocks a running scan`() {
         assertTrue(TrackersUiState(scan = BleScanState.SCANNING).canToggle)
         assertTrue(TrackersUiState(scan = BleScanState.WAITING).canToggle)

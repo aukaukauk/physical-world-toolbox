@@ -271,7 +271,8 @@ private fun CountPanel(state: TrackersUiState) {
     val typography = ToolboxTheme.typography
     InstrumentPanel(containerColor = category.container, verticalArrangement = Arrangement.spacedBy(12.dp)) {
         StatusChip(chipText(state.chip))
-        val count = if (state.showsCount) state.separatedNow.toString() else stringResource(R.string.value_missing)
+        val missing = stringResource(R.string.value_missing)
+        val count = if (state.showsCount) state.separatedNow.toString() else missing
         val description = stringResource(R.string.trackers_count_description, count)
         HeroReading(
             value = count,
@@ -280,7 +281,11 @@ private fun CountPanel(state: TrackersUiState) {
             modifier = Modifier.clearAndSetSemantics { contentDescription = description },
         )
         Text(
-            stringResource(R.string.trackers_summary, state.nearby, minutesText(state.watchedSeconds)),
+            stringResource(
+                R.string.trackers_summary,
+                if (state.showsCount) state.nearby.toString() else missing,
+                minutesText(state.watchedSeconds),
+            ),
             style = typography.bodyStrong,
             color = category.onContainerSecondary,
         )
@@ -311,21 +316,25 @@ private fun SeparatedCard(state: TrackersUiState, onFind: (String) -> Unit) {
     val colors = ToolboxTheme.colors
     val typography = ToolboxTheme.typography
     ControlCard(title = stringResource(R.string.trackers_separated_title)) {
-        val empty = when (state.separatedEmpty) {
-            null -> null
-            TrackersEmpty.STOPPED -> stringResource(R.string.trackers_empty_stopped)
-            TrackersEmpty.STARTING -> stringResource(R.string.trackers_empty_starting)
-            TrackersEmpty.WAITING -> stringResource(R.string.trackers_waiting)
-            TrackersEmpty.FAILED ->
-                state.failureCode?.let { stringResource(R.string.trackers_failed_code, it) } ?: stringResource(R.string.trackers_failed)
-            TrackersEmpty.NONE -> stringResource(R.string.trackers_separated_empty)
-        }
+        val empty = state.separatedEmpty
         if (empty != null) {
-            Text(empty, style = typography.note, color = colors.inkSecondary)
+            Text(emptyText(empty, state.failureCode), style = typography.note, color = colors.inkSecondary)
         } else {
-            RowList(state.separated) { row -> TrackerRowView(row, separatedCard = true, onClick = { onFind(row.address) }) }
+            state.separatedNotice?.let { Text(emptyText(it, state.failureCode), style = typography.note, color = colors.inkSecondary) }
+            RowList(state.separated) { row ->
+                TrackerRowView(row, separatedCard = true, live = state.showsCount, onClick = { onFind(row.address) })
+            }
         }
     }
+}
+
+@Composable
+private fun emptyText(reason: TrackersEmpty, failureCode: Int?): String = when (reason) {
+    TrackersEmpty.STOPPED -> stringResource(R.string.trackers_empty_stopped)
+    TrackersEmpty.STARTING -> stringResource(R.string.trackers_empty_starting)
+    TrackersEmpty.WAITING -> stringResource(R.string.trackers_waiting)
+    TrackersEmpty.FAILED -> failureCode?.let { stringResource(R.string.trackers_failed_code, it) } ?: stringResource(R.string.trackers_failed)
+    TrackersEmpty.NONE -> stringResource(R.string.trackers_separated_empty)
 }
 
 @Composable
@@ -333,7 +342,7 @@ private fun OthersCard(state: TrackersUiState) {
     val colors = ToolboxTheme.colors
     val typography = ToolboxTheme.typography
     ControlCard(title = stringResource(R.string.trackers_others_title)) {
-        RowList(state.others) { row -> TrackerRowView(row, separatedCard = false, onClick = null) }
+        RowList(state.others) { row -> TrackerRowView(row, separatedCard = false, live = state.showsCount, onClick = null) }
         if (state.othersTotal > state.others.size) {
             Text(
                 stringResource(R.string.trackers_others_capped, state.others.size, state.othersTotal),
@@ -358,16 +367,16 @@ private fun RowList(rows: List<TrackerRow>, content: @Composable (TrackerRow) ->
 
 /**
  * 一行：名称（「一直在附近」的后面带标签）、副行（地址尾 · 在附近多久 · 消失了多久 · 状态 · 电量）、右边信号。
- * [onClick] 为 null 时不可点。
+ * [onClick] 为 null 时不可点。[live] 为 false（扫描正被系统拦着）时信号和「一直在附近」都是上一份的，不显示。
  */
 @Composable
-private fun TrackerRowView(row: TrackerRow, separatedCard: Boolean, onClick: (() -> Unit)?) {
+private fun TrackerRowView(row: TrackerRow, separatedCard: Boolean, live: Boolean, onClick: (() -> Unit)?) {
     val colors = ToolboxTheme.colors
     val typography = ToolboxTheme.typography
     val name = trackerTitle(row.sighting)
-    val lingering = stringResource(R.string.trackers_lingering).takeIf { row.lingering }
+    val lingering = stringResource(R.string.trackers_lingering).takeIf { live && row.lingering }
     val caption = rowCaption(row, separatedCard)
-    val rssi = row.rssiDbm?.let { stringResource(R.string.trackers_dbm, trackerDbm(it)) }
+    val rssi = row.rssiDbm?.takeIf { live }?.let { stringResource(R.string.trackers_dbm, trackerDbm(it)) }
     val description = listOfNotNull(name, lingering, caption, rssi).joinToString("，")
     val divider = colors.background
     val clickModifier = if (onClick != null) {

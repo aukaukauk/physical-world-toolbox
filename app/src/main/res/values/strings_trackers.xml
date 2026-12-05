@@ -30,7 +30,7 @@
 
     <string name="trackers_unit">个</string>
     <string name="trackers_count_description">已和主人分开的跟踪器 %1$s 个</string>
-    <string name="trackers_summary">附近一共 %1$d 个查找网络设备 · 已看了 %2$s</string>
+    <string name="trackers_summary">附近一共 %1$s 个查找网络设备 · 已看了 %2$s</string>
     <string name="trackers_minutes">%1$d 分钟</string>
     <string name="trackers_under_minute">不到 1 分钟</string>
 

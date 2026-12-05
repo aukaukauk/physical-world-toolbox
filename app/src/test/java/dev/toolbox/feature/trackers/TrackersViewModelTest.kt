@@ -101,10 +101,16 @@ class TrackersViewModelTest {
         vm.toggleRunning()
         assertEquals(1, readings.subscriptionCount.value)
         assertTrue(vm.state.value.running)
+        // 数据源重新开始扫描时先发一份空表：表和计数都不变
+        send(snapshot(400 * sec))
+        val restarted = vm.state.value
+        assertEquals(1, restarted.separatedNow)
+        assertTrue(restarted.separated.single().present)
+        assertFalse(restarted.separated.single().lingering)
         // 停下的 5 分钟不算
-        send(snapshot(400 * sec, "A"))
         send(snapshot(401 * sec, "A"))
         assertEquals(1, vm.state.value.watchedSeconds)
+        assertEquals(1, vm.state.value.separatedNow)
     }
 
     @Test
@@ -141,9 +147,13 @@ class TrackersViewModelTest {
         assertTrue(state.blocked)
         assertFalse(state.canToggle)
         assertEquals(TrackersChip.BLOCKED, state.chip)
-        // 打开蓝牙后接着扫
-        send(snapshot(130 * sec, "A"))
+        // 打开蓝牙后接着扫：第一份是空表，表和计数不变
+        send(snapshot(130 * sec))
         assertEquals(BleScanState.SCANNING, vm.state.value.scan)
         assertTrue(vm.state.value.canToggle)
+        assertEquals(1, vm.state.value.separatedNow)
+        assertTrue(vm.state.value.separated.single().present)
+        send(snapshot(131 * sec, "A"))
+        assertEquals(1, vm.state.value.separatedNow)
     }
 }

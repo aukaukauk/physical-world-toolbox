@@ -1,5 +1,6 @@
 package dev.toolbox.feature.trackers
 
+import dev.toolbox.core.source.bluetooth.BLE_DEVICE_TTL_NANOS
 import dev.toolbox.core.source.bluetooth.BleScanSnapshot
 import dev.toolbox.core.source.bluetooth.BleScanState
 import dev.toolbox.core.source.bluetooth.macTail
@@ -20,7 +21,7 @@ const val TRACKER_LINGER_NANOS = 10L * 60 * 1_000_000_000L
 /** 不在快照里的项再留这么久（行上写「几分钟前消失」），然后删掉：5 分钟。 */
 const val TRACKER_KEEP_GONE_NANOS = 5L * 60 * 1_000_000_000L
 
-/** 最多记这么多项，超出时删最久没见的。 */
+/** 最多记这么多项，超出时先删第二张卡里的（见 [TrackerLog]）。 */
 const val TRACKER_MAX_ITEMS = 50
 
 /** 「一直在附近」要求出现在这段时间里至少这个比例的快照里：偶尔路过两次的不算。 */
@@ -88,8 +89,20 @@ data class TrackersUiState(
     /** 底部扫描开关可点：在扫描就要能停；已经停下时总能继续。 */
     val canToggle: Boolean get() = present && (!running || !blocked)
 
-    /** 主读数有没有意义：在扫，或者停下时停在那一刻的数。 */
+    /** 主读数、汇总的数量和行上的信号有没有意义：在扫，或者停下时停在那一刻的数。 */
     val showsCount: Boolean get() = scanning || !running
+
+    /**
+     * 第一张卡有行、而扫描正被系统拦着（等扫描额度、没能开始，会自动重试）时，在行的上面说一句；其余时候为 null。
+     * 这时表停在上一份，不说的话看起来像还在扫。
+     */
+    val separatedNotice: TrackersEmpty?
+        get() = when {
+            separated.isEmpty() || !running -> null
+            scan == BleScanState.WAITING -> TrackersEmpty.WAITING
+            scan == BleScanState.FAILED -> TrackersEmpty.FAILED
+            else -> null
+        }
 
     /** 第一张卡为空时说什么；有行时为 null。 */
     val separatedEmpty: TrackersEmpty?
@@ -116,7 +129,7 @@ data class TrackersUiState(
 /** 读数区左上角的状态。 */
 enum class TrackersChip { STARTING, SCANNING, STOPPED, WAITING, FAILED, BLOCKED }
 
-/** 第一张卡为空的几种原因。 */
+/** 第一张卡为空的几种原因（等待、失败两种在有行时也用，见 [TrackersUiState.separatedNotice]）。 */
 enum class TrackersEmpty {
     /** 按了「停止扫描」。 */
     STOPPED,
@@ -134,7 +147,12 @@ enum class TrackersEmpty {
  * 时长都按「扫描着的时间」算：只在扫描状态的快照之间累加，两份之间最多算 [MAX_TICK_NANOS]；
  * 按了「停止扫描」（[onPaused]）、退到后台、蓝牙被关的那些时间不算，回来以后接着算。
  *
- * - 状态取最新一次的；不在快照里的项留 [keepGoneNanos]，再久删掉；总数封顶 [maxItems]（删最久没见的）。
+ * - 状态取最新一次的；不在快照里的项留 [keepGoneNanos]，再久删掉。
+ * - 总数封顶 [maxItems]。人多的地方离线的苹果手机、电脑一份快照就能超过上限，所以超出时先删第二张卡里的，
+ *   第一张卡（已和主人分开的跟踪器，这一页要找的就是它）最后才删；同一张卡里先删已消失的，再删最久没见、信号最弱的。
+ * - 扫描（重新）开始时数据源的设备表是空的，要等各设备再广播一次才回到表里（数据源留设备 [BLE_DEVICE_TTL_NANOS]）。
+ *   所以中断后重新扫的头 [BLE_DEVICE_TTL_NANOS]（[settleNanos]）里只更新见到的项：没见到的不算消失，
+ *   这几份快照也不算进「出现比例」，免得每次继续扫描时整张表闪一下「刚消失」。
  * - 「一直在附近」要四条都成立：已和主人分开且不是离线的苹果设备（[countsAsSeparated]）；
  *   第一次到最近一次见到至少 [lingerNanos]；这段时间里至少 [TRACKER_LINGER_PRESENCE] 的快照里有它；现在还在。
  *   只是给行加一个标签：没有位置、只有时长，把握不够大，不变色、不弹警告、不振动。
@@ -145,6 +163,7 @@ class TrackerLog(
     private val lingerNanos: Long = TRACKER_LINGER_NANOS,
     private val keepGoneNanos: Long = TRACKER_KEEP_GONE_NANOS,
     private val maxItems: Int = TRACKER_MAX_ITEMS,
+    private val settleNanos: Long = BLE_DEVICE_TTL_NANOS,
 ) {
     private class Item(val address: String, var sighting: TrackerSighting, var rssi: Int, val firstSeen: Long, val firstSnapshot: Int) {
         var lastSeen: Long = firstSeen
@@ -159,7 +178,10 @@ class TrackerLog(
     private var lastScanningNanos: Long? = null
     private var lastTimestamp = Long.MIN_VALUE
 
-    /** 一共处理了几份扫描状态的快照。 */
+    /** 扫描时钟走到这里之前，没见到的项不算消失（中断后重新扫的那一段）。 */
+    private var settledAt = 0L
+
+    /** 一共算了几份扫描状态的快照（重新扫的头几秒不算）。 */
     private var snapshots = 0
     private var scan: BleScanState? = null
     private var failureCode: Int? = null
@@ -178,31 +200,39 @@ class TrackerLog(
             lastScanningNanos = null
             return
         }
-        lastScanningNanos?.let { clock += (s.timestampNanos - it).coerceIn(0L, MAX_TICK_NANOS) }
+        val last = lastScanningNanos
+        // 停过、被拦过，或者两份之间隔得比数据源的节拍长出一截（退到后台又回来，数据源重新开始了扫描）
+        val restarted = last == null || s.timestampNanos - last > RESTART_GAP_NANOS
+        if (last != null) clock += (s.timestampNanos - last).coerceIn(0L, MAX_TICK_NANOS)
         lastScanningNanos = s.timestampNanos
-        snapshots++
+        // 表里本来就没有项时不用等：没有会被错标成消失的
+        if (restarted && items.isNotEmpty()) settledAt = clock + settleNanos
+        val settled = clock >= settledAt
+        if (settled) snapshots++
         val seen = HashSet<String>()
         for (d in s.devices) {
             val sighting = d.advertising?.let(::trackerOf) ?: continue
             if (!seen.add(d.address)) continue
-            val item = items.getOrPut(d.address) { Item(d.address, sighting, 0, clock, snapshots) }
+            // 没算进来的这一份不能当它的第一份：从下一份算起
+            val item = items.getOrPut(d.address) { Item(d.address, sighting, 0, clock, if (settled) snapshots else snapshots + 1) }
             item.sighting = sighting
             item.rssi = d.rssiDbm.roundToInt()
             item.lastSeen = clock
-            item.seenSnapshots++
+            if (settled) item.seenSnapshots++
             item.present = true
         }
-        val it = items.values.iterator()
-        while (it.hasNext()) {
-            val item = it.next()
-            if (item.address in seen) continue
-            item.present = false
-            if (clock - item.lastSeen > keepGoneNanos) it.remove()
+        if (settled) {
+            val it = items.values.iterator()
+            while (it.hasNext()) {
+                val item = it.next()
+                if (item.address in seen) continue
+                item.present = false
+                if (clock - item.lastSeen > keepGoneNanos) it.remove()
+            }
         }
         while (items.size > maxItems) {
-            // 最久没见的先走；一样久时信号弱的先走
-            val oldest = items.values.minWith(compareBy<Item> { it.lastSeen }.thenBy { it.rssi }.thenBy { it.address })
-            items.remove(oldest.address)
+            val first = items.values.minWith(EVICTION_ORDER)
+            items.remove(first.address)
         }
     }
 
@@ -217,6 +247,7 @@ class TrackerLog(
         clock = 0L
         lastScanningNanos = null
         lastTimestamp = Long.MIN_VALUE
+        settledAt = 0L
         snapshots = 0
         scan = null
         failureCode = null
@@ -264,6 +295,16 @@ class TrackerLog(
 
         /** 两份快照之间最多算 2 秒：中间断过（退到后台、停下）的时间不算。 */
         const val MAX_TICK_NANOS = 2_000_000_000L
+
+        /** 数据源每秒一份；两份之间超过 1.5 秒就当中间断过、数据源重新开始了扫描。 */
+        const val RESTART_GAP_NANOS = 1_500_000_000L
+
+        /** 封顶时先删的在前：第二张卡的、已消失的、最久没见的、信号弱的。 */
+        private val EVICTION_ORDER: Comparator<Item> = compareBy<Item> { countsAsSeparated(it.sighting) }
+            .thenBy { it.present }
+            .thenBy { it.lastSeen }
+            .thenBy { it.rssi }
+            .thenBy { it.address }
     }
 }
 
