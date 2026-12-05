@@ -27,6 +27,9 @@ enum class CodeIssue {
     /** 超过上限；[CodeResult.Invalid.arg] 是上限（字节数或字符数）。 */
     TOO_LONG,
 
+    /** Wi-Fi 名称超过 32 字节；arg 是上限。和整段内容超长分开，页面不必靠上限数值猜是哪一种。 */
+    WIFI_SSID_TOO_LONG,
+
     /** EAN-13 不足 12 位；arg 是还差几位。 */
     EAN_NEED_DIGITS,
 
@@ -44,7 +47,7 @@ enum class CodeIssue {
 }
 
 /**
- * 页面上的全部输入。只在 ViewModel 内存里，离开页面即丢；Wi-Fi 密码也不落盘。
+ * 页面上的全部输入。只在 ViewModel 内存里，离开页面即丢；Wi-Fi 密码也不落盘（密码框不进 saved state）。
  * 四种类型各有各的输入，切换类型时别的类型填过的内容保留。
  */
 data class BarcodeInputs(
@@ -188,7 +191,7 @@ object BarcodeMath {
     /** 校验 Wi-Fi 输入；合规返回 null。内容总长由编码时再查。 */
     fun checkWifi(ssid: String, password: String, security: WifiSecurity): CodeResult.Invalid? = when {
         ssid.isEmpty() -> CodeResult.Invalid(CodeIssue.WIFI_NO_SSID)
-        utf8Size(ssid) > SSID_MAX_BYTES -> CodeResult.Invalid(CodeIssue.TOO_LONG, SSID_MAX_BYTES)
+        utf8Size(ssid) > SSID_MAX_BYTES -> CodeResult.Invalid(CodeIssue.WIFI_SSID_TOO_LONG, SSID_MAX_BYTES)
         security != WifiSecurity.OPEN && password.isEmpty() -> CodeResult.Invalid(CodeIssue.WIFI_NO_PASSWORD)
         else -> null
     }

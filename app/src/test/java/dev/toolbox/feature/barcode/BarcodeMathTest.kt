@@ -73,9 +73,9 @@ class BarcodeMathTest {
     @Test
     fun `wifi input checks name and password`() {
         assertEquals(CodeResult.Invalid(CodeIssue.WIFI_NO_SSID), BarcodeMath.checkWifi("", "secret12", WifiSecurity.WPA))
-        assertEquals(CodeResult.Invalid(CodeIssue.TOO_LONG, 32), BarcodeMath.checkWifi("a".repeat(33), "secret12", WifiSecurity.WPA))
+        assertEquals(CodeResult.Invalid(CodeIssue.WIFI_SSID_TOO_LONG, 32), BarcodeMath.checkWifi("a".repeat(33), "secret12", WifiSecurity.WPA))
         // 11 个汉字 = 33 字节
-        assertEquals(CodeResult.Invalid(CodeIssue.TOO_LONG, 32), BarcodeMath.checkWifi("一二三四五六七八九十一", "secret12", WifiSecurity.WPA))
+        assertEquals(CodeResult.Invalid(CodeIssue.WIFI_SSID_TOO_LONG, 32), BarcodeMath.checkWifi("一二三四五六七八九十一", "secret12", WifiSecurity.WPA))
         assertNull(BarcodeMath.checkWifi("a".repeat(32), "secret12", WifiSecurity.WPA))
         assertEquals(CodeResult.Invalid(CodeIssue.WIFI_NO_PASSWORD), BarcodeMath.checkWifi("Home", "", WifiSecurity.WPA))
         assertEquals(CodeResult.Invalid(CodeIssue.WIFI_NO_PASSWORD), BarcodeMath.checkWifi("Home", "", WifiSecurity.WEP))

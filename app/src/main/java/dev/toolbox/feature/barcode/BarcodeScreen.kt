@@ -9,11 +9,13 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.systemBars
+import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
@@ -21,6 +23,7 @@ import androidx.compose.foundation.text.input.InputTransformation
 import androidx.compose.foundation.text.input.KeyboardActionHandler
 import androidx.compose.foundation.text.input.TextFieldBuffer
 import androidx.compose.foundation.text.input.TextFieldLineLimits
+import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -42,6 +45,7 @@ import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalResources
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.res.stringArrayResource
 import androidx.compose.ui.res.stringResource
@@ -154,6 +158,8 @@ fun BarcodeScreen(
     val fullscreenPx = grid?.let { BarcodeLayout.fullscreenModulePx(inputs.kind, it, screen) }
     val summary = BarcodeMath.summary(inputs, result)
     val description = summary?.let { stringResource(R.string.barcode_preview_description, displaySummary(inputs.kind, it)) }
+    val focus = LocalFocusManager.current
+    val keyboard = LocalSoftwareKeyboardController.current
 
     ToolScaffold(
         title = stringResource(R.string.tool_barcode),
@@ -168,7 +174,12 @@ fun BarcodeScreen(
                 primary = {
                     PrimaryActionButton(
                         text = stringResource(R.string.barcode_fullscreen),
-                        onClick = { actions.onFullscreen(true) },
+                        onClick = {
+                            // 点普通按钮不会抢走输入框的焦点（多行文字框也没有完成键），不收起的话键盘会留在全屏层上
+                            focus.clearFocus()
+                            keyboard?.hide()
+                            actions.onFullscreen(true)
+                        },
                         modifier = Modifier.fillMaxWidth(),
                         enabled = state.valid,
                     )
@@ -288,6 +299,7 @@ private fun ContentFields(inputs: BarcodeInputs, actions: BarcodeActions) {
                     singleLine = true,
                     keyboard = KeyboardOptions(autoCorrectEnabled = false, keyboardType = KeyboardType.Password, imeAction = ImeAction.Done),
                     onText = actions.onPassword,
+                    saveable = false,
                 )
             }
             LabeledOptions(
@@ -340,7 +352,11 @@ private fun LabeledOptions(label: String, labels: List<String>, selectedIndex: I
     }
 }
 
-/** 输入框：浅灰底、自绘占位字，内容经 snapshotFlow 推给 ViewModel。单行时按完成键收起键盘。 */
+/**
+ * 输入框：浅灰底、自绘占位字，内容经 snapshotFlow 推给 ViewModel。单行时按完成键收起键盘。
+ * [saveable] 为 false 时内容不进 saved state（密码不该随进程回收写进系统保存的状态里）；
+ * 转屏时 ViewModel 还在，初值照样能从它那里取回。
+ */
 @Composable
 private fun CodeField(
     initial: String,
@@ -350,10 +366,11 @@ private fun CodeField(
     keyboard: KeyboardOptions,
     onText: (String) -> Unit,
     transformation: InputTransformation? = null,
+    saveable: Boolean = true,
 ) {
     val colors = ToolboxTheme.colors
     val typography = ToolboxTheme.typography
-    val field = rememberTextFieldState(initial)
+    val field = if (saveable) rememberTextFieldState(initial) else remember { TextFieldState(initial) }
     val update by rememberUpdatedState(onText)
     val focus = LocalFocusManager.current
     LaunchedEffect(field) {
@@ -430,11 +447,11 @@ private fun issueText(kind: CodeKind, invalid: CodeResult.Invalid): String = whe
         when {
             kind == CodeKind.EAN13 -> R.string.barcode_issue_ean_too_long
             kind == CodeKind.CODE128 -> R.string.barcode_issue_code128_too_long
-            kind == CodeKind.WIFI && invalid.arg == BarcodeMath.SSID_MAX_BYTES -> R.string.barcode_issue_ssid_too_long
             else -> R.string.barcode_issue_too_long_bytes
         },
         invalid.arg,
     )
+    CodeIssue.WIFI_SSID_TOO_LONG -> stringResource(R.string.barcode_issue_ssid_too_long, invalid.arg)
     CodeIssue.EAN_NEED_DIGITS -> stringResource(R.string.barcode_issue_ean_need, invalid.arg)
     CodeIssue.EAN_BAD_CHECK -> stringResource(R.string.barcode_issue_ean_check, invalid.arg)
     CodeIssue.CODE128_BAD_CHAR -> stringResource(R.string.barcode_issue_code128_char)
@@ -530,7 +547,8 @@ private fun FullscreenCode(
                     onClickLabel = exitLabel,
                     onClick = onExit,
                 )
-                .windowInsetsPadding(WindowInsets.safeDrawing)
+                // 不含输入法区域：万一键盘还在，码也不被挤小；也更接近规格格里按整个窗口估算的「全屏时每格」
+                .windowInsetsPadding(WindowInsets.systemBars.union(WindowInsets.displayCutout))
                 .padding(FullscreenMargin),
             contentAlignment = Alignment.BottomCenter,
         ) {

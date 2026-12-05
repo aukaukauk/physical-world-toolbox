@@ -92,6 +92,27 @@ class BarcodeEncoderTest {
     }
 
     @Test
+    fun `wifi with a valid name but an overlong password is limited by total bytes`() {
+        val inputs = BarcodeInputs(kind = CodeKind.WIFI, ssid = "Home", password = "p".repeat(500))
+        assertEquals(CodeResult.Invalid(CodeIssue.TOO_LONG, 512), BarcodeEncoder.build(inputs))
+    }
+
+    @Test
+    fun `overlong wifi name has its own issue separate from total length`() {
+        val inputs = BarcodeInputs(kind = CodeKind.WIFI, ssid = "a".repeat(33), password = "secret12")
+        assertEquals(CodeResult.Invalid(CodeIssue.WIFI_SSID_TOO_LONG, 32), BarcodeEncoder.build(inputs))
+    }
+
+    @Test
+    fun `text of only spaces and line breaks counts as empty`() {
+        assertEquals(CodeResult.Invalid(CodeIssue.EMPTY), BarcodeEncoder.build(BarcodeInputs(kind = CodeKind.TEXT, text = "   ")))
+        assertEquals(CodeResult.Invalid(CodeIssue.EMPTY), BarcodeEncoder.build(BarcodeInputs(kind = CodeKind.TEXT, text = " \n\t\n")))
+        // 前后带空白但有可见字符时照常生成，空白原样编进去
+        val padded = BarcodeEncoder.build(BarcodeInputs(kind = CodeKind.TEXT, text = " hi "))
+        assertEquals(" hi ", decodeQr(padded))
+    }
+
+    @Test
     fun `empty or incomplete input does not reach the encoder`() {
         assertEquals(CodeResult.Invalid(CodeIssue.EMPTY), BarcodeEncoder.build(BarcodeInputs(kind = CodeKind.TEXT)))
         assertEquals(CodeResult.Invalid(CodeIssue.WIFI_NO_SSID), BarcodeEncoder.build(BarcodeInputs(kind = CodeKind.WIFI)))

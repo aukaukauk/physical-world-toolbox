@@ -17,7 +17,8 @@ object BarcodeEncoder {
     fun build(inputs: BarcodeInputs): CodeResult = when (inputs.kind) {
         CodeKind.WIFI -> BarcodeMath.checkWifi(inputs.ssid, inputs.password, inputs.security)
             ?: qr(wifiContent(inputs), inputs.level)
-        CodeKind.TEXT -> if (inputs.text.isEmpty()) CodeResult.Invalid(CodeIssue.EMPTY) else qr(inputs.text, inputs.level)
+        // 只有空格、换行时也当没填：摘要压掉空白后什么都看不出，用户无从核对编进去的是什么
+        CodeKind.TEXT -> if (inputs.text.isBlank()) CodeResult.Invalid(CodeIssue.EMPTY) else qr(inputs.text, inputs.level)
         CodeKind.EAN13 -> {
             val (thirteen, issue) = BarcodeMath.checkEan(inputs.ean)
             issue ?: linear(EAN13Writer().runCatchingEncode(thirteen!!), thirteen, thirteen.last() - '0')
