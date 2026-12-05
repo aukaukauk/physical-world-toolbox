@@ -108,6 +108,20 @@ class WifiSignalViewModelTest {
     }
 
     @Test
+    fun `picking a row that just dropped out of the scan does not open it later`() = runTest(dispatcher) {
+        val h = harness()
+        val ghost = WifiAccessPoint("10:20:30:40:50:60", "Ghost", -66, 2437)
+        // 列表上还显示着它，但最新一份扫描里已经没有了
+        h.vm.select(ghost.bssid)
+        assertNull(h.vm.state.value.detail)
+        h.scans.value = snapshot(router, cafe, ghost)
+        assertNull(h.vm.state.value.detail)
+        // 之后照常能点开
+        h.vm.select(ghost.bssid)
+        assertEquals(ghost, h.vm.state.value.detail!!.ap)
+    }
+
+    @Test
     fun `wifi turning off keeps the last detail`() = runTest(dispatcher) {
         val h = harness()
         h.vm.select(router.bssid)

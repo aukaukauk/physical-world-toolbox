@@ -199,4 +199,40 @@ class WifiChannelAdviceTest {
         assertEquals("0.0", adviceScoreText(0f))
         assertEquals("1.1", adviceScoreText(1.05f + 1e-4f))
     }
+
+    @Test
+    fun `no scan results says so before anything else`() {
+        assertEquals(AdviceVerdict.NoResults, adviceVerdict(hasResults = false, advice = null))
+        // 扫描结果没了，但上一份建议还在也一样
+        val stale = channelAdvice(WifiBand.GHZ_2_4, listOf(ap(me, 2412), neighbor(1, 2412)), me)
+        assertEquals(AdviceVerdict.NoResults, adviceVerdict(hasResults = false, advice = stale))
+    }
+
+    @Test
+    fun `the 6 GHz band with results is sparse`() {
+        val aps = listOf(ap(me, 5975), neighbor(1, 2412))
+        assertEquals(AdviceVerdict.Sparse, adviceVerdict(hasResults = true, advice = channelAdvice(WifiBand.GHZ_6, aps, me)))
+    }
+
+    @Test
+    fun `connected on another band only names the emptiest`() {
+        // 连在 5 GHz，看的是 2.4 GHz：信道 1 挤，6 和 11 一样空，取 6
+        val aps = listOf(ap(me, 5180), neighbor(1, 2412), neighbor(2, 2412))
+        val advice = channelAdvice(WifiBand.GHZ_2_4, aps, me)
+        assertEquals(AdviceVerdict.Best("6"), adviceVerdict(hasResults = true, advice = advice))
+    }
+
+    @Test
+    fun `a busy current channel suggests switching with both scores`() {
+        val aps = listOf(ap(me, 2412), neighbor(1, 2412), neighbor(2, 2412), neighbor(3, 2412))
+        val verdict = adviceVerdict(hasResults = true, advice = channelAdvice(WifiBand.GHZ_2_4, aps, me))
+        assertEquals(AdviceVerdict.Switch("6", currentScore = 3.0f, bestScore = 0f), verdict)
+    }
+
+    @Test
+    fun `a quiet current channel says stay`() {
+        val aps = listOf(ap(me, 2437), neighbor(1, 2412), neighbor(2, 2462))
+        val verdict = adviceVerdict(hasResults = true, advice = channelAdvice(WifiBand.GHZ_2_4, aps, me))
+        assertEquals(AdviceVerdict.Stay("6"), verdict)
+    }
 }

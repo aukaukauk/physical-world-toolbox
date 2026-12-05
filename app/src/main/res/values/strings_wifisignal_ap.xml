@@ -7,7 +7,7 @@
     <string name="wifisignal_ap_chip_connected">当前连接</string>
     <string name="wifisignal_ap_chip_nearby">周围热点</string>
     <string name="wifisignal_ap_chip_gone">这次没扫到，显示的是上次的</string>
-    <string name="wifisignal_ap_hero_description">这个热点的信号强度 %1$s dBm</string>
+    <string name="wifisignal_ap_hero_description">这个热点的信号强度 %1$s\u00A0dBm</string>
 
     <string name="wifisignal_ap_fact_vendor">厂商</string>
     <string name="wifisignal_ap_fact_model">型号</string>
@@ -29,7 +29,7 @@
     <string name="wifisignal_ap_vendor_local">派生地址，查不了</string>
     <string name="wifisignal_ap_vendor_unknown">%1$s（厂商表里没有）</string>
     <string name="wifisignal_ap_chipset_guess">%1$s（猜）</string>
-    <string name="wifisignal_ap_stations_value">%1$d 台</string>
+    <string name="wifisignal_ap_stations_value">%1$d\u00A0台</string>
     <string name="wifisignal_ap_utilization_value">%1$d%%</string>
     <string name="wifisignal_ap_roaming_k">k</string>
     <string name="wifisignal_ap_roaming_v">v</string>
@@ -40,10 +40,10 @@
 
     <string name="wifisignal_ap_siblings_title">同一台路由器的其他网络</string>
     <string name="wifisignal_ap_siblings_caption">按地址相近猜的</string>
-    <string name="wifisignal_ap_sibling_rssi">%1$s dBm</string>
+    <string name="wifisignal_ap_sibling_rssi">%1$s\u00A0dBm</string>
 
-    <string name="wifisignal_ap_note">型号、设备名来自路由器自己广播的 WPS 信息，很多路由器不写，或者写的是方案商的默认值。芯片方案是按广播里带的厂商标记猜的。读这些要 Android 11 及以上。</string>
-    <string name="wifisignal_ap_note_old">这台是 Android 10，只能按地址查厂商。</string>
+    <string name="wifisignal_ap_note">型号、设备名来自路由器自己广播的 WPS 信息，很多路由器不写，或者写的是方案商的默认值。芯片方案是按广播里带的厂商标记猜的。读这些要 Android\u00A011 及以上。</string>
+    <string name="wifisignal_ap_note_old">这台是 Android\u00A010，只能按地址查厂商。</string>
 
     <string name="wifisignal_advice_title">信道建议</string>
     <string name="wifisignal_advice_caption">按看得见的热点算</string>
@@ -56,7 +56,7 @@
     <string name="wifisignal_advice_tag_current">现在</string>
     <string name="wifisignal_advice_tag_best">最空</string>
     <string name="wifisignal_advice_tag_dfs">DFS</string>
-    <string name="wifisignal_advice_score">拥挤度 %1$s · %2$d 个热点</string>
-    <string name="wifisignal_advice_row_description">信道 %1$s，拥挤度 %2$s，%3$d 个热点%4$s</string>
-    <string name="wifisignal_advice_note">拥挤度大致是「相当于几个满信号的邻居」。只知道周围有哪些热点、各占多宽、多强，不知道它们实际有多忙；路由器自己报了占用率的会算进去。5 GHz 按 80 MHz 一组算；路由器能选哪些信道由它的地区设置决定，列出来的不一定都能选。</string>
+    <string name="wifisignal_advice_score">拥挤度 %1$s · %2$d\u00A0个热点</string>
+    <string name="wifisignal_advice_row_description">信道 %1$s，拥挤度 %2$s，%3$d\u00A0个热点%4$s</string>
+    <string name="wifisignal_advice_note">拥挤度大致是「相当于几个满信号的邻居」。只知道周围有哪些热点、各占多宽、多强，不知道它们实际有多忙；路由器自己报了占用率的会算进去。5\u00A0GHz 按 80\u00A0MHz 一组算；路由器能选哪些信道由它的地区设置决定，列出来的不一定都能选。</string>
 </resources>

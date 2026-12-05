@@ -24,6 +24,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
@@ -193,14 +194,18 @@ fun WifiSignalScreen(
                 if (showDetail) {
                     shownDetail?.let { ApDetailContent(it) }
                 } else {
-                    ListContent(state, permission, onPermissionAction, onSelectBand, onSelectAp, returnTo)
+                    ListContent(state, permission, onPermissionAction, onSelectBand, onSelectAp, returnTo) { returnTo = null }
                 }
             }
         }
     }
 }
 
-/** 列表模式：当前连接、信道图和建议、读数卡、周围热点。 */
+/**
+ * 列表模式：当前连接、信道图和建议、读数卡、周围热点。
+ *
+ * @param returnTo 刚从详情回来时那个热点的 BSSID：它这一行出现后滚进视野（已经在视野里就不动），然后调 [onReturned]。
+ */
 @Composable
 private fun ListContent(
     state: WifiSignalUiState,
@@ -209,9 +214,16 @@ private fun ListContent(
     onSelectBand: (WifiBand) -> Unit,
     onSelectAp: (String?) -> Unit,
     returnTo: String?,
+    onReturned: () -> Unit,
 ) {
     val category = Category.WIRELESS.color
     val motion = ToolboxTheme.motion
+    // 只用一次：那一行第一次组合时已经读到了；之后它离开再回来（一次没扫到、权限收回再给）不该再把页面滚过去
+    val latest by rememberUpdatedState(onReturned)
+    LaunchedEffect(Unit) {
+        withFrameNanos { }
+        latest()
+    }
     HeroPanel(state)
     // 拿到权限：权限提示淡出，信道图淡入（高度跟着过渡）；周围热点卡片从下面展开出来
     AnimatedContent(

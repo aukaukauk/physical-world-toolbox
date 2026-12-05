@@ -166,12 +166,33 @@ private fun SiblingsCard(detail: ApDetail) {
     WhiteCard {
         CardHeader(stringResource(R.string.wifisignal_ap_siblings_title), stringResource(R.string.wifisignal_ap_siblings_caption))
         detail.siblings.forEach { ap ->
-            val text = listOfNotNull(
+            val name = listOfNotNull(
                 ap.ssid ?: stringResource(R.string.wifisignal_hidden),
                 ap.band?.let { stringResource(bandLabel(it)) },
-                stringResource(R.string.wifisignal_ap_sibling_rssi, signed(ap.rssiDbm)),
             ).joinToString(" · ")
-            Text(text, style = typography.bodyStrong, color = colors.ink)
+            // 名称和频段是文字，信号强度是会变的读数：分开画，读屏时合成一句
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .semantics(mergeDescendants = true) {},
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                Text(
+                    name,
+                    style = typography.bodyStrong,
+                    color = colors.ink,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f),
+                )
+                NumericText(
+                    stringResource(R.string.wifisignal_ap_sibling_rssi, signed(ap.rssiDbm)),
+                    style = typography.numericLabel,
+                    color = colors.ink,
+                    autoShrink = false,
+                )
+            }
         }
     }
 }
@@ -199,23 +220,19 @@ internal fun ChannelAdviceCard(state: WifiSignalUiState) {
 
 /** 卡片上的一句结论。 */
 @Composable
-private fun adviceConclusion(state: WifiSignalUiState): String {
-    val advice = state.advice
-    val best = advice?.best
-    val current = advice?.current
-    return when {
-        state.accessPoints.isEmpty() -> stringResource(R.string.wifisignal_advice_no_results)
-        advice == null || best == null -> stringResource(R.string.wifisignal_advice_sparse)
-        current == null -> stringResource(R.string.wifisignal_advice_best, best.label)
-        advice.worthSwitching -> stringResource(
+private fun adviceConclusion(state: WifiSignalUiState): String =
+    when (val verdict = adviceVerdict(state.accessPoints.isNotEmpty(), state.advice)) {
+        AdviceVerdict.NoResults -> stringResource(R.string.wifisignal_advice_no_results)
+        AdviceVerdict.Sparse -> stringResource(R.string.wifisignal_advice_sparse)
+        is AdviceVerdict.Best -> stringResource(R.string.wifisignal_advice_best, verdict.label)
+        is AdviceVerdict.Switch -> stringResource(
             R.string.wifisignal_advice_switch,
-            best.label,
-            adviceScoreText(current.score),
-            adviceScoreText(best.score),
+            verdict.label,
+            adviceScoreText(verdict.currentScore),
+            adviceScoreText(verdict.bestScore),
         )
-        else -> stringResource(R.string.wifisignal_advice_stay, current.label)
+        is AdviceVerdict.Stay -> stringResource(R.string.wifisignal_advice_stay, verdict.label)
     }
-}
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable

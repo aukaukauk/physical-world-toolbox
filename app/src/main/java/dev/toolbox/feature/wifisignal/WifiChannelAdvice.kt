@@ -164,3 +164,39 @@ fun channelAdvice(band: WifiBand, aps: List<WifiAccessPoint>, connectedBssid: St
 
 /** 拥挤度保留一位小数。 */
 fun adviceScoreText(score: Float): String = String.format(Locale.ROOT, "%.1f", score)
+
+/** 建议卡上的一句结论该说哪种。 */
+sealed interface AdviceVerdict {
+    /** 还没有扫描结果。 */
+    data object NoResults : AdviceVerdict
+
+    /** 这个频段热点很少（6 GHz、60 GHz），不用挑。 */
+    data object Sparse : AdviceVerdict
+
+    /** 没连在这个频段：只说哪个最空。 */
+    data class Best(val label: String) : AdviceVerdict
+
+    /** 当前信道挤得多，建议换到 [label]。 */
+    data class Switch(val label: String, val currentScore: Float, val bestScore: Float) : AdviceVerdict
+
+    /** 当前信道 [label] 已经够空，不用换。 */
+    data class Stay(val label: String) : AdviceVerdict
+}
+
+/**
+ * 结论的分支。先看有没有扫描结果，再看这个频段给不给建议，最后才看当前连接：
+ * 有热点但频段是 6 GHz 时说「很少」，连在别的频段时说「最空」而不是「不用换」。
+ *
+ * @param hasResults 这次扫描有热点（任何频段）。
+ */
+fun adviceVerdict(hasResults: Boolean, advice: ChannelAdvice?): AdviceVerdict {
+    val best = advice?.best
+    val current = advice?.current
+    return when {
+        !hasResults -> AdviceVerdict.NoResults
+        best == null -> AdviceVerdict.Sparse
+        current == null -> AdviceVerdict.Best(best.label)
+        advice.worthSwitching -> AdviceVerdict.Switch(best.label, current.score, best.score)
+        else -> AdviceVerdict.Stay(current.label)
+    }
+}

@@ -110,7 +110,11 @@ class WifiSignalViewModel internal constructor(
         val pick = combine(selected, oui) { s, o -> s to o }
         combine(readingFlow, scanFlow, continuous, bandChoice, pick) { r, s, c, b, (sel, table) ->
             buildWifiState(true, r, s, c, b, selectedBssid = sel, lastDetail = lastDetail, oui = table, sdkInt = sdkInt)
-                .also { lastDetail = it.detail }
+                .also {
+                    lastDetail = it.detail
+                    // 点的那一刻正好来了一份新扫描、里面没有它：不选，免得它之后再被扫到时页面自己跳进详情
+                    if (sel != null && it.detail == null) selected.compareAndSet(sel, null)
+                }
         }.flowOn(compute)
     }.stateInScreen(viewModelScope, WifiSignalUiState(present = present))
 }
