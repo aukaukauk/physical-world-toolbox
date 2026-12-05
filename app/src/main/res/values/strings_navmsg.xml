@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- NavMessageRoute 的文案。资源名用 navmsg_ 前缀。 -->
-<resources>
+<resources xmlns:tools="http://schemas.android.com/tools">
     <string name="navmsg_rationale">导航电文需要精确位置权限，才能读到卫星定位芯片解出的电文。只在这一页打开时接收，不在后台定位，也不保存位置。</string>
     <string name="navmsg_status_unsupported">本机不支持</string>
     <string name="navmsg_no_gnss">这台手机没有卫星定位。</string>
@@ -60,7 +60,7 @@
     <string name="navmsg_iono_missing">还没收到。GPS 在第 4 子帧第 18 页播发，最长要等 12.5 分钟。</string>
     <string name="navmsg_iono_zenith">按这组参数，此刻头顶方向 L1 信号多走约 %1$s m。</string>
     <string name="navmsg_iono_no_fix">有定位后给出头顶延迟。</string>
-    <string name="navmsg_iono_galileo">Galileo（NeQuick）：ai0 = %1$s，ai1 = %2$s，ai2 = %3$s</string>
+    <string name="navmsg_iono_galileo" tools:ignore="Typos">Galileo（NeQuick）：ai0 = %1$s，ai1 = %2$s，ai2 = %3$s</string>
 
     <!-- 卫星 -->
     <string name="navmsg_sats_title">卫星</string>
