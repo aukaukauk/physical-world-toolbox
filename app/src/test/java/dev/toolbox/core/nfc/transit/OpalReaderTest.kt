@@ -222,12 +222,9 @@ class OpalReaderTest {
         assertEquals(TransitFactValue.Count(15), factsOf(flags)[TransitFactKey.WEEKLY_TRIPS])
     }
 
-    @Test fun `a refused or malformed file is a failure on the balance and the card number`() {
-        fun failed(cause: TransitGap.Cause, sw: Int?) = TransitResult.Failed(
-            TransitScheme.OPAL,
-            TransitGap(TransitPart.BALANCE, cause, sw),
-            otherGaps = listOf(TransitGap(TransitPart.CARD_INFO, cause, sw)),
-        )
+    @Test fun `a refused or malformed file is a failure on the balance`() {
+        // 只有余额这一处缺口：这个结果不会和别的卡一起列出，用不着其余部分的缺口
+        fun failed(cause: TransitGap.Cause, sw: Int?) = TransitResult.Failed(TransitScheme.OPAL, TransitGap(TransitPart.BALANCE, cause, sw))
         assertEquals(
             failed(TransitGap.Cause.REFUSED, 0x91AE),
             OpalReader.read(FakeDesfire { DesfireReply(0xAE, ByteArray(0)) }),

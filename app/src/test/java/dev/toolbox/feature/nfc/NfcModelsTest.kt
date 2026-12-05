@@ -287,11 +287,17 @@ class NfcModelsTest {
             TransitFactText.Raw("2026-01-02 03:04"),
             text(TransitFactKey.LAST_TAP, TransitFactValue.Moment(LocalDateTime.of(2026, 1, 2, 3, 4))),
         )
-        // 交通方式按序号取名字；没有名字的序号照原样写
-        assertEquals(TransitFactText.Res(R.string.nfc_transit_opal_mode_rail), text(TransitFactKey.LAST_MODE, TransitFactValue.Choice(0)))
-        assertEquals(TransitFactText.Res(R.string.nfc_transit_opal_mode_ferry), text(TransitFactKey.LAST_MODE, TransitFactValue.Choice(1)))
-        assertEquals(TransitFactText.Res(R.string.nfc_transit_opal_mode_bus), text(TransitFactKey.LAST_MODE, TransitFactValue.Choice(2)))
-        assertEquals(TransitFactText.Raw("3"), text(TransitFactKey.LAST_MODE, TransitFactValue.Choice(3)))
+        // 交通方式按序号取数组里的名字；没有名字的序号照原样写
+        val modes = arrayOf("铁路", "渡轮或轻轨", "巴士")
+        for (index in 0..2) {
+            val mode = text(TransitFactKey.LAST_MODE, TransitFactValue.Choice(index))
+            assertEquals(TransitFactText.ArrayItem(R.array.nfc_transit_opal_modes, index), mode)
+            assertEquals(modes[index], (mode as TransitFactText.ArrayItem).pick(modes))
+        }
+        val unnamed = text(TransitFactKey.LAST_MODE, TransitFactValue.Choice(3))
+        assertEquals(TransitFactText.ArrayItem(R.array.nfc_transit_opal_modes, 3), unnamed)
+        assertEquals("3", (unnamed as TransitFactText.ArrayItem).pick(modes))
+        assertEquals("-1", TransitFactText.ArrayItem(R.array.nfc_transit_opal_modes, -1).pick(modes))
         // 次数带「次」；到 15 写「15 次或更多」
         assertEquals(TransitFactText.Res(R.string.nfc_transit_count_trips, 0), text(TransitFactKey.WEEKLY_TRIPS, TransitFactValue.Count(0)))
         assertEquals(TransitFactText.Res(R.string.nfc_transit_count_trips, 14), text(TransitFactKey.WEEKLY_TRIPS, TransitFactValue.Count(14)))
@@ -307,11 +313,11 @@ class NfcModelsTest {
     fun `the Opal mode names follow the codes on the card`() {
         // 单元测试的工作目录是 app 模块
         val xml = File("src/main/res/values/strings_nfc_transit.xml").readText()
-        fun named(name: String) = Regex("""<string name="$name">(.*?)</string>""").find(xml)?.groupValues?.get(1)
+        val array = Regex("""<string-array name="nfc_transit_opal_modes">(.*?)</string-array>""", RegexOption.DOT_MATCHES_ALL)
+            .find(xml)!!.groupValues[1]
+        val items = Regex("""<item>(.*?)</item>""").findAll(array).map { it.groupValues[1] }.toList()
         // 0 铁路、1 渡轮或轻轨、2 巴士：读卡器只给这三个序号
-        assertEquals("铁路", named("nfc_transit_opal_mode_rail"))
-        assertEquals("渡轮或轻轨", named("nfc_transit_opal_mode_ferry"))
-        assertEquals("巴士", named("nfc_transit_opal_mode_bus"))
+        assertEquals(listOf("铁路", "渡轮或轻轨", "巴士"), items)
     }
 
     @Test
@@ -589,9 +595,12 @@ class NfcModelsTest {
     fun `hyphenated card names are not split at the hyphen`() {
         // 单元测试的工作目录是 app 模块
         val xml = File("src/main/res/values/strings_nfc_transit.xml").readText()
-        val texts = Regex("""<string\b[^>]*>(.*?)</string>""", RegexOption.DOT_MATCHES_ALL)
-            .findAll(xml).map { it.groupValues[1] }.toList()
+        // 单条字符串的内容和字符串数组的每一项；<string-array> 这个标签名自己带连字符，不算进来
+        val texts = Regex("""<string\s[^>]*>(.*?)</string>|<item\b[^>]*>(.*?)</item>""", RegexOption.DOT_MATCHES_ALL)
+            .findAll(xml).map { it.groupValues[1] + it.groupValues[2] }.toList()
         assertTrue(texts.isNotEmpty())
+        assertTrue(xml.contains("<string-array"))
+        assertTrue("渡轮或轻轨" in texts)
         // 连字符后面紧跟字母或数字就是没放 U+2060，窄屏上会在连字符处断行
         val bare = texts.flatMap { text -> Regex("""[A-Za-z0-9]-[A-Za-z0-9]""").findAll(text).map { it.value } }
         assertEquals(emptyList<String>(), bare)

@@ -1,5 +1,6 @@
 package dev.toolbox.feature.nfc
 
+import androidx.annotation.ArrayRes
 import androidx.annotation.StringRes
 import dev.toolbox.R
 import dev.toolbox.core.nfc.ChipInspection
@@ -396,18 +397,17 @@ sealed interface TransitFactText {
 
     /** 一条字符串；[count] 不为 null 时代入它。 */
     data class Res(@StringRes val id: Int, val count: Int? = null) : TransitFactText
+
+    /** 字符串数组里的第 [index] 项，文字见 [pick]。 */
+    data class ArrayItem(@ArrayRes val id: Int, val index: Int) : TransitFactText
 }
 
-/** Opal 的交通方式，按卡里的代码 0、1、2 排。 */
-private val OPAL_MODE_NAMES = listOf(
-    R.string.nfc_transit_opal_mode_rail,
-    R.string.nfc_transit_opal_mode_ferry,
-    R.string.nfc_transit_opal_mode_bus,
-)
+/** 从数组 [items] 里取第 [TransitFactText.ArrayItem.index] 项；读卡器只给有名字的序号，万一越界，照原样写出序号。 */
+fun TransitFactText.ArrayItem.pick(items: Array<String>): String = items.getOrNull(index) ?: index.toString()
 
 /**
  * 特有的一行的值怎么写：代码原样，时间到分钟；次数带「次」，开关的说法看是哪一行（自动充值「开着 / 没开」，
- * 卡状态「已冻结 / 正常」），交通方式按序号取名字。
+ * 卡状态「已冻结 / 正常」），交通方式按卡里的代码取数组里的名字。
  */
 fun TransitFact.text(): TransitFactText = when (val v = value) {
     is TransitFactValue.Code -> TransitFactText.Raw(v.hex)
@@ -423,9 +423,7 @@ fun TransitFact.text(): TransitFactText = when (val v = value) {
         else -> TransitFactText.Res(if (v.on) R.string.nfc_transit_flag_on else R.string.nfc_transit_flag_off)
     }
     is TransitFactValue.Choice -> when (key) {
-        // 读卡器只给有名字的序号；万一越界，照原样写出序号
-        TransitFactKey.LAST_MODE -> OPAL_MODE_NAMES.getOrNull(v.index)?.let { TransitFactText.Res(it) }
-            ?: TransitFactText.Raw(v.index.toString())
+        TransitFactKey.LAST_MODE -> TransitFactText.ArrayItem(R.array.nfc_transit_opal_modes, v.index)
         else -> TransitFactText.Raw(v.index.toString())
     }
 }

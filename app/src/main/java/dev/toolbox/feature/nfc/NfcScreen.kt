@@ -756,6 +756,7 @@ private fun factName(key: TransitFactKey): String = stringResource(
 private fun factText(fact: TransitFact): String = when (val text = fact.text()) {
     is TransitFactText.Raw -> text.text
     is TransitFactText.Res -> if (text.count != null) stringResource(text.id, text.count) else stringResource(text.id)
+    is TransitFactText.ArrayItem -> text.pick(stringArrayResource(text.id))
 }
 
 @Composable

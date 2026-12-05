@@ -360,10 +360,10 @@ private fun combine(outcomes: List<TransitResult>): TransitResult? {
 private fun cardsOf(outcome: TransitResult): List<TransitCard> = when (outcome) {
     is TransitResult.Success -> outcome.cards
     is TransitResult.Failed -> {
-        // 读卡器给了其余各部分的缺口就照用（日本交通 IC 卡余额没读成时照样读记录，八达通除了余额没有别的部分，
-        // Opal 的卡号和余额在同一个文件里）。没给的是钱包和韩国卡的读卡器。国内钱包只在余额没读成、又没有卡信息时
-        // 给这个，余额没读成就不再读记录，所以记录记成没有去读，原因跟着余额。韩国卡、DESFire 两族只在前面的族
-        // 一个都没认出时才试、认出一个就停，它们的结果不会和别的卡一起列出，到不了这里
+        // 读卡器给了其余各部分的缺口就照用（日本交通 IC 卡余额没读成时照样读记录，八达通除了余额没有别的部分）。
+        // 没给的是钱包、韩国卡和 DESFire 的读卡器。国内钱包只在余额没读成、又没有卡信息时给这个，余额没读成就
+        // 不再读记录，所以记录记成没有去读，原因跟着余额。韩国卡、DESFire 两族只在前面的族一个都没认出时才试、
+        // 认出一个就停，它们的结果不会和别的卡一起列出，到不了这里
         val others = outcome.otherGaps ?: listOfNotNull(
             TransitGap(TransitPart.TRANSACTIONS, outcome.gap.cause, outcome.gap.sw, skipped = true)
                 .takeIf { outcome.scheme.hasTransactions },

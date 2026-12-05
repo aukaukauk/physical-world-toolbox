@@ -66,10 +66,12 @@
     <string name="nfc_transit_fact_weekly_trips">本周计费行程</string>
     <string name="nfc_transit_fact_auto_top_up">自动充值</string>
     <string name="nfc_transit_fact_blocked">卡状态</string>
-    <!-- Opal 的交通方式，卡里的代码依次是 0、1、2 -->
-    <string name="nfc_transit_opal_mode_rail">铁路</string>
-    <string name="nfc_transit_opal_mode_ferry">渡轮或轻轨</string>
-    <string name="nfc_transit_opal_mode_bus">巴士</string>
+    <!-- Opal 的交通方式，按卡里的代码 0、1、2 排 -->
+    <string-array name="nfc_transit_opal_modes">
+        <item>铁路</item>
+        <item>渡轮或轻轨</item>
+        <item>巴士</item>
+    </string-array>
     <string name="nfc_transit_count_trips">%1$d\u00A0次</string>
     <!-- 卡里的次数到 15 就不再增加 -->
     <string name="nfc_transit_count_trips_max">15\u00A0次或更多</string>
