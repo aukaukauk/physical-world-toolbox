@@ -74,6 +74,9 @@ class DiceViewModel(
         DiceUiState.from(session, available = source != null, sensorFailed = failed)
     }.stateInScreen(viewModelScope, DiceUiState(available = source != null))
 
+    /** 出结果的那一刻（确认触感用）；页面不在前台时出的不会补发。 */
+    val settled: Flow<Unit> = roller.settled
+
     fun setReducedMotion(reduced: Boolean) = roller.setReducedMotion(reduced)
 
     /** 「掷一次」。 */

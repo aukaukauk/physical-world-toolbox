@@ -1,7 +1,6 @@
 package dev.toolbox.feature.dice
 
 import dev.toolbox.R
-import dev.toolbox.ui.haptics.HapticKind
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -10,14 +9,6 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class DiceUiStateTest {
-
-    @Test
-    fun `settling confirms and clearing stays silent`() {
-        assertEquals(HapticKind.CONFIRM, DiceUiState.settleHaptic(3, 4))
-        assertNull(DiceUiState.settleHaptic(4, 4))
-        assertNull(DiceUiState.settleHaptic(4, 0))
-        assertEquals(HapticKind.CONFIRM, DiceUiState.settleHaptic(0, 1))
-    }
 
     @Test
     fun `status label follows the phase and the sensor`() {
@@ -53,6 +44,16 @@ class DiceUiStateTest {
     fun `coin faces map to heads and tails`() {
         assertEquals(R.string.dice_heads, DiceUiState.coinFace(1))
         assertEquals(R.string.dice_tails, DiceUiState.coinFace(2))
+    }
+
+    @Test
+    fun `history value shows heads and tails for a coin and the sum for dice`() {
+        assertEquals(DiceValue.Face(R.string.dice_heads), DiceRoll(1, DieKind.COIN, listOf(1)).historyValue())
+        assertEquals(DiceValue.Face(R.string.dice_tails), DiceRoll(2, DieKind.COIN, listOf(2)).historyValue())
+        assertEquals(DiceValue.Number("4 + 2 = 6"), DiceRoll(3, DieKind.D6, listOf(4, 2)).historyValue())
+        assertEquals(DiceValue.Number("17"), DiceRoll(4, DieKind.D20, listOf(17)).historyValue())
+        assertNull(DiceRoll(5, DieKind.COIN, emptyList()).historyValue())
+        assertNull(DiceRoll(6, DieKind.D6, emptyList()).historyValue())
     }
 
     @Test

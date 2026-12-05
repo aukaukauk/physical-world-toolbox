@@ -7,6 +7,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -18,6 +19,9 @@ import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
 import dev.toolbox.R
 import dev.toolbox.core.appViewModel
 import dev.toolbox.core.catalog.Category
@@ -43,7 +47,8 @@ import dev.toolbox.ui.components.StatusChip
 import dev.toolbox.ui.components.StepperRow
 import dev.toolbox.ui.components.ToolActionRow
 import dev.toolbox.ui.components.ToolScaffold
-import dev.toolbox.ui.haptics.TransitionHaptic
+import dev.toolbox.ui.haptics.HapticKind
+import dev.toolbox.ui.haptics.LocalToolboxHaptics
 import dev.toolbox.ui.theme.ToolboxDimens
 import dev.toolbox.ui.theme.ToolboxTheme
 import dev.toolbox.ui.theme.collectAsStateWhenSettled
@@ -56,6 +61,14 @@ fun DiceRoute(nav: AppNavigator) {
     // 「减少动态效果」时不乱跳、不滚，直接出结果
     val reduced = ToolboxTheme.motion.reduced
     LaunchedEffect(reduced) { vm.setReducedMotion(reduced) }
+    // 出结果那一刻确认一下。只在前台收：在后台滚完的那次回来时不补振，否则振动和任何操作都对不上
+    val haptics by rememberUpdatedState(LocalToolboxHaptics.current)
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    LaunchedEffect(vm, lifecycle) {
+        lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            vm.settled.collect { haptics.perform(HapticKind.CONFIRM, "dice") }
+        }
+    }
     DiceScreen(
         state = state,
         onBack = nav::back,
@@ -86,8 +99,6 @@ fun DiceScreen(
     val missing = stringResource(R.string.value_missing)
     val kindLabels = stringArrayResource(R.array.dice_kinds).toList()
     val kindDescriptions = stringArrayResource(R.array.dice_kind_descriptions).toList()
-    // 停下出结果那一刻确认一下（规则见 DiceUiState.settleHaptic）
-    TransitionHaptic(state.rollCount, origin = "dice") { from, to -> DiceUiState.settleHaptic(from, to) }
     ToolScaffold(
         title = stringResource(R.string.tool_dice),
         onBack = onBack,
@@ -141,7 +152,7 @@ fun DiceScreen(
             NoteBar(text = stringResource(R.string.dice_limit), label = stringResource(R.string.ui_note_limit))
             return@ToolScaffold
         }
-        ReadingPanel(state, kindLabels)
+        ReadingPanel(state, kindLabels, kindDescriptions)
         ReadingCardRow {
             ReadingCard(
                 label = stringResource(R.string.dice_card_intensity),
@@ -179,8 +190,6 @@ fun DiceScreen(
                 canIncrement = state.canIncreaseCount,
             )
         }
-        val heads = stringResource(R.string.dice_heads)
-        val tails = stringResource(R.string.dice_tails)
         ResultHistoryCard(
             title = stringResource(R.string.dice_history),
             emptyText = stringResource(R.string.dice_history_empty),
@@ -194,10 +203,10 @@ fun DiceScreen(
                     } else {
                         stringResource(R.string.dice_history_single, roll.number, name)
                     },
-                    value = if (roll.kind == DieKind.COIN) {
-                        if (roll.faces.firstOrNull() == DiceMath.HEADS) heads else tails
-                    } else {
-                        DiceMath.formatSum(roll.faces)
+                    value = when (val v = roll.historyValue()) {
+                        is DiceValue.Face -> stringResource(v.res)
+                        is DiceValue.Number -> v.text
+                        null -> missing
                     },
                 )
             },
@@ -208,13 +217,17 @@ fun DiceScreen(
     }
 }
 
-/** 主读数区：状态、点数（硬币是正面 / 反面）、一句说明。 */
+/**
+ * 主读数区：状态、点数（硬币是正面 / 反面）、一句说明。
+ *
+ * @param kindDescriptions 读屏念的种类名（「六面骰」），屏幕上写的是 [kindLabels]（「D6」）。
+ */
 @Composable
-private fun ReadingPanel(state: DiceUiState, kindLabels: List<String>) {
+private fun ReadingPanel(state: DiceUiState, kindLabels: List<String>, kindDescriptions: List<String>) {
     val category = Category.MOTION.color
     val typography = ToolboxTheme.typography
     val faces = state.faces
-    val name = kindLabels[state.kind.ordinal]
+    val spokenName = kindDescriptions[state.kind.ordinal]
     val value = when {
         faces.isNullOrEmpty() -> stringResource(R.string.value_missing)
         state.isCoin -> stringResource(DiceUiState.coinFace(faces.first()))
@@ -225,11 +238,11 @@ private fun ReadingPanel(state: DiceUiState, kindLabels: List<String>) {
         state.rolling -> stringResource(R.string.dice_description_rolling)
         faces.isNullOrEmpty() -> stringResource(R.string.dice_description_none)
         state.isCoin -> stringResource(R.string.dice_description_coin, value)
-        faces.size == 1 -> stringResource(R.string.dice_description_single, name, faces.first())
+        faces.size == 1 -> stringResource(R.string.dice_description_single, spokenName, faces.first())
         else -> stringResource(
             R.string.dice_description_multiple,
             faces.size,
-            name,
+            spokenName,
             DiceMath.formatTerms(faces),
             DiceMath.total(faces),
         )
@@ -245,16 +258,22 @@ private fun ReadingPanel(state: DiceUiState, kindLabels: List<String>) {
                 liveRegion = LiveRegionMode.Polite
             },
         )
-        val note = when (val n = state.note()) {
+        val n = state.note()
+        val note = when (n) {
             is DiceNote.Text -> stringResource(n.res)
             is DiceNote.Terms -> n.text
             is DiceNote.KindName -> kindLabels[n.kind.ordinal]
         }
+        // 写的是「D6」，读屏念「六面骰」
+        val spokenNote = if (n is DiceNote.KindName) kindDescriptions[n.kind.ordinal] else note
         Text(
             text = note,
             style = typography.bodyStrong,
             color = category.onContainerSecondary,
-            modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+            modifier = Modifier.semantics {
+                contentDescription = spokenNote
+                liveRegion = LiveRegionMode.Polite
+            },
         )
     }
 }

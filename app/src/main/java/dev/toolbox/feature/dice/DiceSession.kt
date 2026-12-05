@@ -2,7 +2,6 @@ package dev.toolbox.feature.dice
 
 import androidx.annotation.StringRes
 import dev.toolbox.R
-import dev.toolbox.ui.haptics.HapticKind
 
 /** 骰子这一页在哪一步。 */
 enum class DicePhase {
@@ -24,7 +23,24 @@ enum class DicePhase {
  *
  * @property number 本次打开（或上次清空）以来的第几次。
  */
-data class DiceRoll(val number: Int, val kind: DieKind, val faces: List<Int>)
+data class DiceRoll(val number: Int, val kind: DieKind, val faces: List<Int>) {
+    /** 历史这一行右边写什么：硬币是正面 / 反面，骰子是「4 + 2 = 6」或单个点数；没有点数时为 null。 */
+    fun historyValue(): DiceValue? {
+        if (faces.isEmpty()) return null
+        return if (kind == DieKind.COIN) {
+            DiceValue.Face(DiceUiState.coinFace(faces.first()))
+        } else {
+            DiceValue.Number(DiceMath.formatSum(faces))
+        }
+    }
+}
+
+/** 一次结果的写法：要取字符串资源的（正面 / 反面），或者直接是数字。 */
+sealed interface DiceValue {
+    data class Face(@StringRes val res: Int) : DiceValue
+
+    data class Number(val text: String) : DiceValue
+}
 
 /**
  * 由操作和摇动事件推动的那部分状态。纯数据，每个操作返回新的一份；[DiceRoller] 只负责按时间调用。
@@ -32,7 +48,7 @@ data class DiceRoll(val number: Int, val kind: DieKind, val faces: List<Int>)
  * @property count 选的个数；硬币时不用它（固定一个），换回骰子时还是原来的数。
  * @property faces 正在显示的点数：滚动中是乱跳的数，出结果后是结果；还没掷、刚换了种类时为 null。
  * @property history 最新的在前，最多 [MAX_HISTORY] 条。
- * @property rollCount 出了几次结果，清空时归零；触感据此判断「刚出了结果」。
+ * @property rollCount 出了几次结果，清空时归零。
  * @property intensity 最近一次摇动的力度（m/s²）；点按钮掷的为 null。
  * @property tumbleMillis 最近一次滚了多久；减少动态效果时不滚，为 null。
  */
@@ -148,9 +164,6 @@ data class DiceUiState(
     }
 
     companion object {
-        /** 出结果那一刻确认一下：次数变多了才振，清空（次数归零）不振。 */
-        fun settleHaptic(from: Int, to: Int): HapticKind? = if (to > from) HapticKind.CONFIRM else null
-
         /** 硬币朝上那一面的名字。 */
         @StringRes
         fun coinFace(face: Int): Int = if (face == DiceMath.HEADS) R.string.dice_heads else R.string.dice_tails

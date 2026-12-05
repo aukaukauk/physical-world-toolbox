@@ -3,8 +3,12 @@ package dev.toolbox.feature.dice
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.channels.BufferOverflow
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -25,6 +29,12 @@ class DiceRoller(
 ) {
     private val _session = MutableStateFlow(DiceSession())
     val session: StateFlow<DiceSession> = _session.asStateFlow()
+
+    // 不重放：没人收（页面在后台）时出的结果直接丢掉，回到前台不补一下触感
+    private val _settled = MutableSharedFlow<Unit>(extraBufferCapacity = 1, onBufferOverflow = BufferOverflow.DROP_OLDEST)
+
+    /** 每出一次结果发一次，只给出结果那一刻正在收的人。 */
+    val settled: SharedFlow<Unit> = _settled.asSharedFlow()
 
     private var job: Job? = null
     private var reducedMotion = false
@@ -111,6 +121,7 @@ class DiceRoller(
         val faces = DiceMath.roll(s.kind, s.effectiveCount, secureRandom).toList()
         _session.update { it.settled(faces) }
         onSettled()
+        _settled.tryEmit(Unit)
     }
 
     /** 乱跳的数：普通随机数就够了，只是动画。 */

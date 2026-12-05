@@ -1,6 +1,9 @@
 package dev.toolbox.feature.dice
 
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
@@ -218,5 +221,48 @@ class DiceRollerTest {
         advanceTimeBy(DiceMath.MIN_TUMBLE_MILLIS)
         assertEquals(1, rig.session.rollCount)
         assertEquals(1, rig.session.history.single().number)
+    }
+
+    /** 在测试的虚拟时间里收出结果的事件，记下收到几次。 */
+    private fun TestScope.collectSettled(roller: DiceRoller, into: IntArray): Job =
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { roller.settled.collect { into[0]++ } }
+
+    @Test
+    fun `each settle is announced once to whoever is listening`() = runTest {
+        val rig = Rig(this, 3, 1, 2)
+        val seen = IntArray(1)
+        collectSettled(rig.roller, seen)
+        rig.roller.rollNow()
+        advanceTimeBy(DiceMath.MIN_TUMBLE_MILLIS - 1)
+        assertEquals(0, seen[0])
+        advanceTimeBy(2)
+        assertEquals(1, seen[0])
+        // 清空不算出结果
+        rig.roller.clear()
+        runCurrent()
+        assertEquals(1, seen[0])
+        // 减少动态效果时直接出结果，也发一次
+        rig.roller.setReducedMotion(true)
+        rig.roller.rollNow()
+        runCurrent()
+        assertEquals(2, seen[0])
+    }
+
+    @Test
+    fun `a settle nobody heard is not replayed when the page comes back`() = runTest {
+        val rig = Rig(this, 3)
+        val seen = IntArray(1)
+        val first = collectSettled(rig.roller, seen)
+        rig.roller.rollNow()
+        runCurrent()
+        // 页面退到后台：不再收，滚动照常滚完
+        first.cancel()
+        advanceTimeBy(DiceMath.MIN_TUMBLE_MILLIS + 1)
+        assertEquals(DicePhase.SETTLED, rig.session.phase)
+        assertEquals(1, rig.session.rollCount)
+        // 回到前台重新收：后台那次不补发
+        collectSettled(rig.roller, seen)
+        runCurrent()
+        assertEquals(0, seen[0])
     }
 }
