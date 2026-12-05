@@ -30,6 +30,7 @@ import android.telephony.ServiceState
 import android.telephony.SignalStrength
 import android.telephony.SubscriptionManager
 import android.telephony.TelephonyCallback
+import android.telephony.TelephonyDisplayInfo
 import android.telephony.TelephonyManager
 import android.util.Log
 import androidx.annotation.RequiresApi
@@ -66,6 +67,9 @@ import java.util.concurrent.Executor
  * @property mode 制式（5G SA、5G NSA、LTE……）。
  * @property primary 主读数那一路（见 [CellularMath.primary]）；不在服务中时为 null。
  * @property slotIndex 这张卡在第几个卡槽（从 0 起）；不知道为 null。
+ * @property signals 在服务中时的全部各路信号（5G NSA 时有 LTE 和 NR 两路）；不在服务中时为空。
+ * @property cellBandwidthsKhz 服务状态里报的各载波带宽（kHz，`ServiceState.getCellBandwidths()`），载波聚合时有几个；
+ *   很多调制解调器不报，为空。
  */
 data class CellularReading(
     val state: CellState?,
@@ -73,7 +77,35 @@ data class CellularReading(
     val primary: CellSignal?,
     val slotIndex: Int?,
     override val timestampNanos: Long,
+    val signals: List<CellSignal> = emptyList(),
+    val cellBandwidthsKhz: List<Int> = emptyList(),
 ) : Reading
+
+/**
+ * 状态栏网络图标背后的两样东西（`TelephonyDisplayInfo`）。拿不到时 [unavailable] 说明原因，两个类型为 null。
+ *
+ * @property networkType 系统认为数据实际走的制式（`TelephonyManager.NETWORK_TYPE_*`）。
+ * @property overrideType 图标的覆盖类型（`TelephonyDisplayInfo.OVERRIDE_NETWORK_TYPE_*`）：运营商规则让图标显示成
+ *   5G、4G+ 等，和实际驻留的网络可以不同。
+ */
+data class CellDisplayReading(
+    val networkType: Int? = null,
+    val overrideType: Int? = null,
+    val unavailable: CellDisplayUnavailable? = null,
+    override val timestampNanos: Long,
+) : Reading
+
+/** 拿不到图标类型的原因。 */
+enum class CellDisplayUnavailable {
+    /** Android 11 及以下：普通应用要 `READ_PHONE_STATE` 才能收到，本应用不申请。 */
+    OS_TOO_OLD,
+
+    /** 登记回调时系统抛了 `SecurityException`（要「电话」权限）。 */
+    NEEDS_PHONE_PERMISSION,
+
+    /** 登记回调时出了别的错。 */
+    FAILED,
+}
 
 /** 一次小区信息：本卡看得到的全部小区（已注册的和邻区）。需要精确位置权限。 */
 data class CellInfoSnapshot(
@@ -124,6 +156,7 @@ data class CellularSourceInfo(override val name: String = "", override val vendo
  * - [cellInfo]：频段、PCI、信道号、带宽、邻区，来自 `requestCellInfoUpdate`，系统要求精确位置权限
  *   （并且定位开着）。没有权限时流直接结束；页面拿到权限后才订阅。每 [CELL_INFO_MILLIS] 请求一次
  *   （系统对过于频繁的请求返回缓存）。
+ * - [displayInfo]：状态栏图标背后的类型（`TelephonyDisplayInfo`），Android 12 起不要权限。
  * - 都在没有订阅者或 app 不在前台时注销（[shareWhileForeground]）。
  *
  * 日志标签 `CellularSource` 打印每次注册和注销。
@@ -186,6 +219,7 @@ class CellularSource(
         // 两个回调在同一条线程上按顺序来；第一次读在注册之前，所以不用加锁
         var signals: List<CellSignal> = runCatching { tm.signalStrength?.toSignals() }.getOrNull().orEmpty()
         var service: Int? = null
+        var bandwidths: List<Int> = emptyList()
         fun publish() {
             val simState = runCatching { tm.simState }.getOrDefault(TelephonyManager.SIM_STATE_UNKNOWN)
             val state = CellularMath.stateOf(
@@ -195,7 +229,7 @@ class CellularSource(
                 serviceState = service,
                 signals = signals,
             )
-            trySend(CellularMath.reading(state, signals, slot, SystemClock.elapsedRealtimeNanos()))
+            trySend(CellularMath.reading(state, signals, slot, SystemClock.elapsedRealtimeNanos(), bandwidths))
         }
         publish()
 
@@ -205,6 +239,9 @@ class CellularSource(
         }
         val onService: (ServiceState) -> Unit = {
             service = it.state
+            // 系统按位置权限裁剪 ServiceState 时只去掉注册信息和运营商名，带宽照样在
+            bandwidths = runCatching { it.cellBandwidths.toList() }.getOrDefault(emptyList())
+                .filter { b -> b in CellularMath.CELL_BANDWIDTH_KHZ }
             publish()
         }
         val unregister: () -> Unit = try {
@@ -226,6 +263,65 @@ class CellularSource(
     }
         // 注册、第一次读都是跨进程调用，放在 IO 线程上
         .flowOn(Dispatchers.IO)
+
+    /**
+     * 状态栏网络图标背后的类型（[CellDisplayReading]），跟着数据卡。Android 12 起登记
+     * `TelephonyCallback.DisplayInfoListener`，target 在 Android 12 及以上的应用不要 `READ_PHONE_STATE`；
+     * 万一某台机器仍然要，发一条「拿不到」并保持订阅。更早的系统直接发一条「系统太旧」。
+     * 用单独的回调对象登记，它出错不连累 [readings]。
+     */
+    @OptIn(ExperimentalCoroutinesApi::class)
+    val displayInfo: SharedFlow<CellDisplayReading> = dataSubscription
+        .flatMapLatest { subId -> displayInfoUpdates(subId) }
+        .shareWhileForeground(foreground, scope)
+
+    /** 一张卡（[subId]）的图标类型；[subId] 无效时用默认的 TelephonyManager。 */
+    private fun displayInfoUpdates(subId: Int): Flow<CellDisplayReading> = callbackFlow {
+        val base = telephony
+        if (base == null) {
+            close()
+            return@callbackFlow
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            val tm = if (SubscriptionManager.isValidSubscriptionId(subId)) base.createForSubscriptionId(subId) else base
+            val unregister = try {
+                registerDisplayCallback(tm) { network, override ->
+                    trySend(CellDisplayReading(network, override, timestampNanos = SystemClock.elapsedRealtimeNanos()))
+                }
+            } catch (e: RuntimeException) {
+                Log.w(TAG, "图标类型回调登记失败", e)
+                trySend(
+                    CellDisplayReading(
+                        unavailable = CellularMath.displayFailure(e),
+                        timestampNanos = SystemClock.elapsedRealtimeNanos(),
+                    ),
+                )
+                null
+            }
+            Log.i(TAG, "display register sub=$subId ok=${unregister != null}")
+            awaitClose {
+                unregister?.let { runCatching { it() } }
+                Log.i(TAG, "display unregister")
+            }
+        } else {
+            trySend(
+                CellDisplayReading(
+                    unavailable = CellDisplayUnavailable.OS_TOO_OLD,
+                    timestampNanos = SystemClock.elapsedRealtimeNanos(),
+                ),
+            )
+            awaitClose {}
+        }
+    }
+        .flowOn(Dispatchers.IO)
+
+    /** Android 12 起：登记图标类型的回调，返回注销的办法。 */
+    @RequiresApi(Build.VERSION_CODES.S)
+    private fun registerDisplayCallback(tm: TelephonyManager, onInfo: (Int, Int) -> Unit): () -> Unit {
+        val callback = DisplayCallback(onInfo)
+        tm.registerTelephonyCallback(executor, callback)
+        return { tm.unregisterTelephonyCallback(callback) }
+    }
 
     /**
      * 小区信息。没有精确位置权限时直接结束，不抛异常。定位开关关着时系统返回空列表。跟着数据卡，换了卡就换着请求。
@@ -455,6 +551,15 @@ private class SignalCallback(
     override fun onServiceStateChanged(serviceState: ServiceState) = onService(serviceState)
 }
 
+/** 图标类型单独一个回调对象（见 [CellularSource.displayInfo]）。回调给出（制式，覆盖类型）。 */
+@RequiresApi(Build.VERSION_CODES.S)
+private class DisplayCallback(
+    private val onInfo: (Int, Int) -> Unit,
+) : TelephonyCallback(), TelephonyCallback.DisplayInfoListener {
+    override fun onDisplayInfoChanged(telephonyDisplayInfo: TelephonyDisplayInfo) =
+        onInfo(telephonyDisplayInfo.networkType, telephonyDisplayInfo.overrideNetworkType)
+}
+
 /** Android 10、11 的写法。 */
 @Suppress("DEPRECATION", "OVERRIDE_DEPRECATION")
 private class LegacySignalListener(
@@ -482,12 +587,20 @@ internal fun CellSignalStrength.toSignal(): CellSignal? {
             power = CellularMath.valid(s.ssRsrp, CellularMath.NR_SS_RSRP),
             quality = CellularMath.valid(s.ssRsrq, CellularMath.NR_SS_RSRQ),
             sinr = CellularMath.valid(s.ssSinr, CellularMath.NR_SS_SINR),
+            timingAdvance = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+                CellularMath.valid(s.timingAdvanceMicros, CellularMath.NR_TA)
+            } else {
+                null
+            },
+            cqi = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) CellularMath.cqiOf(s.csiCqiReport) else null,
         )
         is CellSignalStrengthLte -> CellSignal(
             CellRat.LTE,
             power = CellularMath.valid(s.rsrp, CellularMath.LTE_RSRP),
             quality = CellularMath.valid(s.rsrq, CellularMath.LTE_RSRQ),
             sinr = CellularMath.valid(s.rssnr, CellularMath.LTE_RSSNR),
+            timingAdvance = CellularMath.valid(s.timingAdvance, CellularMath.LTE_TA),
+            cqi = CellularMath.valid(s.cqi, CellularMath.CQI),
         )
         is CellSignalStrengthWcdma -> CellSignal(
             CellRat.WCDMA,
@@ -499,7 +612,11 @@ internal fun CellSignalStrength.toSignal(): CellSignal? {
             },
         )
         is CellSignalStrengthTdscdma -> CellSignal(CellRat.TDSCDMA, CellularMath.valid(s.rscp, CellularMath.TDSCDMA_RSCP))
-        is CellSignalStrengthGsm -> CellSignal(CellRat.GSM, CellularMath.valid(s.dbm, CellularMath.GSM_RSSI))
+        is CellSignalStrengthGsm -> CellSignal(
+            CellRat.GSM,
+            CellularMath.valid(s.dbm, CellularMath.GSM_RSSI),
+            timingAdvance = CellularMath.valid(s.timingAdvance, CellularMath.GSM_TA),
+        )
         is CellSignalStrengthCdma -> CellSignal(CellRat.CDMA, CellularMath.valid(s.dbm, CellularMath.CDMA_RSSI))
         else -> null
     }

@@ -272,6 +272,13 @@ class CellSignalModelTest {
     }
 
     @Test
+    fun `cell row carries the reported bandwidth`() {
+        val row = cellRow(CellIdentityInfo(CellRat.LTE, true, pci = 1, channel = 1300, bandwidthKhz = 15_000), "k")
+        assertEquals(15_000, row.bandwidthKhz)
+        assertNull(cellRow(CellIdentityInfo(CellRat.NR, true, pci = 1), "k").bandwidthKhz)
+    }
+
+    @Test
     fun `numbers use the minus sign`() {
         assertEquals("−97", signed(-97))
         assertEquals("14", signed(14))

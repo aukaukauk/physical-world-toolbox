@@ -2,6 +2,7 @@ package dev.toolbox.core.source.cellular
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class CellularMathTest {
@@ -96,7 +97,7 @@ class CellularMathTest {
     @Test
     fun `reading drops signals unless in service`() {
         val live = CellularMath.reading(CellState.IN_SERVICE, listOf(nr, lte), 1, 5L)
-        assertEquals(CellularReading(CellState.IN_SERVICE, CellMode.NR_NSA, lte, 1, 5L), live)
+        assertEquals(CellularReading(CellState.IN_SERVICE, CellMode.NR_NSA, lte, 1, 5L, signals = listOf(nr, lte)), live)
 
         val unknown = CellularMath.reading(null, listOf(lte), null, 6L)
         assertEquals(lte, unknown.primary)
@@ -107,6 +108,45 @@ class CellularMathTest {
         assertEquals(0, off.slotIndex)
 
         assertNull(CellularMath.reading(CellState.IN_SERVICE, listOf(lte), -1, 8L).slotIndex)
+    }
+
+    @Test
+    fun `reading carries all signals and bandwidths only while in service`() {
+        val live = CellularMath.reading(CellState.IN_SERVICE, listOf(lte, nr), 0, 5L, listOf(20_000, 100_000))
+        assertEquals(listOf(lte, nr), live.signals)
+        assertEquals(listOf(20_000, 100_000), live.cellBandwidthsKhz)
+
+        // 范围外的带宽去掉
+        val odd = CellularMath.reading(CellState.IN_SERVICE, listOf(lte), 0, 5L, listOf(0, 20_000, CellularMath.UNAVAILABLE))
+        assertEquals(listOf(20_000), odd.cellBandwidthsKhz)
+
+        val off = CellularMath.reading(CellState.NO_SERVICE, listOf(lte, nr), 0, 7L, listOf(20_000))
+        assertTrue(off.signals.isEmpty())
+        assertTrue(off.cellBandwidthsKhz.isEmpty())
+
+        val airplane = CellularMath.reading(CellState.AIRPLANE, listOf(lte), 0, 7L, listOf(20_000))
+        assertTrue(airplane.signals.isEmpty())
+        assertTrue(airplane.cellBandwidthsKhz.isEmpty())
+    }
+
+    @Test
+    fun `cqi takes the lower median of valid reports`() {
+        assertEquals(7, CellularMath.cqiOf(listOf(7)))
+        assertEquals(9, CellularMath.cqiOf(listOf(3, 9, 12)))
+        assertNull(CellularMath.cqiOf(emptyList()))
+        assertNull(CellularMath.cqiOf(listOf(16)))
+        assertEquals(4, CellularMath.cqiOf(listOf(4, 16, 8)))
+        assertEquals(5, CellularMath.cqiOf(listOf(12, 5, 0, 9)))
+    }
+
+    @Test
+    fun `display registration failure maps to a reason`() {
+        assertEquals(
+            CellDisplayUnavailable.NEEDS_PHONE_PERMISSION,
+            CellularMath.displayFailure(SecurityException("READ_PHONE_STATE")),
+        )
+        assertEquals(CellDisplayUnavailable.FAILED, CellularMath.displayFailure(IllegalStateException()))
+        assertEquals(CellDisplayUnavailable.FAILED, CellularMath.displayFailure(IllegalArgumentException()))
     }
 
     // ── 小区身份 ──

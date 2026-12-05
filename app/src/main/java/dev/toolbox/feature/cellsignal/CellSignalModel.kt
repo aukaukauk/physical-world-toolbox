@@ -1,6 +1,7 @@
 package dev.toolbox.feature.cellsignal
 
 import dev.toolbox.core.source.cellular.CellConnection
+import dev.toolbox.core.source.cellular.CellDisplayReading
 import dev.toolbox.core.source.cellular.CellFrequencies
 import dev.toolbox.core.source.cellular.CellIdentityInfo
 import dev.toolbox.core.source.cellular.CellRat
@@ -67,6 +68,7 @@ enum class CellRole { SERVING, SECONDARY, NEIGHBOR }
  * @property plmn 「460-00」；没有报告为 null。
  * @property stable [key] 每次都指同一个小区。按序号生成的键不是（下一秒同一个序号可能是另一个小区），
  *   这种行不做出现的动画，免得把两个小区当成同一个。
+ * @property bandwidthKhz 小区带宽（只有 LTE 报告）。
  */
 data class CellRow(
     val key: String,
@@ -83,6 +85,7 @@ data class CellRow(
     val areaCode: Int? = null,
     val plmn: String? = null,
     val stable: Boolean = true,
+    val bandwidthKhz: Int? = null,
 )
 
 /**
@@ -119,6 +122,7 @@ fun cellRow(cell: CellIdentityInfo, key: String): CellRow = CellRow(
     cellId = cell.cellId,
     areaCode = cell.areaCode,
     plmn = if (cell.mcc != null && cell.mnc != null) "${cell.mcc}-${cell.mnc}" else null,
+    bandwidthKhz = cell.bandwidthKhz,
 )
 
 /**
@@ -258,6 +262,7 @@ fun chartSpan(points: List<SeriesPoint>, base: Span = BASE_SPAN, step: Float = 5
  * @property sims 每张卡一节，按卡槽顺序。
  * @property serving 主读数对应的服务小区（频段、PCI 用它）。
  * @property locationOn 系统定位开关；关着时系统不给小区信息。
+ * @property display 状态栏图标背后的类型（不需要权限）；还没收到为 null。
  */
 data class CellSignalUiState(
     val present: Boolean = true,
@@ -267,12 +272,16 @@ data class CellSignalUiState(
     val serving: CellRow? = null,
     val locationOn: Boolean = true,
     val history: List<SeriesPoint> = emptyList(),
+    val display: CellDisplayReading? = null,
 ) {
     val status: CellPageStatus get() = cellPageStatus(present, reading?.state)
     val primary: CellSignal? get() = reading?.primary?.takeIf { status == CellPageStatus.LIVE }
     val bars: Int get() = signalBars(primary)
     val quality: CellQuality? get() = cellQuality(bars)
     val span: Span get() = chartSpan(history)
+
+    /** 「5G 图标背后」那张卡；还在等图标类型时为 null。 */
+    val icon: CellIconReport? get() = cellIconReport(display, reading, sims)
 }
 
 fun buildCellState(
@@ -280,6 +289,7 @@ fun buildCellState(
     reading: CellularReading?,
     cells: SimCellsSnapshot?,
     history: List<SeriesPoint>,
+    display: CellDisplayReading? = null,
 ): CellSignalUiState {
     val sims = cells?.sims.orEmpty().map(::simSection)
     return CellSignalUiState(
@@ -290,6 +300,7 @@ fun buildCellState(
         serving = servingRow(sims, reading?.primary?.rat),
         locationOn = cells?.locationOn ?: true,
         history = history,
+        display = display,
     )
 }
 

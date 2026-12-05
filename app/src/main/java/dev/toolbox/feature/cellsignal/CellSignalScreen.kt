@@ -50,6 +50,8 @@ import dev.toolbox.core.permission.rememberPermissionGate
 import dev.toolbox.core.record.RecorderState
 import dev.toolbox.core.record.StopRecordingWhenHidden
 import dev.toolbox.core.source.cellular.CellConnection
+import dev.toolbox.core.source.cellular.CellDisplayReading
+import dev.toolbox.core.source.cellular.CellDisplayUnavailable
 import dev.toolbox.core.source.cellular.CellFrequencies
 import dev.toolbox.core.source.cellular.CellIdentityInfo
 import dev.toolbox.core.source.cellular.CellMode
@@ -113,7 +115,7 @@ fun CellSignalRoute(nav: AppNavigator) {
 }
 
 /**
- * 蜂窝信号页面（无状态）：数据卡的主读数和信号格、三格读数、最近 60 秒曲线、每张卡的服务小区和邻区。
+ * 蜂窝信号页面（无状态）：数据卡的主读数和信号格、三格读数、「5G 图标背后」、最近 60 秒曲线、每张卡的服务小区和邻区。
  *
  * 信号强度不需要权限；小区列表要精确位置权限，没有时列表的位置换成权限提示。
  * 收到第一条读数后才能开始录制（本机没有蜂窝网络时不能录）；飞行模式、没有卡、无服务时也能录。
@@ -166,6 +168,7 @@ fun CellSignalScreen(
                     InfoSheetRow(stringResource(R.string.ui_info_error), stringResource(R.string.cellsignal_info_error)),
                     InfoSheetRow(stringResource(R.string.ui_info_failure), stringResource(R.string.cellsignal_info_failure)),
                     InfoSheetRow(stringResource(R.string.cellsignal_info_record_title), stringResource(R.string.cellsignal_info_record)),
+                    InfoSheetRow(stringResource(R.string.cellsignal_icon_info_title), stringResource(R.string.cellsignal_icon_info)),
                 ),
             )
         },
@@ -196,6 +199,7 @@ fun CellSignalScreen(
                 ) {
                     Column(Modifier.padding(bottom = gap), verticalArrangement = Arrangement.spacedBy(gap)) {
                         Tiles(state)
+                        CellIconCard(state)
                         HistoryCard(state)
                     }
                 }
@@ -347,7 +351,7 @@ private const val HISTORY_CAPACITY = 128
 
 /** 白卡片：圆角 28、内边距 16、块间距 10（和设计稿一致）。 */
 @Composable
-private fun WhiteCard(content: @Composable () -> Unit) {
+internal fun WhiteCard(content: @Composable () -> Unit) {
     Column(
         modifier = Modifier
             .fillMaxWidth()
@@ -413,7 +417,7 @@ private fun SimCard(sim: SimSection) {
 /** 卡片标题行：标题、可选的标签（「移动数据」），右边一句说明；放不下时换行。 */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun CardHeader(title: String, tag: String?, caption: String?) {
+internal fun CardHeader(title: String, tag: String?, caption: String?) {
     val colors = ToolboxTheme.colors
     FlowRow(
         modifier = Modifier.fillMaxWidth(),
@@ -654,6 +658,19 @@ private val previewCells = SimCellsSnapshot(
     timestampNanos = 60 * SEC,
 )
 
+private val previewDisplay = CellDisplayReading(networkType = 13, overrideType = 0, timestampNanos = 60 * SEC)
+
+/** 5G NSA：图标是 5G，信号里有 LTE 和 NR 两路，服务状态报了三个载波。 */
+private val previewNsaReading = CellularReading(
+    state = CellState.IN_SERVICE,
+    mode = CellMode.NR_NSA,
+    primary = CellSignal(CellRat.LTE, power = -97, quality = -11, sinr = 14, cqi = 11),
+    slotIndex = 0,
+    timestampNanos = 60 * SEC,
+    signals = listOf(CellSignal(CellRat.LTE, -97, -11, 14, cqi = 11), CellSignal(CellRat.NR, -88, -10, 20)),
+    cellBandwidthsKhz = listOf(20_000, 20_000, 20_000),
+)
+
 private val previewHistory = (0..60).map { i ->
     SeriesPoint(i * 1000L, (-97f + 2f * kotlin.math.sin(i * 0.35f) + kotlin.math.sin(i * 1.9f)).toInt().toFloat())
 }
@@ -673,7 +690,29 @@ private fun CellPreview(
 
 @Preview(name = "蜂窝信号 · 双卡", widthDp = 390, heightDp = 1500)
 @Composable
-private fun CellDualSimPreview() = CellPreview(buildCellState(true, previewReading, previewCells, previewHistory))
+private fun CellDualSimPreview() = CellPreview(buildCellState(true, previewReading, previewCells, previewHistory, previewDisplay))
+
+@Preview(name = "蜂窝信号 · 5G NSA", widthDp = 390, heightDp = 1500)
+@Composable
+private fun CellNsaPreview() = CellPreview(
+    buildCellState(true, previewNsaReading, previewCells, previewHistory, CellDisplayReading(13, 3, timestampNanos = 60 * SEC)),
+)
+
+@Preview(name = "蜂窝信号 · 图标 5G 但没有 5G 载波", widthDp = 390, heightDp = 1500)
+@Composable
+private fun CellNsaIdlePreview() = CellPreview(
+    buildCellState(true, previewReading, previewCells, previewHistory, CellDisplayReading(13, 3, timestampNanos = 60 * SEC)),
+)
+
+@Preview(name = "蜂窝信号 · 系统太旧拿不到图标类型", widthDp = 390, heightDp = 1500)
+@Composable
+private fun CellOldOsPreview() = CellPreview(
+    buildCellState(
+        true, previewNsaReading, null, previewHistory,
+        CellDisplayReading(unavailable = CellDisplayUnavailable.OS_TOO_OLD, timestampNanos = 60 * SEC),
+    ),
+    PermissionUiState(AppPermission.LOCATION_PRECISE, PermissionStatus.NotRequested),
+)
 
 @Preview(name = "蜂窝信号 · 录制中", widthDp = 390, heightDp = 844)
 @Composable

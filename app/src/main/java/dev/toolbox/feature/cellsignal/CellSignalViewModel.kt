@@ -8,6 +8,7 @@ import dev.toolbox.core.record.RecordStore
 import dev.toolbox.core.record.Recorder
 import dev.toolbox.core.record.RecorderState
 import dev.toolbox.core.record.isActive
+import dev.toolbox.core.source.cellular.CellDisplayReading
 import dev.toolbox.core.source.cellular.CellState
 import dev.toolbox.core.source.cellular.CellularReading
 import dev.toolbox.core.source.cellular.CellularSource
@@ -135,7 +136,9 @@ class CellSignalViewModel(
     val state: StateFlow<CellSignalUiState> = if (cellular == null) {
         flowOf(CellSignalUiState(present = false))
     } else {
-        combine(signal, cells, history) { r, c, h -> buildCellState(true, r, c, h) }
+        // 图标类型不要权限，不受 active 控制
+        val display = cellular.displayInfo.map<CellDisplayReading, CellDisplayReading?> { it }.onStart { emit(null) }
+        combine(signal, cells, history, display) { r, c, h, d -> buildCellState(true, r, c, h, d) }
             .flowOn(Dispatchers.Default)
     }.stateInScreen(viewModelScope, CellSignalUiState(present = cellular != null))
 

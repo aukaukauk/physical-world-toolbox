@@ -1,0 +1,49 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 蜂窝信号页「5G 图标背后」那张卡的文案。资源名用 cellsignal_icon_ 前缀。 -->
+<resources>
+    <string name="cellsignal_icon_title">5G 图标背后</string>
+    <string name="cellsignal_icon_caption">系统告诉应用的</string>
+
+    <string name="cellsignal_icon_row_icon">图标类型</string>
+    <string name="cellsignal_icon_row_network">数据实际走</string>
+    <string name="cellsignal_icon_row_nr">5G 载波</string>
+    <string name="cellsignal_icon_row_carriers">聚合载波</string>
+    <string name="cellsignal_icon_row_cqi">CQI</string>
+
+    <string name="cellsignal_icon_kind_5g_plus">5G+</string>
+    <string name="cellsignal_icon_kind_5g">5G</string>
+    <string name="cellsignal_icon_kind_lte_ca">4G+（载波聚合）</string>
+    <string name="cellsignal_icon_kind_lte_advanced_pro">LTE Advanced Pro</string>
+    <string name="cellsignal_icon_kind_lte">4G</string>
+    <string name="cellsignal_icon_kind_3g">3G</string>
+    <string name="cellsignal_icon_kind_2g">2G</string>
+    <string name="cellsignal_icon_kind_wifi_calling">Wi-Fi 通话</string>
+
+    <string name="cellsignal_icon_nr_measured">测得到</string>
+    <string name="cellsignal_icon_nr_measured_power">测得到 · %1$s %2$s dBm</string>
+    <string name="cellsignal_icon_nr_secondary">已连上（辅小区）</string>
+    <string name="cellsignal_icon_nr_none">这会儿没有</string>
+
+    <!-- %1$d 个数，%2$s 合计 MHz，%3$s 各自的 MHz（「20 + 20 + 20」） -->
+    <string name="cellsignal_icon_carriers_full">%1$d 个 · 共 %2$s MHz（%3$s）</string>
+    <string name="cellsignal_icon_carriers_single">1 个 · %1$s MHz</string>
+    <!-- 只有一部分载波报了带宽：%2$s 是报了的那些（「20 + 10」） -->
+    <string name="cellsignal_icon_carriers_partial">%1$d 个（报了带宽的：%2$s MHz）</string>
+    <string name="cellsignal_icon_carriers_no_bandwidth">%1$d 个（带宽没报）</string>
+
+    <string name="cellsignal_icon_cqi_value">%1$d（0–15，越大越好）</string>
+
+    <string name="cellsignal_icon_verdict_sa">是独立组网（SA）的 5G：信令和数据都走 5G 基站。</string>
+    <string name="cellsignal_icon_verdict_nsa_with_nr">是非独立组网（NSA）的 5G：手机锚在 4G 小区上，同时用一个 5G 载波传数据。</string>
+    <string name="cellsignal_icon_verdict_nsa_without_nr">图标是 5G，但这会儿没有连着 5G 载波。所在的 4G 小区支持 NSA，系统就可以亮 5G 图标；开始大量传数据时网络才会加上 5G 载波。</string>
+    <string name="cellsignal_icon_verdict_lte_ca">是 4G：几个 LTE 载波合在一起用，有的运营商显示成 4G+。</string>
+    <string name="cellsignal_icon_verdict_lte_advanced_pro">是 4G（LTE Advanced Pro）。有的运营商把它标成 5G E，它不是 5G。</string>
+    <string name="cellsignal_icon_verdict_as_shown">图标和底层网络一致。</string>
+
+    <string name="cellsignal_icon_unavailable_os">Android 12 起系统才把图标类型告诉普通应用，这台是更早的系统。下面是按信号本身看到的。</string>
+    <string name="cellsignal_icon_unavailable_permission">这台手机的系统要「电话」权限才给图标类型，本应用不申请这个权限。下面是按信号本身看到的。</string>
+    <string name="cellsignal_icon_unavailable_failed">没能向系统登记，退出这一页再进来试试。</string>
+
+    <string name="cellsignal_icon_info_title">5G 图标</string>
+    <string name="cellsignal_icon_info">图标类型是系统按运营商的规则定的，只用于显示，和手机实际驻留的网络是两回事。这里把两样都列出来，双卡时看的是移动数据那张卡。各家系统界面画出来的图标可能和这里写的字样不同。5G 载波会随有没有数据在传而加上、撤掉。载波数和 CQI 很多手机不报。</string>
+</resources>
