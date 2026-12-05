@@ -3,8 +3,11 @@ package dev.toolbox.feature.tacho
 import dev.toolbox.core.source.audio.MicAudioSource
 import dev.toolbox.core.source.audio.MicFailure
 import dev.toolbox.core.source.audio.MicStatus
+import dev.toolbox.feature.spectrum.FrequencyAxis
+import dev.toolbox.feature.spectrum.SpectrumMath
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
@@ -26,6 +29,18 @@ class TachoStateReducerTest {
         noSignal = false,
         clipping = false,
         fill = if (ready) 1f else 0.5f,
+    )
+
+    /** 分析器在数字静音时发的帧：没就绪、没有谱线，缓冲已清空。 */
+    private fun silentFrame() = TachoFrame(
+        lines = emptyList(),
+        ready = false,
+        bandDb = null,
+        binHz = 48_000.0 / 32_768,
+        nyquistHz = 24_000f,
+        noSignal = true,
+        clipping = false,
+        fill = 0f,
     )
 
     @Test
@@ -161,8 +176,74 @@ class TachoStateReducerTest {
 
     @Test
     fun `picked band follows the line`() {
-        val s = TachoStateReducer().reduce(frame(line(105.0, 30.0)), running, TachoSettings())
-        assertTrue(s.pickedBand in 0 until 40)
+        val edges = SpectrumMath.bandEdges(FrequencyAxis.LOG, 24_000f)
+        val low = TachoStateReducer().reduce(frame(line(105.0, 30.0)), running, TachoSettings())
+        assertEquals(SpectrumMath.bandOf(105f, edges), low.pickedBand)
+        val high = TachoStateReducer().reduce(frame(line(2000.0, 30.0)), running, TachoSettings())
+        assertEquals(SpectrumMath.bandOf(2000f, edges), high.pickedBand)
+        assertNotEquals(low.pickedBand, high.pickedBand)
         assertEquals(-1, TachoUiState().pickedBand)
+    }
+
+    @Test
+    fun `digital silence says no signal instead of filling`() {
+        val s = TachoStateReducer().reduce(silentFrame(), running, TachoSettings())
+        assertNull(s.picked)
+        assertEquals(TachoStatus.NO_SIGNAL, s.status)
+        assertEquals(TachoHint.NO_SIGNAL, s.hint)
+    }
+
+    @Test
+    fun `held and a lost manual line still win over no signal`() {
+        val r = TachoStateReducer()
+        val settings = TachoSettings(request = LineRequest(1, 300.0))
+        r.reduce(frame(line(105.0, 30.0), line(300.0, 15.0)), running, settings)
+        repeat(LineFollower.LOST_UPDATES) { r.reduce(frame(line(105.0, 30.0)), running, settings) }
+        val s = r.reduce(silentFrame(), running, settings)
+        assertEquals(TachoStatus.LOST, s.status)
+        assertEquals(TachoHint.LOST, s.hint)
+        assertEquals(TachoStatus.HELD, TachoUiState(held = true, frame = silentFrame()).status)
+    }
+
+    @Test
+    fun `a dropped source clears the reading but keeps the manual choice`() {
+        val r = TachoStateReducer()
+        val settings = TachoSettings(request = LineRequest(1, 300.0))
+        val ready = r.reduce(frame(line(105.0, 30.0), line(300.0, 15.0)), running, settings)
+        assertEquals(300.0, ready.picked!!.frequencyHz, 0.0)
+        val dropped = r.reduce(null, running, settings)
+        assertNull(dropped.frame)
+        assertNull(dropped.picked)
+        assertTrue(dropped.manual)
+        assertFalse(dropped.lost)
+        // 数据回来后接着跟手动选的那条
+        val back = r.reduce(frame(line(105.0, 30.0), line(300.0, 15.0)), running, settings)
+        assertTrue(back.manual)
+        assertEquals(300.0, back.picked!!.frequencyHz, 0.0)
+    }
+
+    @Test
+    fun `a manual line is followed again after holding and releasing`() {
+        val r = TachoStateReducer()
+        val settings = TachoSettings(request = LineRequest(1, 300.0))
+        r.reduce(frame(line(105.0, 30.0), line(300.0, 15.0)), running, settings)
+        val held = settings.copy(held = true)
+        r.reduce(frame(line(105.0, 30.0), line(300.0, 15.0)), running, held)
+        val during = r.reduce(frame(line(105.0, 30.0), line(301.0, 15.0)), running, held)
+        assertEquals(300.0, during.picked!!.frequencyHz, 0.0)
+        val released = r.reduce(frame(line(105.0, 30.0), line(301.5, 15.0)), running, settings)
+        assertTrue(released.manual)
+        assertEquals(301.5, released.picked!!.frequencyHz, 0.0)
+    }
+
+    @Test
+    fun `hold needs a reading unless it is already held`() {
+        val r = TachoStateReducer()
+        assertFalse(r.reduce(frame(ready = false), running, TachoSettings()).canToggleHold)
+        assertFalse(r.reduce(silentFrame(), running, TachoSettings()).canToggleHold)
+        assertFalse(r.reduce(frame(), running, TachoSettings()).canToggleHold)
+        assertTrue(r.reduce(frame(line(105.0, 30.0)), running, TachoSettings()).canToggleHold)
+        // 已锁定时总能松开
+        assertTrue(TachoUiState(held = true).canToggleHold)
     }
 }

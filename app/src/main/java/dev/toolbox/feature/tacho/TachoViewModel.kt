@@ -41,10 +41,10 @@ data class TachoSettings(
 )
 
 /** 主读数区的状态标签说哪一句。 */
-enum class TachoStatus { FILLING, AUTO, MANUAL, NONE, LOST, HELD }
+enum class TachoStatus { NO_SIGNAL, FILLING, AUTO, MANUAL, NONE, LOST, HELD }
 
 /** 没有读数时那一行提示说哪一句。 */
-enum class TachoHint { FILLING, NONE, LOST, SEARCHING }
+enum class TachoHint { NO_SIGNAL, FILLING, NONE, LOST, SEARCHING }
 
 /**
  * 声学转速表的界面状态（纯数据）。
@@ -90,6 +90,8 @@ data class TachoUiState(
         get() = when {
             held -> TachoStatus.HELD
             manual && lost -> TachoStatus.LOST
+            // 静音时分析器把缓冲清空了，并没有在攒，不能说「正在听」
+            frame?.noSignal == true -> TachoStatus.NO_SIGNAL
             frame?.ready != true -> TachoStatus.FILLING
             manual -> TachoStatus.MANUAL
             picked != null -> TachoStatus.AUTO
@@ -101,10 +103,14 @@ data class TachoUiState(
         get() = when {
             picked != null -> null
             manual && lost -> TachoHint.LOST
+            frame?.noSignal == true -> TachoHint.NO_SIGNAL
             frame?.ready != true -> TachoHint.FILLING
             manual -> TachoHint.SEARCHING
             else -> TachoHint.NONE
         }
+
+    /** 「锁定读数」能不能点：已锁定时总能松开；没锁定时要有读数，否则锁住的只是一个空白。 */
+    val canToggleHold: Boolean get() = held || picked != null
 
     /** 这一条是不是读数跟的那条。 */
     fun isPicked(line: SpectralLine): Boolean = picked == line
@@ -225,7 +231,10 @@ class TachoViewModel(private val microphone: MicrophoneSource?) : ViewModel() {
 
     fun decreaseCount() = settings.update { it.copy(count = TachoMath.clampCount(it.kind, it.count - 1)) }
 
-    fun toggleHold() = settings.update { it.copy(held = !it.held) }
+    fun toggleHold() {
+        if (!state.value.canToggleHold) return
+        settings.update { it.copy(held = !it.held) }
+    }
 
     /** 点了一条谱线：锁定它；点的正是已经锁定的那条时回到自动。 */
     fun selectLine(hz: Double) {

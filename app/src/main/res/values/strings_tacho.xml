@@ -15,6 +15,7 @@
     <string name="tacho_status_none">没有明显的谱线</string>
     <string name="tacho_status_lost">选定的谱线不见了</string>
     <string name="tacho_status_held">已锁定</string>
+    <string name="tacho_status_no_signal">没有信号</string>
     <string name="tacho_status_unsupported">本机不支持</string>
     <string name="tacho_unsupported_text">这台设备没有麦克风，测不了。</string>
     <string name="tacho_clipping">太响</string>
@@ -26,6 +27,7 @@
     <string name="tacho_hint_none">没有哪条谱线明显高出底噪。靠近一点，或者等机器转稳。</string>
     <string name="tacho_hint_lost">选定的谱线这 3 秒都没听到。等它回来，或者再点一次它回到自动。</string>
     <string name="tacho_hint_searching">正在找选定的谱线。</string>
+    <string name="tacho_hint_no_signal">声音回来后重新开始攒。</string>
 
     <string name="tacho_bars_description">平均过的频谱，20 赫兹到 %1$s 千赫，选中的谱线所在的那根是白色</string>
     <string name="tacho_bars_empty">还没有频谱</string>
@@ -51,6 +53,7 @@
     <string name="tacho_lines_title">候选谱线</string>
     <string name="tacho_lines_empty">还没有找到谱线。</string>
     <string name="tacho_lines_filling">正在听，攒够约 2 秒的声音后列出候选。</string>
+    <string name="tacho_lines_no_signal">没有收到声音，列不出候选。</string>
     <string name="tacho_lines_hint">点一条谱线，读数就跟着它；再点一次回到自动。</string>
     <string name="tacho_line_select">让读数跟着这条谱线</string>
     <string name="tacho_line_unselect">回到自动选线</string>

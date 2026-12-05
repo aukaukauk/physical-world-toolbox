@@ -110,6 +110,26 @@ class TachoAnalyzerTest {
     }
 
     @Test
+    fun `lost samples start over even when frames keep coming`() {
+        val rate = 48_000
+        val frame = rate / 50
+        val analyzer = TachoAnalyzer()
+        val before = feed(analyzer, toneSignal(rate, rate * 4, fanTones, sigma = 0.01), rate)
+        assertTrue(hasLine(before.last { it != null }, 105.0))
+        // 时间戳照常每 20 ms 一帧往前走，但少了 5 帧（100 ms）的采样：帧间隔没超过断档的门限
+        val dropped = 5
+        val resume = FRAME_NANOS * (201 + dropped)
+        val offset = rate * 4L + dropped * frame
+        val after = feed(analyzer, toneSignal(rate, rate * 4, fanTones, sigma = 0.01, seed = 9, offset = offset), rate, resume)
+        // 检测到丢采样那一帧清空，下一次结果出现在它之后第 9 帧，而且还没攒够
+        val firstRestarted = after.indexOfFirst { it != null && !it.ready }
+        assertTrue("应当发现丢了采样：$firstRestarted", firstRestarted in 9 until 50)
+        val cleared = firstRestarted - (TachoAnalyzer.UPDATE_FRAMES - 1)
+        for (i in cleared until cleared + 79) assertTrue("清空后第 ${i - cleared} 帧不该有谱线", after[i]?.lines.isNullOrEmpty())
+        assertTrue(hasLine(after[cleared + 79], 105.0))
+    }
+
+    @Test
     fun `replayed frames are dropped`() {
         val rate = 48_000
         val analyzer = TachoAnalyzer()

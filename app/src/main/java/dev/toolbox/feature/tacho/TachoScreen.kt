@@ -146,7 +146,8 @@ fun TachoScreen(
                         active = state.held,
                         activeContainerColor = category.container,
                         activeContentColor = colors.ink,
-                        enabled = state.held || (permission.isReady && state.available && state.failure == null),
+                        enabled = state.held ||
+                            (state.canToggleHold && permission.isReady && state.available && state.failure == null),
                     )
                 },
                 secondary = { SecondaryActionButton(stringResource(R.string.action_raw_data), actions.onRawData) },
@@ -215,6 +216,7 @@ private fun TachoPanel(state: TachoUiState) {
     val typography = ToolboxTheme.typography
     val frame = state.frame
     val status = when (state.status) {
+        TachoStatus.NO_SIGNAL -> R.string.tacho_status_no_signal
         TachoStatus.FILLING -> R.string.tacho_status_filling
         TachoStatus.AUTO -> R.string.tacho_status_auto
         TachoStatus.MANUAL -> R.string.tacho_status_manual
@@ -270,6 +272,8 @@ private fun panelLine(state: TachoUiState): String {
         TachoHint.LOST -> stringResource(R.string.tacho_hint_lost)
         TachoHint.SEARCHING -> stringResource(R.string.tacho_hint_searching)
         TachoHint.NONE -> stringResource(R.string.tacho_hint_none)
+        // 原因在下面展开的说明里，这里不再报进度
+        TachoHint.NO_SIGNAL -> stringResource(R.string.tacho_hint_no_signal)
         TachoHint.FILLING, null -> stringResource(R.string.tacho_hint_filling, ((state.frame?.fill ?: 0f) * 100).roundToInt())
     }
 }
@@ -373,7 +377,11 @@ private fun LinesCard(state: TachoUiState, onSelectLine: (Double) -> Unit) {
         modifier = Modifier.animateContentSize(ToolboxTheme.motion.layoutChange()),
     ) {
         if (lines.isEmpty()) {
-            val empty = if (state.frame?.ready == true) R.string.tacho_lines_empty else R.string.tacho_lines_filling
+            val empty = when {
+                state.frame?.noSignal == true -> R.string.tacho_lines_no_signal
+                state.frame?.ready == true -> R.string.tacho_lines_empty
+                else -> R.string.tacho_lines_filling
+            }
             Text(stringResource(empty), style = typography.note, color = colors.inkSecondary)
         } else {
             Column {
@@ -468,7 +476,11 @@ private fun sampleFrame(lines: List<SpectralLine> = sampleLines, ready: Boolean 
     nyquistHz = 24_000f,
     noSignal = noSignal,
     clipping = false,
-    fill = if (ready) 1f else 0.4f,
+    fill = when {
+        ready -> 1f
+        noSignal -> 0f
+        else -> 0.4f
+    },
 )
 
 @Composable

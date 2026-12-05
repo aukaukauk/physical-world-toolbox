@@ -1,6 +1,8 @@
 package dev.toolbox.feature.tacho
 
 import androidx.compose.runtime.Immutable
+import dev.toolbox.feature.actimer.RestartReason
+import dev.toolbox.feature.actimer.SampleClock
 import dev.toolbox.feature.sound.PowerSpectrum
 import dev.toolbox.feature.sound.SoundMath
 import dev.toolbox.feature.spectrum.FrequencyAxis
@@ -39,7 +41,7 @@ class TachoFrame(
  * 电源嗡声和旁边几赫兹的叶片声分得开），每 [UPDATE_FRAMES] 帧（0.2 秒）去直流、加 Hann 窗做一次 FFT，
  * 逐 bin 做时间常数 [AVERAGE_TAU_SECONDS] 的指数平均，再从平均过的频谱里找谱线。
  *
- * 时间戳不比上一帧新（重放的旧帧）的帧丢掉；和上一帧隔了 [MAX_FRAME_GAP_NANOS] 以上、或者采样率变了，缓冲清空重来。
+ * 采样是否连续交给 [SampleClock]：重放的旧帧丢掉；断档、丢了采样、采样率变了，缓冲清空重来。
  * 数字静音的帧也清空缓冲，持续 [NO_SIGNAL_HOLD_SECONDS] 报 [TachoFrame.noSignal]。清空之后前 [MIN_UPDATES] 次只攒不报谱线。
  *
  * 有状态、不是线程安全的：每次订阅新建一个，只在分析线程上用。
@@ -54,7 +56,6 @@ class TachoAnalyzer {
     private var ringPos = 0
     private var ringFilled = 0
 
-    private var sampleRate = 0
     private var binHz = 0.0
     private var nyquist = 0f
     private var edges = FloatArray(0)
@@ -69,7 +70,7 @@ class TachoAnalyzer {
     private var silentFrames = 0
     private var reportedNoSignal = false
     private var clipSamplesLeft = 0L
-    private var lastTimestampNanos = NO_TIMESTAMP
+    private val clock = SampleClock()
 
     /**
      * 处理一帧。
@@ -78,14 +79,13 @@ class TachoAnalyzer {
      * @return 到了更新的时候、刚开始或刚结束数字静音时的结果；其余帧（包括重放的旧帧）为 null，界面保持原样。
      */
     fun process(samples: FloatArray, sampleRateHz: Int, timestampNanos: Long, offsetDb: Float = 0f): TachoFrame? {
-        if (samples.isEmpty() || sampleRateHz <= 0) return null
-        val last = lastTimestampNanos
-        if (last != NO_TIMESTAMP) {
-            if (timestampNanos <= last) return null
-            if (timestampNanos - last > MAX_FRAME_GAP_NANOS) clear()
+        if (!clock.advance(samples.size, sampleRateHz, timestampNanos)) return null
+        when (clock.restartReason) {
+            null -> Unit
+            RestartReason.FIRST, RestartReason.RATE_CHANGED -> configure(sampleRateHz)
+            // 断档或丢了采样：缓冲里前后两段接不上，拼起来做 FFT 会把谱线展宽、冒出假峰
+            RestartReason.GAP, RestartReason.LOST_SAMPLES -> clear()
         }
-        lastTimestampNanos = timestampNanos
-        if (sampleRateHz != sampleRate) configure(sampleRateHz)
         val n = samples.size
 
         var sum = 0.0
@@ -126,7 +126,6 @@ class TachoAnalyzer {
     }
 
     private fun configure(rate: Int) {
-        sampleRate = rate
         binHz = rate.toDouble() / FFT_SIZE
         nyquist = rate / 2f
         edges = SpectrumMath.bandEdges(FrequencyAxis.LOG, nyquist)
@@ -220,10 +219,8 @@ class TachoAnalyzer {
 
         const val NO_SIGNAL_HOLD_SECONDS = 0.5
         const val CLIP_HOLD_SECONDS = 1.0
-        const val MAX_FRAME_GAP_NANOS = 300_000_000L
 
         /** 还没平均够时进度最多显示到这里，免得显示 100 % 却还没有谱线。 */
         private const val MAX_FILL_BEFORE_READY = 0.99f
-        private const val NO_TIMESTAMP = Long.MIN_VALUE
     }
 }
