@@ -17,18 +17,12 @@ import java.util.Locale
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
-/**
- * 首页的三个页签（新稿 HomeD）。顺序即底部导航的顺序；前两个同时出现在顶部的分段切换里。
- * 分段切换和底部导航是同一个状态。
- */
-enum class HomeTab {
-    TOOLS,
-    SOURCES,
-    RECORDS,
+/** 首页页签按底部导航的顺序排列。 */
+enum class HomeTab(@StringRes val titleRes: Int) {
+    TOOLS(R.string.home_title),
+    SOURCES(R.string.home_title),
+    RECORDS(R.string.home_records_title),
     ;
-
-    /** 顶部「工具 / 数据源」分段切换只在这两个页签显示，「记录」页签隐藏。 */
-    val showsSegment: Boolean get() = this != RECORDS
 
     /**
      * 按系统返回键时去哪个页签：不在「工具」时先回到「工具」；已经在「工具」时返回 null，交给系统（退出）。
@@ -36,9 +30,6 @@ enum class HomeTab {
     fun backTarget(): HomeTab? = if (this == TOOLS) null else TOOLS
 
     companion object {
-        /** 分段切换的两项。 */
-        val segments: List<HomeTab> = listOf(TOOLS, SOURCES)
-
         /** 从保存的名字还原；认不出（旧版本、被截断）时回到「工具」。 */
         fun parse(name: String?): HomeTab = entries.firstOrNull { it.name == name } ?: TOOLS
     }

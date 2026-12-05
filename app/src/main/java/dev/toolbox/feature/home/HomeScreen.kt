@@ -37,7 +37,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -86,7 +85,6 @@ import dev.toolbox.ui.components.ReadingCard
 import dev.toolbox.ui.components.ReadingCardRow
 import dev.toolbox.ui.components.SearchButton
 import dev.toolbox.ui.components.SectionLabel
-import dev.toolbox.ui.components.SegmentedToggle
 import dev.toolbox.ui.components.SourceIcons
 import dev.toolbox.ui.components.Sparkline
 import dev.toolbox.ui.components.Tag
@@ -96,7 +94,6 @@ import dev.toolbox.ui.components.leavingHidden
 import dev.toolbox.ui.components.motionItem
 import dev.toolbox.ui.components.pressable
 import dev.toolbox.ui.components.scrollEdgeFade
-import dev.toolbox.ui.haptics.rememberSelectionHaptic
 import dev.toolbox.ui.icon
 import dev.toolbox.ui.theme.ToolboxDimens
 import dev.toolbox.ui.theme.ToolboxTheme
@@ -143,9 +140,7 @@ fun HomeRoute(nav: AppNavigator) {
 }
 
 /**
- * 首页（新稿 HomeD / DataList）：大标题和搜索按钮，「工具 / 数据源」分段切换（「记录」页签不显示），
- * 下面是当前页签的内容，底部浮着「工具 / 数据源 / 记录」导航栏。分段切换和底部导航是同一个页签状态。
- *
+ * 首页底部导航切换工具、数据源和记录。标题、搜索按钮和当前页签的内容一起滚动。
  * 整页是一个懒加载列表：「数据源」页签下的全部传感器在真机上可能有五六十项。
  *
  * @param live 实时读数。传函数而不是值：只有显示读数的那几小块在读数变化时重组，标题、色块、列表不动。
@@ -206,9 +201,6 @@ fun HomeScreen(
         remember(s) { derivedStateOf { s.firstVisibleItemIndex == 0 && s.firstVisibleItemScrollOffset == 0 } }
     }
     val tabs = updateTransition(tab, label = "home-tab")
-    // 分段切换在每个页签的列表里各有一份，被点的那一份跟着旧列表淡出，看不到选中项变化：
-    // 点选的触感记在列表外面，页签真的换了才振（从底部导航栏换的不算，那边自己振）
-    val segmentHaptic = rememberSelectionHaptic(HomeTab.segments.indexOf(tab), "SegmentedToggle")
 
     Box(
         Modifier
@@ -216,8 +208,7 @@ fun HomeScreen(
             .background(ToolboxTheme.colors.background),
     ) {
         // 切换页签：每个页签一个列表（各自的滚动位置），旧列表的正文先淡出、新列表的正文再淡入（contentSwap 的节奏）。
-        // 过渡由各项自己做（animateEnterExit），外层不做：标题和分段切换在两个列表里位置相同时原地不动，
-        // 不会跟着正文闪一下
+        // 各项分别过渡，相同位置的同名标题保持静止。
         tabs.AnimatedContent(
             modifier = Modifier.fillMaxSize(),
             transitionSpec = { EnterTransition.None togetherWith ExitTransition.None using null },
@@ -229,8 +220,6 @@ fun HomeScreen(
             // 切换前的页签（过渡结束前一直是它）
             val from = tabs.currentState
             val to = tabs.targetState
-            // 标题和分段只有在涉及的列表都有分段、都停在最顶上时才原地不动（两份叠在一起看不出来）；
-            // 否则（换到「记录」、某个列表滚下去了）跟正文一起淡出淡入，不会在新内容上留下一个旧标题
             val headerStill = remember(from, to) {
                 Snapshot.withoutReadObservation {
                     HomeTabMotion.headerStill(listOf(from, to, shown)) { atTop[it.ordinal].value }
@@ -243,33 +232,16 @@ fun HomeScreen(
                     .fillMaxSize()
                     .leavingHidden(this)
                     .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top))
-                    // 标题、分段切换跟着列表滚；滚上去时在状态栏下面 24 dp 里淡进底色。静止时标题离这里还有 28，不画
+                    // 标题跟着列表滚；滚上去时在状态栏下面 24 dp 里淡进底色。静止时标题离这里还有 28，不画
                     .scrollEdgeFade(listState, ToolboxTheme.colors.background),
                 contentPadding = padding,
             ) {
                 item(key = "title") {
                     TitleRow(
-                        title = stringResource(if (shown == HomeTab.RECORDS) R.string.home_records_title else R.string.home_title),
+                        title = stringResource(shown.titleRes),
                         onSearch = onSearch,
                         modifier = headerMotion,
                     )
-                }
-                if (shown.showsSegment) {
-                    item(key = "segment") {
-                        // 新列表里的分段是刚建的：先停在切换前的那一格，下一帧再换到这个页签，
-                        // 选中状态照旧从旧的一格过渡到新的一格（和同一个分段切换时一样）
-                        var selected by remember {
-                            mutableIntStateOf(HomeTabMotion.initialSegment(from = from, shown = shown))
-                        }
-                        LaunchedEffect(shown) { selected = HomeTab.segments.indexOf(shown) }
-                        SegmentedToggle(
-                            labels = listOf(stringResource(R.string.home_tab_tools), stringResource(R.string.home_tab_sources)),
-                            selectedIndex = selected,
-                            onSelect = { onSelectTab(HomeTab.segments[it]) },
-                            modifier = headerMotion.padding(top = ToolboxDimens.HomeSectionGap),
-                            selectionHaptic = segmentHaptic,
-                        )
-                    }
                 }
                 when (shown) {
                     HomeTab.TOOLS -> toolsTab(state, live, onTool, onCategory, bodyMotion)
