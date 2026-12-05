@@ -142,8 +142,10 @@ fun NfcRoute(nav: AppNavigator) {
     }
 
     val readerOn = resumed && settled && !leaving && state.availability == NfcAvailability.READY && state.readerWanted
-    DisposableEffect(reader, readerOn) {
-        if (reader != null && readerOn) reader.start { tag -> vm.onTag(AndroidTagHandle(tag)) }
+    // 交通卡页签只和 CPU 卡对话，不让系统先做 NDEF 探测；换页签时按新的设置重开读卡模式。
+    val skipNdefCheck = state.skipsNdefCheck
+    DisposableEffect(reader, readerOn, skipNdefCheck) {
+        if (reader != null && readerOn) reader.start(skipNdefCheck = skipNdefCheck) { tag -> vm.onTag(AndroidTagHandle(tag)) }
         onDispose { reader?.stop() }
     }
 

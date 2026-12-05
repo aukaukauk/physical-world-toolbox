@@ -182,7 +182,6 @@ class NfcController(
     }
 
     private fun readTransit(tag: NfcTagHandle): TransitOutcome {
-        if (!tag.hasIsoDep) return TransitOutcome.NoTech
         val result = try {
             tag.readTransit()
         } catch (e: CancellationException) {
