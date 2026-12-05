@@ -157,6 +157,7 @@ object ToolCatalog {
         Tool(
             ToolId.HEARING_TEST, R.string.tool_hearing_test, R.string.tool_hearing_test_blurb, SOUND, E,
             requires = listOf(needs(Hardware.SPEAKER)),
+            implemented = true,
         ),
         Tool(
             ToolId.RADIO_CLOCK, R.string.tool_radio_clock, R.string.tool_radio_clock_blurb, SOUND, E,
