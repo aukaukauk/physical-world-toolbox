@@ -62,6 +62,9 @@ data class NavMessageUiState(
     /** 主读数区换成「本机不支持」：芯片说不上报，而且至今一条也没收到。 */
     val showUnsupported: Boolean get() = unsupported && data.total == 0
 
+    /** 保持亮屏：正在接收，而且不是「本机不支持」（那时等多久也不会来，没必要一直亮着）。 */
+    val keepScreenOn: Boolean get() = receiving && !showUnsupported
+
     /** 正在接收、状态正常，但等了 [SILENT_SECONDS] 秒还一条都没有：说明换成「可能信号弱，也可能不上报」。 */
     val silent: Boolean get() = receiving && !unsupported && data.total == 0 && waitedSeconds >= SILENT_SECONDS
 

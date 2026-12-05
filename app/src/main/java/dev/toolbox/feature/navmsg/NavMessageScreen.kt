@@ -23,6 +23,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.layout.LookaheadScope
 import androidx.compose.ui.res.stringArrayResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -48,6 +49,7 @@ import dev.toolbox.ui.components.InfoSheet
 import dev.toolbox.ui.components.InfoSheetRow
 import dev.toolbox.ui.components.InstrumentPanel
 import dev.toolbox.ui.components.KeepScreenOn
+import dev.toolbox.ui.components.MotionRow
 import dev.toolbox.ui.components.NoteBar
 import dev.toolbox.ui.components.NumericText
 import dev.toolbox.ui.components.PanelSwap
@@ -59,6 +61,7 @@ import dev.toolbox.ui.components.SecondaryActionButton
 import dev.toolbox.ui.components.StatusChip
 import dev.toolbox.ui.components.ToolActionRow
 import dev.toolbox.ui.components.ToolScaffold
+import dev.toolbox.ui.components.rememberRowMotion
 import dev.toolbox.ui.haptics.ToggleHaptic
 import dev.toolbox.ui.theme.ToolboxDimens
 import dev.toolbox.ui.theme.ToolboxTheme
@@ -79,7 +82,7 @@ fun NavMessageRoute(nav: AppNavigator) {
     val gate = rememberPermissionGate(AppPermission.LOCATION_PRECISE)
     LaunchedEffect(gate.state.isReady) { vm.setActive(gate.state.isReady) }
     // 要放在窗边等十几分钟：接收中保持亮屏
-    KeepScreenOn(state.receiving)
+    KeepScreenOn(state.keepScreenOn)
     NavMessageScreen(
         state = state,
         permission = gate.state,
@@ -378,9 +381,14 @@ private fun SatellitesCard(data: NavUiData) {
             Text(stringResource(R.string.navmsg_sats_empty), style = typography.note, color = colors.inkSecondary)
             return@ControlCard
         }
-        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            data.satellites.forEach { row ->
-                key(row.key) { SatelliteRow(row) }
+        val rowMotion = rememberRowMotion()
+        // 按星座和编号排序，新出现的星多半插在中间：新行淡入，下面的行滑到新位置
+        LookaheadScope {
+            val lookahead = this.takeIf { rowMotion }
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                data.satellites.forEach { row ->
+                    key(row.key) { MotionRow(lookahead) { SatelliteRow(row) } }
+                }
             }
         }
         val footer = if (data.satelliteTotal > data.satellites.size) {
