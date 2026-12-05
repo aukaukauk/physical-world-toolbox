@@ -132,6 +132,7 @@ object Routes {
     const val SENSOR_LIST = "tool/sensor_list"
     const val AUDIO_CHECK = "tool/audio_check"
     const val INPUT_TEST = "tool/input_test"
+    const val NOISE_RNG = "tool/noise_rng"
 
     fun category(category: Category) = "category/${category.name}"
 
@@ -260,6 +261,7 @@ object Routes {
         ToolId.IR_SHUTTER -> IR_SHUTTER
         ToolId.AUDIO_CHECK -> AUDIO_CHECK
         ToolId.INPUT_TEST -> INPUT_TEST
+        ToolId.NOISE_RNG -> NOISE_RNG
     }
 
     fun parseCategory(arg: String?): Category? = Category.entries.firstOrNull { it.name == arg }

@@ -1,0 +1,180 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- NoiseRngRoute 的文案。资源名用 noiserng_ 前缀。 -->
+<resources xmlns:tools="http://schemas.android.com/tools">
+    <string name="noiserng_show_info">查看说明卡</string>
+    <string name="noiserng_info_title">说明卡</string>
+    <string name="noiserng_close_info">关闭说明卡</string>
+    <string name="noiserng_info_does">把麦克风和运动传感器读数里最不起眼的一两位——噪声——收集起来，检测、估计里面还剩多少随机性，再用 SHA-256 压成随机位，拿来抛硬币、掷骰子、抽整数、生成十六进制串，或者从名单里抽一个。</string>
+    <string name="noiserng_info_range">麦克风每秒最多计入约 12000 位熵，运动传感器每个轴每秒最多约 100 位。每攒够 512 位熵压出 256 位，最多存 16384 位。整数范围 −1000000000 到 1000000000，名单最多 200 行。</string>
+    <string name="noiserng_info_caution" tools:ignore="TypographyDashes">没有经过任何认证；熵估计按 NIST SP 800-90B 的思路做了简化，可能偏高。不要用来生成密码、密钥。要安全的随机数用系统的安全随机数（物理骰子页用的就是它）。原始数据只在内存里取最低位，用完即丢，不录音、不保存、不上传。</string>
+    <string name="noiserng_info_failure">手机平放在安静的桌上时，陀螺仪、磁力计的最低位常常几乎不变，会显示「熵不够」。系统给的音源如果带降噪、自动增益或噪声门，安静时麦克风可能送来整段静音；系统设置里的麦克风开关关着时也是静音。传感器读数被系统滤波或量化得很粗时，最低位前后相关，估计会把它压低或不计入。</string>
+
+    <string name="noiserng_status_unsupported">本机不支持</string>
+    <string name="noiserng_unsupported_text">这台手机没有麦克风，也没有加速度计、陀螺仪和磁力计，取不到噪声。</string>
+    <string name="noiserng_mic_rationale">噪声随机数想用麦克风收集噪声。只在你点了「使用麦克风」、这一页开着的时候采集；每个样本只取最低两位拿来算随机数，不录音、不保存、不上传。</string>
+
+    <!-- 总状态；「检测没通过」「正在准备」「熵不够」和熵源行的标签共用 -->
+    <string name="noiserng_status_buffer_full">缓冲已满</string>
+    <string name="noiserng_status_counting">计入中 · %1$d&#160;个源</string>
+
+    <string name="noiserng_heads">正面</string>
+    <string name="noiserng_tails">反面</string>
+    <string name="noiserng_result_description">结果：%1$s</string>
+    <string name="noiserng_result_none">还没抽过</string>
+
+    <string name="noiserng_hint_pending">还差 %1$d&#160;位，熵源在攒</string>
+    <string name="noiserng_hint_starved">熵源都不够乱：打开麦克风，或者把手机拿在手里</string>
+    <string name="noiserng_hint_last">第 %1$d&#160;次 · 用了 %2$d&#160;位</string>
+    <string name="noiserng_hint_last_rejected">第 %1$d&#160;次 · 用了 %2$d&#160;位，重抽 %3$d&#160;次</string>
+    <string name="noiserng_hint_idle">按下面的按钮抽一次</string>
+
+    <string name="noiserng_card_available">可用</string>
+    <string name="noiserng_unit_bits">位</string>
+    <string name="noiserng_card_rate">产出</string>
+    <string name="noiserng_unit_rate">位/秒</string>
+    <string name="noiserng_card_blocks">已压缩</string>
+    <string name="noiserng_unit_blocks">块 × 256&#160;位</string>
+
+    <string name="noiserng_mode_title">玩法</string>
+    <string-array name="noiserng_modes">
+        <item>硬币</item>
+        <item>骰子</item>
+        <item>整数</item>
+        <item>十六进制</item>
+        <item>抽签</item>
+    </string-array>
+    <string name="noiserng_coin_note">每次用 1 位：1 是正面，0 是反面。</string>
+    <string-array name="noiserng_dice_kinds">
+        <item>D4</item>
+        <item>D6</item>
+        <item>D8</item>
+        <item>D10</item>
+        <item>D12</item>
+        <item>D20</item>
+        <item>D100</item>
+    </string-array>
+    <!-- 读屏念的名称，顺序和 noiserng_dice_kinds 一样 -->
+    <string-array name="noiserng_dice_kind_descriptions">
+        <item>四面骰</item>
+        <item>六面骰</item>
+        <item>八面骰</item>
+        <item>十面骰</item>
+        <item>十二面骰</item>
+        <item>二十面骰</item>
+        <item>百面骰</item>
+    </string-array>
+    <string name="noiserng_dice_count">颗数</string>
+    <string name="noiserng_dice_average">平均每颗约 %1$s&#160;位（不够整除的会重抽）</string>
+    <string name="noiserng_dice_link">想摇着手机掷：</string>
+    <string name="noiserng_int_min">最小</string>
+    <string name="noiserng_int_max">最大</string>
+    <string name="noiserng_int_min_description">最小值</string>
+    <string name="noiserng_int_max_description">最大值</string>
+    <string name="noiserng_int_note">%1$s&#160;种可能，平均约 %2$s&#160;位</string>
+    <string name="noiserng_int_error_not_integer">填一个整数</string>
+    <string name="noiserng_int_error_range">范围是 −1000000000 到 1000000000</string>
+    <string name="noiserng_int_error_order">最小值比最大值大</string>
+    <string-array name="noiserng_hex_sizes">
+        <item>16 字节</item>
+        <item>32 字节</item>
+        <item>64 字节</item>
+    </string-array>
+    <string name="noiserng_hex_note">直接取缓冲里的字节，不做换算。</string>
+    <string name="noiserng_pick_hint">每行一个名字或选项</string>
+    <string name="noiserng_pick_description">名单，每行一个</string>
+    <string name="noiserng_pick_count">已有 %1$d&#160;项</string>
+    <string name="noiserng_pick_truncated">超过 200 行，只用前 200 行</string>
+
+    <string name="noiserng_sources_title">熵源</string>
+    <string name="noiserng_source_mic">麦克风</string>
+    <string name="noiserng_source_accelerometer">加速度计</string>
+    <string name="noiserng_source_gyroscope">陀螺仪</string>
+    <string name="noiserng_source_magnetometer">磁力计</string>
+    <string name="noiserng_source_barometer">气压计</string>
+    <string name="noiserng_row_counting">计入中</string>
+    <string name="noiserng_row_failed">检测没通过</string>
+    <string name="noiserng_row_off">未开启</string>
+    <string name="noiserng_row_absent">本机没有</string>
+    <string name="noiserng_row_unavailable">打不开</string>
+    <string name="noiserng_row_preparing">正在准备</string>
+    <string name="noiserng_row_low">熵不够</string>
+    <string name="noiserng_row_silent">静音</string>
+    <string name="noiserng_row_frozen">读数不变</string>
+    <string name="noiserng_row_observing">只观察</string>
+    <string name="noiserng_row_detail">每样本 %1$s&#160;位 · 噪声约 %2$s&#160;格 · 已计入 %3$s&#160;位</string>
+    <string name="noiserng_row_joined">%1$s · %2$s</string>
+    <string name="noiserng_mic_source_unprocessed">未处理音源</string>
+    <string name="noiserng_mic_source_voice">语音识别音源</string>
+    <string name="noiserng_row_clipped">声音太大，跳过了 %1$d%% 的样本</string>
+    <string name="noiserng_row_frozen_lanes">%1$d&#160;个轴读数不变</string>
+    <string name="noiserng_row_silent_note">麦克风只收到静音，系统设置里的麦克风开关可能关着</string>
+    <string name="noiserng_row_mic_failed">麦克风打不开，可能被别的应用占着</string>
+    <string name="noiserng_mic_use">使用麦克风</string>
+    <string name="noiserng_mic_dont_use">不用麦克风</string>
+    <string name="noiserng_mic_stop">停用</string>
+    <string name="noiserng_mic_retry">重试</string>
+    <string name="noiserng_sources_note">每个样本只取最低一两位，攒满一段就检测、估计、送进 SHA-256，然后清掉。</string>
+
+    <string name="noiserng_bits_title">随机位</string>
+    <string name="noiserng_map_description">最近 256 位，其中 1 有 %1$d&#160;个</string>
+    <string-array name="noiserng_views">
+        <item>原始位</item>
+        <item>纠偏后</item>
+        <item>SHA-256 后</item>
+        <item>SecureRandom</item>
+    </string-array>
+    <string name="noiserng_view_source">看哪个源</string>
+    <string name="noiserng_view_note_raw">每个样本的最低一位，还没经过任何处理。平放时陀螺仪、磁力计常常一长串不变。只是最低位，还原不出声音或读数。</string>
+    <string name="noiserng_view_note_debiased">冯·诺依曼纠偏：两位一组，01 记 0、10 记 1，00 和 11 丢掉。能去掉偏向，去不掉前后相关，还要丢掉至少四分之三。所以正式输出不走这一步。</string>
+    <string name="noiserng_view_note_sha">压缩后的位。就算输入是一串常数，SHA-256 的输出也会看起来很乱，所以「看起来乱」不等于「有熵」：真正把关的是上面的熵估计和健康检测。这里显示的是另算的一份，不是你抽到的那些位。</string>
+    <string name="noiserng_view_note_secure">系统的安全随机数（内核把多种事件的时序和硬件随机数发生器混合后生成）。在这些统计上它和本页的输出没有区别，统计检验只能发现明显的毛病。要密码、密钥，请用它或密码管理器。</string>
+    <string name="noiserng_stat_ones">1 的比例</string>
+    <string name="noiserng_stat_chi">卡方（自由度 15）</string>
+    <string name="noiserng_stat_runs">游程</string>
+    <string name="noiserng_stat_verdict">判断</string>
+    <string name="noiserng_runs_value">%1$d（z %2$s）</string>
+    <string name="noiserng_verdict_ok">看不出偏差</string>
+    <string name="noiserng_verdict_biased">有明显偏差</string>
+    <string name="noiserng_verdict_few">样本不够（%1$d / 1024 位）</string>
+
+    <string name="noiserng_chain_title">怎么来的</string>
+    <string name="noiserng_chain_tap">取噪声</string>
+    <string name="noiserng_chain_tap_value">已取 %1$s&#160;个</string>
+    <string name="noiserng_chain_tap_note">麦克风每 4 个样本取 1 个的最低 2 位，传感器每个轴取读数计数的最低 1 位。</string>
+    <string name="noiserng_chain_health">健康检测</string>
+    <string name="noiserng_chain_health_ok">通过</string>
+    <string name="noiserng_chain_health_failed">%1$d&#160;个源没通过</string>
+    <string name="noiserng_chain_health_note">同一个值连续出现太多次、或一段里某个值占比太高，这一段就不算。误报率按 2⁻³⁰ 定。</string>
+    <string name="noiserng_chain_estimate">熵估计</string>
+    <string name="noiserng_chain_estimate_value">共计入 %1$s&#160;位</string>
+    <string name="noiserng_chain_estimate_note">三种估计取最小，再封顶：麦克风每样本最多算 1 位，传感器最多 0.5 位。</string>
+    <string name="noiserng_chain_compress">压缩</string>
+    <string name="noiserng_chain_compress_value">%1$d&#160;块</string>
+    <string name="noiserng_chain_compress_note">每攒够 512 位熵，用 SHA-256 压出 256 位，留一倍余量。</string>
+    <string name="noiserng_chain_use">取用</string>
+    <string name="noiserng_chain_use_value">已用 %1$s&#160;位</string>
+    <string name="noiserng_chain_use_note">每一位只用一次。整数用拒绝采样：不够整除就重抽，不取余数。</string>
+
+    <string name="noiserng_history">这次的结果</string>
+    <string name="noiserng_history_empty">还没有结果。</string>
+    <string name="noiserng_history_more">还有 %1$d 条更早的结果没有显示</string>
+    <string name="noiserng_history_coin">第 %1$d&#160;次 · 硬币</string>
+    <string name="noiserng_history_die">第 %1$d&#160;次 · %2$s</string>
+    <string name="noiserng_history_dice">第 %1$d&#160;次 · %2$d&#160;个 %3$s</string>
+    <string name="noiserng_history_integer">第 %1$d&#160;次 · %2$s 到 %3$s</string>
+    <string name="noiserng_history_hex">第 %1$d&#160;次 · %2$d&#160;字节</string>
+    <string name="noiserng_history_pick">第 %1$d&#160;次 · %2$d 选 1</string>
+
+    <string name="noiserng_privacy">麦克风和传感器的数据只在内存里过一下：每个样本只留最低一两位，攒满一段、做完检测和估计就送进 SHA-256，然后清零。原始声音和读数不保存、不显示、不上传（本应用没有联网权限）。上面的位图只是这些最低位，还原不出声音。</string>
+    <string name="noiserng_limit">这是演示物理噪声的玩具：没有经过任何认证，熵估计是简化做法、可能偏高，系统的降噪、自动增益和传感器滤波都会让噪声变少。不要用它生成密码、密钥，也不要用于需要公证的抽签。</string>
+
+    <string name="noiserng_action_coin">抛硬币</string>
+    <string name="noiserng_action_dice">掷骰子</string>
+    <string name="noiserng_action_integer">抽一个数</string>
+    <string name="noiserng_action_hex">生成</string>
+    <string name="noiserng_action_pick">抽一个</string>
+    <string name="noiserng_action_cancel">取消（还差 %1$d&#160;位）</string>
+    <string name="noiserng_copy">复制</string>
+    <string name="noiserng_copied">已复制</string>
+    <string name="noiserng_clip_label">随机数</string>
+</resources>

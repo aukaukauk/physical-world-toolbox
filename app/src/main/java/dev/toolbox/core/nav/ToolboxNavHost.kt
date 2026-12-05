@@ -67,6 +67,7 @@ import dev.toolbox.feature.metronome.MetronomeRoute
 import dev.toolbox.feature.navmsg.NavMessageRoute
 import dev.toolbox.feature.nfc.NfcRoute
 import dev.toolbox.feature.noisegen.NoiseGenRoute
+import dev.toolbox.feature.noiserng.NoiseRngRoute
 import dev.toolbox.feature.pairrange.PairRangeRoute
 import dev.toolbox.feature.passport.PassportRoute
 import dev.toolbox.feature.pdr.PdrRoute
@@ -282,6 +283,7 @@ private fun ToolboxNavGraph(navController: NavHostController, spec: PageTransiti
         composable(Routes.SENSOR_LIST) { entry -> SensorListRoute(nav = rememberNavigator(navController, entry)) }
         composable(Routes.AUDIO_CHECK) { entry -> AudioCheckRoute(nav = rememberNavigator(navController, entry)) }
         composable(Routes.INPUT_TEST) { entry -> InputTestRoute(nav = rememberNavigator(navController, entry)) }
+        composable(Routes.NOISE_RNG) { entry -> NoiseRngRoute(nav = rememberNavigator(navController, entry)) }
 
         // 搜索、记录
         composable(Routes.SEARCH) { entry -> SearchRoute(nav = rememberNavigator(navController, entry)) }

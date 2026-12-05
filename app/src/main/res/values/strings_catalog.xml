@@ -419,4 +419,6 @@
     <string name="tool_audio_check_blurb">麦克风、近超声和实际频响</string>
     <string name="tool_input_test">手柄与键盘</string>
     <string name="tool_input_test_blurb">摇杆漂移、按键、震动</string>
+    <string name="tool_noise_rng">噪声随机数</string>
+    <string name="tool_noise_rng_blurb">把传感器的噪声变成随机数</string>
 </resources>

@@ -346,7 +346,7 @@ jing,cheng 净
 jing,liang 惊
 jing,qing 精
 jing,ying 景
-jiu 久九就救旧究酒
+jiu 久九就救旧究酒阄
 ju 举具剧局拒据距
 ju,gou,qu 句
 ju,ji 居
@@ -565,7 +565,7 @@ sha 杀
 sha,cha 刹
 sha,suo 沙
 shan 善山扇闪
-shang 上伤商
+shang 上伤商熵
 shao 少烧稍绍
 she 摄社设
 she,ye,yi 射

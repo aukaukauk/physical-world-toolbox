@@ -61,7 +61,7 @@ data class CategoryHeader(val total: Int, val parts: List<Part>) {
 }
 
 /**
- * 工具目录：全部 87 个工具。首页的工具数、分类页的卡片都从这里生成，页面里不写死。
+ * 工具目录：全部 88 个工具。首页的工具数、分类页的卡片都从这里生成，页面里不写死。
  *
  * 加一个工具：在 [ToolId] 加标识，在下面的列表加一条，在 [sections] 里放进某一栏，
  * 在 `strings_catalog.xml` 加名称和说明。每类的数量由单元测试 `ToolCatalogTest` 锁定，改数量要同时改测试。
@@ -530,6 +530,18 @@ object ToolCatalog {
             implemented = true,
         ),
         Tool(ToolId.INPUT_TEST, R.string.tool_input_test, R.string.tool_input_test_blurb, DEVICE, M, implemented = true),
+        // 麦克风（可选）和运动传感器噪声的最低位 → 健康检测、熵估计 → SHA-256 → 随机数。
+        // 四样里有一样就能用；气压计只观察、不计入
+        Tool(
+            ToolId.NOISE_RNG, R.string.tool_noise_rng, R.string.tool_noise_rng_blurb, DEVICE, M,
+            optionalPermissions = setOf(MICROPHONE),
+            sources = listOf(
+                DataSourceId.MICROPHONE, DataSourceId.ACCELEROMETER, DataSourceId.GYROSCOPE,
+                DataSourceId.MAGNETIC_FIELD, DataSourceId.PRESSURE,
+            ),
+            requires = listOf(anyOf(Hardware.MICROPHONE, Hardware.ACCELEROMETER, Hardware.GYROSCOPE, Hardware.MAGNETOMETER)),
+            implemented = true,
+        ),
     )
 
     private val byId: Map<ToolId, Tool> = all.associateBy { it.id }
@@ -668,6 +680,7 @@ object ToolCatalog {
                 R.string.section_tools, R.string.section_note_no_permission, null,
                 listOf(
                     ToolId.BATTERY, ToolId.USB, ToolId.SENSOR_LIST, ToolId.AUDIO_CHECK, ToolId.INPUT_TEST,
+                    ToolId.NOISE_RNG,
                 ),
             ),
         ),

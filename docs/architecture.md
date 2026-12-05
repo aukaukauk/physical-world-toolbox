@@ -1,6 +1,6 @@
 # 框架说明（给写页面的人）
 
-非界面框架和各页面共用的约定。目录里有 87 个工具，其中 46 个已经做成页面，其余 41 个先登记在目录里、标「待做」；录制、「记录」页签和搜索也接上了。写页面、改页面之前读这一篇。
+非界面框架和各页面共用的约定。目录里有 88 个工具，其中 46 个已经做成页面，其余 42 个先登记在目录里、标「待做」；录制、「记录」页签和搜索也接上了。写页面、改页面之前读这一篇。
 
 ## 包结构
 
@@ -25,8 +25,8 @@ dev.toolbox
 │   │   ├── DataSourceId.kt    数据层数据源：分类、单位、轴数、物理参照、pending（待做）
 │   │   ├── SourceKey.kt       数据源的键：Builtin(DataSourceId) 或 Sensor(任意一个系统传感器)
 │   │   ├── SensorTypes.kt     标准传感器类型表：中文名、单位、各轴含义、所需权限
-│   │   ├── Tool.kt            ToolId（87 个）+ Tool
-│   │   └── ToolCatalog.kt     87 条目录、分区、头部统计、「背后的数据源」「用到它的工具」
+│   │   ├── Tool.kt            ToolId（88 个）+ Tool
+│   │   └── ToolCatalog.kt     88 条目录、分区、头部统计、「背后的数据源」「用到它的工具」
 │   ├── source/              数据源
 │   │   ├── DataSource.kt      DataSource<R> 接口、Reading、SourceInfo、shareWhileForeground
 │   │   ├── SensorSource.kt    任意一个 SensorManager 传感器，带 status
@@ -78,7 +78,7 @@ dev.toolbox
 │   │   celllog/ signalmap/ blefinder/ trackers/ btclassic/ droneid/ beacon/ blesensor/ hid/
 │   │   tagemu/ readerprobe/ bankcard/ passport/ irlibrary/ irshutter/
 │   └── battery/ usb/ sensorlist/                                         设备本体
-│       audiocheck/ inputtest/
+│       audiocheck/ inputtest/ noiserng/
 └── ui/                      设计系统（主题、组件、CategoryStyle），由设计那边维护
 ```
 
@@ -142,10 +142,10 @@ AR 测量自己管 ARCore 会话，但也要向 `CameraArbiter` 登记，和别�
 | 尺寸与角度 | 直尺 `ruler/RulerRoute`、量角器 `protractor/ProtractorRoute`、测高仪 `height/HeightRoute`、AR 测量 `armeasure/ArMeasureRoute`、声呐测距 `sonar/SonarRoute`、Wi-Fi RTT `rtt/WifiRttRoute`、UWB `uwb/UwbRoute`、双机声学测距 `pairrange/PairRangeRoute`、蓝牙测距 `csranging/CsRangingRoute` |
 | 位置与导航 | 海拔与气压趋势 `altitude/AltitudeRoute`、GPS `gps/GpsRoute`、速度表 `speed/SpeedometerRoute`、轨迹测量 `track/TrackRoute`、太阳 / 月亮 `sunmoon/SunMoonRoute`、电子六分仪 `sextant/SextantRoute`、空间站过境 `satpass/SatPassRoute`、车辆性能计 `carperf/CarPerfRoute`、卫星授时 `gnsstime/GnssTimeRoute`、导航电文 `navmsg/NavMessageRoute`、双频实验 `dualfreq/DualFreqRoute` |
 | 无线信号 | 蜂窝信号 `cellsignal/CellSignalRoute`、Wi-Fi 信号 `wifisignal/WifiSignalRoute`、蓝牙扫描 `blescan/BleScanRoute`、GATT 浏览器 `gatt/GattRoute`、NFC `nfc/NfcRoute`、红外遥控 `irremote/IrRemoteRoute`、基站收集簿 `celllog/CellLogRoute`、信号地图 `signalmap/SignalMapRoute`、蓝牙寻物 `blefinder/BleFinderRoute(nav, address: String?)`、跟踪器雷达 `trackers/TrackersRoute`、经典蓝牙 `btclassic/BtClassicRoute`、无人机识别 `droneid/DroneIdRoute`、信标发射 `beacon/BeaconRoute`、BLE 传感器 `blesensor/BleSensorRoute`、蓝牙键鼠 `hid/HidRoute`、标签模拟 `tagemu/TagEmuRoute`、读卡器探测 `readerprobe/ReaderProbeRoute`、银行卡 `bankcard/BankCardRoute`、电子护照 `passport/PassportRoute`、红外码库 `irlibrary/IrLibraryRoute`、红外快门 `irshutter/IrShutterRoute` |
-| 设备本体 | 充电与电池 `battery/BatteryRoute`、USB `usb/UsbRoute`、全传感器列表 `sensorlist/SensorListRoute`、声学硬件体检 `audiocheck/AudioCheckRoute`、手柄与键盘 `inputtest/InputTestRoute` |
+| 设备本体 | 充电与电池 `battery/BatteryRoute`、USB `usb/UsbRoute`、全传感器列表 `sensorlist/SensorListRoute`、声学硬件体检 `audiocheck/AudioCheckRoute`、手柄与键盘 `inputtest/InputTestRoute`、噪声随机数 `noiserng/NoiseRngRoute` |
 
 `Routes.toolRoute(id)` 是每个工具的路由（导航图用它注册），`Routes.tool(id)` 只对目录里 `implemented = true` 的工具返回路由，
-所以没做完的工具点不开。目录里 87 个工具，其中 46 个是 `implemented = true`，其余做完之前标 false，分类页显示「待做」。
+所以没做完的工具点不开。目录里 88 个工具，其中 46 个是 `implemented = true`，其余做完之前标 false，分类页显示「待做」。
 还没做的工具的入口文件现在都调 `PendingToolPage`（只有标题和返回），做一个工具时把它包里的入口文件整个换掉。
 
 导航图调的是 `DataSourceRoute(key, nav)`：Builtin 键转给 `DataSourceRoute(source, nav)`，
