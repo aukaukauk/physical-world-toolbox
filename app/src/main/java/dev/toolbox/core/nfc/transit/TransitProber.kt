@@ -73,7 +73,7 @@ object TransitProber {
  */
 private val WALLET_VARIANTS: List<WalletVariant> = listOf(TUnionWallet, CityUnionWallet, ShenzhenWallet, WuhanWallet, LingnanWallet)
 
-/** 认得的 FeliCa 系统，按轮询的顺序。 */
+/** 认得的 FeliCa 系统，按轮询的顺序；盲轮询时见 [FelicaCardReader.mayIgnoreSystemCodeRequest]。 */
 private val FELICA_CARDS: List<FelicaCardReader> = listOf(JapanIcReader, OctopusReader)
 
 /**
@@ -179,7 +179,7 @@ private class ApduProbe(
  *
  * 系统发现标签时只给一个系统码。它就是认得的：直接用发现时的 IDm 读，一条多余的帧都不发。否则先「请求系统码」
  * 列出卡上的全部系统，对认得的逐个轮询，用轮询应答里的 IDm 读（IDm 里带着系统号，换了系统就变）。
- * 有的旧卡不回答「请求系统码」：重连以后对每个认得的系统码各盲发一次轮询。
+ * 有的旧卡不回答「请求系统码」：重连以后对每个认得的系统码各盲发一次轮询，有这种旧卡的卡种先发。
  * 轮询没应答说明卡上没有这个系统（或者卡拿开了），重连一次来区分，再试下一个。
  *
  * @param elapsedMillis 从开始读这张卡到现在过了多久。
@@ -212,8 +212,14 @@ private class FelicaProbe(
             if (!link.reconnect()) return ProbeEnd.Gone(null)
             emptyList()
         }
-        // 卡列出了系统就只轮询列出来的；没回答、或者回的格式不对，每个认得的都盲试一次
-        val targets = if (listed.isEmpty()) cards else cards.filter { it.systemCode in listed }
+        // 卡列出了系统就只轮询列出来的；没回答、或者回的格式不对，每个认得的都盲试一次。
+        // 盲试时先试旧卡可能不回答「请求系统码」的那种：走到这一步的多半就是它，先把它读完，
+        // 别的系统没应答时的等待和重连就排在它后面
+        val targets = if (listed.isEmpty()) {
+            cards.sortedByDescending { it.mayIgnoreSystemCodeRequest }
+        } else {
+            cards.filter { it.systemCode in listed }
+        }
         for (card in targets) {
             if (!mayProbe()) break
             useTimeout(TransitProber.FELICA_PROBE_TIMEOUT_MILLIS)
@@ -283,21 +289,23 @@ private fun combine(outcomes: List<TransitResult>): TransitResult? {
 private fun cardsOf(outcome: TransitResult): List<TransitCard> = when (outcome) {
     is TransitResult.Success -> outcome.cards
     is TransitResult.Failed -> {
-        // 读卡器给了其余各部分的缺口就照用（日本交通 IC 卡余额没读成时照样读记录）。没给的是钱包读卡器：
-        // 它只在余额没读成、又没有卡信息时给这个，余额没读成就不再读记录，所以记录的缺口记同一个原因
+        // 读卡器给了其余各部分的缺口就照用（日本交通 IC 卡余额没读成时照样读记录，八达通除了余额没有别的部分）。
+        // 没给的只有钱包读卡器：它只在余额没读成、又没有卡信息时给这个，余额没读成就不再读记录，
+        // 所以记录记成没有去读，原因跟着余额
         val others = outcome.otherGaps ?: listOfNotNull(
-            TransitGap(TransitPart.TRANSACTIONS, outcome.gap.cause, outcome.gap.sw).takeIf { outcome.scheme.hasTransactions },
+            TransitGap(TransitPart.TRANSACTIONS, outcome.gap.cause, outcome.gap.sw, skipped = true)
+                .takeIf { outcome.scheme.hasTransactions },
         )
         listOf(unreadCard(outcome.scheme, outcome.gap, *others.toTypedArray()))
     }
-    // 认出以后卡就拿开了：后面没来得及读的每一部分各记一条，只记这种卡页面上有的部分
+    // 认出以后卡就拿开了：后面没来得及读的每一部分各记一条，只记这种卡页面上有的部分。余额没读到，记录也就没有去读
     is TransitResult.Lost -> listOfNotNull(
         outcome.scheme?.let { scheme ->
             unreadCard(
                 scheme,
                 TransitGap(TransitPart.BALANCE, TransitGap.Cause.LOST),
                 TransitGap(TransitPart.CARD_INFO, TransitGap.Cause.LOST).takeIf { scheme.hasCardInfo },
-                TransitGap(TransitPart.TRANSACTIONS, TransitGap.Cause.LOST).takeIf { scheme.hasTransactions },
+                TransitGap(TransitPart.TRANSACTIONS, TransitGap.Cause.LOST, skipped = true).takeIf { scheme.hasTransactions },
             )
         },
     )

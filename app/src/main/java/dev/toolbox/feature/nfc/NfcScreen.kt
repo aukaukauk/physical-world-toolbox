@@ -826,10 +826,12 @@ private fun TransitCardView(card: TransitCard) {
         val txGap = card.gaps.firstOrNull { it.part == TransitPart.TRANSACTIONS }
         if (txGap != null) {
             Text(
-                if (card.transactionsSkipped()) {
-                    stringResource(R.string.nfc_transit_gap_tx_skipped)
-                } else {
-                    stringResource(R.string.nfc_transit_gap_tx, causeText(txGap), card.transactions.size)
+                when (card.transactionsNote()) {
+                    TransitTxNote.SKIPPED -> stringResource(R.string.nfc_transit_gap_tx_skipped)
+                    TransitTxNote.UNREAD ->
+                        stringResource(R.string.nfc_transit_gap_field, partName(txGap.part, card.scheme, card), causeText(txGap))
+                    TransitTxNote.PARTIAL, null ->
+                        stringResource(R.string.nfc_transit_gap_tx, causeText(txGap), card.transactions.size)
                 },
                 style = typography.note,
                 color = colors.ink,
@@ -1206,7 +1208,7 @@ private fun NfcTransitLingnanNoWalletPreview() = NfcPreviewFrame(
                     transactions = emptyList(),
                     gaps = listOf(
                         TransitGap(TransitPart.BALANCE, TransitGap.Cause.REFUSED, sw = 0x6A82),
-                        TransitGap(TransitPart.TRANSACTIONS, TransitGap.Cause.REFUSED, sw = 0x6A82),
+                        TransitGap(TransitPart.TRANSACTIONS, TransitGap.Cause.REFUSED, sw = 0x6A82, skipped = true),
                     ),
                 ),
             ),

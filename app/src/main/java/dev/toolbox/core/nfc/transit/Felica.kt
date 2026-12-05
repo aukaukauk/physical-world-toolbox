@@ -192,6 +192,9 @@ internal interface FelicaCardReader {
 
     val scheme: TransitScheme
 
+    /** 这种卡里有旧卡不回答「请求系统码」。盲轮询时这样的排在前面。 */
+    val mayIgnoreSystemCodeRequest: Boolean get() = false
+
     /**
      * 用这个系统的 [idm] 读完。阻塞调用；通信断了不抛异常，按读到多少记在结果里。
      * [outOfTime] 在开始读新的一部分之前看。返回 [TransitResult.Success]、[TransitResult.Lost] 或 [TransitResult.Failed]。

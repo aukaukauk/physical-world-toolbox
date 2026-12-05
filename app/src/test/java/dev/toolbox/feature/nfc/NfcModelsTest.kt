@@ -323,20 +323,23 @@ class NfcModelsTest {
     fun `records that were never read because the balance was not are not called incomplete`() {
         val lingnan = TransitCard(TransitScheme.LINGNAN, "5100001234", null, null, LocalDate.of(2030, 12, 31), emptyList())
 
-        // 选钱包应用被拒：余额和记录的缺口带同一个状态字，记录一条都没读
+        // 选钱包应用被拒：余额和记录的缺口带同一个状态字，读卡器标明记录没去读
         val refused = lingnan.copy(
             gaps = listOf(
                 TransitGap(TransitPart.BALANCE, TransitGap.Cause.REFUSED, sw = 0x6A82),
-                TransitGap(TransitPart.TRANSACTIONS, TransitGap.Cause.REFUSED, sw = 0x6A82),
+                TransitGap(TransitPart.TRANSACTIONS, TransitGap.Cause.REFUSED, sw = 0x6A82, skipped = true),
             ),
         )
-        assertTrue(refused.transactionsSkipped())
+        assertEquals(TransitTxNote.SKIPPED, refused.transactionsNote())
 
         // 选钱包应用时断开
         val lost = lingnan.copy(
-            gaps = listOf(TransitGap(TransitPart.BALANCE, TransitGap.Cause.LOST), TransitGap(TransitPart.TRANSACTIONS, TransitGap.Cause.LOST)),
+            gaps = listOf(
+                TransitGap(TransitPart.BALANCE, TransitGap.Cause.LOST),
+                TransitGap(TransitPart.TRANSACTIONS, TransitGap.Cause.LOST, skipped = true),
+            ),
         )
-        assertTrue(lost.transactionsSkipped())
+        assertEquals(TransitTxNote.SKIPPED, lost.transactionsNote())
 
         // 两个应用的卡里，后一个选中以后就拿开了：三部分各记一条
         val unread = TransitCard(
@@ -344,10 +347,10 @@ class NfcModelsTest {
             gaps = listOf(
                 TransitGap(TransitPart.BALANCE, TransitGap.Cause.LOST),
                 TransitGap(TransitPart.CARD_INFO, TransitGap.Cause.LOST),
-                TransitGap(TransitPart.TRANSACTIONS, TransitGap.Cause.LOST),
+                TransitGap(TransitPart.TRANSACTIONS, TransitGap.Cause.LOST, skipped = true),
             ),
         )
-        assertTrue(unread.transactionsSkipped())
+        assertEquals(TransitTxNote.SKIPPED, unread.transactionsNote())
 
         // 余额只是数不合常理：记录照常读了，读记录时出的错是记录自己的
         val implausible = lingnan.copy(
@@ -356,8 +359,8 @@ class NfcModelsTest {
                 TransitGap(TransitPart.TRANSACTIONS, TransitGap.Cause.LOST),
             ),
         )
-        assertFalse(implausible.transactionsSkipped())
-        assertFalse(implausible.copy(gaps = implausible.gaps.take(1)).transactionsSkipped())
+        assertEquals(TransitTxNote.PARTIAL, implausible.transactionsNote())
+        assertNull(implausible.copy(gaps = implausible.gaps.take(1)).transactionsNote())
 
         // 余额读到了，读记录时出错：照旧说记录没读全
         val tx = TransitTransaction(null, 200, TransitTransaction.Kind.PURCHASE, null, yearless = TransitYearlessTime(12, 5, 14, 17))
@@ -366,15 +369,54 @@ class NfcModelsTest {
             transactions = listOf(tx),
             gaps = listOf(TransitGap(TransitPart.TRANSACTIONS, TransitGap.Cause.LOST, read = 1)),
         )
-        assertFalse(partial.transactionsSkipped())
+        assertEquals(TransitTxNote.PARTIAL, partial.transactionsNote())
         // 余额读到了，读卡信息时断开、记录没来得及读：余额在页面上，「余额不受影响」成立
         val infoLost = lingnan.copy(
             balanceMinor = 2000,
             gaps = listOf(TransitGap(TransitPart.CARD_INFO, TransitGap.Cause.LOST), TransitGap(TransitPart.TRANSACTIONS, TransitGap.Cause.LOST)),
         )
-        assertFalse(infoLost.transactionsSkipped())
+        assertEquals(TransitTxNote.PARTIAL, infoLost.transactionsNote())
         // 余额没读到，但记录没有缺口
-        assertFalse(lingnan.copy(gaps = refused.gaps.take(1)).transactionsSkipped())
+        assertNull(lingnan.copy(gaps = refused.gaps.take(1)).transactionsNote())
+    }
+
+    @Test
+    fun `records the reader tried on its own are not said to be skipped after the balance`() {
+        // 同一张卡上八达通读到了、日本卡没读成：日本卡读卡器余额没读成时照样读记录，记录的缺口是它自己的
+        val japan = TransitCard(TransitScheme.JAPAN_IC, null, null, null, null, emptyList())
+        val balanceRefused = TransitGap(TransitPart.BALANCE, TransitGap.Cause.REFUSED, sw = 0x01A6)
+
+        // 读了记录也被拒绝：说记录没读到、卡拒绝了，不说「没有接着读」，也不说「余额不受影响」
+        val refused = japan.copy(gaps = listOf(balanceRefused, TransitGap(TransitPart.TRANSACTIONS, TransitGap.Cause.REFUSED, sw = 0x01A6)))
+        assertEquals(TransitTxNote.UNREAD, refused.transactionsNote())
+
+        // 到点没开始读记录：原因是读得太久，不是余额没读成
+        val outOfTime = japan.copy(gaps = listOf(balanceRefused, TransitGap(TransitPart.TRANSACTIONS, TransitGap.Cause.OUT_OF_TIME)))
+        assertEquals(TransitTxNote.UNREAD, outOfTime.transactionsNote())
+
+        // 格式不对
+        val malformed = japan.copy(
+            gaps = listOf(
+                TransitGap(TransitPart.BALANCE, TransitGap.Cause.MALFORMED),
+                TransitGap(TransitPart.TRANSACTIONS, TransitGap.Cause.MALFORMED),
+            ),
+        )
+        assertEquals(TransitTxNote.UNREAD, malformed.transactionsNote())
+
+        // 同样的缺口，钱包读卡器标了「没去读」的才说没有接着读
+        val wallet = TransitCard(TransitScheme.SHENZHEN, null, null, null, null, emptyList())
+        val walletGaps = listOf(
+            TransitGap(TransitPart.BALANCE, TransitGap.Cause.REFUSED, sw = 0x6985),
+            TransitGap(TransitPart.TRANSACTIONS, TransitGap.Cause.REFUSED, sw = 0x6985),
+        )
+        assertEquals(TransitTxNote.UNREAD, wallet.copy(gaps = walletGaps).transactionsNote())
+        assertEquals(
+            TransitTxNote.SKIPPED,
+            wallet.copy(gaps = listOf(walletGaps[0], walletGaps[1].copy(skipped = true))).transactionsNote(),
+        )
+
+        // 记录的缺口说的是「记录」
+        assertEquals(R.string.nfc_transit_part_transactions, transitPartLabel(TransitPart.TRANSACTIONS, TransitScheme.JAPAN_IC, refused))
     }
 
     @Test fun transitPhaseCoversEveryState() {

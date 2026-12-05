@@ -11,6 +11,8 @@ internal object OctopusReader : FelicaCardReader {
 
     override val scheme = TransitScheme.OCTOPUS
 
+    override val mayIgnoreSystemCodeRequest = true
+
     /** 余额，1 块。 */
     private const val SERVICE_BALANCE = 0x0117
 
@@ -21,7 +23,8 @@ internal object OctopusReader : FelicaCardReader {
         if (block == null) {
             val cause = checkNotNull(read.gap)
             if (cause == TransitGap.Cause.LOST) return TransitResult.Lost(scheme)
-            return TransitResult.Failed(scheme, TransitGap(TransitPart.BALANCE, cause, read.flags))
+            // 除了余额没有别的部分：其余部分没有缺口
+            return TransitResult.Failed(scheme, TransitGap(TransitPart.BALANCE, cause, read.flags), otherGaps = emptyList())
         }
         val balance = octopusBalance(block)
         return TransitResult.Success(

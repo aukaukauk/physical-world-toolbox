@@ -125,8 +125,17 @@ const val MAX_TRANSACTIONS = 20
 /**
  * 一张卡里没读成的一部分。[sw] 是卡回的状态：APDU 是两个状态字节；FeliCa 是「状态标志 1 × 256 + 状态标志 2」。
  * [read] 是出错前已经读到的条数。不带任何命令或应答的内容。
+ *
+ * @property skipped 余额没读成，读卡器就没有去读这一部分：[cause]、[sw] 跟着余额记，不是这一部分自己的。
+ *   别的原因没读成（读了被拒绝、读到一半断了、到点没开始读……）都是 false。
  */
-data class TransitGap(val part: TransitPart, val cause: Cause, val sw: Int? = null, val read: Int = 0) {
+data class TransitGap(
+    val part: TransitPart,
+    val cause: Cause,
+    val sw: Int? = null,
+    val read: Int = 0,
+    val skipped: Boolean = false,
+) {
     enum class Cause {
         /** 通信断了。 */
         LOST,

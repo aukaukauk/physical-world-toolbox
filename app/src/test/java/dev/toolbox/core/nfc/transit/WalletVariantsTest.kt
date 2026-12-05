@@ -688,7 +688,7 @@ class WalletVariantsTest {
         assertEquals(
             listOf(
                 TransitGap(TransitPart.BALANCE, TransitGap.Cause.REFUSED, 0x6A82),
-                TransitGap(TransitPart.TRANSACTIONS, TransitGap.Cause.REFUSED, 0x6A82),
+                TransitGap(TransitPart.TRANSACTIONS, TransitGap.Cause.REFUSED, 0x6A82, skipped = true),
             ),
             card.gaps,
         )
@@ -773,7 +773,10 @@ class WalletVariantsTest {
         assertEquals("5100001234", beforeWallet.cardNumber)
         assertNull(beforeWallet.balanceMinor)
         assertEquals(
-            listOf(TransitGap(TransitPart.BALANCE, TransitGap.Cause.LOST), TransitGap(TransitPart.TRANSACTIONS, TransitGap.Cause.LOST)),
+            listOf(
+                TransitGap(TransitPart.BALANCE, TransitGap.Cause.LOST),
+                TransitGap(TransitPart.TRANSACTIONS, TransitGap.Cause.LOST, skipped = true),
+            ),
             beforeWallet.gaps,
         )
 
@@ -788,7 +791,10 @@ class WalletVariantsTest {
         )
         assertEquals("5100001234", atBalance.cardNumber)
         assertEquals(
-            listOf(TransitGap(TransitPart.BALANCE, TransitGap.Cause.LOST), TransitGap(TransitPart.TRANSACTIONS, TransitGap.Cause.LOST)),
+            listOf(
+                TransitGap(TransitPart.BALANCE, TransitGap.Cause.LOST),
+                TransitGap(TransitPart.TRANSACTIONS, TransitGap.Cause.LOST, skipped = true),
+            ),
             atBalance.gaps,
         )
     }

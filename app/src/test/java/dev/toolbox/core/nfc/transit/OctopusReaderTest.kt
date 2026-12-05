@@ -96,7 +96,11 @@ class OctopusReaderTest {
     @Test fun `a refused read fails on the balance with both status flags`() {
         val (result, _) = read(readBalance to "0C07" + idmHex + "01A8")
         assertEquals(
-            TransitResult.Failed(TransitScheme.OCTOPUS, TransitGap(TransitPart.BALANCE, TransitGap.Cause.REFUSED, sw = 0x01A8)),
+            TransitResult.Failed(
+                TransitScheme.OCTOPUS,
+                TransitGap(TransitPart.BALANCE, TransitGap.Cause.REFUSED, sw = 0x01A8),
+                otherGaps = emptyList(),
+            ),
             result,
         )
     }
@@ -104,7 +108,7 @@ class OctopusReaderTest {
     @Test fun `a reply for another IDm is malformed`() {
         val (result, _) = read(readBalance to oneBlock(stored("00001388"), replyIdm = "0102030405060709"))
         assertEquals(
-            TransitResult.Failed(TransitScheme.OCTOPUS, TransitGap(TransitPart.BALANCE, TransitGap.Cause.MALFORMED)),
+            TransitResult.Failed(TransitScheme.OCTOPUS, TransitGap(TransitPart.BALANCE, TransitGap.Cause.MALFORMED), otherGaps = emptyList()),
             result,
         )
     }
@@ -113,7 +117,7 @@ class OctopusReaderTest {
         val twoBlocks = "2D07" + idmHex + "000002" + stored("00001388") + stored("00001388")
         val (result, _) = read(readBalance to twoBlocks)
         assertEquals(
-            TransitResult.Failed(TransitScheme.OCTOPUS, TransitGap(TransitPart.BALANCE, TransitGap.Cause.MALFORMED)),
+            TransitResult.Failed(TransitScheme.OCTOPUS, TransitGap(TransitPart.BALANCE, TransitGap.Cause.MALFORMED), otherGaps = emptyList()),
             result,
         )
     }
