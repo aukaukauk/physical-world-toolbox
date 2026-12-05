@@ -10,6 +10,7 @@ import dev.toolbox.core.audio.AudioLevel
 import dev.toolbox.core.audio.AudioOutput
 import dev.toolbox.core.audio.AudioOutputConfig
 import dev.toolbox.core.source.bluetooth.BleScanSnapshot
+import dev.toolbox.core.source.bluetooth.BleScanState
 import dev.toolbox.core.source.bluetooth.BluetoothScanSource
 import dev.toolbox.core.stateInScreen
 import dev.toolbox.feature.metronome.Accent
@@ -38,7 +39,7 @@ import kotlinx.coroutines.launch
  * - 扫描：「附近设备」权限到位（页面调 [setActive]）就订阅蓝牙扫描数据源的每秒快照，选设备和寻找都用它；
  *   不另开扫描（会和别的页面抢系统「30 秒 5 次」的额度）。离开页面、退到后台时扫描随数据源停止。
  * - 快照和用户操作合并成一条流按顺序交给 [FinderModel]，不会被两个线程同时改。
- * - 提示：寻找中且没按「暂停提示」时，[runFinderFeedback] 循环按最新的间隔触发嗒声（[FinderBeeper]）和振动
+ * - 提示：寻找中、没按「暂停提示」、扫描在进行时（[feedbackLive]），[runFinderFeedback] 循环按最新的间隔触发嗒声（[FinderBeeper]）和振动
  *   （节拍器的 [BeatVibrator]）。声音不要音频焦点、和别的声音混放（和节拍器同一套配置），来一条通知不会把提示停掉。
  *   声音被系统停下（耳机拔出等）时不自动重开，页面说明原因，振动照常；按一次暂停 / 继续再试。
  * - [pauseFeedback] 由页面在退到后台、离开时调用（`AudioPageEffects`）。
@@ -60,6 +61,9 @@ class BleFinderViewModel(
     private val modes = availableModes(canVibrate = vibrator.available, canSound = hasSpeaker)
 
     private val active = MutableStateFlow(false)
+
+    /** 最近一份快照的扫描状态（权限没了时为 null）。在合并后的那条流里写，提示的开关读。 */
+    private val scan = MutableStateFlow<BleScanState?>(null)
     private val controls = MutableStateFlow(
         FinderControls(target = initialAddress, mode = defaultMode(vibrator.available, hasSpeaker)),
     )
@@ -87,7 +91,7 @@ class BleFinderViewModel(
 
     /** 暂停提示：退到后台、离开页面时也调用。 */
     fun pauseFeedback() {
-        controls.update { it.copy(feedbackOn = false) }
+        controls.update { it.paused() }
         output.stop()
     }
 
@@ -122,6 +126,7 @@ class BleFinderViewModel(
         }
         val state = model.state(applied, present = true, modes = modes)
         interval = state.reading.intervalMillis.takeIf { state.seeking }
+        scan.value = state.scan
         return state
     }
 
@@ -143,9 +148,9 @@ class BleFinderViewModel(
     )
 
     init {
-        // 提示的节拍：寻找中、提示开着时一直跑
+        // 提示的节拍：寻找中、提示开着、扫描在进行时一直跑（被权限或系统开关拦住时不空转）
         viewModelScope.launch {
-            controls.map { it.wantsFeedback }.distinctUntilChanged().collectLatest { on ->
+            combine(controls, active, scan) { c, a, s -> feedbackLive(c, a, s) }.distinctUntilChanged().collectLatest { on ->
                 if (on) {
                     runFinderFeedback(
                         interval = { interval },
@@ -157,9 +162,9 @@ class BleFinderViewModel(
                 }
             }
         }
-        // 声音输出：要声音时开着（不响的时候放的是静音），否则关掉
+        // 声音输出：节拍循环在跑且要声音时开着（不响的时候放的是静音），否则关掉
         viewModelScope.launch {
-            controls.map { it.wantsSound }.distinctUntilChanged().collect { on ->
+            combine(controls, active, scan) { c, a, s -> soundLive(c, a, s) }.distinctUntilChanged().collect { on ->
                 if (on) output.start(beeper) else output.stop()
             }
         }

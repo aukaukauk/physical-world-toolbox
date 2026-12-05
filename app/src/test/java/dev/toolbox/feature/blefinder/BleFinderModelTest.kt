@@ -307,4 +307,37 @@ class BleFinderModelTest {
         assertEquals(1, rec.vibrations.size)
         job.cancel()
     }
+
+    @Test
+    fun `pausing only touches the switch while seeking and going back resets it`() {
+        val picking = FinderControls()
+        assertTrue(picking.paused().feedbackOn)
+        val seeking = picking.picked("AA")
+        val paused = seeking.paused()
+        assertFalse(paused.feedbackOn)
+        val back = paused.backToPick()
+        assertTrue(back.feedbackOn)
+        // 再选一台不用把开关从关翻到开
+        assertEquals(back.feedbackOn, back.picked("BB").feedbackOn)
+    }
+
+    @Test
+    fun `feedback and sound run only while the scan is actually running`() {
+        val seeking = FinderControls(target = "AA")
+        assertTrue(feedbackLive(seeking, active = true, scan = BleScanState.SCANNING))
+        assertTrue(soundLive(seeking, active = true, scan = BleScanState.SCANNING))
+        // 还没过权限闸门：不开声音、不跑节拍
+        assertFalse(feedbackLive(seeking, active = false, scan = BleScanState.SCANNING))
+        assertFalse(soundLive(seeking, active = false, scan = null))
+        // 寻找中途蓝牙或定位被关、还没有快照、在等额度
+        for (blocked in listOf(null, BleScanState.BLUETOOTH_OFF, BleScanState.LOCATION_OFF, BleScanState.NO_PERMISSION, BleScanState.WAITING, BleScanState.FAILED)) {
+            assertFalse(feedbackLive(seeking, active = true, scan = blocked))
+            assertFalse(soundLive(seeking, active = true, scan = blocked))
+        }
+        assertFalse(feedbackLive(FinderControls(), active = true, scan = BleScanState.SCANNING))
+        assertFalse(feedbackLive(seeking.copy(feedbackOn = false), active = true, scan = BleScanState.SCANNING))
+        val vibrateOnly = seeking.copy(mode = FinderMode.VIBRATION)
+        assertTrue(feedbackLive(vibrateOnly, active = true, scan = BleScanState.SCANNING))
+        assertFalse(soundLive(vibrateOnly, active = true, scan = BleScanState.SCANNING))
+    }
 }

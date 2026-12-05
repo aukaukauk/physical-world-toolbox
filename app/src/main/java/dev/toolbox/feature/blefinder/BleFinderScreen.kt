@@ -91,6 +91,7 @@ import dev.toolbox.ui.components.TimeSeriesChart
 import dev.toolbox.ui.components.ToolActionRow
 import dev.toolbox.ui.components.ToolScaffold
 import dev.toolbox.ui.components.pressable
+import dev.toolbox.ui.components.rememberLastNonNull
 import dev.toolbox.ui.components.rememberRowMotion
 import dev.toolbox.ui.haptics.ToggleHaptic
 import dev.toolbox.ui.theme.ToolboxDimens
@@ -114,7 +115,8 @@ fun BleFinderRoute(nav: AppNavigator, address: String?) {
     val state by vm.state.collectAsStateWhenSettled()
     val gate = rememberPermissionGate(AppPermission.NEARBY_DEVICES)
     LaunchedEffect(gate.state.isReady) { vm.setActive(gate.state.isReady) }
-    AudioPageEffects(playing = state.seeking && state.feedbackOn, onStop = vm::pauseFeedback)
+    // 只在正文真的是寻找页时亮屏；权限提示、蓝牙或定位被关的说明页不算进行中
+    AudioPageEffects(playing = bodyKind(state, gate.state) == BodyKind.SEEK && state.feedbackOn, onStop = vm::pauseFeedback)
     val backToPick = state.seeking && state.fromPicker
     BackHandler(enabled = backToPick) { vm.backToPick() }
     BleFinderScreen(
@@ -173,7 +175,8 @@ fun BleFinderScreen(
     val colors = ToolboxTheme.colors
     val typography = ToolboxTheme.typography
     val kind = bodyKind(state, permission)
-    ToggleHaptic(on = state.feedbackOn, origin = "blefinder")
+    // 只在寻找时跟着提示开关出触感；进出选设备时这个分支重新进入组合，初始值不出，点一行不会振
+    if (state.seeking) ToggleHaptic(on = state.feedbackOn, origin = "blefinder")
     ToolScaffold(
         title = stringResource(R.string.tool_ble_finder),
         onBack = actions.onBack,
@@ -209,6 +212,10 @@ fun BleFinderScreen(
             return@ToolScaffold
         }
         val motion = ToolboxTheme.motion
+        // 选设备 ↔ 寻找的过渡期间 state 已经是另一阶段的（寻找时没有列表，选设备时没有目标和读数），
+        // 退出的那一份画它自己阶段最后一次的状态
+        val pickState = rememberLastNonNull(state.takeIf { !it.seeking }) ?: state
+        val seekState = rememberLastNonNull(state.takeIf { it.seeking }) ?: state
         AnimatedContent(
             targetState = kind,
             transitionSpec = { motion.contentSwap() },
@@ -227,8 +234,8 @@ fun BleFinderScreen(
                     BodyKind.BLUETOOTH_OFF -> StatePanel(stringResource(R.string.blefinder_status_off), stringResource(R.string.blefinder_off_text))
                     BodyKind.LOCATION_OFF -> StatePanel(stringResource(R.string.blefinder_status_blocked), stringResource(R.string.blefinder_location_off))
                     BodyKind.NO_PERMISSION -> StatePanel(stringResource(R.string.blefinder_status_blocked), stringResource(R.string.blefinder_no_permission))
-                    BodyKind.PICK -> PickContent(state, actions)
-                    BodyKind.SEEK -> SeekContent(state, actions)
+                    BodyKind.PICK -> PickContent(pickState, actions)
+                    BodyKind.SEEK -> SeekContent(seekState, actions)
                 }
             }
         }

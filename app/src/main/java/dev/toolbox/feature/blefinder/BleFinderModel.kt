@@ -72,8 +72,22 @@ data class FinderControls(
 /** 选中一台（在本页的列表里点的）：开始找，提示打开。 */
 fun FinderControls.picked(address: String): FinderControls = copy(target = address, fromPicker = true, feedbackOn = true)
 
-/** 回到选设备。 */
-fun FinderControls.backToPick(): FinderControls = copy(target = null, fromPicker = false)
+/** 回到选设备。提示开关复位：下次选中时它不用再从关翻到开。 */
+fun FinderControls.backToPick(): FinderControls = copy(target = null, fromPicker = false, feedbackOn = true)
+
+/** 暂停提示（按钮、退到后台、离开页面）。选设备时没有提示，开关不动。 */
+fun FinderControls.paused(): FinderControls = if (target == null) this else copy(feedbackOn = false)
+
+/**
+ * 节拍循环要不要跑：用户要提示，且权限到位（[active]）、扫描真的在进行。
+ * 没过权限、蓝牙或定位被关、扫描在等额度或失败时不跑，声音输出也不开。
+ */
+fun feedbackLive(controls: FinderControls, active: Boolean, scan: BleScanState?): Boolean =
+    controls.wantsFeedback && active && scan == BleScanState.SCANNING
+
+/** 声音输出要不要开着：节拍循环在跑且提示方式含声音。 */
+fun soundLive(controls: FinderControls, active: Boolean, scan: BleScanState?): Boolean =
+    feedbackLive(controls, active, scan) && controls.mode.sound
 
 /** 改找另一台（换了地址的候选）。从哪里进来的不变。 */
 fun FinderControls.switchedTo(address: String): FinderControls = copy(target = address)
