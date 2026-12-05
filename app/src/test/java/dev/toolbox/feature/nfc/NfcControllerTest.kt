@@ -10,6 +10,8 @@ import dev.toolbox.core.nfc.SignatureCheck
 import dev.toolbox.core.nfc.Type2Chip
 import dev.toolbox.core.nfc.textRecord
 import dev.toolbox.core.nfc.transit.TransitCard
+import dev.toolbox.core.nfc.transit.TransitGap
+import dev.toolbox.core.nfc.transit.TransitPart
 import dev.toolbox.core.nfc.transit.TransitResult
 import dev.toolbox.core.nfc.transit.TransitScheme
 import kotlinx.coroutines.test.StandardTestDispatcher
@@ -29,15 +31,20 @@ class NfcControllerTest {
         val back: List<NdefRecordData>? = null,
         val transit: TransitResult? = TransitResult.NotTransitCard,
         val inspect: ((NfcTagSummary) -> ChipInspection?)? = null,
+        val onTransit: () -> TransitResult? = { transit },
     ) : NfcTagHandle {
         val written = mutableListOf<List<NdefRecordData>>()
+        var transitCalls = 0
         override fun summarize() = summary()
         override fun write(records: List<NdefRecordData>): NdefWriteResult {
             written += records
             return writeResult
         }
         override fun readBack() = back
-        override fun readTransit() = transit
+        override fun readTransit(): TransitResult? {
+            transitCalls++
+            return onTransit()
+        }
         override fun inspectChip(summary: NfcTagSummary) = inspect?.invoke(summary)
     }
 
@@ -217,26 +224,68 @@ class NfcControllerTest {
     @Test fun transitOutcomes() = runTest {
         val c = controller()
         c.selectMode(NfcMode.TRANSIT)
-        c.onTag(FakeTag(hasIsoDep = false))
+        val noIsoDep = FakeTag(hasIsoDep = false)
+        c.onTag(noIsoDep)
         testScheduler.advanceUntilIdle()
-        assertEquals(TransitOutcome.NoIsoDep, c.state.value.transit)
+        assertEquals(TransitOutcome.NoTech, c.state.value.transit)
+        assertEquals(0, noIsoDep.transitCalls)
+
+        val gap = TransitGap(TransitPart.BALANCE, TransitGap.Cause.REFUSED, sw = 0x6985)
+        val card = TransitCard(TransitScheme.T_UNION, "3100000000000000001", 2755, null, null, emptyList())
+        val cases = listOf(
+            null to TransitOutcome.ConnectFailed,
+            TransitResult.Success(listOf(card)) to TransitOutcome.Cards(listOf(card)),
+            TransitResult.NotTransitCard to TransitOutcome.NotTransit,
+            TransitResult.NoSupportedTech to TransitOutcome.NoTech,
+            TransitResult.Lost(TransitScheme.T_UNION) to TransitOutcome.Interrupted(TransitScheme.T_UNION),
+            TransitResult.Lost(null) to TransitOutcome.Interrupted(null),
+            TransitResult.Failed(TransitScheme.T_UNION, gap) to TransitOutcome.Failed(TransitScheme.T_UNION, gap),
+        )
+        for ((result, outcome) in cases) {
+            c.onTag(FakeTag(hasIsoDep = true, transit = result))
+            testScheduler.advanceUntilIdle()
+            assertEquals(result.toString(), outcome, c.state.value.transit)
+        }
+    }
+
+    @Test fun transitPhaseFollowsASequenceOfCards() = runTest {
+        val c = controller()
+        c.selectMode(NfcMode.TRANSIT)
+        assertEquals(TransitPhase.WAITING, c.state.value.transitPhase())
+
+        val card = TransitCard(TransitScheme.T_UNION, "3100000000000000001", 2755, null, null, emptyList())
+        val first = FakeTag(hasIsoDep = true, transit = TransitResult.Success(listOf(card)))
+        c.onTag(first)
+        assertEquals(TransitPhase.READING, c.state.value.transitPhase())
+        // 读取中再贴一张：忽略
+        val ignored = FakeTag(hasIsoDep = true, transit = TransitResult.NotTransitCard)
+        c.onTag(ignored)
+        testScheduler.advanceUntilIdle()
+        assertEquals(TransitPhase.CARD, c.state.value.transitPhase())
+        assertEquals(1, first.transitCalls)
+        assertEquals(0, ignored.transitCalls)
+
+        val partial = card.copy(gaps = listOf(TransitGap(TransitPart.TRANSACTIONS, TransitGap.Cause.LOST, read = 2)))
+        c.onTag(FakeTag(hasIsoDep = true, transit = TransitResult.Success(listOf(partial))))
+        testScheduler.advanceUntilIdle()
+        assertEquals(TransitPhase.CARD_PARTIAL, c.state.value.transitPhase())
+
+        c.onTag(FakeTag(hasIsoDep = true, transit = TransitResult.Lost(TransitScheme.T_UNION)))
+        testScheduler.advanceUntilIdle()
+        assertEquals(TransitPhase.INTERRUPTED, c.state.value.transitPhase())
 
         c.onTag(FakeTag(hasIsoDep = true, transit = TransitResult.NotTransitCard))
         testScheduler.advanceUntilIdle()
-        assertEquals(TransitOutcome.NotTransit, c.state.value.transit)
+        assertEquals(TransitPhase.NOT_TRANSIT, c.state.value.transitPhase())
 
-        c.onTag(FakeTag(hasIsoDep = true, transit = null))
-        testScheduler.advanceUntilIdle()
-        assertEquals(TransitOutcome.ConnectFailed, c.state.value.transit)
+        // 暂停不清掉已有的结果
+        c.toggleListening()
+        assertEquals(TransitPhase.NOT_TRANSIT, c.state.value.transitPhase())
 
-        c.onTag(FakeTag(hasIsoDep = true, transit = TransitResult.Failed("读取钱包余额失败，状态字 6985")))
+        c.onTag(FakeTag(hasIsoDep = true, onTransit = { throw IllegalStateException("tag out of date") }))
         testScheduler.advanceUntilIdle()
-        assertEquals(TransitOutcome.Failed("读取钱包余额失败，状态字 6985"), c.state.value.transit)
-
-        val card = TransitCard(TransitScheme.T_UNION, "3100000000000000001", 2755, null, null, emptyList())
-        c.onTag(FakeTag(hasIsoDep = true, transit = TransitResult.Success(card)))
-        testScheduler.advanceUntilIdle()
-        assertEquals(TransitOutcome.Card(card), c.state.value.transit)
+        assertEquals(TransitPhase.NO_CONNECTION, c.state.value.transitPhase())
+        assertNull(c.state.value.busy)
     }
 
     @Test fun readerIsWantedInWriteTabAndWhenListening() = runTest {

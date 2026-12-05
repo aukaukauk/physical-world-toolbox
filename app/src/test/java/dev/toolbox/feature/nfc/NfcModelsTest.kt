@@ -8,6 +8,11 @@ import dev.toolbox.core.nfc.NfcTagSummary
 import dev.toolbox.core.nfc.UltralightInfo
 import dev.toolbox.core.nfc.textRecord
 import dev.toolbox.core.nfc.uriRecord
+import dev.toolbox.core.nfc.transit.TransitCard
+import dev.toolbox.core.nfc.transit.TransitCurrency
+import dev.toolbox.core.nfc.transit.TransitGap
+import dev.toolbox.core.nfc.transit.TransitPart
+import dev.toolbox.core.nfc.transit.TransitScheme
 import dev.toolbox.core.nfc.transit.TransitTransaction
 import dev.toolbox.ui.haptics.HapticKind
 import java.time.LocalDate
@@ -130,27 +135,65 @@ class NfcModelsTest {
         assertEquals(WriteDraft.InvalidUri, writeDraft(WriteKind.URI, "a b"))
     }
 
-    @Test fun yuanUsesTwoDecimalsAndTrueMinus() {
-        assertEquals("27.55", formatYuan(2755))
-        assertEquals("0.05", formatYuan(5))
-        assertEquals("0.00", formatYuan(0))
-        assertEquals("−3.00", formatYuan(-300))
-        assertEquals("42949672.95", formatYuan(4294967295))
+    @Test fun moneyUsesTheCurrencyDecimalsAndTrueMinus() {
+        val cny = TransitCurrency.CNY
+        assertEquals("27.55", formatMoney(2755, cny))
+        assertEquals("0.05", formatMoney(5, cny))
+        assertEquals("0.00", formatMoney(0, cny))
+        assertEquals("−3.00", formatMoney(-300, cny))
+        assertEquals("42949672.95", formatMoney(4294967295, cny))
+        assertEquals("−92233720368547758.08", formatMoney(Long.MIN_VALUE, cny))
     }
 
     @Test fun transactionAmountsAreSignedByKind() {
-        fun tx(kind: TransitTransaction.Kind) = TransitTransaction(null, 200, kind, null)
-        assertEquals("−2.00", formatTransactionAmount(tx(TransitTransaction.Kind.PURCHASE)))
-        assertEquals("+2.00", formatTransactionAmount(tx(TransitTransaction.Kind.RECHARGE)))
-        assertEquals("2.00", formatTransactionAmount(tx(TransitTransaction.Kind.OTHER)))
+        fun tx(kind: TransitTransaction.Kind, amount: Long? = 200) = TransitTransaction(null, amount, kind, null)
+        val cny = TransitCurrency.CNY
+        assertEquals("−2.00", formatTransactionAmount(tx(TransitTransaction.Kind.PURCHASE), cny))
+        assertEquals("+2.00", formatTransactionAmount(tx(TransitTransaction.Kind.RECHARGE), cny))
+        assertEquals("2.00", formatTransactionAmount(tx(TransitTransaction.Kind.OTHER), cny))
+        for (kind in TransitTransaction.Kind.entries) assertNull(formatTransactionAmount(tx(kind, amount = null), cny))
     }
 
     @Test fun cardNumberAndDatesFormat() {
         assertEquals("3100 0000 0000 0000 001", formatCardNumber("3100000000000000001"))
+        assertNull(formatCardNumber(null))
         assertEquals("2034-02-28", formatDate(LocalDate.of(2034, 2, 28)))
         assertNull(formatDate(null))
         assertEquals("2024-12-01 09:05", formatDateTime(LocalDateTime.of(2024, 12, 1, 9, 5, 59)))
         assertNull(formatDateTime(null))
+    }
+
+    @Test fun transactionTimeFallsBackFromTimeToDate() {
+        val tx = TransitTransaction(LocalDateTime.of(2024, 12, 1, 9, 5), 1, TransitTransaction.Kind.OTHER, null)
+        assertEquals("2024-12-01 09:05", transitWhen(tx))
+        // 有时间就不看日期
+        assertEquals("2024-12-01 09:05", transitWhen(tx.copy(date = LocalDate.of(2023, 1, 1))))
+        assertEquals("2024-11-30", transitWhen(tx.copy(time = null, date = LocalDate.of(2024, 11, 30))))
+        assertNull(transitWhen(tx.copy(time = null)))
+    }
+
+    @Test fun transitPhaseCoversEveryState() {
+        val card = TransitCard(TransitScheme.T_UNION, "3100000000000000001", 2755, null, null, emptyList())
+        val partial = card.copy(gaps = listOf(TransitGap(TransitPart.TRANSACTIONS, TransitGap.Cause.LOST, read = 3)))
+        val gap = TransitGap(TransitPart.BALANCE, TransitGap.Cause.REFUSED, sw = 0x6985)
+        fun phase(transit: TransitOutcome?, listening: Boolean = true, busy: NfcMode? = null) =
+            NfcUiState(mode = NfcMode.TRANSIT, listening = listening, busy = busy, transit = transit).transitPhase()
+
+        assertEquals(TransitPhase.WAITING, phase(null))
+        assertEquals(TransitPhase.PAUSED, phase(null, listening = false))
+        assertEquals(TransitPhase.READING, phase(null, busy = NfcMode.TRANSIT))
+        // 读卡中看的是 busy，不管上一次的结果
+        assertEquals(TransitPhase.READING, phase(TransitOutcome.NotTransit, busy = NfcMode.TRANSIT))
+        assertEquals(TransitPhase.CARD, phase(TransitOutcome.Cards(listOf(card))))
+        assertEquals(TransitPhase.CARD_PARTIAL, phase(TransitOutcome.Cards(listOf(card, partial))))
+        assertEquals(TransitPhase.NOT_TRANSIT, phase(TransitOutcome.NotTransit))
+        assertEquals(TransitPhase.NO_TECH, phase(TransitOutcome.NoTech))
+        assertEquals(TransitPhase.NO_CONNECTION, phase(TransitOutcome.ConnectFailed))
+        assertEquals(TransitPhase.INTERRUPTED, phase(TransitOutcome.Interrupted(TransitScheme.T_UNION)))
+        assertEquals(TransitPhase.INTERRUPTED, phase(TransitOutcome.Interrupted(null)))
+        assertEquals(TransitPhase.FAILED, phase(TransitOutcome.Failed(TransitScheme.T_UNION, gap)))
+        // 暂停了，上一次的结果照常显示
+        assertEquals(TransitPhase.NOT_TRANSIT, phase(TransitOutcome.NotTransit, listening = false))
     }
 
     @Test
@@ -177,8 +220,19 @@ class NfcModelsTest {
 
     @Test
     fun `outcome haptic rejects a card that is not a readable transit card`() {
-        assertEquals(HapticKind.REJECT, NfcUiState(transit = TransitOutcome.NotTransit).outcomeHaptic(NfcMode.TRANSIT))
-        assertEquals(HapticKind.REJECT, NfcUiState(transit = TransitOutcome.ConnectFailed).outcomeHaptic(NfcMode.TRANSIT))
+        val gap = TransitGap(TransitPart.BALANCE, TransitGap.Cause.REFUSED, sw = 0x6985)
+        for (outcome in listOf(
+            TransitOutcome.NotTransit,
+            TransitOutcome.NoTech,
+            TransitOutcome.ConnectFailed,
+            TransitOutcome.Interrupted(null),
+            TransitOutcome.Failed(TransitScheme.T_UNION, gap),
+        )) {
+            assertEquals(outcome.toString(), HapticKind.REJECT, NfcUiState(transit = outcome).outcomeHaptic(NfcMode.TRANSIT))
+        }
+        // 读到的卡哪怕有缺口也不振
+        val card = TransitCard(TransitScheme.T_UNION, null, null, null, null, emptyList(), gaps = listOf(gap))
+        assertNull(NfcUiState(transit = TransitOutcome.Cards(listOf(card))).outcomeHaptic(NfcMode.TRANSIT))
         assertNull(NfcUiState().outcomeHaptic(NfcMode.TRANSIT))
         // 只看发起这次处理的页签的结果，别的页签留着的旧结果不算
         assertNull(NfcUiState(read = ReadOutcome.Failed).outcomeHaptic(NfcMode.TRANSIT))

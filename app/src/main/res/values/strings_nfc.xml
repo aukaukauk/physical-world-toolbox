@@ -4,7 +4,6 @@
     <string name="nfc_show_info">查看说明卡</string>
     <string name="nfc_info_title">说明卡</string>
     <string name="nfc_close_info">关闭说明卡</string>
-    <string name="nfc_info_measures">读标签的类型、UID、支持的技术和 NDEF 内容；把文本或网址写成 NDEF；读交通联合卡的余额、有效期和最近交易。</string>
     <string name="nfc_info_range">标签贴近手机背面 1–3\u00A0cm。NFC 天线的位置各机型不同，常在背面上部或中部，贴着慢慢移动找一找。</string>
     <string name="nfc_info_caution">写入会覆盖标签上原有的全部内容，锁定为只读的标签写不进去。卡号、余额只显示在这一页，不保存、不上传。</string>
     <string name="nfc_info_failure">不同手机能读的卡不一样：MIFARE Classic 只有部分 NFC 芯片（主要是 NXP 的）支持。门禁卡、银行卡等加密的卡只能看到 UID 和类型，读不到内容。金属外壳、厚手机壳会读不到。</string>
@@ -107,9 +106,7 @@
 
     <!-- 交通卡 -->
     <string name="nfc_transit_title">交通卡</string>
-    <string name="nfc_transit_empty">把带「交通联合」标志的公交卡贴在手机背面，读取余额、有效期和最近 10 笔交易。</string>
     <string name="nfc_transit_balance">余额</string>
-    <string name="nfc_transit_unit">元</string>
     <string name="nfc_key_scheme">卡种</string>
     <string name="nfc_scheme_tunion">交通联合</string>
     <string name="nfc_key_card_number">卡号</string>
@@ -117,16 +114,11 @@
     <string name="nfc_valid_range">%1$s 至 %2$s</string>
     <string name="nfc_transit_tx_title">最近交易</string>
     <string name="nfc_transit_tx_empty">卡里没有交易记录。</string>
-    <string name="nfc_transit_tx_incomplete">记录没读全：%1$s。下面只有出错前读到的 %2$d\u00A0条，余额和卡号不受影响。把卡移开再贴一次可以重读。</string>
     <string name="nfc_tx_purchase">消费</string>
     <string name="nfc_tx_recharge">充值</string>
     <string name="nfc_tx_other">其他</string>
     <string name="nfc_tx_terminal">终端 %1$s</string>
-    <string name="nfc_transit_not_tunion">不是交通联合卡。只支持带「交通联合」标志的卡，各城市自有的老卡（只在本地刷的公交卡）读不了。</string>
-    <string name="nfc_transit_no_isodep">这张卡不是 CPU 卡（不支持 IsoDep），不会是交通联合卡。可以切到「读取」看它是什么卡。</string>
     <string name="nfc_transit_connect_failed">连不上卡片：可能移开了。请贴住，直到显示结果。</string>
-    <string name="nfc_transit_failed">读取失败：%1$s。请贴住卡片重试。</string>
-    <string name="nfc_transit_limit">只读交通联合电子钱包。金额是卡里记录的数，交易地点只能看到终端编号。卡号、余额只显示在这一页，不保存、不上传，离开页面就清掉。</string>
 
     <string name="nfc_reference">不同手机能读的卡不一样：MIFARE Classic 只有部分 NFC 芯片支持；加密的卡（门禁卡、银行卡等）只能看到 UID 和类型，读不到内容。</string>
 </resources>

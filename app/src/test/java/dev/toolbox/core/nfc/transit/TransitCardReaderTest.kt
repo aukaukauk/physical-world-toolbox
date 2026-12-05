@@ -35,17 +35,25 @@ class TransitCardReaderTest {
         return result
     }
 
+    private fun cardOf(result: TransitResult): TransitCard = (result as TransitResult.Success).cards.single()
+
+    private fun failedGap(result: TransitResult): TransitGap {
+        val failed = result as TransitResult.Failed
+        assertEquals(TransitScheme.T_UNION, failed.scheme)
+        return failed.gap
+    }
+
     @Test fun readsWalletAndReturnsTransactionsInCyclicFileOrder() {
-        val card = (read(
+        val card = cardOf(read(
             *prefix,
             "00B201C400" to "0002000000000001F409000000000001202412291417409000",
             "00B202C400" to "00010000000000271002000000000002202412010930009000",
             "00B203C400" to "6A83",
-        ) as TransitResult.Success).card
+        ))
 
         assertEquals(TransitScheme.T_UNION, card.scheme)
         assertEquals("3100000000000000001", card.cardNumber)
-        assertEquals(2755L, card.balanceFen)
+        assertEquals(2755L, card.balanceMinor)
         assertEquals(LocalDate.of(2024, 2, 29), card.validFrom)
         assertEquals(LocalDate.of(2034, 2, 28), card.validUntil)
         assertEquals(listOf(
@@ -54,75 +62,93 @@ class TransitCardReaderTest {
             TransitTransaction(LocalDateTime.of(2024, 12, 1, 9, 30), 10000,
                 TransitTransaction.Kind.RECHARGE, "000000000002"),
         ), card.transactions)
-        assertNull(card.transactionsError)
+        assertTrue(card.gaps.isEmpty())
     }
 
     @Test fun readsSignedAndSeparateOverdraftBalances() {
         val tail = arrayOf(info to publicInfo, "00B201C400" to "6A83")
-        val signed = read(select to "9000", balance to "FFFFFF839000", *tail) as TransitResult.Success
-        assertEquals(-125L, signed.card.balanceFen)
+        val signed = cardOf(read(select to "9000", balance to "FFFFFF839000", *tail))
+        assertEquals(-125L, signed.balanceMinor)
 
         // JT/T 978.2 附录 C 的 GET BALANCE，P1=02 查已透支金额。
         for (debt in listOf(0, 125)) {
             val response = debt.toString(16).padStart(8, '0') + "9000"
             val split = read(select to "9000", balance to "000000009000", "805C020204" to response, *tail)
-            assertEquals(-debt.toLong(), (split as TransitResult.Success).card.balanceFen)
+            assertEquals(-debt.toLong(), cardOf(split).balanceMinor)
         }
     }
 
     @Test fun identifiesOnlyMissingApplicationAsUnsupported() {
         assertEquals(TransitResult.NotTransitCard, read(select to "6A82"))
-        val error = read(select to "6985") as TransitResult.Failed
-        assertTrue(error.reason.contains("选择") && error.reason.contains("6985"))
+        assertEquals(
+            TransitResult.Failed(TransitScheme.T_UNION, TransitGap(TransitPart.IDENTIFY, TransitGap.Cause.REFUSED, sw = 0x6985)),
+            read(select to "6985"),
+        )
     }
 
-    @Test fun reportsStageOfIoStatusLengthAndFormatFailures() {
-        val cases = listOf(
-            read(select to "9000", balance to "断开") to "余额",
-            read(select to "9000", balance to "9000") to "余额",
-            read(select to "90") to "选择",
-            read(select to "9000", balance to balanceResponse, info to "01029000") to "公共应用信息",
-            read(select to "9000", balance to balanceResponse, info to publicInfo.replace(pan, "03100000B00000000001")) to "卡号",
-            read(select to "9000", balance to "000000009000", "805C020204" to "断开") to "已透支金额",
+    @Test fun reportsPartAndCauseOfIoStatusLengthAndFormatFailures() {
+        val lost = TransitResult.Lost(TransitScheme.T_UNION)
+        assertEquals(lost, read(select to "9000", balance to "断开"))
+        assertEquals(lost, read(select to "9000", balance to "000000009000", "805C020204" to "断开"))
+        // 选应用这一步就断了：还没认出卡种
+        assertEquals(TransitResult.Lost(null), read(select to "断开"))
+
+        val malformed = listOf(
+            read(select to "9000", balance to "9000") to TransitPart.BALANCE,
+            read(select to "90") to TransitPart.IDENTIFY,
+            read(select to "9000", balance to balanceResponse, info to "01029000") to TransitPart.CARD_INFO,
+            read(select to "9000", balance to balanceResponse, info to publicInfo.replace(pan, "03100000B00000000001")) to
+                TransitPart.CARD_INFO,
         )
-        for ((result, detail) in cases) assertTrue((result as TransitResult.Failed).reason.contains(detail))
+        for ((result, part) in malformed) {
+            assertEquals(TransitGap(part, TransitGap.Cause.MALFORMED), failedGap(result))
+        }
+        assertEquals(
+            TransitGap(TransitPart.BALANCE, TransitGap.Cause.REFUSED, sw = 0x6982),
+            failedGap(read(select to "9000", balance to "6982")),
+        )
     }
 
     @Test fun zeroBalanceStaysReadableWhenTheOverdraftQueryIsRejected() {
         // 很多卡不支持 P1=02：回错误状态字或长度不对时，没有透支信息，余额照常是 0，后面照常读
         for (reply in listOf("6A86", "6D00", "6982", "00009000")) {
-            val card = (read(
+            val card = cardOf(read(
                 select to "9000", balance to "000000009000", "805C020204" to reply,
                 info to publicInfo, "00B201C400" to "6A83",
-            ) as TransitResult.Success).card
-            assertEquals(reply, 0L, card.balanceFen)
+            ))
+            assertEquals(reply, 0L, card.balanceMinor)
             assertEquals("3100000000000000001", card.cardNumber)
-            assertNull(card.transactionsError)
+            assertTrue(card.gaps.isEmpty())
         }
     }
 
     @Test fun keepsBalanceNumberAndEarlierRecordsWhenARecordFails() {
         val first = "0002000000000001F409000000000001202412291417409000"
         val second = "00010000000000271002000000000002202412010930009000"
-        for ((failing, detail) in listOf("6A82" to "6A82", "6F00" to "6F00", "00809000" to "第 3 条", "断开" to "第 3 条")) {
-            val card = (read(
+        val expected = listOf(
+            "6A82" to TransitGap(TransitPart.TRANSACTIONS, TransitGap.Cause.REFUSED, sw = 0x6A82, read = 2),
+            "6F00" to TransitGap(TransitPart.TRANSACTIONS, TransitGap.Cause.REFUSED, sw = 0x6F00, read = 2),
+            "00809000" to TransitGap(TransitPart.TRANSACTIONS, TransitGap.Cause.MALFORMED, read = 2),
+            "断开" to TransitGap(TransitPart.TRANSACTIONS, TransitGap.Cause.LOST, read = 2),
+        )
+        for ((failing, gap) in expected) {
+            val card = cardOf(read(
                 *prefix,
                 "00B201C400" to first,
                 "00B202C400" to second,
                 "00B203C400" to failing,
-            ) as TransitResult.Success).card
-            assertEquals(2755L, card.balanceFen)
+            ))
+            assertEquals(2755L, card.balanceMinor)
             assertEquals("3100000000000000001", card.cardNumber)
             assertEquals(LocalDate.of(2034, 2, 28), card.validUntil)
             assertEquals(2, card.transactions.size)
             assertEquals(LocalDateTime.of(2024, 12, 1, 9, 30), card.transactions[1].time)
-            val error = card.transactionsError
-            assertTrue("$failing → $error", error != null && error.contains(detail))
+            assertEquals(failing, listOf(gap), card.gaps)
         }
         // 第一条就失败：没有记录，但有标记，不当成「卡里没有记录」
-        val none = (read(*prefix, "00B201C400" to "6A82") as TransitResult.Success).card
+        val none = cardOf(read(*prefix, "00B201C400" to "6A82"))
         assertTrue(none.transactions.isEmpty())
-        assertTrue(none.transactionsError!!.contains("第 1 条"))
+        assertEquals(listOf(TransitGap(TransitPart.TRANSACTIONS, TransitGap.Cause.REFUSED, sw = 0x6A82, read = 0)), none.gaps)
     }
 
     @Test fun handlesCorrectLengthAndChainedResponse() {
@@ -136,27 +162,27 @@ class TransitCardReaderTest {
             info to publicInfo,
             "00B201C400" to "6A83",
         )
-        assertEquals(2755L, (result as TransitResult.Success).card.balanceFen)
+        assertEquals(2755L, cardOf(result).balanceMinor)
     }
 
     @Test fun boundsRetriesAndRecognizesUnwrittenRecords() {
         val retries = Array(8) { select to "6C00" }
-        val failure = read(*retries) as TransitResult.Failed
-        assertTrue(failure.reason.contains("选择"))
+        assertEquals(TransitGap(TransitPart.IDENTIFY, TransitGap.Cause.MALFORMED), failedGap(read(*retries)))
         for (fill in listOf("00", "FF")) {
-            val card = (read(*prefix, "00B201C400" to fill.repeat(23) + "9000") as TransitResult.Success).card
+            val card = cardOf(read(*prefix, "00B201C400" to fill.repeat(23) + "9000"))
             assertTrue(card.transactions.isEmpty())
+            assertTrue(card.gaps.isEmpty())
         }
     }
 
     @Test fun preservesUnsignedAmountsAndTransactionsWithUnavailableMetadata() {
         val invalidDates = publicInfo.replace("2024022920340228", "20230229203A1201")
-        val card = (read(
+        val card = cardOf(read(
             select to "9000", balance to balanceResponse, info to invalidDates,
             "00B201C400" to "0002000000FFFFFFFF7F000000000000202412292400009000",
             "00B202C400" to "00010000000000006306FFFFFFFFFFFFFFFFFFFF0000009000",
             "00B203C400" to "6A83",
-        ) as TransitResult.Success).card
+        ))
         assertNull(card.validFrom)
         assertNull(card.validUntil)
         assertEquals(TransitTransaction(null, 4294967295L, TransitTransaction.Kind.OTHER, null), card.transactions[0])
@@ -169,7 +195,7 @@ class TransitCardReaderTest {
             val number = (i + 1).toString(16).padStart(2, '0')
             "00B2${number}C400" to "00010000000000000102000000000001202401010000009000"
         }
-        val card = (read(select to "9000", balance to balanceResponse, info to padded, *records) as TransitResult.Success).card
+        val card = cardOf(read(select to "9000", balance to balanceResponse, info to padded, *records))
         assertEquals("3100000000000000001", card.cardNumber)
         assertEquals(10, card.transactions.size)
     }

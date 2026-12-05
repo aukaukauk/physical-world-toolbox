@@ -70,8 +70,14 @@ import dev.toolbox.core.nfc.NdefWriteResult
 import dev.toolbox.core.nfc.NfcAvailability
 import dev.toolbox.core.nfc.NfcReader
 import dev.toolbox.core.nfc.NfcTagSummary
+import dev.toolbox.core.nfc.apdu.swHex
 import dev.toolbox.core.nfc.textRecord
 import dev.toolbox.core.nfc.transit.TransitCard
+import dev.toolbox.core.nfc.transit.TransitCode
+import dev.toolbox.core.nfc.transit.TransitCurrency
+import dev.toolbox.core.nfc.transit.TransitField
+import dev.toolbox.core.nfc.transit.TransitGap
+import dev.toolbox.core.nfc.transit.TransitPart
 import dev.toolbox.core.nfc.transit.TransitScheme
 import dev.toolbox.core.nfc.transit.TransitTransaction
 import dev.toolbox.core.nfc.uriRecord
@@ -207,7 +213,7 @@ fun NfcScreen(
                 title = stringResource(R.string.nfc_info_title),
                 closeContentDescription = stringResource(R.string.nfc_close_info),
                 rows = listOf(
-                    InfoSheetRow(stringResource(R.string.ui_info_measures), stringResource(R.string.nfc_info_measures)),
+                    InfoSheetRow(stringResource(R.string.ui_info_measures), stringResource(R.string.nfc_transit_info_measures)),
                     InfoSheetRow(stringResource(R.string.ui_info_range), stringResource(R.string.nfc_info_range)),
                     InfoSheetRow(stringResource(R.string.ui_info_caution), stringResource(R.string.nfc_info_caution)),
                     InfoSheetRow(stringResource(R.string.ui_info_failure), stringResource(R.string.nfc_info_failure)),
@@ -657,16 +663,29 @@ private fun WriteField(kind: WriteKind, initial: String, onText: (String) -> Uni
 private fun TransitSection(transit: TransitOutcome?) {
     val colors = ToolboxTheme.colors
     val typography = ToolboxTheme.typography
-    if (transit is TransitOutcome.Card) {
-        TransitCardView(transit.card)
+    if (transit is TransitOutcome.Cards) {
+        if (transit.cards.size > 1) {
+            NoteBar(
+                text = stringResource(R.string.nfc_transit_multi, transit.cards.size),
+                label = stringResource(R.string.ui_note_usage),
+            )
+        }
+        transit.cards.forEach { TransitCardView(it) }
     } else {
+        val known = stringResource(R.string.nfc_transit_known)
         val message = when (transit) {
-            null -> stringResource(R.string.nfc_transit_empty)
-            TransitOutcome.NotTransit -> stringResource(R.string.nfc_transit_not_tunion)
-            TransitOutcome.NoIsoDep -> stringResource(R.string.nfc_transit_no_isodep)
+            null -> stringResource(R.string.nfc_transit_waiting, known)
+            TransitOutcome.NotTransit -> stringResource(R.string.nfc_transit_not_recognized, known)
+            TransitOutcome.NoTech -> stringResource(R.string.nfc_transit_no_tech)
             TransitOutcome.ConnectFailed -> stringResource(R.string.nfc_transit_connect_failed)
-            is TransitOutcome.Failed -> stringResource(R.string.nfc_transit_failed, transit.reason)
-            is TransitOutcome.Card -> ""
+            is TransitOutcome.Interrupted -> stringResource(R.string.nfc_transit_interrupted)
+            is TransitOutcome.Failed -> stringResource(
+                R.string.nfc_transit_failed_at,
+                schemeName(transit.scheme),
+                partName(transit.gap.part),
+                causeText(transit.gap),
+            )
+            is TransitOutcome.Cards -> ""
         }
         ControlCard(title = stringResource(R.string.nfc_transit_title)) {
             Text(message, style = typography.note, color = if (transit == null) colors.inkSecondary else colors.ink)
@@ -676,41 +695,93 @@ private fun TransitSection(transit: TransitOutcome?) {
 }
 
 @Composable
+private fun schemeName(scheme: TransitScheme): String = stringResource(
+    when (scheme) {
+        TransitScheme.T_UNION -> R.string.nfc_scheme_tunion
+    },
+)
+
+@Composable
+private fun unitName(currency: TransitCurrency): String = stringResource(
+    when (currency) {
+        TransitCurrency.CNY -> R.string.nfc_transit_unit_cny
+    },
+)
+
+@Composable
+private fun partName(part: TransitPart): String = stringResource(
+    when (part) {
+        TransitPart.IDENTIFY -> R.string.nfc_transit_part_identify
+        TransitPart.BALANCE -> R.string.nfc_transit_part_balance
+        TransitPart.CARD_INFO -> R.string.nfc_transit_part_card_info
+        TransitPart.TRANSACTIONS -> R.string.nfc_transit_part_transactions
+        TransitPart.EXTRA -> R.string.nfc_transit_part_extra
+    },
+)
+
+@Composable
+private fun causeText(gap: TransitGap): String = when (gap.cause) {
+    TransitGap.Cause.LOST -> stringResource(R.string.nfc_transit_cause_lost)
+    TransitGap.Cause.REFUSED ->
+        stringResource(R.string.nfc_transit_cause_refused, gap.sw?.let(::swHex) ?: stringResource(R.string.value_missing))
+    TransitGap.Cause.MALFORMED -> stringResource(R.string.nfc_transit_cause_malformed)
+    TransitGap.Cause.OUT_OF_TIME -> stringResource(R.string.nfc_transit_cause_out_of_time)
+    TransitGap.Cause.IMPLAUSIBLE -> stringResource(R.string.nfc_transit_cause_implausible)
+}
+
+@Composable
 private fun TransitCardView(card: TransitCard) {
     val colors = ToolboxTheme.colors
     val typography = ToolboxTheme.typography
     val missing = stringResource(R.string.value_missing)
-    val from = formatDate(card.validFrom)
-    val until = formatDate(card.validUntil)
-    val valid = when {
-        from != null && until != null -> stringResource(R.string.nfc_valid_range, from, until)
-        else -> until ?: from ?: missing
-    }
-    val scheme = when (card.scheme) {
-        TransitScheme.T_UNION -> stringResource(R.string.nfc_scheme_tunion)
-    }
-    val balanceLabel = stringResource(R.string.nfc_transit_balance)
-    val unit = stringResource(R.string.nfc_transit_unit)
-    val balance = formatYuan(card.balanceFen)
-    FieldCard(
-        title = stringResource(R.string.nfc_transit_title),
-        rows = listOf(
-            stringResource(R.string.nfc_key_scheme) to scheme,
-            stringResource(R.string.nfc_key_card_number) to formatCardNumber(card.cardNumber),
-            stringResource(R.string.nfc_key_valid) to valid,
-        ),
-        top = {
-            Column(Modifier.semantics(mergeDescendants = true) { contentDescription = "$balanceLabel $balance $unit" }) {
-                Text(balanceLabel, style = typography.label, color = colors.inkSecondary)
-                HeroReading(value = balance, unit = unit, style = typography.readingLarge, unitStyle = typography.unitMedium)
+    val fields = card.scheme.fields
+    val currency = card.scheme.currency
+    val rows = buildList {
+        add(stringResource(R.string.nfc_key_scheme) to schemeName(card.scheme))
+        if (TransitField.CARD_NUMBER in fields) {
+            add(stringResource(R.string.nfc_key_card_number) to (formatCardNumber(card.cardNumber) ?: missing))
+        }
+        if (TransitField.VALIDITY in fields) {
+            val from = formatDate(card.validFrom)
+            val until = formatDate(card.validUntil)
+            val valid = when {
+                from != null && until != null -> stringResource(R.string.nfc_valid_range, from, until)
+                else -> until ?: from ?: missing
             }
-        },
-    )
-    ControlCard(title = stringResource(R.string.nfc_transit_tx_title)) {
-        val txError = card.transactionsError
-        if (txError != null) {
+            add(stringResource(R.string.nfc_key_valid) to valid)
+        }
+    }
+    // 余额和卡信息的缺口写在字段卡底部；记录的缺口写在记录卡里
+    val fieldGaps = card.gaps.filter { it.part != TransitPart.TRANSACTIONS }
+    val balanceLabel = stringResource(R.string.nfc_transit_balance)
+    val unit = unitName(currency)
+    val balance = card.balanceMinor?.let { formatMoney(it, currency) }
+    val balanceDescription = if (balance != null) "$balanceLabel $balance $unit" else stringResource(R.string.nfc_transit_balance_missing)
+    ControlCard(title = stringResource(R.string.nfc_transit_title)) {
+        Column(Modifier.semantics(mergeDescendants = true) { contentDescription = balanceDescription }) {
+            Text(balanceLabel, style = typography.label, color = colors.inkSecondary)
+            // 没读到时写「—」，版面和读到时一样大
+            HeroReading(value = balance ?: missing, unit = unit, style = typography.readingLarge, unitStyle = typography.unitMedium)
+        }
+        rows.forEach { (k, v) ->
+            Separator()
+            FieldRow(k, v)
+        }
+        if (fieldGaps.isNotEmpty()) {
+            Separator()
             Text(
-                stringResource(R.string.nfc_transit_tx_incomplete, txError, card.transactions.size),
+                fieldGaps.map { stringResource(R.string.nfc_transit_gap_field, partName(it.part), causeText(it)) }.joinToString(""),
+                style = typography.note,
+                color = colors.ink,
+            )
+        }
+    }
+    if (TransitField.TRANSACTIONS !in fields) return
+    ControlCard(title = stringResource(R.string.nfc_transit_tx_title)) {
+        val txGap = card.gaps.firstOrNull { it.part == TransitPart.TRANSACTIONS }
+        if (txGap != null) {
+            Text(
+                stringResource(R.string.nfc_transit_gap_tx, causeText(txGap), card.transactions.size),
                 style = typography.note,
                 color = colors.ink,
             )
@@ -720,22 +791,30 @@ private fun TransitCardView(card: TransitCard) {
         }
         card.transactions.forEachIndexed { index, tx ->
             if (index > 0) Separator()
-            TransactionRow(tx)
+            TransactionRow(tx, currency)
         }
     }
 }
 
 @Composable
-private fun TransactionRow(tx: TransitTransaction) {
+private fun TransactionRow(tx: TransitTransaction, currency: TransitCurrency) {
     val colors = ToolboxTheme.colors
     val typography = ToolboxTheme.typography
-    val kind = stringResource(
-        when (tx.kind) {
-            TransitTransaction.Kind.PURCHASE -> R.string.nfc_tx_purchase
-            TransitTransaction.Kind.RECHARGE -> R.string.nfc_tx_recharge
-            TransitTransaction.Kind.OTHER -> R.string.nfc_tx_other
-        },
-    )
+    val missing = stringResource(R.string.value_missing)
+    val detail = buildList {
+        add(
+            stringResource(
+                when (tx.kind) {
+                    TransitTransaction.Kind.PURCHASE -> R.string.nfc_tx_purchase
+                    TransitTransaction.Kind.RECHARGE -> R.string.nfc_tx_recharge
+                    TransitTransaction.Kind.OTHER -> R.string.nfc_tx_other
+                },
+            ),
+        )
+        tx.terminal?.let { add(stringResource(R.string.nfc_tx_terminal, it)) }
+        addAll(codeTexts(tx.codes))
+        tx.balanceAfterMinor?.let { add(stringResource(R.string.nfc_transit_tx_balance_after, formatMoney(it, currency))) }
+    }
     Row(
         Modifier
             .fillMaxWidth()
@@ -744,19 +823,27 @@ private fun TransactionRow(tx: TransitTransaction) {
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(Modifier.weight(1f)) {
-            Text(
-                formatDateTime(tx.time) ?: stringResource(R.string.value_missing),
-                style = typography.numericLabel,
-                color = colors.ink,
-            )
-            val terminal = tx.terminal
-            Text(
-                if (terminal != null) "$kind · ${stringResource(R.string.nfc_tx_terminal, terminal)}" else kind,
-                style = typography.label,
-                color = colors.inkSecondary,
-            )
+            Text(transitWhen(tx) ?: missing, style = typography.numericLabel, color = colors.ink)
+            Text(detail.joinToString(" · "), style = typography.label, color = colors.inkSecondary)
         }
-        Text(formatTransactionAmount(tx), style = typography.readingInline, color = colors.ink)
+        Text(formatTransactionAmount(tx, currency) ?: missing, style = typography.readingInline, color = colors.ink)
+    }
+}
+
+/** 记录里的原始代码：机构、进出站（有进有出时合成一段）、线路，按这个顺序。 */
+@Composable
+private fun codeTexts(codes: List<TransitCode>): List<String> {
+    fun first(kind: TransitCode.Kind) = codes.firstOrNull { it.kind == kind }?.hex
+    val from = first(TransitCode.Kind.FROM)
+    val to = first(TransitCode.Kind.TO)
+    return buildList {
+        first(TransitCode.Kind.AGENCY)?.let { add(stringResource(R.string.nfc_transit_code_agency, it)) }
+        when {
+            from != null && to != null -> add(stringResource(R.string.nfc_transit_code_from_to, from, to))
+            from != null -> add(stringResource(R.string.nfc_transit_code_from, from))
+            to != null -> add(stringResource(R.string.nfc_transit_code_to, to))
+        }
+        first(TransitCode.Kind.LINE)?.let { add(stringResource(R.string.nfc_transit_code_line, it)) }
     }
 }
 
@@ -841,51 +928,106 @@ private fun NfcWriteTooLargePreview() = NfcPreviewFrame(
     ),
 )
 
-@Preview(name = "交通卡", widthDp = 390, heightDp = 1200)
-@Composable
-private fun NfcTransitPreview() = NfcPreviewFrame(
-    NfcUiState(
-        mode = NfcMode.TRANSIT,
-        transit = TransitOutcome.Card(
-            TransitCard(
-                scheme = TransitScheme.T_UNION,
-                cardNumber = "3100000000000000001",
-                balanceFen = 2350,
-                validFrom = LocalDate.of(2024, 2, 29),
-                validUntil = LocalDate.of(2034, 2, 28),
-                transactions = listOf(
-                    TransitTransaction(LocalDateTime.of(2024, 12, 29, 14, 17), 200, TransitTransaction.Kind.PURCHASE, "000000000001"),
-                    TransitTransaction(LocalDateTime.of(2024, 12, 1, 9, 30), 5000, TransitTransaction.Kind.RECHARGE, null),
-                ),
-            ),
-        ),
+private val previewTransitCard = TransitCard(
+    scheme = TransitScheme.T_UNION,
+    cardNumber = "3100000000000000001",
+    balanceMinor = 2350,
+    validFrom = LocalDate.of(2024, 2, 29),
+    validUntil = LocalDate.of(2034, 2, 28),
+    transactions = listOf(
+        TransitTransaction(LocalDateTime.of(2024, 12, 29, 14, 17), 200, TransitTransaction.Kind.PURCHASE, "000000000001"),
+        TransitTransaction(LocalDateTime.of(2024, 12, 1, 9, 30), 5000, TransitTransaction.Kind.RECHARGE, null),
     ),
 )
+
+private fun transitPreviewState(transit: TransitOutcome) = NfcUiState(mode = NfcMode.TRANSIT, transit = transit)
+
+@Preview(name = "交通卡", widthDp = 390, heightDp = 1200)
+@Composable
+private fun NfcTransitPreview() = NfcPreviewFrame(transitPreviewState(TransitOutcome.Cards(listOf(previewTransitCard))))
 
 @Preview(name = "交通卡 · 记录没读全 · 360 dp 大字", widthDp = 360, heightDp = 1200, fontScale = 1.3f)
 @Composable
 private fun NfcTransitIncompletePreview() = NfcPreviewFrame(
-    NfcUiState(
-        mode = NfcMode.TRANSIT,
-        transit = TransitOutcome.Card(
-            TransitCard(
-                scheme = TransitScheme.T_UNION,
-                cardNumber = "3100000000000000001",
-                balanceFen = 0,
-                validFrom = null,
-                validUntil = LocalDate.of(2034, 2, 28),
-                transactions = listOf(
-                    TransitTransaction(LocalDateTime.of(2024, 12, 29, 14, 17), 200, TransitTransaction.Kind.PURCHASE, "000000000001"),
+    transitPreviewState(
+        TransitOutcome.Cards(
+            listOf(
+                previewTransitCard.copy(
+                    balanceMinor = 0,
+                    validFrom = null,
+                    transactions = previewTransitCard.transactions.take(1),
+                    gaps = listOf(TransitGap(TransitPart.TRANSACTIONS, TransitGap.Cause.REFUSED, sw = 0x6A82, read = 1)),
                 ),
-                transactionsError = "读取第 2 条交易记录失败，状态字 6A82",
             ),
         ),
     ),
 )
 
-@Preview(name = "不是交通联合卡", widthDp = 390, heightDp = 844)
+@Preview(name = "交通卡 · 余额没读到 · 卡号有", widthDp = 390, heightDp = 1200)
 @Composable
-private fun NfcNotTransitPreview() = NfcPreviewFrame(NfcUiState(mode = NfcMode.TRANSIT, transit = TransitOutcome.NotTransit))
+private fun NfcTransitNoBalancePreview() = NfcPreviewFrame(
+    transitPreviewState(
+        TransitOutcome.Cards(
+            listOf(
+                previewTransitCard.copy(
+                    balanceMinor = null,
+                    gaps = listOf(TransitGap(TransitPart.BALANCE, TransitGap.Cause.IMPLAUSIBLE)),
+                ),
+            ),
+        ),
+    ),
+)
+
+@Preview(name = "交通卡 · 读到两个应用", widthDp = 390, heightDp = 2000)
+@Composable
+private fun NfcTransitTwoCardsPreview() = NfcPreviewFrame(
+    transitPreviewState(
+        TransitOutcome.Cards(
+            listOf(
+                previewTransitCard,
+                previewTransitCard.copy(
+                    cardNumber = null,
+                    balanceMinor = -125,
+                    validFrom = null,
+                    validUntil = null,
+                    transactions = listOf(
+                        TransitTransaction(
+                            time = null,
+                            amountMinor = 300,
+                            kind = TransitTransaction.Kind.PURCHASE,
+                            terminal = null,
+                            date = LocalDate.of(2024, 11, 30),
+                            balanceAfterMinor = 2050,
+                            codes = listOf(
+                                TransitCode(TransitCode.Kind.AGENCY, "0004"),
+                                TransitCode(TransitCode.Kind.FROM, "0008"),
+                                TransitCode(TransitCode.Kind.TO, "000E"),
+                            ),
+                        ),
+                        TransitTransaction(null, null, TransitTransaction.Kind.OTHER, null),
+                    ),
+                    gaps = listOf(TransitGap(TransitPart.CARD_INFO, TransitGap.Cause.LOST)),
+                ),
+            ),
+        ),
+    ),
+)
+
+@Preview(name = "交通卡 · 读到一半被拿开", widthDp = 390, heightDp = 844)
+@Composable
+private fun NfcTransitInterruptedPreview() = NfcPreviewFrame(transitPreviewState(TransitOutcome.Interrupted(TransitScheme.T_UNION)))
+
+@Preview(name = "交通卡 · 认出但被拒绝 · 360 dp 大字", widthDp = 360, heightDp = 1000, fontScale = 1.3f)
+@Composable
+private fun NfcTransitRefusedPreview() = NfcPreviewFrame(
+    transitPreviewState(
+        TransitOutcome.Failed(TransitScheme.T_UNION, TransitGap(TransitPart.BALANCE, TransitGap.Cause.REFUSED, sw = 0x6985)),
+    ),
+)
+
+@Preview(name = "不是交通卡", widthDp = 390, heightDp = 844)
+@Composable
+private fun NfcNotTransitPreview() = NfcPreviewFrame(transitPreviewState(TransitOutcome.NotTransit))
 
 @Preview(name = "NFC 未开启", widthDp = 390, heightDp = 844)
 @Composable
