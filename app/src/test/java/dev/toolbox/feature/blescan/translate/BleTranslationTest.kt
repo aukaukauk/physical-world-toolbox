@@ -65,10 +65,8 @@ class BleTranslationTest {
         val t = translate(mac)
         assertEquals(listOf(BleKind.APPLE_DEVICE), t.map { it.kind })
         assertEquals("离线的苹果设备", t[0].title)
-        val state = t[0].facts.single()
-        assertEquals(FactLabel.STATE, state.label)
-        assertEquals(FactValue.Code(ValueCode.SEPARATED), state.value)
-        assertFalse(state.inRow)
+        // 「已和主人分开」说的是跟踪器：手机、电脑自己就是主人的设备，完整帧只说明它没联网
+        assertTrue(t[0].facts.isEmpty())
         assertFalse(matchesFilter(mac, BleFilter(group = BleKindGroup.TRACKER)))
         assertTrue(matchesFilter(mac, BleFilter(group = BleKindGroup.OTHER)))
         // 同一段帧里状态字节说是 AirTag 的，照样是跟踪器

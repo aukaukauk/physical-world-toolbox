@@ -166,12 +166,12 @@ fun translate(ad: BleAdData, periodicIntervalMillis: Int? = null, deviceName: St
 
 /**
  * 查找网络认出来的那一条。离线的苹果手机、平板、电脑也发查找网络的帧，但它们不是跟踪器：
- * 归到「苹果设备」，不进「跟踪器」筛选；状态只在详情里写，不进列表行（「已和主人分开」说的是跟踪器）。
+ * 归到「苹果设备」，不进「跟踪器」筛选，也不写状态。「已和主人分开」「在主人身边」说的是跟踪器；
+ * 手机、电脑自己就是主人的设备，帧长只说明它没联网、在发离线查找广播，名称「离线的苹果设备」已经说了。
  */
 internal fun findNetworkTranslation(s: TrackerSighting): BleTranslation {
     if (s.network == TrackerNetwork.APPLE_FIND_MY && s.appleKind == AppleKind.DEVICE) {
-        val state = BleFact(FactLabel.STATE, FactValue.Code(stateCode(s.state)))
-        return BleTranslation(BleKind.APPLE_DEVICE, trackerTitle(s), BleOrigin.APPLE, listOf(state))
+        return BleTranslation(BleKind.APPLE_DEVICE, trackerTitle(s), BleOrigin.APPLE)
     }
     return trackerTranslation(s)
 }

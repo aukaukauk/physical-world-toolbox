@@ -2,7 +2,6 @@ package dev.toolbox.feature.blescan.translate
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
-import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -187,6 +186,6 @@ class BleDecodersTest {
         assertEquals("0.0", formatDecimal(-0.04, 1))
         assertEquals("1013.25", formatDecimal(1013.25, 2))
         assertEquals("−59", formatDecimal(-59.0, 0))
-        assertNotNull(formatDecimal(1e9, 3))
+        assertEquals("1000000000.000", formatDecimal(1e9, 3))
     }
 }
