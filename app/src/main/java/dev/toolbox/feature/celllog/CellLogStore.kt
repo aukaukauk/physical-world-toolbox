@@ -52,7 +52,7 @@ internal class FileCellLogStore(private val file: File) : CellLogStore {
 
     companion object {
         /**
-         * 放在 `noBackupFilesDir`：记录带位置历史，页面上说「只存本机」。清单允许备份、也没有备份规则，
+         * 放在 `noBackupFilesDir`：记录带位置历史，页面上说「只存本机」。AndroidManifest 允许备份、也没有备份规则，
          * 放在 `filesDir` 会进系统的云备份。
          */
         fun of(context: Context): FileCellLogStore =
