@@ -49,7 +49,7 @@ class WalletVariantsTest {
     private fun shenzhenInfo(number: String, from: String = "20200101", until: String = "20301231", tail: String = "00000000") =
         "00".repeat(16) + number + from + until + tail + "9000"
 
-    @Test fun readsAShenzhenCardWithALittleEndianCardNumber() {
+    @Test fun `reads a Shenzhen card with a little-endian card number`() {
         // 公开资料里的一段真实读卡数据（https://github.com/HaoTian22/TU-Reader/blob/main/TECHNICAL.md），
         // 卡号换成了别的数字：余额最高位置 1，卡号低字节在前
         val card = cardOf(
@@ -63,7 +63,7 @@ class WalletVariantsTest {
         )
         assertEquals(TransitScheme.SHENZHEN, card.scheme)
         assertEquals(1760L, card.balanceMinor)
-        // 按高字节在前读会是 3539590187
+        // 按高字节在前读会是 3539655723
         assertEquals("735902418", card.cardNumber)
         assertEquals(LocalDate.of(2020, 1, 1), card.validFrom)
         assertEquals(LocalDate.of(2030, 12, 31), card.validUntil)
@@ -71,7 +71,7 @@ class WalletVariantsTest {
         assertTrue(card.gaps.isEmpty())
     }
 
-    @Test fun writesTheShenzhenCardNumberWithoutLeadingZeros() {
+    @Test fun `writes the Shenzhen card number without leading zeros`() {
         val card = cardOf(
             read(
                 ShenzhenWallet,
@@ -84,7 +84,7 @@ class WalletVariantsTest {
         assertEquals("12345", card.cardNumber)
     }
 
-    @Test fun aZeroShenzhenCardNumberIsMissingButTheBalanceStays() {
+    @Test fun `a zero Shenzhen card number is missing but the balance stays`() {
         val card = cardOf(
             read(
                 ShenzhenWallet,
@@ -100,7 +100,7 @@ class WalletVariantsTest {
         assertEquals(listOf(TransitGap(TransitPart.CARD_INFO, TransitGap.Cause.MALFORMED)), card.gaps)
     }
 
-    @Test fun aShortOrRefusedShenzhenInfoFileOnlyCostsTheCardInfo() {
+    @Test fun `a short or refused Shenzhen info file only costs the card info`() {
         // 28 字节刚好装下有效期，够用
         val shortest = cardOf(
             read(
@@ -143,7 +143,7 @@ class WalletVariantsTest {
         assertEquals(listOf(TransitGap(TransitPart.CARD_INFO, TransitGap.Cause.REFUSED, 0x6A82)), refused.gaps)
     }
 
-    @Test fun aZeroShenzhenBalanceIsNotFollowedByAnOverdraftQuery() {
+    @Test fun `a zero Shenzhen balance is not followed by an overdraft query`() {
         val card = cardOf(
             read(
                 ShenzhenWallet,
@@ -156,7 +156,7 @@ class WalletVariantsTest {
         assertEquals(0L, card.balanceMinor)
     }
 
-    @Test fun readsShenzhenRecordsWithTheStandardLayout() {
+    @Test fun `reads Shenzhen records with the standard layout`() {
         val card = cardOf(
             read(
                 ShenzhenWallet,
@@ -177,14 +177,14 @@ class WalletVariantsTest {
         )
     }
 
-    @Test fun shenzhenSelectionHasThreeOutcomes() {
+    @Test fun `Shenzhen selection has three outcomes`() {
         // 没有这个应用、有但选不中：都不再发任何读命令
         assertEquals(WalletRead.Absent, read(ShenzhenWallet, shenzhenSelect to "6A82"))
         assertEquals(WalletRead.Refused(0x6985), read(ShenzhenWallet, shenzhenSelect to "6985"))
         assertTrue(read(ShenzhenWallet, shenzhenSelect to "9000", balance to "断开") is WalletRead.Recognized)
     }
 
-    @Test fun shenzhenIsTriedOnBothCardTypes() {
+    @Test fun `Shenzhen is tried on both card types`() {
         assertEquals(setOf(TransitTech.ISO_DEP_A, TransitTech.ISO_DEP_B), ShenzhenWallet.techs)
         assertEquals(listOf(0x18), ShenzhenWallet.recordFiles)
     }

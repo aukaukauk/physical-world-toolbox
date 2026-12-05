@@ -379,7 +379,7 @@ class TransitProberTest {
         Exchange(firstRecord, "6A83"),
     )
 
-    @Test fun aShenzhenOnlyCardIsFoundAfterTUnionIsAbsent() {
+    @Test fun `a Shenzhen-only card is found after T-Union is absent`() {
         for (tech in TransitTech.entries) {
             val tag = FakeTag(setOf(tech), arrayOf(Exchange(select, "6A82"), *shenzhenCard))
             val card = (probe(tag) as TransitResult.Success).cards.single()
@@ -390,7 +390,7 @@ class TransitProberTest {
         }
     }
 
-    @Test fun aCardWithTUnionAndShenzhenListsBothWithoutInterleavingCommands() {
+    @Test fun `a card with T-Union and Shenzhen lists both without interleaving commands`() {
         val tag = typeA(*tUnionCard, *shenzhenCard)
         val cards = (probe(tag) as TransitResult.Success).cards
         assertEquals(listOf(TransitScheme.T_UNION, TransitScheme.SHENZHEN), cards.map { it.scheme })
@@ -400,7 +400,7 @@ class TransitProberTest {
         assertEquals(expected, tag.sent)
     }
 
-    @Test fun shenzhenIsStillTriedAfterTUnionOnceTheProbeBudgetIsSpent() {
+    @Test fun `Shenzhen is still tried after T-Union once the probe budget is spent`() {
         val tag = typeA(
             Exchange(select, "9000"),
             Exchange(balance, "00000AC39000"),
@@ -411,9 +411,63 @@ class TransitProberTest {
         assertEquals(TransitScheme.T_UNION, (probe(tag) as TransitResult.Success).cards.single().scheme)
     }
 
-    @Test fun shenzhenIsNotProbedOnceTheCardIsGoneAfterTUnion() {
+    @Test fun `Shenzhen is not probed once the card is gone after T-Union`() {
         val tag = typeA(Exchange(select, "9000"), Exchange(balance, "断开"))
         assertEquals(TransitResult.Lost(TransitScheme.T_UNION), probe(tag))
         assertFalse(tag.sent.contains(shenzhenSelect))
+    }
+
+    @Test fun `a Shenzhen wallet lost right after selection is still listed next to T-Union`() {
+        val tag = typeA(*tUnionCard, Exchange(shenzhenSelect, "9000"), Exchange(balance, "断开"))
+        val cards = (probe(tag) as TransitResult.Success).cards
+        assertEquals(listOf(TransitScheme.T_UNION, TransitScheme.SHENZHEN), cards.map { it.scheme })
+        assertTrue(cards[0].gaps.isEmpty())
+        // 深圳通一项都没读到：各处写「—」，每一部分都说明是卡移开了
+        val shenzhen = cards[1]
+        assertNull(shenzhen.balanceMinor)
+        assertNull(shenzhen.cardNumber)
+        assertTrue(shenzhen.transactions.isEmpty())
+        assertEquals(
+            listOf(
+                TransitGap(TransitPart.BALANCE, TransitGap.Cause.LOST),
+                TransitGap(TransitPart.CARD_INFO, TransitGap.Cause.LOST),
+                TransitGap(TransitPart.TRANSACTIONS, TransitGap.Cause.LOST),
+            ),
+            shenzhen.gaps,
+        )
+        assertEquals(0, tag.reconnects)
+    }
+
+    @Test fun `a Shenzhen wallet whose balance is refused is still listed next to T-Union`() {
+        val tag = typeA(*tUnionCard, Exchange(shenzhenSelect, "9000"), Exchange(balance, "6985"))
+        val cards = (probe(tag) as TransitResult.Success).cards
+        assertEquals(listOf(TransitScheme.T_UNION, TransitScheme.SHENZHEN), cards.map { it.scheme })
+        assertTrue(cards[0].gaps.isEmpty())
+        val shenzhen = cards[1]
+        assertNull(shenzhen.balanceMinor)
+        assertNull(shenzhen.cardNumber)
+        assertEquals(
+            listOf(
+                TransitGap(TransitPart.BALANCE, TransitGap.Cause.REFUSED, 0x6985),
+                TransitGap(TransitPart.TRANSACTIONS, TransitGap.Cause.REFUSED, 0x6985),
+            ),
+            shenzhen.gaps,
+        )
+    }
+
+    @Test fun `an unreadable T-Union wallet keeps its place before a Shenzhen card that was read`() {
+        val tag = typeA(Exchange(select, "9000"), Exchange(balance, "6985"), *shenzhenCard)
+        val cards = (probe(tag) as TransitResult.Success).cards
+        assertEquals(listOf(TransitScheme.T_UNION, TransitScheme.SHENZHEN), cards.map { it.scheme })
+        assertNull(cards[0].balanceMinor)
+        assertEquals(
+            listOf(
+                TransitGap(TransitPart.BALANCE, TransitGap.Cause.REFUSED, 0x6985),
+                TransitGap(TransitPart.TRANSACTIONS, TransitGap.Cause.REFUSED, 0x6985),
+            ),
+            cards[0].gaps,
+        )
+        assertEquals(1760L, cards[1].balanceMinor)
+        assertTrue(cards[1].gaps.isEmpty())
     }
 }
