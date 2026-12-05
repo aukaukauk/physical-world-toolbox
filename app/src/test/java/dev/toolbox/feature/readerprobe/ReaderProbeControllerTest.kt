@@ -177,6 +177,28 @@ class ReaderProbeControllerTest {
         assertTrue(latest.active)
     }
 
+    @Test fun `pausing and coming back never flips listening`() = runTest(UnconfinedTestDispatcher()) {
+        // 开关触感按 listening 走：暂停再回来时它必须一直为真，否则用户没点也会振
+        val c = controller()
+        c.toggle()
+        val port = FakePort()
+        c.engage(port)
+        runCurrent()
+        val seen = mutableListOf<Boolean>()
+        backgroundScope.launch { c.state.collect { seen += it.listening } }
+        runCurrent()
+        c.release()
+        runCurrent()
+        assertFalse(latest.active)
+        c.engage(port)
+        runCurrent()
+        assertTrue(latest.active)
+        assertTrue(seen.isNotEmpty())
+        assertTrue(seen.all { it })
+        // 回来时只设一次首选，中间不撤
+        assertEquals(listOf("prefer", "observe=true", "listenOnly=true"), port.calls.takeLast(3))
+    }
+
     @Test fun `engage twice only enters once`() = runTest(UnconfinedTestDispatcher()) {
         val c = controller()
         c.toggle()

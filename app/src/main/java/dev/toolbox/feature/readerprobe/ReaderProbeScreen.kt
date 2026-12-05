@@ -21,7 +21,6 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -112,21 +111,17 @@ fun ReaderProbeRoute(nav: AppNavigator) {
         if (support != ProbeSupport.READY) vm.onUnavailable()
     }
 
-    // 除了「在前台」以外的条件；生命周期回调里用它判断回到前台时要不要重新进入
-    val wantWhenResumed = settled && !leaving && state.listening && support == ProbeSupport.READY
-    val currentWantWhenResumed by rememberUpdatedState(wantWhenResumed)
-    val want = resumed && wantWhenResumed
+    // 进入只走这一条路：回到前台时 want 由假变真再进。退出在 onDispose 里，由真变假时退一次，
+    // 由假变真时 release 什么也不做（暂停时已经退了），不会刚设首选又撤掉
+    val want = resumed && settled && !leaving && state.listening && support == ProbeSupport.READY
     DisposableEffect(hce, want) {
         if (hce != null && want) vm.engage(hce)
         onDispose { vm.release() }
     }
-    DisposableEffect(lifecycle, hce) {
+    // 暂停时必须同步退出，等重组再退就晚了；回到前台不在这里进，交给上面
+    DisposableEffect(lifecycle) {
         val observer = LifecycleEventObserver { _, event ->
-            when (event) {
-                Lifecycle.Event.ON_PAUSE -> vm.release()
-                Lifecycle.Event.ON_RESUME -> if (hce != null && currentWantWhenResumed) vm.engage(hce)
-                else -> Unit
-            }
+            if (event == Lifecycle.Event.ON_PAUSE) vm.release()
         }
         lifecycle.addObserver(observer)
         onDispose { lifecycle.removeObserver(observer) }
@@ -181,7 +176,8 @@ fun ReaderProbeScreen(
     val colors = ToolboxTheme.colors
     val typography = ToolboxTheme.typography
     val ready = support == ProbeSupport.READY
-    ToggleHaptic(state.active && ready, origin = "readerprobe")
+    // 按「点了开始」而不是「真的在观察模式里」：暂停再回来时后者会假→真一次，用户没点却振一下
+    ToggleHaptic(state.listening && ready, origin = "readerprobe")
     KeepScreenOn(state.listening && ready)
     ToolScaffold(
         title = stringResource(R.string.tool_reader_probe),

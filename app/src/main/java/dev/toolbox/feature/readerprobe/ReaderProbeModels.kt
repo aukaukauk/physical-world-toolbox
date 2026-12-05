@@ -81,7 +81,7 @@ data class ReaderProbeUiState(
     val phase: ProbePhase = ProbePhase.IDLE,
     val summary: ProbeSummary = ProbeSummary(),
 ) {
-    /** 真的在观察模式里（开关触感、亮屏按它）。 */
+    /** 真的在观察模式里。暂停再回来时会假→真一次，所以开关触感和亮屏按 [listening]，不按它。 */
     val active: Boolean get() = listening && phase == ProbePhase.LISTENING
 
     val failed: Boolean get() = phase == ProbePhase.FAILED
