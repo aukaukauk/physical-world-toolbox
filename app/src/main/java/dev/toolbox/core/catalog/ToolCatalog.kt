@@ -491,6 +491,7 @@ object ToolCatalog {
             ToolId.IR_SHUTTER, R.string.tool_ir_shutter, R.string.tool_ir_shutter_blurb, WIRELESS, E,
             requires = listOf(needs(Hardware.CONSUMER_IR)),
             tag = R.string.tool_ir_shutter_tag,
+            implemented = true,
         ),
         Tool(ToolId.VAULT, R.string.tool_vault, R.string.tool_vault_blurb, WIRELESS, E),
 
