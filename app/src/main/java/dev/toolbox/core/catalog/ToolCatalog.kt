@@ -201,6 +201,7 @@ object ToolCatalog {
             ToolId.FRICTION, R.string.tool_friction, R.string.tool_friction_blurb, MOTION, M,
             sources = listOf(DataSourceId.ACCELEROMETER),
             requires = listOf(needs(Hardware.ACCELEROMETER)),
+            implemented = true,
         ),
         Tool(
             ToolId.ELEVATOR, R.string.tool_elevator, R.string.tool_elevator_blurb, MOTION, M,
