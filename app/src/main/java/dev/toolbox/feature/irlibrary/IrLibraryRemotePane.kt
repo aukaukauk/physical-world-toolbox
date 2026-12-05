@@ -413,7 +413,11 @@ private fun MacroRow(summary: MacroSummary, armed: Boolean, enabled: Boolean, ra
         summary.block != null -> stringResource(R.string.irlibrary_macro_caption_blocked, summary.steps, blockText(summary.block, ranges))
         else -> ""
     }
-    val deleteDescription = stringResource(R.string.irlibrary_macro_delete_description, summary.name)
+    // 点过一次以后按钮写着「确认删除」，读屏也要念出再点就真删
+    val deleteDescription = stringResource(
+        if (armed) R.string.irlibrary_macro_delete_confirm_description else R.string.irlibrary_macro_delete_description,
+        summary.name,
+    )
     Row(
         modifier = Modifier
             .fillMaxWidth()

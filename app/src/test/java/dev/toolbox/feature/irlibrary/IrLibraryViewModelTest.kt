@@ -184,6 +184,11 @@ class IrLibraryViewModelTest {
         assertEquals(LibraryNotice.ImportFailed(ImportFailure.EMPTY), vm.state.value.notice)
         vm.onPickerMissing()
         assertEquals(LibraryNotice.ImportFailed(ImportFailure.NO_PICKER), vm.state.value.notice)
+        // 同样的失败再来一次也是一条新结果（触感靠序号认）
+        val seq = vm.state.value.noticeSeq
+        vm.onPickerMissing()
+        assertEquals(LibraryNotice.ImportFailed(ImportFailure.NO_PICKER), vm.state.value.notice)
+        assertEquals(seq + 1, vm.state.value.noticeSeq)
         assertTrue(vm.state.value.remotes.isEmpty())
         assertEquals(0, store.saves)
         assertTrue(store.files.isEmpty())
@@ -377,6 +382,55 @@ class IrLibraryViewModelTest {
         assertEquals(listOf(60_000L, 60_310L, 60_920L), emitter.starts)
         assertEquals(TimerOutcome.SENT, vm.state.value.timer.outcome)
         assertNull(vm.state.value.macroRun)
+    }
+
+    @Test
+    fun `stopping a macro the timer fired stops it for good`() = runTest(dispatcher) {
+        val emitter = FakeEmitter(scheduler)
+        val vm = viewModel(emitter)
+        vm.importAndOpen()
+        vm.saveSampleMacro()
+        vm.armTimer(CellKey.Macro(0))
+        vm.toggleTimer()
+        advanceTimeBy(60_100)
+        assertEquals(listOf(60_000L), emitter.starts)
+        assertTrue(vm.state.value.macroRun != null)
+        vm.stopMacro()
+        advanceUntilIdle()
+        assertEquals(listOf(60_000L), emitter.starts)
+        assertNull(vm.state.value.macroRun)
+        assertFalse(vm.state.value.keepAwake)
+        // 用户自己停的：不算发完，也不说定时被取消
+        assertNull(vm.state.value.timer.outcome)
+    }
+
+    @Test
+    fun `leaving the foreground while the timer's macro runs says the timer was cancelled`() = runTest(dispatcher) {
+        val emitter = FakeEmitter(scheduler)
+        val vm = viewModel(emitter)
+        vm.importAndOpen()
+        vm.saveSampleMacro()
+        vm.armTimer(CellKey.Macro(0))
+        vm.toggleTimer()
+        advanceTimeBy(60_100)
+        assertFalse(vm.state.value.timer.running)
+        vm.stopAll()
+        advanceUntilIdle()
+        assertEquals(listOf(60_000L), emitter.starts)
+        assertNull(vm.state.value.macroRun)
+        assertFalse(vm.state.value.keepAwake)
+        assertEquals(TimerOutcome.CANCELLED, vm.state.value.timer.outcome)
+    }
+
+    @Test
+    fun `leaving the foreground after the timer finished leaves its outcome alone`() = runTest(dispatcher) {
+        val vm = viewModel(FakeEmitter(scheduler))
+        vm.importAndOpen()
+        vm.armTimer()
+        vm.toggleTimer()
+        advanceUntilIdle()
+        vm.stopAll()
+        assertEquals(TimerOutcome.SENT, vm.state.value.timer.outcome)
     }
 
     @Test

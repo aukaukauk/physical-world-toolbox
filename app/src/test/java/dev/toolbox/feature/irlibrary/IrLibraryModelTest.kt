@@ -3,6 +3,7 @@ package dev.toolbox.feature.irlibrary
 import dev.toolbox.ui.haptics.HapticKind
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -119,10 +120,21 @@ class IrLibraryModelTest {
         assertEquals(HapticKind.CONFIRM, imported.haptic)
         assertEquals(HapticKind.REJECT, failed.haptic)
         assertNull(LibraryNotice.Deleted("TV").haptic)
-        assertEquals(HapticKind.CONFIRM, noticeHaptic(null, imported))
-        assertEquals(HapticKind.REJECT, noticeHaptic(imported, failed))
-        assertNull(noticeHaptic(failed, null))
-        assertNull(noticeHaptic(imported, imported))
+        assertEquals(HapticKind.CONFIRM, noticeHaptic(0, 1, imported))
+        assertEquals(HapticKind.REJECT, noticeHaptic(1, 2, failed))
+        assertNull(noticeHaptic(2, 2, null))
+        assertNull(noticeHaptic(1, 1, imported))
+        // 同样的失败再来一次，序号变了，照样振
+        assertEquals(HapticKind.REJECT, noticeHaptic(2, 3, failed))
+    }
+
+    @Test
+    fun `every new notice bumps the sequence even when it repeats`() {
+        val failed = LibraryNotice.ImportFailed(ImportFailure.NO_PICKER)
+        val once = IrLibraryUiState().withNotice(failed)
+        val twice = once.withNotice(failed)
+        assertEquals(failed, twice.notice)
+        assertNotEquals(once.noticeSeq, twice.noticeSeq)
     }
 
     @Test

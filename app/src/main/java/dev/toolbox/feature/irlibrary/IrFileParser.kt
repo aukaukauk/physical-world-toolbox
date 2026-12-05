@@ -162,7 +162,8 @@ internal fun parseLeBytes(text: String): Long? {
 }
 
 /**
- * IRDB 的 .csv。表头之后每个非空行按逗号拆，最后四段是协议、D、S、F，前面的拼回去当名字（去掉两头的引号），
+ * IRDB 的 .csv。表头之前的行（空行、`#` 注释）不看，和 [parseRemoteFile] 认文件的规则一致；没有表头时整个文件都不看。
+ * 表头之后每个非空行按逗号拆，最后四段是协议、D、S、F，前面的拼回去当名字（去掉两头的引号），
  * 这样名字里带逗号也不会错位。不足五段、数字不合法的行跳过并记下行号。
  */
 fun parseIrdb(lines: List<String>): ParseResult {
@@ -173,7 +174,7 @@ fun parseIrdb(lines: List<String>): ParseResult {
     for ((i, line) in lines.withIndex()) {
         if (line.isEmpty()) continue
         if (!headerSeen) {
-            headerSeen = true
+            headerSeen = line.equals(IRDB_HEADER, ignoreCase = true)
             continue
         }
         val signal = irdbRow(line)

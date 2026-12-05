@@ -123,18 +123,18 @@ class IrLibraryViewModel(
     fun import(document: ImportDocument) {
         val s = _state.value
         if (s.loaded && s.full) {
-            _state.update { it.copy(notice = LibraryNotice.ImportFailed(ImportFailure.FULL)) }
+            _state.update { it.withNotice(LibraryNotice.ImportFailed(ImportFailure.FULL)) }
             return
         }
         if (!s.canImport) return
-        // 先清掉上一条结果：同样的结果再来一次也算变化，触感照出
+        // 导入期间先收起上一条结果
         _state.update { it.copy(importing = true, notice = null) }
         viewModelScope.launch {
             val notice = when (val read = withContext(io) { readImport(document) }) {
                 is ImportRead.Failed -> LibraryNotice.ImportFailed(read.reason)
                 is ImportRead.Ok -> save(read)
             }
-            _state.update { it.copy(importing = false, notice = notice) }
+            _state.update { it.copy(importing = false).withNotice(notice) }
         }
     }
 
@@ -168,8 +168,7 @@ class IrLibraryViewModel(
 
     /** 系统里没有能选文件的应用。 */
     fun onPickerMissing() {
-        _state.update { it.copy(notice = null) }
-        _state.update { it.copy(notice = LibraryNotice.ImportFailed(ImportFailure.NO_PICKER)) }
+        _state.update { it.withNotice(LibraryNotice.ImportFailed(ImportFailure.NO_PICKER)) }
     }
 
     /** 打开一个遥控器：重新解析它的原文。读不出来时照样打开，页面说明文件丢了，可以删掉。 */
@@ -441,8 +440,7 @@ class IrLibraryViewModel(
                 index = it.index.withoutRemote(open.id),
                 open = null, tab = RemoteTab.KEYS, draft = null, timer = TimerState(),
                 failure = null, deleteArmed = false, macroDeleteArmed = null,
-                notice = LibraryNotice.Deleted(open.title),
-            )
+            ).withNotice(LibraryNotice.Deleted(open.title))
         }
         persist()
         viewModelScope.launch(io) {
@@ -468,7 +466,8 @@ class IrLibraryViewModel(
 
     /** 页面离开前台：停掉正在发的、宏和定时；定时被打断要留一句说明。打开的遥控器和编辑中的宏留着。 */
     fun stopAll() {
-        val cancelledTimer = _state.value.timer.running
+        // 到点以后倒计时已经清掉，但目标（尤其是宏）可能还在发：这时被打断也算定时取消了
+        val cancelledTimer = _state.value.timer.running || timerJob?.isActive == true
         stopEverything()
         if (cancelledTimer) {
             _state.update { it.copy(timer = it.timer.copy(outcome = TimerOutcome.CANCELLED)) }

@@ -168,7 +168,8 @@ fun IrLibraryScreen(state: IrLibraryUiState, actions: IrLibraryActions, modifier
     // 宏开始执行、定时开始各一下，停下也一下（按状态出）
     ToggleHaptic(on = state.keepAwake, origin = "irlibrary")
     // 导入的结果：成功确认、失败拒绝
-    TransitionHaptic(state.notice, origin = "irlibrary") { from, to -> noticeHaptic(from, to) }
+    // 按序号认「来了一条新结果」：连着两次一样的失败也各振一次
+    TransitionHaptic(state.noticeSeq, origin = "irlibrary") { from, to -> noticeHaptic(from, to, state.notice) }
 
     val open = state.open
     val hasBottomBar = state.hasEmitter && !(open != null && state.tab == RemoteTab.KEYS)
@@ -208,16 +209,18 @@ fun IrLibraryScreen(state: IrLibraryUiState, actions: IrLibraryActions, modifier
             return@ToolScaffold
         }
         val motion = ToolboxTheme.motion
-        // 遥控器退出的过渡期间 state.open 已经是 null，退出的那一份画最后一次的遥控器
-        val shownOpen = rememberLastNonNull(open)
+        // 遥控器退出的过渡期间 state.open 已经是 null、页签也回到了按键，格子随之清空；
+        // 退出的那一份整个按最后一次在遥控器里的状态画，免得淡出时格子消失、页签闪回
+        val shownState = rememberLastNonNull(state.takeIf { it.open != null })
         AnimatedContent(
             targetState = open != null,
             transitionSpec = { motion.contentSwap() },
             label = "irlibrary-layer",
         ) { inRemote ->
             SwapPane(ToolboxDimens.SectionGapCompact) {
-                if (inRemote && shownOpen != null) {
-                    RemotePane(state, shownOpen, actions)
+                val shownOpen = shownState?.open
+                if (inRemote && shownState != null && shownOpen != null) {
+                    RemotePane(shownState, shownOpen, actions)
                 } else {
                     LibraryPane(state, actions)
                 }
@@ -308,7 +311,7 @@ private fun noticeText(notice: LibraryNotice): String = when (notice) {
         append(stringResource(R.string.irlibrary_imported, notice.title, notice.count))
         if (notice.unsendable > 0) append(stringResource(R.string.irlibrary_imported_unsendable, notice.unsendable))
         if (notice.skippedAt.isNotEmpty()) {
-            append(stringResource(R.string.irlibrary_imported_skipped, notice.skippedAt.size, notice.skippedAt.take(3).joinToString("、")))
+            append(stringResource(R.string.irlibrary_imported_skipped, notice.skippedAt.size, notice.skippedAt.take(3).joinToString(stringResource(R.string.irlibrary_line_separator))))
         }
         if (notice.truncated) append(stringResource(R.string.irlibrary_imported_truncated, MAX_SIGNALS))
     }

@@ -159,6 +159,20 @@ class IrFileParserTest {
     }
 
     @Test
+    fun `comments before the IRDB header are not read as rows`() {
+        val text = listOf(
+            "# exported from irdb",
+            "",
+            "functionname,protocol,device,subdevice,function",
+            "POWER,NEC1,4,-1,8",
+        ).joinToString("\n")
+        val remote = ok(text)
+        assertEquals(RemoteFileFormat.IRDB, remote.format)
+        assertEquals(listOf(LibrarySignal("POWER", SignalBody.Irdb("NEC1", 4, -1, 8))), remote.signals)
+        assertEquals(emptyList<Int>(), remote.skippedAt)
+    }
+
+    @Test
     fun `IRDB rows stop at 200`() {
         val text = (listOf("functionname,protocol,device,subdevice,function") + List(205) { "K$it,NEC1,4,-1,$it" }).joinToString("\n")
         val remote = ok(text)

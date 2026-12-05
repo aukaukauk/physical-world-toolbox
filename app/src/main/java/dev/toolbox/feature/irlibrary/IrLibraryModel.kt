@@ -229,8 +229,12 @@ fun ImportError.toFailure(): ImportFailure = when (this) {
     ImportError.NO_SIGNALS -> ImportFailure.NO_SIGNALS
 }
 
-/** 触感规则：换成了一条新的结果才看它要不要振。 */
-fun noticeHaptic(from: LibraryNotice?, to: LibraryNotice?): HapticKind? = if (to != null && to != from) to.haptic else null
+/**
+ * 触感规则：来了一条新的结果（[IrLibraryUiState.noticeSeq] 从 [fromSeq] 变成了 [toSeq]）才看它要不要振。
+ * 不比较结果本身：连着两次同样的失败是两条结果，两次都要振。
+ */
+fun noticeHaptic(fromSeq: Int, toSeq: Int, notice: LibraryNotice?): HapticKind? =
+    if (notice != null && toSeq != fromSeq) notice.haptic else null
 
 /** 定时分钟的档位。 */
 val TIMER_MINUTES_LADDER: List<Int> = listOf(1, 2, 3, 5, 10, 15, 20, 30, 40, 45, 60, 90, 120)
@@ -268,6 +272,7 @@ data class MacroRun(val position: Int, val shot: Int, val total: Int)
  * @property deleteArmed 「删除」点了一次，3 秒内再点才删。
  * @property macroDeleteArmed 哪个宏的「删除」点了一次。
  * @property failure 上一次发射失败时系统给的原因。
+ * @property noticeSeq 每来一条新的 [notice] 加一；同样的结果再来一次也算新的，触感靠它认。
  */
 data class IrLibraryUiState(
     val hasEmitter: Boolean = true,
@@ -276,6 +281,7 @@ data class IrLibraryUiState(
     val index: LibraryIndex = LibraryIndex(),
     val importing: Boolean = false,
     val notice: LibraryNotice? = null,
+    val noticeSeq: Int = 0,
     val open: OpenRemote? = null,
     val tab: RemoteTab = RemoteTab.KEYS,
     val sending: Boolean = false,
@@ -287,6 +293,9 @@ data class IrLibraryUiState(
     val deleteArmed: Boolean = false,
     val macroDeleteArmed: Int? = null,
 ) {
+    /** 换上一条新的结果。 */
+    fun withNotice(notice: LibraryNotice): IrLibraryUiState = copy(notice = notice, noticeSeq = noticeSeq + 1)
+
     val remotes: List<RemoteEntry> get() = index.remotes
     val full: Boolean get() = remotes.size >= MAX_REMOTES
 
