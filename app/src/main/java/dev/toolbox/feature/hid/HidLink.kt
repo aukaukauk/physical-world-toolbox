@@ -76,8 +76,13 @@ class HidLink(
         val bt = adapter() ?: return false
         val l = object : BluetoothProfile.ServiceListener {
             override fun onServiceConnected(profile: Int, proxy: BluetoothProfile?) {
-                if (profile != BluetoothProfile.HID_DEVICE || listener !== this) return
+                if (profile != BluetoothProfile.HID_DEVICE) return
                 val device = proxy as? BluetoothHidDevice ?: return
+                if (listener !== this) {
+                    // 已经交还过（等太久判成不支持，或页面已离开）才迟到的代理：交还它，不留绑定
+                    guarded(Unit) { adapter()?.closeProfileProxy(BluetoothProfile.HID_DEVICE, device) }
+                    return
+                }
                 this@HidLink.proxy = device
                 hid = device
                 mutableEvents.tryEmit(HidEvent.ProxyReady)

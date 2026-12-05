@@ -46,6 +46,7 @@ fun sortHosts(hosts: Collection<HidHost>): List<HidHost> = hosts.sortedWith(
  * @property typingText 键入页签里的文字。
  * @property typingSent 这一次已经发出去的字符数。
  * @property typing 正在逐字发送。
+ * @property typingSending 这一次按下「发送」时定下的字符数；发送期间进度按它算，不跟着框里的文字变。
  */
 data class HidUiState(
     val link: HidLinkState = HidLinkState(),
@@ -59,11 +60,12 @@ data class HidUiState(
     val typingText: String = "",
     val typingSent: Int = 0,
     val typing: Boolean = false,
+    val typingSending: Int = 0,
 ) {
     val phase: HidPhase get() = link.phase
 
-    /** 键入页签里这段文字能发出去的字符数（只算前 [MAX_TYPING_CHARS] 个）。 */
-    val typingTotal: Int get() = typeableCount(typingText.take(MAX_TYPING_CHARS))
+    /** 键入页签里这段文字能发出去的字符数（只算前 [MAX_TYPING_CHARS] 个）；发送期间是这一次实际要发的数。 */
+    val typingTotal: Int get() = if (typing) typingSending else typeableCount(typingText.take(MAX_TYPING_CHARS))
 
     /** 「连到哪台设备」那张卡：等主机或正在连时出现。 */
     val showHosts: Boolean get() = phase == HidPhase.WAITING_HOST || phase == HidPhase.CONNECTING

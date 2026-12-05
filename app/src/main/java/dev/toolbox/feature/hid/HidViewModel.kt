@@ -73,17 +73,20 @@ class HidViewModel(
     /** 断开或停止时加一：排在 [sender] 上还没发的旧报告不再发。 */
     @Volatile private var generation = 0
 
+    /** 上一次处理过的蓝牙开关；系统事件抢先发现蓝牙关了时也改它，轮询就不再重复处理。 */
+    private var lastBluetooth: Boolean? = null
+
     /** 每秒查一次蓝牙开关；等主机时顺带刷新配对过的设备（新设备可能刚配对上）。 */
     private val poller: Flow<Unit> =
         if (port == null) {
             flowOf(Unit)
         } else {
             flow {
-                var last: Boolean? = null
+                lastBluetooth = null
                 while (true) {
                     val on = bluetoothOn()
-                    if (on != last) {
-                        last = on
+                    if (on != lastBluetooth) {
+                        lastBluetooth = on
                         onBluetooth(on)
                     }
                     if (on && core.value.showHosts) refreshHosts()
@@ -271,7 +274,7 @@ class HidViewModel(
         if (!s.link.connected) return
         val strokes = s.typingText.take(MAX_TYPING_CHARS).mapNotNull(::asciiKeystroke)
         if (strokes.isEmpty()) return
-        core.update { it.copy(typing = true, typingSent = 0) }
+        core.update { it.copy(typing = true, typingSent = 0, typingSending = strokes.size) }
         typingJob = viewModelScope.launch {
             strokes.forEachIndexed { i, stroke ->
                 send(REPORT_KEYBOARD, keyboardReport(stroke.modifiers, stroke.usage))
@@ -332,6 +335,12 @@ class HidViewModel(
             proxyEverReady = true
             proxyTimeout?.cancel()
             proxyTimeout = null
+        }
+        // 关蓝牙时系统先断代理、收回注册，比轮询早到：先按蓝牙关了处理，免得闪一下「被收回」还振一次失败
+        val lostWithBluetooth = event == HidEvent.ProxyLost || event == HidEvent.AppStatus(false)
+        if (lostWithBluetooth && core.value.phase != HidPhase.BLUETOOTH_OFF && !bluetoothOn()) {
+            lastBluetooth = false
+            onBluetooth(false)
         }
         reduce(event)
     }

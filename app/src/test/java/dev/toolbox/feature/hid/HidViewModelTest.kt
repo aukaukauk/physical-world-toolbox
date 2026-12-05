@@ -458,6 +458,59 @@ class HidViewModelTest {
         assertEquals(HidPhase.REGISTERING, vm.state.value.phase)
     }
 
+    /** 关蓝牙时系统事件先于轮询到达：直接进「蓝牙已关闭」，中途不出现失败，也不重复注销。 */
+    private fun TestScope.bluetoothOffBeforePoll(first: HidEvent) {
+        val vm = connected()
+        val phases = mutableListOf<HidPhase>()
+        backgroundScope.launch { vm.state.collect { phases += it.phase } }
+        runCurrent()
+        bluetooth = false
+        port.emit(first)
+        assertEquals(HidPhase.BLUETOOTH_OFF, vm.state.value.phase)
+        assertEquals(1, port.unregisters)
+        port.emit(if (first == HidEvent.ProxyLost) HidEvent.AppStatus(false) else HidEvent.ProxyLost)
+        advanceTimeBy(HidViewModel.BLUETOOTH_POLL_MILLIS * 3)
+        assertEquals(HidPhase.BLUETOOTH_OFF, vm.state.value.phase)
+        assertNull(vm.state.value.link.failure)
+        assertFalse(vm.state.value.link.proxyReady)
+        assertFalse(HidPhase.FAILED in phases)
+        assertEquals(1, port.unregisters)
+    }
+
+    @Test
+    fun `proxy lost before the poll notices bluetooth off never fails`() = runTest {
+        bluetoothOffBeforePoll(HidEvent.ProxyLost)
+    }
+
+    @Test
+    fun `registration dropped before the poll notices bluetooth off never fails`() = runTest {
+        bluetoothOffBeforePoll(HidEvent.AppStatus(false))
+    }
+
+    @Test
+    fun `proxy lost with bluetooth still on is a revoke`() = runTest {
+        val vm = connected()
+        port.emit(HidEvent.ProxyLost)
+        assertEquals(HidPhase.FAILED, vm.state.value.phase)
+        assertEquals(HidFailure.REVOKED, vm.state.value.link.failure)
+    }
+
+    @Test
+    fun `editing the text while sending keeps the progress line on what is being sent`() = runTest {
+        val vm = connected()
+        vm.setTypingText("abcdef")
+        vm.toggleTyping()
+        advanceTimeBy(2 * HidViewModel.KEY_GAP_MILLIS + 1)
+        vm.setTypingText("ab")
+        assertEquals(6, vm.state.value.typingTotal)
+        advanceTimeBy(20 * HidViewModel.KEY_GAP_MILLIS)
+        assertFalse(vm.state.value.typing)
+        assertEquals(6, vm.state.value.typingSent)
+        assertEquals(typingReports("abcdef").map { it.toList() }, port.sentOf(REPORT_KEYBOARD).map { it.toList() })
+        // 发完以后按框里现在的文字算
+        assertEquals(2, vm.state.value.typingTotal)
+    }
+
     @Test
     fun `discoverable result shows and expires`() = runTest {
         val vm = newViewModel()

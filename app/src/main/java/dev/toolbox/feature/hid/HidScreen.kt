@@ -415,7 +415,13 @@ private fun HostsCard(state: HidUiState, actions: HidActions) {
                 val connecting = state.link.hostAddress.takeIf { state.phase == HidPhase.CONNECTING }
                 hosts.forEach { host ->
                     key(host.address) {
-                        HostRow(host, connecting = host.address == connecting, onClick = { actions.onConnect(host) })
+                        HostRow(
+                            host,
+                            connecting = host.address == connecting,
+                            // 正在连时点别的行没有作用，不给点
+                            enabled = state.phase == HidPhase.WAITING_HOST,
+                            onClick = { actions.onConnect(host) },
+                        )
                     }
                 }
             }
@@ -425,7 +431,7 @@ private fun HostsCard(state: HidUiState, actions: HidActions) {
 
 /** 一台配对过的设备：名称、地址末两段；点一下连它（照蓝牙扫描页的设备行）。 */
 @Composable
-private fun HostRow(host: HidHost, connecting: Boolean, onClick: () -> Unit) {
+private fun HostRow(host: HidHost, connecting: Boolean, enabled: Boolean, onClick: () -> Unit) {
     val colors = ToolboxTheme.colors
     val typography = ToolboxTheme.typography
     val name = host.name ?: stringResource(R.string.hid_host_unnamed)
@@ -438,7 +444,11 @@ private fun HostRow(host: HidHost, connecting: Boolean, onClick: () -> Unit) {
             .fillMaxWidth()
             .heightIn(min = ToolboxDimens.MinTouchTarget)
             .drawBehind { drawRect(divider, Offset.Zero, Size(size.width, 2.dp.toPx())) }
-            .pressable(onClickLabel = stringResource(R.string.hid_host_action), onClick = onClick)
+            .pressable(
+                enabled = enabled,
+                onClickLabel = stringResource(R.string.hid_host_action).takeIf { enabled },
+                onClick = onClick,
+            )
             .semantics { contentDescription = description }
             .padding(top = 8.dp, bottom = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -648,7 +658,7 @@ private fun TypingSection(state: HidUiState, actions: HidActions) {
             )
         },
     ) {
-        TypingField(state.typingText, actions.onTypingText)
+        TypingField(state.typingText, readOnly = state.typing, onText = actions.onTypingText)
         Text(
             stringResource(R.string.hid_typing_note, total, state.typingSent),
             style = typography.note,
@@ -657,9 +667,9 @@ private fun TypingSection(state: HidUiState, actions: HidActions) {
     }
 }
 
-/** 要发的文字：多行，最多显示 6 行（照 NFC 页的写入框）。 */
+/** 要发的文字：多行，最多显示 6 行（照 NFC 页的写入框）。发送期间只读：发出去的是按下「发送」那一刻的文字。 */
 @Composable
-private fun TypingField(initial: String, onText: (String) -> Unit) {
+private fun TypingField(initial: String, readOnly: Boolean, onText: (String) -> Unit) {
     val colors = ToolboxTheme.colors
     val typography = ToolboxTheme.typography
     val field = rememberTextFieldState(initial)
@@ -680,6 +690,7 @@ private fun TypingField(initial: String, onText: (String) -> Unit) {
         }
         BasicTextField(
             state = field,
+            readOnly = readOnly,
             textStyle = typography.cardTitle.copy(color = colors.ink),
             lineLimits = TextFieldLineLimits.MultiLine(maxHeightInLines = 6),
             cursorBrush = SolidColor(colors.ink),
@@ -722,6 +733,7 @@ private fun previewState(
         typingText = if (tab == HidTab.TYPING) "Hello, world!" else "",
         typingSent = if (tab == HidTab.TYPING) 5 else 0,
         typing = tab == HidTab.TYPING,
+        typingSending = if (tab == HidTab.TYPING) typeableCount("Hello, world!") else 0,
     )
 }
 
