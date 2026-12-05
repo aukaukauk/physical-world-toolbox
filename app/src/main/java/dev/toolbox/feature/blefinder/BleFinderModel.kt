@@ -1,0 +1,275 @@
+package dev.toolbox.feature.blefinder
+
+import dev.toolbox.core.audio.AudioOutputState
+import dev.toolbox.core.audio.StopReason
+import dev.toolbox.core.source.bluetooth.BleDevice
+import dev.toolbox.core.source.bluetooth.BleScanSnapshot
+import dev.toolbox.core.source.bluetooth.BleScanState
+import dev.toolbox.core.source.bluetooth.macTail
+import dev.toolbox.feature.blescan.brandOf
+import dev.toolbox.feature.blescan.stableSignalOrder
+import dev.toolbox.feature.blescan.translate.translate
+import kotlinx.coroutines.delay
+import kotlin.math.roundToInt
+
+/*
+ * 蓝牙寻物页面的状态和状态转换：选设备 ↔ 寻找、扫描快照 → 页面状态、提示的节拍循环。
+ * 不碰 Android 的类，单元测试覆盖；ViewModel 只做接线。
+ */
+
+/** 页面在哪一步。 */
+enum class FinderStage { PICK, SEEK }
+
+/** 提示从哪里出来。顺序就是「提示方式」里选项的顺序。 */
+enum class FinderMode(val sound: Boolean, val vibrate: Boolean) {
+    BOTH(true, true),
+    VIBRATION(false, true),
+    SOUND(true, false),
+}
+
+/** 本机能用的提示方式：没有马达时去掉含振动的，没有扬声器时去掉含声音的；两样都没有时只留「只声音」（选了也不响）。 */
+fun availableModes(canVibrate: Boolean, canSound: Boolean): List<FinderMode> =
+    FinderMode.entries.filter { (!it.vibrate || canVibrate) && (!it.sound || canSound) }.ifEmpty { listOf(FinderMode.SOUND) }
+
+/** 默认的提示方式：能都用就都用，否则第一个能用的。 */
+fun defaultMode(canVibrate: Boolean, canSound: Boolean): FinderMode = availableModes(canVibrate, canSound).first()
+
+/**
+ * 选设备列表的一行。
+ *
+ * @property recognized 认出来的名称（广播翻译）或厂商名；都没有为 null。
+ */
+data class FinderPickRow(val address: String, val name: String?, val tail: String, val recognized: String?, val rssiDbm: Int)
+
+fun finderPickRow(device: BleDevice): FinderPickRow = FinderPickRow(
+    address = device.address,
+    name = device.name,
+    tail = macTail(device.address),
+    recognized = translate(device).firstOrNull()?.rowTitle ?: brandOf(device),
+    rssiDbm = device.rssiDbm.roundToInt(),
+)
+
+/**
+ * 用户操作留下的状态。
+ *
+ * @property target 要找的设备的完整地址；null 时在选设备。
+ * @property fromPicker 目标是在本页选的（返回键先回到选设备）；带地址进来的为 false。
+ * @property feedbackOn 提示开着（「暂停提示」按下后为 false）。
+ */
+data class FinderControls(
+    val target: String? = null,
+    val fromPicker: Boolean = false,
+    val feedbackOn: Boolean = true,
+    val mode: FinderMode = FinderMode.BOTH,
+) {
+    /** 寻找中、提示开着：要跑节拍循环。 */
+    val wantsFeedback: Boolean get() = target != null && feedbackOn
+
+    /** 要开声音输出。 */
+    val wantsSound: Boolean get() = wantsFeedback && mode.sound
+}
+
+/** 选中一台（在本页的列表里点的）：开始找，提示打开。 */
+fun FinderControls.picked(address: String): FinderControls = copy(target = address, fromPicker = true, feedbackOn = true)
+
+/** 回到选设备。 */
+fun FinderControls.backToPick(): FinderControls = copy(target = null, fromPicker = false)
+
+/** 改找另一台（换了地址的候选）。从哪里进来的不变。 */
+fun FinderControls.switchedTo(address: String): FinderControls = copy(target = address)
+
+/**
+ * 页面状态。
+ *
+ * @property present 本机有低功耗蓝牙。
+ * @property scan 最近一份快照的扫描状态；还没有快照为 null。
+ * @property nearby 附近一共几台（选设备时的台数）。
+ * @property rows 选设备列表（信号强的在前，带回差，最多 [FINDER_PICK_LIMIT] 行）。
+ * @property target 要找的那台：地址尾、名称；选设备时为 null。
+ * @property candidate 目标收不到时「可能是它换了地址」的那一台（[sameLooking]）。
+ * @property audioStop 声音没开成或被停下的原因（耳机拔出等），振动照常。
+ */
+data class BleFinderUiState(
+    val present: Boolean = true,
+    val stage: FinderStage = FinderStage.PICK,
+    val fromPicker: Boolean = false,
+    val scan: BleScanState? = null,
+    val failureCode: Int? = null,
+    val nearby: Int = 0,
+    val rows: List<FinderPickRow> = emptyList(),
+    val rowsCapped: Boolean = false,
+    val target: FinderTarget? = null,
+    val reading: FinderReading = FinderReading(),
+    val candidate: FinderPickRow? = null,
+    val feedbackOn: Boolean = true,
+    val mode: FinderMode = FinderMode.BOTH,
+    val modes: List<FinderMode> = FinderMode.entries,
+    val audioStop: StopReason? = null,
+) {
+    val seeking: Boolean get() = stage == FinderStage.SEEK
+
+    /** 现在正在一下一下地提示。 */
+    val hinting: Boolean get() = seeking && feedbackOn && reading.intervalMillis != null
+
+    /** 收不到超过 [LOST_HINT_SECONDS]：读数区下面说可能的原因。 */
+    val lostLong: Boolean get() = seeking && !reading.heard && reading.silentSeconds > LOST_HINT_SECONDS
+}
+
+/** 要找的那台。[name] 是广播名，没有时用认出来的名称；都没有为 null。 */
+data class FinderTarget(val address: String, val tail: String, val name: String?)
+
+/**
+ * 把扫描快照和用户操作合成页面状态，同时记着选设备列表的顺序和目标的读数。
+ * [initialTarget] 是带地址进来时的目标：第一份快照可能比第一次 [state] 先到，也要算进去。
+ * 不是线程安全的：所有调用都在同一个协程里按顺序来（ViewModel 把几路输入合并成一条流）。
+ */
+class FinderModel(initialTarget: String? = null) {
+    private var snapshot: BleScanSnapshot? = null
+    private var pickOrder: List<String> = emptyList()
+    private var target: String? = initialTarget
+    private var tracker = FinderTracker()
+    private var reading = FinderReading()
+
+    /** 新的一份快照（每秒一份）。 */
+    fun onSnapshot(s: BleScanSnapshot) {
+        snapshot = s
+        pickOrder = stableSignalOrder(pickOrder, s.devices)
+        target?.let { reading = tracker.onSnapshot(s, it) }
+    }
+
+    /** 换了目标（或回到选设备）：从头跟；已经有快照的话马上算一次，不用等下一秒。 */
+    fun setTarget(address: String?) {
+        if (address == target) return
+        target = address
+        tracker = FinderTracker()
+        reading = FinderReading()
+        val s = snapshot
+        if (address != null && s != null) reading = tracker.onSnapshot(s, address)
+    }
+
+    /** 权限没了：全部清掉，目标保留。 */
+    fun reset() {
+        snapshot = null
+        pickOrder = emptyList()
+        tracker = FinderTracker()
+        reading = FinderReading()
+    }
+
+    fun state(controls: FinderControls, present: Boolean, modes: List<FinderMode>): BleFinderUiState {
+        setTarget(controls.target)
+        val s = snapshot
+        val devices = s?.devices.orEmpty()
+        val address = controls.target
+        val common = BleFinderUiState(
+            present = present,
+            scan = s?.state,
+            failureCode = s?.failureCode,
+            nearby = devices.size,
+            feedbackOn = controls.feedbackOn,
+            mode = controls.mode.takeIf { it in modes } ?: modes.first(),
+            modes = modes,
+        )
+        if (address == null) {
+            val rank = HashMap<String, Int>(pickOrder.size * 2)
+            pickOrder.forEachIndexed { i, a -> rank[a] = i }
+            val sorted = devices.sortedWith(
+                compareBy<BleDevice> { rank[it.address] ?: Int.MAX_VALUE }.thenByDescending { it.rssiDbm }.thenBy { it.address },
+            )
+            return common.copy(
+                rows = sorted.take(FINDER_PICK_LIMIT).map(::finderPickRow),
+                rowsCapped = sorted.size > FINDER_PICK_LIMIT,
+            )
+        }
+        val device = reading.device
+        val candidate = if (!reading.heard && device != null && s != null) sameLooking(device, s) else null
+        return common.copy(
+            stage = FinderStage.SEEK,
+            fromPicker = controls.fromPicker,
+            target = FinderTarget(
+                address = address,
+                tail = macTail(address),
+                name = device?.name ?: device?.let { translate(it).firstOrNull()?.rowTitle },
+            ),
+            reading = reading,
+            candidate = candidate?.let(::finderPickRow),
+        )
+    }
+}
+
+/**
+ * 读数区左上角的状态。
+ *
+ * 扫描没在进行时说扫描的状态；收不到目标时说多久没收到；然后是暂停；最后是远近（「就在附近」优先于趋势）。
+ */
+enum class FinderChip { STARTING, WAITING, FAILED, BLOCKED, SILENT, PAUSED, NEAR, SETTLING, WARMER, COLDER, STEADY }
+
+fun finderChip(state: BleFinderUiState): FinderChip = when {
+    state.scan == null -> FinderChip.STARTING
+    state.scan == BleScanState.WAITING -> FinderChip.WAITING
+    state.scan == BleScanState.FAILED -> FinderChip.FAILED
+    state.scan != BleScanState.SCANNING -> FinderChip.BLOCKED
+    !state.reading.heard -> FinderChip.SILENT
+    !state.feedbackOn -> FinderChip.PAUSED
+    state.reading.near -> FinderChip.NEAR
+    else -> when (state.reading.trend) {
+        FinderTrend.SETTLING -> FinderChip.SETTLING
+        FinderTrend.WARMER -> FinderChip.WARMER
+        FinderTrend.COLDER -> FinderChip.COLDER
+        FinderTrend.STEADY -> FinderChip.STEADY
+    }
+}
+
+/** 页面上要说明的声音停止原因：想要声音、声音却停着，且不是自己停的。 */
+fun audioStopShown(output: AudioOutputState, wantsSound: Boolean): StopReason? {
+    if (!wantsSound) return null
+    val stop = (output as? AudioOutputState.Idle)?.lastStop ?: return null
+    return stop.takeIf { it != StopReason.REQUESTED }
+}
+
+/** 快照的时间戳早于订阅时刻这么多就不要：数据源会先重放上一份，可能是很久以前别的页面留下的。 */
+const val REPLAY_GRACE_NANOS = 2_000_000_000L
+
+fun freshSnapshot(timestampNanos: Long, subscribedNanos: Long): Boolean = timestampNanos >= subscribedNanos - REPLAY_GRACE_NANOS
+
+/** 收不到目标时隔多久再看一次。 */
+const val FEEDBACK_POLL_MILLIS = 200L
+
+/**
+ * 提示的节拍循环，一直跑到被取消。每次醒来读最新的间隔（[interval]，收不到为 null）：到点了就按 [mode]
+ * 放一声（[beep]）、振一下（[vibrate]，两次之间至少 [VIBRATE_MIN_GAP_MILLIS]），没到点就睡到点，
+ * 但一次最多睡 [FEEDBACK_POLL_MILLIS]，间隔变短时最多晚这么久跟上。收不到时不提示，重新收到时马上响一下。
+ *
+ * 用协程的 `delay` 排，不按音频的采样位置排（见 [FinderBeeper]）。
+ */
+suspend fun runFinderFeedback(
+    interval: () -> Int?,
+    mode: () -> FinderMode,
+    nowMillis: () -> Long,
+    beep: () -> Unit,
+    vibrate: () -> Unit,
+) {
+    var lastBeep: Long? = null
+    var lastVibrate: Long? = null
+    while (true) {
+        val i = interval()
+        val now = nowMillis()
+        if (i == null) {
+            lastBeep = null
+            delay(FEEDBACK_POLL_MILLIS)
+            continue
+        }
+        val due = lastBeep?.plus(i) ?: now
+        if (now >= due) {
+            val m = mode()
+            if (m.sound) beep()
+            if (m.vibrate && shouldVibrate(now, lastVibrate)) {
+                vibrate()
+                lastVibrate = now
+            }
+            lastBeep = now
+            delay(minOf(i.toLong(), FEEDBACK_POLL_MILLIS))
+        } else {
+            delay(minOf(due - now, FEEDBACK_POLL_MILLIS))
+        }
+    }
+}

@@ -416,6 +416,7 @@ object ToolCatalog {
             permissions = setOf(NEARBY_DEVICES),
             sources = listOf(DataSourceId.BLUETOOTH),
             requires = listOf(needs(Hardware.BLUETOOTH_LE)),
+            implemented = true,
         ),
         Tool(
             ToolId.TRACKER_RADAR, R.string.tool_tracker_radar, R.string.tool_tracker_radar_blurb, WIRELESS, M,

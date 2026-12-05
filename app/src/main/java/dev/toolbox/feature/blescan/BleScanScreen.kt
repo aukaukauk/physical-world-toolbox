@@ -151,6 +151,7 @@ fun BleScanRoute(nav: AppNavigator) {
             onGroup = vm::setGroup,
             onSelect = vm::select,
             onOpenGatt = nav::openGattDevice,
+            onOpenFinder = nav::openBleFinder,
         ),
     )
 }
@@ -171,6 +172,8 @@ class BleScanActions(
     val onSelect: (String?) -> Unit = {},
     /** 用 GATT 浏览器连这台设备（完整地址）。 */
     val onOpenGatt: (String) -> Unit = {},
+    /** 用蓝牙寻物找这台设备（完整地址）。 */
+    val onOpenFinder: (String) -> Unit = {},
 )
 
 /**
@@ -289,7 +292,7 @@ fun BleScanScreen(
                         stringResource(R.string.blescan_blocked_title),
                         stringResource(R.string.blescan_rationale),
                     )
-                    BodyKind.DETAIL -> shownDetail?.let { DetailContent(it, state.running, actions.onOpenGatt) }
+                    BodyKind.DETAIL -> shownDetail?.let { DetailContent(it, state.running, actions.onOpenGatt, actions.onOpenFinder) }
                     BodyKind.LIST -> ListContent(state, actions, returnTo) { returnTo = null }
                 }
             }
@@ -637,12 +640,13 @@ private fun SignalBar(fraction: Float, modifier: Modifier = Modifier) {
 // ── 详情模式 ──
 
 @Composable
-private fun DetailContent(detail: BleDetail, running: Boolean, onOpenGatt: (String) -> Unit) {
+private fun DetailContent(detail: BleDetail, running: Boolean, onOpenGatt: (String) -> Unit, onOpenFinder: (String) -> Unit) {
     DetailPanel(detail, running)
     TranslationCard(detail.translations)
     HistoryCard(detail)
     FactsGrid(detail)
     GattEntry(detail.device, onOpenGatt)
+    FinderEntry(detail.device, onOpenFinder)
     val manufacturers = detail.manufacturers
     val services = detail.services
     WhiteCard {
@@ -678,6 +682,20 @@ private fun GattEntry(device: BleDevice, onOpenGatt: (String) -> Unit) {
         } else {
             EmptyLine(stringResource(R.string.gatt_entry_not_connectable))
         }
+    }
+}
+
+/** 进入蓝牙寻物：带着这台设备的地址直接开始找。 */
+@Composable
+private fun FinderEntry(device: BleDevice, onOpenFinder: (String) -> Unit) {
+    WhiteCard {
+        Header(stringResource(R.string.blefinder_entry_title), null)
+        EmptyLine(stringResource(R.string.blefinder_entry_text))
+        SecondaryActionButton(
+            text = stringResource(R.string.blefinder_entry_button),
+            onClick = { onOpenFinder(device.address) },
+            modifier = Modifier.fillMaxWidth(),
+        )
     }
 }
 
