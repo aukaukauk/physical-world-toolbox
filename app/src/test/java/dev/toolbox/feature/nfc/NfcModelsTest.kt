@@ -223,6 +223,32 @@ class NfcModelsTest {
     }
 
     @Test
+    fun `won amounts have no decimal point`() {
+        val krw = TransitCurrency.KRW
+        assertEquals("1590", formatMoney(1590, krw))
+        assertEquals("0", formatMoney(0, krw))
+        assertEquals("5000000", formatMoney(5_000_000, krw))
+        val ride = TransitTransaction(null, 1250, TransitTransaction.Kind.PURCHASE, null, balanceAfterMinor = 1590)
+        assertEquals("−1250", formatTransactionAmount(ride, krw))
+        assertEquals("+10000", formatTransactionAmount(ride.copy(amountMinor = 10000, kind = TransitTransaction.Kind.RECHARGE), krw))
+    }
+
+    @Test
+    fun `Korean cards show a card number and a validity row`() {
+        for (scheme in listOf(TransitScheme.TMONEY, TransitScheme.CASHBEE)) {
+            assertEquals(TransitCurrency.KRW, scheme.currency)
+            val card = TransitCard(scheme, null, 1590, null, null, emptyList())
+            assertEquals(listOf(TransitRow.CardNumber, TransitRow.Validity), card.fieldRows())
+            // 钱包信息整个取不出来：卡号、有效期两行都是「—」
+            assertEquals(R.string.nfc_transit_part_card_info, transitPartLabel(TransitPart.CARD_INFO, scheme, card))
+            // 卡号里有字母、日期照常读出：只说卡号没读到
+            val dated = card.copy(validFrom = LocalDate.of(2024, 4, 18), validUntil = LocalDate.of(2029, 4, 17))
+            assertEquals(R.string.nfc_transit_part_card_number, transitPartLabel(TransitPart.CARD_INFO, scheme, dated))
+        }
+        assertEquals("1234 5678 9012 3456", formatCardNumber("1234567890123456"))
+    }
+
+    @Test
     fun `a record without a year shows month, day and time only`() {
         val yearless = TransitTransaction(null, 200, TransitTransaction.Kind.PURCHASE, null, yearless = TransitYearlessTime(12, 5, 14, 17))
         assertEquals("12-05 14:17", transitWhen(yearless))

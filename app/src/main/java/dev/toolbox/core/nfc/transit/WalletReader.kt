@@ -6,7 +6,7 @@ import java.time.DateTimeException
 import java.time.LocalDate
 import java.time.LocalDateTime
 
-/** 按名选一种钱包应用、读下去的结果。 */
+/** 按名选一种钱包应用（国内电子钱包、韩国交通卡）、读下去的结果。 */
 internal sealed interface WalletRead {
     /** 卡上没有这个应用。 */
     data object Absent : WalletRead

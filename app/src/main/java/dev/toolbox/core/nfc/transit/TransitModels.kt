@@ -7,7 +7,7 @@ import java.time.LocalDateTime
 enum class TransitField { CARD_NUMBER, VALIDITY, TRANSACTIONS }
 
 /** [fractionDigits] 是这种卡记账的最小单位有几位小数，不一定是币种本身的。 */
-enum class TransitCurrency(val fractionDigits: Int) { CNY(2), JPY(0), HKD(1) }
+enum class TransitCurrency(val fractionDigits: Int) { CNY(2), JPY(0), HKD(1), KRW(0) }
 
 /** 认得的卡种，自带显示要用的币种和字段。 */
 enum class TransitScheme(val currency: TransitCurrency, val fields: Set<TransitField>) {
@@ -31,6 +31,12 @@ enum class TransitScheme(val currency: TransitCurrency, val fields: Set<TransitF
 
     /** 香港八达通。只读得到余额，按 0.1 港元记账；没有卡号、有效期，交易记录不认证读不到。 */
     OCTOPUS(TransitCurrency.HKD, emptySet()),
+
+    /** 韩国 T-money（KS X 6924）。 */
+    TMONEY(TransitCurrency.KRW, setOf(TransitField.CARD_NUMBER, TransitField.VALIDITY, TransitField.TRANSACTIONS)),
+
+    /** 韩国 Cashbee。和 T-money 同一个标准，按同一套布局读。 */
+    CASHBEE(TransitCurrency.KRW, setOf(TransitField.CARD_NUMBER, TransitField.VALIDITY, TransitField.TRANSACTIONS)),
 }
 
 /**
@@ -87,6 +93,9 @@ enum class TransitNotice {
 
     /** 余额是卡里存的数减去一个固定值，这里统一按 50 港元减；早年发的卡可能该减 35 港元，从卡上分不出。 */
     OCTOPUS_OFFSET,
+
+    /** 韩国卡的卡类型不是普通储值卡（后付费的交通信用卡、手机里的卡……），余额可能没有意义。 */
+    KSX_NOT_PREPAID,
 }
 
 /**
