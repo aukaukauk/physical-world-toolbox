@@ -1,0 +1,75 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- DiceRoute 的文案。资源名用 dice_ 前缀。 -->
+<resources>
+    <string name="dice_show_info">查看说明卡</string>
+    <string name="dice_info_title">说明卡</string>
+    <string name="dice_close_info">关闭说明卡</string>
+
+    <string name="dice_status_unsupported">本机不支持</string>
+    <string name="dice_unsupported_text">这台手机没有加速度计，摇不了。</string>
+    <string name="dice_status_idle">等你摇</string>
+    <string name="dice_status_shaking">摇动中</string>
+    <string name="dice_status_tumbling">滚动中</string>
+    <string name="dice_status_result">结果</string>
+    <string name="dice_status_tap">等你点</string>
+
+    <string name="dice_hint_idle">摇一摇手机，或者点「掷一次」。摇得越猛，滚得越久。</string>
+    <string name="dice_hint_tumbling">停下来才出结果。</string>
+    <string name="dice_hint_tap_only">加速度计没有读数，只能点「掷一次」。</string>
+
+    <string name="dice_heads">正面</string>
+    <string name="dice_tails">反面</string>
+
+    <string name="dice_description_none">还没掷</string>
+    <string name="dice_description_rolling">滚动中</string>
+    <string name="dice_description_coin">硬币，%1$s</string>
+    <string name="dice_description_single">%1$s，%2$d&#160;点</string>
+    <string name="dice_description_multiple">%1$d 个 %2$s：%3$s，共 %4$d&#160;点</string>
+
+    <string name="dice_card_intensity">摇动力度</string>
+    <string name="dice_card_tumble">滚动时长</string>
+    <string name="dice_card_rolls">已掷</string>
+    <string name="dice_unit_g">g</string>
+    <string name="dice_unit_seconds">秒</string>
+    <string name="dice_unit_times">次</string>
+
+    <string name="dice_control_title">骰子</string>
+    <string name="dice_count_caption">个数</string>
+    <string-array name="dice_kinds">
+        <item>硬币</item>
+        <item>D4</item>
+        <item>D6</item>
+        <item>D8</item>
+        <item>D10</item>
+        <item>D12</item>
+        <item>D20</item>
+        <item>D100</item>
+    </string-array>
+    <!-- 读屏念的名称，顺序和 dice_kinds 一样 -->
+    <string-array name="dice_kind_descriptions">
+        <item>硬币</item>
+        <item>四面骰</item>
+        <item>六面骰</item>
+        <item>八面骰</item>
+        <item>十面骰</item>
+        <item>十二面骰</item>
+        <item>二十面骰</item>
+        <item>百面骰</item>
+    </string-array>
+
+    <string name="dice_roll">掷一次</string>
+    <string name="dice_clear">清空</string>
+
+    <string name="dice_history">历史</string>
+    <string name="dice_history_empty">还没有结果。</string>
+    <string name="dice_history_single">#%1$d · %2$s</string>
+    <string name="dice_history_multiple">#%1$d · %2$s × %3$d</string>
+    <string name="dice_history_more">还有 %1$d 条更早的结果没有显示</string>
+
+    <string name="dice_limit">点数由系统的安全随机数决定。摇得越猛只是滚得越久，不改变每一面出现的概率，怎么摇都作不了弊。别拿它生成密码或做需要公证的抽签。</string>
+
+    <string name="dice_info_does">摇一摇手机或点按钮，掷骰子或抛硬币。加速度计只用来看你摇没摇、摇得多猛，决定数字滚多久；每个骰子停在哪一面由系统的安全随机数决定，每一面机会相等。</string>
+    <string name="dice_info_range">硬币、D4 到 D100，一次最多 6 个。</string>
+    <string name="dice_info_caution">点数由系统的安全随机数决定。摇得越猛只是滚得越久，不改变每一面出现的概率，怎么摇都作不了弊。别拿它生成密码或做需要公证的抽签。</string>
+    <string name="dice_info_failure">走路、坐车时的颠簸可能被当成摇动；摇得很轻不触发，点按钮。</string>
+</resources>

@@ -222,6 +222,7 @@ object ToolCatalog {
             ToolId.DICE, R.string.tool_dice, R.string.tool_dice_blurb, MOTION, M,
             sources = listOf(DataSourceId.ACCELEROMETER),
             requires = listOf(needs(Hardware.ACCELEROMETER)),
+            implemented = true,
         ),
 
         // ── 尺寸与角度 ──
