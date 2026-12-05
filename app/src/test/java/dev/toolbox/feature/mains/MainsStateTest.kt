@@ -110,7 +110,8 @@ class MainsStateTest {
         h.add(frame(MainsOutcome.Conflict, timeMillis = 4_000))
         h.add(frame(MainsOutcome.Reading(single), timeMillis = 5_000))
         val points = h.snapshot()
-        assertEquals(listOf(2_000L, 3_000L, 5_000L), points.map { it.timeMillis })
+        // 连着两秒没有读数只留一个断点，时间是其中最新的那一秒
+        assertEquals(listOf(2_000L, 4_000L, 5_000L), points.map { it.timeMillis })
         assertEquals(49.987, points[0].hz, 0.0)
         assertTrue(points[1].hz.isNaN())
         assertEquals(50.01, points[2].hz, 0.0)
@@ -126,8 +127,37 @@ class MainsStateTest {
     @Test
     fun `swing on the state needs ten readings in the last minute`() {
         val points = List(10) { MainsPoint(it * 1_000L, 50.0 + it * 0.002) }
-        assertEquals(0.018, MainsUiState(history = points).swingHz!!, 1e-9)
-        assertNull(MainsUiState(history = points.drop(1)).swingHz)
+        val reading = frame(MainsOutcome.Reading(good))
+        assertEquals(0.018, MainsUiState(frame = reading, history = points).swingHz!!, 1e-9)
+        assertNull(MainsUiState(frame = reading, history = points.drop(1)).swingHz)
+    }
+
+    @Test
+    fun `swing is blank whenever there is no reading right now`() {
+        val points = List(10) { MainsPoint(it * 1_000L, 50.0 + it * 0.002) }
+        assertNull(MainsUiState(frame = frame(MainsOutcome.None), history = points).swingHz)
+        assertNull(MainsUiState(frame = frame(MainsOutcome.Conflict), history = points).swingHz)
+        assertNull(MainsUiState(history = points).swingHz)
+    }
+
+    @Test
+    fun `a long break moves the break point forward and lets old readings slide out`() {
+        val h = MainsHistory()
+        for (i in 1..10) h.add(frame(MainsOutcome.Reading(good), timeMillis = i * 1_000L))
+        for (i in 11..100) h.add(frame(MainsOutcome.None, timeMillis = i * 1_000L))
+        val points = h.snapshot()
+        assertEquals(11, points.size) // 十个读数 + 一个断点
+        assertTrue(points.last().hz.isNaN())
+        assertEquals(100_000L, points.last().timeMillis)
+        // 只看历史本身：断开 90 秒后，一分钟窗口里已经没有读数
+        assertNull(MainsMath.swing(points))
+        assertNull(MainsUiState(history = points).swingHz)
+        // 恢复后接着记，前面仍然只有那一个断点
+        h.add(frame(MainsOutcome.Reading(single), timeMillis = 101_000))
+        val after = h.snapshot()
+        assertEquals(12, after.size)
+        assertEquals(100_000L, after[10].timeMillis)
+        assertEquals(50.01, after.last().hz, 0.0)
     }
 
     // ---- 归约 ----

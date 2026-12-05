@@ -34,7 +34,7 @@ data class MainsPoint(val timeMillis: Long, val hz: Double)
 
 /**
  * 曲线的历史：每秒的结论来了就记一个点。有读数记读数；没有读数且上一个点不是断点时记一个断点（NaN），
- * 连着几秒没有读数只记一次。最多留 [capacity] 个点（10 分钟），旧的丢掉。
+ * 连着几秒没有读数只留一个断点，它的时间跟着最新一秒走。最多留 [capacity] 个点（10 分钟），旧的丢掉。
  *
  * 不是线程安全的：只在分析线程上用，交给界面的是 [snapshot] 拷贝出来的不可变列表。
  */
@@ -48,7 +48,10 @@ class MainsHistory(private val capacity: Int = CAPACITY) {
         val estimate = frame.estimate
         when {
             estimate != null -> push(MainsPoint(timeMillis, estimate.mainsHz))
-            points.isNotEmpty() && points.last().hz.isFinite() -> push(MainsPoint(timeMillis, Double.NaN))
+            points.isEmpty() -> Unit
+            points.last().hz.isFinite() -> push(MainsPoint(timeMillis, Double.NaN))
+            // 已经断开：断点跟着时间往前挪，曲线右端和一分钟窗口才会继续走，断开前的读数自然滑出去
+            else -> points[points.lastIndex] = MainsPoint(timeMillis, Double.NaN)
         }
     }
 
@@ -94,8 +97,8 @@ data class MainsUiState(
     /** 读数偏离标称多少（Hz）；没有读数为 null。 */
     val deviationHz: Double? get() = estimate?.let { it.mainsHz - nominalHz }
 
-    /** 最近一分钟读数的最高减最低（Hz）；读数不够时为 null。 */
-    val swingHz: Double? get() = MainsMath.swing(history)
+    /** 最近一分钟读数的最高减最低（Hz）；读数不够、或者眼下没有读数时为 null（和另外两格一起显示「—」）。 */
+    val swingHz: Double? get() = if (estimate == null) null else MainsMath.swing(history)
 
     /** 参照刻度条上的位置；没有读数为 null。 */
     val scalePosition: Float? get() = estimate?.let { MainsMath.scalePosition(it.mainsHz, nominalHz) }

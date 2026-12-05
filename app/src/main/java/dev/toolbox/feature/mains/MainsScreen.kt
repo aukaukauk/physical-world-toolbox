@@ -262,7 +262,7 @@ private fun panelLine(state: MainsUiState): String {
         MainsHint.CONFLICT -> stringResource(R.string.mains_hint_conflict)
         MainsHint.AMBIGUOUS -> stringResource(R.string.mains_hint_ambiguous)
         MainsHint.NONE ->
-            stringResource(if (state.nominalHz == 60) R.string.mains_hint_none_60 else R.string.mains_hint_none)
+            stringResource(if (state.nominalHz != MainsMath.DEFAULT_NOMINAL_HZ) R.string.mains_hint_none_60 else R.string.mains_hint_none)
         MainsHint.COLLECTING, null -> stringResource(R.string.mains_hint_collecting, state.secondsToGo)
     }
 }
