@@ -82,7 +82,8 @@ class PassportController(private val scope: CoroutineScope, private val io: Coro
             return
         }
         if (!busy.compareAndSet(false, true)) return
-        _state.update { it.copy(busy = true, stage = PassportStage.AUTH, percent = null, unarmedTap = false) }
+        // 上一次的结果（连同「移开了」那句）不留到这一次：读到文字前显示的是正在用的三项
+        _state.update { it.copy(busy = true, stage = PassportStage.AUTH, percent = null, unarmedTap = false, result = null) }
         job = scope.launch(io) {
             var outcome: PassportOutcome? = null
             try {
@@ -125,6 +126,9 @@ class PassportController(private val scope: CoroutineScope, private val io: Coro
         } catch (_: Exception) {
             null
         }
+        // 取消时回调里抛出的 CancellationException 是 IllegalStateException 的子类，
+        // 连接那一层会把它当成「连不上」吞掉、返回 null；这里重新抛出，不能当成移开或连不上来计数
+        running?.ensureActive()
         return when (result) {
             null -> lastData?.let { finish(handle, it, lastStage, PassportFailure.LOST, null) } ?: PassportOutcome.ConnectFailed
             is PassportResult.Failed -> PassportOutcome.Failed(result.reason, result.sw, result.paceAdvertised)

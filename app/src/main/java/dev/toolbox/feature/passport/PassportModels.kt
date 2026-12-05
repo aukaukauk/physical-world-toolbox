@@ -49,7 +49,8 @@ data class PassportUiState(
 /** 一次读取的结果。 */
 sealed interface PassportOutcome {
     /**
-     * 至少读到了文字。[stoppedAt] 不为 null 时是在那一步停下的（[stopReason] 为 null 表示读取还没结束或被取消了）。
+     * 至少读到了文字。[stoppedAt] 不为 null 时是在那一步停下的；[stopReason] 为 null 表示被取消了，
+     * 或读取还没结束（这时 [PassportUiState.busy] 为真，[stoppedAt] 只是当前读到的那一步）。
      */
     data class Read(
         val report: PassportReport,

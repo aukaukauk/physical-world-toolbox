@@ -110,6 +110,33 @@ class SodTest {
         assertNull(parseSod("0102".hexToByteArray()))
     }
 
+    @Test fun `an empty data group number is not a SOD`() {
+        val content = Der.seq(
+            Der.int(0),
+            Der.seq(Der.oid(SHA256)),
+            Der.seq(Der.seq(Der.tlv(0x02), Der.octets(sha256(dg1)))),
+        )
+        assertNull(parseSod(buildSod(rsa, eContent = content) { sign("SHA256withRSA", rsa, it) }))
+    }
+
+    @Test fun `an empty PSS salt length is an unsupported algorithm`() {
+        val params = Der.seq(Der.ctx(0, Der.seq(Der.oid(SHA256))), Der.ctx(2, Der.tlv(0x02)))
+        val bytes = buildSod(rsa, signatureAlgorithm = Der.seq(Der.oid("1.2.840.113549.1.1.10"), params)) { sign("SHA256withRSA", rsa, it) }
+        val check = checkSod(parseSod(bytes)!!, files, rsa.public)
+        assertEquals(SignatureVerdict.UNSUPPORTED, check.signature)
+        assertNull(check.algorithm)
+        assertEquals(HashMatch.MATCH, check.hashes[1])
+    }
+
+    @Test fun `an empty ECDSA r leaves our own curve code undecided`() {
+        val ec = KeyPairGenerator.getInstance("EC").apply { initialize(ECGenParameterSpec("secp256r1")) }.generateKeyPair()
+        val cert = explicitCurveCertificate(ec.public as ECPublicKey)
+        val bytes = buildSod(ec, signatureAlgorithm = Der.seq(Der.oid("1.2.840.10045.4.3.2")), certificate = cert) {
+            Der.seq(Der.tlv(0x02), Der.int(1))
+        }
+        assertEquals(SignatureVerdict.UNSUPPORTED, checkSod(parseSod(bytes)!!, files, null).signature)
+    }
+
     @Test fun `ECDSA with explicit curve parameters verifies on our own curve code`() {
         val ec = KeyPairGenerator.getInstance("EC").apply { initialize(ECGenParameterSpec("secp256r1")) }.generateKeyPair()
         val cert = explicitCurveCertificate(ec.public as ECPublicKey)
@@ -159,10 +186,10 @@ class SodTest {
         tamperContent: Boolean = false,
         signatureAlgorithm: ByteArray = Der.seq(Der.oid("1.2.840.113549.1.1.11"), Der.tlv(0x05)),
         certificate: ByteArray = FAKE_CERT,
+        eContent: ByteArray = lds(version = 0),
         sign: (ByteArray) -> ByteArray,
     ): ByteArray {
         check(keys.public != null)
-        val eContent = lds(version = 0)
         val attributes = Der.seq(Der.oid("1.2.840.113549.1.9.3"), Der.set(Der.oid(LDS_OID))) +
             Der.seq(Der.oid("1.2.840.113549.1.9.4"), Der.set(Der.octets(sha256(eContent))))
         val signature = if (signedAttributes) sign(Der.tlv(0x31, attributes)) else sign(eContent)

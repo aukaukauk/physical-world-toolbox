@@ -289,7 +289,7 @@ private fun ContentSection(state: PassportUiState, onNumber: (String) -> Unit, o
         SwapPane(ToolboxDimens.SectionGapCompact) {
             when (shown) {
                 ContentKind.INPUT -> InputCard(state, onNumber, onBirth, onExpiry)
-                ContentKind.READ -> lastRead?.let { ReadView(it) }
+                ContentKind.READ -> lastRead?.let { ReadView(it, reading = state.busy) }
                 ContentKind.FAILED -> lastFailed?.let { FailedCard(it) }
             }
         }
@@ -431,7 +431,7 @@ private object DateInput : InputTransformation {
 // ── 结果 ──
 
 @Composable
-private fun ReadView(outcome: PassportOutcome.Read) {
+private fun ReadView(outcome: PassportOutcome.Read, reading: Boolean) {
     val colors = ToolboxTheme.colors
     val typography = ToolboxTheme.typography
     val report = outcome.report
@@ -452,7 +452,8 @@ private fun ReadView(outcome: PassportOutcome.Read) {
         emptyList()
     }
     FieldCard(stringResource(R.string.passport_data_title), rows, top = { PhotoBlock(report.photo, report.dg1) })
-    stoppedText(outcome)?.let { text ->
+    // 还在读时 stoppedAt 只是当前进度，不是停下的地方
+    if (!reading) stoppedText(outcome)?.let { text ->
         ControlCard {
             Text(text, style = typography.note, color = colors.ink)
         }

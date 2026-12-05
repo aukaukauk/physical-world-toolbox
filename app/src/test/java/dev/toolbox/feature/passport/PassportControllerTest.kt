@@ -232,6 +232,65 @@ class PassportControllerTest {
         assertFalse((s.result as PassportOutcome.Read).complete)
     }
 
+    /** 像系统的连接那一层一样：回调里抛出的 IllegalStateException（取消也是）被接住，当成连不上返回 null。 */
+    private fun swallowing(script: ((PassportProgress) -> Unit) -> PassportResult?) = FakeBook(script = { progress ->
+        try {
+            script(progress)
+        } catch (_: IllegalStateException) {
+            null
+        }
+    })
+
+    @Test fun `cancelling after the text is not mistaken for a lost passport`() = runTest {
+        val c = controller()
+        c.fill()
+        c.arm()
+        c.onTag(swallowing { progress ->
+            progress(PassportProgress(PassportStage.DG1, data = textOnly))
+            c.cancel()
+            progress(PassportProgress(PassportStage.SOD, data = textOnly))
+            PassportResult.Read(fullData)
+        })
+        testScheduler.advanceUntilIdle()
+        val s = c.state.value
+        assertFalse(s.busy)
+        assertFalse(s.armed)
+        assertEquals(0, s.finished)
+        val read = s.result as PassportOutcome.Read
+        assertFalse(read.complete)
+        assertNull(read.stopReason)
+    }
+
+    @Test fun `cancelling during authentication is not a connect failure`() = runTest {
+        val c = controller()
+        c.fill()
+        c.arm()
+        c.onTag(swallowing { progress ->
+            c.cancel()
+            progress(PassportProgress(PassportStage.AUTH))
+            PassportResult.Failed(PassportFailure.BAC_REJECTED)
+        })
+        testScheduler.advanceUntilIdle()
+        val s = c.state.value
+        assertFalse(s.busy)
+        assertEquals(0, s.finished)
+        assertNull(s.result)
+    }
+
+    @Test fun `a new read drops the previous result`() = runTest {
+        val c = controller()
+        c.fill()
+        c.arm()
+        c.onTag(FakeBook(script = { PassportResult.Read(textOnly, PassportStage.SOD, PassportFailure.LOST) }))
+        testScheduler.advanceUntilIdle()
+        assertTrue(c.state.value.result is PassportOutcome.Read)
+        c.onTag(FakeBook())
+        assertTrue(c.state.value.busy)
+        assertNull(c.state.value.result)
+        testScheduler.advanceUntilIdle()
+        assertTrue((c.state.value.result as PassportOutcome.Read).complete)
+    }
+
     @Test fun `clear removes the result and keeps the inputs`() = runTest {
         val c = controller()
         c.fill()

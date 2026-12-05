@@ -43,6 +43,9 @@ fun parseSod(bytes: ByteArray): Sod? = try {
     null
 } catch (_: IndexOutOfBoundsException) {
     null
+} catch (_: NumberFormatException) {
+    // 长度为 0 的 INTEGER
+    null
 }
 
 private fun parseSodOrThrow(bytes: ByteArray): Sod? {
@@ -227,15 +230,18 @@ private fun pssAlgorithm(parameters: ByteArray?): SignatureAlgorithm? {
     var digest = "SHA-1"
     var salt = 20
     if (parameters != null) {
-        val fields = try {
-            parseTlvs(parameters).first(0x30)?.children().orEmpty()
+        try {
+            val fields = parseTlvs(parameters).first(0x30)?.children().orEmpty()
+            fields.first(0xA0)?.children()?.firstOrNull()?.let { hash ->
+                digest = algorithmOid(hash)?.let(DIGESTS::get) ?: return null
+            }
+            fields.first(0xA2)?.children()?.first(0x02)?.let { salt = BigInteger(it.value).toInt() }
         } catch (_: TlvFormatException) {
             return null
+        } catch (_: NumberFormatException) {
+            // 盐长是长度为 0 的 INTEGER
+            return null
         }
-        fields.first(0xA0)?.children()?.firstOrNull()?.let { hash ->
-            digest = algorithmOid(hash)?.let(DIGESTS::get) ?: return null
-        }
-        fields.first(0xA2)?.children()?.first(0x02)?.let { salt = BigInteger(it.value).toInt() }
     }
     return SignatureAlgorithm(digest, ec = false, pssSalt = salt)
 }
@@ -282,6 +288,9 @@ private fun explicitCurveVerify(certificate: ByteArray, digest: String, data: By
 } catch (_: IndexOutOfBoundsException) {
     null
 } catch (_: ArithmeticException) {
+    null
+} catch (_: NumberFormatException) {
+    // r 或 s 是长度为 0 的 INTEGER
     null
 }
 
