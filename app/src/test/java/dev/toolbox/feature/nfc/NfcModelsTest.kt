@@ -1,5 +1,6 @@
 package dev.toolbox.feature.nfc
 
+import dev.toolbox.R
 import dev.toolbox.core.nfc.MifareClassicInfo
 import dev.toolbox.core.nfc.NdefInfo
 import dev.toolbox.core.nfc.NdefRecordData
@@ -210,6 +211,125 @@ class NfcModelsTest {
         assertEquals(listOf(TransitRow.Validity), wuhan.fieldRows())
         val lingnan = TransitCard(TransitScheme.LINGNAN, null, 2000, null, LocalDate.of(2030, 12, 31), emptyList())
         assertEquals(listOf(TransitRow.CardNumber, TransitRow.Validity), lingnan.fieldRows())
+    }
+
+    @Test
+    fun `the part that was not read is named the same way for every scheme`() {
+        val others = mapOf(
+            TransitPart.IDENTIFY to R.string.nfc_transit_part_identify,
+            TransitPart.BALANCE to R.string.nfc_transit_part_balance,
+            TransitPart.TRANSACTIONS to R.string.nfc_transit_part_transactions,
+            TransitPart.EXTRA to R.string.nfc_transit_part_extra,
+        )
+        for (scheme in TransitScheme.entries) {
+            val card = TransitCard(scheme, null, null, null, null, emptyList())
+            for ((part, label) in others) {
+                assertEquals("$scheme $part", label, transitPartLabel(part, scheme))
+                assertEquals("$scheme $part", label, transitPartLabel(part, scheme, card))
+            }
+        }
+    }
+
+    @Test
+    fun `without a card the card info part follows the rows the scheme has`() {
+        // 整体没读成、没有卡可看时：有卡号一行的说「卡号和有效期」，没有的说「卡信息」
+        assertEquals(R.string.nfc_transit_part_card_info, transitPartLabel(TransitPart.CARD_INFO, TransitScheme.T_UNION))
+        assertEquals(R.string.nfc_transit_part_card_info, transitPartLabel(TransitPart.CARD_INFO, TransitScheme.SHENZHEN))
+        assertEquals(R.string.nfc_transit_part_card_info, transitPartLabel(TransitPart.CARD_INFO, TransitScheme.LINGNAN))
+        assertEquals(R.string.nfc_transit_part_card_details, transitPartLabel(TransitPart.CARD_INFO, TransitScheme.CITY_UNION))
+        assertEquals(R.string.nfc_transit_part_card_details, transitPartLabel(TransitPart.CARD_INFO, TransitScheme.WUHAN))
+    }
+
+    @Test
+    fun `a card info gap names only the rows the page shows as missing`() {
+        fun label(card: TransitCard) = transitPartLabel(TransitPart.CARD_INFO, card.scheme, card)
+        val malformed = listOf(TransitGap(TransitPart.CARD_INFO, TransitGap.Cause.MALFORMED))
+        val until = LocalDate.of(2030, 12, 31)
+
+        // 岭南通卡号不是十位数字、有效期照常读出：有效期一行有日期，只能说卡号没读到
+        val lingnan = TransitCard(TransitScheme.LINGNAN, null, 2000, null, until, emptyList(), gaps = malformed)
+        assertEquals(R.string.nfc_transit_part_card_number, label(lingnan))
+        // 卡号在、有效期没有
+        assertEquals(R.string.nfc_transit_part_validity, label(lingnan.copy(cardNumber = "5100001234", validUntil = null)))
+        // 卡信息整个没读到
+        val lost = lingnan.copy(validUntil = null, gaps = listOf(TransitGap(TransitPart.CARD_INFO, TransitGap.Cause.LOST)))
+        assertEquals(R.string.nfc_transit_part_card_info, label(lost))
+        // 只有启用日也算有效期一行有内容
+        assertEquals(R.string.nfc_transit_part_card_number, label(lost.copy(validFrom = LocalDate.of(2020, 1, 1))))
+
+        // 深圳通卡号是 0、交通联合卡号格式不对：日期照常显示
+        val shenzhen = TransitCard(TransitScheme.SHENZHEN, null, 1760, LocalDate.of(2020, 1, 1), until, emptyList(), gaps = malformed)
+        assertEquals(R.string.nfc_transit_part_card_number, label(shenzhen))
+        assertEquals(R.string.nfc_transit_part_card_number, label(shenzhen.copy(scheme = TransitScheme.T_UNION)))
+
+        // 武汉通两个日期不成对：没有卡号一行，笼统说卡信息
+        val wuhan = TransitCard(TransitScheme.WUHAN, null, 3120, null, null, emptyList(), gaps = malformed)
+        assertEquals(R.string.nfc_transit_part_card_details, label(wuhan))
+
+        // 住建部卡信息被拒
+        val cityUnion = TransitCard(
+            TransitScheme.CITY_UNION, null, 1400, null, null, emptyList(),
+            gaps = listOf(TransitGap(TransitPart.CARD_INFO, TransitGap.Cause.REFUSED, sw = 0x6982)),
+        )
+        assertEquals(R.string.nfc_transit_part_card_details, label(cityUnion))
+    }
+
+    @Test
+    fun `records that were never read because the balance was not are not called incomplete`() {
+        val lingnan = TransitCard(TransitScheme.LINGNAN, "5100001234", null, null, LocalDate.of(2030, 12, 31), emptyList())
+
+        // 选钱包应用被拒：余额和记录的缺口带同一个状态字，记录一条都没读
+        val refused = lingnan.copy(
+            gaps = listOf(
+                TransitGap(TransitPart.BALANCE, TransitGap.Cause.REFUSED, sw = 0x6A82),
+                TransitGap(TransitPart.TRANSACTIONS, TransitGap.Cause.REFUSED, sw = 0x6A82),
+            ),
+        )
+        assertTrue(refused.transactionsSkipped())
+
+        // 选钱包应用时断开
+        val lost = lingnan.copy(
+            gaps = listOf(TransitGap(TransitPart.BALANCE, TransitGap.Cause.LOST), TransitGap(TransitPart.TRANSACTIONS, TransitGap.Cause.LOST)),
+        )
+        assertTrue(lost.transactionsSkipped())
+
+        // 两个应用的卡里，后一个选中以后就拿开了：三部分各记一条
+        val unread = TransitCard(
+            TransitScheme.LINGNAN, null, null, null, null, emptyList(),
+            gaps = listOf(
+                TransitGap(TransitPart.BALANCE, TransitGap.Cause.LOST),
+                TransitGap(TransitPart.CARD_INFO, TransitGap.Cause.LOST),
+                TransitGap(TransitPart.TRANSACTIONS, TransitGap.Cause.LOST),
+            ),
+        )
+        assertTrue(unread.transactionsSkipped())
+
+        // 余额只是数不合常理：记录照常读了，读记录时出的错是记录自己的
+        val implausible = lingnan.copy(
+            gaps = listOf(
+                TransitGap(TransitPart.BALANCE, TransitGap.Cause.IMPLAUSIBLE),
+                TransitGap(TransitPart.TRANSACTIONS, TransitGap.Cause.LOST),
+            ),
+        )
+        assertFalse(implausible.transactionsSkipped())
+        assertFalse(implausible.copy(gaps = implausible.gaps.take(1)).transactionsSkipped())
+
+        // 余额读到了，读记录时出错：照旧说记录没读全
+        val tx = TransitTransaction(null, 200, TransitTransaction.Kind.PURCHASE, null, yearless = TransitYearlessTime(12, 5, 14, 17))
+        val partial = lingnan.copy(
+            balanceMinor = 2000,
+            transactions = listOf(tx),
+            gaps = listOf(TransitGap(TransitPart.TRANSACTIONS, TransitGap.Cause.LOST, read = 1)),
+        )
+        assertFalse(partial.transactionsSkipped())
+        // 余额读到了，读卡信息时断开、记录没来得及读：余额在页面上，「余额不受影响」成立
+        val infoLost = lingnan.copy(
+            balanceMinor = 2000,
+            gaps = listOf(TransitGap(TransitPart.CARD_INFO, TransitGap.Cause.LOST), TransitGap(TransitPart.TRANSACTIONS, TransitGap.Cause.LOST)),
+        )
+        assertFalse(infoLost.transactionsSkipped())
+        // 余额没读到，但记录没有缺口
+        assertFalse(lingnan.copy(gaps = refused.gaps.take(1)).transactionsSkipped())
     }
 
     @Test fun transitPhaseCoversEveryState() {

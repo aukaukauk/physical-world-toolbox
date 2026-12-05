@@ -16,6 +16,8 @@
     <string name="nfc_transit_part_identify">选应用</string>
     <string name="nfc_transit_part_balance">余额</string>
     <string name="nfc_transit_part_card_info">卡号和有效期</string>
+    <string name="nfc_transit_part_card_number">卡号</string>
+    <string name="nfc_transit_part_validity">有效期</string>
     <string name="nfc_transit_part_card_details">卡信息</string>
     <string name="nfc_transit_part_transactions">记录</string>
     <string name="nfc_transit_part_extra">其余信息</string>
@@ -28,6 +30,7 @@
     <string name="nfc_transit_cause_implausible">读到的数不合常理，可能是这张卡的格式和预期不一样</string>
     <string name="nfc_transit_gap_field">%1$s没读到：%2$s。</string>
     <string name="nfc_transit_gap_tx">记录没读全：%1$s。下面只有出错前读到的 %2$d 条，余额不受影响。把卡移开再贴一次可以重读。</string>
+    <string name="nfc_transit_gap_tx_skipped">余额没读成，记录没有接着读。把卡移开再贴一次可以重读。</string>
 
     <!-- 读到的卡 -->
     <string name="nfc_transit_unit_cny">元</string>
