@@ -679,12 +679,16 @@ private fun TransitSection(transit: TransitOutcome?) {
             TransitOutcome.NoTech -> stringResource(R.string.nfc_transit_no_tech)
             TransitOutcome.ConnectFailed -> stringResource(R.string.nfc_transit_connect_failed)
             is TransitOutcome.Interrupted -> stringResource(R.string.nfc_transit_interrupted)
-            is TransitOutcome.Failed -> stringResource(
-                R.string.nfc_transit_failed_at,
-                schemeName(transit.scheme),
-                partName(transit.gap.part),
-                causeText(transit.gap),
-            )
+            is TransitOutcome.Failed -> if (transit.gap.cardRecognised()) {
+                stringResource(
+                    R.string.nfc_transit_failed_at,
+                    schemeName(transit.scheme),
+                    partName(transit.gap.part),
+                    causeText(transit.gap),
+                )
+            } else {
+                stringResource(R.string.nfc_transit_failed_select, schemeName(transit.scheme), causeText(transit.gap))
+            }
             is TransitOutcome.Cards -> ""
         }
         ControlCard(title = stringResource(R.string.nfc_transit_title)) {
@@ -1022,6 +1026,14 @@ private fun NfcTransitInterruptedPreview() = NfcPreviewFrame(transitPreviewState
 private fun NfcTransitRefusedPreview() = NfcPreviewFrame(
     transitPreviewState(
         TransitOutcome.Failed(TransitScheme.T_UNION, TransitGap(TransitPart.BALANCE, TransitGap.Cause.REFUSED, sw = 0x6985)),
+    ),
+)
+
+@Preview(name = "交通卡 · 选应用被拒绝", widthDp = 390, heightDp = 844)
+@Composable
+private fun NfcTransitSelectRefusedPreview() = NfcPreviewFrame(
+    transitPreviewState(
+        TransitOutcome.Failed(TransitScheme.T_UNION, TransitGap(TransitPart.IDENTIFY, TransitGap.Cause.REFUSED, sw = 0x6985)),
     ),
 )
 

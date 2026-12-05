@@ -197,6 +197,14 @@ class NfcModelsTest {
     }
 
     @Test
+    fun `failure before the application is selected does not claim the card was recognised`() {
+        assertFalse(TransitGap(TransitPart.IDENTIFY, TransitGap.Cause.REFUSED, sw = 0x6985).cardRecognised())
+        assertFalse(TransitGap(TransitPart.IDENTIFY, TransitGap.Cause.MALFORMED).cardRecognised())
+        assertTrue(TransitGap(TransitPart.BALANCE, TransitGap.Cause.REFUSED, sw = 0x6985).cardRecognised())
+        assertTrue(TransitGap(TransitPart.CARD_INFO, TransitGap.Cause.MALFORMED).cardRecognised())
+    }
+
+    @Test
     fun `outcome haptic stays silent for a tag that was read`() {
         // 贴上标签的那一下系统已经振过，读出来了不再叠一次
         val read = NfcUiState(read = ReadOutcome.Read(tagFacts(summary(ndef = null))))

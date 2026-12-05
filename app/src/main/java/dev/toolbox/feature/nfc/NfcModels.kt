@@ -21,6 +21,7 @@ import dev.toolbox.core.nfc.textRecord
 import dev.toolbox.core.nfc.transit.TransitCard
 import dev.toolbox.core.nfc.transit.TransitCurrency
 import dev.toolbox.core.nfc.transit.TransitGap
+import dev.toolbox.core.nfc.transit.TransitPart
 import dev.toolbox.core.nfc.transit.TransitScheme
 import dev.toolbox.core.nfc.transit.TransitTransaction
 import dev.toolbox.core.nfc.uriRecord
@@ -307,6 +308,12 @@ fun NfcUiState.transitPhase(): TransitPhase = when {
         is TransitOutcome.Failed -> TransitPhase.FAILED
     }
 }
+
+/**
+ * 失败时能不能说「认出了这张卡」：卡在选应用这一步就没过（回了别的状态字、应答不对），
+ * 其实还不知道它是不是这种卡，页面不能说认出了。
+ */
+fun TransitGap.cardRecognised(): Boolean = part != TransitPart.IDENTIFY
 
 /** 最小记账单位 → 「27.55」（小数位数按 [currency]，0 位时没有小数点）；负数用「−」，不加千位分隔。 */
 fun formatMoney(minor: Long, currency: TransitCurrency): String {
