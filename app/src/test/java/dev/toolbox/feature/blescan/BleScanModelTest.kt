@@ -535,4 +535,71 @@ class BleScanModelTest {
         assertEquals(dev.toolbox.R.string.blescan_tr_row_left, rowLabelRes(FactLabel.LEFT))
         assertEquals(labelRes(FactLabel.TEMPERATURE), rowLabelRes(FactLabel.TEMPERATURE))
     }
+
+    // ── 广播音频 ──
+
+    private val auracastAd = BleAdData(
+        broadcastName = "Gate 12",
+        serviceData = listOf(BleServiceData(bleUuid16(0x1852), bytes(0x56, 0x34, 0x12))),
+    )
+
+    @Test
+    fun `broadcast audio row uses the short name and shows the broadcast name`() {
+        val row = bleRow(device("00:00:00:00:00:AA", null, -60f, connectable = false, ad = auracastAd))
+        assertEquals("广播音频", row.brand)
+        assertEquals(listOf(FactLabel.BROADCAST_NAME), row.facts.map { it.label })
+        assertEquals(FactValue.Text("Gate 12"), row.facts.single().value)
+    }
+
+    @Test
+    fun `tracker carries whether the scan takes extended adverts`() {
+        val t = BleScanTracker()
+        assertNull(t.state(true, BleControls(), natural).extendedScan)
+        t.onSnapshot(BleScanSnapshot(BleScanState.SCANNING, listOf(band), 10 * sec, extendedScan = false))
+        assertEquals(false, t.state(true, BleControls(), natural).extendedScan)
+        t.onSnapshot(BleScanSnapshot(BleScanState.SCANNING, listOf(band), 11 * sec, extendedScan = true))
+        assertEquals(true, t.state(true, BleControls(), natural).extendedScan)
+    }
+
+    @Test
+    fun `empty list reasons for the broadcast audio filter`() {
+        val broadcast = BleFilter(group = BleKindGroup.BROADCAST_AUDIO)
+        val scanning = BleScanUiState(scan = BleScanState.SCANNING, total = 3, filter = broadcast, extendedScan = true)
+        assertEquals(BleEmpty.NO_BROADCAST, scanning.emptyReason)
+        // 收不了扩展广播：不管附近有没有设备、叠没叠别的条件，都说本机收不了
+        assertEquals(BleEmpty.BROADCAST_UNSUPPORTED, scanning.copy(extendedScan = false).emptyReason)
+        assertEquals(BleEmpty.BROADCAST_UNSUPPORTED, scanning.copy(extendedScan = false, total = 0).emptyReason)
+        assertEquals(
+            BleEmpty.BROADCAST_UNSUPPORTED,
+            scanning.copy(extendedScan = false, filter = broadcast.copy(connectableOnly = true)).emptyReason,
+        )
+        // 叠了别的条件：照常说「没有符合的」
+        assertEquals(BleEmpty.NO_MATCH, scanning.copy(filter = broadcast.copy(query = "x")).emptyReason)
+        // 还没收到任何广播：照常说「正在扫描」
+        assertEquals(BleEmpty.NOTHING_YET, scanning.copy(total = 0).emptyReason)
+        // 还不知道支不支持（null）时不下结论
+        assertEquals(BleEmpty.NO_BROADCAST, scanning.copy(extendedScan = null).emptyReason)
+        // 停下、等待、出错、刚开始仍然优先
+        assertEquals(BleEmpty.STOPPED, scanning.copy(running = false, extendedScan = false).emptyReason)
+        assertEquals(BleEmpty.WAITING, scanning.copy(scan = BleScanState.WAITING).emptyReason)
+        assertEquals(BleEmpty.FAILED, scanning.copy(scan = BleScanState.FAILED).emptyReason)
+        assertEquals(BleEmpty.STARTING, scanning.copy(scan = null).emptyReason)
+        // 有行时不是空的
+        assertNull(scanning.copy(rows = listOf(bleRow(band))).emptyReason)
+    }
+
+    @Test
+    fun `empty list reasons without the broadcast filter are unchanged`() {
+        val scanning = BleScanUiState(scan = BleScanState.SCANNING, extendedScan = false)
+        assertEquals(BleEmpty.NOTHING_YET, scanning.emptyReason)
+        assertEquals(BleEmpty.NO_MATCH, scanning.copy(total = 2).emptyReason)
+        assertEquals(BleEmpty.NO_MATCH, scanning.copy(total = 2, filter = BleFilter(group = BleKindGroup.AUDIO)).emptyReason)
+    }
+
+    @Test
+    fun `every broadcast audio label and code has text`() {
+        assertEquals(dev.toolbox.R.string.blescan_aura_group, groupRes(BleKindGroup.BROADCAST_AUDIO))
+        assertEquals(dev.toolbox.R.string.blescan_aura_name, labelRes(FactLabel.BROADCAST_NAME))
+        assertEquals(dev.toolbox.R.string.blescan_tr_unknown, codeRes(dev.toolbox.feature.blescan.translate.ValueCode.UNKNOWN))
+    }
 }

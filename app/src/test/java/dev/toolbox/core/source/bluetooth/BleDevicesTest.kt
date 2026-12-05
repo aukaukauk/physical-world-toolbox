@@ -129,4 +129,37 @@ class BleDevicesTest {
         // 第二次（1 s）还在窗口里，窗口里又是五次
         assertEquals(1_000L, budget.waitMillis(31_000L))
     }
+
+    // ── 扩展广播、周期广播 ──
+
+    @Test
+    fun `periodic interval converts from 1250 microsecond units`() {
+        assertEquals(100, periodicIntervalMillis(80))
+        assertEquals(8, periodicIntervalMillis(6))
+        assertNull(periodicIntervalMillis(0))
+        assertNull(periodicIntervalMillis(-1))
+    }
+
+    @Test
+    fun `extended stays true until the device leaves the table`() {
+        val table = BleDeviceTable()
+        table.add(BleAdvert("X", null, -60, false, 0L, extended = true, periodicIntervalMillis = 100))
+        // 之后只收到旧式广播、不带周期间隔：两项都记着
+        table.add(BleAdvert("X", null, -60, false, second))
+        val d = table.snapshot(second).single()
+        assertTrue(d.extended)
+        assertEquals(100, d.periodicIntervalMillis)
+        // 周期间隔换成最近报出的那个
+        table.add(BleAdvert("X", null, -60, false, 2 * second, extended = true, periodicIntervalMillis = 50))
+        assertEquals(50, table.snapshot(2 * second).single().periodicIntervalMillis)
+        // 消失后再出现，从头记
+        table.prune(2 * second + BLE_DEVICE_TTL_NANOS + 1)
+        table.add(BleAdvert("X", null, -60, false, 20 * second))
+        val again = table.snapshot(20 * second).single()
+        assertFalse(again.extended)
+        assertNull(again.periodicIntervalMillis)
+        // 只发旧式广播的设备
+        table.add(advert("Y", -70, 20 * second))
+        assertFalse(table.snapshot(20 * second).first { it.address == "Y" }.extended)
+    }
 }

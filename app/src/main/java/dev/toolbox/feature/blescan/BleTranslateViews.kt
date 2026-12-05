@@ -6,6 +6,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.res.stringResource
 import dev.toolbox.R
 import dev.toolbox.feature.blescan.translate.BleFact
+import dev.toolbox.feature.blescan.translate.BleKind
 import dev.toolbox.feature.blescan.translate.BleKindGroup
 import dev.toolbox.feature.blescan.translate.BleOrigin
 import dev.toolbox.feature.blescan.translate.BleTranslation
@@ -38,6 +39,7 @@ internal fun TranslationCard(translations: List<BleTranslation>) {
                     if (t.unreadable) add(stringResource(R.string.blescan_tr_encrypted))
                 }
                 ItemBlock(t.title, stringResource(originRes(t.origin)), lines)
+                if (t.kind == BleKind.AURACAST) EmptyLine(stringResource(R.string.blescan_aura_listen_note))
             }
         }
         Text(stringResource(R.string.blescan_tr_footnote), style = ToolboxTheme.typography.label, color = ToolboxTheme.colors.inkSecondary)
@@ -48,6 +50,7 @@ internal fun TranslationCard(translations: List<BleTranslation>) {
 @Composable
 internal fun rowFactText(fact: BleFact): String {
     val value = factValueText(fact.value)
+    if (fact.label == FactLabel.BROADCAST_NAME) return stringResource(R.string.blescan_aura_row_name, value)
     val label = rowLabelRes(fact.label) ?: return value
     return stringResource(R.string.blescan_tr_row_fact, stringResource(label), value)
 }
@@ -70,7 +73,8 @@ internal fun groupRes(group: BleKindGroup?): Int? = when (group) {
     BleKindGroup.AUDIO -> R.string.blescan_tr_group_audio
     BleKindGroup.TRACKER -> R.string.blescan_tr_group_tracker
     BleKindGroup.SENSOR -> R.string.blescan_tr_group_sensor
-    BleKindGroup.BROADCAST_AUDIO, BleKindGroup.OTHER -> null
+    BleKindGroup.BROADCAST_AUDIO -> R.string.blescan_aura_group
+    BleKindGroup.OTHER -> null
 }
 
 @StringRes
@@ -125,6 +129,13 @@ internal fun labelRes(label: FactLabel): Int = when (label) {
     FactLabel.NETWORK_ID -> R.string.blescan_tr_label_network
     FactLabel.DATA -> R.string.blescan_tr_label_data
     FactLabel.DETAILS -> R.string.blescan_tr_label_details
+    FactLabel.BROADCAST_NAME -> R.string.blescan_aura_name
+    FactLabel.ENCRYPTED -> R.string.blescan_aura_encrypted
+    FactLabel.QUALITY -> R.string.blescan_aura_quality
+    FactLabel.BROADCAST_ID -> R.string.blescan_aura_id
+    FactLabel.PROGRAM -> R.string.blescan_aura_program
+    FactLabel.LANGUAGE -> R.string.blescan_aura_language
+    FactLabel.PERIODIC_INTERVAL -> R.string.blescan_aura_interval
 }
 
 /** 行里的标签：耳机电量用短的「左 / 右 / 盒」，跟踪器状态不带标签（null），其余同详情。 */
@@ -155,6 +166,11 @@ internal fun codeRes(code: ValueCode): Int = when (code) {
     ValueCode.BATTERY_CRITICAL -> R.string.blescan_tr_battery_critical
     ValueCode.NEEDS_NETWORK -> R.string.blescan_tr_needs_network
     ValueCode.SEE_DRONE_ID -> R.string.blescan_tr_see_drone_id
+    ValueCode.UNKNOWN -> R.string.blescan_tr_unknown
+    ValueCode.QUALITY_STANDARD -> R.string.blescan_aura_quality_standard
+    ValueCode.QUALITY_HIGH -> R.string.blescan_aura_quality_high
+    ValueCode.QUALITY_BOTH -> R.string.blescan_aura_quality_both
+    ValueCode.QUALITY_NONE -> R.string.blescan_aura_quality_none
 }
 
 @StringRes
@@ -167,4 +183,5 @@ internal fun unitRes(unit: FactUnit): Int = when (unit) {
     FactUnit.PPM -> R.string.blescan_tr_unit_ppm
     FactUnit.MICROGRAM_PER_M3 -> R.string.blescan_tr_unit_ugm3
     FactUnit.DBM -> R.string.blescan_tr_unit_dbm
+    FactUnit.MILLISECOND_APPROX -> R.string.blescan_aura_interval_value
 }

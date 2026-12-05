@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 蓝牙扫描页里广播音频（Auracast）的文案：「这是什么设备」卡片里的那一块、「种类」筛选的一档和列表为空时的两句。资源名用 blescan_aura_ 前缀。 -->
+<resources>
+    <string name="blescan_aura_group">广播音频</string>
+
+    <string name="blescan_aura_name">广播名称</string>
+    <string name="blescan_aura_encrypted">加密</string>
+    <string name="blescan_aura_quality">音质</string>
+    <string name="blescan_aura_quality_standard">标准</string>
+    <string name="blescan_aura_quality_high">高</string>
+    <string name="blescan_aura_quality_both">标准和高</string>
+    <string name="blescan_aura_quality_none">没写</string>
+    <string name="blescan_aura_id">广播编号</string>
+    <string name="blescan_aura_program">节目</string>
+    <string name="blescan_aura_language">语言</string>
+    <string name="blescan_aura_interval">周期广播间隔</string>
+    <string name="blescan_aura_interval_value">≈ %1$s ms</string>
+    <!-- 列表行里的广播名 -->
+    <string name="blescan_aura_row_name">「%1$s」</string>
+
+    <string name="blescan_aura_listen_note">这里只能发现，不能收听。要听请在系统的蓝牙设置里找「音频分享」或「查找广播」，并且耳机要支持 LE Audio。</string>
+    <string name="blescan_aura_empty">附近没有广播音频。它现在很少见，机场、健身房、会场这类地方以后可能会有。</string>
+    <string name="blescan_aura_unsupported">这台手机收不了扩展广播，发现不了广播音频。</string>
+</resources>

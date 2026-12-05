@@ -299,6 +299,8 @@ interface DataSource<out R : Reading> {
 - 蓝牙：`BleScanSnapshot`（扫描状态 + 最近 10 秒有广播的设备，已按信号排序），每秒一份。只做低延迟 BLE 扫描，
   不做经典蓝牙发现；设备名从广播包读，不需要 `BLUETOOTH_CONNECT`。开始扫描前先过 `ScanStartBudget`（系统限制 30 秒 5 次），
   到上限时状态是 `WAITING`。蓝牙关着时状态是 `BLUETOOTH_OFF`，设备表清空，打开后自动开始。界面只显示地址末两段（`macTail`）。
+  本机支持时也收扩展广播（关掉 legacy，只在 1M 主信道上收；`BluetoothScanSource.SCAN_EXTENDED` 一处可关），
+  快照的 `extendedScan` 说这次扫描收不收；设备记着发没发过扩展广播、周期广播间隔，广播内容里解出广播名（AD 类型 0x30）。
 
 ### 电池
 

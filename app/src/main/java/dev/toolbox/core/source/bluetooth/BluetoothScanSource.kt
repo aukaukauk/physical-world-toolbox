@@ -2,6 +2,7 @@ package dev.toolbox.core.source.bluetooth
 
 import android.annotation.SuppressLint
 import android.bluetooth.BluetoothAdapter
+import android.bluetooth.BluetoothDevice
 import android.bluetooth.BluetoothManager
 import android.bluetooth.le.BluetoothLeScanner
 import android.bluetooth.le.ScanCallback
@@ -54,12 +55,15 @@ enum class BleScanState {
 /**
  * 一次扫描快照，每秒一份：当前状态和最近 10 秒内收到过广播的设备（已按信号从强到弱排好）。
  * 每秒一份而不是每条广播一份：低延迟扫描时一秒可能有上百条回调，表格每秒换一次就够，行也不会跳得看不清。
+ *
+ * @property extendedScan 状态是 [BleScanState.SCANNING] 时：这次扫描收不收扩展广播（本机支持才收）；其余状态为 null。
  */
 data class BleScanSnapshot(
     val state: BleScanState,
     val devices: List<BleDevice>,
     override val timestampNanos: Long,
     val failureCode: Int? = null,
+    val extendedScan: Boolean? = null,
 ) : Reading
 
 /** 蓝牙的硬件信息。适配器名称要 `BLUETOOTH_CONNECT` 才能读，这里不读。 */
@@ -78,6 +82,7 @@ data class BluetoothInfo(override val name: String = "", override val vendor: St
  * - 超过 10 秒没有广播的设备从表里去掉（[BleDeviceTable]）。
  * - 每条广播的原始内容（`ScanRecord.getBytes()`）当场拆开（[parseBleAdvertising]），设备表里合并保存，
  *   连同广播次数、估计的广播间隔一起放进 [BleDevice]。
+ * - 本机支持时也收扩展广播（蓝牙 5，广播音频等只用它），只在 1M 主信道上收，见 [start]。
  *
  * 日志标签 `BluetoothScanSource` 打印每次开始和停止。
  */
@@ -118,6 +123,9 @@ class BluetoothScanSource(
         private var lastFailure: Int? = null
         private var failedAtMillis = 0L
 
+        /** 正在进行的扫描收不收扩展广播。 */
+        private var wide = false
+
         private val callback = object : ScanCallback() {
             override fun onScanResult(callbackType: Int, result: ScanResult) = record(result)
 
@@ -137,6 +145,8 @@ class BluetoothScanSource(
                     timestampNanos = result.timestampNanos,
                     txPowerDbm = result.txPower.takeIf { it != ScanResult.TX_POWER_NOT_PRESENT },
                     advertising = parseBleAdvertising(record?.bytes),
+                    extended = !result.isLegacy,
+                    periodicIntervalMillis = periodicIntervalMillis(result.periodicAdvertisingInterval),
                 )
                 synchronized(lock) { table.add(advert) }
             }
@@ -180,24 +190,32 @@ class BluetoothScanSource(
                 table.prune(nowNanos)
                 table.snapshot(nowNanos)
             }
-            return BleScanSnapshot(BleScanState.SCANNING, devices, nowNanos)
+            return BleScanSnapshot(BleScanState.SCANNING, devices, nowNanos, extendedScan = wide)
         }
 
-        /** 开始扫描。成功返回 null；失败返回该显示的状态。 */
+        /**
+         * 开始扫描。成功返回 null；失败返回该显示的状态。
+         *
+         * 系统默认只收旧式广播（`legacy = true`），扩展广播一条也不给，所以本机支持时关掉 legacy。
+         * 只开 1M 主信道：Android 14 起系统会按设置的 PHY 真的分时去扫长距离（Coded PHY），写「全部」会分走扫描时间、
+         * 普通设备发现变慢；1M 上收得到普通广播和绝大多数扩展广播。
+         */
         @SuppressLint("MissingPermission") // step() 里已经查过权限，SecurityException 另外接住
         private fun start(nowMillis: Long): BleScanState? {
             // 蓝牙正在关的那一刻可能拿不到扫描器
             val le = adapter?.bluetoothLeScanner ?: return BleScanState.BLUETOOTH_OFF
-            val settings = ScanSettings.Builder()
-                .setScanMode(ScanSettings.SCAN_MODE_LOW_LATENCY)
-                .build()
+            val extended = SCAN_EXTENDED && runCatching { adapter.isLeExtendedAdvertisingSupported }.getOrDefault(false)
+            val builder = ScanSettings.Builder().setScanMode(ScanSettings.SCAN_MODE_LOW_LATENCY)
+            if (extended) builder.setLegacy(false).setPhy(BluetoothDevice.PHY_LE_1M)
+            val settings = builder.build()
             return try {
                 budget.record(nowMillis)
                 le.startScan(null, settings, callback)
                 scanner = le
+                wide = extended
                 lastFailure = null
                 synchronized(lock) { table.clear() }
-                Log.i(TAG, "startScan lowLatency")
+                Log.i(TAG, "startScan lowLatency extended=$extended")
                 null
             } catch (e: SecurityException) {
                 Log.w(TAG, "startScan 被拒绝", e)
@@ -241,5 +259,8 @@ class BluetoothScanSource(
         const val FAILURE_RETRY_MILLIS = 10_000L
 
         const val NO_FAILURE = -1
+
+        /** 也收扩展广播。真机上发现扫描变慢、设备变少时，在这一处改回 false。 */
+        const val SCAN_EXTENDED = true
     }
 }

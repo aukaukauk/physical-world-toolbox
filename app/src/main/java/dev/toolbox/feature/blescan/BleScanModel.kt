@@ -61,7 +61,8 @@ data class BleFilter(
 }
 
 /** 「种类」筛选的几档，第一档（null）是全部。 */
-val BLE_KIND_GROUPS: List<BleKindGroup?> = listOf(null, BleKindGroup.AUDIO, BleKindGroup.TRACKER, BleKindGroup.SENSOR)
+val BLE_KIND_GROUPS: List<BleKindGroup?> =
+    listOf(null, BleKindGroup.AUDIO, BleKindGroup.TRACKER, BleKindGroup.SENSOR, BleKindGroup.BROADCAST_AUDIO)
 
 /**
  * 一台设备的「品牌」：是 iBeacon / Eddystone 信标时写信标类型（比公司名更能说明它是什么），
@@ -222,7 +223,7 @@ fun bleRow(device: BleDevice): BleRow {
         rssiDbm = rssi,
         fraction = signalFraction(rssi),
         connectable = device.connectable,
-        brand = first?.title ?: brandOf(device),
+        brand = first?.rowTitle ?: brandOf(device),
         facts = rowFacts(first?.facts.orEmpty()),
     )
 }
@@ -429,6 +430,7 @@ data class BleControls(
  * @property rows 筛选、排序后的行，最多 [BLE_MAX_ROWS] 行。
  * @property matched 筛选后一共几台（可能比 [rows] 多）。
  * @property detail 选中的设备；null 为列表模式。
+ * @property extendedScan 最近一次扫描收不收扩展广播（[BleScanSnapshot.extendedScan]）；还不知道为 null。
  */
 data class BleScanUiState(
     val present: Boolean = true,
@@ -444,6 +446,7 @@ data class BleScanUiState(
     val sort: BleSort = BleSort.SIGNAL,
     val filter: BleFilter = BleFilter(),
     val detail: BleDetail? = null,
+    val extendedScan: Boolean? = null,
 ) {
     /** 扫描被系统拦住（蓝牙关着、定位关着、没有权限）：这时「停止扫描」没有意义，按钮不可点。 */
     val blocked: Boolean
@@ -451,6 +454,46 @@ data class BleScanUiState(
 
     /** 底部扫描开关可点：在扫描就要能停；已经停下时总能继续。 */
     val canToggle: Boolean get() = present && (!running || !blocked)
+
+    /** 设备列表为空时说什么；有行时为 null。 */
+    val emptyReason: BleEmpty?
+        get() {
+            val broadcastOnly = filter.group == BleKindGroup.BROADCAST_AUDIO
+            return when {
+                rows.isNotEmpty() -> null
+                !running -> BleEmpty.STOPPED
+                scan == BleScanState.WAITING -> BleEmpty.WAITING
+                scan == BleScanState.FAILED -> BleEmpty.FAILED
+                scan == null -> BleEmpty.STARTING
+                // 选了「广播音频」而这台手机收不了扩展广播：换个地方也不会有，直接说原因
+                broadcastOnly && extendedScan == false -> BleEmpty.BROADCAST_UNSUPPORTED
+                // 只按「广播音频」筛、附近有设备但没有一台是：说它本来就少见。还叠了别的筛选条件时照常说「没有符合的」
+                broadcastOnly && total > 0 && filter == BleFilter(group = BleKindGroup.BROADCAST_AUDIO) -> BleEmpty.NO_BROADCAST
+                total > 0 -> BleEmpty.NO_MATCH
+                else -> BleEmpty.NOTHING_YET
+            }
+        }
+}
+
+/** 设备列表为空的几种原因。 */
+enum class BleEmpty {
+    /** 按了「停止扫描」。 */
+    STOPPED,
+    WAITING,
+    FAILED,
+    STARTING,
+
+    /** 选了「广播音频」，本机收不了扩展广播。 */
+    BROADCAST_UNSUPPORTED,
+
+    /** 选了「广播音频」，附近有设备但没有广播音频。 */
+    NO_BROADCAST,
+
+    /** 附近有设备，都不符合筛选条件。 */
+    NO_MATCH,
+
+    /** 正在扫，还没收到任何广播。 */
+    NOTHING_YET,
 }
 
 /**
@@ -514,6 +557,7 @@ class BleScanTracker(windowNanos: Long = BLE_HISTORY_WINDOW_NANOS) {
             sort = controls.sort,
             filter = controls.filter,
             detail = controls.selected?.let { detail(it, s) },
+            extendedScan = s?.extendedScan,
         )
     }
 

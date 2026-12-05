@@ -57,6 +57,7 @@ enum class FactLabel {
     LEFT, RIGHT, CASE, BATTERY, STATE, MODEL, MODEL_NAME, PAIRING, NAME, ADVERT_TYPE, PRODUCT_ID,
     TEMPERATURE, HUMIDITY, PRESSURE, ILLUMINANCE, VOLTAGE, CO2, PM25, DOOR, WINDOW, OPENING, MOTION, OCCUPANCY, BUTTON,
     URL, FRAME, UUID, MAJOR, MINOR, MEASURED_POWER, NETWORK_ID, DATA, DETAILS,
+    BROADCAST_NAME, ENCRYPTED, QUALITY, BROADCAST_ID, PROGRAM, LANGUAGE, PERIODIC_INTERVAL,
 }
 
 /** 页面换成文案的状态词。 */
@@ -65,10 +66,16 @@ enum class ValueCode {
     SEPARATED, NEAR_OWNER, STATE_UNKNOWN,
     BATTERY_FULL, BATTERY_MEDIUM, BATTERY_LOW, BATTERY_CRITICAL,
     NEEDS_NETWORK, SEE_DRONE_ID,
+    UNKNOWN, QUALITY_STANDARD, QUALITY_HIGH, QUALITY_BOTH, QUALITY_NONE,
 }
 
 /** 读数的单位。 */
-enum class FactUnit { CELSIUS, PERCENT, HECTOPASCAL, LUX, VOLT, PPM, MICROGRAM_PER_M3, DBM }
+enum class FactUnit {
+    CELSIUS, PERCENT, HECTOPASCAL, LUX, VOLT, PPM, MICROGRAM_PER_M3, DBM,
+
+    /** 「≈ 100 ms」：由接收方换算出来的近似值。 */
+    MILLISECOND_APPROX,
+}
 
 sealed interface FactValue {
     /** 排好的数字编号、名称、十六进制、网址。 */
@@ -96,6 +103,7 @@ data class BleFact(val label: FactLabel, val value: FactValue, val inRow: Boolea
  *
  * @property title 名称，列表行里代替公司名。
  * @property unreadable 认出了格式，但内容是加密的，读不出读数。
+ * @property shortTitle 列表行里用的短名称；null 时行里也用 [title]。
  */
 data class BleTranslation(
     val kind: BleKind,
@@ -103,7 +111,11 @@ data class BleTranslation(
     val origin: BleOrigin,
     val facts: List<BleFact> = emptyList(),
     val unreadable: Boolean = false,
-)
+    val shortTitle: String? = null,
+) {
+    /** 列表行里写的名称。 */
+    val rowTitle: String get() = shortTitle ?: title
+}
 
 /** 厂商数据按公司编号分派。 */
 private val byCompany: Map<Int, (BleBytes) -> List<BleTranslation>> = mapOf(
@@ -127,12 +139,18 @@ private val byServiceData: Map<Int, (BleBytes, BleAdData) -> BleTranslation?> = 
  */
 fun translate(device: BleDevice): List<BleTranslation> {
     val ad = device.advertising ?: return emptyList()
-    return translate(ad)
+    return translate(ad, device.periodicIntervalMillis, device.name)
 }
 
-fun translate(ad: BleAdData): List<BleTranslation> {
+/**
+ * @param periodicIntervalMillis 设备的周期广播间隔，广播音频那一条用。
+ * @param deviceName 设备名，广播音频没有广播名时退到它。
+ */
+fun translate(ad: BleAdData, periodicIntervalMillis: Int? = null, deviceName: String? = null): List<BleTranslation> {
     val found = ArrayList<BleTranslation>()
     trackerOf(ad)?.let { found += findNetworkTranslation(it) }
+    // 广播音频要把 0x1852、0x1856 两份服务数据和广播名合起来看，不走按单个 UUID 的分派表
+    runCatching { auracastOf(ad, periodicIntervalMillis, deviceName) }.getOrNull()?.let { found += auracastTranslation(it) }
     for (m in ad.manufacturerData) {
         val decode = byCompany[m.companyId] ?: continue
         found += runCatching { decode(m.data) }.getOrDefault(emptyList())
@@ -191,9 +209,12 @@ private fun trackerOrigin(n: TrackerNetwork): BleOrigin = when (n) {
     TrackerNetwork.PEBBLEBEE -> BleOrigin.PEBBLEBEE
 }
 
-/** 一台设备在搜索框里能被搜到的词：认出来的名称和种类的英文词。 */
+/** 一台设备在搜索框里能被搜到的词：认出来的名称、种类的英文词，以及广播音频的广播名。 */
 fun translationKeywords(translations: List<BleTranslation>): List<String> =
-    translations.flatMap { listOf(it.title, it.kind.keyword) }
+    translations.flatMap { t ->
+        listOf(t.title, t.kind.keyword) +
+            t.facts.mapNotNull { f -> (f.value as? FactValue.Text)?.text?.takeIf { f.label == FactLabel.BROADCAST_NAME } }
+    }
 
 // ── 共用的小工具 ──
 

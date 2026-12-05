@@ -197,4 +197,21 @@ class BleAdvertisingTest {
         repeat(BLE_ARRIVALS_KEPT) { table.add(BleAdvert("CC", null, -70, false, t)); t += 100 * ms }
         assertEquals(100, table.snapshot(t).single().intervalMillis)
     }
+
+    // ── 广播名 ──
+
+    @Test
+    fun `broadcast name is read, trimmed and kept when merging`() {
+        val name = "Gate 12\u0000".toByteArray().map { it.toInt() and 0xFF }.toIntArray()
+        val parsed = parseBleAdvertising(packet(ad(0x30, *name)))
+        assertEquals("Gate 12", parsed?.broadcastName)
+        // 只有广播名的包也不算空
+        assertEquals(BleAdData(broadcastName = "Gate 12"), parsed)
+        // 全是空白的广播名当没有
+        assertNull(parseBleAdvertising(packet(ad(0x30, 0x20, 0x00))))
+        // 后一条没带广播名时保留前一条的
+        val merged = BleAdData(flags = 0x06).mergedOver(parsed)
+        assertEquals("Gate 12", merged.broadcastName)
+        assertEquals("Gate 2", BleAdData(broadcastName = "Gate 2").mergedOver(parsed).broadcastName)
+    }
 }

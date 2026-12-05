@@ -506,15 +506,17 @@ private fun DeviceCard(state: BleScanUiState, onSelect: (String) -> Unit, return
     val rowMotion = rememberRowMotion()
     WhiteCard {
         Header(stringResource(R.string.blescan_list_title), stringResource(R.string.blescan_list_caption))
-        val empty = when {
-            state.rows.isNotEmpty() -> null
-            !state.running -> stringResource(R.string.blescan_empty_stopped)
-            state.scan == BleScanState.WAITING -> stringResource(R.string.blescan_waiting)
-            state.scan == BleScanState.FAILED ->
+        val empty = when (state.emptyReason) {
+            null -> null
+            BleEmpty.STOPPED -> stringResource(R.string.blescan_empty_stopped)
+            BleEmpty.WAITING -> stringResource(R.string.blescan_waiting)
+            BleEmpty.FAILED ->
                 state.failureCode?.let { stringResource(R.string.blescan_failed_code, it) } ?: stringResource(R.string.blescan_failed)
-            state.scan == null -> stringResource(R.string.blescan_starting)
-            state.total > 0 -> stringResource(R.string.blescan_no_match)
-            else -> stringResource(R.string.blescan_empty)
+            BleEmpty.STARTING -> stringResource(R.string.blescan_starting)
+            BleEmpty.BROADCAST_UNSUPPORTED -> stringResource(R.string.blescan_aura_unsupported)
+            BleEmpty.NO_BROADCAST -> stringResource(R.string.blescan_aura_empty)
+            BleEmpty.NO_MATCH -> stringResource(R.string.blescan_no_match)
+            BleEmpty.NOTHING_YET -> stringResource(R.string.blescan_empty)
         }
         if (empty != null) {
             Text(empty, style = typography.note, color = colors.inkSecondary)
@@ -927,6 +929,19 @@ private val unknownAd = BleAdData(
     manufacturerData = listOf(BleManufacturerData(0x0075, BleBytes(byteArrayOf(0x42, 0x09, 0x81.toByte(), 0x02, 0x14)))),
 )
 
+/** 一路广播音频：广播名、广播编号、公开广播公告（标准音质、不加密、节目和语言）。 */
+private val auracastAd = BleAdData(
+    flags = 0x06,
+    broadcastName = "Gate 12",
+    serviceData = listOf(
+        BleServiceData(bleUuid16(0x1852), BleBytes(byteArrayOf(0x56, 0x34, 0x12))),
+        BleServiceData(
+            bleUuid16(0x1856),
+            BleBytes(byteArrayOf(0x02, 0x0F, 0x09, 0x03) + "Boarding".toByteArray() + byteArrayOf(0x04, 0x04) + "eng".toByteArray()),
+        ),
+    ),
+)
+
 /** AirPods Pro：左右耳各 90%，右耳在充电，盒子电量不知道。 */
 private val airPodsAd = BleAdData(
     manufacturerData = listOf(
@@ -950,18 +965,19 @@ private val previewDevices = listOf(
     previewDevice(7, null, -83, connectable = false),
     previewDevice(8, "AirPods Pro", -58, ad = airPodsAd),
     previewDevice(9, "手表", -69, ad = unknownAd),
+    previewDevice(10, null, -72, connectable = false, ad = auracastAd).copy(extended = true, periodicIntervalMillis = 100),
 )
 
-private fun previewTracker(): BleScanTracker = BleScanTracker().apply {
+private fun previewTracker(devices: List<BleDevice> = previewDevices): BleScanTracker = BleScanTracker().apply {
     for (t in 60..120) {
-        val wave = previewDevices.map { d ->
+        val wave = devices.map { d ->
             d.copy(
                 rssiDbm = d.rssiDbm + 3f * kotlin.math.sin(t * 0.3f),
                 lastSeenNanos = t * SEC,
                 firstSeenNanos = minOf(d.firstSeenNanos, t * SEC),
             )
         }
-        onSnapshot(BleScanSnapshot(BleScanState.SCANNING, wave, t * SEC))
+        onSnapshot(BleScanSnapshot(BleScanState.SCANNING, wave, t * SEC, extendedScan = true))
     }
 }
 
@@ -1000,6 +1016,19 @@ private fun BleAirPodsPreview() = BlePreview(
 @Composable
 private fun BleUnknownPreview() = BlePreview(
     previewTracker().state(true, BleControls(selected = previewDevices[9].address), naturalOrder()),
+)
+
+@Preview(name = "蓝牙扫描 · 详情（广播音频）", widthDp = 390, heightDp = 1500)
+@Composable
+private fun BleAuracastPreview() = BlePreview(
+    previewTracker().state(true, BleControls(selected = previewDevices[10].address), naturalOrder()),
+)
+
+@Preview(name = "蓝牙扫描 · 广播音频（附近没有）", widthDp = 390, heightDp = 1200)
+@Composable
+private fun BleNoBroadcastPreview() = BlePreview(
+    previewTracker(previewDevices.filter { it.advertising !== auracastAd })
+        .state(true, BleControls(filter = BleFilter(group = BleKindGroup.BROADCAST_AUDIO)), naturalOrder()),
 )
 
 @Preview(name = "蓝牙扫描 · 已停止、筛选", widthDp = 390, heightDp = 1200)

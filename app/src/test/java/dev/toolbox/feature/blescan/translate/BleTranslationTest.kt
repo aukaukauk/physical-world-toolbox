@@ -149,7 +149,10 @@ class BleTranslationTest {
         assertEquals(all, all.filter { matchesFilter(it, BleFilter()) })
         assertTrue(BleFilter(group = BleKindGroup.AUDIO).isActive)
         assertFalse(BleFilter().isActive)
-        assertEquals(listOf(null, BleKindGroup.AUDIO, BleKindGroup.TRACKER, BleKindGroup.SENSOR), BLE_KIND_GROUPS)
+        assertEquals(
+            listOf(null, BleKindGroup.AUDIO, BleKindGroup.TRACKER, BleKindGroup.SENSOR, BleKindGroup.BROADCAST_AUDIO),
+            BLE_KIND_GROUPS,
+        )
     }
 
     @Test

@@ -1,6 +1,7 @@
 package dev.toolbox.core.source.bluetooth
 
 import kotlin.math.exp
+import kotlin.math.roundToInt
 
 /*
  * 蓝牙扫描的纯计算：设备表（合并广播、平滑 RSSI、过期）、排序、地址尾、开始扫描的次数限制。
@@ -21,6 +22,8 @@ import kotlin.math.exp
  * @property intervalMillis 估计的广播间隔（[estimateAdvertisingIntervalMillis]），样本不够时为 null。
  * @property txPowerDbm 发射功率：扫描结果里的（扩展广播才有），没有时用广播内容里声明的（AD 类型 0x0A）。
  * @property advertising 广播内容（合并了最近收到的广播包和扫描响应），一项也没认出来时为 null。
+ * @property extended 这一次出现在表里以后发过扩展广播（蓝牙 5 起才有，广播音频靠它）。
+ * @property periodicIntervalMillis 最近一次报出的周期广播间隔（毫秒）；没有周期广播为 null。
  */
 data class BleDevice(
     val address: String,
@@ -34,6 +37,8 @@ data class BleDevice(
     val intervalMillis: Int? = null,
     val txPowerDbm: Int? = null,
     val advertising: BleAdData? = null,
+    val extended: Boolean = false,
+    val periodicIntervalMillis: Int? = null,
 )
 
 /**
@@ -41,6 +46,8 @@ data class BleDevice(
  *
  * @property txPowerDbm `ScanResult.getTxPower()`，系统给 127（没有）时为 null。
  * @property advertising 拆好的广播内容（[parseBleAdvertising]）。
+ * @property extended 是扩展广播（`ScanResult.isLegacy()` 为假）。
+ * @property periodicIntervalMillis 周期广播间隔（[periodicIntervalMillis]），没有为 null。
  */
 data class BleAdvert(
     val address: String,
@@ -50,7 +57,15 @@ data class BleAdvert(
     val timestampNanos: Long,
     val txPowerDbm: Int? = null,
     val advertising: BleAdData? = null,
+    val extended: Boolean = false,
+    val periodicIntervalMillis: Int? = null,
 )
+
+/**
+ * 系统报的周期广播间隔（`ScanResult.getPeriodicAdvertisingInterval()`，单位 1.25 ms）换成毫秒；
+ * 0 及以下表示没有周期广播，返回 null。
+ */
+fun periodicIntervalMillis(raw: Int): Int? = if (raw <= 0) null else (raw * 1.25).roundToInt()
 
 /** 每台设备记住最近这么多条广播的到达时间，用来估计广播间隔。 */
 const val BLE_ARRIVALS_KEPT = 16
@@ -110,6 +125,8 @@ class BleDeviceTable(private val ttlNanos: Long = BLE_DEVICE_TTL_NANOS) {
         var count: Int = 0
         var scanTxPower: Int? = null
         var advertising: BleAdData? = null
+        var extended: Boolean = false
+        var periodicInterval: Int? = null
 
         /** 最近 [BLE_ARRIVALS_KEPT] 条广播的到达时间，环形存放。 */
         val arrivals = LongArray(BLE_ARRIVALS_KEPT)
@@ -120,6 +137,9 @@ class BleDeviceTable(private val ttlNanos: Long = BLE_DEVICE_TTL_NANOS) {
             lastRssi = advert.rssiDbm
             if (advert.txPowerDbm != null) scanTxPower = advert.txPowerDbm
             advert.advertising?.let { advertising = it.mergedOver(advertising) }
+            // 同一台设备的旧式广播和扩展广播交替到达：发过一次扩展广播就记着，直到它从表里消失
+            extended = extended || advert.extended
+            advert.periodicIntervalMillis?.let { periodicInterval = it }
         }
 
         fun interval(): Int? = estimateAdvertisingIntervalMillis(arrivals.copyOf(minOf(count, arrivals.size)))
@@ -172,6 +192,8 @@ class BleDeviceTable(private val ttlNanos: Long = BLE_DEVICE_TTL_NANOS) {
                 intervalMillis = e.interval(),
                 txPowerDbm = e.scanTxPower ?: e.advertising?.txPowerDbm,
                 advertising = e.advertising,
+                extended = e.extended,
+                periodicIntervalMillis = e.periodicInterval,
             )
         },
     )

@@ -48,6 +48,7 @@ data class BleServiceData(val uuid: String, val data: BleBytes)
  * @property txPowerDbm 广播里声明的发射功率（0x0A，有符号）。
  * @property serviceUuids 服务 UUID（0x02–0x07），统一写成 128 位小写的完整形式（见 [bleUuid16]），去重、按出现顺序。
  * @property appearance 外观编号（0x19，小端两字节）。
+ * @property broadcastName 广播音频的广播名（0x30，UTF-8），只有扩展广播里才有。
  */
 data class BleAdData(
     val flags: Int? = null,
@@ -57,10 +58,11 @@ data class BleAdData(
     val serviceData: List<BleServiceData> = emptyList(),
     val manufacturerData: List<BleManufacturerData> = emptyList(),
     val appearance: Int? = null,
+    val broadcastName: String? = null,
 ) {
     val isEmpty: Boolean
         get() = flags == null && localName == null && txPowerDbm == null && serviceUuids.isEmpty() &&
-            serviceData.isEmpty() && manufacturerData.isEmpty() && appearance == null
+            serviceData.isEmpty() && manufacturerData.isEmpty() && appearance == null && broadcastName == null
 
     /**
      * 和同一台设备以前收到的内容合并：这一条有的项用这一条的，没有的保留以前的。
@@ -77,6 +79,7 @@ data class BleAdData(
             serviceData = (serviceData + older.serviceData).distinctBy { it.uuid },
             manufacturerData = (manufacturerData + older.manufacturerData).distinctBy { it.companyId },
             appearance = appearance ?: older.appearance,
+            broadcastName = broadcastName ?: older.broadcastName,
         )
     }
 }
@@ -110,6 +113,7 @@ private object AdType {
     const val APPEARANCE = 0x19
     const val SERVICE_DATA_32 = 0x20
     const val SERVICE_DATA_128 = 0x21
+    const val BROADCAST_NAME = 0x30
     const val MANUFACTURER = 0xFF
 }
 
@@ -127,6 +131,7 @@ fun parseBleAdvertising(bytes: ByteArray?): BleAdData? {
     val serviceData = ArrayList<BleServiceData>()
     val manufacturer = ArrayList<BleManufacturerData>()
     var appearance: Int? = null
+    var broadcastName: String? = null
 
     var i = 0
     while (i < bytes.size) {
@@ -146,7 +151,7 @@ fun parseBleAdvertising(bytes: ByteArray?): BleAdData? {
             AdType.UUID128_INCOMPLETE, AdType.UUID128_COMPLETE ->
                 for (k in 0 until size / 16) uuids += uuid128(bytes, from + 16 * k)
             AdType.NAME_SHORT, AdType.NAME_COMPLETE -> {
-                val text = String(bytes, from, size, Charsets.UTF_8).trim { it <= ' ' || it == '\u0000' }
+                val text = adText(bytes, from, size)
                 // 完整名称优先于缩短的名称
                 if (text.isNotEmpty() && (name == null || (type == AdType.NAME_COMPLETE && !nameComplete))) {
                     name = text
@@ -164,6 +169,7 @@ fun parseBleAdvertising(bytes: ByteArray?): BleAdData? {
             AdType.SERVICE_DATA_128 -> if (size >= 16) {
                 serviceData += BleServiceData(uuid128(bytes, from), slice(bytes, from + 16, end))
             }
+            AdType.BROADCAST_NAME -> adText(bytes, from, size).takeIf { it.isNotEmpty() }?.let { broadcastName = it }
             AdType.MANUFACTURER -> if (size >= 2) {
                 manufacturer += BleManufacturerData(le(bytes, from, 2).toInt(), slice(bytes, from + 2, end))
             }
@@ -178,9 +184,14 @@ fun parseBleAdvertising(bytes: ByteArray?): BleAdData? {
         serviceData = serviceData,
         manufacturerData = manufacturer,
         appearance = appearance,
+        broadcastName = broadcastName,
     )
     return ad.takeUnless { it.isEmpty }
 }
+
+/** UTF-8 文本，去掉首尾空白和补位的 `\u0000`。 */
+private fun adText(bytes: ByteArray, from: Int, size: Int): String =
+    String(bytes, from, size, Charsets.UTF_8).trim { it <= ' ' || it == '\u0000' }
 
 private fun u8(bytes: ByteArray, at: Int): Int = bytes[at].toInt() and 0xFF
 
