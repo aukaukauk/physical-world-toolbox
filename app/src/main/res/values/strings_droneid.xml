@@ -57,7 +57,7 @@
     <string name="droneid_key_height">高度</string>
     <string name="droneid_key_height_takeoff">高度 · 相对起飞点</string>
     <string name="droneid_key_height_ground">高度 · 相对地面</string>
-    <string name="droneid_key_altitude">海拔</string>
+    <string name="droneid_key_altitude">椭球高</string>
     <string name="droneid_key_speed">水平速度</string>
     <string name="droneid_key_direction">航向</string>
     <string name="droneid_key_vertical">升降</string>

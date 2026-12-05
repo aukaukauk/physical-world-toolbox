@@ -78,6 +78,55 @@ class DroneTableTest {
     }
 
     @Test
+    fun `an absorbed address keeps feeding the merged drone`() {
+        val t = DroneTable()
+        // 同一台发射端用两个地址：A 发蓝牙 4 广播，B 发长距离广播
+        t.add("A", -70, 1 * SEC, false, listOf(basicId("S1")))
+        t.add("B", -80, 2 * SEC, true, listOf(basicId("S1"), loc()))
+        assertEquals(1, t.size)
+        // A 之后不带编号的广播进合并后的那一项，不再多出一张「未报编号」的卡
+        t.add("A", -71, 3 * SEC, false, listOf(loc()))
+        assertEquals(1, t.size)
+        val row = t.rows(3 * SEC).single()
+        assertEquals("S1", row.basicId?.id)
+        assertEquals(0, row.secondsAgo)
+    }
+
+    @Test
+    fun `the long range tag and signal hold while both kinds of advert keep coming`() {
+        val t = DroneTable()
+        // 同一个地址轮流发：每秒一条长距离、四条蓝牙 4，谁最后到都不改标签和信号
+        for (s in 0 until 5) {
+            t.add("A", -60, s * SEC, true, listOf(loc()))
+            for (k in 1..4) t.add("A", -70, s * SEC + k * SEC / 5, false, listOf(loc()))
+            val row = t.rows(s * SEC + 4 * SEC / 5).single()
+            assertTrue(row.longRange)
+            assertEquals(-60, row.rssiDbm)
+        }
+        // 长距离停了 10 秒以上：回到蓝牙 4，信号也只看蓝牙 4 的
+        for (s in 5..16) t.add("A", -70, s * SEC, false, listOf(loc()))
+        val row = t.rows(16 * SEC).single()
+        assertFalse(row.longRange)
+        assertEquals(-70, row.rssiDbm)
+    }
+
+    @Test
+    fun `live drones keep their order whichever was heard last`() {
+        val t = DroneTable()
+        t.add("A", -70, 1 * SEC, false, listOf(basicId("S1")))
+        t.add("B", -70, 2 * SEC, false, listOf(basicId("S2")))
+        for (s in 3..8) {
+            val (first, second) = if (s % 2 == 0) "A" to "B" else "B" to "A"
+            t.add(first, -70, s * SEC, false, listOf(loc()))
+            t.add(second, -70, s * SEC + SEC / 2, false, listOf(loc()))
+            assertEquals(listOf("A", "B"), t.rows(s * SEC + SEC / 2).map { it.key })
+        }
+        // 信号断了的沉到下面
+        t.add("B", -70, 20 * SEC, false, listOf(loc()))
+        assertEquals(listOf("B", "A"), t.rows(20 * SEC).map { it.key })
+    }
+
+    @Test
     fun `different serials stay apart`() {
         val t = DroneTable()
         t.add("A", -80, 1 * SEC, false, listOf(basicId("S1")))
@@ -91,8 +140,7 @@ class DroneTableTest {
         for (i in 0 until 12) t.add("D$i", -70, i * SEC, false, listOf(loc()))
         val rows = t.rows(12 * SEC)
         assertEquals(10, rows.size)
-        assertEquals("D11", rows.first().key)
-        assertEquals((11 downTo 2).map { "D$it" }, rows.map { it.key })
+        assertEquals((2..11).map { "D$it" }, rows.map { it.key })
     }
 
     @Test

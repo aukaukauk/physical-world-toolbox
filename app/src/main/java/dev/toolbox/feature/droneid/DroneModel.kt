@@ -29,11 +29,12 @@ private val ID_TYPE_PREFERENCE = listOf(1, 2, 3, 4)
 /**
  * 一架无人机，给页面显示。
  *
- * @property key 行的键（最近一次收到它的完整地址），不上屏。
+ * @property key 行的键（这一项的完整地址），不上屏。
  * @property basicId 标题用的身份（见 [ID_TYPE_PREFERENCE]）；没收到为 null。
+ * @property rssiDbm 信号：最近一条广播之前 10 秒内收到过的主信道（蓝牙 4 的 1M、长距离）里，各自最近一条中强的那个。
  * @property secondsAgo 最近一次收到距现在几秒。
  * @property stale 超过 10 秒没收到。
- * @property longRange 最近一条是在长距离（蓝牙 5 Coded PHY）上收到的。
+ * @property longRange 最近一条广播之前 10 秒内在长距离（蓝牙 5 Coded PHY）上收到过。
  */
 data class DroneRow(
     val key: String,
@@ -52,50 +53,73 @@ data class DroneRow(
         get() = droneOperatorDistance(location, system)
 }
 
+/** 一种主信道上最近一条广播的信号和时间。 */
+private class PhySignal(val rssiDbm: Int, val atNanos: Long)
+
 /**
  * 按地址归并的无人机表。不是线程安全的，只在一个协程里用。
  *
- * - 每个地址一项，记每种消息最近的一份（身份按编号类型各留一份）、最近收到的时间、信号、是不是长距离。
- * - 两项报了同一个编号（无人机换了地址）时并进最近收到的那一项。
+ * - 每个地址一项，记每种消息最近的一份（身份按编号类型各留一份）、第一次和最近收到的时间、两种主信道各自最近的信号。
+ * - 两项报了同一个编号（无人机换了地址）时并进最近收到的那一项；被并掉的地址记下来，之后它的广播（多半不带编号）
+ *   直接进合并后的那一项。同一台发射端同时用两个地址发蓝牙 4 和长距离广播时，不会每次都多出一张「未报编号」的卡。
+ * - 同一个地址轮流发蓝牙 4 和长距离广播时，标签和信号不跟着最后一条来回变（见 [DroneRow.longRange]、[DroneRow.rssiDbm]）。
  * - 超过 [DRONE_DROP_NANOS] 没收到的拿掉；超过 [DRONE_MAX_ITEMS] 项时只留最近收到的。
  */
 class DroneTable(private val maxItems: Int = DRONE_MAX_ITEMS) {
-    private class Entry(var address: String) {
+    /** [firstHeardNanos] 是第一次收到（合并后取各项里最早的），排序用。 */
+    private class Entry(val address: String, var firstHeardNanos: Long) {
         val basicIds = LinkedHashMap<Int, DroneMessage.BasicId>()
         var location: DroneMessage.Location? = null
         var selfId: DroneMessage.SelfId? = null
         var system: DroneMessage.System? = null
         var operatorId: DroneMessage.OperatorId? = null
         var lastHeardNanos = 0L
-        var rssiDbm = 0
-        var longRange = false
+        var legacy: PhySignal? = null
+        var coded: PhySignal? = null
 
         /** 标识这架无人机的编号（类型和内容）：用来认出换了地址的同一架。 */
         fun idKeys(): Set<Pair<Int, String>> = basicIds.values.mapNotNullTo(HashSet()) { b -> b.id?.let { b.idType to it } }
 
-        /** 把 [older] 有、自己没有的补上。 */
+        /** 把 [older] 有、自己没有的补上；信号各取较新的一条。 */
         fun absorb(older: Entry) {
             older.basicIds.forEach { (type, id) -> basicIds.putIfAbsent(type, id) }
             location = location ?: older.location
             selfId = selfId ?: older.selfId
             system = system ?: older.system
             operatorId = operatorId ?: older.operatorId
+            firstHeardNanos = minOf(firstHeardNanos, older.firstHeardNanos)
+            legacy = newer(legacy, older.legacy)
+            coded = newer(coded, older.coded)
         }
+
+        /** 最近一条之前 [DRONE_STALE_NANOS] 内在长距离上收到过。 */
+        val longRange: Boolean get() = recent(coded)
+
+        /** 最近一条之前 [DRONE_STALE_NANOS] 内收到过的主信道里，各自最近一条中强的那个。 */
+        val rssiDbm: Int get() = listOfNotNull(legacy, coded).filter(::recent).maxOfOrNull { it.rssiDbm } ?: 0
+
+        private fun recent(signal: PhySignal?): Boolean = signal != null && lastHeardNanos - signal.atNanos <= DRONE_STALE_NANOS
+
+        private fun newer(a: PhySignal?, b: PhySignal?): PhySignal? = if (a == null || (b != null && b.atNanos > a.atNanos)) b else a
     }
 
     private val entries = LinkedHashMap<String, Entry>()
+
+    /** 被并掉的地址 → 并进去的那一项的地址。 */
+    private val aliases = HashMap<String, String>()
 
     val size: Int get() = entries.size
 
     /** 收到一条广播，解出了 [messages]。一条都没有（不合法的帧）就什么都不做。 */
     fun add(address: String, rssiDbm: Int, timestampNanos: Long, longRange: Boolean, messages: List<DroneMessage>) {
         if (messages.isEmpty()) return
-        val entry = entries.getOrPut(address) { Entry(address) }
+        val key = aliases[address] ?: address
+        val entry = entries.getOrPut(key) { Entry(key, timestampNanos) }
         // 回调可能乱序：旧的一条不覆盖信号和时间
         if (timestampNanos >= entry.lastHeardNanos) {
             entry.lastHeardNanos = timestampNanos
-            entry.rssiDbm = rssiDbm
-            entry.longRange = longRange
+            val signal = PhySignal(rssiDbm, timestampNanos)
+            if (longRange) entry.coded = signal else entry.legacy = signal
         }
         for (m in messages) {
             when (m) {
@@ -122,24 +146,39 @@ class DroneTable(private val maxItems: Int = DRONE_MAX_ITEMS) {
         group.drop(1).forEach { older ->
             newest.absorb(older)
             entries.remove(older.address)
+            aliases.replaceAll { _, target -> if (target == older.address) newest.address else target }
+            aliases[older.address] = newest.address
         }
     }
 
     private fun trim() {
         if (entries.size <= maxItems) return
         entries.values.sortedBy { it.lastHeardNanos }.take(entries.size - maxItems).forEach { entries.remove(it.address) }
+        dropStaleAliases()
     }
 
     /** 拿掉 [DRONE_DROP_NANOS] 没收到的。 */
     fun prune(nowNanos: Long) {
         entries.values.removeAll { nowNanos - it.lastHeardNanos > DRONE_DROP_NANOS }
+        dropStaleAliases()
     }
 
-    fun clear() = entries.clear()
+    fun clear() {
+        entries.clear()
+        aliases.clear()
+    }
 
-    /** 给页面的行：最近收到的在前。 */
+    /** 指向已经拿掉的项的别名一起拿掉：那个地址再出现时是新的一项。 */
+    private fun dropStaleAliases() {
+        aliases.values.removeAll { it !in entries }
+    }
+
+    /**
+     * 给页面的行：还收得到的在前、信号断了的在后，各自按第一次收到的先后。
+     * 不按最近收到排：几架同时在广播时，谁的最后一条赶在刷新前到是随机的，卡片会每秒换位置。
+     */
     fun rows(nowNanos: Long): List<DroneRow> = entries.values
-        .sortedByDescending { it.lastHeardNanos }
+        .sortedWith(compareBy<Entry> { nowNanos - it.lastHeardNanos > DRONE_STALE_NANOS }.thenBy { it.firstHeardNanos }.thenBy { it.address })
         .map { e ->
             val age = (nowNanos - e.lastHeardNanos).coerceAtLeast(0L)
             DroneRow(
@@ -167,7 +206,7 @@ class DroneTable(private val maxItems: Int = DRONE_MAX_ITEMS) {
  * @property running 「停止接收」没按下。
  * @property scan 最近的扫描状态；还没有为 null。
  * @property longRange 在扫时：也在听长距离广播。
- * @property drones 卡片，最近收到的在前，最多 [DRONE_MAX_ITEMS] 张。
+ * @property drones 卡片，还收得到的在前、各自按第一次收到的先后，最多 [DRONE_MAX_ITEMS] 张。
  */
 data class DroneIdUiState(
     val present: Boolean = true,
