@@ -282,7 +282,9 @@ private fun combine(outcomes: List<TransitResult>): TransitResult? {
  */
 private fun cardsOf(outcome: TransitResult): List<TransitCard> = when (outcome) {
     is TransitResult.Success -> outcome.cards
-    // 读卡器只在余额没读成、又没有别的可显示时给这个；余额没读成就不读记录，记录的缺口记同一个原因
+    // 钱包读卡器只在余额没读成、又没有卡信息时给这个；它余额没读成就不再读记录，所以记录的缺口记同一个原因。
+    // 日本交通 IC 卡余额没读成时照样读记录，这样推断对它不成立；FeliCa 路现在只认这一个系统，它的 Failed
+    // 只会单独出现、由 combine 原样返回，到不了这里。再认第二个 FeliCa 系统以前，要让读卡器自己给出记录那部分的缺口
     is TransitResult.Failed -> listOf(
         unreadCard(
             outcome.scheme,
