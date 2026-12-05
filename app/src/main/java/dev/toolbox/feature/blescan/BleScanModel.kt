@@ -13,6 +13,7 @@ import dev.toolbox.core.source.bluetooth.iBeaconOf
 import dev.toolbox.core.source.bluetooth.macTail
 import dev.toolbox.feature.blescan.translate.BleFact
 import dev.toolbox.feature.blescan.translate.BleKindGroup
+import dev.toolbox.feature.blescan.translate.FactLabel
 import dev.toolbox.feature.blescan.translate.BleTranslation
 import dev.toolbox.feature.blescan.translate.translate
 import dev.toolbox.feature.blescan.translate.translationKeywords
@@ -222,9 +223,16 @@ fun bleRow(device: BleDevice): BleRow {
         fraction = signalFraction(rssi),
         connectable = device.connectable,
         brand = first?.title ?: brandOf(device),
-        facts = first?.facts.orEmpty().filter { it.inRow }.take(BLE_ROW_FACTS),
+        facts = rowFacts(first?.facts.orEmpty()),
     )
 }
+
+/**
+ * 行里写哪几项：单独的电量排到最后（稳定排序，其余保持解码时的先后）。BTHome、米家的对象常常先发电量，
+ * 照原顺序取前两项，温湿度计就只剩「电量 · 温度」，把说明它是什么的湿度挤掉了。
+ */
+internal fun rowFacts(facts: List<BleFact>): List<BleFact> =
+    facts.filter { it.inRow }.sortedBy { it.label == FactLabel.BATTERY }.take(BLE_ROW_FACTS)
 
 /** 表格最多画多少行；再多的用筛选缩小范围（整页是普通的滚动列，行太多每秒刷新会卡）。 */
 const val BLE_MAX_ROWS = 100

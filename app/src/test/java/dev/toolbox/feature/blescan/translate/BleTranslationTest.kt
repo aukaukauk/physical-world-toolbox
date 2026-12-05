@@ -10,6 +10,7 @@ import dev.toolbox.feature.blescan.BleFilter
 import dev.toolbox.feature.blescan.matchesFilter
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -59,19 +60,78 @@ class BleTranslationTest {
     }
 
     @Test
-    fun `broken data never throws`() {
-        val junk = listOf(
-            appleAd(0x07),
-            appleAd(0x07, 0x19, 0x01),
-            appleAd(0x12, 0x00),
-            serviceAd(0xFCD2),
-            serviceAd(0xFCD2, 0x40, 0x04, 0x01),
-            serviceAd(0xFE95, 0x40),
-            serviceAd(0xFE2C, 0x00, 0xF3),
-            serviceAd(0xFEAA, 0x10),
-            BleAdData(manufacturerData = listOf(BleManufacturerData(0x0006, bytes(0x03)))),
-        )
-        for (ad in junk) translate(ad)
+    fun `offline apple devices on find my are not trackers`() {
+        val mac = device("00:00:00:00:00:05", appleAd(0x12, 0x19, 0x00, *zeros(24)))
+        val t = translate(mac)
+        assertEquals(listOf(BleKind.APPLE_DEVICE), t.map { it.kind })
+        assertEquals("离线的苹果设备", t[0].title)
+        val state = t[0].facts.single()
+        assertEquals(FactLabel.STATE, state.label)
+        assertEquals(FactValue.Code(ValueCode.SEPARATED), state.value)
+        assertFalse(state.inRow)
+        assertFalse(matchesFilter(mac, BleFilter(group = BleKindGroup.TRACKER)))
+        assertTrue(matchesFilter(mac, BleFilter(group = BleKindGroup.OTHER)))
+        // 同一段帧里状态字节说是 AirTag 的，照样是跟踪器
+        assertEquals(listOf(BleKind.TRACKER), translate(tag).map { it.kind })
+    }
+
+    /*
+     * 截断的输入直接喂给各个解码函数，不经过 translate 和 trackerOf 外面的 runCatching：
+     * 长度检查改坏了，这里会抛出来，而不是被兜底吞掉、静默地认不出。
+     */
+
+    @Test
+    fun `truncated apple data decodes to nothing without throwing`() {
+        assertTrue(appleTranslations(bytes()).isEmpty())
+        assertTrue(appleTranslations(bytes(0x07)).isEmpty())
+        // 长度字节超出包尾
+        assertTrue(appleTranslations(bytes(0x07, 0x19, 0x01)).isEmpty())
+        // 耳机消息本身太短
+        assertTrue(appleTranslations(bytes(0x07, 0x03, 0x01, 0x0E, 0x20)).isEmpty())
+        // 类型是 iBeacon、长度不对
+        assertTrue(appleTranslations(bytes(0x02, 0x03, 0x01, 0x02, 0x03)).isEmpty())
+    }
+
+    @Test
+    fun `truncated service data decodes to null or no facts without throwing`() {
+        assertNull(btHome(bytes()))
+        assertTrue(btHome(bytes(0x40, 0x04, 0x01))!!.facts.isEmpty())
+        assertTrue(btHome(bytes(0x40, 0x02, 0xC4))!!.facts.isEmpty())
+        assertNull(miBeacon(bytes(0x40)))
+        assertNull(miBeacon(bytes(0x50, 0x20, 0xAA, 0x01)))
+        assertNull(fastPair(bytes()))
+        assertTrue(fastPair(bytes(0x00, 0xF3))!!.facts.isEmpty())
+        assertTrue(fastPair(bytes(0x00, 0x33, 0x01, 0x02))!!.facts.isEmpty())
+        assertNull(eddystone(bytes()))
+        assertNull(eddystone(bytes(0x10)))
+        assertNull(eddystone(bytes(0x10, 0x00, 0x09)))
+        assertNull(microsoft(bytes()))
+        assertNull(microsoft(bytes(0x03)))
+        assertNull(microsoft(bytes(0x03, 0x00)))
+        assertNull(remoteId(bytes()))
+        assertTrue(testAdvert(bytes()).facts.isEmpty())
+    }
+
+    @Test
+    fun `truncated mibeacon object leaves only the product id`() {
+        val d = bytes(0x50, 0x20, 0xAA, 0x01, 0x12, *zeros(6), 0x0D, 0x10, 0x04, 0xFE)
+        val t = miBeacon(d)!!
+        assertEquals(listOf(FactLabel.PRODUCT_ID), t.facts.map { it.label })
+        assertEquals(FactValue.Text("0x01AA"), t.facts[0].value)
+        // 地址都没收全的也一样
+        assertEquals(listOf(FactLabel.PRODUCT_ID), miBeacon(bytes(0x50, 0x20, 0xAA, 0x01, 0x12, 0x00))!!.facts.map { it.label })
+    }
+
+    @Test
+    fun `truncated tracker frames decode without throwing`() {
+        val empty = findTracker(appleAd(0x12, 0x00))!!
+        assertEquals(TrackerState.UNKNOWN, empty.state)
+        assertNull(empty.appleKind)
+        assertNull(empty.battery)
+        assertNull(findTracker(appleAd(0x12, 0x19, 0x10)))
+        assertNull(findTracker(serviceAd(0xFEAA)))
+        assertNull(findTracker(serviceAd(0xFCB2, 0x01)))
+        assertNull(findTracker(serviceAd(0xFD5A)))
     }
 
     @Test

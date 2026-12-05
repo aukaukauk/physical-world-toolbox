@@ -59,7 +59,8 @@ private val UUID_PEBBLEBEE = bleUuid16(0xFA25)
  */
 fun trackerOf(ad: BleAdData): TrackerSighting? = runCatching { findTracker(ad) }.getOrNull()
 
-private fun findTracker(ad: BleAdData): TrackerSighting? {
+/** [trackerOf] 去掉兜底的那一层；每一步自己查长度，单元测试直接调它，确认坏数据不靠兜底也不抛。 */
+internal fun findTracker(ad: BleAdData): TrackerSighting? {
     appleFindMy(ad)?.let { return it }
     serviceData(ad, UUID_FIND_HUB)?.let { d ->
         // 0x40、0x41 是 Find Hub 的帧；同一个 UUID 下的其他帧类型是 Eddystone 信标，不算

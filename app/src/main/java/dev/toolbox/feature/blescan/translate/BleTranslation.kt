@@ -132,7 +132,7 @@ fun translate(device: BleDevice): List<BleTranslation> {
 
 fun translate(ad: BleAdData): List<BleTranslation> {
     val found = ArrayList<BleTranslation>()
-    trackerOf(ad)?.let { found += trackerTranslation(it) }
+    trackerOf(ad)?.let { found += findNetworkTranslation(it) }
     for (m in ad.manufacturerData) {
         val decode = byCompany[m.companyId] ?: continue
         found += runCatching { decode(m.data) }.getOrDefault(emptyList())
@@ -146,19 +146,32 @@ fun translate(ad: BleAdData): List<BleTranslation> {
     return found.distinctBy { it.kind }.sortedBy { it.kind.ordinal }
 }
 
+/**
+ * 查找网络认出来的那一条。离线的苹果手机、平板、电脑也发查找网络的帧，但它们不是跟踪器：
+ * 归到「苹果设备」，不进「跟踪器」筛选；状态只在详情里写，不进列表行（「已和主人分开」说的是跟踪器）。
+ */
+internal fun findNetworkTranslation(s: TrackerSighting): BleTranslation {
+    if (s.network == TrackerNetwork.APPLE_FIND_MY && s.appleKind == AppleKind.DEVICE) {
+        val state = BleFact(FactLabel.STATE, FactValue.Code(stateCode(s.state)))
+        return BleTranslation(BleKind.APPLE_DEVICE, trackerTitle(s), BleOrigin.APPLE, listOf(state))
+    }
+    return trackerTranslation(s)
+}
+
 /** 跟踪器的那一条：状态、电量（有的话）、网络编号（防跟踪标准才有）。 */
 internal fun trackerTranslation(s: TrackerSighting): BleTranslation {
-    val state = when (s.state) {
-        TrackerState.SEPARATED -> ValueCode.SEPARATED
-        TrackerState.NEAR_OWNER -> ValueCode.NEAR_OWNER
-        TrackerState.UNKNOWN -> ValueCode.STATE_UNKNOWN
-    }
     val facts = buildList {
-        add(BleFact(FactLabel.STATE, FactValue.Code(state), inRow = true))
+        add(BleFact(FactLabel.STATE, FactValue.Code(stateCode(s.state)), inRow = true))
         s.battery?.let { add(BleFact(FactLabel.BATTERY, FactValue.Code(batteryCode(it)), inRow = true)) }
         s.networkId?.let { add(BleFact(FactLabel.NETWORK_ID, FactValue.Text(it.toString()))) }
     }
     return BleTranslation(BleKind.TRACKER, trackerTitle(s), trackerOrigin(s.network), facts)
+}
+
+private fun stateCode(s: TrackerState): ValueCode = when (s) {
+    TrackerState.SEPARATED -> ValueCode.SEPARATED
+    TrackerState.NEAR_OWNER -> ValueCode.NEAR_OWNER
+    TrackerState.UNKNOWN -> ValueCode.STATE_UNKNOWN
 }
 
 private fun batteryCode(b: TrackerBattery): ValueCode = when (b) {

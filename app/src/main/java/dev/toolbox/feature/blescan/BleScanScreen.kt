@@ -920,6 +920,13 @@ private val sensorAd = BleAdData(
     appearance = 0x0300,
 )
 
+/** 有厂商数据和服务、但哪种格式都对不上的设备：详情里「没认出来」的样子。 */
+private val unknownAd = BleAdData(
+    flags = 0x06,
+    serviceUuids = listOf(bleUuid16(0x180F), bleUuid16(0x180A)),
+    manufacturerData = listOf(BleManufacturerData(0x0075, BleBytes(byteArrayOf(0x42, 0x09, 0x81.toByte(), 0x02, 0x14)))),
+)
+
 /** AirPods Pro：左右耳各 90%，右耳在充电，盒子电量不知道。 */
 private val airPodsAd = BleAdData(
     manufacturerData = listOf(
@@ -942,6 +949,7 @@ private val previewDevices = listOf(
     previewDevice(6, "一个名字很长很长的蓝牙键盘", -77),
     previewDevice(7, null, -83, connectable = false),
     previewDevice(8, "AirPods Pro", -58, ad = airPodsAd),
+    previewDevice(9, "手表", -69, ad = unknownAd),
 )
 
 private fun previewTracker(): BleScanTracker = BleScanTracker().apply {
@@ -991,7 +999,7 @@ private fun BleAirPodsPreview() = BlePreview(
 @Preview(name = "蓝牙扫描 · 详情（没认出来）", widthDp = 390, heightDp = 1300)
 @Composable
 private fun BleUnknownPreview() = BlePreview(
-    previewTracker().state(true, BleControls(selected = previewDevices[4].address), naturalOrder()),
+    previewTracker().state(true, BleControls(selected = previewDevices[9].address), naturalOrder()),
 )
 
 @Preview(name = "蓝牙扫描 · 已停止、筛选", widthDp = 390, heightDp = 1200)
