@@ -10,8 +10,8 @@ import dev.toolbox.core.nfc.NdefWriteResult
 import dev.toolbox.core.nfc.NfcTagSummary
 import dev.toolbox.core.nfc.inspectChip
 import dev.toolbox.core.nfc.summarize
-import dev.toolbox.core.nfc.transit.TransitCardReader
 import dev.toolbox.core.nfc.transit.TransitResult
+import dev.toolbox.core.nfc.transit.WalletReader
 import dev.toolbox.core.nfc.transit.asApduTransport
 import dev.toolbox.core.nfc.writeNdef
 import java.io.IOException
@@ -67,7 +67,7 @@ internal class AndroidTagHandle(private val tag: Tag) : NfcTagHandle {
         return try {
             iso.connect()
             iso.timeout = TRANSIT_TIMEOUT_MILLIS
-            TransitCardReader.read(iso.asApduTransport())
+            WalletReader.read(iso.asApduTransport())
         } catch (_: IOException) {
             null
         } catch (_: SecurityException) {
