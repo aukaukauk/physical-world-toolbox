@@ -12,7 +12,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -64,6 +63,7 @@ import dev.toolbox.ui.components.TimeSeriesBuffer
 import dev.toolbox.ui.components.TimeSeriesChart
 import dev.toolbox.ui.components.RecordingActionRow
 import dev.toolbox.ui.components.ToolScaffold
+import dev.toolbox.ui.theme.SmoothCornerShape
 import dev.toolbox.ui.theme.ToolboxDimens
 import dev.toolbox.ui.theme.ToolboxTheme
 import dev.toolbox.ui.theme.headingLineBreak
@@ -224,7 +224,7 @@ private fun BatteryBar(level: Int?) {
             Modifier
                 .weight(1f)
                 .height(36.dp)
-                .border(4.dp, ink, RoundedCornerShape(12.dp))
+                .border(4.dp, ink, SmoothCornerShape(12.dp))
                 .padding(7.dp),
         ) {
             val fraction = ((level ?: 0) / 100f).coerceIn(0f, 1f)
@@ -233,7 +233,7 @@ private fun BatteryBar(level: Int?) {
                     Modifier
                         .fillMaxWidth(fraction)
                         .fillMaxHeight()
-                        .clip(RoundedCornerShape(6.dp))
+                        .clip(SmoothCornerShape(6.dp))
                         .background(ink),
                 )
             }
@@ -242,7 +242,7 @@ private fun BatteryBar(level: Int?) {
             Modifier
                 .width(6.dp)
                 .height(14.dp)
-                .clip(RoundedCornerShape(topEnd = 3.dp, bottomEnd = 3.dp))
+                .clip(SmoothCornerShape(topEnd = 3.dp, bottomEnd = 3.dp))
                 .background(ink),
         )
     }

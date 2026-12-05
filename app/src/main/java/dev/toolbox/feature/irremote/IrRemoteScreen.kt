@@ -17,7 +17,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.input.InputTransformation
@@ -91,6 +90,7 @@ import dev.toolbox.ui.components.StatusChip
 import dev.toolbox.ui.components.ToolActionRow
 import dev.toolbox.ui.components.ToolScaffold
 import dev.toolbox.ui.components.pressScale
+import dev.toolbox.ui.theme.SmoothCornerShape
 import dev.toolbox.ui.theme.ToolboxDimens
 import dev.toolbox.ui.theme.ToolboxTheme
 
@@ -354,7 +354,7 @@ private fun KeyGrid(cells: List<KeyCell?>, sendingKey: IrKey?, enabled: Boolean,
     }
 }
 
-private val KeyShape = RoundedCornerShape(20.dp)
+private val KeyShape = SmoothCornerShape(20.dp)
 
 /**
  * 一个遥控器按键，54 dp 高、圆角 20。电源和 OK 是深底白字，其他是浅一层的深色。

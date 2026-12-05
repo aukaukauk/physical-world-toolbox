@@ -41,10 +41,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.geometry.CornerRadius
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
@@ -74,6 +73,7 @@ import dev.toolbox.ui.haptics.SelectionHaptic
 import dev.toolbox.ui.haptics.rememberChangeHaptic
 import dev.toolbox.ui.haptics.rememberSelectionHaptic
 import dev.toolbox.ui.theme.ToolboxTheme
+import dev.toolbox.ui.theme.addSmoothRoundRect
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
@@ -393,7 +393,7 @@ private class CellEdges {
 }
 
 /**
- * 色块选择（v2 稿颜色发生器的预设色）：[columns] 列的色块网格，色块高 44、圆角 14，
+ * 色块选择（v2 稿颜色发生器的预设色）：[columns] 列的色块网格，色块高 44、平滑圆角 14，
  * 内侧一圈 2 dp 的浅灰描边（白色色块在白卡片上才看得见），选中的外面再套一圈 3 dp 的深色环。
  * 每格的可点区域包含一半间距，窄屏下也不小于 48 dp 高；读屏念 [contentDescriptions] 里对应的名字和选中状态。
  *
@@ -445,26 +445,24 @@ fun SwatchPicker(
                             .padding(4.dp)
                             .pressScale(interaction)
                             .height(44.dp)
-                            .drawBehind {
+                            // 三个平滑圆角的轮廓只在尺寸变了时重建；选中环的颜色在绘制阶段读，过渡中只重画
+                            .drawWithCache {
                                 val r = 14.dp.toPx()
                                 val ringW = 3.dp.toPx()
-                                // 选中环：画在色块外面，占用透明触控边
-                                drawRoundRect(
-                                    ring,
-                                    topLeft = Offset(-ringW / 2f, -ringW / 2f),
-                                    size = Size(size.width + ringW, size.height + ringW),
-                                    cornerRadius = CornerRadius(r + ringW / 2f),
-                                    style = Stroke(ringW),
-                                )
-                                drawRoundRect(colors[i], cornerRadius = CornerRadius(r))
                                 val inner = 2.dp.toPx()
-                                drawRoundRect(
-                                    track,
-                                    topLeft = Offset(inner / 2f, inner / 2f),
-                                    size = Size(size.width - inner, size.height - inner),
-                                    cornerRadius = CornerRadius(r - inner / 2f),
-                                    style = Stroke(inner),
-                                )
+                                val w = size.width
+                                val h = size.height
+                                // 选中环：画在色块外面，占用透明触控边
+                                val ringPath = Path().apply { addSmoothRoundRect(-ringW / 2f, -ringW / 2f, w + ringW / 2f, h + ringW / 2f, r + ringW / 2f) }
+                                val fillPath = Path().apply { addSmoothRoundRect(0f, 0f, w, h, r) }
+                                val innerPath = Path().apply { addSmoothRoundRect(inner / 2f, inner / 2f, w - inner / 2f, h - inner / 2f, r - inner / 2f) }
+                                val ringStroke = Stroke(ringW)
+                                val innerStroke = Stroke(inner)
+                                onDrawBehind {
+                                    drawPath(ringPath, ring, style = ringStroke)
+                                    drawPath(fillPath, colors[i])
+                                    drawPath(innerPath, track, style = innerStroke)
+                                }
                             },
                     )
                 }

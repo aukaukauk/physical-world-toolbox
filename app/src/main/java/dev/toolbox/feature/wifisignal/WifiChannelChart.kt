@@ -6,15 +6,15 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
@@ -22,9 +22,10 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import dev.toolbox.ui.components.NumericText
 import dev.toolbox.ui.theme.ToolboxTheme
+import dev.toolbox.ui.theme.addSmoothRoundRect
 
 /**
- * 信道占用图：每个接入点画成一块顶部圆角的框，横向是它占用的那段频率，高度按信号强弱。
+ * 信道占用图：每个接入点画成一块顶部平滑圆角的框，横向是它占用的那段频率，高度按信号强弱。
  * 当前连接实心，其余只画边框（重叠的地方看得出几个接入点挤在一起）。底下一条基线。
  */
 @Composable
@@ -37,13 +38,14 @@ internal fun ChannelChart(blocks: List<ChannelBlock>, description: String, empty
             .clearAndSetSemantics { contentDescription = description },
         contentAlignment = Alignment.Center,
     ) {
+        // 各块的轮廓轮流写进同一条路径，重画时不再新建路径
+        val path = remember { Path() }
         Canvas(Modifier.matchParentSize()) {
             val baseline = 2.dp.toPx()
             val bottom = size.height - baseline
             drawRect(colors.track, Offset(0f, bottom), Size(size.width, baseline))
             val stroke = 3.dp.toPx()
             val radius = 10.dp.toPx()
-            val path = Path()
             for (b in blocks) {
                 val left = b.from * size.width
                 val right = b.to * size.width
@@ -51,30 +53,22 @@ internal fun ChannelChart(blocks: List<ChannelBlock>, description: String, empty
                 if (w < 1f) continue
                 val top = bottom - b.height * bottom
                 val r = minOf(radius, w / 2f, (bottom - top) / 2f)
+                path.rewind()
                 if (b.current) {
-                    path.reset()
-                    path.addRoundRect(
-                        RoundRect(
-                            left = left, top = top, right = right, bottom = bottom,
-                            topLeftCornerRadius = CornerRadius(r), topRightCornerRadius = CornerRadius(r),
-                        ),
-                    )
+                    path.addSmoothRoundRect(left, top, right, bottom, topLeft = r, topRight = r, bottomRight = 0f, bottomLeft = 0f)
                     drawPath(path, colors.ink)
                 } else {
-                    // 边框画在块的里面，不压到相邻的块上；底边不画，和基线连在一起
+                    // 边框画在块的里面，不压到相邻的块上；底边不画，和基线连在一起：
+                    // 轮廓的底边放到基线下面半个线宽，再把基线以下裁掉，两条竖边正好停在基线上
                     val half = stroke / 2f
                     val l = left + half
                     val rt = right - half
                     val t = top + half
                     val rr = minOf(r, (rt - l) / 2f).coerceAtLeast(0f)
-                    path.reset()
-                    path.moveTo(l, bottom)
-                    path.lineTo(l, t + rr)
-                    path.quadraticTo(l, t, l + rr, t)
-                    path.lineTo(rt - rr, t)
-                    path.quadraticTo(rt, t, rt, t + rr)
-                    path.lineTo(rt, bottom)
-                    drawPath(path, colors.ink, style = Stroke(width = stroke, join = StrokeJoin.Round))
+                    path.addSmoothRoundRect(l, t, rt, bottom + half, topLeft = rr, topRight = rr, bottomRight = 0f, bottomLeft = 0f)
+                    clipRect(bottom = bottom) {
+                        drawPath(path, colors.ink, style = Stroke(width = stroke, join = StrokeJoin.Round))
+                    }
                 }
             }
         }

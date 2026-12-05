@@ -32,9 +32,7 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.composed
-import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Rect
-import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
@@ -110,9 +108,10 @@ object PageMotion {
 @Stable
 class PageTransitions(internal val scope: SharedTransitionScope) {
 
-    /** 当前组合里带 [sharedCard] 的卡片：键 → 个数、圆角（px）。只在主线程读写。 */
+    /** 当前组合里带 [sharedCard] 的卡片：键 → 个数、圆角（px）、圆角的平滑度。只在主线程读写。 */
     private val cardCounts = HashMap<String, Int>()
     private val cardRadii = HashMap<String, Float>()
+    private val cardSmoothings = HashMap<String, Float>()
 
     /** SharedTransitionLayout 的宽度（px），用来按页面缩小的程度算圆角。 */
     internal var rootWidth: Float = 0f
@@ -135,9 +134,10 @@ class PageTransitions(internal val scope: SharedTransitionScope) {
     /** 现在有没有这个键的卡片（打开页面时据此决定用容器变换还是横向滑动）。 */
     fun hasCard(key: String): Boolean = (cardCounts[key] ?: 0) > 0
 
-    internal fun addCard(key: String, radiusPx: Float) {
+    internal fun addCard(key: String, radiusPx: Float, smoothing: Float) {
         cardCounts[key] = (cardCounts[key] ?: 0) + 1
         cardRadii[key] = radiusPx
+        cardSmoothings[key] = smoothing
     }
 
     internal fun removeCard(key: String) {
@@ -147,6 +147,8 @@ class PageTransitions(internal val scope: SharedTransitionScope) {
 
     internal fun cardRadius(key: String): Float = cardRadii[key] ?: 0f
 
+    internal fun cardSmoothing(key: String): Float = cardSmoothings[key] ?: 0f
+
     internal val boundsTransform = BoundsTransform { _, _ -> PageMotion.container(Rect.VisibilityThreshold) }
 
     internal fun clipFor(key: String, rampPx: Float): SharedTransitionScope.OverlayClip = MorphClip(key, rampPx)
@@ -154,9 +156,10 @@ class PageTransitions(internal val scope: SharedTransitionScope) {
     /**
      * 容器的圆角：按当前边界比整屏窄了多少插值，整屏时为 0（直角），窄了 [rampPx] 以上就是卡片的圆角。
      * 卡片和页面两边用同一个公式，所以在同一个边界上圆角一致；读的是每帧的边界，不触发重组。
+     * 圆角和卡片的形状一样是平滑圆角（平滑度取卡片形状的），收回卡片的最后一帧和卡片自己的轮廓完全重合，不会跳一下。
      */
     private inner class MorphClip(private val key: String, private val rampPx: Float) : SharedTransitionScope.OverlayClip {
-        private val path = Path()
+        private val path = SmoothRoundRectPath()
 
         override fun getClipPath(
             sharedContentState: SharedTransitionScope.SharedContentState,
@@ -167,9 +170,7 @@ class PageTransitions(internal val scope: SharedTransitionScope) {
             val shrink = (rootWidth - bounds.width).coerceAtLeast(0f)
             val t = if (rampPx > 0f) (shrink / rampPx).coerceIn(0f, 1f) else 1f
             val radius = cardRadius(key) * t
-            path.rewind()
-            path.addRoundRect(RoundRect(bounds, CornerRadius(radius)))
-            return path
+            return path.update(bounds.left, bounds.top, bounds.right, bounds.bottom, radius, cardSmoothing(key))
         }
     }
 }
@@ -360,8 +361,10 @@ fun Modifier.sharedCard(key: String?, shape: Shape): Modifier =
         val density = LocalDensity.current
         // 圆角按 dp 定义，和卡片大小无关；百分比圆角（胶囊）这里拿到的值不准，卡片不用那种形状
         val radiusPx = (shape as? CornerBasedShape)?.topStart?.toPx(CornerProbeSize, density) ?: 0f
-        DisposableEffect(transitions, key, radiusPx) {
-            transitions.addCard(key, radiusPx)
+        // 普通圆角（RoundedCornerShape）按平滑度 0 处理，转场里的圆角和卡片一样
+        val smoothing = (shape as? SmoothCornerShape)?.smoothing ?: 0f
+        DisposableEffect(transitions, key, radiusPx, smoothing) {
+            transitions.addCard(key, radiusPx, smoothing)
             onDispose { transitions.removeCard(key) }
         }
         val clip = remember(transitions, key, density) { transitions.clipFor(key, with(density) { CornerRamp.toPx() }) }

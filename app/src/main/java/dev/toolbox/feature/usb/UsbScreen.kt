@@ -17,7 +17,6 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.input.TextFieldLineLimits
@@ -81,6 +80,7 @@ import dev.toolbox.ui.components.ToolScaffold
 import dev.toolbox.ui.components.pressable
 import dev.toolbox.ui.components.rememberLastNonNull
 import dev.toolbox.ui.components.rememberRowMotion
+import dev.toolbox.ui.theme.SmoothCornerShape
 import dev.toolbox.ui.theme.ToolboxDimens
 import dev.toolbox.ui.theme.ToolboxTheme
 
@@ -631,7 +631,7 @@ private fun TerminalScreen(lines: List<TerminalLine>, open: Boolean) {
         modifier = Modifier
             .fillMaxWidth()
             .height(210.dp)
-            .clip(RoundedCornerShape(18.dp))
+            .clip(SmoothCornerShape(18.dp))
             .background(colors.inkFill)
             .padding(horizontal = 14.dp, vertical = 12.dp),
     ) {
@@ -698,7 +698,7 @@ private fun SendRow(settings: SerialSettings, open: Boolean, onSend: (String) ->
             modifier = Modifier
                 .weight(1f)
                 .heightIn(min = 44.dp)
-                .border(2.dp, colors.track, RoundedCornerShape(14.dp))
+                .border(2.dp, colors.track, SmoothCornerShape(14.dp))
                 .padding(horizontal = 12.dp, vertical = 11.dp),
             contentAlignment = Alignment.CenterStart,
         ) {

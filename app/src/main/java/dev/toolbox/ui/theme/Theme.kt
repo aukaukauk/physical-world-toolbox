@@ -1,7 +1,6 @@
 package dev.toolbox.ui.theme
 
 import androidx.compose.foundation.LocalIndication
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
@@ -126,9 +125,9 @@ private val MaterialColors = lightColorScheme(
 )
 
 private val MaterialShapes = Shapes(
-    extraSmall = RoundedCornerShape(14.dp),
-    small = RoundedCornerShape(18.dp),
-    medium = RoundedCornerShape(22.dp),
-    large = RoundedCornerShape(28.dp),
-    extraLarge = RoundedCornerShape(36.dp),
+    extraSmall = SmoothCornerShape(14.dp),
+    small = SmoothCornerShape(18.dp),
+    medium = SmoothCornerShape(22.dp),
+    large = SmoothCornerShape(28.dp),
+    extraLarge = SmoothCornerShape(36.dp),
 )

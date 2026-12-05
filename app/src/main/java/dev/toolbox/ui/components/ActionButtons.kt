@@ -13,7 +13,6 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -38,6 +37,7 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import dev.toolbox.ui.theme.SmoothCornerShape
 import dev.toolbox.ui.theme.ToolboxDimens
 import dev.toolbox.ui.theme.ToolboxTheme
 
@@ -104,9 +104,9 @@ fun PrimaryActionButton(
             .heightIn(min = ToolboxDimens.ActionButtonHeight)
             .pressable(enabled = enabled, onClick = onClick)
             // 阴影跟着变形中的圆角走
-            .floatingHalo(colors.ink, LocalFloatingActions.current) { RoundedCornerShape(radius.value.coerceAtLeast(0.dp)) }
+            .floatingHalo(colors.ink, LocalFloatingActions.current) { SmoothCornerShape(radius.value.coerceAtLeast(0.dp)) }
             .graphicsLayer {
-                shape = RoundedCornerShape(radius.value.coerceAtLeast(0.dp))
+                shape = SmoothCornerShape(radius.value.coerceAtLeast(0.dp))
                 clip = true
             }
             .drawBehind { drawRect(container.value) }
@@ -119,7 +119,7 @@ fun PrimaryActionButton(
                 Modifier
                     .size(14.dp)
                     .graphicsLayer {
-                        shape = RoundedCornerShape(dotRadius.value.coerceAtLeast(0.dp))
+                        shape = SmoothCornerShape(dotRadius.value.coerceAtLeast(0.dp))
                         clip = true
                     }
                     .background(content),

@@ -1,13 +1,14 @@
 package dev.toolbox.ui.theme
 
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Immutable
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.unit.dp
 
 /**
  * 圆角。层次只靠色块区分：不用阴影、渐变、描边。通过 [ToolboxTheme.shapes] 取用。
+ *
+ * 除胶囊（[pill]，两端是半圆，没有平滑余地）以外都是平滑（连续曲率）圆角 [SmoothCornerShape]，平滑度 [DefaultCornerSmoothing]。
  */
 @Immutable
 class ToolboxShapes internal constructor(
@@ -36,17 +37,17 @@ class ToolboxShapes internal constructor(
 )
 
 internal val DefaultShapes = ToolboxShapes(
-    stage = RoundedCornerShape(44.dp),
-    panel = RoundedCornerShape(36.dp),
-    sheet = RoundedCornerShape(32.dp),
-    tile = RoundedCornerShape(28.dp),
-    card = RoundedCornerShape(22.dp),
-    row = RoundedCornerShape(18.dp),
+    stage = SmoothCornerShape(44.dp),
+    panel = SmoothCornerShape(36.dp),
+    sheet = SmoothCornerShape(32.dp),
+    tile = SmoothCornerShape(28.dp),
+    card = SmoothCornerShape(22.dp),
+    row = SmoothCornerShape(18.dp),
     pill = CircleShape,
-    pillActive = RoundedCornerShape(20.dp),
-    dataPanel = RoundedCornerShape(32.dp),
-    viewfinder = RoundedCornerShape(26.dp),
-    swatch = RoundedCornerShape(14.dp),
+    pillActive = SmoothCornerShape(20.dp),
+    dataPanel = SmoothCornerShape(32.dp),
+    viewfinder = SmoothCornerShape(26.dp),
+    swatch = SmoothCornerShape(14.dp),
 )
 
 /** 原型里反复出现的间距和尺寸，单位 dp。 */

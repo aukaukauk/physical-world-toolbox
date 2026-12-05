@@ -12,10 +12,10 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Stable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
@@ -26,7 +26,9 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import dev.toolbox.ui.theme.SmoothRoundRectPath
 import dev.toolbox.ui.theme.ToolboxTheme
+import dev.toolbox.ui.theme.drawSmoothRoundRect
 
 /** 取景框上叠的图形。 */
 @Stable
@@ -109,6 +111,7 @@ fun CameraViewfinder(
 @Composable
 fun CameraViewfinderPlaceholder(modifier: Modifier = Modifier) {
     val colors = ToolboxTheme.colors
+    val body = remember { SmoothRoundRectPath() }
     Canvas(modifier) {
         drawRect(colors.viewfinder)
         val glyph = colors.onViewfinder.copy(alpha = GLYPH_ALPHA)
@@ -118,11 +121,12 @@ fun CameraViewfinderPlaceholder(modifier: Modifier = Modifier) {
         val left = center.x - bodyW / 2f
         val top = center.y - bodyH / 2f + 2.dp.toPx()
         // 机身
-        drawRoundRect(
+        drawSmoothRoundRect(
+            body,
             glyph,
             topLeft = Offset(left, top),
             size = Size(bodyW, bodyH),
-            cornerRadius = CornerRadius(5.dp.toPx()),
+            cornerRadius = 5.dp.toPx(),
             style = Stroke(stroke),
         )
         // 机身顶上的取景器凸起
