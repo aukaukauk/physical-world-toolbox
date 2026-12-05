@@ -114,7 +114,7 @@ object ToolCatalog {
             ToolId.STROBE, R.string.tool_strobe, R.string.tool_strobe_blurb, LIGHT_COLOR, E,
             implemented = true,
         ),
-        Tool(ToolId.BARCODE, R.string.tool_barcode, R.string.tool_barcode_blurb, LIGHT_COLOR, E),
+        Tool(ToolId.BARCODE, R.string.tool_barcode, R.string.tool_barcode_blurb, LIGHT_COLOR, E, implemented = true),
         Tool(
             ToolId.QR_TRANSFER, R.string.tool_qr_transfer, R.string.tool_qr_transfer_blurb, LIGHT_COLOR, E,
             optionalPermissions = setOf(CAMERA),
