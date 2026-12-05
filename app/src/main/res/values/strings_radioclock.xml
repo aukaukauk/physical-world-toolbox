@@ -91,7 +91,7 @@
 
     <string name="radioclock_usage">先看表里设的是哪个城市，选对应的台（北京、香港选 BPC，东京选 JJY）。媒体音量调到最大，表贴着手机的扬声器，进入手动收信，等 3 到 10 分钟。收不到就换个角度、换另一档声音频率；插着有线耳机时改成把耳塞贴在表上试。</string>
     <string name="radioclock_limit">靠的是音频电路漏出来的高次谐波，只在几厘米内有效，成功率因手机和表而异，不保证对得上。BPC 的时码没有官方完整公开，这里按公开资料整理的格式发，有的表可能不认。只发调幅的时码，靠相位收信的表收不了。</string>
-    <string name="radioclock_caution">发的是 10 到 20&#160;kHz 的满幅音，很刺耳，有的档听不见但一样响。不要把扬声器贴近耳朵，注意身边的小孩和宠物。</string>
+    <string name="radioclock_caution">发的是 8 到 20&#160;kHz 的满幅音，很刺耳，有的档听不见但一样响。不要把扬声器贴近耳朵，注意身边的小孩和宠物。</string>
 
     <string name="radioclock_info_does">用扬声器模仿授时电台的信号，让贴在旁边的电波表、电波钟以为收到了电台，从而对准时间。</string>
     <string name="radioclock_info_range">BPC（中国）、JJY 40 / 60（日本）、WWVB（美国）、DCF77（德国）、MSF（英国）。只在几厘米内有效，最长连续发 30 分钟。</string>
