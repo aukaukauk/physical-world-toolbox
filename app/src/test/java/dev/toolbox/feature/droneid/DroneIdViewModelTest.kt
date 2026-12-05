@@ -95,6 +95,33 @@ class DroneIdViewModelTest {
         assertEquals(1, adverts.subscriptionCount.value)
         assertTrue(vm.state.value.running)
         assertEquals(DroneChip.STARTING, vm.state.value.chip)
+        assertFalse(vm.state.value.showsCount)
+        adverts.emit(BleServiceScan.State(BleScanState.SCANNING))
+        assertEquals(DroneChip.LISTENING, vm.state.value.chip)
+        assertTrue(vm.state.value.showsCount)
+        assertEquals(1, vm.state.value.heardNow)
+    }
+
+    @Test
+    fun `cards stay frozen while stopped`() = runTest(dispatcher) {
+        val vm = viewModel()
+        vm.setActive(true)
+        adverts.emit(BleServiceScan.State(BleScanState.SCANNING))
+        advert("A")
+        now += sec
+        advanceTimeBy(1_001)
+        runCurrent()
+        vm.toggleRunning()
+        val stopped = vm.state.value.drones.single()
+        assertFalse(stopped.stale)
+        // 停下期间没有 tick：过了「信号断了」的门限，卡片也不变
+        now += 11 * sec
+        advanceTimeBy(11_000)
+        runCurrent()
+        val later = vm.state.value.drones.single()
+        assertEquals(stopped.secondsAgo, later.secondsAgo)
+        assertFalse(later.stale)
+        assertEquals(1, vm.state.value.heardNow)
     }
 
     @Test

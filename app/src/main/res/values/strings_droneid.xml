@@ -30,6 +30,7 @@
 
     <string name="droneid_unit">架</string>
     <string name="droneid_count_description">现在收得到 %1$s 架无人机的广播</string>
+    <string name="droneid_count_description_stopped">已停止接收，停下时收得到 %1$s 架无人机的广播</string>
     <string name="droneid_line_long_range">蓝牙 4 和蓝牙 5 长距离广播都在听</string>
     <string name="droneid_line_legacy">这台手机收不了长距离广播，只听蓝牙 4 广播</string>
     <string name="droneid_line_starting">正在开始接收…</string>
@@ -39,6 +40,10 @@
     <string name="droneid_line_failed_code">系统没能开始接收（错误码 %1$d），稍后自动重试</string>
 
     <string name="droneid_empty_title">附近的无人机</string>
+    <string name="droneid_empty_stopped">已停止接收，停下时没有收到无人机。点「已停止 · 点击继续」重新开始。</string>
+    <string name="droneid_empty_starting">正在开始接收，开始后收到的无人机会出现在这里。</string>
+    <string name="droneid_empty_waiting">还没开始接收：系统限制 30 秒内最多开始 5 次扫描，稍等几秒会自动开始。</string>
+    <string name="droneid_empty_failed">系统没能开始接收，所以这里还是空的；稍后自动重试。</string>
     <string name="droneid_empty">还没有收到无人机的身份广播。只有发了 Remote ID 的无人机才看得到；国内的无人机多半用 Wi-Fi 发，这里现在只听蓝牙，收不到是常态。</string>
 
     <string name="droneid_no_id">未报编号</string>
@@ -49,6 +54,7 @@
     <string name="droneid_key_status">状态</string>
     <string name="droneid_key_ua_type">机型</string>
     <string name="droneid_key_position">位置</string>
+    <string name="droneid_key_height">高度</string>
     <string name="droneid_key_height_takeoff">高度 · 相对起飞点</string>
     <string name="droneid_key_height_ground">高度 · 相对地面</string>
     <string name="droneid_key_altitude">海拔</string>

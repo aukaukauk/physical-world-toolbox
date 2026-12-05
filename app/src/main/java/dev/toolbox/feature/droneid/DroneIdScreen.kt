@@ -242,14 +242,26 @@ private fun BottomActions(state: DroneIdUiState, kind: BodyKind, ready: Boolean,
 @Composable
 private fun ListContent(state: DroneIdUiState) {
     CountPanel(state)
-    if (state.drones.isEmpty()) {
+    val empty = state.empty
+    if (empty != null) {
         ControlCard(title = stringResource(R.string.droneid_empty_title)) {
-            Text(stringResource(R.string.droneid_empty), style = ToolboxTheme.typography.note, color = ToolboxTheme.colors.inkSecondary)
+            Text(emptyText(empty), style = ToolboxTheme.typography.note, color = ToolboxTheme.colors.inkSecondary)
         }
     } else {
         state.drones.forEach { row -> key(row.key) { DroneCard(row) } }
     }
 }
+
+@Composable
+private fun emptyText(reason: DroneEmpty): String = stringResource(
+    when (reason) {
+        DroneEmpty.LISTENING -> R.string.droneid_empty
+        DroneEmpty.STOPPED -> R.string.droneid_empty_stopped
+        DroneEmpty.STARTING -> R.string.droneid_empty_starting
+        DroneEmpty.WAITING -> R.string.droneid_empty_waiting
+        DroneEmpty.FAILED -> R.string.droneid_empty_failed
+    },
+)
 
 @Composable
 private fun CountPanel(state: DroneIdUiState) {
@@ -258,14 +270,20 @@ private fun CountPanel(state: DroneIdUiState) {
     InstrumentPanel(containerColor = category.container, verticalArrangement = Arrangement.spacedBy(12.dp)) {
         StatusChip(chipText(state.chip))
         val count = if (state.showsCount) state.heardNow.toString() else stringResource(R.string.value_missing)
-        val description = stringResource(R.string.droneid_count_description, count)
+        val line = lineText(state)
+        // 没有读数时不读「—」，读下面那行说明；停下时说清是停下那一刻的数
+        val description = when {
+            !state.showsCount -> line
+            !state.running -> stringResource(R.string.droneid_count_description_stopped, count)
+            else -> stringResource(R.string.droneid_count_description, count)
+        }
         HeroReading(
             value = count,
             unit = stringResource(R.string.droneid_unit),
             style = typography.readingPanel,
             modifier = Modifier.clearAndSetSemantics { contentDescription = description },
         )
-        Text(lineText(state), style = typography.bodyStrong, color = category.onContainerSecondary)
+        Text(line, style = typography.bodyStrong, color = category.onContainerSecondary)
     }
 }
 
@@ -326,7 +344,11 @@ private fun droneFields(row: DroneRow): List<KeyValue> {
     val status = location?.status?.let { statuses.getOrNull(it) } ?: missing
     val uaType = row.basicId?.uaType?.let { uaTypes.getOrNull(it) } ?: missing
     val heightKey = stringResource(
-        if (location?.heightAboveGround == true) R.string.droneid_key_height_ground else R.string.droneid_key_height_takeoff,
+        when (location?.heightAboveGround) {
+            true -> R.string.droneid_key_height_ground
+            false -> R.string.droneid_key_height_takeoff
+            null -> R.string.droneid_key_height
+        },
     )
     val operatorKey = stringResource(
         when (system?.operatorLocationType) {

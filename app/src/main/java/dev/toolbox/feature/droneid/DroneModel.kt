@@ -202,6 +202,20 @@ data class DroneIdUiState(
             else -> DroneChip.BLOCKED
         }
 
+    /** 一张卡都没有时说明卡说什么（为什么空、接下来会怎样）；有卡时为 null。 */
+    val empty: DroneEmpty?
+        get() = when {
+            drones.isNotEmpty() -> null
+            else -> when (chip) {
+                DroneChip.LISTENING -> DroneEmpty.LISTENING
+                DroneChip.STOPPED -> DroneEmpty.STOPPED
+                // 被开关或权限拦住时正文换成别的面板，说明卡不上屏；按「正在开始」算
+                DroneChip.STARTING, DroneChip.BLOCKED -> DroneEmpty.STARTING
+                DroneChip.WAITING -> DroneEmpty.WAITING
+                DroneChip.FAILED -> DroneEmpty.FAILED
+            }
+        }
+
     /** 读数区里那一行说什么。 */
     val line: DroneLine
         get() = when (chip) {
@@ -215,6 +229,20 @@ data class DroneIdUiState(
 
 /** 读数区左上角的状态。 */
 enum class DroneChip { STARTING, LISTENING, STOPPED, WAITING, FAILED, BLOCKED }
+
+/** 列表为空的原因。 */
+enum class DroneEmpty {
+    /** 在听，只是没收到。 */
+    LISTENING,
+
+    /** 按了「停止接收」，停下时一架也没有。 */
+    STOPPED,
+    STARTING,
+
+    /** 系统的扫描次数额度用完了。 */
+    WAITING,
+    FAILED,
+}
 
 /** 读数区里的一行说明。 */
 enum class DroneLine { LONG_RANGE, LEGACY_ONLY, STARTING, STOPPED, WAITING, FAILED }

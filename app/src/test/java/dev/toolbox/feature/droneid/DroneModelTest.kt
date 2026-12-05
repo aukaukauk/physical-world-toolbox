@@ -271,6 +271,27 @@ class DroneIdReducerTest {
     }
 
     @Test
+    fun `an empty list says why it is empty`() {
+        val r = DroneIdReducer()
+        assertEquals(DroneEmpty.STARTING, r.state().empty)
+        assertEquals(DroneEmpty.LISTENING, r.reduce(scanState(BleScanState.SCANNING))!!.empty)
+        assertEquals(DroneEmpty.WAITING, r.reduce(scanState(BleScanState.WAITING))!!.empty)
+        assertEquals(DroneEmpty.FAILED, r.reduce(scanState(BleScanState.FAILED, code = 2))!!.empty)
+        assertEquals(DroneEmpty.STOPPED, r.reduce(DroneInput.Running(false))!!.empty)
+        assertEquals(DroneEmpty.STARTING, r.reduce(DroneInput.Running(true))!!.empty)
+    }
+
+    @Test
+    fun `a list with drones has no empty reason`() {
+        val r = DroneIdReducer()
+        r.reduce(scanState(BleScanState.SCANNING))
+        r.reduce(advert("A", 1 * SEC))
+        assertNull(r.reduce(DroneInput.Tick(1 * SEC))!!.empty)
+        assertNull(r.reduce(DroneInput.Running(false))!!.empty)
+        assertNull(r.reduce(scanState(BleScanState.WAITING))!!.empty)
+    }
+
+    @Test
     fun `absent hardware cannot toggle`() {
         assertFalse(DroneIdUiState(present = false).canToggle)
     }
