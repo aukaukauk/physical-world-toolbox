@@ -441,6 +441,7 @@ object ToolCatalog {
             ToolId.BLE_BEACON, R.string.tool_ble_beacon, R.string.tool_ble_beacon_blurb, WIRELESS, E,
             permissions = setOf(BLUETOOTH_ADVERTISE),
             requires = listOf(needs(Hardware.BLUETOOTH_LE)),
+            implemented = true,
         ),
         Tool(
             ToolId.BLE_SENSOR, R.string.tool_ble_sensor, R.string.tool_ble_sensor_blurb, WIRELESS, E,

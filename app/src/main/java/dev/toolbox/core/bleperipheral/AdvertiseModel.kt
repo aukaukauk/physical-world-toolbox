@@ -1,0 +1,190 @@
+package dev.toolbox.core.bleperipheral
+
+import dev.toolbox.core.source.bluetooth.BleAdData
+import dev.toolbox.core.source.bluetooth.BleBytes
+import dev.toolbox.core.source.bluetooth.bleShortUuid
+import kotlinx.coroutines.flow.StateFlow
+
+/*
+ * 手机当 BLE 外设发广播：要发什么、发到哪一步、字节怎么排。纯 Kotlin，不碰 Android 的类，单元测试覆盖。
+ * 系统那一侧的封装见 BleAdvertiser。
+ *
+ * 只发传统广播（legacy advertising）：所有手机都收得到，内容上限 31 字节。
+ */
+
+/** 传统广播一包的内容上限（字节）。 */
+const val LEGACY_ADVERTISING_MAX_BYTES = 31
+
+/**
+ * 广播间隔档位。[units] 是系统接口用的单位（0.625 ms），数值同 `AdvertisingSetParameters.INTERVAL_HIGH / MEDIUM / LOW`。
+ */
+enum class AdvertiseInterval(val units: Int) {
+    SLOW(1600),
+    NORMAL(400),
+    FAST(160),
+    ;
+
+    /** 换算成毫秒。 */
+    val millis: Int get() = units * 5 / 8
+}
+
+/** 发射功率档位。[dbm] 同 `AdvertisingSetParameters.TX_POWER_ULTRA_LOW / LOW / MEDIUM / HIGH`，芯片实际取的值可能不同。 */
+enum class AdvertiseTxPower(val dbm: Int) {
+    ULTRA_LOW(-21),
+    LOW(-15),
+    MEDIUM(-7),
+    HIGH(1),
+}
+
+/**
+ * 一组广播的全部设置。
+ *
+ * @property data 广播内容，只用其中的服务 UUID、服务数据、厂商数据三项；不带设备名、不带发射功率。
+ * @property connectable 可连接时系统另加 3 字节的 Flags。
+ */
+data class AdvertiseSpec(
+    val data: BleAdData,
+    val connectable: Boolean,
+    val interval: AdvertiseInterval = AdvertiseInterval.NORMAL,
+    val txPower: AdvertiseTxPower = AdvertiseTxPower.MEDIUM,
+)
+
+/** 广播没发出去的原因。 */
+enum class AdvertiseFailure {
+    /** 内容超长（失败码 1，或系统在开始前就拒绝了）。 */
+    TOO_LARGE,
+
+    /** 系统的广播名额用完了（失败码 2）。 */
+    TOO_MANY,
+
+    /** 系统内部出错（失败码 3、4 和不认识的码）。 */
+    INTERNAL,
+
+    /** 这台手机的蓝牙不能当外设发广播（失败码 5，或拿不到广播器）。 */
+    UNSUPPORTED,
+
+    /** 蓝牙关着或刚被关掉。 */
+    BLUETOOTH_OFF,
+
+    /** 权限中途被收回。 */
+    NO_PERMISSION,
+}
+
+/** 广播器的状态。 */
+sealed interface AdvertiserState {
+    data object Idle : AdvertiserState
+
+    /** 已经交给系统，还没回话。 */
+    data object Starting : AdvertiserState
+
+    /**
+     * 正在广播。
+     *
+     * @property sinceMillis 开始的时刻（`SystemClock.elapsedRealtime()` 基准）。
+     * @property txPowerDbm 芯片实际选的发射功率。
+     */
+    data class Advertising(val sinceMillis: Long, val txPowerDbm: Int) : AdvertiserState
+
+    /** 系统自己停了这组广播（不是本应用停的）。 */
+    data object Paused : AdvertiserState
+
+    /** 没发出去。[code] 是系统回调的失败码，异常导致的失败为 null。 */
+    data class Failed(val reason: AdvertiseFailure, val code: Int? = null) : AdvertiserState
+}
+
+/** 正在占着一组广播（已交给系统或在发）。 */
+val AdvertiserState.isActive: Boolean
+    get() = this is AdvertiserState.Starting || this is AdvertiserState.Advertising
+
+/**
+ * 发广播的一方。页面的 ViewModel 持有，测试里换假的。调用方先取得权限。
+ */
+interface PeripheralAdvertiser {
+    val state: StateFlow<AdvertiserState>
+
+    /** 按 [spec] 开始一组广播；已有一组时先停掉旧的。 */
+    fun start(spec: AdvertiseSpec)
+
+    /** 原地换广播内容，不停、不换地址。没有在发时什么也不做。 */
+    fun update(data: BleAdData)
+
+    /** 系统暂停了这组广播以后重新打开。 */
+    fun resume()
+
+    /** 停掉。可以重复调用。 */
+    fun stop()
+
+    /** 蓝牙被关掉了：系统已经收回了广播，只把状态归位。 */
+    fun onBluetoothOff()
+}
+
+/** `AdvertisingSetCallback` 的失败码 → 原因。数值见 `AdvertisingSetCallback.ADVERTISE_FAILED_*`。 */
+fun advertiseFailureOf(status: Int): AdvertiseFailure = when (status) {
+    1 -> AdvertiseFailure.TOO_LARGE
+    2 -> AdvertiseFailure.TOO_MANY
+    5 -> AdvertiseFailure.UNSUPPORTED
+    else -> AdvertiseFailure.INTERNAL
+}
+
+/** 一个服务 UUID 在广播里占几个字节：基础 UUID 上的 16 位、32 位短 UUID 各占 2、4 字节，其余 16 字节。 */
+fun advertisedUuidWidth(uuid: String): Int {
+    val short = bleShortUuid(uuid) ?: return 16
+    return if (short <= 0xFFFF) 2 else 4
+}
+
+/**
+ * 一组传统广播实际占多少字节，算法照系统在开始前的检查（AOSP `BluetoothLeAdvertiser.totalBytes`）：
+ * 可连接时 Flags 3 字节；同宽度的服务 UUID 合成一段，2 + 个数 × 宽度；每条服务数据 2 + UUID 宽度 + 数据；
+ * 每条厂商数据 4 + 数据。设备名、发射功率不发，不算。超过 [LEGACY_ADVERTISING_MAX_BYTES] 系统不让发。
+ */
+fun legacyAdvertisingSize(data: BleAdData, connectable: Boolean): Int {
+    var size = if (connectable) 3 else 0
+    val widths = data.serviceUuids.groupingBy(::advertisedUuidWidth).eachCount()
+    for ((width, count) in widths) size += 2 + count * width
+    for (s in data.serviceData) size += 2 + advertisedUuidWidth(s.uuid) + s.data.size
+    for (m in data.manufacturerData) size += 4 + m.data.size
+    return size
+}
+
+/**
+ * 把广播内容排成空中的字节（不含系统另加的 Flags），是 `parseBleAdvertising` 的反方向。
+ * 各段先后照系统的实际顺序：厂商数据（0xFF）→ 16 位 UUID 表（0x03）→ 32 位（0x05）→ 128 位（0x07）→
+ * 服务数据（0x16 / 0x20 / 0x21）。多字节的数一律小端。
+ */
+fun encodeBleAdvertising(data: BleAdData): ByteArray {
+    val out = ArrayList<Byte>(LEGACY_ADVERTISING_MAX_BYTES)
+    fun segment(type: Int, body: List<Byte>) {
+        out += (body.size + 1).toByte()
+        out += type.toByte()
+        out += body
+    }
+    for (m in data.manufacturerData) {
+        segment(0xFF, littleEndian(m.companyId.toLong(), 2) + m.data.toByteArray().toList())
+    }
+    for ((width, type) in listOf(2 to 0x03, 4 to 0x05, 16 to 0x07)) {
+        val uuids = data.serviceUuids.filter { advertisedUuidWidth(it) == width }
+        if (uuids.isNotEmpty()) segment(type, uuids.flatMap { uuidBytes(it, width) })
+    }
+    for (s in data.serviceData) {
+        val width = advertisedUuidWidth(s.uuid)
+        val type = when (width) {
+            2 -> 0x16
+            4 -> 0x20
+            else -> 0x21
+        }
+        segment(type, uuidBytes(s.uuid, width) + s.data.toByteArray().toList())
+    }
+    return out.toByteArray()
+}
+
+/** [BleBytes] 的一份可改的副本。 */
+fun BleBytes.toByteArray(): ByteArray = ByteArray(size) { this[it].toByte() }
+
+private fun littleEndian(value: Long, count: Int): List<Byte> = List(count) { ((value shr (8 * it)) and 0xFF).toByte() }
+
+/** UUID 在广播里的字节：短 UUID 取数值小端；128 位的把通常写法整个倒过来（小端）。 */
+private fun uuidBytes(uuid: String, width: Int): List<Byte> {
+    if (width != 16) return littleEndian(bleShortUuid(uuid) ?: 0L, width)
+    val hex = uuid.replace("-", "")
+    return (15 downTo 0).map { hex.substring(2 * it, 2 * it + 2).toInt(16).toByte() }
+}

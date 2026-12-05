@@ -1,0 +1,95 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- BeaconRoute 的文案。资源名用 beacon_ 前缀。 -->
+<resources>
+    <string name="beacon_show_info">查看说明卡</string>
+    <string name="beacon_info_title">说明卡</string>
+    <string name="beacon_close_info">关闭说明卡</string>
+    <string name="beacon_info_does">让这台手机发一组低功耗蓝牙广播：iBeacon、Eddystone-UID，或一条自定义的厂商数据。不可连接，不带设备名。</string>
+    <string name="beacon_info_range">空旷处十几米到几十米，随功率档和接收端而变。</string>
+    <string name="beacon_info_caution">广播是明文，附近任何设备都收得到。自定义数据里不要放私人信息。</string>
+    <string name="beacon_info_failure">蓝牙关闭、锁屏或离开这一页；别的应用占满了系统的广播名额。</string>
+
+    <string name="beacon_rationale">信标发射需要「附近设备」权限来发蓝牙广播。只在这一页点了「开始广播」以后才发，离开即停止；不扫描、不连接别的设备。</string>
+
+    <!-- 不能发的几种情况 -->
+    <string name="beacon_chip_unsupported">本机不支持</string>
+    <string name="beacon_absent_text">这台设备没有低功耗蓝牙。</string>
+    <string name="beacon_chip_bluetooth_off">蓝牙已关闭</string>
+    <string name="beacon_bluetooth_off_text">打开蓝牙后回到这里点「开始广播」。</string>
+    <string name="beacon_advertiser_unsupported">这台手机的蓝牙不能发广播。</string>
+    <string name="beacon_open_settings">打开蓝牙设置</string>
+
+    <!-- 读数区 -->
+    <string name="beacon_chip_idle">未开始</string>
+    <string name="beacon_chip_starting">正在开始</string>
+    <string name="beacon_chip_advertising">广播中</string>
+    <string name="beacon_chip_failed">没发出去</string>
+    <string name="beacon_size_unit">/ 31 字节</string>
+    <string name="beacon_size_description">广播内容 %1$s 字节，上限 31</string>
+    <string name="beacon_status_idle">填好内容，点「开始广播」。</string>
+    <string name="beacon_status_starting">已经交给系统，等它开始发。</string>
+    <string name="beacon_status_advertising">已广播 %1$s · 间隔约 %2$s · 功率 %3$s dBm</string>
+    <string name="beacon_status_paused">系统停了这组广播，点「开始广播」重发。</string>
+    <string name="beacon_failed_too_large">内容超出了系统允许的长度。</string>
+    <string name="beacon_failed_too_many">系统的广播名额用完了。关掉别的在发蓝牙广播的应用再试。</string>
+    <string name="beacon_failed_internal">系统蓝牙出错，没发出去。再点一次「开始广播」试试。</string>
+    <string name="beacon_failed_bluetooth_off">蓝牙刚被关掉，没发出去。</string>
+    <string name="beacon_failed_no_permission">没有「附近设备」权限，没发出去。</string>
+    <string name="beacon_failed_code">（错误码 %1$d）</string>
+    <string-array name="beacon_formats">
+        <item>iBeacon</item>
+        <item>Eddystone</item>
+        <item>自定义</item>
+    </string-array>
+
+    <!-- 内容 -->
+    <string name="beacon_content_title">内容</string>
+    <string name="beacon_new_uuid">换一个 UUID</string>
+    <string name="beacon_new_eddystone">换一组</string>
+    <string name="beacon_uuid_label">UUID（32 位十六进制，可带连字符）</string>
+    <string name="beacon_major_label">Major（0–65535）</string>
+    <string name="beacon_minor_label">Minor（0–65535）</string>
+    <string name="beacon_namespace_label">命名空间（20 位十六进制）</string>
+    <string name="beacon_instance_label">实例（12 位十六进制）</string>
+    <string name="beacon_company_label">公司编号（4 位十六进制，FFFF 是蓝牙组织留给测试用的）</string>
+    <string name="beacon_payload_label">数据（十六进制，可带空格，最多 27 字节）</string>
+    <string name="beacon_field_empty">未填</string>
+    <string name="beacon_power_1m_caption">1 米处标定功率 · dBm</string>
+    <string name="beacon_valid">内容没问题，共 %1$d 字节。</string>
+    <string name="beacon_problem_uuid">UUID 要 32 位十六进制</string>
+    <string name="beacon_problem_major">Major 要在 0–65535 之间</string>
+    <string name="beacon_problem_minor">Minor 要在 0–65535 之间</string>
+    <string name="beacon_problem_namespace">命名空间要 20 位十六进制</string>
+    <string name="beacon_problem_instance">实例要 12 位十六进制</string>
+    <string name="beacon_problem_company">公司编号要 4 位十六进制</string>
+    <string name="beacon_problem_blocked">这个公司编号的广播会让别人的手机弹配对窗口，这里不发。</string>
+    <string name="beacon_problem_payload_hex">数据要两位一组的十六进制（0–9、A–F）</string>
+    <string name="beacon_problem_payload_long">数据多了 %1$d 字节</string>
+
+    <!-- 发射 -->
+    <string name="beacon_transmit_title">发射</string>
+    <string name="beacon_interval_label">间隔</string>
+    <string-array name="beacon_intervals">
+        <item>1 秒</item>
+        <item>250 毫秒</item>
+        <item>100 毫秒</item>
+    </string-array>
+    <string name="beacon_power_label">功率</string>
+    <string-array name="beacon_powers">
+        <item>极低</item>
+        <item>低</item>
+        <item>中</item>
+        <item>高</item>
+    </string-array>
+
+    <!-- 字节 -->
+    <string name="beacon_bytes_title">将要发出的字节</string>
+    <string name="beacon_bytes_note">系统会给这组广播配一个随时更换的随机地址，各段先后也由系统定。</string>
+    <string name="beacon_bytes_description">将要发出的字节：%1$s</string>
+
+    <string name="beacon_limit">只发这一组，离开这一页或锁屏就停。广播地址由系统轮换，按地址认设备的接收端每次会当成新设备；iBeacon、Eddystone 按内容认，不受影响。不提供别家产品的预设。</string>
+    <string name="beacon_usage">另一台手机用本应用的蓝牙扫描只看得到「自定义」这一种；iBeacon 和 Eddystone 要用别的扫描工具，或 Android 11 及以下的手机来看。</string>
+
+    <string name="beacon_start">开始广播</string>
+    <string name="beacon_stop">停止</string>
+</resources>
