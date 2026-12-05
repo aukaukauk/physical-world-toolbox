@@ -172,7 +172,7 @@ class BeaconActions(
 
 /**
  * 信标发射页面（无状态）：分类色读数区（状态、字节数、页签）+ 内容、发射档位、字节预览三张白卡片 + 限制和用法。
- * 没有低功耗蓝牙、没权限、蓝牙关着、芯片不能发广播时，读数区的位置换成说明。
+ * 没有低功耗蓝牙、没权限、蓝牙关着、芯片不能发广播时，读数区的位置换成说明，三张白卡片不出。
  *
  * @param permissionReady 权限闸门放行了（Android 11 及以下没有运行时权限，恒为真）。
  */
@@ -258,13 +258,12 @@ fun BeaconScreen(
                 BeaconPanel.MAIN -> MainPanel(shown.state, actions.onSelectFormat)
             }
         }
+        if (beaconShowsCards(panel, state.loaded)) {
+            ContentCard(state, actions)
+            TransmitCard(state, actions)
+            BytesCard(state.plan)
+        }
         if (panel == BeaconPanel.MAIN || panel == BeaconPanel.PROMPT) {
-            // 存档读回来之前不出输入框，免得先显示空框再跳成上次的内容
-            if (state.loaded) {
-                ContentCard(state, actions)
-                TransmitCard(state, actions)
-                BytesCard(state.plan)
-            }
             NoteBar(text = stringResource(R.string.beacon_usage), label = stringResource(R.string.ui_note_usage))
         }
         NoteBar(text = stringResource(R.string.beacon_limit), label = stringResource(R.string.ui_note_limit))
@@ -623,7 +622,25 @@ private fun BeaconFailedPreview() = ToolboxTheme(reducedMotion = true) {
     BeaconScreen(previewState(advertiser = AdvertiserState.Failed(AdvertiseFailure.TOO_MANY, 2)), granted, true, BeaconActions())
 }
 
-@Preview(name = "信标 · 没权限", widthDp = 390, heightDp = 1500)
+@Preview(name = "信标 · 正在开始", widthDp = 390, heightDp = 1500)
+@Composable
+private fun BeaconStartingPreview() = ToolboxTheme(reducedMotion = true) {
+    BeaconScreen(previewState(advertiser = AdvertiserState.Starting), granted, true, BeaconActions())
+}
+
+@Preview(name = "信标 · 系统停了", widthDp = 390, heightDp = 1500)
+@Composable
+private fun BeaconPausedPreview() = ToolboxTheme(reducedMotion = true) {
+    BeaconScreen(previewState(advertiser = AdvertiserState.Paused), granted, true, BeaconActions())
+}
+
+@Preview(name = "信标 · 不能发广播", widthDp = 390, heightDp = 844)
+@Composable
+private fun BeaconNoAdvertiserPreview() = ToolboxTheme(reducedMotion = true) {
+    BeaconScreen(previewState(advertiser = AdvertiserState.Failed(AdvertiseFailure.UNSUPPORTED, 5)), granted, true, BeaconActions())
+}
+
+@Preview(name = "信标 · 没权限", widthDp = 390, heightDp = 844)
 @Composable
 private fun BeaconPromptPreview() = ToolboxTheme(reducedMotion = true) {
     BeaconScreen(

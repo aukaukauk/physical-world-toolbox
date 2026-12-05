@@ -154,6 +154,17 @@ class BeaconModelTest {
     }
 
     @Test
+    fun `cards show only beside the main panel once the draft is loaded`() {
+        assertTrue(beaconShowsCards(BeaconPanel.MAIN, loaded = true))
+        assertFalse(beaconShowsCards(BeaconPanel.MAIN, loaded = false))
+        // 没权限时格式页签不在，卡片也不出
+        assertFalse(beaconShowsCards(BeaconPanel.PROMPT, loaded = true))
+        assertFalse(beaconShowsCards(BeaconPanel.ABSENT, loaded = true))
+        assertFalse(beaconShowsCards(BeaconPanel.BLUETOOTH_OFF, loaded = true))
+        assertFalse(beaconShowsCards(BeaconPanel.NO_ADVERTISER, loaded = true))
+    }
+
+    @Test
     fun `start button needs permission, bluetooth, a loaded valid draft`() {
         assertTrue(beaconToggleEnabled(ui(), permissionReady = true))
         assertFalse(beaconToggleEnabled(ui(), permissionReady = false))

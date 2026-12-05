@@ -118,6 +118,68 @@ interface PeripheralAdvertiser {
     fun onBluetoothOff()
 }
 
+/** `AdvertisingSetCallback.ADVERTISE_SUCCESS` 的数值。 */
+const val ADVERTISE_STATUS_SUCCESS = 0
+
+/**
+ * 系统对一组广播的回调。[generation] 是发起这一组时 [AdvertiseTrack.begin] 给的代号，
+ * 停掉或换了一组以后旧回调仍可能到达，代号对不上的一律丢掉。
+ */
+sealed interface AdvertiseEvent {
+    val generation: Int
+
+    /** `onAdvertisingSetStarted`：[status] 为 [ADVERTISE_STATUS_SUCCESS] 表示开始了，[txPowerDbm] 是芯片实际选的功率。 */
+    data class Started(override val generation: Int, val status: Int, val txPowerDbm: Int) : AdvertiseEvent
+
+    /** `onAdvertisingEnabled`：系统打开或关上了这一组。 */
+    data class Enabled(override val generation: Int, val enable: Boolean, val status: Int) : AdvertiseEvent
+
+    /** `onAdvertisingSetStopped`：这一组被系统收回了。 */
+    data class Stopped(override val generation: Int) : AdvertiseEvent
+}
+
+/**
+ * 广播器状态的归约：系统回调 → [AdvertiserState]。纯数据，单元测试覆盖；`BleAdvertiser` 只负责转发。
+ *
+ * @property generation 当前这一组的代号；停掉、失败、被系统收回时加一，之后旧回调全部作废。
+ * @property txPowerDbm 芯片为当前这一组实际选的发射功率，暂停后重新打开时沿用。
+ */
+data class AdvertiseTrack(
+    val generation: Int = 0,
+    val state: AdvertiserState = AdvertiserState.Idle,
+    val txPowerDbm: Int = 0,
+) {
+    /** 交给系统开始新的一组：换一个代号，回调用它来认。 */
+    fun begin(): AdvertiseTrack = copy(generation = generation + 1, state = AdvertiserState.Starting)
+
+    /** 这一组结束了（本应用停的，或开始前就失败）：旧回调作废，状态换成 [state]。 */
+    fun end(state: AdvertiserState): AdvertiseTrack = copy(generation = generation + 1, state = state)
+
+    /** 这个回调是不是当前这一组的。 */
+    fun isCurrent(event: AdvertiseEvent): Boolean = event.generation == generation
+
+    /** 收到一个回调后的样子；不是当前这一组的回调原样返回。 */
+    fun on(event: AdvertiseEvent, nowMillis: Long): AdvertiseTrack {
+        if (!isCurrent(event)) return this
+        return when (event) {
+            is AdvertiseEvent.Started ->
+                if (event.status == ADVERTISE_STATUS_SUCCESS) {
+                    copy(state = AdvertiserState.Advertising(nowMillis, event.txPowerDbm), txPowerDbm = event.txPowerDbm)
+                } else {
+                    end(AdvertiserState.Failed(advertiseFailureOf(event.status), event.status))
+                }
+            is AdvertiseEvent.Enabled -> when {
+                event.status != ADVERTISE_STATUS_SUCCESS -> this
+                // 已经在发时不重置开始时刻
+                event.enable -> if (state is AdvertiserState.Advertising) this else copy(state = AdvertiserState.Advertising(nowMillis, txPowerDbm))
+                // 本应用从不暂停广播组，收到「已关」就是系统停的
+                else -> copy(state = AdvertiserState.Paused)
+            }
+            is AdvertiseEvent.Stopped -> end(AdvertiserState.Paused)
+        }
+    }
+}
+
 /** `AdvertisingSetCallback` 的失败码 → 原因。数值见 `AdvertisingSetCallback.ADVERTISE_FAILED_*`。 */
 fun advertiseFailureOf(status: Int): AdvertiseFailure = when (status) {
     1 -> AdvertiseFailure.TOO_LARGE

@@ -160,6 +160,12 @@ fun beaconPanel(state: BeaconUiState, permissionReady: Boolean): BeaconPanel = w
     else -> BeaconPanel.MAIN
 }
 
+/**
+ * 内容、发射、字节三张白卡片出不出。格式页签在主读数区里，没权限时读数区换成了权限提示、页签跟着不在，
+ * 这时出卡片就只能填一种格式，所以只在主读数区时出；存档读回来之前也不出，免得先显示空框再跳成上次的内容。
+ */
+fun beaconShowsCards(panel: BeaconPanel, loaded: Boolean): Boolean = panel == BeaconPanel.MAIN && loaded
+
 /** 主按钮能不能点：进行中总能点「停止」；否则要权限、开关、内容都齐。 */
 fun beaconToggleEnabled(state: BeaconUiState, permissionReady: Boolean): Boolean =
     state.running || (permissionReady && state.canStart)

@@ -24,11 +24,11 @@
     <string name="beacon_chip_starting">正在开始</string>
     <string name="beacon_chip_advertising">广播中</string>
     <string name="beacon_chip_failed">没发出去</string>
-    <string name="beacon_size_unit">/ 31 字节</string>
-    <string name="beacon_size_description">广播内容 %1$s 字节，上限 31</string>
+    <string name="beacon_size_unit">/\u00A031\u00A0字节</string>
+    <string name="beacon_size_description">广播内容 %1$s\u00A0字节，上限 31</string>
     <string name="beacon_status_idle">填好内容，点「开始广播」。</string>
     <string name="beacon_status_starting">已经交给系统，等它开始发。</string>
-    <string name="beacon_status_advertising">已广播 %1$s · 间隔约 %2$s · 功率 %3$s dBm</string>
+    <string name="beacon_status_advertising">已广播 %1$s · 间隔约 %2$s · 功率 %3$s\u00A0dBm</string>
     <string name="beacon_status_paused">系统停了这组广播，点「开始广播」重发。</string>
     <string name="beacon_failed_too_large">内容超出了系统允许的长度。</string>
     <string name="beacon_failed_too_many">系统的广播名额用完了。关掉别的在发蓝牙广播的应用再试。</string>
@@ -46,33 +46,33 @@
     <string name="beacon_content_title">内容</string>
     <string name="beacon_new_uuid">换一个 UUID</string>
     <string name="beacon_new_eddystone">换一组</string>
-    <string name="beacon_uuid_label">UUID（32 位十六进制，可带连字符）</string>
+    <string name="beacon_uuid_label">UUID（32\u00A0位十六进制，可带连字符）</string>
     <string name="beacon_major_label">Major（0–65535）</string>
     <string name="beacon_minor_label">Minor（0–65535）</string>
-    <string name="beacon_namespace_label">命名空间（20 位十六进制）</string>
-    <string name="beacon_instance_label">实例（12 位十六进制）</string>
-    <string name="beacon_company_label">公司编号（4 位十六进制，FFFF 是蓝牙组织留给测试用的）</string>
-    <string name="beacon_payload_label">数据（十六进制，可带空格，最多 27 字节）</string>
+    <string name="beacon_namespace_label">命名空间（20\u00A0位十六进制）</string>
+    <string name="beacon_instance_label">实例（12\u00A0位十六进制）</string>
+    <string name="beacon_company_label">公司编号（4\u00A0位十六进制，FFFF 是蓝牙组织留给测试用的）</string>
+    <string name="beacon_payload_label">数据（十六进制，可带空格，最多 27\u00A0字节）</string>
     <string name="beacon_field_empty">未填</string>
-    <string name="beacon_power_1m_caption">1 米处标定功率 · dBm</string>
-    <string name="beacon_valid">内容没问题，共 %1$d 字节。</string>
-    <string name="beacon_problem_uuid">UUID 要 32 位十六进制</string>
+    <string name="beacon_power_1m_caption">1\u00A0米处标定功率 · dBm</string>
+    <string name="beacon_valid">内容没问题，共 %1$d\u00A0字节。</string>
+    <string name="beacon_problem_uuid">UUID 要 32\u00A0位十六进制</string>
     <string name="beacon_problem_major">Major 要在 0–65535 之间</string>
     <string name="beacon_problem_minor">Minor 要在 0–65535 之间</string>
-    <string name="beacon_problem_namespace">命名空间要 20 位十六进制</string>
-    <string name="beacon_problem_instance">实例要 12 位十六进制</string>
-    <string name="beacon_problem_company">公司编号要 4 位十六进制</string>
+    <string name="beacon_problem_namespace">命名空间要 20\u00A0位十六进制</string>
+    <string name="beacon_problem_instance">实例要 12\u00A0位十六进制</string>
+    <string name="beacon_problem_company">公司编号要 4\u00A0位十六进制</string>
     <string name="beacon_problem_blocked">这个公司编号的广播会让别人的手机弹配对窗口，这里不发。</string>
     <string name="beacon_problem_payload_hex">数据要两位一组的十六进制（0–9、A–F）</string>
-    <string name="beacon_problem_payload_long">数据多了 %1$d 字节</string>
+    <string name="beacon_problem_payload_long">数据多了 %1$d\u00A0字节</string>
 
     <!-- 发射 -->
     <string name="beacon_transmit_title">发射</string>
     <string name="beacon_interval_label">间隔</string>
     <string-array name="beacon_intervals">
-        <item>1 秒</item>
-        <item>250 毫秒</item>
-        <item>100 毫秒</item>
+        <item>1\u00A0秒</item>
+        <item>250\u00A0毫秒</item>
+        <item>100\u00A0毫秒</item>
     </string-array>
     <string name="beacon_power_label">功率</string>
     <string-array name="beacon_powers">

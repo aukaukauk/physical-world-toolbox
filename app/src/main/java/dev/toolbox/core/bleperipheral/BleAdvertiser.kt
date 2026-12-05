@@ -36,24 +36,24 @@ class BleAdvertiser(
     private var callback: AdvertisingSetCallback? = null
     private var set: AdvertisingSet? = null
 
-    // 芯片为这一组实际选的发射功率，暂停后重新打开时沿用
-    private var txPowerDbm = 0
+    // 回调 → 状态的归约（代号、实际功率）在纯类里，这里只转发
+    private var track = AdvertiseTrack()
 
     override fun start(spec: AdvertiseSpec) {
         release()
         val bt = adapter()
         if (bt == null || !bt.isEnabled) {
-            mutableState.value = AdvertiserState.Failed(AdvertiseFailure.BLUETOOTH_OFF)
+            finish(AdvertiserState.Failed(AdvertiseFailure.BLUETOOTH_OFF))
             return
         }
         val advertiser = try {
             bt.bluetoothLeAdvertiser
         } catch (_: SecurityException) {
-            mutableState.value = AdvertiserState.Failed(AdvertiseFailure.NO_PERMISSION)
+            finish(AdvertiserState.Failed(AdvertiseFailure.NO_PERMISSION))
             return
         }
         if (advertiser == null) {
-            mutableState.value = AdvertiserState.Failed(AdvertiseFailure.UNSUPPORTED)
+            finish(AdvertiserState.Failed(AdvertiseFailure.UNSUPPORTED))
             return
         }
         val params = AdvertisingSetParameters.Builder()
@@ -62,13 +62,14 @@ class BleAdvertiser(
             .setConnectable(spec.connectable)
             .setInterval(spec.interval.units)
             .setTxPowerLevel(spec.txPower.dbm)
-        val cb = SetCallback()
+        track = track.begin()
+        mutableState.value = track.state
+        val cb = SetCallback(track.generation)
         callback = cb
-        mutableState.value = AdvertiserState.Starting
         val failure = guarded { advertiser.startAdvertisingSet(params.build(), spec.data.toAdvertiseData(), null, null, null, cb) }
         if (failure != null) {
             callback = null
-            mutableState.value = AdvertiserState.Failed(failure)
+            finish(AdvertiserState.Failed(failure))
         }
     }
 
@@ -84,13 +85,27 @@ class BleAdvertiser(
 
     override fun stop() {
         release()
-        mutableState.value = AdvertiserState.Idle
+        finish(AdvertiserState.Idle)
     }
 
     override fun onBluetoothOff() {
         // 蓝牙关掉时系统已经收回了所有广播组；这里再停一次多半会抛 IllegalStateException，guarded 接住
         release()
-        mutableState.value = AdvertiserState.Idle
+        finish(AdvertiserState.Idle)
+    }
+
+    /** 这一组结束：旧回调从此作废。 */
+    private fun finish(state: AdvertiserState) {
+        track = track.end(state)
+        mutableState.value = track.state
+    }
+
+    /** 把一个回调交给归约；是当前这一组的才算数，返回是否算数。 */
+    private fun deliver(event: AdvertiseEvent): Boolean {
+        if (!track.isCurrent(event)) return false
+        track = track.on(event, clock())
+        mutableState.value = track.state
+        return true
     }
 
     private fun release() {
@@ -117,39 +132,29 @@ class BleAdvertiser(
         AdvertiseFailure.TOO_LARGE
     }
 
-    /** 停掉或换了一组以后旧回调仍可能到达：只认当前这一组的（[current]），所以停止时不用另记「是自己停的」。 */
-    private inner class SetCallback : AdvertisingSetCallback() {
-        private val current: Boolean get() = callback === this
-
+    /** 带着发起时的代号把回调转给 [deliver]；停掉或换了一组以后到达的旧回调在那里被丢掉。 */
+    private inner class SetCallback(private val generation: Int) : AdvertisingSetCallback() {
         override fun onAdvertisingSetStarted(advertisingSet: AdvertisingSet?, txPower: Int, status: Int) {
-            if (!current) return
-            if (status == ADVERTISE_SUCCESS && advertisingSet != null) {
+            val ok = status == ADVERTISE_SUCCESS && advertisingSet != null
+            // 回了成功却没给广播组，当系统内部出错
+            val reported = if (ok || status != ADVERTISE_SUCCESS) status else ADVERTISE_FAILED_INTERNAL_ERROR
+            if (!deliver(AdvertiseEvent.Started(generation, reported, txPower))) return
+            if (ok) {
                 set = advertisingSet
-                txPowerDbm = txPower
-                mutableState.value = AdvertiserState.Advertising(clock(), txPower)
             } else {
                 callback = null
-                mutableState.value = AdvertiserState.Failed(advertiseFailureOf(status), status)
+                set = null
             }
         }
 
         override fun onAdvertisingEnabled(advertisingSet: AdvertisingSet?, enable: Boolean, status: Int) {
-            if (!current || status != ADVERTISE_SUCCESS) return
-            if (enable) {
-                if (mutableState.value !is AdvertiserState.Advertising) {
-                    mutableState.value = AdvertiserState.Advertising(clock(), txPowerDbm)
-                }
-            } else {
-                // 本应用从不暂停广播组，收到「已关」就是系统停的
-                mutableState.value = AdvertiserState.Paused
-            }
+            deliver(AdvertiseEvent.Enabled(generation, enable, status))
         }
 
         override fun onAdvertisingSetStopped(advertisingSet: AdvertisingSet?) {
-            if (!current) return
+            if (!deliver(AdvertiseEvent.Stopped(generation))) return
             callback = null
             set = null
-            mutableState.value = AdvertiserState.Paused
         }
     }
 }
