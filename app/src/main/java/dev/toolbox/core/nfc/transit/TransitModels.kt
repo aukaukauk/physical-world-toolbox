@@ -7,7 +7,7 @@ import java.time.LocalDateTime
 enum class TransitField { CARD_NUMBER, VALIDITY, TRANSACTIONS }
 
 /** [fractionDigits] 是这种卡记账的最小单位有几位小数，不一定是币种本身的。 */
-enum class TransitCurrency(val fractionDigits: Int) { CNY(2) }
+enum class TransitCurrency(val fractionDigits: Int) { CNY(2), JPY(0) }
 
 /** 认得的卡种，自带显示要用的币种和字段。 */
 enum class TransitScheme(val currency: TransitCurrency, val fields: Set<TransitField>) {
@@ -22,6 +22,12 @@ enum class TransitScheme(val currency: TransitCurrency, val fields: Set<TransitF
 
     /** 岭南通 / 羊城通。记录里没有年份，见 [TransitTransaction.yearless]。 */
     LINGNAN(TransitCurrency.CNY, setOf(TransitField.CARD_NUMBER, TransitField.VALIDITY, TransitField.TRANSACTIONS)),
+
+    /**
+     * 日本交通 IC 卡（Suica、PASMO、ICOCA 等十种互通卡）。从卡上分不出是哪一家发的；
+     * IDm 不是卡面上的号，没有「卡号」一行，卡里也没有有效期。
+     */
+    JAPAN_IC(TransitCurrency.JPY, setOf(TransitField.TRANSACTIONS)),
 }
 
 /**
@@ -72,6 +78,9 @@ enum class TransitNotice {
 
     /** 记录里只有月、日和时分，没有年份。 */
     LINGNAN_NO_YEAR,
+
+    /** 十种互通卡分不出发卡方；站点只有原始代码；乘车记录只到日；金额是余额相减算的；后付费卡的余额没有意义。 */
+    JAPAN_IC,
 }
 
 /**
@@ -108,8 +117,8 @@ data class TransitCode(val kind: Kind, val hex: String) {
 const val MAX_TRANSACTIONS = 20
 
 /**
- * 一张卡里没读成的一部分。[sw] 是卡回的状态字（APDU 的两个状态字节）；[read] 是出错前已经读到的条数。
- * 不带任何命令或应答的内容。
+ * 一张卡里没读成的一部分。[sw] 是卡回的状态：APDU 是两个状态字节；FeliCa 是「状态标志 1 × 256 + 状态标志 2」。
+ * [read] 是出错前已经读到的条数。不带任何命令或应答的内容。
  */
 data class TransitGap(val part: TransitPart, val cause: Cause, val sw: Int? = null, val read: Int = 0) {
     enum class Cause {

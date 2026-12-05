@@ -72,6 +72,7 @@ import dev.toolbox.core.nfc.NfcReader
 import dev.toolbox.core.nfc.NfcTagSummary
 import dev.toolbox.core.nfc.apdu.swHex
 import dev.toolbox.core.nfc.textRecord
+import dev.toolbox.core.nfc.transit.MAX_TRANSACTIONS
 import dev.toolbox.core.nfc.transit.TransitCard
 import dev.toolbox.core.nfc.transit.TransitCode
 import dev.toolbox.core.nfc.transit.TransitCurrency
@@ -713,6 +714,7 @@ private fun schemeName(scheme: TransitScheme): String = stringResource(
         TransitScheme.SHENZHEN -> R.string.nfc_transit_scheme_shenzhen
         TransitScheme.WUHAN -> R.string.nfc_transit_scheme_wuhan
         TransitScheme.LINGNAN -> R.string.nfc_transit_scheme_lingnan
+        TransitScheme.JAPAN_IC -> R.string.nfc_transit_scheme_japan_ic
     },
 )
 
@@ -720,6 +722,7 @@ private fun schemeName(scheme: TransitScheme): String = stringResource(
 private fun unitName(currency: TransitCurrency): String = stringResource(
     when (currency) {
         TransitCurrency.CNY -> R.string.nfc_transit_unit_cny
+        TransitCurrency.JPY -> R.string.nfc_transit_unit_jpy
     },
 )
 
@@ -745,6 +748,7 @@ private fun noticeText(notice: TransitNotice): String = stringResource(
     when (notice) {
         TransitNotice.CITY_UNION_SERIAL -> R.string.nfc_transit_notice_city_union
         TransitNotice.LINGNAN_NO_YEAR -> R.string.nfc_transit_notice_lingnan
+        TransitNotice.JAPAN_IC -> R.string.nfc_transit_notice_japan
     },
 )
 
@@ -1206,6 +1210,51 @@ private fun NfcTransitLingnanNoWalletPreview() = NfcPreviewFrame(
         ),
     ),
 )
+
+/** 日本交通 IC 卡：记录写满 20 条，新的在前。乘车只到日、带进出站代码，买东西带时分，公交带线路，最旧一条没有金额。 */
+private val previewJapanIcCard = TransitCard(
+    scheme = TransitScheme.JAPAN_IC,
+    cardNumber = null,
+    balanceMinor = 10674,
+    validFrom = null,
+    validUntil = null,
+    transactions = buildList {
+        var balance = 10_674L
+        for (i in 0 until MAX_TRANSACTIONS) {
+            val date = LocalDate.of(2024, 12, 24).minusDays(i.toLong())
+            val recharge = i % 6 == 2
+            val shopping = i % 6 == 4
+            val amount = when {
+                recharge -> 3000L
+                shopping -> 150L
+                else -> 290L
+            }
+            val codes = when (i % 6) {
+                2 -> listOf(TransitCode(TransitCode.Kind.FROM, "D952"))
+                4 -> emptyList()
+                5 -> listOf(TransitCode(TransitCode.Kind.LINE, "1234"))
+                else -> listOf(TransitCode(TransitCode.Kind.FROM, "8F43"), TransitCode(TransitCode.Kind.TO, "D952"))
+            }
+            add(
+                TransitTransaction(
+                    time = if (shopping) date.atTime(11, 36, 8) else null,
+                    amountMinor = amount.takeIf { i < MAX_TRANSACTIONS - 1 },
+                    kind = if (recharge) TransitTransaction.Kind.RECHARGE else TransitTransaction.Kind.PURCHASE,
+                    terminal = null,
+                    date = date,
+                    balanceAfterMinor = balance,
+                    codes = codes,
+                ),
+            )
+            balance += if (recharge) -amount else amount
+        }
+    },
+    notices = listOf(TransitNotice.JAPAN_IC),
+)
+
+@Preview(name = "交通卡 · 日本交通 IC 卡 · 360 dp 大字", widthDp = 360, heightDp = 3200, fontScale = 1.3f)
+@Composable
+private fun NfcTransitJapanIcPreview() = NfcPreviewFrame(transitPreviewState(TransitOutcome.Cards(listOf(previewJapanIcCard))))
 
 @Preview(name = "交通卡 · 读到一半被拿开", widthDp = 390, heightDp = 844)
 @Composable

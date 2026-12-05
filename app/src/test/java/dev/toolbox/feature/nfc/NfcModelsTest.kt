@@ -178,6 +178,31 @@ class NfcModelsTest {
     }
 
     @Test
+    fun `yen amounts have no decimal point`() {
+        val jpy = TransitCurrency.JPY
+        assertEquals("10674", formatMoney(10674, jpy))
+        assertEquals("0", formatMoney(0, jpy))
+        assertEquals("−290", formatMoney(-290, jpy))
+        val ride = TransitTransaction(null, 290, TransitTransaction.Kind.PURCHASE, null)
+        assertEquals("−290", formatTransactionAmount(ride, jpy))
+        assertEquals("+3000", formatTransactionAmount(ride.copy(amountMinor = 3000, kind = TransitTransaction.Kind.RECHARGE), jpy))
+        assertEquals("0", formatTransactionAmount(ride.copy(amountMinor = 0, kind = TransitTransaction.Kind.OTHER), jpy))
+        // 最旧一条算不出金额
+        assertNull(formatTransactionAmount(ride.copy(amountMinor = null), jpy))
+    }
+
+    @Test
+    fun `a Japanese IC card has neither a card number nor a validity row`() {
+        val card = TransitCard(TransitScheme.JAPAN_IC, null, 10674, null, null, emptyList())
+        assertTrue(card.fieldRows().isEmpty())
+        // 乘车只有日期，买东西带时分
+        val ride = TransitTransaction(null, 290, TransitTransaction.Kind.PURCHASE, null, date = LocalDate.of(2022, 11, 4))
+        assertEquals("2022-11-04", transitWhen(ride))
+        val shop = ride.copy(time = LocalDateTime.of(2022, 11, 3, 11, 36, 8), date = LocalDate.of(2022, 11, 3))
+        assertEquals("2022-11-03 11:36", transitWhen(shop))
+    }
+
+    @Test
     fun `a record without a year shows month, day and time only`() {
         val yearless = TransitTransaction(null, 200, TransitTransaction.Kind.PURCHASE, null, yearless = TransitYearlessTime(12, 5, 14, 17))
         assertEquals("12-05 14:17", transitWhen(yearless))

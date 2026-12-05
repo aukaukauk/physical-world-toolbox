@@ -1,13 +1,14 @@
 package dev.toolbox.core.nfc.transit
 
 import dev.toolbox.core.nfc.apdu.ApduLostException
+import dev.toolbox.core.nfc.parseSystemCodes
 import kotlin.coroutines.cancellation.CancellationException
 
 /**
  * 贴上来的一张卡是哪种交通卡：按射频技术选路，按顺序探测，认出来的交给对应的读卡器读完。阻塞调用，在 IO 线程上调。
  *
- * 探测不能把通道搞坏：每一项都从自己的「选应用」开始；一项的选应用通信断了，分不清是卡不理这条命令还是卡拿开了，
- * 重连一次来区分；认出卡以后再断就是读到一半被拿开，不重连、不重读。
+ * 探测不能把通道搞坏：每一项都从自己的「选应用」（FeliCa 是轮询）开始；一项的第一条命令通信断了，
+ * 分不清是卡不理这条命令还是卡拿开了，重连一次来区分；认出卡以后再断就是读到一半被拿开，不重连、不重读。
  */
 object TransitProber {
     /** 探测阶段单条命令的超时。系统默认的 IsoDep 超时约 618 ms，略放宽。 */
@@ -22,20 +23,44 @@ object TransitProber {
     /** 整次读取的上限；到点不再开始读新的一部分，已经读到的照常返回。 */
     const val TOTAL_BUDGET_MILLIS = 6000
 
+    /** 认出 FeliCa 卡以后单帧的超时。系统默认约 255 ms，一帧读多块时放宽。 */
+    const val FELICA_TIMEOUT_MILLIS = 500
+
+    /**
+     * FeliCa 探测（请求系统码、轮询）单帧的超时。卡上没有被轮询的那个系统时要等满这么久，所以只比系统默认略宽。
+     */
+    const val FELICA_PROBE_TIMEOUT_MILLIS = 300
+
     /** 返回 null 表示连不上。读到的卡号等只在返回值里，不进日志或异常。 */
     fun read(tag: TransitTag, nanoTime: () -> Long = System::nanoTime): TransitResult? =
         read(tag, nanoTime, WALLET_VARIANTS)
 
-    internal fun read(tag: TransitTag, nanoTime: () -> Long, wallets: List<WalletVariant>): TransitResult? {
+    internal fun read(
+        tag: TransitTag,
+        nanoTime: () -> Long,
+        wallets: List<WalletVariant>,
+        felicaCards: List<FelicaCardReader> = FELICA_CARDS,
+    ): TransitResult? {
         val start = nanoTime()
+        val elapsedMillis = { (nanoTime() - start) / 1_000_000 }
+        val techs = tag.techs
+        // 一个标签对象只按一种射频技术被发现；万一同时报了几种，FeliCa 的轮询不会惊动 CPU 卡的应用，先走它
+        if (TransitTech.FELICA in techs) {
+            val link = tag.openFelica() ?: return null
+            return try {
+                FelicaProbe(link, elapsedMillis).run(felicaCards)
+            } finally {
+                link.close()
+            }
+        }
         val tech = when {
-            TransitTech.ISO_DEP_B in tag.techs -> TransitTech.ISO_DEP_B
-            TransitTech.ISO_DEP_A in tag.techs -> TransitTech.ISO_DEP_A
+            TransitTech.ISO_DEP_B in techs -> TransitTech.ISO_DEP_B
+            TransitTech.ISO_DEP_A in techs -> TransitTech.ISO_DEP_A
             else -> return TransitResult.NoSupportedTech
         }
         val link = tag.openApdu() ?: return null
         return try {
-            ApduProbe(link, tech) { (nanoTime() - start) / 1_000_000 }.run(wallets)
+            ApduProbe(link, tech, elapsedMillis).run(wallets)
         } finally {
             link.close()
         }
@@ -47,6 +72,9 @@ object TransitProber {
  * 住建部互联互通卡、地方钱包排在后面，同一张卡上几个应用都在时各读各的。
  */
 private val WALLET_VARIANTS: List<WalletVariant> = listOf(TUnionWallet, CityUnionWallet, ShenzhenWallet, WuhanWallet, LingnanWallet)
+
+/** 认得的 FeliCa 系统，按轮询的顺序。 */
+private val FELICA_CARDS: List<FelicaCardReader> = listOf(JapanIcReader)
 
 /**
  * APDU 路的一次探测。只用一次。
@@ -74,10 +102,8 @@ private class ApduProbe(
 
     fun run(wallets: List<WalletVariant>): TransitResult {
         val end = probeWallets(wallets)
-        // 有一项读到了东西，别的认出来却没读成的应用也各列一张，不然看不出卡上还有一个应用没读到
-        if (outcomes.any { it is TransitResult.Success }) return TransitResult.Success(outcomes.flatMap(::cardsOf))
-        outcomes.firstOrNull { it is TransitResult.Failed }?.let { return it }
-        if (end is End.Gone) return TransitResult.Lost(end.scheme)
+        combine(outcomes)?.let { return it }
+        if (end is ProbeEnd.Gone) return TransitResult.Lost(end.scheme)
         return unrecognized()
     }
 
@@ -85,7 +111,7 @@ private class ApduProbe(
      * 国内电子钱包族：逐项按名选应用，认出几个读几个（一张卡上可以同时有地方钱包和交通联合）。
      * 每一项都读完再选下一个，读命令只作用在当前应用上。
      */
-    private fun probeWallets(wallets: List<WalletVariant>): End {
+    private fun probeWallets(wallets: List<WalletVariant>): ProbeEnd {
         var mutes = 0
         for (variant in wallets) {
             if (tech !in variant.techs) continue
@@ -99,7 +125,7 @@ private class ApduProbe(
                     onOpened = { link.setTimeout(TransitProber.READ_TIMEOUT_MILLIS) },
                 )
             } catch (_: ApduLostException) {
-                if (!link.reconnect()) return End.Gone(null)
+                if (!link.reconnect()) return ProbeEnd.Gone(null)
                 // 卡还在，只是不理这条命令：这一项算「不是」。连着两项都这样，这张卡多半不认这一族的命令
                 if (++mutes >= 2) break
                 continue
@@ -118,13 +144,13 @@ private class ApduProbe(
                             outcomes += result
                             // 读到一半断了：卡已经拿开，不再选下一个应用
                             if (result.cards.any { card -> card.gaps.any { it.cause == TransitGap.Cause.LOST } }) {
-                                return End.Gone(variant.scheme)
+                                return ProbeEnd.Gone(variant.scheme)
                             }
                         }
                         is TransitResult.Failed -> outcomes += result
                         is TransitResult.Lost -> {
                             outcomes += result
-                            return End.Gone(variant.scheme)
+                            return ProbeEnd.Gone(variant.scheme)
                         }
                         // 钱包读卡器不会给这两种，留着让 when 穷尽
                         TransitResult.NotTransitCard, TransitResult.NoSupportedTech -> Unit
@@ -132,15 +158,10 @@ private class ApduProbe(
                 }
             }
         }
-        return End.Done
+        return ProbeEnd.Done
     }
 
-    /** 还能不能发下一条探测：认出卡以前受探测预算管，认出以后只受总预算管。 */
-    private fun mayProbe(): Boolean {
-        val elapsed = elapsedMillis()
-        if (elapsed >= TransitProber.TOTAL_BUDGET_MILLIS) return false
-        return recognized || elapsed < TransitProber.PROBE_BUDGET_MILLIS
-    }
+    private fun mayProbe(): Boolean = withinProbeBudget(elapsedMillis(), recognized)
 
     /**
      * 一个都没认出。有「有但选不中」的，报第一个；但发过不止一条选应用、每条都回同一个不是 6A82 的状态字时，
@@ -151,14 +172,109 @@ private class ApduProbe(
         if (answers.size > 1 && answers.all { it == answers.first() }) return TransitResult.NotTransitCard
         return TransitResult.Failed(scheme, TransitGap(TransitPart.IDENTIFY, TransitGap.Cause.REFUSED, sw))
     }
+}
 
-    private sealed interface End {
-        /** 该试的都试完了，或者预算到了。 */
-        data object Done : End
+/**
+ * FeliCa 路的一次探测。只用一次。
+ *
+ * 系统发现标签时只给一个系统码。它就是认得的：直接用发现时的 IDm 读，一条多余的帧都不发。否则先「请求系统码」
+ * 列出卡上的全部系统，对认得的逐个轮询，用轮询应答里的 IDm 读（IDm 里带着系统号，换了系统就变）。
+ * 有的旧卡不回答「请求系统码」：重连以后对每个认得的系统码各盲发一次轮询。
+ * 轮询没应答说明卡上没有这个系统（或者卡拿开了），重连一次来区分，再试下一个。
+ *
+ * @param elapsedMillis 从开始读这张卡到现在过了多久。
+ */
+private class FelicaProbe(
+    private val link: FelicaLink,
+    private val elapsedMillis: () -> Long,
+) {
+    /** 认出来的每个系统读成什么样，按读的顺序。 */
+    private val outcomes = mutableListOf<TransitResult>()
 
-        /** 卡拿开了；[scheme] 是读到一半时正在读的卡种，探测时就断了为 null。 */
-        data class Gone(val scheme: TransitScheme?) : End
+    /** 当前设的超时；一样时不重复设。 */
+    private var timeout: Int? = null
+
+    fun run(cards: List<FelicaCardReader>): TransitResult {
+        val end = probe(cards)
+        combine(outcomes)?.let { return it }
+        if (end is ProbeEnd.Gone) return TransitResult.Lost(end.scheme)
+        return TransitResult.NotTransitCard
     }
+
+    private fun probe(cards: List<FelicaCardReader>): ProbeEnd {
+        if (!mayProbe()) return ProbeEnd.Done
+        cards.firstOrNull { it.systemCode == link.systemCode }?.let { return read(it, link.idm) }
+
+        useTimeout(TransitProber.FELICA_PROBE_TIMEOUT_MILLIS)
+        val listed = try {
+            parseSystemCodes(link.exchange(felicaRequestSystemCodeFrame(link.idm)))
+        } catch (_: CardLostException) {
+            if (!link.reconnect()) return ProbeEnd.Gone(null)
+            emptyList()
+        }
+        // 卡列出了系统就只轮询列出来的；没回答、或者回的格式不对，每个认得的都盲试一次
+        val targets = if (listed.isEmpty()) cards else cards.filter { it.systemCode in listed }
+        for (card in targets) {
+            if (!mayProbe()) break
+            useTimeout(TransitProber.FELICA_PROBE_TIMEOUT_MILLIS)
+            val polled = try {
+                parseFelicaPoll(link.exchange(felicaPollFrame(card.systemCode)))
+            } catch (_: CardLostException) {
+                if (!link.reconnect()) return ProbeEnd.Gone(null)
+                continue
+            }
+            // 回了却格式不对：当成没有这个系统；通道还通着，不用重连
+            if (polled == null) continue
+            val end = read(card, polled.idm)
+            if (end is ProbeEnd.Gone) return end
+        }
+        return ProbeEnd.Done
+    }
+
+    /** 认出了一个系统：放宽超时，交给它的读卡器读完。读到一半断了就不再轮询别的系统。 */
+    private fun read(card: FelicaCardReader, idm: ByteArray): ProbeEnd {
+        useTimeout(TransitProber.FELICA_TIMEOUT_MILLIS)
+        val result = card.read(link, idm) { elapsedMillis() >= TransitProber.TOTAL_BUDGET_MILLIS }
+        outcomes += result
+        val lost = when (result) {
+            is TransitResult.Lost -> true
+            is TransitResult.Success -> result.cards.any { c -> c.gaps.any { it.cause == TransitGap.Cause.LOST } }
+            else -> false
+        }
+        return if (lost) ProbeEnd.Gone(card.scheme) else ProbeEnd.Done
+    }
+
+    private fun mayProbe(): Boolean = withinProbeBudget(elapsedMillis(), outcomes.isNotEmpty())
+
+    private fun useTimeout(millis: Int) {
+        if (timeout == millis) return
+        timeout = millis
+        link.setTimeout(millis)
+    }
+}
+
+/** 还能不能发下一条探测：认出卡以前受探测预算管，认出以后只受总预算管。 */
+private fun withinProbeBudget(elapsed: Long, recognized: Boolean): Boolean {
+    if (elapsed >= TransitProber.TOTAL_BUDGET_MILLIS) return false
+    return recognized || elapsed < TransitProber.PROBE_BUDGET_MILLIS
+}
+
+/** 一族探测停在哪。 */
+private sealed interface ProbeEnd {
+    /** 该试的都试完了，或者预算到了。 */
+    data object Done : ProbeEnd
+
+    /** 卡拿开了；[scheme] 是读到一半时正在读的卡种，探测时就断了为 null。 */
+    data class Gone(val scheme: TransitScheme?) : ProbeEnd
+}
+
+/**
+ * 认出来的各项合成一个结果。有一项读到了东西，别的认出来却没读成的也各列一张，不然看不出卡上还有一个应用没读到；
+ * 都没读到时报第一个被拒绝的；没有可报的为 null。
+ */
+private fun combine(outcomes: List<TransitResult>): TransitResult? {
+    if (outcomes.any { it is TransitResult.Success }) return TransitResult.Success(outcomes.flatMap(::cardsOf))
+    return outcomes.firstOrNull { it is TransitResult.Failed }
 }
 
 /**
@@ -166,33 +282,43 @@ private class ApduProbe(
  */
 private fun cardsOf(outcome: TransitResult): List<TransitCard> = when (outcome) {
     is TransitResult.Success -> outcome.cards
-    // 钱包读卡器只在余额没读成、又没有卡信息时给这个；余额没读成就不读记录，记录的缺口记同一个原因
+    // 读卡器只在余额没读成、又没有别的可显示时给这个；余额没读成就不读记录，记录的缺口记同一个原因
     is TransitResult.Failed -> listOf(
-        unreadCard(outcome.scheme, outcome.gap, TransitGap(TransitPart.TRANSACTIONS, outcome.gap.cause, outcome.gap.sw)),
+        unreadCard(
+            outcome.scheme,
+            outcome.gap,
+            TransitGap(TransitPart.TRANSACTIONS, outcome.gap.cause, outcome.gap.sw).takeIf { outcome.scheme.hasTransactions },
+        ),
     )
-    // 选中以后卡就拿开了：后面没来得及读的每一部分各记一条
+    // 认出以后卡就拿开了：后面没来得及读的每一部分各记一条，只记这种卡页面上有的部分
     is TransitResult.Lost -> listOfNotNull(
         outcome.scheme?.let { scheme ->
             unreadCard(
                 scheme,
                 TransitGap(TransitPart.BALANCE, TransitGap.Cause.LOST),
-                TransitGap(TransitPart.CARD_INFO, TransitGap.Cause.LOST),
-                TransitGap(TransitPart.TRANSACTIONS, TransitGap.Cause.LOST),
+                TransitGap(TransitPart.CARD_INFO, TransitGap.Cause.LOST).takeIf { scheme.hasCardInfo },
+                TransitGap(TransitPart.TRANSACTIONS, TransitGap.Cause.LOST).takeIf { scheme.hasTransactions },
             )
         },
     )
     TransitResult.NotTransitCard, TransitResult.NoSupportedTech -> emptyList()
 }
 
-private fun unreadCard(scheme: TransitScheme, vararg gaps: TransitGap) = TransitCard(
+private fun unreadCard(scheme: TransitScheme, vararg gaps: TransitGap?) = TransitCard(
     scheme = scheme,
     cardNumber = null,
     balanceMinor = null,
     validFrom = null,
     validUntil = null,
     transactions = emptyList(),
-    gaps = gaps.toList(),
+    gaps = gaps.filterNotNull(),
 )
+
+/** 页面上有卡号或有效期的行（日本交通 IC 卡两样都没有）。 */
+private val TransitScheme.hasCardInfo: Boolean
+    get() = TransitField.CARD_NUMBER in fields || TransitField.VALIDITY in fields
+
+private val TransitScheme.hasTransactions: Boolean get() = TransitField.TRANSACTIONS in fields
 
 private const val SW_ABSENT = 0x6A82
 private const val SW_SELECTED = 0x9000
