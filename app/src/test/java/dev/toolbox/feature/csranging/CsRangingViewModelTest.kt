@@ -421,6 +421,36 @@ class CsRangingViewModelTest {
     }
 
     @Test
+    fun `responder fails again when the advertisement fails the same way twice`() = runTest(dispatcher) {
+        advertiser.startResult = AdvertiserState.Failed(AdvertiseFailure.UNSUPPORTED)
+        val vm = readyViewModel()
+        vm.selectRole(CsRole.RESPONDER)
+        vm.toggle()
+        assertEquals(CsPhase.FAILED, vm.state.value.phase)
+        // 第二次失败的值和第一次相等，广播器的状态流不会再发
+        vm.toggle()
+        assertEquals(2, advertiser.started.size)
+        assertEquals(CsPhase.FAILED, vm.state.value.phase)
+        assertEquals(CsFailure.ADVERTISE_FAILED, vm.state.value.session.failure)
+        assertEquals(AdvertiseFailure.UNSUPPORTED, vm.state.value.session.advertiseFailure)
+        assertFalse(vm.state.value.running)
+    }
+
+    @Test
+    fun `responder keeps going when the system pauses the advertisement`() = runTest(dispatcher) {
+        val vm = readyViewModel()
+        vm.selectRole(CsRole.RESPONDER)
+        vm.toggle()
+        advertiser.mutable.value = AdvertiserState.Paused
+        assertEquals(CsPhase.ADVERTISING, vm.state.value.phase)
+        assertTrue(vm.state.value.running)
+        assertNull(vm.state.value.session.failure)
+        vm.toggle()
+        assertEquals(CsPhase.IDLE, vm.state.value.phase)
+        assertEquals("暂停的广播组也要停掉", 1, advertiser.stops)
+    }
+
+    @Test
     fun `bluetooth off resets the responder advertisement`() = runTest(dispatcher) {
         val vm = readyViewModel()
         vm.selectRole(CsRole.RESPONDER)

@@ -108,6 +108,15 @@ class CsModelTest {
         assertEquals(CsEmptyReason.BLOCKED, csEmptyReason(CsPhase.SCANNING, BleScanState.LOCATION_OFF, emptyList()))
     }
 
+    @Test
+    fun `empty reason after picking names the current peer`() {
+        for (phase in listOf(CsPhase.CONNECTING, CsPhase.BONDING, CsPhase.STARTING, CsPhase.RANGING, CsPhase.PEER_LOST)) {
+            assertEquals(phase.name, CsEmptyReason.PICKED, csEmptyReason(phase, null, emptyList()))
+        }
+        assertEquals(CsEmptyReason.NOT_STARTED, csEmptyReason(CsPhase.FAILED, null, emptyList()))
+        assertEquals("响应方不列候选", CsEmptyReason.NOT_STARTED, csEmptyReason(CsPhase.ADVERTISING, null, emptyList()))
+    }
+
     // ── 会话归约 ──
 
     private fun reading(at: Long, meters: Double = 1.5) = CsEvent.Result(CsReading(meters, 2, at))
@@ -244,7 +253,7 @@ class CsModelTest {
         assertEquals(CsPhase.FAILED, failed.phase)
         assertEquals(CsFailure.ADVERTISE_FAILED, failed.failure)
         assertEquals(AdvertiseFailure.TOO_MANY, failed.advertiseFailure)
-        assertEquals(CsFailure.ADVERTISE_STOPPED, s.onAdvertiser(AdvertiserState.Paused).failure)
+        assertEquals("被连上后系统暂停广播，照常算在进行中", s, s.onAdvertiser(AdvertiserState.Paused))
         assertEquals("没在广播时不理广播器", CsSession(), CsSession().onAdvertiser(AdvertiserState.Paused))
         assertEquals(CsPhase.IDLE, s.stop().phase)
     }

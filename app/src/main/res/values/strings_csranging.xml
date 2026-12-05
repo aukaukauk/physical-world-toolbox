@@ -55,7 +55,6 @@
     <string name="csranging_failure_advertise">这台手机没能发出广播。</string>
     <string name="csranging_failure_advertise_unsupported">这台手机的蓝牙不能当外设发广播，做不了响应方。</string>
     <string name="csranging_failure_advertise_busy">系统的广播名额用完了。关掉别的正在发蓝牙广播的应用再试。</string>
-    <string name="csranging_failure_advertise_stopped">系统停掉了这台的广播。点「开始」再试一次。</string>
 
     <!-- 读数卡 -->
     <string name="csranging_confidence">置信度</string>
@@ -87,6 +86,7 @@
     <string name="csranging_empty_throttled">系统限制 30 秒内最多开始 5 次扫描，稍等几秒会自动开始。</string>
     <string name="csranging_empty_failed">系统没能开始扫描，稍后自动重试。</string>
     <string name="csranging_empty_failed_code">系统没能开始扫描（错误码 %1$d），稍后自动重试。</string>
+    <string name="csranging_current_peer">当前对端 …%1$s</string>
     <string name="csranging_empty_blocked">暂时扫描不了：这个系统版本扫描蓝牙要打开系统定位。</string>
 
     <!-- 底栏 -->

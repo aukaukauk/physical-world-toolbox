@@ -146,11 +146,15 @@ enum class CsEmptyReason {
 
     /** 这个系统版本扫描要开定位（Android 16 起不会出现，留着防万一）。 */
     BLOCKED,
+
+    /** 已经点了一台，扫描停了，正在连接、配对或测距：说当前对端是哪台。 */
+    PICKED,
 }
 
 /** 候选列表为空的原因；有候选时为 null。 */
 fun csEmptyReason(phase: CsPhase, scan: BleScanState?, candidates: List<CsCandidate>): CsEmptyReason? = when {
     candidates.isNotEmpty() -> null
+    phase == CsPhase.CONNECTING || phase == CsPhase.BONDING || phase.ranging -> CsEmptyReason.PICKED
     phase != CsPhase.SCANNING -> CsEmptyReason.NOT_STARTED
     scan == BleScanState.WAITING -> CsEmptyReason.THROTTLED
     scan == BleScanState.FAILED -> CsEmptyReason.FAILED
@@ -312,9 +316,6 @@ enum class CsFailure {
 
     /** 响应方：广播没发出去，见 [CsSession.advertiseFailure]。 */
     ADVERTISE_FAILED,
-
-    /** 响应方：系统停了这组广播。 */
-    ADVERTISE_STOPPED,
 }
 
 /** `onOpenFailed` / `onClosed` 的原因 → 失败；本机自己停的（原因 1）不算失败，为 null。 */
@@ -396,14 +397,13 @@ data class CsSession(
     fun advertise(): CsSession =
         if (phase.running) this else CsSession(phase = CsPhase.ADVERTISING, reading = reading)
 
-    /** 响应方的广播器状态变了。 */
+    /**
+     * 响应方的广播器状态变了：只有没发出去才算失败。
+     * 发起方一连上，有的机型会暂停这组可连接广播（[AdvertiserState.Paused]），这正是配对和测距的时候，照常算在进行中。
+     */
     fun onAdvertiser(state: AdvertiserState): CsSession {
-        if (phase != CsPhase.ADVERTISING) return this
-        return when (state) {
-            is AdvertiserState.Failed -> copy(phase = CsPhase.FAILED, failure = CsFailure.ADVERTISE_FAILED, advertiseFailure = state.reason)
-            AdvertiserState.Paused -> fail(CsFailure.ADVERTISE_STOPPED)
-            else -> this
-        }
+        if (phase != CsPhase.ADVERTISING || state !is AdvertiserState.Failed) return this
+        return copy(phase = CsPhase.FAILED, failure = CsFailure.ADVERTISE_FAILED, advertiseFailure = state.reason)
     }
 
     /** 这一步失败了。 */

@@ -157,6 +157,8 @@ class CsRangingViewModel(
             CsRole.RESPONDER -> {
                 core.update { it.copy(session = it.session.advertise()) }
                 advertiser.start(AdvertiseSpec(BleAdData(serviceUuids = listOf(CS_MARKER_UUID)), connectable = true))
+                // 广播器可能当场失败，而且和上一次失败的值相等：状态流不会再发，这里自己归约一次
+                core.update { it.copy(session = it.session.onAdvertiser(advertiser.state.value)) }
             }
         }
     }

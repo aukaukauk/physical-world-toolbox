@@ -385,7 +385,6 @@ private fun failureText(session: CsSession): Int = when (session.failure ?: CsFa
     CsFailure.SYSTEM_POLICY -> R.string.csranging_failure_system
     CsFailure.NO_PEERS -> R.string.csranging_failure_no_peers
     CsFailure.UNKNOWN -> R.string.csranging_failure_unknown
-    CsFailure.ADVERTISE_STOPPED -> R.string.csranging_failure_advertise_stopped
     CsFailure.ADVERTISE_FAILED -> when (session.advertiseFailure) {
         AdvertiseFailure.UNSUPPORTED -> R.string.csranging_failure_advertise_unsupported
         AdvertiseFailure.TOO_MANY -> R.string.csranging_failure_advertise_busy
@@ -465,8 +464,16 @@ private fun CandidateList(state: CsUiState, onPick: (CsCandidate) -> Unit) {
             CsEmptyReason.FAILED -> state.scanFailure?.let { stringResource(R.string.csranging_empty_failed_code, it) }
                 ?: stringResource(R.string.csranging_empty_failed)
             CsEmptyReason.BLOCKED -> stringResource(R.string.csranging_empty_blocked)
+            CsEmptyReason.PICKED -> stringResource(
+                R.string.csranging_current_peer,
+                state.session.peer?.let(::macTail) ?: stringResource(R.string.value_missing),
+            )
         }
-        Text(text, style = typography.note, color = colors.inkSecondary)
+        if (empty == CsEmptyReason.PICKED) {
+            Text(text, style = typography.bodyStrong, color = colors.ink)
+        } else {
+            Text(text, style = typography.note, color = colors.inkSecondary)
+        }
         return
     }
     val unnamed = stringResource(R.string.csranging_unnamed)
