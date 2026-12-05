@@ -10,6 +10,10 @@ import dev.toolbox.core.source.bluetooth.BleServiceData
 import dev.toolbox.core.source.bluetooth.EDDYSTONE_UUID
 import dev.toolbox.core.source.bluetooth.EddystoneFrame
 import dev.toolbox.core.source.bluetooth.bleUuid16
+import dev.toolbox.feature.blescan.translate.BleKind
+import dev.toolbox.feature.blescan.translate.BleKindGroup
+import dev.toolbox.feature.blescan.translate.FactLabel
+import dev.toolbox.feature.blescan.translate.FactValue
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -465,5 +469,60 @@ class BleScanModelTest {
         // 已经停下：总能继续
         assertTrue(BleScanUiState(running = false, scan = BleScanState.BLUETOOTH_OFF).canToggle)
         assertFalse(BleScanUiState(present = false).canToggle)
+    }
+    // ── 广播翻译接到页面上 ──
+
+    private val airPodsAd = BleAdData(
+        manufacturerData = listOf(
+            BleManufacturerData(0x004C, bytes(0x07, 0x19, 0x01, 0x0E, 0x20, 0x2B, 0x99, 0x8F, 0x01, 0x00, 0x00, *IntArray(16))),
+        ),
+    )
+
+    @Test
+    fun `row brand prefers the translated name and carries at most two row facts`() {
+        val row = bleRow(device("00:00:00:00:3A:9F", null, -50f, ad = airPodsAd))
+        assertEquals("AirPods Pro", row.brand)
+        assertEquals(listOf(FactLabel.LEFT, FactLabel.RIGHT), row.facts.map { it.label })
+        assertEquals(FactValue.Level(90), row.facts[0].value)
+        assertTrue(row.facts.size <= BLE_ROW_FACTS)
+        // 认不出的仍然写公司名、信标类型；没有读数
+        val plain = bleRow(device("00:00:00:00:3A:9F", null, -50f, ad = BleAdData(manufacturerData = listOf(BleManufacturerData(0x0075, bytes(1))))))
+        assertEquals("Samsung", plain.brand)
+        assertTrue(plain.facts.isEmpty())
+        assertEquals(BRAND_IBEACON, bleRow(beacon).brand)
+        assertNull(bleRow(band).brand)
+    }
+
+    @Test
+    fun `detail lists the translations`() {
+        val detail = BleDetail(device("a", null, -50f, ad = airPodsAd), inRange = true, silentSeconds = 0, seenSeconds = 0, history = emptyList())
+        assertEquals(listOf(BleKind.AIRPODS), detail.translations.map { it.kind })
+        val none = BleDetail(band, inRange = true, silentSeconds = 0, seenSeconds = 0, history = emptyList())
+        assertTrue(none.translations.isEmpty())
+    }
+
+    @Test
+    fun `tracker applies the kind filter and counts stay unfiltered`() {
+        val pods = device("00:00:00:00:AA:01", "耳机", -50f, ad = airPodsAd)
+        val t = BleScanTracker()
+        t.onSnapshot(BleScanSnapshot(BleScanState.SCANNING, listOf(pods, band, tv), 10 * sec))
+        val audio = t.state(true, BleControls(filter = BleFilter(group = BleKindGroup.AUDIO)), natural)
+        assertEquals(listOf(pods.address), audio.rows.map { it.key })
+        assertEquals(1, audio.matched)
+        assertEquals(3, audio.total)
+        assertEquals(BleKindGroup.AUDIO, audio.filter.group)
+        val sensors = t.state(true, BleControls(filter = BleFilter(group = BleKindGroup.SENSOR)), natural)
+        assertTrue(sensors.rows.isEmpty())
+        assertEquals(3, sensors.total)
+        // 回到「全部」
+        assertEquals(3, t.state(true, BleControls(), natural).rows.size)
+    }
+
+    @Test
+    fun `every kind filter option has a label`() {
+        for (g in BLE_KIND_GROUPS) assertNotNull(groupRes(g))
+        assertNull(rowLabelRes(FactLabel.STATE))
+        assertEquals(dev.toolbox.R.string.blescan_tr_row_left, rowLabelRes(FactLabel.LEFT))
+        assertEquals(labelRes(FactLabel.TEMPERATURE), rowLabelRes(FactLabel.TEMPERATURE))
     }
 }

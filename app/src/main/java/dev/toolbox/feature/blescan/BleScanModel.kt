@@ -11,6 +11,11 @@ import dev.toolbox.core.source.bluetooth.IBeacon
 import dev.toolbox.core.source.bluetooth.eddystoneFrameOf
 import dev.toolbox.core.source.bluetooth.iBeaconOf
 import dev.toolbox.core.source.bluetooth.macTail
+import dev.toolbox.feature.blescan.translate.BleFact
+import dev.toolbox.feature.blescan.translate.BleKindGroup
+import dev.toolbox.feature.blescan.translate.BleTranslation
+import dev.toolbox.feature.blescan.translate.translate
+import dev.toolbox.feature.blescan.translate.translationKeywords
 import java.text.Collator
 import java.util.Locale
 import kotlin.math.ceil
@@ -40,17 +45,22 @@ val BLE_SIGNAL_THRESHOLDS: List<Int?> = listOf(null, -90, -80, -70)
 /**
  * 筛选条件。
  *
- * @property query 搜索词：匹配名称、厂商（或信标类型）、地址尾，不分大小写。
+ * @property query 搜索词：匹配名称、厂商（或信标类型）、认出来的名称和种类、地址尾，不分大小写。
  * @property minRssiDbm 只看信号不低于这个值的（取整后比较）；null 为全部。
  * @property connectableOnly 只看发过可连接广播的。
+ * @property group 只看认出来是这一组的（[translate]）；null 为全部。
  */
 data class BleFilter(
     val query: String = "",
     val minRssiDbm: Int? = null,
     val connectableOnly: Boolean = false,
+    val group: BleKindGroup? = null,
 ) {
-    val isActive: Boolean get() = query.isNotBlank() || minRssiDbm != null || connectableOnly
+    val isActive: Boolean get() = query.isNotBlank() || minRssiDbm != null || connectableOnly || group != null
 }
+
+/** 「种类」筛选的几档，第一档（null）是全部。 */
+val BLE_KIND_GROUPS: List<BleKindGroup?> = listOf(null, BleKindGroup.AUDIO, BleKindGroup.TRACKER, BleKindGroup.SENSOR)
 
 /**
  * 一台设备的「品牌」：是 iBeacon / Eddystone 信标时写信标类型（比公司名更能说明它是什么），
@@ -71,8 +81,13 @@ fun matchesFilter(device: BleDevice, filter: BleFilter): Boolean {
     val min = filter.minRssiDbm
     if (min != null && device.rssiDbm.roundToInt() < min) return false
     val q = filter.query.trim()
+    val group = filter.group
+    if (q.isEmpty() && group == null) return true
+    val translations = translate(device)
+    if (group != null && translations.none { it.kind.group == group }) return false
     if (q.isEmpty()) return true
-    return listOfNotNull(device.name, brandOf(device), macTail(device.address)).any { it.contains(q, ignoreCase = true) }
+    return (listOfNotNull(device.name, brandOf(device), macTail(device.address)) + translationKeywords(translations))
+        .any { it.contains(q, ignoreCase = true) }
 }
 
 /** 名称的排序：中文按拼音。每次新建一个（`Collator` 不是线程安全的）。 */
@@ -177,6 +192,8 @@ fun filterAndSort(
  * @property name 广播名称；没有为 null，界面写「未命名」。
  * @property tail 地址末两段（「3A:9F」）。
  * @property fraction 信号条的长度（0.04–1）：−100 dBm 最短，−40 dBm 满格（同设计稿）。
+ * @property brand 认出来的名称（[translate] 的第一条），认不出时是公司名或信标类型（[brandOf]）。
+ * @property facts 行里跟在名称后面的读数（电量、温湿度、跟踪器状态），最多 [BLE_ROW_FACTS] 项。
  */
 data class BleRow(
     val key: String,
@@ -186,12 +203,17 @@ data class BleRow(
     val fraction: Float,
     val connectable: Boolean,
     val brand: String?,
+    val facts: List<BleFact> = emptyList(),
 )
+
+/** 行里最多写几项读数：再多一行就放不下了。 */
+const val BLE_ROW_FACTS = 2
 
 fun signalFraction(rssiDbm: Int): Float = ((rssiDbm + 100) / 60f).coerceIn(0.04f, 1f)
 
 fun bleRow(device: BleDevice): BleRow {
     val rssi = device.rssiDbm.roundToInt()
+    val first = translate(device).firstOrNull()
     return BleRow(
         key = device.address,
         name = device.name,
@@ -199,7 +221,8 @@ fun bleRow(device: BleDevice): BleRow {
         rssiDbm = rssi,
         fraction = signalFraction(rssi),
         connectable = device.connectable,
-        brand = brandOf(device),
+        brand = first?.title ?: brandOf(device),
+        facts = first?.facts.orEmpty().filter { it.inRow }.take(BLE_ROW_FACTS),
     )
 }
 
@@ -369,6 +392,7 @@ data class BleDetail(
     val span: RssiSpan get() = rssiSpan(history)
     val manufacturers: List<ManufacturerItem> get() = manufacturerItems(device.advertising)
     val services: List<ServiceItem> get() = serviceItems(device.advertising)
+    val translations: List<BleTranslation> get() = translate(device)
 }
 
 // ── 页面状态 ──

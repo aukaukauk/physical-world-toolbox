@@ -1,0 +1,96 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 蓝牙扫描页「这是什么设备」卡片和「种类」筛选的文案。资源名用 blescan_tr_ 前缀。 -->
+<resources>
+    <string name="blescan_tr_card_title">这是什么设备</string>
+    <string name="blescan_tr_none">没认出这是什么设备。下面的厂商数据和服务是它广播的原始内容。</string>
+    <string name="blescan_tr_encrypted">数据已加密，读不出读数。</string>
+    <string name="blescan_tr_footnote">苹果、小米、三星的格式是社区逆向出来的，系统更新后可能对不上；左右耳偶尔会认反。</string>
+    <string name="blescan_tr_line">%1$s：%2$s</string>
+    <string name="blescan_tr_row_fact">%1$s %2$s</string>
+
+    <string name="blescan_tr_group_label">种类</string>
+    <string name="blescan_tr_group_audio">耳机音箱</string>
+    <string name="blescan_tr_group_tracker">跟踪器</string>
+    <string name="blescan_tr_group_sensor">传感器</string>
+
+    <string name="blescan_tr_origin_apple">苹果</string>
+    <string name="blescan_tr_origin_google">Google</string>
+    <string name="blescan_tr_origin_microsoft">微软</string>
+    <string name="blescan_tr_origin_samsung">三星</string>
+    <string name="blescan_tr_origin_xiaomi">小米</string>
+    <string name="blescan_tr_origin_bthome">BTHome</string>
+    <string name="blescan_tr_origin_sig">蓝牙标准</string>
+    <string name="blescan_tr_origin_dult">防跟踪标准</string>
+    <string name="blescan_tr_origin_tile">Tile</string>
+    <string name="blescan_tr_origin_chipolo">Chipolo</string>
+    <string name="blescan_tr_origin_pebblebee">Pebblebee</string>
+    <string name="blescan_tr_origin_apple_google">苹果和 Google</string>
+    <string name="blescan_tr_origin_drone">Remote ID</string>
+
+    <string name="blescan_tr_label_left">左耳</string>
+    <string name="blescan_tr_label_right">右耳</string>
+    <string name="blescan_tr_label_case">充电盒</string>
+    <string name="blescan_tr_label_battery">电量</string>
+    <string name="blescan_tr_label_state">状态</string>
+    <string name="blescan_tr_label_model">型号编号</string>
+    <string name="blescan_tr_label_model_name">型号名</string>
+    <string name="blescan_tr_label_pairing">正在等配对</string>
+    <string name="blescan_tr_label_name">显示名称</string>
+    <string name="blescan_tr_label_advert_type">广播类型</string>
+    <string name="blescan_tr_label_product">产品编号</string>
+    <string name="blescan_tr_label_temperature">温度</string>
+    <string name="blescan_tr_label_humidity">湿度</string>
+    <string name="blescan_tr_label_pressure">气压</string>
+    <string name="blescan_tr_label_illuminance">照度</string>
+    <string name="blescan_tr_label_voltage">电压</string>
+    <string name="blescan_tr_label_co2">二氧化碳</string>
+    <string name="blescan_tr_label_pm25">PM2.5</string>
+    <string name="blescan_tr_label_door">门</string>
+    <string name="blescan_tr_label_window">窗</string>
+    <string name="blescan_tr_label_opening">开合</string>
+    <string name="blescan_tr_label_motion">有人移动</string>
+    <string name="blescan_tr_label_occupancy">有人</string>
+    <string name="blescan_tr_label_button">按键</string>
+    <string name="blescan_tr_label_url">网址</string>
+    <string name="blescan_tr_label_frame">帧类型</string>
+    <string name="blescan_tr_label_uuid">UUID</string>
+    <string name="blescan_tr_label_major">Major</string>
+    <string name="blescan_tr_label_minor">Minor</string>
+    <string name="blescan_tr_label_measured_power">1 米处信号</string>
+    <string name="blescan_tr_label_network">网络编号</string>
+    <string name="blescan_tr_label_data">数据</string>
+    <string name="blescan_tr_label_details">详细内容</string>
+    <!-- 列表行里耳机电量用的短标签 -->
+    <string name="blescan_tr_row_left">左</string>
+    <string name="blescan_tr_row_right">右</string>
+    <string name="blescan_tr_row_case">盒</string>
+
+    <string name="blescan_tr_yes">是</string>
+    <string name="blescan_tr_no">否</string>
+    <string name="blescan_tr_unknown">不知道</string>
+    <string name="blescan_tr_open">开</string>
+    <string name="blescan_tr_closed">关</string>
+    <string name="blescan_tr_detected">有</string>
+    <string name="blescan_tr_clear">没有</string>
+    <string name="blescan_tr_pressed">刚按过</string>
+    <string name="blescan_tr_separated">已和主人分开</string>
+    <string name="blescan_tr_near_owner">在主人身边</string>
+    <string name="blescan_tr_state_unknown">看不出是否和主人分开</string>
+    <string name="blescan_tr_battery_full">满</string>
+    <string name="blescan_tr_battery_medium">中</string>
+    <string name="blescan_tr_battery_low">低</string>
+    <string name="blescan_tr_battery_critical">很低</string>
+    <string name="blescan_tr_needs_network">要联网查，这里不联网</string>
+    <string name="blescan_tr_see_drone_id">到「无人机识别」里看</string>
+
+    <string name="blescan_tr_percent">%1$d%%</string>
+    <string name="blescan_tr_charging">%1$s，充电中</string>
+    <string name="blescan_tr_unit_celsius">%1$s °C</string>
+    <string name="blescan_tr_unit_percent">%1$s%%</string>
+    <string name="blescan_tr_unit_hpa">%1$s hPa</string>
+    <string name="blescan_tr_unit_lux">%1$s lx</string>
+    <string name="blescan_tr_unit_volt">%1$s V</string>
+    <string name="blescan_tr_unit_ppm">%1$s ppm</string>
+    <string name="blescan_tr_unit_ugm3">%1$s µg/m³</string>
+    <string name="blescan_tr_unit_dbm">%1$s dBm</string>
+</resources>

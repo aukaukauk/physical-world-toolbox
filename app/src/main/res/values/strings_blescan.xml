@@ -94,7 +94,7 @@
     <string name="blescan_eddystone_frame">Eddystone %1$s 帧</string>
     <string name="blescan_service_data">数据 %1$s</string>
 
-    <string name="blescan_note_limit">只扫描低功耗蓝牙（BLE）的广播。已经连着手机的耳机、手表多数不再广播，不在表里；很多设备用随机地址、隔一段时间换一次，同一台可能变成新的一行。Android 12 起本页按「不用于定位」的方式扫描，系统会把一部分信标广播从结果里过滤掉（官方没有说明是哪几种），所以表里没有 iBeacon、Eddystone 不等于周围没有信标。</string>
+    <string name="blescan_note_limit">只扫描低功耗蓝牙（BLE）的广播。已经连着手机的耳机、手表多数不再广播，不在表里；很多设备用随机地址、隔一段时间换一次，同一台可能变成新的一行。Android 12 起本页按「不用于定位」的方式扫描，系统会把一部分信标广播从结果里过滤掉（按系统默认配置是 iBeacon 和 Eddystone，手机厂商可以改），所以表里没有 iBeacon、Eddystone 不等于周围没有信标。</string>
     <string name="blescan_note_reference">RSSI 越接近 0 信号越强：高于 −60\u00A0dBm 一般就在旁边，低于 −85\u00A0dBm 多半隔着墙或在十几米外。遮挡和手机朝向能让它差 10\u00A0dB 以上。</string>
 
     <string name="blescan_stop">停止扫描</string>

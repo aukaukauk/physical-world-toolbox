@@ -5,6 +5,7 @@ import androidx.lifecycle.viewModelScope
 import dev.toolbox.core.source.bluetooth.BleScanSnapshot
 import dev.toolbox.core.source.bluetooth.BluetoothScanSource
 import dev.toolbox.core.stateInScreen
+import dev.toolbox.feature.blescan.translate.BleKindGroup
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
@@ -52,6 +53,9 @@ class BleScanViewModel(private val source: BluetoothScanSource?) : ViewModel() {
     fun setMinRssi(dbm: Int?) = controls.update { it.copy(filter = it.filter.copy(minRssiDbm = dbm)) }
 
     fun setConnectableOnly(value: Boolean) = controls.update { it.copy(filter = it.filter.copy(connectableOnly = value)) }
+
+    /** 「种类」筛选；null 为全部。 */
+    fun setGroup(group: BleKindGroup?) = controls.update { it.copy(filter = it.filter.copy(group = group)) }
 
     /** 选中一台设备看详情；null 回到列表。 */
     fun select(address: String?) = controls.update { it.copy(selected = address) }

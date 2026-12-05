@@ -88,6 +88,7 @@ import dev.toolbox.core.source.bluetooth.BleServiceData
 import dev.toolbox.core.source.bluetooth.EddystoneFrame
 import dev.toolbox.core.source.bluetooth.bleUuid16
 import dev.toolbox.core.source.bluetooth.macTail
+import dev.toolbox.feature.blescan.translate.BleKindGroup
 import dev.toolbox.ui.color
 import dev.toolbox.ui.components.ChartCard
 import dev.toolbox.ui.components.ChartLegend
@@ -105,6 +106,7 @@ import dev.toolbox.ui.components.NoteBar
 import dev.toolbox.ui.components.NumericText
 import dev.toolbox.ui.components.OptionGroup
 import dev.toolbox.ui.components.PrimaryActionButton
+import dev.toolbox.ui.components.ScrollingOptionGroup
 import dev.toolbox.ui.components.SecondaryActionButton
 import dev.toolbox.ui.components.StatusChip
 import dev.toolbox.ui.components.SwapPane
@@ -146,6 +148,7 @@ fun BleScanRoute(nav: AppNavigator) {
             onSort = vm::setSort,
             onMinRssi = vm::setMinRssi,
             onConnectableOnly = vm::setConnectableOnly,
+            onGroup = vm::setGroup,
             onSelect = vm::select,
             onOpenGatt = nav::openGattDevice,
         ),
@@ -163,6 +166,8 @@ class BleScanActions(
     val onSort: (BleSort) -> Unit = {},
     val onMinRssi: (Int?) -> Unit = {},
     val onConnectableOnly: (Boolean) -> Unit = {},
+    /** 「种类」筛选；null 为全部。 */
+    val onGroup: (BleKindGroup?) -> Unit = {},
     val onSelect: (String?) -> Unit = {},
     /** 用 GATT 浏览器连这台设备（完整地址）。 */
     val onOpenGatt: (String) -> Unit = {},
@@ -437,6 +442,16 @@ private fun FilterCard(state: BleScanUiState, actions: BleScanActions) {
             selectedIndex = if (filter.connectableOnly) 1 else 0,
             onSelect = { actions.onConnectableOnly(it == 1) },
         )
+        // 四五档放不下一排等宽格子，用按文字宽度排、能横向滚动的那种
+        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Text(stringResource(R.string.blescan_tr_group_label), style = ToolboxTheme.typography.label, color = ToolboxTheme.colors.inkSecondary)
+            ScrollingOptionGroup(
+                labels = BLE_KIND_GROUPS.map { stringResource(groupRes(it) ?: R.string.blescan_all) },
+                selectedIndex = BLE_KIND_GROUPS.indexOf(filter.group).coerceAtLeast(0),
+                onSelect = { actions.onGroup(BLE_KIND_GROUPS[it]) },
+                modifier = Modifier.fillMaxWidth(),
+            )
+        }
     }
 }
 
@@ -540,7 +555,8 @@ private fun DeviceRow(row: BleRow, unnamed: String, bringIntoView: Boolean, onCl
     val name = row.name ?: unnamed
     val tail = stringResource(R.string.blescan_address_tail, row.tail)
     val connectable = stringResource(if (row.connectable) R.string.blescan_connectable else R.string.blescan_not_connectable)
-    val caption = listOfNotNull(tail, row.brand, connectable).joinToString(" · ")
+    val facts = row.facts.map { rowFactText(it) }
+    val caption = (listOfNotNull(tail, row.brand) + facts + connectable).joinToString(" · ")
     val rssi = signed(row.rssiDbm)
     val description = stringResource(R.string.blescan_row_description, name, rssi, caption)
     val divider = colors.background
@@ -621,6 +637,7 @@ private fun SignalBar(fraction: Float, modifier: Modifier = Modifier) {
 @Composable
 private fun DetailContent(detail: BleDetail, running: Boolean, onOpenGatt: (String) -> Unit) {
     DetailPanel(detail, running)
+    TranslationCard(detail.translations)
     HistoryCard(detail)
     FactsGrid(detail)
     GattEntry(detail.device, onOpenGatt)
@@ -791,7 +808,7 @@ private fun eddystoneLabel(frame: EddystoneFrame): String = when (frame) {
 /** 厂商数据、服务的一项：标题（可带标签），下面几行等宽小字。上边一条分隔线。 */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun ItemBlock(title: String, tag: String?, lines: List<String>) {
+internal fun ItemBlock(title: String, tag: String?, lines: List<String>) {
     val colors = ToolboxTheme.colors
     val typography = ToolboxTheme.typography
     val divider = colors.background
@@ -820,7 +837,7 @@ private fun ItemBlock(title: String, tag: String?, lines: List<String>) {
 
 /** 白卡片：圆角 28、内边距 16、块间距 10（和设计稿一致）。 */
 @Composable
-private fun WhiteCard(content: @Composable () -> Unit) {
+internal fun WhiteCard(content: @Composable () -> Unit) {
     Column(
         modifier = Modifier
             .fillMaxWidth()
@@ -834,7 +851,7 @@ private fun WhiteCard(content: @Composable () -> Unit) {
 /** 卡片标题行：左边 15 / 800 的标题，右边一句说明；放不下时换行。 */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun Header(title: String, caption: String?) {
+internal fun Header(title: String, caption: String?) {
     val colors = ToolboxTheme.colors
     FlowRow(
         modifier = Modifier.fillMaxWidth(),
@@ -848,7 +865,7 @@ private fun Header(title: String, caption: String?) {
 }
 
 @Composable
-private fun EmptyLine(text: String) {
+internal fun EmptyLine(text: String) {
     Text(text, style = ToolboxTheme.typography.note, color = ToolboxTheme.colors.inkSecondary)
 }
 
@@ -903,6 +920,18 @@ private val sensorAd = BleAdData(
     appearance = 0x0300,
 )
 
+/** AirPods Pro：左右耳各 90%，右耳在充电，盒子电量不知道。 */
+private val airPodsAd = BleAdData(
+    manufacturerData = listOf(
+        BleManufacturerData(
+            0x004C,
+            BleBytes(
+                byteArrayOf(0x07, 0x19, 0x01, 0x0E, 0x20, 0x2B, 0x99.toByte(), 0x2F) + ByteArray(19),
+            ),
+        ),
+    ),
+)
+
 private val previewDevices = listOf(
     previewDevice(0, "耳机（左）", -48, ad = appleAd),
     previewDevice(1, "手环", -55),
@@ -912,6 +941,7 @@ private val previewDevices = listOf(
     previewDevice(5, null, -74, connectable = false, ad = appleAd),
     previewDevice(6, "一个名字很长很长的蓝牙键盘", -77),
     previewDevice(7, null, -83, connectable = false),
+    previewDevice(8, "AirPods Pro", -58, ad = airPodsAd),
 )
 
 private fun previewTracker(): BleScanTracker = BleScanTracker().apply {
@@ -950,6 +980,18 @@ private fun BleDetailPreview() = BlePreview(
 @Composable
 private fun BleServicePreview() = BlePreview(
     previewTracker().state(true, BleControls(selected = previewDevices[2].address), naturalOrder()),
+)
+
+@Preview(name = "蓝牙扫描 · 详情（AirPods）", widthDp = 390, heightDp = 1500)
+@Composable
+private fun BleAirPodsPreview() = BlePreview(
+    previewTracker().state(true, BleControls(selected = previewDevices[8].address), naturalOrder()),
+)
+
+@Preview(name = "蓝牙扫描 · 详情（没认出来）", widthDp = 390, heightDp = 1300)
+@Composable
+private fun BleUnknownPreview() = BlePreview(
+    previewTracker().state(true, BleControls(selected = previewDevices[4].address), naturalOrder()),
 )
 
 @Preview(name = "蓝牙扫描 · 已停止、筛选", widthDp = 390, heightDp = 1200)
