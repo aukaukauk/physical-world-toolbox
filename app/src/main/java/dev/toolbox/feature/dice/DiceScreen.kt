@@ -208,9 +208,11 @@ fun DiceScreen(
                         is DiceValue.Number -> v.text
                         null -> missing
                     },
+                    detail = roll.historyDetail(),
                 )
             },
-            total = state.history.size,
+            // 历史只存最近 50 条，总数按已掷次数算，和编号、「已掷」对得上
+            total = state.rollCount,
             moreText = { n -> stringResource(R.string.dice_history_more, n) },
         )
         NoteBar(text = stringResource(R.string.dice_limit), label = stringResource(R.string.ui_note_limit))
@@ -234,7 +236,7 @@ private fun ReadingPanel(state: DiceUiState, kindLabels: List<String>, kindDescr
         else -> DiceMath.total(faces).toString()
     }
     // 乱跳时描述固定是「滚动中」，读屏不会跟着每一次跳动念；停下才念结果
-    val description = when {
+    val result = when {
         state.rolling -> stringResource(R.string.dice_description_rolling)
         faces.isNullOrEmpty() -> stringResource(R.string.dice_description_none)
         state.isCoin -> stringResource(R.string.dice_description_coin, value)
@@ -247,6 +249,8 @@ private fun ReadingPanel(state: DiceUiState, kindLabels: List<String>, kindDescr
             DiceMath.total(faces),
         )
     }
+    // 结果前面带上第几次：同样的点数连着出也会再念一遍
+    val description = state.spokenNumber()?.let { stringResource(R.string.dice_description_numbered, it, result) } ?: result
     InstrumentPanel(category.container, verticalArrangement = Arrangement.spacedBy(12.dp)) {
         StatusChip(stringResource(state.statusLabel()))
         HeroReading(
@@ -359,5 +363,22 @@ private fun DiceNarrowPreview() = DicePreview(
         rollCount = 9,
         intensity = 6.4f,
         tumbleMillis = 900L,
+    ),
+)
+
+// 历史行最长的情况：六个 D100，明细换行，总和不被挤掉
+@Preview(name = "骰子 · 360dp 大字体 · 六个 D100", widthDp = 360, heightDp = 1400, fontScale = 1.5f)
+@Composable
+private fun DiceNarrowManyPreview() = DicePreview(
+    DiceUiState(
+        kind = DieKind.D100,
+        count = 6,
+        phase = DicePhase.SETTLED,
+        faces = listOf(37, 82, 5, 91, 64, 100),
+        history = (1..9).map { n -> DiceRoll(60 - n, DieKind.D100, List(6) { 100 - n * it }) },
+        rollCount = 59,
+        intensity = 6.4f,
+        tumbleMillis = 900L,
+        resultNumber = 59,
     ),
 )

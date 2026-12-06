@@ -24,15 +24,18 @@ enum class DicePhase {
  * @property number 本次打开（或上次清空）以来的第几次。
  */
 data class DiceRoll(val number: Int, val kind: DieKind, val faces: List<Int>) {
-    /** 历史这一行右边写什么：硬币是正面 / 反面，骰子是「4 + 2 = 6」或单个点数；没有点数时为 null。 */
+    /** 历史这一行右边写什么：硬币是正面 / 反面，骰子是点数之和；没有点数时为 null。 */
     fun historyValue(): DiceValue? {
         if (faces.isEmpty()) return null
         return if (kind == DieKind.COIN) {
             DiceValue.Face(DiceUiState.coinFace(faces.first()))
         } else {
-            DiceValue.Number(DiceMath.formatSum(faces))
+            DiceValue.Number(DiceMath.total(faces).toString())
         }
     }
+
+    /** 几个骰子时，标签下面写各自的点数「4 + 2」；一个骰子、硬币时为 null。 */
+    fun historyDetail(): String? = if (faces.size > 1) DiceMath.formatTerms(faces) else null
 }
 
 /** 一次结果的写法：要取字符串资源的（正面 / 反面），或者直接是数字。 */
@@ -51,6 +54,7 @@ sealed interface DiceValue {
  * @property rollCount 出了几次结果，清空时归零。
  * @property intensity 最近一次摇动的力度（m/s²）；点按钮掷的为 null。
  * @property tumbleMillis 最近一次滚了多久；减少动态效果时不滚，为 null。
+ * @property resultNumber 最近一次结果是第几次（和历史里的编号一样）；还没出结果、换了种类或个数时为 null，清空不改它。
  */
 data class DiceSession(
     val kind: DieKind = DieKind.D6,
@@ -61,6 +65,7 @@ data class DiceSession(
     val rollCount: Int = 0,
     val intensity: Float? = null,
     val tumbleMillis: Long? = null,
+    val resultNumber: Int? = null,
 ) {
     /** 这一次实际掷几个。 */
     val effectiveCount: Int get() = if (kind == DieKind.COIN) 1 else count
@@ -80,11 +85,12 @@ data class DiceSession(
             faces = faces,
             history = (listOf(roll) + history).take(MAX_HISTORY),
             rollCount = rollCount + 1,
+            resultNumber = roll.number,
         )
     }
 
     /** 摇到一半断了、换了种类或个数：回到等着摇，不留乱跳到一半的数。 */
-    fun idle(): DiceSession = copy(phase = DicePhase.IDLE, faces = null)
+    fun idle(): DiceSession = copy(phase = DicePhase.IDLE, faces = null, resultNumber = null)
 
     fun withKind(kind: DieKind): DiceSession = if (kind == this.kind) this else copy(kind = kind).idle()
 
@@ -119,6 +125,7 @@ sealed interface DiceNote {
  *
  * @property available 本机有加速度计。
  * @property sensorFailed 加速度计读不到数：只能点按钮，面板不换。
+ * @property resultNumber 见 [DiceSession.resultNumber]。
  */
 data class DiceUiState(
     val available: Boolean = true,
@@ -131,6 +138,7 @@ data class DiceUiState(
     val intensity: Float? = null,
     val tumbleMillis: Long? = null,
     val sensorFailed: Boolean = false,
+    val resultNumber: Int? = null,
 ) {
     /** 数字正在乱跳（摇动中或滚动中）。 */
     val rolling: Boolean get() = phase == DicePhase.SHAKING || phase == DicePhase.TUMBLING
@@ -151,6 +159,13 @@ data class DiceUiState(
         DicePhase.TUMBLING -> R.string.dice_status_tumbling
         DicePhase.SETTLED -> R.string.dice_status_result
     }
+
+    /**
+     * 读屏念结果时前面带的「第几次」；没在显示结果时为 null。
+     * 同样的点数连着出（硬币约一半的时候）念的话也不一样，读屏才会再念一遍：
+     * 减少动态效果时不经过「滚动中」，只靠结果本身变。
+     */
+    fun spokenNumber(): Int? = if (phase == DicePhase.SETTLED && !faces.isNullOrEmpty()) resultNumber else null
 
     fun note(): DiceNote {
         val f = faces
@@ -179,6 +194,7 @@ data class DiceUiState(
             intensity = session.intensity,
             tumbleMillis = session.tumbleMillis,
             sensorFailed = sensorFailed,
+            resultNumber = session.resultNumber,
         )
     }
 }

@@ -25,6 +25,8 @@
     <string name="dice_description_coin">硬币，%1$s</string>
     <string name="dice_description_single">%1$s，%2$d&#160;点</string>
     <string name="dice_description_multiple">%1$d 个 %2$s：%3$s，共 %4$d&#160;点</string>
+    <!-- %1$d 第几次（和历史里的编号一样），%2$s 上面几句之一 -->
+    <string name="dice_description_numbered">第 %1$d 次，%2$s</string>
 
     <string name="dice_card_intensity">摇动力度</string>
     <string name="dice_card_tumble">滚动时长</string>

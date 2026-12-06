@@ -50,10 +50,49 @@ class DiceUiStateTest {
     fun `history value shows heads and tails for a coin and the sum for dice`() {
         assertEquals(DiceValue.Face(R.string.dice_heads), DiceRoll(1, DieKind.COIN, listOf(1)).historyValue())
         assertEquals(DiceValue.Face(R.string.dice_tails), DiceRoll(2, DieKind.COIN, listOf(2)).historyValue())
-        assertEquals(DiceValue.Number("4 + 2 = 6"), DiceRoll(3, DieKind.D6, listOf(4, 2)).historyValue())
+        assertEquals(DiceValue.Number("6"), DiceRoll(3, DieKind.D6, listOf(4, 2)).historyValue())
         assertEquals(DiceValue.Number("17"), DiceRoll(4, DieKind.D20, listOf(17)).historyValue())
         assertNull(DiceRoll(5, DieKind.COIN, emptyList()).historyValue())
         assertNull(DiceRoll(6, DieKind.D6, emptyList()).historyValue())
+        // 各自的点数只在几个骰子时写在标签下面
+        assertEquals("4 + 2", DiceRoll(3, DieKind.D6, listOf(4, 2)).historyDetail())
+        assertNull(DiceRoll(4, DieKind.D20, listOf(17)).historyDetail())
+        assertNull(DiceRoll(1, DieKind.COIN, listOf(1)).historyDetail())
+        assertNull(DiceRoll(6, DieKind.D6, emptyList()).historyDetail())
+    }
+
+    @Test
+    fun `history value of many dice is only the total so it never gets cut off`() {
+        // 六个 D100 的明细写成一行要三十多个字符，历史行右边放不下，只写总和
+        val roll = DiceRoll(12, DieKind.D100, listOf(37, 82, 5, 91, 64, 100))
+        assertEquals(DiceValue.Number("379"), roll.historyValue())
+        assertEquals("37 + 82 + 5 + 91 + 64 + 100", roll.historyDetail())
+    }
+
+    private fun ui(session: DiceSession) = DiceUiState.from(session, available = true, sensorFailed = false)
+
+    @Test
+    fun `every result is spoken with its own number even when the faces repeat`() {
+        val first = DiceSession(kind = DieKind.COIN).settled(listOf(1))
+        val second = first.tumbling(null, null).settled(listOf(1))
+        assertEquals(ui(first).faces, ui(second).faces)
+        assertEquals(1, ui(first).spokenNumber())
+        assertEquals(2, ui(second).spokenNumber())
+    }
+
+    @Test
+    fun `spoken number is there only while a result is shown and clearing keeps it`() {
+        val settled = DiceSession().settled(listOf(3)).settled(listOf(5))
+        assertEquals(2, ui(settled).spokenNumber())
+        // 清空后读数区还是这个结果，念的话不变，读屏不会因为清空再念一遍
+        assertEquals(2, ui(settled.cleared()).spokenNumber())
+        assertNull(ui(settled.shaking()).spokenNumber())
+        assertNull(ui(settled.tumbling(null, 600L)).spokenNumber())
+        assertNull(ui(settled.withKind(DieKind.D20)).spokenNumber())
+        assertNull(ui(settled.withCount(2)).spokenNumber())
+        assertNull(ui(DiceSession()).spokenNumber())
+        // 清空以后再出的结果从 1 数起，和历史编号一样
+        assertEquals(1, ui(settled.cleared().settled(listOf(4))).spokenNumber())
     }
 
     @Test

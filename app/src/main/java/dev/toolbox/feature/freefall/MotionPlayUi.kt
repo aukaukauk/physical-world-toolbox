@@ -57,8 +57,9 @@ internal fun MotionSensorFailurePanel(text: String, retryLabel: String, onRetry:
  * 历史卡里的一行：左边编号一类的小字，右边结果。
  *
  * @property key 行的身份（一般是编号），只用来在增删时认出同一行。
+ * @property detail 标签下面再写一行小字（例如几个骰子各自的点数），太长时换行；没有时为 null。
  */
-internal data class HistoryRow(val key: Any, val label: String, val value: String)
+internal data class HistoryRow(val key: Any, val label: String, val value: String, val detail: String? = null)
 
 /**
  * 结果历史：白卡片，最新的在前，最多画 [HISTORY_ROWS] 行，多的写一句 [moreText]。
@@ -104,7 +105,21 @@ internal fun ResultHistoryCard(
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        NumericText(row.label, style = typography.numericLabel, color = colors.inkSecondary)
+                        val detail = row.detail
+                        if (detail == null) {
+                            NumericText(row.label, style = typography.numericLabel, color = colors.inkSecondary)
+                        } else {
+                            // 左边占剩下的宽度：右边的结果先量，再长的明细也只会换行，挤不掉结果
+                            Column(
+                                Modifier
+                                    .weight(1f)
+                                    .padding(top = 6.dp, end = 12.dp, bottom = 6.dp),
+                                verticalArrangement = Arrangement.spacedBy(2.dp),
+                            ) {
+                                NumericText(row.label, style = typography.numericLabel, color = colors.inkSecondary)
+                                Text(detail, style = typography.numericCaption, color = colors.inkSecondary)
+                            }
+                        }
                         NumericText(row.value, style = typography.readingInline, color = colors.ink)
                     }
                 }

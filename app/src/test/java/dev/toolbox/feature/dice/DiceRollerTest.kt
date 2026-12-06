@@ -173,11 +173,12 @@ class DiceRollerTest {
 
     @Test
     fun `reduced motion settles at once without scrambling`() = runTest {
-        val rig = Rig(this, 0, 1)
+        // 乱跳只会写出 1，上一次的结果取 3：乱跳过就看得出来
+        val rig = Rig(this, 2, 1)
         rig.roller.setReducedMotion(true)
         rig.roller.rollNow()
         assertEquals(DicePhase.SETTLED, rig.session.phase)
-        assertEquals(listOf(1), rig.session.faces)
+        assertEquals(listOf(3), rig.session.faces)
         assertNull(rig.session.tumbleMillis)
         assertEquals(1, rig.settledCalls)
 
@@ -186,12 +187,29 @@ class DiceRollerTest {
         assertEquals(DicePhase.SHAKING, rig.session.phase)
         // 不乱跳：还是上一次的结果
         advanceTimeBy(1_000)
-        assertEquals(listOf(1), rig.session.faces)
+        assertEquals(listOf(3), rig.session.faces)
         rig.roller.onShake(ShakeEvent.Ended(9f))
         assertEquals(DicePhase.SETTLED, rig.session.phase)
         assertEquals(listOf(2), rig.session.faces)
         assertEquals(9f, rig.session.intensity)
         assertEquals(2, rig.session.rollCount)
+    }
+
+    @Test
+    fun `with reduced motion the same face twice in a row is still something new to say`() = runTest {
+        val rig = Rig(this, 0, 0)
+        rig.roller.setReducedMotion(true)
+        rig.roller.selectKind(DieKind.COIN)
+        rig.roller.rollNow()
+        val first = DiceUiState.from(rig.session, available = true, sensorFailed = false)
+        rig.roller.rollNow()
+        val second = DiceUiState.from(rig.session, available = true, sensorFailed = false)
+        // 中间没有「滚动中」，只能靠念的话本身不一样
+        assertEquals(DicePhase.SETTLED, second.phase)
+        assertEquals(listOf(1), first.faces)
+        assertEquals(first.faces, second.faces)
+        assertEquals(1, first.spokenNumber())
+        assertEquals(2, second.spokenNumber())
     }
 
     @Test

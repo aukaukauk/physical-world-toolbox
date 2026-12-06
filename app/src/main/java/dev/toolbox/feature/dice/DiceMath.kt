@@ -93,10 +93,6 @@ object DiceMath {
     /** 各个骰子的点数「4 + 2 + 6」；一个时只有那个数。 */
     fun formatTerms(faces: List<Int>): String = faces.joinToString(" + ")
 
-    /** 历史里的写法：多个「4 + 2 = 6」，一个只写点数。 */
-    fun formatSum(faces: List<Int>): String =
-        if (faces.size <= 1) total(faces).toString() else "${formatTerms(faces)} = ${total(faces)}"
-
     /** 摇动力度（m/s²）换成 g，一位小数。 */
     fun formatIntensityG(intensity: Float): String = String.format(Locale.ROOT, "%.1f", intensity / G)
 

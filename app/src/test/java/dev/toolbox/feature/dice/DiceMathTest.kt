@@ -87,11 +87,9 @@ class DiceMathTest {
 
     @Test
     fun `formats single, several and coin results`() {
-        assertEquals("4", DiceMath.formatSum(listOf(4)))
-        assertEquals("4 + 2 = 6", DiceMath.formatSum(listOf(4, 2)))
-        assertEquals("4 + 2 + 6 = 12", DiceMath.formatSum(listOf(4, 2, 6)))
+        assertEquals("4", DiceMath.formatTerms(listOf(4)))
+        assertEquals("4 + 2", DiceMath.formatTerms(listOf(4, 2)))
         assertEquals("4 + 2 + 6", DiceMath.formatTerms(listOf(4, 2, 6)))
-        assertEquals("1", DiceMath.formatSum(listOf(1)))
         assertEquals(12, DiceMath.total(listOf(4, 2, 6)))
     }
 
