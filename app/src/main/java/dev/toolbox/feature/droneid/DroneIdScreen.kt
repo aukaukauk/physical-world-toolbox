@@ -114,7 +114,7 @@ private fun openBluetoothSettings(context: Context) {
 /**
  * 无人机识别页面（无状态）。
  *
- * 主读数区：现在收得到几架、在听哪几种广播。下面每架无人机一张卡（最近收到的在前），一架也没有时一张说明卡。
+ * 主读数区：现在收得到几架、在听哪几种广播。下面每架无人机一张卡（还收得到的在前、各自按第一次收到的先后），一架也没有时一张说明卡。
  */
 @Composable
 fun DroneIdScreen(
