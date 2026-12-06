@@ -370,7 +370,7 @@ private fun nowText(now: NowLine): String = when (now) {
     NowLine.Waiting -> stringResource(R.string.celllog_now_waiting)
     NowLine.NoCell -> stringResource(R.string.celllog_now_none)
     is NowLine.Serving -> {
-        val head = listOfNotNull(now.operator, stringResource(ratLabel(now.rat)), now.band).joinToString(" ")
+        val head = listOfNotNull(now.operator, CellLogFormat.radio(stringResource(ratLabel(now.rat)), now.band)).joinToString(" ")
         val id = now.cellId?.let { siteText(now.rat, it) }
         stringResource(R.string.celllog_now_serving, listOfNotNull(head, id).joinToString(" · "))
     }
@@ -423,8 +423,7 @@ private fun ratLabel(rat: CellRat): Int = when (rat) {
 /** 「中国移动 · LTE B3」：运营商名没有时只写制式和频段。 */
 @Composable
 private fun cellTitle(operator: String?, rat: CellRat, band: String?): String {
-    val radio = listOfNotNull(stringResource(ratLabel(rat)), band).joinToString(" ")
-    return listOfNotNull(operator, radio).joinToString(" · ")
+    return listOfNotNull(operator, CellLogFormat.radio(stringResource(ratLabel(rat)), band)).joinToString(" · ")
 }
 
 @Composable

@@ -46,4 +46,17 @@ class CellLogFormatTest {
         assertEquals("0", CellLogFormat.dbm(0))
         assertEquals("8", CellLogFormat.meters(7.6f))
     }
+
+    @Test
+    fun `radio text names the rat once`() {
+        assertEquals("LTE B3", CellLogFormat.radio("LTE", "B3"))
+        assertEquals("5G NR n78", CellLogFormat.radio("5G NR", "n78"))
+        // GSM 的频段名自带制式名
+        assertEquals("GSM 900", CellLogFormat.radio("GSM", "GSM 900"))
+        assertEquals("GSM 850", CellLogFormat.radio("GSM", "GSM 850"))
+        assertEquals("GSM DCS 1800", CellLogFormat.radio("GSM", "DCS 1800"))
+        // 只是开头几个字母相同不算
+        assertEquals("GSM GSMX", CellLogFormat.radio("GSM", "GSMX"))
+        assertEquals("WCDMA", CellLogFormat.radio("WCDMA", null))
+    }
 }

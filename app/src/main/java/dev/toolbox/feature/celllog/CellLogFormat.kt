@@ -48,4 +48,14 @@ internal object CellLogFormat {
 
     /** 位置精度、距离的整米数。 */
     fun meters(value: Float): String = Math.round(value).toString()
+
+    /**
+     * 制式加频段：「LTE B3」「GSM DCS 1800」。频段名本身已经以制式名开头（GSM 的「GSM 900」）时只写频段，
+     * 不写成「GSM GSM 900」。
+     */
+    fun radio(ratLabel: String, band: String?): String = when {
+        band == null -> ratLabel
+        band == ratLabel || band.startsWith("$ratLabel ") -> band
+        else -> "$ratLabel $band"
+    }
 }
