@@ -229,6 +229,40 @@ class GnssTimeEngineTest {
     }
 
     @Test
+    fun `ticks stop a minute after the last paired epoch while unpaired epochs keep the page locked`() {
+        val e = GnssTimeEngine(start)
+        e.lockedEpochs(start + s, 3)
+        val lastPaired = start + 3 * s + 50 * ms
+        assertEquals(lastPaired, e.lastPairedLockedNanos)
+        // 嘀声在放，之后 61 秒芯片只给没配对的历元：页面还算已对上，嘀声的锚点却不再更新
+        val steps = (4..64).map { i ->
+            val t = start + i * s
+            e.acceptFix(fix(t), t, sample(t))
+            val arrival = t + 200 * ms
+            assertTrue(e.acceptEpoch(epoch(t, chipErt = null, timestamp = arrival), arrival, sample(arrival)))
+            assertEquals(arrival, e.lastLockedNanos)
+            GnssTimeTick.step(
+                ticking = true,
+                pairedEpoch = e.lastPairedLockedNanos == arrival,
+                timerTick = false,
+                hasPlan = true,
+                lastPairedNanos = e.lastPairedLockedNanos,
+                nowNanos = arrival,
+                autoStop = null,
+            )
+        }
+        val r = e.reading(start + 64 * s + 300 * ms)
+        assertEquals(TimePhase.LOCKED, r.phase)
+        assertTrue(r.unpaired)
+        assertEquals(lastPaired, e.lastPairedLockedNanos)
+        assertEquals(TimeAnchor(utcAt(start + 3 * s), start + 3 * s), e.lockedAnchor)
+        // 没配对的历元不重排；离最后一个配对过的历元超过 60 秒（第 63 秒那个历元）起停
+        assertEquals(List(59) { TickStep(TickAction.NONE, null) }, steps.take(59))
+        assertEquals(TickStep(TickAction.STOP, AutoStop.EXPIRED), steps[59])
+        assertEquals(TickStep(TickAction.STOP, AutoStop.EXPIRED), steps.last())
+    }
+
+    @Test
     fun `a chip time on another time base is not taken for a replay`() {
         val e = GnssTimeEngine(start)
         val t = start + 3 * s

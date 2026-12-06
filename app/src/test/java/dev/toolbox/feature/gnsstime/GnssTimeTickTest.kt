@@ -14,27 +14,27 @@ class GnssTimeTickTest {
 
     private fun step(
         ticking: Boolean = true,
-        lockedEpoch: Boolean = false,
+        pairedEpoch: Boolean = false,
         timerTick: Boolean = false,
         hasPlan: Boolean = true,
-        lastLockedNanos: Long? = 0L,
+        lastPairedNanos: Long? = 0L,
         nowNanos: Long = 10 * s,
         autoStop: AutoStop? = null,
-    ) = GnssTimeTick.step(ticking, lockedEpoch, timerTick, hasPlan, lastLockedNanos, nowNanos, autoStop)
+    ) = GnssTimeTick.step(ticking, pairedEpoch, timerTick, hasPlan, lastPairedNanos, nowNanos, autoStop)
 
     @Test
-    fun `ticks stop after a minute without a locked epoch`() {
+    fun `ticks stop after a minute without a paired locked epoch`() {
         assertEquals(TickStep(TickAction.NONE, null), step(nowNanos = 60 * s))
         assertEquals(TickStep(TickAction.STOP, AutoStop.EXPIRED), step(nowNanos = 60 * s + 1))
         // 还从没对上过：也停
-        assertEquals(TickStep(TickAction.STOP, AutoStop.EXPIRED), step(lastLockedNanos = null))
+        assertEquals(TickStep(TickAction.STOP, AutoStop.EXPIRED), step(lastPairedNanos = null))
         // 没在放时什么也不做
         assertEquals(TickStep(TickAction.NONE, null), step(ticking = false, nowNanos = 600 * s))
     }
 
     @Test
-    fun `every locked epoch retimes but the timer only fills a missing plan`() {
-        assertEquals(TickAction.RETIME, step(lockedEpoch = true, lastLockedNanos = 10 * s).action)
+    fun `every paired locked epoch retimes but the timer only fills a missing plan`() {
+        assertEquals(TickAction.RETIME, step(pairedEpoch = true, lastPairedNanos = 10 * s).action)
         assertEquals(TickAction.RETIME, step(timerTick = true, hasPlan = false).action)
         assertEquals(TickAction.NONE, step(timerTick = true, hasPlan = true).action)
         assertEquals(TickAction.NONE, step(hasPlan = false).action)
@@ -42,11 +42,11 @@ class GnssTimeTickTest {
 
     @Test
     fun `locking again clears the expired notice`() {
-        assertEquals(TickStep(TickAction.NONE, null), step(ticking = false, lockedEpoch = true, autoStop = AutoStop.EXPIRED))
-        // 没对上时保留
+        assertEquals(TickStep(TickAction.NONE, null), step(ticking = false, pairedEpoch = true, autoStop = AutoStop.EXPIRED))
+        // 没有配对过的已对上历元时保留（只来没配对的也一样）
         assertEquals(TickStep(TickAction.NONE, AutoStop.EXPIRED), step(ticking = false, autoStop = AutoStop.EXPIRED))
         // 改走耳机停的不归卫星信号管
-        assertEquals(TickStep(TickAction.NONE, AutoStop.EXTERNAL), step(ticking = false, lockedEpoch = true, autoStop = AutoStop.EXTERNAL))
+        assertEquals(TickStep(TickAction.NONE, AutoStop.EXTERNAL), step(ticking = false, pairedEpoch = true, autoStop = AutoStop.EXTERNAL))
     }
 
     @Test

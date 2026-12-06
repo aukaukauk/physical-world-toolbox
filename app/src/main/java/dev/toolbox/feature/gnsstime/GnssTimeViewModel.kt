@@ -92,9 +92,9 @@ private sealed interface TimeEvent {
  * 卫星授时。权限和定位开关都到位后（页面调用 [setActive]）才订阅原始观测量（不要完整跟踪）和卫星定位；
  * 离开页面或退到后台时由数据源注销。每个历元在 [Dispatchers.Default] 上采一次系统钟、交给 [GnssTimeEngine]。
  *
- * 整秒嘀声用自己的 [AudioOutput]（临时焦点）：每个「已对上」的历元重算一次下一个整秒落在音频流的第几帧，
- * 差不到半毫秒不换（[GnssTimeMath.nextPlan]）。超过一分钟没有新的卫星时间、或者途中改走耳机和蓝牙时自动停
- * （何时停、何时重排见 [GnssTimeTick]）。
+ * 整秒嘀声用自己的 [AudioOutput]（临时焦点）：每个「已对上」而且配对过的历元重算一次下一个整秒落在音频流的
+ * 第几帧，差不到半毫秒不换（[GnssTimeMath.nextPlan]）。超过一分钟没有新的配对过的卫星时间、或者途中改走耳机
+ * 和蓝牙时自动停（何时停、何时重排见 [GnssTimeTick]）。
  */
 @OptIn(ExperimentalCoroutinesApi::class)
 class GnssTimeViewModel(
@@ -152,9 +152,13 @@ class GnssTimeViewModel(
             networkTimes(),
         ).collect { event ->
             val now = SystemClock.elapsedRealtimeNanos()
-            var lockedEpoch = false
+            var pairedEpoch = false
             when (event) {
-                is TimeEvent.Epoch -> lockedEpoch = engine.acceptEpoch(event.snapshot, now, sampleClocks())
+                is TimeEvent.Epoch -> {
+                    engine.acceptEpoch(event.snapshot, now, sampleClocks())
+                    // 引擎只在已对上而且配对过时记下这一刻：没配对的历元不重排嘀声，也不推迟自动停
+                    pairedEpoch = engine.lastPairedLockedNanos == now
+                }
                 is TimeEvent.Fix -> engine.acceptFix(event.fix, now, sampleClocks())
                 is TimeEvent.Network -> {
                     val millis = event.millis
@@ -165,10 +169,10 @@ class GnssTimeViewModel(
             val flag = autoStop.value
             val step = GnssTimeTick.step(
                 ticking = output.state.value.active,
-                lockedEpoch = lockedEpoch,
+                pairedEpoch = pairedEpoch,
                 timerTick = event == TimeEvent.Tick,
                 hasPlan = generator.plan != null,
-                lastLockedNanos = engine.lastLockedNanos,
+                lastPairedNanos = engine.lastPairedLockedNanos,
                 nowNanos = now,
                 autoStop = flag,
             )
@@ -220,7 +224,7 @@ class GnssTimeViewModel(
     private fun zoneOffsetSeconds(unixMillis: Long): Int =
         runCatching { ZoneId.systemDefault().rules.getOffset(Instant.ofEpochMilli(unixMillis)).totalSeconds }.getOrDefault(0)
 
-    /** 按最近一个「已对上」的历元重排嘀声；没在放、音频时钟还没有时什么也不做。 */
+    /** 按最近一个「已对上」而且配对过的历元重排嘀声；没在放、音频时钟还没有时什么也不做。 */
     private fun retimeTick(anchor: TimeAnchor?) {
         if (anchor == null || !output.state.value.active) return
         val frameZero = output.frameToNanos(0) ?: return

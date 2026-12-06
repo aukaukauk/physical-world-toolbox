@@ -110,7 +110,7 @@ class GnssTimeEngine(
     private var lastSampleNanos: Long? = null
     private var networkDiffNanos: Long? = null
 
-    /** 最近一次「已对上」的历元在什么时刻收到（开机时钟）；嘀声靠它判断要不要自动停。 */
+    /** 最近一次「已对上」的历元在什么时刻收到（开机时钟），配对没配对都算；页面的「已对上」看它。 */
     var lastLockedNanos: Long? = null
         private set
 
@@ -121,13 +121,20 @@ class GnssTimeEngine(
     var lockedAnchor: TimeAnchor? = null
         private set
 
+    /**
+     * [lockedAnchor] 那个历元在什么时刻收到（开机时钟）：嘀声靠它判断要不要自动停。没配对的历元不续它，
+     * 否则只剩没配对的历元时嘀声会一直按旧锚点外推、永远不停。
+     */
+    var lastPairedLockedNanos: Long? = null
+        private set
+
     /** 跑动的时钟用的锚点：已对上时用卫星时间，粗略模式用定位时间。 */
     val anchor: TimeAnchor?
         get() = if (mode == Mode.COARSE) coarseAnchor ?: lastFine?.anchor else lastFine?.anchor ?: coarseAnchor
 
     /**
      * 一个历元。[nowNanos] 是收到的时刻，[sample] 是同时采的系统钟（被调度打断时为 null，这一次只更新状态）。
-     * 返回 true 表示这一历元「已对上」（页面据此重排嘀声）。
+     * 返回 true 表示这一历元「已对上」；配对过的还会更新 [lockedAnchor] 和 [lastPairedLockedNanos]（页面据此重排嘀声）。
      */
     fun acceptEpoch(snapshot: GnssMeasurementSnapshot, nowNanos: Long, sample: ClockSample?): Boolean {
         if (replayed(snapshot.timestampNanos, nowNanos)) return false
@@ -154,7 +161,10 @@ class GnssTimeEngine(
         val uncertaintyOk = clock.biasUncertaintyNanos.let { it == null || it <= GnssTimeMath.MAX_BIAS_UNCERTAINTY_NANOS }
         if (!uncertaintyOk || !fixFresh(nowNanos)) return false
         lastLockedNanos = nowNanos
-        if (paired != null) lockedAnchor = anchor
+        if (paired != null) {
+            lockedAnchor = anchor
+            lastPairedLockedNanos = nowNanos
+        }
         if (sample != null) {
             val offset = GnssTimeMath.systemOffsetNanos(utc, epochErt, sample.wallMillis, sample.ertNanos)
             // 没配对的历元用的是回调到达的时刻，晚几十到几百毫秒不等：按粗略样本的门槛判跳变

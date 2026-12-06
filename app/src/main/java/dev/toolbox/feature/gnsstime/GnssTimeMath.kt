@@ -53,7 +53,7 @@ object GnssTimeMath {
     /** 新算出的嘀声锚点和旧锚点（顺延整数秒）相差不到半毫秒就不换，免得配对噪声让嘀声前后抖。 */
     const val ANCHOR_KEEP_NANOS = 500_000L
 
-    /** 已对上时，超过这么久没有新的卫星时间，嘀声自动停。 */
+    /** 嘀声在放时，超过这么久没有新的配对过的卫星时间就自动停；只来没配对的历元也一样。 */
     const val TICK_EXPIRE_NANOS = 60_000_000_000L
 
     /** 粗略模式（用定位结果里的时间）：只准到约 0.1 秒。 */
@@ -146,9 +146,9 @@ object GnssTimeMath {
     fun nextPlan(current: TickPlan?, next: TickPlan, sampleRate: Int): TickPlan =
         if (current != null && keepAnchor(current.anchorFrame, next.anchorFrame, sampleRate)) current else next
 
-    /** 正在放嘀声、最近一次「已对上」在 [lastLockedNanos]：到 [nowNanos] 是不是该自动停了。 */
-    fun tickExpired(lastLockedNanos: Long?, nowNanos: Long): Boolean =
-        lastLockedNanos == null || nowNanos - lastLockedNanos > TICK_EXPIRE_NANOS
+    /** 正在放嘀声、最近一个配对过的「已对上」历元在 [lastPairedNanos]：到 [nowNanos] 是不是该自动停了。 */
+    fun tickExpired(lastPairedNanos: Long?, nowNanos: Long): Boolean =
+        lastPairedNanos == null || nowNanos - lastPairedNanos > TICK_EXPIRE_NANOS
 
     /** 差得正好约 1 秒（±50 ms）：可能是闰秒变了而手机没有报告闰秒。 */
     fun suspectLeapMismatch(offsetNanos: Long): Boolean = abs(abs(offsetNanos) - NANOS_PER_SECOND) < JUMP_NANOS
