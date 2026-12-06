@@ -51,7 +51,7 @@ class DesfireTest {
         val desfire = WrappedDesfire(card)
         assertEquals(DESFIRE_OK, desfire.selectApplication("314553".hexToByteArray()))
         assertArrayEquals("010203".hexToByteArray(), desfire.readData(7).data)
-        assertEquals(4, desfire.fileType(4))
+        assertEquals(4, desfire.fileSettings(4)?.type)
         assertArrayEquals("AABB".hexToByteArray(), desfire.readRecords(4).data)
         card.assertDone()
     }
@@ -146,18 +146,36 @@ class DesfireTest {
         assertEquals(2.toByte(), reply.data.last())
     }
 
-    @Test fun `file settings give the file type or nothing`() {
+    @Test fun `file settings give the file type, the record count of a record file, or nothing`() {
         val card = replay(
+            // 循环记录文件：类型、通信方式、权限 2 字节，再是记录长度、最多几条、现在几条，各 3 字节、低字节在前
             "90F50000010400" to "04000000200000100000050000" + "9100",
+            "90F50000010300" to "030000E0200000100000000001" + "9100",
+            "90F50000010500" to "0300EEEE2000001000000000" + "9100",
+            "90F50000010600" to "0000E0E0400000050000050000" + "9100",
             "90F50000010100" to "91AE",
             "90F50000010200" to "9100",
         )
         val desfire = WrappedDesfire(card)
-        assertEquals(4, desfire.fileType(4))
+        val cyclic = desfire.fileSettings(4)
+        assertEquals(4, cyclic?.type)
+        assertEquals(5, cyclic?.recordCount)
+        // 线性记录文件；记录数的三个字节低字节在前
+        val linear = desfire.fileSettings(3)
+        assertEquals(3, linear?.type)
+        assertEquals(0x010000, linear?.recordCount)
+        // 应答不够长：只有类型，没有记录数
+        val short = desfire.fileSettings(5)
+        assertEquals(3, short?.type)
+        assertNull(short?.recordCount)
+        // 不是记录文件：后面的字节不当记录数
+        val standard = desfire.fileSettings(6)
+        assertEquals(0, standard?.type)
+        assertNull(standard?.recordCount)
         // 要认证：取不到
-        assertNull(desfire.fileType(1))
+        assertNull(desfire.fileSettings(1))
         // 成功却没有数据：也当取不到
-        assertNull(desfire.fileType(2))
+        assertNull(desfire.fileSettings(2))
         card.assertDone()
     }
 

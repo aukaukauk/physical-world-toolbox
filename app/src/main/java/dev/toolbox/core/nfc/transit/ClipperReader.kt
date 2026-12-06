@@ -36,11 +36,6 @@ private const val FILE_TRIPS = 0x0E
 /** 充值记录：每条 32 字节；文件类型没有可靠资料，先取文件设置再决定用哪条读命令。 */
 private const val FILE_TOP_UPS = 0x04
 
-private const val FILE_STANDARD = 0x00
-private const val FILE_BACKUP = 0x01
-private const val FILE_LINEAR_RECORD = 0x03
-private const val FILE_CYCLIC_RECORD = 0x04
-
 /** 余额文件至少要有这么长：余额在偏移 18 起 2 字节。 */
 private const val PURSE_MIN_SIZE = 20
 
@@ -84,8 +79,8 @@ private class ClipperRead(private val desfire: DesfireTransport, private val out
     private var cardGap: TransitGap? = null
     private var cardDone = false
 
-    private var trips: List<TransitTransaction> = emptyList()
-    private var topUps: List<TransitTransaction> = emptyList()
+    private var trips: List<ClipperRecord> = emptyList()
+    private var topUps: List<ClipperRecord> = emptyList()
 
     /** 行程、充值两个文件合成一条缺口，取先出现的原因。 */
     private var historyGap: TransitGap? = null
@@ -105,9 +100,12 @@ private class ClipperRead(private val desfire: DesfireTransport, private val out
             if (!cardDone && cardGap == null) cardGap = TransitGap(TransitPart.CARD_INFO, TransitGap.Cause.LOST)
             if (!historyDone && historyGap == null) historyGap = gap(TransitGap.Cause.LOST)
         }
+        // 按卡里的原始时间戳排、截：当地时间在夏令时结束那天凌晨 1 点到 2 点会出现两遍，按它排会把先后弄反。
+        // 时间戳是无符号数，0（没有时间）自然排在最后
         val transactions = (trips + topUps)
-            .sortedWith(compareBy<TransitTransaction, LocalDateTime?>(nullsLast(reverseOrder())) { it.time })
+            .sortedByDescending { it.timestamp }
             .take(MAX_TRANSACTIONS)
+            .map { it.transaction }
         if (balance == null && cardNumber == null && transactions.isEmpty()) {
             if (lost) return TransitResult.Lost(TransitScheme.CLIPPER)
             // 读到了一个不合常理的余额也要说出来；别的情况一项都没读到
@@ -183,16 +181,20 @@ private class ClipperRead(private val desfire: DesfireTransport, private val out
     /**
      * 充值文件：取得到设置就按文件类型选读命令；取不到（或者是别的类型）先读数据文件，不行再读记录文件。
      * 两条都不行时报后一条的状态。
+     *
+     * 记录文件一条记录都没有时，卡对读记录回的是错误，和被拒绝分不开；设置里说现在是 0 条，就当空文件，不再去读。
      */
     private fun readTopUps(): FileRead {
-        val type = try {
-            desfire.fileType(FILE_TOP_UPS)
+        val settings = try {
+            desfire.fileSettings(FILE_TOP_UPS)
         } catch (_: NotDesfireException) {
             null
         }
-        return when (type) {
-            FILE_STANDARD, FILE_BACKUP -> readFile { desfire.readData(FILE_TOP_UPS) }
-            FILE_LINEAR_RECORD, FILE_CYCLIC_RECORD -> readFile { desfire.readRecords(FILE_TOP_UPS) }
+        val empty = settings?.recordCount == 0
+        return when (settings?.type) {
+            DESFIRE_STANDARD_FILE, DESFIRE_BACKUP_FILE -> readFile { desfire.readData(FILE_TOP_UPS) }
+            DESFIRE_LINEAR_RECORD_FILE, DESFIRE_CYCLIC_RECORD_FILE ->
+                if (empty) FileRead.Data(ByteArray(0)) else readFile { desfire.readRecords(FILE_TOP_UPS) }
             else -> readFile { desfire.readData(FILE_TOP_UPS) }.takeIf { it is FileRead.Data }
                 ?: readFile { desfire.readRecords(FILE_TOP_UPS) }
         }
@@ -241,13 +243,16 @@ internal fun clipperTime(timestamp: Long): LocalDateTime? {
     return Instant.ofEpochSecond(timestamp - SECONDS_1900_TO_1970).atZone(CLIPPER_ZONE).toLocalDateTime()
 }
 
+/** 一条行程或充值，和它在卡里的原始时间戳（无符号 32 位，0 表示没有）。 */
+internal class ClipperRecord(val timestamp: Long, val transaction: TransitTransaction)
+
 /**
  * 行程文件 → 行程，按文件里的顺序；末尾不足一条的字节不要。运营方代码是 0 的是空记录，跳过。
  *
  * 同一段行程会留下两条记录：一条只有进站，一条进出都有。进站时间戳相同（且不为 0）的只留一条：
  * 有出站时间戳的优先；都有，留文件里靠后的；都没有，留靠前的。
  */
-internal fun clipperTrips(file: ByteArray): List<TransitTransaction> {
+internal fun clipperTrips(file: ByteArray): List<ClipperRecord> {
     val kept = mutableListOf<ClipperTrip>()
     val byEntry = mutableMapOf<Long, Int>()
     for (trip in file.records().mapNotNull(::parseClipperTrip)) {
@@ -261,7 +266,7 @@ internal fun clipperTrips(file: ByteArray): List<TransitTransaction> {
             trip.exit != 0L -> kept[index] = trip
         }
     }
-    return kept.map { it.transaction }
+    return kept.map { ClipperRecord(it.entry, it.transaction) }
 }
 
 /** 一条行程和去重要看的两个时间戳。 */
@@ -315,15 +320,18 @@ private fun parseClipperTrip(record: ByteArray): ClipperTrip? {
  * | 4 | 4 | 时间戳 |
  * | 14 | 2 | 金额（美分），无符号 |
  */
-internal fun clipperTopUps(file: ByteArray): List<TransitTransaction> = file.records().mapNotNull { record ->
+internal fun clipperTopUps(file: ByteArray): List<ClipperRecord> = file.records().mapNotNull { record ->
     val timestamp = record.uint32At(4)
     if (timestamp == 0L) return@mapNotNull null
-    TransitTransaction(
-        time = clipperTime(timestamp),
-        amountMinor = record.uint16BeAt(14).toLong(),
-        kind = TransitTransaction.Kind.RECHARGE,
-        terminal = null,
-        codes = listOf(TransitCode(TransitCode.Kind.AGENCY, record.uint16BeAt(2).hex4())),
+    ClipperRecord(
+        timestamp,
+        TransitTransaction(
+            time = clipperTime(timestamp),
+            amountMinor = record.uint16BeAt(14).toLong(),
+            kind = TransitTransaction.Kind.RECHARGE,
+            terminal = null,
+            codes = listOf(TransitCode(TransitCode.Kind.AGENCY, record.uint16BeAt(2).hex4())),
+        ),
     )
 }
 

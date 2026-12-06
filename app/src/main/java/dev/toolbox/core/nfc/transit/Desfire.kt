@@ -86,13 +86,42 @@ internal fun DesfireTransport.readData(file: Int): DesfireReply = command(CMD_RE
 /** 读一个记录文件的全部记录，首尾相接，最旧的在前。 */
 internal fun DesfireTransport.readRecords(file: Int): DesfireReply = command(CMD_READ_RECORDS, wholeFile(file))
 
+/** 文件类型：标准数据文件。 */
+internal const val DESFIRE_STANDARD_FILE = 0x00
+
+/** 文件类型：备份数据文件。 */
+internal const val DESFIRE_BACKUP_FILE = 0x01
+
+/** 文件类型：线性记录文件。 */
+internal const val DESFIRE_LINEAR_RECORD_FILE = 0x03
+
+/** 文件类型：循环记录文件。 */
+internal const val DESFIRE_CYCLIC_RECORD_FILE = 0x04
+
+/** 记录文件的设置里，当前记录数从这个偏移起，3 字节，低字节在前。 */
+private const val SETTINGS_RECORD_COUNT_OFFSET = 10
+
 /**
- * 文件类型：00 标准、01 备份、02 数值、03 线性记录、04 循环记录。取不到（要认证、文件不存在……）为 null。
+ * 取文件设置得到的、这里用得上的两项。
+ *
+ * [type]：00 标准、01 备份、02 数值、03 线性记录、04 循环记录。
+ * [recordCount]：记录文件里现在有几条记录；不是记录文件、或者应答不够长时为 null。
  */
-internal fun DesfireTransport.fileType(file: Int): Int? {
+internal class DesfireFileSettings(val type: Int, val recordCount: Int?)
+
+/** 文件设置。取不到（要认证、文件不存在……）为 null。 */
+internal fun DesfireTransport.fileSettings(file: Int): DesfireFileSettings? {
     val reply = command(CMD_GET_FILE_SETTINGS, byteArrayOf(file.toByte()))
-    if (reply.status != DESFIRE_OK || reply.data.isEmpty()) return null
-    return reply.data[0].toInt() and 0xFF
+    val data = reply.data
+    if (reply.status != DESFIRE_OK || data.isEmpty()) return null
+    val type = data[0].toInt() and 0xFF
+    val isRecordFile = type == DESFIRE_LINEAR_RECORD_FILE || type == DESFIRE_CYCLIC_RECORD_FILE
+    val recordCount = if (isRecordFile && data.size >= SETTINGS_RECORD_COUNT_OFFSET + 3) {
+        (0 until 3).sumOf { (data[SETTINGS_RECORD_COUNT_OFFSET + it].toInt() and 0xFF) shl (8 * it) }
+    } else {
+        null
+    }
+    return DesfireFileSettings(type, recordCount)
 }
 
 /** 文件号，偏移 0（3 字节），长度 0（3 字节，表示读到末尾 / 全部记录）。多字节参数是低字节在前。 */
