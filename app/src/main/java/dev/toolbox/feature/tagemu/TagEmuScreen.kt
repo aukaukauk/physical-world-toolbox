@@ -286,7 +286,8 @@ fun TagEmuScreen(
 
         ContentCard(state, kinds.toList(), onSelectKind, onInput, onSecurity)
         NoteBar(text = stringResource(R.string.tagemu_limit), label = stringResource(R.string.ui_note_limit))
-        if (state.kind == EmuKind.WIFI) {
+        // 选了「无密码」时发出去的密码是空的，不提醒
+        if (state.kind == EmuKind.WIFI && state.inputs.security == WifiSecurity.WPA2) {
             NoteBar(text = stringResource(R.string.tagemu_wifi_caution), label = stringResource(R.string.ui_note_caution), tone = NoteTone.Caution)
         }
     }
@@ -386,18 +387,19 @@ private fun ContentCard(
         }
         val draft = state.draft
         Text(
-            draftText(draft),
+            draftText(draft, state.emulating),
             style = typography.note,
             color = if (draft is EmuDraft.Invalid) colors.alert else colors.inkSecondary,
         )
     }
 }
 
+/** 校验那一行。模拟中不再写「可以开始」，只说要发出多少字节。 */
 @Composable
-private fun draftText(draft: EmuDraft): String = when (draft) {
+private fun draftText(draft: EmuDraft, emulating: Boolean): String = when (draft) {
     EmuDraft.Empty -> stringResource(R.string.tagemu_draft_empty)
     is EmuDraft.Ready -> draft.summary?.let { stringResource(R.string.tagemu_draft_uri, it) }
-        ?: stringResource(R.string.tagemu_draft_ready, draft.sizeBytes)
+        ?: stringResource(if (emulating) R.string.tagemu_draft_sending else R.string.tagemu_draft_ready, draft.sizeBytes)
     is EmuDraft.Invalid -> stringResource(
         when (draft.problem) {
             EmuProblem.BAD_URI -> R.string.tagemu_problem_bad_uri
