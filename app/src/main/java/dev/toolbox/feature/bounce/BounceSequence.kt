@@ -1,5 +1,7 @@
 package dev.toolbox.feature.bounce
 
+import kotlin.math.min
+
 /** [BounceSequence] 收下一个事件之后的结论。 */
 sealed interface BounceStep {
     /** 还在数。 */
@@ -20,11 +22,16 @@ sealed interface BounceStep {
  *
  * 球自己弹到停时，相邻两段空中时间之比就是恢复系数，一定小于 1，所以：
  * - 新的一段比上一段短得太多（比值低于 [MIN_RATIO]）：一次落地被触发了两回，这一声不要。
+ *   只有两个时刻时第一段还没对上过节奏：这一声离上一声已经超过 [RETRIGGER_SECONDS]，不会是二次触发，
+ *   是第一声不属于这次弹跳（松手前碰到了东西），丢掉第一声、拿后两声重新开头。
  * - 新的一段短于 [MIN_FLIGHT_SECONDS]：球已经在地上颤了，到此为止（不含这一声）。
  * - 新的一段没有变短（比值高于 [MAX_RATIO]）：只有两个时刻时，多半第一声是别的响声，丢掉它、拿后两声重新开头；
  *   但比值超过 [MAX_LEADING_RATIO] 时，是第二声离第一声太近（第一次落地触发了两回），丢的是第二声。
  *   已经有三个以上时，是漏听了一次或混进了别的响声，到此为止，标记截短。
  * - 上一次落地后过了「上一段 + [END_MARGIN_SECONDS]」还没有新的一声：下一段一定比上一段短，不会再来了，数完。
+ *   只有两个时刻时第一段还没验证过，要多等一会儿，让上面两条纠正的规则轮得到：第二声离第一声不到 [RETRIGGER_SECONDS]
+ *   （可能是二次触发，真正的第二次落地最晚 [MAX_FLIGHT_SECONDS] 才来）时等满 [MAX_FLIGHT_SECONDS]；
+ *   否则等到「上一段 × [MAX_LEADING_RATIO]」（第一声是松手声时，下一段是上一段的 2e 倍，不到 2 倍）。
  *
  * 有状态、不是线程安全的。
  */
@@ -63,7 +70,14 @@ class BounceSequence {
         val prev = last - times[count - 2]
         val ratio = flight / prev
         // 先看比值：一次落地触发两回时，第二回离第一回很近，不能因为它短于下限就把整次测量结束掉
-        if (ratio < MIN_RATIO) return BounceStep.Continue
+        if (ratio < MIN_RATIO) {
+            // 只有两个时刻时，上一段可能是从一声杂音量起的：这一声来得够晚，不是二次触发，丢的是第一声
+            if (count == 2 && flight >= RETRIGGER_SECONDS) {
+                times[0] = times[1]
+                times[1] = t
+            }
+            return BounceStep.Continue
+        }
         if (flight < MIN_FLIGHT_SECONDS) return finish(truncated = false)
         if (ratio <= MAX_RATIO) {
             times[count++] = t
@@ -106,8 +120,17 @@ class BounceSequence {
             return BounceStep.Continue
         }
         val prev = last - times[count - 2]
-        return if (now - last > prev + END_MARGIN_SECONDS) finish(truncated = false) else BounceStep.Continue
+        val wait = if (count == 2) leadingWait(prev) else prev + END_MARGIN_SECONDS
+        return if (now - last > wait) finish(truncated = false) else BounceStep.Continue
     }
+
+    /** 只有两个时刻时，第二声之后等多久还没有新的一声才数完（上一段是 [prev]）。 */
+    private fun leadingWait(prev: Double): Double =
+        if (prev < RETRIGGER_SECONDS) {
+            MAX_FLIGHT_SECONDS
+        } else {
+            min(MAX_FLIGHT_SECONDS, prev * MAX_LEADING_RATIO)
+        }
 
     private fun finish(truncated: Boolean): BounceStep {
         val out = times.copyOf(count)
@@ -124,6 +147,9 @@ class BounceSequence {
 
         /** 相邻两段的比值低于它，新的一声当作同一次落地触发了两回。 */
         const val MIN_RATIO = 0.30
+
+        /** 一次落地触发两回时，第二回最晚在第一回之后这么久；再晚的一声不当作二次触发。 */
+        const val RETRIGGER_SECONDS = 0.2
 
         /** 相邻两段的比值高于它，算间隔没有变短。留给很弹的球和时刻误差。 */
         const val MAX_RATIO = 0.99

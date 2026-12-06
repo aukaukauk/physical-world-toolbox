@@ -50,27 +50,45 @@ class BounceEngineTest {
         return out
     }
 
-    /** e = 0.75、第一段 0.6 s、6 次落地、幅度每次乘 0.8 的落地时刻。 */
-    private val impacts: DoubleArray = run {
-        var t = 0.6
-        var flight = 0.6
-        DoubleArray(6) { i ->
+    /** 第一次落地在 [start]、第一段 [first] 秒、恢复系数 [e] 的 [count] 次落地时刻。 */
+    private fun landings(start: Double = 0.6, first: Double = 0.6, e: Double = 0.75, count: Int = 6): DoubleArray {
+        var t = start
+        var flight = first
+        return DoubleArray(count) { i ->
             if (i > 0) {
                 t += flight
-                flight *= 0.75
+                flight *= e
             }
             t
         }
     }
 
-    private fun bouncingSignal(rate: Int, seconds: Double = 3.2): FloatArray {
+    /** e = 0.75、第一段 0.6 s、6 次落地、幅度每次乘 0.8 的落地时刻。 */
+    private val impacts: DoubleArray = landings()
+
+    private fun bouncingSignal(rate: Int, seconds: Double = 3.2, times: DoubleArray = impacts): FloatArray {
         val s = noise(seconds, rate)
         var amplitude = 0.3
-        for (t in impacts) {
+        for (t in times) {
             s.clap(t, rate, amplitude)
             amplitude *= 0.8
         }
         return s
+    }
+
+    /** 数完了，用上的正好是 [times] 这几次落地，恢复系数是 [e]，没有截短、没有去头。 */
+    private fun assertResult(snapshots: List<BounceSnapshot>, times: DoubleArray, e: Double) {
+        val last = snapshots.last()
+        assertEquals(BouncePhase.DONE, last.phase)
+        val r = last.result!!
+        assertEquals(times.size, r.impactCount)
+        assertEquals(e, r.restitution!!, 0.005)
+        r.bounces.forEachIndexed { i, b ->
+            val expected = times[i + 1] - times[i]
+            assertTrue("第 ${i + 1} 段 ${b.flightSeconds} vs $expected", abs(b.flightSeconds - expected) < 0.0005)
+        }
+        assertFalse(r.truncated)
+        assertFalse(r.droppedLeading)
     }
 
     private fun assertCounts(rate: Int) {
@@ -115,6 +133,31 @@ class BounceEngineTest {
         assertEquals(6, r.impactCount)
         assertFalse(r.droppedLeading)
         assertTrue(snapshots.filter { it.phase == BouncePhase.TRACKING }.all { it.impacts <= 6 })
+    }
+
+    @Test
+    fun `a second trigger right after the first landing does not end the round`() {
+        val rate = 48_000
+        val signal = bouncingSignal(rate).clap(impacts[0] + 0.06, rate, 0.2)
+        assertResult(BounceEngine().feed(signal, rate), impacts, 0.75)
+    }
+
+    @Test
+    fun `a release sound before the first landing is dropped`() {
+        val rate = 48_000
+        // 松手到第一次落地是第一段的一半除以 e：0.4 s
+        val times = landings(start = 1.0)
+        val signal = bouncingSignal(rate, seconds = 3.6, times = times).clap(1.0 - 0.4, rate, 0.1)
+        assertResult(BounceEngine().feed(signal, rate), times, 0.75)
+    }
+
+    @Test
+    fun `a sound long before the first landing does not hide the second landing`() {
+        val rate = 48_000
+        // e = 0.7、从 0.5 m 落下（第一段 0.447 s），第一次落地前 1.6 s 碰响了一下
+        val times = landings(start = 2.2, first = 0.447, e = 0.7)
+        val signal = bouncingSignal(rate, seconds = 4.0, times = times).clap(2.2 - 1.6, rate, 0.3)
+        assertResult(BounceEngine().feed(signal, rate), times, 0.7)
     }
 
     @Test
