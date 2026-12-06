@@ -291,7 +291,12 @@ private fun MainPanel(state: BeaconUiState, onSelectFormat: (BeaconFormat) -> Un
     val missing = stringResource(R.string.value_missing)
     InstrumentPanel(containerColor = category.container, verticalArrangement = Arrangement.spacedBy(12.dp)) {
         val failed = state.advertiser is AdvertiserState.Failed || state.advertiser is AdvertiserState.Paused
-        StatusChip(stringResource(chipText(state.advertiser)), tone = if (failed) ChipTone.Alert else ChipTone.Ink)
+        // 状态一变读屏就念标签；下面那句广播中每秒跳计时，只在别的状态下念（见 beaconStatusLive）
+        StatusChip(
+            stringResource(chipText(state.advertiser)),
+            tone = if (failed) ChipTone.Alert else ChipTone.Ink,
+            modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+        )
         val size = (state.plan as? BeaconPlan.Ready)?.size?.toString() ?: missing
         val description = stringResource(R.string.beacon_size_description, size)
         HeroReading(
@@ -304,7 +309,7 @@ private fun MainPanel(state: BeaconUiState, onSelectFormat: (BeaconFormat) -> Un
             statusLine(state),
             style = typography.bodyStrong,
             color = if (failed) colors.ink else category.onContainerSecondary,
-            modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+            modifier = Modifier.semantics { if (beaconStatusLive(state.advertiser)) liveRegion = LiveRegionMode.Polite },
         )
         val selected = state.draft.format.ordinal
         SegmentedToggle(

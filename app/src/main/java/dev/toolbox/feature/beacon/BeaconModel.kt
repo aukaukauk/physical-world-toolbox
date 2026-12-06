@@ -170,6 +170,12 @@ fun beaconShowsCards(panel: BeaconPanel, loaded: Boolean): Boolean = panel == Be
 fun beaconToggleEnabled(state: BeaconUiState, permissionReady: Boolean): Boolean =
     state.running || (permissionReady && state.canStart)
 
+/**
+ * 读数区那句说明要不要设成读屏的活动区域。广播中这句带每秒跳的计时，设了读屏就每秒重念一遍，
+ * 这时状态的变化交给状态标签去念；其余几种说的是状态本身或没发出去的原因，变了就念。
+ */
+fun beaconStatusLive(advertiser: AdvertiserState): Boolean = advertiser !is AdvertiserState.Advertising
+
 /** 已广播多久：「mm:ss」，一小时以上「h:mm:ss」。 */
 fun formatElapsed(seconds: Long): String {
     val s = seconds.coerceAtLeast(0)
@@ -200,11 +206,18 @@ fun filterHexInput(text: String, digits: Int): String =
 /** Major、Minor：只留数字，最多 5 位。 */
 fun filterUInt16Input(text: String): String = text.filter { it in '0'..'9' }.take(5)
 
-/** 自定义数据：十六进制和空格，转大写。上限放宽到 32 字节的量，多出来的由校验提示「多了几字节」。 */
+/**
+ * 自定义数据：十六进制和空格，转大写。粘贴进来的「0x01 0x02」先把每段开头的「0x」连同 0 一起去掉，
+ * 只删 x 会把 0 留下、拼成别的字节。上限放宽到 32 字节的量，多出来的由校验提示「多了几字节」。
+ */
 fun filterPayloadInput(text: String): String {
-    val kept = text.filter { it == ' ' || it.digitToIntOrNull(16) != null }.uppercase(Locale.ROOT)
+    val kept = text.replace(HEX_PREFIX, "")
+        .filter { it == ' ' || it.digitToIntOrNull(16) != null }.uppercase(Locale.ROOT)
     return kept.take(PAYLOAD_INPUT_MAX_CHARS)
 }
+
+/** 一段十六进制开头的「0x」：前面紧挨着十六进制数字的不算（那个 0 是数据）。 */
+private val HEX_PREFIX = Regex("(?<![0-9A-Fa-f])0[xX]")
 
 /** 自定义数据输入框最多几个字符：32 字节两位一组、空格分开。 */
 const val PAYLOAD_INPUT_MAX_CHARS = 32 * 3

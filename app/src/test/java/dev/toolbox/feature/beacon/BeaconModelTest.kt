@@ -89,6 +89,20 @@ class BeaconModelTest {
     }
 
     @Test
+    fun `payload filter drops pasted 0x prefixes with their zero`() {
+        assertEquals("01 02", filterPayloadInput("0x01 0x02"))
+        assertEquals("01020304", filterPayloadInput("0x01020304"))
+        assertEquals("01 0A", filterPayloadInput("0x01, 0X0a"))
+        assertEquals("0102", filterPayloadInput("0x01,0x02"))
+        // 前面是十六进制数字时这个 0 是数据，只去掉 x
+        assertEquals("10", filterPayloadInput("10x"))
+        assertEquals("A0 01", filterPayloadInput("A0x 01"))
+        // 粘贴的 C 数组写法发出去的字节和直接写「01 02」一样
+        val c = draft.copy(format = BeaconFormat.CUSTOM)
+        assertEquals(planBeacon(c.copy(payload = "01 02")), planBeacon(c.copy(payload = filterPayloadInput("0x01 0x02"))))
+    }
+
+    @Test
     fun `parsing numbers`() {
         assertEquals(65535, parseUInt16("65535"))
         assertEquals(null, parseUInt16("65536"))
@@ -178,5 +192,14 @@ class BeaconModelTest {
         assertTrue(beaconToggleEnabled(ui(advertiser = AdvertiserState.Starting), permissionReady = false))
         // 失败、被系统停了以后可以重发
         assertTrue(beaconToggleEnabled(ui(advertiser = AdvertiserState.Paused), permissionReady = true))
+    }
+
+    @Test
+    fun `status line is read out on changes except while the elapsed time ticks`() {
+        assertFalse(beaconStatusLive(AdvertiserState.Advertising(sinceMillis = 0L, txPowerDbm = -7)))
+        assertTrue(beaconStatusLive(AdvertiserState.Idle))
+        assertTrue(beaconStatusLive(AdvertiserState.Starting))
+        assertTrue(beaconStatusLive(AdvertiserState.Paused))
+        assertTrue(beaconStatusLive(AdvertiserState.Failed(AdvertiseFailure.TOO_MANY, 2)))
     }
 }
