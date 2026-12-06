@@ -4,6 +4,7 @@ import android.os.SystemClock
 import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -16,6 +17,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -24,11 +26,13 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.layout.LookaheadScope
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringArrayResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
@@ -346,30 +350,47 @@ private fun IonoCard(state: NavMessageUiState) {
     }
 }
 
-/** 卡片里的小字段表：键 11 号次要文字，值数字字体，每行 [columns] 格（同 `KeyValueGrid` 的格子，不另套白卡）。 */
+/**
+ * 卡片里的小字段表：键 11 号次要文字，值数字字体，每行 [columns] 格（同 `KeyValueGrid` 的格子，不另套白卡）。
+ * 值是「1.12e−8」这种科学计数，拆成两行就读不出来：每个值只占一行，最宽的值在 [columns] 列的格子里放不下时
+ * （窄屏、大字体）改成两列。
+ */
 @Composable
 private fun ParamGrid(items: List<Pair<String, String>>, columns: Int) {
     val colors = ToolboxTheme.colors
     val typography = ToolboxTheme.typography
-    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        items.chunked(columns).forEach { row ->
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                row.forEach { (label, value) ->
-                    Column(
-                        modifier = Modifier
-                            .weight(1f)
-                            .semantics(mergeDescendants = true) { },
-                        verticalArrangement = Arrangement.spacedBy(3.dp),
-                    ) {
-                        Text(label, style = typography.labelSmall, color = colors.inkSecondary)
-                        Text(value, style = typography.numericLabel, color = colors.ink)
+    val valueStyle = typography.numericLabel
+    val measurer = rememberTextMeasurer()
+    val widestPx = remember(items, valueStyle, measurer) {
+        items.maxOfOrNull { (_, value) -> measurer.measure(value, valueStyle, softWrap = false, maxLines = 1).size.width } ?: 0
+    }
+    BoxWithConstraints {
+        val gapPx = with(LocalDensity.current) { PARAM_GAP.roundToPx() }
+        val cellPx = (constraints.maxWidth - gapPx * (columns - 1)) / columns
+        val cols = if (widestPx <= cellPx) columns else minOf(columns, 2)
+        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            items.chunked(cols).forEach { row ->
+                Row(horizontalArrangement = Arrangement.spacedBy(PARAM_GAP)) {
+                    row.forEach { (label, value) ->
+                        Column(
+                            modifier = Modifier
+                                .weight(1f)
+                                .semantics(mergeDescendants = true) { },
+                            verticalArrangement = Arrangement.spacedBy(3.dp),
+                        ) {
+                            Text(label, style = typography.labelSmall, color = colors.inkSecondary)
+                            NumericText(value, style = valueStyle, color = colors.ink)
+                        }
                     }
+                    repeat(cols - row.size) { Box(Modifier.weight(1f)) }
                 }
-                repeat(columns - row.size) { Box(Modifier.weight(1f)) }
             }
         }
     }
 }
+
+/** 参数表的列距。 */
+private val PARAM_GAP = 10.dp
 
 /** 每颗星一行：编号、星历摘要、条数。 */
 @Composable

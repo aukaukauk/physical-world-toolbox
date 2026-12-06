@@ -224,11 +224,13 @@ class GnssTimeMathTest {
     }
 
     @Test
-    fun `chart axis labels are whole milliseconds with a true minus`() {
-        assertEquals("3", GnssTimeFormat.axisMillis(3.4f))
-        assertEquals("−3", GnssTimeFormat.axisMillis(-2.6f))
-        assertEquals("0", GnssTimeFormat.axisMillis(-0.3f))
-        assertEquals("1002", GnssTimeFormat.axisMillis(1_002.2f))
+    fun `chart axis labels have one decimal and a true minus`() {
+        assertEquals("3.4", GnssTimeFormat.axisMillis(3.4f))
+        assertEquals("−2.6", GnssTimeFormat.axisMillis(-2.6f))
+        assertEquals("−0.3", GnssTimeFormat.axisMillis(-0.3f))
+        assertEquals("1002.2", GnssTimeFormat.axisMillis(1_002.2f))
+        assertEquals("0.0", GnssTimeFormat.axisMillis(0.04f))
+        assertEquals("0.0", GnssTimeFormat.axisMillis(-0.04f))
     }
 
     @Test
@@ -262,8 +264,10 @@ class GnssTimeMathTest {
         assertEquals("21:54:00", GnssTimeFormat.clock(1_764_770_040_999L, 8 * 3_600))
         assertEquals("23:59:59", GnssTimeFormat.clock(-1_000L))
         assertEquals("UTC", GnssTimeFormat.utcOffset(0))
-        assertEquals("UTC+08:00", GnssTimeFormat.utcOffset(8 * 3_600))
-        assertEquals("UTC−03:30", GnssTimeFormat.utcOffset(-12_600))
-        assertEquals("UTC+05:30", GnssTimeFormat.utcOffset(19_800))
+        assertEquals("UTC+8", GnssTimeFormat.utcOffset(8 * 3_600))
+        assertEquals("UTC−3:30", GnssTimeFormat.utcOffset(-12_600))
+        assertEquals("UTC+5:30", GnssTimeFormat.utcOffset(19_800))
+        assertEquals("UTC−3", GnssTimeFormat.utcOffset(-3 * 3_600))
+        assertEquals("UTC+13:45", GnssTimeFormat.utcOffset(13 * 3_600 + 45 * 60))
     }
 }

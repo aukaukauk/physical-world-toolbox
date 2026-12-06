@@ -81,6 +81,7 @@ import dev.toolbox.ui.components.pressable
 import dev.toolbox.ui.theme.ToolboxDimens
 import dev.toolbox.ui.theme.ToolboxTheme
 import dev.toolbox.ui.theme.collectAsStateWhenSettled
+import dev.toolbox.ui.theme.headingLineBreak
 
 /** Wi-Fi RTT 测距入口。签名固定，导航图直接调用。 */
 @Composable
@@ -224,7 +225,7 @@ private data class RttPanelTarget(val kind: RttPanel, val permission: Permission
 private fun BlockedPanel(@StringRes title: Int, @StringRes hint: Int) {
     val category = Category.WIRELESS.color
     InstrumentPanel(containerColor = category.container, verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text(stringResource(title), style = ToolboxTheme.typography.cardTitle, color = ToolboxTheme.colors.ink)
+        Text(stringResource(title), style = ToolboxTheme.typography.cardTitle.headingLineBreak(), color = ToolboxTheme.colors.ink)
         Text(stringResource(hint), style = ToolboxTheme.typography.bodyStrong, color = category.onContainerSecondary)
     }
 }

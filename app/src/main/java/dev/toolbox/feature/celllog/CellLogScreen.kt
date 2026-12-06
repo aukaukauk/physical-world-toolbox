@@ -40,7 +40,6 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
@@ -372,7 +371,7 @@ private fun nowText(now: NowLine): String = when (now) {
     is NowLine.Serving -> {
         val head = listOfNotNull(now.operator, CellLogFormat.radio(stringResource(ratLabel(now.rat)), now.band)).joinToString(" ")
         val id = now.cellId?.let { siteText(now.rat, it) }
-        stringResource(R.string.celllog_now_serving, listOfNotNull(head, id).joinToString(" · "))
+        stringResource(R.string.celllog_now_serving, listOfNotNull(head, id).joinToString(SEPARATOR))
     }
 }
 
@@ -420,11 +419,20 @@ private fun ratLabel(rat: CellRat): Int = when (rat) {
     CellRat.CDMA -> R.string.celllog_rat_cdma
 }
 
-/** 「中国移动 · LTE B3」：运营商名没有时只写制式和频段。 */
+/**
+ * 「中国移动 · LTE B3」：运营商名没有时只写制式和频段。制式和频段之间是不换行空格，
+ * 一行放不下时只在圆点后面断，折成「中国移动 · / LTE B3」。
+ */
 @Composable
 private fun cellTitle(operator: String?, rat: CellRat, band: String?): String {
-    return listOfNotNull(operator, CellLogFormat.radio(stringResource(ratLabel(rat)), band)).joinToString(" · ")
+    val radio = CellLogFormat.radio(stringResource(ratLabel(rat)), band).replace(' ', '\u00A0')
+    return listOfNotNull(operator, radio).joinToString(SEPARATOR)
 }
+
+/**
+ * 各段之间的分隔：圆点前是不换行空格，圆点跟着前一段走。折行时下一行从一段的开头起，不以「·」开头。
+ */
+private const val SEPARATOR = "\u00A0· "
 
 @Composable
 private fun seenString(seen: SeenText): String = when (seen) {
@@ -506,7 +514,7 @@ private fun CellRowView(row: CellLogRow, onClick: () -> Unit) {
     val colors = ToolboxTheme.colors
     val typography = ToolboxTheme.typography
     val title = cellTitle(row.operator, row.rat, row.band)
-    val ids = idParts(row.rat, row.cellId, row.areaCode, row.pci).joinToString(" · ")
+    val ids = idParts(row.rat, row.cellId, row.areaCode, row.pci).joinToString(SEPARATOR)
     val tags = listOfNotNull(
         if (row.servingNow) stringResource(R.string.celllog_tag_now) else seenString(row.seen),
         stringResource(R.string.celllog_tag_today).takeIf { row.newToday },
@@ -532,8 +540,10 @@ private fun CellRowView(row: CellLogRow, onClick: () -> Unit) {
                 .clearAndSetSemantics {},
             verticalArrangement = Arrangement.spacedBy(3.dp),
         ) {
-            Text(title, style = typography.bodyStrong, color = colors.ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text(ids, style = typography.label, color = colors.inkSecondary, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            // 大字体下标题、编号放不下时折行，不截掉频段和 PCI；行高跟着长。
+            // 标题不用平均分行：它会为了两行差不多长把运营商名拆开（「中国移 / 动 · LTE B8」）
+            Text(title, style = typography.bodyStrong, color = colors.ink)
+            Text(ids, style = typography.label, color = colors.inkSecondary)
             FlowRow(
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
                 verticalArrangement = Arrangement.spacedBy(4.dp),
@@ -684,7 +694,7 @@ private fun DetailPanel(detail: CellLogDetail) {
         } else {
             listOf(siteText(cell.rat, cell.cellId))
         }
-        Text(site.joinToString(" · "), style = typography.bodyStrong, color = category.onContainerSecondary)
+        Text(site.joinToString(SEPARATOR), style = typography.bodyStrong, color = category.onContainerSecondary)
     }
 }
 
@@ -705,7 +715,8 @@ private fun detailFacts(detail: CellLogDetail): List<KeyValue> {
         else -> R.string.celllog_fact_pci
     }
     return listOf(
-        KeyValue(stringResource(idLabel), cell.cellId.toString()),
+        // 小区号有九、十位，三列格里会从中间断开：单独占一行
+        KeyValue(stringResource(idLabel), cell.cellId.toString(), wide = true),
         KeyValue(stringResource(areaLabel), cell.areaCode?.toString() ?: missing),
         KeyValue(stringResource(pciLabel), cell.pci?.toString() ?: missing),
         KeyValue(stringResource(R.string.celllog_fact_channel), cell.channel?.toString() ?: missing),

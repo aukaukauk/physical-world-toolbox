@@ -13,10 +13,13 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.LineHeightStyle
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.em
 import dev.toolbox.R
 import dev.toolbox.ui.components.ControlCard
+import dev.toolbox.ui.components.NumericText
 import dev.toolbox.ui.components.SmallPillButton
 import dev.toolbox.ui.components.Tag
 import dev.toolbox.ui.theme.ToolboxTheme
@@ -120,6 +123,9 @@ private fun reasonText(reason: IntegrityReason): String = when (reason) {
 /**
  * 三格读数：AGC L1、AGC L5、强星平均 C/N0。样子照键值格（项目名小字次要色、值 14 / 700），
  * 但不再套一层白卡片（键值格自带白底和内边距，放进这张卡里会缩进两层）。
+ *
+ * AGC 的值带括号里的变化量，窄时在「 (」处换行；C/N0 的值是一个数加单位，单行显示，放不下时缩小，
+ * 不拆成「41 dB-H / z」。
  */
 @Composable
 private fun IntegrityValues(state: IntegrityUiState) {
@@ -128,20 +134,29 @@ private fun IntegrityValues(state: IntegrityUiState) {
     val missing = stringResource(R.string.value_missing)
     val cn0 = state.cn0TopDbHz?.let { stringResource(R.string.integrity_cn0_value, IntegrityMath.formatCn0(it)) } ?: missing
     val items = listOf(
-        stringResource(R.string.integrity_agc_l1) to agcText(state.agcL1Db, state.agcL1DeltaDb, missing),
-        stringResource(R.string.integrity_agc_l5) to agcText(state.agcL5Db, state.agcL5DeltaDb, missing),
-        stringResource(R.string.integrity_cn0_top) to cn0,
+        Triple(stringResource(R.string.integrity_agc_l1), agcText(state.agcL1Db, state.agcL1DeltaDb, missing), false),
+        Triple(stringResource(R.string.integrity_agc_l5), agcText(state.agcL5Db, state.agcL5DeltaDb, missing), false),
+        Triple(stringResource(R.string.integrity_cn0_top), cn0, true),
+    )
+    // 标签用固定行高（和读数卡的标签一样）：中英文混排的行字体自带行距不同，不固定时第三格比前两格低几 dp
+    val labelStyle = typography.labelSmall.copy(
+        lineHeight = 1.5.em,
+        lineHeightStyle = LineHeightStyle(LineHeightStyle.Alignment.Proportional, LineHeightStyle.Trim.None),
     )
     Row(Modifier.padding(vertical = 2.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        for ((label, value) in items) {
+        for ((label, value, singleLine) in items) {
             Column(
                 modifier = Modifier
                     .weight(1f)
                     .semantics(mergeDescendants = true) { },
                 verticalArrangement = Arrangement.spacedBy(3.dp),
             ) {
-                Text(label, style = typography.labelSmall, color = colors.inkSecondary)
-                Text(value, style = typography.numericLabel, color = colors.ink)
+                Text(label, style = labelStyle, color = colors.inkSecondary)
+                if (singleLine) {
+                    NumericText(value, style = typography.numericLabel, color = colors.ink)
+                } else {
+                    Text(value, style = typography.numericLabel, color = colors.ink)
+                }
             }
         }
     }

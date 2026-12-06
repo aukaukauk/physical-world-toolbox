@@ -7,7 +7,6 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -16,7 +15,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.Text
@@ -44,7 +42,9 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -240,6 +240,7 @@ private fun SkyContent(state: SkyViewUiState, integrity: IntegrityUiState, onRes
             ReadingCard(
                 stringResource(R.string.sky_accuracy),
                 state.accuracyMeters?.let { stringResource(R.string.sky_accuracy_value, formatAccuracy(it)) } ?: missing,
+                caption = stringResource(R.string.sky_accuracy_unit),
             )
         }
         Cn0Card(state)
@@ -266,7 +267,7 @@ internal fun formatAccuracy(meters: Float): String =
 
 /**
  * 天空图：圆心是头顶，外圈是地平线，内圈是仰角 60° 和 30°，北在上方。
- * 比例照原型：350 的正方形里，地平线圆半径 150。
+ * 比例照原型：350 的正方形里，地平线圆半径 150；大字体下给上沿的「北」让位，圆略小一些（[SkyMath.horizonPx]）。
  */
 @Composable
 private fun SkyPlot(state: SkyViewUiState) {
@@ -276,19 +277,36 @@ private fun SkyPlot(state: SkyViewUiState) {
     val description = stringResource(R.string.sky_plot_description, state.visibleCount, state.usedCount)
     // 三角、六边形的卫星图形共用一个 Path，每次画之前清空，不在绘制里逐颗新建
     val markerPath = remember { Path() }
+    val measurer = rememberTextMeasurer()
+    // 「北」写在图的上沿，大字体下字变高：地平线圆按它的实际行高让出位置，不让字压在外圈上
+    val northText = stringResource(R.string.sky_north)
+    val northStyle = typography.bodyStrong.copy(fontWeight = FontWeight.ExtraBold)
+    val northHeightPx = remember(northText, northStyle, measurer) { measurer.measure(northText, northStyle).size.height }
+    // 环的标注在竖线右边、紧贴环线内侧，和原型一样
+    val ringLabelStyle = typography.numericAxis.copy(fontSize = 10.sp, fontWeight = FontWeight.Bold, color = category.onContainerSecondary)
+    val ringLabels = listOf(60f to stringResource(R.string.sky_ring_60), 30f to stringResource(R.string.sky_ring_30))
     InstrumentStage(
         containerColor = category.container,
         modifier = Modifier.clearAndSetSemantics { contentDescription = description },
     ) {
         Canvas(Modifier.fillMaxSize()) {
             val c = center
-            val horizon = size.minDimension * HORIZON_FRACTION
+            val horizon = SkyMath.horizonPx(size.minDimension, HORIZON_FRACTION, northHeightPx.toFloat(), NORTH_TOP.toPx(), NORTH_GAP.toPx())
             val stroke = 3.dp.toPx()
             for (el in floatArrayOf(0f, 30f, 60f)) {
                 drawCircle(colors.guide, radius = SkyMath.ringRadius(el) * horizon - stroke / 2, center = c, style = Stroke(stroke))
             }
             drawRect(colors.guide, Offset(c.x - horizon, c.y - stroke / 2), Size(horizon * 2, stroke))
             drawRect(colors.guide, Offset(c.x - stroke / 2, c.y - horizon), Size(stroke, horizon * 2))
+            // 标注画在卫星之前：卫星多的时候宁可盖住标注，也不让标注压在卫星上
+            for ((el, label) in ringLabels) {
+                drawText(
+                    measurer,
+                    label,
+                    topLeft = Offset(c.x + 5.dp.toPx(), c.y - horizon * SkyMath.ringRadius(el) + 3.dp.toPx()),
+                    style = ringLabelStyle,
+                )
+            }
             for (sat in state.satellites) {
                 if (!sat.hasPosition) continue
                 val (x, y) = SkyMath.polar(sat.azimuthDegrees, sat.elevationDegrees)
@@ -302,30 +320,15 @@ private fun SkyPlot(state: SkyViewUiState) {
                 )
             }
         }
-        BoxWithConstraints(Modifier.fillMaxSize()) {
-            val horizon = maxWidth * HORIZON_FRACTION
+        Box(Modifier.fillMaxSize()) {
             Text(
-                text = stringResource(R.string.sky_north),
-                style = typography.bodyStrong.copy(fontWeight = FontWeight.ExtraBold),
+                text = northText,
+                style = northStyle,
                 color = colors.ink,
                 modifier = Modifier
                     .align(Alignment.TopCenter)
-                    .padding(top = 4.dp),
+                    .padding(top = NORTH_TOP),
             )
-            // 环的标注在竖线右边、紧贴环线内侧，和原型一样
-            val labelStyle = typography.numericAxis.copy(fontSize = 10.sp, fontWeight = FontWeight.Bold)
-            for ((el, label) in listOf(60f to R.string.sky_ring_60, 30f to R.string.sky_ring_30)) {
-                NumericText(
-                    text = stringResource(label),
-                    style = labelStyle,
-                    color = category.onContainerSecondary,
-                    autoShrink = false,
-                    modifier = Modifier.offset(
-                        x = maxWidth / 2 + 5.dp,
-                        y = maxHeight / 2 - horizon * SkyMath.ringRadius(el) + 3.dp,
-                    ),
-                )
-            }
             // 没收到卫星时说明在搜索；有卫星但系统还没给出方位（冷启动时常见）时说明为什么图上少了
             val unplaced = state.satellites.count { !it.hasPosition }
             val chip = when {
@@ -354,6 +357,10 @@ private fun SkyPlot(state: SkyViewUiState) {
 
 /** 地平线圆半径占正方形边长的比例（原型 150 / 350）。 */
 private const val HORIZON_FRACTION = 150f / 350f
+
+/** 「北」离图上沿的距离，和它与地平线外圈之间至少留的空。 */
+private val NORTH_TOP = 4.dp
+private val NORTH_GAP = 2.dp
 
 /** 没参与定位的卫星的透明度（原型 0.35）。 */
 private const val UNUSED_ALPHA = 0.35f

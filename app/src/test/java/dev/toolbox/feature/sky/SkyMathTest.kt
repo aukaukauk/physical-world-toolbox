@@ -84,6 +84,24 @@ class SkyMathTest {
     }
 
     @Test
+    fun horizonKeepsPrototypeRatioWhenNorthFits() {
+        // 411 dp 宽的手机、1.0 倍字体：图边长 371，「北」行高约 20，比例给的半径更小
+        assertEquals(371f * 150f / 350f, SkyMath.horizonPx(371f, 150f / 350f, 20f, 4f, 2f), 1e-3f)
+    }
+
+    @Test
+    fun horizonShrinksForTallNorthLabel() {
+        assertEquals(350f / 2 - 46f, SkyMath.horizonPx(350f, 150f / 350f, 40f, 4f, 2f), 1e-3f)
+    }
+
+    @Test
+    fun horizonIsContinuousWhereBothLimitsMeet() {
+        // 175 − 4 − 19 − 2 = 150 = 350 × 150 / 350
+        assertEquals(150f, SkyMath.horizonPx(350f, 150f / 350f, 19f, 4f, 2f), 1e-3f)
+        assertEquals(149f, SkyMath.horizonPx(350f, 150f / 350f, 20f, 4f, 2f), 1e-3f)
+    }
+
+    @Test
     fun markerSizeFollowsPrototype() {
         assertEquals(10f, SkyMath.markerDiameterDp(12f), 1e-4f)
         assertEquals(10f, SkyMath.markerDiameterDp(5f), 1e-4f)

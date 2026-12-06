@@ -1,9 +1,11 @@
 package dev.toolbox.feature.celllog
 
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -14,6 +16,7 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
 import dev.toolbox.ui.theme.ToolboxTheme
 import kotlin.math.ceil
 import kotlin.math.floor
@@ -80,6 +83,7 @@ internal fun FootprintMap(map: CellLogMap, description: String, emptyText: Strin
             }
         }
         if (map.dots.isEmpty() && emptyText != null) {
+            // 垫一块卡片色的胶囊底：网格线正好经过中间，不垫的话横线从字中间穿过
             Text(
                 emptyText,
                 style = ToolboxTheme.typography.note,
@@ -87,6 +91,8 @@ internal fun FootprintMap(map: CellLogMap, description: String, emptyText: Strin
                 textAlign = TextAlign.Center,
                 modifier = Modifier
                     .align(Alignment.Center)
+                    .background(colors.card, ToolboxTheme.shapes.pill)
+                    .padding(horizontal = 10.dp, vertical = 4.dp)
                     .clearAndSetSemantics {},
             )
         }

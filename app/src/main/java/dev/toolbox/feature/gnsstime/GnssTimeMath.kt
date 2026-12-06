@@ -295,10 +295,14 @@ object GnssTimeFormat {
         else -> MINUS.toString()
     }
 
-    /** 钟差曲线的纵轴刻度：整毫秒，负数带 U+2212，不带正号；四舍五入为 0 时就是「0」。 */
+    /**
+     * 钟差曲线的纵轴刻度（毫秒）：一位小数，负数带 U+2212，不带正号；四舍五入为 0 时是「0.0」。
+     * 刻度等距，取整会把「5.7 / 3.3 / 0.9」标成「6 / 3 / 1」，看着像上下两格差得不一样。
+     */
     fun axisMillis(millis: Float): String {
-        val rounded = Math.round(millis)
-        return if (rounded < 0) MINUS + abs(rounded).toString() else rounded.toString()
+        val tenths = Math.round(millis * 10.0)
+        val body = String.format(Locale.ROOT, "%.1f", abs(tenths) / 10.0)
+        return if (tenths < 0) MINUS + body else body
     }
 
     /** 正负都可能的小数，一位小数（走时快慢、晶振频偏）；四舍五入为 0 时不带符号。 */
@@ -320,12 +324,14 @@ object GnssTimeFormat {
         return String.format(Locale.ROOT, "%02d:%02d:%02d", s / 3_600, s / 60 % 60, s % 60)
     }
 
-    /** 时区标签：「UTC」「UTC+08:00」「UTC−03:30」。 */
+    /** 时区标签：「UTC」「UTC+8」「UTC−3:30」。整点的不写分钟，小时不补零。 */
     fun utcOffset(offsetSeconds: Int): String {
         if (offsetSeconds == 0) return "UTC"
         val a = abs(offsetSeconds)
         val sign = if (offsetSeconds > 0) "+" else MINUS.toString()
-        return String.format(Locale.ROOT, "UTC%s%02d:%02d", sign, a / 3_600, a / 60 % 60)
+        val h = a / 3_600
+        val m = a / 60 % 60
+        return if (m == 0) "UTC$sign$h" else String.format(Locale.ROOT, "UTC%s%d:%02d", sign, h, m)
     }
 
     /** 周内秒，取整到秒。 */

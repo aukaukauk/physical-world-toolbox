@@ -78,7 +78,10 @@ internal fun ChannelChart(blocks: List<ChannelBlock>, description: String, empty
     }
 }
 
-/** 信道图下面的信道号，每个标在它的频率位置（居中），两头的不出边。 */
+/**
+ * 信道图下面的信道号，每个标在它的频率位置（居中），两头的不出边。
+ * 离前一个标签不到 6 dp 的跳过不画：大字体下 5 GHz 的「149」「165」会挤成一串，读成一个数。
+ */
 @Composable
 internal fun ChannelTicks(ticks: List<ChannelTick>, modifier: Modifier = Modifier) {
     val colors = ToolboxTheme.colors
@@ -94,11 +97,15 @@ internal fun ChannelTicks(ticks: List<ChannelTick>, modifier: Modifier = Modifie
         val placeables = measurables.map { it.measure(constraints.copy(minWidth = 0)) }
         val width = constraints.maxWidth
         val height = placeables.maxOfOrNull { it.height } ?: 0
+        val minGap = 6.dp.roundToPx()
         layout(width, height) {
+            var lastRight = Int.MIN_VALUE
             placeables.forEachIndexed { i, p ->
                 val center = (ticks[i].position * width).toInt()
                 val x = (center - p.width / 2).coerceIn(0, (width - p.width).coerceAtLeast(0))
+                if (x < lastRight + minGap) return@forEachIndexed
                 p.place(x, 0)
+                lastRight = x + p.width
             }
         }
     }

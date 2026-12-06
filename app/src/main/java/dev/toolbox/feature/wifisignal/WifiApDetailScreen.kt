@@ -15,6 +15,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
@@ -105,7 +106,10 @@ private fun DetailPanel(detail: ApDetail) {
     }
 }
 
-/** 键值格：长文字的几项（厂商、型号、设备名、BSSID）放最前、各占一行。 */
+/**
+ * 键值格：长文字的几项（厂商、型号、设备名、BSSID）和三列格里放不下的芯片方案（英文厂商名）、测距（两项并列）
+ * 放最前、各占一行，剩下的九个窄项正好排满三行。
+ */
 @Composable
 private fun detailFacts(detail: ApDetail): List<KeyValue> {
     val ap = detail.ap
@@ -139,7 +143,9 @@ private fun detailFacts(detail: ApDetail): List<KeyValue> {
         KeyValue(
             stringResource(R.string.wifisignal_ap_fact_chipset),
             detail.chipset?.let { stringResource(R.string.wifisignal_ap_chipset_guess, it) } ?: missing,
+            wide = true,
         ),
+        KeyValue(stringResource(R.string.wifisignal_ap_fact_ranging), ranging ?: missing, wide = true),
         KeyValue(stringResource(R.string.wifisignal_ap_fact_country), beacon?.countryCode ?: missing),
         KeyValue(
             stringResource(R.string.wifisignal_ap_fact_generation),
@@ -160,7 +166,6 @@ private fun detailFacts(detail: ApDetail): List<KeyValue> {
             beacon?.channelUtilization?.let { stringResource(R.string.wifisignal_ap_utilization_value, utilizationPercent(it)) } ?: missing,
         ),
         KeyValue(stringResource(R.string.wifisignal_ap_fact_roaming), roaming ?: missing),
-        KeyValue(stringResource(R.string.wifisignal_ap_fact_ranging), ranging ?: missing),
         KeyValue(
             stringResource(R.string.wifisignal_ap_fact_multilink),
             if (multiLink) stringResource(R.string.wifisignal_ap_yes) else missing,
@@ -282,22 +287,27 @@ private fun AdviceRow(candidate: ChannelCandidate, best: Boolean) {
             verticalArrangement = Arrangement.spacedBy(4.dp),
             itemVerticalAlignment = Alignment.CenterVertically,
         ) {
+            // 范围「100–112」连成一个词：放不下时整段折到「信道」下一行，不截掉信道号
             Text(
-                stringResource(R.string.wifisignal_advice_channel, candidate.label),
+                stringResource(R.string.wifisignal_advice_channel, candidate.label.replace("–", "\u2060–\u2060")),
                 style = typography.bodyStrong,
                 color = colors.ink,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.padding(end = 2.dp),
             )
             tags.forEach { Tag(it, compact = true) }
         }
+        // 不带 weight 的得分先量，最多占一行的一半（放不下时自己缩小），剩下的宽度全给左边
         NumericText(
             stringResource(R.string.wifisignal_advice_score, score, candidate.apCount),
             style = typography.numericLabel,
             color = colors.ink,
             textAlign = TextAlign.End,
-            modifier = Modifier.clearAndSetSemantics {},
+            modifier = Modifier
+                .layout { measurable, constraints ->
+                    val placeable = measurable.measure(constraints.copy(minWidth = 0, maxWidth = constraints.maxWidth / 2))
+                    layout(placeable.width, placeable.height) { placeable.place(0, 0) }
+                }
+                .clearAndSetSemantics {},
         )
     }
 }

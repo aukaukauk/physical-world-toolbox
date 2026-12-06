@@ -34,6 +34,7 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringArrayResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -41,6 +42,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import dev.toolbox.R
@@ -321,6 +323,10 @@ private fun LocatingPanel(place: PlaceState, onRetry: () -> Unit) {
 /** 地平线圆半径占正方形边长的比例，和卫星天空图一样（原型 150 / 350）。 */
 private const val HORIZON_FRACTION = 150f / 350f
 
+/** 「北」离图上沿的距离，和它与地平线外圈之间至少留的空。 */
+private val NORTH_TOP = 4.dp
+private val NORTH_GAP = 2.dp
+
 /**
  * 天空图：圆心是头顶，外圈是地平线，内圈是仰角 60° 和 30°，北在上方（画法和卫星天空图一样）。
  * 图上是选中那次过境的轨迹（看得见的一段用墨色，其余用参考线的颜色）、正在过境时它此刻的位置（实心圆），
@@ -337,13 +343,18 @@ private fun SkyStage(state: SatPassUiState, pointer: () -> Attitude?) {
     val live = state.live
     val showPointer = state.guide?.hasSensors == true
     val declination = state.declinationDeg
+    // 「北」写在图的上沿，大字体下字变高：地平线圆按它的实际行高让出位置（和卫星天空图一样），刻度跟着圆走
+    val measurer = rememberTextMeasurer()
+    val northText = stringResource(R.string.satpass_north)
+    val northStyle = typography.bodyStrong.copy(fontWeight = FontWeight.ExtraBold)
+    val northHeightPx = remember(northText, northStyle, measurer) { measurer.measure(northText, northStyle).size.height }
     InstrumentStage(
         containerColor = category.container,
         modifier = Modifier.clearAndSetSemantics { contentDescription = description },
     ) {
         Canvas(Modifier.fillMaxSize()) {
             val c = center
-            val horizon = size.minDimension * HORIZON_FRACTION
+            val horizon = SkyMath.horizonPx(size.minDimension, HORIZON_FRACTION, northHeightPx.toFloat(), NORTH_TOP.toPx(), NORTH_GAP.toPx())
             val stroke = 3.dp.toPx()
             for (el in floatArrayOf(0f, 30f, 60f)) {
                 drawCircle(colors.guide, radius = SkyMath.ringRadius(el) * horizon - stroke / 2, center = c, style = Stroke(stroke))
@@ -377,14 +388,17 @@ private fun SkyStage(state: SatPassUiState, pointer: () -> Attitude?) {
             }
         }
         BoxWithConstraints(Modifier.fillMaxSize()) {
-            val horizon = maxWidth * HORIZON_FRACTION
+            val horizon = with(LocalDensity.current) {
+                val side = minOf(constraints.maxWidth, constraints.maxHeight).toFloat()
+                SkyMath.horizonPx(side, HORIZON_FRACTION, northHeightPx.toFloat(), NORTH_TOP.toPx(), NORTH_GAP.toPx()).toDp()
+            }
             Text(
-                text = stringResource(R.string.satpass_north),
-                style = typography.bodyStrong.copy(fontWeight = FontWeight.ExtraBold),
+                text = northText,
+                style = northStyle,
                 color = colors.ink,
                 modifier = Modifier
                     .align(Alignment.TopCenter)
-                    .padding(top = 4.dp),
+                    .padding(top = NORTH_TOP),
             )
             // 环的标注在竖线右边、紧贴环线内侧，和卫星天空图一样
             val labelStyle = typography.numericAxis.copy(fontWeight = FontWeight.Bold)

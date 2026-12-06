@@ -252,11 +252,12 @@ private fun HeroBody(state: CellSignalUiState, shown: CellPageStatus) {
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.Bottom,
             ) {
+                // 单位和信号条之间留空，不然「dBm」的 m 贴着第一格，像连成一串
                 HeroReading(
                     value = value,
                     unit = stringResource(R.string.unit_dbm),
                     style = typography.readingPanelCompact,
-                    modifier = Modifier.weight(1f, fill = false),
+                    modifier = Modifier.weight(1f, fill = false).padding(end = 12.dp),
                 )
                 LevelBars(state.bars)
             }
@@ -427,7 +428,12 @@ internal fun CardHeader(title: String, tag: String?, caption: String?) {
         verticalArrangement = Arrangement.spacedBy(2.dp),
         itemVerticalAlignment = Alignment.CenterVertically,
     ) {
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+        // 标题和右边的说明之间至少留 12 dp，留不出时说明换到下一行开头，不贴着标题挤在同一行
+        Row(
+            modifier = Modifier.padding(end = 12.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
             Text(title, style = ToolboxTheme.typography.cardTitle, color = colors.ink)
             if (tag != null) Tag(tag, compact = true)
         }
@@ -474,7 +480,8 @@ private fun CellRowView(row: CellRow) {
             .clearAndSetSemantics { contentDescription = description },
         verticalArrangement = Arrangement.spacedBy(3.dp),
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
+        // 标题末尾的编号和信号强度之间留空，不然「PCI 302」「−106 dBm」读起来像减法
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(title, style = typography.segment, color = colors.ink, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
             NumericText(power, style = typography.numericLabel, color = colors.ink, autoShrink = false)
         }

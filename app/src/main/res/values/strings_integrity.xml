@@ -36,7 +36,7 @@
     <!-- 读数格 -->
     <string name="integrity_agc_l1">AGC L1</string>
     <string name="integrity_agc_l5">AGC L5</string>
-    <string name="integrity_cn0_top">强星平均 C/N0</string>
+    <string name="integrity_cn0_top">强星平均 C/\u2060N0</string>
     <string name="integrity_agc_value">%1$s dB</string>
     <string name="integrity_agc_value_delta">%1$s dB (%2$s)</string>
     <string name="integrity_cn0_value">%1$s dB-Hz</string>

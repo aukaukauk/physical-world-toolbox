@@ -27,8 +27,9 @@
 
     <string name="sky_used">参与定位</string>
     <string name="sky_visible">可见</string>
-    <string name="sky_accuracy">水平精度 m</string>
+    <string name="sky_accuracy">水平精度</string>
     <string name="sky_accuracy_value">±%1$s</string>
+    <string name="sky_accuracy_unit">m</string>
 
     <string name="sky_cn0_title">信噪比 C/N0</string>
     <string name="sky_cn0_caption">最强 %1$s\u00A0dB-Hz · 浅色为未参与定位</string>

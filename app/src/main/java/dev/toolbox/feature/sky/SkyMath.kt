@@ -4,6 +4,7 @@ import dev.toolbox.core.source.gnss.Constellation
 import dev.toolbox.core.source.gnss.Satellite
 import kotlin.math.PI
 import kotlin.math.cos
+import kotlin.math.min
 import kotlin.math.sin
 
 /**
@@ -25,6 +26,13 @@ object SkyMath {
 
     /** 参考环（仰角）的半径，单位同 [polar]。 */
     fun ringRadius(elevationDegrees: Float): Float = (90f - elevationDegrees) / 90f
+
+    /**
+     * 地平线圆的半径（px）：平时是边长 [sidePx] 的 [fraction]；图上沿写着一行高 [labelHeightPx] 的「北」，
+     * 离上沿 [topPadPx]，圆的顶端至少还要再往下留 [gapPx]。大字体下字变高，圆跟着缩小，字不压在外圈上。
+     */
+    fun horizonPx(sidePx: Float, fraction: Float, labelHeightPx: Float, topPadPx: Float, gapPx: Float): Float =
+        min(sidePx * fraction, sidePx / 2 - topPadPx - labelHeightPx - gapPx)
 
     /** 图形直径（dp）：C/N0 12 → 10 dp，48 → 26 dp，超出范围的取端点。和原型一致。 */
     fun markerDiameterDp(cn0DbHz: Float): Float = 10f + (cn0DbHz.coerceIn(12f, 48f) - 12f) / 36f * 16f
