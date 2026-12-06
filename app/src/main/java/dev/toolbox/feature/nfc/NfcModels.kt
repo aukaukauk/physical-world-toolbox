@@ -660,6 +660,34 @@ fun dumpLines(chip: Type2Chip?, dump: PageDump): List<DumpLine> {
     return read + ULTRALIGHT_C_KEY_PAGES.map { DumpLine(pageHex(it), hex = null, ascii = null, role = PageRole.KEY) }
 }
 
+/** 内存转储里列与列之间空两格。 */
+private const val DUMP_COLUMN_GAP = "  "
+
+/** 内存转储的一行：页号、四个字节（读不出时换成 [unreadable]）、ASCII、作用说明 [role]，读不出的页没有 ASCII 列。 */
+fun dumpRowText(line: DumpLine, unreadable: String, role: String?): String =
+    listOfNotNull(line.page, line.hex ?: unreadable, line.ascii, role).joinToString(DUMP_COLUMN_GAP)
+
+/** 页号连同后面的列间空格，每页都一样，后面就是字节那一列。 */
+const val DUMP_PAGE_PREFIX = "00$DUMP_COLUMN_GAP"
+
+/** 读得出的页上作用说明前面那一段（页号、字节、ASCII 和列间空格）。每页字数一样，等宽字体下量它就是作用说明那一列的起点。 */
+val DUMP_ROLE_PREFIX: String = dumpRowText(DumpLine("00", "00 00 00 00", "....", null), unreadable = "", role = "")
+
+/** 缩进以后一行至少还要放得下几个字（em）：最短的作用说明「配置」「密码」是两个字。 */
+private const val DUMP_MIN_REST_EM = 2f
+
+/**
+ * 内存转储续行的悬挂缩进，单位是字号的倍数（em）。[rolePrefix]、[pagePrefix] 是 [DUMP_ROLE_PREFIX]、[DUMP_PAGE_PREFIX]
+ * 量出来的宽度，[fontSize] 是字号，[width] 是可用宽度，单位都相同。
+ * 作用说明放不下折行时，续行缩进到作用说明那一列；那一列放不下两个字（字号更大）时退到字节那一列。
+ * 两种都让续行不从页号那一列开始、看着像多出来一页。连字节那一列也放不下两个字时返回 0。
+ */
+fun dumpRestIndentEm(rolePrefix: Float, pagePrefix: Float, fontSize: Float, width: Float): Float {
+    if (fontSize <= 0f) return 0f
+    val prefix = listOf(rolePrefix, pagePrefix).firstOrNull { it + DUMP_MIN_REST_EM * fontSize <= width } ?: return 0f
+    return prefix / fontSize
+}
+
 /** 页号写成两位十六进制。 */
 fun pageHex(page: Int): String = "%02X".format(Locale.ROOT, page)
 

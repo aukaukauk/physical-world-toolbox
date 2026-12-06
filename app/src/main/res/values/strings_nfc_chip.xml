@@ -41,9 +41,9 @@
 
     <!-- 页的作用 -->
     <string name="nfc_chip_role_uid">UID</string>
-    <string name="nfc_chip_role_internal_lock">内部 / 锁定位</string>
+    <string name="nfc_chip_role_internal_lock">内部 / 锁\u2060定\u2060位</string>
     <string name="nfc_chip_role_capability">能力容器（CC）</string>
-    <string name="nfc_chip_role_dynamic_lock">动态锁定位</string>
+    <string name="nfc_chip_role_dynamic_lock">动态锁\u2060定\u2060位</string>
     <string name="nfc_chip_role_config">配置</string>
     <string name="nfc_chip_role_password">密码</string>
     <string name="nfc_chip_role_password_ack">密码应答</string>

@@ -57,6 +57,52 @@ class NfcChipFactsTest {
     }
 
     @Test
+    fun `dump rows join columns with two spaces`() {
+        val unreadable = "—— —— —— ——"
+        assertEquals("04  48 69 21 0A  Hi!.", dumpRowText(DumpLine("04", "48 69 21 0A", "Hi!.", null), unreadable, null))
+        assertEquals("03  E1 10 12 00  ....  CC", dumpRowText(DumpLine("03", "E1 10 12 00", "....", PageRole.CAPABILITY), unreadable, "CC"))
+        assertEquals("2A  —— —— —— ——  配置", dumpRowText(DumpLine("2A", null, null, PageRole.CONFIG), unreadable, "配置"))
+    }
+
+    @Test
+    fun `bytes and role start right after the measured prefixes`() {
+        val pages = List<ByteArray?>(45) { page(0, 0, 0, 0) }.toMutableList()
+        pages[2] = page(0x52, 0x48, 0x00, 0x00)
+        pages[0x2B] = page(0xFF, 0x7F, 0x20, 0x7E)
+        pages[0x2C] = null
+        val unreadable = "—— —— —— ——"
+        val lines = dumpLines(Type2Chip.NTAG213, PageDump(pages, 0x2C))
+        assertTrue(DUMP_ROLE_PREFIX.startsWith(DUMP_PAGE_PREFIX))
+        for (line in lines) {
+            val row = dumpRowText(line, unreadable, role = "作用")
+            assertEquals(row, DUMP_PAGE_PREFIX.length, row.indexOf(line.hex ?: unreadable))
+        }
+        val readableWithRole = lines.filter { it.hex != null && it.role != null }
+        assertEquals(8, readableWithRole.size)
+        for (line in readableWithRole) {
+            val row = dumpRowText(line, unreadable, role = "作用")
+            assertEquals(row, DUMP_ROLE_PREFIX.length, row.lastIndexOf("作用"))
+        }
+    }
+
+    @Test
+    fun `continuation lines hang under the role column or else the byte column`() {
+        // 系统等宽字体每字约 0.6 em；360 dp 屏的卡片内宽 288 dp
+        val roleEm = DUMP_ROLE_PREFIX.length * 0.6f
+        val pageEm = DUMP_PAGE_PREFIX.length * 0.6f
+        fun indent(fontSize: Float) = dumpRestIndentEm(roleEm * fontSize, pageEm * fontSize, fontSize, 288f)
+        // 字体 1.3 倍：12 sp → 15.6 dp，作用说明前面约 215 dp，后面还有约 73 dp
+        assertEquals(roleEm, indent(15.6f), 1e-4f)
+        // 字体 2.0 倍：12 sp → 24 dp，作用说明前面那一段本身就放不下，退到字节那一列
+        assertEquals(pageEm, indent(24f), 1e-4f)
+        // 作用说明前面那一段放得下，后面不到两个字，也退到字节那一列
+        assertEquals(40f / 15.6f, dumpRestIndentEm(260f, 40f, 15.6f, 288f), 1e-4f)
+        // 连页号后面都放不下两个字
+        assertEquals(0f, dumpRestIndentEm(300f, 270f, 15.6f, 288f), 0f)
+        assertEquals(0f, dumpRestIndentEm(100f, 20f, 0f, 288f), 0f)
+    }
+
+    @Test
     fun `lock bytes come from page 2`() {
         fun lockFacts(b2: Int, b3: Int): ChipFacts? {
             val pages = List<ByteArray?>(16) { page(0, 0, 0, 0) }.toMutableList()

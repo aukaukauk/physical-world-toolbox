@@ -1,20 +1,26 @@
 package dev.toolbox.feature.nfc
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.text.style.TextIndent
 import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import dev.toolbox.R
 import dev.toolbox.core.nfc.ChipInspection
@@ -109,10 +115,7 @@ internal fun MemoryCard(memory: MemoryFacts) {
     val shown = if (collapsible && !showAll) memory.lines.take(MEMORY_PREVIEW_PAGES) else memory.lines
     val missing = stringResource(R.string.value_missing)
     val unreadable = List(4) { missing + missing }.joinToString(" ")
-    val text = shown.map { line ->
-        val role = line.role?.let { roleText(it) }
-        listOfNotNull(line.page, line.hex ?: unreadable, line.ascii, role).joinToString("  ")
-    }.joinToString("\n")
+    val text = shown.map { line -> dumpRowText(line, unreadable, line.role?.let { roleText(it) }) }.joinToString("\n")
     ControlCard(
         title = stringResource(R.string.nfc_chip_memory_title),
         trailing = {
@@ -126,12 +129,30 @@ internal fun MemoryCard(memory: MemoryFacts) {
         // 十六进制大段文本让读屏逐字念没法听，换成一句概括；读不出的页和密码页另有说明行
         val description = stringResource(R.string.nfc_chip_memory_description, memory.pages, shown.size)
         // 等宽字体才能让页号、字节、ASCII 三列上下对齐；固定行高让带中文作用说明的行和其他行一样高
-        Text(
-            text,
-            style = typography.numericCaption.copy(fontFamily = FontFamily.Monospace, fontFeatureSettings = null, lineHeight = 18.sp),
-            color = colors.ink,
-            modifier = Modifier.semantics { contentDescription = description },
-        )
+        val style = typography.numericCaption.copy(fontFamily = FontFamily.Monospace, fontFeatureSettings = null, lineHeight = 18.sp)
+        val measurer = rememberTextMeasurer()
+        val density = LocalDensity.current
+        BoxWithConstraints {
+            val width = constraints.maxWidth
+            // 一页放不下折行时，续行悬挂缩进到作用说明那一列（字号更大时退到字节那一列），不落到页号下面。
+            // 每页一行正好是一个段落，TextIndent 按段落生效，只有续行缩进。各机型等宽字体的字宽不同，按当前字体实际量；
+            // 前缀末尾是空格，接一个字再取位置，行尾空格不一定算进量出的宽度
+            val indentEm = remember(style, measurer, density, width) {
+                val sample = measurer.measure(DUMP_ROLE_PREFIX + "0", style)
+                dumpRestIndentEm(
+                    rolePrefix = sample.getHorizontalPosition(DUMP_ROLE_PREFIX.length, usePrimaryDirection = true),
+                    pagePrefix = sample.getHorizontalPosition(DUMP_PAGE_PREFIX.length, usePrimaryDirection = true),
+                    fontSize = with(density) { style.fontSize.toPx() },
+                    width = width.toFloat(),
+                )
+            }
+            Text(
+                text,
+                style = if (indentEm > 0f) style.copy(textIndent = TextIndent(restLine = indentEm.em)) else style,
+                color = colors.ink,
+                modifier = Modifier.semantics { contentDescription = description },
+            )
+        }
         if (collapsible) {
             SmallPillButton(
                 text = if (showAll) {

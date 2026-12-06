@@ -387,7 +387,8 @@ private fun AdvertisementCard(state: BleSensorUiState) {
             )
         }
         Separator()
-        FieldRow(stringResource(R.string.blesensor_ad_update), stringResource(R.string.blesensor_ad_update_value))
+        // 更新规则的后半句连成一段，只在逗号后折行；放在标签右边时，大字体下那一列放不下这一段，会从字中间硬断
+        StackedFieldRow(stringResource(R.string.blesensor_ad_update), stringResource(R.string.blesensor_ad_update_value))
         if (state.running && state.sentPayload != null) {
             Text(
                 stringResource(if (state.connectable) R.string.blesensor_ad_connectable else R.string.blesensor_ad_not_connectable),
@@ -460,7 +461,7 @@ private fun FieldRow(label: String, value: String) {
     }
 }
 
-/** 标签在上、值在下的一行：值有两行，放在标签右边会挤成窄窄一列。和「字节」那一行同一种排法。 */
+/** 标签在上、值在下的一行：值有两行或是一整句，放在标签右边会挤成窄窄一列。和「字节」那一行同一种排法。 */
 @Composable
 private fun StackedFieldRow(label: String, value: String) {
     val colors = ToolboxTheme.colors
