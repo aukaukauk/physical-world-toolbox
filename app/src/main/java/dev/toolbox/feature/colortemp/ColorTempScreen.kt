@@ -258,7 +258,8 @@ private fun ReadingPanel(state: ColorTempUiState, camera: CameraStatus) {
             state.offLocus -> stringResource(R.string.colortemp_off_locus)
             else -> null
         }
-        if (line != null) Text(line, style = typography.bodyStrong, color = colors.ink)
+        // 这一行一直占着位置，没有提示时是空的一行：提示出现、消失时主读数区的高度不跳
+        Text(line.orEmpty(), style = typography.bodyStrong, color = colors.ink)
     }
 }
 

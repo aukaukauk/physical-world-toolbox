@@ -41,6 +41,15 @@ internal object ColorTempMath {
     /** |Duv| 超过它，光色明显偏绿或偏品红，不像白光，色温的意义不大。 */
     const val OFF_LOCUS_DUV = 0.02
 
+    /**
+     * 画面太暗 / 太亮的阈值（画面中心的平均亮度 Y，0..255），带回差（见 [exposureHint]）：
+     * Y 低于 [DARK_ENTER_Y] 算太暗，回到 [DARK_EXIT_Y] 以上才不算；太亮同理。
+     */
+    const val DARK_ENTER_Y = 20.0
+    const val DARK_EXIT_Y = 26.0
+    const val BRIGHT_ENTER_Y = 240.0
+    const val BRIGHT_EXIT_Y = 234.0
+
     // ── 色度坐标 ──
 
     fun xyToUv(x: Double, y: Double): DoubleArray {
@@ -225,6 +234,20 @@ internal object ColorTempMath {
     fun daylightPresetXy(linear: DoubleArray): DoubleArray? {
         val xyz = apply(SRGB_TO_XYZ, linear)
         return xyzToXy(apply(D65_TO_D55, xyz))
+    }
+
+    // ── 曝光提示 ──
+
+    /**
+     * 这一帧的曝光提示。[previous] 是上一帧的结果：Y 落在进入和退出两个阈值之间时保持原样，
+     * 画面亮度在阈值附近来回（噪声、自动曝光的小幅调整）时提示不会一帧出现、一帧消失。
+     */
+    fun exposureHint(previous: ColorTempHint?, meanY: Double): ColorTempHint? = when {
+        meanY < DARK_ENTER_Y -> ColorTempHint.DARK
+        meanY > BRIGHT_ENTER_Y -> ColorTempHint.BRIGHT
+        previous == ColorTempHint.DARK && meanY < DARK_EXIT_Y -> ColorTempHint.DARK
+        previous == ColorTempHint.BRIGHT && meanY > BRIGHT_EXIT_Y -> ColorTempHint.BRIGHT
+        else -> null
     }
 
     // ── 显示 ──

@@ -1,5 +1,6 @@
 package dev.toolbox.feature.colorpick
 
+import dev.toolbox.core.camera.ColorMath
 import dev.toolbox.core.camera.Hsl
 import dev.toolbox.core.camera.Rgb
 import dev.toolbox.core.camera.YuvMean
@@ -7,6 +8,9 @@ import kotlin.math.roundToInt
 
 /** 取样区域的曝光情况：太暗、接近过曝时颜色不可靠。 */
 enum class SampleExposure { OK, DARK, BRIGHT }
+
+/** 复制颜色用的写法：点哪种读数就复制哪种（见 [ColorPickMath.copyText]）。 */
+enum class ColorFormat { HEX, RGB, HSL }
 
 /** 色彩侦测的纯计算：取样平滑、文字格式、取色历史。 */
 internal object ColorPickMath {
@@ -53,9 +57,27 @@ internal object ColorPickMath {
     fun rgbText(c: Rgb): String = "${c.r} ${c.g} ${c.b}"
 
     /** 「205° 42%」：色相和饱和度（原稿的写法）；明度另外显示。 */
-    fun hueSaturationText(h: Hsl): String = "${h.h.roundToInt() % 360}° ${(h.s * 100).roundToInt()}%"
+    fun hueSaturationText(h: Hsl): String = "${hueDegrees(h)}° ${percent(h.s)}%"
 
-    fun percentText(fraction: Double): String = "${(fraction * 100).roundToInt()}%"
+    fun percentText(fraction: Double): String = "${percent(fraction)}%"
+
+    /**
+     * 复制到剪贴板的文字，用 CSS 的写法，能直接粘进样式表和常见设计工具的颜色框：
+     * 「#0876E9」「rgb(8, 118, 233)」「hsl(211, 93%, 47%)」。
+     * HSL 的取整和页面上显示的一样（色相取整后 360° 算 0°，饱和度、明度取整到 1%），复制的和看到的是同一组数。
+     */
+    fun copyText(c: Rgb, format: ColorFormat): String = when (format) {
+        ColorFormat.HEX -> c.hex
+        ColorFormat.RGB -> "rgb(${c.r}, ${c.g}, ${c.b})"
+        ColorFormat.HSL -> {
+            val h = ColorMath.rgbToHsl(c)
+            "hsl(${hueDegrees(h)}, ${percent(h.s)}%, ${percent(h.l)}%)"
+        }
+    }
+
+    private fun hueDegrees(h: Hsl): Int = h.h.roundToInt() % 360
+
+    private fun percent(fraction: Double): Int = (fraction * 100).roundToInt()
 
     /** 新取的颜色放最前面；和最前面那个一样就不重复记；最多 [HISTORY_MAX] 个。 */
     fun pushHistory(history: List<Rgb>, c: Rgb): List<Rgb> {

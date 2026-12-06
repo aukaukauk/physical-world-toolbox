@@ -6,10 +6,6 @@
     <string name="barcode_close_info">关闭说明卡</string>
 
     <!-- 读数区 -->
-    <string name="barcode_chip_qr">二维码 · 版本 %1$d</string>
-    <string name="barcode_chip_ean">EAN-13</string>
-    <string name="barcode_chip_code128">Code 128 · %1$d 个字符</string>
-    <string name="barcode_chip_invalid">还不能生成</string>
     <string name="barcode_preview_description">条码预览，内容：%1$s</string>
     <string name="barcode_preview_empty">条码预览：还没有能生成的内容</string>
     <string name="barcode_summary_wifi">Wi-Fi：%1$s</string>

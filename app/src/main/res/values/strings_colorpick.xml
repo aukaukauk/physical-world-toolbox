@@ -28,6 +28,9 @@
     <string name="colorpick_frozen">已冻结 · 点击继续</string>
     <string name="colorpick_copy">复制 HEX</string>
     <string name="colorpick_copied">已复制</string>
+    <string name="colorpick_copy_hex_action">复制 HEX 格式的颜色值</string>
+    <string name="colorpick_copy_rgb_action">复制 RGB 格式的颜色值</string>
+    <string name="colorpick_copy_hsl_action">复制 HSL 格式的颜色值</string>
     <string name="colorpick_clip_label">颜色</string>
 
     <string name="colorpick_info_what">画面中心一小块区域的平均颜色。</string>

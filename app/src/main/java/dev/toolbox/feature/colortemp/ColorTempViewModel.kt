@@ -190,14 +190,11 @@ class ColorTempViewModel(
         return ColorTempMath.daylightPresetXy(ColorTempMath.yuvToLinear(m.y, m.u, m.v))
     }
 
+    /** 太暗 / 太亮，接着上一次发布的提示判断（带回差，见 [ColorTempMath.exposureHint]）。 */
     private fun exposureHint(frame: CameraFrame): ColorTempHint? {
         val m = YuvSampling.mean(frame, YuvSampling.centerSquare(frame.width, frame.height, CENTER_FRACTION), step = 8)
-        return when {
-            m.count == 0 -> null
-            m.y < DARK_Y -> ColorTempHint.DARK
-            m.y > BRIGHT_Y -> ColorTempHint.BRIGHT
-            else -> null
-        }
+        if (m.count == 0) return null
+        return ColorTempMath.exposureHint(hint.value, m.y)
     }
 
     @Volatile
@@ -245,8 +242,6 @@ class ColorTempViewModel(
 
     private companion object {
         const val CENTER_FRACTION = 0.6f
-        const val DARK_Y = 20.0
-        const val BRIGHT_Y = 240.0
     }
 }
 

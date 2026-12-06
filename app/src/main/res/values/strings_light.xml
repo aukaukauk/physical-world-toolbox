@@ -6,7 +6,6 @@
     <string name="light_info_title">说明卡</string>
     <string name="light_close_info">关闭说明卡</string>
 
-    <string name="light_chip_screen">可能受屏幕亮度影响</string>
     <string name="light_unit">lx</string>
     <string name="light_reference">≈ %1$s</string>
     <string name="light_ref_darker_than_moonlight">比月光还暗</string>

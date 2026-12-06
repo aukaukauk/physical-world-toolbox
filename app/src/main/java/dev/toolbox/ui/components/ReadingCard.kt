@@ -53,6 +53,7 @@ enum class ReadingCardSize {
  * @param numeric 读数是数字时用 Space Grotesk；为 false 时用系统字体（例如「良好」这种文字状态）。
  * @param caption 读数下面的一行说明，例如首页常用读数的单位「lux」。
  * @param onClick 不为 null 时整张卡可点，带按下缩放。
+ * @param onClickLabel 可点时读屏念的「点了做什么」，例如「复制 RGB 格式的颜色值」；为 null 时只念「点按两次即可激活」。
  * @param sharedKey 可点时点开的页面的路由：页面从这张卡展开、关闭时收回来（[sharedCard]）。
  */
 @Composable
@@ -65,6 +66,7 @@ fun ReadingCard(
     numeric: Boolean = true,
     caption: String? = null,
     onClick: (() -> Unit)? = null,
+    onClickLabel: String? = null,
     sharedKey: String? = null,
 ) {
     val colors = ToolboxTheme.colors
@@ -81,7 +83,7 @@ fun ReadingCard(
     val labelStyle = typography.label.copy(lineHeight = LabelLineHeight, lineHeightStyle = LabelLineStyle).headingLineBreak()
     Column(
         modifier = modifier
-            .then(if (onClick != null) Modifier.sharedCard(sharedKey, ToolboxTheme.shapes.card).pressable(onClick = onClick) else Modifier)
+            .then(if (onClick != null) Modifier.sharedCard(sharedKey, ToolboxTheme.shapes.card).pressable(onClickLabel = onClickLabel, onClick = onClick) else Modifier)
             .clip(ToolboxTheme.shapes.card)
             .background(container)
             .padding(horizontal = 14.dp, vertical = 12.dp),

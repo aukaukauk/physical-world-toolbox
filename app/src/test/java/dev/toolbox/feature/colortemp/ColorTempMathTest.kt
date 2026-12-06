@@ -149,6 +149,53 @@ class ColorTempMathTest {
         assertEquals(1f, ColorTempMath.scalePosition(12000.0), 0f)
     }
 
+    /** 一串逐帧的画面亮度依次喂给 [ColorTempMath.exposureHint]，返回每一帧的提示。 */
+    private fun hints(vararg ys: Double, start: ColorTempHint? = null): List<ColorTempHint?> {
+        var h = start
+        return ys.map { y -> ColorTempMath.exposureHint(h, y).also { h = it } }
+    }
+
+    @Test
+    fun darkHintNeedsToClearTheExitThreshold() {
+        val dark = ColorTempHint.DARK
+        // 进入：低于 20 才算太暗
+        assertEquals(listOf(null, null, dark), hints(30.0, 20.0, 19.9))
+        // 退出：在 20–26 之间保持，到 26 才不算
+        assertEquals(listOf(dark, dark, dark, null), hints(19.0, 22.0, 25.9, 26.0))
+        // 没进过太暗时，20–26 之间就是正常
+        assertEquals(listOf(null, null), hints(21.0, 25.0))
+    }
+
+    @Test
+    fun brightHintNeedsToClearTheExitThreshold() {
+        val bright = ColorTempHint.BRIGHT
+        assertEquals(listOf(null, null, bright), hints(200.0, 240.0, 240.1))
+        assertEquals(listOf(bright, bright, bright, null), hints(241.0, 238.0, 234.1, 234.0))
+        assertEquals(listOf(null, null), hints(235.0, 239.0))
+    }
+
+    @Test
+    fun brightnessHoveringAtTheThresholdDoesNotFlicker() {
+        // 真机上那种情况：画面亮度在 20 上下来回。没有回差时提示每一帧都在出现、消失
+        val ys = doubleArrayOf(21.0, 19.5, 20.5, 19.8, 21.5, 19.9, 22.0, 20.1, 23.0, 19.7, 21.0)
+        val h = hints(*ys)
+        val flips = h.zipWithNext().count { (a, b) -> a != b }
+        assertEquals("只在第一次低于 20 时出现一次，之后一直保持", 1, flips)
+        assertEquals(ColorTempHint.DARK, h.last())
+        val bright = doubleArrayOf(239.0, 240.5, 239.5, 240.2, 238.0, 241.0, 236.0)
+        assertEquals(1, hints(*bright).zipWithNext().count { (a, b) -> a != b })
+    }
+
+    @Test
+    fun hintJumpsStraightBetweenDarkAndBright() {
+        assertEquals(listOf(ColorTempHint.BRIGHT), hints(250.0, start = ColorTempHint.DARK))
+        assertEquals(listOf(ColorTempHint.DARK), hints(5.0, start = ColorTempHint.BRIGHT))
+        // 从太亮直接落到正常范围中间：不再是太亮
+        assertEquals(listOf(null), hints(128.0, start = ColorTempHint.BRIGHT))
+        // 读不出亮度（NaN）不算太暗也不算太亮
+        assertEquals(listOf(null), hints(Double.NaN, start = ColorTempHint.DARK))
+    }
+
     @Test
     fun uiStateFlags() {
         assertTrue(ColorTempUiState(kelvin = 1800.0).outOfRange)

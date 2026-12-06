@@ -70,6 +70,7 @@ import dev.toolbox.ui.components.SecondaryActionButton
 import dev.toolbox.ui.components.ToolActionRow
 import dev.toolbox.ui.components.ToolScaffold
 import dev.toolbox.ui.components.ViewfinderOverlay
+import dev.toolbox.ui.components.pressable
 import dev.toolbox.ui.theme.ToolboxDimens
 import dev.toolbox.ui.theme.ToolboxTheme
 
@@ -98,10 +99,11 @@ fun ColorPickRoute(nav: AppNavigator) {
         onBack = nav::back,
         onToggleFreeze = vm::toggleFreeze,
         onPickHistory = vm::pickHistory,
-        onCopy = {
+        onCopy = { format ->
             state.color?.let { c ->
-                context.getSystemService(ClipboardManager::class.java)?.setPrimaryClip(ClipData.newPlainText(clipLabel, c.hex))
-                vm.onCopied()
+                val text = ColorPickMath.copyText(c, format)
+                context.getSystemService(ClipboardManager::class.java)?.setPrimaryClip(ClipData.newPlainText(clipLabel, text))
+                vm.onCopied(format)
             }
         },
         preview = { CameraPreview(session, Modifier.fillMaxSize()) },
@@ -112,6 +114,7 @@ fun ColorPickRoute(nav: AppNavigator) {
  * 色彩侦测页面（无状态）。
  *
  * @param camera 相机会话的状态（打开中 / 已打开 / 打不开）。
+ * @param onCopy 按给的写法复制当前颜色：底部按钮和主读数区的 HEX 复制 HEX，RGB、HSL 两格各复制自己的写法。
  * @param preview 取景框里的相机画面；预览图里不传。
  */
 @Composable
@@ -124,7 +127,7 @@ fun ColorPickScreen(
     onBack: () -> Unit,
     onToggleFreeze: () -> Unit,
     onPickHistory: (Int) -> Unit,
-    onCopy: () -> Unit,
+    onCopy: (ColorFormat) -> Unit,
     modifier: Modifier = Modifier,
     preview: @Composable BoxScope.() -> Unit = {},
 ) {
@@ -160,8 +163,8 @@ fun ColorPickScreen(
                 },
                 secondary = {
                     SecondaryActionButton(
-                        text = stringResource(if (state.copied) R.string.colorpick_copied else R.string.colorpick_copy),
-                        onClick = onCopy,
+                        text = stringResource(if (state.copied == ColorFormat.HEX) R.string.colorpick_copied else R.string.colorpick_copy),
+                        onClick = { onCopy(ColorFormat.HEX) },
                         enabled = color != null,
                     )
                 },
@@ -205,8 +208,12 @@ fun ColorPickScreen(
                 } else {
                     stringResource(R.string.colorpick_waiting)
                 }
+                // 有颜色时点色块和 HEX 读数这一行也复制 HEX（反馈在底部「复制 HEX」按钮上）；还没取到时只是一句提示，不可点
+                val copyHexLabel = stringResource(R.string.colorpick_copy_hex_action)
                 Row(
-                    modifier = Modifier.semantics(mergeDescendants = true) { contentDescription = description },
+                    modifier = Modifier
+                        .then(if (color != null) Modifier.pressable(onClickLabel = copyHexLabel) { onCopy(ColorFormat.HEX) } else Modifier)
+                        .semantics(mergeDescendants = true) { contentDescription = description },
                     horizontalArrangement = Arrangement.spacedBy(14.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
@@ -239,17 +246,28 @@ fun ColorPickScreen(
             }
         }
         val hsl = state.hsl
+        val copied = stringResource(R.string.colorpick_copied)
+        // 点 RGB、HSL 两格复制各自的写法；复制后那一格的说明行显示「已复制」两秒。亮度不是颜色的写法，不可点
         ReadingCardRow {
             ReadingCard(
                 label = stringResource(R.string.colorpick_rgb),
                 value = color?.let(ColorPickMath::rgbText) ?: missing,
                 size = ReadingCardSize.Compact,
+                caption = copied.takeIf { state.copied == ColorFormat.RGB },
+                onClick = if (color != null) ({ onCopy(ColorFormat.RGB) }) else null,
+                onClickLabel = stringResource(R.string.colorpick_copy_rgb_action),
             )
             ReadingCard(
                 label = stringResource(R.string.colorpick_hsl),
                 value = hsl?.let(ColorPickMath::hueSaturationText) ?: missing,
                 size = ReadingCardSize.Compact,
-                caption = hsl?.let { stringResource(R.string.colorpick_hsl_lightness, ColorPickMath.percentText(it.l)) },
+                caption = if (state.copied == ColorFormat.HSL) {
+                    copied
+                } else {
+                    hsl?.let { stringResource(R.string.colorpick_hsl_lightness, ColorPickMath.percentText(it.l)) }
+                },
+                onClick = if (color != null) ({ onCopy(ColorFormat.HSL) }) else null,
+                onClickLabel = stringResource(R.string.colorpick_copy_hsl_action),
             )
             ReadingCard(
                 label = stringResource(R.string.colorpick_luminance),
@@ -334,7 +352,7 @@ private fun ColorPickLivePreview() = ColorPickPreviewFrame(ColorPickUiState(colo
 @Preview(name = "已冻结 · 有历史 · 360 dp 大字", widthDp = 360, heightDp = 800, fontScale = 1.3f)
 @Composable
 private fun ColorPickFrozenPreview() = ColorPickPreviewFrame(
-    ColorPickUiState(color = Rgb(0xC9, 0xA4, 0x6B), luma = 170.0, frozen = true, history = previewHistory, copied = true),
+    ColorPickUiState(color = Rgb(0xC9, 0xA4, 0x6B), luma = 170.0, frozen = true, history = previewHistory, copied = ColorFormat.RGB),
 )
 
 @Preview(name = "太暗", widthDp = 390, heightDp = 844)

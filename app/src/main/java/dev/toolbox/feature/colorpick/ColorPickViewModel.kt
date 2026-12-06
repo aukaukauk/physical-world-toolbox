@@ -24,13 +24,14 @@ import kotlinx.coroutines.launch
  * @property color 当前显示的颜色：冻结时是冻结那一刻（或从历史里点开）的颜色；还没取到时为 null。
  * @property luma 取样区的平均亮度 Y（0..255），判断太暗 / 过曝用。
  * @property history 这次进入页面后冻结过的颜色，最新的在前，最多 8 个，不保存。
+ * @property copied 刚复制过的写法，两秒后回到 null；点的那一格（HEX 是底部按钮）在这期间显示「已复制」。
  */
 data class ColorPickUiState(
     val color: Rgb? = null,
     val luma: Double? = null,
     val frozen: Boolean = false,
     val history: List<Rgb> = emptyList(),
-    val copied: Boolean = false,
+    val copied: ColorFormat? = null,
 ) {
     val hsl: Hsl? get() = color?.let(ColorMath::rgbToHsl)
 
@@ -54,7 +55,7 @@ class ColorPickViewModel : ViewModel() {
         val frozenColor: Rgb? = null,
         val frozenLuma: Double? = null,
         val history: List<Rgb> = emptyList(),
-        val copied: Boolean = false,
+        val copied: ColorFormat? = null,
     )
 
     private val controls = MutableStateFlow(Controls())
@@ -125,12 +126,13 @@ class ColorPickViewModel : ViewModel() {
 
     private var copiedJob: Job? = null
 
-    fun onCopied() {
-        controls.update { it.copy(copied = true) }
+    /** 页面把颜色按 [format] 的写法放进了剪贴板。 */
+    fun onCopied(format: ColorFormat) {
+        controls.update { it.copy(copied = format) }
         copiedJob?.cancel()
         copiedJob = viewModelScope.launch {
             delay(COPIED_MILLIS)
-            controls.update { it.copy(copied = false) }
+            controls.update { it.copy(copied = null) }
         }
     }
 

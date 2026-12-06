@@ -67,7 +67,6 @@ import dev.toolbox.ui.components.ReadingCard
 import dev.toolbox.ui.components.ReadingCardSize
 import dev.toolbox.ui.components.RecordingActionRow
 import dev.toolbox.ui.components.SecondaryActionButton
-import dev.toolbox.ui.components.StatusChip
 import dev.toolbox.ui.components.ToolScaffold
 import dev.toolbox.ui.theme.ToolboxTheme
 import dev.toolbox.ui.theme.collectAsStateWhenSettled
@@ -192,8 +191,8 @@ fun LightMeterScreen(
             DimOverlay(visible = state.dimmed, lux = state.lux, onExit = onExitDim)
         },
     ) {
+        // 「屏幕亮度会影响读数」不在这里标：说明卡「何时失灵」写着，并指向压暗模式
         InstrumentPanel(containerColor = category.container, verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            StatusChip(stringResource(R.string.light_chip_screen))
             if (!state.available) {
                 Text(
                     text = stringResource(R.string.light_no_sensor),

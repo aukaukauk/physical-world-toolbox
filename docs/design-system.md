@@ -266,7 +266,7 @@ debug 包每次请求打一行日志：`adb logcat -s ToolboxHaptics`，内容�
 | `SegmentedToggle(labels, selectedIndex, onSelect, modifier, disabledIndices)` | 页签式切换（白底槽里一个深色块）：工具 / 数据源、磁北 / 真北。读屏是 Tab。选参数值用下面的 `OptionGroup`。选中块会滑、能拖，见「动效」一节的「选中块」 |
 | `NumericText(text, modifier, style, color, textAlign, minFontSize, autoShrink)` | 单行读数，放不下自动缩小。只按宽度缩小：量文字时不受父布局的高度上限影响，放进固定高度的格子里也不会越缩越小。选出的字号和 Compose 的 `TextAutoSize.StepBased`（1 sp 一档）完全一样，但放得下时每次文字变化只试排一次，不再二分试排七八次 |
 | `HeroReading(value, unit, modifier, style = readingHero, color, unitStyle)` | 大读数 + 单位，基线对齐、间距 8。角度的「°」「′」「″」紧贴数字，和数字同一个字号（「12.3°」）；「°C」「m/s²」「lux」照常留间距 |
-| `ReadingCard(label, value, modifier, dark, size, numeric, caption, onClick)` | 读数卡，白 / 深两种；`size` 是 `ReadingCardSize.Compact/Small/Medium/Large`（18/24/28/30），Compact 用于色彩侦测的 RGB / HSL 三格。标签和说明行高固定 1.5 倍、字形按比例放置，拉丁字母（「RGB」「lux」）和中文（「亮度」「倾角」）并排时基线对齐 |
+| `ReadingCard(label, value, modifier, dark, size, numeric, caption, onClick, onClickLabel)` | 读数卡，白 / 深两种；可点时 `onClickLabel` 给读屏念「点了做什么」；`size` 是 `ReadingCardSize.Compact/Small/Medium/Large`（18/24/28/30），Compact 用于色彩侦测的 RGB / HSL 三格。标签和说明行高固定 1.5 倍、字形按比例放置，拉丁字母（「RGB」「lux」）和中文（「亮度」「倾角」）并排时基线对齐 |
 | `ReadingCardRow(modifier, spacing) { … }` | 一排等宽等高的卡片（读数卡、分类色块都可以）。高度按每格实际测量的最高值，不靠固有高度，所以格子里有 `FlowRow`、会换行的文字也不会被裁。水平仪、测光表、指南针以前用的绕路件 `EqualHeightCardRow` 已删除 |
 | `StatusChip(text, modifier, tone)` | 状态标签：`ChipTone.Ink`（深）、`Alert`（红）、`Track`（浅灰小号） |
 | `StatusChip(text, containerColor, contentColor, modifier)` | 自定颜色，颜色变化有过渡（水平仪反色） |

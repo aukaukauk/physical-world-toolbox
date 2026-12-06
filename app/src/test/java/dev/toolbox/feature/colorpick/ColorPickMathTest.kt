@@ -79,6 +79,50 @@ class ColorPickMathTest {
     }
 
     @Test
+    fun copiesInTheFormatThatWasTapped() {
+        // 真机截图里的那个蓝色
+        val c = Rgb(8, 118, 233)
+        assertEquals("#0876E9", ColorPickMath.copyText(c, ColorFormat.HEX))
+        assertEquals("rgb(8, 118, 233)", ColorPickMath.copyText(c, ColorFormat.RGB))
+        // 色相 210.67° 进到 211，饱和度 93.4% 舍到 93，明度 47.3% 舍到 47
+        assertEquals("hsl(211, 93%, 47%)", ColorPickMath.copyText(c, ColorFormat.HSL))
+    }
+
+    @Test
+    fun copyFormatsAtTheEdges() {
+        val black = Rgb(0, 0, 0)
+        assertEquals("#000000", ColorPickMath.copyText(black, ColorFormat.HEX))
+        assertEquals("rgb(0, 0, 0)", ColorPickMath.copyText(black, ColorFormat.RGB))
+        assertEquals("hsl(0, 0%, 0%)", ColorPickMath.copyText(black, ColorFormat.HSL))
+        val white = Rgb(255, 255, 255)
+        assertEquals("#FFFFFF", ColorPickMath.copyText(white, ColorFormat.HEX))
+        assertEquals("rgb(255, 255, 255)", ColorPickMath.copyText(white, ColorFormat.RGB))
+        assertEquals("hsl(0, 0%, 100%)", ColorPickMath.copyText(white, ColorFormat.HSL))
+        // 灰色没有色相：写 0；明度 128 / 255 = 50.2% 取整到 50%
+        assertEquals("hsl(0, 0%, 50%)", ColorPickMath.copyText(Rgb(128, 128, 128), ColorFormat.HSL))
+        assertEquals("hsl(0, 100%, 50%)", ColorPickMath.copyText(Rgb(255, 0, 0), ColorFormat.HSL))
+        assertEquals("hsl(120, 100%, 50%)", ColorPickMath.copyText(Rgb(0, 255, 0), ColorFormat.HSL))
+        assertEquals("hsl(240, 100%, 50%)", ColorPickMath.copyText(Rgb(0, 0, 255), ColorFormat.HSL))
+        // 色相 359.53° 取整是 360°，和 0° 是同一个色相，写成 0（CSS 两种都认，0 是规范写法）
+        assertEquals("hsl(0, 100%, 50%)", ColorPickMath.copyText(Rgb(255, 0, 2), ColorFormat.HSL))
+        // 极暗的颜色明度不到 0.5% 时写 0%，但色相、饱和度照常
+        assertEquals("hsl(240, 100%, 0%)", ColorPickMath.copyText(Rgb(0, 0, 1), ColorFormat.HSL))
+    }
+
+    @Test
+    fun copiedHslMatchesWhatTheCardsShow() {
+        // 复制的数和 HSL 那格显示的（「211° 93%」「明度 47%」）逐个一致
+        for (r in 0..255 step 17) for (g in 0..255 step 17) for (b in 0..255 step 17) {
+            val c = Rgb(r, g, b)
+            val hsl = ColorMath.rgbToHsl(c)
+            val (h, s) = ColorPickMath.hueSaturationText(hsl).split(" ")
+            val expected = "hsl(${h.removeSuffix("°")}, $s, ${ColorPickMath.percentText(hsl.l)})"
+            assertEquals(expected, ColorPickMath.copyText(c, ColorFormat.HSL))
+            assertEquals("rgb(${ColorPickMath.rgbText(c).replace(" ", ", ")})", ColorPickMath.copyText(c, ColorFormat.RGB))
+        }
+    }
+
+    @Test
     fun historyKeepsNewestEightWithoutRepeats() {
         var h = emptyList<Rgb>()
         repeat(10) { h = ColorPickMath.pushHistory(h, Rgb(it, it, it)) }

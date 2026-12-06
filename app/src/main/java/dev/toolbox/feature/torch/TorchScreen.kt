@@ -1,12 +1,17 @@
 package dev.toolbox.feature.torch
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.text.BasicTextField
@@ -21,20 +26,26 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.stringArrayResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.ProgressBarRangeInfo
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.progressBarRangeInfo
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.setProgress
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
@@ -61,12 +72,15 @@ import dev.toolbox.ui.components.NoteBar
 import dev.toolbox.ui.components.OptionGroup
 import dev.toolbox.ui.components.PrimaryActionButton
 import dev.toolbox.ui.components.StatusChip
-import dev.toolbox.ui.components.StepperRow
 import dev.toolbox.ui.components.ToolActionRow
 import dev.toolbox.ui.components.ToolScaffold
+import dev.toolbox.ui.components.pressScale
 import dev.toolbox.ui.haptics.ToggleHaptic
+import dev.toolbox.ui.haptics.rememberSelectionHaptic
 import dev.toolbox.ui.theme.ToolboxDimens
 import dev.toolbox.ui.theme.ToolboxTheme
+import kotlin.math.ceil
+import kotlin.math.floor
 
 /** 手电入口。签名固定，导航图直接调用。 */
 @Composable
@@ -93,7 +107,7 @@ fun TorchRoute(nav: AppNavigator) {
         onSelectMode = vm::selectMode,
         onMorseText = vm::setMorseText,
         onSelectSpeed = vm::selectSpeed,
-        onStepLevel = vm::stepLevel,
+        onSelectSegment = vm::selectSegment,
     )
 }
 
@@ -106,7 +120,7 @@ fun TorchScreen(
     onSelectMode: (TorchMode) -> Unit,
     onMorseText: (String) -> Unit,
     onSelectSpeed: (Int) -> Unit,
-    onStepLevel: (Int) -> Unit,
+    onSelectSegment: (Int) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     var showInfo by rememberSaveable { mutableStateOf(false) }
@@ -115,6 +129,7 @@ fun TorchScreen(
     val category = Category.LIGHT_COLOR.color
     val colors = ToolboxTheme.colors
     val typography = ToolboxTheme.typography
+    val motion = ToolboxTheme.motion
     ToolScaffold(
         title = stringResource(R.string.tool_flashlight),
         onBack = onBack,
@@ -172,15 +187,6 @@ fun TorchScreen(
         }
         val modeNames = stringArrayResource(R.array.torch_modes)
         InstrumentPanel(containerColor = category.container, verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                if (!state.available) {
-                    StatusChip(stringResource(R.string.torch_unavailable), tone = ChipTone.Alert, modifier = Modifier.weight(1f, fill = false))
-                } else {
-                    StatusChip(modeNames[state.mode.ordinal])
-                }
-                Spacer(Modifier.weight(1f))
-                Lamp(lit = state.lit)
-            }
             val hero = when (state.mode) {
                 TorchMode.STEADY -> stringResource(if (state.active) R.string.torch_state_on else R.string.torch_state_off)
                 TorchMode.SOS -> "SOS"
@@ -190,12 +196,28 @@ fun TorchScreen(
                 TorchMode.STEADY -> stringResource(if (state.active) R.string.torch_state_description_on else R.string.torch_state_description_off)
                 else -> hero
             }
-            HeroReading(
-                value = hero,
-                unit = null,
-                style = typography.readingPanel,
-                modifier = Modifier.semantics(mergeDescendants = true) { contentDescription = description },
-            )
+            // 左上角不放模式标签（下面的分段控件里已经有），只在相机被占用时出一个警示，连同下面的间距一起展开、收起
+            Column(Modifier.fillMaxWidth()) {
+                AnimatedVisibility(visible = !state.available, enter = motion.expandEnter(), exit = motion.collapseExit()) {
+                    StatusChip(
+                        stringResource(R.string.torch_unavailable),
+                        tone = ChipTone.Alert,
+                        modifier = Modifier.padding(bottom = PanelGap),
+                    )
+                }
+                // 灯在右上角，和主读数同一行、靠上对齐
+                Row(Modifier.fillMaxWidth()) {
+                    HeroReading(
+                        value = hero,
+                        unit = null,
+                        style = typography.readingPanel,
+                        modifier = Modifier
+                            .weight(1f)
+                            .semantics(mergeDescendants = true) { contentDescription = description },
+                    )
+                    Lamp(lit = state.lit)
+                }
+            }
             // 开灯失败的原因（相机被占用等）连同上面的间距一起展开、收起
             FollowedBy(
                 value = state.failure,
@@ -254,18 +276,10 @@ fun TorchScreen(
                 )
             }
         }
+        // 只能开关的闪光灯没有这张卡
         if (state.supportsLevels) {
             ControlCard(title = stringResource(R.string.torch_level_title)) {
-                StepperRow(
-                    value = state.level.toString(),
-                    caption = stringResource(R.string.torch_level_caption, state.maxLevel),
-                    onDecrement = { onStepLevel(-1) },
-                    onIncrement = { onStepLevel(1) },
-                    canDecrement = state.level > 1,
-                    canIncrement = state.level < state.maxLevel,
-                    decrementContentDescription = stringResource(R.string.torch_level_down),
-                    incrementContentDescription = stringResource(R.string.torch_level_up),
-                )
+                LevelBar(segment = state.segment, count = state.segments, onSelect = onSelectSegment)
             }
         }
         NoteBar(text = stringResource(R.string.torch_usage), label = stringResource(R.string.ui_note_caution))
@@ -275,7 +289,7 @@ fun TorchScreen(
 @Composable
 private fun panelLine(state: TorchUiState): String = when (state.mode) {
     TorchMode.STEADY ->
-        if (state.supportsLevels) stringResource(R.string.torch_level_line, state.level, state.maxLevel) else stringResource(R.string.torch_no_levels)
+        if (state.supportsLevels) stringResource(R.string.torch_level_line, state.segment, state.segments) else stringResource(R.string.torch_no_levels)
     TorchMode.SOS -> stringResource(R.string.torch_sos_line)
     TorchMode.MORSE -> {
         val symbols = state.symbols
@@ -290,6 +304,62 @@ private fun panelLine(state: TorchUiState): String = when (state.mode) {
 
 /** 主读数区里各块之间的间距。 */
 private val PanelGap = 12.dp
+
+/**
+ * 亮度分段条：[count] 格并排，像电量条一样从左往右填满到选中的那一段，点哪格就到哪格。
+ * 每格的可点区域 48 dp 高，格子 40 dp 高（和选项组的胶囊一样）。
+ * 读屏把整条当作一个可调的进度条：念「亮度，第 3 段，共 5 段」，上下滑动一次调一段。
+ */
+@Composable
+private fun LevelBar(segment: Int, count: Int, onSelect: (Int) -> Unit) {
+    val colors = ToolboxTheme.colors
+    val motion = ToolboxTheme.motion
+    val shape = ToolboxTheme.shapes.swatch
+    // 和选项组一样：选中的段真的变了才振
+    val selectionHaptic = rememberSelectionHaptic(segment, "TorchLevelBar")
+    val description = stringResource(R.string.torch_level_title)
+    val stateText = stringResource(R.string.torch_level_state, segment, count)
+    val current by rememberUpdatedState(segment)
+    val select by rememberUpdatedState(onSelect)
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clearAndSetSemantics {
+                contentDescription = description
+                stateDescription = stateText
+                progressBarRangeInfo = ProgressBarRangeInfo(segment.toFloat(), 1f..count.toFloat(), steps = (count - 2).coerceAtLeast(0))
+                setProgress { target ->
+                    // 往调的方向取整：只有两段时读屏的步长很小，四舍五入会回到原处
+                    val next = (if (target > current) ceil(target) else floor(target)).toInt().coerceIn(1, count)
+                    if (next != current) select(next)
+                    true
+                }
+            },
+        horizontalArrangement = Arrangement.spacedBy(LevelGap),
+    ) {
+        for (index in 1..count) {
+            val fill = animateColorAsState(if (index <= segment) colors.inkFill else colors.track, motion.controlColor(), label = "torch-level")
+            val interaction = remember { MutableInteractionSource() }
+            Box(
+                Modifier
+                    .weight(1f)
+                    .height(ToolboxDimens.MinTouchTarget)
+                    .clickable(interactionSource = interaction, indication = null) {
+                        selectionHaptic.noteTap(index, segment)
+                        onSelect(index)
+                    }
+                    .padding(vertical = 4.dp)
+                    .pressScale(interaction)
+                    .clip(shape)
+                    // 颜色过渡只重画，不重组
+                    .drawBehind { drawRect(fill.value) },
+            )
+        }
+    }
+}
+
+/** 亮度条各格之间的间距。 */
+private val LevelGap = 6.dp
 
 /** 右上角的灯：亮着是白色，灭着是浅浅的深色圆。跟随系统报告的实际状态。 */
 @Composable
@@ -359,13 +429,17 @@ private object MorseInputTransformation : InputTransformation {
 @Composable
 private fun TorchPreviewFrame(state: TorchUiState) {
     ToolboxTheme(reducedMotion = true) {
-        TorchScreen(state, onBack = {}, onToggle = {}, onSelectMode = {}, onMorseText = {}, onSelectSpeed = {}, onStepLevel = {})
+        TorchScreen(state, onBack = {}, onToggle = {}, onSelectMode = {}, onMorseText = {}, onSelectSpeed = {}, onSelectSegment = {})
     }
 }
 
-@Preview(name = "常亮 · 已打开 · 多档亮度", widthDp = 390, heightDp = 844)
+@Preview(name = "常亮 · 已打开 · 100 档分 5 段", widthDp = 390, heightDp = 844)
 @Composable
-private fun TorchOnPreview() = TorchPreviewFrame(TorchUiState(maxLevel = 5, level = 3, lit = true, active = true))
+private fun TorchOnPreview() = TorchPreviewFrame(TorchUiState(maxLevel = 100, segment = 3, lit = true, active = true))
+
+@Preview(name = "常亮 · 只有 3 档 · 360 dp 大字", widthDp = 360, heightDp = 800, fontScale = 1.3f)
+@Composable
+private fun TorchThreeLevelsPreview() = TorchPreviewFrame(TorchUiState(maxLevel = 3, segment = 2))
 
 @Preview(name = "常亮 · 不能调亮度", widthDp = 390, heightDp = 844)
 @Composable

@@ -28,6 +28,7 @@ enum class TorchMode { STEADY, SOS, MORSE }
  *
  * @property hasFlash 本机有没有闪光灯；没有时整页只显示一句说明。
  * @property maxLevel 亮度档数；1 表示不能调亮度（Android 13 以下，或闪光灯不支持）。
+ * @property segment 亮度条上选的段（从 1 数，共 [segments] 段），对应的设备档见 [TorchLevels]。
  * @property lit 系统报告的闪光灯实际状态。
  * @property available 系统说现在能不能点（别的应用占着相机时为 false）。
  * @property active 用户打开了（常亮，或正在发 SOS / 摩尔斯码）。
@@ -37,7 +38,7 @@ enum class TorchMode { STEADY, SOS, MORSE }
 data class TorchUiState(
     val hasFlash: Boolean = true,
     val maxLevel: Int = 1,
-    val level: Int = 1,
+    val segment: Int = 1,
     val mode: TorchMode = TorchMode.STEADY,
     val lit: Boolean = false,
     val available: Boolean = true,
@@ -49,6 +50,7 @@ data class TorchUiState(
     val sendingIndex: Int = -1,
 ) {
     val supportsLevels: Boolean get() = maxLevel > 1
+    val segments: Int get() = TorchLevels.segmentCount(maxLevel)
     val wpm: Int get() = SPEEDS_WPM[speedIndex]
     val symbols: List<MorseSymbol>
         get() = when (mode) {
@@ -74,7 +76,7 @@ class TorchViewModel(context: Context) : ViewModel() {
     private val torch = TorchController(context.applicationContext).also { it.start() }
 
     private data class Controls(
-        val level: Int,
+        val segment: Int,
         val mode: TorchMode = TorchMode.STEADY,
         val active: Boolean = false,
         val failure: TorchFailure? = null,
@@ -83,14 +85,17 @@ class TorchViewModel(context: Context) : ViewModel() {
         val sendingIndex: Int = -1,
     )
 
-    private val controls = MutableStateFlow(Controls(level = torch.defaultStrengthLevel))
+    private val controls = MutableStateFlow(Controls(segment = TorchLevels.segmentFor(torch.defaultStrengthLevel, torch.maxStrengthLevel)))
+
+    /** 选的那一段对应的设备亮度档。 */
+    private fun levelOf(c: Controls): Int = TorchLevels.levelOf(c.segment, torch.maxStrengthLevel)
 
     val state: StateFlow<TorchUiState> =
         combine(controls, torch.lit, torch.available, torch.preempted) { c, lit, available, preempted ->
             TorchUiState(
                 hasFlash = torch.hasFlash,
                 maxLevel = torch.maxStrengthLevel,
-                level = c.level,
+                segment = c.segment,
                 mode = c.mode,
                 lit = lit,
                 available = available,
@@ -101,12 +106,21 @@ class TorchViewModel(context: Context) : ViewModel() {
                 speedIndex = c.speedIndex,
                 sendingIndex = c.sendingIndex,
             )
-        }.stateIn(viewModelScope, SharingStarted.Eagerly, TorchUiState(hasFlash = torch.hasFlash, maxLevel = torch.maxStrengthLevel))
+        }.stateIn(
+            viewModelScope,
+            SharingStarted.Eagerly,
+            TorchUiState(hasFlash = torch.hasFlash, maxLevel = torch.maxStrengthLevel, segment = controls.value.segment),
+        )
 
     private var job: Job? = null
 
-    /** 常亮模式的点灯请求排在同一个后台单线程上，按点击的先后执行。 */
-    private val steadyDispatcher = Dispatchers.IO.limitedParallelism(1, "torch-steady")
+    /** 常亮模式的点灯请求：按点击的先后一个一个执行，最后生效的是最新选的一段（见 [SteadyTorchRequests]）。 */
+    private val steady = SteadyTorchRequests(
+        scope = viewModelScope,
+        context = Dispatchers.IO.limitedParallelism(1, "torch-steady"),
+        level = { levelOf(controls.value) },
+        turnOn = { level, claim -> torch.setOn(true, level, claim) },
+    )
 
     init {
         // 别的应用开了相机（或本 app 的相机工具抢走了闪光灯）：系统已经把灯关了，这边跟着停
@@ -150,16 +164,13 @@ class TorchViewModel(context: Context) : ViewModel() {
         }
     }
 
-    fun stepLevel(delta: Int) {
-        val next = (controls.value.level + delta).coerceIn(1, torch.maxStrengthLevel)
-        controls.update { it.copy(level = next) }
-        // 常亮时立即换亮度
+    /** 点亮度条的第 [segment] 段（从 1 数）。常亮时立即换亮度。 */
+    fun selectSegment(segment: Int) {
+        val next = segment.coerceIn(1, TorchLevels.segmentCount(torch.maxStrengthLevel))
+        if (next == controls.value.segment) return
+        controls.update { it.copy(segment = next) }
         val c = controls.value
-        if (c.active && c.mode == TorchMode.STEADY) {
-            val claim = torch.claim()
-            // 串行执行、执行时读最新的档位：快速连点时不会让较早的一档最后生效
-            viewModelScope.launch(steadyDispatcher) { report(torch.setOn(true, controls.value.level, claim)) }
-        }
+        if (c.active && c.mode == TorchMode.STEADY) steady.submit(torch.claim(), ::report)
     }
 
     private fun start() {
@@ -170,8 +181,7 @@ class TorchViewModel(context: Context) : ViewModel() {
         // 凭证在主线程拿：之后页面一关灯（stopAll），后台线程里晚到的开灯请求全部作废
         val claim = torch.claim()
         job = when (c.mode) {
-            TorchMode.STEADY -> viewModelScope.launch(steadyDispatcher) {
-                val r = torch.setOn(true, c.level, claim)
+            TorchMode.STEADY -> steady.submit(claim) { r ->
                 report(r)
                 if (r is TorchResult.Failed) controls.update { it.copy(active = false) }
             }
@@ -182,12 +192,13 @@ class TorchViewModel(context: Context) : ViewModel() {
     private fun sendPattern(c: Controls, claim: Long): Job {
         val symbols = if (c.mode == TorchMode.SOS) Morse.SOS else Morse.encode(c.morseText)
         val unit = Morse.unitNanos(TorchUiState.SPEEDS_WPM[c.speedIndex])
+        val level = levelOf(c)
         val edges = Morse.edges(symbols, unit, repeat = true).iterator()
         return viewModelScope.launch(Dispatchers.IO) {
             try {
                 runLightEdges(edges, nowNanos = System::nanoTime) { e ->
                     if (e.on) controls.update { it.copy(sendingIndex = e.index) }
-                    when (val r = torch.setOn(e.on, c.level, claim)) {
+                    when (val r = torch.setOn(e.on, level, claim)) {
                         is TorchResult.Failed -> {
                             report(r)
                             throw CancellationException("点灯失败")

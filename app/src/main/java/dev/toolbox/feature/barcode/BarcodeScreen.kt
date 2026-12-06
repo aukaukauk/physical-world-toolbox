@@ -76,7 +76,6 @@ import dev.toolbox.ui.components.KeyValueGrid
 import dev.toolbox.ui.components.NoteBar
 import dev.toolbox.ui.components.OptionGroup
 import dev.toolbox.ui.components.PrimaryActionButton
-import dev.toolbox.ui.components.StatusChip
 import dev.toolbox.ui.components.ToolActionRow
 import dev.toolbox.ui.components.ToolScaffold
 import dev.toolbox.ui.components.WindowBrightness
@@ -210,8 +209,8 @@ fun BarcodeScreen(
             )
         },
     ) {
+        // 能不能生成、为什么不能，写在预览下面那一行；版本、字符数在下面的参数格和提示里
         InstrumentPanel(containerColor = category.container, verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            StatusChip(chipText(inputs, result))
             var previewSize by remember { mutableStateOf(IntSize.Zero) }
             val emptyDescription = stringResource(R.string.barcode_preview_empty)
             Box(
@@ -418,17 +417,6 @@ private object Code128InputTransformation : InputTransformation {
 }
 
 // ── 文案 ──
-
-@Composable
-private fun chipText(inputs: BarcodeInputs, result: CodeResult): String = when (result) {
-    is CodeResult.Qr -> stringResource(R.string.barcode_chip_qr, result.version)
-    is CodeResult.Linear -> if (inputs.kind == CodeKind.EAN13) {
-        stringResource(R.string.barcode_chip_ean)
-    } else {
-        stringResource(R.string.barcode_chip_code128, result.text.length)
-    }
-    is CodeResult.Invalid -> stringResource(R.string.barcode_chip_invalid)
-}
 
 @Composable
 private fun displaySummary(kind: CodeKind, summary: String): String =
