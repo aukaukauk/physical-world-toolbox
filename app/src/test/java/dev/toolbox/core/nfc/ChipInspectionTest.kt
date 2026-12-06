@@ -200,6 +200,7 @@ class ChipInspectionTest {
         val readLimit: Int = pages.size,
         val readNakFrom: Int = pages.size,
         val removeAfter: Int = Int.MAX_VALUE,
+        val ultralightCAuth: Boolean = false,
     ) : ChipLink {
         val log = mutableListOf<String>()
         var halted = false
@@ -224,6 +225,11 @@ class ChipInspectionTest {
                 0x39 -> {
                     log += "READ_CNT ${command[1]}"
                     counter?.let { byteArrayOf(it.toByte(), 0, 0) }
+                }
+                0x1A -> {
+                    // Ultralight C 认证第一步：回 AF 加 8 字节密文
+                    log += "AUTH ${command[1]}"
+                    if (ultralightCAuth) byteArrayOf(0xAF.toByte()) + ByteArray(8) { it.toByte() } else null
                 }
                 else -> null
             }
@@ -353,6 +359,38 @@ class ChipInspectionTest {
         assertNull(result.signature)
         assertEquals(16, result.dump?.readPages)
         assertEquals(0, tag.reconnects)
+    }
+
+    /** 格式化过的 NTAG203：42 页、能力容器和 Ultralight C 一样，没有 GET_VERSION，读过第 0x29 页绕回第 0 页。 */
+    private fun ntag203(): FakeChip = FakeChip(
+        pagesOf(42).also { it[3] = page(0xE1, 0x10, 0x12, 0x00) },
+        signature = null,
+        readLimit = 0x2A,
+    )
+
+    @Test
+    fun `ntag203 the system calls ultralight c is read by its capability container`() {
+        val tag = ntag203()
+        val result = inspectType2(null, MifareUltralight.TYPE_ULTRALIGHT_C, uid, tag)
+        // 系统只凭能力容器猜 Ultralight C：没有认证应答就不按它的布局读，不凭空多出页和「读不出」
+        assertNull(result.chip)
+        assertEquals(4 + 0x12 * 2, result.dump?.totalPages)
+        assertEquals(4 + 0x12 * 2, result.dump?.readPages)
+        assertNull(result.dump?.firstUnreadable)
+        assertNull(result.signature)
+        assertNull(result.counters)
+    }
+
+    @Test
+    fun `a real ultralight c answers the authenticate probe and keeps its layout`() {
+        val tag = FakeChip(pagesOf(44).also { it[3] = page(0xE1, 0x10, 0x12, 0x00) }, signature = null, ultralightCAuth = true)
+        val result = inspectType2(null, MifareUltralight.TYPE_ULTRALIGHT_C, uid, tag)
+        assertEquals(Type2Chip.ULTRALIGHT_C, result.chip)
+        assertEquals(44, result.dump?.readPages)
+        assertNull(result.dump?.firstUnreadable)
+        assertEquals("AUTH 0", tag.log.first())
+        // 认证只走了第一步：重连一次把它丢掉再读
+        assertEquals(1, tag.reconnects)
     }
 
     @Test

@@ -85,6 +85,7 @@ val ULTRALIGHT_C_KEY_PAGES: IntRange = 0x2C..0x2F
 /**
  * 认型号：有版本响应时按 [versionModel] 同一张表；没有时按系统给的 Ultralight 类型（Android 的
  * `MifareUltralight.TYPE_*`）。版本响应在但表里没有（NTAG210、212 这类）时为 null，交给能力容器定页数。
+ * 系统的 Ultralight C 只是按能力容器猜的，[inspectType2] 会先核实再用。
  */
 fun type2Chip(version: ByteArray?, ultralightType: Int?): Type2Chip? {
     if (version != null) {
@@ -254,14 +255,13 @@ interface ChipLink {
 }
 
 /**
- * 对一张 Type 2 标签依次做：读签名、按页读内存、读计数器。每一步独立，失败不连累后面，
- * 只有重连失败（标签移开）才就此结束，已拿到的照常返回。
+ * 对一张 Type 2 标签依次做：核实系统报的 Ultralight C、读签名、按页读内存、读计数器。每一步独立，
+ * 失败不连累后面，只有重连失败（标签移开）才就此结束，已拿到的照常返回。
  *
  * @param version GET_VERSION 的 8 字节响应；没有时为 null。
  * @param ultralightType Android 给的 `MifareUltralight.TYPE_*`；不是 Ultralight 时为 null。
  */
 fun inspectType2(version: ByteArray?, ultralightType: Int?, uid: ByteArray, link: ChipLink): ChipInspection {
-    val chip = type2Chip(version, ultralightType)
     var alive = true
 
     fun send(command: ByteArray, expected: Int): ByteArray? {
@@ -270,6 +270,17 @@ fun inspectType2(version: ByteArray?, ultralightType: Int?, uid: ByteArray, link
         if (reply != null && reply.size == expected) return reply
         alive = link.reconnect()
         return null
+    }
+
+    // 系统看能力容器的容量就报 Ultralight C，格式化过的 NTAG203 也是这样。发认证的第一步核实：
+    // 真的 Ultralight C 回 AF 加 8 字节（随后重连，把做了一半的认证丢掉），别的芯片回 NAK，按认不出型号处理
+    val chip = type2Chip(version, ultralightType)?.let { hinted ->
+        if (hinted != Type2Chip.ULTRALIGHT_C) return@let hinted
+        val confirmed = send(byteArrayOf(AUTHENTICATE, 0x00), ULTRALIGHT_C_AUTH_REPLY_BYTES)?.let { reply ->
+            alive = link.reconnect()
+            reply[0] == AUTH_CONTINUE
+        } ?: false
+        hinted.takeIf { confirmed }
     }
 
     val signature = if (chip?.hasSignature == true || version?.getOrNull(1)?.toInt() == NXP_VENDOR) {
@@ -327,4 +338,7 @@ fun inspectType2(version: ByteArray?, ultralightType: Int?, uid: ByteArray, link
 private const val READ: Byte = 0x30
 private const val READ_SIG: Byte = 0x3C
 private const val READ_CNT: Byte = 0x39
+private const val AUTHENTICATE: Byte = 0x1A
+private const val AUTH_CONTINUE: Byte = 0xAF.toByte()
+private const val ULTRALIGHT_C_AUTH_REPLY_BYTES = 9
 private const val NXP_VENDOR = 0x04
