@@ -9,8 +9,8 @@ import kotlin.math.min
 import kotlin.math.sin
 
 /*
- * 声音事件类工具（声学秒表、混响时间、校表仪）共用的纯计算：采样序号轴、数字静音、滤波器。
- * 三个工具都在 feature/actimer、feature/reverb、feature/timegrapher 里，后两个从这里 import。
+ * 声音事件类工具（声学秒表、弹跳球、敲击听诊等）共用的纯计算：采样序号轴、数字静音、滤波器。
+ * 放在声学秒表包里，别的包从这里 import。
  */
 
 /** 采样序号轴为什么要从头起步：使用者（检测器、计时）要丢掉手里的状态。 */
@@ -234,7 +234,7 @@ object AudioFilters {
  *   拿它当环境声，起点就是 −140 dB 这种不存在的电平，往上又走得慢，触发线会在好几秒里低于真实的底噪，底噪本身就会触发。
  * - **起步取中位数**：头 [warmupBlocks] 个有声的块不走「往上慢」，取它们的中位数，起点不受某一块的影响。
  *
- * 纯 Kotlin，三个声音事件工具共用。
+ * 纯 Kotlin，声音事件类工具（经 [ClapDetector]）共用。
  */
 class AmbientTracker(
     private val fall: Double,

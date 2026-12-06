@@ -81,7 +81,8 @@ internal fun loadMeta(file: File): RecordMeta {
     }
     return RecordMeta(
         id = field("id"),
-        tool = p.getProperty("tool")?.let(ToolId::valueOf),
+        // 录它的工具后来从目录里删掉了：不认工具，记录照样列出来，来源按 sourceKey 算
+        tool = p.getProperty("tool")?.let { name -> ToolId.entries.firstOrNull { it.name == name } },
         sourceKey = p.getProperty("sourceKey"),
         title = field("title"),
         startedAtEpochMillis = field("startedAt").toLong(),

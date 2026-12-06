@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- AcousticTimerRoute 的文案。资源名用 actimer_ 前缀。麦克风出错、没有信号这几条混响时间、校表仪也用。 -->
+<!-- AcousticTimerRoute 的文案。资源名用 actimer_ 前缀。麦克风出错、没有信号这几条别的用麦克风的工具页也用。 -->
 <resources>
     <string name="actimer_show_info">查看说明卡</string>
     <string name="actimer_info_title">说明卡</string>

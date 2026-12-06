@@ -252,10 +252,6 @@
     <string name="tool_spectrum_blurb">最高到 24 kHz</string>
     <string name="tool_acoustic_stopwatch">声学秒表</string>
     <string name="tool_acoustic_stopwatch_blurb">两次响声之间计时</string>
-    <string name="tool_reverb_rt60">混响时间</string>
-    <string name="tool_reverb_rt60_blurb">RT60 · 参考级</string>
-    <string name="tool_timegrapher">校表仪</string>
-    <string name="tool_timegrapher_blurb">机械表日差 · 需安静</string>
     <string name="tool_tone_generator">音调发生器</string>
     <string name="tool_tone_generator_blurb">指定频率的正弦波</string>
     <string name="tool_noise_generator">噪声 / 扫频</string>
@@ -268,8 +264,6 @@
     <string name="tool_tap_test_blurb">敲一下，比主频和余音</string>
     <string name="tool_acoustic_tachometer">声学转速表</string>
     <string name="tool_acoustic_tachometer_blurb">听风扇、电机的声音读转速</string>
-    <string name="tool_mains_frequency">电网频率表</string>
-    <string name="tool_mains_frequency_blurb">从电器的嗡嗡声读电网频率</string>
     <string name="tool_doppler">多普勒测速</string>
     <string name="tool_doppler_blurb">声源靠近或离开的速度</string>
     <string name="tool_dtmf">DTMF 按键音</string>
@@ -290,12 +284,8 @@
     <string name="tool_pedometer_blurb">系统计步传感器</string>
     <string name="tool_free_fall">自由落体测高</string>
     <string name="tool_free_fall_blurb">掉在软垫上，量落差</string>
-    <string name="tool_friction">摩擦系数</string>
-    <string name="tool_friction_blurb">抬高斜面，滑动时读数</string>
     <string name="tool_elevator">电梯测速</string>
     <string name="tool_elevator_blurb">最高速度、加速度、走了几米</string>
-    <string name="tool_jump_rope">跳绳计数</string>
-    <string name="tool_jump_rope_blurb">放口袋里跳，数次数和频率</string>
     <string name="tool_indoor_track">室内步行轨迹</string>
     <string name="tool_indoor_track_blurb">数步子画路线，带上下楼</string>
     <string name="tool_dice">物理骰子</string>

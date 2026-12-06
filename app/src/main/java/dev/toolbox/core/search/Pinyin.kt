@@ -666,7 +666,6 @@ wei,mei 味
 wei,yi 尾
 wen 文稳纹问闻蚊
 wen,yun 温
-weng 嗡
 wo 卧我窝
 wo,ou 握
 wu 五伍务午屋武物舞误

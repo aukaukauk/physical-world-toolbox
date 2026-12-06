@@ -46,7 +46,6 @@ import dev.toolbox.feature.elevator.ElevatorRoute
 import dev.toolbox.feature.exposure.ExposureRoute
 import dev.toolbox.feature.flicker.FlickerRoute
 import dev.toolbox.feature.freefall.FreeFallRoute
-import dev.toolbox.feature.friction.FrictionRoute
 import dev.toolbox.feature.gatt.GattRoute
 import dev.toolbox.feature.gmeter.GMeterRoute
 import dev.toolbox.feature.gnsstime.GnssTimeRoute
@@ -59,10 +58,8 @@ import dev.toolbox.feature.inputtest.InputTestRoute
 import dev.toolbox.feature.irlibrary.IrLibraryRoute
 import dev.toolbox.feature.irremote.IrRemoteRoute
 import dev.toolbox.feature.irshutter.IrShutterRoute
-import dev.toolbox.feature.jumprope.JumpRopeRoute
 import dev.toolbox.feature.level.LevelRoute
 import dev.toolbox.feature.light.LightMeterRoute
-import dev.toolbox.feature.mains.MainsRoute
 import dev.toolbox.feature.metronome.MetronomeRoute
 import dev.toolbox.feature.navmsg.NavMessageRoute
 import dev.toolbox.feature.nfc.NfcRoute
@@ -77,7 +74,6 @@ import dev.toolbox.feature.qrtransfer.QrTransferRoute
 import dev.toolbox.feature.radioclock.RadioClockRoute
 import dev.toolbox.feature.readerprobe.ReaderProbeRoute
 import dev.toolbox.feature.records.RecordDetailRoute
-import dev.toolbox.feature.reverb.ReverbRoute
 import dev.toolbox.feature.rtt.WifiRttRoute
 import dev.toolbox.feature.ruler.RulerRoute
 import dev.toolbox.feature.satpass.SatPassRoute
@@ -97,7 +93,6 @@ import dev.toolbox.feature.sunmoon.SunMoonRoute
 import dev.toolbox.feature.tacho.TachoRoute
 import dev.toolbox.feature.tagemu.TagEmuRoute
 import dev.toolbox.feature.taptest.TapTestRoute
-import dev.toolbox.feature.timegrapher.TimegrapherRoute
 import dev.toolbox.feature.tonegen.ToneGenRoute
 import dev.toolbox.feature.torch.TorchRoute
 import dev.toolbox.feature.track.TrackRoute
@@ -190,15 +185,12 @@ private fun ToolboxNavGraph(navController: NavHostController, spec: PageTransiti
         composable(Routes.SCOPE) { entry -> ScopeRoute(nav = rememberNavigator(navController, entry)) }
         composable(Routes.SPECTRUM) { entry -> SpectrumRoute(nav = rememberNavigator(navController, entry)) }
         composable(Routes.ACOUSTIC_TIMER) { entry -> AcousticTimerRoute(nav = rememberNavigator(navController, entry)) }
-        composable(Routes.REVERB) { entry -> ReverbRoute(nav = rememberNavigator(navController, entry)) }
-        composable(Routes.TIMEGRAPHER) { entry -> TimegrapherRoute(nav = rememberNavigator(navController, entry)) }
         composable(Routes.TONE_GEN) { entry -> ToneGenRoute(nav = rememberNavigator(navController, entry)) }
         composable(Routes.NOISE_GEN) { entry -> NoiseGenRoute(nav = rememberNavigator(navController, entry)) }
         composable(Routes.METRONOME) { entry -> MetronomeRoute(nav = rememberNavigator(navController, entry)) }
         composable(Routes.BOUNCING_BALL) { entry -> BounceRoute(nav = rememberNavigator(navController, entry)) }
         composable(Routes.TAP_TEST) { entry -> TapTestRoute(nav = rememberNavigator(navController, entry)) }
         composable(Routes.ACOUSTIC_TACHOMETER) { entry -> TachoRoute(nav = rememberNavigator(navController, entry)) }
-        composable(Routes.MAINS_FREQUENCY) { entry -> MainsRoute(nav = rememberNavigator(navController, entry)) }
         composable(Routes.DOPPLER) { entry -> DopplerRoute(nav = rememberNavigator(navController, entry)) }
         composable(Routes.DTMF) { entry -> DtmfRoute(nav = rememberNavigator(navController, entry)) }
         composable(Routes.HEARING_TEST) { entry -> HearingTestRoute(nav = rememberNavigator(navController, entry)) }
@@ -210,9 +202,7 @@ private fun ToolboxNavGraph(navController: NavHostController, spec: PageTransiti
         composable(Routes.VIBRATION) { entry -> VibrationRoute(nav = rememberNavigator(navController, entry)) }
         composable(Routes.PEDOMETER) { entry -> PedometerRoute(nav = rememberNavigator(navController, entry)) }
         composable(Routes.FREE_FALL) { entry -> FreeFallRoute(nav = rememberNavigator(navController, entry)) }
-        composable(Routes.FRICTION) { entry -> FrictionRoute(nav = rememberNavigator(navController, entry)) }
         composable(Routes.ELEVATOR) { entry -> ElevatorRoute(nav = rememberNavigator(navController, entry)) }
-        composable(Routes.JUMP_ROPE) { entry -> JumpRopeRoute(nav = rememberNavigator(navController, entry)) }
         composable(Routes.INDOOR_TRACK) { entry -> PdrRoute(nav = rememberNavigator(navController, entry)) }
         composable(Routes.DICE) { entry -> DiceRoute(nav = rememberNavigator(navController, entry)) }
 

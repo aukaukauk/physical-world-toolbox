@@ -278,6 +278,20 @@ class RecordStoreTest {
         assertEquals("\uFEFF时间 (s),声级 (dB)\r\n", file.readText())
     }
 
+    @Test fun recordsOfARemovedToolStayListedWithoutTheTool() = runBlocking {
+        val root = temp.newFolder()
+        val store = RecordStore(root) { time }
+        val meta = store.start(ToolId.SOUND_LEVEL, "mic", "电网频率", listOf(column)).stop()
+        // 元数据里记的工具已经不在目录里（例如删掉的电网频率表）
+        val file = sidecar(root, meta.id)
+        val text = file.readText(Charsets.UTF_8)
+        assertTrue(text.contains("tool=SOUND_LEVEL"))
+        file.writeText(text.replace("tool=SOUND_LEVEL", "tool=MAINS_FREQUENCY"), Charsets.UTF_8)
+        val restored = RecordStore(root).records.value.single()
+        assertEquals(meta.copy(tool = null), restored)
+        assertEquals("mic", restored.sourceKey)
+    }
+
     @Test fun validatesKeysShapeAndSanitizesSuggestedNames() = runBlocking {
         val store = RecordStore(temp.newFolder()) { time }
         assertThrows(IllegalArgumentException::class.java) { RecordColumn("N,1", "错", null) }

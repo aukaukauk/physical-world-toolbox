@@ -46,15 +46,12 @@ object Routes {
     const val SCOPE = "tool/scope"
     const val SPECTRUM = "tool/spectrum"
     const val ACOUSTIC_TIMER = "tool/acoustic_timer"
-    const val REVERB = "tool/reverb"
-    const val TIMEGRAPHER = "tool/timegrapher"
     const val TONE_GEN = "tool/tone_gen"
     const val NOISE_GEN = "tool/noise_gen"
     const val METRONOME = "tool/metronome"
     const val BOUNCING_BALL = "tool/bouncing_ball"
     const val TAP_TEST = "tool/tap_test"
     const val ACOUSTIC_TACHOMETER = "tool/acoustic_tachometer"
-    const val MAINS_FREQUENCY = "tool/mains_frequency"
     const val DOPPLER = "tool/doppler"
     const val DTMF = "tool/dtmf"
     const val HEARING_TEST = "tool/hearing_test"
@@ -66,9 +63,7 @@ object Routes {
     const val VIBRATION = "tool/vibration"
     const val PEDOMETER = "tool/pedometer"
     const val FREE_FALL = "tool/free_fall"
-    const val FRICTION = "tool/friction"
     const val ELEVATOR = "tool/elevator"
-    const val JUMP_ROPE = "tool/jump_rope"
     const val INDOOR_TRACK = "tool/indoor_track"
     const val DICE = "tool/dice"
 
@@ -190,8 +185,6 @@ object Routes {
         ToolId.OSCILLOSCOPE -> SCOPE
         ToolId.SPECTRUM -> SPECTRUM
         ToolId.ACOUSTIC_STOPWATCH -> ACOUSTIC_TIMER
-        ToolId.REVERB_RT60 -> REVERB
-        ToolId.TIMEGRAPHER -> TIMEGRAPHER
         ToolId.TONE_GENERATOR -> TONE_GEN
         ToolId.NOISE_GENERATOR -> NOISE_GEN
         ToolId.METRONOME -> METRONOME
@@ -225,15 +218,12 @@ object Routes {
         ToolId.BOUNCING_BALL -> BOUNCING_BALL
         ToolId.TAP_TEST -> TAP_TEST
         ToolId.ACOUSTIC_TACHOMETER -> ACOUSTIC_TACHOMETER
-        ToolId.MAINS_FREQUENCY -> MAINS_FREQUENCY
         ToolId.DOPPLER -> DOPPLER
         ToolId.DTMF -> DTMF
         ToolId.HEARING_TEST -> HEARING_TEST
         ToolId.RADIO_CLOCK -> RADIO_CLOCK
         ToolId.FREE_FALL -> FREE_FALL
-        ToolId.FRICTION -> FRICTION
         ToolId.ELEVATOR -> ELEVATOR
-        ToolId.JUMP_ROPE -> JUMP_ROPE
         ToolId.INDOOR_TRACK -> INDOOR_TRACK
         ToolId.DICE -> DICE
         ToolId.PAIR_RANGING -> PAIR_RANGING

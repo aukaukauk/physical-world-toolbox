@@ -62,7 +62,7 @@ data class CategoryHeader(val total: Int, val parts: List<Part>) {
 }
 
 /**
- * 工具目录：全部 88 个工具。首页的工具数、分类页的卡片都从这里生成，页面里不写死。
+ * 工具目录：全部 83 个工具。首页的工具数、分类页的卡片都从这里生成，页面里不写死。
  *
  * 加一个工具：在 [ToolId] 加标识，在下面的列表加一条，在 [sections] 里放进某一栏，
  * 在 `strings_catalog.xml` 加名称和说明。每类的数量由单元测试 `ToolCatalogTest` 锁定，改数量要同时改测试。
@@ -127,12 +127,9 @@ object ToolCatalog {
         mic(ToolId.OSCILLOSCOPE, R.string.tool_oscilloscope, R.string.tool_oscilloscope_blurb, implemented = true),
         mic(ToolId.SPECTRUM, R.string.tool_spectrum, R.string.tool_spectrum_blurb, implemented = true),
         mic(ToolId.ACOUSTIC_STOPWATCH, R.string.tool_acoustic_stopwatch, R.string.tool_acoustic_stopwatch_blurb, implemented = true),
-        mic(ToolId.REVERB_RT60, R.string.tool_reverb_rt60, R.string.tool_reverb_rt60_blurb, implemented = true),
-        mic(ToolId.TIMEGRAPHER, R.string.tool_timegrapher, R.string.tool_timegrapher_blurb, implemented = true),
         mic(ToolId.BOUNCING_BALL, R.string.tool_bouncing_ball, R.string.tool_bouncing_ball_blurb, implemented = true),
         mic(ToolId.TAP_TEST, R.string.tool_tap_test, R.string.tool_tap_test_blurb, implemented = true),
         mic(ToolId.ACOUSTIC_TACHOMETER, R.string.tool_acoustic_tachometer, R.string.tool_acoustic_tachometer_blurb, implemented = true),
-        mic(ToolId.MAINS_FREQUENCY, R.string.tool_mains_frequency, R.string.tool_mains_frequency_blurb, implemented = true),
         mic(ToolId.DOPPLER, R.string.tool_doppler, R.string.tool_doppler_blurb, implemented = true),
         Tool(
             ToolId.TONE_GENERATOR, R.string.tool_tone_generator, R.string.tool_tone_generator_blurb, SOUND, E,
@@ -200,21 +197,10 @@ object ToolCatalog {
             implemented = true,
         ),
         Tool(
-            ToolId.FRICTION, R.string.tool_friction, R.string.tool_friction_blurb, MOTION, M,
-            sources = listOf(DataSourceId.ACCELEROMETER),
-            requires = listOf(needs(Hardware.ACCELEROMETER)),
-            implemented = true,
-        ),
-        Tool(
             ToolId.ELEVATOR, R.string.tool_elevator, R.string.tool_elevator_blurb, MOTION, M,
             sources = listOf(DataSourceId.ACCELEROMETER, DataSourceId.GRAVITY, DataSourceId.PRESSURE),
             requires = listOf(needs(Hardware.ACCELEROMETER)),
             implemented = true,
-        ),
-        Tool(
-            ToolId.JUMP_ROPE, R.string.tool_jump_rope, R.string.tool_jump_rope_blurb, MOTION, M,
-            sources = listOf(DataSourceId.ACCELEROMETER),
-            requires = listOf(needs(Hardware.ACCELEROMETER)),
         ),
         Tool(
             ToolId.INDOOR_TRACK, R.string.tool_indoor_track, R.string.tool_indoor_track_blurb, MOTION, M,
@@ -574,14 +560,13 @@ object ToolCatalog {
                 R.string.section_measure, R.string.section_note_sound_measure, R.string.section_measure,
                 listOf(
                     ToolId.SOUND_LEVEL, ToolId.PITCH, ToolId.OSCILLOSCOPE, ToolId.SPECTRUM,
-                    ToolId.ACOUSTIC_STOPWATCH, ToolId.REVERB_RT60, ToolId.TIMEGRAPHER,
+                    ToolId.ACOUSTIC_STOPWATCH,
                 ),
             ),
             ToolSection(
                 R.string.section_lab, R.string.section_note_sound_measure, R.string.section_lab,
                 listOf(
-                    ToolId.BOUNCING_BALL, ToolId.TAP_TEST, ToolId.ACOUSTIC_TACHOMETER, ToolId.MAINS_FREQUENCY,
-                    ToolId.DOPPLER,
+                    ToolId.BOUNCING_BALL, ToolId.TAP_TEST, ToolId.ACOUSTIC_TACHOMETER, ToolId.DOPPLER,
                 ),
             ),
             ToolSection(
@@ -602,8 +587,7 @@ object ToolCatalog {
             ToolSection(
                 R.string.section_lab, R.string.section_note_motion_lab, null,
                 listOf(
-                    ToolId.FREE_FALL, ToolId.FRICTION, ToolId.ELEVATOR, ToolId.JUMP_ROPE, ToolId.INDOOR_TRACK,
-                    ToolId.DICE,
+                    ToolId.FREE_FALL, ToolId.ELEVATOR, ToolId.INDOOR_TRACK, ToolId.DICE,
                 ),
             ),
         ),
