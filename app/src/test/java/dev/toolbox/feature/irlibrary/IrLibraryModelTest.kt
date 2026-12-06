@@ -7,6 +7,7 @@ import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.io.File
 
 class IrLibraryModelTest {
 
@@ -166,5 +167,15 @@ class IrLibraryModelTest {
         assertFalse(IrLibraryUiState(loaded = true, importing = true).canImport)
         val full = LibraryIndex(remotes = List(MAX_REMOTES) { RemoteEntry("r$it", "t", "f", 1, null) })
         assertFalse(IrLibraryUiState(loaded = true, index = full).canImport)
+    }
+
+    @Test
+    fun `counts and units are joined by a no-break space`() {
+        // 单元测试的工作目录是 app 模块
+        val xml = File("src/main/res/values/strings_irlibrary.xml").readText()
+            .replace(Regex("""<!--.*?-->""", RegexOption.DOT_MATCHES_ALL), "")
+        // 普通空格会让数字和量词在窄屏、大字号下拆到两行
+        val loose = Regex("""(%\d\$[sd]|\d)[ \t](个|段|行|步|分|秒|KB|kHz)""").findAll(xml).map { it.value }.toList()
+        assertEquals(emptyList<String>(), loose)
     }
 }

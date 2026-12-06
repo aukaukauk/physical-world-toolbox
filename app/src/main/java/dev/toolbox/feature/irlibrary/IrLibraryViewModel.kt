@@ -104,35 +104,42 @@ class IrLibraryViewModel(
     private var armJob: Job? = null
     private var openJob: Job? = null
 
-    init {
-        viewModelScope.launch {
-            val index = withContext(io) {
-                try {
-                    store.loadIndex()
-                } catch (_: RuntimeException) {
-                    LibraryIndex()
-                }
+    /** 读索引。导入要等它读完，才知道满没满、新遥控器排在哪些后面。 */
+    private val loadJob: Job = viewModelScope.launch {
+        val index = withContext(io) {
+            try {
+                store.loadIndex()
+            } catch (_: RuntimeException) {
+                LibraryIndex()
             }
-            _state.update { it.copy(loaded = true, index = index) }
         }
+        _state.update { it.copy(loaded = true, index = index) }
     }
 
     // ── 库这一层 ──
 
-    /** 导入用户选的文件。满了、正在导入、索引还没读完时不做事（满了给一句提示）。 */
+    /**
+     * 导入用户选的文件。满了给一句提示；正在导入时不做事。
+     * 索引还没读完时也收下，等读完再导入：页面重建后，系统选择器的结果可能比索引先到，而且只送这一次。
+     */
     fun import(document: ImportDocument) {
         val s = _state.value
         if (s.loaded && s.full) {
             _state.update { it.withNotice(LibraryNotice.ImportFailed(ImportFailure.FULL)) }
             return
         }
-        if (!s.canImport) return
+        if (s.importing) return
         // 导入期间先收起上一条结果
         _state.update { it.copy(importing = true, notice = null) }
         viewModelScope.launch {
-            val notice = when (val read = withContext(io) { readImport(document) }) {
-                is ImportRead.Failed -> LibraryNotice.ImportFailed(read.reason)
-                is ImportRead.Ok -> save(read)
+            loadJob.join()
+            val notice = if (_state.value.full) {
+                LibraryNotice.ImportFailed(ImportFailure.FULL)
+            } else {
+                when (val read = withContext(io) { readImport(document) }) {
+                    is ImportRead.Failed -> LibraryNotice.ImportFailed(read.reason)
+                    is ImportRead.Ok -> save(read)
+                }
             }
             _state.update { it.copy(importing = false).withNotice(notice) }
         }

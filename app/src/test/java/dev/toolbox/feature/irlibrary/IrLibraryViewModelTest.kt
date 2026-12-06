@@ -4,9 +4,11 @@ import dev.toolbox.core.ir.IrCode
 import dev.toolbox.core.ir.IrEncoder
 import dev.toolbox.core.ir.IrPattern
 import dev.toolbox.core.ir.IrProtocol
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestCoroutineScheduler
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.advanceTimeBy
@@ -114,13 +116,17 @@ class IrLibraryViewModelTest {
     @After
     fun tearDown() = Dispatchers.resetMain()
 
-    private fun viewModel(emitter: LibraryEmitter, store: IrLibraryStore = MemoryStore()) = IrLibraryViewModel(
+    private fun viewModel(
+        emitter: LibraryEmitter,
+        store: IrLibraryStore = MemoryStore(),
+        io: CoroutineDispatcher = dispatcher,
+    ) = IrLibraryViewModel(
         emitter = emitter,
         store = store,
         nowMillis = { scheduler.currentTime },
         wallMillis = { 1_700_000_000_000L },
         untitled = { "遥控器 $it" },
-        io = dispatcher,
+        io = io,
     )
 
     /** 导入示例文件并打开它。 */
@@ -201,6 +207,37 @@ class IrLibraryViewModelTest {
         vm.import(FakeDocument("TV.ir", tvFile))
         assertEquals(LibraryNotice.ImportFailed(ImportFailure.FULL), vm.state.value.notice)
         assertEquals(MAX_REMOTES, vm.state.value.remotes.size)
+    }
+
+    @Test
+    fun `a file picked before the index is read is imported once it is`() = runTest(dispatcher) {
+        // 页面重建后，系统选择器的结果比读索引先到，而且只送这一次
+        val store = MemoryStore(LibraryIndex(remotes = listOf(RemoteEntry("a", "电视", "tv.ir", 4, "NEC"))))
+        val vm = viewModel(FakeEmitter(scheduler), store, io = StandardTestDispatcher(scheduler))
+        assertFalse(vm.state.value.loaded)
+        vm.import(FakeDocument("TV.ir", tvFile))
+        assertTrue(vm.state.value.importing)
+        advanceUntilIdle()
+        val s = vm.state.value
+        assertTrue(s.loaded)
+        assertFalse(s.importing)
+        assertEquals(listOf("电视", "TV"), s.remotes.map { it.title })
+        assertEquals(LibraryNotice.Imported("TV", 4, 1, emptyList(), false), s.notice)
+        assertEquals(s.index, store.index)
+    }
+
+    @Test
+    fun `a file picked before a full index is read is refused as full`() = runTest(dispatcher) {
+        val full = LibraryIndex(remotes = List(MAX_REMOTES) { RemoteEntry("r$it", "t$it", "f", 1, null) })
+        val store = MemoryStore(full)
+        val vm = viewModel(FakeEmitter(scheduler), store, io = StandardTestDispatcher(scheduler))
+        vm.import(FakeDocument("TV.ir", tvFile))
+        advanceUntilIdle()
+        val s = vm.state.value
+        assertFalse(s.importing)
+        assertEquals(LibraryNotice.ImportFailed(ImportFailure.FULL), s.notice)
+        assertEquals(MAX_REMOTES, s.remotes.size)
+        assertTrue(store.files.isEmpty())
     }
 
     @Test

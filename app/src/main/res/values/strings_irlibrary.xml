@@ -84,7 +84,7 @@
     <string name="irlibrary_block_too_long">这个信号长 %1$s\u00A0秒，系统一次只能发不到 2\u00A0秒</string>
     <string name="irlibrary_block_no_ranges">系统没有公布本机频段，无法确认能不能发</string>
     <string name="irlibrary_block_no_emitter">这台手机没有红外发射头</string>
-    <string name="irlibrary_block_macro_step">第 %1$d 步的按键发不了</string>
+    <string name="irlibrary_block_macro_step">第 %1$d\u00A0步的按键发不了</string>
     <string name="irlibrary_remote_title">这个遥控器</string>
     <string name="irlibrary_remote_source">来自文件「%1$s」。删除后它的宏也一起删，不能恢复。</string>
     <string name="irlibrary_remote_source_unknown">删除后它的宏也一起删，不能恢复。</string>
