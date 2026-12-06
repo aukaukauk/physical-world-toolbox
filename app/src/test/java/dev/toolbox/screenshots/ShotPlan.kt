@@ -25,26 +25,53 @@ data class PreviewCanvas(
     val device: String,
 )
 
-/** 一张截图的画布。宽、高为 0 表示不限定：宽度跟窗口，高度跟内容。 */
+/**
+ * 一张截图的画布。宽为 0 表示跟窗口；高为 0 表示跟内容：没写设备时窗口加高到 [ShotPlan.TALL_WINDOW_DP]，
+ * 写了设备时窗口是设备的屏幕，内容比屏幕高就放不下。
+ */
 data class ShotSpec(
     val config: ShotConfig,
     val widthDp: Int,
     val heightDp: Int,
     val fontScale: Float,
     val device: String = "",
-)
+) {
+    /**
+     * 要不要把窗口加高。默认窗口只有一屏高（[ShotPlan.SCREEN_HEIGHT_DP]），没写高度的预览内容比它高时，
+     * 最后一项只拿到剩下的高度，被压扁、字切在半截，图却正好一屏高，看不出来。所以只加高窗口、不给内容定高，
+     * 图按内容的自然高度出。
+     */
+    val tallWindow: Boolean get() = heightDp <= 0 && device.isBlank()
+
+    /**
+     * 窗口加高过的图仍和窗口一样高：内容在这么高的窗口里也放不下，或者用 fillMaxHeight 之类撑满了窗口，
+     * 最下面可能被压扁。
+     */
+    fun fillsTallWindow(imageHeightPx: Int): Boolean =
+        tallWindow && imageHeightPx >= ShotPlan.TALL_WINDOW_DP * ShotPlan.PX_PER_DP
+}
 
 object ShotPlan {
     const val PHONE_WIDTH_DP = 411
     const val NARROW_WIDTH_DP = 360
     const val NARROW_FONT_SCALE = 1.3f
 
+    /** 一屏的高度：截图的默认窗口高度，也是「一屏的页面」和「长画布」的分界。 */
+    const val SCREEN_HEIGHT_DP = 914
+
+    /** 没写高度的预览用的窗口高度，远高于现有任何一张预览的内容。 */
+    const val TALL_WINDOW_DP = 4000
+
+    /** 截图用 xhdpi，每 dp 2 像素。 */
+    const val PX_PER_DP = 2
+
     /**
      * 一个预览要画的几张。
      *
      * 预览写了字体缩放或设备，说明是专门看某种屏幕的，照它画一张。别的预览不管自己写的宽度（多数是 390），
-     * 换成两种画布各画一张。预览写的高度是作者按内容挑的画布高度：手机照用；窄屏大字按字体放大的比例加高
-     * （进到 10 dp），免得字放大、换行变多以后底部被截掉。没写高度的跟内容走。
+     * 换成两种画布各画一张。预览写的高度是作者按内容挑的画布高度：不超过一屏（[SCREEN_HEIGHT_DP]）的是一屏的页面，
+     * 两种画布都照用，窄屏大字这一屏里挤不挤、贴底的东西压没压到内容才看得出来；高过一屏的是为了把长内容画全，
+     * 窄屏大字按字体放大的比例加高（进到 10 dp），免得字放大、换行变多以后底部被截掉。没写高度的跟内容走（[ShotSpec.tallWindow]）。
      */
     fun specs(canvas: PreviewCanvas): List<ShotSpec> {
         val width = canvas.widthDp.coerceAtLeast(0)
@@ -54,13 +81,13 @@ object ShotPlan {
         }
         return listOf(
             ShotSpec(ShotConfig.PHONE, PHONE_WIDTH_DP, height, 1f),
-            ShotSpec(ShotConfig.NARROW, NARROW_WIDTH_DP, scaledHeight(height), NARROW_FONT_SCALE),
+            ShotSpec(ShotConfig.NARROW, NARROW_WIDTH_DP, narrowHeight(height), NARROW_FONT_SCALE),
         )
     }
 
     // 乘 1.3 用整数算（× 13 ÷ 100 再乘 10），避开浮点误差把 1000 dp 算成 1310
-    private fun scaledHeight(heightDp: Int): Int =
-        if (heightDp == 0) 0 else (heightDp * 13 + 99) / 100 * 10
+    private fun narrowHeight(heightDp: Int): Int =
+        if (heightDp <= SCREEN_HEIGHT_DP) heightDp else (heightDp * 13 + 99) / 100 * 10
 }
 
 /**

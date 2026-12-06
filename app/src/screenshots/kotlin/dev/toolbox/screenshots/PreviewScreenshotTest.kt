@@ -6,6 +6,7 @@ import android.app.Application
 import com.github.takahirom.roborazzi.CaptureResult
 import com.github.takahirom.roborazzi.ExperimentalRoborazziApi
 import com.github.takahirom.roborazzi.RoborazziComposeOptions
+import com.github.takahirom.roborazzi.RoborazziComposeSetupOption
 import com.github.takahirom.roborazzi.RoborazziOptions
 import com.github.takahirom.roborazzi.RoborazziTaskType
 import com.github.takahirom.roborazzi.background
@@ -38,7 +39,8 @@ import java.util.concurrent.atomic.AtomicBoolean
  * 每个预览按 [ShotPlan] 画在常见手机、窄屏大字两种画布上（预览自己写了字体缩放或设备的照它画一张），
  * 图写到 `app/build/outputs/screenshots/<配置>/`，同一目录下 `report.tsv` 每张一行、`summary.txt` 是统计。
  * 要真机上的东西才画得出来的（[SkipReason]）记成跳过，别的异常照常算失败；一直在动画的预览停住画面再截
- * （[ShotRun.ANIMATION_LIMIT_SECONDS]）。不做像素比对。
+ * （[ShotRun.ANIMATION_LIMIT_SECONDS]）；没写高度的预览图和加高过的窗口一样高时单记一档（[ShotSpec.fillsTallWindow]）。
+ * 不做像素比对。
  */
 @RunWith(ParameterizedRobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
@@ -49,6 +51,7 @@ class PreviewScreenshotTest(private val shot: PreviewShot) {
     @Test
     fun capture() {
         val started = System.nanoTime()
+        val file = File(ShotRun.report.dir, shot.relativePath)
         val frozen = AtomicBoolean(false)
         val watchdog = ShotRun.watchdog.schedule(
             {
@@ -61,7 +64,7 @@ class PreviewScreenshotTest(private val shot: PreviewShot) {
         val result = try {
             runCatching {
                 captureRoboImage(
-                    file = File(ShotRun.report.dir, shot.relativePath),
+                    file = file,
                     roborazziOptions = ShotRun.options,
                     roborazziComposeOptions = shot.composeOptions(),
                 ) { shot.preview() }
@@ -73,7 +76,11 @@ class PreviewScreenshotTest(private val shot: PreviewShot) {
         val error = result.exceptionOrNull()
         val name = shot.preview.previewInfo.name
         if (error == null) {
-            val outcome = if (frozen.get()) ShotReport.Outcome.FROZEN else ShotReport.Outcome.SAVED
+            val outcome = when {
+                shot.spec.tallWindow && shot.spec.fillsTallWindow(ShotReport.pngHeight(file)) -> ShotReport.Outcome.FILLS_WINDOW
+                frozen.get() -> ShotReport.Outcome.FROZEN
+                else -> ShotReport.Outcome.SAVED
+            }
             ShotRun.report.record(shot.toString(), name, outcome, millis)
             return
         }
@@ -88,10 +95,10 @@ class PreviewScreenshotTest(private val shot: PreviewShot) {
 
     companion object {
         /**
-         * 简体中文、xhdpi（每 dp 2 像素）。宽高由每张图自己的画布覆盖；这里的 914 dp 只是没写高度的预览的窗口高度，
-         * 内容比它高会被截掉。
+         * 简体中文、xhdpi（每 dp 2 像素，[ShotPlan.PX_PER_DP]），常见手机一屏大小。窗口的宽高每张图都会覆盖：
+         * 写了高度的用写的，写了设备的用设备的屏幕，都没写的把窗口加高（[ShotSpec.tallWindow]）。
          */
-        const val BASE_QUALIFIERS = "zh-rCN-w411dp-h914dp-xhdpi"
+        const val BASE_QUALIFIERS = "zh-rCN-w${ShotPlan.PHONE_WIDTH_DP}dp-h${ShotPlan.SCREEN_HEIGHT_DP}dp-xhdpi"
 
         /** Robolectric 在自己的类加载器里会再取一次参数、按下标对应，所以必须每次顺序一样：[PreviewShots] 排好了序。 */
         @JvmStatic
@@ -113,6 +120,8 @@ class PreviewShot(
         return RoborazziComposeOptions {
             if (spec.device.isNotBlank()) previewDevice(spec.device)
             size(widthDp = spec.widthDp, heightDp = spec.heightDp)
+            // 只把窗口加高，不给内容定高：ComposeView 是 WRAP_CONTENT，图按内容的自然高度出
+            if (spec.tallWindow) addOption(WindowHeight(ShotPlan.TALL_WINDOW_DP))
             background(showBackground = info.showBackground, backgroundColor = info.backgroundColor)
             if (info.locale.isNotBlank()) locale(info.locale)
             uiMode(info.uiMode)
@@ -123,6 +132,16 @@ class PreviewShot(
     }
 
     override fun toString(): String = "${spec.config.dirName}:${id.dotted}"
+}
+
+/**
+ * 只改 Robolectric 窗口的高度：加一个 `h…dp` 限定符，排在 [BASE_QUALIFIERS][PreviewScreenshotTest.BASE_QUALIFIERS]
+ * 和 `size` 给的宽度、方向之后生效。截完 Roborazzi 会把限定符恢复原样。
+ */
+private class WindowHeight(private val heightDp: Int) : RoborazziComposeSetupOption {
+    override fun configure(configBuilder: RoborazziComposeSetupOption.ConfigBuilder) {
+        configBuilder.addRobolectricQualifier("h${heightDp}dp")
+    }
 }
 
 internal object PreviewShots {

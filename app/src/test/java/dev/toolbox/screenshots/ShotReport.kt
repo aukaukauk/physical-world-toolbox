@@ -1,5 +1,6 @@
 package dev.toolbox.screenshots
 
+import java.io.DataInputStream
 import java.io.File
 import java.util.Locale
 
@@ -16,6 +17,12 @@ class ShotReport(val dir: File, private val nanoTime: () -> Long = System::nanoT
 
         /** 也存了图，但预览一直在动画，是让画面停住以后截的，动画中的部分可能停在半路。 */
         FROZEN("成功（动画停住后截的）"),
+
+        /**
+         * 也存了图，但图和加高过的窗口一样高（[ShotSpec.fillsTallWindow]），最下面可能被压扁，不能当界面的样子看。
+         * 同时又停住过动画的也记这一档。
+         */
+        FILLS_WINDOW("图和窗口一样高（可能被压扁）"),
         SKIPPED("跳过"),
         FAILED("失败"),
     }
@@ -45,8 +52,10 @@ class ShotReport(val dir: File, private val nanoTime: () -> Long = System::nanoT
         val total = outcomes.values.sum()
         val seconds = (nanoTime() - started) / 1_000_000_000
         val frozen = outcomes.getValue(Outcome.FROZEN)
+        val fillsWindow = outcomes.getValue(Outcome.FILLS_WINDOW)
         append(String.format(Locale.ROOT, "截图 %d 张：成功 %d", total, outcomes.getValue(Outcome.SAVED) + frozen))
         if (frozen > 0) append(String.format(Locale.ROOT, "（其中 %d 张一直有动画，是停住画面以后截的）", frozen))
+        if (fillsWindow > 0) append(String.format(Locale.ROOT, "，图和窗口一样高 %d", fillsWindow))
         append(
             String.format(
                 Locale.ROOT,
@@ -58,12 +67,34 @@ class ShotReport(val dir: File, private val nanoTime: () -> Long = System::nanoT
             append("跳过的原因：\n")
             skipReasons.entries.sortedByDescending { it.value }.forEach { (reason, count) -> append("  $reason：$count\n") }
         }
+        if (fillsWindow > 0) {
+            append(
+                String.format(
+                    Locale.ROOT,
+                    "图和窗口一样高的：没写高度的预览在 %d dp 高的窗口里也放不下或撑满了窗口，最下面可能被压扁，给预览写上 heightDp 再看，见 %s。\n",
+                    ShotPlan.TALL_WINDOW_DP, REPORT_FILE,
+                ),
+            )
+        }
         if (outcomes.getValue(Outcome.FAILED) > 0) append("失败的预览和异常见 $REPORT_FILE。\n")
     }
 
     companion object {
         const val REPORT_FILE = "report.tsv"
         const val SUMMARY_FILE = "summary.txt"
+
+        /** PNG 的高度（像素），从文件头的 IHDR 块里读，不解码整张图。 */
+        fun pngHeight(file: File): Int = DataInputStream(file.inputStream().buffered()).use { input ->
+            val signature = ByteArray(pngSignature.size).also(input::readFully)
+            input.readInt() // IHDR 块的长度
+            val type = ByteArray(4).also(input::readFully)
+            require(signature.contentEquals(pngSignature) && String(type, Charsets.US_ASCII) == "IHDR") { "不是 PNG：$file" }
+            input.readInt() // 宽
+            input.readInt()
+        }
+
+        // PNG 文件开头固定的 8 字节，后面第一块一定是 IHDR
+        private val pngSignature = byteArrayOf(0x89.toByte(), 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A)
 
         /** 一行说清异常：最里面那层的类型和消息，加上应用代码里最近的一帧。 */
         fun describe(error: Throwable): String {
