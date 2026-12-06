@@ -34,12 +34,14 @@ import androidx.compose.ui.text.TextMeasurer
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import dev.toolbox.R
 import dev.toolbox.ui.theme.ToolboxTheme
+import dev.toolbox.ui.theme.headingLineBreak
 import kotlin.math.floor
 import kotlin.math.sin
 
@@ -90,7 +92,7 @@ object ChartLines {
  *   刻度数字和曲线按同一个范围画，任何时候都对得上；「减少动态效果」时直接收到位。
  * - [referenceLines]：浅灰的水平参考线（原型在 0 处画了一条；也可以画 9.81）。
  * - [yLabels] 不为 null 时在左边画上、中、下三个刻度数字（原型没有，用文字「纵轴 −4 到 12」代替；页面自己选）。
- * - 缓冲为空时显示 [emptyText]。
+ * - 缓冲为空时在中间显示 [emptyText]；折行时每行居中、各行长度平均。
  * - 数据在 **绘制阶段** 读，每来一条数据只重绘这一块。点多时每个像素列只连最高、最低两个点。
  *   画笔按尺寸缓存，刻度数字只在纵轴范围变了时重新格式化、重新量。
  *
@@ -177,7 +179,8 @@ fun TimeSeriesChart(
                 },
         )
         if (data.isEmpty && emptyText != null) {
-            Text(emptyText, style = typography.label, color = colors.inkSecondary)
+            // 外层只把文字块居中；折成两行时文字本身也要居中，各行长度平均，不剩一个字贴在左边
+            Text(emptyText, style = typography.label.headingLineBreak(), color = colors.inkSecondary, textAlign = TextAlign.Center)
         }
     }
 }

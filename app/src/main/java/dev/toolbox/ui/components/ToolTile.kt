@@ -257,7 +257,7 @@ private fun ToolTilePreview() {
             { ToolTile("测光表", "", {}, liveValue = { "318 lx" }, accentColor = light.container, wide = it) },
             { ToolTile("色彩侦测", "取色，RGB / HEX", {}, wide = it) },
             { ToolTile("AR 测量", "距离、面积", {}, requirement = "需 ARCore", wide = it) },
-            { ToolTile("Wi-Fi RTT 测距", "", {}, requirement = "需路由器支持 802.11mc", wide = it) },
+            { ToolTile("Wi-Fi RTT 测距", "", {}, requirement = "需 802.11mc", wide = it) },
             { ToolTile("频闪检测", "灯和屏幕的 PWM", {}, status = ToolTileStatus.Todo, statusLabel = "待做", wide = it) },
             { ToolTile("UWB 测距", "要对端设备", {}, status = ToolTileStatus.Unsupported, statusLabel = "本机不支持", wide = it) },
             { ToolTile("节拍器", "声音或振动", {}, status = ToolTileStatus.Todo, statusLabel = "待做", wide = it) },

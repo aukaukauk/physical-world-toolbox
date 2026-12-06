@@ -14,6 +14,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import dev.toolbox.ui.theme.ToolboxTheme
+import dev.toolbox.ui.theme.headingLineBreak
 
 /** 状态标签的配色。 */
 enum class ChipTone {
@@ -28,7 +29,7 @@ enum class ChipTone {
 }
 
 /**
- * 胶囊形的状态标签，只显示不可点。文字太长时换行，不截断。
+ * 胶囊形的状态标签，只显示不可点。文字太长时换行，不截断；折行时各行长度平均（[headingLineBreak]），不会只剩一个字落到下一行。
  */
 @Composable
 fun StatusChip(
@@ -43,7 +44,7 @@ fun StatusChip(
         ChipTone.Track -> {
             Text(
                 text = text,
-                style = ToolboxTheme.typography.tag,
+                style = ToolboxTheme.typography.tag.headingLineBreak(),
                 color = colors.ink,
                 modifier = modifier
                     .clip(ToolboxTheme.shapes.pill)
@@ -70,7 +71,7 @@ fun StatusChip(
     val fg by animateColorAsState(contentColor, motion.stateChange(), label = "chip-fg")
     Text(
         text = text,
-        style = ToolboxTheme.typography.chip,
+        style = ToolboxTheme.typography.chip.headingLineBreak(),
         color = fg,
         modifier = modifier
             .clip(ToolboxTheme.shapes.pill)

@@ -40,11 +40,15 @@ import androidx.compose.ui.layout.Measurable
 import androidx.compose.ui.layout.MeasurePolicy
 import androidx.compose.ui.layout.MeasureResult
 import androidx.compose.ui.layout.MeasureScope
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onPlaced
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalFontFamilyResolver
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.Constraints
@@ -68,7 +72,8 @@ data class BottomNavItem(val label: String, val icon: ImageVector)
  * - 内容要能滚到导航栏上方：可滚动内容的底部留 [ToolboxDimens.BottomNavClearance]（另加手势条高度，
  *   用了 safeDrawing 的页面已经加过了）。
  * - 读屏：整条是一组单选（selectableGroup），每项是 Tab 角色并报告选中状态。
- * - 大字体下每项随文字长高，文字放不下时换到图标下面（[IconLabel]）。
+ * - 大字体下每项随文字长高。只要有一项的文字放不下图标旁边，整条栏一起换成文字在图标下面（[IconLabel]、[NavLabelLayout]），
+ *   不会出现中间一项竖排、两边横排。
  *
  * @param onSelect 点了某一项；点已选中的项也会回调（页面可以用来滚回顶部）。
  */
@@ -87,6 +92,18 @@ fun BottomNavBar(
     val indicator = rememberSegmentIndicator(selectedIndex, items.size)
     val spans = remember { SegmentSpans() }
     spans.ensureCount(items.size)
+    // 横排还是竖排整条栏一起定：按最宽的那项文字判断。在组合阶段量，字体倍数、字体变了就重量
+    val labelStyle = ToolboxTheme.typography.navLabel
+    val measurer = rememberTextMeasurer()
+    val density = LocalDensity.current
+    val fontFamilyResolver = LocalFontFamilyResolver.current
+    val labels = items.map { it.label }
+    val widestLabelPx = remember(labels, labelStyle, density, fontFamilyResolver) {
+        labels.maxOfOrNull {
+            measurer.measure(it, labelStyle, softWrap = false, maxLines = 1, density = density, fontFamilyResolver = fontFamilyResolver).size.width
+        } ?: 0
+    }
+    val count = items.size
     Row(
         modifier = modifier
             .fillMaxWidth()
@@ -99,16 +116,36 @@ fun BottomNavBar(
             .clip(ToolboxTheme.shapes.pill)
             .background(colors.card)
             .padding(6.dp)
+            // Row 按权重分宽时，除不尽的一两个像素加给前面几项，各项会差 1 px；每项按自己的宽度判断横排还是竖排，
+            // 差这 1 px 就可能结论不同，固有高度（按平分的宽度算）和实际排法也可能对不上。把交给 Row 的宽度收到正好能平分
+            // （最多少「项数 − 1」个像素，居中放），各项一样宽，结论也就一样。
+            // 放在 drawBehind 前面：选中块按各项在 Row 里的位置画，两者要在同一个坐标系里
+            .layout { measurable, constraints ->
+                val spare = if (constraints.hasBoundedWidth) {
+                    NavLabelLayout.evenSpare(constraints.maxWidth, NavItemGap.roundToPx(), count)
+                } else {
+                    0
+                }
+                val placeable = measurable.measure(
+                    constraints.copy(
+                        minWidth = (constraints.minWidth - spare).coerceAtLeast(0),
+                        maxWidth = constraints.maxWidth - spare,
+                    ),
+                )
+                val width = (placeable.width + spare).coerceIn(constraints.minWidth, constraints.maxWidth)
+                layout(width, placeable.height) { placeable.placeRelative(spare / 2, 0) }
+            }
             // 选中的深色胶囊在各项下面滑动（和分段切换同一套，只滑不拖），位置在绘制阶段读
             .drawBehind { drawSegmentIndicator(indicator, spans, colors.inkFill, shape) }
             .semantics { this.paneTitle = paneTitle }
             .selectableGroup(),
-        horizontalArrangement = Arrangement.spacedBy(4.dp),
+        horizontalArrangement = Arrangement.spacedBy(NavItemGap),
     ) {
         items.forEachIndexed { index, item ->
             NavItem(
                 item = item,
                 index = index,
+                widestLabelPx = widestLabelPx,
                 selected = index == selectedIndex,
                 indicator = indicator,
                 spans = spans,
@@ -128,6 +165,7 @@ fun BottomNavBar(
 private fun NavItem(
     item: BottomNavItem,
     index: Int,
+    widestLabelPx: Int,
     selected: Boolean,
     indicator: SegmentIndicatorState,
     spans: SegmentSpans,
@@ -157,7 +195,7 @@ private fun NavItem(
             .padding(horizontal = 6.dp, vertical = 6.dp),
         contentAlignment = Alignment.Center,
     ) {
-        IconLabel(gap = 8.dp) {
+        IconLabel(gap = 8.dp, widestLabelPx = widestLabelPx) {
             // 和 Icon(tint = …) 画法一样（SrcIn 着色），只是颜色在绘制阶段取
             Box(
                 Modifier
@@ -172,19 +210,23 @@ private fun NavItem(
 /**
  * 图标 + 文字：放得下就并排，放不下就文字换到图标下面。
  *
+ * 放不放得下按 [widestLabelPx]（整条栏里最宽的那项文字）和本项文字里较宽的算，不只看本项：
+ * 各项一样宽，所以整条栏的结论一样，要么都并排、要么都竖排（[NavLabelLayout.inline]）。
+ *
  * 不用 FlowRow：导航栏靠 `IntrinsicSize.Min` 让三项等高，FlowRow 的固有高度不算换行，大字体下换行的文字会被裁掉。
- * 这里按同样的规则自己算固有高度。
+ * 这里按同样的规则自己算固有高度。也不用 BoxWithConstraints 拿栏宽：子项里放 SubcomposeLayout，固有尺寸查询会崩溃。
  */
 @Composable
-private fun IconLabel(gap: Dp, content: @Composable () -> Unit) {
-    val policy = remember(gap) {
+private fun IconLabel(gap: Dp, widestLabelPx: Int, content: @Composable () -> Unit) {
+    val policy = remember(gap, widestLabelPx) {
         object : MeasurePolicy {
             override fun MeasureScope.measure(measurables: List<Measurable>, constraints: Constraints): MeasureResult {
                 val (iconM, labelM) = measurables
                 val loose = constraints.copy(minWidth = 0, minHeight = 0)
                 val icon = iconM.measure(loose)
                 val gapPx = gap.roundToPx()
-                val inline = icon.width + gapPx + labelM.maxIntrinsicWidth(Constraints.Infinity) <= constraints.maxWidth
+                val labelPx = maxOf(widestLabelPx, labelM.maxIntrinsicWidth(Constraints.Infinity))
+                val inline = NavLabelLayout.inline(icon.width, gapPx, labelPx, constraints.maxWidth)
                 val label = labelM.measure(
                     if (inline) loose.copy(maxWidth = (constraints.maxWidth - icon.width - gapPx).coerceAtLeast(0)) else loose,
                 )
@@ -210,7 +252,8 @@ private fun IconLabel(gap: Dp, content: @Composable () -> Unit) {
                 val gapPx = gap.roundToPx()
                 val iconW = iconM.maxIntrinsicWidth(Constraints.Infinity)
                 val iconH = iconM.minIntrinsicHeight(iconW)
-                return if (iconW + gapPx + labelM.maxIntrinsicWidth(Constraints.Infinity) <= width) {
+                val labelPx = maxOf(widestLabelPx, labelM.maxIntrinsicWidth(Constraints.Infinity))
+                return if (NavLabelLayout.inline(iconW, gapPx, labelPx, width)) {
                     maxOf(iconH, labelM.minIntrinsicHeight(width - iconW - gapPx))
                 } else {
                     iconH + gapPx / 4 + labelM.minIntrinsicHeight(width)
@@ -253,5 +296,28 @@ private fun BottomNavBarPreview() {
                 modifier = Modifier.align(Alignment.BottomCenter),
             )
         }
+    }
+}
+
+/** 导航栏各项之间的间距。 */
+private val NavItemGap = 4.dp
+
+/** 导航栏横排 / 竖排的判断，纯函数，单元测试直接测。 */
+internal object NavLabelLayout {
+    /**
+     * 图标、间距和最宽的文字并排放得下（恰好等于也算）就横排。[widestLabelPx] 传整条栏最宽的文字，
+     * 各项宽度 [maxWidthPx] 又一样，所以各项的结论一样。
+     */
+    fun inline(iconPx: Int, gapPx: Int, widestLabelPx: Int, maxWidthPx: Int): Boolean =
+        iconPx + gapPx + widestLabelPx <= maxWidthPx
+
+    /**
+     * [widthPx] 宽、[count] 项、项间距 [gapPx] 时，要让出多少像素各项才能一样宽：去掉间距后除以项数的余数。
+     * 没有项或只有一项时不用让。
+     */
+    fun evenSpare(widthPx: Int, gapPx: Int, count: Int): Int {
+        if (count <= 1) return 0
+        val free = widthPx - gapPx * (count - 1)
+        return if (free > 0) free % count else 0
     }
 }

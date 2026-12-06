@@ -40,6 +40,7 @@ import androidx.compose.ui.unit.dp
 import dev.toolbox.ui.theme.SmoothCornerShape
 import dev.toolbox.ui.theme.ToolboxDimens
 import dev.toolbox.ui.theme.ToolboxTheme
+import dev.toolbox.ui.theme.headingLineBreak
 
 /**
  * 按钮是不是浮在滚动内容上方（[ToolScaffold] 的底部操作行里为 true）。为 true 时主 / 次按钮四周带一圈很淡的阴影
@@ -57,6 +58,9 @@ internal val LocalFloatingActions = staticCompositionLocalOf { false }
  *
  * 文字换了「种类」（[textKey] 变了，默认就是 [active]：「录制」↔「停止」、「锁定读数」↔「已锁定」）时旧文字淡出、新文字淡入，
  * 宽度一起过渡；种类没变时文字原地更新，不做过渡（「停止 01:23」每秒变一次的计时不会一直闪）。
+ *
+ * 大字体下一行放不下时折行，不截断也不缩小字号（各页按钮字号一致）；各行长度平均（[headingLineBreak]），
+ * 不会只剩一个字落到第二行。平均分行不保证断在词和词之间：要断在「·」后面，字符串里用 U+2060 把词连起来、圆点前用 U+00A0。
  *
  * 放在 [ToolScaffold] 的底部操作行里时浮在内容上方，四周带一圈淡阴影（[LocalFloatingActions]、[floatingHalo]）。
  *
@@ -137,7 +141,7 @@ fun PrimaryActionButton(
         ) { label ->
             Text(
                 text = label.text,
-                style = ToolboxTheme.typography.primaryButton,
+                style = ToolboxTheme.typography.primaryButton.headingLineBreak(),
                 color = content,
                 textAlign = TextAlign.Center,
             )
@@ -154,6 +158,7 @@ private data class ButtonLabel(val key: Any?, val text: String)
  * 不可用时变成浅灰底、次要文字色（例如天空图在本机不提供原始观测量时的「原始观测量」）。
  * 放在 [ToolScaffold] 的底部操作行里时和主按钮一样四周带一圈淡阴影，白按钮压在白卡片上也分得出来。
  * 可用、不可用之间底色和文字色用 [dev.toolbox.ui.theme.ToolboxMotion.controlColor] 过渡，和主按钮一样。
+ * 大字体下的折行规则也和主按钮一样：不截断、不缩小，各行长度平均。
  */
 @Composable
 fun SecondaryActionButton(
@@ -179,7 +184,7 @@ fun SecondaryActionButton(
     ) {
         Text(
             text = text,
-            style = ToolboxTheme.typography.secondaryButton,
+            style = ToolboxTheme.typography.secondaryButton.headingLineBreak(),
             color = content,
             textAlign = TextAlign.Center,
         )
