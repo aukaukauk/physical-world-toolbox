@@ -31,6 +31,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.tooling.preview.Preview
@@ -190,15 +191,29 @@ private fun LevelStage(state: LevelUiState, bubble: () -> LevelBubble) {
     val mark by animateColorAsState(markTarget, motion.stateChange(), label = "level-mark")
     val ringScale by animateFloatAsState(if (level) 1.18f else 1f, motion.stateEmphasis(), label = "level-ring")
 
+    val labels = listOf(
+        stringResource(R.string.level_status_waiting),
+        stringResource(R.string.level_status_out_of_range),
+        stringResource(R.string.level_status_level),
+        stringResource(R.string.level_status_not_level),
+    )
     val status = when {
-        state.tilt == null -> stringResource(R.string.level_status_waiting)
-        state.tooSteep -> stringResource(R.string.level_status_out_of_range)
-        level -> stringResource(R.string.level_status_level)
-        else -> stringResource(R.string.level_status_not_level)
+        state.tilt == null -> labels[0]
+        state.tooSteep -> labels[1]
+        level -> labels[2]
+        else -> labels[3]
     }
     val description = stringResource(R.string.level_stage_description)
     // 状态标签的实际大小：参考环按它缩小，不压到标签下面。只在绘制阶段读
     var chipSize by remember { mutableStateOf(IntSize.Zero) }
+    // 四种状态的文字宽度：避让时标签宽度按最宽的那条算（实际宽度加上它和当前这条的差），
+    // 环的大小只随字号、屏宽变，状态换了（等待读数 → 未水平、越过 45° 又回来）不跟着缩放
+    val chipStyle = ToolboxTheme.typography.chip
+    val measurer = rememberTextMeasurer()
+    val labelWidths = remember(measurer, chipStyle, labels) {
+        labels.associateWith { measurer.measure(it, chipStyle).size.width }
+    }
+    val chipWidening = labelWidths.values.max() - labelWidths.getValue(status)
 
     InstrumentStage(containerColor = stageBg) {
         Canvas(
@@ -208,12 +223,13 @@ private fun LevelStage(state: LevelUiState, bubble: () -> LevelBubble) {
         ) {
             val fit = size.minDimension / LevelMath.STAGE_UNITS
             val c = center
-            // 外环外半径 145：环离标签边缘至少留 4 dp，大字体下标签变长时整个仪表等比缩小
+            // 外环外半径 145：环离最宽的标签边缘至少留 4 dp，大字体下标签变长时整个仪表等比缩小
             val s = if (chipSize == IntSize.Zero) {
                 fit
             } else {
                 val inset = ChipInset.toPx()
-                val clearance = LevelMath.chipClearance(c.x, c.y, inset, inset, chipSize.width.toFloat(), chipSize.height.toFloat())
+                val chipWidth = (chipSize.width + chipWidening).toFloat()
+                val clearance = LevelMath.chipClearance(c.x, c.y, inset, inset, chipWidth, chipSize.height.toFloat())
                 min(fit, ((clearance - 4.dp.toPx()) / 145f).coerceAtLeast(0f))
             }
             val guide = mark.copy(alpha = mark.alpha * 0.22f)

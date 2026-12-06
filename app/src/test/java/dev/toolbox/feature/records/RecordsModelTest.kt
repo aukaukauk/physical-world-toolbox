@@ -152,11 +152,13 @@ class RecordsModelTest {
         // 去掉连接符就是原来的标题
         val t = "GNSS 原始观测量 12月4日 02:04"
         assertEquals(t, RecordDetails.keepWordsTogether(t).replace(j.toString(), ""))
-        // 太长的段在「.」后面可以断开（有「.」时「_」后面不断），后面的日期和钟点照样连着
+        // 太长的段在「.」后面可以断开（点隔开的每一部分不长时「_」后面不断），后面的日期和钟点照样连着
         assertTrue(
             RecordDetails.keepWordsTogether("qti.sensor.amd_lite 12月3日 14:20")
                 .startsWith("qti.\u200Bsensor.\u200Bamd_lite 1${j}2${j}月"),
         )
+        // 点隔开的某一部分自己就太长时，这一部分在「_」后面也能断
+        assertEquals("a.\u200Bb.\u200Bbinned_\u200Bbrightness", RecordDetails.keepWordsTogether("a.b.binned_brightness"))
         // 没有「.」的长段在「_」后面断
         assertEquals("lsm6dso_\u200Baccelerometer", RecordDetails.keepWordsTogether("lsm6dso_accelerometer"))
     }
@@ -170,6 +172,8 @@ class RecordsModelTest {
         val shown = RecordDetails.noBreak(earlier, breakBetweenParts = true)
         assertEquals(earlier, shown.replace(j.toString(), ""))
         assertFalse(shown.contains('\u00A0'))
+        // 日期、钟点各自照样连着
+        assertEquals("2${j}0${j}2${j}6${j}年${j}1${j}1${j}月${j}3${j}0${j}日 1${j}4${j}:${j}2${j}0", shown)
     }
 
     @Test fun flatLinesAreDescribedByTheirValueNotAnEmptyRange() {

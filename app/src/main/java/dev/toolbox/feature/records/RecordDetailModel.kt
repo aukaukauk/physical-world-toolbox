@@ -133,16 +133,18 @@ object RecordDetails {
      * 中文没有词间空格，系统的按词断行（`LineBreak.Heading` 的 Phrase）对中文不起作用，所以要自己连起来。
      * 超过 [MAX_JOINED_SEGMENT] 个字的段（用户改的长标题、没有空格）不连：一段比一行还宽时只能在段里断开。
      * 这种段在「.」后面插一个零宽空格（U+200B）：「qti.sensor.amd_lite」放不下时断成「qti.sensor.」/「amd_lite」，
-     * 不会只甩出最后一个字母；没有「.」的段在「_」后面插。有「.」时不在「_」后面断：标题是平均分行，
-     * 会挑最均匀的断点，一行放得下整个名字时也会拆成「qti.sensor.amd_ / lite 12月2日」。
-     * 只用来画，改名框、分享文件名用原来的标题。
+     * 不会只甩出最后一个字母。点隔开的每一部分（没有「.」时就是整段）自己也超过 [MAX_JOINED_SEGMENT] 个字时，
+     * 这一部分的「_」后面也插：「binned_brightness」一行放不下时断成「binned_」/「brightness」。
+     * 短的部分不在「_」后面断：标题是平均分行，会挑最均匀的断点，一行放得下整个名字时也会拆成
+     * 「qti.sensor.amd_ / lite 12月2日」。只用来画，改名框、分享文件名用原来的标题。
      */
     fun keepWordsTogether(title: String): String {
         if (title.isEmpty()) return title
         return title.split(' ').joinToString(" ") { segment ->
             if (segment.codePointCount(0, segment.length) > MAX_JOINED_SEGMENT) {
-                val separator = if ('.' in segment) "." else "_"
-                segment.replace(separator, "$separator\u200B")
+                segment.split('.').joinToString(".\u200B") { part ->
+                    if (part.codePointCount(0, part.length) > MAX_JOINED_SEGMENT) part.replace("_", "_\u200B") else part
+                }
             } else {
                 joinCharacters(segment)
             }
