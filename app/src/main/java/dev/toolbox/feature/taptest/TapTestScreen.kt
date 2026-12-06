@@ -496,8 +496,9 @@ private fun sampleTap(vararg modes: Triple<Double, Double, Double>, rate: Int = 
     return analyzer.analyze(signal, signal.size, 1e-8)
 }
 
-private val sampleReference: TapResult? = sampleTap(Triple(1284.0, 0.3, 0.03), Triple(3150.0, 0.1, 0.012))
-private val sampleCurrent: TapResult? = sampleTap(Triple(760.0, 0.3, 0.06), Triple(2050.0, 0.12, 0.02))
+// 预览用到时才算：顶层属性的初值在类初始化时就算，那样页面第一次打开时会在主线程上白跑两遍分析
+private val sampleReference: TapResult? by lazy { sampleTap(Triple(1284.0, 0.3, 0.03), Triple(3150.0, 0.1, 0.012)) }
+private val sampleCurrent: TapResult? by lazy { sampleTap(Triple(760.0, 0.3, 0.06), Triple(2050.0, 0.12, 0.02)) }
 
 private fun sampleSession(): TapSession {
     var s = TapSession()
