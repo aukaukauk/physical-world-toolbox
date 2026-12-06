@@ -20,9 +20,26 @@ class BottomNavLayoutTest {
 
     @Test
     fun `a short label stacks when the widest label does not fit`() {
-        // 1.6 倍：「工具」约 90 px，只看本项放得下；「数据源」约 135 px 放不下
+        // 1.6 倍：「工具」约 90 px，只看本项放得下；「数据源」约 135 px 放不下，所以「工具」也竖排
         assertTrue(NavLabelLayout.inline(icon, gap, 90, itemWidth))
-        assertFalse(NavLabelLayout.inline(icon, gap, maxOf(135, 90), itemWidth))
+        assertFalse(NavLabelLayout.inline(icon, gap, widestLabelPx = 135, ownLabelPx = 90, maxWidthPx = itemWidth))
+        // 最宽的那项自己也一样
+        assertFalse(NavLabelLayout.inline(icon, gap, widestLabelPx = 135, ownLabelPx = 135, maxWidthPx = itemWidth))
+    }
+
+    @Test
+    fun `every item inline when the widest label fits`() {
+        // 1.3 倍：最宽的「数据源」约 110 px 放得下，短的「工具」也横排
+        assertTrue(NavLabelLayout.inline(icon, gap, widestLabelPx = 110, ownLabelPx = 72, maxWidthPx = itemWidth))
+        assertTrue(NavLabelLayout.inline(icon, gap, widestLabelPx = 110, ownLabelPx = 110, maxWidthPx = itemWidth))
+    }
+
+    @Test
+    fun `an own label wider than the passed widest still decides`() {
+        // 最宽值没传（0）或比本项还窄时以本项为准，不会把放不下的文字横排
+        assertFalse(NavLabelLayout.inline(icon, gap, widestLabelPx = 0, ownLabelPx = 135, maxWidthPx = itemWidth))
+        assertFalse(NavLabelLayout.inline(icon, gap, widestLabelPx = 90, ownLabelPx = 135, maxWidthPx = itemWidth))
+        assertTrue(NavLabelLayout.inline(icon, gap, widestLabelPx = 0, ownLabelPx = 90, maxWidthPx = itemWidth))
     }
 
     @Test

@@ -225,8 +225,8 @@ private fun IconLabel(gap: Dp, widestLabelPx: Int, content: @Composable () -> Un
                 val loose = constraints.copy(minWidth = 0, minHeight = 0)
                 val icon = iconM.measure(loose)
                 val gapPx = gap.roundToPx()
-                val labelPx = maxOf(widestLabelPx, labelM.maxIntrinsicWidth(Constraints.Infinity))
-                val inline = NavLabelLayout.inline(icon.width, gapPx, labelPx, constraints.maxWidth)
+                val ownLabelPx = labelM.maxIntrinsicWidth(Constraints.Infinity)
+                val inline = NavLabelLayout.inline(icon.width, gapPx, widestLabelPx, ownLabelPx, constraints.maxWidth)
                 val label = labelM.measure(
                     if (inline) loose.copy(maxWidth = (constraints.maxWidth - icon.width - gapPx).coerceAtLeast(0)) else loose,
                 )
@@ -252,8 +252,8 @@ private fun IconLabel(gap: Dp, widestLabelPx: Int, content: @Composable () -> Un
                 val gapPx = gap.roundToPx()
                 val iconW = iconM.maxIntrinsicWidth(Constraints.Infinity)
                 val iconH = iconM.minIntrinsicHeight(iconW)
-                val labelPx = maxOf(widestLabelPx, labelM.maxIntrinsicWidth(Constraints.Infinity))
-                return if (NavLabelLayout.inline(iconW, gapPx, labelPx, width)) {
+                val ownLabelPx = labelM.maxIntrinsicWidth(Constraints.Infinity)
+                return if (NavLabelLayout.inline(iconW, gapPx, widestLabelPx, ownLabelPx, width)) {
                     maxOf(iconH, labelM.minIntrinsicHeight(width - iconW - gapPx))
                 } else {
                     iconH + gapPx / 4 + labelM.minIntrinsicHeight(width)
@@ -310,6 +310,14 @@ internal object NavLabelLayout {
      */
     fun inline(iconPx: Int, gapPx: Int, widestLabelPx: Int, maxWidthPx: Int): Boolean =
         iconPx + gapPx + widestLabelPx <= maxWidthPx
+
+    /**
+     * 某一项横排还是竖排：按整条栏最宽的文字 [widestLabelPx] 判断，本项文字 [ownLabelPx] 再短，最宽的那项放不下也竖排，
+     * 整条栏才会一起换。本项比传进来的最宽值还宽时（没量到、量得不准）以本项为准，放不下的文字不会被横排挤窄。
+     * 测量和固有高度都用这一个，两边的结论一样。
+     */
+    fun inline(iconPx: Int, gapPx: Int, widestLabelPx: Int, ownLabelPx: Int, maxWidthPx: Int): Boolean =
+        inline(iconPx, gapPx, maxOf(widestLabelPx, ownLabelPx), maxWidthPx)
 
     /**
      * [widthPx] 宽、[count] 项、项间距 [gapPx] 时，要让出多少像素各项才能一样宽：去掉间距后除以项数的余数。

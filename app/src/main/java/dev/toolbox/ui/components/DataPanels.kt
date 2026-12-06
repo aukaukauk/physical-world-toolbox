@@ -236,7 +236,7 @@ internal class TextWidthCache(private val capacity: Int = 256) {
 
 /**
  * 「最近 10 秒」这种带标题的白卡片：圆角 28、内边距 16、块间距 10，标题 15 / 800，右边放图例。
- * 标题和图例之间至少隔 12；一行放不下时图例折到标题下面。
+ * 标题和图例之间至少隔 8；一行放不下时图例折到标题下面。
  * 里面一般是一个 [TimeSeriesChart]。
  */
 @Composable
@@ -264,9 +264,9 @@ fun ChartCard(
                 title,
                 style = ToolboxTheme.typography.secondaryButton.headingLineBreak(),
                 color = ToolboxTheme.colors.ink,
-                // SpaceBetween 在两项正好占满一行时没有余量可分，标题和图例会贴在一起；尾部留白保证并排时至少隔 12，
-                // 放不下时图例折到下一行，这段留白在行尾看不见
-                modifier = Modifier.padding(end = 12.dp).semantics { heading() },
+                // SpaceBetween 在两项正好占满一行时没有余量可分，标题和图例会贴在一起；尾部留白保证并排时至少隔 8，
+                // 放不下时图例折到下一行，这段留白在行尾看不见。不取更大：有的卡片在常见手机宽度下本来只隔 10 dp 左右并排，留白再大图例就被挤到下一行
+                modifier = Modifier.padding(end = 8.dp).semantics { heading() },
             )
             legend?.invoke()
         }
