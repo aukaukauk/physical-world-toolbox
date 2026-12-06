@@ -8,9 +8,11 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.io.File
 import java.util.Random
 import kotlin.math.PI
 import kotlin.math.log10
+import kotlin.math.log2
 import kotlin.math.pow
 import kotlin.math.roundToInt
 
@@ -348,6 +350,28 @@ class ResponseMathTest {
         val none = result(top = false, nextToTop = false)
         assertNull(none.nearUltrasoundDb)
         assertEquals(all, ResponseMath.nearUltrasoundSpan(none))
+    }
+
+    @Test
+    fun `the usable limit reads as a lower bound up to one band short`() {
+        // 一直平到 22 kHz：最高一段 19.6–22.0 kHz 是 0 dB、有效，读数却是它的下沿，比实际低整整一段
+        val edges = ResponseMath.bandEdges()
+        val flat = List(40) { b -> BandLevel(edges[b].toDouble(), edges[b + 1].toDouble(), 0.0, 30.0, true) }
+        val limit = ResponseMath.summarize(flat, clipped = false, DelayEstimate(0, 12, true)).upperLimitHz!!
+        assertEquals(edges[39].toDouble(), limit, 0.0)
+        assertEquals("19.6", ResponseMath.formatKhz(limit))
+        // 说明卡里的两个数：一段约六分之一倍频程，最高那段约 2.4 kHz 宽
+        assertEquals(1.0 / 6, log2(edges[40].toDouble() / edges[39].toDouble()), 0.005)
+        assertEquals(2_400.0, edges[40].toDouble() - edges[39].toDouble(), 50.0)
+        // 读数只是下限：主读数下面那行要按「至少到这里」说，不能说成「最高频率」；说明卡要说出最多差一段
+        val xml = File("src/main/res/values/strings_audiocheck.xml").readText()
+        fun text(name: String) = Regex("""<string name="$name">(.*?)</string>""").find(xml)!!.groupValues[1]
+        val caption = text("audiocheck_hero_caption")
+        assertTrue(caption, "至少" in caption)
+        assertFalse(caption, "最高频率" in caption)
+        val range = text("audiocheck_info_range")
+        assertTrue(range, "最多一段" in range)
+        assertTrue(range, "2.4\u00A0kHz" in range)
     }
 
     @Test

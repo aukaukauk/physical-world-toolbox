@@ -19,7 +19,7 @@
     <string name="audiocheck_unit_khz">kHz</string>
     <string name="audiocheck_hero_description">可用上限 %1$s kHz</string>
     <string name="audiocheck_hero_description_missing">可用上限：还没有读数</string>
-    <string name="audiocheck_hero_caption">比中频低不超过 20 dB 的最高频率</string>
+    <string name="audiocheck_hero_caption">比中频低不超过 20 dB 的频率至少到这里</string>
     <string name="audiocheck_ungated">。这次没能把失真和别的响声分出去，高频读数可能偏高。安静些再测一次。</string>
     <string name="audiocheck_not_heard">没录到扫频。把媒体音量调到一半以上，周围安静些再测。</string>
     <string name="audiocheck_volume_zero">媒体音量是 0，放不出声。调大再测。</string>
@@ -99,7 +99,7 @@
     <string name="audiocheck_caution">测量时会放大约 4 秒从低到高的扫频声，有点刺耳。</string>
 
     <string name="audiocheck_info_measures">这台手机有几颗麦克风、系统和厂商怎么描述它们，以及扬声器放出的声音被麦克风录回来时各个频率的相对强弱。</string>
-    <string name="audiocheck_info_range">曲线从 220 Hz 到 22 kHz，以 1 到 4 kHz 的中位数为 0 dB，按约六分之一倍频程分成 40 段，一段里哪儿响哪儿不响分不出来。可用上限取最高一个不低于 −20 dB 的频段的下沿，实际可能再高一点；近超声那格标的是实际用上的频段。录音是 44.1 kHz 时只到约 20 kHz。</string>
+    <string name="audiocheck_info_range">曲线从 220 Hz 到 22 kHz，以 1 到 4 kHz 的中位数为 0 dB，按约六分之一倍频程分成 40 段，一段里哪儿响哪儿不响分不出来。可用上限取最高一个不低于 −20 dB 的频段的下沿，是个下限：实际可能再高，最多一段左右（约六分之一倍频程，最高那段宽约 2.4 kHz）；再往上的频段没测出来、曲线到那儿就断了的话，高多少说不准。近超声那格标的是实际用上的频段。录音是 44.1 kHz 时只到约 20 kHz。</string>
     <string name="audiocheck_info_error">同一个位置重测，中高频一般差几个分贝；换个位置、换个房间，差别会更大。这是我们按原理估的，没有拿仪器对照过。</string>
     <string name="audiocheck_info_failure">声音从耳机或蓝牙出去、媒体音量太小、周围太吵、麦克风被别的应用占着时测不了。厂商没填的资料这里也变不出来。</string>
 </resources>
