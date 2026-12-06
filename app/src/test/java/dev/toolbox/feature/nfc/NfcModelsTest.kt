@@ -10,6 +10,7 @@ import dev.toolbox.core.nfc.UltralightInfo
 import dev.toolbox.core.nfc.textRecord
 import dev.toolbox.core.nfc.uriRecord
 import dev.toolbox.core.nfc.transit.TransitCard
+import dev.toolbox.core.nfc.transit.TransitCode
 import dev.toolbox.core.nfc.transit.TransitCurrency
 import dev.toolbox.core.nfc.transit.TransitFact
 import dev.toolbox.core.nfc.transit.TransitFactKey
@@ -272,6 +273,56 @@ class NfcModelsTest {
         assertEquals(R.string.nfc_transit_part_card_number, transitPartLabel(TransitPart.CARD_INFO, TransitScheme.OPAL, card))
         assertEquals(R.string.nfc_transit_part_card_number, transitPartLabel(TransitPart.CARD_INFO, TransitScheme.OPAL))
         assertEquals("3085 2201 2345 6783", formatCardNumber("3085220123456783"))
+    }
+
+    @Test
+    fun `US dollars show two decimal places`() {
+        val usd = TransitCurrency.USD
+        assertEquals("−2.50", formatMoney(-250, usd))
+        assertEquals("327.67", formatMoney(32_767, usd))
+        assertEquals("−100.00", formatMoney(-10_000, usd))
+        val trip = TransitTransaction(null, 300, TransitTransaction.Kind.PURCHASE, null)
+        assertEquals("−3.00", formatTransactionAmount(trip, usd))
+        assertEquals("+20.00", formatTransactionAmount(trip.copy(amountMinor = 2000, kind = TransitTransaction.Kind.RECHARGE), usd))
+        // 票价最高位是 1 的不显示金额
+        assertNull(formatTransactionAmount(trip.copy(amountMinor = null), usd))
+    }
+
+    @Test
+    fun `a Clipper card shows a card number, an expiry and records`() {
+        assertEquals(TransitCurrency.USD, TransitScheme.CLIPPER.currency)
+        val until = LocalDate.of(2030, 1, 1)
+        val card = TransitCard(TransitScheme.CLIPPER, "12345678", -250, null, until, emptyList())
+        assertEquals(listOf(TransitRow.CardNumber, TransitRow.Validity), card.fieldRows())
+        assertTrue(TransitField.TRANSACTIONS in TransitScheme.CLIPPER.fields)
+        // 卡号是不补零的十进制，照样每 4 位空一格
+        assertEquals("1234 5678", formatCardNumber("12345678"))
+        assertEquals("1000 2345 67", formatCardNumber("1000234567"))
+        // 卡号是 0、有效期照常：说卡号；卡号在、读有效期时卡拿开：说有效期
+        assertEquals(R.string.nfc_transit_part_card_number, transitPartLabel(TransitPart.CARD_INFO, TransitScheme.CLIPPER, card.copy(cardNumber = null)))
+        assertEquals(R.string.nfc_transit_part_validity, transitPartLabel(TransitPart.CARD_INFO, TransitScheme.CLIPPER, card.copy(validUntil = null)))
+        // 行程、充值第二行接的代码：机构、进出站
+        val trip = TransitTransaction(
+            LocalDateTime.of(2025, 6, 1, 10, 30), 300, TransitTransaction.Kind.PURCHASE, null,
+            codes = listOf(
+                TransitCode(TransitCode.Kind.AGENCY, "0004"),
+                TransitCode(TransitCode.Kind.FROM, "0008"),
+                TransitCode(TransitCode.Kind.TO, "000E"),
+            ),
+        )
+        assertEquals("2025-06-01 10:30", transitWhen(trip))
+        // 进站时间是 0 的行程没有时间：写「—」
+        assertNull(transitWhen(trip.copy(time = null)))
+    }
+
+    @Test
+    fun `the Clipper card is not on the list of cards the page says it knows`() {
+        // 没有拿真卡试过，等待页「目前认得」的名单里不列它
+        val xml = File("src/main/res/values/strings_nfc_transit.xml").readText()
+        val known = Regex("""<string name="nfc_transit_known">(.*?)</string>""").find(xml)!!.groupValues[1]
+        assertTrue("悉尼 Opal" in known)
+        assertFalse("Clipper" in known)
+        assertTrue(xml.contains("""<string name="nfc_transit_scheme_clipper">Clipper</string>"""))
     }
 
     @Test

@@ -722,6 +722,7 @@ private fun schemeName(scheme: TransitScheme): String = stringResource(
         TransitScheme.NETS_FLASHPAY -> R.string.nfc_transit_scheme_nets_flashpay
         TransitScheme.CEPAS_OTHER -> R.string.nfc_transit_scheme_cepas_other
         TransitScheme.OPAL -> R.string.nfc_transit_scheme_opal
+        TransitScheme.CLIPPER -> R.string.nfc_transit_scheme_clipper
     },
 )
 
@@ -734,6 +735,7 @@ private fun unitName(currency: TransitCurrency): String = stringResource(
         TransitCurrency.KRW -> R.string.nfc_transit_unit_krw
         TransitCurrency.SGD -> R.string.nfc_transit_unit_sgd
         TransitCurrency.AUD -> R.string.nfc_transit_unit_aud
+        TransitCurrency.USD -> R.string.nfc_transit_unit_usd
     },
 )
 
@@ -773,6 +775,7 @@ private fun noticeText(notice: TransitNotice): String = stringResource(
         TransitNotice.KSX_NOT_PREPAID -> R.string.nfc_transit_notice_ksx_not_prepaid
         TransitNotice.OPAL_NO_HISTORY -> R.string.nfc_transit_notice_opal
         TransitNotice.CEPAS_ACCOUNT_BASED -> R.string.nfc_transit_notice_cepas
+        TransitNotice.CLIPPER_MAY_BE_STALE -> R.string.nfc_transit_notice_clipper
     },
 )
 
@@ -1421,6 +1424,74 @@ private fun NfcTransitCepasRefusedPreview() = NfcPreviewFrame(
                         TransitGap(TransitPart.CARD_INFO, TransitGap.Cause.MALFORMED),
                         TransitGap(TransitPart.TRANSACTIONS, TransitGap.Cause.REFUSED, sw = 0x6700),
                     ),
+                ),
+            ),
+        ),
+    ),
+)
+
+/**
+ * Clipper：卡号是不补零的十进制，有效期只有到期日。行程带机构和进出站代码，充值带充值点代码，按时间混排；
+ * 一条行程的票价最高位是 1，不显示金额。每张卡都带提示条。
+ */
+private val previewClipperCard = TransitCard(
+    scheme = TransitScheme.CLIPPER,
+    cardNumber = "1000234567",
+    balanceMinor = 1450,
+    validFrom = null,
+    validUntil = LocalDate.of(2030, 1, 1),
+    transactions = listOf(
+        TransitTransaction(
+            LocalDateTime.of(2025, 6, 1, 10, 30),
+            300,
+            TransitTransaction.Kind.PURCHASE,
+            null,
+            codes = listOf(
+                TransitCode(TransitCode.Kind.AGENCY, "0004"),
+                TransitCode(TransitCode.Kind.FROM, "0008"),
+                TransitCode(TransitCode.Kind.TO, "000E"),
+            ),
+        ),
+        TransitTransaction(
+            LocalDateTime.of(2025, 5, 31, 18, 5),
+            250,
+            TransitTransaction.Kind.PURCHASE,
+            null,
+            codes = listOf(TransitCode(TransitCode.Kind.AGENCY, "0012"), TransitCode(TransitCode.Kind.FROM, "0031")),
+        ),
+        TransitTransaction(
+            LocalDateTime.of(2025, 5, 20, 9, 0),
+            2000,
+            TransitTransaction.Kind.RECHARGE,
+            null,
+            codes = listOf(TransitCode(TransitCode.Kind.AGENCY, "01BC")),
+        ),
+        TransitTransaction(
+            LocalDateTime.of(2025, 5, 19, 7, 42),
+            null,
+            TransitTransaction.Kind.PURCHASE,
+            null,
+            codes = listOf(TransitCode(TransitCode.Kind.AGENCY, "0006"), TransitCode(TransitCode.Kind.FROM, "0003")),
+        ),
+    ),
+    notices = listOf(TransitNotice.CLIPPER_MAY_BE_STALE),
+)
+
+@Preview(name = "交通卡 · Clipper", widthDp = 390, heightDp = 1500)
+@Composable
+private fun NfcTransitClipperPreview() = NfcPreviewFrame(transitPreviewState(TransitOutcome.Cards(listOf(previewClipperCard))))
+
+@Preview(name = "交通卡 · Clipper · 余额被拒 · 没有有效期 · 360 dp 大字", widthDp = 360, heightDp = 1700, fontScale = 1.3f)
+@Composable
+private fun NfcTransitClipperRefusedPreview() = NfcPreviewFrame(
+    transitPreviewState(
+        TransitOutcome.Cards(
+            listOf(
+                // 余额文件要认证：余额写「—」，提示条照样有；有效期那个文件读不到只是不显示，不算缺口
+                previewClipperCard.copy(
+                    balanceMinor = null,
+                    validUntil = null,
+                    gaps = listOf(TransitGap(TransitPart.BALANCE, TransitGap.Cause.REFUSED, sw = 0x91AE)),
                 ),
             ),
         ),

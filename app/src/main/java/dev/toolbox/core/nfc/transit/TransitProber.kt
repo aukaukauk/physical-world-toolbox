@@ -79,8 +79,11 @@ private val WALLET_VARIANTS: List<WalletVariant> = listOf(TUnionWallet, CityUnio
 /** 韩国交通卡，按这个顺序试：T-money 的应用号有几个来源确认过，Cashbee 的只有一个。 */
 private val KSX6924_CARDS: List<Ksx6924Card> = listOf(Ksx6924Card.TMONEY, Ksx6924Card.CASHBEE)
 
-/** 认得的 DESFire 应用，按选的顺序。 */
-private val DESFIRE_CARDS: List<DesfireCardReader> = listOf(OpalReader)
+/**
+ * 认得的 DESFire 应用，按选的顺序。Clipper 只试实体卡的应用号：手机钱包里的那个应用号只有一个来源，
+ * 能不能这样读也没有实测记录。
+ */
+private val DESFIRE_CARDS: List<DesfireCardReader> = listOf(OpalReader, ClipperReader)
 
 /** DESFire 卡只有 A 型。 */
 private val DESFIRE_TECHS = setOf(TransitTech.ISO_DEP_A)

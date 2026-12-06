@@ -3,6 +3,7 @@ package dev.toolbox.core.nfc.transit
 import dev.toolbox.core.nfc.apdu.ApduLostException
 import dev.toolbox.core.nfc.apdu.send
 import java.io.IOException
+import java.time.LocalDate
 import kotlin.coroutines.cancellation.CancellationException
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
@@ -36,6 +37,7 @@ class TransitProberTest {
     private val koreaAbsent = arrayOf(Exchange(tmoneySelect, "6A82"), Exchange(cashbeeSelect, "6A82"))
 
     private val opalSelect = "905A00000331455300"
+    private val clipperSelect = "905A0000039011F200"
 
     private val cepasSelect = "00A4000002400000"
 
@@ -906,6 +908,9 @@ class TransitProberTest {
     /** A 型卡上标准选应用的两族该发的，都回 6A82。 */
     private val standardAbsent = arrayOf(*walletsAbsent(TransitTech.ISO_DEP_A), *koreaAbsent)
 
+    /** 是 DESFire 卡，但 Opal、Clipper 两个应用都没有。 */
+    private val desfireNone = arrayOf(Exchange(opalSelect, "91A0"), Exchange(clipperSelect, "91A0"))
+
     /** 测试用的 DESFire 应用：读法和 Opal 一样，只是应用号不同。 */
     private class TestDesfireCard(override val application: ByteArray) : DesfireCardReader by OpalReader
 
@@ -932,10 +937,11 @@ class TransitProberTest {
         assertEquals(1, tag.closes)
     }
 
-    @Test fun `a type A card without the Opal application is not a transit card`() {
-        val tag = typeA(*standardAbsent, Exchange(opalSelect, "91A0"))
+    @Test fun `a type A card with neither DESFire application is not a transit card`() {
+        val tag = typeA(*standardAbsent, *desfireNone)
         assertEquals(TransitResult.NotTransitCard, probe(tag))
-        assertEquals(standardAbsent.map { it.command } + opalSelect, tag.sent)
+        // Opal 回「没有这个应用」以后接着选 Clipper
+        assertEquals(standardAbsent.map { it.command } + opalSelect + clipperSelect, tag.sent)
         assertEquals(0, tag.reconnects)
     }
 
@@ -1026,8 +1032,8 @@ class TransitProberTest {
         val tag = typeA(*refusals, *opalCard)
         assertEquals(TransitScheme.OPAL, (probe(tag) as TransitResult.Success).cards.single().scheme)
 
-        // DESFire 卡上没有 Opal：DESFire 的状态码不进「每条都回同一个状态字」的比较，仍然是不认按名选应用
-        val noOpal = typeA(*refusals, Exchange(opalSelect, "91A0"))
+        // DESFire 卡上没有认得的应用：DESFire 的状态码不进「每条都回同一个状态字」的比较，仍然是不认按名选应用
+        val noOpal = typeA(*refusals, *desfireNone)
         assertEquals(TransitResult.NotTransitCard, probe(noOpal))
     }
 
@@ -1035,7 +1041,7 @@ class TransitProberTest {
         val tag = typeA(
             Exchange(select, "6985"),
             *standardAbsent.drop(1).toTypedArray(),
-            Exchange(opalSelect, "91A0"),
+            *desfireNone,
         )
         assertEquals(
             TransitResult.Failed(TransitScheme.T_UNION, TransitGap(TransitPart.IDENTIFY, TransitGap.Cause.REFUSED, 0x6985)),
@@ -1044,6 +1050,119 @@ class TransitProberTest {
         // 认出了 Opal 就报 Opal
         val opal = typeA(Exchange(select, "6985"), *standardAbsent.drop(1).toTypedArray(), *opalCard)
         assertEquals(TransitScheme.OPAL, (probe(opal) as TransitResult.Success).cards.single().scheme)
+    }
+
+    private val desfireNext = "90AF000000"
+
+    /** 读一个 DESFire 数据文件：数据按每帧 59 字节切开，前面的帧回 91AF、接着「取下一帧」，最后一帧回 9100。 */
+    private fun desfireRead(file: Int, data: ByteArray): Array<Exchange> {
+        val frames = data.toList().chunked(59).map { it.toByteArray() }.ifEmpty { listOf(ByteArray(0)) }
+        return frames.mapIndexed { i, frame ->
+            val status = if (i == frames.lastIndex) "9100" else "91AF"
+            Exchange(if (i == 0) "90BD000007%02X00000000000000".format(file) else desfireNext, frame.toHexString().uppercase() + status)
+        }.toTypedArray()
+    }
+
+    /** 照布局造的 Clipper：余额 −2.50 美元，卡号 12345678，有效期 2030-01-01，一条行程、一条充值。 */
+    private val clipperPurse = "00 00 00 01 EB E7 0C 98 12 34 00 00 00 00 00 00 00 2A FF 06".replace(" ", "").hexToByteArray().copyOf(32)
+    private val clipperNumber = "0100BC614E".hexToByteArray().copyOf(32)
+    private val clipperInfo = ByteArray(16).also { "B97A".hexToByteArray().copyInto(it, 8) }
+    private val clipperTrips = "10 00 00 04 00 00 01 2C 00 00 00 00 EB E7 0C 98 EB E7 1A A8 00 08 00 0E 00 00 00 00 00 00 00 6F"
+        .replace(" ", "").hexToByteArray().copyOf(512)
+    private val clipperTopUps = ByteArray(64).also {
+        "01BC".hexToByteArray().copyInto(it, 2)
+        "EBD72580".hexToByteArray().copyInto(it, 4)
+        "07D0".hexToByteArray().copyInto(it, 14)
+    }
+
+    /** Clipper 从选应用到读完：行程文件 512 字节是 9 帧，充值文件先取设置（标准文件），64 字节是 2 帧。 */
+    private val clipperCard = arrayOf(
+        Exchange(clipperSelect, "9100"),
+        *desfireRead(0x02, clipperPurse),
+        *desfireRead(0x08, clipperNumber),
+        *desfireRead(0x01, clipperInfo),
+        *desfireRead(0x0E, clipperTrips),
+        Exchange("90F50000010400", "000000E00002009100"),
+        *desfireRead(0x04, clipperTopUps),
+    )
+
+    @Test fun `a Clipper card is read after the Opal application is not found`() {
+        val tag = typeA(*standardAbsent, Exchange(opalSelect, "91A0"), *clipperCard)
+        val card = (probe(tag) as TransitResult.Success).cards.single()
+        assertEquals(TransitScheme.CLIPPER, card.scheme)
+        assertEquals(-250L, card.balanceMinor)
+        assertEquals("12345678", card.cardNumber)
+        assertEquals(LocalDate.of(2030, 1, 1), card.validUntil)
+        assertEquals(listOf(TransitTransaction.Kind.PURCHASE, TransitTransaction.Kind.RECHARGE), card.transactions.map { it.kind })
+        assertEquals(listOf(300L, 2000L), card.transactions.map { it.amountMinor })
+        assertEquals(listOf(TransitNotice.CLIPPER_MAY_BE_STALE), card.notices)
+        assertTrue(card.gaps.isEmpty())
+        // 选的是实体卡的应用号；手机钱包的那个从头到尾没有出现过
+        assertTrue(tag.sent.contains(clipperSelect))
+        assertTrue(tag.sent.none { it.contains("9111F2") })
+        // 行程 9 帧、充值 2 帧：后续帧都是接着取的
+        assertEquals(8 + 1, tag.sent.count { it == desfireNext })
+        // 钱包族 5 条、韩国族 2 条、Opal、Clipper 都用探测超时，认出 Clipper 以后放宽一次
+        assertEquals(List(9) { TransitProber.PROBE_TIMEOUT_MILLIS } + TransitProber.READ_TIMEOUT_MILLIS, tag.timeouts)
+        assertEquals(0, tag.reconnects)
+        assertEquals(1, tag.closes)
+    }
+
+    @Test fun `a Clipper card lifted in the middle of its trips keeps what was read`() {
+        val trips = desfireRead(0x0E, clipperTrips)
+        val tag = typeA(
+            *standardAbsent,
+            Exchange(opalSelect, "91A0"),
+            *clipperCard.take(4).toTypedArray(),
+            trips[0],
+            trips[1],
+            Exchange(desfireNext, "断开"),
+        )
+        val card = (probe(tag) as TransitResult.Success).cards.single()
+        assertEquals(TransitScheme.CLIPPER, card.scheme)
+        assertEquals(-250L, card.balanceMinor)
+        assertEquals("12345678", card.cardNumber)
+        assertTrue(card.transactions.isEmpty())
+        assertEquals(listOf(TransitGap(TransitPart.TRANSACTIONS, TransitGap.Cause.LOST)), card.gaps)
+        assertEquals(listOf(TransitNotice.CLIPPER_MAY_BE_STALE), card.notices)
+        // 认出以后断开：不重连，充值文件的命令一条都没发
+        assertEquals(0, tag.reconnects)
+        assertTrue(tag.sent.none { it.startsWith("90F5") })
+    }
+
+    @Test fun `a Clipper card that runs out of time shows its balance without records`() {
+        val head = clipperCard.take(3)
+        val info = desfireRead(0x01, clipperInfo).single()
+        val tag = typeA(
+            *standardAbsent,
+            Exchange(opalSelect, "91A0"),
+            *head.toTypedArray(),
+            Exchange(info.command, info.response) { nowMillis = TransitProber.TOTAL_BUDGET_MILLIS.toLong() },
+        )
+        val card = (probe(tag) as TransitResult.Success).cards.single()
+        assertEquals(-250L, card.balanceMinor)
+        assertEquals(listOf(TransitGap(TransitPart.TRANSACTIONS, TransitGap.Cause.OUT_OF_TIME)), card.gaps)
+        assertTrue(tag.sent.none { it.startsWith("90BD0000070E") || it.startsWith("90F5") })
+    }
+
+    @Test fun `a Clipper card whose files all need authentication is a failure on the balance`() {
+        val refusals = listOf(0x02, 0x08, 0x01, 0x0E).map { Exchange("90BD000007%02X00000000000000".format(it), "91AE") } +
+            listOf(
+                Exchange("90F50000010400", "91AE"),
+                Exchange("90BD0000070400000000000000", "91AE"),
+                Exchange("90BB0000070400000000000000", "91AE"),
+            )
+        val tag = typeA(*standardAbsent, Exchange(opalSelect, "91A0"), Exchange(clipperSelect, "9100"), *refusals.toTypedArray())
+        assertEquals(
+            TransitResult.Failed(TransitScheme.CLIPPER, TransitGap(TransitPart.BALANCE, TransitGap.Cause.REFUSED, 0x91AE)),
+            probe(tag),
+        )
+    }
+
+    @Test fun `an Opal card is read without trying Clipper`() {
+        val tag = typeA(*standardAbsent, *opalCard)
+        assertEquals(TransitScheme.OPAL, (probe(tag) as TransitResult.Success).cards.single().scheme)
+        assertFalse(tag.sent.contains(clipperSelect))
     }
 
     // ── 新加坡卡 ──
