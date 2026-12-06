@@ -681,7 +681,7 @@ private fun receiveLine(progress: ReceiveProgress): String = when (progress.phas
 @Composable
 private fun ReceiveDetails(receive: ReceiveUiState, onShare: () -> Unit) {
     val progress = receive.progress
-    // 收完、校验失败、途中换了内容时，读数卡下面展开一块；块间距跟着一起展开
+    // 收完、校验失败、途中改跟了新的一次传输时，读数卡下面展开一块；块间距跟着一起展开
     val extra = receive.takeIf { progress.phase.finished || progress.switched }
     FollowedBy(
         value = extra,

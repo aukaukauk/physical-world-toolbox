@@ -28,7 +28,7 @@ enum class ReceivePhase {
  * @property useful / duplicate / foreign 有用的帧、重复的帧、别的传输（会话对不上）的帧。
  * @property bytesPerSecond 最近 [ReceiveSession.RATE_WINDOW_NANOS] 内有用帧折算的速率；没有时为 null。
  * @property remainingSeconds 按这个速率还要多久；没有速率时为 null。
- * @property switched 途中对面换了内容，已经改跟新的那一次。
+ * @property switched 途中对面重新开始了播放或换了内容（两者分不出），已经改跟新的那一次。
  * @property stalled 好一阵没认出本工具的码（见 [ReceiveSession.STALL_NANOS]）。
  * @property content 收完的内容（只在 [ReceivePhase.DONE] 时有）。
  */
@@ -55,8 +55,9 @@ data class ReceiveProgress(
 }
 
 /**
- * 一次接收：第一帧定下跟哪一次传输；之后对不上的帧记成「别的传输」，但连续 [SWITCH_AFTER] 帧都是同一组新的头时
- * （对面停了重新开始、换了内容），清空重来、改跟新的那一组。秩到 k 后由调用方调 [finish] 回代、验校验。
+ * 一次接收：第一帧定下跟哪一次传输；之后对不上的帧记成「别的传输」，但连续 [SWITCH_AFTER] 个不同的帧都是同一组新的头时
+ * （对面停了重新开始、换了内容），清空重来、改跟新的那一组。同一帧被相机连读几次只算一帧，免得镜头扫过旁边
+ * 另一块屏幕的一瞬间就把已收的进度丢掉。秩到 k 后由调用方调 [finish] 回代、验校验。
  *
  * 纯类，不碰 Android；只在相机分析线程上用，不是线程安全的。时间都是同一个单调时钟的纳秒。
  */
@@ -93,7 +94,7 @@ class ReceiveSession {
         } else if (frame.header != current) {
             progress = progress.copy(foreign = progress.foreign + 1)
             if (frame.header == candidate) {
-                pending += frame
+                if (pending.none { it.seq == frame.seq }) pending += frame
             } else {
                 candidate = frame.header
                 pending.clear()
@@ -192,7 +193,7 @@ class ReceiveSession {
     }
 
     companion object {
-        /** 连续几帧都是同一组新的头，就改跟新的。 */
+        /** 连续几个不同的帧都是同一组新的头，就改跟新的。 */
         const val SWITCH_AFTER = 3
 
         /** 速率按最近这么长时间里的有用帧算。 */

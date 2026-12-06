@@ -117,6 +117,29 @@ class ReceiveSessionTest {
     }
 
     @Test
+    fun `one frame of a new transfer read three times does not switch over`() {
+        val mine = encoder(TransferContent.File("a", ByteArray(5_000)), sessionId = 1)
+        val other = encoder(TransferContent.File("b", ByteArray(8_000)), sessionId = 2)
+        val session = ReceiveSession()
+        session.offer(wire(mine.frame(0)), 0)
+        session.offer(wire(mine.frame(1)), 10 * ms)
+        // 镜头扫过旁边那块屏幕：同一个码被连读三次
+        var p = session.current
+        for (i in 0 until 3) p = session.offer(wire(other.frame(5)), (20 + 10 * i) * ms)
+        assertFalse(p.switched)
+        assertEquals(mine.k, p.k)
+        assertEquals(2, p.rank)
+        assertEquals(3, p.foreign)
+        // 再读到两个不同的帧，凑够三帧才改跟
+        session.offer(wire(other.frame(6)), 50 * ms)
+        assertFalse(session.current.switched)
+        p = session.offer(wire(other.frame(7)), 60 * ms)
+        assertTrue(p.switched)
+        assertEquals(other.k, p.k)
+        assertEquals(3, p.rank)
+    }
+
+    @Test
     fun `a frame from the current transfer breaks a run of new ones`() {
         val mine = encoder(TransferContent.File("a", ByteArray(5_000)), sessionId = 1)
         val other = encoder(TransferContent.File("b", ByteArray(8_000)), sessionId = 2)
