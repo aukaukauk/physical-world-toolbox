@@ -95,6 +95,7 @@ data class FrameRow(val type: Char, val label: FrameLabel, val gapMicros: Long?,
  * @param field 场的开法；连场开、场关都没收到时为 null。
  * @param gain 最近帧场强的中位数；芯片不报时为 null。
  * @param framesPerSecond 最近 3 秒里寻卡帧（A / B / F / U）每秒的个数；附近没有读卡器时为 0。
+ *   帧多到留下的 [PollingTracker.MAX_FRAMES] 帧不够 3 秒时，按留下的帧实际覆盖的时长算。
  * @param quiet 收到过帧，但已经超过 1.5 秒没有新的：附近没有读卡器了。
  * @param rows 最近的帧，新的在前，最多 [PollingTracker.MAX_ROWS] 行。
  * @param total 这次开始以来一共收到的帧数。
@@ -149,6 +150,9 @@ class PollingTracker {
         val starts = cycleStarts(recent)
         val quiet = lastArrivalNanos?.let { nowNanos - it > QUIET_NANOS } ?: false
         val pollCount = recent.count { it.type in POLL_TYPES }
+        // 丢过帧时，3 秒窗的前面一段可能已经不在了：分母只算留下的帧覆盖到的那一段（时间戳倒退时照旧按 3 秒）
+        val covered = if (total > frames.size) ref - frames.first().timestampMicros else RECENT_MICROS
+        val span = covered.takeIf { it > 0 }?.coerceAtMost(RECENT_MICROS) ?: RECENT_MICROS
         val labels = recent.map(::describe)
         val clues = clues(types, labels.any { it.name == FrameName.ECP })
         return ProbeSummary(
@@ -161,7 +165,7 @@ class PollingTracker {
                 else -> null
             },
             gain = median(recent.map { it.gain }.filter { it >= 0 }),
-            framesPerSecond = if (quiet) 0.0 else pollCount * 1_000_000.0 / RECENT_MICROS,
+            framesPerSecond = if (quiet) 0.0 else pollCount * 1_000_000.0 / span,
             quiet = quiet,
             rows = rows(),
             total = total,

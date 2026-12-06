@@ -145,6 +145,20 @@ class PollingTrackerTest {
         // 最早留下的是第 50 帧，仍然是 A
         assertEquals(listOf('A', 'B'), s.types)
         assertEquals(PollingTracker.MAX_ROWS, s.rows.size)
+        // 每毫秒一帧：留下的 200 帧只覆盖 0.2 秒，按实际覆盖的时长算
+        assertEquals(1000.0, s.framesPerSecond, 10.0)
+    }
+
+    @Test fun `frames per second is not capped when 200 frames span less than 3 seconds`() {
+        // A、B 交替，每 6 ms 一帧，共 6 秒：每秒约 167 帧
+        val fast = (0 until 1000).map { i -> if (i % 2 == 0) frame('A', reqa, i * 6_000L) else frame('B', reqb, i * 6_000L) }
+        assertEquals(1_000_000.0 / 6_000, PollingTracker().feed(fast).snapshot(0L).framesPerSecond, 2.0)
+        // 每 40 ms 一轮「场开 A B 场关」，共 6 秒：寻卡帧每秒 50 个，场开关不算
+        val rounds = (0 until 150).flatMap { r ->
+            val base = r * 40_000L
+            listOf(frame('O', t = base), frame('A', reqa, base + 10_000), frame('B', reqb, base + 20_000), frame('X', t = base + 30_000))
+        }
+        assertEquals(50.0, PollingTracker().feed(rounds).snapshot(0L).framesPerSecond, 1.0)
     }
 
     @Test fun `old frames beyond 200 are dropped`() {
