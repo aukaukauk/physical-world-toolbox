@@ -65,6 +65,7 @@ import dev.toolbox.ui.components.ReadingCard
 import dev.toolbox.ui.components.ReadingCardRow
 import dev.toolbox.ui.components.ReadingCardSize
 import dev.toolbox.ui.components.SecondaryActionButton
+import dev.toolbox.ui.components.SmallPillButton
 import dev.toolbox.ui.components.StatusChip
 import dev.toolbox.ui.components.StepperRow
 import dev.toolbox.ui.components.Tag
@@ -108,7 +109,7 @@ class TachoActions(
     val onSelectKind: (Int) -> Unit = {},
     val onDecreaseCount: () -> Unit = {},
     val onIncreaseCount: () -> Unit = {},
-    val onSelectLine: (Double) -> Unit = {},
+    val onSelectLine: (Double?) -> Unit = {},
     val onRawData: () -> Unit = {},
     val onRetry: () -> Unit = {},
 )
@@ -203,7 +204,7 @@ fun TachoScreen(
             )
         }
         EventsCard(state, actions)
-        LinesCard(state, actions.onSelectLine)
+        LinesCard(state, micOn = permission.isReady && state.failure == null, onSelectLine = actions.onSelectLine)
         NoteBar(text = stringResource(R.string.tacho_limit_text), label = stringResource(R.string.ui_note_limit))
     }
 }
@@ -366,18 +367,36 @@ private fun EventsCard(state: TachoUiState, actions: TachoActions) {
     }
 }
 
-/** 候选谱线：最多 [TachoMath.MAX_LINES] 行，按频率从低到高；点一行读数就跟着它，再点一次回到自动。锁定时不能点。 */
+/**
+ * 候选谱线：最多 [TachoMath.MAX_LINES] 行，按频率从低到高；点一行读数就跟着它，再点一次回到自动。
+ * 手动选线时标题右边有「回到自动选线」，选定的那条不在表里时也能回去。锁定时都不能点。
+ *
+ * @param micOn 有麦克风权限、麦克风没出错；否则表空着的原因是麦克风没开。
+ */
 @Composable
-private fun LinesCard(state: TachoUiState, onSelectLine: (Double) -> Unit) {
+private fun LinesCard(state: TachoUiState, micOn: Boolean, onSelectLine: (Double?) -> Unit) {
     val colors = ToolboxTheme.colors
     val typography = ToolboxTheme.typography
     val lines = state.lines
     ControlCard(
         title = stringResource(R.string.tacho_lines_title),
+        trailing = if (state.manual) {
+            {
+                SmallPillButton(
+                    text = stringResource(R.string.tacho_line_unselect),
+                    onClick = { onSelectLine(null) },
+                    enabled = !state.held,
+                    containerColor = colors.track,
+                )
+            }
+        } else {
+            null
+        },
         modifier = Modifier.animateContentSize(ToolboxTheme.motion.layoutChange()),
     ) {
         if (lines.isEmpty()) {
             val empty = when {
+                !micOn -> R.string.tacho_lines_mic_off
                 state.frame?.noSignal == true -> R.string.tacho_lines_no_signal
                 state.frame?.ready == true -> R.string.tacho_lines_empty
                 else -> R.string.tacho_lines_filling
@@ -387,7 +406,7 @@ private fun LinesCard(state: TachoUiState, onSelectLine: (Double) -> Unit) {
             Column {
                 lines.forEachIndexed { i, line ->
                     if (i > 0) RowDivider()
-                    LineRow(state, line, enabled = !state.held, onClick = { onSelectLine(line.frequencyHz) })
+                    LineRow(state, line, enabled = !state.held, onSelect = onSelectLine)
                 }
             }
         }
@@ -395,10 +414,10 @@ private fun LinesCard(state: TachoUiState, onSelectLine: (Double) -> Unit) {
     }
 }
 
-/** 一条候选谱线：左边频率和小标签，右边按当前每转次数换算的转速。整行一句读屏描述。 */
+/** 一条候选谱线：左边频率和小标签，右边按当前每转次数换算的转速。整行一句读屏描述。点了交给 [onSelect] 该跟哪条。 */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun LineRow(state: TachoUiState, line: SpectralLine, enabled: Boolean, onClick: () -> Unit) {
+private fun LineRow(state: TachoUiState, line: SpectralLine, enabled: Boolean, onSelect: (Double?) -> Unit) {
     val colors = ToolboxTheme.colors
     val typography = ToolboxTheme.typography
     val hz = TachoMath.formatHz(line.frequencyHz)
@@ -410,12 +429,13 @@ private fun LineRow(state: TachoUiState, line: SpectralLine, enabled: Boolean, o
         if (line.nearMains) add(stringResource(R.string.tacho_tag_mains))
     }
     val description = (listOf(stringResource(R.string.tacho_line_description, hz, rpm)) + tags).joinToString(" · ")
-    val clickLabel = stringResource(if (picked && state.manual) R.string.tacho_line_unselect else R.string.tacho_line_select)
+    val selection = state.selectionFor(line)
+    val clickLabel = stringResource(if (selection == null) R.string.tacho_line_unselect else R.string.tacho_line_select)
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .heightIn(min = ToolboxDimens.MinTouchTarget)
-            .pressable(enabled = enabled, onClickLabel = clickLabel, onClick = onClick)
+            .pressable(enabled = enabled, onClickLabel = clickLabel, onClick = { onSelect(selection) })
             .semantics { contentDescription = description }
             .padding(vertical = 6.dp),
         horizontalArrangement = Arrangement.spacedBy(10.dp),

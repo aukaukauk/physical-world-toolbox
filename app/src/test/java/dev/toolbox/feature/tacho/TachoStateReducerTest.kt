@@ -137,17 +137,74 @@ class TachoStateReducerTest {
         val auto = r.reduce(f, running, TachoSettings())
         assertEquals(105.0, auto.picked!!.frequencyHz, 0.0)
 
-        val manual = r.reduce(f, running, TachoSettings(request = LineRequest(1, auto.selectionFor(300.0))))
+        val manual = r.reduce(f, running, TachoSettings(request = LineRequest(1, auto.selectionFor(f.lines[1]))))
         assertTrue(manual.manual)
         assertEquals(TachoStatus.MANUAL, manual.status)
         assertEquals(300.0, manual.picked!!.frequencyHz, 0.0)
         assertTrue(manual.isPicked(f.lines[1]))
 
         // 再点同一条：回到自动
-        assertNull(manual.selectionFor(300.0))
-        val back = r.reduce(f, running, TachoSettings(request = LineRequest(2, manual.selectionFor(300.0))))
+        assertNull(manual.selectionFor(f.lines[1]))
+        val back = r.reduce(f, running, TachoSettings(request = LineRequest(2, manual.selectionFor(f.lines[1]))))
         assertFalse(back.manual)
         assertEquals(105.0, back.picked!!.frequencyHz, 0.0)
+    }
+
+    @Test
+    fun `clicking the selected row goes back to auto even after the next analysis moved the line`() {
+        val r = TachoStateReducer()
+        val settings = TachoSettings(request = LineRequest(1, 105.2))
+        val drawn = r.reduce(frame(line(105.2137, 30.0), line(300.0, 15.0)), running, settings)
+        assertTrue(drawn.isPicked(drawn.lines[0]))
+        // 新的一次分析把插值频率挪了一点，界面上还是上一份
+        val moved = frame(line(105.2149, 30.0), line(300.0, 15.0))
+        assertEquals(105.2149, r.reduce(moved, running, settings).picked!!.frequencyHz, 0.0)
+        val back = r.reduce(moved, running, TachoSettings(request = LineRequest(2, drawn.selectionFor(drawn.lines[0]))))
+        assertFalse(back.manual)
+        assertEquals(TachoStatus.AUTO, back.status)
+    }
+
+    @Test
+    fun `a manual line from before the source dropped is not shown again`() {
+        val r = TachoStateReducer()
+        val settings = TachoSettings(request = LineRequest(1, 300.0))
+        r.reduce(frame(line(105.0, 30.0), line(300.0, 15.0)), running, settings)
+        r.reduce(null, running, settings)
+        val back = r.reduce(frame(line(105.0, 30.0)), running, settings)
+        assertNull(back.picked)
+        assertTrue(back.manual)
+        assertFalse(back.lost)
+        assertEquals(TachoHint.SEARCHING, back.hint)
+    }
+
+    @Test
+    fun `a manual line from before the analysis started over is not shown again`() {
+        val r = TachoStateReducer()
+        val settings = TachoSettings(request = LineRequest(1, 300.0))
+        r.reduce(frame(line(105.0, 30.0), line(300.0, 15.0)), running, settings)
+        r.reduce(frame(ready = false), running, settings)
+        val ready = r.reduce(frame(line(105.0, 30.0)), running, settings)
+        assertNull(ready.picked)
+        assertEquals(TachoHint.SEARCHING, ready.hint)
+        // 没找到的次数从头数：再过满 15 次才算丢
+        var s = ready
+        repeat(LineFollower.LOST_UPDATES - 2) { s = r.reduce(frame(line(105.0, 30.0)), running, settings) }
+        assertFalse(s.lost)
+        assertTrue(r.reduce(frame(line(105.0, 30.0)), running, settings).lost)
+    }
+
+    @Test
+    fun `a manual line from before holding is not shown after releasing`() {
+        val r = TachoStateReducer()
+        val settings = TachoSettings(request = LineRequest(1, 300.0))
+        r.reduce(frame(line(105.0, 30.0), line(300.0, 15.0)), running, settings)
+        val held = settings.copy(held = true)
+        r.reduce(frame(line(105.0, 30.0), line(300.0, 15.0)), running, held)
+        r.reduce(frame(line(105.0, 30.0)), running, held)
+        val released = r.reduce(frame(line(105.0, 30.0)), running, settings)
+        assertNull(released.picked)
+        assertTrue(released.manual)
+        assertEquals(TachoHint.SEARCHING, released.hint)
     }
 
     @Test

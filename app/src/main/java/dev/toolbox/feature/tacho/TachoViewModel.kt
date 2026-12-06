@@ -22,7 +22,6 @@ import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.flow.update
-import kotlin.math.abs
 
 /** 用户点了一条谱线（[hz]，null 回到自动）。[id] 每次点都加一，同一个频率点两次也看得出是两次。 */
 data class LineRequest(val id: Int, val hz: Double?)
@@ -115,17 +114,14 @@ data class TachoUiState(
     /** 这一条是不是读数跟的那条。 */
     fun isPicked(line: SpectralLine): Boolean = picked == line
 
-    /** 点了频率为 [hz] 的谱线之后该跟哪条：点的正是手动选定的那条时回到自动（null），否则锁定它。 */
-    fun selectionFor(hz: Double): Double? {
-        val p = picked
-        return if (manual && p != null && abs(p.frequencyHz - hz) < SAME_LINE_HZ) null else hz
-    }
+    /**
+     * 点了 [line] 之后该跟哪条：点的正是手动选定的那条时回到自动（null），否则锁定它的频率。
+     * 要用画出这一行的那份状态来判断：谱线的频率每次分析都会挪一点，换成更新的状态就认不出是同一条了。
+     */
+    fun selectionFor(line: SpectralLine): Double? = if (manual && isPicked(line)) null else line.frequencyHz
 
     companion object {
         const val DEFAULT_NYQUIST_HZ = 24_000f
-
-        /** 两个频率差这么点以内算同一条线（点的就是列表里那个值，只防浮点误差）。 */
-        private const val SAME_LINE_HZ = 1e-6
     }
 }
 
@@ -133,8 +129,9 @@ data class TachoUiState(
  * 「最近一次分析 + 麦克风状态 + 设置」合成界面状态。跟线（[LineFollower]）和锁定都在这里，单元测试覆盖。
  *
  * - 每次来了新的分析（按对象判断，设置变了不算）且平均够了，交给跟线器选一条；没平均够时不选、也不算丢。
+ *   没平均够（重新开始攒、静音）或者数据断了，都算分析断过（[LineFollower.interrupt]）。
  * - 用户点谱线（[TachoSettings.request] 换了）：马上在当前这批谱线上重选，不用等下一次分析。
- * - 锁定：记下锁定那一刻的分析和选中的线，之后的分析只记不用；松开后等下一次分析。
+ * - 锁定：记下锁定那一刻的分析和选中的线，之后的分析只记不用；松开后等下一次分析。锁定期间也算分析断过。
  * - 麦克风出错：只给原因。恢复后出错前那一次分析不再显示，等新的。
  *
  * 只在一个线程（主线程）上调用。
@@ -178,7 +175,12 @@ internal class TachoStateReducer {
             staleFrame = frame
             return base.copy(failure = failure)
         }
-        if (!settings.held) frozen = null else if (frozen == null) frozen = live
+        if (!settings.held) {
+            frozen = null
+        } else {
+            if (frozen == null) frozen = live
+            follower.interrupt()
+        }
         val fresh = frame?.takeUnless { it === staleFrame }
         if (fresh !== lastFrame || reselect) {
             lastFrame = fresh
@@ -195,9 +197,11 @@ internal class TachoStateReducer {
     }
 
     private fun observe(frame: TachoFrame?): View {
-        if (frame == null) return View(null, null, follower.manual, follower.lost)
-        val picked = if (frame.ready) follower.pick(frame.lines) else null
-        return View(frame, picked, follower.manual, follower.lost)
+        if (frame == null || !frame.ready) {
+            follower.interrupt()
+            return View(frame, null, follower.manual, follower.lost)
+        }
+        return View(frame, follower.pick(frame.lines), follower.manual, follower.lost)
     }
 }
 
@@ -236,9 +240,9 @@ class TachoViewModel(private val microphone: MicrophoneSource?) : ViewModel() {
         settings.update { it.copy(held = !it.held) }
     }
 
-    /** 点了一条谱线：锁定它；点的正是已经锁定的那条时回到自动。 */
-    fun selectLine(hz: Double) {
-        val request = LineRequest(nextRequestId++, state.value.selectionFor(hz))
+    /** 点了一条谱线（[hz]）：读数跟着它；null 回到自动。跟哪条由页面按它画出来的那份状态定（[TachoUiState.selectionFor]）。 */
+    fun selectLine(hz: Double?) {
+        val request = LineRequest(nextRequestId++, hz)
         settings.update { it.copy(request = request) }
     }
 

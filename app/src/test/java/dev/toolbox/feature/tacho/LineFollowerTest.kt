@@ -60,6 +60,18 @@ class LineFollowerTest {
     }
 
     @Test
+    fun `an interruption forgets the last match but keeps the lock`() {
+        val f = LineFollower()
+        f.select(105.0)
+        f.pick(listOf(line(105.0, 12.0)))
+        f.interrupt()
+        assertNull(f.pick(listOf(line(300.0, 30.0))))
+        assertTrue(f.manual)
+        assertFalse(f.lost)
+        assertEquals(105.5, f.pick(listOf(line(105.5, 12.0)))!!.frequencyHz, 0.0)
+    }
+
+    @Test
     fun `selecting null returns to auto`() {
         val f = LineFollower()
         f.select(105.0)
