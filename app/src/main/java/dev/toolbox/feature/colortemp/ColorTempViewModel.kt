@@ -32,7 +32,6 @@ import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onStart
-import kotlin.math.abs
 
 /** 用哪种办法从相机估计光源颜色。 */
 enum class CctMethod {
@@ -56,6 +55,9 @@ enum class ColorTempHint { DARK, BRIGHT }
  * @property lux 光线传感器的照度（和色温无关，原稿同屏显示）。
  * @property method 估计办法；相机还没打开时为 null。
  * @property cameraOpen 相机开着（能开始录制的条件之一）。
+ * @property outOfRange 超出量程，只作参考。ViewModel 接着上一次的判断给（带回差，见 [ColorTempMath.outOfRange]）；
+ *   不给时只按进入阈值判断。
+ * @property offLocus 偏离黑体轨迹，只作参考。同上（见 [ColorTempMath.offLocus]）。
  */
 data class ColorTempUiState(
     val kelvin: Double? = null,
@@ -65,14 +67,17 @@ data class ColorTempUiState(
     val method: CctMethod? = null,
     val hint: ColorTempHint? = null,
     val cameraOpen: Boolean = false,
+    val outOfRange: Boolean = kelvin != null && ColorTempMath.outOfRange(previous = false, kelvin),
+    val offLocus: Boolean = duv != null && ColorTempMath.offLocus(previous = false, duv),
 ) {
     /** 能开始录制：相机开着，并且这台相机能估计（办法已经选好、不是 UNSUPPORTED）。权限由页面另外看。 */
     val canRecord: Boolean get() = cameraOpen && (method == CctMethod.AWB_NEUTRAL || method == CctMethod.DAYLIGHT_PRESET)
 
     val referenceIndex: Int? get() = kelvin?.let(ColorTempMath::referenceIndex)
-    val outOfRange: Boolean get() = kelvin != null && (kelvin < ColorTempMath.RANGE_LOW_K || kelvin > ColorTempMath.RANGE_HIGH_K)
-    val offLocus: Boolean get() = duv != null && abs(duv) > ColorTempMath.OFF_LOCUS_DUV
 }
+
+/** 发布出去的一次估计，连同两个「只作参考」的判断（带回差，接着上一次发布的判断算）。 */
+private data class PublishedCct(val kelvin: Double, val duv: Double, val outOfRange: Boolean, val offLocus: Boolean)
 
 /**
  * 色温估算。逐帧在分析线程上估计一次光源色度，取最近约 1 秒的中位数（按 mired），每秒更新 4 次。
@@ -92,7 +97,7 @@ class ColorTempViewModel(
     /** 估计办法；页面按它决定白平衡设置（日光预设时固定白平衡）。 */
     val method: StateFlow<CctMethod?> = tracker.method
 
-    private val estimate = MutableStateFlow<Pair<Double, Double>?>(null)
+    private val estimate = MutableStateFlow<PublishedCct?>(null)
     private val hint = MutableStateFlow<ColorTempHint?>(null)
     private val cameraOpen = MutableStateFlow(false)
 
@@ -155,7 +160,13 @@ class ColorTempViewModel(
         val published = tracker.add(cct.kelvin, cct.duv, frame.timestampNanos) ?: return
         // 算的时候相机关过（代数变了）：这一份是旧场景的，不发、不录
         if (tracker.generation != gen) return
-        estimate.value = published
+        val previous = estimate.value
+        estimate.value = PublishedCct(
+            kelvin = published.first,
+            duv = published.second,
+            outOfRange = ColorTempMath.outOfRange(previous?.outOfRange == true, published.first),
+            offLocus = ColorTempMath.offLocus(previous?.offLocus == true, published.second),
+        )
         if (recorder.isRecording) {
             val lux = if (light == null) null else lastLux
             ColorTempRecording.fill(row, published.first, published.second, lux, tracker.method.value)
@@ -212,13 +223,15 @@ class ColorTempViewModel(
 
     val state: StateFlow<ColorTempUiState> = combine(estimate, lux, method, hint, cameraOpen) { e, l, m, h, open ->
         ColorTempUiState(
-            kelvin = e?.first,
-            duv = e?.second,
+            kelvin = e?.kelvin,
+            duv = e?.duv,
             lux = l,
             luxAvailable = light != null,
             method = m,
             hint = h,
             cameraOpen = open,
+            outOfRange = e?.outOfRange == true,
+            offLocus = e?.offLocus == true,
         )
     }.stateInScreen(viewModelScope, ColorTempUiState(luxAvailable = light != null))
 

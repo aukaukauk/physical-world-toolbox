@@ -1,6 +1,7 @@
 package dev.toolbox.feature.colortemp
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -14,8 +15,10 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.res.stringArrayResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
@@ -258,8 +261,29 @@ private fun ReadingPanel(state: ColorTempUiState, camera: CameraStatus) {
             state.offLocus -> stringResource(R.string.colortemp_off_locus)
             else -> null
         }
-        // 这一行一直占着位置，没有提示时是空的一行：提示出现、消失时主读数区的高度不跳
-        Text(line.orEmpty(), style = typography.bodyStrong, color = colors.ink)
+        HintLine(line)
+    }
+}
+
+/**
+ * 主读数区最后一行的提示。这一格一直占着位置，高度是所有可能出现的提示里最高的那条：
+ * 每条都按当前宽度和字号排一遍但不画、不念。长的提示折成两行（「偏离黑体轨迹」那条在常见屏宽上就要折）时，
+ * 没有提示、换成短提示也留两行高，提示出现、消失、换成另一条时主读数区的高度都不跳。
+ */
+@Composable
+private fun HintLine(line: String?) {
+    val style = ToolboxTheme.typography.bodyStrong
+    val candidates = listOf(
+        stringResource(R.string.colortemp_waiting),
+        stringResource(R.string.colortemp_opening),
+        stringResource(R.string.colortemp_dark),
+        stringResource(R.string.colortemp_bright),
+        stringResource(R.string.colortemp_out_of_range),
+        stringResource(R.string.colortemp_off_locus),
+    )
+    Box(Modifier.fillMaxWidth()) {
+        candidates.forEach { Text(it, style = style, modifier = Modifier.alpha(0f).clearAndSetSemantics { }) }
+        Text(line.orEmpty(), style = style, color = ToolboxTheme.colors.ink)
     }
 }
 
@@ -300,6 +324,12 @@ private fun ColorTempDaylightPreview() = ColorTempPreviewFrame(
 private fun ColorTempWarmPreview() = ColorTempPreviewFrame(
     ColorTempUiState(kelvin = 2710.0, duv = -0.0012, lux = 86f, method = CctMethod.DAYLIGHT_PRESET, cameraOpen = true),
     recording = RecorderState.Recording("p", 42_000_000_000, 168, 6_120),
+)
+
+@Preview(name = "偏离黑体轨迹 · 360 dp 大字", widthDp = 360, heightDp = 800, fontScale = 1.3f)
+@Composable
+private fun ColorTempOffLocusPreview() = ColorTempPreviewFrame(
+    ColorTempUiState(kelvin = 4130.0, duv = 0.0236, lux = 240f, method = CctMethod.AWB_NEUTRAL, cameraOpen = true),
 )
 
 @Preview(name = "估算中 · 没有光线传感器", widthDp = 390, heightDp = 844)

@@ -31,6 +31,7 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
@@ -196,27 +197,25 @@ fun TorchScreen(
                 TorchMode.STEADY -> stringResource(if (state.active) R.string.torch_state_description_on else R.string.torch_state_description_off)
                 else -> hero
             }
-            // 左上角不放模式标签（下面的分段控件里已经有），只在相机被占用时出一个警示，连同下面的间距一起展开、收起
-            Column(Modifier.fillMaxWidth()) {
-                AnimatedVisibility(visible = !state.available, enter = motion.expandEnter(), exit = motion.collapseExit()) {
-                    StatusChip(
-                        stringResource(R.string.torch_unavailable),
-                        tone = ChipTone.Alert,
-                        modifier = Modifier.padding(bottom = PanelGap),
-                    )
-                }
-                // 灯在右上角，和主读数同一行、靠上对齐
-                Row(Modifier.fillMaxWidth()) {
+            // 灯钉在主读数区的右上角，左边一列给它让出位置：相机被占用的警示展开、收起时只有主读数跟着上下移，灯不动
+            Box(Modifier.fillMaxWidth()) {
+                // 左上角不放模式标签（下面的分段控件里已经有），只在相机被占用时出一个警示，连同下面的间距一起展开、收起
+                Column(Modifier.fillMaxWidth().padding(end = LampSize + LampGap)) {
+                    AnimatedVisibility(visible = !state.available, enter = motion.expandEnter(), exit = motion.collapseExit()) {
+                        StatusChip(
+                            stringResource(R.string.torch_unavailable),
+                            tone = ChipTone.Alert,
+                            modifier = Modifier.padding(bottom = PanelGap),
+                        )
+                    }
                     HeroReading(
                         value = hero,
                         unit = null,
                         style = typography.readingPanel,
-                        modifier = Modifier
-                            .weight(1f)
-                            .semantics(mergeDescendants = true) { contentDescription = description },
+                        modifier = Modifier.semantics(mergeDescendants = true) { contentDescription = description },
                     )
-                    Lamp(lit = state.lit)
                 }
+                Lamp(lit = state.lit, modifier = Modifier.align(Alignment.TopEnd))
             }
             // 开灯失败的原因（相机被占用等）连同上面的间距一起展开、收起
             FollowedBy(
@@ -305,6 +304,10 @@ private fun panelLine(state: TorchUiState): String = when (state.mode) {
 /** 主读数区里各块之间的间距。 */
 private val PanelGap = 12.dp
 
+/** 右上角的灯多大，左边的警示和主读数离它至少多远。 */
+private val LampSize = 28.dp
+private val LampGap = 8.dp
+
 /**
  * 亮度分段条：[count] 格并排，像电量条一样从左往右填满到选中的那一段，点哪格就到哪格。
  * 每格的可点区域 48 dp 高，格子 40 dp 高（和选项组的胶囊一样）。
@@ -363,12 +366,12 @@ private val LevelGap = 6.dp
 
 /** 右上角的灯：亮着是白色，灭着是浅浅的深色圆。跟随系统报告的实际状态。 */
 @Composable
-private fun Lamp(lit: Boolean) {
+private fun Lamp(lit: Boolean, modifier: Modifier = Modifier) {
     val colors = ToolboxTheme.colors
     val description = stringResource(if (lit) R.string.torch_lamp_on else R.string.torch_lamp_off)
     Canvas(
-        Modifier
-            .size(28.dp)
+        modifier
+            .size(LampSize)
             .semantics { contentDescription = description },
     ) {
         drawCircle(if (lit) colors.onInk else colors.ink.copy(alpha = 0.18f))

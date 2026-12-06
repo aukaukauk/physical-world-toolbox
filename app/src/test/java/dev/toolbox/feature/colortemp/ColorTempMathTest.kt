@@ -196,6 +196,77 @@ class ColorTempMathTest {
         assertEquals(listOf(null), hints(Double.NaN, start = ColorTempHint.DARK))
     }
 
+    /** 一串逐次发布的 Duv 依次喂给 [ColorTempMath.offLocus]，返回每一次的判断。 */
+    private fun offLocus(vararg duvs: Double, start: Boolean = false): List<Boolean> {
+        var off = start
+        return duvs.map { d -> ColorTempMath.offLocus(off, d).also { off = it } }
+    }
+
+    /** 一串逐次发布的色温依次喂给 [ColorTempMath.outOfRange]，返回每一次的判断。 */
+    private fun outOfRange(vararg ks: Double, start: Boolean = false): List<Boolean> {
+        var out = start
+        return ks.map { k -> ColorTempMath.outOfRange(out, k).also { out = it } }
+    }
+
+    @Test
+    fun offLocusNeedsToClearTheExitThreshold() {
+        // 进入：|Duv| 超过 0.02 才算
+        assertEquals(listOf(false, false, true), offLocus(0.015, 0.02, 0.0201))
+        // 退出：在 0.017–0.02 之间保持，到 0.017 才不算；偏品红（负）一样
+        assertEquals(listOf(true, true, true, false), offLocus(-0.021, -0.019, -0.0171, -0.017))
+        // 没进过时，0.017–0.02 之间就是正常
+        assertEquals(listOf(false, false), offLocus(0.018, -0.0195))
+        // 从偏绿直接跳到偏品红：照样算偏离；读不出 Duv（NaN）不算
+        assertEquals(listOf(true, true, false), offLocus(0.025, -0.03, Double.NaN))
+    }
+
+    @Test
+    fun duvHoveringAtTheThresholdDoesNotFlicker() {
+        // 偏绿的灯下，Duv 的 1 秒中位数在 0.02 上下来回。没有回差时提示每次发布都在出现、消失
+        val duvs = doubleArrayOf(0.0195, 0.0203, 0.0198, 0.0207, 0.0192, 0.0201, 0.0189, 0.0204, 0.0185)
+        val h = offLocus(*duvs)
+        assertEquals("只在第一次超过 0.02 时出现一次，之后一直保持", 1, h.zipWithNext().count { (a, b) -> a != b })
+        assertTrue(h.last())
+    }
+
+    @Test
+    fun outOfRangeNeedsToClearTheExitThreshold() {
+        // 低端：低于 2000 K 进入，回到约 2041 K 以上才退出
+        assertEquals(listOf(false, false, true), outOfRange(2100.0, 2000.0, 1999.0))
+        assertEquals(listOf(true, true, true, false), outOfRange(1990.0, 2010.0, 2040.0, 2041.0))
+        // 高端：高于 10000 K 进入，回到约 9091 K 以下才退出
+        assertEquals(listOf(false, false, true), outOfRange(9500.0, 10000.0, 10001.0))
+        assertEquals(listOf(true, true, true, false), outOfRange(10100.0, 9800.0, 9091.0, 9090.0))
+        // 没进过时，回差区间里就是正常
+        assertEquals(listOf(false, false), outOfRange(2010.0, 9500.0))
+        // 从一端直接跳到另一端：照样算超出；回到量程中间：不再超出
+        assertEquals(listOf(true, true, false), outOfRange(1900.0, 12000.0, 5000.0))
+    }
+
+    @Test
+    fun kelvinHoveringAtTheRangeEndsDoesNotFlicker() {
+        val low = doubleArrayOf(2010.0, 1995.0, 2008.0, 1990.0, 2020.0, 1998.0, 2030.0)
+        assertEquals(1, outOfRange(*low).zipWithNext().count { (a, b) -> a != b })
+        val high = doubleArrayOf(9900.0, 10050.0, 9950.0, 10200.0, 9700.0, 10010.0, 9400.0)
+        assertEquals(1, outOfRange(*high).zipWithNext().count { (a, b) -> a != b })
+    }
+
+    @Test
+    fun rangeExitMarginMatchesTheDuvMarginAlongTheLocus() {
+        // 两端的退出阈值离量程边界沿轨迹的距离，和 Duv 的回差（0.003）差不多
+        val duvMargin = ColorTempMath.OFF_LOCUS_DUV - ColorTempMath.OFF_LOCUS_EXIT_DUV
+        for ((edge, exit) in listOf(
+            ColorTempMath.RANGE_LOW_K to ColorTempMath.RANGE_LOW_EXIT_K,
+            ColorTempMath.RANGE_HIGH_K to ColorTempMath.RANGE_HIGH_EXIT_K,
+        )) {
+            val a = ColorTempMath.planckUv(edge)
+            val b = ColorTempMath.planckUv(exit)
+            assertEquals("$edge K → $exit K", duvMargin, hypot(a[0] - b[0], a[1] - b[1]), 0.001)
+        }
+        assertTrue(ColorTempMath.RANGE_LOW_EXIT_K in 2040.0..2042.0)
+        assertTrue(ColorTempMath.RANGE_HIGH_EXIT_K in 9090.0..9092.0)
+    }
+
     @Test
     fun uiStateFlags() {
         assertTrue(ColorTempUiState(kelvin = 1800.0).outOfRange)

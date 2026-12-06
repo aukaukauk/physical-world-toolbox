@@ -38,8 +38,20 @@ internal object ColorTempMath {
     const val RANGE_LOW_K = 2000.0
     const val RANGE_HIGH_K = 10000.0
 
-    /** |Duv| 超过它，光色明显偏绿或偏品红，不像白光，色温的意义不大。 */
+    /**
+     * 超出量程的回差（见 [outOfRange]）：超出以后要回到量程以内 10 mired 才不算超出，
+     * 也就是约 2041 K 以上、9091 K 以下。10 mired 在这两端沿黑体轨迹约 0.003（u, v），和 Duv 的回差差不多。
+     */
+    const val RANGE_EXIT_MIRED = 10.0
+    const val RANGE_LOW_EXIT_K = 1e6 / (1e6 / RANGE_LOW_K - RANGE_EXIT_MIRED)
+    const val RANGE_HIGH_EXIT_K = 1e6 / (1e6 / RANGE_HIGH_K + RANGE_EXIT_MIRED)
+
+    /**
+     * |Duv| 超过 [OFF_LOCUS_DUV]，光色明显偏绿或偏品红，不像白光，色温的意义不大；
+     * 带回差（见 [offLocus]），回到 [OFF_LOCUS_EXIT_DUV] 以下才不算。
+     */
     const val OFF_LOCUS_DUV = 0.02
+    const val OFF_LOCUS_EXIT_DUV = 0.017
 
     /**
      * 画面太暗 / 太亮的阈值（画面中心的平均亮度 Y，0..255），带回差（见 [exposureHint]）：
@@ -249,6 +261,16 @@ internal object ColorTempMath {
         previous == ColorTempHint.BRIGHT && meanY > BRIGHT_EXIT_Y -> ColorTempHint.BRIGHT
         else -> null
     }
+
+    // ── 只作参考的两种情况 ──
+    // 发布的是约 1 秒的中位数，在阈值附近照样会来回；[previous] 是上一次发布时的判断，落在进入和退出两个阈值之间时保持原样
+
+    /** 超出量程：低于 [RANGE_LOW_K] 或高于 [RANGE_HIGH_K] 算超出，回到 [RANGE_LOW_EXIT_K]–[RANGE_HIGH_EXIT_K] 以内才不算。 */
+    fun outOfRange(previous: Boolean, kelvin: Double): Boolean =
+        if (previous) kelvin < RANGE_LOW_EXIT_K || kelvin > RANGE_HIGH_EXIT_K else kelvin < RANGE_LOW_K || kelvin > RANGE_HIGH_K
+
+    /** 偏离黑体轨迹：|Duv| 超过 [OFF_LOCUS_DUV] 算偏离，回到 [OFF_LOCUS_EXIT_DUV] 以下才不算。读不出（NaN）不算。 */
+    fun offLocus(previous: Boolean, duv: Double): Boolean = abs(duv) > if (previous) OFF_LOCUS_EXIT_DUV else OFF_LOCUS_DUV
 
     // ── 显示 ──
 
