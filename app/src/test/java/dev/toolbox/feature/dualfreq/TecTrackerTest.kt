@@ -151,6 +151,30 @@ class TecTrackerTest {
     }
 
     @Test
+    fun `a reference missing for an epoch or two stays the reference`() {
+        val tracker = TecTracker()
+        val dirs = mapOf(g05 to SatDirection(59.0, 0.0), g12 to SatDirection(62.0, 0.0))
+        repeat(31) { i -> tracker.update(epoch(i, pair(5, 5.0, 1.0), pair(12, 6.0, 2.0)), dirs) }
+        assertEquals(g12, tracker.snapshot().reference!!.row.key)
+        // 这一历元 G12 没配出双频对（L5 没有伪距）：弧段没断，还是它
+        tracker.update(epoch(31, pair(5, 5.0, 1.0)), dirs)
+        assertEquals(g12, tracker.snapshot().reference!!.row.key)
+        tracker.update(epoch(32, pair(5, 5.0, 1.0), pair(12, 6.0, 2.0)), dirs)
+        assertEquals(g12, tracker.snapshot().reference!!.row.key)
+        assertEquals(0, tracker.snapshot().reference!!.row.slips)
+        // 一对都没配出来的历元：参考星和曲线都还在
+        tracker.update(epoch(33), dirs)
+        assertEquals(g12, tracker.snapshot().reference?.row?.key)
+        assertTrue(tracker.snapshot().chart.isNotEmpty())
+        // G12 断开超过 3 秒（接不上了）才换
+        tracker.update(epoch(34, pair(5, 5.0, 1.0)), dirs)
+        tracker.update(epoch(35, pair(5, 5.0, 1.0)), dirs)
+        assertEquals(g12, tracker.snapshot().reference!!.row.key)
+        tracker.update(epoch(36, pair(5, 5.0, 1.0)), dirs)
+        assertEquals(g05, tracker.snapshot().reference!!.row.key)
+    }
+
+    @Test
     fun `rows are sorted by elevation and capped`() {
         val tracker = TecTracker()
         val dirs = (1..15).associate { satelliteKey(RawConstellation.GPS, it) to SatDirection(it * 5.0, 0.0) }
@@ -170,6 +194,25 @@ class TecTrackerTest {
         assertEquals(40, chart.size)
         assertTrue(chart.all { it.phaseTecu.isFinite() })
         assertEquals(DualFreqMath.tecu(5.0).toFloat(), chart.first().phaseTecu, 1e-3f)
+
+        // 周跳以后另起一段。每 2 秒一个历元：弧段满 30 秒、能当参考了，但只有 16 个历元，还没对齐，不画相位
+        tracker.update(epoch(40, pair(5, 5.04, null)), high)
+        for (k in 0..15) tracker.update(epoch(41 + 2 * k, pair(5, 5.0, 2.0 + 0.001 * k)), high)
+        val unaligned = tracker.snapshot()
+        assertNotNull(unaligned.reference)
+        assertNull(unaligned.reference!!.row.alignedTecu)
+        assertTrue(unaligned.chart.isNotEmpty())
+        assertTrue(unaligned.chart.all { it.phaseTecu.isNaN() })
+
+        // 新的一段满 30 个历元：只画新的一段，前一段的点不用新一段的偏移画
+        for (k in 16..29) tracker.update(epoch(57 + k, pair(5, 5.0, 2.0 + 0.001 * k)), high)
+        val aligned = tracker.snapshot().chart
+        val firstArc = aligned.filter { it.nanos < 40 * Fx.SECOND }
+        val secondArc = aligned.filter { it.nanos > 40 * Fx.SECOND }
+        assertEquals(40, firstArc.size)
+        assertEquals(30, secondArc.size)
+        assertTrue(firstArc.all { it.phaseTecu.isNaN() })
+        assertTrue(secondArc.all { it.phaseTecu.isFinite() })
     }
 
     @Test

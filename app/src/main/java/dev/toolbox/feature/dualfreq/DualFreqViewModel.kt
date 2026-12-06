@@ -8,7 +8,6 @@ import dev.toolbox.core.source.gnss.GnssMeasurementSnapshot
 import dev.toolbox.core.source.gnss.GnssObservation
 import dev.toolbox.core.source.gnss.GnssRawStatus
 import dev.toolbox.core.source.gnss.GnssSnapshot
-import dev.toolbox.core.source.gnss.dualFrequencyCount
 import dev.toolbox.core.source.perFrame
 import dev.toolbox.core.stateInScreen
 import kotlinx.coroutines.CoroutineDispatcher
@@ -55,8 +54,11 @@ data class ShiftView(
  * @property receiving 正在接收（权限到位、页面在前台）。
  * @property rawStatus 数据源最近报的状态；还没收到时为 null。
  * @property everRunning 这次接收里收到过观测量（哪怕是空的历元）。
- * @property singleFrequency 看得到卫星满 [DualFreqReducer.DETECT_NANOS] 了，一颗双频星都没见过。
+ * @property singleFrequency 看得到卫星满 [DualFreqReducer.DETECT_NANOS] 了，一对双频都没配出来过（同一颗星在 L1 档和
+ *   L5 档上都有伪距）。只报 B1I + B1C 这类同在一档的两个频点，或者第二个频点一直没有伪距，也算。
  * @property noPhase 看得到卫星满 [DualFreqReducer.DETECT_NANOS] 了，没有一条观测量的载波相位能用。
+ * @property codeOnly 看得到卫星满 [DualFreqReducer.DETECT_NANOS] 了，配得出双频对，但没有一对两个频点的载波相位都能用
+ *   （比如 L1 的能用、L5 的一直不能用）：电离层页签只有伪距的估计，永远选不出参考星。
  */
 data class DualFreqUiState(
     val gnssPresent: Boolean = true,
@@ -65,6 +67,7 @@ data class DualFreqUiState(
     val everRunning: Boolean = false,
     val singleFrequency: Boolean = false,
     val noPhase: Boolean = false,
+    val codeOnly: Boolean = false,
     val tab: DualFreqTab = DualFreqTab.IONO,
     val iono: TecSnapshot = TecSnapshot(),
     val shift: ShiftView = ShiftView(),
@@ -126,7 +129,8 @@ class DualFreqReducer {
     private var statusNanos = Long.MIN_VALUE
     private var everRunning = false
     private var detectSince: Long? = null
-    private var sawDual = false
+    private var sawPair = false
+    private var sawPairPhase = false
     private var sawPhase = false
     private var directions: Map<Int, SatDirection> = emptyMap()
     private var iono = TecSnapshot()
@@ -141,7 +145,8 @@ class DualFreqReducer {
                 statusNanos = Long.MIN_VALUE
                 everRunning = false
                 detectSince = null
-                sawDual = false
+                sawPair = false
+                sawPairPhase = false
                 sawPhase = false
                 directions = emptyMap()
                 tec.reset()
@@ -202,10 +207,13 @@ class DualFreqReducer {
         everRunning = true
         val observations = snapshot.observations
         if (detectSince == null && satelliteCount(observations) >= DETECT_MIN_SATELLITES) detectSince = nanos
-        if (!sawDual && dualFrequencyCount(observations) > 0) sawDual = true
         if (!sawPhase && observations.any(::hasUsablePhase)) sawPhase = true
         val serial = snapshot.reference?.serial
-        tec.update(TecEpoch(snapshot.timestampNanos, serial, pairer.pairs(observations)), directions)
+        // 电离层页签的「单频」「只有伪距」看真正配出来的双频对：任意两个频点、任意一条的载波相位都不算数
+        val pairs = pairer.pairs(observations)
+        if (pairs.isNotEmpty()) sawPair = true
+        if (!sawPairPhase && pairs.any { it.gfPhaseMeters != null }) sawPairPhase = true
+        tec.update(TecEpoch(snapshot.timestampNanos, serial, pairs), directions)
         ionoDirty = true
         val phases = picker.pick(observations)
         continuity.update(snapshot.timestampNanos, serial, phases)
@@ -225,8 +233,9 @@ class DualFreqReducer {
             receiving = sessionStart != null,
             rawStatus = rawStatus,
             everRunning = everRunning,
-            singleFrequency = detected && !sawDual,
+            singleFrequency = detected && !sawPair,
             noPhase = detected && !sawPhase,
+            codeOnly = detected && sawPair && !sawPairPhase,
             iono = iono,
             shift = ShiftView(
                 step = shift.step(now),

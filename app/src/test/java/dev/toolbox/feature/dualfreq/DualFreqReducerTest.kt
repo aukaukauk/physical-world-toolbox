@@ -118,6 +118,44 @@ class DualFreqReducerTest {
     }
 
     @Test
+    fun `a second band without usable carrier phase shows the pseudorange estimate instead of waiting`() {
+        val r = started()
+        for (s in 0..20) {
+            val t = s.toDouble()
+            // L1 的载波相位能用，L5 的一直不能用：配得出双频对，相位差却总是没有
+            val observations = scene.observations(t) +
+                Fx.obs(RawConstellation.GPS, 12, Fx.L5_HZ, adr = 0.0, pr = 2.1e7 + 4.0, adrState = 0)
+            r.handle(DualFreqEvent.Measurement(Fx.snapshot(at(t), observations)))
+        }
+        val s = r.state(true)
+        assertFalse(s.noPhase)
+        assertFalse(s.singleFrequency)
+        assertTrue(s.codeOnly)
+        assertNull(s.iono.reference)
+        assertEquals(PanelBody.IONO_NO_PHASE, bodyOf(s))
+        assertEquals(PanelChip.CODE_ONLY, chipOf(s))
+        assertEquals(DualFreqMath.l1DelayMeters(4.0), l1DelayMeters(s)!!, 1e-6)
+        // 位移实验只用 L1 的载波相位，照常能做
+        assertEquals(PanelBody.SHIFT_IDLE, bodyOf(s.copy(tab = DualFreqTab.SHIFT)))
+    }
+
+    @Test
+    fun `two bands that never form an l1 and l5 pair still count as single frequency`() {
+        val r = started()
+        for (s in 0..15) {
+            val t = s.toDouble()
+            // 同一颗北斗星报 B1C 和 B1I：两个频点，但不是 L1 档加 L5 档，配不成对
+            val observations = scene.observations(t) +
+                Fx.obs(RawConstellation.BEIDOU, 23, 1_561.098e6, adr = 50.0, pr = 2.1e7 + 1.0)
+            r.handle(DualFreqEvent.Measurement(Fx.snapshot(at(t), observations)))
+        }
+        val s = r.state(true)
+        assertTrue(s.singleFrequency)
+        assertFalse(s.codeOnly)
+        assertEquals(PanelBody.IONO_SINGLE, bodyOf(s))
+    }
+
+    @Test
     fun `single frequency is reported after 15 seconds without a second band`() {
         val r = started()
         for (s in 0..14) r.sceneEpoch(at(s.toDouble()), s.toDouble())

@@ -181,6 +181,24 @@ class ShiftSessionTest {
     }
 
     @Test
+    fun `a clock reference appearing or dropping out for a moment does not break continuity`() {
+        val c = PhaseContinuity()
+        val phases = scene.sats.associate { it.key to PhaseObs(1.0, true) }
+        repeat(3) { i -> c.update(i * Fx.SECOND, null, phases) }
+        // 芯片定了时：null → 0
+        c.update(3 * Fx.SECOND, 0, phases)
+        assertEquals(7, c.count(scene.directions))
+        // 一个历元暂时没有，又回来
+        c.update(4 * Fx.SECOND, null, phases)
+        c.update(5 * Fx.SECOND, 0, phases)
+        assertEquals(7, c.count(scene.directions))
+        // 0 → null → 1：钟换过了，从头数
+        c.update(6 * Fx.SECOND, null, phases)
+        c.update(7 * Fx.SECOND, 1, phases)
+        assertEquals(0, c.count(scene.directions))
+    }
+
+    @Test
     fun `continuity counts satellites with three usable epochs and a known direction`() {
         val c = PhaseContinuity()
         val dirs = scene.directions - ShiftScene.SEVEN[0].key

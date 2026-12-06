@@ -109,6 +109,22 @@ class PhaseShiftTest {
     }
 
     @Test
+    fun `a clock reference that appears or drops out for a moment is not a restart`() {
+        val scene = ShiftScene(ShiftScene.SEVEN, d)
+        // 前 10 个历元芯片还没定时（没有钟基准），之后有了
+        val appears = scene.epochs().mapIndexed { i, e -> e.copy(clockSerial = if (i < 10) null else 0) }
+        val first = PhaseShift.solve(appears, scene.directions)
+        assertTrue(first.toString(), first is ShiftOutcome.Success)
+        assertEquals(7, (first as ShiftOutcome.Success).satellites)
+        // 中途一个历元暂时没有
+        val gap = scene.epochs().mapIndexed { i, e -> e.copy(clockSerial = if (i == 15) null else 0) }
+        assertTrue(PhaseShift.solve(gap, scene.directions) is ShiftOutcome.Success)
+        // 断一下回来时换了：还是钟重启
+        val restarted = scene.epochs().mapIndexed { i, e -> e.copy(clockSerial = if (i < 15) 0 else if (i == 15) null else 1) }
+        assertEquals(ShiftOutcome.Failed(ShiftFailure.NotEnoughSatellites(0)), PhaseShift.solve(restarted, scene.directions))
+    }
+
+    @Test
     fun `satellites without a direction are not used`() {
         val scene = ShiftScene(ShiftScene.SEVEN, d)
         val directions = scene.directions - ShiftScene.SEVEN[0].key - ShiftScene.SEVEN[1].key - ShiftScene.SEVEN[2].key

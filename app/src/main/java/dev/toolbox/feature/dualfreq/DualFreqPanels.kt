@@ -34,12 +34,15 @@ internal enum class RetryHint {
     RETRY,
 }
 
+/** 电离层页签只有伪距的估计：整台手机不给载波相位，或者没有一对两个频点的载波相位都能用。 */
+private val DualFreqUiState.ionoCodeOnly: Boolean get() = noPhase || codeOnly
+
 internal fun bodyOf(state: DualFreqUiState): PanelBody = when (state.tab) {
     DualFreqTab.IONO -> when {
         state.singleFrequency -> PanelBody.IONO_SINGLE
         state.iono.reference != null -> PanelBody.IONO_READING
-        // 没有载波相位就永远选不出参考星：别再说「等」
-        state.noPhase -> PanelBody.IONO_NO_PHASE
+        // 没有两个频点都能用的载波相位就永远选不出参考星：别再说「等」
+        state.ionoCodeOnly -> PanelBody.IONO_NO_PHASE
         else -> PanelBody.IONO_WAIT
     }
     DualFreqTab.SHIFT -> when {
@@ -56,7 +59,7 @@ internal fun chipOf(state: DualFreqUiState): PanelChip = when (state.tab) {
         state.singleFrequency -> PanelChip.UNSUPPORTED
         !state.everRunning -> PanelChip.STARTING
         state.iono.reference != null -> PanelChip.TRACKING
-        state.noPhase -> PanelChip.CODE_ONLY
+        state.ionoCodeOnly -> PanelChip.CODE_ONLY
         else -> PanelChip.WAITING
     }
     DualFreqTab.SHIFT -> when {
@@ -80,10 +83,13 @@ internal fun retryHintOf(state: DualFreqUiState): RetryHint = when {
  */
 internal fun codeOnlyReference(iono: TecSnapshot): TecRow? = iono.rows.firstOrNull { it.elevationDeg != null }
 
-/** 「L1 多走的路」那一格：有参考星用参考星的；不给载波相位时用 [codeOnlyReference] 的伪距差；都没有为 null。 */
+/**
+ * 「L1 多走的路」那一格：有参考星用参考星的；只有伪距的估计时（[DualFreqUiState.ionoCodeOnly]）用
+ * [codeOnlyReference] 的伪距差；都没有为 null。
+ */
 internal fun l1DelayMeters(state: DualFreqUiState): Double? {
     state.iono.reference?.let { return it.l1DelayMeters }
-    if (!state.noPhase) return null
+    if (!state.ionoCodeOnly) return null
     val row = codeOnlyReference(state.iono) ?: return null
     return DualFreqMath.l1DelayMeters(row.codeTecu / DualFreqMath.TECU_PER_METER)
 }

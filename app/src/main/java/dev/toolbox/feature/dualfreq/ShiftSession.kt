@@ -55,7 +55,9 @@ class PhaseContinuity {
 
     fun update(nanos: Long, clockSerial: Int?, phases: Map<Int, PhaseObs>) {
         val previous = lastNanos
-        val broken = previous == null || nanos - previous > MAX_GAP_NANOS || clockSerial != lastSerial
+        // 钟基准只比有的：null 说明不了钟变没变（和 [PhaseShift.usableSatellites] 一样），记住的是最后一个非 null 的
+        val serialChanged = clockSerial != null && lastSerial.let { it != null && it != clockSerial }
+        val broken = previous == null || nanos - previous > MAX_GAP_NANOS || serialChanged
         val next = HashMap<Int, Int>()
         for ((key, obs) in phases) {
             if (!obs.usable || !obs.adrMeters.isFinite()) continue
@@ -64,7 +66,7 @@ class PhaseContinuity {
         runs.clear()
         runs.putAll(next)
         lastNanos = nanos
-        lastSerial = clockSerial
+        if (clockSerial != null) lastSerial = clockSerial
     }
 
     /** 连续的、而且知道方向的星有几颗。 */

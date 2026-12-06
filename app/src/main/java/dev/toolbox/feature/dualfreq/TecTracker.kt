@@ -167,10 +167,15 @@ class TecTracker {
 
     private fun elevationOf(key: Int): Double? = directions[key]?.elevationDeg?.takeIf { it.isFinite() }
 
-    /** 弧段满 30 秒、知道仰角的星里挑最高的；已有的参考星还合格时，新的要高出 [REFERENCE_HYSTERESIS_DEG] 才换。 */
+    /**
+     * 弧段满 30 秒、知道仰角的星里挑最高的；已有的参考星还合格时，新的要高出 [REFERENCE_HYSTERESIS_DEG] 才换。
+     * 候选不只看这一历元配出来的：缺席不超过 [MAX_GAP_NANOS] 的弧段没断（回来能接上），照样算，
+     * 免得参考星缺一个历元就被换掉、之后又因为回差换不回来，或者一对都没配出来的历元把参考星清空。
+     */
     private fun pickReference() {
-        val candidates = latestKeys.mapNotNull { key ->
-            val arc = tracks[key]?.arc ?: return@mapNotNull null
+        val candidates = tracks.mapNotNull { (key, track) ->
+            val arc = track.arc ?: return@mapNotNull null
+            if (latestNanos - track.lastNanos > MAX_GAP_NANOS) return@mapNotNull null
             val el = elevationOf(key) ?: return@mapNotNull null
             if (arc.lastNanos - arc.startNanos < MIN_REFERENCE_NANOS) null else key to el
         }

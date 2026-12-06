@@ -107,11 +107,12 @@ object PhaseShift {
      * 哪些星全程可用：每个历元都在、载波相位都能用，而且整个实验里钟基准没变过（变过就一颗都不剩）。
      * 还要知道方向（[directions] 里有）。
      *
-     * 钟基准一直为 null（芯片还没定时，没有伪距）不算变：这里只用载波相位，只在乎前后有没有换过。
+     * 只比有钟基准的历元：钟基准为 null（芯片还没定时、没有伪距，或者这一历元暂时没有）说明不了钟变没变，
+     * 中途第一次出现（null → 0）或者断一下又回来（0 → null → 0）都不算变。这里只用载波相位，只在乎前后有没有换过。
      */
     fun usableSatellites(epochs: List<ShiftEpoch>, directions: Map<Int, SatDirection>): Set<Int> {
         if (epochs.isEmpty()) return emptySet()
-        if (epochs.map { it.clockSerial }.distinct().size != 1) return emptySet()
+        if (epochs.mapNotNull { it.clockSerial }.distinct().size > 1) return emptySet()
         return epochs[0].phases.keys.filterTo(HashSet()) { key ->
             key in directions && epochs.all { e -> e.phases[key]?.let { it.usable && it.adrMeters.isFinite() } == true }
         }

@@ -27,8 +27,11 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.layout.LookaheadScope
 import androidx.compose.ui.res.stringArrayResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
@@ -245,7 +248,17 @@ private fun BottomActions(state: DualFreqUiState, ready: Boolean, actions: DualF
 private fun ReadingPanel(state: DualFreqUiState, onSelectTab: (DualFreqTab) -> Unit) {
     val category = Category.POSITION.color
     InstrumentPanel(containerColor = category.container, verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        StatusChip(stringResource(chipText(state)))
+        // 标签不随下面的过渡换掉，读屏从这里播报：实验中把当前步骤（放稳 → 平移 → 放稳）放进它的说明，
+        // 步骤一变就念出来（实验中关了触感，读屏用户只能靠这个知道什么时候该动）
+        val stepHint = if (state.measuring) stringResource(stepHintOf(state)) else null
+        val chipDescription = stepHint?.let { stringResource(R.string.dualfreq_chip_measuring_description, it) }
+        StatusChip(
+            stringResource(chipText(state)),
+            modifier = Modifier.semantics {
+                liveRegion = LiveRegionMode.Polite
+                if (chipDescription != null) contentDescription = chipDescription
+            },
+        )
         SegmentedToggle(
             labels = stringArrayResource(R.array.dualfreq_tabs).toList(),
             selectedIndex = state.tab.ordinal,
@@ -359,9 +372,7 @@ private fun PanelContent(body: PanelBody, state: DualFreqUiState) {
             )
         }
         PanelBody.SHIFT_COUNTDOWN -> {
-            val hint = stringResource(
-                if (state.shift.step == ShiftStep.MOVING) R.string.dualfreq_step_move else R.string.dualfreq_step_still,
-            )
+            val hint = stringResource(stepHintOf(state))
             val seconds = state.shift.secondsLeft
             val description = stringResource(R.string.dualfreq_countdown_description, hint, seconds)
             HeroReading(
@@ -394,6 +405,7 @@ private fun PanelContent(body: PanelBody, state: DualFreqUiState) {
                     ),
                     style = typography.bodyStrong,
                     color = category.onContainerSecondary,
+                    modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
                 )
             }
             // 能直接重来时不多说；按钮是灰的就说为什么
@@ -406,13 +418,20 @@ private fun PanelContent(body: PanelBody, state: DualFreqUiState) {
                     failureText(failure),
                     style = typography.cardTitle,
                     color = colors.ink,
-                    modifier = Modifier.padding(top = 2.dp),
+                    modifier = Modifier
+                        .padding(top = 2.dp)
+                        .semantics { liveRegion = LiveRegionMode.Polite },
                 )
             }
             RetryLine(state)
         }
     }
 }
+
+/** 实验中这一步该做什么：平移那几秒是「现在平移」，其余是「放稳」。 */
+@StringRes
+private fun stepHintOf(state: DualFreqUiState): Int =
+    if (state.shift.step == ShiftStep.MOVING) R.string.dualfreq_step_move else R.string.dualfreq_step_still
 
 /** 出结果、没测成以后的那句：能不能重来，不能的话为什么。 */
 @Composable
