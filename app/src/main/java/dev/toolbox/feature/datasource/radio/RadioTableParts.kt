@@ -12,6 +12,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -19,6 +21,7 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.takeOrElse
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
@@ -31,11 +34,15 @@ import dev.toolbox.core.record.RecorderState
 import dev.toolbox.feature.datasource.ToolChip
 import dev.toolbox.feature.datasource.ToolState
 import dev.toolbox.ui.color
+import dev.toolbox.ui.components.ColumnFontFit
+import dev.toolbox.ui.components.LocalColumnFontFit
 import dev.toolbox.ui.components.LocalFloatingActions
+import dev.toolbox.ui.components.LocalTableColumn
 import dev.toolbox.ui.components.NumericText
 import dev.toolbox.ui.components.RecordingActionRow
 import dev.toolbox.ui.components.StatusTag
 import dev.toolbox.ui.components.Tag
+import dev.toolbox.ui.components.columnFontFitWidth
 import dev.toolbox.ui.components.floatingHalo
 import dev.toolbox.ui.components.pressable
 import dev.toolbox.ui.theme.ToolboxDimens
@@ -57,6 +64,9 @@ private val TableGap = 6.dp
  * 信号表格（DataBt / DataGnss 稿）：白色大卡片，表头一行 11 sp 次要色，每行上面一条 2 dp 的底色分隔线，
  * 最后一行灰色小字说明显示了几条、怎么排的。没有行时（[rows] 为空）在行的位置写 [emptyText]。
  *
+ * 同一列的数字格（[NumberCell]）字号一致：哪一格放不下缩小了，下一帧整列跟着缩到同样大（[ColumnFontFit]）。
+ * 整列字号只缩不放，直到表格宽度或字体设置变化。
+ *
  * 表头对读屏隐藏：每行自己带「列名 值」的完整描述（见 [TableRow]）。
  */
 @Composable
@@ -69,45 +79,49 @@ internal fun SignalTable(
     rows: @Composable ColumnScope.() -> Unit,
 ) {
     val colors = ToolboxTheme.colors
-    Column(
-        modifier = modifier
-            .fillMaxWidth()
-            .clip(ToolboxTheme.shapes.tile)
-            .background(colors.card)
-            .padding(horizontal = 16.dp, vertical = 14.dp),
-        verticalArrangement = Arrangement.spacedBy(4.dp),
-    ) {
-        CellRow(
-            columns = columns,
-            modifier = Modifier
-                .heightIn(min = 28.dp)
-                .clearAndSetSemantics { },
-        ) { i ->
-            Text(
-                text = headers[i],
-                style = ToolboxTheme.typography.labelSmall,
-                color = colors.inkSecondary,
-                textAlign = if (columns[i].alignEnd) TextAlign.End else TextAlign.Start,
-            )
-        }
-        if (emptyText != null) {
-            Divider()
-            Text(
-                text = emptyText,
-                style = ToolboxTheme.typography.note,
-                color = colors.inkSecondary,
-                modifier = Modifier.padding(vertical = 10.dp),
-            )
-        } else {
-            rows()
-        }
-        if (footer != null) {
-            Text(
-                text = footer,
-                style = ToolboxTheme.typography.labelSmall,
-                color = colors.inkSecondary,
-                modifier = Modifier.padding(top = 8.dp),
-            )
+    val fit = remember(LocalDensity.current) { ColumnFontFit() }
+    CompositionLocalProvider(LocalColumnFontFit provides fit) {
+        Column(
+            modifier = modifier
+                .fillMaxWidth()
+                .columnFontFitWidth(fit)
+                .clip(ToolboxTheme.shapes.tile)
+                .background(colors.card)
+                .padding(horizontal = 16.dp, vertical = 14.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            CellRow(
+                columns = columns,
+                modifier = Modifier
+                    .heightIn(min = 28.dp)
+                    .clearAndSetSemantics { },
+            ) { i ->
+                Text(
+                    text = headers[i],
+                    style = ToolboxTheme.typography.labelSmall,
+                    color = colors.inkSecondary,
+                    textAlign = if (columns[i].alignEnd) TextAlign.End else TextAlign.Start,
+                )
+            }
+            if (emptyText != null) {
+                Divider()
+                Text(
+                    text = emptyText,
+                    style = ToolboxTheme.typography.note,
+                    color = colors.inkSecondary,
+                    modifier = Modifier.padding(vertical = 10.dp),
+                )
+            } else {
+                rows()
+            }
+            if (footer != null) {
+                Text(
+                    text = footer,
+                    style = ToolboxTheme.typography.labelSmall,
+                    color = colors.inkSecondary,
+                    modifier = Modifier.padding(top = 8.dp),
+                )
+            }
         }
     }
 }
@@ -174,7 +188,8 @@ private fun CellRow(columns: List<TableColumn>, modifier: Modifier, cell: @Compo
                 modifier = Modifier.weight(column.weight),
                 contentAlignment = if (column.alignEnd) Alignment.CenterEnd else Alignment.CenterStart,
             ) {
-                cell(i)
+                // 数字格靠它知道自己在哪一列，和同一列的格子统一字号
+                CompositionLocalProvider(LocalTableColumn provides i) { cell(i) }
             }
         }
     }
@@ -182,10 +197,28 @@ private fun CellRow(columns: List<TableColumn>, modifier: Modifier, cell: @Compo
 
 // ── 单元格 ──
 
-/** 数字格：14 / 700 等宽数字，放不下时自动缩小。 */
+/**
+ * 数字格：14 / 700 等宽数字，放不下时自动缩小。在 [SignalTable] 里时按所在列的统一比例排，
+ * 排完把自己缩到多小报给这一列（[ColumnFontFit]）；新来一个更长的值时它先自己缩，下一帧整列跟上。
+ */
 @Composable
 internal fun NumberCell(text: String, color: Color = Color.Unspecified) {
-    NumericText(text = text, style = ToolboxTheme.typography.numericLabel, color = color.takeOrElse { ToolboxTheme.colors.ink })
+    val base = ToolboxTheme.typography.numericLabel
+    val resolvedColor = color.takeOrElse { ToolboxTheme.colors.ink }
+    val fit = LocalColumnFontFit.current
+    val column = LocalTableColumn.current
+    if (fit == null || column < 0) {
+        NumericText(text = text, style = base, color = resolvedColor)
+        return
+    }
+    val density = LocalDensity.current
+    val style = fit.style(base, column)
+    NumericText(
+        text = text,
+        style = style,
+        color = resolvedColor,
+        onFontSizeResolved = { size -> fit.report(column, base, style, size, density) },
+    )
 }
 
 /** 文字格（设备名）：14 / 700 系统字体，一行，放不下时省略号。 */

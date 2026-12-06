@@ -13,10 +13,12 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.key
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import dev.toolbox.core.catalog.Category
 import dev.toolbox.ui.color
 import dev.toolbox.ui.components.ControlCard
@@ -24,6 +26,7 @@ import dev.toolbox.ui.components.InstrumentPanel
 import dev.toolbox.ui.components.NumericText
 import dev.toolbox.ui.components.PrimaryActionButton
 import dev.toolbox.ui.components.StatusChip
+import dev.toolbox.ui.components.WordFit
 import dev.toolbox.ui.theme.ToolboxTheme
 
 // 运动分类里「开始 → 做动作 → 出结果」这几页共用的小件：本机不支持面板、传感器出错面板、结果历史卡。
@@ -54,7 +57,7 @@ internal fun MotionSensorFailurePanel(text: String, retryLabel: String, onRetry:
 }
 
 /**
- * 历史卡里的一行：左边编号一类的小字，右边结果。
+ * 历史卡里的一行：左边编号一类的小字，右边结果。左边的标签可以换行，右边的结果总是完整显示。
  *
  * @property key 行的身份（一般是编号），只用来在增删时认出同一行。
  * @property detail 标签下面再写一行小字（例如几个骰子各自的点数），太长时换行；没有时为 null。
@@ -79,6 +82,9 @@ internal fun ResultHistoryCard(
 ) {
     val colors = ToolboxTheme.colors
     val typography = ToolboxTheme.typography
+    val labelStyle = typography.numericLabel
+    // 标签里一段不可断的长数字（「−1000000000」）比左边一栏还宽时整段缩小，不从数字中间断开
+    val labelFit = remember(labelStyle.fontSize) { WordFit(minFontSize = LabelMinFontSize, maxFontSize = labelStyle.fontSize) }
     ControlCard(
         title = title,
         modifier = Modifier.animateContentSize(ToolboxTheme.motion.layoutChange()),
@@ -106,17 +112,15 @@ internal fun ResultHistoryCard(
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         val detail = row.detail
+                        // 左边占剩下的宽度：右边的结果先量，再长的标签、明细也只会换行，挤不掉结果
+                        val labelModifier = Modifier
+                            .weight(1f)
+                            .padding(top = 6.dp, end = 12.dp, bottom = 6.dp)
                         if (detail == null) {
-                            NumericText(row.label, style = typography.numericLabel, color = colors.inkSecondary)
+                            Text(row.label, style = labelStyle, color = colors.inkSecondary, autoSize = labelFit, modifier = labelModifier)
                         } else {
-                            // 左边占剩下的宽度：右边的结果先量，再长的明细也只会换行，挤不掉结果
-                            Column(
-                                Modifier
-                                    .weight(1f)
-                                    .padding(top = 6.dp, end = 12.dp, bottom = 6.dp),
-                                verticalArrangement = Arrangement.spacedBy(2.dp),
-                            ) {
-                                NumericText(row.label, style = typography.numericLabel, color = colors.inkSecondary)
+                            Column(labelModifier, verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                Text(row.label, style = labelStyle, color = colors.inkSecondary, autoSize = labelFit)
                                 Text(detail, style = typography.numericCaption, color = colors.inkSecondary)
                             }
                         }
@@ -131,6 +135,9 @@ internal fun ResultHistoryCard(
         }
     }
 }
+
+/** 历史卡标签整段放不下时最小缩到多大。 */
+private val LabelMinFontSize = 10.sp
 
 /** 历史卡最多画几行。 */
 internal const val HISTORY_ROWS = 6

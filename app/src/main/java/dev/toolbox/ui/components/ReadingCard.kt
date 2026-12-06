@@ -170,9 +170,12 @@ private val LabelMinFontSize = 10.sp
  * 不固定时，一行有多高、基线在哪取决于用到的字体：「RGB」「lux」这种拉丁字母用 Roboto，「亮度」「倾角」用中文字体，
  * 后者上下都高一截。同一排卡片里，拉丁字母的标签和下面的数字会比中文的高出几个像素，看起来没对齐。
  * 固定行高、按比例放置（[LineHeightStyle.Alignment.Proportional]）以后，两种字体的基线位置只差零点几个像素。
+ * [KeyValueGrid] 的项目名和值也用这一对，同一行里中文和拉丁字母的格子才不会一高一低。
+ *
+ * 不能比 1.5 倍小：中文字体自带的行高约 1.48 倍，固定行高比它小时，带中文的那一行仍会被撑高，又和旁边的不一样高了。
  */
-private val LabelLineHeight = 1.5.em
-private val LabelLineStyle = LineHeightStyle(
+internal val LabelLineHeight = 1.5.em
+internal val LabelLineStyle = LineHeightStyle(
     alignment = LineHeightStyle.Alignment.Proportional,
     trim = LineHeightStyle.Trim.None,
 )
@@ -412,8 +415,8 @@ private const val PxTolerance = 1e-3f
  */
 private const val ScaledSizeMargin = 0.01f
 
-/** 读数样式按整排的比例缩小，多给 [ScaledSizeMargin]。 */
-private fun TextStyle.scaledBy(scale: Float): TextStyle = copy(fontSize = (fontSize.value * scale + ScaledSizeMargin).sp)
+/** 读数样式按整排（或表格里整列，见 [ColumnFontFit]）的比例缩小，多给 [ScaledSizeMargin]。 */
+internal fun TextStyle.scaledBy(scale: Float): TextStyle = copy(fontSize = (fontSize.value * scale + ScaledSizeMargin).sp)
 
 /** 测量时把高度交给 [report]，尺寸和位置不变。 */
 private fun Modifier.reportHeight(report: (Int) -> Unit): Modifier = layout { measurable, constraints ->

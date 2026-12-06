@@ -25,6 +25,7 @@ import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import dev.toolbox.ui.theme.ToolboxTheme
 import dev.toolbox.ui.theme.headingLineBreak
 import kotlin.math.sin
@@ -39,8 +40,15 @@ data class KeyValue(val label: String, val value: String, val wide: Boolean = fa
 
 /**
  * 键值格（v2 数据源详情页的硬件信息：型号 / 量程 / 分辨率 / 实际采样率 / 功耗 / 类型）：
- * 白卡片、圆角 28、内边距 16，[columns] 列（默认 3），行距 12、列距 10。
+ * 白卡片、圆角 28、内边距 16，[columns] 列，行距 12、列距 10。
  * 项目名 11 / 600 次要文字，值 14 / 700（Space Grotesk，中文自动回落到系统字体）。值太长时换行，不截断。
+ *
+ * 项目名和值的行高固定为字号的 1.5 倍（和读数卡的标签一样，见 [LabelLineHeight]）：不固定时带中文的格子比旁边纯拉丁字母的
+ * 整体低几个 dp，同一行看起来没对齐。
+ *
+ * 普通的值在词之间换行，各行长度平均（不剩一个字）；「/」后面紧跟字母或数字时不在斜杠后断（「km/h」「WPA2/WPA3」，
+ * 见 [KeyValueText.glueSlashes]）。最长的一段不可断文字（「−78 dBm」「123456789」）比格子还宽时整格缩小字号，
+ * 最小 10 sp（[WordFit]），缩到最小还放不下才在字母之间断，不裁字。
  *
  * [KeyValue.wide] 的项单独占一行、整行宽，值在「.」「_」「/」后面断行（同 [ToolTopBar] 标题）；其余按顺序每行 [columns] 个。宽项会让它前面没排满的那一行提前结束，
  * 所以一般把宽项放在最前面（数据源页就是这样排的）。排法见 [keyValueRows]。
@@ -48,16 +56,23 @@ data class KeyValue(val label: String, val value: String, val wide: Boolean = fa
  * 和 [ReadingCard] 的分工：工具页「三连读数卡」（占空比 / 上限 / 周期、RGB / HSL / 亮度）是三张独立的卡片，
  * 用 [ReadingCardRow] + [ReadingCard]（RGB 这种长值用 `ReadingCardSize.Compact`）；
  * 一张卡片里排很多小项、值不需要大字的，用这个。
+ *
+ * @param columns 每行几项。默认按字体大小定：1.3 倍及以上两列，否则三列（[KeyValueLayout.defaultColumns]）；
+ *   大字体下三列每格只有一百来 dp，带单位的值几乎都要折行。
  */
 @Composable
 fun KeyValueGrid(
     items: List<KeyValue>,
     modifier: Modifier = Modifier,
-    columns: Int = 3,
+    columns: Int = KeyValueLayout.defaultColumns(LocalDensity.current.fontScale),
 ) {
     val colors = ToolboxTheme.colors
     val typography = ToolboxTheme.typography
     val rows = remember(items, columns) { keyValueRows(items.map { it.wide }, columns) }
+    val labelStyle = typography.labelSmall.copy(lineHeight = LabelLineHeight, lineHeightStyle = LabelLineStyle)
+    val wideValueStyle = typography.numericLabel.copy(lineHeight = LabelLineHeight, lineHeightStyle = LabelLineStyle)
+    val valueStyle = wideValueStyle.headingLineBreak()
+    val valueFit = remember(valueStyle.fontSize) { WordFit(minFontSize = KeyValueMinFontSize, maxFontSize = valueStyle.fontSize) }
     Column(
         modifier = modifier
             .fillMaxWidth()
@@ -77,23 +92,65 @@ fun KeyValueGrid(
                             .semantics(mergeDescendants = true) { },
                         verticalArrangement = Arrangement.spacedBy(3.dp),
                     ) {
-                        Text(item.label, style = typography.labelSmall, color = colors.inkSecondary)
+                        Text(item.label, style = labelStyle, color = colors.inkSecondary)
                         if (item.wide) {
                             // 厂商传感器名这种没有空格的长串，在「.」「_」「/」后面断行，不从单词中间折断；读屏仍念原文
                             Text(
                                 TitleFit.breakable(item.value),
-                                style = typography.numericLabel,
+                                style = wideValueStyle,
                                 color = colors.ink,
                                 modifier = Modifier.semantics { contentDescription = item.value },
                             )
                         } else {
-                            Text(item.value, style = typography.numericLabel, color = colors.ink)
+                            val shown = KeyValueText.glueSlashes(item.value)
+                            Text(
+                                shown,
+                                style = valueStyle,
+                                color = colors.ink,
+                                autoSize = valueFit,
+                                // 插了词连接符时读屏念原文
+                                modifier = if (shown !== item.value) Modifier.semantics { contentDescription = item.value } else Modifier,
+                            )
                         }
                     }
                 }
                 if (!wideRow) repeat(columns - row.size) { Box(Modifier.weight(1f)) }
             }
         }
+    }
+}
+
+/** [KeyValueGrid] 的值整词放不下时最小缩到多大。 */
+private val KeyValueMinFontSize = 10.sp
+
+/** [KeyValueGrid] 默认几列。纯函数，单元测试覆盖。 */
+internal object KeyValueLayout {
+    /** 从这个字体倍数起算大字体，默认两列。 */
+    const val LargeFontScale = 1.3f
+
+    fun defaultColumns(fontScale: Float): Int = if (fontScale >= LargeFontScale) 2 else 3
+}
+
+/** [KeyValueGrid] 里值的文字处理。纯函数，单元测试覆盖。 */
+internal object KeyValueText {
+    private const val WORD_JOINER = '\u2060'
+
+    /**
+     * 「/」后面紧跟字母或数字时插一个 U+2060（词连接符），不在斜杠后面断行：「m/s²」「km/h」「WPA2/WPA3」整段换行。
+     * 斜杠后面是空格的（「3 / 8」）照常可以断。没有要插的地方时返回原来的字符串对象。
+     */
+    fun glueSlashes(value: String): String {
+        if (value.indexOf('/') < 0) return value
+        var out: StringBuilder? = null
+        for (i in value.indices) {
+            val c = value[i]
+            out?.append(c)
+            if (c == '/' && i + 1 < value.length && value[i + 1].isLetterOrDigit()) {
+                if (out == null) out = StringBuilder(value.length + 4).append(value, 0, i + 1)
+                out.append(WORD_JOINER)
+            }
+        }
+        return out?.toString() ?: value
     }
 }
 
@@ -301,8 +358,10 @@ private fun DataPanelsPreview() {
                 listOf(
                     KeyValue("型号", "LSM6DSO Accelerometer Non-wakeup", wide = true),
                     KeyValue("厂商", "STMicroelectronics", wide = true),
-                    KeyValue("量程", "±78.5 m/s²"), KeyValue("分辨率", "0.0024 m/s²"),
-                    KeyValue("实际采样率", "200 Hz"), KeyValue("功耗", "0.17 mA"), KeyValue("类型", "硬件传感器"),
+                    KeyValue("量程", "±78.5\u00A0m/s²"), KeyValue("分辨率", "0.0024\u00A0m/s²"),
+                    KeyValue("实际采样率", "200\u00A0Hz"), KeyValue("功耗", "0.17\u00A0mA"),
+                    // 和真实数据一样只在「硬件」和「传感器」之间能断
+                    KeyValue("类型", "硬\u2060件传\u2060感\u2060器"),
                 ),
             )
         }

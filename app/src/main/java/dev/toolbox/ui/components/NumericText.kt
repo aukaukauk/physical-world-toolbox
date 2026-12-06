@@ -10,6 +10,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.unit.Constraints
 import kotlin.math.floor
+import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
 import androidx.compose.ui.graphics.Color
@@ -37,6 +38,7 @@ import dev.toolbox.ui.theme.ToolboxTheme
  * @param color 不指定时用 style 的颜色，再没有就用 LocalContentColor。
  * @param autoShrink 设为 false 时固定字号，放不下就裁掉（只在确定放得下时用）。
  * @param onFontSizeResolved 每次重新排版后告诉调用方实际用的字号（自动缩小以后的）；[ReadingCardRow] 靠它让一排读数字号一致。
+ * @param keepLineHeight 自动缩小以后仍占原字号的行高，缩小的字形贴底（见 [tightLineBox]）；[HeroReading] 用它让主读数区不随位数变矮。
  */
 @Composable
 fun NumericText(
@@ -48,14 +50,21 @@ fun NumericText(
     minFontSize: TextUnit = NumericMinFontSize,
     autoShrink: Boolean = true,
     onFontSizeResolved: ((TextUnit) -> Unit)? = null,
+    keepLineHeight: Boolean = false,
 ) {
     val resolvedColor = color.takeOrElse { style.color.takeOrElse { LocalContentColor.current } }
     val merged = style.merge(color = resolvedColor, textAlign = textAlign)
     // 自动缩小后实际用的字号，在文字测量时写入，紧接着由 tightLine 读取（同一次测量内，不需要状态）
     val resolvedSize = remember { arrayOf(style.fontSize) }
+    val shrinks = autoShrink && style.fontSize.isSp
     BasicText(
         text = text,
-        modifier = modifier.tightLine(style.lineHeight, resolvedSize),
+        modifier = modifier.tightLine(
+            lineHeight = style.lineHeight,
+            resolvedSize = resolvedSize,
+            // 不自动缩小时字号就是样式字号，没有「原字号」可保留
+            keepFrom = if (keepLineHeight && shrinks) FitRange(minOf(minFontSize, style.fontSize), style.fontSize) else null,
+        ),
         style = merged,
         onTextLayout = {
             resolvedSize[0] = it.layoutInput.style.fontSize
@@ -64,7 +73,7 @@ fun NumericText(
         maxLines = 1,
         softWrap = false,
         overflow = TextOverflow.Clip,
-        autoSize = if (autoShrink && style.fontSize.isSp) {
+        autoSize = if (shrinks) {
             remember(minFontSize, style.fontSize) {
                 ShrinkToFit(minFontSize = minOf(minFontSize, style.fontSize), maxFontSize = style.fontSize, stepSize = NumericShrinkStep)
             }
@@ -151,6 +160,9 @@ internal fun numericFitFontPx(styleSp: Float, spToPx: (Float) -> Float): Float =
         stepPx = spToPx(NumericShrinkStep.value),
     ) { true }
 
+/** 自动缩小的字号范围：最小、最大（样式字号），都是 sp。 */
+private class FitRange(val min: TextUnit, val max: TextUnit)
+
 /**
  * 让单行读数的高度等于「字号 × 行高倍数」，多出来的字体行距上下各裁一半，对应 CSS 的 `line-height: 1`。
  *
@@ -158,20 +170,62 @@ internal fun numericFitFontPx(styleSp: Float, spToPx: (Float) -> Float): Float =
  * （Space Grotesk 自带约 1.27 em），所以在布局这一层收紧。基线跟着一起上移，基线对齐不受影响。
  * 字形超出的部分照常绘制，不裁切。
  *
+ * 给了 [keepFrom]（`keepLineHeight`）时高度按原字号算：读数被自动缩小以后，这一行仍和放得下时一样高，
+ * 缩小的字形贴底，基线基本停在原来的位置（只差下伸部分随字号变小的那一点）。原字号取放得下时实际用的那一档
+ * （和 [ShrinkToFit] 同样的最小字号、步长和算法），所以没缩小时高度和不保留时一个像素都不差。
+ *
  * 量文字时高度不设上限：自动缩小只该看宽度。如果把父布局的高度上限（例如 [ReadingCardRow] 给的固定高度，
  * 正好是收紧后的高度）交给文字，自动缩小会按字体自带行距判断「放不下」而缩小，缩小后高度更小，
  * 下一次布局给的上限也更小……一路缩到最小字号。
  */
-private fun Modifier.tightLine(lineHeight: TextUnit, resolvedSize: Array<TextUnit>): Modifier {
+private fun Modifier.tightLine(lineHeight: TextUnit, resolvedSize: Array<TextUnit>, keepFrom: FitRange?): Modifier {
     if (!lineHeight.isEm) return this
     val factor = lineHeight.value
     return layout { measurable, constraints ->
         val placeable = measurable.measure(constraints.copy(minHeight = 0, maxHeight = Constraints.Infinity))
         val size = resolvedSize[0]
         val target = if (size.isSp) (size.toPx() * factor).roundToInt() else placeable.height
-        val height = min(target, placeable.height).coerceIn(constraints.minHeight, constraints.maxHeight)
-        layout(placeable.width, height) { placeable.place(0, -(placeable.height - height) / 2) }
+        val fullTarget = if (keepFrom != null && size.isSp) {
+            // 放得下时 ShrinkToFit 交回的就是这一档（换成 sp），这里按同样的换算算出它的行高
+            val fitPx = shrinkToFitFontSizePx(keepFrom.min.toPx(), keepFrom.max.toPx(), NumericShrinkStep.toPx()) { true }
+            (fitPx.toSp().toPx() * factor).roundToInt()
+        } else {
+            target
+        }
+        val box = tightLineBox(placeable.height, target, fullTarget, keepFrom != null, constraints.minHeight, constraints.maxHeight)
+        layout(placeable.width, box.height) { placeable.place(0, box.y) }
     }
+}
+
+/** [tightLineBox] 的结果：这一行多高、文字往下放多少（负数是往上），像素。 */
+internal data class TightBox(val height: Int, val y: Int)
+
+/**
+ * 收紧以后单行读数的高度和文字的位置，像素。纯函数，单元测试覆盖。
+ *
+ * 收紧的高度是 `tight = min(shrunkTargetPx, placeableHeight)`（实际字号 × 行高倍数，不超过字体自带的行高），
+ * 文字上下各裁一半。[keep] 为 true 且读数被缩小了（[shrunkTargetPx] < [fullTargetPx]）时，高度补到原字号的
+ * [fullTargetPx]，收紧后的字形放在这一行的底部；否则高度就是 `tight`，和不保留时一样。高度最后按 [minHeight]..[maxHeight] 夹住。
+ *
+ * @param placeableHeight 文字按字体自带行距排出来多高。
+ * @param shrunkTargetPx 实际字号 × 行高倍数，四舍五入。
+ * @param fullTargetPx 放得下时那一档字号 × 行高倍数，四舍五入；没缩小时和 [shrunkTargetPx] 相等。
+ */
+internal fun tightLineBox(
+    placeableHeight: Int,
+    shrunkTargetPx: Int,
+    fullTargetPx: Int,
+    keep: Boolean,
+    minHeight: Int,
+    maxHeight: Int,
+): TightBox {
+    val tight = min(shrunkTargetPx, placeableHeight)
+    if (!keep || shrunkTargetPx >= fullTargetPx) {
+        val height = tight.coerceIn(minHeight, maxHeight)
+        return TightBox(height, -(placeableHeight - height) / 2)
+    }
+    val height = max(tight, fullTargetPx).coerceIn(minHeight, maxHeight)
+    return TightBox(height, (height - tight) - (placeableHeight - tight) / 2)
 }
 
 private fun minOf(a: TextUnit, b: TextUnit): TextUnit = if (a.value <= b.value) a else b

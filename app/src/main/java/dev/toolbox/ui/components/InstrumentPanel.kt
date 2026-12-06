@@ -79,7 +79,8 @@ fun InstrumentStage(
 
 /**
  * 主读数：大号数字加单位，两者按基线对齐，间距 8。
- * 数字放不下时自动缩小，单位保持原大小。
+ * 数字放不下时自动缩小，单位保持原大小。读数缩小时仍占原字号的高度（缩小的数字贴底），
+ * 主读数区不随位数变矮，读数在「99.9」「100.0」之间来回时下面的内容不上下跳。
  *
  * 角度的度、分、秒（「°」「′」「″」，见 [ReadingUnits.attachesToNumber]）不是这样的单位：它们紧贴数字，
  * 和数字同一个字号写在一起（「12.3°」，和表盘上的「247°」一样），不留间距。「°C」「m/s²」「lux」照常带间距。
@@ -87,6 +88,7 @@ fun InstrumentStage(
  * @param value 已格式化好的读数，例如「318」「46.2」。
  * @param unit 单位，例如「lux」「dB」；为 null 时只显示数字。
  * @param style 数字的样式，默认 104 sp；指南针表盘用 [dev.toolbox.ui.theme.ToolboxTypography.readingDial]。
+ * @param keepHeight 为 false 时读数缩小，这一行跟着变矮（[NumericText] 的 `keepLineHeight`）。
  */
 @Composable
 fun HeroReading(
@@ -96,6 +98,7 @@ fun HeroReading(
     style: TextStyle = ToolboxTheme.typography.readingHero,
     color: Color = Color.Unspecified,
     unitStyle: TextStyle = ToolboxTheme.typography.unitLarge,
+    keepHeight: Boolean = true,
 ) {
     val resolved = color.takeOrElse { ToolboxTheme.colors.ink }
     val attached = unit != null && ReadingUnits.attachesToNumber(unit)
@@ -107,6 +110,7 @@ fun HeroReading(
             modifier = Modifier
                 .weight(1f, fill = false)
                 .alignByBaseline(),
+            keepLineHeight = keepHeight,
         )
         if (unit != null && !attached) {
             Spacer(Modifier.width(8.dp))
@@ -149,6 +153,19 @@ private fun InstrumentPanelPreview() {
             InstrumentStage(ToolboxTheme.categories.position.container, Modifier.width(200.dp)) {
                 HeroReading("247°", null, style = ToolboxTheme.typography.readingDial)
             }
+        }
+    }
+}
+
+// 下面那张的读数放不下、自动缩小，两张主读数区仍一样高，缩小的数字贴底
+@Preview(name = "主读数 · 缩小时不变矮", widthDp = 390, backgroundColor = 0xFFF4F2EE, showBackground = true)
+@Composable
+private fun HeroReadingShrinkPreview() {
+    ToolboxTheme(reducedMotion = true) {
+        val sound = ToolboxTheme.categories.sound
+        Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+            InstrumentPanel(sound.container) { HeroReading("46.2", "dB") }
+            InstrumentPanel(sound.container) { HeroReading("104.6", "dB") }
         }
     }
 }
