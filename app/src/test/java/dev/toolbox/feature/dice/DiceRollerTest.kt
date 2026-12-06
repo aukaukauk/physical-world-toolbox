@@ -213,6 +213,23 @@ class DiceRollerTest {
     }
 
     @Test
+    fun `with reduced motion the same face right after clearing one roll is still something new to say`() = runTest {
+        val rig = Rig(this, 0, 0)
+        rig.roller.setReducedMotion(true)
+        rig.roller.selectKind(DieKind.COIN)
+        rig.roller.rollNow()
+        rig.roller.clear()
+        val kept = DiceUiState.from(rig.session, available = true, sensorFailed = false)
+        rig.roller.rollNow()
+        val next = DiceUiState.from(rig.session, available = true, sensorFailed = false)
+        // 清空后下一次又是第 1 次，和清空前那个结果的编号一样；留着的结果不带编号，念的话才不一样
+        assertEquals(listOf(1), kept.faces)
+        assertEquals(kept.faces, next.faces)
+        assertNull(kept.spokenNumber())
+        assertEquals(1, next.spokenNumber())
+    }
+
+    @Test
     fun `a coin always flips one`() = runTest {
         val rig = Rig(this, 1)
         rig.roller.changeCount(2)

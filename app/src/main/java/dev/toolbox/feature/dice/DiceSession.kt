@@ -54,7 +54,7 @@ sealed interface DiceValue {
  * @property rollCount 出了几次结果，清空时归零。
  * @property intensity 最近一次摇动的力度（m/s²）；点按钮掷的为 null。
  * @property tumbleMillis 最近一次滚了多久；减少动态效果时不滚，为 null。
- * @property resultNumber 最近一次结果是第几次（和历史里的编号一样）；还没出结果、换了种类或个数时为 null，清空不改它。
+ * @property resultNumber 最近一次结果是第几次（和历史里的编号一样）；还没出结果、换了种类或个数、清空以后为 null。
  */
 data class DiceSession(
     val kind: DieKind = DieKind.D6,
@@ -100,8 +100,11 @@ data class DiceSession(
         return if (clamped == this.count) this else copy(count = clamped).idle()
     }
 
-    /** 清空历史和次数；正在滚的照常滚完。 */
-    fun cleared(): DiceSession = copy(history = emptyList(), rollCount = 0)
+    /**
+     * 清空历史和次数；正在滚的照常滚完。读数区的结果留着，但不再带第几次：
+     * 已掷归零了，编号对不上；而且清空后下一次又是第 1 次，要是还带着，点数一样时念的话也一样。
+     */
+    fun cleared(): DiceSession = copy(history = emptyList(), rollCount = 0, resultNumber = null)
 
     companion object {
         const val MAX_HISTORY = 50
@@ -161,7 +164,7 @@ data class DiceUiState(
     }
 
     /**
-     * 读屏念结果时前面带的「第几次」；没在显示结果时为 null。
+     * 读屏念结果时前面带的「第几次」；没在显示结果、清空后还留着上一个结果时为 null。
      * 同样的点数连着出（硬币约一半的时候）念的话也不一样，读屏才会再念一遍：
      * 减少动态效果时不经过「滚动中」，只靠结果本身变。
      */

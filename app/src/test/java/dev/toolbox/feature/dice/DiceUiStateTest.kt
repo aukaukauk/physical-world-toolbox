@@ -81,11 +81,14 @@ class DiceUiStateTest {
     }
 
     @Test
-    fun `spoken number is there only while a result is shown and clearing keeps it`() {
+    fun `spoken number is there only while a result is shown and drops when cleared`() {
         val settled = DiceSession().settled(listOf(3)).settled(listOf(5))
         assertEquals(2, ui(settled).spokenNumber())
-        // 清空后读数区还是这个结果，念的话不变，读屏不会因为清空再念一遍
-        assertEquals(2, ui(settled.cleared()).spokenNumber())
+        // 清空后读数区还是这个结果，但已掷归零了，不再说它是第几次
+        val cleared = ui(settled.cleared())
+        assertEquals(DicePhase.SETTLED, cleared.phase)
+        assertEquals(listOf(5), cleared.faces)
+        assertNull(cleared.spokenNumber())
         assertNull(ui(settled.shaking()).spokenNumber())
         assertNull(ui(settled.tumbling(null, 600L)).spokenNumber())
         assertNull(ui(settled.withKind(DieKind.D20)).spokenNumber())
@@ -93,6 +96,18 @@ class DiceUiStateTest {
         assertNull(ui(DiceSession()).spokenNumber())
         // 清空以后再出的结果从 1 数起，和历史编号一样
         assertEquals(1, ui(settled.cleared().settled(listOf(4))).spokenNumber())
+    }
+
+    @Test
+    fun `the first result after clearing one roll is spoken differently from the kept one`() {
+        // 只掷了一次就清空，下一次又是第 1 次；同一面朝上时念的话也得不一样，读屏才会念
+        val kept = ui(DiceSession(kind = DieKind.COIN).settled(listOf(1)).cleared())
+        val next = ui(DiceSession(kind = DieKind.COIN).settled(listOf(1)).cleared().settled(listOf(1)))
+        assertEquals(kept.faces, next.faces)
+        assertEquals(DicePhase.SETTLED, kept.phase)
+        assertEquals(DicePhase.SETTLED, next.phase)
+        assertNull(kept.spokenNumber())
+        assertEquals(1, next.spokenNumber())
     }
 
     @Test
