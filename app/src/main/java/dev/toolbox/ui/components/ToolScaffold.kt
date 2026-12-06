@@ -185,11 +185,13 @@ internal object TitleFit {
  * 工具页骨架（PRD「页面结构 · 工具页」）：
  *
  * - 整页浅灰底，顶栏和内容避开状态栏、导航栏、刘海（safe drawing），四周留白 20。
- * - 顶栏 [ToolTopBar]，固定不动，**浮在滚动区上面**：滚动区从状态栏下沿开始，内容静止时从顶栏下面 [sectionGap] 处开始，
- *   往上滚时从返回按钮和标题后面滚过，越往上越模糊、越淡（[scrollEdgeFade]，模糊带就是顶栏那一截），
- *   到状态栏下沿完全看不见，不是在一条直线上被切掉。状态栏后面始终是页面底色。静止在顶部时没有过渡，排版和以前完全一样。
- *   顶栏那一截不往下传点击和拖动（点不到后面的内容），读屏先念顶栏。
- *   不模糊时（Android 11 及以下、[edgeBlur] 为 false）照原来：顶栏后面不透出内容，内容在顶栏下面 24 dp 里淡进底色。
+ * - 顶栏 [ToolTopBar]，固定不动。模糊时（Android 12 起、[edgeBlur] 为 true）**浮在滚动区上面**：滚动区从状态栏下沿开始，
+ *   内容静止时从顶栏下面 [sectionGap] 处开始，往上滚时从返回按钮和标题后面滚过，越往上越模糊、越淡
+ *   （[scrollEdgeFade]，模糊带是顶栏那一截再往下 12 dp），到状态栏下沿完全看不见，不是在一条直线上被切掉。
+ *   状态栏后面始终是页面底色。静止在顶部时没有过渡，排版和以前完全一样。
+ *   顶栏那一截不往下传点击和拖动（点不到后面的内容），读屏先念顶栏，键盘 Tab 也先到顶栏。
+ *   不模糊时（Android 11 及以下、[edgeBlur] 为 false）照原来：滚动区从顶栏下沿开始，顶栏后面不透出内容，内容在顶栏下面 24 dp 里淡进底色；
+ *   下拉到顶的光晕、回弹拉伸从顶栏下沿起，滚到顶栏那一截的内容也不在读屏范围里。
  * - 中间是内容列，块与块之间 14，内容超出时可以滚动（窄屏、大字体）。滚动区域左右和下面都铺到屏幕边上：
  *   左右的 20 留白是内容自己的内边距（块的边缘不会在留白处被切掉），下面一直滚到手势条后面。
  * - 底部一行操作 [bottomBar]，通常是 [ToolActionRow]：**浮在内容上方**，离屏幕左右和底边（手势条之上）各 20，
@@ -205,7 +207,7 @@ internal object TitleFit {
  *   传 [ToolboxDimens.SectionGapCompact]。
  * - [titleStyle] / [titleColor]：顶栏标题的样式，分类页的面包屑「工具 / 声音」用 sectionLabel 配次要文字色。
  * - [edgeBlur]：滚动内容里有 SurfaceView（GL 画面）时传 false。它在窗口下面单独合成，模糊不到，滚到顶栏后面会被截成一条硬边；
- *   传 false 时顶边照原来淡出。相机预览（TextureView）不用传。
+ *   传 false 时照原来排：滚动区在顶栏下面，顶边淡出。相机预览（TextureView）不用传。
  *
  * 例：
  * ```
@@ -252,7 +254,7 @@ fun ToolScaffold(
                     onBack = onBack,
                     backContentDescription = backContentDescription,
                     // 顶栏下面不留白：和内容之间的 sectionGap 放进滚动区（内容列的上内边距）。
-                    // 顶栏浮在内容上面：这一截吃掉点击和拖动，不会点到后面模糊的内容；读屏先念顶栏再念内容
+                    // 模糊时顶栏浮在内容上面：这一截吃掉点击和拖动，不会点到后面模糊的内容；读屏先念顶栏再念内容
                     modifier = Modifier
                         .pointerInput(Unit) {}
                         .semantics {
@@ -272,7 +274,7 @@ fun ToolScaffold(
                 )
             },
             content = content,
-            // 滚动区从状态栏下沿开始，顶栏浮在它上面
+            // 顶栏在状态栏下沿；模糊时滚动区也从这里开始，顶栏浮在它上面
             modifier = Modifier.windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top)),
         )
         overlay()
@@ -280,10 +282,12 @@ fun ToolScaffold(
 }
 
 /**
- * 状态栏下面的部分：可滚动的内容列，加上浮在它上面的顶栏和底部操作行。
+ * 状态栏下面的部分：可滚动的内容列，加上顶栏和浮在内容上的底部操作行。
  *
- * 滚动区从状态栏下沿开始，顶栏浮在它的上沿；内容列上面留「顶栏实测高度 + [sectionGap]」（静止时内容的位置和顶栏不浮着时一样）。
- * 上边缘用 [scrollEdgeFade] 做过渡（模糊带就是顶栏那一截），滚动位置只在绘制阶段读。
+ * 模糊时（[scrollEdgeBlurs]）滚动区从状态栏下沿开始，顶栏浮在它的上沿；内容列上面留「顶栏实测高度 + [sectionGap]」
+ * （静止时内容的位置和顶栏不浮着时一样），上边缘的模糊带是顶栏那一截再往下一点。
+ * 不模糊时照原来排：滚动区从顶栏下沿开始，内容列上面只留 [sectionGap]，上边缘是 24 dp 的淡出。
+ * 过渡用 [scrollEdgeFade]，滚动位置只在绘制阶段读。
  * 先量顶栏和操作行，把它们的高度（操作行连同离底边的留白、手势条）记进 [FloatingBarSpace]，再量内容列；
  * 内容列在测量阶段读这些高度当上下留白，所以第一帧就是对的，顶栏、操作行高度变了（大字体下换行）也只重新排版、不重组。
  * 键盘弹出时整块在键盘上方（[WindowInsets.ime]），获得焦点的输入框按可见区域滚动。
@@ -313,10 +317,15 @@ private fun ScrollingBody(
     val safeBottom = WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom)
     val imeInsets = WindowInsets.ime
     val parentSpec = LocalBringIntoViewSpec.current
-    val fadePx = with(LocalDensity.current) { ScrollEdge.FadeHeight.toPx() }
+    val density = LocalDensity.current
+    val fadePx = with(density) { ScrollEdge.FadeHeight.toPx() }
+    val overhangPx = with(density) { ScrollEdge.BarOverhang.toPx() }
+    // 模糊时顶栏浮在内容上面；不模糊时内容区照原来从顶栏下沿开始
     val blurs = scrollEdgeBlurs(edgeBlur)
     // 滚动把某一块带进视野时（获得焦点的输入框、键盘切换焦点），可见区域在顶栏和顶边过渡带下面、操作行上方
-    val bringIntoView = remember(parentSpec, space, fadePx, blurs) { VisibleViewport(parentSpec, space, fadePx, blurs) }
+    val bringIntoView = remember(parentSpec, space, fadePx, overhangPx, blurs) {
+        VisibleViewport(parentSpec, space, fadePx, overhangPx, blurs)
+    }
     val scroll = rememberScrollState()
     val background = ToolboxTheme.colors.background
     val body: @Composable () -> Unit = {
@@ -324,11 +333,11 @@ private fun ScrollingBody(
             Column(
                 modifier = Modifier
                     .fillMaxSize()
-                    // 顶边：内容从顶栏后面滚过，越往上越模糊、越淡，不是一条直线；静止在顶部时不画
-                    .scrollEdgeFade(scroll, background, barPx = space.topBar, blur = edgeBlur)
+                    // 顶边：模糊时内容从顶栏后面滚过，越往上越模糊、越淡；不模糊时在顶栏下沿淡出。静止在顶部时不画
+                    .scrollEdgeFade(scroll, background, barPx = if (blurs) space.topBar else null, blur = blurs)
                     .verticalScroll(scroll)
                     .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))
-                    .topSpace(space)
+                    .then(if (blurs) Modifier.topSpace(space) else Modifier)
                     .padding(start = ToolboxDimens.ScreenPadding, top = sectionGap, end = ToolboxDimens.ScreenPadding)
                     .bottomSpace(bottomPadding, hasBar, safeBottom),
                 verticalArrangement = Arrangement.spacedBy(sectionGap),
@@ -378,26 +387,31 @@ private fun ScrollingBody(
         val loose = Constraints(maxWidth = width, maxHeight = height)
         val tops = topMeasurables.map { it.measure(loose) }
         val bars = barMeasurables.map { it.measure(loose) }
+        val topPx = tops.maxOfOrNull { it.height } ?: 0
         // 在量内容之前写好：内容列的上下留白、顶边过渡带的高度在测量、绘制阶段读它们
-        space.topBar.intValue = tops.maxOfOrNull { it.height } ?: 0
+        space.topBar.intValue = topPx
         space.barPx = bars.maxOfOrNull { it.height } ?: 0
         space.gapPx = sectionGap.roundToPx()
         // 留白要过渡到的值。没有操作行时和 bottomSpace 的另一种排法一样：手势条（键盘弹出时不算，见上面的 ime）+ 20
         val noBarPx = (safeBottom.getBottom(this) - imeInsets.getBottom(this)).coerceAtLeast(0) +
             ToolboxDimens.ScreenPadding.roundToPx()
         bottomPadding.setTarget(if (wantsBar) space.obscuredPx else noBarPx)
-        val bodies = bodyMeasurables.map { it.measure(Constraints.fixed(width, height)) }
+        // 模糊时内容区铺满、顶栏浮在上面。不模糊时内容区从顶栏下沿开始：下拉到顶的光晕、回弹拉伸从顶栏下沿起，
+        // 滚到顶栏那一截的内容被滚动区裁掉，读屏也停不到（只在绘制时裁掉的话读屏还能停在上面）
+        val bodyTop = if (blurs) 0 else topPx
+        val bodies = bodyMeasurables.map { it.measure(Constraints.fixed(width, (height - bodyTop).coerceAtLeast(0))) }
         layout(width, height) {
-            bodies.forEach { it.placeRelative(0, 0) }
-            // 后放的画在上面：操作行、顶栏浮在内容上
-            bars.forEach { it.placeRelative(0, height - it.height) }
-            tops.forEach { it.placeRelative(0, 0) }
+            // 键盘 Tab 的焦点顺序按摆放的先后：顶栏、内容、操作行。
+            // 顶栏和操作行靠 zIndex 画在内容上面、先接到点击，不靠后放
+            tops.forEach { it.placeRelative(0, 0, zIndex = 1f) }
+            bodies.forEach { it.placeRelative(0, bodyTop) }
+            bars.forEach { it.placeRelative(0, height - it.height, zIndex = 1f) }
         }
     }
 }
 
 /**
- * 浮在滚动区上面的顶栏、底部操作行各占掉的高度（像素）。
+ * 顶栏、底部操作行各占掉的高度（像素）。操作行总浮在滚动区上面，顶栏只在模糊时浮在上面。
  * 由 [ScrollingBody] 在测量时写入，内容列的上下留白、顶边过渡带和 [VisibleViewport] 读。
  */
 @Stable
@@ -414,7 +428,7 @@ private class FloatingBarSpace {
 }
 
 /**
- * 内容列的上留白，放在 verticalScroll 里面（跟着滚动）：顶栏的实测高度（[FloatingBarSpace.topBar]），在测量阶段读。
+ * 顶栏浮在内容上面时（模糊时）内容列的上留白，放在 verticalScroll 里面（跟着滚动）：顶栏的实测高度（[FloatingBarSpace.topBar]），在测量阶段读。
  * 再加上里面 sectionGap 的上内边距，静止时内容在顶栏下面 sectionGap 处，和顶栏不浮在内容上面时一样。
  */
 private fun Modifier.topSpace(space: FloatingBarSpace): Modifier =
@@ -511,7 +525,7 @@ internal fun rememberSmoothPx(): SmoothPx {
 }
 
 /**
- * 滚动视野里真正看得清的部分：上边缘去掉顶栏和顶边过渡带（[ScrollEdge.coveredPx]），下边缘到操作行上方为止。
+ * 滚动视野里真正看得清的部分：上边缘去掉顶边过渡带（模糊时连同浮在上面的顶栏，[ScrollEdge.coveredPx]），下边缘到操作行上方为止。
  * 要带进视野的东西（获得焦点的输入框）滚到完整露在这一段里为止，不会停在顶栏后面、过渡带里或按钮后面。
  * 其余照 [parent]（系统默认的规则）。
  */
@@ -519,10 +533,13 @@ private class VisibleViewport(
     private val parent: BringIntoViewSpec,
     private val space: FloatingBarSpace,
     private val fadePx: Float,
+    private val overhangPx: Float,
     private val blur: Boolean,
 ) : BringIntoViewSpec {
     override fun calculateScrollDistance(offset: Float, size: Float, containerSize: Float): Float {
-        val top = ScrollEdge.coveredPx(space.topBar.intValue.toFloat(), fadePx, blur)
+        // 不模糊时顶栏不在滚动区上面，盖住上沿的只有淡出带
+        val bar = if (blur) space.topBar.intValue.toFloat() else 0f
+        val top = ScrollEdge.coveredPx(bar, fadePx, overhangPx, blur)
         return parent.calculateScrollDistance(offset - top, size, (containerSize - top - space.obscuredPx).coerceAtLeast(0f))
     }
 }

@@ -1,6 +1,9 @@
 package dev.toolbox.ui.components
 
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.compositeOver
+import androidx.compose.ui.graphics.luminance
+import dev.toolbox.ui.theme.DefaultColors
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -84,10 +87,10 @@ class ScrollEdgeTest {
     }
 
     @Test
-    fun `the veil hides the edge, keeps the title readable and clears at the bottom`() {
+    fun `the veil without a bar hides the edge, stays above the fade and clears at the bottom`() {
         assertEquals(1f, ScrollEdge.veilAt(0f))
         assertEquals(0f, ScrollEdge.veilAt(1f))
-        // 带子中间（顶栏的按钮、标题一带）盖得比淡出带浓，模糊过的内容在标题后面淡下去
+        // 带子中间盖得比淡出带浓，模糊过的内容淡下去
         assertEquals(0.75f, ScrollEdge.veilAt(0.5f), 1e-6f)
         assertTrue(ScrollEdge.veilAt(0.65f) > 0.4f)
         // 靠近下沿很快变淡：内容在顶栏下沿已经清楚
@@ -119,24 +122,83 @@ class ScrollEdgeTest {
     }
 
     @Test
-    fun `the blur band covers the top bar, or the fade height without one`() {
-        assertEquals(187f, ScrollEdge.blurBandPx(barPx = 187f, fadePx = 66f))
-        assertEquals(66f, ScrollEdge.blurBandPx(barPx = 0f, fadePx = 66f))
+    fun `the blur band covers the top bar and a strip below it, or the fade height without one`() {
+        assertEquals(187f + 33f, ScrollEdge.blurBandPx(barPx = 187f, fadePx = 66f, overhangPx = 33f))
+        assertEquals(66f, ScrollEdge.blurBandPx(barPx = 0f, fadePx = 66f, overhangPx = 33f))
     }
 
     @Test
     fun `the covered strip is the blur band, or the bar plus the old fade`() {
-        // 模糊：顶栏下沿以下就是清楚的
-        assertEquals(187f, ScrollEdge.coveredPx(barPx = 187f, fadePx = 66f, blur = true))
-        assertEquals(66f, ScrollEdge.coveredPx(barPx = 0f, fadePx = 66f, blur = true))
+        // 模糊：顶栏下面伸出的那一截以下就是清楚的
+        assertEquals(187f + 33f, ScrollEdge.coveredPx(barPx = 187f, fadePx = 66f, overhangPx = 33f, blur = true))
+        assertEquals(66f, ScrollEdge.coveredPx(barPx = 0f, fadePx = 66f, overhangPx = 33f, blur = true))
         // 淡出：顶栏后面不放内容，下面还有 24 dp 的淡出带
-        assertEquals(253f, ScrollEdge.coveredPx(barPx = 187f, fadePx = 66f, blur = false))
-        assertEquals(66f, ScrollEdge.coveredPx(barPx = 0f, fadePx = 66f, blur = false))
+        assertEquals(253f, ScrollEdge.coveredPx(barPx = 187f, fadePx = 66f, overhangPx = 33f, blur = false))
+        assertEquals(66f, ScrollEdge.coveredPx(barPx = 0f, fadePx = 66f, overhangPx = 33f, blur = false))
+    }
+
+    @Test
+    fun `under a bar the veil holds behind the title and fades out below it`() {
+        // 默认 68 dp 的顶栏加 12 dp
+        val split = 68f / 80f
+        assertEquals(1f, ScrollEdge.barVeilAt(0f, split))
+        assertEquals(ScrollEdge.TITLE_VEIL, ScrollEdge.barVeilAt(split, split), 1e-6f)
+        assertEquals(0f, ScrollEdge.barVeilAt(1f, split))
+        // 两段在顶栏下沿接得上，没有台阶
+        assertEquals(ScrollEdge.TITLE_VEIL, ScrollEdge.barVeilAt(split - 1e-4f, split), 1e-3f)
+        assertEquals(ScrollEdge.TITLE_VEIL, ScrollEdge.barVeilAt(split + 1e-4f, split), 1e-3f)
+        var last = 1f
+        for (i in 0..400) {
+            val f = i / 400f
+            val v = ScrollEdge.barVeilAt(f, split)
+            assertTrue("越往下越透明 f=$f", v <= last + 1e-6f)
+            if (f <= split) assertTrue("顶栏那一截不低于 TITLE_VEIL f=$f", v >= ScrollEdge.TITLE_VEIL - 1e-6f)
+            last = v
+        }
+    }
+
+    @Test
+    fun `bar veil stops land on the bar bottom and keep the colour`() {
+        val background = DefaultColors.background
+        val split = 68f / 80f
+        val stops = ScrollEdge.barVeilStops(background, split)
+        assertEquals(0f, stops.first().first)
+        assertEquals(1f, stops.last().first)
+        assertTrue("顶栏下沿正好有一个色标", stops.any { it.first == split })
+        var last = -1f
+        stops.forEach { (f, c) ->
+            assertTrue("色标位置递增", f > last)
+            last = f
+            assertEquals(ScrollEdge.barVeilAt(f, split), c.alpha, 1f / 255f)
+            assertEquals(background.red, c.red, 1e-3f)
+            assertEquals(background.green, c.green, 1e-3f)
+            assertEquals(background.blue, c.blue, 1e-3f)
+        }
+    }
+
+    @Test
+    fun `the title keeps 3 to 1 when dark blocks scroll behind it`() {
+        val colors = DefaultColors
+        val fills = listOf("inkFill" to colors.inkFill, "viewfinder" to colors.viewfinder)
+        // 默认 68 dp（标题 20 sp 的字大约在离上沿 35–55 dp），大字体、两行标题时顶栏变高；标题的字总在顶栏里
+        for (bar in listOf(68f, 80f, 104f, 140f)) {
+            val band = ScrollEdge.blurBandPx(barPx = bar, fadePx = 24f, overhangPx = 12f)
+            val stops = ScrollEdge.barVeilStops(colors.background, bar / band)
+            for (y in 0..bar.toInt()) {
+                // 画出来的浓度：色标之间直线插值，和渐变着色器一样
+                val veil = drawnAlpha(stops, y / band)
+                for ((name, fill) in fills) {
+                    val behind = colors.background.copy(alpha = veil).compositeOver(fill)
+                    val ratio = contrast(colors.ink, behind)
+                    assertTrue("bar=$bar y=$y $name: %.2f:1 < 3:1".format(ratio), ratio >= 3f)
+                }
+            }
+        }
     }
 
     @Test
     fun `the edge radius grows with the band height`() {
-        // 工具页顶栏默认 68 dp：最上沿约 12 dp
+        // 68 dp 的带子：最上沿约 12 dp
         assertEquals(12.24f, ScrollEdge.edgeRadiusPx(68f), 1e-3f)
         assertEquals(ScrollEdge.edgeRadiusPx(24f) * 2f, ScrollEdge.edgeRadiusPx(48f), 1e-4f)
         assertEquals(0f, ScrollEdge.edgeRadiusPx(0f))
@@ -205,5 +267,25 @@ class ScrollEdgeTest {
         // 小到不模糊的半径不会变成负数
         assertEquals(0f, ScrollEdge.platformRadius(0f))
         assertEquals(0f, ScrollEdge.platformRadius(0.5f))
+    }
+
+    /** 竖向渐变在 [fraction] 处的不透明度：色标之间直线插值。 */
+    private fun drawnAlpha(stops: Array<Pair<Float, Color>>, fraction: Float): Float {
+        for (i in 1 until stops.size) {
+            val (f0, c0) = stops[i - 1]
+            val (f1, c1) = stops[i]
+            if (fraction <= f1) {
+                val t = if (f1 > f0) ((fraction - f0) / (f1 - f0)).coerceIn(0f, 1f) else 1f
+                return c0.alpha + (c1.alpha - c0.alpha) * t
+            }
+        }
+        return stops.last().second.alpha
+    }
+
+    /** WCAG 对比度。 */
+    private fun contrast(a: Color, b: Color): Float {
+        val la = a.luminance()
+        val lb = b.luminance()
+        return (maxOf(la, lb) + 0.05f) / (minOf(la, lb) + 0.05f)
     }
 }

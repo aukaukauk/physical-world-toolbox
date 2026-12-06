@@ -44,16 +44,19 @@ import kotlin.math.roundToInt
  *
  * - **静止在顶部时什么也不画**，页面和没加这个修饰符时一模一样。
  * - 往上滚的头 [ScrollEdge.Ramp]（12 dp）里过渡从无到有，跟着滚动距离走（不是按时间的动画，减少动态效果时也一样），
- *   滚回顶部时又消失。12 dp 不超过工具页内容离顶栏的距离（块间距 12 / 14），所以内容碰到过渡带时它已经是满的。
- * - 模糊带：上面浮着顶栏时（[barPx]，工具页）就是顶栏那一截，内容从返回按钮和标题后面滚过；没有顶栏时高 [ScrollEdge.FadeHeight]。
+ *   滚回顶部时又消失。12 dp 不超过工具页内容离顶栏的距离（块间距 12 / 14），所以内容滚到顶栏下沿时过渡已经是满的。
+ * - 模糊带：上面浮着顶栏时（[barPx]，工具页）是顶栏那一截再往下伸出 [ScrollEdge.BarOverhang]（12 dp），内容从返回按钮和标题后面滚过，
+ *   到标题下面才完全清楚；没有顶栏时高 [ScrollEdge.FadeHeight]。
  *   带子下沿清晰，往上模糊半径按 smoothstep 变大，最上沿是带高的 18%（[ScrollEdge.edgeRadiusPx]）。
- *   上面再盖一层底色（[ScrollEdge.veilAt]）：标题后面的内容淡下去，标题清楚；最上沿完全是底色，看不出滚动区的边。
+ *   上面再盖一层底色，最上沿完全是底色，看不出滚动区的边。有顶栏时（[ScrollEdge.barVeilAt]）顶栏那一截里不低于 [ScrollEdge.TITLE_VEIL]，
+ *   深色块滚到标题后面时标题照样看得清，到伸出的那一截才淡到 0；没有顶栏时按 [ScrollEdge.veilAt]。
  * - 只模糊这一条：内容录进一层，带子下面照常画这一层（裁掉带子那一截），带子里再把它画进一层只有带子大小的图层，在图层上按位置模糊。
  *   Android 13 起用 Compose 的渐进模糊（[BlurRadiusSpec]），每一行的半径连续变化；Android 12 叠几张不同半径的模糊，
  *   按位置交叉淡入淡出（[ScrollEdge.layerWeight]）。模糊效果按带子尺寸和浓度档位缓存，滚动时不新建。
  * - 不模糊时（Android 10 / 11，或者 [blur] 为 false）是原来的淡出：有顶栏时内容在顶栏下沿裁掉（顶栏后面不透出内容），
  *   在它下面 [ScrollEdge.FadeHeight]（24 dp）里盖一条底色到透明的渐变。滚动区后面都是一整块纯色（页面底色、说明卡的 inkFill），
  *   盖同色渐变和把内容按透明度淡掉算出来的像素一样，每帧只多画一个矩形。
+ *   裁掉只是不画，读屏、下拉光晕不跟着裁：[ToolScaffold] 不模糊时不让顶栏浮在滚动区上面，也不传 [barPx]，滚动区照原来从顶栏下沿开始。
  *
  * SurfaceView（GL 画面）在窗口下面单独合成，画不进图层，模糊不到：滚动内容里有它时传 `blur = false`。
  * 相机预览用的 TextureView、图表都能模糊。
@@ -67,7 +70,7 @@ import kotlin.math.roundToInt
  * Column(Modifier.fillMaxSize().scrollEdgeFade(scroll, ToolboxTheme.colors.background).verticalScroll(scroll)) { … }
  * ```
  *
- * 已经用上的：[ToolScaffold]（工具页、数据源页、分类页，内容从顶栏后面滚过）、首页列表（状态栏下面那条线）、搜索页的结果列表、
+ * 已经用上的：[ToolScaffold]（工具页、数据源页、分类页，模糊时内容从顶栏后面滚过）、首页列表（状态栏下面那条线）、搜索页的结果列表、
  * [InfoSheet] 的内部滚动，以及频闪的确认卡、声级计的校准卡、音调发生器的输入卡。
  *
  * @param state [ScrollState] 或 [LazyListState]；别的可滚动状态只按「是否已经往下滚过」开关，没有渐入。
@@ -83,7 +86,7 @@ fun Modifier.scrollEdgeFade(
 
 /**
  * 过渡带在这台设备上模糊不模糊：Android 12 起才有 RenderEffect；[requested] 为 false（滚动内容里有 SurfaceView）时也不模糊。
- * 和 [scrollEdgeFade] 的判断一致，给需要知道过渡带盖住多高的地方用（[ScrollEdge.coveredPx]）。
+ * 和 [scrollEdgeFade] 的判断一致，给要按它排版（顶栏浮不浮在滚动区上面）、要知道过渡带盖住多高（[ScrollEdge.coveredPx]）的地方用。
  */
 internal fun scrollEdgeBlurs(requested: Boolean): Boolean = requested && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
 
@@ -96,8 +99,20 @@ internal object ScrollEdge {
     val Ramp = 12.dp
 
     /**
+     * 浮着顶栏时，模糊带比顶栏多往下伸出的高度。底色在这一截里从 [TITLE_VEIL] 淡到 0，淡出发生在标题下面，不压在标题的字上。
+     * 不超过工具页内容离顶栏的距离（块间距 12 / 14）：静止时内容不在带子里。
+     */
+    val BarOverhang = 12.dp
+
+    /**
+     * 顶栏那一截里底色的最低不透明度。深色块滚到标题后面时，标题（ink）对「底色按这个浓度盖在 inkFill / 取景框底色上」
+     * 是 4.2:1 / 3.5:1，高于大字号要求的 3:1（分别只要 0.24 / 0.34，留了余量）。
+     */
+    const val TITLE_VEIL = 0.4f
+
+    /**
      * 模糊带最上沿的模糊半径占带高的比例（半径按 Compose 渐进模糊的算法，σ = 半径 / 2）。
-     * 工具页顶栏默认高 68 dp，最上沿约 12 dp；没有顶栏的 24 dp 带子约 4 dp，两种带子模糊变强的快慢一样。
+     * 工具页的带子默认高 80 dp（68 dp 顶栏加 [BarOverhang]），最上沿约 14 dp；没有顶栏的 24 dp 带子约 4 dp，两种带子模糊变强的快慢一样。
      */
     const val EDGE_BLUR_RATIO = 0.18f
 
@@ -109,6 +124,9 @@ internal object ScrollEdge {
 
     /** 渐变、模糊半径取几个点：每 1/8 一个，折线近似 smoothstep，肉眼看不出折角。 */
     const val STOPS = 9
+
+    /** 浮着顶栏时，底色在顶栏下面伸出的那一截里再取几个点（不算顶栏下沿那个）：12 dp 里每 3 dp 一个。 */
+    const val OVERHANG_STOPS = 4
 
     /** 系统模糊把半径换成 σ 的系数（σ = 系数 × 半径 + 0.5）。 */
     private const val PLATFORM_SIGMA_SCALE = 0.57735f
@@ -135,31 +153,58 @@ internal object ScrollEdge {
     fun blurAt(fraction: Float): Float = 1f - smoothstep(fraction)
 
     /**
-     * 模糊带上面盖的底色的不透明度：上沿 1（滚动区的边看不出来），下沿 0，比淡出带（[opacityAt]）浓。
-     * 带子中间约 0.75，顶栏标题中线附近约一半：模糊过的内容依稀可见，标题看得清；靠近下沿很快变淡，内容在顶栏下沿已经清楚。
+     * 没有顶栏的模糊带上面盖的底色的不透明度：上沿 1（滚动区的边看不出来），下沿 0，比淡出带（[opacityAt]）浓。
+     * 带子中间约 0.75：模糊过的内容依稀可见；靠近下沿很快变淡，内容出了带子已经清楚。浮着顶栏时用 [barVeilAt]。
      */
     fun veilAt(fraction: Float): Float {
         val s = smoothstep(fraction)
         return 1f - s * s
     }
 
-    /** 模糊带上面那层底色的竖向渐变色标，不透明度按 [veilAt]。 */
+    /** 没有顶栏时模糊带上面那层底色的竖向渐变色标，不透明度按 [veilAt]。 */
     fun veilStops(color: Color): Array<Pair<Float, Color>> = stops(color) { veilAt(it) }
+
+    /**
+     * 浮着顶栏的模糊带上面盖的底色的不透明度。[fraction] 是离带子上沿的位置（0–1），[barFraction] 是顶栏下沿在带子里的位置。
+     * 顶栏那一截从 1 按 smoothstep 降到 [TITLE_VEIL]，下面伸出的那一截（[BarOverhang]）再按 smoothstep 从 [TITLE_VEIL] 降到 0；
+     * 两段在顶栏下沿都是平的，接在一起看不出折角。标题的字总在顶栏里，大字体、两行标题时顶栏变高也一样，后面的底色不低于 [TITLE_VEIL]。
+     * 默认 68 dp 的顶栏：顶栏中间 0.7，标题中线附近约 0.57，标题字的下沿约 0.46，模糊过的内容在标题后面依稀可见。
+     */
+    fun barVeilAt(fraction: Float, barFraction: Float): Float = when {
+        fraction < barFraction -> 1f - (1f - TITLE_VEIL) * smoothstep(fraction / barFraction)
+        barFraction >= 1f -> TITLE_VEIL
+        else -> TITLE_VEIL * (1f - smoothstep((fraction - barFraction) / (1f - barFraction)))
+    }
+
+    /**
+     * 浮着顶栏时那层底色的竖向渐变色标，不透明度按 [barVeilAt]：顶栏那一截 [STOPS] 个，最后一个正好在顶栏下沿
+     * （色标之间是直线插值，这样画出来的底色在顶栏里也不低于 [TITLE_VEIL]），下面伸出的那一截再取 [OVERHANG_STOPS] 个。
+     */
+    fun barVeilStops(color: Color, barFraction: Float): Array<Pair<Float, Color>> {
+        val split = barFraction.coerceIn(0f, 1f)
+        return Array(STOPS + OVERHANG_STOPS) { i ->
+            val f = if (i < STOPS) split * i / (STOPS - 1f) else split + (1f - split) * (i - STOPS + 1) / OVERHANG_STOPS
+            f to color.copy(alpha = color.alpha * barVeilAt(f, split))
+        }
+    }
 
     private inline fun stops(color: Color, opacity: (Float) -> Float): Array<Pair<Float, Color>> = Array(STOPS) { i ->
         val f = i / (STOPS - 1f)
         f to color.copy(alpha = color.alpha * opacity(f))
     }
 
-    /** 模糊带的高度：上面浮着顶栏时就是顶栏的高度（内容从顶栏后面滚过），没有顶栏时是 [fadePx]。 */
-    fun blurBandPx(barPx: Float, fadePx: Float): Float = if (barPx > 0f) barPx else fadePx
+    /**
+     * 模糊带的高度：上面浮着顶栏时是顶栏的高度再加 [overhangPx]（[BarOverhang]），内容从顶栏后面滚过，到标题下面才清楚；
+     * 没有顶栏时是 [fadePx]。
+     */
+    fun blurBandPx(barPx: Float, fadePx: Float, overhangPx: Float): Float = if (barPx > 0f) barPx + overhangPx else fadePx
 
     /**
      * 从滚动区上边缘量起，被顶栏和过渡带盖住、看不清的高度：获得焦点的输入框之类要滚到它下面。
-     * 模糊时是模糊带；淡出时是顶栏加上它下面的淡出带。
+     * 模糊时是模糊带；淡出时是顶栏加上它下面的淡出带（[barPx] 是浮在滚动区上面的顶栏，顶栏不浮在上面时传 0）。
      */
-    fun coveredPx(barPx: Float, fadePx: Float, blur: Boolean): Float =
-        if (blur) blurBandPx(barPx, fadePx) else barPx.coerceAtLeast(0f) + fadePx
+    fun coveredPx(barPx: Float, fadePx: Float, overhangPx: Float, blur: Boolean): Float =
+        if (blur) blurBandPx(barPx, fadePx, overhangPx) else barPx.coerceAtLeast(0f) + fadePx
 
     /** 模糊带最上沿的模糊半径。 */
     fun edgeRadiusPx(bandPx: Float): Float = bandPx.coerceAtLeast(0f) * EDGE_BLUR_RATIO
@@ -226,9 +271,11 @@ private class ScrollEdgeFadeNode(
     var blur: Boolean,
 ) : Modifier.Node(), DrawModifierNode {
 
-    // 渐变按颜色和高度缓存，滚动时不重新建
-    private val fade = GradientCache(ScrollEdge::colorStops)
-    private val veil = GradientCache(ScrollEdge::veilStops)
+    // 渐变按颜色、高度和顶栏下沿的位置缓存，滚动时不重新建
+    private val fade = GradientCache { color, _ -> ScrollEdge.colorStops(color) }
+    private val veil = GradientCache { color, barFraction ->
+        if (barFraction > 0f) ScrollEdge.barVeilStops(color, barFraction) else ScrollEdge.veilStops(color)
+    }
 
     // 模糊时：内容先录进一层（只是一份绘制记录，不开离屏缓冲），带子下面、带子里各画一次这一层，不调两遍 drawContent；
     // 带子那一层只有带子大小，模糊效果按浓度档位缓存（带子尺寸、密度变了才重建）
@@ -261,7 +308,7 @@ private class ScrollEdgeFadeNode(
         val bar = (barPx?.intValue ?: 0).toFloat().coerceIn(0f, size.height)
         val fadePx = ScrollEdge.FadeHeight.toPx()
         if (blur && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-            drawBlurred(strength, ScrollEdge.blurBandPx(bar, fadePx))
+            drawBlurred(strength, bar, ScrollEdge.blurBandPx(bar, fadePx, ScrollEdge.BarOverhang.toPx()))
         } else {
             drawFaded(strength, bar, fadePx)
         }
@@ -279,7 +326,7 @@ private class ScrollEdgeFadeNode(
     }
 
     @RequiresApi(Build.VERSION_CODES.S)
-    private fun ContentDrawScope.drawBlurred(strength: Float, bandPx: Float) {
+    private fun ContentDrawScope.drawBlurred(strength: Float, bar: Float, bandPx: Float) {
         val level = ScrollEdge.blurLevel(strength)
         val band = ceil(bandPx.coerceAtMost(size.height)).toInt()
         val width = ceil(size.width).toInt()
@@ -300,9 +347,10 @@ private class ScrollEdgeFadeNode(
         layer.renderEffect = effect(bandSize, level)
         layer.record(bandSize, recordBand)
         drawLayer(layer)
-        // 再盖一层底色：越往上越浓，最上沿完全是底色
+        // 再盖一层底色：越往上越浓，最上沿完全是底色；有顶栏时顶栏那一截不低于 TITLE_VEIL，标题看得清
         val height = band.toFloat()
-        drawRect(veil.brush(color, height), size = Size(size.width, height), alpha = strength)
+        val barFraction = if (bar > 0f) (bar / height).coerceAtMost(1f) else 0f
+        drawRect(veil.brush(color, height, barFraction), size = Size(size.width, height), alpha = strength)
     }
 
     @RequiresApi(Build.VERSION_CODES.S)
@@ -327,19 +375,21 @@ private class ScrollEdgeFadeNode(
     }
 }
 
-/** 一条竖向渐变，按颜色和高度缓存：滚动时不重新建。 */
-private class GradientCache(private val stops: (Color) -> Array<Pair<Float, Color>>) {
+/** 一条竖向渐变，按颜色、高度和顶栏下沿在带子里的位置（没有顶栏时 0）缓存：滚动时不重新建。 */
+private class GradientCache(private val stops: (color: Color, barFraction: Float) -> Array<Pair<Float, Color>>) {
     private var brush: Brush? = null
     private var color = Color.Unspecified
     private var height = 0f
+    private var barFraction = 0f
 
-    fun brush(color: Color, height: Float): Brush {
+    fun brush(color: Color, height: Float, barFraction: Float = 0f): Brush {
         val cached = brush
-        if (cached != null && this.color == color && this.height == height) return cached
-        return Brush.verticalGradient(*stops(color), startY = 0f, endY = height).also {
+        if (cached != null && this.color == color && this.height == height && this.barFraction == barFraction) return cached
+        return Brush.verticalGradient(*stops(color, barFraction), startY = 0f, endY = height).also {
             brush = it
             this.color = color
             this.height = height
+            this.barFraction = barFraction
         }
     }
 }

@@ -277,9 +277,9 @@ debug 包每次请求打一行日志：`adb logcat -s ToolboxHaptics`，内容�
 | `ToolActionRow(primary, modifier, secondary)` | 工具页底部的主 + 次按钮行。次要按钮的文字变长变短、出现或消失时它占的宽度用 `layoutChange()` 弹簧过渡：主按钮平滑变宽变窄，次要按钮按新宽度排好、从右边滑到位（不逐帧重新折行）。要有这个过渡，页面在两种情况下要调同一个 `ToolActionRow`，`secondary` 传 null 或 lambda，不要用 `if` 分成两处调用 |
 | `RecordingActionRow(state, onToggle, onOpenRecord, onDismiss, modifier, enabled, secondary)` / `RecordingStatus(state, onOpenRecord, onDismiss, modifier, gap)` | 带录制的操作行，见 `docs/recording.md`。状态条出现时展开（`expandEnter()`）、消失时收起（`collapseExit()`），录制中 → 已保存 / 出错原地换内容（`contentSwap()`，按状态的种类，计时、行数的更新不算） |
 | `ToolTopBar(title, onBack, backContentDescription, modifier, onInfo, infoContentDescription, titleStyle, titleColor)` | 返回 / 标题 / 说明卡按钮。标题最多两行；厂商传感器那种没有空格的长名字在「.」「_」「/」后面断行，两行还放不下时去掉中间一段换成「…」，读屏念完整标题 |
-| `ToolScaffold(title, onBack, backContentDescription, modifier, onInfo, infoContentDescription, bottomBar, overlay, sectionGap, titleStyle, titleColor, edgeBlur) { … }` | 工具页骨架：顶栏固定、浮在滚动区上面，`overlay` 放浮层；滚动区从状态栏下沿开始，内容滚上去时从返回按钮和标题后面滚过，越往上越模糊、越淡（`scrollEdgeFade`，模糊带就是顶栏那一截），顶栏那一截不往下传点击和拖动，读屏先念顶栏；状态栏后面始终是底色，静止时内容离顶栏 `sectionGap`，和以前一样（Android 11 及以下、`edgeBlur = false` 时照原来：顶栏后面不透出内容，顶栏下面 24 dp 淡出。滚动内容里有 SurfaceView 的页面传 `edgeBlur = false`，目前是 AR 测量）；`sectionGap` 默认 14，v2 页面传 `SectionGapCompact`。左右 20 留白（加 safe drawing 的左右边）只是内容的内边距，滚动区本身贴着屏幕左右边和底边，不在留白处裁切。`bottomBar`（操作行）浮在滚动内容上方：内容可以从按钮两边、中间和下面滚过，一直到屏幕底边（手势条后面）；静止时内容底部留「操作行实测高度 + `sectionGap` + 手势条」，滚到底和以前一样落在按钮上方。没有底部操作行时内容底部留手势条 + 20。操作行变高变矮（录制状态条展开）时这段留白用 `layoutChange()` 弹簧平滑过渡（只重新排版、不重组）；`bottomBar` 从 null 变成有时操作行升起来（`sheetEnter()`），变回 null 时落下去，留白同样过渡。焦点控件（输入框）滚进视野时按「顶栏和顶边过渡带下面、操作行上方」算，不会停在顶栏后面、过渡带里或按钮后面；软键盘弹出时操作行和滚动区一起让到键盘上方。分类页也用它（`titleStyle = sectionLabel`、`titleColor = inkSecondary`） |
+| `ToolScaffold(title, onBack, backContentDescription, modifier, onInfo, infoContentDescription, bottomBar, overlay, sectionGap, titleStyle, titleColor, edgeBlur) { … }` | 工具页骨架：顶栏固定，`overlay` 放浮层；模糊时（Android 12 起）顶栏浮在滚动区上面，滚动区从状态栏下沿开始，内容滚上去时从返回按钮和标题后面滚过，越往上越模糊、越淡（`scrollEdgeFade`，模糊带是顶栏那一截再往下 12 dp），顶栏那一截不往下传点击和拖动，读屏先念顶栏；顶栏、内容、操作行按这个顺序摆放（键盘 Tab 的焦点顺序跟着它），顶栏和操作行用 zIndex 画在内容上面；状态栏后面始终是底色，静止时内容离顶栏 `sectionGap`，和以前一样（Android 11 及以下、`edgeBlur = false` 时照原来排：滚动区从顶栏下沿开始，顶栏后面不透出内容，顶栏下面 24 dp 淡出，下拉光晕、回弹拉伸、读屏范围都在顶栏下面。滚动内容里有 SurfaceView 的页面传 `edgeBlur = false`，目前是 AR 测量）；`sectionGap` 默认 14，v2 页面传 `SectionGapCompact`。左右 20 留白（加 safe drawing 的左右边）只是内容的内边距，滚动区本身贴着屏幕左右边和底边，不在留白处裁切。`bottomBar`（操作行）浮在滚动内容上方：内容可以从按钮两边、中间和下面滚过，一直到屏幕底边（手势条后面）；静止时内容底部留「操作行实测高度 + `sectionGap` + 手势条」，滚到底和以前一样落在按钮上方。没有底部操作行时内容底部留手势条 + 20。操作行变高变矮（录制状态条展开）时这段留白用 `layoutChange()` 弹簧平滑过渡（只重新排版、不重组）；`bottomBar` 从 null 变成有时操作行升起来（`sheetEnter()`），变回 null 时落下去，留白同样过渡。焦点控件（输入框）滚进视野时按「顶栏和顶边过渡带下面、操作行上方」算，不会停在顶栏后面、过渡带里或按钮后面；软键盘弹出时操作行和滚动区一起让到键盘上方。分类页也用它（`titleStyle = sectionLabel`、`titleColor = inkSecondary`） |
 | `InfoSheet(visible, onDismiss, accentColor, title, closeContentDescription, rows, modifier)` | 说明卡；`rows` 是 `InfoSheetRow(label, text)` 列表，小标题由页面传：测量类用 `ui_info_measures / range / error / failure`（能测什么 / 范围 / 误差 / 何时失灵），发出类（闪光、色光、频闪）用 `ui_info_does / range / caution / failure`（能做什么 / 范围 / 注意 / 何时失灵），行数不限。项目名一栏按最长的项目名定宽，不折行；窄屏大字下这一栏要超过三成宽度时，改成项目名在上、内容在下。内容长到要在卡片里滚动时，滚上去的部分在卡片上沿淡进 inkFill 底 |
-| `Modifier.scrollEdgeFade(state, color, barPx, blur)` | 滚动区顶边的过渡（渐进模糊 + 底色），`state` 是 `ScrollState` 或 `LazyListState`，`color` 是滚动区后面的底色，`barPx` 是浮在上沿的顶栏高度（没有时不传），`blur = false` 只淡出。见下面「滚动区顶边」 |
+| `Modifier.scrollEdgeFade(state, color, barPx, blur)` | 滚动区顶边的过渡（渐进模糊 + 底色），`state` 是 `ScrollState` 或 `LazyListState`，`color` 是滚动区后面的底色，`barPx` 是浮在上沿的顶栏高度（没有时不传；不模糊时顶栏不该浮在滚动区上面，也不传），`blur = false` 只淡出。见下面「滚动区顶边」 |
 | `SectionLabel(text, modifier, live)` | 13 sp 小节标签，`live` 时前面有闪烁红点 |
 | `SectionTitle(text, modifier, tag)` | 15 sp 分栏标题 + 浅灰小标签，标签太长时换到下一行 |
 | `LiveDot(modifier, color)` | 闪烁的实时红点 |
@@ -294,17 +294,26 @@ v0.0.1 首页的循环小图形色块（`CategoryTile { glyph }` 和七个 `*Gly
 固定的顶栏（或状态栏）和滚动内容相接的地方，不用一条直线把内容切掉，而是用 `Modifier.scrollEdgeFade(state, color, barPx, blur)`
 让内容一点一点模糊、淡进底色，依稀可见，到边缘处完全看不见：
 
-- **模糊带**：上面浮着顶栏时（`barPx`，工具页）就是顶栏那一截（状态栏下面的 20 留白 + 按钮和标题那一行，默认 68 dp，大字体、两行标题时跟着变高），
-  内容从返回按钮和标题后面滚过；没有顶栏时（首页、搜索页、说明卡）高 24 dp。带子下沿清晰，往上模糊半径按 smoothstep 变大，
-  最上沿是带高的 18%（68 dp 的带子约 12 dp，半径按 σ = 半径 / 2 算）。
-- **底色**：模糊带上面再盖一层同色渐变，上沿完全是底色（看不出滚动区的边），带子中间约 0.75，标题中线附近约一半，靠近下沿很快到 0：
-  模糊过的内容在标题后面淡下去，标题看得清；内容到顶栏下沿时已经清楚。按钮、标题画在最上面，不被模糊。
+- **模糊带**：上面浮着顶栏时（`barPx`，工具页）是顶栏那一截（状态栏下面的 20 留白 + 按钮和标题那一行，默认 68 dp，大字体、两行标题时跟着变高）
+  再往下伸出 12 dp（`ScrollEdge.BarOverhang`），默认共 80 dp：内容从返回按钮和标题后面滚过，到标题下面才完全清楚。
+  没有顶栏时（首页、搜索页、说明卡）高 24 dp。带子下沿清晰，往上模糊半径按 smoothstep 变大，
+  最上沿是带高的 18%（80 dp 的带子约 14 dp，24 dp 的约 4 dp，半径按 σ = 半径 / 2 算）。
+- **底色**：模糊带上面再盖一层同色渐变，上沿完全是底色（看不出滚动区的边）。
+  - 有顶栏时：顶栏那一截从 1 降到 0.4（`ScrollEdge.TITLE_VEIL`），下面伸出的 12 dp 再从 0.4 降到 0，两段都按 smoothstep，在顶栏下沿接平。
+    默认顶栏中间 0.7、标题中线附近约 0.57、标题字的下沿约 0.46：模糊过的内容在标题后面依稀可见；
+    标题的字总在顶栏里，深色块（`inkFill`、取景框底色）滚到标题后面时标题（ink）还有 4.2:1 / 3.5:1，高于大字号要求的 3:1，大字体、两行标题时也一样。
+    渐变的色标有一个正好落在顶栏下沿，画出来的底色在顶栏里不会低于 0.4。
+  - 没有顶栏时：带子中间约 0.75，靠近下沿很快到 0。
+  按钮、标题画在最上面，不被模糊。
 - **静止在顶部时不画**，页面和没有过渡时完全一样。往上滚的头 12 dp 里从无到有（底色浓度线性加到满，模糊半径分 4 档跟着变大；跟着滚动距离，
-  不是按时间的动画，减少动态效果时也一样），滚回顶部又消失。12 dp 不超过工具页内容离顶栏的距离（`sectionGap` 12 / 14），内容碰到模糊带时它已经是满的。
+  不是按时间的动画，减少动态效果时也一样），滚回顶部又消失。12 dp 不超过工具页内容离顶栏的距离（`sectionGap` 12 / 14），内容滚到顶栏下沿时它已经是满的。
 - **只模糊这一条**：内容录进一层（一份绘制记录，不是离屏缓冲），带子下面照常画这一层（裁掉带子那一截），带子里再把它画进一层只有带子大小的图层，在图层上按位置模糊，不模糊整页。
   - Android 13 起：Compose 的渐进模糊（`BlurRadiusSpec.verticalGradient`），每一行的半径连续变化，9 个点之间线性插值。
+    它是两遍（横、竖）全分辨率的着色器，每个像素沿一个方向取约「半径（像素）」个点，没有降采样：带子越高、半径越大越费 GPU。
   - Android 12：系统模糊没有逐行变的半径，叠两张不同半径的模糊和清晰的原图，各乘一条竖向渐变遮罩再加起来（相邻两张交叉淡入淡出）。中间位置会有一点重影，比只叠一张接近逐行变化。
-  - Android 10 / 11：原来的淡出——有顶栏时内容在顶栏下沿裁掉，顶栏下面 24 dp 里盖一条底色到透明的渐变（smoothstep），每帧只多画一个矩形。
+  - Android 10 / 11：原来的淡出——顶边盖一条 24 dp 的底色到透明的渐变（smoothstep），每帧只多画一个矩形。
+    工具页这时不让顶栏浮起来，滚动区照原来从顶栏下沿开始：只在绘制时把顶栏那一截裁掉的话，下拉到顶的光晕（最高约屏宽的 16%）会整段藏在顶栏后面，
+    读屏也还能停在看不见的内容上。修饰符本身收到 `barPx` 又不模糊时，仍会把顶栏那一截裁掉、在它下面淡出，只作兜底。
   - 模糊效果按带子尺寸和档位缓存，带子尺寸变了才重建；滚动时不新建对象。滚动位置、顶栏高度只在绘制阶段读，滚动时不重组。
 - 相机预览（TextureView）、图表都能模糊。SurfaceView（GL 画面）在窗口下面单独合成，画不进图层，模糊不到：滚动内容里有它时传 `blur = false`（`ToolScaffold(edgeBlur = false)`），照原来淡出。
 - `color` 必须等于滚动区后面的底色，不然看得出一条色带。
