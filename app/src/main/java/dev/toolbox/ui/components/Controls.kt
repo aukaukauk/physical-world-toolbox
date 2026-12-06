@@ -392,8 +392,11 @@ fun ScrollingOptionGroup(
                 val rightAt = Offset(size.width - fade, 0f)
                 onDrawWithContent {
                     drawContent()
-                    // 滚动位置在绘制阶段读：滚动时只重画这一层
-                    val (startAlpha, endAlpha) = OptionFade.alphas(scroll.value, scroll.maxValue, ramp)
+                    // 滚动位置在绘制阶段读：滚动时只重画这一层。两边分开取，滚动中每帧不新建对象
+                    val value = scroll.value
+                    val maxValue = scroll.maxValue
+                    val startAlpha = OptionFade.startAlpha(value, maxValue, ramp)
+                    val endAlpha = OptionFade.endAlpha(value, maxValue, ramp)
                     // 从右往左排时，滚动的起点在右边
                     val rtl = layoutDirection == LayoutDirection.Rtl
                     val left = if (rtl) endAlpha else startAlpha
@@ -439,12 +442,19 @@ internal object OptionFade {
     /**
      * 起始边、末尾边（从左往右排时就是左、右）渐隐的浓度：那一边还能滚多远，按 [ScrollEdge.strength] 在 [rampPx] 里从 0 渐到 1。
      * 滚到头的那一边是 0；内容放得下（[maxValue] 为 0）时两边都是 0。[value] 和 [maxValue] 是 `ScrollState` 的。
+     *
+     * 绘制时用 [startAlpha]、[endAlpha] 分开取：滚动中每帧都要算，返回 Pair 每次要新建一个对象、装箱两个 Float。
      */
-    fun alphas(value: Int, maxValue: Int, rampPx: Float): Pair<Float, Float> {
-        if (maxValue <= 0) return 0f to 0f
-        val v = value.coerceIn(0, maxValue)
-        return ScrollEdge.strength(v.toFloat(), rampPx) to ScrollEdge.strength((maxValue - v).toFloat(), rampPx)
-    }
+    fun alphas(value: Int, maxValue: Int, rampPx: Float): Pair<Float, Float> =
+        startAlpha(value, maxValue, rampPx) to endAlpha(value, maxValue, rampPx)
+
+    /** 起始边渐隐的浓度：已经滚过的距离，见 [alphas]。 */
+    fun startAlpha(value: Int, maxValue: Int, rampPx: Float): Float =
+        if (maxValue <= 0) 0f else ScrollEdge.strength(value.coerceIn(0, maxValue).toFloat(), rampPx)
+
+    /** 末尾边渐隐的浓度：剩下还能滚的距离，见 [alphas]。 */
+    fun endAlpha(value: Int, maxValue: Int, rampPx: Float): Float =
+        if (maxValue <= 0) 0f else ScrollEdge.strength((maxValue - value.coerceIn(0, maxValue)).toFloat(), rampPx)
 
     /**
      * 让 [start]..[end] 那一格（像素，从这一排的起点算）完整看得见、并且落在两端 [insetPx] 宽的渐隐带以外，要滚到哪里；
@@ -569,7 +579,8 @@ fun SwatchPicker(
  * 分段切换和选项组共用的画法：浅灰底槽，每格可点区域 48 高，胶囊 40 高，选中深底白字。
  *
  * 各格等宽。标签里最长的不可断段（「iBeacon」「CR+LF」「2.4 GHz」）在一格里放不下时，整行按最紧的那一格
- * 一起缩小字号（[SegmentFit]，1 sp 一档，最小 10 sp），几格的字一样大，不在字母中间断开；缩到 10 sp 还放不下才照旧换行。
+ * 一起缩小字号（[SegmentFit]，1 sp 一档，最小 10 sp），几格的字一样大，不在字母中间断开。
+ * 缩到 10 sp 也放不下的标签缩了照样断开，不算在内：整行不为它缩小（同一行里放得下的几格不跟着变小），它照旧换行。
  * 中文标签放不下时平均分行（「声音和 / 振动」），不剩单字。放得下时字号和 [textStyle] 一样。
  *
  * 字号在组合阶段按行宽算好再交给各格，所以外层是 [BoxWithConstraints]。它不支持被问固有尺寸：
@@ -742,7 +753,8 @@ private fun segmentCellStyle(base: TextStyle, longestRunsPx: List<Float>, rowWid
  * [SegmentRow] 的整行字号。纯函数部分有单元测试。
  *
  * 各格等宽，标签长短不一。某个标签里最长的不可断段比一格的文字区还宽时，Android 只能在字母中间硬断（「iBeaco / n」），
- * 这一格还会把整行撑高。这时按最紧的那一格求缩小比例，整行用同一个字号，几格的字看起来一样大。
+ * 这一格还会把整行撑高。这时按最紧的那一格求缩小比例，整行用同一个字号，几格的字看起来一样大；
+ * 缩到最小字号也放不下的那一格缩了也没用，不算在内。
  * 中文的不可断段只有一个字，几乎不会因此缩小；放不下时由平均分行折成两行。
  *
  * 不用 `TextAutoSize`：行按 `IntrinsicSize.Min` 让各格等高，带自动字号的文字被问固有高度时按缩小前的字号算，会把分段撑高；
@@ -758,7 +770,7 @@ internal object SegmentFit {
     /** 胶囊左右的内边距。 */
     val CapsulePadding = 8.dp
 
-    /** 最多缩到这个字号；还放不下就照旧换行，不裁字。 */
+    /** 最多缩到这个字号。缩到这里还放不下的标签整行不为它缩小，照旧换行，不裁字。 */
     val MinFontSize = 10.sp
 
     /** 缩小按整档走，一档 1 sp。 */
@@ -796,16 +808,24 @@ internal object SegmentFit {
     /**
      * 整行的字号（像素）。[longestRunsPx] 是各个标签按 [basePx] 排时最长不可断段的宽度。
      *
-     * 都放得下时就是 [basePx]。否则按最紧的那个求比例（文字区少算 [MARGIN_PX]），乘上 [basePx] 后向下取到
-     * 「[minPx] + 整数个 [stepPx]」那一档（和自动缩小的分档一样），不低于 [minPx]（[basePx] 更小时以它为准）。
+     * 都放得下时就是 [basePx]。否则在缩到 [minPx] 能放下的那些标签里按最紧的那个求比例（文字区少算 [MARGIN_PX]），
+     * 乘上 [basePx] 后向下取到「[minPx] + 整数个 [stepPx]」那一档（和自动缩小的分档一样），不低于 [minPx]
+     * （[basePx] 更小时以它为准）。
+     *
+     * 缩到 [minPx] 也放不下的标签不参与：缩小救不了它，照样在字母中间断开，整行不该为它变小，否则同一行里本来
+     * 放得下的几格白白缩小。没有别的标签要缩时就是 [basePx]。
      */
     fun fontSizePx(longestRunsPx: List<Float>, textWidthPx: Float, basePx: Float, minPx: Float, stepPx: Float): Float {
-        val longest = longestRunsPx.maxOrNull() ?: return basePx
-        if (longest <= textWidthPx) return basePx
         val lowest = min(minPx, basePx)
-        val target = basePx * (textWidthPx - MARGIN_PX).coerceAtLeast(0f) / longest
-        if (target <= lowest) return lowest
-        if (stepPx <= 0f) return target.coerceAtMost(basePx)
+        val room = (textWidthPx - MARGIN_PX).coerceAtLeast(0f)
+        var target = basePx
+        for (longest in longestRunsPx) {
+            if (longest <= textWidthPx) continue
+            val ratio = basePx * room / longest
+            if (ratio >= lowest) target = min(target, ratio)
+        }
+        if (target >= basePx) return basePx
+        if (stepPx <= 0f) return target
         return (lowest + floor((target - lowest) / stepPx) * stepPx).coerceAtMost(basePx)
     }
 }

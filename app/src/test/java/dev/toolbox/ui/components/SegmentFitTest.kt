@@ -33,6 +33,8 @@ class SegmentFitTest {
 
     @Test
     fun `the shrunk size is the largest whole step below the ratio at any density`() {
+        var shrunk = 0
+        var kept = 0
         for (density in listOf(1f, 2f, 2.625f, 2.75f, 3f, 3.5f)) for (scale in listOf(1f, 1.15f, 1.3f, 1.5f, 2f)) {
             val px = density * scale
             val basePx = 14f * px
@@ -41,32 +43,63 @@ class SegmentFitTest {
             for (k in 1..60) {
                 val longest = 100f * px
                 val width = longest * (1f - k / 100f)
-                val size = SegmentFit.fontSizePx(listOf(longest * 0.5f, longest), width, basePx, minPx, stepPx)
-                val target = basePx * (width - SegmentFit.MARGIN_PX) / longest
+                val runs = listOf(longest * 0.5f, longest)
+                val size = SegmentFit.fontSizePx(runs, width, basePx, minPx, stepPx)
+                // 放不下的段各自要缩到的字号；缩到最小字号还放不下的段不算
+                val ratios = runs.filter { it > width }.map { basePx * (width - SegmentFit.MARGIN_PX) / it }
+                val target = ratios.filter { it >= minPx }.minOrNull()
                 val message = "density=$density scale=$scale width=$width"
+                if (target == null) {
+                    // 没有缩小能救的段：保持原字号
+                    assertEquals(message, basePx, size, 0f)
+                    kept++
+                    continue
+                }
+                shrunk++
                 assertTrue(message, size >= minPx && size < basePx)
                 // 落在「最小字号 + 整数个档距」上
                 val steps = (size - minPx) / stepPx
                 assertEquals(message, Math.round(steps).toFloat(), steps, 1e-3f)
-                if (target > minPx) {
-                    // 不超过按比例算的字号，也不会少缩一整档
-                    assertTrue(message, size <= target + 1e-3f)
-                    assertTrue(message, size > target - stepPx)
-                    assertTrue(message, longest * size / basePx <= width - SegmentFit.MARGIN_PX + 1e-3f)
-                } else {
-                    assertEquals(message, minPx, size, 0f)
+                // 不超过按比例算的字号，也不会少缩一整档
+                assertTrue(message, size <= target + 1e-3f)
+                assertTrue(message, size > target - stepPx)
+                // 缩小能救的段缩完都放得下
+                runs.filter { basePx * (width - SegmentFit.MARGIN_PX) / it >= minPx }.forEach {
+                    assertTrue(message, it * size / basePx <= width - SegmentFit.MARGIN_PX + 1e-3f)
                 }
             }
         }
+        // 两种情况都走到了：长的那段缩得下、长的缩不下（短的放得下或者缩得下）
+        assertTrue(shrunk > 0 && kept > 0)
     }
 
     @Test
-    fun `too wide even at the minimum stays at the minimum`() {
-        // 要缩到 8.5 sp 才放得下：停在 10 sp，照旧换行
-        assertEquals(min, SegmentFit.fontSizePx(listOf(330f), 100f, base, min, step), 0f)
-        assertEquals(min, SegmentFit.fontSizePx(listOf(330f), 0f, base, min, step), 0f)
+    fun `too wide even at the minimum does not shrink the row`() {
+        // 要缩到 8.5 sp 才放得下：缩到 10 sp 也照样在字母中间断开，整行保持原字号，放得下的几格不跟着变小
+        assertEquals(base, SegmentFit.fontSizePx(listOf(330f), 100f, base, min, step), 0f)
+        assertEquals(base, SegmentFit.fontSizePx(listOf(60f, 90f, 330f), 100f, base, min, step), 0f)
+        assertEquals(base, SegmentFit.fontSizePx(listOf(330f), 0f, base, min, step), 0f)
+        // 每 sp 1 px 的四格、文字区 62.5：「原始位」「纠偏后」「SHA-256」放得下，「SecureRandom」按 14 sp 宽 98，
+        // 缩到 10 sp 还要 70，缩了也救不了：整行保持 14 sp
+        assertEquals(14f, SegmentFit.fontSizePx(listOf(42f, 42f, 58f, 98f), 62.5f, 14f, 10f, 1f), 0f)
         // 样式字号本来就比最小字号小：不放大，就用样式字号
         assertEquals(18f, SegmentFit.fontSizePx(listOf(330f), 100f, 18f, min, step), 0f)
+        assertEquals(18f, SegmentFit.fontSizePx(listOf(110f), 100f, 18f, min, step), 0f)
+    }
+
+    @Test
+    fun `only words that fit at the minimum decide the row size`() {
+        // 正好缩到最小字号放得下（留出余量）：缩到最小字号
+        assertEquals(min, SegmentFit.fontSizePx(listOf(196f), 141f, base, min, step), 0f)
+        // 再宽 1 px 就救不了：不缩
+        assertEquals(base, SegmentFit.fontSizePx(listOf(197f), 141f, base, min, step), 0f)
+        // 救不了的那一格不参与，另一格照样把整行缩到它放得下的那一档（和只有它时一样）
+        assertEquals(24f, SegmentFit.fontSizePx(listOf(160f, 330f), 140f, base, min, step), 1e-4f)
+        assertEquals(
+            SegmentFit.fontSizePx(listOf(90f, 160f), 140f, base, min, step),
+            SegmentFit.fontSizePx(listOf(90f, 330f, 160f, 400f), 140f, base, min, step),
+            0f,
+        )
     }
 
     @Test

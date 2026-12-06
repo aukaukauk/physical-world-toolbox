@@ -48,6 +48,25 @@ class OptionFadeTest {
         assertEquals(OptionFade.alphas(300, 300, ramp), OptionFade.alphas(340, 300, ramp))
     }
 
+    @Test
+    fun `each edge can be read on its own`() {
+        // 绘制时两边分开取，不经过 Pair
+        assertEquals(0f, OptionFade.startAlpha(5, 0, ramp), 0f)
+        assertEquals(0f, OptionFade.endAlpha(5, 0, ramp), 0f)
+        assertEquals(0f, OptionFade.startAlpha(-40, 300, ramp), 0f)
+        assertEquals(0.5f, OptionFade.startAlpha(12, 300, ramp), 1e-6f)
+        assertEquals(1f, OptionFade.endAlpha(12, 300, ramp), 0f)
+        assertEquals(0.25f, OptionFade.endAlpha(294, 300, ramp), 1e-6f)
+        assertEquals(0f, OptionFade.endAlpha(340, 300, ramp), 0f)
+        assertEquals(0.25f, OptionFade.endAlpha(0, 6, ramp), 1e-6f)
+        // 和成对取的结果一样
+        for (max in listOf(-5, 0, 6, 300)) for (value in -40..340 step 7) {
+            val (start, end) = OptionFade.alphas(value, max, ramp)
+            assertEquals("value=$value max=$max", start, OptionFade.startAlpha(value, max, ramp), 0f)
+            assertEquals("value=$value max=$max", end, OptionFade.endAlpha(value, max, ramp), 0f)
+        }
+    }
+
     // 一排 1000 px、视口 600 px（可滚 400），渐隐带 48 px
     private val total = 1000
     private val viewport = 600
