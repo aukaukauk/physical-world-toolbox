@@ -6,7 +6,31 @@ import dev.toolbox.core.camera.Rgb
 /** RGB 三个通道。 */
 enum class Channel { R, G, B }
 
-/** 颜色发生器的纯计算：预设、通道调整、文字配色、亮度档。 */
+/** 一个通道输入框里的内容。 */
+sealed interface ChannelInput {
+    /** 空着：还在输入，不改颜色，也不提示。 */
+    data object Empty : ChannelInput
+
+    /** 0–255 之间的数。 */
+    data class Value(val value: Int) : ChannelInput
+
+    /** 不是 0–255 之间的整数：不改颜色，就地提示范围。 */
+    data object Invalid : ChannelInput
+}
+
+/** 在 HEX 输入框里按完成键时怎么处理。 */
+sealed interface HexCommit {
+    /** 6 位或 3 位：换成这个颜色。 */
+    data class Apply(val color: Rgb) : HexCommit
+
+    /** 一位都没填：当作放弃，恢复成当前颜色。 */
+    data object Revert : HexCommit
+
+    /** 其他位数：不改颜色，就地提示要 3 位或 6 位。 */
+    data object Invalid : HexCommit
+}
+
+/** 颜色发生器的纯计算：预设、粘贴和输入框的解析、输入框和当前颜色的同步、文字配色、亮度档。 */
 internal object ColorGenMath {
 
     /** 十二个预设色（设计稿的顺序）。 */
@@ -39,6 +63,9 @@ internal object ColorGenMath {
         }
     }
 
+    /** ARGB 整数（主题色 `Color.toArgb()`）里的 RGB，透明度不管。 */
+    fun rgbOf(argb: Int): Rgb = Rgb((argb shr 16) and 0xFF, (argb shr 8) and 0xFF, argb and 0xFF)
+
     /** 和这个底色对比度更高的文字色：深色还是白色（WCAG 对比度）。 */
     fun textOnInk(background: Rgb): Boolean {
         val bg = ColorMath.relativeLuminance(background)
@@ -49,6 +76,82 @@ internal object ColorGenMath {
 
     /** 预设里和它完全一样的那个；没有时为 −1。 */
     fun presetIndex(c: Rgb): Int = PRESETS.indexOf(c)
+
+    // ── 粘贴 ──
+
+    /** 粘贴的文字去掉首尾空白后超过这么长就不看：一个颜色写不了这么长，也免得对很长的剪贴板内容跑正则。 */
+    private const val PASTE_MAX_CHARS = 64
+
+    private val HEX_TEXT = Regex("#?([0-9A-Fa-f]+)")
+
+    /** rgb(…)，不分大小写，括号可以是全角。 */
+    private val RGB_FUNCTION = Regex("rgb\\s*[(\\uFF08](.*)[)\\uFF09]", RegexOption.IGNORE_CASE)
+
+    /** 三个十进制数，用逗号（半角、全角都行，前后可以有空白）或空白隔开。 */
+    private val DECIMAL_TRIPLE = run {
+        val sep = "(?:[\\s\\u3000]*[,\\uFF0C][\\s\\u3000]*|[\\s\\u3000]+)"
+        Regex("([0-9]+)$sep([0-9]+)$sep([0-9]+)")
+    }
+
+    /**
+     * 从粘贴来的文字里认出颜色；认不出时为 null。整段文字（去掉首尾空白）必须就是一个颜色，夹在别的字里的不认。
+     *
+     * - HEX：`#RRGGBB`、`RRGGBB`、`#RGB`、`RGB`，不分大小写。不带「#」的 3 位、6 位十六进制也按颜色认，
+     *   所以「bad」「decade」这种恰好全是十六进制字母的词也会被认成颜色。
+     * - 8 位带透明度：见 [opaqueOfEight]，只认能确定是不透明的。4 位（`#RGBA` / `#ARGB`）不认。
+     * - 十进制：`rgb(r, g, b)`（也可以不带逗号写成 `rgb(r g b)`）和 `r, g, b`、`r g b`；每个数都要是 0–255 的整数，
+     *   越界、小数、百分数、负数都不认。带透明度的 `rgba(…)` 和四个数的写法不认：屏幕上显示的是不透明的颜色。
+     */
+    fun parseColorText(text: String): Rgb? {
+        val s = text.trim()
+        if (s.isEmpty() || s.length > PASTE_MAX_CHARS) return null
+        HEX_TEXT.matchEntire(s)?.let { return hexDigits(it.groupValues[1]) }
+        val inner = RGB_FUNCTION.matchEntire(s)?.groupValues?.get(1)?.trim() ?: s
+        val m = DECIMAL_TRIPLE.matchEntire(inner) ?: return null
+        val values = m.groupValues.drop(1).map { it.toIntOrNull()?.takeIf { v -> v in 0..255 } ?: return null }
+        return Rgb(values[0], values[1], values[2])
+    }
+
+    private fun hexDigits(digits: String): Rgb? = when (digits.length) {
+        3, 6 -> ColorMath.parseHex(digits)
+        8 -> opaqueOfEight(digits)
+        else -> null
+    }
+
+    /**
+     * 8 位十六进制带透明度：CSS 的写法是 RRGGBBAA，Android 的是 AARRGGBB，光看文字分不出哪两位是透明度。
+     * 屏幕上显示的是不透明的颜色，所以只认不透明（透明度为 FF）的：两种读法里只有一种不透明时按那一种
+     * （`FF2196F3` 按 Android 读、`2196F3FF` 按 CSS 读）；两种读法都不透明、颜色却不同（`FF0000FF` 既是红也是蓝），
+     * 或者两种都半透明，都认不出。
+     */
+    private fun opaqueOfEight(digits: String): Rgb? {
+        val css = if (digits.endsWith("FF", ignoreCase = true)) ColorMath.parseHex(digits.substring(0, 6)) else null
+        val android = if (digits.startsWith("FF", ignoreCase = true)) ColorMath.parseHex(digits.substring(2)) else null
+        return if (css != null && android != null) css.takeIf { it == android } else css ?: android
+    }
+
+    // ── 输入框 ──
+
+    /** 通道输入框最多留几个字符：多留一位，粘贴「1000」时提示越界，而不是悄悄截成 100。 */
+    private const val CHANNEL_MAX_CHARS = 4
+
+    /** 通道输入框只留数字（全角转半角），最多 [CHANNEL_MAX_CHARS] 位。 */
+    fun sanitizeChannelInput(text: String): String = buildString {
+        for (c in text) {
+            if (length >= CHANNEL_MAX_CHARS) break
+            when (c) {
+                in '0'..'9' -> append(c)
+                in '０'..'９' -> append('0' + (c - '０'))
+                else -> Unit
+            }
+        }
+    }
+
+    fun channelInput(text: String): ChannelInput = when {
+        text.isEmpty() -> ChannelInput.Empty
+        text.all { it in '0'..'9' } -> text.toIntOrNull()?.takeIf { it in 0..255 }?.let(ChannelInput::Value) ?: ChannelInput.Invalid
+        else -> ChannelInput.Invalid
+    }
 
     /**
      * 输入框里的文字：只留十六进制数字，最多 6 位，大写，前面带「#」。
@@ -68,6 +171,38 @@ internal object ColorGenMath {
             else -> null
         }
     }
+
+    fun commitHex(text: String): HexCommit {
+        if (text.removePrefix("#").isEmpty()) return HexCommit.Revert
+        return parseInput(text, final = true)?.let(HexCommit::Apply) ?: HexCommit.Invalid
+    }
+
+    /**
+     * 当前颜色变了以后，通道输入框里该换成什么；null 表示不动。规则见 [resync]。
+     */
+    fun resyncChannel(text: String, focused: Boolean, value: Int): String? =
+        resync(text, focused, (channelInput(text) as? ChannelInput.Value)?.value, value, value.toString())
+
+    /** 当前颜色变了以后，HEX 输入框里该换成什么；null 表示不动。规则见 [resync]。 */
+    fun resyncHex(text: String, focused: Boolean, color: Rgb): String? =
+        resync(text, focused, parseInput(text, final = false), color, color.hex)
+
+    /**
+     * 输入框和当前颜色的同步：颜色变了（点预设、粘贴、在另一个框里改）时，
+     * - 没在输入的框一律换成新值的写法；
+     * - 正在输入的框，里面的内容已经就是这个值（颜色正是这个框刚改出来的）时不动，
+     *   这样「007」不会被改成「7」，光标也不会跳；
+     * - 正在输入、内容却不是这个值（越界的数、没输完的 HEX，或者用户在别处点了预设），换成新值：以最后一次操作为准。
+     *
+     * 颜色没变时不调用：用户在框里删成空、输到一半，都不会被打断。
+     */
+    private fun <T> resync(text: String, focused: Boolean, typed: T?, value: T, formatted: String): String? = when {
+        text == formatted -> null
+        focused && typed == value -> null
+        else -> formatted
+    }
+
+    // ── 亮度 ──
 
     /**
      * 从「跟随系统」第一次按加 / 减时用的固定档位。不从系统亮度设置推：Android 9 起设置值和亮度滑条不是线性关系，

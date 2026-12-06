@@ -5,10 +5,14 @@
     <string name="colorgen_info_title">说明卡</string>
     <string name="colorgen_close_info">关闭说明卡</string>
 
-    <string name="colorgen_hex_description">HEX 颜色值，可编辑</string>
     <string name="colorgen_rgb">RGB %1$d %2$d %3$d</string>
+    <string name="colorgen_copy_hex_action">复制 HEX 格式的颜色值</string>
 
     <string name="colorgen_presets">预设</string>
+    <string name="colorgen_category_colors">分类主题色</string>
+    <!-- 读屏念的分类主题色名字，%1$s 是分类名（「光与色」） -->
+    <string name="colorgen_category_swatch">%1$s主题色</string>
+    <string name="colorgen_common_colors">常用色</string>
     <string-array name="colorgen_preset_names">
         <item>白色</item>
         <item>红色</item>
@@ -24,12 +28,18 @@
         <item>棕色</item>
     </string-array>
 
-    <string name="colorgen_rgb_title">RGB 微调</string>
-    <string-array name="colorgen_channel_names">
-        <item>红 R · 0–255</item>
-        <item>绿 G · 0–255</item>
-        <item>蓝 B · 0–255</item>
+    <string name="colorgen_input_title">手动输入</string>
+    <!-- 读屏念的输入框名字，顺序 R、G、B -->
+    <string-array name="colorgen_channel_descriptions">
+        <item>红色 R，0 到 255</item>
+        <item>绿色 G，0 到 255</item>
+        <item>蓝色 B，0 到 255</item>
     </string-array>
+    <!-- %1$s 是通道名（R、G、B） -->
+    <string name="colorgen_channel_invalid">%1$s 要填 0–255 的整数</string>
+    <string name="colorgen_hex_label">HEX</string>
+    <string name="colorgen_hex_field_description">HEX 颜色值，3 位或 6 位</string>
+    <string name="colorgen_hex_invalid">HEX 要填 3 位或 6 位</string>
 
     <string name="colorgen_brightness">屏幕亮度</string>
     <string name="colorgen_brightness_auto">自动</string>
@@ -39,7 +49,9 @@
     <string name="colorgen_fullscreen">全屏显示</string>
     <string name="colorgen_exit_fullscreen">退出全屏</string>
     <string name="colorgen_fullscreen_hint">点任意处退出</string>
-    <string name="colorgen_copy">复制 HEX</string>
+    <string name="colorgen_paste">粘贴 HEX</string>
+    <string name="colorgen_paste_empty">剪贴板是空的</string>
+    <string name="colorgen_paste_not_color">认不出颜色</string>
     <string name="colorgen_copied">已复制</string>
     <string name="colorgen_clip_label">颜色</string>
 
