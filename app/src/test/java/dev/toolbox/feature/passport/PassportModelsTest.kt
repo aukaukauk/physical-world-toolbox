@@ -93,6 +93,12 @@ class PassportModelsTest {
         val check = buildCheck(PassportData(dg1, ByteArray(4), sod = "7703010203".hexToByteArray())) { null }
         assertEquals(SignatureRow.Unreadable, check.signature)
         assertEquals(HashRow.NOT_READ, check.photo)
+        // 哈希根本没比：不能说成「算法不认识」
+        assertEquals(HashRow.UNCHECKED, check.text)
+        val withPhoto = buildCheck(PassportData(dg1, ByteArray(4), sod = "7703010203".hexToByteArray(), dg2 = ByteArray(4))) { null }
+        assertEquals(HashRow.UNCHECKED, withPhoto.text)
+        assertEquals(HashRow.UNCHECKED, withPhoto.photo)
+        assertEquals(Verdict.INCOMPLETE, withPhoto.verdict())
     }
 
     @Test fun `formatting`() {

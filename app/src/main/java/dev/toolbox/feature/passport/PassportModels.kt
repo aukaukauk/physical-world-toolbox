@@ -87,8 +87,8 @@ sealed interface PhotoView {
 /** 签发证书（SOD 里带的那一张）的显示内容和公钥。解不出公钥时 [key] 为 null。 */
 class DocSigner(val subject: String, val notAfter: LocalDate?, val key: PublicKey?)
 
-/** 一行哈希核对。 */
-enum class HashRow { MATCH, MISMATCH, UNKNOWN, NOT_READ }
+/** 一行哈希核对。[UNKNOWN] 是 SOD 里的哈希算法不认识；[UNCHECKED] 是 SOD 解析不了，根本没比。 */
+enum class HashRow { MATCH, MISMATCH, UNKNOWN, UNCHECKED, NOT_READ }
 
 sealed interface SignatureRow {
     data class Valid(val algorithm: String) : SignatureRow
@@ -126,7 +126,7 @@ fun PassportCheck.verdict(): Verdict = when {
 fun buildCheck(data: PassportData, signerOf: (ByteArray) -> DocSigner?): PassportCheck {
     val sodBytes = data.sod ?: return PassportCheck(HashRow.NOT_READ, HashRow.NOT_READ, SignatureRow.NotRead, null)
     val sod = parseSod(sodBytes)
-        ?: return PassportCheck(HashRow.UNKNOWN, if (data.dg2 == null) HashRow.NOT_READ else HashRow.UNKNOWN, SignatureRow.Unreadable, null)
+        ?: return PassportCheck(HashRow.UNCHECKED, if (data.dg2 == null) HashRow.NOT_READ else HashRow.UNCHECKED, SignatureRow.Unreadable, null)
     val signer = sod.certificate?.let(signerOf)
     val files = buildMap {
         put(1, data.dg1Bytes)

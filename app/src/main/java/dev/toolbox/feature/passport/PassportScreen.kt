@@ -95,7 +95,8 @@ fun PassportRoute(nav: AppNavigator) {
     val reading = rememberNfcReading(wanted = true, techs = NfcReader.TECH_ISO_DEP, skipNdefCheck = true) { tag ->
         vm.onTag(AndroidPassportHandle(tag))
     }
-    KeepScreenOn(state.armed || state.busy)
+    // NFC 在快捷设置里关掉时只是不再常亮，上膛留着，NFC 打开后照样接着等
+    KeepScreenOn((state.armed || state.busy) && reading.availability == NfcAvailability.READY)
     SecureWindow(state.result is PassportOutcome.Read)
     PassportScreen(
         state = state,
@@ -225,7 +226,8 @@ private fun PassportActionRow(state: PassportUiState, onArm: () -> Unit, onCance
                 enabled = active || state.input is MrzInputCheck.Ok,
             )
         },
-        secondary = if (state.result != null) {
+        // 读取中的结果是这一本读到一半的部分，读完会再写回来：读完或停下以后才给清除
+        secondary = if (state.result != null && !state.busy) {
             { SecondaryActionButton(stringResource(R.string.passport_clear), onClear) }
         } else {
             null
@@ -560,6 +562,7 @@ private fun hashText(row: HashRow): String = stringResource(
         HashRow.MATCH -> R.string.passport_match
         HashRow.MISMATCH -> R.string.passport_mismatch
         HashRow.UNKNOWN -> R.string.passport_hash_unknown
+        HashRow.UNCHECKED -> R.string.passport_hash_unchecked
         HashRow.NOT_READ -> R.string.passport_not_read
     },
 )
