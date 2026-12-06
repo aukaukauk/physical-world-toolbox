@@ -265,6 +265,45 @@ class HearingUiStateTest {
     }
 
     @Test
+    fun `separate ears turn into both ears once the sound turns out to come from the speaker`() {
+        // 没在出声时「左右分开」靠的是猜出来的路由；真出声后发现是扬声器，就改成双耳一起，从 8 kHz 重新问
+        val s = HearingSession().start(HearingPlan.SEPARATE, null).answer(true)
+        for (route in listOf(OutputRoute.SPEAKER, OutputRoute.EARPIECE)) {
+            val (next, stop) = s.onOutput(AudioOutputState.Playing(route))
+            assertFalse(stop)
+            assertTrue(next.testing)
+            assertEquals(HearingPlan.BOTH, next.plan)
+            assertEquals(Ear.BOTH, next.ear)
+            assertEquals(HearingSearch(), next.search)
+            assertEquals(route, next.testRoute)
+            // 测完是双耳的结果，读数卡也按双耳分格
+            val finished = next.answerUntilNextEar(15_600)
+            assertEquals(HearingPhase.DONE, finished.phase)
+            assertNull(finished.left)
+            assertNull(finished.right)
+            assertEquals(HearingOutcome.Limit(15_500, 16_000, reachedCeiling = false), finished.both)
+            val ui = HearingUiState(session = finished, plan = HearingPlan.SEPARATE, route = OutputRoute.BLUETOOTH)
+            assertEquals(HearingPlan.BOTH, ui.resultPlan)
+        }
+        // 真从耳机出来：照常分开测
+        val (wired, _) = s.onOutput(AudioOutputState.Playing(OutputRoute.WIRED))
+        assertEquals(HearingPlan.SEPARATE, wired.plan)
+        assertEquals(Ear.LEFT, wired.ear)
+        assertEquals(1, wired.search?.asked)
+    }
+
+    @Test
+    fun `starting from a speaker preview never tests the ears separately`() {
+        val s = HearingSession().start(HearingPlan.SEPARATE, OutputRoute.SPEAKER)
+        assertEquals(HearingPlan.BOTH, s.plan)
+        assertEquals(Ear.BOTH, s.ear)
+        assertEquals(OutputRoute.SPEAKER, s.testRoute)
+        val wired = HearingSession().start(HearingPlan.SEPARATE, OutputRoute.WIRED)
+        assertEquals(HearingPlan.SEPARATE, wired.plan)
+        assertEquals(Ear.LEFT, wired.ear)
+    }
+
+    @Test
     fun `starting from a preview takes its route right away`() {
         val s = HearingSession().start(HearingPlan.SEPARATE, OutputRoute.WIRED)
         val (next, stop) = s.onOutput(AudioOutputState.Playing(OutputRoute.SPEAKER))

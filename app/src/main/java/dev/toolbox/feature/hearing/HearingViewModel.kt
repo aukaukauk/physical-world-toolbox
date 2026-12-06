@@ -61,14 +61,20 @@ data class HearingSession(
     /** 现在要放的频率；不在测时为 null。 */
     val probeHz: Int? get() = if (testing) search?.probeHz else null
 
-    /** 开始测试：分开测先测左耳。[route] 是这时已经在出声的设备（试听中直接开始时），没在出声为 null。 */
-    fun start(plan: HearingPlan, route: OutputRoute?): HearingSession = HearingSession(
-        phase = HearingPhase.TESTING,
-        plan = plan,
-        ear = if (plan == HearingPlan.SEPARATE) Ear.LEFT else Ear.BOTH,
-        search = HearingSearch(),
-        testRoute = route,
-    )
+    /**
+     * 开始测试：分开测先测左耳。[route] 是这时已经在出声的设备（试听中直接开始时），没在出声为 null。
+     * 已经知道声音不从耳机这类外接设备出来时，分不了左右耳，按双耳一起测。
+     */
+    fun start(plan: HearingPlan, route: OutputRoute?): HearingSession {
+        val actual = if (route != null && !route.external) HearingPlan.BOTH else plan
+        return HearingSession(
+            phase = HearingPhase.TESTING,
+            plan = actual,
+            ear = if (actual == HearingPlan.SEPARATE) Ear.LEFT else Ear.BOTH,
+            search = HearingSearch(),
+            testRoute = route,
+        )
+    }
 
     /** 回答这一问。这只耳朵测完时记下结果：分开测的左耳测完接着从 8 kHz 测右耳，否则整个测试完成。 */
     fun answer(heard: Boolean): HearingSession {
@@ -107,6 +113,8 @@ data class HearingSession(
 
     /**
      * 声音输出的状态变了。测试中：第一次出声时记下设备，之后设备一变就中止；被系统停了也中止。
+     * 开始时没在出声，测法是按猜出来的设备定的：第一次出声发现其实是扬声器、听筒时，「左右分开」改成双耳一起、
+     * 从头问（页面要把正在放的音换成双耳）。不中止：停下以后又按猜的设备选测法，再开始还是一样。
      * 不在测时只记下系统停掉试听的原因。返回新的进度和「要不要把声音停掉」。
      * 页面自己停（[StopReason.REQUESTED]）不算打断。
      */
@@ -117,7 +125,11 @@ data class HearingSession(
         }
         return when (state) {
             is AudioOutputState.Playing -> when (testRoute) {
-                null -> copy(testRoute = state.route) to false
+                null -> if (plan == HearingPlan.SEPARATE && !state.route.external) {
+                    start(plan, state.route) to false
+                } else {
+                    copy(testRoute = state.route) to false
+                }
                 state.route -> this to false
                 else -> interrupted(HearingInterruption.RouteChanged) to true
             }
@@ -336,9 +348,16 @@ class HearingViewModel(context: Context, private val hasSpeaker: Boolean) : View
         // 输出状态不管页面订没订阅都要盯：测试中被打断、换了设备都得马上停
         viewModelScope.launch {
             output.state.collect { out ->
-                val (next, stop) = session.value.onOutput(out)
+                val before = session.value
+                val (next, stop) = before.onOutput(out)
                 session.value = next
-                if (stop) output.stop()
+                val hz = next.probeHz
+                val ear = next.ear
+                when {
+                    stop -> output.stop()
+                    // 刚发现是扬声器、改成了双耳一起：正在放的左耳音换成双耳
+                    next.testing && hz != null && ear != null && (hz != before.probeHz || ear != before.ear) -> play(hz, ear)
+                }
             }
         }
     }
