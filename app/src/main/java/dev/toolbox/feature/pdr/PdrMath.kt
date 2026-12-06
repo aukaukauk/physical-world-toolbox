@@ -11,16 +11,19 @@ import kotlin.math.sqrt
 /** 室内步行轨迹的几何计算（纯函数，有单元测试）。 */
 internal object PdrMath {
     /**
-     * 机身 +Y（顶边）的水平分量不到这么多时，改用背面（−Z）的朝向。
-     * +Y 的水平分量小于 0.5 时 −Z 的水平分量一定大于 0.86，所以两支里总有一支有定义。
+     * 机身 +Y（顶边）的水平分量在这两个值之间时，把顶边和背面（−Z）两支的指向按权重混起来：高于上限只用顶边，
+     * 低于下限只用背面，中间随水平分量平滑地从一支换到另一支（纯俯仰时约在 50°–70° 之间）。
+     * +Y 的水平分量不到 0.65 时 −Z 的水平分量一定不小于 0.76，所以混的这一段里两支都有定义。
      */
-    const val MIN_TOP_HORIZONTAL = 0.5
+    const val BLEND_LOW = 0.35
+    const val BLEND_HIGH = 0.65
 
     /**
      * 由旋转向量（游戏旋转向量或旋转向量）算「往前走」的方位角（度，0 = 参照系的北，顺时针到 360）。
      *
-     * 手机拿得比较平时取顶边的指向；手机竖着拿（顶边朝上）时取背面的指向。手机绕自己的横轴抬起时两种取法
-     * 给出同一个方位，所以在切换处不跳。
+     * 手机拿得比较平时取顶边的指向；手机竖着拿（顶边朝上）时取背面的指向。手机只绕自己的横轴抬起时两种取法
+     * 给出同一个方位；歪着拿（在屏幕平面里转了一点，或绕长边侧倾）时两支会差十几度，所以中间一段两支按权重
+     * 混着取（见 [BLEND_LOW]），抬起、放下的过程中方向连续地变，不在某个角度上一下跳过去。
      *
      * @param values x、y、z，可能还有 w；没有 w 时按单位四元数补出来。
      * @return 0 ≤ 方位角 < 360；不足三个分量或含 NaN / 无穷大时为 null。
@@ -37,7 +40,18 @@ internal object PdrMath {
         val r11 = 1 - 2 * x * x - 2 * z * z
         val r02 = 2 * x * z + 2 * y * w
         val r12 = 2 * y * z - 2 * x * w
-        val radians = if (hypot(r01, r11) >= MIN_TOP_HORIZONTAL) atan2(r01, r11) else atan2(-r02, -r12)
+        val top = hypot(r01, r11)
+        val radians = when {
+            top >= BLEND_HIGH -> atan2(r01, r11)
+            top <= BLEND_LOW -> atan2(-r02, -r12)
+            else -> {
+                // 两支各取水平方向的单位向量，按 smoothstep 权重相加：两端的斜率为 0，接上只用一支的部分时也不折
+                val back = hypot(r02, r12)
+                val s = (top - BLEND_LOW) / (BLEND_HIGH - BLEND_LOW)
+                val weight = s * s * (3 - 2 * s)
+                atan2(weight * r01 / top - (1 - weight) * r02 / back, weight * r11 / top - (1 - weight) * r12 / back)
+            }
+        }
         return AngleMath.normalize(Math.toDegrees(radians).toFloat())
     }
 

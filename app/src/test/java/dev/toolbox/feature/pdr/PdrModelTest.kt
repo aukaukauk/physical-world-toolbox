@@ -82,6 +82,18 @@ class PdrModelTest {
     }
 
     @Test
+    fun `clearing is available once started, even before the first step`() {
+        assertFalse(PdrModel.uiState(PdrSession(), null, 0, 70).canClear)
+        // 开始了还没迈步就停下：参照已经锁住，要换参照只能先清空，所以清空得能点
+        val stopped = PdrModel.uiState(PdrSession().start(0).stop(second), null, second, 70)
+        assertEquals(PdrState.STOPPED, stopped.recordState)
+        assertFalse(stopped.hasTrack)
+        assertEquals(setOf(HeadingMode.COMPASS), stopped.disabledModes)
+        assertTrue(stopped.canClear)
+        assertTrue(PdrModel.uiState(PdrSession().start(0), null, 0, 70).canClear)
+    }
+
+    @Test
     fun `primary button needs permission and hardware unless recording`() {
         val idle = PdrModel.uiState(PdrSession(), null, 0, 70)
         assertTrue(idle.canToggle(permissionReady = true))

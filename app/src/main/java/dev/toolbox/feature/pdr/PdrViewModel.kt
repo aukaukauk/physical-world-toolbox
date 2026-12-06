@@ -68,8 +68,11 @@ internal data class PdrUiState(
     val available: Boolean get() = hasDetector && (hasGyro || hasCompass)
     val recording: Boolean get() = recordState == PdrState.RECORDING
 
-    /** 走过至少一步：清空可用，返回要二次确认。 */
+    /** 走过至少一步：返回要二次确认。 */
     val hasTrack: Boolean get() = steps > 0
+
+    /** 开始过就能清空：还没迈步时参照也已经锁住，要换参照只能先清空。 */
+    val canClear: Boolean get() = recordState != PdrState.IDLE
 
     /** 地图上「当前楼层」：和它不同的线段画淡一些。 */
     val currentFloor: Int get() = floors ?: points.lastOrNull()?.floor ?: 0

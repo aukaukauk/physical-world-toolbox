@@ -201,7 +201,7 @@ internal fun PdrScreen(
                         SecondaryActionButton(
                             text = stringResource(if (state.clearArmed) R.string.pdr_clear_confirm else R.string.pdr_clear),
                             onClick = onClear,
-                            enabled = state.hasTrack,
+                            enabled = state.canClear,
                         )
                     },
                 )

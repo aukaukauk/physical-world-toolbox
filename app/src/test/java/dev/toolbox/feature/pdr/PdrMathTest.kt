@@ -57,7 +57,7 @@ class PdrMathTest {
 
     @Test
     fun `raising the phone toward north stays north on both branches`() {
-        // 59.9° 和 60.1° 分别落在切换点两边
+        // 30° 只用顶边，60° 上下在两支混着取的一段中间，85° 只用背面
         for (angle in listOf(30.0, 59.9, 60.0, 60.1, 85.0)) {
             assertAngle(0.0, PdrMath.forwardHeading(pitch(angle).values()), 0.1)
         }
@@ -69,6 +69,36 @@ class PdrMathTest {
         assertAngle(90.0, PdrMath.forwardHeading((yaw(90.0) * pitch(85.0)).values()), 0.1)
         assertAngle(90.0, PdrMath.forwardHeading((yaw(90.0) * pitch(90.0)).values()), 0.1)
         assertAngle(90.0, PdrMath.forwardHeading((yaw(90.0) * pitch(40.0)).values()), 0.1)
+    }
+
+    /** 绕机身 Z 轴（屏幕法线）转 [degrees]：在屏幕平面里歪着拿。 */
+    private fun twist(degrees: Double): Quat {
+        val half = Math.toRadians(degrees) / 2
+        return Quat(0.0, 0.0, sin(half), cos(half))
+    }
+
+    /** 绕机身 Y 轴（长边）侧倾 [degrees]。 */
+    private fun roll(degrees: Double): Quat {
+        val half = Math.toRadians(degrees) / 2
+        return Quat(0.0, sin(half), 0.0, cos(half))
+    }
+
+    @Test
+    fun `raising a phone held askew turns the heading smoothly`() {
+        // 歪着拿时顶边和背面两种取法差十几度，抬起的过程中不能在某个角度上一下跳过去
+        for (askew in listOf(twist(10.0), roll(10.0), twist(-15.0), roll(-15.0))) {
+            var previous: Float? = null
+            for (tenths in 0..900) {
+                val angle = tenths / 10.0
+                val heading = PdrMath.forwardHeading((yaw(30.0) * pitch(angle) * askew).values())
+                assertNotNull(heading)
+                previous?.let { p ->
+                    val step = PdrMath.angleBetween(p.toDouble(), heading!!.toDouble())
+                    assertTrue("$askew 抬到 $angle° 时方向变了 $step°", step < 1.0)
+                }
+                previous = heading
+            }
+        }
     }
 
     @Test
