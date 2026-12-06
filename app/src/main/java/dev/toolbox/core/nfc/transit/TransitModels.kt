@@ -7,7 +7,7 @@ import java.time.LocalDateTime
 enum class TransitField { CARD_NUMBER, VALIDITY, TRANSACTIONS }
 
 /** [fractionDigits] 是这种卡记账的最小单位有几位小数，不一定是币种本身的。 */
-enum class TransitCurrency(val fractionDigits: Int) { CNY(2), JPY(0), HKD(1), KRW(0), SGD(2), AUD(2) }
+enum class TransitCurrency(val fractionDigits: Int) { CNY(2), JPY(0), HKD(1), KRW(0), SGD(2), AUD(2), USD(2) }
 
 /** 认得的卡种，自带显示要用的币种和字段。 */
 enum class TransitScheme(val currency: TransitCurrency, val fields: Set<TransitField>) {
@@ -52,6 +52,12 @@ enum class TransitScheme(val currency: TransitCurrency, val fields: Set<TransitF
      * 卡里没有有效期，逐笔记录不认证读不到。
      */
     OPAL(TransitCurrency.AUD, setOf(TransitField.CARD_NUMBER)),
+
+    /**
+     * 旧金山湾区 Clipper。有效期只有到期日。已经升级到新一代系统的卡从卡上认不出来，余额可能是升级之前的旧数，
+     * 见 [TransitNotice.CLIPPER_MAY_BE_STALE]。
+     */
+    CLIPPER(TransitCurrency.USD, setOf(TransitField.CARD_NUMBER, TransitField.VALIDITY, TransitField.TRANSACTIONS)),
 }
 
 /**
@@ -144,6 +150,9 @@ enum class TransitNotice {
 
     /** 新加坡的账户制卡余额记在运营方那里，从卡上认不出转没转：读到的余额可能是转之前的旧数。 */
     CEPAS_ACCOUNT_BASED,
+
+    /** Clipper 升级到新一代系统以后余额记在运营方那里，从卡上认不出升没升级：卡里的数可能停在升级之前；时间是旧金山当地时间。 */
+    CLIPPER_MAY_BE_STALE,
 }
 
 /**
