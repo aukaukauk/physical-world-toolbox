@@ -185,7 +185,7 @@ class HearingUiStateTest {
     fun `reaching the ceiling adds the distortion note`() {
         val s = HearingUiState(session = done(both = HearingOutcome.Limit(19_750, 20_000, reachedCeiling = true)))
         assertTrue(s.ceilingNote)
-        assertEquals("≥ 19.8", s.heroValue)
+        assertEquals("≥ 19.75", s.heroValue)
         assertFalse(HearingUiState(session = done(both = limit(15_000))).ceilingNote)
     }
 

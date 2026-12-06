@@ -92,10 +92,21 @@ class HearingSearchTest {
     fun `formatting`() {
         assertEquals("15.5", HearingFormat.khz(15_500))
         assertEquals("16.0", HearingFormat.khz(16_000))
+        assertEquals("16.25", HearingFormat.khz(16_250))
         assertEquals("15.5", HearingFormat.outcome(HearingOutcome.Limit(15_500, 16_000, reachedCeiling = false)))
-        assertEquals("≥ 19.8", HearingFormat.outcome(HearingOutcome.Limit(19_750, 20_000, reachedCeiling = true)))
+        assertEquals("16.25", HearingFormat.outcome(HearingOutcome.Limit(16_250, 16_500, reachedCeiling = false)))
+        assertEquals("≥ 19.75", HearingFormat.outcome(HearingOutcome.Limit(19_750, 20_000, reachedCeiling = true)))
         assertNull(HearingFormat.outcome(HearingOutcome.BelowFloor))
         assertNull(HearingFormat.outcome(null))
+    }
+
+    @Test
+    fun `every grid frequency is shown exactly`() {
+        // 格子是 250 Hz：x.25、x.75 kHz 不能四舍五入成 x.3、x.8，「≥」后面也不能比确认过的高
+        for (hz in HearingSearch.FLOOR_HZ..HearingSearch.CEIL_HZ step HearingSearch.GRID_HZ) {
+            val shown = HearingFormat.khz(hz)
+            assertEquals(shown, hz, Math.round(shown.toDouble() * 1000).toInt())
+        }
     }
 
     @Test

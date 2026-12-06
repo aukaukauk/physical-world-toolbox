@@ -89,11 +89,13 @@ data class HearingSearch(
 /** 频率、结果的显示文字。 */
 object HearingFormat {
 
-    /** 赫兹 → 「15.5」（千赫，一位小数）。 */
-    fun khz(hz: Int): String = String.format(Locale.ROOT, "%.1f", hz / 1000.0)
+    /**
+     * 赫兹 → 千赫：「15.5」「16.0」一位小数；格子上的 x.25、x.75 kHz 写两位「16.25」，不四舍五入成高 50 Hz 的数。
+     */
+    fun khz(hz: Int): String = String.format(Locale.ROOT, if (hz % 100 == 0) "%.1f" else "%.2f", hz / 1000.0)
 
     /**
-     * 结果的读数：「16.0」；到了测试上限是「≥ 19.8」；8 kHz 都没听到时为 null（界面上是「—」）。
+     * 结果的读数：「16.0」；到了测试上限是「≥ 19.75」；8 kHz 都没听到时为 null（界面上是「—」）。
      */
     fun outcome(outcome: HearingOutcome?): String? = when (outcome) {
         null, HearingOutcome.BelowFloor -> null

@@ -330,7 +330,7 @@ private fun statusText(state: HearingUiState): String = when (state.phase) {
     )
 }
 
-/** 一个结果在读数卡和说明行里的样子：「16.0 kHz」「≥ 19.8 kHz」「< 8.0 kHz」，还没有时「—」。 */
+/** 一个结果在读数卡和说明行里的样子：「16.0 kHz」「≥ 19.75 kHz」「< 8.0 kHz」，还没有时「—」。 */
 @Composable
 private fun outcomeText(outcome: HearingOutcome?, missing: String): String = when (outcome) {
     null -> missing
