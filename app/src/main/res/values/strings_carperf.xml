@@ -8,8 +8,8 @@
     <string name="carperf_rationale">车辆性能计需要精确位置来读卫星给的车速。只在这一页打开时定位，不记录位置、不保存。</string>
 
     <string name="carperf_status_unsupported">本机不支持</string>
-    <string name="carperf_unsupported_gnss">这台手机没有卫星定位，测不了。</string>
-    <string name="carperf_unsupported_accel">这台手机没有加速度计，测不了。</string>
+    <string name="carperf_unsupported_gnss">这台手机没有卫星定位，测\u2060不\u2060了。</string>
+    <string name="carperf_unsupported_accel">这台手机没有加速度计，测\u2060不\u2060了。</string>
 
     <string name="carperf_safety">只给坐在副驾驶的人用，开车的人不要看屏幕。手机固定在支架上。只在封闭场地或合法、安全的条件下做。</string>
 
@@ -60,11 +60,11 @@
     <string name="carperf_line_void_lifted">还没到 60 km/h 就松了油门。</string>
     <string name="carperf_line_void_timeout">一分钟还没到 60 km/h。</string>
 
-    <string name="carperf_accel_100">0–100 km/h</string>
-    <string name="carperf_accel_60">0–60 km/h</string>
+    <string name="carperf_accel_100">0–100 km\u2060/\u2060h</string>
+    <string name="carperf_accel_60">0–60 km\u2060/\u2060h</string>
     <string name="carperf_peak">峰值</string>
-    <string name="carperf_brake_100">100→0 km/h</string>
-    <string name="carperf_brake_from">%1$s→0 km/h</string>
+    <string name="carperf_brake_100">100→0 km\u2060/\u2060h</string>
+    <string name="carperf_brake_from">%1$s→0 km\u2060/\u2060h</string>
     <string name="carperf_brake_folded">折算到 100 km/h 约 %1$s m</string>
     <string name="carperf_initial">初速</string>
     <string name="carperf_mean_decel">平均减速度</string>

@@ -6,7 +6,7 @@
     <string name="elevator_close_info">关闭说明卡</string>
 
     <string name="elevator_status_unsupported">本机不支持</string>
-    <string name="elevator_unsupported_text">这台手机没有加速度计，测不了。</string>
+    <string name="elevator_unsupported_text">这台手机没有加速度计，测\u2060不\u2060了。</string>
 
     <string name="elevator_chip_idle">待机</string>
     <string name="elevator_chip_calibrating">稍等</string>

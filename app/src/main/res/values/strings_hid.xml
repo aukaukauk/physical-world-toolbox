@@ -15,7 +15,7 @@
     <string name="hid_chip_unsupported">本机不支持</string>
     <string name="hid_unsupported_text">这台手机的系统没有开放蓝牙键鼠（HID 设备）功能。</string>
     <string name="hid_chip_bluetooth_off">蓝牙已关闭</string>
-    <string name="hid_bluetooth_off_text">打开蓝牙后回到这里点「开始」。</string>
+    <string name="hid_bluetooth_off_text">打开蓝牙后回到这里点「开\u2060始」。</string>
     <string name="hid_open_settings">打开蓝牙设置</string>
 
     <!-- 主按钮 -->

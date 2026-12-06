@@ -33,7 +33,7 @@
     <string name="passport_hint_hold">贴住别动，整本读完要 5–20 秒</string>
     <string name="passport_hint_moved">移开了。再贴一次可以重读。</string>
     <string name="passport_hint_unarmed_tap">读到了卡，但还没点「开始读取」</string>
-    <string name="passport_hint_done">读完了。离开这一页，结果就清掉。</string>
+    <string name="passport_hint_done">读完了。离开这一页，结果就清\u2060掉。</string>
     <string name="passport_hint_again">点「开始读取」再读一次</string>
 
     <!-- 三项 -->

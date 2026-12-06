@@ -66,7 +66,7 @@
         <item>百面骰</item>
     </string-array>
     <string name="noiserng_dice_count">颗数</string>
-    <string name="noiserng_dice_average">平均每颗约 %1$s&#160;位（不够整除的会重抽）</string>
+    <string name="noiserng_dice_average">平均每颗约 %1$s&#160;位（不够整除的会重&#8288;抽）</string>
     <string name="noiserng_dice_link">想摇着手机掷：</string>
     <string name="noiserng_int_min">最小</string>
     <string name="noiserng_int_max">最大</string>
@@ -138,12 +138,12 @@
     <string name="noiserng_runs_value">%1$d（z %2$s）</string>
     <string name="noiserng_verdict_ok">看不出偏差</string>
     <string name="noiserng_verdict_biased">有明显偏差</string>
-    <string name="noiserng_verdict_few">样本不够（%1$d / 1024 位）</string>
+    <string name="noiserng_verdict_few">样本不够（%1$d&#160;/&#160;1024&#160;位）</string>
 
     <string name="noiserng_chain_title">怎么来的</string>
     <string name="noiserng_chain_tap">取噪声</string>
     <string name="noiserng_chain_tap_value">已取 %1$s&#160;个</string>
-    <string name="noiserng_chain_tap_note">麦克风每 4 个样本取 1 个的最低 2 位，传感器每个轴取读数计数的最低 1 位。</string>
+    <string name="noiserng_chain_tap_note">麦克风每 4&#160;个样本取 1&#160;个的最低 2&#160;位，传感器每个轴取读数计数的最低 1&#160;位。</string>
     <string name="noiserng_chain_health">健康检测</string>
     <string name="noiserng_chain_health_ok">通过</string>
     <string name="noiserng_chain_health_failed">%1$d&#160;个源没通过</string>

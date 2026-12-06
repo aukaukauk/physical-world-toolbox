@@ -39,7 +39,7 @@
 
     <!-- 参考气压 -->
     <string name="altitude_reference_title">参考气压</string>
-    <string name="altitude_reference_caption">海平面参考气压 hPa</string>
+    <string name="altitude_reference_caption">海平面气压 hPa</string>
     <string name="altitude_reference_decrease">减小参考气压</string>
     <string name="altitude_reference_increase">增大参考气压</string>
     <string name="altitude_reset_standard">恢复标准大气</string>

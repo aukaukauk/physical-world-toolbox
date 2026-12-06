@@ -23,9 +23,9 @@
     <string name="scope_axis_unit">FS</string>
     <string name="scope_axis_end">%1$d&#160;ms</string>
 
-    <string name="scope_peak_to_peak">峰峰值（FS）</string>
+    <string name="scope_peak_to_peak">峰&#8288;峰&#8288;值 (FS)</string>
     <string name="scope_frequency">频率</string>
-    <string name="scope_rms">RMS（dBFS）</string>
+    <string name="scope_rms">RMS (dBFS)</string>
     <string name="scope_hz">%1$s&#160;Hz</string>
     <string name="scope_khz">%1$s&#160;kHz</string>
 
@@ -35,7 +35,7 @@
     <string name="scope_reference_text">幅度以满幅（FS，麦克风能送来的最大值）为单位，是相对值，没有校准。纵向量程按 1、2、5 自动换挡。</string>
 
     <string name="scope_freeze">冻结</string>
-    <string name="scope_frozen">已冻结 · 点击继续</string>
+    <string name="scope_frozen">已&#8288;冻&#8288;结&#160;· 点&#8288;击&#8288;继&#8288;续</string>
 
     <!-- 说明卡 -->
     <string name="scope_info_what">麦克风收到的声音波形，以及这段波形的峰峰值、均方根（RMS）和频率。波形从上升沿开始画（触发电平取平均值，带回差），周期性的声音每次从同一个相位开始，看起来是静止的；找不到上升沿时自由运行，直接显示最新的一段。</string>

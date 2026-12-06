@@ -19,7 +19,7 @@
     <string name="gmeter_reference">读数含重力：平放不动时垂直一轴和总量都约 1\u00A0g，竖着拿时这 1\u00A0g 落到纵向，只有自由落体时才接近 0。日常对照：汽车紧急制动约 0.8–1\u00A0g，过山车最猛处约 4–5\u00A0g。</string>
 
     <string name="gmeter_reset_peak">峰值清零</string>
-    <string name="gmeter_no_sensor">这台手机没有加速度计，测不了。</string>
+    <string name="gmeter_no_sensor">这台手机没有加速度计，测\u2060不\u2060了。</string>
 
     <string name="gmeter_info_what">手机受到的加速度（含重力），以 g 为单位，1\u00A0g = 9.81\u00A0m/s²。三格是手机自己的三个方向：横向是左右，纵向是顶边方向，垂直是垂直于屏幕的方向。</string>
     <string name="gmeter_info_range">这台手机的加速度计量程 ±%1$s\u00A0g。</string>

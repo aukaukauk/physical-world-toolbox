@@ -25,7 +25,7 @@
     <string name="steps_elapsed">用时</string>
     <string name="steps_source">来源</string>
     <string name="steps_source_counter">系统计步</string>
-    <string name="steps_source_detector">另有步伐检测</string>
+    <string name="steps_source_detector">另有步\u2060伐检测</string>
 
     <string name="steps_stride_caption">步长，单位米</string>
 

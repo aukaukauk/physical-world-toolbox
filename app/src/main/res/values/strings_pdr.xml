@@ -8,8 +8,8 @@
     <string name="pdr_rationale">室内步行轨迹要读系统的步伐检测传感器来数步子，需要「身体活动」权限。只在这一页打开时读取，不定位、不上传、不保存。</string>
 
     <string name="pdr_status_unsupported">本机不支持</string>
-    <string name="pdr_unsupported_no_detector">这台手机没有步伐检测传感器，画不了。</string>
-    <string name="pdr_unsupported_no_heading">这台手机没有旋转向量传感器，判断不了朝哪走，画不了。</string>
+    <string name="pdr_unsupported_no_detector">这台手机没有步伐检测传感器，画&#8288;不&#8288;了。</string>
+    <string name="pdr_unsupported_no_heading">这台手机没有旋转向量传感器，判断不了朝哪走，画&#8288;不&#8288;了。</string>
     <string name="pdr_reference">每走一步，按步长朝手机所指的方向往前挪一格。不用卫星定位，也不用 Wi-Fi 和蓝牙。</string>
 
     <string name="pdr_failure">步伐检测或方向传感器没有打开。</string>
@@ -30,12 +30,12 @@
     <string name="pdr_map_empty_description">还没有走过的路线，网格每格 %1$s</string>
 
     <string name="pdr_distance">距离</string>
-    <string name="pdr_from_start">离起点 %1$s m</string>
+    <string name="pdr_from_start">离&#8288;起&#8288;点 %1$s&#160;m</string>
     <string name="pdr_steps">步数</string>
     <string name="pdr_floors">楼层变化</string>
     <string name="pdr_floors_value">%1$s 层</string>
-    <string name="pdr_floors_caption">气压计 · 按每层 3 m</string>
-    <string name="pdr_floors_no_barometer">没有气压计</string>
+    <string name="pdr_floors_caption">气&#8288;压&#8288;计&#160;· 每&#8288;层 3&#160;m</string>
+    <string name="pdr_floors_no_barometer">没&#8288;有气&#8288;压&#8288;计</string>
     <string name="pdr_exit_warning">离开这一页轨迹就没了，再按一次返回离开。</string>
 
     <string name="pdr_heading_title">方向参照</string>

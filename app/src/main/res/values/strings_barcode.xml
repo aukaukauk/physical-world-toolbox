@@ -42,7 +42,7 @@
     <string name="barcode_password_field">Wi-Fi 密码输入框，明文显示</string>
     <string name="barcode_security_label">加密方式</string>
     <string-array name="barcode_wifi_security">
-        <item>WPA / WPA2 / WPA3</item>
+        <item>WPA</item>
         <item>WEP</item>
         <item>无密码</item>
     </string-array>
@@ -77,7 +77,7 @@
 
     <!-- 规格 -->
     <string name="barcode_kv_version">版本</string>
-    <string name="barcode_kv_version_value">%1$d（%2$d × %3$d）</string>
+    <string name="barcode_kv_version_value">%1$d（%2$d\u00A0×\u00A0%3$d）</string>
     <string name="barcode_kv_data">数据</string>
     <string name="barcode_kv_bytes">%1$d 字节</string>
     <string name="barcode_kv_cell">全屏时每格</string>

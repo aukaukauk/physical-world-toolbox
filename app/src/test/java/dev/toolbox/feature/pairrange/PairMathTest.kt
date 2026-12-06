@@ -98,6 +98,6 @@ class PairMathTest {
         val loose = Regex("""(%\d\$[sd]|\d)[ \t](m/s|m|cm|dB|µs|ms|s|°C|kHz|Hz)(?![A-Za-z])""").findAll(xml).map { it.value }.toList()
         assertEquals(emptyList<String>(), loose)
         assertFalse("不写看不见的字面不换行空格", xml.contains('\u00A0'))
-        assertTrue("气温说明里的声速带单位", xml.contains("""（现在 %1${'$'}d\u00A0m/s）"""))
+        assertTrue("气温说明里的声速带单位", xml.contains("""（现在 %1${'$'}d\u00A0m/\u2060s）"""))
     }
 }

@@ -16,7 +16,7 @@
     <string name="attitude_reference">把手机当飞机：平放、屏幕朝上是零位，顶边是机头。顶边抬起俯仰为正，右边沉下横滚为正。航向是顶边指向的磁北方位，不是真北。</string>
 
     <string name="attitude_hold">锁定姿态</string>
-    <string name="attitude_held">已锁定 · 点击继续</string>
+    <string name="attitude_held">已\u2060锁\u2060定\u00A0· 点\u2060击\u2060继\u2060续</string>
     <string name="attitude_no_sensor">这台手机没有旋转向量传感器，姿态仪用不了。</string>
 
     <string name="attitude_info_what">手机相对水平面的俯仰、横滚，以及顶边指向的磁北航向。来自系统的旋转向量（加速度计、陀螺仪、磁力计融合）。</string>

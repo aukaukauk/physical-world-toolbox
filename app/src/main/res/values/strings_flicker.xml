@@ -22,10 +22,10 @@
     <string name="flicker_unsupported">这颗摄像头不能手动设定曝光时间，自动曝光会把闪烁抹平，测不了。可以试试切换镜头。</string>
     <string name="flicker_reading_description">闪烁频率约 %1$s 赫兹，调制深度 %2$s，闪烁指数 %3$s</string>
 
-    <string name="flicker_capture">曝光 %1$s s · ISO %2$d</string>
-    <string name="flicker_readout">读出 %1$s ms</string>
-    <string name="flicker_readout_estimated">读出 %1$s ms（估计，频率误差会更大）</string>
-    <string name="flicker_upper_limit">光线不足，曝光已加长，现在最高能测约 %1$s Hz</string>
+    <string name="flicker_capture">曝光 %1$s\u00A0s · ISO\u00A0%2$d</string>
+    <string name="flicker_readout">读\u2060出\u00A0%1$s\u00A0ms</string>
+    <string name="flicker_readout_estimated">读\u2060出\u00A0%1$s\u00A0ms（估计，频率误差会更\u2060大）</string>
+    <string name="flicker_upper_limit">光线不足，曝光已加长，现在最高能测约 %1$s\u00A0Hz</string>
 
     <string name="flicker_frequency">频率</string>
     <string name="flicker_depth">调制深度</string>

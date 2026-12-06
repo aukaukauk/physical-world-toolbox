@@ -34,7 +34,7 @@
 
     <string name="audiocheck_card_mics">内置麦克风</string>
     <string name="audiocheck_mic_unit">颗</string>
-    <string name="audiocheck_card_near_ultrasound">近超声 %1$s–%2$s kHz</string>
+    <string name="audiocheck_card_near_ultrasound">近超声\n%1$s–\u200B%2$s\u00A0kHz</string>
     <string name="audiocheck_card_high">高频 8–16 kHz</string>
     <string name="audiocheck_grade_ok">能用</string>
     <string name="audiocheck_grade_weak">偏弱</string>

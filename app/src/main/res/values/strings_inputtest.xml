@@ -55,7 +55,7 @@
     <string name="inputtest_rest_no_deadzone">偏移超过 0.1 左右时，死区设得小的游戏里角色可能自己动</string>
     <string name="inputtest_rest_moved">测的时候摇杆被推动了，请松手重测</string>
     <string name="inputtest_rest_start">测静止偏移</string>
-    <string name="inputtest_rest_running">正在测 · 别碰摇杆</string>
+    <string name="inputtest_rest_running">正\u2060在\u2060测\u00A0· 别\u2060碰\u2060摇\u2060杆</string>
     <string name="inputtest_vibrate">震动一下</string>
 
     <!-- 扳机和方向键 -->
@@ -84,15 +84,15 @@
 
     <!-- 全部轴 -->
     <string name="inputtest_axes_title">全部轴</string>
-    <string name="inputtest_axis_value">%1$s　范围 %2$s–%3$s　死区 %4$s</string>
-    <string name="inputtest_axis_value_no_flat">%1$s　范围 %2$s–%3$s</string>
+    <string name="inputtest_axis_value">%1$s　范\u2060围\u00A0%2$s–%3$s　死\u2060区\u00A0%4$s</string>
+    <string name="inputtest_axis_value_no_flat">%1$s　范\u2060围\u00A0%2$s–%3$s</string>
     <string name="inputtest_axes_empty">这台设备没有报摇杆类的轴</string>
     <string name="inputtest_note_limit_pad">这里看到的是系统换算后的值，不是手柄发出的原始报告。左右摇杆、扳机的对应关系按安卓的常见约定推测，对不上时以「全部轴」为准。</string>
 
     <!-- 键盘 -->
     <string name="inputtest_unit_pressed">个键按着</string>
     <string name="inputtest_pressed_description">现在按着 %1$d\u00A0个键</string>
-    <string name="inputtest_keyboard_summary">最多同时认出 %1$d\u00A0个 · 已经按过 %2$d\u00A0个键</string>
+    <string name="inputtest_keyboard_summary">最多同时认出 %1$d\u00A0个\u00A0· 已经按过 %2$d\u00A0个\u2060键</string>
     <string name="inputtest_keys_title">按过的键</string>
     <string name="inputtest_keys_empty">按任意键</string>
     <string name="inputtest_log_title">最近的事件</string>

@@ -13,9 +13,9 @@
 
     <!-- 不能发的几种情况 -->
     <string name="blesensor_chip_unsupported">本机不支持</string>
-    <string name="blesensor_absent_text">这台设备没有低功耗蓝牙，或者气压计和光线传感器一个也没有。</string>
+    <string name="blesensor_absent_text">这台设备没有低功耗蓝牙，或者气压计和光线传感器一个也没\u2060有。</string>
     <string name="blesensor_chip_bluetooth_off">蓝牙已关闭</string>
-    <string name="blesensor_bluetooth_off_text">打开蓝牙后回到这里点「开始」。</string>
+    <string name="blesensor_bluetooth_off_text">打开蓝牙后回到这里点「开\u2060始」。</string>
     <string name="blesensor_advertiser_unsupported">这台手机的蓝牙不能发广播。</string>
     <string name="blesensor_open_settings">打开蓝牙设置</string>
 

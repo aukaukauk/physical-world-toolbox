@@ -36,7 +36,7 @@
     <string name="height_method_title">算法</string>
     <string name="height_method_eye">加上眼高</string>
     <string name="height_method_two">瞄准底部</string>
-    <string name="height_eye_caption">眼高：瞄准时手机离地面的高度，单位米</string>
+    <string name="height_eye_caption">瞄准时手机离地面的高度，单\u2060位米</string>
     <string name="height_eye_lower">眼高减小</string>
     <string name="height_eye_higher">眼高增大</string>
 
@@ -51,7 +51,7 @@
     <string name="height_record_top">记录仰角</string>
     <string name="height_record_base">记录底部</string>
     <string name="height_record_top_two">记录顶部</string>
-    <string name="height_recorded">已记录 · 点击重测</string>
+    <string name="height_recorded">已\u2060记\u2060录\u00A0· 点\u2060击\u2060重\u2060测</string>
     <string name="height_aim_camera">用相机瞄准</string>
     <string name="height_aim_edge">用顶边瞄准</string>
 

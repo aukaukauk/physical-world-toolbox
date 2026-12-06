@@ -4,7 +4,7 @@
     <string name="navmsg_rationale">导航电文需要精确位置权限，才能读到卫星定位芯片解出的电文。只在这一页打开时接收，不在后台定位，也不保存位置。</string>
     <string name="navmsg_status_unsupported">本机不支持</string>
     <string name="navmsg_no_gnss">这台手机没有卫星定位。</string>
-    <string name="navmsg_unsupported">这台手机的定位芯片不上报导航电文。卫星天空图和 GPS 不受影响。</string>
+    <string name="navmsg_unsupported">这台手机的定位芯片不上报导航电文。卫星天空图和 GPS 不受影\u2060响。</string>
 
     <string name="navmsg_show_info">查看说明卡</string>
     <string name="navmsg_info_title">说明卡</string>
@@ -25,13 +25,13 @@
     <string name="navmsg_duration_seconds">%1$d 秒</string>
     <string name="navmsg_duration_minutes">%1$d 分 %2$d 秒</string>
     <string name="navmsg_duration_hours">%1$d 小时 %2$d 分</string>
-    <string name="navmsg_count_gps">GPS %1$d</string>
-    <string name="navmsg_count_beidou">北斗 %1$d</string>
-    <string name="navmsg_count_galileo">Galileo %1$d</string>
-    <string name="navmsg_count_glonass">GLONASS %1$d</string>
-    <string name="navmsg_count_other">其他 %1$d</string>
+    <string name="navmsg_count_gps">GPS\u00A0%1$d</string>
+    <string name="navmsg_count_beidou">北\u2060斗\u00A0%1$d</string>
+    <string name="navmsg_count_galileo">Galileo\u00A0%1$d</string>
+    <string name="navmsg_count_glonass">GLONASS\u00A0%1$d</string>
+    <string name="navmsg_count_other">其\u2060他\u00A0%1$d</string>
     <string name="navmsg_waiting">到窗边或室外。GPS 每 6 秒播一个子帧，电离层和闰秒那一页每 12.5 分钟才轮到一次。</string>
-    <string name="navmsg_silent">已等 %1$d 秒还没有电文。可能是信号太弱，也可能是这台手机不上报。</string>
+    <string name="navmsg_silent">已等 %1$d\u00A0秒还没有电文。可能是信号太弱，也可能是这台手机不上\u2060报。</string>
     <string name="navmsg_paused_empty">已暂停，不再接收新电文。</string>
 
     <!-- 读数卡 -->

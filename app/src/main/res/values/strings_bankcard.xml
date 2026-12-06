@@ -30,7 +30,7 @@
     <string name="bankcard_title">银行卡</string>
     <string name="bankcard_empty">贴上带「闪付」或非接标志的银行卡，这里显示卡组织、卡里的应用、有效期和卡号后四位。</string>
     <string name="bankcard_not_cpu">这张卡不是 CPU 卡，不是银行卡的芯片。公交卡、门禁卡可以用「NFC」工具看。</string>
-    <string name="bankcard_not_payment">这张卡上没有支付应用，不是银行卡。</string>
+    <string name="bankcard_not_payment">这张卡上没有支付应用，不是银\u2060行\u2060卡。</string>
     <string name="bankcard_connect_failed">连不上这张卡，可能刚贴上就移开了。贴住再试一次。</string>
     <string name="bankcard_failed_rejected">在「%1$s」这一步被卡拒绝了（状态字 %2$s），一个支付应用都没选中。</string>
     <string name="bankcard_failed_lost">在「%1$s」这一步卡移开了，一个支付应用都没选中。贴住再试一次。</string>
@@ -83,7 +83,7 @@
 
     <string name="bankcard_log_title">交易记录</string>
     <string name="bankcard_log_count">%1$d 条</string>
-    <string name="bankcard_log_none">这张卡里没有可读的交易日志。多数信用卡和近几年发的借记卡都不存日志。</string>
+    <string name="bankcard_log_none">这张卡里没有可读的交易日志。多数信用卡和近几年发的借记卡都不存日\u2060志。</string>
     <string name="bankcard_log_empty">卡里的交易日志是空的。</string>
     <string name="bankcard_log_unreadable">卡里有交易日志，但读不出来，这里不猜。</string>
     <string name="bankcard_log_partial">记录没读全：读日志时卡移开了。下面只有之前读到的 %1$d 条，把卡移开再贴一次可以重读。</string>

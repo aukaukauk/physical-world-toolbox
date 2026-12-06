@@ -64,7 +64,7 @@
 
     <!-- 底部按钮 -->
     <string name="gps_lock">锁定位置</string>
-    <string name="gps_locked">已锁定 · 点击继续</string>
+    <string name="gps_locked">已\u2060锁\u2060定\u00A0· 点\u2060击\u2060继\u2060续</string>
     <string name="gps_sky_view">卫星天空图</string>
 
     <!-- 说明卡 -->

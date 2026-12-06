@@ -125,7 +125,7 @@
 
     <!-- 底部按钮 -->
     <string name="sunmoon_lock">锁定</string>
-    <string name="sunmoon_locked">已锁定 · 点击继续</string>
+    <string name="sunmoon_locked">已\u2060锁\u2060定\u00A0· 点\u2060击\u2060继\u2060续</string>
     <string name="sunmoon_change_date">换日期</string>
     <string name="sunmoon_hide_date">收起日期</string>
 

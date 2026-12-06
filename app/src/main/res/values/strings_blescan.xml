@@ -98,7 +98,7 @@
     <string name="blescan_note_reference">RSSI 越接近 0 信号越强：高于 −60\u00A0dBm 一般就在旁边，低于 −85\u00A0dBm 多半隔着墙或在十几米外。遮挡和手机朝向能让它差 10\u00A0dB 以\u2060上。</string>
 
     <string name="blescan_stop">停止扫描</string>
-    <string name="blescan_resume">已停止 · 点击继续</string>
+    <string name="blescan_resume">已\u2060停\u2060止\u00A0· 点\u2060击\u2060继\u2060续</string>
     <string name="blescan_raw">原始数据</string>
 
     <string name="blescan_info_what">周围在广播的低功耗蓝牙设备：名称、信号强度、是否可连接，以及广播里的厂商数据、服务、发射功率和广播间隔。点一台可以跟踪它最近 60\u00A0秒的信号。</string>

@@ -25,7 +25,7 @@
     <string name="colorpick_history_item">历史颜色 %1$s，点按查看</string>
 
     <string name="colorpick_freeze">冻结取色</string>
-    <string name="colorpick_frozen">已冻结 · 点击继续</string>
+    <string name="colorpick_frozen">已\u2060冻\u2060结\u00A0· 点\u2060击\u2060继\u2060续</string>
     <string name="colorpick_copy">复制 HEX</string>
     <string name="colorpick_copied">已复制</string>
     <string name="colorpick_copy_hex_action">复制 HEX 格式的颜色值</string>

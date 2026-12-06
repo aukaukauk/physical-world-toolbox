@@ -48,7 +48,7 @@
 
     <!-- 锁定 -->
     <string name="ruler_lock">锁定读数</string>
-    <string name="ruler_locked">已锁定 · 点击继续</string>
+    <string name="ruler_locked">已\u2060锁\u2060定\u00A0· 点\u2060击\u2060继\u2060续</string>
 
     <!-- 说明卡 -->
     <string name="ruler_info_what">放在屏幕上的小物件的长度：一端对准零线，横线拖到另一端。</string>

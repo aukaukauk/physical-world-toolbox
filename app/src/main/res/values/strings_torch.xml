@@ -24,7 +24,7 @@
     <string name="torch_ready_line">按下开始，循环发送</string>
     <string name="torch_morse_empty">先输入要发送的内容</string>
 
-    <string name="torch_unavailable">相机正被占用，手电暂时不能用</string>
+    <string name="torch_unavailable">相机被占用，暂不能开灯</string>
     <string name="torch_failed_in_use">点不亮：相机正被占用。关掉正在用相机的应用后再试。</string>
     <string name="torch_failed_disabled">点不亮：相机被系统禁用了。</string>
     <string name="torch_failed_error">点不亮：系统报错，可以再试一次。</string>

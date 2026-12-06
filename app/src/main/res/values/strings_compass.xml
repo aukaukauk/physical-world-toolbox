@@ -47,7 +47,7 @@
     <string name="compass_no_orientation_sensor">本机没有旋转向量传感器，也没有加速度计，算不出方向。</string>
 
     <string name="compass_hold">锁定方向</string>
-    <string name="compass_held">已锁定 · 点击继续</string>
+    <string name="compass_held">已\u2060锁\u2060定\u00A0· 点\u2060击\u2060继\u2060续</string>
 
     <string name="compass_info_what_label">能测什么</string>
     <string name="compass_info_what">手机顶边所指的方向（方位角），以及周围磁场的强度。默认相对磁北；选「真北」时按当地磁偏角换算。</string>

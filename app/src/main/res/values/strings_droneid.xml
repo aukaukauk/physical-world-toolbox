@@ -31,7 +31,7 @@
     <string name="droneid_unit">架</string>
     <string name="droneid_count_description">现在收得到 %1$s 架无人机的广播</string>
     <string name="droneid_count_description_stopped">已停止接收，停下时收得到 %1$s 架无人机的广播</string>
-    <string name="droneid_line_long_range">蓝牙 4 和蓝牙 5 长距离广播都在听</string>
+    <string name="droneid_line_long_range">蓝牙 4 和蓝牙 5 长距离广播都\u2060在\u2060听</string>
     <string name="droneid_line_legacy">这台手机收不了长距离广播，只听蓝牙 4 广播</string>
     <string name="droneid_line_starting">正在开始接收…</string>
     <string name="droneid_line_stopped">已停止接收，卡片停在停下的那一刻</string>
@@ -103,5 +103,5 @@
     <string name="droneid_note_limit">位置、高度、速度都是无人机自己报的，这里原样显示，不验真假。蓝牙 4 广播一次只带一条消息，几种消息轮流发，刚出现时要等几秒才凑齐。接收距离一般几十到几百米。「离操作者」是广播里两个坐标之间的距离，不是离你多远。没有地图：应用不联网。</string>
 
     <string name="droneid_stop">停止接收</string>
-    <string name="droneid_resume">已停止 · 点击继续</string>
+    <string name="droneid_resume">已\u2060停\u2060止\u00A0· 点\u2060击\u2060继\u2060续</string>
 </resources>

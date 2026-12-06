@@ -12,7 +12,7 @@
     <string name="freefall_reading_description">落差 %1$s 米</string>
 
     <string name="freefall_status_unsupported">本机不支持</string>
-    <string name="freefall_unsupported_text">这台手机没有加速度计，测不了。</string>
+    <string name="freefall_unsupported_text">这台手机没有加速度计，测&#8288;不&#8288;了。</string>
     <string name="freefall_status_idle">未开始</string>
     <string name="freefall_status_starting">正在开始</string>
     <string name="freefall_status_settling">先拿稳</string>
@@ -24,7 +24,7 @@
     <string name="freefall_hint_idle">在床、沙发或厚垫子上方平着拿住手机，点「开始」，拿稳后松手。</string>
     <string name="freefall_hint_settling">平着拿稳，别晃。</string>
     <string name="freefall_hint_release">直接松手，不要往上抛，也不要往下扔。</string>
-    <string name="freefall_hint_result">失重 %1$s&#160;秒，落地时约 %2$s&#160;m/s。</string>
+    <string name="freefall_hint_result">失重 %1$s&#160;秒，落地时约 %2$s&#160;m&#8288;/&#8288;s。</string>
     <string name="freefall_reject_thrown">松手前手机被往上推了一下，像是抛出去的，不算。</string>
     <string name="freefall_reject_no_impact">没测到落地的冲击，不算。是不是被手接住了？</string>
     <string name="freefall_reject_too_long">失重超过 1 秒，不像一次落下。</string>

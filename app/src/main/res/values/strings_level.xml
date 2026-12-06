@@ -24,7 +24,7 @@
     <string name="level_no_sensor">本机没有加速度计，也没有重力传感器，水平仪无法使用。</string>
 
     <string name="level_hold">锁定读数</string>
-    <string name="level_held">已锁定 · 点击继续</string>
+    <string name="level_held">已\u2060锁\u2060定\u00A0· 点\u2060击\u2060继\u2060续</string>
     <string name="level_zero">置零</string>
 
     <string name="level_info_what_label">能测什么</string>

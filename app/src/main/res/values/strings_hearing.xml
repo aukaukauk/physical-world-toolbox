@@ -9,7 +9,7 @@
     <string name="hearing_status_testing">测试中 · %1$s</string>
     <string name="hearing_status_done">完成</string>
     <string name="hearing_status_unsupported">本机不支持</string>
-    <string name="hearing_unsupported_text">这台手机没有声音输出，测不了。</string>
+    <string name="hearing_unsupported_text">这台手机没有声音输出，测&#8288;不&#8288;了。</string>
     <string name="hearing_ear_left">左耳</string>
     <string name="hearing_ear_right">右耳</string>
     <string name="hearing_ear_both">双耳</string>

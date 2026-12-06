@@ -66,5 +66,5 @@
     <string name="trackers_note_limit">只在这一页开着时看，不在后台盯着，也不记录你去过哪里，所以给不出「换了几个地方还跟着你」的结论——那要用系统自带的未知跟踪器提醒。跟踪器和主人分开后大约一天换一次地址，换了以后这里会当成一个新的。没有和主人分开的 AirTag 多数时候认不出来。部分旧系统上收不到 Find Hub 跟踪器的广播。</string>
 
     <string name="trackers_stop">停止扫描</string>
-    <string name="trackers_resume">已停止 · 点击继续</string>
+    <string name="trackers_resume">已\u2060停\u2060止\u00A0· 点\u2060击\u2060继\u2060续</string>
 </resources>

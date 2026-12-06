@@ -7,7 +7,7 @@
     <string name="tacho_rationale">声学转速表需要麦克风来听机器转动的声音。只在这一页打开时采集，不录音、不保存。</string>
 
     <string name="tacho_hold">锁定读数</string>
-    <string name="tacho_held">已锁定 · 点击继续</string>
+    <string name="tacho_held">已&#8288;锁&#8288;定&#160;· 点&#8288;击&#8288;继&#8288;续</string>
 
     <string name="tacho_status_filling">正在听</string>
     <string name="tacho_status_auto">自动选线</string>
@@ -17,7 +17,7 @@
     <string name="tacho_status_held">已锁定</string>
     <string name="tacho_status_no_signal">没有信号</string>
     <string name="tacho_status_unsupported">本机不支持</string>
-    <string name="tacho_unsupported_text">这台设备没有麦克风，测不了。</string>
+    <string name="tacho_unsupported_text">这台设备没有麦克风，测&#8288;不&#8288;了。</string>
     <string name="tacho_clipping">太响</string>
 
     <string name="tacho_unit_rpm">rpm</string>
@@ -36,7 +36,7 @@
 
     <string name="tacho_card_line">谱线</string>
     <string name="tacho_card_rps">每秒转数</string>
-    <string name="tacho_card_step">一格相当于</string>
+    <string name="tacho_card_step">每格</string>
     <string name="tacho_hz">%1$s&#160;Hz</string>
     <string name="tacho_rpm">%1$s&#160;rpm</string>
 
@@ -48,7 +48,7 @@
     </string-array>
     <string name="tacho_count_blades">叶片数</string>
     <string name="tacho_count_cylinders">缸数</string>
-    <string name="tacho_events_hint">风扇、螺旋桨填叶片数；发动机填缸数。不知道就填 1，读数是「每分钟响几次」。</string>
+    <string name="tacho_events_hint">风扇、螺旋桨填叶片数；发动机填缸数。不知道就填 1，读数是「每&#8288;分&#8288;钟&#8288;响&#8288;几&#8288;次」。</string>
 
     <string name="tacho_lines_title">候选谱线</string>
     <string name="tacho_lines_empty">还没有找到谱线。</string>
@@ -68,6 +68,6 @@
 
     <string name="tacho_info_what">转动的机器在「转速 × 每转次数」处的那条谱线，换算成每分钟转数。</string>
     <string name="tacho_info_range">谱线 20&#160;Hz 到 10&#160;kHz。7 叶风扇约 170&#160;rpm 起；每转 1 次时 1200&#160;rpm 起，上到几十万转。</string>
-    <string name="tacho_info_error">频率分辨率约 1.5&#160;Hz，稳定的声音插值后约 ±0.2&#160;Hz；折成转速见读数卡「一格相当于」。</string>
+    <string name="tacho_info_error">频率分辨率约 1.5&#160;Hz，稳定的声音插值后约 ±0.2&#160;Hz；折成转速见读数卡「每格」。</string>
     <string name="tacho_info_failure">谱线选错读数就错：电机的电磁噪声（50&#160;Hz 的整数倍）、齿轮和换向器的声音都会混进来；基频太低听不到时，最低的候选可能是它的倍频。环境吵、转速忽高忽低时谱线会糊开。</string>
 </resources>

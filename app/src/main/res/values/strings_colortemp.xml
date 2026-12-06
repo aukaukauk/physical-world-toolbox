@@ -18,7 +18,7 @@
     <string name="colortemp_reading_description">相关色温约 %1$s\u00A0K，%2$s</string>
     <string name="colortemp_waiting">正在估算…</string>
     <string name="colortemp_opening">正在打开摄像头…</string>
-    <string name="colortemp_unsupported">这台手机的摄像头不提供估算色温需要的数据（没有色彩标定，也不能固定白平衡），没法估算。</string>
+    <string name="colortemp_unsupported">这台手机的摄像头不提供估算色温需要的数据（没有色彩标定，也不能固定白平衡），没法估\u2060算。</string>
     <string name="colortemp_dark">画面太暗，估算不可靠</string>
     <string name="colortemp_bright">画面太亮，估算不可靠</string>
     <string name="colortemp_out_of_range">超出约 2000–10000\u00A0K 的量程，只作参考</string>

@@ -33,7 +33,7 @@
     <string name="track_area">面积</string>
     <string name="track_points">点数</string>
     <string name="track_area_mu">约 %1$s 亩</string>
-    <string name="track_gap">离起点 %1$s\u00A0m</string>
+    <string name="track_gap">离\u2060起\u2060点 %1$s\u00A0m</string>
 
     <!-- 轨迹操作 -->
     <string name="track_actions">轨迹</string>
@@ -55,7 +55,7 @@
     <string name="track_start">开始记录</string>
     <string name="track_stop">停止记录</string>
     <string name="track_resume">继续记录</string>
-    <string name="track_undo">撤销最后一点</string>
+    <string name="track_undo">撤\u2060销最\u2060后一\u2060点</string>
 
     <!-- 说明卡 -->
     <string name="track_info_what">走过的路线长度、用时，以及走一圈围起来的面积。只画轨迹形状和比例尺网格，不显示地图。</string>

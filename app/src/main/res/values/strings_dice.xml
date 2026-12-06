@@ -6,14 +6,14 @@
     <string name="dice_close_info">关闭说明卡</string>
 
     <string name="dice_status_unsupported">本机不支持</string>
-    <string name="dice_unsupported_text">这台手机没有加速度计，摇不了。</string>
+    <string name="dice_unsupported_text">这台手机没有加速度计，摇&#8288;不&#8288;了。</string>
     <string name="dice_status_idle">等你摇</string>
     <string name="dice_status_shaking">摇动中</string>
     <string name="dice_status_tumbling">滚动中</string>
     <string name="dice_status_result">结果</string>
     <string name="dice_status_tap">等你点</string>
 
-    <string name="dice_hint_idle">摇一摇手机，或者点「掷一次」。摇得越猛，滚得越久。</string>
+    <string name="dice_hint_idle">摇一摇手机，或者点「掷&#8288;一&#8288;次」。摇得越猛，滚得越&#8288;久。</string>
     <string name="dice_hint_tumbling">停下来才出结果。</string>
     <string name="dice_hint_tap_only">加速度计没有读数，只能点「掷一次」。</string>
 

@@ -4,7 +4,7 @@
     <string name="doppler_show_info">查看说明卡</string>
     <string name="doppler_info_title">说明卡</string>
     <string name="doppler_close_info">关闭说明卡</string>
-    <string name="doppler_rationale">多普勒测速需要麦克风来听声源的频率。只在这一页点了开始以后才采集，不录音、不保存。</string>
+    <string name="doppler_rationale">多普勒测速需要麦克风来听声源的频率。只在这一页点了开始以后才采集，不录音、不保\u2060存。</string>
 
     <string-array name="doppler_modes">
         <item>双机</item>
@@ -31,7 +31,7 @@
     <string name="doppler_status_moving">在动</string>
     <string name="doppler_status_still">没动</string>
     <string name="doppler_status_unsupported">本机不支持</string>
-    <string name="doppler_unsupported_text">这台手机没有麦克风，测不了。</string>
+    <string name="doppler_unsupported_text">这台手机没有麦克风，测\u2060不\u2060了。</string>
     <string name="doppler_chip_clipped">削波</string>
 
     <string name="doppler_unit_speed">m/s</string>
@@ -39,7 +39,7 @@
     <string name="doppler_reading_description">速度 %1$s 米每秒</string>
     <string name="doppler_emit_description">发声频率 %1$s 千赫</string>
 
-    <string name="doppler_hint_idle_listen">另一台手机在这一页选「当声源」并开始，两边选同一个频率。</string>
+    <string name="doppler_hint_idle_listen">另一台手机在这一页选「当\u2060声\u2060源」并开始，两边选同一个频\u2060率。</string>
     <string name="doppler_hint_idle_emit">点开始后持续发声，给另一台手机听。</string>
     <string name="doppler_searching">没听到 %1$s 的声音。</string>
     <string name="doppler_searching_hint">让另一台开始发声，靠近到 2\u00A0m 内。</string>
@@ -53,18 +53,18 @@
     <string name="doppler_emitting">正在发 %1$s 的正弦波。</string>
     <string name="doppler_hint_idle_reflect">手机平放，手在底部扬声器前 10–40\u00A0cm。</string>
     <string name="doppler_self_test">正在听本机发出的 %1$s。</string>
-    <string name="doppler_weak">本机在 %1$s 收发太弱，这个模式用不了。</string>
+    <string name="doppler_weak">本机在 %1$s 收发太弱，这个模式用\u2060不\u2060了。</string>
     <string name="doppler_weak_hint">把媒体音量调大；还不行就换别的频率，6\u00A0kHz 最容易收发。</string>
     <string name="doppler_weak_hint_low">把媒体音量调大，别挡住底部的扬声器和麦克风。</string>
     <string name="doppler_reflect_zeroing">手先别动，手机放稳。</string>
     <string name="doppler_reflect_zeroing_slow">还没稳下来：手拿开，手机放在桌上别碰，旁边别有人走动。</string>
     <string name="doppler_reflect_tracking">只在手机前 30–50\u00A0cm 内灵敏。</string>
-    <string name="doppler_reflect_tracking_hint">手没动却一直显示在动：点「重新校零」。</string>
+    <string name="doppler_reflect_tracking_hint">手没动却一直显示在动：点「重\u2060新\u2060校\u2060零」。</string>
     <string name="doppler_clipped">麦克风顶到满幅了，把音量调小一点。</string>
     <string name="doppler_speaker_declared">系统声明这台手机的扬声器能放近超声。</string>
     <string name="doppler_speaker_undeclared">系统没有声明这台手机的扬声器能放近超声，放不放得出来要看另一台听不听得到。</string>
     <string name="doppler_mic_declared">系统声明这台手机的麦克风能收近超声。</string>
-    <string name="doppler_mic_undeclared">系统没有声明这台手机的麦克风能收近超声，不代表一定不行。</string>
+    <string name="doppler_mic_undeclared">系统没有声明这台手机的麦克风能收近超声，不代表一定不\u2060行。</string>
 
     <string name="doppler_max_approach">最快靠近</string>
     <string name="doppler_max_recede">最快离开</string>

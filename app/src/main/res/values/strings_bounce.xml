@@ -15,7 +15,7 @@
     <string name="bounce_status_waiting">等第一次落地</string>
     <string name="bounce_status_tracking">已听到 %1$d&#160;次</string>
     <string name="bounce_status_unsupported">本机不支持</string>
-    <string name="bounce_unsupported_text">这台设备没有麦克风，测不了。</string>
+    <string name="bounce_unsupported_text">这台设备没有麦克风，测&#8288;不&#8288;了。</string>
 
     <string name="bounce_reading_description">恢复系数 %1$s</string>
     <string name="bounce_summary">从约 %1$s 落下，听到 %2$d&#160;次落&#8288;地</string>
@@ -36,8 +36,8 @@
     <string name="bounce_hint_tracking">等它弹完，不要去接球。</string>
 
     <string name="bounce_card_drop">下落高度</string>
-    <string name="bounce_card_first">第一次弹起</string>
-    <string name="bounce_card_energy">每次保留能量</string>
+    <string name="bounce_card_first">首次弹起</string>
+    <string name="bounce_card_energy">保留能量</string>
 
     <string name="bounce_table_title">每次弹跳</string>
     <string name="bounce_table_empty">还没有结果。</string>

@@ -8,10 +8,10 @@
     <string name="recording_stop">停止 %1$s</string>
     <string name="recording_saving">正在保存…</string>
     <!-- 「录制中 · 1,234 行 · 56.3 KB」 -->
-    <string name="recording_live">录制中 · %1$s 行 · %2$s</string>
+    <string name="recording_live">录制中\u00A0· %1$s\u00A0行\u00A0· %2$s</string>
     <string name="recording_live_hint">只在这一页开着时录制，离开或切到后台会自动停止并保存</string>
     <!-- 「已保存到记录 · 2:13 · 6,650 行」 -->
-    <string name="recording_saved">已保存到记录 · %1$s · %2$s 行</string>
+    <string name="recording_saved">已保存到记录\u00A0· %1$s\u00A0· %2$s\u00A0行</string>
     <string name="recording_saved_left">离开了这一页，已自动停止并保存</string>
     <string name="recording_saved_source_lost">数据源中断，已自动停止并保存</string>
     <string name="recording_saved_row_limit">达到每条 2000 万行的上限，已自动停止</string>

@@ -7,7 +7,7 @@
     <string name="pairrange_rationale">双机声学测距要用麦克风听两台手机发出的声音。只在测量时采集，不录音、不保存。</string>
 
     <string name="pairrange_status_unsupported">本机不支持</string>
-    <string name="pairrange_unsupported_text">这台手机没有麦克风，测不了。</string>
+    <string name="pairrange_unsupported_text">这台手机没有麦克风，测\u2060不\u2060了。</string>
 
     <string name="pairrange_status_ready">未开始</string>
     <string name="pairrange_status_starting">准备中</string>
@@ -20,8 +20,8 @@
     <string name="pairrange_text_ready">两台手机都打开这一页，都点「开始」。</string>
     <string name="pairrange_text_starting">正在听本机发出的声音。</string>
     <string name="pairrange_text_not_heard">麦克风没听到本机发的声音：把媒体音量调大，拔掉耳机。</string>
-    <string name="pairrange_text_searching">每两三秒发一声，等另一台回应。</string>
-    <string name="pairrange_text_ranging">对方每次都在听到后 0.5 秒整回应。</string>
+    <string name="pairrange_text_searching">每两三秒发一声，等另一台回\u2060应。</string>
+    <string name="pairrange_text_ranging">对方每次都在听到后 0.5\u00A0秒整回\u2060应。</string>
     <string name="pairrange_text_lost">3 秒没有收到回应：对方停了、太远，或者中间被挡住。</string>
     <string name="pairrange_text_too_slow">这台手机的音频延迟太大，来不及在 0.5 秒内回应，当不了应答的一方。</string>
     <string name="pairrange_text_last">测量已停止，显示的是停止前的读数。</string>
@@ -32,14 +32,14 @@
     <string name="pairrange_unit_m">m</string>
     <string name="pairrange_reading_description">两台手机相距 %1$s 米</string>
 
-    <string name="pairrange_spread">最近 5 次波动</string>
+    <string name="pairrange_spread">5\u00A0次波动</string>
     <string name="pairrange_spread_value">±%1$s\u00A0cm</string>
-    <string name="pairrange_snr">对方信噪比</string>
+    <string name="pairrange_snr">信噪比</string>
     <string name="pairrange_snr_value">%1$s\u00A0dB</string>
     <string name="pairrange_reply_error">回应偏差</string>
     <string name="pairrange_reply_error_value">%1$s\u00A0µs</string>
 
-    <string name="pairrange_temp_caption">气温，用来算声速（现在 %1$d\u00A0m/s）</string>
+    <string name="pairrange_temp_caption">气温，用来算声速\n（现在 %1$d\u00A0m/\u2060s）</string>
     <string name="pairrange_colder">气温降低 1 度</string>
     <string name="pairrange_warmer">气温升高 1 度</string>
 

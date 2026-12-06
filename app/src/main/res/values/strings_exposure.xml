@@ -25,7 +25,7 @@
     <string name="exposure_reference">按入射式测光常数 C = 250 换算：EV = log₂(照度 × ISO ÷ 250)，快门 = f² ÷ 2^EV。把手机放在被摄体的位置、屏幕朝向相机测量。</string>
 
     <string name="exposure_lock">锁定测光</string>
-    <string name="exposure_locked">已锁定 · 点击继续</string>
+    <string name="exposure_locked">已\u2060锁\u2060定\u00A0· 点\u2060击\u2060继\u2060续</string>
 
     <string name="exposure_no_sensor">本机没有光线传感器，曝光计算无法使用。</string>
 
