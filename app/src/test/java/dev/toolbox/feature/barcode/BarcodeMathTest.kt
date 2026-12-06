@@ -54,6 +54,13 @@ class BarcodeMathTest {
         assertEquals(CodeResult.Invalid(CodeIssue.TOO_LONG, 32), BarcodeMath.checkCode128("x".repeat(33)))
     }
 
+    @Test
+    fun `code 128 of only spaces counts as empty`() {
+        assertEquals(CodeResult.Invalid(CodeIssue.EMPTY), BarcodeMath.checkCode128("   "))
+        assertEquals(CodeResult.Invalid(CodeIssue.EMPTY), BarcodeEncoder.build(BarcodeInputs(kind = CodeKind.CODE128, code128 = " ")))
+        assertNull(BarcodeMath.checkCode128(" A "))
+    }
+
     // ── Wi-Fi ──
 
     @Test
@@ -105,6 +112,18 @@ class BarcodeMathTest {
     }
 
     @Test
+    fun `shortening never splits an emoji in half`() {
+        // 61 个 UTF-16 单元：照数单元切，前半截停在高位代理上、后半截从低位代理开始
+        val text = "a" + "\uD83D\uDE00".repeat(30)
+        val short = BarcodeMath.ellipsizeMiddle(text)
+        val (head, tail) = short.split("…")
+        assertFalse(head.last().isHighSurrogate())
+        assertFalse(tail.first().isLowSurrogate())
+        assertEquals("a" + "\uD83D\uDE00".repeat(9), head)
+        assertEquals("\uD83D\uDE00".repeat(9), tail)
+    }
+
+    @Test
     fun `summary hides the wifi password and groups ean`() {
         val wifi = BarcodeInputs(kind = CodeKind.WIFI, ssid = "Home", password = "secret12")
         assertEquals("Home", BarcodeMath.summary(wifi, BarcodeEncoder.build(wifi)))
@@ -112,6 +131,14 @@ class BarcodeMathTest {
         assertEquals("6 901234 567892", BarcodeMath.summary(ean, BarcodeEncoder.build(ean)))
         val empty = BarcodeInputs(kind = CodeKind.TEXT)
         assertNull(BarcodeMath.summary(empty, BarcodeEncoder.build(empty)))
+    }
+
+    @Test
+    fun `code 128 summary shows the spaces that are encoded`() {
+        val inner = BarcodeInputs(kind = CodeKind.CODE128, code128 = "A  B")
+        assertEquals("A  B", BarcodeMath.summary(inner, BarcodeEncoder.build(inner)))
+        val padded = BarcodeInputs(kind = CodeKind.CODE128, code128 = "SN12345 ")
+        assertEquals("SN12345 ", BarcodeMath.summary(padded, BarcodeEncoder.build(padded)))
     }
 
     @Test
@@ -144,9 +171,13 @@ class BarcodeMathTest {
         assertEquals(InputHint.EanAuto(alert = true), InputHint.of(ean, BarcodeEncoder.build(ean), null))
         val emptyEan = BarcodeInputs(kind = CodeKind.EAN13)
         assertEquals(InputHint.EanAuto(alert = false), InputHint.of(emptyEan, BarcodeEncoder.build(emptyEan), null))
-        // 名称没填时 Wi-Fi 用量记 0
+        // 名称没填时 Wi-Fi 用量记 0；还没填名称和空着的文字框一样，不用警示色
         val noSsid = BarcodeInputs(kind = CodeKind.WIFI)
-        assertEquals(InputHint.Bytes(0, 512, alert = true), InputHint.of(noSsid, BarcodeEncoder.build(noSsid), null))
+        assertEquals(InputHint.Bytes(0, 512, alert = false), InputHint.of(noSsid, BarcodeEncoder.build(noSsid), null))
+        // 填了名称、缺密码才算内容不合规
+        val noPassword = BarcodeInputs(kind = CodeKind.WIFI, ssid = "Home")
+        val hint = InputHint.of(noPassword, BarcodeEncoder.build(noPassword), null)
+        assertTrue(hint is InputHint.Bytes && hint.alert)
     }
 
     // ── 版面 ──

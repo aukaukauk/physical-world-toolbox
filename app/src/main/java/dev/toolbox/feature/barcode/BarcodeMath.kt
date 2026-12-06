@@ -151,9 +151,9 @@ object BarcodeMath {
     /** Code 128 只收可打印 ASCII（空格到 `~`），这里不做功能字符和扩展字符。 */
     fun isCode128Char(c: Char): Boolean = c.code in 0x20..0x7E
 
-    /** 合规返回 null，否则返回问题。 */
+    /** 合规返回 null，否则返回问题。只有空格时也当没填：条码下面不印字，摘要里空格看不出来，用户无从核对。 */
     fun checkCode128(text: String): CodeResult.Invalid? = when {
-        text.isEmpty() -> CodeResult.Invalid(CodeIssue.EMPTY)
+        text.isBlank() -> CodeResult.Invalid(CodeIssue.EMPTY)
         !text.all(::isCode128Char) -> CodeResult.Invalid(CodeIssue.CODE128_BAD_CHAR)
         text.length > CODE128_MAX_CHARS -> CodeResult.Invalid(CodeIssue.TOO_LONG, CODE128_MAX_CHARS)
         else -> null
@@ -205,12 +205,14 @@ object BarcodeMath {
 
     // ── 显示 ──
 
-    /** 过长的文字中间省略，换行换成空格，让摘要只占一行。 */
+    /** 过长的文字中间省略，换行换成空格，让摘要只占一行。切口不落在代理对中间，免得表情符号被切成半个。 */
     fun ellipsizeMiddle(text: String, max: Int = SUMMARY_MAX_CHARS): String {
         val flat = text.replace(Regex("\\s+"), " ").trim()
         if (flat.length <= max) return flat
-        val head = (max - 1) / 2 + (max - 1) % 2
-        val tail = (max - 1) / 2
+        var head = (max - 1) / 2 + (max - 1) % 2
+        var tail = (max - 1) / 2
+        if (head > 0 && flat[head - 1].isHighSurrogate()) head--
+        if (tail > 0 && flat[flat.length - tail].isLowSurrogate()) tail--
         return flat.take(head) + "…" + flat.takeLast(tail)
     }
 
@@ -218,11 +220,12 @@ object BarcodeMath {
 
     /**
      * 读数区里那行内容摘要；结果无效时为 null（页面改写原因）。
-     * Wi-Fi 只给名称（页面再加「Wi-Fi：」前缀），不显示密码；EAN-13 写补全后的 13 位并分组；其余写原文，过长中间省略。
+     * Wi-Fi 只给名称（页面再加「Wi-Fi：」前缀），不显示密码；EAN-13 写补全后的 13 位并分组；
+     * Code 128 照原样写（最多 32 个可打印字符，放得下一行，空格也要看得出）；其余写原文，过长中间省略。
      */
     fun summary(inputs: BarcodeInputs, result: CodeResult): String? = when (result) {
         is CodeResult.Invalid -> null
-        is CodeResult.Linear -> if (inputs.kind == CodeKind.EAN13) groupEan(result.text) else ellipsizeMiddle(result.text)
+        is CodeResult.Linear -> if (inputs.kind == CodeKind.EAN13) groupEan(result.text) else result.text
         is CodeResult.Qr -> ellipsizeMiddle(if (inputs.kind == CodeKind.WIFI) inputs.ssid else inputs.text)
     }
 
@@ -262,10 +265,12 @@ sealed interface InputHint {
     companion object {
         /**
          * 取哪条提示：WPA 密码长度可疑 > 全屏线太细 > 平常的用量提示（内容不合规时标成警示色）。
+         * 什么都没填、Wi-Fi 还没填名称都不算不合规：页面一打开就是这样，不该是警示色。
          * [fullscreenModulePx] 是全屏时每个模块的像素数，不知道时传 null。
          */
         fun of(inputs: BarcodeInputs, result: CodeResult, fullscreenModulePx: Int?): InputHint {
-            val invalid = result is CodeResult.Invalid && result.issue != CodeIssue.EMPTY
+            val invalid = result is CodeResult.Invalid &&
+                result.issue != CodeIssue.EMPTY && result.issue != CodeIssue.WIFI_NO_SSID
             if (result !is CodeResult.Invalid && BarcodeMath.wpaLengthSuspicious(inputs)) return WpaLength
             if (result !is CodeResult.Invalid && fullscreenModulePx != null &&
                 fullscreenModulePx < BarcodeLayout.thinThreshold(inputs.kind)
