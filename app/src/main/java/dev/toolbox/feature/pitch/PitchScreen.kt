@@ -4,8 +4,6 @@ import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.Animatable
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -20,7 +18,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
@@ -59,7 +56,6 @@ import dev.toolbox.ui.components.ReadingCard
 import dev.toolbox.ui.components.ReadingCardRow
 import dev.toolbox.ui.components.ReadingCardSize
 import dev.toolbox.ui.components.SecondaryActionButton
-import dev.toolbox.ui.components.StatusChip
 import dev.toolbox.ui.components.ToolActionRow
 import dev.toolbox.ui.components.ToolScaffold
 import dev.toolbox.ui.theme.ToolboxDimens
@@ -86,7 +82,7 @@ fun PitchRoute(nav: AppNavigator) {
 }
 
 /**
- * 音调侦测页面（无状态）：主读数区（参考音高、音名、频率、±50 音分的偏差条）、三格读数（偏差、八度、清晰度）、
+ * 音调侦测页面（无状态）：主读数区（音名、频率、±50 音分的偏差条）、三格读数（偏差、八度、清晰度）、
  * 参考音高的选择、参照说明。
  */
 @Composable
@@ -167,7 +163,7 @@ fun PitchScreen(
                     containerColor = category.container,
                 )
                 is PanelSlot.Failure -> MicFailurePanel(shown.failure, onRetry)
-                PanelSlot.Reading -> PitchPanel(state.reading, state.status, state.referenceHz)
+                PanelSlot.Reading -> PitchPanel(state.reading, state.status)
             }
         }
         val reading = state.reading
@@ -202,51 +198,35 @@ fun PitchScreen(
 }
 
 /**
- * 主读数区：参考音高标签和状态、音名 + 频率、偏差条（±50 音分）。
- * 没有读数时音名和频率是「—」，偏差条上没有圆点，右上角说明原因（声音太小、没有明确的音高……）。
+ * 主读数区：音名 + 频率、偏差条（±50 音分）。
+ * 没有读数时音名是「—」，频率的位置说明原因（声音太小、没有明确的音高……），偏差条上没有圆点。
  */
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun PitchPanel(reading: PitchReading?, status: PitchStatus, referenceHz: Int) {
+private fun PitchPanel(reading: PitchReading?, status: PitchStatus) {
     val category = Category.SOUND.color
     val typography = ToolboxTheme.typography
     val colors = ToolboxTheme.colors
     val missing = stringResource(R.string.value_missing)
     InstrumentPanel(category.container, verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        FlowRow(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalArrangement = Arrangement.spacedBy(6.dp),
-            itemVerticalAlignment = Alignment.CenterVertically,
-        ) {
-            StatusChip(stringResource(R.string.pitch_reference_chip, PitchMath.formatReference(referenceHz)))
-            val statusText = when {
-                reading != null -> null
-                status == PitchStatus.QUIET -> R.string.pitch_status_quiet
-                status == PitchStatus.UNCLEAR -> R.string.pitch_status_unclear
-                status == PitchStatus.NO_SIGNAL -> R.string.pitch_no_signal
+        // 为什么没有读数，只在没有读数时显示
+        val statusText = stringResource(
+            when (status) {
+                PitchStatus.QUIET -> R.string.pitch_status_quiet
+                PitchStatus.UNCLEAR -> R.string.pitch_status_unclear
+                PitchStatus.NO_SIGNAL -> R.string.pitch_no_signal
                 else -> R.string.pitch_status_listening
-            }
-            if (statusText != null) {
-                Text(
-                    text = stringResource(statusText),
-                    style = typography.sectionLabel,
-                    color = category.onContainerSecondary,
-                    modifier = Modifier.padding(vertical = 6.dp),
-                )
-            }
-        }
+            },
+        )
         val note = reading?.let { PitchMath.noteLabel(it.midi) } ?: missing
-        val hz = reading?.let { PitchMath.formatHz(it.frequencyHz) } ?: missing
         val description = if (reading != null) {
             stringResource(
                 R.string.pitch_reading_description,
                 note,
-                hz,
+                PitchMath.formatHz(reading.frequencyHz),
                 PitchMath.formatCents(reading.centsShown),
             )
         } else {
-            stringResource(R.string.pitch_no_reading_description)
+            stringResource(R.string.pitch_no_reading_description, statusText)
         }
         Row(Modifier.fillMaxWidth().semantics(mergeDescendants = true) { contentDescription = description }) {
             NumericText(
@@ -258,13 +238,23 @@ private fun PitchPanel(reading: PitchReading?, status: PitchStatus, referenceHz:
                     .alignByBaseline(),
             )
             Spacer(Modifier.width(12.dp))
-            NumericText(
-                text = stringResource(R.string.pitch_hz, hz),
-                style = typography.readingStat,
-                color = colors.ink,
-                modifier = Modifier.alignByBaseline(),
-                autoShrink = false,
-            )
+            if (reading != null) {
+                NumericText(
+                    text = stringResource(R.string.pitch_hz, PitchMath.formatHz(reading.frequencyHz)),
+                    style = typography.readingStat,
+                    color = colors.ink,
+                    modifier = Modifier.alignByBaseline(),
+                    autoShrink = false,
+                )
+            } else {
+                // 和音名底边对齐；它比音名先量，太长时自己折行，音名的「—」用剩下的宽度
+                Text(
+                    text = statusText,
+                    style = typography.bodyStrong,
+                    color = category.onContainerSecondary,
+                    modifier = Modifier.alignByBaseline(),
+                )
+            }
         }
         CentsBar(reading?.cents)
         // 「没有信号」的说明（数字静音，进入有延时、退出立刻，不会来回闪）连同上面的间距一起展开、收起

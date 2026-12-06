@@ -8,8 +8,6 @@
     <string name="sound_info_title">说明卡</string>
     <string name="sound_close_info">关闭说明卡</string>
 
-    <string name="sound_uncalibrated">未校准 · 相对值</string>
-    <string name="sound_calibrated">已校准 · %1$s&#160;dB</string>
     <string name="sound_calibrate_action">校准</string>
     <string name="sound_clipping">声音过大，读数偏低</string>
     <string name="sound_unit_dba">dB(A)</string>
@@ -40,6 +38,10 @@
     <string name="sound_axis_20k">20&#160;kHz</string>
     <string name="sound_spectrum_description">频谱，20 赫兹到 20 千赫兹，峰值 %1$s</string>
 
+    <!-- 页面底部的「参照」，下面是「校准」按钮 -->
+    <string name="sound_note_uncalibrated">没有校准，读数是相对值：按麦克风的标称灵敏度换算，不同手机之间常差几&#160;dB，不能直接比较。手边有可信的声级计时，可以对比校准。</string>
+    <string name="sound_note_calibrated">已校准，当前音源偏移 %1$s&#160;dB。校准只修正灵敏度，麦克风频率响应的偏差还在。</string>
+
     <!-- 音源名称，MicrophoneSource 也用 -->
     <string name="sound_source_unprocessed">未处理</string>
     <string name="sound_source_voice_recognition">语音识别</string>
@@ -50,7 +52,7 @@
     <string name="sound_info_range_label">范围</string>
     <string name="sound_info_range">下限是手机麦克风自身的噪声，一般在 30–40&#160;dB(A)，更安静的环境读不出来。上限是麦克风满幅（0&#160;dBFS），对应的分贝数取决于音源，再大就削波，会出现红色提示。频谱的频率分辨率约 11.7&#160;Hz（48&#160;kHz 采样）。</string>
     <string name="sound_info_error_label">误差</string>
-    <string name="sound_info_error">默认按 Android 兼容性规范对当前音源给出的标称灵敏度换算（「语音识别」是 1&#160;kHz 时 90&#160;dB 对应 −22.4&#160;dBFS，「未处理」是 94&#160;dB 对应 −36&#160;dBFS）。不同手机的实际灵敏度常差几 dB，麦克风的频率响应也不平，所以读数只是近似值，不同手机之间不能直接比较。点主读数区左上角的标签，可以和一台可信的声级计（如 Apple Watch 的「噪声」）对比校准，偏移按音源分别保存，最多 ±15&#160;dB；校准只修正灵敏度，频率响应的偏差还在。当前音源：%1$s，%2$s。</string>
+    <string name="sound_info_error">默认按 Android 兼容性规范对当前音源给出的标称灵敏度换算（「语音识别」是 1&#160;kHz 时 90&#160;dB 对应 −22.4&#160;dBFS，「未处理」是 94&#160;dB 对应 −36&#160;dBFS）。不同手机的实际灵敏度常差几 dB，麦克风的频率响应也不平，所以读数只是近似值，不同手机之间不能直接比较。点页面下方「参照」里的「校准」，可以和一台可信的声级计（如 Apple Watch 的「噪声」）对比校准，偏移按音源分别保存，最多 ±15&#160;dB；校准只修正灵敏度，频率响应的偏差还在。当前音源：%1$s，%2$s。</string>
     <string name="sound_info_error_uncalibrated">未校准</string>
     <string name="sound_info_error_calibrated">已校准，偏移 %1$s&#160;dB</string>
 

@@ -194,6 +194,53 @@ class ScopeMathTest {
     }
 
     @Test
+    fun `axis labels mark the edges and grid lines from top to bottom`() {
+        // 0.05 FS / 格：上沿 +0.10，第一条横格线 +0.05，中线 0，往下对称
+        assertEquals(listOf("+0.10", "+0.05", "0", "−0.05", "−0.10"), ScopeMath.axisLabels(0.05f))
+        assertEquals(listOf("+0.2", "+0.1", "0", "−0.1", "−0.2"), ScopeMath.axisLabels(0.1f))
+        assertEquals(listOf("+1.0", "+0.5", "0", "−0.5", "−1.0"), ScopeMath.axisLabels(0.5f))
+        assertEquals(listOf("+2", "+1", "0", "−1", "−2"), ScopeMath.axisLabels(1f))
+        assertEquals(listOf("+0.0010", "+0.0005", "0", "−0.0005", "−0.0010"), ScopeMath.axisLabels(0.0005f))
+        assertEquals(listOf("+0.0002", "+0.0001", "0", "−0.0001", "−0.0002"), ScopeMath.axisLabels(0.0001f))
+        // 不在档位里的量程按四位小数
+        assertEquals(listOf("+0.0600", "+0.0300", "0", "−0.0300", "−0.0600"), ScopeMath.axisLabels(0.03f))
+    }
+
+    @Test
+    fun `axis labels agree with every scale step`() {
+        val half = ScopeMath.DIVISIONS_Y / 2
+        for (s in ScopeMath.SCALE_STEPS) {
+            val labels = ScopeMath.axisLabels(s)
+            assertEquals(ScopeMath.DIVISIONS_Y + 1, labels.size)
+            assertEquals("0", labels[half])
+            // 第一条横格线上的刻度就是量程本身，和下面「每格多少 FS」的写法一致
+            assertEquals("+" + ScopeMath.formatScale(s), labels[half - 1])
+            for ((i, text) in labels.withIndex()) {
+                val k = half - i
+                assertEquals(text, k * s.toDouble(), text.replace('−', '-').toDouble(), s * 1e-3)
+                // 上下对称，只差符号；负号是 U+2212，不是连字符
+                if (k > 0) assertEquals("−" + text.removePrefix("+"), labels[ScopeMath.DIVISIONS_Y - i])
+                assertFalse(text, text.contains('-'))
+            }
+            // 同一组刻度的小数位数一样，上下排时小数点对齐
+            val decimals = labels.filter { it != "0" }.map { it.substringAfter('.', "").length }.toSet()
+            assertEquals(labels.toString(), 1, decimals.size)
+        }
+    }
+
+    @Test
+    fun `axis labels change with the auto range`() {
+        val t = ScaleTracker()
+        assertEquals("+0.4", ScopeMath.axisLabels(t.update(0.3f, 0.02)).first())
+        // 声音变大立即换大一档，刻度跟着变
+        assertEquals("+1.0", ScopeMath.axisLabels(t.update(0.6f, 0.02)).first())
+        // 变小要等一会儿才换回去
+        assertEquals("+1.0", ScopeMath.axisLabels(t.update(0.05f, 0.02)).first())
+        repeat(40) { t.update(0.05f, 0.02) }
+        assertEquals("+0.10", ScopeMath.axisLabels(t.scale).first())
+    }
+
+    @Test
     fun `formatting`() {
         assertEquals("0.05", ScopeMath.formatScale(0.05f))
         assertEquals("0.0002", ScopeMath.formatScale(0.0002f))

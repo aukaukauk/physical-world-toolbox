@@ -56,7 +56,7 @@ data class ScopeSnapshot(
 )
 
 /**
- * 示波器的纯计算：触发、取一段波形、峰峰值、RMS、频率、纵向量程。不碰 Android，全部有单元测试。
+ * 示波器的纯计算：触发、取一段波形、峰峰值、RMS、频率、纵向量程和刻度。不碰 Android，全部有单元测试。
  *
  * **触发（上升沿，带回差）**：电平是缓冲的均值（交流耦合）。信号先低于「电平 − 回差」才算准备好，之后第一次
  * 回到电平以上就是一个上升沿，位置在前后两个采样之间线性插值，精确到小数个采样：1 ms / 格时一个采样是 1/48 格，
@@ -245,6 +245,21 @@ object ScopeMath {
     fun formatScale(scale: Float): String {
         val i = SCALE_STEPS.indexOfFirst { abs(it - scale) <= it * 1e-3f }
         return if (i >= 0) SCALE_LABELS[i] else String.format(Locale.ROOT, "%.4f", scale)
+    }
+
+    /**
+     * 纵轴刻度，从上到下 [DIVISIONS_Y] + 1 个，依次对着波形区的上沿、每条横格线、下沿：每格 [scale] FS 时是
+     * +2s、+s、0、−s、−2s。同一组刻度的小数位数和量程的文字一样（0.05 → 两位：「+0.10」「+0.05」），
+     * 刻度上下对齐时小数点也对齐；正数带「+」，负号用「−」（U+2212），0 不带符号和小数。
+     * 不在量程档位里的 [scale] 按四位小数写。
+     */
+    fun axisLabels(scale: Float): List<String> {
+        val i = SCALE_STEPS.indexOfFirst { abs(it - scale) <= it * 1e-3f }
+        val decimals = if (i >= 0) SCALE_LABELS[i].substringAfter('.', "").length else 4
+        val half = DIVISIONS_Y / 2
+        return (half downTo -half).map { k ->
+            if (k == 0) "0" else (if (k > 0) "+" else "−") + String.format(Locale.ROOT, "%.${decimals}f", abs(k) * scale.toDouble())
+        }
     }
 
     /** 均方 → dBFS（满幅方波 = 0 dBFS，满幅正弦 −3 dBFS），下限 −120。 */

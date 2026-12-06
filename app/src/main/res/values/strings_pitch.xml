@@ -7,7 +7,6 @@
     <string name="pitch_info_title">说明卡</string>
     <string name="pitch_close_info">关闭说明卡</string>
 
-    <string name="pitch_reference_chip">参考 A4 = %1$s&#160;Hz</string>
     <string name="pitch_hz">%1$s&#160;Hz</string>
     <string name="pitch_status_listening">正在听…</string>
     <string name="pitch_status_quiet">声音太小</string>
@@ -15,7 +14,7 @@
     <string name="pitch_no_signal">没有收到声音信号</string>
     <string name="pitch_no_signal_hint">麦克风送来的是完全的静音，这时不估计音高。可能是系统的麦克风开关关着，或者另一个 app 正在使用麦克风。</string>
     <string name="pitch_reading_description">%1$s，%2$s 赫兹，偏差 %3$s&#160;音分</string>
-    <string name="pitch_no_reading_description">没有读数</string>
+    <string name="pitch_no_reading_description">没有读数，%1$s</string>
 
     <string name="pitch_cents_axis_low">−50</string>
     <string name="pitch_cents_axis_label">音分</string>

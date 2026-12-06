@@ -12,10 +12,7 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -26,20 +23,19 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.tooling.preview.Preview
-import androidx.compose.ui.unit.Density
-import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.toolbox.R
@@ -64,6 +60,7 @@ import dev.toolbox.ui.components.HeroReading
 import dev.toolbox.ui.components.InfoSheet
 import dev.toolbox.ui.components.InfoSheetRow
 import dev.toolbox.ui.components.InstrumentPanel
+import dev.toolbox.ui.components.NoteBar
 import dev.toolbox.ui.components.NumericText
 import dev.toolbox.ui.components.PrimaryActionButton
 import dev.toolbox.ui.components.ReadingCard
@@ -71,10 +68,9 @@ import dev.toolbox.ui.components.ReadingCardRow
 import dev.toolbox.ui.components.ReadingCardSize
 import dev.toolbox.ui.components.RecordingActionRow
 import dev.toolbox.ui.components.SecondaryActionButton
+import dev.toolbox.ui.components.SmallPillButton
 import dev.toolbox.ui.components.StatusChip
 import dev.toolbox.ui.components.ToolScaffold
-import dev.toolbox.ui.components.ToolboxIcons
-import dev.toolbox.ui.components.pressable
 import dev.toolbox.ui.theme.ToolboxDimens
 import dev.toolbox.ui.theme.ToolboxTheme
 import dev.toolbox.ui.theme.collectAsStateWhenSettled
@@ -133,8 +129,8 @@ fun SoundLevelRoute(nav: AppNavigator) {
  * 读数每帧（约 20 ms）一变，所以底栏和说明卡的 lambda 只捕获它们自己用到的字段：
  * 读数变化时它们保持同一个实例，跳过重组，只有读数相关的几块跟着重组。
  *
- * 主读数区左上角的标签（「未校准 · 相对值」/「已校准 · −2.5 dB」）可以点，打开校准卡（[SoundCalibrationSheet]）。
- * 录制中这个标签不能点：改校准偏移会让录下的读数前后含义不同（每行也记了当时的偏移）。
+ * 页面底部的「参照」说明读数校准过没有，里面的「校准」按钮打开校准卡（[SoundCalibrationSheet]）。
+ * 录制中这个按钮不能点：改校准偏移会让录下的读数前后含义不同（每行也记了当时的偏移）。
  *
  * @param onRecord 录制按钮：没在录就开始，在录就停止。
  * @param recording 录制器的状态（`vm.recorder.state`），画按钮和上面的状态条。
@@ -233,7 +229,6 @@ fun SoundLevelScreen(
                             clipping = m?.clipping == true,
                             noSignal = m?.noSignal == true,
                             userOffsetDb = userOffsetDb,
-                            onCalibrate = if (recordingActive) null else ({ showCalibration = true }),
                         )
                     }
                 }
@@ -243,6 +238,11 @@ fun SoundLevelScreen(
                 // 传格式化好的文字：最小 / 平均 / 最大多数帧不变，文字相同时这一排跳过重组
                 StatsRow(min = formatDb(m?.minDb), avg = formatDb(m?.leqDb), max = formatDb(m?.maxDb))
                 SpectrumCard(m?.spectrum)
+                // 麦克风出错时没有主读数区，也没有读数可以对比，和录制中一样不能点
+                CalibrationNote(
+                    userOffsetDb = userOffsetDb,
+                    onCalibrate = if (recordingActive || failure != null) null else ({ showCalibration = true }),
+                )
             }
         }
     }
@@ -253,6 +253,29 @@ private sealed interface PanelSlot {
     data class Permission(val permission: PermissionUiState) : PanelSlot
     data class Failure(val failure: MicFailure) : PanelSlot
     data object Level : PanelSlot
+}
+
+/**
+ * 页面底部的「参照」：读数校准过没有（没校准时是相对值），下面是打开校准卡的按钮。
+ * [onCalibrate] 为 null 时按钮不能点。
+ */
+@Composable
+private fun CalibrationNote(userOffsetDb: Float, onCalibrate: (() -> Unit)?) {
+    NoteBar(
+        text = if (userOffsetDb == 0f) {
+            stringResource(R.string.sound_note_uncalibrated)
+        } else {
+            stringResource(R.string.sound_note_calibrated, formatOffset(userOffsetDb))
+        },
+        label = stringResource(R.string.ui_note_reference),
+    ) {
+        SmallPillButton(
+            text = stringResource(R.string.sound_calibrate_action),
+            onClick = { onCalibrate?.invoke() },
+            enabled = onCalibrate != null,
+            containerColor = ToolboxTheme.colors.track,
+        )
+    }
 }
 
 /** 最小 / 平均 / 最大三格，单位 dB(A) 写在标签里。null 显示「—」。 */
@@ -286,47 +309,32 @@ private fun soundInfoRows(audioSourceName: String, userOffsetDb: Float): List<In
 )
 
 /**
- * 主读数区：校准标签、物理参照、大读数（LAF，dB(A)）、24 段电平条。
+ * 主读数区：右上角的物理参照、大读数（LAF，dB(A)）、24 段电平条。
  *
  * @param level 当前 LAF（已含校准）；还没有读数或这一帧是数字静音时为 null，显示「—」。
  * @param noSignal 数字静音持续了一会儿，说明可能的原因。
  * @param userOffsetDb 当前音源的用户校准偏移，0 表示没校准。
- * @param onCalibrate 点校准标签：打开校准卡。录制中为 null，标签不能点。
  */
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun LevelPanel(level: Float?, clipping: Boolean, noSignal: Boolean, userOffsetDb: Float, onCalibrate: (() -> Unit)?) {
+private fun LevelPanel(level: Float?, clipping: Boolean, noSignal: Boolean, userOffsetDb: Float) {
     val category = Category.SOUND.color
     // 只把分档交给下面这一行：读数每帧都变，分档很少变，这一行就不用跟着重组
     val reference = level?.let(::referenceText)
     val calibrated = userOffsetDb != 0f
     InstrumentPanel(category.container) {
-        // 削波时读数偏低，物理参照没有意义，换成红色提示；放不下时换行
-        FlowRow(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = if (clipping) Arrangement.spacedBy(8.dp) else SpaceBetweenMinGap,
-            verticalArrangement = Arrangement.spacedBy(6.dp),
-            itemVerticalAlignment = Alignment.CenterVertically,
-        ) {
-            CalibrationChip(
-                text = if (calibrated) {
-                    stringResource(R.string.sound_calibrated, formatOffset(userOffsetDb))
-                } else {
-                    stringResource(R.string.sound_uncalibrated)
-                },
-                onClick = onCalibrate,
+        // 削波时读数偏低，物理参照没有意义，换成红色提示，叠在参照的位置上。参照这一行一直占着高度
+        // （没有读数时是空的，削波时看不见），它比红色标签略高，所以读数出现、消失、削波与否，主读数区都不跳
+        Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.CenterEnd) {
+            Text(
+                text = reference?.let { stringResource(R.string.sound_ref_format, stringResource(it)) }.orEmpty(),
+                style = ToolboxTheme.typography.sectionLabel,
+                color = category.onContainerSecondary,
+                // 和红色标签一样的上下留白
+                modifier = Modifier
+                    .padding(vertical = 6.dp)
+                    .then(if (clipping) Modifier.alpha(0f).clearAndSetSemantics { } else Modifier),
             )
-            if (clipping) {
-                StatusChip(stringResource(R.string.sound_clipping), tone = ChipTone.Alert)
-            } else if (reference != null) {
-                Text(
-                    text = stringResource(R.string.sound_ref_format, stringResource(reference)),
-                    style = ToolboxTheme.typography.sectionLabel,
-                    color = category.onContainerSecondary,
-                    // 和标签一样的上下留白：换行时，这一行和削波时的红色标签等高，主读数区不跳
-                    modifier = Modifier.padding(vertical = 6.dp),
-                )
-            }
+            if (clipping) StatusChip(stringResource(R.string.sound_clipping), tone = ChipTone.Alert)
         }
         val levelText = formatDb(level) ?: stringResource(R.string.value_missing)
         val description = stringResource(
@@ -361,41 +369,6 @@ private fun LevelPanel(level: Float?, clipping: Boolean, noSignal: Boolean, user
 private val PanelGap = 10.dp
 
 /**
- * 主读数区左上角的校准标签：样子和状态标签（深底白字的胶囊）一样，后面多一个「›」表示能点，点了打开校准卡。
- * 可点区域补到 48 dp 高，按下整块缩放。[onClick] 为 null（录制中）时不能点，也不画「›」。
- */
-@Composable
-private fun CalibrationChip(text: String, onClick: (() -> Unit)?) {
-    val colors = ToolboxTheme.colors
-    Box(
-        modifier = Modifier
-            .heightIn(min = ToolboxDimens.MinTouchTarget)
-            .pressable(enabled = onClick != null, onClickLabel = stringResource(R.string.sound_calibrate_action), onClick = { onClick?.invoke() }),
-        contentAlignment = Alignment.CenterStart,
-    ) {
-        Row(
-            modifier = Modifier
-                .clip(ToolboxTheme.shapes.pill)
-                .background(colors.inkFill)
-                .padding(start = 12.dp, end = 8.dp, top = 6.dp, bottom = 6.dp),
-            horizontalArrangement = Arrangement.spacedBy(4.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text(text = text, style = ToolboxTheme.typography.chip, color = colors.onInk)
-            // 返回箭头左右翻过来就是「›」
-            if (onClick != null) Icon(
-                imageVector = ToolboxIcons.Back,
-                contentDescription = null,
-                tint = colors.onInk,
-                modifier = Modifier
-                    .size(14.dp)
-                    .graphicsLayer { scaleX = -1f },
-            )
-        }
-    }
-}
-
-/**
  * 麦克风打不开或中途断了：占主读数区的位置，说明原因，给「重试」。不显示出错前的读数。
  */
 @Composable
@@ -421,14 +394,6 @@ private fun FailurePanel(failure: MicFailure, onRetry: () -> Unit) {
             modifier = Modifier.fillMaxWidth(),
         )
     }
-}
-
-/** 一行放得下时两端对齐、间距至少 8 dp；放不下时换行，换下去的那项靠左。 */
-private val SpaceBetweenMinGap = object : Arrangement.Horizontal {
-    override val spacing = 8.dp
-
-    override fun Density.arrange(totalSize: Int, sizes: IntArray, layoutDirection: LayoutDirection, outPositions: IntArray) =
-        with(Arrangement.SpaceBetween) { arrange(totalSize, sizes, layoutDirection, outPositions) }
 }
 
 private fun referenceText(spl: Float): Int = when (SoundMath.referenceBucket(spl)) {

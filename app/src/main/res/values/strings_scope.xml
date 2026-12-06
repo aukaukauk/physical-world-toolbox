@@ -7,7 +7,7 @@
     <string name="scope_info_title">说明卡</string>
     <string name="scope_close_info">关闭说明卡</string>
 
-    <string name="scope_timebase_chip">时基 %1$d&#160;ms / 格</string>
+    <string name="scope_timebase_label">时基 %1$d&#160;ms / 格</string>
     <string name="scope_triggered">触发 上升沿</string>
     <string name="scope_free_run">未触发 · 自由运行</string>
     <string name="scope_listening">正在听…</string>
@@ -15,12 +15,12 @@
     <string name="scope_no_signal_hint">麦克风送来的是完全的静音，没有波形可画。可能是系统的麦克风开关关着，或者另一个 app 正在使用麦克风。</string>
     <string name="scope_frozen_too_short">冻结时留下的采样不够这个时基的时间窗，换短一点的时基看。</string>
 
-    <string name="scope_waveform_description">麦克风实时波形，%1$s，%2$s</string>
-    <string name="scope_waveform_empty">麦克风实时波形，暂无波形</string>
+    <string name="scope_waveform_description">麦克风实时波形，%1$s，%2$s，%3$s</string>
+    <string name="scope_waveform_empty">麦克风实时波形，暂无波形，%1$s</string>
 
     <string name="scope_axis_start">0</string>
     <string name="scope_axis_scale">纵向 %1$s&#160;FS / 格</string>
-    <string name="scope_axis_scale_auto">纵向 自动</string>
+    <string name="scope_axis_unit">FS</string>
     <string name="scope_axis_end">%1$d&#160;ms</string>
 
     <string name="scope_peak_to_peak">峰峰值（FS）</string>

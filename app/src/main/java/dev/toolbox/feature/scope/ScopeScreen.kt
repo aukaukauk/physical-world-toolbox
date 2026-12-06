@@ -3,12 +3,12 @@ package dev.toolbox.feature.scope
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -17,10 +17,10 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
@@ -30,8 +30,13 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import dev.toolbox.R
 import dev.toolbox.core.appViewModel
@@ -57,7 +62,6 @@ import dev.toolbox.ui.components.ReadingCard
 import dev.toolbox.ui.components.ReadingCardRow
 import dev.toolbox.ui.components.ReadingCardSize
 import dev.toolbox.ui.components.SecondaryActionButton
-import dev.toolbox.ui.components.StatusChip
 import dev.toolbox.ui.components.ToolActionRow
 import dev.toolbox.ui.components.ToolScaffold
 import dev.toolbox.ui.theme.ToolboxDimens
@@ -87,7 +91,7 @@ fun ScopeRoute(nav: AppNavigator) {
 }
 
 /**
- * 示波器页面（无状态）：主读数区（时基、触发状态、波形）、三格读数（峰峰值、频率、RMS）、时基选择、参照说明。
+ * 示波器页面（无状态）：主读数区（波形、纵轴刻度、横轴和触发状态）、三格读数（峰峰值、频率、RMS）、时基选择、参照说明。
  */
 @Composable
 fun ScopeScreen(
@@ -205,18 +209,19 @@ fun ScopeScreen(
 }
 
 /**
- * 主读数区：时基标签和触发状态、波形（4 × 4 格）、横轴（0 到时间窗）和纵向量程。
- * 没有波形时只画格子，右上角说明原因（正在听、没有信号）。
+ * 主读数区：波形（4 × 4 格）和左边的纵轴刻度，下面一行是横轴（0 到时间窗）、触发状态和纵轴单位。
+ * 没有波形时只画格子，纵轴只标中线的 0，下面一行说明原因（正在听、没有信号）。
  */
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun ScopePanel(state: ScopeUiState) {
     val category = Category.SOUND.color
     val typography = ToolboxTheme.typography
     val trace = state.trace
     val timebase = state.timebase
+    val axis = remember(typography) { typography.numericAxis.copy(fontWeight = FontWeight.Bold) }
+    val unit = stringResource(R.string.scope_axis_unit)
+    val axisWidth = rememberAxisWidth(axis, unit)
     InstrumentPanel(category.container, verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        val chip = stringResource(R.string.scope_timebase_chip, timebase.millisPerDivision)
         val statusText = stringResource(
             when {
                 trace != null && state.triggered -> R.string.scope_triggered
@@ -225,30 +230,33 @@ private fun ScopePanel(state: ScopeUiState) {
                 else -> R.string.scope_listening
             },
         )
-        FlowRow(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.Start),
-            verticalArrangement = Arrangement.spacedBy(6.dp),
-            itemVerticalAlignment = Alignment.CenterVertically,
-        ) {
-            StatusChip(chip)
-            Text(
-                text = statusText,
-                style = typography.sectionLabel,
+        val description = if (trace != null) {
+            stringResource(
+                R.string.scope_waveform_description,
+                stringResource(R.string.scope_timebase_label, timebase.millisPerDivision),
+                stringResource(R.string.scope_axis_scale, ScopeMath.formatScale(state.scale)),
+                statusText,
+            )
+        } else {
+            stringResource(R.string.scope_waveform_empty, statusText)
+        }
+        Row(Modifier.fillMaxWidth()) {
+            VerticalAxis(
+                labels = remember(state.scale) { ScopeMath.axisLabels(state.scale) },
+                showScale = trace != null,
+                style = axis,
                 color = category.onContainerSecondary,
-                modifier = Modifier.padding(vertical = 6.dp),
+                modifier = Modifier.width(axisWidth),
+            )
+            Spacer(Modifier.width(AxisGap))
+            Waveform(
+                trace = trace,
+                scale = state.scale,
+                modifier = Modifier
+                    .weight(1f)
+                    .semantics { contentDescription = description },
             )
         }
-        val description = if (trace != null) {
-            stringResource(R.string.scope_waveform_description, chip, statusText)
-        } else {
-            stringResource(R.string.scope_waveform_empty)
-        }
-        Waveform(
-            trace = trace,
-            scale = state.scale,
-            modifier = Modifier.semantics { contentDescription = description },
-        )
         val hint = when {
             state.frozen && trace == null -> R.string.scope_frozen_too_short
             trace == null && state.noSignal -> R.string.scope_no_signal_hint
@@ -259,27 +267,76 @@ private fun ScopePanel(state: ScopeUiState) {
             value = hint,
             gap = PanelGap,
             above = {
-                Row(Modifier.fillMaxWidth().clearAndSetSemantics { }, horizontalArrangement = Arrangement.SpaceBetween) {
-                    val axis = remember(typography) { typography.numericAxis.copy(fontWeight = FontWeight.Bold) }
-                    Text(stringResource(R.string.scope_axis_start), style = axis, color = category.onContainerSecondary)
+                // 横轴和波形左右对齐；纵轴下面的空位写纵轴的单位
+                Row(Modifier.fillMaxWidth().clearAndSetSemantics { }) {
                     Text(
-                        text = if (trace != null) {
-                            stringResource(R.string.scope_axis_scale, ScopeMath.formatScale(state.scale))
-                        } else {
-                            stringResource(R.string.scope_axis_scale_auto)
-                        },
-                        style = typography.labelSmall,
-                        color = category.onContainerSecondary,
-                    )
-                    Text(
-                        stringResource(R.string.scope_axis_end, timebase.millisPerDivision * ScopeMath.DIVISIONS_X),
+                        text = unit,
                         style = axis,
                         color = category.onContainerSecondary,
+                        textAlign = TextAlign.End,
+                        modifier = Modifier.width(axisWidth),
                     )
+                    Spacer(Modifier.width(AxisGap))
+                    Row(Modifier.weight(1f), horizontalArrangement = Arrangement.SpaceBetween) {
+                        Text(stringResource(R.string.scope_axis_start), style = axis, color = category.onContainerSecondary)
+                        // 两头的刻度先量，触发状态用剩下的宽度，放不下时在中间折行
+                        Text(
+                            text = statusText,
+                            style = typography.labelSmall,
+                            color = category.onContainerSecondary,
+                            textAlign = TextAlign.Center,
+                            modifier = Modifier
+                                .weight(1f, fill = false)
+                                .padding(horizontal = 8.dp),
+                        )
+                        Text(
+                            stringResource(R.string.scope_axis_end, timebase.millisPerDivision * ScopeMath.DIVISIONS_X),
+                            style = axis,
+                            color = category.onContainerSecondary,
+                        )
+                    }
                 }
             },
         ) {
             Text(text = stringResource(it), style = typography.label, color = category.onContainerSecondary)
+        }
+    }
+}
+
+/**
+ * 纵轴刻度这一栏的宽度：取所有量程下最宽的刻度（和单位）。自动换挡时刻度的位数会变，栏宽固定，
+ * 波形和格子才不会跟着左右挪。只在字号、密度变了时重新量。
+ */
+@Composable
+private fun rememberAxisWidth(style: TextStyle, unit: String): Dp {
+    val measurer = rememberTextMeasurer()
+    val px = remember(measurer, style, unit) {
+        // 数字是等宽的（tnum），同样的写法字数越多越宽；正负号宽度可能不同，字数最多的几个都量
+        val labels = ScopeMath.SCALE_STEPS.flatMap { ScopeMath.axisLabels(it) }.distinct()
+        val longest = labels.maxOf { it.length }
+        (labels.filter { it.length == longest } + unit).maxOf { measurer.measure(it, style).size.width }
+    }
+    return with(LocalDensity.current) { px.toDp() }
+}
+
+/**
+ * 纵轴刻度（[ScopeMath.axisLabels]），右对齐，竖直方向对着波形区的上沿、横格线和下沿：
+ * 中间三个以格线为中心，最上、最下两个分别贴顶、贴底，不出波形区。
+ * 刻度文字只在量程变了时重新量；装饰性的，读屏念波形的说明（里面有每格多少 FS）。
+ *
+ * @param showScale 为 false（还没有波形）时只标中线的 0：这时量程没有意义。
+ */
+@Composable
+private fun VerticalAxis(labels: List<String>, showScale: Boolean, style: TextStyle, color: Color, modifier: Modifier = Modifier) {
+    val measurer = rememberTextMeasurer()
+    val layouts = remember(labels, measurer, style) { labels.map { measurer.measure(it, style) } }
+    val zero = ScopeMath.DIVISIONS_Y / 2
+    Canvas(modifier.height(WaveformHeight)) {
+        layouts.forEachIndexed { i, layout ->
+            if (!showScale && i != zero) return@forEachIndexed
+            val h = layout.size.height.toFloat()
+            val top = (size.height * i / ScopeMath.DIVISIONS_Y - h / 2f).coerceIn(0f, (size.height - h).coerceAtLeast(0f))
+            drawText(layout, color = color, topLeft = Offset(size.width - layout.size.width, top))
         }
     }
 }
@@ -293,6 +350,12 @@ private sealed interface PanelSlot {
 
 /** 读数区里各块之间的间距。 */
 private val PanelGap = 12.dp
+
+/** 波形区的高度。 */
+private val WaveformHeight = 200.dp
+
+/** 纵轴刻度和波形之间的间距。 */
+private val AxisGap = 6.dp
 
 /**
  * 波形区：4 × 4 的格子，波形从左到右是整个时间窗，纵向 ±[ScopeMath.DIVISIONS_Y] / 2 格（每格 [scale] FS）。
@@ -310,7 +373,7 @@ private fun Waveform(trace: ScopeTrace?, scale: Float, modifier: Modifier = Modi
     Canvas(
         modifier
             .fillMaxWidth()
-            .height(200.dp)
+            .height(WaveformHeight)
             .clipToBounds(),
     ) {
         val grid = 2.dp.toPx()
@@ -383,12 +446,12 @@ private fun MicFailurePanel(failure: MicFailure, onRetry: () -> Unit) {
 
 private val granted = PermissionUiState(AppPermission.MICROPHONE, PermissionStatus.Granted)
 
-/** 预览用：220 Hz 加一点三次谐波，5 ms / 格（20 ms 的时间窗）。 */
-private fun sampleTrace(): ScopeTrace {
+/** 预览用：220 Hz 加一点三次谐波，5 ms / 格（20 ms 的时间窗），峰值约 [amplitude] FS。 */
+private fun sampleTrace(amplitude: Double = 0.4): ScopeTrace {
     val n = ScopeMath.TRACE_POINTS
     val v = FloatArray(n) { k ->
         val phase = 2 * PI * 220.0 * (k.toDouble() / (n - 1) * 0.020)
-        (0.4 * (sin(phase) * 0.8 + 0.25 * sin(3 * phase + 0.6))).toFloat()
+        (amplitude * (sin(phase) * 0.8 + 0.25 * sin(3 * phase + 0.6))).toFloat()
     }
     return ScopeTrace(v, v.copyOf())
 }
@@ -410,6 +473,10 @@ private fun ScopePreview(state: ScopeUiState, permission: PermissionUiState = gr
 @Preview(name = "示波器 · 有波形", widthDp = 390, heightDp = 844)
 @Composable
 private fun ScopeTracePreview() = ScopePreview(sampleState)
+
+@Preview(name = "示波器 · 很安静 · 刻度四位小数", widthDp = 360, heightDp = 800)
+@Composable
+private fun ScopeQuietPreview() = ScopePreview(sampleState.copy(trace = sampleTrace(amplitude = 0.0008), scale = 0.0005f))
 
 @Preview(name = "示波器 · 已冻结 · 自由运行", widthDp = 390, heightDp = 844)
 @Composable
