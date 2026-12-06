@@ -63,6 +63,13 @@ class ClipperReaderTest {
     /** 取文件 4 的设置：类型在第 0 字节。 */
     private fun settings(type: Int) = ok("%02X00 00E0 0002 00".format(type).replace(" ", "").hexToByteArray())
 
+    /** 取文件 4 的设置，记录文件的完整应答：记录长度 32、最多 16 条、现在 [count] 条，各 3 字节、低字节在前。 */
+    private fun recordSettings(type: Int, count: Int) = ok(
+        ("%02X00 00E0 200000 100000".format(type) + "%02X%02X%02X".format(count and 0xFF, (count ushr 8) and 0xFF, count ushr 16))
+            .replace(" ", "")
+            .hexToByteArray(),
+    )
+
     private fun padded(hex: String, size: Int) = hex.hexToByteArray().copyOf(size)
 
     /** 一条行程记录，32 字节，多字节高字节在前。默认值就是下面「完整流程」里的那一条。 */
@@ -188,29 +195,31 @@ class ClipperReaderTest {
         // 无符号 32 位的最大值也换得出来
         assertEquals(2036, clipperTime(0xFFFFFFFF)!!.year)
         val winter = clipperTrips(file(trip(entry = 0xEB325A00, exit = 0))).single()
-        assertEquals(LocalDateTime.of(2025, 1, 15, 8, 0), winter.time)
+        assertEquals(LocalDateTime.of(2025, 1, 15, 8, 0), winter.transaction.time)
+        // 原始时间戳留着，排序用它
+        assertEquals(0xEB325A00, winter.timestamp)
     }
 
     @Test fun `a trip that left two records is shown once`() {
         val entry = 0xEBE70C98
         // 先只有进站、后来进出都有：留后面那条
         val tapOnThenBoth = clipperTrips(file(trip(fare = 100, exit = 0), trip(fare = 300)))
-        assertEquals(listOf(300L), tapOnThenBoth.map { it.amountMinor })
+        assertEquals(listOf(300L), tapOnThenBoth.map { it.transaction.amountMinor })
         // 都没有出站：留前面那条
         val neither = clipperTrips(file(trip(fare = 100, exit = 0), trip(fare = 200, exit = 0)))
-        assertEquals(listOf(100L), neither.map { it.amountMinor })
+        assertEquals(listOf(100L), neither.map { it.transaction.amountMinor })
         // 都有出站：留后面那条
         val both = clipperTrips(file(trip(fare = 100), trip(fare = 200, exit = 0xEBE71AA9)))
-        assertEquals(listOf(200L), both.map { it.amountMinor })
+        assertEquals(listOf(200L), both.map { it.transaction.amountMinor })
         // 先进出都有、后来只有进站：留有出站的前面那条
         val bothThenTapOn = clipperTrips(file(trip(fare = 100), trip(fare = 200, exit = 0)))
-        assertEquals(listOf(100L), bothThenTapOn.map { it.amountMinor })
+        assertEquals(listOf(100L), bothThenTapOn.map { it.transaction.amountMinor })
         // 进站时间不同的不合并；进站时间都是 0 的也不合并
         assertEquals(2, clipperTrips(file(trip(entry = entry), trip(entry = entry + 60))).size)
         assertEquals(2, clipperTrips(file(trip(entry = 0, exit = 0), trip(entry = 0, exit = 0))).size)
         // 三条进站时间相同：有出站的那条留下
         val three = clipperTrips(file(trip(fare = 100, exit = 0), trip(fare = 200), trip(fare = 300, exit = 0)))
-        assertEquals(listOf(200L), three.map { it.amountMinor })
+        assertEquals(listOf(200L), three.map { it.transaction.amountMinor })
     }
 
     @Test fun `empty trips, unsigned fares, missing stations and missing times`() {
@@ -263,13 +272,41 @@ class ClipperReaderTest {
         assertEquals(listOf(2L, 10L, 1L, 20L), cardOf(fake).transactions.map { it.amountMinor })
     }
 
+    @Test fun `records in the hour repeated when summer time ends keep their real order`() {
+        // 2025-11-02 凌晨 1 点到 2 点过两遍：01:30、01:50 是夏令时（UTC 08:30、08:50），01:10 是冬令时（UTC 09:10），最晚
+        val pdt0130 = 0xECB19508
+        val pdt0150 = 0xECB199B8
+        val pst0110 = 0xECB19E68
+        val fake = card(
+            "BD0E" to ok(file(trip(fare = 1, entry = pdt0130, exit = 0), trip(fare = 2, entry = pdt0150, exit = 0))),
+            "BD04" to ok(file(topUp(amount = 3, time = pst0110), size = 64)),
+        )
+        val txs = cardOf(fake).transactions
+        assertEquals(listOf(3L, 2L, 1L), txs.map { it.amountMinor })
+        assertEquals(
+            listOf(LocalDateTime.of(2025, 11, 2, 1, 10), LocalDateTime.of(2025, 11, 2, 1, 50), LocalDateTime.of(2025, 11, 2, 1, 30)),
+            txs.map { it.time },
+        )
+
+        // 截前 20 条也按真实先后：夏令时 01:01 到 01:20 的 20 条行程之外，冬令时 01:00（UTC 09:00）的充值最新，
+        // 要留下；被截掉的是夏令时 01:01 那条
+        val pdt0101 = 0xECB18E3C
+        val pst0100 = 0xECB19C10
+        val trips = Array(20) { trip(fare = it, entry = pdt0101 + 60L * it, exit = 0) }
+        val cut = card("BD0E" to ok(file(*trips, size = 640)), "BD04" to ok(file(topUp(amount = 999, time = pst0100), size = 32)))
+        val kept = cardOf(cut).transactions
+        assertEquals(listOf(999L) + (19 downTo 1).map { it.toLong() }, kept.map { it.amountMinor })
+        assertEquals(LocalDateTime.of(2025, 11, 2, 1, 0), kept.first().time)
+    }
+
     @Test fun `top-up records are cut at 32 bytes and skipped without a time`() {
         val records = clipperTopUps(file(topUp(), topUp(time = 0, amount = 500), topUp(agency = 0x02AB, amount = 0xFFFF), size = 100))
         assertEquals(2, records.size)
-        assertEquals(topUpTx, records[0])
+        assertEquals(topUpTx, records[0].transaction)
+        assertEquals(0xEBD72580, records[0].timestamp)
         // 金额是无符号的
-        assertEquals(65535L, records[1].amountMinor)
-        assertEquals(listOf(TransitCode(TransitCode.Kind.AGENCY, "02AB")), records[1].codes)
+        assertEquals(65535L, records[1].transaction.amountMinor)
+        assertEquals(listOf(TransitCode(TransitCode.Kind.AGENCY, "02AB")), records[1].transaction.codes)
         assertTrue(clipperTopUps(ByteArray(31)).isEmpty())
     }
 
@@ -427,6 +464,31 @@ class ClipperReaderTest {
         val backup = card("F504" to settings(0x01))
         assertEquals(2, cardOf(backup).transactions.size)
         assertFalse(backup.calls.contains("BB04"))
+    }
+
+    @Test fun `an empty record file of top-ups is not read and is not a gap`() {
+        // 循环、线性记录文件，设置说现在 0 条：读记录会回错误，不去读，也不算记录没读全
+        for (type in listOf(0x04, 0x03)) {
+            val empty = card("F504" to recordSettings(type, 0), "BB04" to refused(0xBE))
+            val clipper = cardOf(empty)
+            assertEquals(listOf(tripTx), clipper.transactions)
+            assertTrue(clipper.gaps.isEmpty())
+            assertEquals(-250L, clipper.balanceMinor)
+            assertEquals(listOf("BD02", "BD08", "BD01", "BD0E", "F504"), empty.calls)
+        }
+
+        // 有记录：照旧读记录
+        val some = card("F504" to recordSettings(0x04, 1), "BB04" to ok(file(topUp(), size = 32)))
+        assertEquals(listOf(tripTx, topUpTx), cardOf(some).transactions)
+        assertEquals(listOf("BD02", "BD08", "BD01", "BD0E", "F504", "BB04"), some.calls)
+        // 记录数的三个字节低字节在前：只有最高的那个字节不是 0 也不是空的
+        val many = card("F504" to recordSettings(0x04, 0x010000), "BB04" to ok(file(topUp(), size = 32)))
+        assertEquals(2, cardOf(many).transactions.size)
+        assertTrue(many.calls.contains("BB04"))
+
+        // 有记录、读的时候卡仍然回错误：照实记成被拒绝
+        val refusedRecords = cardOf(card("F504" to recordSettings(0x04, 2), "BB04" to refused(0xBE)))
+        assertEquals(listOf(gap(TransitPart.TRANSACTIONS, TransitGap.Cause.REFUSED, 0x91BE, read = 1)), refusedRecords.gaps)
     }
 
     @Test fun `a top-up file without settings is tried as data, then as records`() {
