@@ -378,13 +378,13 @@ private fun ContentCard(state: BeaconUiState, actions: BeaconActions) {
                     val draft = state.draft
                     when (format) {
                         BeaconFormat.IBEACON -> {
-                            BeaconField(stringResource(R.string.beacon_uuid_label), draft.uuid, actions.onUuid, UuidInput, editable)
+                            BeaconField(stringResource(R.string.beacon_uuid_label), draft.uuid, actions.onUuid, UuidInput, editable, multiLine = true)
                             BeaconField(stringResource(R.string.beacon_major_label), draft.major, actions.onMajor, UInt16Input, editable, numeric = true)
                             BeaconField(stringResource(R.string.beacon_minor_label), draft.minor, actions.onMinor, UInt16Input, editable, numeric = true)
                             MeasuredPowerStepper(draft.measuredPowerDbm, editable, actions.onStepMeasuredPower)
                         }
                         BeaconFormat.EDDYSTONE -> {
-                            BeaconField(stringResource(R.string.beacon_namespace_label), draft.namespace, actions.onNamespace, NamespaceInput, editable)
+                            BeaconField(stringResource(R.string.beacon_namespace_label), draft.namespace, actions.onNamespace, NamespaceInput, editable, multiLine = true)
                             BeaconField(stringResource(R.string.beacon_instance_label), draft.instance, actions.onInstance, InstanceInput, editable)
                             MeasuredPowerStepper(draft.measuredPowerDbm, editable, actions.onStepMeasuredPower)
                         }

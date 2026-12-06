@@ -69,6 +69,7 @@ import dev.toolbox.ui.components.MotionRow
 import dev.toolbox.ui.components.NoteBar
 import dev.toolbox.ui.components.OptionGroup
 import dev.toolbox.ui.components.PrimaryActionButton
+import dev.toolbox.ui.components.ScrollingOptionGroup
 import dev.toolbox.ui.components.SecondaryActionButton
 import dev.toolbox.ui.components.SegmentedToggle
 import dev.toolbox.ui.components.SmallPillButton
@@ -781,7 +782,7 @@ private fun SerialSettingsCard(
         )
         if (settings.mode == TerminalMode.TEXT) {
             Text(stringResource(R.string.usb_term_ending), style = typography.label, color = colors.inkSecondary)
-            OptionGroup(
+            ScrollingOptionGroup(
                 labels = listOf(
                     stringResource(R.string.usb_term_ending_none),
                     stringResource(R.string.usb_term_ending_cr),

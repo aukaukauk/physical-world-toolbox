@@ -106,6 +106,7 @@ import dev.toolbox.ui.components.rememberLastNonNull
 import dev.toolbox.ui.haptics.TransitionHaptic
 import dev.toolbox.ui.theme.ToolboxDimens
 import dev.toolbox.ui.theme.ToolboxTheme
+import dev.toolbox.ui.theme.headingLineBreak
 import dev.toolbox.ui.theme.pingPong
 import dev.toolbox.ui.theme.rememberLoopProgress
 import dev.toolbox.ui.theme.rememberPageLeaving
@@ -253,7 +254,7 @@ fun NfcScreen(
             )
             Text(
                 hintText(state),
-                style = typography.secondaryButton,
+                style = typography.secondaryButton.headingLineBreak(),
                 color = colors.ink,
                 textAlign = TextAlign.Center,
                 modifier = Modifier.fillMaxWidth(),
@@ -408,7 +409,7 @@ private fun ReadContent(read: ReadOutcome?) {
             val rows = buildList {
                 add(stringResource(R.string.nfc_key_type) to f.typeLabel)
                 add(stringResource(R.string.nfc_key_uid) to f.uid.ifEmpty { missing })
-                add(stringResource(R.string.nfc_key_techs) to f.techs.joinToString(" · ").ifEmpty { missing })
+                add(stringResource(R.string.nfc_key_techs) to f.techs.joinToString("\u00A0· ").ifEmpty { missing })
                 f.atqaSak?.let { add(stringResource(R.string.nfc_key_atqa_sak) to it) }
                 f.classic?.let { add(stringResource(R.string.nfc_key_storage) to classicText(it)) }
                 f.versionHex?.let { add(stringResource(R.string.nfc_key_version) to it) }
@@ -526,7 +527,7 @@ internal fun FieldRow(label: String, value: String) {
         Text(label, style = typography.sectionLabel, color = colors.inkSecondary)
         Text(
             value,
-            style = typography.numericLabel,
+            style = typography.numericLabel.headingLineBreak(),
             color = colors.ink,
             textAlign = TextAlign.End,
             modifier = Modifier.weight(1f),
@@ -913,7 +914,7 @@ private fun TransactionRow(tx: TransitTransaction, currency: TransitCurrency) {
     ) {
         Column(Modifier.weight(1f)) {
             Text(transitWhen(tx) ?: missing, style = typography.numericLabel, color = colors.ink)
-            Text(detail.joinToString(" · "), style = typography.label, color = colors.inkSecondary)
+            Text(detail.joinToString("\u00A0· "), style = typography.label, color = colors.inkSecondary)
         }
         Text(formatTransactionAmount(tx, currency) ?: missing, style = typography.readingInline, color = colors.ink)
     }

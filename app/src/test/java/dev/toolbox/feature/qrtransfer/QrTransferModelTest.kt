@@ -29,9 +29,9 @@ class QrTransferModelTest {
 
     @Test
     fun `sizes and rates are formatted with a dot`() {
-        assertEquals("86.4 KB", QrTransferFormat.bytes(86_400))
-        assertEquals("512 B", QrTransferFormat.bytes(512))
-        assertEquals("256 KB", QrTransferFormat.bytes(TransferContainer.MAX_DATA_BYTES))
+        assertEquals("86.4\u00A0KB", QrTransferFormat.bytes(86_400))
+        assertEquals("512\u00A0B", QrTransferFormat.bytes(512))
+        assertEquals("256\u00A0KB", QrTransferFormat.bytes(TransferContainer.MAX_DATA_BYTES))
         assertEquals("3.9", QrTransferFormat.kbPerSecond(QrTransferFormat.maxBytesPerSecond(Density.MEDIUM, 8)))
         assertEquals("1.9", QrTransferFormat.kbPerSecond(QrTransferFormat.maxBytesPerSecond(Density.SMALL, 8)))
         assertEquals("6.5", QrTransferFormat.kbPerSecond(QrTransferFormat.maxBytesPerSecond(Density.LARGE, 8)))

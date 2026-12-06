@@ -61,7 +61,7 @@
     <string name="blesensor_ad_bytes">字节</string>
     <string name="blesensor_ad_bytes_description">服务数据的字节：%1$s</string>
     <string name="blesensor_ad_update">更新</string>
-    <string name="blesensor_ad_update_value">每秒最多一次，读数没变不换包序号</string>
+    <string name="blesensor_ad_update_value">每秒最多一次，读\u2060数\u2060没\u2060变\u2060不\u2060换\u2060包\u2060序\u2060号</string>
     <string name="blesensor_ad_connectable">这一轮的广播可连接，另带环境传感服务的 UUID 0x181A。</string>
     <string name="blesensor_ad_not_connectable">这一轮的广播不可连接，只带 BTHome。</string>
 
@@ -70,9 +70,9 @@
     <string name="blesensor_gatt_service">环境传感</string>
     <string name="blesensor_gatt_service_value">0x181A</string>
     <string name="blesensor_gatt_pressure">气压 0x2A6D</string>
-    <string name="blesensor_gatt_pressure_value">可读、可订阅 · uint32，单位 0.1\u00A0Pa</string>
+    <string name="blesensor_gatt_pressure_value">可读、可订阅\nuint32，单位\u00A00.1\u00A0Pa</string>
     <string name="blesensor_gatt_lux">照度 0x2AFB</string>
-    <string name="blesensor_gatt_lux_value">可读、可订阅 · uint24，单位 0.01\u00A0lx</string>
+    <string name="blesensor_gatt_lux_value">可读、可订阅\nuint24，单位\u00A00.01\u00A0lx</string>
     <string name="blesensor_gatt_readers">读过或订阅过</string>
     <string name="blesensor_gatt_readers_none">0\u00A0台</string>
     <string name="blesensor_gatt_readers_value">%1$d\u00A0台（%2$s）</string>

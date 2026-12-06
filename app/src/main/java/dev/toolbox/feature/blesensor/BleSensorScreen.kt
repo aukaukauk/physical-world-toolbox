@@ -411,11 +411,11 @@ private fun ServiceCard(state: BleSensorUiState) {
         FieldRow(stringResource(R.string.blesensor_gatt_service), stringResource(R.string.blesensor_gatt_service_value))
         if (state.hasPressure) {
             Separator()
-            FieldRow(stringResource(R.string.blesensor_gatt_pressure), stringResource(R.string.blesensor_gatt_pressure_value))
+            StackedFieldRow(stringResource(R.string.blesensor_gatt_pressure), stringResource(R.string.blesensor_gatt_pressure_value))
         }
         if (state.hasLight) {
             Separator()
-            FieldRow(stringResource(R.string.blesensor_gatt_lux), stringResource(R.string.blesensor_gatt_lux_value))
+            StackedFieldRow(stringResource(R.string.blesensor_gatt_lux), stringResource(R.string.blesensor_gatt_lux_value))
         }
         Separator()
         val readers = state.readers
@@ -457,6 +457,22 @@ private fun FieldRow(label: String, value: String) {
             textAlign = TextAlign.End,
             modifier = Modifier.weight(1f),
         )
+    }
+}
+
+/** 标签在上、值在下的一行：值有两行，放在标签右边会挤成窄窄一列。和「字节」那一行同一种排法。 */
+@Composable
+private fun StackedFieldRow(label: String, value: String) {
+    val colors = ToolboxTheme.colors
+    val typography = ToolboxTheme.typography
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .semantics(mergeDescendants = true) { },
+        verticalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        Text(label, style = typography.sectionLabel, color = colors.inkSecondary)
+        Text(value, style = typography.numericLabel, color = colors.ink)
     }
 }
 

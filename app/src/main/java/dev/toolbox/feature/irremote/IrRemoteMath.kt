@@ -114,6 +114,16 @@ data class CustomCodeInput(
 fun encodeOrNull(code: IrCode, toggle: Boolean = false): IrPattern? =
     runCatching { IrEncoder.encode(code, toggle) }.getOrNull()
 
+/**
+ * 协议选项分三排：NEC 两种一排（「NEC 扩展」字多，两格才放得下一行），三星和 RC5 / RC6 一排，索尼三种一排。
+ * 每种协议必须出现在某一排里（单元测试核对），以后加协议时要记得放进去。
+ */
+val PROTOCOL_ROWS: List<List<IrProtocol>> = listOf(
+    listOf(IrProtocol.NEC, IrProtocol.NEC_EXTENDED),
+    listOf(IrProtocol.SAMSUNG32, IrProtocol.RC5, IrProtocol.RC6_MODE0),
+    listOf(IrProtocol.SONY12, IrProtocol.SONY15, IrProtocol.SONY20),
+)
+
 // ── Pronto ──
 
 sealed interface ProntoResult {
@@ -177,9 +187,8 @@ fun planSend(pattern: IrPattern, hasEmitter: Boolean, ranges: List<IntRange>): P
 
 // ── 格式化 ──
 
-/** 「38 kHz」「38.03 kHz」：整千赫不带小数，否则两位小数（Pronto 量化后的载波）。 */
-fun formatCarrier(hz: Int): String =
-    if (hz % 1000 == 0) "${hz / 1000} kHz" else String.format(Locale.ROOT, "%.2f kHz", hz / 1000.0)
+/** 「38 kHz」「38.03 kHz」（数和单位之间是不换行空格）：整千赫不带小数，否则两位小数（Pronto 量化后的载波）。 */
+fun formatCarrier(hz: Int): String = "${formatKhz(hz)}\u00A0kHz"
 
 /** 发射头公布的频段：「30–57 kHz」，单独的频点写一个数，几段用顿号隔开。 */
 fun formatRanges(ranges: List<IntRange>): String =
@@ -187,7 +196,8 @@ fun formatRanges(ranges: List<IntRange>): String =
         if (r.first == r.last) formatCarrier(r.first) else "${formatKhz(r.first)}–${formatCarrier(r.last)}"
     }
 
-private fun formatKhz(hz: Int): String =
+/** 只要数、不带单位：「38」「38.03」。 */
+internal fun formatKhz(hz: Int): String =
     if (hz % 1000 == 0) "${hz / 1000}" else String.format(Locale.ROOT, "%.2f", hz / 1000.0)
 
 /** 总时长，毫秒一位小数：「67.5」。 */

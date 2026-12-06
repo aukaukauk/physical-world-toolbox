@@ -522,7 +522,8 @@ private fun CheckCard(check: PassportCheck) {
         stringResource(R.string.passport_check_text) to hashText(check.text),
         stringResource(R.string.passport_check_photo) to hashText(check.photo),
         stringResource(R.string.passport_check_signature) to when (val s = check.signature) {
-            is SignatureRow.Valid -> stringResource(R.string.passport_signature_valid, s.algorithm)
+            // 算法名「SHA256withRSA」只在 with 前面可断，不从字母中间折开；原名留着给验签用
+            is SignatureRow.Valid -> stringResource(R.string.passport_signature_valid, s.algorithm.replace("with", "\u200Bwith"))
             SignatureRow.Invalid -> stringResource(R.string.passport_signature_invalid)
             SignatureRow.Unsupported -> stringResource(R.string.passport_signature_unsupported)
             SignatureRow.Unreadable -> stringResource(R.string.passport_signature_unreadable)

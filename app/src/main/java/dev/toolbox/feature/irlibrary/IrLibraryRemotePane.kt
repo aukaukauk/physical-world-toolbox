@@ -7,7 +7,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
@@ -48,6 +47,7 @@ import dev.toolbox.core.catalog.Category
 import dev.toolbox.feature.irremote.countdownSeconds
 import dev.toolbox.feature.irremote.formatCarrier
 import dev.toolbox.feature.irremote.formatClock
+import dev.toolbox.feature.irremote.formatKhz
 import dev.toolbox.feature.irremote.formatMillis
 import dev.toolbox.feature.irremote.formatRanges
 import dev.toolbox.ui.color
@@ -124,10 +124,10 @@ private fun KeysPanel(state: IrLibraryUiState, open: OpenRemote, actions: IrLibr
                 .fillMaxWidth()
                 .heightIn(min = 28.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
         ) {
+            // 遥控器名可以用到右边状态以外的全部宽度，放不下才折行；状态贴右
             StatusChip(open.title, modifier = Modifier.weight(1f, fill = false))
-            Spacer(Modifier.weight(1f))
             val run = state.macroRun
             Text(
                 text = when {
@@ -138,7 +138,9 @@ private fun KeysPanel(state: IrLibraryUiState, open: OpenRemote, actions: IrLibr
                 style = typography.bodyStrong,
                 color = category.onContainerSecondary,
                 textAlign = TextAlign.End,
-                modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+                modifier = Modifier
+                    .padding(start = 8.dp)
+                    .semantics { liveRegion = LiveRegionMode.Polite },
             )
         }
         val hint = when (state.tab) {
@@ -328,7 +330,7 @@ private fun KeysSection(state: IrLibraryUiState, open: OpenRemote, actions: IrLi
         )
         ReadingCard(
             stringResource(R.string.irlibrary_reading_carrier),
-            open.carriers.joinToString(" / ") { formatCarrier(it).removeSuffix(" kHz") }.ifEmpty { missing },
+            open.carriers.joinToString(" / ") { formatKhz(it) }.ifEmpty { missing },
             caption = stringResource(R.string.irlibrary_caption_khz),
             size = ReadingCardSize.Small,
         )

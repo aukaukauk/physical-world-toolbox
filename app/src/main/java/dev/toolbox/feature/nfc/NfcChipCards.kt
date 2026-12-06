@@ -13,7 +13,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.sp
 import dev.toolbox.R
 import dev.toolbox.core.nfc.ChipInspection
 import dev.toolbox.core.nfc.FelicaInfo
@@ -123,9 +125,10 @@ internal fun MemoryCard(memory: MemoryFacts) {
     ) {
         // 十六进制大段文本让读屏逐字念没法听，换成一句概括；读不出的页和密码页另有说明行
         val description = stringResource(R.string.nfc_chip_memory_description, memory.pages, shown.size)
+        // 等宽字体才能让页号、字节、ASCII 三列上下对齐；固定行高让带中文作用说明的行和其他行一样高
         Text(
             text,
-            style = typography.numericCaption,
+            style = typography.numericCaption.copy(fontFamily = FontFamily.Monospace, fontFeatureSettings = null, lineHeight = 18.sp),
             color = colors.ink,
             modifier = Modifier.semantics { contentDescription = description },
         )

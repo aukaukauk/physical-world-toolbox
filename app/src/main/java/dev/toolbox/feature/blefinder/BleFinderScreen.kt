@@ -420,16 +420,19 @@ private fun SeekContent(state: BleFinderUiState, actions: BleFinderActions) {
         gap = ToolboxDimens.SectionGapCompact,
         above = {
             ReadingCardRow {
+                // 单位放在读数下面，读数格里只有数，大字体下不用缩小
                 ReadingCard(
                     stringResource(R.string.blefinder_best),
-                    reading.bestDbm?.let { stringResource(R.string.blefinder_dbm, FinderFormat.dbm(it)) } ?: missing,
+                    reading.bestDbm?.let { FinderFormat.dbm(it) } ?: missing,
                     dark = true,
                     size = ReadingCardSize.Small,
+                    caption = stringResource(R.string.unit_dbm),
                 )
                 ReadingCard(
                     stringResource(R.string.blefinder_now),
-                    reading.rssiDbm?.let { stringResource(R.string.blefinder_dbm, FinderFormat.dbm(it)) } ?: missing,
+                    reading.rssiDbm?.let { FinderFormat.dbm(it) } ?: missing,
                     size = ReadingCardSize.Small,
+                    caption = stringResource(R.string.unit_dbm),
                 )
                 ReadingCard(
                     stringResource(R.string.blefinder_interval),

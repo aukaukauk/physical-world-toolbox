@@ -341,7 +341,7 @@ private fun ContentCard(
                         onText = { onInput(EmuInput.SSID, it) },
                     )
                     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Text(stringResource(R.string.tagemu_field_security), style = typography.label, color = colors.inkSecondary)
+                        Text(stringResource(R.string.tagemu_field_security), style = typography.bodyStrong, color = colors.ink)
                         OptionGroup(
                             labels = stringArrayResource(R.array.tagemu_security).toList(),
                             selectedIndex = inputs.security.ordinal,

@@ -106,8 +106,8 @@ fun formatMillis(micros: Long): String {
 fun formatRate(perSecond: Double): String =
     if (perSecond < 10) String.format(Locale.ROOT, "%.1f", perSecond) else String.format(Locale.ROOT, "%.0f", perSecond)
 
-/** 在找的卡：「A · B · F」。 */
-fun formatTypes(types: List<Char>): String = types.joinToString(" · ")
+/** 在找的卡：「A · B · F」（细空格，读数格里一行放得下）。 */
+fun formatTypes(types: List<Char>): String = types.joinToString("\u2009·\u2009")
 
 /** 每轮顺序：「A → B → F」。 */
 fun formatOrder(order: List<Char>): String = order.joinToString(" → ")

@@ -83,10 +83,12 @@ class IrRemoteMathTest {
 
     @Test
     fun `carrier and duration formatting`() {
-        assertEquals("38 kHz", formatCarrier(38_000))
-        assertEquals("38.03 kHz", formatCarrier(38_029))
-        assertEquals("30–57 kHz", formatRanges(listOf(30_000..57_000)))
-        assertEquals("36 kHz、38 kHz", formatRanges(listOf(38_000..38_000, 36_000..36_000)))
+        assertEquals("38\u00A0kHz", formatCarrier(38_000))
+        assertEquals("38.03\u00A0kHz", formatCarrier(38_029))
+        assertEquals("30–57\u00A0kHz", formatRanges(listOf(30_000..57_000)))
+        assertEquals("36\u00A0kHz、38\u00A0kHz", formatRanges(listOf(38_000..38_000, 36_000..36_000)))
+        assertEquals("38", formatKhz(38_000))
+        assertEquals("38.03", formatKhz(38_029))
         assertEquals("110.0", formatMillis(110_000))
         assertEquals("67.5", formatMillis(67_456))
         assertEquals("0.1%", formatShiftPercent(38_029, 38_000))
@@ -177,6 +179,13 @@ class IrRemoteMathTest {
         val onPanel = MAIN_KEYS + DIGIT_KEYS.filterNotNull()
         IrProfiles.all.forEach { profile -> assertTrue(onPanel.containsAll(profile.keys.keys)) }
         assertEquals(IrKey.entries.toSet(), onPanel.toSet())
+    }
+
+    @Test
+    fun `every protocol appears exactly once in the option rows`() {
+        val listed = PROTOCOL_ROWS.flatten()
+        assertEquals(IrProtocol.entries.toSet(), listed.toSet())
+        assertEquals(listed.size, listed.toSet().size)
     }
 
     @Test

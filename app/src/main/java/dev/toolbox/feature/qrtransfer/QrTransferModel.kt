@@ -221,8 +221,11 @@ object QrTransferFormat {
     /** 文字最多显示这么多个字，复制的是全文。 */
     const val TEXT_PREVIEW_CHARS = 2000
 
-    /** 「512 B」「86.4 KB」「256 KB」，和记录页同一套写法（1000 进位）。 */
-    fun bytes(bytes: Int): String = RecordFormat.bytes(bytes.toLong())
+    /**
+     * 「512 B」「86.4 KB」「256 KB」，和记录页同一套写法（1000 进位）。数和单位之间是不换行空格，
+     * 放进一句话里折行时不会把单位单独甩到下一行。
+     */
+    fun bytes(bytes: Int): String = RecordFormat.bytes(bytes.toLong()).replace(' ', '\u00A0')
 
     /** 每秒字节数 →「2.9」（KB/s 的数）。 */
     fun kbPerSecond(bytesPerSecond: Double): String = String.format(Locale.ROOT, "%.1f", bytesPerSecond / 1000.0)

@@ -330,7 +330,7 @@ private fun DroneCard(row: DroneRow) {
             }
         },
     ) {
-        KeyValueGrid(droneFields(row), columns = 3)
+        KeyValueGrid(droneFields(row))
     }
 }
 

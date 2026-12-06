@@ -282,19 +282,21 @@ private fun RemoteSection(state: IrRemoteUiState, actions: IrRemoteActions) {
                 .fillMaxWidth()
                 .heightIn(min = 28.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
         ) {
+            // 标签可以用到右边状态以外的全部宽度，放不下才折行；状态贴右
             StatusChip(
                 stringResource(R.string.irremote_profile_chip, profile.brand, profile.deviceKind, profileModel(profile.id)),
                 modifier = Modifier.weight(1f, fill = false),
             )
-            Spacer(Modifier.weight(1f))
             Text(
                 text = if (state.sending) stringResource(R.string.irremote_sending) else "",
                 style = typography.bodyStrong,
                 color = category.onContainerSecondary,
                 textAlign = TextAlign.End,
-                modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+                modifier = Modifier
+                    .padding(start = 8.dp)
+                    .semantics { liveRegion = LiveRegionMode.Polite },
             )
         }
         if (block != null) {
@@ -316,7 +318,7 @@ private fun RemoteSection(state: IrRemoteUiState, actions: IrRemoteActions) {
         )
         ReadingCard(
             stringResource(R.string.irremote_reading_carrier),
-            state.profileCarriers.joinToString(" / ") { formatCarrier(it).removeSuffix(" kHz") }.ifEmpty { stringResource(R.string.value_missing) },
+            state.profileCarriers.joinToString(" / ") { formatKhz(it) }.ifEmpty { stringResource(R.string.value_missing) },
             caption = "kHz",
             size = ReadingCardSize.Small,
         )
@@ -466,15 +468,12 @@ private fun keyText(key: IrKey): Pair<String, String> {
 
 // ── 自定义码 ──
 
-/** 协议选项分两排，每排四个。 */
-private val ProtocolRows: List<List<IrProtocol>> = IrProtocol.entries.chunked(4)
-
 @Composable
 private fun CustomSection(state: IrRemoteUiState, actions: IrRemoteActions) {
     val custom = state.custom
     val protocolNames = stringArrayResource(R.array.irremote_protocols)
     ControlCard(title = stringResource(R.string.irremote_protocol_title)) {
-        ProtocolRows.forEach { row ->
+        PROTOCOL_ROWS.forEach { row ->
             OptionGroup(
                 labels = row.map { protocolNames[it.ordinal] },
                 selectedIndex = row.indexOf(custom.protocol),
@@ -523,7 +522,7 @@ private fun PatternReadings(pattern: IrPattern?, pulses: Boolean) {
     val missing = stringResource(R.string.value_missing)
     ReadingCard(
         stringResource(R.string.irremote_reading_carrier),
-        pattern?.let { formatCarrier(it.carrierHz).removeSuffix(" kHz") } ?: missing,
+        pattern?.let { formatKhz(it.carrierHz) } ?: missing,
         caption = "kHz",
         size = ReadingCardSize.Small,
     )
@@ -607,12 +606,14 @@ private fun NumberField(
     val description = "$label，${stringResource(R.string.irremote_field_bits, bits, formatRange(bits))}"
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(label, style = typography.bodyStrong, color = colors.ink, modifier = Modifier.weight(1f))
+            // 项目名先排、保持完整，位数和范围用剩下的宽度，放不下时在右边折行
+            Text(label, style = typography.bodyStrong, color = colors.ink, modifier = Modifier.padding(end = 8.dp))
             Text(
                 stringResource(R.string.irremote_field_bits, bits, formatRange(bits)),
                 style = typography.label,
                 color = colors.inkSecondary,
                 textAlign = TextAlign.End,
+                modifier = Modifier.weight(1f),
             )
         }
         Row(

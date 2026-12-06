@@ -265,7 +265,6 @@ fun ReaderProbeScreen(
                 summary.types.takeIf { it.isNotEmpty() }?.let(::formatTypes) ?: missing,
                 dark = true,
                 size = ReadingCardSize.Small,
-                numeric = false,
             )
             ReadingCard(stringResource(R.string.readerprobe_gain), summary.gain?.toString() ?: missing, size = ReadingCardSize.Small)
             ReadingCard(

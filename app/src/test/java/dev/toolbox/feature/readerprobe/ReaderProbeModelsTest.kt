@@ -53,7 +53,7 @@ class ReaderProbeModelsTest {
     }
 
     @Test fun `types, order and system code`() {
-        assertEquals("A · B · F", formatTypes(listOf('A', 'B', 'F')))
+        assertEquals("A\u2009·\u2009B\u2009·\u2009F", formatTypes(listOf('A', 'B', 'F')))
         assertEquals("A → B → U", formatOrder(listOf('A', 'B', 'U')))
         assertEquals("FFFF", formatSystemCode(0xFFFF))
         assertEquals("0003", formatSystemCode(3))

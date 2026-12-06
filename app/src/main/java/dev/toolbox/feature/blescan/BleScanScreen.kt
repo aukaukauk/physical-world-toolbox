@@ -433,9 +433,7 @@ private fun FilterCard(state: BleScanUiState, actions: BleScanActions) {
         )
         LabeledOptions(
             label = stringResource(R.string.blescan_signal_label),
-            labels = BLE_SIGNAL_THRESHOLDS.map { t ->
-                if (t == null) stringResource(R.string.blescan_all) else stringResource(R.string.blescan_signal_at_least, signed(t))
-            },
+            labels = BLE_SIGNAL_THRESHOLDS.map { t -> if (t == null) stringResource(R.string.blescan_all) else signed(t) },
             selectedIndex = BLE_SIGNAL_THRESHOLDS.indexOf(filter.minRssiDbm).coerceAtLeast(0),
             onSelect = { actions.onMinRssi(BLE_SIGNAL_THRESHOLDS[it]) },
         )
@@ -561,7 +559,8 @@ private fun DeviceRow(row: BleRow, unnamed: String, bringIntoView: Boolean, onCl
     val tail = stringResource(R.string.blescan_address_tail, row.tail)
     val connectable = stringResource(if (row.connectable) R.string.blescan_connectable else R.string.blescan_not_connectable)
     val facts = row.facts.map { rowFactText(it) }
-    val caption = (listOfNotNull(tail, row.brand) + facts + connectable).joinToString(" · ")
+    // 圆点跟前一段走，折行时下一行不以「·」开头
+    val caption = (listOfNotNull(tail, connectable, row.brand) + facts).joinToString("\u00A0· ")
     val rssi = signed(row.rssiDbm)
     val description = stringResource(R.string.blescan_row_description, name, rssi, caption)
     val divider = colors.background
@@ -599,7 +598,7 @@ private fun DeviceRow(row: BleRow, unnamed: String, bringIntoView: Boolean, onCl
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
-            Text(caption, style = typography.label, color = colors.inkSecondary, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            Text(caption, style = typography.label, color = colors.inkSecondary)
         }
         SignalBar(row.fraction, Modifier.clearAndSetSemantics {})
         NumericText(

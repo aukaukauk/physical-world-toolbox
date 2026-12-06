@@ -38,8 +38,7 @@
     <string name="blescan_sort_signal">信号</string>
     <string name="blescan_sort_name">名称</string>
     <string name="blescan_sort_recent">新出现</string>
-    <string name="blescan_signal_label">信号</string>
-    <string name="blescan_signal_at_least">%1$s 以\u2060上</string>
+    <string name="blescan_signal_label">信号下限（dBm）</string>
     <string name="blescan_type_label">类型</string>
     <string name="blescan_all">全部</string>
     <string name="blescan_connectable_only">只看可连接</string>
@@ -55,8 +54,8 @@
     <string name="blescan_failed_code">系统没能开始扫描（错误码 %1$d），稍后自动重试。</string>
     <string name="blescan_unnamed">未命名</string>
     <string name="blescan_address_tail">…%1$s</string>
-    <string name="blescan_connectable">可连接</string>
-    <string name="blescan_not_connectable">不可连接</string>
+    <string name="blescan_connectable">可\u2060连\u2060接</string>
+    <string name="blescan_not_connectable">不\u2060可\u2060连\u2060接</string>
     <string name="blescan_row_description">%1$s，%2$s\u00A0dBm，%3$s</string>
     <string name="blescan_row_action">查看详情</string>
     <string name="blescan_footer">显示 %1$d / %2$d\u00A0台</string>
