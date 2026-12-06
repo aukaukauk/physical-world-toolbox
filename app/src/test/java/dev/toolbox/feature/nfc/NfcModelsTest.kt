@@ -313,14 +313,32 @@ class NfcModelsTest {
     }
 
     @Test
-    fun `the Opal trip count is named after the week of the last tap, not the current week`() {
+    fun `the Opal notice says the trip count belongs to the week of the last tap, not the current week`() {
         // 卡里的次数只在刷卡时由闸机改写，卡不会自己清零：它属于上次刷卡那一周，不一定是现在这一周
         val xml = File("src/main/res/values/strings_nfc_transit.xml").readText()
         fun string(name: String) = Regex("""<string name="$name">(.*?)</string>""").find(xml)!!.groupValues[1]
         val trips = string("nfc_transit_fact_weekly_trips")
         assertFalse(trips, "本周" in trips)
-        // 和「上次刷卡」那一行用同一个说法，看得出说的是同一次刷卡
-        assertTrue(trips, string("nfc_transit_fact_last_tap") in trips)
+        // 行名要短（见下一条），是哪一周写在 Opal 的提示条里：点出这一行，说明是上次刷卡那一周、卡不会自己清零
+        val notice = string("nfc_transit_notice_opal")
+        assertTrue(notice, "「$trips」" in notice)
+        assertTrue(notice, "${string("nfc_transit_fact_last_tap")}那一周" in notice)
+        assertTrue(notice, "不会自己清零" in notice)
+    }
+
+    @Test
+    fun `transit field labels leave the value room on a narrow screen at the largest font`() {
+        // 字段卡一行里行名先占宽度，值只拿剩下的。360 dp 宽的屏上内容区是 288 dp（屏幕两边各 20、卡片两边各 16），
+        // 字号 200% 时行名一个汉字约 25 dp。行名不超过 6 个字（NFC 页现有行名最长的也是 6 个字）时，扣掉 12 dp 间距，
+        // 值还有 126 dp；行名到 11 个字时值只剩 1 dp，「8 次」「15 次或更多」都会被裁掉
+        val transit = File("src/main/res/values/strings_nfc_transit.xml").readText()
+        val nfc = File("src/main/res/values/strings_nfc.xml").readText()
+        val facts = Regex("""<string name="nfc_transit_fact_\w+">(.*?)</string>""").findAll(transit).map { it.groupValues[1] }.toList()
+        // 每一种特有的行都有一个行名
+        assertEquals(TransitFactKey.entries.size, facts.size)
+        val common = listOf("nfc_key_scheme", "nfc_key_card_number", "nfc_key_valid")
+            .map { name -> Regex("""<string name="$name">(.*?)</string>""").find(nfc)!!.groupValues[1] }
+        assertEquals(emptyList<String>(), (common + facts).filter { it.codePointCount(0, it.length) > 6 })
     }
 
     @Test

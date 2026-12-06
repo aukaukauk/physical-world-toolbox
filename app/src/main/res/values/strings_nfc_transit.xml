@@ -71,7 +71,8 @@
     <string name="nfc_transit_fact_serial_raw">应用序列号</string>
     <string name="nfc_transit_fact_last_tap">上次刷卡</string>
     <string name="nfc_transit_fact_last_mode">上次乘坐</string>
-    <string name="nfc_transit_fact_weekly_trips">上次刷卡那周的计费行程</string>
+    <!-- 是哪一周的写在 Opal 的提示条里：字段卡一行里行名先占宽度，值只拿剩下的，行名长了会把值挤得放不下 -->
+    <string name="nfc_transit_fact_weekly_trips">计费行程</string>
     <string name="nfc_transit_fact_auto_top_up">自动充值</string>
     <string name="nfc_transit_fact_blocked">卡状态</string>
     <!-- Opal 的交通方式，按卡里的代码 0、1、2 排 -->
@@ -95,7 +96,7 @@
     <string name="nfc_transit_notice_octopus">八达通卡里存的数要减去一个固定值才是余额，这里统一按减 50\u00A0港元算。2017\u00A0年 10\u00A0月以前发的实体卡，这个值可能还是 35\u00A0港元，实际余额会比这里多 15\u00A0港元；从卡上分不出是哪一种。卡里读不到交易记录。</string>
     <string name="nfc_transit_notice_ksx_not_prepaid">这张卡的类型不是普通储值卡（可能是后付费的交通信用卡，或者手机里的卡），余额这一项可能没有意义。</string>
     <string name="nfc_transit_notice_cepas">新加坡的账户制卡（SimplyGo）余额记在运营方的服务器上，卡里读不到。这种卡贴上来，这里的数可能是转成账户制之前留下的旧数；从卡上分不出有没有转。</string>
-    <string name="nfc_transit_notice_opal">Opal 卡里只有余额和最后一次刷卡的信息，没有逐笔记录。时间按悉尼当地时间显示。</string>
+    <string name="nfc_transit_notice_opal">Opal 卡里只有余额和最后一次刷卡的信息，没有逐笔记录。「计费行程」是上次刷卡那一周已经计费的次数，这个数只在刷卡时更新，卡不会自己清零，所以不一定是这一周的。时间按悉尼当地时间显示。</string>
     <string name="nfc_transit_notice_clipper">已经升级到新一代 Clipper 的卡，余额记在运营方的服务器上，卡里这个数可能停在升级之前，不是现在的余额。还没升级的旧卡不受影响。从卡上分不出有没有升级，请以 Clipper 官方渠道查到的为准。时间按旧金山当地时间显示。</string>
 
     <string name="nfc_transit_limit">读到的是卡里记的数，不是运营方后台的数。只读卡片对任何读卡器都公开的内容，不用密钥，不写卡。卡号、余额只显示在这一页，不保存、不上传，离开页面就清掉。新加坡的卡用 B 型射频，有的手机和它配不上，贴上没反应不一定是卡坏了。</string>
