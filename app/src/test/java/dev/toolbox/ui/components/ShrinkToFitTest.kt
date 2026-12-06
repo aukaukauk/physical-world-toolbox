@@ -1,6 +1,7 @@
 package dev.toolbox.ui.components
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class ShrinkToFitTest {
@@ -52,5 +53,31 @@ class ShrinkToFitTest {
         assertEquals(57f * px, size, 1e-3f)
         assertEquals(104f * px, stepBasedFontSizePx(10f * px, 104f * px, px) { true }, 1e-3f)
         assertEquals(10f * px, stepBasedFontSizePx(10f * px, 104f * px, px) { false }, 1e-3f)
+    }
+
+    @Test
+    fun `a fitting value lands on the highest whole step, which large fonts put below the style size`() {
+        // 字体 1.0：就是样式字号；比最小字号还小的样式，最小字号就是它自己
+        val phone = TestFontScaling(density = 2f, fontScale = 1f)
+        assertEquals(48f, numericFitFontPx(24f, phone::spToPx), 1e-3f)
+        assertEquals(16f, numericFitFontPx(8f, phone::spToPx), 1e-3f)
+        // 1.3 倍：24 sp 换成 52.8 px，档从 26 px（10 sp）起每档 2.6 px，落在 52 px，约 23.4 sp
+        val narrow = TestFontScaling(density = 2f, fontScale = 1.3f)
+        assertEquals(52f, numericFitFontPx(24f, narrow::spToPx), 1e-3f)
+        assertEquals(0.976f, narrow.pxToSp(52f) / 24f, 1e-3f)
+        // 1.5 倍：24 sp 换成 56 px，档从 30 px 起每档 3 px，落在 54 px，正好 22 sp
+        val large = TestFontScaling(density = 2f, fontScale = 1.5f)
+        assertEquals(54f, numericFitFontPx(24f, large::spToPx), 1e-3f)
+        assertEquals(22f, large.pxToSp(54f), 1e-3f)
+        // 各种密度和字体倍数下都和 NumericText 放得下时走的那条路逐位相同，落在样式字号以下一档之内
+        for (d in densities) for (s in listOf(1f, 1.15f, 1.3f, 1.5f, 1.8f, 2f)) for (max in maxSizes) {
+            val scaling = TestFontScaling(d, s)
+            val maxPx = scaling.spToPx(max)
+            val stepPx = scaling.spToPx(1f)
+            val expected = stepBasedFontSizePx(scaling.spToPx(minOf(10f, max)), maxPx, stepPx) { true }
+            val size = numericFitFontPx(max, scaling::spToPx)
+            assertEquals("$scaling max=$max", expected, size, 0f)
+            assertTrue("$scaling max=$max", size <= maxPx + 1e-3f && size > maxPx - stepPx - 1e-3f)
+        }
     }
 }

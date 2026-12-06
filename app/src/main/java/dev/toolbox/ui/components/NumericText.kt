@@ -45,7 +45,7 @@ fun NumericText(
     style: TextStyle = ToolboxTheme.typography.readingCard,
     color: Color = Color.Unspecified,
     textAlign: TextAlign = TextAlign.Unspecified,
-    minFontSize: TextUnit = 10.sp,
+    minFontSize: TextUnit = NumericMinFontSize,
     autoShrink: Boolean = true,
     onFontSizeResolved: ((TextUnit) -> Unit)? = null,
 ) {
@@ -66,13 +66,19 @@ fun NumericText(
         overflow = TextOverflow.Clip,
         autoSize = if (autoShrink && style.fontSize.isSp) {
             remember(minFontSize, style.fontSize) {
-                ShrinkToFit(minFontSize = minOf(minFontSize, style.fontSize), maxFontSize = style.fontSize, stepSize = 1.sp)
+                ShrinkToFit(minFontSize = minOf(minFontSize, style.fontSize), maxFontSize = style.fontSize, stepSize = NumericShrinkStep)
             }
         } else {
             null
         },
     )
 }
+
+/** [NumericText] 自动缩小时默认最小缩到多大。 */
+internal val NumericMinFontSize = 10.sp
+
+/** [NumericText] 自动缩小一档缩多少。 */
+internal val NumericShrinkStep = 1.sp
 
 /**
  * 自动缩小字号。选出的字号和 `TextAutoSize.StepBased`（同样的最小、最大字号和 1 sp 步长）**完全一样**，
@@ -126,6 +132,24 @@ internal inline fun stepBasedFontSizePx(minPx: Float, maxPx: Float, stepPx: Floa
  */
 internal inline fun shrinkToFitFontSizePx(minPx: Float, maxPx: Float, stepPx: Float, fits: (Float) -> Boolean): Float =
     if (fits(maxPx)) stepBasedFontSizePx(minPx, maxPx, stepPx) { true } else stepBasedFontSizePx(minPx, maxPx, stepPx, fits)
+
+/**
+ * 放得下时 [NumericText]（默认最小字号）实际用的字号，像素。
+ *
+ * 自动缩小的字号按「最小字号 + 整数个步长」分档，放得下时取不超过样式字号的最高一档（[shrinkToFitFontSizePx]），
+ * 所以不一定正好是样式字号：字体倍数在 1.03 以上时 sp 换成像素不是线性的，字越大放大得越少，
+ * 档距却按 1 sp 在小字号那一头换算，例如 24 sp 在 1.5 倍下落在约 22 sp 那一档。
+ * 和 [ShrinkToFit] 用同样的最小字号、步长和算法，结果逐位相同。纯函数，单元测试覆盖。
+ *
+ * @param styleSp 样式字号（sp）。
+ * @param spToPx 按当前的屏幕密度和字体倍数把 sp 换成像素，和排版用的换算相同。
+ */
+internal fun numericFitFontPx(styleSp: Float, spToPx: (Float) -> Float): Float =
+    shrinkToFitFontSizePx(
+        minPx = spToPx(min(NumericMinFontSize.value, styleSp)),
+        maxPx = spToPx(styleSp),
+        stepPx = spToPx(NumericShrinkStep.value),
+    ) { true }
 
 /**
  * 让单行读数的高度等于「字号 × 行高倍数」，多出来的字体行距上下各裁一半，对应 CSS 的 `line-height: 1`。

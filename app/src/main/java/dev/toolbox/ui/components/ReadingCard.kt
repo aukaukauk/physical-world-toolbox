@@ -33,6 +33,7 @@ import dev.toolbox.ui.theme.ToolboxTheme
 import dev.toolbox.ui.theme.headingLineBreak
 import dev.toolbox.ui.theme.sharedCard
 import kotlin.math.ceil
+import kotlin.math.floor
 import kotlin.math.max
 import kotlin.math.min
 
@@ -93,7 +94,7 @@ fun ReadingCard(
     }
     val labelStyle = typography.label.copy(lineHeight = LabelLineHeight, lineHeightStyle = LabelLineStyle).headingLineBreak()
     val labelFit = remember(labelStyle.fontSize) { WordFit(minFontSize = LabelMinFontSize, maxFontSize = labelStyle.fontSize) }
-    // 在 ReadingCardRow 里：量高度的那一份把标签、读数的高度和读数缩到的比例记下来交给这一排，
+    // 在 ReadingCardRow 里：量高度的那一份把标签、读数的高度和读数的字号记下来交给这一排，
     // 放置的那一份按这一排算好的计划排。不在一排里时两个都没有，排法和以前一样
     val metrics = if (LocalReadingRowProbe.current) remember { ReadingCardMetrics() } else null
     val plan = LocalReadingRowPlan.current
@@ -124,8 +125,15 @@ fun ReadingCard(
                 text = value,
                 style = if (scale < 1f && valueStyle.fontSize.isSp) valueStyle.scaledBy(scale) else valueStyle,
                 color = primary,
-                modifier = (if (metrics != null) Modifier.reportHeight { metrics.valueHeight = it } else Modifier).fillMaxWidth(),
-                onFontSizeResolved = metrics?.let { m -> { size: TextUnit -> m.valueRatio = fontRatio(size, valueStyle.fontSize) } },
+                modifier = when {
+                    metrics != null -> Modifier.reportHeight {
+                        metrics.valueHeight = it
+                        metrics.valueStyle = valueStyle
+                    }
+                    plan != null -> Modifier.unboundedHeight()
+                    else -> Modifier
+                }.fillMaxWidth(),
+                onFontSizeResolved = metrics?.let { m -> { size: TextUnit -> m.resolvedFontSize = size } },
             )
         } else {
             // 原型「校准状态 · 良好」：系统字体 800，比数字小 6 sp，行高 1.4，和旁边的数字格大致等高
@@ -134,7 +142,8 @@ fun ReadingCard(
                 modifier = if (metrics != null) {
                     Modifier.reportHeight {
                         metrics.valueHeight = it
-                        metrics.valueRatio = Float.NaN
+                        metrics.valueStyle = null
+                        metrics.resolvedFontSize = TextUnit.Unspecified
                     }
                 } else {
                     Modifier
@@ -176,7 +185,8 @@ private val LabelLineStyle = LineHeightStyle(
  * - 标签有的一行有的两行时，每张卡的标签都占最高的那个标签的高度（字在上面，下面补空白），读数紧跟着，所以各格读数的顶边齐平；
  *   说明行照旧跟在读数下面，不贴底。
  * - [uniformValues] 为 true 时，同一排的数字读数用同一个缩小比例：取各格自动缩小后最小的那个比例，但不低于 0.6，
- *   一格特别长时不把整排拖得很小，那一格照旧自己再缩。比例按各自的样式字号算，大小不同的卡保持原来的大小关系。
+ *   一格特别长时不把整排拖得很小，那一格照旧自己再缩。比例按各自的样式字号算，大小不同的卡保持原来的大小关系；
+ *   放得下、没缩过的读数比例是 1（大字体下它也落在比样式字号略小的一档上，见 [numericFitFontPx]），整排都放得下时不缩。
  *   读数位数变化时整排字号一起变。文字读数（numeric = false）不缩放。
  *
  * 读数卡要直接写在这一排里（或者写在只调用 [ReadingCard] 的函数里）；外面再包一层布局的，这一排量不到它的标签和读数，
@@ -185,7 +195,8 @@ private val LabelLineStyle = LineHeightStyle(
  * 高度按每格 **实际测量** 的结果取最高值，不用固有高度：`FlowRow`、自动缩小的文字报的固有高度
  * 会偏小，换行后的内容会被裁掉。做法是把内容组合两份，一份只用来量高度（不放置、不绘制，
  * 里面的循环动画按「减少动态效果」处理，不白跑），一份按统一高度放置。量的那一份里每张读数卡报告标签高、读数行高
- * 和读数缩到的比例，算出这一排的计划（[readingRowPlan]）；放置的那一份在同一次测量里按计划重组，不晚一帧。
+ * 和读数的字号，算出这一排的计划（[readingRowPlan]）；放置的那一份在同一次测量里按计划重组，不晚一帧。
+ * 读数跟着整排缩小以后的行高是按这一排自己的密度和字体倍数换成像素估的，只会估高、不会估矮，最后一行说明不会被挤。
  *
  * @param uniformValues 为 false 时各格读数各缩各的，只做标签对齐。
  */
@@ -199,6 +210,8 @@ fun ReadingCardRow(
     val slots = remember { RowSlots() }
     SubcomposeLayout(modifier) { constraints ->
         val gap = spacing.roundToPx()
+        // 和文字排版同一个换算：大字体下 sp 换成像素不是线性的
+        val spToPx = { sp: Float -> sp.sp.toPx() }
         val totalWidth = if (constraints.hasBoundedWidth) constraints.maxWidth else constraints.minWidth
         val probes = subcompose(RowSlot.Measure, slots.measure(content))
         if (probes.isEmpty()) return@SubcomposeLayout layout(0, 0) {}
@@ -207,11 +220,11 @@ fun ReadingCardRow(
             // 先量：读数卡在测量时才把标签、读数的高度写进 metrics
             val height = probe.measure(Constraints(minWidth = cellWidth, maxWidth = cellWidth)).height
             when (val metrics = probe.layoutId) {
-                is ReadingCardMetrics -> ReadingRowItem.Card(height, metrics.labelHeight, metrics.valueHeight, metrics.valueRatio)
+                is ReadingCardMetrics -> ReadingRowItem.Card(height, metrics.labelHeight, metrics.valueHeight, metrics.valueFont())
                 else -> ReadingRowItem.Other(height)
             }
         }
-        val plan = readingRowPlan(items, uniformValues, ValueScaleFloor)
+        val plan = readingRowPlan(items, uniformValues, ValueScaleFloor, spToPx)
         val height = plan.height
             .coerceIn(constraints.minHeight, if (constraints.hasBoundedHeight) constraints.maxHeight else Int.MAX_VALUE)
         val placeables = subcompose(RowSlot.Place, slots.place(content, plan)).map { it.measure(Constraints.fixed(cellWidth, height)) }
@@ -285,24 +298,39 @@ private val LocalReadingRowPlan = compositionLocalOf<ReadingRowPlan?> { null }
 
 /**
  * 量高度的那一份里，一张读数卡在测量时写下的尺寸，作为根布局的 layoutId 交给 [ReadingCardRow]。
- * 像素；[valueRatio] 是数字读数自动缩小后的字号 ÷ 样式字号，文字读数为 NaN。
+ * 高度是像素；[valueStyle] 是数字读数没缩放过的样式（文字读数为 null），[resolvedFontSize] 是它自动缩小以后实际用的字号。
  */
 private class ReadingCardMetrics {
     var labelHeight = 0
     var valueHeight = 0
-    var valueRatio = Float.NaN
+    var valueStyle: TextStyle? = null
+    var resolvedFontSize: TextUnit = TextUnit.Unspecified
+}
+
+/** 数字读数的字号，交给 [readingRowPlan]；文字读数、字号单位不是 sp 时为 null（不参与统一）。 */
+private fun ReadingCardMetrics.valueFont(): ValueFont? {
+    val style = valueStyle ?: return null
+    val resolved = resolvedFontSize
+    if (!style.fontSize.isSp || !resolved.isSp) return null
+    return ValueFont(style.fontSize.value, resolved.value, if (style.lineHeight.isEm) style.lineHeight.value else Float.NaN)
 }
 
 /** [ReadingCardRow] 里的一格，量出来的尺寸，像素。 */
 internal sealed interface ReadingRowItem {
     val height: Int
 
-    /** 读数卡：整张卡高 [height]，其中标签高 [labelHeight]、读数行高 [valueHeight]；[valueRatio] 见 [ReadingCardMetrics]。 */
-    data class Card(override val height: Int, val labelHeight: Int, val valueHeight: Int, val valueRatio: Float) : ReadingRowItem
+    /** 读数卡：整张卡高 [height]，其中标签高 [labelHeight]、读数行高 [valueHeight]；数字读数的字号见 [value]，文字读数为 null。 */
+    data class Card(override val height: Int, val labelHeight: Int, val valueHeight: Int, val value: ValueFont? = null) : ReadingRowItem
 
     /** 不是读数卡的子项（或读数卡外面又包了一层），只参与取最高。 */
     data class Other(override val height: Int) : ReadingRowItem
 }
+
+/**
+ * 一张读数卡里数字读数的字号，sp：样式字号 [styleSp]、自动缩小以后实际用的 [resolvedSp]。
+ * 样式的行高是 em 时 [lineHeightEm] 是倍数（[NumericText] 把读数行收紧成「字号 × 倍数」），否则是 NaN（字体自带的行高）。
+ */
+internal data class ValueFont(val styleSp: Float, val resolvedSp: Float, val lineHeightEm: Float = Float.NaN)
 
 /**
  * 一排读数卡的计划：标签至少多高（像素）、数字读数的统一缩小比例、这一排多高（像素，还没按约束夹）。
@@ -314,59 +342,94 @@ internal data class ReadingRowPlan(val labelMinHeight: Int, val valueScale: Floa
  * 算一排的计划。纯函数，单元测试覆盖。
  *
  * - 标签至少高：各读数卡标签高的最大值。
+ * - 每张数字读数卡的比例（[valueRatio]）：放得下、没缩过的是 1，缩过的是实际字号 ÷ 样式字号（sp）。
  * - 统一比例 c：[uniformValues] 为 true 时取各数字读数卡比例的最小值，不低于 [floor]、不高于 1；没有数字读数卡或为 false 时是 1。
- * - 行高：每张读数卡的读数行先乘缩放因子 f = min(比例, c) ÷ 比例（文字读数 f = 1；比自己低于 c 的卡 f = 1），
- *   再把标签换成至少高，取各格的最大值；非读数卡取自己的高度。向上取整，结果一律是有限值。
+ * - 行高：比例高于 c 的数字读数卡，读数缩到「样式字号 × c」以后的读数行高按像素重算（[scaledValueHeight]），别的读数行不变；
+ *   再把标签换成至少高，取各格的最大值；非读数卡取自己的高度。
+ *
+ * @param spToPx 按这一排的屏幕密度和字体倍数把 sp 换成像素，和文字排版用的换算相同（大字体下不是线性的）。
  */
-internal fun readingRowPlan(items: List<ReadingRowItem>, uniformValues: Boolean, floor: Float): ReadingRowPlan {
+internal fun readingRowPlan(items: List<ReadingRowItem>, uniformValues: Boolean, floor: Float, spToPx: (Float) -> Float): ReadingRowPlan {
     val cards = items.filterIsInstance<ReadingRowItem.Card>()
     val labelMinHeight = cards.maxOfOrNull { it.labelHeight } ?: 0
-    val ratios = cards.mapNotNull { usableRatio(it.valueRatio) }
+    val ratios = cards.mapNotNull { card -> card.value?.let { valueRatio(it, spToPx) } }
     val scale = if (uniformValues && ratios.isNotEmpty()) ratios.min().coerceIn(min(floor, 1f), 1f) else 1f
-    var height = 0f
-    items.forEach { item ->
-        val h = when (item) {
-            is ReadingRowItem.Other -> item.height.toFloat()
-            is ReadingRowItem.Card -> {
-                val f = usableRatio(item.valueRatio)?.let { min(it, scale) / it } ?: 1f
-                item.height - item.labelHeight + labelMinHeight - item.valueHeight + item.valueHeight * f
-            }
+    val height = items.maxOfOrNull { item ->
+        when (item) {
+            is ReadingRowItem.Other -> item.height
+            is ReadingRowItem.Card ->
+                item.height - item.labelHeight + labelMinHeight - item.valueHeight + scaledValueHeight(item, scale, spToPx)
         }
-        height = max(height, h)
-    }
-    // 只差浮点误差那么一点时不多算一个像素
-    return ReadingRowPlan(labelMinHeight, scale, ceil(height - HeightTolerance).toInt().coerceAtLeast(0))
+    } ?: 0
+    return ReadingRowPlan(labelMinHeight, scale, height.coerceAtLeast(0))
 }
 
 /**
- * 能参与统一字号的比例：数字读数在 (0, 1] 里的比例；NaN（文字读数）、0、负数返回 null。
- * 放得下的读数报的字号经过像素和 sp 的来回换算，比例可能是 0.9999999 或 1.0000001，离 1 不到千分之一的都按 1。
+ * 数字读数的比例：实际字号就是放得下时那一档（[numericFitFontPx]，差不到半档）的算 1；否则是实际字号 ÷ 样式字号（sp）。
+ * 不能拿 sp 的比值直接和 1 比：字体倍数在 1.03 以上时放得下的读数也落在比样式字号小一点的整档上
+ * （24 sp 在 1.3 倍下约 0.976、1.5 倍下约 0.917），会让整排在谁都不用缩的时候也缩一点。
+ * 字号是 NaN、0、负数、无穷大时返回 null，不参与统一。
  */
-private fun usableRatio(ratio: Float): Float? = when {
-    !(ratio > 0f) || !ratio.isFinite() -> null
-    ratio > 1f - RatioTolerance -> 1f
-    else -> ratio
+private fun valueRatio(font: ValueFont, spToPx: (Float) -> Float): Float? {
+    val style = font.styleSp
+    val resolved = font.resolvedSp
+    if (!(style > 0f) || !style.isFinite() || !(resolved > 0f) || !resolved.isFinite()) return null
+    val halfStep = spToPx(NumericShrinkStep.value) / 2
+    return if (spToPx(resolved) > numericFitFontPx(style, spToPx) - halfStep) 1f else min(resolved / style, 1f)
 }
 
-private const val RatioTolerance = 1e-3f
+/**
+ * 读数卡的读数缩到整排比例 [scale] 以后，读数行多高，像素。只会估高，不会估矮：估矮了最后一行说明会被挤、读数会被再缩一档。
+ *
+ * 比例不高于 [scale] 的卡（自己缩得更小）和文字读数不变。别的卡的读数排在「样式字号 × scale」以下最高的那一档上（和放置时一样
+ * 留 [ScaledSizeMargin]），字号按 [spToPx] 换成像素：大字体下大字号放大得少，按 sp 的比例缩会估矮。
+ * - 行高是 em 时，[NumericText] 把读数行收紧成「字号像素 × 倍数」四舍五入，直接按新字号算。
+ * - 否则读数行是字体自带的行高，和字号像素成正比，但上下两头各自取整：按比例从量出来的高度推，最多比实际矮不到 2 像素，
+ *   所以向上取整以后再加 1 像素。
+ */
+private fun scaledValueHeight(card: ReadingRowItem.Card, scale: Float, spToPx: (Float) -> Float): Int {
+    val font = card.value ?: return card.valueHeight
+    val ratio = valueRatio(font, spToPx) ?: return card.valueHeight
+    if (ratio <= scale) return card.valueHeight
+    val resolvedPx = spToPx(font.resolvedSp)
+    val scaledPx = numericFitFontPx(font.styleSp * scale + ScaledSizeMargin, spToPx)
+    if (scaledPx >= resolvedPx - PxTolerance) return card.valueHeight
+    val em = font.lineHeightEm
+    return if (em > 0f && em.isFinite()) {
+        // 四舍五入正好落在 .5 附近时，sp 和像素来回换算的误差可能让实际往上取，这里也往上取
+        floor(scaledPx * em + 0.5f + PxTolerance).toInt()
+    } else {
+        ceil(card.valueHeight * scaledPx / resolvedPx).toInt() + 1
+    }
+}
 
-private const val HeightTolerance = 1f / 64
-
-/** 实际字号 ÷ 样式字号；单位不是 sp 时为 NaN（按文字读数处理，不参与统一）。 */
-private fun fontRatio(resolved: TextUnit, style: TextUnit): Float =
-    if (resolved.isSp && style.isSp && style.value > 0f) resolved.value / style.value else Float.NaN
+/** 像素里只差浮点误差那么一点时当作相等。 */
+private const val PxTolerance = 1e-3f
 
 /**
- * 读数样式按整排的比例缩小。多给 0.01 sp 余量：NumericText 按「最小字号 + 整数个 1 sp」取放得下的最大一档，
+ * 读数样式按整排比例缩小时多给的字号，sp。NumericText 按「最小字号 + 整数个 1 sp」取放得下的最大一档，
  * 整排比例正好是某一格自己缩到的那一档时，sp 和像素来回换算的误差可能让上限落在那一档下面一点点，结果多缩一档。
  */
-private fun TextStyle.scaledBy(scale: Float): TextStyle = copy(fontSize = (fontSize.value * scale + 0.01f).sp)
+private const val ScaledSizeMargin = 0.01f
+
+/** 读数样式按整排的比例缩小，多给 [ScaledSizeMargin]。 */
+private fun TextStyle.scaledBy(scale: Float): TextStyle = copy(fontSize = (fontSize.value * scale + ScaledSizeMargin).sp)
 
 /** 测量时把高度交给 [report]，尺寸和位置不变。 */
 private fun Modifier.reportHeight(report: (Int) -> Unit): Modifier = layout { measurable, constraints ->
     val placeable = measurable.measure(constraints)
     report(placeable.height)
     layout(placeable.width, placeable.height) { placeable.place(0, 0) }
+}
+
+/**
+ * 量的时候高度不设上限，报的高度按约束夹住，内容贴上边。给 [ReadingCardRow] 放置那一份里的数字读数用：
+ * 读数跟着整排缩小以后的行高是估的，万一估矮了一点，读数照这一排的字号排、往下多占一点，
+ * 不会因为自动缩小看到「高度放不下」再缩一档。
+ */
+private fun Modifier.unboundedHeight(): Modifier = layout { measurable, constraints ->
+    val placeable = measurable.measure(constraints.copy(maxHeight = Constraints.Infinity))
+    layout(placeable.width, placeable.height.coerceIn(constraints.minHeight, constraints.maxHeight)) { placeable.place(0, 0) }
 }
 
 /** 至少 [minHeight] 像素高，内容贴上边，下面补空白。 */
