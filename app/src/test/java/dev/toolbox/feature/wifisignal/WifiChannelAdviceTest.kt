@@ -257,10 +257,24 @@ class WifiChannelAdviceTest {
 
     @Test
     fun `an off grid current channel close to the emptiest says stay`() {
-        // 我在信道 3，只有信道 11 上一个 −88 dBm 的邻居（4/14 ≈ 0.29）：信道 3 是 0，比列表里最空的还空
+        // 我在信道 3，只有信道 11 上一个 −88 dBm 的邻居（4/14 ≈ 0.29）：信道 3 是 0，和列表里最空的（1、6）一样空
         val aps = listOf(ap(me, 2422), neighbor(1, 2462, rssi = -88))
         val advice = channelAdvice(WifiBand.GHZ_2_4, aps, me)!!
         assertTrue(advice.amongEmptiest(advice.current!!))
         assertEquals(AdviceVerdict.Stay("3"), adviceVerdict(hasResults = true, advice = advice))
+    }
+
+    @Test
+    fun `an off grid current channel emptier than every listed one says stay`() {
+        // 我在信道 13，1、6、11 上各一个满信号的邻居：列表里最空的是 1.0，信道 13 只和信道 11 的邻居重叠一半，是 0.5
+        val aps = listOf(ap(me, 2472), neighbor(1, 2412), neighbor(2, 2437), neighbor(3, 2462))
+        val advice = channelAdvice(WifiBand.GHZ_2_4, aps, me)!!
+        val current = advice.current!!
+        assertEquals("13", current.label)
+        assertEquals(0.5f, current.score, 1e-4f)
+        assertEquals(1.0f, advice.candidates.minOf { it.score }, 1e-4f)
+        assertFalse(advice.worthSwitching)
+        assertTrue(advice.amongEmptiest(current))
+        assertEquals(AdviceVerdict.Stay("13"), adviceVerdict(hasResults = true, advice = advice))
     }
 }
