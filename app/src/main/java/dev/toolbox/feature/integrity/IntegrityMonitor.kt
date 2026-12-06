@@ -103,9 +103,11 @@ sealed interface IntegrityReason {
  * @property hasBaseline 至少有一个量（C/N0、L1 或 L5 的 AGC）记下了正常值。记满 30 秒但一个都没有时
  *   （比如室内卫星太少、手机又不报增益）仍是「记录中」：没有正常值可比，不能说「正常」。
  * @property reasons 在场的全部原因，按级别从高到低、再按出现先后排。
- * @property agcAvailable 这台手机报告 L1 / L5 的接收机增益。还不知道时按「有」算，不提前说没有。
+ * @property agcAvailable 这台手机报告 L1 / L5 的接收机增益。还不知道时按「有」算，不提前说没有；这一轮见过一次
+ *   就一直算「有」（之后读数断了是这一刻没有，不是手机不报）。
  * @property agcL1Db L1 的 AGC，最近 5 秒的中位数；[agcL1DeltaDb] 是它减正常值。没有为 null。
- * @property cn0TopDbHz 强星平均 C/N0，最近 5 秒的中位数；[cn0DeltaDb] 是它减正常值。
+ * @property cn0TopDbHz 给人看的强星平均 C/N0：最强至多 5 颗真实卫星的平均，最近 5 秒的中位数；没有可见卫星时
+ *   为 null。[cn0DeltaDb] 是检测用的那个量（不足 5 颗时按底值补）减正常值，两者在卫星少于 5 颗时不能互减。
  */
 data class IntegrityUiState(
     val level: IntegrityLevel = IntegrityLevel.UNKNOWN,
@@ -152,8 +154,14 @@ data class IntegrityUiState(
  * @param startNanos 开始时刻（开机时钟）。早于它的事件是共享流重放的旧值，丢掉；只有「不支持原始观测量」
  *   例外：它说的是设备能力，不是旧读数，而且数据源只在注册时发这一次，丢了就再也拿不到。
  * @param rawSupported 本机有原始观测量数据源；没有时一开始就按「不报告增益」算。
+ * @param restarted 这是点了「重新记录正常值」后换上的监视器：第一条卫星状态来之前就说「记录中」，
+ *   不先退回「还没有卫星数据」（天上的星一直都在，只是重放的旧快照早于开始时刻被丢掉了）。
  */
-class IntegrityMonitor(private val startNanos: Long, rawSupported: Boolean = true) {
+class IntegrityMonitor(
+    private val startNanos: Long,
+    rawSupported: Boolean = true,
+    private val restarted: Boolean = false,
+) {
 
     private class Sample(val nanos: Long, val value: Double, var eligible: Boolean)
 
@@ -187,6 +195,9 @@ class IntegrityMonitor(private val startNanos: Long, rawSupported: Boolean = tru
     private class Active(var reason: IntegrityReason, val firstSeenNanos: Long, var lastSeenNanos: Long)
 
     private val cn0 = Series()
+
+    /** 卡片上显示的强星平均（不补底）；只算「现在」，不参与判定。 */
+    private val cn0Shown = Series()
     private val agcL1 = Series()
     private val agcL5 = Series()
 
@@ -197,6 +208,7 @@ class IntegrityMonitor(private val startNanos: Long, rawSupported: Boolean = tru
     private var lastAgcL1: Double? = null
     private var lastAgcL5: Double? = null
     private var epochsWithoutAgc = 0
+    private var agcSeen = false
     private var agcAvailable = rawSupported
 
     private var previousFix: GnssLocation? = null
@@ -223,6 +235,18 @@ class IntegrityMonitor(private val startNanos: Long, rawSupported: Boolean = tru
         return state()
     }
 
+    /** 增益降了的原因（干扰、只有增益降了）：它说明了信噪比为什么掉，同时在场的「遮挡」那一句就撤掉。 */
+    private fun raiseAgcReason(reason: IntegrityReason, nowNanos: Long) {
+        active.remove(IntegrityReason.Blocked::class)
+        raise(reason, nowNanos)
+    }
+
+    /** 「干扰」或「只有增益降了」还在保留期里。 */
+    private fun agcReasonHeld(nowNanos: Long): Boolean =
+        listOf(IntegrityReason.Jamming::class, IntegrityReason.AgcOnly::class).any { kind ->
+            active[kind]?.let { nowNanos - it.lastSeenNanos <= IntegrityMath.HOLD_NANOS } == true
+        }
+
     private fun raise(reason: IntegrityReason, nowNanos: Long) {
         val existing = active[reason::class]
         if (existing == null) {
@@ -240,10 +264,12 @@ class IntegrityMonitor(private val startNanos: Long, rawSupported: Boolean = tru
 
         val visible = SkyMath.visibleSatellites(snapshot.satellites)
         val cn0Sample = cn0.add(t, IntegrityMath.cn0Top(visible), visible.size >= IntegrityMath.MIN_CN0_SATS)
+        IntegrityMath.cn0TopShown(visible)?.let { cn0Shown.add(t, it, false) }
         val rawFresh = lastRawNanos?.let { abs(t - it) <= IntegrityMath.AGC_FRESH_NANOS } == true
         val l1Sample = lastAgcL1?.takeIf { rawFresh }?.let { agcL1.add(t, it, true) }
         val l5Sample = lastAgcL5?.takeIf { rawFresh }?.let { agcL5.add(t, it, true) }
         cn0.update(t)
+        cn0Shown.update(t)
         agcL1.update(t)
         agcL5.update(t)
 
@@ -256,9 +282,11 @@ class IntegrityMonitor(private val startNanos: Long, rawSupported: Boolean = tru
         val blocked = cn0Drop != null && (dAgc == null || abs(dAgc) < IntegrityMath.AGC_STABLE_DB)
 
         when {
-            agcDrop != null && cn0Drop != null -> raise(IntegrityReason.Jamming(agcDrop, cn0Drop), nowNanos)
-            agcDrop != null -> raise(IntegrityReason.AgcOnly(agcDrop), nowNanos)
-            cn0Drop != null && blocked -> {
+            agcDrop != null && cn0Drop != null -> raiseAgcReason(IntegrityReason.Jamming(agcDrop, cn0Drop), nowNanos)
+            agcDrop != null -> raiseAgcReason(IntegrityReason.AgcOnly(agcDrop), nowNanos)
+            // 增益刚降过、那条原因还在保留期里时（比如干扰源刚关，增益先回来、卫星还没重新捕获），
+            // 不能说「增益没变，多半是遮挡」：这时信噪比还低多半是干扰的余波
+            cn0Drop != null && blocked && !agcReasonHeld(nowNanos) -> {
                 // 没有变化量不等于手机不报增益：报增益的手机这一刻缺读数时只能说分不出
                 val agc = when {
                     dAgc != null -> BlockedAgc.STEADY
@@ -299,10 +327,13 @@ class IntegrityMonitor(private val startNanos: Long, rawSupported: Boolean = tru
         lastRawNanos = snapshot.timestampNanos
         lastAgcL1 = l1
         lastAgcL5 = l5
+        // 「不报告增益」只用来说从来没见过的手机：见过一次就一直算有（之后断了是这一刻没有读数）。
+        // 观测量是空的历元（一颗星都没跟上）说明不了手机报不报，不计数
         if (l1 != null || l5 != null) {
+            agcSeen = true
             agcAvailable = true
             epochsWithoutAgc = 0
-        } else if (++epochsWithoutAgc >= IntegrityMath.NO_AGC_EPOCHS) {
+        } else if (!agcSeen && snapshot.observations.isNotEmpty() && ++epochsWithoutAgc >= IntegrityMath.NO_AGC_EPOCHS) {
             agcAvailable = false
         }
         checkTime(snapshot, wallMillis, nowNanos)
@@ -353,14 +384,15 @@ class IntegrityMonitor(private val startNanos: Long, rawSupported: Boolean = tru
         }
     }
 
-    private fun state(): IntegrityUiState {
+    /** 当前状态；还没吃过事件时就是开始时该显示的样子。 */
+    fun state(): IntegrityUiState {
         val reasons = active.values
             .sortedWith(compareByDescending<Active> { it.reason.level }.thenBy { it.firstSeenNanos })
             .map { it.reason }
         val first = firstStatusNanos
         val last = lastStatusNanos
         val learningLeft = if (first == null || last == null) {
-            0
+            if (restarted) IntegrityMath.LEARN_SECONDS else 0
         } else {
             val covered = ((last - first) / 1_000_000_000L).toInt() + 1
             (IntegrityMath.LEARN_SECONDS - covered).coerceAtLeast(0)
@@ -370,7 +402,7 @@ class IntegrityMonitor(private val startNanos: Long, rawSupported: Boolean = tru
         val top = reasons.firstOrNull()?.level
         val level = when {
             top != null && top >= IntegrityLevel.NOTICE -> top
-            first == null -> IntegrityLevel.UNKNOWN
+            first == null && !restarted -> IntegrityLevel.UNKNOWN
             learningLeft > 0 || !hasBaseline -> IntegrityLevel.LEARNING
             else -> IntegrityLevel.NORMAL
         }
@@ -384,7 +416,7 @@ class IntegrityMonitor(private val startNanos: Long, rawSupported: Boolean = tru
             agcL1DeltaDb = agcL1.delta,
             agcL5Db = agcL5.now,
             agcL5DeltaDb = agcL5.delta,
-            cn0TopDbHz = cn0.now,
+            cn0TopDbHz = cn0Shown.now,
             cn0DeltaDb = cn0.delta,
         )
     }

@@ -119,6 +119,15 @@ object IntegrityMath {
         return (top.sum() + (TOP_COUNT - top.size) * CN0_FLOOR) / TOP_COUNT
     }
 
+    /**
+     * 给人看的强星平均 C/N0：[visible] 里最强至多 [TOP_COUNT] 颗的真实平均，不补底；一颗都没有为 null。
+     * 判定用的是 [cn0Top]（补底，卫星全没了时掉到底），这个只上卡片。
+     */
+    fun cn0TopShown(visible: List<Satellite>): Double? {
+        val top = visible.map { it.cn0DbHz.toDouble() }.sortedDescending().take(TOP_COUNT)
+        return if (top.isEmpty()) null else top.average()
+    }
+
     /** 总体标准差；空列表为 null。 */
     fun standardDeviation(values: List<Double>): Double? {
         if (values.isEmpty()) return null

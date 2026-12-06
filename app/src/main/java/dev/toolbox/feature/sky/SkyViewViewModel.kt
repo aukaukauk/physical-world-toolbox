@@ -17,8 +17,8 @@ import dev.toolbox.core.source.location.LocationFix
 import dev.toolbox.core.source.location.LocationSource
 import dev.toolbox.core.stateInScreen
 import dev.toolbox.feature.integrity.IntegrityEvent
-import dev.toolbox.feature.integrity.IntegrityMonitor
 import dev.toolbox.feature.integrity.IntegrityUiState
+import dev.toolbox.feature.integrity.integrityStates
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -30,7 +30,6 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.flatMapLatest
-import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
@@ -201,30 +200,30 @@ class SkyViewViewModel(
 
     /**
      * 「信号环境」卡（干扰和欺骗的提示）。和 [state]、录制完全分开：三路输入（卫星状态、完整的定位结果、
-     * 原始观测量）合成一个事件流，逐条喂给 [IntegrityMonitor]。卫星状态和天空图共享同一次注册；定位结果
+     * 原始观测量）合成一个事件流，由 [integrityStates] 逐条喂给监视器。卫星状态和天空图共享同一次注册；定位结果
      * 要速度，订的是 `gnssLocations`（系统会和 `gnssFixes` 合并成一次请求）；原始观测量订的是不要完整跟踪的
      * `listReadings`，AGC 和接收机钟每个历元都有，芯片照常省电。
      */
-    val integrity: StateFlow<IntegrityUiState> = combine(active, integrityReset) { on, _ -> on }
-        .flatMapLatest { on ->
-            if (!on || gnss == null) {
-                flowOf(IntegrityUiState())
-            } else {
-                flow {
-                    val monitor = IntegrityMonitor(startNanos = SystemClock.elapsedRealtimeNanos(), rawSupported = measurements != null)
-                    emit(IntegrityUiState())
-                    merge(
-                        gnss.readings.map { IntegrityEvent.Status(it) },
-                        (measurements?.listReadings ?: emptyFlow()).map { IntegrityEvent.Raw(it) },
-                        location.gnssLocations.map { IntegrityEvent.Fix(it) },
-                    ).collect { event ->
-                        emit(monitor.accept(event, wallMillis = System.currentTimeMillis(), nowNanos = SystemClock.elapsedRealtimeNanos()))
-                    }
-                }
-            }
-        }
+    val integrity: StateFlow<IntegrityUiState> = integrityFlow()
         .flowOn(Dispatchers.Default)
         .stateInScreen(viewModelScope, IntegrityUiState())
+
+    private fun integrityFlow(): Flow<IntegrityUiState> {
+        val statusSource = gnss ?: return flowOf(IntegrityUiState())
+        return integrityStates(
+            active = active,
+            reset = integrityReset,
+            rawSupported = measurements != null,
+            nanos = SystemClock::elapsedRealtimeNanos,
+            wallMillis = System::currentTimeMillis,
+        ) {
+            merge(
+                statusSource.readings.map { IntegrityEvent.Status(it) },
+                (measurements?.listReadings ?: emptyFlow()).map { IntegrityEvent.Raw(it) },
+                location.gnssLocations.map { IntegrityEvent.Fix(it) },
+            )
+        }
+    }
 
     /** 「重新记录正常值」：清空正常值，重新记 30 秒。 */
     fun resetIntegrity() {

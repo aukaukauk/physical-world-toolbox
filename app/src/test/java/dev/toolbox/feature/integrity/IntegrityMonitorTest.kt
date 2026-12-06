@@ -4,6 +4,7 @@ import dev.toolbox.core.source.gnss.Constellation
 import dev.toolbox.core.source.gnss.GnssAgc
 import dev.toolbox.core.source.gnss.GnssClockData
 import dev.toolbox.core.source.gnss.GnssMeasurementSnapshot
+import dev.toolbox.core.source.gnss.GnssObservation
 import dev.toolbox.core.source.gnss.GnssRawStatus
 import dev.toolbox.core.source.gnss.GnssSnapshot
 import dev.toolbox.core.source.gnss.Satellite
@@ -33,25 +34,36 @@ class IntegrityMonitorTest {
 
     private fun status(t: Long, satellites: List<Satellite>) = IntegrityEvent.Status(GnssSnapshot(satellites, t))
 
+    /** 一条跟上了的 GPS L1 观测量，自己不带 AGC。 */
+    private val tracked = GnssObservation(1, 5, 1_575.42e6, 40.0, 0.0, 0)
+
+    /**
+     * 一个原始观测量历元。[agcL1] 是整个历元的 L1 AGC（null 表示这一历元没有）；[satellites] 为 false 时
+     * 观测量列表是空的（一颗星都没跟上），否则带一条不带 AGC 的观测量。
+     */
     private fun raw(
         t: Long,
         agcL1: Double?,
         clock: GnssClockData? = null,
         status: GnssRawStatus = GnssRawStatus.RUNNING,
+        satellites: Boolean = true,
     ) = IntegrityEvent.Raw(
         GnssMeasurementSnapshot(
             status = status,
-            observations = emptyList(),
+            observations = if (satellites) listOf(tracked) else emptyList(),
             agc = agcL1?.let { listOf(GnssAgc(1, 1_575.42e6, it)) }.orEmpty(),
             timestampNanos = t,
             clock = clock,
         ),
     )
 
-    /** 第 [i] 秒：先来一个原始观测量历元（AGC 为 [agc]，null 表示这一历元没有 AGC），再来卫星状态。 */
+    /**
+     * 第 [i] 秒：先来一个原始观测量历元（AGC 为 [agc]，null 表示这一历元没有 AGC），再来卫星状态。
+     * 卫星状态里一颗星都没有时，原始观测量的列表也是空的。
+     */
     private fun IntegrityMonitor.second(i: Int, agc: Double?, satellites: List<Satellite>): IntegrityUiState {
         val t = at(i)
-        accept(raw(t, agc), wallMillis = 0L, nowNanos = t)
+        accept(raw(t, agc, satellites = satellites.isNotEmpty()), wallMillis = 0L, nowNanos = t)
         return accept(status(t, satellites), wallMillis = 0L, nowNanos = t)
     }
 
@@ -203,6 +215,58 @@ class IntegrityMonitorTest {
     }
 
     @Test
+    fun agcReadingsStoppingForLongStillMeansMissingNotUnreported() {
+        // 卫星全丢了二十秒：观测量历元照样每秒来，但列表是空的，没有 AGC
+        val m = IntegrityMonitor(start)
+        m.run(0, 60, agc = -2.0, top = 42f)
+        var blockedSeconds = 0
+        for (i in 60 until 80) {
+            val st = m.second(i, null, emptyList())
+            assertTrue("第 $i 秒", st.agcAvailable)
+            st.blocked?.let {
+                assertEquals("第 $i 秒", BlockedAgc.MISSING, it.agc)
+                blockedSeconds++
+            }
+        }
+        assertTrue(blockedSeconds >= 15)
+        // 卫星跟上了但带的观测量里一直没有 AGC：这一轮见过增益，也不改口说手机不报
+        for (i in 80 until 100) assertTrue("第 $i 秒", m.second(i, null, sky(42f)).agcAvailable)
+    }
+
+    @Test
+    fun emptyEpochsSayNothingAboutAgcSupport() {
+        // 刚打开时一颗星都没跟上：空的历元不能说明手机不报增益
+        val m = IntegrityMonitor(start)
+        var st: IntegrityUiState? = null
+        for (i in 0 until 20) st = m.accept(raw(at(i), null, satellites = false), wallMillis = 0L, nowNanos = at(i))
+        assertTrue(st!!.agcAvailable)
+        // 跟上了卫星、观测量里却一直不带 AGC，十个历元后才说不报
+        for (i in 20 until 29) st = m.accept(raw(at(i), null), wallMillis = 0L, nowNanos = at(i))
+        assertTrue(st.agcAvailable)
+        st = m.accept(raw(at(29), null), wallMillis = 0L, nowNanos = at(29))
+        assertFalse(st.agcAvailable)
+    }
+
+    @Test
+    fun jammingThatEndsWithAgcRecoveringFirstIsNotCalledBlocking() {
+        // 干扰把卫星全压掉；第 80 秒干扰源关掉，增益马上回来，卫星第 85 秒才重新捕获
+        val m = IntegrityMonitor(start)
+        m.run(0, 60, agc = -2.0, top = 42f)
+        var sawJamming = false
+        for (i in 60 until 110) {
+            val agc = if (i < 80) -7.0 else -2.0
+            val satellites = if (i < 85) emptyList() else sky(42f)
+            val st = m.second(i, agc, satellites)
+            val jamming = st.reason<IntegrityReason.Jamming>()
+            val blocked = st.reason<IntegrityReason.Blocked>()
+            if (jamming != null) sawJamming = true
+            assertTrue("第 $i 秒：干扰和遮挡不能同时列出", jamming == null || blocked == null)
+            assertTrue("第 $i 秒：不能说增益没变、多半是遮挡", blocked?.agc != BlockedAgc.STEADY)
+        }
+        assertTrue(sawJamming)
+    }
+
+    @Test
     fun longJammingIsNotLearnedAsNormal() {
         val m = IntegrityMonitor(start)
         m.run(0, 60, agc = -2.0, top = 42f)
@@ -211,9 +275,7 @@ class IntegrityMonitorTest {
             val st = m.second(i, -7.0, sky(30f))
             assertEquals("第 $i 秒", IntegrityLevel.SUSPICIOUS, st.level)
         }
-        // 重新记录正常值：换一个新的监视器（页面上就是这样做的），又从记录中开始
-        val fresh = IntegrityMonitor(at(364))
-        assertEquals(IntegrityLevel.LEARNING, fresh.second(364, -7.0, sky(30f)).level)
+        // 「重新记录正常值」换监视器的那条路在 IntegrityStatesTest 里测
     }
 
     @Test
@@ -240,10 +302,39 @@ class IntegrityMonitorTest {
         var st: IntegrityUiState? = null
         for (i in 0 until 60) st = m.second(i, -2.0, two)
         assertEquals(IntegrityLevel.NORMAL, st!!.level)
-        assertEquals(21.6, st.cn0TopDbHz!!, 1e-9)
+        // 卡片上是两颗真实卫星的平均，不是检测用的补底值（21.6）
+        assertEquals(39.0, st.cn0TopDbHz!!, 1e-9)
         assertNull(st.cn0DeltaDb)
         assertEquals(0.0, st.agcL1DeltaDb!!, 1e-9)
         assertTrue(st.reasons.isEmpty())
+    }
+
+    @Test
+    fun emptySkyShowsNoCn0ButDetectionStillSeesTheDrop() {
+        val m = IntegrityMonitor(start)
+        m.run(0, 60, agc = -2.0, top = 42f)
+        var st: IntegrityUiState? = null
+        for (i in 60 until 70) st = m.second(i, -2.0, emptyList())
+        // 没有可见卫星时这一格是「—」，不是底值 10 dB-Hz
+        assertNull(st!!.cn0TopDbHz)
+        // 检测照旧用补底值：掉了 32 dB
+        assertEquals(10.0 - 42.0, st.cn0DeltaDb!!, 1e-9)
+    }
+
+    @Test
+    fun restartedMonitorSaysLearningBeforeTheFirstStatus() {
+        val m = IntegrityMonitor(start, restarted = true)
+        val st = m.state()
+        assertEquals(IntegrityLevel.LEARNING, st.level)
+        assertEquals(IntegrityMath.LEARN_SECONDS, st.learningSecondsLeft)
+        assertFalse(st.canReset)
+        // 重放的旧快照照样丢掉，还是记录中
+        val replayed = m.accept(status(start - s, sky(42f)), wallMillis = 0L, nowNanos = start)
+        assertEquals(IntegrityLevel.LEARNING, replayed.level)
+        assertEquals(IntegrityMath.LEARN_SECONDS, replayed.learningSecondsLeft)
+        assertEquals(IntegrityMath.LEARN_SECONDS - 1, m.second(0, -2.0, sky(42f)).learningSecondsLeft)
+        // 头一次打开的还是「还没有卫星数据」
+        assertEquals(IntegrityLevel.UNKNOWN, IntegrityMonitor(start).state().level)
     }
 
     @Test
