@@ -312,7 +312,8 @@ class NavStore {
                 sat.eph3 = sf
                 sat.eph3Trusted = trusted
             }
-            is LnavIonoUtc -> {
+            // QZSS 同一位置播的是自己的一套（电离层系数针对日本一带），不能顶替卡片上标着 GPS 的那一套
+            is LnavIonoUtc -> if (NavTypes.constellation(message.type) == NavTypes.GPS) {
                 gpsIono = GpsIono(sf.alpha, sf.beta)
                 gpsLeap = leap(sf.deltaTls, sf.deltaTlsf, sf.wnLsf, sf.dn, referenceWeek, LeapSource.GPS, weekOffset = 0)
                 gpsLeapSeq = seqNow

@@ -150,6 +150,23 @@ class NavStoreTest {
     }
 
     @Test
+    fun `qzss page 18 does not replace the gps ionosphere or leap second`() {
+        // QZSS 同一页播的是自己那一套：α0 不同，也没有预告闰秒
+        val qzss = GnssNavMessage(NavTypes.QZSS_L1CA, 193, 18, 4, 1, LnavFrame.ionoUtc(deltaTlsf = 18).put(68, 8, 30).bytes())
+        accept(qzss)
+        assertNull(store.snapshot().gpsIono)
+        assertNull(store.snapshot().leap)
+        accept(gps(3, LnavFrame.ionoUtc(), 4, page = 18), qzss)
+        val data = store.snapshot()
+        assertEquals(1.1176e-8, checkNotNull(data.gpsIono).alpha[0], 1e-11)
+        val leap = checkNotNull(data.leap)
+        assertEquals(LeapSource.GPS, leap.source)
+        assertEquals(19, leap.upcomingValue)
+        // 照样解出来、算进条数
+        assertEquals(2, row(NavTypes.QZSS, 193).count)
+    }
+
+    @Test
     fun `equal leap values mean no announcement`() {
         accept(gps(3, LnavFrame.ionoUtc(deltaTls = 18, deltaTlsf = 18, wnLsf = 137, dn = 7), 4, page = 18))
         val leap = checkNotNull(store.snapshot().leap)
