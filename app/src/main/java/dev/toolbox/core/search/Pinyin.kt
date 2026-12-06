@@ -17,7 +17,7 @@ object Pinyin {
 
 // 字表取自 Unihan 17.0.0 的 kMandarin、kTGHZ2013、kXHC1983、kHanyuPinyin、kHanyuPinlu。
 // 收录资源文字和目录别名，并用 kHanyuPinlu 的字频补足 700 个常用字。每行以一组读音开头，后接同读音组的汉字。
-// 「达」只留 da、「圳」只收 zhen：别的读音只见于古书，留着会让别名撞上别的工具的常用查询（「八达通」的首字母会接住 bt、batt）。
+// 「达」只留 da、「市」只留 shi、「圳」只收 zhen：别的读音只见于古书，留着会让别名撞上别的工具的常用查询（「八达通」的首字母会接住 bt、batt，「城市一卡通」的会接住 cf）。
 // 许可随数据保留在编译后的字符串中。
 private const val PINYIN_DATA = """UNICODE LICENSE V3
 
@@ -578,9 +578,8 @@ sheng 剩升牲生绳
 sheng,qing 声
 sheng,xing,qing 胜
 sheng,xing,xian 省
-shi 世使势十史士始实室师时湿视试诗释驶
+shi 世使势十史士始实室市师时湿视试诗释驶
 shi,dan 石
-shi,fu 市
 shi,kuo 适
 shi,qi,zhi 示
 shi,si,yi 食

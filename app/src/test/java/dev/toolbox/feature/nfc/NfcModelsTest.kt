@@ -710,12 +710,18 @@ class NfcModelsTest {
         // 只有一张：不加说明
         assertEquals(listOf(read), TransitOutcome.Cards(listOf(read)).listedCards())
         assertNull(TransitOutcome.Cards(listOf(read)).listNote())
-        // 有读成的：说认出了几个、分开列出
+        // 有读成的：一条用法说明，说认出了几个、分开列出
         assertEquals(listOf(read, refused), TransitOutcome.Cards(listOf(read, refused)).listedCards())
-        assertEquals(R.string.nfc_transit_multi, TransitOutcome.Cards(listOf(read, refused)).listNote())
-        // 一个都没读成：每个照样各一张，说明换成「一个都没读成」那句
+        assertEquals(
+            TransitListNote(R.string.nfc_transit_multi, failure = false),
+            TransitOutcome.Cards(listOf(read, refused)).listNote(),
+        )
+        // 一个都没读成：每个照样各一张，顶上换成「一个都没读成」那句；这句是读卡失败的结果，不是用法说明
         assertEquals(listOf(refused, lifted), TransitOutcome.Unread(listOf(refused, lifted)).listedCards())
-        assertEquals(R.string.nfc_transit_multi_unread, TransitOutcome.Unread(listOf(refused, lifted)).listNote())
+        assertEquals(
+            TransitListNote(R.string.nfc_transit_multi_unread, failure = true),
+            TransitOutcome.Unread(listOf(refused, lifted)).listNote(),
+        )
         // 别的结果只有一句话：没有逐张的卡，也没有这条说明
         for (outcome in listOf(
             TransitOutcome.NotTransit,
