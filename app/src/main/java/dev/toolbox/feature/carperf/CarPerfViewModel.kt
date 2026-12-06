@@ -85,10 +85,12 @@ internal enum class CarPerfPanelKind { UNSUPPORTED, PROMPT, READING }
 
 /**
  * 阶段变化时的触感：自动出了结果给「确认」，作废给「拒绝」。过弯是用户点停止出的结果，不振。
+ * 刹车一两秒就停下时，判出刹车的那次定位已经停了，会从「可以刹车」直接到有结果。
  * 和整页安静同一帧解除，万一被压掉也只是少一下振动。
  */
 internal fun outcomeHaptic(from: PerfPhase, to: PerfPhase): HapticKind? = when {
-    to == PerfPhase.RESULT && (from == PerfPhase.ACCEL_TIMING || from == PerfPhase.BRAKING) -> HapticKind.CONFIRM
+    to == PerfPhase.RESULT &&
+        (from == PerfPhase.ACCEL_TIMING || from == PerfPhase.BRAKE_READY || from == PerfPhase.BRAKING) -> HapticKind.CONFIRM
     to == PerfPhase.VOID && from != PerfPhase.VOID -> HapticKind.REJECT
     else -> null
 }

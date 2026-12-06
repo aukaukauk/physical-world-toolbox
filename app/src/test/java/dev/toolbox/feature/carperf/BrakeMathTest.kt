@@ -3,6 +3,7 @@ package dev.toolbox.feature.carperf
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class BrakeMathTest {
@@ -86,6 +87,44 @@ class BrakeMathTest {
         assertNull(BrakeMath.onsetIndex(one))
         val two = listOf(30.0, 30.0, 27.0, 24.0).mapIndexed { i, v -> SpeedFix(i * 1_000_000_000L, v) }
         assertEquals(2, BrakeMath.onsetIndex(two))
+    }
+
+    @Test
+    fun `a stop between the two fixes after the onset is not pushed back to twice the distance`() {
+        // 50 km/h 以 9.5 m/s² 刹停用 1.46 s：三次定位依次是 13.89、4.39、0
+        val v0 = 50.0 / 3.6
+        val r = BrakeMath.analyze(brake(v0, 9.5, 0.0))
+        assertNotNull(r)
+        assertEquals(v0 * v0 / 19.0, r!!.distance, 0.5)
+        assertEquals(9.5 / PerfMath.STANDARD_G, r.meanDecelG, 0.05)
+    }
+
+    @Test
+    fun `short hard stops overshoot by at most a few metres whatever the fix phase`() {
+        for (kmh in listOf(30.0, 36.0, 40.0, 45.0, 50.0, 55.0, 60.0)) {
+            for (decel in listOf(8.0, 9.5)) {
+                val v0 = kmh / 3.6
+                val truth = v0 * v0 / (2 * decel)
+                for (i in 0 until 20) {
+                    val label = "$kmh km/h、$decel m/s²、相位 ${i / 20.0}"
+                    val r = BrakeMath.analyze(brake(v0, decel, i / 20.0))
+                    assertNotNull(label, r)
+                    // 1 Hz 的定位只跟上一两次下降时距离只会多算；以前最多会多算到将近一倍
+                    assertTrue("$label：${r!!.distance} 对 $truth", r.distance - truth in -0.5..5.0)
+                }
+            }
+        }
+    }
+
+    @Test
+    fun `one drop straight to a stop is still a brake`() {
+        // 30 km/h 以 9.5 m/s² 不到 0.9 s 就停了：刚过一次定位就踩，下一次定位已经是 0
+        val v0 = 30.5 / 3.6
+        val fixes = brake(v0, 9.5, 0.95)
+        val r = BrakeMath.analyze(fixes)
+        assertNotNull(r)
+        assertEquals(v0, r!!.initialSpeed, 1e-9)
+        assertEquals(v0 * v0 / 19.0, r.distance, 1.0)
     }
 
     @Test

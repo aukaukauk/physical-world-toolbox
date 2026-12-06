@@ -50,6 +50,7 @@ class CarPerfUiStateTest {
     fun `haptics confirm automatic results and reject voids`() {
         assertEquals(HapticKind.CONFIRM, outcomeHaptic(PerfPhase.ACCEL_TIMING, PerfPhase.RESULT))
         assertEquals(HapticKind.CONFIRM, outcomeHaptic(PerfPhase.BRAKING, PerfPhase.RESULT))
+        assertEquals("一两秒就刹停时，判出刹车的那次定位已经停了", HapticKind.CONFIRM, outcomeHaptic(PerfPhase.BRAKE_READY, PerfPhase.RESULT))
         assertNull("过弯是点停止出的结果", outcomeHaptic(PerfPhase.CORNERING, PerfPhase.RESULT))
         assertEquals(HapticKind.REJECT, outcomeHaptic(PerfPhase.ACCEL_READY, PerfPhase.VOID))
         assertEquals(HapticKind.REJECT, outcomeHaptic(PerfPhase.BRAKING, PerfPhase.VOID))

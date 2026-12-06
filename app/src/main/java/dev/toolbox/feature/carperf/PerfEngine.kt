@@ -232,10 +232,6 @@ internal class PerfEngine {
         interrupted = false
         armNanos = nowNanos
         clearRun()
-        if (mode == PerfMode.CORNER) {
-            val zero = if (heading != null) 0.0 else null
-            cornerResult = CornerResult(peakG = 0.0, leftG = zero, rightG = zero)
-        }
         phase = PerfPhase.WAIT_FIX
         evaluate(nowNanos)
     }
@@ -395,7 +391,12 @@ internal class PerfEngine {
                 // 姿态只在两次带速度的定位之间攒：没有定位时说「等定位」，不让用户以为停稳就行
                 if (phase != PerfPhase.CORNERING) {
                     phase = when {
-                        reference != null -> PerfPhase.CORNERING
+                        reference != null -> {
+                            // 真开始记录了才从零记起：等定位、稍等时格子里还是上一次的结果，这时停下也不丢
+                            val zero = if (heading != null) 0.0 else null
+                            cornerResult = CornerResult(peakG = 0.0, leftG = zero, rightG = zero)
+                            PerfPhase.CORNERING
+                        }
                         freshFix(now) == null -> PerfPhase.WAIT_FIX
                         else -> PerfPhase.WAIT_REFERENCE
                     }
@@ -559,6 +560,8 @@ internal class PerfEngine {
             brakeLowest = fix.speed
             brakeStartNanos = fix.nanos
             phase = PerfPhase.BRAKING
+            // 一两秒就刹停时，判出起点的这一次定位已经停了：当场出结果，不等下一次（停着时速度抖一下会被当成回升）
+            if (fix.speed < BrakeMath.STOP_SPEED) finishStoppedBrake()
         }
     }
 
@@ -574,10 +577,13 @@ internal class PerfEngine {
         }
         brakeFixes += fix
         brakeLowest = min(brakeLowest, fix.speed)
-        if (fix.speed < BrakeMath.STOP_SPEED) {
-            val result = BrakeMath.analyzeFrom(brakeFixes, onset)
-            if (result == null) finishVoid(VoidReason.NOT_STOPPED) else finishBrake(result)
-        }
+        if (fix.speed < BrakeMath.STOP_SPEED) finishStoppedBrake()
+    }
+
+    /** 最后一次定位已经停下：按折线算距离出结果，算不出来就作废。 */
+    private fun finishStoppedBrake() {
+        val result = BrakeMath.analyzeFrom(brakeFixes, onset)
+        if (result == null) finishVoid(VoidReason.NOT_STOPPED) else finishBrake(result)
     }
 
     /** 刹车出结果：加速度计只给峰值减速度和车头方向（刹车时明显减速的样本，水平加速度平均取反）。 */

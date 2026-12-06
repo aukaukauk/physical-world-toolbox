@@ -66,7 +66,7 @@ internal data class BrakeResult(
  */
 internal object BrakeMath {
 
-    /** 一次定位比上一次少这么多（m/s）才算明显下降；要连续两个间隔都下降。 */
+    /** 一次定位比上一次少这么多（m/s）才算明显下降；要连续两个间隔都下降（第二次之前已经停下的也算）。 */
     const val DROP = 1.0
 
     /** 低于它（m/s）算停下。 */
@@ -86,6 +86,7 @@ internal object BrakeMath {
 
     /**
      * 第一次「连续两个间隔都明显下降」时，第一个明显下降的定位下标 k（`v_k < v_{k−1} − 1` 且 `v_{k+1} < v_k − 1`）。
+     * 下一次定位已经低于 [STOP_SPEED] 时第二个间隔降多少都算：急刹一秒左右就停了，定位只跟上一次下降。
      * 没有时为 null。
      */
     fun onsetIndex(fixes: List<SpeedFix>): Int? {
@@ -98,7 +99,7 @@ internal object BrakeMath {
     fun isOnset(fixes: List<SpeedFix>, k: Int): Boolean =
         k >= 1 && k + 1 < fixes.size &&
             fixes[k].speed < fixes[k - 1].speed - DROP &&
-            fixes[k + 1].speed < fixes[k].speed - DROP
+            (fixes[k + 1].speed < fixes[k].speed - DROP || fixes[k + 1].speed < STOP_SPEED)
 
     /** 刹车前的车速：明显下降之前三次定位里最快的。 */
     fun cruiseSpeed(fixes: List<SpeedFix>, k: Int): Double {
@@ -115,6 +116,7 @@ internal object BrakeMath {
      *
      * 1. 起点：`vCruise` = 下降前三次里最快的，`aB = (v_k − v_{k+1}) / Δt`，
      *    `tOn = t_k − (vCruise − v_k)/aB`，夹在 `[t_{k−2}, t_k]`。直接取「下降前最后一次定位」会少算约 3 m（1 Hz 时）。
+     *    第 k+1 次已经停下时，这一段只量到刹车的一部分，`aB` 偏小；改取它和前一段下降率里大的那个。
      * 2. 折线：`(tOn, vCruise)`、`(t_k, v_k)`、之后每次定位，直到速度低于 [STOP_SPEED]；最后一点按末段斜率外推到 0
      *    （最多 1.5 s，也不超过那次低于 0.5 的定位）。
      * 3. 距离 = 折线下的面积；初速不低于 100 km/h 时，100→0 取折线越过 100 km/h 之后的面积。
@@ -128,7 +130,13 @@ internal object BrakeMath {
         val vCruise = cruiseSpeed(fixes, k)
         val fk = fixes[k]
         val next = fixes[k + 1]
-        val aB = (fk.speed - next.speed) / ((next.nanos - fk.nanos) / 1e9)
+        var aB = (fk.speed - next.speed) / ((next.nanos - fk.nanos) / 1e9)
+        if (next.speed < STOP_SPEED) {
+            // 下一次已经停下：车在这一段里（或更早）就停了，这一段只量到刹车的一部分，前一段也一样，
+            // 两个下降率都不会比真实的大，取大的那个；只用这一段时起点往回推得太早，距离会多算到近一倍
+            val prev = fixes[k - 1]
+            aB = max(aB, (prev.speed - fk.speed) / ((fk.nanos - prev.nanos) / 1e9))
+        }
         val back = ((vCruise - fk.speed) / aB * 1e9).toLong()
         val tOn = (fk.nanos - back).coerceIn(fixes[max(0, k - 2)].nanos, fk.nanos)
 

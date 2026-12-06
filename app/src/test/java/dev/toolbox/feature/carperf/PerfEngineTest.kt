@@ -200,7 +200,8 @@ class PerfEngineTest {
     @Test
     fun `fixes from before activation are dropped`() {
         engine.activate(sim.baseNanos)
-        engine.onFix(sim.baseNanos - 5_000_000_000L, 20.0, 0.3, 0.0)
+        // 换页时 replay 的旧定位：早于订阅，但还在新鲜期里，不丢掉就会直接当成现在的车速
+        engine.onFix(sim.baseNanos - 500_000_000L, 20.0, 0.3, 0.0)
         assertNull(engine.snapshot(sim.baseNanos).speedMps)
         engine.selectMode(PerfMode.BRAKE)
         engine.arm(sim.baseNanos)
@@ -227,6 +228,41 @@ class PerfEngineTest {
         assertNull(b.distanceFrom100)
         assertEquals(8.0 / PerfMath.STANDARD_G, b.peakDecelG!!, 0.03)
         assertTrue(snapshot().headingKnown)
+    }
+
+    @Test
+    fun `a hard stop from 50 that ends between two fixes is not counted twice as long`() {
+        engine.activate(sim.baseNanos)
+        engine.selectMode(PerfMode.BRAKE)
+        val v0 = 50.0 / 3.6
+        sim.speed = v0
+        sim.run(1.0)
+        engine.arm(sim.nowNanos)
+        // 定位在每秒的 0.25 s：4.25 s 那次定位时踩下，之后两次定位是 4.39、0（1.46 s 停下）
+        sim.run(3.25)
+        assertEquals(PerfPhase.BRAKE_READY, engine.phase)
+        sim.run(1.5, forward = { -9.5 })
+        sim.run(2.0)
+        assertEquals(PerfPhase.RESULT, engine.phase)
+        val b = snapshot().brake!!
+        assertEquals(v0 * v0 / 19.0, b.distance, 0.5)
+        assertEquals(9.5 / PerfMath.STANDARD_G, b.meanDecelG, 0.05)
+    }
+
+    @Test
+    fun `a stop from 30 within one fix interval still gives a result`() {
+        engine.activate(sim.baseNanos)
+        engine.selectMode(PerfMode.BRAKE)
+        val v0 = 31.0 / 3.6
+        sim.speed = v0
+        sim.run(1.0)
+        engine.arm(sim.nowNanos)
+        // 4.25 s 的定位刚过就踩：0.9 s 停下，5.25 s 的定位已经是 0，只看得到一次下降
+        sim.run(3.3)
+        sim.run(1.0, forward = { -9.5 })
+        sim.run(1.5)
+        assertEquals(PerfPhase.RESULT, engine.phase)
+        assertEquals(v0 * v0 / 19.0, snapshot().brake!!.distance, 1.0)
     }
 
     @Test
@@ -332,6 +368,39 @@ class PerfEngineTest {
         assertEquals(4.0 / PerfMath.STANDARD_G, c.peakG, 0.02)
         assertNull(c.leftG)
         assertNull(c.rightG)
+    }
+
+    @Test
+    fun `cornering keeps the last result until recording actually starts`() {
+        engine.activate(sim.baseNanos)
+        engine.selectMode(PerfMode.CORNER)
+        sim.speed = 15.0
+        sim.run(1.0)
+        engine.arm(sim.nowNanos)
+        sim.run(3.0)
+        sim.run(2.0, left = { 4.0 }, turnRate = 20.0)
+        engine.stop()
+        val last = snapshot().corner!!
+        assertEquals(4.0 / PerfMath.STANDARD_G, last.peakG, 0.02)
+
+        // 离开页面再回来，姿态没了；再布置时没有定位，停在等定位
+        engine.deactivate()
+        engine.activate(sim.nowNanos)
+        sim.fixesOn = false
+        engine.arm(sim.nowNanos)
+        sim.run(1.0)
+        assertEquals(PerfPhase.WAIT_FIX, engine.phase)
+        assertEquals("还没开始记录，格子里是上一次的结果", last, snapshot().corner)
+        engine.stop()
+        assertEquals(PerfPhase.IDLE, engine.phase)
+        assertEquals("没开始记录就停下，上一次的结果不丢", last, snapshot().corner)
+
+        // 开始记录的那一刻才从零记起
+        sim.fixesOn = true
+        engine.arm(sim.nowNanos)
+        sim.run(4.0)
+        assertEquals(PerfPhase.CORNERING, engine.phase)
+        assertEquals(0.0, snapshot().corner!!.peakG, 0.02)
     }
 
     @Test
