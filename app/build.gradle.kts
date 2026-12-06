@@ -7,6 +7,12 @@ plugins {
     alias(libs.plugins.androidx.baselineprofile)
 }
 
+// 不用模拟器的界面截图（docs/screenshots.md）：加了 -Pscreenshots 才把截图测试和它要的测试依赖接进来，
+// 这时 testDebugUnitTest 只画截图、不跑别的单元测试。不加时单元测试的源码、依赖和安装包都和没有这一段时一样。
+// 值可以是用逗号分开的几个词（-Pscreenshots=noiserng,ui.components），只画名字里含其中一个词的预览
+val screenshots = providers.gradleProperty("screenshots")
+val screenshotsEnabled = screenshots.isPresent
+
 android {
     // 包名是临时的，产品名定了再改
     namespace = "dev.toolbox"
@@ -64,6 +70,33 @@ android {
         compose = true
         buildConfig = true
     }
+
+    if (screenshotsEnabled) {
+        // 截图测试单放一个目录，只在截图时并进单元测试
+        sourceSets.getByName("test").kotlin.directories += "src/screenshots/kotlin"
+    }
+
+    testOptions {
+        // Robolectric 渲染界面时要读应用自己的资源（字符串、字体），只有截图用到
+        unitTests.isIncludeAndroidResources = screenshotsEnabled
+    }
+}
+
+if (screenshotsEnabled) {
+    val shotsDir = layout.buildDirectory.dir("outputs/screenshots").get().asFile.absolutePath
+    val shotsFilter = screenshots.get()
+    tasks.withType<Test>().configureEach {
+        filter.includeTestsMatching("dev.toolbox.screenshots.PreviewScreenshotTest")
+        systemProperty("toolbox.screenshots.dir", shotsDir)
+        systemProperty("toolbox.screenshots.filter", shotsFilter)
+        // Roborazzi 自带的 PNG 编码器分几个线程压缩，比 JDK 的 ImageIO 快，解出来的像素一样
+        systemProperty("roborazzi.record.image.png.writer", "roborazzi")
+        // Robolectric 的整套框架类加上几千像素高的位图，默认的 512 MB 不够
+        maxHeapSize = "3g"
+        // 截图不是测试结果：每次都真的画，不算「已是最新」，也不从构建缓存里取
+        outputs.upToDateWhen { false }
+        outputs.cacheIf { false }
+    }
 }
 
 baselineProfile {
@@ -109,4 +142,16 @@ dependencies {
 
     testImplementation(libs.junit)
     testImplementation(libs.kotlinx.coroutines.test)
+
+    if (screenshotsEnabled) {
+        // 界面截图：Robolectric 在 JVM 上跑 Android 框架并用原生图形渲染，Roborazzi 截图存 PNG，
+        // ComposablePreviewScanner 从编译好的类里找出全部 @Preview。都只是测试依赖，不进安装包
+        testImplementation(platform(libs.androidx.compose.bom))
+        testImplementation(libs.androidx.compose.ui.test.junit4)
+        testImplementation(libs.robolectric)
+        testImplementation(libs.roborazzi)
+        testImplementation(libs.roborazzi.compose)
+        testImplementation(libs.roborazzi.compose.preview.scanner.support)
+        testImplementation(libs.composable.preview.scanner.android)
+    }
 }
