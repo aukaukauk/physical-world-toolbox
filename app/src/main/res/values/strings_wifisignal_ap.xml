@@ -48,6 +48,7 @@
     <string name="wifisignal_advice_title">信道建议</string>
     <string name="wifisignal_advice_caption">按看得见的热点算</string>
     <string name="wifisignal_advice_stay">你现在用的信道 %1$s 已经是最空的之一，不用换。</string>
+    <string name="wifisignal_advice_close">信道 %1$s 稍空一些（拥挤度 %2$s → %3$s），差不到一个满信号的邻居，不换也行。</string>
     <string name="wifisignal_advice_switch">换到信道 %1$s 会清静些（拥挤度 %2$s → %3$s）。在路由器的管理页面里改。</string>
     <string name="wifisignal_advice_best">这个频段里信道 %1$s 最空。</string>
     <string name="wifisignal_advice_sparse">这个频段热点很少，不用挑信道。</string>

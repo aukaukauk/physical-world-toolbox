@@ -232,6 +232,12 @@ private fun adviceConclusion(state: WifiSignalUiState): String =
             adviceScoreText(verdict.bestScore),
         )
         is AdviceVerdict.Stay -> stringResource(R.string.wifisignal_advice_stay, verdict.label)
+        is AdviceVerdict.Close -> stringResource(
+            R.string.wifisignal_advice_close,
+            verdict.label,
+            adviceScoreText(verdict.currentScore),
+            adviceScoreText(verdict.bestScore),
+        )
     }
 
 @OptIn(ExperimentalLayoutApi::class)

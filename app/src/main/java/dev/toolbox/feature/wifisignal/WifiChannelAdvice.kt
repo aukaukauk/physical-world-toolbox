@@ -48,6 +48,12 @@ data class ChannelAdvice(
 ) {
     /** 这一行要标「最空」。 */
     fun isBest(c: ChannelCandidate): Boolean = best != null && c.label == best.label
+
+    /** [c] 和列表里最空的一个差不到 [SAME_SCORE_MARGIN]，算「最空的之一」。 */
+    fun amongEmptiest(c: ChannelCandidate): Boolean {
+        val lowest = candidates.minOfOrNull { it.score } ?: return false
+        return nearLowest(c.score, lowest)
+    }
 }
 
 /** 少挨着一个满信号的邻居才值得换。 */
@@ -58,6 +64,9 @@ const val SAME_SCORE_MARGIN = 0.3f
 
 /** 浮点比较的余量。 */
 private const val EPSILON = 1e-4f
+
+/** 拥挤度 [score] 比最低的 [lowest] 高不到 [SAME_SCORE_MARGIN]，算差不多空。 */
+private fun nearLowest(score: Float, lowest: Float): Boolean = score < lowest + SAME_SCORE_MARGIN - EPSILON
 
 /** 大陆不开放 5 GHz 的 100–144。 */
 private const val COUNTRY_CN = "CN"
@@ -153,7 +162,7 @@ fun channelAdvice(band: WifiBand, aps: List<WifiAccessPoint>, connectedBssid: St
     val best = if (lowest == null) {
         null
     } else {
-        val close = sorted.filter { it.score < lowest + SAME_SCORE_MARGIN - EPSILON }
+        val close = sorted.filter { nearLowest(it.score, lowest) }
         close.firstOrNull { it.current } ?: close.minWith(compareBy<ChannelCandidate> { it.dfs }.thenBy { it.rangeMhz.first })
     }
     // 最空的排第一，其余照拥挤度
@@ -179,13 +188,17 @@ sealed interface AdviceVerdict {
     /** 当前信道挤得多，建议换到 [label]。 */
     data class Switch(val label: String, val currentScore: Float, val bestScore: Float) : AdviceVerdict
 
-    /** 当前信道 [label] 已经够空，不用换。 */
+    /** 当前信道 [label] 已经是最空的之一，不用换。 */
     data class Stay(val label: String) : AdviceVerdict
+
+    /** 当前信道不算最空，但比最空的 [label] 挤得不到 [SWITCH_MARGIN]，换不换都行。 */
+    data class Close(val label: String, val currentScore: Float, val bestScore: Float) : AdviceVerdict
 }
 
 /**
  * 结论的分支。先看有没有扫描结果，再看这个频段给不给建议，最后才看当前连接：
  * 有热点但频段是 6 GHz 时说「很少」，连在别的频段时说「最空」而不是「不用换」。
+ * 不值得换时，只有当前信道确实和最空的差不多才说「最空的之一」，否则如实说别的信道稍空一些。
  *
  * @param hasResults 这次扫描有热点（任何频段）。
  */
@@ -197,6 +210,7 @@ fun adviceVerdict(hasResults: Boolean, advice: ChannelAdvice?): AdviceVerdict {
         best == null -> AdviceVerdict.Sparse
         current == null -> AdviceVerdict.Best(best.label)
         advice.worthSwitching -> AdviceVerdict.Switch(best.label, current.score, best.score)
-        else -> AdviceVerdict.Stay(current.label)
+        advice.amongEmptiest(current) -> AdviceVerdict.Stay(current.label)
+        else -> AdviceVerdict.Close(best.label, current.score, best.score)
     }
 }

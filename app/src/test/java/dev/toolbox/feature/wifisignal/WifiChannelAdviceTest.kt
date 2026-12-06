@@ -235,4 +235,32 @@ class WifiChannelAdviceTest {
         val verdict = adviceVerdict(hasResults = true, advice = channelAdvice(WifiBand.GHZ_2_4, aps, me))
         assertEquals(AdviceVerdict.Stay("6"), verdict)
     }
+
+    @Test
+    fun `a current channel nearly as empty as the best still says stay`() {
+        // 信道 1 上一个占用率 0 的邻居（0.25），6 和 11 都空：差不到 0.3，信道 1 自己就是「最空」
+        val aps = listOf(ap(me, 2412), neighbor(1, 2412, beacon = WifiBeacon(channelUtilization = 0f)))
+        val verdict = adviceVerdict(hasResults = true, advice = channelAdvice(WifiBand.GHZ_2_4, aps, me))
+        assertEquals(AdviceVerdict.Stay("1"), verdict)
+    }
+
+    @Test
+    fun `a busier current channel not worth leaving is not called one of the emptiest`() {
+        // 信道 1 上一个 −81 dBm 的邻居（11/14 ≈ 0.79），6 和 11 都空：差不到 1，不值得换，但信道 1 是三个里最挤的
+        val aps = listOf(ap(me, 2412), neighbor(1, 2412, rssi = -81))
+        val advice = channelAdvice(WifiBand.GHZ_2_4, aps, me)!!
+        assertFalse(advice.worthSwitching)
+        assertFalse(advice.amongEmptiest(advice.current!!))
+        val verdict = adviceVerdict(hasResults = true, advice = advice)
+        assertEquals(AdviceVerdict.Close("6", currentScore = 11 / 14f, bestScore = 0f), verdict)
+    }
+
+    @Test
+    fun `an off grid current channel close to the emptiest says stay`() {
+        // 我在信道 3，只有信道 11 上一个 −88 dBm 的邻居（4/14 ≈ 0.29）：信道 3 是 0，比列表里最空的还空
+        val aps = listOf(ap(me, 2422), neighbor(1, 2462, rssi = -88))
+        val advice = channelAdvice(WifiBand.GHZ_2_4, aps, me)!!
+        assertTrue(advice.amongEmptiest(advice.current!!))
+        assertEquals(AdviceVerdict.Stay("3"), adviceVerdict(hasResults = true, advice = advice))
+    }
 }

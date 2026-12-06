@@ -682,7 +682,7 @@ private fun WifiDetailPreview() = WifiPreview(
 @Composable
 private fun WifiAdviceSwitchPreview() = WifiPreview(buildWifiState(true, previewReading, previewScan, continuous = false, bandChoice = WifiBand.GHZ_5))
 
-/** 国家码是 CN：没有 100–144，现在用的 36–48 和剩下最空的差得不多，不用换。 */
+/** 国家码是 CN：没有 100–144，现在用的 36–48 比最空的 52–64 挤一点，差不到一个满信号的邻居，不换也行。 */
 @Preview(name = "Wi-Fi 信号 · 建议 · 不用换", widthDp = 390, heightDp = 1500)
 @Composable
 private fun WifiAdviceStayPreview() = WifiPreview(
