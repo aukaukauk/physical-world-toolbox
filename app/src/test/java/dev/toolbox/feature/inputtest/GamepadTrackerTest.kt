@@ -79,6 +79,50 @@ class GamepadTrackerTest {
     }
 
     @Test
+    fun `a finger holding the trigger at a third after a full press is not a rest`() {
+        val pad = GamepadTracker(axes, KeyTracker())
+        listOf(0f, 0f, 0.3f, 0.8f, 1f, 0.7f, 0.45f, 0.3f).forEachIndexed { i, v -> pad.onSample(i * 8L, sample(lt = v)) }
+        // 手指搭在三成左右不动约 500 ms
+        var t = 56L
+        while (t < 556L) {
+            t += 8
+            pad.onSample(t, sample(lt = 0.3f))
+        }
+        assertNull(pad.trigger(left = true, nowMillis = t)!!.restsAbove)
+        // 接着再按到底：按着的时候也不该冒出半按的值
+        pad.onSample(t + 8, sample(lt = 0.9f))
+        pad.onSample(t + 16, sample(lt = 1f))
+        assertNull(pad.trigger(left = true, nowMillis = t + 16)!!.restsAbove)
+        assertNull(pad.trigger(left = true, nowMillis = t + 116)!!.restsAbove)
+    }
+
+    @Test
+    fun `a release that dips low and comes back up to a light press is not a rest`() {
+        val pad = GamepadTracker(axes, KeyTracker())
+        listOf(0f, 1f, 0.2f, 0.35f).forEachIndexed { i, v -> pad.onSample(i * 8L, sample(lt = v)) }
+        assertNull(pad.trigger(left = true, nowMillis = 1_000)!!.restsAbove)
+        // 之后真回到底部附近并停住，照常报出来
+        pad.onSample(1_000, sample(lt = 0.06f))
+        assertNull(pad.trigger(left = true, nowMillis = 1_200)!!.restsAbove)
+        assertEquals(0.06f, pad.trigger(left = true, nowMillis = 1_300)!!.restsAbove!!, 0f)
+    }
+
+    @Test
+    fun `a half press keeps the earlier rest instead of replacing it`() {
+        val pad = GamepadTracker(axes, KeyTracker())
+        listOf(0f, 1f, 0.06f).forEachIndexed { i, v -> pad.onSample(i * 8L, sample(lt = v)) }
+        assertEquals(0.06f, pad.trigger(left = true, nowMillis = 316)!!.restsAbove!!, 0f)
+        pad.onSample(1_000, sample(lt = 1f))
+        pad.onSample(1_008, sample(lt = 0.3f))
+        assertEquals(0.06f, pad.trigger(left = true, nowMillis = 1_600)!!.restsAbove!!, 0f)
+        pad.onSample(1_700, sample(lt = 1f))
+        assertEquals(0.06f, pad.trigger(left = true, nowMillis = 1_700)!!.restsAbove!!, 0f)
+        // 这一次松开回到 0、停稳以后就不说了
+        pad.onSample(1_708, sample(lt = 0f))
+        assertNull(pad.trigger(left = true, nowMillis = 2_008)!!.restsAbove)
+    }
+
+    @Test
     fun `a trigger on its way down while still held says nothing about resting`() {
         val pad = GamepadTracker(axes, KeyTracker())
         listOf(0.15f, 0.4f, 0.7f).forEachIndexed { i, v -> pad.onSample(i * 8L, sample(lt = v)) }

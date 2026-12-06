@@ -6,7 +6,7 @@ import kotlin.math.min
 
 /**
  * 一个扳机：当前值（还没收到过数据时是 NaN）、系统声明的轴，和见过的最小、最大值（还没收到过数据时为 null）。
- * [released] 是最近一次按过一半、松开并停稳以后回到的最低值；还没有按下再松开过时为 null。
+ * [released] 是按过一半以后，最近一次松开回到底部并停稳时的最低值；还没有按下再松开过时为 null。
  */
 data class TriggerView(
     val value: Float,
@@ -73,7 +73,8 @@ class GamepadTracker(val axes: List<AxisInfo>, private val keys: KeyTracker) {
     private val triggerMax = floatArrayOf(Float.NaN, Float.NaN)
     private val triggerAxes: Array<AxisInfo?> = arrayOf(layout.leftTrigger?.let(::axisInfo), layout.rightTrigger?.let(::axisInfo))
 
-    // 松开后回到哪里：按过一半算按下；松开后的最低值和它出现的时间；上一次已经停稳的结果（按着、正在回落时照旧显示它）
+    // 松开后回到哪里：按过一半算按下，回到底部那一段（[REST_FRACTION]）才算松开；松开后的最低值和它出现的时间；
+    // 上一次已经停稳的结果（按着、正在回落时照旧显示它）
     private val triggerHeld = booleanArrayOf(false, false)
     private val releaseMin = floatArrayOf(Float.NaN, Float.NaN)
     private val releaseMillis = longArrayOf(0L, 0L)
@@ -164,24 +165,31 @@ class GamepadTracker(val axes: List<AxisInfo>, private val keys: KeyTracker) {
         val axis = triggerAxes[i] ?: return
         val span = axis.max - axis.min
         if (span <= 0f) return
-        if ((v - axis.min) / span > PRESSED_FRACTION) {
-            // 又按下去了：上一次松开要是已经停稳就留着它，这一次松开停稳以后再换
-            if (!triggerHeld[i]) {
+        val f = (v - axis.min) / span
+        when {
+            // 按着：退到一半以下、手指还搭着不算松开，要回到底部那一段
+            triggerHeld[i] -> if (f <= REST_FRACTION) {
+                triggerHeld[i] = false
+                releaseMin[i] = v
+                releaseMillis[i] = timeMillis
+            }
+            // 还没按过一半
+            releaseMin[i].isNaN() -> if (f > PRESSED_FRACTION) triggerHeld[i] = true
+            // 松开以后又推出了底部那一段：手又按上去了。上一次松开要是已经停稳就留着它，没停稳的不算，
+            // 这一次回到底部停稳以后再换
+            f > REST_FRACTION -> {
                 if (releaseSettled(i, timeMillis)) settledRelease[i] = releaseMin[i]
                 triggerHeld[i] = true
                 releaseMin[i] = Float.NaN
             }
-        } else if (triggerHeld[i]) {
-            triggerHeld[i] = false
-            releaseMin[i] = v
-            releaseMillis[i] = timeMillis
-        } else if (!releaseMin[i].isNaN() && v < releaseMin[i]) {
-            releaseMin[i] = v
-            releaseMillis[i] = timeMillis
+            v < releaseMin[i] -> {
+                releaseMin[i] = v
+                releaseMillis[i] = timeMillis
+            }
         }
     }
 
-    /** 松开以后最低值已经 [RELEASE_SETTLE_MILLIS] 没再往下走：回落走完了，这个值就是停下的位置。 */
+    /** 松开以后一直在底部那一段，最低值已经 [RELEASE_SETTLE_MILLIS] 没再往下走：回落走完了，这个值就是停下的位置。 */
     private fun releaseSettled(i: Int, nowMillis: Long): Boolean =
         !triggerHeld[i] && !releaseMin[i].isNaN() && nowMillis - releaseMillis[i] >= RELEASE_SETTLE_MILLIS
 
@@ -192,8 +200,14 @@ class GamepadTracker(val axes: List<AxisInfo>, private val keys: KeyTracker) {
         const val NO_SAMPLE = Long.MIN_VALUE
         const val ACTIVE_RADIUS = 0.5f
 
-        /** 扳机推过声明范围的这么多才算按下（之后回到这以下算松开）。 */
+        /** 扳机推过声明范围的这么多才算按下。 */
         const val PRESSED_FRACTION = 0.5f
+
+        /**
+         * 按下以后回到声明范围底部的这么多以内才算松开，从这时起找停下的位置；松开以后再推出这一段就算又按上了。
+         * 弹簧老化卡住的位置只比底部高几个百分点；手指半按着搭在扳机上，读数一般在这之上。
+         */
+        const val REST_FRACTION = 0.25f
 
         /** 松开后的最低值这么久没再往下走，才当作停稳了；回落途中的值不是停下的位置。 */
         const val RELEASE_SETTLE_MILLIS = 300L
