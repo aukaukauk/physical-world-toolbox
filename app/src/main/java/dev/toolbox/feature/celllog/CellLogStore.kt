@@ -2,6 +2,7 @@ package dev.toolbox.feature.celllog
 
 import android.content.Context
 import java.io.File
+import java.io.FileOutputStream
 import java.io.IOException
 
 /** 收集簿的存取。两个方法都是磁盘操作，在 IO 线程调。 */
@@ -17,7 +18,8 @@ internal interface CellLogStore {
 }
 
 /**
- * 存在一个文本文件里（格式见 [CellLogCodec]）。写时先写旁边的临时文件再改名，写到一半断电不会弄坏原来那份。
+ * 存在一个文本文件里（格式见 [CellLogCodec]）。写时先写旁边的临时文件、确认落盘后再改名：写到一半断电不会弄坏原来那份，
+ * 改名后不久断电也不会留下一份内容还没写到盘上的新文件。
  */
 internal class FileCellLogStore(private val file: File) : CellLogStore {
 
@@ -35,7 +37,11 @@ internal class FileCellLogStore(private val file: File) : CellLogStore {
         val dir = file.parentFile
         if (dir != null && !dir.isDirectory && !dir.mkdirs()) throw IOException("无法创建目录")
         val tmp = File(file.path + ".tmp")
-        tmp.writeText(CellLogCodec.encode(book), Charsets.UTF_8)
+        FileOutputStream(tmp).use { out ->
+            out.write(CellLogCodec.encode(book).toByteArray(Charsets.UTF_8))
+            // 改名只换目录项；内容要先落盘，否则断电后改过名的文件可能是空的
+            out.fd.sync()
+        }
         if (!tmp.renameTo(file)) {
             tmp.delete()
             throw IOException("无法替换收集簿文件")
