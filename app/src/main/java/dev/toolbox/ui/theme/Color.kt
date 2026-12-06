@@ -55,7 +55,10 @@ class ToolboxColors internal constructor(
     val seriesX: Color,
     /** 多轴曲线的 Y 分量（蓝色实线）。card 上 4.8:1。 */
     val seriesY: Color,
-    /** 多轴曲线的 Z 分量（灰色点线，靠线型和 X / Y 区分，不只靠颜色）。card 上 4.7:1。 */
+    /**
+     * 多轴曲线的 Z 分量（绿色实线）。card 上 4.9:1。不借用尺寸与角度那一对绿：色块太浅（card 上 1.6:1），
+     * 色块上的深色文字色又太暗，细线看上去和 ink 的合成值粗线分不开。
+     */
     val seriesZ: Color,
     /** 参照刻度条上「正常范围」那一段，叠在 track 上。只用于图形（和 track 1.6:1，旁边有数字标注）。 */
     val referenceBand: Color,
@@ -129,7 +132,7 @@ internal val DefaultColors = ToolboxColors(
     dimHint = Color(0xFF8A8F98),
     seriesX = Color(0xFFC2410C),
     seriesY = Color(0xFF1D6FD6),
-    seriesZ = Color(0xFF6B7280),
+    seriesZ = Color(0xFF15803D),
     referenceBand = Color(0xFFB8B4AA),
     viewfinder = Color(0xFF35394D),
     onViewfinder = Color(0xFFAEB0BE),

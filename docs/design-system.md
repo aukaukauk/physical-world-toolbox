@@ -40,7 +40,7 @@ ToolboxDimens.ScreenPadding / SectionGap / SectionGapCompact / HomeSectionGap / 
 | `meterOff` / `guide` / `scaleTrack` | ink 16% / 22% / 18% | 分类色上的未亮刻度、参考环和十字线、刻度条底轨（只画图形，不做文字） |
 | `barInactive` | `#C1BDB5` | 卡片上未激活的柱子 |
 | `dimBackground` / `dimReading` / `dimHint` | 黑 / `#C9A227` / `#8A8F98` | 测光表压暗模式 |
-| `seriesX` / `seriesY` / `seriesZ` | `#C2410C` / `#1D6FD6` / `#6B7280` | v2 曲线图的 X / Y / Z 三条细线（合成值用 ink 粗线）。卡片上 5.1 / 4.8 / 4.7:1 |
+| `seriesX` / `seriesY` / `seriesZ` | `#C2410C` / `#1D6FD6` / `#15803D` | v2 曲线图的 X / Y / Z 三条细线，橙、蓝、绿，都是实线（合成值用 ink 粗线）。卡片上 5.1 / 4.8 / 4.9:1 |
 | `referenceBand` | `#B8B4AA` | 参照刻度条上的「正常范围」带（只画图形，旁边有数字说明） |
 | `viewfinder` / `onViewfinder` | `#35394D` / `#AEB0BE` | 相机取景框占位底色和上面的「相机画面」字（5.3:1） |
 | `trackOnInk` | `#68769B` | 深色块上的底轨 |
@@ -313,7 +313,7 @@ v0.0.1 首页的循环小图形色块（`CategoryTile { glyph }` 和七个 `*Gly
 | `rememberHistoryBuffer(history: Flow<HistorySnapshot>, lineCount = 4, withMagnitude = true, capacity, minActiveState = STARTED)` / `TimeSeriesBuffer.setFrom(snapshot, withMagnitude)`（`ui/HistoryCharts.kt`） | 把数据源的 `historySnapshots(…)` 快照流接到图表上：每份快照整段替换缓冲（`replaceAll`），只重画图表、不重组页面。只在页面至少 `STARTED` 时收集（`repeatOnLifecycle`），退到后台不再读快照。线序是各分量、最后合成值：三轴数据源对上 `ChartLines.threeAxisWithMagnitude`；单分量传 `lineCount = 1, withMagnitude = false`；分量不止三个时 `withMagnitude = false`，有几条线填几个分量 | — |
 | `rememberHistoryBuffer(history, axes: List<Int>, withMagnitude = false, …)` / `TimeSeriesBuffer.setFrom(snapshot, axes, withMagnitude)` | 按下标挑分量：第 k 条线是第 `axes[k]` 个分量，`withMagnitude` 时最后加一条前三个分量的合成值；下标超出范围的线是空的。四元数传 `axes = listOf(0, 1, 2, 3)`，厂商数组的某个通道传 `listOf(channel)` | — |
 | `TimeSeriesChart(data, lines, contentDescription, modifier, windowMillis = 10_000, range, referenceLines, yLabels, emptyText, height = 110.dp)` | 最近一段时间的曲线：`ChartRange.Fixed(min, max)` 或 `Auto(minSpan, includeZero, padding)`；每像素取最小 / 最大值抽稀；NaN 断线；没数据时显示 `emptyText`。`Auto` 的纵轴：数据超出就立即放大；需要的范围明显变小（空出四分之一以上）时在一两秒里慢慢收回，不跟着窗口里的最大最小值每帧抖；刻度数字和曲线按同一个范围画，任何时候都对得上；「减少动态效果」时直接收到位。画笔按尺寸缓存，刻度数字只在纵轴范围变了时重新量 | DataAccel / DataLight 等「最近 10 秒」 |
-| `ChartLine(color, width, dotted)` / `ChartLines.primary / x / y / z / threeAxisWithMagnitude` | 曲线样式：合成值 ink 粗线，X / Y / Z 用 `series*` 细线（Z 是点线） | 同上 |
+| `ChartLine(color, width, dotted)` / `ChartLines.primary / x / y / z / comparison / threeAxisWithMagnitude` | 曲线样式：合成值 ink 粗线，X / Y / Z 用 `series*` 细实线；`comparison` 是 inkSecondary 点线，给和主线对照的另一种算法（双频的伪距） | 同上 |
 | `ChartCard(title, modifier, legend) { chart }` / `ChartLegend(text, modifier, line)` | 白卡片包住曲线，下面一行图例 | 同上 |
 | `Sparkline(data: TimeSeriesBuffer, modifier, line, maxPoints = 16, color)` / `Sparkline(values: List<Float>, …)` | 64 × 24 的迷你曲线，只画图形，读屏忽略 | DataList 每行右边 |
 | `DataSourceRow(name, value: () -> String, unit, dotColor, onClick, modifier, icon, sparkline)` | 数据源列表行：色点（或 `icon`）+ 名称 + 迷你曲线 + 读数和单位，圆角 18。名称优先：放了曲线名称就放不下一行时（窄屏大字）这一行不画曲线，页面不用自己判断屏宽。读数一栏宽度只增不减，数字位数变了名称不跳 | DataList |

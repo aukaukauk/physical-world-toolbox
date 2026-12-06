@@ -3,7 +3,9 @@ package dev.toolbox.ui.theme
 import androidx.compose.ui.graphics.Color
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import kotlin.math.atan2
 import kotlin.math.pow
+import kotlin.math.sqrt
 
 /** 主题里定义的文字 / 底色组合都要达到 WCAG AA：正文 ≥ 4.5:1。 */
 class ContrastTest {
@@ -56,5 +58,51 @@ class ContrastTest {
         val c = DefaultColors
         // 图形要求 ≥ 3:1；这三种线实际都 ≥ 4.5
         listOf(c.seriesX, c.seriesY, c.seriesZ).forEach { assertText("曲线", it, c.card, min = 3.0) }
+    }
+
+    @Test
+    fun `axis lines differ by color alone`() {
+        val c = DefaultColors
+        // 三条分量线都是实线、一样粗，X、Y、Z 之间和它们与合成值的 ink 之间只靠颜色区分（实际都 ≥ 0.25）
+        val lines = listOf("X" to c.seriesX, "Y" to c.seriesY, "Z" to c.seriesZ, "ink" to c.ink)
+        for (i in lines.indices) {
+            for (j in i + 1 until lines.size) {
+                val d = okLabDistance(lines[i].second, lines[j].second)
+                assertTrue("${lines[i].first} / ${lines[j].first}: OKLab 色差 %.3f < 0.15".format(d), d >= 0.15)
+            }
+        }
+    }
+
+    @Test
+    fun `z axis line is green`() {
+        val hue = okLabHue(DefaultColors.seriesZ)
+        assertTrue("seriesZ 的 OKLCH 色相 %.0f° 不在绿色范围".format(hue), hue in 130.0..170.0)
+    }
+
+    /** sRGB 转 OKLab（Ottosson 2020），返回 L、a、b。 */
+    private fun okLab(c: Color): DoubleArray {
+        val r = channel(c.red)
+        val g = channel(c.green)
+        val b = channel(c.blue)
+        val l = Math.cbrt(0.4122214708 * r + 0.5363325363 * g + 0.0514459929 * b)
+        val m = Math.cbrt(0.2119034982 * r + 0.6806995451 * g + 0.1073969566 * b)
+        val s = Math.cbrt(0.0883024619 * r + 0.2817188376 * g + 0.6299787005 * b)
+        return doubleArrayOf(
+            0.2104542553 * l + 0.7936177850 * m - 0.0040720468 * s,
+            1.9779984951 * l - 2.4285922050 * m + 0.4505937099 * s,
+            0.0259040371 * l + 0.7827717662 * m - 0.8086757660 * s,
+        )
+    }
+
+    private fun okLabDistance(a: Color, b: Color): Double {
+        val p = okLab(a)
+        val q = okLab(b)
+        return sqrt((p[0] - q[0]).pow(2) + (p[1] - q[1]).pow(2) + (p[2] - q[2]).pow(2))
+    }
+
+    /** OKLCH 色相，0–360°。 */
+    private fun okLabHue(c: Color): Double {
+        val (_, a, b) = okLab(c)
+        return (Math.toDegrees(atan2(b, a)) + 360.0) % 360.0
     }
 }

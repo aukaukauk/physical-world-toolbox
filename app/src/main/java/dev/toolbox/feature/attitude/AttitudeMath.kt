@@ -26,7 +26,7 @@ data class Attitude(val pitch: Float, val roll: Float, val heading: Float?)
  */
 object AttitudeMath {
 
-    /** 俯仰超过这个角度（手机接近竖直）时，横滚和航向没有意义：显示「—」并提示。 */
+    /** 俯仰超过这个角度（手机接近竖直）时，横滚和航向没有意义：显示「—」。 */
     const val NEAR_VERTICAL_DEGREES = 80f
 
     /**

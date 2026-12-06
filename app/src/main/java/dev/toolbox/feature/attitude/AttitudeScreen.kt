@@ -138,11 +138,8 @@ fun AttitudeScreen(
         InstrumentPanel(category.container) {
             Horizon(
                 horizon = horizon,
-                status = when {
-                    a == null -> stringResource(R.string.attitude_waiting)
-                    vertical -> stringResource(R.string.attitude_near_vertical)
-                    else -> null
-                },
+                // 接近竖直时不另外提示：横滚、航向已经显示「—」，原因写在说明卡里
+                status = if (a == null) stringResource(R.string.attitude_waiting) else null,
                 description = if (a == null) {
                     stringResource(R.string.attitude_horizon_description)
                 } else {

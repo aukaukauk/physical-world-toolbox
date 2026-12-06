@@ -8,7 +8,6 @@
     <string name="attitude_horizon_description">人工地平线。白色是天空，深色是地面，中间的横条是手机。</string>
     <string name="attitude_horizon_reading">俯仰 %1$s，横滚 %2$s</string>
     <string name="attitude_waiting">等待读数</string>
-    <string name="attitude_near_vertical">接近竖直，横滚和航向没有意义</string>
 
     <string name="attitude_pitch">俯仰</string>
     <string name="attitude_roll">横滚</string>

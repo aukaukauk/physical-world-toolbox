@@ -44,8 +44,8 @@ import kotlin.math.floor
 import kotlin.math.sin
 
 /**
- * 曲线上一条线的样子。[dotted] 是原型 Z 轴的点线（`stroke-dasharray: 1 5`，圆头），
- * 用线型而不只用颜色区分第三条线，色弱的人也分得清。
+ * 曲线上一条线的样子。[dotted] 是点线（原型的 `stroke-dasharray: 1 5`，圆头），
+ * 给和主线对照着看的那条线用（[ChartLines.comparison]），用线型而不只用颜色区分，色弱的人也分得清。
  */
 @Immutable
 data class ChartLine(
@@ -68,9 +68,13 @@ object ChartLines {
     val y: ChartLine
         @Composable @ReadOnlyComposable get() = ChartLine(ToolboxTheme.colors.seriesY)
 
-    /** Z 分量：灰色点线，线宽 2。 */
+    /** Z 分量：绿色实线，线宽 2。 */
     val z: ChartLine
-        @Composable @ReadOnlyComposable get() = ChartLine(ToolboxTheme.colors.seriesZ, dotted = true)
+        @Composable @ReadOnlyComposable get() = ChartLine(ToolboxTheme.colors.seriesZ)
+
+    /** 对照线：次要文字灰的点线，线宽 2。和主线比着看的另一种算法（例如双频的伪距），不靠颜色也分得开。 */
+    val comparison: ChartLine
+        @Composable @ReadOnlyComposable get() = ChartLine(ToolboxTheme.colors.inkSecondary, dotted = true)
 
     /** 三轴加合成值，对应缓冲里的四条线 X、Y、Z、合成值。 */
     val threeAxisWithMagnitude: List<ChartLine>
@@ -501,6 +505,7 @@ private fun ChartsPreview() {
                 Sparkline(List(16) { 3f })
                 ChartLineSwatch(ChartLines.x)
                 ChartLineSwatch(ChartLines.z)
+                ChartLineSwatch(ChartLines.comparison)
             }
         }
     }

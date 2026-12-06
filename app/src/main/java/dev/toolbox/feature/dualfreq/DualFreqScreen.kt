@@ -512,7 +512,7 @@ private fun IonoChart(points: List<TecPoint>) {
         )
     }
     val phaseLine = ChartLines.primary
-    val codeLine = ChartLines.z
+    val codeLine = ChartLines.comparison
     ChartCard(
         title = stringResource(R.string.dualfreq_chart_title),
         legend = {
