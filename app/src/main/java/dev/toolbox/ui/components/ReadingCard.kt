@@ -8,14 +8,20 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.SubcomposeLayout
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.layout.layoutId
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.LineHeightStyle
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
@@ -26,6 +32,9 @@ import dev.toolbox.ui.theme.ToolboxMotion
 import dev.toolbox.ui.theme.ToolboxTheme
 import dev.toolbox.ui.theme.headingLineBreak
 import dev.toolbox.ui.theme.sharedCard
+import kotlin.math.ceil
+import kotlin.math.max
+import kotlin.math.min
 
 /** 读数卡里数字的大小，对应原型里的三种用法。 */
 enum class ReadingCardSize {
@@ -46,8 +55,10 @@ enum class ReadingCardSize {
  * 读数卡：上面一行小标签，下面一个读数，可选再加一行说明（例如单位）。
  * 白底是普通读数；深底（[dark] = true）用来突出一组里最主要的那一格，例如水平仪的「倾角」。
  *
- * 读数放不下时自动缩小（窄屏三格并排时常见）；标签和说明可以换行。
- * 一排多格时放进 [ReadingCardRow]，它负责等宽、等高和间距。
+ * 读数放不下时自动缩小（窄屏三格并排时常见）。标签和说明可以换行，各行长度平均；
+ * 只有一个词（「(dBFS)」「UTC+08:00」）整个放不下时才缩小字号（最小 10 sp，见 [WordFit]），不从词中间断开。
+ * 文字读数（[numeric] = false）换行时同样各行平均（「开始 / 放映」，不剩一个字）。
+ * 一排多格时放进 [ReadingCardRow]，它负责等宽、等高和间距，并让各格读数从同一高度开始、数字字号一致。
  *
  * @param value 已格式化好的读数文字，例如「+1.2°」。
  * @param numeric 读数是数字时用 Space Grotesk；为 false 时用系统字体（例如「良好」这种文字状态）。
@@ -81,33 +92,68 @@ fun ReadingCard(
         ReadingCardSize.Large -> typography.readingCardLarge
     }
     val labelStyle = typography.label.copy(lineHeight = LabelLineHeight, lineHeightStyle = LabelLineStyle).headingLineBreak()
+    val labelFit = remember(labelStyle.fontSize) { WordFit(minFontSize = LabelMinFontSize, maxFontSize = labelStyle.fontSize) }
+    // 在 ReadingCardRow 里：量高度的那一份把标签、读数的高度和读数缩到的比例记下来交给这一排，
+    // 放置的那一份按这一排算好的计划排。不在一排里时两个都没有，排法和以前一样
+    val metrics = if (LocalReadingRowProbe.current) remember { ReadingCardMetrics() } else null
+    val plan = LocalReadingRowPlan.current
     Column(
-        modifier = modifier
+        modifier = (if (metrics != null) Modifier.layoutId(metrics) else Modifier)
+            .then(modifier)
             .then(if (onClick != null) Modifier.sharedCard(sharedKey, ToolboxTheme.shapes.card).pressable(onClickLabel = onClickLabel, onClick = onClick) else Modifier)
             .clip(ToolboxTheme.shapes.card)
             .background(container)
             .padding(horizontal = 14.dp, vertical = 12.dp),
         verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
-        Text(text = label, style = labelStyle, color = secondary)
+        Text(
+            text = label,
+            modifier = when {
+                metrics != null -> Modifier.reportHeight { metrics.labelHeight = it }
+                // 标签不论几行，都占这一排最高的标签那么高，字在上面，下面的读数就和旁边的从同一高度开始
+                plan != null -> Modifier.minHeightTop(plan.labelMinHeight)
+                else -> Modifier
+            },
+            color = secondary,
+            autoSize = labelFit,
+            style = labelStyle,
+        )
         if (numeric) {
-            NumericText(text = value, style = valueStyle, color = primary, modifier = Modifier.fillMaxWidth())
+            val scale = plan?.valueScale ?: 1f
+            NumericText(
+                text = value,
+                style = if (scale < 1f && valueStyle.fontSize.isSp) valueStyle.scaledBy(scale) else valueStyle,
+                color = primary,
+                modifier = (if (metrics != null) Modifier.reportHeight { metrics.valueHeight = it } else Modifier).fillMaxWidth(),
+                onFontSizeResolved = metrics?.let { m -> { size: TextUnit -> m.valueRatio = fontRatio(size, valueStyle.fontSize) } },
+            )
         } else {
             // 原型「校准状态 · 良好」：系统字体 800，比数字小 6 sp，行高 1.4，和旁边的数字格大致等高
             Text(
                 text = value,
+                modifier = if (metrics != null) {
+                    Modifier.reportHeight {
+                        metrics.valueHeight = it
+                        metrics.valueRatio = Float.NaN
+                    }
+                } else {
+                    Modifier
+                },
                 style = typography.pageTitle.copy(
                     fontSize = (valueStyle.fontSize.value - 6).sp,
                     lineHeight = (valueStyle.fontSize.value * 1.1).sp,
-                ),
+                ).headingLineBreak(),
                 color = primary,
             )
         }
         if (caption != null) {
-            Text(text = caption, style = labelStyle, color = secondary)
+            Text(text = caption, color = secondary, autoSize = labelFit, style = labelStyle)
         }
     }
 }
+
+/** 标签和说明整词放不下时最小缩到多大。 */
+private val LabelMinFontSize = 10.sp
 
 /**
  * 读数卡标签和说明的行高：固定为字号的 1.5 倍，字形按字体上下的比例放进这一行。
@@ -126,25 +172,49 @@ private val LabelLineStyle = LineHeightStyle(
  * 一排等宽等高的卡片，间距 10 dp。原型里的三格读数都是这样排的。
  * 子项不用加 weight 或 fillMaxHeight；每格的宽度是均分的，高度取最高的那格。
  *
+ * 子项是 [ReadingCard] 时，这一排还负责对齐：
+ * - 标签有的一行有的两行时，每张卡的标签都占最高的那个标签的高度（字在上面，下面补空白），读数紧跟着，所以各格读数的顶边齐平；
+ *   说明行照旧跟在读数下面，不贴底。
+ * - [uniformValues] 为 true 时，同一排的数字读数用同一个缩小比例：取各格自动缩小后最小的那个比例，但不低于 0.6，
+ *   一格特别长时不把整排拖得很小，那一格照旧自己再缩。比例按各自的样式字号算，大小不同的卡保持原来的大小关系。
+ *   读数位数变化时整排字号一起变。文字读数（numeric = false）不缩放。
+ *
+ * 读数卡要直接写在这一排里（或者写在只调用 [ReadingCard] 的函数里）；外面再包一层布局的，这一排量不到它的标签和读数，
+ * 按普通子项只取高度，而它里面的读数卡仍会按这一排的计划排，可能比量出来的高。
+ *
  * 高度按每格 **实际测量** 的结果取最高值，不用固有高度：`FlowRow`、自动缩小的文字报的固有高度
  * 会偏小，换行后的内容会被裁掉。做法是把内容组合两份，一份只用来量高度（不放置、不绘制，
- * 里面的循环动画按「减少动态效果」处理，不白跑），一份按统一高度放置。
+ * 里面的循环动画按「减少动态效果」处理，不白跑），一份按统一高度放置。量的那一份里每张读数卡报告标签高、读数行高
+ * 和读数缩到的比例，算出这一排的计划（[readingRowPlan]）；放置的那一份在同一次测量里按计划重组，不晚一帧。
+ *
+ * @param uniformValues 为 false 时各格读数各缩各的，只做标签对齐。
  */
 @Composable
 fun ReadingCardRow(
     modifier: Modifier = Modifier,
     spacing: Dp = ToolboxDimens.GridGap,
+    uniformValues: Boolean = true,
     content: @Composable () -> Unit,
 ) {
+    val slots = remember { RowSlots() }
     SubcomposeLayout(modifier) { constraints ->
         val gap = spacing.roundToPx()
         val totalWidth = if (constraints.hasBoundedWidth) constraints.maxWidth else constraints.minWidth
-        val probes = subcompose(RowSlot.Measure) { MeasureOnly(content) }
+        val probes = subcompose(RowSlot.Measure, slots.measure(content))
         if (probes.isEmpty()) return@SubcomposeLayout layout(0, 0) {}
         val cellWidth = ((totalWidth - gap * (probes.size - 1)) / probes.size).coerceAtLeast(0)
-        val height = probes.maxOf { it.measure(Constraints(minWidth = cellWidth, maxWidth = cellWidth)).height }
+        val items = probes.map { probe ->
+            // 先量：读数卡在测量时才把标签、读数的高度写进 metrics
+            val height = probe.measure(Constraints(minWidth = cellWidth, maxWidth = cellWidth)).height
+            when (val metrics = probe.layoutId) {
+                is ReadingCardMetrics -> ReadingRowItem.Card(height, metrics.labelHeight, metrics.valueHeight, metrics.valueRatio)
+                else -> ReadingRowItem.Other(height)
+            }
+        }
+        val plan = readingRowPlan(items, uniformValues, ValueScaleFloor)
+        val height = plan.height
             .coerceIn(constraints.minHeight, if (constraints.hasBoundedHeight) constraints.maxHeight else Int.MAX_VALUE)
-        val placeables = subcompose(RowSlot.Place, content).map { it.measure(Constraints.fixed(cellWidth, height)) }
+        val placeables = subcompose(RowSlot.Place, slots.place(content, plan)).map { it.measure(Constraints.fixed(cellWidth, height)) }
         layout(totalWidth, height) {
             var x = 0
             placeables.forEach {
@@ -157,17 +227,158 @@ fun ReadingCardRow(
 
 private enum class RowSlot { Measure, Place }
 
-/** 只用来量尺寸的那份内容：关掉动画，免得看不见的副本也在每帧跑。 */
+/** 一排数字读数统一缩小时最小缩到原来的多少。 */
+private const val ValueScaleFloor = 0.6f
+
+/**
+ * 两份内容各自交给 SubcomposeLayout 的组合函数。内容和计划都没变时交回同一个函数，那一份就不用重组；
+ * 计划变了换一个捕获了新计划的函数，放置的那一份在这一次测量里当场重组。
+ */
+private class RowSlots {
+    private var measured: (@Composable () -> Unit)? = null
+    private var measureSlot: @Composable () -> Unit = {}
+    private var placed: (@Composable () -> Unit)? = null
+    private var placedPlan: ReadingRowPlan? = null
+    private var placeSlot: @Composable () -> Unit = {}
+
+    fun measure(content: @Composable () -> Unit): @Composable () -> Unit {
+        if (content !== measured) {
+            measured = content
+            measureSlot = { MeasureOnly(content) }
+        }
+        return measureSlot
+    }
+
+    fun place(content: @Composable () -> Unit, plan: ReadingRowPlan): @Composable () -> Unit {
+        if (content !== placed || plan != placedPlan) {
+            placed = content
+            placedPlan = plan
+            placeSlot = {
+                CompositionLocalProvider(
+                    LocalReadingRowPlan provides plan,
+                    LocalReadingRowProbe provides false,
+                    content = content,
+                )
+            }
+        }
+        return placeSlot
+    }
+}
+
+/** 只用来量尺寸的那份内容：关掉动画，免得看不见的副本也在每帧跑；读数卡在这一份里报告自己的尺寸。 */
 @Composable
 private fun MeasureOnly(content: @Composable () -> Unit) {
     CompositionLocalProvider(
         LocalReducedMotion provides true,
         LocalToolboxMotion provides ToolboxMotion(reduced = true),
+        LocalReadingRowProbe provides true,
+        LocalReadingRowPlan provides null,
         content = content,
     )
 }
 
+/** 为 true 时 [ReadingCard] 在 [ReadingCardRow] 量高度的那一份里，要报告自己的 [ReadingCardMetrics]。 */
+private val LocalReadingRowProbe = staticCompositionLocalOf { false }
+
+/** [ReadingCardRow] 放置的那一份里这一排的计划；不在一排里、或在量高度的那一份里时为 null。 */
+private val LocalReadingRowPlan = compositionLocalOf<ReadingRowPlan?> { null }
+
+/**
+ * 量高度的那一份里，一张读数卡在测量时写下的尺寸，作为根布局的 layoutId 交给 [ReadingCardRow]。
+ * 像素；[valueRatio] 是数字读数自动缩小后的字号 ÷ 样式字号，文字读数为 NaN。
+ */
+private class ReadingCardMetrics {
+    var labelHeight = 0
+    var valueHeight = 0
+    var valueRatio = Float.NaN
+}
+
+/** [ReadingCardRow] 里的一格，量出来的尺寸，像素。 */
+internal sealed interface ReadingRowItem {
+    val height: Int
+
+    /** 读数卡：整张卡高 [height]，其中标签高 [labelHeight]、读数行高 [valueHeight]；[valueRatio] 见 [ReadingCardMetrics]。 */
+    data class Card(override val height: Int, val labelHeight: Int, val valueHeight: Int, val valueRatio: Float) : ReadingRowItem
+
+    /** 不是读数卡的子项（或读数卡外面又包了一层），只参与取最高。 */
+    data class Other(override val height: Int) : ReadingRowItem
+}
+
+/**
+ * 一排读数卡的计划：标签至少多高（像素）、数字读数的统一缩小比例、这一排多高（像素，还没按约束夹）。
+ * 不可变；值没变时读它的读数卡不会重组。
+ */
+internal data class ReadingRowPlan(val labelMinHeight: Int, val valueScale: Float, val height: Int)
+
+/**
+ * 算一排的计划。纯函数，单元测试覆盖。
+ *
+ * - 标签至少高：各读数卡标签高的最大值。
+ * - 统一比例 c：[uniformValues] 为 true 时取各数字读数卡比例的最小值，不低于 [floor]、不高于 1；没有数字读数卡或为 false 时是 1。
+ * - 行高：每张读数卡的读数行先乘缩放因子 f = min(比例, c) ÷ 比例（文字读数 f = 1；比自己低于 c 的卡 f = 1），
+ *   再把标签换成至少高，取各格的最大值；非读数卡取自己的高度。向上取整，结果一律是有限值。
+ */
+internal fun readingRowPlan(items: List<ReadingRowItem>, uniformValues: Boolean, floor: Float): ReadingRowPlan {
+    val cards = items.filterIsInstance<ReadingRowItem.Card>()
+    val labelMinHeight = cards.maxOfOrNull { it.labelHeight } ?: 0
+    val ratios = cards.mapNotNull { usableRatio(it.valueRatio) }
+    val scale = if (uniformValues && ratios.isNotEmpty()) ratios.min().coerceIn(min(floor, 1f), 1f) else 1f
+    var height = 0f
+    items.forEach { item ->
+        val h = when (item) {
+            is ReadingRowItem.Other -> item.height.toFloat()
+            is ReadingRowItem.Card -> {
+                val f = usableRatio(item.valueRatio)?.let { min(it, scale) / it } ?: 1f
+                item.height - item.labelHeight + labelMinHeight - item.valueHeight + item.valueHeight * f
+            }
+        }
+        height = max(height, h)
+    }
+    // 只差浮点误差那么一点时不多算一个像素
+    return ReadingRowPlan(labelMinHeight, scale, ceil(height - HeightTolerance).toInt().coerceAtLeast(0))
+}
+
+/**
+ * 能参与统一字号的比例：数字读数在 (0, 1] 里的比例；NaN（文字读数）、0、负数返回 null。
+ * 放得下的读数报的字号经过像素和 sp 的来回换算，比例可能是 0.9999999 或 1.0000001，离 1 不到千分之一的都按 1。
+ */
+private fun usableRatio(ratio: Float): Float? = when {
+    !(ratio > 0f) || !ratio.isFinite() -> null
+    ratio > 1f - RatioTolerance -> 1f
+    else -> ratio
+}
+
+private const val RatioTolerance = 1e-3f
+
+private const val HeightTolerance = 1f / 64
+
+/** 实际字号 ÷ 样式字号；单位不是 sp 时为 NaN（按文字读数处理，不参与统一）。 */
+private fun fontRatio(resolved: TextUnit, style: TextUnit): Float =
+    if (resolved.isSp && style.isSp && style.value > 0f) resolved.value / style.value else Float.NaN
+
+/**
+ * 读数样式按整排的比例缩小。多给 0.01 sp 余量：NumericText 按「最小字号 + 整数个 1 sp」取放得下的最大一档，
+ * 整排比例正好是某一格自己缩到的那一档时，sp 和像素来回换算的误差可能让上限落在那一档下面一点点，结果多缩一档。
+ */
+private fun TextStyle.scaledBy(scale: Float): TextStyle = copy(fontSize = (fontSize.value * scale + 0.01f).sp)
+
+/** 测量时把高度交给 [report]，尺寸和位置不变。 */
+private fun Modifier.reportHeight(report: (Int) -> Unit): Modifier = layout { measurable, constraints ->
+    val placeable = measurable.measure(constraints)
+    report(placeable.height)
+    layout(placeable.width, placeable.height) { placeable.place(0, 0) }
+}
+
+/** 至少 [minHeight] 像素高，内容贴上边，下面补空白。 */
+private fun Modifier.minHeightTop(minHeight: Int): Modifier = layout { measurable, constraints ->
+    val placeable = measurable.measure(constraints.copy(minHeight = 0))
+    val height = max(placeable.height, minHeight).coerceIn(constraints.minHeight, constraints.maxHeight)
+    layout(placeable.width, height) { placeable.place(0, 0) }
+}
+
+// 窄屏大字那一张用来看对齐：标签一行、两行混排的那一排，三个读数应当顶边齐平、字号一致
 @Preview(name = "读数卡", widthDp = 360, backgroundColor = 0xFFF4F2EE, showBackground = true)
+@Preview(name = "读数卡 · 窄屏大字", widthDp = 360, fontScale = 1.3f, backgroundColor = 0xFFF4F2EE, showBackground = true)
 @Composable
 private fun ReadingCardPreview() {
     ToolboxTheme(reducedMotion = true) {
@@ -191,6 +402,12 @@ private fun ReadingCardPreview() {
                 ReadingCard("RGB", "94 107 140", size = ReadingCardSize.Compact)
                 ReadingCard("HSL", "222 19 46", size = ReadingCardSize.Compact)
                 ReadingCard("亮度", "42%", size = ReadingCardSize.Compact)
+            }
+            // 标签一行、两行混排，一格带单位的长读数要缩小
+            ReadingCardRow {
+                ReadingCard("双频卫星", "4")
+                ReadingCard("L1 多走的路", "4.1\u00A0m")
+                ReadingCard("伪距法的噪声", "±12\u00A0TECU")
             }
             ReadingCardRow {
                 ReadingCard("测光表", "318", caption = "lx", onClick = {})

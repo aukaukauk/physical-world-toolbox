@@ -36,6 +36,7 @@ import dev.toolbox.ui.theme.ToolboxTheme
  * @param style 一般取 [ToolboxTheme.typography] 里的 reading* 样式。
  * @param color 不指定时用 style 的颜色，再没有就用 LocalContentColor。
  * @param autoShrink 设为 false 时固定字号，放不下就裁掉（只在确定放得下时用）。
+ * @param onFontSizeResolved 每次重新排版后告诉调用方实际用的字号（自动缩小以后的）；[ReadingCardRow] 靠它让一排读数字号一致。
  */
 @Composable
 fun NumericText(
@@ -46,6 +47,7 @@ fun NumericText(
     textAlign: TextAlign = TextAlign.Unspecified,
     minFontSize: TextUnit = 10.sp,
     autoShrink: Boolean = true,
+    onFontSizeResolved: ((TextUnit) -> Unit)? = null,
 ) {
     val resolvedColor = color.takeOrElse { style.color.takeOrElse { LocalContentColor.current } }
     val merged = style.merge(color = resolvedColor, textAlign = textAlign)
@@ -55,7 +57,10 @@ fun NumericText(
         text = text,
         modifier = modifier.tightLine(style.lineHeight, resolvedSize),
         style = merged,
-        onTextLayout = { resolvedSize[0] = it.layoutInput.style.fontSize },
+        onTextLayout = {
+            resolvedSize[0] = it.layoutInput.style.fontSize
+            onFontSizeResolved?.invoke(it.layoutInput.style.fontSize)
+        },
         maxLines = 1,
         softWrap = false,
         overflow = TextOverflow.Clip,
