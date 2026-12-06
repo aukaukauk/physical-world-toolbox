@@ -107,9 +107,9 @@ class BounceEngine(private val thresholdDb: () -> Double = { ClapDetector.DEFAUL
                     phase = BouncePhase.TRACKING
                 }
                 BouncePhase.TRACKING -> {
-                    val before = sequence.size
                     apply(sequence.onImpact(t))
-                    if (phase == BouncePhase.TRACKING && sequence.size != before) updateLive()
+                    // 开头还没对上节奏时，次数不变也可能换了一组落地，每一声之后都重算
+                    if (phase == BouncePhase.TRACKING) updateLive()
                 }
                 BouncePhase.CALIBRATING, BouncePhase.DONE -> Unit
             }

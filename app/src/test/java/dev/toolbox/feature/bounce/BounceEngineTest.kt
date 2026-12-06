@@ -161,6 +161,25 @@ class BounceEngineTest {
     }
 
     @Test
+    fun `a sound shortly before the first landing does not change the result`() {
+        val rate = 48_000
+        val times = landings(start = 1.0)
+        for (before in doubleArrayOf(0.06, 0.25)) {
+            val signal = bouncingSignal(rate, seconds = 3.6, times = times).clap(1.0 - before, rate, 0.1)
+            assertResult(BounceEngine().feed(signal, rate), times, 0.75)
+        }
+    }
+
+    @Test
+    fun `a sound soon after the second landing does not change the result`() {
+        val rate = 48_000
+        // e = 0.8、从 1 m 落下（第一段 0.7225 s），第二次落地后 0.21 s 混进一声
+        val times = landings(start = 0.6, first = 0.7225, e = 0.8, count = 8)
+        val signal = bouncingSignal(rate, seconds = 4.2, times = times).clap(times[1] + 0.21, rate, 0.1)
+        assertResult(BounceEngine().feed(signal, rate), times, 0.8)
+    }
+
+    @Test
     fun `all zero input reports no signal and no result`() {
         val rate = 48_000
         val snapshots = BounceEngine().feed(FloatArray(rate * 2), rate)

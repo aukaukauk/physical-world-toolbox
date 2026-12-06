@@ -6,6 +6,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import kotlin.math.sqrt
 
 /** 落地序列：什么时候记下、忽略、截断、结束。 */
 class BounceSequenceTest {
@@ -25,18 +26,101 @@ class BounceSequenceTest {
         }
     }
 
+    /** 照引擎的顺序喂完 [times]，接着走帧末检查，直到数完。 */
+    private fun finishLive(times: DoubleArray): BounceStep.Finished {
+        val s = BounceSequence()
+        var frameEnd = 0.0
+        var i = 0
+        while (frameEnd < times.last() + 2 * BounceSequence.MAX_FLIGHT_SECONDS) {
+            while (i < times.size && times[i] <= frameEnd + FRAME_SECONDS) {
+                val t = times[i++]
+                s.onTime(t).finished()?.let { return it }
+                s.onImpact(t).finished()?.let { return it }
+            }
+            frameEnd += FRAME_SECONDS
+            s.onTime(frameEnd).finished()?.let { return it }
+        }
+        throw AssertionError("没有数完")
+    }
+
+    private fun BounceStep.finished(): BounceStep.Finished? = when (this) {
+        BounceStep.Continue -> null
+        is BounceStep.Finished -> this
+        BounceStep.Single -> throw AssertionError("只算出一声")
+    }
+
+    /** 第一次落地在 [start]、第一段 [first] 秒、恢复系数 [e] 的落地时刻，最后一个是第一段短于下限的（球在地上颤）。 */
+    private fun bounce(first: Double, e: Double, start: Double = 1.0): DoubleArray {
+        val out = ArrayList<Double>()
+        var t = start
+        var flight = first
+        out += t
+        while (flight >= BounceSequence.MIN_FLIGHT_SECONDS) {
+            t += flight
+            out += t
+            flight *= e
+        }
+        out += t + flight
+        return out.toDoubleArray()
+    }
+
+    /** 从 [height] 米落下、恢复系数 [e] 的落地时刻（见 [bounce]）。 */
+    private fun drop(height: Double, e: Double): DoubleArray = bounce(2 * e * sqrt(2 * height / G), e)
+
+    /** 多了 [extra] 这一声，数出来的和没有它时一样，并且没有它时用上了颤之前的每一次落地。 */
+    private fun assertSameAsClean(clean: DoubleArray, extra: Double) {
+        val expected = finishLive(clean)
+        assertArrayEquals(clean.copyOf(clean.size - 1), expected.times, 1e-12)
+        assertFalse(expected.truncated)
+        val noisy = (clean + extra).sortedArray()
+        val step = finishLive(noisy)
+        assertArrayEquals("多一声 $extra", expected.times, step.times, 1e-12)
+        assertEquals("多一声 $extra", expected.truncated, step.truncated)
+    }
+
     @Test
     fun `a decreasing sequence finishes once the next bounce is overdue`() {
         val s = BounceSequence()
+        s.feed(0.0, 0.6, 1.05, 1.3875, 1.640625)
+        val prev = 0.253125
+        assertSame(BounceStep.Continue, s.onTime(1.640625 + prev + 0.09))
+        val step = s.onTime(1.640625 + prev + 0.11)
+        assertTrue(step is BounceStep.Finished)
+        step as BounceStep.Finished
+        assertArrayEquals(doubleArrayOf(0.0, 0.6, 1.05, 1.3875, 1.640625), step.times, 1e-12)
+        assertFalse(step.truncated)
+        assertEquals(0, s.size)
+    }
+
+    @Test
+    fun `three impacts not yet verified wait the longest flight before finishing`() {
+        // 三次落地只有一个比值，对不上节奏：前面可能混着杂音，真正的下一次落地可能比「上一段」晚得多
+        val s = BounceSequence()
         s.feed(0.0, 0.6, 1.05)
-        val prev = 0.45
-        assertSame(BounceStep.Continue, s.onTime(1.05 + prev + 0.09))
-        val step = s.onTime(1.05 + prev + 0.11)
+        assertSame(BounceStep.Continue, s.onTime(1.05 + 0.45 + 0.11))
+        assertSame(BounceStep.Continue, s.onTime(1.05 + 2.4))
+        val step = s.onTime(1.05 + 2.6)
         assertTrue(step is BounceStep.Finished)
         step as BounceStep.Finished
         assertArrayEquals(doubleArrayOf(0.0, 0.6, 1.05), step.times, 1e-12)
         assertFalse(step.truncated)
-        assertEquals(0, s.size)
+    }
+
+    @Test
+    fun `a sound shortly before the first landing does not change the result`() {
+        // 第一段 0.6 s、e = 0.75：杂音离第一次落地多近，都不能让它顶掉第一次落地或者提前数完
+        val clean = bounce(first = 0.6, e = 0.75)
+        for (before in doubleArrayOf(0.06, 0.1, 0.2, 0.22, 0.25, 0.28, 0.3, 0.4, 0.45, 0.49)) {
+            assertSameAsClean(clean, clean[0] - before)
+        }
+    }
+
+    @Test
+    fun `a sound soon after the second landing does not change the result`() {
+        // 离第二次落地 0.2 s 多的一声：比值低于下限、离得又不近，但丢掉的不能是第一次落地
+        assertSameAsClean(drop(height = 1.0, e = 0.8), drop(height = 1.0, e = 0.8)[1] + 0.21)
+        assertSameAsClean(drop(height = 1.5, e = 0.7), drop(height = 1.5, e = 0.7)[1] + 0.22)
+        assertSameAsClean(drop(height = 1.0, e = 0.9), drop(height = 1.0, e = 0.9)[1] + 0.22)
     }
 
     @Test
@@ -108,11 +192,13 @@ class BounceSequenceTest {
     }
 
     @Test
-    fun `two impacts wait twice the first interval before finishing`() {
+    fun `two impacts wait the longest flight before finishing`() {
+        // 第一声可能是下落途中的响声：真正的第二次落地可以比两倍的「第一段」还晚
         val s = BounceSequence()
         s.feed(0.0, 0.4)
-        assertSame(BounceStep.Continue, s.onTime(0.4 + 0.79))
-        val step = s.onTime(0.4 + 0.81)
+        assertSame(BounceStep.Continue, s.onTime(0.4 + 0.81))
+        assertSame(BounceStep.Continue, s.onTime(0.4 + 2.4))
+        val step = s.onTime(0.4 + 2.6)
         assertTrue(step is BounceStep.Finished)
         step as BounceStep.Finished
         assertArrayEquals(doubleArrayOf(0.0, 0.4), step.times, 1e-12)
@@ -136,10 +222,23 @@ class BounceSequenceTest {
     }
 
     @Test
-    fun `a longer interval after three impacts finishes truncated without it`() {
+    fun `a longer interval after five impacts finishes truncated without it`() {
         val s = BounceSequence()
-        s.feed(0.0, 0.6, 1.05)
-        val step = s.onImpact(1.05 + 0.5)
+        s.feed(0.0, 0.6, 1.05, 1.3875, 1.640625)
+        val step = s.onImpact(1.640625 + 0.3)
+        assertTrue(step is BounceStep.Finished)
+        step as BounceStep.Finished
+        assertTrue(step.truncated)
+        assertArrayEquals(doubleArrayOf(0.0, 0.6, 1.05, 1.3875, 1.640625), step.times, 1e-12)
+    }
+
+    @Test
+    fun `a longer interval before the rhythm is verified finishes truncated after the longest flight`() {
+        val s = BounceSequence()
+        s.feed(0.0, 0.6, 1.05, 1.05 + 0.5)
+        assertArrayEquals(doubleArrayOf(0.0, 0.6, 1.05), s.times(), 1e-12)
+        assertSame(BounceStep.Continue, s.onTime(1.55 + 2.4))
+        val step = s.onTime(1.55 + 2.6)
         assertTrue(step is BounceStep.Finished)
         step as BounceStep.Finished
         assertTrue(step.truncated)
@@ -205,5 +304,6 @@ class BounceSequenceTest {
 
     private companion object {
         const val FRAME_SECONDS = 0.02
+        const val G = 9.80665
     }
 }
