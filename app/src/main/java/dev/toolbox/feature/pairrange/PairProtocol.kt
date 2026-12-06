@@ -16,7 +16,7 @@ data class PairMeasurement(val x: Double, val snrDb: Double)
  * @property relocked 那一声是靠「重新锁定」认回来的（偏差会有几毫秒，不算进「回应不准」）。
  * @property booting 本机放音和录音之间的偏移还不知道（正在自举）。
  * @property bootFailures 连续几次自举没听到自己。
- * @property lateStreak 连续几次来不及应答。
+ * @property lateStreak 连续几次来不及应答（排不上，或排上了被生成器丢掉）。
  */
 data class ProtocolStep(
     val emitAtFrame: Long? = null,
@@ -37,6 +37,7 @@ data class ProtocolStep(
  *
  * - 听到对方一声（时刻 t）：排一声应答，让它在自己的录音里落在 t + [PairMath.REPLY_SECONDS]；
  *   上一声自己的落点 lastOwn 已知时，x = t − lastOwn − R 在量程窗内就报一次测量。
+ *   应答排不上、或排上了却被生成器丢掉（交过去时那一帧已经渲染了），都算一次来不及；放出去了才清零。
  * - 空闲太久（两台都还没接上，或对方不见了）发一声探测，等对方应答。
  * - 自己的声音连着几声没在预期的位置听到，偏移作废，重新自举。
  *
@@ -85,13 +86,21 @@ class PairProtocol(
     private var idleLimit = drawIdle()
 
     /**
-     * 处理这一段录音里听到的 [events]（按时间排好），[recNow] 是录音已经走到的时刻，[renderedFrames] 是已经渲染到的放音帧。
+     * 处理这一段录音里听到的 [events]（按时间排好），[recNow] 是录音已经走到的时刻，[renderedFrames] 是已经渲染到的放音帧，
+     * [droppedFrame] 是生成器最近丢掉的那一声的帧号（[ReplyGenerator.dropped]，没有为 -1）。
      */
-    fun step(events: List<ChirpEvent>, recNow: Double, renderedFrames: Long): ProtocolStep {
+    fun step(events: List<ChirpEvent>, recNow: Double, renderedFrames: Long, droppedFrame: Long): ProtocolStep {
         var emit: Long? = null
         val measurements = mutableListOf<PairMeasurement>()
         var replyError: Double? = null
         var relocked = false
+
+        // 排出去的那一声被生成器丢掉了：它不会落地，不再等它，也不算没等到；应答算一次来不及
+        val dropped = pending
+        if (dropped != null && dropped.frame == droppedFrame) {
+            pending = null
+            if (dropped.kind == Kind.REPLY) lateStreak++
+        }
 
         for (e in events) {
             val t = e.timeSeconds
@@ -110,6 +119,7 @@ class PairProtocol(
                     if (p.kind == Kind.REPLY) {
                         replyError = (t - p.trigger) - PairMath.REPLY_SECONDS
                         relocked = relock
+                        lateStreak = 0
                     }
                     pending = null
                     misses = 0
@@ -141,7 +151,6 @@ class PairProtocol(
                 pending = Pending(frame, Kind.REPLY, expected = t + PairMath.REPLY_SECONDS, trigger = t)
                 lastScheduledFrame = frame
                 emit = frame
-                lateStreak = 0
             } else {
                 lateStreak++
             }
@@ -151,6 +160,8 @@ class PairProtocol(
         val p = pending
         val expected = p?.expected
         if (p != null && expected != null && recNow > expected + PairMath.MISS_SECONDS) {
+            // 生成器没丢它，应答是放出去了的：不算来不及
+            if (p.kind == Kind.REPLY) lateStreak = 0
             misses++
             lastEmit = expected
             lastOwn = null

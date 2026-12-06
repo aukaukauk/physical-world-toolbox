@@ -128,7 +128,8 @@ internal fun toggledZero(zeroX: Double?, recent: List<Double>): Double? =
  *
  * 开始时先订阅麦克风（只在测量期间），收到第一帧真实录音才开始放音（[ReplyGenerator]，经 [AudioOutput]），
  * 确保发出的第一声能被录到。录音逐帧在计算线程上交给 [PairSession]，它决定什么时候发声，
- * 回到主线程后把帧号交给生成器。写法同声呐：丢掉订阅前重放的旧帧，另起协程盯麦克风状态，3 秒没有帧算打不开；
+ * 算完当场把帧号交给生成器（不等切回主线程，免得那一帧在等的时候已经渲染过去）。
+ * 写法同声呐：丢掉订阅前重放的旧帧，另起协程盯麦克风状态，3 秒没有帧算打不开；
  * 声音那一路自己停了（拔耳机、被抢焦点、打不开）时测量跟着停并说明原因。退到后台、离开页面由页面调用 [stop]。
  *
  * @param microphone 麦克风数据源；本机没有麦克风时为 null（页面显示本机不支持）。
@@ -222,9 +223,12 @@ class PairRangeViewModel(context: Context, private val microphone: MicrophoneSou
                     output.start(generator)
                 }
                 val step = withContext(Dispatchers.Default) {
-                    session.push(frame.samples, frame.sampleRateHz, frame.timestampNanos, generator.renderedUpTo, playRate)
+                    // 先读丢掉的帧号再读渲染位置：看到丢了，渲染位置一定已经过了那一帧
+                    val dropped = generator.dropped
+                    val rendered = generator.renderedUpTo
+                    session.push(frame.samples, frame.sampleRateHz, frame.timestampNanos, rendered, dropped, playRate)
+                        .also { it.emitAtFrame?.let(generator::schedule) }
                 }
-                step.emitAtFrame?.let(generator::schedule)
                 measure.update { it.withStep(step.readout) }
             }
         }

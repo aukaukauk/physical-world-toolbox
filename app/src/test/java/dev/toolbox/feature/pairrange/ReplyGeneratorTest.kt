@@ -40,6 +40,7 @@ class ReplyGeneratorTest {
             assertEquals("第 $i 帧", expected, out[i], 0f)
         }
         assertEquals(0, gen.late)
+        assertEquals(-1L, gen.dropped)
     }
 
     @Test
@@ -48,6 +49,7 @@ class ReplyGeneratorTest {
         val out = render(gen, 2_000) { start -> if (start == 192L) gen.schedule(100) }
         out.forEach { assertEquals(0f, it, 0f) }
         assertEquals(1, gen.late)
+        assertEquals("丢掉的是哪一声", 100L, gen.dropped)
     }
 
     @Test

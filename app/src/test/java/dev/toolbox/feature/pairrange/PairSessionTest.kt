@@ -80,7 +80,8 @@ class PairSessionTest {
             if (dropFrom in 0..index && index < dropFrom + dropCount) return
             // 麦克风真的在录了才开始放
             if (!outputStarted) outputStarted = true
-            val step = session.push(frame.copyOf(), RATE, frameStart * 1_000_000_000L / RATE, generator.renderedUpTo, RATE)
+            val dropped = generator.dropped
+            val step = session.push(frame.copyOf(), RATE, frameStart * 1_000_000_000L / RATE, generator.renderedUpTo, dropped, RATE)
             step.emitAtFrame?.let(generator::schedule)
             val prev = last
             val cur = step.readout
@@ -206,7 +207,7 @@ class PairSessionTest {
         // 单独一台、全是静音：墙上时钟按采样数走，放音渲染到的帧号跟着它；第 3 帧后录音断了 100 ms
         val session = PairSession(Random(1))
         val silence = FloatArray(FRAME)
-        fun push(wall: Int) = session.push(silence, RATE, wall * 1_000_000_000L / RATE, wall.toLong(), RATE)
+        fun push(wall: Int) = session.push(silence, RATE, wall * 1_000_000_000L / RATE, wall.toLong(), -1L, RATE)
 
         val boot = push(0).emitAtFrame
         assertEquals((PairMath.BOOT_LEAD_SECONDS * RATE).toLong(), boot)

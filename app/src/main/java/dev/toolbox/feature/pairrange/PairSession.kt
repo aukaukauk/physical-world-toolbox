@@ -52,9 +52,17 @@ class PairSession(private val random: Random = Random.Default) {
     private var badStreak = 0
 
     /**
-     * 收进一帧录音。[timestampNanos] 只用来发现断档；[renderedFrames] 是生成器已经渲染到的放音帧，[playRate] 是放音采样率。
+     * 收进一帧录音。[timestampNanos] 只用来发现断档；[renderedFrames] 是生成器已经渲染到的放音帧，
+     * [droppedFrame] 是生成器最近丢掉的那一声的帧号（没有为 -1），[playRate] 是放音采样率。
      */
-    fun push(samples: FloatArray, sampleRate: Int, timestampNanos: Long, renderedFrames: Long, playRate: Int): PairStep {
+    fun push(
+        samples: FloatArray,
+        sampleRate: Int,
+        timestampNanos: Long,
+        renderedFrames: Long,
+        droppedFrame: Long,
+        playRate: Int,
+    ): PairStep {
         val p = protocol ?: PairProtocol(playRate, (PairMath.CHIRP_SECONDS * playRate).roundToInt(), random).also { protocol = it }
         var d = detector
         if (d == null || rate != sampleRate) {
@@ -70,7 +78,7 @@ class PairSession(private val random: Random = Random.Default) {
         }
         elapsed += samples.size.toDouble() / sampleRate
         val events = d.push(samples)
-        val step = p.step(events, d.receivedSamples.toDouble() / sampleRate, renderedFrames)
+        val step = p.step(events, d.receivedSamples.toDouble() / sampleRate, renderedFrames, droppedFrame)
 
         for (m in step.measurements) {
             recent.addLast(m.x to elapsed)

@@ -23,8 +23,12 @@ class PairProtocolTest {
 
     private fun frames(seconds: Double): Long = (seconds * rate).roundToLong()
 
-    private fun PairProtocol.at(recNow: Double, vararg events: ChirpEvent, rendered: Long = frames(recNow)): ProtocolStep =
-        step(events.toList(), recNow, rendered)
+    private fun PairProtocol.at(
+        recNow: Double,
+        vararg events: ChirpEvent,
+        rendered: Long = frames(recNow),
+        dropped: Long = -1L,
+    ): ProtocolStep = step(events.toList(), recNow, rendered, dropped)
 
     private fun own(t: Double, amplitude: Double = 0.3) = ChirpEvent(t, amplitude, 40.0)
     private fun partner(t: Double) = ChirpEvent(t, 0.01, 25.0)
@@ -125,7 +129,7 @@ class PairProtocolTest {
     }
 
     @Test
-    fun `a reply that cannot be scheduled in time counts as late, a later one resets the streak`() {
+    fun `a reply that cannot be scheduled in time counts as late, a later one played resets the streak`() {
         val p = booted()
         val t = 1.2
         val tooLate = frames(t + PairMath.REPLY_SECONDS - OFFSET) - 900
@@ -133,9 +137,39 @@ class PairProtocolTest {
         assertNull(late.emitAtFrame)
         assertEquals(1, late.lateStreak)
 
+        // 排上了还不算数：生成器可能来不及放而丢掉它，放出去落了地才清零
         val ok = p.at(2.25, partner(2.2), rendered = frames(2.2))
-        assertNotNull(ok.emitAtFrame)
-        assertEquals(0, ok.lateStreak)
+        val frame = ok.emitAtFrame!!
+        assertEquals(1, ok.lateStreak)
+        assertEquals(0, p.at(2.8, own(landing(frame))).lateStreak)
+    }
+
+    @Test
+    fun `a reply the generator dropped counts as late and frees the next partner sound`() {
+        val p = booted()
+        for ((i, t) in listOf(1.07, 1.48, 1.89).withIndex()) {
+            val frame = p.at(t + 0.01, partner(t)).emitAtFrame
+            assertNotNull("$t 的对方一声要排应答", frame)
+            assertEquals(i + 1, p.at(t + 0.03, dropped = frame!!).lateStreak)
+        }
+        // 丢掉的应答不算没等到：过了最后一声的预期落点也不重新自举
+        val after = p.at(1.89 + PairMath.REPLY_SECONDS + PairMath.MISS_SECONDS + 0.01)
+        assertFalse(after.booting)
+        assertEquals(3, after.lateStreak)
+    }
+
+    @Test
+    fun `late replies before and after a dropped one keep adding up`() {
+        val p = booted()
+        // 协议自己判来不及
+        assertEquals(1, p.at(1.08, partner(1.07), rendered = frames(5.0)).lateStreak)
+        // 排上了，又被生成器丢掉
+        val frame = p.at(1.49, partner(1.48)).emitAtFrame!!
+        assertEquals(2, p.at(1.5, dropped = frame).lateStreak)
+        // 又来不及：连着三次，页面换成「当不了应答的一方」
+        val third = p.at(1.9, partner(1.89), rendered = frames(5.0))
+        assertEquals(3, third.lateStreak)
+        assertFalse(third.booting)
     }
 
     @Test
@@ -239,10 +273,10 @@ class PairProtocolTest {
         val rendered = frames(1.3)
         p.reset(rendered)
         val quietUntil = reply + chirpFrames + frames(PairMath.RESET_QUIET_SECONDS)
-        val waiting = p.step(emptyList(), 0.05, quietUntil - 1)
+        val waiting = p.step(emptyList(), 0.05, quietUntil - 1, -1L)
         assertNull(waiting.emitAtFrame)
         assertTrue(waiting.booting)
-        val boot = p.step(emptyList(), 0.06, quietUntil)
+        val boot = p.step(emptyList(), 0.06, quietUntil, -1L)
         assertEquals(quietUntil + frames(PairMath.BOOT_LEAD_SECONDS), boot.emitAtFrame)
     }
 
