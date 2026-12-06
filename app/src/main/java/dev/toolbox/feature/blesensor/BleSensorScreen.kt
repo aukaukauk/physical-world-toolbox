@@ -4,6 +4,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -256,7 +257,7 @@ private fun MainPanel(state: BleSensorUiState) {
     val missing = stringResource(R.string.value_missing)
     InstrumentPanel(containerColor = category.container, verticalArrangement = Arrangement.spacedBy(12.dp)) {
         val chip = bleSensorChip(state)
-        // 状态一变读屏就念标签；下面那句广播中跟着更新次数跳，只在别的状态下念（见 bleSensorStatusLive）
+        // 状态一变读屏就念标签；下面那句广播中跟着更新次数跳，这时只念设备数那半句（见 bleSensorStatusLive）
         StatusChip(
             stringResource(chipText(chip)),
             tone = if (chip == BleSensorChip.FAILED) ChipTone.Alert else ChipTone.Ink,
@@ -280,12 +281,26 @@ private fun MainPanel(state: BleSensorUiState) {
             style = typography.readingPanel,
             modifier = Modifier.clearAndSetSemantics { contentDescription = description },
         )
-        Text(
-            statusLine(state),
-            style = typography.bodyStrong,
-            color = if (chip == BleSensorChip.FAILED) colors.ink else category.onContainerSecondary,
-            modifier = Modifier.semantics { if (bleSensorStatusLive(chip)) liveRegion = LiveRegionMode.Polite },
-        )
+        val line = statusLine(state)
+        val lineColor = if (chip == BleSensorChip.FAILED) colors.ink else category.onContainerSecondary
+        when (bleSensorStatusLive(chip)) {
+            BleSensorStatusLive.WHOLE -> Text(
+                line,
+                style = typography.bodyStrong,
+                color = lineColor,
+                modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+            )
+            // 放得下时和一整句一样排成一行，放不下时后半句整段换到下一行
+            BleSensorStatusLive.READERS -> FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text(line, style = typography.bodyStrong, color = lineColor)
+                Text(
+                    stringResource(R.string.blesensor_status_readers, state.readers.size),
+                    style = typography.bodyStrong,
+                    color = lineColor,
+                    modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+                )
+            }
+        }
     }
 }
 
@@ -297,11 +312,12 @@ private fun chipText(chip: BleSensorChip): Int = when (chip) {
     BleSensorChip.FAILED -> R.string.blesensor_chip_failed
 }
 
+/** 读数区那句说明；广播中只是带更新次数的前半句，连着几台设备另排一段。 */
 @Composable
 private fun statusLine(state: BleSensorUiState): String = when (bleSensorChip(state)) {
     BleSensorChip.IDLE -> stringResource(R.string.blesensor_status_idle)
     BleSensorChip.STARTING -> stringResource(R.string.blesensor_status_starting)
-    BleSensorChip.ADVERTISING -> stringResource(R.string.blesensor_status_running, state.updates, state.readers.size)
+    BleSensorChip.ADVERTISING -> stringResource(R.string.blesensor_status_running, state.updates)
     BleSensorChip.PAUSED -> stringResource(
         if (state.readers.isNotEmpty()) R.string.blesensor_status_paused_connected else R.string.blesensor_status_paused,
     )

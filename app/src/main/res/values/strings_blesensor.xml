@@ -31,7 +31,9 @@
     <string name="blesensor_lux_description">照度 %1$s\u00A0勒克斯</string>
     <string name="blesensor_status_idle">点「开始」，把下面三项读数发出去。</string>
     <string name="blesensor_status_starting">正在开 GATT 服务、准备广播。</string>
-    <string name="blesensor_status_running">已更新 %1$d\u00A0次 · %2$d\u00A0台设备连着</string>
+    <!-- 广播中这句分两段排，后半句单独念 -->
+    <string name="blesensor_status_running">已更新 %1$d\u00A0次\u00A0·</string>
+    <string name="blesensor_status_readers">%1$d\u00A0台设备连着</string>
     <string name="blesensor_status_paused_connected">有设备连着，系统暂停了广播；它断开后自动恢复。</string>
     <string name="blesensor_status_paused">系统停了这组广播。点「停止」再点「开始」重发。</string>
     <string name="blesensor_failed_too_large">内容超出了系统允许的长度。</string>

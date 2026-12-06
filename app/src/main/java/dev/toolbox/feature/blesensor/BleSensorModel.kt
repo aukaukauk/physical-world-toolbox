@@ -125,11 +125,20 @@ fun bleSensorChip(state: BleSensorUiState): BleSensorChip = when {
     else -> BleSensorChip.STARTING
 }
 
-/**
- * 读数区那句说明要不要设成读屏的活动区域。广播中这句带更新次数，读数一变就加一，设了读屏几乎每秒重念一遍，
- * 这时状态的变化交给状态标签去念；其余几种说的是状态本身或没发出去的原因，变了就念。
- */
-fun bleSensorStatusLive(chip: BleSensorChip): Boolean = chip != BleSensorChip.ADVERTISING
+/** 读数区那句说明里设成读屏活动区域、一变就念的部分。 */
+enum class BleSensorStatusLive {
+    /** 整句：说的是状态本身或没发出去的原因。 */
+    WHOLE,
+
+    /**
+     * 只有「几台设备连着」那半句。前半句的更新次数读数一变就加一，设了读屏几乎每秒重念一遍，不设；
+     * 设备数难得变一次，有的手机连上后照旧广播、状态标签不变，靠它念出有设备连上或断开。
+     */
+    READERS,
+}
+
+fun bleSensorStatusLive(chip: BleSensorChip): BleSensorStatusLive =
+    if (chip == BleSensorChip.ADVERTISING) BleSensorStatusLive.READERS else BleSensorStatusLive.WHOLE
 
 /** 气压：一位小数。 */
 fun formatPressure(hpa: Double?): String? =

@@ -76,12 +76,12 @@ class BleSensorModelTest {
     }
 
     @Test
-    fun `status line is read out on changes except while the update count ticks`() {
-        assertFalse(bleSensorStatusLive(BleSensorChip.ADVERTISING))
-        assertTrue(bleSensorStatusLive(BleSensorChip.IDLE))
-        assertTrue(bleSensorStatusLive(BleSensorChip.STARTING))
-        assertTrue(bleSensorStatusLive(BleSensorChip.PAUSED))
-        assertTrue(bleSensorStatusLive(BleSensorChip.FAILED))
+    fun `status line is read out on changes but only the reader count while the update count ticks`() {
+        assertEquals(BleSensorStatusLive.READERS, bleSensorStatusLive(BleSensorChip.ADVERTISING))
+        assertEquals(BleSensorStatusLive.WHOLE, bleSensorStatusLive(BleSensorChip.IDLE))
+        assertEquals(BleSensorStatusLive.WHOLE, bleSensorStatusLive(BleSensorChip.STARTING))
+        assertEquals(BleSensorStatusLive.WHOLE, bleSensorStatusLive(BleSensorChip.PAUSED))
+        assertEquals(BleSensorStatusLive.WHOLE, bleSensorStatusLive(BleSensorChip.FAILED))
     }
 
     @Test
