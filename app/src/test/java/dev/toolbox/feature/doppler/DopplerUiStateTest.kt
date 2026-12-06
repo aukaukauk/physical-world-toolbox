@@ -341,6 +341,28 @@ class DopplerUiStateTest {
     }
 
     @Test
+    fun `the curve shows only on the tab that measured it`() {
+        val onListen = DopplerUiState(listen = DopplerListen(readout = DopplerReadout(DopplerPhase.TRACKING, velocity = 1.2)))
+        assertTrue(onListen.measuredHere)
+        assertEquals(R.string.doppler_trend_empty, onListen.trendEmptyText)
+        // 双机测完切到单机：和读数一样不显示双机的曲线
+        val onReflect = onListen.copy(settings = DopplerSettings(mode = DopplerMode.REFLECT))
+        assertFalse(onReflect.measuredHere)
+        assertEquals(R.string.doppler_trend_empty, onReflect.trendEmptyText)
+        // 当声源不测速：不显示听的曲线，空着时也不叫人点开始测速
+        val onEmit = onListen.copy(settings = DopplerSettings(mode = DopplerMode.EMIT), emitting = true)
+        assertFalse(onEmit.measuredHere)
+        assertEquals(R.string.doppler_trend_empty_emit, onEmit.trendEmptyText)
+        // 单机测的曲线回到单机还在，到双机不显示
+        val reflected = DopplerUiState(
+            settings = DopplerSettings(mode = DopplerMode.REFLECT),
+            listen = DopplerListen(mode = DopplerMode.REFLECT),
+        )
+        assertTrue(reflected.measuredHere)
+        assertFalse(reflected.copy(settings = DopplerSettings(mode = DopplerMode.LISTEN)).measuredHere)
+    }
+
+    @Test
     fun `a microphone failure takes over the panel on the reflect tab too`() {
         val failed = DopplerUiState(
             settings = DopplerSettings(mode = DopplerMode.REFLECT),

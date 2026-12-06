@@ -74,6 +74,7 @@
 
     <string name="doppler_trend_title">最近 10 秒</string>
     <string name="doppler_trend_empty">开始测速后这里画出速度曲线</string>
+    <string name="doppler_trend_empty_emit">当声源时这台不测速，曲线画在听的那台上</string>
     <string name="doppler_trend_description">最近十秒的速度曲线</string>
 
     <string name="doppler_carrier_title">声源频率</string>

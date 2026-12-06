@@ -249,8 +249,10 @@ fun DopplerScreen(
             )
         }
         ControlCard(title = stringResource(R.string.doppler_trend_title)) {
+            // 曲线和读数一样只给测它的那一格看：双机和单机的速度意思不同，当声源不测速
+            val noTrend = remember { TimeSeriesBuffer(DopplerSession.TREND_POINTS) }
             TimeSeriesChart(
-                data = trend,
+                data = if (state.measuredHere) trend else noTrend,
                 lines = listOf(ChartLines.primary),
                 contentDescription = stringResource(R.string.doppler_trend_description),
                 windowMillis = TREND_WINDOW_MILLIS,
@@ -258,7 +260,7 @@ fun DopplerScreen(
                 range = ChartRange.Auto(minSpan = 1f, includeZero = true),
                 referenceLines = listOf(0f),
                 yLabels = { String.format(Locale.ROOT, "%.1f", it).replace('-', '−') },
-                emptyText = stringResource(R.string.doppler_trend_empty),
+                emptyText = stringResource(state.trendEmptyText),
                 height = 96.dp,
             )
         }

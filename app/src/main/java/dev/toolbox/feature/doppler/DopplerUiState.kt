@@ -93,8 +93,16 @@ data class DopplerUiState(
     /** 当声源那一格在发声：和音调发生器一样给开关触感（单机放的载波不算，那时在听）。 */
     val emitToggle: Boolean get() = emitting && mode == DopplerMode.EMIT
 
+    /** 上次听的读数和曲线是这个页签测的：只在这时显示，别的页签留下的不算（当声源那一格从来不是）。 */
+    val measuredHere: Boolean get() = listen.mode == mode
+
     /** 这个页签测出来的读数；别的页签留下的不算。 */
-    val readout: DopplerReadout? get() = listen.readout?.takeIf { listen.mode == mode }
+    val readout: DopplerReadout? get() = listen.readout?.takeIf { measuredHere }
+
+    /** 曲线卡空着时那句话：当声源这一格不测速，曲线在听的那台上。 */
+    @get:StringRes
+    val trendEmptyText: Int
+        get() = if (mode == DopplerMode.EMIT) R.string.doppler_trend_empty_emit else R.string.doppler_trend_empty
 
     val phase: DopplerPhase
         get() = when {
