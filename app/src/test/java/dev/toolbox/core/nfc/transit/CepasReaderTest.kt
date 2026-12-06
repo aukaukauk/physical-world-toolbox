@@ -287,7 +287,7 @@ class CepasReaderTest {
         assertEquals(listOf(TransitGap(TransitPart.TRANSACTIONS, TransitGap.Cause.REFUSED, 0x6982)), card.gaps)
     }
 
-    @Test fun `a history read only without the length byte asks for the second batch the same way`() {
+    @Test fun `a history read only without the length byte tries the length byte again for the second batch`() {
         val start = LocalDateTime.of(2024, 3, 1, 6, 0)
         val records = List(4) { i -> record(amount = -100, time = start.plusHours(i.toLong())) }
         val card = cardOf(
@@ -295,12 +295,44 @@ class CepasReaderTest {
                 *recognized(purse(count = "04", latest = ride)),
                 history(0) to "6700",
                 historyShort(0) to records.take(2).joinToString("") + "9000",
+                history(2) to "6700",
                 historyShort(2) to records.drop(2).joinToString("") + "9000",
             ),
         )
         // 记录读到了就不用钱包里的那一条
         assertEquals((3 downTo 0).map { start.plusHours(it.toLong()) }, card.transactions.map { it.time })
         assertTrue(card.gaps.isEmpty())
+
+        // 第二批两种写法都被拒：第一批留着
+        val refused = cardOf(
+            read(
+                *recognized(purse(count = "04")),
+                history(0) to "6700",
+                historyShort(0) to records.take(2).joinToString("") + "9000",
+                history(2) to "6700",
+                historyShort(2) to "6700",
+            ),
+        )
+        assertEquals(2, refused.transactions.size)
+        assertEquals(listOf(TransitGap(TransitPart.TRANSACTIONS, TransitGap.Cause.REFUSED, 0x6700, read = 2)), refused.gaps)
+    }
+
+    @Test fun `a second batch answered with a length to use still starts after the first batch`() {
+        // 第一批只认不带长度字节的写法；第二批卡回 6C20，重发时只能换掉末尾的长度字节，起始号 02 不能动
+        val start = LocalDateTime.of(2024, 3, 1, 6, 0)
+        val records = List(4) { i -> record(amount = -100, time = start.plusHours(i.toLong())) }
+        val card = cardOf(
+            read(
+                *recognized(purse(count = "04")),
+                history(0) to "6700",
+                historyShort(0) to records.take(2).joinToString("") + "9000",
+                history(2) to "6C20",
+                "90320300010220" to records.drop(2).joinToString("") + "9000",
+            ),
+        )
+        assertEquals((3 downTo 0).map { start.plusHours(it.toLong()) }, card.transactions.map { it.time })
+        assertTrue(card.gaps.isEmpty())
+        assertEquals(listOf(select, readPurse, history(0), historyShort(0), history(2), "90320300010220"), sent)
     }
 
     @Test fun `a history that is not whole records keeps the whole ones`() {
