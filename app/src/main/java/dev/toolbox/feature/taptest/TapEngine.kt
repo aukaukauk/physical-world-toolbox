@@ -53,7 +53,8 @@ data class TapSnapshot(
  * 纯 Kotlin，单元测试直接喂合成的帧。一直听，听到一下就截取、分析，再等下一下。
  *
  * - 触发：检测器报的起点。截取从起点前 [TapAnalyzer.PRE_SECONDS] 开始；敲之前那段（[NOISE_FROM_SECONDS] 到
- *   [NOISE_TO_SECONDS]）去均值后的均方当作环境声，不够 [MIN_NOISE_SECONDS] 时用检测器跟踪的环境声。
+ *   [NOISE_TO_SECONDS]）去均值后的均方当作环境声，这段采样也交给分析估计环境声的频谱；
+ *   不够 [MIN_NOISE_SECONDS] 时用检测器跟踪的环境声，频谱按白噪声算。
  * - 结束：按 10 ms 一块的均方，截够 [TapAnalyzer.FFT_SIZE] 个采样并且最近 [QUIET_BLOCKS] 块都不到环境声的 4 倍（+6 dB），
  *   或者截到 [MAX_CAPTURE_SECONDS]。
  * - 作废：起点 [OVERLAP_AFTER_SECONDS] 之后某一块比前一块高出 [OVERLAP_JUMP_DB] 以上（又敲了一下）；途中采样不连续。
@@ -86,6 +87,11 @@ class TapEngine(private val thresholdDb: () -> Double = { ClapDetector.DEFAULT_T
     private var onset = 0L
     private var noiseMean = 0.0
     private var noiseMeanSquare = 0.0
+
+    /** 敲之前那段环境声的原始采样，前 [noiseCount] 个有效。 */
+    private var noiseSamples = FloatArray(0)
+    private var noiseCount = 0
+
     private var blockLength = 1
     private var blocksDone = 0
     private var quietRun = 0
@@ -135,7 +141,7 @@ class TapEngine(private val thresholdDb: () -> Double = { ClapDetector.DEFAULT_T
                     val a = analyzer ?: TapAnalyzer(sampleRateHz).also { analyzer = it }
                     if (scratch.size < step.count) scratch = FloatArray(step.count)
                     for (i in 0 until step.count) scratch[i] = ring[((captureStart + i) and RING_MASK).toInt()]
-                    a.analyze(scratch, step.count, noiseMeanSquare)?.let { result = it }
+                    a.analyze(scratch, step.count, noiseMeanSquare, noiseSamples, noiseCount)?.let { result = it }
                     phase = TapPhase.ARMED
                     armedFrom = captureStart + step.count
                 }
@@ -180,17 +186,21 @@ class TapEngine(private val thresholdDb: () -> Double = { ClapDetector.DEFAULT_T
         val from = max(at - (NOISE_FROM_SECONDS * rate).roundToInt(), oldest)
         val to = at - (NOISE_TO_SECONDS * rate).roundToInt()
         if (to - from >= (MIN_NOISE_SECONDS * rate).roundToInt()) {
+            noiseCount = (to - from).toInt()
+            if (noiseSamples.size < noiseCount) noiseSamples = FloatArray(noiseCount)
             var sum = 0.0
             var sumOfSquares = 0.0
             for (j in from until to) {
-                val x = ring[(j and RING_MASK).toInt()].toDouble()
+                val x = ring[(j and RING_MASK).toInt()]
+                noiseSamples[(j - from).toInt()] = x
                 sum += x
-                sumOfSquares += x * x
+                sumOfSquares += x.toDouble() * x
             }
-            val n = (to - from).toDouble()
+            val n = noiseCount.toDouble()
             noiseMean = sum / n
             noiseMeanSquare = (sumOfSquares / n - noiseMean * noiseMean).coerceAtLeast(0.0)
         } else {
+            noiseCount = 0
             noiseMean = 0.0
             noiseMeanSquare = d.ambientMeanSquare
         }

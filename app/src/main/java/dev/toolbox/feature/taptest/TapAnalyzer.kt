@@ -17,10 +17,13 @@ import kotlin.math.roundToInt
 /**
  * 截下来的一下敲击 → 主频、谱峰、谱重心、频段、余音（[TapResult]）。纯 Kotlin。
  *
- * 截取从起点前 [PRE_SECONDS] 开始。频谱从截取开头取到余音落回环境声 +[SPECTRUM_END_DB] 的地方
- * （至少 [MIN_SPECTRUM_SECONDS]，至多 [FFT_SIZE] 个采样）：开头 [PRE_SECONDS] 升余弦淡入、最后四分之一淡出、
- * 中间不加权，补 0 到 [FFT_SIZE]。再往后只剩环境声，算进去会把谱重心和频段往噪声那边拉，拉多少还随这一下的轻重变。
- * 不用 Hann 窗：敲击最响的就是开头那一下，Hann 窗会把它压成 0。
+ * 截取从起点前 [PRE_SECONDS] 开始。频谱取截取的前 [FFT_SIZE] 个采样（不够就全取）：开头 [PRE_SECONDS] 升余弦淡入、
+ * 最后四分之一淡出、中间不加权，补 0 到 [FFT_SIZE]。不用 Hann 窗：敲击最响的就是开头那一下，Hann 窗会把它压成 0。
+ *
+ * 窗口里除了这一下还有环境声，轻重不同的两下，环境声占的比例不同，直接算会把轻的那下的谱重心和频段往噪声那边拉。
+ * 窗口长度固定，环境声在每个 bin 上的贡献就能预先算出来（[expectNoise]）：谱重心用扣掉它之后的功率；
+ * 频段也先扣掉它，再拿它兜底（只剩环境声的频段扣完只剩起伏，取环境声本身）。不按余音落到多低来截短窗口：
+ * 一声脆响带着长长的低沉余音时，截在哪里随这一下的轻重变，谱重心也跟着变。主频和谱峰仍按原始功率找。
  *
  * 持有 FFT 和工作数组，有状态、不是线程安全的：每次订阅新建一个，只在一个线程里用。
  */
@@ -29,7 +32,16 @@ class TapAnalyzer(val sampleRateHz: Int) {
     private val re = DoubleArray(FFT_SIZE)
     private val im = DoubleArray(FFT_SIZE)
     private val power = DoubleArray(FFT_SIZE / 2)
+    private val clean = DoubleArray(FFT_SIZE / 2)
+    private val noisePower = DoubleArray(FFT_SIZE / 2)
     private val bands = DoubleArray(TapMath.BANDS)
+    private val noiseBands = DoubleArray(TapMath.BANDS)
+    private val noiseFft = Fft(NOISE_FFT_SIZE)
+    private val noiseRe = DoubleArray(NOISE_FFT_SIZE)
+    private val noiseIm = DoubleArray(NOISE_FFT_SIZE)
+    private val noiseDensity = DoubleArray(NOISE_FFT_SIZE / 2 + 1)
+    private val noiseWindow = DoubleArray(NOISE_FFT_SIZE) { 0.5 * (1 - cos(2 * PI * it / NOISE_FFT_SIZE)) }
+    private val noiseWindowEnergy = noiseWindow.sumOf { it * it }
     private val edges = SoundMath.logBandEdges(TapMath.BANDS, TapMath.LOW_HZ.toFloat(), TapMath.HIGH_HZ.toFloat())
     private val binHz = sampleRateHz.toFloat() / FFT_SIZE
     private val kLo = ceil(TapMath.LOW_HZ / binHz).toInt().coerceAtLeast(1)
@@ -38,13 +50,18 @@ class TapAnalyzer(val sampleRateHz: Int) {
     /** 起点前留多少个采样。 */
     val preSamples: Int = (PRE_SECONDS * sampleRateHz).roundToInt()
 
-    private val minSpectrumSamples = (MIN_SPECTRUM_SECONDS * sampleRateHz).roundToInt()
-
     /**
-     * 分析 [capture] 的前 [count] 个采样。[noiseMeanSquare] 是敲之前的环境声（均方），判断信噪比和余音的动态范围用。
+     * 分析 [capture] 的前 [count] 个采样。[noiseMeanSquare] 是敲之前的环境声（均方），判断信噪比和余音的动态范围用；
+     * [noise] 的前 [noiseCount] 个采样是敲之前那段环境声本身，用来估计它的频谱（见 [expectNoise]），没有时按白噪声算。
      * 比环境声高不到 [MIN_SNR_DB] 时返回 null（不算一下敲击）。
      */
-    fun analyze(capture: FloatArray, count: Int, noiseMeanSquare: Double): TapResult? {
+    fun analyze(
+        capture: FloatArray,
+        count: Int,
+        noiseMeanSquare: Double,
+        noise: FloatArray? = null,
+        noiseCount: Int = 0,
+    ): TapResult? {
         val total = min(count, capture.size)
         if (total <= preSamples + 1) return null
         val noiseDb = powerDb(noiseMeanSquare, MIN_DB)
@@ -94,20 +111,14 @@ class TapAnalyzer(val sampleRateHz: Int) {
             }
         }
 
-        // 频谱取到余音连着两块落到环境声 +SPECTRUM_END_DB 以下的那块为止，去直流、淡入淡出、补 0
-        val endLine = noiseDb + SPECTRUM_END_DB
-        var end = p + 1
-        while (end < blockCount) {
-            val next = if (end + 1 < blockCount) levels[end + 1] else levels[end]
-            if (levels[end] < endLine && next < endLine) break
-            end++
-        }
-        val n = min(min(total, FFT_SIZE), max((end + 1) * block, minSpectrumSamples))
+        // 频谱：去直流、淡入淡出、补 0
+        val n = min(total, FFT_SIZE)
         var mean = 0.0
         for (i in 0 until n) mean += capture[i]
         mean /= n
         val fadeIn = min(preSamples, n / 2)
         val fadeOut = n / 4
+        var windowEnergy = 0.0
         for (i in 0 until FFT_SIZE) {
             if (i >= n) {
                 re[i] = 0.0
@@ -118,11 +129,14 @@ class TapAnalyzer(val sampleRateHz: Int) {
                     else -> 1.0
                 }
                 re[i] = (capture[i] - mean) * w
+                windowEnergy += w * w
             }
             im[i] = 0.0
         }
         fft.transform(re, im)
         for (k in power.indices) power[k] = re[k] * re[k] + im[k] * im[k]
+        expectNoise(noise, noiseCount, noiseMeanSquare, windowEnergy)
+        for (k in power.indices) clean[k] = power[k] - noisePower[k]
 
         var kMax = kLo
         for (k in kLo..kHi) if (power[k] > power[kMax]) kMax = k
@@ -130,15 +144,18 @@ class TapAnalyzer(val sampleRateHz: Int) {
         if (pMax <= 0.0) return null
         val dominant = SoundMath.interpolatedPeakHz(power, kMax, binHz).toDouble()
 
+        // 扣掉环境声之后个别 bin 会是负的，只要总和是正的就照常加权；总和不是正的，这一下淹没在环境声里了，取主频
         var weighted = 0.0
         var sum = 0.0
         for (k in kLo..kHi) {
-            weighted += k * binHz * power[k]
-            sum += power[k]
+            weighted += k * binHz * clean[k]
+            sum += clean[k]
         }
-        val centroid = if (sum > 0.0) weighted / sum else dominant
+        val centroid = if (sum > 0.0) (weighted / sum).coerceIn(kLo * binHz.toDouble(), kHi * binHz.toDouble()) else dominant
 
-        SoundMath.aggregateBands(power, binHz, edges, bands)
+        SoundMath.aggregateBands(clean, binHz, edges, bands)
+        SoundMath.aggregateBands(noisePower, binHz, edges, noiseBands)
+        for (b in bands.indices) bands[b] = max(bands[b], noiseBands[b])
         var bandMax = 0.0
         for (v in bands) if (v > bandMax) bandMax = v
         val bandDb = FloatArray(TapMath.BANDS) { b ->
@@ -163,6 +180,47 @@ class TapAnalyzer(val sampleRateHz: Int) {
             snrDb = snrDb,
             clipped = clipped,
         )
+    }
+
+    /**
+     * 环境声在这次频谱每个 bin 上预计贡献的功率，写进 [noisePower]。
+     *
+     * 敲之前那段环境声按 [NOISE_FFT_SIZE] 点、Hann 窗、一半重叠分块做 FFT，功率取平均，除以 Hann 窗的 Σw²，
+     * 得到每个采样的方差密度（白噪声时处处约等于方差）；按频率线性插值到这次频谱的 bin 上，再乘这次加窗的 Σw²
+     * （[windowEnergy]）。环境声不够一块时按白噪声算：处处是 [noiseMeanSquare] × [windowEnergy]。
+     */
+    private fun expectNoise(noise: FloatArray?, noiseCount: Int, noiseMeanSquare: Double, windowEnergy: Double) {
+        val n = if (noise == null) 0 else min(noiseCount, noise.size)
+        if (noise == null || n < NOISE_FFT_SIZE) {
+            noisePower.fill(noiseMeanSquare * windowEnergy)
+            return
+        }
+        var mean = 0.0
+        for (i in 0 until n) mean += noise[i]
+        mean /= n
+        noiseDensity.fill(0.0)
+        var segments = 0
+        var from = 0
+        while (from + NOISE_FFT_SIZE <= n) {
+            for (i in 0 until NOISE_FFT_SIZE) {
+                noiseRe[i] = (noise[from + i] - mean) * noiseWindow[i]
+                noiseIm[i] = 0.0
+            }
+            noiseFft.transform(noiseRe, noiseIm)
+            for (j in noiseDensity.indices) noiseDensity[j] += noiseRe[j] * noiseRe[j] + noiseIm[j] * noiseIm[j]
+            segments++
+            from += NOISE_FFT_SIZE / 2
+        }
+        val scale = windowEnergy / (segments * noiseWindowEnergy)
+        // 这次频谱的第 k 个 bin 在环境声频谱里的位置是 k × NOISE_FFT_SIZE / FFT_SIZE
+        val step = NOISE_FFT_SIZE.toDouble() / FFT_SIZE
+        val lastPair = noiseDensity.size - 2
+        for (k in noisePower.indices) {
+            val position = k * step
+            val j = min(position.toInt(), lastPair)
+            val t = position - j
+            noisePower[k] = (noiseDensity[j] * (1 - t) + noiseDensity[j + 1] * t) * scale
+        }
     }
 
     /**
@@ -206,11 +264,8 @@ class TapAnalyzer(val sampleRateHz: Int) {
         /** 比环境声高不到这么多不算一下敲击。 */
         const val MIN_SNR_DB = 15.0
 
-        /** 余音落到比环境声只高这么多，频谱就取到这里。 */
-        const val SPECTRUM_END_DB = 10.0
-
-        /** 频谱至少取这么长，太短的窗口分不开相邻的峰。 */
-        const val MIN_SPECTRUM_SECONDS = 0.04
+        /** 估计环境声频谱时每块的点数：48 kHz 时约 43 ms，频率分辨率约 23 Hz。 */
+        const val NOISE_FFT_SIZE = 2048
 
         const val PEAK_FLOOR_DB = -20.0
         private const val PEAK_FLOOR = 0.01

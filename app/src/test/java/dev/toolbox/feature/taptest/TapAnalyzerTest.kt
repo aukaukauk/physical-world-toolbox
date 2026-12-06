@@ -106,7 +106,9 @@ class TapAnalyzerTest {
 
     @Test
     fun `the same short tap a little lighter in background noise compares as similar`() {
-        // 白噪声 σ = 1e-3；400 Hz、τ = 15 ms 的一下，比环境声高约 28 dB，另一下轻 5 dB（约 23 dB）
+        // 白噪声 σ = 1e-3；400 Hz、τ = 15 ms 的一下，比环境声高约 28 dB（或 22 dB），另一下轻 5 dB。
+        // 22 dB 时窗口里的噪声本身就让谱重心有约 5% 的起伏，只要求在「差不多」的范围里
+        val similar = TapMath.SIMILAR_CENTROID_TOLERANCE
         val rate = 48_000
         val sigma = 1e-3
         fun tap(amplitude: Double, seed: Int): TapResult {
@@ -114,13 +116,74 @@ class TapAnalyzerTest {
             val signal = tapSignal(rate, 0.6, analyzer.preSamples, listOf(Mode(400.0, amplitude, 0.015)), sigma, seed)
             return analyzer.analyze(signal, signal.size, sigma * sigma)!!
         }
-        val loud = tap(0.05, seed = 1)
-        val light = tap(0.05 * 10.0.pow(-5.0 / 20), seed = 2)
+        for ((amplitude, snrDb, tolerance) in listOf(Triple(0.05, 28.0, 0.1), Triple(0.025, 22.0, similar))) {
+            val loud = tap(amplitude, seed = 1)
+            val light = tap(amplitude * 10.0.pow(-5.0 / 20), seed = 2)
+            assertEquals(snrDb, loud.snrDb, 1.0)
+            assertEquals(snrDb - 5, light.snrDb, 1.0)
+            for ((reference, current) in listOf(loud to light, light to loud)) {
+                val c = TapMath.compare(reference, current)
+                assertTrue("$snrDb dB 谱重心之比 ${c.centroidRatio}", abs(c.centroidRatio - 1) < tolerance)
+                assertFalse(c.forceWarning)
+                assertEquals("$snrDb dB", TapVerdict.SIMILAR, c.verdict)
+            }
+        }
+    }
+
+    /** 背景噪声 σ = 1e-3，敲之前 0.24 s 的环境声和截取连着，照引擎的样子把环境声交给分析。 */
+    private fun noisyResult(background: (count: Int, seed: Int) -> DoubleArray, seed: Int, modes: List<Mode>, scale: Double): TapResult {
+        val rate = 48_000
+        val analyzer = TapAnalyzer(rate)
+        val noiseSamples = (0.24 * rate).toInt()
+        val tap = noisyTap(background(noiseSamples + (0.6 * rate).toInt(), seed), noiseSamples, rate, analyzer.preSamples, modes, scale)
+        return analyzer.analyze(tap.capture, tap.capture.size, tap.noiseMeanSquare, tap.noise, tap.noise.size)!!
+    }
+
+    private val white = { count: Int, seed: Int -> whiteNoise(count, 1e-3, seed) }
+    private val pink = { count: Int, seed: Int -> pinkNoise(count, 1e-3, seed) }
+
+    /** 一声脆响（6 kHz、τ = 3 ms）带着长长的低沉余音（500 Hz、τ = 0.2 s，幅度是脆响的四分之一）。 */
+    private val clickWithRing = listOf(Mode(6000.0, 1.0, 0.003), Mode(500.0, 0.25, 0.2))
+
+    @Test
+    fun `a click with a long low ring a little lighter compares as similar`() {
+        // 余音落到环境声附近的时刻随轻重变，频谱不能因此截在不同的地方
+        for ((name, background) in listOf("白噪声" to white, "粉红噪声" to pink)) {
+            for ((scale, snrDb) in listOf(0.06 to 27.0, 0.04 to 24.0)) {
+                val loud = noisyResult(background, 1, clickWithRing, scale)
+                val light = noisyResult(background, 2, clickWithRing, scale * 10.0.pow(-5.0 / 20))
+                assertEquals("$name $snrDb dB", snrDb, loud.snrDb, 1.0)
+                assertEquals("$name $snrDb dB", snrDb - 5, light.snrDb, 1.0)
+                for ((reference, current) in listOf(loud to light, light to loud)) {
+                    val c = TapMath.compare(reference, current)
+                    assertTrue("$name $snrDb dB 谱重心之比 ${c.centroidRatio}", abs(c.centroidRatio - 1) < 0.1)
+                    assertEquals("$name $snrDb dB", TapVerdict.SIMILAR, c.verdict)
+                }
+            }
+        }
+    }
+
+    @Test
+    fun `the same short tap a little lighter in pink noise compares as similar`() {
+        // 粉红噪声低频多：按白噪声扣，低频扣得不够、高频扣多了，轻的那下的谱重心会被拉低
+        val tone = listOf(Mode(400.0, 1.0, 0.015))
+        val loud = noisyResult(pink, 1, tone, 0.025)
+        val light = noisyResult(pink, 2, tone, 0.025 * 10.0.pow(-5.0 / 20))
+        assertEquals(22.0, loud.snrDb, 1.0)
         for ((reference, current) in listOf(loud to light, light to loud)) {
             val c = TapMath.compare(reference, current)
             assertTrue("谱重心之比 ${c.centroidRatio}", abs(c.centroidRatio - 1) < 0.1)
-            assertFalse(c.forceWarning)
             assertEquals(TapVerdict.SIMILAR, c.verdict)
+        }
+    }
+
+    @Test
+    fun `a tap without the click in the same noise still reads as duller`() {
+        // 扣掉环境声不能把真正的差别也扣没了
+        for (background in listOf(white, pink)) {
+            val reference = noisyResult(background, 1, clickWithRing, 0.05)
+            val current = noisyResult(background, 2, listOf(Mode(500.0, 0.25, 0.2)), 0.05)
+            assertEquals(TapVerdict.DULLER, TapMath.compare(reference, current).verdict)
         }
     }
 
