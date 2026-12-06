@@ -694,8 +694,50 @@ class NfcModelsTest {
         assertEquals(TransitPhase.INTERRUPTED, phase(TransitOutcome.Interrupted(TransitScheme.T_UNION)))
         assertEquals(TransitPhase.INTERRUPTED, phase(TransitOutcome.Interrupted(null)))
         assertEquals(TransitPhase.FAILED, phase(TransitOutcome.Failed(TransitScheme.T_UNION, gap)))
+        val unread = card.copy(cardNumber = null, balanceMinor = null, gaps = listOf(gap))
+        assertEquals(TransitPhase.UNREAD, phase(TransitOutcome.Unread(listOf(unread, unread.copy(scheme = TransitScheme.SHENZHEN)))))
         // 暂停了，上一次的结果照常显示
         assertEquals(TransitPhase.NOT_TRANSIT, phase(TransitOutcome.NotTransit, listening = false))
+    }
+
+    @Test
+    fun `several applications get one card each and a note that says whether any was read`() {
+        val read = TransitCard(TransitScheme.T_UNION, "3100000000000000001", 2755, null, null, emptyList())
+        val gap = TransitGap(TransitPart.BALANCE, TransitGap.Cause.REFUSED, sw = 0x6985)
+        val refused = TransitCard(TransitScheme.SHENZHEN, null, null, null, null, emptyList(), gaps = listOf(gap))
+        val lifted = refused.copy(gaps = listOf(TransitGap(TransitPart.BALANCE, TransitGap.Cause.LOST)))
+
+        // 只有一张：不加说明
+        assertEquals(listOf(read), TransitOutcome.Cards(listOf(read)).listedCards())
+        assertNull(TransitOutcome.Cards(listOf(read)).listNote())
+        // 有读成的：说认出了几个、分开列出
+        assertEquals(listOf(read, refused), TransitOutcome.Cards(listOf(read, refused)).listedCards())
+        assertEquals(R.string.nfc_transit_multi, TransitOutcome.Cards(listOf(read, refused)).listNote())
+        // 一个都没读成：每个照样各一张，说明换成「一个都没读成」那句
+        assertEquals(listOf(refused, lifted), TransitOutcome.Unread(listOf(refused, lifted)).listedCards())
+        assertEquals(R.string.nfc_transit_multi_unread, TransitOutcome.Unread(listOf(refused, lifted)).listNote())
+        // 别的结果只有一句话：没有逐张的卡，也没有这条说明
+        for (outcome in listOf(
+            TransitOutcome.NotTransit,
+            TransitOutcome.NoTech,
+            TransitOutcome.ConnectFailed,
+            TransitOutcome.Interrupted(TransitScheme.SHENZHEN),
+            TransitOutcome.Failed(TransitScheme.T_UNION, gap),
+        )) {
+            assertNull(outcome.toString(), outcome.listedCards())
+            assertNull(outcome.toString(), outcome.listNote())
+        }
+    }
+
+    @Test
+    fun `the note over several applications draws no conclusion about their balances`() {
+        // 同一张卡上的几个应用是不是一个钱包还没有定论：两句都只说认出了几个，不提余额
+        val xml = File("src/main/res/values/strings_nfc_transit.xml").readText()
+        for (name in listOf("nfc_transit_multi", "nfc_transit_multi_unread")) {
+            val text = Regex("""<string name="$name">(.*?)</string>""").find(xml)?.groupValues?.get(1)
+            assertTrue(name, text != null && text.contains("%1\$d"))
+            assertFalse(name, text.orEmpty().contains("余额"))
+        }
     }
 
     @Test
@@ -737,6 +779,13 @@ class NfcModelsTest {
             TransitOutcome.ConnectFailed,
             TransitOutcome.Interrupted(null),
             TransitOutcome.Failed(TransitScheme.T_UNION, gap),
+            // 几个应用一个都没读成，和只认出一个、没读成一样
+            TransitOutcome.Unread(
+                listOf(
+                    TransitCard(TransitScheme.T_UNION, null, null, null, null, emptyList(), gaps = listOf(gap)),
+                    TransitCard(TransitScheme.SHENZHEN, null, null, null, null, emptyList(), gaps = listOf(gap)),
+                ),
+            ),
         )) {
             assertEquals(outcome.toString(), HapticKind.REJECT, NfcUiState(transit = outcome).outcomeHaptic(NfcMode.TRANSIT))
         }

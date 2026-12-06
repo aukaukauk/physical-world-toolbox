@@ -233,9 +233,16 @@ class NfcControllerTest {
 
         val gap = TransitGap(TransitPart.BALANCE, TransitGap.Cause.REFUSED, sw = 0x6985)
         val card = TransitCard(TransitScheme.T_UNION, "3100000000000000001", 2755, null, null, emptyList())
+        val lost = TransitGap(TransitPart.BALANCE, TransitGap.Cause.LOST)
+        val unread = listOf(
+            TransitCard(TransitScheme.T_UNION, null, null, null, null, emptyList(), gaps = listOf(gap)),
+            TransitCard(TransitScheme.SHENZHEN, null, null, null, null, emptyList(), gaps = listOf(lost)),
+        )
         val cases = listOf(
             null to TransitOutcome.ConnectFailed,
             TransitResult.Success(listOf(card)) to TransitOutcome.Cards(listOf(card)),
+            // 几个应用都没读成：每一张都带到页面上
+            TransitResult.Unread(unread) to TransitOutcome.Unread(unread),
             TransitResult.NotTransitCard to TransitOutcome.NotTransit,
             TransitResult.NoSupportedTech to TransitOutcome.NoTech,
             TransitResult.Lost(TransitScheme.T_UNION) to TransitOutcome.Interrupted(TransitScheme.T_UNION),

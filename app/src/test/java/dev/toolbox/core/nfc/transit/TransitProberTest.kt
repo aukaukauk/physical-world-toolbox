@@ -555,6 +555,93 @@ class TransitProberTest {
         assertTrue(cards[1].gaps.isEmpty())
     }
 
+    /** 余额被拒绝（6985）、没读到别的的一个钱包：页面上各处「—」，余额写原因，记录跟着余额没有去读。 */
+    private fun refusedWallet(scheme: TransitScheme) = TransitCard(
+        scheme = scheme,
+        cardNumber = null,
+        balanceMinor = null,
+        validFrom = null,
+        validUntil = null,
+        transactions = emptyList(),
+        gaps = listOf(
+            TransitGap(TransitPart.BALANCE, TransitGap.Cause.REFUSED, 0x6985),
+            TransitGap(TransitPart.TRANSACTIONS, TransitGap.Cause.REFUSED, 0x6985, skipped = true),
+        ),
+    )
+
+    @Test fun `two wallets recognised and neither read are both listed`() {
+        for (tech in apduTechs) {
+            val tag = FakeTag(
+                setOf(tech),
+                arrayOf(
+                    *cepasAbsent(tech),
+                    Exchange(select, "9000"),
+                    Exchange(balance, "6985"),
+                    *cityUnionAbsent(tech),
+                    Exchange(shenzhenSelect, "9000"),
+                    Exchange(balance, "6985"),
+                    *lastWalletsAbsent,
+                ),
+            )
+            // 认出了两个，不只报第一个：每个各一张，各自说明为什么没读成；后面的韩国卡、DESFire 两族照旧不试
+            assertEquals(
+                TransitResult.Unread(listOf(refusedWallet(TransitScheme.T_UNION), refusedWallet(TransitScheme.SHENZHEN))),
+                probe(tag),
+            )
+        }
+    }
+
+    @Test fun `a refused wallet and one lifted while it is read are both listed`() {
+        // 交通联合余额回 6985，接着选中深圳通、读余额时卡被拿开
+        val tag = typeA(
+            Exchange(select, "9000"),
+            Exchange(balance, "6985"),
+            Exchange(cityUnionSelect, "6A82"),
+            Exchange(shenzhenSelect, "9000"),
+            Exchange(balance, "断开"),
+        )
+        val shenzhenLifted = TransitCard(
+            scheme = TransitScheme.SHENZHEN,
+            cardNumber = null,
+            balanceMinor = null,
+            validFrom = null,
+            validUntil = null,
+            transactions = emptyList(),
+            gaps = listOf(
+                TransitGap(TransitPart.BALANCE, TransitGap.Cause.LOST),
+                TransitGap(TransitPart.CARD_INFO, TransitGap.Cause.LOST),
+                TransitGap(TransitPart.TRANSACTIONS, TransitGap.Cause.LOST, skipped = true),
+            ),
+        )
+        assertEquals(TransitResult.Unread(listOf(refusedWallet(TransitScheme.T_UNION), shenzhenLifted)), probe(tag))
+        // 拿开以后不重连，也不再选武汉通、岭南通
+        assertEquals(0, tag.reconnects)
+        assertFalse(tag.sent.contains(wuhanSelect))
+    }
+
+    @Test fun `a single wallet recognised and not read is still reported on its own`() {
+        val refused = typeA(
+            Exchange(select, "9000"),
+            Exchange(balance, "6985"),
+            Exchange(cityUnionSelect, "6A82"),
+            Exchange(shenzhenSelect, "6A82"),
+            *lastWalletsAbsent,
+        )
+        assertEquals(
+            TransitResult.Failed(TransitScheme.T_UNION, TransitGap(TransitPart.BALANCE, TransitGap.Cause.REFUSED, 0x6985)),
+            probe(refused),
+        )
+        // 下一项选应用时就断了：还不知道那是哪种卡，不算第二个应用
+        val gone = typeA(Exchange(select, "9000"), Exchange(balance, "6985"), Exchange(cityUnionSelect, "不理"), present = false)
+        assertEquals(
+            TransitResult.Failed(TransitScheme.T_UNION, TransitGap(TransitPart.BALANCE, TransitGap.Cause.REFUSED, 0x6985)),
+            probe(gone),
+        )
+        assertEquals(1, gone.reconnects)
+        // 唯一认出的那个读到一半被拿开
+        assertEquals(TransitResult.Lost(TransitScheme.T_UNION), probe(typeA(Exchange(select, "9000"), Exchange(balance, "断开"))))
+    }
+
     /** 住建部卡从选应用到读完：四个记录文件里只有 0x18 有一条记录。 */
     private val cityUnionCard = arrayOf(
         Exchange(cityUnionSelect, "9000"),
@@ -1742,6 +1829,35 @@ class TransitProberTest {
         // 八达通页面上只有余额：没有卡号、有效期、记录的缺口
         assertEquals(listOf(TransitGap(TransitPart.BALANCE, TransitGap.Cause.REFUSED, sw = 0x01A8)), cards[1].gaps)
         assertNull(cards[1].balanceMinor)
+    }
+
+    @Test fun `an unread Japanese system and an Octopus lifted while it is read are both listed`() {
+        val felica = FakeFelica(
+            discoveredIdm.hexToByteArray(),
+            0xFE00,
+            arrayOf(
+                Exchange(requestSystemCodes, systemCodes(0x0003, 0x8008)),
+                Exchange(pollJapan, pollReply(polledIdm, 0x0003)),
+                Exchange(readFrame(polledIdm, 0x008B, 0..0), "0C07${polledIdm}01A6"),
+                Exchange(readFrame(polledIdm, 0x090F, 0..11), "0C07${polledIdm}FFA2"),
+                Exchange(readFrame(polledIdm, 0x090F, 0..0), "0C07${polledIdm}01A6"),
+                Exchange(pollOctopus, pollReply(octopusIdm, 0x8008)),
+                Exchange(readFrame(octopusIdm, 0x0117, 0..0), "断开"),
+            ),
+        )
+        val unread = probeFelica(felica) as TransitResult.Unread
+        assertEquals(listOf(TransitScheme.JAPAN_IC, TransitScheme.OCTOPUS), unread.cards.map { it.scheme })
+        assertTrue(unread.cards.all { it.balanceMinor == null && it.transactions.isEmpty() })
+        // 日本卡照读卡器给的缺口；八达通页面上只有余额，只记余额那一条
+        assertEquals(
+            listOf(
+                TransitGap(TransitPart.BALANCE, TransitGap.Cause.REFUSED, sw = 0x01A6),
+                TransitGap(TransitPart.TRANSACTIONS, TransitGap.Cause.REFUSED, sw = 0x01A6),
+            ),
+            unread.cards[0].gaps,
+        )
+        assertEquals(listOf(TransitGap(TransitPart.BALANCE, TransitGap.Cause.LOST)), unread.cards[1].gaps)
+        assertEquals(0, felica.reconnects)
     }
 
     @Test fun `a refused Octopus card on its own is a failure on the balance`() {

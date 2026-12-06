@@ -672,14 +672,13 @@ private fun WriteField(kind: WriteKind, initial: String, onText: (String) -> Uni
 private fun TransitSection(transit: TransitOutcome?) {
     val colors = ToolboxTheme.colors
     val typography = ToolboxTheme.typography
-    if (transit is TransitOutcome.Cards) {
-        if (transit.cards.size > 1) {
-            NoteBar(
-                text = stringResource(R.string.nfc_transit_multi, transit.cards.size),
-                label = stringResource(R.string.ui_note_usage),
-            )
+    val cards = transit?.listedCards()
+    if (transit != null && cards != null) {
+        // 几个应用时顶上加一条说明，有读成的和一个都没读成的说法不一样（见 listNote）
+        transit.listNote()?.let { note ->
+            NoteBar(text = stringResource(note, cards.size), label = stringResource(R.string.ui_note_usage))
         }
-        transit.cards.forEach { TransitCardView(it) }
+        cards.forEach { TransitCardView(it) }
     } else {
         val known = stringResource(R.string.nfc_transit_known)
         val message = when (transit) {
@@ -698,7 +697,7 @@ private fun TransitSection(transit: TransitOutcome?) {
             } else {
                 stringResource(R.string.nfc_transit_failed_select, schemeName(transit.scheme), causeText(transit.gap))
             }
-            is TransitOutcome.Cards -> ""
+            is TransitOutcome.Cards, is TransitOutcome.Unread -> ""
         }
         ControlCard(title = stringResource(R.string.nfc_transit_title)) {
             Text(message, style = typography.note, color = if (transit == null) colors.inkSecondary else colors.ink)
@@ -1086,6 +1085,42 @@ private fun NfcTransitTwoCardsPreview() = NfcPreviewFrame(
                         TransitTransaction(null, null, TransitTransaction.Kind.OTHER, null),
                     ),
                     gaps = listOf(TransitGap(TransitPart.CARD_INFO, TransitGap.Cause.LOST)),
+                ),
+            ),
+        ),
+    ),
+)
+
+@Preview(name = "交通卡 · 两个应用都没读成", widthDp = 390, heightDp = 2000)
+@Composable
+private fun NfcTransitTwoUnreadPreview() = NfcPreviewFrame(
+    transitPreviewState(
+        TransitOutcome.Unread(
+            listOf(
+                TransitCard(
+                    scheme = TransitScheme.T_UNION,
+                    cardNumber = null,
+                    balanceMinor = null,
+                    validFrom = null,
+                    validUntil = null,
+                    transactions = emptyList(),
+                    gaps = listOf(
+                        TransitGap(TransitPart.BALANCE, TransitGap.Cause.REFUSED, sw = 0x6985),
+                        TransitGap(TransitPart.TRANSACTIONS, TransitGap.Cause.REFUSED, sw = 0x6985, skipped = true),
+                    ),
+                ),
+                TransitCard(
+                    scheme = TransitScheme.SHENZHEN,
+                    cardNumber = null,
+                    balanceMinor = null,
+                    validFrom = null,
+                    validUntil = null,
+                    transactions = emptyList(),
+                    gaps = listOf(
+                        TransitGap(TransitPart.BALANCE, TransitGap.Cause.LOST),
+                        TransitGap(TransitPart.CARD_INFO, TransitGap.Cause.LOST),
+                        TransitGap(TransitPart.TRANSACTIONS, TransitGap.Cause.LOST, skipped = true),
+                    ),
                 ),
             ),
         ),

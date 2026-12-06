@@ -90,7 +90,7 @@ fun NfcUiState.outcomeHaptic(finished: NfcMode): HapticKind? = when (finished) {
         if (it.result == NdefWriteResult.Written && it.verified != false) HapticKind.CONFIRM else HapticKind.REJECT
     }
     NfcMode.TRANSIT -> when (transit) {
-        // 读到的卡哪怕不全也不振：页面上有东西可看，缺的部分写明了原因
+        // 读到的卡哪怕不全也不振：页面上有东西可看，缺的部分写明了原因。几个应用一个都没读成时没有可看的，照样「拒绝」
         null, is TransitOutcome.Cards -> null
         else -> HapticKind.REJECT
     }
@@ -110,6 +110,9 @@ data class WriteOutcome(val result: NdefWriteResult, val verified: Boolean? = nu
 sealed interface TransitOutcome {
     /** 读到了，至少一张；一张卡上有几个交通应用就有几张。 */
     data class Cards(val cards: List<TransitCard>) : TransitOutcome
+
+    /** 一张卡上认出了几个交通应用，一个都没读成：每个各一张，各处写「—」，缺口说明原因。 */
+    data class Unread(val cards: List<TransitCard>) : TransitOutcome
     data object NotTransit : TransitOutcome
 
     /** 卡的射频技术这里读不了。 */
@@ -306,8 +309,8 @@ fun writeDraft(kind: WriteKind, input: String): WriteDraft = when (kind) {
 
 const val MINUS_SIGN = '−'
 
-/** 交通卡页签的结果区该画什么。 */
-enum class TransitPhase { PAUSED, WAITING, READING, CARD, CARD_PARTIAL, NOT_TRANSIT, NO_TECH, NO_CONNECTION, INTERRUPTED, FAILED }
+/** 交通卡页签的结果区该画什么。[UNREAD] 是几个应用一个都没读成，逐个列出各自的原因。 */
+enum class TransitPhase { PAUSED, WAITING, READING, CARD, CARD_PARTIAL, NOT_TRANSIT, NO_TECH, NO_CONNECTION, INTERRUPTED, FAILED, UNREAD }
 
 fun NfcUiState.transitPhase(): TransitPhase = when {
     busy == NfcMode.TRANSIT -> TransitPhase.READING
@@ -319,7 +322,26 @@ fun NfcUiState.transitPhase(): TransitPhase = when {
         TransitOutcome.ConnectFailed -> TransitPhase.NO_CONNECTION
         is TransitOutcome.Interrupted -> TransitPhase.INTERRUPTED
         is TransitOutcome.Failed -> TransitPhase.FAILED
+        is TransitOutcome.Unread -> TransitPhase.UNREAD
     }
+}
+
+/** 结果区要逐张画的卡：读到了的，或者几个应用都没读成的；别的结果只有一句话，为 null。 */
+fun TransitOutcome.listedCards(): List<TransitCard>? = when (this) {
+    is TransitOutcome.Cards -> cards
+    is TransitOutcome.Unread -> cards
+    else -> null
+}
+
+/**
+ * 逐张画的卡上面那条说明用哪一句（代入张数）；只有一张卡时不要这条，为 null。
+ * 两个应用是不是同一个钱包还没有定论，两句都只说认出了几个、分开列出，不说余额怎么算。
+ */
+@StringRes
+fun TransitOutcome.listNote(): Int? = when (this) {
+    is TransitOutcome.Cards -> R.string.nfc_transit_multi.takeIf { cards.size > 1 }
+    is TransitOutcome.Unread -> R.string.nfc_transit_multi_unread
+    else -> null
 }
 
 /**

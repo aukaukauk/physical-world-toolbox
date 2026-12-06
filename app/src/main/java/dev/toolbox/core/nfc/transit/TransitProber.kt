@@ -244,8 +244,8 @@ private class ApduProbe(
             outcomes += result
             true
         }
-        // APDU 路的读卡器不会给这两种，留着让 when 穷尽
-        TransitResult.NotTransitCard, TransitResult.NoSupportedTech -> false
+        // APDU 路的读卡器不会给这三种（几个应用都没读成是在 combine 里合出来的），留着让 when 穷尽
+        TransitResult.NotTransitCard, TransitResult.NoSupportedTech, is TransitResult.Unread -> false
     }
 
     private fun mayProbe(): Boolean = withinProbeBudget(elapsedMillis(), recognized)
@@ -380,11 +380,16 @@ private sealed interface ProbeEnd {
 }
 
 /**
- * 认出来的各项合成一个结果。有一项读到了东西，别的认出来却没读成的也各列一张，不然看不出卡上还有一个应用没读到；
- * 都没读到时报第一个被拒绝的；没有可报的为 null。
+ * 认出来的各项合成一个结果；没有可报的为 null。认出了不止一个应用时每个各列一张，认出来却没读成的也列，
+ * 不然看不出卡上还有一个应用、也看不出它为什么没读到：有一项读到了东西是 [TransitResult.Success]，
+ * 一项都没读到是 [TransitResult.Unread]。只认出一个又没读成时照它自己的结果报（被拿开的由调用方按探测停在哪报）。
+ * 探测时就断了、还不知道是哪种卡的不算认出，[cardsOf] 不给它列卡。
  */
 private fun combine(outcomes: List<TransitResult>): TransitResult? {
-    if (outcomes.any { it is TransitResult.Success }) return TransitResult.Success(outcomes.flatMap(::cardsOf))
+    val cards = outcomes.flatMap(::cardsOf)
+    if (outcomes.any { it is TransitResult.Success }) return TransitResult.Success(cards)
+    // 没有读成的，每个认出的应用正好一张
+    if (cards.size > 1) return TransitResult.Unread(cards)
     return outcomes.firstOrNull { it is TransitResult.Failed }
 }
 
@@ -393,6 +398,7 @@ private fun combine(outcomes: List<TransitResult>): TransitResult? {
  */
 private fun cardsOf(outcome: TransitResult): List<TransitCard> = when (outcome) {
     is TransitResult.Success -> outcome.cards
+    is TransitResult.Unread -> outcome.cards
     is TransitResult.Failed -> {
         // 读卡器给了其余各部分的缺口就照用（日本交通 IC 卡余额没读成时照样读记录，八达通除了余额没有别的部分）。
         // 没给的是钱包、韩国卡和 DESFire 的读卡器。国内钱包只在余额没读成、又没有卡信息时给这个，余额没读成就
