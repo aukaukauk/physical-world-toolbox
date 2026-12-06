@@ -157,7 +157,7 @@ class DopplerViewModel(
         val db = AudioLevel.stepDb(before, up)
         settings.update { it.copy(levelDb = db) }
         output.gain = AudioLevel.dbToGain(db.toDouble())
-        if (reflecting && db != before) rezeroRequested.set(true)
+        if (levelStepRezeroes(reflecting, before, db)) rezeroRequested.set(true)
     }
 
     fun rezero() {
@@ -207,7 +207,7 @@ class DopplerViewModel(
                 if (!framesSeen) fail((mic.status.value as? MicStatus.Failed)?.reason ?: MicFailure.OPEN_FAILED)
             }
             val session = DopplerSession(carrier, reflect)
-            var volume = if (reflect) mediaVolume() else null
+            val volume = if (reflect) VolumeWatch(mediaVolume()) else null
             mic.readings.collect { frame ->
                 // 跳过订阅前重放的旧帧
                 if (frame.timestampNanos < since) return@collect
@@ -216,13 +216,7 @@ class DopplerViewModel(
                 framesSeen = true
                 // 单机：按了音量键，载波跟着变，和点电平步进器一样重新校零。这时变了的声音一般还没录进来，
                 // 校零要等两侧静下来才定基线，台阶落在校零期间就不会被当成手在动
-                if (reflect) {
-                    val now = mediaVolume()
-                    if (now != volume) {
-                        volume = now
-                        rezeroRequested.set(true)
-                    }
-                }
+                if (volume?.changed(mediaVolume()) == true) rezeroRequested.set(true)
                 val rezero = rezeroRequested.getAndSet(false)
                 val update = withContext(Dispatchers.Default) {
                     session.push(frame.samples, frame.sampleRateHz, frame.timestampNanos, rezero)

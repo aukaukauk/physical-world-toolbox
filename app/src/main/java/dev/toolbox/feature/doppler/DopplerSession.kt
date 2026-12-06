@@ -208,3 +208,26 @@ internal data class OutputStopAction(val stopMeasuring: Boolean, val reason: Sto
  */
 internal fun outputStopped(reflecting: Boolean, lastStop: StopReason?): OutputStopAction? =
     lastStop?.takeIf { it != StopReason.REQUESTED }?.let { OutputStopAction(stopMeasuring = reflecting, reason = it) }
+
+/**
+ * 点电平步进器，电平从 [beforeDb] 变成 [afterDb] 时要不要重新校零：只有单机在放载波（[reflecting]）、电平又真的变了才要。
+ * 顶在上下限时步进不动，载波没变；别的页签、或单机没在测时不放载波，都不用。
+ */
+internal fun levelStepRezeroes(reflecting: Boolean, beforeDb: Int, afterDb: Int): Boolean =
+    reflecting && afterDb != beforeDb
+
+/**
+ * 单机测量期间盯着媒体音量的档位：每帧录音读一次交给 [changed]，和上次读到的不同就要重新校零（按了音量键，载波跟着变）。
+ * 起点是开始测量时读到的档位 [start]。读不到（null）的那一次不算变，接着和上次读到的比；起点就读不到时，第一次读到的当起点。
+ */
+internal class VolumeWatch(start: Int?) {
+    private var last = start
+
+    /** 这次读到 [now]：和上次读到的不同时为真，同一次变化只报一回。 */
+    fun changed(now: Int?): Boolean {
+        if (now == null) return false
+        val before = last
+        last = now
+        return before != null && now != before
+    }
+}

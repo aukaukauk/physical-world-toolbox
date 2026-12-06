@@ -1,5 +1,6 @@
 package dev.toolbox.feature.doppler
 
+import dev.toolbox.core.audio.AudioLevel
 import dev.toolbox.core.audio.StopReason
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -279,5 +280,51 @@ class DopplerSessionTest {
             // 当声源、双机：只说明原因，听的那一路不受影响
             assertEquals(OutputStopAction(stopMeasuring = false, reason = reason), outputStopped(reflecting = false, lastStop = reason))
         }
+    }
+
+    // ── 单机调了电平或媒体音量 ──
+
+    @Test
+    fun `stepping the level while the single-phone run plays re-zeroes`() {
+        val db = AudioLevel.DEFAULT_DB
+        assertTrue(levelStepRezeroes(reflecting = true, beforeDb = db, afterDb = AudioLevel.stepDb(db, up = true)))
+        assertTrue(levelStepRezeroes(reflecting = true, beforeDb = db, afterDb = AudioLevel.stepDb(db, up = false)))
+    }
+
+    @Test
+    fun `a level step at the limit or off the single-phone run does not re-zero`() {
+        // 顶在上下限：步进不动，载波没变
+        val max = AudioLevel.MAX_DB
+        val min = AudioLevel.MIN_DB
+        assertFalse(levelStepRezeroes(reflecting = true, beforeDb = max, afterDb = AudioLevel.stepDb(max, up = true)))
+        assertFalse(levelStepRezeroes(reflecting = true, beforeDb = min, afterDb = AudioLevel.stepDb(min, up = false)))
+        // 当声源、双机，或单机没在测：没有要校零的测量
+        val db = AudioLevel.DEFAULT_DB
+        assertFalse(levelStepRezeroes(reflecting = false, beforeDb = db, afterDb = AudioLevel.stepDb(db, up = true)))
+    }
+
+    @Test
+    fun `a media volume change re-zeroes once`() {
+        val watch = VolumeWatch(start = 7)
+        assertFalse(watch.changed(7))
+        assertTrue(watch.changed(8))
+        assertFalse(watch.changed(8))
+        assertFalse(watch.changed(8))
+        assertTrue(watch.changed(6))
+        assertFalse(watch.changed(6))
+    }
+
+    @Test
+    fun `an unreadable media volume is not a change`() {
+        val watch = VolumeWatch(start = 7)
+        assertFalse(watch.changed(null))
+        assertFalse(watch.changed(7))
+        assertFalse(watch.changed(null))
+        assertTrue(watch.changed(5))
+        // 开始时就读不到：第一次读到的当起点
+        val late = VolumeWatch(start = null)
+        assertFalse(late.changed(null))
+        assertFalse(late.changed(4))
+        assertTrue(late.changed(5))
     }
 }
