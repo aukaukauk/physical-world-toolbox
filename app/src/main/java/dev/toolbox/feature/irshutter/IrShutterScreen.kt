@@ -1,6 +1,7 @@
 package dev.toolbox.feature.irshutter
 
 import android.os.SystemClock
+import androidx.activity.compose.LocalActivity
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -75,14 +76,18 @@ fun IrShutterRoute(nav: AppNavigator) {
     }
     val state by vm.state.collectAsStateWithLifecycle()
 
-    // 退到后台、锁屏、离开页面：停掉间隔拍摄和正在发的
+    // 退到后台、锁屏、离开页面：停掉间隔拍摄和正在发的。配置变化重建（深色模式、接上键盘、折叠屏展开）
+    // 不算离开：ViewModel 留着，拍摄接着走
     val lifecycleOwner = LocalLifecycleOwner.current
-    DisposableEffect(lifecycleOwner, vm) {
-        val observer = LifecycleEventObserver { _, event -> if (event == Lifecycle.Event.ON_STOP) vm.stopAll() }
+    val activity = LocalActivity.current
+    DisposableEffect(lifecycleOwner, vm, activity) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_STOP && activity?.isChangingConfigurations != true) vm.stopAll()
+        }
         lifecycleOwner.lifecycle.addObserver(observer)
         onDispose {
             lifecycleOwner.lifecycle.removeObserver(observer)
-            vm.stopAll()
+            if (activity?.isChangingConfigurations != true) vm.stopAll()
         }
     }
     // 间隔拍摄中保持亮屏：熄屏就会退到后台、停止
@@ -356,7 +361,7 @@ private fun IntervalCard(state: IrShutterUiState, actions: IrShutterActions) {
             caption = if (estimate != null) {
                 stringResource(R.string.irshutter_shots_caption, formatClock(estimate))
             } else {
-                stringResource(R.string.irshutter_shots_caption_unlimited)
+                stringResource(R.string.irshutter_shots_caption_unlimited, MAX_SHOTS)
             },
             onDecrement = { actions.onStepShots(false) },
             onIncrement = { actions.onStepShots(true) },
@@ -424,6 +429,7 @@ private fun IrShutterRunningPreview() = IrShutterPreviewFrame(
         carrierRanges = PreviewRanges,
         phase = ShutterPhase.RUNNING,
         shotsTaken = 12,
+        runShots = 30,
         nextInMillis = 3_200,
         elapsedMillis = 55_000,
     ),
@@ -443,6 +449,7 @@ private fun IrShutterFailedPreview() = IrShutterPreviewFrame(
         phase = ShutterPhase.STOPPED,
         stopReason = ShutterStopReason.FAILED,
         shotsTaken = 4,
+        runShots = 30,
         elapsedMillis = 15_000,
         failure = "IllegalArgumentException",
     ),

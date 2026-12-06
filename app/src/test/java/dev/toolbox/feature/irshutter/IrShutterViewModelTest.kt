@@ -177,6 +177,67 @@ class IrShutterViewModelTest {
     }
 
     @Test
+    fun `changing the shot count after a run leaves that run's remaining count alone`() = runTest(dispatcher) {
+        val vm = viewModel(FakeEmitter(scheduler))
+        vm.fastest()
+        vm.toggleRun()
+        advanceUntilIdle()
+        assertEquals(ShutterPhase.DONE, vm.state.value.phase)
+        vm.stepShots(up = true)
+        var s = vm.state.value
+        assertEquals(ShutterPhase.DONE, s.phase)
+        assertEquals(10, s.shots)
+        assertEquals(0, s.remainingShots)
+        // 往少调也一样：拍完就是拍完
+        vm.stepShots(up = false)
+        vm.stepShots(up = false)
+        s = vm.state.value
+        assertEquals(5, s.shots)
+        assertEquals(0, s.remainingShots)
+    }
+
+    @Test
+    fun `lowering the shot count mid run stops it with what that run had left`() = runTest(dispatcher) {
+        val vm = viewModel(FakeEmitter(scheduler))
+        vm.toggleRun()
+        advanceTimeBy(6_000)
+        runCurrent()
+        assertEquals(2, vm.state.value.shotsTaken)
+        vm.stepShots(up = false)
+        var s = vm.state.value
+        assertEquals(ShutterPhase.STOPPED, s.phase)
+        assertEquals(20, s.shots)
+        assertEquals(28, s.remainingShots)
+        // 停下以后再调张数也不改这一轮剩下的
+        vm.stepShots(up = true)
+        vm.stepShots(up = true)
+        s = vm.state.value
+        assertEquals(50, s.shots)
+        assertEquals(28, s.remainingShots)
+        // 开始新的一轮按新的张数算
+        vm.toggleRun()
+        assertEquals(50, vm.state.value.remainingShots)
+        vm.stopAll()
+    }
+
+    @Test
+    fun `an unlimited run that reaches the cap ends as done with nothing left`() = runTest(dispatcher) {
+        val emitter = FakeEmitter(scheduler)
+        val vm = viewModel(emitter)
+        repeat(INTERVAL_LADDER_SECONDS.size) { vm.stepInterval(up = false) }
+        repeat(SHOTS_LADDER.size) { vm.stepShots(up = true) }
+        assertNull(vm.state.value.shots)
+        vm.toggleRun()
+        assertNull(vm.state.value.remainingShots)
+        advanceUntilIdle()
+        val s = vm.state.value
+        assertEquals(ShutterPhase.DONE, s.phase)
+        assertEquals(MAX_SHOTS, s.shotsTaken)
+        assertEquals(MAX_SHOTS, emitter.starts.size)
+        assertEquals(0, s.remainingShots)
+    }
+
+    @Test
     fun `a send that fails after a manual stop does not count as a failure`() = runTest(dispatcher) {
         val emitter = FakeEmitter(scheduler, stuckFailOn = setOf(0))
         val vm = viewModel(emitter)

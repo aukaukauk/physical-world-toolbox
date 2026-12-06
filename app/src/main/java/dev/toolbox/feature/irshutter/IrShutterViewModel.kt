@@ -46,6 +46,7 @@ enum class ShutterStopReason { BACKGROUND, FAILED }
  * @property hasEmitter 本机有没有红外发射头。
  * @property carrierRanges 发射头公布的载波频段（Hz）；没有发射头或系统没公布时为空。
  * @property shotsTaken 这一轮已经发出去的快门次数（只发不收，不知道相机拍没拍）。
+ * @property runShots 最近一轮间隔拍摄开始时设定的张数；null 是不限。之后再调张数不改它。
  * @property nextInMillis 离下一张还有多少毫秒；不在间隔拍摄时为 null。
  * @property elapsedMillis 这一轮间隔拍摄已经用了多久。
  * @property sending 正在发射。
@@ -61,6 +62,7 @@ data class IrShutterUiState(
     val phase: ShutterPhase = ShutterPhase.IDLE,
     val stopReason: ShutterStopReason? = null,
     val shotsTaken: Int = 0,
+    val runShots: Int? = null,
     val nextInMillis: Long? = null,
     val elapsedMillis: Long = 0,
     val sending: Boolean = false,
@@ -73,9 +75,16 @@ data class IrShutterUiState(
     /** 设定的张数；null 是不限。 */
     val shots: Int? get() = SHOTS_LADDER[shotsIndex.coerceIn(SHOTS_LADDER.indices)]
 
-    /** 还要拍几张：待机时是设定的张数，拍摄中和拍完、停下以后是设定减已拍；不限时为 null。 */
+    /**
+     * 还要拍几张：待机时是设定的张数；拍摄中和停下以后是这一轮的张数减已拍，之后再调张数不影响；
+     * 拍完（不限张数时是拍到了 [MAX_SHOTS]）是 0。拍摄中、停下的那一轮不限张数时为 null。
+     */
     val remainingShots: Int?
-        get() = shots?.let { if (phase == ShutterPhase.IDLE) it else (it - shotsTaken).coerceAtLeast(0) }
+        get() = when (phase) {
+            ShutterPhase.IDLE -> shots
+            ShutterPhase.DONE -> 0
+            ShutterPhase.RUNNING, ShutterPhase.STOPPED -> runShots?.let { (it - shotsTaken).coerceAtLeast(0) }
+        }
 
     /** 按当前设置拍完要多少秒；不限时为 null。 */
     val estimatedSeconds: Long? get() = estimatedSeconds(intervalSeconds, shots)
@@ -158,7 +167,7 @@ class IrShutterViewModel(
         val startedAt = nowMillis()
         _state.update {
             it.copy(
-                phase = ShutterPhase.RUNNING, stopReason = null, shotsTaken = 0,
+                phase = ShutterPhase.RUNNING, stopReason = null, shotsTaken = 0, runShots = shots,
                 nextInMillis = null, elapsedMillis = 0, failure = null,
             )
         }

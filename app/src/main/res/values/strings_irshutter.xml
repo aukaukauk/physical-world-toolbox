@@ -67,7 +67,7 @@
     <string name="irshutter_interval_longer">间隔加长</string>
     <string name="irshutter_shots_unlimited">不限</string>
     <string name="irshutter_shots_caption">张，约 %1$s 拍完</string>
-    <string name="irshutter_shots_caption_unlimited">一直拍到你停止</string>
+    <string name="irshutter_shots_caption_unlimited">一直拍到你停止，最多 %1$d\u00A0张</string>
     <string name="irshutter_shots_fewer">少拍一些</string>
     <string name="irshutter_shots_more">多拍一些</string>
     <string name="irshutter_video_note">录像指令只能单次发送，不能间隔拍。</string>
