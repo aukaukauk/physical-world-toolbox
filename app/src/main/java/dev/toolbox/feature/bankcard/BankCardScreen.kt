@@ -14,6 +14,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
@@ -146,6 +148,7 @@ fun BankCardScreen(
         }
 
         InstrumentPanel(containerColor = category.container, verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            // 结果是读卡线程上异步出来的：标签从「正在读取」变回「等待」时读屏念出来，用户知道读完了、可以拿开
             StatusChip(
                 stringResource(
                     when {
@@ -154,6 +157,7 @@ fun BankCardScreen(
                         else -> R.string.bankcard_status_paused
                     },
                 ),
+                modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
             )
             TagRing(waiting = !state.busy && state.listening, modifier = Modifier.align(Alignment.CenterHorizontally))
             Text(
@@ -222,11 +226,17 @@ private fun ResultSection(result: BankCardOutcome?) {
     }
 }
 
+/** [secondary] 为假时是没读成的原因，出现、换掉时读屏念出来。 */
 @Composable
 private fun MessageCard(text: String, secondary: Boolean) {
     val colors = ToolboxTheme.colors
     ControlCard(title = stringResource(R.string.bankcard_title)) {
-        Text(text, style = ToolboxTheme.typography.note, color = if (secondary) colors.inkSecondary else colors.ink)
+        Text(
+            text,
+            style = ToolboxTheme.typography.note,
+            color = if (secondary) colors.inkSecondary else colors.ink,
+            modifier = if (secondary) Modifier else Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+        )
     }
 }
 
@@ -270,7 +280,12 @@ private fun CardView(card: EmvCard) {
     FieldCard(stringResource(R.string.bankcard_title), rows)
     card.problem?.let { problem ->
         ControlCard {
-            Text(problemText(problem), style = typography.note, color = colors.ink)
+            Text(
+                problemText(problem),
+                style = typography.note,
+                color = colors.ink,
+                modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+            )
         }
     }
     if (card.apps.size > 1) AppsCard(card.apps)
@@ -324,9 +339,11 @@ private fun LogCard(card: EmvCard) {
         when (card.logStatus) {
             LogStatus.NONE -> Text(stringResource(R.string.bankcard_log_none), style = typography.note, color = colors.inkSecondary)
             LogStatus.UNREADABLE -> Text(stringResource(R.string.bankcard_log_unreadable), style = typography.note, color = colors.ink)
-            LogStatus.PARTIAL -> {
+            LogStatus.PARTIAL -> if (entries.isEmpty()) {
+                Text(stringResource(R.string.bankcard_log_partial_none), style = typography.note, color = colors.ink)
+            } else {
                 Text(stringResource(R.string.bankcard_log_partial, entries.size), style = typography.note, color = colors.ink)
-                if (entries.isNotEmpty()) Separator()
+                Separator()
             }
             LogStatus.READ -> if (entries.isEmpty()) {
                 Text(stringResource(R.string.bankcard_log_empty), style = typography.note, color = colors.inkSecondary)

@@ -251,7 +251,10 @@ private class Session(
         val rejected: Int? = null,
     )
 
-    /** 按卡给的格式读交易日志。格式取不到就不猜（[LogStatus.UNREADABLE]）。 */
+    /**
+     * 按卡给的格式读交易日志。格式取不到就不猜（[LogStatus.UNREADABLE]）。
+     * 读的过程中卡移开了，不管读到几条都是 [LogStatus.PARTIAL]：再贴一次可以重读，不是读不出。
+     */
     private fun readLog(entry: ByteArray): LogOutcome {
         if (entry.size < 2) return LogOutcome(emptyList(), LogStatus.UNREADABLE, false)
         val sfi = entry[0].toInt() and 0xFF
@@ -263,7 +266,7 @@ private class Session(
             val dol = findDeep(reply.data, 0x9F4F) ?: return LogOutcome(emptyList(), LogStatus.UNREADABLE, false)
             parseDol(dol)
         } catch (_: Lost) {
-            return LogOutcome(emptyList(), LogStatus.UNREADABLE, true)
+            return LogOutcome(emptyList(), LogStatus.PARTIAL, true)
         } catch (_: TlvFormatException) {
             return LogOutcome(emptyList(), LogStatus.UNREADABLE, false)
         }
@@ -275,7 +278,7 @@ private class Session(
             val reply = try {
                 send(EmvStep.LOG, readRecordCommand(n, sfi))
             } catch (_: Lost) {
-                return LogOutcome(entries.toList(), if (entries.isEmpty()) LogStatus.UNREADABLE else LogStatus.PARTIAL, true)
+                return LogOutcome(entries.toList(), LogStatus.PARTIAL, true)
             }
             if (reply.sw == SW_RECORD_NOT_FOUND) break
             if (!reply.ok) {

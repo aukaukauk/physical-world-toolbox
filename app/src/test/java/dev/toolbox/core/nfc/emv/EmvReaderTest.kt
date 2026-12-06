@@ -223,6 +223,30 @@ class EmvReaderTest {
         assertEquals("1234", card.panLast4)
     }
 
+    @Test fun `losing the card while fetching the log format is a partial log`() {
+        val card = card(
+            ppse to ppseReply, selectDebit to fci + "9000", gpo to "80067C00080102009000",
+            record1, record2, atc, pinTries, cash,
+            "80CA9F4F00" to "断开",
+        )
+        // 卡移开了，不是格式读不到：再贴一次可以重读
+        assertEquals(LogStatus.PARTIAL, card.logStatus)
+        assertTrue(card.log.isEmpty())
+        assertEquals(EmvProblem(EmvStep.LOG, null), card.problem)
+        assertEquals("1234", card.panLast4)
+    }
+
+    @Test fun `losing the card on the first log record is a partial log`() {
+        val card = card(
+            ppse to ppseReply, selectDebit to fci + "9000", gpo to "80067C00080102009000",
+            record1, record2, atc, pinTries, cash, logFormat,
+            "00B2015C00" to "断开",
+        )
+        assertEquals(LogStatus.PARTIAL, card.logStatus)
+        assertTrue(card.log.isEmpty())
+        assertEquals(EmvProblem(EmvStep.LOG, null), card.problem)
+    }
+
     @Test fun `a log record the card rejects ends the log and keeps its status word`() {
         val card = card(
             ppse to ppseReply, selectDebit to fci + "9000", gpo to "80067C00080102009000",
