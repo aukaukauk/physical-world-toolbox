@@ -6,7 +6,7 @@ import dev.toolbox.feature.sonar.StreamGapDetector
 import dev.toolbox.feature.sound.SoundMath
 
 /**
- * 测速曲线的快照（不可变）：时间（毫秒，从这次开始算，按已处理的采样数推）和逐帧的速度。
+ * 测速曲线的快照（不可变）：时间（毫秒，从这次开始算，按已处理的采样数推）和逐帧的速度；NaN 是曲线断开的地方。
  */
 class DopplerTrend(val times: LongArray, val values: FloatArray) {
     val size: Int get() = times.size
@@ -54,7 +54,8 @@ class DopplerUpdate(val readout: DopplerReadout, val trend: DopplerTrend?)
  *
  * - 采样率按每帧的 [push] 参数算；变了、或录音断档（[StreamGapDetector]）时分析器和跟踪器从头来（重新找声源、校零）。
  * - 曲线的时间按已处理的采样数推，这次测量里一直累加，断档重建时不清零（清零会让时间倒退、曲线乱掉）。
- * - 曲线只收测速中的有效帧，每 [TREND_EVERY] 帧发一份快照，最多留 [TREND_POINTS] 个点。
+ * - 曲线只收测速中的有效帧，每 [TREND_EVERY] 帧发一份快照，最多留 [TREND_POINTS] 个点。离开测速（声源丢了、重新校零、
+ *   断档重来、单机太弱）时补一个 NaN，图表在这里断开，不把没测的那一段连成直线；测速中零星几帧无效仍然连着。
  *
  * 不是线程安全的：一次测量里只在一个协程里按顺序调用。
  */
@@ -111,12 +112,15 @@ class DopplerSession(private val carrierHz: Double, private val reflect: Boolean
             val r = tracker.push(frame)
             last = r
             val v = r.frameVelocity
+            val millis = ((analyzerStart + frame.timeSeconds) * 1000).toLong()
             if (v != null) {
                 val a = approach
                 val d = recede
                 if (v > 0 && (a == null || v > a)) approach = v
                 if (v < 0 && (d == null || v < d)) recede = v
-                appendTrend(((analyzerStart + frame.timeSeconds) * 1000).toLong(), v.toFloat())
+                appendTrend(millis, v.toFloat())
+            } else if (r.phase != DopplerPhase.TRACKING && trendSize > 0 && lastTrendValue().isFinite()) {
+                appendTrend(millis, Float.NaN)
             }
             framesSinceSnapshot++
         }
@@ -157,6 +161,8 @@ class DopplerSession(private val carrierHz: Double, private val reflect: Boolean
         tracker = newTracker()
         analyzerStart = elapsedSeconds
     }
+
+    private fun lastTrendValue(): Float = trendValues[(trendStart + trendSize - 1) % TREND_POINTS]
 
     private fun appendTrend(millis: Long, value: Float) {
         val i = if (trendSize < TREND_POINTS) {

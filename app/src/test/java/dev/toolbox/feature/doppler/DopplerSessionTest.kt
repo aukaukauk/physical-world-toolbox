@@ -60,6 +60,32 @@ class DopplerSessionTest {
     }
 
     @Test
+    fun `the curve breaks where the source was lost and where it was zeroed again`() {
+        val feed = Feed(rate)
+        feed.play(2.0, still)
+        feed.play(0.5, still + 52.41)
+        feed.play(1.0, still, amplitude = 0.0)
+        assertEquals(DopplerPhase.LOST, feed.last!!.phase)
+        feed.play(0.5, still - 26.2)
+        assertEquals(DopplerPhase.TRACKING, feed.last!!.phase)
+        // 声源丢了的那一秒没有测：靠近和离开两段之间断开，不连成一条斜线
+        val lost = feed.session.snapshot()
+        for (k in 1 until lost.size) assertTrue(lost.times[k] > lost.times[k - 1])
+        val gap = lost.values.indices.single { lost.values[it].isNaN() }
+        assertTrue(lost.values[gap - 1] > 0.5f)
+        assertTrue(lost.values[gap + 1] < -0.3f)
+        // 重新校零：之前的点按旧零点算，和之后的也断开
+        feed.play(0.1, still - 26.2, rezero = true)
+        feed.play(1.5, still)
+        assertEquals(DopplerPhase.TRACKING, feed.last!!.phase)
+        val rezeroed = feed.session.snapshot()
+        val gaps = rezeroed.values.indices.filter { rezeroed.values[it].isNaN() }
+        assertEquals(2, gaps.size)
+        assertTrue(rezeroed.values[gaps[1] - 1] < -0.3f)
+        assertEquals(0f, rezeroed.values[gaps[1] + 1], 0.05f)
+    }
+
+    @Test
     fun `a gap in the recording starts over but the curve time keeps going`() {
         val feed = Feed(rate)
         feed.play(2.0, still)
@@ -74,6 +100,9 @@ class DopplerSessionTest {
         val after = feed.session.snapshot()
         for (k in 1 until after.size) assertTrue(after.times[k] > after.times[k - 1])
         assertTrue(after.times.last() > before.times.last())
+        // 断档前后的曲线断开
+        assertTrue(after.values[before.size].isNaN())
+        assertEquals(1, after.values.count { it.isNaN() })
     }
 
     @Test
