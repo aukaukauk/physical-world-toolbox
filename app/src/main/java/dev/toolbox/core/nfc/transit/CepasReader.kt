@@ -1,6 +1,7 @@
 package dev.toolbox.core.nfc.transit
 
 import dev.toolbox.core.nfc.apdu.ApduLostException
+import dev.toolbox.core.nfc.apdu.ApduReply
 import dev.toolbox.core.nfc.apdu.send
 import java.time.LocalDate
 import java.time.LocalDateTime
@@ -80,16 +81,8 @@ internal object CepasReader {
      */
     private fun readHistory(apdu: ApduTransport, recordCount: Int, outOfTime: () -> Boolean): History {
         if (outOfTime()) return History(emptyList(), TransitGap(TransitPart.TRANSACTIONS, TransitGap.Cause.OUT_OF_TIME))
-        // 带长度字节的写法卡回 6700 时，去掉末尾的长度字节再发一次；第二批照第一批走通的写法发
-        var withLe = true
         val first = try {
-            val reply = apdu.send(historyCommand(0, withLe = true))
-            if (reply.sw == SW_WRONG_LENGTH) {
-                withLe = false
-                apdu.send(historyCommand(0, withLe = false))
-            } else {
-                reply
-            }
+            readBatch(apdu, 0)
         } catch (_: ApduLostException) {
             return History(emptyList(), TransitGap(TransitPart.TRANSACTIONS, TransitGap.Cause.LOST))
         }
@@ -101,13 +94,24 @@ internal object CepasReader {
 
         if (outOfTime()) return finish(read, TransitGap.Cause.OUT_OF_TIME)
         val second = try {
-            apdu.send(historyCommand(firstBatch, withLe))
+            readBatch(apdu, firstBatch)
         } catch (_: ApduLostException) {
             return finish(read, TransitGap.Cause.LOST)
         }
         if (!second.ok) return finish(read, TransitGap.Cause.REFUSED, second.sw)
         val all = read + cepasRecords(second.data)
         return finish(all, TransitGap.Cause.MALFORMED.takeIf { second.data.size % CEPAS_RECORD_SIZE != 0 })
+    }
+
+    /**
+     * 从第 [start] 条起读一批记录。先发带长度字节的写法，卡回 6700（长度不对）再去掉末尾的长度字节重发。
+     * 第二批也从带长度字节的写法开始，不照搬第一批走通的那种：不带长度字节时末尾那个字节是起始号，卡要是回 6Cxx，
+     * 重发时它会被换成卡给的长度，从别处读起。所以不带的那条只在卡对同一批刚回过 6700 以后发，和选 4000 一样不计这种情况。
+     */
+    private fun readBatch(apdu: ApduTransport, start: Int): ApduReply {
+        val reply = apdu.send(historyCommand(start, withLe = true))
+        if (reply.sw != SW_WRONG_LENGTH) return reply
+        return apdu.send(historyCommand(start, withLe = false))
     }
 
     /** 排好、截好；[cause] 不为 null 时记一条缺口，出错前读到的条数是 [records] 的条数。 */
