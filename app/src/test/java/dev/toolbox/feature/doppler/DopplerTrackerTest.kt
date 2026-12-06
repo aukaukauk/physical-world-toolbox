@@ -118,6 +118,28 @@ class DopplerTrackerTest {
         assertTrue(after.last().zeroingSlow)
     }
 
+    /** 直接构造一帧：[heard] 时第 0 格有一条比底噪高 50 dB 的谱线，否则只有底噪。 */
+    private fun frame(heard: Boolean): BasebandFrame {
+        val n = DopplerMath.SPECTRUM_SIZE
+        return BasebandFrame(DoubleArray(n) { if (heard && it == 0) 1e-4 else 1e-9 }, 1500.0 / n, 0.0, 0.0)
+    }
+
+    @Test
+    fun `a source flickering at the threshold stays in zeroing and gets the slow hint`() {
+        val tracker = ListenTracker(carrier)
+        // 有效帧和无效帧交替（以有效帧开头、结尾）：攒不够校零，但一直是「校零中」，不在「找声源」和「校零中」之间来回跳
+        val flicker = List(2 * ListenTracker.SLOW_ZEROING_FRAMES + 1) { tracker.push(frame(heard = it % 2 == 0)) }
+        flicker.forEach { assertEquals(DopplerPhase.ZEROING, it.phase) }
+        assertNull(tracker.refHz)
+        assertFalse(flicker.take(ListenTracker.SLOW_ZEROING_FRAMES).any { it.zeroingSlow })
+        assertTrue("等了三秒还没稳，提示一直留着", flicker.drop(ListenTracker.SLOW_ZEROING_FRAMES + 1).all { it.zeroingSlow })
+        // 连续无效超过声源丢失的门限，才回到找声源
+        val gone = List(ListenTracker.LOST_FRAMES + 1) { tracker.push(frame(heard = false)) }
+        assertTrue(gone.dropLast(1).all { it.phase == DopplerPhase.ZEROING })
+        assertEquals(DopplerPhase.SEARCHING, gone.last().phase)
+        assertFalse(gone.last().zeroingSlow)
+    }
+
     @Test
     fun `a second of silence loses the source, and it comes back with the same zero`() {
         val rig = Rig(rate, carrier)

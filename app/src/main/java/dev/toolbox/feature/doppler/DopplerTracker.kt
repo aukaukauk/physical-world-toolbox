@@ -48,7 +48,8 @@ interface SpectrumTracker {
  *
  * - 找声源：出现有效帧就开始校零。
  * - 校零：攒 [ZERO_FRAMES] 个有效帧的频偏，最大最小差不超过 [ZERO_SPREAD_HZ] 时取中位数当静止频偏（两台手机的音频时钟
- *   有几十 ppm 的差，在 18 kHz 上就是 1 Hz 上下，靠这一步吃掉）；差太大说明还在动，丢掉最旧的继续攒。遇到无效帧从头找。
+ *   有几十 ppm 的差，在 18 kHz 上就是 1 Hz 上下，靠这一步吃掉）；差太大说明还在动，丢掉最旧的继续攒。遇到无效帧攒下的作废、
+ *   从头攒，但连续无效超过 [LOST_FRAMES] 帧才回到「找声源」：信号在门限上下时有效帧时断时续，状态不在两者之间来回跳。
  * - 测速：v = c·(频偏 − 静止频偏) / (载波 + 静止频偏)。连续 [LOST_FRAMES] 帧以上无效算声源丢了，读数停住、静止频偏保留，
  *   再听到就接着测。
  *
@@ -72,12 +73,12 @@ class ListenTracker(private val carrierHz: Double) : SpectrumTracker {
     private var display: Double? = null
 
     /**
-     * 从开始校零起、到测上为止等了多少帧；-1 表示还没开始校零。信号弱时有效帧时断时续，短暂掉回「找声源」也接着数，
+     * 从开始校零起、到测上为止等了多少帧；-1 表示还没开始校零。信号弱时有效帧时断时续，中间短暂无效也接着数，
      * 不然一直闪断的人永远等不到「还没稳下来」那句；连续无效超过 [LOST_FRAMES] 帧算声源真的没了，回到 -1 重新数。
      */
     private var waitingFrames = -1
 
-    /** 「找声源」时连续无效的帧数。 */
+    /** 「找声源」「校零」时连续无效的帧数。 */
     private var searchMisses = 0
 
     override fun push(frame: BasebandFrame): DopplerReading {
@@ -104,9 +105,11 @@ class ListenTracker(private val carrierHz: Double) : SpectrumTracker {
                 if (waitingFrames >= 0) waitingFrames++
                 if (offset == null) {
                     zeroing.clear()
-                    phase = DopplerPhase.SEARCHING
                     searchMisses++
-                    if (searchMisses > LOST_FRAMES) waitingFrames = -1
+                    if (searchMisses > LOST_FRAMES) {
+                        phase = DopplerPhase.SEARCHING
+                        waitingFrames = -1
+                    }
                 } else {
                     searchMisses = 0
                     if (waitingFrames < 0) waitingFrames = 0
