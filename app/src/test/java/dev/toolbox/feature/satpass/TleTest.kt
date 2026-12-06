@@ -165,6 +165,22 @@ class TleTest {
     }
 
     @Test
+    fun `a satellite listed twice keeps its newest set and is not counted as dropped`() {
+        val base = issText.lines()
+        val newer = listOf(base[0], withChecksum(base[1].replace("08264.51782528", "08270.51782528")), base[2]).joinToString("\n")
+        // 旧的在前、新一期追加在后
+        val r = TleParser.parse(issText + "\n" + testSatText + "\n" + newer)
+        assertNull(r.problem)
+        assertEquals(listOf(TleParser.ISS, 88888), r.elements.map { it.catalogNumber })
+        assertEquals(0, r.dropped)
+        assertEquals(TleParser.epochMillis("08", "270.51782528"), r.elements.first().epochMillis)
+        // 新的在前也一样
+        val reversed = TleParser.parse(newer + "\n" + issText)
+        assertEquals(0, reversed.dropped)
+        assertEquals(r.elements.first().epochMillis, reversed.elements.single().epochMillis)
+    }
+
+    @Test
     fun `text form round-trips`() {
         val all = TleParser.parse(issText + "\n" + testSatText).elements
         val again = TleParser.parse(SatPassModel.serialize(all)).elements

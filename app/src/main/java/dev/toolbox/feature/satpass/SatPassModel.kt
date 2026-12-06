@@ -194,8 +194,11 @@ internal object SatPassModel {
     /** 选择列表最多几颗。 */
     const val MAX_CHOICES = 12
 
-    /** 过境列表最多几行。 */
-    const val MAX_LISTED = 12
+    /**
+     * 过境列表最多几行。列表标题说的是「接下来三天」，所以要能装下 [SPAN_MILLIS] 里的全部过境：
+     * 近地卫星一天最多绕十六七圈、每圈最多过一次，三天不到 50 次，这个上限只防意外，不会真的截掉。
+     */
+    const val MAX_LISTED = 60
 
     /** 往后算多久。 */
     const val SPAN_MILLIS = 72 * 3_600_000L
@@ -212,9 +215,14 @@ internal object SatPassModel {
         return (preferred + all.filter { it.catalogNumber !in TleParser.PREFERRED }).take(MAX_CHOICES)
     }
 
-    /** 换了一份根数后选哪颗：原来选的还在就留着，否则选列表第一颗。 */
-    fun selectionAfter(all: List<Tle>, previous: Int?): Int? =
-        previous?.takeIf { p -> all.any { it.catalogNumber == p } } ?: choices(all).firstOrNull()?.catalogNumber
+    /**
+     * 换了一份根数后选哪颗：原来选的还在选择列表里就留着，否则选列表第一颗。只在全部根数里、排不进选择列表的
+     * 不留：选项里高亮不了它，看着像选的是第一颗、算的却是它。
+     */
+    fun selectionAfter(all: List<Tle>, previous: Int?): Int? {
+        val choices = choices(all)
+        return previous?.takeIf { p -> choices.any { it.catalogNumber == p } } ?: choices.firstOrNull()?.catalogNumber
+    }
 
     /** 存盘用的原文。 */
     fun serialize(all: List<Tle>): String = all.joinToString("") { it.toText() }
@@ -260,8 +268,8 @@ internal object SatPassModel {
     /**
      * 用户点过的那次（点的时候记下的升起时刻 [selectedRise]）还在列表里就用它，否则用最近的一次。
      *
-     * 不能按升起时刻相等来认：每次重算的起点是当时的「现在」，同一次过境算出来的升起时刻会差零点几秒到一秒；
-     * 已经在过境中途的那次，升起还记为起算时刻，每次重算都往后挪。过境彼此不重叠，所以落下不早于 [selectedRise]
+     * 不能按升起时刻相等来认：每次重算的起点是当时的「现在」，同一次过境算出来的升起时刻会差零点几秒到一秒
+     * （已经在过境中途的那次往回找升起，也一样）。过境彼此不重叠，所以落下不早于 [selectedRise]
      * 的第一次就是原来那一次；它已经结束、从列表里拿掉了，这样认出来的也正好是紧接着的下一次。
      */
     fun selectPass(upcoming: List<SatPass>, selectedRise: Long?): SatPass? =

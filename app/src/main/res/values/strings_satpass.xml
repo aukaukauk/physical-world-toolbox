@@ -123,7 +123,7 @@
     <string name="satpass_paste_update">粘贴新根数</string>
     <string name="satpass_import">导入文件</string>
 
-    <string name="satpass_limit">不知道有没有云。根数是你粘贴的那一份，应用不联网、不会自己更新；空间站常调整轨道，根数超过一两周，时间会差几分钟。方向靠指南针，没校准时会偏十几度。</string>
+    <string name="satpass_limit">不知道有没有云，也不知道目标多亮：「看得见」只按仰角、光照和天色判断，小卫星、碎片标了也未必看得到。根数是你粘贴的那一份，应用不联网、不会自己更新；空间站常调整轨道，根数超过一两周，时间会差几分钟。方向靠指南针，没校准时会偏十几度。</string>
 
     <string-array name="satpass_octants">
         <item>北</item>

@@ -243,13 +243,20 @@ class PassMathTest {
     }
 
     @Test
-    fun `a search starting mid-pass begins the pass now`() {
+    fun `a search starting mid-pass still finds the whole pass`() {
         val p = passRisingNear(1_221_995_005_000L)
         val predictor = PassPredictor(Sgp4.create(iss)!!, iss.epochMillis, beijing)
-        val start = p.peakMillis
-        val found = predictor.find(start, 3_600_000L)
-        assertEquals(start, found.first().riseMillis)
-        assertEquals(p.setMillis.toDouble(), found.first().setMillis.toDouble(), TIME_TOL.toDouble())
+        // 过境中途重算（每 10 分钟一次、从后台回来）：升起、最高点、可见段都和从头算的一样，不被截成「现在 → 落下」
+        for (start in listOf(p.peakMillis, p.riseMillis + 7 * 60_000L)) {
+            val found = predictor.find(start, 3_600_000L).first()
+            assertEquals(p.riseMillis.toDouble(), found.riseMillis.toDouble(), TIME_TOL.toDouble())
+            assertEquals(p.riseAzimuthDeg, found.riseAzimuthDeg, ANGLE_TOL)
+            assertEquals(p.peakMillis.toDouble(), found.peakMillis.toDouble(), TIME_TOL.toDouble())
+            assertEquals(86.3, found.peakElevationDeg, ANGLE_TOL)
+            assertEquals(p.setMillis.toDouble(), found.setMillis.toDouble(), TIME_TOL.toDouble())
+            assertEquals(PassKind.VISIBLE, found.kind)
+            assertEquals(p.visibleStartMillis!!.toDouble(), found.visibleStartMillis!!.toDouble(), TIME_TOL.toDouble())
+        }
     }
 
     @Test

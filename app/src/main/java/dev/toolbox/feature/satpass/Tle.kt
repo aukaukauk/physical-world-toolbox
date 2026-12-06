@@ -65,7 +65,7 @@ internal sealed interface TleProblem {
  * @property elements 读出来的卫星，按原文顺序；超出上限丢掉的不在里面。
  * @property problem 第一个出问题的那组；全部正常时为 null。读出了卫星时它只是附带的说明。
  * @property skipped 出了问题、被跳过的组数。
- * @property dropped 超过 [Tle 的上限][TleParser.MAX_ELEMENTS] 被丢掉的颗数。
+ * @property dropped 超过 [Tle 的上限][TleParser.MAX_ELEMENTS] 被丢掉的颗数（同一颗重复出现不算）。
  */
 internal data class TleParseResult(
     val elements: List<Tle>,
@@ -116,12 +116,22 @@ internal object TleParser {
         }
         if (parsed.isEmpty() && problem == null) problem = TleProblem.NoneFound
         val kept = keep(parsed)
-        return TleParseResult(kept, problem, skipped, parsed.size - kept.size)
+        // 重复的那几组不是因为上限丢的，不算进去
+        val distinct = parsed.mapTo(HashSet()) { it.catalogNumber }.size
+        return TleParseResult(kept, problem, skipped, distinct - kept.size)
     }
 
-    /** 留前 [MAX_ELEMENTS] 颗，外加排在后面的 [PREFERRED]；同一颗出现多次时只留第一次。 */
+    /**
+     * 留前 [MAX_ELEMENTS] 颗，外加排在后面的 [PREFERRED]。同一颗出现多次时（拼起来的分组、带好几期根数的文件）
+     * 只留历元最新的那组，位置按它第一次出现的算。
+     */
     fun keep(all: List<Tle>): List<Tle> {
-        val unique = all.distinctBy { it.catalogNumber }
+        val newest = LinkedHashMap<Int, Tle>()
+        for (tle in all) {
+            val seen = newest[tle.catalogNumber]
+            if (seen == null || tle.epochMillis > seen.epochMillis) newest[tle.catalogNumber] = tle
+        }
+        val unique = newest.values.toList()
         if (unique.size <= MAX_ELEMENTS) return unique
         val head = unique.take(MAX_ELEMENTS)
         val extra = unique.drop(MAX_ELEMENTS).filter { it.catalogNumber in PREFERRED }

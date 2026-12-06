@@ -198,7 +198,8 @@ internal class PassPredictor(
 
     /**
      * 从 [startMillis] 起 [spanMillis] 内的全部过境：每 [STEP_MILLIS] 算一次仰角，跨过 0° 的用二分细化到 1 秒，
-     * 两者之间逐秒找最高点、判可见。开始时已经在地平线上的，升起记为 [startMillis]；
+     * 两者之间逐秒找最高点、判可见。开始时已经在地平线上的，往回找它真正升起的时刻（[riseBefore]），
+     * 这样每 10 分钟重算、从后台回来重算时，正看着的那次过境还是完整的升起、最高点和可见段；
      * 结束时还在地平线上的，往后最多再找 [OVERRUN_MILLIS] 等它落下，找不到就不要这一次。
      */
     fun find(startMillis: Long, spanMillis: Long): List<SatPass> {
@@ -206,7 +207,7 @@ internal class PassPredictor(
         val result = ArrayList<SatPass>()
         var t = startMillis
         var el = elevation(t)
-        var riseAt: Long? = if (el > 0) startMillis else null
+        var riseAt: Long? = if (el > 0) riseBefore(startMillis) else null
         while (true) {
             val limit = if (riseAt != null) end + OVERRUN_MILLIS else end
             if (t >= limit) break
@@ -223,6 +224,20 @@ internal class PassPredictor(
             el = nextEl
         }
         return result
+    }
+
+    /**
+     * [startMillis] 时已经在地平线上：每 [STEP_MILLIS] 往回退一步，最多退 [OVERRUN_MILLIS]，找到地平线下的那一步
+     * 就二分出升起的秒；一直找不到（总在天上的那种）就记为 [startMillis]。
+     */
+    private fun riseBefore(startMillis: Long): Long {
+        var t = startMillis
+        while (startMillis - t < OVERRUN_MILLIS) {
+            val earlier = t - STEP_MILLIS
+            if (elevation(earlier) <= 0) return refine(earlier, t, rising = true)
+            t = earlier
+        }
+        return startMillis
     }
 
     /**

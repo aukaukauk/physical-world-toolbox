@@ -10,6 +10,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import kotlin.math.abs
 
 class SatPassModelTest {
 
@@ -59,6 +60,18 @@ class SatPassModelTest {
     }
 
     @Test
+    fun `a new set drops a selection that is not among the choices`() {
+        val all = (1..20).map { tle(it) } + tle(TleParser.ISS)
+        // 原来选的第 15 颗还在全部根数里，但排不进选择列表：选项里高亮不了它，改选第一颗
+        val selected = SatPassModel.selectionAfter(all, 15)
+        assertEquals(TleParser.ISS, selected)
+        val s = build(elements = ElementSet(loaded = true, all = all, selected = selected), forecast = Forecast.None, now = ISS.epochMillis)
+        assertEquals(s.elements?.catalogNumber, s.choices[s.selectedChoice].catalogNumber)
+        // 还在选择列表里的照旧留着
+        assertEquals(11, SatPassModel.selectionAfter(all, 11))
+    }
+
+    @Test
     fun `element set falls back to the first choice`() {
         val set = ElementSet(loaded = true, all = listOf(tle(5), tle(TleParser.ISS)), selected = 42)
         assertEquals(TleParser.ISS, set.current?.catalogNumber)
@@ -105,13 +118,23 @@ class SatPassModelTest {
 
     @Test
     fun `finished passes leave the list and the list is capped`() {
-        val all = (0 until 20).map { pass(rise = it * 100 * minute) }
+        val all = (0 until 80).map { pass(rise = it * 100 * minute) }
         val now = 150 * minute
         val up = SatPassModel.upcoming(all, now)
         assertEquals(SatPassModel.MAX_LISTED, up.size)
         assertEquals(200 * minute, up.first().riseMillis)
         // 正在过境的还在列表里
         assertEquals(100 * minute, SatPassModel.upcoming(all, 105 * minute).first().riseMillis)
+    }
+
+    @Test
+    fun `the list holds every pass of the three days`() {
+        val ready = FORECAST as Forecast.Ready
+        val up = SatPassModel.upcoming(ready.passes, ISS.epochMillis)
+        assertTrue(ready.passes.size > 12)
+        assertEquals(ready.passes, up)
+        // 第三天傍晚（北京时间 9 月 22 日 19:30 前后升起）那次看得见的也在
+        assertTrue(up.any { it.kind == PassKind.VISIBLE && abs(it.riseMillis - THIRD_EVENING_RISE) < 10 * minute })
     }
 
     @Test
@@ -134,7 +157,7 @@ class SatPassModelTest {
 
     @Test
     fun `a picked pass already in progress keeps being picked when its rise moves to now`() {
-        // 正在过境的那次，重算后升起记为重算的时刻
+        // 重算出来的升起和点的时候记下的差得再多，落下不早于它的那一次还是原来那一次
         val recomputed = listOf(pass(rise = 105 * minute, set = 110 * minute), pass(rise = 200 * minute))
         assertEquals(105 * minute, SatPassModel.selectPass(recomputed, 100 * minute)?.riseMillis)
     }
@@ -436,6 +459,9 @@ class SatPassModelTest {
 
         /** 北京那次看得见、以进入地影结束的过境（2008-09-21 11:03:25 UTC 升起）。 */
         const val VISIBLE_RISE = 1_221_995_005_000L
+
+        /** 两天后傍晚那次看得见的过境，大约 2008-09-22 11:30 UTC 升起（只用来按十分钟找）。 */
+        const val THIRD_EVENING_RISE = 1_222_083_000_000L
 
         val FORECAST: Forecast by lazy { SatPassModel.forecast(ISS, BEIJING.latitude, BEIJING.longitude, ISS.epochMillis) }
 
