@@ -232,6 +232,24 @@ class DopplerSessionTest {
     }
 
     @Test
+    fun `a carrier step that lands while re-zeroing never reads as a moving hand`() {
+        val feed = ReflectFeed()
+        feed.play(3.0)
+        assertEquals(DopplerPhase.TRACKING, feed.last.phase)
+        // 调电平、按音量键时先重新校零，变了的载波（−3 dB）稍后才录进来
+        feed.play(0.1, rezero = true)
+        val from = feed.readouts.size
+        feed.play(3.0, level = 0.0708)
+        feed.readouts.drop(from).forEach { r ->
+            assertTrue("${r.direction}", r.direction == null || r.direction == GestureDirection.STILL)
+            assertTrue("${r.velocity}", r.velocity == null || r.velocity == 0.0)
+        }
+        assertNull(feed.last.maxApproach)
+        assertNull(feed.last.maxRecede)
+        assertEquals(DopplerPhase.TRACKING, feed.last.phase)
+    }
+
+    @Test
     fun `reflect keeps the clipping warning for a second`() {
         val feed = ReflectFeed()
         feed.play(0.2)

@@ -37,7 +37,8 @@ import java.util.concurrent.atomic.AtomicBoolean
  * - 双机：订阅麦克风（只在测量期间），每帧在计算线程上交给 [DopplerSession]（下变频 → 基带谱 → 找峰、校零、换算速度）。
  *   写法同声呐：丢掉订阅前重放的旧帧，另起协程盯麦克风状态，3 秒没有帧算打不开。
  * - 单机：同时放和录。照声呐的顺序，先订阅麦克风，收到第一帧真实录音后才开始放载波，分析器减掉直流只看反射。
- *   发声那一路自己停了（拔耳机、被抢焦点、打不开）时整个测量跟着停。
+ *   发声那一路自己停了（拔耳机、被抢焦点、打不开）时整个测量跟着停。调了发声电平或媒体音量时重新校零：
+ *   载波幅度一变，减掉直流后剩下的台阶在两侧都亮，会被当成手在动。
  * - 当声源：[ToneGenerator] 放正弦，经 [AudioOutput]。拔耳机、被抢焦点时停下并说明原因。
  *
  * 切页签、换载波时先停。退到后台、离开页面由页面调用 [stop]（`AudioPageEffects`）。
@@ -62,6 +63,7 @@ class DopplerViewModel(
     val trend: StateFlow<DopplerTrend> = trendState.asStateFlow()
 
     private val declared: NearUltrasound = nearUltrasound(context)
+    private val audioManager: AudioManager? = context.getSystemService(AudioManager::class.java)
 
     private val base = DopplerUiState(
         available = microphone != null,
@@ -149,11 +151,13 @@ class DopplerViewModel(
         settings.update { it.copy(carrierIndex = index) }
     }
 
-    /** 发声电平：正在发声时平滑地滑过去，不用停。 */
+    /** 发声电平：正在发声时平滑地滑过去，不用停；单机时顺带重新校零。 */
     fun stepLevel(up: Boolean) {
-        val db = AudioLevel.stepDb(settings.value.levelDb, up)
+        val before = settings.value.levelDb
+        val db = AudioLevel.stepDb(before, up)
         settings.update { it.copy(levelDb = db) }
         output.gain = AudioLevel.dbToGain(db.toDouble())
+        if (reflecting && db != before) rezeroRequested.set(true)
     }
 
     fun rezero() {
@@ -203,12 +207,22 @@ class DopplerViewModel(
                 if (!framesSeen) fail((mic.status.value as? MicStatus.Failed)?.reason ?: MicFailure.OPEN_FAILED)
             }
             val session = DopplerSession(carrier, reflect)
+            var volume = if (reflect) mediaVolume() else null
             mic.readings.collect { frame ->
                 // 跳过订阅前重放的旧帧
                 if (frame.timestampNanos < since) return@collect
                 // 单机：麦克风真的在录了才放载波，开头那一段才录得到
                 if (!framesSeen && reflect) emit()
                 framesSeen = true
+                // 单机：按了音量键，载波跟着变，和点电平步进器一样重新校零。这时变了的声音一般还没录进来，
+                // 校零要等两侧静下来才定基线，台阶落在校零期间就不会被当成手在动
+                if (reflect) {
+                    val now = mediaVolume()
+                    if (now != volume) {
+                        volume = now
+                        rezeroRequested.set(true)
+                    }
+                }
                 val rezero = rezeroRequested.getAndSet(false)
                 val update = withContext(Dispatchers.Default) {
                     session.push(frame.samples, frame.sampleRateHz, frame.timestampNanos, rezero)
@@ -218,6 +232,10 @@ class DopplerViewModel(
             }
         }
     }
+
+    /** 媒体音量的档位；读不到为 null。 */
+    private fun mediaVolume(): Int? =
+        audioManager?.let { runCatching { it.getStreamVolume(AudioManager.STREAM_MUSIC) }.getOrNull() }
 
     private fun fail(reason: MicFailure) {
         stop()
