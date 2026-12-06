@@ -23,6 +23,9 @@ class TimingAdvanceMathTest {
     private val sec = 1_000_000_000L
     private val now = 100 * sec
 
+    /** 卡片主体按系统版本分支的地方只有 5G：Android 14 起 5G 也给 TA。 */
+    private val sdk = 34
+
     private fun reading(
         vararg signals: CellSignal,
         ageSec: Long = 0,
@@ -229,10 +232,10 @@ class TimingAdvanceMathTest {
         val lte = TaReading(CellRat.LTE, 12, 936.84, null)
         val nr = TaReading(CellRat.NR, 37, null, 37)
         val r = reading(CellSignal(CellRat.LTE, -97))
-        assertEquals(TaBody.DISTANCE, taBody(CellSignalUiState(reading = r, ta = lte)))
-        assertEquals(TaBody.NR_ONLY, taBody(CellSignalUiState(reading = r, ta = nr)))
-        assertEquals(TaBody.WAITING, taBody(CellSignalUiState(reading = null, ta = null)))
-        assertEquals(TaBody.NONE, taBody(CellSignalUiState(reading = r, ta = null)))
+        assertEquals(TaBody.DISTANCE, taBody(CellSignalUiState(reading = r, ta = lte), sdk))
+        assertEquals(TaBody.NR_ONLY, taBody(CellSignalUiState(reading = r, ta = nr), sdk))
+        assertEquals(TaBody.WAITING, taBody(CellSignalUiState(reading = null, ta = null), sdk))
+        assertEquals(TaBody.NONE, taBody(CellSignalUiState(reading = r, ta = null), sdk))
     }
 
     @Test
@@ -240,17 +243,51 @@ class TimingAdvanceMathTest {
         // 还没收到信号读数（页面状态是等待），小区列表里的服务小区已经有 TA
         val state = CellSignalUiState(reading = null, ta = servingTa(null, row(CellRat.LTE, 5), now))
         assertEquals(CellPageStatus.WAITING, state.status)
-        assertEquals(TaBody.DISTANCE, taBody(state))
+        assertEquals(TaBody.DISTANCE, taBody(state, sdk))
     }
 
     @Test
     fun `card body falls back to none when the ta goes away`() {
         val r = reading(CellSignal(CellRat.LTE, -97, timingAdvance = 12), ageSec = 10)
         val before = buildCellState(true, r, null, emptyList(), nowNanos = now)
-        assertEquals(TaBody.DISTANCE, taBody(before))
+        assertEquals(TaBody.DISTANCE, taBody(before, sdk))
         // 信号回调那一路过期：退回「没报」，不是等待
         val after = buildCellState(true, r, null, emptyList(), nowNanos = now + 25 * sec)
-        assertEquals(TaBody.NONE, taBody(after))
+        assertEquals(TaBody.NONE, taBody(after, sdk))
+    }
+
+    @Test
+    fun `card body says plainly when the network never reports a ta`() {
+        for (rat in listOf(CellRat.WCDMA, CellRat.TDSCDMA, CellRat.CDMA)) {
+            val state = CellSignalUiState(reading = reading(CellSignal(rat, -90)))
+            assertEquals(rat.name, TaBody.UNSUPPORTED, taBody(state, sdkInt = 36))
+        }
+        // LTE、GSM 没报只是这会儿没有，照常给传数据的建议
+        assertEquals(TaBody.NONE, taBody(CellSignalUiState(reading = reading(CellSignal(CellRat.GSM, -80))), sdkInt = 29))
+        // 小区列表里有 TA 时照样显示距离
+        val withRow = CellSignalUiState(reading = reading(CellSignal(CellRat.WCDMA, -90)), ta = servingTa(null, row(CellRat.LTE, 5), now))
+        assertEquals(TaBody.DISTANCE, taBody(withRow, sdkInt = 36))
+    }
+
+    @Test
+    fun `card body for 5g sa depends on the android version`() {
+        val sa = CellSignalUiState(reading = reading(CellSignal(CellRat.NR, -88)))
+        assertEquals(TaBody.NR_TOO_OLD, taBody(sa, sdkInt = 33))
+        assertEquals(TaBody.NONE, taBody(sa, sdkInt = 34))
+        // NSA 的主读数是 LTE 锚点：老系统上也照常
+        val nsa = CellSignalUiState(reading = reading(CellSignal(CellRat.LTE, -97), CellSignal(CellRat.NR, -88)))
+        assertEquals(TaBody.NONE, taBody(nsa, sdkInt = 30))
+    }
+
+    @Test
+    fun `which rats report a ta`() {
+        assertTrue(TimingAdvanceMath.reportsTa(CellRat.LTE, 29))
+        assertTrue(TimingAdvanceMath.reportsTa(CellRat.GSM, 29))
+        assertFalse(TimingAdvanceMath.reportsTa(CellRat.NR, 33))
+        assertTrue(TimingAdvanceMath.reportsTa(CellRat.NR, 34))
+        assertFalse(TimingAdvanceMath.reportsTa(CellRat.WCDMA, 36))
+        assertFalse(TimingAdvanceMath.reportsTa(CellRat.TDSCDMA, 36))
+        assertFalse(TimingAdvanceMath.reportsTa(CellRat.CDMA, 36))
     }
 
     // ── 文案 ──

@@ -1,5 +1,6 @@
 package dev.toolbox.feature.cellsignal
 
+import android.os.Build
 import dev.toolbox.core.source.cellular.CellRat
 import dev.toolbox.core.source.cellular.CellState
 import dev.toolbox.core.source.cellular.CellularReading
@@ -29,6 +30,18 @@ object TimingAdvanceMath {
         CellRat.LTE -> LTE_STEP_M
         CellRat.GSM -> GSM_STEP_M
         else -> null
+    }
+
+    /**
+     * 系统给不给这种制式的 TA：LTE、GSM 一直给；NR 的 `getTimingAdvanceMicros()` 从 Android 14 起才有；
+     * WCDMA、TD-SCDMA、CDMA 的信号里没有这一项。
+     *
+     * @param sdkInt 系统版本（`Build.VERSION.SDK_INT`）。
+     */
+    fun reportsTa(rat: CellRat, sdkInt: Int): Boolean = when (rat) {
+        CellRat.LTE, CellRat.GSM -> true
+        CellRat.NR -> sdkInt >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE
+        CellRat.WCDMA, CellRat.TDSCDMA, CellRat.CDMA -> false
     }
 
     /** TA 折算的单程距离（米）；NR 和其余制式为 null。 */
@@ -128,15 +141,29 @@ enum class TaBody {
 
     /** 收到过读数，但没有 TA。 */
     NONE,
+
+    /** 现在连的是 3G 或 CDMA：系统根本不给 TA，传数据也不会有。 */
+    UNSUPPORTED,
+
+    /** 现在连的是 5G SA，系统是 Android 13 或更早：不给 5G 的 TA。 */
+    NR_TOO_OLD,
 }
 
-/** 卡片主体按 [CellSignalUiState.ta] 和有没有收到过读数选；小区列表里的 TA 不依赖信号读数，有它就显示距离。 */
-fun taBody(state: CellSignalUiState): TaBody {
+/**
+ * 卡片主体按 [CellSignalUiState.ta] 和有没有收到过读数选；小区列表里的 TA 不依赖信号读数，有它就显示距离。
+ * 没有 TA 时看主读数那一路的制式：系统根本不给这种制式的 TA 就直说，不叫人去传数据。
+ *
+ * @param sdkInt 系统版本（`Build.VERSION.SDK_INT`）。
+ */
+fun taBody(state: CellSignalUiState, sdkInt: Int): TaBody {
     val ta = state.ta
+    val rat = state.reading?.primary?.rat
     return when {
         ta?.hero != null -> TaBody.DISTANCE
         ta != null -> TaBody.NR_ONLY
         state.reading == null -> TaBody.WAITING
-        else -> TaBody.NONE
+        rat == null || TimingAdvanceMath.reportsTa(rat, sdkInt) -> TaBody.NONE
+        rat == CellRat.NR -> TaBody.NR_TOO_OLD
+        else -> TaBody.UNSUPPORTED
     }
 }

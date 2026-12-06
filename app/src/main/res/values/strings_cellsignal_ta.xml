@@ -19,6 +19,9 @@
     <string name="cellsignal_ta_nr_extra">5G 载波的 TA 原始值 %1$d（各家调制解调器报法不一，不换算成距离）</string>
     <string name="cellsignal_ta_nr_only">5G 的 TA 原始值 %1$d（各家调制解调器报法不一，不换算成距离）</string>
     <string name="cellsignal_ta_none">调制解调器这会儿没报 TA。只有正在传数据时才有，很多机型一直不报。关掉 Wi-Fi、用移动数据刷点东西再回来看。</string>
+    <!-- 现在连的网络系统不给 TA；%1$s 是制式（WCDMA、TD-SCDMA、CDMA） -->
+    <string name="cellsignal_ta_unsupported">现在连的是 %1$s，系统在这种网络下不给 TA。连到 LTE、GSM 时才有（Android\u00A014 起 5G 也有）。</string>
+    <string name="cellsignal_ta_nr_too_old">现在连的是 5G，这台是 Android\u00A013 或更早，系统不给 5G 的 TA（Android\u00A014 起才有）。连到 LTE、GSM 时才有。</string>
     <string name="cellsignal_ta_limit">这是按信号传播时间折算的直线距离，只说多远，不说方向。城市里信号绕路会偏大几百米；室内分布、拉远天线算到的是线缆那一头。</string>
 
     <!-- 小区行第二行里的一项 -->
