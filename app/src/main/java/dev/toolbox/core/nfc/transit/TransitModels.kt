@@ -118,7 +118,10 @@ enum class TransitFactKey {
     /** 最后一次刷卡乘的交通方式（[TransitFactValue.Choice]：0 铁路、1 渡轮或轻轨、2 巴士）。 */
     LAST_MODE,
 
-    /** 本周已经计费的行程数（[TransitFactValue.Count]），到 [OPAL_WEEKLY_TRIPS_CAP] 就不再增加。 */
+    /**
+     * 上次刷卡那一周已经计费的行程数（[TransitFactValue.Count]），到 [OPAL_WEEKLY_TRIPS_CAP] 就不再增加。
+     * 只在刷卡时由闸机改写，卡不会自己清零，不一定是现在这一周的。
+     */
     WEEKLY_TRIPS,
 
     /** 自动充值开没开（[TransitFactValue.Flag]）。 */

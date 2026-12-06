@@ -252,6 +252,43 @@ class NfcModelsTest {
     }
 
     @Test
+    fun `a lone start date is not shown as if it were the expiry`() {
+        val from = LocalDate.of(2024, 4, 18)
+        val until = LocalDate.of(2029, 4, 17)
+        val card = TransitCard(TransitScheme.TMONEY, "1212001190274090", 1590, from, until, emptyList())
+        // 两个日期都有：区间
+        assertEquals(TransitValidityText.Range("2024-04-18", "2029-04-17"), card.validityText())
+        assertEquals("2024-04-18 至 2029-04-17", validityShown(card))
+        // 到期日那一栏全 FF 或解析不出：写明是从哪天起，不能单写一个日期
+        val since = card.copy(validUntil = null)
+        assertEquals(TransitValidityText.Since("2024-04-18"), since.validityText())
+        assertEquals("2024-04-18 起", validityShown(since))
+        // 只有到期日（岭南通、新加坡卡、Clipper）：照旧只写这一天
+        val expiry = card.copy(validFrom = null)
+        assertEquals(TransitValidityText.Until("2029-04-17"), expiry.validityText())
+        assertEquals("2029-04-17", validityShown(expiry))
+        // 两个都没有：「—」
+        val undated = card.copy(validFrom = null, validUntil = null)
+        assertNull(undated.validityText())
+        assertEquals("—", validityShown(undated))
+    }
+
+    /** 页面上有效期一行的文字：按字符串资源里的写法代入日期，两个日期都没有时写「—」。 */
+    private fun validityShown(card: TransitCard): String {
+        // 单元测试的工作目录是 app 模块
+        fun string(file: String, name: String): String {
+            val xml = File("src/main/res/values/$file.xml").readText()
+            return Regex("""<string name="$name">(.*?)</string>""").find(xml)!!.groupValues[1]
+        }
+        return when (val text = card.validityText()) {
+            is TransitValidityText.Range -> string("strings_nfc", "nfc_valid_range").format(text.from, text.until)
+            is TransitValidityText.Since -> string("strings_nfc_transit", "nfc_transit_valid_from").format(text.from)
+            is TransitValidityText.Until -> text.until
+            null -> string("strings", "value_missing")
+        }
+    }
+
+    @Test
     fun `Australian dollars show two decimal places`() {
         val aud = TransitCurrency.AUD
         assertEquals("−1.82", formatMoney(-182, aud))
@@ -273,6 +310,17 @@ class NfcModelsTest {
         assertEquals(R.string.nfc_transit_part_card_number, transitPartLabel(TransitPart.CARD_INFO, TransitScheme.OPAL, card))
         assertEquals(R.string.nfc_transit_part_card_number, transitPartLabel(TransitPart.CARD_INFO, TransitScheme.OPAL))
         assertEquals("3085 2201 2345 6783", formatCardNumber("3085220123456783"))
+    }
+
+    @Test
+    fun `the Opal trip count is named after the week of the last tap, not the current week`() {
+        // 卡里的次数只在刷卡时由闸机改写，卡不会自己清零：它属于上次刷卡那一周，不一定是现在这一周
+        val xml = File("src/main/res/values/strings_nfc_transit.xml").readText()
+        fun string(name: String) = Regex("""<string name="$name">(.*?)</string>""").find(xml)!!.groupValues[1]
+        val trips = string("nfc_transit_fact_weekly_trips")
+        assertFalse(trips, "本周" in trips)
+        // 和「上次刷卡」那一行用同一个说法，看得出说的是同一次刷卡
+        assertTrue(trips, string("nfc_transit_fact_last_tap") in trips)
     }
 
     @Test

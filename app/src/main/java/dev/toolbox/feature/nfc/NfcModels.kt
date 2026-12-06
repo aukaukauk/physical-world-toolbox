@@ -390,6 +390,33 @@ fun TransitCard.fieldRows(): List<TransitRow> = buildList {
     if (TransitField.VALIDITY in scheme.fields) add(TransitRow.Validity)
 }
 
+/** 有效期一行的值写成什么。 */
+sealed interface TransitValidityText {
+    /** 两个日期都有：「2024-04-18 至 2029-04-17」。 */
+    data class Range(val from: String, val until: String) : TransitValidityText
+
+    /** 只有启用日：「2024-04-18 起」。单写这一天会被当成到期日。 */
+    data class Since(val from: String) : TransitValidityText
+
+    /** 只有到期日：只写这一天。 */
+    data class Until(val until: String) : TransitValidityText
+}
+
+/**
+ * 有效期一行的值；两个日期都没有时为 null（页面写「—」）。
+ * 有的卡读得到启用日、到期日那一栏却是全 FF 或解析不出，这时要写明是从哪天起。
+ */
+fun TransitCard.validityText(): TransitValidityText? {
+    val from = formatDate(validFrom)
+    val until = formatDate(validUntil)
+    return when {
+        from != null && until != null -> TransitValidityText.Range(from, until)
+        from != null -> TransitValidityText.Since(from)
+        until != null -> TransitValidityText.Until(until)
+        else -> null
+    }
+}
+
 /** 字段卡里特有的一行，值写成什么。 */
 sealed interface TransitFactText {
     /** 卡里的原样内容（代码、时间），不经字符串资源。 */
