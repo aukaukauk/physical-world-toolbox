@@ -67,27 +67,27 @@
 
     <!-- 数据源 -->
     <string name="source_accelerometer">加速度计</string>
-    <string name="source_accelerometer_reference">手机静止时，合成值约等于重力加速度 9.81 m/s²。</string>
+    <string name="source_accelerometer_reference">手机静止时，合成值约等于重力加速度 9.81\u00A0m/s²。</string>
     <string name="source_linear_acceleration">线性加速度</string>
     <string name="source_linear_acceleration_reference">系统从加速度计读数里减掉重力之后的结果。手机静止时三轴都接近 0。</string>
     <string name="source_gravity">重力</string>
-    <string name="source_gravity_reference">系统估算出的重力方向。合成值应稳定在 9.81 m/s² 左右，三个分量随手机姿态变化。</string>
+    <string name="source_gravity_reference">系统估算出的重力方向。合成值应稳定在 9.81\u00A0m/s² 左右，三个分量随手机姿态变化。</string>
     <string name="source_gyroscope">陀螺仪</string>
     <string name="source_gyroscope_reference">手机静止时三轴都应接近 0。静止时持续偏离，说明传感器有零偏。</string>
     <string name="source_rotation_vector">旋转向量</string>
     <string name="source_rotation_vector_reference">一个单位四元数，描述手机在空间里的朝向。四个分量的平方和等于 1。</string>
     <string name="source_magnetic_field">磁力计</string>
-    <string name="source_magnetic_field_reference">地磁场通常在 25–65 μT。靠近铁磁性物体或磁铁时会明显偏离。</string>
+    <string name="source_magnetic_field_reference">地磁场通常在 25–65\u00A0μT。靠近铁磁性物体或磁铁时会明显偏离。</string>
     <string name="source_light">光线传感器</string>
     <string name="source_light_short">光线</string>
-    <string name="source_light_reference">室内灯光约 300 lx，阴天室外约 10000 lx。传感器在屏幕下方时，读数受屏幕亮度影响。</string>
+    <string name="source_light_reference">室内灯光约 300\u00A0lx，阴天室外约 10000\u00A0lx。传感器在屏幕下方时，读数受屏幕亮度影响。</string>
     <string name="source_pressure">气压计</string>
-    <string name="source_pressure_reference">海平面标准气压是 1013.25 hPa。在地面附近，每上升约 8 米气压下降约 1 hPa。</string>
+    <string name="source_pressure_reference">海平面标准气压是 1013.25\u00A0hPa。在地面附近，每上升约 8\u00A0米气压下降约 1\u00A0hPa。</string>
     <string name="source_proximity">接近传感器</string>
     <string name="source_proximity_short">接近</string>
     <string name="source_proximity_reference">多数手机只报告远和近两个值，数值不是真实距离。</string>
     <string name="source_microphone">麦克风</string>
-    <string name="source_microphone_reference">0 dBFS 是麦克风能记录的最大值，所以读数总是负的。换算成 dB SPL 需要校准。</string>
+    <string name="source_microphone_reference">0\u00A0dBFS 是麦克风能记录的最大值，所以读数总是负的。换算成 dB\u00A0SPL 需要校准。</string>
     <string name="source_gnss">卫星定位</string>
     <string name="source_step_counter">计步传感器</string>
     <string name="source_gnss_measurements">GNSS 原始观测量</string>
@@ -95,11 +95,11 @@
     <string name="source_gnss_measurements_reference">AGC 是接收机的自动增益。数值突然下降，通常说明这个频段上有较强的射频干扰。</string>
     <string name="source_cellular">蜂窝小区</string>
     <string name="source_cellular_short">蜂窝</string>
-    <string name="source_cellular_reference">RSRP 高于 −90 dBm 算强，低于 −110 dBm 算弱。部分机型的个别字段会返回无效值，无效的不显示。</string>
+    <string name="source_cellular_reference">RSRP 高于 −90\u00A0dBm 算强，低于 −110\u00A0dBm 算弱。部分机型的个别字段会返回无效值，无效的不显示。</string>
     <string name="source_wifi">Wi-Fi</string>
-    <string name="source_wifi_reference">RSSI 高于 −60 dBm 算强，低于 −80 dBm 算弱。周围热点的扫描被系统限流，这里只显示当前连接。</string>
+    <string name="source_wifi_reference">RSSI 高于 −60\u00A0dBm 算强，低于 −80\u00A0dBm 算弱。周围热点的扫描被系统限流，这里只显示当前连接。</string>
     <string name="source_bluetooth">蓝牙</string>
-    <string name="source_bluetooth_reference">RSSI 越接近 0 信号越强。它受遮挡和朝向影响很大，只能粗略反映远近。</string>
+    <string name="source_bluetooth_reference">RSSI 越接近 0 信号越强。它受遮挡和朝向影响很大，只能粗略反映远\u2060近。</string>
     <string name="source_battery">电池</string>
     <string name="source_battery_reference">电流和电压由系统上报，厂商实现不同，个别机型的电流单位或正负号会相反。</string>
     <string name="source_vendor_sensors">厂商私有传感器</string>
@@ -380,7 +380,7 @@
     <string name="tool_ir_shutter_tag">需红外头</string>
     <string name="tool_ir_shutter_blurb">相机无线快门，间隔拍摄</string>
     <string name="tool_wifi_rtt">Wi-Fi RTT 测距</string>
-    <string name="tool_wifi_rtt_tag">需路由器支持 802.11mc</string>
+    <string name="tool_wifi_rtt_tag">需 802.11mc</string>
     <!-- 新稿里这张卡只有标签，没有说明 -->
     <string name="tool_wifi_rtt_blurb" />
     <string name="tool_uwb_ranging">UWB 测距</string>

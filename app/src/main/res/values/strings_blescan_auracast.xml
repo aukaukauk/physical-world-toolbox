@@ -18,7 +18,7 @@
     <!-- 列表行里的广播名 -->
     <string name="blescan_aura_row_name">「%1$s」</string>
 
-    <string name="blescan_aura_listen_note">这里只能发现，不能收听。要听请在系统的蓝牙设置里找「音频分享」或「查找广播」，并且耳机要支持 LE Audio。</string>
+    <string name="blescan_aura_listen_note">这里只能发现，不能收听。要听请在系统的蓝牙设置里找「音频分享」或「查找广播」，并且耳机要支持 LE\u00A0Audio。</string>
     <string name="blescan_aura_empty">附近没有广播音频。它现在很少见，机场、健身房、会场这类地方以后可能会有。</string>
     <string name="blescan_aura_unsupported">这台手机收不了扩展广播，发现不了广播音频。</string>
 </resources>

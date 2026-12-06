@@ -52,7 +52,7 @@
     <string name="gatt_unnamed">未命名设备</string>
     <string name="gatt_address_tail">…%1$s</string>
     <string name="gatt_dbm">%1$s\u00A0dBm</string>
-    <string name="gatt_mtu">MTU %1$d</string>
+    <string name="gatt_mtu">MTU\u00A0%1$d</string>
     <string name="gatt_connecting_text">最长等 15\u00A0秒；设备要在附近、没被别的手机连着。</string>
     <string name="gatt_discovering_text">正在读取设备的服务列表…</string>
     <string name="gatt_services_count">%1$d\u00A0个服务 · %2$d\u00A0个特征</string>
@@ -125,9 +125,9 @@
     <string name="gatt_raw_title">原始值</string>
     <string name="gatt_write_title">写入</string>
     <string name="gatt_format_hex">十六进制</string>
-    <string name="gatt_format_text">文字（UTF-8）</string>
+    <string name="gatt_format_text">文字</string>
     <string name="gatt_write_hint_hex">例如 01 A0 FF</string>
-    <string name="gatt_write_hint_text">要写入的文字</string>
+    <string name="gatt_write_hint_text">要写入的文字（UTF-8）</string>
     <string name="gatt_write_input_description">要写入的值</string>
     <string name="gatt_type_with_response">有应答</string>
     <string name="gatt_type_without_response">无应答</string>

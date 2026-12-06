@@ -24,7 +24,7 @@
 
     <!-- 为什么没读成 -->
     <string name="nfc_transit_cause_lost">卡移开了</string>
-    <string name="nfc_transit_cause_refused">卡拒绝了读取（状态字 %1$s）</string>
+    <string name="nfc_transit_cause_refused">卡拒绝了读取（状\u2060态\u2060字\u00A0%1$s）</string>
     <string name="nfc_transit_cause_malformed">卡回的数据长度或格式不对</string>
     <string name="nfc_transit_cause_out_of_time">读得太久，先停了</string>
     <string name="nfc_transit_cause_implausible">读到的数不合常理，可能是这张卡的格式和预期不一样</string>
@@ -46,15 +46,15 @@
     <!-- 同一张卡上的几个应用是不是一个钱包还没有定论，这两句都不说余额怎么算 -->
     <string name="nfc_transit_multi">这张卡上认出 %1$d\u00A0个交通应用，下面分开列出。</string>
     <string name="nfc_transit_multi_unread">这张卡上认出 %1$d\u00A0个交通应用，一个都没读成，下面分开列出各自的原因。请贴住卡片重试。</string>
-    <string name="nfc_transit_tx_balance_after">余额 %1$s</string>
-    <string name="nfc_transit_code_from_to">进 %1$s 出 %2$s</string>
-    <string name="nfc_transit_code_from">进 %1$s</string>
-    <string name="nfc_transit_code_to">出 %1$s</string>
-    <string name="nfc_transit_code_line">线路 %1$s</string>
-    <string name="nfc_transit_code_agency">机构 %1$s</string>
+    <string name="nfc_transit_tx_balance_after">余\u2060额\u00A0%1$s</string>
+    <string name="nfc_transit_code_from_to">进\u00A0%1$s 出\u00A0%2$s</string>
+    <string name="nfc_transit_code_from">进\u00A0%1$s</string>
+    <string name="nfc_transit_code_to">出\u00A0%1$s</string>
+    <string name="nfc_transit_code_line">线\u2060路\u00A0%1$s</string>
+    <string name="nfc_transit_code_agency">机\u2060构\u00A0%1$s</string>
 
     <!-- 卡种 -->
-    <string name="nfc_transit_scheme_city_union">城市一卡通（住建部互联互通）</string>
+    <string name="nfc_transit_scheme_city_union">城\u2060市\u2060一\u2060卡\u2060通（住\u2060建\u2060部\u2060互\u2060联\u2060互\u2060通）</string>
     <string name="nfc_transit_scheme_shenzhen">深圳通</string>
     <string name="nfc_transit_scheme_wuhan">武汉通</string>
     <string name="nfc_transit_scheme_lingnan">岭南通 / 羊城通</string>

@@ -76,8 +76,8 @@
     <string name="blesensor_gatt_readers">读过或订阅过</string>
     <string name="blesensor_gatt_readers_none">0\u00A0台</string>
     <string name="blesensor_gatt_readers_value">%1$d\u00A0台（%2$s）</string>
-    <string name="blesensor_address_tail">…%1$s</string>
-    <string name="blesensor_reader_separator">、</string>
+    <string name="blesensor_address_tail">…\u2060%1$s</string>
+    <string name="blesensor_reader_separator">、\u200B</string>
     <string name="blesensor_gatt_failed">这台手机没能开出 GATT 服务，现在只发广播，别的设备连不上来。</string>
     <string name="blesensor_gatt_idle_note">点「开始」后才开这个服务；离开这一页就关。</string>
 

@@ -32,7 +32,7 @@
 
     <string name="gnss_raw_starting">正在等第一个历元。接收机刚启动时要几秒，室内可能一直收不到卫星。</string>
     <string name="gnss_raw_empty">这个历元没有观测量：还没跟踪到卫星。到室外或窗边试试。</string>
-    <string name="gnss_raw_not_supported">本机的 GNSS 芯片或系统没有开放原始观测量。卫星天空图仍然可以用。</string>
+    <string name="gnss_raw_not_supported">本机的 GNSS 芯片或系统没有开放原始观测量。卫星天空图仍然可&#8288;以&#8288;用。</string>
     <string name="gnss_raw_not_allowed">系统不允许读取原始观测量。</string>
     <string name="gnss_raw_absent">本机没有卫星定位接收机。</string>
 

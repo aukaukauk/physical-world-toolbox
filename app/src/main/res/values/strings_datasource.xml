@@ -33,7 +33,7 @@
     <string name="datasource_vendor_title">含义没有公开文档</string>
     <string name="datasource_vendor_body">这是手机厂商自己加的传感器。下面是系统返回的原始数组，每个数字代表什么要靠自己对照实验来猜。</string>
     <string name="datasource_unknown_title">这个类型编号还不认识</string>
-    <string name="datasource_unknown_body">类型编号 %1$d 不在本应用的类型表里，可能是更新的 Android 版本加的。下面是系统返回的原始数组，不做解读。</string>
+    <string name="datasource_unknown_body">类型编号 %1$d 不在本应用的类型表里，可能是更新的 Android 版本加的。下面是系统返回的原始数组，不做解\u2060读。</string>
 
     <!-- 原始数组的格子 -->
     <string name="datasource_value_index">values[%1$d]</string>
@@ -52,7 +52,7 @@
     <string name="datasource_activity_rationale">读计步器、步伐检测的读数需要「身体活动」权限。进入本页才开始读取，离开即停止，不上传、不保存。</string>
     <string name="datasource_blocked_permission_unknown">读数需要额外的权限。这一版不申请，所以只列出，不读取。</string>
     <string name="datasource_blocked_register_failed">系统拒绝注册这个传感器，多半是只开放给系统应用的厂商传感器。</string>
-    <string name="datasource_pending">这个数据源这一版还没有接入，只在目录里列出，不读取、不申请权限。</string>
+    <string name="datasource_pending">这个数据源这一版还没有接入，只在目录里列出，不读取、不申请权\u2060限。</string>
 
     <!-- 硬件信息 -->
     <string name="datasource_info_name">型号</string>

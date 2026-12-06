@@ -24,9 +24,9 @@
     <string name="qrtransfer_chip_loading">正在读文件</string>
     <string name="qrtransfer_unit_blocks">块</string>
     <!-- 「文字 · 1.2 KB · 一轮约 3 秒」 -->
-    <string name="qrtransfer_summary_text">文字 · %1$s · 一轮约 %2$d 秒</string>
+    <string name="qrtransfer_summary_text">文字 · %1$s · 一轮约 %2$d\u00A0秒</string>
     <!-- 「report.pdf · 86.4 KB · 一轮约 23 秒」 -->
-    <string name="qrtransfer_summary_file">%1$s · %2$s · 一轮约 %3$d 秒</string>
+    <string name="qrtransfer_summary_file">%1$s · %2$s · 一轮约 %3$d\u00A0秒</string>
     <string name="qrtransfer_blocks_description">要发 %1$d 块，一轮约 %2$d 秒</string>
     <string name="qrtransfer_blocks_missing">还没有要发的内容</string>
     <string name="qrtransfer_issue_empty_text">写点文字，或改成发文件</string>
@@ -83,11 +83,11 @@
     <string name="qrtransfer_chip_failed">校验没通过</string>
     <string name="qrtransfer_percent_description">接收进度 %1$d%%</string>
     <string name="qrtransfer_percent_missing">还没有开始接收</string>
-    <string name="qrtransfer_line_waiting">把取景框对准对面屏幕上的二维码</string>
+    <string name="qrtransfer_line_waiting">把取景框对准对面屏幕上的二\u2060维\u2060码</string>
     <!-- 「已收 96 / 178 块 · 2.9 KB/s · 约剩 28 秒」 -->
-    <string name="qrtransfer_line_progress">已收 %1$d / %2$d 块 · %3$s KB/s · 约剩 %4$d 秒</string>
-    <string name="qrtransfer_line_progress_no_rate">已收 %1$d / %2$d 块</string>
-    <string name="qrtransfer_line_solving">已收齐 %1$d 块，正在还原</string>
+    <string name="qrtransfer_line_progress">已收 %1$d / %2$d\u00A0块 · %3$s\u00A0KB/s · 约剩 %4$d\u00A0秒</string>
+    <string name="qrtransfer_line_progress_no_rate">已收 %1$d / %2$d\u00A0块</string>
+    <string name="qrtransfer_line_solving">已收齐 %1$d\u00A0块，正在还原</string>
     <string name="qrtransfer_line_done">%1$s · 已收完</string>
     <string name="qrtransfer_line_failed">收齐了，但数据校验没通过</string>
     <string name="qrtransfer_line_stalled">还没认出二维码：靠近到 20–30 厘米、让码占满大半个取景框；还不行请对面换「小」密度</string>

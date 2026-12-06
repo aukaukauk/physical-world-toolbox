@@ -35,7 +35,7 @@
     <string name="sky_cn0_empty">还没有收到卫星信号。到室外或窗边，等一会儿。</string>
     <string name="sky_cn0_description">信噪比柱状图，%1$d\u00A0颗卫星，最强 %2$s\u00A0dB-Hz</string>
 
-    <string name="sky_raw">原始观测量</string>
+    <string name="sky_raw">原\u2060始观\u2060测\u2060量</string>
 
     <!-- 说明卡 -->
     <string name="sky_info_what_label">能测什么</string>

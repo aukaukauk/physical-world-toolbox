@@ -50,7 +50,7 @@
     <string name="satpass_set">落下</string>
     <string name="satpass_shadow">进入地影</string>
     <string name="satpass_direction_caption">%1$s %2$s</string>
-    <string name="satpass_peak_caption">%1$s · %2$s</string>
+    <string name="satpass_peak_caption">%1$s\u00A0· %2$s</string>
 
     <!-- 指引 -->
     <string name="satpass_guide_title">指引</string>
@@ -76,7 +76,7 @@
     <string name="satpass_list_unsupported">这颗卫星不能预报。</string>
     <string name="satpass_list_expired">根数太旧，算出来没有意义。换一份新的。</string>
     <string name="satpass_row_time">%1$d 月 %2$d 日 %3$s</string>
-    <string name="satpass_row_caption">最高 %1$s · 持续 %2$d 分钟</string>
+    <string name="satpass_row_caption">最\u2060高 %1$s\u00A0· 持\u2060续 %2$d\u00A0分\u2060钟</string>
     <string name="satpass_row_action">画到天空图上</string>
     <string name="satpass_row_description">%1$s，%2$s，%3$s</string>
     <string name="satpass_kind_visible">看得见</string>

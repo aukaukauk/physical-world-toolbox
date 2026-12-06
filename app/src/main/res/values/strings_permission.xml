@@ -8,7 +8,7 @@
     <string name="permission_permanently_denied">「%1$s」权限已被拒绝，系统不会再询问。请在系统设置的权限页里打开。</string>
     <string name="permission_approximate_only">只授予了大致位置，这里需要精确位置。</string>
     <string name="permission_approximate_only_settings">只授予了大致位置，这里需要精确位置。请在系统设置的权限页里改为精确位置。</string>
-    <string name="permission_location_off">系统定位已关闭，请先打开定位。</string>
+    <string name="permission_location_off">系统定位已关闭，请先打开定\u2060位。</string>
     <!-- Wi-Fi RTT 测距的权限名（AppPermission.WIFI_RANGING，Android 13 起）。12L 及以下用「精确位置」 -->
     <string name="permission_wifi_ranging">精确位置和附近设备</string>
 

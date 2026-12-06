@@ -37,7 +37,7 @@
     <!-- 读数卡 -->
     <string name="navmsg_leap_current">当前闰秒</string>
     <string name="navmsg_leap_upcoming">闰秒预告</string>
-    <string name="navmsg_ephemeris_sats">有星历的卫星</string>
+    <string name="navmsg_ephemeris_sats">星历卫星</string>
     <string name="navmsg_leap_value">%1$d s</string>
     <string name="navmsg_leap_none">没有</string>
     <string name="navmsg_leap_after">%1$s 之后</string>

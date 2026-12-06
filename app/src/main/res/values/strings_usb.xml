@@ -29,8 +29,8 @@
     <string name="usb_unsupported_title">不支持 USB 主机</string>
     <string name="usb_unsupported_hint">这台手机接不了 USB 设备</string>
     <string name="usb_tab_descriptors">描述符</string>
-    <string name="usb_tab_terminal">串口终端</string>
-    <string name="usb_tab_camera">UVC 摄像头</string>
+    <string name="usb_tab_terminal">串口</string>
+    <string name="usb_tab_camera">摄像头</string>
 
     <!-- 设备列表 -->
     <string name="usb_devices_title">接入的设备</string>

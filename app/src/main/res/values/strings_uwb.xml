@@ -7,10 +7,10 @@
     <string name="uwb_rationale">UWB 测距需要「附近设备」权限，用来和另一台 UWB 手机测距。只在这一页点了开始后才测，离开即停止，不保存任何数据。</string>
 
     <!-- 本机不能测 -->
-    <string name="uwb_too_old">UWB 测距需要 Android 12 或更高版本，本机系统版本太低。</string>
+    <string name="uwb_too_old">UWB 测距需要 Android 12 或更高版本，本机系统版本太\u2060低。</string>
     <string name="uwb_no_hardware">本机没有 UWB 芯片，测不了。UWB 只在部分高端机型上有。</string>
     <string name="uwb_service_unavailable">UWB 服务不可用。这台手机的 UWB 要通过 Google Play 服务或系统的 UWB 服务来用：请确认 Google Play 服务已安装并更新到最新。</string>
-    <string name="uwb_off">UWB 已关闭。请在系统设置里打开「UWB」（常在「连接」或「蓝牙和设备」里）；飞行模式和部分地区也会关闭 UWB。打开后这里会自动更新。</string>
+    <string name="uwb_off">UWB 已关闭。请在系统设置里打开「UWB」（常在「连接」或「蓝牙和设备」里）；飞行模式和部分地区也会关闭 UWB。打开后这里会自动更\u2060新。</string>
     <string name="uwb_error">准备 UWB 会话时出错。</string>
     <string name="uwb_error_detail">准备 UWB 会话时出错：%1$s</string>
     <string name="uwb_retry">重试</string>
@@ -27,11 +27,11 @@
     <string name="uwb_unit_meters">m</string>
     <string name="uwb_distance_description">距离 %1$s 米</string>
     <string name="uwb_azimuth">方位 %1$s</string>
-    <string name="uwb_azimuth_unsupported">方位 —（本机不报角度，只有距离）</string>
+    <string name="uwb_azimuth_unsupported">方位 —（本机不报角度，只有距\u2060离）</string>
     <string name="uwb_dial_description">对端方向：方位 %1$s</string>
     <string name="uwb_dial_description_none">对端方向：没有方位读数</string>
     <string name="uwb_status_waiting">已开始，等另一台也点「开始测距」。两台相距几米、正面相对最容易连上。</string>
-    <string name="uwb_status_peer_lost">对端不见了：可能已停止、离开了这一页，或者被人体、墙挡住。会话还在，对端回来会接着测。</string>
+    <string name="uwb_status_peer_lost">对端不见了：可能已停止、离开了这一页，或者被人体、墙挡住。会话还在，对端回来会接着\u2060测。</string>
     <string name="uwb_status_idle">两台都在这一页填好对方的信息，再各自点「开始测距」。</string>
 
     <!-- 失败原因 -->
@@ -66,7 +66,7 @@
     <string name="uwb_local_preparing">正在准备本机的 UWB 会话…</string>
     <string name="uwb_local_unavailable">本机 UWB 不可用，没有可交换的信息。</string>
     <string name="uwb_controller_show">在另一台（响应方）输入这串配对码</string>
-    <string name="uwb_controller_details">本机地址 %1$s · 信道 %2$d · 前导码 %3$d · 会话码 %4$s</string>
+    <string name="uwb_controller_details">本机地址 %1$s · 信道\u00A0%2$d · 前导码\u00A0%3$d · 会\u2060话\u2060码\u00A0%4$s</string>
     <string name="uwb_controlee_show">在另一台（发起方）输入本机地址</string>
     <string name="uwb_controller_input">响应方的地址</string>
     <string name="uwb_controller_input_hint">响应方显示的 4 位，例如 C3D4</string>

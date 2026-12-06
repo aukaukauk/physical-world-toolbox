@@ -39,7 +39,7 @@
     <string name="irlibrary_deleted">已删除「%1$s」。</string>
     <string name="irlibrary_fail_empty">这个文件是空的。</string>
     <string name="irlibrary_fail_too_large">文件超过 512\u00A0KB，不像是遥控器文件。</string>
-    <string name="irlibrary_fail_not_recognised">认不出这个文件。需要 Flipper 的 .ir（第一行是 Filetype: IR signals file）或 IRDB 的 .csv（第一行是 functionname,protocol,device,subdevice,function）。</string>
+    <string name="irlibrary_fail_not_recognised">认不出这个文件。需要 Flipper 的 .ir（第一行是 Filetype: IR signals file）或 IRDB 的 .csv（第一行是 functionname,\u200Bprotocol,\u200Bdevice,\u200Bsubdevice,\u200Bfunction）。</string>
     <string name="irlibrary_fail_no_signals">文件里没有能用的键。</string>
     <string name="irlibrary_fail_unreadable">读不了这个文件。</string>
     <string name="irlibrary_fail_no_picker">系统里没有可以选文件的应用。</string>

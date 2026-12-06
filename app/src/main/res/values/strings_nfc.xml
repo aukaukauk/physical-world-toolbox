@@ -23,7 +23,7 @@
     <string name="nfc_status_write_idle">先填内容，再点「写入标签」</string>
     <string name="nfc_hint_place">把标签贴在手机背面</string>
     <string name="nfc_hint_place_card">把交通卡贴在手机背面</string>
-    <string name="nfc_hint_place_write">贴上要写入的标签，写完前别移开</string>
+    <string name="nfc_hint_place_write">贴上标签，写完前别移\u2060开</string>
     <string name="nfc_hint_hold">贴住，直到显示结果</string>
     <string name="nfc_hint_paused">点「开始读取」继续</string>
     <string name="nfc_hint_write_idle">写入前不会碰标签</string>
@@ -50,7 +50,7 @@
     <string name="nfc_key_atqa_sak">ATQA / SAK</string>
     <string name="nfc_key_max_transceive">单次收发上限</string>
     <string name="nfc_key_storage">存储</string>
-    <string name="nfc_storage_value">%1$d 扇区 · %2$d 块 · %3$d\u00A0字节</string>
+    <string name="nfc_storage_value">%1$d\u00A0扇\u2060区\u00A0· %2$d\u00A0块\u00A0· %3$d\u00A0字节</string>
     <string name="nfc_key_version">版本响应</string>
     <string name="nfc_key_ndef">NDEF</string>
     <string name="nfc_ndef_none">不是 NDEF 格式</string>
@@ -77,7 +77,7 @@
     <string name="nfc_record_external">外部类型（十六进制）</string>
     <string name="nfc_record_unknown">未知类型（十六进制）</string>
     <string name="nfc_record_empty">空记录</string>
-    <string name="nfc_record_number">记录 %1$d · %2$s</string>
+    <string name="nfc_record_number">记\u2060录\u00A0%1$d\u00A0· %2$s</string>
 
     <!-- 写入 -->
     <string name="nfc_write_title">要写入的内容</string>
@@ -89,7 +89,7 @@
     <string name="nfc_write_uri_hint">例如 example.com</string>
     <string name="nfc_write_text_field">要写入的文字</string>
     <string name="nfc_write_uri_field">要写入的网址</string>
-    <string name="nfc_write_size">大小 %1$d\u00A0字节</string>
+    <string name="nfc_write_size">大\u2060小\u00A0%1$d\u00A0字节</string>
     <string name="nfc_write_uri_target">将写入 %1$s</string>
     <string name="nfc_write_empty">先填写内容</string>
     <string name="nfc_write_invalid_uri">网址格式不对</string>
@@ -117,7 +117,7 @@
     <string name="nfc_tx_purchase">消费</string>
     <string name="nfc_tx_recharge">充值</string>
     <string name="nfc_tx_other">其他</string>
-    <string name="nfc_tx_terminal">终端 %1$s</string>
+    <string name="nfc_tx_terminal">终\u2060端\u00A0%1$s</string>
     <string name="nfc_transit_connect_failed">连不上卡片：可能移开了。请贴住，直到显示结果。</string>
 
     <string name="nfc_reference">不同手机能读的卡不一样：MIFARE Classic 只有部分 NFC 芯片支持；加密的卡（门禁卡、银行卡等）只能看到 UID 和类型，读不到内容。</string>

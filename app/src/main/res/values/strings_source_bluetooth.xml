@@ -16,7 +16,7 @@
     <string name="bt_footer">显示 %1$d / %2$d 台 · 按信号强度排序 · 没有广播名称的显示为未命名</string>
 
     <string name="bt_starting">正在开始扫描…</string>
-    <string name="bt_empty">正在扫描，还没有收到附近设备的广播。</string>
+    <string name="bt_empty">正在扫描，还没有收到附近设备的广\u2060播。</string>
     <string name="bt_waiting">系统限制 30 秒内最多开始 5 次扫描，稍等几秒会自动开始。</string>
     <string name="bt_failed">系统没能开始扫描，稍后自动重试。</string>
     <string name="bt_failed_code">系统没能开始扫描（错误码 %1$d），稍后自动重试。</string>

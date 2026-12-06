@@ -76,8 +76,8 @@
     <string name="celllog_rat_gsm">GSM</string>
     <string name="celllog_rat_cdma">CDMA</string>
 
-    <string name="celllog_id_site">基站 %1$d</string>
-    <string name="celllog_id_sector">扇区 %1$d</string>
+    <string name="celllog_id_site">基\u2060站\u00A0%1$d</string>
+    <string name="celllog_id_sector">扇\u2060区\u00A0%1$d</string>
     <string name="celllog_id_nci">NCI %1$d</string>
     <string name="celllog_id_cid">CID %1$d</string>
     <string name="celllog_id_tac">TAC %1$d</string>

@@ -4,10 +4,10 @@
     <string name="nfc_chip_check_title">芯片体检</string>
 
     <string name="nfc_chip_key_signature">原厂签名</string>
-    <string name="nfc_chip_signature_ntag">通过（NXP NTAG21x 公钥）</string>
-    <string name="nfc_chip_signature_ev1">通过（NXP Ultralight EV1 公钥）</string>
-    <string name="nfc_chip_signature_legacy">通过（NXP 旧公钥）</string>
-    <string name="nfc_chip_signature_mismatch">没有对上已知的 NXP 公钥</string>
+    <string name="nfc_chip_signature_ntag">通过（NXP NTAG21x 公\u2060钥）</string>
+    <string name="nfc_chip_signature_ev1">通过（NXP Ultralight EV1 公\u2060钥）</string>
+    <string name="nfc_chip_signature_legacy">通过（NXP 旧公\u2060钥）</string>
+    <string name="nfc_chip_signature_mismatch">没有对上已知的 NXP 公\u2060钥</string>
     <string name="nfc_chip_signature_none">芯片不回答读签名命令</string>
 
     <string name="nfc_chip_key_counter">计数器</string>

@@ -20,7 +20,7 @@
     <string name="cellsignal_icon_kind_wifi_calling">Wi-Fi 通话</string>
 
     <string name="cellsignal_icon_nr_measured">测得到</string>
-    <string name="cellsignal_icon_nr_measured_power">测得到 · %1$s %2$s\u00A0dBm</string>
+    <string name="cellsignal_icon_nr_measured_power">测得到 · %1$s\u00A0%2$s\u00A0dBm</string>
     <string name="cellsignal_icon_nr_secondary">已连上（辅小区）</string>
     <string name="cellsignal_icon_nr_none">这会儿没有</string>
 

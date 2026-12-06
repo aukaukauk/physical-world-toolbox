@@ -15,7 +15,7 @@
     <string name="cellsignal_absent_title">没有蜂窝网络</string>
     <string name="cellsignal_absent_hint">这台设备没有蜂窝网络模块。</string>
     <string name="cellsignal_airplane_title">飞行模式</string>
-    <string name="cellsignal_airplane_hint">关掉飞行模式后显示信号和小区。</string>
+    <string name="cellsignal_airplane_hint">关掉飞行模式后显示信号和小\u2060区。</string>
     <string name="cellsignal_no_sim_title">没有 SIM 卡</string>
     <string name="cellsignal_no_sim_hint">插入 SIM 卡（或启用 eSIM）后显示信号和小区。</string>
     <string name="cellsignal_no_service_title">无服务</string>
@@ -36,15 +36,15 @@
     <string name="cellsignal_rat_cdma">CDMA</string>
 
     <string name="cellsignal_label_rsrp">RSRP</string>
-    <string name="cellsignal_label_ss_rsrp">SS-RSRP</string>
+    <string name="cellsignal_label_ss_rsrp">SS-\u2060RSRP</string>
     <string name="cellsignal_label_rscp">RSCP</string>
     <string name="cellsignal_label_rssi">RSSI</string>
     <string name="cellsignal_label_rsrq">RSRQ</string>
-    <string name="cellsignal_label_ss_rsrq">SS-RSRQ</string>
+    <string name="cellsignal_label_ss_rsrq">SS-\u2060RSRQ</string>
     <string name="cellsignal_label_ecno">Ec/No</string>
     <string name="cellsignal_label_quality">信号质量</string>
     <string name="cellsignal_label_sinr">SINR</string>
-    <string name="cellsignal_label_ss_sinr">SS-SINR</string>
+    <string name="cellsignal_label_ss_sinr">SS-\u2060SINR</string>
     <string name="cellsignal_label_pci">PCI</string>
     <string name="cellsignal_label_psc">PSC</string>
     <string name="cellsignal_label_cpid">CPID</string>
@@ -73,15 +73,15 @@
     <string name="cellsignal_cells_no_sim">没有读到可用的 SIM 卡。</string>
     <string name="cellsignal_sim">SIM %1$d</string>
     <string name="cellsignal_sim_operator">SIM %1$d · %2$s</string>
-    <string name="cellsignal_sim_caption">服务 %1$d · 邻区 %2$d</string>
+    <string name="cellsignal_sim_caption">服\u2060务\u00A0%1$d\u00A0· 邻\u2060区\u00A0%2$d</string>
     <string name="cellsignal_tag_data">移动数据</string>
     <string name="cellsignal_sim_waiting">正在读取…</string>
     <string name="cellsignal_sim_empty">这张卡没有报告小区。</string>
     <string name="cellsignal_no_neighbors">调制解调器这次没有报告邻区。</string>
     <string name="cellsignal_role_serving">服务小区</string>
     <string name="cellsignal_role_secondary">辅小区</string>
-    <string name="cellsignal_row_id">%1$s %2$s</string>
-    <string name="cellsignal_row_metric">%1$s %2$s\u00A0dB</string>
+    <string name="cellsignal_row_id">%1$s\u00A0%2$s</string>
+    <string name="cellsignal_row_metric">%1$s\u00A0%2$s\u00A0dB</string>
 
     <string name="cellsignal_note_neighbors">邻区只是网络让调制解调器测量的那些小区，一般和服务小区同一运营商；多数手机不给邻区的小区标识（CI、TAC），只有 PCI 和信道号。搜索所有运营商的基站要系统级权限，普通应用做不到。</string>
     <string name="cellsignal_note_reference">LTE 的 RSRP 高于 −85\u00A0dBm 很好，低于 −105\u00A0dBm 容易掉速，低于 −115\u00A0dBm 接近脱网。SINR 高于 20\u00A0dB 很好，0\u00A0dB 以下很差。</string>

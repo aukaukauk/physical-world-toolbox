@@ -70,7 +70,7 @@
     <string name="irshutter_shots_caption_unlimited">一直拍到你停止，最多 %1$d\u00A0张</string>
     <string name="irshutter_shots_fewer">少拍一些</string>
     <string name="irshutter_shots_more">多拍一些</string>
-    <string name="irshutter_video_note">录像指令只能单次发送，不能间隔拍。</string>
+    <string name="irshutter_video_note">录像指令只能单次发送，不能间\u2060隔\u2060拍。</string>
 
     <!-- 能不能发 -->
     <string name="irshutter_block_label">发不了</string>

@@ -51,7 +51,7 @@
     <string name="tagemu_field_password_hint">8–63\u00A0个字符</string>
     <string name="tagemu_field_security">加密方式</string>
     <string-array name="tagemu_security">
-        <item>有密码（WPA2）</item>
+        <item>有密码</item>
         <item>无密码</item>
     </string-array>
     <string name="tagemu_field_name">姓名</string>

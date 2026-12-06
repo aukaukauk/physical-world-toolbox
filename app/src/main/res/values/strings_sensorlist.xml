@@ -7,7 +7,7 @@
 
     <string name="sensorlist_this_phone">这台手机</string>
     <string name="sensorlist_summary">其中 %1$d 个是厂商私有 · %2$d 个只在变化时上报</string>
-    <string name="sensorlist_merged">系统列表里共 %1$d 个：同一个传感器的唤醒和非唤醒两个版本合成了一项。</string>
+    <string name="sensorlist_merged">系统列表里共 %1$d 个：同一个传感器的唤醒和非唤醒两个版本合成了一\u2060项。</string>
     <string name="sensorlist_count_description">共 %1$d 个传感器</string>
 
     <string name="sensorlist_search_hint">搜名称、厂商、类型</string>

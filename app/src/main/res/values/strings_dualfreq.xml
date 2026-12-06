@@ -33,9 +33,9 @@
     <string name="dualfreq_code_ref_description">卫星 %1$s 伪距估计的 TEC %2$s\u00A0TECU</string>
     <string name="dualfreq_single">没有收到能用的第二个频点（L5 / E5a / B2a，要有伪距）。这台手机可能只有单频。</string>
     <string name="dualfreq_card_dual">双频卫星</string>
-    <string name="dualfreq_card_l1_delay">L1 多走的路</string>
-    <string name="dualfreq_card_l1_caption">伪距估计，±几米</string>
-    <string name="dualfreq_card_noise">伪距法的噪声</string>
+    <string name="dualfreq_card_l1_delay">L1 延迟</string>
+    <string name="dualfreq_card_l1_caption">伪距估\u2060计 ±几米</string>
+    <string name="dualfreq_card_noise">伪距噪声</string>
     <string name="dualfreq_meters_value">%1$s\u00A0m</string>
     <string name="dualfreq_noise_value">±%1$s\u00A0TECU</string>
     <string name="dualfreq_chart_title">同一颗卫星，两种算法</string>

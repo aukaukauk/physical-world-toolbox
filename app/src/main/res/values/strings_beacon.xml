@@ -15,7 +15,7 @@
     <string name="beacon_chip_unsupported">本机不支持</string>
     <string name="beacon_absent_text">这台设备没有低功耗蓝牙。</string>
     <string name="beacon_chip_bluetooth_off">蓝牙已关闭</string>
-    <string name="beacon_bluetooth_off_text">打开蓝牙后回到这里点「开始广播」。</string>
+    <string name="beacon_bluetooth_off_text">打开蓝牙后回到这里点「开\u2060始\u2060广\u2060播」。</string>
     <string name="beacon_advertiser_unsupported">这台手机的蓝牙不能发广播。</string>
     <string name="beacon_open_settings">打开蓝牙设置</string>
 
@@ -28,11 +28,11 @@
     <string name="beacon_size_description">广播内容 %1$s\u00A0字节，上限 31</string>
     <string name="beacon_status_idle">填好内容，点「开始广播」。</string>
     <string name="beacon_status_starting">已经交给系统，等它开始发。</string>
-    <string name="beacon_status_advertising">已广播 %1$s · 间隔约 %2$s · 功率 %3$s\u00A0dBm</string>
-    <string name="beacon_status_paused">系统停了这组广播，点「开始广播」重发。</string>
+    <string name="beacon_status_advertising">已广播 %1$s\u00A0· 间隔约\u00A0%2$s\u00A0· 功率\u00A0%3$s\u00A0dBm</string>
+    <string name="beacon_status_paused">系统停了这组广播，点「开\u2060始\u2060广\u2060播」重发。</string>
     <string name="beacon_failed_too_large">内容超出了系统允许的长度。</string>
     <string name="beacon_failed_too_many">系统的广播名额用完了。关掉别的在发蓝牙广播的应用再试。</string>
-    <string name="beacon_failed_internal">系统蓝牙出错，没发出去。再点一次「开始广播」试试。</string>
+    <string name="beacon_failed_internal">系统蓝牙出错，没发出去。再点一次「开\u2060始\u2060广\u2060播」试试。</string>
     <string name="beacon_failed_bluetooth_off">蓝牙刚被关掉，没发出去。</string>
     <string name="beacon_failed_no_permission">没有「附近设备」权限，没发出去。</string>
     <string name="beacon_failed_code">（错误码 %1$d）</string>
@@ -52,9 +52,9 @@
     <string name="beacon_namespace_label">命名空间（20\u00A0位十六进制）</string>
     <string name="beacon_instance_label">实例（12\u00A0位十六进制）</string>
     <string name="beacon_company_label">公司编号（4\u00A0位十六进制，FFFF 是蓝牙组织留给测试用的）</string>
-    <string name="beacon_payload_label">数据（十六进制，可带空格，最多 27\u00A0字节）</string>
+    <string name="beacon_payload_label">数据（十六进制，可带空格，最\u2060多\u00A027\u00A0字\u2060节）</string>
     <string name="beacon_field_empty">未填</string>
-    <string name="beacon_power_1m_caption">1\u00A0米处标定功率 · dBm</string>
+    <string name="beacon_power_1m_caption">1\u00A0米处标定功\u2060率\u00A0·\u00A0dBm</string>
     <string name="beacon_valid">内容没问题，共 %1$d\u00A0字节。</string>
     <string name="beacon_problem_uuid">UUID 要 32\u00A0位十六进制</string>
     <string name="beacon_problem_major">Major 要在 0–65535 之间</string>
@@ -71,8 +71,8 @@
     <string name="beacon_interval_label">间隔</string>
     <string-array name="beacon_intervals">
         <item>1\u00A0秒</item>
-        <item>250\u00A0毫秒</item>
-        <item>100\u00A0毫秒</item>
+        <item>250\u00A0毫\u2060秒</item>
+        <item>100\u00A0毫\u2060秒</item>
     </string-array>
     <string name="beacon_power_label">功率</string>
     <string-array name="beacon_powers">

@@ -111,7 +111,7 @@
     <string name="passport_not_read">没读完</string>
     <string name="passport_signature_valid">有效（%1$s）</string>
     <string name="passport_signature_invalid">无效</string>
-    <string name="passport_signature_unsupported">本机不支持这种算法</string>
+    <string name="passport_signature_unsupported">本机不支持这种算\u2060法</string>
     <string name="passport_signature_unreadable">签名对象解析不了</string>
     <string name="passport_signer_value">%1$s（有效期至 %2$s）</string>
     <string name="passport_root_value">没法验证</string>
