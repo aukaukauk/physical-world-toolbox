@@ -41,8 +41,9 @@ data class TimeAnchor(val utcNanos: Long, val ertNanos: Long) {
  * @property zoneOffsetSeconds 手机时区在 [satelliteUnixMillis] 那一刻的 UTC 偏移。
  * @property leapSeconds 换算 UTC 用的闰秒（[leapReported] 为 false 时是内置的 18）；还没有 GPS 时为 null。
  * @property paired 最近一个历元的时间戳是芯片配对的（true），还是收到回调的时刻（false）；还没有为 null。
+ *   没配对时钟差里混着几十到几百毫秒的回调延迟，见 [unpaired]。
  * @property pairUncertaintyNanos 芯片给的配对不确定度；没给或没配对为 null。
- * @property networkDiffNanos 系统网络对时减卫星时间；拿不到为 null。
+ * @property networkDiffNanos 系统网络对时减卫星时间；拿不到、或最近的历元没配对（卫星时间晚了回调延迟）为 null。
  * @property points 最近 10 分钟的钟差样本（曲线）。
  */
 data class GnssTimeReading(
@@ -68,6 +69,12 @@ data class GnssTimeReading(
     val points: List<OffsetPoint> = emptyList(),
 ) {
     val hasOffset: Boolean get() = offsetNanos != null && phase != TimePhase.WAITING
+
+    /**
+     * 钟差来自没配对的历元：历元时刻用的是收到回调的时刻，晚了几十到几百毫秒（偏差不可知，总是偏快）。
+     * 这时读数只按 0.1 秒显示、不说快慢，也不放嘀声。
+     */
+    val unpaired: Boolean get() = hasOffset && !coarse && paired == false
 }
 
 /**
@@ -107,7 +114,10 @@ class GnssTimeEngine(
     var lastLockedNanos: Long? = null
         private set
 
-    /** 最近一个「已对上」的历元：嘀声按它排。 */
+    /**
+     * 最近一个「已对上」而且芯片配对过的历元：嘀声按它排，网络对时和它比。没配对的历元时刻晚了回调延迟，
+     * 两样都撑不起，不更新它。
+     */
     var lockedAnchor: TimeAnchor? = null
         private set
 
@@ -120,7 +130,7 @@ class GnssTimeEngine(
      * 返回 true 表示这一历元「已对上」（页面据此重排嘀声）。
      */
     fun acceptEpoch(snapshot: GnssMeasurementSnapshot, nowNanos: Long, sample: ClockSample?): Boolean {
-        if (snapshot.timestampNanos < startNanos) return false
+        if (replayed(snapshot.timestampNanos, nowNanos)) return false
         rawStatus = snapshot.status
         val clock = snapshot.clock ?: return false
         val gps = gpsNanosOf(clock) ?: return false
@@ -144,7 +154,7 @@ class GnssTimeEngine(
         val uncertaintyOk = clock.biasUncertaintyNanos.let { it == null || it <= GnssTimeMath.MAX_BIAS_UNCERTAINTY_NANOS }
         if (!uncertaintyOk || !fixFresh(nowNanos)) return false
         lastLockedNanos = nowNanos
-        lockedAnchor = anchor
+        if (paired != null) lockedAnchor = anchor
         if (sample != null) {
             val offset = GnssTimeMath.systemOffsetNanos(utc, epochErt, sample.wallMillis, sample.ertNanos)
             // 没配对的历元用的是回调到达的时刻，晚几十到几百毫秒不等：按粗略样本的门槛判跳变
@@ -179,6 +189,15 @@ class GnssTimeEngine(
     fun clearNetworkTime() {
         networkDiffNanos = null
     }
+
+    /**
+     * 共享流重放的、早于开始的旧历元。快照时间戳是芯片给的配对时刻时，有的实现给的值落在另一个时基上、
+     * 一直比开始还早：那不是旧读数，不能每个历元都丢掉，要交给「没配对」的分支。重放只在订阅的那一下送来，
+     * 所以早于开始的时间戳只在它可信（落在现在之前 0–5 秒），或者刚开始 [REPLAY_WINDOW_NANOS] 以内时当重放。
+     */
+    private fun replayed(timestampNanos: Long, nowNanos: Long): Boolean =
+        timestampNanos < startNanos &&
+            (GnssTimeMath.pairedEpochNanos(timestampNanos, nowNanos) != null || nowNanos - startNanos < REPLAY_WINDOW_NANOS)
 
     private fun fixFresh(nowNanos: Long): Boolean = lastFixNanos.let { it != null && nowNanos - it <= STALE_NANOS }
 
@@ -232,7 +251,7 @@ class GnssTimeEngine(
             paired = fine?.paired,
             pairUncertaintyNanos = fine?.pairUncertaintyNanos,
             receiverDriftPpb = fine?.driftPpb,
-            networkDiffNanos = networkDiffNanos.takeIf { !coarse },
+            networkDiffNanos = networkDiffNanos.takeIf { !coarse && fine?.paired != false },
             leapHint = !coarse && fine != null && !fine.leapReported && median != null && GnssTimeMath.suspectLeapMismatch(median),
             points = tracker.points,
         )
@@ -244,5 +263,8 @@ class GnssTimeEngine(
 
         /** 这么久没有 GPS 时就退回定位时间。 */
         const val COARSE_AFTER_NANOS = 10_000_000_000L
+
+        /** 共享流的重放在订阅时立刻送来：开始这么久以后才到的历元不是重放。 */
+        const val REPLAY_WINDOW_NANOS = 2_000_000_000L
     }
 }

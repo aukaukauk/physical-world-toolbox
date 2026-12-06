@@ -15,6 +15,7 @@
 
     <!-- 主读数区 -->
     <string name="gnsstime_chip_locked">已对上卫星时间</string>
+    <string name="gnsstime_chip_locked_unpaired">已对上，未配对</string>
     <string name="gnsstime_chip_waiting">正在等卫星</string>
     <string name="gnsstime_chip_lost">信号丢了 %1$d 秒</string>
     <string name="gnsstime_chip_coarse">粗略</string>
@@ -31,6 +32,7 @@
     <string name="gnsstime_same">和卫星时间差不到 1 毫秒</string>
     <string name="gnsstime_same_coarse">和定位时间差不到 0.1 秒</string>
     <string name="gnsstime_within_jitter">差值没有超出抖动，分不出快慢</string>
+    <string name="gnsstime_unpaired_verdict">芯片没给配对时刻，读数里含几十到几百毫秒的回调延迟（偏快），分不出快慢</string>
     <string name="gnsstime_searching">已等 %1$s 秒。到窗边或室外，定位成功后才有卫星时间。</string>
     <string name="gnsstime_leap_hint">差得正好约 1 秒：可能是闰秒变了，而这台手机没有报告闰秒。</string>
     <string name="gnsstime_tick_external">蓝牙和有线耳机会把声音推迟几十到几百毫秒，嘀声对不准，只用手机扬声器。</string>

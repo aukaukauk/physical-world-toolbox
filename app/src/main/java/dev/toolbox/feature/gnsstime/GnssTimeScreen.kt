@@ -199,13 +199,16 @@ private fun ClockPanel(reading: GnssTimeReading) {
     InstrumentPanel(containerColor = category.container, verticalArrangement = Arrangement.spacedBy(12.dp)) {
         StatusChip(
             when (reading.phase) {
-                TimePhase.LOCKED -> stringResource(R.string.gnsstime_chip_locked)
+                TimePhase.LOCKED ->
+                    stringResource(if (reading.unpaired) R.string.gnsstime_chip_locked_unpaired else R.string.gnsstime_chip_locked)
                 TimePhase.COARSE -> stringResource(R.string.gnsstime_chip_coarse)
                 TimePhase.LOST -> stringResource(R.string.gnsstime_chip_lost, reading.lostSeconds)
                 TimePhase.WAITING -> stringResource(R.string.gnsstime_chip_waiting)
             },
         )
-        val offset = reading.offsetNanos?.takeIf { reading.hasOffset }?.let { GnssTimeFormat.offset(it, reading.coarse) }
+        // 没配对时只准到约 0.1 秒，和粗略模式一样按秒、一位小数显示
+        val offset = reading.offsetNanos?.takeIf { reading.hasOffset }
+            ?.let { GnssTimeFormat.offset(it, coarse = reading.coarse || reading.unpaired) }
         val description = if (offset != null) {
             stringResource(
                 R.string.gnsstime_offset_description,
@@ -237,8 +240,8 @@ private fun ClockPanel(reading: GnssTimeReading) {
 private fun statusText(reading: GnssTimeReading): String {
     val offset = reading.offsetNanos?.takeIf { reading.hasOffset }
         ?: return stringResource(R.string.gnsstime_searching, reading.waitedSeconds.toString())
-    val magnitude = GnssTimeFormat.offset(offset, reading.coarse, signed = false)
-    return when (GnssTimeMath.verdict(offset, reading.jitterNanos, reading.coarse)) {
+    val magnitude = GnssTimeFormat.offset(offset, coarse = reading.coarse || reading.unpaired, signed = false)
+    return when (GnssTimeMath.verdict(offset, reading.jitterNanos, reading.coarse, reading.unpaired)) {
         OffsetVerdict.FAST -> stringResource(
             if (magnitude.seconds) R.string.gnsstime_fast_seconds else R.string.gnsstime_fast,
             magnitude.value,
@@ -249,6 +252,7 @@ private fun statusText(reading: GnssTimeReading): String {
         )
         OffsetVerdict.SAME -> stringResource(if (reading.coarse) R.string.gnsstime_same_coarse else R.string.gnsstime_same)
         OffsetVerdict.WITHIN_JITTER -> stringResource(R.string.gnsstime_within_jitter)
+        OffsetVerdict.UNPAIRED -> stringResource(R.string.gnsstime_unpaired_verdict)
     }
 }
 
@@ -301,6 +305,8 @@ private fun OffsetChart(reading: GnssTimeReading) {
             windowMillis = CHART_WINDOW_MILLIS,
             range = ChartRange.Auto(minSpan = 4f),
             emptyText = stringResource(R.string.ui_chart_no_data),
+            // 纵轴自适应、不含 0（钟差约 1 秒时加 0 线会把曲线压扁）：靠刻度数字读出数值和正负
+            yLabels = GnssTimeFormat::axisMillis,
         )
     }
 }

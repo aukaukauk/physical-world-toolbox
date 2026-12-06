@@ -191,8 +191,44 @@ class GnssTimeMathTest {
         assertEquals(OffsetVerdict.SAME, GnssTimeMath.verdict(400_000L, 800_000L, coarse = false))
         assertEquals(OffsetVerdict.WITHIN_JITTER, GnssTimeMath.verdict(400_000L, 2 * ms, coarse = false))
         assertEquals(OffsetVerdict.WITHIN_JITTER, GnssTimeMath.verdict(2 * ms, 3 * ms, coarse = false))
-        assertEquals(OffsetVerdict.SAME, GnssTimeMath.verdict(50 * ms, null, coarse = true))
+        // 粗略模式 50 ms 显示成「+0.1 s」，结论跟着说快
+        assertEquals(OffsetVerdict.FAST, GnssTimeMath.verdict(50 * ms, null, coarse = true))
+        assertEquals(OffsetVerdict.SAME, GnssTimeMath.verdict(40 * ms, null, coarse = true))
         assertEquals(OffsetVerdict.FAST, GnssTimeMath.verdict(300 * ms, null, coarse = true))
+    }
+
+    @Test
+    fun `verdict agrees with the rounded reading`() {
+        // 0.7 ms 显示成「+1」，不能配「差不到 1 毫秒」
+        assertEquals(OffsetText("+1", false), GnssTimeFormat.offset(700_000L, coarse = false))
+        assertEquals(OffsetVerdict.FAST, GnssTimeMath.verdict(700_000L, 300_000L, coarse = false))
+        // −0.5 ms 显示成「0」：不说慢
+        assertEquals(OffsetText("0", false), GnssTimeFormat.offset(-500_000L, coarse = false))
+        assertEquals(OffsetVerdict.SAME, GnssTimeMath.verdict(-500_000L, null, coarse = false))
+        assertEquals(OffsetVerdict.SLOW, GnssTimeMath.verdict(-600_000L, null, coarse = false))
+        // 显示不是 0 但没超出抖动
+        assertEquals(OffsetVerdict.WITHIN_JITTER, GnssTimeMath.verdict(700_000L, 900_000L, coarse = false))
+        // 粗略模式 60 ms 显示成「+0.1」
+        assertEquals(OffsetText("+0.1", true), GnssTimeFormat.offset(60 * ms, coarse = true))
+        assertEquals(OffsetVerdict.FAST, GnssTimeMath.verdict(60 * ms, null, coarse = true))
+    }
+
+    @Test
+    fun `unpaired readings do not claim fast or slow within the callback delay`() {
+        assertEquals(OffsetVerdict.UNPAIRED, GnssTimeMath.verdict(203 * ms, 16 * ms, coarse = false, unpaired = true))
+        assertEquals(OffsetVerdict.UNPAIRED, GnssTimeMath.verdict(20 * ms, null, coarse = false, unpaired = true))
+        assertEquals(OffsetVerdict.UNPAIRED, GnssTimeMath.verdict(-300 * ms, null, coarse = false, unpaired = true))
+        // 差到秒级，回调延迟改变不了结论
+        assertEquals(OffsetVerdict.FAST, GnssTimeMath.verdict(3_200 * ms, 20 * ms, coarse = false, unpaired = true))
+        assertEquals(OffsetVerdict.SLOW, GnssTimeMath.verdict(-900 * ms, 20 * ms, coarse = false, unpaired = true))
+    }
+
+    @Test
+    fun `chart axis labels are whole milliseconds with a true minus`() {
+        assertEquals("3", GnssTimeFormat.axisMillis(3.4f))
+        assertEquals("−3", GnssTimeFormat.axisMillis(-2.6f))
+        assertEquals("0", GnssTimeFormat.axisMillis(-0.3f))
+        assertEquals("1002", GnssTimeFormat.axisMillis(1_002.2f))
     }
 
     @Test

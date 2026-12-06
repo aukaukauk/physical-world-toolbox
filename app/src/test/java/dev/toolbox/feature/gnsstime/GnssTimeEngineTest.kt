@@ -187,7 +187,63 @@ class GnssTimeEngineTest {
         e.acceptEpoch(epoch(bad, chipErt = bad + 3 * s), bad, sample(bad))
         r = e.reading(bad)
         assertEquals(false, r.paired)
-        assertEquals(TimeAnchor(utcAt(bad), bad), e.lockedAnchor)
+        assertEquals(TimeAnchor(utcAt(bad), bad), e.anchor)
+        // 没配对的历元晚了回调延迟，不拿来排嘀声
+        assertNull(e.lockedAnchor)
+    }
+
+    @Test
+    fun `unpaired epochs late by the callback delay give no millisecond verdict, ticks or network diff`() {
+        val e = GnssTimeEngine(start)
+        repeat(12) {
+            val t = start + (it + 1) * s
+            e.acceptFix(fix(t), t, sample(t))
+            // 芯片没给配对时刻，回调晚 200 ms 才到：手机其实只快 3 ms
+            val arrival = t + 200 * ms
+            e.acceptEpoch(epoch(t, chipErt = null, timestamp = arrival), arrival, sample(arrival))
+        }
+        val now = start + 12 * s + 300 * ms
+        e.acceptNetworkTime(Math.floorDiv(utcAt(now), ms) + 4, now + 500_000L)
+        val r = e.reading(now)
+        assertEquals(TimePhase.LOCKED, r.phase)
+        assertTrue(r.unpaired)
+        assertEquals(203 * ms, r.offsetNanos)
+        // 不按 1 毫秒说「快 203 毫秒」
+        assertEquals(OffsetVerdict.UNPAIRED, GnssTimeMath.verdict(r.offsetNanos!!, r.jitterNanos, r.coarse, r.unpaired))
+        assertNull(e.lockedAnchor)
+        assertNull(r.networkDiffNanos)
+        assertFalse(GnssTimeUiState(reading = r).canTick)
+    }
+
+    @Test
+    fun `network time is hidden while the latest epoch is unpaired`() {
+        val e = GnssTimeEngine(start)
+        e.lockedEpochs(start + s, 3)
+        val t = start + 4 * s
+        e.acceptFix(fix(t), t, sample(t))
+        e.acceptEpoch(epoch(t, chipErt = null, timestamp = t + 200 * ms), t + 200 * ms, sample(t + 200 * ms))
+        e.acceptNetworkTime(Math.floorDiv(utcAt(t), ms) + 4, t + 500_000L)
+        assertNull(e.reading(t + 300 * ms).networkDiffNanos)
+        // 嘀声还按最后一个配对过的历元排
+        assertEquals(TimeAnchor(utcAt(start + 3 * s), start + 3 * s), e.lockedAnchor)
+    }
+
+    @Test
+    fun `a chip time on another time base is not taken for a replay`() {
+        val e = GnssTimeEngine(start)
+        val t = start + 3 * s
+        e.acceptFix(fix(t), t, sample(t))
+        // 芯片报的配对时刻比这次开始还早一小时：不可信，也不是重放，按没配对用收到的时刻
+        assertTrue(e.acceptEpoch(epoch(t, chipErt = start - 3_600 * s), t, sample(t)))
+        val r = e.reading(t)
+        assertEquals(false, r.paired)
+        assertEquals(2288, r.gpsWeek)
+        assertEquals(TimePhase.LOCKED, r.phase)
+        assertEquals(3 * ms, r.offsetNanos)
+        // 刚订阅那一下送来的、早于开始的照样当重放丢掉
+        val replay = GnssTimeEngine(start)
+        assertFalse(replay.acceptEpoch(epoch(start - 3_600 * s), start + ms, sample(start + ms)))
+        assertNull(replay.reading(start + 2 * ms).gpsWeek)
     }
 
     @Test
@@ -371,6 +427,12 @@ class GnssTimeEngineTest {
         val headphones = locked.copy(route = OutputRoute.WIRED)
         assertFalse(headphones.canTick)
         assertEquals(TickNotice.EXTERNAL, headphones.tickNotice)
+
+        // 没配对：嘀声会晚回调延迟，不让放
+        val unpaired = GnssTimeUiState(reading = GnssTimeReading(phase = TimePhase.LOCKED, offsetNanos = 3 * ms, paired = false))
+        assertTrue(unpaired.reading.unpaired)
+        assertFalse(unpaired.canTick)
+        assertFalse(unpaired.tickButtonEnabled)
 
         // 正在放时总能停，哪怕已经丢了信号
         val lostWhileTicking = GnssTimeUiState(reading = GnssTimeReading(phase = TimePhase.LOST), ticking = true)

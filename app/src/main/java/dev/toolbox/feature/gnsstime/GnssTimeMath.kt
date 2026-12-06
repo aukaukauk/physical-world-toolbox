@@ -24,8 +24,8 @@ data class OffsetPoint(val ertNanos: Long, val offsetNanos: Long)
 /** 嘀声的排法：第 k 声从 `anchorFrame + k × 采样率` 帧开始，那一声对着这一分钟的第 `anchorSecondOfMinute + k` 秒。 */
 data class TickPlan(val anchorFrame: Long, val anchorSecondOfMinute: Int)
 
-/** 钟差读数怎么说。 */
-enum class OffsetVerdict { FAST, SLOW, SAME, WITHIN_JITTER }
+/** 钟差读数怎么说。[UNPAIRED]：历元没配对，读数里含回调延迟，分不出快慢。 */
+enum class OffsetVerdict { FAST, SLOW, SAME, WITHIN_JITTER, UNPAIRED }
 
 object GnssTimeMath {
 
@@ -154,15 +154,22 @@ object GnssTimeMath {
     fun suspectLeapMismatch(offsetNanos: Long): Boolean = abs(abs(offsetNanos) - NANOS_PER_SECOND) < JUMP_NANOS
 
     /**
-     * 钟差读数的说法：不比「分辨率和抖动里大的那个」大时不说快慢。分辨率在已对上时是 1 毫秒，粗略模式是 0.1 秒；
-     * 抖动也比 1 毫秒大时说「在抖动范围内」，不硬说「差不到 1 毫秒」。
+     * 钟差读数的说法，和主读数的取整一致（[GnssTimeFormat.offset]）：按显示的分辨率四舍五入后是 0 时不说快慢，
+     * 不是 0 但没超出抖动时也不说。分辨率在已对上时是 1 毫秒，粗略模式和没配对时是 0.1 秒；抖动也比分辨率大时
+     * 说「在抖动范围内」，不硬说「差不到 1 毫秒」。
+     *
+     * [unpaired]：历元时刻用的是回调到达的时刻，钟差里混着几十到几百毫秒、总是偏快的延迟，差不到
+     * [LOOSE_JUMP_NANOS] 时分不出快慢，单说这一点。
      */
-    fun verdict(offsetNanos: Long, jitterNanos: Long?, coarse: Boolean): OffsetVerdict {
-        val resolution = if (coarse) COARSE_RESOLUTION_NANOS else NANOS_PER_MILLI
+    fun verdict(offsetNanos: Long, jitterNanos: Long?, coarse: Boolean, unpaired: Boolean = false): OffsetVerdict {
+        val resolution = if (coarse || unpaired) COARSE_RESOLUTION_NANOS else NANOS_PER_MILLI
         val jitter = jitterNanos ?: 0L
+        val noise = if (unpaired) maxOf(jitter, LOOSE_JUMP_NANOS) else jitter
+        val shown = Math.round(offsetNanos.toDouble() / resolution)
         return when {
-            abs(offsetNanos) >= maxOf(resolution, jitter) -> if (offsetNanos > 0) OffsetVerdict.FAST else OffsetVerdict.SLOW
-            jitter > resolution -> OffsetVerdict.WITHIN_JITTER
+            shown != 0L && abs(offsetNanos) >= noise -> if (offsetNanos > 0) OffsetVerdict.FAST else OffsetVerdict.SLOW
+            unpaired -> OffsetVerdict.UNPAIRED
+            shown != 0L || jitter > resolution -> OffsetVerdict.WITHIN_JITTER
             else -> OffsetVerdict.SAME
         }
     }
@@ -286,6 +293,12 @@ object GnssTimeFormat {
         !signed || rounded == 0L -> ""
         rounded > 0 -> "+"
         else -> MINUS.toString()
+    }
+
+    /** 钟差曲线的纵轴刻度：整毫秒，负数带 U+2212，不带正号；四舍五入为 0 时就是「0」。 */
+    fun axisMillis(millis: Float): String {
+        val rounded = Math.round(millis)
+        return if (rounded < 0) MINUS + abs(rounded).toString() else rounded.toString()
     }
 
     /** 正负都可能的小数，一位小数（走时快慢、晶振频偏）；四舍五入为 0 时不带符号。 */

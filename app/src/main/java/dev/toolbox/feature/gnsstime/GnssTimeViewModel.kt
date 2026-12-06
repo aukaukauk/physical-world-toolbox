@@ -57,8 +57,11 @@ data class GnssTimeUiState(
 ) {
     val locked: Boolean get() = reading.phase == TimePhase.LOCKED
 
-    /** 能开始嘀声：已对上、有扬声器、声音不走耳机或蓝牙（它们的延迟让嘀声对不准）。 */
-    val canTick: Boolean get() = locked && hasSpeaker && !route.external
+    /**
+     * 能开始嘀声：已对上、历元配对过（没配对的晚了回调延迟，嘀声会晚几十到几百毫秒）、有扬声器、
+     * 声音不走耳机或蓝牙（它们的延迟让嘀声对不准）。
+     */
+    val canTick: Boolean get() = locked && !reading.unpaired && hasSpeaker && !route.external
 
     /** 主按钮可点：能开始，或者正在放（总能停）。 */
     val tickButtonEnabled: Boolean get() = ticking || canTick
