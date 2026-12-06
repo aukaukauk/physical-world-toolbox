@@ -1,5 +1,6 @@
 package dev.toolbox.core.search
 
+import dev.toolbox.core.catalog.Category
 import dev.toolbox.core.catalog.DataSourceId
 import dev.toolbox.core.catalog.ToolCatalog
 import dev.toolbox.core.catalog.ToolId
@@ -28,11 +29,11 @@ private val toolAliases = mapOf(
     ToolId.RULER to listOf("尺子", "长度", "刻度尺", "ruler"),
     ToolId.PROTRACTOR to listOf("角度尺", "角尺", "protractor"),
     ToolId.LEVEL to listOf("倾角仪", "气泡水平仪", "水平尺", "level", "inclinometer"),
-    ToolId.AR_MEASURE to listOf("实景测量", "面积", "AR ruler", "ARCore"),
+    ToolId.AR_MEASURE to listOf("实景测量", "测距", "面积", "AR ruler", "ARCore"),
     ToolId.HEIGHT_METER to listOf("高度", "测树高", "height meter", "hypsometer"),
-    ToolId.SONAR to listOf("声纳", "回声测距", "sonar", "echo ranging"),
-    ToolId.WIFI_RTT to listOf("无线测距", "往返时间", "WiFi RTT", "802.11mc"),
-    ToolId.UWB_RANGING to listOf("超宽带", "近距离测距", "UWB ranging"),
+    ToolId.SONAR to listOf("声纳", "测距", "回声测距", "sonar", "echo ranging"),
+    ToolId.WIFI_RTT to listOf("无线测距", "测距", "往返时间", "WiFi RTT", "802.11mc"),
+    ToolId.UWB_RANGING to listOf("超宽带", "测距", "近距离测距", "UWB ranging"),
     ToolId.COMPASS to listOf("方向", "罗盘", "北", "compass"),
     ToolId.GPS to listOf("定位", "坐标", "经纬度", "卫星", "GPS", "GNSS", "location"),
     ToolId.SKY_VIEW to listOf("星空图", "卫星分布", "sky view", "satellite", "GPS", "GNSS", "干扰", "欺骗", "jamming", "spoofing"),
@@ -73,8 +74,8 @@ private val toolAliases = mapOf(
     ToolId.ELEVATOR to listOf("电梯", "升降机", "竖直速度", "elevator", "lift"),
     ToolId.INDOOR_TRACK to listOf("航位推算", "室内定位", "地下车库", "步行路线", "PDR", "dead reckoning", "indoor"),
     ToolId.DICE to listOf("色子", "掷骰子", "抛硬币", "随机数", "摇一摇", "dice", "coin flip", "random", "D20"),
-    ToolId.PAIR_RANGING to listOf("两台手机", "声学测距", "相距多远", "BeepBeep", "acoustic ranging", "two phones"),
-    ToolId.BLE_CS_RANGING to listOf("信道探测", "Channel Sounding", "CS ranging", "Bluetooth 6"),
+    ToolId.PAIR_RANGING to listOf("两台手机", "测距", "声学测距", "相距多远", "BeepBeep", "acoustic ranging", "two phones"),
+    ToolId.BLE_CS_RANGING to listOf("信道探测", "测距", "Channel Sounding", "CS ranging", "Bluetooth 6"),
     ToolId.SEXTANT to listOf("六分仪", "纬度", "北极星", "天文导航", "sextant", "latitude", "Polaris"),
     ToolId.SAT_PASS to listOf("国际空间站", "天宫", "卫星过境", "轨道根数", "ISS", "TLE", "satellite pass"),
     ToolId.VEHICLE_PERFORMANCE to listOf("零百加速", "百公里加速", "刹车距离", "横向加速度", "0-100", "braking distance", "lateral g"),
@@ -99,6 +100,11 @@ private val toolAliases = mapOf(
     ToolId.AUDIO_CHECK to listOf("扬声器频响", "麦克风信息", "近超声", "audio check", "frequency response", "ultrasound"),
     ToolId.INPUT_TEST to listOf("手柄测试", "键盘测试", "游戏手柄", "摇杆", "按键冲突", "gamepad", "controller", "joystick", "keyboard"),
     ToolId.NOISE_RNG to listOf("真随机数", "随机数发生器", "熵源", "抽签", "抓阄", "点名", "TRNG", "entropy", "random number", "random generator"),
+)
+
+/** 整个分类的别名，加在这一类每个工具的别名后面：搜「杂项」「其他」能把其他工具这一类都找出来。 */
+private val categoryAliases = mapOf(
+    Category.OTHER to listOf("杂项", "其他"),
 )
 
 private val sourceAliases = mapOf(
@@ -126,7 +132,8 @@ private val sourceAliases = mapOf(
 fun catalogSearchEntries(strings: (Int) -> String): List<SearchEntry> = buildList {
     for (tool in ToolCatalog.all) {
         val subtitle = listOf(strings(tool.blurb), strings(tool.category.title)).filter(String::isNotBlank)
-        add(SearchEntry("tool:${tool.id.name}", strings(tool.name), subtitle.joinToString(" · "), toolAliases.getValue(tool.id)))
+        val keywords = toolAliases.getValue(tool.id) + categoryAliases[tool.category].orEmpty()
+        add(SearchEntry("tool:${tool.id.name}", strings(tool.name), subtitle.joinToString(" · "), keywords))
     }
     for (source in DataSourceId.entries) {
         add(SearchEntry("source:${source.name}", strings(source.title), strings(source.category.title), sourceAliases.getValue(source)))

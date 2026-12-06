@@ -95,7 +95,7 @@ fun DiceScreen(
     onClear: () -> Unit,
 ) {
     var showInfo by rememberSaveable { mutableStateOf(false) }
-    val category = Category.MOTION.color
+    val category = Category.OTHER.color
     val missing = stringResource(R.string.value_missing)
     val kindLabels = stringArrayResource(R.array.dice_kinds).toList()
     val kindDescriptions = stringArrayResource(R.array.dice_kind_descriptions).toList()
@@ -226,7 +226,7 @@ fun DiceScreen(
  */
 @Composable
 private fun ReadingPanel(state: DiceUiState, kindLabels: List<String>, kindDescriptions: List<String>) {
-    val category = Category.MOTION.color
+    val category = Category.OTHER.color
     val typography = ToolboxTheme.typography
     val faces = state.faces
     val spokenName = kindDescriptions[state.kind.ordinal]

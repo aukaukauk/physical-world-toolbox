@@ -39,7 +39,7 @@ private const val TAB_SOURCES = "数据源"
 private const val TAB_RECORDS = "记录"
 private const val TILE_LEVEL = "水平仪"
 private const val CATEGORY_SOUND = "声音"
-private const val CATEGORY_MOTION = "运动与振动"
+private const val CATEGORY_MOTION = "运动与姿态"
 private const val TOOL_SOUND_LEVEL = "声级计"
 private const val TOOL_VIBRATION = "振动频谱 / 转速"
 private const val VIBRATION_RATE_HIGH_PREFIX = "高采样"
@@ -108,7 +108,7 @@ internal fun MacrobenchmarkScope.openTools() {
     backTo { device.hasObject(By.desc(DESC_SEARCH)) }
     settle(SETTLE_MS)
 
-    // 振动频谱：运动与振动分类里，带曲线和采样率的分段选项
+    // 振动频谱：运动与姿态分类里，带曲线和采样率的分段选项
     openCategory(CATEGORY_MOTION)
     clickUntil(By.text(TOOL_VIBRATION), By.desc(DESC_SHOW_INFO))
     openAndCloseInfo()

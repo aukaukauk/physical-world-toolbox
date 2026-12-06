@@ -40,16 +40,19 @@ class CategoryModelTest {
                 s.sections.flatMap { it.cards }.map { it.tool.id }.sorted(),
             )
         }
-        assertEquals(listOf(10, 15, 8, 10, 13, 21, 6), Category.entries.map { c -> state(c).sections.sumOf { it.cards.size } })
+        assertEquals(listOf(10, 17, 10, 12, 24, 5, 5), Category.entries.map { c -> state(c).sections.sumOf { it.cards.size } })
     }
 
     @Test
     fun `sound sections carry the prototype notes`() {
-        val (measure, lab, emit) = state(Category.SOUND).sections
+        val (measure, lab, ranging, emit) = state(Category.SOUND).sections
         assertEquals(R.string.section_measure, measure.title)
         assertEquals(R.string.section_note_sound_measure, measure.note)
         assertEquals(R.string.section_lab, lab.title)
         assertEquals(R.string.section_note_sound_measure, lab.note)
+        // 声呐和双机测距也要麦克风
+        assertEquals(R.string.section_ranging, ranging.title)
+        assertEquals(R.string.section_note_sound_measure, ranging.note)
         assertEquals(R.string.section_emit, emit.title)
         assertEquals(R.string.section_note_no_permission, emit.note)
         // 位置页前两栏的标题本身就是权限说明，旁边不再有标签；「卫星信号」栏另有标签
@@ -64,8 +67,8 @@ class CategoryModelTest {
         val light = state(Category.LIGHT_COLOR).header
         assertEquals(10, light.total)
         assertEquals(listOf(5, 5), light.parts.map { it.count })
-        assertEquals(listOf(4, 6), state(Category.SIZE_ANGLE).header.parts.map { it.count })
-        for (c in listOf(Category.MOTION, Category.POSITION, Category.WIRELESS, Category.DEVICE)) {
+        assertEquals(listOf(5, 4, 2, 6), state(Category.SOUND).header.parts.map { it.count })
+        for (c in listOf(Category.MOTION, Category.POSITION, Category.WIRELESS, Category.OTHER, Category.DEVICE)) {
             assertTrue(state(c).header.parts.isEmpty())
         }
     }
@@ -132,10 +135,11 @@ class CategoryModelTest {
     @Test
     fun `live card only on the light meter, level and compass`() {
         assertEquals(LiveTile.LIGHT, state(Category.LIGHT_COLOR).liveTile)
-        assertEquals(LiveTile.LEVEL, state(Category.SIZE_ANGLE).liveTile)
+        // 水平仪跟着搬到运动与姿态，实时卡也跟过去
+        assertEquals(LiveTile.LEVEL, state(Category.MOTION).liveTile)
         assertEquals(LiveTile.COMPASS, state(Category.POSITION).liveTile)
         // 声级计、卫星天空图要权限，不为卡片打开麦克风或定位
-        for (c in listOf(Category.SOUND, Category.MOTION, Category.WIRELESS, Category.DEVICE)) {
+        for (c in listOf(Category.SOUND, Category.WIRELESS, Category.OTHER, Category.DEVICE)) {
             assertNull(state(c).liveTile)
         }
         // 每个实时卡对应的工具都在这个分类里

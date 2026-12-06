@@ -85,6 +85,21 @@ data class CategoryTileUi(val category: Category, val toolCount: Int) {
 }
 
 /**
+ * 首页分类色块的一行：两块并排，或者一块横跨两列（[wide]，矮一档的横排版式）。
+ * 纯数据，单元测试锁住排法。
+ */
+data class CategoryRowUi(val tiles: List<CategoryTileUi>, val wide: Boolean) {
+    companion object {
+        /** 设备本体单独一行横跨两列放在最后，其余按枚举顺序两个一行，所以倒数第二个分类落在网格右下角。 */
+        fun of(tiles: List<CategoryTileUi>): List<CategoryRowUi> {
+            val (wide, normal) = tiles.partition { it.category == Category.DEVICE }
+            return normal.chunked(2).map { CategoryRowUi(it, wide = false) } +
+                wide.map { CategoryRowUi(listOf(it), wide = true) }
+        }
+    }
+}
+
+/**
  * 「数据源」页签上半部分（新稿 DataList 的那几行）的一行。
  *
  * - [Kind.SENSOR]：传感器，页签可见时订阅，显示迷你曲线和主读数。

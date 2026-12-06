@@ -18,6 +18,7 @@ object Pinyin {
 // 字表取自 Unihan 17.0.0 的 kMandarin、kTGHZ2013、kXHC1983、kHanyuPinyin、kHanyuPinlu。
 // 收录资源文字和目录别名，并用 kHanyuPinlu 的字频补足 700 个常用字。每行以一组读音开头，后接同读音组的汉字。
 // 「达」只留 da、「市」只留 shi、「圳」只收 zhen：别的读音只见于古书，留着会让别名撞上别的工具的常用查询（「八达通」的首字母会接住 bt、batt，「城市一卡通」的会接住 cf）。
+// 「其」只留 qi、「杂」只留 za 是同样的理由：「其他」「杂项」是整个其他工具分类的别名，留着 ji、duo 会让 jt（「交通联合」的首字母）、dx 先落到这一类上。
 // 许可随数据保留在编译后的字符串中。
 private const val PINYIN_DATA = """UNICODE LICENSE V3
 
@@ -515,9 +516,9 @@ po,pai 迫
 pu 普谱铺
 pu,bao 曝
 pu,pi 扑
-qi 七企启器弃旗气起骑欺
+qi 七企其启器弃旗气起骑欺
 qi,gai,yi 汽
-qi,ji 其期齐
+qi,ji 期齐
 qi,ji,ai,yi 奇
 qia 恰
 qian 千签钱
@@ -757,7 +758,7 @@ yue,yao 约
 yun 云运
 yun,jun 匀
 yun,yuan 允
-za,duo 杂
+za 杂
 zai 再在载
 zan 暂赞
 zan,za 咱

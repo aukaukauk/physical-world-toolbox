@@ -242,7 +242,7 @@ private fun ActionButtonsPreview() {
                 primary = {
                     PrimaryActionButton(
                         "已锁定 · 点击继续", {}, active = true,
-                        activeContainerColor = ToolboxTheme.categories.size.container,
+                        activeContainerColor = ToolboxTheme.categories.motion.container,
                         activeContentColor = ToolboxTheme.colors.ink,
                     )
                 },

@@ -147,7 +147,7 @@ fun ProtractorScreen(
     preview: @Composable BoxScope.() -> Unit = {},
 ) {
     var showInfo by rememberSaveable { mutableStateOf(false) }
-    val category = Category.SIZE_ANGLE.color
+    val category = Category.OTHER.color
     val colors = ToolboxTheme.colors
     val cameraMode = state.mode == ProtractorMode.CAMERA
     val canLock = !cameraMode || state.locked || (permission.isReady && camera is CameraStatus.Open)
@@ -278,7 +278,7 @@ private fun ReadingPanel(
     onMoveArm: (Arm, Float) -> Unit,
     background: @Composable BoxWithConstraintsScope.() -> Unit,
 ) {
-    val category = Category.SIZE_ANGLE.color
+    val category = Category.OTHER.color
     val typography = ToolboxTheme.typography
     val modeName = stringResource(if (state.mode == ProtractorMode.CAMERA) R.string.protractor_mode_camera else R.string.protractor_mode_screen)
     InstrumentPanel(containerColor = category.container, verticalArrangement = Arrangement.spacedBy(12.dp)) {

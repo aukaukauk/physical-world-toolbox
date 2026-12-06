@@ -50,7 +50,7 @@ object CategoryIcons {
         }
     }
 
-    /** 运动与振动：实心圆点，左右两道弧。 */
+    /** 运动与姿态：实心圆点，左右两道弧。 */
     val Motion: ImageVector by lazy {
         icon("CategoryMotion", 36f) {
             fill { circle(18f, 18f, 5.5f) }
@@ -59,18 +59,6 @@ object CategoryIcons {
                 arcTo(11.5f, 11.5f, 0f, isMoreThanHalf = false, isPositiveArc = false, x1 = 8.5f, y1 = 26f)
                 moveTo(27.5f, 10f)
                 arcTo(11.5f, 11.5f, 0f, isMoreThanHalf = false, isPositiveArc = true, x1 = 27.5f, y1 = 26f)
-            }
-        }
-    }
-
-    /** 尺寸与角度：直角三角尺。 */
-    val Size: ImageVector by lazy {
-        icon("CategorySize", 36f) {
-            stroke(3.6f) {
-                moveTo(8f, 28f)
-                lineTo(8f, 9f)
-                lineTo(27f, 28f)
-                close()
             }
         }
     }
@@ -102,6 +90,23 @@ object CategoryIcons {
         }
     }
 
+    /**
+     * 其他工具：上面一个三角，下面一个圆角方块、一个实心圆点，几样不同的形状放在一起表示杂项。
+     * 不用田字格：底部导航的「工具」页签已经是四个方块。按两行两列排，每格算上线宽约 12.6，格间 2.8，外沿在 4–32 之间。
+     */
+    val Other: ImageVector by lazy {
+        icon("CategoryOther", 36f) {
+            stroke(3.6f) {
+                moveTo(18f, 5.8f)
+                lineTo(23.2f, 14.8f)
+                lineTo(12.8f, 14.8f)
+                close()
+                roundRect(5.8f, 21.2f, 9f, 9f, 2.5f)
+            }
+            fill { circle(25.7f, 25.7f, 5.8f) }
+        }
+    }
+
     /** 设备本体：手机外框加底部圆点。 */
     val Device: ImageVector by lazy {
         icon("CategoryDevice", 36f) {
@@ -110,8 +115,8 @@ object CategoryIcons {
         }
     }
 
-    /** 按首页顺序列出：光与色、声音、运动、尺寸、位置、无线、设备。 */
-    val all: List<ImageVector> get() = listOf(Light, Sound, Motion, Size, Position, Wireless, Device)
+    /** 按首页顺序列出：光与色、声音、运动、位置、无线、其他、设备。 */
+    val all: List<ImageVector> get() = listOf(Light, Sound, Motion, Position, Wireless, Other, Device)
 }
 
 @Preview(name = "分类图标", backgroundColor = 0xFFF4F2EE, showBackground = true, widthDp = 360)

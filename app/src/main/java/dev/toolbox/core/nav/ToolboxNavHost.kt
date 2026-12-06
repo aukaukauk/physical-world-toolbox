@@ -195,8 +195,10 @@ private fun ToolboxNavGraph(navController: NavHostController, spec: PageTransiti
         composable(Routes.DTMF) { entry -> DtmfRoute(nav = rememberNavigator(navController, entry)) }
         composable(Routes.HEARING_TEST) { entry -> HearingTestRoute(nav = rememberNavigator(navController, entry)) }
         composable(Routes.RADIO_CLOCK) { entry -> RadioClockRoute(nav = rememberNavigator(navController, entry)) }
+        composable(Routes.SONAR) { entry -> SonarRoute(nav = rememberNavigator(navController, entry)) }
+        composable(Routes.PAIR_RANGING) { entry -> PairRangeRoute(nav = rememberNavigator(navController, entry)) }
 
-        // 运动与振动
+        // 运动与姿态
         composable(Routes.G_METER) { entry -> GMeterRoute(nav = rememberNavigator(navController, entry)) }
         composable(Routes.ATTITUDE) { entry -> AttitudeRoute(nav = rememberNavigator(navController, entry)) }
         composable(Routes.VIBRATION) { entry -> VibrationRoute(nav = rememberNavigator(navController, entry)) }
@@ -204,18 +206,8 @@ private fun ToolboxNavGraph(navController: NavHostController, spec: PageTransiti
         composable(Routes.FREE_FALL) { entry -> FreeFallRoute(nav = rememberNavigator(navController, entry)) }
         composable(Routes.ELEVATOR) { entry -> ElevatorRoute(nav = rememberNavigator(navController, entry)) }
         composable(Routes.INDOOR_TRACK) { entry -> PdrRoute(nav = rememberNavigator(navController, entry)) }
-        composable(Routes.DICE) { entry -> DiceRoute(nav = rememberNavigator(navController, entry)) }
-
-        // 尺寸与角度
-        composable(Routes.RULER) { entry -> RulerRoute(nav = rememberNavigator(navController, entry)) }
-        composable(Routes.PROTRACTOR) { entry -> ProtractorRoute(nav = rememberNavigator(navController, entry)) }
         composable(Routes.HEIGHT) { entry -> HeightRoute(nav = rememberNavigator(navController, entry)) }
-        composable(Routes.AR_MEASURE) { entry -> ArMeasureRoute(nav = rememberNavigator(navController, entry)) }
-        composable(Routes.SONAR) { entry -> SonarRoute(nav = rememberNavigator(navController, entry)) }
-        composable(Routes.WIFI_RTT) { entry -> WifiRttRoute(nav = rememberNavigator(navController, entry)) }
-        composable(Routes.UWB) { entry -> UwbRoute(nav = rememberNavigator(navController, entry)) }
-        composable(Routes.PAIR_RANGING) { entry -> PairRangeRoute(nav = rememberNavigator(navController, entry)) }
-        composable(Routes.BLE_CS_RANGING) { entry -> CsRangingRoute(nav = rememberNavigator(navController, entry)) }
+        composable(Routes.SEXTANT) { entry -> SextantRoute(nav = rememberNavigator(navController, entry)) }
 
         // 位置与导航
         composable(Routes.ALTITUDE) { entry -> AltitudeRoute(nav = rememberNavigator(navController, entry)) }
@@ -223,7 +215,6 @@ private fun ToolboxNavGraph(navController: NavHostController, spec: PageTransiti
         composable(Routes.SPEEDOMETER) { entry -> SpeedometerRoute(nav = rememberNavigator(navController, entry)) }
         composable(Routes.TRACK) { entry -> TrackRoute(nav = rememberNavigator(navController, entry)) }
         composable(Routes.SUN_MOON) { entry -> SunMoonRoute(nav = rememberNavigator(navController, entry)) }
-        composable(Routes.SEXTANT) { entry -> SextantRoute(nav = rememberNavigator(navController, entry)) }
         composable(Routes.SAT_PASS) { entry -> SatPassRoute(nav = rememberNavigator(navController, entry)) }
         composable(Routes.VEHICLE_PERFORMANCE) { entry -> CarPerfRoute(nav = rememberNavigator(navController, entry)) }
         composable(Routes.GNSS_TIME) { entry -> GnssTimeRoute(nav = rememberNavigator(navController, entry)) }
@@ -266,6 +257,16 @@ private fun ToolboxNavGraph(navController: NavHostController, spec: PageTransiti
         composable(Routes.PASSPORT) { entry -> PassportRoute(nav = rememberNavigator(navController, entry)) }
         composable(Routes.IR_LIBRARY) { entry -> IrLibraryRoute(nav = rememberNavigator(navController, entry)) }
         composable(Routes.IR_SHUTTER) { entry -> IrShutterRoute(nav = rememberNavigator(navController, entry)) }
+        composable(Routes.WIFI_RTT) { entry -> WifiRttRoute(nav = rememberNavigator(navController, entry)) }
+        composable(Routes.UWB) { entry -> UwbRoute(nav = rememberNavigator(navController, entry)) }
+        composable(Routes.BLE_CS_RANGING) { entry -> CsRangingRoute(nav = rememberNavigator(navController, entry)) }
+
+        // 其他工具
+        composable(Routes.RULER) { entry -> RulerRoute(nav = rememberNavigator(navController, entry)) }
+        composable(Routes.PROTRACTOR) { entry -> ProtractorRoute(nav = rememberNavigator(navController, entry)) }
+        composable(Routes.AR_MEASURE) { entry -> ArMeasureRoute(nav = rememberNavigator(navController, entry)) }
+        composable(Routes.DICE) { entry -> DiceRoute(nav = rememberNavigator(navController, entry)) }
+        composable(Routes.NOISE_RNG) { entry -> NoiseRngRoute(nav = rememberNavigator(navController, entry)) }
 
         // 设备本体
         composable(Routes.BATTERY) { entry -> BatteryRoute(nav = rememberNavigator(navController, entry)) }
@@ -273,7 +274,6 @@ private fun ToolboxNavGraph(navController: NavHostController, spec: PageTransiti
         composable(Routes.SENSOR_LIST) { entry -> SensorListRoute(nav = rememberNavigator(navController, entry)) }
         composable(Routes.AUDIO_CHECK) { entry -> AudioCheckRoute(nav = rememberNavigator(navController, entry)) }
         composable(Routes.INPUT_TEST) { entry -> InputTestRoute(nav = rememberNavigator(navController, entry)) }
-        composable(Routes.NOISE_RNG) { entry -> NoiseRngRoute(nav = rememberNavigator(navController, entry)) }
 
         // 搜索、记录
         composable(Routes.SEARCH) { entry -> SearchRoute(nav = rememberNavigator(navController, entry)) }

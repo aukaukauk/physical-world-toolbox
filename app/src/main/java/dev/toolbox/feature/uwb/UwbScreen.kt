@@ -160,7 +160,7 @@ fun UwbScreen(
     modifier: Modifier = Modifier,
 ) {
     var showInfo by rememberSaveable { mutableStateOf(false) }
-    val category = Category.SIZE_ANGLE.color
+    val category = Category.WIRELESS.color
     val colors = ToolboxTheme.colors
     val unsupported = state.support == UwbSupport.TOO_OLD || state.support == UwbSupport.NO_HARDWARE
     val permitted = permission?.isReady == true
@@ -259,7 +259,7 @@ private data class UwbPanelTarget(val kind: UwbPanel, val permission: Permission
 @Composable
 private fun MessagePanel(text: String, onRetry: (() -> Unit)? = null) {
     val colors = ToolboxTheme.colors
-    InstrumentPanel(containerColor = Category.SIZE_ANGLE.color.container, verticalArrangement = Arrangement.spacedBy(14.dp)) {
+    InstrumentPanel(containerColor = Category.WIRELESS.color.container, verticalArrangement = Arrangement.spacedBy(14.dp)) {
         Text(text, style = ToolboxTheme.typography.cardTitle, color = colors.ink)
         if (onRetry != null) {
             SmallPillButton(text = stringResource(R.string.uwb_retry), onClick = onRetry, containerColor = colors.card)
@@ -271,7 +271,7 @@ private fun MessagePanel(text: String, onRetry: (() -> Unit)? = null) {
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun ReadingPanel(state: UwbUiState) {
-    val category = Category.SIZE_ANGLE.color
+    val category = Category.WIRELESS.color
     val colors = ToolboxTheme.colors
     val typography = ToolboxTheme.typography
     val missing = stringResource(R.string.value_missing)

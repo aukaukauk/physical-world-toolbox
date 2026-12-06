@@ -23,9 +23,9 @@ val Category.color: CategoryColor
         Category.LIGHT_COLOR -> ToolboxTheme.categories.light
         Category.SOUND -> ToolboxTheme.categories.sound
         Category.MOTION -> ToolboxTheme.categories.motion
-        Category.SIZE_ANGLE -> ToolboxTheme.categories.size
         Category.POSITION -> ToolboxTheme.categories.position
         Category.WIRELESS -> ToolboxTheme.categories.wireless
+        Category.OTHER -> ToolboxTheme.categories.other
         Category.DEVICE -> ToolboxTheme.categories.device
     }
 
@@ -41,9 +41,9 @@ val Category.icon: ImageVector
         Category.LIGHT_COLOR -> CategoryIcons.Light
         Category.SOUND -> CategoryIcons.Sound
         Category.MOTION -> CategoryIcons.Motion
-        Category.SIZE_ANGLE -> CategoryIcons.Size
         Category.POSITION -> CategoryIcons.Position
         Category.WIRELESS -> CategoryIcons.Wireless
+        Category.OTHER -> CategoryIcons.Other
         Category.DEVICE -> CategoryIcons.Device
     }
 

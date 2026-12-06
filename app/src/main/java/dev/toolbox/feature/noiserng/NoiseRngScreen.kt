@@ -207,7 +207,7 @@ fun NoiseRngScreen(
     modifier: Modifier = Modifier,
 ) {
     var showInfo by rememberSaveable { mutableStateOf(false) }
-    val category = Category.DEVICE.color
+    val category = Category.OTHER.color
     val motion = ToolboxTheme.motion
     ToolScaffold(
         title = stringResource(R.string.tool_noise_rng),
@@ -300,7 +300,7 @@ fun NoiseRngScreen(
 /** 底部操作行：主按钮按玩法换文字，等位时变「取消」；结果能复制时右边是「复制」。 */
 @Composable
 private fun ActionBar(state: NoiseRngUiState, actions: NoiseRngActions) {
-    val category = Category.DEVICE.color
+    val category = Category.OTHER.color
     val text = if (state.pending) {
         stringResource(R.string.noiserng_action_cancel, state.shortfall)
     } else {
@@ -343,7 +343,7 @@ private fun ActionBar(state: NoiseRngUiState, actions: NoiseRngActions) {
 /** 主读数区：总状态、结果、一行说明。 */
 @Composable
 private fun ReadingPanel(state: NoiseRngUiState) {
-    val category = Category.DEVICE.color
+    val category = Category.OTHER.color
     val typography = ToolboxTheme.typography
     val motion = ToolboxTheme.motion
     InstrumentPanel(category.container, verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -485,7 +485,7 @@ private fun DiceControls(settings: NoiseSettings, actions: NoiseRngActions) {
     )
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         Text(stringResource(R.string.noiserng_dice_link), style = typography.note, color = colors.inkSecondary)
-        ToolPill(stringResource(R.string.tool_dice), Category.MOTION.color.container, onClick = actions.onOpenDice)
+        ToolPill(stringResource(R.string.tool_dice), Category.OTHER.color.container, onClick = actions.onOpenDice)
     }
 }
 

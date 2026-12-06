@@ -87,7 +87,7 @@ private fun StatusChipPreview() {
             StatusChip("未校准 · 相对值")
             StatusChip("声音过大，读数偏低", tone = ChipTone.Alert)
             StatusChip("需要麦克风权限", tone = ChipTone.Track)
-            StatusChip("已水平", ToolboxTheme.categories.size.container, ToolboxTheme.colors.ink)
+            StatusChip("已水平", ToolboxTheme.categories.motion.container, ToolboxTheme.colors.ink)
         }
     }
 }

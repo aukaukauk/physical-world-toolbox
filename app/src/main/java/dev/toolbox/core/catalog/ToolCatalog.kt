@@ -5,8 +5,8 @@ import dev.toolbox.R
 import dev.toolbox.core.catalog.Category.DEVICE
 import dev.toolbox.core.catalog.Category.LIGHT_COLOR
 import dev.toolbox.core.catalog.Category.MOTION
+import dev.toolbox.core.catalog.Category.OTHER
 import dev.toolbox.core.catalog.Category.POSITION
-import dev.toolbox.core.catalog.Category.SIZE_ANGLE
 import dev.toolbox.core.catalog.Category.SOUND
 import dev.toolbox.core.catalog.Category.WIRELESS
 import dev.toolbox.core.catalog.Direction.EMIT
@@ -29,8 +29,8 @@ import dev.toolbox.core.permission.AppPermission.WIFI_RANGING
 /**
  * 分类页上的一栏（新稿）。
  *
- * @property title 栏标题：测量、实验、发出、随手量、测距、工具，无线信号按技术分栏
- *   （蜂窝与 Wi-Fi、蓝牙 · 周围设备、蓝牙 · 手机当外设、NFC、红外）；
+ * @property title 栏标题：测量、实验、测距、发出、角度、随手量、随机、工具，无线信号按技术分栏
+ *   （蜂窝与 Wi-Fi、蓝牙 · 周围设备、蓝牙 · 手机当外设、测距、NFC、红外）；
  *   位置与导航的前两栏直接用「不需要权限」「需要定位权限」做标题，第三栏是「卫星信号」。
  * @property note 栏标题旁的灰色标签（「用摄像头的需要相机权限」「不需要权限」）；没有为 null。
  * @property countLabel 头部统计里这一栏叫什么（「5 个测量，3 个发出」里的「测量」「发出」）；为 null 的分类头部只写总数。
@@ -122,6 +122,7 @@ object ToolCatalog {
         ),
 
         // ── 声音 ──
+        // 声呐和双机测距也是扬声器发声、麦克风收声，跟着声音走
         mic(ToolId.SOUND_LEVEL, R.string.tool_sound_level, R.string.tool_sound_level_blurb, implemented = true),
         mic(ToolId.PITCH, R.string.tool_pitch, R.string.tool_pitch_blurb, implemented = true),
         mic(ToolId.OSCILLOSCOPE, R.string.tool_oscilloscope, R.string.tool_oscilloscope_blurb, implemented = true),
@@ -131,6 +132,20 @@ object ToolCatalog {
         mic(ToolId.TAP_TEST, R.string.tool_tap_test, R.string.tool_tap_test_blurb, implemented = true),
         mic(ToolId.ACOUSTIC_TACHOMETER, R.string.tool_acoustic_tachometer, R.string.tool_acoustic_tachometer_blurb, implemented = true),
         mic(ToolId.DOPPLER, R.string.tool_doppler, R.string.tool_doppler_blurb, implemented = true),
+        Tool(
+            ToolId.SONAR, R.string.tool_sonar, R.string.tool_sonar_blurb, SOUND, M,
+            permissions = setOf(MICROPHONE),
+            sources = listOf(DataSourceId.MICROPHONE),
+            requires = listOf(needs(Hardware.SPEAKER), needs(Hardware.MICROPHONE)),
+            implemented = true,
+        ),
+        Tool(
+            ToolId.PAIR_RANGING, R.string.tool_pair_ranging, R.string.tool_pair_ranging_blurb, SOUND, M,
+            permissions = setOf(MICROPHONE),
+            sources = listOf(DataSourceId.MICROPHONE),
+            requires = listOf(needs(Hardware.SPEAKER), needs(Hardware.MICROPHONE)),
+            implemented = true,
+        ),
         Tool(
             ToolId.TONE_GENERATOR, R.string.tool_tone_generator, R.string.tool_tone_generator_blurb, SOUND, E,
             requires = listOf(needs(Hardware.SPEAKER)),
@@ -163,7 +178,8 @@ object ToolCatalog {
             requires = listOf(needs(Hardware.SPEAKER)),
         ),
 
-        // ── 运动与振动 ──
+        // ── 运动与姿态 ──
+        // 以加速度计、陀螺仪、重力这组惯性传感器为主。水平仪、测高仪、六分仪量的是手机和重力方向的夹角，和姿态仪是同一组传感器
         Tool(
             ToolId.G_METER, R.string.tool_g_meter, R.string.tool_g_meter_blurb, MOTION, M,
             sources = listOf(DataSourceId.ACCELEROMETER),
@@ -191,6 +207,27 @@ object ToolCatalog {
             implemented = true,
         ),
         Tool(
+            ToolId.LEVEL, R.string.tool_level, R.string.tool_level_blurb, MOTION, M,
+            sources = listOf(DataSourceId.GRAVITY, DataSourceId.ACCELEROMETER),
+            requires = listOf(anyOf(Hardware.GRAVITY, Hardware.ACCELEROMETER)),
+            implemented = true,
+            cardName = R.string.tool_level_card,
+        ),
+        // 默认沿手机顶边瞄准；「用相机瞄准」时才要相机权限
+        Tool(
+            ToolId.HEIGHT_METER, R.string.tool_height_meter, R.string.tool_height_meter_blurb, MOTION, M,
+            optionalPermissions = setOf(CAMERA),
+            sources = listOf(DataSourceId.GRAVITY, DataSourceId.ACCELEROMETER),
+            requires = listOf(anyOf(Hardware.GRAVITY, Hardware.ACCELEROMETER)),
+            implemented = true,
+        ),
+        Tool(
+            ToolId.SEXTANT, R.string.tool_sextant, R.string.tool_sextant_blurb, MOTION, M,
+            optionalPermissions = setOf(CAMERA, LOCATION_APPROXIMATE),
+            sources = listOf(DataSourceId.GRAVITY, DataSourceId.ACCELEROMETER),
+            requires = listOf(anyOf(Hardware.GRAVITY, Hardware.ACCELEROMETER)),
+        ),
+        Tool(
             ToolId.FREE_FALL, R.string.tool_free_fall, R.string.tool_free_fall_blurb, MOTION, M,
             sources = listOf(DataSourceId.ACCELEROMETER),
             requires = listOf(needs(Hardware.ACCELEROMETER)),
@@ -207,80 +244,6 @@ object ToolCatalog {
             permissions = setOf(ACTIVITY_RECOGNITION),
             sources = listOf(DataSourceId.ROTATION_VECTOR, DataSourceId.PRESSURE),
             requires = listOf(needs(Hardware.STEP_COUNTER), needs(Hardware.ROTATION_VECTOR)),
-            implemented = true,
-        ),
-        Tool(
-            ToolId.DICE, R.string.tool_dice, R.string.tool_dice_blurb, MOTION, M,
-            sources = listOf(DataSourceId.ACCELEROMETER),
-            requires = listOf(needs(Hardware.ACCELEROMETER)),
-            implemented = true,
-        ),
-
-        // ── 尺寸与角度 ──
-        Tool(
-            ToolId.LEVEL, R.string.tool_level, R.string.tool_level_blurb, SIZE_ANGLE, M,
-            sources = listOf(DataSourceId.GRAVITY, DataSourceId.ACCELEROMETER),
-            requires = listOf(anyOf(Hardware.GRAVITY, Hardware.ACCELEROMETER)),
-            implemented = true,
-            cardName = R.string.tool_level_card,
-        ),
-        Tool(ToolId.RULER, R.string.tool_ruler, R.string.tool_ruler_blurb, SIZE_ANGLE, M, implemented = true),
-        // 默认在屏幕上量；「相机量角」时才要相机权限
-        Tool(
-            ToolId.PROTRACTOR, R.string.tool_protractor, R.string.tool_protractor_blurb, SIZE_ANGLE, M,
-            optionalPermissions = setOf(CAMERA),
-            implemented = true,
-        ),
-        // 默认沿手机顶边瞄准；「用相机瞄准」时才要相机权限
-        Tool(
-            ToolId.HEIGHT_METER, R.string.tool_height_meter, R.string.tool_height_meter_blurb, SIZE_ANGLE, M,
-            optionalPermissions = setOf(CAMERA),
-            sources = listOf(DataSourceId.GRAVITY, DataSourceId.ACCELEROMETER),
-            requires = listOf(anyOf(Hardware.GRAVITY, Hardware.ACCELEROMETER)),
-            implemented = true,
-        ),
-        Tool(
-            ToolId.AR_MEASURE, R.string.tool_ar_measure, R.string.tool_ar_measure_blurb, SIZE_ANGLE, M,
-            permissions = setOf(CAMERA),
-            requires = listOf(needs(Hardware.BACK_CAMERA), needs(Hardware.ARCORE)),
-            tag = R.string.tool_ar_measure_tag,
-            implemented = true,
-        ),
-        Tool(
-            ToolId.SONAR, R.string.tool_sonar, R.string.tool_sonar_blurb, SIZE_ANGLE, M,
-            permissions = setOf(MICROPHONE),
-            sources = listOf(DataSourceId.MICROPHONE),
-            requires = listOf(needs(Hardware.SPEAKER), needs(Hardware.MICROPHONE)),
-            implemented = true,
-        ),
-        Tool(
-            ToolId.WIFI_RTT, R.string.tool_wifi_rtt, R.string.tool_wifi_rtt_blurb, SIZE_ANGLE, M,
-            permissions = setOf(WIFI_RANGING),
-            sources = listOf(DataSourceId.WIFI),
-            requires = listOf(needs(Hardware.WIFI_RTT)),
-            tag = R.string.tool_wifi_rtt_tag,
-            implemented = true,
-        ),
-        Tool(
-            ToolId.UWB_RANGING, R.string.tool_uwb_ranging, R.string.tool_uwb_ranging_blurb, SIZE_ANGLE, M,
-            permissions = setOf(UWB_RANGING),
-            requires = listOf(needs(Hardware.UWB)),
-            tag = R.string.tool_uwb_ranging_tag,
-            implemented = true,
-        ),
-        Tool(
-            ToolId.PAIR_RANGING, R.string.tool_pair_ranging, R.string.tool_pair_ranging_blurb, SIZE_ANGLE, M,
-            permissions = setOf(MICROPHONE),
-            sources = listOf(DataSourceId.MICROPHONE),
-            requires = listOf(needs(Hardware.SPEAKER), needs(Hardware.MICROPHONE)),
-            implemented = true,
-        ),
-        Tool(
-            ToolId.BLE_CS_RANGING, R.string.tool_ble_cs_ranging, R.string.tool_ble_cs_ranging_blurb, SIZE_ANGLE, M,
-            permissions = setOf(BLE_CS_RANGING),
-            sources = listOf(DataSourceId.BLUETOOTH),
-            requires = listOf(needs(Hardware.BLUETOOTH_CS)),
-            tag = R.string.tool_ble_cs_ranging_tag,
             implemented = true,
         ),
 
@@ -302,12 +265,6 @@ object ToolCatalog {
             requires = listOf(needs(Hardware.BAROMETER)),
             implemented = true,
             tag = R.string.tool_altitude_pressure_tag,
-        ),
-        Tool(
-            ToolId.SEXTANT, R.string.tool_sextant, R.string.tool_sextant_blurb, POSITION, M,
-            optionalPermissions = setOf(CAMERA, LOCATION_APPROXIMATE),
-            sources = listOf(DataSourceId.GRAVITY, DataSourceId.ACCELEROMETER),
-            requires = listOf(anyOf(Hardware.GRAVITY, Hardware.ACCELEROMETER)),
         ),
         gnss(ToolId.GPS, R.string.tool_gps, R.string.tool_gps_blurb, implemented = true),
         // 「原始观测量」按钮通往 GNSS 原始观测量数据源页
@@ -449,6 +406,29 @@ object ToolCatalog {
             implemented = true,
         ),
         Tool(
+            ToolId.WIFI_RTT, R.string.tool_wifi_rtt, R.string.tool_wifi_rtt_blurb, WIRELESS, M,
+            permissions = setOf(WIFI_RANGING),
+            sources = listOf(DataSourceId.WIFI),
+            requires = listOf(needs(Hardware.WIFI_RTT)),
+            tag = R.string.tool_wifi_rtt_tag,
+            implemented = true,
+        ),
+        Tool(
+            ToolId.UWB_RANGING, R.string.tool_uwb_ranging, R.string.tool_uwb_ranging_blurb, WIRELESS, M,
+            permissions = setOf(UWB_RANGING),
+            requires = listOf(needs(Hardware.UWB)),
+            tag = R.string.tool_uwb_ranging_tag,
+            implemented = true,
+        ),
+        Tool(
+            ToolId.BLE_CS_RANGING, R.string.tool_ble_cs_ranging, R.string.tool_ble_cs_ranging_blurb, WIRELESS, M,
+            permissions = setOf(BLE_CS_RANGING),
+            sources = listOf(DataSourceId.BLUETOOTH),
+            requires = listOf(needs(Hardware.BLUETOOTH_CS)),
+            tag = R.string.tool_ble_cs_ranging_tag,
+            implemented = true,
+        ),
+        Tool(
             ToolId.NFC, R.string.tool_nfc, R.string.tool_nfc_blurb, WIRELESS, setOf(MEASURE, EMIT),
             requires = listOf(needs(Hardware.NFC)),
             implemented = true,
@@ -493,6 +473,41 @@ object ToolCatalog {
             implemented = true,
         ),
 
+        // ── 其他工具 ──
+        // 不按传感器归类的：屏幕上的直尺和量角器、AR 测量，掷骰子和随机数
+        Tool(ToolId.RULER, R.string.tool_ruler, R.string.tool_ruler_blurb, OTHER, M, implemented = true),
+        // 默认在屏幕上量；「相机量角」时才要相机权限
+        Tool(
+            ToolId.PROTRACTOR, R.string.tool_protractor, R.string.tool_protractor_blurb, OTHER, M,
+            optionalPermissions = setOf(CAMERA),
+            implemented = true,
+        ),
+        Tool(
+            ToolId.AR_MEASURE, R.string.tool_ar_measure, R.string.tool_ar_measure_blurb, OTHER, M,
+            permissions = setOf(CAMERA),
+            requires = listOf(needs(Hardware.BACK_CAMERA), needs(Hardware.ARCORE)),
+            tag = R.string.tool_ar_measure_tag,
+            implemented = true,
+        ),
+        Tool(
+            ToolId.DICE, R.string.tool_dice, R.string.tool_dice_blurb, OTHER, M,
+            sources = listOf(DataSourceId.ACCELEROMETER),
+            requires = listOf(needs(Hardware.ACCELEROMETER)),
+            implemented = true,
+        ),
+        // 麦克风（可选）和运动传感器噪声的最低位 → 健康检测、熵估计 → SHA-256 → 随机数。
+        // 四样里有一样就能用；气压计只观察、不计入
+        Tool(
+            ToolId.NOISE_RNG, R.string.tool_noise_rng, R.string.tool_noise_rng_blurb, OTHER, M,
+            optionalPermissions = setOf(MICROPHONE),
+            sources = listOf(
+                DataSourceId.MICROPHONE, DataSourceId.ACCELEROMETER, DataSourceId.GYROSCOPE,
+                DataSourceId.MAGNETIC_FIELD, DataSourceId.PRESSURE,
+            ),
+            requires = listOf(anyOf(Hardware.MICROPHONE, Hardware.ACCELEROMETER, Hardware.GYROSCOPE, Hardware.MAGNETOMETER)),
+            implemented = true,
+        ),
+
         // ── 设备本体 ──
         Tool(
             ToolId.BATTERY, R.string.tool_battery, R.string.tool_battery_blurb, DEVICE, M,
@@ -517,18 +532,6 @@ object ToolCatalog {
             implemented = true,
         ),
         Tool(ToolId.INPUT_TEST, R.string.tool_input_test, R.string.tool_input_test_blurb, DEVICE, M, implemented = true),
-        // 麦克风（可选）和运动传感器噪声的最低位 → 健康检测、熵估计 → SHA-256 → 随机数。
-        // 四样里有一样就能用；气压计只观察、不计入
-        Tool(
-            ToolId.NOISE_RNG, R.string.tool_noise_rng, R.string.tool_noise_rng_blurb, DEVICE, M,
-            optionalPermissions = setOf(MICROPHONE),
-            sources = listOf(
-                DataSourceId.MICROPHONE, DataSourceId.ACCELEROMETER, DataSourceId.GYROSCOPE,
-                DataSourceId.MAGNETIC_FIELD, DataSourceId.PRESSURE,
-            ),
-            requires = listOf(anyOf(Hardware.MICROPHONE, Hardware.ACCELEROMETER, Hardware.GYROSCOPE, Hardware.MAGNETOMETER)),
-            implemented = true,
-        ),
     )
 
     private val byId: Map<ToolId, Tool> = all.associateBy { it.id }
@@ -570,6 +573,12 @@ object ToolCatalog {
                 ),
             ),
             ToolSection(
+                R.string.section_ranging, R.string.section_note_sound_measure, R.string.section_ranging,
+                listOf(
+                    ToolId.SONAR, ToolId.PAIR_RANGING,
+                ),
+            ),
+            ToolSection(
                 R.string.section_emit, R.string.section_note_no_permission, R.string.section_emit,
                 listOf(
                     ToolId.TONE_GENERATOR, ToolId.NOISE_GENERATOR, ToolId.METRONOME, ToolId.DTMF,
@@ -584,25 +593,17 @@ object ToolCatalog {
                     ToolId.G_METER, ToolId.ATTITUDE, ToolId.VIBRATION_SPECTRUM, ToolId.PEDOMETER,
                 ),
             ),
+            // 测高仪、六分仪的相机和六分仪的位置都是用到时才申请，进页面不要权限
+            ToolSection(
+                R.string.section_angle, R.string.section_note_no_permission, null,
+                listOf(
+                    ToolId.LEVEL, ToolId.HEIGHT_METER, ToolId.SEXTANT,
+                ),
+            ),
             ToolSection(
                 R.string.section_lab, R.string.section_note_motion_lab, null,
                 listOf(
-                    ToolId.FREE_FALL, ToolId.ELEVATOR, ToolId.INDOOR_TRACK, ToolId.DICE,
-                ),
-            ),
-        ),
-        SIZE_ANGLE to listOf(
-            ToolSection(
-                R.string.section_handy, R.string.section_note_no_permission, R.string.section_handy,
-                listOf(
-                    ToolId.LEVEL, ToolId.RULER, ToolId.PROTRACTOR, ToolId.HEIGHT_METER,
-                ),
-            ),
-            ToolSection(
-                R.string.section_ranging, R.string.section_note_ranging, R.string.section_ranging,
-                listOf(
-                    ToolId.AR_MEASURE, ToolId.SONAR, ToolId.WIFI_RTT, ToolId.UWB_RANGING, ToolId.PAIR_RANGING,
-                    ToolId.BLE_CS_RANGING,
+                    ToolId.FREE_FALL, ToolId.ELEVATOR, ToolId.INDOOR_TRACK,
                 ),
             ),
         ),
@@ -610,7 +611,7 @@ object ToolCatalog {
             ToolSection(
                 R.string.section_note_no_permission, null, null,
                 listOf(
-                    ToolId.COMPASS, ToolId.ALTITUDE_PRESSURE, ToolId.SEXTANT,
+                    ToolId.COMPASS, ToolId.ALTITUDE_PRESSURE,
                 ),
             ),
             ToolSection(
@@ -648,6 +649,12 @@ object ToolCatalog {
                 ),
             ),
             ToolSection(
+                R.string.section_ranging, R.string.section_note_wireless_ranging, null,
+                listOf(
+                    ToolId.WIFI_RTT, ToolId.UWB_RANGING, ToolId.BLE_CS_RANGING,
+                ),
+            ),
+            ToolSection(
                 R.string.section_nfc, R.string.section_note_no_permission, null,
                 listOf(
                     ToolId.NFC, ToolId.TAG_EMULATOR, ToolId.READER_PROBE, ToolId.BANK_CARD, ToolId.PASSPORT,
@@ -660,12 +667,26 @@ object ToolCatalog {
                 ),
             ),
         ),
+        OTHER to listOf(
+            ToolSection(
+                R.string.section_handy, R.string.section_note_other_handy, null,
+                listOf(
+                    ToolId.RULER, ToolId.PROTRACTOR, ToolId.AR_MEASURE,
+                ),
+            ),
+            // 噪声随机数的麦克风是可选的，进页面不要权限
+            ToolSection(
+                R.string.section_random, R.string.section_note_no_permission, null,
+                listOf(
+                    ToolId.DICE, ToolId.NOISE_RNG,
+                ),
+            ),
+        ),
         DEVICE to listOf(
             ToolSection(
                 R.string.section_tools, R.string.section_note_no_permission, null,
                 listOf(
                     ToolId.BATTERY, ToolId.USB, ToolId.SENSOR_LIST, ToolId.AUDIO_CHECK, ToolId.INPUT_TEST,
-                    ToolId.NOISE_RNG,
                 ),
             ),
         ),
@@ -694,13 +715,15 @@ object ToolCatalog {
     fun sourcesBehind(category: Category): List<DataSourceId> = when (category) {
         LIGHT_COLOR -> listOf(DataSourceId.LIGHT)
         SOUND -> listOf(DataSourceId.MICROPHONE)
+        // 水平仪、测高仪、六分仪读的是重力
         MOTION -> listOf(
-            DataSourceId.ACCELEROMETER, DataSourceId.LINEAR_ACCELERATION,
+            DataSourceId.ACCELEROMETER, DataSourceId.LINEAR_ACCELERATION, DataSourceId.GRAVITY,
             DataSourceId.GYROSCOPE, DataSourceId.ROTATION_VECTOR,
         )
-        SIZE_ANGLE -> listOf(DataSourceId.ACCELEROMETER, DataSourceId.GRAVITY)
         POSITION -> listOf(DataSourceId.MAGNETIC_FIELD, DataSourceId.PRESSURE, DataSourceId.GNSS_MEASUREMENTS)
         WIRELESS -> listOf(DataSourceId.CELLULAR, DataSourceId.WIFI, DataSourceId.BLUETOOTH)
+        // 直尺、量角器、AR 测量不读数据源；骰子和噪声随机数读的传感器各有自己的分类，这里不再列一遍
+        OTHER -> emptyList()
         DEVICE -> listOf(DataSourceId.BATTERY, DataSourceId.VENDOR_SENSORS)
     }
 

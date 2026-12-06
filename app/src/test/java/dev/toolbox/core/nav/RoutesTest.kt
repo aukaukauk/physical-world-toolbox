@@ -22,6 +22,13 @@ class RoutesTest {
     }
 
     @Test
+    fun `the removed size and angle category falls back to other tools`() {
+        // 进程重建前保存的返回栈里可能还有 category/SIZE_ANGLE
+        assertTrue(Category.entries.none { it.name == "SIZE_ANGLE" })
+        assertEquals(Category.OTHER, Routes.parseCategory("SIZE_ANGLE"))
+    }
+
+    @Test
     fun `data source routes round-trip`() {
         DataSourceId.entries.forEach {
             val arg = Routes.dataSource(it).removePrefix("source/")

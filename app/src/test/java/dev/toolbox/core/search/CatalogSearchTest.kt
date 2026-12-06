@@ -1,6 +1,7 @@
 package dev.toolbox.core.search
 
 import dev.toolbox.R
+import dev.toolbox.core.catalog.Category
 import dev.toolbox.core.catalog.DataSourceId
 import dev.toolbox.core.catalog.ToolCatalog
 import dev.toolbox.core.catalog.ToolId
@@ -48,7 +49,7 @@ class CatalogSearchTest {
         val light = entries.single { it.id == "tool:LIGHT_METER" }
         assertEquals("测光表", light.title)
         assertEquals("照度，单位 lx · 光与色", light.subtitle)
-        assertEquals("尺寸与角度", entries.single { it.id == "tool:WIFI_RTT" }.subtitle)
+        assertEquals("无线信号", entries.single { it.id == "tool:WIFI_RTT" }.subtitle)
         assertEquals("光线传感器", entries.single { it.id == "source:LIGHT" }.title)
     }
 
@@ -139,6 +140,46 @@ class CatalogSearchTest {
         assertEquals("tool:TAP_TEST", first("qiaoxigua"))
         // 卡名里的「公交」「一卡通」别的工具都不沾，只有 NFC
         for (query in listOf("公交", "一卡通", "gongjiao")) assertEquals(query, listOf("tool:NFC"), index.search(query).map { it.entry.id })
+    }
+
+    @Test
+    fun rangingFindsAllSixRangingTools() {
+        val ranging = setOf(
+            "tool:SONAR", "tool:PAIR_RANGING", "tool:WIFI_RTT", "tool:UWB_RANGING", "tool:BLE_CS_RANGING", "tool:AR_MEASURE",
+        )
+        for (query in listOf("测距", "ceju")) {
+            val ids = index.search(query).map { it.entry.id }
+            assertEquals(query, ranging, ids.filter { it in ranging }.toSet())
+            // 六个都排在最前面，不被说明里偶然带「测距」的条目挤下去
+            assertEquals(query, ranging, ids.take(ranging.size).toSet())
+        }
+    }
+
+    @Test
+    fun miscAndOtherFindTheOtherToolsCategory() {
+        val other = ToolCatalog.inCategory(Category.OTHER).map { "tool:${it.id.name}" }.toSet()
+        assertEquals(5, other.size)
+        for (query in listOf("杂项", "其他", "zaxiang")) {
+            val ids = index.search(query).map { it.entry.id }
+            assertEquals(query, other, ids.take(other.size).toSet())
+        }
+        // 拼音能拆在别的标题的字中间（qita 先接住「读卡器探测」的「器探」），首字母更短，只要求这一类都在
+        for (query in listOf("qita", "zx", "qt")) {
+            val ids = index.search(query).map { it.entry.id }
+            assertTrue(query, ids.containsAll(other))
+        }
+        // 别的分类的工具不带这两个别名
+        assertTrue(entries.filter { it.id !in other }.none { "杂项" in it.keywords || "其他" in it.keywords })
+    }
+
+    @Test
+    fun categoryAliasesDoNotCatchOtherInitials() {
+        // 「其」不收 ji、「杂」不收 duo：不然 jt、dx 这样的首字母会先落到其他工具这一类上
+        assertEquals(listOf("qi"), Pinyin.readings('其'))
+        assertEquals(listOf("za"), Pinyin.readings('杂'))
+        val other = ToolCatalog.inCategory(Category.OTHER).map { "tool:${it.id.name}" }.toSet()
+        for (query in listOf("jt", "dx")) assertTrue(query, index.search(query).none { it.entry.id in other })
+        assertTrue(index.search("jt").any { it.entry.id == "tool:NFC" })
     }
 
     @Test

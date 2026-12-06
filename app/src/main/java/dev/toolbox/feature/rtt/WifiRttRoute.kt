@@ -117,7 +117,7 @@ fun WifiRttScreen(
     onSelect: (String) -> Unit,
 ) {
     var showInfo by rememberSaveable { mutableStateOf(false) }
-    val category = Category.SIZE_ANGLE.color
+    val category = Category.WIRELESS.color
     val colors = ToolboxTheme.colors
     ToolScaffold(
         title = stringResource(R.string.tool_wifi_rtt),
@@ -222,7 +222,7 @@ private data class RttPanelTarget(val kind: RttPanel, val permission: Permission
 /** 测不了：占主读数区，一句标题加一句原因。 */
 @Composable
 private fun BlockedPanel(@StringRes title: Int, @StringRes hint: Int) {
-    val category = Category.SIZE_ANGLE.color
+    val category = Category.WIRELESS.color
     InstrumentPanel(containerColor = category.container, verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text(stringResource(title), style = ToolboxTheme.typography.cardTitle, color = ToolboxTheme.colors.ink)
         Text(stringResource(hint), style = ToolboxTheme.typography.bodyStrong, color = category.onContainerSecondary)
@@ -231,7 +231,7 @@ private fun BlockedPanel(@StringRes title: Int, @StringRes hint: Int) {
 
 @Composable
 private fun HeroPanel(state: WifiRttUiState) {
-    val category = Category.SIZE_ANGLE.color
+    val category = Category.WIRELESS.color
     val colors = ToolboxTheme.colors
     val typography = ToolboxTheme.typography
     val missing = stringResource(R.string.value_missing)
@@ -451,7 +451,7 @@ private fun AccessPointRow(row: RttApRow, onSelect: (String) -> Unit) {
     val selectLabel = stringResource(R.string.rtt_row_select)
     val divider = colors.background
     // 选中的一行用分类色衬底；所有行留一样的内边距，选中时版式不跳
-    val highlight = if (row.focused) Category.SIZE_ANGLE.color.container else Color.Transparent
+    val highlight = if (row.focused) Category.WIRELESS.color.container else Color.Transparent
     Column(
         modifier = Modifier
             .fillMaxWidth()

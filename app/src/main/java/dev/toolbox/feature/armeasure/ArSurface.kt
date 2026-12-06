@@ -69,7 +69,7 @@ internal fun ArCameraView(vm: ArMeasureViewModel, run: GlRun, modifier: Modifier
     val renderer = vm.controller.renderer
     val density = LocalDensity.current
     val shape = ToolboxTheme.shapes.viewfinder
-    val outer = Category.SIZE_ANGLE.color.container
+    val outer = Category.OTHER.color.container
     val fill = ToolboxTheme.colors.viewfinder
     SideEffect {
         renderer.outerColor = outer.toGl()

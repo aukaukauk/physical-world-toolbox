@@ -122,7 +122,7 @@ fun HeightScreen(
     preview: @Composable BoxScope.() -> Unit = {},
 ) {
     var showInfo by rememberSaveable { mutableStateOf(false) }
-    val category = Category.SIZE_ANGLE.color
+    val category = Category.MOTION.color
     val colors = ToolboxTheme.colors
     val available = state.sensor != HeightSensor.NONE
     // 手指按下主按钮的时刻：点击在抬起时才触发，记录要用按下之前的读数
@@ -294,7 +294,7 @@ private fun <S> HeightSwap(target: S, key: (S) -> Any?, content: @Composable (S)
 /** 分类色主读数区：步骤、高度、角度和距离、误差放大系数、提示，最下面是示意图或取景框。 */
 @Composable
 private fun ReadingPanel(state: HeightUiState, visual: @Composable () -> Unit) {
-    val category = Category.SIZE_ANGLE.color
+    val category = Category.MOTION.color
     val colors = ToolboxTheme.colors
     val typography = ToolboxTheme.typography
     InstrumentPanel(containerColor = category.container, verticalArrangement = Arrangement.spacedBy(12.dp)) {

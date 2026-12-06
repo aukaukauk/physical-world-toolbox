@@ -162,7 +162,7 @@ fun RulerScreen(
     modifier: Modifier = Modifier,
 ) {
     var showInfo by rememberSaveable { mutableStateOf(false) }
-    val category = Category.SIZE_ANGLE.color
+    val category = Category.OTHER.color
     val colors = ToolboxTheme.colors
     val panelHeight = rulerPanelHeight()
     val usablePx = with(LocalDensity.current) { (panelHeight - ZeroInset - BottomInset).toPx() }.coerceAtLeast(0f)
@@ -299,7 +299,7 @@ private fun RulerPanel(
     onMoveCursor: (Float) -> Unit,
     onMoveLine: (Float) -> Unit,
 ) {
-    val category = Category.SIZE_ANGLE.color
+    val category = Category.OTHER.color
     val colors = ToolboxTheme.colors
     val typography = ToolboxTheme.typography
     val density = LocalDensity.current
@@ -437,7 +437,7 @@ private fun RulerOverlay(lineY: () -> Float, modifier: Modifier = Modifier, cont
 /** 横线旁的读数：测量时是长度和单位；校准时是参照物和它的长度。 */
 @Composable
 private fun Readout(state: RulerUiState, shownMm: Float) {
-    val category = Category.SIZE_ANGLE.color
+    val category = Category.OTHER.color
     val colors = ToolboxTheme.colors
     val typography = ToolboxTheme.typography
     val draft = state.calibration

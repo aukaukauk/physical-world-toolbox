@@ -22,22 +22,77 @@ class ToolCatalogTest {
     fun `tool counts per category`() {
         val expected = mapOf(
             Category.LIGHT_COLOR to 10,
-            Category.SOUND to 15,
-            Category.MOTION to 8,
-            Category.SIZE_ANGLE to 10,
-            Category.POSITION to 13,
-            Category.WIRELESS to 21,
-            Category.DEVICE to 6,
+            Category.SOUND to 17,
+            Category.MOTION to 10,
+            Category.POSITION to 12,
+            Category.WIRELESS to 24,
+            Category.OTHER to 5,
+            Category.DEVICE to 5,
         )
         assertEquals(expected, Category.entries.associateWith { ToolCatalog.inCategory(it).size })
     }
 
     @Test
-    fun `categories are in PRD order`() {
+    fun `categories are in home order`() {
+        // 首页两列：其他工具在网格右下角，设备本体单独一行放在最后
         assertEquals(
-            listOf("LIGHT_COLOR", "SOUND", "MOTION", "SIZE_ANGLE", "POSITION", "WIRELESS", "DEVICE"),
+            listOf("LIGHT_COLOR", "SOUND", "MOTION", "POSITION", "WIRELESS", "OTHER", "DEVICE"),
             Category.entries.map { it.name },
         )
+    }
+
+    @Test
+    fun `tools sit in the category of the hardware they use`() {
+        fun category(id: ToolId) = ToolCatalog[id].category
+        // 惯性传感器：水平仪、测高仪从尺寸与角度过来，六分仪从位置与导航过来
+        for (id in listOf(ToolId.LEVEL, ToolId.HEIGHT_METER, ToolId.SEXTANT, ToolId.ATTITUDE, ToolId.G_METER)) {
+            assertEquals("$id", Category.MOTION, category(id))
+        }
+        // 指南针、车辆性能计不动
+        assertEquals(Category.POSITION, category(ToolId.COMPASS))
+        assertEquals(Category.POSITION, category(ToolId.VEHICLE_PERFORMANCE))
+        // 测距按硬件回到声音、无线信号
+        assertEquals(Category.SOUND, category(ToolId.SONAR))
+        assertEquals(Category.SOUND, category(ToolId.PAIR_RANGING))
+        for (id in listOf(ToolId.WIFI_RTT, ToolId.UWB_RANGING, ToolId.BLE_CS_RANGING)) {
+            assertEquals("$id", Category.WIRELESS, category(id))
+        }
+        // 其他工具：屏幕上量的、AR 测量、骰子和噪声随机数
+        assertEquals(
+            listOf(ToolId.RULER, ToolId.PROTRACTOR, ToolId.AR_MEASURE, ToolId.DICE, ToolId.NOISE_RNG),
+            ToolCatalog.inCategory(Category.OTHER).map { it.id },
+        )
+        assertFalse(ToolId.NOISE_RNG in ToolCatalog.inCategory(Category.DEVICE).map { it.id })
+    }
+
+    @Test
+    fun `ranging tools get a ranging section in sound and wireless`() {
+        fun section(c: Category, id: ToolId) = ToolCatalog.sections(c).single { id in it.tools }
+        val sound = section(Category.SOUND, ToolId.SONAR)
+        assertEquals(R.string.section_ranging, sound.title)
+        assertEquals(listOf(ToolId.SONAR, ToolId.PAIR_RANGING), sound.tools)
+        val wireless = section(Category.WIRELESS, ToolId.WIFI_RTT)
+        assertEquals(R.string.section_ranging, wireless.title)
+        assertEquals(listOf(ToolId.WIFI_RTT, ToolId.UWB_RANGING, ToolId.BLE_CS_RANGING), wireless.tools)
+    }
+
+    @Test
+    fun `section notes match the permissions the tools ask for on entry`() {
+        // USB 设备的授权不是运行时权限，由 USB 页面按设备申请
+        fun entryPermissions(id: ToolId) = ToolCatalog[id].permissions - AppPermission.USB_DEVICE
+        val noPermission = R.string.section_note_no_permission
+        Category.entries.flatMap { ToolCatalog.sections(it) }.forEach { section ->
+            if (section.note == noPermission || section.title == noPermission) {
+                section.tools.forEach { assertTrue("$it", entryPermissions(it).isEmpty()) }
+            }
+            if (section.note == R.string.section_note_sound_measure) {
+                section.tools.forEach { assertTrue("$it", AppPermission.MICROPHONE in entryPermissions(it)) }
+            }
+        }
+        // 随手量这一栏只有 AR 测量要相机权限
+        val handy = ToolCatalog.sections(Category.OTHER).single { it.note == R.string.section_note_other_handy }
+        assertEquals(listOf(ToolId.AR_MEASURE), handy.tools.filter { entryPermissions(it).isNotEmpty() })
+        assertEquals(setOf(AppPermission.CAMERA), entryPermissions(ToolId.AR_MEASURE))
     }
 
     @Test
@@ -91,15 +146,15 @@ class ToolCatalogTest {
         }
         fun counts(c: Category) = ToolCatalog.sections(c).map { it.tools.size }
         assertEquals(listOf(5, 5), counts(Category.LIGHT_COLOR))
-        assertEquals(listOf(5, 4, 6), counts(Category.SOUND))
-        assertEquals(listOf(4, 4), counts(Category.MOTION))
-        assertEquals(listOf(4, 6), counts(Category.SIZE_ANGLE))
-        assertEquals(listOf(3, 7, 3), counts(Category.POSITION))
-        assertEquals(listOf(4, 6, 3, 5, 3), counts(Category.WIRELESS))
-        assertEquals(listOf(6), counts(Category.DEVICE))
-        // 头部分栏统计：光与色、声音、尺寸与角度
+        assertEquals(listOf(5, 4, 2, 6), counts(Category.SOUND))
+        assertEquals(listOf(4, 3, 3), counts(Category.MOTION))
+        assertEquals(listOf(2, 7, 3), counts(Category.POSITION))
+        assertEquals(listOf(4, 6, 3, 3, 5, 3), counts(Category.WIRELESS))
+        assertEquals(listOf(3, 2), counts(Category.OTHER))
+        assertEquals(listOf(5), counts(Category.DEVICE))
+        // 头部分栏统计：光与色、声音
         assertEquals(
-            setOf(Category.LIGHT_COLOR, Category.SOUND, Category.SIZE_ANGLE),
+            setOf(Category.LIGHT_COLOR, Category.SOUND),
             Category.entries.filter { ToolCatalog.showsSectionCounts(it) }.toSet(),
         )
     }
@@ -115,19 +170,30 @@ class ToolCatalogTest {
             R.string.section_measure to "测量",
             R.string.section_emit to "发出",
             R.string.section_lab to "实验",
+            R.string.section_ranging to "测距",
         )
         val string = { id: Int, args: Array<Any> -> String.format(fake.getValue(id), *args) }
         assertEquals("10 个工具 · 5 个测量，5 个发出", ToolCatalog.header(Category.LIGHT_COLOR).format(string))
-        assertEquals("15 个工具 · 5 个测量，4 个实验，6 个发出", ToolCatalog.header(Category.SOUND).format(string))
-        assertEquals("21 个工具", ToolCatalog.header(Category.WIRELESS).format(string))
-        assertEquals("13 个工具", ToolCatalog.header(Category.POSITION).format(string))
+        assertEquals("17 个工具 · 5 个测量，4 个实验，2 个测距，6 个发出", ToolCatalog.header(Category.SOUND).format(string))
+        assertEquals("10 个工具", ToolCatalog.header(Category.MOTION).format(string))
+        assertEquals("24 个工具", ToolCatalog.header(Category.WIRELESS).format(string))
+        assertEquals("12 个工具", ToolCatalog.header(Category.POSITION).format(string))
+        assertEquals("5 个工具", ToolCatalog.header(Category.OTHER).format(string))
     }
 
     @Test
     fun `sources behind each category`() {
         assertEquals(listOf(DataSourceId.LIGHT), ToolCatalog.sourcesBehind(Category.LIGHT_COLOR))
         assertEquals(listOf(DataSourceId.MICROPHONE), ToolCatalog.sourcesBehind(Category.SOUND))
-        assertEquals(4, ToolCatalog.sourcesBehind(Category.MOTION).size)
+        // 水平仪、测高仪搬过来以后，运动与姿态也列出重力
+        assertEquals(
+            listOf(
+                DataSourceId.ACCELEROMETER, DataSourceId.LINEAR_ACCELERATION, DataSourceId.GRAVITY,
+                DataSourceId.GYROSCOPE, DataSourceId.ROTATION_VECTOR,
+            ),
+            ToolCatalog.sourcesBehind(Category.MOTION),
+        )
+        assertTrue(ToolCatalog.sourcesBehind(Category.OTHER).isEmpty())
         assertEquals(
             listOf(DataSourceId.MAGNETIC_FIELD, DataSourceId.PRESSURE, DataSourceId.GNSS_MEASUREMENTS),
             ToolCatalog.sourcesBehind(Category.POSITION),

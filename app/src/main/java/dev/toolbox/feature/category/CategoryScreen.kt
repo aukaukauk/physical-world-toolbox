@@ -121,7 +121,7 @@ private fun liveTextOf(tile: LiveTile?, live: () -> Float?): () -> String {
 }
 
 /**
- * 「背后的数据源」。圆点用本页分类色（新稿如此：尺寸页的加速度计也是绿点）。
+ * 「背后的数据源」。圆点用本页分类色（新稿如此：数据源属于别的分类时也用本页的颜色）。
  * 本机没有的、这一轮不接的画成灰的、不可点，读屏念「名称，待做 / 本机没有」。
  */
 @Composable
@@ -186,6 +186,34 @@ private fun CategoryScreenPositionPreview() {
                 LiveTile.entries,
             ),
             live = { 247f },
+            onBack = {},
+            onTool = {},
+            onSource = {},
+        )
+    }
+}
+
+@Preview(name = "分类页 · 运动与姿态", widthDp = 390, heightDp = 1100)
+@Composable
+private fun CategoryScreenMotionPreview() {
+    ToolboxTheme(reducedMotion = true) {
+        CategoryScreen(
+            buildCategoryUiState(Category.MOTION, ToolCatalog, HardwareInventory.EVERYTHING, LiveTile.entries),
+            live = { 0.6f },
+            onBack = {},
+            onTool = {},
+            onSource = {},
+        )
+    }
+}
+
+@Preview(name = "分类页 · 其他工具", widthDp = 390, heightDp = 844)
+@Composable
+private fun CategoryScreenOtherPreview() {
+    ToolboxTheme(reducedMotion = true) {
+        CategoryScreen(
+            buildCategoryUiState(Category.OTHER, ToolCatalog, HardwareInventory.EVERYTHING),
+            live = { null },
             onBack = {},
             onTool = {},
             onSource = {},

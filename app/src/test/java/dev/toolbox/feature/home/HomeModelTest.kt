@@ -57,7 +57,22 @@ class HomeModelTest {
     fun `category tiles come from the catalog`() {
         val tiles = CategoryTileUi.all(ToolCatalog)
         assertEquals(Category.entries, tiles.map { it.category })
-        assertEquals(listOf(10, 15, 8, 10, 13, 21, 6), tiles.map { it.toolCount })
+        assertEquals(listOf(10, 17, 10, 12, 24, 5, 5), tiles.map { it.toolCount })
+    }
+
+    @Test
+    fun `category grid puts other tools bottom right and device across both columns`() {
+        val rows = CategoryRowUi.of(CategoryTileUi.all(ToolCatalog))
+        assertEquals(
+            listOf(
+                listOf(Category.LIGHT_COLOR, Category.SOUND),
+                listOf(Category.MOTION, Category.POSITION),
+                listOf(Category.WIRELESS, Category.OTHER),
+                listOf(Category.DEVICE),
+            ),
+            rows.map { row -> row.tiles.map { it.category } },
+        )
+        assertEquals(listOf(false, false, false, true), rows.map { it.wide })
     }
 
     @Test

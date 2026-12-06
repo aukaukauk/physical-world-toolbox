@@ -3,7 +3,10 @@ package dev.toolbox.core.catalog
 import androidx.annotation.StringRes
 import dev.toolbox.core.permission.AppPermission
 
-/** 83 个工具的标识。前 44 个的顺序即 PRD「功能清单」表格里的顺序；后 39 个按分类追加在各自那一段的末尾。显示顺序看 [ToolCatalog.all]。 */
+/**
+ * 83 个工具的标识。前 44 个的顺序即 PRD「功能清单」表格里的顺序；后 39 个按分类追加在各自那一段的末尾。
+ * 分段沿用 PRD 当时的分类，后来分类重排过（尺寸与角度拆到了别的分类）：工具属于哪个分类、显示顺序都看 [ToolCatalog.all]。
+ */
 enum class ToolId {
     // 光与色
     LIGHT_METER, COLOR_PICKER, COLOR_TEMPERATURE, EXPOSURE, FLICKER_DETECTOR,
@@ -15,11 +18,11 @@ enum class ToolId {
     TONE_GENERATOR, NOISE_GENERATOR, METRONOME,
     BOUNCING_BALL, TAP_TEST, ACOUSTIC_TACHOMETER, DOPPLER, DTMF, HEARING_TEST, RADIO_CLOCK,
 
-    // 运动与振动
+    // 运动与振动（PRD 的分段）
     G_METER, ATTITUDE, VIBRATION_SPECTRUM, PEDOMETER,
     FREE_FALL, ELEVATOR, INDOOR_TRACK, DICE,
 
-    // 尺寸与角度
+    // 尺寸与角度（PRD 的分段，这个分类已经拆掉）
     RULER, PROTRACTOR, LEVEL, AR_MEASURE, HEIGHT_METER, SONAR, WIFI_RTT, UWB_RANGING,
     PAIR_RANGING, BLE_CS_RANGING,
 

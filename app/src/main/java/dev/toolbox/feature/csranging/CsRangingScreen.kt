@@ -181,7 +181,7 @@ fun CsRangingScreen(
     modifier: Modifier = Modifier,
 ) {
     var showInfo by rememberSaveable { mutableStateOf(false) }
-    val category = Category.SIZE_ANGLE.color
+    val category = Category.WIRELESS.color
     val colors = ToolboxTheme.colors
     val permissionReady = permission?.isReady
     val panel = csPanel(state, permissionReady)
@@ -281,7 +281,7 @@ private fun primaryText(state: CsUiState): Int = when {
 @Composable
 private fun MessagePanel(text: String, onRetry: (() -> Unit)? = null) {
     val colors = ToolboxTheme.colors
-    InstrumentPanel(containerColor = Category.SIZE_ANGLE.color.container, verticalArrangement = Arrangement.spacedBy(14.dp)) {
+    InstrumentPanel(containerColor = Category.WIRELESS.color.container, verticalArrangement = Arrangement.spacedBy(14.dp)) {
         Text(text, style = ToolboxTheme.typography.cardTitle, color = colors.ink)
         if (onRetry != null) {
             SmallPillButton(text = stringResource(R.string.csranging_retry), onClick = onRetry, containerColor = colors.card)
@@ -292,7 +292,7 @@ private fun MessagePanel(text: String, onRetry: (() -> Unit)? = null) {
 /** 蓝牙关着：状态标签 + 一句说明，底栏换成「打开蓝牙设置」。 */
 @Composable
 private fun BluetoothOffPanel() {
-    InstrumentPanel(containerColor = Category.SIZE_ANGLE.color.container, verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    InstrumentPanel(containerColor = Category.WIRELESS.color.container, verticalArrangement = Arrangement.spacedBy(12.dp)) {
         StatusChip(stringResource(R.string.csranging_chip_bluetooth_off))
         Text(stringResource(R.string.csranging_bluetooth_off), style = ToolboxTheme.typography.bodyStrong, color = ToolboxTheme.colors.ink)
     }
@@ -302,7 +302,7 @@ private fun BluetoothOffPanel() {
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun ReadingPanel(state: CsUiState) {
-    val category = Category.SIZE_ANGLE.color
+    val category = Category.WIRELESS.color
     val colors = ToolboxTheme.colors
     val typography = ToolboxTheme.typography
     val missing = stringResource(R.string.value_missing)

@@ -454,7 +454,7 @@ private val SearchTarget.route: String?
 private fun previewEntries(): List<SearchEntry> = listOf(
     SearchEntry("tool:${ToolId.SOUND_LEVEL.name}", "声级计", "测环境噪声 · 声音", listOf("分贝")),
     SearchEntry("tool:${ToolId.PITCH.name}", "音调侦测", "唱歌、调音 · 声音", emptyList()),
-    SearchEntry("tool:${ToolId.AR_MEASURE.name}", "AR 测量", "尺寸与角度", emptyList()),
+    SearchEntry("tool:${ToolId.AR_MEASURE.name}", "AR 测量", "其他工具", emptyList()),
     SearchEntry("source:${DataSourceId.MICROPHONE.name}", "麦克风", "声音", emptyList()),
     SearchEntry("source:${DataSourceId.PRESSURE.name}", "气压计", "位置与导航", emptyList()),
 )

@@ -107,7 +107,7 @@ fun SonarScreen(
     modifier: Modifier = Modifier,
 ) {
     var showInfo by rememberSaveable { mutableStateOf(false) }
-    val category = Category.SIZE_ANGLE.color
+    val category = Category.SOUND.color
     val colors = ToolboxTheme.colors
     val motion = ToolboxTheme.motion
     val missing = stringResource(R.string.value_missing)
@@ -235,7 +235,7 @@ fun SonarScreen(
 /** 主读数区：状态、距离、回波延迟、回波图。 */
 @Composable
 private fun SonarPanel(state: SonarUiState, missing: String) {
-    val category = Category.SIZE_ANGLE.color
+    val category = Category.SOUND.color
     val colors = ToolboxTheme.colors
     val typography = ToolboxTheme.typography
     val statusText = stringResource(
@@ -336,7 +336,7 @@ private val PanelGap = 12.dp
 @Composable
 private fun FailurePanel(failure: MicFailure, onRetry: () -> Unit) {
     InstrumentPanel(
-        containerColor = Category.SIZE_ANGLE.color.container,
+        containerColor = Category.SOUND.color.container,
         verticalArrangement = Arrangement.spacedBy(18.dp),
     ) {
         Text(

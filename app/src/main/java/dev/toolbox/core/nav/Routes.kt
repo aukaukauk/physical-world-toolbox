@@ -56,8 +56,10 @@ object Routes {
     const val DTMF = "tool/dtmf"
     const val HEARING_TEST = "tool/hearing_test"
     const val RADIO_CLOCK = "tool/radio_clock"
+    const val SONAR = "tool/sonar"
+    const val PAIR_RANGING = "tool/pair_ranging"
 
-    // 运动与振动
+    // 运动与姿态
     const val G_METER = "tool/g_meter"
     const val ATTITUDE = "tool/attitude"
     const val VIBRATION = "tool/vibration"
@@ -65,18 +67,8 @@ object Routes {
     const val FREE_FALL = "tool/free_fall"
     const val ELEVATOR = "tool/elevator"
     const val INDOOR_TRACK = "tool/indoor_track"
-    const val DICE = "tool/dice"
-
-    // 尺寸与角度
-    const val RULER = "tool/ruler"
-    const val PROTRACTOR = "tool/protractor"
     const val HEIGHT = "tool/height"
-    const val AR_MEASURE = "tool/ar_measure"
-    const val SONAR = "tool/sonar"
-    const val WIFI_RTT = "tool/wifi_rtt"
-    const val UWB = "tool/uwb"
-    const val PAIR_RANGING = "tool/pair_ranging"
-    const val BLE_CS_RANGING = "tool/ble_cs_ranging"
+    const val SEXTANT = "tool/sextant"
 
     // 位置与导航
     const val ALTITUDE = "tool/altitude"
@@ -84,7 +76,6 @@ object Routes {
     const val SPEEDOMETER = "tool/speedometer"
     const val TRACK = "tool/track"
     const val SUN_MOON = "tool/sun_moon"
-    const val SEXTANT = "tool/sextant"
     const val SAT_PASS = "tool/sat_pass"
     const val VEHICLE_PERFORMANCE = "tool/vehicle_performance"
     const val GNSS_TIME = "tool/gnss_time"
@@ -120,6 +111,16 @@ object Routes {
     const val PASSPORT = "tool/passport"
     const val IR_LIBRARY = "tool/ir_library"
     const val IR_SHUTTER = "tool/ir_shutter"
+    const val WIFI_RTT = "tool/wifi_rtt"
+    const val UWB = "tool/uwb"
+    const val BLE_CS_RANGING = "tool/ble_cs_ranging"
+
+    // 其他工具
+    const val RULER = "tool/ruler"
+    const val PROTRACTOR = "tool/protractor"
+    const val AR_MEASURE = "tool/ar_measure"
+    const val DICE = "tool/dice"
+    const val NOISE_RNG = "tool/noise_rng"
 
     // 设备本体
     const val BATTERY = "tool/battery"
@@ -127,7 +128,6 @@ object Routes {
     const val SENSOR_LIST = "tool/sensor_list"
     const val AUDIO_CHECK = "tool/audio_check"
     const val INPUT_TEST = "tool/input_test"
-    const val NOISE_RNG = "tool/noise_rng"
 
     fun category(category: Category) = "category/${category.name}"
 
@@ -254,7 +254,14 @@ object Routes {
         ToolId.NOISE_RNG -> NOISE_RNG
     }
 
-    fun parseCategory(arg: String?): Category? = Category.entries.firstOrNull { it.name == arg }
+    /**
+     * 认不出的返回 null（导航图里这一页就不画）。拆掉的尺寸与角度可能还留在进程重建前保存的返回栈里，
+     * 落到接手它的颜色和直尺、量角器、AR 测量的其他工具。
+     */
+    fun parseCategory(arg: String?): Category? =
+        if (arg == REMOVED_SIZE_ANGLE) Category.OTHER else Category.entries.firstOrNull { it.name == arg }
+
+    private const val REMOVED_SIZE_ANGLE = "SIZE_ANGLE"
 
     /** 只认枚举里的数据源（v0.0.1 的写法）；任意传感器用 [parseSourceKey]。 */
     fun parseDataSource(arg: String?): DataSourceId? = parseSourceKey(arg)?.builtinId

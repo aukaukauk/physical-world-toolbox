@@ -139,8 +139,8 @@ private fun CategoryTileV2Preview() {
                 CategoryTile("声音", "10 个工具", c.sound, CategoryIcons.Sound, {})
             }
             ReadingCardRow {
-                CategoryTile("位置与导航", "7 个工具", c.position, CategoryIcons.Position, {})
-                CategoryTile("无线信号", "6 个工具", c.wireless, CategoryIcons.Wireless, {})
+                CategoryTile("无线信号", "24 个工具", c.wireless, CategoryIcons.Wireless, {})
+                CategoryTile("其他工具", "5 个工具", c.other, CategoryIcons.Other, {})
             }
             CategoryTile("设备本体", "3 个工具", c.device, CategoryIcons.Device, {}, Modifier.fillMaxWidth(), wide = true)
             CategoryBanner("光与色", "8 个工具 · 5 个测量，3 个发出", c.light, CategoryIcons.Light)

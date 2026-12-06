@@ -235,9 +235,10 @@ object SensorTypes {
             TYPE_DYNAMIC_SENSOR_META, R.string.sensor_type_dynamic_sensor_meta, null, emptyList(),
             PrimaryValue.NONE, Category.DEVICE,
         ),
+        // 折叠屏的铰链角度量的是手机自己，和距离感应一样算设备本体
         SensorTypeInfo(
             TYPE_HINGE_ANGLE, R.string.sensor_type_hinge_angle, R.string.unit_degree,
-            listOf(R.string.axis_hinge_angle), PrimaryValue.FIRST, Category.SIZE_ANGLE,
+            listOf(R.string.axis_hinge_angle), PrimaryValue.FIRST, Category.DEVICE,
         ),
         SensorTypeInfo(
             TYPE_HEAD_TRACKER, R.string.sensor_type_head_tracker, null,

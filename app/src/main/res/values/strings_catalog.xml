@@ -4,10 +4,10 @@
     <!-- 分类 -->
     <string name="category_light_color">光与色</string>
     <string name="category_sound">声音</string>
-    <string name="category_motion">运动与振动</string>
-    <string name="category_size_angle">尺寸与角度</string>
+    <string name="category_motion">运动与姿态</string>
     <string name="category_position">位置与导航</string>
     <string name="category_wireless">无线信号</string>
+    <string name="category_other">其他工具</string>
     <string name="category_device">设备本体</string>
 
     <!-- 方向 -->
@@ -19,13 +19,15 @@
     <string name="section_emit">发出</string>
     <string name="section_handy">随手量</string>
     <string name="section_ranging">测距</string>
+    <string name="section_angle">角度</string>
+    <string name="section_random">随机</string>
     <string name="section_tools">工具</string>
     <string name="section_note_no_permission">不需要权限</string>
     <string name="section_note_location">需要定位权限</string>
     <string name="section_note_light_measure">用摄像头的需要相机权限</string>
     <string name="section_note_sound_measure">需要麦克风权限</string>
     <string name="section_note_motion_measure">计步需要身体活动权限</string>
-    <string name="section_note_ranging">各自需要相机、麦克风或附近设备权限</string>
+    <string name="section_note_other_handy">AR 测量需要相机权限</string>
     <string name="section_lab">实验</string>
     <string name="section_gnss_signal">卫星信号</string>
     <string name="section_cell_wifi">蜂窝与 Wi-Fi</string>
@@ -37,6 +39,7 @@
     <string name="section_note_cell_wifi">信号地图不需要权限，其余需要定位权限</string>
     <string name="section_note_bt_nearby">需要附近设备或定位权限</string>
     <string name="section_note_bt_peripheral">需要附近设备权限</string>
+    <string name="section_note_wireless_ranging">需要附近设备或定位权限</string>
     <!-- 「9 个工具 · 6 个测量，3 个发出」：总数，后面跟各栏的「a 个X」用「，」连接 -->
     <string name="catalog_tool_count">%1$d 个工具</string>
     <string name="catalog_section_count">%1$d 个%2$s</string>
@@ -272,8 +275,12 @@
     <string name="tool_hearing_test_blurb">最高能听到几 kHz · 非医学检查</string>
     <string name="tool_radio_clock">电波钟对时</string>
     <string name="tool_radio_clock_blurb">模拟授时信号 · 因表而异</string>
+    <string name="tool_sonar">声呐测距</string>
+    <string name="tool_sonar_blurb">粗略 · 用扬声器和麦克风</string>
+    <string name="tool_pair_ranging">双机声学测距</string>
+    <string name="tool_pair_ranging_blurb">要两台手机 · 互相发声</string>
 
-    <!-- 工具：运动与振动 -->
+    <!-- 工具：运动与姿态 -->
     <string name="tool_g_meter">G 值仪表</string>
     <string name="tool_g_meter_blurb">三轴加速度，以 g 为单位</string>
     <string name="tool_attitude">姿态仪</string>
@@ -288,36 +295,13 @@
     <string name="tool_elevator_blurb">最高速度、加速度、走了几米</string>
     <string name="tool_indoor_track">室内步行轨迹</string>
     <string name="tool_indoor_track_blurb">数步子画路线，带上下楼</string>
-    <string name="tool_dice">物理骰子</string>
-    <string name="tool_dice_blurb">摇一摇掷骰子、抛硬币</string>
-
-    <!-- 工具：尺寸与角度 -->
     <string name="tool_level">水平仪</string>
     <string name="tool_level_card">水平仪 / 倾角仪</string>
     <string name="tool_level_blurb">平放测倾角，分辨率 0.1°</string>
-    <string name="tool_ruler">直尺</string>
-    <string name="tool_ruler_blurb">量比屏幕短的东西</string>
-    <string name="tool_protractor">量角器</string>
-    <string name="tool_protractor_blurb">在屏幕上量角度</string>
     <string name="tool_height_meter">测高仪</string>
     <string name="tool_height_meter_blurb">量树和楼的高度</string>
-    <string name="tool_ar_measure">AR 测量</string>
-    <string name="tool_ar_measure_tag">需 ARCore</string>
-    <string name="tool_ar_measure_blurb">距离、面积</string>
-    <string name="tool_sonar">声呐测距</string>
-    <string name="tool_sonar_blurb">粗略 · 用扬声器和麦克风</string>
-    <string name="tool_wifi_rtt">Wi-Fi RTT 测距</string>
-    <string name="tool_wifi_rtt_tag">需路由器支持 802.11mc</string>
-    <!-- 新稿里这张卡只有标签，没有说明 -->
-    <string name="tool_wifi_rtt_blurb" />
-    <string name="tool_uwb_ranging">UWB 测距</string>
-    <string name="tool_uwb_ranging_tag">机型少</string>
-    <string name="tool_uwb_ranging_blurb">要对端设备</string>
-    <string name="tool_pair_ranging">双机声学测距</string>
-    <string name="tool_pair_ranging_blurb">要两台手机 · 互相发声</string>
-    <string name="tool_ble_cs_ranging">蓝牙测距</string>
-    <string name="tool_ble_cs_ranging_tag">需蓝牙 6.0</string>
-    <string name="tool_ble_cs_ranging_blurb">要对端设备</string>
+    <string name="tool_sextant">电子六分仪</string>
+    <string name="tool_sextant_blurb">看北极星或正午太阳算纬度</string>
 
     <!-- 工具：位置与导航 -->
     <string name="tool_compass">指南针</string>
@@ -335,8 +319,6 @@
     <string name="tool_track_blurb">走一圈量距离和面积</string>
     <string name="tool_sun_moon">太阳 / 月亮</string>
     <string name="tool_sun_moon_blurb">方位、日出日落</string>
-    <string name="tool_sextant">电子六分仪</string>
-    <string name="tool_sextant_blurb">看北极星或正午太阳算纬度</string>
     <string name="tool_sat_pass">空间站过境</string>
     <string name="tool_sat_pass_blurb">何时升起、能否看见</string>
     <string name="tool_vehicle_performance">车辆性能计</string>
@@ -397,6 +379,29 @@
     <string name="tool_ir_shutter">红外快门</string>
     <string name="tool_ir_shutter_tag">需红外头</string>
     <string name="tool_ir_shutter_blurb">相机无线快门，间隔拍摄</string>
+    <string name="tool_wifi_rtt">Wi-Fi RTT 测距</string>
+    <string name="tool_wifi_rtt_tag">需路由器支持 802.11mc</string>
+    <!-- 新稿里这张卡只有标签，没有说明 -->
+    <string name="tool_wifi_rtt_blurb" />
+    <string name="tool_uwb_ranging">UWB 测距</string>
+    <string name="tool_uwb_ranging_tag">机型少</string>
+    <string name="tool_uwb_ranging_blurb">要对端设备</string>
+    <string name="tool_ble_cs_ranging">蓝牙测距</string>
+    <string name="tool_ble_cs_ranging_tag">需蓝牙 6.0</string>
+    <string name="tool_ble_cs_ranging_blurb">要对端设备</string>
+
+    <!-- 工具：其他工具 -->
+    <string name="tool_ruler">直尺</string>
+    <string name="tool_ruler_blurb">量比屏幕短的东西</string>
+    <string name="tool_protractor">量角器</string>
+    <string name="tool_protractor_blurb">在屏幕上量角度</string>
+    <string name="tool_ar_measure">AR 测量</string>
+    <string name="tool_ar_measure_tag">需 ARCore</string>
+    <string name="tool_ar_measure_blurb">距离、面积</string>
+    <string name="tool_dice">物理骰子</string>
+    <string name="tool_dice_blurb">摇一摇掷骰子、抛硬币</string>
+    <string name="tool_noise_rng">噪声随机数</string>
+    <string name="tool_noise_rng_blurb">把传感器的噪声变成随机数</string>
 
     <!-- 工具：设备本体 -->
     <string name="tool_battery">充电与电池</string>
@@ -409,6 +414,4 @@
     <string name="tool_audio_check_blurb">麦克风、近超声和实际频响</string>
     <string name="tool_input_test">手柄与键盘</string>
     <string name="tool_input_test_blurb">摇杆漂移、按键、震动</string>
-    <string name="tool_noise_rng">噪声随机数</string>
-    <string name="tool_noise_rng_blurb">把传感器的噪声变成随机数</string>
 </resources>

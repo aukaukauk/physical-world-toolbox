@@ -397,17 +397,20 @@ private fun LiveTiles(tiles: List<LiveTile>, live: () -> HomeLive, onTool: (Tool
     }
 }
 
-/** 七个分类色块，两列；设备本体单独一行横跨两列（新稿的最后一块）。 */
+/** 七个分类色块，两列；设备本体单独一行横跨两列（新稿的最后一块），排法见 [CategoryRowUi.of]。 */
 @Composable
 private fun CategoryGrid(tiles: List<CategoryTileUi>, onCategory: (Category) -> Unit, modifier: Modifier = Modifier) {
-    val (wide, normal) = tiles.partition { it.category == Category.DEVICE }
+    val rows = remember(tiles) { CategoryRowUi.of(tiles) }
     Column(modifier, verticalArrangement = Arrangement.spacedBy(ToolboxDimens.GridGap)) {
-        normal.chunked(2).forEach { row ->
-            ReadingCardRow {
-                row.forEach { HomeCategoryTile(it, onCategory, wide = false) }
+        rows.forEach { row ->
+            if (row.wide) {
+                row.tiles.forEach { HomeCategoryTile(it, onCategory, wide = true, modifier = Modifier.fillMaxWidth()) }
+            } else {
+                ReadingCardRow {
+                    row.tiles.forEach { HomeCategoryTile(it, onCategory, wide = false) }
+                }
             }
         }
-        wide.forEach { HomeCategoryTile(it, onCategory, wide = true, modifier = Modifier.fillMaxWidth()) }
     }
 }
 

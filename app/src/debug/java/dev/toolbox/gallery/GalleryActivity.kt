@@ -232,10 +232,10 @@ private fun GalleryScreen(
             listOf(
                 "light · 光与色" to cats.light,
                 "sound · 声音" to cats.sound,
-                "motion · 运动与振动" to cats.motion,
-                "size · 尺寸与角度" to cats.size,
+                "motion · 运动与姿态" to cats.motion,
                 "position · 位置与导航" to cats.position,
                 "wireless · 无线信号" to cats.wireless,
+                "other · 其他工具" to cats.other,
                 "device · 设备本体" to cats.device,
             ).forEach { (name, c) -> CategorySwatch(name, c) }
         }
@@ -243,7 +243,7 @@ private fun GalleryScreen(
         Section("字体") {
             TypeSample("displayTitle 34/800", type.displayTitle, "工具箱")
             TypeSample("pageTitle 20/800", type.pageTitle, "卫星天空图")
-            TypeSample("tileTitle 19/800", type.tileTitle, "尺寸与角度")
+            TypeSample("tileTitle 19/800", type.tileTitle, "运动与姿态")
             TypeSample("sheetTitle 18/800", type.sheetTitle, "说明卡")
             TypeSample("primaryButton 17/800", type.primaryButton, "锁定读数")
             TypeSample("cardTitle 16/800", type.cardTitle, "频谱")
@@ -372,13 +372,13 @@ private fun GalleryScreen(
                 Text("≈ 直射日光", style = type.bodyStrong, color = cats.light.onContainerSecondary)
             }
             var flat by remember { mutableStateOf(false) }
-            val stageColor = if (flat) colors.inkFill else cats.size.container
-            val mark = if (flat) cats.size.container else colors.ink
+            val stageColor = if (flat) colors.inkFill else cats.motion.container
+            val mark = if (flat) cats.motion.container else colors.ink
             InstrumentStage(stageColor, Modifier.pressable { flat = !flat }) {
                 StatusChip(
                     text = if (flat) "已水平" else "未水平",
-                    containerColor = if (flat) cats.size.container else colors.inkFill,
-                    contentColor = if (flat) colors.ink else cats.size.container,
+                    containerColor = if (flat) cats.motion.container else colors.inkFill,
+                    contentColor = if (flat) colors.ink else cats.motion.container,
                     modifier = Modifier.align(Alignment.TopStart).padding(18.dp),
                 )
                 val ring by animateDpAsState(if (flat) 84.dp * 1.18f else 84.dp, ToolboxTheme.motion.stateEmphasis(), label = "ring")

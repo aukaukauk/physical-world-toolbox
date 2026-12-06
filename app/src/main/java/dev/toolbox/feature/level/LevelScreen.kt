@@ -90,7 +90,7 @@ fun LevelScreen(
     modifier: Modifier = Modifier,
 ) {
     var showInfo by rememberSaveable { mutableStateOf(false) }
-    val category = Category.SIZE_ANGLE.color
+    val category = Category.MOTION.color
     val colors = ToolboxTheme.colors
     val available = state.sensor != LevelSensor.NONE
     // 调平的那一刻轻轻一下，和仪表区反色同一个判定；离开 1° 以外才重新上膛，报出后 0.4 s 内的抖动不算离开
@@ -178,7 +178,7 @@ fun LevelScreen(
  */
 @Composable
 private fun LevelStage(state: LevelUiState, bubble: () -> LevelBubble) {
-    val category = Category.SIZE_ANGLE.color
+    val category = Category.MOTION.color
     val colors = ToolboxTheme.colors
     val motion = ToolboxTheme.motion
     val level = state.isLevel

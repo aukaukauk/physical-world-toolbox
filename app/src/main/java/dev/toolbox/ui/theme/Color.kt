@@ -56,7 +56,7 @@ class ToolboxColors internal constructor(
     /** 多轴曲线的 Y 分量（蓝色实线）。card 上 4.8:1。 */
     val seriesY: Color,
     /**
-     * 多轴曲线的 Z 分量（绿色实线）。card 上 4.9:1。不借用尺寸与角度那一对绿：色块太浅（card 上 1.6:1），
+     * 多轴曲线的 Z 分量（绿色实线）。card 上 4.9:1。不借用其他工具那一对绿：色块太浅（card 上 1.6:1），
      * 色块上的深色文字色又太暗，细线看上去和 ink 的合成值粗线分不开。
      */
     val seriesZ: Color,
@@ -95,19 +95,19 @@ class CategoryColors internal constructor(
     val light: CategoryColor,
     /** 声音。ink 7.8:1，次要文字 8.8:1。 */
     val sound: CategoryColor,
-    /** 运动与振动。ink 7.9:1，次要文字 9.1:1。 */
+    /** 运动与姿态。ink 7.9:1，次要文字 9.1:1。 */
     val motion: CategoryColor,
-    /** 尺寸与角度。ink 8.2:1，次要文字 7.8:1。 */
-    val size: CategoryColor,
     /** 位置与导航。ink 8.1:1，次要文字 8.3:1。 */
     val position: CategoryColor,
     /** 无线信号。ink 7.8:1，次要文字 8.7:1。 */
     val wireless: CategoryColor,
+    /** 其他工具，沿用拆掉的「尺寸与角度」那一对绿。ink 8.2:1，次要文字 7.8:1。 */
+    val other: CategoryColor,
     /** 设备本体。ink 8.0:1，次要文字 8.9:1。 */
     val device: CategoryColor,
 ) {
     /** 按首页排列顺序列出全部七个分类色。 */
-    val all: List<CategoryColor> get() = listOf(light, sound, motion, size, position, wireless, device)
+    val all: List<CategoryColor> get() = listOf(light, sound, motion, position, wireless, other, device)
 }
 
 internal val Ink = Color(0xFF2A2E47)
@@ -146,6 +146,7 @@ internal val DefaultColors = ToolboxColors(
  * - v3 把七个色拉到同一档明度和彩度（OKLCH L 0.835、C 0.06；黄色天生更亮，L 0.87、C 0.08；设备本体是灰，C 0.012），
  *   只留色相不同：带一点灰，放在一起不再有哪一个跳出来。
  *   v2：光与色 #F7D46C、声音 #F19376、运动 #B8ABF1、尺寸 #91DCBB、位置 #8BC3F2、无线 #F4A6CC、设备 #CDD5DE。
+ * 「尺寸」是后来拆掉的尺寸与角度，那一对绿原样留给了其他工具。
  *
  * v3 同时调了上面的固定颜色，整体变柔：
  * - 页面底色和卡片从冷灰配纯白（#F2F4F7 / #FFFFFF）换成同一点暖色相的暖白（#F4F2EE / #FEFCF9），底槽、图形里的灰跟着变暖；
@@ -157,8 +158,8 @@ internal val DefaultCategoryColors = CategoryColors(
     light = CategoryColor(Color(0xFFE8D397), Color(0xFF3D3206)),
     sound = CategoryColor(Color(0xFFEDBCAD), Color(0xFF47190B)),
     motion = CategoryColor(Color(0xFFC9C2ED), Color(0xFF251A57)),
-    size = CategoryColor(Color(0xFFA5D6BF), Color(0xFF0D3B28)),
     position = CategoryColor(Color(0xFFA9CEEE), Color(0xFF0B2F4D)),
     wireless = CategoryColor(Color(0xFFE8BACF), Color(0xFF4D0F30)),
+    other = CategoryColor(Color(0xFFA5D6BF), Color(0xFF0D3B28)),
     device = CategoryColor(Color(0xFFC3CAD1), Color(0xFF1F2937)),
 )

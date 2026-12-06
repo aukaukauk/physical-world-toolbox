@@ -168,12 +168,12 @@ internal fun V2Sections() {
             CategoryTile("声音", "10 个工具", cats.sound, CategoryIcons.Sound, {})
         }
         ReadingCardRow {
-            CategoryTile("运动与振动", "4 个工具", cats.motion, CategoryIcons.Motion, {})
-            CategoryTile("尺寸与角度", "8 个工具", cats.size, CategoryIcons.Size, {})
+            CategoryTile("运动与姿态", "10 个工具", cats.motion, CategoryIcons.Motion, {})
+            CategoryTile("位置与导航", "12 个工具", cats.position, CategoryIcons.Position, {})
         }
         ReadingCardRow {
-            CategoryTile("位置与导航", "7 个工具", cats.position, CategoryIcons.Position, {})
-            CategoryTile("无线信号", "6 个工具", cats.wireless, CategoryIcons.Wireless, {})
+            CategoryTile("无线信号", "24 个工具", cats.wireless, CategoryIcons.Wireless, {})
+            CategoryTile("其他工具", "5 个工具", cats.other, CategoryIcons.Other, {})
         }
         CategoryTile("设备本体", "3 个工具", cats.device, CategoryIcons.Device, {}, Modifier.fillMaxWidth(), wide = true)
         CategoryBanner("光与色", "8 个工具 · 5 个测量，3 个发出", cats.light, CategoryIcons.Light)
@@ -210,9 +210,9 @@ internal fun V2Sections() {
         }
         PillRow(label = "用到它的工具") {
             ToolPill("G 值仪表", cats.motion.container, {})
-            ToolPill("水平仪", cats.size.container, {})
+            ToolPill("水平仪", cats.motion.container, {})
             ToolPill("振动频谱", cats.motion.container, {}, statusLabel = "待做")
-            ToolPill("AR 测量", cats.size.container, {}, statusLabel = "本机不支持")
+            ToolPill("AR 测量", cats.other.container, {}, statusLabel = "本机不支持")
         }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Tag("不需要权限")
@@ -527,8 +527,8 @@ internal fun DemoHomeScreen() {
                     }
                     val tiles = listOf(
                         Triple("光与色", cats.light, CategoryIcons.Light), Triple("声音", cats.sound, CategoryIcons.Sound),
-                        Triple("运动与振动", cats.motion, CategoryIcons.Motion), Triple("尺寸与角度", cats.size, CategoryIcons.Size),
-                        Triple("位置与导航", cats.position, CategoryIcons.Position), Triple("无线信号", cats.wireless, CategoryIcons.Wireless),
+                        Triple("运动与姿态", cats.motion, CategoryIcons.Motion), Triple("位置与导航", cats.position, CategoryIcons.Position),
+                        Triple("无线信号", cats.wireless, CategoryIcons.Wireless), Triple("其他工具", cats.other, CategoryIcons.Other),
                     )
                     tiles.chunked(2).forEach { row ->
                         ReadingCardRow { row.forEach { (n, c, i) -> CategoryTile(n, "9 个工具", c, i, {}) } }

@@ -143,7 +143,7 @@ fun ArMeasureScreen(
     camera: @Composable BoxScope.() -> Unit = {},
 ) {
     var showInfo by rememberSaveable { mutableStateOf(false) }
-    val category = Category.SIZE_ANGLE.color
+    val category = Category.OTHER.color
     val missing = stringResource(R.string.value_missing)
     val labels = rememberValueLabels()
     val ready = state.availability == ArAvailability.Ready && permission.isReady
@@ -262,7 +262,7 @@ private fun MeasurePanel(
     onClear: () -> Unit,
     camera: @Composable BoxScope.() -> Unit,
 ) {
-    val category = Category.SIZE_ANGLE.color
+    val category = Category.OTHER.color
     val colors = ToolboxTheme.colors
     val typography = ToolboxTheme.typography
     val headline = labels.of(state.headline)
@@ -377,7 +377,7 @@ private fun AvailabilityPanel(availability: ArAvailability, onInstall: () -> Uni
 
 @Composable
 private fun MessagePanel(title: String?, text: String, action: String? = null, onAction: () -> Unit = {}) {
-    val category = Category.SIZE_ANGLE.color
+    val category = Category.OTHER.color
     val colors = ToolboxTheme.colors
     val typography = ToolboxTheme.typography
     InstrumentPanel(containerColor = category.container, verticalArrangement = Arrangement.spacedBy(14.dp)) {

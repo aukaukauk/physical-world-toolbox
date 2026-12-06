@@ -102,7 +102,7 @@ fun PairRangeScreen(
     modifier: Modifier = Modifier,
 ) {
     var showInfo by rememberSaveable { mutableStateOf(false) }
-    val category = Category.SIZE_ANGLE.color
+    val category = Category.SOUND.color
     val colors = ToolboxTheme.colors
     val typography = ToolboxTheme.typography
     val motion = ToolboxTheme.motion
@@ -249,7 +249,7 @@ fun PairRangeScreen(
 /** 主读数区：状态、归零与否（或回应不准）、距离、说明、停止原因。 */
 @Composable
 private fun PairPanel(state: PairUiState, missing: String) {
-    val category = Category.SIZE_ANGLE.color
+    val category = Category.SOUND.color
     val colors = ToolboxTheme.colors
     val typography = ToolboxTheme.typography
     val status = state.status
@@ -328,7 +328,7 @@ private val PanelGap = 12.dp
 @Composable
 private fun FailurePanel(failure: MicFailure, onRetry: () -> Unit) {
     InstrumentPanel(
-        containerColor = Category.SIZE_ANGLE.color.container,
+        containerColor = Category.SOUND.color.container,
         verticalArrangement = Arrangement.spacedBy(18.dp),
     ) {
         Text(

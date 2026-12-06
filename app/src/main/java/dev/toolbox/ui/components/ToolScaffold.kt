@@ -561,7 +561,7 @@ private fun ToolTopBarLongTitlePreview() {
 private fun ToolScaffoldPreview() {
     ToolboxTheme(reducedMotion = true) {
         var info by remember { mutableStateOf(false) }
-        val size = ToolboxTheme.categories.size
+        val category = ToolboxTheme.categories.motion
         ToolScaffold(
             title = "水平仪",
             onBack = {},
@@ -578,14 +578,14 @@ private fun ToolScaffoldPreview() {
                 InfoSheet(
                     visible = info,
                     onDismiss = { info = false },
-                    accentColor = size.container,
+                    accentColor = category.container,
                     title = "说明卡",
                     closeContentDescription = "关闭说明卡",
                     rows = listOf(InfoSheetRow("能测什么", "手机平放时，表面相对水平面的倾斜角度。")),
                 )
             },
         ) {
-            InstrumentStage(size.container) {
+            InstrumentStage(category.container) {
                 StatusChip("未水平", Modifier.align(Alignment.TopStart).padding(18.dp))
             }
             ReadingCardRow {
