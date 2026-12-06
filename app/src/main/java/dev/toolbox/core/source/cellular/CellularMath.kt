@@ -244,6 +244,25 @@ object CellularMath {
         else -> null
     }
 
+    /** [CellularReading.signalsNanos] 不知道多旧时用的值：离现在足够远，「多新才算」的判断一律不成立，相减也不会溢出。 */
+    const val SIGNAL_TIME_UNKNOWN = Long.MIN_VALUE / 2
+
+    /**
+     * 一份信号（`SignalStrength`）是什么时候报上来的（`elapsedRealtimeNanos` 基准）。
+     *
+     * 系统缓存着最近一份：`getSignalStrength()` 读到的、登记回调时系统立即重放的，都可能是几分钟前的。
+     * Android 11 起信号自带系统收到它时打的时间戳（`getTimestampMillis()`，`elapsedRealtime` 基准，复制、跨进程都保留），
+     * 照它算，比现在还晚的按现在。Android 10 没有时间戳：缓存里来的（[cached]）不知道多旧，其余是刚变了才报的，按现在。
+     *
+     * @param stampMillis 信号自带的时间戳；Android 10 为 null，0 当作没有。
+     * @param cached 这份是从缓存里来的（第一次读、登记后系统重放的那一次），不是刚变了才报的。
+     */
+    fun signalNanos(stampMillis: Long?, cached: Boolean, nowNanos: Long): Long = when {
+        stampMillis != null && stampMillis > 0L -> minOf(stampMillis * 1_000_000L, nowNanos)
+        cached -> SIGNAL_TIME_UNKNOWN
+        else -> nowNanos
+    }
+
     /**
      * 拼一条读数。不在服务中时不带信号（不把断网前的最后一个值当成现在的）。
      *

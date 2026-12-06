@@ -149,6 +149,30 @@ class CellularMathTest {
         assertEquals(CellDisplayUnavailable.FAILED, CellularMath.displayFailure(IllegalArgumentException()))
     }
 
+    // ── 信号的时间 ──
+
+    @Test
+    fun `a signal keeps the time stamped on it`() {
+        val sec = 1_000_000_000L
+        val now = 300 * sec
+        // Android 11 起：系统缓存里来的旧信号保留原来的时间（4 分钟前），不当成刚收到
+        assertEquals(60 * sec, CellularMath.signalNanos(stampMillis = 60_000L, cached = true, nowNanos = now))
+        assertEquals(299 * sec, CellularMath.signalNanos(stampMillis = 299_000L, cached = false, nowNanos = now))
+        // 时间戳比现在还晚：按现在
+        assertEquals(now, CellularMath.signalNanos(stampMillis = 301_000L, cached = false, nowNanos = now))
+    }
+
+    @Test
+    fun `without a stamp only a change callback counts as now`() {
+        val now = 300_000_000_000L
+        // Android 10：刚变了才报的按现在，缓存里来的不知道多旧
+        assertEquals(now, CellularMath.signalNanos(stampMillis = null, cached = false, nowNanos = now))
+        assertEquals(CellularMath.SIGNAL_TIME_UNKNOWN, CellularMath.signalNanos(stampMillis = null, cached = true, nowNanos = now))
+        // 时间戳是 0 当作没有
+        assertEquals(CellularMath.SIGNAL_TIME_UNKNOWN, CellularMath.signalNanos(stampMillis = 0L, cached = true, nowNanos = now))
+        assertEquals(now, CellularMath.signalNanos(stampMillis = 0L, cached = false, nowNanos = now))
+    }
+
     // ── 小区身份 ──
 
     private val anchor = CellIdentityInfo(CellRat.LTE, true, listOf(3), pci = 214, channel = 1650, bandwidthKhz = 20_000)

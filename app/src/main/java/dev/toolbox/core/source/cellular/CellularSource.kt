@@ -70,8 +70,9 @@ import java.util.concurrent.Executor
  * @property signals 在服务中时的全部各路信号（5G NSA 时有 LTE 和 NR 两路）；不在服务中时为空。
  * @property cellBandwidthsKhz 服务状态里报的各载波带宽（kHz，`ServiceState.getCellBandwidths()`），载波聚合时有几个；
  *   很多调制解调器不报，为空。
- * @property signalsNanos [signals] 是什么时候从信号回调拿到的（`elapsedRealtimeNanos`）。服务状态变化也会发一条读数，
- *   那时 [timestampNanos] 是新的，[signals] 却还是上一次信号回调留下的；要判断信号本身新不新得看这个。
+ * @property signalsNanos [signals] 是什么时候报上来的（`elapsedRealtimeNanos`，见 [CellularMath.signalNanos]）；不知道多旧时是
+ *   [CellularMath.SIGNAL_TIME_UNKNOWN]。服务状态变化也会发一条读数，那时 [timestampNanos] 是新的，[signals] 却还是上一次
+ *   信号回调留下的；系统缓存里读到、重放的信号也可能早就过时。要判断信号本身新不新得看这个。
  */
 data class CellularReading(
     val state: CellState?,
@@ -220,8 +221,12 @@ class CellularSource(
         val slot = if (validSub) SubscriptionManager.getSlotIndex(subId).takeIf { it >= 0 } else null
 
         // 两个回调在同一条线程上按顺序来；第一次读在注册之前，所以不用加锁
-        var signals: List<CellSignal> = runCatching { tm.signalStrength?.toSignals() }.getOrNull().orEmpty()
-        var signalsNanos = SystemClock.elapsedRealtimeNanos()
+        val first = runCatching { tm.signalStrength }.getOrNull()
+        var signals: List<CellSignal> = runCatching { first?.toSignals() }.getOrNull().orEmpty()
+        // 第一次读到的是系统缓存的那份，可能早就过时：按它自己的时间算
+        var signalsNanos = first?.receivedNanos(cached = true) ?: SystemClock.elapsedRealtimeNanos()
+        // 登记后系统马上把缓存的那份重放一次，第一次信号回调就是它
+        var replayed = false
         var service: Int? = null
         var bandwidths: List<Int> = emptyList()
         fun publish() {
@@ -239,7 +244,8 @@ class CellularSource(
 
         val onSignal: (SignalStrength) -> Unit = {
             signals = it.toSignals()
-            signalsNanos = SystemClock.elapsedRealtimeNanos()
+            signalsNanos = it.receivedNanos(cached = !replayed)
+            replayed = true
             publish()
         }
         val onService: (ServiceState) -> Unit = {
@@ -583,6 +589,13 @@ private class LegacySignalListener(
 
 /** 系统的信号强度 → 各路信号，范围外的值去掉。 */
 internal fun SignalStrength.toSignals(): List<CellSignal> = cellSignalStrengths.mapNotNull { it.toSignal() }
+
+/** 这份信号是什么时候报上来的；Android 11 起用它自带的时间戳（见 [CellularMath.signalNanos]）。 */
+private fun SignalStrength.receivedNanos(cached: Boolean): Long = CellularMath.signalNanos(
+    stampMillis = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) timestampMillis else null,
+    cached = cached,
+    nowNanos = SystemClock.elapsedRealtimeNanos(),
+)
 
 /** 一路信号强度 → [CellSignal]，范围外的值去掉。不认识的类型为 null。 */
 internal fun CellSignalStrength.toSignal(): CellSignal? {

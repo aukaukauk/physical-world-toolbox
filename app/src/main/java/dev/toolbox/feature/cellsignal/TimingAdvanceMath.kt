@@ -90,7 +90,8 @@ data class TaHero(val text: TaDistanceText, val below: Boolean)
  * 服务基站的 TA，取值顺序：
  * 1. 小区列表里的服务小区（制式是 LTE 或 GSM）：每 3 秒主动向调制解调器要一次，没有连接时会如实变回空；
  * 2. 信号回调里的 LTE、再 GSM 一路，只认 [TimingAdvanceMath.SIGNAL_FRESH_NANOS] 之内的；按信号本身的时间
- *    （[CellularReading.signalsNanos]）算，服务状态变化发的读数时间戳是新的，带的却是旧信号；
+ *    （[CellularReading.signalsNanos]）算，服务状态变化发的读数时间戳是新的，带的却是旧信号，
+ *    进页面时从系统缓存里拿到的信号也可能是几分钟前的；
  * 3. 都没有时，5G 一路的原始值（信号回调里的，或服务小区本身就是 NR 时它的），不换算距离。
  * 有距离时顺带填上 5G 一路的原始值（NSA）。
  *

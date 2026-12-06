@@ -128,6 +128,23 @@ class TimingAdvanceMathTest {
     }
 
     @Test
+    fun `a cached signal replayed on entering the page keeps its old time`() {
+        // 进页面时读到、登记时系统重放的是 40 秒前收到的那份：读数时间是现在，信号的时间按它自带的时间戳
+        val signalsNanos = CellularMath.signalNanos(stampMillis = (now - 40 * sec) / 1_000_000L, cached = true, nowNanos = now)
+        val replayed = CellularMath.reading(
+            CellState.IN_SERVICE, listOf(CellSignal(CellRat.LTE, -97, timingAdvance = 12)), 0, now, emptyList(), signalsNanos,
+        )
+        assertNull(servingTa(replayed, row(CellRat.LTE, null), now))
+        // Android 10 没有时间戳：缓存里来的不知道多旧，也不算
+        val unknown = reading(CellSignal(CellRat.LTE, -97, timingAdvance = 12)).copy(signalsNanos = CellularMath.SIGNAL_TIME_UNKNOWN)
+        assertNull(servingTa(unknown, null, now))
+        // 之后真的变了才报的一份（时间戳是 2 秒前）照常用
+        val fresh = reading(CellSignal(CellRat.LTE, -97, timingAdvance = 12))
+            .copy(signalsNanos = CellularMath.signalNanos(stampMillis = (now - 2 * sec) / 1_000_000L, cached = false, nowNanos = now))
+        assertEquals(12, servingTa(fresh, null, now)?.value)
+    }
+
+    @Test
     fun `signal time defaults to the reading time and passes through`() {
         val plain = CellularMath.reading(CellState.IN_SERVICE, listOf(CellSignal(CellRat.LTE, -97)), 0, now)
         assertEquals(now, plain.signalsNanos)
