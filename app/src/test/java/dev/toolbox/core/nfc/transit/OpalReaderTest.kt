@@ -193,7 +193,7 @@ class OpalReaderTest {
         assertEquals(TransitFactValue.Count(0), factsOf(cardOf(opalFile(trips = 0)))[TransitFactKey.WEEKLY_TRIPS])
         assertEquals(TransitFactValue.Flag(true), factsOf(cardOf(opalFile(blocked = 1)))[TransitFactKey.BLOCKED])
         assertEquals(TransitFactValue.Flag(false), factsOf(cardOf(opalFile(autoTopUp = 0)))[TransitFactKey.AUTO_TOP_UP])
-        // 行的顺序固定：上次刷卡、上次乘坐、本周行程、自动充值、卡状态
+        // 行的顺序固定：上次刷卡、上次乘坐、计费行程、自动充值、卡状态
         assertEquals(
             listOf(
                 TransitFactKey.LAST_TAP,

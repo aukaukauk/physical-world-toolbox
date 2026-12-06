@@ -766,6 +766,15 @@ private fun factText(fact: TransitFact): String = when (val text = fact.text()) 
     is TransitFactText.ArrayItem -> text.pick(stringArrayResource(text.id))
 }
 
+/** 有效期一行的值，写法见 [validityText]；两个日期都没有时为 null。 */
+@Composable
+private fun validityValue(card: TransitCard): String? = when (val text = card.validityText()) {
+    is TransitValidityText.Range -> stringResource(R.string.nfc_valid_range, text.from, text.until)
+    is TransitValidityText.Since -> stringResource(R.string.nfc_transit_valid_from, text.from)
+    is TransitValidityText.Until -> text.until
+    null -> null
+}
+
 @Composable
 private fun noticeText(notice: TransitNotice): String = stringResource(
     when (notice) {
@@ -804,15 +813,7 @@ private fun TransitCardView(card: TransitCard) {
                 TransitRow.CardNumber ->
                     add(stringResource(R.string.nfc_key_card_number) to (formatCardNumber(card.cardNumber) ?: missing))
                 is TransitRow.Fact -> add(factName(row.fact.key) to factText(row.fact))
-                TransitRow.Validity -> {
-                    val from = formatDate(card.validFrom)
-                    val until = formatDate(card.validUntil)
-                    val valid = when {
-                        from != null && until != null -> stringResource(R.string.nfc_valid_range, from, until)
-                        else -> until ?: from ?: missing
-                    }
-                    add(stringResource(R.string.nfc_key_valid) to valid)
-                }
+                TransitRow.Validity -> add(stringResource(R.string.nfc_key_valid) to (validityValue(card) ?: missing))
             }
         }
     }
@@ -1345,7 +1346,7 @@ private fun NfcTransitCashbeePreview() = NfcPreviewFrame(
     ),
 )
 
-/** Opal：没有有效期和记录卡；卡号下面是最后一次刷卡的情况、本周计费行程、自动充值和卡状态。 */
+/** Opal：没有有效期和记录卡；卡号下面是最后一次刷卡的情况、那一周的计费行程、自动充值和卡状态。 */
 private val previewOpalCard = TransitCard(
     scheme = TransitScheme.OPAL,
     cardNumber = "3085220123456783",
@@ -1377,7 +1378,7 @@ private fun NfcTransitOpalBlockedPreview() = NfcPreviewFrame(
                     cardNumber = null,
                     balanceMinor = -182,
                     gaps = listOf(TransitGap(TransitPart.CARD_INFO, TransitGap.Cause.IMPLAUSIBLE)),
-                    // 交通方式是保留值时没有「上次乘坐」一行；本周行程到 15 写「15 次或更多」
+                    // 交通方式是保留值时没有「上次乘坐」一行；计费行程到 15 写「15 次或更多」
                     facts = listOf(
                         TransitFact(TransitFactKey.LAST_TAP, TransitFactValue.Moment(LocalDateTime.of(2026, 11, 28, 23, 59))),
                         TransitFact(TransitFactKey.WEEKLY_TRIPS, TransitFactValue.Count(15)),

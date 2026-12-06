@@ -41,6 +41,8 @@
     <string name="nfc_transit_unit_aud">澳元</string>
     <string name="nfc_transit_unit_usd">美元</string>
     <string name="nfc_transit_balance_missing">余额没有读到</string>
+    <!-- 只读到启用日、没有到期日时有效期一行的写法，和「%1$s 至 %2$s」对应 -->
+    <string name="nfc_transit_valid_from">%1$s 起</string>
     <string name="nfc_transit_multi">这张卡上读到 %1$d 个交通应用，下面分开列出，余额各算各的。</string>
     <string name="nfc_transit_tx_balance_after">余额 %1$s</string>
     <string name="nfc_transit_code_from_to">进 %1$s 出 %2$s</string>
@@ -69,7 +71,7 @@
     <string name="nfc_transit_fact_serial_raw">应用序列号</string>
     <string name="nfc_transit_fact_last_tap">上次刷卡</string>
     <string name="nfc_transit_fact_last_mode">上次乘坐</string>
-    <string name="nfc_transit_fact_weekly_trips">本周计费行程</string>
+    <string name="nfc_transit_fact_weekly_trips">上次刷卡那周的计费行程</string>
     <string name="nfc_transit_fact_auto_top_up">自动充值</string>
     <string name="nfc_transit_fact_blocked">卡状态</string>
     <!-- Opal 的交通方式，按卡里的代码 0、1、2 排 -->
