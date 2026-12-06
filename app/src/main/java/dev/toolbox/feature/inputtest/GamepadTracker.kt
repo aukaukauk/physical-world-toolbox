@@ -4,8 +4,17 @@ import dev.toolbox.core.source.SampleRateMeter
 import kotlin.math.max
 import kotlin.math.min
 
-/** 一个扳机：当前值、系统声明的轴，和见过的最小、最大值（还没收到过数据时为 null）。 */
-data class TriggerView(val value: Float, val axis: AxisInfo, val seenMin: Float?, val seenMax: Float?) {
+/**
+ * 一个扳机：当前值（还没收到过数据时是 NaN）、系统声明的轴，和见过的最小、最大值（还没收到过数据时为 null）。
+ * [released] 是最近一次按过一半、松开并停稳以后回到的最低值；还没有按下再松开过时为 null。
+ */
+data class TriggerView(
+    val value: Float,
+    val axis: AxisInfo,
+    val seenMin: Float?,
+    val seenMax: Float?,
+    val released: Float?,
+) {
     /** 当前值在声明范围里的位置，0..1，画横条用。 */
     val fraction: Float
         get() {
@@ -24,10 +33,10 @@ data class TriggerView(val value: Float, val axis: AxisInfo, val seenMin: Float?
             return top.takeIf { f in SHORT_LOW..SHORT_HIGH }
         }
 
-    /** 见过的最小值离静止位置（范围下限）超过 2% 时给出这个值：松开后停不回去。 */
+    /** 松开后回到的位置离范围下限超过 2% 时给出这个值：松开后停不回去。 */
     val restsAbove: Float?
         get() {
-            val bottom = seenMin ?: return null
+            val bottom = released ?: return null
             val span = axis.max - axis.min
             if (span <= 0f) return null
             return bottom.takeIf { (it - axis.min) / span > REST_MARGIN }
@@ -62,6 +71,13 @@ class GamepadTracker(val axes: List<AxisInfo>, private val keys: KeyTracker) {
 
     private val triggerMin = floatArrayOf(Float.NaN, Float.NaN)
     private val triggerMax = floatArrayOf(Float.NaN, Float.NaN)
+    private val triggerAxes: Array<AxisInfo?> = arrayOf(layout.leftTrigger?.let(::axisInfo), layout.rightTrigger?.let(::axisInfo))
+
+    // 松开后回到哪里：按过一半算按下；松开后的最低值和它出现的时间；上一次已经停稳的结果（按着、正在回落时照旧显示它）
+    private val triggerHeld = booleanArrayOf(false, false)
+    private val releaseMin = floatArrayOf(Float.NaN, Float.NaN)
+    private val releaseMillis = longArrayOf(0L, 0L)
+    private val settledRelease = floatArrayOf(Float.NaN, Float.NaN)
 
     private val rate = SampleRateMeter(capacity = RATE_CAPACITY)
     private var lastSampleMillis = NO_SAMPLE
@@ -74,10 +90,10 @@ class GamepadTracker(val axes: List<AxisInfo>, private val keys: KeyTracker) {
     fun onSample(timeMillis: Long, sample: FloatArray) {
         val n = min(sample.size, values.size)
         sample.copyInto(values, endIndex = n)
-        layout.left?.let { left?.add(value(it.x), value(it.y)) }
-        layout.right?.let { right?.add(value(it.x), value(it.y)) }
-        layout.leftTrigger?.let { track(0, value(it)) }
-        layout.rightTrigger?.let { track(1, value(it)) }
+        layout.left?.let { left?.follow(value(it.x), value(it.y)) }
+        layout.right?.let { right?.follow(value(it.x), value(it.y)) }
+        layout.leftTrigger?.let { track(0, value(it), timeMillis) }
+        layout.rightTrigger?.let { track(1, value(it), timeMillis) }
         rate.onSample(timeMillis * NANOS_PER_MILLI)
         lastSampleMillis = timeMillis
         samples++
@@ -106,11 +122,21 @@ class GamepadTracker(val axes: List<AxisInfo>, private val keys: KeyTracker) {
         return rate.rate()
     }
 
-    fun trigger(left: Boolean): TriggerView? {
+    /** [nowMillis] 和采样时间同一个基准：松开以后停稳了没有，按它算。 */
+    fun trigger(left: Boolean, nowMillis: Long): TriggerView? {
         val axis = (if (left) layout.leftTrigger else layout.rightTrigger) ?: return null
-        val info = axes[index.getValue(axis)]
+        val info = axisInfo(axis)
         val i = if (left) 0 else 1
-        return TriggerView(value(axis), info, triggerMin[i].takeIf { !it.isNaN() }, triggerMax[i].takeIf { !it.isNaN() })
+        // 还没收到过采样时数组里是初值 0，不是读数（推测出来的 −1..1 扳机会画成半满）
+        val current = if (samples == 0L) Float.NaN else value(axis)
+        val released = if (releaseSettled(i, nowMillis)) releaseMin[i] else settledRelease[i]
+        return TriggerView(
+            current,
+            info,
+            triggerMin[i].takeIf { !it.isNaN() },
+            triggerMax[i].takeIf { !it.isNaN() },
+            released.takeIf { !it.isNaN() },
+        )
     }
 
     /** 清掉两个摇杆的轨迹和圆度统计。 */
@@ -124,11 +150,40 @@ class GamepadTracker(val axes: List<AxisInfo>, private val keys: KeyTracker) {
         hat = emptySet()
     }
 
-    private fun track(i: Int, v: Float) {
+    private fun axisInfo(axis: Int): AxisInfo = axes[index.getValue(axis)]
+
+    /** 摇杆没动就不往轨迹里加点：只动别的轴时，这个摇杆的轨迹不该被它静止位置的重复点挤掉。 */
+    private fun StickTracker.follow(x: Float, y: Float) {
+        if (!hasData || x != this.x || y != this.y) add(x, y)
+    }
+
+    private fun track(i: Int, v: Float, timeMillis: Long) {
         if (!v.isFinite()) return
         triggerMin[i] = if (triggerMin[i].isNaN()) v else min(triggerMin[i], v)
         triggerMax[i] = if (triggerMax[i].isNaN()) v else max(triggerMax[i], v)
+        val axis = triggerAxes[i] ?: return
+        val span = axis.max - axis.min
+        if (span <= 0f) return
+        if ((v - axis.min) / span > PRESSED_FRACTION) {
+            // 又按下去了：上一次松开要是已经停稳就留着它，这一次松开停稳以后再换
+            if (!triggerHeld[i]) {
+                if (releaseSettled(i, timeMillis)) settledRelease[i] = releaseMin[i]
+                triggerHeld[i] = true
+                releaseMin[i] = Float.NaN
+            }
+        } else if (triggerHeld[i]) {
+            triggerHeld[i] = false
+            releaseMin[i] = v
+            releaseMillis[i] = timeMillis
+        } else if (!releaseMin[i].isNaN() && v < releaseMin[i]) {
+            releaseMin[i] = v
+            releaseMillis[i] = timeMillis
+        }
     }
+
+    /** 松开以后最低值已经 [RELEASE_SETTLE_MILLIS] 没再往下走：回落走完了，这个值就是停下的位置。 */
+    private fun releaseSettled(i: Int, nowMillis: Long): Boolean =
+        !triggerHeld[i] && !releaseMin[i].isNaN() && nowMillis - releaseMillis[i] >= RELEASE_SETTLE_MILLIS
 
     private companion object {
         const val RATE_CAPACITY = 1024
@@ -136,6 +191,12 @@ class GamepadTracker(val axes: List<AxisInfo>, private val keys: KeyTracker) {
         const val NANOS_PER_MILLI = 1_000_000L
         const val NO_SAMPLE = Long.MIN_VALUE
         const val ACTIVE_RADIUS = 0.5f
+
+        /** 扳机推过声明范围的这么多才算按下（之后回到这以下算松开）。 */
+        const val PRESSED_FRACTION = 0.5f
+
+        /** 松开后的最低值这么久没再往下走，才当作停稳了；回落途中的值不是停下的位置。 */
+        const val RELEASE_SETTLE_MILLIS = 300L
 
         fun dpadName(code: Int): String = StandardButtons.DPAD.first { it.code == code }.name
     }

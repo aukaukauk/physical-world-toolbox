@@ -101,6 +101,19 @@ class KeyTrackerTest {
     }
 
     @Test
+    fun `every key of a full size keyboard is kept`() {
+        val k = KeyTracker()
+        // 108 键键盘：每个键一个扫描码
+        repeat(108) { i ->
+            k.down(KeyEvent.KEYCODE_UNKNOWN, 1 + i, "")
+            k.up(KeyEvent.KEYCODE_UNKNOWN, 1 + i)
+        }
+        assertEquals(108, k.seen.size)
+        assertEquals(108, InputTestSession.keysView(k, emptyList()).chips.size)
+        assertEquals(108, InputTestSession.keysView(k, emptyList()).seenCount)
+    }
+
+    @Test
     fun `seen keys stop at the limit`() {
         val k = KeyTracker(maxSeen = 5)
         repeat(8) { i ->

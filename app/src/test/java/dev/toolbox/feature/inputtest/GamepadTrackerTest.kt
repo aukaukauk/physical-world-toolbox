@@ -34,7 +34,7 @@ class GamepadTrackerTest {
         assertEquals(0.25f, pad.value(MotionEvent.AXIS_X), 0f)
         assertEquals(-0.5f, pad.left!!.y, 0f)
         assertEquals(0.2f, pad.right!!.y, 0f)
-        assertEquals(0.37f, pad.trigger(left = true)!!.value, 0f)
+        assertEquals(0.37f, pad.trigger(left = true, nowMillis = 0)!!.value, 0f)
         assertTrue(pad.value(MotionEvent.AXIS_GAS).isNaN())
         assertEquals(1L, pad.samples)
     }
@@ -42,9 +42,9 @@ class GamepadTrackerTest {
     @Test
     fun `triggers remember the lowest and highest values`() {
         val pad = GamepadTracker(axes, KeyTracker())
-        assertNull(pad.trigger(left = true)!!.seenMax)
+        assertNull(pad.trigger(left = true, nowMillis = 0)!!.seenMax)
         listOf(0.05f, 0.5f, 0.91f, 0.3f, 0.05f).forEachIndexed { i, v -> pad.onSample(i * 8L, sample(lt = v)) }
-        val t = pad.trigger(left = true)!!
+        val t = pad.trigger(left = true, nowMillis = 1_000)!!
         assertEquals(0.05f, t.seenMin!!, 0f)
         assertEquals(0.91f, t.seenMax!!, 0f)
         assertEquals(0.91f, t.shortOfFull!!, 0f)
@@ -56,9 +56,33 @@ class GamepadTrackerTest {
     fun `a trigger that reaches the end and comes back to zero has nothing to say`() {
         val pad = GamepadTracker(axes, KeyTracker())
         listOf(0f, 1f, 0f).forEachIndexed { i, v -> pad.onSample(i * 8L, sample(rt = v)) }
-        val t = pad.trigger(left = false)!!
+        val t = pad.trigger(left = false, nowMillis = 1_000)!!
         assertNull(t.shortOfFull)
         assertNull(t.restsAbove)
+    }
+
+    @Test
+    fun `a trigger that stays up after a press is reported even if it read zero earlier`() {
+        val pad = GamepadTracker(axes, KeyTracker())
+        // 先推摇杆，那时扳机读数是 0；之后扳机按到底、松开，停在 0.06
+        listOf(0f, 0f, 0.3f, 0.8f, 1f, 0.5f, 0.06f, 0.06f).forEachIndexed { i, v -> pad.onSample(i * 8L, sample(lt = v)) }
+        // 最低值在 48 ms 出现；回落刚走完时还不说，停稳以后才说
+        assertNull(pad.trigger(left = true, nowMillis = 148)!!.restsAbove)
+        assertEquals(0.06f, pad.trigger(left = true, nowMillis = 348)!!.restsAbove!!, 0f)
+        // 再按下去、回落途中照旧说上一次的；这一次松开回到 0、停稳以后就不说了
+        pad.onSample(1_000, sample(lt = 0.9f))
+        assertEquals(0.06f, pad.trigger(left = true, nowMillis = 1_000)!!.restsAbove!!, 0f)
+        pad.onSample(1_008, sample(lt = 0.2f))
+        pad.onSample(1_016, sample(lt = 0f))
+        assertEquals(0.06f, pad.trigger(left = true, nowMillis = 1_100)!!.restsAbove!!, 0f)
+        assertNull(pad.trigger(left = true, nowMillis = 1_316)!!.restsAbove)
+    }
+
+    @Test
+    fun `a trigger on its way down while still held says nothing about resting`() {
+        val pad = GamepadTracker(axes, KeyTracker())
+        listOf(0.15f, 0.4f, 0.7f).forEachIndexed { i, v -> pad.onSample(i * 8L, sample(lt = v)) }
+        assertNull(pad.trigger(left = true, nowMillis = 1_000)!!.restsAbove)
     }
 
     /** 没有扳机轴的手柄：Z、RZ 被推测成扳机，声明范围是 −1..1。 */
@@ -78,20 +102,30 @@ class GamepadTrackerTest {
         val pad = GamepadTracker(guessedAxes, KeyTracker())
         assertTrue(pad.layout.triggersGuessed)
         listOf(-1f, 0.8f, -1f).forEachIndexed { i, v -> pad.onSample(i * 8L, guessedSample(v)) }
-        val t = pad.trigger(left = true)!!
+        val t = pad.trigger(left = true, nowMillis = 1_000)!!
         assertNull(t.restsAbove)
         assertEquals(0.8f, t.shortOfFull!!, 0f)
         assertEquals(0f, t.fraction, 0f)
         pad.onSample(24, guessedSample(1f))
-        assertNull(pad.trigger(left = true)!!.shortOfFull)
-        assertEquals(1f, pad.trigger(left = true)!!.fraction, 0f)
+        assertNull(pad.trigger(left = true, nowMillis = 1_000)!!.shortOfFull)
+        assertEquals(1f, pad.trigger(left = true, nowMillis = 1_000)!!.fraction, 0f)
+    }
+
+    @Test
+    fun `a trigger has no reading before the first sample`() {
+        val pad = GamepadTracker(guessedAxes, KeyTracker())
+        val t = pad.trigger(left = true, nowMillis = 0)!!
+        // 数组初值 0 在 −1..1 的范围里是半满，不能当成读数
+        assertTrue(t.value.isNaN())
+        assertEquals(0f, t.fraction, 0f)
+        assertNull(t.seenMin)
     }
 
     @Test
     fun `a guessed trigger resting above minus one is reported`() {
         val pad = GamepadTracker(guessedAxes, KeyTracker())
-        listOf(-0.9f, -0.9f).forEachIndexed { i, v -> pad.onSample(i * 8L, guessedSample(v)) }
-        val t = pad.trigger(left = true)!!
+        listOf(-0.9f, 0.8f, -0.9f).forEachIndexed { i, v -> pad.onSample(i * 8L, guessedSample(v)) }
+        val t = pad.trigger(left = true, nowMillis = 1_000)!!
         assertEquals(-0.9f, t.restsAbove!!, 0f)
         assertEquals(0.05f, t.fraction, 1e-6f)
     }
@@ -149,6 +183,31 @@ class GamepadTrackerTest {
     }
 
     @Test
+    fun `a stick that does not move keeps its trail while other axes move`() {
+        val pad = GamepadTracker(axes, KeyTracker())
+        val left = pad.left!!
+        var t = 0L
+        for (i in 0 until 100) {
+            val a = i / 100.0 * 2 * Math.PI
+            pad.onSample(t, sample(x = kotlin.math.cos(a).toFloat(), y = kotlin.math.sin(a).toFloat()))
+            t += 8
+        }
+        pad.onSample(t, sample())
+        val circle = left.trail()
+        assertEquals(101, circle.size)
+        // 接着只转右摇杆、按扳机：左摇杆一直在原点，轨迹不该被原点的重复点挤掉
+        for (i in 0 until 600) {
+            t += 8
+            pad.onSample(t, sample(z = (i % 50) / 50f, lt = (i % 20) / 20f))
+        }
+        assertEquals(101, left.trailSize)
+        assertEquals(circle.xs.toList(), left.trail().xs.toList())
+        assertEquals(0f, left.x, 0f)
+        assertTrue(left.hasData)
+        assertEquals(512, pad.right!!.trailSize)
+    }
+
+    @Test
     fun `clearing trails keeps triggers and positions`() {
         val pad = GamepadTracker(axes, KeyTracker())
         pad.onSample(0, sample(x = 0.6f, lt = 0.4f))
@@ -156,6 +215,6 @@ class GamepadTrackerTest {
         val left = pad.left!!
         assertEquals(0, left.trailSize)
         assertEquals(0.6f, left.x, 0f)
-        assertEquals(0.4f, pad.trigger(left = true)!!.seenMax!!, 0f)
+        assertEquals(0.4f, pad.trigger(left = true, nowMillis = 0)!!.seenMax!!, 0f)
     }
 }

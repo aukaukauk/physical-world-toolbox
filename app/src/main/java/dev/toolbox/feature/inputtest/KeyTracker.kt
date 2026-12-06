@@ -67,7 +67,8 @@ class KeyTracker(private val maxSeen: Int = MAX_SEEN, private val logSize: Int =
     }
 
     companion object {
-        const val MAX_SEEN = 96
+        /** 按过的键最多记几个：全尺寸键盘（104 / 108 键）加上多媒体键也放得下，挨个按一遍不会有键漏记。 */
+        const val MAX_SEEN = 160
         const val LOG_SIZE = 12
 
         private fun identity(code: Int, scanCode: Int): Long =
