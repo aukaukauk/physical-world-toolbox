@@ -203,7 +203,14 @@ fun AudioCheckScreen(
                         size = ReadingCardSize.Small,
                         caption = count?.let { stringResource(R.string.audiocheck_mic_unit) },
                     )
-                    GradeCard(stringResource(R.string.audiocheck_card_near_ultrasound), result, result?.nearUltrasoundDb, missing)
+                    // 标签写这一格实际用上的频段范围，不是选段用的 18–21 kHz
+                    val (nearLow, nearHigh) = ResponseMath.nearUltrasoundSpan(result)
+                    val nearLabel = stringResource(
+                        R.string.audiocheck_card_near_ultrasound,
+                        ResponseMath.formatKhz(nearLow) ?: missing,
+                        ResponseMath.formatKhz(nearHigh) ?: missing,
+                    )
+                    GradeCard(nearLabel, result, result?.nearUltrasoundDb, missing)
                     GradeCard(stringResource(R.string.audiocheck_card_high), result, result?.highDb, missing)
                 }
             },
@@ -512,13 +519,14 @@ private val previewHardware = AcousticHardware(
 private fun previewResult(gated: Boolean = true, clipped: Boolean = false): ResponseResult {
     val edges = ResponseMath.bandEdges()
     val centers = ResponseMath.centers(edges)
-    val bands = centers.map { hz ->
+    val bands = centers.indices.map { b ->
+        val hz = centers[b]
         val db = when {
             hz < 600 -> -24 + 18 * ln(hz / 220) / ln(600.0 / 220)
             hz < 9_000 -> 0.6 * sin(hz / 700)
             else -> -40 * ln(hz / 9_000) / ln(22_000.0 / 9_000)
         }
-        BandLevel(hz, db, 30.0, valid = hz < 20_000)
+        BandLevel(edges[b].toDouble(), edges[b + 1].toDouble(), db, 30.0, valid = hz < 20_000)
     }
     return ResponseMath.summarize(bands, clipped, DelayEstimate(-18, if (gated) 12 else 3, gated))
 }

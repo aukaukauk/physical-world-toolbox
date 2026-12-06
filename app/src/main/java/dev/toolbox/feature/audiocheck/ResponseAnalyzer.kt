@@ -14,20 +14,25 @@ import kotlin.math.roundToLong
 import kotlin.math.sqrt
 
 /**
- * 一个频段的测量结果。
+ * 一个频段的测量结果。读数是整段的功率比，段内哪一部分响、哪一部分不响分不出来。
  *
- * @property centerHz 频段中心（上下沿的几何平均）。
+ * @property lowHz 频段下沿。
+ * @property highHz 频段上沿。
  * @property relativeDb 相对中频（1–4 kHz 的中位数）的电平；算不出来时为 null。不会是 NaN。
  * @property snrDb 这一段的信噪比；没有信号时为 −∞，没有噪声时为 +∞。
  * @property valid 能不能拿来下结论：信噪比够、没超出录音采样率能表示的范围、时间门完整。
  */
-data class BandLevel(val centerHz: Double, val relativeDb: Double?, val snrDb: Double, val valid: Boolean)
+data class BandLevel(val lowHz: Double, val highHz: Double, val relativeDb: Double?, val snrDb: Double, val valid: Boolean) {
+    /** 频段中心（上下沿的几何平均）。 */
+    val centerHz: Double get() = sqrt(lowHz * highHz)
+}
 
 /**
  * 一次测频响的结论。
  *
- * @property upperLimitHz 可用上限：相对电平不低于 [ResponseMath.USABLE_DB] 的最高有效频段的中心频率；没有时为 null。
+ * @property upperLimitHz 可用上限：相对电平不低于 [ResponseMath.USABLE_DB] 的最高有效频段的下沿；没有时为 null。
  * @property nearUltrasoundDb 中心在 18–21 kHz 的有效频段按功率平均的相对电平；没有有效频段时为 null。
+ *   这几段实际覆盖的范围见 [ResponseMath.nearUltrasoundSpan]。
  * @property highDb 中心在 8–16 kHz 的，同上。
  * @property clipped 录音里出现过接近满幅的采样。
  * @property gated 时间门用上了（中频各段估出的延迟足够一致）；为 false 时退回整段累加，高频读数可能被失真带高。
@@ -248,7 +253,6 @@ object ResponseMath {
     ): ResponseOutcome {
         val bands = edges.size - 1
         if (signal.isEmpty() || reference.isEmpty()) return ResponseOutcome.NotHeard
-        val centers = centers(edges)
         val noiseMean = DoubleArray(bands) { b -> if (noise.isEmpty()) 0.0 else noise.sumOf { it[b] } / noise.size }
         val peakRef = IntArray(bands) { b -> argMaxRow(reference, b) }
         val mid = midBands(edges)
@@ -293,7 +297,8 @@ object ResponseMath {
         val reference0 = median(midLevels)
         val levels = List(bands) { b ->
             BandLevel(
-                centerHz = centers[b],
+                lowHz = edges[b].toDouble(),
+                highHz = edges[b + 1].toDouble(),
                 relativeDb = if (gainDb[b].isFinite()) gainDb[b] - reference0 else null,
                 snrDb = snrDb[b],
                 valid = valid[b],
@@ -315,9 +320,13 @@ object ResponseMath {
             agree = delay.agree,
         )
 
-    /** 相对电平不低于 [USABLE_DB] 的最高有效频段的中心频率。 */
+    /**
+     * 相对电平不低于 [USABLE_DB] 的最高有效频段的下沿。一段达标只说明段里有地方达标：截止点落在段内时
+     * （重采样、编解码的数字滤波器就是这种陡降），哪怕只有最下面一小截有声，整段也可能达标。
+     * 取下沿，读数就不会高过实际能出声的地方；取中心最多会偏高一千多赫。
+     */
     fun upperLimit(bands: List<BandLevel>): Double? =
-        bands.filter { it.valid && (it.relativeDb ?: Double.NEGATIVE_INFINITY) >= USABLE_DB }.maxOfOrNull { it.centerHz }
+        bands.filter { it.valid && (it.relativeDb ?: Double.NEGATIVE_INFINITY) >= USABLE_DB }.maxOfOrNull { it.lowHz }
 
     /** 中心在 [lowHz]–[highHz] 的有效频段按功率平均（先换回功率比再平均）的相对电平；没有时为 null。 */
     fun powerAverage(bands: List<BandLevel>, lowHz: Double, highHz: Double): Double? {
@@ -325,6 +334,19 @@ object ResponseMath {
         if (picked.isEmpty()) return null
         val mean = picked.sumOf { 10.0.pow(it / 10) } / picked.size
         return if (mean > 0) 10 * log10(mean) else null
+    }
+
+    /**
+     * 近超声那一格实际覆盖的频率范围（下沿, 上沿，Hz）：读数用上的那几段有效频段，从最低的下沿到最高的上沿。
+     * 频段约 1/6 倍频程宽，按中心在 18–21 kHz 选出来的两段实际覆盖约 17.5–22 kHz；录音是 44.1 kHz、
+     * 或者最高一段太吵、没声时只剩下面一段，范围跟着缩。还没测、一段都没用上时，是按中心选中的全部频段。
+     */
+    fun nearUltrasoundSpan(result: ResponseResult?, edges: FloatArray = bandEdges()): Pair<Double, Double> {
+        val used = result?.bands.orEmpty().filter { it.valid && it.centerHz in NEAR_ULTRASOUND_LOW_HZ..NEAR_ULTRASOUND_HIGH_HZ }
+        if (used.isNotEmpty()) return used.minOf { it.lowHz } to used.maxOf { it.highHz }
+        val c = centers(edges)
+        val picked = c.indices.filter { c[it] in NEAR_ULTRASOUND_LOW_HZ..NEAR_ULTRASOUND_HIGH_HZ }
+        return edges[picked.first()].toDouble() to edges[picked.last() + 1].toDouble()
     }
 
     /** 读数卡下面的一档：≥ −20 dB 能用、−20…−35 dB 偏弱、更低基本没有、没测到为「测不到」。 */
@@ -335,7 +357,7 @@ object ResponseMath {
         else -> ResponseGrade.NONE
     }
 
-    /** 可用上限的读数：「18.5」（kHz，一位小数）。 */
+    /** 可用上限、频率范围的读数：「17.5」（kHz，一位小数）。 */
     fun formatKhz(hz: Double?): String? = hz?.let { String.format(Locale.ROOT, "%.1f", it / 1000) }
 
     /** 相对电平：「−23 dB」「+2 dB」「0 dB」，整数，负号 U+2212，数字和单位间不换行。 */

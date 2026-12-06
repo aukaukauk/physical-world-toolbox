@@ -2,6 +2,7 @@ package dev.toolbox.feature.audiocheck
 
 import dev.toolbox.feature.actimer.AudioFilters
 import dev.toolbox.feature.sound.Biquad
+import dev.toolbox.feature.sound.Fft
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -9,8 +10,8 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.util.Random
 import kotlin.math.PI
-import kotlin.math.abs
 import kotlin.math.log10
+import kotlin.math.pow
 import kotlin.math.roundToInt
 
 class ResponseMathTest {
@@ -34,6 +35,31 @@ class ResponseMathTest {
 
     private fun filtered(x: DoubleArray, filters: List<Biquad>): DoubleArray =
         DoubleArray(x.size) { i -> filters.fold(x[i]) { v, f -> f.process(v) } }
+
+    /**
+     * 理想低通（砖墙）：整段做 FFT，[cutoffHz] 以上的频点清零，再变回来。补零到 2 的幂，扫频后面本来就是静音，
+     * 循环卷积绕回来的部分可以忽略。重采样、编解码里的数字滤波器就是这种段内陡降。
+     */
+    private fun brickWall(x: DoubleArray, cutoffHz: Double, rate: Int): DoubleArray {
+        var n = 2
+        while (n < x.size) n *= 2
+        val re = DoubleArray(n)
+        val im = DoubleArray(n)
+        x.copyInto(re)
+        val fft = Fft(n)
+        fft.transform(re, im)
+        val cut = cutoffHz / rate * n
+        for (k in 0 until n) {
+            if (minOf(k, n - k) > cut) {
+                re[k] = 0.0
+                im[k] = 0.0
+            }
+        }
+        // 逆变换：共轭、正变换、再共轭（实部不受影响），除以 n
+        for (k in 0 until n) im[k] = -im[k]
+        fft.transform(re, im)
+        return DoubleArray(x.size) { re[it] / n }
+    }
 
     private fun recording(
         rate: Int = 48_000,
@@ -133,6 +159,9 @@ class ResponseMathTest {
         val rate = 44_100
         val result = measured(analyze(recording(rate = rate) { x -> DoubleArray(x.size) { x[it] * 0.05 } }, rate))
         assertFlat(result, invalid = setOf(39), label = "44.1 kHz")
+        // 近超声那格只剩下面一段，标签跟着写到这一段的上沿
+        val edges = ResponseMath.bandEdges()
+        assertEquals(edges[38].toDouble() to edges[39].toDouble(), ResponseMath.nearUltrasoundSpan(result))
     }
 
     @Test
@@ -196,6 +225,30 @@ class ResponseMathTest {
     }
 
     @Test
+    fun `a brick wall inside a top band does not push the usable limit past it`() {
+        // 频段读数是整段积分：截止点落在段内时整段照样可能达标，所以可用上限只能取那一段的下沿
+        val rate = 48_000
+        val edges = ResponseMath.bandEdges()
+        for ((cutoff, band) in listOf(20_000.0 to 39, 19_700.0 to 39, 17_600.0 to 38)) {
+            val result = measured(
+                analyze(recording(sigma = 0.0005) { x -> brickWall(x, cutoff, rate).also { v -> v.indices.forEach { v[it] *= 0.05 } } }),
+            )
+            assertTrue("截止 $cutoff Hz", result.gated)
+            assertNoNaN(result)
+            val limit = result.upperLimitHz!!
+            assertTrue("截止 $cutoff Hz 时可用上限读 $limit Hz", limit <= cutoff)
+            assertEquals("截止 $cutoff Hz", edges[band].toDouble(), limit, 1.0)
+            // 近超声那格标的范围就是读数用上的那几段：截止在最高一段以下时，最高一段没声、不算进去，范围也不写到 22 kHz
+            val (low, high) = ResponseMath.nearUltrasoundSpan(result)
+            assertEquals("截止 $cutoff Hz", edges[38].toDouble(), low, 1.0)
+            assertEquals("截止 $cutoff Hz", edges[band + 1].toDouble(), high, 1.0)
+            assertEquals(band == 39, result.bands[39].valid)
+            val used = result.bands.subList(38, band + 1).map { 10.0.pow(it.relativeDb!! / 10) }
+            assertEquals("截止 $cutoff Hz", 10 * log10(used.average()), result.nearUltrasoundDb!!, 1e-9)
+        }
+    }
+
+    @Test
     fun `a burst of other noise falls back to whole-signal sums`() {
         val rate = 48_000
         val rec = recording(sigma = 0.0005) { x -> DoubleArray(x.size) { x[it] * 0.01 } }
@@ -231,7 +284,11 @@ class ResponseMathTest {
 
     // ── 结论和分档 ──
 
-    private fun band(hz: Double, db: Double?, valid: Boolean = true) = BandLevel(hz, db, 30.0, valid)
+    /** 以 [hz] 为中心、和实际分段一样宽（约 1/6 倍频程）的一段。 */
+    private fun band(hz: Double, db: Double?, valid: Boolean = true): BandLevel {
+        val half = (ResponseMath.HIGH_HZ.toDouble() / ResponseMath.LOW_HZ).pow(0.5 / ResponseMath.BANDS)
+        return BandLevel(hz / half, hz * half, db, 30.0, valid)
+    }
 
     @Test
     fun `summary picks the upper limit and power-averages the two ranges`() {
@@ -245,7 +302,9 @@ class ResponseMathTest {
             band(20_800.0, -40.0),
         )
         val result = ResponseMath.summarize(bands, clipped = true, DelayEstimate(-18, 12, true))
-        assertEquals(12_000.0, result.upperLimitHz!!, 0.0)
+        // 最高的达标频段是 12 kHz 那一段，可用上限取它的下沿
+        assertEquals(bands[2].lowHz, result.upperLimitHz!!, 0.0)
+        assertTrue(result.upperLimitHz < 12_000.0)
         // 按功率平均：(0.1 + 0.01) / 2 → −12.6 dB
         assertEquals(10 * log10((0.1 + 0.01) / 2), result.highDb!!, 1e-9)
         assertEquals(10 * log10((0.001 + 0.0001) / 2), result.nearUltrasoundDb!!, 1e-9)
@@ -260,6 +319,35 @@ class ResponseMathTest {
         assertNull(result.upperLimitHz)
         assertNull(result.nearUltrasoundDb)
         assertNull(result.highDb)
+    }
+
+    @Test
+    fun `the near ultrasound label spans the bands it actually used`() {
+        val edges = ResponseMath.bandEdges()
+        val all = edges[38].toDouble() to edges[40].toDouble()
+        // 还没测：按中心在 18–21 kHz 选中的两段，约 17.5–22 kHz
+        assertEquals(all, ResponseMath.nearUltrasoundSpan(null))
+        assertEquals("17.5", ResponseMath.formatKhz(all.first))
+        assertEquals("22.0", ResponseMath.formatKhz(all.second))
+        fun result(top: Boolean, nextToTop: Boolean): ResponseResult {
+            val bands = List(40) { b ->
+                val valid = when (b) {
+                    38 -> nextToTop
+                    39 -> top
+                    else -> true
+                }
+                BandLevel(edges[b].toDouble(), edges[b + 1].toDouble(), 0.0, 30.0, valid)
+            }
+            return ResponseMath.summarize(bands, clipped = false, DelayEstimate(0, 12, true))
+        }
+        assertEquals(all, ResponseMath.nearUltrasoundSpan(result(top = true, nextToTop = true)))
+        // 最高一段不出数（44.1 kHz 录音、太吵、没声）：只剩 17.5–19.6 kHz
+        assertEquals(edges[38].toDouble() to edges[39].toDouble(), ResponseMath.nearUltrasoundSpan(result(top = false, nextToTop = true)))
+        assertEquals(edges[39].toDouble() to edges[40].toDouble(), ResponseMath.nearUltrasoundSpan(result(top = true, nextToTop = false)))
+        // 一段都没用上（读数「测不到」）：标回按中心选中的全部频段
+        val none = result(top = false, nextToTop = false)
+        assertNull(none.nearUltrasoundDb)
+        assertEquals(all, ResponseMath.nearUltrasoundSpan(none))
     }
 
     @Test
@@ -295,6 +383,12 @@ class ResponseMathTest {
             listOf(band(300.0, -5.0), band(400.0, -3.0), band(500.0, null, valid = false), band(600.0, 1.0)),
         )
         assertEquals(listOf(2, 1), segments.map { it.size })
-        assertTrue(segments.flatten().all { abs(it.second) <= 1f })
+        // 逐点核对：横坐标按频率、纵坐标按 −50…+10 dB 线性映射
+        val expected = listOf(300.0 to -5.0, 400.0 to -3.0, 600.0 to 1.0)
+        segments.flatten().zip(expected).forEach { (point, input) ->
+            val (hz, db) = input
+            assertEquals("$hz Hz 的横坐标", ResponseMath.plotX(hz), point.first, 1e-6f)
+            assertEquals("$hz Hz 的纵坐标", ((db + 50) / 60).toFloat(), point.second, 1e-6f)
+        }
     }
 }
