@@ -303,6 +303,24 @@ class PassportControllerTest {
         assertTrue(c.state.value.input is MrzInputCheck.Ok)
     }
 
+    @Test fun `clear does nothing while a passport is being read`() = runTest {
+        val c = controller()
+        c.fill()
+        c.arm()
+        var afterClear: PassportUiState? = null
+        c.onTag(FakeBook(script = { progress ->
+            progress(PassportProgress(PassportStage.DG1, data = textOnly))
+            c.clear()
+            afterClear = c.state.value
+            progress(PassportProgress(PassportStage.DG2, data = PassportData(dg1, ByteArray(4), sod = fullData.sod)))
+            PassportResult.Read(fullData)
+        }))
+        testScheduler.advanceUntilIdle()
+        // 读取中清除会被下一个文件或读完时的结果悄悄写回来，所以读取中不清
+        assertTrue(afterClear!!.result is PassportOutcome.Read)
+        assertTrue((c.state.value.result as PassportOutcome.Read).complete)
+    }
+
     private companion object {
         val dg1 = Dg1("X", listOf("X"), null)
         val textOnly = PassportData(dg1, ByteArray(4))

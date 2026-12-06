@@ -68,9 +68,9 @@ class PassportController(private val scope: CoroutineScope, private val io: Coro
         _state.update { it.copy(armed = false) }
     }
 
-    /** 清掉结果（三项保留在内存里，方便改一项再读）。 */
+    /** 清掉结果（三项保留在内存里，方便改一项再读）。正在读时不清：读到的部分和最后的结果照样会写回来。 */
     fun clear() {
-        _state.update { it.copy(result = null) }
+        _state.update { if (it.busy) it else it.copy(result = null) }
     }
 
     /** 读卡线程上的回调。 */

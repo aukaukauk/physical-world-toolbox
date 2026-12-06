@@ -107,6 +107,7 @@
     <string name="passport_match">一致</string>
     <string name="passport_mismatch">不一致</string>
     <string name="passport_hash_unknown">算法不认识</string>
+    <string name="passport_hash_unchecked">没法核对</string>
     <string name="passport_not_read">没读完</string>
     <string name="passport_signature_valid">有效（%1$s）</string>
     <string name="passport_signature_invalid">无效</string>
