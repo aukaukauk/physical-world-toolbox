@@ -117,6 +117,25 @@ class BrakeMathTest {
     }
 
     @Test
+    fun `stops of two seconds or longer do not overshoot whatever the fix phase`() {
+        // 刹停两秒以上时，踩下之后至少有两次定位车还没停，下降率就是真的减速度，起点推得准；
+        // 不到两秒（哪怕一秒半以上）时下降率量小了，仍会多算两三米，所以说明文字的分界是两秒
+        for (kmh in 30..130 step 5) {
+            for (decel in listOf(6.0, 7.0, 8.0, 9.5, 11.0)) {
+                val v0 = kmh / 3.6
+                if (v0 / decel < 2.0) continue
+                val truth = v0 * v0 / (2 * decel)
+                for (i in 0 until 20) {
+                    val label = "$kmh km/h、$decel m/s²、相位 ${i / 20.0}"
+                    val r = BrakeMath.analyze(brake(v0, decel, i / 20.0))
+                    assertNotNull(label, r)
+                    assertTrue("$label：${r!!.distance} 对 $truth", r.distance - truth in -0.5..0.5)
+                }
+            }
+        }
+    }
+
+    @Test
     fun `one drop straight to a stop is still a brake`() {
         // 30 km/h 以 9.5 m/s² 不到 0.9 s 就停了：刚过一次定位就踩，下一次定位已经是 0
         val v0 = 30.5 / 3.6
