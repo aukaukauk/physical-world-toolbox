@@ -41,6 +41,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
@@ -671,12 +672,16 @@ private fun WriteField(kind: WriteKind, initial: String, onText: (String) -> Uni
 @Composable
 private fun TransitSection(transit: TransitOutcome?) {
     val colors = ToolboxTheme.colors
-    val typography = ToolboxTheme.typography
     val cards = transit?.listedCards()
     if (transit != null && cards != null) {
-        // 几个应用时顶上加一条说明，有读成的和一个都没读成的说法不一样（见 listNote）
+        // 几个应用时顶上加一句：有读成的是一条用法说明；一个都没读成的是读卡结果，和只认出一个、没读成时放法一样
         transit.listNote()?.let { note ->
-            NoteBar(text = stringResource(note, cards.size), label = stringResource(R.string.ui_note_usage))
+            val text = stringResource(note.text, cards.size)
+            if (note.failure) {
+                TransitMessage(text, colors.ink)
+            } else {
+                NoteBar(text = text, label = stringResource(R.string.ui_note_usage))
+            }
         }
         cards.forEach { TransitCardView(it) }
     } else {
@@ -699,11 +704,17 @@ private fun TransitSection(transit: TransitOutcome?) {
             }
             is TransitOutcome.Cards, is TransitOutcome.Unread -> ""
         }
-        ControlCard(title = stringResource(R.string.nfc_transit_title)) {
-            Text(message, style = typography.note, color = if (transit == null) colors.inkSecondary else colors.ink)
-        }
+        TransitMessage(message, if (transit == null) colors.inkSecondary else colors.ink)
     }
     NoteBar(text = stringResource(R.string.nfc_transit_limit), label = stringResource(R.string.ui_note_limit))
+}
+
+/** 标题为「交通卡」、只有一句话的卡片：等着贴卡、没认出、没读成，还有几个应用都没读成时各卡上面那句。 */
+@Composable
+private fun TransitMessage(message: String, color: Color) {
+    ControlCard(title = stringResource(R.string.nfc_transit_title)) {
+        Text(message, style = ToolboxTheme.typography.note, color = color)
+    }
 }
 
 @Composable

@@ -131,6 +131,9 @@ class CatalogSearchTest {
         assertEquals("tool:BLE_SCAN", first("bt"))
         assertTrue(index.search("bt").none { it.entry.id == "tool:NFC" })
         assertEquals("source:BATTERY", first("batt"))
+        // 「市」同理只收 shi：古书里的 fu 会让「城市一卡通」的首字母接住磁力计的 cf
+        assertEquals("source:MAGNETIC_FIELD", first("cf"))
+        assertEquals(listOf("shi"), Pinyin.readings('市'))
         // 敲西瓜是敲击听诊的别名，整个词搜仍是它在前
         assertEquals("tool:TAP_TEST", first("敲西瓜"))
         assertEquals("tool:TAP_TEST", first("qiaoxigua"))

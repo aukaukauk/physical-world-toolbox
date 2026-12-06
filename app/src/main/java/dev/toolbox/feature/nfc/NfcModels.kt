@@ -334,13 +334,18 @@ fun TransitOutcome.listedCards(): List<TransitCard>? = when (this) {
 }
 
 /**
- * 逐张画的卡上面那条说明用哪一句（代入张数）；只有一张卡时不要这条，为 null。
+ * 逐张画的卡上面那句话（[text] 代入张数）。[failure] 为 true 时这句本身就是读卡结果（一个都没读成），
+ * 要和只认出一个、没读成时一样放进「交通卡」卡片、用正文色，不能当成一条「用法」说明。
+ */
+data class TransitListNote(@StringRes val text: Int, val failure: Boolean)
+
+/**
+ * 逐张画的卡上面那句话用哪一句；只有一张卡时不要，为 null。
  * 两个应用是不是同一个钱包还没有定论，两句都只说认出了几个、分开列出，不说余额怎么算。
  */
-@StringRes
-fun TransitOutcome.listNote(): Int? = when (this) {
-    is TransitOutcome.Cards -> R.string.nfc_transit_multi.takeIf { cards.size > 1 }
-    is TransitOutcome.Unread -> R.string.nfc_transit_multi_unread
+fun TransitOutcome.listNote(): TransitListNote? = when (this) {
+    is TransitOutcome.Cards -> TransitListNote(R.string.nfc_transit_multi, failure = false).takeIf { cards.size > 1 }
+    is TransitOutcome.Unread -> TransitListNote(R.string.nfc_transit_multi_unread, failure = true)
     else -> null
 }
 
