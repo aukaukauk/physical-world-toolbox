@@ -32,6 +32,8 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.toolbox.R
@@ -221,7 +223,7 @@ private fun SpeedPanel(state: SpeedometerUiState, unitLabel: String) {
     InstrumentPanel(containerColor = category.container, verticalArrangement = Arrangement.spacedBy(12.dp)) {
         FlowRow(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
+            horizontalArrangement = SpaceBetweenMinGap,
             verticalArrangement = Arrangement.spacedBy(6.dp),
             itemVerticalAlignment = Alignment.CenterVertically,
         ) {
@@ -322,6 +324,17 @@ private fun unitLabel(unit: SpeedUnit): Int = when (unit) {
     SpeedUnit.KMH -> R.string.speed_unit_kmh
     SpeedUnit.MS -> R.string.speed_unit_ms
     SpeedUnit.MPH -> R.string.speed_unit_mph
+}
+
+/**
+ * 一行放得下时两端对齐、间距至少 8 dp；放不下时换行，换下去的那项靠左。
+ * 和 G 值页的同名排法一样：FlowRow 按 [spacing] 判断换行，排法交给 [Arrangement.SpaceBetween]。
+ */
+private val SpaceBetweenMinGap = object : Arrangement.Horizontal {
+    override val spacing = 8.dp
+
+    override fun Density.arrange(totalSize: Int, sizes: IntArray, layoutDirection: LayoutDirection, outPositions: IntArray) =
+        with(Arrangement.SpaceBetween) { arrange(totalSize, sizes, layoutDirection, outPositions) }
 }
 
 // ── 预览 ──

@@ -21,6 +21,7 @@
     <string name="tacho_clipping">太响</string>
 
     <string name="tacho_unit_rpm">rpm</string>
+    <string name="tacho_unit_hz">Hz</string>
     <string name="tacho_reading_description">约 %1$s 转每分</string>
     <string name="tacho_line_summary">谱线 %1$s&#160;Hz ÷ 每转 %2$s 次</string>
     <string name="tacho_hint_filling">正在攒声音，算一张精细的频谱（%1$d%%）。</string>

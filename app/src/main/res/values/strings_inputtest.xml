@@ -27,7 +27,8 @@
     <!-- 摇杆 -->
     <string name="inputtest_stick_left">左摇杆</string>
     <string name="inputtest_stick_right">右摇杆</string>
-    <string name="inputtest_stick_xy">X %1$s　Y %2$s</string>
+    <string name="inputtest_stick_x">X %1$s</string>
+    <string name="inputtest_stick_y">Y %1$s</string>
     <string name="inputtest_stick_description">%1$s的位置：X %2$s，Y %3$s。图上画着最近的轨迹和单位圆。</string>
     <string name="inputtest_stick_description_empty">%1$s：还没有收到数据。</string>
 

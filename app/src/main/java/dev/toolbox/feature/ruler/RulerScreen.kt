@@ -28,6 +28,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.Layout
@@ -72,6 +73,7 @@ import dev.toolbox.ui.components.ToolScaffold
 import dev.toolbox.ui.theme.ToolboxDimens
 import dev.toolbox.ui.theme.ToolboxTheme
 import java.util.Locale
+import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
 
@@ -334,7 +336,7 @@ private fun RulerPanel(
     val labelStyle = typography.numericLabel.copy(color = colors.ink)
     // 刻度数字（整厘米、整英寸）的排版按数字缓存：拖动横线时每帧都重画，不再每帧逐个量字、拼字符串。
     // 字号、颜色、密度变了（换了样式或测量器）才重新量
-    val labelLayouts = remember(textMeasurer, labelStyle) { HashMap<Int, TextLayoutResult>() }
+    val labelLayouts = remember(textMeasurer, labelStyle) { HashMap<Int, TickLabel>() }
 
     Box(
         modifier = Modifier
@@ -380,18 +382,42 @@ private fun RulerPanel(
                 val len = tickLength(t.level).toPx()
                 val width = (if (t.level == TickLevel.MAJOR || t.level == TickLevel.HALF) MajorTickWidth else MinorTickWidth).toPx()
                 drawRect(colors.ink, Offset(0f, y - width / 2f), Size(len, width))
-                // 零线本身就是一条通栏的线，不再标 0
-                val label = t.label
-                if (label != null && label > 0) {
-                    val layout = labelLayouts.getOrPut(label) { textMeasurer.measure(label.toString(), labelStyle) }
-                    drawText(layout, topLeft = Offset(LabelStart.toPx(), y - layout.size.height / 2f))
-                }
             }
             val zeroW = ZeroLineWidth.toPx()
             drawRect(colors.ink, Offset(0f, zeroPx - zeroW / 2f), Size(size.width, zeroW))
+            val cursorW = CursorWidth.toPx()
             if (linePx != null) {
-                val w = CursorWidth.toPx()
-                drawRect(colors.ink, Offset(0f, zeroPx + linePx - w / 2f), Size(size.width, w))
+                drawRect(colors.ink, Offset(0f, zeroPx + linePx - cursorW / 2f), Size(size.width, cursorW))
+            }
+            // 刻度数字最后画：横线压到数字（字形上下各外扩 2 dp）时先垫一块底色，横线在数字处断开，数字完整
+            val pad = 2.dp.toPx()
+            val labelX = LabelStart.toPx()
+            ticks.forEach { t ->
+                // 零线本身就是一条通栏的线，不再标 0
+                val label = t.label
+                if (label != null && label > 0) {
+                    val y = zeroPx + t.mm * ppm
+                    val text = labelLayouts.getOrPut(label) { TickLabel(textMeasurer.measure(label.toString(), labelStyle)) }
+                    val top = y - text.layout.size.height / 2f
+                    if (linePx != null) {
+                        val lineY = zeroPx + linePx
+                        val inkTop = top + text.ink.top - pad
+                        val inkBottom = top + text.ink.bottom + pad
+                        val lineTop = lineY - cursorW / 2f
+                        val lineBottom = lineY + cursorW / 2f
+                        if (lineBottom > inkTop && lineTop < inkBottom) {
+                            // 底色上下包住整条横线：横线在数字处整段断开，不会只被啃掉半边
+                            val coverTop = min(inkTop, lineTop)
+                            val coverBottom = max(inkBottom, lineBottom)
+                            drawRect(
+                                category.container,
+                                Offset(labelX + text.ink.left - pad, coverTop),
+                                Size(text.ink.width + pad * 2f, coverBottom - coverTop),
+                            )
+                        }
+                    }
+                    drawText(text.layout, topLeft = Offset(labelX, top))
+                }
             }
         }
         val hint = stringResource(
@@ -545,6 +571,14 @@ private fun referenceText(scale: RulerScale): String = when (scale.source) {
     }
     ScaleSource.SYSTEM -> stringResource(R.string.ruler_reference_system, RulerMath.formatDpi(scale.systemDpi))
     ScaleSource.FALLBACK -> stringResource(R.string.ruler_reference_fallback, RulerMath.formatDpi(scale.systemDpi))
+}
+
+/**
+ * 一个刻度数字的排版和字形实际占的范围（相对排版框的左上角）。排版框上下还有行距的空白，
+ * 横线从数字上方的空白经过时不该被截断，所以按字形判断。
+ */
+private class TickLabel(val layout: TextLayoutResult) {
+    val ink: Rect = layout.getPathForRange(0, layout.layoutInput.text.length).getBounds()
 }
 
 /** 刻度长度：厘米 / 英寸最长，往下逐级变短。 */

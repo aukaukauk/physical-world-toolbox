@@ -494,27 +494,45 @@ private fun IntegerControls(state: NoiseRngUiState, actions: NoiseRngActions) {
     val colors = ToolboxTheme.colors
     val typography = ToolboxTheme.typography
     val numbers = KeyboardOptions(keyboardType = KeyboardType.Number)
-    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        InputField(
-            initial = state.settings.minText,
-            hint = stringResource(R.string.noiserng_int_min),
-            description = stringResource(R.string.noiserng_int_min_description),
-            singleLine = true,
-            keyboard = numbers,
-            onText = actions.onMinText,
-            modifier = Modifier.weight(1f),
-            transformation = IntInputTransformation,
-        )
-        InputField(
-            initial = state.settings.maxText,
-            hint = stringResource(R.string.noiserng_int_max),
-            description = stringResource(R.string.noiserng_int_max_description),
-            singleLine = true,
-            keyboard = numbers,
-            onText = actions.onMaxText,
-            modifier = Modifier.weight(1f),
-            transformation = IntInputTransformation,
-        )
+    // 两个框上下排、各占一行：并排时窄屏大字下「−1000000000」放不下。
+    // 框里有字以后占位字不显示，上下排时就分不清哪格是最小，所以框上写小标签；读屏念输入框自己的说明，标签不重复念
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Text(
+                stringResource(R.string.noiserng_int_min),
+                style = typography.label,
+                color = colors.inkSecondary,
+                modifier = Modifier.clearAndSetSemantics { },
+            )
+            InputField(
+                initial = state.settings.minText,
+                hint = null,
+                description = stringResource(R.string.noiserng_int_min_description),
+                singleLine = true,
+                keyboard = numbers,
+                onText = actions.onMinText,
+                modifier = Modifier.fillMaxWidth(),
+                transformation = IntInputTransformation,
+            )
+        }
+        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Text(
+                stringResource(R.string.noiserng_int_max),
+                style = typography.label,
+                color = colors.inkSecondary,
+                modifier = Modifier.clearAndSetSemantics { },
+            )
+            InputField(
+                initial = state.settings.maxText,
+                hint = null,
+                description = stringResource(R.string.noiserng_int_max_description),
+                singleLine = true,
+                keyboard = numbers,
+                onText = actions.onMaxText,
+                modifier = Modifier.fillMaxWidth(),
+                transformation = IntInputTransformation,
+            )
+        }
     }
     when (val r = state.range) {
         is RangeInput.Valid -> Text(
@@ -558,12 +576,12 @@ private fun PickControls(state: NoiseRngUiState, actions: NoiseRngActions) {
 
 /**
  * 输入框：浅灰底、自绘占位字，内容经 snapshotFlow 推给 ViewModel。单行时按完成键收起键盘。
- * 内容随页面状态保存，进程被回收后恢复。
+ * 内容随页面状态保存，进程被回收后恢复。[hint] 为 null 时不写占位字（框上另有标签）。
  */
 @Composable
 private fun InputField(
     initial: String,
-    hint: String,
+    hint: String?,
     description: String,
     singleLine: Boolean,
     keyboard: KeyboardOptions,
@@ -586,7 +604,7 @@ private fun InputField(
             .background(colors.track)
             .padding(horizontal = 16.dp, vertical = 14.dp),
     ) {
-        if (field.text.isEmpty()) {
+        if (hint != null && field.text.isEmpty()) {
             Text(hint, style = typography.cardTitle, color = colors.inkSecondary)
         }
         BasicTextField(
@@ -744,7 +762,8 @@ private fun BitsCard(state: NoiseRngUiState, actions: NoiseRngActions) {
                 stringResource(R.string.noiserng_map_description, state.bitView.mapBits, state.bitView.mapOnes)
             },
         )
-        OptionGroup(
+        // 「SecureRandom」「SHA-256 后」等宽四格放不下：按文字宽度排，放不下时横滑，和下面「看哪个源」一样
+        ScrollingOptionGroup(
             labels = stringArrayResource(R.array.noiserng_views).toList(),
             selectedIndex = view.ordinal,
             onSelect = actions.onView,

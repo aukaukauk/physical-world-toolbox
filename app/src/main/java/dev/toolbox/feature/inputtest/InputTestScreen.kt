@@ -81,6 +81,7 @@ import dev.toolbox.ui.components.ToolScaffold
 import dev.toolbox.ui.theme.ToolboxDimens
 import dev.toolbox.ui.theme.ToolboxTheme
 import dev.toolbox.ui.theme.collectAsStateWhenSettled
+import dev.toolbox.ui.theme.headingLineBreak
 import dev.toolbox.ui.theme.rememberPageLeaving
 import dev.toolbox.ui.theme.rememberPageSettled
 
@@ -297,7 +298,7 @@ private fun WaitingPanel() {
             color = colors.ink,
             modifier = Modifier.semantics { heading() },
         )
-        Text(stringResource(R.string.inputtest_waiting_text), style = typography.bodyStrong, color = colors.ink)
+        Text(stringResource(R.string.inputtest_waiting_text), style = typography.bodyStrong.headingLineBreak(), color = colors.ink)
     }
 }
 
@@ -407,7 +408,9 @@ private fun StickPlot(label: String, stick: StickView, modifier: Modifier = Modi
             }
         }
         Text(label, style = typography.label, color = category.onContainerSecondary)
-        NumericText(stringResource(R.string.inputtest_stick_xy, x, y), style = typography.numericLabel, color = colors.ink)
+        // X、Y 各一行：一行写两个数时大字下半宽的栏放不下
+        NumericText(stringResource(R.string.inputtest_stick_x, x), style = typography.numericLabel, color = colors.ink)
+        NumericText(stringResource(R.string.inputtest_stick_y, y), style = typography.numericLabel, color = colors.ink)
     }
 }
 
@@ -428,7 +431,7 @@ private fun KeyboardPanel(device: InputDeviceInfo, keys: KeysView) {
         )
         Text(
             stringResource(R.string.inputtest_keyboard_summary, keys.maxSimultaneous, keys.seenCount),
-            style = typography.bodyStrong,
+            style = typography.bodyStrong.headingLineBreak(),
             color = colors.ink,
         )
     }

@@ -24,6 +24,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -33,6 +34,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import dev.toolbox.R
 import dev.toolbox.core.appViewModel
@@ -56,6 +58,7 @@ import dev.toolbox.ui.haptics.ArrivalHaptic
 import dev.toolbox.ui.theme.ToolboxTheme
 import dev.toolbox.ui.theme.collectAsStateWhenSettled
 import dev.toolbox.ui.theme.rememberTrajectoryValue
+import kotlin.math.min
 
 /** 水平仪入口。签名固定，导航图直接调用。 */
 @Composable
@@ -194,6 +197,8 @@ private fun LevelStage(state: LevelUiState, bubble: () -> LevelBubble) {
         else -> stringResource(R.string.level_status_not_level)
     }
     val description = stringResource(R.string.level_stage_description)
+    // 状态标签的实际大小：参考环按它缩小，不压到标签下面。只在绘制阶段读
+    var chipSize by remember { mutableStateOf(IntSize.Zero) }
 
     InstrumentStage(containerColor = stageBg) {
         Canvas(
@@ -201,8 +206,16 @@ private fun LevelStage(state: LevelUiState, bubble: () -> LevelBubble) {
                 .fillMaxSize()
                 .semantics { contentDescription = description },
         ) {
-            val s = size.minDimension / LevelMath.STAGE_UNITS
+            val fit = size.minDimension / LevelMath.STAGE_UNITS
             val c = center
+            // 外环外半径 145：环离标签边缘至少留 4 dp，大字体下标签变长时整个仪表等比缩小
+            val s = if (chipSize == IntSize.Zero) {
+                fit
+            } else {
+                val inset = ChipInset.toPx()
+                val clearance = LevelMath.chipClearance(c.x, c.y, inset, inset, chipSize.width.toFloat(), chipSize.height.toFloat())
+                min(fit, ((clearance - 4.dp.toPx()) / 145f).coerceAtLeast(0f))
+            }
             val guide = mark.copy(alpha = mark.alpha * 0.22f)
             // 参考环：外径 290 / 190，线宽 3（CSS 的边框画在内侧）
             drawCircle(guide, radius = (145f - 1.5f) * s, center = c, style = Stroke(3f * s))
@@ -226,7 +239,8 @@ private fun LevelStage(state: LevelUiState, bubble: () -> LevelBubble) {
             contentColor = if (level) colors.ink else category.container,
             modifier = Modifier
                 .align(Alignment.TopStart)
-                .padding(18.dp),
+                .padding(ChipInset)
+                .onSizeChanged { chipSize = it },
         )
         // 盖在仪表区中间，不占版面：只淡入淡出。判定带回差（LevelMath.tooSteep），在 45° 附近抖动时不会一直开合
         AnimatedVisibility(
@@ -248,6 +262,9 @@ private fun LevelStage(state: LevelUiState, bubble: () -> LevelBubble) {
         }
     }
 }
+
+/** 状态标签离仪表区左上角的距离。 */
+private val ChipInset = 18.dp
 
 /** 白色说明卡片：「数据源」加粗在前，后面是说明。 */
 @Composable

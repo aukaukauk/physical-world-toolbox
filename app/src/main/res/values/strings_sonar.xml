@@ -4,7 +4,7 @@
     <string name="sonar_show_info">查看说明卡</string>
     <string name="sonar_info_title">说明卡</string>
     <string name="sonar_close_info">关闭说明卡</string>
-    <string name="sonar_rationale">声呐测距要用麦克风听扬声器发出的声音和它的回波。只在测量时采集，不录音、不保存。</string>
+    <string name="sonar_rationale">声呐测距要用麦克风听扬声器发出的声音和它的回波。只在测量时采集，不录音、不保\u2060存。</string>
 
     <string name="sonar_status_ready">未测量</string>
     <string name="sonar_status_starting">准备中</string>

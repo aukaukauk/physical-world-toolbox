@@ -89,6 +89,16 @@ class LevelMathTest {
     }
 
     @Test
+    fun `chip clearance is measured to the rounded chip edge`() {
+        // 标签左上角 (18, 18)，宽 100、高 30：右端半圆圆心 (103, 33)，半径 15
+        val toRightCap = LevelMath.chipClearance(200f, 200f, 18f, 18f, 100f, 30f)
+        assertEquals(hypot(200f - 103f, 200f - 33f) - 15f, toRightCap, 1e-3f)
+        // 标签很长、越过圆心正上方：最近的是底边
+        val toBottom = LevelMath.chipClearance(200f, 200f, 18f, 18f, 400f, 30f)
+        assertEquals(200f - 48f, toBottom, 1e-3f)
+    }
+
+    @Test
     fun `non-finite input gives no reading instead of crashing`() {
         for (bad in listOf(Float.NaN, Float.POSITIVE_INFINITY, Float.NEGATIVE_INFINITY)) {
             assertFalse(LevelMath.isLevel(bad))

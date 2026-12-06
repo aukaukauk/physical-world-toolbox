@@ -593,8 +593,9 @@ private fun DetailLine(label: String, value: String, labelWidth: Dp) {
             .semantics(mergeDescendants = true) { },
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        Text(label, style = typography.labelSmall, color = colors.inkSecondary, maxLines = 1, softWrap = false, modifier = Modifier.width(labelWidth))
-        Text(TitleFit.breakable(value), style = typography.label, color = colors.ink, modifier = Modifier.weight(1f))
+        Text(label, style = typography.labelSmall, color = colors.inkSecondary, maxLines = 1, softWrap = false, modifier = Modifier.width(labelWidth).alignByBaseline())
+        // 两种字号按首行基线对齐，值折成多行时也只对齐第一行
+        Text(TitleFit.breakable(value), style = typography.label, color = colors.ink, modifier = Modifier.weight(1f).alignByBaseline())
     }
 }
 

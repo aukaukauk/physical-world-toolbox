@@ -30,7 +30,7 @@
     <string name="records_empty_message">在工具页或数据源页点「录制」开始，录下的数据会出现在这里，可以看曲线、分享或保存成 CSV。录制只在那一页开着时进行，离开或切到后台会自动停止并保存。</string>
     <string name="records_load_failed">读不了记录目录。</string>
     <!-- 一行的第二行：「声级计 · 今天 14:20 · 125 KB」 -->
-    <string name="records_row_subtitle">%1$s · %2$s · %3$s</string>
+    <string name="records_row_subtitle">%1$s\u00A0· %2$s\u00A0· %3$s</string>
     <string name="records_tool_unknown">未知工具</string>
     <!-- 从数据源详情页录的记录：行上、详情页标题卡上的小标签（和搜索结果的「数据源」标签一样） -->
     <string name="records_kind_source">数据源</string>

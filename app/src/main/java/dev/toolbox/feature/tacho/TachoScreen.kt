@@ -185,12 +185,14 @@ fun TachoScreen(
             onRetry = actions.onRetry,
             label = "tacho-panel",
         ) { TachoPanel(state) }
+        // 单位写在说明行，读数只有数字：窄格里不用为单位缩小字号
         ReadingCardRow {
             ReadingCard(
                 stringResource(R.string.tacho_card_line),
-                picked?.let { stringResource(R.string.tacho_hz, TachoMath.formatHz(it.frequencyHz)) } ?: missing,
+                picked?.let { TachoMath.formatHz(it.frequencyHz) } ?: missing,
                 dark = true,
                 size = ReadingCardSize.Small,
+                caption = stringResource(R.string.tacho_unit_hz),
             )
             ReadingCard(
                 stringResource(R.string.tacho_card_rps),
@@ -199,8 +201,9 @@ fun TachoScreen(
             )
             ReadingCard(
                 stringResource(R.string.tacho_card_step),
-                state.stepRpm?.let { stringResource(R.string.tacho_rpm, TachoMath.formatRpm(it)) } ?: missing,
+                state.stepRpm?.let { TachoMath.formatRpm(it) } ?: missing,
                 size = ReadingCardSize.Small,
+                caption = stringResource(R.string.tacho_unit_rpm),
             )
         }
         EventsCard(state, actions)

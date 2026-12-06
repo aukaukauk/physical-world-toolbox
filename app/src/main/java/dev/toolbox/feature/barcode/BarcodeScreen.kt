@@ -76,6 +76,7 @@ import dev.toolbox.ui.components.KeyValueGrid
 import dev.toolbox.ui.components.NoteBar
 import dev.toolbox.ui.components.OptionGroup
 import dev.toolbox.ui.components.PrimaryActionButton
+import dev.toolbox.ui.components.ScrollingOptionGroup
 import dev.toolbox.ui.components.ToolActionRow
 import dev.toolbox.ui.components.ToolScaffold
 import dev.toolbox.ui.components.WindowBrightness
@@ -244,7 +245,8 @@ fun BarcodeScreen(
         }
 
         ControlCard(title = stringResource(R.string.barcode_kind_title)) {
-            OptionGroup(
+            // 按文字宽度排：等宽四格里「EAN-13」「Code 128」会折成两行
+            ScrollingOptionGroup(
                 labels = stringArrayResource(R.array.barcode_kinds).toList(),
                 selectedIndex = inputs.kind.ordinal,
                 onSelect = { actions.onKind(CodeKind.entries[it]) },

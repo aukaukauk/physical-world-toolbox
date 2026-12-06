@@ -159,11 +159,12 @@ private fun BatteryPanel(state: BatteryUiState) {
             modifier = Modifier
                 .fillMaxWidth()
                 .heightIn(min = 28.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
+            // 标签贴左、电量贴右：状态文字长短变化时标签不左右跳
+            horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically,
         ) {
             StatusChip(statusText(battery), modifier = Modifier.weight(1f, fill = false))
-            Box(Modifier.weight(1f), contentAlignment = Alignment.CenterEnd) {
+            Box(Modifier.weight(1f).padding(start = 8.dp), contentAlignment = Alignment.CenterEnd) {
                 Text(
                     text = battery?.levelPercent?.let { stringResource(R.string.battery_level, it) }
                         ?: stringResource(R.string.battery_level_missing),

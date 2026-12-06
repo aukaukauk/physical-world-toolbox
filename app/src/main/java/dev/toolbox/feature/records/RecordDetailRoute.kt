@@ -72,7 +72,6 @@ import dev.toolbox.ui.components.KeyValue
 import dev.toolbox.ui.components.KeyValueGrid
 import dev.toolbox.ui.components.NoteBar
 import dev.toolbox.ui.components.NoteTone
-import dev.toolbox.ui.components.OptionGroup
 import dev.toolbox.ui.components.PillRow
 import dev.toolbox.ui.components.PrimaryActionButton
 import dev.toolbox.ui.components.ScrollingOptionGroup
@@ -414,7 +413,7 @@ private fun HeaderCard(
                         stringResource(
                             R.string.records_row_subtitle,
                             toolName,
-                            RecordDetails.noBreak(recordTimeText(detail.startTime)),
+                            recordTimeShown(detail.startTime),
                             RecordDetails.noBreak(detail.sizeText),
                         ),
                         style = typography.label,
@@ -712,16 +711,13 @@ private fun PreviewCard(detail: RecordDetail, preview: PreviewState) {
             }
             val shownName = rememberLastNonNull(fullName)
             Column {
-                if (columns.size <= RecordDetails.MAX_EQUAL_OPTIONS) {
-                    OptionGroup(labels = options, selectedIndex = column, onSelect = { selected = it })
-                } else {
-                    ScrollingOptionGroup(
-                        labels = options,
-                        selectedIndex = column,
-                        onSelect = { selected = it },
-                        descriptions = columns.map { it.label },
-                    )
-                }
+                // 列少时也按文字宽度排：放得下就铺满底槽，放不下就横滑，选项上的字不折行（等宽格里长列名会折成两行）
+                ScrollingOptionGroup(
+                    labels = options,
+                    selectedIndex = column,
+                    onSelect = { selected = it },
+                    descriptions = columns.map { it.label },
+                )
                 AnimatedVisibility(
                     visible = fullName != null,
                     enter = motion.expandEnter(),

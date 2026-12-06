@@ -4,6 +4,7 @@ import dev.toolbox.core.measure.NO_READING_TEXT
 import java.util.Locale
 import kotlin.math.abs
 import kotlin.math.hypot
+import kotlin.math.max
 import kotlin.math.roundToInt
 import kotlin.math.sqrt
 
@@ -100,6 +101,19 @@ internal object LevelMath {
             dy *= BUBBLE_MAX_RADIUS / r
         }
         return dx to dy
+    }
+
+    /**
+     * 圆心 ([cx], [cy]) 到状态标签边缘的最近距离（像素）。标签是两端半圆的长条：左上角 ([left], [top])，
+     * 宽 [width]、高 [height]。距离 = 圆心到两端半圆圆心连线（一条水平线段）的距离 − 半径 [height] / 2；
+     * 圆心在标签里面时是负数。
+     */
+    fun chipClearance(cx: Float, cy: Float, left: Float, top: Float, width: Float, height: Float): Float {
+        val r = height / 2f
+        val start = left + r
+        val end = max(start, left + width - r)
+        val nearestX = cx.coerceIn(start, end)
+        return hypot(cx - nearestX, cy - (top + r)) - r
     }
 
     /** 带符号的一位小数：「+1.2°」「−0.8°」，四舍五入后为 0 时写「0.0°」。负号用 U+2212。NaN / 无穷大写「—」。 */

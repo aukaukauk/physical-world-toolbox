@@ -4,6 +4,8 @@ import androidx.compose.animation.AnimatedContent
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -257,6 +259,7 @@ private fun GradeCard(label: String, result: ResponseResult?, db: Double?, missi
 }
 
 /** 主读数区：状态、可用上限、说明行、频响曲线、坐标字。 */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun CheckPanel(state: AudioCheckUiState, missing: String) {
     val category = Category.DEVICE.color
@@ -291,10 +294,12 @@ private fun CheckPanel(state: AudioCheckUiState, missing: String) {
         }
     }
     InstrumentPanel(containerColor = category.container, verticalArrangement = Arrangement.spacedBy(PanelGap)) {
-        Row(
-            Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalAlignment = Alignment.CenterVertically,
+        // 路径标签一行放不下时整个换到下一行、靠右，不折成两行
+        FlowRow(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+            itemVerticalAlignment = Alignment.CenterVertically,
         ) {
             StatusChip(statusText)
             if (result?.clipped == true && !measure.measuring) StatusChip(stringResource(R.string.audiocheck_clipped), tone = ChipTone.Alert)

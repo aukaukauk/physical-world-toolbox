@@ -59,6 +59,8 @@
     <string name="taptest_hz">%1$s&#160;Hz</string>
     <string name="taptest_ms">%1$s&#160;ms</string>
     <string name="taptest_ms_beyond">&gt;&#160;%1$s&#160;ms</string>
+    <string name="taptest_unit_ms">ms</string>
+    <string name="taptest_beyond">&gt;&#160;%1$s</string>
     <string name="taptest_percent">%1$s%%</string>
 
     <string name="taptest_peaks_title">谱峰</string>

@@ -247,31 +247,35 @@ fun ColorPickScreen(
         }
         val hsl = state.hsl
         val copied = stringResource(R.string.colorpick_copied)
-        // 点 RGB、HSL 两格复制各自的写法；复制后那一格的说明行显示「已复制」两秒。亮度不是颜色的写法，不可点
-        ReadingCardRow {
-            ReadingCard(
-                label = stringResource(R.string.colorpick_rgb),
-                value = color?.let(ColorPickMath::rgbText) ?: missing,
-                size = ReadingCardSize.Compact,
-                caption = copied.takeIf { state.copied == ColorFormat.RGB },
-                onClick = if (color != null) ({ onCopy(ColorFormat.RGB) }) else null,
-                onClickLabel = stringResource(R.string.colorpick_copy_rgb_action),
-            )
-            ReadingCard(
-                label = stringResource(R.string.colorpick_hsl),
-                value = hsl?.let(ColorPickMath::hueSaturationText) ?: missing,
-                size = ReadingCardSize.Compact,
-                caption = if (state.copied == ColorFormat.HSL) {
-                    copied
-                } else {
-                    hsl?.let { stringResource(R.string.colorpick_hsl_lightness, ColorPickMath.percentText(it.l)) }
-                },
-                onClick = if (color != null) ({ onCopy(ColorFormat.HSL) }) else null,
-                onClickLabel = stringResource(R.string.colorpick_copy_hsl_action),
-            )
+        // 这一排只放 RGB、HSL 两格：三格一排时大字下 RGB 的三个数到了最小字号也放不下。
+        // 点这两格复制各自的写法；复制后那一格的说明行显示「已复制」两秒。亮度不是颜色的写法，单独一张放在下面，不可点
+        Column(verticalArrangement = Arrangement.spacedBy(ToolboxDimens.GridGap)) {
+            ReadingCardRow {
+                ReadingCard(
+                    label = stringResource(R.string.colorpick_rgb),
+                    value = color?.let(ColorPickMath::rgbText) ?: missing,
+                    size = ReadingCardSize.Compact,
+                    caption = copied.takeIf { state.copied == ColorFormat.RGB },
+                    onClick = if (color != null) ({ onCopy(ColorFormat.RGB) }) else null,
+                    onClickLabel = stringResource(R.string.colorpick_copy_rgb_action),
+                )
+                ReadingCard(
+                    label = stringResource(R.string.colorpick_hsl),
+                    value = hsl?.let(ColorPickMath::hueSaturationText) ?: missing,
+                    size = ReadingCardSize.Compact,
+                    caption = if (state.copied == ColorFormat.HSL) {
+                        copied
+                    } else {
+                        hsl?.let { stringResource(R.string.colorpick_hsl_lightness, ColorPickMath.percentText(it.l)) }
+                    },
+                    onClick = if (color != null) ({ onCopy(ColorFormat.HSL) }) else null,
+                    onClickLabel = stringResource(R.string.colorpick_copy_hsl_action),
+                )
+            }
             ReadingCard(
                 label = stringResource(R.string.colorpick_luminance),
                 value = state.luminance?.let(ColorPickMath::percentText) ?: missing,
+                modifier = Modifier.fillMaxWidth(),
                 size = ReadingCardSize.Compact,
                 caption = stringResource(R.string.colorpick_luminance_caption),
             )

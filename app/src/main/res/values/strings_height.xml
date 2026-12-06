@@ -21,9 +21,9 @@
     <string name="height_distance_part">距离 %1$s\u00A0m</string>
     <string name="height_reading_description">高度 %1$s 米</string>
     <string name="height_sensitivity">距离差 1\u00A0m，高度差约 %1$s\u00A0m；角度差 1°，高度差约 %2$s\u00A0m</string>
-    <string name="height_warning_steep">角度太陡，误差会被放大：退远一点再测。</string>
-    <string name="height_warning_out_of_range">角度超过 80°，不给读数。</string>
-    <string name="height_warning_unsteady">记录时手在晃（±%1$s°），可以重测。</string>
+    <string name="height_warning_steep">角度太陡，误差会被放\u2060大：退远一点再测。</string>
+    <string name="height_warning_out_of_range">角度超过 80\u2060°，不给读数。</string>
+    <string name="height_warning_unsteady">记录时手在晃（±\u2060%1$s\u2060°），可以重测。</string>
     <string name="height_warning_no_result">算不出高度：顶部要比底部高，先瞄底部、再瞄顶部。</string>
     <string name="height_warning_below_feet">算不出高度：瞄准点比你脚下还低。物体底部比你低时改用「瞄准底部」。</string>
     <string name="height_diagram_description">测高示意：站在离物体一定距离的地方，瞄准顶部</string>

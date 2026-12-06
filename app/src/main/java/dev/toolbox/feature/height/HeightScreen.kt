@@ -68,6 +68,7 @@ import dev.toolbox.ui.components.ViewfinderOverlay
 import dev.toolbox.ui.theme.ToolboxDimens
 import dev.toolbox.ui.theme.ToolboxTheme
 import dev.toolbox.ui.theme.collectAsStateWhenSettled
+import dev.toolbox.ui.theme.headingLineBreak
 import kotlin.math.min
 import kotlin.math.tan
 
@@ -321,7 +322,7 @@ private fun ReadingPanel(state: HeightUiState, visual: @Composable () -> Unit) {
                 )
             }
         }
-        warning(state)?.let { Text(it, style = typography.bodyStrong, color = colors.ink) }
+        warning(state)?.let { Text(it, style = typography.bodyStrong.headingLineBreak(), color = colors.ink) }
         visual()
     }
 }

@@ -435,7 +435,10 @@ private fun SpectrogramPlot(spectrogram: Spectrogram?, modifier: Modifier) {
     }
 }
 
-/** 频率刻度：每个标签的中心对着它的频率，贴边的往里收。第一个带「Hz」、最后一个带「kHz」，中间 1 kHz 以上写「k」。 */
+/**
+ * 频率刻度：每个标签的中心对着它的频率，贴边的往里收。第一个带「Hz」、最后一个带「kHz」，中间 1 kHz 以上写「k」。
+ * 放不下的中间刻度不画：从右往左摆，最后一个一定画，前面的和右边已画的那个之间留不出 4 dp 就跳过。
+ */
 @Composable
 private fun AxisLabels(axis: FrequencyAxis, nyquistHz: Float) {
     val category = Category.SOUND.color
@@ -462,11 +465,19 @@ private fun AxisLabels(axis: FrequencyAxis, nyquistHz: Float) {
         val width = constraints.maxWidth
         val placeables = measurables.map { it.measure(constraints.copy(minWidth = 0, minHeight = 0)) }
         val height = placeables.maxOfOrNull { it.height } ?: 0
+        val gap = 4.dp.roundToPx()
+        val xs = placeables.mapIndexed { i, p ->
+            val center = positions[i] * width
+            (center - p.width / 2f).roundToInt().coerceIn(0, max(0, width - p.width))
+        }
         layout(width, height) {
-            placeables.forEachIndexed { i, p ->
-                val center = positions[i] * width
-                val x = (center - p.width / 2f).roundToInt().coerceIn(0, max(0, width - p.width))
-                p.place(x, 0)
+            var limit = Int.MAX_VALUE
+            for (i in placeables.indices.reversed()) {
+                val p = placeables[i]
+                if (i == placeables.lastIndex || xs[i] + p.width + gap <= limit) {
+                    p.place(xs[i], 0)
+                    limit = xs[i]
+                }
             }
         }
     }

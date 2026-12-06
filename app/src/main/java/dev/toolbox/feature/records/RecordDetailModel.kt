@@ -132,21 +132,31 @@ object RecordDetails {
      * 不换行连接符（U+2060 WORD JOINER），换行只落在空格上，不会把「趋势」拆成「趋 / 势」。
      * 中文没有词间空格，系统的按词断行（`LineBreak.Heading` 的 Phrase）对中文不起作用，所以要自己连起来。
      * 超过 [MAX_JOINED_SEGMENT] 个字的段（用户改的长标题、没有空格）不连：一段比一行还宽时只能在段里断开。
+     * 这种段在「.」后面插一个零宽空格（U+200B）：「qti.sensor.amd_lite」放不下时断成「qti.sensor.」/「amd_lite」，
+     * 不会只甩出最后一个字母；没有「.」的段在「_」后面插。有「.」时不在「_」后面断：标题是平均分行，
+     * 会挑最均匀的断点，一行放得下整个名字时也会拆成「qti.sensor.amd_ / lite 12月2日」。
      * 只用来画，改名框、分享文件名用原来的标题。
      */
     fun keepWordsTogether(title: String): String {
         if (title.isEmpty()) return title
         return title.split(' ').joinToString(" ") { segment ->
-            val points = segment.codePoints().toArray()
-            if (points.size < 2 || points.size > MAX_JOINED_SEGMENT) {
-                segment
+            if (segment.codePointCount(0, segment.length) > MAX_JOINED_SEGMENT) {
+                val separator = if ('.' in segment) "." else "_"
+                segment.replace(separator, "$separator\u200B")
             } else {
-                buildString {
-                    points.forEachIndexed { i, cp ->
-                        if (i > 0) append(WORD_JOINER)
-                        appendCodePoint(cp)
-                    }
-                }
+                joinCharacters(segment)
+            }
+        }
+    }
+
+    /** 每两个字（按码点，不切断表情）之间插一个 [WORD_JOINER]。 */
+    private fun joinCharacters(segment: String): String {
+        val points = segment.codePoints().toArray()
+        if (points.size < 2) return segment
+        return buildString {
+            points.forEachIndexed { i, cp ->
+                if (i > 0) append(WORD_JOINER)
+                appendCodePoint(cp)
             }
         }
     }
@@ -160,8 +170,13 @@ object RecordDetails {
         return c in 'A'..'Z' || c in 'a'..'z' || c in '0'..'9'
     }
 
-    /** 把普通空格换成不换行空格：数和单位（「963 B」）、日期和钟点（「今天 02:47」）不被拆到两行。 */
-    fun noBreak(text: String): String = text.replace(' ', '\u00A0')
+    /**
+     * 整串不拆到两行：空格隔开的每一段里每两个字之间插 [WORD_JOINER]，段与段之间换成不换行空格。
+     * 「昨天」「11月30日」「14:20」「963 B」都不会被拆开（「昨天」是汉字，光换空格挡不住「昨 / 天」）。
+     * [breakBetweenParts] 为 true 时段与段之间留普通空格，只能在那里断开（整串比一行还长时用）。
+     */
+    fun noBreak(text: String, breakBetweenParts: Boolean = false): String =
+        text.split(' ').joinToString(if (breakBetweenParts) " " else "\u00A0") { joinCharacters(it) }
 
     /** [axisNumber] 从这里起用指数写法。 */
     private const val SCIENTIFIC_ABOVE = 1e7
@@ -205,7 +220,7 @@ object RecordDetails {
         return if (stripped.any { it.isEmpty() } || stripped.toSet().size != stripped.size) labels else stripped
     }
 
-    /** 列数不超过这个数时用一排等宽的格子（字可以折行），再多就用按文字宽度、可以横向滚动的那种。 */
+    /** 列数超过这个数时，选项下面总写着选中那一列完整的名称和单位；不超过时只在选项上的字缩短过时才写。 */
     const val MAX_EQUAL_OPTIONS = 3
 
     /**

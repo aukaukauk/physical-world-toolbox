@@ -303,8 +303,10 @@ private fun BrakeCards(result: BrakeResult?) {
         )
         ReadingCard(
             label = stringResource(R.string.carperf_initial),
-            value = result?.let { stringResource(R.string.carperf_kmh_value, PerfMath.formatKmh(it.initialSpeed)) } ?: missing,
+            // 单位写在说明行：「79.9 km/h」整串放不下，会缩得比旁边两格小一半
+            value = result?.let { PerfMath.formatKmh(it.initialSpeed) } ?: missing,
             size = ReadingCardSize.Small,
+            caption = stringResource(R.string.carperf_unit_kmh),
         )
         ReadingCard(
             label = stringResource(R.string.carperf_mean_decel),

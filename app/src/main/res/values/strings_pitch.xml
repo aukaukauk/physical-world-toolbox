@@ -20,8 +20,7 @@
     <string name="pitch_cents_axis_label">音分</string>
     <string name="pitch_cents_axis_high">+50</string>
 
-    <!-- 「音分」之间是 WJ（U+2060）：大字下窄卡片放不下时折成「偏差 / （音分）」，不拆开「音分」 -->
-    <string name="pitch_deviation">偏差（音&#x2060;分）</string>
+    <string name="pitch_deviation">偏差</string>
     <string name="pitch_octave">八度</string>
     <string name="pitch_clarity">清晰度</string>
 

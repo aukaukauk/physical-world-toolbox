@@ -133,7 +133,7 @@ internal fun RecordListRow(item: RecordListItem, onClick: () -> Unit, modifier: 
     val subtitle = stringResource(
         R.string.records_row_subtitle,
         toolName,
-        RecordDetails.noBreak(recordTimeText(item.time)),
+        recordTimeShown(item.time),
         RecordDetails.noBreak(item.sizeText),
     )
     val openLabel = stringResource(R.string.records_open_description, item.title)
@@ -254,6 +254,14 @@ internal fun recordTimeText(time: RecordTime): String = when (time.kind) {
     RecordTime.Kind.THIS_YEAR -> stringResource(R.string.records_time_this_year, time.month, time.day, time.clock)
     RecordTime.Kind.EARLIER -> stringResource(R.string.records_time_earlier, time.year, time.month, time.day, time.clock)
 }
+
+/**
+ * 列表行和详情页上写的开始时间，整串不拆开（[RecordDetails.noBreak]）。
+ * 往年的「2026年11月30日 14:20」整串比大字体下的列宽还长，日期和钟点之间留一个普通空格作断点，其余的整串不断。
+ */
+@Composable
+internal fun recordTimeShown(time: RecordTime): String =
+    RecordDetails.noBreak(recordTimeText(time), breakBetweenParts = time.kind == RecordTime.Kind.EARLIER)
 
 // ── 预览 ──
 

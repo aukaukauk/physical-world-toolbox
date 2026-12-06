@@ -73,7 +73,6 @@
     <string name="carperf_heading_unknown">先直线起步或刹车一次</string>
     <string name="carperf_seconds_value">%1$s s</string>
     <string name="carperf_meters_value">%1$s m</string>
-    <string name="carperf_kmh_value">%1$s km/h</string>
     <string name="carperf_g_value">%1$s g</string>
 
     <string name="carperf_usage_accel">手机固定在支架上，车停稳后点「开始」。等标签变成「可以起步」再起步；过了 100 km/h 或松了油门自动出成绩。</string>

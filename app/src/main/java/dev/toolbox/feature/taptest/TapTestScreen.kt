@@ -181,17 +181,20 @@ fun TapTestScreen(
             onRetry = onRetry,
             label = "taptest-panel",
         ) { TapPanel(state) }
+        // 单位写在说明行，读数只有数字：窄格里不用为单位缩小字号
         ReadingCardRow {
             ReadingCard(
                 stringResource(R.string.taptest_card_decay),
-                current?.let { decayText(it) } ?: missing,
+                current?.let { decayNumber(it) } ?: missing,
                 dark = true,
                 size = ReadingCardSize.Small,
+                caption = stringResource(R.string.taptest_unit_ms),
             )
             ReadingCard(
                 stringResource(R.string.taptest_card_centroid),
-                current?.let { stringResource(R.string.taptest_hz, TapMath.formatHz(it.centroidHz)) } ?: missing,
+                current?.let { TapMath.formatHz(it.centroidHz) } ?: missing,
                 size = ReadingCardSize.Small,
+                caption = stringResource(R.string.taptest_unit_hz),
             )
             ReadingCard(
                 stringResource(R.string.taptest_card_similarity),
@@ -209,6 +212,17 @@ fun TapTestScreen(
         PeaksCard(current)
         HistoryCard(state)
         NoteBar(text = stringResource(R.string.taptest_limit_text), label = stringResource(R.string.ui_note_limit))
+    }
+}
+
+/** 读数卡上的余音：只写毫秒数（单位在说明行）；动态范围不够时「—」，比截取还长时写「> 1500」。 */
+@Composable
+private fun decayNumber(result: TapResult): String {
+    val decay = result.decay20Seconds
+    return when {
+        decay != null -> TapMath.formatDecayMs(decay)
+        result.decayBeyondCapture -> stringResource(R.string.taptest_beyond, TapMath.DECAY_LIMIT_MS.toString())
+        else -> stringResource(R.string.value_missing)
     }
 }
 

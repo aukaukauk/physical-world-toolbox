@@ -67,9 +67,11 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.LineHeightStyle
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.em
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
@@ -291,7 +293,11 @@ private fun HexReading(color: Rgb, copied: Boolean, textColor: Color, onCopy: ()
         NumericText(text = color.hex, style = typography.readingHex, color = textColor)
         Text(
             if (copied) stringResource(R.string.colorgen_copied) else stringResource(R.string.colorgen_rgb, color.r, color.g, color.b),
-            style = typography.bodyStrong,
+            // 固定行高（和读数卡标签同一写法）：换成「已复制」时汉字和数字的行高不同，主卡不跟着跳
+            style = typography.bodyStrong.copy(
+                lineHeight = 1.5.em,
+                lineHeightStyle = LineHeightStyle(LineHeightStyle.Alignment.Proportional, LineHeightStyle.Trim.None),
+            ),
             color = textColor,
         )
     }

@@ -51,6 +51,7 @@ import dev.toolbox.ui.components.NoteTone
 import dev.toolbox.ui.components.NumericText
 import dev.toolbox.ui.components.OptionGroup
 import dev.toolbox.ui.components.PrimaryActionButton
+import dev.toolbox.ui.components.ScrollingOptionGroup
 import dev.toolbox.ui.components.SecondaryActionButton
 import dev.toolbox.ui.components.StatusChip
 import dev.toolbox.ui.components.StepperRow
@@ -240,7 +241,8 @@ fun NoiseGenScreen(
             gap = ToolboxDimens.SectionGapCompact,
             above = {
                 ControlCard(title = stringResource(R.string.noisegen_kind_title)) {
-                    OptionGroup(
+                    // 按文字宽度排：等宽四格里「布朗噪」会折成两行
+                    ScrollingOptionGroup(
                         labels = kinds.toList(),
                         selectedIndex = state.kind.ordinal,
                         onSelect = { onSelectKind(NoiseKind.entries[it]) },
