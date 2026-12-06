@@ -7,6 +7,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import kotlin.math.abs
+import kotlin.math.pow
 
 /** 敲击分析：合成的衰减正弦，信号从第 PRE 个采样开始，叠加 σ = 1e-4 的噪声，环境声均方 1e-8。 */
 class TapAnalyzerTest {
@@ -101,6 +102,26 @@ class TapAnalyzerTest {
         assertEquals(3100.0, p.frequencyHz, 3.0)
         val low = r.peaks.minBy { abs(it.frequencyHz - 900.0) }
         assertEquals(900.0 / 3100.0, low.ratioToDominant, 0.01)
+    }
+
+    @Test
+    fun `the same short tap a little lighter in background noise compares as similar`() {
+        // 白噪声 σ = 1e-3；400 Hz、τ = 15 ms 的一下，比环境声高约 28 dB，另一下轻 5 dB（约 23 dB）
+        val rate = 48_000
+        val sigma = 1e-3
+        fun tap(amplitude: Double, seed: Int): TapResult {
+            val analyzer = TapAnalyzer(rate)
+            val signal = tapSignal(rate, 0.6, analyzer.preSamples, listOf(Mode(400.0, amplitude, 0.015)), sigma, seed)
+            return analyzer.analyze(signal, signal.size, sigma * sigma)!!
+        }
+        val loud = tap(0.05, seed = 1)
+        val light = tap(0.05 * 10.0.pow(-5.0 / 20), seed = 2)
+        for ((reference, current) in listOf(loud to light, light to loud)) {
+            val c = TapMath.compare(reference, current)
+            assertTrue("谱重心之比 ${c.centroidRatio}", abs(c.centroidRatio - 1) < 0.1)
+            assertFalse(c.forceWarning)
+            assertEquals(TapVerdict.SIMILAR, c.verdict)
+        }
     }
 
     @Test

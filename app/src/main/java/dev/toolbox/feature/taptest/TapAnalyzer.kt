@@ -17,8 +17,10 @@ import kotlin.math.roundToInt
 /**
  * 截下来的一下敲击 → 主频、谱峰、谱重心、频段、余音（[TapResult]）。纯 Kotlin。
  *
- * 截取从起点前 [PRE_SECONDS] 开始。频谱只用前 [FFT_SIZE] 个采样：开头 [PRE_SECONDS] 升余弦淡入、最后四分之一淡出、
- * 中间不加权，不足的补 0。不用 Hann 窗：敲击最响的就是开头那一下，Hann 窗会把它压成 0。
+ * 截取从起点前 [PRE_SECONDS] 开始。频谱从截取开头取到余音落回环境声 +[SPECTRUM_END_DB] 的地方
+ * （至少 [MIN_SPECTRUM_SECONDS]，至多 [FFT_SIZE] 个采样）：开头 [PRE_SECONDS] 升余弦淡入、最后四分之一淡出、
+ * 中间不加权，补 0 到 [FFT_SIZE]。再往后只剩环境声，算进去会把谱重心和频段往噪声那边拉，拉多少还随这一下的轻重变。
+ * 不用 Hann 窗：敲击最响的就是开头那一下，Hann 窗会把它压成 0。
  *
  * 持有 FFT 和工作数组，有状态、不是线程安全的：每次订阅新建一个，只在一个线程里用。
  */
@@ -35,6 +37,8 @@ class TapAnalyzer(val sampleRateHz: Int) {
 
     /** 起点前留多少个采样。 */
     val preSamples: Int = (PRE_SECONDS * sampleRateHz).roundToInt()
+
+    private val minSpectrumSamples = (MIN_SPECTRUM_SECONDS * sampleRateHz).roundToInt()
 
     /**
      * 分析 [capture] 的前 [count] 个采样。[noiseMeanSquare] 是敲之前的环境声（均方），判断信噪比和余音的动态范围用。
@@ -90,8 +94,15 @@ class TapAnalyzer(val sampleRateHz: Int) {
             }
         }
 
-        // 频谱：前 FFT_SIZE 个采样，去直流、淡入淡出、补 0
-        val n = min(total, FFT_SIZE)
+        // 频谱取到余音连着两块落到环境声 +SPECTRUM_END_DB 以下的那块为止，去直流、淡入淡出、补 0
+        val endLine = noiseDb + SPECTRUM_END_DB
+        var end = p + 1
+        while (end < blockCount) {
+            val next = if (end + 1 < blockCount) levels[end + 1] else levels[end]
+            if (levels[end] < endLine && next < endLine) break
+            end++
+        }
+        val n = min(min(total, FFT_SIZE), max((end + 1) * block, minSpectrumSamples))
         var mean = 0.0
         for (i in 0 until n) mean += capture[i]
         mean /= n
@@ -194,6 +205,12 @@ class TapAnalyzer(val sampleRateHz: Int) {
 
         /** 比环境声高不到这么多不算一下敲击。 */
         const val MIN_SNR_DB = 15.0
+
+        /** 余音落到比环境声只高这么多，频谱就取到这里。 */
+        const val SPECTRUM_END_DB = 10.0
+
+        /** 频谱至少取这么长，太短的窗口分不开相邻的峰。 */
+        const val MIN_SPECTRUM_SECONDS = 0.04
 
         const val PEAK_FLOOR_DB = -20.0
         private const val PEAK_FLOOR = 0.01
