@@ -55,7 +55,28 @@ internal object CellLogFormat {
      */
     fun radio(ratLabel: String, band: String?): String = when {
         band == null -> ratLabel
-        band == ratLabel || band.startsWith("$ratLabel ") -> band
+        namesRat(ratLabel, band) -> band
         else -> "$ratLabel $band"
     }
+
+    /**
+     * 标题里的制式加频段，字和 [radio] 一样，只是能连着的空格换成不换行空格：制式名、频段名内部的空格
+     * （「5G NR」「DCS 1800」）；频段名不带空格时还有制式和频段之间那个，「LTE B3」「5G NR n41」整段不拆。
+     * 频段名自带空格时制式和频段之间留普通空格：「GSM DCS 1800」整段连上，大字体下比一行还宽时只能从数字中间断开，
+     * 留着这个空格就折成「GSM / DCS 1800」。
+     */
+    fun radioTitle(ratLabel: String, band: String?): String {
+        val rat = ratLabel.replace(' ', NBSP)
+        return when {
+            band == null -> rat
+            namesRat(ratLabel, band) -> band.replace(' ', NBSP)
+            ' ' in band -> "$rat ${band.replace(' ', NBSP)}"
+            else -> "$rat$NBSP$band"
+        }
+    }
+
+    /** 频段名本身已经以制式名开头（GSM 的「GSM 900」）。 */
+    private fun namesRat(ratLabel: String, band: String): Boolean = band == ratLabel || band.startsWith("$ratLabel ")
+
+    private const val NBSP = '\u00A0'
 }

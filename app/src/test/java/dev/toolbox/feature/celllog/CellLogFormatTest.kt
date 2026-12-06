@@ -59,4 +59,27 @@ class CellLogFormatTest {
         assertEquals("GSM GSMX", CellLogFormat.radio("GSM", "GSMX"))
         assertEquals("WCDMA", CellLogFormat.radio("WCDMA", null))
     }
+
+    @Test
+    fun `radio title keeps a short radio text together`() {
+        assertEquals("LTE\u00A0B3", CellLogFormat.radioTitle("LTE", "B3"))
+        assertEquals("5G\u00A0NR\u00A0n41", CellLogFormat.radioTitle("5G NR", "n41"))
+        assertEquals("5G\u00A0NR", CellLogFormat.radioTitle("5G NR", null))
+        assertEquals("GSM\u00A0900", CellLogFormat.radioTitle("GSM", "GSM 900"))
+    }
+
+    @Test
+    fun `radio title leaves a break before a band name that has its own space`() {
+        // 「GSM DCS 1800」整段连上后比大字体下的一行还宽，只能从「1800」中间断开；
+        // 只连频段内部，放不下时折成「GSM / DCS 1800」
+        assertEquals("GSM DCS\u00A01800", CellLogFormat.radioTitle("GSM", "DCS 1800"))
+    }
+
+    @Test
+    fun `radio title reads the same as the radio text`() {
+        val cases = listOf("LTE" to "B3", "5G NR" to "n41", "GSM" to "GSM 900", "GSM" to "DCS 1800", "WCDMA" to null)
+        for ((rat, band) in cases) {
+            assertEquals(CellLogFormat.radio(rat, band), CellLogFormat.radioTitle(rat, band).replace('\u00A0', ' '))
+        }
+    }
 }

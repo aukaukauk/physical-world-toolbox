@@ -420,12 +420,12 @@ private fun ratLabel(rat: CellRat): Int = when (rat) {
 }
 
 /**
- * 「中国移动 · LTE B3」：运营商名没有时只写制式和频段。制式和频段之间是不换行空格，
- * 一行放不下时只在圆点后面断，折成「中国移动 · / LTE B3」。
+ * 「中国移动 · LTE B3」：运营商名没有时只写制式和频段。一行放不下时先在圆点后面断，折成「中国移动 · / LTE B3」；
+ * 制式和频段之间哪里能断见 [CellLogFormat.radioTitle]。
  */
 @Composable
 private fun cellTitle(operator: String?, rat: CellRat, band: String?): String {
-    val radio = CellLogFormat.radio(stringResource(ratLabel(rat)), band).replace(' ', '\u00A0')
+    val radio = CellLogFormat.radioTitle(stringResource(ratLabel(rat)), band)
     return listOfNotNull(operator, radio).joinToString(SEPARATOR)
 }
 
@@ -749,10 +749,11 @@ private fun previewCell(
     points: Int,
     operator: String? = "中国移动",
     mnc: String = "00",
+    channel: Int = 1300,
 ): LoggedCell {
     val seen = PREVIEW_NOW - daysAgo * 86_400_000L - 3_600_000L
     return LoggedCell(
-        rat = rat, mcc = "460", mnc = mnc, cellId = cellId, areaCode = 21514, pci = 214, channel = 1300, band = band,
+        rat = rat, mcc = "460", mnc = mnc, cellId = cellId, areaCode = 21514, pci = 214, channel = channel, band = band,
         operator = operator, served = true, firstSeenMillis = seen - 600_000L, lastSeenMillis = seen, visits = 3,
         bestDbm = dbm,
         points = (0 until points).map { i ->
@@ -769,6 +770,7 @@ private fun previewState(selected: String? = null, collecting: Boolean = true): 
         previewCell(CellRat.LTE, 98_765_432L, "B8", -110, 3, 0),
         previewCell(CellRat.LTE, 77_777_777L, "B1", -91, 12, 3, operator = "中国联通", mnc = "01"),
         previewCell(CellRat.GSM, 4_321L, "GSM 900", null, 30, 1),
+        previewCell(CellRat.GSM, 5_432L, "DCS 1800", -110, 2, 1, channel = 850),
     )
     val book = CellLogBook(cells.associateBy { it.key })
     val fix = dev.toolbox.core.source.location.LocationFix(39.9042, 116.4074, null, 8f, "gps", PREVIEW_NOW, 1_000_000_000L)
@@ -841,4 +843,16 @@ private fun CellLogUnreadablePreview() = ToolboxTheme(reducedMotion = true) {
 @Composable
 private fun CellLogLargeFontPreview() = ToolboxTheme(reducedMotion = true) {
     CellLogScreen(previewState(), granted, CellLogActions())
+}
+
+@Preview(name = "基站收集簿 · 360 dp 两倍大字", widthDp = 360, heightDp = 4200, fontScale = 2f)
+@Composable
+private fun CellLogHugeFontPreview() = ToolboxTheme(reducedMotion = true) {
+    CellLogScreen(previewState(), granted, CellLogActions())
+}
+
+@Preview(name = "基站收集簿 · GSM 详情 · 360 dp 两倍大字", widthDp = 360, heightDp = 1900, fontScale = 2f)
+@Composable
+private fun CellLogGsmDetailHugeFontPreview() = ToolboxTheme(reducedMotion = true) {
+    CellLogScreen(previewState(selected = "GSM|460|00|21514|5432"), granted, CellLogActions())
 }

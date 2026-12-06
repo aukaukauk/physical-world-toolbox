@@ -3,18 +3,23 @@ package dev.toolbox.feature.integrity
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.LineHeightStyle
 import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import dev.toolbox.R
@@ -126,6 +131,9 @@ private fun reasonText(reason: IntegrityReason): String = when (reason) {
  *
  * AGC 的值带括号里的变化量，窄时在「 (」处换行；C/N0 的值是一个数加单位，单行显示，放不下时缩小，
  * 不拆成「41 dB-H / z」。
+ *
+ * 三格的标签都占折行最多的那格的行数：大字体下「强星平均 / C/N0」折成两行时，AGC 两格的标签下面也空一行，
+ * 三个读数从同一高度开始。
  */
 @Composable
 private fun IntegrityValues(state: IntegrityUiState) {
@@ -143,24 +151,37 @@ private fun IntegrityValues(state: IntegrityUiState) {
         lineHeight = 1.5.em,
         lineHeightStyle = LineHeightStyle(LineHeightStyle.Alignment.Proportional, LineHeightStyle.Trim.None),
     )
-    Row(Modifier.padding(vertical = 2.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        for ((label, value, singleLine) in items) {
-            Column(
-                modifier = Modifier
-                    .weight(1f)
-                    .semantics(mergeDescendants = true) { },
-                verticalArrangement = Arrangement.spacedBy(3.dp),
-            ) {
-                Text(label, style = labelStyle, color = colors.inkSecondary)
-                if (singleLine) {
-                    NumericText(value, style = typography.numericLabel, color = colors.ink)
-                } else {
-                    Text(value, style = typography.numericLabel, color = colors.ink)
+    val labels = items.map { it.first }
+    val measurer = rememberTextMeasurer()
+    BoxWithConstraints(Modifier.padding(vertical = 2.dp)) {
+        // 按格宽量：三格等分，和下面 Row 的 weight 一样扣掉两道列距
+        val gapPx = with(LocalDensity.current) { VALUES_GAP.roundToPx() }
+        val columnPx = ((constraints.maxWidth - gapPx * (items.size - 1)) / items.size).coerceAtLeast(0)
+        val labelLines = remember(labels, labelStyle, columnPx, measurer) {
+            labels.maxOf { measurer.measure(it, labelStyle, constraints = Constraints(maxWidth = columnPx)).lineCount }
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(VALUES_GAP)) {
+            for ((label, value, singleLine) in items) {
+                Column(
+                    modifier = Modifier
+                        .weight(1f)
+                        .semantics(mergeDescendants = true) { },
+                    verticalArrangement = Arrangement.spacedBy(3.dp),
+                ) {
+                    Text(label, style = labelStyle, color = colors.inkSecondary, minLines = labelLines)
+                    if (singleLine) {
+                        NumericText(value, style = typography.numericLabel, color = colors.ink)
+                    } else {
+                        Text(value, style = typography.numericLabel, color = colors.ink)
+                    }
                 }
             }
         }
     }
 }
+
+/** 三格读数之间的列距。 */
+private val VALUES_GAP = 10.dp
 
 @Composable
 private fun agcText(value: Double?, delta: Double?, missing: String): String = when {
