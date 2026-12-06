@@ -49,7 +49,13 @@ private val toolAliases = mapOf(
         "广播翻译", "耳机电量", "AirPods", "Fast Pair", "Auracast", "LE Audio", "BTHome",
     ),
     ToolId.GATT_BROWSER to listOf("蓝牙服务", "蓝牙特征", "GATT browser", "UUID"),
-    ToolId.NFC to listOf("近场通信", "交通卡", "读卡", "NDEF", "NFC", "芯片体检", "原厂签名"),
+    ToolId.NFC to listOf(
+        "近场通信", "交通卡", "读卡", "NDEF", "NFC", "芯片体检", "原厂签名",
+        // 交通卡页签认得的卡种。日本的互通卡只列最常用的几个名字；带连字符的另收一个不带的写法，输入时常省掉连字符
+        "交通联合", "互联互通", "城市一卡通", "一卡通", "公交卡", "地铁卡",
+        "深圳通", "武汉通", "岭南通", "羊城通", "八达通", "西瓜卡",
+        "Suica", "PASMO", "ICOCA", "Octopus", "T-money", "tmoney", "Cashbee", "EZ-Link", "ezlink", "NETS FlashPay", "Opal",
+    ),
     ToolId.IR_REMOTE to listOf("红外线", "遥控器", "infrared", "IR remote"),
     ToolId.BATTERY to listOf("电量", "充电速度", "功率", "charging", "battery monitor"),
     ToolId.USB to listOf("串口", "摄像头", "USB host", "UVC"),

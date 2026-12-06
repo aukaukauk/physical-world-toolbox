@@ -17,6 +17,7 @@ object Pinyin {
 
 // 字表取自 Unihan 17.0.0 的 kMandarin、kTGHZ2013、kXHC1983、kHanyuPinyin、kHanyuPinlu。
 // 收录资源文字和目录别名，并用 kHanyuPinlu 的字频补足 700 个常用字。每行以一组读音开头，后接同读音组的汉字。
+// 「达」只留 da、「圳」只收 zhen：别的读音只见于古书，留着会让别名撞上别的工具的常用查询（「八达通」的首字母会接住 bt、batt）。
 // 许可随数据保留在编译后的字符串中。
 private const val PINYIN_DATA = """UNICODE LICENSE V3
 
@@ -161,9 +162,8 @@ cu 粗
 cu,chuo 促
 cun 存寸村
 cuo 错
-da 打答
+da 打答达
 da,dai,tai 大
-da,ti,ta 达
 dai 代带待戴袋
 dai,ai,bao 呆
 dan 蛋
@@ -407,7 +407,7 @@ liao 料
 lie 烈
 lie,li 列
 lin 临林邻
-ling 另灵菱领
+ling 另岭灵菱领
 ling,lian 令零
 liu 流浏留
 liu,lu 六
@@ -783,7 +783,7 @@ zhe 哲者遮
 zhe,she,ti 折
 zhe,zhao,zhuo 着
 zhe,zhei 这
-zhen 侦振真针镇阵诊
+zhen 侦圳振真针镇阵诊
 zhen,shen 震
 zhen,zheng 帧
 zheng 争征政整正睁证

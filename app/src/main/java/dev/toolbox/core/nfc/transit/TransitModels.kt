@@ -230,8 +230,14 @@ data class TransitGap(
 enum class TransitPart { IDENTIFY, BALANCE, CARD_INFO, TRANSACTIONS, EXTRA }
 
 sealed interface TransitResult {
-    /** 读到了能显示的东西，至少一张卡。 */
+    /** 读到了能显示的东西，至少一张卡。同一张卡上认出的别的应用没读成时也各占一张，各处为 null，缺口说明原因。 */
     data class Success(val cards: List<TransitCard>) : TransitResult
+
+    /**
+     * 同一张卡上认出了几个应用，一个都没读到能显示的东西（被拒绝、格式不对，或者读到一半卡被拿开）。
+     * 每个认出的应用各一张，各处为 null，缺口说明原因。只认出一个时不用它，见 [Failed]、[Lost]。
+     */
+    data class Unread(val cards: List<TransitCard>) : TransitResult
 
     data object NotTransitCard : TransitResult
 

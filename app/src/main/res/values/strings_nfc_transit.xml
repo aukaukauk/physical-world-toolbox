@@ -43,7 +43,9 @@
     <string name="nfc_transit_balance_missing">余额没有读到</string>
     <!-- 只读到启用日、没有到期日时有效期一行的写法，和「%1$s 至 %2$s」对应 -->
     <string name="nfc_transit_valid_from">%1$s 起</string>
-    <string name="nfc_transit_multi">这张卡上读到 %1$d 个交通应用，下面分开列出，余额各算各的。</string>
+    <!-- 同一张卡上的几个应用是不是一个钱包还没有定论，这两句都不说余额怎么算 -->
+    <string name="nfc_transit_multi">这张卡上认出 %1$d\u00A0个交通应用，下面分开列出。</string>
+    <string name="nfc_transit_multi_unread">这张卡上认出 %1$d\u00A0个交通应用，一个都没读成，下面分开列出各自的原因。请贴住卡片重试。</string>
     <string name="nfc_transit_tx_balance_after">余额 %1$s</string>
     <string name="nfc_transit_code_from_to">进 %1$s 出 %2$s</string>
     <string name="nfc_transit_code_from">进 %1$s</string>

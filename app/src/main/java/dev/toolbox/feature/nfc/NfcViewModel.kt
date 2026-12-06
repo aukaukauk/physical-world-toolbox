@@ -192,6 +192,7 @@ class NfcController(
         return when (result) {
             null -> TransitOutcome.ConnectFailed
             is TransitResult.Success -> TransitOutcome.Cards(result.cards)
+            is TransitResult.Unread -> TransitOutcome.Unread(result.cards)
             TransitResult.NotTransitCard -> TransitOutcome.NotTransit
             TransitResult.NoSupportedTech -> TransitOutcome.NoTech
             is TransitResult.Lost -> TransitOutcome.Interrupted(result.scheme)

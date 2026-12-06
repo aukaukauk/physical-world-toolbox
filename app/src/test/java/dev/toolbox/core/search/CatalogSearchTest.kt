@@ -107,6 +107,38 @@ class CatalogSearchTest {
     }
 
     @Test
+    fun transitCardNamesFindTheNfcToolFirst() {
+        val queries = listOf(
+            "八达通", "badatong", "bdt", "shenzhentong", "suica", "tmoney", "ezlink", "opal",
+            "交通联合", "jiaotonglianhe", "互联互通", "城市一卡通", "一卡通", "yikatong", "ykt", "公交卡", "gongjiaoka", "地铁卡",
+            "深圳通", "武汉通", "wuhantong", "岭南通", "lingnantong", "lnt", "羊城通", "yangchengtong", "西瓜卡", "xiguaka",
+            "Suica", "PASMO", "ICOCA", "Octopus", "T-money", "Cashbee", "EZ-Link", "NETS FlashPay", "flashpay", "Opal",
+        )
+        val differences = queries.mapNotNull { query ->
+            val actual = index.search(query).firstOrNull()?.entry?.id
+            if (actual == "tool:NFC") null else "$query：实际 $actual"
+        }
+        assertTrue(differences.joinToString("\n"), differences.isEmpty())
+        // 还没在真卡上试过的卡种不收
+        assertTrue(index.search("clipper").none { it.entry.id == "tool:NFC" })
+    }
+
+    @Test
+    fun transitCardNamesDoNotPushOtherToolsDown() {
+        fun first(query: String) = index.search(query).firstOrNull()?.entry?.id
+        // 「达」不收古书里的 ta、ti：不然「八达通」的首字母会接住蓝牙、电池的缩写
+        assertEquals(listOf("da"), Pinyin.readings('达'))
+        assertEquals("tool:BLE_SCAN", first("bt"))
+        assertTrue(index.search("bt").none { it.entry.id == "tool:NFC" })
+        assertEquals("source:BATTERY", first("batt"))
+        // 敲西瓜是敲击听诊的别名，整个词搜仍是它在前
+        assertEquals("tool:TAP_TEST", first("敲西瓜"))
+        assertEquals("tool:TAP_TEST", first("qiaoxigua"))
+        // 卡名里的「公交」「一卡通」别的工具都不沾，只有 NFC
+        for (query in listOf("公交", "一卡通", "gongjiao")) assertEquals(query, listOf("tool:NFC"), index.search(query).map { it.entry.id })
+    }
+
+    @Test
     fun warmCatalogQueriesTakeLessThanFiveMilliseconds() {
         val queries = listOf("声级", "sjj", "shengjiji", "fenbei", "dingwei", "hongwai", "jiasudu", "xzyq")
         repeat(12) { queries.forEach { index.search(it) } }
