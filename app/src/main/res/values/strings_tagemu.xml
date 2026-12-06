@@ -65,6 +65,7 @@
     <string name="tagemu_draft_empty">还没有内容。</string>
     <string name="tagemu_draft_ready">%1$d\u00A0字节，可以开始。</string>
     <string name="tagemu_draft_uri">将发出 %1$s</string>
+    <string name="tagemu_draft_sending">将发出 %1$d\u00A0字节。</string>
     <string name="tagemu_problem_bad_uri">这不是有效的网址。</string>
     <string name="tagemu_problem_ssid_missing">填上网络名称。</string>
     <string name="tagemu_problem_ssid_too_long">网络名称太长：最多 32\u00A0字节（一个汉字占 3\u00A0字节）。</string>
