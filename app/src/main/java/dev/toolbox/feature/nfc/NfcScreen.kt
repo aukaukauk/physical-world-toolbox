@@ -141,8 +141,9 @@ fun NfcRoute(nav: AppNavigator) {
         val receiver = object : BroadcastReceiver() {
             override fun onReceive(c: Context, intent: Intent) = vm.setAvailability(reader.availability())
         }
+        // 这个广播由 NFC 服务的进程发出，不是系统进程：不导出的接收器收不到。它是受保护的系统广播，别的应用发不了。
         ContextCompat.registerReceiver(
-            context, receiver, IntentFilter(NfcAdapter.ACTION_ADAPTER_STATE_CHANGED), ContextCompat.RECEIVER_NOT_EXPORTED,
+            context, receiver, IntentFilter(NfcAdapter.ACTION_ADAPTER_STATE_CHANGED), ContextCompat.RECEIVER_EXPORTED,
         )
         onDispose { context.unregisterReceiver(receiver) }
     }
