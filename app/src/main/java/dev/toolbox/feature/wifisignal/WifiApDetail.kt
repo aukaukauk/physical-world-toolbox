@@ -50,6 +50,8 @@ data class ApVendor(val kind: ApVendorKind, val name: String?, val oui: String)
  * @property chipset 按厂商自定义元素猜的芯片方案。
  * @property osTooOld 系统太旧（Android 10）读不到信息元素，只能按地址查厂商。
  * @property siblings 同一台路由器的其他网络（按地址相近猜的），按频段、信号排。
+ * @property liveRssiDbm 当前连接的实时信号（连接信息里的，比扫描结果新得多）；不是当前连接、或连接信息里没有时为 null。
+ * @property ageSeconds [ap] 这条扫描结果是几秒前扫到的；不知道为 null。
  */
 data class ApDetail(
     val ap: WifiAccessPoint,
@@ -58,7 +60,12 @@ data class ApDetail(
     val chipset: String?,
     val osTooOld: Boolean,
     val siblings: List<WifiAccessPoint>,
-)
+    val liveRssiDbm: Int? = null,
+    val ageSeconds: Long? = null,
+) {
+    /** 读数区的大字：当前连接用实时信号，其余用扫描结果里的（这时要配上 [ageSeconds]）。 */
+    val rssiDbm: Int get() = liveRssiDbm ?: ap.rssiDbm
+}
 
 /** 读信息元素要 Android 11（API 30）。 */
 private const val API_INFORMATION_ELEMENTS = 30
@@ -68,8 +75,18 @@ private const val API_INFORMATION_ELEMENTS = 30
  *
  * @param all 这次扫描的全部热点（找同一台路由器的其他网络）。
  * @param sdkInt 系统版本（`Build.VERSION.SDK_INT`）。
+ * @param liveRssiDbm 当前连接的实时信号；[ap] 是当前连接时才用。
+ * @param nowNanos 这次扫描快照的时间（`elapsedRealtimeNanos`），算结果多旧；不知道为 null。
  */
-fun apDetail(ap: WifiAccessPoint, all: List<WifiAccessPoint>, connectedBssid: String?, oui: OuiIndex, sdkInt: Int): ApDetail {
+fun apDetail(
+    ap: WifiAccessPoint,
+    all: List<WifiAccessPoint>,
+    connectedBssid: String?,
+    oui: OuiIndex,
+    sdkInt: Int,
+    liveRssiDbm: Int? = null,
+    nowNanos: Long? = null,
+): ApDetail {
     val connected = connectedBssid != null && ap.bssid.equals(connectedBssid, ignoreCase = true)
     return ApDetail(
         ap = ap,
@@ -80,12 +97,24 @@ fun apDetail(ap: WifiAccessPoint, all: List<WifiAccessPoint>, connectedBssid: St
         siblings = all
             .filter { !it.bssid.equals(ap.bssid, ignoreCase = true) && sameDevice(it.bssid, ap.bssid) }
             .sortedWith(compareBy<WifiAccessPoint> { it.frequencyMhz }.thenByDescending { it.rssiDbm }.thenBy { it.bssid }),
+        liveRssiDbm = liveRssiDbm?.takeIf { connected },
+        ageSeconds = scanAgeSeconds(ap, nowNanos),
     )
+}
+
+/** [ap] 这条扫描结果到 [nowNanos] 有几秒；时间不知道为 null。 */
+fun scanAgeSeconds(ap: WifiAccessPoint, nowNanos: Long?): Long? {
+    if (nowNanos == null || ap.lastSeenNanos <= 0L) return null
+    return ((nowNanos - ap.lastSeenNanos) / 1_000_000_000L).coerceAtLeast(0L)
 }
 
 /**
  * 详情页这一次该显示什么。
  * 选中的热点在这次的扫描结果里就用新的；不在了就保留上一次的数据，标成「这次没扫到」；之前也没有（选中前就没了）为 null。
+ * 保留的那份不再用实时信号（标签说的是「显示的是上次的」），结果多旧按这次的时间重算。
+ *
+ * @param liveRssiDbm 当前连接的实时信号。
+ * @param nowNanos 这次扫描快照的时间。
  */
 fun detailFor(
     selectedBssid: String?,
@@ -94,11 +123,15 @@ fun detailFor(
     oui: OuiIndex,
     sdkInt: Int,
     last: ApDetail?,
+    liveRssiDbm: Int? = null,
+    nowNanos: Long? = null,
 ): ApDetail? {
     if (selectedBssid == null) return null
     val ap = aps.firstOrNull { it.bssid.equals(selectedBssid, ignoreCase = true) }
-    if (ap != null) return apDetail(ap, aps, connectedBssid, oui, sdkInt)
-    return last?.takeIf { it.ap.bssid.equals(selectedBssid, ignoreCase = true) }?.copy(status = ApDetailStatus.GONE)
+    if (ap != null) return apDetail(ap, aps, connectedBssid, oui, sdkInt, liveRssiDbm, nowNanos)
+    return last?.takeIf { it.ap.bssid.equals(selectedBssid, ignoreCase = true) }?.let {
+        it.copy(status = ApDetailStatus.GONE, liveRssiDbm = null, ageSeconds = scanAgeSeconds(it.ap, nowNanos))
+    }
 }
 
 /** 地址 → 厂商一格。先直接查；本地管理地址查去掉那一位以后的前缀。 */

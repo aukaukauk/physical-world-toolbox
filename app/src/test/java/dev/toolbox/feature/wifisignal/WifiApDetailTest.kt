@@ -180,4 +180,60 @@ class WifiApDetailTest {
         assertEquals(ApDetailStatus.GONE, detail.status)
         assertEquals(guest, detail.ap)
     }
+
+    // ── 读数区的信号 ──
+
+    @Test
+    fun `the connected router shows the live signal`() {
+        // 连接信息每半秒一次是 −52；扫描缓存里还是 −58
+        val live = reading.copy(rssiDbm = -52)
+        val d = buildWifiState(true, live, snapshot(all), false, null, selectedBssid = home5.bssid, oui = table, sdkInt = 34).detail!!
+        assertEquals(ApDetailStatus.CONNECTED, d.status)
+        assertEquals(-52, d.liveRssiDbm)
+        assertEquals(-52, d.rssiDbm)
+        // 扫描结果那一条不动
+        assertEquals(-58, d.ap.rssiDbm)
+    }
+
+    @Test
+    fun `another network shows its scanned signal and how old it is`() {
+        val seen = guest.copy(lastSeenNanos = 40 * sec)
+        val d = buildWifiState(
+            true, reading.copy(rssiDbm = -52), snapshot(listOf(home5, seen)), false, null,
+            selectedBssid = guest.bssid, oui = table, sdkInt = 34,
+        ).detail!!
+        assertEquals(ApDetailStatus.NEARBY, d.status)
+        assertNull(d.liveRssiDbm)
+        assertEquals(-60, d.rssiDbm)
+        // 快照是第 100 秒的
+        assertEquals(60L, d.ageSeconds)
+    }
+
+    @Test
+    fun `a vanished connection shows its last scan with a fresh age`() {
+        val seen = home5.copy(lastSeenNanos = 95 * sec)
+        val first = buildWifiState(
+            true, reading.copy(rssiDbm = -52), snapshot(listOf(seen, stranger)), false, null,
+            selectedBssid = home5.bssid, oui = table, sdkInt = 34,
+        )
+        assertEquals(-52, first.detail!!.rssiDbm)
+        val later = buildWifiState(
+            true, reading.copy(rssiDbm = -50), snapshot(listOf(stranger)).copy(timestampNanos = 130 * sec), false, null,
+            selectedBssid = home5.bssid, lastDetail = first.detail, oui = table, sdkInt = 34,
+        )
+        val d = later.detail!!
+        assertEquals(ApDetailStatus.GONE, d.status)
+        // 标签说的是「显示的是上次的」：不混进实时信号，写明多旧
+        assertNull(d.liveRssiDbm)
+        assertEquals(-58, d.rssiDbm)
+        assertEquals(35L, d.ageSeconds)
+    }
+
+    @Test
+    fun `scan age needs both times`() {
+        assertNull(scanAgeSeconds(home5.copy(lastSeenNanos = 95 * sec), null))
+        assertNull(scanAgeSeconds(home5.copy(lastSeenNanos = 0L), 100 * sec))
+        // 快照比结果还早（时钟抖动）按 0 算
+        assertEquals(0L, scanAgeSeconds(home5.copy(lastSeenNanos = 101 * sec), 100 * sec))
+    }
 }

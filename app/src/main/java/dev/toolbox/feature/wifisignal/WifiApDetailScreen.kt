@@ -79,7 +79,8 @@ private fun DetailPanel(detail: ApDetail) {
                 },
             ),
         )
-        val value = signed(ap.rssiDbm)
+        // 当前连接用连接信息里的实时信号；别的热点只有扫描结果，下面写明是多久以前的
+        val value = signed(detail.rssiDbm)
         val description = stringResource(R.string.wifisignal_ap_hero_description, value)
         HeroReading(
             value = value,
@@ -93,6 +94,14 @@ private fun DetailPanel(detail: ApDetail) {
             ap.channel?.let { stringResource(R.string.wifisignal_row_channel, it) },
         ).joinToString(" · ")
         Text(title, style = typography.bodyStrong, color = category.onContainerSecondary)
+        val age = detail.ageSeconds?.takeIf { detail.liveRssiDbm == null }
+        if (age != null) {
+            Text(
+                ageText(age, R.string.wifisignal_status_age, R.string.wifisignal_status_age_minutes),
+                style = typography.label,
+                color = category.onContainerSecondary,
+            )
+        }
     }
 }
 

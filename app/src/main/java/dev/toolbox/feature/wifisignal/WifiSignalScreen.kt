@@ -453,7 +453,7 @@ private fun scanStatusText(state: WifiSignalUiState): String {
 
 /** 「12 秒前」；两分钟以上写分钟。 */
 @Composable
-private fun ageText(seconds: Long, @StringRes secondsRes: Int, @StringRes minutesRes: Int): String =
+internal fun ageText(seconds: Long, @StringRes secondsRes: Int, @StringRes minutesRes: Int): String =
     if (seconds < 120L) stringResource(secondsRes, seconds) else stringResource(minutesRes, seconds / 60L)
 
 /**

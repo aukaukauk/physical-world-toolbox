@@ -255,7 +255,11 @@ fun buildWifiState(
         nextScanSeconds = if (next != null && nowMillis != null && ready) ceilSeconds(next - nowMillis) else null,
         width = reading?.channelWidth?.takeIf { connected } ?: currentAp?.width,
         advice = if (aps.isEmpty()) null else channelAdvice(band, aps, connectedBssid),
-        detail = detailFor(selectedBssid, aps, connectedBssid, oui, sdkInt, lastDetail),
+        detail = detailFor(
+            selectedBssid, aps, connectedBssid, oui, sdkInt, lastDetail,
+            liveRssiDbm = reading?.rssiDbm?.takeIf { connected },
+            nowNanos = nowNanos,
+        ),
     )
 }
 
