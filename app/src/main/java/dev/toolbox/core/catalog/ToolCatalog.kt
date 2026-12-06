@@ -29,8 +29,9 @@ import dev.toolbox.core.permission.AppPermission.WIFI_RANGING
 /**
  * 分类页上的一栏（新稿）。
  *
- * @property title 栏标题：测量、实验、发出、随手量、测距、工具，无线信号按技术分栏（蜂窝与 Wi-Fi、蓝牙、NFC、红外、收藏）；
- *   位置与导航的前两栏直接用「不需要权限」「需要定位权限」做标题。
+ * @property title 栏标题：测量、实验、发出、随手量、测距、工具，无线信号按技术分栏
+ *   （蜂窝与 Wi-Fi、蓝牙 · 周围设备、蓝牙 · 手机当外设、NFC、红外）；
+ *   位置与导航的前两栏直接用「不需要权限」「需要定位权限」做标题，第三栏是「卫星信号」。
  * @property note 栏标题旁的灰色标签（「用摄像头的需要相机权限」「不需要权限」）；没有为 null。
  * @property countLabel 头部统计里这一栏叫什么（「5 个测量，3 个发出」里的「测量」「发出」）；为 null 的分类头部只写总数。
  * @property tools 按显示顺序。

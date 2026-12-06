@@ -30,7 +30,7 @@ object Routes {
     const val SOUND_LEVEL = "tool/sound_level"
     const val SKY_VIEW = "tool/sky_view"
 
-    // v0.0.2 光与色的七个工具
+    // 光与色
     const val COLOR_PICK = "tool/color_pick"
     const val COLOR_TEMP = "tool/color_temp"
     const val EXPOSURE = "tool/exposure"

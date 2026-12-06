@@ -56,16 +56,20 @@ class RoutesTest {
         assertNull(Routes.parseGattAddress("AABB0C1D2E3"))
         assertNull(Routes.parseGattAddress("AA:BB:0C:1D:2E:3F"))
         assertNull(Routes.parseGattAddress(null))
-        // 不合法的地址不出路由；合法地址在 GATT 浏览器实现后是 tool/gatt/<12 位十六进制>
+        // 不合法的地址不出路由；合法地址是 tool/gatt/<12 位十六进制>，大小写都认
         assertNull(Routes.gattDevice("not-a-mac"))
-        Routes.gattDevice("aa:bb:0c:1d:2e:3f")?.let { assertEquals("tool/gatt/AABB0C1D2E3F", it) }
+        assertEquals("tool/gatt/AABB0C1D2E3F", Routes.gattDevice("aa:bb:0c:1d:2e:3f"))
+        assertEquals("tool/gatt/AABB0C1D2E3F", Routes.gattDevice("AA:BB:0C:1D:2E:3F"))
     }
 
     @Test
     fun `ble finder addresses use the same route argument`() {
-        // 不合法的地址不出路由；合法地址在蓝牙寻物实现后是 tool/ble_finder/<12 位十六进制>，反解析和 GATT 共用
+        // 不合法的地址不出路由；合法地址是 tool/ble_finder/<12 位十六进制>，大小写都认，反解析和 GATT 共用
         assertNull(Routes.bleFinderDevice("not-a-mac"))
-        Routes.bleFinderDevice("aa:bb:0c:1d:2e:3f")?.let { assertEquals("tool/ble_finder/AABB0C1D2E3F", it) }
+        assertEquals("tool/ble_finder/AABB0C1D2E3F", Routes.bleFinderDevice("aa:bb:0c:1d:2e:3f"))
+        assertEquals("tool/ble_finder/AABB0C1D2E3F", Routes.bleFinderDevice("AA:BB:0C:1D:2E:3F"))
+        val arg = Routes.bleFinderDevice("aa:bb:0c:1d:2e:3f")!!.removePrefix("tool/ble_finder/")
+        assertEquals("AA:BB:0C:1D:2E:3F", Routes.parseGattAddress(arg))
     }
 
     @Test
