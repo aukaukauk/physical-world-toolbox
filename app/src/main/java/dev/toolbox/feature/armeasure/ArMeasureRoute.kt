@@ -155,6 +155,8 @@ fun ArMeasureScreen(
         onInfo = { showInfo = true },
         infoContentDescription = stringResource(R.string.armeasure_show_info),
         sectionGap = ToolboxDimens.SectionGapCompact,
+        // 取景框里是 GLSurfaceView：它在窗口下面单独合成，模糊不到，顶边照原来淡出
+        edgeBlur = false,
         bottomBar = {
             ToolActionRow(
                 primary = {

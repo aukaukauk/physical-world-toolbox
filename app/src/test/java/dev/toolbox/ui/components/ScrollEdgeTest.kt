@@ -4,6 +4,7 @@ import androidx.compose.ui.graphics.Color
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import kotlin.math.abs
 
 class ScrollEdgeTest {
 
@@ -65,5 +66,144 @@ class ScrollEdgeTest {
             assertEquals(background.green, c.green, 1e-3f)
             assertEquals(background.blue, c.blue, 1e-3f)
         }
+    }
+
+    @Test
+    fun `the blur is strongest at the top and gone at the bottom of the band`() {
+        assertEquals(1f, ScrollEdge.blurAt(0f))
+        assertEquals(0f, ScrollEdge.blurAt(1f))
+        // 两头平缓：带子下沿刚进来的内容几乎不模糊，看不出模糊从哪一行开始
+        assertTrue(ScrollEdge.blurAt(0.875f) < 0.1f)
+        assertTrue(ScrollEdge.blurAt(0.125f) > 0.9f)
+        var last = 1f
+        for (i in 0..100) {
+            val b = ScrollEdge.blurAt(i / 100f)
+            assertTrue("越往下越清楚", b <= last)
+            last = b
+        }
+    }
+
+    @Test
+    fun `the veil hides the edge, keeps the title readable and clears at the bottom`() {
+        assertEquals(1f, ScrollEdge.veilAt(0f))
+        assertEquals(0f, ScrollEdge.veilAt(1f))
+        // 带子中间（顶栏的按钮、标题一带）盖得比淡出带浓，模糊过的内容在标题后面淡下去
+        assertEquals(0.75f, ScrollEdge.veilAt(0.5f), 1e-6f)
+        assertTrue(ScrollEdge.veilAt(0.65f) > 0.4f)
+        // 靠近下沿很快变淡：内容在顶栏下沿已经清楚
+        assertTrue(ScrollEdge.veilAt(0.875f) < 0.1f)
+        var last = 1f
+        for (i in 0..100) {
+            val f = i / 100f
+            val v = ScrollEdge.veilAt(f)
+            assertTrue("越往下越透明", v <= last)
+            assertTrue("比淡出带浓", v >= ScrollEdge.opacityAt(f) - 1e-6f)
+            last = v
+        }
+    }
+
+    @Test
+    fun `veil stops keep the colour and only change its opacity`() {
+        val ink = Color(0xFF2A2E47)
+        val stops = ScrollEdge.veilStops(ink)
+        assertEquals(ScrollEdge.STOPS, stops.size)
+        assertEquals(1f, stops.first().second.alpha, 1e-3f)
+        assertEquals(0f, stops.last().second.alpha, 1e-3f)
+        stops.forEach { (f, c) ->
+            // sRGB 颜色的透明度按 8 位存
+            assertEquals(ScrollEdge.veilAt(f), c.alpha, 1f / 255f)
+            assertEquals(ink.red, c.red, 1e-3f)
+            assertEquals(ink.green, c.green, 1e-3f)
+            assertEquals(ink.blue, c.blue, 1e-3f)
+        }
+    }
+
+    @Test
+    fun `the blur band covers the top bar, or the fade height without one`() {
+        assertEquals(187f, ScrollEdge.blurBandPx(barPx = 187f, fadePx = 66f))
+        assertEquals(66f, ScrollEdge.blurBandPx(barPx = 0f, fadePx = 66f))
+    }
+
+    @Test
+    fun `the covered strip is the blur band, or the bar plus the old fade`() {
+        // 模糊：顶栏下沿以下就是清楚的
+        assertEquals(187f, ScrollEdge.coveredPx(barPx = 187f, fadePx = 66f, blur = true))
+        assertEquals(66f, ScrollEdge.coveredPx(barPx = 0f, fadePx = 66f, blur = true))
+        // 淡出：顶栏后面不放内容，下面还有 24 dp 的淡出带
+        assertEquals(253f, ScrollEdge.coveredPx(barPx = 187f, fadePx = 66f, blur = false))
+        assertEquals(66f, ScrollEdge.coveredPx(barPx = 0f, fadePx = 66f, blur = false))
+    }
+
+    @Test
+    fun `the edge radius grows with the band height`() {
+        // 工具页顶栏默认 68 dp：最上沿约 12 dp
+        assertEquals(12.24f, ScrollEdge.edgeRadiusPx(68f), 1e-3f)
+        assertEquals(ScrollEdge.edgeRadiusPx(24f) * 2f, ScrollEdge.edgeRadiusPx(48f), 1e-4f)
+        assertEquals(0f, ScrollEdge.edgeRadiusPx(0f))
+        assertEquals(0f, ScrollEdge.edgeRadiusPx(-5f))
+    }
+
+    @Test
+    fun `blur levels follow the strength in a few steps`() {
+        assertEquals(0, ScrollEdge.blurLevel(0f))
+        assertEquals(0, ScrollEdge.blurLevel(-1f))
+        // 有一点浓度就至少一档
+        assertEquals(1, ScrollEdge.blurLevel(0.01f))
+        assertEquals(1, ScrollEdge.blurLevel(1f / ScrollEdge.BLUR_LEVELS))
+        assertEquals(ScrollEdge.BLUR_LEVELS, ScrollEdge.blurLevel(1f))
+        assertEquals(ScrollEdge.BLUR_LEVELS, ScrollEdge.blurLevel(2f))
+        var last = 0
+        for (i in 0..100) {
+            val level = ScrollEdge.blurLevel(i / 100f)
+            assertTrue("档位随浓度只增不减", level >= last)
+            assertTrue(level in 0..ScrollEdge.BLUR_LEVELS)
+            last = level
+        }
+    }
+
+    @Test
+    fun `radius at a point scales with the curve and the level`() {
+        val edge = 33f
+        assertEquals(edge, ScrollEdge.radiusAt(0f, edge, ScrollEdge.BLUR_LEVELS), 1e-4f)
+        assertEquals(0f, ScrollEdge.radiusAt(1f, edge, ScrollEdge.BLUR_LEVELS), 1e-6f)
+        assertEquals(0f, ScrollEdge.radiusAt(0f, edge, 0))
+        assertEquals(edge / ScrollEdge.BLUR_LEVELS, ScrollEdge.radiusAt(0f, edge, 1), 1e-4f)
+        assertEquals(edge * ScrollEdge.blurAt(0.3f) / 2f, ScrollEdge.radiusAt(0.3f, edge, ScrollEdge.BLUR_LEVELS / 2), 1e-4f)
+        for (i in 0 until ScrollEdge.STOPS) {
+            assertTrue("半径不为负（模糊点的要求）", ScrollEdge.radiusAt(i / (ScrollEdge.STOPS - 1f), edge, ScrollEdge.BLUR_LEVELS) >= 0f)
+        }
+    }
+
+    @Test
+    fun `layer weights add up to one and hand over between neighbours`() {
+        for (layers in 1..3) {
+            for (i in 0..100) {
+                val f = i / 100f
+                var sum = 0f
+                var nonZero = 0
+                for (layer in 0..layers) {
+                    val w = ScrollEdge.layerWeight(layer, f, layers)
+                    assertTrue(w in 0f..1f)
+                    if (w > 0f) nonZero++
+                    sum += w
+                }
+                assertEquals("layers=$layers f=$f", 1f, sum, 1e-5f)
+                assertTrue("同一行最多两张在交叉", nonZero <= 2)
+            }
+            // 下沿全是原图，上沿全是最模糊的一张
+            assertEquals(1f, ScrollEdge.layerWeight(0, 1f, layers))
+            assertEquals(1f, ScrollEdge.layerWeight(layers, 0f, layers))
+        }
+    }
+
+    @Test
+    fun `platform radius gives the same sigma as the progressive blur`() {
+        for (radius in listOf(4f, 12f, 33f, 60f)) {
+            val platform = ScrollEdge.platformRadius(radius)
+            assertTrue(abs(0.57735f * platform + 0.5f - radius / 2f) < 1e-3f)
+        }
+        // 小到不模糊的半径不会变成负数
+        assertEquals(0f, ScrollEdge.platformRadius(0f))
+        assertEquals(0f, ScrollEdge.platformRadius(0.5f))
     }
 }

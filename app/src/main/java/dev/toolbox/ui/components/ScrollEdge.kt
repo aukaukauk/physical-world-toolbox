@@ -1,60 +1,117 @@
 package dev.toolbox.ui.components
 
+import android.graphics.BlendMode
+import android.graphics.LinearGradient
+import android.graphics.Shader
+import android.os.Build
+import androidx.annotation.RequiresApi
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.gestures.ScrollableState
 import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.runtime.IntState
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.RenderEffect
+import androidx.compose.ui.graphics.TileMode
+import androidx.compose.ui.graphics.asComposeRenderEffect
+import androidx.compose.ui.graphics.blur.BlurRadiusSpec
+import androidx.compose.ui.graphics.blur.BlurStop
 import androidx.compose.ui.graphics.drawscope.ContentDrawScope
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.clipRect
+import androidx.compose.ui.graphics.drawscope.translate
+import androidx.compose.ui.graphics.layer.GraphicsLayer
+import androidx.compose.ui.graphics.layer.drawLayer
 import androidx.compose.ui.node.DrawModifierNode
 import androidx.compose.ui.node.ModifierNodeElement
 import androidx.compose.ui.node.invalidateDraw
+import androidx.compose.ui.node.requireDensity
+import androidx.compose.ui.node.requireGraphicsContext
 import androidx.compose.ui.platform.InspectorInfo
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.toSize
+import kotlin.math.abs
+import kotlin.math.ceil
+import kotlin.math.roundToInt
 
 /**
- * 滚动区顶边的柔和过渡（类似 iOS 的 scroll edge）：内容往上滚时，不在滚动区的上边缘被一条直线切掉，
- * 而是在最上面 [ScrollEdge.FadeHeight]（24 dp）里渐渐淡进底色，到边缘处完全看不见。
+ * 滚动区顶边的过渡：内容往上滚时，不在滚动区的上边缘被一条直线切掉，而是越往上越模糊、同时淡进底色，
+ * 一点一点模糊但依稀可见，到边缘处完全看不见。
  *
  * - **静止在顶部时什么也不画**，页面和没加这个修饰符时一模一样。
- * - 往上滚的头 [ScrollEdge.Ramp]（12 dp）里过渡带从无到有，跟着滚动距离走（不是按时间的动画，减少动态效果时也一样），
- *   滚回顶部时又消失。12 dp 不超过工具页内容离顶栏的距离（块间距 12 / 14），所以内容碰到上边缘时过渡带已经是满的。
- * - 过渡带的浓淡按 smoothstep 曲线：上边缘全是底色，往下逐渐透明，两头都平缓，看不出起止线。
+ * - 往上滚的头 [ScrollEdge.Ramp]（12 dp）里过渡从无到有，跟着滚动距离走（不是按时间的动画，减少动态效果时也一样），
+ *   滚回顶部时又消失。12 dp 不超过工具页内容离顶栏的距离（块间距 12 / 14），所以内容碰到过渡带时它已经是满的。
+ * - 模糊带：上面浮着顶栏时（[barPx]，工具页）就是顶栏那一截，内容从返回按钮和标题后面滚过；没有顶栏时高 [ScrollEdge.FadeHeight]。
+ *   带子下沿清晰，往上模糊半径按 smoothstep 变大，最上沿是带高的 18%（[ScrollEdge.edgeRadiusPx]）。
+ *   上面再盖一层底色（[ScrollEdge.veilAt]）：标题后面的内容淡下去，标题清楚；最上沿完全是底色，看不出滚动区的边。
+ * - 只模糊这一条：内容录进一层，带子下面照常画这一层（裁掉带子那一截），带子里再把它画进一层只有带子大小的图层，在图层上按位置模糊。
+ *   Android 13 起用 Compose 的渐进模糊（[BlurRadiusSpec]），每一行的半径连续变化；Android 12 叠几张不同半径的模糊，
+ *   按位置交叉淡入淡出（[ScrollEdge.layerWeight]）。模糊效果按带子尺寸和浓度档位缓存，滚动时不新建。
+ * - 不模糊时（Android 10 / 11，或者 [blur] 为 false）是原来的淡出：有顶栏时内容在顶栏下沿裁掉（顶栏后面不透出内容），
+ *   在它下面 [ScrollEdge.FadeHeight]（24 dp）里盖一条底色到透明的渐变。滚动区后面都是一整块纯色（页面底色、说明卡的 inkFill），
+ *   盖同色渐变和把内容按透明度淡掉算出来的像素一样，每帧只多画一个矩形。
  *
- * 做法是在内容上面盖一条从 [color] 到透明的竖向渐变，不开离屏图层做透明度遮罩：用到它的地方滚动区后面都是一整块纯色
- * （页面底色、说明卡的 inkFill），盖一层同色渐变和把内容按透明度淡掉算出来的像素完全一样（浮动按钮的淡阴影也一样），
- * 但每帧只多画一个矩形；离屏遮罩要把整个滚动区先画进一张屏幕大小的缓冲再合成，120 Hz 下每帧多一遍整屏填充，
- * 还要把相机预览（TextureView）和图表也画进那张缓冲里。
+ * SurfaceView（GL 画面）在窗口下面单独合成，画不进图层，模糊不到：滚动内容里有它时传 `blur = false`。
+ * 相机预览用的 TextureView、图表都能模糊。
  *
  * 用法：放在滚动修饰符（`verticalScroll`）外面、或者 `LazyColumn` 自己的 modifier 上，并且在避让状态栏之类的内边距之后：
- * 过渡带从这个修饰符的上边缘画起。[color] 必须是滚动区后面的底色，不然看得出一条色带。
- * 滚动位置只在绘制阶段读：滚动时不重组，只重画这一条渐变。
+ * 过渡从这个修饰符的上边缘画起。[color] 必须是滚动区后面的底色，不然看得出一条色带。
+ * 滚动位置和顶栏高度只在绘制阶段读：滚动时不重组，只重画这一条。
  *
  * ```
  * val scroll = rememberScrollState()
  * Column(Modifier.fillMaxSize().scrollEdgeFade(scroll, ToolboxTheme.colors.background).verticalScroll(scroll)) { … }
  * ```
  *
- * 已经用上的：[ToolScaffold]（工具页、数据源页、分类页）、首页列表（状态栏下面那条线）、[InfoSheet] 的内部滚动，
- * 以及频闪的确认卡、声级计的校准卡。
+ * 已经用上的：[ToolScaffold]（工具页、数据源页、分类页，内容从顶栏后面滚过）、首页列表（状态栏下面那条线）、搜索页的结果列表、
+ * [InfoSheet] 的内部滚动，以及频闪的确认卡、声级计的校准卡、音调发生器的输入卡。
  *
  * @param state [ScrollState] 或 [LazyListState]；别的可滚动状态只按「是否已经往下滚过」开关，没有渐入。
+ * @param barPx 浮在滚动区上沿的顶栏有多高（像素）；没有顶栏时 null。
+ * @param blur 为 false 时不模糊，只淡出。
  */
-fun Modifier.scrollEdgeFade(state: ScrollableState, color: Color): Modifier =
-    this then ScrollEdgeFadeElement(state, color)
+fun Modifier.scrollEdgeFade(
+    state: ScrollableState,
+    color: Color,
+    barPx: IntState? = null,
+    blur: Boolean = true,
+): Modifier = this then ScrollEdgeFadeElement(state, color, barPx, blur)
+
+/**
+ * 过渡带在这台设备上模糊不模糊：Android 12 起才有 RenderEffect；[requested] 为 false（滚动内容里有 SurfaceView）时也不模糊。
+ * 和 [scrollEdgeFade] 的判断一致，给需要知道过渡带盖住多高的地方用（[ScrollEdge.coveredPx]）。
+ */
+internal fun scrollEdgeBlurs(requested: Boolean): Boolean = requested && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
 
 /** 过渡带的尺寸和曲线。纯函数部分有单元测试。 */
 internal object ScrollEdge {
-    /** 过渡带高度：从滚动区上边缘（完全是底色）到内容完全不透明。 */
+    /** 淡出带高度（不模糊时）：从滚动区上边缘（完全是底色）到内容完全不透明。没有顶栏时也是模糊带的高度。 */
     val FadeHeight = 24.dp
 
     /** 滚动多远以后过渡带到满浓度。 */
     val Ramp = 12.dp
 
-    /** 渐变取几个点：smoothstep 用 9 个点（每 1/8 一个）折线近似，肉眼看不出折角。 */
-    private const val STOPS = 9
+    /**
+     * 模糊带最上沿的模糊半径占带高的比例（半径按 Compose 渐进模糊的算法，σ = 半径 / 2）。
+     * 工具页顶栏默认高 68 dp，最上沿约 12 dp；没有顶栏的 24 dp 带子约 4 dp，两种带子模糊变强的快慢一样。
+     */
+    const val EDGE_BLUR_RATIO = 0.18f
+
+    /** 往上滚的头一段里，模糊半径跟着浓度分几档变大：每档的模糊效果只建一次。 */
+    const val BLUR_LEVELS = 4
+
+    /** Android 12 上叠几张不同半径的模糊（不算清晰的原图）。每多一张多一遍整条带子的模糊。 */
+    const val BLUR_LAYERS = 2
+
+    /** 渐变、模糊半径取几个点：每 1/8 一个，折线近似 smoothstep，肉眼看不出折角。 */
+    const val STOPS = 9
+
+    /** 系统模糊把半径换成 σ 的系数（σ = 系数 × 半径 + 0.5）。 */
+    private const val PLATFORM_SIGMA_SCALE = 0.57735f
 
     /** 过渡带的浓度：没滚动（或顶部回弹拉伸）时 0，滚过 [rampPx] 以后 1，中间按距离线性增加。 */
     fun strength(scrolledPx: Float, rampPx: Float): Float = when {
@@ -63,17 +120,71 @@ internal object ScrollEdge {
         else -> (scrolledPx / rampPx).coerceIn(0f, 1f)
     }
 
-    /** 过渡带里离上边缘 [fraction]（0–1）处底色的不透明度：上边缘 1，下边缘 0，中间 smoothstep。 */
-    fun opacityAt(fraction: Float): Float {
+    private fun smoothstep(fraction: Float): Float {
         val t = fraction.coerceIn(0f, 1f)
-        return 1f - t * t * (3f - 2f * t)
+        return t * t * (3f - 2f * t)
     }
 
-    /** 竖向渐变的色标：同一个颜色，不透明度按 [opacityAt] 从 1 降到 0。 */
-    fun colorStops(color: Color): Array<Pair<Float, Color>> = Array(STOPS) { i ->
-        val f = i / (STOPS - 1f)
-        f to color.copy(alpha = color.alpha * opacityAt(f))
+    /** 淡出带里离上边缘 [fraction]（0–1）处底色的不透明度：上边缘 1，下边缘 0，中间 smoothstep。 */
+    fun opacityAt(fraction: Float): Float = 1f - smoothstep(fraction)
+
+    /** 淡出带的竖向渐变色标：同一个颜色，不透明度按 [opacityAt] 从 1 降到 0。 */
+    fun colorStops(color: Color): Array<Pair<Float, Color>> = stops(color) { opacityAt(it) }
+
+    /** 模糊带里离上边缘 [fraction]（0–1）处的模糊半径，占最上沿半径的比例：上沿 1，下沿 0，中间 smoothstep。 */
+    fun blurAt(fraction: Float): Float = 1f - smoothstep(fraction)
+
+    /**
+     * 模糊带上面盖的底色的不透明度：上沿 1（滚动区的边看不出来），下沿 0，比淡出带（[opacityAt]）浓。
+     * 带子中间约 0.75，顶栏标题中线附近约一半：模糊过的内容依稀可见，标题看得清；靠近下沿很快变淡，内容在顶栏下沿已经清楚。
+     */
+    fun veilAt(fraction: Float): Float {
+        val s = smoothstep(fraction)
+        return 1f - s * s
     }
+
+    /** 模糊带上面那层底色的竖向渐变色标，不透明度按 [veilAt]。 */
+    fun veilStops(color: Color): Array<Pair<Float, Color>> = stops(color) { veilAt(it) }
+
+    private inline fun stops(color: Color, opacity: (Float) -> Float): Array<Pair<Float, Color>> = Array(STOPS) { i ->
+        val f = i / (STOPS - 1f)
+        f to color.copy(alpha = color.alpha * opacity(f))
+    }
+
+    /** 模糊带的高度：上面浮着顶栏时就是顶栏的高度（内容从顶栏后面滚过），没有顶栏时是 [fadePx]。 */
+    fun blurBandPx(barPx: Float, fadePx: Float): Float = if (barPx > 0f) barPx else fadePx
+
+    /**
+     * 从滚动区上边缘量起，被顶栏和过渡带盖住、看不清的高度：获得焦点的输入框之类要滚到它下面。
+     * 模糊时是模糊带；淡出时是顶栏加上它下面的淡出带。
+     */
+    fun coveredPx(barPx: Float, fadePx: Float, blur: Boolean): Float =
+        if (blur) blurBandPx(barPx, fadePx) else barPx.coerceAtLeast(0f) + fadePx
+
+    /** 模糊带最上沿的模糊半径。 */
+    fun edgeRadiusPx(bandPx: Float): Float = bandPx.coerceAtLeast(0f) * EDGE_BLUR_RATIO
+
+    /** 过渡浓度对应的模糊档位：没滚动时 0，有一点浓度就至少一档，满浓度是 [BLUR_LEVELS]。 */
+    fun blurLevel(strength: Float): Int = ceil(strength.coerceIn(0f, 1f) * BLUR_LEVELS).toInt()
+
+    /** 第 [level] 档时，模糊带里离上边缘 [fraction] 处的模糊半径。 */
+    fun radiusAt(fraction: Float, edgeRadiusPx: Float, level: Int): Float =
+        edgeRadiusPx * blurAt(fraction) * level.coerceIn(0, BLUR_LEVELS) / BLUR_LEVELS
+
+    /**
+     * Android 12 的分层模糊：第 [layer] 张（0 是清晰的原图，k 是半径为最上沿 k / [layers] 的模糊）在 [fraction] 处占多少。
+     * 这里要的半径落在哪两张之间，就按离两张的远近分给它们，别的张为 0；各张加起来是 1。
+     */
+    fun layerWeight(layer: Int, fraction: Float, layers: Int = BLUR_LAYERS): Float {
+        val wanted = blurAt(fraction) * layers
+        return (1f - abs(wanted - layer)).coerceIn(0f, 1f)
+    }
+
+    /**
+     * 系统模糊（`RenderEffect.createBlurEffect`）的半径参数：系统按 σ = 0.57735 × 半径 + 0.5 换算，
+     * Compose 的渐进模糊是 σ = 半径 / 2。换成同样的 σ，Android 12 和 13 上同一个位置一样模糊。
+     */
+    fun platformRadius(radiusPx: Float): Float = ((radiusPx / 2f - 0.5f) / PLATFORM_SIGMA_SCALE).coerceAtLeast(0f)
 }
 
 /** 已经往下滚了多少像素。懒加载列表滚过第一项以后算无穷远（过渡带一定是满的）。在绘制阶段调用。 */
@@ -86,12 +197,16 @@ private fun ScrollableState.scrolledPx(): Float = when (this) {
 private data class ScrollEdgeFadeElement(
     val state: ScrollableState,
     val color: Color,
+    val barPx: IntState?,
+    val blur: Boolean,
 ) : ModifierNodeElement<ScrollEdgeFadeNode>() {
-    override fun create() = ScrollEdgeFadeNode(state, color)
+    override fun create() = ScrollEdgeFadeNode(state, color, barPx, blur)
 
     override fun update(node: ScrollEdgeFadeNode) {
         node.state = state
         node.color = color
+        node.barPx = barPx
+        node.blur = blur
         node.invalidateDraw()
     }
 
@@ -99,36 +214,189 @@ private data class ScrollEdgeFadeElement(
         name = "scrollEdgeFade"
         properties["state"] = state
         properties["color"] = color
+        properties["barPx"] = barPx
+        properties["blur"] = blur
     }
 }
 
 private class ScrollEdgeFadeNode(
     var state: ScrollableState,
     var color: Color,
+    var barPx: IntState?,
+    var blur: Boolean,
 ) : Modifier.Node(), DrawModifierNode {
 
     // 渐变按颜色和高度缓存，滚动时不重新建
-    private var brush: Brush? = null
-    private var brushColor = Color.Unspecified
-    private var brushHeight = 0f
+    private val fade = GradientCache(ScrollEdge::colorStops)
+    private val veil = GradientCache(ScrollEdge::veilStops)
+
+    // 模糊时：内容先录进一层（只是一份绘制记录，不开离屏缓冲），带子下面、带子里各画一次这一层，不调两遍 drawContent；
+    // 带子那一层只有带子大小，模糊效果按浓度档位缓存（带子尺寸、密度变了才重建）
+    private var contentLayer: GraphicsLayer? = null
+    private var bandLayer: GraphicsLayer? = null
+    private val effects = arrayOfNulls<RenderEffect>(ScrollEdge.BLUR_LEVELS)
+    private var effectsSize = IntSize.Zero
+    private var effectsDensity = 0f
+
+    // 正在画的这一次：录内容时调它的 drawContent。录制用的 lambda 只建一次，不每帧新建
+    private var drawing: ContentDrawScope? = null
+    private val recordContent: DrawScope.() -> Unit = { drawing?.drawContent() }
+    private val recordBand: DrawScope.() -> Unit = { contentLayer?.let { clipRect { drawLayer(it) } } }
+
+    override fun onDetach() {
+        if (contentLayer != null || bandLayer != null) {
+            val graphics = requireGraphicsContext()
+            contentLayer?.let { graphics.releaseGraphicsLayer(it) }
+            bandLayer?.let { graphics.releaseGraphicsLayer(it) }
+        }
+        contentLayer = null
+        bandLayer = null
+        effects.fill(null)
+        effectsSize = IntSize.Zero
+    }
 
     override fun ContentDrawScope.draw() {
-        drawContent()
-        // 在这里读滚动位置：滚动只让这一层重画，不重组
+        // 在这里读滚动位置和顶栏高度：滚动只让这一层重画，不重组
         val strength = ScrollEdge.strength(state.scrolledPx(), ScrollEdge.Ramp.toPx())
-        if (strength <= 0f) return
-        val height = ScrollEdge.FadeHeight.toPx().coerceAtMost(size.height)
-        if (height <= 0f) return
-        drawRect(brush(height), size = Size(size.width, height), alpha = strength)
-    }
-
-    private fun brush(height: Float): Brush {
-        val cached = brush
-        if (cached != null && brushColor == color && brushHeight == height) return cached
-        return Brush.verticalGradient(*ScrollEdge.colorStops(color), startY = 0f, endY = height).also {
-            brush = it
-            brushColor = color
-            brushHeight = height
+        val bar = (barPx?.intValue ?: 0).toFloat().coerceIn(0f, size.height)
+        val fadePx = ScrollEdge.FadeHeight.toPx()
+        if (blur && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            drawBlurred(strength, ScrollEdge.blurBandPx(bar, fadePx))
+        } else {
+            drawFaded(strength, bar, fadePx)
         }
     }
+
+    /** 原来的淡出：顶栏后面不放内容，顶栏下面 [ScrollEdge.FadeHeight] 里盖一条同色渐变。 */
+    private fun ContentDrawScope.drawFaded(strength: Float, bar: Float, fadePx: Float) {
+        if (bar > 0f) clipRect(top = bar) { this@drawFaded.drawContent() } else drawContent()
+        if (strength <= 0f) return
+        val height = fadePx.coerceAtMost(size.height - bar)
+        if (height <= 0f) return
+        translate(top = bar) {
+            drawRect(fade.brush(color, height), size = Size(size.width, height), alpha = strength)
+        }
+    }
+
+    @RequiresApi(Build.VERSION_CODES.S)
+    private fun ContentDrawScope.drawBlurred(strength: Float, bandPx: Float) {
+        val level = ScrollEdge.blurLevel(strength)
+        val band = ceil(bandPx.coerceAtMost(size.height)).toInt()
+        val width = ceil(size.width).toInt()
+        if (level == 0 || band <= 0 || width <= 0) {
+            drawContent()
+            return
+        }
+        val graphics = requireGraphicsContext()
+        val content = contentLayer ?: graphics.createGraphicsLayer().also { contentLayer = it }
+        val layer = bandLayer ?: graphics.createGraphicsLayer().also { bandLayer = it }
+        drawing = this
+        content.record(block = recordContent)
+        drawing = null
+        // 带子下面：清晰的内容
+        clipRect(top = band.toFloat()) { drawLayer(content) }
+        // 带子里：同一份内容画进只有带子大小的图层，在图层上按位置模糊；带子下沿半径是 0，和下面的内容接得上
+        val bandSize = IntSize(width, band)
+        layer.renderEffect = effect(bandSize, level)
+        layer.record(bandSize, recordBand)
+        drawLayer(layer)
+        // 再盖一层底色：越往上越浓，最上沿完全是底色
+        val height = band.toFloat()
+        drawRect(veil.brush(color, height), size = Size(size.width, height), alpha = strength)
+    }
+
+    @RequiresApi(Build.VERSION_CODES.S)
+    private fun DrawScope.effect(bandSize: IntSize, level: Int): RenderEffect {
+        if (bandSize != effectsSize || density != effectsDensity) {
+            effects.fill(null)
+            effectsSize = bandSize
+            effectsDensity = density
+        }
+        val index = level - 1
+        return effects[index] ?: buildEffect(bandSize, level).also { effects[index] = it }
+    }
+
+    @RequiresApi(Build.VERSION_CODES.S)
+    private fun buildEffect(bandSize: IntSize, level: Int): RenderEffect {
+        val edge = ScrollEdge.edgeRadiusPx(bandSize.height.toFloat())
+        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            progressiveBlur(bandSize, edge, level, requireDensity())
+        } else {
+            layeredBlur(bandSize, edge, level).asComposeRenderEffect()
+        }
+    }
+}
+
+/** 一条竖向渐变，按颜色和高度缓存：滚动时不重新建。 */
+private class GradientCache(private val stops: (Color) -> Array<Pair<Float, Color>>) {
+    private var brush: Brush? = null
+    private var color = Color.Unspecified
+    private var height = 0f
+
+    fun brush(color: Color, height: Float): Brush {
+        val cached = brush
+        if (cached != null && this.color == color && this.height == height) return cached
+        return Brush.verticalGradient(*stops(color), startY = 0f, endY = height).also {
+            brush = it
+            this.color = color
+            this.height = height
+        }
+    }
+}
+
+/**
+ * Android 13 起：Compose 的渐进模糊，每一行的半径按 [ScrollEdge.radiusAt] 连续变化（[ScrollEdge.STOPS] 个点之间线性插值）。
+ * 边缘按 Clamp 处理：贴着屏幕左右边的内容在边上不会变透明。
+ */
+private fun progressiveBlur(bandSize: IntSize, edgeRadiusPx: Float, level: Int, density: Density): RenderEffect {
+    val stops = List(ScrollEdge.STOPS) { i ->
+        val f = i / (ScrollEdge.STOPS - 1f)
+        BlurStop(f, with(density) { ScrollEdge.radiusAt(f, edgeRadiusPx, level).toDp() })
+    }
+    return BlurRadiusSpec.verticalGradient(stops).createRenderEffect(bandSize.toSize(), density, TileMode.Clamp)
+}
+
+/**
+ * Android 12：系统模糊没有逐行变的半径。叠 [ScrollEdge.BLUR_LAYERS] 张不同半径的模糊和清晰的原图，
+ * 每张乘一条竖向渐变遮罩（[ScrollEdge.layerWeight]）再加起来：相邻两张之间交叉淡入淡出，比只叠一张模糊更接近逐行变化。
+ */
+@RequiresApi(Build.VERSION_CODES.S)
+private fun layeredBlur(bandSize: IntSize, edgeRadiusPx: Float, level: Int): android.graphics.RenderEffect {
+    val layers = ScrollEdge.BLUR_LAYERS
+    val positions = FloatArray(ScrollEdge.STOPS) { it / (ScrollEdge.STOPS - 1f) }
+    var sum = maskedLayer(android.graphics.RenderEffect.createOffsetEffect(0f, 0f), 0, layers, positions, bandSize)
+    for (layer in 1..layers) {
+        val radius = ScrollEdge.platformRadius(edgeRadiusPx * layer / layers * level / ScrollEdge.BLUR_LEVELS)
+        val source = if (radius > 0f) {
+            android.graphics.RenderEffect.createBlurEffect(radius, radius, Shader.TileMode.CLAMP)
+        } else {
+            android.graphics.RenderEffect.createOffsetEffect(0f, 0f)
+        }
+        sum = android.graphics.RenderEffect.createBlendModeEffect(
+            sum,
+            maskedLayer(source, layer, layers, positions, bandSize),
+            BlendMode.PLUS,
+        )
+    }
+    return sum
+}
+
+/** 一张（原图或某个半径的模糊）乘上它的竖向遮罩：遮罩的不透明度就是这张在那一行的权重。 */
+@RequiresApi(Build.VERSION_CODES.S)
+private fun maskedLayer(
+    source: android.graphics.RenderEffect,
+    layer: Int,
+    layers: Int,
+    positions: FloatArray,
+    bandSize: IntSize,
+): android.graphics.RenderEffect {
+    val colors = IntArray(positions.size) { i ->
+        android.graphics.Color.argb((ScrollEdge.layerWeight(layer, positions[i], layers) * 255f).roundToInt(), 0, 0, 0)
+    }
+    val mask = LinearGradient(0f, 0f, 0f, bandSize.height.toFloat(), colors, positions, Shader.TileMode.CLAMP)
+    return android.graphics.RenderEffect.createBlendModeEffect(
+        source,
+        android.graphics.RenderEffect.createShaderEffect(mask),
+        BlendMode.DST_IN,
+    )
 }

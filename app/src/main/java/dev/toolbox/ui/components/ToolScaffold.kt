@@ -40,12 +40,15 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.isTraversalGroup
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.traversalIndex
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
@@ -182,9 +185,11 @@ internal object TitleFit {
  * 工具页骨架（PRD「页面结构 · 工具页」）：
  *
  * - 整页浅灰底，顶栏和内容避开状态栏、导航栏、刘海（safe drawing），四周留白 20。
- * - 顶栏 [ToolTopBar]，固定不动；状态栏和顶栏后面始终是页面底色，不透出内容。内容列静止时从顶栏下面 [sectionGap] 处开始；
- *   滚动区的上边缘就是顶栏的下边缘，内容滚上去时在顶栏下面 24 dp 里渐渐淡进底色（[scrollEdgeFade]），
- *   不是在一条直线上被切掉。静止在顶部时没有过渡带，排版和以前完全一样。
+ * - 顶栏 [ToolTopBar]，固定不动，**浮在滚动区上面**：滚动区从状态栏下沿开始，内容静止时从顶栏下面 [sectionGap] 处开始，
+ *   往上滚时从返回按钮和标题后面滚过，越往上越模糊、越淡（[scrollEdgeFade]，模糊带就是顶栏那一截），
+ *   到状态栏下沿完全看不见，不是在一条直线上被切掉。状态栏后面始终是页面底色。静止在顶部时没有过渡，排版和以前完全一样。
+ *   顶栏那一截不往下传点击和拖动（点不到后面的内容），读屏先念顶栏。
+ *   不模糊时（Android 11 及以下、[edgeBlur] 为 false）照原来：顶栏后面不透出内容，内容在顶栏下面 24 dp 里淡进底色。
  * - 中间是内容列，块与块之间 14，内容超出时可以滚动（窄屏、大字体）。滚动区域左右和下面都铺到屏幕边上：
  *   左右的 20 留白是内容自己的内边距（块的边缘不会在留白处被切掉），下面一直滚到手势条后面。
  * - 底部一行操作 [bottomBar]，通常是 [ToolActionRow]：**浮在内容上方**，离屏幕左右和底边（手势条之上）各 20，
@@ -199,6 +204,8 @@ internal object TitleFit {
  * - [sectionGap]：块间距。v0.0.1 的五个工具页是 14；v2 稿的新工具页、分类页、数据源页是 12，
  *   传 [ToolboxDimens.SectionGapCompact]。
  * - [titleStyle] / [titleColor]：顶栏标题的样式，分类页的面包屑「工具 / 声音」用 sectionLabel 配次要文字色。
+ * - [edgeBlur]：滚动内容里有 SurfaceView（GL 画面）时传 false。它在窗口下面单独合成，模糊不到，滚到顶栏后面会被截成一条硬边；
+ *   传 false 时顶边照原来淡出。相机预览（TextureView）不用传。
  *
  * 例：
  * ```
@@ -227,6 +234,7 @@ fun ToolScaffold(
     sectionGap: Dp = ToolboxDimens.SectionGap,
     titleStyle: TextStyle = ToolboxTheme.typography.pageTitle,
     titleColor: Color = ToolboxTheme.colors.ink,
+    edgeBlur: Boolean = true,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     Box(
@@ -234,49 +242,58 @@ fun ToolScaffold(
             .fillMaxSize()
             .background(ToolboxTheme.colors.background),
     ) {
-        Column(Modifier.fillMaxSize()) {
-            ToolTopBar(
-                title = title,
-                onBack = onBack,
-                backContentDescription = backContentDescription,
-                // 顶栏下面不留白：和内容之间的 sectionGap 放进滚动区（内容列的上内边距），
-                // 这样内容能一直滚到顶栏下边缘，在那里淡出
-                modifier = Modifier
-                    .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))
-                    .padding(
-                        start = ToolboxDimens.ScreenPadding,
-                        top = ToolboxDimens.ScreenPadding,
-                        end = ToolboxDimens.ScreenPadding,
-                    ),
-                onInfo = onInfo,
-                infoContentDescription = infoContentDescription,
-                titleStyle = titleStyle,
-                titleColor = titleColor,
-            )
-            ScrollingBody(
-                sectionGap = sectionGap,
-                bottomBar = bottomBar,
-                content = content,
-                modifier = Modifier.weight(1f),
-            )
-        }
+        ScrollingBody(
+            sectionGap = sectionGap,
+            bottomBar = bottomBar,
+            edgeBlur = edgeBlur,
+            topBar = {
+                ToolTopBar(
+                    title = title,
+                    onBack = onBack,
+                    backContentDescription = backContentDescription,
+                    // 顶栏下面不留白：和内容之间的 sectionGap 放进滚动区（内容列的上内边距）。
+                    // 顶栏浮在内容上面：这一截吃掉点击和拖动，不会点到后面模糊的内容；读屏先念顶栏再念内容
+                    modifier = Modifier
+                        .pointerInput(Unit) {}
+                        .semantics {
+                            isTraversalGroup = true
+                            traversalIndex = -1f
+                        }
+                        .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))
+                        .padding(
+                            start = ToolboxDimens.ScreenPadding,
+                            top = ToolboxDimens.ScreenPadding,
+                            end = ToolboxDimens.ScreenPadding,
+                        ),
+                    onInfo = onInfo,
+                    infoContentDescription = infoContentDescription,
+                    titleStyle = titleStyle,
+                    titleColor = titleColor,
+                )
+            },
+            content = content,
+            // 滚动区从状态栏下沿开始，顶栏浮在它上面
+            modifier = Modifier.windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top)),
+        )
         overlay()
     }
 }
 
 /**
- * 顶栏下面的部分：可滚动的内容列，加上浮在它上面的底部操作行。
+ * 状态栏下面的部分：可滚动的内容列，加上浮在它上面的顶栏和底部操作行。
  *
- * 滚动区从顶栏下边缘开始，内容列上面留 [sectionGap]（静止时内容的位置和顶栏自带下留白时一样）；
- * 上边缘用 [scrollEdgeFade] 做柔和过渡，滚动位置只在绘制阶段读。
- * 先量操作行，把它连同离底边的留白、手势条一起的高度记进 [FloatingBarSpace]，再量内容列；
- * 内容列在测量阶段读这个高度当底部留白，所以第一帧就是对的，操作行高度变了（大字体下换行）也只重新排版、不重组。
+ * 滚动区从状态栏下沿开始，顶栏浮在它的上沿；内容列上面留「顶栏实测高度 + [sectionGap]」（静止时内容的位置和顶栏不浮着时一样）。
+ * 上边缘用 [scrollEdgeFade] 做过渡（模糊带就是顶栏那一截），滚动位置只在绘制阶段读。
+ * 先量顶栏和操作行，把它们的高度（操作行连同离底边的留白、手势条）记进 [FloatingBarSpace]，再量内容列；
+ * 内容列在测量阶段读这些高度当上下留白，所以第一帧就是对的，顶栏、操作行高度变了（大字体下换行）也只重新排版、不重组。
  * 键盘弹出时整块在键盘上方（[WindowInsets.ime]），获得焦点的输入框按可见区域滚动。
  */
 @Composable
 private fun ScrollingBody(
     sectionGap: Dp,
     bottomBar: (@Composable () -> Unit)?,
+    edgeBlur: Boolean,
+    topBar: @Composable () -> Unit,
     content: @Composable ColumnScope.() -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -297,8 +314,9 @@ private fun ScrollingBody(
     val imeInsets = WindowInsets.ime
     val parentSpec = LocalBringIntoViewSpec.current
     val fadePx = with(LocalDensity.current) { ScrollEdge.FadeHeight.toPx() }
-    // 滚动把某一块带进视野时（获得焦点的输入框、键盘切换焦点），可见区域在顶边过渡带下面、操作行上方
-    val bringIntoView = remember(parentSpec, space, fadePx) { VisibleViewport(parentSpec, space, fadePx) }
+    val blurs = scrollEdgeBlurs(edgeBlur)
+    // 滚动把某一块带进视野时（获得焦点的输入框、键盘切换焦点），可见区域在顶栏和顶边过渡带下面、操作行上方
+    val bringIntoView = remember(parentSpec, space, fadePx, blurs) { VisibleViewport(parentSpec, space, fadePx, blurs) }
     val scroll = rememberScrollState()
     val background = ToolboxTheme.colors.background
     val body: @Composable () -> Unit = {
@@ -306,10 +324,11 @@ private fun ScrollingBody(
             Column(
                 modifier = Modifier
                     .fillMaxSize()
-                    // 顶边：内容滚上去时在顶栏下面渐渐淡进底色，不是一条直线；静止在顶部时不画
-                    .scrollEdgeFade(scroll, background)
+                    // 顶边：内容从顶栏后面滚过，越往上越模糊、越淡，不是一条直线；静止在顶部时不画
+                    .scrollEdgeFade(scroll, background, barPx = space.topBar, blur = edgeBlur)
                     .verticalScroll(scroll)
                     .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))
+                    .topSpace(space)
                     .padding(start = ToolboxDimens.ScreenPadding, top = sectionGap, end = ToolboxDimens.ScreenPadding)
                     .bottomSpace(bottomPadding, hasBar, safeBottom),
                 verticalArrangement = Arrangement.spacedBy(sectionGap),
@@ -348,16 +367,19 @@ private fun ScrollingBody(
         }
     }
     Layout(
-        contents = listOf(body, bar),
+        contents = listOf(body, bar, topBar),
         // 键盘弹出时，内容的可见区域和操作行都在键盘上方
         modifier = modifier
-            .fillMaxWidth()
+            .fillMaxSize()
             .windowInsetsPadding(WindowInsets.ime.only(WindowInsetsSides.Bottom)),
-    ) { (bodyMeasurables, barMeasurables), constraints ->
+    ) { (bodyMeasurables, barMeasurables, topMeasurables), constraints ->
         val width = constraints.maxWidth
         val height = constraints.maxHeight
-        val bars = barMeasurables.map { it.measure(Constraints(maxWidth = width, maxHeight = height)) }
-        // 在量内容之前写好：内容列的底部留白在测量阶段读它
+        val loose = Constraints(maxWidth = width, maxHeight = height)
+        val tops = topMeasurables.map { it.measure(loose) }
+        val bars = barMeasurables.map { it.measure(loose) }
+        // 在量内容之前写好：内容列的上下留白、顶边过渡带的高度在测量、绘制阶段读它们
+        space.topBar.intValue = tops.maxOfOrNull { it.height } ?: 0
         space.barPx = bars.maxOfOrNull { it.height } ?: 0
         space.gapPx = sectionGap.roundToPx()
         // 留白要过渡到的值。没有操作行时和 bottomSpace 的另一种排法一样：手势条（键盘弹出时不算，见上面的 ime）+ 20
@@ -367,24 +389,42 @@ private fun ScrollingBody(
         val bodies = bodyMeasurables.map { it.measure(Constraints.fixed(width, height)) }
         layout(width, height) {
             bodies.forEach { it.placeRelative(0, 0) }
-            // 后放的画在上面：操作行浮在内容上
+            // 后放的画在上面：操作行、顶栏浮在内容上
             bars.forEach { it.placeRelative(0, height - it.height) }
+            tops.forEach { it.placeRelative(0, 0) }
         }
     }
 }
 
 /**
- * 浮动操作行占掉的高度（像素）：按钮 + 离底边的 20 + 手势条（键盘弹出时不含键盘）。
- * 由 [ScrollingBody] 在测量时写入，内容列的底部留白和 [VisibleViewport] 读。
+ * 浮在滚动区上面的顶栏、底部操作行各占掉的高度（像素）。
+ * 由 [ScrollingBody] 在测量时写入，内容列的上下留白、顶边过渡带和 [VisibleViewport] 读。
  */
 @Stable
 private class FloatingBarSpace {
+    /** 顶栏：状态栏下面的 20 留白 + 按钮和标题那一行。 */
+    val topBar = mutableIntStateOf(0)
+
+    /** 底部操作行：按钮 + 离底边的 20 + 手势条（键盘弹出时不含键盘）。 */
     var barPx by mutableIntStateOf(0)
     var gapPx by mutableIntStateOf(0)
 
     /** 内容列底部被操作行挡住、要留出来的高度；没有操作行时为 0（底部留白另算）。 */
     val obscuredPx: Int get() = if (barPx > 0) barPx + gapPx else 0
 }
+
+/**
+ * 内容列的上留白，放在 verticalScroll 里面（跟着滚动）：顶栏的实测高度（[FloatingBarSpace.topBar]），在测量阶段读。
+ * 再加上里面 sectionGap 的上内边距，静止时内容在顶栏下面 sectionGap 处，和顶栏不浮在内容上面时一样。
+ */
+private fun Modifier.topSpace(space: FloatingBarSpace): Modifier =
+    layout { measurable, constraints ->
+        val top = space.topBar.intValue
+        val placeable = measurable.measure(constraints.offset(vertical = -top))
+        layout(placeable.width, constraints.constrainHeight(placeable.height + top)) {
+            placeable.placeRelative(0, top)
+        }
+    }
 
 /**
  * 内容列的底部留白，放在 verticalScroll 里面（留白也能滚动）：
@@ -471,17 +511,20 @@ internal fun rememberSmoothPx(): SmoothPx {
 }
 
 /**
- * 滚动视野里真正看得清的部分：上边缘去掉顶边过渡带（[topPx]），下边缘到操作行上方为止。
- * 要带进视野的东西（获得焦点的输入框）滚到完整露在这一段里为止，不会停在淡出的过渡带里或按钮后面。
+ * 滚动视野里真正看得清的部分：上边缘去掉顶栏和顶边过渡带（[ScrollEdge.coveredPx]），下边缘到操作行上方为止。
+ * 要带进视野的东西（获得焦点的输入框）滚到完整露在这一段里为止，不会停在顶栏后面、过渡带里或按钮后面。
  * 其余照 [parent]（系统默认的规则）。
  */
 private class VisibleViewport(
     private val parent: BringIntoViewSpec,
     private val space: FloatingBarSpace,
-    private val topPx: Float,
+    private val fadePx: Float,
+    private val blur: Boolean,
 ) : BringIntoViewSpec {
-    override fun calculateScrollDistance(offset: Float, size: Float, containerSize: Float): Float =
-        parent.calculateScrollDistance(offset - topPx, size, (containerSize - topPx - space.obscuredPx).coerceAtLeast(0f))
+    override fun calculateScrollDistance(offset: Float, size: Float, containerSize: Float): Float {
+        val top = ScrollEdge.coveredPx(space.topBar.intValue.toFloat(), fadePx, blur)
+        return parent.calculateScrollDistance(offset - top, size, (containerSize - top - space.obscuredPx).coerceAtLeast(0f))
+    }
 }
 
 @Preview(name = "顶栏 · 长标题", widthDp = 360, fontScale = 1.5f, backgroundColor = 0xFFF4F2EE, showBackground = true)
