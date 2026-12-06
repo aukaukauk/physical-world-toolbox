@@ -76,6 +76,15 @@ class BleSensorModelTest {
     }
 
     @Test
+    fun `status line is read out on changes except while the update count ticks`() {
+        assertFalse(bleSensorStatusLive(BleSensorChip.ADVERTISING))
+        assertTrue(bleSensorStatusLive(BleSensorChip.IDLE))
+        assertTrue(bleSensorStatusLive(BleSensorChip.STARTING))
+        assertTrue(bleSensorStatusLive(BleSensorChip.PAUSED))
+        assertTrue(bleSensorStatusLive(BleSensorChip.FAILED))
+    }
+
+    @Test
     fun `toggle is enabled to stop or when everything is ready`() {
         assertTrue(bleSensorToggleEnabled(state(), true))
         assertFalse(bleSensorToggleEnabled(state(), false))

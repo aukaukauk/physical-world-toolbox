@@ -125,6 +125,12 @@ fun bleSensorChip(state: BleSensorUiState): BleSensorChip = when {
     else -> BleSensorChip.STARTING
 }
 
+/**
+ * 读数区那句说明要不要设成读屏的活动区域。广播中这句带更新次数，读数一变就加一，设了读屏几乎每秒重念一遍，
+ * 这时状态的变化交给状态标签去念；其余几种说的是状态本身或没发出去的原因，变了就念。
+ */
+fun bleSensorStatusLive(chip: BleSensorChip): Boolean = chip != BleSensorChip.ADVERTISING
+
 /** 气压：一位小数。 */
 fun formatPressure(hpa: Double?): String? =
     hpa?.takeIf { it.isFinite() }?.let { String.format(Locale.ROOT, "%.1f", it) }

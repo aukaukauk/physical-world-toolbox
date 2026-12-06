@@ -256,7 +256,12 @@ private fun MainPanel(state: BleSensorUiState) {
     val missing = stringResource(R.string.value_missing)
     InstrumentPanel(containerColor = category.container, verticalArrangement = Arrangement.spacedBy(12.dp)) {
         val chip = bleSensorChip(state)
-        StatusChip(stringResource(chipText(chip)), tone = if (chip == BleSensorChip.FAILED) ChipTone.Alert else ChipTone.Ink)
+        // 状态一变读屏就念标签；下面那句广播中跟着更新次数跳，只在别的状态下念（见 bleSensorStatusLive）
+        StatusChip(
+            stringResource(chipText(chip)),
+            tone = if (chip == BleSensorChip.FAILED) ChipTone.Alert else ChipTone.Ink,
+            modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+        )
         val value: String
         val unit: String
         val description: String
@@ -279,7 +284,7 @@ private fun MainPanel(state: BleSensorUiState) {
             statusLine(state),
             style = typography.bodyStrong,
             color = if (chip == BleSensorChip.FAILED) colors.ink else category.onContainerSecondary,
-            modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+            modifier = Modifier.semantics { if (bleSensorStatusLive(chip)) liveRegion = LiveRegionMode.Polite },
         )
     }
 }
