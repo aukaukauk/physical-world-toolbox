@@ -80,7 +80,8 @@ object FreeFallMath {
     fun impactSpeed(seconds: Double): Double = G * seconds
 
     /**
-     * 落差的误差（米）：起止时刻各差不到一个采样间隔，合起来按一个间隔算，dh = g t dt。
+     * 落差里只由采样间隔带来的误差（米）：起止时刻各差不到一个采样间隔，合起来按一个间隔算，dh = g t dt。
+     * 空气阻力、松手不干脆、垫子软带来的偏差都不在里面。
      */
     fun heightError(seconds: Double, intervalSeconds: Double): Double = G * seconds * intervalSeconds
 

@@ -46,7 +46,7 @@
 
     <string name="freefall_card_time">失重时长</string>
     <string name="freefall_card_speed">落地速度</string>
-    <string name="freefall_card_error">误差</string>
+    <string name="freefall_card_error">采样误差</string>
 
     <string name="freefall_history">历史</string>
     <string name="freefall_history_empty">还没有结果。</string>
@@ -58,8 +58,8 @@
 
     <string name="freefall_info_measures">手机从手里落到软垫上的高度差：数加速度计读数接近 0 的那段时间 t（失重），落差 h = ½ g t²，落地速度 v = g t。</string>
     <string name="freefall_info_range">约 5&#160;cm 到 5&#160;m（失重 0.1–1 秒），实际别超过 1.5 米。</string>
-    <string name="freefall_info_error">时间分辨率是一个采样间隔：200&#160;Hz 时 5&#160;ms，1 米落差约 ±2&#160;cm，采样越快越准（本机约 %1$d&#160;Hz）。平着掉时空气阻力让结果略偏大，1 米约多 1&#160;cm。松手不干脆、垫子很软再差一两厘米。</string>
-    <string name="freefall_info_error_unknown">时间分辨率是一个采样间隔：200&#160;Hz 时 5&#160;ms，1 米落差约 ±2&#160;cm，采样越快越准（本机的采样率测一次以后显示在这里）。平着掉时空气阻力让结果略偏大，1 米约多 1&#160;cm。松手不干脆、垫子很软再差一两厘米。</string>
+    <string name="freefall_info_error">时间分辨率是一个采样间隔：200&#160;Hz 时 5&#160;ms，1 米落差约 ±2&#160;cm，采样越快越准（本机约 %1$d&#160;Hz）；读数卡上的「采样误差」只算这一项。平着掉时空气阻力让结果略偏大，1 米约多 1&#160;cm。松手不干脆、垫子很软再差一两厘米。</string>
+    <string name="freefall_info_error_unknown">时间分辨率是一个采样间隔：200&#160;Hz 时 5&#160;ms，1 米落差约 ±2&#160;cm，采样越快越准（本机的采样率测一次以后显示在这里）；读数卡上的「采样误差」只算这一项。平着掉时空气阻力让结果略偏大，1 米约多 1&#160;cm。松手不干脆、垫子很软再差一两厘米。</string>
     <string name="freefall_info_caution">只能掉在床、沙发、厚垫子上，离垫子别超过 1.5 米。掉在地板、桌面上会摔坏手机。</string>
     <string name="freefall_info_failure">往上抛或往下扔；下落中翻滚得很快；被手接住；采样率被系统限得很低。</string>
 </resources>

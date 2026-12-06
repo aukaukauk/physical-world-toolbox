@@ -203,7 +203,8 @@ fun FreeFallScreen(
                     value = stringResource(R.string.freefall_history_value, FreeFallMath.formatTwo(record.heightMeters)),
                 )
             },
-            total = state.history.size,
+            // 历史只存最近 50 条，总数取最新一条的编号，「还有几条」才和编号对得上
+            total = state.history.firstOrNull()?.number ?: 0,
             moreText = { n -> stringResource(R.string.freefall_history_more, n) },
         )
         NoteBar(text = stringResource(R.string.freefall_formula), label = stringResource(R.string.ui_note_formula))
