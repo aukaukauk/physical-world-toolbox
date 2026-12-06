@@ -66,7 +66,10 @@ data class EmvLogEntry(
     val merchant: String?,
 )
 
-/** 交易日志：卡没有日志入口 / 读完了 / 读到一半断了 / 有入口但格式读不到（不猜）。 */
+/**
+ * 交易日志：卡没有日志入口 / 读完了 / 读的过程中断了（可能一条都还没读到）/
+ * 有入口但读不出（格式取不到、记录和格式对不上，或第一条就被卡拒绝；不猜）。
+ */
 enum class LogStatus { NONE, READ, PARTIAL, UNREADABLE }
 
 /** 已知的支付应用标识。目录选不中时逐个直接试；前 5 字节（RID）定卡组织。 */

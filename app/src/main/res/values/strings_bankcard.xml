@@ -85,8 +85,9 @@
     <string name="bankcard_log_count">%1$d 条</string>
     <string name="bankcard_log_none">这张卡里没有可读的交易日志。多数信用卡和近几年发的借记卡都不存日志。</string>
     <string name="bankcard_log_empty">卡里的交易日志是空的。</string>
-    <string name="bankcard_log_unreadable">卡里有交易日志，但格式读不到，这里不猜。</string>
+    <string name="bankcard_log_unreadable">卡里有交易日志，但读不出来，这里不猜。</string>
     <string name="bankcard_log_partial">记录没读全：读日志时卡移开了。下面只有之前读到的 %1$d 条，把卡移开再贴一次可以重读。</string>
+    <string name="bankcard_log_partial_none">读日志时卡移开了，一条记录都没读到。把卡移开再贴一次可以重读。</string>
     <string name="bankcard_tx_purchase">消费</string>
     <string name="bankcard_tx_cash">取现</string>
     <string name="bankcard_tx_refund">退货</string>
