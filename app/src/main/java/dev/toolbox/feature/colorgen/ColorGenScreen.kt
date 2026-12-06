@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.windowInsetsPadding
@@ -27,6 +28,7 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.input.InputTransformation
 import androidx.compose.foundation.text.input.TextFieldBuffer
+import androidx.compose.foundation.text.input.TextFieldDecorator
 import androidx.compose.foundation.text.input.TextFieldLineLimits
 import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.foundation.text.input.rememberTextFieldState
@@ -296,7 +298,7 @@ private fun HexReading(color: Rgb, copied: Boolean, textColor: Color, onCopy: ()
 }
 
 /**
- * 预设：先是工具箱七个分类的主题色（首页分类色块的颜色，从主题里取，顺序和首页一样），七个一排；
+ * 预设：先是工具箱七个分类的主题色（首页分类色块的颜色，从主题里取，顺序和首页一样），四个一排共两行；
  * 再是十二个常用色，六个一排。两组各有小标题，和当前颜色完全一样的那一格是选中的。
  */
 @Composable
@@ -311,7 +313,7 @@ private fun PresetCard(color: Rgb, onSelectPreset: (Int) -> Unit, onColor: (Rgb)
                 selectedIndex = themeRgb.indexOf(color),
                 onSelect = { onColor(themeRgb[it]) },
                 contentDescriptions = themeNames,
-                columns = themeColors.size,
+                columns = THEME_SWATCH_COLUMNS,
             )
         }
         SwatchGroup(stringResource(R.string.colorgen_common_colors)) {
@@ -324,6 +326,12 @@ private fun PresetCard(color: Rgb, onSelectPreset: (Int) -> Unit, onColor: (Rgb)
         }
     }
 }
+
+/**
+ * 分类主题色每排几个。七个排成一排时，360 dp 宽的屏上每格可点宽度只有约 42 dp，不到 48 dp；
+ * 四个一排（4 + 3）时约 74 dp。
+ */
+private const val THEME_SWATCH_COLUMNS = 4
 
 /** 一组色块：小标题紧跟色块，两组之间用卡片的块间距隔开。 */
 @Composable
@@ -365,7 +373,8 @@ private fun ColorInputCard(color: Rgb, onColor: (Rgb) -> Unit) {
                             label = ch.name,
                             description = descriptions[ch.ordinal],
                             state = fields[ch.ordinal],
-                            value = ColorGenMath.channel(color, ch),
+                            color = color,
+                            channel = ch,
                             invalid = ch == invalidChannel,
                             imeAction = if (ch == Channel.B) ImeAction.Done else ImeAction.Next,
                             onValue = { apply(ColorGenMath.withChannel(current, ch, it)) },
@@ -389,7 +398,8 @@ private fun ChannelField(
     label: String,
     description: String,
     state: TextFieldState,
-    value: Int,
+    color: Rgb,
+    channel: Channel,
     invalid: Boolean,
     imeAction: ImeAction,
     onValue: (Int) -> Unit,
@@ -397,19 +407,22 @@ private fun ChannelField(
 ) {
     val colors = ToolboxTheme.colors
     var focused by remember { mutableStateOf(false) }
-    val currentValue by rememberUpdatedState(value)
+    val currentValue by rememberUpdatedState(ColorGenMath.channel(color, channel))
     val update by rememberUpdatedState(onValue)
     val focus = LocalFocusManager.current
-    // 颜色变了、或者离开了这个框：按同步规则换文字。放在重组之后做，拿到的是最新的颜色
-    LaunchedEffect(value, focused) {
-        ColorGenMath.resyncChannel(state.text.toString(), focused, value)?.let { state.setTextAndPlaceCursorAtEnd(it) }
+    // 颜色变了、或者离开了这个框：按同步规则换文字。放在重组之后做，拿到的是最新的颜色。
+    // 跟着整个颜色而不只是这个通道的值：框里空着或越界时点了预设、粘贴，这个通道的值可能没变（比如还是 255），
+    // 也要换成新颜色的写法
+    LaunchedEffect(color, focused) {
+        ColorGenMath.resyncChannel(state.text.toString(), focused, ColorGenMath.channel(color, channel))
+            ?.let { state.setTextAndPlaceCursorAtEnd(it) }
     }
     LaunchedEffect(state) {
         snapshotFlow { state.text.toString() }.collect { text ->
             (ColorGenMath.channelInput(text) as? ChannelInput.Value)?.value?.takeIf { it != currentValue }?.let(update)
         }
     }
-    InputBox(label = label, invalid = invalid, modifier = modifier) {
+    InputBox(label = label, invalid = invalid, modifier = modifier) { decorator ->
         BasicTextField(
             state = state,
             inputTransformation = ChannelInputTransformation,
@@ -427,6 +440,7 @@ private fun ChannelField(
                 .fillMaxWidth()
                 .onFocusChanged { focused = it.isFocused }
                 .semantics { contentDescription = description },
+            decorator = decorator,
         )
     }
 }
@@ -453,7 +467,7 @@ private fun HexField(state: TextFieldState, color: Rgb, invalid: Boolean, onInva
             ColorGenMath.parseInput(text, final = false)?.takeIf { it != currentColor }?.let(apply)
         }
     }
-    InputBox(label = stringResource(R.string.colorgen_hex_label), invalid = invalid) {
+    InputBox(label = stringResource(R.string.colorgen_hex_label), invalid = invalid) { decorator ->
         BasicTextField(
             state = state,
             inputTransformation = HexInputTransformation,
@@ -483,18 +497,21 @@ private fun HexField(state: TextFieldState, color: Rgb, invalid: Boolean, onInva
                     if (!it.isFocused) setInvalid(false)
                 }
                 .semantics { contentDescription = description },
+            decorator = decorator,
         )
     }
 }
 
 /**
  * 输入框外壳：上面一个小标签，下面浅灰底的框（和红外遥控、噪声随机数的输入框一样）；不合法时换成浅红底。
- * 小标签不给读屏，框自己的说明里已经有通道名。
+ * 浅灰框交给输入框当装饰（[field] 拿到的 decorator），整个框都是输入框：点框里任何地方都能开始输入，
+ * 不只是点在数字上。小标签不给读屏，框自己的说明里已经有通道名。
  */
 @Composable
-private fun InputBox(label: String, invalid: Boolean, modifier: Modifier = Modifier, field: @Composable () -> Unit) {
+private fun InputBox(label: String, invalid: Boolean, modifier: Modifier = Modifier, field: @Composable (decorator: TextFieldDecorator) -> Unit) {
     val colors = ToolboxTheme.colors
     val typography = ToolboxTheme.typography
+    val shape = ToolboxTheme.shapes.card
     // 底色在绘制阶段读
     val background = animateColorAsState(
         if (invalid) colors.alert.copy(alpha = 0.12f) else colors.track,
@@ -503,13 +520,19 @@ private fun InputBox(label: String, invalid: Boolean, modifier: Modifier = Modif
     )
     Column(modifier, verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Text(label, style = typography.label, color = colors.inkSecondary, modifier = Modifier.clearAndSetSemantics { })
-        Box(
-            Modifier
-                .fillMaxWidth()
-                .clip(ToolboxTheme.shapes.card)
-                .drawBehind { drawRect(background.value) }
-                .padding(horizontal = 14.dp, vertical = 14.dp),
-        ) { field() }
+        field(
+            TextFieldDecorator { inner ->
+                Box(
+                    Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = ToolboxDimens.MinTouchTarget)
+                        .clip(shape)
+                        .drawBehind { drawRect(background.value) }
+                        .padding(horizontal = 14.dp, vertical = 14.dp),
+                    contentAlignment = Alignment.CenterStart,
+                ) { inner() }
+            },
+        )
     }
 }
 
