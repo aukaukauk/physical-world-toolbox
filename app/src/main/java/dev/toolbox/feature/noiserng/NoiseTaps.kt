@@ -99,6 +99,12 @@ object NoiseParams {
     /** 「产出」速率按最近这么长时间算。 */
     const val RATE_WINDOW_NANOS = 5_000_000_000L
 
+    /**
+     * 计入中的源（按它自己输入的时间戳）连着这么久没出一个符号，就不再报「计入中」。
+     * 正常时传感器每条读数都出符号，最慢的也远不到一秒一条。
+     */
+    const val STALL_NANOS = 3_000_000_000L
+
     /** 位图和统计看最近多少位。 */
     const val RING_BITS = 4096
 

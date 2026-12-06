@@ -72,7 +72,11 @@ enum class OverallStatus { HEALTH_FAILED, BUFFER_FULL, COUNTING, PREPARING, LOW_
 sealed interface PanelHint {
     data class Pending(val shortfall: Int) : PanelHint
 
-    data object Starved : PanelHint
+    /**
+     * 没有源在计入、缓冲也空了。[suggestMic]：叫人打开麦克风有没有用（本机有、而且还没开）；
+     * 已经开着（安静时一样会「熵不够」）或者本机没有时，只叫人把手机拿在手里。
+     */
+    data class Starved(val suggestMic: Boolean) : PanelHint
 
     data class Last(val number: Int, val bitsUsed: Long, val rejections: Int) : PanelHint
 
@@ -163,7 +167,8 @@ object NoiseRngReducer {
         val pending = draws.pending != null
         val hint = when {
             pending -> PanelHint.Pending(draws.shortfall)
-            counting == 0 && snapshot.availableBits == 0 && overall != OverallStatus.PREPARING -> PanelHint.Starved
+            counting == 0 && snapshot.availableBits == 0 && overall != OverallStatus.PREPARING ->
+                PanelHint.Starved(suggestMic = mic.present && !(mic.wanted && mic.permitted))
             result != null -> PanelHint.Last(result.number, result.bitsUsed, result.rejections)
             else -> PanelHint.Idle
         }

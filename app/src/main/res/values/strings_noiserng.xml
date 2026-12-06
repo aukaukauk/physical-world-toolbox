@@ -24,6 +24,8 @@
 
     <string name="noiserng_hint_pending">还差 %1$d&#160;位，熵源在攒</string>
     <string name="noiserng_hint_starved">熵源都不够乱：打开麦克风，或者把手机拿在手里</string>
+    <!-- 麦克风已经开着或者本机没有麦克风时用 -->
+    <string name="noiserng_hint_starved_hold">熵源都不够乱：把手机拿在手里</string>
     <string name="noiserng_hint_last">第 %1$d&#160;次 · 用了 %2$d&#160;位</string>
     <string name="noiserng_hint_last_rejected">第 %1$d&#160;次 · 用了 %2$d&#160;位，重抽 %3$d&#160;次</string>
     <string name="noiserng_hint_idle">按下面的按钮抽一次</string>
@@ -116,7 +118,8 @@
     <string name="noiserng_sources_note">每个样本只取最低一两位，攒满一段就检测、估计、送进 SHA-256，然后清掉。</string>
 
     <string name="noiserng_bits_title">随机位</string>
-    <string name="noiserng_map_description">最近 256 位，其中 1 有 %1$d&#160;个</string>
+    <string name="noiserng_map_description">最近 %1$d&#160;位，其中 1 有 %2$d&#160;个</string>
+    <string name="noiserng_map_empty">还没有位</string>
     <string-array name="noiserng_views">
         <item>原始位</item>
         <item>纠偏后</item>

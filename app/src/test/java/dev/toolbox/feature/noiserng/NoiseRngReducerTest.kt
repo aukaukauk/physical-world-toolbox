@@ -176,13 +176,33 @@ class NoiseRngReducerTest {
 
     @Test
     fun `panel hint`() {
-        assertEquals(PanelHint.Starved, reduce(snapshot(all(EngineSourceState.LOW_ENTROPY))).hint)
+        // 麦克风开着、安静时也「熵不够」：不再叫人打开麦克风
+        assertEquals(PanelHint.Starved(suggestMic = false), reduce(snapshot(all(EngineSourceState.LOW_ENTROPY))).hint)
         assertEquals(PanelHint.Idle, reduce(snapshot(all(EngineSourceState.LOW_ENTROPY), available = 8)).hint)
         assertEquals(PanelHint.Idle, reduce(snapshot(all(EngineSourceState.PREPARING))).hint)
         val coin = DrawResult(4, DrawRequest.Coin, listOf(1L), 3, 2)
         val s = reduce(snapshot(all(EngineSourceState.COUNTING)), draws = DrawState(listOf(coin), null, 0))
         assertEquals(PanelHint.Last(4, 3, 2), s.hint)
         assertEquals(coin, s.result)
+    }
+
+    @Test
+    fun `the starved hint suggests the microphone only when it would help`() {
+        val low = snapshot(all(EngineSourceState.LOW_ENTROPY))
+        // 关着：没有权限、有权限没开、点了还在等权限都一样，打开麦克风有用
+        assertEquals(PanelHint.Starved(suggestMic = true), reduce(low, mic = micOff).hint)
+        assertEquals(PanelHint.Starved(suggestMic = true), reduce(low, mic = micOff.copy(permitted = true)).hint)
+        assertEquals(PanelHint.Starved(suggestMic = true), reduce(low, mic = micOff.copy(wanted = true)).hint)
+        // 开着（在录、打不开）
+        assertEquals(PanelHint.Starved(suggestMic = false), reduce(low, mic = micOn).hint)
+        val failed = micOn.copy(status = MicStatus.Failed(MicFailure.OPEN_FAILED))
+        assertEquals(PanelHint.Starved(suggestMic = false), reduce(low, mic = failed).hint)
+        // 本机没有麦克风
+        val none = MicControl(present = false, wanted = false, permitted = false, status = MicStatus.Idle)
+        val noMic = snapshot(all(EngineSourceState.LOW_ENTROPY) - NoiseSource.MIC)
+        assertEquals(PanelHint.Starved(suggestMic = false), reduce(noMic, mic = none).hint)
+        // 传感器都读数不变（包括计入中停住的）也算没有源在计入
+        assertEquals(PanelHint.Starved(suggestMic = true), reduce(snapshot(all(EngineSourceState.FROZEN)), mic = micOff).hint)
     }
 
     @Test

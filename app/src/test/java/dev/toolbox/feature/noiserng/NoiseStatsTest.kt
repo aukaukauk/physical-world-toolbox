@@ -85,6 +85,25 @@ class NoiseStatsTest {
     }
 
     @Test
+    fun `slots past the filled bits are empty, not zero`() {
+        val ring = BitRing()
+        ring.addBytes(byteArrayOf(0xA0.toByte()))
+        val view = ring.view()
+        val slots = (0 until NoiseParams.MAP_BITS).map(view::slot)
+        val z = MapSlot.ZERO
+        assertEquals(listOf(MapSlot.ONE, z, MapSlot.ONE, z, z, z, z, z), slots.take(8))
+        assertTrue(slots.drop(8).all { it == MapSlot.EMPTY })
+        assertTrue((0 until NoiseParams.MAP_BITS).all { BitView.EMPTY.slot(it) == MapSlot.EMPTY })
+        // 满 256 位就没有空格子了
+        repeat(300) { ring.add(0) }
+        ring.add(1)
+        val full = ring.view()
+        assertEquals(MapSlot.ONE, full.slot(NoiseParams.MAP_BITS - 1))
+        assertEquals(MapSlot.ZERO, full.slot(NoiseParams.MAP_BITS - 2))
+        assertTrue((0 until NoiseParams.MAP_BITS).none { full.slot(it) == MapSlot.EMPTY })
+    }
+
+    @Test
     fun `bytes unfold high bit first`() {
         val ring = BitRing()
         ring.addBytes(byteArrayOf(0xA0.toByte()))

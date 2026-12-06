@@ -21,7 +21,7 @@ enum class EngineSourceState {
     /** 麦克风窗口里取到的样本全是 0。 */
     SILENT,
 
-    /** 传感器所有轴的读数都不变。 */
+    /** 传感器所有轴的读数都不变；计入中的源好几秒没出一个符号时快照里也报这个。 */
     FROZEN,
 
     /** 只观察的源（气压计）窗口合格，但不计入。 */
@@ -185,6 +185,9 @@ internal class SourcePipeline(
     private var since = Long.MIN_VALUE
     private var lastTimestamp = Long.MIN_VALUE
 
+    /** 上一次出符号（或者还在识别步长）时那条输入的时间戳。 */
+    private var lastSymbolNanos = Long.MIN_VALUE
+
     /** 早于 [sinceNanos] 的、时间戳不比上一条新的输入都丢掉；重放的旧帧、同一帧发两次都不会算两次。 */
     private fun fresh(timestampNanos: Long): Boolean {
         if (timestampNanos < since || timestampNanos <= lastTimestamp) return false
@@ -203,8 +206,12 @@ internal class SourcePipeline(
         val tap = sensorTap ?: return
         if (!fresh(timestampNanos)) return
         tap.tap(values) { lane, bit, count -> onSymbol(lane, bit, count) }
-        // 重新识别后原点可能变了：识别前后两次计数的差不是噪声
-        if (tap.steps == null) hasLast.fill(false)
+        if (tap.steps == null) {
+            // 重新识别后原点可能变了：识别前后两次计数的差不是噪声
+            hasLast.fill(false)
+            // 识别步长时本来就不出符号，不算停住
+            lastSymbolNanos = timestampNanos
+        }
         if (tap.frozen) {
             state = EngineSourceState.FROZEN
         } else if (state == EngineSourceState.FROZEN) {
@@ -214,6 +221,7 @@ internal class SourcePipeline(
 
     private fun onSymbol(lane: Int, symbol: Int, count: Long) {
         symbolCount++
+        lastSymbolNanos = lastTimestamp
         val bit = symbol and 1
         raw.add(bit)
         vonNeumann[lane].add(bit)?.let(debiased::add)
@@ -307,6 +315,7 @@ internal class SourcePipeline(
     fun restart(sinceNanos: Long) {
         since = sinceNanos
         lastTimestamp = Long.MIN_VALUE
+        lastSymbolNanos = Long.MIN_VALUE
         running = false
         state = EngineSourceState.PREPARING
         estimateMilli = null
@@ -324,9 +333,18 @@ internal class SourcePipeline(
         clearWindow()
     }
 
+    /**
+     * 上一个窗口计入了，可之后 [NoiseParams.STALL_NANOS] 里一个符号也没出：传感器的读数一直和上一条逐位相同
+     * （当成重发整条丢掉），或者麦克风取到的样本全削波。窗口攒不满，[state] 会一直停在「计入中」。
+     * 只比本源自己输入的时间戳；计入中说明重新开始以后出过符号，两个时间戳都是这以后的，不会溢出。
+     */
+    private val stalled: Boolean
+        get() = state == EngineSourceState.COUNTING && lastTimestamp - lastSymbolNanos >= NoiseParams.STALL_NANOS
+
+    /** 停住了就报「读数不变」，[state] 本身不改：来了新符号马上又是「计入中」。 */
     fun snapshot() = SourceSnapshot(
         source = source,
-        state = state,
+        state = if (stalled) EngineSourceState.FROZEN else state,
         running = running,
         estimateMilli = estimateMilli,
         noise = noise,

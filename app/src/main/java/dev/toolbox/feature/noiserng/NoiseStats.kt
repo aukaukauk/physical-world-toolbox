@@ -76,10 +76,20 @@ class BitView(val map: LongArray, val mapBits: Int, val stats: BitStats) {
     /** 位图里 1 的个数。 */
     val mapOnes: Int get() = map.sumOf { java.lang.Long.bitCount(it) }
 
+    /** 位图第 [i] 格（最早的是 0）。[mapBits] 以后的格子在 [map] 里也是 0，要和真的 0 分开。 */
+    fun slot(i: Int): MapSlot = when {
+        i >= mapBits -> MapSlot.EMPTY
+        ((map[i / Long.SIZE_BITS] ushr (63 - i % Long.SIZE_BITS)) and 1L) == 1L -> MapSlot.ONE
+        else -> MapSlot.ZERO
+    }
+
     companion object {
         val EMPTY = BitView(LongArray(NoiseParams.MAP_BITS / Long.SIZE_BITS), 0, BitStats.TooFew(0))
     }
 }
+
+/** 位图的一格：1、0，或者还没有位。 */
+enum class MapSlot { ONE, ZERO, EMPTY }
 
 /**
  * 冯·诺依曼纠偏：两位一组，01 记 0、10 记 1，00 和 11 丢掉。能去掉偏向（前提是各位独立），去不掉前后相关，

@@ -34,13 +34,13 @@ class NoiseEngineTest {
 
     private fun Random.gauss(sigma: Double) = Math.round(nextGaussian() * sigma).toInt()
 
-    /** 三轴传感器：每 5 ms 一条，读数是 q × 计数；不会连着给出逐位相同的两条。 */
+    /** 三轴传感器：默认每 5 ms 一条，读数是 q × 计数；不会连着给出逐位相同的两条。 */
     private inner class SensorFeeder(val engine: NoiseEngine, val source: NoiseSource, seed: Long) {
         val random = Random(seed)
         var t = 1_000_000_000L
         private var last: IntArray? = null
 
-        fun feed(readings: Int, axes: Int = 3, count: Random.(axis: Int) -> Int) {
+        fun feed(readings: Int, axes: Int = 3, periodNanos: Long = 5_000_000L, count: Random.(axis: Int) -> Int) {
             repeat(readings) {
                 var c: IntArray
                 do {
@@ -48,7 +48,7 @@ class NoiseEngineTest {
                 } while (last?.contentEquals(c) == true)
                 last = c
                 engine.acceptSensor(source, FloatArray(axes) { (q * c[it]).toFloat() }, t)
-                t += 5_000_000L
+                t += periodNanos
             }
         }
     }
@@ -236,6 +236,68 @@ class NoiseEngineTest {
         assertEquals(EngineSourceState.COUNTING, a.state)
         assertEquals(512_000L, a.creditedMilli)
         assertEquals(1L, e.snapshot(0).blocks)
+    }
+
+    @Test
+    fun `a counting sensor whose readings stop changing is not counting after three seconds`() {
+        val e = engine(NoiseSource.ACCELEROMETER)
+        val acc = SensorFeeder(e, NoiseSource.ACCELEROMETER, 81)
+        acc.feed(256 + 342) { 4000 + gauss(4.0) }
+        assertEquals(EngineSourceState.COUNTING, e.state(NoiseSource.ACCELEROMETER).state)
+        val credited = e.state(NoiseSource.ACCELEROMETER).creditedMilli
+        val symbols = e.snapshot(0).symbols
+        // 平放、读数停在一个值上：第一条和之前的不同，出 3 个符号；之后每条都和上一条逐位相同，整条丢掉
+        val still = FloatArray(3) { (q * 4100).toFloat() }
+        val t0 = acc.t
+        e.acceptSensor(NoiseSource.ACCELEROMETER, still, t0)
+        assertEquals(symbols + 3, e.snapshot(0).symbols)
+        for (k in 1..599) e.acceptSensor(NoiseSource.ACCELEROMETER, still, t0 + k * 5_000_000L)
+        assertEquals(symbols + 3, e.snapshot(0).symbols)
+        // 离上一个符号 2.995 秒：还算计入中
+        assertEquals(EngineSourceState.COUNTING, e.state(NoiseSource.ACCELEROMETER).state)
+        e.acceptSensor(NoiseSource.ACCELEROMETER, still, t0 + 600 * 5_000_000L)
+        val a = e.state(NoiseSource.ACCELEROMETER)
+        assertEquals(EngineSourceState.FROZEN, a.state)
+        // 只是不再报计入中：已计入的不动
+        assertEquals(credited, a.creditedMilli)
+        // 又动了：出了符号，马上又是计入中（窗口还没满，上一个窗口仍是计入的）
+        e.acceptSensor(NoiseSource.ACCELEROMETER, FloatArray(3) { (q * 4101).toFloat() }, t0 + 601 * 5_000_000L)
+        assertEquals(symbols + 6, e.snapshot(0).symbols)
+        assertEquals(EngineSourceState.COUNTING, e.state(NoiseSource.ACCELEROMETER).state)
+    }
+
+    @Test
+    fun `identifying the steps again is not taken as stalled`() {
+        val e = engine(NoiseSource.MAGNETOMETER)
+        val mag = SensorFeeder(e, NoiseSource.MAGNETOMETER, 3)
+        // 和「一个轴不变」那条一样：z 不变，x、y 攒满一个窗口
+        mag.feed(256 + 512) { axis -> if (axis == 2) 7000 else 4000 + gauss(4.0) }
+        assertEquals(EngineSourceState.COUNTING, e.state(NoiseSource.MAGNETOMETER).state)
+        val symbols = e.snapshot(0).symbols
+        // z 也动了：整个传感器重新识别。这个磁力计 50 Hz，256 条要 5 秒多，期间不出符号也不算停住
+        mag.feed(256, periodNanos = 20_000_000L) { 4000 + gauss(4.0) }
+        assertEquals(symbols, e.snapshot(0).symbols)
+        assertEquals(EngineSourceState.COUNTING, e.state(NoiseSource.MAGNETOMETER).state)
+        mag.feed(1, periodNanos = 20_000_000L) { 4000 + gauss(4.0) }
+        assertEquals(symbols + 3, e.snapshot(0).symbols)
+        assertEquals(EngineSourceState.COUNTING, e.state(NoiseSource.MAGNETOMETER).state)
+    }
+
+    @Test
+    fun `a counting microphone that only clips is not counting after three seconds`() {
+        val e = engine(NoiseSource.MIC)
+        val mic = MicFeeder(e, 42)
+        mic.feed(18) { gauss(5.0) }
+        assertEquals(EngineSourceState.COUNTING, e.state(NoiseSource.MIC).state)
+        val symbols = e.snapshot(0).symbols
+        // 满幅：每个样本都当削波跳过，帧照常来，一个符号也不出
+        val clipped = FloatArray(960) { 1f }
+        val last = mic.t - 20_000_000L
+        for (k in 1..149) e.acceptMic(clipped, last + k * 20_000_000L)
+        assertEquals(symbols, e.snapshot(0).symbols)
+        assertEquals(EngineSourceState.COUNTING, e.state(NoiseSource.MIC).state)
+        e.acceptMic(clipped, last + 150 * 20_000_000L)
+        assertEquals(EngineSourceState.FROZEN, e.state(NoiseSource.MIC).state)
     }
 
     @Test

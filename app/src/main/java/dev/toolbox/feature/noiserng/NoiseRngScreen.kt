@@ -39,6 +39,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.stringArrayResource
@@ -364,7 +365,7 @@ private fun ReadingPanel(state: NoiseRngUiState) {
         ) { (mode, result) -> ResultView(mode, result) }
         val hint = when (val h = state.hint) {
             is PanelHint.Pending -> stringResource(R.string.noiserng_hint_pending, h.shortfall)
-            PanelHint.Starved -> stringResource(R.string.noiserng_hint_starved)
+            is PanelHint.Starved -> stringResource(if (h.suggestMic) R.string.noiserng_hint_starved else R.string.noiserng_hint_starved_hold)
             is PanelHint.Last -> if (h.rejections > 0) {
                 stringResource(R.string.noiserng_hint_last_rejected, h.number, h.bitsUsed, h.rejections)
             } else {
@@ -737,7 +738,11 @@ private fun BitsCard(state: NoiseRngUiState, actions: NoiseRngActions) {
     ControlCard(title = stringResource(R.string.noiserng_bits_title)) {
         BitMatrixCanvas(
             view = { latest.value },
-            description = stringResource(R.string.noiserng_map_description, state.bitView.mapOnes),
+            description = if (state.bitView.mapBits == 0) {
+                stringResource(R.string.noiserng_map_empty)
+            } else {
+                stringResource(R.string.noiserng_map_description, state.bitView.mapBits, state.bitView.mapOnes)
+            },
         )
         OptionGroup(
             labels = stringArrayResource(R.array.noiserng_views).toList(),
@@ -772,7 +777,10 @@ private fun BitsCard(state: NoiseRngUiState, actions: NoiseRngActions) {
     }
 }
 
-/** 32 列 × 8 行 = 最近 256 位：1 是深色圆点，0 是浅灰。位图在绘制阶段读。 */
+/**
+ * 32 列 × 8 行 = 最近 256 位：1 是深色圆点，0 是浅灰圆点，还没有位的格子只画一圈细线。
+ * 空格子要是也画成浅灰圆点，位不够时整张图看上去就是一大片 0。位图在绘制阶段读。
+ */
 @Composable
 private fun BitMatrixCanvas(view: () -> BitView, description: String) {
     val colors = ToolboxTheme.colors
@@ -785,14 +793,15 @@ private fun BitMatrixCanvas(view: () -> BitView, description: String) {
         val v = view()
         val cell = size.width / MAP_COLUMNS
         val radius = cell * DOT_RADIUS
+        val ring = Stroke(EMPTY_RING_WIDTH.toPx())
         for (i in 0 until MAP_COLUMNS * MAP_ROWS) {
-            val word = v.map[i / Long.SIZE_BITS]
-            val one = i < v.mapBits && ((word ushr (63 - i % Long.SIZE_BITS)) and 1L) == 1L
-            drawCircle(
-                color = if (one) colors.ink else colors.track,
-                radius = radius,
-                center = Offset((i % MAP_COLUMNS + 0.5f) * cell, (i / MAP_COLUMNS + 0.5f) * cell),
-            )
+            val center = Offset((i % MAP_COLUMNS + 0.5f) * cell, (i / MAP_COLUMNS + 0.5f) * cell)
+            when (v.slot(i)) {
+                MapSlot.ONE -> drawCircle(colors.ink, radius = radius, center = center)
+                MapSlot.ZERO -> drawCircle(colors.track, radius = radius, center = center)
+                // 细线画在圆点的轮廓以内，外径和圆点一样
+                MapSlot.EMPTY -> drawCircle(colors.guide, radius = radius - ring.width / 2, center = center, style = ring)
+            }
         }
     }
 }
@@ -802,6 +811,9 @@ private const val MAP_ROWS = 8
 
 /** 圆点半径占格子边长的比例。 */
 private const val DOT_RADIUS = 0.34f
+
+/** 还没有位的格子那圈细线的粗细。 */
+private val EMPTY_RING_WIDTH = 1.dp
 
 /** 四格统计：1 的比例、卡方、游程、判断。 */
 @Composable
@@ -1053,6 +1065,21 @@ private fun NoiseRngLowEntropyPreview() = NoiseRngPreview(
         pending = DrawRequest.Dice(6, 3),
     ),
 )
+
+@Preview(name = "噪声随机数 · 熵不够（麦克风开着）、原始位只有 40 位", widthDp = 390, heightDp = 2400)
+@Composable
+private fun NoiseRngStarvedPreview() {
+    val few = BitRing().apply { addBytes(NoiseBlocks.derive("preview", byteArrayOf(30), 0).copyOf(5)) }
+    NoiseRngPreview(
+        previewState(
+            NoiseSource.entries.associateWith { EngineSourceState.LOW_ENTROPY },
+            settings = NoiseSettings(view = BitViewKind.RAW, viewSource = NoiseSource.GYROSCOPE),
+            available = 0,
+            blocks = 0,
+            rate = null,
+        ).copy(bitView = few.view()),
+    )
+}
 
 @Preview(name = "噪声随机数 · 检测没通过", widthDp = 390, heightDp = 2400)
 @Composable
