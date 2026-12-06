@@ -6,11 +6,17 @@ import dev.toolbox.core.source.bluetooth.BleAdData
 import dev.toolbox.core.source.bluetooth.BleDevice
 import dev.toolbox.core.source.bluetooth.BleScanState
 import dev.toolbox.core.source.bluetooth.bleUuid16
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.TimeoutCancellationException
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.io.IOException
 
 class CsModelTest {
 
@@ -194,6 +200,22 @@ class CsModelTest {
     }
 
     @Test
+    fun `a connect timeout counts as not connected and only a real cancel is passed on`() {
+        assertEquals(BondResult.CONNECT_FAILED, connectFailureOf(timeout()))
+        assertNull("点了停止：原样往外抛", connectFailureOf(CancellationException("停止")))
+        assertEquals(BondResult.NO_PERMISSION, connectFailureOf(SecurityException("权限被收回")))
+        assertEquals(BondResult.CONNECT_FAILED, connectFailureOf(IOException("状态码 133")))
+    }
+
+    private fun timeout(): TimeoutCancellationException = runBlocking {
+        try {
+            withTimeout(1) { awaitCancellation() }
+        } catch (e: TimeoutCancellationException) {
+            e
+        }
+    }
+
+    @Test
     fun `session refused by the system`() {
         val s = startingSession().sessionUnavailable()
         assertEquals(CsPhase.FAILED, s.phase)
@@ -254,7 +276,10 @@ class CsModelTest {
         assertEquals(CsFailure.ADVERTISE_FAILED, failed.failure)
         assertEquals(AdvertiseFailure.TOO_MANY, failed.advertiseFailure)
         assertEquals("被连上后系统暂停广播，照常算在进行中", s, s.onAdvertiser(AdvertiserState.Paused))
-        assertEquals("没在广播时不理广播器", CsSession(), CsSession().onAdvertiser(AdvertiserState.Paused))
+        val tooMany = AdvertiserState.Failed(AdvertiseFailure.TOO_MANY, 2)
+        assertEquals("没在广播时不理广播器", CsSession(), CsSession().onAdvertiser(tooMany))
+        val scanning = CsSession().startScan()
+        assertEquals("发起方不理广播器", scanning, scanning.onAdvertiser(tooMany))
         assertEquals(CsPhase.IDLE, s.stop().phase)
     }
 

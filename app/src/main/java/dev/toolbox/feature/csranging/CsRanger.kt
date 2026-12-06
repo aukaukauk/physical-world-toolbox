@@ -23,7 +23,6 @@ import androidx.annotation.RequiresApi
 import androidx.core.content.ContextCompat
 import androidx.core.content.IntentCompat
 import dev.toolbox.core.gatt.GattClient
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.SharedFlow
@@ -97,15 +96,10 @@ class CsRanger(context: Context) : CsPort {
         try {
             try {
                 link.connect()
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: SecurityException) {
-                Log.w(TAG, "connect: permission revoked", e)
-                result = BondResult.NO_PERMISSION
-                return result
             } catch (e: Exception) {
-                Log.w(TAG, "connect failed", e)
-                result = BondResult.CONNECT_FAILED
+                // 连接、发现服务超时抛的也是 CancellationException，由 connectFailureOf 分开；真被取消才往外抛
+                result = connectFailureOf(e) ?: throw e
+                Log.w(TAG, "connect failed: $result", e)
                 return result
             }
             onConnected()

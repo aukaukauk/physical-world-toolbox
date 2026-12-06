@@ -6,6 +6,8 @@ import dev.toolbox.core.source.bluetooth.BleDevice
 import dev.toolbox.core.source.bluetooth.BleScanState
 import dev.toolbox.core.source.bluetooth.bleUuid16
 import dev.toolbox.core.source.bluetooth.macTail
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.flow.Flow
 import kotlin.math.roundToInt
 
@@ -242,7 +244,10 @@ interface CsPort {
     /** 不再听。 */
     fun unwatchAvailability()
 
-    /** 连上 [address] 并配好对；连上时调一次 [onConnected]。取消时释放连接。 */
+    /**
+     * 连上 [address] 并配好对；连上时调一次 [onConnected]。没连上（包括超时）作为结果返回，
+     * 只有被取消才抛出；取消时释放连接。
+     */
     suspend fun connectAndBond(address: String, onConnected: () -> Unit): BondResult
 
     /** 在已连接、已配对的这台上开测距会话；系统拒绝时返回 false。 */
@@ -326,6 +331,18 @@ fun csFailureOf(reason: Int): CsFailure? = when (reason) {
     CS_REASON_SYSTEM_POLICY -> CsFailure.SYSTEM_POLICY
     CS_REASON_NO_PEERS_FOUND -> CsFailure.NO_PEERS
     else -> CsFailure.UNKNOWN
+}
+
+/**
+ * GATT 连接这一步抛出的异常算哪种结果；返回 null 表示真被取消了（点了停止、离开页面），调用方原样往外抛。
+ * GATT 请求超时抛的 [TimeoutCancellationException] 也是 [CancellationException]，要先挑出来算没连上，
+ * 不然连接协程会像被取消一样悄悄结束，阶段停在「正在连接」。
+ */
+fun connectFailureOf(failure: Exception): BondResult? = when (failure) {
+    is TimeoutCancellationException -> BondResult.CONNECT_FAILED
+    is CancellationException -> null
+    is SecurityException -> BondResult.NO_PERMISSION
+    else -> BondResult.CONNECT_FAILED
 }
 
 /** 连接配对没成 → 失败。 */
