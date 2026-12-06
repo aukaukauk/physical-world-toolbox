@@ -7,6 +7,7 @@ import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.io.File
 
 class PairMathTest {
 
@@ -87,5 +88,16 @@ class PairMathTest {
         assertEquals(960, c.size)
         assertTrue(c.maxOf { kotlin.math.abs(it) } <= SonarMath.CHIRP_AMPLITUDE.toFloat())
         assertEquals(882, PairMath.chirp(44_100).size)
+    }
+
+    @Test
+    fun `units in the text stay with their numbers`() {
+        val xml = File("src/main/res/values/strings_pairrange.xml").readText()
+            .replace(Regex("""<!--.*?-->""", RegexOption.DOT_MATCHES_ALL), "")
+        // 句子里的数和单位之间用不换行空格，写成转义；单位在资源里，不由代码拼
+        val loose = Regex("""(%\d\$[sd]|\d)[ \t](m/s|m|cm|dB|µs|ms|s|°C|kHz|Hz)(?![A-Za-z])""").findAll(xml).map { it.value }.toList()
+        assertEquals(emptyList<String>(), loose)
+        assertFalse("不写看不见的字面不换行空格", xml.contains('\u00A0'))
+        assertTrue("气温说明里的声速带单位", xml.contains("""（现在 %1${'$'}d\u00A0m/s）"""))
     }
 }

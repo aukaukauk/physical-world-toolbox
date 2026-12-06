@@ -61,6 +61,7 @@ import dev.toolbox.ui.haptics.QuietHaptics
 import dev.toolbox.ui.theme.ToolboxDimens
 import dev.toolbox.ui.theme.ToolboxTheme
 import dev.toolbox.ui.theme.collectAsStateWhenSettled
+import kotlin.math.roundToInt
 
 /** 双机声学测距入口。签名固定，导航图直接调用。 */
 @Composable
@@ -217,7 +218,7 @@ fun PairRangeScreen(
                 ControlCard {
                     StepperRow(
                         value = SonarMath.formatTemp(state.tempC),
-                        caption = stringResource(R.string.pairrange_temp_caption, SonarMath.formatSpeed(state.speed)),
+                        caption = stringResource(R.string.pairrange_temp_caption, state.speed.roundToInt()),
                         onDecrement = { onStepTemp(false) },
                         onIncrement = { onStepTemp(true) },
                         canDecrement = state.canColder,
