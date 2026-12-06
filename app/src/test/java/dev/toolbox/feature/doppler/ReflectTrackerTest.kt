@@ -5,6 +5,8 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.io.File
+import java.util.Locale
 import kotlin.math.roundToInt
 
 class ReflectTrackerTest {
@@ -332,6 +334,20 @@ class ReflectTrackerTest {
         assertTrue(low.dropLast(1).all { it.phase == DopplerPhase.SEARCHING })
         assertEquals(DopplerPhase.WEAK, low.last().phase)
         assertFalse(low.any { it.zeroingSlow })
+    }
+
+    @Test
+    fun `the info card gives the gesture resolution and the slowest reading for each carrier`() {
+        // 判定范围按格定死：一格的速度和最靠里那一格（最慢能读出的速度）都随载波变，6 kHz 是 18 kHz 的三倍
+        fun bin(carrier: Double) = DopplerMath.velocity(DopplerMath.binHz(48_000), carrier, reflected = true)
+        fun fixed(value: Double, decimals: Int) = String.format(Locale.ROOT, "%.${decimals}f", value)
+        val xml = File("src/main/res/values/strings_doppler.xml").readText()
+        val text = Regex("""<string name="doppler_info_error">(.*?)</string>""").find(xml)!!.groupValues[1]
+        assertTrue(text, "18\\u00A0kHz 一格约 ${fixed(bin(18_000.0), 2)}\\u00A0m/s" in text)
+        assertTrue("20 kHz 略细", bin(20_000.0) < bin(18_000.0))
+        assertTrue(text, "比 ${fixed(ReflectTracker.MIN_BIN * bin(18_000.0), 2)}\\u00A0m/s 慢" in text)
+        assertTrue(text, "6\\u00A0kHz 一格约 ${fixed(bin(6_000.0), 2)}\\u00A0m/s" in text)
+        assertTrue(text, "比 ${fixed(ReflectTracker.MIN_BIN * bin(6_000.0), 1)}\\u00A0m/s 慢" in text)
     }
 
     @Test

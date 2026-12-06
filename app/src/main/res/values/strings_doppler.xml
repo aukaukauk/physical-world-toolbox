@@ -93,6 +93,6 @@
 
     <string name="doppler_info_measures">发声的手机和听的手机沿两者连线靠近或离开的速度；单机模式是手相对手机的速度。正数是靠近，负数是离开。</string>
     <string name="doppler_info_range">18\u00A0kHz 和 20\u00A0kHz 约 ±10\u00A0m/s，6\u00A0kHz 约 ±30\u00A0m/s；两台相距 2–3\u00A0m 以内。</string>
-    <string name="doppler_info_error">分辨约 0.02\u00A0m/s，室内的反射声会让读数抖。按听的一方在动来算；动的是声源时公式略有不同，3\u00A0m/s 时两种算法差约 1%。单机模式一格约 0.06\u00A0m/s，只算粗略。</string>
+    <string name="doppler_info_error">分辨约 0.02\u00A0m/s，室内的反射声会让读数抖。按听的一方在动来算；动的是声源时公式略有不同，3\u00A0m/s 时两种算法差约 1%。单机模式只算粗略：18\u00A0kHz 一格约 0.06\u00A0m/s（20\u00A0kHz 略细），比 0.17\u00A0m/s 慢的动作也读成 0.17\u00A0m/s 左右；6\u00A0kHz 一格约 0.17\u00A0m/s，比 0.5\u00A0m/s 慢的也读成 0.5\u00A0m/s 左右。</string>
     <string name="doppler_info_failure">侧着走（只有连线方向的分量）、两台离得远、手机放不出或听不到 18\u00A0kHz 以上的声音、声音走耳机或蓝牙、周围很吵（6\u00A0kHz 档）。单机模式：手机扬声器放不出或麦克风收不到近超声、手离得远、旁边有人走动、手机拿在手里晃；周围突然变吵以后会一直显示在动，要重新校零。</string>
 </resources>

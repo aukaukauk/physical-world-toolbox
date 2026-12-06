@@ -404,7 +404,10 @@ class ReflectTracker(private val carrierHz: Double) : SpectrumTracker {
     }
 
     companion object {
-        /** 只看 |b| 在这一段：再往里是手机自己轻微晃动的残留；60 格在 18 kHz 上约 3.3 m/s。 */
+        /**
+         * 只看 |b| 在这一段：再往里是手机自己轻微晃动的残留；60 格在 18 kHz 上约 3.3 m/s。格数不随载波变：6 kHz 上一格约
+         * 0.17 m/s，最靠里的第 3 格已是 0.5 m/s，更慢的动作也读成它（说明卡里按载波写明）。
+         */
         const val MIN_BIN = 3
         const val MAX_BIN = 60
 
