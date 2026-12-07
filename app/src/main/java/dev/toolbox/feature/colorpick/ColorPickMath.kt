@@ -82,6 +82,20 @@ internal object ColorPickMath {
 
     private fun percent(fraction: Double): Int = (fraction * 100).roundToInt()
 
+    /** 存盘的写法：不带「#」的六位十六进制，逗号隔开，最新的在前，例如「5E8DB5,C9A46B」。 */
+    fun encodeHistory(history: List<Rgb>): String = history.take(HISTORY_MAX).joinToString(",") { it.hex.removePrefix("#") }
+
+    /** 读回 [encodeHistory] 存的字符串。看不懂的项跳过（文件被改坏也不崩），最多 [HISTORY_MAX] 个。 */
+    fun decodeHistory(text: String?): List<Rgb> {
+        if (text.isNullOrBlank()) return emptyList()
+        return text.split(",").mapNotNull { item ->
+            val v = item.trim()
+            if (v.length != 6 || !v.all { it in '0'..'9' || it.uppercaseChar() in 'A'..'F' }) return@mapNotNull null
+            val n = v.toInt(16)
+            Rgb(n shr 16 and 0xFF, n shr 8 and 0xFF, n and 0xFF)
+        }.take(HISTORY_MAX)
+    }
+
     /** 新取的颜色放最前面；和最前面那个一样就不重复记；最多 [HISTORY_MAX] 个。 */
     fun pushHistory(history: List<Rgb>, c: Rgb): List<Rgb> {
         if (history.firstOrNull() == c) return history

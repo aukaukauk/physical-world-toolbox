@@ -71,6 +71,7 @@ import dev.toolbox.ui.components.LabelLineStyle
 import dev.toolbox.ui.components.NumericText
 import dev.toolbox.ui.components.PrimaryActionButton
 import dev.toolbox.ui.components.SecondaryActionButton
+import dev.toolbox.ui.components.SmallPillButton
 import dev.toolbox.ui.components.StatusChip
 import dev.toolbox.ui.components.ToolActionRow
 import dev.toolbox.ui.components.ToolScaffold
@@ -82,7 +83,8 @@ import dev.toolbox.ui.theme.ToolboxTheme
 /** 取色入口。签名固定，导航图直接调用。 */
 @Composable
 fun ColorPickRoute(nav: AppNavigator) {
-    val vm = appViewModel { ColorPickViewModel() }
+    val appContext = LocalContext.current.applicationContext
+    val vm = appViewModel { ColorPickViewModel(PreferencesColorHistoryStore(appContext)) }
     val state by vm.state.collectAsStateWithLifecycle()
     val gate = rememberPermissionGate(AppPermission.CAMERA)
     val session = rememberCameraSession(
@@ -104,6 +106,7 @@ fun ColorPickRoute(nav: AppNavigator) {
         onBack = nav::back,
         onToggleFreeze = vm::toggleFreeze,
         onPickHistory = vm::pickHistory,
+        onClearHistory = vm::clearHistory,
         onCopy = { format ->
             state.color?.let { c ->
                 val text = ColorPickMath.copyText(c, format)
@@ -132,6 +135,7 @@ fun ColorPickScreen(
     onBack: () -> Unit,
     onToggleFreeze: () -> Unit,
     onPickHistory: (Int) -> Unit,
+    onClearHistory: () -> Unit,
     onCopy: (ColorFormat) -> Unit,
     modifier: Modifier = Modifier,
     preview: @Composable BoxScope.() -> Unit = {},
@@ -293,7 +297,15 @@ fun ColorPickScreen(
         ControlCard(
             title = stringResource(R.string.colorpick_history),
             modifier = Modifier.animateContentSize(ToolboxTheme.motion.layoutChange()),
-            trailing = { Text(stringResource(R.string.colorpick_history_note), style = typography.label, color = colors.inkSecondary) },
+            // 一直放着，没有历史时不可用：标题这一行高度不跟着变
+            trailing = {
+                SmallPillButton(
+                    text = stringResource(R.string.colorpick_history_clear),
+                    onClick = onClearHistory,
+                    enabled = state.history.isNotEmpty(),
+                    containerColor = colors.track,
+                )
+            },
         ) {
             HistoryGrid(state.history, onPickHistory)
         }
@@ -486,6 +498,7 @@ private fun ColorPickPreviewFrame(
             onBack = {},
             onToggleFreeze = {},
             onPickHistory = {},
+            onClearHistory = {},
             onCopy = {},
         )
     }

@@ -135,6 +135,28 @@ class ColorPickMathTest {
     }
 
     @Test
+    fun historyRoundTripsThroughStorage() {
+        val h = listOf(Rgb(0x5E, 0x8D, 0xB5), Rgb(0, 0, 0), Rgb(255, 255, 255))
+        assertEquals("5E8DB5,000000,FFFFFF", ColorPickMath.encodeHistory(h))
+        assertEquals(h, ColorPickMath.decodeHistory(ColorPickMath.encodeHistory(h)))
+        assertEquals("", ColorPickMath.encodeHistory(emptyList()))
+        assertEquals(emptyList<Rgb>(), ColorPickMath.decodeHistory(""))
+        assertEquals(emptyList<Rgb>(), ColorPickMath.decodeHistory(null))
+    }
+
+    @Test
+    fun brokenStoredHistoryIsSkippedNotFatal() {
+        // 看不懂的项（长度不对、不是十六进制、带正负号）跳过，其余照读；小写也认
+        assertEquals(
+            listOf(Rgb(0x5E, 0x8D, 0xB5), Rgb(0xC9, 0xA4, 0x6B)),
+            ColorPickMath.decodeHistory("5E8DB5,12345,GGGGGG,-12345,+12345, c9a46b ,,1234567"),
+        )
+        // 多于 8 个只留前 8 个
+        val many = (0 until 12).joinToString(",") { it.toString(16).padStart(6, '0') }
+        assertEquals(8, ColorPickMath.decodeHistory(many).size)
+    }
+
+    @Test
     fun uiStateDerivesReadings() {
         val s = ColorPickUiState(color = Rgb(255, 255, 255), luma = 250.0)
         assertEquals("白色", names[s.nameIndex!!])

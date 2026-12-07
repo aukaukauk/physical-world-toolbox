@@ -10,6 +10,8 @@ import dev.toolbox.core.camera.Rgb
 import dev.toolbox.core.camera.YuvMean
 import dev.toolbox.core.camera.YuvSampling
 import dev.toolbox.core.stateInScreen
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -23,7 +25,7 @@ import kotlinx.coroutines.launch
  *
  * @property color 当前显示的颜色：冻结时是冻结那一刻（或从历史里点开）的颜色；还没取到时为 null。
  * @property luma 取样区的平均亮度 Y（0..255），判断太暗 / 过曝用。
- * @property history 这次进入页面后冻结过的颜色，最新的在前，最多 8 个，不保存。
+ * @property history 冻结过的颜色，最新的在前，最多 8 个；存在本机，离开页面、退出应用后还在。
  * @property copied 刚复制过的写法，两秒后回到 null；点的那一格（HEX 是底部按钮）在这期间显示「已复制」。
  */
 data class ColorPickUiState(
@@ -48,7 +50,10 @@ data class ColorPickUiState(
  * 取色。[analyzer] 在相机的分析线程上取画面中心一小块的平均 YUV（不做整帧 RGB 转换），
  * 平滑后最多每秒 8 次交给界面。
  */
-class ColorPickViewModel : ViewModel() {
+class ColorPickViewModel(
+    private val historyStore: ColorHistoryStore,
+    ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
+) : ViewModel() {
 
     private data class Controls(
         val frozen: Boolean = false,
@@ -62,6 +67,14 @@ class ColorPickViewModel : ViewModel() {
     private val live = MutableStateFlow<YuvMean?>(null)
 
     private val sampler = LiveColorSampler()
+
+    init {
+        // 存下的历史在后台读；读完之前已经冻结过的颜色排在前面
+        viewModelScope.launch(ioDispatcher) {
+            val saved = historyStore.load()
+            if (saved.isNotEmpty()) controls.update { it.copy(history = (it.history + saved).take(ColorPickMath.HISTORY_MAX)) }
+        }
+    }
 
     /** 交给相机会话的分析器（分析线程上调用）。冻结时不更新。 */
     val analyzer = FrameAnalyzer { frame ->
@@ -116,6 +129,22 @@ class ColorPickViewModel : ViewModel() {
                 else -> it
             }
         }
+        saveHistory()
+    }
+
+    /** 清空取色历史（存下的一起清）。正冻结着的颜色不受影响。 */
+    fun clearHistory() {
+        controls.update { it.copy(history = emptyList()) }
+        saveHistory()
+    }
+
+    private var savedHistory: List<Rgb>? = null
+
+    private fun saveHistory() {
+        val history = controls.value.history
+        if (history == savedHistory) return
+        savedHistory = history
+        historyStore.save(history)
     }
 
     /** 点开历史里的一个颜色：冻结在这个颜色上，方便看数值、复制。 */
