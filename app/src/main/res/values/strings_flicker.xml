@@ -7,7 +7,7 @@
     <string name="flicker_rationale">频闪检测需要用摄像头看画面上的明暗条纹。只在这一页打开时使用，不保存画面。</string>
 
     <string name="flicker_status_running">检测中</string>
-    <string name="flicker_status_paused">已暂停</string>
+    <string name="flicker_status_frozen">已冻结</string>
     <string name="flicker_viewfinder_description">相机画面。灯在闪时，画面上会出现横向的明暗条纹。</string>
 
     <string name="flicker_unit">Hz</string>
@@ -23,8 +23,8 @@
     <string name="flicker_iso">ISO</string>
     <string name="flicker_upper_limit">上限 Hz</string>
 
-    <string name="flicker_pause">暂停检测</string>
-    <string name="flicker_resume">继续检测</string>
+    <string name="flicker_freeze">冻结读数</string>
+    <string name="flicker_frozen">已\u2060冻\u2060结\u00A0· 点\u2060击\u2060继\u2060续</string>
     <string name="flicker_switch_lens">切换镜头</string>
 
     <string name="flicker_info_what">灯或屏幕是否在高频闪烁，以及闪烁频率。</string>

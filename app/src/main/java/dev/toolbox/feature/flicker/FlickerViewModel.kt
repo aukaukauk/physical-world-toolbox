@@ -21,7 +21,7 @@ import kotlin.math.abs
  * 频闪检测的界面状态（纯数据）。
  *
  * @property running 正在分析画面。页面打开、相机就绪后自动开始。
- * @property paused 用户点了「暂停检测」。暂停期间回到页面也不会自动开始，点「继续检测」才开始。
+ * @property frozen 用户点了「冻结读数」：停止分析、读数停在冻结时的结果。冻结期间回到页面也不会自动开始，再点一次才继续。
  * @property verdict 最近一次（稳定的）判断；暂停后保留。
  * @property readoutNanos 卷帘读出时间（第一行到最后一行开始曝光的时间）。
  * @property readoutEstimated 相机不报告读出时间，按帧时长估计的（频率误差会大很多）。
@@ -29,7 +29,7 @@ import kotlin.math.abs
  */
 data class FlickerUiState(
     val running: Boolean = false,
-    val paused: Boolean = false,
+    val frozen: Boolean = false,
     val lens: CameraLens = CameraLens.BACK,
     val verdict: FlickerVerdict? = null,
     val exposureNanos: Long? = null,
@@ -49,7 +49,7 @@ data class FlickerUiState(
 }
 
 /**
- * 频闪检测。相机就绪后自动开始，用户可以暂停。相机手动曝光（约 1/4000 s）、帧时长 37.3 ms；分析线程上每帧算每行的平均线性亮度，
+ * 频闪检测。相机就绪后自动开始，用户可以冻结读数（和取色仪的「冻结取色」一样）。相机手动曝光（约 1/4000 s）、帧时长 37.3 ms；分析线程上每帧算每行的平均线性亮度，
  * 检测中每 0.5 秒用最近 12 帧分析一次（[FlickerMath]），连续两次结论一致才更新界面。
  * 画面亮度由 [FlickerExposureLimits] 自动调。
  */
@@ -76,8 +76,8 @@ class FlickerViewModel : ViewModel() {
     @Volatile
     private var running = false
 
-    /** 用户点了暂停（只在主线程上读写）。 */
-    private var userPaused = false
+    /** 用户冻结了读数（只在主线程上读写）。 */
+    private var userFrozen = false
 
     /** 开始、换镜头时加一；分析线程看到后清空累积的帧。 */
     @Volatile
@@ -130,28 +130,28 @@ class FlickerViewModel : ViewModel() {
         )
     }
 
-    /** 暂停 / 继续检测（底部按钮）。暂停后保留结果。 */
-    fun toggle() {
-        if (running) {
-            userPaused = true
-            stop()
-            _state.update { it.copy(paused = true) }
-        } else {
-            userPaused = false
-            _state.update { it.copy(paused = false) }
+    /** 冻结 / 继续（底部按钮）。冻结后保留结果，继续时重新开始检测。 */
+    fun toggleFreeze() {
+        if (userFrozen) {
+            userFrozen = false
+            _state.update { it.copy(frozen = false) }
             resume()
+        } else {
+            userFrozen = true
+            stop()
+            _state.update { it.copy(frozen = true) }
         }
     }
 
-    /** 相机就绪、用户没暂停时开始检测（相机打开后、回到页面时调用）；已经在测就不动。 */
+    /** 相机就绪、用户没冻结时开始检测（相机打开后、回到页面时调用）；已经在测就不动。 */
     fun resume() {
-        if (running || userPaused || limits == null) return
+        if (running || userFrozen || limits == null) return
         generation++
         running = true
         _state.update { it.copy(running = true, verdict = null) }
     }
 
-    /** 停止分析（退到后台、离开页面时调用）；不算用户暂停，回来后会自动继续。 */
+    /** 停止分析（退到后台、离开页面时调用）；不算用户冻结，回来后会自动继续。 */
     fun stop() {
         if (!running) return
         running = false
@@ -161,7 +161,7 @@ class FlickerViewModel : ViewModel() {
     /** 前后镜头切换：清空结果，相机按新镜头重新打开，打开后自动开始。 */
     fun switchLens() {
         running = false
-        userPaused = false
+        userFrozen = false
         generation++
         info = null
         limits = null

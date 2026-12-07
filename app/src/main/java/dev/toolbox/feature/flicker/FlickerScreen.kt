@@ -100,7 +100,7 @@ fun FlickerRoute(nav: AppNavigator) {
         onPermissionAction = gate::performNextAction,
         onRetry = session::retry,
         onBack = nav::back,
-        onToggle = vm::toggle,
+        onToggleFreeze = vm::toggleFreeze,
         onSwitchLens = vm::switchLens,
         preview = { CameraPreview(session, Modifier.fillMaxSize()) },
     )
@@ -119,7 +119,7 @@ fun FlickerScreen(
     onPermissionAction: () -> Unit,
     onRetry: () -> Unit,
     onBack: () -> Unit,
-    onToggle: () -> Unit,
+    onToggleFreeze: () -> Unit,
     onSwitchLens: () -> Unit,
     modifier: Modifier = Modifier,
     preview: @Composable BoxScope.() -> Unit = {},
@@ -128,7 +128,6 @@ fun FlickerScreen(
     val category = Category.LIGHT_COLOR.color
     val colors = ToolboxTheme.colors
     val missing = stringResource(R.string.value_missing)
-    val canStart = permission.isReady && camera is CameraStatus.Open && !state.manualUnsupported
     val result = state.result
     ToolScaffold(
         title = stringResource(R.string.tool_flicker_detector),
@@ -142,13 +141,14 @@ fun FlickerScreen(
             ToolActionRow(
                 primary = {
                     PrimaryActionButton(
-                        text = stringResource(if (state.paused) R.string.flicker_resume else R.string.flicker_pause),
-                        onClick = onToggle,
+                        text = stringResource(if (state.frozen) R.string.flicker_frozen else R.string.flicker_freeze),
+                        onClick = onToggleFreeze,
                         modifier = Modifier.fillMaxWidth(),
-                        active = state.running,
+                        active = state.frozen,
                         activeContainerColor = category.container,
                         activeContentColor = colors.ink,
-                        enabled = state.running || (state.paused && canStart),
+                        // 和取色仪一样：有结果才能冻结，冻结后随时能继续
+                        enabled = state.frozen || (state.running && state.verdict != null),
                     )
                 },
                 secondary = {
@@ -228,7 +228,7 @@ private fun ReadingPanel(state: FlickerUiState, preview: @Composable BoxScope.()
     InstrumentPanel(containerColor = category.container, verticalArrangement = Arrangement.spacedBy(12.dp)) {
         val badge = when {
             state.running -> R.string.flicker_status_running
-            state.paused -> R.string.flicker_status_paused
+            state.frozen -> R.string.flicker_status_frozen
             else -> null
         }
         CameraViewfinder(
@@ -297,7 +297,7 @@ private fun FlickerPreviewFrame(
             onPermissionAction = {},
             onRetry = {},
             onBack = {},
-            onToggle = {},
+            onToggleFreeze = {},
             onSwitchLens = {},
         )
     }
@@ -309,10 +309,10 @@ private fun FlickerDetectedPreview() = FlickerPreviewFrame(
     FlickerUiState(running = true, verdict = FlickerVerdict.Detected(previewResult), exposureNanos = 250_000, iso = 1600, readoutNanos = 30_200_000),
 )
 
-@Preview(name = "已暂停 · 360 dp 大字", widthDp = 360, heightDp = 800, fontScale = 1.3f)
+@Preview(name = "已冻结 · 360 dp 大字", widthDp = 360, heightDp = 800, fontScale = 1.3f)
 @Composable
-private fun FlickerPausedPreview() = FlickerPreviewFrame(
-    FlickerUiState(paused = true, verdict = FlickerVerdict.Detected(previewResult.copy(frequencyHz = 1250.0)), exposureNanos = 250_000, iso = 800, readoutNanos = 30_200_000),
+private fun FlickerFrozenPreview() = FlickerPreviewFrame(
+    FlickerUiState(frozen = true, verdict = FlickerVerdict.Detected(previewResult.copy(frequencyHz = 1250.0)), exposureNanos = 250_000, iso = 800, readoutNanos = 30_200_000),
 )
 
 @Preview(name = "未检测到闪烁", widthDp = 390, heightDp = 844)
