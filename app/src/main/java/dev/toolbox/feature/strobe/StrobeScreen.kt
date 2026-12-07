@@ -1,4 +1,4 @@
-package dev.toolbox.feature.strobe
+﻿package dev.toolbox.feature.strobe
 
 import android.app.Activity
 import android.content.Context
@@ -14,10 +14,10 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
@@ -74,25 +74,20 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.toolbox.R
 import dev.toolbox.core.appViewModel
-import dev.toolbox.core.camera.TorchFailure
 import dev.toolbox.core.catalog.Category
 import dev.toolbox.core.nav.AppNavigator
 import dev.toolbox.ui.color
 import dev.toolbox.ui.components.ControlCard
-import dev.toolbox.ui.components.FollowedBy
 import dev.toolbox.ui.components.InfoSheet
 import dev.toolbox.ui.components.InfoSheetRow
 import dev.toolbox.ui.components.InstrumentPanel
 import dev.toolbox.ui.components.KeepScreenOn
-import dev.toolbox.ui.components.NoteBar
-import dev.toolbox.ui.components.NoteTone
 import dev.toolbox.ui.components.OptionGroup
 import dev.toolbox.ui.components.PrimaryActionButton
 import dev.toolbox.ui.components.ReadingCard
 import dev.toolbox.ui.components.ReadingCardRow
 import dev.toolbox.ui.components.ReadingCardSize
 import dev.toolbox.ui.components.SecondaryActionButton
-import dev.toolbox.ui.components.StatusChip
 import dev.toolbox.ui.components.StepperRow
 import dev.toolbox.ui.components.ToolActionRow
 import dev.toolbox.ui.components.ToolScaffold
@@ -139,7 +134,7 @@ fun StrobeRoute(nav: AppNavigator) {
         onStop = vm::stop,
         onStep = vm::step,
         onSelectSource = vm::selectSource,
-        onCycleDuty = vm::cycleDuty,
+        onSelectDuty = vm::selectDuty,
         onConfirm = vm::confirm,
         onCancelConfirm = vm::cancelConfirm,
         onAskRpm = vm::askRpm,
@@ -186,7 +181,7 @@ fun StrobeScreen(
     onStop: () -> Unit,
     onStep: (up: Boolean) -> Unit,
     onSelectSource: (StrobeSource) -> Unit,
-    onCycleDuty: () -> Unit,
+    onSelectDuty: (Int) -> Unit,
     onConfirm: () -> Unit,
     onCancelConfirm: () -> Unit,
     onAskRpm: (Boolean) -> Unit,
@@ -268,45 +263,23 @@ fun StrobeScreen(
             }
         },
     ) {
-        InstrumentPanel(containerColor = category.container, verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                StatusChip(sources[state.source.ordinal])
-                Spacer(Modifier.weight(1f))
-                Lamp(lampOn = lampOn, running = state.running)
-            }
-            // 开不了闪光灯的原因、运行中「点空白处停止」的提示：各自连同上面的间距一起展开、收起。
-            // 闪烁本身（右上角小灯、全屏闪烁）是功能，不加过渡
-            FollowedBy(
-                value = Unit.takeIf { flashRunning },
-                gap = PanelGap,
-                above = {
-                    FollowedBy(
-                        value = state.failure,
-                        gap = PanelGap,
-                        above = {
-                            StepperRow(
-                                value = StrobeMath.format(state.hz),
-                                caption = stringResource(R.string.strobe_hz_caption, StrobeMath.rpm(state.hz)),
-                                onDecrement = { onStep(false) },
-                                onIncrement = { onStep(true) },
-                                canDecrement = state.canDecrease,
-                                canIncrement = state.canIncrease,
-                                valueStyle = typography.readingStepperLarge,
-                                captionColor = category.onContainerSecondary,
-                                decrementContentDescription = stringResource(R.string.strobe_slower),
-                                incrementContentDescription = stringResource(R.string.strobe_faster),
-                            )
-                        },
-                    ) { f ->
-                        Text(
-                            stringResource(if (f == TorchFailure.IN_USE) R.string.strobe_failed_in_use else R.string.strobe_failed_other),
-                            style = typography.bodyStrong,
-                            color = colors.ink,
-                        )
-                    }
-                },
-            ) {
-                Text(stringResource(R.string.strobe_stop_hint), style = typography.label, color = category.onContainerSecondary)
+        // 主读数区加高：频率和加减在正中，小灯钉在右上角，不占一行
+        InstrumentPanel(containerColor = category.container) {
+            Box(Modifier.fillMaxWidth().height(PanelBodyHeight)) {
+                Lamp(lampOn = lampOn, running = state.running, modifier = Modifier.align(Alignment.TopEnd))
+                StepperRow(
+                    value = StrobeMath.format(state.hz),
+                    caption = stringResource(R.string.strobe_hz_caption, StrobeMath.rpm(state.hz)),
+                    onDecrement = { onStep(false) },
+                    onIncrement = { onStep(true) },
+                    modifier = Modifier.align(Alignment.Center),
+                    canDecrement = state.canDecrease,
+                    canIncrement = state.canIncrease,
+                    valueStyle = typography.readingStepperLarge,
+                    captionColor = category.onContainerSecondary,
+                    decrementContentDescription = stringResource(R.string.strobe_slower),
+                    incrementContentDescription = stringResource(R.string.strobe_faster),
+                )
             }
         }
         ControlCard(title = stringResource(R.string.strobe_source_title)) {
@@ -316,76 +289,38 @@ fun StrobeScreen(
                 onSelect = { onSelectSource(StrobeSource.entries[it]) },
                 disabledIndices = if (state.hasFlash) emptySet() else setOf(StrobeSource.FLASH.ordinal),
             )
-            if (!state.hasFlash) {
-                Text(stringResource(R.string.strobe_no_flash), style = typography.label, color = colors.inkSecondary)
-            }
         }
-        val dutyPercent = (state.effectiveDuty * 100).roundToInt()
-        val dutyDescription = stringResource(R.string.strobe_duty_description, dutyPercent)
-        // 「已自动限速」「屏幕闪烁不均匀」两条说明由测到的上限、用户调的频率决定（不是跟着读数抖的门限）：
-        // 各自连同上面的间距一起展开、收起；收起时画的是最后一次的文字
-        val gap = ToolboxDimens.SectionGapCompact
-        val autoLimited = if (state.autoLimited && state.source == StrobeSource.FLASH) {
-            stringResource(R.string.strobe_auto_limited, StrobeMath.format(state.capHz))
-        } else {
-            null
+        ControlCard(title = stringResource(R.string.strobe_duty)) {
+            OptionGroup(
+                labels = StrobeMath.DUTY_OPTIONS.map { stringResource(R.string.strobe_duty_value, (it * 100).roundToInt()) },
+                selectedIndex = state.dutyIndex,
+                onSelect = onSelectDuty,
+            )
         }
-        val uneven = if (state.screenUneven) stringResource(R.string.strobe_screen_uneven, state.refreshHz.roundToInt()) else null
-        val readings: @Composable () -> Unit = {
-            StrobeReadings(state, dutyPercent, dutyDescription, onCycleDuty)
+        ReadingCardRow {
+            ReadingCard(
+                label = stringResource(R.string.strobe_cap),
+                value = when (state.source) {
+                    StrobeSource.FLASH -> stringResource(R.string.strobe_cap_value, StrobeMath.format(state.capHz))
+                    StrobeSource.SCREEN -> stringResource(R.string.strobe_cap_screen_value, StrobeMath.format(state.capHz))
+                },
+                size = ReadingCardSize.Small,
+            )
+            ReadingCard(label = stringResource(R.string.strobe_period), value = StrobeMath.formatPeriod(state.hz), size = ReadingCardSize.Small)
         }
-        FollowedBy(
-            value = uneven,
-            gap = gap,
-            above = { FollowedBy(value = autoLimited, gap = gap, above = readings) { NoteBar(text = it) } },
-        ) { NoteBar(text = it) }
-        NoteBar(text = stringResource(R.string.strobe_caution), label = stringResource(R.string.ui_note_caution), tone = NoteTone.Caution)
     }
 }
 
-/** 三格读数：占空比（可点，切换）、上限、周期。 */
-@Composable
-private fun StrobeReadings(state: StrobeUiState, dutyPercent: Int, dutyDescription: String, onCycleDuty: () -> Unit) {
-    ReadingCardRow {
-        ReadingCard(
-            label = stringResource(R.string.strobe_duty),
-            value = stringResource(R.string.strobe_duty_value, dutyPercent),
-            size = ReadingCardSize.Small,
-            caption = stringResource(R.string.strobe_duty_caption),
-            onClick = onCycleDuty,
-            modifier = Modifier.semantics { contentDescription = dutyDescription },
-        )
-        ReadingCard(
-            label = stringResource(R.string.strobe_cap),
-            value = when (state.source) {
-                StrobeSource.FLASH -> stringResource(R.string.strobe_cap_value, StrobeMath.format(state.capHz))
-                StrobeSource.SCREEN -> stringResource(R.string.strobe_cap_screen_value, StrobeMath.format(state.capHz))
-            },
-            size = ReadingCardSize.Small,
-            caption = when {
-                state.source == StrobeSource.SCREEN -> stringResource(R.string.strobe_cap_refresh, state.refreshHz.roundToInt())
-                state.flashCapHz != null -> stringResource(R.string.strobe_cap_measured)
-                else -> stringResource(R.string.strobe_cap_typical)
-            },
-        )
-        ReadingCard(
-            label = stringResource(R.string.strobe_period),
-            value = StrobeMath.formatPeriod(state.hz),
-            size = ReadingCardSize.Small,
-        )
-    }
-}
-
-/** 主读数区里各块之间的间距（同 [InstrumentPanel] 里给的 10 dp）。 */
-private val PanelGap = 10.dp
+/** 主读数区里放频率的那一块多高：频率上下留出空白，居中。 */
+private val PanelBodyHeight = 200.dp
 
 /** 右上角的小灯：闪光灯模式跟着每个开关边沿亮灭（只重画，不重组）；屏幕模式运行中常亮。 */
 @Composable
-private fun Lamp(lampOn: State<Boolean>, running: Boolean) {
+private fun Lamp(lampOn: State<Boolean>, running: Boolean, modifier: Modifier = Modifier) {
     val colors = ToolboxTheme.colors
     val description = stringResource(if (running) R.string.strobe_lamp_running else R.string.strobe_lamp_off)
     Canvas(
-        Modifier
+        modifier
             .size(28.dp)
             .semantics { contentDescription = description },
     ) {
@@ -593,7 +528,7 @@ private fun StrobePreviewFrame(state: StrobeUiState, lamp: Boolean = false) {
             onStop = {},
             onStep = {},
             onSelectSource = {},
-            onCycleDuty = {},
+            onSelectDuty = {},
             onConfirm = {},
             onCancelConfirm = {},
             onAskRpm = {},
@@ -626,3 +561,4 @@ private fun StrobeConfirmPreview() = StrobePreviewFrame(StrobeUiState(askingConf
 @Preview(name = "对准转速", widthDp = 390, heightDp = 844)
 @Composable
 private fun StrobeRpmPreview() = StrobePreviewFrame(StrobeUiState(askingRpm = true))
+

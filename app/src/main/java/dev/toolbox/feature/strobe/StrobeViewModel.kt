@@ -115,9 +115,10 @@ class StrobeViewModel(context: Context) : ViewModel() {
     fun askRpm(show: Boolean) = _state.update { it.copy(askingRpm = show) }
 
     /** 换占空比：闪光灯的上限跟着占空比变（[StrobeMath.flashCap]），设定频率超过新上限时降下来。 */
-    fun cycleDuty() {
+    fun selectDuty(index: Int) {
+        if (index == _state.value.dutyIndex || index !in StrobeMath.DUTY_OPTIONS.indices) return
         _state.update {
-            val next = it.copy(dutyIndex = (it.dutyIndex + 1) % StrobeMath.DUTY_OPTIONS.size)
+            val next = it.copy(dutyIndex = index)
             val cap = synchronized(latencies) { StrobeMath.flashCap(latencies.toList(), next.duty) }
             next.copy(flashCapHz = cap ?: next.flashCapHz).withHz(next.hz)
         }
@@ -212,7 +213,7 @@ class StrobeViewModel(context: Context) : ViewModel() {
             if (latencies.size > LATENCY_WINDOW) latencies.removeFirst()
             StrobeMath.flashCap(latencies.toList(), s.duty)
         } ?: return
-        // 这期间换了占空比时，上限已经由 cycleDuty 按新的占空比算过了
+        // 这期间换了占空比时，上限已经由 selectDuty 按新的占空比算过了
         if (s.flashCapHz != cap) _state.update { if (it.dutyIndex == s.dutyIndex) it.copy(flashCapHz = cap) else it }
         if (s.source == StrobeSource.FLASH && s.hz > cap + 1e-9) {
             viewModelScope.launch {

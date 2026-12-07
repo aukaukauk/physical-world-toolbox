@@ -15,27 +15,13 @@
     <string name="strobe_hz_caption">Hz · %1$d 次/分</string>
     <string name="strobe_slower">降低频率</string>
     <string name="strobe_faster">提高频率</string>
-    <string name="strobe_no_flash">本机没有闪光灯，只能用屏幕闪烁</string>
 
     <string name="strobe_duty">占空比</string>
     <string name="strobe_duty_value">%1$d%%</string>
-    <string name="strobe_duty_caption">点按切换</string>
-    <string name="strobe_duty_description">占空比 %1$d%%，点按切换</string>
     <string name="strobe_cap">上限</string>
     <string name="strobe_cap_value">约 %1$s Hz</string>
     <string name="strobe_cap_screen_value">%1$s Hz</string>
-    <string name="strobe_cap_measured">实测</string>
-    <string name="strobe_cap_typical">典型值</string>
-    <string name="strobe_cap_refresh">刷新 %1$d Hz</string>
     <string name="strobe_period">周期</string>
-
-    <string name="strobe_auto_limited">闪光灯跟不上设定的频率，已自动降到实测上限 %1$s Hz。</string>
-    <string name="strobe_screen_uneven">超过屏幕刷新率（%1$d Hz）的一半，屏幕跟不上：闪光会比设定的少，间隔也不均匀。</string>
-    <string name="strobe_failed_in_use">闪光灯点不亮：相机正被占用。</string>
-    <string name="strobe_failed_other">闪光灯点不亮，可以改用屏幕。</string>
-
-    <string name="strobe_caution">快速闪光可能诱发光敏性癫痫。有相关病史的人不要使用。</string>
-    <string name="strobe_stop_hint">点屏幕空白处或按返回键立即停止。</string>
 
     <string name="strobe_start">开始闪烁</string>
     <string name="strobe_stop">停止</string>
