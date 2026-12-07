@@ -25,3 +25,4 @@
 - **数字与排版**：所有读数走 `NumericText` / `HeroReading` / `ReadingCard`（长十六进制或 UUID 用可换行 `Text`）；数字格式化一律 `Locale.ROOT`、负号用 U+2212 `−`、无读数用 `R.string.value_missing`（「—」）。短标题/标签用 `headingLineBreak()`（正文不用）；数字与单位间用 `\u00A0`、正文末词防孤字用 `\u2060`（始终写转义）。窄屏并排易挤的横排用 `FlowRow`，并排卡片用 `ReadingCardRow`，`ToolActionRow` 有无次按钮共用同一调用点以保留过渡。
 - **文案与无障碍**：中文文案简短直白、陈述事实，不感叹不卖萌；大读数、图表和整行列表配整句 `contentDescription`，纯装饰图形用 `clearAndSetSemantics {}`，自绘可点击元素保证 ≥ 48 dp 触控区。
 - **触感与亮屏**：触感只标「状态变化」（`ToggleHaptic` / `TransitionHaptic`）或「有意义的到位」（`ArrivalDetector` + `ArrivalHaptic`），普通点击不振、不叠在系统/共用控件或马达功能上；`KeepScreenOn(enabled)` 仅在测量/发声/录制进行中开启，不整页常亮。
+- **模糊与渐变过渡**（`ScrollEdge` 踩过的坑）：① 带 `RenderEffect` 模糊的图层输出会比图层大一圈，画时要 `clipRect` 裁回，否则溢到状态栏；② 分段拼接的渐变/遮罩曲线在接缝处值**和坡度**都要连续，坡度突变或中间停平都会被看成一条亮线或一层雾（马赫带），图层的渐变色标也要够密；③ 系统和 Compose 的模糊半径不到 1 像素时完全不模糊、一到 1 像素就跳一档，起步处要把模糊图交叉淡入到原图上；④ 模糊要先于盖色出现，不然半透明底色里没模糊的内容反而显得清楚。调这类视觉参数先按着色器算法离线逐行模拟、量用户截图的像素找原因，再改代码，不凭感觉一档档试。
