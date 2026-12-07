@@ -5,12 +5,15 @@
     <string name="exposure_info_title">说明卡</string>
     <string name="exposure_close_info">关闭说明卡</string>
 
-    <string name="exposure_chip">ISO %1$d · f/%2$s</string>
-    <string name="exposure_screen_hint">可能受屏幕亮度影响</string>
+    <string name="exposure_grade">参考级</string>
+    <string name="exposure_header">EV %1$s · %2$s\u00A0lx</string>
+    <string name="exposure_header_no_light">%1$s\u00A0lx · 太暗</string>
+    <string name="exposure_badge_too_dark">超过 30\u00A0s</string>
+    <string name="exposure_badge_too_bright">快门不够快</string>
+    <string name="exposure_badge_out_of_range">超出范围</string>
+    <string name="exposure_reading_with_warning">%1$s。%2$s</string>
     <string name="exposure_unit_seconds">s</string>
-    <string name="exposure_line">EV %1$s · 照度 %2$s lx</string>
     <string name="exposure_waiting">等待读数…</string>
-    <string name="exposure_no_light">照度 %1$s lx · 太暗，算不出快门。检查光线传感器有没有被挡住。</string>
     <string name="exposure_too_dark">需要比 30\u00A0s 更长的曝光：开大光圈、提高 ISO，或用 B 门。</string>
     <string name="exposure_too_bright">需要比 1/8000\u00A0s 更快的快门：收小光圈、降低 ISO，或加减光镜。</string>
     <string name="exposure_ev_out_of_range">照度超出 EV −2 到 18 的可用范围，结果只作参考。</string>
@@ -20,9 +23,6 @@
     <string name="exposure_aperture_caption">光圈 f 值</string>
     <string name="exposure_aperture_open">开大光圈</string>
     <string name="exposure_aperture_close">收小光圈</string>
-
-    <!-- 设计稿原文写的是「反射式测光常数 K = 12.5」，和实际算法（入射式 C = 250，与测光表一致）不符，这里按实际算法写 -->
-    <string name="exposure_reference">按入射式测光常数 C = 250 换算：EV = log₂(照度 × ISO ÷ 250)，快门 = f² ÷ 2^EV。把手机放在被摄体的位置、屏幕朝向相机测量。</string>
 
     <string name="exposure_lock">锁定测光</string>
     <string name="exposure_locked">已\u2060锁\u2060定\u00A0· 点\u2060击\u2060继\u2060续</string>
