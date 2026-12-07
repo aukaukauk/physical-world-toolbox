@@ -206,7 +206,8 @@ fun ColorTempScreen(
 
 /**
  * 常见光源：四档（和右上角「≈ 参照」同一套分档，[ColorTempMath.referenceIndex]），每档一个色块和典型色温，
- * 当前读数所在的那一档垫浅灰底。色块是黑体在这个色温下的颜色，不描边。
+ * 当前读数所在的那一档垫浅灰底。色块是黑体在这个色温下的颜色，不描边；接近白色的压暗一点（[swatchColor]），
+ * 不然在白卡片上看不出来。
  */
 @Composable
 private fun SourceList(current: Int?) {
@@ -238,7 +239,7 @@ private fun SourceList(current: Int?) {
                         Modifier
                             .size(28.dp)
                             .clip(ToolboxTheme.shapes.swatch)
-                            .background(Color(ColorTempMath.kelvinArgb(kelvin)))
+                            .background(swatchColor(Color(ColorTempMath.kelvinArgb(kelvin))))
                             .clearAndSetSemantics {},
                     )
                     Text(
@@ -257,6 +258,19 @@ private fun SourceList(current: Int?) {
         }
     }
 }
+
+/**
+ * 参照色块的显示色：三个通道里最小的超过 0.6 时（接近白色）按比例压暗，越白压得越多，纯白压到 0.85；
+ * 暖色（蓝通道低）不动。只为在白卡片上看得清，色相不变。
+ */
+private fun swatchColor(c: Color): Color {
+    val m = minOf(c.red, c.green, c.blue)
+    val k = 1f - SWATCH_MAX_DIM * ((m - SWATCH_DIM_FROM) / (1f - SWATCH_DIM_FROM)).coerceIn(0f, 1f)
+    return Color(c.red * k, c.green * k, c.blue * k)
+}
+
+private const val SWATCH_DIM_FROM = 0.6f
+private const val SWATCH_MAX_DIM = 0.15f
 
 @Composable
 private fun ReadingPanel(state: ColorTempUiState, camera: CameraStatus) {
