@@ -319,8 +319,8 @@ private fun BoxScope.CornerBadge(text: String?) {
 }
 
 /**
- * RGB / HSL 卡：标签下面三列，每列上面一个字母（R G B / H° S% L%），下面一个数，两张卡结构一样、一一对应。
- * 点卡复制这种写法，复制后标签旁边显示「已复制」。
+ * RGB / HSL 卡：三列，每列上面一个字母（R G B / H° S% L%），下面一个数，两张卡结构一样、一一对应。
+ * 字母已经说明是哪种写法，不再另写「RGB」「HSL」标题；[label] 只给读屏念。点卡复制这种写法，复制后字母那一行显示「已复制」。
  *
  * 三列的数用同一个字号：按这一列放得下三位数（「888」）算，放不下时整张卡一起缩小，
  * 不会一列大一列小，也不会挤到一起。两张卡一样宽，所以两张卡的数也一样大。
@@ -350,10 +350,6 @@ private fun ChannelCard(
             .padding(horizontal = 14.dp, vertical = 12.dp),
         verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(label, style = labelStyle, color = colors.inkSecondary, modifier = Modifier.weight(1f))
-            if (copied) Text(copiedText, style = labelStyle, color = colors.inkSecondary)
-        }
         BoxWithConstraints(Modifier.fillMaxWidth()) {
             val measurer = rememberTextMeasurer()
             val base = typography.readingRow
@@ -366,12 +362,17 @@ private fun ChannelCard(
             } else {
                 base
             }
-            Row(horizontalArrangement = Arrangement.spacedBy(ColumnGap)) {
-                letters.zip(values).forEach { (letter, value) ->
-                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                        Text(letter, style = labelStyle, color = colors.inkSecondary)
-                        NumericText(value, style = style, color = colors.ink)
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                // 复制后字母那一行换成「已复制」两秒，卡片高度不变
+                if (copied) {
+                    Text(copiedText, style = labelStyle, color = colors.inkSecondary)
+                } else {
+                    Row(horizontalArrangement = Arrangement.spacedBy(ColumnGap)) {
+                        letters.forEach { Text(it, style = labelStyle, color = colors.inkSecondary, modifier = Modifier.weight(1f)) }
                     }
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(ColumnGap)) {
+                    values.forEach { NumericText(it, style = style, color = colors.ink, modifier = Modifier.weight(1f)) }
                 }
             }
         }

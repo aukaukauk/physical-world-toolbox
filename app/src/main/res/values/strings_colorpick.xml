@@ -33,7 +33,7 @@
     </string-array>
 
     <string name="colorpick_history">取色历史</string>
-    <string name="colorpick_history_note">冻结时记下，不保存</string>
+    <string name="colorpick_history_note">不保存</string>
     <string name="colorpick_history_item">历史颜色 %1$s，点按查看</string>
 
     <string name="colorpick_freeze">冻结取色</string>
