@@ -249,7 +249,12 @@ fun ColorGenScreen(
         },
     ) {
         val fg = if (state.textOnInk) colors.ink else colors.onInk
-        InstrumentPanel(containerColor = swatch, verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        // 点色块空白处全屏（和底部「全屏显示」一样）；点 HEX 那几行仍是复制
+        InstrumentPanel(
+            containerColor = swatch,
+            modifier = Modifier.pressable(onClickLabel = stringResource(R.string.colorgen_fullscreen)) { onFullscreen(true) },
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
             Spacer(Modifier.height(120.dp))
             HexReading(color = state.color, copied = state.copied, textColor = fg, onCopy = onCopy)
         }
@@ -260,7 +265,7 @@ fun ColorGenScreen(
 
 /**
  * 主读数区的 HEX 和下面的 RGB：点一下复制 HEX（和取色主读数区的 HEX 一样），复制后 RGB 那一行显示「已复制」两秒。
- * 改颜色在下面的「手动输入」卡里，这里只是读数。
+ * 改颜色在下面的调色板和输入框里，这里只是读数。
  */
 @Composable
 private fun HexReading(color: Rgb, copied: Boolean, textColor: Color, onCopy: () -> Unit) {
@@ -297,7 +302,7 @@ private fun HsvPickerCard(color: Rgb, onColor: (Rgb) -> Unit) {
         held = next
         emit(ColorGenMath.rgbOf(next))
     }
-    ControlCard(title = stringResource(R.string.colorgen_picker_title)) {
+    ControlCard {
         SaturationValueSquare(hsv, onChange = { s, v -> update(held.copy(s = s, v = v)) })
         HueBar(hsv.h, onChange = { h -> update(held.copy(h = h)) })
     }
@@ -420,7 +425,7 @@ private fun ColorInputCard(color: Rgb, onColor: (Rgb) -> Unit) {
     val descriptions = stringArrayResource(R.array.colorgen_channel_descriptions)
     // 同一时刻只有一个框在输入，提示取第一个不合法的
     val invalidChannel = Channel.entries.firstOrNull { ColorGenMath.channelInput(fields[it.ordinal].text.toString()) is ChannelInput.Invalid }
-    ControlCard(title = stringResource(R.string.colorgen_input_title)) {
+    ControlCard {
         FollowedBy(
             value = invalidChannel,
             gap = HINT_GAP,
