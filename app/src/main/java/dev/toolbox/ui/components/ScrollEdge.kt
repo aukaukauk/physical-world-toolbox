@@ -128,8 +128,11 @@ internal object ScrollEdge {
     /** 渐变、模糊半径取几个点：每 1/8 一个，折线近似 smoothstep，肉眼看不出折角。 */
     const val STOPS = 9
 
-    /** 浮着顶栏时，底色在顶栏下面伸出的那一截里再取几个点（不算顶栏下沿那个）：12 dp 里每 3 dp 一个。 */
-    const val OVERHANG_STOPS = 4
+    /**
+     * 浮着顶栏时，底色在顶栏下面伸出的那一截里再取几个点（不算顶栏下沿那个）：12 dp 里每 1.5 dp 一个。
+     * 这一截的曲线先陡后缓，点少了折线的折角看得出来（每个折角都是一条淡淡的线）。
+     */
+    const val OVERHANG_STOPS = 8
 
     /** 系统模糊把半径换成 σ 的系数（σ = 系数 × 半径 + 0.5）。 */
     private const val PLATFORM_SIGMA_SCALE = 0.57735f
@@ -188,9 +191,10 @@ internal object ScrollEdge {
 
     /**
      * 浮着顶栏的模糊带上面盖的底色的不透明度。[fraction] 是离带子上沿的位置（0–1），[barFraction] 是顶栏下沿在带子里的位置。
-     * 从带子下沿往上一路变浓、中间不停：下面伸出的那一截（[BarOverhang]）从 0 慢慢起来，到顶栏下沿是 [TITLE_VEIL]（t²），
-     * 顶栏那一截接着往上变浓到 1，起头快、到上沿变平（1 − (1 − s)²）。不让两段在顶栏下沿都变平：那样有一截停在 [TITLE_VEIL]，
-     * 看着像一层雾，雾里只轻轻模糊过的内容反而显得比下面清楚，从无到有的过渡也生硬。
+     * 从带子下沿往上一路变浓、中间不停：顶栏那一截从 [TITLE_VEIL] 变浓到 1，起头快、到上沿变平（1 − (1 − s)²）；
+     * 下面伸出的那一截（[BarOverhang]）从 0 平着起来，到顶栏下沿正好是 [TITLE_VEIL]，而且变浓的快慢和顶栏那一截的起头一样（三次 Hermite）。
+     * 两段在顶栏下沿值和坡度都接得上：坡度一变，人眼会在那一行看到一条亮线（马赫带）。
+     * 也不让两段在顶栏下沿都变平：那样有一截停在 [TITLE_VEIL]，看着像一层雾，雾里只轻轻模糊过的内容反而显得比下面清楚。
      * 标题的字总在顶栏里，大字体、两行标题时顶栏变高也一样，后面的底色不低于 [TITLE_VEIL]。
      * 默认 68 dp 的顶栏：顶栏中间约 0.85，标题中线附近约 0.75，标题字的下沿约 0.6，模糊过的内容在标题后面依稀可见。
      */
@@ -202,7 +206,9 @@ internal object ScrollEdge {
         barFraction >= 1f -> TITLE_VEIL
         else -> {
             val t = ((1f - fraction) / (1f - barFraction)).coerceIn(0f, 1f)
-            TITLE_VEIL * t * t
+            // 顶栏那一截在下沿的坡度（每单位 fraction 是 2 (1 − TITLE_VEIL) / barFraction），换成这一截的 t 上的坡度
+            val endSlope = 2f * (1f - TITLE_VEIL) * (1f - barFraction) / barFraction
+            TITLE_VEIL * t * t * (3f - 2f * t) + endSlope * t * t * (t - 1f)
         }
     }
 

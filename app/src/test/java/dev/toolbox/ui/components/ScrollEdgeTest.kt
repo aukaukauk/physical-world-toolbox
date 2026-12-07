@@ -174,9 +174,16 @@ class ScrollEdgeTest {
         // 顶栏下沿两边都还在变：不停在 TITLE_VEIL 上（停住的那一截看着像一层雾）
         val step = 2f / 80f
         assertTrue(ScrollEdge.barVeilAt(split - step, split) > ScrollEdge.TITLE_VEIL + 0.02f)
-        assertTrue(ScrollEdge.barVeilAt(split + step, split) < ScrollEdge.TITLE_VEIL - 0.1f)
+        assertTrue(ScrollEdge.barVeilAt(split + step, split) < ScrollEdge.TITLE_VEIL - 0.02f)
         // 下沿慢慢起来
         assertTrue(ScrollEdge.barVeilAt(1f - step, split) < 0.05f)
+        // 顶栏下沿两边坡度一样：坡度一变会看到一条亮线（马赫带）
+        for (s in listOf(split, 80f / 92f, 104f / 116f, 140f / 152f)) {
+            val e = 1e-4f
+            val above = (ScrollEdge.barVeilAt(s - e, s) - ScrollEdge.barVeilAt(s, s)) / e
+            val below = (ScrollEdge.barVeilAt(s, s) - ScrollEdge.barVeilAt(s + e, s)) / e
+            assertEquals("split=$s", above, below, above * 0.05f)
+        }
         var last = 1f
         for (i in 0..400) {
             val f = i / 400f
