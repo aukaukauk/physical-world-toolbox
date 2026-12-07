@@ -5,28 +5,19 @@
     <string name="qrtransfer_info_title">说明卡</string>
     <string name="qrtransfer_close_info">关闭说明卡</string>
 
-    <string name="qrtransfer_info_does">一台手机把文件切成很多块，连续显示成二维码；另一台用摄像头一帧一帧收。用的是喷泉码：漏掉几帧不要紧，收够数量就能还原。不联网、不配对。</string>
+    <string name="qrtransfer_info_does">一台手机把文件切成很多块，连续显示成二维码；另一台用摄像头一帧一帧收。用的是喷泉码：漏掉几帧不要紧，收够数量就能还原。不联网、不配对。两台手机相距 20–30 厘米效果最好。</string>
     <string name="qrtransfer_info_range">文件最大 256 KB。顺利时每秒 2–6 KB，100 KB 的文件大约要半分钟到一分钟。</string>
     <string name="qrtransfer_info_caution">不加密，能拍到屏幕的人都能收到。收到的文件不会自动打开。</string>
     <string name="qrtransfer_info_failure">离得太远或太近对不上焦、屏幕反光、亮度太低、手抖，都会让大部分帧读不出来。两台手机的屏幕刷新和快门不同步时速度也会变慢。</string>
 
     <!-- 方向 -->
-    <string name="qrtransfer_mode_title">方向</string>
     <string-array name="qrtransfer_modes">
         <item>发送</item>
         <item>接收</item>
     </string-array>
 
     <!-- 发送：读数区 -->
-    <string name="qrtransfer_chip_empty">还没选内容</string>
-    <string name="qrtransfer_chip_ready">可以开始</string>
-    <string name="qrtransfer_chip_too_large">内容太大</string>
-    <string name="qrtransfer_chip_loading">正在读文件</string>
     <string name="qrtransfer_unit_blocks">块</string>
-    <!-- 「文字 · 1.2 KB · 一轮约 3 秒」 -->
-    <string name="qrtransfer_summary_text">文字 · %1$s · 一轮约 %2$d\u00A0秒</string>
-    <!-- 「report.pdf · 86.4 KB · 一轮约 23 秒」 -->
-    <string name="qrtransfer_summary_file">%1$s · %2$s · 一轮约 %3$d\u00A0秒</string>
     <string name="qrtransfer_blocks_description">要发 %1$d 块，一轮约 %2$d 秒</string>
     <string name="qrtransfer_blocks_missing">还没有要发的内容</string>
     <string name="qrtransfer_issue_empty_text">写点文字，或改成发文件</string>
@@ -35,7 +26,6 @@
     <string name="qrtransfer_issue_unreadable">读不了这个文件，换一个试试</string>
 
     <!-- 发送：内容 -->
-    <string name="qrtransfer_content_title">内容</string>
     <string-array name="qrtransfer_kinds">
         <item>文字</item>
         <item>文件</item>
@@ -52,7 +42,6 @@
     <string name="qrtransfer_file_no_picker">系统里没有能用的文件选择器</string>
 
     <!-- 发送：密度和速度 -->
-    <string name="qrtransfer_rate_title">密度和速度</string>
     <string name="qrtransfer_density_label">密度</string>
     <string-array name="qrtransfer_densities">
         <item>小</item>
@@ -60,10 +49,19 @@
         <item>大</item>
     </string-array>
     <string name="qrtransfer_speed_label">速度（帧 / 秒）</string>
-    <string name="qrtransfer_rate_note">按这个设置最快约 %1$s KB/s，实际要看对面收到多少</string>
 
-    <string name="qrtransfer_send_usage">两台手机相距 20–30 厘米，对面打开本工具的「接收」对准这块屏幕。一直不涨进度就换「小」密度或调慢。</string>
-    <string name="qrtransfer_send_limit">每秒只有几 KB，只适合小文件。不加密：播放时旁边能拍到屏幕的人也能收到。</string>
+    <!-- 读数卡（发送：大小 / 一轮 / 最快；接收：已收 / 速度 / 剩余） -->
+    <string name="qrtransfer_card_size">大小</string>
+    <string name="qrtransfer_card_round">一轮</string>
+    <string name="qrtransfer_card_max_rate">最快</string>
+    <string name="qrtransfer_card_received">已收</string>
+    <string name="qrtransfer_card_rate">速度</string>
+    <string name="qrtransfer_card_remaining">剩余</string>
+    <string name="qrtransfer_seconds">%1$d\u00A0s</string>
+    <string name="qrtransfer_kbps">%1$s\u00A0KB/s</string>
+    <!-- 「96 / 178」 -->
+    <string name="qrtransfer_blocks_ratio">%1$d / %2$d</string>
+
     <string name="qrtransfer_start">开始播放</string>
 
     <!-- 全屏播放 -->
@@ -72,40 +70,17 @@
     <string name="qrtransfer_playing_description">正在播放的二维码，共 %1$d 块</string>
 
     <!-- 接收：读数区 -->
-    <string name="qrtransfer_status_unsupported">本机不支持</string>
     <string name="qrtransfer_unsupported_text">这台手机没有后置摄像头，只能发送，不能接收。</string>
     <string name="qrtransfer_rationale">屏幕传文件的接收需要相机来看对面屏幕上的二维码。只在「接收」打开时使用，不拍照、不保存画面。</string>
     <string name="qrtransfer_viewfinder_description">相机画面，对准对面屏幕上的二维码</string>
-    <string name="qrtransfer_chip_waiting">等待画面</string>
-    <string name="qrtransfer_chip_receiving">接收中</string>
-    <string name="qrtransfer_chip_solving">正在还原</string>
-    <string name="qrtransfer_chip_done">已收完</string>
-    <string name="qrtransfer_chip_failed">校验没通过</string>
     <string name="qrtransfer_percent_description">接收进度 %1$d%%</string>
     <string name="qrtransfer_percent_missing">还没有开始接收</string>
-    <string name="qrtransfer_line_waiting">把取景框对准对面屏幕上的二\u2060维\u2060码</string>
-    <!-- 「已收 96 / 178 块 · 2.9 KB/s · 约剩 28 秒」 -->
-    <string name="qrtransfer_line_progress">已收 %1$d / %2$d\u00A0块 · %3$s\u00A0KB/s · 约剩 %4$d\u00A0秒</string>
-    <string name="qrtransfer_line_progress_no_rate">已收 %1$d / %2$d\u00A0块</string>
-    <string name="qrtransfer_line_solving">已收齐 %1$d\u00A0块，正在还原</string>
-    <string name="qrtransfer_line_done">%1$s · 已收完</string>
-    <string name="qrtransfer_line_failed">收齐了，但数据校验没通过</string>
-    <string name="qrtransfer_line_stalled">还没认出二维码：靠近到 20–30 厘米、让码占满大半个取景框；还不行请对面换「小」密度</string>
-    <string name="qrtransfer_received_text">文字</string>
-
-    <!-- 接收：读数卡 -->
-    <string name="qrtransfer_frames_useful">有效帧</string>
-    <string name="qrtransfer_frames_duplicate">重复帧</string>
-    <string name="qrtransfer_frames_foreign">别的传输</string>
 
     <!-- 接收：结果 -->
-    <string name="qrtransfer_result_title">收到的内容</string>
     <string name="qrtransfer_result_truncated">只显示前 2000 个字，复制的是全文</string>
     <string name="qrtransfer_result_file_size">%1$s</string>
     <string name="qrtransfer_share">分享</string>
-    <string name="qrtransfer_result_cache_note">文件先放在应用缓存里，24 小时后清掉，要留着请保存</string>
     <string name="qrtransfer_result_failed">数据校验没通过，请点「重新接收」再来一次</string>
-    <string name="qrtransfer_switched">对面重新开始了播放或换了内容，已从头接收。</string>
     <string name="qrtransfer_outcome_saved">已保存</string>
     <string name="qrtransfer_outcome_save_failed">没能保存，请再试一次或改用「分享」</string>
     <string name="qrtransfer_outcome_share_failed">没能打开分享</string>
@@ -118,6 +93,4 @@
     <string name="qrtransfer_copy">复制</string>
     <string name="qrtransfer_copied">已复制</string>
     <string name="qrtransfer_again">再收一个</string>
-
-    <string name="qrtransfer_receive_usage">让对面的二维码占满取景框的大半，拿稳。</string>
 </resources>
