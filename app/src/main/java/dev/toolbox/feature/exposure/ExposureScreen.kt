@@ -1,9 +1,10 @@
 package dev.toolbox.feature.exposure
 
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.width
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -15,6 +16,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import dev.toolbox.R
@@ -29,7 +31,6 @@ import dev.toolbox.ui.components.HeroReading
 import dev.toolbox.ui.components.InfoSheet
 import dev.toolbox.ui.components.InfoSheetRow
 import dev.toolbox.ui.components.InstrumentPanel
-import dev.toolbox.ui.components.NoteBar
 import dev.toolbox.ui.components.OptionGroup
 import dev.toolbox.ui.components.PrimaryActionButton
 import dev.toolbox.ui.components.SecondaryActionButton
@@ -59,7 +60,6 @@ fun ExposureRoute(nav: AppNavigator) {
 }
 
 /** 曝光计算页面（无状态）。 */
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun ExposureScreen(
     state: ExposureUiState,
@@ -117,55 +117,41 @@ fun ExposureScreen(
         },
     ) {
         InstrumentPanel(containerColor = category.container, verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            FlowRow(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.Start),
-                verticalArrangement = Arrangement.spacedBy(6.dp),
-                itemVerticalAlignment = Alignment.CenterVertically,
-            ) {
-                StatusChip(stringResource(R.string.exposure_chip, state.iso, state.apertureLabel))
-                if (state.available) {
-                    Text(
-                        stringResource(R.string.exposure_screen_hint),
-                        style = typography.sectionLabel,
-                        color = category.onContainerSecondary,
-                    )
-                }
-            }
             if (!state.available) {
                 Text(stringResource(R.string.exposure_no_sensor), style = typography.bodyStrong, color = colors.ink)
                 return@InstrumentPanel
             }
             val shutter = state.shutter
+            val lux = state.lux
+            val ev = state.ev100
+            // 和测光表、色温估算同一种排法：上面一行左边标签、右边 EV 和照度，快门独占一行。
+            // 算不准的几种情况把左边的「参考级」临时换成一句短话，不另起一行，主读数区高度不跳；完整的说法给读屏
+            val warning = when {
+                ev != null && !ExposureMath.evInRange(ev) -> R.string.exposure_badge_out_of_range to R.string.exposure_ev_out_of_range
+                shutter?.range == ShutterRange.TOO_DARK -> R.string.exposure_badge_too_dark to R.string.exposure_too_dark
+                shutter?.range == ShutterRange.TOO_BRIGHT -> R.string.exposure_badge_too_bright to R.string.exposure_too_bright
+                else -> null
+            }
+            val header = when {
+                lux == null -> stringResource(R.string.exposure_waiting)
+                // 有读数但照度是 0（全黑或传感器被挡住）：EV 算不出来，不能说成还在等读数
+                ev == null -> stringResource(R.string.exposure_header_no_light, LightMath.formatLux(lux))
+                else -> stringResource(R.string.exposure_header, LightMath.formatEv(ev), LightMath.formatLux(lux))
+            }
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                StatusChip(stringResource(warning?.first ?: R.string.exposure_grade))
+                Spacer(Modifier.weight(1f).width(8.dp))
+                Text(header, style = typography.sectionLabel, color = category.onContainerSecondary, textAlign = TextAlign.End)
+            }
             val shutterText = shutter?.label ?: missing
-            val description = stringResource(R.string.exposure_reading_description, shutterText)
+            val reading = stringResource(R.string.exposure_reading_description, shutterText)
+            val description = if (warning != null) stringResource(R.string.exposure_reading_with_warning, reading, stringResource(warning.second)) else reading
             HeroReading(
                 value = shutterText,
                 unit = stringResource(R.string.exposure_unit_seconds),
                 style = typography.readingPanelCompact,
                 modifier = Modifier.semantics(mergeDescendants = true) { contentDescription = description },
             )
-            val lux = state.lux
-            val ev = state.ev100
-            Text(
-                text = when {
-                    lux == null -> stringResource(R.string.exposure_waiting)
-                    // 有读数但照度是 0（全黑或传感器被挡住）：EV 算不出来，不能说成还在等读数。
-                    ev == null -> stringResource(R.string.exposure_no_light, LightMath.formatLux(lux))
-                    else -> stringResource(R.string.exposure_line, LightMath.formatEv(ev), LightMath.formatLux(lux))
-                },
-                style = typography.bodyStrong,
-                color = category.onContainerSecondary,
-            )
-            val warning = when {
-                ev != null && !ExposureMath.evInRange(ev) -> R.string.exposure_ev_out_of_range
-                shutter?.range == ShutterRange.TOO_DARK -> R.string.exposure_too_dark
-                shutter?.range == ShutterRange.TOO_BRIGHT -> R.string.exposure_too_bright
-                else -> null
-            }
-            if (warning != null) {
-                Text(stringResource(warning), style = typography.label, color = category.onContainerSecondary)
-            }
         }
         if (!state.available) return@ToolScaffold
         ControlCard(title = stringResource(R.string.exposure_iso)) {
@@ -187,7 +173,6 @@ fun ExposureScreen(
                 incrementContentDescription = stringResource(R.string.exposure_aperture_close),
             )
         }
-        NoteBar(text = stringResource(R.string.exposure_reference), label = stringResource(R.string.ui_note_reference))
     }
 }
 
