@@ -59,7 +59,7 @@
     <string name="barcode_code128_field">Code 128 内容输入框</string>
 
     <!-- 输入框下面的提示 -->
-    <string name="barcode_hint_bytes">已用 %1$d / %2$d\u00A0字节</string>
+    <string name="barcode_hint_bytes">已用 %1$d / %2$d\u00A0B</string>
     <string name="barcode_hint_chars">已用 %1$d / %2$d\u00A0个字符</string>
     <string name="barcode_hint_wpa">WPA 密码一般是 8–63 个字符，请再核对</string>
     <string name="barcode_hint_thin">这块屏幕上每条线只有 %1$d\u00A0像素，可能扫不出，内容短一点会好</string>
@@ -76,7 +76,7 @@
     <!-- 规格 -->
     <string name="barcode_kv_version">版本</string>
     <string name="barcode_kv_data">数据</string>
-    <string name="barcode_kv_bytes">%1$d\u00A0字节</string>
+    <string name="barcode_kv_bytes">%1$d\u00A0B</string>
     <string name="barcode_kv_cell">全屏时每格</string>
     <string name="barcode_kv_modules">模块数</string>
     <string name="barcode_kv_line">全屏时线宽</string>

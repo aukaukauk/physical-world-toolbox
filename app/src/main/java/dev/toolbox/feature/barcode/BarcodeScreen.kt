@@ -2,6 +2,8 @@ package dev.toolbox.feature.barcode
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.VisibilityThreshold
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -159,6 +161,9 @@ fun BarcodeScreen(
     val description = summary?.let { stringResource(R.string.barcode_preview_description, displaySummary(inputs.kind, it)) }
     val focus = LocalFocusManager.current
     val keyboard = LocalSoftwareKeyboardController.current
+    // 换类型时码区高度、内容卡高度、纠错等级卡都平滑过渡，不硬切
+    val motion = ToolboxTheme.motion
+    val resize = motion.layoutChange(IntSize.VisibilityThreshold)
 
     ToolScaffold(
         title = stringResource(R.string.tool_barcode),
@@ -217,6 +222,7 @@ fun BarcodeScreen(
             Box(
                 Modifier
                     .fillMaxWidth()
+                    .animateContentSize(resize)
                     .height(if (inputs.kind.isQr) QrPreviewHeight else LinearPreviewHeight)
                     .onSizeChanged { previewSize = it }
                     .semantics { if (grid == null) contentDescription = emptyDescription },
@@ -253,7 +259,7 @@ fun BarcodeScreen(
             )
         }
 
-        ControlCard(title = stringResource(R.string.barcode_content_title)) {
+        ControlCard(title = stringResource(R.string.barcode_content_title), modifier = Modifier.animateContentSize(resize)) {
             key(inputs.kind) {
                 ContentFields(inputs, actions)
             }
@@ -262,19 +268,23 @@ fun BarcodeScreen(
             }
         }
 
-        if (inputs.kind.isQr) {
-            ControlCard(title = stringResource(R.string.barcode_level_title)) {
-                OptionGroup(
-                    labels = stringArrayResource(R.array.barcode_levels).toList(),
-                    selectedIndex = inputs.level.ordinal,
-                    onSelect = { actions.onLevel(QrLevel.entries[it]) },
-                )
+        // 纠错等级只有二维码有；和下一块的间距放在收起的那一块里，收到最后不跳
+        Column {
+            AnimatedVisibility(visible = inputs.kind.isQr, enter = motion.expandEnter(), exit = motion.collapseExit()) {
+                Box(Modifier.padding(bottom = ToolboxDimens.SectionGapCompact)) {
+                    ControlCard(title = stringResource(R.string.barcode_level_title)) {
+                        OptionGroup(
+                            labels = stringArrayResource(R.array.barcode_levels).toList(),
+                            selectedIndex = inputs.level.ordinal,
+                            onSelect = { actions.onLevel(QrLevel.entries[it]) },
+                        )
+                    }
+                }
             }
-        }
-
-        ReadingCardRow {
-            specItems(inputs.kind, result, fullscreenPx, screen).forEach { (label, value) ->
-                ReadingCard(label = label, value = value, size = ReadingCardSize.Small)
+            ReadingCardRow {
+                specItems(inputs.kind, result, fullscreenPx, screen).forEach {
+                    ReadingCard(label = it.label, value = it.value, size = ReadingCardSize.Small, numeric = it.numeric)
+                }
             }
         }
     }
@@ -459,9 +469,12 @@ private fun hintText(hint: InputHint): String = when (hint) {
     is InputHint.ThinLines -> stringResource(R.string.barcode_hint_thin, hint.px)
 }
 
-/** 规格三张读数卡（项目名, 值）：二维码写版本、数据量、全屏每格；一维码写模块数、全屏线宽、校验位。没有结果时值都是「—」。 */
+/** 规格读数卡的一格；[numeric] 为 false 时是文字（「自动」），用系统字体，和旁边的数字对齐。 */
+private class Spec(val label: String, val value: String, val numeric: Boolean = true)
+
+/** 规格三张读数卡：二维码写版本、数据量、全屏每格；一维码写模块数、全屏线宽、校验位。没有结果时值都是「—」。 */
 @Composable
-private fun specItems(kind: CodeKind, result: CodeResult, fullscreenPx: Int?, screen: ScreenSpec): List<Pair<String, String>> {
+private fun specItems(kind: CodeKind, result: CodeResult, fullscreenPx: Int?, screen: ScreenSpec): List<Spec> {
     val missing = stringResource(R.string.value_missing)
     val px = fullscreenPx?.takeIf { it > 0 }
     val pxText = if (px == null) {
@@ -478,23 +491,20 @@ private fun specItems(kind: CodeKind, result: CodeResult, fullscreenPx: Int?, sc
     return if (kind.isQr) {
         val qr = result as? CodeResult.Qr
         listOf(
-            stringResource(R.string.barcode_kv_version) to (qr?.version?.toString() ?: missing),
-            stringResource(R.string.barcode_kv_data) to (qr?.let { stringResource(R.string.barcode_kv_bytes, it.bytes) } ?: missing),
-            stringResource(R.string.barcode_kv_cell) to pxText,
+            Spec(stringResource(R.string.barcode_kv_version), qr?.version?.toString() ?: missing),
+            Spec(stringResource(R.string.barcode_kv_data), qr?.let { stringResource(R.string.barcode_kv_bytes, it.bytes) } ?: missing),
+            Spec(stringResource(R.string.barcode_kv_cell), pxText),
         )
     } else {
         val linear = result as? CodeResult.Linear
         listOf(
-            stringResource(R.string.barcode_kv_modules) to (linear?.grid?.width?.toString() ?: missing),
-            stringResource(R.string.barcode_kv_line) to pxText,
-            Pair(
-                stringResource(R.string.barcode_kv_check),
-                when {
-                    linear == null -> missing
-                    linear.checkDigit == null -> stringResource(R.string.barcode_kv_check_auto)
-                    else -> linear.checkDigit.toString()
-                },
-            ),
+            Spec(stringResource(R.string.barcode_kv_modules), linear?.grid?.width?.toString() ?: missing),
+            Spec(stringResource(R.string.barcode_kv_line), pxText),
+            if (linear != null && linear.checkDigit == null) {
+                Spec(stringResource(R.string.barcode_kv_check), stringResource(R.string.barcode_kv_check_auto), numeric = false)
+            } else {
+                Spec(stringResource(R.string.barcode_kv_check), linear?.checkDigit?.toString() ?: missing)
+            },
         )
     }
 }
