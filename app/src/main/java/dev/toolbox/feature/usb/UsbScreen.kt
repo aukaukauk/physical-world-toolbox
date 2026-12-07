@@ -860,14 +860,19 @@ private fun CameraSection(
             )
         }
         if (permission.isReady) {
-            val label = stringResource(
+            val description = stringResource(
                 when {
                     !state.previewOn -> R.string.usb_camera_label_off
                     status == PreviewStatus.Streaming -> R.string.usb_camera_label_live
                     else -> R.string.usb_camera_label_opening
                 },
             )
-            CameraViewfinder(height = 220.dp, label = label) {
+            // 画面上只在关着预览时写一句；打开中、有画面时不写字，读屏照样念状态
+            CameraViewfinder(
+                height = 220.dp,
+                label = description.takeIf { !state.previewOn },
+                contentDescription = description,
+            ) {
                 preview(camera, Modifier.matchParentSize())
                 if (status != PreviewStatus.Streaming) CameraViewfinderPlaceholder(Modifier.matchParentSize())
             }

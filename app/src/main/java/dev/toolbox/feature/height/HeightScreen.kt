@@ -42,7 +42,6 @@ import dev.toolbox.core.camera.CameraPanelGate
 import dev.toolbox.core.camera.CameraPreview
 import dev.toolbox.core.camera.CameraStatus
 import dev.toolbox.core.camera.rememberCameraSession
-import dev.toolbox.core.camera.viewfinderLabel
 import dev.toolbox.core.catalog.Category
 import dev.toolbox.core.nav.AppNavigator
 import dev.toolbox.core.permission.AppPermission
@@ -204,7 +203,6 @@ fun HeightScreen(
                     ReadingPanel(state) {
                         CameraViewfinder(
                             height = ViewfinderHeight,
-                            label = stringResource(viewfinderLabel(camera)),
                             overlay = ViewfinderOverlay.Crosshair,
                             contentDescription = stringResource(R.string.height_viewfinder_description),
                             content = preview,

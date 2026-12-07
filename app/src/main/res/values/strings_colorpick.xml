@@ -4,7 +4,7 @@
     <string name="colorpick_show_info">查看说明卡</string>
     <string name="colorpick_info_title">说明卡</string>
     <string name="colorpick_close_info">关闭说明卡</string>
-    <string name="colorpick_rationale">色彩侦测需要用摄像头看颜色。只在这一页打开时使用，不拍照、不保存画面。</string>
+    <string name="colorpick_rationale">取色仪需要用摄像头看颜色。只在这一页打开时使用，不拍照、不保存画面。</string>
 
     <string name="colorpick_viewfinder_description">相机画面，中心的圆圈是取色位置</string>
     <string name="colorpick_name">≈ %1$s</string>
@@ -13,15 +13,27 @@
     <string name="colorpick_dark">光线太暗，颜色偏差会很大</string>
     <string name="colorpick_bright">太亮，接近过曝，颜色会发白</string>
     <string name="colorpick_frozen_hint">已冻结，画面里的颜色不再更新</string>
+    <string name="colorpick_badge_dark">光线太暗</string>
+    <string name="colorpick_badge_bright">接近过曝</string>
+    <string name="colorpick_badge_frozen">已冻结</string>
+    <string name="colorpick_viewfinder_with_hint">%1$s。%2$s</string>
 
     <string name="colorpick_rgb">RGB</string>
     <string name="colorpick_hsl">HSL</string>
-    <string name="colorpick_hsl_lightness">明度 %1$s</string>
-    <string name="colorpick_luminance">亮度</string>
     <string name="colorpick_luminance_caption">相对亮度</string>
+    <string-array name="colorpick_rgb_channels">
+        <item>R</item>
+        <item>G</item>
+        <item>B</item>
+    </string-array>
+    <string-array name="colorpick_hsl_channels">
+        <item>H°</item>
+        <item>S%</item>
+        <item>L%</item>
+    </string-array>
 
     <string name="colorpick_history">取色历史</string>
-    <string name="colorpick_history_empty">冻结取色后会记在这里，最多 8 个；离开页面就清空，不保存。</string>
+    <string name="colorpick_history_clear">清空</string>
     <string name="colorpick_history_item">历史颜色 %1$s，点按查看</string>
 
     <string name="colorpick_freeze">冻结取色</string>

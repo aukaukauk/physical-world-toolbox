@@ -12,7 +12,7 @@ enum class SampleExposure { OK, DARK, BRIGHT }
 /** 复制颜色用的写法：点哪种读数就复制哪种（见 [ColorPickMath.copyText]）。 */
 enum class ColorFormat { HEX, RGB, HSL }
 
-/** 色彩侦测的纯计算：取样平滑、文字格式、取色历史。 */
+/** 取色的纯计算：取样平滑、文字格式、取色历史。 */
 internal object ColorPickMath {
 
     /**
@@ -53,13 +53,16 @@ internal object ColorPickMath {
         else -> SampleExposure.OK
     }
 
-    /** 「94 141 181」 */
-    fun rgbText(c: Rgb): String = "${c.r} ${c.g} ${c.b}"
-
-    /** 「205° 42%」：色相和饱和度（原稿的写法）；明度另外显示。 */
-    fun hueSaturationText(h: Hsl): String = "${hueDegrees(h)}° ${percent(h.s)}%"
-
     fun percentText(fraction: Double): String = "${percent(fraction)}%"
+
+    /** RGB 三个分量各自的文字：「94」「141」「181」。 */
+    fun rgbParts(c: Rgb): List<String> = listOf(c.r.toString(), c.g.toString(), c.b.toString())
+
+    /**
+     * HSL 三个分量各自的数：「207」「38」「53」，取整和复制的一样。单位（° % %）写在卡上的字母旁边，
+     * 三列都是不超过三位的数，和 RGB 那张卡一样宽。
+     */
+    fun hslParts(h: Hsl): List<String> = listOf(hueDegrees(h).toString(), percent(h.s).toString(), percent(h.l).toString())
 
     /**
      * 复制到剪贴板的文字，用 CSS 的写法，能直接粘进样式表和常见设计工具的颜色框：
@@ -78,6 +81,20 @@ internal object ColorPickMath {
     private fun hueDegrees(h: Hsl): Int = h.h.roundToInt() % 360
 
     private fun percent(fraction: Double): Int = (fraction * 100).roundToInt()
+
+    /** 存盘的写法：不带「#」的六位十六进制，逗号隔开，最新的在前，例如「5E8DB5,C9A46B」。 */
+    fun encodeHistory(history: List<Rgb>): String = history.take(HISTORY_MAX).joinToString(",") { it.hex.removePrefix("#") }
+
+    /** 读回 [encodeHistory] 存的字符串。看不懂的项跳过（文件被改坏也不崩），最多 [HISTORY_MAX] 个。 */
+    fun decodeHistory(text: String?): List<Rgb> {
+        if (text.isNullOrBlank()) return emptyList()
+        return text.split(",").mapNotNull { item ->
+            val v = item.trim()
+            if (v.length != 6 || !v.all { it in '0'..'9' || it.uppercaseChar() in 'A'..'F' }) return@mapNotNull null
+            val n = v.toInt(16)
+            Rgb(n shr 16 and 0xFF, n shr 8 and 0xFF, n and 0xFF)
+        }.take(HISTORY_MAX)
+    }
 
     /** 新取的颜色放最前面；和最前面那个一样就不重复记；最多 [HISTORY_MAX] 个。 */
     fun pushHistory(history: List<Rgb>, c: Rgb): List<Rgb> {

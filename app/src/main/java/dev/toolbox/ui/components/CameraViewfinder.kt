@@ -1,7 +1,6 @@
 package dev.toolbox.ui.components
 
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
@@ -16,10 +15,15 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawOutline
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
@@ -40,7 +44,7 @@ sealed interface ViewfinderOverlay {
     data object Crosshair : ViewfinderOverlay
 
     /**
-     * 取样圈（色彩侦测）：中心 56 dp 的圆，4 dp 白边，里面填当前取到的颜色。
+     * 取样圈（取色）：中心 56 dp 的圆，4 dp 白边，里面填当前取到的颜色。
      * [color] 在绘制阶段读，取色每秒变好几次也只重绘这一层。
      */
     class SampleRing(val color: () -> Color) : ViewfinderOverlay
@@ -53,7 +57,7 @@ sealed interface ViewfinderOverlay {
  * - [content] 放真正的相机预览（`core/camera` 的 CameraPreview），铺满整个框。画面出来之前（页面打开的转场里、
  *   相机打开中）CameraPreview 自己盖着 [CameraViewfinderPlaceholder]，看起来是同一个取景框，不会闪。
  * - [overlay] 画在预览上面：十字或取样圈。
- * - [label] 左上角的小字（「相机画面」、或「没有相机权限」这类状态），11 / 700，onViewfinder 色（4.6:1）。
+ * - [label] 左上角的小字，只写需要说明的状态（例如「已冻结」「预览已关闭」）；平常不写，画面本身就说明了。11 / 700，onViewfinder 色（4.6:1）。
  * - 读屏把整个取景框当一个元素，念 [contentDescription]（给 null 就念 [label]）。
  */
 @Composable
@@ -67,12 +71,13 @@ fun CameraViewfinder(
 ) {
     val colors = ToolboxTheme.colors
     val description = contentDescription ?: label
+    val shape = ToolboxTheme.shapes.viewfinder
     Box(
         modifier = modifier
             .fillMaxWidth()
             .height(height)
-            .clip(ToolboxTheme.shapes.viewfinder)
-            .background(colors.viewfinder)
+            .clip(shape)
+            .drawBehind { drawInsetBackdrop(shape, colors.viewfinder) }
             .clearAndSetSemantics { if (description != null) this.contentDescription = description },
     ) {
         content()
@@ -102,6 +107,19 @@ fun CameraViewfinder(
             )
         }
     }
+}
+
+/**
+ * 取景框的深色底，四边往里收 1 px 再画。
+ *
+ * 圆角裁切在弧线上的像素是半覆盖的，抗锯齿对每一次绘制分别算：底色先按覆盖率混进外面的浅色主读数区，
+ * 相机画面再按同样的覆盖率盖上去，结果这些像素里留着一部分深色底，四个角上看着是一圈 1 px 的黑边。
+ * 底色收进去以后弧线上没有它，只剩画面直接和外面混合。没有画面时占位图铺满整个框，角上照样是深色。
+ */
+private fun DrawScope.drawInsetBackdrop(shape: Shape, color: Color) {
+    val inset = 1f
+    val outline = shape.createOutline(Size(size.width - 2 * inset, size.height - 2 * inset), layoutDirection, this)
+    translate(inset, inset) { drawOutline(outline, color) }
 }
 
 /**
@@ -148,14 +166,14 @@ private fun CameraViewfinderPreview() {
         val light = ToolboxTheme.categories.light
         Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             InstrumentPanel(light.container, verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                CameraViewfinder(label = "相机画面", overlay = ViewfinderOverlay.SampleRing { Color(0xFF5E8DB5) })
+                CameraViewfinder(overlay = ViewfinderOverlay.SampleRing { Color(0xFF5E8DB5) })
             }
             InstrumentPanel(light.container) {
                 StatusChip("检测到闪烁")
-                CameraViewfinder(height = 200.dp, label = "相机画面", overlay = ViewfinderOverlay.Crosshair)
+                CameraViewfinder(height = 200.dp, label = "已冻结", overlay = ViewfinderOverlay.Crosshair)
             }
             InstrumentPanel(light.container) {
-                CameraViewfinder(height = 200.dp, label = "正在打开摄像头") {
+                CameraViewfinder(height = 200.dp) {
                     CameraViewfinderPlaceholder(Modifier.matchParentSize())
                 }
             }

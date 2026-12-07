@@ -182,11 +182,6 @@ fun cameraFailureText(failure: CameraFailure, lens: CameraLens = CameraLens.BACK
     CameraFailure.ERROR -> R.string.camera_failure_error
 }
 
-/** 取景框左上角的小字：打开中是「正在打开摄像头」，打开后是「相机画面」。 */
-@StringRes
-fun viewfinderLabel(status: CameraStatus): Int =
-    if (status is CameraStatus.Open) R.string.camera_preview_label else R.string.camera_opening
-
 /**
  * 相机类工具的主读数区：没有相机权限时显示权限提示（申请 / 去设置），相机打不开时显示原因和「重试」，
  * 都没问题才显示 [content]。三种情况占同一个位置，页面其余部分不变。

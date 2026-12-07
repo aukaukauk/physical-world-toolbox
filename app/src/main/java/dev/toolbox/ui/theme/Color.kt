@@ -64,7 +64,7 @@ class ToolboxColors internal constructor(
     val referenceBand: Color,
     /** 相机取景框没有画面时的深色底。 */
     val viewfinder: Color,
-    /** 取景框上的小字（「相机画面」）。viewfinder 上 5.3:1。 */
+    /** 取景框上的小字（「已冻结」「预览已关闭」）。viewfinder 上 5.3:1。 */
     val onViewfinder: Color,
     /** 深色块（[inkFill]）上的进度条底轨（track 的深色版本）。只用于图形。 */
     val trackOnInk: Color,

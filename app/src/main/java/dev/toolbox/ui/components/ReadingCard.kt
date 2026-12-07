@@ -39,7 +39,7 @@ import kotlin.math.min
 
 /** 读数卡里数字的大小，对应原型里的三种用法。 */
 enum class ReadingCardSize {
-    /** 18 sp：值比较长的读数，例如色彩侦测的「RGB 94 107 140」「HSL」。 */
+    /** 18 sp：值比较长的读数，例如取色的「RGB 94 107 140」「HSL」。 */
     Compact,
 
     /** 24 sp：最小 / 平均 / 最大统计格；v2 新工具页的三连读数（占空比、调制深度……）。 */

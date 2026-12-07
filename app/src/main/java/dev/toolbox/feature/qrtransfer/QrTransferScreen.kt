@@ -75,7 +75,6 @@ import dev.toolbox.core.camera.CameraPreview
 import dev.toolbox.core.camera.CameraSettings
 import dev.toolbox.core.camera.CameraStatus
 import dev.toolbox.core.camera.rememberCameraSession
-import dev.toolbox.core.camera.viewfinderLabel
 import dev.toolbox.core.catalog.Category
 import dev.toolbox.core.catalog.Hardware
 import dev.toolbox.core.export.Exports
@@ -616,8 +615,6 @@ private fun ReceivePanel(progress: ReceiveProgress, camera: CameraStatus, previe
     val missing = stringResource(R.string.value_missing)
     InstrumentPanel(containerColor = category.container, verticalArrangement = Arrangement.spacedBy(12.dp)) {
         CameraViewfinder(
-            // 收完后相机关了，不再写「正在打开摄像头」
-            label = if (progress.phase.finished) null else stringResource(viewfinderLabel(camera)),
             contentDescription = stringResource(R.string.qrtransfer_viewfinder_description),
             content = preview,
         )

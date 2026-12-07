@@ -187,7 +187,7 @@ internal fun V2Sections() {
         TileGrid(itemCount = 7, widenLast = true) { i ->
             when (i) {
                 0 -> ToolTile("测光表", "", {}, liveValue = lux, accentColor = cats.light.container, wide = isWide)
-                1 -> ToolTile("色彩侦测", "取色，RGB / HEX", {}, wide = isWide)
+                1 -> ToolTile("取色仪", "相机取色，HEX / RGB / HSL", {}, wide = isWide)
                 2 -> ToolTile("AR 测量", "距离、面积", {}, requirement = "需 ARCore", wide = isWide)
                 3 -> ToolTile("Wi-Fi RTT 测距", "", {}, requirement = "需路由器支持 802.11mc", wide = isWide)
                 4 -> ToolTile("频闪检测", "灯和屏幕的 PWM", {}, status = ToolTileStatus.Todo, statusLabel = "待做", wide = isWide)
@@ -371,11 +371,11 @@ internal fun V2Sections() {
 
     Section("相机取景框") {
         InstrumentPanel(cats.light.container, verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            CameraViewfinder(label = "相机画面", overlay = ViewfinderOverlay.SampleRing { Color(0xFF5E8DB5) })
+            CameraViewfinder(overlay = ViewfinderOverlay.SampleRing { Color(0xFF5E8DB5) })
         }
         InstrumentPanel(cats.light.container, verticalArrangement = Arrangement.spacedBy(12.dp)) {
             StatusChip("检测到 100 Hz 闪烁")
-            CameraViewfinder(height = 200.dp, label = "相机画面", overlay = ViewfinderOverlay.Crosshair)
+            CameraViewfinder(height = 200.dp, overlay = ViewfinderOverlay.Crosshair)
             HeroReading("100.2", "Hz", style = type.readingPanelCompact)
         }
     }

@@ -7,6 +7,4 @@
     <string name="camera_failure_disabled">摄像头被系统禁用了（设备管理策略，或隐私设置里关掉了相机访问）。</string>
     <string name="camera_failure_error">摄像头打开失败，可以点重试。</string>
     <string name="camera_retry">重试</string>
-    <string name="camera_opening">正在打开摄像头</string>
-    <string name="camera_preview_label">相机画面</string>
 </resources>
