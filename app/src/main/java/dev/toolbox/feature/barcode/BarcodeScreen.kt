@@ -2,6 +2,8 @@ package dev.toolbox.feature.barcode
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.VisibilityThreshold
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -55,7 +57,6 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
@@ -71,11 +72,11 @@ import dev.toolbox.ui.components.InfoSheet
 import dev.toolbox.ui.components.InfoSheetRow
 import dev.toolbox.ui.components.InstrumentPanel
 import dev.toolbox.ui.components.KeepScreenOn
-import dev.toolbox.ui.components.KeyValue
-import dev.toolbox.ui.components.KeyValueGrid
-import dev.toolbox.ui.components.NoteBar
 import dev.toolbox.ui.components.OptionGroup
 import dev.toolbox.ui.components.PrimaryActionButton
+import dev.toolbox.ui.components.ReadingCard
+import dev.toolbox.ui.components.ReadingCardRow
+import dev.toolbox.ui.components.ReadingCardSize
 import dev.toolbox.ui.components.ScrollingOptionGroup
 import dev.toolbox.ui.components.ToolActionRow
 import dev.toolbox.ui.components.ToolScaffold
@@ -156,10 +157,13 @@ fun BarcodeScreen(
     val result = state.result
     val grid = result.grid
     val fullscreenPx = grid?.let { BarcodeLayout.fullscreenModulePx(inputs.kind, it, screen) }
-    val summary = BarcodeMath.summary(inputs, result)
+    val summary = BarcodeMath.summary(state.shown, result)
     val description = summary?.let { stringResource(R.string.barcode_preview_description, displaySummary(inputs.kind, it)) }
     val focus = LocalFocusManager.current
     val keyboard = LocalSoftwareKeyboardController.current
+    // 换类型时码区高度、内容卡高度、纠错等级卡都平滑过渡，不硬切
+    val motion = ToolboxTheme.motion
+    val resize = motion.layoutChange(IntSize.VisibilityThreshold)
 
     ToolScaffold(
         title = stringResource(R.string.tool_barcode),
@@ -210,16 +214,16 @@ fun BarcodeScreen(
             )
         },
     ) {
-        // 能不能生成、为什么不能，写在预览下面那一行；版本、字符数在下面的参数格和提示里
+        // 码直接画在分类色上，不垫白底（浅色底上的黑模块照样能扫）；全屏时才是白底。
+        // 能生成时只有码；不能生成时原因写在码的位置上。版本、字符数在下面的参数格和提示里
         InstrumentPanel(containerColor = category.container, verticalArrangement = Arrangement.spacedBy(12.dp)) {
             var previewSize by remember { mutableStateOf(IntSize.Zero) }
             val emptyDescription = stringResource(R.string.barcode_preview_empty)
             Box(
                 Modifier
                     .fillMaxWidth()
+                    .animateContentSize(resize)
                     .height(if (inputs.kind.isQr) QrPreviewHeight else LinearPreviewHeight)
-                    .clip(ToolboxTheme.shapes.viewfinder)
-                    .background(Color.White)
                     .onSizeChanged { previewSize = it }
                     .semantics { if (grid == null) contentDescription = emptyDescription },
             ) {
@@ -229,16 +233,18 @@ fun BarcodeScreen(
                         quiet = BarcodeLayout.quietFor(inputs.kind),
                         modifier = Modifier.fillMaxSize(),
                         contentDescription = description,
+                        background = Color.Transparent,
+                    )
+                } else {
+                    Text(
+                        text = issueText(inputs.kind, result as CodeResult.Invalid),
+                        style = typography.bodyStrong,
+                        color = colors.ink,
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier.align(Alignment.Center).padding(horizontal = 16.dp),
                     )
                 }
             }
-            Text(
-                text = if (summary != null) displaySummary(inputs.kind, summary) else issueText(inputs.kind, result as CodeResult.Invalid),
-                style = typography.bodyStrong,
-                color = colors.ink,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-            )
             if (grid != null && BarcodeLayout.previewTooDense(inputs.kind, grid, previewSize.width.toFloat(), previewSize.height.toFloat())) {
                 Text(stringResource(R.string.barcode_preview_dense), style = typography.label, color = category.onContainerSecondary)
             }
@@ -253,28 +259,34 @@ fun BarcodeScreen(
             )
         }
 
-        ControlCard(title = stringResource(R.string.barcode_content_title)) {
+        ControlCard(title = stringResource(R.string.barcode_content_title), modifier = Modifier.animateContentSize(resize)) {
             key(inputs.kind) {
                 ContentFields(inputs, actions)
             }
-            val hint = InputHint.of(inputs, result, fullscreenPx)
-            Text(hintText(hint), style = typography.note, color = if (hint.alert) colors.alert else colors.inkSecondary)
-        }
-
-        if (inputs.kind.isQr) {
-            ControlCard(title = stringResource(R.string.barcode_level_title)) {
-                OptionGroup(
-                    labels = stringArrayResource(R.array.barcode_levels).toList(),
-                    selectedIndex = inputs.level.ordinal,
-                    onSelect = { actions.onLevel(QrLevel.entries[it]) },
-                )
-                Text(stringResource(R.string.barcode_level_note), style = typography.note, color = colors.inkSecondary)
+            InputHint.of(inputs, result, fullscreenPx)?.let { hint ->
+                Text(hintText(hint), style = typography.note, color = if (hint.alert) colors.alert else colors.inkSecondary)
             }
         }
 
-        KeyValueGrid(specItems(inputs.kind, result, fullscreenPx, screen))
-
-        NoteBar(text = stringResource(R.string.barcode_limit), label = stringResource(R.string.ui_note_limit))
+        // 纠错等级只有二维码有；和下一块的间距放在收起的那一块里，收到最后不跳
+        Column {
+            AnimatedVisibility(visible = inputs.kind.isQr, enter = motion.expandEnter(), exit = motion.collapseExit()) {
+                Box(Modifier.padding(bottom = ToolboxDimens.SectionGapCompact)) {
+                    ControlCard(title = stringResource(R.string.barcode_level_title)) {
+                        OptionGroup(
+                            labels = stringArrayResource(R.array.barcode_levels).toList(),
+                            selectedIndex = inputs.level.ordinal,
+                            onSelect = { actions.onLevel(QrLevel.entries[it]) },
+                        )
+                    }
+                }
+            }
+            ReadingCardRow {
+                specItems(inputs.kind, result, fullscreenPx, screen).forEach {
+                    ReadingCard(label = it.label, value = it.value, size = ReadingCardSize.Small, numeric = it.numeric)
+                }
+            }
+        }
     }
 }
 
@@ -430,7 +442,7 @@ private fun issueText(kind: CodeKind, invalid: CodeResult.Invalid): String = whe
         when (kind) {
             CodeKind.EAN13 -> R.string.barcode_issue_empty_ean
             CodeKind.CODE128 -> R.string.barcode_issue_empty_code128
-            CodeKind.WIFI, CodeKind.TEXT -> R.string.barcode_issue_empty_text
+            CodeKind.TEXT, CodeKind.WIFI -> R.string.barcode_issue_empty_text
         },
     )
     CodeIssue.TOO_LONG -> stringResource(
@@ -452,51 +464,47 @@ private fun issueText(kind: CodeKind, invalid: CodeResult.Invalid): String = whe
 @Composable
 private fun hintText(hint: InputHint): String = when (hint) {
     is InputHint.Bytes -> stringResource(R.string.barcode_hint_bytes, hint.used, hint.max)
-    is InputHint.EanAuto -> stringResource(R.string.barcode_hint_ean)
     is InputHint.Chars -> stringResource(R.string.barcode_hint_chars, hint.used, hint.max)
     InputHint.WpaLength -> stringResource(R.string.barcode_hint_wpa)
     is InputHint.ThinLines -> stringResource(R.string.barcode_hint_thin, hint.px)
 }
 
-/** 规格三格：二维码写版本、数据量、全屏每格；一维码写模块数、全屏线宽、校验位。没有结果时值都是「—」。 */
+/** 规格读数卡的一格；[numeric] 为 false 时是文字（「自动」），用系统字体，和旁边的数字对齐。 */
+private class Spec(val label: String, val value: String, val numeric: Boolean = true)
+
+/** 规格三张读数卡：二维码写版本、数据量、全屏每格；一维码写模块数、全屏线宽、校验位。没有结果时值都是「—」。 */
 @Composable
-private fun specItems(kind: CodeKind, result: CodeResult, fullscreenPx: Int?, screen: ScreenSpec): List<KeyValue> {
+private fun specItems(kind: CodeKind, result: CodeResult, fullscreenPx: Int?, screen: ScreenSpec): List<Spec> {
     val missing = stringResource(R.string.value_missing)
     val px = fullscreenPx?.takeIf { it > 0 }
     val pxText = if (px == null) {
         missing
     } else {
-        // 二维码按短边放、一维码沿长边排，换算毫米用对应方向的密度
+        // 只写毫米，放得下一行；密度不可信时退回写像素。二维码按短边放、一维码沿长边排，换算用对应方向的密度
         val mm = BarcodeMath.mmPerPx(if (kind.isQr) screen.shortEdgeDpi else screen.longEdgeDpi)
         if (mm == null) {
             stringResource(R.string.barcode_kv_px, px)
         } else {
-            stringResource(R.string.barcode_kv_px_mm, px, BarcodeMath.formatMm(px * mm))
+            stringResource(R.string.barcode_kv_mm, BarcodeMath.formatMm(px * mm))
         }
     }
     return if (kind.isQr) {
         val qr = result as? CodeResult.Qr
         listOf(
-            KeyValue(
-                stringResource(R.string.barcode_kv_version),
-                qr?.let { stringResource(R.string.barcode_kv_version_value, it.version, it.grid.width, it.grid.height) } ?: missing,
-            ),
-            KeyValue(stringResource(R.string.barcode_kv_data), qr?.let { stringResource(R.string.barcode_kv_bytes, it.bytes) } ?: missing),
-            KeyValue(stringResource(R.string.barcode_kv_cell), pxText),
+            Spec(stringResource(R.string.barcode_kv_version), qr?.version?.toString() ?: missing),
+            Spec(stringResource(R.string.barcode_kv_data), qr?.let { stringResource(R.string.barcode_kv_bytes, it.bytes) } ?: missing),
+            Spec(stringResource(R.string.barcode_kv_cell), pxText),
         )
     } else {
         val linear = result as? CodeResult.Linear
         listOf(
-            KeyValue(stringResource(R.string.barcode_kv_modules), linear?.grid?.width?.toString() ?: missing),
-            KeyValue(stringResource(R.string.barcode_kv_line), pxText),
-            KeyValue(
-                stringResource(R.string.barcode_kv_check),
-                when {
-                    linear == null -> missing
-                    linear.checkDigit == null -> stringResource(R.string.barcode_kv_check_auto)
-                    else -> linear.checkDigit.toString()
-                },
-            ),
+            Spec(stringResource(R.string.barcode_kv_modules), linear?.grid?.width?.toString() ?: missing),
+            Spec(stringResource(R.string.barcode_kv_line), pxText),
+            if (linear != null && linear.checkDigit == null) {
+                Spec(stringResource(R.string.barcode_kv_check), stringResource(R.string.barcode_kv_check_auto), numeric = false)
+            } else {
+                Spec(stringResource(R.string.barcode_kv_check), linear?.checkDigit?.toString() ?: missing)
+            },
         )
     }
 }
@@ -583,9 +591,14 @@ private fun BarcodePreviewFrame(inputs: BarcodeInputs) {
     }
 }
 
+@Preview(name = "文字 · 示例", widthDp = 390, heightDp = 1100)
+@Composable
+private fun BarcodeSamplePreview() = BarcodePreviewFrame(BarcodeInputs())
+
 @Preview(name = "Wi-Fi · 有效", widthDp = 390, heightDp = 1400)
 @Composable
-private fun BarcodeWifiPreview() = BarcodePreviewFrame(BarcodeInputs(ssid = "Home-5G", password = "correct horse"))
+private fun BarcodeWifiPreview() =
+    BarcodePreviewFrame(BarcodeInputs(kind = CodeKind.WIFI, ssid = "Home-5G", password = "correct horse"))
 
 @Preview(name = "EAN-13 · 缺位", widthDp = 390, heightDp = 1100)
 @Composable

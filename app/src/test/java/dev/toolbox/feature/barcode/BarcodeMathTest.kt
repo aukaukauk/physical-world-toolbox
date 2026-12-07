@@ -124,6 +124,33 @@ class BarcodeMathTest {
     }
 
     @Test
+    fun `sample fills only the untouched kind`() {
+        // 每种类型的示例都能生成
+        for (kind in CodeKind.entries) {
+            val shown = BarcodeMath.withSample(BarcodeInputs(kind = kind))
+            assertFalse("$kind", BarcodeEncoder.build(shown) is CodeResult.Invalid)
+        }
+        assertEquals(BarcodeMath.SAMPLE_EAN, BarcodeMath.checkEan(BarcodeMath.SAMPLE_EAN).first)
+        // 填了内容就不动；只有空白也算填了
+        val typed = BarcodeInputs(kind = CodeKind.TEXT, text = "hello")
+        assertEquals(typed, BarcodeMath.withSample(typed))
+        val blank = BarcodeInputs(kind = CodeKind.TEXT, text = " ")
+        assertEquals(blank, BarcodeMath.withSample(blank))
+        // 别的类型空着不影响当前类型
+        assertEquals("", BarcodeMath.withSample(typed).ean)
+        // Wi-Fi：名称、密码填了任何一个就不再用示例；加密方式照用户选的
+        val open = BarcodeMath.withSample(BarcodeInputs(kind = CodeKind.WIFI, security = WifiSecurity.OPEN, hidden = true))
+        assertEquals(BarcodeMath.SAMPLE_SSID, open.ssid)
+        assertEquals(WifiSecurity.OPEN, open.security)
+        assertTrue(open.hidden)
+        val onlyPassword = BarcodeInputs(kind = CodeKind.WIFI, password = "secret12")
+        assertEquals(onlyPassword, BarcodeMath.withSample(onlyPassword))
+        // 摘要写的是示例内容
+        val sample = BarcodeMath.withSample(BarcodeInputs(kind = CodeKind.WIFI))
+        assertEquals(BarcodeMath.SAMPLE_SSID, BarcodeMath.summary(sample, BarcodeEncoder.build(sample)))
+    }
+
+    @Test
     fun `summary hides the wifi password and groups ean`() {
         val wifi = BarcodeInputs(kind = CodeKind.WIFI, ssid = "Home", password = "secret12")
         assertEquals("Home", BarcodeMath.summary(wifi, BarcodeEncoder.build(wifi)))
@@ -168,9 +195,11 @@ class BarcodeMathTest {
         assertEquals(InputHint.WpaLength, InputHint.of(wifi, BarcodeEncoder.build(wifi), fullscreenModulePx = 1))
 
         val ean = BarcodeInputs(kind = CodeKind.EAN13, ean = "6901")
-        assertEquals(InputHint.EanAuto(alert = true), InputHint.of(ean, BarcodeEncoder.build(ean), null))
+        assertNull(InputHint.of(ean, BarcodeEncoder.build(ean), null))
         val emptyEan = BarcodeInputs(kind = CodeKind.EAN13)
-        assertEquals(InputHint.EanAuto(alert = false), InputHint.of(emptyEan, BarcodeEncoder.build(emptyEan), null))
+        assertNull(InputHint.of(emptyEan, BarcodeEncoder.build(emptyEan), null))
+        // EAN-13 线太细时照样提醒
+        assertEquals(InputHint.ThinLines(1), InputHint.of(ean.copy(ean = "690123456789"), BarcodeEncoder.build(ean.copy(ean = "690123456789")), 1))
         // 名称没填时 Wi-Fi 用量记 0；还没填名称和空着的文字框一样，不用警示色
         val noSsid = BarcodeInputs(kind = CodeKind.WIFI)
         assertEquals(InputHint.Bytes(0, 512, alert = false), InputHint.of(noSsid, BarcodeEncoder.build(noSsid), null))
