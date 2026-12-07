@@ -195,9 +195,11 @@ class BarcodeMathTest {
         assertEquals(InputHint.WpaLength, InputHint.of(wifi, BarcodeEncoder.build(wifi), fullscreenModulePx = 1))
 
         val ean = BarcodeInputs(kind = CodeKind.EAN13, ean = "6901")
-        assertEquals(InputHint.EanAuto(alert = true), InputHint.of(ean, BarcodeEncoder.build(ean), null))
+        assertNull(InputHint.of(ean, BarcodeEncoder.build(ean), null))
         val emptyEan = BarcodeInputs(kind = CodeKind.EAN13)
-        assertEquals(InputHint.EanAuto(alert = false), InputHint.of(emptyEan, BarcodeEncoder.build(emptyEan), null))
+        assertNull(InputHint.of(emptyEan, BarcodeEncoder.build(emptyEan), null))
+        // EAN-13 线太细时照样提醒
+        assertEquals(InputHint.ThinLines(1), InputHint.of(ean.copy(ean = "690123456789"), BarcodeEncoder.build(ean.copy(ean = "690123456789")), 1))
         // 名称没填时 Wi-Fi 用量记 0；还没填名称和空着的文字框一样，不用警示色
         val noSsid = BarcodeInputs(kind = CodeKind.WIFI)
         assertEquals(InputHint.Bytes(0, 512, alert = false), InputHint.of(noSsid, BarcodeEncoder.build(noSsid), null))

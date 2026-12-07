@@ -267,16 +267,13 @@ object BarcodeMath {
 }
 
 /**
- * 输入框下面那一行提示。页面按种类取文案；[alert] 时用警示色。
+ * 输入框下面那一行提示。页面按种类取文案；[alert] 时用警示色。EAN-13 平常不写提示（缺几位、校验位不对写在主读数区）。
  */
 sealed interface InputHint {
     val alert: Boolean
 
     /** 二维码内容用了多少字节。 */
     data class Bytes(val used: Int, val max: Int, override val alert: Boolean) : InputHint
-
-    /** EAN-13：12 位会自动补校验位。 */
-    data class EanAuto(override val alert: Boolean) : InputHint
 
     /** Code 128：用了几个字符。 */
     data class Chars(val used: Int, val max: Int, override val alert: Boolean) : InputHint
@@ -293,12 +290,12 @@ sealed interface InputHint {
 
     companion object {
         /**
-         * 取哪条提示：WPA 密码长度可疑 > 全屏线太细 > 平常的用量提示（内容不合规时标成警示色）。
+         * 取哪条提示：WPA 密码长度可疑 > 全屏线太细 > 平常的用量提示（内容不合规时标成警示色）；EAN-13 没有用量提示，返回 null。
          * 什么都没填、Wi-Fi 还没填名称都不算不合规，不该是警示色。
          * [inputs] 传用户实际填的（不带示例内容）：用量按用户填的算，空着就是 0。
          * [fullscreenModulePx] 是全屏时每个模块的像素数，不知道时传 null。
          */
-        fun of(inputs: BarcodeInputs, result: CodeResult, fullscreenModulePx: Int?): InputHint {
+        fun of(inputs: BarcodeInputs, result: CodeResult, fullscreenModulePx: Int?): InputHint? {
             val invalid = result is CodeResult.Invalid &&
                 result.issue != CodeIssue.EMPTY && result.issue != CodeIssue.WIFI_NO_SSID
             if (result !is CodeResult.Invalid && BarcodeMath.wpaLengthSuspicious(inputs)) return WpaLength
@@ -314,7 +311,7 @@ sealed interface InputHint {
                     alert = invalid,
                 )
                 CodeKind.TEXT -> Bytes(BarcodeMath.utf8Size(inputs.text), BarcodeMath.QR_MAX_BYTES, invalid)
-                CodeKind.EAN13 -> EanAuto(invalid)
+                CodeKind.EAN13 -> null
                 CodeKind.CODE128 -> Chars(inputs.code128.length, BarcodeMath.CODE128_MAX_CHARS, invalid)
             }
         }

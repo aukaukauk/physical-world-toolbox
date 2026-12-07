@@ -70,10 +70,11 @@ import dev.toolbox.ui.components.InfoSheet
 import dev.toolbox.ui.components.InfoSheetRow
 import dev.toolbox.ui.components.InstrumentPanel
 import dev.toolbox.ui.components.KeepScreenOn
-import dev.toolbox.ui.components.KeyValue
-import dev.toolbox.ui.components.KeyValueGrid
 import dev.toolbox.ui.components.OptionGroup
 import dev.toolbox.ui.components.PrimaryActionButton
+import dev.toolbox.ui.components.ReadingCard
+import dev.toolbox.ui.components.ReadingCardRow
+import dev.toolbox.ui.components.ReadingCardSize
 import dev.toolbox.ui.components.ScrollingOptionGroup
 import dev.toolbox.ui.components.ToolActionRow
 import dev.toolbox.ui.components.ToolScaffold
@@ -256,8 +257,9 @@ fun BarcodeScreen(
             key(inputs.kind) {
                 ContentFields(inputs, actions)
             }
-            val hint = InputHint.of(inputs, result, fullscreenPx)
-            Text(hintText(hint), style = typography.note, color = if (hint.alert) colors.alert else colors.inkSecondary)
+            InputHint.of(inputs, result, fullscreenPx)?.let { hint ->
+                Text(hintText(hint), style = typography.note, color = if (hint.alert) colors.alert else colors.inkSecondary)
+            }
         }
 
         if (inputs.kind.isQr) {
@@ -267,11 +269,14 @@ fun BarcodeScreen(
                     selectedIndex = inputs.level.ordinal,
                     onSelect = { actions.onLevel(QrLevel.entries[it]) },
                 )
-                Text(stringResource(R.string.barcode_level_note), style = typography.note, color = colors.inkSecondary)
             }
         }
 
-        KeyValueGrid(specItems(inputs.kind, result, fullscreenPx, screen))
+        ReadingCardRow {
+            specItems(inputs.kind, result, fullscreenPx, screen).forEach { (label, value) ->
+                ReadingCard(label = label, value = value, size = ReadingCardSize.Small)
+            }
+        }
     }
 }
 
@@ -449,44 +454,40 @@ private fun issueText(kind: CodeKind, invalid: CodeResult.Invalid): String = whe
 @Composable
 private fun hintText(hint: InputHint): String = when (hint) {
     is InputHint.Bytes -> stringResource(R.string.barcode_hint_bytes, hint.used, hint.max)
-    is InputHint.EanAuto -> stringResource(R.string.barcode_hint_ean)
     is InputHint.Chars -> stringResource(R.string.barcode_hint_chars, hint.used, hint.max)
     InputHint.WpaLength -> stringResource(R.string.barcode_hint_wpa)
     is InputHint.ThinLines -> stringResource(R.string.barcode_hint_thin, hint.px)
 }
 
-/** 规格三格：二维码写版本、数据量、全屏每格；一维码写模块数、全屏线宽、校验位。没有结果时值都是「—」。 */
+/** 规格三张读数卡（项目名, 值）：二维码写版本、数据量、全屏每格；一维码写模块数、全屏线宽、校验位。没有结果时值都是「—」。 */
 @Composable
-private fun specItems(kind: CodeKind, result: CodeResult, fullscreenPx: Int?, screen: ScreenSpec): List<KeyValue> {
+private fun specItems(kind: CodeKind, result: CodeResult, fullscreenPx: Int?, screen: ScreenSpec): List<Pair<String, String>> {
     val missing = stringResource(R.string.value_missing)
     val px = fullscreenPx?.takeIf { it > 0 }
     val pxText = if (px == null) {
         missing
     } else {
-        // 二维码按短边放、一维码沿长边排，换算毫米用对应方向的密度
+        // 只写毫米，放得下一行；密度不可信时退回写像素。二维码按短边放、一维码沿长边排，换算用对应方向的密度
         val mm = BarcodeMath.mmPerPx(if (kind.isQr) screen.shortEdgeDpi else screen.longEdgeDpi)
         if (mm == null) {
             stringResource(R.string.barcode_kv_px, px)
         } else {
-            stringResource(R.string.barcode_kv_px_mm, px, BarcodeMath.formatMm(px * mm))
+            stringResource(R.string.barcode_kv_mm, BarcodeMath.formatMm(px * mm))
         }
     }
     return if (kind.isQr) {
         val qr = result as? CodeResult.Qr
         listOf(
-            KeyValue(
-                stringResource(R.string.barcode_kv_version),
-                qr?.let { stringResource(R.string.barcode_kv_version_value, it.version, it.grid.width, it.grid.height) } ?: missing,
-            ),
-            KeyValue(stringResource(R.string.barcode_kv_data), qr?.let { stringResource(R.string.barcode_kv_bytes, it.bytes) } ?: missing),
-            KeyValue(stringResource(R.string.barcode_kv_cell), pxText),
+            stringResource(R.string.barcode_kv_version) to (qr?.version?.toString() ?: missing),
+            stringResource(R.string.barcode_kv_data) to (qr?.let { stringResource(R.string.barcode_kv_bytes, it.bytes) } ?: missing),
+            stringResource(R.string.barcode_kv_cell) to pxText,
         )
     } else {
         val linear = result as? CodeResult.Linear
         listOf(
-            KeyValue(stringResource(R.string.barcode_kv_modules), linear?.grid?.width?.toString() ?: missing),
-            KeyValue(stringResource(R.string.barcode_kv_line), pxText),
-            KeyValue(
+            stringResource(R.string.barcode_kv_modules) to (linear?.grid?.width?.toString() ?: missing),
+            stringResource(R.string.barcode_kv_line) to pxText,
+            Pair(
                 stringResource(R.string.barcode_kv_check),
                 when {
                     linear == null -> missing
