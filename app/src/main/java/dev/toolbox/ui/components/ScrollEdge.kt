@@ -47,7 +47,7 @@ import kotlin.math.roundToInt
  *   滚回顶部时又消失。12 dp 不超过工具页内容离顶栏的距离（块间距 12 / 14），所以内容滚到顶栏下沿时过渡已经是满的。
  * - 模糊带：上面浮着顶栏时（[barPx]，工具页）是顶栏那一截再往下伸出 [ScrollEdge.BarOverhang]（12 dp），内容从返回按钮和标题后面滚过，
  *   到标题下面才完全清楚；没有顶栏时高 [ScrollEdge.FadeHeight]。
- *   带子下沿清晰，往上模糊半径按 smoothstep 变大，最上沿是带高的 18%（[ScrollEdge.edgeRadiusPx]）。
+ *   带子下沿清晰，往上模糊半径按 smoothstep 变大，最上沿是带高的 22%（[ScrollEdge.edgeRadiusPx]）。
  *   上面再盖一层底色，最上沿完全是底色，看不出滚动区的边。有顶栏时（[ScrollEdge.barVeilAt]）顶栏那一截里不低于 [ScrollEdge.TITLE_VEIL]，
  *   深色块滚到标题后面时标题照样看得清，到伸出的那一截才淡到 0；没有顶栏时按 [ScrollEdge.veilAt]。
  * - 只模糊这一条：内容录进一层，带子下面照常画这一层（裁掉带子那一截），带子里再把它画进一层只有带子大小的图层，在图层上按位置模糊，
@@ -113,9 +113,9 @@ internal object ScrollEdge {
 
     /**
      * 模糊带最上沿的模糊半径占带高的比例（半径按 Compose 渐进模糊的算法，σ = 半径 / 2）。
-     * 工具页的带子默认高 80 dp（68 dp 顶栏加 [BarOverhang]），最上沿约 14 dp；没有顶栏的 24 dp 带子约 4 dp，两种带子模糊变强的快慢一样。
+     * 工具页的带子默认高 80 dp（68 dp 顶栏加 [BarOverhang]），最上沿约 18 dp；没有顶栏的 24 dp 带子约 5 dp，两种带子模糊变强的快慢一样。
      */
-    const val EDGE_BLUR_RATIO = 0.18f
+    const val EDGE_BLUR_RATIO = 0.22f
 
     /** 往上滚的头一段里，模糊半径跟着浓度分几档变大：每档的模糊效果只建一次。 */
     const val BLUR_LEVELS = 4
@@ -344,7 +344,7 @@ private class ScrollEdgeFadeNode(
         // 带子下面：清晰的内容
         clipRect(top = band.toFloat()) { drawLayer(content) }
         // 带子里：同一份内容画进只有带子大小的图层，在图层上按位置模糊；带子下沿半径是 0，和下面的内容接得上。
-        // 模糊的输出会比图层大出一圈（上沿半径最大，约 14 dp），不裁的话会溢到滚动区上面的状态栏里，
+        // 模糊的输出会比图层大出一圈（上沿半径最大，约 18 dp），不裁的话会溢到滚动区上面的状态栏里，
         // 底色只盖带子这一截，盖不住溢出去的部分：画的时候裁回带子
         val bandSize = IntSize(width, band)
         layer.renderEffect = effect(bandSize, level)

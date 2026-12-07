@@ -199,7 +199,7 @@ class ScrollEdgeTest {
     @Test
     fun `the edge radius grows with the band height`() {
         // 68 dp 的带子：最上沿约 12 dp
-        assertEquals(12.24f, ScrollEdge.edgeRadiusPx(68f), 1e-3f)
+        assertEquals(14.96f, ScrollEdge.edgeRadiusPx(68f), 1e-3f)
         assertEquals(ScrollEdge.edgeRadiusPx(24f) * 2f, ScrollEdge.edgeRadiusPx(48f), 1e-4f)
         assertEquals(0f, ScrollEdge.edgeRadiusPx(0f))
         assertEquals(0f, ScrollEdge.edgeRadiusPx(-5f))
