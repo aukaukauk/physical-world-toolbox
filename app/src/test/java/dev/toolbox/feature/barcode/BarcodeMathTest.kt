@@ -124,6 +124,33 @@ class BarcodeMathTest {
     }
 
     @Test
+    fun `sample fills only the untouched kind`() {
+        // 每种类型的示例都能生成
+        for (kind in CodeKind.entries) {
+            val shown = BarcodeMath.withSample(BarcodeInputs(kind = kind))
+            assertFalse("$kind", BarcodeEncoder.build(shown) is CodeResult.Invalid)
+        }
+        assertEquals(BarcodeMath.SAMPLE_EAN, BarcodeMath.checkEan(BarcodeMath.SAMPLE_EAN).first)
+        // 填了内容就不动；只有空白也算填了
+        val typed = BarcodeInputs(kind = CodeKind.TEXT, text = "hello")
+        assertEquals(typed, BarcodeMath.withSample(typed))
+        val blank = BarcodeInputs(kind = CodeKind.TEXT, text = " ")
+        assertEquals(blank, BarcodeMath.withSample(blank))
+        // 别的类型空着不影响当前类型
+        assertEquals("", BarcodeMath.withSample(typed).ean)
+        // Wi-Fi：名称、密码填了任何一个就不再用示例；加密方式照用户选的
+        val open = BarcodeMath.withSample(BarcodeInputs(kind = CodeKind.WIFI, security = WifiSecurity.OPEN, hidden = true))
+        assertEquals(BarcodeMath.SAMPLE_SSID, open.ssid)
+        assertEquals(WifiSecurity.OPEN, open.security)
+        assertTrue(open.hidden)
+        val onlyPassword = BarcodeInputs(kind = CodeKind.WIFI, password = "secret12")
+        assertEquals(onlyPassword, BarcodeMath.withSample(onlyPassword))
+        // 摘要写的是示例内容
+        val sample = BarcodeMath.withSample(BarcodeInputs(kind = CodeKind.WIFI))
+        assertEquals(BarcodeMath.SAMPLE_SSID, BarcodeMath.summary(sample, BarcodeEncoder.build(sample)))
+    }
+
+    @Test
     fun `summary hides the wifi password and groups ean`() {
         val wifi = BarcodeInputs(kind = CodeKind.WIFI, ssid = "Home", password = "secret12")
         assertEquals("Home", BarcodeMath.summary(wifi, BarcodeEncoder.build(wifi)))

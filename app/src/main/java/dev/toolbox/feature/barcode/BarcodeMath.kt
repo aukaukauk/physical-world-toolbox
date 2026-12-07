@@ -7,10 +7,10 @@ import kotlin.math.min
 
 /** 生成哪种码。顺序就是页面上类型选项的顺序（`barcode_kinds`）。 */
 enum class CodeKind {
-    WIFI, TEXT, EAN13, CODE128;
+    TEXT, EAN13, CODE128, WIFI;
 
-    /** Wi-Fi 和文字编成二维码，另外两种是一维码。 */
-    val isQr: Boolean get() = this == WIFI || this == TEXT
+    /** 文字和 Wi-Fi 编成二维码，另外两种是一维码。 */
+    val isQr: Boolean get() = this == TEXT || this == WIFI
 }
 
 /** Wi-Fi 的加密方式。顺序同 `barcode_wifi_security`。WPA3 过渡模式也写 WPA，扫码端都认。 */
@@ -49,9 +49,10 @@ enum class CodeIssue {
 /**
  * 页面上的全部输入。只在 ViewModel 内存里，离开页面即丢；Wi-Fi 密码也不落盘（密码框不进 saved state）。
  * 四种类型各有各的输入，切换类型时别的类型填过的内容保留。
+ * 当前类型什么都没填时，页面显示的是示例内容的码（[BarcodeMath.withSample]）。
  */
 data class BarcodeInputs(
-    val kind: CodeKind = CodeKind.WIFI,
+    val kind: CodeKind = CodeKind.TEXT,
     val ssid: String = "",
     val password: String = "",
     val security: WifiSecurity = WifiSecurity.WPA,
@@ -98,6 +99,34 @@ object BarcodeMath {
 
     /** WPA 密码（口令）的合法长度。 */
     val WPA_PASSWORD_LENGTH = 8..63
+
+    // ── 示例内容 ──
+
+    /** 文字二维码的示例：本项目的仓库地址。 */
+    const val SAMPLE_TEXT = "https://github.com/aukaukauk/physical-world-toolbox"
+
+    /** EAN-13 的示例：教材里常用的 690 开头的假商品码，校验位正确。 */
+    const val SAMPLE_EAN = "6901234567892"
+
+    const val SAMPLE_CODE128 = "TOOLBOX"
+    const val SAMPLE_SSID = "Toolbox"
+    const val SAMPLE_PASSWORD = "12345678"
+
+    /**
+     * 当前类型的内容一个字都没填时，换成示例内容，页面一打开就有一个能扫的码；填了任何内容就原样返回。
+     * Wi-Fi 要名称和密码都空着才算没填（加密方式、是否隐藏照用户选的）。只有空白字符不算没填，仍按原样报「没有内容」。
+     */
+    fun withSample(inputs: BarcodeInputs): BarcodeInputs = when (inputs.kind) {
+        CodeKind.TEXT -> if (inputs.text.isEmpty()) inputs.copy(text = SAMPLE_TEXT) else inputs
+        CodeKind.EAN13 -> if (inputs.ean.isEmpty()) inputs.copy(ean = SAMPLE_EAN) else inputs
+        CodeKind.CODE128 -> if (inputs.code128.isEmpty()) inputs.copy(code128 = SAMPLE_CODE128) else inputs
+        CodeKind.WIFI ->
+            if (inputs.ssid.isEmpty() && inputs.password.isEmpty()) {
+                inputs.copy(ssid = SAMPLE_SSID, password = SAMPLE_PASSWORD)
+            } else {
+                inputs
+            }
+    }
 
     // ── EAN-13 ──
 
@@ -219,7 +248,7 @@ object BarcodeMath {
     const val SUMMARY_MAX_CHARS = 40
 
     /**
-     * 读数区里那行内容摘要；结果无效时为 null（页面改写原因）。
+     * 读数区里那行内容摘要；结果无效时为 null（页面改写原因）。[inputs] 传实际编码的那份（示例内容已经填进去）。
      * Wi-Fi 只给名称（页面再加「Wi-Fi：」前缀），不显示密码；EAN-13 写补全后的 13 位并分组；
      * Code 128 照原样写（最多 32 个可打印字符，放得下一行，空格也要看得出）；其余写原文，过长中间省略。
      */
@@ -265,7 +294,8 @@ sealed interface InputHint {
     companion object {
         /**
          * 取哪条提示：WPA 密码长度可疑 > 全屏线太细 > 平常的用量提示（内容不合规时标成警示色）。
-         * 什么都没填、Wi-Fi 还没填名称都不算不合规：页面一打开就是这样，不该是警示色。
+         * 什么都没填、Wi-Fi 还没填名称都不算不合规，不该是警示色。
+         * [inputs] 传用户实际填的（不带示例内容）：用量按用户填的算，空着就是 0。
          * [fullscreenModulePx] 是全屏时每个模块的像素数，不知道时传 null。
          */
         fun of(inputs: BarcodeInputs, result: CodeResult, fullscreenModulePx: Int?): InputHint {
@@ -308,7 +338,7 @@ object BarcodeLayout {
     private const val BAR_SHORT_EDGE_FRACTION = 0.7f
 
     fun quietFor(kind: CodeKind): Int = when (kind) {
-        CodeKind.WIFI, CodeKind.TEXT -> QR_QUIET
+        CodeKind.TEXT, CodeKind.WIFI -> QR_QUIET
         CodeKind.EAN13 -> EAN_QUIET
         CodeKind.CODE128 -> CODE128_QUIET
     }

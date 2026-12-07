@@ -33,24 +33,44 @@ class BarcodeViewModelTest {
     }
 
     @Test
-    fun `starts on wifi with nothing to show`() = runTest(dispatcher) {
+    fun `starts on text showing the sample code`() = runTest(dispatcher) {
         val vm = viewModel()
         val state = vm.state.value
-        assertEquals(CodeKind.WIFI, state.inputs.kind)
-        assertEquals(CodeResult.Invalid(CodeIssue.WIFI_NO_SSID), state.result)
-        assertFalse(state.valid)
+        assertEquals(CodeKind.TEXT, state.inputs.kind)
+        // 输入框是空的，编进码里的是示例内容
+        assertEquals("", state.inputs.text)
+        assertEquals(BarcodeMath.SAMPLE_TEXT, state.shown.text)
+        assertTrue(state.result is CodeResult.Qr)
+        assertTrue(state.valid)
         assertFalse(state.fullscreen)
+    }
+
+    @Test
+    fun `every kind has a sample until something is typed`() = runTest(dispatcher) {
+        val vm = viewModel()
+        for (kind in CodeKind.entries) {
+            vm.selectKind(kind)
+            assertTrue("$kind", vm.state.value.valid)
+        }
+        vm.selectKind(CodeKind.CODE128)
+        assertEquals(BarcodeMath.SAMPLE_CODE128, (vm.state.value.result as CodeResult.Linear).text)
+        vm.setCode128("ABC")
+        assertEquals("ABC", (vm.state.value.result as CodeResult.Linear).text)
+        // 删光以后回到示例
+        vm.setCode128("")
+        assertEquals(BarcodeMath.SAMPLE_CODE128, (vm.state.value.result as CodeResult.Linear).text)
     }
 
     @Test
     fun `result follows the inputs`() = runTest(dispatcher) {
         val vm = viewModel()
+        vm.selectKind(CodeKind.WIFI)
         vm.setSsid("Home")
         assertEquals(CodeResult.Invalid(CodeIssue.WIFI_NO_PASSWORD), vm.state.value.result)
         vm.selectSecurity(WifiSecurity.OPEN)
         assertTrue(vm.state.value.result is CodeResult.Qr)
         vm.selectKind(CodeKind.EAN13)
-        assertEquals(CodeResult.Invalid(CodeIssue.EMPTY), vm.state.value.result)
+        assertEquals(BarcodeMath.SAMPLE_EAN, (vm.state.value.result as CodeResult.Linear).text)
         vm.setEan("６９０１２３４５６７８９")
         assertEquals("690123456789", vm.state.value.inputs.ean)
         assertEquals("6901234567892", (vm.state.value.result as CodeResult.Linear).text)
@@ -72,9 +92,10 @@ class BarcodeViewModelTest {
     @Test
     fun `fullscreen only with a valid code`() = runTest(dispatcher) {
         val vm = viewModel()
+        // 只有空白字符：不算没填，也生成不了
+        vm.setText("   ")
         vm.setFullscreen(true)
         assertFalse(vm.state.value.fullscreen)
-        vm.selectKind(CodeKind.TEXT)
         vm.setText("hello")
         vm.setFullscreen(true)
         assertTrue(vm.state.value.fullscreen)
@@ -101,7 +122,7 @@ class BarcodeViewModelTest {
         vm.selectKind(CodeKind.TEXT)
         vm.setText("hello")
         vm.setFullscreen(true)
-        vm.setText("")
+        vm.setText(" ")
         vm.setFullscreen(true)
         assertFalse(vm.state.value.fullscreen)
         assertFalse(vm.state.value.valid)

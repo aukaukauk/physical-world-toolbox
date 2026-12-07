@@ -28,10 +28,10 @@
     <!-- 类型 -->
     <string name="barcode_kind_title">类型</string>
     <string-array name="barcode_kinds">
-        <item>Wi-Fi</item>
         <item>文字</item>
         <item>EAN-13</item>
         <item>Code 128</item>
+        <item>Wi-Fi</item>
     </string-array>
 
     <!-- 内容 -->
@@ -96,7 +96,7 @@
     <string name="barcode_fullscreen_hint">点任意处退出</string>
 
     <!-- 说明卡 -->
-    <string name="barcode_info_does">把 Wi-Fi 配置、一段文字或一串数字编成二维码、EAN-13 或 Code 128，显示在屏幕上给别的设备扫。全部在本机生成，不联网、不保存。</string>
+    <string name="barcode_info_does">把一段文字、一串数字或 Wi-Fi 配置编成二维码、EAN-13 或 Code 128，显示在屏幕上给别的设备扫。没填内容时显示的是示例。全部在本机生成，不联网、不保存。</string>
     <string name="barcode_info_range">二维码最多 512 字节（约 170 个汉字）。EAN-13 是 12 位数字加 1 位校验位；UPC-A 前面补一个 0 就是 EAN-13。Code 128 最多 32 个英文、数字和符号。</string>
     <string name="barcode_info_caution">Wi-Fi 码里的密码是明文，扫到的人都能看到。只生成你自己的会员码、取件码，不提供批量生成。</string>
     <string name="barcode_info_failure">线太细时扫不出，页面会提示改用全屏。红光扫码枪对着反光的屏幕偶尔读不到。防窥膜、碎屏、亮度太低都会让识别变差。少数旧的扫码软件读不出带中文的二维码。</string>

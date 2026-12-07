@@ -14,12 +14,15 @@ import kotlinx.coroutines.flow.map
 /**
  * 条码生成的界面状态（纯数据）。
  *
- * @property result 和 [inputs] 对应的编码结果（同一次计算出来的，不会错位）。
+ * @property inputs 用户填的内容，输入框和用量提示用。
+ * @property shown 实际编码的内容：当前类型没填时是示例内容（[BarcodeMath.withSample]），摘要用。
+ * @property result 和 [shown] 对应的编码结果（同一次计算出来的，不会错位）。
  * @property fullscreen 全屏显示中。只有结果有效时才可能为 true。
  */
 data class BarcodeUiState(
     val inputs: BarcodeInputs = BarcodeInputs(),
-    val result: CodeResult = BarcodeEncoder.build(inputs),
+    val shown: BarcodeInputs = BarcodeMath.withSample(inputs),
+    val result: CodeResult = BarcodeEncoder.build(shown),
     val fullscreen: Boolean = false,
 ) {
     val valid: Boolean get() = result !is CodeResult.Invalid
@@ -35,11 +38,14 @@ class BarcodeViewModel(compute: CoroutineDispatcher = Dispatchers.Default) : Vie
     private val fullscreenRequested = MutableStateFlow(false)
 
     private val encoded = inputs
-        .map { it to BarcodeEncoder.build(it) }
+        .map {
+            val shown = BarcodeMath.withSample(it)
+            Triple(it, shown, BarcodeEncoder.build(shown))
+        }
         .flowOn(compute)
 
-    val state: StateFlow<BarcodeUiState> = combine(encoded, fullscreenRequested) { (input, result), full ->
-        BarcodeUiState(input, result, fullscreen = full && result !is CodeResult.Invalid)
+    val state: StateFlow<BarcodeUiState> = combine(encoded, fullscreenRequested) { (input, shown, result), full ->
+        BarcodeUiState(input, shown, result, fullscreen = full && result !is CodeResult.Invalid)
     }.stateInScreen(viewModelScope, BarcodeUiState())
 
     fun selectKind(kind: CodeKind) = edit { it.copy(kind = kind) }

@@ -156,7 +156,7 @@ fun BarcodeScreen(
     val result = state.result
     val grid = result.grid
     val fullscreenPx = grid?.let { BarcodeLayout.fullscreenModulePx(inputs.kind, it, screen) }
-    val summary = BarcodeMath.summary(inputs, result)
+    val summary = BarcodeMath.summary(state.shown, result)
     val description = summary?.let { stringResource(R.string.barcode_preview_description, displaySummary(inputs.kind, it)) }
     val focus = LocalFocusManager.current
     val keyboard = LocalSoftwareKeyboardController.current
@@ -210,6 +210,7 @@ fun BarcodeScreen(
             )
         },
     ) {
+        // 码直接画在分类色上，不垫白底（浅色底上的黑模块照样能扫）；全屏时才是白底。
         // 能不能生成、为什么不能，写在预览下面那一行；版本、字符数在下面的参数格和提示里
         InstrumentPanel(containerColor = category.container, verticalArrangement = Arrangement.spacedBy(12.dp)) {
             var previewSize by remember { mutableStateOf(IntSize.Zero) }
@@ -218,8 +219,6 @@ fun BarcodeScreen(
                 Modifier
                     .fillMaxWidth()
                     .height(if (inputs.kind.isQr) QrPreviewHeight else LinearPreviewHeight)
-                    .clip(ToolboxTheme.shapes.viewfinder)
-                    .background(Color.White)
                     .onSizeChanged { previewSize = it }
                     .semantics { if (grid == null) contentDescription = emptyDescription },
             ) {
@@ -229,6 +228,7 @@ fun BarcodeScreen(
                         quiet = BarcodeLayout.quietFor(inputs.kind),
                         modifier = Modifier.fillMaxSize(),
                         contentDescription = description,
+                        background = Color.Transparent,
                     )
                 }
             }
@@ -430,7 +430,7 @@ private fun issueText(kind: CodeKind, invalid: CodeResult.Invalid): String = whe
         when (kind) {
             CodeKind.EAN13 -> R.string.barcode_issue_empty_ean
             CodeKind.CODE128 -> R.string.barcode_issue_empty_code128
-            CodeKind.WIFI, CodeKind.TEXT -> R.string.barcode_issue_empty_text
+            CodeKind.TEXT, CodeKind.WIFI -> R.string.barcode_issue_empty_text
         },
     )
     CodeIssue.TOO_LONG -> stringResource(
@@ -583,9 +583,14 @@ private fun BarcodePreviewFrame(inputs: BarcodeInputs) {
     }
 }
 
+@Preview(name = "文字 · 示例", widthDp = 390, heightDp = 1100)
+@Composable
+private fun BarcodeSamplePreview() = BarcodePreviewFrame(BarcodeInputs())
+
 @Preview(name = "Wi-Fi · 有效", widthDp = 390, heightDp = 1400)
 @Composable
-private fun BarcodeWifiPreview() = BarcodePreviewFrame(BarcodeInputs(ssid = "Home-5G", password = "correct horse"))
+private fun BarcodeWifiPreview() =
+    BarcodePreviewFrame(BarcodeInputs(kind = CodeKind.WIFI, ssid = "Home-5G", password = "correct horse"))
 
 @Preview(name = "EAN-13 · 缺位", widthDp = 390, heightDp = 1100)
 @Composable
