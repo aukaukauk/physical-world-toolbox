@@ -119,6 +119,7 @@ object ToolCatalog {
         Tool(
             ToolId.QR_TRANSFER, R.string.tool_qr_transfer, R.string.tool_qr_transfer_blurb, LIGHT_COLOR, E,
             optionalPermissions = setOf(CAMERA),
+            implemented = true,
         ),
 
         // ── 声音 ──
@@ -176,6 +177,7 @@ object ToolCatalog {
             ToolId.RADIO_CLOCK, R.string.tool_radio_clock, R.string.tool_radio_clock_blurb, SOUND, E,
             optionalPermissions = setOf(LOCATION_PRECISE),
             requires = listOf(needs(Hardware.SPEAKER)),
+            implemented = true,
         ),
 
         // ── 运动与姿态 ──
@@ -296,6 +298,7 @@ object ToolCatalog {
             permissions = setOf(LOCATION_PRECISE),
             sources = listOf(DataSourceId.GNSS, DataSourceId.ACCELEROMETER),
             requires = listOf(needs(Hardware.GNSS), needs(Hardware.ACCELEROMETER)),
+            implemented = true,
         ),
         Tool(
             ToolId.GNSS_TIME, R.string.tool_gnss_time, R.string.tool_gnss_time_blurb, POSITION, M,
@@ -314,6 +317,7 @@ object ToolCatalog {
         gnss(
             ToolId.DUAL_FREQ, R.string.tool_dual_freq, R.string.tool_dual_freq_blurb,
             extraSources = listOf(DataSourceId.GNSS_MEASUREMENTS),
+            implemented = true,
         ).copy(tag = R.string.tool_dual_freq_tag),
 
         // ── 无线信号 ──
@@ -384,6 +388,7 @@ object ToolCatalog {
             permissions = setOf(NEARBY_DEVICES),
             sources = listOf(DataSourceId.BLUETOOTH),
             requires = listOf(needs(Hardware.BLUETOOTH_LE)),
+            implemented = true,
         ),
         Tool(
             ToolId.BLE_BEACON, R.string.tool_ble_beacon, R.string.tool_ble_beacon_blurb, WIRELESS, E,
