@@ -20,13 +20,16 @@ import kotlin.math.abs
 /**
  * 频闪检测的界面状态（纯数据）。
  *
- * @property verdict 最近一次（稳定的）判断；停止后保留，显示为「上次结果」。
+ * @property running 正在分析画面。页面打开、相机就绪后自动开始。
+ * @property paused 用户点了「暂停检测」。暂停期间回到页面也不会自动开始，点「继续检测」才开始。
+ * @property verdict 最近一次（稳定的）判断；暂停后保留。
  * @property readoutNanos 卷帘读出时间（第一行到最后一行开始曝光的时间）。
  * @property readoutEstimated 相机不报告读出时间，按帧时长估计的（频率误差会大很多）。
  * @property manualUnsupported 这颗摄像头不能手动设曝光时间：自动曝光会把闪烁抹平，测不了。
  */
 data class FlickerUiState(
     val running: Boolean = false,
+    val paused: Boolean = false,
     val lens: CameraLens = CameraLens.BACK,
     val verdict: FlickerVerdict? = null,
     val exposureNanos: Long? = null,
@@ -40,15 +43,13 @@ data class FlickerUiState(
     /** 在检测，但还没有结果。 */
     val collecting: Boolean get() = running && verdict == null
 
-    /** 光线不足、曝光被加长以后，能测的最高频率变低了；没加长时为 null。 */
-    val reducedLimitHz: Double?
-        get() = exposureNanos
-            ?.takeIf { it > FlickerExposureLimits.TARGET_EXPOSURE_NANOS * 1.2 }
-            ?.let { FlickerMath.upperLimitHz(it * 1e-9) }
+    /** 当前曝光下能测到的最高频率；光线不足、曝光被加长以后会变低。 */
+    val upperLimitHz: Double?
+        get() = exposureNanos?.let { FlickerMath.upperLimitHz(it * 1e-9) }
 }
 
 /**
- * 频闪检测。相机手动曝光（约 1/4000 s）、帧时长 37.3 ms；分析线程上每帧算每行的平均线性亮度，
+ * 频闪检测。相机就绪后自动开始，用户可以暂停。相机手动曝光（约 1/4000 s）、帧时长 37.3 ms；分析线程上每帧算每行的平均线性亮度，
  * 检测中每 0.5 秒用最近 12 帧分析一次（[FlickerMath]），连续两次结论一致才更新界面。
  * 画面亮度由 [FlickerExposureLimits] 自动调。
  */
@@ -74,6 +75,9 @@ class FlickerViewModel : ViewModel() {
 
     @Volatile
     private var running = false
+
+    /** 用户点了暂停（只在主线程上读写）。 */
+    private var userPaused = false
 
     /** 开始、换镜头时加一；分析线程看到后清空累积的帧。 */
     @Volatile
@@ -115,6 +119,7 @@ class FlickerViewModel : ViewModel() {
         exposure = start
         apply(start)
         _state.update { it.copy(manualUnsupported = false, exposureNanos = start.exposureNanos, iso = start.iso) }
+        resume()
     }
 
     private fun apply(e: FlickerExposure) {
@@ -125,28 +130,38 @@ class FlickerViewModel : ViewModel() {
         )
     }
 
-    /** 开始 / 停止检测。停止后保留结果（「上次结果」）。 */
+    /** 暂停 / 继续检测（底部按钮）。暂停后保留结果。 */
     fun toggle() {
         if (running) {
+            userPaused = true
             stop()
+            _state.update { it.copy(paused = true) }
         } else {
-            if (limits == null) return
-            generation++
-            running = true
-            _state.update { it.copy(running = true, verdict = null) }
+            userPaused = false
+            _state.update { it.copy(paused = false) }
+            resume()
         }
     }
 
-    /** 停止检测（离开页面、退到后台时也调用）。 */
+    /** 相机就绪、用户没暂停时开始检测（相机打开后、回到页面时调用）；已经在测就不动。 */
+    fun resume() {
+        if (running || userPaused || limits == null) return
+        generation++
+        running = true
+        _state.update { it.copy(running = true, verdict = null) }
+    }
+
+    /** 停止分析（退到后台、离开页面时调用）；不算用户暂停，回来后会自动继续。 */
     fun stop() {
         if (!running) return
         running = false
         _state.update { it.copy(running = false) }
     }
 
-    /** 前后镜头切换：停止检测、清空结果，相机按新镜头重新打开。 */
+    /** 前后镜头切换：清空结果，相机按新镜头重新打开，打开后自动开始。 */
     fun switchLens() {
         running = false
+        userPaused = false
         generation++
         info = null
         limits = null

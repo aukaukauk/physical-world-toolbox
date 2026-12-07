@@ -103,8 +103,9 @@ class FlickerExposureTest {
     fun uiStateFlags() {
         assertTrue(FlickerUiState(running = true).collecting)
         assertFalse(FlickerUiState(running = true, verdict = FlickerVerdict.None).collecting)
-        assertNull(FlickerUiState(exposureNanos = 250_000).reducedLimitHz)
-        assertEquals(764.0, FlickerUiState(exposureNanos = 1_000_000).reducedLimitHz!!, 1.0)
+        assertNull(FlickerUiState().upperLimitHz)
+        assertEquals(FlickerMath.MAX_HZ, FlickerUiState(exposureNanos = 250_000).upperLimitHz!!, 0.0)
+        assertEquals(764.0, FlickerUiState(exposureNanos = 1_000_000).upperLimitHz!!, 1.0)
         val r = FlickerResult(100.0, 0.3, 0.1, 0.15, 0.9)
         assertEquals(r, FlickerUiState(verdict = FlickerVerdict.Detected(r)).result)
         assertNull(FlickerUiState(verdict = FlickerVerdict.TooDark).result)

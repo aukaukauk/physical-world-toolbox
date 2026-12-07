@@ -1,5 +1,6 @@
 package dev.toolbox.ui.components
 
+import androidx.compose.animation.Crossfade
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -106,6 +107,24 @@ fun CameraViewfinder(
                     .padding(start = 14.dp, top = 12.dp),
             )
         }
+    }
+}
+
+/**
+ * 取景框左上角的蓝色角标（inkFill 底、onInk 字），放在 [CameraViewfinder] 的 content 里。
+ * [text] 为 null 时不显示；换字、出现、消失都按状态变化淡入淡出。
+ */
+@Composable
+fun BoxScope.ViewfinderBadge(text: String?) {
+    Crossfade(
+        targetState = text,
+        modifier = Modifier
+            .align(Alignment.TopStart)
+            .padding(12.dp),
+        animationSpec = ToolboxTheme.motion.stateChange(),
+        label = "viewfinder-badge",
+    ) { t ->
+        if (t != null) StatusChip(t, ToolboxTheme.colors.inkFill, ToolboxTheme.colors.onInk)
     }
 }
 

@@ -7,34 +7,24 @@
     <string name="flicker_rationale">频闪检测需要用摄像头看画面上的明暗条纹。只在这一页打开时使用，不保存画面。</string>
 
     <string name="flicker_status_running">检测中</string>
-    <string name="flicker_status_last">上次结果</string>
-    <string name="flicker_status_idle">未开始</string>
+    <string name="flicker_status_paused">已暂停</string>
     <string name="flicker_viewfinder_description">相机画面。灯在闪时，画面上会出现横向的明暗条纹。</string>
 
     <string name="flicker_unit">Hz</string>
     <string name="flicker_none">未检测到闪烁</string>
     <string name="flicker_too_dark">光线太暗</string>
     <string name="flicker_collecting">正在检测…</string>
-    <string name="flicker_hint_idle">对准灯照亮的白墙、白纸，或屏幕的白色区域，拿稳后点「开始检测」。</string>
-    <string name="flicker_hint_collecting">拿稳，大约 1 秒出结果。</string>
-    <string name="flicker_hint_none">闪烁幅度低于约 0.5%，或者画面里的条纹不像闪烁。</string>
-    <string name="flicker_hint_too_dark">感光度和曝光都已调到最大，画面还是太暗。靠近光源，或对准更亮的地方。</string>
     <string name="flicker_unsupported">这颗摄像头不能手动设定曝光时间，自动曝光会把闪烁抹平，测不了。可以试试切换镜头。</string>
     <string name="flicker_reading_description">闪烁频率约 %1$s 赫兹，调制深度 %2$s，闪烁指数 %3$s</string>
 
-    <string name="flicker_capture">曝光 %1$s\u00A0s · ISO\u00A0%2$d</string>
-    <string name="flicker_readout">读\u2060出\u00A0%1$s\u00A0ms</string>
-    <string name="flicker_readout_estimated">读\u2060出\u00A0%1$s\u00A0ms（估计，频率误差会更\u2060大）</string>
-    <string name="flicker_upper_limit">光线不足，曝光已加长，现在最高能测约 %1$s\u00A0Hz</string>
-
-    <string name="flicker_frequency">频率</string>
     <string name="flicker_depth">调制深度</string>
     <string name="flicker_index">闪烁指数</string>
+    <string name="flicker_exposure">曝光 s</string>
+    <string name="flicker_iso">ISO</string>
+    <string name="flicker_upper_limit">上限 Hz</string>
 
-    <string name="flicker_reference_text">50\u00A0Hz 交流电地区的灯常见 100\u00A0Hz 闪烁。用 PWM 调光的屏幕常见 240–480\u00A0Hz，亮度越低越明显。</string>
-
-    <string name="flicker_start">开始检测</string>
-    <string name="flicker_stop">停止检测</string>
+    <string name="flicker_pause">暂停检测</string>
+    <string name="flicker_resume">继续检测</string>
     <string name="flicker_switch_lens">切换镜头</string>
 
     <string name="flicker_info_what">灯或屏幕是否在高频闪烁，以及闪烁频率。</string>
