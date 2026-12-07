@@ -19,7 +19,7 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
 /**
- * 色彩侦测的界面状态（纯数据）。
+ * 取色的界面状态（纯数据）。
  *
  * @property color 当前显示的颜色：冻结时是冻结那一刻（或从历史里点开）的颜色；还没取到时为 null。
  * @property luma 取样区的平均亮度 Y（0..255），判断太暗 / 过曝用。
@@ -45,7 +45,7 @@ data class ColorPickUiState(
 }
 
 /**
- * 色彩侦测。[analyzer] 在相机的分析线程上取画面中心一小块的平均 YUV（不做整帧 RGB 转换），
+ * 取色。[analyzer] 在相机的分析线程上取画面中心一小块的平均 YUV（不做整帧 RGB 转换），
  * 平滑后最多每秒 8 次交给界面。
  */
 class ColorPickViewModel : ViewModel() {

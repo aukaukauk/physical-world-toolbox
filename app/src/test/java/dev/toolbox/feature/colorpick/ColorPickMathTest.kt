@@ -71,10 +71,13 @@ class ColorPickMathTest {
     @Test
     fun formatsValues() {
         val c = Rgb(0x5E, 0x8D, 0xB5)
-        assertEquals("94 141 181", ColorPickMath.rgbText(c))
+        assertEquals(listOf("94", "141", "181"), ColorPickMath.rgbParts(c))
         val hsl = ColorMath.rgbToHsl(c)
-        assertEquals("208° 37%", ColorPickMath.hueSaturationText(hsl))
+        assertEquals(listOf("208", "37", "54"), ColorPickMath.hslParts(hsl))
         assertEquals("54%", ColorPickMath.percentText(hsl.l))
+        // 两张卡每列都不超过三位数（列宽按「888」算）
+        assertEquals(listOf("255", "255", "255"), ColorPickMath.rgbParts(Rgb(255, 255, 255)))
+        assertEquals(listOf("0", "100", "50"), ColorPickMath.hslParts(ColorMath.rgbToHsl(Rgb(255, 0, 2))))
         assertEquals("100%", ColorPickMath.percentText(ColorMath.relativeLuminance(Rgb(255, 255, 255))))
     }
 
@@ -111,14 +114,13 @@ class ColorPickMathTest {
 
     @Test
     fun copiedHslMatchesWhatTheCardsShow() {
-        // 复制的数和 HSL 那格显示的（「211° 93%」「明度 47%」）逐个一致
+        // 复制的数和 RGB、HSL 两张卡上显示的逐个一致
         for (r in 0..255 step 17) for (g in 0..255 step 17) for (b in 0..255 step 17) {
             val c = Rgb(r, g, b)
             val hsl = ColorMath.rgbToHsl(c)
-            val (h, s) = ColorPickMath.hueSaturationText(hsl).split(" ")
-            val expected = "hsl(${h.removeSuffix("°")}, $s, ${ColorPickMath.percentText(hsl.l)})"
-            assertEquals(expected, ColorPickMath.copyText(c, ColorFormat.HSL))
-            assertEquals("rgb(${ColorPickMath.rgbText(c).replace(" ", ", ")})", ColorPickMath.copyText(c, ColorFormat.RGB))
+            val (h, s, l) = ColorPickMath.hslParts(hsl)
+            assertEquals("hsl($h, $s%, $l%)", ColorPickMath.copyText(c, ColorFormat.HSL))
+            assertEquals("rgb(${ColorPickMath.rgbParts(c).joinToString(", ")})", ColorPickMath.copyText(c, ColorFormat.RGB))
         }
     }
 

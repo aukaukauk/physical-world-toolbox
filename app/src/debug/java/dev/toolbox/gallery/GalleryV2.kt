@@ -187,7 +187,7 @@ internal fun V2Sections() {
         TileGrid(itemCount = 7, widenLast = true) { i ->
             when (i) {
                 0 -> ToolTile("测光表", "", {}, liveValue = lux, accentColor = cats.light.container, wide = isWide)
-                1 -> ToolTile("色彩侦测", "取色，RGB / HEX", {}, wide = isWide)
+                1 -> ToolTile("取色", "相机取色，HEX / RGB / HSL", {}, wide = isWide)
                 2 -> ToolTile("AR 测量", "距离、面积", {}, requirement = "需 ARCore", wide = isWide)
                 3 -> ToolTile("Wi-Fi RTT 测距", "", {}, requirement = "需路由器支持 802.11mc", wide = isWide)
                 4 -> ToolTile("频闪检测", "灯和屏幕的 PWM", {}, status = ToolTileStatus.Todo, statusLabel = "待做", wide = isWide)
