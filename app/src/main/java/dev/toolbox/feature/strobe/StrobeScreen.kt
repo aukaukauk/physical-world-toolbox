@@ -1,4 +1,4 @@
-﻿package dev.toolbox.feature.strobe
+package dev.toolbox.feature.strobe
 
 import android.app.Activity
 import android.content.Context
@@ -18,6 +18,8 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
@@ -45,10 +47,17 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
@@ -60,6 +69,8 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.toggleableState
+import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
@@ -89,6 +100,7 @@ import dev.toolbox.ui.components.ReadingCardRow
 import dev.toolbox.ui.components.ReadingCardSize
 import dev.toolbox.ui.components.SecondaryActionButton
 import dev.toolbox.ui.components.StepperRow
+import dev.toolbox.ui.components.pressable
 import dev.toolbox.ui.components.ToolActionRow
 import dev.toolbox.ui.components.ToolScaffold
 import dev.toolbox.ui.components.scrollEdgeFade
@@ -182,7 +194,7 @@ fun StrobeScreen(
     onStep: (up: Boolean) -> Unit,
     onSelectSource: (StrobeSource) -> Unit,
     onSelectDuty: (Int) -> Unit,
-    onConfirm: () -> Unit,
+    onConfirm: (dontRemind: Boolean) -> Unit,
     onCancelConfirm: () -> Unit,
     onAskRpm: (Boolean) -> Unit,
     onRpm: (Double) -> Unit,
@@ -243,14 +255,16 @@ fun StrobeScreen(
                 ),
             )
             if (state.askingConfirm) {
+                var dontRemind by rememberSaveable { mutableStateOf(false) }
                 StrobeSheet(
                     title = stringResource(R.string.strobe_confirm_title),
                     confirmText = stringResource(R.string.strobe_confirm_ok),
                     cancelText = stringResource(R.string.strobe_confirm_cancel),
-                    onConfirm = onConfirm,
+                    onConfirm = { onConfirm(dontRemind) },
                     onCancel = onCancelConfirm,
                 ) {
                     Text(stringResource(R.string.strobe_confirm_text), style = typography.body, color = colors.onInk)
+                    DontRemindRow(checked = dontRemind, onCheckedChange = { dontRemind = it })
                 }
             }
             if (state.askingRpm) RpmSheet(currentHz = state.hz, onRpm = onRpm, onCancel = { onAskRpm(false) })
@@ -263,7 +277,7 @@ fun StrobeScreen(
             }
         },
     ) {
-        // 主读数区加高：频率和加减在正中，小灯钉在右上角，不占一行
+        // 主读数区加高：大数字在正中（下面的说明垂在下方），小灯钉在右上角，不占一行
         InstrumentPanel(containerColor = category.container) {
             Box(Modifier.fillMaxWidth().height(PanelBodyHeight)) {
                 Lamp(lampOn = lampOn, running = state.running, modifier = Modifier.align(Alignment.TopEnd))
@@ -272,7 +286,7 @@ fun StrobeScreen(
                     caption = stringResource(R.string.strobe_hz_caption, StrobeMath.rpm(state.hz)),
                     onDecrement = { onStep(false) },
                     onIncrement = { onStep(true) },
-                    modifier = Modifier.align(Alignment.Center),
+                    modifier = Modifier.align(Alignment.Center).offset(y = NumberOffset),
                     canDecrement = state.canDecrease,
                     canIncrement = state.canIncrease,
                     valueStyle = typography.readingStepperLarge,
@@ -313,6 +327,9 @@ fun StrobeScreen(
 
 /** 主读数区里放频率的那一块多高：频率上下留出空白，居中。 */
 private val PanelBodyHeight = 160.dp
+
+/** 整行往下挪半行说明的高度，让大数字本身落在正中。 */
+private val NumberOffset = 10.dp
 
 /** 右上角的小灯：闪光灯模式跟着每个开关边沿亮灭（只重画，不重组）；屏幕模式运行中常亮。 */
 @Composable
@@ -388,6 +405,45 @@ private fun StrobeSheet(
                 )
             }
         }
+    }
+}
+
+/** 确认卡上的「不再提醒」勾选框：整行可点（≥ 48 dp），读屏念成复选框。 */
+@Composable
+private fun DontRemindRow(checked: Boolean, onCheckedChange: (Boolean) -> Unit) {
+    val colors = ToolboxTheme.colors
+    val category = Category.LIGHT_COLOR.color
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(min = 48.dp)
+            .pressable(role = Role.Checkbox) { onCheckedChange(!checked) }
+            .semantics { toggleableState = ToggleableState(checked) },
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Canvas(Modifier.size(22.dp)) {
+            val corner = CornerRadius(6.dp.toPx())
+            if (checked) {
+                drawRoundRect(category.container, cornerRadius = corner)
+                val tick = Path().apply {
+                    moveTo(size.width * 0.26f, size.height * 0.52f)
+                    lineTo(size.width * 0.43f, size.height * 0.69f)
+                    lineTo(size.width * 0.75f, size.height * 0.34f)
+                }
+                drawPath(tick, colors.ink, style = Stroke(2.5.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
+            } else {
+                val w = 2.dp.toPx()
+                drawRoundRect(
+                    colors.onInk,
+                    topLeft = Offset(w / 2, w / 2),
+                    size = Size(size.width - w, size.height - w),
+                    cornerRadius = corner,
+                    style = Stroke(w),
+                )
+            }
+        }
+        Text(stringResource(R.string.strobe_confirm_dont_remind), style = ToolboxTheme.typography.body, color = colors.onInk)
     }
 }
 

@@ -31,6 +31,7 @@
     <string name="strobe_confirm_text">快速闪光可能诱发光敏性癫痫。有相关病史的人不要使用，也不要对着别人的眼睛闪。点屏幕空白处或按返回键可以随时停止。</string>
     <string name="strobe_confirm_ok">我已了解，开始</string>
     <string name="strobe_confirm_cancel">取消</string>
+    <string name="strobe_confirm_dont_remind">不再提醒</string>
 
     <string name="strobe_rpm_title">对准转速</string>
     <string name="strobe_rpm_text">输入转速（次/分），换算成闪烁频率。闪烁频率等于每秒转数时，转动的物体看起来静止。</string>
@@ -44,6 +45,6 @@
 
     <string name="strobe_info_does">让闪光灯或屏幕按设定频率闪烁，配合观察转动的物体。</string>
     <string name="strobe_info_range">0.5–60\u00A0Hz，闪光灯一般只能到 15\u00A0Hz 左右。</string>
-    <string name="strobe_info_caution">上限受闪光灯响应速度和屏幕刷新率限制。闪光灯模式下占空比越小，亮灯时间越短，能跟上的频率越低。</string>
+    <string name="strobe_info_caution">快速闪光可能诱发光敏性癫痫。上限受闪光灯响应速度和屏幕刷新率限制。闪光灯模式下占空比越小，亮灯时间越短，能跟上的频率越低。</string>
     <string name="strobe_info_failure">闪光灯过热时系统会自动降亮度或关闭。</string>
 </resources>
