@@ -291,6 +291,31 @@ internal object ColorTempMath {
         else -> 3
     }
 
+    /** 四档参照各自的典型色温（暖白灯、中性白灯、白天日光、阴天），和 [referenceIndex] 的分档一一对应。 */
+    val REFERENCE_KELVIN = listOf(2700.0, 4000.0, 5500.0, 6500.0)
+
+    /**
+     * 黑体在色温 [kelvin] 下的颜色，做参照色块用：xy → XYZ → 线性 sRGB，按最大的通道拉满亮度，
+     * 再编码成 sRGB（不透明 ARGB）。只表示光的颜色，不表示亮度；6500 K 附近接近白色。
+     */
+    fun kelvinArgb(kelvin: Double): Int {
+        val uv = planckUv(kelvin)
+        val xy = uvToXy(uv[0], uv[1])
+        val xyz = xyToXyz(xy[0], xy[1])
+        val linear = doubleArrayOf(
+            3.2406 * xyz[0] - 1.5372 * xyz[1] - 0.4986 * xyz[2],
+            -0.9689 * xyz[0] + 1.8758 * xyz[1] + 0.0415 * xyz[2],
+            0.0557 * xyz[0] - 0.2040 * xyz[1] + 1.0570 * xyz[2],
+        )
+        val max = linear.max()
+        val channels = linear.map { c ->
+            val l = (c / max).coerceIn(0.0, 1.0)
+            val e = if (l <= 0.0031308) 12.92 * l else 1.055 * l.pow(1 / 2.4) - 0.055
+            (e * 255).roundToInt().coerceIn(0, 255)
+        }
+        return (0xFF shl 24) or (channels[0] shl 16) or (channels[1] shl 8) or channels[2]
+    }
+
     /** 刻度条上的位置：2000 K 在左端，10000 K 在右端。 */
     fun scalePosition(kelvin: Double): Float =
         ((kelvin - RANGE_LOW_K) / (RANGE_HIGH_K - RANGE_LOW_K)).toFloat().coerceIn(0f, 1f)
