@@ -2,6 +2,8 @@ package dev.toolbox.feature.colorgen
 
 import dev.toolbox.core.camera.ColorMath
 import dev.toolbox.core.camera.Rgb
+import kotlin.math.abs
+import kotlin.math.roundToInt
 
 /** RGB 三个通道。 */
 enum class Channel { R, G, B }
@@ -30,23 +32,18 @@ sealed interface HexCommit {
     data object Invalid : HexCommit
 }
 
-/** 颜色发生器的纯计算：预设、粘贴和输入框的解析、输入框和当前颜色的同步、文字配色、亮度档。 */
-internal object ColorGenMath {
+/**
+ * 调色板用的 HSV：[h] 色相 0–360（不含 360），[s] 饱和度、[v] 明度都是 0–1。
+ * 用浮点存，拖动时不会因为每次取整到 RGB 而漂移。
+ */
+data class Hsv(val h: Float, val s: Float, val v: Float)
 
-    /** 十二个预设色（设计稿的顺序）。 */
-    val PRESETS: List<Rgb> = listOf(
-        "#FFFFFF", "#FF3B30", "#34C759", "#0A84FF", "#FFD60A", "#FF9F0A",
-        "#BF5AF2", "#64D2FF", "#8E8E93", "#1C1C1E", "#FFB3C1", "#A2845E",
-    ).map { ColorMath.parseHex(it)!! }
+/** 颜色发生器的纯计算：粘贴和输入框的解析、输入框和当前颜色的同步、文字配色、调色板。 */
+internal object ColorGenMath {
 
     /** 文字用的深色（ToolboxColors.ink）。 */
     private val INK = Rgb(0x14, 0x18, 0x1F)
     private val WHITE = Rgb(255, 255, 255)
-
-    /** 亮度档：10%–100%，每档 10%。 */
-    const val BRIGHTNESS_MIN = 10
-    const val BRIGHTNESS_MAX = 100
-    const val BRIGHTNESS_STEP = 10
 
     fun channel(c: Rgb, ch: Channel): Int = when (ch) {
         Channel.R -> c.r
@@ -73,9 +70,6 @@ internal object ColorGenMath {
         val withWhite = ColorMath.contrastRatio(bg, ColorMath.relativeLuminance(WHITE))
         return withInk >= withWhite
     }
-
-    /** 预设里和它完全一样的那个；没有时为 −1。 */
-    fun presetIndex(c: Rgb): Int = PRESETS.indexOf(c)
 
     // ── 粘贴 ──
 
@@ -188,11 +182,11 @@ internal object ColorGenMath {
         resync(text, focused, parseInput(text, final = false), color, color.hex)
 
     /**
-     * 输入框和当前颜色的同步：颜色变了（点预设、粘贴、在另一个框里改）时，
+     * 输入框和当前颜色的同步：颜色变了（拖调色板、粘贴、在另一个框里改）时，
      * - 没在输入的框一律换成新值的写法；
      * - 正在输入的框，里面的内容已经就是这个值（颜色正是这个框刚改出来的）时不动，
      *   这样「007」不会被改成「7」，光标也不会跳；
-     * - 正在输入、内容却不是这个值（越界的数、没输完的 HEX，或者用户在别处点了预设），换成新值：以最后一次操作为准。
+     * - 正在输入、内容却不是这个值（越界的数、没输完的 HEX，或者用户在别处拖了调色板），换成新值：以最后一次操作为准。
      *
      * 颜色没变时不调用：用户在框里删成空、输到一半，都不会被打断。
      */
@@ -202,18 +196,57 @@ internal object ColorGenMath {
         else -> formatted
     }
 
-    // ── 亮度 ──
+    // ── 调色板（HSV） ──
+
+    /** RGB → HSV。灰色（没有色相）时色相为 0。 */
+    fun hsvOf(c: Rgb): Hsv {
+        val r = c.r / 255f
+        val g = c.g / 255f
+        val b = c.b / 255f
+        val max = maxOf(r, g, b)
+        val min = minOf(r, g, b)
+        val d = max - min
+        val h = when {
+            d == 0f -> 0f
+            max == r -> 60f * (((g - b) / d) % 6f)
+            max == g -> 60f * ((b - r) / d + 2f)
+            else -> 60f * ((r - g) / d + 4f)
+        }
+        return Hsv(if (h < 0f) h + 360f else h, if (max == 0f) 0f else d / max, max)
+    }
+
+    /** HSV → RGB，各通道四舍五入。 */
+    fun rgbOf(hsv: Hsv): Rgb {
+        val h = ((hsv.h % 360f) + 360f) % 360f / 60f
+        val s = hsv.s.coerceIn(0f, 1f)
+        val v = hsv.v.coerceIn(0f, 1f)
+        val c = v * s
+        val x = c * (1f - abs(h % 2f - 1f))
+        val m = v - c
+        val (r, g, b) = when (h.toInt()) {
+            0 -> Triple(c, x, 0f)
+            1 -> Triple(x, c, 0f)
+            2 -> Triple(0f, c, x)
+            3 -> Triple(0f, x, c)
+            4 -> Triple(x, 0f, c)
+            else -> Triple(c, 0f, x)
+        }
+        fun ch(f: Float) = ((f + m) * 255f).roundToInt().coerceIn(0, 255)
+        return Rgb(ch(r), ch(g), ch(b))
+    }
 
     /**
-     * 从「跟随系统」第一次按加 / 减时用的固定档位。不从系统亮度设置推：Android 9 起设置值和亮度滑条不是线性关系，
-     * 有的厂商范围大于 255，自动亮度开着时也对不上，推出来的起点可能突然很亮或很暗。
+     * 当前颜色换成了 [c]（手动输入、粘贴）时调色板该显示的 HSV。
+     * [previous] 换算出来正好是 [c] 时原样保留（拖动时不来回跳）；
+     * 新颜色是灰色时保留原来的色相，是黑色时保留原来的色相和饱和度，色相条和方块不会突然跳到红色。
      */
-    const val BRIGHTNESS_START = 50
-
-    /** 亮度加减一档。[current] 为 null 表示还在跟随系统，这时不论加减都先到 [BRIGHTNESS_START]。 */
-    fun stepBrightness(current: Int?, up: Boolean): Int {
-        if (current == null) return BRIGHTNESS_START
-        val next = current + if (up) BRIGHTNESS_STEP else -BRIGHTNESS_STEP
-        return next.coerceIn(BRIGHTNESS_MIN, BRIGHTNESS_MAX)
+    fun follow(c: Rgb, previous: Hsv): Hsv {
+        if (rgbOf(previous) == c) return previous
+        val next = hsvOf(c)
+        return when {
+            next.v == 0f -> next.copy(h = previous.h, s = previous.s)
+            next.s == 0f -> next.copy(h = previous.h)
+            else -> next
+        }
     }
 }

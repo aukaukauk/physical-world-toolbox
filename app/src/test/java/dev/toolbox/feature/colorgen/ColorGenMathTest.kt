@@ -11,14 +11,11 @@ import org.junit.Test
 
 class ColorGenMathTest {
 
-    @Test
-    fun presetsMatchDesignOrder() {
-        assertEquals(12, ColorGenMath.PRESETS.size)
-        assertEquals("#FFFFFF", ColorGenMath.PRESETS.first().hex)
-        assertEquals("#A2845E", ColorGenMath.PRESETS.last().hex)
-        assertEquals(3, ColorGenMath.presetIndex(Rgb(0x0A, 0x84, 0xFF)))
-        assertEquals(-1, ColorGenMath.presetIndex(Rgb(1, 2, 3)))
-    }
+    /** 测试用的一组颜色：黑白灰和各种色相。 */
+    private val samples = listOf(
+        "#FFFFFF", "#FF3B30", "#34C759", "#0A84FF", "#FFD60A", "#FF9F0A",
+        "#BF5AF2", "#64D2FF", "#8E8E93", "#1C1C1E", "#FFB3C1", "#A2845E",
+    ).map { Rgb(it.substring(1, 3).toInt(16), it.substring(3, 5).toInt(16), it.substring(5, 7).toInt(16)) }
 
     @Test
     fun channelEditsAreClamped() {
@@ -56,22 +53,9 @@ class ColorGenMathTest {
     }
 
     @Test
-    fun brightnessSteps() {
-        // 第一次调整：不论加减都先到固定的起点档，不从系统亮度设置推
-        assertEquals(ColorGenMath.BRIGHTNESS_START, ColorGenMath.stepBrightness(null, up = true))
-        assertEquals(ColorGenMath.BRIGHTNESS_START, ColorGenMath.stepBrightness(null, up = false))
-        assertEquals(70, ColorGenMath.stepBrightness(60, up = true))
-        assertEquals(50, ColorGenMath.stepBrightness(60, up = false))
-        assertEquals(100, ColorGenMath.stepBrightness(100, up = true))
-        assertEquals(10, ColorGenMath.stepBrightness(10, up = false))
-    }
-
-    @Test
     fun uiStateDerivations() {
         val s = ColorGenUiState(color = Rgb(1, 2, 3))
         assertEquals(2, ColorGenMath.channel(s.color, Channel.G))
-        assertEquals(-1, s.presetIndex)
-        assertEquals(0, ColorGenUiState(color = ColorGenMath.PRESETS.first()).presetIndex)
     }
 
     // ── 粘贴 ──
@@ -157,7 +141,7 @@ class ColorGenMathTest {
 
     @Test
     fun copiedHexAndRgbPasteBack() {
-        val all = ColorGenMath.PRESETS + listOf(Rgb(0, 0, 0), Rgb(1, 2, 3), Rgb(0xE8, 0xD3, 0x97))
+        val all = samples + listOf(Rgb(0, 0, 0), Rgb(1, 2, 3), Rgb(0xE8, 0xD3, 0x97))
         for (c in all) {
             assertEquals(c, ColorGenMath.parseColorText(c.hex))
             assertEquals(c, ColorGenMath.parseColorText("rgb(${c.r}, ${c.g}, ${c.b})"))
@@ -203,7 +187,7 @@ class ColorGenMathTest {
 
     @Test
     fun channelFieldFollowsColorWhenNotTyping() {
-        // 点了预设、粘贴、在别的框里改了：没在输入的框跟着变
+        // 拖了调色板、粘贴、在别的框里改了：没在输入的框跟着变
         assertEquals("34", ColorGenMath.resyncChannel("12", focused = false, value = 34))
         // 离开输入框时，越界的、空着的都恢复成当前值；前导零也规整掉
         assertEquals("30", ColorGenMath.resyncChannel("300", focused = false, value = 30))
@@ -218,7 +202,7 @@ class ColorGenMathTest {
         // 颜色正是这个框刚改出来的：框里的写法不动（不把「007」改成「7」，光标不跳）
         assertNull(ColorGenMath.resyncChannel("007", focused = true, value = 7))
         assertNull(ColorGenMath.resyncChannel("25", focused = true, value = 25))
-        // 正在输入时别处改了颜色（点了预设、粘贴）：以新颜色为准
+        // 正在输入时别处改了颜色（拖了调色板、粘贴）：以新颜色为准
         assertEquals("255", ColorGenMath.resyncChannel("25", focused = true, value = 255))
         assertEquals("255", ColorGenMath.resyncChannel("300", focused = true, value = 255))
         assertEquals("40", ColorGenMath.resyncChannel("", focused = true, value = 40))
@@ -233,7 +217,7 @@ class ColorGenMathTest {
         assertNull(ColorGenMath.resyncHex("#E8D397", focused = false, color = yellow))
         // 正在输入：刚输满 6 位、颜色就是它，不动
         assertNull(ColorGenMath.resyncHex("#E8D397", focused = true, color = yellow))
-        // 正在输入、还没输完时点了预设：换成新颜色
+        // 正在输入、还没输完时拖了调色板：换成新颜色
         assertEquals("#FF3B30", ColorGenMath.resyncHex("#E8D3", focused = true, color = red))
         assertEquals("#FF3B30", ColorGenMath.resyncHex("#E8D397", focused = true, color = red))
     }
@@ -245,7 +229,7 @@ class ColorGenMathTest {
         assertEquals(Rgb(0xE8, 0xD3, 0x97), ColorGenMath.rgbOf(0xFFE8D397.toInt()))
         // 透明度不管
         assertEquals(Rgb(0x12, 0x34, 0x56), ColorGenMath.rgbOf(0x00123456))
-        for (c in ColorGenMath.PRESETS) assertEquals(c, ColorGenMath.rgbOf(c.argb))
+        for (c in samples) assertEquals(c, ColorGenMath.rgbOf(c.argb))
     }
 
     @Test
@@ -254,10 +238,33 @@ class ColorGenMathTest {
         // 默认的光与色（首页那块黄色）
         assertEquals(Rgb(0xE8, 0xD3, 0x97), ColorGenMath.rgbOf(DefaultCategoryColors.light.container.toArgb()))
         assertEquals(7, theme.size)
-        // 七个各不相同，也不和常用色重复：选中时只有一格亮
         assertEquals(7, theme.toSet().size)
-        assertTrue(theme.none { it in ColorGenMath.PRESETS })
         // 进页面时（光的黄色）读数用深色字
         assertTrue(ColorGenMath.textOnInk(theme.first()))
+    }
+
+    @Test
+    fun hsvRoundTrips() {
+        for (c in samples) assertEquals(c, ColorGenMath.rgbOf(ColorGenMath.hsvOf(c)))
+        assertEquals(Rgb(255, 0, 0), ColorGenMath.rgbOf(Hsv(0f, 1f, 1f)))
+        assertEquals(Rgb(0, 255, 0), ColorGenMath.rgbOf(Hsv(120f, 1f, 1f)))
+        assertEquals(Rgb(0, 0, 255), ColorGenMath.rgbOf(Hsv(240f, 1f, 1f)))
+        assertEquals(Rgb(255, 0, 255), ColorGenMath.rgbOf(Hsv(300f, 1f, 1f)))
+        assertEquals(Rgb(255, 0, 0), ColorGenMath.rgbOf(Hsv(360f, 1f, 1f)))
+        assertEquals(Hsv(240f, 1f, 1f), ColorGenMath.hsvOf(Rgb(0, 0, 255)))
+        assertEquals(Hsv(0f, 0f, 1f), ColorGenMath.hsvOf(Rgb(255, 255, 255)))
+    }
+
+    @Test
+    fun followKeepsHueForGrayAndBlack() {
+        val blue = Hsv(220f, 0.8f, 0.9f)
+        // 拖出来的颜色回到这里：原样保留
+        assertEquals(blue, ColorGenMath.follow(ColorGenMath.rgbOf(blue), blue))
+        // 灰色：色相不跳
+        assertEquals(Hsv(220f, 0f, 0.5019608f), ColorGenMath.follow(Rgb(128, 128, 128), blue))
+        // 黑色：色相和饱和度都留着
+        assertEquals(Hsv(220f, 0.8f, 0f), ColorGenMath.follow(Rgb(0, 0, 0), blue))
+        // 有颜色的：直接换
+        assertEquals(Hsv(0f, 1f, 1f), ColorGenMath.follow(Rgb(255, 0, 0), blue))
     }
 }
