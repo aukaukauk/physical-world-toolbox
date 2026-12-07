@@ -1,7 +1,6 @@
 package dev.toolbox.feature.colortemp
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -207,7 +206,7 @@ fun ColorTempScreen(
 
 /**
  * 常见光源：四档（和右上角「≈ 参照」同一套分档，[ColorTempMath.referenceIndex]），每档一个色块和典型色温，
- * 当前读数所在的那一档垫浅灰底。色块是黑体在这个色温下的颜色；6500 K 接近白色，所以色块都描一圈细边。
+ * 当前读数所在的那一档垫浅灰底。色块是黑体在这个色温下的颜色，不描边。
  */
 @Composable
 private fun SourceList(current: Int?) {
@@ -240,7 +239,6 @@ private fun SourceList(current: Int?) {
                             .size(28.dp)
                             .clip(ToolboxTheme.shapes.swatch)
                             .background(Color(ColorTempMath.kelvinArgb(kelvin)))
-                            .border(1.dp, colors.track, ToolboxTheme.shapes.swatch)
                             .clearAndSetSemantics {},
                     )
                     Text(
