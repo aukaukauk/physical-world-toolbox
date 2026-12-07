@@ -213,8 +213,8 @@ fun ColorPickScreen(
                     if (hint != null) stringResource(R.string.colorpick_viewfinder_with_hint, base, stringResource(hint)) else base
                 }
                 CameraViewfinder(
-                    // 画面出来以后不再标「相机画面」；打开中照旧写一句
-                    label = if (camera is CameraStatus.Open) null else stringResource(R.string.camera_opening),
+                    // 画面出来以后不再标「相机画面」；打开中照旧写一句。左上角挂着角标时（例如冻结着回到前台）不写，免得叠在一起
+                    label = if (camera is CameraStatus.Open || badge != null) null else stringResource(R.string.camera_opening),
                     overlay = ViewfinderOverlay.SampleRing { ringColor },
                     contentDescription = viewfinderDescription,
                 ) {
@@ -301,7 +301,7 @@ fun ColorPickScreen(
 }
 
 /**
- * 取景框右上角的状态小标签（冻结 / 太暗 / 过曝）：深蓝底白字，和底部主按钮同色。出现和消失淡入淡出；
+ * 取景框左上角的状态小标签（冻结 / 太暗 / 过曝）：深蓝底白字，和底部主按钮同色。出现和消失淡入淡出；
  * 按状态种类切换，不按读数。
  */
 @Composable
@@ -309,7 +309,7 @@ private fun BoxScope.CornerBadge(text: String?) {
     Crossfade(
         targetState = text,
         modifier = Modifier
-            .align(Alignment.TopEnd)
+            .align(Alignment.TopStart)
             .padding(12.dp),
         animationSpec = ToolboxTheme.motion.stateChange(),
         label = "colorpick-badge",
