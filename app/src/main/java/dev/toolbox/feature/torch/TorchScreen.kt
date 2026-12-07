@@ -215,29 +215,9 @@ fun TorchScreen(
                 }
                 Lamp(lit = state.lit, modifier = Modifier.align(Alignment.TopEnd))
             }
-            // 开灯失败的原因（相机被占用等）连同上面的间距一起展开、收起
-            FollowedBy(
-                value = state.failure,
-                gap = PanelGap,
-                above = {
-                    Text(
-                        text = panelLine(state),
-                        style = typography.bodyStrong,
-                        color = category.onContainerSecondary,
-                    )
-                },
-            ) { f ->
-                Text(
-                    stringResource(
-                        when (f) {
-                            TorchFailure.IN_USE -> R.string.torch_failed_in_use
-                            TorchFailure.DISABLED -> R.string.torch_failed_disabled
-                            TorchFailure.NO_FLASH, TorchFailure.ERROR -> R.string.torch_failed_error
-                        },
-                    ),
-                    style = typography.label,
-                    color = colors.ink,
-                )
+            // 不能调亮度、开灯失败都不另写一行：相机被占用时左上角的警示已经说明了
+            panelLine(state)?.let { line ->
+                Text(text = line, style = typography.bodyStrong, color = category.onContainerSecondary)
             }
         }
         // 换模式时摩尔斯码输入卡、速度卡连同上面的间距一起展开、收起；外层列的固定间距不跳
@@ -283,9 +263,9 @@ fun TorchScreen(
 }
 
 @Composable
-private fun panelLine(state: TorchUiState): String = when (state.mode) {
+private fun panelLine(state: TorchUiState): String? = when (state.mode) {
     TorchMode.STEADY ->
-        if (state.supportsLevels) stringResource(R.string.torch_level_line, state.segment, state.segments) else stringResource(R.string.torch_no_levels)
+        if (state.supportsLevels) stringResource(R.string.torch_level_line, state.segment, state.segments) else null
     TorchMode.MORSE -> {
         val symbols = state.symbols
         val sending = state.sending
