@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.Text
@@ -71,7 +72,6 @@ import dev.toolbox.ui.components.LabelLineStyle
 import dev.toolbox.ui.components.NumericText
 import dev.toolbox.ui.components.PrimaryActionButton
 import dev.toolbox.ui.components.SecondaryActionButton
-import dev.toolbox.ui.components.SmallPillButton
 import dev.toolbox.ui.components.StatusChip
 import dev.toolbox.ui.components.ToolActionRow
 import dev.toolbox.ui.components.ToolScaffold
@@ -295,14 +295,22 @@ fun ColorPickScreen(
         ControlCard(
             title = stringResource(R.string.colorpick_history),
             modifier = Modifier.animateContentSize(ToolboxTheme.motion.layoutChange()),
-            // 一直放着，没有历史时不可用：标题这一行高度不跟着变
+            // 纯文字的「清空」，不画按钮底色；可点区域仍有 48 dp 高。一直放着，没有历史时变淡、不可点
             trailing = {
-                SmallPillButton(
-                    text = stringResource(R.string.colorpick_history_clear),
-                    onClick = onClearHistory,
-                    enabled = state.history.isNotEmpty(),
-                    containerColor = colors.track,
-                )
+                val canClear = state.history.isNotEmpty()
+                Box(
+                    Modifier
+                        .heightIn(min = ToolboxDimens.MinTouchTarget)
+                        .pressable(enabled = canClear, onClickLabel = stringResource(R.string.colorpick_history_clear_action), onClick = onClearHistory)
+                        .padding(horizontal = 4.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        stringResource(R.string.colorpick_history_clear),
+                        style = typography.pillButton,
+                        color = if (canClear) colors.ink else colors.inkSecondary.copy(alpha = DISABLED_ALPHA),
+                    )
+                }
             },
         ) {
             HistoryGrid(state.history, onPickHistory)
@@ -474,6 +482,9 @@ private fun HistoryGrid(history: List<Rgb>, onPick: (Int) -> Unit) {
 }
 
 private const val HISTORY_COLUMNS = 4
+
+/** 「清空」不可点时的文字透明度。 */
+private const val DISABLED_ALPHA = 0.45f
 
 // ── 预览 ──
 
