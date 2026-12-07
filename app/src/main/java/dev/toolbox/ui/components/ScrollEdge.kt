@@ -47,9 +47,10 @@ import kotlin.math.roundToInt
  *   滚回顶部时又消失。12 dp 不超过工具页内容离顶栏的距离（块间距 12 / 14），所以内容滚到顶栏下沿时过渡已经是满的。
  * - 模糊带：上面浮着顶栏时（[barPx]，工具页）是顶栏那一截再往下伸出 [ScrollEdge.BarOverhang]（12 dp），内容从返回按钮和标题后面滚过，
  *   到标题下面才完全清楚；没有顶栏时高 [ScrollEdge.FadeHeight]。
- *   带子下沿清晰，往上模糊半径按 smoothstep 变大，最上沿是带高的 25%（[ScrollEdge.edgeRadiusPx]）。
+ *   带子下沿清晰，往上模糊从下沿一进来就开始、越往上越重（[ScrollEdge.blurAt]），最上沿是带高的 25%（[ScrollEdge.edgeRadiusPx]）。
  *   上面再盖一层底色，最上沿完全是底色，看不出滚动区的边。有顶栏时（[ScrollEdge.barVeilAt]）顶栏那一截里不低于 [ScrollEdge.TITLE_VEIL]，
  *   深色块滚到标题后面时标题照样看得清，到伸出的那一截才淡到 0；没有顶栏时按 [ScrollEdge.veilAt]。
+ *   底色一路往上变浓、中间不停：停住的那一截看着像一层雾，雾里的内容反而比下面清楚。
  * - 只模糊这一条：内容录进一层，带子下面照常画这一层（裁掉带子那一截），带子里再把它画进一层只有带子大小的图层，在图层上按位置模糊，
  *   画的时候裁回带子：模糊不溢到滚动区上面（状态栏后面始终是纯底色）。
  *   Android 13 起用 Compose 的渐进模糊（[BlurRadiusSpec]），每一行的半径连续变化；Android 12 叠几张不同半径的模糊，
@@ -150,8 +151,15 @@ internal object ScrollEdge {
     /** 淡出带的竖向渐变色标：同一个颜色，不透明度按 [opacityAt] 从 1 降到 0。 */
     fun colorStops(color: Color): Array<Pair<Float, Color>> = stops(color) { opacityAt(it) }
 
-    /** 模糊带里离上边缘 [fraction]（0–1）处的模糊半径，占最上沿半径的比例：上沿 1，下沿 0，中间 smoothstep。 */
-    fun blurAt(fraction: Float): Float = 1f - smoothstep(fraction)
+    /**
+     * 模糊带里离上边缘 [fraction]（0–1）处的模糊半径，占最上沿半径的比例：上沿 1，下沿 0。
+     * 下沿一进来就开始模糊、越往上越重，到上沿变平（1 − f²）。不用两头平的 smoothstep：
+     * 那样带子下面三成几乎不模糊，底色却已经盖上来，内容在半透明的底色里还是清楚的，模糊全挤在上面被底色盖住的地方。
+     */
+    fun blurAt(fraction: Float): Float {
+        val f = fraction.coerceIn(0f, 1f)
+        return 1f - f * f
+    }
 
     /**
      * 没有顶栏的模糊带上面盖的底色的不透明度：上沿 1（滚动区的边看不出来），下沿 0，比淡出带（[opacityAt]）浓。
@@ -167,14 +175,22 @@ internal object ScrollEdge {
 
     /**
      * 浮着顶栏的模糊带上面盖的底色的不透明度。[fraction] 是离带子上沿的位置（0–1），[barFraction] 是顶栏下沿在带子里的位置。
-     * 顶栏那一截从 1 按 smoothstep 降到 [TITLE_VEIL]，下面伸出的那一截（[BarOverhang]）再按 smoothstep 从 [TITLE_VEIL] 降到 0；
-     * 两段在顶栏下沿都是平的，接在一起看不出折角。标题的字总在顶栏里，大字体、两行标题时顶栏变高也一样，后面的底色不低于 [TITLE_VEIL]。
-     * 默认 68 dp 的顶栏：顶栏中间 0.7，标题中线附近约 0.57，标题字的下沿约 0.46，模糊过的内容在标题后面依稀可见。
+     * 从带子下沿往上一路变浓、中间不停：下面伸出的那一截（[BarOverhang]）从 0 慢慢起来，到顶栏下沿是 [TITLE_VEIL]（t²），
+     * 顶栏那一截接着往上变浓到 1，起头快、到上沿变平（1 − (1 − s)²）。不让两段在顶栏下沿都变平：那样有一截停在 [TITLE_VEIL]，
+     * 看着像一层雾，雾里只轻轻模糊过的内容反而显得比下面清楚，从无到有的过渡也生硬。
+     * 标题的字总在顶栏里，大字体、两行标题时顶栏变高也一样，后面的底色不低于 [TITLE_VEIL]。
+     * 默认 68 dp 的顶栏：顶栏中间约 0.85，标题中线附近约 0.75，标题字的下沿约 0.6，模糊过的内容在标题后面依稀可见。
      */
     fun barVeilAt(fraction: Float, barFraction: Float): Float = when {
-        fraction < barFraction -> 1f - (1f - TITLE_VEIL) * smoothstep(fraction / barFraction)
+        fraction < barFraction -> {
+            val s = 1f - fraction / barFraction
+            TITLE_VEIL + (1f - TITLE_VEIL) * (1f - (1f - s) * (1f - s))
+        }
         barFraction >= 1f -> TITLE_VEIL
-        else -> TITLE_VEIL * (1f - smoothstep((fraction - barFraction) / (1f - barFraction)))
+        else -> {
+            val t = ((1f - fraction) / (1f - barFraction)).coerceIn(0f, 1f)
+            TITLE_VEIL * t * t
+        }
     }
 
     /**

@@ -75,9 +75,11 @@ class ScrollEdgeTest {
     fun `the blur is strongest at the top and gone at the bottom of the band`() {
         assertEquals(1f, ScrollEdge.blurAt(0f))
         assertEquals(0f, ScrollEdge.blurAt(1f))
-        // 两头平缓：带子下沿刚进来的内容几乎不模糊，看不出模糊从哪一行开始
-        assertTrue(ScrollEdge.blurAt(0.875f) < 0.1f)
-        assertTrue(ScrollEdge.blurAt(0.125f) > 0.9f)
+        // 下沿一进来就开始模糊：带子下面那一截不能几乎不模糊（不然半透明底色里的内容反而显得清楚）
+        assertEquals(0.234375f, ScrollEdge.blurAt(0.875f), 1e-6f)
+        assertTrue(ScrollEdge.blurAt(0.75f) > 0.4f)
+        // 到上沿变平
+        assertTrue(ScrollEdge.blurAt(0.125f) > 0.98f)
         var last = 1f
         for (i in 0..100) {
             val b = ScrollEdge.blurAt(i / 100f)
@@ -147,6 +149,12 @@ class ScrollEdgeTest {
         // 两段在顶栏下沿接得上，没有台阶
         assertEquals(ScrollEdge.TITLE_VEIL, ScrollEdge.barVeilAt(split - 1e-4f, split), 1e-3f)
         assertEquals(ScrollEdge.TITLE_VEIL, ScrollEdge.barVeilAt(split + 1e-4f, split), 1e-3f)
+        // 顶栏下沿两边都还在变：不停在 TITLE_VEIL 上（停住的那一截看着像一层雾）
+        val step = 2f / 80f
+        assertTrue(ScrollEdge.barVeilAt(split - step, split) > ScrollEdge.TITLE_VEIL + 0.02f)
+        assertTrue(ScrollEdge.barVeilAt(split + step, split) < ScrollEdge.TITLE_VEIL - 0.1f)
+        // 下沿慢慢起来
+        assertTrue(ScrollEdge.barVeilAt(1f - step, split) < 0.05f)
         var last = 1f
         for (i in 0..400) {
             val f = i / 400f
