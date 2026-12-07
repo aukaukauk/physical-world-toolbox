@@ -21,7 +21,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 /** 手电的模式。 */
-enum class TorchMode { STEADY, SOS, MORSE }
+enum class TorchMode { STEADY, MORSE }
 
 /**
  * 手电的界面状态（纯数据）。
@@ -31,7 +31,7 @@ enum class TorchMode { STEADY, SOS, MORSE }
  * @property segment 亮度条上选的段（从 1 数，共 [segments] 段），对应的设备档见 [TorchLevels]。
  * @property lit 系统报告的闪光灯实际状态。
  * @property available 系统说现在能不能点（别的应用占着相机时为 false）。
- * @property active 用户打开了（常亮，或正在发 SOS / 摩尔斯码）。
+ * @property active 用户打开了（常亮，或正在发摩尔斯码）。
  * @property failure 上一次点灯失败的原因。
  * @property sendingIndex 正在发的字在 [symbols] 里的下标；没在发时为 −1。
  */
@@ -54,8 +54,7 @@ data class TorchUiState(
     val wpm: Int get() = SPEEDS_WPM[speedIndex]
     val symbols: List<MorseSymbol>
         get() = when (mode) {
-            TorchMode.SOS -> Morse.SOS
-            TorchMode.MORSE -> Morse.encode(morseText)
+            TorchMode.MORSE -> Morse.message(morseText)
             TorchMode.STEADY -> emptyList()
         }
     val sending: MorseSymbol? get() = symbols.getOrNull(sendingIndex)
@@ -136,7 +135,7 @@ class TorchViewModel(context: Context) : ViewModel() {
         }
     }
 
-    /** 主按钮：常亮模式开 / 关；SOS、摩尔斯码模式开始 / 停止发送。 */
+    /** 主按钮：常亮模式开 / 关；摩尔斯码模式开始 / 停止发送。 */
     fun toggle() {
         if (controls.value.active) stopAll() else start()
     }
@@ -185,12 +184,12 @@ class TorchViewModel(context: Context) : ViewModel() {
                 report(r)
                 if (r is TorchResult.Failed) controls.update { it.copy(active = false) }
             }
-            TorchMode.SOS, TorchMode.MORSE -> sendPattern(c, claim)
+            TorchMode.MORSE -> sendPattern(c, claim)
         }
     }
 
     private fun sendPattern(c: Controls, claim: Long): Job {
-        val symbols = if (c.mode == TorchMode.SOS) Morse.SOS else Morse.encode(c.morseText)
+        val symbols = Morse.message(c.morseText)
         val unit = Morse.unitNanos(TorchUiState.SPEEDS_WPM[c.speedIndex])
         val level = levelOf(c)
         val edges = Morse.edges(symbols, unit, repeat = true).iterator()

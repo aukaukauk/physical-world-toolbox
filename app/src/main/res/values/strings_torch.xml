@@ -7,7 +7,6 @@
 
     <string-array name="torch_modes">
         <item>常亮</item>
-        <item>SOS</item>
         <item>摩尔斯码</item>
     </string-array>
     <string name="torch_mode_title">模式</string>
@@ -19,7 +18,6 @@
     <string name="torch_lamp_off">闪光灯灭着</string>
     <string name="torch_level_line">亮度 %1$d / %2$d</string>
     <string name="torch_no_levels">这台手机的闪光灯不能调亮度</string>
-    <string name="torch_sos_line">· · · − − − · · ·　一直循环</string>
     <string name="torch_sending_line">%1$s　第 %2$d / %3$d 个字</string>
     <string name="torch_ready_line">按下开始，循环发送</string>
     <string name="torch_morse_empty">先输入要发送的内容</string>
@@ -42,8 +40,6 @@
     </string-array>
     <string name="torch_speed_caption">速度（词/分）</string>
 
-    <string name="torch_usage">离开本页、切到后台或锁屏时手电会立即关闭。闪光灯长时间点亮会发热，系统可能自动降低亮度或关掉它。</string>
-
     <string name="torch_turn_on">打开手电</string>
     <string name="torch_turn_off">关闭手电</string>
     <string name="torch_start_sending">开始发送</string>
@@ -51,8 +47,8 @@
 
     <string name="torch_no_flash">本机没有闪光灯，手电无法使用。</string>
 
-    <string name="torch_info_does">点亮闪光灯当手电；或者按国际摩尔斯码的标准时长循环发出 SOS 或自定内容。</string>
-    <string name="torch_info_range">常亮、SOS、摩尔斯码三种模式。摩尔斯码支持字母、数字和常用标点，速度 5、8、12 词/分（一个点 240、150、100\u00A0ms）。Android 13 起，闪光灯支持多档亮度时可以分 5 段调亮度（最高一段是闪光灯的最大亮度；闪光灯不到 5 档时按实际档数分）。</string>
+    <string name="torch_info_does">点亮闪光灯当手电；或者按国际摩尔斯码的标准时长循环发出一段内容，默认是 SOS（按遇险信号的连发方式，三个字母之间不停顿）。</string>
+    <string name="torch_info_range">常亮、摩尔斯码两种模式。摩尔斯码支持字母、数字和常用标点，速度 5、8、12 词/分（一个点 240、150、100\u00A0ms）。Android 13 起，闪光灯支持多档亮度时可以分 5 段调亮度（最高一段是闪光灯的最大亮度；闪光灯不到 5 档时按实际档数分）。</string>
     <string name="torch_info_caution">离开本页、切到后台或锁屏时立即关闭。手电亮着时打开本 app 的相机工具，手电会被关掉。</string>
     <string name="torch_info_failure">别的应用正在用相机时点不亮；闪光灯过热时系统会降低亮度或关闭。</string>
 </resources>

@@ -69,7 +69,6 @@ import dev.toolbox.ui.components.HeroReading
 import dev.toolbox.ui.components.InfoSheet
 import dev.toolbox.ui.components.InfoSheetRow
 import dev.toolbox.ui.components.InstrumentPanel
-import dev.toolbox.ui.components.NoteBar
 import dev.toolbox.ui.components.OptionGroup
 import dev.toolbox.ui.components.PrimaryActionButton
 import dev.toolbox.ui.components.StatusChip
@@ -190,7 +189,6 @@ fun TorchScreen(
         InstrumentPanel(containerColor = category.container, verticalArrangement = Arrangement.spacedBy(12.dp)) {
             val hero = when (state.mode) {
                 TorchMode.STEADY -> stringResource(if (state.active) R.string.torch_state_on else R.string.torch_state_off)
-                TorchMode.SOS -> "SOS"
                 TorchMode.MORSE -> state.sending?.text ?: state.symbols.firstOrNull { !it.isSpace }?.text ?: stringResource(R.string.value_missing)
             }
             val description = when (state.mode) {
@@ -281,7 +279,6 @@ fun TorchScreen(
                 LevelBar(segment = state.segment, count = state.segments, onSelect = onSelectSegment)
             }
         }
-        NoteBar(text = stringResource(R.string.torch_usage), label = stringResource(R.string.ui_note_caution))
     }
 }
 
@@ -289,7 +286,6 @@ fun TorchScreen(
 private fun panelLine(state: TorchUiState): String = when (state.mode) {
     TorchMode.STEADY ->
         if (state.supportsLevels) stringResource(R.string.torch_level_line, state.segment, state.segments) else stringResource(R.string.torch_no_levels)
-    TorchMode.SOS -> stringResource(R.string.torch_sos_line)
     TorchMode.MORSE -> {
         val symbols = state.symbols
         val sending = state.sending
@@ -456,7 +452,7 @@ private fun TorchMorsePreview() = TorchPreviewFrame(
 
 @Preview(name = "相机被占用", widthDp = 390, heightDp = 844)
 @Composable
-private fun TorchBusyPreview() = TorchPreviewFrame(TorchUiState(mode = TorchMode.SOS, available = false, failure = TorchFailure.IN_USE))
+private fun TorchBusyPreview() = TorchPreviewFrame(TorchUiState(available = false, failure = TorchFailure.IN_USE))
 
 @Preview(name = "没有闪光灯", widthDp = 390, heightDp = 844)
 @Composable
