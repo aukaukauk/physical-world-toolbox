@@ -369,10 +369,10 @@ fun formatDronePosition(latitude: Double?, longitude: Double?): String? {
 }
 
 /** 高度取整：「50 m」「−12 m」。 */
-fun formatDroneMeters(meters: Double?): String? = meters?.let { "${signed(it.roundToLong())} m" }
+fun formatDroneMeters(meters: Double?): String? = meters?.let { "${signed(it.roundToLong())}\u00A0m" }
 
 /** 水平速度一位小数：「10.0 m/s」。 */
-fun formatDroneSpeed(speed: Double?): String? = speed?.let { String.format(Locale.ROOT, "%.1f m/s", it) }
+fun formatDroneSpeed(speed: Double?): String? = speed?.let { String.format(Locale.ROOT, "%.1f\u00A0m/s", it) }
 
 /** 升降速度一位小数带正负号：「+2.0 m/s」「−1.5 m/s」；0 写「0.0 m/s」（不带负号）。 */
 fun formatDroneVerticalSpeed(speed: Double?): String? {
@@ -383,20 +383,20 @@ fun formatDroneVerticalSpeed(speed: Double?): String? {
         speed > 0 -> "+"
         else -> "−"
     }
-    return "$sign$text m/s"
+    return "$sign$text\u00A0m/s"
 }
 
 /** 航向取整：「215°」。 */
 fun formatDroneDirection(degrees: Double?): String? = degrees?.let { "${it.roundToInt()}°" }
 
 /** 信号：「−78 dBm」。 */
-fun formatDroneRssi(dbm: Int): String = "${signed(dbm.toLong())} dBm"
+fun formatDroneRssi(dbm: Int): String = "${signed(dbm.toLong())}\u00A0dBm"
 
 /** 距离：不足 1 km 写整数米（「111 m」），以上写一位小数的千米（「1.5 km」）。null 原样返回 null。 */
 fun formatDroneDistance(meters: Double?): String? {
     if (meters == null) return null
     val whole = meters.roundToLong()
-    return if (whole < 1_000) "$whole m" else String.format(Locale.ROOT, "%.1f km", meters / 1_000)
+    return if (whole < 1_000) "$whole\u00A0m" else String.format(Locale.ROOT, "%.1f\u00A0km", meters / 1_000)
 }
 
 /** 无人机到操作者的距离（m）：两个坐标都来自广播，缺一个为 null。 */

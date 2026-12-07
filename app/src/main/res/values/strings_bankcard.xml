@@ -5,7 +5,7 @@
     <string name="bankcard_info_title">说明卡</string>
     <string name="bankcard_close_info">关闭说明卡</string>
     <string name="bankcard_info_measures">读银行卡芯片对任何读卡器都公开的部分：卡组织、卡里的支付应用、有效期、卡号后四位，有的卡还给出交易计数、密码剩余次数、电子现金余额和最近的交易日志。</string>
-    <string name="bankcard_info_range">卡贴近手机背面 1–3 cm。NFC 天线的位置各机型不同，常在背面上部或中部，贴着慢慢移动找一找；读完之前别移开。</string>
+    <string name="bankcard_info_range">卡贴近手机背面 1–3\u00A0cm。NFC 天线的位置各机型不同，常在背面上部或中部，贴着慢慢移动找一找；读完之前别移开。</string>
     <string name="bankcard_info_caution">只读自己的卡。读到的内容只在这一页的内存里，不保存、不导出、不上传，离开页面就清掉；卡号只显示后四位，持卡人姓名不读。</string>
     <string name="bankcard_info_failure">纯磁条卡、关掉了闪付（非接）功能的卡读不到；手机钱包里的虚拟卡在另一台手机上，读不到；放在金属卡套或厚钱包里的卡、隔着金属手机壳都可能读不到。</string>
 
@@ -40,17 +40,17 @@
     <string name="bankcard_key_network">卡组织</string>
     <string name="bankcard_key_app">应用</string>
     <string name="bankcard_key_pan">卡号</string>
-    <string name="bankcard_pan_value">%1$s · 共 %2$d 位</string>
+    <string name="bankcard_pan_value">%1$s · 共\u00A0%2$d\u00A0位</string>
     <string name="bankcard_key_expiry">有效期至</string>
     <string name="bankcard_key_effective">生效日期</string>
     <string name="bankcard_key_country">发卡国家 / 地区</string>
     <string name="bankcard_key_atc">交易计数</string>
     <string name="bankcard_key_pin_tries">密码剩余次数</string>
-    <string name="bankcard_times">%1$d 次</string>
+    <string name="bankcard_times">%1$d\u00A0次</string>
     <string name="bankcard_key_cash">电子现金余额</string>
 
-    <string name="bankcard_amount_yuan">%1$s 元</string>
-    <string name="bankcard_amount_code">%1$s %2$s</string>
+    <string name="bankcard_amount_yuan">%1$s\u00A0元</string>
+    <string name="bankcard_amount_code">%1$s\u00A0%2$s</string>
     <string name="bankcard_amount_unknown">%1$s（货币 %2$s）</string>
 
     <string name="bankcard_network_unionpay">银联</string>
@@ -82,11 +82,11 @@
     <string name="bankcard_app_aid">应用标识 %1$s</string>
 
     <string name="bankcard_log_title">交易记录</string>
-    <string name="bankcard_log_count">%1$d 条</string>
+    <string name="bankcard_log_count">%1$d\u00A0条</string>
     <string name="bankcard_log_none">这张卡里没有可读的交易日志。多数信用卡和近几年发的借记卡都不存日\u2060志。</string>
     <string name="bankcard_log_empty">卡里的交易日志是空的。</string>
     <string name="bankcard_log_unreadable">卡里有交易日志，但读不出来，这里不猜。</string>
-    <string name="bankcard_log_partial">记录没读全：读日志时卡移开了。下面只有之前读到的 %1$d 条，把卡移开再贴一次可以重读。</string>
+    <string name="bankcard_log_partial">记录没读全：读日志时卡移开了。下面只有之前读到的 %1$d\u00A0条，把卡移开再贴一次可以重读。</string>
     <string name="bankcard_log_partial_none">读日志时卡移开了，一条记录都没读到。把卡移开再贴一次可以重读。</string>
     <string name="bankcard_tx_purchase">消费</string>
     <string name="bankcard_tx_cash">取现</string>

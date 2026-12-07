@@ -78,7 +78,7 @@ object NoiseFormat {
         if (text.length > PICK_SHORT_CHARS) text.take(PICK_SHORT_CHARS - 1) + ELLIPSIS else text
 
     /** 「50.3 %」。 */
-    fun percent(ones: Int, n: Int): String = String.format(Locale.ROOT, "%.1f", 100.0 * ones / n) + " %"
+    fun percent(ones: Int, n: Int): String = String.format(Locale.ROOT, "%.1f", 100.0 * ones / n) + "\u00A0%"
 
     /** 带符号的 z：「+2.1」「−0.9」。 */
     fun z(value: Double): String {

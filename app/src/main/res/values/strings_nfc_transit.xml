@@ -29,7 +29,7 @@
     <string name="nfc_transit_cause_out_of_time">读得太久，先停了</string>
     <string name="nfc_transit_cause_implausible">读到的数不合常理，可能是这张卡的格式和预期不一样</string>
     <string name="nfc_transit_gap_field">%1$s没读到：%2$s。</string>
-    <string name="nfc_transit_gap_tx">记录没读全：%1$s。下面只有出错前读到的 %2$d 条，余额不受影响。把卡移开再贴一次可以重读。</string>
+    <string name="nfc_transit_gap_tx">记录没读全：%1$s。下面只有出错前读到的 %2$d\u00A0条，余额不受影响。把卡移开再贴一次可以重读。</string>
     <string name="nfc_transit_gap_tx_skipped">余额没读成，记录没有接着读。把卡移开再贴一次可以重读。</string>
 
     <!-- 读到的卡 -->

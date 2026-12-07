@@ -54,7 +54,7 @@ fun BankCardUiState.outcomeHaptic(): HapticKind? = when (result) {
 }
 
 /** 卡号只显示后四位：「•••• 1234」（不换行）。 */
-fun maskedPan(last4: String): String = "•••• $last4"
+fun maskedPan(last4: String): String = "••••\u00A0$last4"
 
 /** 一笔金额的数字和单位。 */
 data class Money(val amount: String, val unit: MoneyUnit)

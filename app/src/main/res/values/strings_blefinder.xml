@@ -5,8 +5,8 @@
     <string name="blefinder_info_title">说明卡</string>
     <string name="blefinder_close_info">关闭说明卡</string>
     <string name="blefinder_info_what">用一台低功耗蓝牙设备的广播信号强度（RSSI，单位 dBm）判断你在靠近还是远离它：越近提示越急，信号比几秒前明显变强说「在变近」，变弱说「在变远」。</string>
-    <string name="blefinder_info_range">大约 −95 dBm（刚能收到，提示最慢，1.6 秒一下）到 −45 dBm（贴着了，0.12 秒一下）。室内一般十几米内收得到，隔一道墙少很多。</string>
-    <string name="blefinder_info_error">同一个位置信号也会上下跳 5–10 dB，人挡一下、手机换个朝向都会变。扫描每秒才更新一次，提示比走动慢 1–2 秒。给不出距离，也给不出方向。</string>
+    <string name="blefinder_info_range">大约 −95\u00A0dBm（刚能收到，提示最慢，1.6\u00A0秒一下）到 −45\u00A0dBm（贴着了，0.12\u00A0秒一下）。室内一般十几米内收得到，隔一道墙少很多。</string>
+    <string name="blefinder_info_error">同一个位置信号也会上下跳 5–10\u00A0dB，人挡一下、手机换个朝向都会变。扫描每秒才更新一次，提示比走动慢 1–2\u00A0秒。给不出距离，也给不出方向。</string>
     <string name="blefinder_info_failure">设备不广播时找不到：耳机放在盒里、手环连着手机时多数不发。设备换了广播地址、关机、离得太远时收不到。蓝牙关着、没有「附近设备」权限时扫描不了。</string>
 
     <string name="blefinder_rationale">蓝牙寻物需要「附近设备」权限来接收周围设备的广播，按信号强弱提示你在靠近还是远离。只在这一页打开时扫描，离开即停止；不连接设备，也不用来定位。</string>
@@ -27,22 +27,22 @@
     <string name="blefinder_chip_waiting">稍等</string>
     <string name="blefinder_chip_failed">没能开始</string>
     <string name="blefinder_pick_title">选要找的设备</string>
-    <string name="blefinder_pick_count">附近 %1$d 台</string>
+    <string name="blefinder_pick_count">附近 %1$d\u00A0台</string>
     <string name="blefinder_pick_count_none">还没有发现附近的设备</string>
     <string name="blefinder_pick_list_title">附近设备</string>
     <string name="blefinder_pick_list_caption">点一台开始找</string>
     <string name="blefinder_pick_empty">正在扫描，还没有收到附近低功耗蓝牙设备的广播。</string>
     <string name="blefinder_pick_starting">正在开始扫描…</string>
-    <string name="blefinder_pick_waiting">系统限制 30 秒内最多开始 5 次扫描，稍等几秒会自动开始。</string>
+    <string name="blefinder_pick_waiting">系统限制 30\u00A0秒内最多开始 5\u00A0次扫描，稍等几秒会自动开始。</string>
     <string name="blefinder_pick_failed">系统没能开始扫描，稍后自动重试。</string>
     <string name="blefinder_pick_failed_code">系统没能开始扫描（错误码 %1$d），稍后自动重试。</string>
-    <string name="blefinder_pick_footer_capped">只列出信号最强的 %1$d 台</string>
+    <string name="blefinder_pick_footer_capped">只列出信号最强的 %1$d\u00A0台</string>
     <string name="blefinder_pick_row_action">找这台设备</string>
-    <string name="blefinder_pick_row_description">%1$s，%2$s dBm</string>
+    <string name="blefinder_pick_row_description">%1$s，%2$s\u00A0dBm</string>
     <string name="blefinder_pick_note">把要找的东西先放在手边认一下：靠近它时信号最强的那一行就是。耳机放回盒里、手环连着手机时多数不广播，表里不会有。</string>
     <string name="blefinder_unnamed">未命名</string>
     <string name="blefinder_address_tail">…%1$s</string>
-    <string name="blefinder_dbm">%1$s dBm</string>
+    <string name="blefinder_dbm">%1$s\u00A0dBm</string>
 
     <!-- 寻找 -->
     <string name="blefinder_chip_settling">站着别动几秒</string>
@@ -50,18 +50,18 @@
     <string name="blefinder_chip_colder">在变远</string>
     <string name="blefinder_chip_steady">差不多</string>
     <string name="blefinder_chip_near">就在附近</string>
-    <string name="blefinder_chip_silent">已 %1$d 秒没收到</string>
+    <string name="blefinder_chip_silent">已 %1$d\u00A0秒没收到</string>
     <string name="blefinder_chip_paused">已暂停</string>
     <string name="blefinder_chip_blocked">暂停</string>
-    <string name="blefinder_reading_description">信号 %1$s dBm</string>
+    <string name="blefinder_reading_description">信号 %1$s\u00A0dBm</string>
     <string name="blefinder_reading_missing_description">现在收不到这台设备的信号</string>
     <string name="blefinder_best">这次最强</string>
     <string name="blefinder_now">现在</string>
     <string name="blefinder_interval">提示间隔</string>
-    <string name="blefinder_interval_value">%1$s 秒</string>
-    <string name="blefinder_chart_title">信号 · 最近 60 秒</string>
-    <string name="blefinder_chart_legend">−100 到 −40 dBm</string>
-    <string name="blefinder_chart_description">要找的设备最近 60 秒的信号强度曲线</string>
+    <string name="blefinder_interval_value">%1$s\u00A0秒</string>
+    <string name="blefinder_chart_title">信号 · 最近 60\u00A0秒</string>
+    <string name="blefinder_chart_legend">−100 到 −40\u00A0dBm</string>
+    <string name="blefinder_chart_description">要找的设备最近 60\u00A0秒的信号强度曲线</string>
     <string name="blefinder_mode_title">提示方式</string>
     <string-array name="blefinder_modes">
         <item>声音和振动</item>
@@ -69,9 +69,9 @@
         <item>只声音</item>
     </string-array>
     <string name="blefinder_lost">可能关机、连上了别的设备，或者换了广播地址。回上一页重新选。</string>
-    <string name="blefinder_candidate">附近有一台和它一模一样的：%1$s（…%2$s，%3$s dBm）。</string>
+    <string name="blefinder_candidate">附近有一台和它一模一样的：%1$s（…%2$s，%3$s\u00A0dBm）。</string>
     <string name="blefinder_candidate_button">可能是它换了地址，改找这一台</string>
-    <string name="blefinder_note_limit">只能告诉你在变近还是变远，给不出米数。看变近变远，不看格数：发射功率小的设备贴着也可能只有半格。信号本身会上下跳 5–10 dB，人挡一下、换个朝向都会变；一米以内基本顶到头，最后靠眼睛找。只找自己的东西。</string>
+    <string name="blefinder_note_limit">只能告诉你在变近还是变远，给不出米数。看变近变远，不看格数：发射功率小的设备贴着也可能只有半格。信号本身会上下跳 5–10\u00A0dB，人挡一下、换个朝向都会变；一米以内基本顶到头，最后靠眼睛找。只找自己的东西。</string>
     <string name="blefinder_note_usage">慢慢走，每走几步停一下等提示跟上（信号每秒才更新一次）。设备隔一段时间会换地址，换了以后这里收不到了，回上一页重新选。声音从手机当前的输出设备出来，连着蓝牙耳机时会从耳机里响。</string>
     <string name="blefinder_pause">暂停提示</string>
     <string name="blefinder_resume">继续提示</string>

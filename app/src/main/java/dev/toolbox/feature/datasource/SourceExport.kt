@@ -35,7 +35,7 @@ import kotlinx.coroutines.withContext
 
 /**
  * 数据源页的录制器：和工具页的一样，只是时钟换成 `elapsedRealtimeNanos`（传感器、麦克风、电池、Wi-Fi、蜂窝的读数
- * 都带这个时钟的时间戳），追加时传读数自带的时间戳。开始时 `tool = null`，带上数据源的键（见 `docs/recording.md`）。
+ * 都带这个时钟的时间戳），追加时传读数自带的时间戳。开始时 `tool = null`，带上数据源的键。
  */
 internal fun sourceRecorder(records: () -> RecordStore, scope: CoroutineScope, appScope: CoroutineScope) =
     Recorder(store = records, scope = scope, finishScope = appScope, clock = SystemClock::elapsedRealtimeNanos)

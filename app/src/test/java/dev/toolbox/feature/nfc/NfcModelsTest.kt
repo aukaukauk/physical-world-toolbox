@@ -255,7 +255,7 @@ class NfcModelsTest {
     fun `a lone start date is not shown as if it were the expiry`() {
         val from = LocalDate.of(2024, 4, 18)
         val until = LocalDate.of(2029, 4, 17)
-        val card = TransitCard(TransitScheme.TMONEY, "1212001190274090", 1590, from, until, emptyList())
+        val card = TransitCard(TransitScheme.TMONEY, "5839462715836247", 1590, from, until, emptyList())
         // 两个日期都有：区间
         assertEquals(TransitValidityText.Range("2024-04-18", "2029-04-17"), card.validityText())
         assertEquals("2024-04-18 至 2029-04-17", validityShown(card))

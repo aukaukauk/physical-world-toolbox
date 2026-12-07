@@ -15,11 +15,11 @@
     <string name="barcode_issue_empty_text">填上文字或网址就会生成二维码</string>
     <string name="barcode_issue_empty_ean">填上 12 位数字就会生成 EAN-13</string>
     <string name="barcode_issue_empty_code128">填上英文、数字或符号就会生成 Code 128</string>
-    <string name="barcode_issue_too_long_bytes">内容超过 %1$d 字节，这里不生成</string>
-    <string name="barcode_issue_ssid_too_long">Wi-Fi 名称最多 %1$d 字节</string>
-    <string name="barcode_issue_ean_too_long">EAN-13 只有 %1$d 位</string>
-    <string name="barcode_issue_code128_too_long">Code 128 最多 %1$d 个字符</string>
-    <string name="barcode_issue_ean_need">还差 %1$d 位数字</string>
+    <string name="barcode_issue_too_long_bytes">内容超过 %1$d\u00A0字节，这里不生成</string>
+    <string name="barcode_issue_ssid_too_long">Wi-Fi 名称最多 %1$d\u00A0字节</string>
+    <string name="barcode_issue_ean_too_long">EAN-13 只有 %1$d\u00A0位</string>
+    <string name="barcode_issue_code128_too_long">Code 128 最多 %1$d\u00A0个字符</string>
+    <string name="barcode_issue_ean_need">还差 %1$d\u00A0位数字</string>
     <string name="barcode_issue_ean_check">校验位应该是 %1$d，请核对最后一位</string>
     <string name="barcode_issue_code128_char">Code 128 只收英文字母、数字和常见符号</string>
     <string name="barcode_issue_no_ssid">填上 Wi-Fi 名称</string>
@@ -59,11 +59,11 @@
     <string name="barcode_code128_field">Code 128 内容输入框</string>
 
     <!-- 输入框下面的提示 -->
-    <string name="barcode_hint_bytes">已用 %1$d / %2$d 字节</string>
+    <string name="barcode_hint_bytes">已用 %1$d / %2$d\u00A0字节</string>
     <string name="barcode_hint_ean">12 位会自动补校验位；输满 13 位时核对校验位</string>
-    <string name="barcode_hint_chars">已用 %1$d / %2$d 个字符</string>
+    <string name="barcode_hint_chars">已用 %1$d / %2$d\u00A0个字符</string>
     <string name="barcode_hint_wpa">WPA 密码一般是 8–63 个字符，请再核对</string>
-    <string name="barcode_hint_thin">这块屏幕上每条线只有 %1$d 像素，可能扫不出，内容短一点会好</string>
+    <string name="barcode_hint_thin">这块屏幕上每条线只有 %1$d\u00A0像素，可能扫不出，内容短一点会好</string>
 
     <!-- 纠错等级 -->
     <string name="barcode_level_title">纠错等级</string>
@@ -79,14 +79,14 @@
     <string name="barcode_kv_version">版本</string>
     <string name="barcode_kv_version_value">%1$d（%2$d\u00A0×\u00A0%3$d）</string>
     <string name="barcode_kv_data">数据</string>
-    <string name="barcode_kv_bytes">%1$d 字节</string>
+    <string name="barcode_kv_bytes">%1$d\u00A0字节</string>
     <string name="barcode_kv_cell">全屏时每格</string>
     <string name="barcode_kv_modules">模块数</string>
     <string name="barcode_kv_line">全屏时线宽</string>
     <string name="barcode_kv_check">校验位</string>
     <string name="barcode_kv_check_auto">自动</string>
-    <string name="barcode_kv_px">%1$d px</string>
-    <string name="barcode_kv_px_mm">%1$d px ≈ %2$s mm</string>
+    <string name="barcode_kv_px">%1$d\u00A0px</string>
+    <string name="barcode_kv_px_mm">%1$d\u00A0px ≈ %2$s\u00A0mm</string>
 
     <string name="barcode_limit">红光扫码枪读反光强的屏幕偶尔会失败，亮度开到最大、把手机稍微斜一点再试。会员卡、门禁这类码只生成你自己的那一个，这里不做批量生成。</string>
 

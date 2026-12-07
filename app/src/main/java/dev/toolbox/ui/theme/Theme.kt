@@ -85,7 +85,7 @@ object ToolboxTheme {
     val motion: ToolboxMotion
         @Composable @ReadOnlyComposable get() = LocalToolboxMotion.current
 
-    /** 触感入口（`ui/haptics`）：`ToolboxTheme.haptics.perform(HapticKind.CONFIRM, "…")`。规则见 docs/design-system.md「触感」。 */
+    /** 触感入口（`ui/haptics`）：`ToolboxTheme.haptics.perform(HapticKind.CONFIRM, "…")`。规则见 `AGENTS.md`。 */
     val haptics: ToolboxHaptics
         @Composable @ReadOnlyComposable get() = LocalToolboxHaptics.current
 }

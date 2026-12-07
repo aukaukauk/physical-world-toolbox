@@ -255,7 +255,7 @@ data class NormalizedCurrent(val milliAmps: Float?, val convention: CurrentConve
 /**
  * `BATTERY_PROPERTY_CURRENT_NOW` 的换算。纯函数，单元测试覆盖。
  *
- * 文档说这个值是微安、充电为正，但各厂商不统一：有的报毫安，有的正负号相反。这里的猜法（写进了 docs/architecture.md）：
+ * 文档说这个值是微安、充电为正，但各厂商不统一：有的报毫安，有的正负号相反。这里的推断规则：
  *
  * **单位看大小。**
  * - 绝对值 ≥ [MICRO_AMP_FLOOR]（2 万）一定是微安：按毫安算就是 20 A 以上，手机电池到不了。

@@ -5,7 +5,7 @@
     <string name="hid_info_title">说明卡</string>
     <string name="hid_close_info">关闭说明卡</string>
     <string name="hid_info_does">把这台手机临时扮成一套经典蓝牙的键盘、鼠标和多媒体键（HID 设备）。电脑、平板、电视盒子配对以后不用装软件，就能用它翻页、控制播放、移动光标、输入英文。</string>
-    <string name="hid_info_range">经典蓝牙，室内约 10 米。每个键按下和松开之间隔 12 毫秒，键入一秒约 40 个字符，一次最多 500 个。</string>
+    <string name="hid_info_range">经典蓝牙，室内约 10\u00A0米。每个键按下和松开之间隔 12\u00A0毫秒，键入一秒约 40 个字符，一次最多 500 个。</string>
     <string name="hid_info_caution">开着的时候系统停用本机连蓝牙键鼠的功能，手机自己连着的蓝牙键盘、鼠标会断开；同一时间只有一个应用能扮成蓝牙键鼠。只发你在这一页按的键和写的字。</string>
     <string name="hid_info_failure">系统没有开放蓝牙键鼠功能；别的应用正占着；切到别的应用或锁屏；对方以前把这台手机记成了别的设备（要在那一边删掉重新配对）；对方不认某一类按键。</string>
 
@@ -40,7 +40,7 @@
     <string name="hid_hint_connected">已连到 %1$s</string>
     <string name="hid_hint_connected_unnamed">已连到主机</string>
     <string name="hid_failed_busy">没能开始：别的应用正占着蓝牙键鼠功能，或者系统收回了注册。关掉那个应用后再点「开始」。</string>
-    <string name="hid_failed_timeout">没能开始：系统 5 秒内没有回应。再点一次「开始」试试。</string>
+    <string name="hid_failed_timeout">没能开始：系统 5\u00A0秒内没有回应。再点一次「开始」试试。</string>
 
     <string-array name="hid_tabs">
         <item>翻页</item>
@@ -53,7 +53,7 @@
     <string name="hid_hosts_title">连到哪台设备</string>
     <string name="hid_discoverable">让新设备搜到本机</string>
     <string name="hid_hosts_note">第一次用：点右上角的按钮，再到电脑或平板的蓝牙设置里添加这台手机并配对。以前配对过、但没当过键盘的设备，要先在那一边删掉这台手机，再重新配对。</string>
-    <string name="hid_discoverable_on">现在能被搜到，约 2 分钟。</string>
+    <string name="hid_discoverable_on">现在能被搜到，约 2\u00A0分钟。</string>
     <string name="hid_discoverable_refused">没有打开可被发现，新设备搜不到这台手机。</string>
     <string name="hid_hosts_empty">还没有配对过的设备。</string>
     <string name="hid_host_unnamed">没有名字的设备</string>

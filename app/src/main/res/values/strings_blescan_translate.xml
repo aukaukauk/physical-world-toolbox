@@ -56,7 +56,7 @@
     <string name="blescan_tr_label_uuid">UUID</string>
     <string name="blescan_tr_label_major">Major</string>
     <string name="blescan_tr_label_minor">Minor</string>
-    <string name="blescan_tr_label_measured_power">1 米处信号</string>
+    <string name="blescan_tr_label_measured_power">1\u00A0米处信号</string>
     <string name="blescan_tr_label_network">网络编号</string>
     <string name="blescan_tr_label_data">数据</string>
     <string name="blescan_tr_label_details">详细内容</string>
@@ -85,12 +85,12 @@
 
     <string name="blescan_tr_percent">%1$d%%</string>
     <string name="blescan_tr_charging">%1$s，充电中</string>
-    <string name="blescan_tr_unit_celsius">%1$s °C</string>
+    <string name="blescan_tr_unit_celsius">%1$s\u00A0°C</string>
     <string name="blescan_tr_unit_percent">%1$s%%</string>
-    <string name="blescan_tr_unit_hpa">%1$s hPa</string>
-    <string name="blescan_tr_unit_lux">%1$s lx</string>
-    <string name="blescan_tr_unit_volt">%1$s V</string>
-    <string name="blescan_tr_unit_ppm">%1$s ppm</string>
-    <string name="blescan_tr_unit_ugm3">%1$s µg/m³</string>
-    <string name="blescan_tr_unit_dbm">%1$s dBm</string>
+    <string name="blescan_tr_unit_hpa">%1$s\u00A0hPa</string>
+    <string name="blescan_tr_unit_lux">%1$s\u00A0lx</string>
+    <string name="blescan_tr_unit_volt">%1$s\u00A0V</string>
+    <string name="blescan_tr_unit_ppm">%1$s\u00A0ppm</string>
+    <string name="blescan_tr_unit_ugm3">%1$s\u00A0µg/m³</string>
+    <string name="blescan_tr_unit_dbm">%1$s\u00A0dBm</string>
 </resources>

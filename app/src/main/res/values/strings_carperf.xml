@@ -36,8 +36,8 @@
 
     <string name="carperf_unit_kmh">km/h</string>
     <string name="carperf_unit_g">g</string>
-    <string name="carperf_speed_description">卫星车速 %1$s 千米每小时</string>
-    <string name="carperf_g_description">水平加速度 %1$s g</string>
+    <string name="carperf_speed_description">卫星车速 %1$s\u00A0千米每小时</string>
+    <string name="carperf_g_description">水平加速度 %1$s\u00A0g</string>
 
     <string name="carperf_line_idle">选好测什么，点「开始」。</string>
     <string name="carperf_line_interrupted">离开过这一页，这次没测完。</string>
@@ -45,38 +45,38 @@
     <string name="carperf_line_wait_reference">停稳（或直线匀速）两秒，记下手机在支架上的姿态。</string>
     <string name="carperf_line_settling">车停稳、别碰手机，等一秒就可以起步。</string>
     <string name="carperf_line_accel_ready">停稳了。起步后自动计时。</string>
-    <string name="carperf_line_timing">计时 %1$s s</string>
-    <string name="carperf_line_brake_ready">现在 %1$s km/h。直线上一脚刹到停。</string>
-    <string name="carperf_line_brake_slow">现在 %1$s km/h。速度到 30 km/h 以上再刹。</string>
-    <string name="carperf_line_braking">已减到 %1$s km/h</string>
+    <string name="carperf_line_timing">计时 %1$s\u00A0s</string>
+    <string name="carperf_line_brake_ready">现在 %1$s\u00A0km/h。直线上一脚刹到停。</string>
+    <string name="carperf_line_brake_slow">现在 %1$s\u00A0km/h。速度到 30\u00A0km/h 以上再刹。</string>
+    <string name="carperf_line_braking">已减到 %1$s\u00A0km/h</string>
     <string name="carperf_line_cornering">匀速过弯时读数就是横向 g；同时加减速会把纵向的也算进去。</string>
-    <string name="carperf_line_result_accel_100">0–100 km/h %1$s s</string>
-    <string name="carperf_line_result_accel_60">0–60 km/h %1$s s（没到 100 km/h）</string>
-    <string name="carperf_line_result_brake">%1$s km/h 刹停 %2$s m</string>
-    <string name="carperf_line_result_corner">峰值 %1$s g</string>
+    <string name="carperf_line_result_accel_100">0–100\u00A0km/h %1$s\u00A0s</string>
+    <string name="carperf_line_result_accel_60">0–60\u00A0km/h %1$s\u00A0s（没到 100\u00A0km/h）</string>
+    <string name="carperf_line_result_brake">%1$s\u00A0km/h 刹停 %2$s\u00A0m</string>
+    <string name="carperf_line_result_corner">峰值 %1$s\u00A0g</string>
     <string name="carperf_line_void_gentle">起步太缓，没测到起步时刻。</string>
     <string name="carperf_line_void_fix_lost">定位断了。</string>
     <string name="carperf_line_void_not_stopped">没有刹到停。</string>
-    <string name="carperf_line_void_lifted">还没到 60 km/h 就松了油门。</string>
-    <string name="carperf_line_void_timeout">一分钟还没到 60 km/h。</string>
+    <string name="carperf_line_void_lifted">还没到 60\u00A0km/h 就松了油门。</string>
+    <string name="carperf_line_void_timeout">一分钟还没到 60\u00A0km/h。</string>
 
     <string name="carperf_accel_100">0–100 km\u2060/\u2060h</string>
     <string name="carperf_accel_60">0–60 km\u2060/\u2060h</string>
     <string name="carperf_peak">峰值</string>
     <string name="carperf_brake_100">100→0 km\u2060/\u2060h</string>
     <string name="carperf_brake_from">%1$s→0 km\u2060/\u2060h</string>
-    <string name="carperf_brake_folded">折算到 100 km/h 约 %1$s m</string>
+    <string name="carperf_brake_folded">折算到 100\u00A0km/h 约 %1$s\u00A0m</string>
     <string name="carperf_initial">初速</string>
     <string name="carperf_mean_decel">平均减速度</string>
     <string name="carperf_left">左弯</string>
     <string name="carperf_right">右弯</string>
     <string name="carperf_heading_unknown">先直线起步或刹车一次</string>
-    <string name="carperf_seconds_value">%1$s s</string>
-    <string name="carperf_meters_value">%1$s m</string>
-    <string name="carperf_g_value">%1$s g</string>
+    <string name="carperf_seconds_value">%1$s\u00A0s</string>
+    <string name="carperf_meters_value">%1$s\u00A0m</string>
+    <string name="carperf_g_value">%1$s\u00A0g</string>
 
-    <string name="carperf_usage_accel">手机固定在支架上，车停稳后点「开始」。等标签变成「可以起步」再起步；过了 100 km/h 或松了油门自动出成绩。</string>
-    <string name="carperf_usage_brake">先开到 30 km/h 以上，直线匀速时点「开始」。看到「可以刹车」后一脚刹到停，停稳自动出距离。</string>
+    <string name="carperf_usage_accel">手机固定在支架上，车停稳后点「开始」。等标签变成「可以起步」再起步；过了 100\u00A0km/h 或松了油门自动出成绩。</string>
+    <string name="carperf_usage_brake">先开到 30\u00A0km/h 以上，直线匀速时点「开始」。看到「可以刹车」后一脚刹到停，停稳自动出距离。</string>
     <string name="carperf_usage_corner">点「开始」以后正常过弯，读数是水平方向的加速度，点「停止」出峰值。先测过一次加速或刹车，才分得出左右。</string>
     <string name="carperf_limit">卫星定位每秒只报一次速度，中间靠加速度计补。0–100 的误差大约 ±0.3 秒，刹车距离大约 ±2 米；不到两秒就刹停的急刹（比如从 50 km/h 一脚踩停），定位只跟上一两次，距离会多算，最多约 5 米。这些是乐观估计，没有和专业设备对照过，有的手机更差。路不平、有坡、手机在支架上晃，都会让结果变差。</string>
 
@@ -84,8 +84,8 @@
     <string name="carperf_stop">停止</string>
     <string name="carperf_reset">清空</string>
 
-    <string name="carperf_info_what">加速：从停稳起步到 60、100 km/h 各用几秒。刹车：从踩下刹车到停下走了几米、平均减速度。过弯：水平方向的加速度，用 g 表示（1 g ≈ 9.81 m/s²）。车速来自卫星定位，两次定位之间的形状靠加速度计补。</string>
-    <string name="carperf_info_range">加速和刹车要有卫星速度，只能在露天测；刹车要从 30 km/h 以上刹到停。普通家用车急刹、过弯一般在 1 g 以内。</string>
+    <string name="carperf_info_what">加速：从停稳起步到 60、100\u00A0km/h 各用几秒。刹车：从踩下刹车到停下走了几米、平均减速度。过弯：水平方向的加速度，用 g 表示（1\u00A0g ≈ 9.81\u00A0m/s²）。车速来自卫星定位，两次定位之间的形状靠加速度计补。</string>
+    <string name="carperf_info_range">加速和刹车要有卫星速度，只能在露天测；刹车要从 30\u00A0km/h 以上刹到停。普通家用车急刹、过弯一般在 1\u00A0g 以内。</string>
     <string name="carperf_info_error">0–100 大约 ±0.3 秒，刹车距离大约 ±2 米，都是乐观估计，没有和专业设备对照过。不到两秒就刹停时每秒一次的定位跟不上，距离会多算，最多约 5 米。卫星速度比真实速度晚一点，晚多少各家芯片不一样，成绩里没有扣掉。</string>
     <string name="carperf_info_failure">隧道、高架下、楼群里定位断了；手机没在支架上固定好，或者测的时候碰了手机；路不平、有坡；没刹到停就松了刹车。测不成时页面会说原因，不给猜出来的数。</string>
 </resources>

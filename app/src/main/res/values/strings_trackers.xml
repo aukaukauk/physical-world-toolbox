@@ -5,7 +5,7 @@
     <string name="trackers_info_title">说明卡</string>
     <string name="trackers_close_info">关闭说明卡</string>
     <string name="trackers_info_what">附近在广播的查找网络跟踪器（AirTag、SmartTag、Find Hub 跟踪器等），以及它们自己在广播里报的是否已和主人分开；苹果的还报电量。</string>
-    <string name="trackers_info_range">一般 10–30 米，隔墙、装在包里会近一些。</string>
+    <string name="trackers_info_range">一般 10–30\u00A0米，隔墙、装在包里会近一些。</string>
     <string name="trackers_info_error">「是否和主人分开」是跟踪器自己报的，这里原样显示。各家的格式多是社区逆向出来的，可能认错、认漏；和主人在一起的 AirTag 多数时候认不出来。</string>
     <string name="trackers_info_failure">跟踪器没电、被金属包住时收不到；系统把那种广播过滤掉时收不到（部分旧系统上收不到 Find Hub 跟踪器）；这一页没开着时不看。</string>
 
@@ -29,24 +29,24 @@
     <string name="trackers_chip_blocked">暂停</string>
 
     <string name="trackers_unit">个</string>
-    <string name="trackers_count_description">已和主人分开的跟踪器 %1$s 个</string>
-    <string name="trackers_summary">附近一共 %1$s 个查找网络设备 · 已看了 %2$s</string>
-    <string name="trackers_minutes">%1$d 分钟</string>
-    <string name="trackers_under_minute">不到 1 分钟</string>
+    <string name="trackers_count_description">已和主人分开的跟踪器 %1$s\u00A0个</string>
+    <string name="trackers_summary">附近一共 %1$s\u00A0个查找网络设备 · 已看了 %2$s</string>
+    <string name="trackers_minutes">%1$d\u00A0分钟</string>
+    <string name="trackers_under_minute">不到 1\u00A0分钟</string>
 
     <string name="trackers_separated_title">已和主人分开</string>
     <string name="trackers_others_title">其他查找网络设备</string>
     <string name="trackers_separated_empty">没有发现和主人分开的跟踪器。</string>
     <string name="trackers_empty_stopped">扫描已停止。点「已停止 · 点击继续」重新开始。</string>
     <string name="trackers_empty_starting">正在开始扫描…</string>
-    <string name="trackers_waiting">系统限制 30 秒内最多开始 5 次扫描，稍等几秒会自动开始。</string>
+    <string name="trackers_waiting">系统限制 30\u00A0秒内最多开始 5\u00A0次扫描，稍等几秒会自动开始。</string>
     <string name="trackers_failed">系统没能开始扫描，稍后自动重试。</string>
     <string name="trackers_failed_code">系统没能开始扫描（错误码 %1$d），稍后自动重试。</string>
-    <string name="trackers_others_capped">只列出信号最强的 %1$d 个，一共 %2$d 个</string>
+    <string name="trackers_others_capped">只列出信号最强的 %1$d\u00A0个，一共 %2$d\u00A0个</string>
 
     <string name="trackers_address_tail">…%1$s</string>
     <string name="trackers_nearby_for">在你附近 %1$s</string>
-    <string name="trackers_gone_minutes">%1$d 分钟前消失</string>
+    <string name="trackers_gone_minutes">%1$d\u00A0分钟前消失</string>
     <string name="trackers_gone_just">刚消失</string>
     <string-array name="trackers_battery">
         <item>电量满</item>

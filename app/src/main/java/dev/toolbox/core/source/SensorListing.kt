@@ -91,7 +91,7 @@ enum class SensorKind(@StringRes val label: Int) {
 /**
  * 系统传感器列表 → 去重后的清单。纯函数，单元测试覆盖。
  *
- * 规则（写进了 docs/architecture.md）：
+ * 去重与排序规则：
  * 1. **唤醒 / 非唤醒合并**：类型、厂商相同，名称去掉「wakeup / wake up / wake-up / non-wakeup」字样后相同，
  *    一个是唤醒型、一个不是 → 合并成一项，[SensorEntry.hasWakeUpVariant] 为 true。
  *    代表实例（订阅的那个）优先取 `getDefaultSensor` 返回的，其次非唤醒型，最后第一个。

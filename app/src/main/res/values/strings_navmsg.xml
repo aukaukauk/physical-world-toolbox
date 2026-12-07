@@ -10,7 +10,7 @@
     <string name="navmsg_info_title">说明卡</string>
     <string name="navmsg_close_info">关闭说明卡</string>
     <string name="navmsg_info_measures">卫星一直在广播自己的轨道（星历）、全部卫星的大致轨道（历书）、电离层模型和闰秒预告。定位芯片把收到的电文交给系统，这一页把 GPS 和 Galileo 的那部分按规范解出来。</string>
-    <string name="navmsg_info_range">GPS 每 6 秒播一个子帧，星历 30 秒一轮；电离层和闰秒在第 4 子帧第 18 页，12.5 分钟才轮到一次。Galileo 的电离层、闰秒每 30 秒左右就有一次。</string>
+    <string name="navmsg_info_range">GPS 每 6\u00A0秒播一个子帧，星历 30\u00A0秒一轮；电离层和闰秒在第 4 子帧第 18 页，12.5\u00A0分钟才轮到一次。Galileo 的电离层、闰秒每 30\u00A0秒左右就有一次。</string>
     <string name="navmsg_info_error">数值是卫星原样播发的，页面不改；头顶延迟是广播模型的估计，模型本身只能修正约一半的电离层误差。</string>
     <string name="navmsg_info_failure">芯片不上报电文（很多手机都不报）；在室内、信号弱，子帧收不全；芯片交上来的位和规范不一样，这时校验过不了，只计数、显示原始字节。</string>
 
@@ -22,15 +22,15 @@
     <string name="navmsg_count_description">已收到 %1$d 条导航电文</string>
     <string name="navmsg_received">已接收 %1$s。%2$s</string>
     <string name="navmsg_received_bare">已接收 %1$s。</string>
-    <string name="navmsg_duration_seconds">%1$d 秒</string>
-    <string name="navmsg_duration_minutes">%1$d 分 %2$d 秒</string>
-    <string name="navmsg_duration_hours">%1$d 小时 %2$d 分</string>
+    <string name="navmsg_duration_seconds">%1$d\u00A0秒</string>
+    <string name="navmsg_duration_minutes">%1$d\u00A0分 %2$d\u00A0秒</string>
+    <string name="navmsg_duration_hours">%1$d\u00A0小时 %2$d\u00A0分</string>
     <string name="navmsg_count_gps">GPS\u00A0%1$d</string>
     <string name="navmsg_count_beidou">北\u2060斗\u00A0%1$d</string>
     <string name="navmsg_count_galileo">Galileo\u00A0%1$d</string>
     <string name="navmsg_count_glonass">GLONASS\u00A0%1$d</string>
     <string name="navmsg_count_other">其\u2060他\u00A0%1$d</string>
-    <string name="navmsg_waiting">到窗边或室外。GPS 每 6 秒播一个子帧，电离层和闰秒那一页每 12.5 分钟才轮到一次。</string>
+    <string name="navmsg_waiting">到窗边或室外。GPS 每 6\u00A0秒播一个子帧，电离层和闰秒那一页每 12.5\u00A0分钟才轮到一次。</string>
     <string name="navmsg_silent">已等 %1$d\u00A0秒还没有电文。可能是信号太弱，也可能是这台手机不上\u2060报。</string>
     <string name="navmsg_paused_empty">已暂停，不再接收新电文。</string>
 
@@ -38,10 +38,10 @@
     <string name="navmsg_leap_current">当前闰秒</string>
     <string name="navmsg_leap_upcoming">闰秒预告</string>
     <string name="navmsg_ephemeris_sats">星历卫星</string>
-    <string name="navmsg_leap_value">%1$d s</string>
+    <string name="navmsg_leap_value">%1$d\u00A0s</string>
     <string name="navmsg_leap_none">没有</string>
     <string name="navmsg_leap_after">%1$s 之后</string>
-    <string name="navmsg_leap_wait">最长等 12.5 分钟</string>
+    <string name="navmsg_leap_wait">最长等 12.5\u00A0分钟</string>
     <string name="navmsg_source_gps">来自 GPS</string>
     <string name="navmsg_source_galileo">来自 Galileo</string>
 
@@ -57,15 +57,15 @@
         <item>β2</item>
         <item>β3</item>
     </string-array>
-    <string name="navmsg_iono_missing">还没收到。GPS 在第 4 子帧第 18 页播发，最长要等 12.5 分钟。</string>
-    <string name="navmsg_iono_zenith">按这组参数，此刻头顶方向 L1 信号多走约 %1$s m。</string>
+    <string name="navmsg_iono_missing">还没收到。GPS 在第 4 子帧第 18 页播发，最长要等 12.5\u00A0分钟。</string>
+    <string name="navmsg_iono_zenith">按这组参数，此刻头顶方向 L1 信号多走约 %1$s\u00A0m。</string>
     <string name="navmsg_iono_no_fix">有定位后给出头顶延迟。</string>
     <string name="navmsg_iono_galileo" tools:ignore="Typos">Galileo（NeQuick）：ai0 = %1$s，ai1 = %2$s，ai2 = %3$s</string>
 
     <!-- 卫星 -->
     <string name="navmsg_sats_title">卫星</string>
     <string name="navmsg_sats_empty">还没有收到电文。</string>
-    <string name="navmsg_sat_axis">半长轴 %1$s km</string>
+    <string name="navmsg_sat_axis">半长轴 %1$s\u00A0km</string>
     <string name="navmsg_sat_eccentricity">偏心率 %1$s</string>
     <string name="navmsg_sat_inclination">倾角 %1$s°</string>
     <string name="navmsg_sat_healthy">健康</string>
@@ -90,7 +90,7 @@
     <string name="navmsg_verdict_crc_failed">CRC 没过</string>
     <string name="navmsg_verdict_bad_format">格式不认识</string>
     <string name="navmsg_verdict_not_decoded">未解码</string>
-    <string name="navmsg_gps_time">电文里的时间：GPS 第 %1$d 周，周内 %2$d 秒</string>
+    <string name="navmsg_gps_time">电文里的时间：GPS 第 %1$d 周，周内 %2$d\u00A0秒</string>
 
     <!-- 电文类型 -->
     <string name="navmsg_type_gps_l1ca">GPS L1 C/A</string>
@@ -109,7 +109,7 @@
     <string name="navmsg_type_navic">NavIC L5</string>
     <string name="navmsg_type_unknown">类型 0x%1$04X</string>
 
-    <string name="navmsg_limit">只解 GPS、QZSS 的 L1 C/A 和 Galileo I/NAV，其余星座只计数、显示原始字节。上报导航电文对厂商是可选的，很多手机没有。收一轮完整历书要 12.5 分钟，要开阔天空。</string>
+    <string name="navmsg_limit">只解 GPS、QZSS 的 L1 C/A 和 Galileo I/NAV，其余星座只计数、显示原始字节。上报导航电文对厂商是可选的，很多手机没有。收一轮完整历书要 12.5\u00A0分钟，要开阔天空。</string>
 
     <!-- 底栏 -->
     <string name="navmsg_pause">暂停接收</string>

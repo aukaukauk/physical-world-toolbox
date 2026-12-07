@@ -5,7 +5,7 @@
     <string name="passport_info_title">说明卡</string>
     <string name="passport_close_info">关闭说明卡</string>
     <string name="passport_info_measures">读电子护照芯片里的机读码文字、证件照和签名对象（SOD），再核对：文字和照片的哈希是否和签名对象里记的一致，签名对象的签名能否用芯片自带的签发证书验过。用护照号码、出生日期、有效期算出钥匙，走 BAC 认证。</string>
-    <string name="passport_info_range">合上护照，手机背面贴在封面或封底上，芯片多在封底或资料页那一张里。整本读完要 5–20 秒，照片最大，读的时候别动。</string>
+    <string name="passport_info_range">合上护照，手机背面贴在封面或封底上，芯片多在封底或资料页那一张里。整本读完要 5–20\u00A0秒，照片最大，读的时候别动。</string>
     <string name="passport_info_caution">只读自己手里的证件。三项和读到的资料只在这一页的内存里，不保存、不导出、不上传，离开页面就清掉；显示结果时这一页不能截屏。认证连续失败时有的芯片会故意变慢，先核对三项再试。</string>
     <string name="passport_info_failure">只支持 PACE 认证的证件、二代身份证（协议不公开）读不了；不做主动认证和芯片认证，所以查不出克隆的芯片；没有各国的根证书，不能确认签发证书真是该国发的；照片是 JPEG 2000 时显示不了。</string>
 
@@ -30,7 +30,7 @@
     <string name="passport_status_failed">没读成</string>
     <string name="passport_hint_fill">填好下面三项，点「开始读取」</string>
     <string name="passport_hint_place">合上护照，把手机背面贴在封面或封底上，别动</string>
-    <string name="passport_hint_hold">贴住别动，整本读完要 5–20 秒</string>
+    <string name="passport_hint_hold">贴住别动，整本读完要 5–20\u00A0秒</string>
     <string name="passport_hint_moved">移开了。再贴一次可以重读。</string>
     <string name="passport_hint_unarmed_tap">读到了卡，但还没点「开始读取」</string>
     <string name="passport_hint_done">读完了。离开这一页，结果就清\u2060掉。</string>
@@ -68,7 +68,7 @@
     <string name="passport_sex_male">男</string>
     <string name="passport_sex_unspecified">未写</string>
     <string name="passport_photo_description">证件照</string>
-    <string name="passport_photo_jp2">照片是 JPEG 2000 格式（%1$d KB），安卓系统解不了这种格式，这里显示不了。</string>
+    <string name="passport_photo_jp2">照片是 JPEG 2000 格式（%1$d\u00A0KB），安卓系统解不了这种格式，这里显示不了。</string>
     <string name="passport_photo_not_read">照片没读完。</string>
     <string name="passport_photo_unreadable">照片读完了，但没找到能显示的图像。</string>
     <string name="passport_mrz_note">这种证件的机读码不是护照的两行格式，只显示原文。</string>

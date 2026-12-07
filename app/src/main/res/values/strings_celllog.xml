@@ -5,7 +5,7 @@
     <string name="celllog_info_title">说明卡</string>
     <string name="celllog_close_info">关闭说明卡</string>
     <string name="celllog_info_what">把这台手机连过、测到过的蜂窝小区一个个记下来：属于哪个网络、制式和频段、小区号（LTE 拆成基站号和扇区号）、第一次和最近一次见到、来过几次、见过的最强信号，以及在哪见到它信号最强。</string>
-    <string name="celllog_info_range">只收报了完整小区号（网络号加小区号）的小区，通常是服务小区和辅小区。最多 5000 个小区，每个小区最多记 6 个位置点，点和点至少相距 150 m。</string>
+    <string name="celllog_info_range">只收报了完整小区号（网络号加小区号）的小区，通常是服务小区和辅小区。最多 5000 个小区，每个小区最多记 6 个位置点，点和点至少相距 150\u00A0m。</string>
     <string name="celllog_info_error">位置是收到小区信息时手上的定位：卫星定位一般几米，室内用网络定位时几十米到上千米。足迹图上的圆点是你见到它信号最强的地方，不是基站的位置，离基站可能有几百米到几公里。</string>
     <string name="celllog_info_failure">飞行模式、没插卡、无服务时没有小区可收；关掉定位或不给精确位置权限时系统不给小区信息；退到后台、锁屏后不记录。多数手机不报邻区的完整小区号，所以只在你驻留过的小区之间收集。</string>
     <string name="celllog_rationale">基站收集簿需要精确位置：系统只在有这个权限时给出小区信息，也用它给每个小区标上在哪见到的。只在这一页开着、处于「收集中」时读取，记录只存在本机。</string>
@@ -25,11 +25,11 @@
 
     <string name="celllog_unit_cells">个小区</string>
     <string name="celllog_count_description">收集到 %1$s 个小区</string>
-    <string name="celllog_summary">LTE 基站 %1$d 个 · 今天新增 %2$d 个</string>
+    <string name="celllog_summary">LTE 基站 %1$d\u00A0个 · 今天新增 %2$d\u00A0个</string>
     <string name="celllog_now_serving">现在连着 %1$s</string>
     <string name="celllog_now_none">这会儿没有读到小区（飞行模式、没卡或无服务）</string>
     <string name="celllog_now_waiting">正在等第一份小区信息</string>
-    <string name="celllog_fix_accuracy">位置精度约 %1$s m</string>
+    <string name="celllog_fix_accuracy">位置精度约 %1$s\u00A0m</string>
     <string name="celllog_fix_unknown_accuracy">已定到位</string>
     <string name="celllog_fix_none">还没定到位，这会儿收到的小区先不带位置</string>
     <string name="celllog_unidentified">另见过 %1$d 个认不出的邻区</string>
@@ -66,7 +66,7 @@
     <string name="celllog_tag_today">今天新增</string>
     <string name="celllog_tag_no_fix">没定到位</string>
     <string name="celllog_seen_today">今天 %1$s</string>
-    <string name="celllog_seen_days">%1$d 天前</string>
+    <string name="celllog_seen_days">%1$d\u00A0天前</string>
     <string name="celllog_seen_ago">%1$s见过</string>
 
     <string name="celllog_rat_nr">5G NR</string>
@@ -78,21 +78,21 @@
 
     <string name="celllog_id_site">基\u2060站\u00A0%1$d</string>
     <string name="celllog_id_sector">扇\u2060区\u00A0%1$d</string>
-    <string name="celllog_id_nci">NCI %1$d</string>
-    <string name="celllog_id_cid">CID %1$d</string>
-    <string name="celllog_id_tac">TAC %1$d</string>
-    <string name="celllog_id_lac">LAC %1$d</string>
-    <string name="celllog_id_pci">PCI %1$d</string>
-    <string name="celllog_id_psc">PSC %1$d</string>
-    <string name="celllog_id_bsic">BSIC %1$d</string>
-    <string name="celllog_id_cpid">CPID %1$d</string>
-    <string name="celllog_dbm">%1$s dBm</string>
-    <string name="celllog_mhz">%1$s MHz</string>
-    <string name="celllog_times">%1$d 次</string>
+    <string name="celllog_id_nci">NCI\u00A0%1$d</string>
+    <string name="celllog_id_cid">CID\u00A0%1$d</string>
+    <string name="celllog_id_tac">TAC\u00A0%1$d</string>
+    <string name="celllog_id_lac">LAC\u00A0%1$d</string>
+    <string name="celllog_id_pci">PCI\u00A0%1$d</string>
+    <string name="celllog_id_psc">PSC\u00A0%1$d</string>
+    <string name="celllog_id_bsic">BSIC\u00A0%1$d</string>
+    <string name="celllog_id_cpid">CPID\u00A0%1$d</string>
+    <string name="celllog_dbm">%1$s\u00A0dBm</string>
+    <string name="celllog_mhz">%1$s\u00A0MHz</string>
+    <string name="celllog_times">%1$d\u00A0次</string>
 
     <string name="celllog_bands_title">集到的频段和运营商</string>
-    <string name="celllog_network_named">%1$s %2$s · %3$d 个</string>
-    <string name="celllog_network">%1$s · %2$d 个</string>
+    <string name="celllog_network_named">%1$s %2$s · %3$d\u00A0个</string>
+    <string name="celllog_network">%1$s · %2$d\u00A0个</string>
 
     <string name="celllog_actions_title">收集簿</string>
     <string name="celllog_export">导出 CSV</string>

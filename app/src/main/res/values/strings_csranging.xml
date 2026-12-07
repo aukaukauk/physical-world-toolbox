@@ -38,12 +38,12 @@
     <string name="csranging_status_bonding">两台手机上都会弹出系统配对框，都点「配对」。</string>
     <string name="csranging_status_starting">已连上并配好对，正在开始测距，等第一条读数。</string>
     <string name="csranging_status_advertising">正在广播，等发起方来连。距离只显示在发起方。</string>
-    <string name="csranging_status_peer_lost">超过 3 秒没有新读数：对端可能走远了、被人或墙挡住，或者停了。会话还在，读数回来会接着显示。</string>
+    <string name="csranging_status_peer_lost">超过 3\u00A0秒没有新读数：对端可能走远了、被人或墙挡住，或者停了。会话还在，读数回来会接着显示。</string>
 
     <!-- 失败原因 -->
     <string name="csranging_failure_connect">没有连上对端。确认另一台停在这一页的「响应方」并且已经点了开始，靠近一点再试。</string>
     <string name="csranging_failure_bond">没有配对成功。两台手机都要在系统弹出的配对框里点配对。</string>
-    <string name="csranging_failure_bond_timeout">30 秒内没有配对成功。两台手机都要在系统弹出的配对框里点配对。</string>
+    <string name="csranging_failure_bond_timeout">30\u00A0秒内没有配对成功。两台手机都要在系统弹出的配对框里点配对。</string>
     <string name="csranging_failure_bond_failed">系统没能发起配对。到系统蓝牙设置里看看是不是已经有一条这台的配对记录，删掉后再试。</string>
     <string name="csranging_failure_session">系统没能建立测距会话。</string>
     <string name="csranging_failure_permission">「附近设备」权限被收回了，测不了。</string>
@@ -62,10 +62,10 @@
     <string name="csranging_confidence_medium">中</string>
     <string name="csranging_confidence_low">低</string>
     <string name="csranging_age">上次读数</string>
-    <string name="csranging_age_value">%1$s s</string>
+    <string name="csranging_age_value">%1$s\u00A0s</string>
     <string name="csranging_age_caption">之前</string>
     <string name="csranging_rate">刷新</string>
-    <string name="csranging_rate_value">%1$s Hz</string>
+    <string name="csranging_rate_value">%1$s\u00A0Hz</string>
 
     <!-- 对端 -->
     <string name="csranging_peer_title">对端</string>
@@ -75,15 +75,15 @@
     <string name="csranging_responder_wait">点「开始」后保持这一页开着，等另一台来连。</string>
     <string name="csranging_unnamed">未命名设备</string>
     <string name="csranging_address_tail">…%1$s</string>
-    <string name="csranging_dbm">%1$s dBm</string>
+    <string name="csranging_dbm">%1$s\u00A0dBm</string>
     <string name="csranging_tag_this_app">本应用</string>
     <string name="csranging_row_action">连接并测距</string>
-    <string name="csranging_row_description">%1$s，%2$s dBm，点击连接并测距</string>
-    <string name="csranging_row_description_marked">%1$s，开着本应用的响应方，%2$s dBm，点击连接并测距</string>
+    <string name="csranging_row_description">%1$s，%2$s\u00A0dBm，点击连接并测距</string>
+    <string name="csranging_row_description_marked">%1$s，开着本应用的响应方，%2$s\u00A0dBm，点击连接并测距</string>
     <string name="csranging_empty_not_started">还没开始找。点「找对端」。</string>
     <string name="csranging_empty_starting">正在开始扫描…</string>
     <string name="csranging_empty_scanning">正在找，还没收到另一台的广播。确认它停在这一页的「响应方」并且已经点了开始。</string>
-    <string name="csranging_empty_throttled">系统限制 30 秒内最多开始 5 次扫描，稍等几秒会自动开始。</string>
+    <string name="csranging_empty_throttled">系统限制 30\u00A0秒内最多开始 5\u00A0次扫描，稍等几秒会自动开始。</string>
     <string name="csranging_empty_failed">系统没能开始扫描，稍后自动重试。</string>
     <string name="csranging_empty_failed_code">系统没能开始扫描（错误码 %1$d），稍后自动重试。</string>
     <string name="csranging_current_peer">当前对端 …%1$s</string>
@@ -101,7 +101,7 @@
 
     <!-- 说明卡 -->
     <string name="csranging_info_what">两台设备之间的直线距离（米），用蓝牙 6.0 的 Channel Sounding：发起方在几十个信道上和对端来回交换信号，按相位差和往返时间算距离。只报距离，不报方向。</string>
-    <string name="csranging_info_range">室内几米到十几米最稳；再远读数变少、置信度下降。约每 0.2 秒一条读数（系统可能放慢）。</string>
+    <string name="csranging_info_range">室内几米到十几米最稳；再远读数变少、置信度下降。约每 0.2\u00A0秒一条读数（系统可能放慢）。</string>
     <string name="csranging_info_error">标称几十厘米以内。手机天线少，手握、人体遮挡、隔墙和多径反射都会让读数偏大或跳动，看置信度一格。</string>
     <string name="csranging_info_failure">两台都要是蓝牙 6.0 并支持 Channel Sounding，系统 Android 16 起；只在一台上开不行。配对框点了取消、对端离开这一页、蓝牙或飞行模式被切换、系统省电时会断。</string>
 </resources>

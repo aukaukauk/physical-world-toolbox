@@ -207,7 +207,7 @@ object ResponseMath {
     const val PLOT_TOP_DB = 10.0
 
     private const val MINUS = '−'
-    private const val NBSP = ' '
+    private const val NBSP = '\u00A0'
 
     /** 40 段的边界：220 Hz–22 kHz 两个十倍程，按对数均分。 */
     fun bandEdges(): FloatArray = SoundMath.logBandEdges(BANDS, LOW_HZ, HIGH_HZ)

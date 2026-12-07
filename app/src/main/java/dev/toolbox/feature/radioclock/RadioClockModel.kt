@@ -233,11 +233,11 @@ data class RadioClockUiState(
 object RadioClockFormat {
 
     /** 「13.7 kHz」「9.8 kHz」：数字和单位之间是不换行空格。 */
-    fun khz(hz: Double): String = String.format(Locale.ROOT, "%.1f kHz", hz / 1000)
+    fun khz(hz: Double): String = String.format(Locale.ROOT, "%.1f\u00A0kHz", hz / 1000)
 
     /** 「68.5 kHz」这类载波：整千赫时不带小数。 */
     fun carrierKhz(hz: Int): String =
-        if (hz % 1000 == 0) "${hz / 1000} kHz" else String.format(Locale.ROOT, "%.1f kHz", hz / 1000.0)
+        if (hz % 1000 == 0) "${hz / 1000}\u00A0kHz" else String.format(Locale.ROOT, "%.1f\u00A0kHz", hz / 1000.0)
 
     /** 已发送时长拆成分、秒。 */
     fun minutesSeconds(millis: Long): Pair<Int, Int> {

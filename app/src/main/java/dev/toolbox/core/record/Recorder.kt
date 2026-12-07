@@ -85,7 +85,7 @@ val RecorderState.isActive: Boolean
     get() = this is RecorderState.Starting || this is RecorderState.Recording || this is RecorderState.Saving
 
 /**
- * 各工具共用的录制器，放在工具的 ViewModel 里（每个页面一个）。用法见 `docs/recording.md`：
+ * 各工具共用的录制器，放在工具的 ViewModel 里（每个页面一个）。录制约定见 `AGENTS.md`，样板见 `feature/sound`：
  *
  * ```
  * val recorder = Recorder(store = { container.records }, scope = viewModelScope, finishScope = container.appScope)

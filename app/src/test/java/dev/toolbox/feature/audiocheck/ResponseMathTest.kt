@@ -371,7 +371,7 @@ class ResponseMathTest {
         assertFalse(caption, "最高频率" in caption)
         val range = text("audiocheck_info_range")
         assertTrue(range, "最多一段" in range)
-        assertTrue(range, "2.4\u00A0kHz" in range)
+        assertTrue(range, "2.4\\u00A0kHz" in range)
     }
 
     @Test

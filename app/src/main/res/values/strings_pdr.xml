@@ -26,14 +26,14 @@
     <string name="pdr_elapsed">用时 %1$s</string>
     <string name="pdr_up_start">上方是出发时的前方</string>
     <string name="pdr_up_north">上方是磁北</string>
-    <string name="pdr_map_description">走过的路线，%1$d 步，网格每格 %2$s，起点是实心圆点，当前位置是空心圆，别的楼层走的线段画得淡一些</string>
+    <string name="pdr_map_description">走过的路线，%1$d&#160;步，网格每格 %2$s，起点是实心圆点，当前位置是空心圆，别的楼层走的线段画得淡一些</string>
     <string name="pdr_map_empty_description">还没有走过的路线，网格每格 %1$s</string>
 
     <string name="pdr_distance">距离</string>
     <string name="pdr_from_start">离&#8288;起&#8288;点 %1$s&#160;m</string>
     <string name="pdr_steps">步数</string>
     <string name="pdr_floors">楼层变化</string>
-    <string name="pdr_floors_value">%1$s 层</string>
+    <string name="pdr_floors_value">%1$s&#160;层</string>
     <string name="pdr_floors_caption">气&#8288;压&#8288;计&#160;· 每&#8288;层 3&#160;m</string>
     <string name="pdr_floors_no_barometer">没&#8288;有气&#8288;压&#8288;计</string>
     <string name="pdr_exit_warning">离开这一页轨迹就没了，再按一次返回离开。</string>
@@ -60,7 +60,7 @@
     <string name="pdr_clear_confirm">再点一次清空</string>
 
     <string name="pdr_info_what">数你走的步子，每一步按步长、朝手机所指的方向往前挪一格，画出走过的路线；有气压计时顺带记上下了几层。不用卫星定位，地下车库、商场里也能画。</string>
-    <string name="pdr_info_range">从点「开始」算起，一次最多 5000 步（约 3.5 km）。步长 0.40–1.20 m 可调，和计步页共用同一个设置。</string>
+    <string name="pdr_info_range">从点「开始」算起，一次最多 5000&#160;步（约 3.5&#160;km）。步长 0.40–1.20&#160;m 可调，和计步页共用同一个设置。</string>
     <string name="pdr_info_error" formatted="false">距离常差 5%–10%，取决于步长设得准不准、步子匀不匀。方向：陀螺模式会慢慢漂；指南针模式在钢结构、车库、电器旁会被带偏几十度。误差会一路累积，走得越久终点离真实位置越远。楼层按每层 3&#160;m 估算，只看相对起点上下了几层。</string>
     <string name="pdr_info_failure">手机揣在兜里、甩着走、拿着不朝前时方向不对。跑、跳、上下楼梯时步长和平地不一样。只在这一页开着、手机亮屏时记录，离开这一页轨迹就没了。</string>
 </resources>
