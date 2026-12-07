@@ -226,17 +226,13 @@ private fun ReadingPanel(state: FlickerUiState, preview: @Composable BoxScope.()
     val colors = ToolboxTheme.colors
     val typography = ToolboxTheme.typography
     InstrumentPanel(containerColor = category.container, verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        val badge = when {
-            state.running -> R.string.flicker_status_running
-            state.frozen -> R.string.flicker_status_frozen
-            else -> null
-        }
         CameraViewfinder(
             height = 200.dp,
             contentDescription = stringResource(R.string.flicker_viewfinder_description),
         ) {
             preview()
-            ViewfinderBadge(badge?.let { stringResource(it) })
+            // 和取色仪一样，测量中不挂标签，只在冻结时标出来
+            ViewfinderBadge(if (state.frozen) stringResource(R.string.flicker_status_frozen) else null)
         }
         if (state.manualUnsupported) {
             Text(stringResource(R.string.flicker_unsupported), style = typography.bodyStrong, color = colors.ink)

@@ -6,7 +6,6 @@
     <string name="flicker_close_info">关闭说明卡</string>
     <string name="flicker_rationale">频闪检测需要用摄像头看画面上的明暗条纹。只在这一页打开时使用，不保存画面。</string>
 
-    <string name="flicker_status_running">检测中</string>
     <string name="flicker_status_frozen">已冻结</string>
     <string name="flicker_viewfinder_description">相机画面。灯在闪时，画面上会出现横向的明暗条纹。</string>
 
