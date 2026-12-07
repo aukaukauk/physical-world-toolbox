@@ -56,6 +56,7 @@ import dev.toolbox.core.nav.AppNavigator
 import dev.toolbox.core.record.RecorderState
 import dev.toolbox.core.record.StopRecordingWhenHidden
 import dev.toolbox.ui.components.ReadingCardRow
+import dev.toolbox.ui.components.StatusChip
 import dev.toolbox.ui.color
 import dev.toolbox.ui.components.HeroReading
 import dev.toolbox.ui.components.InfoSheet
@@ -202,18 +203,24 @@ fun LightMeterScreen(
                 return@InstrumentPanel
             }
             val lux = state.lux
+            // 和色温估算同一种排法：数字上面一行，左边「参考级」，右边「≈ 参照」；数字独占一行，窄屏大字时也不被挤小
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                StatusChip(stringResource(R.string.light_grade))
+                Spacer(Modifier.weight(1f).width(8.dp))
+                Text(
+                    text = if (lux == null) {
+                        stringResource(R.string.light_waiting)
+                    } else {
+                        stringResource(R.string.light_reference, stringResource(referenceText(LightMath.reference(lux))))
+                    },
+                    style = ToolboxTheme.typography.sectionLabel,
+                    color = category.onContainerSecondary,
+                    textAlign = TextAlign.End,
+                )
+            }
             HeroReading(
                 value = lux?.let(LightMath::formatLux) ?: missing,
                 unit = stringResource(R.string.light_unit),
-            )
-            Text(
-                text = if (lux == null) {
-                    stringResource(R.string.light_waiting)
-                } else {
-                    stringResource(R.string.light_reference, stringResource(referenceText(LightMath.reference(lux))))
-                },
-                style = ToolboxTheme.typography.bodyStrong,
-                color = category.onContainerSecondary,
             )
             LogScale(liveLux = liveLux)
         }
