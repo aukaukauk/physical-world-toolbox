@@ -312,7 +312,7 @@ fun StrobeScreen(
 }
 
 /** 主读数区里放频率的那一块多高：频率上下留出空白，居中。 */
-private val PanelBodyHeight = 200.dp
+private val PanelBodyHeight = 160.dp
 
 /** 右上角的小灯：闪光灯模式跟着每个开关边沿亮灭（只重画，不重组）；屏幕模式运行中常亮。 */
 @Composable
