@@ -15,6 +15,7 @@
         <item>阴天</item>
     </string-array>
     <string name="colortemp_unit">K</string>
+    <string name="colortemp_reading_with_hint">%1$s。%2$s</string>
     <string name="colortemp_reading_description">相关色温约 %1$s\u00A0K，%2$s</string>
     <string name="colortemp_waiting">正在估算…</string>
     <string name="colortemp_opening">正在打开摄像头…</string>
@@ -29,14 +30,16 @@
 
     <string name="colortemp_lux">照度 lx</string>
     <string name="colortemp_no_light_sensor">没有传感器</string>
-    <string name="colortemp_duv">Duv</string>
-    <string name="colortemp_source">采样</string>
-    <string name="colortemp_source_camera">摄像头</string>
+    <string name="colortemp_duv">偏色 Duv</string>
+    <string name="colortemp_sources_title">常见光源</string>
+    <string name="colortemp_source_kelvin">约 %1$s\u00A0K</string>
+    <string name="colortemp_source_description">%1$s，约 %2$s\u00A0K</string>
+    <string name="colortemp_source_current_description">%1$s，约 %2$s\u00A0K，当前读数在这一档</string>
+    <string name="colortemp_info_method_label">采样</string>
+    <string name="colortemp_info_method">摄像头，%1$s。</string>
     <string name="colortemp_method_awb">白平衡估计</string>
     <string name="colortemp_method_daylight">日光预设</string>
 
-    <string name="colortemp_usage">把手机背面的摄像头对准被这盏灯照亮的白纸或白墙，让它占满画面，稍等一两秒。</string>
-    <string name="colortemp_reference_text">烛光约 1900\u00A0K，暖白灯约 2700\u00A0K，正午日光约 5500\u00A0K，阴天约 6500\u00A0K。</string>
 
     <string name="colortemp_info_what">光源的相关色温。</string>
     <string name="colortemp_info_range">约 2000–10000\u00A0K。</string>

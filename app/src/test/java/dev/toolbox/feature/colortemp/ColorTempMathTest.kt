@@ -149,6 +149,33 @@ class ColorTempMathTest {
         assertEquals(1f, ColorTempMath.scalePosition(12000.0), 0f)
     }
 
+    @Test
+    fun referenceKelvinFallsInItsOwnBand() {
+        // 常见光源列表的每一档典型值，按 referenceIndex 正好落在自己那一档（高亮和右上角「≈」对得上）
+        assertEquals(4, ColorTempMath.REFERENCE_KELVIN.size)
+        ColorTempMath.REFERENCE_KELVIN.forEachIndexed { i, k -> assertEquals(i, ColorTempMath.referenceIndex(k)) }
+    }
+
+    @Test
+    fun kelvinColorRunsFromWarmToNeutral() {
+        fun rgb(k: Double): IntArray {
+            val argb = ColorTempMath.kelvinArgb(k)
+            assertEquals(0xFF, argb ushr 24)
+            return intArrayOf(argb shr 16 and 0xFF, argb shr 8 and 0xFF, argb and 0xFF)
+        }
+        val warm = rgb(2700.0)
+        // 暖光：红拉满，蓝明显少
+        assertEquals(255, warm[0])
+        assertTrue(warm[2] < 200)
+        // 6500 K 是 sRGB 的白点：三个通道都接近 255
+        rgb(6500.0).forEach { assertTrue("6500 K 应接近白色：$it", it >= 245) }
+        // 色温越高，蓝越多
+        val blues = ColorTempMath.REFERENCE_KELVIN.map { rgb(it)[2] }
+        assertEquals(blues.sorted(), blues)
+        // 冷光：蓝拉满
+        assertEquals(255, rgb(10000.0)[2])
+    }
+
     /** 一串逐帧的画面亮度依次喂给 [ColorTempMath.exposureHint]，返回每一帧的提示。 */
     private fun hints(vararg ys: Double, start: ColorTempHint? = null): List<ColorTempHint?> {
         var h = start

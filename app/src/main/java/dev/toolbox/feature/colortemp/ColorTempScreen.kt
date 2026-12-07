@@ -1,10 +1,15 @@
 package dev.toolbox.feature.colortemp
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -15,7 +20,8 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringArrayResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -48,11 +54,12 @@ import dev.toolbox.core.record.RecorderState
 import dev.toolbox.core.record.StopRecordingWhenHidden
 import dev.toolbox.feature.light.LightMath
 import dev.toolbox.ui.color
+import dev.toolbox.ui.components.ControlCard
 import dev.toolbox.ui.components.HeroReading
 import dev.toolbox.ui.components.InfoSheet
 import dev.toolbox.ui.components.InfoSheetRow
 import dev.toolbox.ui.components.InstrumentPanel
-import dev.toolbox.ui.components.NoteBar
+import dev.toolbox.ui.components.NumericText
 import dev.toolbox.ui.components.ReadingCard
 import dev.toolbox.ui.components.ReadingCardRow
 import dev.toolbox.ui.components.ReadingCardSize
@@ -65,6 +72,7 @@ import dev.toolbox.ui.components.ToolScaffold
 import dev.toolbox.ui.theme.ToolboxDimens
 import dev.toolbox.ui.theme.ToolboxTheme
 import dev.toolbox.ui.theme.collectAsStateWhenSettled
+import kotlin.math.roundToInt
 
 /** 色温估算入口。签名固定，导航图直接调用。 */
 @Composable
@@ -152,11 +160,17 @@ fun ColorTempScreen(
                 accentColor = category.container,
                 title = stringResource(R.string.colortemp_info_title),
                 closeContentDescription = stringResource(R.string.colortemp_close_info),
-                rows = listOf(
+                // 采样办法因机型而异、不常看，放在说明卡里，不占主界面
+                rows = listOfNotNull(
                     InfoSheetRow(stringResource(R.string.ui_info_measures), stringResource(R.string.colortemp_info_what)),
                     InfoSheetRow(stringResource(R.string.ui_info_range), stringResource(R.string.colortemp_info_range)),
                     InfoSheetRow(stringResource(R.string.ui_info_error), stringResource(R.string.colortemp_info_error)),
                     InfoSheetRow(stringResource(R.string.ui_info_failure), stringResource(R.string.colortemp_info_failure)),
+                    when (state.method) {
+                        CctMethod.AWB_NEUTRAL -> stringResource(R.string.colortemp_method_awb)
+                        CctMethod.DAYLIGHT_PRESET -> stringResource(R.string.colortemp_method_daylight)
+                        CctMethod.UNSUPPORTED, null -> null
+                    }?.let { InfoSheetRow(stringResource(R.string.colortemp_info_method_label), stringResource(R.string.colortemp_info_method, it)) },
                 ),
             )
         },
@@ -186,20 +200,63 @@ fun ColorTempScreen(
                 value = state.duv?.let(ColorTempMath::formatDuv) ?: missing,
                 size = ReadingCardSize.Small,
             )
-            ReadingCard(
-                label = stringResource(R.string.colortemp_source),
-                value = stringResource(R.string.colortemp_source_camera),
-                size = ReadingCardSize.Small,
-                numeric = false,
-                caption = when (state.method) {
-                    CctMethod.AWB_NEUTRAL -> stringResource(R.string.colortemp_method_awb)
-                    CctMethod.DAYLIGHT_PRESET -> stringResource(R.string.colortemp_method_daylight)
-                    CctMethod.UNSUPPORTED, null -> null
-                },
-            )
         }
-        NoteBar(text = stringResource(R.string.colortemp_usage), label = stringResource(R.string.ui_note_usage))
-        NoteBar(text = stringResource(R.string.colortemp_reference_text), label = stringResource(R.string.ui_note_reference))
+        SourceList(current = state.kelvin?.let(ColorTempMath::referenceIndex))
+    }
+}
+
+/**
+ * 常见光源：四档（和右上角「≈ 参照」同一套分档，[ColorTempMath.referenceIndex]），每档一个色块和典型色温，
+ * 当前读数所在的那一档垫浅灰底。色块是黑体在这个色温下的颜色；6500 K 接近白色，所以色块都描一圈细边。
+ */
+@Composable
+private fun SourceList(current: Int?) {
+    val colors = ToolboxTheme.colors
+    val typography = ToolboxTheme.typography
+    val names = stringArrayResource(R.array.colortemp_references)
+    ControlCard(title = stringResource(R.string.colortemp_sources_title)) {
+        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            ColorTempMath.REFERENCE_KELVIN.forEachIndexed { i, kelvin ->
+                val on = i == current
+                val k = kelvin.roundToInt().toString()
+                val name = names.getOrNull(i).orEmpty()
+                val description = stringResource(
+                    if (on) R.string.colortemp_source_current_description else R.string.colortemp_source_description,
+                    name,
+                    k,
+                )
+                Row(
+                    Modifier
+                        .fillMaxWidth()
+                        .clip(ToolboxTheme.shapes.row)
+                        .background(if (on) colors.track else Color.Transparent)
+                        .semantics(mergeDescendants = true) { contentDescription = description }
+                        .padding(horizontal = 10.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    Box(
+                        Modifier
+                            .size(28.dp)
+                            .clip(ToolboxTheme.shapes.swatch)
+                            .background(Color(ColorTempMath.kelvinArgb(kelvin)))
+                            .border(1.dp, colors.track, ToolboxTheme.shapes.swatch)
+                            .clearAndSetSemantics {},
+                    )
+                    Text(
+                        name,
+                        style = if (on) typography.bodyStrong else typography.body,
+                        color = colors.ink,
+                        modifier = Modifier.weight(1f),
+                    )
+                    NumericText(
+                        stringResource(R.string.colortemp_source_kelvin, k),
+                        style = typography.numericLabel,
+                        color = if (on) colors.ink else colors.inkSecondary,
+                    )
+                }
+            }
+        }
     }
 }
 
@@ -230,7 +287,16 @@ private fun ReadingPanel(state: ColorTempUiState, camera: CameraStatus) {
         }
         val kelvin = state.kelvin
         val value = kelvin?.let(ColorTempMath::formatKelvin) ?: missing
-        val description = when {
+        // 太暗、太亮、超量程、偏离黑体轨迹这几种提示不在面板上占一行（数字和刻度已经够了），只让读屏念出来
+        val hint = when {
+            kelvin == null -> null
+            state.hint == ColorTempHint.DARK -> stringResource(R.string.colortemp_dark)
+            state.hint == ColorTempHint.BRIGHT -> stringResource(R.string.colortemp_bright)
+            state.outOfRange -> stringResource(R.string.colortemp_out_of_range)
+            state.offLocus -> stringResource(R.string.colortemp_off_locus)
+            else -> null
+        }
+        val reading = when {
             kelvin != null -> stringResource(
                 R.string.colortemp_reading_description,
                 value,
@@ -239,6 +305,7 @@ private fun ReadingPanel(state: ColorTempUiState, camera: CameraStatus) {
             camera is CameraStatus.Open -> stringResource(R.string.colortemp_waiting)
             else -> stringResource(R.string.colortemp_opening)
         }
+        val description = if (hint != null) stringResource(R.string.colortemp_reading_with_hint, reading, hint) else reading
         HeroReading(
             value = value,
             unit = stringResource(R.string.colortemp_unit),
@@ -253,37 +320,6 @@ private fun ReadingPanel(state: ColorTempUiState, camera: CameraStatus) {
                 ScaleMark(1f, stringResource(R.string.colortemp_scale_high)),
             ),
         )
-        val line = when {
-            kelvin == null -> description
-            state.hint == ColorTempHint.DARK -> stringResource(R.string.colortemp_dark)
-            state.hint == ColorTempHint.BRIGHT -> stringResource(R.string.colortemp_bright)
-            state.outOfRange -> stringResource(R.string.colortemp_out_of_range)
-            state.offLocus -> stringResource(R.string.colortemp_off_locus)
-            else -> null
-        }
-        HintLine(line)
-    }
-}
-
-/**
- * 主读数区最后一行的提示。这一格一直占着位置，高度是所有可能出现的提示里最高的那条：
- * 每条都按当前宽度和字号排一遍但不画、不念。长的提示折成两行（「偏离黑体轨迹」那条在常见屏宽上就要折）时，
- * 没有提示、换成短提示也留两行高，提示出现、消失、换成另一条时主读数区的高度都不跳。
- */
-@Composable
-private fun HintLine(line: String?) {
-    val style = ToolboxTheme.typography.bodyStrong
-    val candidates = listOf(
-        stringResource(R.string.colortemp_waiting),
-        stringResource(R.string.colortemp_opening),
-        stringResource(R.string.colortemp_dark),
-        stringResource(R.string.colortemp_bright),
-        stringResource(R.string.colortemp_out_of_range),
-        stringResource(R.string.colortemp_off_locus),
-    )
-    Box(Modifier.fillMaxWidth()) {
-        candidates.forEach { Text(it, style = style, modifier = Modifier.alpha(0f).clearAndSetSemantics { }) }
-        Text(line.orEmpty(), style = style, color = ToolboxTheme.colors.ink)
     }
 }
 
