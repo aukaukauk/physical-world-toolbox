@@ -15,6 +15,7 @@
         <item>阴天</item>
     </string-array>
     <string name="colortemp_unit">K</string>
+    <string name="colortemp_reading_with_hint">%1$s。%2$s</string>
     <string name="colortemp_reading_description">相关色温约 %1$s\u00A0K，%2$s</string>
     <string name="colortemp_waiting">正在估算…</string>
     <string name="colortemp_opening">正在打开摄像头…</string>
@@ -39,7 +40,6 @@
     <string name="colortemp_method_awb">白平衡估计</string>
     <string name="colortemp_method_daylight">日光预设</string>
 
-    <string name="colortemp_usage">把手机背面的摄像头对准被这盏灯照亮的白纸或白墙，让它占满画面，稍等一两秒。</string>
 
     <string name="colortemp_info_what">光源的相关色温。</string>
     <string name="colortemp_info_range">约 2000–10000\u00A0K。</string>

@@ -20,7 +20,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringArrayResource
@@ -60,7 +59,6 @@ import dev.toolbox.ui.components.HeroReading
 import dev.toolbox.ui.components.InfoSheet
 import dev.toolbox.ui.components.InfoSheetRow
 import dev.toolbox.ui.components.InstrumentPanel
-import dev.toolbox.ui.components.NoteBar
 import dev.toolbox.ui.components.NumericText
 import dev.toolbox.ui.components.ReadingCard
 import dev.toolbox.ui.components.ReadingCardRow
@@ -204,7 +202,6 @@ fun ColorTempScreen(
             )
         }
         SourceList(current = state.kelvin?.let(ColorTempMath::referenceIndex))
-        NoteBar(text = stringResource(R.string.colortemp_usage), label = stringResource(R.string.ui_note_usage))
     }
 }
 
@@ -290,7 +287,16 @@ private fun ReadingPanel(state: ColorTempUiState, camera: CameraStatus) {
         }
         val kelvin = state.kelvin
         val value = kelvin?.let(ColorTempMath::formatKelvin) ?: missing
-        val description = when {
+        // 太暗、太亮、超量程、偏离黑体轨迹这几种提示不在面板上占一行（数字和刻度已经够了），只让读屏念出来
+        val hint = when {
+            kelvin == null -> null
+            state.hint == ColorTempHint.DARK -> stringResource(R.string.colortemp_dark)
+            state.hint == ColorTempHint.BRIGHT -> stringResource(R.string.colortemp_bright)
+            state.outOfRange -> stringResource(R.string.colortemp_out_of_range)
+            state.offLocus -> stringResource(R.string.colortemp_off_locus)
+            else -> null
+        }
+        val reading = when {
             kelvin != null -> stringResource(
                 R.string.colortemp_reading_description,
                 value,
@@ -299,6 +305,7 @@ private fun ReadingPanel(state: ColorTempUiState, camera: CameraStatus) {
             camera is CameraStatus.Open -> stringResource(R.string.colortemp_waiting)
             else -> stringResource(R.string.colortemp_opening)
         }
+        val description = if (hint != null) stringResource(R.string.colortemp_reading_with_hint, reading, hint) else reading
         HeroReading(
             value = value,
             unit = stringResource(R.string.colortemp_unit),
@@ -313,37 +320,6 @@ private fun ReadingPanel(state: ColorTempUiState, camera: CameraStatus) {
                 ScaleMark(1f, stringResource(R.string.colortemp_scale_high)),
             ),
         )
-        val line = when {
-            kelvin == null -> description
-            state.hint == ColorTempHint.DARK -> stringResource(R.string.colortemp_dark)
-            state.hint == ColorTempHint.BRIGHT -> stringResource(R.string.colortemp_bright)
-            state.outOfRange -> stringResource(R.string.colortemp_out_of_range)
-            state.offLocus -> stringResource(R.string.colortemp_off_locus)
-            else -> null
-        }
-        HintLine(line)
-    }
-}
-
-/**
- * 主读数区最后一行的提示。这一格一直占着位置，高度是所有可能出现的提示里最高的那条：
- * 每条都按当前宽度和字号排一遍但不画、不念。长的提示折成两行（「偏离黑体轨迹」那条在常见屏宽上就要折）时，
- * 没有提示、换成短提示也留两行高，提示出现、消失、换成另一条时主读数区的高度都不跳。
- */
-@Composable
-private fun HintLine(line: String?) {
-    val style = ToolboxTheme.typography.bodyStrong
-    val candidates = listOf(
-        stringResource(R.string.colortemp_waiting),
-        stringResource(R.string.colortemp_opening),
-        stringResource(R.string.colortemp_dark),
-        stringResource(R.string.colortemp_bright),
-        stringResource(R.string.colortemp_out_of_range),
-        stringResource(R.string.colortemp_off_locus),
-    )
-    Box(Modifier.fillMaxWidth()) {
-        candidates.forEach { Text(it, style = style, modifier = Modifier.alpha(0f).clearAndSetSemantics { }) }
-        Text(line.orEmpty(), style = style, color = ToolboxTheme.colors.ink)
     }
 }
 
