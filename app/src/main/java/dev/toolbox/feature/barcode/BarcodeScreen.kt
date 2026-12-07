@@ -55,7 +55,6 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
@@ -73,7 +72,6 @@ import dev.toolbox.ui.components.InstrumentPanel
 import dev.toolbox.ui.components.KeepScreenOn
 import dev.toolbox.ui.components.KeyValue
 import dev.toolbox.ui.components.KeyValueGrid
-import dev.toolbox.ui.components.NoteBar
 import dev.toolbox.ui.components.OptionGroup
 import dev.toolbox.ui.components.PrimaryActionButton
 import dev.toolbox.ui.components.ScrollingOptionGroup
@@ -211,7 +209,7 @@ fun BarcodeScreen(
         },
     ) {
         // 码直接画在分类色上，不垫白底（浅色底上的黑模块照样能扫）；全屏时才是白底。
-        // 能不能生成、为什么不能，写在预览下面那一行；版本、字符数在下面的参数格和提示里
+        // 能生成时只有码；不能生成时原因写在码的位置上。版本、字符数在下面的参数格和提示里
         InstrumentPanel(containerColor = category.container, verticalArrangement = Arrangement.spacedBy(12.dp)) {
             var previewSize by remember { mutableStateOf(IntSize.Zero) }
             val emptyDescription = stringResource(R.string.barcode_preview_empty)
@@ -230,15 +228,16 @@ fun BarcodeScreen(
                         contentDescription = description,
                         background = Color.Transparent,
                     )
+                } else {
+                    Text(
+                        text = issueText(inputs.kind, result as CodeResult.Invalid),
+                        style = typography.bodyStrong,
+                        color = colors.ink,
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier.align(Alignment.Center).padding(horizontal = 16.dp),
+                    )
                 }
             }
-            Text(
-                text = if (summary != null) displaySummary(inputs.kind, summary) else issueText(inputs.kind, result as CodeResult.Invalid),
-                style = typography.bodyStrong,
-                color = colors.ink,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-            )
             if (grid != null && BarcodeLayout.previewTooDense(inputs.kind, grid, previewSize.width.toFloat(), previewSize.height.toFloat())) {
                 Text(stringResource(R.string.barcode_preview_dense), style = typography.label, color = category.onContainerSecondary)
             }
@@ -273,8 +272,6 @@ fun BarcodeScreen(
         }
 
         KeyValueGrid(specItems(inputs.kind, result, fullscreenPx, screen))
-
-        NoteBar(text = stringResource(R.string.barcode_limit), label = stringResource(R.string.ui_note_limit))
     }
 }
 

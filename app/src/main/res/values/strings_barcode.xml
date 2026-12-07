@@ -88,8 +88,6 @@
     <string name="barcode_kv_px">%1$d\u00A0px</string>
     <string name="barcode_kv_px_mm">%1$d\u00A0px ≈ %2$s\u00A0mm</string>
 
-    <string name="barcode_limit">红光扫码枪读反光强的屏幕偶尔会失败，亮度开到最大、把手机稍微斜一点再试。会员卡、门禁这类码只生成你自己的那一个，这里不做批量生成。</string>
-
     <!-- 全屏 -->
     <string name="barcode_fullscreen">全屏显示</string>
     <string name="barcode_exit_fullscreen">退出全屏</string>
