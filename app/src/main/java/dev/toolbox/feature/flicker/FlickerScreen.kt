@@ -227,7 +227,6 @@ private fun ReadingPanel(state: FlickerUiState, preview: @Composable BoxScope.()
     val typography = ToolboxTheme.typography
     InstrumentPanel(containerColor = category.container, verticalArrangement = Arrangement.spacedBy(12.dp)) {
         CameraViewfinder(
-            height = 200.dp,
             contentDescription = stringResource(R.string.flicker_viewfinder_description),
         ) {
             preview()
