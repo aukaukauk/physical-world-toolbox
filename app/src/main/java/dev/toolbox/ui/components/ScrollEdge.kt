@@ -47,7 +47,8 @@ import kotlin.math.roundToInt
  *   滚回顶部时又消失。12 dp 不超过工具页内容离顶栏的距离（块间距 12 / 14），所以内容滚到顶栏下沿时过渡已经是满的。
  * - 模糊带：上面浮着顶栏时（[barPx]，工具页）是顶栏那一截再往下伸出 [ScrollEdge.BarOverhang]（12 dp），内容从返回按钮和标题后面滚过，
  *   到标题下面才完全清楚；没有顶栏时高 [ScrollEdge.FadeHeight]。
- *   带子下沿清晰，往上模糊从下沿一进来就开始、越往上越重（[ScrollEdge.blurAt]），最上沿是带高的 25%（[ScrollEdge.edgeRadiusPx]）。
+ *   带子下沿清晰，往上模糊慢慢起来、越往上越重（[ScrollEdge.blurAt]），最大半径是带高的 25%（[ScrollEdge.edgeRadiusPx]）；
+ *   下沿 [ScrollEdge.FadeIn] 里模糊图再从无到有叠在原图上（[ScrollEdge.fadeInAt]），看不出模糊从哪一行开始。
  *   上面再盖一层底色，最上沿完全是底色，看不出滚动区的边。有顶栏时（[ScrollEdge.barVeilAt]）顶栏那一截里不低于 [ScrollEdge.TITLE_VEIL]，
  *   深色块滚到标题后面时标题照样看得清，到伸出的那一截才淡到 0；没有顶栏时按 [ScrollEdge.veilAt]。
  *   底色一路往上变浓、中间不停：停住的那一截看着像一层雾，雾里的内容反而比下面清楚。
@@ -152,14 +153,26 @@ internal object ScrollEdge {
     fun colorStops(color: Color): Array<Pair<Float, Color>> = stops(color) { opacityAt(it) }
 
     /**
-     * 模糊带里离上边缘 [fraction]（0–1）处的模糊半径，占最上沿半径的比例：上沿 1，下沿 0。
-     * 下沿一进来就开始模糊、越往上越重，到上沿变平（1 − f²）。不用两头平的 smoothstep：
-     * 那样带子下面三成几乎不模糊，底色却已经盖上来，内容在半透明的底色里还是清楚的，模糊全挤在上面被底色盖住的地方。
+     * 模糊从带子下沿往上，到带高的这个比例处变满（再往上一直是最上沿的半径）。
+     * 比满带子变满早：带子中间已经够模糊，不会显得比下面清楚；比一进来就陡升晚：下沿那一截是「稍稍模糊」，看不出从哪一行开始。
      */
-    fun blurAt(fraction: Float): Float {
-        val f = fraction.coerceIn(0f, 1f)
-        return 1f - f * f
-    }
+    const val BLUR_FULL_AT = 0.8f
+
+    /**
+     * 模糊带里离上边缘 [fraction]（0–1）处的模糊半径，占最上沿半径的比例：上沿 1，下沿 0。
+     * 从下沿往上按 smoothstep 变大，到 [BLUR_FULL_AT] 变满：下沿起步是平的，不清楚 → 稍稍模糊 → 模糊，中间没有折角。
+     */
+    fun blurAt(fraction: Float): Float = smoothstep((1f - fraction.coerceIn(0f, 1f)) / BLUR_FULL_AT)
+
+    /**
+     * 带子下沿往上这么高里，模糊图从无到有叠在清晰的原图上（[fadeInAt]）。
+     * 系统和 Compose 的模糊都是半径不到 1 像素就完全不模糊、一到 1 像素就是一档看得出的模糊，在那一行留下一条线；
+     * 交叉淡入把这一档摊开。这一截的半径还很小，原图和模糊图叠在一起看不出重影。
+     */
+    val FadeIn = 16.dp
+
+    /** 离带子下沿 [fromBottomPx] 处模糊图占多少（0–1）：下沿 0，往上 [fadePx] 处 1，中间 smoothstep。 */
+    fun fadeInAt(fromBottomPx: Float, fadePx: Float): Float = if (fadePx <= 0f) 1f else smoothstep(fromBottomPx / fadePx)
 
     /**
      * 没有顶栏的模糊带上面盖的底色的不透明度：上沿 1（滚动区的边看不出来），下沿 0，比淡出带（[opacityAt]）浓。
@@ -386,11 +399,13 @@ private class ScrollEdgeFadeNode(
     @RequiresApi(Build.VERSION_CODES.S)
     private fun buildEffect(bandSize: IntSize, level: Int): RenderEffect {
         val edge = ScrollEdge.edgeRadiusPx(bandSize.height.toFloat())
-        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            progressiveBlur(bandSize, edge, level, requireDensity())
+        val density = requireDensity()
+        val blurred = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            progressiveBlur(bandSize, edge, level, density).asAndroidRenderEffect()
         } else {
-            layeredBlur(bandSize, edge, level).asComposeRenderEffect()
+            layeredBlur(bandSize, edge, level)
         }
+        return fadeIn(blurred, bandSize, with(density) { ScrollEdge.FadeIn.toPx() }).asComposeRenderEffect()
     }
 }
 
@@ -459,13 +474,36 @@ private fun maskedLayer(
     positions: FloatArray,
     bandSize: IntSize,
 ): android.graphics.RenderEffect {
-    val colors = IntArray(positions.size) { i ->
-        android.graphics.Color.argb((ScrollEdge.layerWeight(layer, positions[i], layers) * 255f).roundToInt(), 0, 0, 0)
-    }
-    val mask = LinearGradient(0f, 0f, 0f, bandSize.height.toFloat(), colors, positions, Shader.TileMode.CLAMP)
+    val colors = IntArray(positions.size) { i -> maskColor(alpha8(ScrollEdge.layerWeight(layer, positions[i], layers))) }
+    return masked(source, LinearGradient(0f, 0f, 0f, bandSize.height.toFloat(), colors, positions, Shader.TileMode.CLAMP))
+}
+
+/**
+ * 带子下沿 [fadePx] 里，模糊图按 [ScrollEdge.fadeInAt] 从无到有叠在清晰的原图上（两张的权重加起来是 1），再往上只有模糊图。
+ * 遮住的是模糊刚开始的那几行：半径不到 1 像素时完全不模糊、一到 1 像素就是一档看得出的模糊，不摊开会留下一条线。
+ */
+@RequiresApi(Build.VERSION_CODES.S)
+private fun fadeIn(blurred: android.graphics.RenderEffect, bandSize: IntSize, fadePx: Float): android.graphics.RenderEffect {
+    val height = bandSize.height.toFloat()
+    val fade = fadePx.coerceAtMost(height)
+    if (fade <= 0f) return blurred
+    // 渐变从下沿（模糊图 0）画到下沿往上 fade 处（1），再往上按 Clamp 一直是 1
+    val positions = FloatArray(ScrollEdge.STOPS) { it / (ScrollEdge.STOPS - 1f) }
+    val blurAlpha = IntArray(positions.size) { i -> alpha8(ScrollEdge.fadeInAt(positions[i] * fade, fade)) }
+    fun ramp(alphas: IntArray) =
+        LinearGradient(0f, height, 0f, height - fade, IntArray(alphas.size) { maskColor(alphas[it]) }, positions, Shader.TileMode.CLAMP)
     return android.graphics.RenderEffect.createBlendModeEffect(
-        source,
-        android.graphics.RenderEffect.createShaderEffect(mask),
-        BlendMode.DST_IN,
+        masked(android.graphics.RenderEffect.createOffsetEffect(0f, 0f), ramp(IntArray(blurAlpha.size) { 255 - blurAlpha[it] })),
+        masked(blurred, ramp(blurAlpha)),
+        BlendMode.PLUS,
     )
 }
+
+/** 一张图乘上遮罩的不透明度（预乘颜色整个按它缩放）：几张按权重相加用。 */
+@RequiresApi(Build.VERSION_CODES.S)
+private fun masked(source: android.graphics.RenderEffect, mask: Shader): android.graphics.RenderEffect =
+    android.graphics.RenderEffect.createBlendModeEffect(source, android.graphics.RenderEffect.createShaderEffect(mask), BlendMode.DST_IN)
+
+private fun alpha8(weight: Float): Int = (weight.coerceIn(0f, 1f) * 255f).roundToInt()
+
+private fun maskColor(alpha: Int): Int = android.graphics.Color.argb(alpha, 0, 0, 0)

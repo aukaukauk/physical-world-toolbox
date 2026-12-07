@@ -75,17 +75,39 @@ class ScrollEdgeTest {
     fun `the blur is strongest at the top and gone at the bottom of the band`() {
         assertEquals(1f, ScrollEdge.blurAt(0f))
         assertEquals(0f, ScrollEdge.blurAt(1f))
-        // 下沿一进来就开始模糊：带子下面那一截不能几乎不模糊（不然半透明底色里的内容反而显得清楚）
-        assertEquals(0.234375f, ScrollEdge.blurAt(0.875f), 1e-6f)
-        assertTrue(ScrollEdge.blurAt(0.75f) > 0.4f)
-        // 到上沿变平
-        assertTrue(ScrollEdge.blurAt(0.125f) > 0.98f)
+        // 下沿起步慢：头一截只是稍稍模糊，看不出从哪一行开始
+        assertTrue(ScrollEdge.blurAt(0.875f) < 0.1f)
+        assertTrue(ScrollEdge.blurAt(0.875f) > 0f)
+        // 带子中间已经够模糊，不会显得比下面清楚
+        assertTrue(ScrollEdge.blurAt(0.5f) > 0.6f)
+        // 到 BLUR_FULL_AT 变满，再往上一直是满的
+        assertEquals(1f, ScrollEdge.blurAt(1f - ScrollEdge.BLUR_FULL_AT), 1e-6f)
+        assertEquals(1f, ScrollEdge.blurAt(0.1f), 1e-6f)
         var last = 1f
         for (i in 0..100) {
             val b = ScrollEdge.blurAt(i / 100f)
             assertTrue("越往下越清楚", b <= last)
             last = b
         }
+    }
+
+    @Test
+    fun `the blurred copy fades in over the bottom of the band`() {
+        val fade = 44f
+        assertEquals(0f, ScrollEdge.fadeInAt(0f, fade))
+        assertEquals(0.5f, ScrollEdge.fadeInAt(22f, fade), 1e-6f)
+        assertEquals(1f, ScrollEdge.fadeInAt(44f, fade))
+        assertEquals(1f, ScrollEdge.fadeInAt(200f, fade))
+        // 下沿起步是平的：刚进带子的几行几乎还是原图
+        assertTrue(ScrollEdge.fadeInAt(4f, fade) < 0.03f)
+        var last = 0f
+        for (i in 0..100) {
+            val w = ScrollEdge.fadeInAt(i * 0.5f, fade)
+            assertTrue("越往上模糊图占得越多", w >= last)
+            last = w
+        }
+        // 没有淡入距离时直接是模糊图
+        assertEquals(1f, ScrollEdge.fadeInAt(0f, 0f))
     }
 
     @Test
