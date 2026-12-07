@@ -38,14 +38,8 @@ sealed interface HexCommit {
  */
 data class Hsv(val h: Float, val s: Float, val v: Float)
 
-/** 颜色发生器的纯计算：预设、粘贴和输入框的解析、输入框和当前颜色的同步、文字配色、亮度档。 */
+/** 颜色发生器的纯计算：粘贴和输入框的解析、输入框和当前颜色的同步、文字配色、亮度档。 */
 internal object ColorGenMath {
-
-    /** 十二个预设色（设计稿的顺序）。 */
-    val PRESETS: List<Rgb> = listOf(
-        "#FFFFFF", "#FF3B30", "#34C759", "#0A84FF", "#FFD60A", "#FF9F0A",
-        "#BF5AF2", "#64D2FF", "#8E8E93", "#1C1C1E", "#FFB3C1", "#A2845E",
-    ).map { ColorMath.parseHex(it)!! }
 
     /** 文字用的深色（ToolboxColors.ink）。 */
     private val INK = Rgb(0x14, 0x18, 0x1F)
@@ -81,9 +75,6 @@ internal object ColorGenMath {
         val withWhite = ColorMath.contrastRatio(bg, ColorMath.relativeLuminance(WHITE))
         return withInk >= withWhite
     }
-
-    /** 预设里和它完全一样的那个；没有时为 −1。 */
-    fun presetIndex(c: Rgb): Int = PRESETS.indexOf(c)
 
     // ── 粘贴 ──
 
@@ -196,11 +187,11 @@ internal object ColorGenMath {
         resync(text, focused, parseInput(text, final = false), color, color.hex)
 
     /**
-     * 输入框和当前颜色的同步：颜色变了（点预设、粘贴、在另一个框里改）时，
+     * 输入框和当前颜色的同步：颜色变了（拖调色板、粘贴、在另一个框里改）时，
      * - 没在输入的框一律换成新值的写法；
      * - 正在输入的框，里面的内容已经就是这个值（颜色正是这个框刚改出来的）时不动，
      *   这样「007」不会被改成「7」，光标也不会跳；
-     * - 正在输入、内容却不是这个值（越界的数、没输完的 HEX，或者用户在别处点了预设），换成新值：以最后一次操作为准。
+     * - 正在输入、内容却不是这个值（越界的数、没输完的 HEX，或者用户在别处拖了调色板），换成新值：以最后一次操作为准。
      *
      * 颜色没变时不调用：用户在框里删成空、输到一半，都不会被打断。
      */
@@ -265,7 +256,7 @@ internal object ColorGenMath {
     }
 
     /**
-     * 当前颜色换成了 [c]（点预设、手动输入、粘贴）时调色板该显示的 HSV。
+     * 当前颜色换成了 [c]（手动输入、粘贴）时调色板该显示的 HSV。
      * [previous] 换算出来正好是 [c] 时原样保留（拖动时不来回跳）；
      * 新颜色是灰色时保留原来的色相，是黑色时保留原来的色相和饱和度，色相条和方块不会突然跳到红色。
      */

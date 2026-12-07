@@ -34,18 +34,14 @@ class ColorGenViewModelTest {
         val vm = ColorGenViewModel(yellow)
         val s = vm.state.value
         assertEquals(yellow, s.color)
-        // 光的黄色不在十二个常用色里
-        assertEquals(-1, s.presetIndex)
         assertNull(s.brightness)
         assertFalse(s.copied)
         assertNull(s.pasteProblem)
     }
 
     @Test
-    fun presetsAndDirectColors() {
+    fun setColorReplacesTheColor() {
         val vm = ColorGenViewModel(yellow)
-        vm.selectPreset(3)
-        assertEquals(ColorGenMath.PRESETS[3], vm.state.value.color)
         vm.setColor(Rgb(1, 2, 3))
         assertEquals(Rgb(1, 2, 3), vm.state.value.color)
     }

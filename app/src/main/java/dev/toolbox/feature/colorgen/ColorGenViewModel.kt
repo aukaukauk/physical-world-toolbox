@@ -35,7 +35,6 @@ data class ColorGenUiState(
     val copied: Boolean = false,
     val pasteProblem: PasteProblem? = null,
 ) {
-    val presetIndex: Int get() = ColorGenMath.presetIndex(color)
     val textOnInk: Boolean get() = ColorGenMath.textOnInk(color)
 }
 
@@ -50,8 +49,6 @@ class ColorGenViewModel(initial: Rgb) : ViewModel() {
 
     private var copiedJob: Job? = null
     private var pasteJob: Job? = null
-
-    fun selectPreset(index: Int) = setColor(ColorGenMath.PRESETS[index])
 
     fun setColor(color: Rgb) = _state.update { it.copy(color = color) }
 

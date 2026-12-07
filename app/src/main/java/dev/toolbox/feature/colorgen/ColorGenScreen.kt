@@ -109,7 +109,6 @@ import dev.toolbox.ui.components.NumericText
 import dev.toolbox.ui.components.PrimaryActionButton
 import dev.toolbox.ui.components.SecondaryActionButton
 import dev.toolbox.ui.components.StepperRow
-import dev.toolbox.ui.components.SwatchPicker
 import dev.toolbox.ui.components.ToolActionRow
 import dev.toolbox.ui.components.ToolScaffold
 import dev.toolbox.ui.components.pressable
@@ -133,7 +132,6 @@ fun ColorGenRoute(nav: AppNavigator) {
     ColorGenScreen(
         state = state,
         onBack = nav::back,
-        onSelectPreset = vm::selectPreset,
         onColor = vm::setColor,
         onStepBrightness = vm::stepBrightness,
         onFullscreen = vm::setFullscreen,
@@ -208,7 +206,6 @@ private tailrec fun Context.findActivity(): Activity? = when (this) {
 fun ColorGenScreen(
     state: ColorGenUiState,
     onBack: () -> Unit,
-    onSelectPreset: (Int) -> Unit,
     onColor: (Rgb) -> Unit,
     onStepBrightness: (up: Boolean) -> Unit,
     onFullscreen: (Boolean) -> Unit,
@@ -276,7 +273,6 @@ fun ColorGenScreen(
             Spacer(Modifier.height(120.dp))
             HexReading(color = state.color, copied = state.copied, textColor = fg, onCopy = onCopy)
         }
-        PresetCard(color = state.color, onSelectPreset = onSelectPreset)
         HsvPickerCard(color = state.color, onColor = onColor)
         ColorInputCard(color = state.color, onColor = onColor)
         ControlCard {
@@ -321,19 +317,6 @@ private fun HexReading(color: Rgb, copied: Boolean, textColor: Color, onCopy: ()
     }
 }
 
-/** 常用色：十二个，六个一排，和当前颜色完全一样的那一格是选中的。 */
-@Composable
-private fun PresetCard(color: Rgb, onSelectPreset: (Int) -> Unit) {
-    ControlCard(title = stringResource(R.string.colorgen_common_colors)) {
-        SwatchPicker(
-            colors = ColorGenMath.PRESETS.map { Color(it.argb) },
-            selectedIndex = ColorGenMath.presetIndex(color),
-            onSelect = onSelectPreset,
-            contentDescriptions = stringArrayResource(R.array.colorgen_preset_names).toList(),
-        )
-    }
-}
-
 /**
  * 调色：和 Photoshop 的拾色器一样，上面的方块左右是饱和度、上下是明度，下面一条色相条，按住拖到哪里就是哪个颜色。
  * 调色板自己记着 HSV（[ColorGenMath.follow]）：拖出来的颜色不会因为取整到 RGB 来回跳，换成灰色、黑色时色相也不丢。
@@ -342,7 +325,7 @@ private fun PresetCard(color: Rgb, onSelectPreset: (Int) -> Unit) {
 private fun HsvPickerCard(color: Rgb, onColor: (Rgb) -> Unit) {
     var held by remember { mutableStateOf(ColorGenMath.hsvOf(color)) }
     val hsv = ColorGenMath.follow(color, held)
-    // 点预设、手动输入、粘贴换了颜色时，把跟出来的值记下（一样时不触发重组）
+    // 手动输入、粘贴换了颜色时，把跟出来的值记下（一样时不触发重组）
     SideEffect { held = hsv }
     val emit by rememberUpdatedState(onColor)
     fun update(next: Hsv) {
@@ -455,7 +438,7 @@ private val HueStops = listOf(0f, 60f, 120f, 180f, 240f, 300f, 0f).map { Color.h
 /**
  * 手动输入：R、G、B 三个数字框一排，HEX 一个框单独一行。
  * 输入合法就立即换颜色（HEX 输满 6 位时；3 位简写按完成键时）；越界、位数不对时颜色不变，框换成浅红底，下面一行说明。
- * 框里的文字和当前颜色双向同步，规则见 [ColorGenMath.resyncChannel]：点预设、粘贴以后跟着变，
+ * 框里的文字和当前颜色双向同步，规则见 [ColorGenMath.resyncChannel]：拖调色板、粘贴以后跟着变，
  * 正在输入的框不会被自己刚改出来的颜色改写；离开输入框时恢复成当前颜色的写法。
  */
 @Composable
@@ -521,7 +504,7 @@ private fun ChannelField(
     val update by rememberUpdatedState(onValue)
     val focus = LocalFocusManager.current
     // 颜色变了、或者离开了这个框：按同步规则换文字。放在重组之后做，拿到的是最新的颜色。
-    // 跟着整个颜色而不只是这个通道的值：框里空着或越界时点了预设、粘贴，这个通道的值可能没变（比如还是 255），
+    // 跟着整个颜色而不只是这个通道的值：框里空着或越界时拖了调色板、粘贴，这个通道的值可能没变（比如还是 255），
     // 也要换成新颜色的写法
     LaunchedEffect(color, focused) {
         ColorGenMath.resyncChannel(state.text.toString(), focused, ColorGenMath.channel(color, channel))
@@ -738,7 +721,6 @@ private fun ColorGenPreviewFrame(state: (default: Rgb) -> ColorGenUiState) {
         ColorGenScreen(
             state = state(lightThemeColor()),
             onBack = {},
-            onSelectPreset = {},
             onColor = {},
             onStepBrightness = {},
             onFullscreen = {},
