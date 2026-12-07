@@ -83,13 +83,22 @@ class MorseTest {
     }
 
     @Test
+    fun messageSendsSosAsProsign() {
+        assertEquals(Morse.SOS, Morse.message("sos"))
+        assertEquals(Morse.SOS, Morse.message(" SOS "))
+        // 不止 SOS 时逐字发：S、O、S、空格、S、O、S
+        assertEquals(7, Morse.message("SOS SOS").size)
+        assertEquals(Morse.encode("OK"), Morse.message("OK"))
+    }
+
+    @Test
     fun displayUsesDotsAndMinus() {
         assertEquals("· −", Morse.display(".-"))
     }
 
     @Test
     fun uiStateSymbolsFollowMode() {
-        assertEquals(Morse.SOS, TorchUiState(mode = TorchMode.SOS).symbols)
+        assertEquals(Morse.SOS, TorchUiState(mode = TorchMode.MORSE, morseText = "SOS").symbols)
         assertEquals(2, TorchUiState(mode = TorchMode.MORSE, morseText = "OK").symbols.size)
         assertTrue(TorchUiState(mode = TorchMode.MORSE, morseText = "").let { !it.canStart })
         assertTrue(TorchUiState(mode = TorchMode.STEADY).canStart)

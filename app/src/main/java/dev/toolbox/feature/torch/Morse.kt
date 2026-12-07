@@ -33,6 +33,12 @@ object Morse {
      */
     val SOS: List<MorseSymbol> = listOf(MorseSymbol("SOS", "...---..."))
 
+    /**
+     * 要发的内容 → 要发的字。内容正好是「SOS」时按遇险信号 [SOS] 发（不留字间隔），其他内容按 [encode] 逐字发。
+     */
+    fun message(text: String): List<MorseSymbol> =
+        if (sanitize(text).trim() == "SOS") SOS else encode(text)
+
     /** 支持的字符（大写字母、数字、常用标点、空格）。 */
     fun isSupported(c: Char): Boolean = c == ' ' || TABLE.containsKey(c.uppercaseChar())
 
