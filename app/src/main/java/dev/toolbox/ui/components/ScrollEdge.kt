@@ -50,7 +50,8 @@ import kotlin.math.roundToInt
  *   带子下沿清晰，往上模糊半径按 smoothstep 变大，最上沿是带高的 18%（[ScrollEdge.edgeRadiusPx]）。
  *   上面再盖一层底色，最上沿完全是底色，看不出滚动区的边。有顶栏时（[ScrollEdge.barVeilAt]）顶栏那一截里不低于 [ScrollEdge.TITLE_VEIL]，
  *   深色块滚到标题后面时标题照样看得清，到伸出的那一截才淡到 0；没有顶栏时按 [ScrollEdge.veilAt]。
- * - 只模糊这一条：内容录进一层，带子下面照常画这一层（裁掉带子那一截），带子里再把它画进一层只有带子大小的图层，在图层上按位置模糊。
+ * - 只模糊这一条：内容录进一层，带子下面照常画这一层（裁掉带子那一截），带子里再把它画进一层只有带子大小的图层，在图层上按位置模糊，
+ *   画的时候裁回带子：模糊不溢到滚动区上面（状态栏后面始终是纯底色）。
  *   Android 13 起用 Compose 的渐进模糊（[BlurRadiusSpec]），每一行的半径连续变化；Android 12 叠几张不同半径的模糊，
  *   按位置交叉淡入淡出（[ScrollEdge.layerWeight]）。模糊效果按带子尺寸和浓度档位缓存，滚动时不新建。
  * - 不模糊时（Android 10 / 11，或者 [blur] 为 false）是原来的淡出：有顶栏时内容在顶栏下沿裁掉（顶栏后面不透出内容），
@@ -342,11 +343,13 @@ private class ScrollEdgeFadeNode(
         drawing = null
         // 带子下面：清晰的内容
         clipRect(top = band.toFloat()) { drawLayer(content) }
-        // 带子里：同一份内容画进只有带子大小的图层，在图层上按位置模糊；带子下沿半径是 0，和下面的内容接得上
+        // 带子里：同一份内容画进只有带子大小的图层，在图层上按位置模糊；带子下沿半径是 0，和下面的内容接得上。
+        // 模糊的输出会比图层大出一圈（上沿半径最大，约 14 dp），不裁的话会溢到滚动区上面的状态栏里，
+        // 底色只盖带子这一截，盖不住溢出去的部分：画的时候裁回带子
         val bandSize = IntSize(width, band)
         layer.renderEffect = effect(bandSize, level)
         layer.record(bandSize, recordBand)
-        drawLayer(layer)
+        clipRect(bottom = band.toFloat()) { drawLayer(layer) }
         // 再盖一层底色：越往上越浓，最上沿完全是底色；有顶栏时顶栏那一截不低于 TITLE_VEIL，标题看得清
         val height = band.toFloat()
         val barFraction = if (bar > 0f) (bar / height).coerceAtMost(1f) else 0f
