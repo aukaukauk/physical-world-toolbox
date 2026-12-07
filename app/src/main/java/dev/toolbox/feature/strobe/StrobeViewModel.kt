@@ -26,6 +26,7 @@ import kotlin.math.min
  * @property flashCapHz 闪光灯实测能跟上的频率；还没测到时为 null（显示典型值约 15 Hz）。
  * @property autoLimited 闪光灯跟不上设定的频率，已自动降到上限。
  * @property confirmed 这次进入页面后，用户已经确认过光敏性癫痫提示。
+ * @property skipConfirm 用户在确认卡上勾过「不再提醒」，开始前不再弹确认。
  * @property askingConfirm 正在显示确认提示。
  */
 data class StrobeUiState(
@@ -39,6 +40,7 @@ data class StrobeUiState(
     val autoLimited: Boolean = false,
     val failure: TorchFailure? = null,
     val confirmed: Boolean = false,
+    val skipConfirm: Boolean = false,
     val askingConfirm: Boolean = false,
     val askingRpm: Boolean = false,
 ) {
@@ -70,9 +72,13 @@ data class StrobeUiState(
  * 频闪仪。闪光灯模式在后台线程按单调时钟打开 / 关闭手电（[runLightEdges]，不漂移，晚了的亮灯边沿跳过）；
  * 屏幕模式由页面按垂直同步逐帧画黑白（[ScreenStrobeClock]）。
  *
- * 光敏性癫痫：每次进入页面（含从后台回来）后第一次开始闪烁前都要用户确认；退到后台、离开页面立即停止。
+ * 光敏性癫痫：每次进入页面（含从后台回来）后第一次开始闪烁前都要用户确认，勾了「不再提醒」以后不再弹；
+ * 退到后台、离开页面立即停止。
  */
-class StrobeViewModel(context: Context) : ViewModel() {
+class StrobeViewModel(
+    context: Context,
+    private val confirmStore: StrobeConfirmStore = PreferencesStrobeConfirmStore(context),
+) : ViewModel() {
 
     private val torch = TorchController(context.applicationContext).also { it.start() }
 
@@ -91,6 +97,12 @@ class StrobeViewModel(context: Context) : ViewModel() {
 
     private val latencies = ArrayDeque<Long>()
     private var job: Job? = null
+
+    init {
+        viewModelScope.launch(Dispatchers.IO) {
+            if (confirmStore.skipConfirm()) _state.update { it.copy(skipConfirm = true) }
+        }
+    }
 
     fun setRefreshRate(hz: Float) {
         if (hz > 1f) _state.update { it.copy(refreshHz = hz.toDouble()) }
@@ -115,9 +127,10 @@ class StrobeViewModel(context: Context) : ViewModel() {
     fun askRpm(show: Boolean) = _state.update { it.copy(askingRpm = show) }
 
     /** 换占空比：闪光灯的上限跟着占空比变（[StrobeMath.flashCap]），设定频率超过新上限时降下来。 */
-    fun cycleDuty() {
+    fun selectDuty(index: Int) {
+        if (index == _state.value.dutyIndex || index !in StrobeMath.DUTY_OPTIONS.indices) return
         _state.update {
-            val next = it.copy(dutyIndex = (it.dutyIndex + 1) % StrobeMath.DUTY_OPTIONS.size)
+            val next = it.copy(dutyIndex = index)
             val cap = synchronized(latencies) { StrobeMath.flashCap(latencies.toList(), next.duty) }
             next.copy(flashCapHz = cap ?: next.flashCapHz).withHz(next.hz)
         }
@@ -135,18 +148,20 @@ class StrobeViewModel(context: Context) : ViewModel() {
         return if (source == StrobeSource.FLASH && clamped > capHz) copy(hz = capHz, autoLimited = true) else copy(hz = clamped)
     }
 
-    /** 主按钮。第一次开始前先要确认。 */
+    /** 主按钮。第一次开始前先要确认（勾过「不再提醒」就直接开始）。 */
     fun toggle() {
         val s = _state.value
         when {
             s.running -> stop()
-            !s.confirmed -> _state.update { it.copy(askingConfirm = true) }
+            !s.confirmed && !s.skipConfirm -> _state.update { it.copy(askingConfirm = true) }
             else -> begin()
         }
     }
 
-    fun confirm() {
-        _state.update { it.copy(confirmed = true, askingConfirm = false) }
+    /** 确认开始；[dontRemind] 为 true 时记下来，以后开始前不再弹确认。 */
+    fun confirm(dontRemind: Boolean) {
+        if (dontRemind) viewModelScope.launch(Dispatchers.IO) { confirmStore.setSkipConfirm(true) }
+        _state.update { it.copy(confirmed = true, askingConfirm = false, skipConfirm = it.skipConfirm || dontRemind) }
         begin()
     }
 
@@ -212,7 +227,7 @@ class StrobeViewModel(context: Context) : ViewModel() {
             if (latencies.size > LATENCY_WINDOW) latencies.removeFirst()
             StrobeMath.flashCap(latencies.toList(), s.duty)
         } ?: return
-        // 这期间换了占空比时，上限已经由 cycleDuty 按新的占空比算过了
+        // 这期间换了占空比时，上限已经由 selectDuty 按新的占空比算过了
         if (s.flashCapHz != cap) _state.update { if (it.dutyIndex == s.dutyIndex) it.copy(flashCapHz = cap) else it }
         if (s.source == StrobeSource.FLASH && s.hz > cap + 1e-9) {
             viewModelScope.launch {
