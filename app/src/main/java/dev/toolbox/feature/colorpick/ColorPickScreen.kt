@@ -2,7 +2,6 @@ package dev.toolbox.feature.colorpick
 
 import android.content.ClipData
 import android.content.ClipboardManager
-import androidx.compose.animation.Crossfade
 import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -72,9 +71,9 @@ import dev.toolbox.ui.components.LabelLineStyle
 import dev.toolbox.ui.components.NumericText
 import dev.toolbox.ui.components.PrimaryActionButton
 import dev.toolbox.ui.components.SecondaryActionButton
-import dev.toolbox.ui.components.StatusChip
 import dev.toolbox.ui.components.ToolActionRow
 import dev.toolbox.ui.components.ToolScaffold
+import dev.toolbox.ui.components.ViewfinderBadge
 import dev.toolbox.ui.components.ViewfinderOverlay
 import dev.toolbox.ui.components.pressable
 import dev.toolbox.ui.theme.ToolboxDimens
@@ -221,7 +220,7 @@ fun ColorPickScreen(
                     contentDescription = viewfinderDescription,
                 ) {
                     preview()
-                    CornerBadge(badge?.let { stringResource(it) })
+                    ViewfinderBadge(badge?.let { stringResource(it) })
                 }
                 val name = state.nameIndex?.let { names.getOrNull(it) }
                 val description = if (color != null && name != null) {
@@ -315,24 +314,6 @@ fun ColorPickScreen(
         ) {
             HistoryGrid(state.history, onPickHistory)
         }
-    }
-}
-
-/**
- * 取景框左上角的状态小标签（冻结 / 太暗 / 过曝）：深蓝底白字，和底部主按钮同色。出现和消失淡入淡出；
- * 按状态种类切换，不按读数。
- */
-@Composable
-private fun BoxScope.CornerBadge(text: String?) {
-    Crossfade(
-        targetState = text,
-        modifier = Modifier
-            .align(Alignment.TopStart)
-            .padding(12.dp),
-        animationSpec = ToolboxTheme.motion.stateChange(),
-        label = "colorpick-badge",
-    ) { t ->
-        if (t != null) StatusChip(t, ToolboxTheme.colors.inkFill, ToolboxTheme.colors.onInk)
     }
 }
 
