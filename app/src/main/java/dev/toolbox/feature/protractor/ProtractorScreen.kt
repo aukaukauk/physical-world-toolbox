@@ -55,7 +55,6 @@ import dev.toolbox.core.camera.CameraPanelGate
 import dev.toolbox.core.camera.CameraPreview
 import dev.toolbox.core.camera.CameraStatus
 import dev.toolbox.core.camera.rememberCameraSession
-import dev.toolbox.core.camera.viewfinderLabel
 import dev.toolbox.core.catalog.Category
 import dev.toolbox.core.catalog.Hardware
 import dev.toolbox.core.nav.AppNavigator
@@ -228,7 +227,7 @@ fun ProtractorScreen(
                 containerColor = category.container,
             ) {
                 ReadingPanel(state, onMoveArm) {
-                    val label = if (frozenFrame != null) stringResource(R.string.protractor_frozen_label) else stringResource(viewfinderLabel(camera))
+                    val label = if (frozenFrame != null) stringResource(R.string.protractor_frozen_label) else null
                     CameraViewfinder(
                         height = maxHeight,
                         label = label,

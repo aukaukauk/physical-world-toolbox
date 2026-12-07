@@ -4,7 +4,7 @@
     <string name="colorpick_show_info">查看说明卡</string>
     <string name="colorpick_info_title">说明卡</string>
     <string name="colorpick_close_info">关闭说明卡</string>
-    <string name="colorpick_rationale">取色需要用摄像头看颜色。只在这一页打开时使用，不拍照、不保存画面。</string>
+    <string name="colorpick_rationale">取色仪需要用摄像头看颜色。只在这一页打开时使用，不拍照、不保存画面。</string>
 
     <string name="colorpick_viewfinder_description">相机画面，中心的圆圈是取色位置</string>
     <string name="colorpick_name">≈ %1$s</string>

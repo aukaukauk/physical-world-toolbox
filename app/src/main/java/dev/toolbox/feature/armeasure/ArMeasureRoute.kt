@@ -282,7 +282,6 @@ private fun MeasurePanel(
         }
         CameraViewfinder(
             height = 330.dp,
-            label = stringResource(if (state.session == ArSessionStatus.Running) R.string.camera_preview_label else R.string.camera_opening),
             contentDescription = if (headline != null) {
                 stringResource(R.string.armeasure_viewfinder_reading, headline, guide)
             } else {

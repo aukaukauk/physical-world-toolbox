@@ -57,7 +57,7 @@ sealed interface ViewfinderOverlay {
  * - [content] 放真正的相机预览（`core/camera` 的 CameraPreview），铺满整个框。画面出来之前（页面打开的转场里、
  *   相机打开中）CameraPreview 自己盖着 [CameraViewfinderPlaceholder]，看起来是同一个取景框，不会闪。
  * - [overlay] 画在预览上面：十字或取样圈。
- * - [label] 左上角的小字（「相机画面」、或「没有相机权限」这类状态），11 / 700，onViewfinder 色（4.6:1）。
+ * - [label] 左上角的小字，只写需要说明的状态（例如「已冻结」「预览已关闭」）；平常不写，画面本身就说明了。11 / 700，onViewfinder 色（4.6:1）。
  * - 读屏把整个取景框当一个元素，念 [contentDescription]（给 null 就念 [label]）。
  */
 @Composable
@@ -166,14 +166,14 @@ private fun CameraViewfinderPreview() {
         val light = ToolboxTheme.categories.light
         Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             InstrumentPanel(light.container, verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                CameraViewfinder(label = "相机画面", overlay = ViewfinderOverlay.SampleRing { Color(0xFF5E8DB5) })
+                CameraViewfinder(overlay = ViewfinderOverlay.SampleRing { Color(0xFF5E8DB5) })
             }
             InstrumentPanel(light.container) {
                 StatusChip("检测到闪烁")
-                CameraViewfinder(height = 200.dp, label = "相机画面", overlay = ViewfinderOverlay.Crosshair)
+                CameraViewfinder(height = 200.dp, label = "已冻结", overlay = ViewfinderOverlay.Crosshair)
             }
             InstrumentPanel(light.container) {
-                CameraViewfinder(height = 200.dp, label = "正在打开摄像头") {
+                CameraViewfinder(height = 200.dp) {
                     CameraViewfinderPlaceholder(Modifier.matchParentSize())
                 }
             }

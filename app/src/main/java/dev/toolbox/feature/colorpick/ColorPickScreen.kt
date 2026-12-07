@@ -217,8 +217,6 @@ fun ColorPickScreen(
                     if (hint != null) stringResource(R.string.colorpick_viewfinder_with_hint, base, stringResource(hint)) else base
                 }
                 CameraViewfinder(
-                    // 画面出来以后不再标「相机画面」；打开中照旧写一句。左上角挂着角标时（例如冻结着回到前台）不写，免得叠在一起
-                    label = if (camera is CameraStatus.Open || badge != null) null else stringResource(R.string.camera_opening),
                     overlay = ViewfinderOverlay.SampleRing { ringColor },
                     contentDescription = viewfinderDescription,
                 ) {

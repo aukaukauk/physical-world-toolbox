@@ -255,7 +255,7 @@ private fun ToolTilePreview() {
         val light = ToolboxTheme.categories.light
         val tiles: List<@Composable (wide: Boolean) -> Unit> = listOf(
             { ToolTile("测光表", "", {}, liveValue = { "318 lx" }, accentColor = light.container, wide = it) },
-            { ToolTile("取色", "相机取色，HEX / RGB / HSL", {}, wide = it) },
+            { ToolTile("取色仪", "相机取色，HEX / RGB / HSL", {}, wide = it) },
             { ToolTile("AR 测量", "距离、面积", {}, requirement = "需 ARCore", wide = it) },
             { ToolTile("Wi-Fi RTT 测距", "", {}, requirement = "需 802.11mc", wide = it) },
             { ToolTile("频闪检测", "灯和屏幕的 PWM", {}, status = ToolTileStatus.Todo, statusLabel = "待做", wide = it) },

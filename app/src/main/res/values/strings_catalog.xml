@@ -225,7 +225,7 @@
     <!-- 工具：光与色 -->
     <string name="tool_light_meter">测光表</string>
     <string name="tool_light_meter_blurb">照度，单位 lx</string>
-    <string name="tool_color_picker">取色</string>
+    <string name="tool_color_picker">取色仪</string>
     <string name="tool_color_picker_blurb">相机取色，HEX / RGB / HSL</string>
     <string name="tool_color_temperature">色温估算</string>
     <string name="tool_color_temperature_blurb">估算 K 值 · 参考级</string>

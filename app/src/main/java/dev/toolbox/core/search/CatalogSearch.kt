@@ -8,7 +8,7 @@ import dev.toolbox.core.catalog.ToolId
 /** 每个工具的搜索别名。用穷尽 `when` 让编译器保证新增工具不会漏配别名。 */
 private fun toolAliases(id: ToolId): List<String> = when (id) {
     ToolId.LIGHT_METER -> listOf("照度", "亮度", "光照", "lux", "light meter")
-    ToolId.COLOR_PICKER -> listOf("取色", "吸管", "颜色识别", "color picker", "RGB", "HEX")
+    ToolId.COLOR_PICKER -> listOf("取色", "取色仪", "吸管", "颜色识别", "color picker", "RGB", "HEX")
     ToolId.COLOR_TEMPERATURE -> listOf("冷暖色", "白平衡", "色温计", "color temperature", "kelvin")
     ToolId.EXPOSURE -> listOf("光圈", "快门", "感光度", "exposure", "ISO", "EV")
     ToolId.FLICKER_DETECTOR -> listOf("灯光闪烁", "屏闪", "频闪测试", "flicker", "PWM")
