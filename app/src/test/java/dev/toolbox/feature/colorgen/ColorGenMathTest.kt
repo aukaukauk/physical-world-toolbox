@@ -53,17 +53,6 @@ class ColorGenMathTest {
     }
 
     @Test
-    fun brightnessSteps() {
-        // 第一次调整：不论加减都先到固定的起点档，不从系统亮度设置推
-        assertEquals(ColorGenMath.BRIGHTNESS_START, ColorGenMath.stepBrightness(null, up = true))
-        assertEquals(ColorGenMath.BRIGHTNESS_START, ColorGenMath.stepBrightness(null, up = false))
-        assertEquals(70, ColorGenMath.stepBrightness(60, up = true))
-        assertEquals(50, ColorGenMath.stepBrightness(60, up = false))
-        assertEquals(100, ColorGenMath.stepBrightness(100, up = true))
-        assertEquals(10, ColorGenMath.stepBrightness(10, up = false))
-    }
-
-    @Test
     fun uiStateDerivations() {
         val s = ColorGenUiState(color = Rgb(1, 2, 3))
         assertEquals(2, ColorGenMath.channel(s.color, Channel.G))

@@ -108,7 +108,6 @@ import dev.toolbox.ui.components.KeepScreenOn
 import dev.toolbox.ui.components.NumericText
 import dev.toolbox.ui.components.PrimaryActionButton
 import dev.toolbox.ui.components.SecondaryActionButton
-import dev.toolbox.ui.components.StepperRow
 import dev.toolbox.ui.components.ToolActionRow
 import dev.toolbox.ui.components.ToolScaffold
 import dev.toolbox.ui.components.pressable
@@ -126,14 +125,12 @@ fun ColorGenRoute(nav: AppNavigator) {
     val context = LocalContext.current
     val clipLabel = stringResource(R.string.colorgen_clip_label)
 
-    WindowBrightness(percent = state.brightness)
     ImmersiveMode(enabled = state.fullscreen)
 
     ColorGenScreen(
         state = state,
         onBack = nav::back,
         onColor = vm::setColor,
-        onStepBrightness = vm::stepBrightness,
         onFullscreen = vm::setFullscreen,
         onCopy = {
             context.getSystemService(ClipboardManager::class.java)
@@ -159,22 +156,6 @@ fun ColorGenRoute(nav: AppNavigator) {
 @Composable
 @ReadOnlyComposable
 private fun lightThemeColor(): Rgb = ColorGenMath.rgbOf(Category.LIGHT_COLOR.color.container.toArgb())
-
-/**
- * 把本窗口的亮度设成 [percent]；为 null 时不动。离开页面（返回、被销毁）时恢复进入前的值。
- * 只改本窗口的属性，不改系统亮度设置，app 退到后台后系统亮度不受影响。
- */
-@Composable
-private fun WindowBrightness(percent: Int?) {
-    val activity = LocalContext.current.findActivity() ?: return
-    DisposableEffect(activity, percent) {
-        if (percent == null) return@DisposableEffect onDispose { }
-        val window = activity.window
-        val previous = window.attributes.screenBrightness
-        window.attributes = window.attributes.apply { screenBrightness = percent / 100f }
-        onDispose { window.attributes = window.attributes.apply { screenBrightness = previous } }
-    }
-}
 
 /** 全屏纯色时隐藏状态栏和导航栏、保持亮屏；退出全屏或离开页面时恢复。 */
 @Composable
@@ -207,7 +188,6 @@ fun ColorGenScreen(
     state: ColorGenUiState,
     onBack: () -> Unit,
     onColor: (Rgb) -> Unit,
-    onStepBrightness: (up: Boolean) -> Unit,
     onFullscreen: (Boolean) -> Unit,
     onCopy: () -> Unit,
     onPaste: () -> Unit,
@@ -275,21 +255,6 @@ fun ColorGenScreen(
         }
         HsvPickerCard(color = state.color, onColor = onColor)
         ColorInputCard(color = state.color, onColor = onColor)
-        ControlCard {
-            val b = state.brightness
-            StepperRow(
-                value = if (b == null) stringResource(R.string.colorgen_brightness_auto) else stringResource(R.string.colorgen_brightness_value, b),
-                caption = if (b == null) {
-                    stringResource(R.string.colorgen_brightness_caption_auto, ColorGenMath.BRIGHTNESS_START)
-                } else {
-                    stringResource(R.string.colorgen_brightness)
-                },
-                onDecrement = { onStepBrightness(false) },
-                onIncrement = { onStepBrightness(true) },
-                canDecrement = b == null || b > ColorGenMath.BRIGHTNESS_MIN,
-                canIncrement = b == null || b < ColorGenMath.BRIGHTNESS_MAX,
-            )
-        }
     }
 }
 
@@ -722,7 +687,6 @@ private fun ColorGenPreviewFrame(state: (default: Rgb) -> ColorGenUiState) {
             state = state(lightThemeColor()),
             onBack = {},
             onColor = {},
-            onStepBrightness = {},
             onFullscreen = {},
             onCopy = {},
             onPaste = {},
@@ -730,13 +694,13 @@ private fun ColorGenPreviewFrame(state: (default: Rgb) -> ColorGenUiState) {
     }
 }
 
-@Preview(name = "进页面 · 光的黄色 · 跟随系统亮度", widthDp = 390, heightDp = 844)
+@Preview(name = "进页面 · 光的黄色", widthDp = 390, heightDp = 844)
 @Composable
 private fun ColorGenDefaultPreview() = ColorGenPreviewFrame { ColorGenUiState(color = it) }
 
-@Preview(name = "自定蓝色 · 已复制 · 亮度 70%", widthDp = 390, heightDp = 844)
+@Preview(name = "自定蓝色 · 已复制", widthDp = 390, heightDp = 844)
 @Composable
-private fun ColorGenBluePreview() = ColorGenPreviewFrame { ColorGenUiState(color = Rgb(10, 80, 200), brightness = 70, copied = true) }
+private fun ColorGenBluePreview() = ColorGenPreviewFrame { ColorGenUiState(color = Rgb(10, 80, 200), copied = true) }
 
 @Preview(name = "白色 · 粘贴认不出", widthDp = 390, heightDp = 844)
 @Composable

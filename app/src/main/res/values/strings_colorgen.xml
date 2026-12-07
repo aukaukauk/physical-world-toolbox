@@ -8,7 +8,6 @@
     <string name="colorgen_rgb">RGB %1$d %2$d %3$d</string>
     <string name="colorgen_copy_hex_action">复制 HEX 格式的颜色值</string>
 
-
     <string name="colorgen_picker_title">调色</string>
     <string name="colorgen_sv">饱和度和明度</string>
     <string name="colorgen_sv_state">饱和度 %1$d%%，明度 %2$d%%</string>
@@ -27,11 +26,6 @@
     <string name="colorgen_hex_label">HEX</string>
     <string name="colorgen_hex_field_description">HEX 颜色值，3 位或 6 位</string>
     <string name="colorgen_hex_invalid">HEX 要填 3 位或 6 位</string>
-
-    <string name="colorgen_brightness">屏幕亮度</string>
-    <string name="colorgen_brightness_auto">自动</string>
-    <string name="colorgen_brightness_value">%1$d%%</string>
-    <string name="colorgen_brightness_caption_auto">屏幕亮度 · 跟随系统，从 %1$d%% 起</string>
 
     <string name="colorgen_fullscreen">全屏显示</string>
     <string name="colorgen_exit_fullscreen">退出全屏</string>

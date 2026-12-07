@@ -34,7 +34,6 @@ class ColorGenViewModelTest {
         val vm = ColorGenViewModel(yellow)
         val s = vm.state.value
         assertEquals(yellow, s.color)
-        assertNull(s.brightness)
         assertFalse(s.copied)
         assertNull(s.pasteProblem)
     }

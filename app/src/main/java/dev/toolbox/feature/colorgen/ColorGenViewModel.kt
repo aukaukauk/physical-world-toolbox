@@ -23,14 +23,12 @@ enum class PasteProblem {
 /**
  * 颜色发生器的界面状态（纯数据）。
  *
- * @property brightness 本窗口的屏幕亮度（10–100 %）；null 表示跟随系统，不改亮度。
  * @property fullscreen 全屏纯色显示中（隐藏系统栏，点任意处退出）。
  * @property copied 刚复制了 HEX：主读数区 HEX 下面那一行暂时换成「已复制」。
  * @property pasteProblem 刚才的粘贴没换成颜色：「粘贴 HEX」按钮暂时显示原因。
  */
 data class ColorGenUiState(
     val color: Rgb,
-    val brightness: Int? = null,
     val fullscreen: Boolean = false,
     val copied: Boolean = false,
     val pasteProblem: PasteProblem? = null,
@@ -51,11 +49,6 @@ class ColorGenViewModel(initial: Rgb) : ViewModel() {
     private var pasteJob: Job? = null
 
     fun setColor(color: Rgb) = _state.update { it.copy(color = color) }
-
-    /** 从「跟随系统」第一次调整时先到 [ColorGenMath.BRIGHTNESS_START]。 */
-    fun stepBrightness(up: Boolean) = _state.update {
-        it.copy(brightness = ColorGenMath.stepBrightness(it.brightness, up))
-    }
 
     fun setFullscreen(on: Boolean) = _state.update { it.copy(fullscreen = on) }
 

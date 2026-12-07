@@ -38,17 +38,12 @@ sealed interface HexCommit {
  */
 data class Hsv(val h: Float, val s: Float, val v: Float)
 
-/** 颜色发生器的纯计算：粘贴和输入框的解析、输入框和当前颜色的同步、文字配色、亮度档。 */
+/** 颜色发生器的纯计算：粘贴和输入框的解析、输入框和当前颜色的同步、文字配色、调色板。 */
 internal object ColorGenMath {
 
     /** 文字用的深色（ToolboxColors.ink）。 */
     private val INK = Rgb(0x14, 0x18, 0x1F)
     private val WHITE = Rgb(255, 255, 255)
-
-    /** 亮度档：10%–100%，每档 10%。 */
-    const val BRIGHTNESS_MIN = 10
-    const val BRIGHTNESS_MAX = 100
-    const val BRIGHTNESS_STEP = 10
 
     fun channel(c: Rgb, ch: Channel): Int = when (ch) {
         Channel.R -> c.r
@@ -199,21 +194,6 @@ internal object ColorGenMath {
         text == formatted -> null
         focused && typed == value -> null
         else -> formatted
-    }
-
-    // ── 亮度 ──
-
-    /**
-     * 从「跟随系统」第一次按加 / 减时用的固定档位。不从系统亮度设置推：Android 9 起设置值和亮度滑条不是线性关系，
-     * 有的厂商范围大于 255，自动亮度开着时也对不上，推出来的起点可能突然很亮或很暗。
-     */
-    const val BRIGHTNESS_START = 50
-
-    /** 亮度加减一档。[current] 为 null 表示还在跟随系统，这时不论加减都先到 [BRIGHTNESS_START]。 */
-    fun stepBrightness(current: Int?, up: Boolean): Int {
-        if (current == null) return BRIGHTNESS_START
-        val next = current + if (up) BRIGHTNESS_STEP else -BRIGHTNESS_STEP
-        return next.coerceIn(BRIGHTNESS_MIN, BRIGHTNESS_MAX)
     }
 
     // ── 调色板（HSV） ──
