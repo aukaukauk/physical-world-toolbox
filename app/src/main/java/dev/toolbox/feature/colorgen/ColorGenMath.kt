@@ -2,6 +2,8 @@ package dev.toolbox.feature.colorgen
 
 import dev.toolbox.core.camera.ColorMath
 import dev.toolbox.core.camera.Rgb
+import kotlin.math.abs
+import kotlin.math.roundToInt
 
 /** RGB 三个通道。 */
 enum class Channel { R, G, B }
@@ -29,6 +31,12 @@ sealed interface HexCommit {
     /** 其他位数：不改颜色，就地提示要 3 位或 6 位。 */
     data object Invalid : HexCommit
 }
+
+/**
+ * 调色板用的 HSV：[h] 色相 0–360（不含 360），[s] 饱和度、[v] 明度都是 0–1。
+ * 用浮点存，拖动时不会因为每次取整到 RGB 而漂移。
+ */
+data class Hsv(val h: Float, val s: Float, val v: Float)
 
 /** 颜色发生器的纯计算：预设、粘贴和输入框的解析、输入框和当前颜色的同步、文字配色、亮度档。 */
 internal object ColorGenMath {
@@ -215,5 +223,59 @@ internal object ColorGenMath {
         if (current == null) return BRIGHTNESS_START
         val next = current + if (up) BRIGHTNESS_STEP else -BRIGHTNESS_STEP
         return next.coerceIn(BRIGHTNESS_MIN, BRIGHTNESS_MAX)
+    }
+
+    // ── 调色板（HSV） ──
+
+    /** RGB → HSV。灰色（没有色相）时色相为 0。 */
+    fun hsvOf(c: Rgb): Hsv {
+        val r = c.r / 255f
+        val g = c.g / 255f
+        val b = c.b / 255f
+        val max = maxOf(r, g, b)
+        val min = minOf(r, g, b)
+        val d = max - min
+        val h = when {
+            d == 0f -> 0f
+            max == r -> 60f * (((g - b) / d) % 6f)
+            max == g -> 60f * ((b - r) / d + 2f)
+            else -> 60f * ((r - g) / d + 4f)
+        }
+        return Hsv(if (h < 0f) h + 360f else h, if (max == 0f) 0f else d / max, max)
+    }
+
+    /** HSV → RGB，各通道四舍五入。 */
+    fun rgbOf(hsv: Hsv): Rgb {
+        val h = ((hsv.h % 360f) + 360f) % 360f / 60f
+        val s = hsv.s.coerceIn(0f, 1f)
+        val v = hsv.v.coerceIn(0f, 1f)
+        val c = v * s
+        val x = c * (1f - abs(h % 2f - 1f))
+        val m = v - c
+        val (r, g, b) = when (h.toInt()) {
+            0 -> Triple(c, x, 0f)
+            1 -> Triple(x, c, 0f)
+            2 -> Triple(0f, c, x)
+            3 -> Triple(0f, x, c)
+            4 -> Triple(x, 0f, c)
+            else -> Triple(c, 0f, x)
+        }
+        fun ch(f: Float) = ((f + m) * 255f).roundToInt().coerceIn(0, 255)
+        return Rgb(ch(r), ch(g), ch(b))
+    }
+
+    /**
+     * 当前颜色换成了 [c]（点预设、手动输入、粘贴）时调色板该显示的 HSV。
+     * [previous] 换算出来正好是 [c] 时原样保留（拖动时不来回跳）；
+     * 新颜色是灰色时保留原来的色相，是黑色时保留原来的色相和饱和度，色相条和方块不会突然跳到红色。
+     */
+    fun follow(c: Rgb, previous: Hsv): Hsv {
+        if (rgbOf(previous) == c) return previous
+        val next = hsvOf(c)
+        return when {
+            next.v == 0f -> next.copy(h = previous.h, s = previous.s)
+            next.s == 0f -> next.copy(h = previous.h)
+            else -> next
+        }
     }
 }

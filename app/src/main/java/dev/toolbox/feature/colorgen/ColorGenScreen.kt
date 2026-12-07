@@ -8,8 +8,12 @@ import android.content.ContextWrapper
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.drag
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -38,6 +42,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.ReadOnlyComposable
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -50,20 +55,32 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.input.pointer.PointerInputScope
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringArrayResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.progressBarRangeInfo
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.setProgress
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
@@ -91,7 +108,6 @@ import dev.toolbox.ui.components.KeepScreenOn
 import dev.toolbox.ui.components.NumericText
 import dev.toolbox.ui.components.PrimaryActionButton
 import dev.toolbox.ui.components.SecondaryActionButton
-import dev.toolbox.ui.components.SectionLabel
 import dev.toolbox.ui.components.StepperRow
 import dev.toolbox.ui.components.SwatchPicker
 import dev.toolbox.ui.components.ToolActionRow
@@ -99,6 +115,7 @@ import dev.toolbox.ui.components.ToolScaffold
 import dev.toolbox.ui.components.pressable
 import dev.toolbox.ui.theme.ToolboxDimens
 import dev.toolbox.ui.theme.ToolboxTheme
+import kotlin.math.roundToInt
 import kotlinx.coroutines.delay
 
 /** 颜色发生器入口。签名固定，导航图直接调用。 */
@@ -259,7 +276,8 @@ fun ColorGenScreen(
             Spacer(Modifier.height(120.dp))
             HexReading(color = state.color, copied = state.copied, textColor = fg, onCopy = onCopy)
         }
-        PresetCard(color = state.color, onSelectPreset = onSelectPreset, onColor = onColor)
+        PresetCard(color = state.color, onSelectPreset = onSelectPreset)
+        HsvPickerCard(color = state.color, onColor = onColor)
         ColorInputCard(color = state.color, onColor = onColor)
         ControlCard {
             val b = state.brightness
@@ -303,50 +321,136 @@ private fun HexReading(color: Rgb, copied: Boolean, textColor: Color, onCopy: ()
     }
 }
 
-/**
- * 预设：先是工具箱七个分类的主题色（首页分类色块的颜色，从主题里取，顺序和首页一样），四个一排共两行；
- * 再是十二个常用色，六个一排。两组各有小标题，和当前颜色完全一样的那一格是选中的。
- */
+/** 常用色：十二个，六个一排，和当前颜色完全一样的那一格是选中的。 */
 @Composable
-private fun PresetCard(color: Rgb, onSelectPreset: (Int) -> Unit, onColor: (Rgb) -> Unit) {
-    val themeColors = Category.entries.map { it.color.container }
-    val themeRgb = remember(themeColors) { themeColors.map { ColorGenMath.rgbOf(it.toArgb()) } }
-    val themeNames = Category.entries.map { stringResource(R.string.colorgen_category_swatch, stringResource(it.title)) }
-    ControlCard(title = stringResource(R.string.colorgen_presets)) {
-        SwatchGroup(stringResource(R.string.colorgen_category_colors)) {
-            SwatchPicker(
-                colors = themeColors,
-                selectedIndex = themeRgb.indexOf(color),
-                onSelect = { onColor(themeRgb[it]) },
-                contentDescriptions = themeNames,
-                columns = THEME_SWATCH_COLUMNS,
-            )
-        }
-        SwatchGroup(stringResource(R.string.colorgen_common_colors)) {
-            SwatchPicker(
-                colors = ColorGenMath.PRESETS.map { Color(it.argb) },
-                selectedIndex = ColorGenMath.presetIndex(color),
-                onSelect = onSelectPreset,
-                contentDescriptions = stringArrayResource(R.array.colorgen_preset_names).toList(),
-            )
-        }
+private fun PresetCard(color: Rgb, onSelectPreset: (Int) -> Unit) {
+    ControlCard(title = stringResource(R.string.colorgen_common_colors)) {
+        SwatchPicker(
+            colors = ColorGenMath.PRESETS.map { Color(it.argb) },
+            selectedIndex = ColorGenMath.presetIndex(color),
+            onSelect = onSelectPreset,
+            contentDescriptions = stringArrayResource(R.array.colorgen_preset_names).toList(),
+        )
     }
 }
 
 /**
- * 分类主题色每排几个。七个排成一排时，360 dp 宽的屏上每格可点宽度只有约 42 dp，不到 48 dp；
- * 四个一排（4 + 3）时约 74 dp。
+ * 调色：和 Photoshop 的拾色器一样，上面的方块左右是饱和度、上下是明度，下面一条色相条，按住拖到哪里就是哪个颜色。
+ * 调色板自己记着 HSV（[ColorGenMath.follow]）：拖出来的颜色不会因为取整到 RGB 来回跳，换成灰色、黑色时色相也不丢。
  */
-private const val THEME_SWATCH_COLUMNS = 4
-
-/** 一组色块：小标题紧跟色块，两组之间用卡片的块间距隔开。 */
 @Composable
-private fun SwatchGroup(label: String, content: @Composable () -> Unit) {
-    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-        SectionLabel(label)
-        content()
+private fun HsvPickerCard(color: Rgb, onColor: (Rgb) -> Unit) {
+    var held by remember { mutableStateOf(ColorGenMath.hsvOf(color)) }
+    val hsv = ColorGenMath.follow(color, held)
+    // 点预设、手动输入、粘贴换了颜色时，把跟出来的值记下（一样时不触发重组）
+    SideEffect { held = hsv }
+    val emit by rememberUpdatedState(onColor)
+    fun update(next: Hsv) {
+        held = next
+        emit(ColorGenMath.rgbOf(next))
+    }
+    ControlCard(title = stringResource(R.string.colorgen_picker_title)) {
+        SaturationValueSquare(hsv, onChange = { s, v -> update(held.copy(s = s, v = v)) })
+        HueBar(hsv.h, onChange = { h -> update(held.copy(h = h)) })
     }
 }
+
+/** 饱和度（左右）× 明度（上下）的方块：底色是当前色相的纯色，左边叠白、下边叠黑。 */
+@Composable
+private fun SaturationValueSquare(hsv: Hsv, onChange: (Float, Float) -> Unit) {
+    val change by rememberUpdatedState(onChange)
+    val ink = ToolboxTheme.colors.ink
+    val description = stringResource(R.string.colorgen_sv)
+    val stateText = stringResource(R.string.colorgen_sv_state, (hsv.s * 100).roundToInt(), (hsv.v * 100).roundToInt())
+    Canvas(
+        Modifier
+            .fillMaxWidth()
+            .height(SquareHeight)
+            .semantics {
+                contentDescription = description
+                stateDescription = stateText
+            }
+            .pointerInput(Unit) {
+                fun at(p: Offset) = change((p.x / size.width).coerceIn(0f, 1f), 1f - (p.y / size.height).coerceIn(0f, 1f))
+                dragAnywhere(::at)
+            },
+    ) {
+        val corner = CornerRadius(SquareCorner.toPx())
+        drawRoundRect(Color.hsv(hsv.h, 1f, 1f), cornerRadius = corner)
+        drawRoundRect(Brush.horizontalGradient(listOf(Color.White, Color.White.copy(alpha = 0f))), cornerRadius = corner)
+        drawRoundRect(Brush.verticalGradient(listOf(Color.Black.copy(alpha = 0f), Color.Black)), cornerRadius = corner)
+        drawThumb(Offset(hsv.s * size.width, (1f - hsv.v) * size.height), Color(ColorGenMath.rgbOf(hsv).argb), ink)
+    }
+}
+
+/** 色相条：红 → 黄 → 绿 → 青 → 蓝 → 品红 → 红。可点区域 48 dp 高，条本身 24 dp。读屏当作 0–359° 的滑条。 */
+@Composable
+private fun HueBar(hue: Float, onChange: (Float) -> Unit) {
+    val change by rememberUpdatedState(onChange)
+    val ink = ToolboxTheme.colors.ink
+    val description = stringResource(R.string.colorgen_hue)
+    val stateText = stringResource(R.string.colorgen_hue_state, hue.roundToInt() % 360)
+    Canvas(
+        Modifier
+            .fillMaxWidth()
+            .height(ToolboxDimens.MinTouchTarget)
+            .semantics {
+                contentDescription = description
+                stateDescription = stateText
+                progressBarRangeInfo = ProgressBarRangeInfo(hue, 0f..HUE_MAX)
+                setProgress { target ->
+                    change(target.coerceIn(0f, HUE_MAX))
+                    true
+                }
+            }
+            .pointerInput(Unit) {
+                // 两头各让出半条高：滑块走到头时正好停在圆头的中心
+                val inset = HueTrackHeight.toPx() / 2f
+                fun at(p: Offset) = change(((p.x - inset) / (size.width - 2 * inset)).coerceIn(0f, 1f) * HUE_MAX)
+                dragAnywhere(::at)
+            },
+    ) {
+        val track = HueTrackHeight.toPx()
+        val inset = track / 2f
+        drawRoundRect(
+            Brush.horizontalGradient(HueStops, startX = inset, endX = size.width - inset),
+            topLeft = Offset(0f, (size.height - track) / 2f),
+            size = Size(size.width, track),
+            cornerRadius = CornerRadius(inset),
+        )
+        drawThumb(Offset(inset + hue / HUE_MAX * (size.width - 2 * inset), size.height / 2f), Color.hsv(hue, 1f, 1f), ink)
+    }
+}
+
+/** 按下就算一次，按住拖动时一直跟着；吃掉事件，页面不跟着滚。 */
+private suspend fun PointerInputScope.dragAnywhere(at: (Offset) -> Unit) {
+    awaitEachGesture {
+        val down = awaitFirstDown()
+        down.consume()
+        at(down.position)
+        drag(down.id) {
+            it.consume()
+            at(it.position)
+        }
+    }
+}
+
+/** 调色板上的圆形滑块：填当前颜色，白边，外面一圈淡淡的深色细线（白色、浅色上也看得见）。 */
+private fun DrawScope.drawThumb(center: Offset, fill: Color, ink: Color) {
+    val r = ThumbRadius.toPx()
+    drawCircle(fill, r, center)
+    drawCircle(Color.White, r, center, style = Stroke(3.dp.toPx()))
+    drawCircle(ink.copy(alpha = 0.35f), r + 1.5.dp.toPx(), center, style = Stroke(1.dp.toPx()))
+}
+
+private val SquareHeight = 168.dp
+private val SquareCorner = 14.dp
+private val HueTrackHeight = 24.dp
+private val ThumbRadius = 11.dp
+
+/** 色相最大到 359.9°（360° 和 0° 是同一个红色）。 */
+private const val HUE_MAX = 359.9f
+private val HueStops = listOf(0f, 60f, 120f, 180f, 240f, 300f, 0f).map { Color.hsv(it, 1f, 1f) }
 
 /**
  * 手动输入：R、G、B 三个数字框一排，HEX 一个框单独一行。
@@ -663,3 +767,17 @@ private fun ColorGenLargeFontPreview() = ColorGenPreviewFrame { ColorGenUiState(
 @Preview(name = "全屏", widthDp = 390, heightDp = 844)
 @Composable
 private fun ColorGenFullscreenPreview() = ColorGenPreviewFrame { ColorGenUiState(color = it, fullscreen = true) }
+
+@Preview(name = "调色卡 · 橙色、白色", widthDp = 390)
+@Composable
+private fun HsvPickerCardPreview() {
+    ToolboxTheme(reducedMotion = true) {
+        Column(
+            Modifier.background(ToolboxTheme.colors.background).padding(20.dp),
+            verticalArrangement = Arrangement.spacedBy(ToolboxDimens.SectionGap),
+        ) {
+            HsvPickerCard(color = Rgb(0xFF, 0x9F, 0x0A), onColor = {})
+            HsvPickerCard(color = Rgb(255, 255, 255), onColor = {})
+        }
+    }
+}

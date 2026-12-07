@@ -260,4 +260,29 @@ class ColorGenMathTest {
         // 进页面时（光的黄色）读数用深色字
         assertTrue(ColorGenMath.textOnInk(theme.first()))
     }
+
+    @Test
+    fun hsvRoundTripsEveryPreset() {
+        for (c in ColorGenMath.PRESETS) assertEquals(c, ColorGenMath.rgbOf(ColorGenMath.hsvOf(c)))
+        assertEquals(Rgb(255, 0, 0), ColorGenMath.rgbOf(Hsv(0f, 1f, 1f)))
+        assertEquals(Rgb(0, 255, 0), ColorGenMath.rgbOf(Hsv(120f, 1f, 1f)))
+        assertEquals(Rgb(0, 0, 255), ColorGenMath.rgbOf(Hsv(240f, 1f, 1f)))
+        assertEquals(Rgb(255, 0, 255), ColorGenMath.rgbOf(Hsv(300f, 1f, 1f)))
+        assertEquals(Rgb(255, 0, 0), ColorGenMath.rgbOf(Hsv(360f, 1f, 1f)))
+        assertEquals(Hsv(240f, 1f, 1f), ColorGenMath.hsvOf(Rgb(0, 0, 255)))
+        assertEquals(Hsv(0f, 0f, 1f), ColorGenMath.hsvOf(Rgb(255, 255, 255)))
+    }
+
+    @Test
+    fun followKeepsHueForGrayAndBlack() {
+        val blue = Hsv(220f, 0.8f, 0.9f)
+        // 拖出来的颜色回到这里：原样保留
+        assertEquals(blue, ColorGenMath.follow(ColorGenMath.rgbOf(blue), blue))
+        // 灰色：色相不跳
+        assertEquals(Hsv(220f, 0f, 0.5019608f), ColorGenMath.follow(Rgb(128, 128, 128), blue))
+        // 黑色：色相和饱和度都留着
+        assertEquals(Hsv(220f, 0.8f, 0f), ColorGenMath.follow(Rgb(0, 0, 0), blue))
+        // 有颜色的：直接换
+        assertEquals(Hsv(0f, 1f, 1f), ColorGenMath.follow(Rgb(255, 0, 0), blue))
+    }
 }

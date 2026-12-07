@@ -8,10 +8,6 @@
     <string name="colorgen_rgb">RGB %1$d %2$d %3$d</string>
     <string name="colorgen_copy_hex_action">复制 HEX 格式的颜色值</string>
 
-    <string name="colorgen_presets">预设</string>
-    <string name="colorgen_category_colors">分类主题色</string>
-    <!-- 读屏念的分类主题色名字，%1$s 是分类名（「光与色」） -->
-    <string name="colorgen_category_swatch">%1$s主题色</string>
     <string name="colorgen_common_colors">常用色</string>
     <string-array name="colorgen_preset_names">
         <item>白色</item>
@@ -27,6 +23,12 @@
         <item>粉色</item>
         <item>棕色</item>
     </string-array>
+
+    <string name="colorgen_picker_title">调色</string>
+    <string name="colorgen_sv">饱和度和明度</string>
+    <string name="colorgen_sv_state">饱和度 %1$d%%，明度 %2$d%%</string>
+    <string name="colorgen_hue">色相</string>
+    <string name="colorgen_hue_state">%1$d°</string>
 
     <string name="colorgen_input_title">手动输入</string>
     <!-- 读屏念的输入框名字，顺序 R、G、B -->
