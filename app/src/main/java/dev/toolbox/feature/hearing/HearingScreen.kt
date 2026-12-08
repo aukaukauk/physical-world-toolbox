@@ -2,8 +2,6 @@ package dev.toolbox.feature.hearing
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Text
@@ -12,9 +10,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringArrayResource
 import androidx.compose.ui.res.stringResource
@@ -51,7 +47,6 @@ import dev.toolbox.ui.components.PadSecondary
 import dev.toolbox.ui.components.ReadingCard
 import dev.toolbox.ui.components.ReadingCardRow
 import dev.toolbox.ui.components.ReadingCardSize
-import dev.toolbox.ui.components.SmallPillButton
 import dev.toolbox.ui.components.StatusChip
 import dev.toolbox.ui.components.StepperRow
 import dev.toolbox.ui.components.ToolScaffold
@@ -76,7 +71,6 @@ fun HearingTestRoute(nav: AppNavigator) {
         onStart = vm::start,
         onAnswer = vm::answer,
         onPreview = vm::togglePreview,
-        onEnd = vm::abort,
         onSelectPlan = vm::selectPlan,
         onStepLevel = vm::stepLevel,
         onEnterLevel = vm::enterLevel,
@@ -91,7 +85,6 @@ fun HearingScreen(
     onStart: () -> Unit,
     onAnswer: (heard: Boolean) -> Unit,
     onPreview: () -> Unit,
-    onEnd: () -> Unit,
     onSelectPlan: (HearingPlan) -> Unit,
     onStepLevel: (up: Boolean) -> Unit,
     modifier: Modifier = Modifier,
@@ -177,19 +170,6 @@ fun HearingScreen(
         }
 
         InstrumentPanel(containerColor = category.container, verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            // 顶上一行：左边「外放偏低」「蓝牙偏低」只在这样输出、结果会偏低时出现，不出现时也占着高度（看不见）；
-            // 右边测试中是「结束」
-            val routeNote = state.routeNote
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                StatusChip(
-                    stringResource(
-                        if (routeNote == HearingRouteNote.BLUETOOTH) R.string.hearing_tag_bluetooth else R.string.hearing_tag_speaker,
-                    ),
-                    modifier = if (routeNote != null) Modifier else Modifier.alpha(0f).clearAndSetSemantics { },
-                )
-                Spacer(Modifier.weight(1f))
-                if (state.testing) SmallPillButton(text = stringResource(R.string.hearing_end), onClick = onEnd)
-            }
             val hero = state.heroValue
             val heroDescription = hero?.let {
                 stringResource(
@@ -223,7 +203,7 @@ fun HearingScreen(
                 Text(stringResource(it), style = typography.bodyStrong, color = colors.ink)
             }
         }
-        ControlCard(title = stringResource(R.string.hearing_plan_title)) {
+        ControlCard(description = stringResource(R.string.hearing_plan_title)) {
             OptionGroup(
                 labels = stringArrayResource(R.array.hearing_plans).toList(),
                 selectedIndex = state.shownPlan.ordinal,
@@ -231,7 +211,7 @@ fun HearingScreen(
                 disabledIndices = state.disabledPlans,
             )
         }
-        ControlCard(title = stringResource(R.string.hearing_level_title)) {
+        ControlCard(description = stringResource(R.string.hearing_level_title)) {
             StepperRow(
                 value = AudioLevel.formatDb(state.levelDb),
                 caption = null,
@@ -339,7 +319,7 @@ private fun levelEntry(db: Int): NumberEntry =
 @Composable
 private fun HearingPreview(state: HearingUiState, pad: NumberPadState = NumberPadState()) {
     ToolboxTheme(reducedMotion = true) {
-        HearingScreen(state, {}, {}, {}, {}, {}, {}, {}, pad = pad)
+        HearingScreen(state, {}, {}, {}, {}, {}, {}, pad = pad)
     }
 }
 

@@ -164,9 +164,6 @@ enum class HearingPrimary { START, HEARD, RETRY }
 /** 次按钮。 */
 enum class HearingSecondary { PREVIEW, STOP_PREVIEW, NOT_HEARD }
 
-/** 读数卡旁边的输出提醒。 */
-enum class HearingRouteNote { SPEAKER, BLUETOOTH }
-
 /**
  * 听力上限的界面状态（纯数据）。
  *
@@ -285,13 +282,6 @@ data class HearingUiState(
         get() = phase == HearingPhase.DONE &&
             listOfNotNull(session.left, session.right, session.both)
                 .any { it is HearingOutcome.Limit && it.reachedCeiling }
-
-    val routeNote: HearingRouteNote?
-        get() = when (route) {
-            OutputRoute.SPEAKER -> HearingRouteNote.SPEAKER
-            OutputRoute.BLUETOOTH -> HearingRouteNote.BLUETOOTH
-            else -> null
-        }
 
     companion object {
         const val MIN_LEVEL_DB = AudioLevel.MIN_DB

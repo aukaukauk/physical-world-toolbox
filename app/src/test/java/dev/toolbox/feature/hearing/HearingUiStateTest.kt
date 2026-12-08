@@ -189,13 +189,6 @@ class HearingUiStateTest {
         assertFalse(HearingUiState(session = done(both = limit(15_000))).ceilingNote)
     }
 
-    @Test
-    fun `route notes`() {
-        assertEquals(HearingRouteNote.SPEAKER, HearingUiState(route = OutputRoute.SPEAKER).routeNote)
-        assertEquals(HearingRouteNote.BLUETOOTH, HearingUiState(route = OutputRoute.BLUETOOTH).routeNote)
-        assertNull(HearingUiState(route = OutputRoute.WIRED).routeNote)
-    }
-
     // ── 测试流程 ──
 
     @Test

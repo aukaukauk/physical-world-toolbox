@@ -160,7 +160,7 @@ fun ToneGenScreen(
             }
         }
         // 「+」「−」按半音走，中间写音名；不在半音上时下面写差多少音分
-        ControlCard(title = stringResource(R.string.tonegen_note)) {
+        ControlCard(description = stringResource(R.string.tonegen_note)) {
             StepperRow(
                 value = note?.label ?: missing,
                 caption = note?.cents?.takeIf { it != 0 }?.let { stringResource(R.string.tonegen_cents, ToneMath.formatCents(it)) },
@@ -172,14 +172,14 @@ fun ToneGenScreen(
                 incrementContentDescription = stringResource(R.string.tonegen_higher),
             )
         }
-        ControlCard(title = stringResource(R.string.tonegen_waveform_title)) {
+        ControlCard(description = stringResource(R.string.tonegen_waveform_title)) {
             OptionGroup(
                 labels = waveforms.toList(),
                 selectedIndex = state.settings.waveform.ordinal,
                 onSelect = { onSelectWaveform(Waveform.entries[it]) },
             )
         }
-        ControlCard(title = stringResource(R.string.tonegen_level_title)) {
+        ControlCard(description = stringResource(R.string.tonegen_level_title)) {
             StepperRow(
                 value = AudioLevel.formatDb(state.settings.levelDb),
                 caption = null,

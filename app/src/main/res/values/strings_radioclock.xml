@@ -22,13 +22,14 @@
         <item>DCF77</item>
         <item>MSF</item>
     </string-array>
-    <string-array name="radioclock_stations">
-        <item>BPC 中国</item>
-        <item>JJY40 日本</item>
-        <item>JJY60 日本</item>
-        <item>WWVB 美国</item>
-        <item>DCF77 德国</item>
-        <item>MSF 英国</item>
+    <!-- 授时台选择里呼号下面的那行：台站所在的国家 -->
+    <string-array name="radioclock_station_places">
+        <item>中国</item>
+        <item>日本</item>
+        <item>日本</item>
+        <item>美国</item>
+        <item>德国</item>
+        <item>英国</item>
     </string-array>
     <string-array name="radioclock_station_times">
         <item>北京时间</item>
