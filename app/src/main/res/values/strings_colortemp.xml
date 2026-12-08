@@ -6,7 +6,6 @@
     <string name="colortemp_close_info">关闭说明卡</string>
     <string name="colortemp_rationale">色温估算需要用摄像头看光的颜色。只在这一页打开时使用，不显示、不保存画面。</string>
 
-    <string name="colortemp_grade">参考级</string>
     <string name="colortemp_reference">≈ %1$s</string>
     <string-array name="colortemp_references">
         <item>暖白灯</item>
