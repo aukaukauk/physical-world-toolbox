@@ -5,20 +5,10 @@
     <string name="radioclock_info_title">说明卡</string>
     <string name="radioclock_close_info">关闭说明卡</string>
 
-    <string name="radioclock_status_standby">待机</string>
-    <string name="radioclock_status_aligning">正在对齐</string>
-    <string name="radioclock_status_sending">发送中 · %1$s</string>
-    <string name="radioclock_status_auto_stopped">已自动停止</string>
     <string name="radioclock_status_unsupported">本机不支持</string>
     <string name="radioclock_unsupported_text">这台手机没有声音输出，发不了授时信号。</string>
     <string name="radioclock_auto_stopped">发了 30 分钟，自动停了。</string>
 
-    <string name="radioclock_kind_system">系统时钟</string>
-    <string name="radioclock_kind_network">网络时间</string>
-    <string name="radioclock_kind_satellite">卫星时间</string>
-
-    <string name="radioclock_second">第 %1$d 秒</string>
-    <string name="radioclock_second_sent">第 %1$d 秒 · 已发送 %2$d 分 %3$02d 秒</string>
     <string name="radioclock_clock_description_sending">正在发送 %1$s 时码，%2$s %3$d 点 %4$d 分</string>
     <string name="radioclock_clock_description_idle">%1$s %2$d 点 %3$d 分</string>
     <string name="radioclock_clock_description_missing">还没有时间</string>
@@ -50,8 +40,6 @@
     </string-array>
 
     <string name="radioclock_station_title">授时台</string>
-    <string name="radioclock_station_note">发送中换台会先停下。</string>
-    <string name="radioclock_sound_title">发什么声音</string>
     <string name="radioclock_tone_label">声音频率</string>
     <string name="radioclock_wave_label">波形</string>
     <string-array name="radioclock_waves">
@@ -60,9 +48,9 @@
     </string-array>
 
     <string name="radioclock_source_title">时间来源</string>
-    <string name="radioclock_source_system">用的是系统时钟，可能差一两秒。</string>
-    <string name="radioclock_source_network">用的是系统上次联网对到的时间，一般差不到 1&#160;秒。</string>
-    <string name="radioclock_source_satellite">用的是卫星时间，差约 0.2&#160;秒以内。</string>
+    <string name="radioclock_source_system">系统时钟，可能差一两秒。</string>
+    <string name="radioclock_source_network">系统上次联网对到的时间，一般差不到 1&#160;秒。</string>
+    <string name="radioclock_source_satellite">卫星时间，差约 0.2&#160;秒以内。</string>
     <string name="radioclock_compare_system">系统时钟</string>
     <string name="radioclock_compare_network">系统上次联网对到的时间</string>
     <string name="radioclock_satellite_faster">比%1$s快 %2$s&#160;秒。</string>
@@ -78,22 +66,22 @@
     <string name="radioclock_satellite_apply">用卫星校时</string>
     <string name="radioclock_satellite_cancel">取消</string>
 
-    <string name="radioclock_card_tone">声音频率</string>
-    <string name="radioclock_card_tone_caption">载波 %1$s 的 1/%2$d</string>
+    <string name="radioclock_card_sent">已发送</string>
+    <string name="radioclock_sent_value">%1$d:%2$02d</string>
     <string name="radioclock_card_volume">媒体音量</string>
     <string name="radioclock_volume_value">%1$d%%</string>
     <string name="radioclock_card_output">输出</string>
-    <string name="radioclock_warn_bluetooth">蓝牙会压掉高频，延迟也不固定，这样对不上。改用手机扬声器或有线耳机。</string>
+    <string name="radioclock_warn_bluetooth">蓝牙输出对不上，改用手机扬声器或有线耳机。</string>
 
     <string name="radioclock_start">开始发送</string>
     <string name="radioclock_stop">停止</string>
     <string name="radioclock_audio_check">硬件体检</string>
 
-    <string name="radioclock_usage">先看表里设的是哪个城市，选对应的台（北京、香港选 BPC，东京选 JJY）。媒体音量调到最大，表贴着手机的扬声器，进入手动收信，等 3 到 10 分钟。收不到就换个角度、换另一档声音频率；插着有线耳机时改成把耳塞贴在表上试。</string>
+    <string name="radioclock_usage">先看表里设的是哪个城市，选对应的台（北京、香港选 BPC，东京选 JJY）。媒体音量调到最大，表贴着手机的扬声器，进入手动收信，等 3 到 10 分钟。收不到就换个角度、换另一档声音频率；插着有线耳机时改成把耳塞贴在表上试。发送中换台会先停下。</string>
     <string name="radioclock_limit">靠的是音频电路漏出来的高次谐波，只在几厘米内有效，成功率因手机和表而异，不保证对得上。BPC 的时码没有官方完整公开，这里按公开资料整理的格式发，有的表可能不认。只发调幅的时码，靠相位收信的表收不了。</string>
     <string name="radioclock_caution">发的是 8 到 20&#160;kHz 的满幅音，很刺耳，有的档听不见但一样响。不要把扬声器贴近耳朵，注意身边的小孩和宠物。</string>
 
     <string name="radioclock_info_does">用扬声器模仿授时电台的信号，让贴在旁边的电波表、电波钟以为收到了电台，从而对准时间。</string>
     <string name="radioclock_info_range">BPC（中国）、JJY 40 / 60（日本）、WWVB（美国）、DCF77（德国）、MSF（英国）。只在几厘米内有效，最长连续发 30 分钟。</string>
-    <string name="radioclock_info_failure">表没进入收信状态、离得远、音量不够、蓝牙输出、手机时间本身不准时对不上或对错。有的手机和表的组合怎么放都收不到。不发闰秒和世界时修正。</string>
+    <string name="radioclock_info_failure">表没进入收信状态、离得远、音量不够、手机时间本身不准时对不上或对错。蓝牙会压掉高频，延迟也不固定，同样对不上。有的手机和表的组合怎么放都收不到。不发闰秒和世界时修正。</string>
 </resources>

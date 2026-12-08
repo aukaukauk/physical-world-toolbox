@@ -5,25 +5,18 @@
     <string name="hearing_info_title">说明卡</string>
     <string name="hearing_close_info">关闭说明卡</string>
 
-    <string name="hearing_status_ready">准备</string>
-    <string name="hearing_status_testing">测试中 · %1$s</string>
-    <string name="hearing_status_done">完成</string>
     <string name="hearing_status_unsupported">本机不支持</string>
     <string name="hearing_unsupported_text">这台手机没有声音输出，测&#8288;不&#8288;了。</string>
     <string name="hearing_ear_left">左耳</string>
     <string name="hearing_ear_right">右耳</string>
-    <string name="hearing_ear_both">双耳</string>
     <string name="hearing_end">结束</string>
 
     <string name="hearing_unit">kHz</string>
+    <string name="hearing_unit_ear">%1$s · %2$s</string>
     <string name="hearing_hero_testing_description">正在放 %1$s 千赫</string>
     <string name="hearing_hero_done_description">最高听到 %1$s 千赫</string>
 
-    <string name="hearing_line_ready">戴好耳机，先试听调音量。</string>
-    <string name="hearing_line_asking">听得见这个断续的音吗？</string>
     <string name="hearing_line_below">8&#160;kHz 都没听到。先检查音量和耳机，再测一次。</string>
-    <string name="hearing_line_ears">左 %1$s · 右 %2$s</string>
-    <string name="hearing_line_both">双耳 %1$s</string>
     <string name="hearing_line_spread">两边差得比较多。如果平时也觉得一边听不清，去做正规的听力检查。</string>
     <string name="hearing_line_ceiling">到了测试上限。成年人很少能听到这么高，听到的也可能是设备失真带出来的杂音，不一定是这个频率本身。</string>
     <string name="hearing_route_changed">测试中声音换了输出设备，已中止。前后不是同一副耳机，结果没法比，再测一次。</string>
@@ -39,7 +32,6 @@
     </string-array>
 
     <string name="hearing_level_title">音量</string>
-    <string name="hearing_level_caption">先用 1&#160;kHz 试听调到刚好听清</string>
     <string name="hearing_level_lower">降低音量</string>
     <string name="hearing_level_higher">提高音量</string>
 
@@ -49,11 +41,9 @@
     <string name="hearing_card_asked">试了几次</string>
     <string name="hearing_card_output">输出</string>
 
-    <string name="hearing_warn_speaker">手机扬声器在 16&#160;kHz 以上本来就弱，外放测出来偏低，也分不了左右耳。</string>
-    <string name="hearing_warn_bluetooth">蓝牙编码常把 16&#160;kHz 以上切掉，结果偏低。</string>
-
-    <string name="hearing_reference">常见说法：17&#160;kHz 左右多数 25 岁以下的人听得到，15&#160;kHz 左右多数 40 岁以下，12&#160;kHz 左右多数 50 岁以下。个人差别很大，结果还受耳机和音量影响。</string>
-    <string name="hearing_caution">这不是医学听力检查。听不见时不要加音量硬听，高频音不觉得响也可能伤耳朵。测试中途不能调这里的音量，也别按手机的音量键。</string>
+    <!-- 主读数区左上角的提醒，只在外放或蓝牙输出、结果会偏低时出现 -->
+    <string name="hearing_tag_speaker">外放偏低</string>
+    <string name="hearing_tag_bluetooth">蓝牙偏低</string>
 
     <string name="hearing_start">开始测试</string>
     <string name="hearing_heard">听得见</string>
@@ -63,7 +53,7 @@
     <string name="hearing_stop_preview">停止试听</string>
 
     <string name="hearing_info_does">从 8&#160;kHz 起放断续的纯音，你答听得见还是听不见，几次之后给出你在这副耳机、这个音量下能听到的最高频率。可以左右耳分开测。</string>
-    <string name="hearing_info_range">8 到 20&#160;kHz，结果精确到 0.25 或 0.5&#160;kHz。最多问 6 次。</string>
-    <string name="hearing_info_caution">这不是医学听力检查。听不见时不要加音量硬听，高频音不觉得响也可能伤耳朵。先用 1&#160;kHz 试听，把音量调到刚好听清就够了。</string>
-    <string name="hearing_info_failure">结果是「这副耳机、这个音量下」听到的最高频率，不是听阈。蓝牙耳机、手机外放都会让结果偏低。</string>
+    <string name="hearing_info_range">8 到 20&#160;kHz，结果精确到 0.25 或 0.5&#160;kHz。最多问 6 次。常见说法：17&#160;kHz 左右多数 25 岁以下的人听得到，15&#160;kHz 左右多数 40 岁以下，12&#160;kHz 左右多数 50 岁以下；个人差别很大。</string>
+    <string name="hearing_info_caution">这不是医学听力检查。听不见时不要加音量硬听，高频音不觉得响也可能伤耳朵。戴好耳机，先用 1&#160;kHz 试听，把音量调到刚好听清就够了；测试中途不能调这里的音量，也别按手机的音量键。</string>
+    <string name="hearing_info_failure">结果是「这副耳机、这个音量下」听到的最高频率，不是听阈。手机扬声器在 16&#160;kHz 以上本来就弱，外放测出来偏低，也分不了左右耳；蓝牙编码常把 16&#160;kHz 以上切掉，结果也偏低。</string>
 </resources>

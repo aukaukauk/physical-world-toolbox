@@ -3,9 +3,6 @@ package dev.toolbox.feature.radioclock
 import androidx.activity.compose.LocalActivity
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.material3.Text
@@ -18,7 +15,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
@@ -48,17 +44,13 @@ import dev.toolbox.core.permission.PermissionAction
 import dev.toolbox.core.permission.PermissionGate
 import dev.toolbox.core.permission.rememberPermissionGate
 import dev.toolbox.ui.color
-import dev.toolbox.ui.components.ChipTone
 import dev.toolbox.ui.components.ControlCard
 import dev.toolbox.ui.components.FollowedBy
 import dev.toolbox.ui.components.HeroReading
 import dev.toolbox.ui.components.InfoSheet
 import dev.toolbox.ui.components.InfoSheetRow
 import dev.toolbox.ui.components.InstrumentPanel
-import dev.toolbox.ui.components.NoteBar
-import dev.toolbox.ui.components.NoteTone
 import dev.toolbox.ui.components.OptionGroup
-import dev.toolbox.ui.components.PillRow
 import dev.toolbox.ui.components.PrimaryActionButton
 import dev.toolbox.ui.components.ReadingCard
 import dev.toolbox.ui.components.ReadingCardRow
@@ -229,7 +221,9 @@ fun RadioClockScreen(
                 closeContentDescription = stringResource(R.string.radioclock_close_info),
                 rows = listOf(
                     InfoSheetRow(stringResource(R.string.ui_info_does), stringResource(R.string.radioclock_info_does)),
+                    InfoSheetRow(stringResource(R.string.ui_note_usage), stringResource(R.string.radioclock_usage)),
                     InfoSheetRow(stringResource(R.string.ui_info_range), stringResource(R.string.radioclock_info_range)),
+                    InfoSheetRow(stringResource(R.string.ui_note_limit), stringResource(R.string.radioclock_limit)),
                     InfoSheetRow(stringResource(R.string.ui_info_caution), stringResource(R.string.radioclock_caution)),
                     InfoSheetRow(stringResource(R.string.ui_info_failure), stringResource(R.string.radioclock_info_failure)),
                 ),
@@ -241,26 +235,16 @@ fun RadioClockScreen(
                 StatusChip(stringResource(R.string.radioclock_status_unsupported))
                 Text(stringResource(R.string.radioclock_unsupported_text), style = typography.bodyStrong, color = colors.ink)
             }
-            NoteBar(text = stringResource(R.string.radioclock_limit), label = stringResource(R.string.ui_note_limit))
             return@ToolScaffold
         }
 
         val station = state.settings.station
         val codes = stringArrayResource(R.array.radioclock_station_codes)
         InstrumentPanel(containerColor = category.container, verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Row(
-                Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                StatusChip(statusText(state, codes[station.ordinal]))
-                Spacer(Modifier.weight(1f))
-                StatusChip(stringResource(kindLabel(state.reference)), tone = ChipTone.Track)
-            }
             ClockReading(state, codes[station.ordinal])
-            // 停下的原因（自动停、拔耳机、被抢焦点）连同上面的间距一起展开、收起
+            // 停下的原因（自动停、拔耳机、被抢焦点）和「蓝牙对不上」连同上面的间距一起展开、收起
             FollowedBy(
-                value = state.stopMessage,
+                value = state.stopMessage ?: R.string.radioclock_warn_bluetooth.takeIf { state.bluetooth },
                 gap = PanelGap,
                 above = { FrameBars(bars = state.clock?.bars, current = state.clock?.second ?: -1) },
             ) {
@@ -268,7 +252,6 @@ fun RadioClockScreen(
             }
         }
         ControlCard(title = stringResource(R.string.radioclock_station_title)) {
-            Text(stringResource(R.string.radioclock_station_note), style = typography.note, color = colors.inkSecondary)
             ScrollingOptionGroup(
                 labels = stringArrayResource(R.array.radioclock_stations).toList(),
                 selectedIndex = station.ordinal,
@@ -277,26 +260,28 @@ fun RadioClockScreen(
             )
         }
         val locked = if (state.controlsLocked) setOf(0, 1) else emptySet()
-        ControlCard(title = stringResource(R.string.radioclock_sound_title)) {
-            LabeledOptions(
-                label = stringResource(R.string.radioclock_tone_label),
+        ControlCard(title = stringResource(R.string.radioclock_tone_label)) {
+            OptionGroup(
                 labels = listOf(RadioClockFormat.khz(station.audioHz(false)), RadioClockFormat.khz(station.audioHz(true))),
                 selectedIndex = if (state.settings.alternateTone) 1 else 0,
                 onSelect = { onSelectTone(it == 1) },
-                disabledIndices = locked,
-            )
-            LabeledOptions(
-                label = stringResource(R.string.radioclock_wave_label),
-                labels = stringArrayResource(R.array.radioclock_waves).toList(),
-                selectedIndex = if (state.settings.square) 1 else 0,
-                onSelect = { onSelectSquare(it == 1) },
+                modifier = Modifier.fillMaxWidth(),
                 disabledIndices = locked,
             )
         }
-        ControlCard(title = stringResource(R.string.radioclock_source_title)) {
-            Text(sourceText(state), style = typography.note, color = colors.inkSecondary)
-            if (state.satelliteSupported) {
-                PillRow {
+        ControlCard(title = stringResource(R.string.radioclock_wave_label)) {
+            OptionGroup(
+                labels = stringArrayResource(R.array.radioclock_waves).toList(),
+                selectedIndex = if (state.settings.square) 1 else 0,
+                onSelect = { onSelectSquare(it == 1) },
+                modifier = Modifier.fillMaxWidth(),
+                disabledIndices = locked,
+            )
+        }
+        ControlCard(
+            title = stringResource(R.string.radioclock_source_title),
+            trailing = if (state.satelliteSupported) {
+                {
                     // 白卡片上用页面底色做胶囊底，不然看不出按钮
                     SmallPillButton(
                         stringResource(if (state.satelliteWaiting) R.string.radioclock_satellite_cancel else R.string.radioclock_satellite_apply),
@@ -304,35 +289,19 @@ fun RadioClockScreen(
                         containerColor = colors.background,
                     )
                 }
-            }
-        }
-        // 蓝牙提醒跟着输出路由（用户连上、断开蓝牙）出现、消失，连同上面的间距一起展开、收起
-        FollowedBy(
-            value = Unit.takeIf { state.bluetooth },
-            gap = ToolboxDimens.SectionGapCompact,
-            above = { ReadingCards(state) },
+            } else {
+                null
+            },
         ) {
-            NoteBar(
-                text = stringResource(R.string.radioclock_warn_bluetooth),
-                label = stringResource(R.string.ui_note_caution),
-                tone = NoteTone.Caution,
-            )
+            Text(sourceText(state), style = typography.note, color = colors.inkSecondary)
         }
-        NoteBar(text = stringResource(R.string.radioclock_usage), label = stringResource(R.string.ui_note_usage))
-        NoteBar(text = stringResource(R.string.radioclock_limit), label = stringResource(R.string.ui_note_limit))
-        NoteBar(
-            text = stringResource(R.string.radioclock_caution),
-            label = stringResource(R.string.ui_note_caution),
-            tone = NoteTone.Caution,
-        )
+        ReadingCards(state)
     }
 }
 
-/** 主读数（台站当地时间，单位写 UTC 偏移）和下面那行秒数、已发送时长。读屏念一整句，秒不念（每秒都变会一直播报）。 */
+/** 主读数：台站当地时间，单位写 UTC 偏移。读屏念一整句，秒不念（每秒都变会一直播报）。 */
 @Composable
 private fun ClockReading(state: RadioClockUiState, code: String) {
-    val category = Category.SOUND.color
-    val typography = ToolboxTheme.typography
     val missing = stringResource(R.string.value_missing)
     val clock = state.clock
     val stationTime = stringArrayResource(R.array.radioclock_station_times)[state.settings.station.ordinal]
@@ -342,46 +311,26 @@ private fun ClockReading(state: RadioClockUiState, code: String) {
             stringResource(R.string.radioclock_clock_description_sending, code, stationTime, clock.hour, clock.minute)
         else -> stringResource(R.string.radioclock_clock_description_idle, stationTime, clock.hour, clock.minute)
     }
-    val sent = state.sentMillis
-    val line = when {
-        clock == null -> missing
-        sent != null -> {
-            val (m, s) = RadioClockFormat.minutesSeconds(sent)
-            stringResource(R.string.radioclock_second_sent, clock.second, m, s)
-        }
-        else -> stringResource(R.string.radioclock_second, clock.second)
-    }
-    Column(
-        Modifier
+    HeroReading(
+        value = clock?.text ?: missing,
+        unit = clock?.offsetLabel,
+        style = ToolboxTheme.typography.readingPanelCompact,
+        modifier = Modifier
             .fillMaxWidth()
             .clearAndSetSemantics { contentDescription = description },
-        verticalArrangement = Arrangement.spacedBy(6.dp),
-    ) {
-        HeroReading(
-            value = clock?.text ?: missing,
-            unit = clock?.offsetLabel,
-            style = typography.readingPanelCompact,
-        )
-        Text(line, style = typography.bodyStrong, color = category.onContainerSecondary)
-    }
+    )
 }
 
-/** 声音频率、媒体音量、输出三格。 */
+/** 已发送多久、媒体音量、输出三格。 */
 @Composable
 private fun ReadingCards(state: RadioClockUiState) {
     val missing = stringResource(R.string.value_missing)
-    val station = state.settings.station
-    val alternate = state.settings.alternateTone
     ReadingCardRow {
         ReadingCard(
-            stringResource(R.string.radioclock_card_tone),
-            RadioClockFormat.khz(state.settings.audioHz),
+            stringResource(R.string.radioclock_card_sent),
+            state.sentMillis?.let(RadioClockFormat::minutesSeconds)
+                ?.let { (m, s) -> stringResource(R.string.radioclock_sent_value, m, s) } ?: missing,
             size = ReadingCardSize.Small,
-            caption = stringResource(
-                R.string.radioclock_card_tone_caption,
-                RadioClockFormat.carrierKhz(station.carrierHz),
-                station.divisorOf(alternate),
-            ),
         )
         ReadingCard(
             stringResource(R.string.radioclock_card_volume),
@@ -400,7 +349,7 @@ private fun ReadingCards(state: RadioClockUiState) {
 
 /**
  * 60 根柱子画这一分钟的码：柱高 = 这一秒里压低的格数 / 10，当前这一秒用 `ink`，其余 `meterOff`。
- * 20 kHz 的音多数人听不见，这排柱子和秒数是「它在工作」的反馈。装饰图形，读屏跳过（秒数在上面那句里）。
+ * 20 kHz 的音多数人听不见，这排柱子和走动的秒是「它在工作」的反馈。装饰图形，读屏跳过。
  * 还没有时间时画一排灰的矮柱。
  */
 @Composable
@@ -440,42 +389,6 @@ private const val BAR_COUNT = 60
 
 /** 主读数区里各块之间的间距。 */
 private val PanelGap = 12.dp
-
-/** 一组选项，上面一行小字说明是什么。 */
-@Composable
-private fun LabeledOptions(
-    label: String,
-    labels: List<String>,
-    selectedIndex: Int,
-    onSelect: (Int) -> Unit,
-    disabledIndices: Set<Int>,
-) {
-    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        Text(label, style = ToolboxTheme.typography.label, color = ToolboxTheme.colors.inkSecondary)
-        OptionGroup(
-            labels = labels,
-            selectedIndex = selectedIndex,
-            onSelect = onSelect,
-            modifier = Modifier.fillMaxWidth(),
-            disabledIndices = disabledIndices,
-        )
-    }
-}
-
-@Composable
-private fun statusText(state: RadioClockUiState, code: String): String = when (state.status) {
-    RadioClockStatus.STANDBY -> stringResource(R.string.radioclock_status_standby)
-    RadioClockStatus.ALIGNING -> stringResource(R.string.radioclock_status_aligning)
-    RadioClockStatus.SENDING -> stringResource(R.string.radioclock_status_sending, code)
-    RadioClockStatus.AUTO_STOPPED -> stringResource(R.string.radioclock_status_auto_stopped)
-    RadioClockStatus.UNSUPPORTED -> stringResource(R.string.radioclock_status_unsupported)
-}
-
-private fun kindLabel(kind: TimeKind): Int = when (kind) {
-    TimeKind.SYSTEM -> R.string.radioclock_kind_system
-    TimeKind.NETWORK -> R.string.radioclock_kind_network
-    TimeKind.SATELLITE -> R.string.radioclock_kind_satellite
-}
 
 /** 时间来源卡里的那行字：现在用的是什么、估计差多少，后面接卫星校时的进展或结果。 */
 @Composable

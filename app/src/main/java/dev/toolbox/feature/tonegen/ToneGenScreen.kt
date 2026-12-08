@@ -34,6 +34,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
@@ -72,8 +73,6 @@ import dev.toolbox.ui.components.FollowedBy
 import dev.toolbox.ui.components.InfoSheet
 import dev.toolbox.ui.components.InfoSheetRow
 import dev.toolbox.ui.components.InstrumentPanel
-import dev.toolbox.ui.components.NoteBar
-import dev.toolbox.ui.components.NoteTone
 import dev.toolbox.ui.components.OptionGroup
 import dev.toolbox.ui.components.PrimaryActionButton
 import dev.toolbox.ui.components.ReadingCard
@@ -134,7 +133,6 @@ fun ToneGenScreen(
     val colors = ToolboxTheme.colors
     val typography = ToolboxTheme.typography
     val waveforms = stringArrayResource(R.array.tonegen_waveforms)
-    val waveformNames = stringArrayResource(R.array.tonegen_waveform_names)
     val missing = stringResource(R.string.value_missing)
     val note = state.note
     ToolScaffold(
@@ -180,8 +178,20 @@ fun ToneGenScreen(
         },
     ) {
         InstrumentPanel(containerColor = category.container, verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            // 顶上一行：左边是「这样放不出来 / 听不见」的提醒（由频率、电平和输出路由决定，最要紧的一条），右边是输入频率。
+            // 没有提醒时标签也占着高度（看不见），主读数区不跳
+            val warning = ToneWarning.entries.firstOrNull { it in state.warnings }
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                StatusChip(waveformNames[state.settings.waveform.ordinal])
+                StatusChip(
+                    stringResource(
+                        when (warning) {
+                            ToneWarning.LOW_ON_SPEAKER -> R.string.tonegen_tag_low
+                            ToneWarning.LOUD -> R.string.tonegen_tag_loud
+                            ToneWarning.HIGH_FREQUENCY, null -> R.string.tonegen_tag_high
+                        },
+                    ),
+                    modifier = if (warning != null) Modifier else Modifier.alpha(0f).clearAndSetSemantics { },
+                )
                 Spacer(Modifier.weight(1f))
                 SmallPillButton(text = stringResource(R.string.tonegen_type), onClick = { onAskFrequency(true) })
             }
@@ -220,7 +230,7 @@ fun ToneGenScreen(
         ControlCard(title = stringResource(R.string.tonegen_level_title)) {
             StepperRow(
                 value = AudioLevel.formatDb(state.settings.levelDb),
-                caption = stringResource(R.string.tonegen_level_caption),
+                caption = null,
                 onDecrement = { onStepLevel(false) },
                 onIncrement = { onStepLevel(true) },
                 canDecrement = state.canLevelDown,
@@ -229,40 +239,16 @@ fun ToneGenScreen(
                 incrementContentDescription = stringResource(R.string.tonegen_level_higher),
             )
         }
-        // 提醒由用户改的频率、电平和输出路由决定（不是跟着读数抖的门限）：每条连同上面的间距一起展开、收起，
-        // 顺序和 [ToneMath.warnings] 一样按枚举顺序
-        val warnings = state.warnings
-        Column(Modifier.fillMaxWidth()) {
-            ReadingCardRow {
-                ReadingCard(stringResource(R.string.tonegen_note), note?.label ?: missing, size = ReadingCardSize.Small)
-                ReadingCard(stringResource(R.string.tonegen_period), ToneMath.formatPeriod(state.hz), size = ReadingCardSize.Small)
-                ReadingCard(
-                    stringResource(R.string.tonegen_output),
-                    stringResource(state.route.label),
-                    size = ReadingCardSize.Small,
-                    numeric = false,
-                )
-            }
-            ToneWarning.entries.forEach { warning ->
-                FollowedBy(value = warning.takeIf { it in warnings }, gap = ToolboxDimens.SectionGapCompact, above = {}) {
-                    NoteBar(
-                        text = stringResource(
-                            when (it) {
-                                ToneWarning.HIGH_FREQUENCY -> R.string.tonegen_warn_high
-                                ToneWarning.LOW_ON_SPEAKER -> R.string.tonegen_warn_low
-                                ToneWarning.LOUD -> R.string.tonegen_warn_loud
-                            },
-                        ),
-                        label = stringResource(R.string.ui_note_caution),
-                    )
-                }
-            }
+        ReadingCardRow {
+            ReadingCard(stringResource(R.string.tonegen_note), note?.label ?: missing, size = ReadingCardSize.Small)
+            ReadingCard(stringResource(R.string.tonegen_period), ToneMath.formatPeriod(state.hz), size = ReadingCardSize.Small)
+            ReadingCard(
+                stringResource(R.string.tonegen_output),
+                stringResource(state.route.label),
+                size = ReadingCardSize.Small,
+                numeric = false,
+            )
         }
-        NoteBar(
-            text = stringResource(R.string.tonegen_caution),
-            label = stringResource(R.string.ui_note_caution),
-            tone = NoteTone.Caution,
-        )
     }
 }
 

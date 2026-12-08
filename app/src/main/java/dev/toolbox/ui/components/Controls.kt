@@ -137,6 +137,7 @@ fun ControlCard(
 
 /**
  * 步进器一行（v2 稿曝光计算的光圈、频闪仪的频率、颜色发生器的亮度）：`−  数值 / 说明  +`。
+ * 数值自己带着单位、卡片标题已经说清是什么的，[caption] 传 null，中间只有数值。
  * 两边是 56 dp 的深色圆按钮，中间数值（默认 44 sp，放不下自动缩小）和说明（13 / 700）。
  *
  * - **长按连续增减**：按下立即走一步，按住 0.4 s 后开始连续走，越按越快（间隔 100 ms 逐步缩到 30 ms）。
@@ -148,7 +149,7 @@ fun ControlCard(
 @Composable
 fun StepperRow(
     value: String,
-    caption: String,
+    caption: String?,
     onDecrement: () -> Unit,
     onIncrement: () -> Unit,
     modifier: Modifier = Modifier,
@@ -179,7 +180,9 @@ fun StepperRow(
             verticalArrangement = Arrangement.spacedBy(2.dp),
         ) {
             NumericText(value, style = valueStyle, color = valueColor, textAlign = TextAlign.Center)
-            Text(caption, style = ToolboxTheme.typography.sectionLabel, color = captionColor, textAlign = TextAlign.Center)
+            if (caption != null) {
+                Text(caption, style = ToolboxTheme.typography.sectionLabel, color = captionColor, textAlign = TextAlign.Center)
+            }
         }
         StepButton(ToolboxIcons.Plus, incrementContentDescription, canIncrement) {
             stepHaptic.noteAction()

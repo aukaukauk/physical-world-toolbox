@@ -21,8 +21,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringArrayResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -45,6 +43,7 @@ import dev.toolbox.ui.components.PrimaryActionButton
 import dev.toolbox.ui.components.ReadingCard
 import dev.toolbox.ui.components.ReadingCardRow
 import dev.toolbox.ui.components.ReadingCardSize
+import dev.toolbox.ui.components.ScrollingOptionGroup
 import dev.toolbox.ui.components.SecondaryActionButton
 import dev.toolbox.ui.components.StepperRow
 import dev.toolbox.ui.components.ToolActionRow
@@ -80,7 +79,7 @@ fun MetronomeRoute(nav: AppNavigator) {
         onToggle = vm::toggle,
         onStep = vm::step,
         onSelectMeter = vm::selectMeter,
-        onCycleOutput = vm::cycleOutput,
+        onSelectOutput = vm::selectOutput,
         onTap = vm::tap,
     )
 }
@@ -97,7 +96,7 @@ fun MetronomeScreen(
     onToggle: () -> Unit,
     onStep: (up: Boolean) -> Unit,
     onSelectMeter: (Meter) -> Unit,
-    onCycleOutput: () -> Unit,
+    onSelectOutput: (BeatOutput) -> Unit,
     onTap: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -177,8 +176,17 @@ fun MetronomeScreen(
                 onSelect = { onSelectMeter(Meter.entries[it]) },
             )
         }
-        val outputName = outputNames[settings.output.ordinal]
-        val outputDescription = stringResource(R.string.metronome_output_description, outputName)
+        // 本机声音和振动都有才有得选；只有一种时在下面的读数里写明是哪种
+        if (state.canChooseOutput) {
+            ControlCard(title = stringResource(R.string.metronome_output)) {
+                // 按文字宽度排：等宽三格里「声音 + 振动」在大字号下会折成两行
+                ScrollingOptionGroup(
+                    labels = outputNames.toList(),
+                    selectedIndex = settings.output.ordinal,
+                    onSelect = { onSelectOutput(BeatOutput.entries[it]) },
+                )
+            }
+        }
         ReadingCardRow {
             ReadingCard(stringResource(R.string.metronome_beat), MetronomeMath.formatBeatMillis(settings.bpm), size = ReadingCardSize.Small)
             ReadingCard(
@@ -186,15 +194,14 @@ fun MetronomeScreen(
                 stringResource(R.string.metronome_bar_value, settings.meter.beats),
                 size = ReadingCardSize.Small,
             )
-            ReadingCard(
-                label = stringResource(R.string.metronome_output),
-                value = outputName,
-                size = ReadingCardSize.Small,
-                numeric = false,
-                caption = if (state.canCycleOutput) stringResource(R.string.metronome_output_cycle) else null,
-                onClick = if (state.canCycleOutput) onCycleOutput else null,
-                modifier = if (state.canCycleOutput) Modifier.semantics { contentDescription = outputDescription } else Modifier,
-            )
+            if (!state.canChooseOutput) {
+                ReadingCard(
+                    label = stringResource(R.string.metronome_output),
+                    value = outputNames[settings.output.ordinal],
+                    size = ReadingCardSize.Small,
+                    numeric = false,
+                )
+            }
         }
     }
 }

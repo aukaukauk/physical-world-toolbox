@@ -37,7 +37,7 @@ data class MetronomeUiState(
     val bpm: Int get() = settings.bpm
     val canSlower: Boolean get() = bpm > MetronomeMath.MIN_BPM
     val canFaster: Boolean get() = bpm < MetronomeMath.MAX_BPM
-    val canCycleOutput: Boolean get() = outputs.size > 1
+    val canChooseOutput: Boolean get() = outputs.size > 1
 }
 
 /** 指示灯：此刻在放小节里的第几拍。 */
@@ -145,11 +145,10 @@ class MetronomeViewModel(context: Context, hasSpeaker: Boolean) : ViewModel() {
         clock?.requestMeter(meter)
     }
 
-    /** 输出方式轮换：声音 → 振动 → 声音 + 振动（只在本机能用的里面换）。 */
-    fun cycleOutput() {
+    /** 选输出方式：声音、振动、声音 + 振动（只接受本机能用的）。 */
+    fun selectOutput(next: BeatOutput) {
         val current = _state.value.settings.output
-        val next = outputs[(outputs.indexOf(current) + 1) % outputs.size]
-        if (next == current) return
+        if (next == current || next !in outputs) return
         _state.update { it.copy(settings = it.settings.copy(output = next)) }
         if (!_state.value.running) return
         if (next.sound != current.sound) {
