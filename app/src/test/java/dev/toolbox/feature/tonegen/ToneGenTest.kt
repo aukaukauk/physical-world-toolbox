@@ -164,8 +164,10 @@ class ToneGenTest {
     fun `typed frequency is validated and rounded`() {
         assertEquals(1000.0, ToneMath.parseHz("1000")!!, 0.0)
         assertEquals(1234.6, ToneMath.parseHz(" 1234.56 ")!!, 1e-9)
-        assertNull(ToneMath.parseHz("10"))
-        assertNull(ToneMath.parseHz("20001"))
+        // 超出范围的夹到两头
+        assertEquals(20.0, ToneMath.parseHz("10")!!, 0.0)
+        assertEquals(20_000.0, ToneMath.parseHz("20001")!!, 0.0)
+        assertNull(ToneMath.parseHz("."))
         assertNull(ToneMath.parseHz("abc"))
         assertNull(ToneMath.parseHz(""))
     }

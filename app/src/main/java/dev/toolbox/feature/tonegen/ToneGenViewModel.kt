@@ -11,18 +11,23 @@ import dev.toolbox.core.audio.StopReason
 import dev.toolbox.core.audio.active
 import dev.toolbox.core.audio.observeOutputRoute
 import dev.toolbox.core.stateInScreen
+import dev.toolbox.ui.components.NumberEntry
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.flow.update
 
-/** 用户设定的参数。 */
+/**
+ * 用户设定的参数。
+ *
+ * @property entry 正在用数字键盘改频率时已经输入的字符；为 null 是没在改。按「完成」才写进 [hz]。
+ */
 data class ToneSettings(
     val hz: Double = ToneMath.DEFAULT_HZ,
     val waveform: Waveform = Waveform.SINE,
     val levelDb: Int = AudioLevel.DEFAULT_DB,
-    val askingFrequency: Boolean = false,
+    val entry: NumberEntry? = null,
 )
 
 /**
@@ -87,17 +92,25 @@ class ToneGenViewModel(context: Context) : ViewModel() {
 
     fun step(up: Boolean) = setHz(ToneMath.step(settings.value.hz, up))
 
-    /** 键入的频率；关掉输入卡。 */
-    fun enterHz(hz: Double) {
-        settings.update { it.copy(askingFrequency = false) }
-        setHz(hz)
+    /** 点了频率：开始输入，原来的值整段选中。 */
+    fun startEntry() = settings.update { it.copy(entry = NumberEntry(ToneMath.formatHz(it.hz), maxDecimals = 1)) }
+
+    /** 数字键盘按了一下，[entry] 是按完以后的字符。没在输入时不理。 */
+    fun typeEntry(entry: NumberEntry) = settings.update { if (it.entry != null) it.copy(entry = entry) else it }
+
+    /** 按了「完成」：空的、认不出来的按放弃算，超出范围的夹到 20–20000 Hz。 */
+    fun finishEntry() {
+        val hz = settings.value.entry?.let { ToneMath.parseHz(it.text) }
+        if (hz != null) setHz(hz) else cancelEntry()
     }
 
-    fun askFrequency(show: Boolean) = settings.update { it.copy(askingFrequency = show) }
+    /** 放弃这次输入，频率不变。 */
+    fun cancelEntry() = settings.update { it.copy(entry = null) }
 
+    /** 频率一改，没输完的那次输入就作废（输入中途按了音名的「+」「−」）。 */
     private fun setHz(hz: Double) {
         val clamped = ToneMath.clamp(hz)
-        settings.update { it.copy(hz = clamped) }
+        settings.update { it.copy(hz = clamped, entry = null) }
         generator.frequency = clamped
     }
 

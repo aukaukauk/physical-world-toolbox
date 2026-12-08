@@ -31,14 +31,9 @@
     <string name="tonegen_play">播放</string>
     <string name="tonegen_stop">停止</string>
 
-    <string name="tonegen_entry_title">输入频率</string>
-    <string name="tonegen_entry_text">输入 20–20000&#160;Hz 之间的频率，最多一位小数。正在播放时直接换过去，不会断音。</string>
-    <string name="tonegen_entry_field">频率，单位赫兹</string>
-    <string name="tonegen_entry_hint">例如 1000</string>
-    <string name="tonegen_entry_ok">确定</string>
-    <string name="tonegen_entry_cancel">取消</string>
+    <string name="tonegen_entry_field">正在输入频率，单位赫兹</string>
 
-    <string name="tonegen_info_does">用扬声器或耳机发出指定频率的声音。「音名」里的「+」「−」按半音走，点一下上面的频率可以直接输入。</string>
+    <string name="tonegen_info_does">用扬声器或耳机发出指定频率的声音。「音名」里的「+」「−」按半音走。点一下上面的频率可以直接改，20–20000&#160;Hz，最多一位小数；正在播放时直接换过去，不会断音。</string>
     <string name="tonegen_info_range">约 20&#160;Hz–20&#160;kHz。手机扬声器在 300&#160;Hz 以下和 15&#160;kHz 以上基本发不出声。</string>
     <string name="tonegen_info_caution">从小音量开始。高频声音听起来不响也可能伤耳朵，不要贴近耳朵长时间播放；听不见时不要一直加大音量，容易损坏扬声器。电平是相对满幅的数字增益，实际多响还取决于系统媒体音量；接近满幅时手机扬声器会失真。频率准不准取决于手机的音频时钟，误差通常在 0.01% 以内。</string>
     <string name="tonegen_info_failure">蓝牙耳机有延迟和压缩，高频可能被削掉。</string>

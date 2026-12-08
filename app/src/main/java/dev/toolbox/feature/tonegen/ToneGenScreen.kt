@@ -1,61 +1,44 @@
 package dev.toolbox.feature.tonegen
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.safeDrawing
-import androidx.compose.foundation.layout.windowInsetsPadding
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.text.BasicTextField
-import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.foundation.text.input.InputTransformation
-import androidx.compose.foundation.text.input.TextFieldBuffer
-import androidx.compose.foundation.text.input.TextFieldLineLimits
-import androidx.compose.foundation.text.input.rememberTextFieldState
-import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringArrayResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.heading
-import androidx.compose.ui.semantics.paneTitle
-import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.TextRange
-import androidx.compose.ui.text.input.ImeAction
-import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import dev.toolbox.R
@@ -74,6 +57,9 @@ import dev.toolbox.ui.components.HeroReading
 import dev.toolbox.ui.components.InfoSheet
 import dev.toolbox.ui.components.InfoSheetRow
 import dev.toolbox.ui.components.InstrumentPanel
+import dev.toolbox.ui.components.NumberEntry
+import dev.toolbox.ui.components.NumberPadBar
+import dev.toolbox.ui.components.NumericText
 import dev.toolbox.ui.components.OptionGroup
 import dev.toolbox.ui.components.PrimaryActionButton
 import dev.toolbox.ui.components.ReadingCard
@@ -83,12 +69,12 @@ import dev.toolbox.ui.components.SecondaryActionButton
 import dev.toolbox.ui.components.StepperRow
 import dev.toolbox.ui.components.ToolActionRow
 import dev.toolbox.ui.components.ToolScaffold
-import dev.toolbox.ui.components.scrollEdgeFade
 import dev.toolbox.ui.haptics.ToggleHaptic
 import dev.toolbox.ui.theme.ToolboxDimens
 import dev.toolbox.ui.theme.ToolboxTheme
 import dev.toolbox.ui.theme.collectAsStateWhenSettled
 import dev.toolbox.ui.theme.rememberLoopProgress
+import kotlin.math.min
 
 /** 音调发生器入口。签名固定，导航图直接调用。 */
 @Composable
@@ -105,8 +91,10 @@ fun ToneGenRoute(nav: AppNavigator) {
         onStep = vm::step,
         onSelectWaveform = vm::selectWaveform,
         onStepLevel = vm::stepLevel,
-        onAskFrequency = vm::askFrequency,
-        onEnterHz = vm::enterHz,
+        onEditFrequency = vm::startEntry,
+        onEntry = vm::typeEntry,
+        onFinishEntry = vm::finishEntry,
+        onCancelEntry = vm::cancelEntry,
     )
 }
 
@@ -119,8 +107,10 @@ fun ToneGenScreen(
     onStep: (up: Boolean) -> Unit,
     onSelectWaveform: (Waveform) -> Unit,
     onStepLevel: (up: Boolean) -> Unit,
-    onAskFrequency: (Boolean) -> Unit,
-    onEnterHz: (Double) -> Unit,
+    onEditFrequency: () -> Unit,
+    onEntry: (NumberEntry) -> Unit,
+    onFinishEntry: () -> Unit,
+    onCancelEntry: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     var showInfo by rememberSaveable { mutableStateOf(false) }
@@ -132,6 +122,10 @@ fun ToneGenScreen(
     val waveforms = stringArrayResource(R.array.tonegen_waveforms)
     val missing = stringResource(R.string.value_missing)
     val note = state.note
+    // 正在改频率：读数原位变成输入，底部换成数字键盘；返回键放弃这次输入
+    val entry = state.settings.entry
+    val editing = entry != null
+    BackHandler(enabled = editing, onBack = onCancelEntry)
     ToolScaffold(
         title = stringResource(R.string.tool_tone_generator),
         onBack = onBack,
@@ -141,18 +135,38 @@ fun ToneGenScreen(
         infoContentDescription = stringResource(R.string.tonegen_show_info),
         sectionGap = ToolboxDimens.SectionGapCompact,
         bottomBar = {
-            ToolActionRow(
-                primary = {
-                    PrimaryActionButton(
-                        text = stringResource(if (state.playing) R.string.tonegen_stop else R.string.tonegen_play),
-                        onClick = onToggle,
-                        modifier = Modifier.fillMaxWidth(),
-                        active = state.playing,
-                        activeContainerColor = category.container,
-                        activeContentColor = colors.ink,
-                    )
-                },
-            )
+            NumberPadBar(
+                open = editing,
+                onDigit = { d -> entry?.let { onEntry(it.digit(d)) } },
+                onBack = { entry?.let { onEntry(it.back()) } },
+                onDot = { entry?.let { onEntry(it.dot()) } },
+            ) {
+                // 改频率时主按钮是「完成」，旁边多一个「取消」；同一个调用点，按钮照常变形、滑入
+                ToolActionRow(
+                    primary = {
+                        PrimaryActionButton(
+                            text = stringResource(
+                                when {
+                                    editing -> R.string.ui_pad_done
+                                    state.playing -> R.string.tonegen_stop
+                                    else -> R.string.tonegen_play
+                                },
+                            ),
+                            onClick = if (editing) onFinishEntry else onToggle,
+                            modifier = Modifier.fillMaxWidth(),
+                            active = state.playing && !editing,
+                            activeContainerColor = category.container,
+                            activeContentColor = colors.ink,
+                            textKey = if (editing) "done" else state.playing,
+                        )
+                    },
+                    secondary = if (editing) {
+                        { SecondaryActionButton(text = stringResource(R.string.ui_pad_cancel), onClick = onCancelEntry) }
+                    } else {
+                        null
+                    },
+                )
+            }
         },
         overlay = {
             InfoSheet(
@@ -168,23 +182,10 @@ fun ToneGenScreen(
                     InfoSheetRow(stringResource(R.string.ui_info_failure), stringResource(R.string.tonegen_info_failure)),
                 ),
             )
-            if (state.settings.askingFrequency) {
-                FrequencySheet(currentHz = state.hz, onEnter = onEnterHz, onCancel = { onAskFrequency(false) })
-            }
         },
     ) {
-        val typeLabel = stringResource(R.string.tonegen_type)
         InstrumentPanel(containerColor = category.container, verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            // 大读数「440.0 Hz」，点一下直接输入频率
-            HeroReading(
-                value = ToneMath.formatHz(state.hz),
-                unit = stringResource(R.string.tonegen_hz),
-                style = typography.readingPanelCompact,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(ToolboxTheme.shapes.swatch)
-                    .clickable(onClickLabel = typeLabel, role = Role.Button) { onAskFrequency(true) },
-            )
+            FrequencyReading(hz = state.hz, entry = entry, onEdit = onEditFrequency)
             // 停下的原因（耳机拔出等）连同上面的间距一起展开、收起
             FollowedBy(
                 value = state.stopReason?.message,
@@ -280,115 +281,129 @@ private const val WAVE_PERIODS = 3.0
 private const val WAVE_LOOP_MILLIS = 1_500
 
 /**
- * 键入频率：深色底部卡片，样式和说明卡一致。卡片外点一下、按返回键都等于取消。
- * 只收数字和一个小数点；不在 20–20000 Hz 时「确定」不可点。
+ * 主读数区里的频率。平时是「440.0 Hz」，点一下原位变成输入：数字后面垫一块浅底，底部出数字键盘（[NumberPadBar]）。
+ *
+ * 数字的位置、字号、行高在两种状态下都一样（同一个 [NumericText]），下面的波形不动；浅底只包数字，
+ * 单位在浅底外面，往右让开一点（间距过渡）。刚点开时原来的值整段标成选中，第一下按键直接替换；
+ * 之后数字末尾一根闪动的光标（「减少动态效果」时不闪）。读屏念「正在输入频率」和已经输入的字符。
+ *
+ * @param entry 正在输入的字符；为 null 是平时。
  */
 @Composable
-private fun FrequencySheet(currentHz: Double, onEnter: (Double) -> Unit, onCancel: () -> Unit) {
+private fun FrequencyReading(hz: Double, entry: NumberEntry?, onEdit: () -> Unit) {
     val colors = ToolboxTheme.colors
     val typography = ToolboxTheme.typography
-    val category = Category.SOUND.color
-    // 当前频率整段选中：直接打字就替换掉，不会接在「440.0」后面
-    val field = ToneMath.formatHz(currentHz).let { rememberTextFieldState(it, TextRange(0, it.length)) }
-    val value = ToneMath.parseHz(field.text.toString())
-    val focus = remember { FocusRequester() }
-    val scroll = rememberScrollState()
-    val title = stringResource(R.string.tonegen_entry_title)
+    val motion = ToolboxTheme.motion
+    val editing = entry != null
+    val value = entry?.text ?: ToneMath.formatHz(hz)
+    val selected = entry?.fresh == true
     val description = stringResource(R.string.tonegen_entry_field)
-    LaunchedEffect(Unit) { focus.requestFocus() }
-    BackHandler(onBack = onCancel)
-    Box(Modifier.fillMaxSize()) {
-        Box(
-            Modifier
-                .fillMaxSize()
-                .clearAndSetSemantics { }
-                .pointerInput(onCancel) { detectTapGestures { onCancel() } },
-        )
-        Column(
+    // 浅底的深浅、数字和单位的间距：进出输入状态时过渡；深浅在绘制阶段读
+    val box = animateFloatAsState(if (editing) 1f else 0f, motion.stateChange(), label = "entry-box")
+    val gap by animateDpAsState(if (editing) EditingUnitGap else UnitGap, motion.stateChange(), label = "entry-gap")
+    val blink = if (editing && !selected) rememberLoopProgress(CARET_BLINK_MILLIS) else null
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .then(
+                if (editing) {
+                    Modifier.clearAndSetSemantics {
+                        contentDescription = description
+                        stateDescription = value
+                        liveRegion = LiveRegionMode.Polite
+                    }
+                } else {
+                    Modifier
+                        .clip(ToolboxTheme.shapes.swatch)
+                        .clickable(onClickLabel = stringResource(R.string.tonegen_type), role = Role.Button, onClick = onEdit)
+                },
+            ),
+    ) {
+        NumericText(
+            text = value,
+            style = typography.readingPanelCompact,
+            color = colors.ink,
+            keepLineHeight = true,
             modifier = Modifier
-                .align(Alignment.BottomCenter)
-                .windowInsetsPadding(WindowInsets.safeDrawing)
-                .padding(12.dp)
-                .fillMaxWidth()
-                .clip(ToolboxTheme.shapes.sheet)
-                .background(colors.inkFill)
-                .pointerInput(Unit) { detectTapGestures { } }
-                .semantics { paneTitle = title }
-                .scrollEdgeFade(scroll, colors.inkFill)
-                .verticalScroll(scroll)
-                .padding(22.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp),
-        ) {
-            Text(title, style = typography.sheetTitle, color = colors.onInk, modifier = Modifier.semantics { heading() })
-            Text(stringResource(R.string.tonegen_entry_text), style = typography.body, color = colors.onInk)
-            Box(
-                Modifier
-                    .fillMaxWidth()
-                    .clip(ToolboxTheme.shapes.card)
-                    .background(colors.card)
-                    .padding(horizontal = 16.dp, vertical = 14.dp),
-            ) {
-                if (field.text.isEmpty()) {
-                    Text(stringResource(R.string.tonegen_entry_hint), style = typography.cardTitle, color = colors.inkSecondary)
-                }
-                BasicTextField(
-                    state = field,
-                    inputTransformation = DecimalInput,
-                    textStyle = typography.cardTitle.copy(color = colors.ink),
-                    lineLimits = TextFieldLineLimits.SingleLine,
-                    cursorBrush = SolidColor(colors.ink),
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal, imeAction = ImeAction.Done),
-                    onKeyboardAction = { value?.let(onEnter) },
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .focusRequester(focus)
-                        .semantics { contentDescription = description },
-                )
-            }
-            Row(horizontalArrangement = Arrangement.spacedBy(ToolboxDimens.GridGap), verticalAlignment = Alignment.CenterVertically) {
-                SecondaryActionButton(text = stringResource(R.string.tonegen_entry_cancel), onClick = onCancel)
-                PrimaryActionButton(
-                    text = stringResource(R.string.tonegen_entry_ok),
-                    onClick = { value?.let(onEnter) },
-                    modifier = Modifier.weight(1f),
-                    active = true,
-                    activeContainerColor = category.container,
-                    activeContentColor = colors.ink,
-                    enabled = value != null,
-                )
-            }
-        }
-    }
-}
-
-/** 只留数字和第一个小数点，最多 7 个字符（「20000.0」）。 */
-private object DecimalInput : InputTransformation {
-    override fun TextFieldBuffer.transformInput() {
-        val original = toString()
-        val clean = buildString {
-            var dot = false
-            for (c in original) {
-                when {
-                    c.isDigit() -> append(c)
-                    c == '.' && !dot -> {
-                        dot = true
-                        append(c)
+                .weight(1f, fill = false)
+                .alignByBaseline()
+                .drawWithContent {
+                    val shown = box.value
+                    if (shown > 0f) {
+                        // 浅底：左右各比数字宽出一圈，右边再给光标留一点；上下比这一行高出一圈
+                        drawRoundRect(
+                            color = colors.ink,
+                            topLeft = Offset(-BoxSide.toPx(), -BoxSpill.toPx()),
+                            size = Size(size.width + CaretRoom.toPx() + 2 * BoxSide.toPx(), size.height + 2 * BoxSpill.toPx()),
+                            cornerRadius = CornerRadius(BoxCorner.toPx()),
+                            alpha = BOX_ALPHA * shown,
+                        )
+                    }
+                    if (selected && size.width > 0f) {
+                        // 整段选中：第一下按键会把它换掉
+                        drawRoundRect(
+                            color = colors.ink,
+                            topLeft = Offset(-SelectionGrow.toPx(), -SelectionGrow.toPx()),
+                            size = Size(size.width + 2 * SelectionGrow.toPx(), size.height + 2 * SelectionGrow.toPx()),
+                            cornerRadius = CornerRadius(SelectionCorner.toPx()),
+                            alpha = SELECTION_ALPHA,
+                        )
+                    }
+                    drawContent()
+                    if (editing && !selected && (blink?.value ?: 0f) < 0.5f) {
+                        val x = if (size.width > 0f) size.width + CaretLead.toPx() else 0f
+                        drawRect(colors.ink, topLeft = Offset(x, 0f), size = Size(CaretWidth.toPx(), size.height))
                     }
                 }
-            }
-        }.take(MAX_LENGTH)
-        if (clean != original) replace(0, length, clean)
+                // 全删掉以后浅底也不缩成一条缝
+                .widthIn(min = if (editing && value.isEmpty()) EmptyWidth else 0.dp),
+        )
+        Spacer(Modifier.width(gap))
+        Text(
+            text = stringResource(R.string.tonegen_hz),
+            style = typography.unitLarge,
+            color = colors.ink,
+            maxLines = 1,
+            modifier = Modifier.alignByBaseline(),
+        )
     }
-
-    private const val MAX_LENGTH = 7
 }
+
+/** 数字和单位之间的间距，和 [dev.toolbox.ui.components.HeroReading] 一样。 */
+private val UnitGap = 8.dp
+
+/** 浅底左右比数字宽出多少、上下比这一行高出多少。 */
+private val BoxSide = 8.dp
+private val BoxSpill = 8.dp
+private val BoxCorner = 14.dp
+
+/** 浅底右边给光标留的宽度。 */
+private val CaretRoom = 8.dp
+
+/** 光标离最后一位数字多远、多粗。 */
+private val CaretLead = 3.dp
+private val CaretWidth = 3.dp
+
+/** 输入时单位离数字多远：浅底伸出去的那一截（[CaretRoom] + [BoxSide]）再加平时的间距。 */
+private val EditingUnitGap = CaretRoom + BoxSide + UnitGap
+
+/** 全删掉以后数字那一格留多宽。 */
+private val EmptyWidth = 40.dp
+
+/** 「选中」那一块比数字大出多少。 */
+private val SelectionGrow = 3.dp
+private val SelectionCorner = 8.dp
+
+private const val BOX_ALPHA = 0.08f
+private const val SELECTION_ALPHA = 0.16f
+private const val CARET_BLINK_MILLIS = 1_000
 
 // ── 预览 ──
 
 @Composable
 private fun TonePreview(state: ToneGenUiState) {
     ToolboxTheme(reducedMotion = true) {
-        ToneGenScreen(state, {}, {}, {}, {}, {}, {}, {})
+        ToneGenScreen(state, {}, {}, {}, {}, {}, {}, {}, {}, {})
     }
 }
 
@@ -412,6 +427,20 @@ private fun ToneNarrowPreview() = TonePreview(
     ToneGenUiState(settings = ToneSettings(hz = 61.7), stopReason = StopReason.BECOMING_NOISY),
 )
 
-@Preview(name = "音调 · 输入频率", widthDp = 390, heightDp = 844)
+@Preview(name = "音调 · 刚点开频率", widthDp = 390, heightDp = 844)
 @Composable
-private fun ToneEntryPreview() = TonePreview(ToneGenUiState(settings = ToneSettings(askingFrequency = true)))
+private fun ToneEntryPreview() = TonePreview(
+    ToneGenUiState(settings = ToneSettings(entry = NumberEntry("440.0", maxDecimals = 1))),
+)
+
+@Preview(name = "音调 · 正在输入 · 播放中", widthDp = 390, heightDp = 844)
+@Composable
+private fun ToneTypingPreview() = TonePreview(
+    ToneGenUiState(settings = ToneSettings(entry = NumberEntry("523", fresh = false, maxDecimals = 1)), playing = true),
+)
+
+@Preview(name = "音调 · 输到最长 · 360 dp 大字", widthDp = 360, heightDp = 800, fontScale = 1.3f)
+@Composable
+private fun ToneEntryNarrowPreview() = TonePreview(
+    ToneGenUiState(settings = ToneSettings(hz = 61.7, entry = NumberEntry("15000.5", fresh = false, maxDecimals = 1))),
+)
