@@ -288,7 +288,6 @@ private fun ShotReadings(state: IrShutterUiState) {
         ReadingCard(
             stringResource(R.string.irshutter_reading_next),
             if (state.running && next != null) countdownSeconds(next).toString() else missing,
-            dark = true,
             caption = stringResource(R.string.irshutter_caption_seconds),
             size = ReadingCardSize.Small,
         )

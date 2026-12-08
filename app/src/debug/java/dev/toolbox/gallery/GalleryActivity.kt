@@ -335,12 +335,12 @@ private fun GalleryScreen(
         Section("读数卡") {
             val t = rememberTicker()
             ReadingCardRow {
-                ReadingCard("倾角", "%.1f°".format(1.2 + sin(t * 0.7)), dark = true, size = ReadingCardSize.Large)
+                ReadingCard("倾角", "%.1f°".format(1.2 + sin(t * 0.7)), size = ReadingCardSize.Large)
                 ReadingCard("左右 X", "%+.1f°".format(0.8 * sin(t * 0.9)), size = ReadingCardSize.Large)
                 ReadingCard("前后 Y", "−12.9°", size = ReadingCardSize.Large)
             }
             ReadingCardRow {
-                ReadingCard("磁场 μT", "%.1f".format(47.3 + 0.6 * sin(t)), dark = true)
+                ReadingCard("磁场 μT", "%.1f".format(47.3 + 0.6 * sin(t)))
                 ReadingCard("磁偏角", "−5.8°")
                 ReadingCard("校准状态", "良好", numeric = false)
             }

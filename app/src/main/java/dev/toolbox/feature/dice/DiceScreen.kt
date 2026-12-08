@@ -157,7 +157,6 @@ fun DiceScreen(
             ReadingCard(
                 label = stringResource(R.string.dice_card_intensity),
                 value = state.intensity?.let(DiceMath::formatIntensityG) ?: missing,
-                dark = true,
                 size = ReadingCardSize.Small,
                 caption = stringResource(R.string.dice_unit_g),
             )

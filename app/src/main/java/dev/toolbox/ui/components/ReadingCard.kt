@@ -54,7 +54,7 @@ enum class ReadingCardSize {
 
 /**
  * 读数卡：上面一行小标签，下面一个读数，可选再加一行说明（例如单位）。
- * 白底是普通读数；深底（[dark] = true）用来突出一组里最主要的那一格，例如水平仪的「倾角」。
+ * 一律白底：一排里各格同样的样子，页面的重点在上面的主读数区，不在这里再挑一格突出。
  *
  * 读数放不下时自动缩小（窄屏三格并排时常见）。标签和说明可以换行，各行长度平均；
  * 只有一个词（「(dBFS)」「UTC+08:00」）整个放不下时才缩小字号（最小 10 sp，见 [WordFit]），不从词中间断开。
@@ -73,7 +73,6 @@ fun ReadingCard(
     label: String,
     value: String,
     modifier: Modifier = Modifier,
-    dark: Boolean = false,
     size: ReadingCardSize = ReadingCardSize.Medium,
     numeric: Boolean = true,
     caption: String? = null,
@@ -83,9 +82,9 @@ fun ReadingCard(
 ) {
     val colors = ToolboxTheme.colors
     val typography = ToolboxTheme.typography
-    val container = if (dark) colors.inkFill else colors.card
-    val primary = if (dark) colors.onInk else colors.ink
-    val secondary = if (dark) colors.onInkSecondary else colors.inkSecondary
+    val container = colors.card
+    val primary = colors.ink
+    val secondary = colors.inkSecondary
     val valueStyle: TextStyle = when (size) {
         ReadingCardSize.Compact -> typography.readingRow
         ReadingCardSize.Small -> typography.readingStat
@@ -450,12 +449,12 @@ private fun ReadingCardPreview() {
     ToolboxTheme(reducedMotion = true) {
         Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             ReadingCardRow {
-                ReadingCard("倾角", "1.2°", dark = true, size = ReadingCardSize.Large)
+                ReadingCard("倾角", "1.2°", size = ReadingCardSize.Large)
                 ReadingCard("左右 X", "+0.8°", size = ReadingCardSize.Large)
                 ReadingCard("前后 Y", "−12.9°", size = ReadingCardSize.Large)
             }
             ReadingCardRow {
-                ReadingCard("磁场 μT", "47.3", dark = true)
+                ReadingCard("磁场 μT", "47.3")
                 ReadingCard("磁偏角", "−5.8°")
                 ReadingCard("校准状态", "良好", numeric = false)
             }

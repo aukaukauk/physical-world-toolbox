@@ -201,7 +201,6 @@ fun AudioCheckScreen(
                     ReadingCard(
                         label = stringResource(R.string.audiocheck_card_mics),
                         value = count?.toString() ?: missing,
-                        dark = true,
                         size = ReadingCardSize.Small,
                         caption = count?.let { stringResource(R.string.audiocheck_mic_unit) },
                     )

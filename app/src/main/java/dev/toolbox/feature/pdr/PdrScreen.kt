@@ -266,7 +266,6 @@ internal fun PdrScreen(
                 ReadingCard(
                     label = stringResource(R.string.pdr_distance),
                     value = TrackFormat.distance(state.distanceMeters),
-                    dark = true,
                     size = ReadingCardSize.Small,
                     caption = state.fromStartMeters?.let { stringResource(R.string.pdr_from_start, TrackFormat.meters(it)) },
                 )

@@ -265,7 +265,6 @@ private fun ClockCards(reading: GnssTimeReading) {
         ReadingCard(
             label = stringResource(R.string.gnsstime_satellite_time),
             value = millis?.let { GnssTimeFormat.clock(it, reading.zoneOffsetSeconds) } ?: missing,
-            dark = true,
             size = ReadingCardSize.Small,
             caption = millis?.let { GnssTimeFormat.utcOffset(reading.zoneOffsetSeconds) },
         )

@@ -482,7 +482,6 @@ private fun IonoCards(state: DualFreqUiState) {
         ReadingCard(
             label = stringResource(R.string.dualfreq_card_dual),
             value = if (state.everRunning) state.iono.dualCount.toString() else missing,
-            dark = true,
             size = ReadingCardSize.Small,
         )
         ReadingCard(

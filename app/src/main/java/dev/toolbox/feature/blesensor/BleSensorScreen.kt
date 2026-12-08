@@ -357,7 +357,6 @@ private fun ReadingCards(state: BleSensorUiState) {
         ReadingCard(
             label = stringResource(R.string.blesensor_card_packet),
             value = state.packetId?.toString() ?: missing,
-            dark = true,
             size = ReadingCardSize.Small,
             caption = stringResource(R.string.blesensor_packet_caption),
         )

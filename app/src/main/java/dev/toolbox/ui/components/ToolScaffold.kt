@@ -589,7 +589,7 @@ private fun ToolScaffoldPreview() {
                 StatusChip("未水平", Modifier.align(Alignment.TopStart).padding(18.dp))
             }
             ReadingCardRow {
-                ReadingCard("倾角", "1.2°", dark = true, size = ReadingCardSize.Large)
+                ReadingCard("倾角", "1.2°", size = ReadingCardSize.Large)
                 ReadingCard("左右 X", "+0.8°", size = ReadingCardSize.Large)
                 ReadingCard("前后 Y", "−0.9°", size = ReadingCardSize.Large)
             }

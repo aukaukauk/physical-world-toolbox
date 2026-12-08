@@ -467,7 +467,6 @@ private fun PassReadings(state: SatPassUiState, zone: ZoneId) {
         ReadingCard(
             stringResource(R.string.satpass_rise),
             PassFormat.clock(pass?.riseMillis, zone),
-            dark = true,
             size = ReadingCardSize.Small,
             caption = pass?.let { direction(octants, it.riseAzimuthDeg) },
         )

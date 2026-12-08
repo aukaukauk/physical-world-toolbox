@@ -412,7 +412,6 @@ private fun ReadingCards(state: CsUiState?) {
         ReadingCard(
             label = stringResource(R.string.csranging_confidence),
             value = confidence,
-            dark = true,
             size = ReadingCardSize.Small,
             numeric = false,
         )

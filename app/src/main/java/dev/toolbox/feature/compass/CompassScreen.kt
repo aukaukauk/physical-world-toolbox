@@ -269,7 +269,6 @@ fun CompassScreen(
             ReadingCard(
                 label = stringResource(R.string.compass_field),
                 value = state.fieldMicroTesla?.let(CompassMath::formatField) ?: missing,
-                dark = true,
             )
             state.declination?.let {
                 ReadingCard(stringResource(R.string.compass_declination), CompassMath.formatDeclination(it))

@@ -155,7 +155,6 @@ fun AttitudeScreen(
             ReadingCard(
                 label = stringResource(R.string.attitude_pitch),
                 value = a?.let { AttitudeMath.formatAngle(it.pitch) } ?: missing,
-                dark = true,
                 size = ReadingCardSize.Small,
             )
             ReadingCard(

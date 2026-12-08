@@ -176,7 +176,6 @@ fun GpsScreen(
             ReadingCard(
                 label = stringResource(R.string.gps_altitude),
                 value = altitude?.let(GpsFormat::altitude)?.let { stringResource(R.string.gps_value_meters, it) } ?: missing,
-                dark = true,
                 size = ReadingCardSize.Small,
                 caption = when {
                     msl != null -> stringResource(R.string.gps_altitude_msl)

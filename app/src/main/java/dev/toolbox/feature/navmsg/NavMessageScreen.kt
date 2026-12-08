@@ -277,7 +277,6 @@ private fun LeapCards(data: NavUiData) {
         ReadingCard(
             label = stringResource(R.string.navmsg_leap_current),
             value = leap?.let { stringResource(R.string.navmsg_leap_value, it.current) } ?: missing,
-            dark = true,
             size = ReadingCardSize.Small,
             caption = when (leap?.source) {
                 LeapSource.GPS -> stringResource(R.string.navmsg_source_gps)

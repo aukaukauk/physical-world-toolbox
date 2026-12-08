@@ -334,7 +334,6 @@ private fun Tiles(state: WifiSignalUiState) {
         ReadingCard(
             label = stringResource(R.string.wifisignal_channel),
             value = reading?.channel?.toString() ?: missing,
-            dark = true,
             size = ReadingCardSize.Small,
         )
         ReadingCard(

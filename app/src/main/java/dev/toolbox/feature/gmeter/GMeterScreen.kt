@@ -158,7 +158,6 @@ fun GMeterScreen(
             ReadingCard(
                 label = stringResource(R.string.gmeter_longitudinal),
                 value = axes?.let { GMeterMath.format(it.y) } ?: missing,
-                dark = true,
                 size = ReadingCardSize.Small,
             )
             ReadingCard(

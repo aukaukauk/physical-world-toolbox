@@ -289,7 +289,6 @@ private fun BatteryCards(battery: BatteryState?) {
         ReadingCard(
             label = stringResource(R.string.battery_temperature),
             value = battery?.temperatureCelsius?.let { stringResource(R.string.battery_temperature_value, BatteryFormat.celsius(it)) } ?: missing,
-            dark = true,
             size = ReadingCardSize.Small,
         )
         ReadingCard(

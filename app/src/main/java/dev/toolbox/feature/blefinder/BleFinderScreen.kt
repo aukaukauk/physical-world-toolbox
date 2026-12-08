@@ -424,7 +424,6 @@ private fun SeekContent(state: BleFinderUiState, actions: BleFinderActions) {
                 ReadingCard(
                     stringResource(R.string.blefinder_best),
                     reading.bestDbm?.let { FinderFormat.dbm(it) } ?: missing,
-                    dark = true,
                     size = ReadingCardSize.Small,
                     caption = stringResource(R.string.unit_dbm),
                 )

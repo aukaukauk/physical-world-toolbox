@@ -442,7 +442,7 @@ private fun SkyReadings(state: SunMoonUiState, zone: ZoneId) {
                 DayKind.ALWAYS_DOWN -> stringResource(R.string.sunmoon_always_down_sun)
                 else -> null
             }
-            ReadingCard(stringResource(R.string.sunmoon_sunrise), SunMoonFormat.clock(sun?.rise, zone), dark = true, size = ReadingCardSize.Small, caption = polar)
+            ReadingCard(stringResource(R.string.sunmoon_sunrise), SunMoonFormat.clock(sun?.rise, zone), size = ReadingCardSize.Small, caption = polar)
             ReadingCard(stringResource(R.string.sunmoon_sunset), SunMoonFormat.clock(sun?.set, zone), size = ReadingCardSize.Small)
             ReadingCard(
                 stringResource(R.string.sunmoon_daylight),
@@ -452,7 +452,7 @@ private fun SkyReadings(state: SunMoonUiState, zone: ZoneId) {
         } else {
             val moon = day?.moon
             val (riseCaption, setCaption) = moonCaptions(moon)
-            ReadingCard(stringResource(R.string.sunmoon_moonrise), SunMoonFormat.clock(moon?.rise, zone), dark = true, size = ReadingCardSize.Small, caption = riseCaption)
+            ReadingCard(stringResource(R.string.sunmoon_moonrise), SunMoonFormat.clock(moon?.rise, zone), size = ReadingCardSize.Small, caption = riseCaption)
             ReadingCard(stringResource(R.string.sunmoon_moonset), SunMoonFormat.clock(moon?.set, zone), size = ReadingCardSize.Small, caption = setCaption)
             val phase = state.now?.let { now ->
                 stringResource(

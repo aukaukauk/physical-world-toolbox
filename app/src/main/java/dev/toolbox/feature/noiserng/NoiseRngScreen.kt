@@ -269,7 +269,6 @@ fun NoiseRngScreen(
             ReadingCard(
                 label = stringResource(R.string.noiserng_card_available),
                 value = state.availableBits.toString(),
-                dark = true,
                 size = ReadingCardSize.Small,
                 caption = stringResource(R.string.noiserng_unit_bits),
             )

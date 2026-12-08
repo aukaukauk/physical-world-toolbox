@@ -150,7 +150,6 @@ fun LevelScreen(
             ReadingCard(
                 label = stringResource(R.string.level_tilt),
                 value = tilt?.let { LevelMath.formatMagnitude(it.total) } ?: missing,
-                dark = true,
                 size = ReadingCardSize.Large,
             )
             ReadingCard(

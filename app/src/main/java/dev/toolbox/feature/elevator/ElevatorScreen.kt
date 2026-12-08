@@ -221,7 +221,6 @@ fun ElevatorScreen(
             ReadingCard(
                 label = stringResource(R.string.elevator_distance),
                 value = result?.let { stringResource(R.string.elevator_distance_value, ElevatorMath.formatHeight(it.height)) } ?: missing,
-                dark = true,
                 size = ReadingCardSize.Small,
                 caption = stringResource(heightCaption(result?.quality, state.hasBarometer)),
             )

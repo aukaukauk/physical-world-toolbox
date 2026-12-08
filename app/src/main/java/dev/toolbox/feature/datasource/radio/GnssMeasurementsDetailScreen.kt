@@ -267,7 +267,6 @@ private fun GnssTiles(state: GnssMeasurementsDetailUiState) {
         ReadingCard(
             label = stringResource(R.string.gnss_raw_per_epoch),
             value = if (running) state.total.toString() else missing,
-            dark = true,
         )
         ReadingCard(
             label = stringResource(R.string.gnss_raw_dual_frequency),

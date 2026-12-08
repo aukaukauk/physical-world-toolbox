@@ -271,7 +271,6 @@ fun AltitudeScreen(
             ReadingCard(
                 label = stringResource(R.string.altitude_floors),
                 value = state.floors?.let { stringResource(R.string.altitude_floors_value, BaroMath.formatFloors(it)) } ?: missing,
-                dark = true,
                 size = ReadingCardSize.Small,
                 caption = stringResource(R.string.altitude_floors_caption),
             )

@@ -159,7 +159,6 @@ fun VibrationScreen(
             ReadingCard(
                 label = stringResource(R.string.vibration_rms),
                 value = spectrum?.let { stringResource(R.string.vibration_g, VibrationMath.formatG(it.rmsG)) } ?: missing,
-                dark = true,
                 size = ReadingCardSize.Small,
             )
             ReadingCard(

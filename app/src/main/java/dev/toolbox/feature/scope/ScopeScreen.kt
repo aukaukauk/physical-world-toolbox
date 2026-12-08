@@ -212,7 +212,6 @@ fun ScopeScreen(
             ReadingCard(
                 label = stringResource(R.string.scope_peak_to_peak),
                 value = m?.let { ScopeMath.formatPeakToPeak(it.peakToPeak) } ?: missing,
-                dark = true,
                 size = ReadingCardSize.Small,
             )
             ReadingCard(
