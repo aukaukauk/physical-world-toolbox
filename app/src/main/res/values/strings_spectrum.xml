@@ -14,9 +14,8 @@
     <string name="spectrum_mode_hold">%1$s · 峰值保持</string>
     <string name="spectrum_peak">峰值 %1$s</string>
     <string name="spectrum_listening">正在听…</string>
-    <string name="spectrum_clipping">声音过大，频谱失真</string>
+    <string name="spectrum_clipping">音量过大</string>
     <string name="spectrum_no_signal">没有收到声音信号</string>
-    <string name="spectrum_no_signal_hint">麦克风送来的是完全的静音，没有频谱可画。可能是系统的麦克风开关关着，或者另一个 app 正在使用麦克风。</string>
     <string name="spectrum_description">频谱，%1$s，%2$s</string>
     <string name="spectrum_description_empty">频谱，暂无数据</string>
 
@@ -40,10 +39,6 @@
     <string name="spectrum_averaging_average">平均</string>
     <string name="spectrum_averaging_hold">峰值保持</string>
 
-    <string name="spectrum_reference_source">电平按「%1$s」音源的标称灵敏度换算成声压级（dB，不计权），%2$s。手机麦克风的频率响应不平，100&#160;Hz 以下和 10&#160;kHz 以上偏差较大，电平只是近似值。</string>
-    <string name="spectrum_reference_no_source">电平按当前音源的标称灵敏度换算成声压级（dB，不计权），%1$s。手机麦克风的频率响应不平，100&#160;Hz 以下和 10&#160;kHz 以上偏差较大，电平只是近似值。</string>
-    <string name="spectrum_uncalibrated">未校准</string>
-    <string name="spectrum_calibrated">已计入声级计页的校准偏移 %1$s&#160;dB</string>
 
     <!-- 说明卡 -->
     <string name="spectrum_info_what">声音在各个频率上的能量分布。每 20&#160;ms 用最近 4096&#160;个采样（48&#160;kHz 时约 85&#160;ms）去掉直流、加 Hann 窗做一次 FFT，合并成 40&#160;个频段：对数轴从 20&#160;Hz 起，线性轴从 0 起，都到采样率的一半。「实时」是约 0.1&#160;秒的平均，「平均」约 1&#160;秒，「峰值保持」记下切换以来每个频率的最大值。峰值是最强的频率（相邻 bin 插值），峰值电平是它附近 5&#160;个 bin 的能量，相当于这个单音的声压级。频谱图是最近 8&#160;秒，每 0.2&#160;秒一行，最上面一行最新。</string>

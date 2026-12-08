@@ -9,11 +9,10 @@
 
     <string name="scope_timebase_label">时基 %1$d&#160;ms / 格</string>
     <string name="scope_triggered">触发 上升沿</string>
-    <string name="scope_free_run">未触发 · 自由运行</string>
+    <string name="scope_free_run">未触发</string>
     <string name="scope_listening">正在听…</string>
     <string name="scope_no_signal">没有收到声音信号</string>
-    <string name="scope_no_signal_hint">麦克风送来的是完全的静音，没有波形可画。可能是系统的麦克风开关关着，或者另一个 app 正在使用麦克风。</string>
-    <string name="scope_frozen_too_short">冻结时留下的采样不够这个时基的时间窗，换短一点的时基看。</string>
+    <string name="scope_frozen_too_short">采样不够，换短一点的时基</string>
 
     <string name="scope_waveform_description">麦克风实时波形，%1$s，%2$s，%3$s</string>
     <string name="scope_waveform_empty">麦克风实时波形，暂无波形，%1$s</string>
@@ -32,7 +31,9 @@
     <string name="scope_timebase_title">时基</string>
     <string name="scope_timebase_option">%1$d&#160;ms</string>
 
-    <string name="scope_reference_text">幅度以满幅（FS，麦克风能送来的最大值）为单位，是相对值，没有校准。纵向量程按 1、2、5 自动换挡。</string>
+
+    <string name="scope_fullscreen_action">全屏查看波形</string>
+    <string name="scope_exit_fullscreen">退出全屏</string>
 
     <string name="scope_freeze">冻结</string>
     <string name="scope_frozen">已&#8288;冻&#8288;结&#160;· 点&#8288;击&#8288;继&#8288;续</string>

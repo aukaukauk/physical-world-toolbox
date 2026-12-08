@@ -3,8 +3,7 @@ package dev.toolbox.feature.spectrum
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -48,13 +47,10 @@ import dev.toolbox.core.source.audio.MicFailure
 import dev.toolbox.feature.sound.PreferencesCalibrationStore
 import dev.toolbox.feature.sound.SoundCalibration
 import dev.toolbox.ui.color
-import dev.toolbox.ui.components.ChipTone
 import dev.toolbox.ui.components.ControlCard
-import dev.toolbox.ui.components.FollowedBy
 import dev.toolbox.ui.components.InfoSheet
 import dev.toolbox.ui.components.InfoSheetRow
 import dev.toolbox.ui.components.InstrumentPanel
-import dev.toolbox.ui.components.NoteBar
 import dev.toolbox.ui.components.OptionGroup
 import dev.toolbox.ui.components.PrimaryActionButton
 import dev.toolbox.ui.components.ReadingCard
@@ -67,7 +63,6 @@ import dev.toolbox.ui.components.ToolScaffold
 import dev.toolbox.ui.theme.ToolboxDimens
 import dev.toolbox.ui.theme.ToolboxTheme
 import dev.toolbox.ui.theme.collectAsStateWhenSettled
-import java.util.Locale
 import kotlin.math.PI
 import kotlin.math.exp
 import kotlin.math.floor
@@ -114,8 +109,8 @@ fun SpectrumRoute(nav: AppNavigator) {
 }
 
 /**
- * 频谱分析仪页面（无状态）：主读数区（显示方式、峰值、柱状图或频谱图、频率轴）、三格读数（峰值频率、峰值电平、分辨率）、
- * 显示方式 / 频率轴 / 平均的选择、参照说明。
+ * 频谱分析仪页面（无状态）：主读数区（柱状图或频谱图、频率轴）、三格读数（峰值频率、峰值电平、分辨率）、
+ * 显示方式 / 频率轴 / 平均的选择。
  *
  * 录制的是和显示设置无关的摘要（见 [SpectrumRecording]），所以录制中显示方式、频率轴、平均照常可以切换。
  *
@@ -248,27 +243,7 @@ fun SpectrumScreen(
                 onSelect = onSelectAveraging,
             )
         }
-        val calibration = if (state.calibrationDb != 0f) {
-            stringResource(R.string.spectrum_calibrated, signed(state.calibrationDb))
-        } else {
-            stringResource(R.string.spectrum_uncalibrated)
-        }
-        val sourceName = state.sourceName
-        NoteBar(
-            text = if (sourceName != null) {
-                stringResource(R.string.spectrum_reference_source, sourceName, calibration)
-            } else {
-                stringResource(R.string.spectrum_reference_no_source, calibration)
-            },
-            label = stringResource(R.string.ui_note_reference),
-        )
     }
-}
-
-/** 校准偏移，带正负号（负号「−」），一位小数。 */
-private fun signed(db: Float): String {
-    val text = String.format(Locale.ROOT, "%.1f", db)
-    return if (db > 0f) "+$text" else text.replace('-', '−')
 }
 
 @Composable
@@ -278,14 +253,12 @@ private fun frequencyText(hz: Float): String {
 }
 
 /**
- * 主读数区：显示方式标签和峰值（或状态）、柱状图 / 频谱图、频率刻度。
- * 削波时多一个红色提示；没有信号时下面说明原因。
+ * 主读数区：柱状图 / 频谱图、频率刻度。显示方式和峰值下面的选项、读数卡里都有，这里不再写。
+ * 削波时在图的左上角挂「音量过大」，不另起一行，主读数区不跳；没有信号时只是没有柱子，不另外提示。
  */
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun SpectrumPanel(state: SpectrumUiState) {
     val category = Category.SOUND.color
-    val typography = ToolboxTheme.typography
     val settings = state.settings
     val frame = state.frame
     // 画图和刻度按这一帧实际的坐标：刚切换坐标、下一帧还没来时两者一致
@@ -310,21 +283,6 @@ private fun SpectrumPanel(state: SpectrumUiState) {
             frame?.noSignal == true -> stringResource(R.string.spectrum_no_signal)
             else -> stringResource(R.string.spectrum_listening)
         }
-        FlowRow(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalArrangement = Arrangement.spacedBy(6.dp),
-            itemVerticalAlignment = Alignment.CenterVertically,
-        ) {
-            StatusChip(mode)
-            if (frame?.clipping == true) StatusChip(stringResource(R.string.spectrum_clipping), tone = ChipTone.Alert)
-            Text(
-                text = status,
-                style = typography.sectionLabel,
-                color = category.onContainerSecondary,
-                modifier = Modifier.padding(vertical = 6.dp),
-            )
-        }
         val hasData = frame?.bandDb != null || frame?.spectrogram != null
         val description = if (hasData) {
             stringResource(R.string.spectrum_description, mode, status)
@@ -337,30 +295,24 @@ private fun SpectrumPanel(state: SpectrumUiState) {
             .semantics { contentDescription = description }
         // 换显示方式（用户点的）时两种图交叉淡化；两种图一样高，只按显示方式过渡，每帧的数据变化不触发
         val motion = ToolboxTheme.motion
-        AnimatedContent(
-            targetState = settings.view,
-            modifier = Modifier.fillMaxWidth(),
-            transitionSpec = { motion.contentSwap() },
-            label = "spectrum-view",
-        ) { view ->
-            if (view == SpectrumView.SPECTROGRAM) {
-                SpectrogramPlot(frame?.spectrogram, plot)
-            } else {
-                BarsPlot(frame, plot)
+        Box(Modifier.fillMaxWidth()) {
+            AnimatedContent(
+                targetState = settings.view,
+                modifier = Modifier.fillMaxWidth(),
+                transitionSpec = { motion.contentSwap() },
+                label = "spectrum-view",
+            ) { view ->
+                if (view == SpectrumView.SPECTROGRAM) {
+                    SpectrogramPlot(frame?.spectrogram, plot)
+                } else {
+                    BarsPlot(frame, plot)
+                }
+            }
+            if (frame?.clipping == true) {
+                StatusChip(stringResource(R.string.spectrum_clipping), modifier = Modifier.align(Alignment.TopStart))
             }
         }
-        // 「没有信号」的说明（数字静音，进入有延时、退出立刻）连同上面的间距一起展开、收起
-        FollowedBy(
-            value = (frame?.noSignal == true).takeIf { it },
-            gap = PanelGap,
-            above = { AxisLabels(axis, state.nyquistHz) },
-        ) {
-            Text(
-                text = stringResource(R.string.spectrum_no_signal_hint),
-                style = typography.label,
-                color = category.onContainerSecondary,
-            )
-        }
+        AxisLabels(axis, state.nyquistHz)
     }
 }
 
@@ -370,9 +322,6 @@ private sealed interface PanelSlot {
     data class Failure(val failure: MicFailure) : PanelSlot
     data object Reading : PanelSlot
 }
-
-/** 读数区里各块之间的间距。 */
-private val PanelGap = 12.dp
 
 /**
  * 柱状图：[SpectrumMath.BANDS] 根柱子，高度按每个频段的电平（[SpectrumMath.fraction]）。峰值所在的那根是白色；

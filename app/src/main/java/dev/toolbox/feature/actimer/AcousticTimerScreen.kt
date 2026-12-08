@@ -1,6 +1,5 @@
 package dev.toolbox.feature.actimer
 
-import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -10,6 +9,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -24,9 +24,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
@@ -51,11 +50,10 @@ import dev.toolbox.ui.components.InstrumentPanel
 import dev.toolbox.ui.components.KeepScreenOn
 import dev.toolbox.ui.components.NumericText
 import dev.toolbox.ui.components.PrimaryActionButton
-import dev.toolbox.ui.components.SecondaryActionButton
-import dev.toolbox.ui.components.StatusChip
 import dev.toolbox.ui.components.StepperRow
 import dev.toolbox.ui.components.ToolActionRow
 import dev.toolbox.ui.components.ToolScaffold
+import dev.toolbox.ui.components.pressable
 import dev.toolbox.ui.haptics.QuietHaptics
 import dev.toolbox.ui.theme.SmoothRoundRectPath
 import dev.toolbox.ui.theme.ToolboxDimens
@@ -87,7 +85,7 @@ fun AcousticTimerRoute(nav: AppNavigator) {
 }
 
 /**
- * 退到后台、锁屏、离开页面时停止监听（麦克风随之关闭）；回来后要再点一次开始。
+ * 退到后台、锁屏、离开页面时停止监听（麦克风随之关闭）；回来后要再点一次开始（打开页面时自动开始，见 ViewModel）。
  *
  * [listening] 时保持亮屏：这几页测量时不用碰屏幕，系统到时间熄屏就等于退到后台，会把测量停掉。
  * 停下、离开页面（离开组合）、退到后台（[stop] 让 [listening] 变回 false）时恢复。
@@ -131,6 +129,7 @@ fun AcousticTimerScreen(
         infoContentDescription = stringResource(R.string.actimer_show_info),
         sectionGap = ToolboxDimens.SectionGapCompact,
         bottomBar = {
+            // 「清空」在历史卡片的标题右边，底栏只有一个按钮
             ToolActionRow(
                 primary = {
                     PrimaryActionButton(
@@ -141,13 +140,6 @@ fun AcousticTimerScreen(
                         activeContainerColor = category.container,
                         activeContentColor = colors.ink,
                         enabled = listening || (permission.isReady && state.available),
-                    )
-                },
-                secondary = {
-                    SecondaryActionButton(
-                        text = stringResource(R.string.actimer_clear),
-                        onClick = onClear,
-                        enabled = state.history.isNotEmpty(),
                     )
                 },
             )
@@ -183,58 +175,26 @@ fun AcousticTimerScreen(
             onDown = onThresholdDown,
             onUp = onThresholdUp,
         )
-        HistoryCard(state.history)
+        HistoryCard(state.history, onClear)
     }
 }
 
+/** 主读数区：只有大读数，不挂状态标签、不写提示。 */
 @Composable
 private fun TimerPanel(state: AcousticTimerUiState) {
     val snapshot = state.snapshot
-    val hasResult = state.history.isNotEmpty()
-    val status = when {
-        !state.listening -> if (hasResult) R.string.actimer_status_last else R.string.actimer_status_idle
-        snapshot == null || snapshot.phase == TimerPhase.CALIBRATING -> R.string.actimer_status_preparing
-        snapshot.phase == TimerPhase.TIMING -> R.string.actimer_status_timing
-        snapshot.phase == TimerPhase.STOPPED && hasResult -> R.string.actimer_status_stopped
-        else -> R.string.actimer_status_waiting
-    }
     val seconds = state.displaySeconds
         ?: if (state.listening && snapshot != null && snapshot.phase != TimerPhase.CALIBRATING) 0.0 else null
     val valueText = seconds?.let { formatFixed(it, 3) } ?: stringResource(R.string.value_missing)
     val description = stringResource(R.string.actimer_reading_description, valueText)
-    InstrumentPanel(Category.SOUND.color.container, verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        StatusChip(stringResource(status), modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
+    InstrumentPanel(Category.SOUND.color.container) {
         HeroReading(
             value = valueText,
             unit = stringResource(R.string.actimer_unit_seconds),
             style = ToolboxTheme.typography.readingPanel,
             modifier = Modifier.semantics(mergeDescendants = true) { contentDescription = description },
         )
-        // 换一种说明时淡出淡入、高度平滑过渡（数字静音这一条要静音持续一会儿才出现，不会在阈值附近来回开合）
-        val note = when {
-            state.listening && snapshot?.noSignal == true -> noSignalNoteText()
-            state.notice == TimerNotice.INTERRUPTED -> PanelNoteText(
-                TimerNotice.INTERRUPTED,
-                stringResource(R.string.actimer_notice_interrupted),
-                stringResource(R.string.actimer_notice_interrupted_hint),
-            )
-            state.notice == TimerNotice.TIMEOUT -> PanelNoteText(
-                TimerNotice.TIMEOUT,
-                stringResource(R.string.actimer_notice_timeout),
-                stringResource(R.string.actimer_hint_waiting),
-            )
-            else -> hintFor(state, snapshot?.phase).let { PanelNoteText(it, stringResource(it)) }
-        }
-        SwappingPanelNote(note, label = "actimer-note")
     }
-}
-
-private fun hintFor(state: AcousticTimerUiState, phase: TimerPhase?): Int = when {
-    !state.listening -> R.string.actimer_hint_idle
-    phase == null || phase == TimerPhase.CALIBRATING -> R.string.actimer_hint_calibrating
-    phase == TimerPhase.TIMING -> R.string.actimer_hint_timing
-    phase == TimerPhase.STOPPED && state.history.isNotEmpty() -> R.string.actimer_hint_stopped
-    else -> R.string.actimer_hint_waiting
 }
 
 /**
@@ -262,10 +222,15 @@ internal fun ThresholdCard(thresholdDb: Int, levelDb: Float?, triggerDb: Float?,
             triggerDb = triggerDb ?: thresholdDb.toFloat(),
             modifier = Modifier.semantics { contentDescription = meterDescription },
         )
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-            Text(stringResource(R.string.actimer_level_label), style = typography.label, color = colors.inkSecondary)
-            NumericText(levelText, style = typography.numericCaption, color = colors.inkSecondary)
-        }
+        // 电平条下面只写数，靠右（读屏念电平条的描述）
+        NumericText(
+            levelText,
+            style = typography.numericCaption,
+            color = colors.inkSecondary,
+            modifier = Modifier
+                .align(Alignment.End)
+                .clearAndSetSemantics { },
+        )
     }
 }
 
@@ -297,30 +262,45 @@ private fun LevelMeter(levelDb: Float?, triggerDb: Float, modifier: Modifier = M
 
 private const val METER_RANGE_DB = 50f
 
-/** 历史：最新的在前，最多显示 [HISTORY_ROWS] 条。 */
+/**
+ * 历史：最新的在前，固定留 [HISTORY_ROWS] 行，没有记录的行是「—」，多一条记录时卡片高度不变。
+ * 标题右边是纯文字的「清空」（同取色仪），没有记录时变淡、不可点。
+ */
 @Composable
-private fun HistoryCard(history: List<TimerRecord>) {
+private fun HistoryCard(history: List<TimerRecord>, onClear: () -> Unit) {
     val colors = ToolboxTheme.colors
     val typography = ToolboxTheme.typography
-    // 多一条记录、清空时卡片高度平滑过渡（最多 6 行，只动卡片的高度，不做逐行动画）
+    val missing = stringResource(R.string.value_missing)
     ControlCard(
         title = stringResource(R.string.actimer_history),
-        modifier = Modifier.animateContentSize(ToolboxTheme.motion.layoutChange()),
+        trailing = {
+            val canClear = history.isNotEmpty()
+            Box(
+                Modifier
+                    .heightIn(min = ToolboxDimens.MinTouchTarget)
+                    .pressable(enabled = canClear, onClickLabel = stringResource(R.string.actimer_clear_action), onClick = onClear)
+                    .padding(horizontal = 4.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    stringResource(R.string.actimer_clear),
+                    style = typography.pillButton,
+                    color = if (canClear) colors.ink else colors.inkSecondary.copy(alpha = DISABLED_ALPHA),
+                )
+            }
+        },
     ) {
-        if (history.isEmpty()) {
-            Text(stringResource(R.string.actimer_history_empty), style = typography.note, color = colors.inkSecondary)
-            return@ControlCard
-        }
         Column {
-            history.take(HISTORY_ROWS).forEach { record ->
+            for (i in 0 until HISTORY_ROWS) {
+                val record = history.getOrNull(i)
                 Box(
                     Modifier
                         .fillMaxWidth()
                         .height(2.dp)
                         .background(colors.background),
                 )
-                val value = stringResource(R.string.actimer_history_value, formatFixed(record.seconds, 3))
-                val number = stringResource(R.string.actimer_history_number, record.number)
+                val value = record?.let { stringResource(R.string.actimer_history_value, formatFixed(it.seconds, 3)) } ?: missing
+                val number = record?.let { stringResource(R.string.actimer_history_number, it.number) }.orEmpty()
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -330,21 +310,16 @@ private fun HistoryCard(history: List<TimerRecord>) {
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     NumericText(number, style = typography.numericLabel, color = colors.inkSecondary)
-                    NumericText(value, style = typography.readingInline, color = colors.ink)
+                    NumericText(value, style = typography.readingInline, color = if (record != null) colors.ink else colors.inkSecondary)
                 }
             }
-        }
-        if (history.size > HISTORY_ROWS) {
-            Text(
-                stringResource(R.string.actimer_history_more, history.size - HISTORY_ROWS),
-                style = typography.label,
-                color = colors.inkSecondary,
-            )
         }
     }
 }
 
-private const val HISTORY_ROWS = 6
+private const val HISTORY_ROWS = 4
+
+private const val DISABLED_ALPHA = 0.45f
 
 // ---- 预览 ----
 

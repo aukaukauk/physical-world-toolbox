@@ -8,8 +8,7 @@
     <string name="sound_info_title">说明卡</string>
     <string name="sound_close_info">关闭说明卡</string>
 
-    <string name="sound_calibrate_action">校准</string>
-    <string name="sound_clipping">声音过大，读数偏低</string>
+    <string name="sound_clipping">音量过大</string>
     <string name="sound_unit_dba">dB(A)</string>
     <string name="sound_level_description">声级 %1$s 分贝，A 计权，未校准</string>
     <string name="sound_level_description_calibrated">声级 %1$s 分贝，A 计权，已校准</string>
@@ -22,7 +21,6 @@
     <string name="sound_ref_5">嘈杂的地铁车厢</string>
 
     <string name="sound_no_signal">没有收到声音信号</string>
-    <string name="sound_no_signal_hint">麦克风送来的是完全的静音，这时不显示读数，也不计入统计。可能是系统的麦克风开关关着，或者另一个 app 正在使用麦克风。</string>
 
     <string name="sound_min">最小 dB(A)</string>
     <string name="sound_avg">平均 dB(A)</string>
@@ -39,8 +37,6 @@
     <string name="sound_spectrum_description">频谱，20 赫兹到 20 千赫兹，峰值 %1$s</string>
 
     <!-- 页面底部的「参照」，下面是「校准」按钮 -->
-    <string name="sound_note_uncalibrated">没有校准，读数是相对值：按麦克风的标称灵敏度换算，不同手机之间常差几&#160;dB，不能直接比较。手边有可信的声级计时，可以对比校准。</string>
-    <string name="sound_note_calibrated">已校准，当前音源偏移 %1$s&#160;dB。校准只修正灵敏度，麦克风频率响应的偏差还在。</string>
 
     <!-- 音源名称，MicrophoneSource 也用 -->
     <string name="sound_source_unprocessed">未处理</string>
