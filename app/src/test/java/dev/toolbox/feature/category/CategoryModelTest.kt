@@ -40,16 +40,14 @@ class CategoryModelTest {
                 s.sections.flatMap { it.cards }.map { it.tool.id }.sorted(),
             )
         }
-        assertEquals(listOf(10, 14, 10, 12, 24, 5, 5), Category.entries.map { c -> state(c).sections.sumOf { it.cards.size } })
+        assertEquals(listOf(10, 12, 10, 12, 24, 5, 5), Category.entries.map { c -> state(c).sections.sumOf { it.cards.size } })
     }
 
     @Test
     fun `sound sections carry the prototype notes`() {
-        val (measure, lab, emit) = state(Category.SOUND).sections
+        val (measure, emit) = state(Category.SOUND).sections
         assertEquals(R.string.section_measure, measure.title)
         assertEquals(R.string.section_note_sound_measure, measure.note)
-        assertEquals(R.string.section_lab, lab.title)
-        assertEquals(R.string.section_note_sound_measure, lab.note)
         assertEquals(R.string.section_emit, emit.title)
         assertEquals(R.string.section_note_no_permission, emit.note)
         // 位置页前两栏的标题本身就是权限说明，旁边不再有标签；「卫星信号」栏另有标签
@@ -64,7 +62,7 @@ class CategoryModelTest {
         val light = state(Category.LIGHT_COLOR).header
         assertEquals(10, light.total)
         assertEquals(listOf(5, 5), light.parts.map { it.count })
-        assertEquals(listOf(6, 2, 6), state(Category.SOUND).header.parts.map { it.count })
+        assertEquals(listOf(6, 6), state(Category.SOUND).header.parts.map { it.count })
         for (c in listOf(Category.MOTION, Category.POSITION, Category.WIRELESS, Category.OTHER, Category.DEVICE)) {
             assertTrue(state(c).header.parts.isEmpty())
         }

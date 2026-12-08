@@ -38,7 +38,7 @@ class CatalogSearchTest {
 
     @Test
     fun catalogIdsNamesAndAliasesCoverEveryEnum() {
-        assertEquals(80, ToolId.entries.size)
+        assertEquals(78, ToolId.entries.size)
         assertEquals(ToolId.entries.size + DataSourceId.entries.size, entries.size)
         assertEquals(ToolId.entries.map { "tool:${it.name}" }.toSet(), entries.take(ToolCatalog.all.size).map { it.id }.toSet())
         assertEquals(DataSourceId.entries.map { "source:${it.name}" }, entries.drop(ToolCatalog.all.size).map { it.id })

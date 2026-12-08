@@ -50,8 +50,6 @@ object Routes {
     const val TONE_GEN = "tool/tone_gen"
     const val NOISE_GEN = "tool/noise_gen"
     const val METRONOME = "tool/metronome"
-    const val ACOUSTIC_TACHOMETER = "tool/acoustic_tachometer"
-    const val DOPPLER = "tool/doppler"
     const val DTMF = "tool/dtmf"
     const val HEARING_TEST = "tool/hearing_test"
     const val RADIO_CLOCK = "tool/radio_clock"
@@ -212,8 +210,6 @@ object Routes {
         ToolId.SENSOR_LIST -> SENSOR_LIST
         ToolId.BARCODE -> BARCODE
         ToolId.QR_TRANSFER -> QR_TRANSFER
-        ToolId.ACOUSTIC_TACHOMETER -> ACOUSTIC_TACHOMETER
-        ToolId.DOPPLER -> DOPPLER
         ToolId.DTMF -> DTMF
         ToolId.HEARING_TEST -> HEARING_TEST
         ToolId.RADIO_CLOCK -> RADIO_CLOCK

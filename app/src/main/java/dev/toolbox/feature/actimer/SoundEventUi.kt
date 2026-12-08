@@ -2,7 +2,6 @@ package dev.toolbox.feature.actimer
 
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Text
@@ -97,44 +96,6 @@ internal fun MicPanelSwitch(
             )
             is MicPanelSlot.Failure -> MicFailurePanel(slot.failure, onRetry)
             MicPanelSlot.Reading -> reading()
-        }
-    }
-}
-
-/** 主读数区下面那段说明的内容；[key] 是说明的种类，换种类时才过渡，同一种里的文字（拍数、秒数）直接更新。 */
-internal data class PanelNoteText(val key: Any, val title: String, val detail: String? = null)
-
-/** 主读数区下面的那段说明：换一种说明时旧的淡出、新的淡入，高度平滑过渡。 */
-@Composable
-internal fun SwappingPanelNote(note: PanelNoteText, label: String) {
-    val motion = ToolboxTheme.motion
-    AnimatedContent(
-        targetState = note,
-        modifier = Modifier.fillMaxWidth(),
-        transitionSpec = { motion.contentSwap() },
-        contentKey = { it.key },
-        label = label,
-    ) { PanelNote(it.title, it.detail) }
-}
-
-/** 「没有收到声音」那一段说明（数字静音）。 */
-@Composable
-internal fun noSignalNoteText(): PanelNoteText = PanelNoteText(
-    key = NoSignalKey,
-    title = stringResource(R.string.actimer_no_signal),
-    detail = stringResource(R.string.actimer_no_signal_hint),
-)
-
-private object NoSignalKey
-
-/** 主读数区里的一段说明：粗体一句、下面一句小字。用于「没有收到声音」「这次作废」之类的状态。 */
-@Composable
-internal fun PanelNote(title: String, detail: String? = null) {
-    val category = Category.SOUND.color
-    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-        Text(title, style = ToolboxTheme.typography.bodyStrong, color = category.content)
-        if (detail != null) {
-            Text(detail, style = ToolboxTheme.typography.label, color = category.onContainerSecondary)
         }
     }
 }

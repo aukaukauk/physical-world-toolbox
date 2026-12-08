@@ -37,7 +37,6 @@ import dev.toolbox.feature.compass.CompassRoute
 import dev.toolbox.feature.csranging.CsRangingRoute
 import dev.toolbox.feature.datasource.DataSourceRoute
 import dev.toolbox.feature.dice.DiceRoute
-import dev.toolbox.feature.doppler.DopplerRoute
 import dev.toolbox.feature.droneid.DroneIdRoute
 import dev.toolbox.feature.dtmf.DtmfRoute
 import dev.toolbox.feature.dualfreq.DualFreqRoute
@@ -87,7 +86,6 @@ import dev.toolbox.feature.speed.SpeedometerRoute
 import dev.toolbox.feature.steps.PedometerRoute
 import dev.toolbox.feature.strobe.StrobeRoute
 import dev.toolbox.feature.sunmoon.SunMoonRoute
-import dev.toolbox.feature.tacho.TachoRoute
 import dev.toolbox.feature.tagemu.TagEmuRoute
 import dev.toolbox.feature.tonegen.ToneGenRoute
 import dev.toolbox.feature.torch.TorchRoute
@@ -186,8 +184,6 @@ private fun ToolboxNavGraph(navController: NavHostController, spec: PageTransiti
         composable(Routes.TONE_GEN) { entry -> ToneGenRoute(nav = rememberNavigator(navController, entry)) }
         composable(Routes.NOISE_GEN) { entry -> NoiseGenRoute(nav = rememberNavigator(navController, entry)) }
         composable(Routes.METRONOME) { entry -> MetronomeRoute(nav = rememberNavigator(navController, entry)) }
-        composable(Routes.ACOUSTIC_TACHOMETER) { entry -> TachoRoute(nav = rememberNavigator(navController, entry)) }
-        composable(Routes.DOPPLER) { entry -> DopplerRoute(nav = rememberNavigator(navController, entry)) }
         composable(Routes.DTMF) { entry -> DtmfRoute(nav = rememberNavigator(navController, entry)) }
         composable(Routes.HEARING_TEST) { entry -> HearingTestRoute(nav = rememberNavigator(navController, entry)) }
         composable(Routes.RADIO_CLOCK) { entry -> RadioClockRoute(nav = rememberNavigator(navController, entry)) }

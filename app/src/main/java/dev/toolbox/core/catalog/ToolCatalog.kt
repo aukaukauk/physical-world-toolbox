@@ -129,8 +129,6 @@ object ToolCatalog {
         mic(ToolId.OSCILLOSCOPE, R.string.tool_oscilloscope, R.string.tool_oscilloscope_blurb, implemented = true),
         mic(ToolId.SPECTRUM, R.string.tool_spectrum, R.string.tool_spectrum_blurb, implemented = true),
         mic(ToolId.ACOUSTIC_STOPWATCH, R.string.tool_acoustic_stopwatch, R.string.tool_acoustic_stopwatch_blurb, implemented = true),
-        mic(ToolId.ACOUSTIC_TACHOMETER, R.string.tool_acoustic_tachometer, R.string.tool_acoustic_tachometer_blurb, implemented = true),
-        mic(ToolId.DOPPLER, R.string.tool_doppler, R.string.tool_doppler_blurb, implemented = true),
         Tool(
             ToolId.TONE_GENERATOR, R.string.tool_tone_generator, R.string.tool_tone_generator_blurb, SOUND, E,
             requires = listOf(needs(Hardware.SPEAKER)),
@@ -553,12 +551,6 @@ object ToolCatalog {
                 listOf(
                     ToolId.SOUND_LEVEL, ToolId.PITCH, ToolId.VOICE_PITCH, ToolId.OSCILLOSCOPE,
                     ToolId.SPECTRUM, ToolId.ACOUSTIC_STOPWATCH,
-                ),
-            ),
-            ToolSection(
-                R.string.section_lab, R.string.section_note_sound_measure, R.string.section_lab,
-                listOf(
-                    ToolId.ACOUSTIC_TACHOMETER, ToolId.DOPPLER,
                 ),
             ),
             ToolSection(

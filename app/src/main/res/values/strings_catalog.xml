@@ -263,10 +263,6 @@
     <string name="tool_noise_generator_blurb">白噪、粉噪、sweep</string>
     <string name="tool_metronome">节拍器</string>
     <string name="tool_metronome_blurb">声音或振动</string>
-    <string name="tool_acoustic_tachometer">声学转速表</string>
-    <string name="tool_acoustic_tachometer_blurb">听风扇、电机的声音读转速</string>
-    <string name="tool_doppler">多普勒测速</string>
-    <string name="tool_doppler_blurb">声源靠近或离开的速度</string>
     <string name="tool_dtmf">DTMF 按键音</string>
     <string name="tool_dtmf_blurb">发按键音，也把听到的解成数字</string>
     <string name="tool_hearing_test">听力上限</string>

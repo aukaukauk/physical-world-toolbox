@@ -135,7 +135,7 @@ class ReadingRowPlanTest {
 
     @Test
     fun `a scaled value under a large font scale gets the height it really needs`() {
-        // 360 dp、1.5 倍下转速表那一排：三格都是 24 sp、行高跟字体走；「105.2 Hz」自己缩到 11 sp，低于 0.6，整排按 0.6；
+        // 360 dp、1.5 倍下三格读数的一排：三格都是 24 sp、行高跟字体走；「105.2 Hz」自己缩到 11 sp，低于 0.6，整排按 0.6；
         // 另外两格放得下（22 sp 那一档，54 px，读数行 69），要排到 14.41 sp 以下那一档：42 px，读数行 53。
         // 按 sp 的比例缩（69 × 0.6 ÷ 0.917 ≈ 45）会估矮 8 像素，读数只好再缩两档
         val scaling = TestFontScaling(2f, 1.5f)
