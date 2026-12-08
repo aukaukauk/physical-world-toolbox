@@ -12,7 +12,6 @@
     <string name="pitch_status_quiet">声音太小</string>
     <string name="pitch_status_unclear">没有明确的音高</string>
     <string name="pitch_no_signal">没有收到声音信号</string>
-    <string name="pitch_no_signal_hint">麦克风送来的是完全的静音，这时不估计音高。可能是系统的麦克风开关关着，或者另一个 app 正在使用麦克风。</string>
     <string name="pitch_reading_description">%1$s，%2$s 赫兹，偏差 %3$s&#160;音分</string>
     <string name="pitch_no_reading_description">没有读数，%1$s</string>
 
@@ -25,10 +24,9 @@
     <string name="pitch_clarity">清晰度</string>
 
     <string name="pitch_reference_title">参考音高</string>
-    <string name="pitch_reference_text">标准音 A4 = 440&#160;Hz，不少乐团调到 442&#160;Hz。偏差在 5&#160;音分以内，多数人听不出差别。</string>
 
-    <string name="pitch_lock">锁定读数</string>
-    <string name="pitch_locked">已&#x2060;锁&#x2060;定&#160;· 点&#x2060;击&#x2060;继&#x2060;续</string>
+    <string name="pitch_lock">冻结读数</string>
+    <string name="pitch_locked">已&#x2060;冻&#x2060;结&#160;· 点&#x2060;击&#x2060;继&#x2060;续</string>
 
     <!-- 说明卡 -->
     <string name="pitch_info_what" formatted="false">单个音的基频，和十二平均律里最接近的音名、八度、偏差（音分，一个半音是 100&#160;音分）。每 20&#160;ms 估计一次，用最近约 85&#160;ms 的声音（McLeod 方法）。清晰度表示声音有多像一个单一的周期音：乐器和持续的元音一般在 90% 以上，低于 80% 不给读数。</string>

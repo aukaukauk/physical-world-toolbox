@@ -44,11 +44,9 @@ import dev.toolbox.core.permission.rememberPermissionGate
 import dev.toolbox.core.source.audio.MicFailure
 import dev.toolbox.ui.color
 import dev.toolbox.ui.components.ControlCard
-import dev.toolbox.ui.components.FollowedBy
 import dev.toolbox.ui.components.InfoSheet
 import dev.toolbox.ui.components.InfoSheetRow
 import dev.toolbox.ui.components.InstrumentPanel
-import dev.toolbox.ui.components.NoteBar
 import dev.toolbox.ui.components.NumericText
 import dev.toolbox.ui.components.OptionGroup
 import dev.toolbox.ui.components.PrimaryActionButton
@@ -83,7 +81,7 @@ fun PitchRoute(nav: AppNavigator) {
 
 /**
  * 音调侦测页面（无状态）：主读数区（音名、频率、±50 音分的偏差条）、三格读数（偏差、八度、清晰度）、
- * 参考音高的选择、参照说明。
+ * 参考音高的选择。
  */
 @Composable
 fun PitchScreen(
@@ -195,7 +193,6 @@ fun PitchScreen(
                 onSelect = onSelectReference,
             )
         }
-        NoteBar(text = stringResource(R.string.pitch_reference_text), label = stringResource(R.string.ui_note_reference))
     }
 }
 
@@ -249,9 +246,10 @@ private fun PitchPanel(reading: PitchReading?, status: PitchStatus) {
                     autoShrink = false,
                 )
             } else {
-                // 和音名底边对齐；它比音名先量，太长时自己折行，音名的「—」用剩下的宽度
+                // 和音名底边对齐；它比音名先量，太长时自己折行，音名的「—」用剩下的宽度。
+                // 没有信号时不写字，只留「—」（读屏照样念原因）
                 Text(
-                    text = statusText,
+                    text = if (status == PitchStatus.NO_SIGNAL) "" else statusText,
                     style = typography.bodyStrong,
                     color = category.onContainerSecondary,
                     modifier = Modifier.alignByBaseline(),
@@ -259,25 +257,11 @@ private fun PitchPanel(reading: PitchReading?, status: PitchStatus) {
             }
         }
         CentsBar(reading?.cents)
-        // 「没有信号」的说明（数字静音，进入有延时、退出立刻，不会来回闪）连同上面的间距一起展开、收起
-        val noSignal = (reading == null && status == PitchStatus.NO_SIGNAL).takeIf { it }
-        FollowedBy(
-            value = noSignal,
-            gap = PanelGap,
-            above = {
-                Row(Modifier.fillMaxWidth().clearAndSetSemantics { }, horizontalArrangement = Arrangement.SpaceBetween) {
-                    val axis = remember(typography) { typography.numericAxis.copy(fontWeight = FontWeight.Bold) }
-                    Text(stringResource(R.string.pitch_cents_axis_low), style = axis, color = category.onContainerSecondary)
-                    Text(stringResource(R.string.pitch_cents_axis_label), style = typography.labelSmall, color = category.onContainerSecondary)
-                    Text(stringResource(R.string.pitch_cents_axis_high), style = axis, color = category.onContainerSecondary)
-                }
-            },
-        ) {
-            Text(
-                text = stringResource(R.string.pitch_no_signal_hint),
-                style = typography.label,
-                color = category.onContainerSecondary,
-            )
+        Row(Modifier.fillMaxWidth().clearAndSetSemantics { }, horizontalArrangement = Arrangement.SpaceBetween) {
+            val axis = remember(typography) { typography.numericAxis.copy(fontWeight = FontWeight.Bold) }
+            Text(stringResource(R.string.pitch_cents_axis_low), style = axis, color = category.onContainerSecondary)
+            Text(stringResource(R.string.pitch_cents_axis_label), style = typography.labelSmall, color = category.onContainerSecondary)
+            Text(stringResource(R.string.pitch_cents_axis_high), style = axis, color = category.onContainerSecondary)
         }
     }
 }
@@ -288,9 +272,6 @@ private sealed interface PanelSlot {
     data class Failure(val failure: MicFailure) : PanelSlot
     data object Reading : PanelSlot
 }
-
-/** 读数区里各块之间的间距。 */
-private val PanelGap = 12.dp
 
 /**
  * 偏差条：浅色底轨、正中一条竖线（音准），白色圆点在 −50..+50 音分之间移动，超出的贴边。

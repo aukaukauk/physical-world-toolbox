@@ -27,7 +27,7 @@ data class TimerRecord(val number: Int, val seconds: Double)
 /**
  * 声学秒表的界面状态。
  *
- * @property listening 用户点了「开始监听」，并且有麦克风权限。
+ * @property listening 正在监听（打开页面时自动开始，用户可以停下），并且有麦克风权限。
  * @property snapshot 监听中最近一帧的结果；没在监听、或者第一帧还没来时为 null。
  * @property history 这次打开页面以来的计时，最新的在前，最多 [AcousticTimerViewModel.MAX_HISTORY] 条。
  * @property notice 最近一次计时为什么作废了；开始新的计时后清掉。
@@ -73,14 +73,15 @@ data class AcousticTimerUiState(
 }
 
 /**
- * 声学秒表。点「开始监听」后（并且有麦克风权限）才订阅麦克风；每次开始用一个新的 [AcousticTimerEngine]。
+ * 声学秒表。打开页面就开始监听（同频闪检测：打开即测，按钮用来停），有麦克风权限时才订阅麦克风；
+ * 每次开始用一个新的 [AcousticTimerEngine]。
  * 处理在 Default 线程上逐帧做（计时、历史一帧都不能漏），界面只拿最新的结果（conflate）。
  * 停止、离开页面、退到后台时不再收集，麦克风随之关闭；历史保留到 ViewModel 销毁。
  */
 @OptIn(ExperimentalCoroutinesApi::class)
 class AcousticTimerViewModel(private val microphone: MicrophoneSource?) : ViewModel() {
     private val permitted = MutableStateFlow(false)
-    private val running = MutableStateFlow(false)
+    private val running = MutableStateFlow(microphone != null)
     private val threshold = MutableStateFlow(ClapDetector.DEFAULT_THRESHOLD_DB.toInt())
     private val history = MutableStateFlow<List<TimerRecord>>(emptyList())
     private val notice = MutableStateFlow<TimerNotice?>(null)

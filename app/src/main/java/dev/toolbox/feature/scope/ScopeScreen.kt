@@ -1,6 +1,25 @@
 package dev.toolbox.feature.scope
 
 import androidx.compose.animation.AnimatedContent
+import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.displayCutout
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.systemBars
+import androidx.compose.foundation.layout.union
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.unit.Constraints
+import dev.toolbox.ui.components.ImmersiveMode
+import dev.toolbox.ui.components.pressable
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
@@ -51,11 +70,9 @@ import dev.toolbox.core.permission.rememberPermissionGate
 import dev.toolbox.core.source.audio.MicFailure
 import dev.toolbox.ui.color
 import dev.toolbox.ui.components.ControlCard
-import dev.toolbox.ui.components.FollowedBy
 import dev.toolbox.ui.components.InfoSheet
 import dev.toolbox.ui.components.InfoSheetRow
 import dev.toolbox.ui.components.InstrumentPanel
-import dev.toolbox.ui.components.NoteBar
 import dev.toolbox.ui.components.OptionGroup
 import dev.toolbox.ui.components.PrimaryActionButton
 import dev.toolbox.ui.components.ReadingCard
@@ -78,6 +95,9 @@ fun ScopeRoute(nav: AppNavigator) {
     val state by vm.state.collectAsStateWhenSettled()
     val gate = rememberPermissionGate(AppPermission.MICROPHONE)
     LaunchedEffect(gate.state.isReady) { vm.setActive(gate.state.isReady) }
+    // 全屏看波形时隐藏系统栏；离开页面时恢复
+    var fullscreen by rememberSaveable { mutableStateOf(false) }
+    ImmersiveMode(fullscreen)
     ScopeScreen(
         state = state,
         permission = gate.state,
@@ -87,11 +107,17 @@ fun ScopeRoute(nav: AppNavigator) {
         onRawData = { nav.openDataSource(DataSourceId.MICROPHONE) },
         onRetry = vm::retry,
         onSelectTimebase = vm::selectTimebase,
+        fullscreen = fullscreen,
+        onFullscreen = { fullscreen = it },
     )
 }
 
 /**
- * 示波器页面（无状态）：主读数区（波形、纵轴刻度、横轴和触发状态）、三格读数（峰峰值、频率、RMS）、时基选择、参照说明。
+ * 示波器页面（无状态）：主读数区（波形、横轴，异常时中间写一句状态）、三格读数（峰峰值、频率、RMS）、时基选择。
+ * 平时不画纵轴刻度；点波形全屏看，全屏时波形沿屏幕长边横着画，带纵轴刻度和横轴。
+ *
+ * @param fullscreen 正在全屏看波形。
+ * @param onFullscreen 点波形时 true，点全屏画面或按返回时 false。
  */
 @Composable
 fun ScopeScreen(
@@ -103,6 +129,8 @@ fun ScopeScreen(
     onRawData: () -> Unit,
     onRetry: () -> Unit = {},
     onSelectTimebase: (Int) -> Unit = {},
+    fullscreen: Boolean = false,
+    onFullscreen: (Boolean) -> Unit = {},
 ) {
     var showInfo by rememberSaveable { mutableStateOf(false) }
     val category = Category.SOUND.color
@@ -145,6 +173,7 @@ fun ScopeScreen(
                     InfoSheetRow(stringResource(R.string.ui_info_failure), stringResource(R.string.scope_info_failure)),
                 ),
             )
+            ScopeFullscreen(visible = fullscreen, state = state, onExit = { onFullscreen(false) })
         },
     ) {
         val failure = state.failure
@@ -170,7 +199,7 @@ fun ScopeScreen(
                     containerColor = category.container,
                 )
                 is PanelSlot.Failure -> MicFailurePanel(shown.failure, onRetry)
-                PanelSlot.Reading -> ScopePanel(state)
+                PanelSlot.Reading -> ScopePanel(state, onFullscreen = { onFullscreen(true) })
             }
         }
         val m = state.measurements
@@ -204,102 +233,178 @@ fun ScopeScreen(
                 onSelect = onSelectTimebase,
             )
         }
-        NoteBar(text = stringResource(R.string.scope_reference_text), label = stringResource(R.string.ui_note_reference))
+    }
+}
+
+/** 横轴中间的状态（异常时才有）和读屏念的整句说明。 */
+private class ScopeStatus(val axis: String?, val description: String)
+
+@Composable
+private fun scopeStatus(state: ScopeUiState): ScopeStatus {
+    val trace = state.trace
+    val statusText = stringResource(
+        when {
+            trace != null && state.triggered -> R.string.scope_triggered
+            trace != null -> R.string.scope_free_run
+            state.frozen -> R.string.scope_frozen_too_short
+            state.noSignal -> R.string.scope_no_signal
+            else -> R.string.scope_listening
+        },
+    )
+    // 横轴中间只写「未触发」和冻结时采样不够；正常触发、刚开始听、没有信号时空着
+    val axis = statusText.takeIf { (trace != null && !state.triggered) || (trace == null && state.frozen) }
+    val description = if (trace != null) {
+        stringResource(
+            R.string.scope_waveform_description,
+            stringResource(R.string.scope_timebase_label, state.timebase.millisPerDivision),
+            stringResource(R.string.scope_axis_scale, ScopeMath.formatScale(state.scale)),
+            statusText,
+        )
+    } else {
+        stringResource(R.string.scope_waveform_empty, statusText)
+    }
+    return ScopeStatus(axis, description)
+}
+
+/**
+ * 主读数区：波形（4 × 4 格），下面一行是横轴（0 到时间窗），异常时中间写一句状态，不另起一行。
+ * 不画纵轴刻度（全屏时才有）；点波形进全屏。
+ */
+@Composable
+private fun ScopePanel(state: ScopeUiState, onFullscreen: () -> Unit) {
+    val category = Category.SOUND.color
+    val status = scopeStatus(state)
+    val fullscreenLabel = stringResource(R.string.scope_fullscreen_action)
+    InstrumentPanel(category.container, verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Waveform(
+            trace = state.trace,
+            scale = state.scale,
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(WaveformHeight)
+                .pressable(onClickLabel = fullscreenLabel, onClick = onFullscreen)
+                .semantics { contentDescription = status.description },
+        )
+        TimeAxisRow(timebase = state.timebase, status = status.axis)
     }
 }
 
 /**
- * 主读数区：波形（4 × 4 格）和左边的纵轴刻度，下面一行是横轴（0 到时间窗）、触发状态和纵轴单位。
- * 没有波形时只画格子，纵轴只标中线的 0，下面一行说明原因（正在听、没有信号）。
+ * 横轴：左边 0、右边时间窗，中间是 [status]（可为空）。[unitWidth] 不为 null 时（全屏，左边有纵轴刻度）
+ * 先留出纵轴那一栏，写纵轴的单位，横轴和波形左右对齐。
  */
 @Composable
-private fun ScopePanel(state: ScopeUiState) {
+private fun TimeAxisRow(timebase: Timebase, status: String?, unitWidth: Dp? = null) {
     val category = Category.SOUND.color
     val typography = ToolboxTheme.typography
-    val trace = state.trace
-    val timebase = state.timebase
     val axis = remember(typography) { typography.numericAxis.copy(fontWeight = FontWeight.Bold) }
-    val unit = stringResource(R.string.scope_axis_unit)
-    val axisWidth = rememberAxisWidth(axis, unit)
-    InstrumentPanel(category.container, verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        val statusText = stringResource(
-            when {
-                trace != null && state.triggered -> R.string.scope_triggered
-                trace != null -> R.string.scope_free_run
-                state.noSignal -> R.string.scope_no_signal
-                else -> R.string.scope_listening
-            },
-        )
-        val description = if (trace != null) {
-            stringResource(
-                R.string.scope_waveform_description,
-                stringResource(R.string.scope_timebase_label, timebase.millisPerDivision),
-                stringResource(R.string.scope_axis_scale, ScopeMath.formatScale(state.scale)),
-                statusText,
-            )
-        } else {
-            stringResource(R.string.scope_waveform_empty, statusText)
-        }
-        Row(Modifier.fillMaxWidth()) {
-            VerticalAxis(
-                labels = remember(state.scale) { ScopeMath.axisLabels(state.scale) },
-                showScale = trace != null,
+    Row(Modifier.fillMaxWidth().clearAndSetSemantics { }) {
+        if (unitWidth != null) {
+            Text(
+                text = stringResource(R.string.scope_axis_unit),
                 style = axis,
                 color = category.onContainerSecondary,
-                modifier = Modifier.width(axisWidth),
+                textAlign = TextAlign.End,
+                modifier = Modifier.width(unitWidth),
             )
             Spacer(Modifier.width(AxisGap))
-            Waveform(
-                trace = trace,
-                scale = state.scale,
+        }
+        Row(Modifier.weight(1f), horizontalArrangement = Arrangement.SpaceBetween) {
+            Text(stringResource(R.string.scope_axis_start), style = axis, color = category.onContainerSecondary)
+            // 两头的刻度先量，状态用剩下的宽度，放不下时在中间折行
+            Text(
+                text = status.orEmpty(),
+                style = typography.labelSmall,
+                color = category.onContainerSecondary,
+                textAlign = TextAlign.Center,
                 modifier = Modifier
-                    .weight(1f)
-                    .semantics { contentDescription = description },
+                    .weight(1f, fill = false)
+                    .padding(horizontal = 8.dp),
+            )
+            Text(
+                stringResource(R.string.scope_axis_end, timebase.millisPerDivision * ScopeMath.DIVISIONS_X),
+                style = axis,
+                color = category.onContainerSecondary,
             )
         }
-        val hint = when {
-            state.frozen && trace == null -> R.string.scope_frozen_too_short
-            trace == null && state.noSignal -> R.string.scope_no_signal_hint
-            else -> null
-        }
-        // 说明（冻结时太短、数字静音；都不是会来回跨的门限）连同上面的间距一起展开、收起
-        FollowedBy(
-            value = hint,
-            gap = PanelGap,
-            above = {
-                // 横轴和波形左右对齐；纵轴下面的空位写纵轴的单位
-                Row(Modifier.fillMaxWidth().clearAndSetSemantics { }) {
-                    Text(
-                        text = unit,
+    }
+}
+
+/**
+ * 全屏看波形：分类色铺满，波形沿屏幕长边横着画（竖着拿手机时内容转 90°，把手机横过来看），
+ * 左边是纵轴刻度，下面是横轴。波形照常实时更新、照常能冻结（冻结后进来看的是冻结的那一屏）。
+ * 点任意处或按返回退出；进入、退出时淡入淡出（「减少动态效果」时直接出现、消失）。
+ */
+@Composable
+private fun ScopeFullscreen(visible: Boolean, state: ScopeUiState, onExit: () -> Unit) {
+    BackHandler(enabled = visible, onBack = onExit)
+    val motion = ToolboxTheme.motion
+    AnimatedVisibility(visible = visible, enter = motion.fadeEnter(), exit = motion.fadeExit()) {
+        val category = Category.SOUND.color
+        val typography = ToolboxTheme.typography
+        val axis = remember(typography) { typography.numericAxis.copy(fontWeight = FontWeight.Bold) }
+        val axisWidth = rememberAxisWidth(axis, stringResource(R.string.scope_axis_unit))
+        val status = scopeStatus(state)
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(category.container)
+                .clickable(
+                    interactionSource = remember { MutableInteractionSource() },
+                    indication = null,
+                    role = Role.Button,
+                    onClickLabel = stringResource(R.string.scope_exit_fullscreen),
+                    onClick = onExit,
+                )
+                .windowInsetsPadding(WindowInsets.systemBars.union(WindowInsets.displayCutout)),
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .sideways()
+                    .padding(FullscreenMargin),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Row(
+                    Modifier
+                        .weight(1f)
+                        .fillMaxWidth(),
+                ) {
+                    VerticalAxis(
+                        labels = remember(state.scale) { ScopeMath.axisLabels(state.scale) },
+                        showScale = state.trace != null,
                         style = axis,
                         color = category.onContainerSecondary,
-                        textAlign = TextAlign.End,
-                        modifier = Modifier.width(axisWidth),
+                        modifier = Modifier
+                            .width(axisWidth)
+                            .fillMaxHeight(),
                     )
                     Spacer(Modifier.width(AxisGap))
-                    Row(Modifier.weight(1f), horizontalArrangement = Arrangement.SpaceBetween) {
-                        Text(stringResource(R.string.scope_axis_start), style = axis, color = category.onContainerSecondary)
-                        // 两头的刻度先量，触发状态用剩下的宽度，放不下时在中间折行
-                        Text(
-                            text = statusText,
-                            style = typography.labelSmall,
-                            color = category.onContainerSecondary,
-                            textAlign = TextAlign.Center,
-                            modifier = Modifier
-                                .weight(1f, fill = false)
-                                .padding(horizontal = 8.dp),
-                        )
-                        Text(
-                            stringResource(R.string.scope_axis_end, timebase.millisPerDivision * ScopeMath.DIVISIONS_X),
-                            style = axis,
-                            color = category.onContainerSecondary,
-                        )
-                    }
+                    Waveform(
+                        trace = state.trace,
+                        scale = state.scale,
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxHeight()
+                            .semantics { contentDescription = status.description },
+                    )
                 }
-            },
-        ) {
-            Text(text = stringResource(it), style = typography.label, color = category.onContainerSecondary)
+                TimeAxisRow(timebase = state.timebase, status = status.axis, unitWidth = axisWidth)
+            }
         }
+    }
+}
+
+/**
+ * 把内容转 90°（顺时针）铺满：按交换了宽高的尺寸量内容，再转过来放回原来的框里。
+ * 竖屏时内容就沿长边排；不转 Activity，所以进出全屏不会重建页面、不打断麦克风。
+ */
+private fun Modifier.sideways(): Modifier = layout { measurable, constraints ->
+    val w = constraints.maxWidth
+    val h = constraints.maxHeight
+    val placeable = measurable.measure(Constraints.fixed(h, w))
+    layout(w, h) {
+        placeable.placeWithLayer((w - h) / 2, (h - w) / 2) { rotationZ = 90f }
     }
 }
 
@@ -331,7 +436,7 @@ private fun VerticalAxis(labels: List<String>, showScale: Boolean, style: TextSt
     val measurer = rememberTextMeasurer()
     val layouts = remember(labels, measurer, style) { labels.map { measurer.measure(it, style) } }
     val zero = ScopeMath.DIVISIONS_Y / 2
-    Canvas(modifier.height(WaveformHeight)) {
+    Canvas(modifier) {
         layouts.forEachIndexed { i, layout ->
             if (!showScale && i != zero) return@forEachIndexed
             val h = layout.size.height.toFloat()
@@ -348,14 +453,14 @@ private sealed interface PanelSlot {
     data object Reading : PanelSlot
 }
 
-/** 读数区里各块之间的间距。 */
-private val PanelGap = 12.dp
-
 /** 波形区的高度。 */
 private val WaveformHeight = 200.dp
 
 /** 纵轴刻度和波形之间的间距。 */
 private val AxisGap = 6.dp
+
+/** 全屏时波形四周的留白。 */
+private val FullscreenMargin = 24.dp
 
 /**
  * 波形区：4 × 4 的格子，波形从左到右是整个时间窗，纵向 ±[ScopeMath.DIVISIONS_Y] / 2 格（每格 [scale] FS）。
@@ -370,12 +475,7 @@ private fun Waveform(trace: ScopeTrace?, scale: Float, modifier: Modifier = Modi
     // 波形的线型每帧都一样，按像素宽记住，不在绘制里每帧新建
     val lineWidth = with(LocalDensity.current) { 3.dp.toPx() }
     val line = remember(lineWidth) { Stroke(width = lineWidth, cap = StrokeCap.Round, join = StrokeJoin.Round) }
-    Canvas(
-        modifier
-            .fillMaxWidth()
-            .height(WaveformHeight)
-            .clipToBounds(),
-    ) {
+    Canvas(modifier.clipToBounds()) {
         val grid = 2.dp.toPx()
         for (i in 1 until ScopeMath.DIVISIONS_X) {
             val x = size.width * i / ScopeMath.DIVISIONS_X
@@ -464,11 +564,15 @@ private val sampleState = ScopeUiState(
 )
 
 @Composable
-private fun ScopePreview(state: ScopeUiState, permission: PermissionUiState = granted) {
+private fun ScopePreview(state: ScopeUiState, permission: PermissionUiState = granted, fullscreen: Boolean = false) {
     ToolboxTheme(reducedMotion = true) {
-        ScopeScreen(state, permission, {}, {}, {}, {})
+        ScopeScreen(state, permission, {}, {}, {}, {}, fullscreen = fullscreen)
     }
 }
+
+@Preview(name = "示波器 · 全屏", widthDp = 390, heightDp = 844)
+@Composable
+private fun ScopeFullscreenPreview() = ScopePreview(sampleState, fullscreen = true)
 
 @Preview(name = "示波器 · 有波形", widthDp = 390, heightDp = 844)
 @Composable
