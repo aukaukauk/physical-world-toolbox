@@ -5,7 +5,6 @@
     <string name="exposure_info_title">说明卡</string>
     <string name="exposure_close_info">关闭说明卡</string>
 
-    <string name="exposure_grade">参考级</string>
     <string name="exposure_header">EV %1$s · %2$s\u00A0lx</string>
     <string name="exposure_header_no_light">%1$s\u00A0lx · 太暗</string>
     <string name="exposure_badge_too_dark">超过 30\u00A0s</string>

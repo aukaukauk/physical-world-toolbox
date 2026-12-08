@@ -1,6 +1,7 @@
 package dev.toolbox.feature.exposure
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -13,7 +14,9 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
@@ -124,8 +127,8 @@ fun ExposureScreen(
             val shutter = state.shutter
             val lux = state.lux
             val ev = state.ev100
-            // 和测光表、色温估算同一种排法：上面一行左边标签、右边 EV 和照度，快门独占一行。
-            // 算不准的几种情况把左边的「参考级」临时换成一句短话，不另起一行，主读数区高度不跳；完整的说法给读屏
+            // 和测光表、色温估算同一种排法：上面一行靠右写 EV 和照度，快门独占一行。
+            // 算不准的几种情况在这一行左边加一个短标签，不另起一行，主读数区高度不跳；完整的说法给读屏
             val warning = when {
                 ev != null && !ExposureMath.evInRange(ev) -> R.string.exposure_badge_out_of_range to R.string.exposure_ev_out_of_range
                 shutter?.range == ShutterRange.TOO_DARK -> R.string.exposure_badge_too_dark to R.string.exposure_too_dark
@@ -138,10 +141,22 @@ fun ExposureScreen(
                 ev == null -> stringResource(R.string.exposure_header_no_light, LightMath.formatLux(lux))
                 else -> stringResource(R.string.exposure_header, LightMath.formatEv(ev), LightMath.formatLux(lux))
             }
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                StatusChip(stringResource(warning?.first ?: R.string.exposure_grade))
-                Spacer(Modifier.weight(1f).width(8.dp))
-                Text(header, style = typography.sectionLabel, color = category.onContainerSecondary, textAlign = TextAlign.End)
+            Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.CenterStart) {
+                // 看不见的标签只占高度：有没有提示，这一行都一样高
+                StatusChip(stringResource(R.string.exposure_badge_too_dark), Modifier.alpha(0f).clearAndSetSemantics {})
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    if (warning != null) {
+                        StatusChip(stringResource(warning.first))
+                        Spacer(Modifier.width(8.dp))
+                    }
+                    Text(
+                        header,
+                        style = typography.sectionLabel,
+                        color = category.onContainerSecondary,
+                        textAlign = TextAlign.End,
+                        modifier = Modifier.weight(1f),
+                    )
+                }
             }
             val shutterText = shutter?.label ?: missing
             val reading = stringResource(R.string.exposure_reading_description, shutterText)

@@ -7,7 +7,6 @@
     <string name="light_close_info">关闭说明卡</string>
 
     <string name="light_unit">lx</string>
-    <string name="light_grade">参考级</string>
     <string name="light_reference">≈ %1$s</string>
     <string name="light_ref_darker_than_moonlight">比月光还暗</string>
     <string name="light_ref_moon_to_candle">月光到烛光</string>

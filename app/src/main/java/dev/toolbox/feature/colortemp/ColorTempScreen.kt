@@ -5,11 +5,9 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -66,7 +64,6 @@ import dev.toolbox.ui.components.RecordingActionRow
 import dev.toolbox.ui.components.ReferenceScale
 import dev.toolbox.ui.components.ScaleMark
 import dev.toolbox.ui.components.SecondaryActionButton
-import dev.toolbox.ui.components.StatusChip
 import dev.toolbox.ui.components.ToolScaffold
 import dev.toolbox.ui.theme.ToolboxDimens
 import dev.toolbox.ui.theme.ToolboxTheme
@@ -280,19 +277,15 @@ private fun ReadingPanel(state: ColorTempUiState, camera: CameraStatus) {
     val missing = stringResource(R.string.value_missing)
     val references = stringArrayResource(R.array.colortemp_references)
     InstrumentPanel(containerColor = category.container, verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            StatusChip(stringResource(R.string.colortemp_grade))
-            Spacer(Modifier.weight(1f).width(8.dp))
-            val ref = state.referenceIndex?.let { references.getOrNull(it) }
-            if (ref != null) {
-                Text(
-                    stringResource(R.string.colortemp_reference, ref),
-                    style = typography.sectionLabel,
-                    color = category.onContainerSecondary,
-                    textAlign = TextAlign.End,
-                )
-            }
-        }
+        // 数字上面一行，靠右写「≈ 参照」；还没有时空着，但照样占一行，读数区高度不跳
+        val ref = state.referenceIndex?.let { references.getOrNull(it) }
+        Text(
+            if (ref != null) stringResource(R.string.colortemp_reference, ref) else "",
+            style = typography.sectionLabel,
+            color = category.onContainerSecondary,
+            textAlign = TextAlign.End,
+            modifier = Modifier.fillMaxWidth(),
+        )
         if (state.method == CctMethod.UNSUPPORTED) {
             Text(stringResource(R.string.colortemp_unsupported), style = typography.bodyStrong, color = colors.ink)
             return@InstrumentPanel
