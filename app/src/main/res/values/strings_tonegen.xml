@@ -17,7 +17,6 @@
     <string name="tonegen_cents">%1$s&#160;音分</string>
     <string name="tonegen_lower">降低一个半音</string>
     <string name="tonegen_higher">升高一个半音</string>
-    <string name="tonegen_type">输入频率</string>
 
     <string name="tonegen_level_title">电平</string>
     <string name="tonegen_level_lower">降低电平</string>
