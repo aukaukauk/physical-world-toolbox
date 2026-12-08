@@ -4,26 +4,18 @@ import android.content.ActivityNotFoundException
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Intent
-import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.systemBars
-import androidx.compose.foundation.layout.union
-import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.input.TextFieldLineLimits
@@ -51,13 +43,11 @@ import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.stringArrayResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
@@ -90,7 +80,6 @@ import dev.toolbox.ui.components.CameraViewfinder
 import dev.toolbox.ui.components.ControlCard
 import dev.toolbox.ui.components.FollowedBy
 import dev.toolbox.ui.components.HeroReading
-import dev.toolbox.ui.components.ImmersiveMode
 import dev.toolbox.ui.components.InfoSheet
 import dev.toolbox.ui.components.InfoSheetRow
 import dev.toolbox.ui.components.InstrumentPanel
@@ -105,7 +94,6 @@ import dev.toolbox.ui.components.SecondaryActionButton
 import dev.toolbox.ui.components.SmallPillButton
 import dev.toolbox.ui.components.ToolActionRow
 import dev.toolbox.ui.components.ToolScaffold
-import dev.toolbox.ui.components.WindowBrightness
 import dev.toolbox.ui.haptics.ToggleHaptic
 import dev.toolbox.ui.haptics.TransitionHaptic
 import dev.toolbox.ui.theme.ToolboxDimens
@@ -115,7 +103,7 @@ import java.io.File
 /**
  * 屏幕传文件入口。签名固定，导航图直接调用。
  *
- * 发送：全屏白底连续显示二维码，调亮屏幕、隐藏系统栏、保持亮屏；退后台、离开页面立即停。
+ * 发送：在读数区里连续显示二维码，保持亮屏；退后台、离开页面立即停。
  * 接收：后置相机逐帧读码，只在「接收」、有权限、有后置相机、还没收完时打开。
  */
 @Composable
@@ -146,10 +134,7 @@ fun QrTransferRoute(nav: AppNavigator) {
             vm.onBackground()
         }
     }
-    val playing = state.send.playing
-    WindowBrightness(1f.takeIf { playing })
-    ImmersiveMode(playing)
-    KeepScreenOn(playing || receiving)
+    KeepScreenOn(state.send.playing || receiving)
 
     val openLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) vm.loadFile { files.read(uri) }
@@ -249,7 +234,7 @@ class QrTransferActions(
  * 屏幕传文件页面（无状态）。
  *
  * @param camera 相机会话的状态（接收时用）。
- * @param sendFrame 发送中正在显示的一帧。每秒变好几次，只在全屏层里读。
+ * @param sendFrame 发送中正在显示的一帧。每秒变好几次，只在画码的那一小块里读。
  * @param preview 取景框里的相机画面；预览图里不传。
  */
 @Composable
@@ -288,15 +273,19 @@ fun QrTransferScreen(
                     ToolActionRow(
                         primary = {
                             PrimaryActionButton(
-                                text = stringResource(R.string.qrtransfer_start),
+                                text = stringResource(if (send.playing) R.string.qrtransfer_playing_stop else R.string.qrtransfer_start),
                                 onClick = {
-                                    // 点按钮不会抢走输入框的焦点，不收起的话键盘会留在全屏层上
-                                    focus.clearFocus()
-                                    keyboard?.hide()
-                                    actions.onStart()
+                                    if (send.playing) {
+                                        actions.onStop()
+                                    } else {
+                                        // 点按钮不会抢走输入框的焦点，不收起的话键盘会挡住码
+                                        focus.clearFocus()
+                                        keyboard?.hide()
+                                        actions.onStart()
+                                    }
                                 },
                                 modifier = Modifier.fillMaxWidth(),
-                                enabled = send.ready,
+                                enabled = send.playing || send.ready,
                             )
                         },
                     )
@@ -321,12 +310,13 @@ fun QrTransferScreen(
                     InfoSheetRow(stringResource(R.string.ui_info_failure), stringResource(R.string.qrtransfer_info_failure)),
                 ),
             )
-            SendingOverlay(visible = send.playing, frame = sendFrame, onStop = actions.onStop)
         },
     ) {
         PanelSwap(target = slot, key = { it }) { shown ->
             when (shown) {
-                TransferSlot.SEND -> SendPanel(send)
+                TransferSlot.SEND -> PanelSwap(target = send.playing, key = { it }, label = "qrtransfer-send") { playing ->
+                    if (playing) PlayingPanel(sendFrame) else SendPanel(send)
+                }
                 TransferSlot.UNSUPPORTED -> UnsupportedPanel()
                 TransferSlot.RECEIVE -> CameraPanelGate(
                     permission = permission,
@@ -539,54 +529,30 @@ private fun TransferTextField(initial: String, onText: (String) -> Unit) {
 }
 
 /**
- * 全屏播放：白底 + 当前这一帧的二维码 + 底部一行「第几帧 · 共几块 · 点任意处停止」。点任意处、按返回停止。
- * 白底、黑码不跟主题：扫码要最大对比。帧只在这里读，每秒换几次只重组这一层。
+ * 播放中：码直接画在读数区的底色上，不全屏、不调亮度。黑码配浅色底色对比够；
+ * 帧只在这里读，每秒换几次只重组这一块。
  */
 @Composable
-private fun SendingOverlay(visible: Boolean, frame: State<SendFrame?>, onStop: () -> Unit) {
-    BackHandler(enabled = visible, onBack = onStop)
-    val motion = ToolboxTheme.motion
-    AnimatedVisibility(visible = visible, enter = motion.fadeEnter(), exit = motion.fadeExit()) {
-        val stopLabel = stringResource(R.string.qrtransfer_playing_stop)
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .background(Color.White)
-                .clickable(
-                    interactionSource = remember { MutableInteractionSource() },
-                    indication = null,
-                    role = Role.Button,
-                    onClickLabel = stopLabel,
-                    onClick = onStop,
-                )
-                .windowInsetsPadding(WindowInsets.systemBars.union(WindowInsets.displayCutout))
-                .padding(OverlayMargin),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+private fun PlayingPanel(frame: State<SendFrame?>) {
+    InstrumentPanel(containerColor = Category.LIGHT_COLOR.color.container) {
+        val current = frame.value
+        Box(
+            Modifier
+                .fillMaxWidth()
+                .aspectRatio(1f),
         ) {
-            val current = frame.value
-            Box(Modifier.weight(1f).fillMaxWidth()) {
-                if (current != null) {
-                    ModuleGridCanvas(
-                        grid = current.grid,
-                        quiet = BarcodeLayout.QR_QUIET,
-                        modifier = Modifier.fillMaxSize(),
-                        contentDescription = stringResource(R.string.qrtransfer_playing_description, current.k),
-                    )
-                }
+            if (current != null) {
+                ModuleGridCanvas(
+                    grid = current.grid,
+                    quiet = BarcodeLayout.QR_QUIET,
+                    modifier = Modifier.fillMaxSize(),
+                    contentDescription = stringResource(R.string.qrtransfer_playing_description, current.k),
+                    background = Color.Transparent,
+                )
             }
-            Text(
-                text = if (current != null) stringResource(R.string.qrtransfer_playing_line, current.seq + 1, current.k) else "",
-                style = ToolboxTheme.typography.sectionLabel,
-                color = ToolboxTheme.colors.ink,
-                textAlign = TextAlign.Center,
-                modifier = Modifier.padding(bottom = 8.dp),
-            )
         }
     }
 }
-
-private val OverlayMargin = 16.dp
 
 // ── 接收 ──
 
@@ -835,7 +801,7 @@ private fun QrTransferLargeFontPreview() = QrTransferPreviewFrame(
     QrTransferUiState(send = SendUiState(text = "你好，世界", textBytes = 15)),
 )
 
-@Preview(name = "全屏播放", widthDp = 390, heightDp = 844)
+@Preview(name = "发送 · 播放中", widthDp = 390, heightDp = 1500)
 @Composable
 private fun QrTransferPlayingPreview() {
     val stream = TransferContainer.pack(TransferContent.Text("你好，世界")) ?: ByteArray(TransferContainer.FIXED_BYTES)

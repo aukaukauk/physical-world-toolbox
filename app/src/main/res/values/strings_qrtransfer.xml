@@ -64,8 +64,7 @@
 
     <string name="qrtransfer_start">开始播放</string>
 
-    <!-- 全屏播放 -->
-    <string name="qrtransfer_playing_line">第 %1$d 帧 · 共 %2$d 块 · 点任意处停止</string>
+    <!-- 播放中 -->
     <string name="qrtransfer_playing_stop">停止播放</string>
     <string name="qrtransfer_playing_description">正在播放的二维码，共 %1$d 块</string>
 

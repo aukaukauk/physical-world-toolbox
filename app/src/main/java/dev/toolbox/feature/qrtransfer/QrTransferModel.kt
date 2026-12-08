@@ -205,7 +205,7 @@ fun receiveButtons(receive: ReceiveUiState): ReceiveButtons {
     }
 }
 
-/** 发送时全屏层要画的一帧。单独一个流，只有全屏层收集。 */
+/** 发送时读数区要画的一帧。单独一个流，只有画码的那一块收集。 */
 class SendFrame(val grid: ModuleGrid, val seq: Long, val k: Int)
 
 /** 收完 / 校验失败时的触感：收完 [HapticKind.CONFIRM]，失败 [HapticKind.REJECT]，其余没有。 */

@@ -23,7 +23,7 @@ import java.io.IOException
 import kotlin.random.Random
 
 /**
- * 屏幕传文件：发送时按节拍把喷泉码的帧编成二维码交给全屏层；接收时相机分析器逐帧读码、消元。
+ * 屏幕传文件：发送时按节拍把喷泉码的帧编成二维码交给页面；接收时相机分析器逐帧读码、消元。
  *
  * 没有上游数据源：状态直接放在一个 [MutableStateFlow] 里。界面回调都在主线程；相机分析器在分析线程上用
  * `update` 改进度（线程安全），并按 [ReceiveUiState.generation] 丢掉「重新接收」之前的结果。
@@ -48,7 +48,7 @@ class QrTransferViewModel(
 
     private val _sendFrame = MutableStateFlow<SendFrame?>(null)
 
-    /** 发送中正在显示的那一帧；不在发送时为 null。每秒变好几次，只给全屏层收集。 */
+    /** 发送中正在显示的那一帧；不在发送时为 null。每秒变好几次，只给画码的那一块收集。 */
     val sendFrame: StateFlow<SendFrame?> = _sendFrame.asStateFlow()
 
     // 以下三个只在主线程读写
@@ -151,7 +151,7 @@ class QrTransferViewModel(
         }
     }
 
-    /** 停止播放。退后台、离开页面、点全屏层、按返回都走这里。 */
+    /** 停止播放。点停止、退后台、离开页面、改内容或设置都走这里。 */
     fun stopSending() {
         sendJob?.cancel()
         sendJob = null
@@ -163,6 +163,9 @@ class QrTransferViewModel(
     fun onBackground() = stopSending()
 
     private inline fun editSend(change: (SendUiState) -> SendUiState) {
+        // 码就画在设置上面：播放中改了内容或设置先停下，免得播的和下面写的不是一回事
+        val before = _state.value.send
+        if (before.playing && change(before).copy(playing = true) != before) stopSending()
         _state.update { it.copy(send = change(it.send)) }
     }
 

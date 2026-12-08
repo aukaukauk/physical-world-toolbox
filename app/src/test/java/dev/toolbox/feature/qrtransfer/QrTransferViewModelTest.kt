@@ -130,6 +130,22 @@ class QrTransferViewModelTest {
     }
 
     @Test
+    fun `changing content or settings while playing stops it`() = runTest(dispatcher) {
+        val vm = viewModel(clock = schedulerClock())
+        vm.setText("hello")
+        vm.startSending()
+        vm.selectFps(vm.state.value.send.fps)
+        assertTrue(vm.state.value.send.playing)
+        vm.selectDensity(Density.LARGE)
+        assertFalse(vm.state.value.send.playing)
+        assertNull(vm.sendFrame.value)
+        vm.startSending()
+        vm.setText("hello!")
+        assertFalse(vm.state.value.send.playing)
+        assertEquals("hello!", vm.state.value.send.text)
+    }
+
+    @Test
     fun `a sent stream decodes on the other side`() = runTest(dispatcher) {
         val sender = viewModel(clock = schedulerClock())
         val data = Random(3).nextBytes(3_000)
