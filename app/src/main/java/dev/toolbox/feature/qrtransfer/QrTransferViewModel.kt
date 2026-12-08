@@ -48,13 +48,29 @@ class QrTransferViewModel(
 
     private val _sendFrame = MutableStateFlow<SendFrame?>(null)
 
-    /** 发送中正在显示的那一帧；不在发送时为 null。每秒变好几次，只给画码的那一块收集。 */
+    /**
+     * 读数区里画的那一帧。没在播放时是当前内容的第 0 帧（和点开始后的第一帧一模一样），内容还不能发时为 null；
+     * 播放中每秒变好几次，只给画码的那一块收集。
+     */
     val sendFrame: StateFlow<SendFrame?> = _sendFrame.asStateFlow()
 
     // 以下三个只在主线程读写
     private var fileData: ByteArray? = null
     private var sendJob: Job? = null
     private var loadJob: Job? = null
+    private var previewJob: Job? = null
+
+    /**
+     * 这份内容、这个密度用的会话号。内容或密度变了才换；停下再开始还用同一个，对面接着收。
+     * 主线程写，发送循环换密度时读。
+     */
+    @Volatile
+    private var sessionId = random.nextInt(SESSION_IDS)
+
+    init {
+        // 文字没写时发默认内容：一打开读数区就有码
+        refreshPreview()
+    }
 
     // ── 发送 ──
 
@@ -71,9 +87,16 @@ class QrTransferViewModel(
         editSend { it.copy(text = text, textBytes = text.toByteArray(Charsets.UTF_8).size) }
     }
 
-    fun selectDensity(density: Density) = editSend { it.copy(density = density) }
+    /** 换密度、换速度不停下：发送循环每一帧都按最新的设定来。块的大小变了，换一个会话号。 */
+    fun selectDensity(density: Density) {
+        if (density == _state.value.send.density) return
+        // 先换会话号再改状态：发送循环看到新密度时读到的一定是新会话号
+        sessionId = random.nextInt(SESSION_IDS)
+        _state.update { it.copy(send = it.send.copy(density = density)) }
+        refreshPreview()
+    }
 
-    fun selectFps(fps: Int) = editSend { it.copy(fps = fps) }
+    fun selectFps(fps: Int) = _state.update { it.copy(send = it.send.copy(fps = fps)) }
 
     /**
      * 读用户选中的文件。[read] 在 IO 线程上调用（安卓那边是 [AndroidTransferFiles.read]）；
@@ -83,6 +106,7 @@ class QrTransferViewModel(
         stopSending()
         loadJob?.cancel()
         _state.update { it.copy(send = it.send.copy(kind = PayloadKind.FILE, loading = true, noPicker = false)) }
+        refreshPreview()
         loadJob = viewModelScope.launch {
             val result = withContext(io) { read() }
             when (result) {
@@ -105,17 +129,17 @@ class QrTransferViewModel(
     /** 文件选择器打不开（系统里没有）。已经选好的文件不动，照样能发。 */
     fun onPickFailed() = editSend { it.copy(kind = PayloadKind.FILE, noPicker = true) }
 
-    /** 开始播放：打包、切块，按设定的帧率一帧帧编成二维码。内容不就绪时什么也不做。 */
+    /**
+     * 开始播放：打包、切块，按设定的帧率一帧帧编成二维码。内容不就绪时什么也不做。
+     * 从第 0 帧开始，和没播放时画着的那一帧相同，点开始时码不会闪一下。
+     * 播放中换速度，下一帧就按新的间隔；换密度，按新的块大小重新切块、换一个会话号接着播（对面从头收）。
+     */
     fun startSending() {
         val send = _state.value.send
         if (!send.ready || send.playing) return
-        val content = when (send.kind) {
-            PayloadKind.TEXT -> TransferContent.Text(send.text)
-            PayloadKind.FILE -> TransferContent.File(send.file?.name ?: return, fileData ?: return)
-        }
-        val density = send.density
-        val fps = send.fps
-        _sendFrame.value = null
+        val content = sendContent(send) ?: return
+        previewJob?.cancel()
+        val firstSession = sessionId
         _state.update { it.copy(send = it.send.copy(playing = true)) }
         sendJob = viewModelScope.launch(compute) {
             // 就绪时已经查过大小，这里不该是 null；万一是，就当没开始
@@ -124,11 +148,18 @@ class QrTransferViewModel(
                 _state.update { it.copy(send = it.send.copy(playing = false)) }
                 return@launch
             }
-            val encoder = FountainEncoder(stream, density.blockSize, random.nextInt(SESSION_IDS))
-            val period = 1_000_000_000L / fps
+            var density = _state.value.send.density
+            var encoder = FountainEncoder(stream, density.blockSize, firstSession)
             var seq = 0L
             var next = clock()
             while (isActive) {
+                val settings = _state.value.send
+                if (settings.density != density) {
+                    density = settings.density
+                    encoder = FountainEncoder(stream, density.blockSize, sessionId)
+                    seq = 0
+                }
+                val period = 1_000_000_000L / settings.fps
                 val grid = QrFrameCodec.toGrid(encoder.frame(seq).toBytes())
                 if (grid == null) {
                     // 三档帧长都放得进二维码，不该走到这里；万一走到，停下而不是一直白屏
@@ -151,22 +182,59 @@ class QrTransferViewModel(
         }
     }
 
-    /** 停止播放。点停止、退后台、离开页面、改内容或设置都走这里。 */
+    /** 停止播放。点停止、退后台、离开页面、改内容都走这里。 */
     fun stopSending() {
         sendJob?.cancel()
         sendJob = null
-        _sendFrame.value = null
         if (_state.value.send.playing) _state.update { it.copy(send = it.send.copy(playing = false)) }
+        refreshPreview()
+    }
+
+    /** 现在要发的内容；还不能发时为 null。 */
+    private fun sendContent(send: SendUiState): TransferContent? = when {
+        !send.ready -> null
+        send.kind == PayloadKind.TEXT -> TransferContent.Text(send.sendText)
+        else -> {
+            val name = send.file?.name
+            val data = fileData
+            if (name != null && data != null) TransferContent.File(name, data) else null
+        }
+    }
+
+    /** 没在播放时，读数区画当前内容的第 0 帧；内容还不能发时清空。编码放在 [compute] 上，结果回主线程再写。 */
+    private fun refreshPreview() {
+        previewJob?.cancel()
+        val send = _state.value.send
+        if (send.playing) return
+        val content = sendContent(send)
+        if (content == null) {
+            _sendFrame.value = null
+            return
+        }
+        val density = send.density
+        val session = sessionId
+        previewJob = viewModelScope.launch {
+            val frame = withContext(compute) {
+                val stream = TransferContainer.pack(content) ?: return@withContext null
+                val encoder = FountainEncoder(stream, density.blockSize, session)
+                QrFrameCodec.toGrid(encoder.frame(0).toBytes())?.let { SendFrame(it, 0, encoder.k) }
+            }
+            // 已经被下一次刷新或开始播放取消时，这里不会走到
+            _sendFrame.value = frame
+        }
     }
 
     /** 退到后台：发送立即停。接收由相机会话自己停。 */
     fun onBackground() = stopSending()
 
     private inline fun editSend(change: (SendUiState) -> SendUiState) {
-        // 码就画在设置上面：播放中改了内容或设置先停下，免得播的和下面写的不是一回事
         val before = _state.value.send
-        if (before.playing && change(before).copy(playing = true) != before) stopSending()
+        if (change(before) == before) return
+        // 码就画在内容上面：播放中改了内容先停下，免得播的和下面写的不是一回事
+        if (before.playing) stopSending()
+        sessionId = random.nextInt(SESSION_IDS)
         _state.update { it.copy(send = change(it.send)) }
+        refreshPreview()
     }
 
     // ── 接收 ──

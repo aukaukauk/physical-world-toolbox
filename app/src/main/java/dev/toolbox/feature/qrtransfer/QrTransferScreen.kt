@@ -20,6 +20,7 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.input.TextFieldLineLimits
 import androidx.compose.foundation.text.input.TextFieldState
+import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -48,6 +49,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
@@ -155,6 +157,13 @@ fun QrTransferRoute(nav: AppNavigator) {
             onMode = vm::selectMode,
             onKind = vm::selectKind,
             onText = vm::setText,
+            onPaste = {
+                context.getSystemService(ClipboardManager::class.java)?.primaryClip
+                    ?.takeIf { it.itemCount > 0 }
+                    ?.getItemAt(0)
+                    ?.coerceToText(context)
+                    ?.toString()
+            },
             onPickFile = {
                 try {
                     openLauncher.launch(arrayOf("*/*"))
@@ -217,6 +226,8 @@ class QrTransferActions(
     val onMode: (TransferMode) -> Unit = {},
     val onKind: (PayloadKind) -> Unit = {},
     val onText: (String) -> Unit = {},
+    /** 读剪贴板里的文字；没有时为 null。 */
+    val onPaste: () -> String? = { null },
     val onPickFile: () -> Unit = {},
     val onDensity: (Density) -> Unit = {},
     val onFps: (Int) -> Unit = {},
@@ -258,6 +269,15 @@ fun QrTransferScreen(
     ToggleHaptic(on = send.playing, origin = "qrtransfer")
     TransitionHaptic(phase, origin = "qrtransfer") { from, to -> receiveHaptic(from, to) }
 
+    // 输入框的内容放在这一层：粘贴按钮（不管放在哪）都能改它；切到文件再切回来也还在
+    val textField = remember { TextFieldState(send.text) }
+    val onText by rememberUpdatedState(actions.onText)
+    LaunchedEffect(textField) {
+        snapshotFlow { textField.text.toString() }.collect { onText(it) }
+    }
+    // 整段换成剪贴板里的文字；剪贴板空着时什么也不做
+    val paste = { actions.onPaste()?.takeIf { it.isNotEmpty() }?.let { textField.setTextAndPlaceCursorAtEnd(it) } ?: Unit }
+
     val slot = transferSlot(state)
     ToolScaffold(
         title = stringResource(R.string.tool_qr_transfer),
@@ -274,6 +294,9 @@ fun QrTransferScreen(
                         primary = {
                             PrimaryActionButton(
                                 text = stringResource(if (send.playing) R.string.qrtransfer_playing_stop else R.string.qrtransfer_start),
+                                active = send.playing,
+                                activeContainerColor = category.container,
+                                activeContentColor = ToolboxTheme.colors.ink,
                                 onClick = {
                                     if (send.playing) {
                                         actions.onStop()
@@ -314,9 +337,7 @@ fun QrTransferScreen(
     ) {
         PanelSwap(target = slot, key = { it }) { shown ->
             when (shown) {
-                TransferSlot.SEND -> PanelSwap(target = send.playing, key = { it }, label = "qrtransfer-send") { playing ->
-                    if (playing) PlayingPanel(sendFrame) else SendPanel(send)
-                }
+                TransferSlot.SEND -> CodePanel(send, sendFrame)
                 TransferSlot.UNSUPPORTED -> UnsupportedPanel()
                 TransferSlot.RECEIVE -> CameraPanelGate(
                     permission = permission,
@@ -341,7 +362,7 @@ fun QrTransferScreen(
         }
 
         when (slot) {
-            TransferSlot.SEND -> SendControls(send, actions)
+            TransferSlot.SEND -> SendControls(send, actions, textField, paste)
             TransferSlot.RECEIVE -> ReceiveDetails(receive, actions.onShare)
             TransferSlot.UNSUPPORTED -> Unit
         }
@@ -350,29 +371,37 @@ fun QrTransferScreen(
 
 // ── 发送 ──
 
+/**
+ * 发送的读数区：一直画着二维码。没在播放时是第 0 帧（点开始后的第一帧就是它），播放中每秒换几次；
+ * 还不能发时同一块地方写原因，读数区不变大小。帧只在这里读，每秒换几次只重组这一块。
+ * 码直接画在读数区的底色上，不全屏、不调亮度：黑码配浅色底色对比够。
+ */
 @Composable
-private fun SendPanel(send: SendUiState) {
-    val category = Category.LIGHT_COLOR.color
+private fun CodePanel(send: SendUiState, frame: State<SendFrame?>) {
     val colors = ToolboxTheme.colors
-    val typography = ToolboxTheme.typography
-    val missing = stringResource(R.string.value_missing)
-    val blocks = send.blocks
-    val seconds = send.roundSeconds?.let(QrTransferFormat::wholeSeconds)
-    // 能发时只有块数；还不能发时块数是「—」，下面一行写原因。文件名、大小、一轮几秒在下面的卡片里
-    InstrumentPanel(containerColor = category.container, verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        val description = if (blocks != null && seconds != null) {
-            stringResource(R.string.qrtransfer_blocks_description, blocks, seconds)
-        } else {
-            stringResource(R.string.qrtransfer_blocks_missing)
-        }
-        HeroReading(
-            value = blocks?.toString() ?: missing,
-            unit = stringResource(R.string.qrtransfer_unit_blocks),
-            style = typography.readingPanelCompact,
-            modifier = Modifier.clearAndSetSemantics { contentDescription = description },
-        )
-        sendIssue(send)?.let { issue ->
-            Text(text = issue, style = typography.bodyStrong, color = colors.ink, maxLines = 2, overflow = TextOverflow.Ellipsis)
+    InstrumentPanel(containerColor = Category.LIGHT_COLOR.color.container) {
+        val issue = sendIssue(send)
+        Box(
+            Modifier
+                .fillMaxWidth()
+                .aspectRatio(1f),
+            contentAlignment = Alignment.Center,
+        ) {
+            val current = frame.value
+            if (current != null) {
+                ModuleGridCanvas(
+                    grid = current.grid,
+                    quiet = BarcodeLayout.QR_QUIET,
+                    modifier = Modifier.fillMaxSize(),
+                    contentDescription = stringResource(
+                        if (send.playing) R.string.qrtransfer_playing_description else R.string.qrtransfer_code_description,
+                        current.k,
+                    ),
+                    background = Color.Transparent,
+                )
+            } else if (issue != null) {
+                Text(issue, style = ToolboxTheme.typography.bodyStrong, color = colors.ink, textAlign = TextAlign.Center)
+            }
         }
     }
 }
@@ -385,24 +414,28 @@ private fun sendIssue(send: SendUiState): String? = when {
     send.status == SendStatus.TOO_LARGE -> stringResource(R.string.qrtransfer_issue_too_large)
     send.kind == PayloadKind.FILE && send.fileIssue == FileIssue.UNREADABLE && send.file == null ->
         stringResource(R.string.qrtransfer_issue_unreadable)
-    else -> stringResource(
-        if (send.kind == PayloadKind.TEXT) R.string.qrtransfer_issue_empty_text else R.string.qrtransfer_issue_empty_file,
-    )
+    // 文字没写时发默认内容，不会走到这里；只剩还没选文件
+    else -> stringResource(R.string.qrtransfer_issue_empty_file)
 }
 
+/**
+ * 内容卡。没有「文字 / 文件」切换：平时是输入框，下面「粘贴」「选择文件」；选了文件就发文件，
+ * 文件那一行有「改发文字」回到输入框（写过的文字还在）。
+ */
 @Composable
-private fun SendControls(send: SendUiState, actions: QrTransferActions) {
+private fun SendControls(send: SendUiState, actions: QrTransferActions, textField: TextFieldState, paste: () -> Unit) {
     val colors = ToolboxTheme.colors
     val typography = ToolboxTheme.typography
     ControlCard {
-        OptionGroup(
-            labels = stringArrayResource(R.array.qrtransfer_kinds).toList(),
-            selectedIndex = send.kind.ordinal,
-            onSelect = { actions.onKind(PayloadKind.entries[it]) },
-        )
         key(send.kind) {
             when (send.kind) {
-                PayloadKind.TEXT -> TransferTextField(initial = send.text, onText = actions.onText)
+                PayloadKind.TEXT -> Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    TextFieldBox(textField, Modifier.fillMaxWidth())
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        SmallPillButton(stringResource(R.string.qrtransfer_paste), paste, containerColor = colors.track)
+                        SmallPillButton(stringResource(R.string.qrtransfer_pick_file), actions.onPickFile, containerColor = colors.track)
+                    }
+                }
                 PayloadKind.FILE -> Row(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -420,7 +453,12 @@ private fun SendControls(send: SendUiState, actions: QrTransferActions) {
                         }
                     }
                     SmallPillButton(
-                        text = stringResource(R.string.qrtransfer_pick_file),
+                        stringResource(R.string.qrtransfer_back_to_text),
+                        { actions.onKind(PayloadKind.TEXT) },
+                        containerColor = colors.track,
+                    )
+                    SmallPillButton(
+                        text = stringResource(R.string.qrtransfer_change_file),
                         onClick = actions.onPickFile,
                         enabled = !send.loading,
                         containerColor = colors.track,
@@ -491,29 +529,22 @@ private fun LabeledOptions(label: String, labels: List<String>, selectedIndex: I
 }
 
 /**
- * 多行文字框：浅灰底、自绘占位字，内容经 snapshotFlow 推给 ViewModel。
+ * 多行文字框：浅灰底、自绘占位字。空着时占位字就是默认要发的仓库网址（读数区画的也是它）。
  * 不进 saved state：文字最多几百 KB，写进系统保存的状态里会超出上限；转屏时 ViewModel 还在，初值照样取得回来。
  */
 @Composable
-private fun TransferTextField(initial: String, onText: (String) -> Unit) {
+private fun TextFieldBox(field: TextFieldState, modifier: Modifier) {
     val colors = ToolboxTheme.colors
     val typography = ToolboxTheme.typography
-    val field = remember { TextFieldState(initial) }
-    val update by rememberUpdatedState(onText)
-    LaunchedEffect(field) {
-        snapshotFlow { field.text.toString() }.collect { update(it) }
-    }
-    val hint = stringResource(R.string.qrtransfer_text_hint)
     val description = stringResource(R.string.qrtransfer_text_field)
     Box(
-        Modifier
-            .fillMaxWidth()
+        modifier
             .clip(ToolboxTheme.shapes.card)
             .background(colors.track)
             .padding(horizontal = 16.dp, vertical = 14.dp),
     ) {
         if (field.text.isEmpty()) {
-            Text(hint, style = typography.cardTitle, color = colors.inkSecondary)
+            Text(SendUiState.SAMPLE_TEXT, style = typography.cardTitle, color = colors.inkSecondary)
         }
         BasicTextField(
             state = field,
@@ -525,32 +556,6 @@ private fun TransferTextField(initial: String, onText: (String) -> Unit) {
                 .fillMaxWidth()
                 .semantics { contentDescription = description },
         )
-    }
-}
-
-/**
- * 播放中：码直接画在读数区的底色上，不全屏、不调亮度。黑码配浅色底色对比够；
- * 帧只在这里读，每秒换几次只重组这一块。
- */
-@Composable
-private fun PlayingPanel(frame: State<SendFrame?>) {
-    InstrumentPanel(containerColor = Category.LIGHT_COLOR.color.container) {
-        val current = frame.value
-        Box(
-            Modifier
-                .fillMaxWidth()
-                .aspectRatio(1f),
-        ) {
-            if (current != null) {
-                ModuleGridCanvas(
-                    grid = current.grid,
-                    quiet = BarcodeLayout.QR_QUIET,
-                    modifier = Modifier.fillMaxSize(),
-                    contentDescription = stringResource(R.string.qrtransfer_playing_description, current.k),
-                    background = Color.Transparent,
-                )
-            }
-        }
     }
 }
 
@@ -743,7 +748,10 @@ private val PreviewFileSend = SendUiState(kind = PayloadKind.FILE, file = Picked
 
 @Preview(name = "发送 · 就绪", widthDp = 390, heightDp = 1300)
 @Composable
-private fun QrTransferSendReadyPreview() = QrTransferPreviewFrame(QrTransferUiState(send = PreviewFileSend))
+private fun QrTransferSendReadyPreview() = QrTransferPreviewFrame(
+    QrTransferUiState(send = PreviewFileSend),
+    frame = previewFrame(TransferContent.File("report.pdf", ByteArray(88_400))),
+)
 
 @Preview(name = "发送 · 内容太大", widthDp = 390, heightDp = 1300)
 @Composable
@@ -799,16 +807,26 @@ private fun QrTransferNoPermissionPreview() = QrTransferPreviewFrame(
 @Composable
 private fun QrTransferLargeFontPreview() = QrTransferPreviewFrame(
     QrTransferUiState(send = SendUiState(text = "你好，世界", textBytes = 15)),
+    frame = previewFrame(TransferContent.Text("你好，世界")),
+)
+
+/** 预览图里画的一帧：内容的第 0 帧。 */
+private fun previewFrame(content: TransferContent, density: Density = Density.MEDIUM): SendFrame? {
+    val stream = TransferContainer.pack(content) ?: return null
+    val encoder = FountainEncoder(stream, density.blockSize, sessionId = 7)
+    return QrFrameCodec.toGrid(encoder.frame(0).toBytes())?.let { SendFrame(it, 0, encoder.k) }
+}
+
+@Preview(name = "发送 · 默认内容", widthDp = 390, heightDp = 1500)
+@Composable
+private fun QrTransferSendSamplePreview() = QrTransferPreviewFrame(
+    QrTransferUiState(),
+    frame = previewFrame(TransferContent.Text(SendUiState.SAMPLE_TEXT)),
 )
 
 @Preview(name = "发送 · 播放中", widthDp = 390, heightDp = 1500)
 @Composable
-private fun QrTransferPlayingPreview() {
-    val stream = TransferContainer.pack(TransferContent.Text("你好，世界")) ?: ByteArray(TransferContainer.FIXED_BYTES)
-    val encoder = FountainEncoder(stream, Density.MEDIUM.blockSize, sessionId = 7)
-    val grid = QrFrameCodec.toGrid(encoder.frame(0).toBytes())
-    QrTransferPreviewFrame(
-        QrTransferUiState(send = SendUiState(text = "你好，世界", textBytes = 15, playing = true)),
-        frame = grid?.let { SendFrame(it, 0, encoder.k) },
-    )
-}
+private fun QrTransferPlayingPreview() = QrTransferPreviewFrame(
+    QrTransferUiState(send = SendUiState(text = "你好，世界", textBytes = 15, playing = true)),
+    frame = previewFrame(TransferContent.Text("你好，世界")),
+)

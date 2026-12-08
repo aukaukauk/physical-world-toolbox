@@ -17,23 +17,17 @@
     </string-array>
 
     <!-- 发送：读数区 -->
-    <string name="qrtransfer_unit_blocks">块</string>
-    <string name="qrtransfer_blocks_description">要发 %1$d 块，一轮约 %2$d 秒</string>
-    <string name="qrtransfer_blocks_missing">还没有要发的内容</string>
-    <string name="qrtransfer_issue_empty_text">写点文字，或改成发文件</string>
     <string name="qrtransfer_issue_empty_file">选一个文件，最大 256 KB</string>
     <string name="qrtransfer_issue_too_large">内容超过 256 KB，这里传不了</string>
     <string name="qrtransfer_issue_unreadable">读不了这个文件，换一个试试</string>
 
     <!-- 发送：内容 -->
-    <string-array name="qrtransfer_kinds">
-        <item>文字</item>
-        <item>文件</item>
-    </string-array>
-    <string name="qrtransfer_text_hint">要传的文字</string>
     <string name="qrtransfer_text_field">要传的文字</string>
     <string name="qrtransfer_no_file">还没选文件</string>
     <string name="qrtransfer_pick_file">选择文件</string>
+    <string name="qrtransfer_paste">粘贴</string>
+    <string name="qrtransfer_back_to_text">改发文字</string>
+    <string name="qrtransfer_change_file">换一个</string>
     <string name="qrtransfer_text_size">%1$s，最多 256 KB</string>
     <string name="qrtransfer_file_size">%1$s</string>
     <string name="qrtransfer_file_too_large">文件超过 256 KB，这里传不了</string>
@@ -66,6 +60,7 @@
 
     <!-- 播放中 -->
     <string name="qrtransfer_playing_stop">停止播放</string>
+    <string name="qrtransfer_code_description">要发送内容的二维码，共 %1$d 块</string>
     <string name="qrtransfer_playing_description">正在播放的二维码，共 %1$d 块</string>
 
     <!-- 接收：读数区 -->

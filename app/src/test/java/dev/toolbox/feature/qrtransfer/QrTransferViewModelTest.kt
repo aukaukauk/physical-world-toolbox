@@ -60,17 +60,20 @@ class QrTransferViewModelTest {
     // ── 发送 ──
 
     @Test
-    fun `starts on send with nothing to send`() {
-        val state = viewModel().state.value
+    fun `starts on send with the sample text ready`() {
+        val vm = viewModel()
+        val state = vm.state.value
         assertEquals(TransferMode.SEND, state.mode)
-        assertEquals(SendStatus.EMPTY, state.send.status)
-        assertFalse(state.send.ready)
+        assertEquals(SendStatus.READY, state.send.status)
+        assertTrue(state.send.ready)
         assertTrue(state.canReceive)
+        assertEquals(0L, vm.sendFrame.value!!.seq)
     }
 
     @Test
-    fun `start does nothing until there is content`() {
+    fun `start does nothing until a file is picked`() {
         val vm = viewModel()
+        vm.selectKind(PayloadKind.FILE)
         vm.startSending()
         assertFalse(vm.state.value.send.playing)
         assertNull(vm.sendFrame.value)
@@ -99,8 +102,31 @@ class QrTransferViewModelTest {
         assertEquals(77, vm.sendFrame.value!!.grid.width)
         vm.stopSending()
         assertFalse(vm.state.value.send.playing)
-        assertNull(vm.sendFrame.value)
+        // 停下后回到第 0 帧，不再往前走
+        assertEquals(0L, vm.sendFrame.value!!.seq)
         advanceTimeBy(1_000)
+        assertEquals(0L, vm.sendFrame.value!!.seq)
+    }
+
+    @Test
+    fun `before playing the panel shows the first frame of the current content`() = runTest(dispatcher) {
+        val vm = viewModel(clock = schedulerClock())
+        val sample = vm.sendFrame.value!!
+        vm.setText("hello")
+        val preview = vm.sendFrame.value!!
+        assertFalse(preview.grid.cells.contentEquals(sample.grid.cells))
+        assertEquals(0L, preview.seq)
+        assertEquals(77, preview.grid.width)
+        // 点开始后的第一帧和预览的一模一样（同一个会话号）
+        vm.startSending()
+        assertArrayEquals(preview.grid.cells, vm.sendFrame.value!!.grid.cells)
+        vm.stopSending()
+        vm.selectDensity(Density.LARGE)
+        assertEquals(97, vm.sendFrame.value!!.grid.width)
+        // 删成空白：回到默认内容；改发文件、还没选：没有码
+        vm.setText("   ")
+        assertNotNull(vm.sendFrame.value)
+        vm.selectKind(PayloadKind.FILE)
         assertNull(vm.sendFrame.value)
     }
 
@@ -121,7 +147,7 @@ class QrTransferViewModelTest {
         vm.startSending()
         vm.selectMode(TransferMode.RECEIVE)
         assertFalse(vm.state.value.send.playing)
-        assertNull(vm.sendFrame.value)
+        assertEquals(0L, vm.sendFrame.value!!.seq)
         vm.selectMode(TransferMode.SEND)
         vm.startSending()
         assertTrue(vm.state.value.send.playing)
@@ -130,16 +156,28 @@ class QrTransferViewModelTest {
     }
 
     @Test
-    fun `changing content or settings while playing stops it`() = runTest(dispatcher) {
+    fun `density and speed change while playing, content changes stop it`() = runTest(dispatcher) {
         val vm = viewModel(clock = schedulerClock())
         vm.setText("hello")
+        vm.selectFps(5)
         vm.startSending()
-        vm.selectFps(vm.state.value.send.fps)
-        assertTrue(vm.state.value.send.playing)
+        assertEquals(77, vm.sendFrame.value!!.grid.width)
+        // 换密度：下一帧起按新的块大小，从第 0 帧重新编
         vm.selectDensity(Density.LARGE)
-        assertFalse(vm.state.value.send.playing)
-        assertNull(vm.sendFrame.value)
-        vm.startSending()
+        advanceTimeBy(200)
+        runCurrent()
+        assertTrue(vm.state.value.send.playing)
+        assertEquals(97, vm.sendFrame.value!!.grid.width)
+        assertEquals(0L, vm.sendFrame.value!!.seq)
+        // 换速度：已经排好的这一帧照旧，之后按新的间隔
+        vm.selectFps(10)
+        advanceTimeBy(200)
+        runCurrent()
+        assertEquals(1L, vm.sendFrame.value!!.seq)
+        advanceTimeBy(1_000)
+        runCurrent()
+        assertEquals(11L, vm.sendFrame.value!!.seq)
+        assertTrue(vm.state.value.send.playing)
         vm.setText("hello!")
         assertFalse(vm.state.value.send.playing)
         assertEquals("hello!", vm.state.value.send.text)

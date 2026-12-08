@@ -38,16 +38,19 @@ class QrTransferModelTest {
     }
 
     @Test
-    fun `empty, blank and oversized content cannot be sent`() {
-        assertEquals(SendStatus.EMPTY, SendUiState().status)
-        assertEquals(SendStatus.EMPTY, SendUiState(text = " \n", textBytes = 2).status)
+    fun `blank text sends the sample, a missing file or oversized content cannot be sent`() {
+        val sampleBytes = SendUiState.SAMPLE_TEXT.toByteArray(Charsets.UTF_8).size
+        assertEquals(SendStatus.READY, SendUiState().status)
+        assertEquals(sampleBytes, SendUiState().dataBytes)
+        assertEquals(SendUiState.SAMPLE_TEXT, SendUiState(text = " \n", textBytes = 2).sendText)
+        assertEquals("hi", SendUiState(text = "hi", textBytes = 2).sendText)
         assertEquals(SendStatus.EMPTY, SendUiState(kind = PayloadKind.FILE).status)
         assertEquals(SendStatus.TOO_LARGE, SendUiState(text = "x", textBytes = TransferContainer.MAX_DATA_BYTES + 1).status)
         assertEquals(
             SendStatus.TOO_LARGE,
             SendUiState(kind = PayloadKind.FILE, file = PickedFile("big", 0), fileIssue = FileIssue.TOO_LARGE).status,
         )
-        assertNull(SendUiState().blocks)
+        assertNull(SendUiState(kind = PayloadKind.FILE).blocks)
         // 正在读的文件只挡住发文件，不挡文字
         assertFalse(SendUiState(kind = PayloadKind.FILE, file = PickedFile("a.bin", 10), loading = true).ready)
         assertTrue(SendUiState(text = "hi", textBytes = 2, loading = true).ready)
@@ -55,9 +58,9 @@ class QrTransferModelTest {
 
     @Test
     fun `the content note agrees with the send status`() {
-        assertEquals(ContentNote.NONE, contentNote(SendUiState()))
-        // 只有空白的文字按没有内容算，不写大小
-        assertEquals(ContentNote.NONE, contentNote(SendUiState(text = " \n ", textBytes = 3)))
+        // 没写文字时发默认内容，照样有大小
+        assertEquals(ContentNote.TEXT_SIZE, contentNote(SendUiState()))
+        assertEquals(ContentNote.TEXT_SIZE, contentNote(SendUiState(text = " \n ", textBytes = 3)))
         assertEquals(ContentNote.TEXT_SIZE, contentNote(SendUiState(text = "abc", textBytes = 3)))
         assertEquals(
             ContentNote.TEXT_TOO_LARGE,
