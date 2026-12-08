@@ -46,15 +46,14 @@ import dev.toolbox.ui.components.NumberEntry
 import dev.toolbox.ui.components.NumberPadBar
 import dev.toolbox.ui.components.NumberPadState
 import dev.toolbox.ui.components.OptionGroup
-import dev.toolbox.ui.components.PrimaryActionButton
+import dev.toolbox.ui.components.PadPrimary
+import dev.toolbox.ui.components.PadSecondary
 import dev.toolbox.ui.components.ReadingCard
 import dev.toolbox.ui.components.ReadingCardRow
 import dev.toolbox.ui.components.ReadingCardSize
-import dev.toolbox.ui.components.SecondaryActionButton
 import dev.toolbox.ui.components.SmallPillButton
 import dev.toolbox.ui.components.StatusChip
 import dev.toolbox.ui.components.StepperRow
-import dev.toolbox.ui.components.ToolActionRow
 import dev.toolbox.ui.components.ToolScaffold
 import dev.toolbox.ui.components.rememberNumberPadState
 import dev.toolbox.ui.haptics.ToggleHaptic
@@ -116,47 +115,41 @@ fun HearingScreen(
         sectionGap = ToolboxDimens.SectionGapCompact,
         bottomBar = if (!state.supported) null else {
             @Composable {
-                NumberPadBar(pad) {
-                    ToolActionRow(
-                        primary = {
-                            PrimaryActionButton(
-                                text = stringResource(
-                                    when (state.primary) {
-                                        HearingPrimary.START -> R.string.hearing_start
-                                        HearingPrimary.HEARD -> R.string.hearing_heard
-                                        HearingPrimary.RETRY -> R.string.hearing_retry
-                                    },
-                                ),
-                                onClick = {
-                                    when (state.primary) {
-                                        HearingPrimary.START, HearingPrimary.RETRY -> onStart()
-                                        HearingPrimary.HEARD -> onAnswer(true)
-                                    }
-                                },
-                                modifier = Modifier.fillMaxWidth(),
-                            )
-                        },
-                        secondary = state.secondary?.let { secondary ->
-                            @Composable {
-                                SecondaryActionButton(
-                                    text = stringResource(
-                                        when (secondary) {
-                                            HearingSecondary.PREVIEW -> R.string.hearing_preview
-                                            HearingSecondary.STOP_PREVIEW -> R.string.hearing_stop_preview
-                                            HearingSecondary.NOT_HEARD -> R.string.hearing_not_heard
-                                        },
-                                    ),
-                                    onClick = {
-                                        when (secondary) {
-                                            HearingSecondary.PREVIEW, HearingSecondary.STOP_PREVIEW -> onPreview()
-                                            HearingSecondary.NOT_HEARD -> onAnswer(false)
-                                        }
-                                    },
-                                )
+                NumberPadBar(
+                    state = pad,
+                    primary = PadPrimary(
+                        text = stringResource(
+                            when (state.primary) {
+                                HearingPrimary.START -> R.string.hearing_start
+                                HearingPrimary.HEARD -> R.string.hearing_heard
+                                HearingPrimary.RETRY -> R.string.hearing_retry
+                            },
+                        ),
+                        onClick = {
+                            when (state.primary) {
+                                HearingPrimary.START, HearingPrimary.RETRY -> onStart()
+                                HearingPrimary.HEARD -> onAnswer(true)
                             }
                         },
-                    )
-                }
+                    ),
+                    secondary = state.secondary?.let { secondary ->
+                        PadSecondary(
+                            text = stringResource(
+                                when (secondary) {
+                                    HearingSecondary.PREVIEW -> R.string.hearing_preview
+                                    HearingSecondary.STOP_PREVIEW -> R.string.hearing_stop_preview
+                                    HearingSecondary.NOT_HEARD -> R.string.hearing_not_heard
+                                },
+                            ),
+                            onClick = {
+                                when (secondary) {
+                                    HearingSecondary.PREVIEW, HearingSecondary.STOP_PREVIEW -> onPreview()
+                                    HearingSecondary.NOT_HEARD -> onAnswer(false)
+                                }
+                            },
+                        )
+                    },
+                )
             }
         },
         overlay = {

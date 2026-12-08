@@ -1,7 +1,6 @@
 package dev.toolbox.ui.components
 
 import androidx.activity.compose.BackHandler
-import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.Canvas
@@ -19,6 +18,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -35,6 +35,7 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.takeOrElse
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -113,7 +114,7 @@ private fun RowScope.PadKey(onClick: () -> Unit, description: String?, content: 
 
 /** 删除键的图标：朝左的箭头形外框，里面一个叉。 */
 @Composable
-private fun BackspaceIcon(color: Color) {
+internal fun BackspaceIcon(color: Color) {
     Canvas(Modifier.size(26.dp, 20.dp)) {
         val stroke = Stroke(2.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round)
         val inset = stroke.width / 2
@@ -140,7 +141,7 @@ private fun BackspaceIcon(color: Color) {
  *
  * 用法：页面 `val pad = rememberNumberPadState()`；数字那里 `entry = pad.entryFor(key)`，点一下时
  * `pad.open(key, NumberEntry.of(…)) { entry -> … 把 entry.value 夹到范围里交给 ViewModel … }`；
- * 底部 `NumberPadBar(pad) { 原来的操作行 }`。预览里直接 `NumberPadState(key, entry)` 造一个正在输入的状态。
+ * 底部 `NumberPadBar(pad, primary = PadPrimary(…), secondary = PadSecondary(…))`。预览里直接 `NumberPadState(key, entry)` 造一个正在输入的状态。
  */
 @Stable
 class NumberPadState(key: Any? = null, entry: NumberEntry? = null) {
@@ -189,18 +190,41 @@ class NumberPadState(key: Any? = null, entry: NumberEntry? = null) {
 fun rememberNumberPadState(): NumberPadState = remember { NumberPadState() }
 
 /**
- * 接着 [NumberPadState] 的底部操作区，放在 [ToolScaffold] 的 `bottomBar` 里：没在改数字时就是 [actions]
- * （页面原来的操作行）；改数字时键盘展开，操作行换成「完成」「取消」，返回键也是取消。
+ * 页面底部的主操作，交给 [NumberPadBar] 画成 [PrimaryActionButton]：参数和它的同名参数一个意思。
+ * 两个颜色不给时用 [PrimaryActionButton] 的默认色。
+ */
+@Immutable
+class PadPrimary(
+    val text: String,
+    val onClick: () -> Unit,
+    val active: Boolean = false,
+    val activeContainerColor: Color = Color.Unspecified,
+    val activeContentColor: Color = Color.Unspecified,
+    val enabled: Boolean = true,
+    val textKey: Any? = active,
+)
+
+/** 页面底部的次要操作，交给 [NumberPadBar] 画成 [SecondaryActionButton]。 */
+@Immutable
+class PadSecondary(val text: String, val onClick: () -> Unit, val enabled: Boolean = true)
+
+/**
+ * 接着 [NumberPadState] 的底部操作区，放在 [ToolScaffold] 的 `bottomBar` 里：没在改数字时是页面自己的
+ * [primary]、[secondary]；改数字时键盘展开，主按钮变成「完成」，次要按钮变成「取消」，返回键也是取消。
+ *
+ * 两种状态用的是同一个 [ToolActionRow]、同一个按钮：主按钮原地换文字和颜色，次要按钮滑进来或者原地换文字，
+ * 和页面上别的状态变化一个样。不要在外面再包一层淡入淡出：那样两排按钮会叠着换，过渡的裁切还会把按钮四周的阴影切成方的。
  *
  * 正在改的时候页面原来的主操作（播放、停止）点不到，要先按「完成」或「取消」。
  */
 @Composable
-fun NumberPadBar(state: NumberPadState, modifier: Modifier = Modifier, actions: @Composable () -> Unit) {
-    val motion = ToolboxTheme.motion
+fun NumberPadBar(state: NumberPadState, primary: PadPrimary, modifier: Modifier = Modifier, secondary: PadSecondary? = null) {
+    val colors = ToolboxTheme.colors
     val entry = state.entry
-    BackHandler(enabled = state.isOpen, onBack = state::close)
+    val open = state.isOpen
+    BackHandler(enabled = open, onBack = state::close)
     NumberPadBar(
-        open = state.isOpen,
+        open = open,
         onDigit = { d -> state.type { it.digit(d) } },
         onBack = { state.type { it.back() } },
         modifier = modifier,
@@ -208,28 +232,37 @@ fun NumberPadBar(state: NumberPadState, modifier: Modifier = Modifier, actions: 
         onDot = if (rememberLast(entry) { it.maxDecimals > 0 }) ({ state.type { it.dot() } }) else null,
         onSign = if (rememberLast(entry) { it.signed }) ({ state.type { it.toggleSign() } }) else null,
     ) {
-        AnimatedContent(
-            targetState = state.isOpen,
-            transitionSpec = { motion.contentSwap() },
-            label = "pad-actions",
-        ) { open ->
-            if (open) {
-                ToolActionRow(
-                    primary = {
-                        PrimaryActionButton(
-                            text = stringResource(R.string.ui_pad_done),
-                            onClick = state::finish,
-                            modifier = Modifier.fillMaxWidth(),
-                        )
-                    },
-                    secondary = { SecondaryActionButton(text = stringResource(R.string.ui_pad_cancel), onClick = state::close) },
+        val secondaryText = if (open) stringResource(R.string.ui_pad_cancel) else secondary?.text
+        ToolActionRow(
+            primary = {
+                PrimaryActionButton(
+                    text = if (open) stringResource(R.string.ui_pad_done) else primary.text,
+                    onClick = if (open) state::finish else primary.onClick,
+                    modifier = Modifier.fillMaxWidth(),
+                    active = !open && primary.active,
+                    activeContainerColor = primary.activeContainerColor.takeOrElse { colors.alert },
+                    activeContentColor = primary.activeContentColor.takeOrElse { colors.onAlert },
+                    enabled = open || primary.enabled,
+                    textKey = if (open) DoneKey else primary.textKey,
                 )
+            },
+            secondary = if (secondaryText == null) {
+                null
             } else {
-                actions()
-            }
-        }
+                {
+                    SecondaryActionButton(
+                        text = secondaryText,
+                        onClick = if (open) state::close else secondary?.onClick ?: {},
+                        enabled = open || secondary?.enabled != false,
+                    )
+                }
+            },
+        )
     }
 }
+
+/** 主按钮是「完成」时的文字种类（[PrimaryActionButton] 的 textKey），和页面自己的种类都不一样。 */
+private object DoneKey
 
 /** [entry] 不为 null 时取 [pick] 的结果并记住；为 null 时返回上一次记住的（没有过就是 false）。 */
 @Composable

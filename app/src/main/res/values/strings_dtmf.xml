@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- DtmfRoute 的文案。资源名用 dtmf_ 前缀。 -->
+<resources>
+    <string name="dtmf_rationale">听取按键音需要麦克风。只在听取时采集，不录音、不保存。</string>
+
+    <string name="dtmf_show_info">查看说明卡</string>
+    <string name="dtmf_info_title">说明卡</string>
+    <string name="dtmf_close_info">关闭说明卡</string>
+
+    <string name="dtmf_listen">听取</string>
+    <string name="dtmf_listening">停止听取</string>
+    <string name="dtmf_play">播放</string>
+    <string name="dtmf_stop">停止</string>
+    <string name="dtmf_erase">删除最后一个</string>
+    <string name="dtmf_clear">清空</string>
+
+    <string name="dtmf_low">低频</string>
+    <string name="dtmf_high">高频</string>
+    <string name="dtmf_hz">%1$s&#160;Hz</string>
+
+    <string name="dtmf_key_description">%1$s，%2$s 和 %3$s 赫兹</string>
+    <string name="dtmf_key_star">星号</string>
+    <string name="dtmf_key_hash">井号</string>
+    <string name="dtmf_text_description">按键串：%1$s</string>
+    <string name="dtmf_text_empty">还没有按键</string>
+
+    <!-- 麦克风打不开或中途断了 -->
+    <string name="dtmf_mic_open_failed">麦克风打不开。可能被其他应用占用（通话、带声音的录屏），或者系统暂时不让用。</string>
+    <string name="dtmf_mic_stream_error">麦克风的数据中途断了，已停止听取。</string>
+    <string name="dtmf_mic_retry">重试</string>
+
+    <!-- 说明卡 -->
+    <string name="dtmf_info_does">电话按键音（双音多频）：每个键是一低一高两个频率叠在一起，行定低频、列定高频。按住键发声，「播放」把按过的一串按顺序放出来，每个音 0.1&#160;秒。「听取」用麦克风把听到的按键音解成数字。</string>
+    <string name="dtmf_info_range">低频 697、770、852、941&#160;Hz，高频 1209、1336、1477、1633&#160;Hz，共 16 个键。A、B、C、D 四个键普通电话上没有。</string>
+    <string name="dtmf_info_caution">听取时自己不发声。两段按键之间停了 2&#160;秒以上，中间空一格。最多记 40 个。</string>
+    <string name="dtmf_info_failure">声音太小、环境噪声大、有人同时说话时可能听不出来。回声大的房间里，连着按同一个键可能少算。经过通话压缩或蓝牙的声音也可能认不出。</string>
+</resources>

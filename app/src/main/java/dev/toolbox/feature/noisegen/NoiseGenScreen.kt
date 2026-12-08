@@ -53,12 +53,12 @@ import dev.toolbox.ui.components.NumberPadBar
 import dev.toolbox.ui.components.NumberPadState
 import dev.toolbox.ui.components.NumericText
 import dev.toolbox.ui.components.OptionGroup
+import dev.toolbox.ui.components.PadPrimary
+import dev.toolbox.ui.components.PadSecondary
 import dev.toolbox.ui.components.PrimaryActionButton
 import dev.toolbox.ui.components.ScrollingOptionGroup
-import dev.toolbox.ui.components.SecondaryActionButton
 import dev.toolbox.ui.components.StatusChip
 import dev.toolbox.ui.components.StepperRow
-import dev.toolbox.ui.components.ToolActionRow
 import dev.toolbox.ui.components.ToolScaffold
 import dev.toolbox.ui.components.rememberNumberPadState
 import dev.toolbox.ui.haptics.ToggleHaptic
@@ -176,31 +176,25 @@ fun NoiseGenScreen(
         infoContentDescription = stringResource(R.string.noisegen_show_info),
         sectionGap = ToolboxDimens.SectionGapCompact,
         bottomBar = {
-            NumberPadBar(pad) {
-                ToolActionRow(
-                    primary = {
-                        PrimaryActionButton(
-                            text = stringResource(if (state.playing) R.string.noisegen_stop else R.string.noisegen_play),
-                            onClick = onToggle,
-                            modifier = Modifier.fillMaxWidth(),
-                            active = state.playing,
-                            activeContainerColor = category.container,
-                            activeContentColor = colors.ink,
-                        )
+            val writing = state.export as? WavExportState.Writing
+            NumberPadBar(
+                state = pad,
+                primary = PadPrimary(
+                    text = stringResource(if (state.playing) R.string.noisegen_stop else R.string.noisegen_play),
+                    onClick = onToggle,
+                    active = state.playing,
+                    activeContainerColor = category.container,
+                    activeContentColor = colors.ink,
+                ),
+                secondary = PadSecondary(
+                    text = if (writing != null) {
+                        stringResource(R.string.noisegen_export_cancel, (writing.progress * 100).toInt())
+                    } else {
+                        stringResource(R.string.noisegen_export)
                     },
-                    secondary = {
-                        val writing = state.export as? WavExportState.Writing
-                        SecondaryActionButton(
-                            text = if (writing != null) {
-                                stringResource(R.string.noisegen_export_cancel, (writing.progress * 100).toInt())
-                            } else {
-                                stringResource(R.string.noisegen_export)
-                            },
-                            onClick = onExport,
-                        )
-                    },
-                )
-            }
+                    onClick = onExport,
+                ),
+            )
         },
         overlay = {
             InfoSheet(
