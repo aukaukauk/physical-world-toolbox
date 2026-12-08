@@ -62,9 +62,20 @@ object DtmfMath {
     /** 串里的键，按顺序；空格跳过。 */
     fun keysOf(text: String): List<DtmfKey> = text.mapNotNull(DtmfKey::of)
 
-    /** 显示用：太长时只留最后 [max] 个字符，前面用省略号。 */
-    fun tail(text: String, max: Int = SHOWN_LENGTH): String =
-        if (text.length <= max) text else "…" + text.takeLast(max - 1)
+    /**
+     * 显示用：[text] 放不下时只留末尾，最前面是省略号。[fits] 说一段字放不放得下（页面按实际排版量）；
+     * 整串放得下就原样返回，否则返回放得下的最长的末尾（至少留一个字符），开头的空格去掉。
+     */
+    fun tailThatFits(text: String, fits: (String) -> Boolean): String {
+        if (text.isEmpty() || fits(text)) return text
+        var low = 1
+        var high = text.length - 1
+        while (low < high) {
+            val mid = (low + high + 1) / 2
+            if (fits(ELLIPSIS + text.takeLast(mid).trimStart())) low = mid else high = mid - 1
+        }
+        return ELLIPSIS + text.takeLast(low).trimStart()
+    }
 
-    const val SHOWN_LENGTH = 20
+    private const val ELLIPSIS = "\u2026"
 }

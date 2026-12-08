@@ -49,9 +49,15 @@ class DtmfTest {
     }
 
     @Test
-    fun `long text shows its tail`() {
-        assertEquals("123", DtmfMath.tail("123", max = 5))
-        assertEquals("\u20266789", DtmfMath.tail("123456789", max = 5))
+    fun `long text keeps the longest tail that fits`() {
+        val fitsFive = { shown: String -> shown.length <= 5 }
+        assertEquals("123", DtmfMath.tailThatFits("123", fitsFive))
+        assertEquals("\u20266789", DtmfMath.tailThatFits("123456789", fitsFive))
+        // 末尾那一段开头的空格不留
+        assertEquals("\u2026789", DtmfMath.tailThatFits("123456 789", fitsFive))
+        // 什么都放不下时也留一个字符
+        assertEquals("\u20269", DtmfMath.tailThatFits("123456789") { false })
+        assertEquals("", DtmfMath.tailThatFits("") { false })
     }
 
     // —— 解码 ——

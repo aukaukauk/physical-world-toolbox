@@ -8,6 +8,7 @@ import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.waitForUpOrCancellation
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
@@ -22,6 +23,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -31,6 +33,7 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.Role
@@ -40,7 +43,9 @@ import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.disabled
 import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.role
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
 import dev.toolbox.R
 import dev.toolbox.core.appViewModel
@@ -214,35 +219,20 @@ private sealed interface PanelSlot {
 
 /**
  * 主读数区：按过的、听到的那一串键，右边是删除（长按清空）。串是空的时候写「—」，删除键不显示但位置留着。
- * 太长时只显示最后一段。声音被系统停掉的原因（被抢了焦点、打不开）写在下面。
+ * 声音被系统停掉的原因（被抢了焦点、打不开）写在下面。
  */
 @Composable
 private fun SequencePanel(state: DtmfUiState, onErase: () -> Unit, onClear: () -> Unit) {
     val category = Category.SOUND.color
     val colors = ToolboxTheme.colors
     val typography = ToolboxTheme.typography
-    val empty = state.text.isEmpty()
-    val description = if (empty) {
-        stringResource(R.string.dtmf_text_empty)
-    } else {
-        stringResource(R.string.dtmf_text_description, state.text)
-    }
     InstrumentPanel(containerColor = category.container) {
         FollowedBy(
             value = state.stopReason?.message,
             gap = 12.dp,
             above = {
-                // 串长了字会缩小、落在底边上，删除键跟着靠底
-                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Bottom) {
-                    NumericText(
-                        text = if (empty) stringResource(R.string.value_missing) else DtmfMath.tail(state.text),
-                        style = typography.readingPanelCompact,
-                        color = if (empty) colors.ink.copy(alpha = 0.35f) else colors.ink,
-                        keepLineHeight = true,
-                        modifier = Modifier
-                            .weight(1f)
-                            .clearAndSetSemantics { contentDescription = description },
-                    )
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    SequenceText(state.text, Modifier.weight(1f))
                     Spacer(Modifier.width(8.dp))
                     EraseButton(visible = state.canErase, onErase = onErase, onClear = onClear)
                 }
@@ -252,6 +242,56 @@ private fun SequencePanel(state: DtmfUiState, onErase: () -> Unit, onClear: () -
         }
     }
 }
+
+/**
+ * 按键串，两档字号：大字一行放得下就用大字；放不下换成小一号、最多两行，两行也放不下时只留末尾，最前面是省略号。
+ * 字号只在这两档之间换一次，不跟着长度一点点缩。高度始终按小字两行留着，面板不随长度变高变矮。
+ */
+@Composable
+private fun SequenceText(text: String, modifier: Modifier = Modifier) {
+    val colors = ToolboxTheme.colors
+    val large = ToolboxTheme.typography.readingHex
+    val small = ToolboxTheme.typography.readingCardLarge
+    val measurer = rememberTextMeasurer()
+    val empty = text.isEmpty()
+    val description = if (empty) {
+        stringResource(R.string.dtmf_text_empty)
+    } else {
+        stringResource(R.string.dtmf_text_description, text)
+    }
+    val reserved = with(LocalDensity.current) { (small.fontSize * SMALL_LINE_HEIGHT * SMALL_LINES).toDp() }
+    BoxWithConstraints(
+        modifier = modifier
+            .heightIn(min = reserved)
+            .clearAndSetSemantics { contentDescription = description },
+        contentAlignment = Alignment.CenterStart,
+    ) {
+        val width = constraints.maxWidth
+        val shown = remember(text, width, large, small) {
+            if (measurer.measure(text, large, maxLines = 1).size.width <= width) {
+                null
+            } else {
+                DtmfMath.tailThatFits(text) { candidate ->
+                    measurer.measure(candidate, small, constraints = Constraints(maxWidth = width)).lineCount <= SMALL_LINES
+                }
+            }
+        }
+        if (shown == null) {
+            NumericText(
+                text = if (empty) stringResource(R.string.value_missing) else text,
+                style = large,
+                color = if (empty) colors.ink.copy(alpha = 0.35f) else colors.ink,
+            )
+        } else {
+            // 换行的长串用普通 Text：NumericText 只管单行
+            Text(shown, style = small, color = colors.ink)
+        }
+    }
+}
+
+/** 小字那一档最多几行、行高是字号的几倍（和样式里的一致）。 */
+private const val SMALL_LINES = 2
+private const val SMALL_LINE_HEIGHT = 1.1f
 
 /** 删除最后一个键；长按清空。48 dp 的触控区，不可用时看不见、点不到，位置不变。 */
 @Composable
@@ -446,6 +486,10 @@ private fun DtmfEmptyPreview() = DtmfPreview(DtmfUiState())
 @Preview(name = "DTMF · 按着 5", widthDp = 390, heightDp = 844)
 @Composable
 private fun DtmfPressedPreview() = DtmfPreview(DtmfUiState(text = "13800138005", sounding = DtmfKey.FIVE, emitting = true))
+
+@Preview(name = "DTMF · 短串大字", widthDp = 390, heightDp = 844)
+@Composable
+private fun DtmfShortPreview() = DtmfPreview(DtmfUiState(text = "95588"))
 
 @Preview(name = "DTMF · 听取中", widthDp = 390, heightDp = 844)
 @Composable
