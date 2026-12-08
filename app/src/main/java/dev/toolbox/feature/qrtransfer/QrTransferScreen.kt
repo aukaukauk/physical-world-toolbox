@@ -4,30 +4,23 @@ import android.content.ActivityNotFoundException
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Intent
-import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.systemBars
-import androidx.compose.foundation.layout.union
-import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.input.TextFieldLineLimits
 import androidx.compose.foundation.text.input.TextFieldState
+import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -51,7 +44,6 @@ import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.stringArrayResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -87,16 +79,13 @@ import dev.toolbox.feature.barcode.BarcodeLayout
 import dev.toolbox.feature.barcode.ModuleGridCanvas
 import dev.toolbox.ui.color
 import dev.toolbox.ui.components.CameraViewfinder
-import dev.toolbox.ui.components.ChipTone
 import dev.toolbox.ui.components.ControlCard
 import dev.toolbox.ui.components.FollowedBy
 import dev.toolbox.ui.components.HeroReading
-import dev.toolbox.ui.components.ImmersiveMode
 import dev.toolbox.ui.components.InfoSheet
 import dev.toolbox.ui.components.InfoSheetRow
 import dev.toolbox.ui.components.InstrumentPanel
 import dev.toolbox.ui.components.KeepScreenOn
-import dev.toolbox.ui.components.NoteBar
 import dev.toolbox.ui.components.OptionGroup
 import dev.toolbox.ui.components.PanelSwap
 import dev.toolbox.ui.components.PrimaryActionButton
@@ -105,10 +94,8 @@ import dev.toolbox.ui.components.ReadingCardRow
 import dev.toolbox.ui.components.ReadingCardSize
 import dev.toolbox.ui.components.SecondaryActionButton
 import dev.toolbox.ui.components.SmallPillButton
-import dev.toolbox.ui.components.StatusChip
 import dev.toolbox.ui.components.ToolActionRow
 import dev.toolbox.ui.components.ToolScaffold
-import dev.toolbox.ui.components.WindowBrightness
 import dev.toolbox.ui.haptics.ToggleHaptic
 import dev.toolbox.ui.haptics.TransitionHaptic
 import dev.toolbox.ui.theme.ToolboxDimens
@@ -118,7 +105,7 @@ import java.io.File
 /**
  * 屏幕传文件入口。签名固定，导航图直接调用。
  *
- * 发送：全屏白底连续显示二维码，调亮屏幕、隐藏系统栏、保持亮屏；退后台、离开页面立即停。
+ * 发送：在读数区里连续显示二维码，保持亮屏；退后台、离开页面立即停。
  * 接收：后置相机逐帧读码，只在「接收」、有权限、有后置相机、还没收完时打开。
  */
 @Composable
@@ -149,10 +136,7 @@ fun QrTransferRoute(nav: AppNavigator) {
             vm.onBackground()
         }
     }
-    val playing = state.send.playing
-    WindowBrightness(1f.takeIf { playing })
-    ImmersiveMode(playing)
-    KeepScreenOn(playing || receiving)
+    KeepScreenOn(state.send.playing || receiving)
 
     val openLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) vm.loadFile { files.read(uri) }
@@ -173,6 +157,13 @@ fun QrTransferRoute(nav: AppNavigator) {
             onMode = vm::selectMode,
             onKind = vm::selectKind,
             onText = vm::setText,
+            onPaste = {
+                context.getSystemService(ClipboardManager::class.java)?.primaryClip
+                    ?.takeIf { it.itemCount > 0 }
+                    ?.getItemAt(0)
+                    ?.coerceToText(context)
+                    ?.toString()
+            },
             onPickFile = {
                 try {
                     openLauncher.launch(arrayOf("*/*"))
@@ -235,6 +226,8 @@ class QrTransferActions(
     val onMode: (TransferMode) -> Unit = {},
     val onKind: (PayloadKind) -> Unit = {},
     val onText: (String) -> Unit = {},
+    /** 读剪贴板里的文字；没有时为 null。 */
+    val onPaste: () -> String? = { null },
     val onPickFile: () -> Unit = {},
     val onDensity: (Density) -> Unit = {},
     val onFps: (Int) -> Unit = {},
@@ -252,7 +245,7 @@ class QrTransferActions(
  * 屏幕传文件页面（无状态）。
  *
  * @param camera 相机会话的状态（接收时用）。
- * @param sendFrame 发送中正在显示的一帧。每秒变好几次，只在全屏层里读。
+ * @param sendFrame 发送中正在显示的一帧。每秒变好几次，只在画码的那一小块里读。
  * @param preview 取景框里的相机画面；预览图里不传。
  */
 @Composable
@@ -276,6 +269,15 @@ fun QrTransferScreen(
     ToggleHaptic(on = send.playing, origin = "qrtransfer")
     TransitionHaptic(phase, origin = "qrtransfer") { from, to -> receiveHaptic(from, to) }
 
+    // 输入框的内容放在这一层：粘贴按钮（不管放在哪）都能改它；切到文件再切回来也还在
+    val textField = remember { TextFieldState(send.text) }
+    val onText by rememberUpdatedState(actions.onText)
+    LaunchedEffect(textField) {
+        snapshotFlow { textField.text.toString() }.collect { onText(it) }
+    }
+    // 整段换成剪贴板里的文字；剪贴板空着时什么也不做
+    val paste = { actions.onPaste()?.takeIf { it.isNotEmpty() }?.let { textField.setTextAndPlaceCursorAtEnd(it) } ?: Unit }
+
     val slot = transferSlot(state)
     ToolScaffold(
         title = stringResource(R.string.tool_qr_transfer),
@@ -291,15 +293,22 @@ fun QrTransferScreen(
                     ToolActionRow(
                         primary = {
                             PrimaryActionButton(
-                                text = stringResource(R.string.qrtransfer_start),
+                                text = stringResource(if (send.playing) R.string.qrtransfer_playing_stop else R.string.qrtransfer_start),
+                                active = send.playing,
+                                activeContainerColor = category.container,
+                                activeContentColor = ToolboxTheme.colors.ink,
                                 onClick = {
-                                    // 点按钮不会抢走输入框的焦点，不收起的话键盘会留在全屏层上
-                                    focus.clearFocus()
-                                    keyboard?.hide()
-                                    actions.onStart()
+                                    if (send.playing) {
+                                        actions.onStop()
+                                    } else {
+                                        // 点按钮不会抢走输入框的焦点，不收起的话键盘会挡住码
+                                        focus.clearFocus()
+                                        keyboard?.hide()
+                                        actions.onStart()
+                                    }
                                 },
                                 modifier = Modifier.fillMaxWidth(),
-                                enabled = send.ready,
+                                enabled = send.playing || send.ready,
                             )
                         },
                     )
@@ -324,12 +333,11 @@ fun QrTransferScreen(
                     InfoSheetRow(stringResource(R.string.ui_info_failure), stringResource(R.string.qrtransfer_info_failure)),
                 ),
             )
-            SendingOverlay(visible = send.playing, frame = sendFrame, onStop = actions.onStop)
         },
     ) {
         PanelSwap(target = slot, key = { it }) { shown ->
             when (shown) {
-                TransferSlot.SEND -> SendPanel(send)
+                TransferSlot.SEND -> CodePanel(send, sendFrame)
                 TransferSlot.UNSUPPORTED -> UnsupportedPanel()
                 TransferSlot.RECEIVE -> CameraPanelGate(
                     permission = permission,
@@ -345,7 +353,7 @@ fun QrTransferScreen(
         }
 
         // 方向开关不放进读数区：接收没有相机权限时读数区整块换成权限提示，开关在里面就切不回发送了
-        ControlCard(title = stringResource(R.string.qrtransfer_mode_title)) {
+        ControlCard {
             OptionGroup(
                 labels = stringArrayResource(R.array.qrtransfer_modes).toList(),
                 selectedIndex = state.mode.ordinal,
@@ -354,7 +362,7 @@ fun QrTransferScreen(
         }
 
         when (slot) {
-            TransferSlot.SEND -> SendControls(send, actions)
+            TransferSlot.SEND -> SendControls(send, actions, textField, paste)
             TransferSlot.RECEIVE -> ReceiveDetails(receive, actions.onShare)
             TransferSlot.UNSUPPORTED -> Unit
         }
@@ -363,88 +371,94 @@ fun QrTransferScreen(
 
 // ── 发送 ──
 
+/**
+ * 发送的读数区：一直画着二维码。没在播放时是第 0 帧（点开始后的第一帧就是它），播放中每秒换几次；
+ * 还不能发时同一块地方写原因，读数区不变大小。帧只在这里读，每秒换几次只重组这一块。
+ * 码直接画在读数区的底色上，不全屏、不调亮度：黑码配浅色底色对比够。
+ */
 @Composable
-private fun SendPanel(send: SendUiState) {
-    val category = Category.LIGHT_COLOR.color
+private fun CodePanel(send: SendUiState, frame: State<SendFrame?>) {
     val colors = ToolboxTheme.colors
-    val typography = ToolboxTheme.typography
-    val missing = stringResource(R.string.value_missing)
-    val blocks = send.blocks
-    val seconds = send.roundSeconds?.let(QrTransferFormat::wholeSeconds)
-    InstrumentPanel(containerColor = category.container, verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        StatusChip(
-            stringResource(
-                when {
-                    send.loadingFile -> R.string.qrtransfer_chip_loading
-                    send.status == SendStatus.READY -> R.string.qrtransfer_chip_ready
-                    send.status == SendStatus.TOO_LARGE -> R.string.qrtransfer_chip_too_large
-                    else -> R.string.qrtransfer_chip_empty
-                },
-            ),
-        )
-        val description = if (blocks != null && seconds != null) {
-            stringResource(R.string.qrtransfer_blocks_description, blocks, seconds)
-        } else {
-            stringResource(R.string.qrtransfer_blocks_missing)
+    InstrumentPanel(containerColor = Category.LIGHT_COLOR.color.container) {
+        val issue = sendIssue(send)
+        Box(
+            Modifier
+                .fillMaxWidth()
+                .aspectRatio(1f),
+            contentAlignment = Alignment.Center,
+        ) {
+            val current = frame.value
+            if (current != null) {
+                ModuleGridCanvas(
+                    grid = current.grid,
+                    quiet = BarcodeLayout.QR_QUIET,
+                    modifier = Modifier.fillMaxSize(),
+                    contentDescription = stringResource(
+                        if (send.playing) R.string.qrtransfer_playing_description else R.string.qrtransfer_code_description,
+                        current.k,
+                    ),
+                    background = Color.Transparent,
+                )
+            } else if (issue != null) {
+                Text(issue, style = ToolboxTheme.typography.bodyStrong, color = colors.ink, textAlign = TextAlign.Center)
+            }
         }
-        HeroReading(
-            value = blocks?.toString() ?: missing,
-            unit = stringResource(R.string.qrtransfer_unit_blocks),
-            style = typography.readingPanelCompact,
-            modifier = Modifier.clearAndSetSemantics { contentDescription = description },
-        )
-        Text(
-            text = sendSummary(send, seconds),
-            style = typography.bodyStrong,
-            color = colors.ink,
-            maxLines = 2,
-            overflow = TextOverflow.Ellipsis,
-        )
     }
 }
 
+/** 还不能发的原因；能发、正在读文件时为 null。 */
 @Composable
-private fun sendSummary(send: SendUiState, seconds: Int?): String {
-    val data = send.dataBytes
-    return when {
-        send.status == SendStatus.TOO_LARGE -> stringResource(R.string.qrtransfer_issue_too_large)
-        send.kind == PayloadKind.FILE && send.fileIssue == FileIssue.UNREADABLE && send.file == null ->
-            stringResource(R.string.qrtransfer_issue_unreadable)
-        data == null || seconds == null -> stringResource(
-            if (send.kind == PayloadKind.TEXT) R.string.qrtransfer_issue_empty_text else R.string.qrtransfer_issue_empty_file,
-        )
-        send.kind == PayloadKind.TEXT -> stringResource(R.string.qrtransfer_summary_text, QrTransferFormat.bytes(data), seconds)
-        else -> stringResource(R.string.qrtransfer_summary_file, safeFileName(send.file?.name.orEmpty()), QrTransferFormat.bytes(data), seconds)
-    }
+private fun sendIssue(send: SendUiState): String? = when {
+    send.loadingFile -> null
+    send.status == SendStatus.READY -> null
+    send.status == SendStatus.TOO_LARGE -> stringResource(R.string.qrtransfer_issue_too_large)
+    send.kind == PayloadKind.FILE && send.fileIssue == FileIssue.UNREADABLE && send.file == null ->
+        stringResource(R.string.qrtransfer_issue_unreadable)
+    // 文字没写时发默认内容，不会走到这里；只剩还没选文件
+    else -> stringResource(R.string.qrtransfer_issue_empty_file)
 }
 
+/**
+ * 内容卡。没有「文字 / 文件」切换：平时是输入框，下面「粘贴」「选择文件」；选了文件就发文件，
+ * 文件那一行有「改发文字」回到输入框（写过的文字还在）。
+ */
 @Composable
-private fun SendControls(send: SendUiState, actions: QrTransferActions) {
+private fun SendControls(send: SendUiState, actions: QrTransferActions, textField: TextFieldState, paste: () -> Unit) {
     val colors = ToolboxTheme.colors
     val typography = ToolboxTheme.typography
-    ControlCard(title = stringResource(R.string.qrtransfer_content_title)) {
-        OptionGroup(
-            labels = stringArrayResource(R.array.qrtransfer_kinds).toList(),
-            selectedIndex = send.kind.ordinal,
-            onSelect = { actions.onKind(PayloadKind.entries[it]) },
-        )
+    ControlCard {
         key(send.kind) {
             when (send.kind) {
-                PayloadKind.TEXT -> TransferTextField(initial = send.text, onText = actions.onText)
+                PayloadKind.TEXT -> Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    TextFieldBox(textField, Modifier.fillMaxWidth())
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        SmallPillButton(stringResource(R.string.qrtransfer_paste), paste, containerColor = colors.track)
+                        SmallPillButton(stringResource(R.string.qrtransfer_pick_file), actions.onPickFile, containerColor = colors.track)
+                    }
+                }
                 PayloadKind.FILE -> Row(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
-                    Text(
-                        text = send.file?.name ?: stringResource(R.string.qrtransfer_no_file),
-                        style = typography.bodyStrong,
-                        color = if (send.file != null) colors.ink else colors.inkSecondary,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f),
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Text(
+                            text = send.file?.name ?: stringResource(R.string.qrtransfer_no_file),
+                            style = typography.bodyStrong,
+                            color = if (send.file != null) colors.ink else colors.inkSecondary,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        send.file?.takeIf { send.fileIssue == null }?.let {
+                            Text(QrTransferFormat.bytes(it.size), style = typography.label, color = colors.inkSecondary)
+                        }
+                    }
+                    SmallPillButton(
+                        stringResource(R.string.qrtransfer_back_to_text),
+                        { actions.onKind(PayloadKind.TEXT) },
+                        containerColor = colors.track,
                     )
                     SmallPillButton(
-                        text = stringResource(R.string.qrtransfer_pick_file),
+                        text = stringResource(R.string.qrtransfer_change_file),
                         onClick = actions.onPickFile,
                         enabled = !send.loading,
                         containerColor = colors.track,
@@ -453,12 +467,12 @@ private fun SendControls(send: SendUiState, actions: QrTransferActions) {
             }
         }
         val note = contentNote(send)
-        contentNoteText(note, send)?.let { text ->
-            Text(text, style = typography.note, color = if (note.alert) colors.alert else colors.inkSecondary)
+        if (note == ContentNote.NO_PICKER || note == ContentNote.FILE_UNREADABLE && send.file != null) {
+            contentNoteText(note, send)?.let { text -> Text(text, style = typography.note, color = colors.alert) }
         }
     }
 
-    ControlCard(title = stringResource(R.string.qrtransfer_rate_title)) {
+    ControlCard {
         LabeledOptions(
             label = stringResource(R.string.qrtransfer_density_label),
             labels = stringArrayResource(R.array.qrtransfer_densities).toList(),
@@ -471,18 +485,26 @@ private fun SendControls(send: SendUiState, actions: QrTransferActions) {
             selectedIndex = TransferSpeed.options.indexOf(send.fps).coerceAtLeast(0),
             onSelect = { actions.onFps(TransferSpeed.options[it]) },
         )
-        Text(
-            stringResource(
-                R.string.qrtransfer_rate_note,
-                QrTransferFormat.kbPerSecond(QrTransferFormat.maxBytesPerSecond(send.density, send.fps)),
-            ),
-            style = typography.note,
-            color = colors.inkSecondary,
-        )
     }
 
-    NoteBar(text = stringResource(R.string.qrtransfer_send_usage), label = stringResource(R.string.ui_note_usage))
-    NoteBar(text = stringResource(R.string.qrtransfer_send_limit), label = stringResource(R.string.ui_note_limit))
+    val missing = stringResource(R.string.value_missing)
+    ReadingCardRow {
+        ReadingCard(
+            stringResource(R.string.qrtransfer_card_size),
+            send.dataBytes?.takeIf { send.status == SendStatus.READY }?.let(QrTransferFormat::bytes) ?: missing,
+            size = ReadingCardSize.Small,
+        )
+        ReadingCard(
+            stringResource(R.string.qrtransfer_card_round),
+            send.roundSeconds?.let { stringResource(R.string.qrtransfer_seconds, QrTransferFormat.wholeSeconds(it)) } ?: missing,
+            size = ReadingCardSize.Small,
+        )
+        ReadingCard(
+            stringResource(R.string.qrtransfer_card_max_rate),
+            stringResource(R.string.qrtransfer_kbps, QrTransferFormat.kbPerSecond(QrTransferFormat.maxBytesPerSecond(send.density, send.fps))),
+            size = ReadingCardSize.Small,
+        )
+    }
 }
 
 /** 内容卡最后一行的文字；[ContentNote.NONE] 时为 null。 */
@@ -507,29 +529,22 @@ private fun LabeledOptions(label: String, labels: List<String>, selectedIndex: I
 }
 
 /**
- * 多行文字框：浅灰底、自绘占位字，内容经 snapshotFlow 推给 ViewModel。
+ * 多行文字框：浅灰底、自绘占位字。空着时占位字就是默认要发的仓库网址（读数区画的也是它）。
  * 不进 saved state：文字最多几百 KB，写进系统保存的状态里会超出上限；转屏时 ViewModel 还在，初值照样取得回来。
  */
 @Composable
-private fun TransferTextField(initial: String, onText: (String) -> Unit) {
+private fun TextFieldBox(field: TextFieldState, modifier: Modifier) {
     val colors = ToolboxTheme.colors
     val typography = ToolboxTheme.typography
-    val field = remember { TextFieldState(initial) }
-    val update by rememberUpdatedState(onText)
-    LaunchedEffect(field) {
-        snapshotFlow { field.text.toString() }.collect { update(it) }
-    }
-    val hint = stringResource(R.string.qrtransfer_text_hint)
     val description = stringResource(R.string.qrtransfer_text_field)
     Box(
-        Modifier
-            .fillMaxWidth()
+        modifier
             .clip(ToolboxTheme.shapes.card)
             .background(colors.track)
             .padding(horizontal = 16.dp, vertical = 14.dp),
     ) {
         if (field.text.isEmpty()) {
-            Text(hint, style = typography.cardTitle, color = colors.inkSecondary)
+            Text(SendUiState.SAMPLE_TEXT, style = typography.cardTitle, color = colors.inkSecondary)
         }
         BasicTextField(
             state = field,
@@ -544,62 +559,11 @@ private fun TransferTextField(initial: String, onText: (String) -> Unit) {
     }
 }
 
-/**
- * 全屏播放：白底 + 当前这一帧的二维码 + 底部一行「第几帧 · 共几块 · 点任意处停止」。点任意处、按返回停止。
- * 白底、黑码不跟主题：扫码要最大对比。帧只在这里读，每秒换几次只重组这一层。
- */
-@Composable
-private fun SendingOverlay(visible: Boolean, frame: State<SendFrame?>, onStop: () -> Unit) {
-    BackHandler(enabled = visible, onBack = onStop)
-    val motion = ToolboxTheme.motion
-    AnimatedVisibility(visible = visible, enter = motion.fadeEnter(), exit = motion.fadeExit()) {
-        val stopLabel = stringResource(R.string.qrtransfer_playing_stop)
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .background(Color.White)
-                .clickable(
-                    interactionSource = remember { MutableInteractionSource() },
-                    indication = null,
-                    role = Role.Button,
-                    onClickLabel = stopLabel,
-                    onClick = onStop,
-                )
-                .windowInsetsPadding(WindowInsets.systemBars.union(WindowInsets.displayCutout))
-                .padding(OverlayMargin),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            val current = frame.value
-            Box(Modifier.weight(1f).fillMaxWidth()) {
-                if (current != null) {
-                    ModuleGridCanvas(
-                        grid = current.grid,
-                        quiet = BarcodeLayout.QR_QUIET,
-                        modifier = Modifier.fillMaxSize(),
-                        contentDescription = stringResource(R.string.qrtransfer_playing_description, current.k),
-                    )
-                }
-            }
-            Text(
-                text = if (current != null) stringResource(R.string.qrtransfer_playing_line, current.seq + 1, current.k) else "",
-                style = ToolboxTheme.typography.sectionLabel,
-                color = ToolboxTheme.colors.ink,
-                textAlign = TextAlign.Center,
-                modifier = Modifier.padding(bottom = 8.dp),
-            )
-        }
-    }
-}
-
-private val OverlayMargin = 16.dp
-
 // ── 接收 ──
 
 @Composable
 private fun UnsupportedPanel() {
     InstrumentPanel(containerColor = Category.LIGHT_COLOR.color.container, verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        StatusChip(stringResource(R.string.qrtransfer_status_unsupported))
         Text(
             stringResource(R.string.qrtransfer_unsupported_text),
             style = ToolboxTheme.typography.bodyStrong,
@@ -618,18 +582,6 @@ private fun ReceivePanel(progress: ReceiveProgress, camera: CameraStatus, previe
             contentDescription = stringResource(R.string.qrtransfer_viewfinder_description),
             content = preview,
         )
-        StatusChip(
-            text = stringResource(
-                when (progress.phase) {
-                    ReceivePhase.WAITING -> R.string.qrtransfer_chip_waiting
-                    ReceivePhase.RECEIVING -> R.string.qrtransfer_chip_receiving
-                    ReceivePhase.SOLVING -> R.string.qrtransfer_chip_solving
-                    ReceivePhase.DONE -> R.string.qrtransfer_chip_done
-                    ReceivePhase.FAILED -> R.string.qrtransfer_chip_failed
-                },
-            ),
-            tone = if (progress.phase == ReceivePhase.FAILED) ChipTone.Alert else ChipTone.Ink,
-        )
         val percent = progress.percent
         val description = if (percent != null) {
             stringResource(R.string.qrtransfer_percent_description, percent)
@@ -642,57 +594,41 @@ private fun ReceivePanel(progress: ReceiveProgress, camera: CameraStatus, previe
             style = typography.readingPanel,
             modifier = Modifier.clearAndSetSemantics { contentDescription = description },
         )
-        Text(
-            text = receiveLine(progress),
-            style = typography.bodyStrong,
-            color = category.onContainerSecondary,
-        )
-    }
-}
-
-@Composable
-private fun receiveLine(progress: ReceiveProgress): String = when (progress.phase) {
-    ReceivePhase.DONE -> stringResource(
-        R.string.qrtransfer_line_done,
-        when (val c = progress.content) {
-            is TransferContent.File -> "${c.name} · ${QrTransferFormat.bytes(c.data.size)}"
-            else -> stringResource(R.string.qrtransfer_received_text)
-        },
-    )
-    ReceivePhase.FAILED -> stringResource(R.string.qrtransfer_line_failed)
-    ReceivePhase.SOLVING -> stringResource(R.string.qrtransfer_line_solving, progress.k)
-    ReceivePhase.WAITING, ReceivePhase.RECEIVING -> when {
-        progress.stalled -> stringResource(R.string.qrtransfer_line_stalled)
-        progress.phase == ReceivePhase.WAITING -> stringResource(R.string.qrtransfer_line_waiting)
-        progress.bytesPerSecond != null && progress.remainingSeconds != null -> stringResource(
-            R.string.qrtransfer_line_progress,
-            progress.rank,
-            progress.k,
-            QrTransferFormat.kbPerSecond(progress.bytesPerSecond),
-            QrTransferFormat.wholeSeconds(progress.remainingSeconds),
-        )
-        else -> stringResource(R.string.qrtransfer_line_progress_no_rate, progress.rank, progress.k)
     }
 }
 
 @Composable
 private fun ReceiveDetails(receive: ReceiveUiState, onShare: () -> Unit) {
     val progress = receive.progress
-    // 收完、校验失败、途中改跟了新的一次传输时，读数卡下面展开一块；块间距跟着一起展开
-    val extra = receive.takeIf { progress.phase.finished || progress.switched }
+    val missing = stringResource(R.string.value_missing)
+    // 收完、校验失败时，读数卡下面展开结果卡；块间距跟着一起展开
+    val extra = receive.takeIf { progress.phase.finished }
     FollowedBy(
         value = extra,
         gap = ToolboxDimens.SectionGapCompact,
         above = {
             ReadingCardRow {
-                ReadingCard(stringResource(R.string.qrtransfer_frames_useful), progress.useful.toString(), dark = true, size = ReadingCardSize.Small)
-                ReadingCard(stringResource(R.string.qrtransfer_frames_duplicate), progress.duplicate.toString(), size = ReadingCardSize.Small)
-                ReadingCard(stringResource(R.string.qrtransfer_frames_foreign), progress.foreign.toString(), size = ReadingCardSize.Small)
+                ReadingCard(
+                    stringResource(R.string.qrtransfer_card_received),
+                    if (progress.k > 0) stringResource(R.string.qrtransfer_blocks_ratio, progress.rank, progress.k) else missing,
+                    size = ReadingCardSize.Small,
+                )
+                ReadingCard(
+                    stringResource(R.string.qrtransfer_card_rate),
+                    progress.bytesPerSecond?.takeIf { !progress.phase.finished }
+                        ?.let { stringResource(R.string.qrtransfer_kbps, QrTransferFormat.kbPerSecond(it)) } ?: missing,
+                    size = ReadingCardSize.Small,
+                )
+                ReadingCard(
+                    stringResource(R.string.qrtransfer_card_remaining),
+                    progress.remainingSeconds?.takeIf { !progress.phase.finished }
+                        ?.let { stringResource(R.string.qrtransfer_seconds, QrTransferFormat.wholeSeconds(it)) } ?: missing,
+                    size = ReadingCardSize.Small,
+                )
             }
         },
         below = { shown -> ReceiveResult(shown, onShare) },
     )
-    NoteBar(text = stringResource(R.string.qrtransfer_receive_usage), label = stringResource(R.string.ui_note_usage))
 }
 
 @Composable
@@ -701,7 +637,7 @@ private fun ReceiveResult(receive: ReceiveUiState, onShare: () -> Unit) {
     val typography = ToolboxTheme.typography
     val progress = receive.progress
     when (progress.phase) {
-        ReceivePhase.DONE -> ControlCard(title = stringResource(R.string.qrtransfer_result_title)) {
+        ReceivePhase.DONE -> ControlCard {
             when (val content = progress.content) {
                 is TransferContent.Text -> {
                     val shown = QrTransferFormat.previewText(content.text)
@@ -717,12 +653,10 @@ private fun ReceiveResult(receive: ReceiveUiState, onShare: () -> Unit) {
                 Text(text, style = typography.note, color = if (alert) colors.alert else colors.inkSecondary)
             }
         }
-        ReceivePhase.FAILED -> ControlCard(title = stringResource(R.string.qrtransfer_result_title)) {
+        ReceivePhase.FAILED -> ControlCard {
             Text(stringResource(R.string.qrtransfer_result_failed), style = typography.bodyStrong, color = colors.ink)
         }
-        else -> if (progress.switched) {
-            NoteBar(text = stringResource(R.string.qrtransfer_switched), label = stringResource(R.string.ui_note_caution))
-        }
+        else -> Unit
     }
 }
 
@@ -746,7 +680,6 @@ private fun ReceivedFile(content: TransferContent.File, ready: Boolean, onShare:
             containerColor = colors.track,
         )
     }
-    Text(stringResource(R.string.qrtransfer_result_cache_note), style = typography.note, color = colors.inkSecondary)
 }
 
 /** 结果卡最后一行：保存、分享、写缓存的结果（失败用警示色）。复制的结果写在按钮上，这里不重复。 */
@@ -815,7 +748,10 @@ private val PreviewFileSend = SendUiState(kind = PayloadKind.FILE, file = Picked
 
 @Preview(name = "发送 · 就绪", widthDp = 390, heightDp = 1300)
 @Composable
-private fun QrTransferSendReadyPreview() = QrTransferPreviewFrame(QrTransferUiState(send = PreviewFileSend))
+private fun QrTransferSendReadyPreview() = QrTransferPreviewFrame(
+    QrTransferUiState(send = PreviewFileSend),
+    frame = previewFrame(TransferContent.File("report.pdf", ByteArray(88_400))),
+)
 
 @Preview(name = "发送 · 内容太大", widthDp = 390, heightDp = 1300)
 @Composable
@@ -871,16 +807,26 @@ private fun QrTransferNoPermissionPreview() = QrTransferPreviewFrame(
 @Composable
 private fun QrTransferLargeFontPreview() = QrTransferPreviewFrame(
     QrTransferUiState(send = SendUiState(text = "你好，世界", textBytes = 15)),
+    frame = previewFrame(TransferContent.Text("你好，世界")),
 )
 
-@Preview(name = "全屏播放", widthDp = 390, heightDp = 844)
-@Composable
-private fun QrTransferPlayingPreview() {
-    val stream = TransferContainer.pack(TransferContent.Text("你好，世界")) ?: ByteArray(TransferContainer.FIXED_BYTES)
-    val encoder = FountainEncoder(stream, Density.MEDIUM.blockSize, sessionId = 7)
-    val grid = QrFrameCodec.toGrid(encoder.frame(0).toBytes())
-    QrTransferPreviewFrame(
-        QrTransferUiState(send = SendUiState(text = "你好，世界", textBytes = 15, playing = true)),
-        frame = grid?.let { SendFrame(it, 0, encoder.k) },
-    )
+/** 预览图里画的一帧：内容的第 0 帧。 */
+private fun previewFrame(content: TransferContent, density: Density = Density.MEDIUM): SendFrame? {
+    val stream = TransferContainer.pack(content) ?: return null
+    val encoder = FountainEncoder(stream, density.blockSize, sessionId = 7)
+    return QrFrameCodec.toGrid(encoder.frame(0).toBytes())?.let { SendFrame(it, 0, encoder.k) }
 }
+
+@Preview(name = "发送 · 默认内容", widthDp = 390, heightDp = 1500)
+@Composable
+private fun QrTransferSendSamplePreview() = QrTransferPreviewFrame(
+    QrTransferUiState(),
+    frame = previewFrame(TransferContent.Text(SendUiState.SAMPLE_TEXT)),
+)
+
+@Preview(name = "发送 · 播放中", widthDp = 390, heightDp = 1500)
+@Composable
+private fun QrTransferPlayingPreview() = QrTransferPreviewFrame(
+    QrTransferUiState(send = SendUiState(text = "你好，世界", textBytes = 15, playing = true)),
+    frame = previewFrame(TransferContent.Text("你好，世界")),
+)

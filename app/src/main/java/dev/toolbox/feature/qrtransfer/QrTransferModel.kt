@@ -66,10 +66,13 @@ data class SendUiState(
     val fps: Int = TransferSpeed.DEFAULT,
     val playing: Boolean = false,
 ) {
-    /** 要传的数据字节数；还没有内容时为 null。只有空格、换行的文字也算没有。 */
+    /** 实际要发的文字：没写（只有空格、换行也算）时发 [SAMPLE_TEXT]。 */
+    val sendText: String get() = if (text.isBlank()) SAMPLE_TEXT else text
+
+    /** 要传的数据字节数；还没有内容时为 null。文字没写时是默认内容的字节数。 */
     val dataBytes: Int?
         get() = when (kind) {
-            PayloadKind.TEXT -> if (text.isBlank()) null else textBytes
+            PayloadKind.TEXT -> if (text.isBlank()) SAMPLE_BYTES else textBytes
             PayloadKind.FILE -> file?.size
         }
 
@@ -99,6 +102,13 @@ data class SendUiState(
 
     /** 一轮（每块各发一次）要几秒。 */
     val roundSeconds: Double? get() = blocks?.let { QrTransferFormat.roundSeconds(it, fps) }
+
+    companion object {
+        /** 文字没写时默认发的内容：本项目的仓库网址。 */
+        const val SAMPLE_TEXT = "https://github.com/aukaukauk/physical-world-toolbox"
+
+        private val SAMPLE_BYTES = SAMPLE_TEXT.toByteArray(Charsets.UTF_8).size
+    }
 }
 
 /**
@@ -205,7 +215,7 @@ fun receiveButtons(receive: ReceiveUiState): ReceiveButtons {
     }
 }
 
-/** 发送时全屏层要画的一帧。单独一个流，只有全屏层收集。 */
+/** 发送时读数区要画的一帧。单独一个流，只有画码的那一块收集。 */
 class SendFrame(val grid: ModuleGrid, val seq: Long, val k: Int)
 
 /** 收完 / 校验失败时的触感：收完 [HapticKind.CONFIRM]，失败 [HapticKind.REJECT]，其余没有。 */
