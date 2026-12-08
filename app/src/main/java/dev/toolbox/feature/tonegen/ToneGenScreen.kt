@@ -44,12 +44,11 @@ import dev.toolbox.ui.components.NumberEntry
 import dev.toolbox.ui.components.NumberPadBar
 import dev.toolbox.ui.components.NumberPadState
 import dev.toolbox.ui.components.OptionGroup
-import dev.toolbox.ui.components.PrimaryActionButton
+import dev.toolbox.ui.components.PadPrimary
 import dev.toolbox.ui.components.ReadingCard
 import dev.toolbox.ui.components.ReadingCardRow
 import dev.toolbox.ui.components.ReadingCardSize
 import dev.toolbox.ui.components.StepperRow
-import dev.toolbox.ui.components.ToolActionRow
 import dev.toolbox.ui.components.ToolScaffold
 import dev.toolbox.ui.components.rememberNumberPadState
 import dev.toolbox.ui.haptics.ToggleHaptic
@@ -110,20 +109,16 @@ fun ToneGenScreen(
         infoContentDescription = stringResource(R.string.tonegen_show_info),
         sectionGap = ToolboxDimens.SectionGapCompact,
         bottomBar = {
-            NumberPadBar(pad) {
-                ToolActionRow(
-                    primary = {
-                        PrimaryActionButton(
-                            text = stringResource(if (state.playing) R.string.tonegen_stop else R.string.tonegen_play),
-                            onClick = onToggle,
-                            modifier = Modifier.fillMaxWidth(),
-                            active = state.playing,
-                            activeContainerColor = category.container,
-                            activeContentColor = colors.ink,
-                        )
-                    },
-                )
-            }
+            NumberPadBar(
+                state = pad,
+                primary = PadPrimary(
+                    text = stringResource(if (state.playing) R.string.tonegen_stop else R.string.tonegen_play),
+                    onClick = onToggle,
+                    active = state.playing,
+                    activeContainerColor = category.container,
+                    activeContentColor = colors.ink,
+                ),
+            )
         },
         overlay = {
             InfoSheet(

@@ -42,14 +42,13 @@ import dev.toolbox.ui.components.NumberEntry
 import dev.toolbox.ui.components.NumberPadBar
 import dev.toolbox.ui.components.NumberPadState
 import dev.toolbox.ui.components.OptionGroup
-import dev.toolbox.ui.components.PrimaryActionButton
+import dev.toolbox.ui.components.PadPrimary
+import dev.toolbox.ui.components.PadSecondary
 import dev.toolbox.ui.components.ReadingCard
 import dev.toolbox.ui.components.ReadingCardRow
 import dev.toolbox.ui.components.ReadingCardSize
 import dev.toolbox.ui.components.ScrollingOptionGroup
-import dev.toolbox.ui.components.SecondaryActionButton
 import dev.toolbox.ui.components.StepperRow
-import dev.toolbox.ui.components.ToolActionRow
 import dev.toolbox.ui.components.ToolScaffold
 import dev.toolbox.ui.components.rememberNumberPadState
 import dev.toolbox.ui.theme.ToolboxDimens
@@ -125,21 +124,17 @@ fun MetronomeScreen(
         infoContentDescription = stringResource(R.string.metronome_show_info),
         sectionGap = ToolboxDimens.SectionGapCompact,
         bottomBar = {
-            NumberPadBar(pad) {
-                ToolActionRow(
-                    primary = {
-                        PrimaryActionButton(
-                            text = stringResource(if (state.running) R.string.metronome_stop else R.string.metronome_start),
-                            onClick = onToggle,
-                            modifier = Modifier.fillMaxWidth(),
-                            active = state.running,
-                            activeContainerColor = category.container,
-                            activeContentColor = colors.ink,
-                        )
-                    },
-                    secondary = { SecondaryActionButton(text = stringResource(R.string.metronome_tap), onClick = onTap) },
-                )
-            }
+            NumberPadBar(
+                state = pad,
+                primary = PadPrimary(
+                    text = stringResource(if (state.running) R.string.metronome_stop else R.string.metronome_start),
+                    onClick = onToggle,
+                    active = state.running,
+                    activeContainerColor = category.container,
+                    activeContentColor = colors.ink,
+                ),
+                secondary = PadSecondary(text = stringResource(R.string.metronome_tap), onClick = onTap),
+            )
         },
         overlay = {
             InfoSheet(
