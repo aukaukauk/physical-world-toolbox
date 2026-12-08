@@ -104,7 +104,6 @@ object Routes {
     const val READER_PROBE = "tool/reader_probe"
     const val BANK_CARD = "tool/bank_card"
     const val PASSPORT = "tool/passport"
-    const val IR_LIBRARY = "tool/ir_library"
     const val IR_SHUTTER = "tool/ir_shutter"
     const val WIFI_RTT = "tool/wifi_rtt"
     const val UWB = "tool/uwb"
@@ -237,7 +236,6 @@ object Routes {
         ToolId.READER_PROBE -> READER_PROBE
         ToolId.BANK_CARD -> BANK_CARD
         ToolId.PASSPORT -> PASSPORT
-        ToolId.IR_LIBRARY -> IR_LIBRARY
         ToolId.IR_SHUTTER -> IR_SHUTTER
         ToolId.AUDIO_CHECK -> AUDIO_CHECK
         ToolId.INPUT_TEST -> INPUT_TEST

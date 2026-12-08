@@ -1,6 +1,8 @@
 package dev.toolbox.feature.irremote
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.awaitEachGesture
@@ -14,6 +16,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
@@ -70,6 +73,12 @@ import dev.toolbox.core.ir.IrKey
 import dev.toolbox.core.ir.IrPattern
 import dev.toolbox.core.ir.IrProtocol
 import dev.toolbox.core.nav.AppNavigator
+import dev.toolbox.feature.irlibrary.IrLibraryActions
+import dev.toolbox.feature.irlibrary.IrLibraryContent
+import dev.toolbox.feature.irlibrary.IrLibraryUiState
+import dev.toolbox.feature.irlibrary.libraryBarSpec
+import dev.toolbox.feature.irlibrary.rememberIrLibraryActions
+import dev.toolbox.feature.irlibrary.rememberIrLibraryViewModel
 import dev.toolbox.ui.color
 import dev.toolbox.ui.components.ChipTone
 import dev.toolbox.ui.components.ControlCard
@@ -77,6 +86,7 @@ import dev.toolbox.ui.components.FollowedBy
 import dev.toolbox.ui.components.InfoSheet
 import dev.toolbox.ui.components.InfoSheetRow
 import dev.toolbox.ui.components.InstrumentPanel
+import dev.toolbox.ui.components.KeepScreenOn
 import dev.toolbox.ui.components.NoteBar
 import dev.toolbox.ui.components.NoteTone
 import dev.toolbox.ui.components.OptionGroup
@@ -84,6 +94,7 @@ import dev.toolbox.ui.components.PrimaryActionButton
 import dev.toolbox.ui.components.ReadingCard
 import dev.toolbox.ui.components.ReadingCardRow
 import dev.toolbox.ui.components.ReadingCardSize
+import dev.toolbox.ui.components.SecondaryActionButton
 import dev.toolbox.ui.components.SegmentedToggle
 import dev.toolbox.ui.components.SmallPillButton
 import dev.toolbox.ui.components.StatusChip
@@ -100,23 +111,41 @@ fun IrRemoteRoute(nav: AppNavigator) {
     val context = LocalContext.current
     val vm = appViewModel { IrRemoteViewModel(context) }
     val state by vm.state.collectAsStateWithLifecycle()
+    // 「导入」这一来源：已导入的遥控器、宏和定时
+    val libraryVm = rememberIrLibraryViewModel()
+    val library by libraryVm.state.collectAsStateWithLifecycle()
 
-    // 退到后台、锁屏、离开页面：停掉正在发的，清空排队的
+    // 退到后台、锁屏、离开页面：停掉正在发的，清空排队的；导入来源的宏和定时一起停
     val lifecycleOwner = LocalLifecycleOwner.current
-    DisposableEffect(lifecycleOwner, vm) {
-        val observer = LifecycleEventObserver { _, event -> if (event == Lifecycle.Event.ON_STOP) vm.stopAll() }
+    DisposableEffect(lifecycleOwner, vm, libraryVm) {
+        val stop = {
+            vm.stopAll()
+            libraryVm.stopAll()
+        }
+        val observer = LifecycleEventObserver { _, event -> if (event == Lifecycle.Event.ON_STOP) stop() }
         lifecycleOwner.lifecycle.addObserver(observer)
         onDispose {
             lifecycleOwner.lifecycle.removeObserver(observer)
-            vm.stopAll()
+            stop()
         }
     }
+    // 宏在执行、定时在走时保持亮屏：熄屏就会退到后台、停止
+    KeepScreenOn(library.keepAwake)
+    // 在导入的遥控器里时，返回键和顶栏返回先回到遥控器列表
+    val inImportedRemote = state.mode == IrMode.LIBRARY && library.open != null
+    BackHandler(enabled = inImportedRemote) { libraryVm.closeRemote() }
 
     IrRemoteScreen(
         state = state,
+        library = library,
+        libraryActions = rememberIrLibraryActions(libraryVm),
         actions = IrRemoteActions(
-            onBack = nav::back,
-            onSelectMode = vm::selectMode,
+            onBack = { if (inImportedRemote) libraryVm.closeRemote() else nav.back() },
+            onSelectMode = { mode ->
+                // 离开「导入」时让它那一边停下；内置这一边由 selectMode 自己停
+                if (mode != IrMode.LIBRARY) libraryVm.stopAll()
+                vm.selectMode(mode)
+            },
             onKeyDown = vm::pressKey,
             onKeyUp = vm::releaseKey,
             onKeyCancel = vm::cancelKey,
@@ -155,22 +184,37 @@ data class IrRemoteActions(
     }
 }
 
-/** 红外遥控页面（无状态）。版式照设计稿：分类色遥控器面板 + 三格读数 + 限制说明 + 底部「切换设备」。 */
+/**
+ * 红外遥控页面（无状态）。最上面一排选码的来源：内置键表、导入的遥控器文件、自定义码、Pronto 码。
+ * 内置键表的版式照设计稿：分类色遥控器面板 + 三格读数 + 限制说明 + 底部「切换设备」。
+ * 「导入」的内容在 [IrLibraryContent]：进了某个导入的遥控器（它有自己的按键 / 宏 / 定时页签）后，
+ * 来源切换收起，返回才回到列表。
+ *
+ * @param library 「导入」这一来源的状态；[libraryActions] 是它的回调。
+ */
 @Composable
-fun IrRemoteScreen(state: IrRemoteUiState, actions: IrRemoteActions, modifier: Modifier = Modifier) {
+fun IrRemoteScreen(
+    state: IrRemoteUiState,
+    actions: IrRemoteActions,
+    library: IrLibraryUiState,
+    libraryActions: IrLibraryActions,
+    modifier: Modifier = Modifier,
+) {
     var showInfo by rememberSaveable { mutableStateOf(false) }
     val category = Category.LIGHT_COLOR.color
     val colors = ToolboxTheme.colors
+    val inImportedRemote = state.mode == IrMode.LIBRARY && library.open != null
+    val bar = barSpec(state, actions, library, libraryActions)
     ToolScaffold(
         title = stringResource(R.string.tool_ir_remote),
         onBack = actions.onBack,
-        backContentDescription = stringResource(R.string.action_back),
+        backContentDescription = stringResource(if (inImportedRemote) R.string.irlibrary_back_to_list else R.string.action_back),
         modifier = modifier,
         onInfo = { showInfo = true },
         infoContentDescription = stringResource(R.string.irremote_show_info),
         sectionGap = ToolboxDimens.SectionGapCompact,
-        bottomBar = if (!state.hasEmitter) null else {
-            { BottomBar(state, actions) }
+        bottomBar = if (!state.hasEmitter || bar == null) null else {
+            { BottomBar(bar) }
         },
         overlay = {
             InfoSheet(
@@ -196,72 +240,122 @@ fun IrRemoteScreen(state: IrRemoteUiState, actions: IrRemoteActions, modifier: M
             NoteBar(text = stringResource(R.string.irremote_limits), label = stringResource(R.string.ui_note_limit))
             return@ToolScaffold
         }
-        SegmentedToggle(
-            labels = stringArrayResource(R.array.irremote_modes).toList(),
-            selectedIndex = state.mode.ordinal,
-            onSelect = { actions.onSelectMode(IrMode.entries[it]) },
-        )
         val motion = ToolboxTheme.motion
         val gap = ToolboxDimens.SectionGapCompact
-        // 发送失败的说明连同上面的间距一起展开、收起
-        FollowedBy(
-            value = state.failure,
-            gap = gap,
-            above = {
-                // 换模式（用户点的）时旧的一组淡出、新的一组淡入，高度平滑过渡；只按模式过渡，发送状态变化不触发
-                AnimatedContent(
-                    targetState = state.mode,
-                    modifier = Modifier.fillMaxWidth(),
-                    transitionSpec = { motion.contentSwap() },
-                    label = "irremote-mode",
-                ) { mode ->
-                    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(gap)) {
-                        when (mode) {
-                            IrMode.REMOTE -> RemoteSection(state, actions)
-                            IrMode.CUSTOM -> CustomSection(state, actions)
-                            IrMode.PRONTO -> ProntoSection(state, actions)
-                        }
+        // 来源切换和下面的内容放在同一个子项里：切换收起时连它下面的间距一起收，页面不留一道空隙
+        Column(Modifier.fillMaxWidth()) {
+            AnimatedVisibility(visible = !inImportedRemote, enter = motion.expandEnter(), exit = motion.collapseExit()) {
+                Column {
+                    SegmentedToggle(
+                        labels = stringArrayResource(R.array.irremote_modes).toList(),
+                        selectedIndex = state.mode.ordinal,
+                        onSelect = { actions.onSelectMode(IrMode.entries[it]) },
+                    )
+                    Spacer(Modifier.height(gap))
+                }
+            }
+            // 换来源（用户点的）时旧的一组淡出、新的一组淡入，高度平滑过渡；只按来源过渡，发送状态变化不触发
+            AnimatedContent(
+                targetState = state.mode,
+                modifier = Modifier.fillMaxWidth(),
+                transitionSpec = { motion.contentSwap() },
+                label = "irremote-mode",
+            ) { mode ->
+                Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(gap)) {
+                    if (mode == IrMode.LIBRARY) {
+                        // 频段、限制和用法的说明在它自己的列表那一层里
+                        IrLibraryContent(library, libraryActions)
+                    } else {
+                        BuiltInContent(mode, state, actions)
                     }
                 }
-            },
-        ) {
-            NoteBar(text = stringResource(R.string.irremote_failure, it), tone = NoteTone.Caution)
+            }
         }
-        NoteBar(
-            text = if (state.carrierRanges.isEmpty()) {
-                stringResource(R.string.irremote_ranges_none)
-            } else {
-                stringResource(R.string.irremote_ranges, formatRanges(state.carrierRanges))
-            },
-            label = stringResource(R.string.irremote_ranges_label),
-        )
-        NoteBar(text = stringResource(R.string.irremote_limits), label = stringResource(R.string.ui_note_limit))
-        NoteBar(text = stringResource(R.string.irremote_usage), label = stringResource(R.string.ui_note_usage))
     }
 }
 
+/** 内置键表、自定义码、Pronto 码三种来源的内容，和它们共用的三条说明。 */
 @Composable
-private fun BottomBar(state: IrRemoteUiState, actions: IrRemoteActions) {
+private fun BuiltInContent(mode: IrMode, state: IrRemoteUiState, actions: IrRemoteActions) {
+    val gap = ToolboxDimens.SectionGapCompact
+    // 发送失败的说明连同上面的间距一起展开、收起
+    FollowedBy(
+        value = state.failure,
+        gap = gap,
+        above = {
+            Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(gap)) {
+                when (mode) {
+                    IrMode.REMOTE -> RemoteSection(state, actions)
+                    IrMode.CUSTOM -> CustomSection(state, actions)
+                    IrMode.PRONTO -> ProntoSection(state, actions)
+                    IrMode.LIBRARY -> Unit
+                }
+            }
+        },
+    ) {
+        NoteBar(text = stringResource(R.string.irremote_failure, it), tone = NoteTone.Caution)
+    }
+    NoteBar(
+        text = if (state.carrierRanges.isEmpty()) {
+            stringResource(R.string.irremote_ranges_none)
+        } else {
+            stringResource(R.string.irremote_ranges, formatRanges(state.carrierRanges))
+        },
+        label = stringResource(R.string.irremote_ranges_label),
+    )
+    NoteBar(text = stringResource(R.string.irremote_limits), label = stringResource(R.string.ui_note_limit))
+    NoteBar(text = stringResource(R.string.irremote_usage), label = stringResource(R.string.ui_note_usage))
+}
+
+/**
+ * 底栏的主按钮，和旁边可选的「取消」。四种来源共用一个 [ToolActionRow] 调用点，换来源时按钮原地换字。
+ *
+ * @property text 按钮文字的字符串资源。
+ */
+private data class BarSpec(
+    val text: Int,
+    val onClick: () -> Unit,
+    val enabled: Boolean = true,
+    val active: Boolean = false,
+    val onCancel: (() -> Unit)? = null,
+)
+
+/** 底栏放什么；没有底栏时为 null（导入的遥控器的按键页签）。 */
+private fun barSpec(
+    state: IrRemoteUiState,
+    actions: IrRemoteActions,
+    library: IrLibraryUiState,
+    libraryActions: IrLibraryActions,
+): BarSpec? = when (state.mode) {
+    IrMode.REMOTE -> BarSpec(R.string.irremote_switch_profile, actions.onNextProfile)
+    IrMode.LIBRARY -> libraryBarSpec(library, libraryActions)?.let { BarSpec(it.text, it.onClick, it.enabled, it.active, it.onCancel) }
+    IrMode.CUSTOM, IrMode.PRONTO -> BarSpec(
+        if (state.sending) R.string.irremote_sending_button else R.string.irremote_send,
+        actions.onSend,
+        enabled = state.canSendOnce,
+        active = state.sending,
+    )
+}
+
+@Composable
+private fun BottomBar(bar: BarSpec) {
     val category = Category.LIGHT_COLOR.color
     ToolActionRow(
         primary = {
-            if (state.mode == IrMode.REMOTE) {
-                PrimaryActionButton(
-                    text = stringResource(R.string.irremote_switch_profile),
-                    onClick = actions.onNextProfile,
-                    modifier = Modifier.fillMaxWidth(),
-                )
-            } else {
-                PrimaryActionButton(
-                    text = stringResource(if (state.sending) R.string.irremote_sending_button else R.string.irremote_send),
-                    onClick = actions.onSend,
-                    modifier = Modifier.fillMaxWidth(),
-                    active = state.sending,
-                    activeContainerColor = category.container,
-                    activeContentColor = ToolboxTheme.colors.ink,
-                    enabled = state.canSendOnce,
-                )
-            }
+            PrimaryActionButton(
+                text = stringResource(bar.text),
+                onClick = bar.onClick,
+                modifier = Modifier.fillMaxWidth(),
+                active = bar.active,
+                activeContainerColor = category.container,
+                activeContentColor = ToolboxTheme.colors.ink,
+                enabled = bar.enabled,
+            )
+        },
+        secondary = if (bar.onCancel != null) {
+            { SecondaryActionButton(stringResource(R.string.irlibrary_cancel), bar.onCancel) }
+        } else {
+            null
         },
     )
 }
@@ -779,7 +873,7 @@ private val PreviewRanges = listOf(30_000..57_000)
 @Composable
 private fun IrPreviewFrame(state: IrRemoteUiState) {
     ToolboxTheme(reducedMotion = true) {
-        IrRemoteScreen(state, IrRemoteActions.Noop)
+        IrRemoteScreen(state, IrRemoteActions.Noop, IrLibraryUiState(carrierRanges = state.carrierRanges), IrLibraryActions.Noop)
     }
 }
 

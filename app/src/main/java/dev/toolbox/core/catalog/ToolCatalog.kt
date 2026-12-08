@@ -130,12 +130,6 @@ object ToolCatalog {
             implemented = true,
         ),
         Tool(
-            ToolId.IR_LIBRARY, R.string.tool_ir_library, R.string.tool_ir_library_blurb, LIGHT_COLOR, E,
-            requires = listOf(needs(Hardware.CONSUMER_IR)),
-            tag = R.string.tool_ir_library_tag,
-            implemented = true,
-        ),
-        Tool(
             ToolId.IR_SHUTTER, R.string.tool_ir_shutter, R.string.tool_ir_shutter_blurb, LIGHT_COLOR, E,
             requires = listOf(needs(Hardware.CONSUMER_IR)),
             tag = R.string.tool_ir_shutter_tag,
@@ -545,13 +539,8 @@ object ToolCatalog {
                 listOf(
                     ToolId.FLASHLIGHT, ToolId.COLOR_GENERATOR, ToolId.STROBE, ToolId.BARCODE,
                     ToolId.QR_TRANSFER,
-                ),
-            ),
-            // 放在最后：多数手机没有红外发射头，三张「本机不支持」的卡片不挡在常用的可见光工具前面
-            ToolSection(
-                R.string.section_ir, R.string.section_note_no_permission, R.string.section_ir,
-                listOf(
-                    ToolId.IR_REMOTE, ToolId.IR_LIBRARY, ToolId.IR_SHUTTER,
+                    // 红外也是发出，不另分一节；放在最后：多数手机没有红外发射头，「本机不支持」的卡片不挡在常用的可见光工具前面
+                    ToolId.IR_REMOTE, ToolId.IR_SHUTTER,
                 ),
             ),
         ),

@@ -34,7 +34,6 @@
     <string name="section_bt_nearby">蓝牙 · 周围设备</string>
     <string name="section_bt_peripheral">蓝牙 · 手机当外设</string>
     <string name="section_nfc">NFC</string>
-    <string name="section_ir">红外</string>
     <string name="section_note_motion_lab">室内步行轨迹需要身体活动权限</string>
     <string name="section_note_cell_wifi">信号地图不需要权限，其余需要定位权限</string>
     <string name="section_note_bt_nearby">需要附近设备或定位权限</string>
@@ -335,7 +334,7 @@
     <string name="tool_nfc_blurb">读写标签、交通卡余额</string>
     <string name="tool_ir_remote">红外遥控</string>
     <string name="tool_ir_remote_tag">需红外头</string>
-    <string name="tool_ir_remote_blurb">只发不收</string>
+    <string name="tool_ir_remote_blurb">内置键表，可导入码库</string>
     <string name="tool_cell_log">基站收集簿</string>
     <string name="tool_cell_log_blurb">连过的小区记一本</string>
     <string name="tool_signal_map">信号地图</string>
@@ -363,9 +362,6 @@
     <string name="tool_bank_card_blurb">卡组织、有效期、尾号</string>
     <string name="tool_passport">电子护照</string>
     <string name="tool_passport_blurb">读芯片里的资料并验签</string>
-    <string name="tool_ir_library">红外码库</string>
-    <string name="tool_ir_library_tag">需红外头</string>
-    <string name="tool_ir_library_blurb">导入遥控器文件，宏和定时</string>
     <string name="tool_ir_shutter">红外快门</string>
     <string name="tool_ir_shutter_tag">需红外头</string>
     <string name="tool_ir_shutter_blurb">相机无线快门，间隔拍摄</string>

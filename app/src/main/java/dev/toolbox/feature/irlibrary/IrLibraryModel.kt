@@ -6,7 +6,7 @@ import dev.toolbox.feature.irremote.planSend
 import dev.toolbox.ui.haptics.HapticKind
 import java.util.Locale
 
-// 红外码库的界面状态和由它算出来的东西（格子、读数、能不能发）。全是纯函数，测试和预览直接构造。
+// 红外遥控「导入」来源的界面状态和由它算出来的东西（格子、读数、能不能发）。全是纯函数，测试和预览直接构造。
 
 /** 遥控器这一层的三个页签。 */
 enum class RemoteTab { KEYS, MACROS, TIMER }
@@ -263,7 +263,7 @@ data class TimerState(
 data class MacroRun(val position: Int, val shot: Int, val total: Int)
 
 /**
- * 红外码库的界面状态（纯数据，预览里直接构造）。
+ * 红外遥控「导入」来源的界面状态（纯数据，预览里直接构造）。
  *
  * @property loaded 索引读完了。
  * @property open 打开的遥控器；在库这一层时为 null。

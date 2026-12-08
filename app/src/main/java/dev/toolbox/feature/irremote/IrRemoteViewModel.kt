@@ -18,8 +18,11 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 
-/** 三种发法：内置遥控器、自定义码、Pronto 码。 */
-enum class IrMode { REMOTE, CUSTOM, PRONTO }
+/**
+ * 码从哪来：内置键表、导入的遥控器文件、按协议填的自定义码、Pronto 码。顺序就是页面上来源切换的顺序。
+ * 「导入」这一来源的状态和发射在 `feature/irlibrary` 的 ViewModel 里，这里只记住选的是它。
+ */
+enum class IrMode { REMOTE, LIBRARY, CUSTOM, PRONTO }
 
 /**
  * 红外遥控的界面状态（纯数据，预览里直接构造）。派生的东西（面板布局、能不能发、解析结果）都由这些字段算出来。
@@ -65,7 +68,7 @@ data class IrRemoteUiState(
     /** 自定义码 / Pronto 页的「发送」能不能点。 */
     val canSendOnce: Boolean
         get() = when (mode) {
-            IrMode.REMOTE -> false
+            IrMode.REMOTE, IrMode.LIBRARY -> false
             IrMode.CUSTOM -> customPlan?.first != null
             IrMode.PRONTO -> prontoPlan?.first != null
         }
@@ -166,7 +169,7 @@ class IrRemoteViewModel(context: Context) : ViewModel() {
     fun sendOnce() {
         val s = _state.value
         val plan = when (s.mode) {
-            IrMode.REMOTE -> null
+            IrMode.REMOTE, IrMode.LIBRARY -> null
             IrMode.CUSTOM -> {
                 val code = s.custom.code ?: return
                 if (code.protocol.usesToggle()) toggle = !toggle

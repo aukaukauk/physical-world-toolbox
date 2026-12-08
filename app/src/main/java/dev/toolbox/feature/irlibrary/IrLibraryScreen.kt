@@ -2,7 +2,6 @@ package dev.toolbox.feature.irlibrary
 
 import android.content.ActivityNotFoundException
 import android.os.SystemClock
-import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
@@ -14,12 +13,8 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
@@ -33,31 +28,23 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
-import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.LifecycleEventObserver
-import androidx.lifecycle.compose.LocalLifecycleOwner
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.toolbox.R
 import dev.toolbox.core.appViewModel
 import dev.toolbox.core.catalog.Category
 import dev.toolbox.core.ir.IrTransmitter
-import dev.toolbox.core.nav.AppNavigator
+import dev.toolbox.feature.irremote.IrMode
+import dev.toolbox.feature.irremote.IrRemoteActions
+import dev.toolbox.feature.irremote.IrRemoteScreen
+import dev.toolbox.feature.irremote.IrRemoteUiState
 import dev.toolbox.feature.irremote.formatRanges
 import dev.toolbox.ui.color
 import dev.toolbox.ui.components.ControlCard
 import dev.toolbox.ui.components.FollowedBy
-import dev.toolbox.ui.components.InfoSheet
-import dev.toolbox.ui.components.InfoSheetRow
 import dev.toolbox.ui.components.InstrumentPanel
-import dev.toolbox.ui.components.KeepScreenOn
 import dev.toolbox.ui.components.NoteBar
 import dev.toolbox.ui.components.NoteTone
-import dev.toolbox.ui.components.PrimaryActionButton
-import dev.toolbox.ui.components.SecondaryActionButton
 import dev.toolbox.ui.components.StatusChip
 import dev.toolbox.ui.components.SwapPane
-import dev.toolbox.ui.components.ToolActionRow
-import dev.toolbox.ui.components.ToolScaffold
 import dev.toolbox.ui.components.pressable
 import dev.toolbox.ui.components.rememberLastNonNull
 import dev.toolbox.ui.haptics.ToggleHaptic
@@ -65,11 +52,14 @@ import dev.toolbox.ui.haptics.TransitionHaptic
 import dev.toolbox.ui.theme.ToolboxDimens
 import dev.toolbox.ui.theme.ToolboxTheme
 
-/** 红外码库入口。签名固定，导航图直接调用。 */
+/**
+ * 「导入」这一来源的 ViewModel。由红外遥控页创建，和内置键表的 ViewModel 各用各的发射头句柄、
+ * 各排各的队；换来源时红外遥控页会先让离开的那一边停下。
+ */
 @Composable
-fun IrLibraryRoute(nav: AppNavigator) {
+internal fun rememberIrLibraryViewModel(): IrLibraryViewModel {
     val context = LocalContext.current
-    val vm = appViewModel { _ ->
+    return appViewModel { _ ->
         val app = context.applicationContext
         IrLibraryViewModel(
             emitter = SystemLibraryEmitter(IrTransmitter(app)),
@@ -79,32 +69,18 @@ fun IrLibraryRoute(nav: AppNavigator) {
             untitled = { n -> app.getString(R.string.irlibrary_untitled, n) },
         )
     }
-    val state by vm.state.collectAsStateWithLifecycle()
+}
 
-    // 退到后台、锁屏、离开页面：停掉正在发的、宏和定时
-    val lifecycleOwner = LocalLifecycleOwner.current
-    DisposableEffect(lifecycleOwner, vm) {
-        val observer = LifecycleEventObserver { _, event -> if (event == Lifecycle.Event.ON_STOP) vm.stopAll() }
-        lifecycleOwner.lifecycle.addObserver(observer)
-        onDispose {
-            lifecycleOwner.lifecycle.removeObserver(observer)
-            vm.stopAll()
-        }
-    }
-    // 宏在执行、定时在走时保持亮屏：熄屏就会退到后台、停止
-    KeepScreenOn(state.keepAwake)
-    // 在遥控器里时返回键先回到列表
-    BackHandler(enabled = state.open != null) { vm.closeRemote() }
-
+/** 把 ViewModel 和系统文件选择器接成页面回调。顶栏返回、系统返回键由红外遥控页处理。 */
+@Composable
+internal fun rememberIrLibraryActions(vm: IrLibraryViewModel): IrLibraryActions {
+    val context = LocalContext.current
     // 系统文件选择器：.ir 没有登记的 MIME 类型，按 text/* 过滤会选不了，所以不过滤。读完即用，不拿持久授权
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) vm.import(ContentImportDocument(context.contentResolver, uri))
     }
-
-    IrLibraryScreen(
-        state = state,
-        actions = IrLibraryActions(
-            onBack = { if (state.open != null) vm.closeRemote() else nav.back() },
+    return remember(vm, picker) {
+        IrLibraryActions(
             onImport = {
                 try {
                     picker.launch(arrayOf("*/*"))
@@ -127,13 +103,12 @@ fun IrLibraryRoute(nav: AppNavigator) {
             onDeleteMacro = vm::deleteMacro,
             onTimerMinutes = vm::stepTimerMinutes,
             onToggleTimer = vm::toggleTimer,
-        ),
-    )
+        )
+    }
 }
 
-/** 页面的回调，打包成一个对象，预览里用 [IrLibraryActions.Noop]。 */
+/** 「导入」这一来源的回调，打包成一个对象，预览里用 [IrLibraryActions.Noop]。 */
 data class IrLibraryActions(
-    val onBack: () -> Unit,
     val onImport: () -> Unit,
     val onOpenRemote: (String) -> Unit,
     val onSelectTab: (RemoteTab) -> Unit,
@@ -152,123 +127,75 @@ data class IrLibraryActions(
     val onToggleTimer: () -> Unit,
 ) {
     companion object {
-        val Noop = IrLibraryActions({}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {})
+        val Noop = IrLibraryActions({}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {})
     }
 }
 
 /**
- * 红外码库页面（无状态）。两层：库（已导入的遥控器列表 + 导入）→ 遥控器（按键 / 宏 / 定时三个页签）。
- * 顶栏返回和系统返回键在遥控器里时先回到列表。
+ * 红外遥控页里「导入」这一来源的内容（无状态）。两层：库（已导入的遥控器列表 + 导入）→ 遥控器（按键 / 宏 / 定时三个页签）。
+ * 顶栏、说明卡、没有红外头时的提示和底栏都由红外遥控页画；底栏放什么见 [libraryBarSpec]。
  */
 @Composable
-fun IrLibraryScreen(state: IrLibraryUiState, actions: IrLibraryActions, modifier: Modifier = Modifier) {
-    var showInfo by rememberSaveable { mutableStateOf(false) }
-    val category = Category.LIGHT_COLOR.color
-    val colors = ToolboxTheme.colors
+internal fun IrLibraryContent(state: IrLibraryUiState, actions: IrLibraryActions, modifier: Modifier = Modifier) {
     // 宏开始执行、定时开始各一下，停下也一下（按状态出）
     ToggleHaptic(on = state.keepAwake, origin = "irlibrary")
     // 导入的结果：成功确认、失败拒绝
     // 按序号认「来了一条新结果」：连着两次一样的失败也各振一次
     TransitionHaptic(state.noticeSeq, origin = "irlibrary") { from, to -> noticeHaptic(from, to, state.notice) }
 
-    val open = state.open
-    val hasBottomBar = state.hasEmitter && !(open != null && state.tab == RemoteTab.KEYS)
-    ToolScaffold(
-        title = stringResource(R.string.tool_ir_library),
-        onBack = actions.onBack,
-        backContentDescription = stringResource(if (open != null) R.string.irlibrary_back_to_list else R.string.action_back),
+    val motion = ToolboxTheme.motion
+    // 遥控器退出的过渡期间 state.open 已经是 null、页签也回到了按键，格子随之清空；
+    // 退出的那一份整个按最后一次在遥控器里的状态画，免得淡出时格子消失、页签闪回
+    val shownState = rememberLastNonNull(state.takeIf { it.open != null })
+    AnimatedContent(
+        targetState = state.open != null,
         modifier = modifier,
-        onInfo = { showInfo = true },
-        infoContentDescription = stringResource(R.string.irlibrary_show_info),
-        sectionGap = ToolboxDimens.SectionGapCompact,
-        bottomBar = if (!hasBottomBar) null else {
-            { BottomBar(state, actions) }
-        },
-        overlay = {
-            InfoSheet(
-                visible = showInfo,
-                onDismiss = { showInfo = false },
-                accentColor = category.container,
-                title = stringResource(R.string.irlibrary_info_title),
-                closeContentDescription = stringResource(R.string.irlibrary_close_info),
-                rows = listOf(
-                    InfoSheetRow(stringResource(R.string.ui_info_does), stringResource(R.string.irlibrary_info_does)),
-                    InfoSheetRow(stringResource(R.string.ui_info_range), stringResource(R.string.irlibrary_info_range)),
-                    InfoSheetRow(stringResource(R.string.ui_info_caution), stringResource(R.string.irlibrary_info_caution)),
-                    InfoSheetRow(stringResource(R.string.ui_info_failure), stringResource(R.string.irlibrary_info_failure)),
-                ),
-            )
-        },
-    ) {
-        if (!state.hasEmitter) {
-            InstrumentPanel(containerColor = category.container, verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                StatusChip(stringResource(R.string.irlibrary_chip_unsupported))
-                Text(stringResource(R.string.irlibrary_no_emitter), style = ToolboxTheme.typography.bodyStrong, color = colors.ink)
-            }
-            NoteBar(text = stringResource(R.string.irlibrary_limits), label = stringResource(R.string.ui_note_limit))
-            return@ToolScaffold
-        }
-        val motion = ToolboxTheme.motion
-        // 遥控器退出的过渡期间 state.open 已经是 null、页签也回到了按键，格子随之清空；
-        // 退出的那一份整个按最后一次在遥控器里的状态画，免得淡出时格子消失、页签闪回
-        val shownState = rememberLastNonNull(state.takeIf { it.open != null })
-        AnimatedContent(
-            targetState = open != null,
-            transitionSpec = { motion.contentSwap() },
-            label = "irlibrary-layer",
-        ) { inRemote ->
-            SwapPane(ToolboxDimens.SectionGapCompact) {
-                val shownOpen = shownState?.open
-                if (inRemote && shownState != null && shownOpen != null) {
-                    RemotePane(shownState, shownOpen, actions)
-                } else {
-                    LibraryPane(state, actions)
-                }
+        transitionSpec = { motion.contentSwap() },
+        label = "irlibrary-layer",
+    ) { inRemote ->
+        SwapPane(ToolboxDimens.SectionGapCompact) {
+            val shownOpen = shownState?.open
+            if (inRemote && shownState != null && shownOpen != null) {
+                RemotePane(shownState, shownOpen, actions)
+            } else {
+                LibraryPane(state, actions)
             }
         }
     }
 }
 
-@Composable
-private fun BottomBar(state: IrLibraryUiState, actions: IrLibraryActions) {
-    val category = Category.LIGHT_COLOR.color
-    val ink = ToolboxTheme.colors.ink
-    val open = state.open
+/**
+ * 底栏的主按钮，和旁边可选的「取消」。
+ *
+ * @property text 按钮文字的字符串资源。
+ * @property onCancel 不为 null 时旁边多一个「取消」（正在编辑宏）。
+ */
+internal data class LibraryBarSpec(
+    val text: Int,
+    val onClick: () -> Unit,
+    val enabled: Boolean = true,
+    val active: Boolean = false,
+    val onCancel: (() -> Unit)? = null,
+)
+
+/** 「导入」这一来源的底栏放什么；遥控器的按键页签没有底栏，返回 null。 */
+internal fun libraryBarSpec(state: IrLibraryUiState, actions: IrLibraryActions): LibraryBarSpec? {
     val draft = state.draft
-    val primary: PrimarySpec = when {
-        open == null -> PrimarySpec(
+    return when {
+        state.open == null -> LibraryBarSpec(
             if (state.importing) R.string.irlibrary_importing else R.string.irlibrary_import,
             actions.onImport,
             enabled = state.canImport,
         )
-        state.macroRun != null -> PrimarySpec(R.string.irlibrary_stop, actions.onStopMacro, active = true)
-        state.tab == RemoteTab.MACROS && draft != null -> PrimarySpec(R.string.irlibrary_save_macro, actions.onSaveMacro, enabled = draft.canSave)
-        state.tab == RemoteTab.MACROS -> PrimarySpec(R.string.irlibrary_new_macro, actions.onNewMacro, enabled = state.canNewMacro)
-        state.timer.running -> PrimarySpec(R.string.irlibrary_timer_cancel, actions.onToggleTimer, active = true)
-        else -> PrimarySpec(R.string.irlibrary_timer_start, actions.onToggleTimer, enabled = state.canStartTimer)
+        state.tab == RemoteTab.KEYS -> null
+        state.macroRun != null -> LibraryBarSpec(R.string.irlibrary_stop, actions.onStopMacro, active = true)
+        state.tab == RemoteTab.MACROS && draft != null ->
+            LibraryBarSpec(R.string.irlibrary_save_macro, actions.onSaveMacro, enabled = draft.canSave, onCancel = actions.onCancelDraft)
+        state.tab == RemoteTab.MACROS -> LibraryBarSpec(R.string.irlibrary_new_macro, actions.onNewMacro, enabled = state.canNewMacro)
+        state.timer.running -> LibraryBarSpec(R.string.irlibrary_timer_cancel, actions.onToggleTimer, active = true)
+        else -> LibraryBarSpec(R.string.irlibrary_timer_start, actions.onToggleTimer, enabled = state.canStartTimer)
     }
-    val showCancel = open != null && state.tab == RemoteTab.MACROS && draft != null && state.macroRun == null
-    ToolActionRow(
-        primary = {
-            PrimaryActionButton(
-                text = stringResource(primary.text),
-                onClick = primary.onClick,
-                modifier = Modifier.fillMaxWidth(),
-                active = primary.active,
-                activeContainerColor = category.container,
-                activeContentColor = ink,
-                enabled = primary.enabled,
-            )
-        },
-        secondary = if (showCancel) {
-            { SecondaryActionButton(stringResource(R.string.irlibrary_cancel), actions.onCancelDraft) }
-        } else {
-            null
-        },
-    )
 }
-
-private data class PrimarySpec(val text: Int, val onClick: () -> Unit, val enabled: Boolean = true, val active: Boolean = false)
 
 // ── 库这一层 ──
 
@@ -428,10 +355,16 @@ private fun previewIndex(): LibraryIndex = LibraryIndex(
     ),
 )
 
+/** 预览整页：红外遥控页停在「导入」这一来源上。 */
 @Composable
 internal fun IrLibraryPreviewFrame(state: IrLibraryUiState) {
     ToolboxTheme(reducedMotion = true) {
-        IrLibraryScreen(state, IrLibraryActions.Noop)
+        IrRemoteScreen(
+            state = IrRemoteUiState(hasEmitter = state.hasEmitter, carrierRanges = state.carrierRanges, mode = IrMode.LIBRARY),
+            actions = IrRemoteActions.Noop,
+            library = state,
+            libraryActions = IrLibraryActions.Noop,
+        )
     }
 }
 
@@ -513,10 +446,6 @@ private fun IrLibraryTimerPreview() = IrLibraryPreviewFrame(
         timer = TimerState(target = CellKey.Signal(0), remainingMillis = 2_398_000),
     ),
 )
-
-@Preview(name = "没有红外发射头", widthDp = 390, heightDp = 844)
-@Composable
-private fun IrLibraryNoEmitterPreview() = IrLibraryPreviewFrame(IrLibraryUiState(hasEmitter = false))
 
 @Preview(name = "遥控器 · 按键 · 360 dp 大字", widthDp = 360, heightDp = 1900, fontScale = 1.3f)
 @Composable

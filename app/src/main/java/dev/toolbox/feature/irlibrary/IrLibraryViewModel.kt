@@ -70,7 +70,7 @@ fun readImport(document: ImportDocument): ImportRead = try {
 }
 
 /**
- * 红外码库。所有发射（点键的队列、宏、定时）都过同一把锁，同一时刻只发一段
+ * 红外遥控的「导入」来源。所有发射（点键的队列、宏、定时）都过同一把锁，同一时刻只发一段
  * （`ConsumerIrManager.transmit` 一次只能发一段）。页面离开、退到后台时页面调用 [stopAll]。只在主线程调用。
  *
  * @param nowMillis 单调时钟（真机上 `SystemClock::elapsedRealtime`），定时用。

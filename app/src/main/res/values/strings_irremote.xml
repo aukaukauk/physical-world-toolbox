@@ -4,20 +4,21 @@
     <string name="irremote_show_info">查看说明卡</string>
     <string name="irremote_info_title">说明卡</string>
     <string name="irremote_close_info">关闭说明卡</string>
-    <string name="irremote_info_does">用手机的红外发射头发出电视遥控信号：内置两套电视键表，也可以按协议填地址和命令，或者粘贴 Pronto 学习码。</string>
-    <string name="irremote_info_range">正对设备，几米以内。载波要落在本机发射头公布的频段里（页面上写着）。</string>
-    <string name="irremote_info_caution">只能发不能收：手机没有红外接收头，不能「学习」原来的遥控器。空调那种带状态的长码这一版不支持。</string>
-    <string name="irremote_info_failure">手机没有红外头；设备不是这两套键表对应的型号；没有对准、太远、隔着东西；阳光直射接收窗。</string>
+    <string name="irremote_info_does">用手机的红外发射头发遥控信号。码有四种来源：内置的两套电视键表；导入的遥控器文件（Flipper 的 .ir、IRDB 的 .csv）；按协议填地址和命令；粘贴 Pronto 学习码。导入的遥控器可以把几个键排成宏一次发完，或定时发送。</string>
+    <string name="irremote_info_range">正对设备，几米以内。载波要落在本机发射头公布的频段里（页面上写着），单个信号不能超过 2\u00A0秒。</string>
+    <string name="irremote_info_caution">只能发不能收：手机没有红外接收头，不能「学习」原来的遥控器。应用不联网，也不自带码库；各家码库的许可不同，使用前自行确认，只在自己的设备上用。宏和定时只在本页开着、屏幕亮着时有效；导入的键按住不会连发。</string>
+    <string name="irremote_info_failure">手机没有红外头；设备不是内置键表对应的型号；导入文件里的协议这一版不会发；载波不在本机频段；没有对准、太远、隔着东西；阳光直射接收窗。空调那种每次发整套状态的码，导入后能原样发，但改不了温度。</string>
 
     <string-array name="irremote_modes">
-        <item>遥控器</item>
-        <item>自定义码</item>
-        <item>Pronto 码</item>
+        <item>内置</item>
+        <item>导入</item>
+        <item>自定义</item>
+        <item>Pronto</item>
     </string-array>
 
     <!-- 没有红外头 -->
     <string name="irremote_no_emitter_chip">本机不支持</string>
-    <string name="irremote_no_emitter">本机没有红外发射头，红外遥控用不了。带红外头的手机一般在顶部边框上有一个小小的黑色窗口。</string>
+    <string name="irremote_no_emitter">本机缺少红外发射头，无法使用。带红外头的手机一般在顶部边框上有一个小小的黑色窗口。</string>
 
     <!-- 遥控器面板 -->
     <string name="irremote_profile_chip">%1$s%2$s · %3$s</string>
@@ -120,6 +121,6 @@
     <string name="irremote_ranges">本机红外头公布的载波频段：%1$s。常见遥控是 36–40\u00A0kHz。</string>
     <string name="irremote_ranges_none">系统没有公布本机红外头的载波频段。</string>
     <!-- 型号里的连字符是型号本身的写法 -->
-    <string name="irremote_limits" tools:ignore="TypographyDashes">只内置了两套电视键表（索尼 KDL-46W905A、三星 BN59-01315B，来自开源码库 Flipper-IRDB），换别的牌子、型号多半不行，可以用自定义码或 Pronto 码。手机没有红外接收头，不能学习原来的遥控器。空调这类带状态的长码这一版不支持。</string>
+    <string name="irremote_limits" tools:ignore="TypographyDashes">只内置了两套电视键表（索尼 KDL-46W905A、三星 BN59-01315B，来自开源码库 Flipper-IRDB），换别的牌子、型号多半不行，可以导入遥控器文件，或用自定义码、Pronto 码。手机没有红外接收头，不能学习原来的遥控器。</string>
     <string name="irremote_usage">红外头一般在手机顶部，对准设备的接收窗，距离几米以内。点一下发一次；按住按协议重复发，松手就停。离开本页或切到后台时立即停止。</string>
 </resources>

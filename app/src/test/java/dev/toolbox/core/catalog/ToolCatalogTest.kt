@@ -13,15 +13,15 @@ import org.junit.Test
 class ToolCatalogTest {
 
     @Test
-    fun `78 tools, one per id`() {
-        assertEquals(78, ToolCatalog.all.size)
+    fun `77 tools, one per id`() {
+        assertEquals(77, ToolCatalog.all.size)
         assertEquals(ToolId.entries.toSet(), ToolCatalog.all.map { it.id }.toSet())
     }
 
     @Test
     fun `tool counts per category`() {
         val expected = mapOf(
-            Category.LIGHT_COLOR to 13,
+            Category.LIGHT_COLOR to 12,
             Category.SOUND to 12,
             Category.MOTION to 10,
             Category.POSITION to 12,
@@ -141,7 +141,7 @@ class ToolCatalogTest {
             assertEquals("$category", ToolCatalog.inCategory(category).map { it.id }, sectioned)
         }
         fun counts(c: Category) = ToolCatalog.sections(c).map { it.tools.size }
-        assertEquals(listOf(5, 5, 3), counts(Category.LIGHT_COLOR))
+        assertEquals(listOf(5, 7), counts(Category.LIGHT_COLOR))
         assertEquals(listOf(6, 6), counts(Category.SOUND))
         assertEquals(listOf(4, 3, 3), counts(Category.MOTION))
         assertEquals(listOf(2, 7, 3), counts(Category.POSITION))
@@ -167,10 +167,9 @@ class ToolCatalogTest {
             R.string.section_emit to "发出",
             R.string.section_lab to "实验",
             R.string.section_ranging to "测距",
-            R.string.section_ir to "红外",
         )
         val string = { id: Int, args: Array<Any> -> String.format(fake.getValue(id), *args) }
-        assertEquals("13 个工具 · 5 个测量，5 个发出，3 个红外", ToolCatalog.header(Category.LIGHT_COLOR).format(string))
+        assertEquals("12 个工具 · 5 个测量，7 个发出", ToolCatalog.header(Category.LIGHT_COLOR).format(string))
         assertEquals("12 个工具 · 6 个测量，6 个发出", ToolCatalog.header(Category.SOUND).format(string))
         assertEquals("10 个工具", ToolCatalog.header(Category.MOTION).format(string))
         assertEquals("21 个工具", ToolCatalog.header(Category.WIRELESS).format(string))
@@ -208,7 +207,7 @@ class ToolCatalogTest {
         assertEquals(
             setOf(
                 ToolId.AR_MEASURE, ToolId.WIFI_RTT, ToolId.UWB_RANGING, ToolId.ALTITUDE_PRESSURE, ToolId.IR_REMOTE,
-                ToolId.NAV_MESSAGE, ToolId.DUAL_FREQ, ToolId.BLE_CS_RANGING, ToolId.READER_PROBE, ToolId.IR_LIBRARY,
+                ToolId.NAV_MESSAGE, ToolId.DUAL_FREQ, ToolId.BLE_CS_RANGING, ToolId.READER_PROBE,
                 ToolId.IR_SHUTTER,
             ),
             ToolCatalog.all.filter { it.tag != null }.map { it.id }.toSet(),

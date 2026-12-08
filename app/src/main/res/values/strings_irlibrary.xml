@@ -1,18 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- IrLibraryRoute 的文案。资源名用 irlibrary_ 前缀。 -->
+<!-- 红外遥控「导入」这一来源（feature/irlibrary）的文案。资源名用 irlibrary_ 前缀。 -->
 <resources xmlns:tools="http://schemas.android.com/tools">
-    <string name="irlibrary_show_info">查看说明卡</string>
-    <string name="irlibrary_info_title">说明卡</string>
-    <string name="irlibrary_close_info">关闭说明卡</string>
-    <string name="irlibrary_info_does">把别人整理好的遥控器文件导进来当遥控器用：Flipper 的 .ir 文件和 IRDB 的 .csv 码表。还能把几个键排成一串（宏）一次发完，或者定个时间到点再发。</string>
-    <string name="irlibrary_info_range">正对设备，几米以内。载波要落在本机红外头公布的频段里，单个信号不能超过 2\u00A0秒。</string>
-    <string name="irlibrary_info_caution">应用不联网，也不自带码库；各家码库的许可不一样，用之前自己看一眼。只在自己的设备上用。宏和定时只在这一页开着、屏幕亮着时有效。按住不会连发。</string>
-    <string name="irlibrary_info_failure">手机没有红外头；文件里的协议这一版不会发；载波不在本机频段；没对准、太远、隔着东西。空调那种每次发整套状态的码能原样发，但改不了温度。</string>
     <string name="irlibrary_back_to_list">返回遥控器列表</string>
 
-    <!-- 没有红外头 -->
-    <string name="irlibrary_chip_unsupported">本机不支持</string>
-    <string name="irlibrary_no_emitter">这台手机没有红外发射头，导入的遥控器发不出去。带红外头的手机一般在顶部边框上有一个小小的黑色窗口。</string>
 
     <!-- 库这一层 -->
     <string name="irlibrary_chip_loading">正在读取</string>

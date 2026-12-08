@@ -53,7 +53,6 @@ import dev.toolbox.feature.height.HeightRoute
 import dev.toolbox.feature.hid.HidRoute
 import dev.toolbox.feature.home.HomeRoute
 import dev.toolbox.feature.inputtest.InputTestRoute
-import dev.toolbox.feature.irlibrary.IrLibraryRoute
 import dev.toolbox.feature.irremote.IrRemoteRoute
 import dev.toolbox.feature.irshutter.IrShutterRoute
 import dev.toolbox.feature.level.LevelRoute
@@ -245,7 +244,6 @@ private fun ToolboxNavGraph(navController: NavHostController, spec: PageTransiti
         composable(Routes.READER_PROBE) { entry -> ReaderProbeRoute(nav = rememberNavigator(navController, entry)) }
         composable(Routes.BANK_CARD) { entry -> BankCardRoute(nav = rememberNavigator(navController, entry)) }
         composable(Routes.PASSPORT) { entry -> PassportRoute(nav = rememberNavigator(navController, entry)) }
-        composable(Routes.IR_LIBRARY) { entry -> IrLibraryRoute(nav = rememberNavigator(navController, entry)) }
         composable(Routes.IR_SHUTTER) { entry -> IrShutterRoute(nav = rememberNavigator(navController, entry)) }
         composable(Routes.WIFI_RTT) { entry -> WifiRttRoute(nav = rememberNavigator(navController, entry)) }
         composable(Routes.UWB) { entry -> UwbRoute(nav = rememberNavigator(navController, entry)) }

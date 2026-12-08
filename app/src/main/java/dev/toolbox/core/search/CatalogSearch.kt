@@ -56,7 +56,10 @@ private fun toolAliases(id: ToolId): List<String> = when (id) {
         "深圳通", "武汉通", "岭南通", "羊城通", "八达通", "西瓜卡",
         "Suica", "PASMO", "ICOCA", "Octopus", "T-money", "tmoney", "Cashbee", "EZ-Link", "ezlink", "NETS FlashPay", "Opal",
     )
-    ToolId.IR_REMOTE -> listOf("红外线", "遥控器", "infrared", "IR remote")
+    ToolId.IR_REMOTE -> listOf(
+        "红外线", "遥控器", "码库", "遥控器文件", "导入遥控器", "宏", "定时发送",
+        "infrared", "IR remote", "Flipper", "Pronto", "ir file", "macro",
+    )
     ToolId.BATTERY -> listOf("电量", "充电速度", "功率", "charging", "battery monitor")
     ToolId.USB -> listOf("串口", "摄像头", "USB host", "UVC")
     ToolId.SENSOR_LIST -> listOf("传感器清单", "硬件列表", "sensor list", "sensors")
@@ -91,7 +94,6 @@ private fun toolAliases(id: ToolId): List<String> = when (id) {
     ToolId.READER_PROBE -> listOf("观察模式", "轮询", "刷卡机", "observe mode", "POS")
     ToolId.BANK_CARD -> listOf("信用卡", "借记卡", "银联", "闪付", "bank card", "EMV", "Visa")
     ToolId.PASSPORT -> listOf("证件", "机读码", "passport", "MRZ", "ICAO")
-    ToolId.IR_LIBRARY -> listOf("遥控器文件", "导入遥控器", "宏", "定时发送", "Flipper", "ir file", "macro")
     ToolId.IR_SHUTTER -> listOf("相机遥控", "快门线", "延时摄影", "intervalometer", "camera shutter", "timelapse")
     ToolId.AUDIO_CHECK -> listOf("扬声器频响", "麦克风信息", "近超声", "audio check", "frequency response", "ultrasound")
     ToolId.INPUT_TEST -> listOf("手柄测试", "键盘测试", "游戏手柄", "摇杆", "按键冲突", "gamepad", "controller", "joystick", "keyboard")
