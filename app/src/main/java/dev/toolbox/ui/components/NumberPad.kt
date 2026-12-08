@@ -113,7 +113,7 @@ private fun RowScope.PadKey(onClick: () -> Unit, description: String?, content: 
 
 /** 删除键的图标：朝左的箭头形外框，里面一个叉。 */
 @Composable
-private fun BackspaceIcon(color: Color) {
+internal fun BackspaceIcon(color: Color) {
     Canvas(Modifier.size(26.dp, 20.dp)) {
         val stroke = Stroke(2.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round)
         val inset = stroke.width / 2
