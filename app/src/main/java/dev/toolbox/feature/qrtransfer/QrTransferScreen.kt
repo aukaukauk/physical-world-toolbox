@@ -522,10 +522,15 @@ private fun contentNoteText(note: ContentNote, send: SendUiState): String? = whe
 
 @Composable
 private fun LabeledOptions(label: String, labels: List<String>, selectedIndex: Int, onSelect: (Int) -> Unit) {
-    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        Text(label, style = ToolboxTheme.typography.label, color = ToolboxTheme.colors.inkSecondary)
-        OptionGroup(labels = labels, selectedIndex = selectedIndex, onSelect = onSelect, modifier = Modifier.fillMaxWidth())
-    }
+    // 不显示标签（小中大、5 8 12 一看就知道是什么），只给读屏当整组的名称
+    OptionGroup(
+        labels = labels,
+        selectedIndex = selectedIndex,
+        onSelect = onSelect,
+        modifier = Modifier
+            .fillMaxWidth()
+            .semantics { contentDescription = label },
+    )
 }
 
 /**
