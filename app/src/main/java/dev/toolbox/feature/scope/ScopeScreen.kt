@@ -36,7 +36,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.Offset
@@ -80,7 +79,6 @@ import dev.toolbox.ui.components.ReadingCard
 import dev.toolbox.ui.components.ReadingCardRow
 import dev.toolbox.ui.components.ReadingCardSize
 import dev.toolbox.ui.components.SecondaryActionButton
-import dev.toolbox.ui.components.StatusChip
 import dev.toolbox.ui.components.ToolActionRow
 import dev.toolbox.ui.components.ToolScaffold
 import dev.toolbox.ui.theme.ToolboxDimens
@@ -269,8 +267,8 @@ private fun scopeStatus(state: ScopeUiState): ScopeStatus {
 }
 
 /**
- * 主读数区：只有波形（4 × 4 格，中线加粗），四周留白一样。不画纵轴刻度和横轴（全屏时才有，时间窗看下面的时基）；
- * 没触发、冻结时采样不够时在波形左上角挂一个标签。点波形进全屏。
+ * 主读数区：只有波形（4 × 4 格，中线加粗），四周留白一样，不挂任何标签。不画纵轴刻度和横轴
+ * （全屏时才有，时间窗看下面的时基）；没触发等状态只念在读屏的描述里，全屏时写在横轴中间。点波形进全屏。
  */
 @Composable
 private fun ScopePanel(state: ScopeUiState, onFullscreen: () -> Unit) {
@@ -278,20 +276,16 @@ private fun ScopePanel(state: ScopeUiState, onFullscreen: () -> Unit) {
     val status = scopeStatus(state)
     val fullscreenLabel = stringResource(R.string.scope_fullscreen_action)
     InstrumentPanel(category.container) {
-        Box {
-            Waveform(
-                trace = state.trace,
-                scale = state.scale,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(WaveformHeight)
-                    .pressable(onClickLabel = fullscreenLabel, onClick = onFullscreen)
-                    .semantics { contentDescription = status.description },
-                zeroLine = true,
-            )
-            // 读屏在波形的描述里念状态，标签只给眼睛看
-            if (status.axis != null) StatusChip(status.axis, Modifier.align(Alignment.TopStart).clearAndSetSemantics { })
-        }
+        Waveform(
+            trace = state.trace,
+            scale = state.scale,
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(WaveformHeight)
+                .pressable(onClickLabel = fullscreenLabel, onClick = onFullscreen)
+                .semantics { contentDescription = status.description },
+            zeroLine = true,
+        )
     }
 }
 
