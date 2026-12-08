@@ -228,10 +228,12 @@ private fun PitchPanel(reading: PitchReading?, status: PitchStatus) {
             stringResource(R.string.pitch_no_reading_description, statusText)
         }
         Row(Modifier.fillMaxWidth().semantics(mergeDescendants = true) { contentDescription = description }) {
+            // 带升号的音名（A#2）更宽，放不下时字号缩小；行高仍按原字号占着，主读数区不随音名变矮
             NumericText(
                 text = note,
                 style = typography.readingHero,
                 color = colors.ink,
+                keepLineHeight = true,
                 modifier = Modifier
                     .weight(1f, fill = false)
                     .alignByBaseline(),
@@ -368,6 +370,15 @@ private fun PitchPreview(state: PitchUiState, permission: PermissionUiState = gr
 @Preview(name = "音调侦测 · 有读数", widthDp = 390, heightDp = 844)
 @Composable
 private fun PitchReadingPreview() = PitchPreview(PitchUiState(reading = sampleReading, status = PitchStatus.PITCHED))
+
+@Preview(name = "音调侦测 · 升号 A#2", widthDp = 390, heightDp = 844)
+@Composable
+private fun PitchSharpPreview() = PitchPreview(
+    PitchUiState(
+        reading = PitchReading(frequencyHz = 116.5, midi = 46, cents = -7.0, centsShown = -7, clarity = 0.91f),
+        status = PitchStatus.PITCHED,
+    ),
+)
 
 @Preview(name = "音调侦测 · 已锁定 · 442 Hz", widthDp = 390, heightDp = 844)
 @Composable

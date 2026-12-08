@@ -36,6 +36,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.Offset
@@ -79,6 +80,7 @@ import dev.toolbox.ui.components.ReadingCard
 import dev.toolbox.ui.components.ReadingCardRow
 import dev.toolbox.ui.components.ReadingCardSize
 import dev.toolbox.ui.components.SecondaryActionButton
+import dev.toolbox.ui.components.StatusChip
 import dev.toolbox.ui.components.ToolActionRow
 import dev.toolbox.ui.components.ToolScaffold
 import dev.toolbox.ui.theme.ToolboxDimens
@@ -267,48 +269,50 @@ private fun scopeStatus(state: ScopeUiState): ScopeStatus {
 }
 
 /**
- * 主读数区：波形（4 × 4 格），下面一行是横轴（0 到时间窗），异常时中间写一句状态，不另起一行。
- * 不画纵轴刻度（全屏时才有）；点波形进全屏。
+ * 主读数区：只有波形（4 × 4 格，中线加粗），四周留白一样。不画纵轴刻度和横轴（全屏时才有，时间窗看下面的时基）；
+ * 没触发、冻结时采样不够时在波形左上角挂一个标签。点波形进全屏。
  */
 @Composable
 private fun ScopePanel(state: ScopeUiState, onFullscreen: () -> Unit) {
     val category = Category.SOUND.color
     val status = scopeStatus(state)
     val fullscreenLabel = stringResource(R.string.scope_fullscreen_action)
-    InstrumentPanel(category.container, verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Waveform(
-            trace = state.trace,
-            scale = state.scale,
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(WaveformHeight)
-                .pressable(onClickLabel = fullscreenLabel, onClick = onFullscreen)
-                .semantics { contentDescription = status.description },
-        )
-        TimeAxisRow(timebase = state.timebase, status = status.axis)
+    InstrumentPanel(category.container) {
+        Box {
+            Waveform(
+                trace = state.trace,
+                scale = state.scale,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(WaveformHeight)
+                    .pressable(onClickLabel = fullscreenLabel, onClick = onFullscreen)
+                    .semantics { contentDescription = status.description },
+                zeroLine = true,
+            )
+            // 读屏在波形的描述里念状态，标签只给眼睛看
+            if (status.axis != null) StatusChip(status.axis, Modifier.align(Alignment.TopStart).clearAndSetSemantics { })
+        }
     }
 }
 
 /**
- * 横轴：左边 0、右边时间窗，中间是 [status]（可为空）。[unitWidth] 不为 null 时（全屏，左边有纵轴刻度）
- * 先留出纵轴那一栏，写纵轴的单位，横轴和波形左右对齐。
+ * 全屏时的横轴：左边 0、右边时间窗，中间是 [status]（可为空）。先留出纵轴那一栏（[unitWidth]），
+ * 写纵轴的单位，横轴和波形左右对齐。
  */
 @Composable
-private fun TimeAxisRow(timebase: Timebase, status: String?, unitWidth: Dp? = null) {
+private fun TimeAxisRow(timebase: Timebase, status: String?, unitWidth: Dp) {
     val category = Category.SOUND.color
     val typography = ToolboxTheme.typography
     val axis = remember(typography) { typography.numericAxis.copy(fontWeight = FontWeight.Bold) }
     Row(Modifier.fillMaxWidth().clearAndSetSemantics { }) {
-        if (unitWidth != null) {
-            Text(
-                text = stringResource(R.string.scope_axis_unit),
-                style = axis,
-                color = category.onContainerSecondary,
-                textAlign = TextAlign.End,
-                modifier = Modifier.width(unitWidth),
-            )
-            Spacer(Modifier.width(AxisGap))
-        }
+        Text(
+            text = stringResource(R.string.scope_axis_unit),
+            style = axis,
+            color = category.onContainerSecondary,
+            textAlign = TextAlign.End,
+            modifier = Modifier.width(unitWidth),
+        )
+        Spacer(Modifier.width(AxisGap))
         Row(Modifier.weight(1f), horizontalArrangement = Arrangement.SpaceBetween) {
             Text(stringResource(R.string.scope_axis_start), style = axis, color = category.onContainerSecondary)
             // 两头的刻度先量，状态用剩下的宽度，放不下时在中间折行
@@ -387,6 +391,7 @@ private fun ScopeFullscreen(visible: Boolean, state: ScopeUiState, onExit: () ->
                             .weight(1f)
                             .fillMaxHeight()
                             .semantics { contentDescription = status.description },
+                        zeroLine = true,
                     )
                 }
                 TimeAxisRow(timebase = state.timebase, status = status.axis, unitWidth = axisWidth)
@@ -469,7 +474,7 @@ private val FullscreenMargin = 24.dp
  * 尖峰不丢，也不会画出多余的斜线。超出上下边的部分裁掉。
  */
 @Composable
-private fun Waveform(trace: ScopeTrace?, scale: Float, modifier: Modifier = Modifier) {
+private fun Waveform(trace: ScopeTrace?, scale: Float, modifier: Modifier = Modifier, zeroLine: Boolean = false) {
     val colors = ToolboxTheme.colors
     val path = remember { Path() }
     // 波形的线型每帧都一样，按像素宽记住，不在绘制里每帧新建
@@ -483,7 +488,9 @@ private fun Waveform(trace: ScopeTrace?, scale: Float, modifier: Modifier = Modi
         }
         for (i in 1 until ScopeMath.DIVISIONS_Y) {
             val y = size.height * i / ScopeMath.DIVISIONS_Y
-            drawLine(colors.meterOff, Offset(0f, y), Offset(size.width, y), grid)
+            // 中线（0）可以画粗一点，作为波形上下对称的参照
+            val bold = zeroLine && i == ScopeMath.DIVISIONS_Y / 2
+            drawLine(colors.meterOff, Offset(0f, y), Offset(size.width, y), if (bold) grid * 2f else grid)
         }
         if (trace == null || trace.size < 2 || scale <= 0f) return@Canvas
         val mid = size.height / 2f
