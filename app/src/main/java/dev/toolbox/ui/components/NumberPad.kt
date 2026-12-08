@@ -1,5 +1,7 @@
 package dev.toolbox.ui.components
 
+import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.Canvas
@@ -17,6 +19,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -49,7 +52,8 @@ import dev.toolbox.ui.theme.ToolboxTheme
  *
  * 按键是白底圆角块，高至少 52 dp；普通点击不振。
  *
- * @param onDot 为 null 时不给小数点（整数），那一格空着。
+ * @param onDot 为 null 时不给小数点（整数）。
+ * @param onSign 不为 null 时多一个正负号键（正负都可能的量）。两个都没有时「0」左边那一格空着，两个都有时最后一行是四个键。
  */
 @Composable
 fun NumberPad(
@@ -57,6 +61,7 @@ fun NumberPad(
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
     onDot: (() -> Unit)? = null,
+    onSign: (() -> Unit)? = null,
 ) {
     val ink = ToolboxTheme.colors.ink
     Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(KeyGap)) {
@@ -66,13 +71,17 @@ fun NumberPad(
             }
         }
         Row(horizontalArrangement = Arrangement.spacedBy(KeyGap)) {
+            if (onSign != null) {
+                PadKey(onClick = onSign, description = stringResource(R.string.ui_pad_sign)) {
+                    Text("\u00B1", style = ToolboxTheme.typography.readingCard, color = ink)
+                }
+            }
             if (onDot != null) {
                 PadKey(onClick = onDot, description = stringResource(R.string.ui_pad_dot)) {
                     Text(".", style = ToolboxTheme.typography.readingCard, color = ink)
                 }
-            } else {
-                Spacer(Modifier.weight(1f))
             }
+            if (onSign == null && onDot == null) Spacer(Modifier.weight(1f))
             DigitKey(0, onDigit)
             PadKey(onClick = onBack, description = stringResource(R.string.ui_pad_delete)) { BackspaceIcon(ink) }
         }
@@ -127,6 +136,111 @@ private fun BackspaceIcon(color: Color) {
 }
 
 /**
+ * 一个页面上「正在改哪个数字、输到哪了」。页面上可以改的数字各有一个 [key]（一般是个枚举值），同一时刻只改一个。
+ *
+ * 用法：页面 `val pad = rememberNumberPadState()`；数字那里 `entry = pad.entryFor(key)`，点一下时
+ * `pad.open(key, NumberEntry.of(…)) { entry -> … 把 entry.value 夹到范围里交给 ViewModel … }`；
+ * 底部 `NumberPadBar(pad) { 原来的操作行 }`。预览里直接 `NumberPadState(key, entry)` 造一个正在输入的状态。
+ */
+@Stable
+class NumberPadState(key: Any? = null, entry: NumberEntry? = null) {
+    /** 正在改的那个数字。 */
+    var key: Any? by mutableStateOf(key)
+        private set
+
+    /** 已经输入的字符；为 null 是没在改。 */
+    var entry: NumberEntry? by mutableStateOf(entry)
+        private set
+
+    private var onDone: (NumberEntry) -> Unit = {}
+
+    val isOpen: Boolean get() = entry != null
+
+    /** [key] 这个数字正在输入的字符；没在改它时是 null。 */
+    fun entryFor(key: Any): NumberEntry? = entry.takeIf { this.key == key }
+
+    /** 开始改 [key]。[onDone] 在按「完成」、并且确实输入过东西时调用一次。 */
+    fun open(key: Any, entry: NumberEntry, onDone: (NumberEntry) -> Unit) {
+        this.key = key
+        this.entry = entry
+        this.onDone = onDone
+    }
+
+    /** 键盘按了一下：[change] 把现在的字符变成按完以后的。 */
+    fun type(change: (NumberEntry) -> NumberEntry) {
+        entry = entry?.let(change)
+    }
+
+    /** 按了「完成」。原来的值一下没动（[NumberEntry.fresh]）就只是收起，不把旧值再写一遍。 */
+    fun finish() {
+        val typed = entry
+        close()
+        if (typed != null && !typed.fresh) onDone(typed)
+    }
+
+    /** 放弃这次输入。 */
+    fun close() {
+        entry = null
+        onDone = {}
+    }
+}
+
+@Composable
+fun rememberNumberPadState(): NumberPadState = remember { NumberPadState() }
+
+/**
+ * 接着 [NumberPadState] 的底部操作区，放在 [ToolScaffold] 的 `bottomBar` 里：没在改数字时就是 [actions]
+ * （页面原来的操作行）；改数字时键盘展开，操作行换成「完成」「取消」，返回键也是取消。
+ *
+ * 正在改的时候页面原来的主操作（播放、停止）点不到，要先按「完成」或「取消」。
+ */
+@Composable
+fun NumberPadBar(state: NumberPadState, modifier: Modifier = Modifier, actions: @Composable () -> Unit) {
+    val motion = ToolboxTheme.motion
+    val entry = state.entry
+    BackHandler(enabled = state.isOpen, onBack = state::close)
+    NumberPadBar(
+        open = state.isOpen,
+        onDigit = { d -> state.type { it.digit(d) } },
+        onBack = { state.type { it.back() } },
+        modifier = modifier,
+        // 键盘收起的过程中 entry 已经是 null：按上一次的样子画，键不会在收起时少一个
+        onDot = if (rememberLast(entry) { it.maxDecimals > 0 }) ({ state.type { it.dot() } }) else null,
+        onSign = if (rememberLast(entry) { it.signed }) ({ state.type { it.toggleSign() } }) else null,
+    ) {
+        AnimatedContent(
+            targetState = state.isOpen,
+            transitionSpec = { motion.contentSwap() },
+            label = "pad-actions",
+        ) { open ->
+            if (open) {
+                ToolActionRow(
+                    primary = {
+                        PrimaryActionButton(
+                            text = stringResource(R.string.ui_pad_done),
+                            onClick = state::finish,
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                    },
+                    secondary = { SecondaryActionButton(text = stringResource(R.string.ui_pad_cancel), onClick = state::close) },
+                )
+            } else {
+                actions()
+            }
+        }
+    }
+}
+
+/** [entry] 不为 null 时取 [pick] 的结果并记住；为 null 时返回上一次记住的（没有过就是 false）。 */
+@Composable
+private fun rememberLast(entry: NumberEntry?, pick: (NumberEntry) -> Boolean): Boolean {
+    // 只在组合里读写的普通格子，不是状态：写它不引起重组
+    val last = remember { BooleanArray(1) }
+    if (entry != null) last[0] = pick(entry)
+    return last[0]
+}
+
+/**
  * 带数字键盘的底部操作区，放在 [ToolScaffold] 的 `bottomBar` 里：[open] 时键盘从操作行上方展开，
  * 收起时只剩 [actions]（通常是 [ToolActionRow]）。[actions] 始终是同一个调用点，按钮的变形和滑入过渡照常。
  *
@@ -140,6 +254,7 @@ fun NumberPadBar(
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
     onDot: (() -> Unit)? = null,
+    onSign: (() -> Unit)? = null,
     actions: @Composable () -> Unit,
 ) {
     val motion = ToolboxTheme.motion
@@ -166,6 +281,7 @@ fun NumberPadBar(
                 onDigit = onDigit,
                 onBack = onBack,
                 onDot = onDot,
+                onSign = onSign,
                 modifier = Modifier
                     .padding(bottom = PadGap)
                     .pointerInput(Unit) { detectTapGestures { } },
@@ -195,6 +311,7 @@ private fun NumberPadPreview() {
         Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             NumberPad(onDigit = { entry = entry.digit(it) }, onBack = { entry = entry.back() }, onDot = { entry = entry.dot() })
             NumberPad(onDigit = {}, onBack = {})
+            NumberPad(onDigit = {}, onBack = {}, onDot = {}, onSign = {})
         }
     }
 }

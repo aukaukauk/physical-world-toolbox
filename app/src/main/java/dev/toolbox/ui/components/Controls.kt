@@ -4,6 +4,7 @@ import android.icu.text.BreakIterator
 import android.icu.util.ULocale
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.waitForUpOrCancellation
@@ -24,6 +25,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
@@ -145,6 +147,12 @@ fun ControlCard(
  * - 读屏：两个按钮是「减小」「增大」（可改），中间的数值和说明合成一句，变化时自动播报（liveRegion）。
  * - 放在白卡片里用默认颜色；放在分类色主读数区里（频闪仪）时把 [valueStyle] 换成
  *   [dev.toolbox.ui.theme.ToolboxTypography.readingStepperLarge]、[captionColor] 换成分类的 `onContainerSecondary`。
+ * - **直接输入**：给了 [onValueClick] 时中间的数值可以点，页面在里面打开数字键盘（[NumberPadState.open]），
+ *   并把正在输入的字符传给 [entry]。输入时数值原位换成浅底里的数字，[entryUnit] 跟在浅底外面，
+ *   两边的按钮变灰（改完再按）。范围很小、或者只有固定几档的量不用给。
+ *
+ * @param entry 正在输入的字符（[NumberPadState.entryFor]）；为 null 是平时。
+ * @param entryUnit 输入时跟在数字后面的单位；[value] 里带着单位的传同一个单位，例如「dB」。
  */
 @Composable
 fun StepperRow(
@@ -160,31 +168,52 @@ fun StepperRow(
     captionColor: Color = ToolboxTheme.colors.inkSecondary,
     decrementContentDescription: String = stringResource(R.string.ui_decrease),
     incrementContentDescription: String = stringResource(R.string.ui_increase),
+    entry: NumberEntry? = null,
+    entryUnit: String? = null,
+    onValueClick: (() -> Unit)? = null,
 ) {
     // 每走一格（显示的值真的变了）一下；到头了值不变就不振。长按连发时由触感入口限到最密 50 ms 一下
     val stepHaptic = rememberChangeHaptic(value, HapticKind.STEP, "StepperRow")
+    val entering = stringResource(R.string.ui_number_entering)
+    val editLabel = stringResource(R.string.ui_number_edit)
+    // 开始输入时把这一行滚到键盘上方
+    val reveal = rememberEntryReveal(entry != null)
     Row(
-        modifier = modifier.fillMaxWidth(),
+        modifier = modifier.fillMaxWidth().bringIntoViewRequester(reveal),
         horizontalArrangement = Arrangement.spacedBy(12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        StepButton(ToolboxIcons.Minus, decrementContentDescription, canDecrement) {
+        StepButton(ToolboxIcons.Minus, decrementContentDescription, canDecrement && entry == null) {
             stepHaptic.noteAction()
             onDecrement()
         }
         Column(
             modifier = Modifier
                 .weight(1f)
-                .semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite },
+                .then(
+                    when {
+                        entry != null -> Modifier.entrySemantics(entry, entryUnit, listOfNotNull(entering, caption).joinToString("，"))
+                        onValueClick != null ->
+                            Modifier
+                                .clip(ToolboxTheme.shapes.swatch)
+                                .clickable(onClickLabel = editLabel, role = Role.Button, onClick = onValueClick)
+                                .semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite }
+                        else -> Modifier.semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite }
+                    },
+                ),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(2.dp),
         ) {
-            NumericText(value, style = valueStyle, color = valueColor, textAlign = TextAlign.Center)
+            if (entry != null) {
+                InlineNumberEntry(entry, entryUnit, style = valueStyle, color = valueColor)
+            } else {
+                NumericText(value, style = valueStyle, color = valueColor, textAlign = TextAlign.Center)
+            }
             if (caption != null) {
                 Text(caption, style = ToolboxTheme.typography.sectionLabel, color = captionColor, textAlign = TextAlign.Center)
             }
         }
-        StepButton(ToolboxIcons.Plus, incrementContentDescription, canIncrement) {
+        StepButton(ToolboxIcons.Plus, incrementContentDescription, canIncrement && entry == null) {
             stepHaptic.noteAction()
             onIncrement()
         }
@@ -868,6 +897,34 @@ private fun ControlsPreview() {
                     "12.0", "Hz · 720 次/分", {}, {},
                     valueStyle = ToolboxTheme.typography.readingStepperLarge,
                     captionColor = light.onContainerSecondary,
+                )
+            }
+        }
+    }
+}
+
+// 点一下中间的数值直接输入：平时、刚点开（旧值变淡）、正在输入（浅底只包数字，单位在外面，两边按钮变灰）
+@Preview(name = "步进器 · 直接输入", widthDp = 390, backgroundColor = 0xFFF4F2EE, showBackground = true)
+@Composable
+private fun StepperEntryPreview() {
+    ToolboxTheme(reducedMotion = true) {
+        val level = NumberEntry.of("-12", min = -36.0, max = 0.0, maxLength = 2)
+        Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            ControlCard(title = "电平") {
+                StepperRow(value = "−12 dB", caption = null, onDecrement = {}, onIncrement = {}, onValueClick = {})
+            }
+            ControlCard(title = "电平") {
+                StepperRow(value = "−12 dB", caption = null, onDecrement = {}, onIncrement = {}, entry = level, entryUnit = "dB", onValueClick = {})
+            }
+            ControlCard(title = "电平") {
+                StepperRow(
+                    value = "−12 dB",
+                    caption = null,
+                    onDecrement = {},
+                    onIncrement = {},
+                    entry = level.digit(2),
+                    entryUnit = "dB",
+                    onValueClick = {},
                 )
             }
         }

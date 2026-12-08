@@ -38,6 +38,9 @@ import dev.toolbox.ui.components.FollowedBy
 import dev.toolbox.ui.components.InfoSheet
 import dev.toolbox.ui.components.InfoSheetRow
 import dev.toolbox.ui.components.InstrumentPanel
+import dev.toolbox.ui.components.NumberEntry
+import dev.toolbox.ui.components.NumberPadBar
+import dev.toolbox.ui.components.NumberPadState
 import dev.toolbox.ui.components.OptionGroup
 import dev.toolbox.ui.components.PrimaryActionButton
 import dev.toolbox.ui.components.ReadingCard
@@ -48,8 +51,10 @@ import dev.toolbox.ui.components.SecondaryActionButton
 import dev.toolbox.ui.components.StepperRow
 import dev.toolbox.ui.components.ToolActionRow
 import dev.toolbox.ui.components.ToolScaffold
+import dev.toolbox.ui.components.rememberNumberPadState
 import dev.toolbox.ui.theme.ToolboxDimens
 import dev.toolbox.ui.theme.ToolboxTheme
+import kotlin.math.roundToInt
 
 /** 节拍器入口。签名固定，导航图直接调用。 */
 @Composable
@@ -78,6 +83,7 @@ fun MetronomeRoute(nav: AppNavigator) {
         onBack = nav::back,
         onToggle = vm::toggle,
         onStep = vm::step,
+        onEnterBpm = vm::enterBpm,
         onSelectMeter = vm::selectMeter,
         onSelectOutput = vm::selectOutput,
         onTap = vm::tap,
@@ -99,6 +105,8 @@ fun MetronomeScreen(
     onSelectOutput: (BeatOutput) -> Unit,
     onTap: () -> Unit,
     modifier: Modifier = Modifier,
+    onEnterBpm: (Int) -> Unit = {},
+    pad: NumberPadState = rememberNumberPadState(),
 ) {
     var showInfo by rememberSaveable { mutableStateOf(false) }
     val category = Category.SOUND.color
@@ -117,19 +125,21 @@ fun MetronomeScreen(
         infoContentDescription = stringResource(R.string.metronome_show_info),
         sectionGap = ToolboxDimens.SectionGapCompact,
         bottomBar = {
-            ToolActionRow(
-                primary = {
-                    PrimaryActionButton(
-                        text = stringResource(if (state.running) R.string.metronome_stop else R.string.metronome_start),
-                        onClick = onToggle,
-                        modifier = Modifier.fillMaxWidth(),
-                        active = state.running,
-                        activeContainerColor = category.container,
-                        activeContentColor = colors.ink,
-                    )
-                },
-                secondary = { SecondaryActionButton(text = stringResource(R.string.metronome_tap), onClick = onTap) },
-            )
+            NumberPadBar(pad) {
+                ToolActionRow(
+                    primary = {
+                        PrimaryActionButton(
+                            text = stringResource(if (state.running) R.string.metronome_stop else R.string.metronome_start),
+                            onClick = onToggle,
+                            modifier = Modifier.fillMaxWidth(),
+                            active = state.running,
+                            activeContainerColor = category.container,
+                            activeContentColor = colors.ink,
+                        )
+                    },
+                    secondary = { SecondaryActionButton(text = stringResource(R.string.metronome_tap), onClick = onTap) },
+                )
+            }
         },
         overlay = {
             InfoSheet(
@@ -159,6 +169,10 @@ fun MetronomeScreen(
                 captionColor = category.onContainerSecondary,
                 decrementContentDescription = stringResource(R.string.metronome_slower),
                 incrementContentDescription = stringResource(R.string.metronome_faster),
+                entry = pad.entryFor(BPM_FIELD),
+                onValueClick = {
+                    pad.open(BPM_FIELD, bpmEntry(settings.bpm)) { typed -> typed.value?.let { onEnterBpm(it.roundToInt()) } }
+                },
             )
             // 停下的原因（耳机拔出等）连同上面的间距一起展开、收起；指示灯本身是功能，不加过渡
             FollowedBy(
@@ -249,10 +263,15 @@ private fun BeatDots(meter: Meter, current: Int) {
 
 // ── 预览 ──
 
+private const val BPM_FIELD = "bpm"
+
+/** 速度从现在的值开始输入：整数，最多三位。超出 30–260 的在按「完成」时夹回去。 */
+private fun bpmEntry(bpm: Int): NumberEntry = NumberEntry(bpm.toString(), maxLength = 3)
+
 @Composable
-private fun MetronomePreview(state: MetronomeUiState, beat: BeatIndicator? = null) {
+private fun MetronomePreview(state: MetronomeUiState, beat: BeatIndicator? = null, pad: NumberPadState = NumberPadState()) {
     ToolboxTheme(reducedMotion = true) {
-        MetronomeScreen(state, { beat }, {}, {}, {}, {}, {}, {})
+        MetronomeScreen(state, { beat }, {}, {}, {}, {}, {}, {}, pad = pad)
     }
 }
 
@@ -276,3 +295,11 @@ private fun MetronomeNarrowPreview() = MetronomePreview(
         stopReason = StopReason.BECOMING_NOISY,
     ),
 )
+
+@Preview(name = "节拍器 · 刚点开速度", widthDp = 390, heightDp = 844)
+@Composable
+private fun MetronomeEntryPreview() = MetronomePreview(MetronomeUiState(), pad = NumberPadState(BPM_FIELD, bpmEntry(120)))
+
+@Preview(name = "节拍器 · 正在输入速度", widthDp = 390, heightDp = 844)
+@Composable
+private fun MetronomeTypingPreview() = MetronomePreview(MetronomeUiState(), pad = NumberPadState(BPM_FIELD, bpmEntry(120).digit(9).digit(6)))

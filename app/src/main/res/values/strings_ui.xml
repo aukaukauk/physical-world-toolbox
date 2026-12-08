@@ -7,9 +7,13 @@
 
     <!-- 数字键盘：两个没有文字的键，和收起键盘的两个按钮 -->
     <string name="ui_pad_dot">小数点</string>
+    <string name="ui_pad_sign">正负号</string>
     <string name="ui_pad_delete">删除</string>
     <string name="ui_pad_done">完成</string>
     <string name="ui_pad_cancel">取消</string>
+    <!-- 可以点开直接输入的读数：点击的说明、正在输入时读屏念的开头 -->
+    <string name="ui_number_edit">直接输入</string>
+    <string name="ui_number_entering">正在输入</string>
 
     <!-- 底部导航 -->
     <string name="ui_main_navigation">主导航</string>

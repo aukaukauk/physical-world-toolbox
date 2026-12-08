@@ -165,8 +165,10 @@ class NoiseGenViewModel(context: Context) : ViewModel() {
         settingsChanged()
     }
 
-    fun stepLevel(up: Boolean) {
-        val db = AudioLevel.stepDb(settings.value.levelDb, up)
+    fun stepLevel(up: Boolean) = enterLevel(AudioLevel.stepDb(settings.value.levelDb, up))
+
+    /** 直接输入的电平（已经夹到范围里）。 */
+    fun enterLevel(db: Int) {
         settings.update { it.copy(levelDb = db) }
         output.gain = AudioLevel.dbToGain(db.toDouble())
         settingsChanged()

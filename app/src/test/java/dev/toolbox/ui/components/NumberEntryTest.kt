@@ -2,6 +2,7 @@ package dev.toolbox.ui.components
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -68,5 +69,50 @@ class NumberEntryTest {
     fun `ignored keys keep the value selected`() {
         val bpm = NumberEntry("120")
         assertTrue(bpm.dot().fresh)
+    }
+
+    @Test
+    fun `a level that is never positive stays negative without a sign key`() {
+        val level = NumberEntry.of("−12", min = -36.0, max = 0.0)
+        assertEquals("12", level.text)
+        assertTrue(level.negative)
+        assertFalse(level.signed)
+        assertEquals("−12", level.display)
+        assertEquals(level, level.toggleSign())
+        val typed = level.type("20")
+        assertEquals("−20", typed.display)
+        assertEquals(-20.0, typed.value!!, 0.0)
+        // 「−0」就是 0
+        assertEquals(0.0, level.type("0").value!!, 0.0)
+        assertFalse(1.0 / level.type("0").value!! < 0)
+    }
+
+    @Test
+    fun `a value that can go either way gets a sign key`() {
+        val offset = NumberEntry.of("-3.5", min = -20.0, max = 20.0, maxDecimals = 1)
+        assertTrue(offset.signed)
+        assertTrue(offset.negative)
+        val flipped = offset.toggleSign()
+        assertFalse(flipped.negative)
+        // 换符号不算开始输入：数字还在，下一下按键照样整段替换
+        assertTrue(flipped.fresh)
+        assertEquals("3.5", flipped.display)
+        assertEquals("−7", offset.type("7").display)
+        assertEquals(7.0, flipped.type("7").value!!, 0.0)
+    }
+
+    @Test
+    fun `a positive range has no sign`() {
+        val bpm = NumberEntry.of("120", min = 30.0, max = 260.0)
+        assertFalse(bpm.negative)
+        assertFalse(bpm.signed)
+        assertEquals(96.0, bpm.type("96").value!!, 0.0)
+    }
+
+    @Test
+    fun `empty or dangling input has no value`() {
+        assertNull(hz.back().value)
+        assertEquals(0.0, hz.dot().value!!, 0.0)
+        assertEquals(440.0, hz.value!!, 0.0)
     }
 }
