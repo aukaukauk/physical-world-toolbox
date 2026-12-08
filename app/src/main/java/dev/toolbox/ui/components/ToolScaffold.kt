@@ -37,6 +37,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -339,11 +340,15 @@ private fun ScrollingBody(
                     .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))
                     .then(if (blurs) Modifier.topSpace(space) else Modifier)
                     .padding(start = ToolboxDimens.ScreenPadding, top = sectionGap, end = ToolboxDimens.ScreenPadding)
-                    .bottomSpace(bottomPadding, hasBar, safeBottom),
+                    .bottomSpace(bottomPadding, hasBar, safeBottom)
+                    .contentRoom(space),
                 verticalArrangement = Arrangement.spacedBy(sectionGap),
             ) {
                 // 内容里面的滚动容器（横向列表之类）照常用外面的规则
-                CompositionLocalProvider(LocalBringIntoViewSpec provides parentSpec) { content() }
+                CompositionLocalProvider(
+                    LocalBringIntoViewSpec provides parentSpec,
+                    LocalBarSpace provides space,
+                ) { content() }
             }
         }
     }
@@ -425,6 +430,55 @@ private class FloatingBarSpace {
 
     /** 内容列底部被操作行挡住、要留出来的高度；没有操作行时为 0（底部留白另算）。 */
     val obscuredPx: Int get() = if (barPx > 0) barPx + gapPx else 0
+
+    /** 内容列不滚动时一屏里能用的高度：滚动区去掉顶栏、上下留白和操作行。[contentRoom] 写，[FillViewport] 读。 */
+    var roomPx by mutableIntStateOf(0)
+}
+
+/** 内容里的 [FillViewport] 从这里拿一屏的高度和块间距。 */
+private val LocalBarSpace = staticCompositionLocalOf<FloatingBarSpace?> { null }
+
+/**
+ * 记下内容列一屏里能用的高度（[FloatingBarSpace.roomPx]），放在内容列所有留白的里面。
+ * 滚动区把视口高度当最小高度传下来，一路减掉留白，到这里正好是这个数；在量内容之前写好。
+ */
+private fun Modifier.contentRoom(space: FloatingBarSpace): Modifier =
+    layout { measurable, constraints ->
+        space.roomPx = constraints.minHeight
+        val placeable = measurable.measure(constraints)
+        layout(placeable.width, placeable.height) { placeable.placeRelative(0, 0) }
+    }
+
+/**
+ * 把 [ToolScaffold] 的内容撑满一屏：[below] 的几块照自己的高度排，[stretch] 占掉一屏里剩下的高度，
+ * 最后一块正好落在操作行上方（键盘这类要用手指够的东西放在 [below] 的最后）。
+ * 内容本来就比一屏高时（窄屏大字）[stretch] 保持自己的高度，整页照常滚动。
+ *
+ * [stretch] 拿到的是最小高度，里面的内容自己决定在多出来的高度里怎么放。各块之间是骨架的块间距。
+ * 要直接放在内容列里，并且是里面唯一的一块；不在 [ToolScaffold] 里时（预览）[stretch] 不撑高。
+ */
+@Composable
+fun FillViewport(stretch: @Composable () -> Unit, modifier: Modifier = Modifier, below: @Composable () -> Unit) {
+    val space = LocalBarSpace.current
+    Layout(contents = listOf(stretch, below), modifier = modifier) { (stretchMeasurables, belowMeasurables), constraints ->
+        val gap = space?.gapPx ?: 0
+        val loose = constraints.copy(minHeight = 0)
+        val rest = belowMeasurables.map { it.measure(loose) }
+        val restHeight = rest.sumOf { it.height + gap }
+        val room = ((space?.roomPx ?: 0) - restHeight).coerceIn(0, loose.maxHeight)
+        val tops = stretchMeasurables.map { it.measure(loose.copy(minHeight = room)) }
+        val topHeight = tops.maxOfOrNull { it.height } ?: 0
+        val width = if (constraints.hasBoundedWidth) constraints.maxWidth else (tops + rest).maxOfOrNull { it.width } ?: 0
+        layout(width, topHeight + restHeight) {
+            tops.forEach { it.placeRelative(0, 0) }
+            var y = topHeight
+            rest.forEach {
+                y += gap
+                it.placeRelative(0, y)
+                y += it.height
+            }
+        }
+    }
 }
 
 /**
