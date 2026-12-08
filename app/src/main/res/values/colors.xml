@@ -1,7 +1,10 @@
 <resources>
     <color name="background">#FFF4F2EE</color>
 
-    <!-- 应用图标自己的两个颜色，不跟界面配色走：深墨色的底，薄荷绿的图形 -->
-    <color name="ic_launcher_background">#FF14181F</color>
-    <color name="ic_launcher_mark">#FF91DCBB</color>
+    <!-- 应用图标的颜色，和界面配色（ui/theme/Color.kt）取同样的值：暖白的底，三个分类色的方块，灰蓝的圆 -->
+    <color name="ic_launcher_background">#FFF4F2EE</color>
+    <color name="ic_launcher_tile_light">#FFE8D397</color>
+    <color name="ic_launcher_tile_sound">#FFEDBCAD</color>
+    <color name="ic_launcher_tile_position">#FFA9CEEE</color>
+    <color name="ic_launcher_dot">#FF41517C</color>
 </resources>
