@@ -3,12 +3,12 @@ package dev.toolbox.feature.tonegen
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -34,7 +34,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
@@ -48,6 +47,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringArrayResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
@@ -70,6 +70,7 @@ import dev.toolbox.core.nav.AppNavigator
 import dev.toolbox.ui.color
 import dev.toolbox.ui.components.ControlCard
 import dev.toolbox.ui.components.FollowedBy
+import dev.toolbox.ui.components.HeroReading
 import dev.toolbox.ui.components.InfoSheet
 import dev.toolbox.ui.components.InfoSheetRow
 import dev.toolbox.ui.components.InstrumentPanel
@@ -79,8 +80,6 @@ import dev.toolbox.ui.components.ReadingCard
 import dev.toolbox.ui.components.ReadingCardRow
 import dev.toolbox.ui.components.ReadingCardSize
 import dev.toolbox.ui.components.SecondaryActionButton
-import dev.toolbox.ui.components.SmallPillButton
-import dev.toolbox.ui.components.StatusChip
 import dev.toolbox.ui.components.StepperRow
 import dev.toolbox.ui.components.ToolActionRow
 import dev.toolbox.ui.components.ToolScaffold
@@ -104,7 +103,6 @@ fun ToneGenRoute(nav: AppNavigator) {
         onBack = nav::back,
         onToggle = vm::toggle,
         onStep = vm::step,
-        onA4 = vm::resetToA4,
         onSelectWaveform = vm::selectWaveform,
         onStepLevel = vm::stepLevel,
         onAskFrequency = vm::askFrequency,
@@ -119,7 +117,6 @@ fun ToneGenScreen(
     onBack: () -> Unit,
     onToggle: () -> Unit,
     onStep: (up: Boolean) -> Unit,
-    onA4: () -> Unit,
     onSelectWaveform: (Waveform) -> Unit,
     onStepLevel: (up: Boolean) -> Unit,
     onAskFrequency: (Boolean) -> Unit,
@@ -155,7 +152,6 @@ fun ToneGenScreen(
                         activeContentColor = colors.ink,
                     )
                 },
-                secondary = { SecondaryActionButton(text = stringResource(R.string.tonegen_a4), onClick = onA4) },
             )
         },
         overlay = {
@@ -177,39 +173,17 @@ fun ToneGenScreen(
             }
         },
     ) {
+        val typeLabel = stringResource(R.string.tonegen_type)
         InstrumentPanel(containerColor = category.container, verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            // 顶上一行：左边是「这样放不出来 / 听不见」的提醒（由频率、电平和输出路由决定，最要紧的一条），右边是输入频率。
-            // 没有提醒时标签也占着高度（看不见），主读数区不跳
-            val warning = ToneWarning.entries.firstOrNull { it in state.warnings }
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                StatusChip(
-                    stringResource(
-                        when (warning) {
-                            ToneWarning.LOW_ON_SPEAKER -> R.string.tonegen_tag_low
-                            ToneWarning.LOUD -> R.string.tonegen_tag_loud
-                            ToneWarning.HIGH_FREQUENCY, null -> R.string.tonegen_tag_high
-                        },
-                    ),
-                    modifier = if (warning != null) Modifier else Modifier.alpha(0f).clearAndSetSemantics { },
-                )
-                Spacer(Modifier.weight(1f))
-                SmallPillButton(text = stringResource(R.string.tonegen_type), onClick = { onAskFrequency(true) })
-            }
-            StepperRow(
+            // 大读数「440.0 Hz」，点一下直接输入频率
+            HeroReading(
                 value = ToneMath.formatHz(state.hz),
-                caption = when {
-                    note == null -> stringResource(R.string.tonegen_caption, missing)
-                    note.cents == 0 -> stringResource(R.string.tonegen_caption, note.label)
-                    else -> stringResource(R.string.tonegen_caption_cents, note.label, ToneMath.formatCents(note.cents))
-                },
-                onDecrement = { onStep(false) },
-                onIncrement = { onStep(true) },
-                canDecrement = state.canStepDown,
-                canIncrement = state.canStepUp,
-                valueStyle = typography.readingStepperLarge,
-                captionColor = category.onContainerSecondary,
-                decrementContentDescription = stringResource(R.string.tonegen_lower),
-                incrementContentDescription = stringResource(R.string.tonegen_higher),
+                unit = stringResource(R.string.tonegen_hz),
+                style = typography.readingPanelCompact,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(ToolboxTheme.shapes.swatch)
+                    .clickable(onClickLabel = typeLabel, role = Role.Button) { onAskFrequency(true) },
             )
             // 停下的原因（耳机拔出等）连同上面的间距一起展开、收起
             FollowedBy(
@@ -219,6 +193,19 @@ fun ToneGenScreen(
             ) {
                 Text(stringResource(it), style = typography.bodyStrong, color = colors.ink)
             }
+        }
+        // 「+」「−」按半音走，中间写音名；不在半音上时下面写差多少音分
+        ControlCard(title = stringResource(R.string.tonegen_note)) {
+            StepperRow(
+                value = note?.label ?: missing,
+                caption = note?.cents?.takeIf { it != 0 }?.let { stringResource(R.string.tonegen_cents, ToneMath.formatCents(it)) },
+                onDecrement = { onStep(false) },
+                onIncrement = { onStep(true) },
+                canDecrement = state.canStepDown,
+                canIncrement = state.canStepUp,
+                decrementContentDescription = stringResource(R.string.tonegen_lower),
+                incrementContentDescription = stringResource(R.string.tonegen_higher),
+            )
         }
         ControlCard(title = stringResource(R.string.tonegen_waveform_title)) {
             OptionGroup(
@@ -240,7 +227,6 @@ fun ToneGenScreen(
             )
         }
         ReadingCardRow {
-            ReadingCard(stringResource(R.string.tonegen_note), note?.label ?: missing, size = ReadingCardSize.Small)
             ReadingCard(stringResource(R.string.tonegen_period), ToneMath.formatPeriod(state.hz), size = ReadingCardSize.Small)
             ReadingCard(
                 stringResource(R.string.tonegen_output),
@@ -402,7 +388,7 @@ private object DecimalInput : InputTransformation {
 @Composable
 private fun TonePreview(state: ToneGenUiState) {
     ToolboxTheme(reducedMotion = true) {
-        ToneGenScreen(state, {}, {}, {}, {}, {}, {}, {}, {})
+        ToneGenScreen(state, {}, {}, {}, {}, {}, {}, {})
     }
 }
 

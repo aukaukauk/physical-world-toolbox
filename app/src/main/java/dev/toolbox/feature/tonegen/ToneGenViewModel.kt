@@ -87,8 +87,6 @@ class ToneGenViewModel(context: Context) : ViewModel() {
 
     fun step(up: Boolean) = setHz(ToneMath.step(settings.value.hz, up))
 
-    fun resetToA4() = setHz(ToneMath.A4_HZ)
-
     /** 键入的频率；关掉输入卡。 */
     fun enterHz(hz: Double) {
         settings.update { it.copy(askingFrequency = false) }
