@@ -299,7 +299,6 @@ private fun ListContent(state: CellLogUiState, permission: PermissionUiState, ac
         ReadingCard(
             stringResource(R.string.celllog_card_today),
             if (loaded) state.newToday.toString() else missing,
-            dark = true,
             size = ReadingCardSize.Small,
         )
         ReadingCard(stringResource(R.string.celllog_card_located), if (loaded) state.located.toString() else missing, size = ReadingCardSize.Small)

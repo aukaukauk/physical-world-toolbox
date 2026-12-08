@@ -477,7 +477,7 @@ private fun HostRow(host: HidHost, connecting: Boolean, enabled: Boolean, onClic
 private fun PresenterKeys(actions: HidActions) {
     ReadingCardRow {
         KeyCard(R.string.hid_key_page_up, R.string.hid_page_up) { actions.onKey(HidKeys.PAGE_UP, 0) }
-        KeyCard(R.string.hid_key_page_down, R.string.hid_page_down, dark = true) { actions.onKey(HidKeys.PAGE_DOWN, 0) }
+        KeyCard(R.string.hid_key_page_down, R.string.hid_page_down) { actions.onKey(HidKeys.PAGE_DOWN, 0) }
     }
     ReadingCardRow {
         KeyCard(R.string.hid_key_f5, R.string.hid_slideshow_start, size = ReadingCardSize.Small) { actions.onKey(HidKeys.F5, 0) }
@@ -494,7 +494,7 @@ private fun MediaKeys(actions: HidActions) {
         KeyCard(R.string.hid_key_previous, R.string.hid_previous_track, size = ReadingCardSize.Small) {
             actions.onMedia(ConsumerKeys.PREVIOUS_TRACK)
         }
-        KeyCard(R.string.hid_key_play, R.string.hid_play_pause, dark = true, size = ReadingCardSize.Small) {
+        KeyCard(R.string.hid_key_play, R.string.hid_play_pause, size = ReadingCardSize.Small) {
             actions.onMedia(ConsumerKeys.PLAY_PAUSE)
         }
         KeyCard(R.string.hid_key_next, R.string.hid_next_track, size = ReadingCardSize.Small) {
@@ -522,7 +522,6 @@ private fun MediaKeys(actions: HidActions) {
 private fun KeyCard(
     key: Int,
     label: Int,
-    dark: Boolean = false,
     size: ReadingCardSize = ReadingCardSize.Medium,
     caption: Int? = null,
     onClick: () -> Unit,
@@ -530,7 +529,6 @@ private fun KeyCard(
     ReadingCard(
         label = stringResource(key),
         value = stringResource(label),
-        dark = dark,
         size = size,
         numeric = false,
         caption = caption?.let { stringResource(it) },

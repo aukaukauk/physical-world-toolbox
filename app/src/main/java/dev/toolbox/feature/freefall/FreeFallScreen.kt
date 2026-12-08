@@ -175,7 +175,6 @@ fun FreeFallScreen(
             ReadingCard(
                 label = stringResource(R.string.freefall_card_time),
                 value = result?.let { FreeFallMath.formatThree(it.fallSeconds) } ?: missing,
-                dark = true,
                 size = ReadingCardSize.Small,
                 caption = stringResource(R.string.freefall_unit_seconds),
             )

@@ -170,7 +170,6 @@ fun PitchScreen(
             ReadingCard(
                 label = stringResource(R.string.pitch_deviation),
                 value = reading?.let { PitchMath.formatCents(it.centsShown) } ?: missing,
-                dark = true,
                 size = ReadingCardSize.Small,
                 // 单位写在说明行，标签只写「偏差」，三格标签都是一行，读数对齐
                 caption = stringResource(R.string.pitch_cents_axis_label),

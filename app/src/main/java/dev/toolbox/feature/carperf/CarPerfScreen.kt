@@ -270,7 +270,6 @@ private fun AccelCards(result: AccelResult?) {
         ReadingCard(
             label = stringResource(R.string.carperf_accel_100),
             value = result?.t100?.let { stringResource(R.string.carperf_seconds_value, PerfMath.formatSeconds(it)) } ?: missing,
-            dark = true,
             size = ReadingCardSize.Small,
         )
         ReadingCard(
@@ -297,7 +296,6 @@ private fun BrakeCards(result: BrakeResult?) {
                 ?: stringResource(R.string.carperf_brake_100),
             value = result?.let { stringResource(R.string.carperf_meters_value, PerfMath.formatMeters(it.distanceFrom100 ?: it.distance)) }
                 ?: missing,
-            dark = true,
             size = ReadingCardSize.Small,
             caption = below100?.let { stringResource(R.string.carperf_brake_folded, PerfMath.formatMeters(it.folded100)) },
         )
@@ -325,7 +323,6 @@ private fun CornerCards(result: CornerResult?, headingKnown: Boolean) {
         ReadingCard(
             label = stringResource(R.string.carperf_peak),
             value = result?.let { stringResource(R.string.carperf_g_value, PerfMath.formatG(it.peakG)) } ?: missing,
-            dark = true,
             size = ReadingCardSize.Small,
         )
         ReadingCard(

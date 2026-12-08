@@ -203,7 +203,6 @@ fun SpectrumScreen(
             ReadingCard(
                 label = stringResource(R.string.spectrum_peak_frequency),
                 value = peak?.let { frequencyText(it.frequencyHz) } ?: missing,
-                dark = true,
                 size = ReadingCardSize.Small,
             )
             ReadingCard(

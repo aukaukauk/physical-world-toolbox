@@ -29,7 +29,7 @@ class ToolboxColors internal constructor(
     val inkSecondary: Color,
     /** 深色块（[inkFill]）上的主文字（白）。 */
     val onInk: Color,
-    /** 深色块上的次要文字，例如深色读数卡的标签。inkFill 上 5.8:1。 */
+    /** 深色块上的次要文字，例如说明卡和校准卡里的说明。inkFill 上 5.8:1。 */
     val onInkSecondary: Color,
     /** 分段切换的底槽、浅灰标签的底色。 */
     val track: Color,

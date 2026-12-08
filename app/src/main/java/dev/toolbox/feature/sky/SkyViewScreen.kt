@@ -234,7 +234,6 @@ private fun SkyContent(state: SkyViewUiState, integrity: IntegrityUiState, onRes
             ReadingCard(
                 stringResource(R.string.sky_used),
                 if (state.received) state.usedCount.toString() else missing,
-                dark = true,
             )
             ReadingCard(stringResource(R.string.sky_visible), if (state.received) state.visibleCount.toString() else missing)
             ReadingCard(

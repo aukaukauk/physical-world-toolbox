@@ -308,7 +308,6 @@ private fun Tiles(state: CellSignalUiState) {
         ReadingCard(
             label = stringResource(qualityTileLabel(rat)),
             value = primary?.quality?.let { stringResource(R.string.cellsignal_db, signed(it)) } ?: missing,
-            dark = true,
             size = ReadingCardSize.Small,
         )
         ReadingCard(

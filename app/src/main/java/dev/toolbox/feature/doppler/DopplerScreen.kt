@@ -234,7 +234,6 @@ fun DopplerScreen(
             ReadingCard(
                 stringResource(R.string.doppler_max_approach),
                 state.maxApproachText?.let { stringResource(R.string.doppler_speed_value, it) } ?: missing,
-                dark = true,
                 size = ReadingCardSize.Small,
             )
             ReadingCard(

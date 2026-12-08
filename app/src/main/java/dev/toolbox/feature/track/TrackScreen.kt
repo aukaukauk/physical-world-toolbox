@@ -251,7 +251,7 @@ internal fun TrackScreen(
         if (problem != null) lastProblem[0] = problem
         Column {
             ReadingCardRow {
-                ReadingCard(stringResource(R.string.track_distance), TrackFormat.distance(state.distanceMeters), dark = true, size = ReadingCardSize.Small)
+                ReadingCard(stringResource(R.string.track_distance), TrackFormat.distance(state.distanceMeters), size = ReadingCardSize.Small)
                 ReadingCard(stringResource(R.string.track_area), TrackFormat.area(shape.areaSquareMeters), size = ReadingCardSize.Small, caption = areaCaption)
                 ReadingCard(
                     stringResource(R.string.track_points),

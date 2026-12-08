@@ -412,7 +412,6 @@ private fun ReadingCards(state: UwbUiState?) {
         ReadingCard(
             label = stringResource(R.string.uwb_elevation),
             value = UwbFormat.elevation(reading?.elevationDegrees) ?: missing,
-            dark = true,
             size = ReadingCardSize.Small,
             caption = if (elevationUnsupported) stringResource(R.string.uwb_elevation_unsupported) else null,
         )

@@ -184,7 +184,6 @@ private fun BluetoothTiles(state: BluetoothDetailUiState) {
         ReadingCard(
             label = stringResource(R.string.bt_nearby),
             value = if (scanning) state.total.toString() else missing,
-            dark = true,
         )
         ReadingCard(
             label = stringResource(R.string.bt_connectable),

@@ -186,7 +186,7 @@ fun SpeedometerScreen(
         }
         fun inUnit(mps: Double?): String = mps?.takeIf { ready }?.let { SpeedMath.format(state.unit.fromMetersPerSecond(it)) } ?: missing
         ReadingCardRow {
-            ReadingCard(stringResource(R.string.speed_max), inUnit(state.maxMps), dark = true, size = ReadingCardSize.Small, caption = unitLabel)
+            ReadingCard(stringResource(R.string.speed_max), inUnit(state.maxMps), size = ReadingCardSize.Small, caption = unitLabel)
             ReadingCard(stringResource(R.string.speed_avg), inUnit(state.avgMps), size = ReadingCardSize.Small, caption = unitLabel)
             ReadingCard(
                 label = stringResource(R.string.speed_vertical),

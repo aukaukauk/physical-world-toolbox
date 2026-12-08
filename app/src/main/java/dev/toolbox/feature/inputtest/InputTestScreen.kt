@@ -468,7 +468,7 @@ private fun StickReadings(pad: PadView) {
     val (leftValue, leftCaption) = roundness(pad.left)
     val (rightValue, rightCaption) = roundness(pad.right)
     ReadingCardRow {
-        ReadingCard(stringResource(R.string.inputtest_roundness_left), leftValue, dark = true, size = ReadingCardSize.Small, caption = leftCaption)
+        ReadingCard(stringResource(R.string.inputtest_roundness_left), leftValue, size = ReadingCardSize.Small, caption = leftCaption)
         ReadingCard(stringResource(R.string.inputtest_roundness_right), rightValue, size = ReadingCardSize.Small, caption = rightCaption)
         ReadingCard(
             stringResource(R.string.inputtest_rate),

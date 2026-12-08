@@ -310,7 +310,6 @@ private fun Tiles(focus: RttFocus?) {
         ReadingCard(
             label = stringResource(R.string.rtt_tile_latest),
             value = formatMeters(focus?.latestM, decimals = 2)?.let { stringResource(R.string.rtt_meters, it) } ?: missing,
-            dark = true,
             size = ReadingCardSize.Small,
         )
         ReadingCard(

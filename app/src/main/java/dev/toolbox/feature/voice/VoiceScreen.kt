@@ -177,7 +177,6 @@ fun VoiceScreen(
             ReadingCard(
                 label = stringResource(R.string.voice_median),
                 value = stats?.let { stringResource(R.string.voice_hz, VoiceMath.formatHz(it.medianHz)) } ?: missing,
-                dark = true,
                 size = ReadingCardSize.Small,
             )
             ReadingCard(

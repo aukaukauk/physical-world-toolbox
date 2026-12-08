@@ -276,7 +276,7 @@ fun TagEmuScreen(
         val kinds = stringArrayResource(R.array.tagemu_kinds)
         val draft = state.draft
         ReadingCardRow {
-            ReadingCard(stringResource(R.string.tagemu_reads), state.reads.toString(), dark = true, size = ReadingCardSize.Small)
+            ReadingCard(stringResource(R.string.tagemu_reads), state.reads.toString(), size = ReadingCardSize.Small)
             ReadingCard(
                 stringResource(R.string.tagemu_size),
                 if (draft is EmuDraft.Ready) stringResource(R.string.tagemu_bytes, draft.sizeBytes) else missing,

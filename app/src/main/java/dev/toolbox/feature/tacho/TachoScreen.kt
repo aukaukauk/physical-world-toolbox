@@ -190,7 +190,6 @@ fun TachoScreen(
             ReadingCard(
                 stringResource(R.string.tacho_card_line),
                 picked?.let { TachoMath.formatHz(it.frequencyHz) } ?: missing,
-                dark = true,
                 size = ReadingCardSize.Small,
                 caption = stringResource(R.string.tacho_unit_hz),
             )
