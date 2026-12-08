@@ -40,7 +40,7 @@ class CategoryModelTest {
                 s.sections.flatMap { it.cards }.map { it.tool.id }.sorted(),
             )
         }
-        assertEquals(listOf(10, 13, 10, 12, 24, 5, 5), Category.entries.map { c -> state(c).sections.sumOf { it.cards.size } })
+        assertEquals(listOf(10, 14, 10, 12, 24, 5, 5), Category.entries.map { c -> state(c).sections.sumOf { it.cards.size } })
     }
 
     @Test
@@ -64,7 +64,7 @@ class CategoryModelTest {
         val light = state(Category.LIGHT_COLOR).header
         assertEquals(10, light.total)
         assertEquals(listOf(5, 5), light.parts.map { it.count })
-        assertEquals(listOf(5, 2, 6), state(Category.SOUND).header.parts.map { it.count })
+        assertEquals(listOf(6, 2, 6), state(Category.SOUND).header.parts.map { it.count })
         for (c in listOf(Category.MOTION, Category.POSITION, Category.WIRELESS, Category.OTHER, Category.DEVICE)) {
             assertTrue(state(c).header.parts.isEmpty())
         }

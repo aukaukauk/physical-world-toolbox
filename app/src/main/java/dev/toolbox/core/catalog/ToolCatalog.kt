@@ -125,6 +125,7 @@ object ToolCatalog {
         // ── 声音 ──
         mic(ToolId.SOUND_LEVEL, R.string.tool_sound_level, R.string.tool_sound_level_blurb, implemented = true),
         mic(ToolId.PITCH, R.string.tool_pitch, R.string.tool_pitch_blurb, implemented = true),
+        mic(ToolId.VOICE_PITCH, R.string.tool_voice_pitch, R.string.tool_voice_pitch_blurb, implemented = true),
         mic(ToolId.OSCILLOSCOPE, R.string.tool_oscilloscope, R.string.tool_oscilloscope_blurb, implemented = true),
         mic(ToolId.SPECTRUM, R.string.tool_spectrum, R.string.tool_spectrum_blurb, implemented = true),
         mic(ToolId.ACOUSTIC_STOPWATCH, R.string.tool_acoustic_stopwatch, R.string.tool_acoustic_stopwatch_blurb, implemented = true),
@@ -550,8 +551,8 @@ object ToolCatalog {
             ToolSection(
                 R.string.section_measure, R.string.section_note_sound_measure, R.string.section_measure,
                 listOf(
-                    ToolId.SOUND_LEVEL, ToolId.PITCH, ToolId.OSCILLOSCOPE, ToolId.SPECTRUM,
-                    ToolId.ACOUSTIC_STOPWATCH,
+                    ToolId.SOUND_LEVEL, ToolId.PITCH, ToolId.VOICE_PITCH, ToolId.OSCILLOSCOPE,
+                    ToolId.SPECTRUM, ToolId.ACOUSTIC_STOPWATCH,
                 ),
             ),
             ToolSection(

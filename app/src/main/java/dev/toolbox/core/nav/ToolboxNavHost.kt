@@ -96,6 +96,7 @@ import dev.toolbox.feature.trackers.TrackersRoute
 import dev.toolbox.feature.usb.UsbRoute
 import dev.toolbox.feature.uwb.UwbRoute
 import dev.toolbox.feature.vibration.VibrationRoute
+import dev.toolbox.feature.voice.VoiceRoute
 import dev.toolbox.feature.wifisignal.WifiSignalRoute
 import dev.toolbox.ui.theme.LocalPageTransitions
 import dev.toolbox.ui.theme.PageTransitions
@@ -178,6 +179,7 @@ private fun ToolboxNavGraph(navController: NavHostController, spec: PageTransiti
 
         // 声音
         composable(Routes.PITCH) { entry -> PitchRoute(nav = rememberNavigator(navController, entry)) }
+        composable(Routes.VOICE_PITCH) { entry -> VoiceRoute(nav = rememberNavigator(navController, entry)) }
         composable(Routes.SCOPE) { entry -> ScopeRoute(nav = rememberNavigator(navController, entry)) }
         composable(Routes.SPECTRUM) { entry -> SpectrumRoute(nav = rememberNavigator(navController, entry)) }
         composable(Routes.ACOUSTIC_TIMER) { entry -> AcousticTimerRoute(nav = rememberNavigator(navController, entry)) }

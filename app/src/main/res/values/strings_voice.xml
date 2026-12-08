@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 嗓音音高（feature/voice）的文案。资源名用 voice_ 前缀。 -->
+<resources>
+    <string name="voice_rationale">嗓音音高需要麦克风来听说话的音高。只在这一页打开时采集，不录音、不保存。</string>
+
+    <string name="voice_show_info">查看说明卡</string>
+    <string name="voice_info_title">说明卡</string>
+    <string name="voice_close_info">关闭说明卡</string>
+
+    <string name="voice_hz">%1$s&#160;Hz</string>
+    <string name="voice_reading_description">当前音高 %1$s 赫兹</string>
+    <string name="voice_no_reading_description">当前没有读数</string>
+    <string name="voice_trace_description">最近十秒的音高曲线。中位数 %1$s 赫兹，常用范围 %2$s 赫兹</string>
+    <string name="voice_panel_description">%1$s。%2$s</string>
+    <string name="voice_trace_description_empty">最近十秒的音高曲线，还没有说话的声音</string>
+
+    <string name="voice_median">中位数</string>
+    <string name="voice_range">常用范围</string>
+
+    <string name="voice_pause">暂停</string>
+    <string name="voice_paused">已&#x2060;暂&#x2060;停&#160;· 点&#x2060;击&#x2060;继&#x2060;续</string>
+    <string name="voice_clear">清空</string>
+
+    <!-- 说明卡 -->
+    <string name="voice_info_what" formatted="false">说话时声音的基频（音高）。每 20&#160;ms 估计一次，曲线显示最近 10&#160;秒，停顿处断开。中位数和常用范围（第 10 到第 90 个百分位）按最近 60&#160;秒里说话的部分算，停顿不算。</string>
+    <string name="voice_info_range">约 60–400&#160;Hz。左边两根竖条是成年人说话时常见的两段基频，约 85–180&#160;Hz 和 165–255&#160;Hz，中间有一段重叠。虚线是中位数。</string>
+    <string name="voice_info_error">持续的元音约 ±1&#160;Hz。辅音、气声和耳语没有明确的音高，不进曲线。曲线和统计不做平滑。</string>
+    <string name="voice_info_failure">几个人同时说话、环境噪声大时没有明确的音高。偶尔会认成高一个或低一个八度，曲线连着三个点取中间的那个，能挡掉大部分。</string>
+
+    <!-- 麦克风打不开或中途断了 -->
+    <string name="voice_mic_open_failed">麦克风打不开。可能被其他应用占用（通话、带声音的录屏），或者系统暂时不让用。</string>
+    <string name="voice_mic_stream_error">麦克风的数据中途断了，读数已停止。</string>
+    <string name="voice_mic_retry">重试</string>
+</resources>
