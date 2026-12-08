@@ -17,14 +17,12 @@ class VoiceTrackerTest {
     private val quiet = PitchFrame(PitchFrameStatus.QUIET, null, null, 0.02)
 
     @Test
-    fun `axis is logarithmic and clamps`() {
+    fun `axis is linear and clamps`() {
         assertEquals(0f, VoiceMath.axisFraction(40.0), 0f)
         assertEquals(1f, VoiceMath.axisFraction(500.0), 0f)
-        // 对数刻度：低端到 2 倍频和 2 倍频到 4 倍频一样宽
-        val a = VoiceMath.axisFraction(74.0)
-        val b = VoiceMath.axisFraction(148.0)
-        val c = VoiceMath.axisFraction(296.0)
-        assertEquals(b - a, c - b, 1e-5f)
+        // 线性刻度：网格线每 50 Hz 一条，间隔相等
+        val steps = VoiceMath.GRID_HZ.map { VoiceMath.axisFraction(it.toDouble()) }
+        assertEquals(listOf(0.2f, 0.4f, 0.6f, 0.8f), steps)
     }
 
     @Test

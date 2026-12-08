@@ -182,9 +182,8 @@ fun VoiceScreen(
             )
             ReadingCard(
                 label = stringResource(R.string.voice_range),
-                value = stats?.let { VoiceMath.formatRange(it.lowHz, it.highHz) } ?: missing,
+                value = stats?.let { stringResource(R.string.voice_hz, VoiceMath.formatRange(it.lowHz, it.highHz)) } ?: missing,
                 size = ReadingCardSize.Small,
-                caption = stringResource(R.string.voice_hz_unit),
             )
         }
     }
@@ -229,7 +228,7 @@ private val AxisGutter = 34.dp
 private val StripGutter = 26.dp
 
 /**
- * 音高曲线：纵轴是对数频率（[VoiceMath.AXIS_LOW_HZ]..[VoiceMath.AXIS_HIGH_HZ]），右边标 100、150、200、250 Hz；
+ * 音高曲线：纵轴是线性的频率（[VoiceMath.AXIS_LOW_HZ]..[VoiceMath.AXIS_HIGH_HZ]），右边标 100、150、200、250 Hz；
  * 左边两根竖条是两段参考范围（深的在低处，白的在高处，中间重叠）。曲线最新的点在最右边，正在说话时末端画一个圆点；
  * 有中位数时画一条虚线。
  */

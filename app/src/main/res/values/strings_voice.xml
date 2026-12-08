@@ -8,7 +8,6 @@
     <string name="voice_close_info">关闭说明卡</string>
 
     <string name="voice_hz">%1$s&#160;Hz</string>
-    <string name="voice_hz_unit">Hz</string>
     <string name="voice_reading_description">当前音高 %1$s 赫兹</string>
     <string name="voice_no_reading_description">当前没有读数</string>
     <string name="voice_trace_description">最近十秒的音高曲线。中位数 %1$s 赫兹，常用范围 %2$s 赫兹</string>
