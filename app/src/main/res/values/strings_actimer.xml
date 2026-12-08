@@ -6,13 +6,10 @@
     <string name="actimer_close_info">关闭说明卡</string>
     <string name="actimer_rationale">声学秒表需要麦克风来听响声。只在这一页监听时采集，不录音、不保存。</string>
 
-    <!-- 麦克风出错、没有信号：声学秒表和别的用麦克风的工具页共用 -->
+    <!-- 麦克风出错：声学秒表和别的用麦克风的工具页共用 -->
     <string name="actimer_mic_open_failed">麦克风打不开。可能被其他应用占用（通话、带声音的录屏），或者系统暂时不让用。</string>
     <string name="actimer_mic_stream_error">麦克风的数据中途断了，已停止。</string>
     <string name="actimer_mic_retry">重试</string>
-    <string name="actimer_no_signal">没有收到声音信号</string>
-    <string name="actimer_no_signal_hint">麦克风送来的是完全的静音，听不到任何响声。可能是系统的麦克风开关关着，或者另一个 app 正在使用麦克风；模拟器一般也是这样。</string>
-
 
     <string name="actimer_unit_seconds">s</string>
     <string name="actimer_reading_description">计时 %1$s&#160;秒</string>

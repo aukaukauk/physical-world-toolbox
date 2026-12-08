@@ -62,8 +62,6 @@ private fun toolAliases(id: ToolId): List<String> = when (id) {
     ToolId.SENSOR_LIST -> listOf("传感器清单", "硬件列表", "sensor list", "sensors")
     ToolId.BARCODE -> listOf("二维码", "条形码", "一维码", "WiFi 二维码", "barcode", "QR code", "EAN", "Code128")
     ToolId.QR_TRANSFER -> listOf("传文件", "动态二维码", "面对面传", "离线传输", "QR transfer", "fountain code")
-    ToolId.ACOUSTIC_TACHOMETER -> listOf("风扇转速", "叶片", "转速计", "tachometer", "RPM")
-    ToolId.DOPPLER -> listOf("径向速度", "超声手势", "手势", "近超声", "Doppler", "ultrasound", "gesture")
     ToolId.DTMF -> listOf("拨号音", "双音多频", "电话按键", "DTMF", "dial tone", "keypad")
     ToolId.HEARING_TEST -> listOf("听力测试", "高频听力", "蚊子音", "耳朵", "hearing test", "mosquito tone")
     ToolId.RADIO_CLOCK -> listOf(
