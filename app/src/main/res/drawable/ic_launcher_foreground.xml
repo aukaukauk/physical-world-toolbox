@@ -1,28 +1,28 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
-  应用图标前景：水平仪的同心圆加气泡。画布 108 × 108，系统只保证中间直径 66 的圆不被遮罩裁掉，
-  图形全部落在以 (54, 54) 为圆心、半径 28 以内，留出余量。
-  外圈参考环（半径 25，线宽 4）、中心环（半径 9，线宽 3.5）、偏向右上的实心气泡（半径 5.5，落在两圈之间）。
+  应用图标前景：首页的分类色块。左上、右上、左下三个圆角方块（光与色、声音、位置与导航的分类色），右下一格是深色的圆。
+  画布 108 × 108，系统只保证中间直径 66 的圆不被遮罩裁掉。四格各 21 × 21、间距 4.5，合起来 46.5 见方、居中；
+  圆角方块的圆角是 7，最远的点离中心 31.4，在安全范围里。
 -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="108dp"
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
-    <!-- 外圈参考环 -->
+    <!-- 左上：光与色 -->
     <path
-        android:pathData="M54,29a25,25 0,1 1,0 50a25,25 0,1 1,0 -50z"
-        android:strokeWidth="4"
-        android:strokeColor="@color/ic_launcher_mark"
-        android:fillColor="#00000000" />
-    <!-- 中心环 -->
+        android:pathData="M37.75,30.75h7a7,7 0,0 1,7,7v7a7,7 0,0 1,-7,7h-7a7,7 0,0 1,-7,-7v-7a7,7 0,0 1,7,-7z"
+        android:fillColor="@color/ic_launcher_tile_light" />
+    <!-- 右上：声音 -->
     <path
-        android:pathData="M54,45a9,9 0,1 1,0 18a9,9 0,1 1,0 -18z"
-        android:strokeWidth="3.5"
-        android:strokeColor="@color/ic_launcher_mark"
-        android:fillColor="#00000000" />
-    <!-- 气泡：在中心环和外圈之间，偏右上 -->
+        android:pathData="M63.25,30.75h7a7,7 0,0 1,7,7v7a7,7 0,0 1,-7,7h-7a7,7 0,0 1,-7,-7v-7a7,7 0,0 1,7,-7z"
+        android:fillColor="@color/ic_launcher_tile_sound" />
+    <!-- 左下：位置与导航 -->
     <path
-        android:pathData="M66,36.5a5.5,5.5 0,1 1,0 11a5.5,5.5 0,1 1,0 -11z"
-        android:fillColor="@color/ic_launcher_mark" />
+        android:pathData="M37.75,56.25h7a7,7 0,0 1,7,7v7a7,7 0,0 1,-7,7h-7a7,7 0,0 1,-7,-7v-7a7,7 0,0 1,7,-7z"
+        android:fillColor="@color/ic_launcher_tile_position" />
+    <!-- 右下：圆 -->
+    <path
+        android:pathData="M66.75,56.25a10.5,10.5 0,1 1,0 21a10.5,10.5 0,1 1,0 -21z"
+        android:fillColor="@color/ic_launcher_dot" />
 </vector>

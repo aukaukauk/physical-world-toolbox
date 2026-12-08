@@ -1,28 +1,31 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
-  应用图标的单色层（主题图标）：和前景同一个图形，颜色由系统按壁纸着色，这里只看不透明度：水平仪的同心圆加气泡。画布 108 × 108，系统只保证中间直径 66 的圆不被遮罩裁掉，
-  图形全部落在以 (54, 54) 为圆心、半径 28 以内，留出余量。
-  外圈参考环（半径 25，线宽 4）、中心环（半径 9，线宽 3.5）、偏向右上的实心气泡（半径 5.5，落在两圈之间）。
+  应用图标的单色层（主题图标）：和前景同一个图形，颜色由系统按壁纸着色，这里只看不透明度：三个圆角方块，右下是圆环。
+  前景里右下的圆靠颜色和方块分开；单色以后四格一个颜色，实心圆缩小了和圆角方块分不清，所以换成空心的。
+  画布 108 × 108，系统只保证中间直径 66 的圆不被遮罩裁掉。四格各 21 × 21、间距 4.5，合起来 46.5 见方、居中；
+  圆角方块的圆角是 7，最远的点离中心 31.4，在安全范围里。
 -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="108dp"
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
-    <!-- 外圈参考环 -->
+    <!-- 左上 -->
     <path
-        android:pathData="M54,29a25,25 0,1 1,0 50a25,25 0,1 1,0 -50z"
-        android:strokeWidth="4"
-        android:strokeColor="#FFFFFFFF"
-        android:fillColor="#00000000" />
-    <!-- 中心环 -->
-    <path
-        android:pathData="M54,45a9,9 0,1 1,0 18a9,9 0,1 1,0 -18z"
-        android:strokeWidth="3.5"
-        android:strokeColor="#FFFFFFFF"
-        android:fillColor="#00000000" />
-    <!-- 气泡：在中心环和外圈之间，偏右上 -->
-    <path
-        android:pathData="M66,36.5a5.5,5.5 0,1 1,0 11a5.5,5.5 0,1 1,0 -11z"
+        android:pathData="M37.75,30.75h7a7,7 0,0 1,7,7v7a7,7 0,0 1,-7,7h-7a7,7 0,0 1,-7,-7v-7a7,7 0,0 1,7,-7z"
         android:fillColor="#FFFFFFFF" />
+    <!-- 右上 -->
+    <path
+        android:pathData="M63.25,30.75h7a7,7 0,0 1,7,7v7a7,7 0,0 1,-7,7h-7a7,7 0,0 1,-7,-7v-7a7,7 0,0 1,7,-7z"
+        android:fillColor="#FFFFFFFF" />
+    <!-- 左下 -->
+    <path
+        android:pathData="M37.75,56.25h7a7,7 0,0 1,7,7v7a7,7 0,0 1,-7,7h-7a7,7 0,0 1,-7,-7v-7a7,7 0,0 1,7,-7z"
+        android:fillColor="#FFFFFFFF" />
+    <!-- 右下：圆环（外径和前景的圆一样，线宽 5） -->
+    <path
+        android:pathData="M66.75,58.75a8,8 0,1 1,0 16a8,8 0,1 1,0 -16z"
+        android:strokeWidth="5"
+        android:strokeColor="#FFFFFFFF"
+        android:fillColor="#00000000" />
 </vector>
