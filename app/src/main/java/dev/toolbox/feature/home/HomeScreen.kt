@@ -37,7 +37,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -81,12 +80,12 @@ import dev.toolbox.ui.color
 import dev.toolbox.ui.components.BottomNavBar
 import dev.toolbox.ui.components.BottomNavItem
 import dev.toolbox.ui.components.CategoryTile
+import dev.toolbox.ui.components.CircleIconButton
 import dev.toolbox.ui.components.DataSourceRow
 import dev.toolbox.ui.components.ReadingCard
 import dev.toolbox.ui.components.ReadingCardRow
 import dev.toolbox.ui.components.SearchButton
 import dev.toolbox.ui.components.SectionLabel
-import dev.toolbox.ui.components.SegmentedToggle
 import dev.toolbox.ui.components.SourceIcons
 import dev.toolbox.ui.components.Sparkline
 import dev.toolbox.ui.components.Tag
@@ -96,7 +95,6 @@ import dev.toolbox.ui.components.leavingHidden
 import dev.toolbox.ui.components.motionItem
 import dev.toolbox.ui.components.pressable
 import dev.toolbox.ui.components.scrollEdgeFade
-import dev.toolbox.ui.haptics.rememberSelectionHaptic
 import dev.toolbox.ui.icon
 import dev.toolbox.ui.theme.ToolboxDimens
 import dev.toolbox.ui.theme.ToolboxTheme
@@ -137,14 +135,16 @@ fun HomeRoute(nav: AppNavigator) {
         onCategory = nav::openCategory,
         onSource = nav::openDataSource,
         onSearch = nav::openSearch,
+        // 设置页还没做：齿轮先占好位置，点了没有反应
+        onSettings = {},
         records = records,
         onRecord = nav::openRecord,
     )
 }
 
 /**
- * 首页（新稿 HomeD / DataList）：大标题和搜索按钮，「工具 / 数据源」分段切换（「记录」页签不显示），
- * 下面是当前页签的内容，底部浮着「工具 / 数据源 / 记录」导航栏。分段切换和底部导航是同一个页签状态。
+ * 首页（新稿 HomeD / DataList）：大标题和右边的设置按钮，下面一整行搜索入口（「记录」页签没有这一行，搜索是设置左边的圆按钮），
+ * 再下面是当前页签的内容，底部浮着「工具 / 数据源 / 记录」导航栏。
  *
  * 整页是一个懒加载列表：「数据源」页签下的全部传感器在真机上可能有五六十项。
  *
@@ -161,6 +161,7 @@ fun HomeScreen(
     onCategory: (Category) -> Unit,
     onSource: (SourceKey) -> Unit,
     onSearch: () -> Unit,
+    onSettings: () -> Unit = {},
     records: RecordsTabState = RecordsTabState.Loading,
     onRecord: (String) -> Unit = {},
 ) {
@@ -206,9 +207,6 @@ fun HomeScreen(
         remember(s) { derivedStateOf { s.firstVisibleItemIndex == 0 && s.firstVisibleItemScrollOffset == 0 } }
     }
     val tabs = updateTransition(tab, label = "home-tab")
-    // 分段切换在每个页签的列表里各有一份，被点的那一份跟着旧列表淡出，看不到选中项变化：
-    // 点选的触感记在列表外面，页签真的换了才振（从底部导航栏换的不算，那边自己振）
-    val segmentHaptic = rememberSelectionHaptic(HomeTab.segments.indexOf(tab), "SegmentedToggle")
 
     Box(
         Modifier
@@ -216,7 +214,7 @@ fun HomeScreen(
             .background(ToolboxTheme.colors.background),
     ) {
         // 切换页签：每个页签一个列表（各自的滚动位置），旧列表的正文先淡出、新列表的正文再淡入（contentSwap 的节奏）。
-        // 过渡由各项自己做（animateEnterExit），外层不做：标题和分段切换在两个列表里位置相同时原地不动，
+        // 过渡由各项自己做（animateEnterExit），外层不做：标题和搜索入口在两个列表里位置相同时原地不动，
         // 不会跟着正文闪一下
         tabs.AnimatedContent(
             modifier = Modifier.fillMaxSize(),
@@ -229,7 +227,7 @@ fun HomeScreen(
             // 切换前的页签（过渡结束前一直是它）
             val from = tabs.currentState
             val to = tabs.targetState
-            // 标题和分段只有在涉及的列表都有分段、都停在最顶上时才原地不动（两份叠在一起看不出来）；
+            // 标题和搜索入口只有在涉及的列表标题区一样、都停在最顶上时才原地不动（两份叠在一起看不出来）；
             // 否则（换到「记录」、某个列表滚下去了）跟正文一起淡出淡入，不会在新内容上留下一个旧标题
             val headerStill = remember(from, to) {
                 Snapshot.withoutReadObservation {
@@ -243,32 +241,22 @@ fun HomeScreen(
                     .fillMaxSize()
                     .leavingHidden(this)
                     .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top))
-                    // 标题、分段切换跟着列表滚；滚上去时在状态栏下面 24 dp 里淡进底色。静止时标题离这里还有 28，不画
+                    // 标题、搜索入口跟着列表滚；滚上去时在状态栏下面 24 dp 里淡进底色。静止时标题离这里还有 28，不画
                     .scrollEdgeFade(listState, ToolboxTheme.colors.background),
                 contentPadding = padding,
             ) {
                 item(key = "title") {
                     TitleRow(
                         title = stringResource(if (shown == HomeTab.RECORDS) R.string.home_records_title else R.string.home_title),
-                        onSearch = onSearch,
+                        // 有一整行搜索入口的页签，标题右边不再放搜索按钮
+                        onSearch = onSearch.takeUnless { shown.showsSearchBar },
+                        onSettings = onSettings,
                         modifier = headerMotion,
                     )
                 }
-                if (shown.showsSegment) {
-                    item(key = "segment") {
-                        // 新列表里的分段是刚建的：先停在切换前的那一格，下一帧再换到这个页签，
-                        // 选中状态照旧从旧的一格过渡到新的一格（和同一个分段切换时一样）
-                        var selected by remember {
-                            mutableIntStateOf(HomeTabMotion.initialSegment(from = from, shown = shown))
-                        }
-                        LaunchedEffect(shown) { selected = HomeTab.segments.indexOf(shown) }
-                        SegmentedToggle(
-                            labels = listOf(stringResource(R.string.home_tab_tools), stringResource(R.string.home_tab_sources)),
-                            selectedIndex = selected,
-                            onSelect = { onSelectTab(HomeTab.segments[it]) },
-                            modifier = headerMotion.padding(top = ToolboxDimens.HomeSectionGap),
-                            selectionHaptic = segmentHaptic,
-                        )
+                if (shown.showsSearchBar) {
+                    item(key = "search") {
+                        SearchBar(onSearch, headerMotion.padding(top = ToolboxDimens.HomeSectionGap))
                     }
                 }
                 when (shown) {
@@ -307,8 +295,8 @@ private const val SPARKLINE_POINTS = 16
 private const val SPARKLINE_INTERVAL_MILLIS = 250L
 
 @Composable
-private fun TitleRow(title: String, onSearch: () -> Unit, modifier: Modifier = Modifier) {
-    Row(modifier, verticalAlignment = Alignment.CenterVertically) {
+private fun TitleRow(title: String, onSearch: (() -> Unit)?, onSettings: () -> Unit, modifier: Modifier = Modifier) {
+    Row(modifier, horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
         Text(
             text = title,
             style = ToolboxTheme.typography.displayTitle,
@@ -317,7 +305,31 @@ private fun TitleRow(title: String, onSearch: () -> Unit, modifier: Modifier = M
                 .weight(1f)
                 .semantics { heading() },
         )
-        SearchButton(onClick = onSearch, contentDescription = stringResource(R.string.home_search))
+        if (onSearch != null) SearchButton(onClick = onSearch, contentDescription = stringResource(R.string.home_search))
+        CircleIconButton(ToolboxIcons.Settings, onSettings, stringResource(R.string.home_settings))
+    }
+}
+
+/**
+ * 标题下面的一整行搜索入口：样子是搜索框（浅灰底、全圆角、48 高，左边放大镜），其实是个按钮，点了进搜索页。
+ * 浅灰底让页面顶部有点分量，不至于上面一片白、下面全是色块。
+ */
+@Composable
+private fun SearchBar(onSearch: () -> Unit, modifier: Modifier = Modifier) {
+    val colors = ToolboxTheme.colors
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .pressable(onClick = onSearch)
+            .clip(ToolboxTheme.shapes.pill)
+            .background(colors.track)
+            .heightIn(min = ToolboxDimens.MinTouchTarget)
+            .padding(horizontal = 16.dp),
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(ToolboxIcons.Search, contentDescription = null, tint = colors.inkSecondary, modifier = Modifier.size(20.dp))
+        Text(stringResource(R.string.home_search), style = ToolboxTheme.typography.segment, color = colors.inkSecondary)
     }
 }
 
@@ -332,16 +344,15 @@ private fun LazyListScope.toolsTab(
 ) {
     if (state.liveTiles.isNotEmpty()) {
         item(key = "live") {
-            Column(
-                modifier = Modifier
+            LiveTiles(
+                state.liveTiles,
+                live,
+                onTool,
+                Modifier
                     .motionItem(this, ToolboxTheme.motion)
                     .then(tabMotion)
                     .padding(top = ToolboxDimens.HomeSectionGap),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
-            ) {
-                SectionLabel(stringResource(R.string.home_live_label), live = true)
-                LiveTiles(state.liveTiles, live, onTool)
-            }
+            )
         }
     }
     item(key = "categories") {
@@ -358,10 +369,10 @@ private fun LazyListScope.toolsTab(
 
 /** 三格常用读数。只有这里读 [live]，读数变化时只重组这一排。 */
 @Composable
-private fun LiveTiles(tiles: List<LiveTile>, live: () -> HomeLive, onTool: (ToolId) -> Unit) {
+private fun LiveTiles(tiles: List<LiveTile>, live: () -> HomeLive, onTool: (ToolId) -> Unit, modifier: Modifier = Modifier) {
     val values = live()
     val missing = stringResource(R.string.value_missing)
-    ReadingCardRow {
+    ReadingCardRow(modifier) {
         tiles.forEach { tile ->
             val label = stringResource(ToolCatalog[tile.tool].name)
             val onClick = { onTool(tile.tool) }

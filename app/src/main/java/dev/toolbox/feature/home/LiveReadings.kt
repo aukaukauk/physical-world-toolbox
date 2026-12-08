@@ -13,7 +13,7 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onStart
 
 /**
- * 不需要权限的三种实时读数（[LiveTile]）怎么从传感器算出来。首页「常用 · 实时读数」和分类页的深色实时卡共用，
+ * 不需要权限的三种实时读数（[LiveTile]）怎么从传感器算出来。首页的三格常用读数和分类页的深色实时卡共用，
  * 和水平仪、指南针用同一套计算（core/measure），卡片上的数字和工具页对得上。
  *
  * 返回的都是冷流：收集时才订阅对应的传感器，停止收集即注销（数据源的共享规则）。

@@ -9,6 +9,8 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.vector.PathBuilder
 import androidx.compose.ui.graphics.vector.path
 import androidx.compose.ui.unit.dp
+import kotlin.math.cos
+import kotlin.math.sin
 
 /**
  * 界面图标，照原型里的 SVG 画成矢量，不依赖图标库。
@@ -37,6 +39,29 @@ object ToolboxIcons {
                 moveTo(16.5f, 16.5f)
                 lineTo(21f, 21f)
             }
+        }
+    }
+
+    /**
+     * 设置：八齿齿轮加中间的圆孔，线宽 2.2。齿的四个角按角度算出来：每个齿占 45°，齿根半径 7.3、齿顶半径 9.6，
+     * 齿根在齿中线两侧 13°、齿顶在两侧 8°。
+     */
+    val Settings: ImageVector by lazy {
+        icon("Settings") {
+            stroke(2.2f) {
+                var first = true
+                for (tooth in 0 until 8) {
+                    for ((offset, radius) in GearCorners) {
+                        val angle = Math.toRadians(tooth * 45.0 + offset)
+                        val x = (12 + radius * cos(angle)).toFloat()
+                        val y = (12 + radius * sin(angle)).toFloat()
+                        if (first) moveTo(x, y) else lineTo(x, y)
+                        first = false
+                    }
+                }
+                close()
+            }
+            stroke(2.2f) { circle(12f, 12f, 2.8f) }
         }
     }
 
@@ -140,6 +165,9 @@ object ToolboxIcons {
         }
     }
 }
+
+/** 齿轮一个齿的四个角：相对齿中线的角度（度）和半径。 */
+private val GearCorners = listOf(-13.0 to 7.3, -8.0 to 9.6, 8.0 to 9.6, 13.0 to 7.3)
 
 /** 构建图标用的小工具：线条 / 实心 / 镂空（偶奇填充）三种路径。 */
 internal class IconScope(private val builder: ImageVector.Builder) {

@@ -13,7 +13,7 @@ import kotlinx.coroutines.flow.flow
  *   要花时间的事（拼界面状态、复制历史快照、建 Map）之前先用 [perFrame] 合并：上游照常逐条收，下游每帧最多算一次。
  *   气泡、表盘、游标这类图形在 120 Hz 屏幕上照样每帧动：界面拿到的是平滑后的轨迹（`core.measure.Trajectory`），
  *   在每个显示帧上求值，不靠 ViewModel 每帧发新状态。
- * - 一屏同时显示很多读数的页面（首页「常用 · 实时读数」、分类页的实时卡片、「数据源」列表）：[LIST_REFRESH_HZ]（10 Hz），
+ * - 一屏同时显示很多读数的页面（首页的三格常用读数、分类页的实时卡片、「数据源」列表）：[LIST_REFRESH_HZ]（10 Hz），
  *   传感器也按慢的档位订阅（[LIST_SENSOR_PERIOD_MICROS]）。数字看得清、不闪，也省电。
  *
  * 不要再在各页面里写 `sample(200)` 这类固定间隔。

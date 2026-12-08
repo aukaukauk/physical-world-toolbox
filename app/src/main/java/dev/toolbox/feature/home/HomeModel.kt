@@ -18,8 +18,7 @@ import kotlin.math.abs
 import kotlin.math.roundToInt
 
 /**
- * 首页的三个页签（新稿 HomeD）。顺序即底部导航的顺序；前两个同时出现在顶部的分段切换里。
- * 分段切换和底部导航是同一个状态。
+ * 首页的三个页签（新稿 HomeD）。顺序即底部导航的顺序。
  */
 enum class HomeTab {
     TOOLS,
@@ -27,8 +26,8 @@ enum class HomeTab {
     RECORDS,
     ;
 
-    /** 顶部「工具 / 数据源」分段切换只在这两个页签显示，「记录」页签隐藏。 */
-    val showsSegment: Boolean get() = this != RECORDS
+    /** 标题下面那一整行搜索入口只在「工具」「数据源」两个页签显示；「记录」页签的搜索是标题右边、设置左边的圆按钮。 */
+    val showsSearchBar: Boolean get() = this != RECORDS
 
     /**
      * 按系统返回键时去哪个页签：不在「工具」时先回到「工具」；已经在「工具」时返回 null，交给系统（退出）。
@@ -36,16 +35,13 @@ enum class HomeTab {
     fun backTarget(): HomeTab? = if (this == TOOLS) null else TOOLS
 
     companion object {
-        /** 分段切换的两项。 */
-        val segments: List<HomeTab> = listOf(TOOLS, SOURCES)
-
         /** 从保存的名字还原；认不出（旧版本、被截断）时回到「工具」。 */
         fun parse(name: String?): HomeTab = entries.firstOrNull { it.name == name } ?: TOOLS
     }
 }
 
 /**
- * 「常用 · 实时读数」的三格，顺序即显示顺序。分类页的深色实时卡也用它。
+ * 首页三格常用读数，顺序即显示顺序。分类页的深色实时卡也用它。
  * 新稿中间一格是声级计；这里保持测光表 / 水平仪 / 指南针：首页不为一张卡片打开麦克风（产品负责人已同意）。
  * 三个都不需要权限。
  */
