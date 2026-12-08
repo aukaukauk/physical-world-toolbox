@@ -123,30 +123,13 @@ object ToolCatalog {
         ),
 
         // ── 声音 ──
-        // 声呐和双机测距也是扬声器发声、麦克风收声，跟着声音走
         mic(ToolId.SOUND_LEVEL, R.string.tool_sound_level, R.string.tool_sound_level_blurb, implemented = true),
         mic(ToolId.PITCH, R.string.tool_pitch, R.string.tool_pitch_blurb, implemented = true),
         mic(ToolId.OSCILLOSCOPE, R.string.tool_oscilloscope, R.string.tool_oscilloscope_blurb, implemented = true),
         mic(ToolId.SPECTRUM, R.string.tool_spectrum, R.string.tool_spectrum_blurb, implemented = true),
         mic(ToolId.ACOUSTIC_STOPWATCH, R.string.tool_acoustic_stopwatch, R.string.tool_acoustic_stopwatch_blurb, implemented = true),
-        mic(ToolId.BOUNCING_BALL, R.string.tool_bouncing_ball, R.string.tool_bouncing_ball_blurb, implemented = true),
-        mic(ToolId.TAP_TEST, R.string.tool_tap_test, R.string.tool_tap_test_blurb, implemented = true),
         mic(ToolId.ACOUSTIC_TACHOMETER, R.string.tool_acoustic_tachometer, R.string.tool_acoustic_tachometer_blurb, implemented = true),
         mic(ToolId.DOPPLER, R.string.tool_doppler, R.string.tool_doppler_blurb, implemented = true),
-        Tool(
-            ToolId.SONAR, R.string.tool_sonar, R.string.tool_sonar_blurb, SOUND, M,
-            permissions = setOf(MICROPHONE),
-            sources = listOf(DataSourceId.MICROPHONE),
-            requires = listOf(needs(Hardware.SPEAKER), needs(Hardware.MICROPHONE)),
-            implemented = true,
-        ),
-        Tool(
-            ToolId.PAIR_RANGING, R.string.tool_pair_ranging, R.string.tool_pair_ranging_blurb, SOUND, M,
-            permissions = setOf(MICROPHONE),
-            sources = listOf(DataSourceId.MICROPHONE),
-            requires = listOf(needs(Hardware.SPEAKER), needs(Hardware.MICROPHONE)),
-            implemented = true,
-        ),
         Tool(
             ToolId.TONE_GENERATOR, R.string.tool_tone_generator, R.string.tool_tone_generator_blurb, SOUND, E,
             requires = listOf(needs(Hardware.SPEAKER)),
@@ -574,13 +557,7 @@ object ToolCatalog {
             ToolSection(
                 R.string.section_lab, R.string.section_note_sound_measure, R.string.section_lab,
                 listOf(
-                    ToolId.BOUNCING_BALL, ToolId.TAP_TEST, ToolId.ACOUSTIC_TACHOMETER, ToolId.DOPPLER,
-                ),
-            ),
-            ToolSection(
-                R.string.section_ranging, R.string.section_note_sound_measure, R.string.section_ranging,
-                listOf(
-                    ToolId.SONAR, ToolId.PAIR_RANGING,
+                    ToolId.ACOUSTIC_TACHOMETER, ToolId.DOPPLER,
                 ),
             ),
             ToolSection(

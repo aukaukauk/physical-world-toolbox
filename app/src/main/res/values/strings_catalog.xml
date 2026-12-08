@@ -261,10 +261,6 @@
     <string name="tool_noise_generator_blurb">白噪、粉噪、sweep</string>
     <string name="tool_metronome">节拍器</string>
     <string name="tool_metronome_blurb">声音或振动</string>
-    <string name="tool_bouncing_ball">弹跳球</string>
-    <string name="tool_bouncing_ball_blurb">听落地声算恢复系数和下落高度</string>
-    <string name="tool_tap_test">敲击听诊</string>
-    <string name="tool_tap_test_blurb">敲一下，比主频和余音</string>
     <string name="tool_acoustic_tachometer">声学转速表</string>
     <string name="tool_acoustic_tachometer_blurb">听风扇、电机的声音读转速</string>
     <string name="tool_doppler">多普勒测速</string>
@@ -275,10 +271,6 @@
     <string name="tool_hearing_test_blurb">最高能听到几 kHz · 非医学检查</string>
     <string name="tool_radio_clock">电波钟对时</string>
     <string name="tool_radio_clock_blurb">模拟授时信号 · 因表而异</string>
-    <string name="tool_sonar">声呐测距</string>
-    <string name="tool_sonar_blurb">粗略 · 用扬声器和麦克风</string>
-    <string name="tool_pair_ranging">双机声学测距</string>
-    <string name="tool_pair_ranging_blurb">要两台手机 · 互相发声</string>
 
     <!-- 工具：运动与姿态 -->
     <string name="tool_g_meter">G 值仪表</string>

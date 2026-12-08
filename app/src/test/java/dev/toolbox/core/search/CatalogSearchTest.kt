@@ -38,7 +38,7 @@ class CatalogSearchTest {
 
     @Test
     fun catalogIdsNamesAndAliasesCoverEveryEnum() {
-        assertEquals(83, ToolId.entries.size)
+        assertEquals(79, ToolId.entries.size)
         assertEquals(ToolId.entries.size + DataSourceId.entries.size, entries.size)
         assertEquals(ToolId.entries.map { "tool:${it.name}" }.toSet(), entries.take(ToolCatalog.all.size).map { it.id }.toSet())
         assertEquals(DataSourceId.entries.map { "source:${it.name}" }, entries.drop(ToolCatalog.all.size).map { it.id })
@@ -135,22 +135,19 @@ class CatalogSearchTest {
         // 「市」同理只收 shi：古书里的 fu 会让「城市一卡通」的首字母接住磁力计的 cf
         assertEquals("source:MAGNETIC_FIELD", first("cf"))
         assertEquals(listOf("shi"), Pinyin.readings('市'))
-        // 敲西瓜是敲击听诊的别名，整个词搜仍是它在前
-        assertEquals("tool:TAP_TEST", first("敲西瓜"))
-        assertEquals("tool:TAP_TEST", first("qiaoxigua"))
         // 卡名里的「公交」「一卡通」别的工具都不沾，只有 NFC
         for (query in listOf("公交", "一卡通", "gongjiao")) assertEquals(query, listOf("tool:NFC"), index.search(query).map { it.entry.id })
     }
 
     @Test
-    fun rangingFindsAllSixRangingTools() {
+    fun rangingFindsAllFourRangingTools() {
         val ranging = setOf(
-            "tool:SONAR", "tool:PAIR_RANGING", "tool:WIFI_RTT", "tool:UWB_RANGING", "tool:BLE_CS_RANGING", "tool:AR_MEASURE",
+            "tool:WIFI_RTT", "tool:UWB_RANGING", "tool:BLE_CS_RANGING", "tool:AR_MEASURE",
         )
         for (query in listOf("测距", "ceju")) {
             val ids = index.search(query).map { it.entry.id }
             assertEquals(query, ranging, ids.filter { it in ranging }.toSet())
-            // 六个都排在最前面，不被说明里偶然带「测距」的条目挤下去
+            // 四个都排在最前面，不被说明里偶然带「测距」的条目挤下去
             assertEquals(query, ranging, ids.take(ranging.size).toSet())
         }
     }

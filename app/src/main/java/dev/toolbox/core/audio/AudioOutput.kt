@@ -70,7 +70,7 @@ val AudioOutputState.active: Boolean get() = this !is AudioOutputState.Idle
 enum class AudioFocusMode {
     /**
      * 要临时焦点（`AUDIOFOCUS_GAIN_TRANSIENT`）：别的 app 的音乐暂停；来电、别的播放器抢走焦点时这边停止（[StopReason.FOCUS_LOST]）。
-     * 音调、噪声、声呐用它：测量时不该混着音乐。
+     * 音调、噪声用它：测量时不该混着音乐。
      */
     TRANSIENT,
 
@@ -102,7 +102,7 @@ data class AudioOutputConfig(
 
 /**
  * 共用的声音输出：一个 `AudioTrack`（float PCM，默认 48 kHz 单声道，低延迟模式），由 [AudioGenerator] 在音频线程上写数据。
- * 音调发生器、噪声 / 扫频、节拍器、声呐测距都用它。
+ * 音调发生器、噪声 / 扫频、节拍器都用它。
  *
  * ```
  * class ToneViewModel(context: Context) : ViewModel() {
