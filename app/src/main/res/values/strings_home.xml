@@ -3,14 +3,14 @@
 <resources>
     <string name="home_title">工具箱</string>
     <string name="home_search">搜索工具</string>
+    <string name="home_settings">设置</string>
 
-    <!-- 页签：分段切换用前两个，底部导航三个都用 -->
+    <!-- 页签：底部导航的三项 -->
     <string name="home_tab_tools">工具</string>
     <string name="home_tab_sources">数据源</string>
     <string name="home_tab_records">记录</string>
 
     <!-- 工具页签 -->
-    <string name="home_live_label">常用 · 实时读数</string>
     <string name="home_tile_level_caption">倾角</string>
     <string name="home_tile_compass_caption">方向</string>
     <string name="home_category_tools">%1$d 个工具</string>

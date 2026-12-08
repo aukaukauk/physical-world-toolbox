@@ -26,13 +26,16 @@ import dev.toolbox.ui.theme.ToolboxTheme
 import dev.toolbox.ui.theme.headingLineBreak
 import dev.toolbox.ui.theme.sharedCard
 
-/** v2 首页色块的最低高度（HomeD.dc.html）：100。 */
-private val TileMinHeightV2 = 100.dp
+/** 首页色块的最低高度。原稿（HomeD.dc.html）是 100，去掉分段切换和读数标签以后加高，把空出来的高度补上。 */
+private val TileMinHeightV2 = 110.dp
+
+/** 横跨两列的矮色块（设备本体）最低多高。 */
+private val WideTileMinHeight = 74.dp
 
 /**
  * v2 首页的分类色块（HomeD.dc.html）：圆角 28，内边距 16，左上分类名、左下副标题（「9 个工具」），
- * 右下角静态线条图标 [icon]（36 dp），最低 100 高，两列排布。[wide] 为 true 时是最后一行横跨两列的矮色块
- * （设备本体，68 dp），分类名和副标题横排，图标 28 dp、垂直居中。大字体下色块随文字长高，
+ * 右下角静态线条图标 [icon]（36 dp），最低 110 高，两列排布。[wide] 为 true 时是最后一行横跨两列的矮色块
+ * （设备本体，74 dp），分类名和副标题横排，图标 28 dp、垂直居中。大字体下色块随文字长高，
  * 分类名换行时各行长度平均（「无线 / 信号」，不会剩一个字）。图标是装饰，读屏念分类名和副标题。
  *
  * ```
@@ -60,7 +63,7 @@ fun CategoryTile(
         .background(color.container)
         .padding(16.dp)
     if (wide) {
-        Row(modifier = base.heightIn(min = 68.dp - 32.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(modifier = base.heightIn(min = WideTileMinHeight - 32.dp), verticalAlignment = Alignment.CenterVertically) {
             FlowRow(
                 modifier = Modifier.weight(1f),
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
