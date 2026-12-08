@@ -102,17 +102,22 @@ import kotlin.math.min
  * 工具页的白色控件卡（v2 稿 ToolExposure / ToolStrobe / ToolColorGen）：圆角 28、内边距 16、块间距 10。
  * [title] 是左上角的 15 / 800 标题（「ISO」「光源」「预设」），[trailing] 放在标题右边（例如当前值）。
  * 里面放 [OptionGroup]、[SwatchPicker]、[StepperRow] 等。
+ *
+ * 选项自己就说得清是什么的卡片不写标题（「正弦 / 方波」「2/4 · 3/4」），这时把名称传给 [description]：
+ * 屏幕上不显示，读屏在念里面的控件之前先念它。
  */
 @Composable
 fun ControlCard(
     modifier: Modifier = Modifier,
     title: String? = null,
     trailing: (@Composable () -> Unit)? = null,
+    description: String? = null,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     Column(
         modifier = modifier
             .fillMaxWidth()
+            .then(if (description != null) Modifier.semantics { contentDescription = description } else Modifier)
             .clip(ToolboxTheme.shapes.tile)
             .background(ToolboxTheme.colors.card)
             .padding(16.dp),

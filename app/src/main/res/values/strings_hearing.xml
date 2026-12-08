@@ -9,7 +9,6 @@
     <string name="hearing_unsupported_text">这台手机没有声音输出，测&#8288;不&#8288;了。</string>
     <string name="hearing_ear_left">左耳</string>
     <string name="hearing_ear_right">右耳</string>
-    <string name="hearing_end">结束</string>
 
     <string name="hearing_unit">kHz</string>
     <string name="hearing_unit_ear">%1$s · %2$s</string>
@@ -40,10 +39,6 @@
     <string name="hearing_card_both">双耳</string>
     <string name="hearing_card_asked">试了几次</string>
     <string name="hearing_card_output">输出</string>
-
-    <!-- 主读数区左上角的提醒，只在外放或蓝牙输出、结果会偏低时出现 -->
-    <string name="hearing_tag_speaker">外放偏低</string>
-    <string name="hearing_tag_bluetooth">蓝牙偏低</string>
 
     <string name="hearing_start">开始测试</string>
     <string name="hearing_heard">听得见</string>

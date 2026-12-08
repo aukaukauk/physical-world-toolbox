@@ -178,7 +178,7 @@ fun MetronomeScreen(
                 Text(stringResource(it), style = typography.bodyStrong, color = colors.ink)
             }
         }
-        ControlCard(title = stringResource(R.string.metronome_meter_title)) {
+        ControlCard(description = stringResource(R.string.metronome_meter_title)) {
             OptionGroup(
                 labels = meters.toList(),
                 selectedIndex = settings.meter.ordinal,
@@ -187,7 +187,7 @@ fun MetronomeScreen(
         }
         // 本机声音和振动都有才有得选；只有一种时在下面的读数里写明是哪种
         if (state.canChooseOutput) {
-            ControlCard(title = stringResource(R.string.metronome_output)) {
+            ControlCard(description = stringResource(R.string.metronome_output)) {
                 // 按文字宽度排：等宽三格里「声音 + 振动」在大字号下会折成两行
                 ScrollingOptionGroup(
                     labels = outputNames.toList(),

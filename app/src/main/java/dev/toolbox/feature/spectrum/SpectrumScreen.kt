@@ -217,21 +217,21 @@ fun SpectrumScreen(
                 size = ReadingCardSize.Small,
             )
         }
-        ControlCard(title = stringResource(R.string.spectrum_view_title)) {
+        ControlCard(description = stringResource(R.string.spectrum_view_title)) {
             OptionGroup(
                 labels = listOf(stringResource(R.string.spectrum_view_bars), stringResource(R.string.spectrum_view_spectrogram)),
                 selectedIndex = settings.view.ordinal,
                 onSelect = onSelectView,
             )
         }
-        ControlCard(title = stringResource(R.string.spectrum_axis_title)) {
+        ControlCard(description = stringResource(R.string.spectrum_axis_title)) {
             OptionGroup(
                 labels = listOf(stringResource(R.string.spectrum_axis_log), stringResource(R.string.spectrum_axis_linear)),
                 selectedIndex = settings.axis.ordinal,
                 onSelect = onSelectAxis,
             )
         }
-        ControlCard(title = stringResource(R.string.spectrum_averaging_title)) {
+        ControlCard(description = stringResource(R.string.spectrum_averaging_title)) {
             OptionGroup(
                 labels = listOf(
                     stringResource(R.string.spectrum_averaging_live),

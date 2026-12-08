@@ -1,10 +1,19 @@
 package dev.toolbox.feature.radioclock
 
 import androidx.activity.compose.LocalActivity
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -15,13 +24,17 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringArrayResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.tooling.preview.Preview
@@ -52,16 +65,17 @@ import dev.toolbox.ui.components.InfoSheetRow
 import dev.toolbox.ui.components.InstrumentPanel
 import dev.toolbox.ui.components.OptionGroup
 import dev.toolbox.ui.components.PrimaryActionButton
+import dev.toolbox.ui.components.pressScale
 import dev.toolbox.ui.components.ReadingCard
 import dev.toolbox.ui.components.ReadingCardRow
 import dev.toolbox.ui.components.ReadingCardSize
-import dev.toolbox.ui.components.ScrollingOptionGroup
 import dev.toolbox.ui.components.SecondaryActionButton
 import dev.toolbox.ui.components.SmallPillButton
 import dev.toolbox.ui.components.StatusChip
 import dev.toolbox.ui.components.ToolActionRow
 import dev.toolbox.ui.components.ToolScaffold
 import dev.toolbox.ui.haptics.ToggleHaptic
+import dev.toolbox.ui.haptics.rememberSelectionHaptic
 import dev.toolbox.ui.theme.ToolboxDimens
 import dev.toolbox.ui.theme.ToolboxTheme
 import dev.toolbox.ui.theme.collectAsStateWhenSettled
@@ -251,16 +265,11 @@ fun RadioClockScreen(
                 Text(stringResource(it), style = typography.bodyStrong, color = colors.ink)
             }
         }
-        ControlCard(title = stringResource(R.string.radioclock_station_title)) {
-            ScrollingOptionGroup(
-                labels = stringArrayResource(R.array.radioclock_stations).toList(),
-                selectedIndex = station.ordinal,
-                onSelect = { onSelectStation(TimeStation.entries[it]) },
-                modifier = Modifier.fillMaxWidth(),
-            )
+        ControlCard(description = stringResource(R.string.radioclock_station_title)) {
+            StationGrid(selected = station, codes = codes, onSelect = onSelectStation)
         }
         val locked = if (state.controlsLocked) setOf(0, 1) else emptySet()
-        ControlCard(title = stringResource(R.string.radioclock_tone_label)) {
+        ControlCard(description = stringResource(R.string.radioclock_tone_label)) {
             OptionGroup(
                 labels = listOf(RadioClockFormat.khz(station.audioHz(false)), RadioClockFormat.khz(station.audioHz(true))),
                 selectedIndex = if (state.settings.alternateTone) 1 else 0,
@@ -269,7 +278,7 @@ fun RadioClockScreen(
                 disabledIndices = locked,
             )
         }
-        ControlCard(title = stringResource(R.string.radioclock_wave_label)) {
+        ControlCard(description = stringResource(R.string.radioclock_wave_label)) {
             OptionGroup(
                 labels = stringArrayResource(R.array.radioclock_waves).toList(),
                 selectedIndex = if (state.settings.square) 1 else 0,
@@ -278,10 +287,15 @@ fun RadioClockScreen(
                 disabledIndices = locked,
             )
         }
-        ControlCard(
-            title = stringResource(R.string.radioclock_source_title),
-            trailing = if (state.satelliteSupported) {
-                {
+        // 时间来源：左边写现在用的是什么、估计差多少，右边是卫星校时
+        ControlCard(description = stringResource(R.string.radioclock_source_title)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(sourceText(state), style = typography.note, color = colors.inkSecondary, modifier = Modifier.weight(1f))
+                if (state.satelliteSupported) {
                     // 白卡片上用页面底色做胶囊底，不然看不出按钮
                     SmallPillButton(
                         stringResource(if (state.satelliteWaiting) R.string.radioclock_satellite_cancel else R.string.radioclock_satellite_apply),
@@ -289,15 +303,84 @@ fun RadioClockScreen(
                         containerColor = colors.background,
                     )
                 }
-            } else {
-                null
-            },
-        ) {
-            Text(sourceText(state), style = typography.note, color = colors.inkSecondary)
+            }
         }
         ReadingCards(state)
     }
 }
+
+/**
+ * 授时台：浅灰底槽里两排三格，一眼看全六个台，不用横着滑。每格上面是呼号、下面是所在的国家，选中的深底白字。
+ * 画法跟选项组一致（底槽、选中块、按下缩放、换了才振一下），只是排成两排、每格两行字。
+ */
+@Composable
+private fun StationGrid(selected: TimeStation, codes: Array<String>, onSelect: (TimeStation) -> Unit) {
+    val colors = ToolboxTheme.colors
+    val typography = ToolboxTheme.typography
+    val motion = ToolboxTheme.motion
+    val places = stringArrayResource(R.array.radioclock_station_places)
+    val selectionHaptic = rememberSelectionHaptic(selected.ordinal, "radioclock-station")
+    val codeStyle = typography.segment.copy(fontSize = typography.bodyStrong.fontSize)
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(ToolboxTheme.shapes.card)
+            .background(colors.track)
+            .padding(StationTroughPadding)
+            .selectableGroup(),
+    ) {
+        TimeStation.entries.chunked(STATION_COLUMNS).forEach { row ->
+            Row(Modifier.fillMaxWidth()) {
+                row.forEach { station ->
+                    val on = station == selected
+                    val fill by animateColorAsState(
+                        if (on) colors.inkFill else colors.inkFill.copy(alpha = 0f),
+                        motion.controlColor(),
+                        label = "station-fill",
+                    )
+                    val codeColor by animateColorAsState(if (on) colors.onInk else colors.ink, motion.controlColor(), label = "station-code")
+                    val placeColor by animateColorAsState(
+                        if (on) colors.onInkSecondary else colors.inkSecondary,
+                        motion.controlColor(),
+                        label = "station-place",
+                    )
+                    val interaction = remember { MutableInteractionSource() }
+                    // 读屏把两行字连起来念（「BPC 中国」），后面是单选按钮和选中状态
+                    Column(
+                        modifier = Modifier
+                            .weight(1f)
+                            .selectable(
+                                selected = on,
+                                role = Role.RadioButton,
+                                interactionSource = interaction,
+                                indication = null,
+                                onClick = {
+                                    selectionHaptic.noteTap(station.ordinal, selected.ordinal)
+                                    onSelect(station)
+                                },
+                            )
+                            .pressScale(interaction)
+                            .clip(ToolboxTheme.shapes.row)
+                            .drawBehind { drawRect(fill) }
+                            .heightIn(min = StationCellHeight)
+                            .padding(horizontal = 4.dp, vertical = 8.dp),
+                        verticalArrangement = Arrangement.spacedBy(2.dp, Alignment.CenterVertically),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                    ) {
+                        Text(codes[station.ordinal], style = codeStyle, color = codeColor, maxLines = 1)
+                        Text(places[station.ordinal], style = typography.label, color = placeColor, maxLines = 1)
+                    }
+                }
+            }
+        }
+    }
+}
+
+private const val STATION_COLUMNS = 3
+
+/** 底槽的内边距：底槽圆角 22、格子圆角 18，差的正好是这 4。 */
+private val StationTroughPadding = 4.dp
+private val StationCellHeight = 56.dp
 
 /** 主读数：台站当地时间，单位写 UTC 偏移。读屏念一整句，秒不念（每秒都变会一直播报）。 */
 @Composable
