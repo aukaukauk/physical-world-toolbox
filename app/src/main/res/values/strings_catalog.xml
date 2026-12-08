@@ -248,6 +248,8 @@
     <string name="tool_sound_level">声级计</string>
     <string name="tool_sound_level_blurb">电平、统计和频谱，未校准时是相对值</string>
     <string name="tool_pitch">音调侦测</string>
+    <string name="tool_voice_pitch">嗓音音高</string>
+    <string name="tool_voice_pitch_blurb">说话时的音高曲线和常用范围</string>
     <string name="tool_pitch_blurb">基频和音名</string>
     <string name="tool_oscilloscope">示波器</string>
     <string name="tool_oscilloscope_blurb">实时波形</string>

@@ -43,6 +43,7 @@ object Routes {
 
     // 声音
     const val PITCH = "tool/pitch"
+    const val VOICE_PITCH = "tool/voice_pitch"
     const val SCOPE = "tool/scope"
     const val SPECTRUM = "tool/spectrum"
     const val ACOUSTIC_TIMER = "tool/acoustic_timer"
@@ -178,6 +179,7 @@ object Routes {
         ToolId.COLOR_GENERATOR -> COLOR_GEN
         ToolId.STROBE -> STROBE
         ToolId.PITCH -> PITCH
+        ToolId.VOICE_PITCH -> VOICE_PITCH
         ToolId.OSCILLOSCOPE -> SCOPE
         ToolId.SPECTRUM -> SPECTRUM
         ToolId.ACOUSTIC_STOPWATCH -> ACOUSTIC_TIMER

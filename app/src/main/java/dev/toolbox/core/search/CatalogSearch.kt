@@ -16,6 +16,7 @@ private fun toolAliases(id: ToolId): List<String> = when (id) {
     ToolId.COLOR_GENERATOR -> listOf("纯色屏", "色卡", "颜色发生器", "color generator")
     ToolId.STROBE -> listOf("频闪灯", "闪光灯", "strobe", "stroboscope")
     ToolId.SOUND_LEVEL -> listOf("分贝", "噪音", "音量", "声压级", "dB", "SPL", "noise")
+    ToolId.VOICE_PITCH -> listOf("嗓音", "声线", "说话音高", "基频", "音域", "voice", "voice pitch", "F0")
     ToolId.PITCH -> listOf("音高", "调音器", "基频", "pitch", "tuner")
     ToolId.OSCILLOSCOPE -> listOf("音频波形", "声波", "oscilloscope", "waveform")
     ToolId.SPECTRUM -> listOf("频谱", "频率分析", "spectrum", "FFT")

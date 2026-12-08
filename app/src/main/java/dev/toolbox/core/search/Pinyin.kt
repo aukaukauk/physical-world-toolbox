@@ -560,6 +560,7 @@ ruo 弱
 ruo,re 若
 sai 赛
 san 三散
+sang 嗓
 sao 嫂扫
 se,shai 色
 sha 杀
