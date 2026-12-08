@@ -48,6 +48,9 @@ import dev.toolbox.ui.components.InfoSheet
 import dev.toolbox.ui.components.InfoSheetRow
 import dev.toolbox.ui.components.InstrumentPanel
 import dev.toolbox.ui.components.NoteBar
+import dev.toolbox.ui.components.NumberEntry
+import dev.toolbox.ui.components.NumberPadBar
+import dev.toolbox.ui.components.NumberPadState
 import dev.toolbox.ui.components.NumericText
 import dev.toolbox.ui.components.OptionGroup
 import dev.toolbox.ui.components.PrimaryActionButton
@@ -57,6 +60,7 @@ import dev.toolbox.ui.components.StatusChip
 import dev.toolbox.ui.components.StepperRow
 import dev.toolbox.ui.components.ToolActionRow
 import dev.toolbox.ui.components.ToolScaffold
+import dev.toolbox.ui.components.rememberNumberPadState
 import dev.toolbox.ui.haptics.ToggleHaptic
 import dev.toolbox.ui.theme.ToolboxDimens
 import dev.toolbox.ui.theme.ToolboxTheme
@@ -116,6 +120,7 @@ fun NoiseGenRoute(nav: AppNavigator) {
         onSelectSweepMode = vm::selectSweepMode,
         onStepSweep = vm::stepSweepSeconds,
         onStepLevel = vm::stepLevel,
+        onEnterLevel = vm::enterLevel,
         onShareExport = vm::shareAgain,
         onSaveExport = {
             vm.exportedFileName()?.let { name ->
@@ -151,6 +156,8 @@ fun NoiseGenScreen(
     modifier: Modifier = Modifier,
     onShareExport: () -> Unit = {},
     onSaveExport: () -> Unit = {},
+    onEnterLevel: (Int) -> Unit = {},
+    pad: NumberPadState = rememberNumberPadState(),
 ) {
     var showInfo by rememberSaveable { mutableStateOf(false) }
     // 开始 / 停止发声各一下，按状态出
@@ -169,29 +176,31 @@ fun NoiseGenScreen(
         infoContentDescription = stringResource(R.string.noisegen_show_info),
         sectionGap = ToolboxDimens.SectionGapCompact,
         bottomBar = {
-            ToolActionRow(
-                primary = {
-                    PrimaryActionButton(
-                        text = stringResource(if (state.playing) R.string.noisegen_stop else R.string.noisegen_play),
-                        onClick = onToggle,
-                        modifier = Modifier.fillMaxWidth(),
-                        active = state.playing,
-                        activeContainerColor = category.container,
-                        activeContentColor = colors.ink,
-                    )
-                },
-                secondary = {
-                    val writing = state.export as? WavExportState.Writing
-                    SecondaryActionButton(
-                        text = if (writing != null) {
-                            stringResource(R.string.noisegen_export_cancel, (writing.progress * 100).toInt())
-                        } else {
-                            stringResource(R.string.noisegen_export)
-                        },
-                        onClick = onExport,
-                    )
-                },
-            )
+            NumberPadBar(pad) {
+                ToolActionRow(
+                    primary = {
+                        PrimaryActionButton(
+                            text = stringResource(if (state.playing) R.string.noisegen_stop else R.string.noisegen_play),
+                            onClick = onToggle,
+                            modifier = Modifier.fillMaxWidth(),
+                            active = state.playing,
+                            activeContainerColor = category.container,
+                            activeContentColor = colors.ink,
+                        )
+                    },
+                    secondary = {
+                        val writing = state.export as? WavExportState.Writing
+                        SecondaryActionButton(
+                            text = if (writing != null) {
+                                stringResource(R.string.noisegen_export_cancel, (writing.progress * 100).toInt())
+                            } else {
+                                stringResource(R.string.noisegen_export)
+                            },
+                            onClick = onExport,
+                        )
+                    },
+                )
+            }
         },
         overlay = {
             InfoSheet(
@@ -287,6 +296,13 @@ fun NoiseGenScreen(
                         canIncrement = state.canLevelUp,
                         decrementContentDescription = stringResource(R.string.noisegen_level_lower),
                         incrementContentDescription = stringResource(R.string.noisegen_level_higher),
+                        entry = pad.entryFor(LEVEL_FIELD),
+                        entryUnit = AudioLevel.UNIT,
+                        onValueClick = {
+                            pad.open(LEVEL_FIELD, levelEntry(state.settings.levelDb)) { typed ->
+                                typed.value?.let { onEnterLevel(AudioLevel.clampDb(it)) }
+                            }
+                        },
                     )
                 }
             },
@@ -387,10 +403,16 @@ private fun keepTogether(value: String): String = value.replace(' ', '\u00A0')
 
 // ── 预览 ──
 
+private const val LEVEL_FIELD = "level"
+
+/** 电平从现在的值开始输入：整数，固定为负（输「20」就是 −20 dB）。 */
+private fun levelEntry(db: Int): NumberEntry =
+    NumberEntry.of(db.toString(), AudioLevel.MIN_DB.toDouble(), AudioLevel.MAX_DB.toDouble(), maxLength = 2)
+
 @Composable
-private fun NoisePreview(state: NoiseGenUiState, sweepNow: SweepNow? = null) {
+private fun NoisePreview(state: NoiseGenUiState, sweepNow: SweepNow? = null, pad: NumberPadState = NumberPadState()) {
     ToolboxTheme(reducedMotion = true) {
-        NoiseGenScreen(state, { sweepNow }, {}, {}, {}, {}, {}, {}, {})
+        NoiseGenScreen(state, { sweepNow }, {}, {}, {}, {}, {}, {}, {}, pad = pad)
     }
 }
 
@@ -422,4 +444,11 @@ private fun NoiseExportedPreview() = NoisePreview(
         NoiseSettings(kind = NoiseKind.PINK),
         export = WavExportState.Done("粉噪 60 秒 -12dBFS_20261204_1530.wav", 5_760_044),
     ),
+)
+
+@Preview(name = "噪声 · 正在输入电平", widthDp = 390, heightDp = 844)
+@Composable
+private fun NoiseLevelEntryPreview() = NoisePreview(
+    NoiseGenUiState(),
+    pad = NumberPadState(LEVEL_FIELD, levelEntry(-12).digit(6)),
 )

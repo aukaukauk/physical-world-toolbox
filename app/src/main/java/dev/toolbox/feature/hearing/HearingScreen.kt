@@ -42,6 +42,9 @@ import dev.toolbox.ui.components.HeroReading
 import dev.toolbox.ui.components.InfoSheet
 import dev.toolbox.ui.components.InfoSheetRow
 import dev.toolbox.ui.components.InstrumentPanel
+import dev.toolbox.ui.components.NumberEntry
+import dev.toolbox.ui.components.NumberPadBar
+import dev.toolbox.ui.components.NumberPadState
 import dev.toolbox.ui.components.OptionGroup
 import dev.toolbox.ui.components.PrimaryActionButton
 import dev.toolbox.ui.components.ReadingCard
@@ -53,10 +56,12 @@ import dev.toolbox.ui.components.StatusChip
 import dev.toolbox.ui.components.StepperRow
 import dev.toolbox.ui.components.ToolActionRow
 import dev.toolbox.ui.components.ToolScaffold
+import dev.toolbox.ui.components.rememberNumberPadState
 import dev.toolbox.ui.haptics.ToggleHaptic
 import dev.toolbox.ui.theme.ToolboxDimens
 import dev.toolbox.ui.theme.ToolboxTheme
 import dev.toolbox.ui.theme.collectAsStateWhenSettled
+import kotlin.math.roundToInt
 
 /** 听力上限的入口。签名固定，导航图直接调用。 */
 @Composable
@@ -75,6 +80,7 @@ fun HearingTestRoute(nav: AppNavigator) {
         onEnd = vm::abort,
         onSelectPlan = vm::selectPlan,
         onStepLevel = vm::stepLevel,
+        onEnterLevel = vm::enterLevel,
     )
 }
 
@@ -90,6 +96,8 @@ fun HearingScreen(
     onSelectPlan: (HearingPlan) -> Unit,
     onStepLevel: (up: Boolean) -> Unit,
     modifier: Modifier = Modifier,
+    onEnterLevel: (Int) -> Unit = {},
+    pad: NumberPadState = rememberNumberPadState(),
 ) {
     var showInfo by rememberSaveable { mutableStateOf(false) }
     // 开始 / 停止出声各一下；一问一答之间声音不停，不会每问都振
@@ -108,45 +116,47 @@ fun HearingScreen(
         sectionGap = ToolboxDimens.SectionGapCompact,
         bottomBar = if (!state.supported) null else {
             @Composable {
-                ToolActionRow(
-                    primary = {
-                        PrimaryActionButton(
-                            text = stringResource(
-                                when (state.primary) {
-                                    HearingPrimary.START -> R.string.hearing_start
-                                    HearingPrimary.HEARD -> R.string.hearing_heard
-                                    HearingPrimary.RETRY -> R.string.hearing_retry
-                                },
-                            ),
-                            onClick = {
-                                when (state.primary) {
-                                    HearingPrimary.START, HearingPrimary.RETRY -> onStart()
-                                    HearingPrimary.HEARD -> onAnswer(true)
-                                }
-                            },
-                            modifier = Modifier.fillMaxWidth(),
-                        )
-                    },
-                    secondary = state.secondary?.let { secondary ->
-                        @Composable {
-                            SecondaryActionButton(
+                NumberPadBar(pad) {
+                    ToolActionRow(
+                        primary = {
+                            PrimaryActionButton(
                                 text = stringResource(
-                                    when (secondary) {
-                                        HearingSecondary.PREVIEW -> R.string.hearing_preview
-                                        HearingSecondary.STOP_PREVIEW -> R.string.hearing_stop_preview
-                                        HearingSecondary.NOT_HEARD -> R.string.hearing_not_heard
+                                    when (state.primary) {
+                                        HearingPrimary.START -> R.string.hearing_start
+                                        HearingPrimary.HEARD -> R.string.hearing_heard
+                                        HearingPrimary.RETRY -> R.string.hearing_retry
                                     },
                                 ),
                                 onClick = {
-                                    when (secondary) {
-                                        HearingSecondary.PREVIEW, HearingSecondary.STOP_PREVIEW -> onPreview()
-                                        HearingSecondary.NOT_HEARD -> onAnswer(false)
+                                    when (state.primary) {
+                                        HearingPrimary.START, HearingPrimary.RETRY -> onStart()
+                                        HearingPrimary.HEARD -> onAnswer(true)
                                     }
                                 },
+                                modifier = Modifier.fillMaxWidth(),
                             )
-                        }
-                    },
-                )
+                        },
+                        secondary = state.secondary?.let { secondary ->
+                            @Composable {
+                                SecondaryActionButton(
+                                    text = stringResource(
+                                        when (secondary) {
+                                            HearingSecondary.PREVIEW -> R.string.hearing_preview
+                                            HearingSecondary.STOP_PREVIEW -> R.string.hearing_stop_preview
+                                            HearingSecondary.NOT_HEARD -> R.string.hearing_not_heard
+                                        },
+                                    ),
+                                    onClick = {
+                                        when (secondary) {
+                                            HearingSecondary.PREVIEW, HearingSecondary.STOP_PREVIEW -> onPreview()
+                                            HearingSecondary.NOT_HEARD -> onAnswer(false)
+                                        }
+                                    },
+                                )
+                            }
+                        },
+                    )
+                }
             }
         },
         overlay = {
@@ -238,6 +248,16 @@ fun HearingScreen(
                 canIncrement = state.canLevelUp,
                 decrementContentDescription = stringResource(R.string.hearing_level_lower),
                 incrementContentDescription = stringResource(R.string.hearing_level_higher),
+                entry = pad.entryFor(LEVEL_FIELD),
+                entryUnit = AudioLevel.UNIT,
+                // 测试中电平不能改，也就不能点开
+                onValueClick = if (state.testing) {
+                    null
+                } else {
+                    {
+                        pad.open(LEVEL_FIELD, levelEntry(state.levelDb)) { typed -> typed.value?.let { onEnterLevel(it.roundToInt()) } }
+                    }
+                },
             )
         }
         ReadingCardRow {
@@ -317,10 +337,16 @@ private val PanelGap = 12.dp
 
 // ── 预览 ──
 
+private const val LEVEL_FIELD = "level"
+
+/** 电平从现在的值开始输入：整数，固定为负（输「20」就是 −20 dB）。 */
+private fun levelEntry(db: Int): NumberEntry =
+    NumberEntry.of(db.toString(), HearingUiState.MIN_LEVEL_DB.toDouble(), HearingUiState.MAX_LEVEL_DB.toDouble(), maxLength = 2)
+
 @Composable
-private fun HearingPreview(state: HearingUiState) {
+private fun HearingPreview(state: HearingUiState, pad: NumberPadState = NumberPadState()) {
     ToolboxTheme(reducedMotion = true) {
-        HearingScreen(state, {}, {}, {}, {}, {}, {}, {})
+        HearingScreen(state, {}, {}, {}, {}, {}, {}, {}, pad = pad)
     }
 }
 

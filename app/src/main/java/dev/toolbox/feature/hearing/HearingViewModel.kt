@@ -410,9 +410,12 @@ class HearingViewModel(context: Context, private val hasSpeaker: Boolean) : View
         if (!session.value.testing) plan.value = next
     }
 
-    fun stepLevel(up: Boolean) {
+    fun stepLevel(up: Boolean) = enterLevel(HearingUiState.stepLevel(levelDb.value, up))
+
+    /** 直接输入的电平，夹到本页的范围里。测试中不能改。 */
+    fun enterLevel(level: Int) {
         if (session.value.testing) return
-        val db = HearingUiState.stepLevel(levelDb.value, up)
+        val db = level.coerceIn(HearingUiState.MIN_LEVEL_DB, HearingUiState.MAX_LEVEL_DB)
         levelDb.value = db
         output.gain = AudioLevel.dbToGain(db.toDouble())
     }

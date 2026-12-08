@@ -134,6 +134,9 @@ class MetronomeViewModel(context: Context, hasSpeaker: Boolean) : ViewModel() {
 
     fun step(up: Boolean) = setBpm(_state.value.bpm + if (up) 1 else -1)
 
+    /** 直接输入的速度，夹到 30–260 BPM。 */
+    fun enterBpm(bpm: Int) = setBpm(bpm)
+
     private fun setBpm(bpm: Int) {
         val clamped = MetronomeMath.clampBpm(bpm)
         _state.update { it.copy(settings = it.settings.copy(bpm = clamped)) }

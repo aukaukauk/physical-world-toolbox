@@ -43,6 +43,12 @@ object AudioLevel {
         return next.coerceIn(MIN_DB, MAX_DB)
     }
 
+    /** 直接输入的电平：四舍五入到整数分贝，夹到 [MIN_DB]..[MAX_DB]（不必落在 [STEP_DB] 的格子上）。 */
+    fun clampDb(db: Double): Int = db.roundToInt().coerceIn(MIN_DB, MAX_DB)
+
+    /** 电平的单位。 */
+    const val UNIT = "dB"
+
     /** 「−12 dB」：负号用 U+2212。 */
     fun formatDb(db: Int): String = if (db < 0) "−${-db} dB" else "$db dB"
 
