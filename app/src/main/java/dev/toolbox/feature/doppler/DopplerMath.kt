@@ -1,6 +1,5 @@
 package dev.toolbox.feature.doppler
 
-import dev.toolbox.feature.sonar.SonarMath
 import java.util.Locale
 import kotlin.math.abs
 import kotlin.math.log10
@@ -24,7 +23,7 @@ object DopplerMath {
     const val NEAR_ULTRASOUND_HZ = 18_000.0
 
     /** 声速：固定按 20 °C 算。气温差 10 °C 速度差 1.8%，比室内反射带来的抖动小。 */
-    val SPEED_OF_SOUND: Double = SonarMath.speedOfSound(20.0)
+    val SPEED_OF_SOUND: Double = 331.3 + 0.606 * 20.0
 
     /** 下变频后每多少个输入采样出一个基带采样。48 kHz 时基带率 1500 Hz。 */
     const val DECIMATION = 32

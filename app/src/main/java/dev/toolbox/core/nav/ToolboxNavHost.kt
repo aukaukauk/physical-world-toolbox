@@ -25,7 +25,6 @@ import dev.toolbox.feature.beacon.BeaconRoute
 import dev.toolbox.feature.blefinder.BleFinderRoute
 import dev.toolbox.feature.blescan.BleScanRoute
 import dev.toolbox.feature.blesensor.BleSensorRoute
-import dev.toolbox.feature.bounce.BounceRoute
 import dev.toolbox.feature.btclassic.BtClassicRoute
 import dev.toolbox.feature.carperf.CarPerfRoute
 import dev.toolbox.feature.category.CategoryRoute
@@ -65,7 +64,6 @@ import dev.toolbox.feature.navmsg.NavMessageRoute
 import dev.toolbox.feature.nfc.NfcRoute
 import dev.toolbox.feature.noisegen.NoiseGenRoute
 import dev.toolbox.feature.noiserng.NoiseRngRoute
-import dev.toolbox.feature.pairrange.PairRangeRoute
 import dev.toolbox.feature.passport.PassportRoute
 import dev.toolbox.feature.pdr.PdrRoute
 import dev.toolbox.feature.pitch.PitchRoute
@@ -83,7 +81,6 @@ import dev.toolbox.feature.sensorlist.SensorListRoute
 import dev.toolbox.feature.sextant.SextantRoute
 import dev.toolbox.feature.signalmap.SignalMapRoute
 import dev.toolbox.feature.sky.SkyViewRoute
-import dev.toolbox.feature.sonar.SonarRoute
 import dev.toolbox.feature.sound.SoundLevelRoute
 import dev.toolbox.feature.spectrum.SpectrumRoute
 import dev.toolbox.feature.speed.SpeedometerRoute
@@ -92,7 +89,6 @@ import dev.toolbox.feature.strobe.StrobeRoute
 import dev.toolbox.feature.sunmoon.SunMoonRoute
 import dev.toolbox.feature.tacho.TachoRoute
 import dev.toolbox.feature.tagemu.TagEmuRoute
-import dev.toolbox.feature.taptest.TapTestRoute
 import dev.toolbox.feature.tonegen.ToneGenRoute
 import dev.toolbox.feature.torch.TorchRoute
 import dev.toolbox.feature.track.TrackRoute
@@ -188,15 +184,11 @@ private fun ToolboxNavGraph(navController: NavHostController, spec: PageTransiti
         composable(Routes.TONE_GEN) { entry -> ToneGenRoute(nav = rememberNavigator(navController, entry)) }
         composable(Routes.NOISE_GEN) { entry -> NoiseGenRoute(nav = rememberNavigator(navController, entry)) }
         composable(Routes.METRONOME) { entry -> MetronomeRoute(nav = rememberNavigator(navController, entry)) }
-        composable(Routes.BOUNCING_BALL) { entry -> BounceRoute(nav = rememberNavigator(navController, entry)) }
-        composable(Routes.TAP_TEST) { entry -> TapTestRoute(nav = rememberNavigator(navController, entry)) }
         composable(Routes.ACOUSTIC_TACHOMETER) { entry -> TachoRoute(nav = rememberNavigator(navController, entry)) }
         composable(Routes.DOPPLER) { entry -> DopplerRoute(nav = rememberNavigator(navController, entry)) }
         composable(Routes.DTMF) { entry -> DtmfRoute(nav = rememberNavigator(navController, entry)) }
         composable(Routes.HEARING_TEST) { entry -> HearingTestRoute(nav = rememberNavigator(navController, entry)) }
         composable(Routes.RADIO_CLOCK) { entry -> RadioClockRoute(nav = rememberNavigator(navController, entry)) }
-        composable(Routes.SONAR) { entry -> SonarRoute(nav = rememberNavigator(navController, entry)) }
-        composable(Routes.PAIR_RANGING) { entry -> PairRangeRoute(nav = rememberNavigator(navController, entry)) }
 
         // 运动与姿态
         composable(Routes.G_METER) { entry -> GMeterRoute(nav = rememberNavigator(navController, entry)) }

@@ -2,8 +2,8 @@ package dev.toolbox.feature.doppler
 
 import dev.toolbox.core.audio.StopReason
 import dev.toolbox.feature.actimer.SilenceWatch
-import dev.toolbox.feature.sonar.StreamGapDetector
 import dev.toolbox.feature.sound.SoundMath
+import dev.toolbox.feature.sound.StreamGapDetector
 
 /**
  * 测速曲线的快照（不可变）：时间（毫秒，从这次开始算，按已处理的采样数推）和逐帧的速度；NaN 是曲线断开的地方。

@@ -3,7 +3,7 @@ package dev.toolbox.feature.audiocheck
 import dev.toolbox.core.audio.OutputRoute
 import dev.toolbox.core.audio.StopReason
 import dev.toolbox.core.source.audio.MicFailure
-import dev.toolbox.feature.sonar.StreamGapDetector
+import dev.toolbox.feature.sound.StreamGapDetector
 
 /** 主读数区左上角的状态。 */
 enum class CheckStatus { IDLE, MEASURING, DONE, NOT_HEARD }

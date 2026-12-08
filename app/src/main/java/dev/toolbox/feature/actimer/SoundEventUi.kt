@@ -22,7 +22,7 @@ import dev.toolbox.ui.theme.ToolboxTheme
 import java.util.Locale
 import kotlin.math.abs
 
-// 声学秒表和弹跳球、敲击听诊等几个用麦克风的页面共用的界面小件（放在声学秒表包里，别的包直接 import）。
+// 声学秒表、多普勒等几个用麦克风的页面共用的界面小件（放在声学秒表包里，别的包直接 import）。
 
 /** 麦克风打不开或中途断了：占主读数区的位置，说明原因，给「重试」。同声级计。 */
 @Composable

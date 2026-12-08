@@ -13,8 +13,8 @@ import org.junit.Test
 class ToolCatalogTest {
 
     @Test
-    fun `83 tools, one per id`() {
-        assertEquals(83, ToolCatalog.all.size)
+    fun `79 tools, one per id`() {
+        assertEquals(79, ToolCatalog.all.size)
         assertEquals(ToolId.entries.toSet(), ToolCatalog.all.map { it.id }.toSet())
     }
 
@@ -22,7 +22,7 @@ class ToolCatalogTest {
     fun `tool counts per category`() {
         val expected = mapOf(
             Category.LIGHT_COLOR to 10,
-            Category.SOUND to 17,
+            Category.SOUND to 13,
             Category.MOTION to 10,
             Category.POSITION to 12,
             Category.WIRELESS to 24,
@@ -51,9 +51,7 @@ class ToolCatalogTest {
         // 指南针、车辆性能计不动
         assertEquals(Category.POSITION, category(ToolId.COMPASS))
         assertEquals(Category.POSITION, category(ToolId.VEHICLE_PERFORMANCE))
-        // 测距按硬件回到声音、无线信号
-        assertEquals(Category.SOUND, category(ToolId.SONAR))
-        assertEquals(Category.SOUND, category(ToolId.PAIR_RANGING))
+        // 无线测距按硬件回到无线信号
         for (id in listOf(ToolId.WIFI_RTT, ToolId.UWB_RANGING, ToolId.BLE_CS_RANGING)) {
             assertEquals("$id", Category.WIRELESS, category(id))
         }
@@ -66,11 +64,9 @@ class ToolCatalogTest {
     }
 
     @Test
-    fun `ranging tools get a ranging section in sound and wireless`() {
+    fun `ranging tools get a ranging section in wireless`() {
         fun section(c: Category, id: ToolId) = ToolCatalog.sections(c).single { id in it.tools }
-        val sound = section(Category.SOUND, ToolId.SONAR)
-        assertEquals(R.string.section_ranging, sound.title)
-        assertEquals(listOf(ToolId.SONAR, ToolId.PAIR_RANGING), sound.tools)
+        assertTrue(ToolCatalog.sections(Category.SOUND).none { it.title == R.string.section_ranging })
         val wireless = section(Category.WIRELESS, ToolId.WIFI_RTT)
         assertEquals(R.string.section_ranging, wireless.title)
         assertEquals(listOf(ToolId.WIFI_RTT, ToolId.UWB_RANGING, ToolId.BLE_CS_RANGING), wireless.tools)
@@ -146,7 +142,7 @@ class ToolCatalogTest {
         }
         fun counts(c: Category) = ToolCatalog.sections(c).map { it.tools.size }
         assertEquals(listOf(5, 5), counts(Category.LIGHT_COLOR))
-        assertEquals(listOf(5, 4, 2, 6), counts(Category.SOUND))
+        assertEquals(listOf(5, 2, 6), counts(Category.SOUND))
         assertEquals(listOf(4, 3, 3), counts(Category.MOTION))
         assertEquals(listOf(2, 7, 3), counts(Category.POSITION))
         assertEquals(listOf(4, 6, 3, 3, 5, 3), counts(Category.WIRELESS))
@@ -174,7 +170,7 @@ class ToolCatalogTest {
         )
         val string = { id: Int, args: Array<Any> -> String.format(fake.getValue(id), *args) }
         assertEquals("10 个工具 · 5 个测量，5 个发出", ToolCatalog.header(Category.LIGHT_COLOR).format(string))
-        assertEquals("17 个工具 · 5 个测量，4 个实验，2 个测距，6 个发出", ToolCatalog.header(Category.SOUND).format(string))
+        assertEquals("13 个工具 · 5 个测量，2 个实验，6 个发出", ToolCatalog.header(Category.SOUND).format(string))
         assertEquals("10 个工具", ToolCatalog.header(Category.MOTION).format(string))
         assertEquals("24 个工具", ToolCatalog.header(Category.WIRELESS).format(string))
         assertEquals("12 个工具", ToolCatalog.header(Category.POSITION).format(string))

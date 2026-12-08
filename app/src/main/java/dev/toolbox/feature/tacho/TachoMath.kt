@@ -1,6 +1,5 @@
 package dev.toolbox.feature.tacho
 
-import dev.toolbox.feature.sonar.SonarMath
 import dev.toolbox.feature.sound.SoundMath
 import java.util.Locale
 import kotlin.math.abs
@@ -81,7 +80,7 @@ object TachoMath {
         val blocks = (power.size + FLOOR_BLOCK_BINS - 1) / FLOOR_BLOCK_BINS
         val floors = DoubleArray(blocks) { b ->
             val from = b * FLOOR_BLOCK_BINS
-            SonarMath.median(power, from, min(power.size, from + FLOOR_BLOCK_BINS))
+            median(power, from, min(power.size, from + FLOOR_BLOCK_BINS))
         }
         val first = max(PEAK_HALF_WIDTH_BINS + 1, ceil(MIN_LINE_HZ / binHz).toInt())
         val last = min(power.size - 1 - PEAK_HALF_WIDTH_BINS, floor(MAX_LINE_HZ / binHz).toInt())
@@ -166,4 +165,12 @@ object TachoMath {
 
     /** 每秒转数，两位小数。 */
     fun formatRps(rpm: Double): String = String.format(Locale.ROOT, "%.2f", rpm / 60.0)
+
+    /** [values] 下标 [from] 到 [to]（不含）的中位数。 */
+    private fun median(values: DoubleArray, from: Int, to: Int): Double {
+        val part = values.copyOfRange(from, to)
+        part.sort()
+        val mid = part.size / 2
+        return if (part.size % 2 == 1) part[mid] else (part[mid - 1] + part[mid]) / 2
+    }
 }

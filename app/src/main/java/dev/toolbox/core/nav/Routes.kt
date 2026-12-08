@@ -49,15 +49,11 @@ object Routes {
     const val TONE_GEN = "tool/tone_gen"
     const val NOISE_GEN = "tool/noise_gen"
     const val METRONOME = "tool/metronome"
-    const val BOUNCING_BALL = "tool/bouncing_ball"
-    const val TAP_TEST = "tool/tap_test"
     const val ACOUSTIC_TACHOMETER = "tool/acoustic_tachometer"
     const val DOPPLER = "tool/doppler"
     const val DTMF = "tool/dtmf"
     const val HEARING_TEST = "tool/hearing_test"
     const val RADIO_CLOCK = "tool/radio_clock"
-    const val SONAR = "tool/sonar"
-    const val PAIR_RANGING = "tool/pair_ranging"
 
     // 运动与姿态
     const val G_METER = "tool/g_meter"
@@ -196,7 +192,6 @@ object Routes {
         ToolId.PROTRACTOR -> PROTRACTOR
         ToolId.HEIGHT_METER -> HEIGHT
         ToolId.AR_MEASURE -> AR_MEASURE
-        ToolId.SONAR -> SONAR
         ToolId.WIFI_RTT -> WIFI_RTT
         ToolId.UWB_RANGING -> UWB
         ToolId.ALTITUDE_PRESSURE -> ALTITUDE
@@ -215,8 +210,6 @@ object Routes {
         ToolId.SENSOR_LIST -> SENSOR_LIST
         ToolId.BARCODE -> BARCODE
         ToolId.QR_TRANSFER -> QR_TRANSFER
-        ToolId.BOUNCING_BALL -> BOUNCING_BALL
-        ToolId.TAP_TEST -> TAP_TEST
         ToolId.ACOUSTIC_TACHOMETER -> ACOUSTIC_TACHOMETER
         ToolId.DOPPLER -> DOPPLER
         ToolId.DTMF -> DTMF
@@ -226,7 +219,6 @@ object Routes {
         ToolId.ELEVATOR -> ELEVATOR
         ToolId.INDOOR_TRACK -> INDOOR_TRACK
         ToolId.DICE -> DICE
-        ToolId.PAIR_RANGING -> PAIR_RANGING
         ToolId.BLE_CS_RANGING -> BLE_CS_RANGING
         ToolId.SEXTANT -> SEXTANT
         ToolId.SAT_PASS -> SAT_PASS
