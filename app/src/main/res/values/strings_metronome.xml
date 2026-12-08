@@ -21,12 +21,11 @@
         <item>4/4</item>
         <item>6/8</item>
     </string-array>
-    <!-- 顺序对应 BeatOutput。第三项放在三格并排的窄卡片里：字之间是不换行的 WJ（U+2060），「+」后是不换行空格，
-         放不下时只会在「声音」后面折成「声音 / + 振动」两行，不会把「振动」拆开 -->
+    <!-- 顺序对应 BeatOutput -->
     <string-array name="metronome_outputs">
         <item>声音</item>
         <item>振动</item>
-        <item>声&#x2060;音 +&#160;振&#x2060;动</item>
+        <item>声音&#160;+&#160;振动</item>
     </string-array>
 
     <string name="metronome_caption">BPM · %1$s</string>
@@ -38,8 +37,6 @@
     <string name="metronome_bar">每小节</string>
     <string name="metronome_bar_value">%1$d&#160;拍</string>
     <string name="metronome_output">输出</string>
-    <string name="metronome_output_cycle">点按切换</string>
-    <string name="metronome_output_description">输出：%1$s，点按切换</string>
 
     <string name="metronome_start">开始</string>
     <string name="metronome_stop">停止</string>

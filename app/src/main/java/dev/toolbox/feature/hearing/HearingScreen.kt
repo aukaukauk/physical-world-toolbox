@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -13,6 +14,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringArrayResource
 import androidx.compose.ui.res.stringResource
@@ -40,8 +42,6 @@ import dev.toolbox.ui.components.HeroReading
 import dev.toolbox.ui.components.InfoSheet
 import dev.toolbox.ui.components.InfoSheetRow
 import dev.toolbox.ui.components.InstrumentPanel
-import dev.toolbox.ui.components.NoteBar
-import dev.toolbox.ui.components.NoteTone
 import dev.toolbox.ui.components.OptionGroup
 import dev.toolbox.ui.components.PrimaryActionButton
 import dev.toolbox.ui.components.ReadingCard
@@ -170,13 +170,20 @@ fun HearingScreen(
                 StatusChip(stringResource(R.string.hearing_status_unsupported))
                 Text(stringResource(R.string.hearing_unsupported_text), style = typography.bodyStrong, color = colors.ink)
             }
-            NoteBar(text = stringResource(R.string.hearing_reference), label = stringResource(R.string.ui_note_reference))
             return@ToolScaffold
         }
 
         InstrumentPanel(containerColor = category.container, verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            // 顶上一行：左边「外放偏低」「蓝牙偏低」只在这样输出、结果会偏低时出现，不出现时也占着高度（看不见）；
+            // 右边测试中是「结束」
+            val routeNote = state.routeNote
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                StatusChip(statusText(state))
+                StatusChip(
+                    stringResource(
+                        if (routeNote == HearingRouteNote.BLUETOOTH) R.string.hearing_tag_bluetooth else R.string.hearing_tag_speaker,
+                    ),
+                    modifier = if (routeNote != null) Modifier else Modifier.alpha(0f).clearAndSetSemantics { },
+                )
                 Spacer(Modifier.weight(1f))
                 if (state.testing) SmallPillButton(text = stringResource(R.string.hearing_end), onClick = onEnd)
             }
@@ -187,17 +194,28 @@ fun HearingScreen(
                     it,
                 )
             } ?: missing
-            HeroReading(
-                value = hero ?: missing,
-                unit = stringResource(R.string.hearing_unit),
-                style = typography.readingPanel,
-                modifier = Modifier.clearAndSetSemantics { contentDescription = heroDescription },
-            )
+            // 分开测时单位后面带着正在测哪只耳朵
+            val unit = stringResource(R.string.hearing_unit)
+            val testedEar = when (state.session.ear.takeIf { state.testing }) {
+                Ear.LEFT -> R.string.hearing_ear_left
+                Ear.RIGHT -> R.string.hearing_ear_right
+                Ear.BOTH, null -> null
+            }
             // 停下的原因（拔耳机、来电、换了设备）连同上面的间距一起展开、收起
             FollowedBy(
                 value = state.session.interruption?.let(::interruptionText),
                 gap = PanelGap,
-                above = { LineText(state) },
+                above = {
+                    Column(Modifier.fillMaxWidth()) {
+                        HeroReading(
+                            value = hero ?: missing,
+                            unit = testedEar?.let { stringResource(R.string.hearing_unit_ear, unit, stringResource(it)) } ?: unit,
+                            style = typography.readingPanel,
+                            modifier = Modifier.clearAndSetSemantics { contentDescription = heroDescription },
+                        )
+                        ResultLines(state)
+                    }
+                },
             ) {
                 Text(stringResource(it), style = typography.bodyStrong, color = colors.ink)
             }
@@ -213,7 +231,7 @@ fun HearingScreen(
         ControlCard(title = stringResource(R.string.hearing_level_title)) {
             StepperRow(
                 value = AudioLevel.formatDb(state.levelDb),
-                caption = stringResource(R.string.hearing_level_caption),
+                caption = null,
                 onDecrement = { onStepLevel(false) },
                 onIncrement = { onStepLevel(true) },
                 canDecrement = state.canLevelDown,
@@ -222,115 +240,65 @@ fun HearingScreen(
                 incrementContentDescription = stringResource(R.string.hearing_level_higher),
             )
         }
-        // 输出提醒跟着输出路由（用户插拔耳机）出现、消失，连同上面的间距一起展开、收起
-        FollowedBy(
-            value = state.routeNote,
-            gap = ToolboxDimens.SectionGapCompact,
-            above = {
-                ReadingCardRow {
-                    if (state.resultPlan == HearingPlan.SEPARATE) {
-                        ReadingCard(
-                            stringResource(R.string.hearing_card_left),
-                            outcomeText(state.session.left, missing),
-                            size = ReadingCardSize.Small,
-                        )
-                        ReadingCard(
-                            stringResource(R.string.hearing_card_right),
-                            outcomeText(state.session.right, missing),
-                            size = ReadingCardSize.Small,
-                        )
-                    } else {
-                        ReadingCard(
-                            stringResource(R.string.hearing_card_both),
-                            outcomeText(state.session.both, missing),
-                            size = ReadingCardSize.Small,
-                        )
-                        ReadingCard(
-                            stringResource(R.string.hearing_card_asked),
-                            state.session.search?.asked?.takeIf { it > 0 }
-                                ?.let { stringResource(R.string.hearing_asked_count, it) } ?: missing,
-                            size = ReadingCardSize.Small,
-                        )
-                    }
-                    ReadingCard(
-                        stringResource(R.string.hearing_card_output),
-                        stringResource(state.route.label),
-                        size = ReadingCardSize.Small,
-                        numeric = false,
-                    )
-                }
-            },
-        ) {
-            NoteBar(
-                text = stringResource(
-                    when (it) {
-                        HearingRouteNote.SPEAKER -> R.string.hearing_warn_speaker
-                        HearingRouteNote.BLUETOOTH -> R.string.hearing_warn_bluetooth
-                    },
-                ),
-                label = stringResource(R.string.ui_note_caution),
+        ReadingCardRow {
+            if (state.resultPlan == HearingPlan.SEPARATE) {
+                ReadingCard(
+                    stringResource(R.string.hearing_card_left),
+                    outcomeText(state.session.left, missing),
+                    size = ReadingCardSize.Small,
+                )
+                ReadingCard(
+                    stringResource(R.string.hearing_card_right),
+                    outcomeText(state.session.right, missing),
+                    size = ReadingCardSize.Small,
+                )
+            } else {
+                ReadingCard(
+                    stringResource(R.string.hearing_card_both),
+                    outcomeText(state.session.both, missing),
+                    size = ReadingCardSize.Small,
+                )
+                ReadingCard(
+                    stringResource(R.string.hearing_card_asked),
+                    state.session.search?.asked?.takeIf { it > 0 }
+                        ?.let { stringResource(R.string.hearing_asked_count, it) } ?: missing,
+                    size = ReadingCardSize.Small,
+                )
+            }
+            ReadingCard(
+                stringResource(R.string.hearing_card_output),
+                stringResource(state.route.label),
+                size = ReadingCardSize.Small,
+                numeric = false,
             )
         }
-        NoteBar(text = stringResource(R.string.hearing_reference), label = stringResource(R.string.ui_note_reference))
-        NoteBar(
-            text = stringResource(R.string.hearing_caution),
-            label = stringResource(R.string.ui_note_caution),
-            tone = NoteTone.Caution,
-        )
     }
 }
 
-/** 主读数下面的说明：一行主句，完成时可能再跟两耳差得多、到了测试上限两句提醒。结果出来时读屏念一遍。 */
+/**
+ * 结果下面的话，只在结果需要解释时才有：8 kHz 都没听到、两耳差得多、到了测试上限。没有时不占地方。
+ * 结果出来时读屏念一遍。
+ */
 @Composable
-private fun LineText(state: HearingUiState) {
-    val colors = ToolboxTheme.colors
-    val typography = ToolboxTheme.typography
-    val category = Category.SOUND.color
-    val missing = stringResource(R.string.value_missing)
-    val main = when (val line = state.line) {
-        HearingLine.Ready -> stringResource(R.string.hearing_line_ready)
-        HearingLine.Asking -> stringResource(R.string.hearing_line_asking)
-        HearingLine.BelowFloor -> stringResource(R.string.hearing_line_below)
-        is HearingLine.Ears -> stringResource(
-            R.string.hearing_line_ears,
-            outcomeText(line.left, missing),
-            outcomeText(line.right, missing),
-        )
-        is HearingLine.Both -> stringResource(R.string.hearing_line_both, outcomeText(line.outcome, missing))
-    }
+private fun ResultLines(state: HearingUiState) {
+    val lines = listOfNotNull(
+        R.string.hearing_line_below.takeIf { state.line == HearingLine.BelowFloor },
+        R.string.hearing_line_spread.takeIf { state.spreadWarning },
+        R.string.hearing_line_ceiling.takeIf { state.ceilingNote },
+    )
+    if (lines.isEmpty()) return
     Column(
         Modifier
             .fillMaxWidth()
+            .padding(top = PanelGap)
             .semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite },
         verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
-        Text(main, style = typography.bodyStrong, color = colors.ink)
-        if (state.spreadWarning) {
-            Text(stringResource(R.string.hearing_line_spread), style = typography.bodyStrong, color = category.onContainerSecondary)
-        }
-        if (state.ceilingNote) {
-            Text(stringResource(R.string.hearing_line_ceiling), style = typography.bodyStrong, color = category.onContainerSecondary)
-        }
+        lines.forEach { Text(stringResource(it), style = ToolboxTheme.typography.bodyStrong, color = ToolboxTheme.colors.ink) }
     }
 }
 
-@Composable
-private fun statusText(state: HearingUiState): String = when (state.phase) {
-    HearingPhase.IDLE -> stringResource(R.string.hearing_status_ready)
-    HearingPhase.DONE -> stringResource(R.string.hearing_status_done)
-    HearingPhase.TESTING -> stringResource(
-        R.string.hearing_status_testing,
-        stringResource(
-            when (state.session.ear) {
-                Ear.LEFT -> R.string.hearing_ear_left
-                Ear.RIGHT -> R.string.hearing_ear_right
-                Ear.BOTH, null -> R.string.hearing_ear_both
-            },
-        ),
-    )
-}
-
-/** 一个结果在读数卡和说明行里的样子：「16.0 kHz」「≥ 19.75 kHz」「< 8.0 kHz」，还没有时「—」。 */
+/** 一个结果在读数卡里的样子：「16.0 kHz」「≥ 19.75 kHz」「< 8.0 kHz」，还没有时「—」。 */
 @Composable
 private fun outcomeText(outcome: HearingOutcome?, missing: String): String = when (outcome) {
     null -> missing

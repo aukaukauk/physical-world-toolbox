@@ -22,6 +22,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.graphics.Path
@@ -47,7 +48,6 @@ import dev.toolbox.ui.components.InfoSheet
 import dev.toolbox.ui.components.InfoSheetRow
 import dev.toolbox.ui.components.InstrumentPanel
 import dev.toolbox.ui.components.NoteBar
-import dev.toolbox.ui.components.NoteTone
 import dev.toolbox.ui.components.NumericText
 import dev.toolbox.ui.components.OptionGroup
 import dev.toolbox.ui.components.PrimaryActionButton
@@ -159,7 +159,6 @@ fun NoiseGenScreen(
     val colors = ToolboxTheme.colors
     val typography = ToolboxTheme.typography
     val kinds = stringArrayResource(R.array.noisegen_kinds)
-    val descriptions = stringArrayResource(R.array.noisegen_kind_descriptions)
     val modes = stringArrayResource(R.array.noisegen_sweep_modes)
     ToolScaffold(
         title = stringResource(R.string.tool_noise_generator),
@@ -216,7 +215,11 @@ fun NoiseGenScreen(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                StatusChip(descriptions[state.kind.ordinal])
+                // 左边「接近满幅」只在电平调到很响时出现；不出现时也占着高度（看不见），主读数区不跳
+                StatusChip(
+                    stringResource(R.string.noisegen_tag_loud),
+                    modifier = if (state.loud) Modifier else Modifier.alpha(0f).clearAndSetSemantics { },
+                )
                 Spacer(Modifier.weight(1f))
                 SweepReadout(sweepNow)
             }
@@ -258,7 +261,7 @@ fun NoiseGenScreen(
                 )
                 StepperRow(
                     value = NoiseMath.formatSeconds(state.settings.sweep.seconds),
-                    caption = stringResource(R.string.noisegen_sweep_caption),
+                    caption = null,
                     onDecrement = { onStepSweep(false) },
                     onIncrement = { onStepSweep(true) },
                     canDecrement = state.canShorten,
@@ -268,38 +271,32 @@ fun NoiseGenScreen(
                 )
             }
         }
-        ControlCard(title = stringResource(R.string.noisegen_level_title)) {
-            StepperRow(
-                value = AudioLevel.formatDb(state.settings.levelDb),
-                caption = stringResource(R.string.noisegen_level_caption),
-                onDecrement = { onStepLevel(false) },
-                onIncrement = { onStepLevel(true) },
-                canDecrement = state.canLevelDown,
-                canIncrement = state.canLevelUp,
-                decrementContentDescription = stringResource(R.string.noisegen_level_lower),
-                incrementContentDescription = stringResource(R.string.noisegen_level_higher),
-            )
-        }
-        ExportNote(state, modes, onShareExport, onSaveExport)
-        // 电平调到很响时的提醒（用户改的电平决定，不是跟着读数抖的门限）：连同上面的间距一起展开、收起
+        // 导出完成或失败才有这一条（文件名和「分享」「保存到…」，或失败原因）：连同上面的间距一起展开、收起。
+        // 写文件的进度在底部按钮上
         FollowedBy(
-            value = Unit.takeIf { state.loud },
+            value = state.export.takeIf { it is WavExportState.Done || it is WavExportState.Failed },
             gap = ToolboxDimens.SectionGapCompact,
-            above = { NoteBar(text = stringResource(R.string.noisegen_usage), label = stringResource(R.string.ui_note_usage)) },
-        ) {
-            NoteBar(text = stringResource(R.string.noisegen_warn_loud), label = stringResource(R.string.ui_note_caution))
-        }
-        NoteBar(
-            text = stringResource(if (state.kind == NoiseKind.SWEEP) R.string.noisegen_caution_sweep else R.string.noisegen_caution),
-            label = stringResource(R.string.ui_note_caution),
-            tone = NoteTone.Caution,
-        )
+            above = {
+                ControlCard(title = stringResource(R.string.noisegen_level_title)) {
+                    StepperRow(
+                        value = AudioLevel.formatDb(state.settings.levelDb),
+                        caption = null,
+                        onDecrement = { onStepLevel(false) },
+                        onIncrement = { onStepLevel(true) },
+                        canDecrement = state.canLevelDown,
+                        canIncrement = state.canLevelUp,
+                        decrementContentDescription = stringResource(R.string.noisegen_level_lower),
+                        incrementContentDescription = stringResource(R.string.noisegen_level_higher),
+                    )
+                }
+            },
+        ) { ExportResult(it, onShareExport, onSaveExport) }
     }
 }
 
 /**
  * 32 根柱子：噪声画的是设计的频谱形状（[NoiseMath.barHeights]，不是实测）；扫频时只有当前频率那一根是高的。
- * 装饰图形，读屏跳过（类型的说明在左上角的标签里）。
+ * 装饰图形，读屏跳过（类型在下面的选择里）。
  */
 @Composable
 private fun SweepReadout(sweepNow: () -> SweepNow?) {
@@ -353,22 +350,10 @@ private fun SpectrumBars(kind: NoiseKind, highlight: () -> Int) {
 
 private const val SWEEP_PEAK = 0.95f
 
-/**
- * 「导出」说明条：点之前写明会导出什么（时长、格式、大小、电平），写的时候是进度，写完是文件名和「分享」「保存到…」，
- * 失败写明原因。
- */
+/** 导出的结果：写完是文件名、大小和「分享」「保存到…」，失败写明原因。 */
 @Composable
-private fun ExportNote(
-    state: NoiseGenUiState,
-    modes: Array<String>,
-    onShare: () -> Unit,
-    onSave: () -> Unit,
-) {
-    val spec = state.exportSpec
-    val size = keepTogether(RecordFormat.bytes(spec.fileBytes))
-    val export = state.export
+private fun ExportResult(export: WavExportState, onShare: () -> Unit, onSave: () -> Unit) {
     val text = when (export) {
-        is WavExportState.Writing -> stringResource(R.string.noisegen_export_writing, (export.progress * 100).toInt())
         is WavExportState.Done -> stringResource(R.string.noisegen_export_done, export.fileName, keepTogether(RecordFormat.bytes(export.bytes))) +
             when (export.notice) {
                 ExportNotice.SAVED -> stringResource(R.string.noisegen_export_saved)
@@ -380,21 +365,13 @@ private fun ExportNote(
             ExportFailure.NO_SPACE -> stringResource(R.string.noisegen_export_no_space, keepTogether(RecordFormat.bytes(export.neededBytes)))
             ExportFailure.WRITE_FAILED -> stringResource(R.string.noisegen_export_write_failed)
         }
-        WavExportState.Idle -> {
-            val rate = keepTogether(NoiseExportText.sampleRate(spec.sampleRate))
-            val level = keepTogether(AudioLevel.formatDb(spec.settings.levelDb))
-            if (spec.kind == NoiseKind.SWEEP) {
-                stringResource(R.string.noisegen_export_plan_sweep, modes[spec.settings.sweep.mode.ordinal], spec.seconds, rate, size, level)
-            } else {
-                val kinds = stringArrayResource(R.array.noisegen_kinds)
-                stringResource(R.string.noisegen_export_plan_noise, kinds[spec.kind.ordinal], spec.seconds, rate, size, level)
-            }
-        }
+        // 没导出过、正在写：这一条不出现
+        WavExportState.Idle, is WavExportState.Writing -> ""
     }
     val actions: (@Composable ColumnScope.() -> Unit)? = if (export is WavExportState.Done) {
         {
             Row(horizontalArrangement = Arrangement.spacedBy(ToolboxDimens.GridGap)) {
-                // 说明条是白底：用深色按钮，白色的次要按钮在这里看不出边界
+                // 这一条是白底：用深色按钮，白色的次要按钮在这里看不出边界
                 PrimaryActionButton(stringResource(R.string.noisegen_export_share), onShare, Modifier.weight(1f))
                 PrimaryActionButton(stringResource(R.string.noisegen_export_save), onSave, Modifier.weight(1f))
             }
@@ -405,7 +382,7 @@ private fun ExportNote(
     NoteBar(text = text, label = stringResource(R.string.noisegen_export_label), content = actions)
 }
 
-/** 说明条是一段长文字：「5.8 MB」「48 kHz」「−12 dB」里的空格换成不换行空格，折行时数字和单位不拆开。 */
+/** 「5.8 MB」里的空格换成不换行空格，折行时数字和单位不拆开。 */
 private fun keepTogether(value: String): String = value.replace(' ', '\u00A0')
 
 // ── 预览 ──

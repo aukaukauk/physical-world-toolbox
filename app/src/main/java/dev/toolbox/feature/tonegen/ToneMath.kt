@@ -75,11 +75,14 @@ object ToneMath {
 
     fun clamp(hz: Double): Double = if (hz.isNaN()) DEFAULT_HZ else hz.coerceIn(MIN_HZ, MAX_HZ)
 
-    /** 键入的频率：数字、在范围内，按 0.1 Hz 取整；不合法为 null。 */
+    /**
+     * 键入的频率：是数字就收，按 0.1 Hz 取整，超出范围的夹到 [MIN_HZ]..[MAX_HZ]（在读数上直接改，没有「确定」可以置灰）；
+     * 不是数字（空着、只有一个小数点）为 null，页面当作没改。
+     */
     fun parseHz(text: String): Double? {
         val v = text.trim().toDoubleOrNull() ?: return null
-        if (!v.isFinite() || v < MIN_HZ || v > MAX_HZ) return null
-        return (v * 10).roundToLong() / 10.0
+        if (!v.isFinite()) return null
+        return ((v * 10).roundToLong() / 10.0).coerceIn(MIN_HZ, MAX_HZ)
     }
 
     /** 「440.0」：一位小数。 */

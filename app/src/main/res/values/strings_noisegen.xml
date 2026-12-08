@@ -11,12 +11,6 @@
         <item>布朗噪</item>
         <item>扫频</item>
     </string-array>
-    <string-array name="noisegen_kind_descriptions">
-        <item>各频率能量相同</item>
-        <item>每倍频程能量相同</item>
-        <item>低频能量更多</item>
-        <item>20&#160;Hz 到 20&#160;kHz</item>
-    </string-array>
     <string name="noisegen_kind_title">类型</string>
 
     <string name="noisegen_axis_20">20&#160;Hz</string>
@@ -29,20 +23,15 @@
         <item>对数</item>
         <item>线性</item>
     </string-array>
-    <string name="noisegen_sweep_caption">扫频时长</string>
     <string name="noisegen_sweep_shorter">缩短扫频时长</string>
     <string name="noisegen_sweep_longer">加长扫频时长</string>
 
     <string name="noisegen_level_title">电平</string>
-    <!-- 大字下放不下时只在「·」后面折行：字之间是不换行的 WJ（U+2060），「·」前是不换行空格 -->
-    <string name="noisegen_level_caption">相&#x2060;对&#x2060;满&#x2060;幅&#160;· 系&#x2060;统&#x2060;媒&#x2060;体&#x2060;音&#x2060;量&#x2060;另&#x2060;算</string>
     <string name="noisegen_level_lower">降低电平</string>
     <string name="noisegen_level_higher">提高电平</string>
 
-    <string name="noisegen_usage">白噪和粉噪可以测音箱、耳机的频响；扫频可以找房间共振和异响。</string>
-    <string name="noisegen_warn_loud">电平接近满幅：噪声和扫频的能量分布很宽，长时间大音量播放可能损坏扬声器。</string>
-    <string name="noisegen_caution">从小音量开始，长时间听大音量的噪声会伤耳朵。</string>
-    <string name="noisegen_caution_sweep">从小音量开始。扫频会一直扫到 20&#160;kHz，高频听起来不响也可能伤耳朵，不要贴近耳朵。</string>
+    <!-- 主读数区左上角的提醒，只在电平调到很响时出现 -->
+    <string name="noisegen_tag_loud">接近满幅</string>
 
     <string name="noisegen_play">播放</string>
     <string name="noisegen_stop">停止</string>
@@ -50,9 +39,6 @@
     <string name="noisegen_export_cancel">取消 %1$d%%</string>
 
     <string name="noisegen_export_label">导出</string>
-    <string name="noisegen_export_plan_noise">%1$s %2$d&#160;秒 · WAV 16&#160;位 %3$s 单声道 · %4$s。电平按上面设的 %5$s（相对满幅）写进文件。</string>
-    <string name="noisegen_export_plan_sweep">%1$s扫频 20&#160;Hz–20&#160;kHz 完整一遍 %2$d&#160;秒 · WAV 16&#160;位 %3$s 单声道 · %4$s。电平按上面设的 %5$s（相对满幅）写进文件。</string>
-    <string name="noisegen_export_writing">正在导出 %1$d%%，再点一次按钮取消。</string>
     <string name="noisegen_export_done">已导出 %1$s（%2$s）。</string>
     <string name="noisegen_export_saved">已保存。</string>
     <string name="noisegen_export_save_failed">保存失败，没有写进选的位置。</string>
@@ -65,8 +51,8 @@
     <string name="noisegen_export_name_noise">%1$s %2$d 秒 %3$s</string>
     <string name="noisegen_export_name_sweep">扫频 %1$s 20–20000 Hz %2$d 秒 %3$s</string>
 
-    <string name="noisegen_info_does">发出白噪、粉噪、布朗噪或扫频信号。</string>
-    <string name="noisegen_info_range">20&#160;Hz–20&#160;kHz，扫频时长 1–60&#160;秒，扫完从头再来。上面的柱子是信号本身的频谱形状，不是用麦克风测出来的。</string>
-    <string name="noisegen_info_caution">低频部分手机扬声器放不出来，接外部音箱才准。电平是相对满幅的数字增益，四种信号的均方根相同。</string>
+    <string name="noisegen_info_does">发出白噪、粉噪、布朗噪或扫频信号。白噪各频率能量相同，粉噪每倍频程能量相同，布朗噪低频更多。白噪和粉噪可以测音箱、耳机的频响；扫频可以找房间共振和异响。</string>
+    <string name="noisegen_info_range">20&#160;Hz–20&#160;kHz，扫频时长 1–60&#160;秒，扫完从头再来。上面的柱子是信号本身的频谱形状，不是用麦克风测出来的。导出的是 16&#160;位单声道 WAV：噪声 60&#160;秒，扫频完整一遍，电平按页面上设的写进文件；写的时候再点一次按钮取消。</string>
+    <string name="noisegen_info_caution">从小音量开始，长时间听大音量的噪声会伤耳朵。扫频会一直扫到 20&#160;kHz，高频听起来不响也可能伤耳朵，不要贴近耳朵。电平接近满幅时，长时间播放可能损坏扬声器。低频部分手机扬声器放不出来，接外部音箱才准。电平是相对满幅的数字增益，实际多响还取决于系统媒体音量；四种信号的均方根相同。</string>
     <string name="noisegen_info_failure">蓝牙编码会压缩高频。</string>
 </resources>
