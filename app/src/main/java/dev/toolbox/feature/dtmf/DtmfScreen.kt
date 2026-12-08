@@ -100,7 +100,7 @@ fun DtmfRoute(nav: AppNavigator) {
 }
 
 /**
- * DTMF 按键音页面（无状态）：上面是按过的、听到的那一串键，中间 4 × 4 的键盘，下面两格写最后一个键的两个频率。
+ * DTMF 按键音页面（无状态）：上面是按过的、听到的那一串键，接着两格写最后一个键的两个频率，下面是 4 × 4 的键盘。
  * 底部「听取」切换发声和听取；听取时「播放」收起，键盘只用来标出听到的键。
  */
 @Composable
@@ -200,8 +200,8 @@ fun DtmfScreen(
                 PanelSlot.Reading -> SequencePanel(state, onErase, onClear)
             }
         }
-        DtmfKeypad(lit = state.lit, enabled = !state.listening, onPress = onPress, onRelease = onRelease)
         FrequencyCards(state.last)
+        DtmfKeypad(lit = state.lit, enabled = !state.listening, onPress = onPress, onRelease = onRelease)
     }
 }
 
