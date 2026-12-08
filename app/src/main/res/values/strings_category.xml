@@ -8,9 +8,8 @@
     <string name="category_todo">待做</string>
     <string name="category_unsupported">本机不支持</string>
 
-    <!-- 背后的数据源 -->
-    <string name="category_sources_title">背后的数据源</string>
-    <string name="category_sources_tag">原始读数</string>
+    <!-- 数据源（原「背后的数据源」） -->
+    <string name="category_sources_title">数据源</string>
     <!-- 灰色药丸的读屏说明 -->
     <string name="category_source_pending">待做</string>
     <string name="category_source_absent">本机没有</string>

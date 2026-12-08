@@ -83,10 +83,7 @@ fun CategoryScreen(
         val liveText = liveTextOf(state.liveTile, live)
         state.sections.forEach { section ->
             Column(verticalArrangement = Arrangement.spacedBy(ToolboxDimens.TileGap)) {
-                SectionTitle(
-                    text = stringResource(section.title),
-                    tag = section.note?.let { stringResource(it) },
-                )
+                SectionTitle(text = stringResource(section.title))
                 // 一栏是单数张时，最后一张横跨整行（横排版式），不在半行里孤零零地放一张
                 TileGrid(itemCount = section.cards.size, widenLast = true) { i ->
                     val card = section.cards[i]
@@ -102,10 +99,7 @@ fun CategoryScreen(
         if (state.sources.isNotEmpty()) {
             // 药丸自带上下各 4 dp 的透明触控边，标题和药丸之间看起来还是 8
             Column(verticalArrangement = Arrangement.spacedBy(ToolboxDimens.TileGap - 4.dp)) {
-                SectionTitle(
-                    text = stringResource(R.string.category_sources_title),
-                    tag = stringResource(R.string.category_sources_tag),
-                )
+                SectionTitle(text = stringResource(R.string.category_sources_title))
                 SourcePills(state.sources, state.category, onSource)
             }
         }
@@ -160,7 +154,7 @@ private fun CategoryScreenSoundPreview() {
     }
 }
 
-@Preview(name = "分类页 · 光与色", widthDp = 390, heightDp = 844)
+@Preview(name = "分类页 · 光与色", widthDp = 390, heightDp = 1100)
 @Composable
 private fun CategoryScreenLightPreview() {
     ToolboxTheme(reducedMotion = true) {
