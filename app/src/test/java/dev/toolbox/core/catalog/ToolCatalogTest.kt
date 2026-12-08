@@ -21,11 +21,11 @@ class ToolCatalogTest {
     @Test
     fun `tool counts per category`() {
         val expected = mapOf(
-            Category.LIGHT_COLOR to 10,
+            Category.LIGHT_COLOR to 13,
             Category.SOUND to 12,
             Category.MOTION to 10,
             Category.POSITION to 12,
-            Category.WIRELESS to 24,
+            Category.WIRELESS to 21,
             Category.OTHER to 5,
             Category.DEVICE to 5,
         )
@@ -141,11 +141,11 @@ class ToolCatalogTest {
             assertEquals("$category", ToolCatalog.inCategory(category).map { it.id }, sectioned)
         }
         fun counts(c: Category) = ToolCatalog.sections(c).map { it.tools.size }
-        assertEquals(listOf(5, 5), counts(Category.LIGHT_COLOR))
+        assertEquals(listOf(5, 5, 3), counts(Category.LIGHT_COLOR))
         assertEquals(listOf(6, 6), counts(Category.SOUND))
         assertEquals(listOf(4, 3, 3), counts(Category.MOTION))
         assertEquals(listOf(2, 7, 3), counts(Category.POSITION))
-        assertEquals(listOf(4, 6, 3, 3, 5, 3), counts(Category.WIRELESS))
+        assertEquals(listOf(4, 6, 3, 3, 5), counts(Category.WIRELESS))
         assertEquals(listOf(3, 2), counts(Category.OTHER))
         assertEquals(listOf(5), counts(Category.DEVICE))
         // 头部分栏统计：光学、声音
@@ -167,12 +167,13 @@ class ToolCatalogTest {
             R.string.section_emit to "发出",
             R.string.section_lab to "实验",
             R.string.section_ranging to "测距",
+            R.string.section_ir to "红外",
         )
         val string = { id: Int, args: Array<Any> -> String.format(fake.getValue(id), *args) }
-        assertEquals("10 个工具 · 5 个测量，5 个发出", ToolCatalog.header(Category.LIGHT_COLOR).format(string))
+        assertEquals("13 个工具 · 5 个测量，5 个发出，3 个红外", ToolCatalog.header(Category.LIGHT_COLOR).format(string))
         assertEquals("12 个工具 · 6 个测量，6 个发出", ToolCatalog.header(Category.SOUND).format(string))
         assertEquals("10 个工具", ToolCatalog.header(Category.MOTION).format(string))
-        assertEquals("24 个工具", ToolCatalog.header(Category.WIRELESS).format(string))
+        assertEquals("21 个工具", ToolCatalog.header(Category.WIRELESS).format(string))
         assertEquals("12 个工具", ToolCatalog.header(Category.POSITION).format(string))
         assertEquals("5 个工具", ToolCatalog.header(Category.OTHER).format(string))
     }

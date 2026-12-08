@@ -29,8 +29,8 @@ import dev.toolbox.core.permission.AppPermission.WIFI_RANGING
 /**
  * 分类页上的一栏（新稿）。
  *
- * @property title 栏标题：测量、实验、测距、发出、角度、随手量、随机、工具，射频按技术分栏
- *   （蜂窝与 Wi-Fi、蓝牙 · 周围设备、蓝牙 · 手机当外设、测距、NFC、红外）；
+ * @property title 栏标题：测量、实验、测距、发出、红外、角度、随手量、随机、工具，射频按技术分栏
+ *   （蜂窝与 Wi-Fi、蓝牙 · 周围设备、蓝牙 · 手机当外设、测距、NFC）；
  *   定位的前两栏直接用「不需要权限」「需要定位权限」做标题，第三栏是「卫星信号」。
  * @property note 栏标题旁的灰色标签（「用摄像头的需要相机权限」「不需要权限」）；没有为 null。
  * @property countLabel 头部统计里这一栏叫什么（「5 个测量，3 个发出」里的「测量」「发出」）；为 null 的分类头部只写总数。
@@ -119,6 +119,26 @@ object ToolCatalog {
         Tool(
             ToolId.QR_TRANSFER, R.string.tool_qr_transfer, R.string.tool_qr_transfer_blurb, LIGHT_COLOR, E,
             optionalPermissions = setOf(CAMERA),
+            implemented = true,
+        ),
+
+        // 红外发射头发的是近红外光（约 940 nm），不是无线电：归在光学，不在射频
+        Tool(
+            ToolId.IR_REMOTE, R.string.tool_ir_remote, R.string.tool_ir_remote_blurb, LIGHT_COLOR, E,
+            requires = listOf(needs(Hardware.CONSUMER_IR)),
+            tag = R.string.tool_ir_remote_tag,
+            implemented = true,
+        ),
+        Tool(
+            ToolId.IR_LIBRARY, R.string.tool_ir_library, R.string.tool_ir_library_blurb, LIGHT_COLOR, E,
+            requires = listOf(needs(Hardware.CONSUMER_IR)),
+            tag = R.string.tool_ir_library_tag,
+            implemented = true,
+        ),
+        Tool(
+            ToolId.IR_SHUTTER, R.string.tool_ir_shutter, R.string.tool_ir_shutter_blurb, LIGHT_COLOR, E,
+            requires = listOf(needs(Hardware.CONSUMER_IR)),
+            tag = R.string.tool_ir_shutter_tag,
             implemented = true,
         ),
 
@@ -442,24 +462,6 @@ object ToolCatalog {
             requires = listOf(needs(Hardware.NFC)),
             implemented = true,
         ),
-        Tool(
-            ToolId.IR_REMOTE, R.string.tool_ir_remote, R.string.tool_ir_remote_blurb, WIRELESS, E,
-            requires = listOf(needs(Hardware.CONSUMER_IR)),
-            tag = R.string.tool_ir_remote_tag,
-            implemented = true,
-        ),
-        Tool(
-            ToolId.IR_LIBRARY, R.string.tool_ir_library, R.string.tool_ir_library_blurb, WIRELESS, E,
-            requires = listOf(needs(Hardware.CONSUMER_IR)),
-            tag = R.string.tool_ir_library_tag,
-            implemented = true,
-        ),
-        Tool(
-            ToolId.IR_SHUTTER, R.string.tool_ir_shutter, R.string.tool_ir_shutter_blurb, WIRELESS, E,
-            requires = listOf(needs(Hardware.CONSUMER_IR)),
-            tag = R.string.tool_ir_shutter_tag,
-            implemented = true,
-        ),
 
         // ── 综合 ──
         // 不按传感器归类的：屏幕上的直尺和量角器、AR 测量，掷骰子和随机数
@@ -543,6 +545,13 @@ object ToolCatalog {
                 listOf(
                     ToolId.FLASHLIGHT, ToolId.COLOR_GENERATOR, ToolId.STROBE, ToolId.BARCODE,
                     ToolId.QR_TRANSFER,
+                ),
+            ),
+            // 放在最后：多数手机没有红外发射头，三张「本机不支持」的卡片不挡在常用的可见光工具前面
+            ToolSection(
+                R.string.section_ir, R.string.section_note_no_permission, R.string.section_ir,
+                listOf(
+                    ToolId.IR_REMOTE, ToolId.IR_LIBRARY, ToolId.IR_SHUTTER,
                 ),
             ),
         ),
@@ -634,12 +643,6 @@ object ToolCatalog {
                 R.string.section_nfc, R.string.section_note_no_permission, null,
                 listOf(
                     ToolId.NFC, ToolId.TAG_EMULATOR, ToolId.READER_PROBE, ToolId.BANK_CARD, ToolId.PASSPORT,
-                ),
-            ),
-            ToolSection(
-                R.string.section_ir, R.string.section_note_no_permission, null,
-                listOf(
-                    ToolId.IR_REMOTE, ToolId.IR_LIBRARY, ToolId.IR_SHUTTER,
                 ),
             ),
         ),

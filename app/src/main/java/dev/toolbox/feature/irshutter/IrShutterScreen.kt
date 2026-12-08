@@ -126,7 +126,7 @@ data class IrShutterActions(
 @Composable
 fun IrShutterScreen(state: IrShutterUiState, actions: IrShutterActions, modifier: Modifier = Modifier) {
     var showInfo by rememberSaveable { mutableStateOf(false) }
-    val category = Category.WIRELESS.color
+    val category = Category.LIGHT_COLOR.color
     val colors = ToolboxTheme.colors
     // 间隔拍摄开始 / 停止各一下（按状态出：没开成不振）
     ToggleHaptic(on = state.running, origin = "irshutter")
@@ -198,7 +198,7 @@ fun IrShutterScreen(state: IrShutterUiState, actions: IrShutterActions, modifier
 
 @Composable
 private fun BottomBar(state: IrShutterUiState, actions: IrShutterActions) {
-    val category = Category.WIRELESS.color
+    val category = Category.LIGHT_COLOR.color
     ToolActionRow(
         primary = {
             PrimaryActionButton(
@@ -226,7 +226,7 @@ private fun BottomBar(state: IrShutterUiState, actions: IrShutterActions) {
 /** 分类色读数区：状态标签、「发送中」、已拍张数、一句随状态变的说明。 */
 @Composable
 private fun ShotsPanel(state: IrShutterUiState) {
-    val category = Category.WIRELESS.color
+    val category = Category.LIGHT_COLOR.color
     val typography = ToolboxTheme.typography
     val brands = stringArrayResource(R.array.irshutter_brands)
     val commands = stringArrayResource(R.array.irshutter_commands)

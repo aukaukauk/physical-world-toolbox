@@ -116,7 +116,7 @@ internal fun RemotePane(state: IrLibraryUiState, open: OpenRemote, actions: IrLi
 /** 平时的读数区：遥控器名、发送状态、一句随页签变的提示、按键格。 */
 @Composable
 private fun KeysPanel(state: IrLibraryUiState, open: OpenRemote, actions: IrLibraryActions) {
-    val category = Category.WIRELESS.color
+    val category = Category.LIGHT_COLOR.color
     val typography = ToolboxTheme.typography
     InstrumentPanel(containerColor = category.container, verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Row(
@@ -160,7 +160,7 @@ private fun KeysPanel(state: IrLibraryUiState, open: OpenRemote, actions: IrLibr
 /** 定时在走时的读数区：「定时中」、剩余时间、到时发什么。 */
 @Composable
 private fun TimerPanel(state: IrLibraryUiState) {
-    val category = Category.WIRELESS.color
+    val category = Category.LIGHT_COLOR.color
     val typography = ToolboxTheme.typography
     val seconds = countdownSeconds(state.timer.remainingMillis ?: 0)
     InstrumentPanel(containerColor = category.container, verticalArrangement = Arrangement.spacedBy(12.dp)) {

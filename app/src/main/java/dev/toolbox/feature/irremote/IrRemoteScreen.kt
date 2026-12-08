@@ -159,7 +159,7 @@ data class IrRemoteActions(
 @Composable
 fun IrRemoteScreen(state: IrRemoteUiState, actions: IrRemoteActions, modifier: Modifier = Modifier) {
     var showInfo by rememberSaveable { mutableStateOf(false) }
-    val category = Category.WIRELESS.color
+    val category = Category.LIGHT_COLOR.color
     val colors = ToolboxTheme.colors
     ToolScaffold(
         title = stringResource(R.string.tool_ir_remote),
@@ -242,7 +242,7 @@ fun IrRemoteScreen(state: IrRemoteUiState, actions: IrRemoteActions, modifier: M
 
 @Composable
 private fun BottomBar(state: IrRemoteUiState, actions: IrRemoteActions) {
-    val category = Category.WIRELESS.color
+    val category = Category.LIGHT_COLOR.color
     ToolActionRow(
         primary = {
             if (state.mode == IrMode.REMOTE) {
@@ -270,7 +270,7 @@ private fun BottomBar(state: IrRemoteUiState, actions: IrRemoteActions) {
 
 @Composable
 private fun RemoteSection(state: IrRemoteUiState, actions: IrRemoteActions) {
-    val category = Category.WIRELESS.color
+    val category = Category.LIGHT_COLOR.color
     val colors = ToolboxTheme.colors
     val typography = ToolboxTheme.typography
     val profile = state.profile

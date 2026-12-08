@@ -163,7 +163,7 @@ data class IrLibraryActions(
 @Composable
 fun IrLibraryScreen(state: IrLibraryUiState, actions: IrLibraryActions, modifier: Modifier = Modifier) {
     var showInfo by rememberSaveable { mutableStateOf(false) }
-    val category = Category.WIRELESS.color
+    val category = Category.LIGHT_COLOR.color
     val colors = ToolboxTheme.colors
     // 宏开始执行、定时开始各一下，停下也一下（按状态出）
     ToggleHaptic(on = state.keepAwake, origin = "irlibrary")
@@ -231,7 +231,7 @@ fun IrLibraryScreen(state: IrLibraryUiState, actions: IrLibraryActions, modifier
 
 @Composable
 private fun BottomBar(state: IrLibraryUiState, actions: IrLibraryActions) {
-    val category = Category.WIRELESS.color
+    val category = Category.LIGHT_COLOR.color
     val ink = ToolboxTheme.colors.ink
     val open = state.open
     val draft = state.draft
@@ -274,7 +274,7 @@ private data class PrimarySpec(val text: Int, val onClick: () -> Unit, val enabl
 
 @Composable
 private fun LibraryPane(state: IrLibraryUiState, actions: IrLibraryActions) {
-    val category = Category.WIRELESS.color
+    val category = Category.LIGHT_COLOR.color
     val typography = ToolboxTheme.typography
     val gap = ToolboxDimens.SectionGapCompact
     // 上一次导入、删除的结果连同上面的间距一起展开、收起

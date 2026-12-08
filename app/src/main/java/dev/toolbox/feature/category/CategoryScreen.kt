@@ -154,7 +154,7 @@ private fun CategoryScreenSoundPreview() {
     }
 }
 
-@Preview(name = "分类页 · 光学", widthDp = 390, heightDp = 1100)
+@Preview(name = "分类页 · 光学", widthDp = 390, heightDp = 1500)
 @Composable
 private fun CategoryScreenLightPreview() {
     ToolboxTheme(reducedMotion = true) {
