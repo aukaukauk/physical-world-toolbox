@@ -32,6 +32,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
@@ -62,6 +63,7 @@ import dev.toolbox.core.permission.rememberPermissionGate
 import dev.toolbox.core.source.audio.MicFailure
 import dev.toolbox.ui.color
 import dev.toolbox.ui.components.BackspaceIcon
+import dev.toolbox.ui.components.FillViewport
 import dev.toolbox.ui.components.FollowedBy
 import dev.toolbox.ui.components.InfoSheet
 import dev.toolbox.ui.components.InfoSheetRow
@@ -106,6 +108,7 @@ fun DtmfRoute(nav: AppNavigator) {
 
 /**
  * DTMF 按键音页面（无状态）：上面是按过的、听到的那一串键，接着两格写最后一个键的两个频率，下面是 4 × 4 的键盘。
+ * 键盘沉在操作行上方（手指够得着的地方），一屏里多出来的高度都给上面的主读数区。
  * 底部「听取」切换发声和听取；听取时「播放」收起，键盘只用来标出听到的键。
  */
 @Composable
@@ -186,27 +189,32 @@ fun DtmfScreen(
             state.listening && failure != null -> PanelSlot.Failure(failure)
             else -> PanelSlot.Reading
         }
-        // 权限提示、出错、按键串之间按种类换；按键串自己变化不触发过渡
-        AnimatedContent(
-            targetState = slot,
-            modifier = Modifier.fillMaxWidth(),
-            transitionSpec = { motion.contentSwap() },
-            contentKey = { it::class },
-            label = "dtmf-panel",
-        ) { shown ->
-            when (shown) {
-                is PanelSlot.Permission -> PermissionPrompt(
-                    state = shown.permission,
-                    rationale = stringResource(R.string.dtmf_rationale),
-                    onAction = onPermissionAction,
-                    containerColor = category.container,
-                )
-                is PanelSlot.Failure -> MicFailurePanel(shown.failure, onRetryMic)
-                PanelSlot.Reading -> SequencePanel(state, onErase, onClear)
-            }
+        FillViewport(
+            stretch = {
+                // 权限提示、出错、按键串之间按种类换；按键串自己变化不触发过渡。三种一样高，换的时候键盘不动
+                AnimatedContent(
+                    targetState = slot,
+                    modifier = Modifier.fillMaxWidth(),
+                    transitionSpec = { motion.contentSwap() },
+                    contentKey = { it::class },
+                    label = "dtmf-panel",
+                ) { shown ->
+                    when (shown) {
+                        is PanelSlot.Permission -> PermissionPrompt(
+                            state = shown.permission,
+                            rationale = stringResource(R.string.dtmf_rationale),
+                            onAction = onPermissionAction,
+                            containerColor = category.container,
+                        )
+                        is PanelSlot.Failure -> MicFailurePanel(shown.failure, onRetryMic)
+                        PanelSlot.Reading -> SequencePanel(state, onErase, onClear)
+                    }
+                }
+            },
+        ) {
+            FrequencyCards(state.last)
+            DtmfKeypad(lit = state.lit, enabled = !state.listening, onPress = onPress, onRelease = onRelease)
         }
-        FrequencyCards(state.last)
-        DtmfKeypad(lit = state.lit, enabled = !state.listening, onPress = onPress, onRelease = onRelease)
     }
 }
 
@@ -219,14 +227,14 @@ private sealed interface PanelSlot {
 
 /**
  * 主读数区：按过的、听到的那一串键，右边是删除（长按清空）。串是空的时候写「—」，删除键不显示但位置留着。
- * 声音被系统停掉的原因（被抢了焦点、打不开）写在下面。
+ * 声音被系统停掉的原因（被抢了焦点、打不开）写在下面。面板被撑高时这些竖直居中。
  */
 @Composable
 private fun SequencePanel(state: DtmfUiState, onErase: () -> Unit, onClear: () -> Unit) {
     val category = Category.SOUND.color
     val colors = ToolboxTheme.colors
     val typography = ToolboxTheme.typography
-    InstrumentPanel(containerColor = category.container) {
+    InstrumentPanel(containerColor = category.container, verticalArrangement = Arrangement.Center) {
         FollowedBy(
             value = state.stopReason?.message,
             gap = 12.dp,
@@ -375,7 +383,17 @@ private fun DtmfKeypad(
     }
 }
 
-private val KeyHeight = 64.dp
+/** 键是正方形（边长跟着列宽）；特别窄、特别宽的屏幕上高度限在这两个数之间。 */
+private val KeyMinHeight = 64.dp
+private val KeyMaxHeight = 96.dp
+
+/** 高度取自己的宽度，限在 [KeyMinHeight]、[KeyMaxHeight] 之间。放在 weight 后面：这时宽度已经定了。 */
+private fun Modifier.keySize(): Modifier =
+    layout { measurable, constraints ->
+        val side = constraints.maxWidth.coerceIn(KeyMinHeight.roundToPx(), KeyMaxHeight.roundToPx())
+        val placeable = measurable.measure(constraints.copy(minHeight = side, maxHeight = side))
+        layout(placeable.width, placeable.height) { placeable.placeRelative(0, 0) }
+    }
 
 @Composable
 private fun RowScope.Key(
@@ -397,7 +415,7 @@ private fun RowScope.Key(
     Box(
         modifier = Modifier
             .weight(1f)
-            .heightIn(min = KeyHeight)
+            .keySize()
             .clip(ToolboxTheme.shapes.row)
             .background(if (lit) colors.ink else colors.card)
             .then(
@@ -511,6 +529,11 @@ private fun DtmfMicFailedPreview() = DtmfPreview(DtmfUiState(listening = true, m
 private fun DtmfNarrowPreview() = DtmfPreview(
     DtmfUiState(text = "13800138000 95588 1#2*ABCD 0123456789", playing = true, sounding = DtmfKey.NINE, emitting = true),
 )
+
+// 一屏放不下：主读数区保持自己的高度，键盘排在下面，整页能滚
+@Preview(name = "DTMF · 矮屏大字", widthDp = 360, heightDp = 640, fontScale = 1.3f)
+@Composable
+private fun DtmfShortScreenPreview() = DtmfPreview(DtmfUiState(text = "10086", sounding = DtmfKey.SIX, emitting = true))
 
 @Preview(name = "DTMF · 声音打不开", widthDp = 390, heightDp = 844)
 @Composable
