@@ -284,8 +284,9 @@ private const val WAVE_LOOP_MILLIS = 1_500
  * 主读数区里的频率。平时是「440.0 Hz」，点一下原位变成输入：数字后面垫一块浅底，底部出数字键盘（[NumberPadBar]）。
  *
  * 数字的位置、字号、行高在两种状态下都一样（同一个 [NumericText]），下面的波形不动；浅底只包数字，
- * 单位在浅底外面，往右让开一点（间距过渡）。刚点开时原来的值整段标成选中，第一下按键直接替换；
- * 之后数字末尾一根闪动的光标（「减少动态效果」时不闪）。读屏念「正在输入频率」和已经输入的字符。
+ * 单位在浅底外面，往右让开一点（间距过渡）。刚点开时原来的值变淡，像输入框里的占位字，没有光标：
+ * 第一下按键直接把它换掉；之后数字是正常的深色，末尾一根闪动的光标（「减少动态效果」时不闪）。
+ * 读屏念「正在输入频率」和已经输入的字符。
  *
  * @param entry 正在输入的字符；为 null 是平时。
  */
@@ -296,12 +297,13 @@ private fun FrequencyReading(hz: Double, entry: NumberEntry?, onEdit: () -> Unit
     val motion = ToolboxTheme.motion
     val editing = entry != null
     val value = entry?.text ?: ToneMath.formatHz(hz)
-    val selected = entry?.fresh == true
+    val fresh = entry?.fresh == true
     val description = stringResource(R.string.tonegen_entry_field)
     // 浅底的深浅、数字和单位的间距：进出输入状态时过渡；深浅在绘制阶段读
     val box = animateFloatAsState(if (editing) 1f else 0f, motion.stateChange(), label = "entry-box")
     val gap by animateDpAsState(if (editing) EditingUnitGap else UnitGap, motion.stateChange(), label = "entry-gap")
-    val blink = if (editing && !selected) rememberLoopProgress(CARET_BLINK_MILLIS) else null
+    val typing = editing && !fresh
+    val blink = if (typing) rememberLoopProgress(CARET_BLINK_MILLIS) else null
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -322,7 +324,7 @@ private fun FrequencyReading(hz: Double, entry: NumberEntry?, onEdit: () -> Unit
         NumericText(
             text = value,
             style = typography.readingPanelCompact,
-            color = colors.ink,
+            color = if (fresh) colors.ink.copy(alpha = FRESH_ALPHA) else colors.ink,
             keepLineHeight = true,
             modifier = Modifier
                 .weight(1f, fill = false)
@@ -339,18 +341,9 @@ private fun FrequencyReading(hz: Double, entry: NumberEntry?, onEdit: () -> Unit
                             alpha = BOX_ALPHA * shown,
                         )
                     }
-                    if (selected && size.width > 0f) {
-                        // 整段选中：第一下按键会把它换掉
-                        drawRoundRect(
-                            color = colors.ink,
-                            topLeft = Offset(-SelectionGrow.toPx(), -SelectionGrow.toPx()),
-                            size = Size(size.width + 2 * SelectionGrow.toPx(), size.height + 2 * SelectionGrow.toPx()),
-                            cornerRadius = CornerRadius(SelectionCorner.toPx()),
-                            alpha = SELECTION_ALPHA,
-                        )
-                    }
                     drawContent()
-                    if (editing && !selected && (blink?.value ?: 0f) < 0.5f) {
+                    if (typing && (blink?.value ?: 0f) < 0.5f) {
+                        // 光标在末尾；全删掉以后在最前面
                         val x = if (size.width > 0f) size.width + CaretLead.toPx() else 0f
                         drawRect(colors.ink, topLeft = Offset(x, 0f), size = Size(CaretWidth.toPx(), size.height))
                     }
@@ -390,12 +383,10 @@ private val EditingUnitGap = CaretRoom + BoxSide + UnitGap
 /** 全删掉以后数字那一格留多宽。 */
 private val EmptyWidth = 40.dp
 
-/** 「选中」那一块比数字大出多少。 */
-private val SelectionGrow = 3.dp
-private val SelectionCorner = 8.dp
-
 private const val BOX_ALPHA = 0.08f
-private const val SELECTION_ALPHA = 0.16f
+
+/** 刚点开、还没动的旧值有多淡。 */
+private const val FRESH_ALPHA = 0.35f
 private const val CARET_BLINK_MILLIS = 1_000
 
 // ── 预览 ──

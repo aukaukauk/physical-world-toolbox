@@ -27,7 +27,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
@@ -131,7 +130,7 @@ private fun BackspaceIcon(color: Color) {
  * 带数字键盘的底部操作区，放在 [ToolScaffold] 的 `bottomBar` 里：[open] 时键盘从操作行上方展开，
  * 收起时只剩 [actions]（通常是 [ToolActionRow]）。[actions] 始终是同一个调用点，按钮的变形和滑入过渡照常。
  *
- * 键盘展开时后面垫一块页面底色（上沿淡出）：底部操作区是浮在内容上的，不垫的话滚过去的内容会从键与键之间露出来。
+ * 键盘展开时后面垫一块页面底色，上沿是一条齐的边，不淡出：底部操作区是浮在内容上的，不垫的话滚过去的内容会从键与键之间露出来。
  * 键盘那一块不往下传点击，点到键缝里不会碰到后面的控件。
  */
 @Composable
@@ -152,14 +151,7 @@ fun NumberPadBar(
             val alpha = backdrop.value
             if (alpha == 0f) return@drawBehind
             val side = ToolboxDimens.ScreenPadding.toPx()
-            val fade = BackdropFade.toPx()
             val top = -BackdropLead.toPx()
-            drawRect(
-                brush = Brush.verticalGradient(listOf(Color.Transparent, background), startY = top - fade, endY = top),
-                topLeft = Offset(-side, top - fade),
-                size = Size(size.width + 2 * side, fade),
-                alpha = alpha,
-            )
             // 往下一直垫到屏幕底边（手势条后面）
             drawRect(
                 color = background,
@@ -191,9 +183,6 @@ private val PadGap = 12.dp
 
 /** 底色从键盘上方多远开始。 */
 private val BackdropLead = 12.dp
-
-/** 底色上沿淡出的那一截。 */
-private val BackdropFade = 20.dp
 
 /** 底色往操作行下面多垫多少，盖过屏幕底边。 */
 private val BackdropTail = 160.dp
