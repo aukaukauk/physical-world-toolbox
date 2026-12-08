@@ -98,7 +98,7 @@ private fun toolAliases(id: ToolId): List<String> = when (id) {
     ToolId.NOISE_RNG -> listOf("真随机数", "随机数发生器", "熵源", "抽签", "抓阄", "点名", "TRNG", "entropy", "random number", "random generator")
 }
 
-/** 整个分类的别名，加在这一类每个工具的别名后面：搜「杂项」「其他」能把其他工具这一类都找出来。 */
+/** 整个分类的别名，加在这一类每个工具的别名后面：搜「杂项」「其他」能把「综合」这一类都找出来。 */
 private val categoryAliases = mapOf(
     Category.OTHER to listOf("杂项", "其他"),
 )

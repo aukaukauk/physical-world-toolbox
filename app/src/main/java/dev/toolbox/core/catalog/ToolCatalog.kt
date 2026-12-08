@@ -29,9 +29,9 @@ import dev.toolbox.core.permission.AppPermission.WIFI_RANGING
 /**
  * 分类页上的一栏（新稿）。
  *
- * @property title 栏标题：测量、实验、测距、发出、角度、随手量、随机、工具，无线信号按技术分栏
+ * @property title 栏标题：测量、实验、测距、发出、角度、随手量、随机、工具，射频按技术分栏
  *   （蜂窝与 Wi-Fi、蓝牙 · 周围设备、蓝牙 · 手机当外设、测距、NFC、红外）；
- *   位置与导航的前两栏直接用「不需要权限」「需要定位权限」做标题，第三栏是「卫星信号」。
+ *   定位的前两栏直接用「不需要权限」「需要定位权限」做标题，第三栏是「卫星信号」。
  * @property note 栏标题旁的灰色标签（「用摄像头的需要相机权限」「不需要权限」）；没有为 null。
  * @property countLabel 头部统计里这一栏叫什么（「5 个测量，3 个发出」里的「测量」「发出」）；为 null 的分类头部只写总数。
  * @property tools 按显示顺序。
@@ -82,7 +82,7 @@ object ToolCatalog {
 
     // 顺序即分类页的顺序（新稿）
     val all: List<Tool> = listOf(
-        // ── 光与色 ──
+        // ── 光学 ──
         Tool(
             ToolId.LIGHT_METER, R.string.tool_light_meter, R.string.tool_light_meter_blurb, LIGHT_COLOR, M,
             sources = listOf(DataSourceId.LIGHT),
@@ -122,7 +122,7 @@ object ToolCatalog {
             implemented = true,
         ),
 
-        // ── 声音 ──
+        // ── 声学 ──
         mic(ToolId.SOUND_LEVEL, R.string.tool_sound_level, R.string.tool_sound_level_blurb, implemented = true),
         mic(ToolId.PITCH, R.string.tool_pitch, R.string.tool_pitch_blurb, implemented = true),
         mic(ToolId.VOICE_PITCH, R.string.tool_voice_pitch, R.string.tool_voice_pitch_blurb, implemented = true),
@@ -163,7 +163,7 @@ object ToolCatalog {
             implemented = true,
         ),
 
-        // ── 运动与姿态 ──
+        // ── 惯性 ──
         // 以加速度计、陀螺仪、重力这组惯性传感器为主。水平仪、测高仪、六分仪量的是手机和重力方向的夹角，和姿态仪是同一组传感器
         Tool(
             ToolId.G_METER, R.string.tool_g_meter, R.string.tool_g_meter_blurb, MOTION, M,
@@ -232,7 +232,7 @@ object ToolCatalog {
             implemented = true,
         ),
 
-        // ── 位置与导航 ──
+        // ── 定位 ──
         Tool(
             ToolId.COMPASS, R.string.tool_compass, R.string.tool_compass_blurb, POSITION, M,
             optionalPermissions = setOf(LOCATION_APPROXIMATE),
@@ -303,7 +303,7 @@ object ToolCatalog {
             implemented = true,
         ).copy(tag = R.string.tool_dual_freq_tag),
 
-        // ── 无线信号 ──
+        // ── 射频 ──
         // 蜂窝：小区信息只要精确位置；数卡槽、运营商名称、信号强度用的都是不要权限的方法，不需要电话状态权限
         Tool(
             ToolId.CELLULAR, R.string.tool_cellular, R.string.tool_cellular_blurb, WIRELESS, M,
@@ -461,7 +461,7 @@ object ToolCatalog {
             implemented = true,
         ),
 
-        // ── 其他工具 ──
+        // ── 综合 ──
         // 不按传感器归类的：屏幕上的直尺和量角器、AR 测量，掷骰子和随机数
         Tool(ToolId.RULER, R.string.tool_ruler, R.string.tool_ruler_blurb, OTHER, M, implemented = true),
         // 默认在屏幕上量；「相机量角」时才要相机权限

@@ -29,8 +29,8 @@ class SearchViewModelTest {
 
     private val entries = listOf(
         SearchEntry("tool:${ToolId.SOUND_LEVEL.name}", "声级计", "环境噪声 · 声音", listOf("分贝", "dB")),
-        SearchEntry("tool:${ToolId.COMPASS.name}", "指南针", "方向 · 位置与导航", listOf("compass")),
-        SearchEntry("source:${DataSourceId.PRESSURE.name}", "气压计", "位置与导航", listOf("barometer")),
+        SearchEntry("tool:${ToolId.COMPASS.name}", "指南针", "方向 · 定位", listOf("compass")),
+        SearchEntry("source:${DataSourceId.PRESSURE.name}", "气压计", "定位", listOf("barometer")),
         SearchEntry("bogus:THING", "声级怪物", null, emptyList()),
     )
 

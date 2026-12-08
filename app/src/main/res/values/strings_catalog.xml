@@ -2,12 +2,12 @@
 <!-- 工具目录、数据源、传感器类型、单位、权限名称。属于 core，屏幕作者不要改；新增工具时在对应位置追加。 -->
 <resources>
     <!-- 分类 -->
-    <string name="category_light_color">光与色</string>
-    <string name="category_sound">声音</string>
-    <string name="category_motion">运动与姿态</string>
-    <string name="category_position">位置与导航</string>
-    <string name="category_wireless">无线信号</string>
-    <string name="category_other">其他工具</string>
+    <string name="category_light_color">光学</string>
+    <string name="category_sound">声学</string>
+    <string name="category_motion">惯性</string>
+    <string name="category_position">定位</string>
+    <string name="category_wireless">射频</string>
+    <string name="category_other">综合</string>
     <string name="category_device">设备本体</string>
 
     <!-- 方向 -->
@@ -222,7 +222,7 @@
     <string name="permission_body_sensors">身体传感器</string>
     <string name="permission_usb_device">USB 设备授权</string>
 
-    <!-- 工具：光与色 -->
+    <!-- 工具：光学 -->
     <string name="tool_light_meter">测光表</string>
     <string name="tool_light_meter_blurb">照度，单位 lx</string>
     <string name="tool_color_picker">取色仪</string>
@@ -244,7 +244,7 @@
     <string name="tool_qr_transfer">屏幕传文件</string>
     <string name="tool_qr_transfer_blurb">两台手机，离线传小文件</string>
 
-    <!-- 工具：声音 -->
+    <!-- 工具：声学 -->
     <string name="tool_sound_level">声级计</string>
     <string name="tool_sound_level_blurb">电平、统计和频谱，未校准时是相对值</string>
     <string name="tool_pitch">音调侦测</string>
@@ -270,7 +270,7 @@
     <string name="tool_radio_clock">电波钟对时</string>
     <string name="tool_radio_clock_blurb">模拟授时信号 · 因表而异</string>
 
-    <!-- 工具：运动与姿态 -->
+    <!-- 工具：惯性 -->
     <string name="tool_g_meter">G 值仪表</string>
     <string name="tool_g_meter_blurb">三轴加速度，以 g 为单位</string>
     <string name="tool_attitude">姿态仪</string>
@@ -293,7 +293,7 @@
     <string name="tool_sextant">电子六分仪</string>
     <string name="tool_sextant_blurb">看北极星或正午太阳算纬度</string>
 
-    <!-- 工具：位置与导航 -->
+    <!-- 工具：定位 -->
     <string name="tool_compass">指南针</string>
     <string name="tool_compass_blurb">磁北和真北，受铁磁物体干扰</string>
     <string name="tool_altitude_pressure">海拔与气压趋势</string>
@@ -322,7 +322,7 @@
     <string name="tool_dual_freq_tag">需双频</string>
     <string name="tool_dual_freq_blurb">电离层延迟、厘米级位移</string>
 
-    <!-- 工具：无线信号 -->
+    <!-- 工具：射频 -->
     <string name="tool_cellular">蜂窝信号</string>
     <string name="tool_cellular_blurb">制式、RSRP、小区和频段</string>
     <string name="tool_wifi_signal">Wi-Fi 信号</string>
@@ -380,7 +380,7 @@
     <string name="tool_ble_cs_ranging_tag">需蓝牙 6.0</string>
     <string name="tool_ble_cs_ranging_blurb">要对端设备</string>
 
-    <!-- 工具：其他工具 -->
+    <!-- 工具：综合 -->
     <string name="tool_ruler">直尺</string>
     <string name="tool_ruler_blurb">量比屏幕短的东西</string>
     <string name="tool_protractor">量角器</string>

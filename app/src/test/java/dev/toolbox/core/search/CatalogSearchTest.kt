@@ -48,8 +48,8 @@ class CatalogSearchTest {
         }
         val light = entries.single { it.id == "tool:LIGHT_METER" }
         assertEquals("测光表", light.title)
-        assertEquals("照度，单位 lx · 光与色", light.subtitle)
-        assertEquals("无线信号", entries.single { it.id == "tool:WIFI_RTT" }.subtitle)
+        assertEquals("照度，单位 lx · 光学", light.subtitle)
+        assertEquals("射频", entries.single { it.id == "tool:WIFI_RTT" }.subtitle)
         assertEquals("光线传感器", entries.single { it.id == "source:LIGHT" }.title)
     }
 
@@ -171,7 +171,7 @@ class CatalogSearchTest {
 
     @Test
     fun categoryAliasesDoNotCatchOtherInitials() {
-        // 「其」不收 ji、「杂」不收 duo：不然 jt、dx 这样的首字母会先落到其他工具这一类上
+        // 「其」不收 ji、「杂」不收 duo：不然 jt、dx 这样的首字母会先落到综合这一类上
         assertEquals(listOf("qi"), Pinyin.readings('其'))
         assertEquals(listOf("za"), Pinyin.readings('杂'))
         val other = ToolCatalog.inCategory(Category.OTHER).map { "tool:${it.id.name}" }.toSet()

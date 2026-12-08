@@ -230,12 +230,12 @@ private fun GalleryScreen(
 
         Section("分类色") {
             listOf(
-                "light · 光与色" to cats.light,
-                "sound · 声音" to cats.sound,
-                "motion · 运动与姿态" to cats.motion,
-                "position · 位置与导航" to cats.position,
-                "wireless · 无线信号" to cats.wireless,
-                "other · 其他工具" to cats.other,
+                "light · 光学" to cats.light,
+                "sound · 声学" to cats.sound,
+                "motion · 惯性" to cats.motion,
+                "position · 定位" to cats.position,
+                "wireless · 射频" to cats.wireless,
+                "other · 综合" to cats.other,
                 "device · 设备本体" to cats.device,
             ).forEach { (name, c) -> CategorySwatch(name, c) }
         }
@@ -243,7 +243,7 @@ private fun GalleryScreen(
         Section("字体") {
             TypeSample("displayTitle 34/800", type.displayTitle, "工具箱")
             TypeSample("pageTitle 20/800", type.pageTitle, "卫星天空图")
-            TypeSample("tileTitle 19/800", type.tileTitle, "运动与姿态")
+            TypeSample("tileTitle 19/800", type.tileTitle, "惯性")
             TypeSample("sheetTitle 18/800", type.sheetTitle, "说明卡")
             TypeSample("primaryButton 17/800", type.primaryButton, "锁定读数")
             TypeSample("cardTitle 16/800", type.cardTitle, "频谱")

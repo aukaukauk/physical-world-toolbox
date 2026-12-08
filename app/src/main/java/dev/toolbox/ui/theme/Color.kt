@@ -56,7 +56,7 @@ class ToolboxColors internal constructor(
     /** 多轴曲线的 Y 分量（蓝色实线）。card 上 4.8:1。 */
     val seriesY: Color,
     /**
-     * 多轴曲线的 Z 分量（绿色实线）。card 上 4.9:1。不借用其他工具那一对绿：色块太浅（card 上 1.6:1），
+     * 多轴曲线的 Z 分量（绿色实线）。card 上 4.9:1。不借用综合那一对绿：色块太浅（card 上 1.6:1），
      * 色块上的深色文字色又太暗，细线看上去和 ink 的合成值粗线分不开。
      */
     val seriesZ: Color,
@@ -91,17 +91,17 @@ data class CategoryColor(
  */
 @Immutable
 class CategoryColors internal constructor(
-    /** 光与色。ink 9.0:1，次要文字 8.6:1。 */
+    /** 光学。ink 9.0:1，次要文字 8.6:1。 */
     val light: CategoryColor,
-    /** 声音。ink 7.8:1，次要文字 8.8:1。 */
+    /** 声学。ink 7.8:1，次要文字 8.8:1。 */
     val sound: CategoryColor,
-    /** 运动与姿态。ink 7.9:1，次要文字 9.1:1。 */
+    /** 惯性。ink 7.9:1，次要文字 9.1:1。 */
     val motion: CategoryColor,
-    /** 位置与导航。ink 8.1:1，次要文字 8.3:1。 */
+    /** 定位。ink 8.1:1，次要文字 8.3:1。 */
     val position: CategoryColor,
-    /** 无线信号。ink 7.8:1，次要文字 8.7:1。 */
+    /** 射频。ink 7.8:1，次要文字 8.7:1。 */
     val wireless: CategoryColor,
-    /** 其他工具，沿用拆掉的「尺寸与角度」那一对绿。ink 8.2:1，次要文字 7.8:1。 */
+    /** 综合，沿用拆掉的「尺寸与角度」那一对绿。ink 8.2:1，次要文字 7.8:1。 */
     val other: CategoryColor,
     /** 设备本体。ink 8.0:1，次要文字 8.9:1。 */
     val device: CategoryColor,
@@ -142,11 +142,11 @@ internal val DefaultColors = ToolboxColors(
 /*
  * 分类色的两次调整，同色相的次要文字色都没有变：
  * - v2 设计稿把彩度降了一档（约 80%），明度不变。
- *   v1：光与色 #FFD23F、声音 #FF8A65、运动 #B9A7FF、尺寸 #7EE0B8、位置 #7CC4FF、无线 #FF9ECF、设备 #CBD5E1。
+ *   v1：光学 #FFD23F、声学 #FF8A65、运动 #B9A7FF、尺寸 #7EE0B8、位置 #7CC4FF、无线 #FF9ECF、设备 #CBD5E1。
  * - v3 把七个色拉到同一档明度和彩度（OKLCH L 0.835、C 0.06；黄色天生更亮，L 0.87、C 0.08；设备本体是灰，C 0.012），
  *   只留色相不同：带一点灰，放在一起不再有哪一个跳出来。
- *   v2：光与色 #F7D46C、声音 #F19376、运动 #B8ABF1、尺寸 #91DCBB、位置 #8BC3F2、无线 #F4A6CC、设备 #CDD5DE。
- * 「尺寸」是后来拆掉的尺寸与角度，那一对绿原样留给了其他工具。
+ *   v2：光学 #F7D46C、声学 #F19376、运动 #B8ABF1、尺寸 #91DCBB、位置 #8BC3F2、无线 #F4A6CC、设备 #CDD5DE。
+ * 「尺寸」是后来拆掉的尺寸与角度，那一对绿原样留给了综合。
  *
  * v3 同时调了上面的固定颜色，整体变柔：
  * - 页面底色和卡片从冷灰配纯白（#F2F4F7 / #FFFFFF）换成同一点暖色相的暖白（#F4F2EE / #FEFCF9），底槽、图形里的灰跟着变暖；

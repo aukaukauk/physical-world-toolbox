@@ -34,7 +34,7 @@ class ToolCatalogTest {
 
     @Test
     fun `categories are in home order`() {
-        // 首页两列：其他工具在网格右下角，设备本体单独一行放在最后
+        // 首页两列：综合在网格右下角，设备本体单独一行放在最后
         assertEquals(
             listOf("LIGHT_COLOR", "SOUND", "MOTION", "POSITION", "WIRELESS", "OTHER", "DEVICE"),
             Category.entries.map { it.name },
@@ -44,18 +44,18 @@ class ToolCatalogTest {
     @Test
     fun `tools sit in the category of the hardware they use`() {
         fun category(id: ToolId) = ToolCatalog[id].category
-        // 惯性传感器：水平仪、测高仪从尺寸与角度过来，六分仪从位置与导航过来
+        // 惯性传感器：水平仪、测高仪从尺寸与角度过来，六分仪从定位过来
         for (id in listOf(ToolId.LEVEL, ToolId.HEIGHT_METER, ToolId.SEXTANT, ToolId.ATTITUDE, ToolId.G_METER)) {
             assertEquals("$id", Category.MOTION, category(id))
         }
         // 指南针、车辆性能计不动
         assertEquals(Category.POSITION, category(ToolId.COMPASS))
         assertEquals(Category.POSITION, category(ToolId.VEHICLE_PERFORMANCE))
-        // 无线测距按硬件回到无线信号
+        // 无线测距按硬件回到射频
         for (id in listOf(ToolId.WIFI_RTT, ToolId.UWB_RANGING, ToolId.BLE_CS_RANGING)) {
             assertEquals("$id", Category.WIRELESS, category(id))
         }
-        // 其他工具：屏幕上量的、AR 测量、骰子和噪声随机数
+        // 综合：屏幕上量的、AR 测量、骰子和噪声随机数
         assertEquals(
             listOf(ToolId.RULER, ToolId.PROTRACTOR, ToolId.AR_MEASURE, ToolId.DICE, ToolId.NOISE_RNG),
             ToolCatalog.inCategory(Category.OTHER).map { it.id },
@@ -148,7 +148,7 @@ class ToolCatalogTest {
         assertEquals(listOf(4, 6, 3, 3, 5, 3), counts(Category.WIRELESS))
         assertEquals(listOf(3, 2), counts(Category.OTHER))
         assertEquals(listOf(5), counts(Category.DEVICE))
-        // 头部分栏统计：光与色、声音
+        // 头部分栏统计：光学、声音
         assertEquals(
             setOf(Category.LIGHT_COLOR, Category.SOUND),
             Category.entries.filter { ToolCatalog.showsSectionCounts(it) }.toSet(),
@@ -181,7 +181,7 @@ class ToolCatalogTest {
     fun `sources behind each category`() {
         assertEquals(listOf(DataSourceId.LIGHT), ToolCatalog.sourcesBehind(Category.LIGHT_COLOR))
         assertEquals(listOf(DataSourceId.MICROPHONE), ToolCatalog.sourcesBehind(Category.SOUND))
-        // 水平仪、测高仪搬过来以后，运动与姿态也列出重力
+        // 水平仪、测高仪搬过来以后，惯性也列出重力
         assertEquals(
             listOf(
                 DataSourceId.ACCELEROMETER, DataSourceId.LINEAR_ACCELERATION, DataSourceId.GRAVITY,

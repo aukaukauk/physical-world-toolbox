@@ -152,7 +152,7 @@ fun ColorGenRoute(nav: AppNavigator) {
     )
 }
 
-/** 「光与色」分类的主题色（首页那块黄色）：进页面时的颜色。 */
+/** 「光学」分类的主题色（首页那块黄色）：进页面时的颜色。 */
 @Composable
 @ReadOnlyComposable
 private fun lightThemeColor(): Rgb = ColorGenMath.rgbOf(Category.LIGHT_COLOR.color.container.toArgb())
@@ -684,7 +684,7 @@ private const val HINT_MILLIS = 3_000L
 
 // ── 预览 ──
 
-/** [state] 拿到「光与色」的主题色（进页面时的颜色），按它给出要预览的状态。 */
+/** [state] 拿到「光学」的主题色（进页面时的颜色），按它给出要预览的状态。 */
 @Composable
 private fun ColorGenPreviewFrame(state: (default: Rgb) -> ColorGenUiState) {
     ToolboxTheme(reducedMotion = true) {

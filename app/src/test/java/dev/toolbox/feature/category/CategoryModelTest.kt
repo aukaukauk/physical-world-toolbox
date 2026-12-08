@@ -130,7 +130,7 @@ class CategoryModelTest {
     @Test
     fun `live card only on the light meter, level and compass`() {
         assertEquals(LiveTile.LIGHT, state(Category.LIGHT_COLOR).liveTile)
-        // 水平仪跟着搬到运动与姿态，实时卡也跟过去
+        // 水平仪跟着搬到惯性，实时卡也跟过去
         assertEquals(LiveTile.LEVEL, state(Category.MOTION).liveTile)
         assertEquals(LiveTile.COMPASS, state(Category.POSITION).liveTile)
         // 声级计、卫星天空图要权限，不为卡片打开麦克风或定位

@@ -164,7 +164,7 @@ private fun ToolboxNavGraph(navController: NavHostController, spec: PageTransiti
         composable(Routes.SOUND_LEVEL) { entry -> SoundLevelRoute(nav = rememberNavigator(navController, entry)) }
         composable(Routes.SKY_VIEW) { entry -> SkyViewRoute(nav = rememberNavigator(navController, entry)) }
 
-        // 光与色
+        // 光学
         composable(Routes.COLOR_PICK) { entry -> ColorPickRoute(nav = rememberNavigator(navController, entry)) }
         composable(Routes.COLOR_TEMP) { entry -> ColorTempRoute(nav = rememberNavigator(navController, entry)) }
         composable(Routes.EXPOSURE) { entry -> ExposureRoute(nav = rememberNavigator(navController, entry)) }
@@ -175,7 +175,7 @@ private fun ToolboxNavGraph(navController: NavHostController, spec: PageTransiti
         composable(Routes.BARCODE) { entry -> BarcodeRoute(nav = rememberNavigator(navController, entry)) }
         composable(Routes.QR_TRANSFER) { entry -> QrTransferRoute(nav = rememberNavigator(navController, entry)) }
 
-        // 声音
+        // 声学
         composable(Routes.PITCH) { entry -> PitchRoute(nav = rememberNavigator(navController, entry)) }
         composable(Routes.VOICE_PITCH) { entry -> VoiceRoute(nav = rememberNavigator(navController, entry)) }
         composable(Routes.SCOPE) { entry -> ScopeRoute(nav = rememberNavigator(navController, entry)) }
@@ -188,7 +188,7 @@ private fun ToolboxNavGraph(navController: NavHostController, spec: PageTransiti
         composable(Routes.HEARING_TEST) { entry -> HearingTestRoute(nav = rememberNavigator(navController, entry)) }
         composable(Routes.RADIO_CLOCK) { entry -> RadioClockRoute(nav = rememberNavigator(navController, entry)) }
 
-        // 运动与姿态
+        // 惯性
         composable(Routes.G_METER) { entry -> GMeterRoute(nav = rememberNavigator(navController, entry)) }
         composable(Routes.ATTITUDE) { entry -> AttitudeRoute(nav = rememberNavigator(navController, entry)) }
         composable(Routes.VIBRATION) { entry -> VibrationRoute(nav = rememberNavigator(navController, entry)) }
@@ -199,7 +199,7 @@ private fun ToolboxNavGraph(navController: NavHostController, spec: PageTransiti
         composable(Routes.HEIGHT) { entry -> HeightRoute(nav = rememberNavigator(navController, entry)) }
         composable(Routes.SEXTANT) { entry -> SextantRoute(nav = rememberNavigator(navController, entry)) }
 
-        // 位置与导航
+        // 定位
         composable(Routes.ALTITUDE) { entry -> AltitudeRoute(nav = rememberNavigator(navController, entry)) }
         composable(Routes.GPS) { entry -> GpsRoute(nav = rememberNavigator(navController, entry)) }
         composable(Routes.SPEEDOMETER) { entry -> SpeedometerRoute(nav = rememberNavigator(navController, entry)) }
@@ -211,7 +211,7 @@ private fun ToolboxNavGraph(navController: NavHostController, spec: PageTransiti
         composable(Routes.NAV_MESSAGE) { entry -> NavMessageRoute(nav = rememberNavigator(navController, entry)) }
         composable(Routes.DUAL_FREQ) { entry -> DualFreqRoute(nav = rememberNavigator(navController, entry)) }
 
-        // 无线信号
+        // 射频
         composable(Routes.CELL_SIGNAL) { entry -> CellSignalRoute(nav = rememberNavigator(navController, entry)) }
         composable(Routes.WIFI_SIGNAL) { entry -> WifiSignalRoute(nav = rememberNavigator(navController, entry)) }
         composable(Routes.BLE_SCAN) { entry -> BleScanRoute(nav = rememberNavigator(navController, entry)) }
@@ -251,7 +251,7 @@ private fun ToolboxNavGraph(navController: NavHostController, spec: PageTransiti
         composable(Routes.UWB) { entry -> UwbRoute(nav = rememberNavigator(navController, entry)) }
         composable(Routes.BLE_CS_RANGING) { entry -> CsRangingRoute(nav = rememberNavigator(navController, entry)) }
 
-        // 其他工具
+        // 综合
         composable(Routes.RULER) { entry -> RulerRoute(nav = rememberNavigator(navController, entry)) }
         composable(Routes.PROTRACTOR) { entry -> ProtractorRoute(nav = rememberNavigator(navController, entry)) }
         composable(Routes.AR_MEASURE) { entry -> ArMeasureRoute(nav = rememberNavigator(navController, entry)) }

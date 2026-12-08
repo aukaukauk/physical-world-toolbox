@@ -37,7 +37,7 @@ data class ColorGenUiState(
 }
 
 /**
- * @param initial 进页面时的颜色（「光与色」分类的主题色，由页面从主题里取）。颜色只存在这个 ViewModel 里，
+ * @param initial 进页面时的颜色（「光学」分类的主题色，由页面从主题里取）。颜色只存在这个 ViewModel 里，
  *   离开页面就不记了，下次进来还是它。
  */
 class ColorGenViewModel(initial: Rgb) : ViewModel() {

@@ -164,19 +164,19 @@ internal fun V2Sections() {
 
     Section("分类色块 v2 + 分类页头部") {
         ReadingCardRow {
-            CategoryTile("光与色", "8 个工具", cats.light, CategoryIcons.Light, {})
-            CategoryTile("声音", "10 个工具", cats.sound, CategoryIcons.Sound, {})
+            CategoryTile("光学", "8 个工具", cats.light, CategoryIcons.Light, {})
+            CategoryTile("声学", "10 个工具", cats.sound, CategoryIcons.Sound, {})
         }
         ReadingCardRow {
-            CategoryTile("运动与姿态", "10 个工具", cats.motion, CategoryIcons.Motion, {})
-            CategoryTile("位置与导航", "12 个工具", cats.position, CategoryIcons.Position, {})
+            CategoryTile("惯性", "10 个工具", cats.motion, CategoryIcons.Motion, {})
+            CategoryTile("定位", "12 个工具", cats.position, CategoryIcons.Position, {})
         }
         ReadingCardRow {
-            CategoryTile("无线信号", "24 个工具", cats.wireless, CategoryIcons.Wireless, {})
-            CategoryTile("其他工具", "5 个工具", cats.other, CategoryIcons.Other, {})
+            CategoryTile("射频", "24 个工具", cats.wireless, CategoryIcons.Wireless, {})
+            CategoryTile("综合", "5 个工具", cats.other, CategoryIcons.Other, {})
         }
         CategoryTile("设备本体", "3 个工具", cats.device, CategoryIcons.Device, {}, Modifier.fillMaxWidth(), wide = true)
-        CategoryBanner("光与色", "8 个工具 · 5 个测量，3 个发出", cats.light, CategoryIcons.Light)
+        CategoryBanner("光学", "8 个工具 · 5 个测量，3 个发出", cats.light, CategoryIcons.Light)
     }
 
     Section("工具卡 v2 · 标签 · 药丸") {
@@ -526,9 +526,9 @@ internal fun DemoHomeScreen() {
                         ReadingCard("水平仪", "0.6°", caption = "倾角", onClick = {})
                     }
                     val tiles = listOf(
-                        Triple("光与色", cats.light, CategoryIcons.Light), Triple("声音", cats.sound, CategoryIcons.Sound),
-                        Triple("运动与姿态", cats.motion, CategoryIcons.Motion), Triple("位置与导航", cats.position, CategoryIcons.Position),
-                        Triple("无线信号", cats.wireless, CategoryIcons.Wireless), Triple("其他工具", cats.other, CategoryIcons.Other),
+                        Triple("光学", cats.light, CategoryIcons.Light), Triple("声学", cats.sound, CategoryIcons.Sound),
+                        Triple("惯性", cats.motion, CategoryIcons.Motion), Triple("定位", cats.position, CategoryIcons.Position),
+                        Triple("射频", cats.wireless, CategoryIcons.Wireless), Triple("综合", cats.other, CategoryIcons.Other),
                     )
                     tiles.chunked(2).forEach { row ->
                         ReadingCardRow { row.forEach { (n, c, i) -> CategoryTile(n, "9 个工具", c, i, {}) } }
