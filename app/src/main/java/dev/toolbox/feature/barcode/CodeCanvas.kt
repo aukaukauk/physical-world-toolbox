@@ -28,11 +28,11 @@ class ModuleGrid(val width: Int, val height: Int, val cells: BooleanArray) {
  * 放不下一像素时退回小数宽度。
  *
  * 模块写死成 [Color.Black]，底色默认 [Color.White]，不跟主题：扫码要最大对比。
- * 条码生成的预览直接画在分类色的主读数区上，传透明底；全屏和屏幕传文件用白底。
+ * 条码生成的预览直接画在分类色的主读数区上，传透明底；全屏和二维码传输用白底。
  *
  * [alongLongEdge] 只对一维码有用：区域竖长时模块从上往下排，每个模块是一条横向的带（不转屏、不旋转画布）。
  * [maxModulePx] 限制一维码线宽；[barLengthPx] 是一维码条的长度，null 时铺满另一个方向。
- * 和屏幕传文件共用。
+ * 和二维码传输共用。
  */
 @Composable
 internal fun ModuleGridCanvas(

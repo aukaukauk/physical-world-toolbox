@@ -4,16 +4,16 @@
     <string name="flicker_show_info">查看说明卡</string>
     <string name="flicker_info_title">说明卡</string>
     <string name="flicker_close_info">关闭说明卡</string>
-    <string name="flicker_rationale">频闪检测需要用摄像头看画面上的明暗条纹。只在这一页打开时使用，不保存画面。</string>
+    <string name="flicker_rationale">频闪检测用摄像头拍明暗条纹，只在本页开启，不保存画面。</string>
 
-    <string name="flicker_status_frozen">已冻结</string>
-    <string name="flicker_viewfinder_description">相机画面。灯在闪时，画面上会出现横向的明暗条纹。</string>
+    <string name="flicker_status_frozen">已锁定</string>
+    <string name="flicker_viewfinder_description">相机画面。光源闪烁时出现横向明暗条纹。</string>
 
     <string name="flicker_unit">Hz</string>
     <string name="flicker_none">未检测到闪烁</string>
-    <string name="flicker_too_dark">光线太暗</string>
+    <string name="flicker_too_dark">光线过暗</string>
     <string name="flicker_collecting">正在检测…</string>
-    <string name="flicker_unsupported">这颗摄像头不能手动设定曝光时间，自动曝光会把闪烁抹平，测不了。可以试试切换镜头。</string>
+    <string name="flicker_unsupported">当前镜头不支持手动曝光，无法检测，可切换镜头。</string>
     <string name="flicker_reading_description">闪烁频率约 %1$s 赫兹，调制深度 %2$s，闪烁指数 %3$s</string>
 
     <string name="flicker_depth">调制深度</string>
@@ -22,12 +22,12 @@
     <string name="flicker_iso">ISO</string>
     <string name="flicker_upper_limit">上限 Hz</string>
 
-    <string name="flicker_freeze">冻结读数</string>
-    <string name="flicker_frozen">已\u2060冻\u2060结\u00A0· 点\u2060击\u2060继\u2060续</string>
+    <string name="flicker_freeze">锁定读数</string>
+    <string name="flicker_frozen">已\u2060锁\u2060定\u00A0· 点\u2060击\u2060继\u2060续</string>
     <string name="flicker_switch_lens">切换镜头</string>
 
-    <string name="flicker_info_what">灯或屏幕是否在高频闪烁，以及闪烁频率。</string>
-    <string name="flicker_info_range">约 60\u00A0Hz–2\u00A0kHz。</string>
-    <string name="flicker_info_error">频率约 ±2%，取决于摄像头逐行读出的时间。</string>
-    <string name="flicker_info_failure">光源太暗、频率高于约 2\u00A0kHz、画面里没有均匀亮面时。</string>
+    <string name="flicker_info_what" formatted="false">用短曝光配合摄像头逐行读出，拍下灯或屏幕闪烁形成的明暗条纹，算出闪烁频率（Hz）、调制深度（%）和闪烁指数（0–1）。可切换镜头。</string>
+    <string name="flicker_info_range">约 60\u00A0Hz–2\u00A0kHz，覆盖工频闪烁（100、120\u00A0Hz）和常见的低频 PWM 调光。能测到的上限取决于曝光时间：环境越暗，曝光越长，上限越低。</string>
+    <string name="flicker_info_error" formatted="false">频率约 ±2%，取决于摄像头报告的逐行读出时间；摄像头不报告、改按帧时长估计时误差会大很多。</string>
+    <string name="flicker_info_failure">镜头不支持手动曝光时无法检测；光源太暗、频率高于上限（约 2\u00A0kHz）、画面里没有均匀亮面，或手抖明显时，可能漏检或误判。</string>
 </resources>

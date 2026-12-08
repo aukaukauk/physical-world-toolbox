@@ -14,7 +14,7 @@ import androidx.compose.ui.unit.dp
 class ToolboxShapes internal constructor(
     /** 正方形仪表区（水平仪、指南针、天空图）：44。 */
     val stage: Shape,
-    /** 分类色的主读数区（测光表、声级计）、分类页头部：36。 */
+    /** 分类色的主读数区（照度计、声级计）、分类页头部：36。 */
     val panel: Shape,
     /** 说明卡：32。 */
     val sheet: Shape,

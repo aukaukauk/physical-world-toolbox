@@ -47,7 +47,7 @@ enum class ToolId {
  * @property blurb 分类页卡片上的一行说明。可能是空字符串：新稿里有的卡片只有 [tag]（Wi-Fi RTT 测距）。
  * @property directions 测量 / 输出；NFC 两者都有。分类页的分栏不看它，见 [ToolSection]。
  * @property permissions 进入工具就需要的权限。
- * @property optionalPermissions 只有用到某个功能时才需要的权限（例如指南针的真北需要大致位置、曝光计算用相机时）。
+ * @property optionalPermissions 只有用到某个功能时才需要的权限（例如指南针的真北需要大致位置、曝光表用相机时）。
  * @property sources 工具实际读取的数据源，工具页的「原始数据」入口用它。
  *   数据源页的「用到它的工具」按新稿单独列，见 [ToolCatalog.usingSource]。
  * @property requires 硬件要求，全部满足才算本机支持；见 [HardwareRequirement]。

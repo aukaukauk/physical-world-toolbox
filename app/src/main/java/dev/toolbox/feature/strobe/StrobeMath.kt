@@ -8,10 +8,10 @@ import kotlin.math.min
 import kotlin.math.roundToInt
 import kotlin.math.roundToLong
 
-/** 频闪仪用什么发光。 */
+/** 频闪灯用什么发光。 */
 enum class StrobeSource { FLASH, SCREEN }
 
-/** 频闪仪的纯计算：频率步进和显示、转速换算、闪光灯上限估计、屏幕闪烁的逐帧排程。 */
+/** 频闪灯的纯计算：频率步进和显示、转速换算、闪光灯上限估计、屏幕闪烁的逐帧排程。 */
 internal object StrobeMath {
 
     const val MIN_HZ = 0.5

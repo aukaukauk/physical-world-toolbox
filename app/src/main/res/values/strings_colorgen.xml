@@ -20,22 +20,22 @@
         <item>蓝色 B，0 到 255</item>
     </string-array>
     <!-- %1$s 是通道名（R、G、B） -->
-    <string name="colorgen_channel_invalid">%1$s 要填 0–255 的整数</string>
+    <string name="colorgen_channel_invalid">%1$s 需为 0–255 的整数</string>
     <string name="colorgen_hex_label">HEX</string>
     <string name="colorgen_hex_field_description">HEX 颜色值，3 位或 6 位</string>
-    <string name="colorgen_hex_invalid">HEX 要填 3 位或 6 位</string>
+    <string name="colorgen_hex_invalid">HEX 需为 3 位或 6 位</string>
 
     <string name="colorgen_fullscreen">全屏显示</string>
     <string name="colorgen_exit_fullscreen">退出全屏</string>
-    <string name="colorgen_fullscreen_hint">点任意处退出</string>
-    <string name="colorgen_paste">粘贴 HEX</string>
-    <string name="colorgen_paste_empty">剪贴板是空的</string>
-    <string name="colorgen_paste_not_color">认不出颜色</string>
+    <string name="colorgen_fullscreen_hint">点击任意处退出</string>
+    <string name="colorgen_paste">粘贴颜色</string>
+    <string name="colorgen_paste_empty">剪贴板为空</string>
+    <string name="colorgen_paste_not_color">无法识别颜色</string>
     <string name="colorgen_copied">已复制</string>
     <string name="colorgen_clip_label">颜色</string>
 
-    <string name="colorgen_info_does">让整块屏幕显示指定颜色，可当补光、色卡或测试屏幕。</string>
-    <string name="colorgen_info_range">sRGB，实际颜色取决于屏幕。</string>
-    <string name="colorgen_info_caution">屏幕的颜色和亮度没有经过校准。</string>
-    <string name="colorgen_info_failure">系统开了护眼或夜间模式时颜色会偏。</string>
+    <string name="colorgen_info_does">用色盘、RGB 或 HEX 设定颜色，让整块屏幕显示这一纯色，可用于近距离补光、检查屏幕坏点和偏色，或当作色卡。</string>
+    <string name="colorgen_info_range">sRGB，RGB 各通道 0–255；可粘贴 3 位、6 位 HEX 或 rgb(r, g, b)。实际颜色和亮度取决于屏幕。</string>
+    <string name="colorgen_info_caution">屏幕的颜色和亮度没有经过校准。长时间高亮度显示同一颜色耗电较多，OLED 屏幕有烧屏风险。</string>
+    <string name="colorgen_info_failure">系统开启护眼、夜间模式或其他色彩调节时，实际颜色会偏离设定值。</string>
 </resources>

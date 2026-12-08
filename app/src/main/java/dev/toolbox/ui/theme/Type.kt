@@ -82,15 +82,15 @@ class ToolboxTypography internal constructor(
     // ---- 读数（Space Grotesk，等宽数字） ----
     /** 120 / 700。压暗模式的读数。 */
     val readingDim: TextStyle,
-    /** 104 / 700。主读数（测光表、声级计）。 */
+    /** 104 / 700。主读数（照度计、声级计）。 */
     val readingHero: TextStyle,
-    /** 96 / 700。v2 新工具页最常见的主读数（色温估算、测高仪……）。 */
+    /** 96 / 700。v2 新工具页最常见的主读数（色温计、测高仪……）。 */
     val readingPanel: TextStyle,
-    /** 80 / 700。位数较多的主读数（频闪检测、蜂窝）。v2 稿里曝光计算用 88，按这一档或 [readingPanel] 取。 */
+    /** 80 / 700。位数较多的主读数（频闪检测、蜂窝）。v2 稿里曝光表用 88，按这一档或 [readingPanel] 取。 */
     val readingPanelCompact: TextStyle,
     /** 76 / 700。表盘中心的读数（指南针）。 */
     val readingDial: TextStyle,
-    /** 72 / 700，行高 1.05。放在分类色主读数区里的步进器读数（频闪仪的频率）。 */
+    /** 72 / 700，行高 1.05。放在分类色主读数区里的步进器读数（频闪灯的频率）。 */
     val readingStepperLarge: TextStyle,
     /** 64 / 700。较小的主读数（数据源详情页）。 */
     val readingLarge: TextStyle,

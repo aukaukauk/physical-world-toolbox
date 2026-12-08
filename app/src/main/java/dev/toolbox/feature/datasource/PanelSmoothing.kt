@@ -18,7 +18,7 @@ import dev.toolbox.core.source.Smoother
  * 这种传感器的主读数用哪组 One Euro 参数（见 [Smoothing]）；null 表示不平滑。
  *
  * 不平滑的：没有主读数区的版式；「变了才报」、一次性、特殊上报的传感器（接近、计步、铰链角度……读数是离散的，
- * 平滑了反而会出现中间值）。光线传感器例外：它「变了才报」，但照度是连续的量，和测光表一样平滑。
+ * 平滑了反而会出现中间值）。光线传感器例外：它「变了才报」，但照度是连续的量，和照度计一样平滑。
  */
 internal fun smoothingFor(layout: SensorLayout, type: Int, reportingMode: ReportingMode?): OneEuroParams? {
     if (layout.panel == PanelKind.NONE) return null

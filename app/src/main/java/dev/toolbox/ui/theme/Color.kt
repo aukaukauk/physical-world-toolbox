@@ -45,7 +45,7 @@ class ToolboxColors internal constructor(
     val scaleTrack: Color,
     /** 卡片上的未激活柱子，例如没参与定位的卫星。只用于图形。 */
     val barInactive: Color,
-    /** 测光表「压暗屏幕测量」的纯黑底。 */
+    /** 照度计「压暗屏幕」的纯黑底。 */
     val dimBackground: Color,
     /** 压暗模式下的暗金色读数。黑底上 8.7:1。 */
     val dimReading: Color,
@@ -64,7 +64,7 @@ class ToolboxColors internal constructor(
     val referenceBand: Color,
     /** 相机取景框没有画面时的深色底。 */
     val viewfinder: Color,
-    /** 取景框上的小字（「已冻结」「预览已关闭」）。viewfinder 上 5.3:1。 */
+    /** 取景框上的小字（「已锁定」「预览已关闭」）。viewfinder 上 5.3:1。 */
     val onViewfinder: Color,
     /** 深色块（[inkFill]）上的进度条底轨（track 的深色版本）。只用于图形。 */
     val trackOnInk: Color,

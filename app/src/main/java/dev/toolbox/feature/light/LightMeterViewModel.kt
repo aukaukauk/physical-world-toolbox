@@ -42,7 +42,7 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
 /**
- * 测光表的文字状态，每秒最多刷新 60 次。刻度条游标另走 [LightMeterViewModel.lux] 的轨迹。
+ * 照度计的文字状态，每秒最多刷新 60 次。刻度条游标另走 [LightMeterViewModel.lux] 的轨迹。
  *
  * @property lux 平滑后的照度；还没有读数时为 null。[min]、[average]、[max] 按原始读数算。
  * @property maxRangeLux 系统报告的量程；没有传感器或系统没报告时为 null。
@@ -191,7 +191,7 @@ class LightMeterViewModel(
     }
 }
 
-/** 测光表录什么：每条读数一行。 */
+/** 照度计录什么：每条读数一行。 */
 internal object LightRecording {
     /** 数据源：光线传感器。 */
     val SOURCE_KEY: String = SourceKey.Builtin(DataSourceId.LIGHT).encode()

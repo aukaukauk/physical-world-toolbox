@@ -11,7 +11,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
-/** 「粘贴 HEX」没换成颜色的原因。 */
+/** 「粘贴颜色」没换成颜色的原因。 */
 enum class PasteProblem {
     /** 剪贴板里没有文字。 */
     EMPTY,
@@ -25,7 +25,7 @@ enum class PasteProblem {
  *
  * @property fullscreen 全屏纯色显示中（隐藏系统栏，点任意处退出）。
  * @property copied 刚复制了 HEX：主读数区 HEX 下面那一行暂时换成「已复制」。
- * @property pasteProblem 刚才的粘贴没换成颜色：「粘贴 HEX」按钮暂时显示原因。
+ * @property pasteProblem 刚才的粘贴没换成颜色：「粘贴颜色」按钮暂时显示原因。
  */
 data class ColorGenUiState(
     val color: Rgb,

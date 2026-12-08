@@ -47,8 +47,8 @@ class CatalogSearchTest {
             if (entry.id.startsWith("tool:")) assertTrue(entry.id, entry.keywords.any { alias -> alias.any(Char::isIdeographicChar) })
         }
         val light = entries.single { it.id == "tool:LIGHT_METER" }
-        assertEquals("测光表", light.title)
-        assertEquals("照度，单位 lx · 光学", light.subtitle)
+        assertEquals("照度计", light.title)
+        assertEquals("环境照度与曝光参考 · 光学", light.subtitle)
         assertEquals("射频", entries.single { it.id == "tool:WIFI_RTT" }.subtitle)
         assertEquals("光线传感器", entries.single { it.id == "source:LIGHT" }.title)
     }

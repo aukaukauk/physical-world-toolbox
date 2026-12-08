@@ -9,12 +9,12 @@ import dev.toolbox.core.catalog.ToolId
 private fun toolAliases(id: ToolId): List<String> = when (id) {
     ToolId.LIGHT_METER -> listOf("照度", "亮度", "光照", "lux", "light meter")
     ToolId.COLOR_PICKER -> listOf("取色", "取色仪", "吸管", "颜色识别", "color picker", "RGB", "HEX")
-    ToolId.COLOR_TEMPERATURE -> listOf("冷暖色", "白平衡", "色温计", "color temperature", "kelvin")
+    ToolId.COLOR_TEMPERATURE -> listOf("冷暖色", "白平衡", "CCT", "color temperature", "kelvin")
     ToolId.EXPOSURE -> listOf("光圈", "快门", "感光度", "exposure", "ISO", "EV")
     ToolId.FLICKER_DETECTOR -> listOf("灯光闪烁", "屏闪", "频闪测试", "flicker", "PWM")
     ToolId.FLASHLIGHT -> listOf("手电筒", "照明", "求救信号", "flashlight", "torch", "SOS")
     ToolId.COLOR_GENERATOR -> listOf("纯色屏", "色卡", "颜色发生器", "color generator")
-    ToolId.STROBE -> listOf("频闪灯", "闪光灯", "strobe", "stroboscope")
+    ToolId.STROBE -> listOf("闪光灯", "转速", "strobe", "stroboscope")
     ToolId.SOUND_LEVEL -> listOf("分贝", "噪音", "音量", "声压级", "dB", "SPL", "noise")
     ToolId.VOICE_PITCH -> listOf("嗓音", "声线", "说话音高", "基频", "音域", "voice", "voice pitch", "F0")
     ToolId.PITCH -> listOf("音高", "调音器", "基频", "pitch", "tuner")
@@ -61,7 +61,7 @@ private fun toolAliases(id: ToolId): List<String> = when (id) {
     ToolId.USB -> listOf("串口", "摄像头", "USB host", "UVC")
     ToolId.SENSOR_LIST -> listOf("传感器清单", "硬件列表", "sensor list", "sensors")
     ToolId.BARCODE -> listOf("二维码", "条形码", "一维码", "WiFi 二维码", "barcode", "QR code", "EAN", "Code128")
-    ToolId.QR_TRANSFER -> listOf("传文件", "动态二维码", "面对面传", "离线传输", "QR transfer", "fountain code")
+    ToolId.QR_TRANSFER -> listOf("传文件", "动态二维码", "面对面传", "离线传输", "喷泉码", "QR transfer", "fountain code")
     ToolId.DTMF -> listOf("拨号音", "双音多频", "电话按键", "DTMF", "dial tone", "keypad")
     ToolId.HEARING_TEST -> listOf("听力测试", "高频听力", "蚊子音", "耳朵", "hearing test", "mosquito tone")
     ToolId.RADIO_CLOCK -> listOf(

@@ -68,7 +68,7 @@ data class SourcePillUi(val source: DataSourceId, val status: SourcePillStatus) 
  *
  * @property header 头部统计（「9 个工具 · 6 个测量，3 个发出」），在界面里用字符串资源拼成文字。
  * @property liveTile 哪张卡显示「数值 · 实时」：已实现、本机能用、不需要权限就有读数的那一个
- *   （测光表、水平仪、指南针）。需要权限的工具（声级计、卫星天空图）不显示实时值，不为卡片打开麦克风或定位。
+ *   （照度计、水平仪、指南针）。需要权限的工具（声级计、卫星天空图）不显示实时值，不为卡片打开麦克风或定位。
  */
 data class CategoryUiState(
     val category: Category,

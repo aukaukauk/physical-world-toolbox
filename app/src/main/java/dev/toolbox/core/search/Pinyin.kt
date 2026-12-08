@@ -497,7 +497,7 @@ pao,bao 炮
 pao,bo 跑
 pei 佩配
 pei,pou,pi 培
-pen 盆
+pen 盆喷
 peng 朋碰
 peng,feng 捧
 pi 批皮
@@ -537,7 +537,7 @@ qiu 求球秋
 qu 去取曲趋
 qu,cu,cou,zou 趣
 qu,ou 区
-quan 全劝权
+quan 全劝权泉
 quan,juan 圈
 que 却确
 que,kui 缺

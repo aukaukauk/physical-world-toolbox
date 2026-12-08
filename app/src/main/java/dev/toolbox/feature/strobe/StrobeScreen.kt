@@ -110,7 +110,7 @@ import dev.toolbox.ui.theme.ToolboxTheme
 import kotlinx.coroutines.delay
 import kotlin.math.roundToInt
 
-/** 频闪仪入口。签名固定，导航图直接调用。 */
+/** 频闪灯入口。签名固定，导航图直接调用。 */
 @Composable
 fun StrobeRoute(nav: AppNavigator) {
     val context = LocalContext.current
@@ -179,7 +179,7 @@ private tailrec fun Context.findActivity(): Activity? = when (this) {
 }
 
 /**
- * 频闪仪页面（无状态）。
+ * 频闪灯页面（无状态）。
  *
  * @param lampOn 闪光灯此刻亮不亮；只在绘制阶段读，每个边沿只重画右上角的小灯，不重组页面。
  * @param onStop 立即停止：点页面空白处、按返回键、点全屏闪烁的任意处。

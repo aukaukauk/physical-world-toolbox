@@ -475,7 +475,7 @@ private fun ReadingCardPreview() {
                 ReadingCard("伪距法的噪声", "±12\u00A0TECU")
             }
             ReadingCardRow {
-                ReadingCard("测光表", "318", caption = "lx", onClick = {})
+                ReadingCard("照度计", "318", caption = "lx", onClick = {})
                 ReadingCard("水平仪", "0.6°", caption = "倾角", onClick = {})
                 ReadingCard("指南针", "247°", caption = "西南", onClick = {})
             }

@@ -26,7 +26,7 @@ enum class ShutterRange {
 data class StandardShutter(val label: String, val seconds: Double, val range: ShutterRange)
 
 /**
- * 曝光计算的纯计算。照度到 EV 的换算和测光表共用 [LightMath]（入射式测光常数 C = 250）：
+ * 曝光表的纯计算。照度到 EV 的换算和照度计共用 [LightMath]（入射式测光常数 C = 250）：
  *
  * - EV₁₀₀ = log₂(E × 100 / C)
  * - 换到 ISO S：EV_S = EV₁₀₀ + log₂(S / 100)
@@ -46,7 +46,7 @@ internal object ExposureMath {
         "6.3", "7.1", "8", "9", "10", "11", "13", "14", "16", "18", "20", "22",
     )
 
-    /** 默认 f/2.8（和测光表的曝光换算一致）。 */
+    /** 默认 f/2.8（和照度计的曝光换算一致）。 */
     val DEFAULT_APERTURE_INDEX = APERTURE_LABELS.indexOf("2.8")
 
     /** 第 [index] 档光圈的准确 f 值。 */

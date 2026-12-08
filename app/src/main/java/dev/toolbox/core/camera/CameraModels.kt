@@ -88,7 +88,7 @@ enum class LinearToneMap {
  * @property manualSensor 支持 MANUAL_SENSOR（可以关掉自动曝光、自己定曝光时间和 ISO）。
  * @property awbModes 支持的白平衡模式（`CONTROL_AWB_MODE_*`）。
  * @property activeArrayWidth / activeArrayHeight 有效像素区域（`SENSOR_INFO_ACTIVE_ARRAY_SIZE`），换算卷帘快门的行时间用。
- * @property colorCalibration 色彩标定矩阵（支持 RAW 的设备才有），色温估算用。
+ * @property colorCalibration 色彩标定矩阵（支持 RAW 的设备才有），色温计用。
  */
 data class CameraDeviceInfo(
     val cameraId: String,

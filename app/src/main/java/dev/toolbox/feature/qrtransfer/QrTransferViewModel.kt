@@ -23,7 +23,7 @@ import java.io.IOException
 import kotlin.random.Random
 
 /**
- * 屏幕传文件：发送时按节拍把喷泉码的帧编成二维码交给页面；接收时相机分析器逐帧读码、消元。
+ * 二维码传输：发送时按节拍把喷泉码的帧编成二维码交给页面；接收时相机分析器逐帧读码、消元。
  *
  * 没有上游数据源：状态直接放在一个 [MutableStateFlow] 里。界面回调都在主线程；相机分析器在分析线程上用
  * `update` 改进度（线程安全），并按 [ReceiveUiState.generation] 丢掉「重新接收」之前的结果。
@@ -275,7 +275,7 @@ class QrTransferViewModel(
         }
     }
 
-    /** 「重新接收」「再收一个」：清掉进度，分析器下一帧换新的一次接收。 */
+    /** 「重新接收」「继续接收」：清掉进度，分析器下一帧换新的一次接收。 */
     fun restartReceive() {
         generation += 1
         val gen = generation

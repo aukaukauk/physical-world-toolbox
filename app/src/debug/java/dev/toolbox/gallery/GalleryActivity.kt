@@ -350,7 +350,7 @@ private fun GalleryScreen(
                 ReadingCard("最大", "73.9", size = ReadingCardSize.Small)
             }
             ReadingCardRow {
-                ReadingCard("测光表", "%.0f".format(318 + 9 * sin(t * 0.4)), caption = "lx", onClick = {})
+                ReadingCard("照度计", "%.0f".format(318 + 9 * sin(t * 0.4)), caption = "lx", onClick = {})
                 ReadingCard("水平仪", "0.6°", caption = "倾角", onClick = {})
                 ReadingCard("指南针", "247°", caption = "西南", onClick = {})
             }
@@ -421,7 +421,7 @@ private fun GalleryScreen(
 
         Section("工具页骨架 + 说明卡") {
             PrimaryActionButton("打开示例工具页（v0.0.1 声级计）", onOpenDemo, Modifier.fillMaxWidth())
-            SecondaryActionButton("打开示例工具页（v2 曝光计算）", { onOpenDemo2() }, Modifier.fillMaxWidth())
+            SecondaryActionButton("打开示例工具页（v2 曝光表）", { onOpenDemo2() }, Modifier.fillMaxWidth())
             SecondaryActionButton("打开示例首页（v2 底部导航）", { onOpenHome() }, Modifier.fillMaxWidth())
         }
 

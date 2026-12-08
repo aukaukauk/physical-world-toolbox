@@ -29,7 +29,7 @@ import dev.toolbox.ui.theme.ToolboxDimens
 import dev.toolbox.ui.theme.ToolboxTheme
 
 /**
- * 分类色的主读数区（测光表、声级计、数据源详情页），圆角 36，内边距 22，内容竖排，间距 10。
+ * 分类色的主读数区（照度计、声级计、数据源详情页），圆角 36，内边距 22，内容竖排，间距 10。
  * 底色变化（例如进入警示状态）用状态反馈动效过渡。
  *
  * 色块上的文字：主文字用 ink，次要文字用该分类的 [dev.toolbox.ui.theme.CategoryColor.onContainerSecondary]。

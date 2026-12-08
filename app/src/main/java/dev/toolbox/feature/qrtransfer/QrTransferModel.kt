@@ -191,13 +191,13 @@ enum class ReceivePrimary { RESTART, SAVE, COPY }
  *
  * @property enabled 主按钮能不能点。
  * @property copied 文字已经复制过（「复制」的按钮写「已复制」）。
- * @property again 有次按钮「再收一个」。
+ * @property again 有次按钮「继续接收」。
  */
 data class ReceiveButtons(val primary: ReceivePrimary, val enabled: Boolean, val copied: Boolean, val again: Boolean)
 
 /**
  * 没收完：「重新接收」，收到过帧或校验失败后才可点；收完：文件「保存到…」（写进缓存后才可点）/ 文字「复制」，
- * 都带次按钮「再收一个」。
+ * 都带次按钮「继续接收」。
  */
 fun receiveButtons(receive: ReceiveUiState): ReceiveButtons {
     val progress = receive.progress

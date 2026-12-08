@@ -8,7 +8,7 @@
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
     <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
     <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
-    <!-- 取色、色温、频闪检测、曝光计算（相机测光时）。手电和频闪仪的闪光灯不需要它 -->
+    <!-- 取色、色温、频闪检测、曝光表（相机测光时）。手电和频闪灯的闪光灯不需要它 -->
     <uses-permission android:name="android.permission.CAMERA" />
     <!-- Wi-Fi 数据源：读当前连接（WifiManager）、监听网络变化（ConnectivityManager）。都是安装时就给的普通权限 -->
     <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />

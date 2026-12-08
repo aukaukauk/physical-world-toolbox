@@ -72,7 +72,7 @@ import dev.toolbox.ui.theme.ToolboxTheme
 import dev.toolbox.ui.theme.collectAsStateWhenSettled
 import dev.toolbox.ui.theme.rememberTrajectoryValue
 
-/** 测光表入口。签名固定，导航图直接调用。 */
+/** 照度计入口。签名固定，导航图直接调用。 */
 @Composable
 fun LightMeterRoute(nav: AppNavigator) {
     val vm = appViewModel { LightMeterViewModel(it.sources, records = { it.records }, appScope = it.appScope) }
@@ -130,9 +130,9 @@ private tailrec fun Context.findActivity(): Activity? = when (this) {
 }
 
 /**
- * 测光表页面，只收状态。
+ * 照度计页面，只收状态。
  *
- * 底部操作行：主按钮是录制（[RecordingActionRow]），「压暗屏幕测量」是旁边的次要按钮。
+ * 底部操作行：主按钮是录制（[RecordingActionRow]），「压暗屏幕」是旁边的次要按钮。
  * 压暗只影响显示，录制照常进行。
  *
  * @param liveLux 平滑后的照度，每个显示帧都可能变；只在绘制阶段调用（刻度条游标）。
@@ -158,7 +158,7 @@ fun LightMeterScreen(
     ToolScaffold(
         title = stringResource(R.string.tool_light_meter),
         onBack = onBack,
-        backContentDescription = stringResource(R.string.light_back),
+        backContentDescription = stringResource(R.string.action_back),
         modifier = modifier,
         onInfo = { showInfo = true },
         infoContentDescription = stringResource(R.string.light_show_info),
@@ -202,7 +202,7 @@ fun LightMeterScreen(
                 return@InstrumentPanel
             }
             val lux = state.lux
-            // 和色温估算同一种排法：数字上面一行，靠右写「≈ 参照」；数字独占一行，窄屏大字时也不被挤小
+            // 和色温计同一种排法：数字上面一行，靠右写「≈ 参照」；数字独占一行，窄屏大字时也不被挤小
             Text(
                 text = if (lux == null) {
                     stringResource(R.string.light_waiting)
@@ -387,10 +387,10 @@ private fun lightInfoRows(maxRangeLux: Float?): List<InfoSheetRow> {
         stringResource(R.string.light_info_range_unknown)
     }
     return listOf(
-        InfoSheetRow(stringResource(R.string.light_info_what_label), stringResource(R.string.light_info_what)),
-        InfoSheetRow(stringResource(R.string.light_info_range_label), stringResource(R.string.light_info_range, range)),
-        InfoSheetRow(stringResource(R.string.light_info_error_label), stringResource(R.string.light_info_error)),
-        InfoSheetRow(stringResource(R.string.light_info_failure_label), stringResource(R.string.light_info_failure)),
+        InfoSheetRow(stringResource(R.string.ui_info_measures), stringResource(R.string.light_info_what)),
+        InfoSheetRow(stringResource(R.string.ui_info_range), stringResource(R.string.light_info_range, range)),
+        InfoSheetRow(stringResource(R.string.ui_info_error), stringResource(R.string.light_info_error)),
+        InfoSheetRow(stringResource(R.string.ui_info_failure), stringResource(R.string.light_info_failure)),
     )
 }
 

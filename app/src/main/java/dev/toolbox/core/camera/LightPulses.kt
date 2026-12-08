@@ -14,7 +14,7 @@ import kotlin.coroutines.coroutineContext
 data class LightEdge(val atNanos: Long, val on: Boolean, val index: Int = -1)
 
 /**
- * 按单调时钟依次执行一串边沿，手电的 SOS / 摩尔斯码和频闪仪的闪光灯模式共用。
+ * 按单调时钟依次执行一串边沿，手电的 SOS / 摩尔斯码和频闪灯的闪光灯模式共用。
  *
  * **不漂移**：每个边沿的时刻都是「起点 + 偏移」，不是「上一个边沿 + 间隔」，执行耗时、调度抖动只影响单个边沿，
  * 不会一路累积；跑一小时和跑一秒的误差一样。等待用 [delay]（毫秒精度，向上取整），所以单个边沿最多晚约 1 ms
@@ -22,7 +22,7 @@ data class LightEdge(val atNanos: Long, val on: Boolean, val index: Int = -1)
  *
  * @param nowNanos 单调时钟（`System.nanoTime` / `SystemClock.elapsedRealtimeNanos`，测试里用虚拟时间）。
  * @param startNanos 序列起点，默认是现在。
- * @param lateToleranceNanos 晚了超过这么多的**亮灯**边沿直接跳过（频闪仪：宁可少闪一下，也不要连着补闪）；
+ * @param lateToleranceNanos 晚了超过这么多的**亮灯**边沿直接跳过（频闪灯：宁可少闪一下，也不要连着补闪）；
  *   灭灯边沿再晚也执行，灯不会因为跳过而一直亮着。默认不跳（摩尔斯码：不能丢字，晚了就立刻补上）。
  * @param apply 执行一个边沿（开灯 / 关灯）。抛异常会结束整个序列。
  * @return 跳过了几个边沿。

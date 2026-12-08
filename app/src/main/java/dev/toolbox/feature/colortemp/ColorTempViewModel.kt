@@ -49,7 +49,7 @@ enum class CctMethod {
 enum class ColorTempHint { DARK, BRIGHT }
 
 /**
- * 色温估算的界面状态（纯数据）。
+ * 色温计的界面状态（纯数据）。
  *
  * @property kelvin 相关色温；还没有结果时为 null。
  * @property lux 光线传感器的照度（和色温无关，原稿同屏显示）。
@@ -80,7 +80,7 @@ data class ColorTempUiState(
 private data class PublishedCct(val kelvin: Double, val duv: Double, val outOfRange: Boolean, val offLocus: Boolean)
 
 /**
- * 色温估算。逐帧在分析线程上估计一次光源色度，取最近约 1 秒的中位数（按 mired），每秒更新 4 次。
+ * 色温计。逐帧在分析线程上估计一次光源色度，取最近约 1 秒的中位数（按 mired），每秒更新 4 次。
  * 办法见 [ColorTempMath]：首选自动白平衡 + DNG 标定矩阵；相机没有标定矩阵时改用日光预设。
  */
 class ColorTempViewModel(
@@ -212,7 +212,7 @@ class ColorTempViewModel(
     private var lastLux: Float? = null
 
     /**
-     * 照度一格：平滑后的照度（和测光表同一组参数 [Smoothing.LUX]），每秒最多刷新 60 次；读数停下来后照样每帧发，
+     * 照度一格：平滑后的照度（和照度计同一组参数 [Smoothing.LUX]），每秒最多刷新 60 次；读数停下来后照样每帧发，
      * 直到走到最后一条读数。色温估计另有自己的发布间隔，不受影响。
      */
     private val lux = (light?.readings ?: emptyFlow())
@@ -259,7 +259,7 @@ class ColorTempViewModel(
 }
 
 /**
- * 色温估算录什么：每发布一次估计（约每 0.25 秒，窗口约 1 秒的中位数）一行。
+ * 色温计录什么：每发布一次估计（约每 0.25 秒，窗口约 1 秒的中位数）一行。
  *
  * 两种估计办法的可信程度不一样，录制中办法也可能变（相机不报白平衡结果时从「白平衡中性点」退到「日光预设」），
  * 所以每一行都记下这一行是哪种办法得到的（[METHOD_AWB_NEUTRAL] / [METHOD_DAYLIGHT_PRESET]，编码表写在列名里），

@@ -16,7 +16,7 @@ sealed interface ShutterDisplay {
     data class Seconds(val text: String) : ShutterDisplay
 }
 
-/** 测光表的纯计算。 */
+/** 照度计的纯计算。 */
 internal object LightMath {
 
     /** 入射式测光的校准常数 C（lux·s/ISO 下的常用值）：EV₁₀₀ = log₂(E · 100 / C) = log₂(E / 2.5)。 */

@@ -11,40 +11,40 @@
     </string-array>
     <string name="strobe_source_title">光源</string>
     <string name="strobe_lamp_running">正在闪烁</string>
-    <string name="strobe_lamp_off">灯灭着</string>
-    <string name="strobe_hz_caption">Hz · %1$d 次/分</string>
+    <string name="strobe_lamp_off">已停止</string>
+    <string name="strobe_hz_caption">Hz · %1$d\u00A0次/分</string>
     <string name="strobe_slower">降低频率</string>
     <string name="strobe_faster">提高频率</string>
 
     <string name="strobe_duty">占空比</string>
     <string name="strobe_duty_value">%1$d%%</string>
     <string name="strobe_cap">上限</string>
-    <string name="strobe_cap_value">约 %1$s Hz</string>
-    <string name="strobe_cap_screen_value">%1$s Hz</string>
+    <string name="strobe_cap_value">约 %1$s\u00A0Hz</string>
+    <string name="strobe_cap_screen_value">%1$s\u00A0Hz</string>
     <string name="strobe_period">周期</string>
 
     <string name="strobe_start">开始闪烁</string>
     <string name="strobe_stop">停止</string>
     <string name="strobe_match_rpm">对准转速</string>
 
-    <string name="strobe_confirm_title">开始闪烁前请确认</string>
-    <string name="strobe_confirm_text">快速闪光可能诱发光敏性癫痫。有相关病史的人不要使用，也不要对着别人的眼睛闪。点屏幕空白处或按返回键可以随时停止。</string>
+    <string name="strobe_confirm_title">光敏风险提示</string>
+    <string name="strobe_confirm_text">快速闪光可能诱发光敏性癫痫。有相关病史不要使用，也不要对着人眼闪。点屏幕空白处或按返回键随\u2060时\u2060停\u2060止。</string>
     <string name="strobe_confirm_ok">我已了解，开始</string>
     <string name="strobe_confirm_cancel">取消</string>
     <string name="strobe_confirm_dont_remind">不再提醒</string>
 
     <string name="strobe_rpm_title">对准转速</string>
-    <string name="strobe_rpm_text">输入转速（次/分），换算成闪烁频率。闪烁频率等于每秒转数时，转动的物体看起来静止。</string>
-    <string name="strobe_rpm_range">可换算 30–3600 次/分。转速更高、或闪光灯跟不上时，输入转速的一半、三分之一，物体同样看起来静止。</string>
+    <string name="strobe_rpm_text">输入转速（次/分），换算成闪\u2060烁\u2060频\u2060率。</string>
+    <string name="strobe_rpm_range">可换算 30–3600\u00A0次/分；超出上限时输入转速的一半或三分之一。</string>
     <string name="strobe_rpm_field">转速，次每分</string>
     <string name="strobe_rpm_hint">例如 1450</string>
     <string name="strobe_rpm_ok">确定</string>
     <string name="strobe_rpm_cancel">取消</string>
 
-    <string name="strobe_screen_stop">正在全屏闪烁，点任意处停止</string>
+    <string name="strobe_screen_stop">全屏闪烁中 · 点击任意处停止</string>
 
-    <string name="strobe_info_does">让闪光灯或屏幕按设定频率闪烁，配合观察转动的物体。</string>
-    <string name="strobe_info_range">0.5–60\u00A0Hz，闪光灯一般只能到 15\u00A0Hz 左右。</string>
-    <string name="strobe_info_caution">快速闪光可能诱发光敏性癫痫。上限受闪光灯响应速度和屏幕刷新率限制。闪光灯模式下占空比越小，亮灯时间越短，能跟上的频率越低。</string>
-    <string name="strobe_info_failure">闪光灯过热时系统会自动降亮度或关闭。</string>
+    <string name="strobe_info_does">让后置闪光灯或整块屏幕按设定频率闪烁，用来观察风扇、电机等转动或往复运动的物体：闪烁频率等于每秒转数或它的整数分之一时，物体看起来静止。可输入转速（次/分）直接换算。</string>
+    <string name="strobe_info_range" formatted="false">0.5–60\u00A0Hz（30–3600\u00A0次/分），占空比 50%、25%、10% 三档。闪光灯受开关延迟限制，一般只能到 15\u00A0Hz 左右；屏幕模式的上限受刷新率限制。</string>
+    <string name="strobe_info_caution">快速闪光可能诱发光敏性癫痫，有相关病史不要使用，也不要对着人眼闪。闪光灯模式下占空比越小，亮灯时间越短，能跟上的频率越低。切到后台时自动停止。</string>
+    <string name="strobe_info_failure">其他应用占用摄像头时闪光灯无法启动；闪光灯过热时系统会自动降低亮度或关闭；屏幕掉帧时闪烁节拍会抖动。</string>
 </resources>

@@ -6,16 +6,16 @@
     <string name="exposure_close_info">关闭说明卡</string>
 
     <string name="exposure_header">EV %1$s · %2$s\u00A0lx</string>
-    <string name="exposure_header_no_light">%1$s\u00A0lx · 太暗</string>
+    <string name="exposure_header_no_light">%1$s\u00A0lx · 过暗</string>
     <string name="exposure_badge_too_dark">超过 30\u00A0s</string>
-    <string name="exposure_badge_too_bright">快门不够快</string>
+    <string name="exposure_badge_too_bright">快于 1/8000\u00A0s</string>
     <string name="exposure_badge_out_of_range">超出范围</string>
     <string name="exposure_reading_with_warning">%1$s。%2$s</string>
     <string name="exposure_unit_seconds">s</string>
     <string name="exposure_waiting">等待读数…</string>
-    <string name="exposure_too_dark">需要比 30\u00A0s 更长的曝光：开大光圈、提高 ISO，或用 B 门。</string>
-    <string name="exposure_too_bright">需要比 1/8000\u00A0s 更快的快门：收小光圈、降低 ISO，或加减光镜。</string>
-    <string name="exposure_ev_out_of_range">照度超出 EV −2 到 18 的可用范围，结果只作参考。</string>
+    <string name="exposure_too_dark">所需快门超过 30\u00A0s：开大光圈、提高 ISO，或用 B 门。</string>
+    <string name="exposure_too_bright">所需快门快于 1/8000\u00A0s：收小光圈、降低 ISO，或加减光镜。</string>
+    <string name="exposure_ev_out_of_range">照度超出 EV\u00A0−2 到 18 的范围，结果仅作参考。</string>
     <string name="exposure_reading_description">快门 %1$s 秒</string>
 
     <string name="exposure_iso">ISO</string>
@@ -26,10 +26,10 @@
     <string name="exposure_lock">锁定测光</string>
     <string name="exposure_locked">已\u2060锁\u2060定\u00A0· 点\u2060击\u2060继\u2060续</string>
 
-    <string name="exposure_no_sensor">本机没有光线传感器，曝光计算无法使用。</string>
+    <string name="exposure_no_sensor">本机缺少光线传感器，无法使用。</string>
 
-    <string name="exposure_info_what">按当前照度算出合适的快门速度。</string>
-    <string name="exposure_info_range">EV −2 到 18。</string>
-    <string name="exposure_info_error">照度受屏幕亮度影响，结果约 ±1 档。</string>
-    <string name="exposure_info_failure">逆光，或场景明暗差别很大时。</string>
+    <string name="exposure_info_what">按正面光线传感器测到的照度，结合所选 ISO 和光圈，换算出曝光值（EV）和快门速度。</string>
+    <string name="exposure_info_range">EV\u00A0−2 到 18；快门 1/8000\u00A0s 到 30\u00A0s，超出时提示调整光圈、ISO，或改用减光镜、B 门。</string>
+    <string name="exposure_info_error">按入射测光公式（常数 C = 250）换算，结果约 ±1\u00A0档。照度受传感器个体差异、入射角度和屏幕自身亮度影响，也没有计入镜头的实际透光率。</string>
+    <string name="exposure_info_failure">传感器被遮挡或全黑时无法换算。测到的是手机所在位置的照度，逆光、聚光灯或明暗差别很大的场景里，主体的实际曝光会不同。</string>
 </resources>

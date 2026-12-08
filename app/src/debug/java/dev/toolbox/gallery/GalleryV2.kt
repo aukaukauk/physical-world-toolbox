@@ -186,18 +186,18 @@ internal fun V2Sections() {
         // 单数张：最后一张横跨整行，换成横排版式
         TileGrid(itemCount = 7, widenLast = true) { i ->
             when (i) {
-                0 -> ToolTile("测光表", "", {}, liveValue = lux, accentColor = cats.light.container, wide = isWide)
-                1 -> ToolTile("取色仪", "相机取色，HEX / RGB / HSL", {}, wide = isWide)
+                0 -> ToolTile("照度计", "", {}, liveValue = lux, accentColor = cats.light.container, wide = isWide)
+                1 -> ToolTile("取色仪", "HEX、RGB、HSL 与色名", {}, wide = isWide)
                 2 -> ToolTile("AR 测量", "距离、面积", {}, requirement = "需 ARCore", wide = isWide)
                 3 -> ToolTile("Wi-Fi RTT 测距", "", {}, requirement = "需路由器支持 802.11mc", wide = isWide)
-                4 -> ToolTile("频闪检测", "灯和屏幕的 PWM", {}, status = ToolTileStatus.Todo, statusLabel = "待做", wide = isWide)
+                4 -> ToolTile("频闪检测", "灯与屏幕的闪烁频率、深度", {}, status = ToolTileStatus.Todo, statusLabel = "待做", wide = isWide)
                 5 -> ToolTile("UWB 测距", "要对端设备", {}, status = ToolTileStatus.Unsupported, statusLabel = "本机不支持", wide = isWide)
                 else -> ToolTile("节拍器", "声音或振动", {}, status = ToolTileStatus.Todo, statusLabel = "待做", wide = isWide)
             }
         }
         Text("横跨整行的另外几种：深色实时卡、可点的白卡、带硬件要求标签", style = type.label, color = colors.inkSecondary)
-        ToolTile("测光表", "", {}, liveValue = lux, accentColor = cats.light.container, wide = true)
-        ToolTile("频闪检测", "灯和屏幕的 PWM", {}, wide = true)
+        ToolTile("照度计", "", {}, liveValue = lux, accentColor = cats.light.container, wide = true)
+        ToolTile("频闪检测", "灯与屏幕的闪烁频率、深度", {}, wide = true)
         ToolTile("AR 测量", "距离、面积", {}, requirement = "需 ARCore", status = ToolTileStatus.Unsupported, statusLabel = "本机不支持", wide = true)
         SectionTitle("背后的数据源", tag = "原始读数")
         PillRow {
@@ -417,7 +417,7 @@ private fun IconSwatch(icon: ImageVector, bg: Color, sizeDp: Int) {
     }
 }
 
-/** v2 示例工具页：曝光计算的版式，块间距 12，说明卡用发出 / 测量通用的小标题。 */
+/** v2 示例工具页：曝光表的版式，块间距 12，说明卡用发出 / 测量通用的小标题。 */
 @Composable
 internal fun DemoExposureScreen(onBack: () -> Unit) {
     var info by remember { mutableStateOf(false) }
@@ -434,7 +434,7 @@ internal fun DemoExposureScreen(onBack: () -> Unit) {
     val shutter = f * f * 12.5 / (lx * isos[iso] / 100.0) / 100
     val shutterText = if (shutter >= 1) "%.0f".format(shutter) else "1/%.0f".format(1 / shutter)
     ToolScaffold(
-        title = "曝光计算",
+        title = "曝光表",
         onBack = onBack,
         backContentDescription = "返回",
         onInfo = { info = true },
@@ -521,7 +521,7 @@ internal fun DemoHomeScreen() {
                 0 -> {
                     SectionLabel("常用 · 实时读数", live = true)
                     ReadingCardRow {
-                        ReadingCard("测光表", "318", caption = "lx", onClick = {})
+                        ReadingCard("照度计", "318", caption = "lx", onClick = {})
                         ReadingCard("声级计", "46.2", caption = "dB · 未校准", onClick = {})
                         ReadingCard("水平仪", "0.6°", caption = "倾角", onClick = {})
                     }

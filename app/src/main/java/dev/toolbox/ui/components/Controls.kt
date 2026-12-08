@@ -143,14 +143,14 @@ fun ControlCard(
 }
 
 /**
- * 步进器一行（v2 稿曝光计算的光圈、频闪仪的频率、颜色发生器的亮度）：`−  数值 / 说明  +`。
+ * 步进器一行（v2 稿曝光表的光圈、频闪灯的频率、颜色发生器的亮度）：`−  数值 / 说明  +`。
  * 数值自己带着单位、卡片标题已经说清是什么的，[caption] 传 null，中间只有数值。
  * 两边是 56 dp 的深色圆按钮，中间数值（默认 44 sp，放不下自动缩小）和说明（13 / 700）。
  *
  * - **长按连续增减**：按下立即走一步，按住 0.4 s 后开始连续走，越按越快（间隔 100 ms 逐步缩到 30 ms）。
  *   页面只管在回调里加减并夹到范围内；到头时把 [canDecrement] / [canIncrement] 设为 false，按钮变灰、连发停止。
  * - 读屏：两个按钮是「减小」「增大」（可改），中间的数值和说明合成一句，变化时自动播报（liveRegion）。
- * - 放在白卡片里用默认颜色；放在分类色主读数区里（频闪仪）时把 [valueStyle] 换成
+ * - 放在白卡片里用默认颜色；放在分类色主读数区里（频闪灯）时把 [valueStyle] 换成
  *   [dev.toolbox.ui.theme.ToolboxTypography.readingStepperLarge]、[captionColor] 换成分类的 `onContainerSecondary`。
  * - **直接输入**：给了 [onValueClick] 时中间的数值可以点，页面在里面打开数字键盘（[NumberPadState.open]），
  *   并把正在输入的字符传给 [entry]。输入时数值原位换成浅底里的数字，[entryUnit] 跟在浅底外面，
@@ -284,7 +284,7 @@ private fun StepButton(icon: ImageVector, contentDescription: String, enabled: B
 }
 
 /**
- * 选项组（v2 稿曝光计算的 ISO、频闪仪的光源）：浅灰底槽里一排等宽小胶囊，单选，选中的深底白字。
+ * 选项组（v2 稿曝光表的 ISO、频闪灯的光源）：浅灰底槽里一排等宽小胶囊，单选，选中的深底白字。
  *
  * 和 [SegmentedToggle] 是同一个组件的两种用法，画法共用：
  * - [SegmentedToggle]：切换整块视图（工具 / 数据源、磁北 / 真北），读屏角色是 Tab，字 15 / 700。
