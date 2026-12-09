@@ -13,7 +13,7 @@ import kotlin.math.sqrt
 data class Cct(val kelvin: Double, val duv: Double)
 
 /**
- * 色温估算的纯计算。
+ * 色温计的纯计算。
  *
  * **黑体轨迹**：Krystek (1985) 的有理函数近似，给出 1000–15000 K 黑体在 CIE 1960 (u, v) 上的位置
  * （和精确的普朗克积分相差小于 1e-4）。

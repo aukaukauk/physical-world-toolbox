@@ -164,19 +164,19 @@ internal fun V2Sections() {
 
     Section("分类色块 v2 + 分类页头部") {
         ReadingCardRow {
-            CategoryTile("光与色", "8 个工具", cats.light, CategoryIcons.Light, {})
-            CategoryTile("声音", "10 个工具", cats.sound, CategoryIcons.Sound, {})
+            CategoryTile("光学", "8 个工具", cats.light, CategoryIcons.Light, {})
+            CategoryTile("声学", "10 个工具", cats.sound, CategoryIcons.Sound, {})
         }
         ReadingCardRow {
-            CategoryTile("运动与姿态", "10 个工具", cats.motion, CategoryIcons.Motion, {})
-            CategoryTile("位置与导航", "12 个工具", cats.position, CategoryIcons.Position, {})
+            CategoryTile("惯性", "10 个工具", cats.motion, CategoryIcons.Motion, {})
+            CategoryTile("定位", "12 个工具", cats.position, CategoryIcons.Position, {})
         }
         ReadingCardRow {
-            CategoryTile("无线信号", "24 个工具", cats.wireless, CategoryIcons.Wireless, {})
-            CategoryTile("其他工具", "5 个工具", cats.other, CategoryIcons.Other, {})
+            CategoryTile("射频", "24 个工具", cats.wireless, CategoryIcons.Wireless, {})
+            CategoryTile("综合", "5 个工具", cats.other, CategoryIcons.Other, {})
         }
         CategoryTile("设备本体", "3 个工具", cats.device, CategoryIcons.Device, {}, Modifier.fillMaxWidth(), wide = true)
-        CategoryBanner("光与色", "8 个工具 · 5 个测量，3 个发出", cats.light, CategoryIcons.Light)
+        CategoryBanner("光学", "8 个工具 · 5 个测量，3 个发出", cats.light, CategoryIcons.Light)
     }
 
     Section("工具卡 v2 · 标签 · 药丸") {
@@ -186,19 +186,19 @@ internal fun V2Sections() {
         // 单数张：最后一张横跨整行，换成横排版式
         TileGrid(itemCount = 7, widenLast = true) { i ->
             when (i) {
-                0 -> ToolTile("测光表", "", {}, liveValue = lux, accentColor = cats.light.container, wide = isWide)
-                1 -> ToolTile("取色仪", "相机取色，HEX / RGB / HSL", {}, wide = isWide)
-                2 -> ToolTile("AR 测量", "距离、面积", {}, requirement = "需 ARCore", wide = isWide)
-                3 -> ToolTile("Wi-Fi RTT 测距", "", {}, requirement = "需路由器支持 802.11mc", wide = isWide)
-                4 -> ToolTile("频闪检测", "灯和屏幕的 PWM", {}, status = ToolTileStatus.Todo, statusLabel = "待做", wide = isWide)
+                0 -> ToolTile("照度计", "", {}, liveValue = lux, accentColor = cats.light.container, wide = isWide)
+                1 -> ToolTile("取色仪", "HEX、RGB、HSL 与色名", {}, wide = isWide)
+                2 -> ToolTile("AR 测量", "距离、面积", {}, wide = isWide)
+                3 -> ToolTile("Wi-Fi RTT 测距", "", {}, wide = isWide)
+                4 -> ToolTile("频闪检测", "灯与屏幕的闪烁频率、深度", {}, status = ToolTileStatus.Todo, statusLabel = "待做", wide = isWide)
                 5 -> ToolTile("UWB 测距", "要对端设备", {}, status = ToolTileStatus.Unsupported, statusLabel = "本机不支持", wide = isWide)
                 else -> ToolTile("节拍器", "声音或振动", {}, status = ToolTileStatus.Todo, statusLabel = "待做", wide = isWide)
             }
         }
         Text("横跨整行的另外几种：深色实时卡、可点的白卡、带硬件要求标签", style = type.label, color = colors.inkSecondary)
-        ToolTile("测光表", "", {}, liveValue = lux, accentColor = cats.light.container, wide = true)
-        ToolTile("频闪检测", "灯和屏幕的 PWM", {}, wide = true)
-        ToolTile("AR 测量", "距离、面积", {}, requirement = "需 ARCore", status = ToolTileStatus.Unsupported, statusLabel = "本机不支持", wide = true)
+        ToolTile("照度计", "", {}, liveValue = lux, accentColor = cats.light.container, wide = true)
+        ToolTile("频闪检测", "灯与屏幕的闪烁频率、深度", {}, wide = true)
+        ToolTile("AR 测量", "距离、面积", {}, status = ToolTileStatus.Unsupported, statusLabel = "本机不支持", wide = true)
         SectionTitle("背后的数据源", tag = "原始读数")
         PillRow {
             SourcePill("加速度计", {}, dotColor = cats.motion.container)
@@ -417,7 +417,7 @@ private fun IconSwatch(icon: ImageVector, bg: Color, sizeDp: Int) {
     }
 }
 
-/** v2 示例工具页：曝光计算的版式，块间距 12，说明卡用发出 / 测量通用的小标题。 */
+/** v2 示例工具页：曝光表的版式，块间距 12，说明卡用发出 / 测量通用的小标题。 */
 @Composable
 internal fun DemoExposureScreen(onBack: () -> Unit) {
     var info by remember { mutableStateOf(false) }
@@ -434,7 +434,7 @@ internal fun DemoExposureScreen(onBack: () -> Unit) {
     val shutter = f * f * 12.5 / (lx * isos[iso] / 100.0) / 100
     val shutterText = if (shutter >= 1) "%.0f".format(shutter) else "1/%.0f".format(1 / shutter)
     ToolScaffold(
-        title = "曝光计算",
+        title = "曝光表",
         onBack = onBack,
         backContentDescription = "返回",
         onInfo = { info = true },
@@ -521,14 +521,14 @@ internal fun DemoHomeScreen() {
                 0 -> {
                     SectionLabel("常用 · 实时读数", live = true)
                     ReadingCardRow {
-                        ReadingCard("测光表", "318", caption = "lx", onClick = {})
+                        ReadingCard("照度计", "318", caption = "lx", onClick = {})
                         ReadingCard("声级计", "46.2", caption = "dB · 未校准", onClick = {})
                         ReadingCard("水平仪", "0.6°", caption = "倾角", onClick = {})
                     }
                     val tiles = listOf(
-                        Triple("光与色", cats.light, CategoryIcons.Light), Triple("声音", cats.sound, CategoryIcons.Sound),
-                        Triple("运动与姿态", cats.motion, CategoryIcons.Motion), Triple("位置与导航", cats.position, CategoryIcons.Position),
-                        Triple("无线信号", cats.wireless, CategoryIcons.Wireless), Triple("其他工具", cats.other, CategoryIcons.Other),
+                        Triple("光学", cats.light, CategoryIcons.Light), Triple("声学", cats.sound, CategoryIcons.Sound),
+                        Triple("惯性", cats.motion, CategoryIcons.Motion), Triple("定位", cats.position, CategoryIcons.Position),
+                        Triple("射频", cats.wireless, CategoryIcons.Wireless), Triple("综合", cats.other, CategoryIcons.Other),
                     )
                     tiles.chunked(2).forEach { row ->
                         ReadingCardRow { row.forEach { (n, c, i) -> CategoryTile(n, "9 个工具", c, i, {}) } }

@@ -21,7 +21,7 @@ import kotlinx.coroutines.withContext
 import kotlin.math.min
 
 /**
- * 频闪仪的界面状态（纯数据）。
+ * 频闪灯的界面状态（纯数据）。
  *
  * @property flashCapHz 闪光灯实测能跟上的频率；还没测到时为 null（显示典型值约 15 Hz）。
  * @property autoLimited 闪光灯跟不上设定的频率，已自动降到上限。
@@ -69,7 +69,7 @@ data class StrobeUiState(
 }
 
 /**
- * 频闪仪。闪光灯模式在后台线程按单调时钟打开 / 关闭手电（[runLightEdges]，不漂移，晚了的亮灯边沿跳过）；
+ * 频闪灯。闪光灯模式在后台线程按单调时钟打开 / 关闭手电（[runLightEdges]，不漂移，晚了的亮灯边沿跳过）；
  * 屏幕模式由页面按垂直同步逐帧画黑白（[ScreenStrobeClock]）。
  *
  * 光敏性癫痫：每次进入页面（含从后台回来）后第一次开始闪烁前都要用户确认，勾了「不再提醒」以后不再弹；

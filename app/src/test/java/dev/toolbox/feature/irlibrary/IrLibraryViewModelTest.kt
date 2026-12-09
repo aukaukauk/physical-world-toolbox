@@ -123,7 +123,6 @@ class IrLibraryViewModelTest {
     ) = IrLibraryViewModel(
         emitter = emitter,
         store = store,
-        nowMillis = { scheduler.currentTime },
         wallMillis = { 1_700_000_000_000L },
         untitled = { "遥控器 $it" },
         io = io,
@@ -246,13 +245,19 @@ class IrLibraryViewModelTest {
         val vm = viewModel(emitter)
         vm.importAndOpen()
         assertEquals(4, vm.state.value.open?.signals?.size)
-        vm.tapCell(CellKey.Signal(0))
-        assertTrue(vm.state.value.sending)
+        vm.tapSignal(0)
         assertEquals(0, vm.state.value.sendingSignal)
+        assertEquals("Power", vm.state.value.lastSent?.signal?.name)
         advanceUntilIdle()
         assertEquals(listOf(power), emitter.patterns)
-        assertFalse(vm.state.value.sending)
         assertNull(vm.state.value.sendingSignal)
+        // 发完了、回到列表，主读数区还留着刚发的键；删掉这个遥控器才清掉
+        vm.closeRemote()
+        assertEquals("TV", vm.state.value.lastSent?.remoteTitle)
+        vm.openRemote(vm.state.value.remotes.single().id)
+        vm.deleteRemote()
+        vm.deleteRemote()
+        assertNull(vm.state.value.lastSent)
     }
 
     @Test
@@ -260,7 +265,7 @@ class IrLibraryViewModelTest {
         val emitter = FakeEmitter(scheduler)
         val vm = viewModel(emitter)
         vm.importAndOpen()
-        vm.tapCell(CellKey.Signal(3))
+        vm.tapSignal(3)
         advanceUntilIdle()
         assertTrue(emitter.patterns.isEmpty())
     }
@@ -270,9 +275,9 @@ class IrLibraryViewModelTest {
         val emitter = FakeEmitter(scheduler)
         val vm = viewModel(emitter)
         vm.importAndOpen()
-        vm.tapCell(CellKey.Signal(2))
+        vm.tapSignal(2)
         advanceUntilIdle()
-        vm.tapCell(CellKey.Signal(2))
+        vm.tapSignal(2)
         advanceUntilIdle()
         assertEquals(2, emitter.patterns.size)
         assertNotEquals(emitter.patterns[0], emitter.patterns[1])
@@ -284,232 +289,13 @@ class IrLibraryViewModelTest {
         val emitter = FakeEmitter(scheduler, failOn = setOf(0))
         val vm = viewModel(emitter)
         vm.importAndOpen()
-        vm.tapCell(CellKey.Signal(0))
+        vm.tapSignal(0)
         advanceUntilIdle()
         assertEquals("红外发射器未报告对该载波频率的支持", vm.state.value.failure)
-        vm.tapCell(CellKey.Signal(1))
+        vm.tapSignal(1)
         assertNull(vm.state.value.failure)
         advanceUntilIdle()
         assertNull(vm.state.value.failure)
-    }
-
-    /** 建一个宏：Power × 2，等 0.5 秒，再 Vol_up × 1，保存。 */
-    private fun IrLibraryViewModel.saveSampleMacro() {
-        selectTab(RemoteTab.MACROS)
-        newMacro()
-        setDraftName("开机加音量")
-        tapCell(CellKey.Signal(0))
-        stepDraftTimes(up = true)
-        tapCell(CellKey.Signal(3)) // 发不了的键加不进去
-        tapCell(CellKey.Signal(1))
-        saveDraft()
-    }
-
-    @Test
-    fun `a macro is edited, saved and kept in the index`() = runTest(dispatcher) {
-        val store = MemoryStore()
-        val vm = viewModel(FakeEmitter(scheduler), store)
-        val id = vm.importAndOpen()
-        vm.saveSampleMacro()
-        val s = vm.state.value
-        assertNull(s.draft)
-        val expected = Macro("开机加音量", id, listOf(MacroStep(0, 2, 500), MacroStep(1, 1, 500)))
-        assertEquals(listOf(expected), s.macros)
-        assertEquals(listOf(expected), store.index.macros)
-        assertEquals(listOf(CellKey.Macro(0)), s.cells.map { it.key })
-    }
-
-    @Test
-    fun `running a macro sends on time, reports progress and locks the other tabs`() = runTest(dispatcher) {
-        val emitter = FakeEmitter(scheduler)
-        val vm = viewModel(emitter)
-        vm.importAndOpen()
-        vm.saveSampleMacro()
-        vm.tapCell(CellKey.Macro(0))
-        assertEquals(MacroRun(0, 0, 3), vm.state.value.macroRun)
-        assertTrue(vm.state.value.keepAwake)
-        assertEquals(setOf(RemoteTab.KEYS.ordinal, RemoteTab.TIMER.ordinal), vm.state.value.disabledTabs)
-        vm.selectTab(RemoteTab.KEYS)
-        assertEquals(RemoteTab.MACROS, vm.state.value.tab)
-        advanceTimeBy(311)
-        assertEquals(MacroRun(0, 1, 3), vm.state.value.macroRun)
-        advanceUntilIdle()
-        assertEquals(listOf(0L, 310L, 920L), emitter.starts)
-        assertEquals(listOf(power, power, volUp), emitter.patterns)
-        assertNull(vm.state.value.macroRun)
-        assertFalse(vm.state.value.keepAwake)
-    }
-
-    @Test
-    fun `stopping a macro or leaving the page stops further shots`() = runTest(dispatcher) {
-        val emitter = FakeEmitter(scheduler)
-        val vm = viewModel(emitter)
-        vm.importAndOpen()
-        vm.saveSampleMacro()
-        vm.tapCell(CellKey.Macro(0))
-        advanceTimeBy(50)
-        vm.stopMacro()
-        advanceUntilIdle()
-        assertEquals(listOf(0L), emitter.starts)
-        assertNull(vm.state.value.macroRun)
-        assertFalse(vm.state.value.sending)
-
-        vm.tapCell(CellKey.Macro(0))
-        advanceTimeBy(400)
-        vm.stopAll()
-        advanceUntilIdle()
-        assertEquals(listOf(0L, 50L, 360L), emitter.starts)
-        assertNull(vm.state.value.macroRun)
-    }
-
-    @Test
-    fun `a macro that fails stops with the reason`() = runTest(dispatcher) {
-        val emitter = FakeEmitter(scheduler, failOn = setOf(1))
-        val vm = viewModel(emitter)
-        vm.importAndOpen()
-        vm.saveSampleMacro()
-        vm.tapCell(CellKey.Macro(0))
-        advanceUntilIdle()
-        assertEquals(2, emitter.starts.size)
-        assertNull(vm.state.value.macroRun)
-        assertEquals("红外发射器未报告对该载波频率的支持", vm.state.value.failure)
-    }
-
-    /** 选第一个键当目标、定 1 分钟。 */
-    private fun IrLibraryViewModel.armTimer(target: CellKey = CellKey.Signal(0)) {
-        selectTab(RemoteTab.TIMER)
-        tapCell(target)
-        repeat(TIMER_MINUTES_LADDER.size) { stepTimerMinutes(up = false) }
-    }
-
-    @Test
-    fun `the timer counts down and sends its target at the deadline`() = runTest(dispatcher) {
-        val emitter = FakeEmitter(scheduler)
-        val vm = viewModel(emitter)
-        vm.importAndOpen()
-        vm.armTimer()
-        assertEquals(1, vm.state.value.timer.minutes)
-        assertTrue(vm.state.value.canStartTimer)
-        vm.toggleTimer()
-        assertEquals(60_000L, vm.state.value.timer.remainingMillis)
-        assertTrue(vm.state.value.keepAwake)
-        // 倒计时期间点键不发、不能改分钟
-        vm.stepTimerMinutes(up = true)
-        assertEquals(1, vm.state.value.timer.minutes)
-        advanceTimeBy(20_500)
-        assertEquals(40_000L, vm.state.value.timer.remainingMillis)
-        assertTrue(emitter.starts.isEmpty())
-        advanceUntilIdle()
-        assertEquals(listOf(60_000L), emitter.starts)
-        assertEquals(listOf(power), emitter.patterns)
-        assertNull(vm.state.value.timer.remainingMillis)
-        assertEquals(TimerOutcome.SENT, vm.state.value.timer.outcome)
-        assertFalse(vm.state.value.keepAwake)
-    }
-
-    @Test
-    fun `a timer can fire a macro`() = runTest(dispatcher) {
-        val emitter = FakeEmitter(scheduler)
-        val vm = viewModel(emitter)
-        vm.importAndOpen()
-        vm.saveSampleMacro()
-        vm.armTimer(CellKey.Macro(0))
-        vm.toggleTimer()
-        advanceUntilIdle()
-        assertEquals(listOf(60_000L, 60_310L, 60_920L), emitter.starts)
-        assertEquals(TimerOutcome.SENT, vm.state.value.timer.outcome)
-        assertNull(vm.state.value.macroRun)
-    }
-
-    @Test
-    fun `stopping a macro the timer fired stops it for good`() = runTest(dispatcher) {
-        val emitter = FakeEmitter(scheduler)
-        val vm = viewModel(emitter)
-        vm.importAndOpen()
-        vm.saveSampleMacro()
-        vm.armTimer(CellKey.Macro(0))
-        vm.toggleTimer()
-        advanceTimeBy(60_100)
-        assertEquals(listOf(60_000L), emitter.starts)
-        assertTrue(vm.state.value.macroRun != null)
-        vm.stopMacro()
-        advanceUntilIdle()
-        assertEquals(listOf(60_000L), emitter.starts)
-        assertNull(vm.state.value.macroRun)
-        assertFalse(vm.state.value.keepAwake)
-        // 用户自己停的：不算发完，也不说定时被取消
-        assertNull(vm.state.value.timer.outcome)
-    }
-
-    @Test
-    fun `leaving the foreground while the timer's macro runs says the timer was cancelled`() = runTest(dispatcher) {
-        val emitter = FakeEmitter(scheduler)
-        val vm = viewModel(emitter)
-        vm.importAndOpen()
-        vm.saveSampleMacro()
-        vm.armTimer(CellKey.Macro(0))
-        vm.toggleTimer()
-        advanceTimeBy(60_100)
-        assertFalse(vm.state.value.timer.running)
-        vm.stopAll()
-        advanceUntilIdle()
-        assertEquals(listOf(60_000L), emitter.starts)
-        assertNull(vm.state.value.macroRun)
-        assertFalse(vm.state.value.keepAwake)
-        assertEquals(TimerOutcome.CANCELLED, vm.state.value.timer.outcome)
-    }
-
-    @Test
-    fun `leaving the foreground after the timer finished leaves its outcome alone`() = runTest(dispatcher) {
-        val vm = viewModel(FakeEmitter(scheduler))
-        vm.importAndOpen()
-        vm.armTimer()
-        vm.toggleTimer()
-        advanceUntilIdle()
-        vm.stopAll()
-        assertEquals(TimerOutcome.SENT, vm.state.value.timer.outcome)
-    }
-
-    @Test
-    fun `cancelling the timer sends nothing`() = runTest(dispatcher) {
-        val emitter = FakeEmitter(scheduler)
-        val vm = viewModel(emitter)
-        vm.importAndOpen()
-        vm.armTimer()
-        vm.toggleTimer()
-        advanceTimeBy(10_000)
-        vm.toggleTimer()
-        advanceUntilIdle()
-        assertTrue(emitter.starts.isEmpty())
-        assertFalse(vm.state.value.timer.running)
-        assertNull(vm.state.value.timer.outcome)
-    }
-
-    @Test
-    fun `leaving the foreground cancels the timer and says so`() = runTest(dispatcher) {
-        val emitter = FakeEmitter(scheduler)
-        val vm = viewModel(emitter)
-        vm.importAndOpen()
-        vm.armTimer()
-        vm.toggleTimer()
-        advanceTimeBy(10_000)
-        vm.stopAll()
-        advanceUntilIdle()
-        assertTrue(emitter.starts.isEmpty())
-        assertFalse(vm.state.value.timer.running)
-        assertEquals(TimerOutcome.CANCELLED, vm.state.value.timer.outcome)
-        // 打开的遥控器和选好的目标留着
-        assertEquals(CellKey.Signal(0), vm.state.value.timer.target)
-        assertTrue(vm.state.value.open != null)
-    }
-
-    @Test
-    fun `the timer cannot start without a target`() = runTest(dispatcher) {
-        val vm = viewModel(FakeEmitter(scheduler))
-        vm.importAndOpen()
-        vm.selectTab(RemoteTab.TIMER)
-        vm.toggleTimer()
-        assertFalse(vm.state.value.timer.running)
     }
 
     @Test
@@ -517,7 +303,6 @@ class IrLibraryViewModelTest {
         val store = MemoryStore()
         val vm = viewModel(FakeEmitter(scheduler), store)
         val id = vm.importAndOpen()
-        vm.saveSampleMacro()
         vm.deleteRemote()
         assertTrue(vm.state.value.deleteArmed)
         advanceTimeBy(3_001)
@@ -527,25 +312,9 @@ class IrLibraryViewModelTest {
         val s = vm.state.value
         assertNull(s.open)
         assertTrue(s.remotes.isEmpty())
-        assertTrue(s.index.macros.isEmpty())
         assertEquals(LibraryNotice.Deleted("TV"), s.notice)
         assertFalse(id in store.files)
         assertEquals(LibraryIndex(), store.index)
-    }
-
-    @Test
-    fun `deleting a macro also clears a timer aimed at a macro`() = runTest(dispatcher) {
-        val vm = viewModel(FakeEmitter(scheduler))
-        vm.importAndOpen()
-        vm.saveSampleMacro()
-        vm.selectTab(RemoteTab.TIMER)
-        vm.tapCell(CellKey.Macro(0))
-        vm.selectTab(RemoteTab.MACROS)
-        vm.deleteMacro(0)
-        assertEquals(0, vm.state.value.macroDeleteArmed)
-        vm.deleteMacro(0)
-        assertTrue(vm.state.value.macros.isEmpty())
-        assertNull(vm.state.value.timer.target)
     }
 
     @Test
@@ -555,27 +324,24 @@ class IrLibraryViewModelTest {
         vm.openRemote("a")
         val open = vm.state.value.open
         assertTrue(open?.lost == true)
-        assertFalse(vm.state.value.canNewMacro)
         vm.deleteRemote()
         vm.deleteRemote()
         assertTrue(vm.state.value.remotes.isEmpty())
     }
 
     @Test
-    fun `closing a remote stops what is running and drops the draft`() = runTest(dispatcher) {
+    fun `closing a remote stops what is queued`() = runTest(dispatcher) {
         val emitter = FakeEmitter(scheduler)
         val vm = viewModel(emitter)
         vm.importAndOpen()
-        vm.saveSampleMacro()
-        vm.tapCell(CellKey.Macro(0))
+        vm.tapSignal(0)
+        vm.tapSignal(1)
         vm.closeRemote()
         advanceUntilIdle()
         assertEquals(1, emitter.starts.size)
         val s = vm.state.value
         assertNull(s.open)
-        assertNull(s.macroRun)
-        assertEquals(RemoteTab.KEYS, s.tab)
-        assertFalse(s.keepAwake)
+        assertNull(s.sendingSignal)
     }
 
     @Test
@@ -595,5 +361,164 @@ class IrLibraryViewModelTest {
             ImportRead.Failed(ImportFailure.NO_SIGNALS),
             readImport(FakeDocument("x.ir", "Filetype: IR signals file\nVersion: 1\n")),
         )
+    }
+
+    // ── 编辑 ──
+
+    @Test
+    fun `while editing a tap selects the key instead of sending`() = runTest(dispatcher) {
+        val emitter = FakeEmitter(scheduler)
+        val vm = viewModel(emitter)
+        vm.importAndOpen()
+        vm.startEditing()
+        assertTrue(vm.state.value.editing)
+        assertEquals(0, vm.state.value.selectedKey)
+        vm.tapSignal(3)
+        advanceUntilIdle()
+        assertEquals(3, vm.state.value.selectedKey)
+        assertEquals("Odd", vm.state.value.shown?.name)
+        assertTrue(emitter.starts.isEmpty())
+        vm.finishEditing()
+        vm.tapSignal(0)
+        advanceUntilIdle()
+        assertEquals(1, emitter.starts.size)
+    }
+
+    @Test
+    fun `renaming the file updates the list and the index on disk`() = runTest(dispatcher) {
+        val store = MemoryStore()
+        val vm = viewModel(FakeEmitter(scheduler), store)
+        val id = vm.importAndOpen()
+        vm.startEditing()
+        vm.renameRemote("  客厅电视 ")
+        vm.renameRemote("   ")
+        advanceUntilIdle()
+        assertEquals("客厅电视", vm.state.value.open?.title)
+        assertEquals("客厅电视", store.index.remote(id)?.title)
+    }
+
+    @Test
+    fun `renaming a key is written once typing settles`() = runTest(dispatcher) {
+        val store = MemoryStore()
+        val vm = viewModel(FakeEmitter(scheduler), store)
+        val id = vm.importAndOpen()
+        val original = store.files.getValue(id)
+        vm.startEditing()
+        vm.renameSignal(0, "电")
+        vm.renameSignal(0, "电源")
+        advanceTimeBy(RENAME_SETTLE_MILLIS / 2)
+        assertEquals(original, store.files.getValue(id))
+        advanceTimeBy(RENAME_SETTLE_MILLIS)
+        val saved = (parseRemoteFile(store.files.getValue(id)) as ParseResult.Ok).remote.signals
+        assertEquals(listOf("电源", "Vol_up", "Rc5", "Odd"), saved.map { it.name })
+        assertEquals("电源", vm.state.value.open?.signals?.first()?.name)
+    }
+
+    @Test
+    fun `finishing the edit writes a pending rename at once`() = runTest(dispatcher) {
+        val store = MemoryStore()
+        val vm = viewModel(FakeEmitter(scheduler), store)
+        val id = vm.importAndOpen()
+        vm.startEditing()
+        vm.renameSignal(1, "音量加")
+        vm.finishEditing()
+        advanceTimeBy(1)
+        val saved = (parseRemoteFile(store.files.getValue(id)) as ParseResult.Ok).remote.signals
+        assertEquals("音量加", saved[1].name)
+        assertFalse(vm.state.value.editing)
+    }
+
+    @Test
+    fun `deleting a key needs a second tap and keeps at least one key`() = runTest(dispatcher) {
+        val store = MemoryStore()
+        val vm = viewModel(FakeEmitter(scheduler), store)
+        val id = vm.importAndOpen()
+        vm.startEditing()
+        vm.tapSignal(1)
+        vm.deleteSelectedKey()
+        assertTrue(vm.state.value.keyDeleteArmed)
+        assertEquals(4, vm.state.value.open?.signals?.size)
+        vm.deleteSelectedKey()
+        advanceTimeBy(1)
+        assertEquals(listOf("Power", "Rc5", "Odd"), vm.state.value.open?.signals?.map { it.name })
+        assertEquals(1, vm.state.value.selectedKey)
+        assertEquals(3, store.index.remote(id)?.count)
+        val saved = (parseRemoteFile(store.files.getValue(id)) as ParseResult.Ok).remote.signals
+        assertEquals(3, saved.size)
+
+        // 等确认过期，第二次点不删
+        vm.deleteSelectedKey()
+        advanceTimeBy(DELETE_CONFIRM_MILLIS + 1)
+        assertFalse(vm.state.value.keyDeleteArmed)
+        vm.deleteSelectedKey()
+        assertEquals(3, vm.state.value.open?.signals?.size)
+
+        // 删到只剩一个就不能再删
+        repeat(2) {
+            vm.deleteSelectedKey()
+            vm.deleteSelectedKey()
+        }
+        vm.deleteSelectedKey()
+        vm.deleteSelectedKey()
+        assertEquals(1, vm.state.value.open?.signals?.size)
+        assertFalse(vm.state.value.keyDeleteArmed)
+    }
+
+    // ── 从「手动」存键 ──
+
+    @Test
+    fun `saving to a new file creates a one-key file`() = runTest(dispatcher) {
+        val store = MemoryStore()
+        val vm = viewModel(FakeEmitter(scheduler), store)
+        var savedTo: String? = null
+        vm.saveSignal(LibrarySignal("NEC 04/08", SignalBody.Parsed("NEC", 4, 8)), SaveTarget.New("  "), onSaved = { savedTo = it })
+        advanceUntilIdle()
+        val entry = vm.state.value.remotes.single()
+        assertEquals(entry.id, savedTo)
+        assertEquals("遥控器 1", entry.title)
+        assertEquals(1, entry.count)
+        assertEquals("NEC", entry.protocol)
+        assertEquals(SaveNotice.Saved(entry.id, "遥控器 1", "NEC 04/08"), vm.state.value.saveNotice)
+        assertEquals(1, vm.state.value.saveSeq)
+        assertEquals(entry, store.index.remotes.single())
+        val saved = (parseRemoteFile(store.files.getValue(entry.id)) as ParseResult.Ok).remote.signals
+        assertEquals(listOf(LibrarySignal("NEC 04/08", SignalBody.Parsed("NEC", 4, 8))), saved)
+    }
+
+    @Test
+    fun `saving to an existing file appends a key`() = runTest(dispatcher) {
+        val store = MemoryStore()
+        val vm = viewModel(FakeEmitter(scheduler), store)
+        vm.import(FakeDocument("TV.ir", tvFile))
+        advanceUntilIdle()
+        val id = vm.state.value.remotes.single().id
+        vm.saveSignal(LibrarySignal("Mute", SignalBody.Parsed("NEC", 4, 9)), SaveTarget.Existing(id))
+        advanceUntilIdle()
+        assertEquals(5, store.index.remote(id)?.count)
+        val saved = (parseRemoteFile(store.files.getValue(id)) as ParseResult.Ok).remote.signals
+        assertEquals("Mute", saved.last().name)
+
+        // 打开着的文件跟着多一个键
+        vm.openRemote(id)
+        vm.saveSignal(LibrarySignal("Mute2", SignalBody.Parsed("NEC", 4, 10)), SaveTarget.Existing(id))
+        advanceUntilIdle()
+        assertEquals(6, vm.state.value.open?.signals?.size)
+    }
+
+    @Test
+    fun `saving fails cleanly when the list is full or the file is gone`() = runTest(dispatcher) {
+        val full = LibraryIndex((1..MAX_REMOTES).map { RemoteEntry("r$it", "R$it", "", 1, "NEC") })
+        val vm = viewModel(FakeEmitter(scheduler), MemoryStore(full))
+        advanceUntilIdle()
+        val key = LibrarySignal("k", SignalBody.Parsed("NEC", 1, 2))
+        vm.saveSignal(key, SaveTarget.New("x"))
+        advanceUntilIdle()
+        assertEquals(SaveNotice.Failed(SaveFailure.FULL), vm.state.value.saveNotice)
+        // 索引里有、原文没了
+        vm.saveSignal(key, SaveTarget.Existing("r1"))
+        advanceUntilIdle()
+        assertEquals(SaveNotice.Failed(SaveFailure.LOST), vm.state.value.saveNotice)
+        assertEquals(2, vm.state.value.saveSeq)
+        assertFalse(vm.state.value.saving)
     }
 }

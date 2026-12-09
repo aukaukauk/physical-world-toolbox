@@ -9,12 +9,12 @@ import dev.toolbox.core.catalog.ToolId
 private fun toolAliases(id: ToolId): List<String> = when (id) {
     ToolId.LIGHT_METER -> listOf("照度", "亮度", "光照", "lux", "light meter")
     ToolId.COLOR_PICKER -> listOf("取色", "取色仪", "吸管", "颜色识别", "color picker", "RGB", "HEX")
-    ToolId.COLOR_TEMPERATURE -> listOf("冷暖色", "白平衡", "色温计", "color temperature", "kelvin")
+    ToolId.COLOR_TEMPERATURE -> listOf("冷暖色", "白平衡", "CCT", "color temperature", "kelvin")
     ToolId.EXPOSURE -> listOf("光圈", "快门", "感光度", "exposure", "ISO", "EV")
     ToolId.FLICKER_DETECTOR -> listOf("灯光闪烁", "屏闪", "频闪测试", "flicker", "PWM")
     ToolId.FLASHLIGHT -> listOf("手电筒", "照明", "求救信号", "flashlight", "torch", "SOS")
     ToolId.COLOR_GENERATOR -> listOf("纯色屏", "色卡", "颜色发生器", "color generator")
-    ToolId.STROBE -> listOf("频闪灯", "闪光灯", "strobe", "stroboscope")
+    ToolId.STROBE -> listOf("闪光灯", "转速", "strobe", "stroboscope")
     ToolId.SOUND_LEVEL -> listOf("分贝", "噪音", "音量", "声压级", "dB", "SPL", "noise")
     ToolId.VOICE_PITCH -> listOf("嗓音", "声线", "说话音高", "基频", "音域", "voice", "voice pitch", "F0")
     ToolId.PITCH -> listOf("音高", "调音器", "基频", "pitch", "tuner")
@@ -56,12 +56,15 @@ private fun toolAliases(id: ToolId): List<String> = when (id) {
         "深圳通", "武汉通", "岭南通", "羊城通", "八达通", "西瓜卡",
         "Suica", "PASMO", "ICOCA", "Octopus", "T-money", "tmoney", "Cashbee", "EZ-Link", "ezlink", "NETS FlashPay", "Opal",
     )
-    ToolId.IR_REMOTE -> listOf("红外线", "遥控器", "infrared", "IR remote")
+    ToolId.IR_REMOTE -> listOf(
+        "红外线", "遥控器", "码库", "遥控器文件", "导入遥控器", "自定义码", "红外码",
+        "infrared", "IR remote", "Flipper", "Pronto", "ir file", "IRDB",
+    )
     ToolId.BATTERY -> listOf("电量", "充电速度", "功率", "charging", "battery monitor")
     ToolId.USB -> listOf("串口", "摄像头", "USB host", "UVC")
     ToolId.SENSOR_LIST -> listOf("传感器清单", "硬件列表", "sensor list", "sensors")
     ToolId.BARCODE -> listOf("二维码", "条形码", "一维码", "WiFi 二维码", "barcode", "QR code", "EAN", "Code128")
-    ToolId.QR_TRANSFER -> listOf("传文件", "动态二维码", "面对面传", "离线传输", "QR transfer", "fountain code")
+    ToolId.QR_TRANSFER -> listOf("传文件", "动态二维码", "面对面传", "离线传输", "喷泉码", "QR transfer", "fountain code")
     ToolId.DTMF -> listOf("拨号音", "双音多频", "电话按键", "DTMF", "dial tone", "keypad")
     ToolId.HEARING_TEST -> listOf("听力测试", "高频听力", "蚊子音", "耳朵", "hearing test", "mosquito tone")
     ToolId.RADIO_CLOCK -> listOf(
@@ -91,14 +94,13 @@ private fun toolAliases(id: ToolId): List<String> = when (id) {
     ToolId.READER_PROBE -> listOf("观察模式", "轮询", "刷卡机", "observe mode", "POS")
     ToolId.BANK_CARD -> listOf("信用卡", "借记卡", "银联", "闪付", "bank card", "EMV", "Visa")
     ToolId.PASSPORT -> listOf("证件", "机读码", "passport", "MRZ", "ICAO")
-    ToolId.IR_LIBRARY -> listOf("遥控器文件", "导入遥控器", "宏", "定时发送", "Flipper", "ir file", "macro")
     ToolId.IR_SHUTTER -> listOf("相机遥控", "快门线", "延时摄影", "intervalometer", "camera shutter", "timelapse")
     ToolId.AUDIO_CHECK -> listOf("扬声器频响", "麦克风信息", "近超声", "audio check", "frequency response", "ultrasound")
     ToolId.INPUT_TEST -> listOf("手柄测试", "键盘测试", "游戏手柄", "摇杆", "按键冲突", "gamepad", "controller", "joystick", "keyboard")
     ToolId.NOISE_RNG -> listOf("真随机数", "随机数发生器", "熵源", "抽签", "抓阄", "点名", "TRNG", "entropy", "random number", "random generator")
 }
 
-/** 整个分类的别名，加在这一类每个工具的别名后面：搜「杂项」「其他」能把其他工具这一类都找出来。 */
+/** 整个分类的别名，加在这一类每个工具的别名后面：搜「杂项」「其他」能把「综合」这一类都找出来。 */
 private val categoryAliases = mapOf(
     Category.OTHER to listOf("杂项", "其他"),
 )

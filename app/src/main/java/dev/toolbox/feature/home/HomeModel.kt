@@ -42,7 +42,7 @@ enum class HomeTab {
 
 /**
  * 首页三格常用读数，顺序即显示顺序。分类页的深色实时卡也用它。
- * 新稿中间一格是声级计；这里保持测光表 / 水平仪 / 指南针：首页不为一张卡片打开麦克风（产品负责人已同意）。
+ * 新稿中间一格是声级计；这里保持照度计 / 水平仪 / 指南针：首页不为一张卡片打开麦克风（产品负责人已同意）。
  * 三个都不需要权限。
  */
 enum class LiveTile(val tool: ToolId) {
@@ -54,7 +54,7 @@ enum class LiveTile(val tool: ToolId) {
     companion object {
         /**
          * 本机能显示哪几格。没有对应传感器的格不出现：
-         * 测光表要光线；水平仪要重力（没有时退回加速度计，和水平仪工具一样）；指南针要旋转向量。
+         * 照度计要光线；水平仪要重力（没有时退回加速度计，和水平仪工具一样）；指南针要旋转向量。
          */
         fun available(sources: Set<DataSourceId>): List<LiveTile> = buildList {
             if (DataSourceId.LIGHT in sources) add(LIGHT)
@@ -214,7 +214,7 @@ data class HomeLive(
 /** 首页读数的文字格式。纯函数，单元测试覆盖。分类页的深色实时卡也用它，两处显示同样的数字。 */
 object HomeFormat {
 
-    /** 照度：原型测光表的写法，1 万以上写成「12.3k」，以下取整。 */
+    /** 照度：原型照度计的写法，1 万以上写成「12.3k」，以下取整。 */
     fun lux(value: Float): String =
         if (value >= 10_000f) SourceFormat.number(value / 1000f, 1) + "k" else value.roundToInt().toString()
 

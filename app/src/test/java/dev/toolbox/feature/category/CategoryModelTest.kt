@@ -40,7 +40,7 @@ class CategoryModelTest {
                 s.sections.flatMap { it.cards }.map { it.tool.id }.sorted(),
             )
         }
-        assertEquals(listOf(10, 12, 10, 12, 24, 5, 5), Category.entries.map { c -> state(c).sections.sumOf { it.cards.size } })
+        assertEquals(listOf(12, 12, 10, 12, 21, 5, 5), Category.entries.map { c -> state(c).sections.sumOf { it.cards.size } })
     }
 
     @Test
@@ -60,8 +60,8 @@ class CategoryModelTest {
     @Test
     fun `header counts come from the catalog`() {
         val light = state(Category.LIGHT_COLOR).header
-        assertEquals(10, light.total)
-        assertEquals(listOf(5, 5), light.parts.map { it.count })
+        assertEquals(12, light.total)
+        assertEquals(listOf(5, 7), light.parts.map { it.count })
         assertEquals(listOf(6, 6), state(Category.SOUND).header.parts.map { it.count })
         for (c in listOf(Category.MOTION, Category.POSITION, Category.WIRELESS, Category.OTHER, Category.DEVICE)) {
             assertTrue(state(c).header.parts.isEmpty())
@@ -82,7 +82,7 @@ class CategoryModelTest {
                 else -> error("unexpected string $id")
             }
         }
-        assertEquals("10 个工具 · 5 个测量，5 个发出", text)
+        assertEquals("12 个工具 · 5 个测量，7 个发出", text)
     }
 
     // ── 工具卡 ──
@@ -130,7 +130,7 @@ class CategoryModelTest {
     @Test
     fun `live card only on the light meter, level and compass`() {
         assertEquals(LiveTile.LIGHT, state(Category.LIGHT_COLOR).liveTile)
-        // 水平仪跟着搬到运动与姿态，实时卡也跟过去
+        // 水平仪跟着搬到惯性，实时卡也跟过去
         assertEquals(LiveTile.LEVEL, state(Category.MOTION).liveTile)
         assertEquals(LiveTile.COMPASS, state(Category.POSITION).liveTile)
         // 声级计、卫星天空图要权限，不为卡片打开麦克风或定位

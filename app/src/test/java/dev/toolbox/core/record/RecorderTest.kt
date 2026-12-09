@@ -244,7 +244,7 @@ class RecorderTest {
         assertEquals(RecordTime(RecordTime.Kind.THIS_YEAR, 2026, 11, 30, "09:05"), at("2026-11-30T01:05:00Z"))
         assertEquals(RecordTime.Kind.EARLIER, at("2025-12-31T01:00:00Z").kind)
         assertEquals("声级计 12月3日 20:45", RecordTitles.default("声级计", Instant.parse("2026-12-03T12:45:00Z").toEpochMilli(), zone))
-        assertEquals("测光表 1月9日 08:05", RecordTitles.default("测光表", Instant.parse("2027-01-09T00:05:00Z").toEpochMilli(), zone))
+        assertEquals("照度计 1月9日 08:05", RecordTitles.default("照度计", Instant.parse("2027-01-09T00:05:00Z").toEpochMilli(), zone))
     }
 
     @Test fun statusDistinguishesLiveInterruptedAndFinishedRecords() {

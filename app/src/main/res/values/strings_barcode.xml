@@ -7,28 +7,28 @@
 
     <!-- 读数区 -->
     <string name="barcode_preview_description">条码预览，内容：%1$s</string>
-    <string name="barcode_preview_empty">条码预览：还没有能生成的内容</string>
+    <string name="barcode_preview_empty">条码预览：暂无内容</string>
     <string name="barcode_summary_wifi">Wi-Fi：%1$s</string>
-    <string name="barcode_preview_dense">预览太密，扫码请用全屏</string>
+    <string name="barcode_preview_dense">预览过密，扫码请用全屏</string>
 
     <!-- 不能生成的原因 -->
-    <string name="barcode_issue_empty_text">填上文字或网址就会生成二维码</string>
-    <string name="barcode_issue_empty_ean">填上 12 位数字就会生成 EAN-13</string>
-    <string name="barcode_issue_empty_code128">填上英文、数字或符号就会生成 Code 128</string>
-    <string name="barcode_issue_too_long_bytes">内容超过 %1$d\u00A0字节，这里不生成</string>
-    <string name="barcode_issue_ssid_too_long">Wi-Fi 名称最多 %1$d\u00A0字节</string>
+    <string name="barcode_issue_empty_text">输入文字或网址</string>
+    <string name="barcode_issue_empty_ean">输入 12 或 13 位数字</string>
+    <string name="barcode_issue_empty_code128">输入英文、数字或符号</string>
+    <string name="barcode_issue_too_long_bytes">内容超出 %1$d\u00A0B 上限</string>
+    <string name="barcode_issue_ssid_too_long">Wi-Fi 名称最多 %1$d\u00A0B</string>
     <string name="barcode_issue_ean_too_long">EAN-13 只有 %1$d\u00A0位</string>
     <string name="barcode_issue_code128_too_long">Code 128 最多 %1$d\u00A0个字符</string>
     <string name="barcode_issue_ean_need">还差 %1$d\u00A0位数字</string>
-    <string name="barcode_issue_ean_check">校验位应该是 %1$d，请核对最后一位</string>
-    <string name="barcode_issue_code128_char">Code 128 只收英文字母、数字和常见符号</string>
-    <string name="barcode_issue_no_ssid">填上 Wi-Fi 名称</string>
-    <string name="barcode_issue_no_password">填上密码，或把加密方式改成「无密码」</string>
+    <string name="barcode_issue_ean_check">校验位应为 %1$d，请核对末位</string>
+    <string name="barcode_issue_code128_char">仅支持英文字母、数字和常见符号</string>
+    <string name="barcode_issue_no_ssid">输入 Wi-Fi 名称</string>
+    <string name="barcode_issue_no_password">输入密码，或选「无密码」</string>
 
     <!-- 类型 -->
     <string name="barcode_kind_title">类型</string>
     <string-array name="barcode_kinds">
-        <item>文字</item>
+        <item>二维码</item>
         <item>EAN-13</item>
         <item>Code 128</item>
         <item>Wi-Fi</item>
@@ -51,7 +51,7 @@
         <item>普通网络</item>
         <item>隐藏网络</item>
     </string-array>
-    <string name="barcode_text_hint">要编进二维码的文字或网址</string>
+    <string name="barcode_text_hint">文字或网址</string>
     <string name="barcode_text_field">二维码内容输入框</string>
     <string name="barcode_ean_hint">12 或 13 位数字</string>
     <string name="barcode_ean_field">EAN-13 数字输入框</string>
@@ -61,8 +61,8 @@
     <!-- 输入框下面的提示 -->
     <string name="barcode_hint_bytes">已用 %1$d / %2$d\u00A0B</string>
     <string name="barcode_hint_chars">已用 %1$d / %2$d\u00A0个字符</string>
-    <string name="barcode_hint_wpa">WPA 密码一般是 8–63 个字符，请再核对</string>
-    <string name="barcode_hint_thin">这块屏幕上每条线只有 %1$d\u00A0像素，可能扫不出，内容短一点会好</string>
+    <string name="barcode_hint_wpa">WPA 密码通常为 8–63 个字符</string>
+    <string name="barcode_hint_thin">线宽仅 %1$d\u00A0px，可能扫不出，建议缩短内容</string>
 
     <!-- 纠错等级 -->
     <string name="barcode_level_title">纠错等级</string>
@@ -88,11 +88,11 @@
     <!-- 全屏 -->
     <string name="barcode_fullscreen">全屏显示</string>
     <string name="barcode_exit_fullscreen">退出全屏</string>
-    <string name="barcode_fullscreen_hint">点任意处退出</string>
+    <string name="barcode_fullscreen_hint">点击任意处退出</string>
 
     <!-- 说明卡 -->
-    <string name="barcode_info_does">把一段文字、一串数字或 Wi-Fi 配置编成二维码、EAN-13 或 Code 128，显示在屏幕上给别的设备扫。没填内容时显示的是示例。全部在本机生成，不联网、不保存。</string>
-    <string name="barcode_info_range">二维码最多 512 字节（约 170 个汉字）。EAN-13 是 12 位数字加 1 位校验位；UPC-A 前面补一个 0 就是 EAN-13。Code 128 最多 32 个英文、数字和符号。</string>
-    <string name="barcode_info_caution">Wi-Fi 码里的密码是明文，扫到的人都能看到。只生成你自己的会员码、取件码，不提供批量生成。</string>
-    <string name="barcode_info_failure">线太细时扫不出，页面会提示改用全屏。红光扫码枪对着反光的屏幕偶尔读不到。防窥膜、碎屏、亮度太低都会让识别变差。少数旧的扫码软件读不出带中文的二维码。</string>
+    <string name="barcode_info_does">把文字、网址、数字或 Wi-Fi 配置编成二维码、EAN-13 或 Code\u00A0128，显示在屏幕上供其他设备扫描。未输入内容时显示示例。全部在本机生成，不联网、不保存。</string>
+    <string name="barcode_info_range">二维码有 L、M、Q、H 四级纠错，最多 512\u00A0B（约 170 个汉字）。EAN-13 可输入 12 位数字自动补校验位，或输入完整 13 位核对校验位；UPC-A 前面补一个 0 就是 EAN-13。Code\u00A0128 最多 32 个英文、数字和符号。</string>
+    <string name="barcode_info_caution">Wi-Fi 码里的密码是明文，能扫到这个码的设备都能读出密码。</string>
+    <string name="barcode_info_failure">内容过长、线条过细时扫不出，页面会提示改用全屏。红光扫码枪对着反光的屏幕可能读不到。防窥膜、碎屏、亮度过低都会降低识别率。少数旧的扫码软件读不出带中文的二维码。</string>
 </resources>

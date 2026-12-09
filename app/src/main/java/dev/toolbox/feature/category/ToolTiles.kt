@@ -45,7 +45,6 @@ fun CatalogToolTile(
             ToolCardStatus.TODO -> stringResource(R.string.category_todo)
             ToolCardStatus.UNSUPPORTED -> stringResource(R.string.category_unsupported)
         },
-        requirement = tool.tag?.let { stringResource(it) },
         liveValue = liveValue.takeIf { card.clickable },
         accentColor = tool.category.color.container,
         wide = wide,

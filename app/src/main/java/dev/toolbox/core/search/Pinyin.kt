@@ -18,7 +18,7 @@ object Pinyin {
 // 字表取自 Unihan 17.0.0 的 kMandarin、kTGHZ2013、kXHC1983、kHanyuPinyin、kHanyuPinlu。
 // 收录资源文字和目录别名，并用 kHanyuPinlu 的字频补足 700 个常用字。每行以一组读音开头，后接同读音组的汉字。
 // 「达」只留 da、「市」只留 shi、「圳」只收 zhen：别的读音只见于古书，留着会让别名撞上别的工具的常用查询（「八达通」的首字母会接住 bt、batt，「城市一卡通」的会接住 cf）。
-// 「其」只留 qi、「杂」只留 za 是同样的理由：「其他」「杂项」是整个其他工具分类的别名，留着 ji、duo 会让 jt（「交通联合」的首字母）、dx 先落到这一类上。
+// 「其」只留 qi、「杂」只留 za 是同样的理由：「其他」「杂项」是整个综合分类的别名，留着 ji、duo 会让 jt（「交通联合」的首字母）、dx 先落到这一类上。
 // 许可随数据保留在编译后的字符串中。
 private const val PINYIN_DATA = """UNICODE LICENSE V3
 
@@ -497,7 +497,7 @@ pao,bao 炮
 pao,bo 跑
 pei 佩配
 pei,pou,pi 培
-pen 盆
+pen 盆喷
 peng 朋碰
 peng,feng 捧
 pi 批皮
@@ -537,7 +537,7 @@ qiu 求球秋
 qu 去取曲趋
 qu,cu,cou,zou 趣
 qu,ou 区
-quan 全劝权
+quan 全劝权泉
 quan,juan 圈
 que 却确
 que,kui 缺
@@ -633,7 +633,7 @@ teng 疼腾
 ti 替梯题
 ti,ben,cui 体
 ti,di,chi,shi 提
-tian 天田
+tian 天田填
 tiao 条
 tiao,diao,tao 跳
 tiao,tao,diao 挑
@@ -816,6 +816,7 @@ zi 姿子字自资
 zi,ci 兹
 zi,zai 仔
 zong 总纵踪
+zong,zeng 综
 zou 走
 zou,cou 奏
 zu 组

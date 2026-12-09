@@ -6,19 +6,14 @@
     <string name="irshutter_close_info">关闭说明卡</string>
     <string name="irshutter_info_does">用手机的红外头触发相机快门：点一下拍一张，或者按固定间隔一直拍（延时摄影）。内置索尼、佳能、尼康、宾得、奥林巴斯原装红外遥控器的快门码。</string>
     <string name="irshutter_info_range">正对相机正面的红外接收窗（多数在手柄一侧），5\u00A0米以内。间隔 1\u00A0秒到 10\u00A0分钟。</string>
-    <string name="irshutter_info_caution">相机要先在菜单或驱动模式里打开遥控拍摄。间隔拍摄期间要留在这一页，屏幕会一直亮着，拍得久请接上电源；离开这一页、切到后台或锁屏就停。</string>
-    <string name="irshutter_info_failure">手机没有红外头；相机没有红外接收窗（很多新机型取消了）；没打开遥控模式，或者相机休眠、遥控待机超时退出了；本机发不出这个牌子的载波（佳能约 32.7\u00A0kHz）；没对准、太远、阳光直射接收窗。</string>
+    <string name="irshutter_info_caution">相机要先在菜单或驱动模式里打开遥控拍摄。先点「拍一张」确认相机有反应，再开始间隔拍摄；间隔要比曝光加存卡的时间长，用 2\u00A0秒延时档时不要短于 4\u00A0秒。间隔拍摄期间要留在这一页，屏幕会一直亮着，拍得久请接上电源；离开这一页、切到后台或锁屏就停。</string>
+    <string name="irshutter_info_failure">手机没有红外头；相机没有红外接收窗（很多新机型取消了）；没打开遥控模式，或者相机休眠、遥控待机超时退出了；本机发不出这个牌子的载波（佳能约 32.7\u00A0kHz）；没对准、太远、阳光直射接收窗。快门码来自公开资料，没有在每款相机上验证；手机收不到相机的回应，张数是发出去的次数。</string>
 
     <!-- 没有红外头 -->
-    <string name="irshutter_chip_unsupported">本机不支持</string>
     <string name="irshutter_no_emitter">这台手机没有红外发射头，发不出快门信号。带红外头的手机一般在顶部边框上有一个小小的黑色窗口。</string>
 
     <!-- 读数区 -->
-    <string name="irshutter_chip_idle">待机</string>
-    <string name="irshutter_chip_running">拍摄中</string>
-    <string name="irshutter_chip_done">已拍完</string>
-    <string name="irshutter_chip_stopped">已停止</string>
-    <string name="irshutter_sending">发送中</string>
+    <string name="irshutter_done">已拍完</string>
     <string name="irshutter_unit_shots">张</string>
     <string name="irshutter_taken_description">已拍 %1$d\u00A0张</string>
     <string name="irshutter_selection">%1$s · %2$s</string>
@@ -62,12 +57,13 @@
 
     <!-- 间隔拍摄 -->
     <string name="irshutter_interval_title">间隔拍摄</string>
-    <string name="irshutter_interval_caption">秒一张</string>
+    <string name="irshutter_interval_label">间隔</string>
+    <string name="irshutter_shots_label">张数</string>
+    <string name="irshutter_estimate">约 %1$s 拍完</string>
+    <string name="irshutter_estimate_unlimited">最多 %1$d\u00A0张</string>
     <string name="irshutter_interval_shorter">间隔缩短</string>
     <string name="irshutter_interval_longer">间隔加长</string>
     <string name="irshutter_shots_unlimited">不限</string>
-    <string name="irshutter_shots_caption">张，约 %1$s 拍完</string>
-    <string name="irshutter_shots_caption_unlimited">一直拍到你停止，最多 %1$d\u00A0张</string>
     <string name="irshutter_shots_fewer">少拍一些</string>
     <string name="irshutter_shots_more">多拍一些</string>
     <string name="irshutter_video_note">录像指令只能单次发送，不能间\u2060隔\u2060拍。</string>
@@ -78,16 +74,10 @@
     <string name="irshutter_block_no_ranges">系统没有公布本机红外头支持哪些载波频率，无法确认能不能发，所以不发。</string>
     <string name="irshutter_block_carrier">这个牌子的载波是 %1$s，本机红外头的频段（%2$s）离它太远，挪到最近的频点也偏得太多，发不了。换一个牌子可能就能发。</string>
     <string name="irshutter_block_invalid">波形有问题：%1$s</string>
-    <string name="irshutter_snapped">载波 %1$s 不在本机公布的频点上，按最近的 %2$s 发（偏 %3$s，接收头一般不受影响）。</string>
     <string name="irshutter_degraded">本机发不出 %1$s，改用最近的 %2$s 发（偏 %3$s）。相机的接收灵敏度会下降，可能要离得很近，也可能完全没反应。</string>
     <string name="irshutter_failure">发射失败：%1$s</string>
 
     <!-- 说明条 -->
-    <string name="irshutter_ranges_label">频段</string>
-    <string name="irshutter_ranges">本机红外头公布的载波频段：%1$s。相机遥控多是 38–40\u00A0kHz，佳能约 32.7\u00A0kHz。</string>
-    <string name="irshutter_ranges_none">系统没有公布本机红外头的载波频段。</string>
-    <string name="irshutter_usage">把手机顶部对准相机正面的接收窗。先点「拍一张」确认相机有反应，再开始间隔拍摄。间隔要比相机曝光加存卡的时间长，不然会漏拍；用 2\u00A0秒延时档时，间隔不要短于 4\u00A0秒。佳能在录像模式下，2\u00A0秒延时档一般是开始 / 停止录像（各机型不同，以相机说明书为准）。</string>
-    <string name="irshutter_limits">快门码来自公开资料，没有在真实相机上逐一验证。只发不收：不知道相机到底拍了没有，张数是发出去的次数。间隔按手机的时钟排，不累积误差，但没有实测过单张的延迟。</string>
 
     <!-- 底部按钮 -->
     <string name="irshutter_start">开始间隔拍摄</string>

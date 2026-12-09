@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
-  应用图标前景：首页的分类色块。左上、右上、左下三个圆角方块（光与色、声音、位置与导航的分类色），右下一格是深色的圆。
+  应用图标前景：首页的分类色块。左上、右上、左下三个圆角方块（光学、声音、定位的分类色），右下一格是深色的圆。
   画布 108 × 108，系统只保证中间直径 66 的圆不被遮罩裁掉。四格各 21 × 21、间距 4.5，合起来 46.5 见方、居中；
   圆角方块的圆角是 7，最远的点离中心 31.4，在安全范围里。
 -->
@@ -9,7 +9,7 @@
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
-    <!-- 左上：光与色 -->
+    <!-- 左上：光学 -->
     <path
         android:pathData="M37.75,30.75h7a7,7 0,0 1,7,7v7a7,7 0,0 1,-7,7h-7a7,7 0,0 1,-7,-7v-7a7,7 0,0 1,7,-7z"
         android:fillColor="@color/ic_launcher_tile_light" />
@@ -17,7 +17,7 @@
     <path
         android:pathData="M63.25,30.75h7a7,7 0,0 1,7,7v7a7,7 0,0 1,-7,7h-7a7,7 0,0 1,-7,-7v-7a7,7 0,0 1,7,-7z"
         android:fillColor="@color/ic_launcher_tile_sound" />
-    <!-- 左下：位置与导航 -->
+    <!-- 左下：定位 -->
     <path
         android:pathData="M37.75,56.25h7a7,7 0,0 1,7,7v7a7,7 0,0 1,-7,7h-7a7,7 0,0 1,-7,-7v-7a7,7 0,0 1,7,-7z"
         android:fillColor="@color/ic_launcher_tile_position" />

@@ -104,7 +104,7 @@ fun <T> Flow<T>.perFrame(clock: FrameClock = DisplayFrameClock, maxHz: Int = MAX
 internal const val NO_FRAME = Long.MIN_VALUE / 2
 
 /**
- * 每帧发一次帧时间（同样不超过 [maxHz]）。给不靠新读数推动、但随时间变化的值用：测光表的时间加权平均、
+ * 每帧发一次帧时间（同样不超过 [maxHz]）。给不靠新读数推动、但随时间变化的值用：照度计的时间加权平均、
  * 数据源曲线在读数不变时往左滚。收集期间一直按帧醒来，只在页面可见时收集（`stateInScreen` 会在没人看时停掉）。
  */
 fun frameTicks(clock: FrameClock = DisplayFrameClock, maxHz: Int = MAX_REFRESH_HZ): Flow<Long> {

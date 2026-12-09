@@ -2,12 +2,12 @@ package dev.toolbox.feature.irshutter
 
 import android.os.SystemClock
 import androidx.activity.compose.LocalActivity
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.height
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -15,16 +15,13 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringArrayResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
@@ -43,6 +40,7 @@ import dev.toolbox.feature.irremote.formatClock
 import dev.toolbox.feature.irremote.formatRanges
 import dev.toolbox.feature.irremote.formatShiftPercent
 import dev.toolbox.ui.color
+import dev.toolbox.ui.components.CompactStepperRow
 import dev.toolbox.ui.components.ControlCard
 import dev.toolbox.ui.components.FollowedBy
 import dev.toolbox.ui.components.HeroReading
@@ -59,8 +57,6 @@ import dev.toolbox.ui.components.ReadingCardRow
 import dev.toolbox.ui.components.ReadingCardSize
 import dev.toolbox.ui.components.ScrollingOptionGroup
 import dev.toolbox.ui.components.SecondaryActionButton
-import dev.toolbox.ui.components.StatusChip
-import dev.toolbox.ui.components.StepperRow
 import dev.toolbox.ui.components.ToolActionRow
 import dev.toolbox.ui.components.ToolScaffold
 import dev.toolbox.ui.haptics.ToggleHaptic
@@ -122,11 +118,11 @@ data class IrShutterActions(
     }
 }
 
-/** 红外快门页面（无状态）：分类色读数区（已拍张数）+ 三格读数 + 相机、间隔两张卡 + 说明条 + 底部开始 / 拍一张。 */
+/** 红外快门页面（无状态）：分类色读数区（已拍张数）+ 三格读数 + 相机、间隔两张卡 + 底部开始 / 拍一张。 */
 @Composable
 fun IrShutterScreen(state: IrShutterUiState, actions: IrShutterActions, modifier: Modifier = Modifier) {
     var showInfo by rememberSaveable { mutableStateOf(false) }
-    val category = Category.WIRELESS.color
+    val category = Category.LIGHT_COLOR.color
     val colors = ToolboxTheme.colors
     // 间隔拍摄开始 / 停止各一下（按状态出：没开成不振）
     ToggleHaptic(on = state.running, origin = "irshutter")
@@ -159,11 +155,9 @@ fun IrShutterScreen(state: IrShutterUiState, actions: IrShutterActions, modifier
         },
     ) {
         if (!state.hasEmitter) {
-            InstrumentPanel(containerColor = category.container, verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                StatusChip(stringResource(R.string.irshutter_chip_unsupported))
+            InstrumentPanel(containerColor = category.container) {
                 Text(stringResource(R.string.irshutter_no_emitter), style = ToolboxTheme.typography.bodyStrong, color = colors.ink)
             }
-            NoteBar(text = stringResource(R.string.irshutter_limits), label = stringResource(R.string.ui_note_limit))
             return@ToolScaffold
         }
         ShotsPanel(state)
@@ -183,22 +177,12 @@ fun IrShutterScreen(state: IrShutterUiState, actions: IrShutterActions, modifier
         ) {
             NoteBar(text = stringResource(R.string.irshutter_failure, it), tone = NoteTone.Caution)
         }
-        NoteBar(
-            text = if (state.carrierRanges.isEmpty()) {
-                stringResource(R.string.irshutter_ranges_none)
-            } else {
-                stringResource(R.string.irshutter_ranges, formatRanges(state.carrierRanges))
-            },
-            label = stringResource(R.string.irshutter_ranges_label),
-        )
-        NoteBar(text = stringResource(R.string.irshutter_usage), label = stringResource(R.string.ui_note_usage))
-        NoteBar(text = stringResource(R.string.irshutter_limits), label = stringResource(R.string.ui_note_limit))
     }
 }
 
 @Composable
 private fun BottomBar(state: IrShutterUiState, actions: IrShutterActions) {
-    val category = Category.WIRELESS.color
+    val category = Category.LIGHT_COLOR.color
     ToolActionRow(
         primary = {
             PrimaryActionButton(
@@ -223,40 +207,14 @@ private fun BottomBar(state: IrShutterUiState, actions: IrShutterActions) {
     )
 }
 
-/** 分类色读数区：状态标签、「发送中」、已拍张数、一句随状态变的说明。 */
+/** 分类色读数区：已拍张数，下面一句随状态变的说明。 */
 @Composable
 private fun ShotsPanel(state: IrShutterUiState) {
-    val category = Category.WIRELESS.color
+    val category = Category.LIGHT_COLOR.color
     val typography = ToolboxTheme.typography
     val brands = stringArrayResource(R.array.irshutter_brands)
     val commands = stringArrayResource(R.array.irshutter_commands)
     InstrumentPanel(containerColor = category.container, verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Row(
-            Modifier
-                .fillMaxWidth()
-                .heightIn(min = 28.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            StatusChip(
-                stringResource(
-                    when (state.phase) {
-                        ShutterPhase.IDLE -> R.string.irshutter_chip_idle
-                        ShutterPhase.RUNNING -> R.string.irshutter_chip_running
-                        ShutterPhase.DONE -> R.string.irshutter_chip_done
-                        ShutterPhase.STOPPED -> R.string.irshutter_chip_stopped
-                    },
-                ),
-            )
-            Spacer(Modifier.weight(1f))
-            Text(
-                text = if (state.sending) stringResource(R.string.irshutter_sending) else "",
-                style = typography.bodyStrong,
-                color = category.onContainerSecondary,
-                textAlign = TextAlign.End,
-                modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
-            )
-        }
         val description = stringResource(R.string.irshutter_taken_description, state.shotsTaken)
         HeroReading(
             value = state.shotsTaken.toString(),
@@ -272,6 +230,7 @@ private fun ShotsPanel(state: IrShutterUiState) {
                 stringResource(R.string.irshutter_stopped_background)
             state.phase == ShutterPhase.STOPPED && state.stopReason == ShutterStopReason.FAILED ->
                 stringResource(R.string.irshutter_stopped_failed)
+            state.phase == ShutterPhase.DONE -> stringResource(R.string.irshutter_done)
             else -> stringResource(R.string.irshutter_selection, brands[state.brand.ordinal], commands[state.command.ordinal])
         }
         Text(line, style = typography.bodyStrong, color = category.onContainerSecondary)
@@ -338,16 +297,17 @@ private fun CameraCard(state: IrShutterUiState, actions: IrShutterActions) {
     }
 }
 
-/** 间隔和张数两个步进；选了录像指令时说明不能间隔拍。 */
+/** 间隔和张数各一行紧凑步进，中间一道细线；张数下面写约多久拍完。选了录像指令时说明不能间隔拍。 */
 @Composable
 private fun IntervalCard(state: IrShutterUiState, actions: IrShutterActions) {
     val colors = ToolboxTheme.colors
     val shots = state.shots
     val estimate = state.estimatedSeconds
     ControlCard(title = stringResource(R.string.irshutter_interval_title)) {
-        StepperRow(
+        CompactStepperRow(
+            label = stringResource(R.string.irshutter_interval_label),
             value = state.intervalSeconds.toString(),
-            caption = stringResource(R.string.irshutter_interval_caption),
+            unit = stringResource(R.string.irshutter_caption_seconds),
             onDecrement = { actions.onStepInterval(false) },
             onIncrement = { actions.onStepInterval(true) },
             canDecrement = state.intervalIndex > 0,
@@ -355,12 +315,21 @@ private fun IntervalCard(state: IrShutterUiState, actions: IrShutterActions) {
             decrementContentDescription = stringResource(R.string.irshutter_interval_shorter),
             incrementContentDescription = stringResource(R.string.irshutter_interval_longer),
         )
-        StepperRow(
+        Box(
+            Modifier
+                .fillMaxWidth()
+                .height(1.dp)
+                .background(colors.track)
+                .clearAndSetSemantics {},
+        )
+        CompactStepperRow(
+            label = stringResource(R.string.irshutter_shots_label),
             value = shots?.toString() ?: stringResource(R.string.irshutter_shots_unlimited),
+            unit = if (shots != null) stringResource(R.string.irshutter_caption_shots) else null,
             caption = if (estimate != null) {
-                stringResource(R.string.irshutter_shots_caption, formatClock(estimate))
+                stringResource(R.string.irshutter_estimate, formatClock(estimate))
             } else {
-                stringResource(R.string.irshutter_shots_caption_unlimited, MAX_SHOTS)
+                stringResource(R.string.irshutter_estimate_unlimited, MAX_SHOTS)
             },
             onDecrement = { actions.onStepShots(false) },
             onIncrement = { actions.onStepShots(true) },
@@ -375,7 +344,7 @@ private fun IntervalCard(state: IrShutterUiState, actions: IrShutterActions) {
     }
 }
 
-/** 发不了的原因；载波挪到最近频点的说明（超过 2% 的降级用警示色）。 */
+/** 发不了的原因；载波挪到最近频点、偏得多（超过 2%，相机可能收不到）时的提醒。 */
 @Composable
 private fun PlanNotes(plan: Pair<ShutterPlan?, SendBlock?>, ranges: List<IntRange>) {
     val (ok, block) = plan
@@ -383,17 +352,11 @@ private fun PlanNotes(plan: Pair<ShutterPlan?, SendBlock?>, ranges: List<IntRang
         NoteBar(text = blockText(block, ranges), label = stringResource(R.string.irshutter_block_label), tone = NoteTone.Caution)
     }
     val from = ok?.snappedFromHz
-    if (ok != null && from != null) {
+    if (ok != null && from != null && ok.degraded) {
         val to = ok.pattern.carrierHz
         NoteBar(
-            text = stringResource(
-                if (ok.degraded) R.string.irshutter_degraded else R.string.irshutter_snapped,
-                formatCarrier(from),
-                formatCarrier(to),
-                formatShiftPercent(from, to),
-            ),
-            label = stringResource(R.string.irshutter_ranges_label),
-            tone = if (ok.degraded) NoteTone.Caution else NoteTone.Plain,
+            text = stringResource(R.string.irshutter_degraded, formatCarrier(from), formatCarrier(to), formatShiftPercent(from, to)),
+            tone = NoteTone.Caution,
         )
     }
 }

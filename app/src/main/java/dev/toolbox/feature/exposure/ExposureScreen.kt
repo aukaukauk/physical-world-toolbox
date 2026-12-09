@@ -45,7 +45,7 @@ import dev.toolbox.ui.theme.ToolboxDimens
 import dev.toolbox.ui.theme.ToolboxTheme
 import dev.toolbox.ui.theme.collectAsStateWhenSettled
 
-/** 曝光计算入口。签名固定，导航图直接调用。 */
+/** 曝光表入口。签名固定，导航图直接调用。 */
 @Composable
 fun ExposureRoute(nav: AppNavigator) {
     val vm = appViewModel { ExposureViewModel(it.sources) }
@@ -62,7 +62,7 @@ fun ExposureRoute(nav: AppNavigator) {
     )
 }
 
-/** 曝光计算页面（无状态）。 */
+/** 曝光表页面（无状态）。 */
 @Composable
 fun ExposureScreen(
     state: ExposureUiState,
@@ -127,7 +127,7 @@ fun ExposureScreen(
             val shutter = state.shutter
             val lux = state.lux
             val ev = state.ev100
-            // 和测光表、色温估算同一种排法：上面一行靠右写 EV 和照度，快门独占一行。
+            // 和照度计、色温计同一种排法：上面一行靠右写 EV 和照度，快门独占一行。
             // 算不准的几种情况在这一行左边加一个短标签，不另起一行，主读数区高度不跳；完整的说法给读屏
             val warning = when {
                 ev != null && !ExposureMath.evInRange(ev) -> R.string.exposure_badge_out_of_range to R.string.exposure_ev_out_of_range

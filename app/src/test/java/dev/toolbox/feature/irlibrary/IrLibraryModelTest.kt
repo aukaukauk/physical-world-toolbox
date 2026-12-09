@@ -73,7 +73,6 @@ class IrLibraryModelTest {
         )
         assertEquals(listOf(38_000, 40_000), open.carriers)
         assertEquals(listOf(CellBlock.UnknownProtocol("JVC") to 2), open.blockSummary)
-        assertEquals(2, open.blockedCount)
         assertEquals("NEC", open.protocol)
     }
 
@@ -82,36 +81,6 @@ class IrLibraryModelTest {
         val open = buildOpenRemote(RemoteEntry("r", "t", "f", 5, null), null, true, only38)
         assertTrue(open.lost)
         assertTrue(open.signals.isEmpty())
-    }
-
-    @Test
-    fun `grid contents follow the tab`() {
-        val signals = listOf(nec, unknown).map { prepareSignal(it, true, only38) }
-        val macros = listOf(MacroSummary("开机", 1, 110, null))
-        assertEquals(
-            listOf(CellKey.Signal(0), CellKey.Signal(1)),
-            gridCells(RemoteTab.KEYS, editing = false, signals, macros).map { it.key },
-        )
-        assertEquals(listOf(CellKey.Macro(0)), gridCells(RemoteTab.MACROS, editing = false, signals, macros).map { it.key })
-        assertEquals(
-            listOf(CellKey.Signal(0), CellKey.Signal(1)),
-            gridCells(RemoteTab.MACROS, editing = true, signals, macros).map { it.key },
-        )
-        assertEquals(
-            listOf(CellKey.Signal(0), CellKey.Signal(1), CellKey.Macro(0)),
-            gridCells(RemoteTab.TIMER, editing = false, signals, macros).map { it.key },
-        )
-    }
-
-    @Test
-    fun `a macro with an unsendable step is marked by that step`() {
-        val signals = listOf(nec, unknown).map { prepareSignal(it, true, only38) }
-        val good = macroSummary(Macro("好", "r", listOf(MacroStep(0, 2, 500))), signals, true, only38)
-        assertNull(good.block)
-        assertEquals(110L + 200 + 110, good.estimatedMillis)
-        val bad = macroSummary(Macro("坏", "r", listOf(MacroStep(0, 1, 500), MacroStep(1, 1, 500))), signals, true, only38)
-        assertEquals(CellBlock.MacroStep(1), bad.block)
-        assertNull(bad.estimatedMillis)
     }
 
     @Test
@@ -136,28 +105,6 @@ class IrLibraryModelTest {
         val twice = once.withNotice(failed)
         assertEquals(failed, twice.notice)
         assertNotEquals(once.noticeSeq, twice.noticeSeq)
-    }
-
-    @Test
-    fun `tabs other than the current one are locked while busy`() {
-        val idle = IrLibraryUiState(tab = RemoteTab.MACROS)
-        assertTrue(idle.disabledTabs.isEmpty())
-        val running = idle.copy(macroRun = MacroRun(0, 0, 3))
-        assertEquals(setOf(RemoteTab.KEYS.ordinal, RemoteTab.TIMER.ordinal), running.disabledTabs)
-        val counting = IrLibraryUiState(tab = RemoteTab.TIMER, timer = TimerState(target = CellKey.Signal(0), remainingMillis = 5_000))
-        assertTrue(counting.busy)
-        assertEquals(setOf(RemoteTab.KEYS.ordinal, RemoteTab.MACROS.ordinal), counting.disabledTabs)
-    }
-
-    @Test
-    fun `the timer starts only with a sendable target`() {
-        val open = buildOpenRemote(RemoteEntry("r", "t", "f", 2, null), listOf(nec, unknown), true, only38)
-        val base = IrLibraryUiState(carrierRanges = only38, loaded = true, open = open, tab = RemoteTab.TIMER)
-        assertFalse(base.canStartTimer)
-        assertTrue(base.copy(timer = TimerState(target = CellKey.Signal(0))).canStartTimer)
-        assertFalse(base.copy(timer = TimerState(target = CellKey.Signal(1))).canStartTimer)
-        assertFalse(base.copy(timer = TimerState(target = CellKey.Signal(9))).canStartTimer)
-        assertEquals(30, TimerState().minutes)
     }
 
     @Test

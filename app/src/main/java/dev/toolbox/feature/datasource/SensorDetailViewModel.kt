@@ -172,7 +172,7 @@ class SensorDetailViewModel(
 
     /**
      * 不是持续上报的传感器（光线、接近、计步这类「变了才报」的）：读数不变时开始录制后可能很久都没有新读数，
-     * 所以录制器一开始先记一行手里最新的读数，时间是开始的那一刻（和测光表、蜂窝信号工具一样）。
+     * 所以录制器一开始先记一行手里最新的读数，时间是开始的那一刻（和照度计、蜂窝信号工具一样）。
      */
     private val seedsFirstRow = source != null && source.info.reportingMode != ReportingMode.CONTINUOUS
 

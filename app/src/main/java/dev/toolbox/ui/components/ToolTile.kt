@@ -47,7 +47,7 @@ enum class ToolTileStatus {
  * 分类页的工具卡（v2 稿 Cat*.dc.html 的 `.c`）：圆角 22、内边距 12 / 14、最低 70 高，上面工具名（16 / 800），
  * 下面一行说明（12 / 600）。
  *
- * - **普通**：白底，说明是次要文字色；说明前面可以带一个小号硬件要求标签 [requirement]（「需 ARCore」）。
+ * - **普通**：白底，说明是次要文字色。
  * - **实时读数**（[liveValue] 不为 null）：深色底、白色工具名，第二行是「318 lx · 实时」，用 [accentColor]
  *   （所属分类色，在 inkFill 上 ≥ 4.5:1）、13 / 700 等宽数字。v2 稿里每个分类只有已经实现的那一个工具是这样。
  * - **待做 / 本机不支持**（[status]）：v2 稿没有画，按同一套语言补的：浅灰（track）底、工具名和说明都用
@@ -57,7 +57,7 @@ enum class ToolTileStatus {
  * 大字体下卡片随文字长高；一排两张时放进 [TileGrid]，同一行等高。
  *
  * **横跨整行**（[wide]，一栏是单数时 [TileGrid] 把最后一张拉满整行）：不是把半宽的卡片拉长，而是换成横排，
- * 和首页最后一行的「设备本体」色块同一个思路：左边工具名，后面跟说明（硬件要求标签、说明文字），
+ * 和首页最后一行的「设备本体」色块同一个思路：左边工具名，后面跟说明，
  * 放不下时说明换到名字下面；右边是状态标签（「待做」）或深色卡的「318 lx · 实时」，垂直居中。
  * 最低 [WideTileMinHeight] 高，比两列的卡（70）矮一档，一眼看得出是这一栏的最后一张。
  *
@@ -76,7 +76,6 @@ fun ToolTile(
     modifier: Modifier = Modifier,
     status: ToolTileStatus = ToolTileStatus.Available,
     statusLabel: String? = null,
-    requirement: String? = null,
     liveValue: (() -> String)? = null,
     accentColor: Color = ToolboxTheme.colors.onInkSecondary,
     wide: Boolean = false,
@@ -97,18 +96,9 @@ fun ToolTile(
     val nameText: @Composable () -> Unit = {
         Text(name, style = typography.cardTitle.headingLineBreak(), color = if (dark) colors.onInk else colors.ink)
     }
-    // 说明那一行：硬件要求标签 + 说明文字。深色实时卡没有这一行
-    val detail: (@Composable () -> Unit)? = if (!dark && (requirement != null || blurb.isNotEmpty())) {
-        {
-            FlowRow(
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                verticalArrangement = Arrangement.spacedBy(4.dp),
-                itemVerticalAlignment = Alignment.CenterVertically,
-            ) {
-                if (requirement != null) Tag(requirement, compact = true)
-                if (blurb.isNotEmpty()) Text(blurb, style = typography.label.headingLineBreak(), color = colors.inkSecondary)
-            }
-        }
+    // 说明那一行。深色实时卡没有这一行
+    val detail: (@Composable () -> Unit)? = if (!dark && blurb.isNotEmpty()) {
+        { Text(blurb, style = typography.label.headingLineBreak(), color = colors.inkSecondary) }
     } else {
         null
     }
@@ -254,10 +244,10 @@ private fun ToolTilePreview() {
     ToolboxTheme(reducedMotion = true) {
         val light = ToolboxTheme.categories.light
         val tiles: List<@Composable (wide: Boolean) -> Unit> = listOf(
-            { ToolTile("测光表", "", {}, liveValue = { "318 lx" }, accentColor = light.container, wide = it) },
+            { ToolTile("照度计", "", {}, liveValue = { "318 lx" }, accentColor = light.container, wide = it) },
             { ToolTile("取色仪", "相机取色，HEX / RGB / HSL", {}, wide = it) },
-            { ToolTile("AR 测量", "距离、面积", {}, requirement = "需 ARCore", wide = it) },
-            { ToolTile("Wi-Fi RTT 测距", "", {}, requirement = "需 802.11mc", wide = it) },
+            { ToolTile("AR 测量", "距离、面积", {}, wide = it) },
+            { ToolTile("Wi-Fi RTT 测距", "到路由器的距离", {}, wide = it) },
             { ToolTile("频闪检测", "灯和屏幕的 PWM", {}, status = ToolTileStatus.Todo, statusLabel = "待做", wide = it) },
             { ToolTile("UWB 测距", "要对端设备", {}, status = ToolTileStatus.Unsupported, statusLabel = "本机不支持", wide = it) },
             { ToolTile("节拍器", "声音或振动", {}, status = ToolTileStatus.Todo, statusLabel = "待做", wide = it) },

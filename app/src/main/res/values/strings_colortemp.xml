@@ -4,7 +4,7 @@
     <string name="colortemp_show_info">查看说明卡</string>
     <string name="colortemp_info_title">说明卡</string>
     <string name="colortemp_close_info">关闭说明卡</string>
-    <string name="colortemp_rationale">色温估算需要用摄像头看光的颜色。只在这一页打开时使用，不显示、不保存画面。</string>
+    <string name="colortemp_rationale">色温计用摄像头分析光源颜色，只在本页开启，不显示、不保存画面。</string>
 
     <string name="colortemp_reference">≈ %1$s</string>
     <string-array name="colortemp_references">
@@ -16,19 +16,19 @@
     <string name="colortemp_unit">K</string>
     <string name="colortemp_reading_with_hint">%1$s。%2$s</string>
     <string name="colortemp_reading_description">相关色温约 %1$s\u00A0K，%2$s</string>
-    <string name="colortemp_waiting">正在估算…</string>
+    <string name="colortemp_waiting">正在测量…</string>
     <string name="colortemp_opening">正在打开摄像头…</string>
-    <string name="colortemp_unsupported">这台手机的摄像头不提供估算色温需要的数据（没有色彩标定，也不能固定白平衡），没法估\u2060算。</string>
-    <string name="colortemp_dark">画面太暗，估算不可靠</string>
-    <string name="colortemp_bright">画面太亮，估算不可靠</string>
-    <string name="colortemp_out_of_range">超出约 2000–10000\u00A0K 的量程，只作参考</string>
-    <string name="colortemp_off_locus">光色明显偏绿或偏品红，不像白光，色温只作参考</string>
-    <string name="colortemp_scale_low">2000 K</string>
-    <string name="colortemp_scale_mid">5500 K</string>
-    <string name="colortemp_scale_high">10000 K</string>
+    <string name="colortemp_unsupported">本机摄像头缺少色彩标定和日光白平衡，无法使用。</string>
+    <string name="colortemp_dark">光线过暗，读数不可靠</string>
+    <string name="colortemp_bright">光线过亮，读数不可靠</string>
+    <string name="colortemp_out_of_range">超出 2000–10000\u00A0K 量程，仅作参考</string>
+    <string name="colortemp_off_locus">偏离白光，色温仅作参考</string>
+    <string name="colortemp_scale_low">2000\u00A0K</string>
+    <string name="colortemp_scale_mid">5500\u00A0K</string>
+    <string name="colortemp_scale_high">10000\u00A0K</string>
 
     <string name="colortemp_lux">照度 lx</string>
-    <string name="colortemp_no_light_sensor">没有传感器</string>
+    <string name="colortemp_no_light_sensor">无传感器</string>
     <string name="colortemp_duv">偏色 Duv</string>
     <string name="colortemp_sources_title">常见光源</string>
     <string name="colortemp_source_kelvin">约 %1$s\u00A0K</string>
@@ -40,8 +40,8 @@
     <string name="colortemp_method_daylight">日光预设</string>
 
 
-    <string name="colortemp_info_what">光源的相关色温。</string>
-    <string name="colortemp_info_range">约 2000–10000\u00A0K。</string>
-    <string name="colortemp_info_error">约 ±300\u00A0K。摄像头没有专门校准，参考级。</string>
-    <string name="colortemp_info_failure">混合光源、彩色灯光，或画面里有大块彩色物体时。</string>
+    <string name="colortemp_info_what">用后置摄像头估算环境光源的相关色温（CCT，单位 K）和偏色 Duv（正值偏绿，负值偏品红），并对照常见光源；有光线传感器时同时显示照度。</string>
+    <string name="colortemp_info_range">约 2000–10000\u00A0K，覆盖暖白灯、日光和阴天等常见白光。</string>
+    <string name="colortemp_info_error">约 ±300\u00A0K。摄像头没有做过分光校准，估算依赖厂商的色彩标定和白平衡结果，只反映光源的冷暖和偏色趋势。</string>
+    <string name="colortemp_info_failure">混合光源、彩色灯光，或画面里有大块鲜艳物体时，光色偏离白光，色温失去意义；过暗或过亮时读数不可靠。</string>
 </resources>

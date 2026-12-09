@@ -26,7 +26,7 @@ import dev.toolbox.ui.theme.ToolboxTheme
  * 页面里按分类取图标用 `Category.icon`（`ui/CategoryStyle.kt`）。
  */
 object CategoryIcons {
-    /** 光与色：实心太阳加四根短光线。 */
+    /** 光学：实心太阳加四根短光线。 */
     val Light: ImageVector by lazy {
         icon("CategoryLight", 36f) {
             fill { circle(18f, 18f, 7f) }
@@ -39,7 +39,7 @@ object CategoryIcons {
         }
     }
 
-    /** 声音：三根高低不同的竖条。 */
+    /** 声学：三根高低不同的竖条。 */
     val Sound: ImageVector by lazy {
         icon("CategorySound", 36f) {
             stroke(3.6f) {
@@ -50,7 +50,7 @@ object CategoryIcons {
         }
     }
 
-    /** 运动与姿态：实心圆点，左右两道弧。 */
+    /** 惯性：实心圆点，左右两道弧。 */
     val Motion: ImageVector by lazy {
         icon("CategoryMotion", 36f) {
             fill { circle(18f, 18f, 5.5f) }
@@ -63,7 +63,7 @@ object CategoryIcons {
         }
     }
 
-    /** 位置与导航：实心定位针，针头镂空一个圆孔。 */
+    /** 定位：实心定位针，针头镂空一个圆孔。 */
     val Position: ImageVector by lazy {
         icon("CategoryPosition", 36f) {
             fillEvenOdd {
@@ -77,7 +77,7 @@ object CategoryIcons {
         }
     }
 
-    /** 无线信号：一个点加两道弧。 */
+    /** 射频：一个点加两道弧。 */
     val Wireless: ImageVector by lazy {
         icon("CategoryWireless", 36f) {
             fill { circle(18f, 27f, 3.2f) }
@@ -91,7 +91,7 @@ object CategoryIcons {
     }
 
     /**
-     * 其他工具：上面一个三角，下面一个圆角方块、一个实心圆点，几样不同的形状放在一起表示杂项。
+     * 综合：上面一个三角，下面一个圆角方块、一个实心圆点，几样不同的形状放在一起表示杂项。
      * 不用田字格：底部导航的「工具」页签已经是四个方块。按两行两列排，每格算上线宽约 12.6，格间 2.8，外沿在 4–32 之间。
      */
     val Other: ImageVector by lazy {
@@ -115,7 +115,7 @@ object CategoryIcons {
         }
     }
 
-    /** 按首页顺序列出：光与色、声音、运动、位置、无线、其他、设备。 */
+    /** 按首页顺序列出：光学、声学、运动、位置、无线、其他、设备。 */
     val all: List<ImageVector> get() = listOf(Light, Sound, Motion, Position, Wireless, Other, Device)
 }
 

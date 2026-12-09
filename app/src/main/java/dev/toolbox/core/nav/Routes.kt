@@ -30,7 +30,7 @@ object Routes {
     const val SOUND_LEVEL = "tool/sound_level"
     const val SKY_VIEW = "tool/sky_view"
 
-    // 光与色
+    // 光学
     const val COLOR_PICK = "tool/color_pick"
     const val COLOR_TEMP = "tool/color_temp"
     const val EXPOSURE = "tool/exposure"
@@ -41,7 +41,7 @@ object Routes {
     const val BARCODE = "tool/barcode"
     const val QR_TRANSFER = "tool/qr_transfer"
 
-    // 声音
+    // 声学
     const val PITCH = "tool/pitch"
     const val VOICE_PITCH = "tool/voice_pitch"
     const val SCOPE = "tool/scope"
@@ -54,7 +54,7 @@ object Routes {
     const val HEARING_TEST = "tool/hearing_test"
     const val RADIO_CLOCK = "tool/radio_clock"
 
-    // 运动与姿态
+    // 惯性
     const val G_METER = "tool/g_meter"
     const val ATTITUDE = "tool/attitude"
     const val VIBRATION = "tool/vibration"
@@ -65,7 +65,7 @@ object Routes {
     const val HEIGHT = "tool/height"
     const val SEXTANT = "tool/sextant"
 
-    // 位置与导航
+    // 定位
     const val ALTITUDE = "tool/altitude"
     const val GPS = "tool/gps"
     const val SPEEDOMETER = "tool/speedometer"
@@ -77,7 +77,7 @@ object Routes {
     const val NAV_MESSAGE = "tool/nav_message"
     const val DUAL_FREQ = "tool/dual_freq"
 
-    // 无线信号
+    // 射频
     const val CELL_SIGNAL = "tool/cell_signal"
     const val WIFI_SIGNAL = "tool/wifi_signal"
     const val BLE_SCAN = "tool/ble_scan"
@@ -104,13 +104,12 @@ object Routes {
     const val READER_PROBE = "tool/reader_probe"
     const val BANK_CARD = "tool/bank_card"
     const val PASSPORT = "tool/passport"
-    const val IR_LIBRARY = "tool/ir_library"
     const val IR_SHUTTER = "tool/ir_shutter"
     const val WIFI_RTT = "tool/wifi_rtt"
     const val UWB = "tool/uwb"
     const val BLE_CS_RANGING = "tool/ble_cs_ranging"
 
-    // 其他工具
+    // 综合
     const val RULER = "tool/ruler"
     const val PROTRACTOR = "tool/protractor"
     const val AR_MEASURE = "tool/ar_measure"
@@ -237,7 +236,6 @@ object Routes {
         ToolId.READER_PROBE -> READER_PROBE
         ToolId.BANK_CARD -> BANK_CARD
         ToolId.PASSPORT -> PASSPORT
-        ToolId.IR_LIBRARY -> IR_LIBRARY
         ToolId.IR_SHUTTER -> IR_SHUTTER
         ToolId.AUDIO_CHECK -> AUDIO_CHECK
         ToolId.INPUT_TEST -> INPUT_TEST
@@ -246,7 +244,7 @@ object Routes {
 
     /**
      * 认不出的返回 null（导航图里这一页就不画）。拆掉的尺寸与角度可能还留在进程重建前保存的返回栈里，
-     * 落到接手它的颜色和直尺、量角器、AR 测量的其他工具。
+     * 落到接手它的颜色和直尺、量角器、AR 测量的综合。
      */
     fun parseCategory(arg: String?): Category? =
         if (arg == REMOVED_SIZE_ANGLE) Category.OTHER else Category.entries.firstOrNull { it.name == arg }

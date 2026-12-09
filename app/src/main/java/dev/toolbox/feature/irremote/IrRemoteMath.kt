@@ -2,10 +2,8 @@ package dev.toolbox.feature.irremote
 
 import dev.toolbox.core.ir.IrCode
 import dev.toolbox.core.ir.IrEncoder
-import dev.toolbox.core.ir.IrKey
 import dev.toolbox.core.ir.IrPattern
 import dev.toolbox.core.ir.IrProtocol
-import dev.toolbox.core.ir.IrRemoteProfile
 import dev.toolbox.core.ir.parsePronto
 import dev.toolbox.core.ir.toPronto
 import java.util.Locale
@@ -114,14 +112,26 @@ data class CustomCodeInput(
 fun encodeOrNull(code: IrCode, toggle: Boolean = false): IrPattern? =
     runCatching { IrEncoder.encode(code, toggle) }.getOrNull()
 
+/** 自定义码的格式：按某种协议填地址和命令，或者粘贴一段 Pronto 码。 */
+sealed interface CustomFormat {
+    data class Protocol(val protocol: IrProtocol) : CustomFormat
+    data object Pronto : CustomFormat
+}
+
 /**
- * 协议选项分三排：NEC 两种一排（「NEC 扩展」字多，两格才放得下一行），三星和 RC5 / RC6 一排，索尼三种一排。
+ * 格式选项分三排：NEC 两种和 Pronto 一排，三星和 RC5 / RC6 一排，索尼三种一排。
  * 每种协议必须出现在某一排里（单元测试核对），以后加协议时要记得放进去。
  */
-val PROTOCOL_ROWS: List<List<IrProtocol>> = listOf(
-    listOf(IrProtocol.NEC, IrProtocol.NEC_EXTENDED),
-    listOf(IrProtocol.SAMSUNG32, IrProtocol.RC5, IrProtocol.RC6_MODE0),
-    listOf(IrProtocol.SONY12, IrProtocol.SONY15, IrProtocol.SONY20),
+val FORMATS: List<CustomFormat> = listOf(
+    CustomFormat.Protocol(IrProtocol.NEC),
+    CustomFormat.Protocol(IrProtocol.NEC_EXTENDED),
+    CustomFormat.Protocol(IrProtocol.SAMSUNG32),
+    CustomFormat.Protocol(IrProtocol.SONY12),
+    CustomFormat.Protocol(IrProtocol.SONY15),
+    CustomFormat.Protocol(IrProtocol.SONY20),
+    CustomFormat.Protocol(IrProtocol.RC5),
+    CustomFormat.Protocol(IrProtocol.RC6_MODE0),
+    CustomFormat.Pronto,
 )
 
 // ── Pronto ──
@@ -140,9 +150,6 @@ fun checkPronto(text: String): ProntoResult {
         ProntoResult.Error(e.message.orEmpty())
     }
 }
-
-/** 亮的段数（红外灯点亮的次数）。 */
-fun markCount(pattern: IrPattern): Int = (pattern.timingsMicros.size + 1) / 2
 
 // ── 能不能发 ──
 
@@ -203,70 +210,12 @@ internal fun formatKhz(hz: Int): String =
 /** 总时长，毫秒一位小数：「67.5」。 */
 fun formatMillis(micros: Long): String = String.format(Locale.ROOT, "%.1f", micros / 1000.0)
 
-// ── 遥控器面板 ──
-
-/** 面板上的一格：哪个键，以及当前键表里有没有它（没有就置灰）。 */
-data class KeyCell(val key: IrKey, val available: Boolean)
-
-/** 遥控器面板：上面 5 行 × 3 列的功能键（照设计稿的排法），下面的数字键（键表里一个数字都没有就不显示）。 */
-data class RemoteLayout(val main: List<KeyCell>, val digits: List<KeyCell?>)
-
-/** 功能键的排法，和设计稿一致：电源 静音 信号源 / 音量+ ↑ 频道+ / ← OK → / 音量− ↓ 频道− / 返回 主页 菜单。 */
-val MAIN_KEYS: List<IrKey> = listOf(
-    IrKey.POWER, IrKey.MUTE, IrKey.INPUT,
-    IrKey.VOLUME_UP, IrKey.UP, IrKey.CHANNEL_UP,
-    IrKey.LEFT, IrKey.OK, IrKey.RIGHT,
-    IrKey.VOLUME_DOWN, IrKey.DOWN, IrKey.CHANNEL_DOWN,
-    IrKey.BACK, IrKey.HOME, IrKey.MENU,
-)
-
-/** 数字键：1–9，最后一行中间是 0，两边空着。 */
-val DIGIT_KEYS: List<IrKey?> = listOf(
-    IrKey.DIGIT_1, IrKey.DIGIT_2, IrKey.DIGIT_3,
-    IrKey.DIGIT_4, IrKey.DIGIT_5, IrKey.DIGIT_6,
-    IrKey.DIGIT_7, IrKey.DIGIT_8, IrKey.DIGIT_9,
-    null, IrKey.DIGIT_0, null,
-)
-
-fun remoteLayout(profile: IrRemoteProfile): RemoteLayout {
-    val keys = profile.keys.keys
-    val main = MAIN_KEYS.map { KeyCell(it, it in keys) }
-    val hasDigits = DIGIT_KEYS.any { it != null && it in keys }
-    val digits = if (hasDigits) DIGIT_KEYS.map { k -> k?.let { KeyCell(it, it in keys) } } else emptyList()
-    return RemoteLayout(main, digits)
-}
-
-/** 一套键表用到的载波（去重、排序）。 */
-fun profileCarriers(profile: IrRemoteProfile): List<Int> =
-    profile.keys.values.mapNotNull { encodeOrNull(it)?.carrierHz }.distinct().sorted()
-
-/** 协议族：同一族里几种位数（索尼 12 / 15 位）合成一个名字显示。 */
-enum class ProtocolFamily { NEC, SAMSUNG, SIRC, RC5, RC6 }
-
-fun IrProtocol.family(): ProtocolFamily = when (this) {
-    IrProtocol.NEC, IrProtocol.NEC_EXTENDED -> ProtocolFamily.NEC
-    IrProtocol.SAMSUNG32 -> ProtocolFamily.SAMSUNG
-    IrProtocol.SONY12, IrProtocol.SONY15, IrProtocol.SONY20 -> ProtocolFamily.SIRC
-    IrProtocol.RC5 -> ProtocolFamily.RC5
-    IrProtocol.RC6_MODE0 -> ProtocolFamily.RC6
-}
-
-/** 一套键表的协议族；混了几族时取用得最多的。 */
-fun profileFamily(profile: IrRemoteProfile): ProtocolFamily? =
-    profile.keys.values.groupingBy { it.protocol.family() }.eachCount().maxByOrNull { it.value }?.key
-
-/** NEC 系列长按发专用的短重复码，按下后马上接着发；其他协议长按重发整帧。 */
-fun IrProtocol.hasDedicatedRepeat(): Boolean = this == IrProtocol.NEC || this == IrProtocol.NEC_EXTENDED
-
-/** RC5、RC6 的翻转位：每次新按下翻转，同一次长按不变。 */
+/** RC5、RC6 的翻转位：每发一次翻转。 */
 fun IrProtocol.usesToggle(): Boolean = this == IrProtocol.RC5 || this == IrProtocol.RC6_MODE0
-
-/** 微秒向上取整成毫秒，排帧用。 */
-internal fun ceilMillis(micros: Long): Long = (micros + 999) / 1000
 
 /** 载波的百分比偏差，界面上说明挪了多少：0.08 → 「0.1%」。 */
 fun formatShiftPercent(fromHz: Int, toHz: Int): String =
     String.format(Locale.ROOT, "%.1f%%", abs(toHz - fromHz) * 100.0 / fromHz)
 
-/** 预览、示例用：三星键表里电源键的 Pronto 码（由编码器生成）。 */
+/** 预览、测试用：一个三星电视电源键的 Pronto 码（由编码器生成）。 */
 fun samplePronto(): String = IrEncoder.encode(IrCode(IrProtocol.SAMSUNG32, 0x07, 0xe6)).toPronto()

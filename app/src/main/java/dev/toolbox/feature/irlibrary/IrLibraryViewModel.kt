@@ -5,11 +5,11 @@ import androidx.lifecycle.viewModelScope
 import dev.toolbox.core.ir.IrPattern
 import dev.toolbox.core.ir.IrTransmitter
 import dev.toolbox.feature.irremote.SerialQueue
-import dev.toolbox.feature.irremote.tickUntil
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
@@ -43,6 +43,9 @@ class SystemLibraryEmitter(private val transmitter: IrTransmitter) : LibraryEmit
 /** 删除要点两次：第一次进入待确认，这么久之内再点才删。 */
 const val DELETE_CONFIRM_MILLIS = 3_000L
 
+/** 改键名时停手这么久才写存储；离开编辑、回到列表、退到后台时立即写。 */
+const val RENAME_SETTLE_MILLIS = 600L
+
 /** 读一个用户选的文件的结果。 */
 sealed interface ImportRead {
     data class Ok(val displayName: String?, val text: String, val remote: ParsedRemote) : ImportRead
@@ -70,10 +73,10 @@ fun readImport(document: ImportDocument): ImportRead = try {
 }
 
 /**
- * 红外码库。所有发射（点键的队列、宏、定时）都过同一把锁，同一时刻只发一段
- * （`ConsumerIrManager.transmit` 一次只能发一段）。页面离开、退到后台时页面调用 [stopAll]。只在主线程调用。
+ * 红外发射的「文件」来源：已导入的遥控器列表，打开一个以后点键发送。
+ * 点键排进一个串行队列，同一时刻只发一段（`ConsumerIrManager.transmit` 一次只能发一段）。
+ * 页面离开、退到后台时页面调用 [stopAll]。只在主线程调用。
  *
- * @param nowMillis 单调时钟（真机上 `SystemClock::elapsedRealtime`），定时用。
  * @param wallMillis 墙上时钟，只用来给新遥控器编号。
  * @param untitled 取不到文件名时的标题，参数是第几个遥控器。
  * @param io 读写文件的线程。
@@ -81,7 +84,6 @@ fun readImport(document: ImportDocument): ImportRead = try {
 class IrLibraryViewModel(
     private val emitter: LibraryEmitter,
     private val store: IrLibraryStore,
-    private val nowMillis: () -> Long,
     private val wallMillis: () -> Long,
     private val untitled: (Int) -> String,
     private val io: CoroutineDispatcher = Dispatchers.IO,
@@ -92,15 +94,12 @@ class IrLibraryViewModel(
     )
     val state: StateFlow<IrLibraryUiState> = _state.asStateFlow()
 
-    private val transmitLock = Mutex()
     private val saveLock = Mutex()
 
     /** RC5 / RC6 的翻转位，每发一次翻一次。 */
     private var toggle = false
 
     private val queue = SerialQueue<Int>(viewModelScope) { sendSignal(it) }
-    private var macroJob: Job? = null
-    private var timerJob: Job? = null
     private var armJob: Job? = null
     private var openJob: Job? = null
 
@@ -116,7 +115,7 @@ class IrLibraryViewModel(
         _state.update { it.copy(loaded = true, index = index) }
     }
 
-    // ── 库这一层 ──
+    // ── 列表这一层 ──
 
     /**
      * 导入用户选的文件。满了给一句提示；正在导入时不做事。
@@ -195,56 +194,38 @@ class IrLibraryViewModel(
             _state.update {
                 it.copy(
                     open = buildOpenRemote(entry, signals, it.hasEmitter, it.carrierRanges),
-                    tab = RemoteTab.KEYS,
-                    draft = null,
-                    timer = TimerState(),
                     failure = null,
                     deleteArmed = false,
-                    macroDeleteArmed = null,
                     notice = null,
+                    editing = false,
+                    selectedKey = null,
+                    writeFailed = false,
                 )
             }
         }
     }
 
-    /** 回到库这一层：正在发的、宏、定时都停掉，编辑中的宏丢掉。 */
+    /** 回到列表这一层：正在发的停掉，没写的改动写掉。 */
     fun closeRemote() {
-        stopEverything()
+        stopAll()
+        armJob?.cancel()
         _state.update {
-            it.copy(
-                open = null, tab = RemoteTab.KEYS, draft = null, timer = TimerState(),
-                failure = null, deleteArmed = false, macroDeleteArmed = null,
-            )
+            it.copy(open = null, failure = null, deleteArmed = false, editing = false, selectedKey = null, keyDeleteArmed = false)
         }
     }
 
     // ── 遥控器这一层 ──
 
-    fun selectTab(tab: RemoteTab) {
-        val s = _state.value
-        if (tab == s.tab || s.busy) return
-        _state.update { it.copy(tab = tab, deleteArmed = false, macroDeleteArmed = null) }
-    }
-
-    /** 点了一格：按键页签发一次；宏页签编辑中加一步、否则执行那个宏；定时页签选它到时发。 */
-    fun tapCell(key: CellKey) {
+    /** 点了第 [index] 个键：编辑时选中它；平时发得出去就排进队列发一次。 */
+    fun tapSignal(index: Int) {
         val s = _state.value
         val open = s.open ?: return
-        when (s.tab) {
-            RemoteTab.KEYS -> if (key is CellKey.Signal && !s.busy && open.signals.getOrNull(key.index)?.block == null) {
-                queue.offer(key.index)
-            }
-            RemoteTab.MACROS -> when {
-                s.draft != null && key is CellKey.Signal -> {
-                    if (open.signals.getOrNull(key.index)?.block == null) {
-                        _state.update { it.copy(draft = it.draft?.add(key.index)) }
-                    }
-                }
-                s.draft == null && key is CellKey.Macro -> runMacro(key.position)
-            }
-            RemoteTab.TIMER -> if (!s.busy) {
-                _state.update { it.copy(timer = it.timer.copy(target = key, outcome = null)) }
-            }
+        val info = open.signals.getOrNull(index) ?: return
+        if (s.editing) {
+            armJob?.cancel()
+            _state.update { it.copy(selectedKey = index, keyDeleteArmed = false, deleteArmed = false) }
+        } else if (info.block == null) {
+            queue.offer(index)
         }
     }
 
@@ -259,195 +240,57 @@ class IrLibraryViewModel(
 
     private suspend fun sendSignal(index: Int) {
         val pattern = nextPattern(index) ?: return
-        _state.update { it.copy(sending = true, sendingSignal = index, failure = null) }
+        _state.update { s ->
+            val open = s.open
+            val info = open?.signals?.getOrNull(index)
+            s.copy(
+                sendingSignal = index,
+                lastSent = if (open != null && info != null) LastSent(open.id, open.title, info) else s.lastSent,
+                failure = null,
+            )
+        }
         try {
-            transmitLock.withLock { emitter.transmit(pattern) }
+            emitter.transmit(pattern)
         } catch (e: CancellationException) {
             throw e
         } catch (e: RuntimeException) {
             // 阻塞中的发射在取消后才失败时，异常会原样传回已取消的协程；这时 stopAll 已经收尾，不能再写失败
             currentCoroutineContext().ensureActive()
-            _state.update { it.copy(failure = e.failureText()) }
+            _state.update { it.copy(failure = e.message ?: e.javaClass.simpleName) }
         } finally {
-            if (currentCoroutineContext().isActive) _state.update { it.copy(sending = false, sendingSignal = null) }
+            if (currentCoroutineContext().isActive) _state.update { it.copy(sendingSignal = null) }
         }
     }
-
-    // ── 宏 ──
-
-    /** 执行这个遥控器的第 [position] 个宏。宏在执行、定时在走、有发不了的步骤时不做事。 */
-    fun runMacro(position: Int) {
-        val s = _state.value
-        if (s.busy) return
-        val macro = s.macros.getOrNull(position) ?: return
-        val plan = planMacro(macro.steps, ::nextPattern) as? MacroPlan.Ready ?: return
-        if (plan.shots.isEmpty()) return
-        queue.cancelAll()
-        _state.update {
-            it.copy(macroRun = MacroRun(position, 0, plan.shots.size), failure = null, sending = false, sendingSignal = null)
-        }
-        macroJob = viewModelScope.launch { playMacro(position, plan) }
-    }
-
-    /** 逐发执行宏；发射失败时停下并记下原因。 */
-    private suspend fun playMacro(position: Int, plan: MacroPlan.Ready) {
-        try {
-            runSequence(
-                shots = plan.shots,
-                transmit = { pattern ->
-                    _state.update { it.copy(sending = true) }
-                    try {
-                        transmitLock.withLock { emitter.transmit(pattern) }
-                    } finally {
-                        if (currentCoroutineContext().isActive) _state.update { it.copy(sending = false) }
-                    }
-                },
-                onProgress = { shot -> _state.update { it.copy(macroRun = MacroRun(position, shot, plan.shots.size)) } },
-            )
-            _state.update { it.copy(macroRun = null) }
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: RuntimeException) {
-            currentCoroutineContext().ensureActive()
-            _state.update { it.copy(macroRun = null, sending = false, failure = e.failureText()) }
-        }
-    }
-
-    /** 停下正在执行的宏（定时到点执行的那个也算）。 */
-    fun stopMacro() {
-        macroJob?.cancel()
-        macroJob = null
-        if (!_state.value.timer.running) {
-            timerJob?.cancel()
-            timerJob = null
-        }
-        _state.update { it.copy(macroRun = null, sending = false) }
-    }
-
-    fun newMacro() {
-        if (!_state.value.canNewMacro) return
-        _state.update { it.copy(draft = MacroDraft(), macroDeleteArmed = null) }
-    }
-
-    fun setDraftName(text: String) = _state.update { it.copy(draft = it.draft?.withName(text)) }
-
-    fun undoDraftStep() = _state.update { it.copy(draft = it.draft?.undo()) }
-
-    fun stepDraftTimes(up: Boolean) = _state.update { it.copy(draft = it.draft?.stepTimes(up)) }
-
-    fun stepDraftGap(up: Boolean) = _state.update { it.copy(draft = it.draft?.stepGap(up)) }
-
-    fun cancelDraft() = _state.update { it.copy(draft = null) }
-
-    /** 保存编辑中的宏：名字非空且至少一步，这个遥控器的宏还没满。 */
-    fun saveDraft() {
-        val s = _state.value
-        val open = s.open ?: return
-        val macro = s.draft?.toMacro(open.id) ?: return
-        if (s.macros.size >= MAX_MACROS_PER_REMOTE) return
-        _state.update { it.copy(index = it.index.withMacro(macro), draft = null) }
-        persist()
-    }
-
-    /** 删除第 [position] 个宏：点一次进入待确认，3 秒内再点同一个才删。 */
-    fun deleteMacro(position: Int) {
-        val s = _state.value
-        val open = s.open ?: return
-        if (s.busy) return
-        if (s.macroDeleteArmed != position) {
-            arm { it.copy(macroDeleteArmed = position, deleteArmed = false) }
-            return
-        }
-        armJob?.cancel()
-        _state.update {
-            // 宏的位置会往前挪：定时选的是宏就清掉，免得指到别的宏上
-            val target = it.timer.target.takeUnless { t -> t is CellKey.Macro }
-            it.copy(
-                index = it.index.withoutMacro(open.id, position),
-                macroDeleteArmed = null,
-                timer = it.timer.copy(target = target),
-            )
-        }
-        persist()
-    }
-
-    // ── 定时 ──
-
-    fun stepTimerMinutes(up: Boolean) {
-        val s = _state.value
-        if (s.timer.running) return
-        val next = s.timer.minutesIndex + if (up) 1 else -1
-        if (next !in TIMER_MINUTES_LADDER.indices) return
-        _state.update { it.copy(timer = it.timer.copy(minutesIndex = next, outcome = null)) }
-    }
-
-    /** 开始倒计时 / 取消定时。 */
-    fun toggleTimer() {
-        val s = _state.value
-        if (s.timer.running) {
-            timerJob?.cancel()
-            timerJob = null
-            _state.update { it.copy(timer = it.timer.copy(remainingMillis = null, outcome = null)) }
-            return
-        }
-        if (!s.canStartTimer) return
-        val target = s.timer.target ?: return
-        val duration = s.timer.minutes * 60_000L
-        val deadline = nowMillis() + duration
-        queue.cancelAll()
-        _state.update {
-            it.copy(
-                timer = it.timer.copy(remainingMillis = duration, outcome = null),
-                failure = null, sending = false, sendingSignal = null,
-            )
-        }
-        timerJob = viewModelScope.launch {
-            tickUntil(deadline, nowMillis) { remaining ->
-                _state.update { it.copy(timer = it.timer.copy(remainingMillis = remaining)) }
-            }
-            _state.update { it.copy(timer = it.timer.copy(remainingMillis = null)) }
-            fire(target)
-        }
-    }
-
-    /** 到点：把目标照常发一遍。 */
-    private suspend fun fire(target: CellKey) {
-        when (target) {
-            is CellKey.Signal -> {
-                sendSignal(target.index)
-                if (_state.value.failure == null) markTimerSent()
-            }
-            is CellKey.Macro -> {
-                val macro = _state.value.macros.getOrNull(target.position) ?: return
-                val plan = planMacro(macro.steps, ::nextPattern) as? MacroPlan.Ready ?: return
-                _state.update { it.copy(macroRun = MacroRun(target.position, 0, plan.shots.size)) }
-                playMacro(target.position, plan)
-                if (_state.value.failure == null) markTimerSent()
-            }
-        }
-    }
-
-    private fun markTimerSent() = _state.update { it.copy(timer = it.timer.copy(outcome = TimerOutcome.SENT)) }
 
     // ── 删除遥控器 ──
 
-    /** 删除打开的遥控器：点一次进入待确认，3 秒内再点才删。它的宏一起删。 */
+    /** 删除打开的遥控器：点一次进入待确认，[DELETE_CONFIRM_MILLIS] 内再点才删。 */
     fun deleteRemote() {
         val s = _state.value
         val open = s.open ?: return
-        if (s.busy) return
         if (!s.deleteArmed) {
-            arm { it.copy(deleteArmed = true, macroDeleteArmed = null) }
+            armJob?.cancel()
+            _state.update { it.copy(deleteArmed = true, keyDeleteArmed = false) }
+            armJob = viewModelScope.launch {
+                delay(DELETE_CONFIRM_MILLIS)
+                _state.update { it.copy(deleteArmed = false) }
+            }
             return
         }
         armJob?.cancel()
-        stopEverything()
+        stopAll()
+        if (pending?.first == open.id) pending = null
         _state.update {
             it.copy(
                 index = it.index.withoutRemote(open.id),
-                open = null, tab = RemoteTab.KEYS, draft = null, timer = TimerState(),
-                failure = null, deleteArmed = false, macroDeleteArmed = null,
-            ).withNotice(LibraryNotice.Deleted(open.title))
+                open = null,
+                editing = false,
+                selectedKey = null,
+                lastSent = it.lastSent?.takeIf { last -> last.remoteId != open.id },
+                failure = null,
+                deleteArmed = false,
+            )
+                .withNotice(LibraryNotice.Deleted(open.title))
         }
         persist()
         viewModelScope.launch(io) {
@@ -459,40 +302,203 @@ class IrLibraryViewModel(
         }
     }
 
-    /** 进入待确认，[DELETE_CONFIRM_MILLIS] 后自动退出。 */
-    private fun arm(update: (IrLibraryUiState) -> IrLibraryUiState) {
-        armJob?.cancel()
-        _state.update(update)
-        armJob = viewModelScope.launch {
-            delay(DELETE_CONFIRM_MILLIS)
-            _state.update { it.copy(deleteArmed = false, macroDeleteArmed = null) }
-        }
-    }
-
-    // ── 停止 ──
-
-    /** 页面离开前台：停掉正在发的、宏和定时；定时被打断要留一句说明。打开的遥控器和编辑中的宏留着。 */
+    /** 页面离开前台、换来源、回到列表：停掉正在发的，清空排队的，没写的改动写掉。打开的遥控器留着。 */
     fun stopAll() {
-        // 到点以后倒计时已经清掉，但目标（尤其是宏）可能还在发：这时被打断也算定时取消了
-        val cancelledTimer = _state.value.timer.running || timerJob?.isActive == true
-        stopEverything()
-        if (cancelledTimer) {
-            _state.update { it.copy(timer = it.timer.copy(outcome = TimerOutcome.CANCELLED)) }
-        }
+        queue.cancelAll()
+        flushWrite()
+        _state.update { it.copy(sendingSignal = null) }
     }
 
-    private fun stopEverything() {
+    // ── 编辑打开的文件 ──
+
+    /** 进入编辑：停掉正在发的，先选中第一个键。文件读不出来时不能编辑。 */
+    fun startEditing() {
+        val open = _state.value.open ?: return
+        if (open.lost || _state.value.editing) return
         queue.cancelAll()
-        macroJob?.cancel()
-        macroJob = null
-        timerJob?.cancel()
-        timerJob = null
+        armJob?.cancel()
         _state.update {
             it.copy(
-                sending = false, sendingSignal = null, macroRun = null,
-                timer = it.timer.copy(remainingMillis = null),
+                editing = true,
+                selectedKey = if (open.signals.isEmpty()) null else 0,
+                keyDeleteArmed = false,
+                deleteArmed = false,
+                sendingSignal = null,
             )
         }
+    }
+
+    /** 离开编辑：没写的改动立即写掉。 */
+    fun finishEditing() {
+        if (!_state.value.editing) return
+        armJob?.cancel()
+        flushWrite()
+        _state.update { it.copy(editing = false, selectedKey = null, keyDeleteArmed = false, deleteArmed = false) }
+    }
+
+    /** 改文件名。去掉换行和首尾空白后是空的就不改（输入框里可以暂时清空）。 */
+    fun renameRemote(text: String) {
+        val title = cleanTitle(text) ?: return
+        val open = _state.value.open ?: return
+        if (title == open.title) return
+        _state.update { s ->
+            val entry = open.entry.copy(title = title)
+            s.copy(
+                index = s.index.updated(open.id) { it.copy(title = title) },
+                open = s.open?.copy(entry = entry),
+                lastSent = s.lastSent?.let { if (it.remoteId == open.id) it.copy(remoteTitle = title) else it },
+            )
+        }
+        persist()
+    }
+
+    /** 改选中的键的名字。空的不改；停手 [RENAME_SETTLE_MILLIS] 后写存储。 */
+    fun renameSignal(index: Int, text: String) {
+        val name = cleanSignalName(text) ?: return
+        val open = _state.value.open ?: return
+        val info = open.signals.getOrNull(index) ?: return
+        if (info.name == name) return
+        val renamed = info.copy(signal = info.signal.copy(name = name))
+        val signals = open.signals.toMutableList().also { it[index] = renamed }
+        _state.update { it.copy(open = open.copy(signals = signals)) }
+        scheduleWrite(open.id, signals.map { it.signal }, RENAME_SETTLE_MILLIS)
+    }
+
+    /** 删除选中的键：点一次进入待确认，[DELETE_CONFIRM_MILLIS] 内再点才删。只剩一个键时不能删（删文件用「删除文件」）。 */
+    fun deleteSelectedKey() {
+        val s = _state.value
+        val open = s.open ?: return
+        val index = s.selectedKey ?: return
+        if (!s.editing || open.signals.size <= 1 || index !in open.signals.indices) return
+        armJob?.cancel()
+        if (!s.keyDeleteArmed) {
+            _state.update { it.copy(keyDeleteArmed = true, deleteArmed = false) }
+            armJob = viewModelScope.launch {
+                delay(DELETE_CONFIRM_MILLIS)
+                _state.update { it.copy(keyDeleteArmed = false) }
+            }
+            return
+        }
+        val signals = open.signals.toMutableList().also { it.removeAt(index) }
+        val entry = open.entry.copy(count = signals.size, protocol = dominantProtocol(signals.map { it.signal }))
+        _state.update {
+            it.copy(
+                open = OpenRemote(entry, signals),
+                index = it.index.updated(open.id) { _ -> entry },
+                selectedKey = index.coerceAtMost(signals.size - 1),
+                keyDeleteArmed = false,
+            )
+        }
+        persist()
+        scheduleWrite(open.id, signals.map { it.signal }, 0)
+    }
+
+    /** 等着写进存储的一份遥控器（编号和全部键）；写完或者被更新的一份取代时清掉。 */
+    private var pending: Pair<String, List<LibrarySignal>>? = null
+    private var writeJob: Job? = null
+
+    /** 过 [delayMillis] 把这一份写进存储；期间再改就重新计时，只写最新的一份。 */
+    private fun scheduleWrite(id: String, signals: List<LibrarySignal>, delayMillis: Long) {
+        pending = id to signals
+        writeJob?.cancel()
+        writeJob = viewModelScope.launch {
+            delay(delayMillis)
+            writePending()
+        }
+    }
+
+    /**
+     * 有等着写的就立即写。离开页面时 ViewModel 随后就会被清掉，所以这一次写不跟着页面取消（[NonCancellable]）：
+     * 只写一个几 KB 的文件，很快结束。
+     */
+    private fun flushWrite() {
+        if (pending == null) return
+        writeJob?.cancel()
+        writeJob = viewModelScope.launch(NonCancellable) { writePending() }
+    }
+
+    private suspend fun writePending() {
+        val (id, signals) = pending ?: return
+        pending = null
+        val ok = writeSignals(id, signals)
+        _state.update { it.copy(writeFailed = !ok) }
+    }
+
+    /** 把 [signals] 写成编号是 [id] 的原文。写不进去时返回 false。 */
+    private suspend fun writeSignals(id: String, signals: List<LibrarySignal>): Boolean = withContext(io) {
+        saveLock.withLock {
+            try {
+                store.writeRemote(id, encodeRemoteFile(signals))
+                true
+            } catch (_: IOException) {
+                false
+            }
+        }
+    }
+
+    // ── 从「手动」存一个键 ──
+
+    /**
+     * 把 [signal] 存进 [target]。正在存时不做事；结果放在 [IrLibraryUiState.saveNotice]，
+     * 存好了再回调 [onSaved]（参数是存进的文件编号）。
+     */
+    fun saveSignal(signal: LibrarySignal, target: SaveTarget, onSaved: (String) -> Unit = {}) {
+        if (_state.value.saving) return
+        _state.update { it.copy(saving = true) }
+        viewModelScope.launch {
+            loadJob.join()
+            val notice = trySave(signal, target)
+            _state.update { it.copy(saving = false, saveNotice = notice, saveSeq = it.saveSeq + 1) }
+            if (notice is SaveNotice.Saved) onSaved(notice.remoteId)
+        }
+    }
+
+    private suspend fun trySave(signal: LibrarySignal, target: SaveTarget): SaveNotice = when (target) {
+        is SaveTarget.New -> {
+            val index = _state.value.index
+            if (index.remotes.size >= MAX_REMOTES) {
+                SaveNotice.Failed(SaveFailure.FULL)
+            } else {
+                val id = newRemoteId(wallMillis(), index.remotes.map { it.id }.toSet())
+                val title = cleanTitle(target.title) ?: untitled(index.remotes.size + 1)
+                if (!writeSignals(id, listOf(signal))) {
+                    SaveNotice.Failed(SaveFailure.SAVE_FAILED)
+                } else {
+                    val entry = RemoteEntry(id, title, fileName = "", count = 1, protocol = dominantProtocol(listOf(signal)))
+                    _state.update { it.copy(index = it.index.withRemote(entry)) }
+                    persist()
+                    SaveNotice.Saved(id, title, signal.name)
+                }
+            }
+        }
+        is SaveTarget.Existing -> appendSignal(target.id, signal)
+    }
+
+    private suspend fun appendSignal(id: String, signal: LibrarySignal): SaveNotice {
+        val entry = _state.value.index.remote(id) ?: return SaveNotice.Failed(SaveFailure.LOST)
+        // 打开着的就用内存里的（可能有还没写的改名）；否则读存着的原文
+        val open = _state.value.open?.takeIf { it.id == id && !it.lost }
+        val current = open?.signals?.map { it.signal } ?: withContext(io) {
+            try {
+                store.readRemote(id)
+            } catch (_: RuntimeException) {
+                null
+            }
+        }?.let { (parseRemoteFile(it) as? ParseResult.Ok)?.remote?.signals }
+        if (current == null) return SaveNotice.Failed(SaveFailure.LOST)
+        if (current.size >= MAX_SIGNALS) return SaveNotice.Failed(SaveFailure.TOO_MANY_KEYS)
+        val signals = current + signal
+        if (pending?.first == id) pending = null
+        if (!writeSignals(id, signals)) return SaveNotice.Failed(SaveFailure.SAVE_FAILED)
+        val updated = entry.copy(count = signals.size, protocol = dominantProtocol(signals))
+        _state.update { s ->
+            s.copy(
+                index = s.index.updated(id) { _ -> updated },
+                open = s.open?.takeIf { it.id == id }?.let { buildOpenRemote(updated, signals, s.hasEmitter, s.carrierRanges) } ?: s.open,
+            )
+        }
+        persist()
+        return SaveNotice.Saved(id, updated.title, signal.name)
     }
 
     /** 把内存里最新的索引写盘。每次都写当时最新的，先后乱了也不会把旧的写回去。 */
@@ -507,6 +513,4 @@ class IrLibraryViewModel(
             }
         }
     }
-
-    private fun RuntimeException.failureText(): String = message ?: javaClass.simpleName
 }

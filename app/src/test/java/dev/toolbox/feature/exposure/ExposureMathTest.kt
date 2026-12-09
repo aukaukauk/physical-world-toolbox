@@ -16,7 +16,7 @@ class ExposureMathTest {
 
     @Test
     fun evMatchesLightMeter() {
-        // 和测光表同一个常数：2.5 lux → EV 0，318 lux → EV ≈ 7.0
+        // 和照度计同一个常数：2.5 lux → EV 0，318 lux → EV ≈ 7.0
         assertEquals(0.0, ExposureMath.ev100(2.5f)!!, 1e-9)
         assertEquals(LightMath.ev(318f)!!, ExposureMath.ev100(318f)!!, 0.0)
         assertNull(ExposureMath.ev100(0f))

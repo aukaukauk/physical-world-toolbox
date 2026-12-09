@@ -154,7 +154,7 @@ private fun CategoryScreenSoundPreview() {
     }
 }
 
-@Preview(name = "分类页 · 光与色", widthDp = 390, heightDp = 1100)
+@Preview(name = "分类页 · 光学", widthDp = 390, heightDp = 1500)
 @Composable
 private fun CategoryScreenLightPreview() {
     ToolboxTheme(reducedMotion = true) {
@@ -187,7 +187,7 @@ private fun CategoryScreenPositionPreview() {
     }
 }
 
-@Preview(name = "分类页 · 运动与姿态", widthDp = 390, heightDp = 1100)
+@Preview(name = "分类页 · 惯性", widthDp = 390, heightDp = 1100)
 @Composable
 private fun CategoryScreenMotionPreview() {
     ToolboxTheme(reducedMotion = true) {
@@ -201,7 +201,7 @@ private fun CategoryScreenMotionPreview() {
     }
 }
 
-@Preview(name = "分类页 · 其他工具", widthDp = 390, heightDp = 844)
+@Preview(name = "分类页 · 综合", widthDp = 390, heightDp = 844)
 @Composable
 private fun CategoryScreenOtherPreview() {
     ToolboxTheme(reducedMotion = true) {

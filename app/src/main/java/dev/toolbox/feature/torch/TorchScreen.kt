@@ -111,7 +111,7 @@ fun TorchRoute(nav: AppNavigator) {
     )
 }
 
-/** 手电页面（无状态）。没有设计稿，沿用测光表、频闪仪的版式：分类色主读数区 + 白色控件卡 + 底部主按钮。 */
+/** 手电页面（无状态）。没有设计稿，沿用照度计、频闪灯的版式：分类色主读数区 + 白色控件卡 + 底部主按钮。 */
 @Composable
 fun TorchScreen(
     state: TorchUiState,

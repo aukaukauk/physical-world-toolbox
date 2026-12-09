@@ -22,7 +22,7 @@ import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.flow.update
 
 /**
- * 曝光计算的界面状态（纯数据）。
+ * 曝光表的界面状态（纯数据）。
  *
  * @property available 有没有光线传感器。
  * @property lux 用来算的照度：锁定时是锁定那一刻的值；还没有读数时为 null。
@@ -60,7 +60,7 @@ class ExposureViewModel(sources: DataSources) : ViewModel() {
     private var lastLux: Float? = null
 
     /**
-     * 平滑后的照度（和测光表同一组参数 [Smoothing.LUX]），每秒最多刷新 60 次，快门速度跟着走。每条读数都进滤波器
+     * 平滑后的照度（和照度计同一组参数 [Smoothing.LUX]），每秒最多刷新 60 次，快门速度跟着走。每条读数都进滤波器
      * （在 Default 上）；读数停下来后照样每帧发，直到走到最后一条读数。锁定时锁的是当时显示的值。
      */
     private val lux = (source?.readings ?: emptyFlow())

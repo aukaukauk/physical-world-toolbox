@@ -235,7 +235,7 @@ class ColorGenMathTest {
     @Test
     fun categoryColorsComeFromThemeAndStandApart() {
         val theme = DefaultCategoryColors.all.map { ColorGenMath.rgbOf(it.container.toArgb()) }
-        // 默认的光与色（首页那块黄色）
+        // 默认的光学（首页那块黄色）
         assertEquals(Rgb(0xE8, 0xD3, 0x97), ColorGenMath.rgbOf(DefaultCategoryColors.light.container.toArgb()))
         assertEquals(7, theme.size)
         assertEquals(7, theme.toSet().size)

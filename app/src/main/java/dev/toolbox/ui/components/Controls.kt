@@ -79,6 +79,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -88,6 +89,7 @@ import dev.toolbox.ui.haptics.LocalToolboxHaptics
 import dev.toolbox.ui.haptics.SelectionHaptic
 import dev.toolbox.ui.haptics.rememberChangeHaptic
 import dev.toolbox.ui.haptics.rememberSelectionHaptic
+import dev.toolbox.ui.theme.ToolboxDimens
 import dev.toolbox.ui.theme.ToolboxTheme
 import dev.toolbox.ui.theme.addSmoothRoundRect
 import dev.toolbox.ui.theme.headingLineBreak
@@ -143,14 +145,14 @@ fun ControlCard(
 }
 
 /**
- * 步进器一行（v2 稿曝光计算的光圈、频闪仪的频率、颜色发生器的亮度）：`−  数值 / 说明  +`。
+ * 步进器一行（v2 稿曝光表的光圈、频闪灯的频率、颜色发生器的亮度）：`−  数值 / 说明  +`。
  * 数值自己带着单位、卡片标题已经说清是什么的，[caption] 传 null，中间只有数值。
  * 两边是 56 dp 的深色圆按钮，中间数值（默认 44 sp，放不下自动缩小）和说明（13 / 700）。
  *
  * - **长按连续增减**：按下立即走一步，按住 0.4 s 后开始连续走，越按越快（间隔 100 ms 逐步缩到 30 ms）。
  *   页面只管在回调里加减并夹到范围内；到头时把 [canDecrement] / [canIncrement] 设为 false，按钮变灰、连发停止。
  * - 读屏：两个按钮是「减小」「增大」（可改），中间的数值和说明合成一句，变化时自动播报（liveRegion）。
- * - 放在白卡片里用默认颜色；放在分类色主读数区里（频闪仪）时把 [valueStyle] 换成
+ * - 放在白卡片里用默认颜色；放在分类色主读数区里（频闪灯）时把 [valueStyle] 换成
  *   [dev.toolbox.ui.theme.ToolboxTypography.readingStepperLarge]、[captionColor] 换成分类的 `onContainerSecondary`。
  * - **直接输入**：给了 [onValueClick] 时中间的数值可以点，页面在里面打开数字键盘（[NumberPadState.open]），
  *   并把正在输入的字符传给 [entry]。输入时数值原位换成浅底里的数字，[entryUnit] 跟在浅底外面，
@@ -225,13 +227,71 @@ fun StepperRow(
     }
 }
 
+/**
+ * 一行紧凑步进：左边名称（下面可带一句小字），右边「− 读数 +」。
+ * 一张卡里并列调两三个量时用，比 [StepperRow] 矮得多；按钮 48 dp，长按连发、每走一格一下触感与 [StepperRow] 相同。
+ */
+@Composable
+fun CompactStepperRow(
+    label: String,
+    value: String,
+    onDecrement: () -> Unit,
+    onIncrement: () -> Unit,
+    modifier: Modifier = Modifier,
+    unit: String? = null,
+    caption: String? = null,
+    canDecrement: Boolean = true,
+    canIncrement: Boolean = true,
+    decrementContentDescription: String = stringResource(R.string.ui_decrease),
+    incrementContentDescription: String = stringResource(R.string.ui_increase),
+) {
+    val colors = ToolboxTheme.colors
+    val typography = ToolboxTheme.typography
+    val stepHaptic = rememberChangeHaptic(value, HapticKind.STEP, "CompactStepperRow")
+    Row(
+        modifier = modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(label, style = typography.bodyStrong.headingLineBreak(), color = colors.ink)
+            if (caption != null) Text(caption, style = typography.note, color = colors.inkSecondary)
+        }
+        StepButton(ToolboxIcons.Minus, decrementContentDescription, canDecrement, size = CompactStepSize, iconSize = 22.dp) {
+            stepHaptic.noteAction()
+            onDecrement()
+        }
+        Box(
+            modifier = Modifier
+                .widthIn(min = 76.dp)
+                .semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite },
+            contentAlignment = Alignment.Center,
+        ) {
+            HeroReading(value, unit, style = typography.readingCard, unitStyle = typography.unitMedium, keepHeight = false)
+        }
+        StepButton(ToolboxIcons.Plus, incrementContentDescription, canIncrement, size = CompactStepSize, iconSize = 22.dp) {
+            stepHaptic.noteAction()
+            onIncrement()
+        }
+    }
+}
+
+private val CompactStepSize = ToolboxDimens.MinTouchTarget
+
 /** 长按连发：按住多久开始连发、起始间隔、最短间隔。 */
 private const val RepeatDelayMillis = 400L
 private const val RepeatStartMillis = 100L
 private const val RepeatFastestMillis = 30L
 
 @Composable
-private fun StepButton(icon: ImageVector, contentDescription: String, enabled: Boolean, onStep: () -> Unit) {
+private fun StepButton(
+    icon: ImageVector,
+    contentDescription: String,
+    enabled: Boolean,
+    size: Dp = 56.dp,
+    iconSize: Dp = 26.dp,
+    onStep: () -> Unit,
+) {
     val colors = ToolboxTheme.colors
     val step by rememberUpdatedState(onStep)
     val isEnabled by rememberUpdatedState(enabled)
@@ -242,7 +302,7 @@ private fun StepButton(icon: ImageVector, contentDescription: String, enabled: B
     val fg by animateColorAsState(if (enabled) colors.onInk else colors.inkSecondary, ToolboxTheme.motion.controlColor(), label = "step-fg")
     Box(
         modifier = Modifier
-            .size(56.dp)
+            .size(size)
             .semantics {
                 role = Role.Button
                 this.contentDescription = contentDescription
@@ -279,12 +339,12 @@ private fun StepButton(icon: ImageVector, contentDescription: String, enabled: B
             .background(bg),
         contentAlignment = Alignment.Center,
     ) {
-        Icon(icon, contentDescription = null, tint = fg, modifier = Modifier.size(26.dp))
+        Icon(icon, contentDescription = null, tint = fg, modifier = Modifier.size(iconSize))
     }
 }
 
 /**
- * 选项组（v2 稿曝光计算的 ISO、频闪仪的光源）：浅灰底槽里一排等宽小胶囊，单选，选中的深底白字。
+ * 选项组（v2 稿曝光表的 ISO、频闪灯的光源）：浅灰底槽里一排等宽小胶囊，单选，选中的深底白字。
  *
  * 和 [SegmentedToggle] 是同一个组件的两种用法，画法共用：
  * - [SegmentedToggle]：切换整块视图（工具 / 数据源、磁北 / 真北），读屏角色是 Tab，字 15 / 700。

@@ -29,9 +29,9 @@ import dev.toolbox.core.permission.AppPermission.WIFI_RANGING
 /**
  * 分类页上的一栏（新稿）。
  *
- * @property title 栏标题：测量、实验、测距、发出、角度、随手量、随机、工具，无线信号按技术分栏
- *   （蜂窝与 Wi-Fi、蓝牙 · 周围设备、蓝牙 · 手机当外设、测距、NFC、红外）；
- *   位置与导航的前两栏直接用「不需要权限」「需要定位权限」做标题，第三栏是「卫星信号」。
+ * @property title 栏标题：测量、实验、测距、发出、红外、角度、随手量、随机、工具，射频按技术分栏
+ *   （蜂窝与 Wi-Fi、蓝牙 · 周围设备、蓝牙 · 手机当外设、测距、NFC）；
+ *   定位的前两栏直接用「不需要权限」「需要定位权限」做标题，第三栏是「卫星信号」。
  * @property note 栏标题旁的灰色标签（「用摄像头的需要相机权限」「不需要权限」）；没有为 null。
  * @property countLabel 头部统计里这一栏叫什么（「5 个测量，3 个发出」里的「测量」「发出」）；为 null 的分类头部只写总数。
  * @property tools 按显示顺序。
@@ -82,7 +82,7 @@ object ToolCatalog {
 
     // 顺序即分类页的顺序（新稿）
     val all: List<Tool> = listOf(
-        // ── 光与色 ──
+        // ── 光学 ──
         Tool(
             ToolId.LIGHT_METER, R.string.tool_light_meter, R.string.tool_light_meter_blurb, LIGHT_COLOR, M,
             sources = listOf(DataSourceId.LIGHT),
@@ -122,7 +122,19 @@ object ToolCatalog {
             implemented = true,
         ),
 
-        // ── 声音 ──
+        // 红外发射头发的是近红外光（约 940 nm），不是无线电：归在光学，不在射频
+        Tool(
+            ToolId.IR_REMOTE, R.string.tool_ir_remote, R.string.tool_ir_remote_blurb, LIGHT_COLOR, E,
+            requires = listOf(needs(Hardware.CONSUMER_IR)),
+            implemented = true,
+        ),
+        Tool(
+            ToolId.IR_SHUTTER, R.string.tool_ir_shutter, R.string.tool_ir_shutter_blurb, LIGHT_COLOR, E,
+            requires = listOf(needs(Hardware.CONSUMER_IR)),
+            implemented = true,
+        ),
+
+        // ── 声学 ──
         mic(ToolId.SOUND_LEVEL, R.string.tool_sound_level, R.string.tool_sound_level_blurb, implemented = true),
         mic(ToolId.PITCH, R.string.tool_pitch, R.string.tool_pitch_blurb, implemented = true),
         mic(ToolId.VOICE_PITCH, R.string.tool_voice_pitch, R.string.tool_voice_pitch_blurb, implemented = true),
@@ -163,7 +175,7 @@ object ToolCatalog {
             implemented = true,
         ),
 
-        // ── 运动与姿态 ──
+        // ── 惯性 ──
         // 以加速度计、陀螺仪、重力这组惯性传感器为主。水平仪、测高仪、六分仪量的是手机和重力方向的夹角，和姿态仪是同一组传感器
         Tool(
             ToolId.G_METER, R.string.tool_g_meter, R.string.tool_g_meter_blurb, MOTION, M,
@@ -232,7 +244,7 @@ object ToolCatalog {
             implemented = true,
         ),
 
-        // ── 位置与导航 ──
+        // ── 定位 ──
         Tool(
             ToolId.COMPASS, R.string.tool_compass, R.string.tool_compass_blurb, POSITION, M,
             optionalPermissions = setOf(LOCATION_APPROXIMATE),
@@ -249,7 +261,6 @@ object ToolCatalog {
             sources = listOf(DataSourceId.PRESSURE),
             requires = listOf(needs(Hardware.BAROMETER)),
             implemented = true,
-            tag = R.string.tool_altitude_pressure_tag,
         ),
         gnss(ToolId.GPS, R.string.tool_gps, R.string.tool_gps_blurb, implemented = true),
         // 「原始观测量」按钮通往 GNSS 原始观测量数据源页
@@ -294,16 +305,15 @@ object ToolCatalog {
             ToolId.NAV_MESSAGE, R.string.tool_nav_message, R.string.tool_nav_message_blurb, POSITION, M,
             permissions = setOf(LOCATION_PRECISE),
             requires = listOf(needs(Hardware.GNSS)),
-            tag = R.string.tool_nav_message_tag,
             implemented = true,
         ),
         gnss(
             ToolId.DUAL_FREQ, R.string.tool_dual_freq, R.string.tool_dual_freq_blurb,
             extraSources = listOf(DataSourceId.GNSS_MEASUREMENTS),
             implemented = true,
-        ).copy(tag = R.string.tool_dual_freq_tag),
+        ),
 
-        // ── 无线信号 ──
+        // ── 射频 ──
         // 蜂窝：小区信息只要精确位置；数卡槽、运营商名称、信号强度用的都是不要权限的方法，不需要电话状态权限
         Tool(
             ToolId.CELLULAR, R.string.tool_cellular, R.string.tool_cellular_blurb, WIRELESS, M,
@@ -398,14 +408,12 @@ object ToolCatalog {
             permissions = setOf(WIFI_RANGING),
             sources = listOf(DataSourceId.WIFI),
             requires = listOf(needs(Hardware.WIFI_RTT)),
-            tag = R.string.tool_wifi_rtt_tag,
             implemented = true,
         ),
         Tool(
             ToolId.UWB_RANGING, R.string.tool_uwb_ranging, R.string.tool_uwb_ranging_blurb, WIRELESS, M,
             permissions = setOf(UWB_RANGING),
             requires = listOf(needs(Hardware.UWB)),
-            tag = R.string.tool_uwb_ranging_tag,
             implemented = true,
         ),
         Tool(
@@ -413,7 +421,6 @@ object ToolCatalog {
             permissions = setOf(BLE_CS_RANGING),
             sources = listOf(DataSourceId.BLUETOOTH),
             requires = listOf(needs(Hardware.BLUETOOTH_CS)),
-            tag = R.string.tool_ble_cs_ranging_tag,
             implemented = true,
         ),
         Tool(
@@ -429,7 +436,6 @@ object ToolCatalog {
         Tool(
             ToolId.READER_PROBE, R.string.tool_reader_probe, R.string.tool_reader_probe_blurb, WIRELESS, M,
             requires = listOf(needs(Hardware.NFC), needs(Hardware.NFC_HCE)),
-            tag = R.string.tool_reader_probe_tag,
             implemented = true,
         ),
         Tool(
@@ -442,26 +448,8 @@ object ToolCatalog {
             requires = listOf(needs(Hardware.NFC)),
             implemented = true,
         ),
-        Tool(
-            ToolId.IR_REMOTE, R.string.tool_ir_remote, R.string.tool_ir_remote_blurb, WIRELESS, E,
-            requires = listOf(needs(Hardware.CONSUMER_IR)),
-            tag = R.string.tool_ir_remote_tag,
-            implemented = true,
-        ),
-        Tool(
-            ToolId.IR_LIBRARY, R.string.tool_ir_library, R.string.tool_ir_library_blurb, WIRELESS, E,
-            requires = listOf(needs(Hardware.CONSUMER_IR)),
-            tag = R.string.tool_ir_library_tag,
-            implemented = true,
-        ),
-        Tool(
-            ToolId.IR_SHUTTER, R.string.tool_ir_shutter, R.string.tool_ir_shutter_blurb, WIRELESS, E,
-            requires = listOf(needs(Hardware.CONSUMER_IR)),
-            tag = R.string.tool_ir_shutter_tag,
-            implemented = true,
-        ),
 
-        // ── 其他工具 ──
+        // ── 综合 ──
         // 不按传感器归类的：屏幕上的直尺和量角器、AR 测量，掷骰子和随机数
         Tool(ToolId.RULER, R.string.tool_ruler, R.string.tool_ruler_blurb, OTHER, M, implemented = true),
         // 默认在屏幕上量；「相机量角」时才要相机权限
@@ -474,7 +462,6 @@ object ToolCatalog {
             ToolId.AR_MEASURE, R.string.tool_ar_measure, R.string.tool_ar_measure_blurb, OTHER, M,
             permissions = setOf(CAMERA),
             requires = listOf(needs(Hardware.BACK_CAMERA), needs(Hardware.ARCORE)),
-            tag = R.string.tool_ar_measure_tag,
             implemented = true,
         ),
         Tool(
@@ -543,6 +530,8 @@ object ToolCatalog {
                 listOf(
                     ToolId.FLASHLIGHT, ToolId.COLOR_GENERATOR, ToolId.STROBE, ToolId.BARCODE,
                     ToolId.QR_TRANSFER,
+                    // 红外也是发出，不另分一节；放在最后：多数手机没有红外发射头，「本机不支持」的卡片不挡在常用的可见光工具前面
+                    ToolId.IR_REMOTE, ToolId.IR_SHUTTER,
                 ),
             ),
         ),
@@ -634,12 +623,6 @@ object ToolCatalog {
                 R.string.section_nfc, R.string.section_note_no_permission, null,
                 listOf(
                     ToolId.NFC, ToolId.TAG_EMULATOR, ToolId.READER_PROBE, ToolId.BANK_CARD, ToolId.PASSPORT,
-                ),
-            ),
-            ToolSection(
-                R.string.section_ir, R.string.section_note_no_permission, null,
-                listOf(
-                    ToolId.IR_REMOTE, ToolId.IR_LIBRARY, ToolId.IR_SHUTTER,
                 ),
             ),
         ),

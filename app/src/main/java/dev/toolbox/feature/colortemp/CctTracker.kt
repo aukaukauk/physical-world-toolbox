@@ -6,7 +6,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import java.util.concurrent.atomic.AtomicInteger
 
 /**
- * 色温估算的办法和累积窗口（纯逻辑，单元测试覆盖）。
+ * 色温计的办法和累积窗口（纯逻辑，单元测试覆盖）。
  *
  * - **代数**：相机离开 Open（退后台、关掉、出错）、重新进入 Open、换办法时一律加一。分析线程每帧开头看一眼，
  *   变了就清空最近的窗口，所以回到前台后不会拿旧场景的帧和新场景的帧一起算中位数。

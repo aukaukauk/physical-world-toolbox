@@ -70,7 +70,7 @@ import dev.toolbox.ui.theme.ToolboxTheme
 import dev.toolbox.ui.theme.collectAsStateWhenSettled
 import kotlin.math.roundToInt
 
-/** 色温估算入口。签名固定，导航图直接调用。 */
+/** 色温计入口。签名固定，导航图直接调用。 */
 @Composable
 fun ColorTempRoute(nav: AppNavigator) {
     val vm = appViewModel { ColorTempViewModel(it.sources, records = { it.records }, appScope = it.appScope) }
@@ -108,7 +108,7 @@ fun ColorTempRoute(nav: AppNavigator) {
 }
 
 /**
- * 色温估算页面（无状态）。原稿没有取景框：只看颜色，不显示画面。
+ * 色温计页面（无状态）。原稿没有取景框：只看颜色，不显示画面。
  *
  * @param onRecord 录制按钮：没在录就开始，在录就停止。没有相机权限、相机没打开、这台相机不能估计时不能开始（在录时总能停）。
  * @param recording 录制器的状态（`vm.recorder.state`），画按钮和上面的状态条。
