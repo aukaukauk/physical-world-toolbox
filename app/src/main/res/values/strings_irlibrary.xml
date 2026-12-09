@@ -5,9 +5,6 @@
 
 
     <!-- 库这一层 -->
-    <string name="irlibrary_chip_loading">正在读取</string>
-    <string name="irlibrary_chip_empty">还没有导入</string>
-    <string name="irlibrary_chip_count">%1$d\u00A0个遥控器</string>
     <string name="irlibrary_intro">导入 Flipper 的 .ir 文件或 IRDB 的 .csv 码表，就能当遥控器用。应用不联网，文件要自己先下载到手机里。</string>
     <string name="irlibrary_list_title">已导入的遥控器</string>
     <string name="irlibrary_list_empty">还没有遥控器。点下面的「导入文件」，选一个 .ir 或 .csv 文件。</string>
@@ -42,7 +39,6 @@
         <item>宏</item>
         <item>定时</item>
     </string-array>
-    <string name="irlibrary_sending">发送中</string>
     <string name="irlibrary_macro_progress">正在执行 %1$d / %2$d</string>
     <string name="irlibrary_hint_keys">点一下发一次。</string>
     <string name="irlibrary_hint_macros">点一个宏开始执行。</string>
@@ -55,7 +51,6 @@
     <string name="irlibrary_cell_run">执行宏</string>
     <string name="irlibrary_cell_pick">选它到时发</string>
     <string name="irlibrary_macro_prefix">宏：%1$s</string>
-    <string name="irlibrary_timer_chip">定时中</string>
     <string name="irlibrary_timer_description">还有 %1$d\u00A0分 %2$d\u00A0秒</string>
     <string name="irlibrary_timer_target">到时发：%1$s</string>
     <string name="irlibrary_lost">这个遥控器的文件读不出来了，删掉重新导入。</string>
@@ -114,15 +109,9 @@
     <string name="irlibrary_timer_later">推后一档</string>
     <string name="irlibrary_timer_sent">已经发出。</string>
     <string name="irlibrary_timer_cancelled">定时取消了：页面离开了前台。</string>
-    <string name="irlibrary_timer_caution">倒计时期间要留在这一页，屏幕会一直亮着，手机要一直对着设备。离开这一页、切到后台或锁屏，定时就取消。</string>
     <string name="irlibrary_timer_start">开始倒计时</string>
     <string name="irlibrary_timer_cancel">取消定时</string>
 
     <!-- 说明条 -->
     <string name="irlibrary_failure">发射失败：%1$s</string>
-    <string name="irlibrary_ranges_label">频段</string>
-    <string name="irlibrary_ranges">本机红外头公布的载波频段：%1$s。常见遥控是 36–40\u00A0kHz。</string>
-    <string name="irlibrary_ranges_none">系统没有公布本机红外头的载波频段。</string>
-    <string name="irlibrary_limits" tools:ignore="TypographyDashes">只认 Flipper 的 .ir 和 IRDB 的 .csv。.ir 里已解析的协议认 NEC、NECext、NEC42、NEC42ext、Samsung32、SIRC、SIRC15、SIRC20、RC5、RC5X、RC6、Kaseikyo、RCA、Pioneer；IRDB 认 NEC、NEC1、NEC2、NECx1、NECx2、Sony12 / 15 / 20、RC5、RC6、Panasonic，其余的键会置灰。除 NEC、三星、索尼外都是按公开资料编码，没有逐一实测。文件里的占空比用不上，系统接口不能设。宏只能用同一个遥控器里的键；要跨设备，把两个 .ir 文件里的信号拼进一个文件再导入。</string>
-    <string name="irlibrary_usage">点一下发一次。红外头一般在手机顶部，对准设备的接收窗。离开本页或切到后台时，正在发的、宏和定时都立即停止。</string>
 </resources>

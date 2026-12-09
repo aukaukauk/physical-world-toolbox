@@ -126,13 +126,11 @@ object ToolCatalog {
         Tool(
             ToolId.IR_REMOTE, R.string.tool_ir_remote, R.string.tool_ir_remote_blurb, LIGHT_COLOR, E,
             requires = listOf(needs(Hardware.CONSUMER_IR)),
-            tag = R.string.tool_ir_remote_tag,
             implemented = true,
         ),
         Tool(
             ToolId.IR_SHUTTER, R.string.tool_ir_shutter, R.string.tool_ir_shutter_blurb, LIGHT_COLOR, E,
             requires = listOf(needs(Hardware.CONSUMER_IR)),
-            tag = R.string.tool_ir_shutter_tag,
             implemented = true,
         ),
 
@@ -263,7 +261,6 @@ object ToolCatalog {
             sources = listOf(DataSourceId.PRESSURE),
             requires = listOf(needs(Hardware.BAROMETER)),
             implemented = true,
-            tag = R.string.tool_altitude_pressure_tag,
         ),
         gnss(ToolId.GPS, R.string.tool_gps, R.string.tool_gps_blurb, implemented = true),
         // 「原始观测量」按钮通往 GNSS 原始观测量数据源页
@@ -308,14 +305,13 @@ object ToolCatalog {
             ToolId.NAV_MESSAGE, R.string.tool_nav_message, R.string.tool_nav_message_blurb, POSITION, M,
             permissions = setOf(LOCATION_PRECISE),
             requires = listOf(needs(Hardware.GNSS)),
-            tag = R.string.tool_nav_message_tag,
             implemented = true,
         ),
         gnss(
             ToolId.DUAL_FREQ, R.string.tool_dual_freq, R.string.tool_dual_freq_blurb,
             extraSources = listOf(DataSourceId.GNSS_MEASUREMENTS),
             implemented = true,
-        ).copy(tag = R.string.tool_dual_freq_tag),
+        ),
 
         // ── 射频 ──
         // 蜂窝：小区信息只要精确位置；数卡槽、运营商名称、信号强度用的都是不要权限的方法，不需要电话状态权限
@@ -412,14 +408,12 @@ object ToolCatalog {
             permissions = setOf(WIFI_RANGING),
             sources = listOf(DataSourceId.WIFI),
             requires = listOf(needs(Hardware.WIFI_RTT)),
-            tag = R.string.tool_wifi_rtt_tag,
             implemented = true,
         ),
         Tool(
             ToolId.UWB_RANGING, R.string.tool_uwb_ranging, R.string.tool_uwb_ranging_blurb, WIRELESS, M,
             permissions = setOf(UWB_RANGING),
             requires = listOf(needs(Hardware.UWB)),
-            tag = R.string.tool_uwb_ranging_tag,
             implemented = true,
         ),
         Tool(
@@ -427,7 +421,6 @@ object ToolCatalog {
             permissions = setOf(BLE_CS_RANGING),
             sources = listOf(DataSourceId.BLUETOOTH),
             requires = listOf(needs(Hardware.BLUETOOTH_CS)),
-            tag = R.string.tool_ble_cs_ranging_tag,
             implemented = true,
         ),
         Tool(
@@ -443,7 +436,6 @@ object ToolCatalog {
         Tool(
             ToolId.READER_PROBE, R.string.tool_reader_probe, R.string.tool_reader_probe_blurb, WIRELESS, M,
             requires = listOf(needs(Hardware.NFC), needs(Hardware.NFC_HCE)),
-            tag = R.string.tool_reader_probe_tag,
             implemented = true,
         ),
         Tool(
@@ -470,7 +462,6 @@ object ToolCatalog {
             ToolId.AR_MEASURE, R.string.tool_ar_measure, R.string.tool_ar_measure_blurb, OTHER, M,
             permissions = setOf(CAMERA),
             requires = listOf(needs(Hardware.BACK_CAMERA), needs(Hardware.ARCORE)),
-            tag = R.string.tool_ar_measure_tag,
             implemented = true,
         ),
         Tool(

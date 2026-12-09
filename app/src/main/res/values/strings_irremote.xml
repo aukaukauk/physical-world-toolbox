@@ -5,7 +5,7 @@
     <string name="irremote_info_title">说明卡</string>
     <string name="irremote_close_info">关闭说明卡</string>
     <string name="irremote_info_does">用手机的红外发射头发遥控信号。码有四种来源：内置的两套电视键表；导入的遥控器文件（Flipper 的 .ir、IRDB 的 .csv）；按协议填地址和命令；粘贴 Pronto 学习码。导入的遥控器可以把几个键排成宏一次发完，或定时发送。</string>
-    <string name="irremote_info_range">正对设备，几米以内。载波要落在本机发射头公布的频段里（页面上写着），单个信号不能超过 2\u00A0秒。</string>
+    <string name="irremote_info_range">正对设备，几米以内。载波要落在本机发射头公布的频段里，单个信号不能超过 2\u00A0秒。</string>
     <string name="irremote_info_caution">只能发不能收：手机没有红外接收头，不能「学习」原来的遥控器。应用不联网，也不自带码库；各家码库的许可不同，使用前自行确认，只在自己的设备上用。宏和定时只在本页开着、屏幕亮着时有效；导入的键按住不会连发。</string>
     <string name="irremote_info_failure">手机没有红外头；设备不是内置键表对应的型号；导入文件里的协议这一版不会发；载波不在本机频段；没有对准、太远、隔着东西；阳光直射接收窗。空调那种每次发整套状态的码，导入后能原样发，但改不了温度。</string>
 
@@ -17,12 +17,10 @@
     </string-array>
 
     <!-- 没有红外头 -->
-    <string name="irremote_no_emitter_chip">本机不支持</string>
     <string name="irremote_no_emitter">本机缺少红外发射头，无法使用。带红外头的手机一般在顶部边框上有一个小小的黑色窗口。</string>
 
     <!-- 遥控器面板 -->
-    <string name="irremote_profile_chip">%1$s%2$s · %3$s</string>
-    <string name="irremote_sending">发送中</string>
+    <string name="irremote_profile_name">%1$s%2$s · %3$s</string>
     <string name="irremote_digits">数字键</string>
     <string name="irremote_key_unavailable">%1$s，这套键表里没有</string>
     <string name="irremote_switch_profile">切换设备</string>
@@ -94,7 +92,6 @@
     <string name="irremote_field_out_of_range">超出范围，最大 0x%1$s（%2$d）</string>
     <string name="irremote_field_hint_hex">十六进制</string>
     <string name="irremote_field_hint_dec">十进制</string>
-    <string name="irremote_custom_hint">地址和命令按协议的习惯写法填：NEC 扩展的地址是 16\u00A0位，低字节先发；索尼 20\u00A0位的地址低 5\u00A0位是设备号、高 8\u00A0位是子设备号；RC5 命令可以用到第 7\u00A0位（64–127）。RC5、RC6 每按一次自动翻转翻转位。</string>
     <string name="irremote_send">发送</string>
     <string name="irremote_sending_button">发送中</string>
 
@@ -105,7 +102,6 @@
     <string name="irremote_pronto_field">Pronto 码输入框</string>
     <string name="irremote_pronto_ok_plain">解析成功，可以发送。</string>
     <string name="irremote_pronto_error">解析失败：%1$s</string>
-    <string name="irremote_pronto_note">只支持 0000 开头的学习码（原始时序）。码里有「首次」和「重复」两段时，按一次各发一遍。</string>
 
     <!-- 能不能发 -->
     <string name="irremote_block_label">发不了</string>
@@ -113,14 +109,8 @@
     <string name="irremote_block_no_ranges">系统没有公布本机红外头支持哪些载波频率，无法确认能不能发，所以不发。</string>
     <string name="irremote_block_carrier">载波 %1$s 不在本机红外头的频段（%2$s）里，系统会拒绝发射。</string>
     <string name="irremote_block_invalid">波形有问题：%1$s</string>
-    <string name="irremote_snapped">载波 %1$s 不在本机公布的频点上，按最近的 %2$s 发（偏 %3$s，接收头一般不受影响）。</string>
     <string name="irremote_failure">发射失败：%1$s</string>
 
     <!-- 说明条 -->
-    <string name="irremote_ranges_label">频段</string>
-    <string name="irremote_ranges">本机红外头公布的载波频段：%1$s。常见遥控是 36–40\u00A0kHz。</string>
-    <string name="irremote_ranges_none">系统没有公布本机红外头的载波频段。</string>
     <!-- 型号里的连字符是型号本身的写法 -->
-    <string name="irremote_limits" tools:ignore="TypographyDashes">只内置了两套电视键表（索尼 KDL-46W905A、三星 BN59-01315B，来自开源码库 Flipper-IRDB），换别的牌子、型号多半不行，可以导入遥控器文件，或用自定义码、Pronto 码。手机没有红外接收头，不能学习原来的遥控器。</string>
-    <string name="irremote_usage">红外头一般在手机顶部，对准设备的接收窗，距离几米以内。点一下发一次；按住按协议重复发，松手就停。离开本页或切到后台时立即停止。</string>
 </resources>

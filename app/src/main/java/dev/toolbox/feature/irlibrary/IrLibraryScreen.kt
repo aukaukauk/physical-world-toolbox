@@ -36,14 +36,12 @@ import dev.toolbox.feature.irremote.IrMode
 import dev.toolbox.feature.irremote.IrRemoteActions
 import dev.toolbox.feature.irremote.IrRemoteScreen
 import dev.toolbox.feature.irremote.IrRemoteUiState
-import dev.toolbox.feature.irremote.formatRanges
 import dev.toolbox.ui.color
 import dev.toolbox.ui.components.ControlCard
 import dev.toolbox.ui.components.FollowedBy
 import dev.toolbox.ui.components.InstrumentPanel
 import dev.toolbox.ui.components.NoteBar
 import dev.toolbox.ui.components.NoteTone
-import dev.toolbox.ui.components.StatusChip
 import dev.toolbox.ui.components.SwapPane
 import dev.toolbox.ui.components.pressable
 import dev.toolbox.ui.components.rememberLastNonNull
@@ -209,14 +207,7 @@ private fun LibraryPane(state: IrLibraryUiState, actions: IrLibraryActions) {
         value = state.notice,
         gap = gap,
         above = {
-            InstrumentPanel(containerColor = category.container, verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                StatusChip(
-                    when {
-                        !state.loaded -> stringResource(R.string.irlibrary_chip_loading)
-                        state.remotes.isEmpty() -> stringResource(R.string.irlibrary_chip_empty)
-                        else -> stringResource(R.string.irlibrary_chip_count, state.remotes.size)
-                    },
-                )
+            InstrumentPanel(containerColor = category.container) {
                 Text(stringResource(R.string.irlibrary_intro), style = typography.bodyStrong, color = ToolboxTheme.colors.ink)
             }
         },
@@ -227,9 +218,6 @@ private fun LibraryPane(state: IrLibraryUiState, actions: IrLibraryActions) {
         )
     }
     RemoteListCard(state, actions.onOpenRemote)
-    RangesNote(state.carrierRanges)
-    NoteBar(text = stringResource(R.string.irlibrary_limits), label = stringResource(R.string.ui_note_limit))
-    NoteBar(text = stringResource(R.string.irlibrary_usage), label = stringResource(R.string.ui_note_usage))
 }
 
 @Composable
@@ -309,19 +297,6 @@ private fun RemoteRow(entry: RemoteEntry, onClick: () -> Unit) {
             Text(caption, style = typography.label, color = colors.inkSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
     }
-}
-
-/** 本机红外头公布的频段。 */
-@Composable
-internal fun RangesNote(ranges: List<IntRange>) {
-    NoteBar(
-        text = if (ranges.isEmpty()) {
-            stringResource(R.string.irlibrary_ranges_none)
-        } else {
-            stringResource(R.string.irlibrary_ranges, formatRanges(ranges))
-        },
-        label = stringResource(R.string.irlibrary_ranges_label),
-    )
 }
 
 // ── 预览 ──

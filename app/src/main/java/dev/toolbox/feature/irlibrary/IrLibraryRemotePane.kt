@@ -64,7 +64,6 @@ import dev.toolbox.ui.components.ReadingCardRow
 import dev.toolbox.ui.components.ReadingCardSize
 import dev.toolbox.ui.components.SegmentedToggle
 import dev.toolbox.ui.components.SmallPillButton
-import dev.toolbox.ui.components.StatusChip
 import dev.toolbox.ui.components.StepperRow
 import dev.toolbox.ui.components.SwapPane
 import dev.toolbox.ui.components.pressable
@@ -113,7 +112,7 @@ internal fun RemotePane(state: IrLibraryUiState, open: OpenRemote, actions: IrLi
     }
 }
 
-/** 平时的读数区：遥控器名、发送状态、一句随页签变的提示、按键格。 */
+/** 平时的读数区：遥控器名（跑宏时右边是进度）、一句随页签变的提示、按键格。 */
 @Composable
 private fun KeysPanel(state: IrLibraryUiState, open: OpenRemote, actions: IrLibraryActions) {
     val category = Category.LIGHT_COLOR.color
@@ -126,15 +125,11 @@ private fun KeysPanel(state: IrLibraryUiState, open: OpenRemote, actions: IrLibr
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween,
         ) {
-            // 遥控器名可以用到右边状态以外的全部宽度，放不下才折行；状态贴右
-            StatusChip(open.title, modifier = Modifier.weight(1f, fill = false))
+            // 遥控器名可以用到右边进度以外的全部宽度，放不下才折行；进度贴右
+            Text(open.title, style = typography.bodyStrong, color = category.onContainerSecondary, modifier = Modifier.weight(1f, fill = false))
             val run = state.macroRun
             Text(
-                text = when {
-                    run != null -> stringResource(R.string.irlibrary_macro_progress, run.shot + 1, run.total)
-                    state.sending -> stringResource(R.string.irlibrary_sending)
-                    else -> ""
-                },
+                text = if (run != null) stringResource(R.string.irlibrary_macro_progress, run.shot + 1, run.total) else "",
                 style = typography.bodyStrong,
                 color = category.onContainerSecondary,
                 textAlign = TextAlign.End,
@@ -157,14 +152,13 @@ private fun KeysPanel(state: IrLibraryUiState, open: OpenRemote, actions: IrLibr
     }
 }
 
-/** 定时在走时的读数区：「定时中」、剩余时间、到时发什么。 */
+/** 定时在走时的读数区：剩余时间、到时发什么。 */
 @Composable
 private fun TimerPanel(state: IrLibraryUiState) {
     val category = Category.LIGHT_COLOR.color
     val typography = ToolboxTheme.typography
     val seconds = countdownSeconds(state.timer.remainingMillis ?: 0)
     InstrumentPanel(containerColor = category.container, verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        StatusChip(stringResource(R.string.irlibrary_timer_chip))
         val description = stringResource(R.string.irlibrary_timer_description, (seconds / 60).toInt(), (seconds % 60).toInt())
         HeroReading(
             value = formatClock(seconds),
@@ -588,5 +582,4 @@ private fun TimerSection(state: IrLibraryUiState, actions: IrLibraryActions) {
     if (timer.outcome == TimerOutcome.CANCELLED) {
         NoteBar(text = stringResource(R.string.irlibrary_timer_cancelled), tone = NoteTone.Caution)
     }
-    NoteBar(text = stringResource(R.string.irlibrary_timer_caution), label = stringResource(R.string.ui_note_caution))
 }

@@ -296,7 +296,6 @@
     <string name="tool_compass">指南针</string>
     <string name="tool_compass_blurb">磁北和真北，受铁磁物体干扰</string>
     <string name="tool_altitude_pressure">海拔与气压趋势</string>
-    <string name="tool_altitude_pressure_tag">需气压计</string>
     <string name="tool_altitude_pressure_blurb">数楼层</string>
     <string name="tool_gps">GPS</string>
     <string name="tool_gps_blurb">经纬度、精度、海拔</string>
@@ -315,10 +314,8 @@
     <string name="tool_gnss_time">卫星授时</string>
     <string name="tool_gnss_time_blurb">手机时钟差几毫秒</string>
     <string name="tool_nav_message">导航电文</string>
-    <string name="tool_nav_message_tag">机型少</string>
     <string name="tool_nav_message_blurb">星历、电离层、闰秒预告</string>
     <string name="tool_dual_freq">双频实验</string>
-    <string name="tool_dual_freq_tag">需双频</string>
     <string name="tool_dual_freq_blurb">电离层延迟、厘米级位移</string>
 
     <!-- 工具：射频 -->
@@ -333,7 +330,6 @@
     <string name="tool_nfc">NFC</string>
     <string name="tool_nfc_blurb">读写标签、交通卡余额</string>
     <string name="tool_ir_remote">红外遥控</string>
-    <string name="tool_ir_remote_tag">需红外头</string>
     <string name="tool_ir_remote_blurb">内置键表，可导入码库</string>
     <string name="tool_cell_log">基站收集簿</string>
     <string name="tool_cell_log_blurb">连过的小区记一本</string>
@@ -356,24 +352,19 @@
     <string name="tool_tag_emulator">标签模拟</string>
     <string name="tool_tag_emulator_blurb">手机当一张 NFC 标签</string>
     <string name="tool_reader_probe">读卡器探测</string>
-    <string name="tool_reader_probe_tag">需 Android 15</string>
     <string name="tool_reader_probe_blurb">看读卡器在找哪类卡</string>
     <string name="tool_bank_card">银行卡</string>
     <string name="tool_bank_card_blurb">卡组织、有效期、尾号</string>
     <string name="tool_passport">电子护照</string>
     <string name="tool_passport_blurb">读芯片里的资料并验签</string>
     <string name="tool_ir_shutter">红外快门</string>
-    <string name="tool_ir_shutter_tag">需红外头</string>
     <string name="tool_ir_shutter_blurb">相机无线快门，间隔拍摄</string>
     <string name="tool_wifi_rtt">Wi-Fi RTT 测距</string>
-    <string name="tool_wifi_rtt_tag">需 802.11mc</string>
     <!-- 新稿里这张卡只有标签，没有说明 -->
-    <string name="tool_wifi_rtt_blurb" />
+    <string name="tool_wifi_rtt_blurb">到路由器的距离</string>
     <string name="tool_uwb_ranging">UWB 测距</string>
-    <string name="tool_uwb_ranging_tag">机型少</string>
     <string name="tool_uwb_ranging_blurb">要对端设备</string>
     <string name="tool_ble_cs_ranging">蓝牙测距</string>
-    <string name="tool_ble_cs_ranging_tag">需蓝牙 6.0</string>
     <string name="tool_ble_cs_ranging_blurb">要对端设备</string>
 
     <!-- 工具：综合 -->
@@ -382,7 +373,6 @@
     <string name="tool_protractor">量角器</string>
     <string name="tool_protractor_blurb">在屏幕上量角度</string>
     <string name="tool_ar_measure">AR 测量</string>
-    <string name="tool_ar_measure_tag">需 ARCore</string>
     <string name="tool_ar_measure_blurb">距离、面积</string>
     <string name="tool_dice">物理骰子</string>
     <string name="tool_dice_blurb">摇一摇掷骰子、抛硬币</string>

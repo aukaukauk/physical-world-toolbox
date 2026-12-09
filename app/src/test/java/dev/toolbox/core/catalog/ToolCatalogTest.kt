@@ -201,17 +201,9 @@ class ToolCatalogTest {
     }
 
     @Test
-    fun `tags and card names`() {
+    fun `card names`() {
         assertEquals(R.string.tool_level_card, ToolCatalog[ToolId.LEVEL].cardTitle)
         assertEquals(R.string.tool_compass, ToolCatalog[ToolId.COMPASS].cardTitle)
-        assertEquals(
-            setOf(
-                ToolId.AR_MEASURE, ToolId.WIFI_RTT, ToolId.UWB_RANGING, ToolId.ALTITUDE_PRESSURE, ToolId.IR_REMOTE,
-                ToolId.NAV_MESSAGE, ToolId.DUAL_FREQ, ToolId.BLE_CS_RANGING, ToolId.READER_PROBE,
-                ToolId.IR_SHUTTER,
-            ),
-            ToolCatalog.all.filter { it.tag != null }.map { it.id }.toSet(),
-        )
     }
 
     @Test

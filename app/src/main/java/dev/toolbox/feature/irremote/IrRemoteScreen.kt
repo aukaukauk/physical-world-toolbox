@@ -80,7 +80,6 @@ import dev.toolbox.feature.irlibrary.libraryBarSpec
 import dev.toolbox.feature.irlibrary.rememberIrLibraryActions
 import dev.toolbox.feature.irlibrary.rememberIrLibraryViewModel
 import dev.toolbox.ui.color
-import dev.toolbox.ui.components.ChipTone
 import dev.toolbox.ui.components.ControlCard
 import dev.toolbox.ui.components.FollowedBy
 import dev.toolbox.ui.components.InfoSheet
@@ -97,7 +96,6 @@ import dev.toolbox.ui.components.ReadingCardSize
 import dev.toolbox.ui.components.SecondaryActionButton
 import dev.toolbox.ui.components.SegmentedToggle
 import dev.toolbox.ui.components.SmallPillButton
-import dev.toolbox.ui.components.StatusChip
 import dev.toolbox.ui.components.ToolActionRow
 import dev.toolbox.ui.components.ToolScaffold
 import dev.toolbox.ui.components.pressScale
@@ -233,11 +231,9 @@ fun IrRemoteScreen(
         },
     ) {
         if (!state.hasEmitter) {
-            InstrumentPanel(containerColor = category.container, verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                StatusChip(stringResource(R.string.irremote_no_emitter_chip), tone = ChipTone.Alert)
+            InstrumentPanel(containerColor = category.container) {
                 Text(stringResource(R.string.irremote_no_emitter), style = ToolboxTheme.typography.bodyStrong, color = colors.ink)
             }
-            NoteBar(text = stringResource(R.string.irremote_limits), label = stringResource(R.string.ui_note_limit))
             return@ToolScaffold
         }
         val motion = ToolboxTheme.motion
@@ -274,7 +270,7 @@ fun IrRemoteScreen(
     }
 }
 
-/** 内置键表、自定义码、Pronto 码三种来源的内容，和它们共用的三条说明。 */
+/** 内置键表、自定义码、Pronto 码三种来源的内容。 */
 @Composable
 private fun BuiltInContent(mode: IrMode, state: IrRemoteUiState, actions: IrRemoteActions) {
     val gap = ToolboxDimens.SectionGapCompact
@@ -295,16 +291,6 @@ private fun BuiltInContent(mode: IrMode, state: IrRemoteUiState, actions: IrRemo
     ) {
         NoteBar(text = stringResource(R.string.irremote_failure, it), tone = NoteTone.Caution)
     }
-    NoteBar(
-        text = if (state.carrierRanges.isEmpty()) {
-            stringResource(R.string.irremote_ranges_none)
-        } else {
-            stringResource(R.string.irremote_ranges, formatRanges(state.carrierRanges))
-        },
-        label = stringResource(R.string.irremote_ranges_label),
-    )
-    NoteBar(text = stringResource(R.string.irremote_limits), label = stringResource(R.string.ui_note_limit))
-    NoteBar(text = stringResource(R.string.irremote_usage), label = stringResource(R.string.ui_note_usage))
 }
 
 /**
@@ -371,28 +357,11 @@ private fun RemoteSection(state: IrRemoteUiState, actions: IrRemoteActions) {
     val block = state.remoteBlock
     val keysEnabled = block == null
     InstrumentPanel(containerColor = category.container, verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Row(
-            Modifier
-                .fillMaxWidth()
-                .heightIn(min = 28.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween,
-        ) {
-            // 标签可以用到右边状态以外的全部宽度，放不下才折行；状态贴右
-            StatusChip(
-                stringResource(R.string.irremote_profile_chip, profile.brand, profile.deviceKind, profileModel(profile.id)),
-                modifier = Modifier.weight(1f, fill = false),
-            )
-            Text(
-                text = if (state.sending) stringResource(R.string.irremote_sending) else "",
-                style = typography.bodyStrong,
-                color = category.onContainerSecondary,
-                textAlign = TextAlign.End,
-                modifier = Modifier
-                    .padding(start = 8.dp)
-                    .semantics { liveRegion = LiveRegionMode.Polite },
-            )
-        }
+        Text(
+            stringResource(R.string.irremote_profile_name, profile.brand, profile.deviceKind, profileModel(profile.id)),
+            style = typography.bodyStrong,
+            color = category.onContainerSecondary,
+        )
         if (block != null) {
             Text(blockText(block, state.carrierRanges), style = typography.bodyStrong, color = colors.ink)
         }
@@ -607,7 +576,6 @@ private fun CustomSection(state: IrRemoteUiState, actions: IrRemoteActions) {
         PatternReadings(pattern, pulses = false)
     }
     PlanNotes(state.customPlan, state.carrierRanges)
-    NoteBar(text = stringResource(R.string.irremote_custom_hint), label = stringResource(R.string.ui_note_usage))
 }
 
 /** 载波、时长两格（[pulses] 为 true 时再加脉冲数）；没有波形时显示「—」。 */
@@ -641,18 +609,6 @@ private fun PlanNotes(plan: Pair<SendPlan?, SendBlock?>?, ranges: List<IntRange>
     val (ok, block) = plan
     if (block != null) {
         NoteBar(text = blockText(block, ranges), label = stringResource(R.string.irremote_block_label), tone = NoteTone.Caution)
-    }
-    val from = ok?.snappedFromHz
-    if (ok != null && from != null) {
-        NoteBar(
-            text = stringResource(
-                R.string.irremote_snapped,
-                formatCarrier(from),
-                formatCarrier(ok.pattern.carrierHz),
-                formatShiftPercent(from, ok.pattern.carrierHz),
-            ),
-            label = stringResource(R.string.irremote_ranges_label),
-        )
     }
 }
 
@@ -809,7 +765,6 @@ private fun ProntoSection(state: IrRemoteUiState, actions: IrRemoteActions) {
         PatternReadings((state.pronto as? ProntoResult.Ok)?.pattern, pulses = true)
     }
     PlanNotes(state.prontoPlan, state.carrierRanges)
-    NoteBar(text = stringResource(R.string.irremote_pronto_note), label = stringResource(R.string.ui_note_usage))
 }
 
 @Composable

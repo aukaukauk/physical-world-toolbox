@@ -79,6 +79,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -88,6 +89,7 @@ import dev.toolbox.ui.haptics.LocalToolboxHaptics
 import dev.toolbox.ui.haptics.SelectionHaptic
 import dev.toolbox.ui.haptics.rememberChangeHaptic
 import dev.toolbox.ui.haptics.rememberSelectionHaptic
+import dev.toolbox.ui.theme.ToolboxDimens
 import dev.toolbox.ui.theme.ToolboxTheme
 import dev.toolbox.ui.theme.addSmoothRoundRect
 import dev.toolbox.ui.theme.headingLineBreak
@@ -225,13 +227,71 @@ fun StepperRow(
     }
 }
 
+/**
+ * 一行紧凑步进：左边名称（下面可带一句小字），右边「− 读数 +」。
+ * 一张卡里并列调两三个量时用，比 [StepperRow] 矮得多；按钮 48 dp，长按连发、每走一格一下触感与 [StepperRow] 相同。
+ */
+@Composable
+fun CompactStepperRow(
+    label: String,
+    value: String,
+    onDecrement: () -> Unit,
+    onIncrement: () -> Unit,
+    modifier: Modifier = Modifier,
+    unit: String? = null,
+    caption: String? = null,
+    canDecrement: Boolean = true,
+    canIncrement: Boolean = true,
+    decrementContentDescription: String = stringResource(R.string.ui_decrease),
+    incrementContentDescription: String = stringResource(R.string.ui_increase),
+) {
+    val colors = ToolboxTheme.colors
+    val typography = ToolboxTheme.typography
+    val stepHaptic = rememberChangeHaptic(value, HapticKind.STEP, "CompactStepperRow")
+    Row(
+        modifier = modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(label, style = typography.bodyStrong.headingLineBreak(), color = colors.ink)
+            if (caption != null) Text(caption, style = typography.note, color = colors.inkSecondary)
+        }
+        StepButton(ToolboxIcons.Minus, decrementContentDescription, canDecrement, size = CompactStepSize, iconSize = 22.dp) {
+            stepHaptic.noteAction()
+            onDecrement()
+        }
+        Box(
+            modifier = Modifier
+                .widthIn(min = 76.dp)
+                .semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite },
+            contentAlignment = Alignment.Center,
+        ) {
+            HeroReading(value, unit, style = typography.readingCard, unitStyle = typography.unitMedium, keepHeight = false)
+        }
+        StepButton(ToolboxIcons.Plus, incrementContentDescription, canIncrement, size = CompactStepSize, iconSize = 22.dp) {
+            stepHaptic.noteAction()
+            onIncrement()
+        }
+    }
+}
+
+private val CompactStepSize = ToolboxDimens.MinTouchTarget
+
 /** 长按连发：按住多久开始连发、起始间隔、最短间隔。 */
 private const val RepeatDelayMillis = 400L
 private const val RepeatStartMillis = 100L
 private const val RepeatFastestMillis = 30L
 
 @Composable
-private fun StepButton(icon: ImageVector, contentDescription: String, enabled: Boolean, onStep: () -> Unit) {
+private fun StepButton(
+    icon: ImageVector,
+    contentDescription: String,
+    enabled: Boolean,
+    size: Dp = 56.dp,
+    iconSize: Dp = 26.dp,
+    onStep: () -> Unit,
+) {
     val colors = ToolboxTheme.colors
     val step by rememberUpdatedState(onStep)
     val isEnabled by rememberUpdatedState(enabled)
@@ -242,7 +302,7 @@ private fun StepButton(icon: ImageVector, contentDescription: String, enabled: B
     val fg by animateColorAsState(if (enabled) colors.onInk else colors.inkSecondary, ToolboxTheme.motion.controlColor(), label = "step-fg")
     Box(
         modifier = Modifier
-            .size(56.dp)
+            .size(size)
             .semantics {
                 role = Role.Button
                 this.contentDescription = contentDescription
@@ -279,7 +339,7 @@ private fun StepButton(icon: ImageVector, contentDescription: String, enabled: B
             .background(bg),
         contentAlignment = Alignment.Center,
     ) {
-        Icon(icon, contentDescription = null, tint = fg, modifier = Modifier.size(26.dp))
+        Icon(icon, contentDescription = null, tint = fg, modifier = Modifier.size(iconSize))
     }
 }
 

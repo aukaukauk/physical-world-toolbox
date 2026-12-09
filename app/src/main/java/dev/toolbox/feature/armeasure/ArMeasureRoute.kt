@@ -380,7 +380,6 @@ private fun MessagePanel(title: String?, text: String, action: String? = null, o
     val colors = ToolboxTheme.colors
     val typography = ToolboxTheme.typography
     InstrumentPanel(containerColor = category.container, verticalArrangement = Arrangement.spacedBy(14.dp)) {
-        StatusChip(stringResource(R.string.tool_ar_measure_tag))
         if (title != null) Text(title, style = typography.cardTitle, color = colors.ink)
         Text(text, style = typography.body, color = colors.ink)
         if (action != null) {

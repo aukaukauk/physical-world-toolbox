@@ -44,7 +44,7 @@ enum class ToolId {
  * 工具目录里的一条。只有数据，不含任何界面类型。
  *
  * @property name 工具名（工具页标题）。
- * @property blurb 分类页卡片上的一行说明。可能是空字符串：新稿里有的卡片只有 [tag]（Wi-Fi RTT 测距）。
+ * @property blurb 分类页卡片上的一行说明。不能为空。
  * @property directions 测量 / 输出；NFC 两者都有。分类页的分栏不看它，见 [ToolSection]。
  * @property permissions 进入工具就需要的权限。
  * @property optionalPermissions 只有用到某个功能时才需要的权限（例如指南针的真北需要大致位置、曝光表用相机时）。
@@ -52,7 +52,6 @@ enum class ToolId {
  *   数据源页的「用到它的工具」按新稿单独列，见 [ToolCatalog.usingSource]。
  * @property requires 硬件要求，全部满足才算本机支持；见 [HardwareRequirement]。
  * @property implemented 是否已实现（有页面、可点进去）。没实现的在分类页标「待做」，不可点。
- * @property tag 卡片上说明文字前的小标签（「需气压计」「需 ARCore」）；没有为 null。
  * @property cardName 卡片上和工具页标题不一样时的名称（水平仪的卡片写「水平仪 / 倾角仪」）；一样时为 null。
  */
 data class Tool(
@@ -66,7 +65,6 @@ data class Tool(
     val sources: List<DataSourceId> = emptyList(),
     val requires: List<HardwareRequirement> = emptyList(),
     val implemented: Boolean = false,
-    @StringRes val tag: Int? = null,
     @StringRes val cardName: Int? = null,
 ) {
     /** 卡片上显示的名称。 */
