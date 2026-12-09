@@ -39,6 +39,7 @@ import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.stringArrayResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
@@ -60,33 +61,30 @@ import dev.toolbox.core.nav.AppNavigator
 import dev.toolbox.feature.irlibrary.IrLibraryActions
 import dev.toolbox.feature.irlibrary.IrLibraryContent
 import dev.toolbox.feature.irlibrary.IrLibraryUiState
+import dev.toolbox.feature.irlibrary.LibrarySignalPanel
 import dev.toolbox.feature.irlibrary.libraryBarSpec
 import dev.toolbox.feature.irlibrary.rememberIrLibraryActions
 import dev.toolbox.feature.irlibrary.rememberIrLibraryViewModel
 import dev.toolbox.ui.color
 import dev.toolbox.ui.components.ControlCard
-import dev.toolbox.ui.components.FollowedBy
 import dev.toolbox.ui.components.InfoSheet
 import dev.toolbox.ui.components.InfoSheetRow
 import dev.toolbox.ui.components.InstrumentPanel
-import dev.toolbox.ui.components.NoteBar
-import dev.toolbox.ui.components.NoteTone
-import dev.toolbox.ui.components.OptionGroup
 import dev.toolbox.ui.components.PrimaryActionButton
+import dev.toolbox.ui.components.ScrollingOptionGroup
 import dev.toolbox.ui.components.SegmentedToggle
-import dev.toolbox.ui.components.SwapPane
 import dev.toolbox.ui.components.ToolActionRow
 import dev.toolbox.ui.components.ToolScaffold
 import dev.toolbox.ui.theme.ToolboxDimens
 import dev.toolbox.ui.theme.ToolboxTheme
 
-/** 红外遥控入口。签名固定，导航图直接调用。 */
+/** 红外发射入口。签名固定，导航图直接调用。 */
 @Composable
 fun IrRemoteRoute(nav: AppNavigator) {
     val context = LocalContext.current
     val vm = appViewModel { IrRemoteViewModel(context) }
     val state by vm.state.collectAsStateWithLifecycle()
-    // 「导入」这一来源：已导入的遥控器
+    // 「文件」这一来源：已导入的遥控器
     val libraryVm = rememberIrLibraryViewModel()
     val clipLabel = stringResource(R.string.irremote_clip_label)
     val library by libraryVm.state.collectAsStateWithLifecycle()
@@ -116,7 +114,7 @@ fun IrRemoteRoute(nav: AppNavigator) {
         actions = IrRemoteActions(
             onBack = { if (inImportedRemote) libraryVm.closeRemote() else nav.back() },
             onSelectMode = { mode ->
-                // 离开「导入」时让它那一边停下；「自定义」这一边由 selectMode 自己停
+                // 离开「文件」时让它那一边停下；「手动」这一边由 selectMode 自己停
                 if (mode != IrMode.LIBRARY) libraryVm.stopAll()
                 vm.selectMode(mode)
             },
@@ -149,11 +147,11 @@ data class IrRemoteActions(
 }
 
 /**
- * 红外遥控页面（无状态）。最上面一排切换码的来源：导入的遥控器文件、自己填的码。
- * 「导入」的内容在 [IrLibraryContent]：打开某个导入的遥控器后来源切换收起，返回才回到列表。
- * 「自定义」：选协议填地址和命令，或者选 Pronto 粘贴一段码，底部「发送」。
+ * 红外发射页面（无状态）。最上面是信号图，下面一排切换码的来源：自己填的码（手动）、导入的遥控器文件（文件）。
+ * 「文件」的内容在 [IrLibraryContent]：打开某个导入的遥控器后来源切换收起，返回才回到列表。
+ * 「手动」：选协议填地址和命令，或者选 Pronto 粘贴一段码，底部「发送」。
  *
- * @param library 「导入」这一来源的状态；[libraryActions] 是它的回调。
+ * @param library 「文件」这一来源的状态；[libraryActions] 是它的回调。
  */
 @Composable
 fun IrRemoteScreen(
@@ -203,8 +201,14 @@ fun IrRemoteScreen(
         }
         val motion = ToolboxTheme.motion
         val gap = ToolboxDimens.SectionGapCompact
+        // 最上面是主读数区（这一来源的信号图），来源切换在它下面。
         // 来源切换和下面的内容放在同一个子项里：切换收起时连它下面的间距一起收，页面不留一道空隙
         Column(Modifier.fillMaxWidth()) {
+            when (state.mode) {
+                IrMode.CUSTOM -> CustomSignalPanel(state, actions.onCopy)
+                IrMode.LIBRARY -> LibrarySignalPanel(library, libraryActions.onCopy)
+            }
+            Spacer(Modifier.height(gap))
             AnimatedVisibility(visible = !inImportedRemote, enter = motion.expandEnter(), exit = motion.collapseExit()) {
                 Column {
                     SegmentedToggle(
@@ -224,8 +228,8 @@ fun IrRemoteScreen(
             ) { mode ->
                 Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(gap)) {
                     when (mode) {
-                        IrMode.LIBRARY -> IrLibraryContent(library, libraryActions)
                         IrMode.CUSTOM -> CustomContent(state, actions)
+                        IrMode.LIBRARY -> IrLibraryContent(library, libraryActions)
                     }
                 }
             }
@@ -247,13 +251,13 @@ private fun barSpec(
     library: IrLibraryUiState,
     libraryActions: IrLibraryActions,
 ): BarSpec? = when (state.mode) {
-    IrMode.LIBRARY -> libraryBarSpec(library, libraryActions)?.let { BarSpec(it.text, it.onClick, it.enabled) }
     IrMode.CUSTOM -> BarSpec(
         if (state.sending) R.string.irremote_sending_button else R.string.irremote_send,
         actions.onSend,
         enabled = state.canSend,
         active = state.sending,
     )
+    IrMode.LIBRARY -> libraryBarSpec(library, libraryActions)?.let { BarSpec(it.text, it.onClick, it.enabled) }
 }
 
 @Composable
@@ -279,94 +283,115 @@ private fun BottomBar(bar: BarSpec) {
 /** 格式（八种协议和 Pronto）一张卡；下面按格式换成「地址和命令」或「Pronto 码」；发不了、发射失败时再接一条说明。 */
 @Composable
 private fun CustomContent(state: IrRemoteUiState, actions: IrRemoteActions) {
-    val gap = ToolboxDimens.SectionGapCompact
-    val motion = ToolboxTheme.motion
     val protocolNames = stringArrayResource(R.array.irremote_protocols)
-    // 发射失败、发不了的原因写在主读数区最下面一行
-    val block = state.plan?.second
-    val note = when {
-        state.failure != null -> stringResource(R.string.irremote_failure, state.failure)
-        block != null -> stringResource(R.string.irremote_block_note, blockText(block, state.carrierRanges))
-        else -> null
+    val prontoName = stringResource(R.string.irremote_format_pronto)
+    val motion = ToolboxTheme.motion
+    ControlCard(description = stringResource(R.string.irremote_encode_description)) {
+        ScrollingOptionGroup(
+            labels = FORMATS.map { if (it is CustomFormat.Protocol) protocolNames[it.protocol.ordinal] else prontoName },
+            selectedIndex = FORMATS.indexOf(state.format),
+            onSelect = { actions.onFormat(FORMATS[it]) },
+        )
+        // 协议和 Pronto 之间切换时交叉淡入淡出；协议之间切换不过渡，只换位数
+        AnimatedContent(
+            targetState = state.pronto,
+            modifier = Modifier.fillMaxWidth(),
+            transitionSpec = { motion.contentSwap() },
+            label = "irremote-format",
+        ) { pronto ->
+            if (pronto) ProntoInputs(state, actions) else FieldInputs(state.custom, actions)
+        }
     }
+}
+
+/** 「手动」的主读数区：正在填的码画成信号图；发射失败、发不了的原因写在最下面一行。 */
+@Composable
+private fun CustomSignalPanel(state: IrRemoteUiState, onCopy: (String) -> Unit) {
+    val protocolNames = stringArrayResource(R.array.irremote_protocols)
+    val block = state.plan?.second
     SignalPanel(
         view = state.signal,
         protocol = if (state.pronto) stringResource(R.string.irremote_format_pronto) else protocolNames[state.custom.protocol.ordinal],
-        onCopy = actions.onCopy,
-        note = note,
-        segmented = !state.pronto,
+        onCopy = onCopy,
+        note = when {
+            state.failure != null -> stringResource(R.string.irremote_failure, state.failure)
+            block != null -> stringResource(R.string.irremote_block_note, blockText(block, state.carrierRanges))
+            else -> null
+        },
     )
-    FormatCard(state.format, actions.onFormat)
-    // 协议和 Pronto 之间切换时两张卡交叉淡入淡出；协议之间切换不过渡，只换位数
-    AnimatedContent(
-        targetState = state.pronto,
-        modifier = Modifier.fillMaxWidth(),
-        transitionSpec = { motion.contentSwap() },
-        label = "irremote-format",
-    ) { pronto ->
-        SwapPane(gap) {
-            if (pronto) ProntoCard(state, actions) else FieldsCard(state.custom, actions)
-        }
-    }
 }
 
-/** 三排选项：NEC、NEC 扩展、Pronto / 三星 32、RC5、RC6 / 索尼 12、15、20（见 [FORMAT_ROWS]）。 */
+/** 地址和命令并排两格；哪一格填得不对，下面一行说明。十六进制，前缀「0x」画在框里。 */
 @Composable
-private fun FormatCard(selected: CustomFormat, onFormat: (CustomFormat) -> Unit) {
-    val protocolNames = stringArrayResource(R.array.irremote_protocols)
-    val prontoName = stringResource(R.string.irremote_format_pronto)
-    ControlCard(title = stringResource(R.string.irremote_format_title)) {
-        FORMAT_ROWS.forEach { row ->
-            OptionGroup(
-                labels = row.map { if (it is CustomFormat.Protocol) protocolNames[it.protocol.ordinal] else prontoName },
-                selectedIndex = row.indexOf(selected),
-                onSelect = { onFormat(row[it]) },
+private fun FieldInputs(custom: CustomCodeInput, actions: IrRemoteActions) {
+    val addressLabel = stringResource(R.string.irremote_address)
+    val commandLabel = stringResource(R.string.irremote_command)
+    val error = fieldError(addressLabel, custom.addressResult, custom.base, custom.addressBits)
+        ?: fieldError(commandLabel, custom.commandResult, custom.base, custom.commandBits)
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(horizontalArrangement = Arrangement.spacedBy(ToolboxDimens.GridGap)) {
+            // 换进制时 ViewModel 把值改写成新进制，输入框跟着重建
+            key(custom.base) {
+                NumberField(
+                    label = addressLabel,
+                    text = custom.address,
+                    base = custom.base,
+                    bits = custom.addressBits,
+                    failed = custom.addressResult.isError,
+                    onText = actions.onAddress,
+                    modifier = Modifier.weight(1f),
+                )
+                NumberField(
+                    label = commandLabel,
+                    text = custom.command,
+                    base = custom.base,
+                    bits = custom.commandBits,
+                    failed = custom.commandResult.isError,
+                    onText = actions.onCommand,
+                    modifier = Modifier.weight(1f),
+                )
+            }
+        }
+        if (error != null) {
+            Text(
+                error,
+                style = ToolboxTheme.typography.label,
+                color = ToolboxTheme.colors.alert,
+                modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
             )
         }
     }
 }
 
+private val FieldResult.isError: Boolean get() = this is FieldResult.Invalid || this is FieldResult.OutOfRange
+
+/** 一格填得不对时的说明：「命令超出范围，最大 0x7F（127）」。填得对或没填为 null。 */
 @Composable
-private fun FieldsCard(custom: CustomCodeInput, actions: IrRemoteActions) {
-    ControlCard(title = stringResource(R.string.irremote_fields_title)) {
-        OptionGroup(
-            labels = stringArrayResource(R.array.irremote_bases).toList(),
-            selectedIndex = custom.base.ordinal,
-            onSelect = { actions.onBase(NumberBase.entries[it]) },
+private fun fieldError(label: String, result: FieldResult, base: NumberBase, bits: Int): String? {
+    val reason = when (result) {
+        is FieldResult.Ok, FieldResult.Empty -> return null
+        FieldResult.Invalid -> stringResource(
+            if (base == NumberBase.HEX) R.string.irremote_field_invalid_hex else R.string.irremote_field_invalid_dec,
         )
-        // 换进制时 ViewModel 把值改写成新进制，输入框跟着重建
-        key(custom.base) {
-            NumberField(
-                label = stringResource(R.string.irremote_address),
-                text = custom.address,
-                base = custom.base,
-                bits = custom.addressBits,
-                result = custom.addressResult,
-                onText = actions.onAddress,
-            )
-            NumberField(
-                label = stringResource(R.string.irremote_command),
-                text = custom.command,
-                base = custom.base,
-                bits = custom.commandBits,
-                result = custom.commandResult,
-                onText = actions.onCommand,
-            )
-        }
+        is FieldResult.OutOfRange -> stringResource(
+            R.string.irremote_field_out_of_range,
+            formatField(result.max, NumberBase.HEX, bits),
+            result.max,
+        )
     }
+    return stringResource(R.string.irremote_field_error, label, reason)
 }
 
 @Composable
-private fun ProntoCard(state: IrRemoteUiState, actions: IrRemoteActions) {
-    val colors = ToolboxTheme.colors
-    ControlCard(title = stringResource(R.string.irremote_pronto_title)) {
+private fun ProntoInputs(state: IrRemoteUiState, actions: IrRemoteActions) {
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         ProntoField(state.prontoText, actions.onProntoText)
         val result = state.prontoResult
         if (result is ProntoResult.Error) {
             Text(
                 stringResource(R.string.irremote_pronto_error, result.reason),
                 style = ToolboxTheme.typography.label,
-                color = colors.alert,
+                color = ToolboxTheme.colors.alert,
                 modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
             )
         }
@@ -385,15 +410,16 @@ private fun blockText(block: SendBlock, ranges: List<IntRange>): String = when (
     is SendBlock.Invalid -> stringResource(R.string.irremote_block_invalid, block.problems.joinToString("；"))
 }
 
-/** 地址或命令的一行输入：标题、范围、输入框、错误提示。 */
+/** 地址或命令的一格：上面一个小标题，下面浅灰底的输入框，空着时框里写能填的范围（「00–FF」）；填错了框变浅红。 */
 @Composable
 private fun NumberField(
     label: String,
     text: String,
     base: NumberBase,
     bits: Int,
-    result: FieldResult,
+    failed: Boolean,
     onText: (String) -> Unit,
+    modifier: Modifier = Modifier,
 ) {
     val colors = ToolboxTheme.colors
     val typography = ToolboxTheme.typography
@@ -403,36 +429,17 @@ private fun NumberField(
     LaunchedEffect(field) {
         snapshotFlow { field.text.toString() }.collect { update(it) }
     }
-    val error: String? = when (result) {
-        is FieldResult.Ok, FieldResult.Empty -> null
-        FieldResult.Invalid -> stringResource(
-            if (base == NumberBase.HEX) R.string.irremote_field_invalid_hex else R.string.irremote_field_invalid_dec,
-        )
-        is FieldResult.OutOfRange -> stringResource(
-            R.string.irremote_field_out_of_range,
-            formatField(result.max, NumberBase.HEX, bits),
-            result.max,
-        )
-    }
-    val description = "$label，${stringResource(R.string.irremote_field_bits, bits, formatRange(bits))}"
-    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            // 项目名先排、保持完整，位数和范围用剩下的宽度，放不下时在右边折行
-            Text(label, style = typography.bodyStrong, color = colors.ink, modifier = Modifier.padding(end = 8.dp))
-            Text(
-                stringResource(R.string.irremote_field_bits, bits, formatRange(bits)),
-                style = typography.label,
-                color = colors.inkSecondary,
-                textAlign = TextAlign.End,
-                modifier = Modifier.weight(1f),
-            )
-        }
+    val max = IrFieldLimits.max(bits)
+    val hint = stringResource(R.string.irremote_field_hint_range, formatField(0, base, bits), formatField(max, base, bits))
+    val description = stringResource(R.string.irremote_field_description, label, formatRange(bits))
+    Column(modifier, verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Text(label, style = typography.label, color = colors.inkSecondary, modifier = Modifier.clearAndSetSemantics {})
         Row(
             Modifier
                 .fillMaxWidth()
                 .clip(ToolboxTheme.shapes.card)
-                .background(if (error != null) colors.alert.copy(alpha = 0.12f) else colors.track)
-                .padding(horizontal = 16.dp, vertical = 14.dp),
+                .background(if (failed) colors.alert.copy(alpha = 0.12f) else colors.track)
+                .padding(horizontal = 14.dp, vertical = 14.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             if (base == NumberBase.HEX) {
@@ -441,11 +448,7 @@ private fun NumberField(
             }
             Box(Modifier.weight(1f)) {
                 if (field.text.isEmpty()) {
-                    Text(
-                        stringResource(if (base == NumberBase.HEX) R.string.irremote_field_hint_hex else R.string.irremote_field_hint_dec),
-                        style = typography.readingRow,
-                        color = colors.inkSecondary,
-                    )
+                    Text(hint, style = typography.readingRow, color = colors.inkSecondary.copy(alpha = 0.6f), maxLines = 1)
                 }
                 BasicTextField(
                     state = field,
@@ -465,9 +468,6 @@ private fun NumberField(
                         .semantics { contentDescription = description },
                 )
             }
-        }
-        if (error != null) {
-            Text(error, style = typography.label, color = colors.alert, modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
         }
     }
 }
@@ -558,11 +558,11 @@ private fun IrPreviewFrame(state: IrRemoteUiState) {
     }
 }
 
-@Preview(name = "自定义 · NEC · 还没填", widthDp = 390, heightDp = 1100)
+@Preview(name = "手动 · NEC · 还没填", widthDp = 390, heightDp = 1100)
 @Composable
 private fun IrRemoteCustomEmptyPreview() = IrPreviewFrame(IrRemoteUiState(carrierRanges = PreviewRanges, mode = IrMode.CUSTOM))
 
-@Preview(name = "自定义 · 索尼 12 · 命令越界", widthDp = 390, heightDp = 1100)
+@Preview(name = "手动 · 索尼 12 · 命令越界", widthDp = 390, heightDp = 1100)
 @Composable
 private fun IrRemoteCustomPreview() = IrPreviewFrame(
     IrRemoteUiState(
@@ -572,17 +572,17 @@ private fun IrRemoteCustomPreview() = IrPreviewFrame(
     ),
 )
 
-@Preview(name = "自定义 · 十进制 · 有效 · 360 dp 大字", widthDp = 360, heightDp = 1400, fontScale = 1.3f)
+@Preview(name = "手动 · NEC 扩展 · 360 dp 大字", widthDp = 360, heightDp = 1400, fontScale = 1.3f)
 @Composable
 private fun IrRemoteCustomDecPreview() = IrPreviewFrame(
     IrRemoteUiState(
         carrierRanges = PreviewRanges,
         mode = IrMode.CUSTOM,
-        custom = CustomCodeInput(protocol = IrProtocol.NEC_EXTENDED, base = NumberBase.DEC, address = "51178", command = "23"),
+        custom = CustomCodeInput(protocol = IrProtocol.NEC_EXTENDED, address = "C7EA", command = "17"),
     ),
 )
 
-@Preview(name = "自定义 · 只有 40 kHz 频点，发不了", widthDp = 390, heightDp = 1100)
+@Preview(name = "手动 · 只有 40 kHz 频点，发不了", widthDp = 390, heightDp = 1100)
 @Composable
 private fun IrRemoteBlockedPreview() = IrPreviewFrame(
     IrRemoteUiState(

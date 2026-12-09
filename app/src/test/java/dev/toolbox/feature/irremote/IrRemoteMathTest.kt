@@ -141,8 +141,8 @@ class IrRemoteMathTest {
     }
 
     @Test
-    fun `every protocol and pronto appear exactly once in the format rows`() {
-        val listed = FORMAT_ROWS.flatten()
+    fun `every protocol and pronto appear exactly once in the format list`() {
+        val listed = FORMATS
         val protocols = listed.filterIsInstance<CustomFormat.Protocol>().map { it.protocol }
         assertEquals(IrProtocol.entries.toSet(), protocols.toSet())
         assertEquals(protocols.size, protocols.toSet().size)

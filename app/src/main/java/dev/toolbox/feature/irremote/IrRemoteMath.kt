@@ -122,10 +122,16 @@ sealed interface CustomFormat {
  * 格式选项分三排：NEC 两种和 Pronto 一排，三星和 RC5 / RC6 一排，索尼三种一排。
  * 每种协议必须出现在某一排里（单元测试核对），以后加协议时要记得放进去。
  */
-val FORMAT_ROWS: List<List<CustomFormat>> = listOf(
-    listOf(CustomFormat.Protocol(IrProtocol.NEC), CustomFormat.Protocol(IrProtocol.NEC_EXTENDED), CustomFormat.Pronto),
-    listOf(CustomFormat.Protocol(IrProtocol.SAMSUNG32), CustomFormat.Protocol(IrProtocol.RC5), CustomFormat.Protocol(IrProtocol.RC6_MODE0)),
-    listOf(CustomFormat.Protocol(IrProtocol.SONY12), CustomFormat.Protocol(IrProtocol.SONY15), CustomFormat.Protocol(IrProtocol.SONY20)),
+val FORMATS: List<CustomFormat> = listOf(
+    CustomFormat.Protocol(IrProtocol.NEC),
+    CustomFormat.Protocol(IrProtocol.NEC_EXTENDED),
+    CustomFormat.Protocol(IrProtocol.SAMSUNG32),
+    CustomFormat.Protocol(IrProtocol.SONY12),
+    CustomFormat.Protocol(IrProtocol.SONY15),
+    CustomFormat.Protocol(IrProtocol.SONY20),
+    CustomFormat.Protocol(IrProtocol.RC5),
+    CustomFormat.Protocol(IrProtocol.RC6_MODE0),
+    CustomFormat.Pronto,
 )
 
 // ── Pronto ──

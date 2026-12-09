@@ -47,8 +47,8 @@ import dev.toolbox.ui.theme.ToolboxDimens
 import dev.toolbox.ui.theme.ToolboxTheme
 
 /**
- * 「导入」这一来源的 ViewModel。由红外遥控页创建，和「自定义」的 ViewModel 各用各的发射头句柄、
- * 各排各的队；换来源时红外遥控页会先让离开的那一边停下。
+ * 「文件」这一来源的 ViewModel。由红外发射页创建，和「手动」的 ViewModel 各用各的发射头句柄、
+ * 各排各的队；换来源时红外发射页会先让离开的那一边停下。
  */
 @Composable
 internal fun rememberIrLibraryViewModel(): IrLibraryViewModel {
@@ -64,7 +64,7 @@ internal fun rememberIrLibraryViewModel(): IrLibraryViewModel {
     }
 }
 
-/** 把 ViewModel 和系统文件选择器接成页面回调。顶栏返回、系统返回键由红外遥控页处理。 */
+/** 把 ViewModel 和系统文件选择器接成页面回调。顶栏返回、系统返回键由红外发射页处理。 */
 @Composable
 internal fun rememberIrLibraryActions(vm: IrLibraryViewModel): IrLibraryActions {
     val context = LocalContext.current
@@ -90,7 +90,7 @@ internal fun rememberIrLibraryActions(vm: IrLibraryViewModel): IrLibraryActions 
     }
 }
 
-/** 「导入」这一来源的回调，打包成一个对象，预览里用 [IrLibraryActions.Noop]。 */
+/** 「文件」这一来源的回调，打包成一个对象，预览里用 [IrLibraryActions.Noop]。 */
 data class IrLibraryActions(
     val onImport: () -> Unit,
     val onOpenRemote: (String) -> Unit,
@@ -104,8 +104,8 @@ data class IrLibraryActions(
 }
 
 /**
- * 红外遥控页里「导入」这一来源的内容（无状态）。两层：已导入的遥控器列表 → 打开的遥控器（按键格）。
- * 顶栏、说明卡、没有红外头时的提示和底栏都由红外遥控页画；底栏放什么见 [libraryBarSpec]。
+ * 红外发射页里「文件」这一来源的内容（无状态）。两层：已导入的遥控器列表 → 打开的遥控器（按键格）。
+ * 顶栏、说明卡、没有红外头时的提示和底栏都由红外发射页画；底栏放什么见 [libraryBarSpec]。
  */
 @Composable
 internal fun IrLibraryContent(state: IrLibraryUiState, actions: IrLibraryActions, modifier: Modifier = Modifier) {
@@ -140,7 +140,7 @@ internal fun IrLibraryContent(state: IrLibraryUiState, actions: IrLibraryActions
  */
 internal data class LibraryBarSpec(val text: Int, val onClick: () -> Unit, val enabled: Boolean = true)
 
-/** 「导入」这一来源的底栏放什么：列表这一层是「导入文件」，打开的遥控器里没有底栏，返回 null。 */
+/** 「文件」这一来源的底栏放什么：列表这一层是「导入文件」，打开的遥控器里没有底栏，返回 null。 */
 internal fun libraryBarSpec(state: IrLibraryUiState, actions: IrLibraryActions): LibraryBarSpec? =
     if (state.open != null) {
         null
@@ -271,7 +271,7 @@ internal fun previewOpenRemote(ranges: List<IntRange> = PreviewRanges): OpenRemo
     return buildOpenRemote(PreviewEntries[0], signals, hasEmitter = true, ranges = ranges)
 }
 
-/** 预览整页：红外遥控页停在「导入」这一来源上。 */
+/** 预览整页：红外发射页停在「文件」这一来源上。 */
 @Composable
 internal fun IrLibraryPreviewFrame(state: IrLibraryUiState) {
     ToolboxTheme(reducedMotion = true) {
@@ -330,7 +330,7 @@ private fun IrLibraryKeysPreview() = IrLibraryPreviewFrame(
         index = LibraryIndex(PreviewEntries),
         open = previewOpenRemote(listOf(36_000..40_000)),
         sendingSignal = 1,
-        lastSignal = 1,
+        lastSent = previewOpenRemote(listOf(36_000..40_000)).let { LastSent(it.id, it.title, it.signals[1]) },
     ),
 )
 
@@ -342,7 +342,7 @@ private fun IrLibraryLargeFontPreview() = IrLibraryPreviewFrame(
         loaded = true,
         index = LibraryIndex(PreviewEntries),
         open = previewOpenRemote(),
-        lastSignal = 0,
+        lastSent = previewOpenRemote().let { LastSent(it.id, it.title, it.signals[0]) },
         failure = "IllegalArgumentException",
     ),
 )

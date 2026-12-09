@@ -4,42 +4,29 @@
     <string name="irremote_show_info">查看说明卡</string>
     <string name="irremote_info_title">说明卡</string>
     <string name="irremote_close_info">关闭说明卡</string>
-    <string name="irremote_info_does">用手机的红外发射头发遥控信号。两种用法：导入遥控器文件（Flipper 的 .ir、IRDB 的 .csv），打开后点键就发；或者自己填码，选协议填地址和命令，也可以粘贴一段 Pronto 码。</string>
+    <string name="irremote_info_does">用手机的红外发射头发遥控信号。两种用法：「手动」选协议填地址和命令，或者粘贴一段 Pronto 码；「文件」导入遥控器文件（Flipper 的 .ir、IRDB 的 .csv），打开后点键就发。</string>
     <string name="irremote_info_range">正对设备，几米以内。载波要落在本机发射头公布的频段里，单个信号不能超过 2\u00A0秒。</string>
     <string name="irremote_info_caution">只能发不能收：手机没有红外接收头，不能「学习」原来的遥控器。应用不联网，也不自带码库；各家码库的许可不同，使用前自行确认，只在自己的设备上用。点一下发一次，按住不会连发。</string>
     <string name="irremote_info_failure">手机没有红外头；导入文件里的协议这一版不会发；协议、地址或命令填得不对；载波不在本机频段；没有对准、太远、隔着东西；阳光直射接收窗。空调那种每次发整套状态的码，导入后能原样发，但改不了温度。</string>
 
     <string-array name="irremote_modes">
-        <item>导入</item>
-        <item>自定义</item>
+        <item>手动</item>
+        <item>文件</item>
     </string-array>
 
     <!-- 没有红外头 -->
     <string name="irremote_no_emitter">本机缺少红外发射头，无法使用。带红外头的手机一般在顶部边框上有一个小小的黑色窗口。</string>
 
-    <!-- 自定义码 -->
-    <string name="irremote_format_title">格式</string>
+    <!-- 手动 -->
     <string name="irremote_format_pronto">Pronto</string>
 
     <!-- 主读数区的信号图 -->
-    <string name="irremote_frame_stats">%1$s\u00A0ms · %2$d\u00A0脉冲</string>
-    <string name="irremote_frame_stats_frames">%1$s\u00A0ms · %2$d\u00A0脉冲 · %3$d\u00A0帧</string>
-    <string name="irremote_seg_leader">前导</string>
-    <string name="irremote_seg_start">起始</string>
-    <string name="irremote_seg_toggle">翻转</string>
-    <string name="irremote_seg_address">地址 %1$s</string>
-    <string name="irremote_seg_address_low">地址低 %1$s</string>
-    <string name="irremote_seg_address_high">地址高 %1$s</string>
-    <string name="irremote_seg_inverse">反码 %1$s</string>
-    <string name="irremote_seg_extended">扩展 %1$s</string>
-    <string name="irremote_seg_command">命令 %1$s</string>
+    <string name="irremote_frame_millis">%1$s\u00A0ms</string>
+    <string name="irremote_caption_separator">" · "</string>
     <string name="irremote_copy_pronto">复制 Pronto</string>
     <string name="irremote_copied">已复制</string>
     <string name="irremote_clip_label">红外 Pronto 码</string>
-    <string name="irremote_signal_description">信号 %1$s，第一帧 %2$s</string>
-    <string name="irremote_signal_segments">，分段：%1$s</string>
     <string name="irremote_signal_empty_description">还没有可发的信号</string>
-    <string name="irremote_list_separator">、</string>
     <string name="irremote_sentence_separator">。</string>
     <string-array name="irremote_protocols">
         <item>NEC</item>
@@ -51,24 +38,19 @@
         <item>RC5</item>
         <item>RC6</item>
     </string-array>
-    <string name="irremote_fields_title">地址和命令</string>
-    <string-array name="irremote_bases">
-        <item>十六进制</item>
-        <item>十进制</item>
-    </string-array>
+    <string name="irremote_encode_description">编码</string>
     <string name="irremote_address">地址</string>
     <string name="irremote_command">命令</string>
-    <string name="irremote_field_bits">%1$d\u00A0位 · %2$s</string>
     <string name="irremote_field_invalid_hex">只能填十六进制数字 0–9、A–F</string>
     <string name="irremote_field_invalid_dec">只能填十进制数字 0–9</string>
+    <string name="irremote_field_hint_range">%1$s–%2$s</string>
+    <string name="irremote_field_description">%1$s，%2$s</string>
+    <string name="irremote_field_error">%1$s%2$s</string>
     <string name="irremote_field_out_of_range">超出范围，最大 0x%1$s（%2$d）</string>
-    <string name="irremote_field_hint_hex">十六进制</string>
-    <string name="irremote_field_hint_dec">十进制</string>
     <string name="irremote_send">发送</string>
     <string name="irremote_sending_button">发送中</string>
 
     <!-- Pronto -->
-    <string name="irremote_pronto_title">Pronto 码</string>
     <string name="irremote_pronto_hint">粘贴 0000 开头的 Pronto 十六进制码，四位一组，空格隔开</string>
     <string name="irremote_pronto_field">Pronto 码输入框</string>
     <string name="irremote_pronto_error">解析失败：%1$s</string>

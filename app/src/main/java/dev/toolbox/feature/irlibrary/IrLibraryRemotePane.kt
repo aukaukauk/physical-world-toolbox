@@ -24,12 +24,10 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import dev.toolbox.R
-import dev.toolbox.core.catalog.Category
 import dev.toolbox.feature.irremote.SignalPanel
 import dev.toolbox.feature.irremote.formatCarrier
 import dev.toolbox.feature.irremote.formatMillis
 import dev.toolbox.feature.irremote.formatRanges
-import dev.toolbox.ui.color
 import dev.toolbox.ui.components.ControlCard
 import dev.toolbox.ui.components.NoteBar
 import dev.toolbox.ui.components.NoteTone
@@ -38,14 +36,13 @@ import dev.toolbox.ui.components.pressable
 import dev.toolbox.ui.theme.ToolboxDimens
 import dev.toolbox.ui.theme.ToolboxTheme
 
-// 遥控器这一层：分类色读数区显示遥控器名和刚发的键（出错、文件丢了也在这里说），
-// 下面白卡片里是按键格，再下面是发不了的说明和「这个遥控器」卡片（来源文件、删除）。
+// 遥控器这一层（主读数区由红外发射页画在最上面，见 [LibrarySignalPanel]）：
+// 白卡片里是按键格，标题是遥控器名；再下面是发不了的说明和「这个遥控器」卡片（来源文件、删除）。
 
 @Composable
 internal fun RemotePane(state: IrLibraryUiState, open: OpenRemote, actions: IrLibraryActions) {
-    SentPanel(state, open, actions.onCopy)
     if (open.signals.isNotEmpty()) {
-        ControlCard(description = stringResource(R.string.irlibrary_keys_description)) {
+        ControlCard(title = open.title) {
             SignalGrid(state, open, actions.onSignal)
         }
     }
@@ -59,32 +56,26 @@ internal fun RemotePane(state: IrLibraryUiState, open: OpenRemote, actions: IrLi
 }
 
 /**
- * 主读数区：最上面是遥控器名和最近一次发出去的键（没发过是「—」），下面是这个键的信号图（[SignalPanel]）。
- * 没发过时协议标签写遥控器里最多的协议。发射失败、文件读不出来时最下面一行写原因。
+ * 「文件」的主读数区：最近一次发出去的键的信号图，键名放在第一行的深色标签里。回到列表也留着。
+ * 发射失败、打开的遥控器文件读不出来时，最下面一行写原因。
  */
 @Composable
-private fun SentPanel(state: IrLibraryUiState, open: OpenRemote, onCopy: (String) -> Unit) {
-    val category = Category.LIGHT_COLOR.color
-    val typography = ToolboxTheme.typography
-    val last = state.lastSignal?.let { open.signals.getOrNull(it) }
-    val raw = stringResource(R.string.irlibrary_raw_protocol)
-    val name = last?.name ?: stringResource(R.string.value_missing)
+internal fun LibrarySignalPanel(state: IrLibraryUiState, onCopy: (String) -> Unit) {
+    val last = state.lastSent
+    val signal = last?.signal
     SignalPanel(
-        view = remember(last) { last?.view() },
-        protocol = if (last != null) last.protocol ?: raw else open.protocol ?: raw,
+        view = remember(signal) { signal?.view() },
+        protocol = signal?.let { it.protocol ?: stringResource(R.string.irlibrary_raw_protocol) },
         onCopy = onCopy,
-        top = {
-            Text(open.title, style = typography.bodyStrong, color = category.onContainerSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text(name, style = typography.displayTitle, color = ToolboxTheme.colors.ink, maxLines = 2, overflow = TextOverflow.Ellipsis)
-        },
-        topDescription = if (last != null) {
-            stringResource(R.string.irlibrary_panel_sent_description, open.title, last.name)
+        name = signal?.name,
+        lead = if (last != null) {
+            stringResource(R.string.irlibrary_panel_sent_description, last.remoteTitle, last.signal.name)
         } else {
-            stringResource(R.string.irlibrary_panel_idle_description, open.title)
+            stringResource(R.string.irlibrary_panel_idle_description)
         },
         note = when {
             state.failure != null -> stringResource(R.string.irlibrary_failure, state.failure)
-            open.lost -> stringResource(R.string.irlibrary_lost)
+            state.open?.lost == true -> stringResource(R.string.irlibrary_lost)
             else -> null
         },
     )

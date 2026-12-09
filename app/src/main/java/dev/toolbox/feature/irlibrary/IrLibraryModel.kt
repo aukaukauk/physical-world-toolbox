@@ -10,7 +10,7 @@ import dev.toolbox.feature.irremote.signalView
 import dev.toolbox.ui.haptics.HapticKind
 import java.util.Locale
 
-// 红外遥控「导入」来源的界面状态和由它算出来的东西（每个键能不能发）。全是纯函数，测试和预览直接构造。
+// 红外发射「文件」来源的界面状态和由它算出来的东西（每个键能不能发）。全是纯函数，测试和预览直接构造。
 
 /** 一个键为什么发不了。 */
 sealed interface CellBlock {
@@ -207,7 +207,7 @@ fun noticeHaptic(fromSeq: Int, toSeq: Int, notice: LibraryNotice?): HapticKind? 
     if (notice != null && toSeq != fromSeq) notice.haptic else null
 
 /**
- * 红外遥控「导入」来源的界面状态（纯数据，预览里直接构造）。
+ * 红外发射「文件」来源的界面状态（纯数据，预览里直接构造）。
  *
  * @property loaded 索引读完了。
  * @property open 打开的遥控器；在列表这一层时为 null。
@@ -216,6 +216,9 @@ fun noticeHaptic(fromSeq: Int, toSeq: Int, notice: LibraryNotice?): HapticKind? 
  * @property failure 上一次发射失败时系统给的原因。
  * @property noticeSeq 每来一条新的 [notice] 加一；同样的结果再来一次也算新的，触感靠它认。
  */
+/** 最近一次发出去的键：在哪个遥控器里、是哪个信号。 */
+data class LastSent(val remoteId: String, val remoteTitle: String, val signal: SignalInfo)
+
 data class IrLibraryUiState(
     val hasEmitter: Boolean = true,
     val carrierRanges: List<IntRange> = emptyList(),
@@ -226,8 +229,8 @@ data class IrLibraryUiState(
     val noticeSeq: Int = 0,
     val open: OpenRemote? = null,
     val sendingSignal: Int? = null,
-    /** 打开这个遥控器后最近一次发出去的键（主读数区显示它），没发过为 null。 */
-    val lastSignal: Int? = null,
+    /** 最近一次发出去的键（主读数区画它）。回到列表、打开别的遥控器都留着；删掉它所在的遥控器时清掉。 */
+    val lastSent: LastSent? = null,
     val failure: String? = null,
     val deleteArmed: Boolean = false,
 ) {

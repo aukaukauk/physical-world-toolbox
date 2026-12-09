@@ -69,7 +69,7 @@ fun readImport(document: ImportDocument): ImportRead = try {
 }
 
 /**
- * 红外遥控的「导入」来源：已导入的遥控器列表，打开一个以后点键发送。
+ * 红外发射的「文件」来源：已导入的遥控器列表，打开一个以后点键发送。
  * 点键排进一个串行队列，同一时刻只发一段（`ConsumerIrManager.transmit` 一次只能发一段）。
  * 页面离开、退到后台时页面调用 [stopAll]。只在主线程调用。
  *
@@ -190,7 +190,6 @@ class IrLibraryViewModel(
             _state.update {
                 it.copy(
                     open = buildOpenRemote(entry, signals, it.hasEmitter, it.carrierRanges),
-                    lastSignal = null,
                     failure = null,
                     deleteArmed = false,
                     notice = null,
@@ -203,7 +202,7 @@ class IrLibraryViewModel(
     fun closeRemote() {
         stopAll()
         armJob?.cancel()
-        _state.update { it.copy(open = null, lastSignal = null, failure = null, deleteArmed = false) }
+        _state.update { it.copy(open = null, failure = null, deleteArmed = false) }
     }
 
     // ── 遥控器这一层 ──
@@ -225,7 +224,15 @@ class IrLibraryViewModel(
 
     private suspend fun sendSignal(index: Int) {
         val pattern = nextPattern(index) ?: return
-        _state.update { it.copy(sendingSignal = index, lastSignal = index, failure = null) }
+        _state.update { s ->
+            val open = s.open
+            val info = open?.signals?.getOrNull(index)
+            s.copy(
+                sendingSignal = index,
+                lastSent = if (open != null && info != null) LastSent(open.id, open.title, info) else s.lastSent,
+                failure = null,
+            )
+        }
         try {
             emitter.transmit(pattern)
         } catch (e: CancellationException) {
@@ -257,7 +264,13 @@ class IrLibraryViewModel(
         armJob?.cancel()
         stopAll()
         _state.update {
-            it.copy(index = it.index.withoutRemote(open.id), open = null, lastSignal = null, failure = null, deleteArmed = false)
+            it.copy(
+                index = it.index.withoutRemote(open.id),
+                open = null,
+                lastSent = it.lastSent?.takeIf { last -> last.remoteId != open.id },
+                failure = null,
+                deleteArmed = false,
+            )
                 .withNotice(LibraryNotice.Deleted(open.title))
         }
         persist()

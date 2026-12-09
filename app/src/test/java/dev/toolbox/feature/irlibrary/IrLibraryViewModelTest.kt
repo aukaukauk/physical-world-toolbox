@@ -247,16 +247,17 @@ class IrLibraryViewModelTest {
         assertEquals(4, vm.state.value.open?.signals?.size)
         vm.tapSignal(0)
         assertEquals(0, vm.state.value.sendingSignal)
-        assertEquals(0, vm.state.value.lastSignal)
+        assertEquals("Power", vm.state.value.lastSent?.signal?.name)
         advanceUntilIdle()
         assertEquals(listOf(power), emitter.patterns)
         assertNull(vm.state.value.sendingSignal)
-        // 发完了主读数区还留着刚发的键，回到列表再打开就清掉
-        assertEquals(0, vm.state.value.lastSignal)
-        val id = vm.state.value.open!!.id
+        // 发完了、回到列表，主读数区还留着刚发的键；删掉这个遥控器才清掉
         vm.closeRemote()
-        vm.openRemote(id)
-        assertNull(vm.state.value.lastSignal)
+        assertEquals("TV", vm.state.value.lastSent?.remoteTitle)
+        vm.openRemote(vm.state.value.remotes.single().id)
+        vm.deleteRemote()
+        vm.deleteRemote()
+        assertNull(vm.state.value.lastSent)
     }
 
     @Test

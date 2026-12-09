@@ -14,12 +14,12 @@ import kotlinx.coroutines.flow.update
 
 /**
  * 码从哪来：导入的遥控器文件，或者自己填的码（按协议填地址和命令，或者粘贴 Pronto 码）。顺序就是页面上切换条的顺序。
- * 「导入」这一来源的状态和发射在 `feature/irlibrary` 的 ViewModel 里，这里只记住选的是它。
+ * 「文件」这一来源的状态和发射在 `feature/irlibrary` 的 ViewModel 里，这里只记住选的是它。
  */
-enum class IrMode { LIBRARY, CUSTOM }
+enum class IrMode { CUSTOM, LIBRARY }
 
 /**
- * 红外遥控的界面状态（纯数据，预览里直接构造）。派生的东西（能不能发、解析结果）都由这些字段算出来。
+ * 红外发射的界面状态（纯数据，预览里直接构造）。派生的东西（能不能发、解析结果）都由这些字段算出来。
  *
  * @property hasEmitter 本机有没有红外发射头。
  * @property carrierRanges 发射头公布的载波频段（Hz）；没有发射头或系统没公布时为空。
@@ -30,7 +30,7 @@ enum class IrMode { LIBRARY, CUSTOM }
 data class IrRemoteUiState(
     val hasEmitter: Boolean = true,
     val carrierRanges: List<IntRange> = emptyList(),
-    val mode: IrMode = IrMode.LIBRARY,
+    val mode: IrMode = IrMode.CUSTOM,
     val custom: CustomCodeInput = CustomCodeInput(),
     val pronto: Boolean = false,
     val prontoText: String = "",
@@ -65,7 +65,7 @@ data class IrRemoteUiState(
 }
 
 /**
- * 红外遥控的「自定义」来源。发射走 [IrTransmitter]（`TRANSMIT_IR` 是普通权限，不用运行时申请），
+ * 红外发射的「手动」来源。发射走 [IrTransmitter]（`TRANSMIT_IR` 是普通权限，不用运行时申请），
  * 排进一个串行队列（[SerialQueue]），一次只发一个。页面离开、退到后台时页面调用 [stopAll]。
  */
 class IrRemoteViewModel(context: Context) : ViewModel() {

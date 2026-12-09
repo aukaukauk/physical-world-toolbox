@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- 红外遥控「导入」这一来源（feature/irlibrary）的文案。资源名用 irlibrary_ 前缀。 -->
+<!-- 红外发射「文件」这一来源（feature/irlibrary）的文案。资源名用 irlibrary_ 前缀。 -->
 <resources xmlns:tools="http://schemas.android.com/tools">
     <string name="irlibrary_back_to_list">返回遥控器列表</string>
 
@@ -46,9 +46,8 @@
     <string name="irlibrary_block_no_ranges">系统没有公布本机频段，无法确认能不能发</string>
     <string name="irlibrary_block_no_emitter">这台手机没有红外发射头</string>
     <string name="irlibrary_remote_title">这个遥控器</string>
-    <string name="irlibrary_keys_description">按键</string>
-    <string name="irlibrary_panel_idle_description">%1$s，还没有发送</string>
-    <string name="irlibrary_panel_sent_description">%1$s，刚发送 %2$s</string>
+    <string name="irlibrary_panel_idle_description">文件里的键还没有发送过</string>
+    <string name="irlibrary_panel_sent_description">最近发送：%1$s 的 %2$s</string>
     <string name="irlibrary_remote_source">来自文件「%1$s」。删除后不能恢复。</string>
     <string name="irlibrary_remote_source_unknown">删除后不能恢复。</string>
     <string name="irlibrary_delete">删除</string>
