@@ -1,7 +1,6 @@
 package dev.toolbox.feature.irlibrary
 
 import android.content.ActivityNotFoundException
-import android.os.SystemClock
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
@@ -30,28 +29,24 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import dev.toolbox.R
 import dev.toolbox.core.appViewModel
-import dev.toolbox.core.catalog.Category
 import dev.toolbox.core.ir.IrTransmitter
 import dev.toolbox.feature.irremote.IrMode
 import dev.toolbox.feature.irremote.IrRemoteActions
 import dev.toolbox.feature.irremote.IrRemoteScreen
 import dev.toolbox.feature.irremote.IrRemoteUiState
-import dev.toolbox.ui.color
 import dev.toolbox.ui.components.ControlCard
 import dev.toolbox.ui.components.FollowedBy
-import dev.toolbox.ui.components.InstrumentPanel
 import dev.toolbox.ui.components.NoteBar
 import dev.toolbox.ui.components.NoteTone
 import dev.toolbox.ui.components.SwapPane
 import dev.toolbox.ui.components.pressable
 import dev.toolbox.ui.components.rememberLastNonNull
-import dev.toolbox.ui.haptics.ToggleHaptic
 import dev.toolbox.ui.haptics.TransitionHaptic
 import dev.toolbox.ui.theme.ToolboxDimens
 import dev.toolbox.ui.theme.ToolboxTheme
 
 /**
- * 「导入」这一来源的 ViewModel。由红外遥控页创建，和内置键表的 ViewModel 各用各的发射头句柄、
+ * 「导入」这一来源的 ViewModel。由红外遥控页创建，和「自定义」的 ViewModel 各用各的发射头句柄、
  * 各排各的队；换来源时红外遥控页会先让离开的那一边停下。
  */
 @Composable
@@ -62,7 +57,6 @@ internal fun rememberIrLibraryViewModel(): IrLibraryViewModel {
         IrLibraryViewModel(
             emitter = SystemLibraryEmitter(IrTransmitter(app)),
             store = FileIrLibraryStore(app),
-            nowMillis = SystemClock::elapsedRealtime,
             wallMillis = System::currentTimeMillis,
             untitled = { n -> app.getString(R.string.irlibrary_untitled, n) },
         )
@@ -87,20 +81,8 @@ internal fun rememberIrLibraryActions(vm: IrLibraryViewModel): IrLibraryActions 
                 }
             },
             onOpenRemote = vm::openRemote,
-            onSelectTab = vm::selectTab,
-            onCell = vm::tapCell,
+            onSignal = vm::tapSignal,
             onDeleteRemote = vm::deleteRemote,
-            onNewMacro = vm::newMacro,
-            onSaveMacro = vm::saveDraft,
-            onCancelDraft = vm::cancelDraft,
-            onStopMacro = vm::stopMacro,
-            onDraftName = vm::setDraftName,
-            onDraftUndo = vm::undoDraftStep,
-            onDraftTimes = vm::stepDraftTimes,
-            onDraftGap = vm::stepDraftGap,
-            onDeleteMacro = vm::deleteMacro,
-            onTimerMinutes = vm::stepTimerMinutes,
-            onToggleTimer = vm::toggleTimer,
         )
     }
 }
@@ -109,41 +91,26 @@ internal fun rememberIrLibraryActions(vm: IrLibraryViewModel): IrLibraryActions 
 data class IrLibraryActions(
     val onImport: () -> Unit,
     val onOpenRemote: (String) -> Unit,
-    val onSelectTab: (RemoteTab) -> Unit,
-    val onCell: (CellKey) -> Unit,
+    val onSignal: (Int) -> Unit,
     val onDeleteRemote: () -> Unit,
-    val onNewMacro: () -> Unit,
-    val onSaveMacro: () -> Unit,
-    val onCancelDraft: () -> Unit,
-    val onStopMacro: () -> Unit,
-    val onDraftName: (String) -> Unit,
-    val onDraftUndo: () -> Unit,
-    val onDraftTimes: (up: Boolean) -> Unit,
-    val onDraftGap: (up: Boolean) -> Unit,
-    val onDeleteMacro: (Int) -> Unit,
-    val onTimerMinutes: (up: Boolean) -> Unit,
-    val onToggleTimer: () -> Unit,
 ) {
     companion object {
-        val Noop = IrLibraryActions({}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {})
+        val Noop = IrLibraryActions({}, {}, {}, {})
     }
 }
 
 /**
- * 红外遥控页里「导入」这一来源的内容（无状态）。两层：库（已导入的遥控器列表 + 导入）→ 遥控器（按键 / 宏 / 定时三个页签）。
+ * 红外遥控页里「导入」这一来源的内容（无状态）。两层：已导入的遥控器列表 → 打开的遥控器（按键格）。
  * 顶栏、说明卡、没有红外头时的提示和底栏都由红外遥控页画；底栏放什么见 [libraryBarSpec]。
  */
 @Composable
 internal fun IrLibraryContent(state: IrLibraryUiState, actions: IrLibraryActions, modifier: Modifier = Modifier) {
-    // 宏开始执行、定时开始各一下，停下也一下（按状态出）
-    ToggleHaptic(on = state.keepAwake, origin = "irlibrary")
     // 导入的结果：成功确认、失败拒绝
     // 按序号认「来了一条新结果」：连着两次一样的失败也各振一次
     TransitionHaptic(state.noticeSeq, origin = "irlibrary") { from, to -> noticeHaptic(from, to, state.notice) }
 
     val motion = ToolboxTheme.motion
-    // 遥控器退出的过渡期间 state.open 已经是 null、页签也回到了按键，格子随之清空；
-    // 退出的那一份整个按最后一次在遥控器里的状态画，免得淡出时格子消失、页签闪回
+    // 遥控器退出的过渡期间 state.open 已经是 null；退出的那一份按最后一次打开时的状态画，免得淡出时格子消失
     val shownState = rememberLastNonNull(state.takeIf { it.open != null })
     AnimatedContent(
         targetState = state.open != null,
@@ -163,61 +130,39 @@ internal fun IrLibraryContent(state: IrLibraryUiState, actions: IrLibraryActions
 }
 
 /**
- * 底栏的主按钮，和旁边可选的「取消」。
+ * 底栏的主按钮。
  *
  * @property text 按钮文字的字符串资源。
- * @property onCancel 不为 null 时旁边多一个「取消」（正在编辑宏）。
  */
-internal data class LibraryBarSpec(
-    val text: Int,
-    val onClick: () -> Unit,
-    val enabled: Boolean = true,
-    val active: Boolean = false,
-    val onCancel: (() -> Unit)? = null,
-)
+internal data class LibraryBarSpec(val text: Int, val onClick: () -> Unit, val enabled: Boolean = true)
 
-/** 「导入」这一来源的底栏放什么；遥控器的按键页签没有底栏，返回 null。 */
-internal fun libraryBarSpec(state: IrLibraryUiState, actions: IrLibraryActions): LibraryBarSpec? {
-    val draft = state.draft
-    return when {
-        state.open == null -> LibraryBarSpec(
+/** 「导入」这一来源的底栏放什么：列表这一层是「导入文件」，打开的遥控器里没有底栏，返回 null。 */
+internal fun libraryBarSpec(state: IrLibraryUiState, actions: IrLibraryActions): LibraryBarSpec? =
+    if (state.open != null) {
+        null
+    } else {
+        LibraryBarSpec(
             if (state.importing) R.string.irlibrary_importing else R.string.irlibrary_import,
             actions.onImport,
             enabled = state.canImport,
         )
-        state.tab == RemoteTab.KEYS -> null
-        state.macroRun != null -> LibraryBarSpec(R.string.irlibrary_stop, actions.onStopMacro, active = true)
-        state.tab == RemoteTab.MACROS && draft != null ->
-            LibraryBarSpec(R.string.irlibrary_save_macro, actions.onSaveMacro, enabled = draft.canSave, onCancel = actions.onCancelDraft)
-        state.tab == RemoteTab.MACROS -> LibraryBarSpec(R.string.irlibrary_new_macro, actions.onNewMacro, enabled = state.canNewMacro)
-        state.timer.running -> LibraryBarSpec(R.string.irlibrary_timer_cancel, actions.onToggleTimer, active = true)
-        else -> LibraryBarSpec(R.string.irlibrary_timer_start, actions.onToggleTimer, enabled = state.canStartTimer)
     }
-}
 
-// ── 库这一层 ──
+// ── 列表这一层 ──
 
 @Composable
 private fun LibraryPane(state: IrLibraryUiState, actions: IrLibraryActions) {
-    val category = Category.LIGHT_COLOR.color
-    val typography = ToolboxTheme.typography
-    val gap = ToolboxDimens.SectionGapCompact
     // 上一次导入、删除的结果连同上面的间距一起展开、收起
     FollowedBy(
         value = state.notice,
-        gap = gap,
-        above = {
-            InstrumentPanel(containerColor = category.container) {
-                Text(stringResource(R.string.irlibrary_intro), style = typography.bodyStrong, color = ToolboxTheme.colors.ink)
-            }
-        },
+        gap = ToolboxDimens.SectionGapCompact,
+        above = { RemoteListCard(state, actions.onOpenRemote) },
     ) { notice ->
         NoteBar(
             text = noticeText(notice),
             tone = if (notice is LibraryNotice.ImportFailed) NoteTone.Caution else NoteTone.Plain,
         )
     }
-    RemoteListCard(state, actions.onOpenRemote)
 }
 
 @Composable
@@ -309,7 +254,7 @@ private val PreviewEntries = listOf(
     RemoteEntry("a3", "Sony Bravia", "sony.csv", 48, "Sony12"),
 )
 
-/** 预览用的遥控器：一个能发的 NEC 键、一个不认识的协议、一个超出频段的原始码、一个 Pioneer 键。 */
+/** 预览用的遥控器：几个能发的 NEC 键、一个不认识的协议、一个原始码、一个 Pioneer 键。 */
 internal fun previewOpenRemote(ranges: List<IntRange> = PreviewRanges): OpenRemote {
     val signals = listOf(
         LibrarySignal("Power", SignalBody.Parsed("NEC", 0x04, 0x08)),
@@ -321,14 +266,6 @@ internal fun previewOpenRemote(ranges: List<IntRange> = PreviewRanges): OpenRemo
     )
     return buildOpenRemote(PreviewEntries[0], signals, hasEmitter = true, ranges = ranges)
 }
-
-private fun previewIndex(): LibraryIndex = LibraryIndex(
-    remotes = PreviewEntries,
-    macros = listOf(
-        Macro("开机静音", "a1", listOf(MacroStep(0, 1, 2_000), MacroStep(4, 1, 500))),
-        Macro("音量 +5", "a1", listOf(MacroStep(1, 5, 500))),
-    ),
-)
 
 /** 预览整页：红外遥控页停在「导入」这一来源上。 */
 @Composable
@@ -343,93 +280,65 @@ internal fun IrLibraryPreviewFrame(state: IrLibraryUiState) {
     }
 }
 
-@Preview(name = "库 · 空", widthDp = 390, heightDp = 1200)
+@Preview(name = "列表 · 空", widthDp = 390, heightDp = 1000)
 @Composable
 private fun IrLibraryEmptyPreview() = IrLibraryPreviewFrame(IrLibraryUiState(carrierRanges = PreviewRanges, loaded = true))
 
-@Preview(name = "库 · 三个遥控器 · 刚导入", widthDp = 390, heightDp = 1400)
+@Preview(name = "列表 · 三个遥控器 · 刚导入", widthDp = 390, heightDp = 1000)
 @Composable
 private fun IrLibraryListPreview() = IrLibraryPreviewFrame(
     IrLibraryUiState(
         carrierRanges = PreviewRanges,
         loaded = true,
-        index = previewIndex(),
+        index = LibraryIndex(PreviewEntries),
         notice = LibraryNotice.Imported("Sony Bravia", 48, 3, listOf(17, 42), truncated = false),
     ),
 )
 
-@Preview(name = "库 · 导入失败", widthDp = 390, heightDp = 1400)
+@Preview(name = "列表 · 导入失败", widthDp = 390, heightDp = 1000)
 @Composable
 private fun IrLibraryImportFailedPreview() = IrLibraryPreviewFrame(
     IrLibraryUiState(
         carrierRanges = PreviewRanges,
         loaded = true,
-        index = previewIndex(),
+        index = LibraryIndex(PreviewEntries),
         notice = LibraryNotice.ImportFailed(ImportFailure.NOT_RECOGNISED),
     ),
 )
 
-@Preview(name = "遥控器 · 按键（一个正在发）", widthDp = 390, heightDp = 1500)
+@Preview(name = "遥控器 · 刚打开", widthDp = 390, heightDp = 1200)
+@Composable
+private fun IrLibraryOpenedPreview() = IrLibraryPreviewFrame(
+    IrLibraryUiState(
+        carrierRanges = listOf(36_000..40_000),
+        loaded = true,
+        index = LibraryIndex(PreviewEntries),
+        open = previewOpenRemote(listOf(36_000..40_000)),
+    ),
+)
+
+@Preview(name = "遥控器 · 一个键正在发", widthDp = 390, heightDp = 1200)
 @Composable
 private fun IrLibraryKeysPreview() = IrLibraryPreviewFrame(
     IrLibraryUiState(
         carrierRanges = listOf(36_000..40_000),
         loaded = true,
-        index = previewIndex(),
+        index = LibraryIndex(PreviewEntries),
         open = previewOpenRemote(listOf(36_000..40_000)),
-        sending = true,
         sendingSignal = 1,
+        lastSignal = 1,
     ),
 )
 
-@Preview(name = "遥控器 · 宏编辑中", widthDp = 390, heightDp = 1600)
-@Composable
-private fun IrLibraryDraftPreview() = IrLibraryPreviewFrame(
-    IrLibraryUiState(
-        carrierRanges = PreviewRanges,
-        loaded = true,
-        index = previewIndex(),
-        open = previewOpenRemote(),
-        tab = RemoteTab.MACROS,
-        draft = MacroDraft("回看", listOf(MacroStep(0, 1, 2_000), MacroStep(1, 3, 500))),
-    ),
-)
-
-@Preview(name = "遥控器 · 宏列表 · 执行中", widthDp = 390, heightDp = 1400)
-@Composable
-private fun IrLibraryMacroRunPreview() = IrLibraryPreviewFrame(
-    IrLibraryUiState(
-        carrierRanges = PreviewRanges,
-        loaded = true,
-        index = previewIndex(),
-        open = previewOpenRemote(),
-        tab = RemoteTab.MACROS,
-        macroRun = MacroRun(1, 2, 5),
-        sending = true,
-    ),
-)
-
-@Preview(name = "遥控器 · 定时在走", widthDp = 390, heightDp = 1400)
-@Composable
-private fun IrLibraryTimerPreview() = IrLibraryPreviewFrame(
-    IrLibraryUiState(
-        carrierRanges = PreviewRanges,
-        loaded = true,
-        index = previewIndex(),
-        open = previewOpenRemote(),
-        tab = RemoteTab.TIMER,
-        timer = TimerState(target = CellKey.Signal(0), remainingMillis = 2_398_000),
-    ),
-)
-
-@Preview(name = "遥控器 · 按键 · 360 dp 大字", widthDp = 360, heightDp = 1900, fontScale = 1.3f)
+@Preview(name = "遥控器 · 发射失败 · 360 dp 大字", widthDp = 360, heightDp = 1600, fontScale = 1.3f)
 @Composable
 private fun IrLibraryLargeFontPreview() = IrLibraryPreviewFrame(
     IrLibraryUiState(
         carrierRanges = PreviewRanges,
         loaded = true,
-        index = previewIndex(),
+        index = LibraryIndex(PreviewEntries),
         open = previewOpenRemote(),
+        lastSignal = 0,
         failure = "IllegalArgumentException",
     ),
 )

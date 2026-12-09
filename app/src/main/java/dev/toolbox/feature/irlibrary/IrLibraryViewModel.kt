@@ -5,7 +5,6 @@ import androidx.lifecycle.viewModelScope
 import dev.toolbox.core.ir.IrPattern
 import dev.toolbox.core.ir.IrTransmitter
 import dev.toolbox.feature.irremote.SerialQueue
-import dev.toolbox.feature.irremote.tickUntil
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
@@ -70,10 +69,10 @@ fun readImport(document: ImportDocument): ImportRead = try {
 }
 
 /**
- * 红外遥控的「导入」来源。所有发射（点键的队列、宏、定时）都过同一把锁，同一时刻只发一段
- * （`ConsumerIrManager.transmit` 一次只能发一段）。页面离开、退到后台时页面调用 [stopAll]。只在主线程调用。
+ * 红外遥控的「导入」来源：已导入的遥控器列表，打开一个以后点键发送。
+ * 点键排进一个串行队列，同一时刻只发一段（`ConsumerIrManager.transmit` 一次只能发一段）。
+ * 页面离开、退到后台时页面调用 [stopAll]。只在主线程调用。
  *
- * @param nowMillis 单调时钟（真机上 `SystemClock::elapsedRealtime`），定时用。
  * @param wallMillis 墙上时钟，只用来给新遥控器编号。
  * @param untitled 取不到文件名时的标题，参数是第几个遥控器。
  * @param io 读写文件的线程。
@@ -81,7 +80,6 @@ fun readImport(document: ImportDocument): ImportRead = try {
 class IrLibraryViewModel(
     private val emitter: LibraryEmitter,
     private val store: IrLibraryStore,
-    private val nowMillis: () -> Long,
     private val wallMillis: () -> Long,
     private val untitled: (Int) -> String,
     private val io: CoroutineDispatcher = Dispatchers.IO,
@@ -92,15 +90,12 @@ class IrLibraryViewModel(
     )
     val state: StateFlow<IrLibraryUiState> = _state.asStateFlow()
 
-    private val transmitLock = Mutex()
     private val saveLock = Mutex()
 
     /** RC5 / RC6 的翻转位，每发一次翻一次。 */
     private var toggle = false
 
     private val queue = SerialQueue<Int>(viewModelScope) { sendSignal(it) }
-    private var macroJob: Job? = null
-    private var timerJob: Job? = null
     private var armJob: Job? = null
     private var openJob: Job? = null
 
@@ -116,7 +111,7 @@ class IrLibraryViewModel(
         _state.update { it.copy(loaded = true, index = index) }
     }
 
-    // ── 库这一层 ──
+    // ── 列表这一层 ──
 
     /**
      * 导入用户选的文件。满了给一句提示；正在导入时不做事。
@@ -195,57 +190,28 @@ class IrLibraryViewModel(
             _state.update {
                 it.copy(
                     open = buildOpenRemote(entry, signals, it.hasEmitter, it.carrierRanges),
-                    tab = RemoteTab.KEYS,
-                    draft = null,
-                    timer = TimerState(),
+                    lastSignal = null,
                     failure = null,
                     deleteArmed = false,
-                    macroDeleteArmed = null,
                     notice = null,
                 )
             }
         }
     }
 
-    /** 回到库这一层：正在发的、宏、定时都停掉，编辑中的宏丢掉。 */
+    /** 回到列表这一层：正在发的停掉。 */
     fun closeRemote() {
-        stopEverything()
-        _state.update {
-            it.copy(
-                open = null, tab = RemoteTab.KEYS, draft = null, timer = TimerState(),
-                failure = null, deleteArmed = false, macroDeleteArmed = null,
-            )
-        }
+        stopAll()
+        armJob?.cancel()
+        _state.update { it.copy(open = null, lastSignal = null, failure = null, deleteArmed = false) }
     }
 
     // ── 遥控器这一层 ──
 
-    fun selectTab(tab: RemoteTab) {
-        val s = _state.value
-        if (tab == s.tab || s.busy) return
-        _state.update { it.copy(tab = tab, deleteArmed = false, macroDeleteArmed = null) }
-    }
-
-    /** 点了一格：按键页签发一次；宏页签编辑中加一步、否则执行那个宏；定时页签选它到时发。 */
-    fun tapCell(key: CellKey) {
-        val s = _state.value
-        val open = s.open ?: return
-        when (s.tab) {
-            RemoteTab.KEYS -> if (key is CellKey.Signal && !s.busy && open.signals.getOrNull(key.index)?.block == null) {
-                queue.offer(key.index)
-            }
-            RemoteTab.MACROS -> when {
-                s.draft != null && key is CellKey.Signal -> {
-                    if (open.signals.getOrNull(key.index)?.block == null) {
-                        _state.update { it.copy(draft = it.draft?.add(key.index)) }
-                    }
-                }
-                s.draft == null && key is CellKey.Macro -> runMacro(key.position)
-            }
-            RemoteTab.TIMER -> if (!s.busy) {
-                _state.update { it.copy(timer = it.timer.copy(target = key, outcome = null)) }
-            }
-        }
+    /** 点了第 [index] 个键：发得出去就排进队列发一次。 */
+    fun tapSignal(index: Int) {
+        val open = _state.value.open ?: return
+        if (open.signals.getOrNull(index)?.block == null) queue.offer(index)
     }
 
     /** 下一发的波形：RC5 / RC6 每发一次翻转一次。发不了时为 null。 */
@@ -259,195 +225,40 @@ class IrLibraryViewModel(
 
     private suspend fun sendSignal(index: Int) {
         val pattern = nextPattern(index) ?: return
-        _state.update { it.copy(sending = true, sendingSignal = index, failure = null) }
+        _state.update { it.copy(sendingSignal = index, lastSignal = index, failure = null) }
         try {
-            transmitLock.withLock { emitter.transmit(pattern) }
+            emitter.transmit(pattern)
         } catch (e: CancellationException) {
             throw e
         } catch (e: RuntimeException) {
             // 阻塞中的发射在取消后才失败时，异常会原样传回已取消的协程；这时 stopAll 已经收尾，不能再写失败
             currentCoroutineContext().ensureActive()
-            _state.update { it.copy(failure = e.failureText()) }
+            _state.update { it.copy(failure = e.message ?: e.javaClass.simpleName) }
         } finally {
-            if (currentCoroutineContext().isActive) _state.update { it.copy(sending = false, sendingSignal = null) }
+            if (currentCoroutineContext().isActive) _state.update { it.copy(sendingSignal = null) }
         }
     }
-
-    // ── 宏 ──
-
-    /** 执行这个遥控器的第 [position] 个宏。宏在执行、定时在走、有发不了的步骤时不做事。 */
-    fun runMacro(position: Int) {
-        val s = _state.value
-        if (s.busy) return
-        val macro = s.macros.getOrNull(position) ?: return
-        val plan = planMacro(macro.steps, ::nextPattern) as? MacroPlan.Ready ?: return
-        if (plan.shots.isEmpty()) return
-        queue.cancelAll()
-        _state.update {
-            it.copy(macroRun = MacroRun(position, 0, plan.shots.size), failure = null, sending = false, sendingSignal = null)
-        }
-        macroJob = viewModelScope.launch { playMacro(position, plan) }
-    }
-
-    /** 逐发执行宏；发射失败时停下并记下原因。 */
-    private suspend fun playMacro(position: Int, plan: MacroPlan.Ready) {
-        try {
-            runSequence(
-                shots = plan.shots,
-                transmit = { pattern ->
-                    _state.update { it.copy(sending = true) }
-                    try {
-                        transmitLock.withLock { emitter.transmit(pattern) }
-                    } finally {
-                        if (currentCoroutineContext().isActive) _state.update { it.copy(sending = false) }
-                    }
-                },
-                onProgress = { shot -> _state.update { it.copy(macroRun = MacroRun(position, shot, plan.shots.size)) } },
-            )
-            _state.update { it.copy(macroRun = null) }
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: RuntimeException) {
-            currentCoroutineContext().ensureActive()
-            _state.update { it.copy(macroRun = null, sending = false, failure = e.failureText()) }
-        }
-    }
-
-    /** 停下正在执行的宏（定时到点执行的那个也算）。 */
-    fun stopMacro() {
-        macroJob?.cancel()
-        macroJob = null
-        if (!_state.value.timer.running) {
-            timerJob?.cancel()
-            timerJob = null
-        }
-        _state.update { it.copy(macroRun = null, sending = false) }
-    }
-
-    fun newMacro() {
-        if (!_state.value.canNewMacro) return
-        _state.update { it.copy(draft = MacroDraft(), macroDeleteArmed = null) }
-    }
-
-    fun setDraftName(text: String) = _state.update { it.copy(draft = it.draft?.withName(text)) }
-
-    fun undoDraftStep() = _state.update { it.copy(draft = it.draft?.undo()) }
-
-    fun stepDraftTimes(up: Boolean) = _state.update { it.copy(draft = it.draft?.stepTimes(up)) }
-
-    fun stepDraftGap(up: Boolean) = _state.update { it.copy(draft = it.draft?.stepGap(up)) }
-
-    fun cancelDraft() = _state.update { it.copy(draft = null) }
-
-    /** 保存编辑中的宏：名字非空且至少一步，这个遥控器的宏还没满。 */
-    fun saveDraft() {
-        val s = _state.value
-        val open = s.open ?: return
-        val macro = s.draft?.toMacro(open.id) ?: return
-        if (s.macros.size >= MAX_MACROS_PER_REMOTE) return
-        _state.update { it.copy(index = it.index.withMacro(macro), draft = null) }
-        persist()
-    }
-
-    /** 删除第 [position] 个宏：点一次进入待确认，3 秒内再点同一个才删。 */
-    fun deleteMacro(position: Int) {
-        val s = _state.value
-        val open = s.open ?: return
-        if (s.busy) return
-        if (s.macroDeleteArmed != position) {
-            arm { it.copy(macroDeleteArmed = position, deleteArmed = false) }
-            return
-        }
-        armJob?.cancel()
-        _state.update {
-            // 宏的位置会往前挪：定时选的是宏就清掉，免得指到别的宏上
-            val target = it.timer.target.takeUnless { t -> t is CellKey.Macro }
-            it.copy(
-                index = it.index.withoutMacro(open.id, position),
-                macroDeleteArmed = null,
-                timer = it.timer.copy(target = target),
-            )
-        }
-        persist()
-    }
-
-    // ── 定时 ──
-
-    fun stepTimerMinutes(up: Boolean) {
-        val s = _state.value
-        if (s.timer.running) return
-        val next = s.timer.minutesIndex + if (up) 1 else -1
-        if (next !in TIMER_MINUTES_LADDER.indices) return
-        _state.update { it.copy(timer = it.timer.copy(minutesIndex = next, outcome = null)) }
-    }
-
-    /** 开始倒计时 / 取消定时。 */
-    fun toggleTimer() {
-        val s = _state.value
-        if (s.timer.running) {
-            timerJob?.cancel()
-            timerJob = null
-            _state.update { it.copy(timer = it.timer.copy(remainingMillis = null, outcome = null)) }
-            return
-        }
-        if (!s.canStartTimer) return
-        val target = s.timer.target ?: return
-        val duration = s.timer.minutes * 60_000L
-        val deadline = nowMillis() + duration
-        queue.cancelAll()
-        _state.update {
-            it.copy(
-                timer = it.timer.copy(remainingMillis = duration, outcome = null),
-                failure = null, sending = false, sendingSignal = null,
-            )
-        }
-        timerJob = viewModelScope.launch {
-            tickUntil(deadline, nowMillis) { remaining ->
-                _state.update { it.copy(timer = it.timer.copy(remainingMillis = remaining)) }
-            }
-            _state.update { it.copy(timer = it.timer.copy(remainingMillis = null)) }
-            fire(target)
-        }
-    }
-
-    /** 到点：把目标照常发一遍。 */
-    private suspend fun fire(target: CellKey) {
-        when (target) {
-            is CellKey.Signal -> {
-                sendSignal(target.index)
-                if (_state.value.failure == null) markTimerSent()
-            }
-            is CellKey.Macro -> {
-                val macro = _state.value.macros.getOrNull(target.position) ?: return
-                val plan = planMacro(macro.steps, ::nextPattern) as? MacroPlan.Ready ?: return
-                _state.update { it.copy(macroRun = MacroRun(target.position, 0, plan.shots.size)) }
-                playMacro(target.position, plan)
-                if (_state.value.failure == null) markTimerSent()
-            }
-        }
-    }
-
-    private fun markTimerSent() = _state.update { it.copy(timer = it.timer.copy(outcome = TimerOutcome.SENT)) }
 
     // ── 删除遥控器 ──
 
-    /** 删除打开的遥控器：点一次进入待确认，3 秒内再点才删。它的宏一起删。 */
+    /** 删除打开的遥控器：点一次进入待确认，[DELETE_CONFIRM_MILLIS] 内再点才删。 */
     fun deleteRemote() {
         val s = _state.value
         val open = s.open ?: return
-        if (s.busy) return
         if (!s.deleteArmed) {
-            arm { it.copy(deleteArmed = true, macroDeleteArmed = null) }
+            armJob?.cancel()
+            _state.update { it.copy(deleteArmed = true) }
+            armJob = viewModelScope.launch {
+                delay(DELETE_CONFIRM_MILLIS)
+                _state.update { it.copy(deleteArmed = false) }
+            }
             return
         }
         armJob?.cancel()
-        stopEverything()
+        stopAll()
         _state.update {
-            it.copy(
-                index = it.index.withoutRemote(open.id),
-                open = null, tab = RemoteTab.KEYS, draft = null, timer = TimerState(),
-                failure = null, deleteArmed = false, macroDeleteArmed = null,
-            ).withNotice(LibraryNotice.Deleted(open.title))
+            it.copy(index = it.index.withoutRemote(open.id), open = null, lastSignal = null, failure = null, deleteArmed = false)
+                .withNotice(LibraryNotice.Deleted(open.title))
         }
         persist()
         viewModelScope.launch(io) {
@@ -459,40 +270,10 @@ class IrLibraryViewModel(
         }
     }
 
-    /** 进入待确认，[DELETE_CONFIRM_MILLIS] 后自动退出。 */
-    private fun arm(update: (IrLibraryUiState) -> IrLibraryUiState) {
-        armJob?.cancel()
-        _state.update(update)
-        armJob = viewModelScope.launch {
-            delay(DELETE_CONFIRM_MILLIS)
-            _state.update { it.copy(deleteArmed = false, macroDeleteArmed = null) }
-        }
-    }
-
-    // ── 停止 ──
-
-    /** 页面离开前台：停掉正在发的、宏和定时；定时被打断要留一句说明。打开的遥控器和编辑中的宏留着。 */
+    /** 页面离开前台、换来源、回到列表：停掉正在发的，清空排队的。打开的遥控器留着。 */
     fun stopAll() {
-        // 到点以后倒计时已经清掉，但目标（尤其是宏）可能还在发：这时被打断也算定时取消了
-        val cancelledTimer = _state.value.timer.running || timerJob?.isActive == true
-        stopEverything()
-        if (cancelledTimer) {
-            _state.update { it.copy(timer = it.timer.copy(outcome = TimerOutcome.CANCELLED)) }
-        }
-    }
-
-    private fun stopEverything() {
         queue.cancelAll()
-        macroJob?.cancel()
-        macroJob = null
-        timerJob?.cancel()
-        timerJob = null
-        _state.update {
-            it.copy(
-                sending = false, sendingSignal = null, macroRun = null,
-                timer = it.timer.copy(remainingMillis = null),
-            )
-        }
+        _state.update { it.copy(sendingSignal = null) }
     }
 
     /** 把内存里最新的索引写盘。每次都写当时最新的，先后乱了也不会把旧的写回去。 */
@@ -507,6 +288,4 @@ class IrLibraryViewModel(
             }
         }
     }
-
-    private fun RuntimeException.failureText(): String = message ?: javaClass.simpleName
 }

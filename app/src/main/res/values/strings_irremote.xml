@@ -4,71 +4,22 @@
     <string name="irremote_show_info">查看说明卡</string>
     <string name="irremote_info_title">说明卡</string>
     <string name="irremote_close_info">关闭说明卡</string>
-    <string name="irremote_info_does">用手机的红外发射头发遥控信号。码有四种来源：内置的两套电视键表；导入的遥控器文件（Flipper 的 .ir、IRDB 的 .csv）；按协议填地址和命令；粘贴 Pronto 学习码。导入的遥控器可以把几个键排成宏一次发完，或定时发送。</string>
+    <string name="irremote_info_does">用手机的红外发射头发遥控信号。两种用法：导入遥控器文件（Flipper 的 .ir、IRDB 的 .csv），打开后点键就发；或者自己填码，选协议填地址和命令，也可以粘贴一段 Pronto 码。</string>
     <string name="irremote_info_range">正对设备，几米以内。载波要落在本机发射头公布的频段里，单个信号不能超过 2\u00A0秒。</string>
-    <string name="irremote_info_caution">只能发不能收：手机没有红外接收头，不能「学习」原来的遥控器。应用不联网，也不自带码库；各家码库的许可不同，使用前自行确认，只在自己的设备上用。宏和定时只在本页开着、屏幕亮着时有效；导入的键按住不会连发。</string>
-    <string name="irremote_info_failure">手机没有红外头；设备不是内置键表对应的型号；导入文件里的协议这一版不会发；载波不在本机频段；没有对准、太远、隔着东西；阳光直射接收窗。空调那种每次发整套状态的码，导入后能原样发，但改不了温度。</string>
+    <string name="irremote_info_caution">只能发不能收：手机没有红外接收头，不能「学习」原来的遥控器。应用不联网，也不自带码库；各家码库的许可不同，使用前自行确认，只在自己的设备上用。点一下发一次，按住不会连发。</string>
+    <string name="irremote_info_failure">手机没有红外头；导入文件里的协议这一版不会发；协议、地址或命令填得不对；载波不在本机频段；没有对准、太远、隔着东西；阳光直射接收窗。空调那种每次发整套状态的码，导入后能原样发，但改不了温度。</string>
 
     <string-array name="irremote_modes">
-        <item>内置</item>
         <item>导入</item>
         <item>自定义</item>
-        <item>Pronto</item>
     </string-array>
 
     <!-- 没有红外头 -->
     <string name="irremote_no_emitter">本机缺少红外发射头，无法使用。带红外头的手机一般在顶部边框上有一个小小的黑色窗口。</string>
 
-    <!-- 遥控器面板 -->
-    <string name="irremote_profile_name">%1$s%2$s · %3$s</string>
-    <string name="irremote_digits">数字键</string>
-    <string name="irremote_key_unavailable">%1$s，这套键表里没有</string>
-    <string name="irremote_switch_profile">切换设备</string>
-
-    <!-- 按键：面板上的字 -->
-    <string name="irremote_key_power">电源</string>
-    <string name="irremote_key_mute">静音</string>
-    <string name="irremote_key_input">信号源</string>
-    <string name="irremote_key_volume_up">音量 +</string>
-    <string name="irremote_key_volume_down">音量 −</string>
-    <string name="irremote_key_channel_up">频道 +</string>
-    <string name="irremote_key_channel_down">频道 −</string>
-    <string name="irremote_key_up">↑</string>
-    <string name="irremote_key_down">↓</string>
-    <string name="irremote_key_left">←</string>
-    <string name="irremote_key_right">→</string>
-    <string name="irremote_key_ok">OK</string>
-    <string name="irremote_key_back">返回</string>
-    <string name="irremote_key_home">主页</string>
-    <string name="irremote_key_menu">菜单</string>
-    <!-- 按键：读屏念的 -->
-    <string name="irremote_key_up_description">上</string>
-    <string name="irremote_key_down_description">下</string>
-    <string name="irremote_key_left_description">左</string>
-    <string name="irremote_key_right_description">右</string>
-    <string name="irremote_key_ok_description">确定</string>
-    <string name="irremote_key_volume_up_description">音量加</string>
-    <string name="irremote_key_volume_down_description">音量减</string>
-    <string name="irremote_key_channel_up_description">频道加</string>
-    <string name="irremote_key_channel_down_description">频道减</string>
-
-    <!-- 三格读数 -->
-    <string name="irremote_reading_protocol">协议</string>
-    <string name="irremote_reading_carrier">载波</string>
-    <string name="irremote_reading_library">码库</string>
-    <string name="irremote_reading_duration">时长 ms</string>
-    <string name="irremote_reading_pulses">脉冲数</string>
-    <string name="irremote_library_value">IRDB</string>
-    <string-array name="irremote_families">
-        <item>NEC</item>
-        <item>三星</item>
-        <item>SIRC</item>
-        <item>RC5</item>
-        <item>RC6</item>
-    </string-array>
-
     <!-- 自定义码 -->
-    <string name="irremote_protocol_title">协议</string>
+    <string name="irremote_format_title">格式</string>
+    <string name="irremote_format_pronto">Pronto</string>
     <string-array name="irremote_protocols">
         <item>NEC</item>
         <item>NEC 扩展</item>
@@ -97,10 +48,8 @@
 
     <!-- Pronto -->
     <string name="irremote_pronto_title">Pronto 码</string>
-    <string name="irremote_pronto_sample">填入示例</string>
     <string name="irremote_pronto_hint">粘贴 0000 开头的 Pronto 十六进制码，四位一组，空格隔开</string>
     <string name="irremote_pronto_field">Pronto 码输入框</string>
-    <string name="irremote_pronto_ok_plain">解析成功，可以发送。</string>
     <string name="irremote_pronto_error">解析失败：%1$s</string>
 
     <!-- 能不能发 -->
@@ -111,6 +60,4 @@
     <string name="irremote_block_invalid">波形有问题：%1$s</string>
     <string name="irremote_failure">发射失败：%1$s</string>
 
-    <!-- 说明条 -->
-    <!-- 型号里的连字符是型号本身的写法 -->
 </resources>

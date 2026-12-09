@@ -6,12 +6,9 @@ import dev.toolbox.feature.irremote.planSend
 import dev.toolbox.ui.haptics.HapticKind
 import java.util.Locale
 
-// 红外遥控「导入」来源的界面状态和由它算出来的东西（格子、读数、能不能发）。全是纯函数，测试和预览直接构造。
+// 红外遥控「导入」来源的界面状态和由它算出来的东西（每个键能不能发）。全是纯函数，测试和预览直接构造。
 
-/** 遥控器这一层的三个页签。 */
-enum class RemoteTab { KEYS, MACROS, TIMER }
-
-/** 一格为什么发不了。 */
+/** 一个键为什么发不了。 */
 sealed interface CellBlock {
     /** 协议这一版不会发。 */
     data class UnknownProtocol(val label: String) : CellBlock
@@ -29,9 +26,6 @@ sealed interface CellBlock {
 
     /** 系统没有公布本机频段。 */
     data object NoRanges : CellBlock
-
-    /** 宏的第 [stepIndex] 步（从 0 数）发不了。 */
-    data class MacroStep(val stepIndex: Int) : CellBlock
 }
 
 /** 消费红外常用的载波范围（和 `IrPattern.validate` 一致）。 */
@@ -141,8 +135,6 @@ data class OpenRemote(
     val blockSummary: List<Pair<CellBlock, Int>> by lazy {
         signals.mapNotNull { it.block }.groupingBy { it }.eachCount().toList()
     }
-
-    val blockedCount: Int get() = signals.count { it.block != null }
 }
 
 fun buildOpenRemote(
@@ -156,43 +148,7 @@ fun buildOpenRemote(
     OpenRemote(entry, signals.map { prepareSignal(it, hasEmitter, ranges) })
 }
 
-/** 格子的身份：第几个信号，或者这个遥控器的第几个宏。 */
-sealed interface CellKey {
-    data class Signal(val index: Int) : CellKey
-    data class Macro(val position: Int) : CellKey
-}
-
-/** 按键格里的一格。 */
-data class GridCell(val key: CellKey, val name: String, val block: CellBlock?)
-
-/** 宏的展开结果：发不了时是第几步。 */
-fun macroPlan(macro: Macro, signals: List<SignalInfo>, hasEmitter: Boolean, ranges: List<IntRange>): MacroPlan =
-    planMacro(macro.steps) { i -> signals.getOrNull(i)?.sendPattern(false, hasEmitter, ranges) }
-
-/** 宏卡片上的一行：名字、步数、预计秒数（发不了时为 null）。 */
-data class MacroSummary(val name: String, val steps: Int, val estimatedMillis: Long?, val block: CellBlock?)
-
-fun macroSummary(macro: Macro, signals: List<SignalInfo>, hasEmitter: Boolean, ranges: List<IntRange>): MacroSummary =
-    when (val plan = macroPlan(macro, signals, hasEmitter, ranges)) {
-        is MacroPlan.Ready -> MacroSummary(macro.name, macro.steps.size, plan.estimatedMillis, null)
-        is MacroPlan.Blocked -> MacroSummary(macro.name, macro.steps.size, null, CellBlock.MacroStep(plan.stepIndex))
-    }
-
-/**
- * 格子里放什么：按键页签是全部信号；宏页签编辑中是全部信号（点 = 加一步），否则是已保存的宏（点 = 执行）；
- * 定时页签是全部信号后面接着宏（点 = 选它到时发）。
- */
-fun gridCells(tab: RemoteTab, editing: Boolean, signals: List<SignalInfo>, macros: List<MacroSummary>): List<GridCell> {
-    val signalCells = signals.mapIndexed { i, s -> GridCell(CellKey.Signal(i), s.name, s.block) }
-    val macroCells = macros.mapIndexed { p, m -> GridCell(CellKey.Macro(p), m.name, m.block) }
-    return when (tab) {
-        RemoteTab.KEYS -> signalCells
-        RemoteTab.MACROS -> if (editing) signalCells else macroCells
-        RemoteTab.TIMER -> signalCells + macroCells
-    }
-}
-
-/** 一次导入、删除的结果，显示在库这一层的读数区下面。 */
+/** 一次导入、删除的结果，显示在遥控器列表上面。 */
 sealed interface LibraryNotice {
     /** 结果出来时的触感：导入成功确认、失败拒绝，其余不振。 */
     val haptic: HapticKind?
@@ -236,41 +192,13 @@ fun ImportError.toFailure(): ImportFailure = when (this) {
 fun noticeHaptic(fromSeq: Int, toSeq: Int, notice: LibraryNotice?): HapticKind? =
     if (notice != null && toSeq != fromSeq) notice.haptic else null
 
-/** 定时分钟的档位。 */
-val TIMER_MINUTES_LADDER: List<Int> = listOf(1, 2, 3, 5, 10, 15, 20, 30, 40, 45, 60, 90, 120)
-
-/** 默认 30 分钟。 */
-const val DEFAULT_TIMER_INDEX = 7
-
-/** 定时上一次怎么结束的：到点发出去了，或者页面离开前台被取消了。 */
-enum class TimerOutcome { SENT, CANCELLED }
-
-/**
- * @property target 到时要发的东西。
- * @property remainingMillis 倒计时还剩多少；没在倒计时时为 null。
- */
-data class TimerState(
-    val target: CellKey? = null,
-    val minutesIndex: Int = DEFAULT_TIMER_INDEX,
-    val remainingMillis: Long? = null,
-    val outcome: TimerOutcome? = null,
-) {
-    val running: Boolean get() = remainingMillis != null
-    val minutes: Int get() = TIMER_MINUTES_LADDER[minutesIndex.coerceIn(TIMER_MINUTES_LADDER.indices)]
-}
-
-/** 宏执行到第几发（从 0 数），共几发。[position] 是这个遥控器的第几个宏。 */
-data class MacroRun(val position: Int, val shot: Int, val total: Int)
-
 /**
  * 红外遥控「导入」来源的界面状态（纯数据，预览里直接构造）。
  *
  * @property loaded 索引读完了。
- * @property open 打开的遥控器；在库这一层时为 null。
+ * @property open 打开的遥控器；在列表这一层时为 null。
  * @property sendingSignal 正在发的信号下标（那一格反色）。
- * @property draft 正在编辑的宏。
  * @property deleteArmed 「删除」点了一次，3 秒内再点才删。
- * @property macroDeleteArmed 哪个宏的「删除」点了一次。
  * @property failure 上一次发射失败时系统给的原因。
  * @property noticeSeq 每来一条新的 [notice] 加一；同样的结果再来一次也算新的，触感靠它认。
  */
@@ -283,15 +211,11 @@ data class IrLibraryUiState(
     val notice: LibraryNotice? = null,
     val noticeSeq: Int = 0,
     val open: OpenRemote? = null,
-    val tab: RemoteTab = RemoteTab.KEYS,
-    val sending: Boolean = false,
     val sendingSignal: Int? = null,
-    val draft: MacroDraft? = null,
-    val macroRun: MacroRun? = null,
-    val timer: TimerState = TimerState(),
+    /** 打开这个遥控器后最近一次发出去的键（主读数区显示它），没发过为 null。 */
+    val lastSignal: Int? = null,
     val failure: String? = null,
     val deleteArmed: Boolean = false,
-    val macroDeleteArmed: Int? = null,
 ) {
     /** 换上一条新的结果。 */
     fun withNotice(notice: LibraryNotice): IrLibraryUiState = copy(notice = notice, noticeSeq = noticeSeq + 1)
@@ -301,40 +225,4 @@ data class IrLibraryUiState(
 
     /** 「导入文件」能不能点。 */
     val canImport: Boolean get() = loaded && !importing && !full
-
-    /** 宏在执行或定时在走：这时点键不发，另外两个页签不能切。 */
-    val busy: Boolean get() = macroRun != null || timer.running
-
-    val macros: List<Macro> get() = open?.let { index.macrosFor(it.id) }.orEmpty()
-
-    val macroSummaries: List<MacroSummary> by lazy {
-        val o = open ?: return@lazy emptyList()
-        macros.map { macroSummary(it, o.signals, hasEmitter, carrierRanges) }
-    }
-
-    val cells: List<GridCell> by lazy {
-        gridCells(tab, draft != null, open?.signals.orEmpty(), macroSummaries)
-    }
-
-    /** 宏在执行或定时在走时，另外两个页签不能点。 */
-    val disabledTabs: Set<Int>
-        get() = if (busy) RemoteTab.entries.filter { it != tab }.map { it.ordinal }.toSet() else emptySet()
-
-    /** 「新建宏」能不能点。 */
-    val canNewMacro: Boolean
-        get() = open?.let { !it.lost && it.signals.any { s -> s.block == null } } == true &&
-            macros.size < MAX_MACROS_PER_REMOTE && !busy
-
-    /** 定时要发的东西的名字和它发不发得出去。 */
-    fun targetCell(): GridCell? = when (val t = timer.target) {
-        null -> null
-        is CellKey.Signal -> open?.signals?.getOrNull(t.index)?.let { GridCell(t, it.name, it.block) }
-        is CellKey.Macro -> macroSummaries.getOrNull(t.position)?.let { GridCell(t, it.name, it.block) }
-    }
-
-    /** 「开始倒计时」能不能点：选了目标、它发得出去、没有宏在执行。 */
-    val canStartTimer: Boolean get() = targetCell()?.let { it.block == null } == true && macroRun == null
-
-    /** 要保持亮屏的时候：宏在执行或定时在走。 */
-    val keepAwake: Boolean get() = busy
 }

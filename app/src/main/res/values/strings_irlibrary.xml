@@ -3,11 +3,9 @@
 <resources xmlns:tools="http://schemas.android.com/tools">
     <string name="irlibrary_back_to_list">返回遥控器列表</string>
 
-
-    <!-- 库这一层 -->
-    <string name="irlibrary_intro">导入 Flipper 的 .ir 文件或 IRDB 的 .csv 码表，就能当遥控器用。应用不联网，文件要自己先下载到手机里。</string>
+    <!-- 列表这一层 -->
     <string name="irlibrary_list_title">已导入的遥控器</string>
-    <string name="irlibrary_list_empty">还没有遥控器。点下面的「导入文件」，选一个 .ir 或 .csv 文件。</string>
+    <string name="irlibrary_list_empty">还没有遥控器。点下面的「导入文件」，选一个 Flipper 的 .ir 或 IRDB 的 .csv 文件；应用不联网，文件要先下载到手机里。</string>
     <string name="irlibrary_list_loading">正在读取已导入的遥控器。</string>
     <string name="irlibrary_row_action">打开遥控器</string>
     <string name="irlibrary_row_caption">%1$d\u00A0个键 · %2$s</string>
@@ -34,32 +32,10 @@
     <string name="irlibrary_fail_save">存不下这个文件，手机存储可能满了。</string>
 
     <!-- 遥控器这一层 -->
-    <string-array name="irlibrary_tabs">
-        <item>按键</item>
-        <item>宏</item>
-        <item>定时</item>
-    </string-array>
-    <string name="irlibrary_macro_progress">正在执行 %1$d / %2$d</string>
-    <string name="irlibrary_hint_keys">点一下发一次。</string>
-    <string name="irlibrary_hint_macros">点一个宏开始执行。</string>
-    <string name="irlibrary_hint_editing">按顺序点按键，把它们加进宏。</string>
-    <string name="irlibrary_hint_timer">点一个按键或宏，选它到时发。</string>
-    <string name="irlibrary_hint_no_macros">这个遥控器还没有宏。</string>
     <string name="irlibrary_cell_unavailable">%1$s，发不了：%2$s</string>
     <string name="irlibrary_cell_send">发送</string>
-    <string name="irlibrary_cell_add">加进宏</string>
-    <string name="irlibrary_cell_run">执行宏</string>
-    <string name="irlibrary_cell_pick">选它到时发</string>
-    <string name="irlibrary_macro_prefix">宏：%1$s</string>
-    <string name="irlibrary_timer_description">还有 %1$d\u00A0分 %2$d\u00A0秒</string>
-    <string name="irlibrary_timer_target">到时发：%1$s</string>
     <string name="irlibrary_lost">这个遥控器的文件读不出来了，删掉重新导入。</string>
 
-    <!-- 按键页签 -->
-    <string name="irlibrary_reading_keys">键数</string>
-    <string name="irlibrary_reading_protocol">协议</string>
-    <string name="irlibrary_reading_carrier">载波</string>
-    <string name="irlibrary_caption_khz">kHz</string>
     <string name="irlibrary_block_label">发不了</string>
     <string name="irlibrary_block_count">%1$s：%2$d\u00A0个</string>
     <string name="irlibrary_block_unknown">协议 %1$s 这一版不会发</string>
@@ -69,49 +45,15 @@
     <string name="irlibrary_block_too_long">这个信号长 %1$s\u00A0秒，系统一次只能发不到 2\u00A0秒</string>
     <string name="irlibrary_block_no_ranges">系统没有公布本机频段，无法确认能不能发</string>
     <string name="irlibrary_block_no_emitter">这台手机没有红外发射头</string>
-    <string name="irlibrary_block_macro_step">第 %1$d\u00A0步的按键发不了</string>
     <string name="irlibrary_remote_title">这个遥控器</string>
-    <string name="irlibrary_remote_source">来自文件「%1$s」。删除后它的宏也一起删，不能恢复。</string>
-    <string name="irlibrary_remote_source_unknown">删除后它的宏也一起删，不能恢复。</string>
+    <string name="irlibrary_keys_description">按键</string>
+    <string name="irlibrary_signal_caption">%1$s · %2$s</string>
+    <string name="irlibrary_panel_idle_description">%1$s，%2$s，还没有发送</string>
+    <string name="irlibrary_panel_sent_description">%1$s，刚发送 %2$s，%3$s</string>
+    <string name="irlibrary_remote_source">来自文件「%1$s」。删除后不能恢复。</string>
+    <string name="irlibrary_remote_source_unknown">删除后不能恢复。</string>
     <string name="irlibrary_delete">删除</string>
     <string name="irlibrary_delete_confirm">确认删除</string>
 
-    <!-- 宏页签 -->
-    <string name="irlibrary_macros_title">宏</string>
-    <string name="irlibrary_macros_empty">还没有宏。点「新建宏」，再按顺序点上面的按键。</string>
-    <string name="irlibrary_macro_caption">%1$d\u00A0步 · 约 %2$s\u00A0秒</string>
-    <string name="irlibrary_macro_caption_blocked">%1$d\u00A0步 · %2$s</string>
-    <string name="irlibrary_macro_delete_description">删除宏「%1$s」</string>
-    <string name="irlibrary_macro_delete_confirm_description">确认删除宏「%1$s」</string>
-    <string name="irlibrary_draft_title">新宏</string>
-    <string name="irlibrary_draft_name_hint">给宏起个名字</string>
-    <string name="irlibrary_draft_name_description">宏的名字</string>
-    <string name="irlibrary_draft_step">%1$d. %2$s × %3$d，等 %4$s\u00A0秒</string>
-    <string name="irlibrary_draft_empty">还没有步骤。点上面的按键，按顺序加进来。</string>
-    <string name="irlibrary_draft_full">最多 %1$d\u00A0步。</string>
-    <string name="irlibrary_draft_times_caption">最后一步发几次</string>
-    <string name="irlibrary_draft_gap_caption">发完等几秒</string>
-    <string name="irlibrary_draft_times_fewer">少发一次</string>
-    <string name="irlibrary_draft_times_more">多发一次</string>
-    <string name="irlibrary_draft_gap_shorter">少等一档</string>
-    <string name="irlibrary_draft_gap_longer">多等一档</string>
-    <string name="irlibrary_draft_undo">撤销上一步</string>
-    <string name="irlibrary_new_macro">新建宏</string>
-    <string name="irlibrary_save_macro">保存宏</string>
-    <string name="irlibrary_cancel">取消</string>
-    <string name="irlibrary_stop">停止</string>
-
-    <!-- 定时页签 -->
-    <string name="irlibrary_timer_title">定时发送</string>
-    <string name="irlibrary_timer_none">还没选。点上面的一个按键或宏。</string>
-    <string name="irlibrary_timer_minutes_caption">分钟后发</string>
-    <string name="irlibrary_timer_earlier">提前一档</string>
-    <string name="irlibrary_timer_later">推后一档</string>
-    <string name="irlibrary_timer_sent">已经发出。</string>
-    <string name="irlibrary_timer_cancelled">定时取消了：页面离开了前台。</string>
-    <string name="irlibrary_timer_start">开始倒计时</string>
-    <string name="irlibrary_timer_cancel">取消定时</string>
-
-    <!-- 说明条 -->
     <string name="irlibrary_failure">发射失败：%1$s</string>
 </resources>

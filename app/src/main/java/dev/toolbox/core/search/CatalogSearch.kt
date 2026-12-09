@@ -57,8 +57,8 @@ private fun toolAliases(id: ToolId): List<String> = when (id) {
         "Suica", "PASMO", "ICOCA", "Octopus", "T-money", "tmoney", "Cashbee", "EZ-Link", "ezlink", "NETS FlashPay", "Opal",
     )
     ToolId.IR_REMOTE -> listOf(
-        "红外线", "遥控器", "码库", "遥控器文件", "导入遥控器", "宏", "定时发送",
-        "infrared", "IR remote", "Flipper", "Pronto", "ir file", "macro",
+        "红外线", "遥控器", "码库", "遥控器文件", "导入遥控器", "自定义码", "红外码",
+        "infrared", "IR remote", "Flipper", "Pronto", "ir file", "IRDB",
     )
     ToolId.BATTERY -> listOf("电量", "充电速度", "功率", "charging", "battery monitor")
     ToolId.USB -> listOf("串口", "摄像头", "USB host", "UVC")

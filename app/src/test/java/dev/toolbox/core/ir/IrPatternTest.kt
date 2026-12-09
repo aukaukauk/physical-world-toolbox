@@ -26,20 +26,4 @@ class IrPatternTest {
         assertEquals(same.hashCode(), pattern.hashCode())
         assertNotEquals(same.copy(carrierHz = 36_000), pattern)
     }
-
-    @Test
-    fun profilesMatchSelectedCaptureKeysAndEncodeWithinLimits() {
-        val profiles = IrProfiles.all.associateBy { it.id }
-        assertEquals(2, profiles.size)
-        val sony = profiles.getValue("sony-kdl-46w905a").keys
-        val samsung = profiles.getValue("samsung-bn59-01315b").keys
-        assertEquals(14, sony.size)
-        assertEquals(IrCode(IrProtocol.SONY15, 0x97, 0x23), sony[IrKey.BACK])
-        assertEquals(24, samsung.size)
-        assertEquals(IrCode(IrProtocol.SAMSUNG32, 7, 0xe6), samsung[IrKey.POWER])
-        assertEquals(IrCode(IrProtocol.SAMSUNG32, 7, 0x11), samsung[IrKey.DIGIT_0])
-        for (profile in IrProfiles.all) {
-            for (code in profile.keys.values) assertTrue(IrEncoder.encode(code).validate().isEmpty())
-        }
-    }
 }

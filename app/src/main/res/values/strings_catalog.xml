@@ -330,7 +330,7 @@
     <string name="tool_nfc">NFC</string>
     <string name="tool_nfc_blurb">读写标签、交通卡余额</string>
     <string name="tool_ir_remote">红外遥控</string>
-    <string name="tool_ir_remote_blurb">内置键表，可导入码库</string>
+    <string name="tool_ir_remote_blurb">导入码库或自己填码</string>
     <string name="tool_cell_log">基站收集簿</string>
     <string name="tool_cell_log_blurb">连过的小区记一本</string>
     <string name="tool_signal_map">信号地图</string>

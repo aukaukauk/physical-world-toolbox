@@ -633,7 +633,7 @@ teng 疼腾
 ti 替梯题
 ti,ben,cui 体
 ti,di,chi,shi 提
-tian 天田
+tian 天田填
 tiao 条
 tiao,diao,tao 跳
 tiao,tao,diao 挑

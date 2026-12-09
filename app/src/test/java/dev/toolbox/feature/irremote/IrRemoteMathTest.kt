@@ -2,9 +2,7 @@ package dev.toolbox.feature.irremote
 
 import dev.toolbox.core.ir.IrCode
 import dev.toolbox.core.ir.IrEncoder
-import dev.toolbox.core.ir.IrKey
 import dev.toolbox.core.ir.IrPattern
-import dev.toolbox.core.ir.IrProfiles
 import dev.toolbox.core.ir.IrProtocol
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -131,7 +129,8 @@ class IrRemoteMathTest {
         val ok = checkPronto(samplePronto())
         assertTrue(ok is ProntoResult.Ok)
         val pattern = (ok as ProntoResult.Ok).pattern
-        assertEquals(34, markCount(pattern))
+        // 34 次点亮：引导 1 + 32 位 + 结束 1
+        assertEquals(34, (pattern.timingsMicros.size + 1) / 2)
         assertTrue(pattern.carrierHz in 37_500..38_500)
         assertEquals(ProntoResult.Empty, checkPronto("  \n"))
         val wrongCount = checkPronto("0000 006D 0002 0000 0157")
@@ -142,66 +141,18 @@ class IrRemoteMathTest {
     }
 
     @Test
-    fun `mark count rounds up an odd number of segments`() {
-        assertEquals(2, markCount(IrPattern(38_000, intArrayOf(1, 2, 3))))
-        assertEquals(2, markCount(IrPattern(38_000, intArrayOf(1, 2, 3, 4))))
+    fun `every protocol and pronto appear exactly once in the format rows`() {
+        val listed = FORMAT_ROWS.flatten()
+        val protocols = listed.filterIsInstance<CustomFormat.Protocol>().map { it.protocol }
+        assertEquals(IrProtocol.entries.toSet(), protocols.toSet())
+        assertEquals(protocols.size, protocols.toSet().size)
+        assertEquals(1, listed.count { it == CustomFormat.Pronto })
     }
 
     @Test
-    fun `sony layout greys out missing keys and hides the digits`() {
-        val sony = IrProfiles.all.first { it.id.startsWith("sony") }
-        val layout = remoteLayout(sony)
-        assertEquals(MAIN_KEYS, layout.main.map { it.key })
-        assertEquals(15, layout.main.size)
-        assertFalse(layout.main.first { it.key == IrKey.MENU }.available)
-        assertTrue(layout.main.first { it.key == IrKey.POWER }.available)
-        assertTrue(layout.digits.isEmpty())
-        assertEquals(ProtocolFamily.SIRC, profileFamily(sony))
-        assertEquals(listOf(40_000), profileCarriers(sony))
-    }
-
-    @Test
-    fun `samsung layout has the digit pad with zero in the middle of the last row`() {
-        val samsung = IrProfiles.all.first { it.id.startsWith("samsung") }
-        val layout = remoteLayout(samsung)
-        assertEquals(12, layout.digits.size)
-        assertNull(layout.digits[9])
-        assertEquals(IrKey.DIGIT_0, layout.digits[10]?.key)
-        assertNull(layout.digits[11])
-        assertTrue(layout.digits.filterNotNull().all { it.available })
-        assertFalse(layout.main.first { it.key == IrKey.MENU }.available)
-        assertEquals(ProtocolFamily.SAMSUNG, profileFamily(samsung))
-        assertEquals(listOf(38_000), profileCarriers(samsung))
-    }
-
-    @Test
-    fun `every profile key appears on the panel`() {
-        val onPanel = MAIN_KEYS + DIGIT_KEYS.filterNotNull()
-        IrProfiles.all.forEach { profile -> assertTrue(onPanel.containsAll(profile.keys.keys)) }
-        assertEquals(IrKey.entries.toSet(), onPanel.toSet())
-    }
-
-    @Test
-    fun `every protocol appears exactly once in the option rows`() {
-        val listed = PROTOCOL_ROWS.flatten()
-        assertEquals(IrProtocol.entries.toSet(), listed.toSet())
-        assertEquals(listed.size, listed.toSet().size)
-    }
-
-    @Test
-    fun `repeat and toggle rules per protocol`() {
-        assertTrue(IrProtocol.NEC.hasDedicatedRepeat())
-        assertTrue(IrProtocol.NEC_EXTENDED.hasDedicatedRepeat())
-        assertFalse(IrProtocol.SAMSUNG32.hasDedicatedRepeat())
+    fun `toggle rules per protocol`() {
         assertTrue(IrProtocol.RC5.usesToggle())
         assertTrue(IrProtocol.RC6_MODE0.usesToggle())
         assertFalse(IrProtocol.SONY12.usesToggle())
-    }
-
-    @Test
-    fun `ceil millis`() {
-        assertEquals(110L, ceilMillis(110_000))
-        assertEquals(111L, ceilMillis(110_001))
-        assertEquals(0L, ceilMillis(0))
     }
 }

@@ -12,10 +12,6 @@ class LibraryIndexTest {
             RemoteEntry("lq3x9k", "客厅 电视: 三星", "Samsung TV.ir", 32, "NECext"),
             RemoteEntry("lq3xa0", "空调", "", 12, null),
         ),
-        macros = listOf(
-            Macro("开机: 静音", "lq3x9k", listOf(MacroStep(0, 1, 2_000), MacroStep(4, 3, 500))),
-            Macro("关 机", "lq3xa0", listOf(MacroStep(11, 20, 10_000))),
-        ),
     )
 
     @Test
@@ -59,32 +55,14 @@ class LibraryIndexTest {
             "step: 0 1 50",
         ).joinToString("\n")
         val index = decodeIndex(text)
+        // 旧版本存下的宏整段跳过，不影响遥控器
         assertEquals(listOf(RemoteEntry("a", "好的", "a.ir", 3, null)), index.remotes)
-        // 次数 0、下标越界、等待不在档位范围里的步骤丢掉
-        assertEquals(listOf(Macro("好宏", "a", listOf(MacroStep(2, 2, 500)))), index.macros)
     }
 
     @Test
-    fun `a macro left without valid steps is dropped`() {
-        val text = "remote: a\ntitle: t\nfile: f\ncount: 1\nmacro: m\nmacro_remote: a\nstep: 5 1 500\n"
-        assertTrue(decodeIndex(text).macros.isEmpty())
-    }
-
-    @Test
-    fun `removing a remote removes its macros`() {
+    fun `removing a remote keeps the others`() {
         val index = sample.withoutRemote("lq3x9k")
         assertEquals(listOf("lq3xa0"), index.remotes.map { it.id })
-        assertEquals(listOf("关 机"), index.macros.map { it.name })
-    }
-
-    @Test
-    fun `macros are removed by their position within one remote`() {
-        val index = sample
-            .withMacro(Macro("第二个", "lq3x9k", listOf(MacroStep(1, 1, 500))))
-            .withoutMacro("lq3x9k", 0)
-        assertEquals(listOf("第二个"), index.macrosFor("lq3x9k").map { it.name })
-        assertEquals(listOf("关 机"), index.macrosFor("lq3xa0").map { it.name })
-        assertEquals(index, index.withoutMacro("lq3x9k", 5))
     }
 
     @Test
