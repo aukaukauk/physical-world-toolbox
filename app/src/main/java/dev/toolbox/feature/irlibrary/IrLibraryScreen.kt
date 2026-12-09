@@ -34,6 +34,7 @@ import dev.toolbox.feature.irremote.IrMode
 import dev.toolbox.feature.irremote.IrRemoteActions
 import dev.toolbox.feature.irremote.IrRemoteScreen
 import dev.toolbox.feature.irremote.IrRemoteUiState
+import dev.toolbox.feature.irremote.copyPronto
 import dev.toolbox.ui.components.ControlCard
 import dev.toolbox.ui.components.FollowedBy
 import dev.toolbox.ui.components.NoteBar
@@ -71,7 +72,8 @@ internal fun rememberIrLibraryActions(vm: IrLibraryViewModel): IrLibraryActions 
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) vm.import(ContentImportDocument(context.contentResolver, uri))
     }
-    return remember(vm, picker) {
+    val clipLabel = stringResource(R.string.irremote_clip_label)
+    return remember(vm, picker, clipLabel) {
         IrLibraryActions(
             onImport = {
                 try {
@@ -83,6 +85,7 @@ internal fun rememberIrLibraryActions(vm: IrLibraryViewModel): IrLibraryActions 
             onOpenRemote = vm::openRemote,
             onSignal = vm::tapSignal,
             onDeleteRemote = vm::deleteRemote,
+            onCopy = { copyPronto(context, clipLabel, it) },
         )
     }
 }
@@ -93,9 +96,10 @@ data class IrLibraryActions(
     val onOpenRemote: (String) -> Unit,
     val onSignal: (Int) -> Unit,
     val onDeleteRemote: () -> Unit,
+    val onCopy: (String) -> Unit,
 ) {
     companion object {
-        val Noop = IrLibraryActions({}, {}, {}, {})
+        val Noop = IrLibraryActions({}, {}, {}, {}, {})
     }
 }
 

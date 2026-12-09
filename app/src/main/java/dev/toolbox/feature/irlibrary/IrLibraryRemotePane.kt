@@ -12,26 +12,25 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
-import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import dev.toolbox.R
 import dev.toolbox.core.catalog.Category
+import dev.toolbox.feature.irremote.SignalPanel
 import dev.toolbox.feature.irremote.formatCarrier
 import dev.toolbox.feature.irremote.formatMillis
 import dev.toolbox.feature.irremote.formatRanges
 import dev.toolbox.ui.color
 import dev.toolbox.ui.components.ControlCard
-import dev.toolbox.ui.components.InstrumentPanel
 import dev.toolbox.ui.components.NoteBar
 import dev.toolbox.ui.components.NoteTone
 import dev.toolbox.ui.components.SmallPillButton
@@ -44,7 +43,7 @@ import dev.toolbox.ui.theme.ToolboxTheme
 
 @Composable
 internal fun RemotePane(state: IrLibraryUiState, open: OpenRemote, actions: IrLibraryActions) {
-    SentPanel(state, open)
+    SentPanel(state, open, actions.onCopy)
     if (open.signals.isNotEmpty()) {
         ControlCard(description = stringResource(R.string.irlibrary_keys_description)) {
             SignalGrid(state, open, actions.onSignal)
@@ -60,66 +59,35 @@ internal fun RemotePane(state: IrLibraryUiState, open: OpenRemote, actions: IrLi
 }
 
 /**
- * 主读数区：上面一行是遥控器名，中间大字是最近一次发出去的键（没发过是「—」），
- * 下面一行是这个键的协议和载波；没发过时是遥控器的键数和协议。发射失败、文件读不出来时这一行换成原因。
+ * 主读数区：最上面是遥控器名和最近一次发出去的键（没发过是「—」），下面是这个键的信号图（[SignalPanel]）。
+ * 没发过时协议标签写遥控器里最多的协议。发射失败、文件读不出来时最下面一行写原因。
  */
 @Composable
-private fun SentPanel(state: IrLibraryUiState, open: OpenRemote) {
+private fun SentPanel(state: IrLibraryUiState, open: OpenRemote, onCopy: (String) -> Unit) {
     val category = Category.LIGHT_COLOR.color
-    val colors = ToolboxTheme.colors
     val typography = ToolboxTheme.typography
     val last = state.lastSignal?.let { open.signals.getOrNull(it) }
+    val raw = stringResource(R.string.irlibrary_raw_protocol)
     val name = last?.name ?: stringResource(R.string.value_missing)
-    val detail = if (last != null) {
-        signalCaption(last)
-    } else {
-        stringResource(
-            R.string.irlibrary_row_caption,
-            open.entry.count,
-            open.entry.protocol ?: stringResource(R.string.irlibrary_raw_protocol),
-        )
-    }
-    val problem = when {
-        state.failure != null -> stringResource(R.string.irlibrary_failure, state.failure)
-        open.lost -> stringResource(R.string.irlibrary_lost)
-        else -> null
-    }
-    val description = if (last != null) {
-        stringResource(R.string.irlibrary_panel_sent_description, open.title, last.name, detail)
-    } else {
-        stringResource(R.string.irlibrary_panel_idle_description, open.title, detail)
-    } + (problem?.let { "，$it" } ?: "")
-    InstrumentPanel(
-        containerColor = category.container,
-        modifier = Modifier.semantics(mergeDescendants = true) {
-            contentDescription = description
-            liveRegion = LiveRegionMode.Polite
+    SignalPanel(
+        view = remember(last) { last?.view() },
+        protocol = if (last != null) last.protocol ?: raw else open.protocol ?: raw,
+        onCopy = onCopy,
+        top = {
+            Text(open.title, style = typography.bodyStrong, color = category.onContainerSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(name, style = typography.displayTitle, color = ToolboxTheme.colors.ink, maxLines = 2, overflow = TextOverflow.Ellipsis)
         },
-        verticalArrangement = Arrangement.spacedBy(4.dp),
-    ) {
-        Text(open.title, style = typography.bodyStrong, color = category.onContainerSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        Text(
-            name,
-            style = typography.displayTitle,
-            color = colors.ink,
-            maxLines = 2,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.padding(vertical = 6.dp),
-        )
-        Text(
-            problem ?: detail,
-            style = typography.bodyStrong,
-            color = if (problem != null) colors.ink else category.onContainerSecondary,
-        )
-    }
-}
-
-/** 一个键的协议和载波：「NEC · 38 kHz」；原始码写「原始码」。 */
-@Composable
-private fun signalCaption(info: SignalInfo): String {
-    val protocol = info.protocol ?: stringResource(R.string.irlibrary_raw_protocol)
-    val hz = info.carrierHz ?: return protocol
-    return stringResource(R.string.irlibrary_signal_caption, protocol, formatCarrier(hz))
+        topDescription = if (last != null) {
+            stringResource(R.string.irlibrary_panel_sent_description, open.title, last.name)
+        } else {
+            stringResource(R.string.irlibrary_panel_idle_description, open.title)
+        },
+        note = when {
+            state.failure != null -> stringResource(R.string.irlibrary_failure, state.failure)
+            open.lost -> stringResource(R.string.irlibrary_lost)
+            else -> null
+        },
+    )
 }
 
 /** 这个遥控器从哪个文件来，和删除。 */

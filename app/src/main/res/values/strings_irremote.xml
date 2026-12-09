@@ -20,6 +20,27 @@
     <!-- 自定义码 -->
     <string name="irremote_format_title">格式</string>
     <string name="irremote_format_pronto">Pronto</string>
+
+    <!-- 主读数区的信号图 -->
+    <string name="irremote_frame_stats">%1$s\u00A0ms · %2$d\u00A0脉冲</string>
+    <string name="irremote_frame_stats_frames">%1$s\u00A0ms · %2$d\u00A0脉冲 · %3$d\u00A0帧</string>
+    <string name="irremote_seg_leader">前导</string>
+    <string name="irremote_seg_start">起始</string>
+    <string name="irremote_seg_toggle">翻转</string>
+    <string name="irremote_seg_address">地址 %1$s</string>
+    <string name="irremote_seg_address_low">地址低 %1$s</string>
+    <string name="irremote_seg_address_high">地址高 %1$s</string>
+    <string name="irremote_seg_inverse">反码 %1$s</string>
+    <string name="irremote_seg_extended">扩展 %1$s</string>
+    <string name="irremote_seg_command">命令 %1$s</string>
+    <string name="irremote_copy_pronto">复制 Pronto</string>
+    <string name="irremote_copied">已复制</string>
+    <string name="irremote_clip_label">红外 Pronto 码</string>
+    <string name="irremote_signal_description">信号 %1$s，第一帧 %2$s</string>
+    <string name="irremote_signal_segments">，分段：%1$s</string>
+    <string name="irremote_signal_empty_description">还没有可发的信号</string>
+    <string name="irremote_list_separator">、</string>
+    <string name="irremote_sentence_separator">。</string>
     <string-array name="irremote_protocols">
         <item>NEC</item>
         <item>NEC 扩展</item>
@@ -53,7 +74,7 @@
     <string name="irremote_pronto_error">解析失败：%1$s</string>
 
     <!-- 能不能发 -->
-    <string name="irremote_block_label">发不了</string>
+    <string name="irremote_block_note">发不了：%1$s</string>
     <string name="irremote_block_no_emitter">本机没有红外发射头。</string>
     <string name="irremote_block_no_ranges">系统没有公布本机红外头支持哪些载波频率，无法确认能不能发，所以不发。</string>
     <string name="irremote_block_carrier">载波 %1$s 不在本机红外头的频段（%2$s）里，系统会拒绝发射。</string>

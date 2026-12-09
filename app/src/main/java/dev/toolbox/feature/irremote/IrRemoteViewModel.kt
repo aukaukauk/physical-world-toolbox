@@ -51,6 +51,17 @@ data class IrRemoteUiState(
 
     /** 「发送」能不能点。 */
     val canSend: Boolean get() = mode == IrMode.CUSTOM && plan?.first != null
+
+    /** 主读数区画的信号：协议码按协议分段，Pronto 只画波形；还没填好时为 null。 */
+    val signal: SignalView? by lazy {
+        if (pronto) {
+            (prontoResult as? ProntoResult.Ok)?.let { signalView(it.pattern) }
+        } else {
+            val code = custom.code
+            val pattern = customPattern
+            if (code != null && pattern != null) codeView(code, pattern) else null
+        }
+    }
 }
 
 /**

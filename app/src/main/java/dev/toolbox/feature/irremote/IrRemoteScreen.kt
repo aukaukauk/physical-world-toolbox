@@ -88,6 +88,7 @@ fun IrRemoteRoute(nav: AppNavigator) {
     val state by vm.state.collectAsStateWithLifecycle()
     // 「导入」这一来源：已导入的遥控器
     val libraryVm = rememberIrLibraryViewModel()
+    val clipLabel = stringResource(R.string.irremote_clip_label)
     val library by libraryVm.state.collectAsStateWithLifecycle()
 
     // 退到后台、锁屏、离开页面：两边都停掉正在发的，清空排队的
@@ -125,6 +126,7 @@ fun IrRemoteRoute(nav: AppNavigator) {
             onCommand = vm::setCommand,
             onProntoText = vm::setProntoText,
             onSend = vm::send,
+            onCopy = { copyPronto(context, clipLabel, it) },
         ),
     )
 }
@@ -139,9 +141,10 @@ data class IrRemoteActions(
     val onCommand: (String) -> Unit,
     val onProntoText: (String) -> Unit,
     val onSend: () -> Unit,
+    val onCopy: (String) -> Unit,
 ) {
     companion object {
-        val Noop = IrRemoteActions({}, {}, {}, {}, {}, {}, {}, {})
+        val Noop = IrRemoteActions({}, {}, {}, {}, {}, {}, {}, {}, {})
     }
 }
 
@@ -278,31 +281,32 @@ private fun BottomBar(bar: BarSpec) {
 private fun CustomContent(state: IrRemoteUiState, actions: IrRemoteActions) {
     val gap = ToolboxDimens.SectionGapCompact
     val motion = ToolboxTheme.motion
+    val protocolNames = stringArrayResource(R.array.irremote_protocols)
+    // 发射失败、发不了的原因写在主读数区最下面一行
+    val block = state.plan?.second
+    val note = when {
+        state.failure != null -> stringResource(R.string.irremote_failure, state.failure)
+        block != null -> stringResource(R.string.irremote_block_note, blockText(block, state.carrierRanges))
+        else -> null
+    }
+    SignalPanel(
+        view = state.signal,
+        protocol = if (state.pronto) stringResource(R.string.irremote_format_pronto) else protocolNames[state.custom.protocol.ordinal],
+        onCopy = actions.onCopy,
+        note = note,
+        segmented = !state.pronto,
+    )
     FormatCard(state.format, actions.onFormat)
-    // 发射失败的说明连同上面的间距一起展开、收起
-    FollowedBy(
-        value = state.failure,
-        gap = gap,
-        above = {
-            Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(gap)) {
-                // 协议和 Pronto 之间切换时两张卡交叉淡入淡出；协议之间切换不过渡，只换位数
-                AnimatedContent(
-                    targetState = state.pronto,
-                    modifier = Modifier.fillMaxWidth(),
-                    transitionSpec = { motion.contentSwap() },
-                    label = "irremote-format",
-                ) { pronto ->
-                    SwapPane(gap) {
-                        if (pronto) ProntoCard(state, actions) else FieldsCard(state.custom, actions)
-                    }
-                }
-                state.plan?.second?.let { block ->
-                    NoteBar(text = blockText(block, state.carrierRanges), label = stringResource(R.string.irremote_block_label), tone = NoteTone.Caution)
-                }
-            }
-        },
-    ) {
-        NoteBar(text = stringResource(R.string.irremote_failure, it), tone = NoteTone.Caution)
+    // 协议和 Pronto 之间切换时两张卡交叉淡入淡出；协议之间切换不过渡，只换位数
+    AnimatedContent(
+        targetState = state.pronto,
+        modifier = Modifier.fillMaxWidth(),
+        transitionSpec = { motion.contentSwap() },
+        label = "irremote-format",
+    ) { pronto ->
+        SwapPane(gap) {
+            if (pronto) ProntoCard(state, actions) else FieldsCard(state.custom, actions)
+        }
     }
 }
 

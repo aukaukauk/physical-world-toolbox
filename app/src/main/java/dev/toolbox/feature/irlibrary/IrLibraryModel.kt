@@ -2,7 +2,11 @@ package dev.toolbox.feature.irlibrary
 
 import dev.toolbox.core.ir.IrPattern
 import dev.toolbox.feature.irremote.SendBlock
+import dev.toolbox.feature.irremote.SignalView
+import dev.toolbox.feature.irremote.byteSegments
+import dev.toolbox.feature.irremote.codeView
 import dev.toolbox.feature.irremote.planSend
+import dev.toolbox.feature.irremote.signalView
 import dev.toolbox.ui.haptics.HapticKind
 import java.util.Locale
 
@@ -57,6 +61,16 @@ data class SignalInfo(
         if (block != null) return null
         val pattern = basePattern(toggle) ?: return null
         return planSend(pattern, hasEmitter, ranges).first?.pattern
+    }
+}
+
+/** 主读数区画的信号：自带编码器的协议按协议分段，码库里的脉冲间隔编码按字节分段，原始码只画波形。编不出来时为 null。 */
+fun SignalInfo.view(): SignalView? {
+    val pattern = basePattern() ?: return null
+    return when (val w = wire) {
+        is WireCode.Builtin -> codeView(w.code, pattern)
+        is WireCode.Pd -> signalView(pattern, byteSegments(pattern, w.data, w.bits))
+        null -> signalView(pattern)
     }
 }
 
