@@ -12,11 +12,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
@@ -31,15 +26,9 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import dev.toolbox.R
 import dev.toolbox.core.catalog.Category
-import dev.toolbox.core.ir.toPronto
 import dev.toolbox.ui.color
 import dev.toolbox.ui.components.InstrumentPanel
-import dev.toolbox.ui.components.SmallPillButton
 import dev.toolbox.ui.theme.ToolboxTheme
-import kotlinx.coroutines.delay
-
-/** 「已复制」留多久。 */
-private const val COPIED_MILLIS = 2_000L
 
 /** 把 Pronto 码放进剪贴板。Android 13 起系统自己会提示一下。 */
 fun copyPronto(context: Context, label: String, text: String) {
@@ -51,21 +40,20 @@ fun copyPronto(context: Context, label: String, text: String) {
  *
  * 1. 键名（「文件」才有）和一行说明「NEC · 38 kHz · 67.8 ms」；
  * 2. 第一帧的亮灭条，宽度按时长；
- * 3. 各段的值连成的十六进制（「04 FB 08 F7」）和「复制 Pronto」。
+ * 3. 各段的值连成的十六进制（「04 FB 08 F7」）。
  *
- * 还没有信号（[view] 为 null）时整块照样占着位置，读数写「—」，复制不能点；换来源、换格式时这一块不变高。
+ * 还没有信号（[view] 为 null）时整块照样占着位置，读数写「—」；换来源、换格式时这一块不变高。
+ * 「复制 Pronto」在底栏右边，复制的就是这里画的信号。
  *
  * @param name 键名，写在第一行最前面；为 null 时不写。
  * @param protocol 协议名，写在说明的最前面；为 null 时不写。
  * @param lead 给读屏念的开头（「最近发送：Samsung TV 的 Vol_up」），接在信号说明前面。
  * @param note 最下面一行说明（发不了、发射失败），没有时为 null。
- * @param onCopy 点「复制 Pronto」：参数是整段波形的 Pronto 码。
  */
 @Composable
 internal fun SignalPanel(
     view: SignalView?,
     protocol: String?,
-    onCopy: (String) -> Unit,
     modifier: Modifier = Modifier,
     name: String? = null,
     lead: String? = null,
@@ -119,47 +107,19 @@ internal fun SignalPanel(
             )
         }
         Waveform(view)
-        // 各段的值 · 复制 Pronto
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Text(
-                values ?: missing,
-                style = typography.readingStat,
-                color = colors.ink,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier
-                    .weight(1f)
-                    .clearAndSetSemantics {},
-            )
-            Spacer(Modifier.width(8.dp))
-            CopyButton(view, onCopy)
-        }
+        // 各段的值
+        Text(
+            values ?: missing,
+            style = typography.readingStat,
+            color = colors.ink,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.clearAndSetSemantics {},
+        )
         if (note != null) {
             Text(note, style = typography.bodyStrong, color = colors.ink, modifier = Modifier.clearAndSetSemantics {})
         }
     }
-}
-
-/** 「复制 Pronto」，点了之后两秒内写「已复制」。没有信号时不能点。 */
-@Composable
-private fun CopyButton(view: SignalView?, onCopy: (String) -> Unit) {
-    var copied by remember(view) { mutableStateOf(false) }
-    LaunchedEffect(copied) {
-        if (copied) {
-            delay(COPIED_MILLIS)
-            copied = false
-        }
-    }
-    SmallPillButton(
-        text = stringResource(if (copied) R.string.irremote_copied else R.string.irremote_copy_pronto),
-        onClick = {
-            val text = view?.pattern?.let { runCatching { it.toPronto() }.getOrNull() } ?: return@SmallPillButton
-            onCopy(text)
-            copied = true
-        },
-        enabled = view != null,
-        containerColor = ToolboxTheme.colors.ink.copy(alpha = 0.08f),
-    )
 }
 
 /** 第一帧的亮灭条：亮画成深色竖条，宽度按时长；底下一条细线是灭。没有信号时只画细线。 */

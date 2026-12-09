@@ -5,6 +5,8 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -12,6 +14,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -19,6 +22,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -36,79 +40,119 @@ import dev.toolbox.ui.components.pressable
 import dev.toolbox.ui.theme.ToolboxDimens
 import dev.toolbox.ui.theme.ToolboxTheme
 
-// 遥控器这一层（主读数区由红外发射页画在最上面，见 [LibrarySignalPanel]）：
-// 白卡片里是按键格，标题是遥控器名；再下面是发不了的说明和「这个遥控器」卡片（来源文件、删除）。
+// 打开的文件这一层（主读数区由红外发射页画在最上面，见 [LibrarySignalPanel]）。
+// 平时：白卡片里是按键格，标题是文件名，点键就发；下面是发不了的说明。
+// 编辑时（底栏「编辑」）：上面一张卡片改文件名、改选中的键的名字、删键、删文件；按键格里点键是选中它。
 
 @Composable
 internal fun RemotePane(state: IrLibraryUiState, open: OpenRemote, actions: IrLibraryActions) {
+    if (state.editing) {
+        EditCard(state, open, actions)
+    }
     if (open.signals.isNotEmpty()) {
-        ControlCard(title = open.title) {
+        ControlCard(title = if (state.editing) null else open.title) {
             SignalGrid(state, open, actions.onSignal)
         }
     }
-    if (open.blockSummary.isNotEmpty()) {
+    if (!state.editing && open.blockSummary.isNotEmpty()) {
         val lines = open.blockSummary.map { (block, n) ->
             stringResource(R.string.irlibrary_block_count, blockText(block, state.carrierRanges), n)
         }
         NoteBar(text = lines.joinToString("\n"), label = stringResource(R.string.irlibrary_block_label), tone = NoteTone.Caution)
     }
-    RemoteCard(state, open, actions)
+    // 文件读不出来时不能编辑，只能在这里删掉
+    if (open.lost) {
+        ControlCard {
+            DeleteFileButton(state.deleteArmed, actions.onDeleteRemote)
+        }
+    }
 }
 
 /**
- * 「文件」的主读数区：最近一次发出去的键的信号图，键名放在第一行的深色标签里。回到列表也留着。
- * 发射失败、打开的遥控器文件读不出来时，最下面一行写原因。
+ * 「文件」的主读数区：编辑时画选中的键，平时画最近一次发出去的键（回到列表也留着）。键名写在第一行最前面。
+ * 发射失败、改动没存上、打开的文件读不出来时，最下面一行写原因。
  */
 @Composable
-internal fun LibrarySignalPanel(state: IrLibraryUiState, onCopy: (String) -> Unit) {
+internal fun LibrarySignalPanel(state: IrLibraryUiState) {
+    val signal = state.shown
     val last = state.lastSent
-    val signal = last?.signal
     SignalPanel(
         view = remember(signal) { signal?.view() },
         protocol = signal?.let { it.protocol ?: stringResource(R.string.irlibrary_raw_protocol) },
-        onCopy = onCopy,
         name = signal?.name,
-        lead = if (last != null) {
-            stringResource(R.string.irlibrary_panel_sent_description, last.remoteTitle, last.signal.name)
-        } else {
-            stringResource(R.string.irlibrary_panel_idle_description)
+        lead = when {
+            state.editing && signal != null -> stringResource(R.string.irlibrary_panel_selected_description, signal.name)
+            !state.editing && last != null -> stringResource(R.string.irlibrary_panel_sent_description, last.remoteTitle, last.signal.name)
+            else -> stringResource(R.string.irlibrary_panel_idle_description)
         },
         note = when {
             state.failure != null -> stringResource(R.string.irlibrary_failure, state.failure)
+            state.writeFailed -> stringResource(R.string.irlibrary_write_failed)
             state.open?.lost == true -> stringResource(R.string.irlibrary_lost)
             else -> null
         },
     )
 }
 
-/** 这个遥控器从哪个文件来，和删除。 */
+/** 编辑卡片：文件名、键名并排两格，下面删键、删文件。 */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun RemoteCard(state: IrLibraryUiState, open: OpenRemote, actions: IrLibraryActions) {
+private fun EditCard(state: IrLibraryUiState, open: OpenRemote, actions: IrLibraryActions) {
     val colors = ToolboxTheme.colors
-    ControlCard(
-        title = stringResource(R.string.irlibrary_remote_title),
-        trailing = {
+    val selectedIndex = state.selectedKey
+    val selected = state.selected
+    ControlCard {
+        Row(horizontalArrangement = Arrangement.spacedBy(ToolboxDimens.GridGap)) {
+            // 打开另一个文件时重建，里面是那个文件的名字
+            key(open.id) {
+                IrNameField(
+                    label = stringResource(R.string.irlibrary_title_field),
+                    text = open.title,
+                    placeholder = open.title,
+                    onText = actions.onRenameRemote,
+                    maxLength = MAX_TITLE,
+                    modifier = Modifier.weight(1f),
+                )
+            }
+            // 换了选中的键就重建，里面是那个键的名字
+            key(open.id, selectedIndex) {
+                IrNameField(
+                    label = stringResource(R.string.irlibrary_key_field),
+                    text = selected?.name.orEmpty(),
+                    placeholder = selected?.name ?: stringResource(R.string.value_missing),
+                    onText = { text -> if (selectedIndex != null) actions.onRenameSignal(selectedIndex, text) },
+                    maxLength = MAX_SIGNAL_NAME,
+                    modifier = Modifier.weight(1f),
+                )
+            }
+        }
+        FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
             SmallPillButton(
-                text = stringResource(if (state.deleteArmed) R.string.irlibrary_delete_confirm else R.string.irlibrary_delete),
-                onClick = actions.onDeleteRemote,
-                containerColor = colors.track,
+                text = stringResource(if (state.keyDeleteArmed) R.string.irlibrary_delete_confirm else R.string.irlibrary_delete_key),
+                onClick = actions.onDeleteKey,
+                enabled = selected != null && open.signals.size > 1,
+                containerColor = if (state.keyDeleteArmed) colors.alert.copy(alpha = 0.14f) else colors.track,
             )
-        },
-    ) {
-        val file = open.entry.fileName
-        Text(
-            if (file.isEmpty()) {
-                stringResource(R.string.irlibrary_remote_source_unknown)
-            } else {
-                stringResource(R.string.irlibrary_remote_source, file)
-            },
-            style = ToolboxTheme.typography.note,
-            color = colors.inkSecondary,
-        )
+            DeleteFileButton(state.deleteArmed, actions.onDeleteRemote)
+        }
     }
 }
 
-/** 两列的按键格，一个信号一格，点一下发一次。 */
+/** 「删除文件」：点一次变成「确认删除」，3 秒内再点才删。 */
+@Composable
+private fun DeleteFileButton(armed: Boolean, onDelete: () -> Unit) {
+    val colors = ToolboxTheme.colors
+    SmallPillButton(
+        text = stringResource(if (armed) R.string.irlibrary_delete_confirm else R.string.irlibrary_delete),
+        onClick = onDelete,
+        containerColor = if (armed) colors.alert.copy(alpha = 0.14f) else colors.track,
+    )
+}
+
+/** 两列的按键格，一个信号一格。平时点一下发一次；编辑时点一下选中。 */
 @Composable
 private fun SignalGrid(state: IrLibraryUiState, open: OpenRemote, onSignal: (Int) -> Unit) {
     val signals = open.signals
@@ -122,7 +166,8 @@ private fun SignalGrid(state: IrLibraryUiState, open: OpenRemote, onSignal: (Int
                             label = signal.name,
                             block = signal.block,
                             ranges = state.carrierRanges,
-                            highlighted = state.sendingSignal == index,
+                            editing = state.editing,
+                            highlighted = if (state.editing) state.selectedKey == index else state.sendingSignal == index,
                             onClick = { onSignal(index) },
                         )
                     }
@@ -134,40 +179,48 @@ private fun SignalGrid(state: IrLibraryUiState, open: OpenRemote, onSignal: (Int
 }
 
 /**
- * 一个键。可点：灰底深色字；发不了：更淡的底和字，读屏念出原因；正在发：深底白字。
- * 只点按，不做按住连发。
+ * 一个键。可点：灰底深色字；发不了：更淡的底和字，读屏念出原因；正在发、编辑时选中：深底白字。
+ * 只点按，不做按住连发。编辑时发不了的键也能选中（可以改名、删掉）。
  */
 @Composable
 private fun SignalKey(
     label: String,
     block: CellBlock?,
     ranges: List<IntRange>,
+    editing: Boolean,
     highlighted: Boolean,
     onClick: () -> Unit,
 ) {
     val colors = ToolboxTheme.colors
-    val blocked = block != null
+    val faded = block != null && !highlighted
     val description = if (block != null) stringResource(R.string.irlibrary_cell_unavailable, label, blockText(block, ranges)) else label
     val bg by animateColorAsState(
         targetValue = when {
             highlighted -> colors.inkFill
-            blocked -> colors.track.copy(alpha = 0.5f)
+            faded -> colors.track.copy(alpha = 0.5f)
             else -> colors.track
         },
         animationSpec = ToolboxTheme.motion.controlColor(),
         label = "irlibrary-key",
     )
     val fg = when {
-        blocked -> colors.ink.copy(alpha = 0.3f)
         highlighted -> colors.onInk
+        faded -> colors.ink.copy(alpha = 0.3f)
         else -> colors.ink
     }
     Box(
         modifier = Modifier
             .fillMaxWidth()
             .heightIn(min = 54.dp)
-            .pressable(enabled = !blocked, onClickLabel = stringResource(R.string.irlibrary_cell_send), onClick = onClick)
-            .semantics { contentDescription = description }
+            .pressable(
+                enabled = editing || block == null,
+                onClickLabel = stringResource(if (editing) R.string.irlibrary_cell_select else R.string.irlibrary_cell_send),
+                onClick = onClick,
+            )
+            .semantics {
+                contentDescription = description
+                if (editing) selected = highlighted
+            }
             .clip(ToolboxTheme.shapes.row)
             .background(bg)
             .padding(8.dp),

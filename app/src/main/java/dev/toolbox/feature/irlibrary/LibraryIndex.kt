@@ -35,7 +35,14 @@ data class LibraryIndex(val remotes: List<RemoteEntry> = emptyList()) {
     fun withRemote(entry: RemoteEntry): LibraryIndex = copy(remotes = remotes + entry)
 
     fun withoutRemote(id: String): LibraryIndex = copy(remotes = remotes.filter { it.id != id })
+
+    /** 把编号是 [id] 的那一个换成 [change] 的结果；没有这个编号时不变。 */
+    fun updated(id: String, change: (RemoteEntry) -> RemoteEntry): LibraryIndex =
+        copy(remotes = remotes.map { if (it.id == id) change(it) else it })
 }
+
+/** 文件名（遥控器标题）：去掉换行和首尾空白，最多 [MAX_TITLE] 个字符；什么都不剩时为 null。 */
+fun cleanTitle(text: String): String? = oneLine(text).take(MAX_TITLE).trim().takeIf { it.isNotEmpty() }
 
 /** 值里不能有换行：换成空格。 */
 private fun oneLine(value: String): String = value.replace('\r', ' ').replace('\n', ' ').trim()

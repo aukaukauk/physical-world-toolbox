@@ -206,19 +206,50 @@ fun ImportError.toFailure(): ImportFailure = when (this) {
 fun noticeHaptic(fromSeq: Int, toSeq: Int, notice: LibraryNotice?): HapticKind? =
     if (notice != null && toSeq != fromSeq) notice.haptic else null
 
+/** 最近一次发出去的键：在哪个遥控器里、是哪个信号。 */
+data class LastSent(val remoteId: String, val remoteTitle: String, val signal: SignalInfo)
+
+/** 从「手动」存一个键：存进一个新文件，或者加到已有的文件后面。 */
+sealed interface SaveTarget {
+    /** 新建一个文件；[title] 为空时用「遥控器 n」。 */
+    data class New(val title: String) : SaveTarget
+
+    data class Existing(val id: String) : SaveTarget
+}
+
+/** 存不进去的原因。 */
+enum class SaveFailure { FULL, TOO_MANY_KEYS, LOST, SAVE_FAILED }
+
+/** 从「手动」存键的结果，显示在「手动」的保存卡片里。 */
+sealed interface SaveNotice {
+    val haptic: HapticKind
+
+    /** 存进了编号是 [remoteId]、名字是 [title] 的文件，键名是 [name]。 */
+    data class Saved(val remoteId: String, val title: String, val name: String) : SaveNotice {
+        override val haptic: HapticKind get() = HapticKind.CONFIRM
+    }
+
+    data class Failed(val reason: SaveFailure) : SaveNotice {
+        override val haptic: HapticKind get() = HapticKind.REJECT
+    }
+}
+
 /**
  * 红外发射「文件」来源的界面状态（纯数据，预览里直接构造）。
  *
  * @property loaded 索引读完了。
  * @property open 打开的遥控器；在列表这一层时为 null。
  * @property sendingSignal 正在发的信号下标（那一格反色）。
- * @property deleteArmed 「删除」点了一次，3 秒内再点才删。
+ * @property deleteArmed 「删除文件」点了一次，3 秒内再点才删。
  * @property failure 上一次发射失败时系统给的原因。
  * @property noticeSeq 每来一条新的 [notice] 加一；同样的结果再来一次也算新的，触感靠它认。
+ * @property editing 打开的文件在编辑：点键是选中它，不发送。
+ * @property selectedKey 编辑时选中的键（下标）。
+ * @property keyDeleteArmed 「删除这个键」点了一次，3 秒内再点才删。
+ * @property writeFailed 上一次改动没写进存储。
+ * @property saving 正在把「手动」的码存进文件。
+ * @property saveSeq 每来一条新的 [saveNotice] 加一。
  */
-/** 最近一次发出去的键：在哪个遥控器里、是哪个信号。 */
-data class LastSent(val remoteId: String, val remoteTitle: String, val signal: SignalInfo)
-
 data class IrLibraryUiState(
     val hasEmitter: Boolean = true,
     val carrierRanges: List<IntRange> = emptyList(),
@@ -233,6 +264,13 @@ data class IrLibraryUiState(
     val lastSent: LastSent? = null,
     val failure: String? = null,
     val deleteArmed: Boolean = false,
+    val editing: Boolean = false,
+    val selectedKey: Int? = null,
+    val keyDeleteArmed: Boolean = false,
+    val writeFailed: Boolean = false,
+    val saving: Boolean = false,
+    val saveNotice: SaveNotice? = null,
+    val saveSeq: Int = 0,
 ) {
     /** 换上一条新的结果。 */
     fun withNotice(notice: LibraryNotice): IrLibraryUiState = copy(notice = notice, noticeSeq = noticeSeq + 1)
@@ -242,4 +280,10 @@ data class IrLibraryUiState(
 
     /** 「导入文件」能不能点。 */
     val canImport: Boolean get() = loaded && !importing && !full
+
+    /** 编辑时选中的键。 */
+    val selected: SignalInfo? get() = if (editing) selectedKey?.let { open?.signals?.getOrNull(it) } else null
+
+    /** 主读数区画的键：编辑时是选中的键，平时是最近发出去的键。 */
+    val shown: SignalInfo? get() = if (editing) selected else lastSent?.signal
 }

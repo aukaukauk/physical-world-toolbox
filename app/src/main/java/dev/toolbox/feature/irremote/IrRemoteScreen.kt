@@ -26,6 +26,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -56,13 +57,21 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.toolbox.R
 import dev.toolbox.core.appViewModel
 import dev.toolbox.core.catalog.Category
+import dev.toolbox.core.ir.toPronto
 import dev.toolbox.core.ir.IrProtocol
 import dev.toolbox.core.nav.AppNavigator
 import dev.toolbox.feature.irlibrary.IrLibraryActions
 import dev.toolbox.feature.irlibrary.IrLibraryContent
 import dev.toolbox.feature.irlibrary.IrLibraryUiState
 import dev.toolbox.feature.irlibrary.LibrarySignalPanel
+import dev.toolbox.feature.irlibrary.IrNameField
+import dev.toolbox.feature.irlibrary.MAX_SIGNAL_NAME
+import dev.toolbox.feature.irlibrary.MAX_TITLE
+import dev.toolbox.feature.irlibrary.SaveFailure
+import dev.toolbox.feature.irlibrary.SaveNotice
+import dev.toolbox.feature.irlibrary.SaveTarget
 import dev.toolbox.feature.irlibrary.libraryBarSpec
+import dev.toolbox.feature.irlibrary.view
 import dev.toolbox.feature.irlibrary.rememberIrLibraryActions
 import dev.toolbox.feature.irlibrary.rememberIrLibraryViewModel
 import dev.toolbox.ui.color
@@ -71,12 +80,17 @@ import dev.toolbox.ui.components.InfoSheet
 import dev.toolbox.ui.components.InfoSheetRow
 import dev.toolbox.ui.components.InstrumentPanel
 import dev.toolbox.ui.components.PrimaryActionButton
+import dev.toolbox.ui.components.FollowedBy
 import dev.toolbox.ui.components.ScrollingOptionGroup
+import dev.toolbox.ui.components.SecondaryActionButton
+import dev.toolbox.ui.components.SmallPillButton
 import dev.toolbox.ui.components.SegmentedToggle
 import dev.toolbox.ui.components.ToolActionRow
 import dev.toolbox.ui.components.ToolScaffold
+import dev.toolbox.ui.haptics.TransitionHaptic
 import dev.toolbox.ui.theme.ToolboxDimens
 import dev.toolbox.ui.theme.ToolboxTheme
+import kotlinx.coroutines.delay
 
 /** 红外发射入口。签名固定，导航图直接调用。 */
 @Composable
@@ -103,16 +117,22 @@ fun IrRemoteRoute(nav: AppNavigator) {
             stop()
         }
     }
-    // 在导入的遥控器里时，返回键和顶栏返回先回到遥控器列表
+    // 返回键和顶栏返回先收起页面里的一层：「手动」的保存卡片、文件的编辑、打开的文件
     val inImportedRemote = state.mode == IrMode.LIBRARY && library.open != null
-    BackHandler(enabled = inImportedRemote) { libraryVm.closeRemote() }
+    val back: (() -> Unit)? = when {
+        state.mode == IrMode.CUSTOM && state.save != null -> vm::closeSave
+        inImportedRemote && library.editing -> libraryVm::finishEditing
+        inImportedRemote -> libraryVm::closeRemote
+        else -> null
+    }
+    BackHandler(enabled = back != null) { back?.invoke() }
 
     IrRemoteScreen(
         state = state,
         library = library,
         libraryActions = rememberIrLibraryActions(libraryVm),
         actions = IrRemoteActions(
-            onBack = { if (inImportedRemote) libraryVm.closeRemote() else nav.back() },
+            onBack = { back?.invoke() ?: nav.back() },
             onSelectMode = { mode ->
                 // 离开「文件」时让它那一边停下；「手动」这一边由 selectMode 自己停
                 if (mode != IrMode.LIBRARY) libraryVm.stopAll()
@@ -125,6 +145,22 @@ fun IrRemoteRoute(nav: AppNavigator) {
             onProntoText = vm::setProntoText,
             onSend = vm::send,
             onCopy = { copyPronto(context, clipLabel, it) },
+            onOpenSave = vm::openSave,
+            onCloseSave = vm::closeSave,
+            onSaveName = vm::setSaveName,
+            onSaveTitle = vm::setSaveTitle,
+            onSaveTarget = vm::selectSaveTarget,
+            onSave = { suggested ->
+                val s = vm.state.value
+                val signal = s.saveSignal(suggested)
+                val draft = s.save
+                if (signal != null && draft != null) {
+                    // 选的文件已经删掉了时存成新文件
+                    val target = draft.target?.takeIf { libraryVm.state.value.index.remote(it) != null }
+                        ?.let { SaveTarget.Existing(it) } ?: SaveTarget.New(draft.title)
+                    libraryVm.saveSignal(signal, target, vm::onSaved)
+                }
+            },
         ),
     )
 }
@@ -140,9 +176,16 @@ data class IrRemoteActions(
     val onProntoText: (String) -> Unit,
     val onSend: () -> Unit,
     val onCopy: (String) -> Unit,
+    val onOpenSave: () -> Unit,
+    val onCloseSave: () -> Unit,
+    val onSaveName: (String) -> Unit,
+    val onSaveTitle: (String) -> Unit,
+    val onSaveTarget: (String?) -> Unit,
+    /** 参数是建议的键名：键名空着时用它。 */
+    val onSave: (String) -> Unit,
 ) {
     companion object {
-        val Noop = IrRemoteActions({}, {}, {}, {}, {}, {}, {}, {}, {})
+        val Noop = IrRemoteActions({}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {})
     }
 }
 
@@ -165,17 +208,29 @@ fun IrRemoteScreen(
     val category = Category.LIGHT_COLOR.color
     val colors = ToolboxTheme.colors
     val inImportedRemote = state.mode == IrMode.LIBRARY && library.open != null
-    val bar = barSpec(state, actions, library, libraryActions)
+    val suggested = suggestedName(state)
+    val bar = barSpec(state, actions, library, libraryActions, suggested)
+    // 底栏右边的「复制」复制的就是主读数区画的那个信号
+    val shownLibrary = library.shown
+    val libraryView = remember(shownLibrary) { shownLibrary?.view() }
+    val panelView = if (state.mode == IrMode.CUSTOM) state.signal else libraryView
     ToolScaffold(
         title = stringResource(R.string.tool_ir_remote),
         onBack = actions.onBack,
-        backContentDescription = stringResource(if (inImportedRemote) R.string.irlibrary_back_to_list else R.string.action_back),
+        backContentDescription = stringResource(
+            when {
+                state.mode == IrMode.CUSTOM && state.save != null -> R.string.irremote_save_close
+                inImportedRemote && library.editing -> R.string.irlibrary_back_finish_edit
+                inImportedRemote -> R.string.irlibrary_back_to_list
+                else -> R.string.action_back
+            },
+        ),
         modifier = modifier,
         onInfo = { showInfo = true },
         infoContentDescription = stringResource(R.string.irremote_show_info),
         sectionGap = ToolboxDimens.SectionGapCompact,
-        bottomBar = if (!state.hasEmitter || bar == null) null else {
-            { BottomBar(bar) }
+        bottomBar = if (!state.hasEmitter) null else {
+            { BottomBar(bar, panelView, actions.onCopy) }
         },
         overlay = {
             InfoSheet(
@@ -205,8 +260,8 @@ fun IrRemoteScreen(
         // 来源切换和下面的内容放在同一个子项里：切换收起时连它下面的间距一起收，页面不留一道空隙
         Column(Modifier.fillMaxWidth()) {
             when (state.mode) {
-                IrMode.CUSTOM -> CustomSignalPanel(state, actions.onCopy)
-                IrMode.LIBRARY -> LibrarySignalPanel(library, libraryActions.onCopy)
+                IrMode.CUSTOM -> CustomSignalPanel(state)
+                IrMode.LIBRARY -> LibrarySignalPanel(library)
             }
             Spacer(Modifier.height(gap))
             AnimatedVisibility(visible = !inImportedRemote, enter = motion.expandEnter(), exit = motion.collapseExit()) {
@@ -228,7 +283,7 @@ fun IrRemoteScreen(
             ) { mode ->
                 Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(gap)) {
                     when (mode) {
-                        IrMode.CUSTOM -> CustomContent(state, actions)
+                        IrMode.CUSTOM -> CustomContent(state, actions, library, suggested)
                         IrMode.LIBRARY -> IrLibraryContent(library, libraryActions)
                     }
                 }
@@ -242,27 +297,45 @@ fun IrRemoteScreen(
  *
  * @property text 按钮文字的字符串资源。
  */
-private data class BarSpec(val text: Int, val onClick: () -> Unit, val enabled: Boolean = true, val active: Boolean = false)
+/** 底栏左边的主按钮；[extra] 是「复制」右边再加的一个（「手动」的「保存」）。 */
+private data class BarSpec(
+    val text: Int,
+    val onClick: () -> Unit,
+    val enabled: Boolean = true,
+    val active: Boolean = false,
+    val extra: BarSpec? = null,
+)
 
-/** 底栏放什么；没有底栏时为 null（打开了一个导入的遥控器）。 */
+/** 底栏放什么：左边主按钮，右边「复制」，「手动」再加「保存」（展开以后是「存进去」）。 */
 private fun barSpec(
     state: IrRemoteUiState,
     actions: IrRemoteActions,
     library: IrLibraryUiState,
     libraryActions: IrLibraryActions,
-): BarSpec? = when (state.mode) {
+    suggested: String,
+): BarSpec = when (state.mode) {
     IrMode.CUSTOM -> BarSpec(
         if (state.sending) R.string.irremote_sending_button else R.string.irremote_send,
         actions.onSend,
         enabled = state.canSend,
         active = state.sending,
+        extra = if (state.save == null) {
+            BarSpec(R.string.irremote_save, actions.onOpenSave)
+        } else {
+            BarSpec(
+                R.string.irremote_save_confirm,
+                { actions.onSave(suggested) },
+                enabled = state.saveBody != null && library.loaded && !library.saving,
+            )
+        },
     )
-    IrMode.LIBRARY -> libraryBarSpec(library, libraryActions)?.let { BarSpec(it.text, it.onClick, it.enabled) }
+    IrMode.LIBRARY -> libraryBarSpec(library, libraryActions).let { BarSpec(it.text, it.onClick, it.enabled) }
 }
 
 @Composable
-private fun BottomBar(bar: BarSpec) {
+private fun BottomBar(bar: BarSpec, view: SignalView?, onCopy: (String) -> Unit) {
     val category = Category.LIGHT_COLOR.color
+    val extra = bar.extra
     ToolActionRow(
         primary = {
             PrimaryActionButton(
@@ -275,6 +348,48 @@ private fun BottomBar(bar: BarSpec) {
                 enabled = bar.enabled,
             )
         },
+        secondary = {
+            Row(horizontalArrangement = Arrangement.spacedBy(ToolboxDimens.GridGap)) {
+                CopyButton(view, onCopy, Modifier.weight(1f))
+                if (extra != null) {
+                    SecondaryActionButton(
+                        text = stringResource(extra.text),
+                        onClick = extra.onClick,
+                        enabled = extra.enabled,
+                        modifier = Modifier.weight(1f),
+                    )
+                }
+            }
+        },
+        // 两个次按钮时右边多占一点，大字窄屏下「复制」「保存」也不折行
+        secondaryMaxFraction = if (extra != null) 0.56f else 0.45f,
+    )
+}
+
+/** 「已复制」留多久。 */
+private const val COPIED_MILLIS = 2_000L
+
+/** 「复制」：把主读数区画的信号写成 Pronto 码放进剪贴板，两秒内写「已复制」。没有信号时不能点。 */
+@Composable
+private fun CopyButton(view: SignalView?, onCopy: (String) -> Unit, modifier: Modifier = Modifier) {
+    var copied by remember(view) { mutableStateOf(false) }
+    LaunchedEffect(copied) {
+        if (copied) {
+            delay(COPIED_MILLIS)
+            copied = false
+        }
+    }
+    SecondaryActionButton(
+        text = stringResource(if (copied) R.string.irremote_copied else R.string.irremote_copy_pronto),
+        onClick = {
+            val text = view?.pattern?.let { runCatching { it.toPronto() }.getOrNull() }
+            if (text != null) {
+                onCopy(text)
+                copied = true
+            }
+        },
+        enabled = view != null,
+        modifier = modifier,
     )
 }
 
@@ -282,7 +397,21 @@ private fun BottomBar(bar: BarSpec) {
 
 /** 格式（八种协议和 Pronto）一张卡；下面按格式换成「地址和命令」或「Pronto 码」；发不了、发射失败时再接一条说明。 */
 @Composable
-private fun CustomContent(state: IrRemoteUiState, actions: IrRemoteActions) {
+private fun CustomContent(state: IrRemoteUiState, actions: IrRemoteActions, library: IrLibraryUiState, suggested: String) {
+    // 存好、存不进去：确认、拒绝
+    TransitionHaptic(library.saveSeq, origin = "irremote-save") { from, to -> if (to != from) library.saveNotice?.haptic else null }
+    FollowedBy(
+        value = state.save,
+        gap = ToolboxDimens.SectionGapCompact,
+        above = { EncodeCard(state, actions) },
+    ) { draft ->
+        SaveCard(draft, library, suggested, actions)
+    }
+}
+
+/** 选格式、填码：一排格式，下面是地址和命令两格，或者 Pronto 码的输入框。 */
+@Composable
+private fun EncodeCard(state: IrRemoteUiState, actions: IrRemoteActions) {
     val protocolNames = stringArrayResource(R.array.irremote_protocols)
     val prontoName = stringResource(R.string.irremote_format_pronto)
     val motion = ToolboxTheme.motion
@@ -304,15 +433,105 @@ private fun CustomContent(state: IrRemoteUiState, actions: IrRemoteActions) {
     }
 }
 
+/**
+ * 「保存」卡片：存到哪个文件（新文件或已有的）、新文件的名字、键名。底栏的「存进去」才真的存。
+ * 存好以后键名清空、默认存进刚才那个文件，接着改命令再存就是往同一个文件里加键。
+ */
+@Composable
+private fun SaveCard(draft: SaveDraft, library: IrLibraryUiState, suggested: String, actions: IrRemoteActions) {
+    val colors = ToolboxTheme.colors
+    val remotes = library.remotes
+    val targetIndex = draft.target?.let { id -> remotes.indexOfFirst { it.id == id }.takeIf { it >= 0 }?.plus(1) } ?: 0
+    val newFile = targetIndex == 0
+    // 只说这张卡片展开以后的结果；以前存的那一次不再提
+    val openedAt = remember { library.saveSeq }
+    val notice = library.saveNotice.takeIf { library.saveSeq != openedAt }
+    ControlCard(
+        title = stringResource(R.string.irremote_save_title),
+        trailing = {
+            SmallPillButton(
+                text = stringResource(R.string.irremote_save_close),
+                onClick = actions.onCloseSave,
+                containerColor = colors.track,
+            )
+        },
+    ) {
+        ScrollingOptionGroup(
+            labels = listOf(stringResource(R.string.irremote_save_new)) + remotes.map { it.title },
+            selectedIndex = targetIndex,
+            onSelect = { i -> actions.onSaveTarget(if (i == 0) null else remotes[i - 1].id) },
+        )
+        Row(horizontalArrangement = Arrangement.spacedBy(ToolboxDimens.GridGap)) {
+            if (newFile) {
+                key(draft.epoch) {
+                    IrNameField(
+                        label = stringResource(R.string.irremote_save_file_name),
+                        text = draft.title,
+                        placeholder = stringResource(R.string.irlibrary_untitled, remotes.size + 1),
+                        onText = actions.onSaveTitle,
+                        maxLength = MAX_TITLE,
+                        modifier = Modifier.weight(1f),
+                    )
+                }
+            }
+            key(draft.epoch) {
+                IrNameField(
+                    label = stringResource(R.string.irremote_save_key_name),
+                    text = draft.name,
+                    placeholder = suggested,
+                    onText = actions.onSaveName,
+                    maxLength = MAX_SIGNAL_NAME,
+                    modifier = Modifier.weight(1f),
+                )
+            }
+        }
+        if (notice != null) {
+            Text(
+                saveNoticeText(notice),
+                style = ToolboxTheme.typography.label,
+                color = if (notice is SaveNotice.Failed) colors.alert else colors.inkSecondary,
+                modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+            )
+        }
+    }
+}
+
+@Composable
+private fun saveNoticeText(notice: SaveNotice): String = when (notice) {
+    is SaveNotice.Saved -> stringResource(R.string.irremote_saved, notice.title, notice.name)
+    is SaveNotice.Failed -> stringResource(
+        when (notice.reason) {
+            SaveFailure.FULL -> R.string.irremote_save_fail_full
+            SaveFailure.TOO_MANY_KEYS -> R.string.irremote_save_fail_keys
+            SaveFailure.LOST -> R.string.irremote_save_fail_lost
+            SaveFailure.SAVE_FAILED -> R.string.irremote_save_fail_io
+        },
+    )
+}
+
+/** 键名空着时用的名字：「NEC 04/08」「Pronto」。码还没填好时只写格式名。 */
+@Composable
+private fun suggestedName(state: IrRemoteUiState): String {
+    if (state.pronto) return stringResource(R.string.irremote_format_pronto)
+    val custom = state.custom
+    val protocol = stringArrayResource(R.array.irremote_protocols)[custom.protocol.ordinal]
+    val code = custom.code ?: return protocol
+    return stringResource(
+        R.string.irremote_save_suggested,
+        protocol,
+        formatField(code.address, NumberBase.HEX, custom.addressBits),
+        formatField(code.command, NumberBase.HEX, custom.commandBits),
+    )
+}
+
 /** 「手动」的主读数区：正在填的码画成信号图；发射失败、发不了的原因写在最下面一行。 */
 @Composable
-private fun CustomSignalPanel(state: IrRemoteUiState, onCopy: (String) -> Unit) {
+private fun CustomSignalPanel(state: IrRemoteUiState) {
     val protocolNames = stringArrayResource(R.array.irremote_protocols)
     val block = state.plan?.second
     SignalPanel(
         view = state.signal,
         protocol = if (state.pronto) stringResource(R.string.irremote_format_pronto) else protocolNames[state.custom.protocol.ordinal],
-        onCopy = onCopy,
         note = when {
             state.failure != null -> stringResource(R.string.irremote_failure, state.failure)
             block != null -> stringResource(R.string.irremote_block_note, blockText(block, state.carrierRanges))
@@ -589,6 +808,17 @@ private fun IrRemoteBlockedPreview() = IrPreviewFrame(
         carrierRanges = listOf(40_000..40_000),
         mode = IrMode.CUSTOM,
         custom = CustomCodeInput(protocol = IrProtocol.NEC, address = "04", command = "08"),
+    ),
+)
+
+@Preview(name = "手动 · 保存到新文件", widthDp = 390, heightDp = 1100)
+@Composable
+private fun IrRemoteSavePreview() = IrPreviewFrame(
+    IrRemoteUiState(
+        carrierRanges = PreviewRanges,
+        mode = IrMode.CUSTOM,
+        custom = CustomCodeInput(protocol = IrProtocol.NEC, address = "04", command = "08"),
+        save = SaveDraft(),
     ),
 )
 

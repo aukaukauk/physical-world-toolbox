@@ -72,8 +72,7 @@ internal fun rememberIrLibraryActions(vm: IrLibraryViewModel): IrLibraryActions 
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) vm.import(ContentImportDocument(context.contentResolver, uri))
     }
-    val clipLabel = stringResource(R.string.irremote_clip_label)
-    return remember(vm, picker, clipLabel) {
+    return remember(vm, picker) {
         IrLibraryActions(
             onImport = {
                 try {
@@ -85,7 +84,11 @@ internal fun rememberIrLibraryActions(vm: IrLibraryViewModel): IrLibraryActions 
             onOpenRemote = vm::openRemote,
             onSignal = vm::tapSignal,
             onDeleteRemote = vm::deleteRemote,
-            onCopy = { copyPronto(context, clipLabel, it) },
+            onEdit = vm::startEditing,
+            onFinishEdit = vm::finishEditing,
+            onRenameRemote = vm::renameRemote,
+            onRenameSignal = vm::renameSignal,
+            onDeleteKey = vm::deleteSelectedKey,
         )
     }
 }
@@ -96,15 +99,19 @@ data class IrLibraryActions(
     val onOpenRemote: (String) -> Unit,
     val onSignal: (Int) -> Unit,
     val onDeleteRemote: () -> Unit,
-    val onCopy: (String) -> Unit,
+    val onEdit: () -> Unit,
+    val onFinishEdit: () -> Unit,
+    val onRenameRemote: (String) -> Unit,
+    val onRenameSignal: (Int, String) -> Unit,
+    val onDeleteKey: () -> Unit,
 ) {
     companion object {
-        val Noop = IrLibraryActions({}, {}, {}, {}, {})
+        val Noop = IrLibraryActions({}, {}, {}, {}, {}, {}, {}, { _, _ -> }, {})
     }
 }
 
 /**
- * 红外发射页里「文件」这一来源的内容（无状态）。两层：已导入的遥控器列表 → 打开的遥控器（按键格）。
+ * 红外发射页里「文件」这一来源的内容（无状态）。两层：文件列表 → 打开的文件（按键格，可以编辑）。
  * 顶栏、说明卡、没有红外头时的提示和底栏都由红外发射页画；底栏放什么见 [libraryBarSpec]。
  */
 @Composable
@@ -140,17 +147,19 @@ internal fun IrLibraryContent(state: IrLibraryUiState, actions: IrLibraryActions
  */
 internal data class LibraryBarSpec(val text: Int, val onClick: () -> Unit, val enabled: Boolean = true)
 
-/** 「文件」这一来源的底栏放什么：列表这一层是「导入文件」，打开的遥控器里没有底栏，返回 null。 */
-internal fun libraryBarSpec(state: IrLibraryUiState, actions: IrLibraryActions): LibraryBarSpec? =
-    if (state.open != null) {
-        null
-    } else {
-        LibraryBarSpec(
+/** 「文件」这一来源底栏的主按钮：列表这一层是「导入文件」，打开的文件里是「编辑」，编辑时是「完成」。 */
+internal fun libraryBarSpec(state: IrLibraryUiState, actions: IrLibraryActions): LibraryBarSpec {
+    val open = state.open
+    return when {
+        open == null -> LibraryBarSpec(
             if (state.importing) R.string.irlibrary_importing else R.string.irlibrary_import,
             actions.onImport,
             enabled = state.canImport,
         )
+        state.editing -> LibraryBarSpec(R.string.irlibrary_done, actions.onFinishEdit)
+        else -> LibraryBarSpec(R.string.irlibrary_edit, actions.onEdit, enabled = !open.lost)
     }
+}
 
 // ── 列表这一层 ──
 
@@ -194,12 +203,12 @@ private fun noticeText(notice: LibraryNotice): String = when (notice) {
     is LibraryNotice.Deleted -> stringResource(R.string.irlibrary_deleted, notice.title)
 }
 
-/** 已导入的遥控器，每个一行，点一行打开。最多 [MAX_REMOTES] 个，不用另外封顶。 */
+/** 存着的文件，每个一行，点一行打开。最多 [MAX_REMOTES] 个，不用另外封顶。 */
 @Composable
 private fun RemoteListCard(state: IrLibraryUiState, onOpen: (String) -> Unit) {
     val colors = ToolboxTheme.colors
     val typography = ToolboxTheme.typography
-    ControlCard(title = stringResource(R.string.irlibrary_list_title)) {
+    ControlCard {
         when {
             !state.loaded -> Text(stringResource(R.string.irlibrary_list_loading), style = typography.note, color = colors.inkSecondary)
             state.remotes.isEmpty() -> Text(stringResource(R.string.irlibrary_list_empty), style = typography.note, color = colors.inkSecondary)
@@ -288,7 +297,7 @@ internal fun IrLibraryPreviewFrame(state: IrLibraryUiState) {
 @Composable
 private fun IrLibraryEmptyPreview() = IrLibraryPreviewFrame(IrLibraryUiState(carrierRanges = PreviewRanges, loaded = true))
 
-@Preview(name = "列表 · 三个遥控器 · 刚导入", widthDp = 390, heightDp = 1000)
+@Preview(name = "列表 · 三个文件 · 刚导入", widthDp = 390, heightDp = 1000)
 @Composable
 private fun IrLibraryListPreview() = IrLibraryPreviewFrame(
     IrLibraryUiState(
@@ -310,7 +319,7 @@ private fun IrLibraryImportFailedPreview() = IrLibraryPreviewFrame(
     ),
 )
 
-@Preview(name = "遥控器 · 刚打开", widthDp = 390, heightDp = 1200)
+@Preview(name = "文件 · 刚打开", widthDp = 390, heightDp = 1200)
 @Composable
 private fun IrLibraryOpenedPreview() = IrLibraryPreviewFrame(
     IrLibraryUiState(
@@ -321,7 +330,7 @@ private fun IrLibraryOpenedPreview() = IrLibraryPreviewFrame(
     ),
 )
 
-@Preview(name = "遥控器 · 一个键正在发", widthDp = 390, heightDp = 1200)
+@Preview(name = "文件 · 一个键正在发", widthDp = 390, heightDp = 1200)
 @Composable
 private fun IrLibraryKeysPreview() = IrLibraryPreviewFrame(
     IrLibraryUiState(
@@ -334,7 +343,7 @@ private fun IrLibraryKeysPreview() = IrLibraryPreviewFrame(
     ),
 )
 
-@Preview(name = "遥控器 · 发射失败 · 360 dp 大字", widthDp = 360, heightDp = 1600, fontScale = 1.3f)
+@Preview(name = "文件 · 发射失败 · 360 dp 大字", widthDp = 360, heightDp = 1600, fontScale = 1.3f)
 @Composable
 private fun IrLibraryLargeFontPreview() = IrLibraryPreviewFrame(
     IrLibraryUiState(
@@ -344,5 +353,32 @@ private fun IrLibraryLargeFontPreview() = IrLibraryPreviewFrame(
         open = previewOpenRemote(),
         lastSent = previewOpenRemote().let { LastSent(it.id, it.title, it.signals[0]) },
         failure = "IllegalArgumentException",
+    ),
+)
+
+@Preview(name = "编辑 · 选中 Power", widthDp = 390, heightDp = 1200)
+@Composable
+private fun IrLibraryEditPreview() = IrLibraryPreviewFrame(
+    IrLibraryUiState(
+        carrierRanges = listOf(36_000..40_000),
+        loaded = true,
+        index = LibraryIndex(PreviewEntries),
+        open = previewOpenRemote(listOf(36_000..40_000)),
+        editing = true,
+        selectedKey = 0,
+    ),
+)
+
+@Preview(name = "编辑 · 删键待确认 · 360 dp 大字", widthDp = 360, heightDp = 1600, fontScale = 1.3f)
+@Composable
+private fun IrLibraryEditLargeFontPreview() = IrLibraryPreviewFrame(
+    IrLibraryUiState(
+        carrierRanges = PreviewRanges,
+        loaded = true,
+        index = LibraryIndex(PreviewEntries),
+        open = previewOpenRemote(),
+        editing = true,
+        selectedKey = 3,
+        keyDeleteArmed = true,
     ),
 )

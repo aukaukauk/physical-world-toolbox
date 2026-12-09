@@ -362,4 +362,163 @@ class IrLibraryViewModelTest {
             readImport(FakeDocument("x.ir", "Filetype: IR signals file\nVersion: 1\n")),
         )
     }
+
+    // ── 编辑 ──
+
+    @Test
+    fun `while editing a tap selects the key instead of sending`() = runTest(dispatcher) {
+        val emitter = FakeEmitter(scheduler)
+        val vm = viewModel(emitter)
+        vm.importAndOpen()
+        vm.startEditing()
+        assertTrue(vm.state.value.editing)
+        assertEquals(0, vm.state.value.selectedKey)
+        vm.tapSignal(3)
+        advanceUntilIdle()
+        assertEquals(3, vm.state.value.selectedKey)
+        assertEquals("Odd", vm.state.value.shown?.name)
+        assertTrue(emitter.starts.isEmpty())
+        vm.finishEditing()
+        vm.tapSignal(0)
+        advanceUntilIdle()
+        assertEquals(1, emitter.starts.size)
+    }
+
+    @Test
+    fun `renaming the file updates the list and the index on disk`() = runTest(dispatcher) {
+        val store = MemoryStore()
+        val vm = viewModel(FakeEmitter(scheduler), store)
+        val id = vm.importAndOpen()
+        vm.startEditing()
+        vm.renameRemote("  客厅电视 ")
+        vm.renameRemote("   ")
+        advanceUntilIdle()
+        assertEquals("客厅电视", vm.state.value.open?.title)
+        assertEquals("客厅电视", store.index.remote(id)?.title)
+    }
+
+    @Test
+    fun `renaming a key is written once typing settles`() = runTest(dispatcher) {
+        val store = MemoryStore()
+        val vm = viewModel(FakeEmitter(scheduler), store)
+        val id = vm.importAndOpen()
+        val original = store.files.getValue(id)
+        vm.startEditing()
+        vm.renameSignal(0, "电")
+        vm.renameSignal(0, "电源")
+        advanceTimeBy(RENAME_SETTLE_MILLIS / 2)
+        assertEquals(original, store.files.getValue(id))
+        advanceTimeBy(RENAME_SETTLE_MILLIS)
+        val saved = (parseRemoteFile(store.files.getValue(id)) as ParseResult.Ok).remote.signals
+        assertEquals(listOf("电源", "Vol_up", "Rc5", "Odd"), saved.map { it.name })
+        assertEquals("电源", vm.state.value.open?.signals?.first()?.name)
+    }
+
+    @Test
+    fun `finishing the edit writes a pending rename at once`() = runTest(dispatcher) {
+        val store = MemoryStore()
+        val vm = viewModel(FakeEmitter(scheduler), store)
+        val id = vm.importAndOpen()
+        vm.startEditing()
+        vm.renameSignal(1, "音量加")
+        vm.finishEditing()
+        advanceTimeBy(1)
+        val saved = (parseRemoteFile(store.files.getValue(id)) as ParseResult.Ok).remote.signals
+        assertEquals("音量加", saved[1].name)
+        assertFalse(vm.state.value.editing)
+    }
+
+    @Test
+    fun `deleting a key needs a second tap and keeps at least one key`() = runTest(dispatcher) {
+        val store = MemoryStore()
+        val vm = viewModel(FakeEmitter(scheduler), store)
+        val id = vm.importAndOpen()
+        vm.startEditing()
+        vm.tapSignal(1)
+        vm.deleteSelectedKey()
+        assertTrue(vm.state.value.keyDeleteArmed)
+        assertEquals(4, vm.state.value.open?.signals?.size)
+        vm.deleteSelectedKey()
+        advanceTimeBy(1)
+        assertEquals(listOf("Power", "Rc5", "Odd"), vm.state.value.open?.signals?.map { it.name })
+        assertEquals(1, vm.state.value.selectedKey)
+        assertEquals(3, store.index.remote(id)?.count)
+        val saved = (parseRemoteFile(store.files.getValue(id)) as ParseResult.Ok).remote.signals
+        assertEquals(3, saved.size)
+
+        // 等确认过期，第二次点不删
+        vm.deleteSelectedKey()
+        advanceTimeBy(DELETE_CONFIRM_MILLIS + 1)
+        assertFalse(vm.state.value.keyDeleteArmed)
+        vm.deleteSelectedKey()
+        assertEquals(3, vm.state.value.open?.signals?.size)
+
+        // 删到只剩一个就不能再删
+        repeat(2) {
+            vm.deleteSelectedKey()
+            vm.deleteSelectedKey()
+        }
+        vm.deleteSelectedKey()
+        vm.deleteSelectedKey()
+        assertEquals(1, vm.state.value.open?.signals?.size)
+        assertFalse(vm.state.value.keyDeleteArmed)
+    }
+
+    // ── 从「手动」存键 ──
+
+    @Test
+    fun `saving to a new file creates a one-key file`() = runTest(dispatcher) {
+        val store = MemoryStore()
+        val vm = viewModel(FakeEmitter(scheduler), store)
+        var savedTo: String? = null
+        vm.saveSignal(LibrarySignal("NEC 04/08", SignalBody.Parsed("NEC", 4, 8)), SaveTarget.New("  "), onSaved = { savedTo = it })
+        advanceUntilIdle()
+        val entry = vm.state.value.remotes.single()
+        assertEquals(entry.id, savedTo)
+        assertEquals("遥控器 1", entry.title)
+        assertEquals(1, entry.count)
+        assertEquals("NEC", entry.protocol)
+        assertEquals(SaveNotice.Saved(entry.id, "遥控器 1", "NEC 04/08"), vm.state.value.saveNotice)
+        assertEquals(1, vm.state.value.saveSeq)
+        assertEquals(entry, store.index.remotes.single())
+        val saved = (parseRemoteFile(store.files.getValue(entry.id)) as ParseResult.Ok).remote.signals
+        assertEquals(listOf(LibrarySignal("NEC 04/08", SignalBody.Parsed("NEC", 4, 8))), saved)
+    }
+
+    @Test
+    fun `saving to an existing file appends a key`() = runTest(dispatcher) {
+        val store = MemoryStore()
+        val vm = viewModel(FakeEmitter(scheduler), store)
+        vm.import(FakeDocument("TV.ir", tvFile))
+        advanceUntilIdle()
+        val id = vm.state.value.remotes.single().id
+        vm.saveSignal(LibrarySignal("Mute", SignalBody.Parsed("NEC", 4, 9)), SaveTarget.Existing(id))
+        advanceUntilIdle()
+        assertEquals(5, store.index.remote(id)?.count)
+        val saved = (parseRemoteFile(store.files.getValue(id)) as ParseResult.Ok).remote.signals
+        assertEquals("Mute", saved.last().name)
+
+        // 打开着的文件跟着多一个键
+        vm.openRemote(id)
+        vm.saveSignal(LibrarySignal("Mute2", SignalBody.Parsed("NEC", 4, 10)), SaveTarget.Existing(id))
+        advanceUntilIdle()
+        assertEquals(6, vm.state.value.open?.signals?.size)
+    }
+
+    @Test
+    fun `saving fails cleanly when the list is full or the file is gone`() = runTest(dispatcher) {
+        val full = LibraryIndex((1..MAX_REMOTES).map { RemoteEntry("r$it", "R$it", "", 1, "NEC") })
+        val vm = viewModel(FakeEmitter(scheduler), MemoryStore(full))
+        advanceUntilIdle()
+        val key = LibrarySignal("k", SignalBody.Parsed("NEC", 1, 2))
+        vm.saveSignal(key, SaveTarget.New("x"))
+        advanceUntilIdle()
+        assertEquals(SaveNotice.Failed(SaveFailure.FULL), vm.state.value.saveNotice)
+        // 索引里有、原文没了
+        vm.saveSignal(key, SaveTarget.Existing("r1"))
+        advanceUntilIdle()
+        assertEquals(SaveNotice.Failed(SaveFailure.LOST), vm.state.value.saveNotice)
+        assertEquals(2, vm.state.value.saveSeq)
+        assertFalse(vm.state.value.saving)
+    }
 }

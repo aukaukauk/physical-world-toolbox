@@ -77,6 +77,7 @@ private val FLIPPER_FILETYPES = setOf("ir signals file", "ir library file")
 /**
  * Flipper 的 .ir。`#` 开头的行是注释；其余行在第一个冒号处拆成键（不分大小写）和值。
  * 每个 `name:` 开始一个新信号。缺字段、数字不合法的信号整个跳过并记下行号。
+ * 除了 Flipper 的 `parsed`、`raw`，还认本应用改过的文件里的 `irdb`（IRDB 码表来的键）。
  * 文件中途再出现的 `Filetype:` / `Version:`（两个文件拼在一起）当成不认识的键忽略。
  */
 fun parseFlipper(lines: List<String>): ParseResult {
@@ -144,6 +145,14 @@ private class SignalFields(val line: Int, val name: String) {
                 if (tokens.isEmpty() || tokens.size > MAX_RAW_TIMINGS) return null
                 val timings = tokens.map { t -> t.toIntOrNull()?.takeIf { it > 0 } ?: return null }
                 SignalBody.Raw(carrier, timings)
+            }
+            // 本应用改过的文件里，IRDB 码表来的键（见 encodeRemoteFile）
+            "irdb" -> {
+                val protocol = fields["protocol"]?.takeIf { it.isNotEmpty() } ?: return null
+                val device = fields["device"]?.toIntOrNull() ?: return null
+                val subdevice = fields["subdevice"]?.toIntOrNull() ?: return null
+                val function = fields["function"]?.toIntOrNull() ?: return null
+                SignalBody.Irdb(protocol, device, subdevice, function)
             }
             else -> return null
         }

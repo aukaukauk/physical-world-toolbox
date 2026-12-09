@@ -6,6 +6,10 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dev.toolbox.core.ir.IrPattern
 import dev.toolbox.core.ir.IrTransmitter
+import dev.toolbox.feature.irlibrary.LibrarySignal
+import dev.toolbox.feature.irlibrary.SignalBody
+import dev.toolbox.feature.irlibrary.cleanSignalName
+import dev.toolbox.feature.irlibrary.toSignalBody
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -19,6 +23,21 @@ import kotlinx.coroutines.flow.update
 enum class IrMode { CUSTOM, LIBRARY }
 
 /**
+ * 「保存」卡片里正在填的东西（原文）。
+ *
+ * @property name 键名；空着时用页面给的建议名。
+ * @property target 存进哪个文件（编号）；为 null 时新建一个文件。
+ * @property title 新文件的名字；空着时用「遥控器 n」。
+ * @property epoch 存好一次加一：键名、文件名输入框跟着清空重建。
+ */
+data class SaveDraft(
+    val name: String = "",
+    val target: String? = null,
+    val title: String = "",
+    val epoch: Int = 0,
+)
+
+/**
  * 红外发射的界面状态（纯数据，预览里直接构造）。派生的东西（能不能发、解析结果）都由这些字段算出来。
  *
  * @property hasEmitter 本机有没有红外发射头。
@@ -26,6 +45,7 @@ enum class IrMode { CUSTOM, LIBRARY }
  * @property pronto 自定义码选的是 Pronto 格式（否则是 [CustomCodeInput.protocol] 那种协议）。
  * @property sending 正在发射。
  * @property failure 上一次发射失败时系统给的原因。
+ * @property save 「保存」卡片展开时正在填的东西；收起时为 null。
  */
 data class IrRemoteUiState(
     val hasEmitter: Boolean = true,
@@ -36,6 +56,7 @@ data class IrRemoteUiState(
     val prontoText: String = "",
     val sending: Boolean = false,
     val failure: String? = null,
+    val save: SaveDraft? = null,
 ) {
     val format: CustomFormat get() = if (pronto) CustomFormat.Pronto else CustomFormat.Protocol(custom.protocol)
 
@@ -51,6 +72,18 @@ data class IrRemoteUiState(
 
     /** 「发送」能不能点。 */
     val canSend: Boolean get() = mode == IrMode.CUSTOM && plan?.first != null
+
+    /** 存进文件时这个键的内容；还没填好、Pronto 码太长存不了时为 null。 */
+    val saveBody: SignalBody? by lazy {
+        if (pronto) (prontoResult as? ProntoResult.Ok)?.pattern?.toSignalBody() else custom.code?.toSignalBody()
+    }
+
+    /** 要存的键：名字用填的，空着时用 [suggestedName]。还不能存时为 null。 */
+    fun saveSignal(suggestedName: String): LibrarySignal? {
+        val body = saveBody ?: return null
+        val name = cleanSignalName(save?.name.orEmpty()) ?: cleanSignalName(suggestedName) ?: return null
+        return LibrarySignal(name, body)
+    }
 
     /** 主读数区画的信号：协议码按协议分段，Pronto 只画波形；还没填好时为 null。 */
     val signal: SignalView? by lazy {
@@ -102,6 +135,34 @@ class IrRemoteViewModel(context: Context) : ViewModel() {
     fun setCommand(text: String) = _state.update { it.copy(custom = it.custom.copy(command = text)) }
 
     fun setProntoText(text: String) = _state.update { it.copy(prontoText = text) }
+
+    // ── 存进文件 ──
+
+    /** 上一次存进的文件：再展开「保存」时默认还存进它。 */
+    private var lastTarget: String? = null
+
+    /** 展开「保存」卡片。 */
+    fun openSave() = _state.update { if (it.save != null) it else it.copy(save = SaveDraft(target = lastTarget)) }
+
+    fun closeSave() = _state.update { it.copy(save = null) }
+
+    fun setSaveName(text: String) = _state.update { s -> s.copy(save = s.save?.copy(name = text)) }
+
+    fun setSaveTitle(text: String) = _state.update { s -> s.copy(save = s.save?.copy(title = text)) }
+
+    /** 选存进哪个文件；null 是新建。 */
+    fun selectSaveTarget(id: String?) {
+        lastTarget = id
+        _state.update { s -> s.copy(save = s.save?.copy(target = id)) }
+    }
+
+    /** 存好了：键名、文件名清空；新建的文件成了下一次默认存进的那个，接着存就是往里加键。 */
+    fun onSaved(remoteId: String) {
+        lastTarget = remoteId
+        _state.update { s ->
+            s.copy(save = s.save?.let { SaveDraft(target = remoteId, epoch = it.epoch + 1) })
+        }
+    }
 
     /** 「发送」：按当前格式发一次。 */
     fun send() {

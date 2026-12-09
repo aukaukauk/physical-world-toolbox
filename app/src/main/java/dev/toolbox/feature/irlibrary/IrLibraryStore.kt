@@ -25,6 +25,7 @@ interface IrLibraryStore {
     /** 读一个遥控器的原文；文件没了或读不了时为 null。 */
     fun readRemote(id: String): String?
 
+    /** 写一个遥控器的原文；已有的整个换掉。 */
     fun writeRemote(id: String, text: String)
 
     fun deleteRemote(id: String)
@@ -69,7 +70,12 @@ class FileIrLibraryStore(context: Context) : IrLibraryStore {
         dir.mkdirs()
         val tmp = File(dir, "r_$id.tmp")
         tmp.writeText(text, Charsets.UTF_8)
-        if (!tmp.renameTo(remoteFile(id))) throw IOException("rename failed")
+        val target = remoteFile(id)
+        if (!tmp.renameTo(target)) {
+            // 改过的遥控器要覆盖已有的原文；有的文件系统不允许改名覆盖：先删再改
+            target.delete()
+            if (!tmp.renameTo(target)) throw IOException("rename failed")
+        }
     }
 
     override fun deleteRemote(id: String) {
