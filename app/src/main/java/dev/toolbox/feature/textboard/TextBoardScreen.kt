@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.requiredSize
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
@@ -29,6 +30,7 @@ import androidx.compose.foundation.text.input.maxLength
 import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -48,6 +50,8 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
@@ -55,8 +59,8 @@ import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.stringArrayResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -82,6 +86,7 @@ import dev.toolbox.ui.components.SmallPillButton
 import dev.toolbox.ui.components.ToolActionRow
 import dev.toolbox.ui.components.ToolScaffold
 import dev.toolbox.ui.components.ToolTopBar
+import dev.toolbox.ui.components.ToolboxIcons
 import dev.toolbox.ui.components.WindowBrightness
 import dev.toolbox.ui.components.pressable
 import dev.toolbox.ui.theme.ToolboxDimens
@@ -97,7 +102,7 @@ internal const val MAX_TEXT = 500
 fun TextBoardRoute(nav: AppNavigator) {
     val appContext = LocalContext.current.applicationContext
     val defaults = stringArrayResource(R.array.textboard_default_phrases).toList()
-    val vm = appViewModel { TextBoardViewModel(PreferencesPhraseStore(appContext), defaults) }
+    val vm = appViewModel { TextBoardViewModel(PreferencesTextBoardStore(appContext), defaults) }
     val state by vm.state.collectAsStateWithLifecycle()
     val field = rememberTextFieldState()
 
@@ -115,7 +120,8 @@ fun TextBoardRoute(nav: AppNavigator) {
             onShow = vm::show,
             onExitShow = vm::exitToTyping,
             onTurn = vm::turn,
-            onInvert = vm::invert,
+            onChoosePalette = vm::choosePalette,
+            onPalette = vm::setPalette,
             onClear = {
                 vm.onCleared(field.text.toString())
                 field.clearText()
@@ -123,6 +129,10 @@ fun TextBoardRoute(nav: AppNavigator) {
             onUndo = { vm.undoClear()?.let(field::setTextAndPlaceCursorAtEnd) },
             onPhrases = vm::openPhrases,
             onType = vm::closePhrases,
+            onPickPhrase = {
+                field.setTextAndPlaceCursorAtEnd(it)
+                vm.closePhrases()
+            },
             onSavePhrase = vm::savePhrase,
             onEditPhrases = vm::setEditing,
             onDeletePhrase = vm::deletePhrase,
@@ -136,11 +146,13 @@ class TextBoardActions(
     val onShow: (String) -> Unit = {},
     val onExitShow: () -> Unit = {},
     val onTurn: () -> Unit = {},
-    val onInvert: () -> Unit = {},
+    val onChoosePalette: () -> Unit = {},
+    val onPalette: (BoardPalette) -> Unit = {},
     val onClear: () -> Unit = {},
     val onUndo: () -> Unit = {},
     val onPhrases: () -> Unit = {},
     val onType: () -> Unit = {},
+    val onPickPhrase: (String) -> Unit = {},
     val onSavePhrase: (String) -> Unit = {},
     val onEditPhrases: (Boolean) -> Unit = {},
     val onDeletePhrase: (String) -> Unit = {},
@@ -148,7 +160,7 @@ class TextBoardActions(
 
 /**
  * 大字板页面（无状态）：打字代替说话，字撑满屏幕给对方看。
- * 展示盖在打字页、常用语上面淡入淡出，下面那一页一直在，退出时不用重新排。
+ * 展示盖在打字页上面淡入淡出，下面那一页一直在，退出时不用重新排。
  */
 @Composable
 fun TextBoardScreen(
@@ -267,13 +279,12 @@ private fun TypePage(state: TextBoardUiState, field: TextFieldState, actions: Te
     }
 }
 
-/** 黄色卡片，整块都是输入框。最小字号还放不下时在框里滚动。 */
+/** 黄色卡片，整块都是输入框，空着时不放提示文字。最小字号还放不下时在框里滚动。 */
 @Composable
 private fun BigTextField(field: TextFieldState, focusRequester: FocusRequester, modifier: Modifier = Modifier) {
     val category = Category.LIGHT_COLOR.color
     val ink = ToolboxTheme.colors.ink
     val description = stringResource(R.string.textboard_field)
-    val placeholder = stringResource(R.string.textboard_placeholder)
     BoxWithConstraints(
         modifier
             .fillMaxWidth()
@@ -281,18 +292,9 @@ private fun BigTextField(field: TextFieldState, focusRequester: FocusRequester, 
             .background(category.container)
             .padding(ToolboxDimens.PanelPadding),
     ) {
-        val text = field.text.toString()
-        // 光标要占一点宽度，留出来，免得字号刚好时多折一行
-        val fit = rememberBigTextFit(text.ifEmpty { placeholder }, BigStyle, maxWidth - 4.dp, maxHeight)
+        // 光标要占一点宽度，留出来，免得字号刚好时多折一行。还没打字时光标就是第一个字的高度
+        val fit = rememberBigTextFit(field.text.toString(), BigStyle, maxWidth - 4.dp, maxHeight)
         val style = BigStyle.copy(fontSize = fit.size)
-        if (text.isEmpty()) {
-            Text(
-                placeholder,
-                style = style,
-                color = category.onContainerSecondary.copy(alpha = 0.4f),
-                modifier = Modifier.clearAndSetSemantics {},
-            )
-        }
         BasicTextField(
             state = field,
             inputTransformation = InputTransformation.maxLength(MAX_TEXT),
@@ -309,18 +311,44 @@ private fun BigTextField(field: TextFieldState, focusRequester: FocusRequester, 
 
 // ── 展示 ──
 
+/** 一套配色的底色和字色。都取主题里现成的颜色：暖白、深靛蓝、光学的淡黄，比纯黑纯白柔和，对比度仍在 9:1 以上。 */
+private class PaletteColors(val background: Color, val text: Color)
+
+@Composable
+private fun BoardPalette.colors(): PaletteColors {
+    val colors = ToolboxTheme.colors
+    val yellow = Category.LIGHT_COLOR.color.container
+    // 深色底用 ink 而不是 inkFill：整屏是给人隔着距离读的字，要对比度（11.9:1），inkFill 上只有 7 左右
+    return when (this) {
+        BoardPalette.PAPER -> PaletteColors(colors.background, colors.ink)
+        BoardPalette.YELLOW -> PaletteColors(yellow, colors.ink)
+        BoardPalette.DARK -> PaletteColors(colors.ink, colors.background)
+        BoardPalette.DARK_YELLOW -> PaletteColors(colors.ink, yellow)
+    }
+}
+
+@Composable
+private fun BoardPalette.label(): String = stringResource(
+    when (this) {
+        BoardPalette.PAPER -> R.string.textboard_palette_paper
+        BoardPalette.YELLOW -> R.string.textboard_palette_yellow
+        BoardPalette.DARK -> R.string.textboard_palette_dark
+        BoardPalette.DARK_YELLOW -> R.string.textboard_palette_dark_yellow
+    },
+)
+
 /**
- * 全屏展示：白底黑字（或反过来），点字的地方回去打字；右下角「转向」「反色」两个淡淡的按钮，给拿手机的人用，不跟着转。
- * 黑白不跟主题：对方要看得最清楚。
+ * 全屏展示：点字的地方回去打字。下面一排给拿手机的人用，不跟着字转：左边「旋转」（屏幕方向锁着时手动转），
+ * 右边一个圆点是现在的配色，点开选别的。配色不跟主题：对方要看得清楚。
  */
 @Composable
 private fun ShowPage(state: TextBoardUiState, actions: TextBoardActions) {
-    val bg = if (state.inverted) Color.Black else Color.White
-    val fg = if (state.inverted) Color.White else Color.Black
+    val palette = state.palette.colors()
+    val fg = palette.text
     Column(
         Modifier
             .fillMaxSize()
-            .background(bg)
+            .background(palette.background)
             // 整屏不做按下缩放
             .clickable(
                 interactionSource = null,
@@ -364,35 +392,103 @@ private fun ShowPage(state: TextBoardUiState, actions: TextBoardActions) {
         }
         Row(
             Modifier
-                .align(Alignment.End)
+                .fillMaxWidth()
                 .padding(top = 12.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
         ) {
-            FaintButton(stringResource(R.string.textboard_turn), fg, actions.onTurn)
-            FaintButton(stringResource(R.string.textboard_invert), fg, actions.onInvert)
+            RotateButton(fg, actions.onTurn)
+            PalettePicker(state, fg, actions)
         }
     }
 }
 
-/** 展示页的按钮：很淡，不抢字。 */
+/** 淡淡的底：比字淡，不抢字。 */
 @Composable
-private fun FaintButton(text: String, color: Color, onClick: () -> Unit) {
-    Box(
+private fun Modifier.faintPill(color: Color): Modifier = clip(ToolboxTheme.shapes.pill).background(color.copy(alpha = 0.08f))
+
+/** 配色：平时只有一个圆点（现在这套），点开是全部几套，选一个就收起。 */
+@Composable
+private fun PalettePicker(state: TextBoardUiState, fg: Color, actions: TextBoardActions) {
+    val label = stringResource(R.string.textboard_palette)
+    val motion = ToolboxTheme.motion
+    AnimatedContent(
+        targetState = state.choosingPalette,
+        transitionSpec = { motion.contentSwap() },
+        contentAlignment = Alignment.CenterEnd,
+        label = "textboard-palette",
+    ) { choosing ->
+        if (choosing) {
+            Row(Modifier.faintPill(fg).padding(horizontal = 4.dp)) {
+                BoardPalette.entries.forEach { palette ->
+                    PaletteDot(palette, selected = palette == state.palette, fg, onPick = { actions.onPalette(palette) })
+                }
+            }
+        } else {
+            val dot = state.palette.colors()
+            Box(
+                Modifier
+                    .size(ToolboxDimens.MinTouchTarget)
+                    .semantics { contentDescription = label }
+                    .pressable(onClick = actions.onChoosePalette)
+                    .faintPill(fg)
+                    .drawBehind { drawPaletteDot(dot, fg, 12.dp.toPx()) },
+            )
+        }
+    }
+}
+
+/** 「旋转」：每点一次顺时针转 90°。 */
+@Composable
+private fun RotateButton(color: Color, onClick: () -> Unit) {
+    Row(
         Modifier
             .heightIn(min = ToolboxDimens.MinTouchTarget)
             .pressable(onClick = onClick)
-            .clip(ToolboxTheme.shapes.pill)
-            .background(color.copy(alpha = 0.06f))
-            .padding(horizontal = 18.dp),
-        contentAlignment = Alignment.Center,
+            .faintPill(color)
+            .padding(start = 14.dp, end = 18.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.CenterVertically,
     ) {
-        Text(text, style = ToolboxTheme.typography.secondaryButton, color = color.copy(alpha = 0.55f))
+        val tint = color.copy(alpha = 0.7f)
+        Icon(ToolboxIcons.Rotate, contentDescription = null, tint = tint, modifier = Modifier.size(20.dp))
+        Text(stringResource(R.string.textboard_rotate), style = ToolboxTheme.typography.secondaryButton, color = tint)
     }
+}
+
+/**
+ * 一套配色的圆点：左上半是底色，右下半是字色。
+ *
+ * @param outline 当前展示的字色，用来描边：圆点和页面底色一样时也看得出来。
+ */
+private fun DrawScope.drawPaletteDot(colors: PaletteColors, outline: Color, radius: Float, selected: Boolean = false) {
+    val topLeft = Offset(center.x - radius, center.y - radius)
+    val box = Size(radius * 2, radius * 2)
+    drawArc(colors.background, 135f, 180f, useCenter = true, topLeft = topLeft, size = box)
+    drawArc(colors.text, -45f, 180f, useCenter = true, topLeft = topLeft, size = box)
+    drawCircle(outline.copy(alpha = 0.3f), radius, style = Stroke(1.5.dp.toPx()))
+    if (selected) drawCircle(outline, radius + 4.5.dp.toPx(), style = Stroke(2.dp.toPx()))
+}
+
+/** 可以点的配色圆点，选中的外面多一圈。 */
+@Composable
+private fun PaletteDot(palette: BoardPalette, selected: Boolean, outline: Color, onPick: () -> Unit) {
+    val colors = palette.colors()
+    val label = palette.label()
+    Box(
+        Modifier
+            .size(ToolboxDimens.MinTouchTarget)
+            .pressable(role = Role.RadioButton, onClick = onPick)
+            .semantics {
+                contentDescription = label
+                this.selected = selected
+            }
+            .drawBehind { drawPaletteDot(colors, outline, 12.dp.toPx(), selected) },
+    )
 }
 
 // ── 常用语 ──
 
-/** 常用语：点一句直接全屏展示；编辑时每行右边是「删除」。 */
+/** 常用语：点一句填进输入框（换掉原来打的），回到打字；编辑时每行右边是「删除」。 */
 @Composable
 private fun PhrasesPage(state: TextBoardUiState, field: TextFieldState, actions: TextBoardActions) {
     val colors = ToolboxTheme.colors
@@ -458,8 +554,8 @@ private fun PhraseRow(phrase: String, divider: Boolean, editing: Boolean, action
             .drawBehind { if (divider) drawRect(line, Offset.Zero, Size(size.width, 2.dp.toPx())) }
             .pressable(
                 enabled = !editing,
-                onClickLabel = stringResource(R.string.textboard_phrase_show),
-                onClick = { actions.onShow(phrase) },
+                onClickLabel = stringResource(R.string.textboard_phrase_use),
+                onClick = { actions.onPickPhrase(phrase) },
             )
             .padding(vertical = 10.dp),
         horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -522,10 +618,29 @@ private fun TextBoardShowPreview() = TextBoardPreviewFrame(TextBoardUiState(show
 private fun TextBoardShowSidewaysPreview() =
     TextBoardPreviewFrame(TextBoardUiState(showing = true, shown = PreviewPhrases[0], turns = 1))
 
-@Preview(name = "展示 · 倒过来 · 反色", widthDp = 390, heightDp = 844)
+@Preview(name = "展示 · 倒过来 · 深色底", widthDp = 390, heightDp = 844)
 @Composable
-private fun TextBoardShowFlippedPreview() =
-    TextBoardPreviewFrame(TextBoardUiState(showing = true, shown = PreviewPhrases[3], turns = 2, inverted = true))
+private fun TextBoardShowFlippedPreview() = TextBoardPreviewFrame(
+    TextBoardUiState(showing = true, shown = PreviewPhrases[3], turns = 2, palette = BoardPalette.DARK),
+)
+
+@Preview(name = "展示 · 淡黄底 · 选配色", widthDp = 390, heightDp = 844)
+@Composable
+private fun TextBoardShowYellowPreview() = TextBoardPreviewFrame(
+    TextBoardUiState(showing = true, shown = PreviewPhrases[2], palette = BoardPalette.YELLOW, choosingPalette = true),
+)
+
+@Preview(name = "展示 · 横过来 · 深色底黄字 · 选配色 · 360 dp 大字", widthDp = 360, heightDp = 760, fontScale = 1.3f)
+@Composable
+private fun TextBoardShowDarkYellowPreview() = TextBoardPreviewFrame(
+    TextBoardUiState(
+        showing = true,
+        shown = PreviewPhrases[4],
+        turns = 1,
+        palette = BoardPalette.DARK_YELLOW,
+        choosingPalette = true,
+    ),
+)
 
 @Preview(name = "展示 · 很长", widthDp = 390, heightDp = 844)
 @Composable

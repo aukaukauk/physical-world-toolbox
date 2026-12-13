@@ -21,13 +21,19 @@ import org.junit.Test
 class TextBoardViewModelTest {
 
     /** 记在内存里的假存储，记下每次存了什么。 */
-    private class FakeStore(var stored: List<String>? = null) : PhraseStore {
+    private class FakeStore(var stored: List<String>? = null, var palette: String? = null) : TextBoardStore {
         val saves = mutableListOf<List<String>>()
-        override fun load(): List<String>? = stored
+        override fun loadPhrases(): List<String>? = stored
 
-        override fun save(phrases: List<String>) {
+        override fun savePhrases(phrases: List<String>) {
             stored = phrases
             saves += phrases
+        }
+
+        override fun loadPalette(): String? = palette
+
+        override fun savePalette(name: String) {
+            palette = name
         }
     }
 
@@ -40,7 +46,7 @@ class TextBoardViewModelTest {
     @After
     fun tearDown() = Dispatchers.resetMain()
 
-    private fun viewModel(store: PhraseStore = FakeStore()) = TextBoardViewModel(store, defaults, ioDispatcher = main)
+    private fun viewModel(store: TextBoardStore = FakeStore()) = TextBoardViewModel(store, defaults, ioDispatcher = main)
 
     @Test
     fun `defaults show until the list is changed once, an emptied list stays empty`() = runTest(main) {
@@ -133,21 +139,71 @@ class TextBoardViewModelTest {
     }
 
     @Test
-    fun `tapping a shown phrase goes to typing, back returns to the list first`() = runTest(main) {
+    fun `back leaves the shown text first, then the phrase list, then the tool`() = runTest(main) {
         val vm = viewModel()
-        vm.openPhrases()
         vm.show("谢谢")
         assertTrue(vm.back())
-        assertEquals(BoardPage.PHRASES, vm.state.value.page)
         assertFalse(vm.state.value.showing)
+        vm.openPhrases()
+        vm.setEditing(true)
         assertTrue(vm.back())
         assertEquals(BoardPage.TYPE, vm.state.value.page)
+        assertFalse(vm.state.value.editingPhrases)
         assertFalse(vm.back())
+    }
 
-        vm.openPhrases()
+    @Test
+    fun `the chosen palette is remembered, an unknown stored name falls back to the default`() = runTest(main) {
+        val store = FakeStore()
+        val vm = viewModel(store)
+        assertEquals(BoardPalette.PAPER, vm.state.value.palette)
+        vm.setPalette(BoardPalette.DARK_YELLOW)
+        assertEquals("DARK_YELLOW", store.palette)
+        assertEquals(BoardPalette.DARK_YELLOW, viewModel(store).state.value.palette)
+
+        assertEquals(BoardPalette.PAPER, viewModel(FakeStore(palette = "NEON")).state.value.palette)
+    }
+
+    @Test
+    fun `picking a palette closes the choices, a tap on the text closes them before leaving`() = runTest(main) {
+        val store = FakeStore()
+        val vm = viewModel(store)
         vm.show("谢谢")
+        vm.choosePalette()
+        vm.setPalette(BoardPalette.DARK)
+        assertFalse(vm.state.value.choosingPalette)
+
+        // 点现在这套：只收起，不重复存
+        store.palette = null
+        vm.choosePalette()
+        vm.setPalette(BoardPalette.DARK)
+        assertFalse(vm.state.value.choosingPalette)
+        assertNull(store.palette)
+
+        vm.choosePalette()
         vm.exitToTyping()
-        assertEquals(BoardPage.TYPE, vm.state.value.page)
+        assertTrue(vm.state.value.showing)
+        assertFalse(vm.state.value.choosingPalette)
+        vm.exitToTyping()
+        assertFalse(vm.state.value.showing)
+
+        // 返回键直接离开展示；下次展示时是收起的
+        vm.show("谢谢")
+        vm.choosePalette()
+        assertTrue(vm.back())
+        assertFalse(vm.state.value.showing)
+        vm.show("再见")
+        assertFalse(vm.state.value.choosingPalette)
+    }
+
+    @Test
+    fun `a palette picked before the stored one is read wins`() = runTest(main) {
+        val store = FakeStore(palette = "DARK")
+        val vm = TextBoardViewModel(store, defaults, ioDispatcher = StandardTestDispatcher(testScheduler))
+        vm.setPalette(BoardPalette.YELLOW)
+        runCurrent()
+        assertEquals(BoardPalette.YELLOW, vm.state.value.palette)
+        assertEquals("YELLOW", store.palette)
     }
 
     @Test
