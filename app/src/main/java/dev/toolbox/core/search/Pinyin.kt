@@ -411,6 +411,7 @@ ling 另岭灵菱领
 ling,lian 令零
 liu 流浏留
 liu,lu 六
+long 聋
 lou 楼
 lu 录炉
 lu,liu 陆
@@ -710,7 +711,7 @@ xue,xiao,qiao,shao 削
 xue,xie 血
 xun 循训讯询迅
 xun,xin 寻
-ya 压牙
+ya 压哑牙
 ya,xia 呀
 yan 严沿演颜验延
 yan,wen 眼

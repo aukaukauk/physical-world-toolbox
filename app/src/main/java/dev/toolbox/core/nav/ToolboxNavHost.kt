@@ -86,6 +86,7 @@ import dev.toolbox.feature.steps.PedometerRoute
 import dev.toolbox.feature.strobe.StrobeRoute
 import dev.toolbox.feature.sunmoon.SunMoonRoute
 import dev.toolbox.feature.tagemu.TagEmuRoute
+import dev.toolbox.feature.textboard.TextBoardRoute
 import dev.toolbox.feature.tonegen.ToneGenRoute
 import dev.toolbox.feature.torch.TorchRoute
 import dev.toolbox.feature.track.TrackRoute
@@ -173,6 +174,7 @@ private fun ToolboxNavGraph(navController: NavHostController, spec: PageTransiti
         composable(Routes.STROBE) { entry -> StrobeRoute(nav = rememberNavigator(navController, entry)) }
         composable(Routes.BARCODE) { entry -> BarcodeRoute(nav = rememberNavigator(navController, entry)) }
         composable(Routes.QR_TRANSFER) { entry -> QrTransferRoute(nav = rememberNavigator(navController, entry)) }
+        composable(Routes.TEXT_BOARD) { entry -> TextBoardRoute(nav = rememberNavigator(navController, entry)) }
 
         // 声学
         composable(Routes.PITCH) { entry -> PitchRoute(nav = rememberNavigator(navController, entry)) }
