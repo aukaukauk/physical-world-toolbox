@@ -168,6 +168,21 @@ private fun CategoryScreenLightPreview() {
     }
 }
 
+// 正常字号下最窄的常见屏幕：每张卡的说明都只占一行
+@Preview(name = "分类页 · 光学 · 360 dp", widthDp = 360, heightDp = 1100, device = "spec:width=360dp,height=1100dp,dpi=320")
+@Composable
+private fun CategoryScreenLightNarrowPreview() {
+    ToolboxTheme(reducedMotion = true) {
+        CategoryScreen(
+            buildCategoryUiState(Category.LIGHT_COLOR, ToolCatalog, HardwareInventory.EVERYTHING, LiveTile.entries),
+            live = { 318f },
+            onBack = {},
+            onTool = {},
+            onSource = {},
+        )
+    }
+}
+
 @Preview(name = "分类页 · 位置（窄屏大字）", widthDp = 360, heightDp = 800, fontScale = 1.5f)
 @Composable
 private fun CategoryScreenPositionPreview() {
