@@ -1,11 +1,9 @@
 package dev.toolbox.feature.compass
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -18,7 +16,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
@@ -32,14 +29,11 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
@@ -52,7 +46,6 @@ import dev.toolbox.core.catalog.ToolId
 import dev.toolbox.core.measure.AngleMath
 import dev.toolbox.core.measure.HeadingMath
 import dev.toolbox.core.nav.AppNavigator
-import dev.toolbox.ui.components.ExpandingBelow
 import dev.toolbox.ui.components.ReadingCardRow
 import dev.toolbox.core.permission.AppPermission
 import dev.toolbox.core.permission.PermissionAction
@@ -60,17 +53,16 @@ import dev.toolbox.core.permission.PermissionGate
 import dev.toolbox.core.permission.rememberPermissionGate
 import dev.toolbox.core.source.SensorAccuracy
 import dev.toolbox.ui.color
-import dev.toolbox.ui.components.ChipTone
 import dev.toolbox.ui.components.InfoSheet
 import dev.toolbox.ui.components.InfoSheetRow
+import dev.toolbox.ui.components.InstrumentPanel
 import dev.toolbox.ui.components.InstrumentStage
 import dev.toolbox.ui.components.NumericText
 import dev.toolbox.ui.components.PrimaryActionButton
 import dev.toolbox.ui.components.ReadingCard
-
+import dev.toolbox.ui.components.ReadingCardSize
 import dev.toolbox.ui.components.SecondaryActionButton
 import dev.toolbox.ui.components.SegmentedToggle
-import dev.toolbox.ui.components.StatusChip
 import dev.toolbox.ui.components.ToolActionRow
 import dev.toolbox.ui.components.ToolScaffold
 import dev.toolbox.ui.haptics.ArrivalDetector
@@ -224,73 +216,53 @@ fun CompassScreen(
                 accentColor = category.container,
                 title = stringResource(R.string.compass_info_title),
                 closeContentDescription = stringResource(R.string.compass_close_info),
-                rows = compassInfoRows(state.magRangeMicroTesla),
+                rows = compassInfoRows(state.magRangeMicroTesla, state.headingSource),
             )
         },
     ) {
         if (!state.available) {
-            NoteCard(
-                label = null,
-                text = stringResource(
-                    if (!state.magnetometerPresent) R.string.compass_no_sensor else R.string.compass_no_orientation_sensor,
-                ),
-            )
+            InstrumentPanel(category.container) {
+                Text(
+                    text = stringResource(
+                        if (!state.magnetometerPresent) R.string.compass_no_sensor else R.string.compass_no_orientation_sensor,
+                    ),
+                    style = ToolboxTheme.typography.cardTitle,
+                    color = colors.ink,
+                )
+            }
             return@ToolScaffold
         }
-        // 磁干扰提示插在仪表区下面：展开、收起时把下面的内容平滑地顶开、收回（判定带回差，见 CompassMath.interference）
-        Column {
-            CompassStage(heading = state.heading, dialHeading = dialHeading)
-            ExpandingBelow(visible = state.interference) {
-                StatusChip(stringResource(R.string.compass_interference), tone = ChipTone.Alert)
-            }
-        }
-        // 真北没能启用的原因、正在定位：六秒后自动收起
-        Column {
-            SegmentedToggle(
-                labels = listOf(stringResource(R.string.compass_magnetic_north), stringResource(R.string.compass_true_north)),
-                selectedIndex = if (state.trueNorthSelected) 1 else 0,
-                onSelect = onSelectNorth,
-            )
-            // 收起的过程中提示已经是 null：接着显示收起前的那一句（不是状态，提示一变这里本来就会重组）
-            val lastNotice = remember { arrayOfNulls<CompassNotice>(1) }
-            state.notice?.let { lastNotice[0] = it }
-            ExpandingBelow(visible = state.notice != null) {
-                lastNotice[0]?.let { notice ->
-                    Text(
-                        text = stringResource(noticeText(notice)),
-                        style = ToolboxTheme.typography.note,
-                        color = colors.inkSecondary,
-                        modifier = Modifier.padding(horizontal = 4.dp),
-                    )
-                }
-            }
-        }
+        // 磁干扰就写在表盘中间、方位名那一行（判定带回差，见 CompassMath.interference）
+        CompassStage(heading = state.heading, interference = state.interference, dialHeading = dialHeading)
+        SegmentedToggle(
+            labels = listOf(stringResource(R.string.compass_magnetic_north), stringResource(R.string.compass_true_north)),
+            selectedIndex = if (state.trueNorthSelected) 1 else 0,
+            onSelect = onSelectNorth,
+        )
+        // 三张卡片始终都在。磁偏角：真北生效时是角度；正在定位、真北没能启用时写原因（六秒后回到「—」）
         ReadingCardRow {
             ReadingCard(
                 label = stringResource(R.string.compass_field),
                 value = state.fieldMicroTesla?.let(CompassMath::formatField) ?: missing,
+                size = ReadingCardSize.Small,
             )
-            state.declination?.let {
-                ReadingCard(stringResource(R.string.compass_declination), CompassMath.formatDeclination(it))
-            }
+            val notice = state.notice
+            ReadingCard(
+                label = stringResource(R.string.compass_declination),
+                value = when {
+                    notice != null -> stringResource(noticeText(notice))
+                    else -> state.declination?.let(CompassMath::formatDeclination) ?: missing
+                },
+                size = ReadingCardSize.Small,
+                numeric = notice == null,
+            )
             ReadingCard(
                 label = stringResource(R.string.compass_calibration),
                 value = state.accuracy?.let { stringResource(calibrationText(it)) } ?: missing,
+                size = ReadingCardSize.Small,
                 numeric = false,
             )
         }
-        val source = stringResource(
-            if (state.headingSource == HeadingSource.ROTATION_VECTOR) {
-                R.string.compass_source_rotation_vector
-            } else {
-                R.string.compass_source_fallback
-            },
-        )
-        val extra = buildString {
-            state.declination?.let { append(stringResource(R.string.compass_source_true_north, CompassMath.formatDeclination(it))) }
-            if (state.needsCalibration) append(stringResource(R.string.compass_source_calibrate))
-        }
-        NoteCard(label = stringResource(R.string.compass_source_label), text = source + extra)
     }
 }
 
@@ -302,7 +274,7 @@ fun CompassScreen(
  * 中间不经过 180°。方向角暂时没有（手机竖直）时停在最后一个角度。
  */
 @Composable
-private fun CompassStage(heading: Float?, dialHeading: () -> Float?) {
+private fun CompassStage(heading: Float?, interference: Boolean, dialHeading: () -> Float?) {
     val category = Category.POSITION.color
     val colors = ToolboxTheme.colors
     val typography = ToolboxTheme.typography
@@ -316,7 +288,12 @@ private fun CompassStage(heading: Float?, dialHeading: () -> Float?) {
     // 表盘上的「北 东 南 西」是图形的一部分，跟着表盘转；字号按表盘缩放，不随系统字体变
     val labelBase = TextStyle(fontWeight = FontWeight.ExtraBold, color = colors.ink)
     val dirName = heading?.let { directions[HeadingMath.octant(it)] }
-    val description = if (dirName != null) stringResource(R.string.compass_dial_description, dirName) else ""
+    val interferenceText = stringResource(R.string.compass_interference)
+    val description = when {
+        dirName == null -> ""
+        interference -> stringResource(R.string.compass_dial_description, dirName) + "，" + interferenceText
+        else -> stringResource(R.string.compass_dial_description, dirName)
+    }
 
     InstrumentStage(containerColor = category.container) {
         // 表盘每帧都转：指针的 Path 和四个方位字的排版只跟仪表区大小有关，放进绘制缓存，大小不变就不再新建、不再量字
@@ -388,10 +365,16 @@ private fun CompassStage(heading: Float?, dialHeading: () -> Float?) {
                 style = typography.readingDial,
                 color = colors.ink,
             )
+            // 这一行平时是八方位名；有磁干扰时换成警示，手机竖起来（没有方向角）时换成「放平手机」
+            val warning = interference && dirName != null
             Text(
-                text = dirName ?: stringResource(R.string.compass_no_heading),
-                style = if (dirName != null) typography.cardTitle else typography.label,
-                color = category.onContainerSecondary,
+                text = when {
+                    dirName == null -> stringResource(R.string.compass_no_heading)
+                    interference -> stringResource(R.string.compass_interference_short)
+                    else -> dirName
+                },
+                style = typography.cardTitle,
+                color = if (warning) colors.ink else category.onContainerSecondary,
                 textAlign = TextAlign.Center,
                 modifier = Modifier.padding(horizontal = 72.dp),
             )
@@ -399,34 +382,11 @@ private fun CompassStage(heading: Float?, dialHeading: () -> Float?) {
     }
 }
 
-/** 白色说明卡片：「数据源」加粗在前，后面是说明。 */
-@Composable
-private fun NoteCard(label: String?, text: String) {
-    val colors = ToolboxTheme.colors
-    val annotated = buildAnnotatedString {
-        if (label != null) {
-            withStyle(SpanStyle(fontWeight = FontWeight.ExtraBold, color = colors.ink)) { append(label) }
-            append(' ')
-        }
-        append(text)
-    }
-    Text(
-        text = annotated,
-        style = ToolboxTheme.typography.note,
-        color = colors.inkSecondary,
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(ToolboxTheme.shapes.card)
-            .background(colors.card)
-            .padding(horizontal = 16.dp, vertical = 14.dp),
-    )
-}
-
+/** 真北没能启用时写在「磁偏角」卡片里的短语。 */
 private fun noticeText(notice: CompassNotice): Int = when (notice) {
     CompassNotice.LOCATING -> R.string.compass_notice_locating
     CompassNotice.NO_LOCATION -> R.string.compass_notice_no_location
-    CompassNotice.PERMISSION_DENIED -> R.string.compass_notice_denied
-    CompassNotice.PERMISSION_PERMANENTLY_DENIED -> R.string.compass_notice_permanently_denied
+    CompassNotice.PERMISSION_DENIED, CompassNotice.PERMISSION_PERMANENTLY_DENIED -> R.string.compass_notice_denied
     CompassNotice.LOCATION_OFF -> R.string.compass_notice_location_off
 }
 
@@ -438,17 +398,22 @@ private fun calibrationText(accuracy: SensorAccuracy): Int = when (accuracy) {
 }
 
 @Composable
-private fun compassInfoRows(rangeMicroTesla: Float?): List<InfoSheetRow> {
+private fun compassInfoRows(rangeMicroTesla: Float?, source: HeadingSource): List<InfoSheetRow> {
     val range = if (rangeMicroTesla != null) {
         stringResource(R.string.compass_info_range_value, Math.round(rangeMicroTesla).toString())
     } else {
         stringResource(R.string.compass_info_range_unknown)
     }
+    val sourceText = stringResource(
+        if (source == HeadingSource.ACCEL_MAGNETOMETER) R.string.compass_source_fallback else R.string.compass_source_rotation_vector,
+    )
     return listOf(
-        InfoSheetRow(stringResource(R.string.compass_info_what_label), stringResource(R.string.compass_info_what)),
-        InfoSheetRow(stringResource(R.string.compass_info_range_label), stringResource(R.string.compass_info_range, range)),
-        InfoSheetRow(stringResource(R.string.compass_info_error_label), stringResource(R.string.compass_info_error)),
-        InfoSheetRow(stringResource(R.string.compass_info_failure_label), stringResource(R.string.compass_info_failure)),
+        InfoSheetRow(stringResource(R.string.ui_info_measures), stringResource(R.string.compass_info_what)),
+        InfoSheetRow(stringResource(R.string.ui_note_usage), stringResource(R.string.compass_info_usage)),
+        InfoSheetRow(stringResource(R.string.ui_note_reference), stringResource(R.string.compass_info_reference, sourceText)),
+        InfoSheetRow(stringResource(R.string.ui_info_range), stringResource(R.string.compass_info_range, range)),
+        InfoSheetRow(stringResource(R.string.ui_info_error), stringResource(R.string.compass_info_error)),
+        InfoSheetRow(stringResource(R.string.ui_info_failure), stringResource(R.string.compass_info_failure)),
     )
 }
 
@@ -472,7 +437,11 @@ private fun CompassMagneticPreview() = CompassPreviewFrame(sample)
 private fun CompassTrueNorthPreview() =
     CompassPreviewFrame(sample.copy(heading = 241.2f, trueNorthSelected = true, declination = -5.8f, held = true))
 
-@Preview(name = "磁干扰 · 拒绝定位 · 360 dp", widthDp = 360, heightDp = 900)
+@Preview(name = "等读数", widthDp = 390, heightDp = 844)
+@Composable
+private fun CompassWaitingPreview() = CompassPreviewFrame(CompassUiState(magRangeMicroTesla = 4912f))
+
+@Preview(name = "磁干扰 · 拒绝定位 · 360 dp 大字", widthDp = 360, heightDp = 900, fontScale = 1.3f)
 @Composable
 private fun CompassInterferencePreview() = CompassPreviewFrame(
     sample.copy(

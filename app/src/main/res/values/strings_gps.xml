@@ -9,28 +9,18 @@
     <string name="gps_close_info">关闭说明卡</string>
 
     <!-- 主读数区 -->
-    <string name="gps_chip_accuracy">精度 ±%1$s\u00A0m</string>
-    <string name="gps_chip_locating">正在定位</string>
-    <string name="gps_chip_lost">信号丢失</string>
-    <string name="gps_chip_held">已锁定</string>
-    <string name="gps_status_3d">3D 定位 · %1$d\u00A0颗卫星参与</string>
-    <string name="gps_status_2d">2D 定位（没有海拔） · %1$d\u00A0颗卫星参与</string>
-    <string name="gps_status_3d_plain">3D 定位</string>
-    <string name="gps_status_2d_plain">2D 定位（没有海拔）</string>
-    <string name="gps_status_searching">正在搜索卫星 · 已等 %1$s\u00A0秒 · 收到 %2$d\u00A0颗</string>
-    <string name="gps_status_searching_plain">正在搜索卫星 · 已等 %1$s\u00A0秒</string>
-    <string name="gps_status_lost">%1$d\u00A0秒没有新的定位，显示的是最后一次结果</string>
-    <string name="gps_status_held">已锁定，读数停在锁定那一刻</string>
-    <string name="gps_utm_out_of_range">UTM 只覆盖南纬 80° 到北纬 84°，这里请用经纬度</string>
     <string name="gps_coordinates_description">纬度 %1$s，经度 %2$s</string>
 
     <!-- 读数卡 -->
-    <string name="gps_altitude">海拔</string>
+    <string name="gps_accuracy">精度</string>
+    <string name="gps_lost">信号丢失</string>
+    <string name="gps_satellites">卫星</string>
+    <string name="gps_satellites_value">%1$s\u00A0/\u00A0%2$s</string>
+    <string name="gps_satellites_caption">参与 / 可见</string>
     <string name="gps_altitude_msl">海平面高</string>
     <string name="gps_altitude_ellipsoid">椭球高</string>
     <string name="gps_speed">速度</string>
     <string name="gps_bearing">方向</string>
-    <string name="gps_bearing_caption">真北起</string>
     <string name="gps_value_meters">%1$s\u00A0m</string>
     <string name="gps_value_kmh">%1$s\u00A0km/h</string>
     <string name="gps_value_seconds">%1$s\u00A0s</string>
@@ -39,28 +29,19 @@
     <string name="gps_format_decimal">十进制</string>
     <string name="gps_format_dms">度分秒</string>
     <string name="gps_format_utm">UTM</string>
-    <string name="gps_copy">复制坐标</string>
+    <string name="gps_copy">复制</string>
     <string name="gps_copied">已复制</string>
     <string name="gps_copy_label">坐标</string>
 
     <string name="gps_time_utc">时间 UTC</string>
-    <string name="gps_source">来源</string>
-    <string name="gps_source_gnss">GNSS</string>
     <string name="gps_ttff">首次定位</string>
 
-    <!-- 更多读数 -->
-    <string name="gps_detail_ellipsoid">椭球高</string>
-    <string name="gps_detail_msl">海平面高</string>
-    <string name="gps_detail_vertical_accuracy">垂直精度</string>
-    <string name="gps_detail_speed_accuracy">速度精度</string>
-    <string name="gps_detail_bearing_accuracy">方向精度</string>
-    <string name="gps_detail_visible">可见卫星</string>
     <string name="gps_plus_minus_meters">±%1$s\u00A0m</string>
     <string name="gps_plus_minus_kmh">±%1$s\u00A0km/h</string>
     <string name="gps_plus_minus_degrees">±%1$s°</string>
     <string name="gps_msl_needs_android14">需 Android 14</string>
 
-    <string name="gps_reference">精度是系统估计的 68% 置信半径（约三分之二的定位落在这个圈里），不是实测误差。卫星直接给的是 WGS84 椭球高；海平面高是系统用大地水准面模型换算的（Android 14 起才有），两者相差多少看地区，全球在 −106 到 +85\u00A0m 之间。首次定位是从这一页开始请求定位到收到第一个结果的时间，接收机刚被别的页面或 app 用过时会很快。</string>
+    <string name="gps_reference">精度是系统估计的 68% 置信半径（约三分之二的定位落在这个圈里），不是实测误差，各读数下面的 ± 也是这种估计。卫星直接给的是 WGS84 椭球高；海平面高是系统用大地水准面模型换算的（Android 14 起才有），两者相差多少看地区，全球在 −106 到 +85\u00A0m 之间。方向是运动方向，从真北算起。首次定位是从这一页开始请求定位到收到第一个结果的时间，接收机刚被别的页面或 app 用过时会很快。</string>
 
     <!-- 底部按钮 -->
     <string name="gps_lock">锁定位置</string>

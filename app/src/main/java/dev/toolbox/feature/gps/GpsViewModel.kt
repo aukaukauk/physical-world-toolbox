@@ -29,9 +29,8 @@ import kotlinx.coroutines.launch
 /**
  * GPS 的界面状态（纯数据）。
  *
- * @property fix 最近一次定位；还没定位成功为 null。信号丢了以后仍保留最后一次（[lostSeconds] 说明多久没更新）。
+ * @property fix 最近一次定位；还没定位成功为 null。信号丢了以后仍保留最后一次（[lostSeconds] 不为 0，页面在精度一格写「信号丢失」）。
  * @property lostSeconds 多少秒没有新定位；不到 [GpsViewModel.STALE_SECONDS] 秒为 0。
- * @property waitedSeconds 还没定位成功时，从开始请求定位已经等了多久（秒）。
  * @property usedSatellites 参与定位的卫星数（同一颗星的多个频点算一颗）；还没收到卫星状态为 null。
  * @property firstFixNanos 本次打开后首次定位用时：从开始请求定位到第一个定位结果的时刻。
  * @property copied 刚复制了坐标：按钮暂时显示「已复制」。
@@ -40,7 +39,6 @@ data class GpsUiState(
     val gnssPresent: Boolean = true,
     val fix: GnssLocation? = null,
     val lostSeconds: Int = 0,
-    val waitedSeconds: Double = 0.0,
     val usedSatellites: Int? = null,
     val visibleSatellites: Int? = null,
     val firstFixNanos: Long? = null,
@@ -49,7 +47,6 @@ data class GpsUiState(
     val copied: Boolean = false,
 ) {
     val lost: Boolean get() = fix != null && lostSeconds > 0
-    val hasAltitude: Boolean get() = fix?.altitudeMeters != null
 }
 
 /**
@@ -79,8 +76,8 @@ class GpsViewModel(
         active.value = value && gnssPresent
     }
 
-    /** 一次「请求定位」：开始时刻、最近一次定位、首次定位用时。 */
-    private class Session(val startNanos: Long, val fix: GnssLocation?, val firstFixNanos: Long?)
+    /** 一次「请求定位」：最近一次定位、首次定位用时。 */
+    private class Session(val fix: GnssLocation?, val firstFixNanos: Long?)
 
     // 每次开始订阅（进入页面、回到前台）都重新计首次定位用时
     private val sessions: Flow<Session?> = active.flatMapLatest { on ->
@@ -90,11 +87,11 @@ class GpsViewModel(
             flow {
                 val start = SystemClock.elapsedRealtimeNanos()
                 var first: Long? = null
-                emit(Session(start, null, null))
+                emit(Session(null, null))
                 location.gnssLocations.collect { f ->
                     // 共享流可能先重放别的页面刚拿到的结果（早于开始时刻）：不算首次定位，等下一个
                     if (first == null) first = GpsLogic.timeToFirstFix(f.timestampNanos, start) ?: return@collect
-                    emit(Session(start, f, first))
+                    emit(Session(f, first))
                 }
             }
         }
@@ -104,7 +101,7 @@ class GpsViewModel(
         if (on && gnss != null) gnss.readings.map<GnssSnapshot, GnssSnapshot?> { it }.onStart { emit(null) } else flowOf(null)
     }
 
-    /** 每秒一次：算「多久没有新定位」「已经等了多久」。 */
+    /** 每秒一次：算「多久没有新定位」。 */
     private val ticks: Flow<Long> = flow {
         while (true) {
             emit(SystemClock.elapsedRealtimeNanos())
@@ -126,7 +123,6 @@ class GpsViewModel(
             gnssPresent = gnssPresent,
             fix = fix,
             lostSeconds = fix?.let { GpsLogic.lostSeconds(it.timestampNanos, now) } ?: 0,
-            waitedSeconds = session?.let { ((now - it.startNanos).coerceAtLeast(0L)) / 1e9 } ?: 0.0,
             usedSatellites = visible?.let(SkyMath::usedCount),
             visibleSatellites = visible?.size,
             firstFixNanos = session?.firstFixNanos,
