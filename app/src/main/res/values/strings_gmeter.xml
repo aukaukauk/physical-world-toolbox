@@ -7,10 +7,13 @@
 
     <string name="gmeter_unit">g</string>
     <string name="gmeter_peak">峰值 %1$s\u00A0g</string>
-    <string name="gmeter_rings">内圈 0.5\u00A0g · 外圈 1\u00A0g</string>
     <string name="gmeter_saturated">顶到量程，峰值偏低</string>
     <string name="gmeter_total_description">合成加速度 %1$s\u00A0g</string>
     <string name="gmeter_ball_description">小球表示手机横向和纵向两轴的加速度：内圈 0.5\u00A0g，外圈 1\u00A0g，平放静止时在中心。</string>
+
+    <string name="gmeter_peak_label">峰值</string>
+    <string name="gmeter_scale_half">0.5</string>
+    <string name="gmeter_scale_one">1\u00A0g</string>
 
     <string name="gmeter_longitudinal">纵向</string>
     <string name="gmeter_lateral">横向</string>
