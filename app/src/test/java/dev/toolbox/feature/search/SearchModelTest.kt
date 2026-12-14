@@ -215,8 +215,17 @@ class SearchModelTest {
 
     @Test
     fun resultsCarryTheirStatus() {
-        val noBarometer = SearchCatalog(entries, HardwareInventory(HardwareInventory.EVERYTHING.present - Hardware.BAROMETER))
+        val hardware = HardwareInventory(HardwareInventory.EVERYTHING.present - Hardware.BAROMETER)
+        val noBarometer = SearchCatalog(entries, hardware, showUnsupported = true)
         val pressure = noBarometer.search("qiya").first { it.target == SearchTarget.Source(DataSourceId.PRESSURE) }
         assertEquals(SearchResultStatus.ABSENT, pressure.status)
+    }
+
+    @Test
+    fun resultsWithoutTheirHardwareAreLeftOutUnlessShown() {
+        val hardware = HardwareInventory(HardwareInventory.EVERYTHING.present - Hardware.BAROMETER)
+        val hidden = SearchCatalog(entries, hardware).search("qiya")
+        assertTrue(hidden.none { it.status.missingHardware })
+        assertTrue(hidden.none { it.target == SearchTarget.Source(DataSourceId.PRESSURE) })
     }
 }

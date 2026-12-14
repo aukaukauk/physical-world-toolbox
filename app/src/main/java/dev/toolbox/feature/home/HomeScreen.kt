@@ -111,7 +111,7 @@ import kotlinx.coroutines.delay
 fun HomeRoute(nav: AppNavigator) {
     // 页签要在进程被回收后恢复，所以要 SavedStateHandle
     val vm = appViewModelWithSavedState { container, saved ->
-        HomeViewModel(container.catalog, container.sources, saved)
+        HomeViewModel(container.catalog, container.sources, container.settings.showUnsupported, saved)
     }
     val state by vm.state.collectAsStateWithLifecycle()
     val live = vm.live.collectAsStateWithLifecycle()
@@ -794,7 +794,7 @@ private fun previewState(tab: HomeTab): HomeUiState {
     return HomeUiState(
         tab = tab,
         liveTiles = LiveTile.entries,
-        categories = CategoryTileUi.all(ToolCatalog),
+        categories = CategoryTileUi.all(ToolCatalog, HardwareInventory.EVERYTHING, showUnsupported = false),
         sourceRows = rows,
         sensors = SensorListUi.of(inventory, rows),
     )

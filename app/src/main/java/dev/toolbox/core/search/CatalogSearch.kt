@@ -99,6 +99,7 @@ private fun toolAliases(id: ToolId): List<String> = when (id) {
     ToolId.AUDIO_CHECK -> listOf("扬声器频响", "麦克风信息", "近超声", "audio check", "frequency response", "ultrasound")
     ToolId.INPUT_TEST -> listOf("手柄测试", "键盘测试", "游戏手柄", "摇杆", "按键冲突", "gamepad", "controller", "joystick", "keyboard")
     ToolId.NOISE_RNG -> listOf("真随机数", "随机数发生器", "熵源", "抽签", "抓阄", "点名", "TRNG", "entropy", "random number", "random generator")
+    ToolId.HARDWARE_CHECK -> listOf("体检", "硬件检测", "自检", "本机不支持", "隐藏的工具", "hardware check", "self test", "compatibility")
 }
 
 /** 整个分类的别名，加在这一类每个工具的别名后面：搜「杂项」「其他」能把「综合」这一类都找出来。 */

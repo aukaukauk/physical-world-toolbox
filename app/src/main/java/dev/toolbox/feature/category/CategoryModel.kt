@@ -82,20 +82,23 @@ data class CategoryUiState(
  * 从工具目录和硬件检测结果生成分类页的全部内容。纯函数，单元测试覆盖。
  *
  * @param liveTiles 本机能显示的实时读数（`LiveTile.available`）。
+ * @param showUnsupported 本机缺硬件的工具和数据源显示不显示（设置里的开关，默认不显示）。不显示时它们不在任何一栏里，
+ *   空了的栏整栏去掉，头部的工具数只数显示出来的。
  */
 fun buildCategoryUiState(
     category: Category,
     catalog: ToolCatalog,
     hardware: HardwareInventory,
     liveTiles: List<LiveTile> = emptyList(),
+    showUnsupported: Boolean = false,
 ): CategoryUiState {
-    val sections = catalog.sections(category).map { section ->
-        CategorySectionUi(
-            title = section.title,
-            note = section.note,
-            cards = section.tools.map { ToolCardUi.of(catalog[it], hardware) },
-        )
-    }
+    val allSections = catalog.sections(category)
+    val counted = catalog.showsSectionCounts(category)
+    val shown = allSections.map { section ->
+        section to section.tools.map { ToolCardUi.of(catalog[it], hardware) }
+            .filter { showUnsupported || it.status != ToolCardStatus.UNSUPPORTED }
+    }.filter { (_, cards) -> cards.isNotEmpty() }
+    val sections = shown.map { (section, cards) -> CategorySectionUi(section.title, section.note, cards) }
     val ready = sections.flatMap { it.cards }.filter { it.clickable }.map { it.tool.id }.toSet()
     val sources = catalog.sourcesBehind(category).map { id ->
         SourcePillUi(
@@ -106,10 +109,13 @@ fun buildCategoryUiState(
                 else -> SourcePillStatus.AVAILABLE
             },
         )
-    }
+    }.filter { showUnsupported || it.status != SourcePillStatus.ABSENT }
     return CategoryUiState(
         category = category,
-        header = catalog.header(category),
+        header = CategoryHeader(
+            total = sections.sumOf { it.cards.size },
+            parts = if (counted) shown.map { (section, cards) -> CategoryHeader.Part(section.countLabel!!, cards.size) } else emptyList(),
+        ),
         sections = sections,
         sources = sources,
         liveTile = liveTiles.firstOrNull { it.tool in ready },

@@ -52,14 +52,22 @@ class HomeModelTest {
 
     @Test
     fun `category tiles come from the catalog`() {
-        val tiles = CategoryTileUi.all(ToolCatalog)
+        val tiles = CategoryTileUi.all(ToolCatalog, HardwareInventory.EVERYTHING, showUnsupported = false)
         assertEquals(Category.entries, tiles.map { it.category })
-        assertEquals(listOf(13, 12, 10, 12, 21, 5, 5), tiles.map { it.toolCount })
+        assertEquals(listOf(13, 12, 10, 12, 21, 5, 6), tiles.map { it.toolCount })
+    }
+
+    @Test
+    fun `category tiles leave out tools without their hardware unless shown`() {
+        val noIr = HardwareInventory(HardwareInventory.EVERYTHING.present - Hardware.CONSUMER_IR)
+        // 红外发射、红外快门
+        assertEquals(11, CategoryTileUi.all(ToolCatalog, noIr, showUnsupported = false).first().toolCount)
+        assertEquals(13, CategoryTileUi.all(ToolCatalog, noIr, showUnsupported = true).first().toolCount)
     }
 
     @Test
     fun `category grid puts other tools bottom right and device across both columns`() {
-        val rows = CategoryRowUi.of(CategoryTileUi.all(ToolCatalog))
+        val rows = CategoryRowUi.of(CategoryTileUi.all(ToolCatalog, HardwareInventory.EVERYTHING, showUnsupported = false))
         assertEquals(
             listOf(
                 listOf(Category.LIGHT_COLOR, Category.SOUND),

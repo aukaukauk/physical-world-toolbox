@@ -1,9 +1,16 @@
 package dev.toolbox.core.nav
 
+import androidx.compose.animation.Crossfade
 import androidx.compose.animation.SharedTransitionLayout
+import androidx.compose.animation.core.snap
+import androidx.compose.animation.core.tween
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.navigation.NavBackStackEntry
@@ -28,6 +35,8 @@ import dev.toolbox.feature.blesensor.BleSensorRoute
 import dev.toolbox.feature.btclassic.BtClassicRoute
 import dev.toolbox.feature.carperf.CarPerfRoute
 import dev.toolbox.feature.category.CategoryRoute
+import dev.toolbox.feature.checkup.CheckupRoute
+import dev.toolbox.feature.checkup.OnboardingRoute
 import dev.toolbox.feature.celllog.CellLogRoute
 import dev.toolbox.feature.cellsignal.CellSignalRoute
 import dev.toolbox.feature.colorgen.ColorGenRoute
@@ -99,6 +108,27 @@ import dev.toolbox.feature.wifisignal.WifiSignalRoute
 import dev.toolbox.ui.theme.LocalPageTransitions
 import dev.toolbox.ui.theme.PageTransitions
 import dev.toolbox.ui.theme.ToolboxTheme
+
+/**
+ * 应用的根：第一次启动先做硬件体检（[OnboardingRoute]），看完报告再进导航图；以后启动直接进导航图。
+ *
+ * @param startOnboarded 启动时体检看过没有（`AppSettings.onboarded`）。
+ */
+@Composable
+fun ToolboxRoot(startOnboarded: Boolean, modifier: Modifier = Modifier) {
+    var onboarded by rememberSaveable { mutableStateOf(startOnboarded) }
+    val reduced = ToolboxTheme.motion.reduced
+    Crossfade(
+        targetState = onboarded,
+        modifier = modifier,
+        animationSpec = if (reduced) snap() else tween(ROOT_FADE_MILLIS),
+        label = "root",
+    ) { done ->
+        if (done) ToolboxNavHost() else OnboardingRoute(onDone = { onboarded = true })
+    }
+}
+
+private const val ROOT_FADE_MILLIS = 220
 
 /**
  * 导航图。每个页面的入口函数签名在这里固定下来：做页面的人只改自己包里的文件，不改这里。
@@ -264,6 +294,7 @@ private fun ToolboxNavGraph(navController: NavHostController, spec: PageTransiti
         composable(Routes.SENSOR_LIST) { entry -> SensorListRoute(nav = rememberNavigator(navController, entry)) }
         composable(Routes.AUDIO_CHECK) { entry -> AudioCheckRoute(nav = rememberNavigator(navController, entry)) }
         composable(Routes.INPUT_TEST) { entry -> InputTestRoute(nav = rememberNavigator(navController, entry)) }
+        composable(Routes.HARDWARE_CHECK) { entry -> CheckupRoute(nav = rememberNavigator(navController, entry)) }
 
         // 搜索、记录
         composable(Routes.SEARCH) { entry -> SearchRoute(nav = rememberNavigator(navController, entry)) }

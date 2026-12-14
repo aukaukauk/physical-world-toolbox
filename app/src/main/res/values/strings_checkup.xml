@@ -1,0 +1,64 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- 硬件体检：首次启动的流程和设备本体里的工具页共用 -->
+    <string name="checkup_intro_heading">先给这台手机做个体检</string>
+    <string name="checkup_intro_body">看看本机有哪些传感器和无线硬件，据此决定显示哪些工具。只读系统信息，不需要任何权\u2060限。</string>
+    <string name="checkup_start">开始体检</string>
+    <string name="checkup_checking_heading">体检中</string>
+    <string name="checkup_checking_wait">检查中</string>
+    <string name="checkup_group_result">%1$d\u00A0/\u00A0%2$d</string>
+    <string name="checkup_group_description">%1$s，%2$d 项里有 %3$d 项</string>
+    <string name="checkup_done_heading">体检完成</string>
+    <string name="checkup_finish">开始使用</string>
+
+    <string name="checkup_supported_unit">个工具可用</string>
+    <string name="checkup_supported_description">本机可用 %1$d 个工具，共 %2$d 个</string>
+    <string name="checkup_summary_all">这台手机支持全部工\u2060具</string>
+    <string name="checkup_summary_hidden">另有 %1$d 个缺硬件，已隐\u2060藏</string>
+    <string name="checkup_summary_shown">另有 %1$d 个缺硬件，标为本机不支\u2060持</string>
+    <string name="checkup_section_missing">本机没有</string>
+    <string name="checkup_section_present">本机有</string>
+    <string name="checkup_missing_description">本机没有%1$s，用不了：%2$s</string>
+    <string name="checkup_missing_plain_description">本机没有%1$s</string>
+    <string name="checkup_visibility_label">缺硬件的工具</string>
+    <string name="checkup_visibility_hide">隐藏</string>
+    <string name="checkup_visibility_show">显示</string>
+
+    <string name="checkup_group_sensors">传感器</string>
+    <string name="checkup_group_sound">声音与振动</string>
+    <string name="checkup_group_camera">摄像头</string>
+    <string name="checkup_group_radio">定位与无线</string>
+    <string name="checkup_group_body">接口与电池</string>
+
+    <string name="checkup_hardware_accelerometer">加速度计</string>
+    <string name="checkup_hardware_linear_acceleration">线性加速度</string>
+    <string name="checkup_hardware_gravity">重力传感器</string>
+    <string name="checkup_hardware_gyroscope">陀螺仪</string>
+    <string name="checkup_hardware_rotation_vector">旋转向量</string>
+    <string name="checkup_hardware_magnetometer">磁力计</string>
+    <string name="checkup_hardware_light">光线传感器</string>
+    <string name="checkup_hardware_barometer">气压计</string>
+    <string name="checkup_hardware_proximity">距离传感器</string>
+    <string name="checkup_hardware_step_counter">计步传感器</string>
+    <string name="checkup_hardware_vendor_sensors">厂商私有传感器</string>
+    <string name="checkup_hardware_microphone">麦克风</string>
+    <string name="checkup_hardware_speaker">扬声器</string>
+    <string name="checkup_hardware_vibrator">振动马达</string>
+    <string name="checkup_hardware_camera">摄像头</string>
+    <string name="checkup_hardware_back_camera">后置摄像头</string>
+    <string name="checkup_hardware_flash">闪光灯</string>
+    <string name="checkup_hardware_arcore">AR 服务</string>
+    <string name="checkup_hardware_gnss">卫星定位</string>
+    <string name="checkup_hardware_wifi">Wi-Fi</string>
+    <string name="checkup_hardware_wifi_rtt">Wi-Fi 测距</string>
+    <string name="checkup_hardware_bluetooth_le">低功耗蓝牙</string>
+    <string name="checkup_hardware_bluetooth_classic">经典蓝牙</string>
+    <string name="checkup_hardware_bluetooth_cs">蓝牙信道探测</string>
+    <string name="checkup_hardware_nfc">NFC</string>
+    <string name="checkup_hardware_nfc_hce">NFC 卡模拟</string>
+    <string name="checkup_hardware_consumer_ir">红外发射头</string>
+    <string name="checkup_hardware_uwb">UWB</string>
+    <string name="checkup_hardware_telephony">蜂窝网络</string>
+    <string name="checkup_hardware_usb_host">USB 主机</string>
+    <string name="checkup_hardware_battery">电池</string>
+</resources>

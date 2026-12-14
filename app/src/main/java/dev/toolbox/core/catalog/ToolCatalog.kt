@@ -62,7 +62,7 @@ data class CategoryHeader(val total: Int, val parts: List<Part>) {
 }
 
 /**
- * 工具目录：全部 83 个工具。首页的工具数、分类页的卡片都从这里生成，页面里不写死。
+ * 工具目录：全部 79 个工具。首页的工具数、分类页的卡片都从这里生成，页面里不写死。
  *
  * 加一个工具：在 [ToolId] 加标识，在下面的列表加一条，在 [sections] 里放进某一栏，
  * 在 `strings_catalog.xml` 加名称和说明。每类的数量由单元测试 `ToolCatalogTest` 锁定，改数量要同时改测试。
@@ -485,6 +485,11 @@ object ToolCatalog {
         ),
 
         // ── 设备本体 ──
+        // 体检本身不依赖任何硬件：它列出别的工具缺什么
+        Tool(
+            ToolId.HARDWARE_CHECK, R.string.tool_hardware_check, R.string.tool_hardware_check_blurb, DEVICE, M,
+            implemented = true,
+        ),
         Tool(
             ToolId.BATTERY, R.string.tool_battery, R.string.tool_battery_blurb, DEVICE, M,
             sources = listOf(DataSourceId.BATTERY),
@@ -646,7 +651,8 @@ object ToolCatalog {
             ToolSection(
                 R.string.section_tools, R.string.section_note_no_permission, null,
                 listOf(
-                    ToolId.BATTERY, ToolId.USB, ToolId.SENSOR_LIST, ToolId.AUDIO_CHECK, ToolId.INPUT_TEST,
+                    ToolId.HARDWARE_CHECK, ToolId.BATTERY, ToolId.USB, ToolId.SENSOR_LIST, ToolId.AUDIO_CHECK,
+                    ToolId.INPUT_TEST,
                 ),
             ),
         ),

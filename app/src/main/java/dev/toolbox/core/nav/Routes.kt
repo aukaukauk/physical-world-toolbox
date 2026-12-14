@@ -123,6 +123,7 @@ object Routes {
     const val SENSOR_LIST = "tool/sensor_list"
     const val AUDIO_CHECK = "tool/audio_check"
     const val INPUT_TEST = "tool/input_test"
+    const val HARDWARE_CHECK = "tool/hardware_check"
 
     fun category(category: Category) = "category/${category.name}"
 
@@ -242,6 +243,7 @@ object Routes {
         ToolId.AUDIO_CHECK -> AUDIO_CHECK
         ToolId.INPUT_TEST -> INPUT_TEST
         ToolId.NOISE_RNG -> NOISE_RNG
+        ToolId.HARDWARE_CHECK -> HARDWARE_CHECK
     }
 
     /**

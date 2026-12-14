@@ -36,8 +36,9 @@ import kotlinx.coroutines.flow.onStart
  */
 @OptIn(ExperimentalCoroutinesApi::class)
 class HomeViewModel(
-    catalog: ToolCatalog,
+    private val catalog: ToolCatalog,
     private val sources: DataSources,
+    showUnsupported: StateFlow<Boolean>,
     private val saved: SavedStateHandle,
 ) : ViewModel() {
 
@@ -54,15 +55,16 @@ class HomeViewModel(
         val rows = HomeSourceRow.of(sources.hardware.homeSources, sources.hardware.vendorSensorCount)
         HomeUiState(
             liveTiles = LiveTile.available(present),
-            categories = CategoryTileUi.all(catalog),
+            categories = CategoryTileUi.all(catalog, sources.hardware, showUnsupported.value),
             sourceRows = rows,
             sensors = SensorListUi.of(sources.hardware, rows),
         )
     }
 
-    val state: StateFlow<HomeUiState> = tab
-        .map { structure.copy(tab = it) }
-        .stateInScreen(viewModelScope, structure.copy(tab = tab.value))
+    // 色块上的工具数跟着「缺硬件的工具显示不显示」变；其余结构进页面时算一次
+    val state: StateFlow<HomeUiState> = combine(tab, showUnsupported) { t, show ->
+        structure.copy(tab = t, categories = CategoryTileUi.all(catalog, sources.hardware, show))
+    }.stateInScreen(viewModelScope, structure.copy(tab = tab.value))
 
     val live: StateFlow<HomeLive> = combine(tab, microphoneAllowed, preciseLocationAllowed) { t, mic, location ->
         val sources = t == HomeTab.SOURCES

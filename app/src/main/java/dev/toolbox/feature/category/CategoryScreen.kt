@@ -34,7 +34,7 @@ import dev.toolbox.ui.theme.collectAsStateWhenSettled
 /** 分类页入口。签名固定，导航图直接调用。 */
 @Composable
 fun CategoryRoute(category: Category, nav: AppNavigator) {
-    val vm = appViewModel(key = category.name) { CategoryViewModel(category, it.catalog, it.sources) }
+    val vm = appViewModel(key = category.name) { CategoryViewModel(category, it.catalog, it.sources, it.settings.showUnsupported) }
     val state by vm.state.collectAsStateWithLifecycle()
     // 深色实时卡的传感器等页面展开完再订阅：转场里卡片写「—」，不在容器变换中间打开传感器、刷新读数
     val live = vm.live.collectAsStateWhenSettled()

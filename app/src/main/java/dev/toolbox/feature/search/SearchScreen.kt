@@ -102,7 +102,12 @@ import dev.toolbox.ui.theme.sharedCard
 fun SearchRoute(nav: AppNavigator) {
     val app = LocalContext.current.applicationContext
     val vm = appViewModelWithSavedState { container, saved ->
-        SearchViewModel({ catalogSearchEntries(app::getString) }, container.hardware, saved)
+        SearchViewModel(
+            { catalogSearchEntries(app::getString) },
+            container.hardware,
+            saved,
+            showUnsupported = container.settings.showUnsupported.value,
+        )
     }
     val state by vm.state.collectAsStateWithLifecycle()
     // 输入框的字随页面保存（进工具页再回来还在）；ViewModel 另存一份，进程被回收后也能恢复
@@ -461,7 +466,7 @@ private fun previewEntries(): List<SearchEntry> = listOf(
 
 @Composable
 private fun SearchPreview(query: String, hardware: HardwareInventory = HardwareInventory.EVERYTHING) {
-    val catalog = remember(hardware) { SearchCatalog(previewEntries(), hardware) }
+    val catalog = remember(hardware) { SearchCatalog(previewEntries(), hardware, showUnsupported = true) }
     val results = if (query.isBlank()) emptyList() else catalog.search(query)
     val state = SearchUiState(
         query = query,
