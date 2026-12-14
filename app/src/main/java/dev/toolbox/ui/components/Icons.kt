@@ -164,6 +164,20 @@ object ToolboxIcons {
             }
         }
     }
+
+    /** 旋转：顺时针绕大半圈的圆弧，右上角收在一个箭头上。线宽 2.4。 */
+    val Rotate: ImageVector by lazy {
+        icon("Rotate") {
+            stroke(2.4f) {
+                // 圆心 (12, 12)、半径 8：从 4 点钟方向顺时针经下、左、上，到 1 点半方向
+                moveTo(19.5f, 14.7f)
+                arcTo(8f, 8f, 0f, isMoreThanHalf = true, isPositiveArc = true, 17.7f, 6.4f)
+                moveTo(18.4f, 2.6f)
+                lineTo(18.4f, 7f)
+                lineTo(14f, 7f)
+            }
+        }
+    }
 }
 
 /** 齿轮一个齿的四个角：相对齿中线的角度（度）和半径。 */

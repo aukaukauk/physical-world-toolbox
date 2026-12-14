@@ -40,6 +40,7 @@ object Routes {
     const val STROBE = "tool/strobe"
     const val BARCODE = "tool/barcode"
     const val QR_TRANSFER = "tool/qr_transfer"
+    const val TEXT_BOARD = "tool/text_board"
 
     // 声学
     const val PITCH = "tool/pitch"
@@ -209,6 +210,7 @@ object Routes {
         ToolId.SENSOR_LIST -> SENSOR_LIST
         ToolId.BARCODE -> BARCODE
         ToolId.QR_TRANSFER -> QR_TRANSFER
+        ToolId.TEXT_BOARD -> TEXT_BOARD
         ToolId.DTMF -> DTMF
         ToolId.HEARING_TEST -> HEARING_TEST
         ToolId.RADIO_CLOCK -> RADIO_CLOCK

@@ -242,6 +242,8 @@
     <string name="tool_barcode_blurb">二维码、Wi-Fi 与一维码</string>
     <string name="tool_qr_transfer">二维码传输</string>
     <string name="tool_qr_transfer_blurb">动态码离线传文本与文件</string>
+    <string name="tool_text_board">大字板</string>
+    <string name="tool_text_board_blurb">打字代替说话，放大给对方看</string>
 
     <!-- 工具：声学 -->
     <string name="tool_sound_level">声级计</string>

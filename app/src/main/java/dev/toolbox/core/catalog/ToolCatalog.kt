@@ -121,6 +121,7 @@ object ToolCatalog {
             optionalPermissions = setOf(CAMERA),
             implemented = true,
         ),
+        Tool(ToolId.TEXT_BOARD, R.string.tool_text_board, R.string.tool_text_board_blurb, LIGHT_COLOR, E, implemented = true),
 
         // 红外发射头发的是近红外光（约 940 nm），不是无线电：归在光学，不在射频
         Tool(
@@ -529,7 +530,7 @@ object ToolCatalog {
                 R.string.section_emit, R.string.section_note_no_permission, R.string.section_emit,
                 listOf(
                     ToolId.FLASHLIGHT, ToolId.COLOR_GENERATOR, ToolId.STROBE, ToolId.BARCODE,
-                    ToolId.QR_TRANSFER,
+                    ToolId.QR_TRANSFER, ToolId.TEXT_BOARD,
                     // 红外也是发出，不另分一节；放在最后：多数手机没有红外发射头，「本机不支持」的卡片不挡在常用的可见光工具前面
                     ToolId.IR_REMOTE, ToolId.IR_SHUTTER,
                 ),

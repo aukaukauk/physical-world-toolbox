@@ -1,0 +1,45 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 大字板（feature/textboard）的文案。资源名用 textboard_ 前缀。 -->
+<resources>
+    <string name="textboard_show_info">说明</string>
+    <string name="textboard_close_info">关闭说明</string>
+    <string name="textboard_info_title">关于大字板</string>
+    <string name="textboard_info_does">打字代替说话：把要说的话打出来，用尽量大的字给对方看。</string>
+    <string name="textboard_info_range">字越少越大。字多到最小字号也放不下时，可以上下滚动。</string>
+    <string name="textboard_info_caution">打的内容不会保存，离开页面就没了。想留着的话存成常用语，会记在手机里。</string>
+    <string name="textboard_info_failure">阳光直射时屏幕可能看不清，换一套深色底的配色，或者用手挡一下光。</string>
+
+    <!-- 打字 -->
+    <string name="textboard_field">要给对方看的话</string>
+    <string name="textboard_show">展示</string>
+    <string name="textboard_clear">清空</string>
+    <string name="textboard_undo">撤销</string>
+
+    <!-- 展示 -->
+    <string name="textboard_rotate">旋转</string>
+    <string name="textboard_palette">配色</string>
+    <string name="textboard_palette_paper">白底深色字</string>
+    <string name="textboard_palette_yellow">黄底深色字</string>
+    <string name="textboard_palette_dark">深色底白字</string>
+    <string name="textboard_palette_dark_yellow">深色底黄字</string>
+    <string name="textboard_exit_show">回去打字</string>
+
+    <!-- 常用语 -->
+    <string name="textboard_phrases">常用语</string>
+    <!-- 第一次用时自带的几句，可以删 -->
+    <string-array name="textboard_default_phrases">
+        <item>我嗓子哑了，打字跟你说</item>
+        <item>我听不见，麻烦你打字给我看</item>
+        <item>请问洗手间在哪里？</item>
+        <item>不用袋子，谢谢</item>
+        <item>麻烦在前面路口停一下</item>
+    </string-array>
+    <string name="textboard_phrases_empty">还没有常用语。打好一句话，再到这里点「存这句」。</string>
+    <string name="textboard_phrases_back">返回打字</string>
+    <string name="textboard_phrase_use">填到输入框</string>
+    <string name="textboard_save_phrase">存这句</string>
+    <string name="textboard_type">打字</string>
+    <string name="textboard_edit">编辑</string>
+    <string name="textboard_done">完成</string>
+    <string name="textboard_delete">删除</string>
+</resources>

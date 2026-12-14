@@ -4,14 +4,14 @@ import androidx.annotation.StringRes
 import dev.toolbox.core.permission.AppPermission
 
 /**
- * 83 个工具的标识。前 44 个的顺序即 PRD「功能清单」表格里的顺序；后 39 个按分类追加在各自那一段的末尾。
+ * 全部工具的标识。前 44 个的顺序即 PRD「功能清单」表格里的顺序；后面的按分类追加在各自那一段的末尾。
  * 分段沿用 PRD 当时的分类，后来分类重排过（尺寸与角度拆到了别的分类）：工具属于哪个分类、显示顺序都看 [ToolCatalog.all]。
  */
 enum class ToolId {
     // 光学
     LIGHT_METER, COLOR_PICKER, COLOR_TEMPERATURE, EXPOSURE, FLICKER_DETECTOR,
     FLASHLIGHT, COLOR_GENERATOR, STROBE,
-    BARCODE, QR_TRANSFER,
+    BARCODE, QR_TRANSFER, TEXT_BOARD,
 
     // 声学
     SOUND_LEVEL, PITCH, VOICE_PITCH, OSCILLOSCOPE, SPECTRUM, ACOUSTIC_STOPWATCH,
