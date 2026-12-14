@@ -21,6 +21,7 @@ import kotlinx.coroutines.withContext
  * 索引在 [compute] 线程上建一次（进页面就开始建，打字时多半已经建好），之后每次输入只查询。
  * 输入快时只算最新的那个词（`mapLatest`），旧的查询被取消。
  *
+ * @param showUnsupported 本机缺硬件的工具和数据源搜不搜得到（设置里的开关），进页面时取一次。
  * @param entries 全部条目（`catalogSearchEntries(context::getString)`），在 [compute] 线程上调用一次。
  */
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -28,6 +29,7 @@ class SearchViewModel(
     entries: () -> List<SearchEntry>,
     hardware: HardwareInventory,
     private val saved: SavedStateHandle,
+    showUnsupported: Boolean = false,
     compute: CoroutineDispatcher = Dispatchers.Default,
 ) : ViewModel() {
 
@@ -36,7 +38,7 @@ class SearchViewModel(
 
     private val query = MutableStateFlow(initialQuery)
 
-    private val catalog = viewModelScope.async(compute) { SearchCatalog(entries(), hardware) }
+    private val catalog = viewModelScope.async(compute) { SearchCatalog(entries(), hardware, showUnsupported) }
 
     val state: StateFlow<SearchUiState> = query
         .mapLatest { q ->

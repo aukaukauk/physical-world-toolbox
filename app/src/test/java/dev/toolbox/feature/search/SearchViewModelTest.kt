@@ -44,8 +44,9 @@ class SearchViewModelTest {
         saved: SavedStateHandle = SavedStateHandle(),
         hardware: HardwareInventory = HardwareInventory.EVERYTHING,
         source: () -> List<SearchEntry> = { entries },
+        showUnsupported: Boolean = false,
     ): SearchViewModel {
-        val vm = SearchViewModel(source, hardware, saved, compute = dispatcher)
+        val vm = SearchViewModel(source, hardware, saved, showUnsupported, compute = dispatcher)
         backgroundScope.launch(dispatcher) { vm.state.collect {} }
         return vm
     }
@@ -128,9 +129,17 @@ class SearchViewModelTest {
 
     @Test
     fun `results reflect what this phone can open`() = runTest(dispatcher) {
-        val vm = viewModel(hardware = HardwareInventory(HardwareInventory.EVERYTHING.present - Hardware.BAROMETER))
+        val noBarometer = HardwareInventory(HardwareInventory.EVERYTHING.present - Hardware.BAROMETER)
+        val vm = viewModel(hardware = noBarometer, showUnsupported = true)
         vm.setQuery("qiya")
         assertEquals(SearchResultStatus.ABSENT, vm.state.value.results.single().status)
+    }
+
+    @Test
+    fun `what this phone has no hardware for is not found unless shown`() = runTest(dispatcher) {
+        val vm = viewModel(hardware = HardwareInventory(HardwareInventory.EVERYTHING.present - Hardware.BAROMETER))
+        vm.setQuery("qiya")
+        assertEquals(SearchPhase.NO_RESULTS, vm.state.value.phase)
     }
 
     @Test

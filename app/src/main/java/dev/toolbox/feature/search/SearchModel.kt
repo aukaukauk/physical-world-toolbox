@@ -67,6 +67,9 @@ enum class SearchResultStatus(@StringRes val label: Int?) {
 
     val clickable: Boolean get() = this == READY
 
+    /** 本机没有它要的硬件。 */
+    val missingHardware: Boolean get() = this == UNSUPPORTED || this == ABSENT
+
     companion object {
         fun of(target: SearchTarget, hardware: HardwareInventory): SearchResultStatus = when (target) {
             is SearchTarget.Tool -> when (ToolCardUi.of(ToolCatalog[target.id], hardware).status) {
@@ -166,11 +169,12 @@ data class SearchExample(@StringRes val query: Int, @StringRes val kind: Int) {
 /**
  * 建好的索引加上每个条目的跳转目标和状态。构建有成本（拼音表、每个条目的读音），放在后台线程建一次、反复查。
  */
-class SearchCatalog(entries: List<SearchEntry>, hardware: HardwareInventory) {
+class SearchCatalog(entries: List<SearchEntry>, hardware: HardwareInventory, showUnsupported: Boolean = false) {
+    // 本机缺硬件的工具和数据源默认搜不到（和分类页一致），设置里打开以后才进索引
     private val targets: Map<String, Pair<SearchTarget, SearchResultStatus>> =
         entries.mapNotNull { entry ->
             SearchTarget.parse(entry.id)?.let { entry.id to (it to SearchResultStatus.of(it, hardware)) }
-        }.toMap()
+        }.filter { (_, target) -> showUnsupported || !target.second.missingHardware }.toMap()
 
     // 认不出 id 的条目不进索引
     private val known = entries.filter { it.id in targets }

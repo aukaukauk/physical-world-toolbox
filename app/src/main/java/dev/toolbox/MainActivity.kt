@@ -20,13 +20,13 @@ import dev.toolbox.core.camera.CameraReleaseQueue
 import dev.toolbox.core.camera.CameraWarmup
 import dev.toolbox.core.catalog.Hardware
 import dev.toolbox.core.input.ExternalInputTap
-import dev.toolbox.core.nav.ToolboxNavHost
+import dev.toolbox.core.nav.ToolboxRoot
 import dev.toolbox.core.perf.JankTracking
 import dev.toolbox.core.source.DisplayModeInfo
 import dev.toolbox.core.source.choosePreferredDisplayMode
 import dev.toolbox.ui.theme.ToolboxTheme
 
-/** 唯一的 Activity，竖屏锁定（见清单）。负责套主题、放导航图、预热相机（[CameraWarmup]），并向系统要 120 Hz 刷新率。 */
+/** 唯一的 Activity，竖屏锁定（见清单）。负责套主题、放应用的根（首次启动的体检或导航图）、预热相机（[CameraWarmup]），并向系统要 120 Hz 刷新率。 */
 class MainActivity : ComponentActivity() {
 
     private var displayListener: DisplayManager.DisplayListener? = null
@@ -34,6 +34,7 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        val container = (application as ToolboxApp).container
         setContent {
             ToolboxTheme {
                 Box(
@@ -41,7 +42,7 @@ class MainActivity : ComponentActivity() {
                         .fillMaxSize()
                         .background(ToolboxTheme.colors.background),
                 ) {
-                    ToolboxNavHost()
+                    ToolboxRoot(startOnboarded = container.settings.onboarded)
                 }
             }
         }
@@ -52,7 +53,7 @@ class MainActivity : ComponentActivity() {
         requestPreferredDisplayMode()
         watchDisplayChanges()
         // 首页第一帧之后，在后台线程把 CameraX 和闪光灯信息准备好（打开相机类工具时不用再等）
-        val hardware = (application as ToolboxApp).container.hardware
+        val hardware = container.hardware
         CameraWarmup.start(this, hasCamera = hardware.has(Hardware.CAMERA), hasFlash = hardware.has(Hardware.FLASH))
     }
 

@@ -22,10 +22,48 @@ class CategoryModelTest {
         category: Category,
         hardware: HardwareInventory = everything,
         liveTiles: List<LiveTile> = LiveTile.entries,
-    ) = buildCategoryUiState(category, ToolCatalog, hardware, liveTiles)
+        showUnsupported: Boolean = true,
+    ) = buildCategoryUiState(category, ToolCatalog, hardware, liveTiles, showUnsupported)
 
     private fun cards(category: Category, hardware: HardwareInventory = everything) =
         state(category, hardware).sections.flatMap { it.cards }.associateBy { it.tool.id }
+
+    // ── 缺硬件的工具默认不显示 ──
+
+    @Test
+    fun `tools and sources without their hardware are left out unless shown`() {
+        val noMic = HardwareInventory(everything.present - Hardware.MICROPHONE)
+        val hidden = state(Category.SOUND, noMic, showUnsupported = false)
+        val cards = hidden.sections.flatMap { it.cards }
+        assertTrue(cards.none { it.status == ToolCardStatus.UNSUPPORTED })
+        assertFalse(ToolId.SOUND_LEVEL in cards.map { it.tool.id })
+        // 头部的数只数显示出来的
+        assertEquals(cards.size, hidden.header.total)
+        assertEquals(hidden.sections.map { it.cards.size }, hidden.header.parts.map { it.count })
+        assertTrue(hidden.sources.none { it.status == SourcePillStatus.ABSENT })
+
+        val shown = state(Category.SOUND, noMic, showUnsupported = true)
+        assertEquals(12, shown.header.total)
+        assertEquals(ToolCardStatus.UNSUPPORTED, shown.sections.flatMap { it.cards }.first { it.tool.id == ToolId.SOUND_LEVEL }.status)
+    }
+
+    @Test
+    fun `a section whose tools are all hidden goes away`() {
+        // 测距一栏三个工具各要一种少见的硬件
+        val plain = HardwareInventory(everything.present - setOf(Hardware.WIFI_RTT, Hardware.UWB, Hardware.BLUETOOTH_CS))
+        val all = state(Category.WIRELESS, plain, showUnsupported = true)
+        val hidden = state(Category.WIRELESS, plain, showUnsupported = false)
+        assertEquals(all.sections.size - 1, hidden.sections.size)
+        assertTrue(hidden.sections.all { it.cards.isNotEmpty() })
+        assertEquals(all.header.total - 3, hidden.header.total)
+    }
+
+    @Test
+    fun `nothing is hidden on a phone that has everything`() {
+        Category.entries.forEach { c ->
+            assertEquals("$c", state(c, showUnsupported = true), state(c, showUnsupported = false))
+        }
+    }
 
     // ── 分栏和头部 ──
 
@@ -40,7 +78,7 @@ class CategoryModelTest {
                 s.sections.flatMap { it.cards }.map { it.tool.id }.sorted(),
             )
         }
-        assertEquals(listOf(13, 12, 10, 12, 21, 5, 5), Category.entries.map { c -> state(c).sections.sumOf { it.cards.size } })
+        assertEquals(listOf(13, 12, 10, 12, 21, 5, 6), Category.entries.map { c -> state(c).sections.sumOf { it.cards.size } })
     }
 
     @Test

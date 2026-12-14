@@ -382,6 +382,8 @@
     <string name="tool_noise_rng_blurb">传感器噪声生成随机数</string>
 
     <!-- 工具：设备本体 -->
+    <string name="tool_hardware_check">硬件体检</string>
+    <string name="tool_hardware_check_blurb">本机支持哪些工具</string>
     <string name="tool_battery">充电与电池</string>
     <string name="tool_battery_blurb">电压电流功率与温度</string>
     <string name="tool_usb">USB</string>

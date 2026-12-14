@@ -74,9 +74,13 @@ enum class LiveTile(val tool: ToolId) {
 /** 首页的一个分类色块。副标题「N 个工具」，N 从目录算出来，不写死。 */
 data class CategoryTileUi(val category: Category, val toolCount: Int) {
     companion object {
-        fun all(catalog: ToolCatalog): List<CategoryTileUi> = Category.entries.map { category ->
-            CategoryTileUi(category, catalog.inCategory(category).size)
-        }
+        /**
+         * @param showUnsupported 本机缺硬件的工具算不算进去（设置里的开关）。不算时个数和点进分类页看到的卡片数一致。
+         */
+        fun all(catalog: ToolCatalog, hardware: HardwareInventory, showUnsupported: Boolean): List<CategoryTileUi> =
+            Category.entries.map { category ->
+                CategoryTileUi(category, catalog.inCategory(category).count { showUnsupported || hardware.supports(it) })
+            }
     }
 }
 

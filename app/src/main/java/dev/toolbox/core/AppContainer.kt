@@ -4,6 +4,8 @@ import android.app.Application
 import dev.toolbox.core.catalog.ToolCatalog
 import dev.toolbox.core.nfc.hce.HceHub
 import dev.toolbox.core.record.RecordStore
+import dev.toolbox.core.settings.AppSettings
+import dev.toolbox.core.settings.PreferencesAppSettings
 import dev.toolbox.core.source.DataSources
 import dev.toolbox.core.source.ForegroundTracker
 import dev.toolbox.core.source.HardwareInventory
@@ -27,6 +29,9 @@ class AppContainer(app: Application, foregroundTracker: ForegroundTracker) {
 
     /** 启动时检测到的硬件，之后不变。 */
     val hardware: HardwareInventory = HardwareProbe(app).probe()
+
+    /** 应用设置：首次启动的体检做过没有、缺硬件的工具显示不显示。 */
+    val settings: AppSettings = PreferencesAppSettings(app)
 
     /** 全部数据源。 */
     val sources: DataSources = DataSources(app, hardware, foreground, appScope)
