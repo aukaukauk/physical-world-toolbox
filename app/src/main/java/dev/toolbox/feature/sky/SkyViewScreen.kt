@@ -1,8 +1,6 @@
 package dev.toolbox.feature.sky
 
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -14,7 +12,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.Text
@@ -37,7 +34,6 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.rotate
-import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
@@ -64,7 +60,7 @@ import dev.toolbox.core.record.StopRecordingWhenHidden
 import dev.toolbox.core.source.gnss.Constellation
 import dev.toolbox.core.source.gnss.Satellite
 import dev.toolbox.feature.integrity.IntegrityUiState
-import dev.toolbox.feature.integrity.SignalIntegrityCard
+import dev.toolbox.feature.integrity.SignalIntegrityReadings
 import dev.toolbox.ui.color
 import dev.toolbox.ui.components.InfoSheet
 import dev.toolbox.ui.components.InfoSheetRow
@@ -74,9 +70,9 @@ import dev.toolbox.ui.components.NumericText
 import dev.toolbox.ui.components.PanelSwap
 import dev.toolbox.ui.components.ReadingCard
 import dev.toolbox.ui.components.ReadingCardRow
+import dev.toolbox.ui.components.ReadingCardSize
 import dev.toolbox.ui.components.RecordingActionRow
 import dev.toolbox.ui.components.SecondaryActionButton
-import dev.toolbox.ui.components.StatusChip
 import dev.toolbox.ui.components.ToolScaffold
 import dev.toolbox.ui.theme.ToolboxDimens
 import dev.toolbox.ui.theme.ToolboxTheme
@@ -130,7 +126,7 @@ fun SkyViewRoute(nav: AppNavigator) {
  *
  * @param onRecord 录制按钮：没在录就开始，在录就停止。没有卫星定位硬件、没有权限时不能开始。
  * @param recording 录制器的状态（`vm.recorder.state`），画按钮和上面的状态条。
- * @param integrity 「信号环境」卡的状态；[onResetIntegrity] 是卡上的「重新记录正常值」。
+ * @param integrity 「信号环境」那一排读数的状态；[onResetIntegrity] 是点「信号环境」那一格（重新记录正常值）。
  */
 @Composable
 fun SkyViewScreen(
@@ -177,6 +173,7 @@ fun SkyViewScreen(
                     InfoSheetRow(stringResource(R.string.sky_info_range_label), stringResource(R.string.sky_info_range)),
                     InfoSheetRow(stringResource(R.string.sky_info_error_label), stringResource(R.string.sky_info_error)),
                     InfoSheetRow(stringResource(R.string.sky_info_fail_label), stringResource(R.string.sky_info_fail)),
+                    InfoSheetRow(stringResource(R.string.sky_info_integrity_label), stringResource(R.string.sky_info_integrity)),
                 ),
             )
         },
@@ -210,10 +207,13 @@ private sealed interface SkyPanel {
     data object Sky : SkyPanel
 }
 
-/** 有权限时的内容：天空图、图例、三个读数、信噪比柱状图、信号环境。 */
+/**
+ * 有权限时的内容：天空图、图例、三个读数、信噪比柱状图、信号环境的三个读数。
+ * 还没收到卫星时图是空的、读数是「—」，不另写「正在搜索」。
+ */
 @Composable
 private fun SkyContent(state: SkyViewUiState, integrity: IntegrityUiState, onResetIntegrity: () -> Unit) {
-    Column(verticalArrangement = Arrangement.spacedBy(ToolboxDimens.SectionGap)) {
+    Column(verticalArrangement = Arrangement.spacedBy(ToolboxDimens.SectionGapCompact)) {
         // 图例在第一批卫星到来时插进来：和天空图放在一起，连同间距一起展开
         Column {
             SkyPlot(state)
@@ -226,24 +226,30 @@ private fun SkyContent(state: SkyViewUiState, integrity: IntegrityUiState, onRes
                 enter = motion.expandEnter(),
                 exit = motion.collapseExit(),
             ) {
-                Box(Modifier.padding(top = ToolboxDimens.SectionGap)) { Legend(lastLegend[0]) }
+                Box(Modifier.padding(top = ToolboxDimens.SectionGapCompact)) { Legend(lastLegend[0]) }
             }
         }
         val missing = stringResource(R.string.value_missing)
         ReadingCardRow {
             ReadingCard(
-                stringResource(R.string.sky_used),
-                if (state.received) state.usedCount.toString() else missing,
+                label = stringResource(R.string.sky_used),
+                value = if (state.received) state.usedCount.toString() else missing,
+                size = ReadingCardSize.Small,
             )
-            ReadingCard(stringResource(R.string.sky_visible), if (state.received) state.visibleCount.toString() else missing)
             ReadingCard(
-                stringResource(R.string.sky_accuracy),
-                state.accuracyMeters?.let { stringResource(R.string.sky_accuracy_value, formatAccuracy(it)) } ?: missing,
+                label = stringResource(R.string.sky_visible),
+                value = if (state.received) state.visibleCount.toString() else missing,
+                size = ReadingCardSize.Small,
+            )
+            ReadingCard(
+                label = stringResource(R.string.sky_accuracy),
+                value = state.accuracyMeters?.let { stringResource(R.string.sky_accuracy_value, formatAccuracy(it)) } ?: missing,
+                size = ReadingCardSize.Small,
                 caption = stringResource(R.string.sky_accuracy_unit),
             )
         }
         Cn0Card(state)
-        SignalIntegrityCard(integrity, onReset = onResetIntegrity)
+        SignalIntegrityReadings(integrity, onReset = onResetIntegrity)
     }
 }
 
@@ -319,38 +325,14 @@ private fun SkyPlot(state: SkyViewUiState) {
                 )
             }
         }
-        Box(Modifier.fillMaxSize()) {
-            Text(
-                text = northText,
-                style = northStyle,
-                color = colors.ink,
-                modifier = Modifier
-                    .align(Alignment.TopCenter)
-                    .padding(top = NORTH_TOP),
-            )
-            // 没收到卫星时说明在搜索；有卫星但系统还没给出方位（冷启动时常见）时说明为什么图上少了
-            val unplaced = state.satellites.count { !it.hasPosition }
-            val chip = when {
-                state.searching -> stringResource(R.string.sky_searching)
-                unplaced > 0 -> pluralStringResource(R.plurals.sky_no_position, unplaced, unplaced)
-                else -> null
-            }
-            // 盖在图上、不占版面：只淡入淡出；淡出的过程中接着显示消失前的那一句
-            val lastChip = remember { arrayOfNulls<String>(1) }
-            if (chip != null) lastChip[0] = chip
-            val motion = ToolboxTheme.motion
-            AnimatedVisibility(
-                visible = chip != null,
-                enter = fadeIn(motion.itemFade()),
-                exit = fadeOut(motion.itemFade()),
-                modifier = Modifier.align(Alignment.BottomStart),
-            ) {
-                StatusChip(
-                    text = lastChip[0].orEmpty(),
-                    modifier = Modifier.padding(18.dp),
-                )
-            }
-        }
+        Text(
+            text = northText,
+            style = northStyle,
+            color = colors.ink,
+            modifier = Modifier
+                .align(Alignment.TopCenter)
+                .padding(top = NORTH_TOP),
+        )
     }
 }
 
@@ -461,55 +443,33 @@ private fun constellationName(c: Constellation): Int = when (c) {
     Constellation.OTHER -> R.string.sky_other
 }
 
-/** 信噪比柱状图：从强到弱，浅色是没参与定位的，标出最强的一颗。 */
-@OptIn(ExperimentalLayoutApi::class)
+/**
+ * 信噪比柱状图：从强到弱，浅色是没参与定位的。卡片上只有柱子，不写标题；还没有卫星时是同样高的空卡。
+ * 最强的一颗多少 dB-Hz 读给读屏听。
+ */
 @Composable
 private fun Cn0Card(state: SkyViewUiState) {
     val colors = ToolboxTheme.colors
-    val typography = ToolboxTheme.typography
     val best = state.strongestCn0?.roundToInt()?.toString()
-    Column(
+    val description = if (best != null) {
+        stringResource(R.string.sky_cn0_description, state.bars.size, best)
+    } else {
+        stringResource(R.string.sky_cn0_description_empty)
+    }
+    Cn0Bars(
+        bars = state.bars,
         modifier = Modifier
             .fillMaxWidth()
             .clip(ToolboxTheme.shapes.tile)
             .background(colors.card)
-            .padding(horizontal = 18.dp, vertical = 16.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp),
-    ) {
-        FlowRow(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalArrangement = Arrangement.spacedBy(2.dp),
-            itemVerticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text(stringResource(R.string.sky_cn0_title), style = typography.cardTitle, color = colors.ink)
-            if (best != null) {
-                NumericText(
-                    text = stringResource(R.string.sky_cn0_caption, best),
-                    style = typography.numericCaption,
-                    color = colors.inkSecondary,
-                )
-            }
-        }
-        if (state.bars.isEmpty()) {
-            Text(
-                text = stringResource(R.string.sky_cn0_empty),
-                style = typography.note,
-                color = colors.inkSecondary,
-                modifier = Modifier.heightIn(min = 70.dp),
-            )
-        } else {
-            val description = stringResource(R.string.sky_cn0_description, state.bars.size, best.orEmpty())
-            Cn0Bars(
-                bars = state.bars,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(70.dp)
-                    .semantics { contentDescription = description },
-            )
-        }
-    }
+            .padding(horizontal = 18.dp, vertical = 14.dp)
+            .height(CN0_BARS_HEIGHT)
+            .semantics { contentDescription = description },
+    )
 }
+
+/** 柱状图的高度。 */
+private val CN0_BARS_HEIGHT = 56.dp
 
 @Composable
 private fun Cn0Bars(bars: List<Satellite>, modifier: Modifier) {
