@@ -9,18 +9,15 @@
 
     <!-- 读数区 -->
     <string name="height_unit">m</string>
-    <string name="height_step_base">第 2 步 · 瞄准底部</string>
-    <string name="height_step_top">第 2 步 · 瞄准顶部</string>
-    <string name="height_step_top_after_base">第 3 步 · 瞄准顶部</string>
-    <string name="height_step_done">已记录仰角</string>
-    <string name="height_step_done_two">已记录底部和顶部</string>
-    <string name="height_elevation">仰角 %1$s°</string>
-    <string name="height_depression">俯角 %1$s°</string>
+    <string name="height_elevation">仰角</string>
+    <string name="height_depression">俯角</string>
     <string name="height_base_part">底部%1$s</string>
     <string name="height_top_part">顶部%1$s</string>
-    <string name="height_distance_part">距离 %1$s\u00A0m</string>
     <string name="height_reading_description">高度 %1$s 米</string>
-    <string name="height_sensitivity">距离差 1\u00A0m，高度差约 %1$s\u00A0m；角度差 1°，高度差约 %2$s\u00A0m</string>
+    <string name="height_degrees">%1$s°</string>
+    <string name="height_meters">%1$s\u00A0m</string>
+    <string name="height_per_meter">距离差 1\u00A0m</string>
+    <string name="height_per_degree">角度差 1°</string>
     <string name="height_warning_steep">角度太陡，误差会被放\u2060大：退远一点再测。</string>
     <string name="height_warning_out_of_range">角度超过 80\u2060°，不给读数。</string>
     <string name="height_warning_unsteady">记录时手在晃（±\u2060%1$s\u2060°），可以重测。</string>
@@ -33,7 +30,6 @@
     <string name="height_distance_caption">到物体底部的水平距离，单位米</string>
     <string name="height_distance_shorter">距离减小</string>
     <string name="height_distance_longer">距离增大</string>
-    <string name="height_method_title">算法</string>
     <string name="height_method_eye">加上眼高</string>
     <string name="height_method_two">瞄准底部</string>
     <string name="height_eye_caption">瞄准时手机离地面的高度，单\u2060位米</string>

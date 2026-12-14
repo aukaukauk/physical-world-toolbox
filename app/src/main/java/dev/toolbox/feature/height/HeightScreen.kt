@@ -58,8 +58,10 @@ import dev.toolbox.ui.components.InstrumentPanel
 import dev.toolbox.ui.components.NoteBar
 import dev.toolbox.ui.components.OptionGroup
 import dev.toolbox.ui.components.PrimaryActionButton
+import dev.toolbox.ui.components.ReadingCard
+import dev.toolbox.ui.components.ReadingCardRow
+import dev.toolbox.ui.components.ReadingCardSize
 import dev.toolbox.ui.components.SecondaryActionButton
-import dev.toolbox.ui.components.StatusChip
 import dev.toolbox.ui.components.StepperRow
 import dev.toolbox.ui.components.ToolActionRow
 import dev.toolbox.ui.components.ToolScaffold
@@ -178,6 +180,15 @@ fun HeightScreen(
                 closeContentDescription = stringResource(R.string.height_close_info),
                 rows = listOf(
                     InfoSheetRow(stringResource(R.string.ui_info_measures), stringResource(R.string.height_info_what)),
+                    InfoSheetRow(stringResource(R.string.ui_note_usage), usageText(state)),
+                    InfoSheetRow(
+                        stringResource(R.string.ui_note_formula),
+                        if (state.method == HeightMethod.EYE_LEVEL) {
+                            stringResource(R.string.height_formula_eye, HeightMath.formatEyeHeight(state.eyeHeight))
+                        } else {
+                            stringResource(R.string.height_formula_two)
+                        },
+                    ),
                     InfoSheetRow(stringResource(R.string.ui_info_range), stringResource(R.string.height_info_range)),
                     InfoSheetRow(stringResource(R.string.ui_info_error), stringResource(R.string.height_info_error)),
                     InfoSheetRow(stringResource(R.string.ui_info_failure), stringResource(R.string.height_info_failure)),
@@ -213,6 +224,7 @@ fun HeightScreen(
                 ReadingPanel(state) { HeightDiagram(state) }
             }
         }
+        AngleCards(state)
         ControlCard {
             StepperRow(
                 value = HeightMath.formatDistance(state.distance),
@@ -221,11 +233,12 @@ fun HeightScreen(
                 onIncrement = { onStepDistance(1) },
                 canDecrement = state.distance > HeightMath.MIN_DISTANCE,
                 canIncrement = state.distance < HeightMath.MAX_DISTANCE,
+                valueStyle = ToolboxTheme.typography.readingCard,
                 decrementContentDescription = stringResource(R.string.height_distance_shorter),
                 incrementContentDescription = stringResource(R.string.height_distance_longer),
             )
         }
-        ControlCard(title = stringResource(R.string.height_method_title)) {
+        ControlCard {
             // 眼高法多一行「眼睛高度」：和选项放在一起，连同卡片里的行距一起展开、收起
             Column {
                 OptionGroup(
@@ -246,6 +259,7 @@ fun HeightScreen(
                         onIncrement = { onStepEyeHeight(1) },
                         canDecrement = state.eyeHeight > HeightMath.MIN_EYE_HEIGHT,
                         canIncrement = state.eyeHeight < HeightMath.MAX_EYE_HEIGHT,
+                        valueStyle = ToolboxTheme.typography.readingCard,
                         decrementContentDescription = stringResource(R.string.height_eye_lower),
                         incrementContentDescription = stringResource(R.string.height_eye_higher),
                         modifier = Modifier.padding(top = ControlCardGap),
@@ -253,19 +267,6 @@ fun HeightScreen(
                 }
             }
         }
-        NoteBar(
-            text = if (state.method == HeightMethod.EYE_LEVEL) {
-                stringResource(R.string.height_formula_eye, HeightMath.formatEyeHeight(state.eyeHeight))
-            } else {
-                stringResource(R.string.height_formula_two)
-            },
-            label = stringResource(R.string.ui_note_formula),
-        )
-        val usage = stringResource(if (state.aim == AimMode.CAMERA) R.string.height_usage_camera else R.string.height_usage_edge)
-        NoteBar(
-            text = if (state.sensor == HeightSensor.ACCELEROMETER) usage + stringResource(R.string.height_usage_accelerometer) else usage,
-            label = stringResource(R.string.ui_note_usage),
-        )
     }
 }
 
@@ -290,14 +291,13 @@ private fun <S> HeightSwap(target: S, key: (S) -> Any?, content: @Composable (S)
     }
 }
 
-/** 分类色主读数区：步骤、高度、角度和距离、误差放大系数、提示，最下面是示意图或取景框。 */
+/** 分类色主读数区：高度、提示，最下面是示意图或取景框。现在该瞄哪里写在主按钮上，角度和误差在下面的读数卡里。 */
 @Composable
 private fun ReadingPanel(state: HeightUiState, visual: @Composable () -> Unit) {
     val category = Category.MOTION.color
     val colors = ToolboxTheme.colors
     val typography = ToolboxTheme.typography
     InstrumentPanel(containerColor = category.container, verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        StatusChip(stringResource(stepLabel(state)))
         val height = state.height
         val heightText = HeightMath.formatHeight(height)
         val description = stringResource(R.string.height_reading_description, heightText)
@@ -307,44 +307,69 @@ private fun ReadingPanel(state: HeightUiState, visual: @Composable () -> Unit) {
             style = typography.readingPanel,
             modifier = Modifier.semantics(mergeDescendants = true) { contentDescription = description },
         )
-        Text(angleLine(state), style = typography.bodyStrong, color = category.onContainerSecondary)
-        val top = state.topAngle
-        if (height != null && top != null) {
-            val perMeter = HeightMath.perMeterOfDistance(top, state.base?.degrees ?: 0f)
-            val perDegree = HeightMath.perDegreeOfAngle(state.distance, top)
-            if (perMeter != null && perDegree != null) {
-                Text(
-                    stringResource(R.string.height_sensitivity, HeightMath.formatSensitivity(perMeter), HeightMath.formatSensitivity(perDegree)),
-                    style = typography.label,
-                    color = category.onContainerSecondary,
-                )
-            }
-        }
         warning(state)?.let { Text(it, style = typography.bodyStrong.headingLineBreak(), color = colors.ink) }
         visual()
     }
 }
 
-/** 角度和距离一行：「仰角 26.3° · 距离 20 m」，两次瞄准时「底部俯角 1.2° · 顶部仰角 26.3° · 距离 20 m」。 */
+/** 说明卡里的用法：跟着现在的瞄准方式写；只有加速度计的手机多一句。 */
 @Composable
-private fun angleLine(state: HeightUiState): String {
-    val distance = stringResource(R.string.height_distance_part, HeightMath.formatDistance(state.distance))
-    val parts = when (state.method) {
-        HeightMethod.EYE_LEVEL -> listOf(angleText(state.topAngle))
-        HeightMethod.TWO_ANGLES -> listOfNotNull(
-            stringResource(R.string.height_base_part, angleText(state.base?.degrees ?: state.liveAngle)),
-            if (state.step == HeightStep.AIM_BASE) null else stringResource(R.string.height_top_part, angleText(state.topAngle)),
-        )
-    }
-    return (parts + distance).joinToString(SEPARATOR)
+private fun usageText(state: HeightUiState): String {
+    val usage = stringResource(if (state.aim == AimMode.CAMERA) R.string.height_usage_camera else R.string.height_usage_edge)
+    return if (state.sensor == HeightSensor.ACCELEROMETER) usage + stringResource(R.string.height_usage_accelerometer) else usage
 }
 
-/** 「仰角 26.3°」或「俯角 3.2°」；没有读数时「仰角 —°」。 */
+/**
+ * 读数卡：瞄准线的角度，以及距离、角度各差一点时高度差多少（还没算出高度时写「—」）。
+ * 眼高法一行三格；两次瞄准有底部、顶部两个角度，分成两行。
+ */
 @Composable
-private fun angleText(degrees: Float?): String = when {
-    degrees == null -> stringResource(R.string.height_elevation, stringResource(R.string.value_missing))
-    degrees < 0f -> stringResource(R.string.height_depression, HeightMath.formatAngle(degrees))
-    else -> stringResource(R.string.height_elevation, HeightMath.formatAngle(degrees))
+private fun AngleCards(state: HeightUiState) {
+    val top = state.topAngle
+    val solved = state.height != null && top != null
+    val perMeter = if (solved) HeightMath.perMeterOfDistance(top ?: 0f, state.base?.degrees ?: 0f) else null
+    val perDegree = if (solved) HeightMath.perDegreeOfAngle(state.distance, top ?: 0f) else null
+    // 两个都算得出才显示，和高度同进同退
+    val both = perMeter != null && perDegree != null
+    if (state.method == HeightMethod.EYE_LEVEL) {
+        ReadingCardRow {
+            AngleCard(prefix = null, degrees = top)
+            SensitivityCard(R.string.height_per_meter, perMeter.takeIf { both })
+            SensitivityCard(R.string.height_per_degree, perDegree.takeIf { both })
+        }
+    } else {
+        ReadingCardRow {
+            AngleCard(prefix = R.string.height_base_part, degrees = state.base?.degrees ?: state.liveAngle)
+            AngleCard(prefix = R.string.height_top_part, degrees = top.takeIf { state.step != HeightStep.AIM_BASE })
+        }
+        ReadingCardRow {
+            SensitivityCard(R.string.height_per_meter, perMeter.takeIf { both })
+            SensitivityCard(R.string.height_per_degree, perDegree.takeIf { both })
+        }
+    }
+}
+
+/** 一个角度：水平线以上叫仰角、以下叫俯角，数字不带符号；[prefix] 是「底部」「顶部」。 */
+@Composable
+private fun AngleCard(prefix: Int?, degrees: Float?) {
+    val kind = stringResource(if (degrees != null && degrees < 0f) R.string.height_depression else R.string.height_elevation)
+    ReadingCard(
+        label = if (prefix != null) stringResource(prefix, kind) else kind,
+        value = degrees?.let { stringResource(R.string.height_degrees, HeightMath.formatAngle(it)) }
+            ?: stringResource(R.string.value_missing),
+        size = ReadingCardSize.Small,
+    )
+}
+
+/** 误差放大系数：距离差 1 m 或角度差 1° 时，高度差多少米。 */
+@Composable
+private fun SensitivityCard(label: Int, meters: Float?) {
+    ReadingCard(
+        label = stringResource(label),
+        value = meters?.let { stringResource(R.string.height_meters, HeightMath.formatSensitivity(it)) }
+            ?: stringResource(R.string.value_missing),
+        size = ReadingCardSize.Small,
+    )
 }
 
 /** 读数区里的提示，一次只给最要紧的一条。 */
@@ -417,19 +442,12 @@ private fun sightTarget(degrees: Float): Pair<Float, Float> {
     return PERSON_X + run to topY
 }
 
-private fun stepLabel(state: HeightUiState): Int = when (state.step) {
-    HeightStep.AIM_BASE -> R.string.height_step_base
-    HeightStep.AIM_TOP -> if (state.method == HeightMethod.TWO_ANGLES) R.string.height_step_top_after_base else R.string.height_step_top
-    HeightStep.DONE -> if (state.method == HeightMethod.TWO_ANGLES) R.string.height_step_done_two else R.string.height_step_done
-}
-
 private fun primaryLabel(state: HeightUiState): Int = when (state.step) {
     HeightStep.AIM_BASE -> R.string.height_record_base
     HeightStep.AIM_TOP -> if (state.method == HeightMethod.TWO_ANGLES) R.string.height_record_top_two else R.string.height_record_top
     HeightStep.DONE -> R.string.height_recorded
 }
 
-private const val SEPARATOR = " · "
 private const val NO_PRESS = Long.MIN_VALUE
 
 /** 按下到点击超过这么久（长按）就不按按下时刻算，按现在算。 */
