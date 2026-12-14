@@ -70,9 +70,6 @@ private fun toolAliases(id: ToolId): List<String> = when (id) {
     ToolId.RADIO_CLOCK -> listOf(
         "电波表", "授时", "对表", "校时", "BPC", "JJY", "WWVB", "DCF77", "MSF", "radio clock", "time signal",
     )
-    ToolId.FREE_FALL -> listOf("失重", "落差", "掉落高度", "下落时间", "free fall", "drop height")
-    ToolId.ELEVATOR -> listOf("电梯", "升降机", "竖直速度", "elevator", "lift")
-    ToolId.INDOOR_TRACK -> listOf("航位推算", "室内定位", "地下车库", "步行路线", "PDR", "dead reckoning", "indoor")
     ToolId.DICE -> listOf("色子", "掷骰子", "抛硬币", "随机数", "摇一摇", "dice", "coin flip", "random", "D20")
     ToolId.BLE_CS_RANGING -> listOf("信道探测", "测距", "Channel Sounding", "CS ranging", "Bluetooth 6")
     ToolId.SEXTANT -> listOf("六分仪", "纬度", "北极星", "天文导航", "sextant", "latitude", "Polaris")

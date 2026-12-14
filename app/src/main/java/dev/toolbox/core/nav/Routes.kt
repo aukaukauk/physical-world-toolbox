@@ -60,9 +60,6 @@ object Routes {
     const val ATTITUDE = "tool/attitude"
     const val VIBRATION = "tool/vibration"
     const val PEDOMETER = "tool/pedometer"
-    const val FREE_FALL = "tool/free_fall"
-    const val ELEVATOR = "tool/elevator"
-    const val INDOOR_TRACK = "tool/indoor_track"
     const val SEXTANT = "tool/sextant"
 
     // 定位
@@ -213,9 +210,6 @@ object Routes {
         ToolId.DTMF -> DTMF
         ToolId.HEARING_TEST -> HEARING_TEST
         ToolId.RADIO_CLOCK -> RADIO_CLOCK
-        ToolId.FREE_FALL -> FREE_FALL
-        ToolId.ELEVATOR -> ELEVATOR
-        ToolId.INDOOR_TRACK -> INDOOR_TRACK
         ToolId.DICE -> DICE
         ToolId.BLE_CS_RANGING -> BLE_CS_RANGING
         ToolId.SEXTANT -> SEXTANT

@@ -49,10 +49,8 @@ import dev.toolbox.feature.dice.DiceRoute
 import dev.toolbox.feature.droneid.DroneIdRoute
 import dev.toolbox.feature.dtmf.DtmfRoute
 import dev.toolbox.feature.dualfreq.DualFreqRoute
-import dev.toolbox.feature.elevator.ElevatorRoute
 import dev.toolbox.feature.exposure.ExposureRoute
 import dev.toolbox.feature.flicker.FlickerRoute
-import dev.toolbox.feature.freefall.FreeFallRoute
 import dev.toolbox.feature.gatt.GattRoute
 import dev.toolbox.feature.gmeter.GMeterRoute
 import dev.toolbox.feature.gnsstime.GnssTimeRoute
@@ -71,7 +69,6 @@ import dev.toolbox.feature.nfc.NfcRoute
 import dev.toolbox.feature.noisegen.NoiseGenRoute
 import dev.toolbox.feature.noiserng.NoiseRngRoute
 import dev.toolbox.feature.passport.PassportRoute
-import dev.toolbox.feature.pdr.PdrRoute
 import dev.toolbox.feature.pitch.PitchRoute
 import dev.toolbox.feature.protractor.ProtractorRoute
 import dev.toolbox.feature.qrtransfer.QrTransferRoute
@@ -223,9 +220,6 @@ private fun ToolboxNavGraph(navController: NavHostController, spec: PageTransiti
         composable(Routes.ATTITUDE) { entry -> AttitudeRoute(nav = rememberNavigator(navController, entry)) }
         composable(Routes.VIBRATION) { entry -> VibrationRoute(nav = rememberNavigator(navController, entry)) }
         composable(Routes.PEDOMETER) { entry -> PedometerRoute(nav = rememberNavigator(navController, entry)) }
-        composable(Routes.FREE_FALL) { entry -> FreeFallRoute(nav = rememberNavigator(navController, entry)) }
-        composable(Routes.ELEVATOR) { entry -> ElevatorRoute(nav = rememberNavigator(navController, entry)) }
-        composable(Routes.INDOOR_TRACK) { entry -> PdrRoute(nav = rememberNavigator(navController, entry)) }
         composable(Routes.SEXTANT) { entry -> SextantRoute(nav = rememberNavigator(navController, entry)) }
 
         // 定位

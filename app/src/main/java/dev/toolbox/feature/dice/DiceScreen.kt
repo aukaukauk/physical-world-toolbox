@@ -26,10 +26,6 @@ import dev.toolbox.R
 import dev.toolbox.core.appViewModel
 import dev.toolbox.core.catalog.Category
 import dev.toolbox.core.nav.AppNavigator
-import dev.toolbox.feature.freefall.HISTORY_ROWS
-import dev.toolbox.feature.freefall.HistoryRow
-import dev.toolbox.feature.freefall.MotionUnsupportedPanel
-import dev.toolbox.feature.freefall.ResultHistoryCard
 import dev.toolbox.ui.color
 import dev.toolbox.ui.components.ControlCard
 import dev.toolbox.ui.components.HeroReading

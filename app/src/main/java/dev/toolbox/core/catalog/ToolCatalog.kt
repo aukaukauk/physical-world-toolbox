@@ -218,25 +218,6 @@ object ToolCatalog {
             requires = listOf(anyOf(Hardware.GRAVITY, Hardware.ACCELEROMETER)),
             implemented = true,
         ),
-        Tool(
-            ToolId.FREE_FALL, R.string.tool_free_fall, R.string.tool_free_fall_blurb, MOTION, M,
-            sources = listOf(DataSourceId.ACCELEROMETER),
-            requires = listOf(needs(Hardware.ACCELEROMETER)),
-            implemented = true,
-        ),
-        Tool(
-            ToolId.ELEVATOR, R.string.tool_elevator, R.string.tool_elevator_blurb, MOTION, M,
-            sources = listOf(DataSourceId.ACCELEROMETER, DataSourceId.GRAVITY, DataSourceId.PRESSURE),
-            requires = listOf(needs(Hardware.ACCELEROMETER)),
-            implemented = true,
-        ),
-        Tool(
-            ToolId.INDOOR_TRACK, R.string.tool_indoor_track, R.string.tool_indoor_track_blurb, MOTION, M,
-            permissions = setOf(ACTIVITY_RECOGNITION),
-            sources = listOf(DataSourceId.ROTATION_VECTOR, DataSourceId.PRESSURE),
-            requires = listOf(needs(Hardware.STEP_COUNTER), needs(Hardware.ROTATION_VECTOR)),
-            implemented = true,
-        ),
 
         // ── 定位 ──
         Tool(
@@ -562,12 +543,6 @@ object ToolCatalog {
                 R.string.section_angle, R.string.section_note_no_permission, null,
                 listOf(
                     ToolId.LEVEL, ToolId.SEXTANT,
-                ),
-            ),
-            ToolSection(
-                R.string.section_lab, R.string.section_note_motion_lab, null,
-                listOf(
-                    ToolId.FREE_FALL, ToolId.ELEVATOR, ToolId.INDOOR_TRACK,
                 ),
             ),
         ),

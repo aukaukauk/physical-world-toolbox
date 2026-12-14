@@ -20,7 +20,7 @@ enum class ToolId {
 
     // 运动与振动（PRD 的分段）
     G_METER, ATTITUDE, VIBRATION_SPECTRUM, PEDOMETER,
-    FREE_FALL, ELEVATOR, INDOOR_TRACK, DICE,
+    DICE,
 
     // 尺寸与角度（PRD 的分段，这个分类已经拆掉）
     RULER, PROTRACTOR, LEVEL, AR_MEASURE, WIFI_RTT, UWB_RANGING,
