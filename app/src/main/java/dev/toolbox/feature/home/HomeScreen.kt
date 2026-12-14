@@ -9,6 +9,7 @@ import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
@@ -46,11 +47,14 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -80,6 +84,7 @@ import dev.toolbox.ui.color
 import dev.toolbox.ui.components.BottomNavBar
 import dev.toolbox.ui.components.BottomNavItem
 import dev.toolbox.ui.components.CategoryTile
+import dev.toolbox.ui.components.CategoryTileDefaults
 import dev.toolbox.ui.components.CircleIconButton
 import dev.toolbox.ui.components.DataSourceRow
 import dev.toolbox.ui.components.ReadingCard
@@ -208,11 +213,13 @@ fun HomeScreen(
     }
     val tabs = updateTransition(tab, label = "home-tab")
 
-    Box(
+    BoxWithConstraints(
         Modifier
             .fillMaxSize()
             .background(ToolboxTheme.colors.background),
     ) {
+        // 「工具」页签一屏放下：列表里能放内容的高度（去掉状态栏和上下内边距），色块按它伸缩
+        val fitHeight = maxHeight - insets.calculateTopPadding() - padding.calculateTopPadding() - padding.calculateBottomPadding()
         // 切换页签：每个页签一个列表（各自的滚动位置），旧列表的正文先淡出、新列表的正文再淡入（contentSwap 的节奏）。
         // 过渡由各项自己做（animateEnterExit），外层不做：标题和搜索入口在两个列表里位置相同时原地不动，
         // 不会跟着正文闪一下
@@ -245,24 +252,31 @@ fun HomeScreen(
                     .scrollEdgeFade(listState, ToolboxTheme.colors.background),
                 contentPadding = padding,
             ) {
-                item(key = "title") {
-                    TitleRow(
-                        title = stringResource(if (shown == HomeTab.RECORDS) R.string.home_records_title else R.string.home_title),
-                        // 有一整行搜索入口的页签，标题右边不再放搜索按钮
-                        onSearch = onSearch.takeUnless { shown.showsSearchBar },
-                        onSettings = onSettings,
-                        modifier = headerMotion,
-                    )
-                }
-                if (shown.showsSearchBar) {
-                    item(key = "search") {
-                        SearchBar(onSearch, headerMotion.padding(top = ToolboxDimens.HomeSectionGap))
+                if (shown == HomeTab.TOOLS) {
+                    // 整页是一项：标题、搜索入口的位置和别的页签一样，色块的高度要看前面几块占了多少才能定
+                    item(key = "tools") {
+                        ToolsPage(state, live, onTool, onCategory, onSearch, onSettings, fitHeight, TabMotion(headerMotion, bodyMotion))
                     }
-                }
-                when (shown) {
-                    HomeTab.TOOLS -> toolsTab(state, live, onTool, onCategory, bodyMotion)
-                    HomeTab.SOURCES -> sourcesTab(state, live, sparklines, missing, onSource, bodyMotion)
-                    HomeTab.RECORDS -> recordsTab(records, onRecord, bodyMotion)
+                } else {
+                    item(key = "title") {
+                        TitleRow(
+                            title = stringResource(if (shown == HomeTab.RECORDS) R.string.home_records_title else R.string.home_title),
+                            // 有一整行搜索入口的页签，标题右边不再放搜索按钮
+                            onSearch = onSearch.takeUnless { shown.showsSearchBar },
+                            onSettings = onSettings,
+                            modifier = headerMotion,
+                        )
+                    }
+                    if (shown.showsSearchBar) {
+                        item(key = "search") {
+                            SearchBar(onSearch, headerMotion.padding(top = ToolboxDimens.HomeSectionGap))
+                        }
+                    }
+                    when (shown) {
+                        HomeTab.TOOLS -> Unit
+                        HomeTab.SOURCES -> sourcesTab(state, live, sparklines, missing, onSource, bodyMotion)
+                        HomeTab.RECORDS -> recordsTab(records, onRecord, bodyMotion)
+                    }
                 }
             }
         }
@@ -335,37 +349,56 @@ private fun SearchBar(onSearch: () -> Unit, modifier: Modifier = Modifier) {
 
 // ── 工具页签 ──
 
-private fun LazyListScope.toolsTab(
+/**
+ * 「工具」页签的全部内容：标题、搜索入口、三格常用读数、分类色块，从上到下排。
+ *
+ * 一屏放下：前三块按自己的高度排，剩下的高度都给色块（[CategoryGrid] 按比例分给各行）。色块压到最矮还放不下时
+ * （很矮的屏幕、很大的字），这一项比屏幕高，列表照常滚动。
+ *
+ * @param fitHeight 列表里一屏能放多高的内容。
+ */
+@Composable
+private fun ToolsPage(
     state: HomeUiState,
     live: () -> HomeLive,
     onTool: (ToolId) -> Unit,
     onCategory: (Category) -> Unit,
-    tabMotion: Modifier,
+    onSearch: () -> Unit,
+    onSettings: () -> Unit,
+    fitHeight: Dp,
+    motion: TabMotion,
 ) {
-    if (state.liveTiles.isNotEmpty()) {
-        item(key = "live") {
-            LiveTiles(
-                state.liveTiles,
-                live,
-                onTool,
-                Modifier
-                    .motionItem(this, ToolboxTheme.motion)
-                    .then(tabMotion)
-                    .padding(top = ToolboxDimens.HomeSectionGap),
-            )
+    val headerMotion = motion.header
+    val bodyMotion = motion.body
+    Layout(
+        content = {
+            TitleRow(stringResource(R.string.home_title), onSearch = null, onSettings = onSettings, modifier = headerMotion)
+            SearchBar(onSearch, headerMotion.padding(top = ToolboxDimens.HomeSectionGap))
+            if (state.liveTiles.isNotEmpty()) {
+                LiveTiles(state.liveTiles, live, onTool, bodyMotion.padding(top = ToolboxDimens.HomeSectionGap))
+            }
+            // 色块放在最后一个：下面的排法按这个顺序找它
+            CategoryGrid(state.categories, onCategory, bodyMotion.padding(top = ToolboxDimens.HomeSectionGap))
+        },
+    ) { measurables, constraints ->
+        val width = constraints.maxWidth
+        val fixed = measurables.dropLast(1).map { it.measure(Constraints(minWidth = width, maxWidth = width)) }
+        val used = fixed.sumOf { it.height }
+        // 少算 1 px：dp 换像素各处取整不一样，宁可留一条看不见的缝，也不要多出 1 px 变成能滚
+        val left = (fitHeight.toPx().toInt() - 1 - used).coerceAtLeast(0)
+        val grid = measurables.last().measure(Constraints(minWidth = width, maxWidth = width, minHeight = left))
+        layout(width, used + grid.height) {
+            var y = 0
+            (fixed + grid).forEach {
+                it.placeRelative(0, y)
+                y += it.height
+            }
         }
     }
-    item(key = "categories") {
-        CategoryGrid(
-            state.categories,
-            onCategory,
-            Modifier
-                .motionItem(this, ToolboxTheme.motion)
-                .then(tabMotion)
-                .padding(top = ToolboxDimens.HomeSectionGap),
-        )
-    }
 }
+
+/** 切换页签时的过渡：[header] 给标题和搜索入口，[body] 给正文。 */
+private class TabMotion(val header: Modifier, val body: Modifier)
 
 /** 三格常用读数。只有这里读 [live]，读数变化时只重组这一排。 */
 @Composable
@@ -408,22 +441,55 @@ private fun LiveTiles(tiles: List<LiveTile>, live: () -> HomeLive, onTool: (Tool
     }
 }
 
-/** 七个分类色块，两列；设备本体单独一行横跨两列（新稿的最后一块），排法见 [CategoryRowUi.of]。 */
+/**
+ * 七个分类色块，两列；设备本体单独一行横跨两列（新稿的最后一块），排法见 [CategoryRowUi.of]。
+ *
+ * 高度跟着外面给的最低高度走：各行按标准高度（110、矮色块 74）的比例分，最矮压到
+ * [CategoryTileDefaults.CompactHeight] / [CategoryTileDefaults.CompactWideHeight]，最高放大到 [MaxTileScale] 倍
+ * （很高的屏幕上不把色块拉得太空）。外面没给最低高度时就是标准高度。
+ */
 @Composable
 private fun CategoryGrid(tiles: List<CategoryTileUi>, onCategory: (Category) -> Unit, modifier: Modifier = Modifier) {
     val rows = remember(tiles) { CategoryRowUi.of(tiles) }
-    Column(modifier, verticalArrangement = Arrangement.spacedBy(ToolboxDimens.GridGap)) {
-        rows.forEach { row ->
-            if (row.wide) {
-                row.tiles.forEach { HomeCategoryTile(it, onCategory, wide = true, modifier = Modifier.fillMaxWidth()) }
-            } else {
-                ReadingCardRow {
-                    row.tiles.forEach { HomeCategoryTile(it, onCategory, wide = false) }
+    Layout(
+        content = {
+            // 一行一个子项，顺序和 rows 一样
+            rows.forEach { row ->
+                if (row.wide) {
+                    HomeCategoryTile(row.tiles.single(), onCategory, wide = true, modifier = Modifier.fillMaxWidth())
+                } else {
+                    ReadingCardRow {
+                        row.tiles.forEach { HomeCategoryTile(it, onCategory, wide = false) }
+                    }
                 }
+            }
+        },
+        modifier = modifier,
+    ) { measurables, constraints ->
+        val width = constraints.maxWidth
+        val gap = ToolboxDimens.GridGap.roundToPx()
+        val gaps = gap * (measurables.size - 1).coerceAtLeast(0)
+        val standard = rows.map { (if (it.wide) CategoryTileDefaults.WideHeight else CategoryTileDefaults.Height).toPx() }
+        val scale = when {
+            constraints.minHeight == 0 || standard.isEmpty() -> 1f
+            else -> ((constraints.minHeight - gaps) / standard.sum()).coerceIn(0f, MaxTileScale)
+        }
+        // 每行向下取整：加起来不超过给的高度。行里的色块有自己的最低高度，给得再小也不会比它矮
+        val placeables = measurables.mapIndexed { i, row ->
+            row.measure(Constraints(minWidth = width, maxWidth = width, minHeight = (standard[i] * scale).toInt()))
+        }
+        layout(width, placeables.sumOf { it.height } + gaps) {
+            var y = 0
+            placeables.forEach {
+                it.placeRelative(0, y)
+                y += it.height + gap
             }
         }
     }
 }
+
+/** 色块最高放大到标准高度的多少倍。 */
+private const val MaxTileScale = 1.25f
 
 @Composable
 private fun HomeCategoryTile(
@@ -441,6 +507,7 @@ private fun HomeCategoryTile(
         modifier = modifier,
         wide = wide,
         sharedKey = Routes.category(tile.category),
+        minHeight = if (wide) CategoryTileDefaults.CompactWideHeight else CategoryTileDefaults.CompactHeight,
     )
 }
 
@@ -625,6 +692,32 @@ private fun IconDot(icon: ImageVector, color: Color) {
 @Preview(name = "首页 · 工具", widthDp = 390, heightDp = 844)
 @Composable
 private fun HomeToolsPreview() {
+    ToolboxTheme(reducedMotion = true) {
+        HomeScreen(
+            state = previewState(HomeTab.TOOLS),
+            live = { HomeLive(lux = 318f, tiltDegrees = 0.6f, headingDegrees = 247f) },
+            onSelectTab = {}, onTool = {}, onCategory = {}, onSource = {}, onSearch = {},
+        )
+    }
+}
+
+// 常见手机去掉状态栏和手势条以后的大小：一屏放下，色块压矮
+@Preview(name = "首页 · 工具 · 矮一些的屏幕", widthDp = 360, heightDp = 740, device = "spec:width=360dp,height=740dp,dpi=320")
+@Composable
+private fun HomeToolsShortPreview() {
+    ToolboxTheme(reducedMotion = true) {
+        HomeScreen(
+            state = previewState(HomeTab.TOOLS),
+            live = { HomeLive(lux = 318f, tiltDegrees = 0.6f, headingDegrees = 247f) },
+            onSelectTab = {}, onTool = {}, onCategory = {}, onSource = {}, onSearch = {},
+        )
+    }
+}
+
+// 很高的屏幕：色块放大到上限，下面留空
+@Preview(name = "首页 · 工具 · 很高的屏幕", widthDp = 412, heightDp = 1000)
+@Composable
+private fun HomeToolsTallPreview() {
     ToolboxTheme(reducedMotion = true) {
         HomeScreen(
             state = previewState(HomeTab.TOOLS),

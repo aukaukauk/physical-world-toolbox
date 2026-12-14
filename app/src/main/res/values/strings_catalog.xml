@@ -225,13 +225,13 @@
     <string name="tool_light_meter">照度计</string>
     <string name="tool_light_meter_blurb">环境照度与曝光参考</string>
     <string name="tool_color_picker">取色仪</string>
-    <string name="tool_color_picker_blurb">HEX、RGB、HSL 与色名</string>
+    <string name="tool_color_picker_blurb">HEX、RGB 与色名</string>
     <string name="tool_color_temperature">色温计</string>
     <string name="tool_color_temperature_blurb">光源色温与偏色</string>
     <string name="tool_exposure">曝光表</string>
     <string name="tool_exposure_blurb">光圈、快门与 ISO 换算</string>
     <string name="tool_flicker_detector">频闪检测</string>
-    <string name="tool_flicker_detector_blurb">灯与屏幕的闪烁频率、深度</string>
+    <string name="tool_flicker_detector_blurb">灯与屏幕的闪烁频率</string>
     <string name="tool_flashlight">手电</string>
     <string name="tool_flashlight_blurb">常亮与摩尔斯码</string>
     <string name="tool_color_generator">颜色发生器</string>
@@ -239,11 +239,11 @@
     <string name="tool_strobe">频闪灯</string>
     <string name="tool_strobe_blurb">定频闪光，观测转动</string>
     <string name="tool_barcode">条码生成</string>
-    <string name="tool_barcode_blurb">二维码、Wi-Fi 与一维码</string>
+    <string name="tool_barcode_blurb">二维码与一维码</string>
     <string name="tool_qr_transfer">二维码传输</string>
-    <string name="tool_qr_transfer_blurb">动态码离线传文本与文件</string>
+    <string name="tool_qr_transfer_blurb">动态码离线传文件</string>
     <string name="tool_text_board">大字板</string>
-    <string name="tool_text_board_blurb">打字代替说话，放大给对方看</string>
+    <string name="tool_text_board_blurb">打字代替说话</string>
 
     <!-- 工具：声学 -->
     <string name="tool_sound_level">声级计</string>
@@ -360,7 +360,7 @@
     <string name="tool_passport">电子护照</string>
     <string name="tool_passport_blurb">读芯片里的资料并验签</string>
     <string name="tool_ir_shutter">红外快门</string>
-    <string name="tool_ir_shutter_blurb">相机无线快门，间隔拍摄</string>
+    <string name="tool_ir_shutter_blurb">相机无线快门</string>
     <string name="tool_wifi_rtt">Wi-Fi RTT 测距</string>
     <!-- 新稿里这张卡只有标签，没有说明 -->
     <string name="tool_wifi_rtt_blurb">到路由器的距离</string>

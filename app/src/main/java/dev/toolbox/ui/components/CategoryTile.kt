@@ -20,17 +20,27 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import dev.toolbox.ui.theme.CategoryColor
 import dev.toolbox.ui.theme.ToolboxTheme
 import dev.toolbox.ui.theme.headingLineBreak
 import dev.toolbox.ui.theme.sharedCard
 
-/** 首页色块的最低高度。原稿（HomeD.dc.html）是 100，去掉分段切换和读数标签以后加高，把空出来的高度补上。 */
-private val TileMinHeightV2 = 110.dp
+/** 分类色块的几个高度。 */
+object CategoryTileDefaults {
+    /** 两列色块的标准高度。原稿（HomeD.dc.html）是 100，去掉分段切换和读数标签以后加高，把空出来的高度补上。 */
+    val Height = 110.dp
 
-/** 横跨两列的矮色块（设备本体）最低多高。 */
-private val WideTileMinHeight = 74.dp
+    /** 横跨两列的矮色块（设备本体）的标准高度。 */
+    val WideHeight = 74.dp
+
+    /** 两列色块最矮能压到多少：分类名、副标题两行字和图标还放得下。首页按屏幕高度伸缩时用。 */
+    val CompactHeight = 82.dp
+
+    /** 矮色块最矮能压到多少：一行分类名加上下内边距。 */
+    val CompactWideHeight = 58.dp
+}
 
 /**
  * v2 首页的分类色块（HomeD.dc.html）：圆角 28，内边距 16，左上分类名、左下副标题（「9 个工具」），
@@ -43,6 +53,9 @@ private val WideTileMinHeight = 74.dp
  * ```
  *
  * [sharedKey] 是点开的页面的路由（`Routes.category(c)`）：分类页从这块色块展开、关闭时收回来（[sharedCard]）。
+ *
+ * @param minHeight 最低多高，默认是标准高度（110，[wide] 时 74）。首页要把色块压矮时传
+ *   [CategoryTileDefaults.CompactHeight] / [CategoryTileDefaults.CompactWideHeight]，实际高度由外面的布局给。
  */
 @Composable
 fun CategoryTile(
@@ -54,8 +67,11 @@ fun CategoryTile(
     modifier: Modifier = Modifier,
     wide: Boolean = false,
     sharedKey: String? = null,
+    minHeight: Dp = if (wide) CategoryTileDefaults.WideHeight else CategoryTileDefaults.Height,
 ) {
     val typography = ToolboxTheme.typography
+    // 内边距上下各 16
+    val contentMin = minHeight - 32.dp
     val base = modifier
         .sharedCard(sharedKey, ToolboxTheme.shapes.tile)
         .pressable(onClick = onClick)
@@ -63,7 +79,7 @@ fun CategoryTile(
         .background(color.container)
         .padding(16.dp)
     if (wide) {
-        Row(modifier = base.heightIn(min = WideTileMinHeight - 32.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(modifier = base.heightIn(min = contentMin), verticalAlignment = Alignment.CenterVertically) {
             FlowRow(
                 modifier = Modifier.weight(1f),
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -75,11 +91,11 @@ fun CategoryTile(
             Icon(icon, null, tint = color.content, modifier = Modifier.padding(start = 8.dp).size(28.dp))
         }
     } else {
-        Row(modifier = base.heightIn(min = TileMinHeightV2 - 32.dp), verticalAlignment = Alignment.Bottom) {
+        Row(modifier = base.heightIn(min = contentMin), verticalAlignment = Alignment.Bottom) {
             Column(
                 modifier = Modifier
                     .weight(1f)
-                    .heightIn(min = TileMinHeightV2 - 32.dp)
+                    .heightIn(min = contentMin)
                     .fillMaxHeight(),
                 verticalArrangement = Arrangement.SpaceBetween,
             ) {
