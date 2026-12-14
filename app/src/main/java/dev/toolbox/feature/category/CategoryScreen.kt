@@ -168,14 +168,41 @@ private fun CategoryScreenLightPreview() {
     }
 }
 
-// 正常字号下最窄的常见屏幕：每张卡的说明都只占一行
+// 正常字号下最窄的常见屏幕：每个分类里每张卡的说明都只占一行
 @Preview(name = "分类页 · 光学 · 360 dp", widthDp = 360, heightDp = 1100, device = "spec:width=360dp,height=1100dp,dpi=320")
 @Composable
-private fun CategoryScreenLightNarrowPreview() {
+private fun CategoryScreenLightNarrowPreview() = NarrowPreview(Category.LIGHT_COLOR)
+
+@Preview(name = "分类页 · 声学 · 360 dp", widthDp = 360, heightDp = 1000, device = "spec:width=360dp,height=1000dp,dpi=320")
+@Composable
+private fun CategoryScreenSoundNarrowPreview() = NarrowPreview(Category.SOUND)
+
+@Preview(name = "分类页 · 惯性 · 360 dp", widthDp = 360, heightDp = 1000, device = "spec:width=360dp,height=1000dp,dpi=320")
+@Composable
+private fun CategoryScreenMotionNarrowPreview() = NarrowPreview(Category.MOTION)
+
+@Preview(name = "分类页 · 定位 · 360 dp", widthDp = 360, heightDp = 1100, device = "spec:width=360dp,height=1100dp,dpi=320")
+@Composable
+private fun CategoryScreenPositionNarrowPreview() = NarrowPreview(Category.POSITION)
+
+@Preview(name = "分类页 · 射频 · 360 dp", widthDp = 360, heightDp = 1700, device = "spec:width=360dp,height=1700dp,dpi=320")
+@Composable
+private fun CategoryScreenWirelessNarrowPreview() = NarrowPreview(Category.WIRELESS)
+
+@Preview(name = "分类页 · 综合 · 360 dp", widthDp = 360, heightDp = 700, device = "spec:width=360dp,height=700dp,dpi=320")
+@Composable
+private fun CategoryScreenOtherNarrowPreview() = NarrowPreview(Category.OTHER)
+
+@Preview(name = "分类页 · 设备本体 · 360 dp", widthDp = 360, heightDp = 700, device = "spec:width=360dp,height=700dp,dpi=320")
+@Composable
+private fun CategoryScreenDeviceNarrowPreview() = NarrowPreview(Category.DEVICE)
+
+@Composable
+private fun NarrowPreview(category: Category) {
     ToolboxTheme(reducedMotion = true) {
         CategoryScreen(
-            buildCategoryUiState(Category.LIGHT_COLOR, ToolCatalog, HardwareInventory.EVERYTHING, LiveTile.entries),
-            live = { 318f },
+            buildCategoryUiState(category, ToolCatalog, HardwareInventory.EVERYTHING, LiveTile.entries),
+            live = { null },
             onBack = {},
             onTool = {},
             onSource = {},
