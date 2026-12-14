@@ -4,6 +4,7 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -12,6 +13,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -141,7 +143,9 @@ fun GyroAngleScreen(
             NoteBar(text = stringResource(R.string.gyroangle_no_sensor))
             return@ToolScaffold
         }
-        InstrumentPanel(containerColor = category.container, verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        // 和 G 值仪表一个排法：大表盘在上，读数在下
+        InstrumentPanel(containerColor = category.container, verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            TurnDial(state, Modifier.align(Alignment.CenterHorizontally))
             val text = GyroAngleMath.format(state.angle)
             val description = if (state.angle == null) {
                 stringResource(R.string.gyroangle_reading_none)
@@ -151,10 +155,9 @@ fun GyroAngleScreen(
             HeroReading(
                 value = text,
                 unit = stringResource(R.string.gyroangle_unit),
-                style = ToolboxTheme.typography.readingPanel,
+                style = ToolboxTheme.typography.readingPanelCompact,
                 modifier = Modifier.semantics(mergeDescendants = true) { contentDescription = description },
             )
-            TurnDial(state)
         }
         val missing = stringResource(R.string.value_missing)
         ReadingCardRow {
@@ -173,39 +176,44 @@ fun GyroAngleScreen(
 }
 
 /**
- * 示意图（306 × 190）：实线是手机现在的方向，始终朝上；虚线是置零时的方向，连同一圈刻度留在原地不动，
+ * 大表盘（正方形，最宽 [DialMaxSize]）：实线是手机现在的方向，始终朝上；虚线是置零时的方向，连同一圈刻度留在原地不动，
  * 所以手机逆时针转，它们在屏幕上就顺时针转开。两条线之间的弧就是读数。读屏念一句说明。
  */
 @Composable
-private fun TurnDial(state: GyroAngleUiState) {
+private fun TurnDial(state: GyroAngleUiState, modifier: Modifier = Modifier) {
     val ink = ToolboxTheme.colors.ink
     val description = stringResource(R.string.gyroangle_dial_description)
     val angle = state.angle?.takeIf { it.isFinite() }?.coerceIn(0f, 180f) ?: 0f
     // 屏幕上顺时针为正：手机逆时针转，零点在屏幕上顺时针转开
     val sweep = if (state.clockwise) -angle else angle
     Canvas(
-        Modifier
+        modifier
+            .widthIn(max = DialMaxSize)
             .fillMaxWidth()
-            .aspectRatio(DIAL_WIDTH / DIAL_HEIGHT)
+            .aspectRatio(1f)
             .semantics { contentDescription = description },
     ) {
-        val s = size.width / DIAL_WIDTH
-        val center = Offset(CENTER_X * s, CENTER_Y * s)
+        val s = size.width / DIAL_SIZE
+        val center = Offset(size.width / 2f, size.height / 2f)
         fun at(radius: Float, degrees: Float): Offset {
             val a = Math.toRadians(degrees.toDouble())
             return center + Offset((radius * s * cos(a)).toFloat(), (radius * s * sin(a)).toFloat())
         }
         val zero = UP + sweep
-        drawCircle(ink.copy(alpha = RING_ALPHA), radius = RING_RADIUS * s, center = center, style = Stroke(width = 2f * s))
-        // 刻度跟着零点：每 30° 一道，每 90° 一道长的
+        drawCircle(ink.copy(alpha = RING_ALPHA), radius = RING_RADIUS * s, center = center, style = Stroke(width = 3f * s))
+        // 刻度跟着零点：每 10° 一道，每 30° 一道长的，每 90° 一道最长
         for (i in 0 until TICKS) {
-            val long = i % LONG_TICK_EVERY == 0
+            val length = when {
+                i % QUARTER_TICK_EVERY == 0 -> QUARTER_TICK
+                i % LONG_TICK_EVERY == 0 -> LONG_TICK
+                else -> SHORT_TICK
+            }
             val direction = zero + i * (360f / TICKS)
             drawLine(
-                color = ink.copy(alpha = TICK_ALPHA),
-                start = at(RING_RADIUS - if (long) LONG_TICK else SHORT_TICK, direction),
-                end = at(RING_RADIUS, direction),
-                strokeWidth = 2f * s,
+                color = ink.copy(alpha = if (i % LONG_TICK_EVERY == 0) TICK_ALPHA else MINOR_TICK_ALPHA),
+                start = at(RING_RADIUS - TICK_INSET - length, direction),
+                end = at(RING_RADIUS - TICK_INSET, direction),
+                strokeWidth = 2.5f * s,
                 cap = StrokeCap.Round,
             )
         }
@@ -213,9 +221,9 @@ private fun TurnDial(state: GyroAngleUiState) {
             color = ink.copy(alpha = ZERO_ALPHA),
             start = center,
             end = at(ARM_LENGTH, zero),
-            strokeWidth = 2.5f * s,
+            strokeWidth = 3f * s,
             cap = StrokeCap.Round,
-            pathEffect = PathEffect.dashPathEffect(floatArrayOf(6f * s, 6f * s)),
+            pathEffect = PathEffect.dashPathEffect(floatArrayOf(8f * s, 8f * s)),
         )
         drawArc(
             color = ink.copy(alpha = ARC_ALPHA),
@@ -224,27 +232,31 @@ private fun TurnDial(state: GyroAngleUiState) {
             useCenter = false,
             topLeft = center - Offset(ARC_RADIUS * s, ARC_RADIUS * s),
             size = Size(2f * ARC_RADIUS * s, 2f * ARC_RADIUS * s),
-            style = Stroke(width = 2.5f * s, cap = StrokeCap.Round),
+            style = Stroke(width = 3f * s, cap = StrokeCap.Round),
         )
-        drawLine(ink, center, at(ARM_LENGTH, UP), 3.5f * s, StrokeCap.Round)
-        drawCircle(ink, radius = 5f * s, center = center)
+        drawLine(ink, center, at(ARM_LENGTH, UP), 4.5f * s, StrokeCap.Round)
+        drawCircle(ink, radius = 7f * s, center = center)
     }
 }
 
-// 示意图的设计尺寸，绘制时按实际宽度等比缩放
-private const val DIAL_WIDTH = 306f
-private const val DIAL_HEIGHT = 190f
-private const val CENTER_X = 153f
-private const val CENTER_Y = 95f
-private const val RING_RADIUS = 88f
-private const val ARM_LENGTH = 70f
-private const val ARC_RADIUS = 30f
-private const val LONG_TICK = 12f
-private const val SHORT_TICK = 6f
-private const val TICKS = 12
+/** 表盘最宽多少，和 G 值仪表的表盘一样大。 */
+private val DialMaxSize = 300.dp
+
+// 表盘的设计尺寸（边长 300 的正方形），绘制时按实际宽度等比缩放
+private const val DIAL_SIZE = 300f
+private const val RING_RADIUS = 148f
+private const val TICK_INSET = 10f
+private const val ARM_LENGTH = 112f
+private const val ARC_RADIUS = 44f
+private const val QUARTER_TICK = 20f
+private const val LONG_TICK = 13f
+private const val SHORT_TICK = 7f
+private const val TICKS = 36
 private const val LONG_TICK_EVERY = 3
+private const val QUARTER_TICK_EVERY = 9
 private const val RING_ALPHA = 0.25f
-private const val TICK_ALPHA = 0.45f
+private const val TICK_ALPHA = 0.55f
+private const val MINOR_TICK_ALPHA = 0.3f
 private const val ZERO_ALPHA = 0.6f
 private const val ARC_ALPHA = 0.45f
 
