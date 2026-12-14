@@ -281,6 +281,8 @@
     <string name="tool_level">水平仪</string>
     <string name="tool_level_card">水平仪 / 倾角仪</string>
     <string name="tool_level_blurb">倾角分辨率 0.1°</string>
+    <string name="tool_gyro_angle">转角仪</string>
+    <string name="tool_gyro_angle_blurb">转动手机量夹角</string>
     <string name="tool_sextant">电子六分仪</string>
     <string name="tool_sextant_blurb">看北极星或太阳算纬度</string>
 

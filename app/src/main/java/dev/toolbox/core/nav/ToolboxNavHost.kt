@@ -55,6 +55,7 @@ import dev.toolbox.feature.gatt.GattRoute
 import dev.toolbox.feature.gmeter.GMeterRoute
 import dev.toolbox.feature.gnsstime.GnssTimeRoute
 import dev.toolbox.feature.gps.GpsRoute
+import dev.toolbox.feature.gyroangle.GyroAngleRoute
 import dev.toolbox.feature.hearing.HearingTestRoute
 import dev.toolbox.feature.hid.HidRoute
 import dev.toolbox.feature.home.HomeRoute
@@ -220,6 +221,7 @@ private fun ToolboxNavGraph(navController: NavHostController, spec: PageTransiti
         composable(Routes.ATTITUDE) { entry -> AttitudeRoute(nav = rememberNavigator(navController, entry)) }
         composable(Routes.VIBRATION) { entry -> VibrationRoute(nav = rememberNavigator(navController, entry)) }
         composable(Routes.PEDOMETER) { entry -> PedometerRoute(nav = rememberNavigator(navController, entry)) }
+        composable(Routes.GYRO_ANGLE) { entry -> GyroAngleRoute(nav = rememberNavigator(navController, entry)) }
         composable(Routes.SEXTANT) { entry -> SextantRoute(nav = rememberNavigator(navController, entry)) }
 
         // 定位

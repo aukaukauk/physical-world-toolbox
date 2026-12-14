@@ -23,7 +23,7 @@ enum class ToolId {
     DICE,
 
     // 尺寸与角度（PRD 的分段，这个分类已经拆掉）
-    RULER, PROTRACTOR, LEVEL, AR_MEASURE, WIFI_RTT, UWB_RANGING,
+    RULER, PROTRACTOR, LEVEL, AR_MEASURE, GYRO_ANGLE, WIFI_RTT, UWB_RANGING,
     BLE_CS_RANGING,
 
     // 定位

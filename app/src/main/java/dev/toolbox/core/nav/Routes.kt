@@ -60,6 +60,7 @@ object Routes {
     const val ATTITUDE = "tool/attitude"
     const val VIBRATION = "tool/vibration"
     const val PEDOMETER = "tool/pedometer"
+    const val GYRO_ANGLE = "tool/gyro_angle"
     const val SEXTANT = "tool/sextant"
 
     // 定位
@@ -187,6 +188,7 @@ object Routes {
         ToolId.PEDOMETER -> PEDOMETER
         ToolId.RULER -> RULER
         ToolId.PROTRACTOR -> PROTRACTOR
+        ToolId.GYRO_ANGLE -> GYRO_ANGLE
         ToolId.AR_MEASURE -> AR_MEASURE
         ToolId.WIFI_RTT -> WIFI_RTT
         ToolId.UWB_RANGING -> UWB

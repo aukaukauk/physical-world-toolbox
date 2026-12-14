@@ -211,6 +211,13 @@ object ToolCatalog {
             implemented = true,
             cardName = R.string.tool_level_card,
         ),
+        // 屏幕上量的「量角器」在其他分类；这个靠转动手机量，读陀螺仪
+        Tool(
+            ToolId.GYRO_ANGLE, R.string.tool_gyro_angle, R.string.tool_gyro_angle_blurb, MOTION, M,
+            sources = listOf(DataSourceId.GYROSCOPE),
+            requires = listOf(needs(Hardware.GYROSCOPE)),
+            implemented = true,
+        ),
         Tool(
             ToolId.SEXTANT, R.string.tool_sextant, R.string.tool_sextant_blurb, MOTION, M,
             optionalPermissions = setOf(CAMERA, LOCATION_APPROXIMATE),
@@ -542,7 +549,7 @@ object ToolCatalog {
             ToolSection(
                 R.string.section_angle, R.string.section_note_no_permission, null,
                 listOf(
-                    ToolId.LEVEL, ToolId.SEXTANT,
+                    ToolId.LEVEL, ToolId.GYRO_ANGLE, ToolId.SEXTANT,
                 ),
             ),
         ),
@@ -649,7 +656,7 @@ object ToolCatalog {
     fun sourcesBehind(category: Category): List<DataSourceId> = when (category) {
         LIGHT_COLOR -> listOf(DataSourceId.LIGHT)
         SOUND -> listOf(DataSourceId.MICROPHONE)
-        // 水平仪、六分仪读的是重力
+        // 水平仪、六分仪读的是重力，转角仪读陀螺仪
         MOTION -> listOf(
             DataSourceId.ACCELEROMETER, DataSourceId.LINEAR_ACCELERATION, DataSourceId.GRAVITY,
             DataSourceId.GYROSCOPE, DataSourceId.ROTATION_VECTOR,
@@ -669,7 +676,7 @@ object ToolCatalog {
         DataSourceId.ACCELEROMETER to listOf(ToolId.G_METER, ToolId.LEVEL, ToolId.VIBRATION_SPECTRUM),
         DataSourceId.LINEAR_ACCELERATION to emptyList(),
         DataSourceId.GRAVITY to listOf(ToolId.LEVEL),
-        DataSourceId.GYROSCOPE to emptyList(),
+        DataSourceId.GYROSCOPE to listOf(ToolId.GYRO_ANGLE),
         DataSourceId.ROTATION_VECTOR to listOf(ToolId.ATTITUDE, ToolId.COMPASS),
         DataSourceId.MAGNETIC_FIELD to listOf(ToolId.COMPASS),
         DataSourceId.LIGHT to listOf(ToolId.LIGHT_METER, ToolId.EXPOSURE),

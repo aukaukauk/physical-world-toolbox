@@ -18,7 +18,7 @@ class VibrationSensitivityTest {
                 ToolId.DTMF, ToolId.AUDIO_CHECK, ToolId.NOISE_RNG,
                 // 加速度计、陀螺仪、旋转向量、计步
                 ToolId.G_METER, ToolId.ATTITUDE, ToolId.VIBRATION_SPECTRUM, ToolId.PEDOMETER,
-                ToolId.LEVEL,
+                ToolId.LEVEL, ToolId.GYRO_ANGLE,
                 ToolId.DICE,
                 ToolId.SEXTANT, ToolId.VEHICLE_PERFORMANCE, ToolId.BLUETOOTH_HID,
                 // 磁力计

@@ -13,8 +13,8 @@ import org.junit.Test
 class ToolCatalogTest {
 
     @Test
-    fun `75 tools, one per id`() {
-        assertEquals(75, ToolCatalog.all.size)
+    fun `76 tools, one per id`() {
+        assertEquals(76, ToolCatalog.all.size)
         assertEquals(ToolId.entries.toSet(), ToolCatalog.all.map { it.id }.toSet())
     }
 
@@ -23,7 +23,7 @@ class ToolCatalogTest {
         val expected = mapOf(
             Category.LIGHT_COLOR to 13,
             Category.SOUND to 12,
-            Category.MOTION to 6,
+            Category.MOTION to 7,
             Category.POSITION to 12,
             Category.WIRELESS to 21,
             Category.OTHER to 5,
@@ -143,7 +143,7 @@ class ToolCatalogTest {
         fun counts(c: Category) = ToolCatalog.sections(c).map { it.tools.size }
         assertEquals(listOf(5, 8), counts(Category.LIGHT_COLOR))
         assertEquals(listOf(6, 6), counts(Category.SOUND))
-        assertEquals(listOf(4, 2), counts(Category.MOTION))
+        assertEquals(listOf(4, 3), counts(Category.MOTION))
         assertEquals(listOf(2, 7, 3), counts(Category.POSITION))
         assertEquals(listOf(4, 6, 3, 3, 5), counts(Category.WIRELESS))
         assertEquals(listOf(3, 2), counts(Category.OTHER))
@@ -170,7 +170,7 @@ class ToolCatalogTest {
         val string = { id: Int, args: Array<Any> -> String.format(fake.getValue(id), *args) }
         assertEquals("13 个工具 · 5 个测量，8 个发出", ToolCatalog.header(Category.LIGHT_COLOR).format(string))
         assertEquals("12 个工具 · 6 个测量，6 个发出", ToolCatalog.header(Category.SOUND).format(string))
-        assertEquals("6 个工具", ToolCatalog.header(Category.MOTION).format(string))
+        assertEquals("7 个工具", ToolCatalog.header(Category.MOTION).format(string))
         assertEquals("21 个工具", ToolCatalog.header(Category.WIRELESS).format(string))
         assertEquals("12 个工具", ToolCatalog.header(Category.POSITION).format(string))
         assertEquals("5 个工具", ToolCatalog.header(Category.OTHER).format(string))
@@ -261,7 +261,8 @@ class ToolCatalogTest {
             listOf(ToolId.G_METER, ToolId.LEVEL, ToolId.VIBRATION_SPECTRUM),
             ToolCatalog.usingSource(DataSourceId.ACCELEROMETER).map { it.id },
         )
-        assertTrue(ToolCatalog.usingSource(DataSourceId.GYROSCOPE).isEmpty())
+        // 转角仪只读陀螺仪
+        assertEquals(listOf(ToolId.GYRO_ANGLE), ToolCatalog.usingSource(DataSourceId.GYROSCOPE).map { it.id })
         // 新稿没画的按工具声明推出来
         assertEquals(
             listOf(
