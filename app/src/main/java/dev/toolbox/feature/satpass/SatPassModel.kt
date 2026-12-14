@@ -95,14 +95,14 @@ internal enum class PassPhase {
     /** 离升起还有 10 分钟以上。 */
     UPCOMING,
 
-    /** 离升起不到 10 分钟：出指引，开始订阅姿态传感器。 */
+    /** 离升起不到 10 分钟：出对准读数，开始订阅姿态传感器。 */
     GUIDE,
 
     IN_PROGRESS,
     ENDED,
 }
 
-/** 天空图左下角的状态标签。 */
+/** 天空图此刻的状态。页面上不单独显示（倒计时、看不看得见在读数卡里），读屏念天空图时带上这一句。 */
 internal sealed interface SkyChip {
     data object Computing : SkyChip
     data object Unsupported : SkyChip
@@ -121,7 +121,7 @@ internal data class EndEvent(val millis: Long, val azimuthDeg: Double, val intoS
 internal data class Pointing(val azimuthDeg: Double, val elevationDeg: Double)
 
 /**
- * 指引卡。
+ * 对准读数（转向、俯仰、距离）要的数据。
  *
  * @property target 要对准的地方：已经升起时是它此刻的位置，还没升起时是升起的那一点（仰角 0）。
  * @property beforeRise 还没升起。
@@ -139,11 +139,10 @@ internal data class GuideUi(
     val needsCalibration: Boolean,
 )
 
-/** 根数卡上的事实。 */
+/** 根数卡和它下面那排读数上的事实。 */
 internal data class ElementsInfo(
     val name: String?,
     val catalogNumber: Int,
-    val epochMillis: Long,
     val ageDays: Int,
     val age: TleAge,
     val periodMinutes: Double,
@@ -195,7 +194,7 @@ internal object SatPassModel {
     const val MAX_CHOICES = 12
 
     /**
-     * 过境列表最多几行。列表标题说的是「接下来三天」，所以要能装下 [SPAN_MILLIS] 里的全部过境：
+     * 过境列表最多几行。列的是接下来三天，所以要能装下 [SPAN_MILLIS] 里的全部过境：
      * 近地卫星一天最多绕十六七圈、每圈最多过一次，三天不到 50 次，这个上限只防意外，不会真的截掉。
      */
     const val MAX_LISTED = 60
@@ -203,7 +202,7 @@ internal object SatPassModel {
     /** 往后算多久。 */
     const val SPAN_MILLIS = 72 * 3_600_000L
 
-    /** 离升起多久开始出指引。 */
+    /** 离升起多久开始出对准读数。 */
     const val GUIDE_LEAD_MILLIS = 10 * 60_000L
 
     /** 导入文件最多读这么多字节（全部在轨卫星的根数约 2 MB）。 */
@@ -294,7 +293,7 @@ internal object SatPassModel {
     }
 
     /**
-     * 指引卡；不在「离升起不到 10 分钟到落下」之间时为 null。
+     * 对准读数；不在「离升起不到 10 分钟到落下」之间时为 null。
      *
      * @param live 此刻的位置（已经升起时用它）。
      */
@@ -321,7 +320,7 @@ internal object SatPassModel {
         return GuideUi(target, beforeRise, aim, hasSensors, nearVertical, calibrate)
     }
 
-    /** 天空图左下角说什么，按优先级：算不了 → 没有过境 → 对准了 → 正在过境 → 这次看不见 → 倒计时。 */
+    /** 天空图的状态，按优先级：算不了 → 没有过境 → 对准了 → 正在过境 → 这次看不见 → 倒计时。 */
     fun chip(forecast: Forecast, pass: SatPass?, phase: PassPhase?, guide: GuideUi?, nowMillis: Long): SkyChip = when {
         forecast is Forecast.Unsupported -> SkyChip.Unsupported
         forecast is Forecast.Expired -> SkyChip.Expired
@@ -346,7 +345,6 @@ internal object SatPassModel {
     fun elementsInfo(tle: Tle, nowMillis: Long): ElementsInfo = ElementsInfo(
         name = tle.name,
         catalogNumber = tle.catalogNumber,
-        epochMillis = tle.epochMillis,
         ageDays = PassFormat.ageDays(tle.epochMillis, nowMillis),
         age = PassFormat.age(tle.epochMillis, nowMillis),
         periodMinutes = tle.periodMinutes,

@@ -67,7 +67,6 @@ import dev.toolbox.ui.components.InfoSheetRow
 import dev.toolbox.ui.components.InstrumentPanel
 import dev.toolbox.ui.components.InstrumentStage
 import dev.toolbox.ui.components.KeepScreenOn
-import dev.toolbox.ui.components.NoteBar
 import dev.toolbox.ui.components.NumericText
 import dev.toolbox.ui.components.PanelSwap
 import dev.toolbox.ui.components.PrimaryActionButton
@@ -77,8 +76,6 @@ import dev.toolbox.ui.components.ReadingCardSize
 import dev.toolbox.ui.components.ScrollingOptionGroup
 import dev.toolbox.ui.components.SecondaryActionButton
 import dev.toolbox.ui.components.SmallPillButton
-import dev.toolbox.ui.components.StatusChip
-import dev.toolbox.ui.components.Tag
 import dev.toolbox.ui.components.ToolActionRow
 import dev.toolbox.ui.components.ToolScaffold
 import dev.toolbox.ui.components.pressable
@@ -94,7 +91,6 @@ import dev.toolbox.ui.theme.rememberPageSettled
 import dev.toolbox.ui.theme.rememberTrajectoryValue
 import java.time.Instant
 import java.time.ZoneId
-import java.time.ZoneOffset
 
 /** 空间站过境入口。签名固定，导航图直接调用。 */
 @Composable
@@ -176,7 +172,7 @@ internal class SatPassActions(
 )
 
 /** 主读数区放什么。 */
-private enum class SatPassPanel { PROMPT, EMPTY, LOCATING, SKY }
+private enum class SatPassPanel { PROMPT, EMPTY, FAILED, SKY }
 
 /**
  * 空间站过境页面（无状态）。
@@ -230,19 +226,22 @@ internal fun SatPassScreen(
                 closeContentDescription = stringResource(R.string.satpass_close_info),
                 rows = listOf(
                     InfoSheetRow(stringResource(R.string.ui_info_measures), stringResource(R.string.satpass_info_what)),
+                    InfoSheetRow(stringResource(R.string.ui_note_usage), stringResource(R.string.satpass_info_usage)),
                     InfoSheetRow(stringResource(R.string.ui_info_range), stringResource(R.string.satpass_info_range)),
                     InfoSheetRow(stringResource(R.string.ui_info_error), stringResource(R.string.satpass_info_error)),
                     InfoSheetRow(stringResource(R.string.ui_info_failure), stringResource(R.string.satpass_info_failure)),
+                    InfoSheetRow(stringResource(R.string.ui_note_limit), stringResource(R.string.satpass_limit)),
                 ),
             )
         },
     ) {
         // 已经拿到的位置在权限收回以后照样能算；还没有位置时才用权限提示占住主读数区。
+        // 正在定位、正在计算时就是一张空的天空图，读数卡是「—」，不另写等待的句子。
         // 只按种类换，每秒的读数不触发；权限提示带着当时的权限状态，退场的那一份照旧画退场前的样子
         val panel = when {
             !state.located && !permission.isReady -> SatPassPanel.PROMPT
             state.loaded && !state.hasElements -> SatPassPanel.EMPTY
-            !state.located -> SatPassPanel.LOCATING
+            state.place == PlaceState.Unavailable -> SatPassPanel.FAILED
             else -> SatPassPanel.SKY
         }
         // 还没有根数时，粘贴的结果跟在主读数区下面；有了根数以后跟在过境列表下面、根数卡上面
@@ -259,7 +258,7 @@ internal fun SatPassScreen(
                             containerColor = category.container,
                         )
                         SatPassPanel.EMPTY -> EmptyPanel(actions.onCopyUrl)
-                        SatPassPanel.LOCATING -> LocatingPanel(state.place, actions.onRetry)
+                        SatPassPanel.FAILED -> FailedPanel(actions.onRetry)
                         SatPassPanel.SKY -> SkyStage(state, pointer)
                     }
                 }
@@ -267,56 +266,65 @@ internal fun SatPassScreen(
         ) { NoticeCard(it) }
 
         if (state.hasElements) {
-            // 指引卡跟在读数卡下面展开 / 收起，连同间距一起长出来
+            // 对准读数跟在第一排读数下面展开 / 收起，连同间距一起长出来
             Column {
-                PassReadings(state, zone)
+                StatusReadings(state)
                 val guide = rememberLastNonNull(state.guide)
                 ExpandingBelow(visible = state.guide != null, gap = ToolboxDimens.SectionGapCompact) {
-                    guide?.let { GuideCard(it) }
+                    guide?.let { AimReadings(it) }
                 }
             }
-            FollowedBy(
-                value = state.notice,
-                gap = ToolboxDimens.SectionGapCompact,
-                above = { PassListCard(state, zone, actions.onSelectPass) },
-            ) { NoticeCard(it) }
-            ElementsCard(state, actions.onSelectSatellite, actions.onClear)
+            PassReadings(state, zone)
+            // 没有可列的过境时：算不了、三天内没有才写一句原因；还在定位或计算就不放这张卡
+            val listProblem = when {
+                state.passes.isNotEmpty() -> null
+                state.forecastProblem is Forecast.Unsupported -> R.string.satpass_list_unsupported
+                state.forecastProblem is Forecast.Expired -> R.string.satpass_list_expired
+                state.chip == SkyChip.NoPass -> R.string.satpass_list_empty
+                else -> null
+            }
+            val showList = state.passes.isNotEmpty() || listProblem != null
+            if (showList || state.notice != null) {
+                FollowedBy(
+                    value = state.notice,
+                    gap = if (showList) ToolboxDimens.SectionGapCompact else 0.dp,
+                    above = { if (showList) PassListCard(state, listProblem, zone, actions.onSelectPass) },
+                ) { NoticeCard(it) }
+            }
+            ElementsSection(state, actions.onSelectSatellite, actions.onClear)
         }
-        NoteBar(text = stringResource(R.string.satpass_limit), label = stringResource(R.string.ui_note_limit))
     }
 }
 
 // ── 主读数区 ──
 
-/** 还没有根数：说清楚去哪里找、怎么带回来。 */
+/** 还没有根数：一句事实，加上复制根数网址的按钮；去哪里找、怎么带回来写在说明卡的「用法」里。 */
 @Composable
 private fun EmptyPanel(onCopyUrl: () -> Unit) {
     val category = Category.POSITION.color
-    val colors = ToolboxTheme.colors
-    val typography = ToolboxTheme.typography
-    InstrumentPanel(containerColor = category.container, verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        StatusChip(stringResource(R.string.satpass_status_empty))
-        Text(stringResource(R.string.satpass_empty_step_1), style = typography.bodyStrong, color = colors.ink)
-        Text(stringResource(R.string.satpass_empty_step_2), style = typography.bodyStrong, color = colors.ink)
-        Text(stringResource(R.string.satpass_empty_step_3), style = typography.bodyStrong, color = colors.ink)
+    InstrumentPanel(containerColor = category.container, verticalArrangement = Arrangement.spacedBy(18.dp)) {
+        Text(
+            stringResource(R.string.satpass_status_empty),
+            style = ToolboxTheme.typography.cardTitle,
+            color = ToolboxTheme.colors.ink,
+            modifier = Modifier.padding(top = 2.dp),
+        )
         SmallPillButton(stringResource(R.string.satpass_copy_url), onCopyUrl)
     }
 }
 
+/** 定位没有返回结果：就地说明，给一个重试。 */
 @Composable
-private fun LocatingPanel(place: PlaceState, onRetry: () -> Unit) {
+private fun FailedPanel(onRetry: () -> Unit) {
     val category = Category.POSITION.color
-    val colors = ToolboxTheme.colors
-    val typography = ToolboxTheme.typography
-    val failed = place == PlaceState.Unavailable
-    InstrumentPanel(containerColor = category.container, verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        StatusChip(stringResource(if (failed) R.string.satpass_unavailable else R.string.satpass_locating))
+    InstrumentPanel(containerColor = category.container, verticalArrangement = Arrangement.spacedBy(18.dp)) {
         Text(
-            stringResource(if (failed) R.string.satpass_unavailable_text else R.string.satpass_locating_text),
-            style = typography.bodyStrong,
-            color = colors.ink,
+            stringResource(R.string.satpass_unavailable),
+            style = ToolboxTheme.typography.cardTitle,
+            color = ToolboxTheme.colors.ink,
+            modifier = Modifier.padding(top = 2.dp),
         )
-        if (failed) SmallPillButton(stringResource(R.string.satpass_retry), onRetry)
+        PrimaryActionButton(text = stringResource(R.string.satpass_retry), onClick = onRetry, modifier = Modifier.fillMaxWidth())
     }
 }
 
@@ -330,15 +338,15 @@ private val NORTH_GAP = 2.dp
 /**
  * 天空图：圆心是头顶，外圈是地平线，内圈是仰角 60° 和 30°，北在上方（画法和卫星天空图一样）。
  * 图上是选中那次过境的轨迹（看得见的一段用墨色，其余用参考线的颜色）、正在过境时它此刻的位置（实心圆），
- * 以及出指引时手机顶边指着的地方（空心圆环）。
+ * 以及出对准读数时手机顶边指着的地方（空心圆环）。图上不放状态标签：离升起多久、看不看得见在下面的读数卡里，
+ * 读屏念这张图时带上状态那一句。
  */
 @Composable
 private fun SkyStage(state: SatPassUiState, pointer: () -> Attitude?) {
     val category = Category.POSITION.color
     val colors = ToolboxTheme.colors
     val typography = ToolboxTheme.typography
-    val chip = chipText(state.chip)
-    val description = skyDescription(state, chip)
+    val description = skyDescription(state, chipText(state.chip))
     val track = state.selectedPass?.track.orEmpty()
     val live = state.live
     val showPointer = state.guide?.hasSensors == true
@@ -414,12 +422,6 @@ private fun SkyStage(state: SatPassUiState, pointer: () -> Attitude?) {
                     ),
                 )
             }
-            StatusChip(
-                text = chip,
-                modifier = Modifier
-                    .align(Alignment.BottomStart)
-                    .padding(18.dp),
-            )
         }
     }
 }
@@ -456,8 +458,106 @@ private fun skyDescription(state: SatPassUiState, chip: String): String {
     )
 }
 
-// ── 三格读数 ──
+// ── 读数卡 ──
 
+/**
+ * 第一排：离升起还有多久（过境中是离落下或进入地影），和这一次看不看得见。
+ * 没有选中的过境（还在定位、计算，或者三天内没有）时都是「—」。
+ */
+@Composable
+private fun StatusReadings(state: SatPassUiState) {
+    val missing = stringResource(R.string.value_missing)
+    val pass = state.selectedPass
+    val end = state.endEvent
+    val inProgress = state.phase == PassPhase.IN_PROGRESS
+    val target = when {
+        pass == null || state.phase == PassPhase.ENDED -> null
+        inProgress -> end?.millis
+        else -> pass.riseMillis
+    }
+    ReadingCardRow {
+        ReadingCard(
+            stringResource(
+                when {
+                    !inProgress -> R.string.satpass_until_rise
+                    end?.intoShadow == true -> R.string.satpass_until_shadow
+                    else -> R.string.satpass_until_set
+                },
+            ),
+            target?.let { countdownText(state.nowMillis, it) } ?: missing,
+            size = ReadingCardSize.Small,
+        )
+        ReadingCard(
+            stringResource(R.string.satpass_visibility),
+            pass?.let { stringResource(kindLabel(it.kind)) } ?: missing,
+            size = ReadingCardSize.Small,
+            numeric = false,
+        )
+    }
+}
+
+/** 「1 时 5 分」「9 分 42 秒」。 */
+@Composable
+private fun countdownText(nowMillis: Long, targetMillis: Long): String {
+    val c = PassFormat.countdown(nowMillis, targetMillis)
+    return if (c.hours > 0) {
+        stringResource(R.string.satpass_countdown_hours, c.hours, c.minutes)
+    } else {
+        stringResource(R.string.satpass_countdown_minutes, c.minutes, c.seconds)
+    }
+}
+
+/**
+ * 对准读数，离升起不到 10 分钟起到落下才有：手机平举、顶边对着它，还要怎么转。
+ * 有姿态传感器时是「转向」「俯仰」两格（对上了写「对准」，还没有读数或手机接近竖直时是「—」），
+ * 没有时是目标的方位和仰角，自己对着找；第三格是它此刻的距离（还没升起时没有）。
+ */
+@Composable
+private fun AimReadings(guide: GuideUi) {
+    val missing = stringResource(R.string.value_missing)
+    val target = guide.target
+    ReadingCardRow {
+        if (guide.hasSensors) {
+            val aim = guide.aim
+            val onTarget = stringResource(R.string.satpass_on_target)
+            val turn = aim?.let { PassFormat.wholeDegrees(it.turnDeg) } ?: 0
+            val raise = aim?.let { PassFormat.wholeDegrees(it.raiseDeg) } ?: 0
+            ReadingCard(
+                stringResource(R.string.satpass_turn),
+                when {
+                    aim == null -> missing
+                    aim.aligned || turn == 0 -> onTarget
+                    else -> stringResource(if (aim.turnDeg > 0) R.string.satpass_turn_right else R.string.satpass_turn_left, turn)
+                },
+                size = ReadingCardSize.Small,
+                caption = when {
+                    guide.nearVertical -> stringResource(R.string.satpass_caption_flatten)
+                    guide.needsCalibration -> stringResource(R.string.satpass_caption_calibrate)
+                    else -> null
+                },
+            )
+            ReadingCard(
+                stringResource(R.string.satpass_raise),
+                when {
+                    aim == null -> missing
+                    aim.aligned || raise == 0 -> onTarget
+                    else -> stringResource(if (aim.raiseDeg > 0) R.string.satpass_raise_up else R.string.satpass_raise_down, raise)
+                },
+                size = ReadingCardSize.Small,
+            )
+        } else {
+            ReadingCard(stringResource(R.string.satpass_azimuth), PassFormat.degrees(target.azimuthDeg), size = ReadingCardSize.Small)
+            ReadingCard(stringResource(R.string.satpass_elevation), PassFormat.degrees(target.elevationDeg), size = ReadingCardSize.Small)
+        }
+        ReadingCard(
+            stringResource(R.string.satpass_range),
+            if (target.rangeKm.isFinite()) stringResource(R.string.satpass_range_value, PassFormat.kilometers(target.rangeKm)) else missing,
+            size = ReadingCardSize.Small,
+        )
+    }
+}
+
+/** 第二排：选中那一次的升起、最高、落下（看得见的那段先进地影时是进入地影）。 */
 @Composable
 private fun PassReadings(state: SatPassUiState, zone: ZoneId) {
     val pass = state.selectedPass
@@ -492,82 +592,25 @@ private fun PassReadings(state: SatPassUiState, zone: ZoneId) {
 private fun direction(octants: Array<String>, azimuthDeg: Double): String =
     stringResource(R.string.satpass_direction_caption, octants[PassFormat.octant(azimuthDeg)], PassFormat.degrees(azimuthDeg))
 
-// ── 指引 ──
-
-@Composable
-private fun GuideCard(guide: GuideUi) {
-    val colors = ToolboxTheme.colors
-    val typography = ToolboxTheme.typography
-    val octants = stringArrayResource(R.array.satpass_octants)
-    ControlCard(title = stringResource(R.string.satpass_guide_title)) {
-        if (guide.hasSensors) {
-            val aim = guide.aim
-            val main = when {
-                guide.nearVertical -> stringResource(R.string.satpass_guide_vertical)
-                aim == null -> stringResource(R.string.satpass_guide_waiting)
-                aim.aligned -> stringResource(R.string.satpass_guide_aligned)
-                else -> turnText(aim)
-            }
-            Text(main, style = typography.bodyStrong, color = colors.ink)
-        }
-        val target = guide.target
-        val where = if (guide.beforeRise) {
-            stringResource(R.string.satpass_guide_rise_at, PassFormat.degrees(target.azimuthDeg), octants[PassFormat.octant(target.azimuthDeg)])
-        } else {
-            stringResource(
-                R.string.satpass_guide_now,
-                PassFormat.degrees(target.azimuthDeg),
-                PassFormat.degrees(target.elevationDeg),
-                PassFormat.kilometers(target.rangeKm),
-            )
-        }
-        Text(where, style = typography.note, color = colors.inkSecondary)
-        if (!guide.hasSensors) Text(stringResource(R.string.satpass_guide_no_sensor), style = typography.note, color = colors.inkSecondary)
-        if (guide.needsCalibration) Text(stringResource(R.string.satpass_guide_calibrate), style = typography.note, color = colors.inkSecondary)
-    }
-}
-
-/** 「把手机平举，顶边对着它：向右转 35°，再抬高 20°。」整度是 0 的那一半不说。 */
-@Composable
-private fun turnText(aim: Aim): String {
-    val turn = PassFormat.wholeDegrees(aim.turnDeg)
-    val raise = PassFormat.wholeDegrees(aim.raiseDeg)
-    val parts = listOfNotNull(
-        turn.takeIf { it > 0 }?.let {
-            stringResource(if (aim.turnDeg > 0) R.string.satpass_guide_right else R.string.satpass_guide_left, it)
-        },
-        raise.takeIf { it > 0 }?.let {
-            stringResource(if (aim.raiseDeg > 0) R.string.satpass_guide_up else R.string.satpass_guide_down, it)
-        },
-    )
-    return when (parts.size) {
-        2 -> stringResource(R.string.satpass_guide_turn, parts[0], parts[1])
-        1 -> stringResource(R.string.satpass_guide_turn_one, parts[0])
-        else -> stringResource(R.string.satpass_guide_aligned)
-    }
-}
-
 // ── 过境列表 ──
 
+/**
+ * 接下来三天的过境，点一行画到天空图上。
+ *
+ * @param problem 没有可列的过境时写的那一句（算不了、三天内没有）的资源。
+ */
 @Composable
-private fun PassListCard(state: SatPassUiState, zone: ZoneId, onSelect: (Long) -> Unit) {
-    val colors = ToolboxTheme.colors
-    val typography = ToolboxTheme.typography
-    ControlCard(title = stringResource(R.string.satpass_list_title)) {
-        if (state.passes.isEmpty()) {
-            val text = when {
-                state.forecastProblem is Forecast.Unsupported -> stringResource(R.string.satpass_list_unsupported)
-                state.forecastProblem is Forecast.Expired -> stringResource(R.string.satpass_list_expired)
-                !state.located -> stringResource(R.string.satpass_list_waiting)
-                state.chip == SkyChip.Computing -> stringResource(R.string.satpass_list_computing)
-                else -> stringResource(R.string.satpass_list_empty)
-            }
-            Text(text, style = typography.note, color = colors.inkSecondary)
+private fun PassListCard(state: SatPassUiState, problem: Int?, zone: ZoneId, onSelect: (Long) -> Unit) {
+    ControlCard(description = stringResource(R.string.satpass_list_description)) {
+        if (problem != null) {
+            Text(stringResource(problem), style = ToolboxTheme.typography.note, color = ToolboxTheme.colors.inkSecondary)
         } else {
             Column {
-                state.passes.forEach { pass ->
+                state.passes.forEachIndexed { index, pass ->
                     key(pass.riseMillis) {
-                        PassRow(pass, selected = pass.riseMillis == state.selectedPass?.riseMillis, zone) { onSelect(pass.riseMillis) }
+                        PassRow(pass, selected = pass.riseMillis == state.selectedPass?.riseMillis, first = index == 0, zone) {
+                            onSelect(pass.riseMillis)
+                        }
                     }
                 }
             }
@@ -576,7 +619,7 @@ private fun PassListCard(state: SatPassUiState, zone: ZoneId, onSelect: (Long) -
 }
 
 @Composable
-private fun PassRow(pass: SatPass, selected: Boolean, zone: ZoneId, onClick: () -> Unit) {
+private fun PassRow(pass: SatPass, selected: Boolean, first: Boolean, zone: ZoneId, onClick: () -> Unit) {
     val colors = ToolboxTheme.colors
     val typography = ToolboxTheme.typography
     val t = Instant.ofEpochMilli(pass.riseMillis).atZone(zone)
@@ -594,7 +637,8 @@ private fun PassRow(pass: SatPass, selected: Boolean, zone: ZoneId, onClick: () 
         modifier = Modifier
             .fillMaxWidth()
             .heightIn(min = ToolboxDimens.MinTouchTarget)
-            .drawBehind { drawRect(divider, Offset.Zero, Size(size.width, 2.dp.toPx())) }
+            // 行与行之间一道分隔线；卡片没有标题，第一行上面不画
+            .drawBehind { if (!first) drawRect(divider, Offset.Zero, Size(size.width, 2.dp.toPx())) }
             .pressable(onClickLabel = stringResource(R.string.satpass_row_action), onClick = onClick)
             .semantics {
                 contentDescription = description
@@ -619,7 +663,7 @@ private fun PassRow(pass: SatPass, selected: Boolean, zone: ZoneId, onClick: () 
             Text(time, style = typography.bodyStrong, color = colors.ink)
             Text(caption, style = typography.label, color = colors.inkSecondary)
         }
-        Tag(kind, modifier = Modifier.clearAndSetSemantics {})
+        Text(kind, style = typography.label, color = colors.inkSecondary, modifier = Modifier.clearAndSetSemantics {})
     }
 }
 
@@ -632,16 +676,15 @@ private fun kindLabel(kind: PassKind): Int = when (kind) {
 
 // ── 轨道根数 ──
 
+/**
+ * 手里的根数：是哪一颗（有多颗时可选）和「清除」，下面一排是根数的新旧、轨道周期和倾角。
+ * 新旧只给天数和一个词（偏旧、过期），旧了会差多少写在说明卡的「误差」里。
+ */
 @Composable
-private fun ElementsCard(state: SatPassUiState, onSelect: (Int) -> Unit, onClear: () -> Unit) {
+private fun ElementsSection(state: SatPassUiState, onSelect: (Int) -> Unit, onClear: () -> Unit) {
     val info = state.elements ?: return
     val colors = ToolboxTheme.colors
-    val typography = ToolboxTheme.typography
-    ControlCard(
-        title = stringResource(R.string.satpass_elements_title),
-        // 白卡片上用页面底色做胶囊底，不然看不出按钮
-        trailing = { SmallPillButton(stringResource(R.string.satpass_clear), onClear, containerColor = colors.background) },
-    ) {
+    ControlCard(description = stringResource(R.string.satpass_elements_description)) {
         if (state.choices.size > 1) {
             ScrollingOptionGroup(
                 labels = state.choices.map { it.name ?: it.catalogNumber.toString() },
@@ -649,60 +692,35 @@ private fun ElementsCard(state: SatPassUiState, onSelect: (Int) -> Unit, onClear
                 onSelect = onSelect,
             )
         }
-        val epoch = Instant.ofEpochMilli(info.epochMillis).atZone(ZoneOffset.UTC)
-        PairGrid(
-            listOf(
-                stringResource(R.string.satpass_key_name) to (info.name ?: stringResource(R.string.satpass_unnamed)),
-                stringResource(R.string.satpass_key_number) to info.catalogNumber.toString(),
-                stringResource(R.string.satpass_key_epoch) to stringResource(
-                    R.string.satpass_epoch_value,
-                    epoch.year,
-                    epoch.monthValue,
-                    epoch.dayOfMonth,
-                    PassFormat.clock(info.epochMillis, ZoneOffset.UTC),
-                ),
-                stringResource(R.string.satpass_key_age) to (
-                    if (info.ageDays >= 0) stringResource(R.string.satpass_age_value, info.ageDays) else stringResource(R.string.satpass_age_future)
-                    ),
-                stringResource(R.string.satpass_key_period) to stringResource(R.string.satpass_period_value, PassFormat.minutes(info.periodMinutes)),
-                stringResource(R.string.satpass_key_inclination) to PassFormat.inclination(info.inclinationDeg),
-            ),
-        )
-        val warning = when {
-            state.forecastProblem is Forecast.Unsupported -> stringResource(R.string.satpass_err_deep) to true
-            info.age == TleAge.EXPIRED -> stringResource(R.string.satpass_age_expired) to true
-            info.age == TleAge.STALE -> stringResource(R.string.satpass_age_stale, info.ageDays) to true
-            info.age == TleAge.AGING -> stringResource(R.string.satpass_age_aging, info.ageDays) to false
-            else -> null
-        }
-        warning?.let { (text, alert) ->
-            Text(text, style = typography.note, color = if (alert) colors.alert else colors.inkSecondary)
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Text(
+                info.name ?: info.catalogNumber.toString(),
+                style = ToolboxTheme.typography.cardTitle,
+                color = colors.ink,
+                modifier = Modifier.weight(1f),
+            )
+            // 白卡片上用页面底色做胶囊底，不然看不出按钮
+            SmallPillButton(stringResource(R.string.satpass_clear), onClear, containerColor = colors.background)
         }
     }
-}
-
-/** 两列的小项（名称 11 / 600 次要文字，值 14 / 700 等宽数字），和太阳 / 月亮页同一种排法；放在控件卡里。 */
-@Composable
-private fun PairGrid(items: List<Pair<String, String>>) {
-    val colors = ToolboxTheme.colors
-    val typography = ToolboxTheme.typography
-    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        items.chunked(2).forEach { row ->
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                row.forEach { (label, value) ->
-                    Column(
-                        modifier = Modifier
-                            .weight(1f)
-                            .semantics(mergeDescendants = true) { },
-                        verticalArrangement = Arrangement.spacedBy(3.dp),
-                    ) {
-                        Text(label, style = typography.labelSmall, color = colors.inkSecondary)
-                        Text(value, style = typography.numericLabel, color = colors.ink)
-                    }
-                }
-                if (row.size == 1) Box(Modifier.weight(1f))
-            }
-        }
+    ReadingCardRow {
+        ReadingCard(
+            stringResource(R.string.satpass_key_age),
+            if (info.ageDays >= 0) stringResource(R.string.satpass_age_value, info.ageDays) else stringResource(R.string.satpass_age_future),
+            size = ReadingCardSize.Small,
+            caption = when (info.age) {
+                TleAge.STALE -> stringResource(R.string.satpass_age_stale)
+                TleAge.EXPIRED -> stringResource(R.string.satpass_age_expired)
+                else -> null
+            },
+        )
+        ReadingCard(
+            stringResource(R.string.satpass_key_period),
+            PassFormat.minutes(info.periodMinutes),
+            size = ReadingCardSize.Small,
+            caption = stringResource(R.string.satpass_period_unit),
+        )
+        ReadingCard(stringResource(R.string.satpass_key_inclination), PassFormat.inclination(info.inclinationDeg), size = ReadingCardSize.Small)
     }
 }
 
@@ -796,15 +814,19 @@ private fun SatPassNoPermissionPreview() = SatPassPreviewFrame(
     PermissionUiState(AppPermission.LOCATION_APPROXIMATE, PermissionStatus.NotRequested),
 )
 
-@Preview(name = "正在定位", widthDp = 390, heightDp = 1400)
+@Preview(name = "正在定位", widthDp = 390, heightDp = 1000)
 @Composable
 private fun SatPassLocatingPreview() = SatPassPreviewFrame(previewState(PREVIEW_RISE - 3_600_000L, place = PlaceState.Locating))
+
+@Preview(name = "没有拿到位置", widthDp = 390, heightDp = 1000)
+@Composable
+private fun SatPassUnavailablePreview() = SatPassPreviewFrame(previewState(PREVIEW_RISE - 3_600_000L, place = PlaceState.Unavailable))
 
 @Preview(name = "有可见过境", widthDp = 390, heightDp = 1800)
 @Composable
 private fun SatPassVisiblePreview() = SatPassPreviewFrame(previewState(PREVIEW_RISE - 3_600_000L))
 
-@Preview(name = "过境进行中 · 带指引", widthDp = 390, heightDp = 1800)
+@Preview(name = "过境进行中 · 带对准读数", widthDp = 390, heightDp = 1800)
 @Composable
 private fun SatPassLivePreview() {
     val attitude = Attitude(pitch = 30f, roll = 0f, heading = 250f)
