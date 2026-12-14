@@ -1,4 +1,4 @@
-package dev.toolbox.feature.freefall
+package dev.toolbox.feature.dice
 
 import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.background

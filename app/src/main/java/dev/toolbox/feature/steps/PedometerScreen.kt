@@ -223,7 +223,7 @@ private data class StepsPanelTarget(
     val snapshot: StepSnapshot,
 )
 
-/** 主读数区：步数大字、还没有读数时的说明、最近 24 分钟每分钟的步数。在数哪一段只读给读屏听。 */
+/** 主读数区：步数大字、最近 24 分钟每分钟的步数；还没有读数时大字是「—」，不另加说明。在数哪一段只读给读屏听。 */
 @Composable
 private fun StepsPanel(snap: StepSnapshot) {
     val category = Category.MOTION.color
@@ -244,13 +244,6 @@ private fun StepsPanel(snap: StepSnapshot) {
             style = typography.readingPanelCompact,
             modifier = Modifier.semantics(mergeDescendants = true) { contentDescription = description },
         )
-        if (!snap.hasReading) {
-            Text(
-                text = stringResource(R.string.steps_waiting),
-                style = typography.bodyStrong,
-                color = category.onContainerSecondary,
-            )
-        }
         val barsDescription = stringResource(R.string.steps_bars_description)
         MinuteBars(
             bars = snap.minuteBars,

@@ -32,7 +32,7 @@ private fun toolAliases(id: ToolId): List<String> = when (id) {
     ToolId.PROTRACTOR -> listOf("角度尺", "角尺", "protractor")
     ToolId.LEVEL -> listOf("倾角仪", "气泡水平仪", "水平尺", "level", "inclinometer")
     ToolId.AR_MEASURE -> listOf("实景测量", "测距", "面积", "AR ruler", "ARCore")
-    ToolId.HEIGHT_METER -> listOf("高度", "测树高", "height meter", "hypsometer")
+    ToolId.GYRO_ANGLE -> listOf("量角器", "夹角", "陀螺仪量角", "gyro protractor", "angle")
     ToolId.WIFI_RTT -> listOf("无线测距", "测距", "往返时间", "WiFi RTT", "802.11mc")
     ToolId.UWB_RANGING -> listOf("超宽带", "测距", "近距离测距", "UWB ranging")
     ToolId.COMPASS -> listOf("方向", "罗盘", "北", "compass")
@@ -71,9 +71,6 @@ private fun toolAliases(id: ToolId): List<String> = when (id) {
     ToolId.RADIO_CLOCK -> listOf(
         "电波表", "授时", "对表", "校时", "BPC", "JJY", "WWVB", "DCF77", "MSF", "radio clock", "time signal",
     )
-    ToolId.FREE_FALL -> listOf("失重", "落差", "掉落高度", "下落时间", "free fall", "drop height")
-    ToolId.ELEVATOR -> listOf("电梯", "升降机", "竖直速度", "elevator", "lift")
-    ToolId.INDOOR_TRACK -> listOf("航位推算", "室内定位", "地下车库", "步行路线", "PDR", "dead reckoning", "indoor")
     ToolId.DICE -> listOf("色子", "掷骰子", "抛硬币", "随机数", "摇一摇", "dice", "coin flip", "random", "D20")
     ToolId.BLE_CS_RANGING -> listOf("信道探测", "测距", "Channel Sounding", "CS ranging", "Bluetooth 6")
     ToolId.SEXTANT -> listOf("六分仪", "纬度", "北极星", "天文导航", "sextant", "latitude", "Polaris")

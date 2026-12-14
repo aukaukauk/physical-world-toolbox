@@ -177,7 +177,7 @@ object ToolCatalog {
         ),
 
         // ── 惯性 ──
-        // 以加速度计、陀螺仪、重力这组惯性传感器为主。水平仪、测高仪、六分仪量的是手机和重力方向的夹角，和姿态仪是同一组传感器
+        // 以加速度计、陀螺仪、重力这组惯性传感器为主。水平仪、六分仪量的是手机和重力方向的夹角，和姿态仪是同一组传感器
         Tool(
             ToolId.G_METER, R.string.tool_g_meter, R.string.tool_g_meter_blurb, MOTION, M,
             sources = listOf(DataSourceId.ACCELEROMETER),
@@ -211,12 +211,11 @@ object ToolCatalog {
             implemented = true,
             cardName = R.string.tool_level_card,
         ),
-        // 默认沿手机顶边瞄准；「用相机瞄准」时才要相机权限
+        // 屏幕上量的「量角器」在其他分类；这个靠转动手机量，读陀螺仪
         Tool(
-            ToolId.HEIGHT_METER, R.string.tool_height_meter, R.string.tool_height_meter_blurb, MOTION, M,
-            optionalPermissions = setOf(CAMERA),
-            sources = listOf(DataSourceId.GRAVITY, DataSourceId.ACCELEROMETER),
-            requires = listOf(anyOf(Hardware.GRAVITY, Hardware.ACCELEROMETER)),
+            ToolId.GYRO_ANGLE, R.string.tool_gyro_angle, R.string.tool_gyro_angle_blurb, MOTION, M,
+            sources = listOf(DataSourceId.GYROSCOPE),
+            requires = listOf(needs(Hardware.GYROSCOPE)),
             implemented = true,
         ),
         Tool(
@@ -224,24 +223,6 @@ object ToolCatalog {
             optionalPermissions = setOf(CAMERA, LOCATION_APPROXIMATE),
             sources = listOf(DataSourceId.GRAVITY, DataSourceId.ACCELEROMETER),
             requires = listOf(anyOf(Hardware.GRAVITY, Hardware.ACCELEROMETER)),
-        ),
-        Tool(
-            ToolId.FREE_FALL, R.string.tool_free_fall, R.string.tool_free_fall_blurb, MOTION, M,
-            sources = listOf(DataSourceId.ACCELEROMETER),
-            requires = listOf(needs(Hardware.ACCELEROMETER)),
-            implemented = true,
-        ),
-        Tool(
-            ToolId.ELEVATOR, R.string.tool_elevator, R.string.tool_elevator_blurb, MOTION, M,
-            sources = listOf(DataSourceId.ACCELEROMETER, DataSourceId.GRAVITY, DataSourceId.PRESSURE),
-            requires = listOf(needs(Hardware.ACCELEROMETER)),
-            implemented = true,
-        ),
-        Tool(
-            ToolId.INDOOR_TRACK, R.string.tool_indoor_track, R.string.tool_indoor_track_blurb, MOTION, M,
-            permissions = setOf(ACTIVITY_RECOGNITION),
-            sources = listOf(DataSourceId.ROTATION_VECTOR, DataSourceId.PRESSURE),
-            requires = listOf(needs(Hardware.STEP_COUNTER), needs(Hardware.ROTATION_VECTOR)),
             implemented = true,
         ),
 
@@ -564,17 +545,11 @@ object ToolCatalog {
                     ToolId.G_METER, ToolId.ATTITUDE, ToolId.VIBRATION_SPECTRUM, ToolId.PEDOMETER,
                 ),
             ),
-            // 测高仪、六分仪的相机和六分仪的位置都是用到时才申请，进页面不要权限
+            // 六分仪的相机和位置都是用到时才申请，进页面不要权限
             ToolSection(
                 R.string.section_angle, R.string.section_note_no_permission, null,
                 listOf(
-                    ToolId.LEVEL, ToolId.HEIGHT_METER, ToolId.SEXTANT,
-                ),
-            ),
-            ToolSection(
-                R.string.section_lab, R.string.section_note_motion_lab, null,
-                listOf(
-                    ToolId.FREE_FALL, ToolId.ELEVATOR, ToolId.INDOOR_TRACK,
+                    ToolId.LEVEL, ToolId.GYRO_ANGLE, ToolId.SEXTANT,
                 ),
             ),
         ),
@@ -681,7 +656,7 @@ object ToolCatalog {
     fun sourcesBehind(category: Category): List<DataSourceId> = when (category) {
         LIGHT_COLOR -> listOf(DataSourceId.LIGHT)
         SOUND -> listOf(DataSourceId.MICROPHONE)
-        // 水平仪、测高仪、六分仪读的是重力
+        // 水平仪、六分仪读的是重力，转角仪读陀螺仪
         MOTION -> listOf(
             DataSourceId.ACCELEROMETER, DataSourceId.LINEAR_ACCELERATION, DataSourceId.GRAVITY,
             DataSourceId.GYROSCOPE, DataSourceId.ROTATION_VECTOR,
@@ -701,7 +676,7 @@ object ToolCatalog {
         DataSourceId.ACCELEROMETER to listOf(ToolId.G_METER, ToolId.LEVEL, ToolId.VIBRATION_SPECTRUM),
         DataSourceId.LINEAR_ACCELERATION to emptyList(),
         DataSourceId.GRAVITY to listOf(ToolId.LEVEL),
-        DataSourceId.GYROSCOPE to emptyList(),
+        DataSourceId.GYROSCOPE to listOf(ToolId.GYRO_ANGLE),
         DataSourceId.ROTATION_VECTOR to listOf(ToolId.ATTITUDE, ToolId.COMPASS),
         DataSourceId.MAGNETIC_FIELD to listOf(ToolId.COMPASS),
         DataSourceId.LIGHT to listOf(ToolId.LIGHT_METER, ToolId.EXPOSURE),

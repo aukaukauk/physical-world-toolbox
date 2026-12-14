@@ -7,7 +7,6 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -18,24 +17,20 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.tooling.preview.Preview
-import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import dev.toolbox.R
 import dev.toolbox.core.appViewModel
@@ -51,7 +46,6 @@ import dev.toolbox.ui.components.ReadingCard
 import dev.toolbox.ui.components.ReadingCardRow
 import dev.toolbox.ui.components.ReadingCardSize
 import dev.toolbox.ui.components.SecondaryActionButton
-import dev.toolbox.ui.components.StatusChip
 import dev.toolbox.ui.components.ToolActionRow
 import dev.toolbox.ui.components.ToolScaffold
 import dev.toolbox.ui.haptics.ArrivalDetector
@@ -59,7 +53,6 @@ import dev.toolbox.ui.haptics.ArrivalHaptic
 import dev.toolbox.ui.theme.ToolboxTheme
 import dev.toolbox.ui.theme.collectAsStateWhenSettled
 import dev.toolbox.ui.theme.rememberTrajectoryValue
-import kotlin.math.min
 
 /** 水平仪入口。签名固定，导航图直接调用。 */
 @Composable
@@ -121,7 +114,7 @@ fun LevelScreen(
                 },
                 secondary = {
                     SecondaryActionButton(
-                        text = stringResource(R.string.level_zero),
+                        text = stringResource(if (state.zeroed) R.string.level_zero_again else R.string.level_zero),
                         onClick = onZero,
                         enabled = state.canZero,
                     )
@@ -135,7 +128,7 @@ fun LevelScreen(
                 accentColor = category.container,
                 title = stringResource(R.string.level_info_title),
                 closeContentDescription = stringResource(R.string.level_close_info),
-                rows = levelInfoRows(),
+                rows = levelInfoRows(state.sensor),
             )
         },
     ) {
@@ -163,13 +156,6 @@ fun LevelScreen(
                 size = ReadingCardSize.Large,
             )
         }
-        val source = stringResource(
-            if (state.sensor == LevelSensor.GRAVITY) R.string.level_source_gravity else R.string.level_source_accelerometer,
-        )
-        NoteCard(
-            label = stringResource(R.string.level_source_label),
-            text = if (state.zeroed) source + stringResource(R.string.level_source_zeroed) else source,
-        )
     }
 }
 
@@ -190,29 +176,16 @@ private fun LevelStage(state: LevelUiState, bubble: () -> LevelBubble) {
     val mark by animateColorAsState(markTarget, motion.stateChange(), label = "level-mark")
     val ringScale by animateFloatAsState(if (level) 1.18f else 1f, motion.stateEmphasis(), label = "level-ring")
 
-    val labels = listOf(
-        stringResource(R.string.level_status_waiting),
-        stringResource(R.string.level_status_out_of_range),
-        stringResource(R.string.level_status_level),
-        stringResource(R.string.level_status_not_level),
+    // 状态不另外贴标签：调平了整块反色，太陡了中间有字。读屏听不到颜色，把状态接在说明后面
+    val status = stringResource(
+        when {
+            state.tilt == null -> R.string.level_status_waiting
+            state.tooSteep -> R.string.level_status_out_of_range
+            level -> R.string.level_status_level
+            else -> R.string.level_status_not_level
+        },
     )
-    val status = when {
-        state.tilt == null -> labels[0]
-        state.tooSteep -> labels[1]
-        level -> labels[2]
-        else -> labels[3]
-    }
-    val description = stringResource(R.string.level_stage_description)
-    // 状态标签的实际大小：参考环按它缩小，不压到标签下面。只在绘制阶段读
-    var chipSize by remember { mutableStateOf(IntSize.Zero) }
-    // 四种状态的文字宽度：避让时标签宽度按最宽的那条算（实际宽度加上它和当前这条的差），
-    // 环的大小只随字号、屏宽变，状态换了（等待读数 → 未水平、越过 45° 又回来）不跟着缩放
-    val chipStyle = ToolboxTheme.typography.chip
-    val measurer = rememberTextMeasurer()
-    val labelWidths = remember(measurer, chipStyle, labels) {
-        labels.associateWith { measurer.measure(it, chipStyle).size.width }
-    }
-    val chipWidening = labelWidths.values.max() - labelWidths.getValue(status)
+    val description = stringResource(R.string.level_stage_description) + "，" + status
 
     InstrumentStage(containerColor = stageBg) {
         Canvas(
@@ -220,17 +193,8 @@ private fun LevelStage(state: LevelUiState, bubble: () -> LevelBubble) {
                 .fillMaxSize()
                 .semantics { contentDescription = description },
         ) {
-            val fit = size.minDimension / LevelMath.STAGE_UNITS
+            val s = size.minDimension / LevelMath.STAGE_UNITS
             val c = center
-            // 外环外半径 145：环离最宽的标签边缘至少留 4 dp，大字体下标签变长时整个仪表等比缩小
-            val s = if (chipSize == IntSize.Zero) {
-                fit
-            } else {
-                val inset = ChipInset.toPx()
-                val chipWidth = (chipSize.width + chipWidening).toFloat()
-                val clearance = LevelMath.chipClearance(c.x, c.y, inset, inset, chipWidth, chipSize.height.toFloat())
-                min(fit, ((clearance - 4.dp.toPx()) / 145f).coerceAtLeast(0f))
-            }
             val guide = mark.copy(alpha = mark.alpha * 0.22f)
             // 参考环：外径 290 / 190，线宽 3（CSS 的边框画在内侧）
             drawCircle(guide, radius = (145f - 1.5f) * s, center = c, style = Stroke(3f * s))
@@ -247,16 +211,6 @@ private fun LevelStage(state: LevelUiState, bubble: () -> LevelBubble) {
                 drawCircle(mark, radius = 30f * s, center = Offset(c.x + dx * s, c.y + dy * s))
             }
         }
-        StatusChip(
-            text = status,
-            // 标签和仪表区反色：没调平是深色块配分类色的字，调平后是分类色底配深字
-            containerColor = if (level) category.container else colors.inkFill,
-            contentColor = if (level) colors.ink else category.container,
-            modifier = Modifier
-                .align(Alignment.TopStart)
-                .padding(ChipInset)
-                .onSizeChanged { chipSize = it },
-        )
         // 盖在仪表区中间，不占版面：只淡入淡出。判定带回差（LevelMath.tooSteep），在 45° 附近抖动时不会一直开合
         AnimatedVisibility(
             visible = state.tooSteep,
@@ -278,10 +232,7 @@ private fun LevelStage(state: LevelUiState, bubble: () -> LevelBubble) {
     }
 }
 
-/** 状态标签离仪表区左上角的距离。 */
-private val ChipInset = 18.dp
-
-/** 白色说明卡片：「数据源」加粗在前，后面是说明。 */
+/** 白色说明卡片：[label] 加粗在前，后面是说明。 */
 @Composable
 private fun NoteCard(label: String?, text: String) {
     val colors = ToolboxTheme.colors
@@ -305,8 +256,12 @@ private fun NoteCard(label: String?, text: String) {
 }
 
 @Composable
-private fun levelInfoRows() = listOf(
+private fun levelInfoRows(sensor: LevelSensor) = listOf(
     InfoSheetRow(stringResource(R.string.level_info_what_label), stringResource(R.string.level_info_what)),
+    InfoSheetRow(
+        stringResource(R.string.level_source_label),
+        stringResource(if (sensor == LevelSensor.GRAVITY) R.string.level_source_gravity else R.string.level_source_accelerometer),
+    ),
     InfoSheetRow(stringResource(R.string.level_info_range_label), stringResource(R.string.level_info_range)),
     InfoSheetRow(stringResource(R.string.level_info_error_label), stringResource(R.string.level_info_error)),
     InfoSheetRow(stringResource(R.string.level_info_failure_label), stringResource(R.string.level_info_failure)),

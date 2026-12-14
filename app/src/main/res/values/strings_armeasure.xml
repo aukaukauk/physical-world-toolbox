@@ -10,7 +10,7 @@
     <string name="armeasure_checking_title">正在检查 ARCore</string>
     <string name="armeasure_checking_text">看看这台手机能不能用 Google 的 ARCore。</string>
     <string name="armeasure_unsupported_title">本机不支持</string>
-    <string name="armeasure_unsupported_text">这台手机不在 ARCore 支持的机型里，AR 测量用不了。量长度可以改用「直尺」，量高度可以用「测高仪」。</string>
+    <string name="armeasure_unsupported_text">这台手机不在 ARCore 支持的机型里，AR 测量用不了。量长度可以改用「直尺」。</string>
     <string name="armeasure_install_title">需要 Google Play Services for AR</string>
     <string name="armeasure_install_text">AR 测量靠 Google 的 ARCore 识别平面、跟踪手机的位置。本机支持 ARCore，但还没有安装「Google Play Services for AR」。点下面的按钮会打开应用商店，装不装由你决定。</string>
     <string name="armeasure_update_text">本机的「Google Play Services for AR」版本太旧，需要更新后才能用。点下面的按钮会打开应用商店，更不更新由你决定。</string>

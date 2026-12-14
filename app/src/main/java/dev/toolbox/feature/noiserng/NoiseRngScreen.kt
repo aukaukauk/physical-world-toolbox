@@ -67,9 +67,9 @@ import dev.toolbox.core.source.SensorStatus
 import dev.toolbox.core.source.audio.MicAudioSource
 import dev.toolbox.core.source.audio.MicFailure
 import dev.toolbox.core.source.audio.MicStatus
-import dev.toolbox.feature.freefall.HISTORY_ROWS
-import dev.toolbox.feature.freefall.HistoryRow
-import dev.toolbox.feature.freefall.ResultHistoryCard
+import dev.toolbox.feature.dice.HISTORY_ROWS
+import dev.toolbox.feature.dice.HistoryRow
+import dev.toolbox.feature.dice.ResultHistoryCard
 import dev.toolbox.ui.color
 import dev.toolbox.ui.components.ChipTone
 import dev.toolbox.ui.components.ControlCard
