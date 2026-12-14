@@ -216,6 +216,7 @@ object ToolCatalog {
             optionalPermissions = setOf(CAMERA, LOCATION_APPROXIMATE),
             sources = listOf(DataSourceId.GRAVITY, DataSourceId.ACCELEROMETER),
             requires = listOf(anyOf(Hardware.GRAVITY, Hardware.ACCELEROMETER)),
+            implemented = true,
         ),
         Tool(
             ToolId.FREE_FALL, R.string.tool_free_fall, R.string.tool_free_fall_blurb, MOTION, M,

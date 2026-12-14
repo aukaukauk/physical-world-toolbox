@@ -1,0 +1,50 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 电子六分仪。归 feature/sextant 的作者所有。 -->
+<resources>
+    <string name="sextant_show_info">查看说明卡</string>
+    <string name="sextant_info_title">说明卡</string>
+    <string name="sextant_close_info">关闭说明卡</string>
+
+    <string name="sextant_unit_north">°N</string>
+    <string name="sextant_unit_south">°S</string>
+    <string name="sextant_reading_north">北纬 %1$s 度</string>
+    <string name="sextant_reading_south">南纬 %1$s 度</string>
+    <string name="sextant_reading_none">还没有算出纬度</string>
+
+    <string name="sextant_target_polaris">北极星</string>
+    <string name="sextant_target_sun">正午太阳</string>
+    <string name="sextant_sun_south">太阳在南</string>
+    <string name="sextant_sun_north">太阳在北</string>
+
+    <string name="sextant_record">记录仰角</string>
+    <string name="sextant_recorded">已\u2060记\u2060录\u00A0· 点\u2060击\u2060重\u2060测</string>
+    <string name="sextant_compare">对照定位</string>
+    <string name="sextant_compare_off">不对照</string>
+
+    <string name="sextant_altitude">仰角</string>
+    <string name="sextant_spread">晃动</string>
+    <string name="sextant_declination">太阳赤纬</string>
+    <string name="sextant_reference">定位纬度</string>
+    <string name="sextant_difference">相差</string>
+    <string name="sextant_degrees">%1$s°</string>
+    <string name="sextant_spread_value">±%1$s°</string>
+    <string name="sextant_latitude_value">%1$s%2$s</string>
+    <string name="sextant_km">约\u00A0%1$s\u00A0km</string>
+    <string name="sextant_reference_locating">正在定位</string>
+    <string name="sextant_reference_failed">没拿到位置</string>
+
+    <string name="sextant_no_sensor">这台手机没有重力传感器和加速度计，六分仪用不\u2060了。</string>
+    <string name="sextant_rationale">对准太阳要用相机取景。画面只显示在屏幕上，不保存。</string>
+    <string name="sextant_viewfinder_description">相机取景，中心的十字对准太阳</string>
+    <string name="sextant_diagram_description">示意图：地平线和指向北极星的瞄准线，两者的夹角是仰角</string>
+
+    <string name="sextant_info_what">天体离地平线的仰角，再由它算出你所在的纬度。</string>
+    <string name="sextant_usage_polaris">把手机当成一把尺，眼睛贴着长边看过去，让顶端指着北极星，对准后点「记录仰角」。北斗七星勺口两颗星的连线延长约五倍，就是北极星。</string>
+    <string name="sextant_usage_sun">在当地正午、影子最短的时候，把后置摄像头对着太阳，让屏幕中心的十字压住太阳，点「记录仰角」。</string>
+    <string name="sextant_formula_polaris">纬度 ≈ 北极星的仰角（已扣掉大气折光）。</string>
+    <string name="sextant_formula_sun">纬度 = 太阳赤纬 ± (90° − 正午仰角)，太阳在南取加，在北取减。现在的赤纬是\u00A0%1$s°。</string>
+    <string name="sextant_info_range">北极星只在北半球看得到。太阳只能在当地正午测，早了晚了仰角都偏低，算出的纬度会偏离赤道。</string>
+    <string name="sextant_info_error">手机测角约有 0.5°–1° 的误差，北极星离天极还有约 0.6°。纬度差 1° 相当于南北差约\u00A0111\u00A0km。</string>
+    <string name="sextant_info_caution">不要用眼睛直视太阳，只看屏幕。镜头也不要长时间对着太阳。</string>
+    <string name="sextant_info_failure">手抖、没对准、在车船上晃动时不准。只有加速度计的手机要拿稳了再记录。</string>
+</resources>
