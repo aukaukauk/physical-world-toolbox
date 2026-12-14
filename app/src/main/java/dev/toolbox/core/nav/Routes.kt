@@ -70,7 +70,6 @@ object Routes {
     const val TRACK = "tool/track"
     const val SUN_MOON = "tool/sun_moon"
     const val SAT_PASS = "tool/sat_pass"
-    const val VEHICLE_PERFORMANCE = "tool/vehicle_performance"
     const val GNSS_TIME = "tool/gnss_time"
     const val NAV_MESSAGE = "tool/nav_message"
     const val DUAL_FREQ = "tool/dual_freq"
@@ -216,7 +215,6 @@ object Routes {
         ToolId.BLE_CS_RANGING -> BLE_CS_RANGING
         ToolId.SEXTANT -> SEXTANT
         ToolId.SAT_PASS -> SAT_PASS
-        ToolId.VEHICLE_PERFORMANCE -> VEHICLE_PERFORMANCE
         ToolId.GNSS_TIME -> GNSS_TIME
         ToolId.NAV_MESSAGE -> NAV_MESSAGE
         ToolId.DUAL_FREQ -> DUAL_FREQ

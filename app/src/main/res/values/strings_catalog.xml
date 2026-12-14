@@ -303,8 +303,6 @@
     <string name="tool_sun_moon_blurb">方位与日出日落</string>
     <string name="tool_sat_pass">空间站过境</string>
     <string name="tool_sat_pass_blurb">何时升起能否看见</string>
-    <string name="tool_vehicle_performance">车辆性能计</string>
-    <string name="tool_vehicle_performance_blurb">零百加速与刹车距离</string>
     <string name="tool_gnss_time">卫星授时</string>
     <string name="tool_gnss_time_blurb">手机时钟差几毫秒</string>
     <string name="tool_nav_message">导航电文</string>
