@@ -13,8 +13,8 @@ import org.junit.Test
 class ToolCatalogTest {
 
     @Test
-    fun `79 tools, one per id`() {
-        assertEquals(79, ToolCatalog.all.size)
+    fun `78 tools, one per id`() {
+        assertEquals(78, ToolCatalog.all.size)
         assertEquals(ToolId.entries.toSet(), ToolCatalog.all.map { it.id }.toSet())
     }
 
@@ -23,7 +23,7 @@ class ToolCatalogTest {
         val expected = mapOf(
             Category.LIGHT_COLOR to 13,
             Category.SOUND to 12,
-            Category.MOTION to 10,
+            Category.MOTION to 9,
             Category.POSITION to 12,
             Category.WIRELESS to 21,
             Category.OTHER to 5,
@@ -44,8 +44,8 @@ class ToolCatalogTest {
     @Test
     fun `tools sit in the category of the hardware they use`() {
         fun category(id: ToolId) = ToolCatalog[id].category
-        // 惯性传感器：水平仪、测高仪从尺寸与角度过来，六分仪从定位过来
-        for (id in listOf(ToolId.LEVEL, ToolId.HEIGHT_METER, ToolId.SEXTANT, ToolId.ATTITUDE, ToolId.G_METER)) {
+        // 惯性传感器：水平仪从尺寸与角度过来，六分仪从定位过来
+        for (id in listOf(ToolId.LEVEL, ToolId.SEXTANT, ToolId.ATTITUDE, ToolId.G_METER)) {
             assertEquals("$id", Category.MOTION, category(id))
         }
         // 指南针、车辆性能计不动
@@ -143,7 +143,7 @@ class ToolCatalogTest {
         fun counts(c: Category) = ToolCatalog.sections(c).map { it.tools.size }
         assertEquals(listOf(5, 8), counts(Category.LIGHT_COLOR))
         assertEquals(listOf(6, 6), counts(Category.SOUND))
-        assertEquals(listOf(4, 3, 3), counts(Category.MOTION))
+        assertEquals(listOf(4, 2, 3), counts(Category.MOTION))
         assertEquals(listOf(2, 7, 3), counts(Category.POSITION))
         assertEquals(listOf(4, 6, 3, 3, 5), counts(Category.WIRELESS))
         assertEquals(listOf(3, 2), counts(Category.OTHER))
@@ -171,7 +171,7 @@ class ToolCatalogTest {
         val string = { id: Int, args: Array<Any> -> String.format(fake.getValue(id), *args) }
         assertEquals("13 个工具 · 5 个测量，8 个发出", ToolCatalog.header(Category.LIGHT_COLOR).format(string))
         assertEquals("12 个工具 · 6 个测量，6 个发出", ToolCatalog.header(Category.SOUND).format(string))
-        assertEquals("10 个工具", ToolCatalog.header(Category.MOTION).format(string))
+        assertEquals("9 个工具", ToolCatalog.header(Category.MOTION).format(string))
         assertEquals("21 个工具", ToolCatalog.header(Category.WIRELESS).format(string))
         assertEquals("12 个工具", ToolCatalog.header(Category.POSITION).format(string))
         assertEquals("5 个工具", ToolCatalog.header(Category.OTHER).format(string))
@@ -181,7 +181,7 @@ class ToolCatalogTest {
     fun `sources behind each category`() {
         assertEquals(listOf(DataSourceId.LIGHT), ToolCatalog.sourcesBehind(Category.LIGHT_COLOR))
         assertEquals(listOf(DataSourceId.MICROPHONE), ToolCatalog.sourcesBehind(Category.SOUND))
-        // 水平仪、测高仪搬过来以后，惯性也列出重力
+        // 水平仪搬过来以后，惯性也列出重力
         assertEquals(
             listOf(
                 DataSourceId.ACCELEROMETER, DataSourceId.LINEAR_ACCELERATION, DataSourceId.GRAVITY,

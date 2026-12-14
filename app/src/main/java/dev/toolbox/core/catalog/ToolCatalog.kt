@@ -177,7 +177,7 @@ object ToolCatalog {
         ),
 
         // ── 惯性 ──
-        // 以加速度计、陀螺仪、重力这组惯性传感器为主。水平仪、测高仪、六分仪量的是手机和重力方向的夹角，和姿态仪是同一组传感器
+        // 以加速度计、陀螺仪、重力这组惯性传感器为主。水平仪、六分仪量的是手机和重力方向的夹角，和姿态仪是同一组传感器
         Tool(
             ToolId.G_METER, R.string.tool_g_meter, R.string.tool_g_meter_blurb, MOTION, M,
             sources = listOf(DataSourceId.ACCELEROMETER),
@@ -210,14 +210,6 @@ object ToolCatalog {
             requires = listOf(anyOf(Hardware.GRAVITY, Hardware.ACCELEROMETER)),
             implemented = true,
             cardName = R.string.tool_level_card,
-        ),
-        // 默认沿手机顶边瞄准；「用相机瞄准」时才要相机权限
-        Tool(
-            ToolId.HEIGHT_METER, R.string.tool_height_meter, R.string.tool_height_meter_blurb, MOTION, M,
-            optionalPermissions = setOf(CAMERA),
-            sources = listOf(DataSourceId.GRAVITY, DataSourceId.ACCELEROMETER),
-            requires = listOf(anyOf(Hardware.GRAVITY, Hardware.ACCELEROMETER)),
-            implemented = true,
         ),
         Tool(
             ToolId.SEXTANT, R.string.tool_sextant, R.string.tool_sextant_blurb, MOTION, M,
@@ -564,11 +556,11 @@ object ToolCatalog {
                     ToolId.G_METER, ToolId.ATTITUDE, ToolId.VIBRATION_SPECTRUM, ToolId.PEDOMETER,
                 ),
             ),
-            // 测高仪、六分仪的相机和六分仪的位置都是用到时才申请，进页面不要权限
+            // 六分仪的相机和位置都是用到时才申请，进页面不要权限
             ToolSection(
                 R.string.section_angle, R.string.section_note_no_permission, null,
                 listOf(
-                    ToolId.LEVEL, ToolId.HEIGHT_METER, ToolId.SEXTANT,
+                    ToolId.LEVEL, ToolId.SEXTANT,
                 ),
             ),
             ToolSection(
@@ -681,7 +673,7 @@ object ToolCatalog {
     fun sourcesBehind(category: Category): List<DataSourceId> = when (category) {
         LIGHT_COLOR -> listOf(DataSourceId.LIGHT)
         SOUND -> listOf(DataSourceId.MICROPHONE)
-        // 水平仪、测高仪、六分仪读的是重力
+        // 水平仪、六分仪读的是重力
         MOTION -> listOf(
             DataSourceId.ACCELEROMETER, DataSourceId.LINEAR_ACCELERATION, DataSourceId.GRAVITY,
             DataSourceId.GYROSCOPE, DataSourceId.ROTATION_VECTOR,

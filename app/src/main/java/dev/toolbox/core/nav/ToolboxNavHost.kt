@@ -58,7 +58,6 @@ import dev.toolbox.feature.gmeter.GMeterRoute
 import dev.toolbox.feature.gnsstime.GnssTimeRoute
 import dev.toolbox.feature.gps.GpsRoute
 import dev.toolbox.feature.hearing.HearingTestRoute
-import dev.toolbox.feature.height.HeightRoute
 import dev.toolbox.feature.hid.HidRoute
 import dev.toolbox.feature.home.HomeRoute
 import dev.toolbox.feature.inputtest.InputTestRoute
@@ -227,7 +226,6 @@ private fun ToolboxNavGraph(navController: NavHostController, spec: PageTransiti
         composable(Routes.FREE_FALL) { entry -> FreeFallRoute(nav = rememberNavigator(navController, entry)) }
         composable(Routes.ELEVATOR) { entry -> ElevatorRoute(nav = rememberNavigator(navController, entry)) }
         composable(Routes.INDOOR_TRACK) { entry -> PdrRoute(nav = rememberNavigator(navController, entry)) }
-        composable(Routes.HEIGHT) { entry -> HeightRoute(nav = rememberNavigator(navController, entry)) }
         composable(Routes.SEXTANT) { entry -> SextantRoute(nav = rememberNavigator(navController, entry)) }
 
         // 定位

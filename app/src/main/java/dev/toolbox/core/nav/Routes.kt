@@ -63,7 +63,6 @@ object Routes {
     const val FREE_FALL = "tool/free_fall"
     const val ELEVATOR = "tool/elevator"
     const val INDOOR_TRACK = "tool/indoor_track"
-    const val HEIGHT = "tool/height"
     const val SEXTANT = "tool/sextant"
 
     // 定位
@@ -191,7 +190,6 @@ object Routes {
         ToolId.PEDOMETER -> PEDOMETER
         ToolId.RULER -> RULER
         ToolId.PROTRACTOR -> PROTRACTOR
-        ToolId.HEIGHT_METER -> HEIGHT
         ToolId.AR_MEASURE -> AR_MEASURE
         ToolId.WIFI_RTT -> WIFI_RTT
         ToolId.UWB_RANGING -> UWB

@@ -84,7 +84,7 @@ class ToolboxTypography internal constructor(
     val readingDim: TextStyle,
     /** 104 / 700。主读数（照度计、声级计）。 */
     val readingHero: TextStyle,
-    /** 96 / 700。v2 新工具页最常见的主读数（色温计、测高仪……）。 */
+    /** 96 / 700。v2 新工具页最常见的主读数（色温计……）。 */
     val readingPanel: TextStyle,
     /** 80 / 700。位数较多的主读数（频闪检测、蜂窝）。v2 稿里曝光表用 88，按这一档或 [readingPanel] 取。 */
     val readingPanelCompact: TextStyle,
