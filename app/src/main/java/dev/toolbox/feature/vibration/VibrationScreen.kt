@@ -40,7 +40,6 @@ import dev.toolbox.ui.components.HeroReading
 import dev.toolbox.ui.components.InfoSheet
 import dev.toolbox.ui.components.InfoSheetRow
 import dev.toolbox.ui.components.InstrumentPanel
-import dev.toolbox.ui.components.NoteBar
 import dev.toolbox.ui.components.NumericText
 import dev.toolbox.ui.components.OptionGroup
 import dev.toolbox.ui.components.ReadingCard
@@ -48,7 +47,6 @@ import dev.toolbox.ui.components.ReadingCardRow
 import dev.toolbox.ui.components.ReadingCardSize
 import dev.toolbox.ui.components.RecordingActionRow
 import dev.toolbox.ui.components.SecondaryActionButton
-import dev.toolbox.ui.components.StatusChip
 import dev.toolbox.ui.components.ToolScaffold
 import dev.toolbox.ui.theme.ToolboxDimens
 import dev.toolbox.ui.theme.ToolboxTheme
@@ -143,6 +141,7 @@ fun VibrationScreen(
                         stringResource(R.string.ui_info_error),
                         stringResource(R.string.vibration_info_error, String.format(Locale.ROOT, "%.2f", resolution)),
                     ),
+                    InfoSheetRow(stringResource(R.string.ui_info_caution), stringResource(R.string.vibration_info_caution)),
                     InfoSheetRow(stringResource(R.string.ui_info_failure), stringResource(R.string.vibration_info_failure)),
                 ),
             )
@@ -157,6 +156,12 @@ fun VibrationScreen(
         SpectrumPanel(state)
         ReadingCardRow {
             ReadingCard(
+                label = stringResource(R.string.vibration_rpm_label),
+                value = spectrum?.dominantHz?.let { VibrationMath.rpm(it).toString() } ?: missing,
+                size = ReadingCardSize.Small,
+                caption = stringResource(R.string.vibration_rpm_unit),
+            )
+            ReadingCard(
                 label = stringResource(R.string.vibration_rms),
                 value = spectrum?.let { stringResource(R.string.vibration_g, VibrationMath.formatG(it.rmsG)) } ?: missing,
                 size = ReadingCardSize.Small,
@@ -166,18 +171,12 @@ fun VibrationScreen(
                 value = spectrum?.let { stringResource(R.string.vibration_g, VibrationMath.formatG(it.peakG)) } ?: missing,
                 size = ReadingCardSize.Small,
             )
-            ReadingCard(
-                label = stringResource(R.string.vibration_limit),
-                value = stringResource(R.string.vibration_hz, VibrationMath.formatWholeHz(nyquist)),
-                size = ReadingCardSize.Small,
-            )
         }
         RateCard(state, onSelectMode, locked = recordingActive)
-        NoteBar(text = stringResource(R.string.vibration_limit_text), label = stringResource(R.string.ui_note_limit))
     }
 }
 
-/** 主读数区：实测采样率、主频大字、转速或提示、频谱柱、坐标。 */
+/** 主读数区：主频大字、没有主频时的原因、频谱柱、坐标。 */
 @Composable
 private fun SpectrumPanel(state: VibrationUiState) {
     val category = Category.MOTION.color
@@ -187,9 +186,6 @@ private fun SpectrumPanel(state: VibrationUiState) {
     val dominant = spectrum?.dominantHz
     val nyquistText = VibrationMath.formatWholeHz(state.nyquistHz)
     InstrumentPanel(category.container, verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        StatusChip(
-            stringResource(R.string.vibration_sampling, spectrum?.let { VibrationMath.formatWholeHz(it.sampleRateHz) } ?: missing),
-        )
         val hzText = dominant?.let(VibrationMath::formatHz) ?: missing
         val description = dominant?.let {
             stringResource(R.string.vibration_reading_description, hzText, VibrationMath.rpm(it))
@@ -202,8 +198,9 @@ private fun SpectrumPanel(state: VibrationUiState) {
                 if (description != null) contentDescription = description
             },
         )
+        // 有主频时不写字；没有时在同一个位置说明原因，位置一直留着，频谱柱不跟着跳
         val line = when {
-            dominant != null -> stringResource(R.string.vibration_rpm, VibrationMath.rpm(dominant))
+            dominant != null -> ""
             spectrum == null -> stringResource(R.string.vibration_collecting, (state.progress * 100).roundToInt())
             spectrum.tooWeak -> stringResource(R.string.vibration_too_weak)
             else -> stringResource(R.string.vibration_no_peak)
@@ -220,25 +217,30 @@ private fun SpectrumPanel(state: VibrationUiState) {
             peak = spectrum?.peakBar ?: -1,
             modifier = Modifier
                 .fillMaxWidth()
-                .height(120.dp)
+                .height(170.dp)
                 .semantics { contentDescription = spectrumDescription },
         )
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
             NumericText(stringResource(R.string.vibration_axis_zero), style = typography.numericAxis, color = category.onContainerSecondary)
+            NumericText(
+                VibrationMath.formatWholeHz(state.nyquistHz / 2),
+                style = typography.numericAxis,
+                color = category.onContainerSecondary,
+            )
             NumericText(stringResource(R.string.vibration_hz, nyquistText), style = typography.numericAxis, color = category.onContainerSecondary)
         }
     }
 }
 
 /**
- * 采样率两档；没有更快的档时第二个灰掉，并说明原因。
- * [locked]（录制中）时没选中的那档灰掉，说明写「录制中不能切换」。
+ * 采样率两档；没有更快的档时第二个灰掉。只有选不了或被系统限速时下面才写一行原因。
+ * [locked]（录制中）时没选中的那档灰掉，原因写「录制中不能切换」。
  */
 @Composable
 private fun RateCard(state: VibrationUiState, onSelectMode: (SamplingMode) -> Unit, locked: Boolean) {
     val colors = ToolboxTheme.colors
     val high = state.highRateHz
-    ControlCard(title = stringResource(R.string.vibration_rate_title)) {
+    ControlCard {
         OptionGroup(
             labels = listOf(
                 stringResource(R.string.vibration_rate_default, state.defaultRateHz),
@@ -257,13 +259,15 @@ private fun RateCard(state: VibrationUiState, onSelectMode: (SamplingMode) -> Un
             locked -> stringResource(R.string.vibration_rate_locked)
             high == null -> stringResource(R.string.vibration_rate_high_unavailable, state.defaultRateHz)
             state.rateCapped && measured != null -> stringResource(R.string.vibration_capped, VibrationMath.formatWholeHz(measured))
-            else -> stringResource(R.string.vibration_rate_high_hint)
+            else -> null
         }
-        Text(
-            text = caption,
-            style = ToolboxTheme.typography.label,
-            color = if (state.rateCapped && !locked) colors.alert else colors.inkSecondary,
-        )
+        if (caption != null) {
+            Text(
+                text = caption,
+                style = ToolboxTheme.typography.label,
+                color = if (state.rateCapped && !locked) colors.alert else colors.inkSecondary,
+            )
+        }
     }
 }
 

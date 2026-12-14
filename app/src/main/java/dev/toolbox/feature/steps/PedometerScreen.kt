@@ -42,7 +42,6 @@ import dev.toolbox.ui.components.HeroReading
 import dev.toolbox.ui.components.InfoSheet
 import dev.toolbox.ui.components.InfoSheetRow
 import dev.toolbox.ui.components.InstrumentPanel
-import dev.toolbox.ui.components.NoteBar
 import dev.toolbox.ui.components.NumericText
 import dev.toolbox.ui.components.PanelSwap
 import dev.toolbox.ui.components.PrimaryActionButton
@@ -50,7 +49,6 @@ import dev.toolbox.ui.components.ReadingCard
 import dev.toolbox.ui.components.ReadingCardRow
 import dev.toolbox.ui.components.ReadingCardSize
 import dev.toolbox.ui.components.SecondaryActionButton
-import dev.toolbox.ui.components.StatusChip
 import dev.toolbox.ui.components.StepperRow
 import dev.toolbox.ui.components.ToolActionRow
 import dev.toolbox.ui.components.ToolScaffold
@@ -142,6 +140,7 @@ fun PedometerScreen(
                     InfoSheetRow(stringResource(R.string.ui_info_measures), stringResource(R.string.steps_info_what)),
                     InfoSheetRow(stringResource(R.string.ui_info_range), stringResource(R.string.steps_info_range)),
                     InfoSheetRow(stringResource(R.string.ui_info_error), stringResource(R.string.steps_info_error)),
+                    InfoSheetRow(stringResource(R.string.ui_note_limit), stringResource(R.string.steps_limit_text)),
                     InfoSheetRow(stringResource(R.string.ui_info_failure), stringResource(R.string.steps_info_failure)),
                 ),
             )
@@ -155,7 +154,7 @@ fun PedometerScreen(
             state.failure -> StepsPanelKind.FAILURE
             else -> StepsPanelKind.STEPS
         }
-        PanelSwap(target = StepsPanelTarget(panel, permission, snap, state.strideCm), key = { it.kind }) { shown ->
+        PanelSwap(target = StepsPanelTarget(panel, permission, snap), key = { it.kind }) { shown ->
             when (shown.kind) {
                 StepsPanelKind.PROMPT -> PermissionPrompt(
                     state = shown.permission,
@@ -175,10 +174,19 @@ fun PedometerScreen(
                     )
                     PrimaryActionButton(text = stringResource(R.string.steps_retry), onClick = onRetry, modifier = Modifier.fillMaxWidth())
                 }
-                StepsPanelKind.STEPS -> StepsPanel(shown.snapshot, shown.strideCm)
+                StepsPanelKind.STEPS -> StepsPanel(shown.snapshot)
             }
         }
         ReadingCardRow {
+            ReadingCard(
+                label = stringResource(R.string.steps_distance_label),
+                value = if (counting && snap.hasReading) {
+                    distanceText(StepTracker.distanceMeters(snap.steps, state.strideCm))
+                } else {
+                    missing
+                },
+                size = ReadingCardSize.Small,
+            )
             ReadingCard(
                 label = stringResource(R.string.steps_cadence),
                 value = snap.cadence?.takeIf { counting }?.roundToInt()?.toString() ?: missing,
@@ -190,13 +198,6 @@ fun PedometerScreen(
                 value = if (counting && snap.hasReading) StepTracker.formatDuration(snap.elapsedNanos) else missing,
                 size = ReadingCardSize.Small,
             )
-            ReadingCard(
-                label = stringResource(R.string.steps_source),
-                value = stringResource(R.string.steps_source_counter),
-                size = ReadingCardSize.Small,
-                numeric = false,
-                caption = if (state.hasDetector) stringResource(R.string.steps_source_detector) else null,
-            )
         }
         ControlCard {
             StepperRow(
@@ -206,9 +207,9 @@ fun PedometerScreen(
                 onIncrement = { onStride(1) },
                 canDecrement = state.canDecreaseStride,
                 canIncrement = state.canIncreaseStride,
+                valueStyle = typography.readingCard,
             )
         }
-        NoteBar(text = stringResource(R.string.steps_limit_text), label = stringResource(R.string.ui_note_limit))
     }
 }
 
@@ -220,47 +221,42 @@ private data class StepsPanelTarget(
     val kind: StepsPanelKind,
     val permission: PermissionUiState,
     val snapshot: StepSnapshot,
-    val strideCm: Int,
 )
 
-/** 主读数区：在数哪一段、步数大字、估算距离、最近 24 分钟每分钟的步数。 */
+/** 主读数区：步数大字、还没有读数时的说明、最近 24 分钟每分钟的步数。在数哪一段只读给读屏听。 */
 @Composable
-private fun StepsPanel(snap: StepSnapshot, strideCm: Int) {
+private fun StepsPanel(snap: StepSnapshot) {
     val category = Category.MOTION.color
     val typography = ToolboxTheme.typography
     InstrumentPanel(category.container, verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        StatusChip(
-            stringResource(
-                when (snap.mode) {
-                    StepMode.FREE -> R.string.steps_mode_free
-                    StepMode.WALKING -> R.string.steps_mode_walking
-                    StepMode.DONE -> R.string.steps_mode_done
-                },
-            ),
+        val mode = stringResource(
+            when (snap.mode) {
+                StepMode.FREE -> R.string.steps_mode_free
+                StepMode.WALKING -> R.string.steps_mode_walking
+                StepMode.DONE -> R.string.steps_mode_done
+            },
         )
         val stepsText = if (snap.hasReading) StepTracker.formatSteps(snap.steps) else stringResource(R.string.value_missing)
-        val description = stringResource(R.string.steps_reading_description, stepsText)
+        val description = stringResource(R.string.steps_reading_description, mode, stepsText)
         HeroReading(
             value = stepsText,
             unit = stringResource(R.string.unit_steps),
             style = typography.readingPanelCompact,
             modifier = Modifier.semantics(mergeDescendants = true) { contentDescription = description },
         )
-        Text(
-            text = if (snap.hasReading) {
-                stringResource(R.string.steps_distance, StepTracker.formatStride(strideCm), distanceText(StepTracker.distanceMeters(snap.steps, strideCm)))
-            } else {
-                stringResource(R.string.steps_waiting)
-            },
-            style = typography.bodyStrong,
-            color = category.onContainerSecondary,
-        )
+        if (!snap.hasReading) {
+            Text(
+                text = stringResource(R.string.steps_waiting),
+                style = typography.bodyStrong,
+                color = category.onContainerSecondary,
+            )
+        }
         val barsDescription = stringResource(R.string.steps_bars_description)
         MinuteBars(
             bars = snap.minuteBars,
             modifier = Modifier
                 .fillMaxWidth()
-                .height(90.dp)
+                .height(130.dp)
                 .semantics { contentDescription = barsDescription },
         )
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {

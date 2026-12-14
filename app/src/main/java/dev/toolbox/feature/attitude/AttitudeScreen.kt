@@ -6,14 +6,13 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.CornerRadius
@@ -23,6 +22,8 @@ import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.drawText
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import dev.toolbox.R
@@ -34,13 +35,11 @@ import dev.toolbox.ui.color
 import dev.toolbox.ui.components.InfoSheet
 import dev.toolbox.ui.components.InfoSheetRow
 import dev.toolbox.ui.components.InstrumentPanel
-import dev.toolbox.ui.components.NoteBar
 import dev.toolbox.ui.components.PrimaryActionButton
 import dev.toolbox.ui.components.ReadingCard
 import dev.toolbox.ui.components.ReadingCardRow
 import dev.toolbox.ui.components.ReadingCardSize
 import dev.toolbox.ui.components.SecondaryActionButton
-import dev.toolbox.ui.components.StatusChip
 import dev.toolbox.ui.components.ToolActionRow
 import dev.toolbox.ui.components.ToolScaffold
 import dev.toolbox.ui.theme.ToolboxDimens
@@ -120,6 +119,7 @@ fun AttitudeScreen(
                 closeContentDescription = stringResource(R.string.attitude_close_info),
                 rows = listOf(
                     InfoSheetRow(stringResource(R.string.ui_info_measures), stringResource(R.string.attitude_info_what)),
+                    InfoSheetRow(stringResource(R.string.ui_note_reference), stringResource(R.string.attitude_reference)),
                     InfoSheetRow(stringResource(R.string.ui_info_range), stringResource(R.string.attitude_info_range)),
                     InfoSheetRow(stringResource(R.string.ui_info_error), stringResource(R.string.attitude_info_error)),
                     InfoSheetRow(stringResource(R.string.ui_info_failure), stringResource(R.string.attitude_info_failure)),
@@ -138,8 +138,7 @@ fun AttitudeScreen(
         InstrumentPanel(category.container) {
             Horizon(
                 horizon = horizon,
-                // 接近竖直时不另外提示：横滚、航向已经显示「—」，原因写在说明卡里
-                status = if (a == null) stringResource(R.string.attitude_waiting) else null,
+                // 等待读数、接近竖直时都不另外提示：下面三格已经显示「—」，原因写在说明卡里
                 description = if (a == null) {
                     stringResource(R.string.attitude_horizon_description)
                 } else {
@@ -168,22 +167,26 @@ fun AttitudeScreen(
                 size = ReadingCardSize.Small,
             )
         }
-        NoteBar(text = stringResource(R.string.attitude_reference), label = stringResource(R.string.ui_note_reference))
     }
 }
 
 /**
  * 人工地平线：深色地面、白色天空，按横滚反向转、按俯仰上下移（每度 4 dp），中间固定一个分类色的「飞机」。
- * 姿态在绘制阶段读取，每帧只重画，不重组。尺寸按原型：高 300、圆角 26，横条 140 × 6，圆点直径 18。
+ * 地平线上下每 10° 一道俯仰刻度，跟着地平线一起转、一起移。
+ * 姿态在绘制阶段读取，每帧只重画，不重组。尺寸：高 [HorizonHeight]、圆角 26，横条 140 × 6，圆点直径 18。
  */
 @Composable
-private fun Horizon(horizon: () -> Attitude?, status: String?, description: String) {
+private fun Horizon(horizon: () -> Attitude?, description: String) {
     val colors = ToolboxTheme.colors
     val accent = Category.MOTION.color.container
+    val measurer = rememberTextMeasurer()
+    val labelStyle = ToolboxTheme.typography.numericAxis
+    // 刻度上的数字只有三种，量一次
+    val labels = remember(measurer, labelStyle) { LadderDegrees.map { measurer.measure(it.toString(), labelStyle) } }
     Box(
         Modifier
             .fillMaxWidth()
-            .height(300.dp)
+            .height(HorizonHeight)
             .clip(ToolboxTheme.shapes.viewfinder)
             .background(colors.inkFill),
     ) {
@@ -202,6 +205,19 @@ private fun Horizon(horizon: () -> Attitude?, status: String?, description: Stri
                 rotate(-a.roll, pivot = c) {
                     val line = c.y + shift
                     drawRect(colors.card, topLeft = Offset(c.x - reach, line - reach * 2), size = Size(reach * 2, reach * 2))
+                    // 俯仰刻度：天空里用深色，地面里用浅色
+                    val half = 28.dp.toPx()
+                    val stroke = 2.dp.toPx()
+                    val gap = 8.dp.toPx()
+                    LadderDegrees.forEachIndexed { i, degrees ->
+                        val label = labels[i]
+                        for (side in intArrayOf(-1, 1)) {
+                            val y = line + side * degrees * perDegree
+                            val color = (if (side < 0) colors.ink else colors.card).copy(alpha = 0.35f)
+                            drawRect(color, topLeft = Offset(c.x - half, y - stroke / 2), size = Size(half * 2, stroke))
+                            drawText(label, color = color, topLeft = Offset(c.x + half + gap, y - label.size.height / 2f))
+                        }
+                    }
                 }
             }
             val bar = Size(140.dp.toPx(), 6.dp.toPx())
@@ -213,18 +229,13 @@ private fun Horizon(horizon: () -> Attitude?, status: String?, description: Stri
             )
             drawCircle(accent, radius = 9.dp.toPx(), center = c)
         }
-        if (status != null) {
-            StatusChip(
-                text = status,
-                modifier = Modifier
-                    .align(Alignment.TopStart)
-                    .padding(14.dp),
-                containerColor = accent,
-                contentColor = colors.ink,
-            )
-        }
     }
 }
+
+private val HorizonHeight = 340.dp
+
+/** 俯仰刻度画在地平线上下各这几度。 */
+private val LadderDegrees = intArrayOf(10, 20, 30)
 
 // ── 预览 ──
 
