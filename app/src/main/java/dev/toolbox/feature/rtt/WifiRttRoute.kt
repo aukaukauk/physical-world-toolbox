@@ -2,15 +2,10 @@ package dev.toolbox.feature.rtt
 
 import android.os.Build
 import androidx.annotation.StringRes
-import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
@@ -32,12 +27,15 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import dev.toolbox.R
@@ -53,11 +51,10 @@ import dev.toolbox.core.source.wifi.RttResultStatus
 import dev.toolbox.core.source.wifi.WifiBand
 import dev.toolbox.core.source.wifi.WifiRttRanger
 import dev.toolbox.ui.color
-import dev.toolbox.ui.components.ChartCard
-import dev.toolbox.ui.components.ChartLegend
 import dev.toolbox.ui.components.ChartLines
 import dev.toolbox.ui.components.ChartRange
-import dev.toolbox.ui.components.ChipTone
+import dev.toolbox.ui.components.ControlCard
+import dev.toolbox.ui.components.FollowedBy
 import dev.toolbox.ui.components.HeroReading
 import dev.toolbox.ui.components.InfoSheet
 import dev.toolbox.ui.components.InfoSheetRow
@@ -71,8 +68,6 @@ import dev.toolbox.ui.components.ReadingCard
 import dev.toolbox.ui.components.ReadingCardRow
 import dev.toolbox.ui.components.ReadingCardSize
 import dev.toolbox.ui.components.SecondaryActionButton
-import dev.toolbox.ui.components.StatusChip
-import dev.toolbox.ui.components.Tag
 import dev.toolbox.ui.components.TimeSeriesBuffer
 import dev.toolbox.ui.components.TimeSeriesChart
 import dev.toolbox.ui.components.ToolActionRow
@@ -104,8 +99,8 @@ fun WifiRttRoute(nav: AppNavigator) {
 }
 
 /**
- * Wi-Fi RTT 测距页面（无状态）：主读数（选中路由器的距离中位数）、最近一次 / 信号 / 成功次数、距离曲线、
- * 周围的路由器（支持的可以点选）、说明条。
+ * Wi-Fi RTT 测距页面（无状态）：主读数（选中路由器的距离中位数）、最近一次 / 标准差 / 成功率、距离曲线、
+ * 周围的路由器（支持的可以点选）。用法、限制都在说明卡里，页面上不放说明条。
  */
 @Composable
 fun WifiRttScreen(
@@ -152,9 +147,15 @@ fun WifiRttScreen(
                 closeContentDescription = stringResource(R.string.rtt_close_info),
                 rows = listOf(
                     InfoSheetRow(stringResource(R.string.ui_info_measures), stringResource(R.string.rtt_info_measures)),
+                    InfoSheetRow(stringResource(R.string.ui_note_usage), stringResource(R.string.rtt_info_usage, state.maxPeers)),
                     InfoSheetRow(stringResource(R.string.ui_info_range), stringResource(R.string.rtt_info_range)),
                     InfoSheetRow(stringResource(R.string.ui_info_error), stringResource(R.string.rtt_info_error)),
                     InfoSheetRow(stringResource(R.string.ui_info_failure), stringResource(R.string.rtt_info_failure)),
+                    InfoSheetRow(stringResource(R.string.ui_note_reference), stringResource(R.string.rtt_note_reference)),
+                    InfoSheetRow(
+                        stringResource(R.string.ui_note_limit),
+                        stringResource(if (state.throttled) R.string.rtt_note_limit else R.string.rtt_note_limit_unthrottled),
+                    ),
                 ),
             )
         },
@@ -168,54 +169,61 @@ fun WifiRttScreen(
             block == RttBlock.WIFI_OFF -> RttPanel.WIFI_OFF
             block == RttBlock.LOCATION_OFF -> RttPanel.LOCATION_OFF
             block == RttBlock.UNAVAILABLE -> RttPanel.UNAVAILABLE
+            // 扫描结果已经有了、里面没有一台支持测距的：直接写明，不留一个永远是「—」的读数
+            block == RttBlock.NONE && state.supportedCount == 0 && state.resultAgeSeconds != null -> RttPanel.NONE_SUPPORTED
             else -> RttPanel.HERO
         }
-        PanelSwap(target = RttPanelTarget(panel, permission, state), key = { it.kind }) { shown ->
-            when (shown.kind) {
-                RttPanel.UNSUPPORTED -> BlockedPanel(R.string.rtt_blocked_unsupported, R.string.rtt_blocked_unsupported_hint)
-                RttPanel.PROMPT -> PermissionPrompt(
-                    state = shown.permission,
-                    rationale = stringResource(
-                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) R.string.rtt_rationale else R.string.rtt_rationale_legacy,
-                    ),
-                    onAction = onPermissionAction,
-                    containerColor = category.container,
+        // 这一轮没测到、路由器不见了：读数区下面展开一条深色提示写明原因；平时读数区外不放说明文字
+        FollowedBy(
+            value = warningText(state).takeIf { panel == RttPanel.HERO },
+            gap = ToolboxDimens.SectionGapCompact,
+            above = {
+                PanelSwap(target = RttPanelTarget(panel, permission, state), key = { it.kind }) { shown ->
+                    when (shown.kind) {
+                        RttPanel.UNSUPPORTED -> BlockedPanel(R.string.rtt_blocked_unsupported, R.string.rtt_blocked_unsupported_hint)
+                        RttPanel.PROMPT -> PermissionPrompt(
+                            state = shown.permission,
+                            rationale = stringResource(
+                                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                                    R.string.rtt_rationale
+                                } else {
+                                    R.string.rtt_rationale_legacy
+                                },
+                            ),
+                            onAction = onPermissionAction,
+                            containerColor = category.container,
+                        )
+                        RttPanel.WIFI_OFF -> BlockedPanel(R.string.rtt_blocked_wifi_off, R.string.rtt_blocked_wifi_off_hint)
+                        RttPanel.LOCATION_OFF -> BlockedPanel(R.string.rtt_blocked_location_off, R.string.rtt_blocked_location_off_hint)
+                        RttPanel.UNAVAILABLE -> BlockedPanel(R.string.rtt_blocked_unavailable, R.string.rtt_blocked_unavailable_hint)
+                        RttPanel.NONE_SUPPORTED -> BlockedPanel(R.string.rtt_blocked_none, R.string.rtt_blocked_none_hint)
+                        RttPanel.HERO -> HeroPanel(shown.state)
+                    }
+                }
+            },
+            below = {
+                NoteBar(
+                    text = it,
+                    tone = NoteTone.Caution,
+                    modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
                 )
-                RttPanel.WIFI_OFF -> BlockedPanel(R.string.rtt_blocked_wifi_off, R.string.rtt_blocked_wifi_off_hint)
-                RttPanel.LOCATION_OFF -> BlockedPanel(R.string.rtt_blocked_location_off, R.string.rtt_blocked_location_off_hint)
-                RttPanel.UNAVAILABLE -> BlockedPanel(R.string.rtt_blocked_unavailable, R.string.rtt_blocked_unavailable_hint)
-                RttPanel.HERO -> HeroPanel(shown.state)
-            }
-        }
+            },
+        )
         if (block != RttBlock.UNSUPPORTED) {
             Tiles(state.focus)
-            // 路由器列表授权后才有：和上面的曲线卡分成一组，展开 / 收起时连同间距一起长出来，下面的说明条平滑让位
-            Column {
-                HistoryCard(state.focus)
-                AnimatedVisibility(
-                    visible = permission.isReady,
-                    enter = ToolboxTheme.motion.expandEnter(),
-                    exit = ToolboxTheme.motion.collapseExit(),
-                ) {
-                    Box(Modifier.padding(top = ToolboxDimens.SectionGapCompact)) { AccessPointCard(state, onSelect) }
-                }
-            }
+            // 路由器列表授权、扫到以后才有：跟在曲线卡下面，出现 / 消失时连同间距一起展开、收起
+            FollowedBy(
+                value = state.rows.takeIf { permission.isReady && it.isNotEmpty() },
+                gap = ToolboxDimens.SectionGapCompact,
+                above = { HistoryCard(state.focus) },
+                below = { AccessPointCard(it, state.hiddenUnsupported, onSelect) },
+            )
         }
-        NoteBar(stringResource(R.string.rtt_note_reference), label = stringResource(R.string.ui_note_reference))
-        NoteBar(
-            text = stringResource(if (state.throttled) R.string.rtt_note_limit else R.string.rtt_note_limit_unthrottled),
-            label = stringResource(R.string.ui_note_limit),
-        )
-        NoteBar(
-            text = stringResource(R.string.rtt_note_caution),
-            label = stringResource(R.string.ui_note_caution),
-            tone = NoteTone.Caution,
-        )
     }
 }
 
 /** 主读数区放什么。 */
-private enum class RttPanel { UNSUPPORTED, PROMPT, WIFI_OFF, LOCATION_OFF, UNAVAILABLE, HERO }
+private enum class RttPanel { UNSUPPORTED, PROMPT, WIFI_OFF, LOCATION_OFF, UNAVAILABLE, NONE_SUPPORTED, HERO }
 
 /** 主读数区换内容时带上画这一份要用的数据，退场的那份照旧画旧的。 */
 private data class RttPanelTarget(val kind: RttPanel, val permission: PermissionUiState, val state: WifiRttUiState)
@@ -230,66 +238,32 @@ private fun BlockedPanel(@StringRes title: Int, @StringRes hint: Int) {
     }
 }
 
+/** 主读数区：只有选中路由器的距离（最近几次的中位数）；还没测到是「—」。测的是哪一台看下面列表里衬底的那一行。 */
 @Composable
 private fun HeroPanel(state: WifiRttUiState) {
-    val category = Category.WIRELESS.color
-    val colors = ToolboxTheme.colors
-    val typography = ToolboxTheme.typography
-    val missing = stringResource(R.string.value_missing)
-    val focus = state.focus
-    val name = focus?.let { it.ssid ?: stringResource(R.string.rtt_hidden_ap) }
-    val focusRow = state.rows.firstOrNull { it.focused }
-    InstrumentPanel(containerColor = category.container, verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Row(
-            Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            StatusChip(stringResource(if (focusRow?.az == true) R.string.rtt_chip_az else R.string.rtt_chip_mc))
-            Spacer(Modifier.weight(1f))
-            val status = when {
-                state.running -> R.string.rtt_chip_running
-                focus != null && focus.rounds > 0 -> R.string.rtt_chip_stopped
-                else -> R.string.rtt_chip_idle
-            }
-            StatusChip(stringResource(status), tone = ChipTone.Track)
-        }
-        val value = formatMeters(focus?.medianM) ?: missing
+    InstrumentPanel(containerColor = Category.WIRELESS.color.container) {
+        val value = formatMeters(state.focus?.medianM) ?: stringResource(R.string.value_missing)
         val description = stringResource(R.string.rtt_hero_description, value)
         HeroReading(
             value = value,
             unit = stringResource(R.string.rtt_unit_m),
-            style = typography.readingPanel,
+            style = ToolboxTheme.typography.readingPanel,
             modifier = Modifier.clearAndSetSemantics { contentDescription = description },
         )
-        val subtitle = when {
-            focus == null -> null
-            focus.medianM != null && focus.stdDevM != null ->
-                stringResource(R.string.rtt_sd_to, formatMeters(focus.stdDevM) ?: missing, name!!)
-            else -> stringResource(R.string.rtt_to, name!!)
-        }
-        if (subtitle != null) {
-            Text(subtitle, style = typography.bodyStrong, color = category.onContainerSecondary, maxLines = 2, overflow = TextOverflow.Ellipsis)
-        }
-        val hint = heroHint(state)
-        if (hint != null) Text(hint, style = typography.label, color = colors.ink)
     }
 }
 
-/** 主读数下面的一行小字：用了几次的中位数，或者为什么还没有读数。 */
+/** 读数区下面那条提示的文字：正在测、却一直没有读数时的原因。有读数、没在测时没有。 */
 @Composable
-private fun heroHint(state: WifiRttUiState): String? {
+private fun warningText(state: WifiRttUiState): String? {
     val focus = state.focus
     return when {
-        state.block == null -> stringResource(R.string.rtt_hint_loading)
-        focus == null -> stringResource(R.string.rtt_hint_none)
-        focus.medianM != null -> stringResource(R.string.rtt_median_of, focus.medianCount)
-        !state.running -> stringResource(R.string.rtt_hint_start)
+        focus == null || focus.medianM != null || !state.running -> null
         state.failure != null -> stringResource(failureText(state.failure))
         focus.lastStatus == RttResultStatus.NOT_IN_SCAN -> stringResource(R.string.rtt_hint_gone)
         focus.lastStatus == RttResultStatus.NOT_SUPPORTED_BY_AP -> stringResource(R.string.rtt_hint_not_supported)
         focus.lastStatus == RttResultStatus.FAIL -> stringResource(R.string.rtt_hint_failed)
-        else -> stringResource(R.string.rtt_hint_waiting)
+        else -> null
     }
 }
 
@@ -313,8 +287,8 @@ private fun Tiles(focus: RttFocus?) {
             size = ReadingCardSize.Small,
         )
         ReadingCard(
-            label = stringResource(R.string.rtt_tile_rssi),
-            value = focus?.rssiDbm?.let { stringResource(R.string.rtt_dbm, signed(it)) } ?: missing,
+            label = stringResource(R.string.rtt_tile_std_dev),
+            value = formatMeters(focus?.stdDevM)?.let { stringResource(R.string.rtt_meters, it) } ?: missing,
             size = ReadingCardSize.Small,
         )
         val ok = focus?.successful
@@ -327,19 +301,18 @@ private fun Tiles(focus: RttFocus?) {
     }
 }
 
-/** 选中路由器最近 60 秒的距离（每次的原始值，不平滑）。 */
+/** 选中路由器最近 60 秒的距离（每次的原始值，不平滑），不带标题：单位和时间范围写在曲线下面那一行。 */
 @Composable
 private fun HistoryCard(focus: RttFocus?) {
+    val colors = ToolboxTheme.colors
+    val typography = ToolboxTheme.typography
     val points = focus?.history.orEmpty()
     val buffer = remember(focus?.bssid) { TimeSeriesBuffer(capacity = HISTORY_CAPACITY) }
     LaunchedEffect(buffer, points) {
         buffer.replaceAll(points.size, { points[it].timeMillis }, { _, i -> points[i].distanceM })
     }
     val name = focus?.let { it.ssid ?: stringResource(R.string.rtt_hidden_ap) } ?: stringResource(R.string.value_missing)
-    ChartCard(
-        title = stringResource(R.string.rtt_chart_title),
-        legend = { ChartLegend(stringResource(R.string.rtt_chart_legend), line = ChartLines.primary) },
-    ) {
+    ControlCard {
         TimeSeriesChart(
             data = buffer,
             lines = listOf(ChartLines.primary),
@@ -348,83 +321,41 @@ private fun HistoryCard(focus: RttFocus?) {
             range = ChartRange.Auto(minSpan = 2f, includeZero = true),
             referenceLines = listOf(0f),
             yLabels = { formatMeters(it.toDouble()) ?: "" },
-            emptyText = stringResource(R.string.ui_chart_no_data),
+            // 还没有点时留着同样大的空白，不写占位的话
+            emptyText = null,
             height = 90.dp,
         )
+        Row(
+            modifier = Modifier.fillMaxWidth().clearAndSetSemantics { },
+            horizontalArrangement = Arrangement.SpaceBetween,
+        ) {
+            listOf(R.string.rtt_axis_start, R.string.rtt_axis_unit, R.string.rtt_axis_now).forEach {
+                NumericText(stringResource(it), style = typography.numericAxis, color = colors.inkSecondary)
+            }
+        }
     }
 }
 
 /** 曲线缓冲容量：60 秒、每秒一个点，留些余量。 */
 private const val HISTORY_CAPACITY = 128
 
-/** 白卡片：圆角 28、内边距 16、块间距 10（和别的工具页一致）。 */
+/** 周围的路由器（不写标题）：支持测距的在前，可以点选；末尾一行写还有几个不支持的没列出。 */
 @Composable
-private fun WhiteCard(content: @Composable () -> Unit) {
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(ToolboxTheme.shapes.tile)
-            .background(ToolboxTheme.colors.card)
-            .padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp),
-    ) { content() }
-}
-
-@OptIn(ExperimentalLayoutApi::class)
-@Composable
-private fun AccessPointCard(state: WifiRttUiState, onSelect: (String) -> Unit) {
-    val colors = ToolboxTheme.colors
-    val typography = ToolboxTheme.typography
-    WhiteCard {
-        FlowRow(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalArrangement = Arrangement.spacedBy(2.dp),
-            itemVerticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text(stringResource(R.string.rtt_list_title), style = typography.cardTitle, color = colors.ink)
-            Text(stringResource(R.string.rtt_list_caption), style = typography.label, color = colors.inkSecondary)
-        }
-        val status = scanStatusText(state)
-        if (status.isNotEmpty()) Text(status, style = typography.label, color = colors.inkSecondary)
-        when {
-            state.block == null -> Text(stringResource(R.string.rtt_hint_loading), style = typography.note, color = colors.inkSecondary)
-            state.rows.isEmpty() -> Text(stringResource(R.string.rtt_list_no_aps), style = typography.note, color = colors.inkSecondary)
-            else -> {
-                if (state.supportedCount == 0) {
-                    Text(stringResource(R.string.rtt_list_empty), style = typography.note, color = colors.ink)
-                } else if (state.supportedCount > 1) {
-                    Text(stringResource(R.string.rtt_list_hint_select, state.maxPeers), style = typography.label, color = colors.inkSecondary)
-                }
-                state.rows.forEach { row -> key(row.bssid) { AccessPointRow(row, onSelect) } }
-                if (state.hiddenUnsupported > 0) {
-                    Text(stringResource(R.string.rtt_list_more, state.hiddenUnsupported), style = typography.label, color = colors.inkSecondary)
-                }
-            }
+private fun AccessPointCard(rows: List<RttApRow>, hiddenUnsupported: Int, onSelect: (String) -> Unit) {
+    ControlCard(description = stringResource(R.string.rtt_list_title)) {
+        rows.forEachIndexed { index, row -> key(row.bssid) { AccessPointRow(row, separated = index > 0, onSelect = onSelect) } }
+        if (hiddenUnsupported > 0) {
+            Text(
+                stringResource(R.string.rtt_list_more, hiddenUnsupported),
+                style = ToolboxTheme.typography.label,
+                color = ToolboxTheme.colors.inkSecondary,
+            )
         }
     }
 }
 
-/** 扫描情况的一行字：结果多旧、是否在扫描、下一次什么时候、被系统拒绝了没有。 */
 @Composable
-private fun scanStatusText(state: WifiRttUiState): String {
-    if (state.block == null || state.block == RttBlock.WIFI_OFF || state.block == RttBlock.LOCATION_OFF) return ""
-    val parts = ArrayList<String>()
-    val age = state.resultAgeSeconds
-    when {
-        state.scanning -> parts += stringResource(R.string.rtt_status_scanning)
-        age != null -> parts += if (age < 120L) stringResource(R.string.rtt_status_age, age) else stringResource(R.string.rtt_status_age_minutes, age / 60L)
-        else -> parts += stringResource(R.string.rtt_status_no_results)
-    }
-    if (state.scanRefused) parts += stringResource(R.string.rtt_status_refused)
-    val next = state.nextScanSeconds
-    if (!state.scanning && next != null && next > 0L) parts += stringResource(R.string.rtt_status_next, next)
-    return parts.joinToString(" · ")
-}
-
-@OptIn(ExperimentalLayoutApi::class)
-@Composable
-private fun AccessPointRow(row: RttApRow, onSelect: (String) -> Unit) {
+private fun AccessPointRow(row: RttApRow, separated: Boolean, onSelect: (String) -> Unit) {
     val colors = ToolboxTheme.colors
     val typography = ToolboxTheme.typography
     val missing = stringResource(R.string.value_missing)
@@ -433,21 +364,22 @@ private fun AccessPointRow(row: RttApRow, onSelect: (String) -> Unit) {
         row.band?.let { stringResource(bandLabel(it)) },
         row.channel?.let { stringResource(R.string.rtt_row_channel, it) },
         stringResource(R.string.rtt_row_rssi, signed(row.rssiDbm)),
+        stringResource(R.string.rtt_row_az).takeIf { row.az },
     ).joinToString(" · ")
-    val right = when (row.ranging) {
-        RowRanging.OK -> formatMeters(row.distanceM)?.let { stringResource(R.string.rtt_meters, it) } ?: missing
-        RowRanging.WAITING -> stringResource(R.string.rtt_row_waiting)
-        RowRanging.FAILED -> stringResource(R.string.rtt_row_failed)
-        RowRanging.GONE -> stringResource(R.string.rtt_row_gone)
-        RowRanging.IDLE -> missing
+    val right = when {
+        !row.supported -> stringResource(R.string.rtt_row_unsupported)
+        row.ranging == RowRanging.OK -> formatMeters(row.distanceM)?.let { stringResource(R.string.rtt_meters, it) } ?: missing
+        row.ranging == RowRanging.FAILED -> stringResource(R.string.rtt_row_failed)
+        row.ranging == RowRanging.GONE -> stringResource(R.string.rtt_row_gone)
+        else -> missing
     }
-    val tags = listOfNotNull(
-        stringResource(if (row.supported) R.string.rtt_tag_supported else R.string.rtt_tag_unsupported),
-        stringResource(R.string.rtt_tag_az).takeIf { row.az },
-        stringResource(R.string.rtt_tag_focused).takeIf { row.focused },
-    )
     val bssid = row.bssid.uppercase()
-    val description = stringResource(R.string.rtt_row_description, name, right, (listOf(details) + tags + bssid).joinToString("，"))
+    val description = stringResource(
+        R.string.rtt_row_description,
+        name,
+        right,
+        listOfNotNull(details, stringResource(R.string.rtt_row_focused).takeIf { row.focused }, bssid).joinToString("，"),
+    )
     val selectLabel = stringResource(R.string.rtt_row_select)
     val divider = colors.background
     // 选中的一行用分类色衬底；所有行留一样的内边距，选中时版式不跳
@@ -455,7 +387,7 @@ private fun AccessPointRow(row: RttApRow, onSelect: (String) -> Unit) {
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .drawBehind { drawRect(divider, Offset.Zero, Size(size.width, 2.dp.toPx())) }
+            .drawBehind { if (separated) drawRect(divider, Offset.Zero, Size(size.width, 2.dp.toPx())) }
             .padding(top = 4.dp)
             .heightIn(min = 48.dp)
             .then(if (row.supported) Modifier.pressable(onClickLabel = selectLabel) { onSelect(row.bssid) } else Modifier)
@@ -489,14 +421,7 @@ private fun AccessPointRow(row: RttApRow, onSelect: (String) -> Unit) {
             )
         }
         Text(details, style = typography.label, color = colors.inkSecondary)
-        FlowRow(
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
-            verticalArrangement = Arrangement.spacedBy(4.dp),
-            itemVerticalAlignment = Alignment.CenterVertically,
-        ) {
-            NumericText(bssid, style = typography.numericCaption, color = colors.inkSecondary, autoShrink = false)
-            tags.forEach { Tag(it, compact = true) }
-        }
+        NumericText(bssid, style = typography.numericCaption, color = colors.inkSecondary, autoShrink = false)
     }
 }
 

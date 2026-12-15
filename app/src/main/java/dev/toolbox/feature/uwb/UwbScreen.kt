@@ -5,12 +5,12 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.input.InputTransformation
@@ -39,8 +39,10 @@ import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
@@ -62,8 +64,8 @@ import dev.toolbox.core.permission.PermissionStatus
 import dev.toolbox.core.permission.PermissionUiState
 import dev.toolbox.core.permission.rememberPermissionGate
 import dev.toolbox.ui.color
-import dev.toolbox.ui.components.ChipTone
 import dev.toolbox.ui.components.ControlCard
+import dev.toolbox.ui.components.FollowedBy
 import dev.toolbox.ui.components.HeroReading
 import dev.toolbox.ui.components.InfoSheet
 import dev.toolbox.ui.components.InfoSheetRow
@@ -78,7 +80,6 @@ import dev.toolbox.ui.components.ReadingCard
 import dev.toolbox.ui.components.ReadingCardRow
 import dev.toolbox.ui.components.ReadingCardSize
 import dev.toolbox.ui.components.SmallPillButton
-import dev.toolbox.ui.components.StatusChip
 import dev.toolbox.ui.components.ToolActionRow
 import dev.toolbox.ui.components.ToolScaffold
 import dev.toolbox.ui.theme.ToolboxDimens
@@ -196,9 +197,12 @@ fun UwbScreen(
                 closeContentDescription = stringResource(R.string.uwb_close_info),
                 rows = listOf(
                     InfoSheetRow(stringResource(R.string.ui_info_measures), stringResource(R.string.uwb_info_what)),
+                    InfoSheetRow(stringResource(R.string.ui_note_usage), stringResource(R.string.uwb_pairing_steps)),
                     InfoSheetRow(stringResource(R.string.ui_info_range), stringResource(R.string.uwb_info_range)),
                     InfoSheetRow(stringResource(R.string.ui_info_error), stringResource(R.string.uwb_info_error)),
                     InfoSheetRow(stringResource(R.string.ui_info_failure), stringResource(R.string.uwb_info_failure)),
+                    InfoSheetRow(stringResource(R.string.ui_note_reference), stringResource(R.string.uwb_reference)),
+                    InfoSheetRow(stringResource(R.string.ui_note_caution), stringResource(R.string.uwb_caution)),
                 ),
             )
         },
@@ -214,38 +218,45 @@ fun UwbScreen(
             state.support == UwbSupport.ERROR -> UwbPanel.ERROR
             else -> UwbPanel.READING
         }
-        PanelSwap(target = UwbPanelTarget(panel, permission, state), key = { it.kind }) { shown ->
-            val shownState = shown.state
-            when (shown.kind) {
-                UwbPanel.TOO_OLD -> MessagePanel(stringResource(R.string.uwb_too_old))
-                UwbPanel.NO_HARDWARE -> MessagePanel(stringResource(R.string.uwb_no_hardware))
-                UwbPanel.PROMPT -> shown.permission?.let {
-                    PermissionPrompt(
-                        state = it,
-                        rationale = stringResource(R.string.uwb_rationale),
-                        onAction = onPermissionAction,
-                        containerColor = category.container,
-                    )
+        // 对端丢失、测距失败：读数区下面展开一条深色提示写明原因；平时读数区外不放说明文字
+        FollowedBy(
+            value = warningText(state).takeIf { panel == UwbPanel.READING },
+            gap = ToolboxDimens.SectionGapCompact,
+            above = {
+                PanelSwap(target = UwbPanelTarget(panel, permission, state), key = { it.kind }) { shown ->
+                    val shownState = shown.state
+                    when (shown.kind) {
+                        UwbPanel.TOO_OLD -> MessagePanel(stringResource(R.string.uwb_too_old))
+                        UwbPanel.NO_HARDWARE -> MessagePanel(stringResource(R.string.uwb_no_hardware))
+                        UwbPanel.PROMPT -> shown.permission?.let {
+                            PermissionPrompt(
+                                state = it,
+                                rationale = stringResource(R.string.uwb_rationale),
+                                onAction = onPermissionAction,
+                                containerColor = category.container,
+                            )
+                        }
+                        UwbPanel.SERVICE_UNAVAILABLE -> MessagePanel(stringResource(R.string.uwb_service_unavailable), onRetry)
+                        UwbPanel.UWB_OFF -> MessagePanel(stringResource(R.string.uwb_off), onRetry)
+                        UwbPanel.ERROR -> MessagePanel(
+                            shownState.problemDetail?.let { stringResource(R.string.uwb_error_detail, it) }
+                                ?: stringResource(R.string.uwb_error),
+                            onRetry,
+                        )
+                        UwbPanel.READING -> ReadingPanel(shownState)
+                    }
                 }
-                UwbPanel.SERVICE_UNAVAILABLE -> MessagePanel(stringResource(R.string.uwb_service_unavailable), onRetry)
-                UwbPanel.UWB_OFF -> MessagePanel(stringResource(R.string.uwb_off), onRetry)
-                UwbPanel.ERROR -> MessagePanel(
-                    shownState.problemDetail?.let { stringResource(R.string.uwb_error_detail, it) } ?: stringResource(R.string.uwb_error),
-                    onRetry,
+            },
+            below = {
+                NoteBar(
+                    text = it,
+                    tone = NoteTone.Caution,
+                    modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
                 )
-                UwbPanel.READING -> ReadingPanel(shownState)
-            }
-        }
+            },
+        )
         ReadingCards(state.takeUnless { unsupported })
-        if (!unsupported && permitted) {
-            PairingCard(state, peerField, onSelectRole, onRegenerate, onToggle)
-            NoteBar(
-                text = stringResource(R.string.uwb_caution),
-                label = stringResource(R.string.ui_note_caution),
-                tone = NoteTone.Caution,
-            )
-        }
-        NoteBar(text = stringResource(R.string.uwb_reference), label = stringResource(R.string.ui_note_reference))
+        if (!unsupported && permitted) PairingCard(state, peerField, onSelectRole, onRegenerate, onToggle)
     }
 }
 
@@ -267,74 +278,33 @@ private fun MessagePanel(text: String, onRetry: (() -> Unit)? = null) {
     }
 }
 
-/** 分类色主读数区：状态、距离、方位、方向表盘，下面一句当前状态的说明。 */
-@OptIn(ExperimentalLayoutApi::class)
+/** 分类色主读数区，和 G 值仪表一个排法：方向表盘在上，距离在下。没有读数时是「—」，高度不变。 */
 @Composable
 private fun ReadingPanel(state: UwbUiState) {
-    val category = Category.WIRELESS.color
-    val colors = ToolboxTheme.colors
-    val typography = ToolboxTheme.typography
-    val missing = stringResource(R.string.value_missing)
     val reading = state.reading
-    InstrumentPanel(containerColor = category.container, verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        FlowRow(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalArrangement = Arrangement.spacedBy(6.dp),
-            itemVerticalAlignment = Alignment.CenterVertically,
-        ) {
-            val (chip, tone) = chip(state)
-            StatusChip(stringResource(chip), tone = tone)
-            Text(stringResource(R.string.uwb_needs_peer), style = typography.sectionLabel, color = category.onContainerSecondary)
-        }
-        val distance = UwbFormat.distance(reading?.distanceMeters) ?: missing
+    InstrumentPanel(containerColor = Category.WIRELESS.color.container, verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        AzimuthDial(
+            azimuth = reading?.azimuthDegrees?.takeUnless { state.local?.azimuthSupported == false },
+            modifier = Modifier.align(Alignment.CenterHorizontally),
+        )
+        val distance = UwbFormat.distance(reading?.distanceMeters) ?: stringResource(R.string.value_missing)
         val description = stringResource(R.string.uwb_distance_description, distance)
         HeroReading(
             value = distance,
             unit = stringResource(R.string.uwb_unit_meters),
-            style = typography.readingPanel,
+            style = ToolboxTheme.typography.readingPanelCompact,
             modifier = Modifier.semantics(mergeDescendants = true) { contentDescription = description },
-        )
-        val azimuth = UwbFormat.azimuth(reading?.azimuthDegrees)
-        val azimuthUnsupported = state.local?.azimuthSupported == false
-        Text(
-            text = if (azimuthUnsupported) {
-                stringResource(R.string.uwb_azimuth_unsupported)
-            } else {
-                stringResource(R.string.uwb_azimuth, azimuth ?: missing)
-            },
-            style = typography.bodyStrong,
-            color = category.onContainerSecondary,
-        )
-        statusText(state)?.let { Text(it, style = typography.bodyStrong, color = colors.ink) }
-        AzimuthDial(
-            azimuth = reading?.azimuthDegrees?.takeUnless { azimuthUnsupported },
-            modifier = Modifier.align(Alignment.CenterHorizontally),
         )
     }
 }
 
-private fun chip(state: UwbUiState): Pair<Int, ChipTone> = when (state.phase) {
-    UwbPhase.STARTING -> R.string.uwb_chip_waiting to ChipTone.Ink
-    UwbPhase.RANGING -> R.string.uwb_chip_ranging to ChipTone.Ink
-    UwbPhase.PEER_LOST -> R.string.uwb_chip_peer_lost to ChipTone.Alert
-    UwbPhase.FAILED -> R.string.uwb_chip_failed to ChipTone.Alert
-    UwbPhase.IDLE -> when {
-        state.local == null -> R.string.uwb_chip_preparing
-        state.reading != null -> R.string.uwb_chip_stopped
-        else -> R.string.uwb_chip_idle
-    } to ChipTone.Ink
-}
-
-/** 读数区里的一句说明：等对端、对端丢失、失败原因。测距正常时不写。 */
+/** 读数区下面那条提示的文字：对端丢失、失败原因。其余时候没有。 */
 @Composable
-private fun statusText(state: UwbUiState): String? = when (state.phase) {
-    UwbPhase.STARTING -> stringResource(R.string.uwb_status_waiting)
+private fun warningText(state: UwbUiState): String? = when (state.phase) {
     UwbPhase.PEER_LOST -> stringResource(R.string.uwb_status_peer_lost)
     UwbPhase.FAILED -> state.startProblem?.let { stringResource(problemText(it)) }
         ?: stringResource(failureText(state.failure ?: UwbFailure.UNKNOWN))
-    UwbPhase.IDLE -> if (state.local != null && state.reading == null) stringResource(R.string.uwb_status_idle) else null
-    UwbPhase.RANGING -> null
+    UwbPhase.IDLE, UwbPhase.STARTING, UwbPhase.RANGING -> null
 }
 
 private fun failureText(failure: UwbFailure): Int = when (failure) {
@@ -358,8 +328,8 @@ private fun problemText(problem: UwbProblem): Int = when (problem) {
 }
 
 /**
- * 方向表盘（原型的 150 dp 圆环 + 指针）：指针从圆心指向对端，方位角顺时针为正。没有方位读数时只画圆环和圆心。
- * 读数每秒只有几次到十几次，指针用 `readingSettle` 过一下，不跳。
+ * 方向表盘（正方形，最宽 [DialMaxSize]）：圆环顶上的短刻度是手机正前方，指针从圆心指向对端，方位角顺时针为正。
+ * 没有方位读数时只画圆环、刻度和圆心。读数每秒只有几次到十几次，指针用 `readingSettle` 过一下，不跳。
  */
 @Composable
 private fun AzimuthDial(azimuth: Float?, modifier: Modifier = Modifier) {
@@ -375,16 +345,26 @@ private fun AzimuthDial(azimuth: Float?, modifier: Modifier = Modifier) {
     // 指针在读数过渡中每帧重画：圆环的线样和几个尺寸只跟大小有关，放进绘制缓存，不每帧新建 Stroke
     Spacer(
         modifier
-            .size(DialSize)
+            .widthIn(max = DialMaxSize)
+            .fillMaxWidth()
+            .aspectRatio(1f)
             .clearAndSetSemantics { contentDescription = description }
             .drawWithCache {
                 val ring = RingWidth.toPx()
                 val ringStroke = Stroke(ring)
                 val radius = size.minDimension / 2f
                 val needle = NeedleWidth.toPx()
-                val needleLength = NeedleLength.toPx()
+                val needleLength = radius * NEEDLE_FRACTION
+                val tick = radius * TICK_FRACTION
                 onDrawBehind {
                     drawCircle(colors.guide, radius = radius - ring / 2f, style = ringStroke)
+                    drawLine(
+                        color = colors.ink,
+                        start = Offset(center.x, center.y - radius + ring),
+                        end = Offset(center.x, center.y - radius + ring + tick),
+                        strokeWidth = ring,
+                        cap = StrokeCap.Round,
+                    )
                     if (hasAzimuth) {
                         rotate(angle) {
                             drawLine(
@@ -402,25 +382,24 @@ private fun AzimuthDial(azimuth: Float?, modifier: Modifier = Modifier) {
     )
 }
 
-/** 三张读数卡：仰角、上次读数多久以前、实测刷新率。 */
+/** 三张读数卡：方位、仰角、实测刷新率。本机不报角度的那一格下面写「本机不报」。 */
 @Composable
 private fun ReadingCards(state: UwbUiState?) {
     val missing = stringResource(R.string.value_missing)
     val reading = state?.reading
+    val local = state?.local
     ReadingCardRow {
-        val elevationUnsupported = state?.local?.elevationSupported == false
+        ReadingCard(
+            label = stringResource(R.string.uwb_azimuth),
+            value = UwbFormat.azimuth(reading?.azimuthDegrees?.takeUnless { local?.azimuthSupported == false }) ?: missing,
+            size = ReadingCardSize.Small,
+            caption = if (local?.azimuthSupported == false) stringResource(R.string.uwb_angle_unsupported) else null,
+        )
         ReadingCard(
             label = stringResource(R.string.uwb_elevation),
             value = UwbFormat.elevation(reading?.elevationDegrees) ?: missing,
             size = ReadingCardSize.Small,
-            caption = if (elevationUnsupported) stringResource(R.string.uwb_elevation_unsupported) else null,
-        )
-        val age = UwbFormat.age(state?.ageNanos)
-        ReadingCard(
-            label = stringResource(R.string.uwb_age),
-            value = age?.let { stringResource(R.string.uwb_age_value, it) } ?: missing,
-            size = ReadingCardSize.Small,
-            caption = if (age != null) stringResource(R.string.uwb_age_caption) else null,
+            caption = if (local?.elevationSupported == false) stringResource(R.string.uwb_angle_unsupported) else null,
         )
         ReadingCard(
             label = stringResource(R.string.uwb_rate),
@@ -430,7 +409,7 @@ private fun ReadingCards(state: UwbUiState?) {
     }
 }
 
-/** 配对卡：选角色、显示本机要给对方输入的内容、输入对方显示的内容。 */
+/** 配对卡（不写标题）：选角色、本机要给对方输入的那一串、输入对方显示的那一串。怎么配对写在说明卡里。 */
 @Composable
 private fun PairingCard(
     state: UwbUiState,
@@ -442,35 +421,45 @@ private fun PairingCard(
     val colors = ToolboxTheme.colors
     val typography = ToolboxTheme.typography
     val focus = LocalFocusManager.current
-    val local = state.local
     val ready = state.support == UwbSupport.READY
-    ControlCard(
-        title = stringResource(R.string.uwb_pairing_title),
-        trailing = {
-            SmallPillButton(
-                text = stringResource(R.string.uwb_regenerate),
-                onClick = onRegenerate,
-                enabled = local != null && !state.running,
-                containerColor = colors.track,
-            )
-        },
-    ) {
+    val controller = state.role == UwbRole.CONTROLLER
+    ControlCard(description = stringResource(R.string.uwb_pairing_title)) {
         OptionGroup(
             labels = listOf(stringResource(R.string.uwb_role_controller), stringResource(R.string.uwb_role_controlee)),
             selectedIndex = state.role.ordinal,
             onSelect = { onSelectRole(UwbRole.entries[it]) },
             disabledIndices = if (state.running) setOf(1 - state.role.ordinal) else emptySet(),
         )
-        Text(stringResource(R.string.uwb_pairing_steps), style = typography.note, color = colors.inkSecondary)
-        when {
-            local != null -> LocalInfo(local)
-            state.support == UwbSupport.CHECKING ->
-                Text(stringResource(R.string.uwb_local_preparing), style = typography.bodyStrong, color = colors.inkSecondary)
-            else -> Text(stringResource(R.string.uwb_local_unavailable), style = typography.bodyStrong, color = colors.inkSecondary)
+        // 本机这一串：发起方是配对码（可以换一组），响应方是本机地址。还没准备好时是「—」
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text(
+                    stringResource(if (controller) R.string.uwb_controller_show else R.string.uwb_controlee_show),
+                    style = typography.label,
+                    color = colors.inkSecondary,
+                )
+                val local = state.local
+                NumericText(
+                    local?.let { it.pairingCode ?: it.addressText } ?: stringResource(R.string.value_missing),
+                    style = typography.readingCardLarge,
+                    color = colors.ink,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
+            if (controller) {
+                SmallPillButton(
+                    text = stringResource(R.string.uwb_regenerate),
+                    onClick = onRegenerate,
+                    enabled = state.local != null && !state.running,
+                    containerColor = colors.track,
+                )
+            }
         }
-        val controller = state.role == UwbRole.CONTROLLER
         val label = stringResource(if (controller) R.string.uwb_controller_input else R.string.uwb_controlee_input)
-        Text(label, style = typography.label, color = colors.inkSecondary)
         Box(
             Modifier
                 .fillMaxWidth()
@@ -478,13 +467,7 @@ private fun PairingCard(
                 .background(colors.track)
                 .padding(horizontal = 16.dp, vertical = 12.dp),
         ) {
-            if (peerField.text.isEmpty()) {
-                Text(
-                    stringResource(if (controller) R.string.uwb_controller_input_hint else R.string.uwb_controlee_input_hint),
-                    style = typography.bodyStrong,
-                    color = colors.inkSecondary,
-                )
-            }
+            if (peerField.text.isEmpty()) Text(label, style = typography.bodyStrong, color = colors.inkSecondary)
             BasicTextField(
                 state = peerField,
                 enabled = ready && !state.running,
@@ -513,35 +496,6 @@ private fun PairingCard(
     }
 }
 
-/** 本机要给对方输入的内容：发起方是配对码（和各项参数），响应方是本机地址。 */
-@Composable
-private fun LocalInfo(local: UwbLocal) {
-    val colors = ToolboxTheme.colors
-    val typography = ToolboxTheme.typography
-    val code = local.pairingCode
-    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        Text(
-            stringResource(if (code != null) R.string.uwb_controller_show else R.string.uwb_controlee_show),
-            style = typography.label,
-            color = colors.inkSecondary,
-        )
-        NumericText(code ?: local.addressText, style = typography.readingCardLarge, color = colors.ink, modifier = Modifier.fillMaxWidth())
-        if (code != null && local.channel != null && local.preamble != null && local.sessionCode != null) {
-            Text(
-                stringResource(
-                    R.string.uwb_controller_details,
-                    local.addressText,
-                    local.channel,
-                    local.preamble,
-                    UwbPairing.formatSessionCode(local.sessionCode),
-                ),
-                style = typography.label,
-                color = colors.inkSecondary,
-            )
-        }
-    }
-}
-
 private fun inputErrorText(error: UwbPairing.InputError, controller: Boolean): Int = when (error) {
     UwbPairing.InputError.EMPTY -> R.string.uwb_input_empty
     UwbPairing.InputError.BAD_CHARACTERS -> R.string.uwb_input_bad_characters
@@ -560,10 +514,13 @@ private object PeerInputTransformation : InputTransformation {
     }
 }
 
-private val DialSize = 150.dp
+private val DialMaxSize = 220.dp
 private val RingWidth = 4.dp
 private val NeedleWidth = 10.dp
-private val NeedleLength = 55.dp
+
+/** 指针长、正前方刻度长，占表盘半径的比例。 */
+private const val NEEDLE_FRACTION = 0.74f
+private const val TICK_FRACTION = 0.12f
 
 // ── 预览 ──
 
@@ -579,7 +536,11 @@ private fun UwbPreview(state: UwbUiState, permission: PermissionUiState? = grant
     }
 }
 
-@Preview(name = "测距中 · 发起方", widthDp = 390, heightDp = 1500)
+@Preview(name = "未开始 · 等读数", widthDp = 390, heightDp = 1000)
+@Composable
+private fun UwbIdlePreview() = UwbPreview(UwbUiState(support = UwbSupport.READY, local = controllerLocal))
+
+@Preview(name = "测距中 · 发起方", widthDp = 390, heightDp = 1000)
 @Composable
 private fun UwbRangingPreview() = UwbPreview(
     UwbUiState(
@@ -599,7 +560,7 @@ private fun UwbControleePreview() = UwbPreview(
     peerText = "A1B2 0910 48",
 )
 
-@Preview(name = "对端丢失 · 只报距离", widthDp = 390, heightDp = 1500)
+@Preview(name = "对端丢失 · 只报距离", widthDp = 390, heightDp = 1100)
 @Composable
 private fun UwbPeerLostPreview() = UwbPreview(
     UwbUiState(
@@ -612,7 +573,7 @@ private fun UwbPeerLostPreview() = UwbPreview(
     peerText = "C3D4",
 )
 
-@Preview(name = "失败 · 收不到回应", widthDp = 390, heightDp = 1500)
+@Preview(name = "失败 · 收不到回应", widthDp = 390, heightDp = 1100)
 @Composable
 private fun UwbFailedPreview() = UwbPreview(
     UwbUiState(support = UwbSupport.READY, local = controllerLocal, phase = UwbPhase.FAILED, failure = UwbFailure.MAX_RETRY),

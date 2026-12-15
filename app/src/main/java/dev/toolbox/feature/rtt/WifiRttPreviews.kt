@@ -67,11 +67,11 @@ private fun RttPreview(state: WifiRttUiState, permission: PermissionUiState = gr
     }
 }
 
-@Preview(name = "Wi-Fi RTT · 测距中", widthDp = 390, heightDp = 1500)
+@Preview(name = "Wi-Fi RTT · 测距中", widthDp = 390, heightDp = 1100)
 @Composable
 private fun RttRunningPreview() = RttPreview(buildRttState(true, true, previewScan(), true, true, null, previewSession(), 10))
 
-@Preview(name = "Wi-Fi RTT · 未开始", widthDp = 390, heightDp = 844)
+@Preview(name = "Wi-Fi RTT · 未开始", widthDp = 390, heightDp = 1100)
 @Composable
 private fun RttIdlePreview() = RttPreview(buildRttState(true, true, previewScan(), true, false, null, RttSession(), 10))
 
@@ -81,7 +81,7 @@ private fun RttNoneSupportedPreview() = RttPreview(
     buildRttState(true, true, previewScan(previewAps.map { it.copy(rtt = false) }), true, false, null, RttSession(), 10),
 )
 
-@Preview(name = "Wi-Fi RTT · 一轮失败", widthDp = 390, heightDp = 844)
+@Preview(name = "Wi-Fi RTT · 一轮失败", widthDp = 390, heightDp = 1100)
 @Composable
 private fun RttFailurePreview() = RttPreview(
     buildRttState(
