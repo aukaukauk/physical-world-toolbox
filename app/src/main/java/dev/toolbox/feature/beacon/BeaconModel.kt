@@ -161,20 +161,14 @@ fun beaconPanel(state: BeaconUiState, permissionReady: Boolean): BeaconPanel = w
 }
 
 /**
- * 内容、发射、字节三张白卡片出不出。格式页签在主读数区里，没权限时读数区换成了权限提示、页签跟着不在，
- * 这时出卡片就只能填一种格式，所以只在主读数区时出；存档读回来之前也不出，免得先显示空框再跳成上次的内容。
+ * 格式页签和内容、发射、字节三张白卡片出不出。只在主读数区时出：没权限、蓝牙关着时填了也发不了；
+ * 存档读回来之前也不出，免得先显示空框再跳成上次的内容。
  */
 fun beaconShowsCards(panel: BeaconPanel, loaded: Boolean): Boolean = panel == BeaconPanel.MAIN && loaded
 
 /** 主按钮能不能点：进行中总能点「停止」；否则要权限、开关、内容都齐。 */
 fun beaconToggleEnabled(state: BeaconUiState, permissionReady: Boolean): Boolean =
     state.running || (permissionReady && state.canStart)
-
-/**
- * 读数区那句说明要不要设成读屏的活动区域。广播中这句带每秒跳的计时，设了读屏就每秒重念一遍，
- * 这时状态的变化交给状态标签去念；其余几种说的是状态本身或没发出去的原因，变了就念。
- */
-fun beaconStatusLive(advertiser: AdvertiserState): Boolean = advertiser !is AdvertiserState.Advertising
 
 /** 已广播多久：「mm:ss」，一小时以上「h:mm:ss」。 */
 fun formatElapsed(seconds: Long): String {

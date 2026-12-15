@@ -114,7 +114,7 @@ fun bleSensorPanel(state: BleSensorUiState, permissionReady: Boolean): BleSensor
 fun bleSensorToggleEnabled(state: BleSensorUiState, permissionReady: Boolean): Boolean =
     state.running || (permissionReady && state.canStart)
 
-/** 状态标签的种类。 */
+/** 广播这一轮的状态（读屏念在读数后面；暂停、没发出去时页面另出提示）。 */
 enum class BleSensorChip { IDLE, STARTING, ADVERTISING, PAUSED, FAILED }
 
 fun bleSensorChip(state: BleSensorUiState): BleSensorChip = when {
@@ -124,21 +124,6 @@ fun bleSensorChip(state: BleSensorUiState): BleSensorChip = when {
     state.paused -> BleSensorChip.PAUSED
     else -> BleSensorChip.STARTING
 }
-
-/** 读数区那句说明里设成读屏活动区域、一变就念的部分。 */
-enum class BleSensorStatusLive {
-    /** 整句：说的是状态本身或没发出去的原因。 */
-    WHOLE,
-
-    /**
-     * 只有「几台设备连着」那半句。前半句的更新次数读数一变就加一，设了读屏几乎每秒重念一遍，不设；
-     * 设备数难得变一次，有的手机连上后照旧广播、状态标签不变，靠它念出有设备连上或断开。
-     */
-    READERS,
-}
-
-fun bleSensorStatusLive(chip: BleSensorChip): BleSensorStatusLive =
-    if (chip == BleSensorChip.ADVERTISING) BleSensorStatusLive.READERS else BleSensorStatusLive.WHOLE
 
 /** 气压：一位小数。 */
 fun formatPressure(hpa: Double?): String? =

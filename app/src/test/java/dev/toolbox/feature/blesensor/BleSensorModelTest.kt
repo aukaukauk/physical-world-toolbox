@@ -76,15 +76,6 @@ class BleSensorModelTest {
     }
 
     @Test
-    fun `status line is read out on changes but only the reader count while the update count ticks`() {
-        assertEquals(BleSensorStatusLive.READERS, bleSensorStatusLive(BleSensorChip.ADVERTISING))
-        assertEquals(BleSensorStatusLive.WHOLE, bleSensorStatusLive(BleSensorChip.IDLE))
-        assertEquals(BleSensorStatusLive.WHOLE, bleSensorStatusLive(BleSensorChip.STARTING))
-        assertEquals(BleSensorStatusLive.WHOLE, bleSensorStatusLive(BleSensorChip.PAUSED))
-        assertEquals(BleSensorStatusLive.WHOLE, bleSensorStatusLive(BleSensorChip.FAILED))
-    }
-
-    @Test
     fun `toggle is enabled to stop or when everything is ready`() {
         assertTrue(bleSensorToggleEnabled(state(), true))
         assertFalse(bleSensorToggleEnabled(state(), false))

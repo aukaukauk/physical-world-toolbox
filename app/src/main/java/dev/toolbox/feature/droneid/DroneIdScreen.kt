@@ -8,6 +8,7 @@ import android.os.SystemClock
 import android.provider.Settings
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material3.Text
@@ -23,8 +24,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringArrayResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import dev.toolbox.R
@@ -41,6 +45,7 @@ import dev.toolbox.core.permission.rememberPermissionGate
 import dev.toolbox.core.source.bluetooth.BleScanState
 import dev.toolbox.ui.color
 import dev.toolbox.ui.components.ControlCard
+import dev.toolbox.ui.components.ExpandingBelow
 import dev.toolbox.ui.components.HeroReading
 import dev.toolbox.ui.components.InfoSheet
 import dev.toolbox.ui.components.InfoSheetRow
@@ -49,13 +54,17 @@ import dev.toolbox.ui.components.KeepScreenOn
 import dev.toolbox.ui.components.KeyValue
 import dev.toolbox.ui.components.KeyValueGrid
 import dev.toolbox.ui.components.NoteBar
+import dev.toolbox.ui.components.NoteTone
 import dev.toolbox.ui.components.PrimaryActionButton
+import dev.toolbox.ui.components.ReadingCard
+import dev.toolbox.ui.components.ReadingCardRow
+import dev.toolbox.ui.components.ReadingCardSize
 import dev.toolbox.ui.components.SecondaryActionButton
-import dev.toolbox.ui.components.StatusChip
 import dev.toolbox.ui.components.SwapPane
 import dev.toolbox.ui.components.Tag
 import dev.toolbox.ui.components.ToolActionRow
 import dev.toolbox.ui.components.ToolScaffold
+import dev.toolbox.ui.components.rememberLastNonNull
 import dev.toolbox.ui.haptics.ToggleHaptic
 import dev.toolbox.ui.theme.ToolboxDimens
 import dev.toolbox.ui.theme.ToolboxTheme
@@ -114,7 +123,8 @@ private fun openBluetoothSettings(context: Context) {
 /**
  * 无人机识别页面（无状态）。
  *
- * 主读数区：现在收得到几架、在听哪几种广播。下面每架无人机一张卡（还收得到的在前、各自按第一次收到的先后），一架也没有时一张说明卡。
+ * 主读数区只有现在收得到几架；下面两格读数是一共记下几架、长距离广播听不听得到。再下面每架无人机一张卡
+ * （还收得到的在前、各自按第一次收到的先后），一架也没有时不放占位的话。限制写在说明卡里。
  */
 @Composable
 fun DroneIdScreen(
@@ -124,8 +134,6 @@ fun DroneIdScreen(
 ) {
     var showInfo by rememberSaveable { mutableStateOf(false) }
     val category = Category.WIRELESS.color
-    val colors = ToolboxTheme.colors
-    val typography = ToolboxTheme.typography
     val kind = bodyKind(state, permission)
     if (kind == BodyKind.LIST) ToggleHaptic(on = state.running, origin = "droneid")
     ToolScaffold(
@@ -148,16 +156,13 @@ fun DroneIdScreen(
                     InfoSheetRow(stringResource(R.string.ui_info_range), stringResource(R.string.droneid_info_range)),
                     InfoSheetRow(stringResource(R.string.ui_info_error), stringResource(R.string.droneid_info_error)),
                     InfoSheetRow(stringResource(R.string.ui_info_failure), stringResource(R.string.droneid_info_failure)),
+                    InfoSheetRow(stringResource(R.string.ui_note_limit), stringResource(R.string.droneid_note_limit)),
                 ),
             )
         },
     ) {
         if (!state.present) {
-            InstrumentPanel(containerColor = category.container, verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                StatusChip(stringResource(R.string.droneid_status_unsupported))
-                Text(stringResource(R.string.droneid_unsupported_text), style = typography.bodyStrong, color = colors.ink)
-            }
-            NoteBar(stringResource(R.string.droneid_note_limit), label = stringResource(R.string.ui_note_limit))
+            MessagePanel(stringResource(R.string.droneid_unsupported_text))
             return@ToolScaffold
         }
         val motion = ToolboxTheme.motion
@@ -176,14 +181,13 @@ fun DroneIdScreen(
                         onAction = actions.onPermissionAction,
                         containerColor = category.container,
                     )
-                    BodyKind.BLUETOOTH_OFF -> StatePanel(stringResource(R.string.droneid_status_off), stringResource(R.string.droneid_off_text))
-                    BodyKind.LOCATION_OFF -> StatePanel(stringResource(R.string.droneid_status_blocked), stringResource(R.string.droneid_location_off))
-                    BodyKind.NO_PERMISSION -> StatePanel(stringResource(R.string.droneid_status_blocked), stringResource(R.string.droneid_no_permission))
+                    BodyKind.BLUETOOTH_OFF -> MessagePanel(stringResource(R.string.droneid_off_text))
+                    BodyKind.LOCATION_OFF -> MessagePanel(stringResource(R.string.droneid_location_off))
+                    BodyKind.NO_PERMISSION -> MessagePanel(stringResource(R.string.droneid_no_permission))
                     BodyKind.LIST -> ListContent(state)
                 }
             }
         }
-        NoteBar(stringResource(R.string.droneid_note_limit), label = stringResource(R.string.ui_note_limit))
     }
 }
 
@@ -199,12 +203,11 @@ private fun bodyKind(state: DroneIdUiState, permission: PermissionUiState): Body
     else -> BodyKind.LIST
 }
 
-/** 蓝牙关着、被拦住时主读数区的说明（照 NFC 页的样子：状态标签 + 一句话）。 */
+/** 本机不支持、蓝牙关着、被拦住时代替主读数区：只有一句原因。 */
 @Composable
-private fun StatePanel(chip: String, text: String) {
-    InstrumentPanel(containerColor = Category.WIRELESS.color.container, verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        StatusChip(chip)
-        Text(text, style = ToolboxTheme.typography.bodyStrong, color = ToolboxTheme.colors.ink)
+private fun MessagePanel(text: String) {
+    InstrumentPanel(containerColor = Category.WIRELESS.color.container) {
+        Text(text, style = ToolboxTheme.typography.cardTitle, color = ToolboxTheme.colors.ink)
     }
 }
 
@@ -242,48 +245,72 @@ private fun BottomActions(state: DroneIdUiState, kind: BodyKind, ready: Boolean,
 @Composable
 private fun ListContent(state: DroneIdUiState) {
     CountPanel(state)
-    val empty = state.empty
-    if (empty != null) {
-        ControlCard(title = stringResource(R.string.droneid_empty_title)) {
-            Text(emptyText(empty), style = ToolboxTheme.typography.note, color = ToolboxTheme.colors.inkSecondary)
-        }
-    } else {
-        state.drones.forEach { row -> key(row.key) { DroneCard(row) } }
-    }
+    SummaryCards(state)
+    // 一架也没有时不放占位的话
+    state.drones.forEach { row -> key(row.key) { DroneCard(row) } }
 }
 
-@Composable
-private fun emptyText(reason: DroneEmpty): String = stringResource(
-    when (reason) {
-        DroneEmpty.LISTENING -> R.string.droneid_empty
-        DroneEmpty.STOPPED -> R.string.droneid_empty_stopped
-        DroneEmpty.STARTING -> R.string.droneid_empty_starting
-        DroneEmpty.WAITING -> R.string.droneid_empty_waiting
-        DroneEmpty.FAILED -> R.string.droneid_empty_failed
-    },
-)
-
+/** 主读数区：只有现在收得到的架数。在听、停了还是被系统拦着看底部按钮和下面的提示，读屏替「—」念出状态。 */
 @Composable
 private fun CountPanel(state: DroneIdUiState) {
     val category = Category.WIRELESS.color
-    val typography = ToolboxTheme.typography
-    InstrumentPanel(containerColor = category.container, verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        StatusChip(chipText(state.chip))
+    InstrumentPanel(containerColor = category.container) {
         val count = if (state.showsCount) state.heardNow.toString() else stringResource(R.string.value_missing)
-        val line = lineText(state)
-        // 没有读数时不读「—」，读下面那行说明；停下时说清是停下那一刻的数
+        // 没有读数时不读「—」，读状态；停下时说清是停下那一刻的数
         val description = when {
-            !state.showsCount -> line
+            !state.showsCount -> chipText(state.chip)
             !state.running -> stringResource(R.string.droneid_count_description_stopped, count)
             else -> stringResource(R.string.droneid_count_description, count)
         }
         HeroReading(
             value = count,
             unit = stringResource(R.string.droneid_unit),
-            style = typography.readingPanel,
+            style = ToolboxTheme.typography.readingPanel,
             modifier = Modifier.clearAndSetSemantics { contentDescription = description },
         )
-        Text(line, style = typography.bodyStrong, color = category.onContainerSecondary)
+    }
+}
+
+/**
+ * 两格读数：一共记下几架（含信号断了的）、蓝牙 5 长距离广播听不听得到（听得到才写「在听」，这台手机收不了写「不支持」）。
+ * 等扫描额度、系统没能开始（都会自动重试）时下面展开一条深色提示说明原因；平时不放说明文字。
+ */
+@Composable
+private fun SummaryCards(state: DroneIdUiState) {
+    val missing = stringResource(R.string.value_missing)
+    val notice = when (state.line) {
+        DroneLine.WAITING -> stringResource(R.string.droneid_line_waiting)
+        DroneLine.FAILED -> state.failureCode?.let { stringResource(R.string.droneid_line_failed_code, it) }
+            ?: stringResource(R.string.droneid_line_failed)
+        else -> null
+    }
+    // 收起的过渡期间接着画原来那句
+    val shownNotice = rememberLastNonNull(notice)
+    Column {
+        ReadingCardRow {
+            ReadingCard(
+                label = stringResource(R.string.droneid_card_recorded),
+                value = if (state.showsCount) stringResource(R.string.droneid_count_value, state.drones.size) else missing,
+                size = ReadingCardSize.Small,
+            )
+            ReadingCard(
+                label = stringResource(R.string.droneid_card_long_range),
+                value = when (state.line) {
+                    DroneLine.LONG_RANGE -> stringResource(R.string.droneid_long_range_on)
+                    DroneLine.LEGACY_ONLY -> stringResource(R.string.droneid_long_range_off)
+                    else -> missing
+                },
+                size = ReadingCardSize.Small,
+                numeric = false,
+            )
+        }
+        ExpandingBelow(visible = notice != null, gap = ToolboxDimens.SectionGapCompact) {
+            NoteBar(
+                text = shownNotice.orEmpty(),
+                tone = NoteTone.Caution,
+                modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+            )
+        }
     }
 }
 
@@ -299,18 +326,10 @@ private fun chipText(chip: DroneChip): String = stringResource(
     },
 )
 
-@Composable
-private fun lineText(state: DroneIdUiState): String = when (state.line) {
-    DroneLine.LONG_RANGE -> stringResource(R.string.droneid_line_long_range)
-    DroneLine.LEGACY_ONLY -> stringResource(R.string.droneid_line_legacy)
-    DroneLine.STARTING -> stringResource(R.string.droneid_line_starting)
-    DroneLine.STOPPED -> stringResource(R.string.droneid_line_stopped)
-    DroneLine.WAITING -> stringResource(R.string.droneid_line_waiting)
-    DroneLine.FAILED -> state.failureCode?.let { stringResource(R.string.droneid_line_failed_code, it) }
-        ?: stringResource(R.string.droneid_line_failed)
-}
-
-/** 一架无人机：标题是编号，右边是「信号断了」和收到它的广播种类，下面一格格字段，没收到的写「—」。 */
+/**
+ * 一架无人机：标题是编号（它本身就是数据），右边是「信号断了」和收到它的广播种类，下面一格格字段，没收到的写「—」。
+ * 操作者编号、说明文字两项没报时整项不出。
+ */
 @Composable
 private fun DroneCard(row: DroneRow) {
     val title = row.basicId?.id ?: stringResource(R.string.droneid_no_id)
@@ -358,22 +377,21 @@ private fun droneFields(row: DroneRow): List<KeyValue> {
             else -> R.string.droneid_key_operator
         },
     )
-    // 宽项单独占一行，会让前面没排满的那一行提前结束：先排宽的位置，三个一行的小项凑满，再排操作者那几项
-    return listOf(
+    // 宽项单独占一行，会让前面没排满的那一行提前结束：先排宽的位置，三个一行的小项正好两行，再排操作者位置和后面三个小项。
+    // 椭球高、升降速度不显示
+    return listOfNotNull(
         KeyValue(stringResource(R.string.droneid_key_position), formatDronePosition(location?.latitude, location?.longitude) ?: missing, wide = true),
-        KeyValue(stringResource(R.string.droneid_key_status), status),
-        KeyValue(stringResource(R.string.droneid_key_ua_type), uaType),
         KeyValue(heightKey, formatDroneMeters(location?.height) ?: missing),
-        KeyValue(stringResource(R.string.droneid_key_altitude), formatDroneMeters(location?.altitudeGeo) ?: missing),
         KeyValue(stringResource(R.string.droneid_key_speed), formatDroneSpeed(location?.speedHorizontal) ?: missing),
         KeyValue(stringResource(R.string.droneid_key_direction), formatDroneDirection(location?.directionDeg) ?: missing),
-        KeyValue(stringResource(R.string.droneid_key_vertical), formatDroneVerticalSpeed(location?.speedVertical) ?: missing),
+        KeyValue(stringResource(R.string.droneid_key_status), status),
+        KeyValue(stringResource(R.string.droneid_key_ua_type), uaType),
         KeyValue(stringResource(R.string.droneid_key_rssi), formatDroneRssi(row.rssiDbm)),
-        KeyValue(stringResource(R.string.droneid_key_heard), stringResource(R.string.droneid_seconds_ago, row.secondsAgo)),
         KeyValue(operatorKey, formatDronePosition(system?.operatorLatitude, system?.operatorLongitude) ?: missing, wide = true),
         KeyValue(stringResource(R.string.droneid_key_operator_distance), formatDroneDistance(row.operatorDistanceMeters) ?: missing),
-        KeyValue(stringResource(R.string.droneid_key_operator_id), row.operatorId?.id ?: missing, wide = true),
-        KeyValue(stringResource(R.string.droneid_key_self_id), row.selfId?.text ?: missing, wide = true),
+        KeyValue(stringResource(R.string.droneid_key_heard), stringResource(R.string.droneid_seconds_ago, row.secondsAgo)),
+        row.operatorId?.id?.let { KeyValue(stringResource(R.string.droneid_key_operator_id), it, wide = true) },
+        row.selfId?.text?.let { KeyValue(stringResource(R.string.droneid_key_self_id), it, wide = true) },
     )
 }
 
@@ -417,15 +435,23 @@ private fun DroneIdPreview(state: DroneIdUiState, permission: PermissionUiState 
 @Composable
 private fun DroneIdListPreview() = DroneIdPreview(previewState)
 
-@Preview(name = "无人机识别 · 空", widthDp = 390, heightDp = 1000)
+@Preview(name = "无人机识别 · 空", widthDp = 390, heightDp = 844)
 @Composable
 private fun DroneIdEmptyPreview() = DroneIdPreview(DroneIdUiState(scan = BleScanState.SCANNING))
 
-@Preview(name = "无人机识别 · 蓝牙关着", widthDp = 390, heightDp = 900)
+@Preview(name = "无人机识别 · 正在开始", widthDp = 390, heightDp = 844)
+@Composable
+private fun DroneIdStartingPreview() = DroneIdPreview(DroneIdUiState())
+
+@Preview(name = "无人机识别 · 没能开始", widthDp = 390, heightDp = 844)
+@Composable
+private fun DroneIdFailedPreview() = DroneIdPreview(DroneIdUiState(scan = BleScanState.FAILED, failureCode = 2))
+
+@Preview(name = "无人机识别 · 蓝牙关着", widthDp = 390, heightDp = 844)
 @Composable
 private fun DroneIdOffPreview() = DroneIdPreview(DroneIdUiState(scan = BleScanState.BLUETOOTH_OFF))
 
-@Preview(name = "无人机识别 · 没权限", widthDp = 390, heightDp = 900)
+@Preview(name = "无人机识别 · 没权限", widthDp = 390, heightDp = 844)
 @Composable
 private fun DroneIdPromptPreview() = DroneIdPreview(
     DroneIdUiState(),

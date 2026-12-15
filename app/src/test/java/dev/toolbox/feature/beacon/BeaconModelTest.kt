@@ -193,13 +193,4 @@ class BeaconModelTest {
         // 失败、被系统停了以后可以重发
         assertTrue(beaconToggleEnabled(ui(advertiser = AdvertiserState.Paused), permissionReady = true))
     }
-
-    @Test
-    fun `status line is read out on changes except while the elapsed time ticks`() {
-        assertFalse(beaconStatusLive(AdvertiserState.Advertising(sinceMillis = 0L, txPowerDbm = -7)))
-        assertTrue(beaconStatusLive(AdvertiserState.Idle))
-        assertTrue(beaconStatusLive(AdvertiserState.Starting))
-        assertTrue(beaconStatusLive(AdvertiserState.Paused))
-        assertTrue(beaconStatusLive(AdvertiserState.Failed(AdvertiseFailure.TOO_MANY, 2)))
-    }
 }

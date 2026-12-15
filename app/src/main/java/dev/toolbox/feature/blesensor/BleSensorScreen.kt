@@ -4,7 +4,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -51,23 +50,24 @@ import dev.toolbox.core.permission.rememberPermissionGate
 import dev.toolbox.core.source.LIST_SENSOR_PERIOD_MICROS
 import dev.toolbox.core.source.bluetooth.BleBytes
 import dev.toolbox.ui.color
-import dev.toolbox.ui.components.ChipTone
 import dev.toolbox.ui.components.ControlCard
+import dev.toolbox.ui.components.ExpandingBelow
 import dev.toolbox.ui.components.HeroReading
 import dev.toolbox.ui.components.InfoSheet
 import dev.toolbox.ui.components.InfoSheetRow
 import dev.toolbox.ui.components.InstrumentPanel
 import dev.toolbox.ui.components.KeepScreenOn
 import dev.toolbox.ui.components.NoteBar
+import dev.toolbox.ui.components.NoteTone
 import dev.toolbox.ui.components.PanelSwap
 import dev.toolbox.ui.components.PrimaryActionButton
 import dev.toolbox.ui.components.ReadingCard
 import dev.toolbox.ui.components.ReadingCardRow
 import dev.toolbox.ui.components.ReadingCardSize
 import dev.toolbox.ui.components.SecondaryActionButton
-import dev.toolbox.ui.components.StatusChip
 import dev.toolbox.ui.components.ToolActionRow
 import dev.toolbox.ui.components.ToolScaffold
+import dev.toolbox.ui.components.rememberLastNonNull
 import dev.toolbox.ui.haptics.ToggleHaptic
 import dev.toolbox.ui.theme.ToolboxDimens
 import dev.toolbox.ui.theme.ToolboxTheme
@@ -143,8 +143,9 @@ class BleSensorActions(
 )
 
 /**
- * BLE 传感器页面（无状态）：分类色读数区（状态、主读数、一句说明）+ 三格读数 + 广播内容、可连接的服务两张白卡片 + 限制和用法。
- * 本机不支持、没权限、蓝牙关着、芯片不能发广播时，读数区的位置换成说明，读数和白卡片不出。
+ * BLE 传感器页面（无状态）：分类色读数区只有主读数；下面两排读数卡，再下面一张不带标题的白卡片放发出去的字节。
+ * 暂停、没发出去的原因在读数卡下面展开一条深色提示；广播格式、可连接的服务、用法和限制都在说明卡里。
+ * 本机不支持、没权限、蓝牙关着、芯片不能发广播时，读数区的位置换成一句原因，读数和白卡片不出。
  *
  * @param permissionReady 权限闸门放行了（Android 11 及以下没有运行时权限，恒为真）。
  */
@@ -205,6 +206,9 @@ fun BleSensorScreen(
                     InfoSheetRow(stringResource(R.string.ui_info_range), stringResource(R.string.blesensor_info_range)),
                     InfoSheetRow(stringResource(R.string.ui_info_caution), stringResource(R.string.blesensor_info_caution)),
                     InfoSheetRow(stringResource(R.string.ui_info_failure), stringResource(R.string.blesensor_info_failure)),
+                    InfoSheetRow(stringResource(R.string.ui_note_reference), stringResource(R.string.blesensor_reference)),
+                    InfoSheetRow(stringResource(R.string.ui_note_usage), stringResource(R.string.blesensor_usage)),
+                    InfoSheetRow(stringResource(R.string.ui_note_limit), stringResource(R.string.blesensor_limit)),
                 ),
             )
         },
@@ -212,26 +216,21 @@ fun BleSensorScreen(
         // 只按种类换，读数和计数的变化不触发过渡；带着当时的数据，退场的那一份照旧画退场前的样子
         PanelSwap(target = PanelTarget(panel, permission, state), key = { it.kind }) { shown ->
             when (shown.kind) {
-                BleSensorPanel.ABSENT -> MessagePanel(R.string.blesensor_chip_unsupported, R.string.blesensor_absent_text)
+                BleSensorPanel.ABSENT -> MessagePanel(R.string.blesensor_absent_text)
                 BleSensorPanel.PROMPT -> PermissionPrompt(
                     state = shown.permission,
                     rationale = stringResource(R.string.blesensor_rationale),
                     onAction = actions.onPermissionAction,
                     containerColor = category.container,
                 )
-                BleSensorPanel.BLUETOOTH_OFF -> MessagePanel(R.string.blesensor_chip_bluetooth_off, R.string.blesensor_bluetooth_off_text)
-                BleSensorPanel.NO_ADVERTISER -> MessagePanel(R.string.blesensor_chip_unsupported, R.string.blesensor_advertiser_unsupported)
+                BleSensorPanel.BLUETOOTH_OFF -> MessagePanel(R.string.blesensor_bluetooth_off_text)
+                BleSensorPanel.NO_ADVERTISER -> MessagePanel(R.string.blesensor_advertiser_unsupported)
                 BleSensorPanel.MAIN -> MainPanel(shown.state)
             }
         }
         if (panel == BleSensorPanel.MAIN) {
             ReadingCards(state)
-            AdvertisementCard(state)
-            ServiceCard(state)
-        }
-        NoteBar(text = stringResource(R.string.blesensor_limit), label = stringResource(R.string.ui_note_limit))
-        if (panel == BleSensorPanel.MAIN || panel == BleSensorPanel.PROMPT) {
-            NoteBar(text = stringResource(R.string.blesensor_usage), label = stringResource(R.string.ui_note_usage))
+            DataCard(state)
         }
     }
 }
@@ -239,68 +238,41 @@ fun BleSensorScreen(
 /** 主读数区换内容时带上画这一份要用的数据。 */
 private data class PanelTarget(val kind: BleSensorPanel, val permission: PermissionUiState, val state: BleSensorUiState)
 
-/** 不能发时代替读数区：状态标签 + 一句原因（照 NFC 页的写法）。 */
+/** 不能发时代替读数区：只有一句原因。 */
 @Composable
-private fun MessagePanel(chip: Int, text: Int) {
-    InstrumentPanel(containerColor = Category.WIRELESS.color.container, verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        StatusChip(stringResource(chip))
-        Text(stringResource(text), style = ToolboxTheme.typography.bodyStrong, color = ToolboxTheme.colors.ink)
+private fun MessagePanel(text: Int) {
+    InstrumentPanel(containerColor = Category.WIRELESS.color.container) {
+        Text(stringResource(text), style = ToolboxTheme.typography.cardTitle, color = ToolboxTheme.colors.ink)
     }
 }
 
-/** 分类色主读数区：状态、主读数（气压，没有气压计时是照度）、一句说明。 */
+/**
+ * 分类色主读数区：只有主读数（气压，没有气压计时是照度）。在不在发看底部按钮，暂停、没发出去的原因在读数卡下面的提示里，
+ * 读屏在读数后面念状态。
+ */
 @Composable
 private fun MainPanel(state: BleSensorUiState) {
-    val category = Category.WIRELESS.color
-    val colors = ToolboxTheme.colors
-    val typography = ToolboxTheme.typography
     val missing = stringResource(R.string.value_missing)
-    InstrumentPanel(containerColor = category.container, verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        val chip = bleSensorChip(state)
-        // 状态一变读屏就念标签；下面那句广播中跟着更新次数跳，这时只念设备数那半句（见 bleSensorStatusLive）
-        StatusChip(
-            stringResource(chipText(chip)),
-            tone = if (chip == BleSensorChip.FAILED) ChipTone.Alert else ChipTone.Ink,
-            modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
-        )
+    InstrumentPanel(containerColor = Category.WIRELESS.color.container) {
+        val status = stringResource(chipText(bleSensorChip(state)))
         val value: String
         val unit: String
         val description: String
         if (state.heroIsPressure) {
             value = formatPressure(state.pressureHpa) ?: missing
             unit = stringResource(R.string.blesensor_unit_hpa)
-            description = stringResource(R.string.blesensor_pressure_description, value)
+            description = stringResource(R.string.blesensor_pressure_description, value, status)
         } else {
             value = formatLux(state.lux) ?: missing
             unit = stringResource(R.string.blesensor_unit_lux)
-            description = stringResource(R.string.blesensor_lux_description, value)
+            description = stringResource(R.string.blesensor_lux_description, value, status)
         }
         HeroReading(
             value = value,
             unit = unit,
-            style = typography.readingPanel,
+            style = ToolboxTheme.typography.readingPanel,
             modifier = Modifier.clearAndSetSemantics { contentDescription = description },
         )
-        val line = statusLine(state)
-        val lineColor = if (chip == BleSensorChip.FAILED) colors.ink else category.onContainerSecondary
-        when (bleSensorStatusLive(chip)) {
-            BleSensorStatusLive.WHOLE -> Text(
-                line,
-                style = typography.bodyStrong,
-                color = lineColor,
-                modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
-            )
-            // 放得下时和一整句一样排成一行，放不下时后半句整段换到下一行
-            BleSensorStatusLive.READERS -> FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text(line, style = typography.bodyStrong, color = lineColor)
-                Text(
-                    stringResource(R.string.blesensor_status_readers, state.readers.size),
-                    style = typography.bodyStrong,
-                    color = lineColor,
-                    modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
-                )
-            }
-        }
     }
 }
 
@@ -312,12 +284,11 @@ private fun chipText(chip: BleSensorChip): Int = when (chip) {
     BleSensorChip.FAILED -> R.string.blesensor_chip_failed
 }
 
-/** 读数区那句说明；广播中只是带更新次数的前半句，连着几台设备另排一段。 */
+/**
+ * 要提醒的事：广播被系统暂停、没发出去的原因，或者服务端这一轮没开起来（只发广播、连不上）。没有时为 null。
+ */
 @Composable
-private fun statusLine(state: BleSensorUiState): String = when (bleSensorChip(state)) {
-    BleSensorChip.IDLE -> stringResource(R.string.blesensor_status_idle)
-    BleSensorChip.STARTING -> stringResource(R.string.blesensor_status_starting)
-    BleSensorChip.ADVERTISING -> stringResource(R.string.blesensor_status_running, state.updates)
+private fun noticeText(state: BleSensorUiState): String? = when (bleSensorChip(state)) {
     BleSensorChip.PAUSED -> stringResource(
         if (state.readers.isNotEmpty()) R.string.blesensor_status_paused_connected else R.string.blesensor_status_paused,
     )
@@ -335,48 +306,82 @@ private fun statusLine(state: BleSensorUiState): String = when (bleSensorChip(st
         )
         adv.code?.let { reason + stringResource(R.string.blesensor_failed_code, it) } ?: reason
     }
+    BleSensorChip.IDLE, BleSensorChip.STARTING, BleSensorChip.ADVERTISING ->
+        if (state.running && state.serverFailed) stringResource(R.string.blesensor_gatt_failed) else null
 }
 
-/** 三格读数：照度、电量、包序号。本机没有的那一项写「—」并注明。 */
+/**
+ * 两排读数。第一排是一起发出去的另外几项和发了几次：照度（主读数已经是照度时不重复）、电量、已更新；
+ * 第二排是连接：读过或订阅过的设备数（一变读屏就念）、这一轮的广播可不可连接。没在发时后三项是「—」。
+ * 有要提醒的事时下面展开一条深色提示（见 [noticeText]）；平时不放说明文字。
+ */
 @Composable
 private fun ReadingCards(state: BleSensorUiState) {
     val missing = stringResource(R.string.value_missing)
-    val absent = stringResource(R.string.blesensor_not_on_device)
     ReadingCardRow {
-        ReadingCard(
-            label = stringResource(R.string.blesensor_card_lux),
-            value = formatLux(state.lux)?.let { stringResource(R.string.blesensor_lux_value, it) } ?: missing,
-            size = ReadingCardSize.Small,
-            caption = if (state.hasLight) null else absent,
-        )
+        if (state.heroIsPressure) {
+            ReadingCard(
+                label = stringResource(R.string.blesensor_card_lux),
+                value = formatLux(state.lux)?.let { stringResource(R.string.blesensor_lux_value, it) } ?: missing,
+                size = ReadingCardSize.Small,
+            )
+        }
         ReadingCard(
             label = stringResource(R.string.blesensor_card_battery),
             value = state.batteryPercent?.let { stringResource(R.string.blesensor_battery_value, it) } ?: missing,
             size = ReadingCardSize.Small,
         )
         ReadingCard(
-            label = stringResource(R.string.blesensor_card_packet),
-            value = state.packetId?.toString() ?: missing,
+            label = stringResource(R.string.blesensor_card_updates),
+            value = if (state.running) stringResource(R.string.blesensor_updates_value, state.updates) else missing,
             size = ReadingCardSize.Small,
-            caption = stringResource(R.string.blesensor_packet_caption),
         )
+    }
+    val notice = noticeText(state)
+    // 收起的过渡期间接着画原来那句
+    val shownNotice = rememberLastNonNull(notice)
+    Column {
+        ReadingCardRow {
+            ReadingCard(
+                label = stringResource(R.string.blesensor_card_readers),
+                value = if (state.running) stringResource(R.string.blesensor_readers_value, state.readers.size) else missing,
+                size = ReadingCardSize.Small,
+                modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+            )
+            ReadingCard(
+                label = stringResource(R.string.blesensor_card_connectable),
+                value = when {
+                    !state.running || state.sentPayload == null -> missing
+                    state.connectable -> stringResource(R.string.blesensor_yes)
+                    else -> stringResource(R.string.blesensor_no)
+                },
+                size = ReadingCardSize.Small,
+                numeric = false,
+            )
+        }
+        ExpandingBelow(visible = notice != null, gap = ToolboxDimens.SectionGapCompact) {
+            NoteBar(
+                text = shownNotice.orEmpty(),
+                tone = NoteTone.Caution,
+                modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+            )
+        }
     }
 }
 
-/** 广播里的内容：格式、服务数据、字节、更新规则。 */
+/**
+ * 发出去的数据（不写标题）：BTHome 服务数据的字节；有设备读过或订阅过时再列出它们的地址末两段。
+ * 格式、更新规则、可连接的服务和特征是固定的，写在说明卡的「参照」里。
+ */
 @Composable
-private fun AdvertisementCard(state: BleSensorUiState) {
+private fun DataCard(state: BleSensorUiState) {
     val colors = ToolboxTheme.colors
     val typography = ToolboxTheme.typography
-    ControlCard(title = stringResource(R.string.blesensor_ad_title)) {
-        FieldRow(stringResource(R.string.blesensor_ad_format), stringResource(R.string.blesensor_ad_format_value))
-        Separator()
-        FieldRow(stringResource(R.string.blesensor_ad_service_data), stringResource(R.string.blesensor_ad_service_data_value))
-        Separator()
+    ControlCard {
         val hex = state.payload.hex()
         val description = stringResource(R.string.blesensor_ad_bytes_description, hex)
         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Text(stringResource(R.string.blesensor_ad_bytes), style = typography.sectionLabel, color = colors.inkSecondary)
+            Text(stringResource(R.string.blesensor_ad_service_data), style = typography.sectionLabel, color = colors.inkSecondary)
             // 十六进制长串用会换行的 Text，不用单行的 NumericText
             Text(
                 hex,
@@ -385,54 +390,15 @@ private fun AdvertisementCard(state: BleSensorUiState) {
                 modifier = Modifier.semantics { contentDescription = description },
             )
         }
-        Separator()
-        // 更新规则的后半句连成一段，只在逗号后折行；放在标签右边时，大字体下那一列放不下这一段，会从字中间硬断
-        StackedFieldRow(stringResource(R.string.blesensor_ad_update), stringResource(R.string.blesensor_ad_update_value))
-        if (state.running && state.sentPayload != null) {
-            Text(
-                stringResource(if (state.connectable) R.string.blesensor_ad_connectable else R.string.blesensor_ad_not_connectable),
-                style = typography.note,
-                color = colors.inkSecondary,
-            )
-        }
-    }
-}
-
-/** 可连接的服务：服务和特征、读过或订阅过的设备。服务端这一轮没开起来时整卡换成一句说明。 */
-@Composable
-private fun ServiceCard(state: BleSensorUiState) {
-    val colors = ToolboxTheme.colors
-    val typography = ToolboxTheme.typography
-    ControlCard(title = stringResource(R.string.blesensor_gatt_title)) {
-        if (state.running && state.serverFailed) {
-            Text(stringResource(R.string.blesensor_gatt_failed), style = typography.note, color = colors.inkSecondary)
-            return@ControlCard
-        }
-        FieldRow(stringResource(R.string.blesensor_gatt_service), stringResource(R.string.blesensor_gatt_service_value))
-        if (state.hasPressure) {
-            Separator()
-            StackedFieldRow(stringResource(R.string.blesensor_gatt_pressure), stringResource(R.string.blesensor_gatt_pressure_value))
-        }
-        if (state.hasLight) {
-            Separator()
-            StackedFieldRow(stringResource(R.string.blesensor_gatt_lux), stringResource(R.string.blesensor_gatt_lux_value))
-        }
-        Separator()
         val readers = state.readers
-        val tail = stringResource(R.string.blesensor_address_tail)
-        val separator = stringResource(R.string.blesensor_reader_separator)
-        val value = if (readers.isEmpty()) {
-            stringResource(R.string.blesensor_gatt_readers_none)
-        } else {
-            stringResource(
-                R.string.blesensor_gatt_readers_value,
-                readers.size,
+        if (readers.isNotEmpty()) {
+            Separator()
+            val tail = stringResource(R.string.blesensor_address_tail)
+            val separator = stringResource(R.string.blesensor_reader_separator)
+            FieldRow(
+                stringResource(R.string.blesensor_gatt_readers),
                 formatReaders(readers, separator) { String.format(Locale.ROOT, tail, it) },
             )
-        }
-        FieldRow(stringResource(R.string.blesensor_gatt_readers), value)
-        if (!state.running) {
-            Text(stringResource(R.string.blesensor_gatt_idle_note), style = typography.note, color = colors.inkSecondary)
         }
     }
 }
@@ -457,22 +423,6 @@ private fun FieldRow(label: String, value: String) {
             textAlign = TextAlign.End,
             modifier = Modifier.weight(1f),
         )
-    }
-}
-
-/** 标签在上、值在下的一行：值有两行或是一整句，放在标签右边会挤成窄窄一列。和「字节」那一行同一种排法。 */
-@Composable
-private fun StackedFieldRow(label: String, value: String) {
-    val colors = ToolboxTheme.colors
-    val typography = ToolboxTheme.typography
-    Column(
-        Modifier
-            .fillMaxWidth()
-            .semantics(mergeDescendants = true) { },
-        verticalArrangement = Arrangement.spacedBy(6.dp),
-    ) {
-        Text(label, style = typography.sectionLabel, color = colors.inkSecondary)
-        Text(value, style = typography.numericLabel, color = colors.ink)
     }
 }
 
@@ -519,13 +469,13 @@ private fun previewState(
 
 private val granted = PermissionUiState(AppPermission.BLUETOOTH_PERIPHERAL, PermissionStatus.Granted)
 
-@Preview(name = "BLE 传感器 · 未开始", widthDp = 390, heightDp = 1500)
+@Preview(name = "BLE 传感器 · 未开始", widthDp = 390, heightDp = 844)
 @Composable
 private fun BleSensorIdlePreview() = ToolboxTheme(reducedMotion = true) {
     BleSensorScreen(previewState(), granted, true, BleSensorActions())
 }
 
-@Preview(name = "BLE 传感器 · 运行中两台连着", widthDp = 390, heightDp = 1500)
+@Preview(name = "BLE 传感器 · 运行中两台连着", widthDp = 390, heightDp = 900)
 @Composable
 private fun BleSensorRunningPreview() = ToolboxTheme(reducedMotion = true) {
     BleSensorScreen(
@@ -540,13 +490,13 @@ private fun BleSensorRunningPreview() = ToolboxTheme(reducedMotion = true) {
     )
 }
 
-@Preview(name = "BLE 传感器 · 正在开始", widthDp = 390, heightDp = 1500)
+@Preview(name = "BLE 传感器 · 正在开始", widthDp = 390, heightDp = 844)
 @Composable
 private fun BleSensorStartingPreview() = ToolboxTheme(reducedMotion = true) {
     BleSensorScreen(previewState(running = true, server = ServerState.Opening).copy(sentPayload = null, packetId = null), granted, true, BleSensorActions())
 }
 
-@Preview(name = "BLE 传感器 · 广播暂停", widthDp = 390, heightDp = 1500)
+@Preview(name = "BLE 传感器 · 广播暂停", widthDp = 390, heightDp = 1000)
 @Composable
 private fun BleSensorPausedPreview() = ToolboxTheme(reducedMotion = true) {
     BleSensorScreen(
@@ -557,13 +507,13 @@ private fun BleSensorPausedPreview() = ToolboxTheme(reducedMotion = true) {
     )
 }
 
-@Preview(name = "BLE 传感器 · 没有气压计", widthDp = 390, heightDp = 1500)
+@Preview(name = "BLE 传感器 · 没有气压计", widthDp = 390, heightDp = 844)
 @Composable
 private fun BleSensorNoBarometerPreview() = ToolboxTheme(reducedMotion = true) {
     BleSensorScreen(previewState(hasPressure = false), granted, true, BleSensorActions())
 }
 
-@Preview(name = "BLE 传感器 · 服务端没开成", widthDp = 390, heightDp = 1500)
+@Preview(name = "BLE 传感器 · 服务端没开成", widthDp = 390, heightDp = 1000)
 @Composable
 private fun BleSensorServerFailedPreview() = ToolboxTheme(reducedMotion = true) {
     BleSensorScreen(
@@ -574,7 +524,7 @@ private fun BleSensorServerFailedPreview() = ToolboxTheme(reducedMotion = true) 
     )
 }
 
-@Preview(name = "BLE 传感器 · 没发出去", widthDp = 390, heightDp = 1500)
+@Preview(name = "BLE 传感器 · 没发出去", widthDp = 390, heightDp = 1000)
 @Composable
 private fun BleSensorFailedPreview() = ToolboxTheme(reducedMotion = true) {
     BleSensorScreen(previewState(advertiser = AdvertiserState.Failed(AdvertiseFailure.TOO_MANY, 2)), granted, true, BleSensorActions())
@@ -603,7 +553,7 @@ private fun BleSensorAbsentPreview() = ToolboxTheme(reducedMotion = true) {
     BleSensorScreen(previewState(bluetoothLe = false, bluetoothOn = false), granted, true, BleSensorActions())
 }
 
-@Preview(name = "BLE 传感器 · 360 dp 大字", widthDp = 360, heightDp = 1900, fontScale = 1.3f)
+@Preview(name = "BLE 传感器 · 360 dp 大字", widthDp = 360, heightDp = 1300, fontScale = 1.3f)
 @Composable
 private fun BleSensorLargeTextPreview() = ToolboxTheme(reducedMotion = true) {
     BleSensorScreen(

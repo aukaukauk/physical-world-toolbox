@@ -5,6 +5,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
@@ -55,6 +56,7 @@ import dev.toolbox.core.bleperipheral.AdvertiseInterval
 import dev.toolbox.core.bleperipheral.AdvertiseTxPower
 import dev.toolbox.core.bleperipheral.AdvertiserState
 import dev.toolbox.core.bleperipheral.BleAdvertiser
+import dev.toolbox.core.bleperipheral.LEGACY_ADVERTISING_MAX_BYTES
 import dev.toolbox.core.bleperipheral.bluetoothAdapter
 import dev.toolbox.core.bleperipheral.openBluetoothSettings
 import dev.toolbox.core.bleperipheral.peripheralPermissionReady
@@ -67,24 +69,28 @@ import dev.toolbox.core.permission.PermissionStatus
 import dev.toolbox.core.permission.PermissionUiState
 import dev.toolbox.core.permission.rememberPermissionGate
 import dev.toolbox.ui.color
-import dev.toolbox.ui.components.ChipTone
 import dev.toolbox.ui.components.ControlCard
+import dev.toolbox.ui.components.ExpandingBelow
 import dev.toolbox.ui.components.HeroReading
 import dev.toolbox.ui.components.InfoSheet
 import dev.toolbox.ui.components.InfoSheetRow
 import dev.toolbox.ui.components.InstrumentPanel
 import dev.toolbox.ui.components.KeepScreenOn
 import dev.toolbox.ui.components.NoteBar
+import dev.toolbox.ui.components.NoteTone
 import dev.toolbox.ui.components.OptionGroup
 import dev.toolbox.ui.components.PanelSwap
 import dev.toolbox.ui.components.PrimaryActionButton
+import dev.toolbox.ui.components.ReadingCard
+import dev.toolbox.ui.components.ReadingCardRow
+import dev.toolbox.ui.components.ReadingCardSize
 import dev.toolbox.ui.components.SegmentedToggle
 import dev.toolbox.ui.components.SmallPillButton
-import dev.toolbox.ui.components.StatusChip
 import dev.toolbox.ui.components.StepperRow
 import dev.toolbox.ui.components.SwapPane
 import dev.toolbox.ui.components.ToolActionRow
 import dev.toolbox.ui.components.ToolScaffold
+import dev.toolbox.ui.components.rememberLastNonNull
 import dev.toolbox.ui.haptics.ToggleHaptic
 import dev.toolbox.ui.theme.ToolboxDimens
 import dev.toolbox.ui.theme.ToolboxTheme
@@ -171,8 +177,9 @@ class BeaconActions(
 )
 
 /**
- * 信标发射页面（无状态）：分类色读数区（状态、字节数、页签）+ 内容、发射档位、字节预览三张白卡片 + 限制和用法。
- * 没有低功耗蓝牙、没权限、蓝牙关着、芯片不能发广播时，读数区的位置换成说明，三张白卡片不出。
+ * 信标发射页面（无状态）：分类色读数区只有已广播的时长；下面两格读数（字节数、实际功率）、格式页签，
+ * 再下面内容、发射档位、字节预览三张不带标题的白卡片。没发出去的原因在读数卡下面展开一条深色提示；用法和限制在说明卡里。
+ * 没有低功耗蓝牙、没权限、蓝牙关着、芯片不能发广播时，读数区的位置换成一句原因，下面的都不出。
  *
  * @param permissionReady 权限闸门放行了（Android 11 及以下没有运行时权限，恒为真）。
  */
@@ -238,6 +245,8 @@ fun BeaconScreen(
                     InfoSheetRow(stringResource(R.string.ui_info_range), stringResource(R.string.beacon_info_range)),
                     InfoSheetRow(stringResource(R.string.ui_info_caution), stringResource(R.string.beacon_info_caution)),
                     InfoSheetRow(stringResource(R.string.ui_info_failure), stringResource(R.string.beacon_info_failure)),
+                    InfoSheetRow(stringResource(R.string.ui_note_usage), stringResource(R.string.beacon_usage)),
+                    InfoSheetRow(stringResource(R.string.ui_note_limit), stringResource(R.string.beacon_limit)),
                 ),
             )
         },
@@ -246,78 +255,97 @@ fun BeaconScreen(
         // 带着当时的权限状态和页面状态，退场的那一份照旧画退场前的样子
         PanelSwap(target = BeaconPanelTarget(panel, permission, state), key = { it.kind }) { shown ->
             when (shown.kind) {
-                BeaconPanel.ABSENT -> MessagePanel(R.string.beacon_chip_unsupported, R.string.beacon_absent_text)
+                BeaconPanel.ABSENT -> MessagePanel(R.string.beacon_absent_text)
                 BeaconPanel.PROMPT -> PermissionPrompt(
                     state = shown.permission,
                     rationale = stringResource(R.string.beacon_rationale),
                     onAction = actions.onPermissionAction,
                     containerColor = category.container,
                 )
-                BeaconPanel.BLUETOOTH_OFF -> MessagePanel(R.string.beacon_chip_bluetooth_off, R.string.beacon_bluetooth_off_text)
-                BeaconPanel.NO_ADVERTISER -> MessagePanel(R.string.beacon_chip_unsupported, R.string.beacon_advertiser_unsupported)
-                BeaconPanel.MAIN -> MainPanel(shown.state, actions.onSelectFormat)
+                BeaconPanel.BLUETOOTH_OFF -> MessagePanel(R.string.beacon_bluetooth_off_text)
+                BeaconPanel.NO_ADVERTISER -> MessagePanel(R.string.beacon_advertiser_unsupported)
+                BeaconPanel.MAIN -> MainPanel(shown.state)
             }
         }
+        if (panel == BeaconPanel.MAIN) StatusCards(state)
         if (beaconShowsCards(panel, state.loaded)) {
+            val selected = state.draft.format.ordinal
+            SegmentedToggle(
+                labels = stringArrayResource(R.array.beacon_formats).toList(),
+                selectedIndex = selected,
+                onSelect = { actions.onSelectFormat(BeaconFormat.entries[it]) },
+                disabledIndices = if (state.running) BeaconFormat.entries.indices.toSet() - selected else emptySet(),
+            )
             ContentCard(state, actions)
             TransmitCard(state, actions)
-            BytesCard(state.plan)
+            // 内容有错时没有可发的字节，整张卡不显示
+            (state.plan as? BeaconPlan.Ready)?.let { BytesCard(it) }
         }
-        if (panel == BeaconPanel.MAIN || panel == BeaconPanel.PROMPT) {
-            NoteBar(text = stringResource(R.string.beacon_usage), label = stringResource(R.string.ui_note_usage))
-        }
-        NoteBar(text = stringResource(R.string.beacon_limit), label = stringResource(R.string.ui_note_limit))
     }
 }
 
 /** 主读数区换内容时带上画这一份要用的数据。 */
 private data class BeaconPanelTarget(val kind: BeaconPanel, val permission: PermissionUiState, val state: BeaconUiState)
 
-/** 不能发时代替读数区：状态标签 + 一句原因（照 NFC 页的写法）。 */
+/** 不能发时代替读数区：只有一句原因。 */
 @Composable
-private fun MessagePanel(chip: Int, text: Int) {
-    InstrumentPanel(containerColor = Category.WIRELESS.color.container, verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        StatusChip(stringResource(chip))
-        Text(stringResource(text), style = ToolboxTheme.typography.bodyStrong, color = ToolboxTheme.colors.ink)
+private fun MessagePanel(text: Int) {
+    InstrumentPanel(containerColor = Category.WIRELESS.color.container) {
+        Text(stringResource(text), style = ToolboxTheme.typography.cardTitle, color = ToolboxTheme.colors.ink)
     }
 }
 
-/** 分类色主读数区：状态、占了多少字节、一句说明、格式页签。 */
+/**
+ * 分类色主读数区：只有已广播的时长，没在发时是「—」。在不在发看底部按钮，没发出去的原因在读数卡下面的提示里。
+ * 读屏念状态，广播中再带上时长；计时每秒跳，不设成活动区域。
+ */
 @Composable
-private fun MainPanel(state: BeaconUiState, onSelectFormat: (BeaconFormat) -> Unit) {
-    val category = Category.WIRELESS.color
-    val colors = ToolboxTheme.colors
-    val typography = ToolboxTheme.typography
-    val missing = stringResource(R.string.value_missing)
-    InstrumentPanel(containerColor = category.container, verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        val failed = state.advertiser is AdvertiserState.Failed || state.advertiser is AdvertiserState.Paused
-        // 状态一变读屏就念标签；下面那句广播中每秒跳计时，只在别的状态下念（见 beaconStatusLive）
-        StatusChip(
-            stringResource(chipText(state.advertiser)),
-            tone = if (failed) ChipTone.Alert else ChipTone.Ink,
-            modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
-        )
-        val size = (state.plan as? BeaconPlan.Ready)?.size?.toString() ?: missing
-        val description = stringResource(R.string.beacon_size_description, size)
+private fun MainPanel(state: BeaconUiState) {
+    InstrumentPanel(containerColor = Category.WIRELESS.color.container) {
+        val status = stringResource(chipText(state.advertiser))
+        val elapsed = if (state.advertising) formatElapsed(state.elapsedSeconds) else stringResource(R.string.value_missing)
+        val description = if (state.advertising) stringResource(R.string.beacon_elapsed_description, status, elapsed) else status
         HeroReading(
-            value = size,
-            unit = stringResource(R.string.beacon_size_unit),
-            style = typography.readingPanel,
+            value = elapsed,
+            unit = null,
+            style = ToolboxTheme.typography.readingPanel,
             modifier = Modifier.clearAndSetSemantics { contentDescription = description },
         )
-        Text(
-            statusLine(state),
-            style = typography.bodyStrong,
-            color = if (failed) colors.ink else category.onContainerSecondary,
-            modifier = Modifier.semantics { if (beaconStatusLive(state.advertiser)) liveRegion = LiveRegionMode.Polite },
-        )
-        val selected = state.draft.format.ordinal
-        SegmentedToggle(
-            labels = stringArrayResource(R.array.beacon_formats).toList(),
-            selectedIndex = selected,
-            onSelect = { onSelectFormat(BeaconFormat.entries[it]) },
-            disabledIndices = if (state.running) BeaconFormat.entries.indices.toSet() - selected else emptySet(),
-        )
+    }
+}
+
+/**
+ * 两格读数：内容占传统广播 31 字节里的几个（校验不过时「—」）、芯片实际选的发射功率（广播中才有）。
+ * 系统停了这组广播、没发出去时下面展开一条深色提示写原因，读屏念出来；平时不放说明文字。
+ */
+@Composable
+private fun StatusCards(state: BeaconUiState) {
+    val missing = stringResource(R.string.value_missing)
+    val notice = failureText(state.advertiser)
+    // 收起的过渡期间接着画原来那句
+    val shownNotice = rememberLastNonNull(notice)
+    Column {
+        ReadingCardRow {
+            ReadingCard(
+                label = stringResource(R.string.beacon_card_size),
+                value = (state.plan as? BeaconPlan.Ready)?.let { stringResource(R.string.beacon_size_value, it.size, LEGACY_ADVERTISING_MAX_BYTES) }
+                    ?: missing,
+                size = ReadingCardSize.Small,
+            )
+            ReadingCard(
+                label = stringResource(R.string.beacon_card_power),
+                value = (state.advertiser as? AdvertiserState.Advertising)
+                    ?.let { stringResource(R.string.beacon_dbm_value, formatSignedDbm(it.txPowerDbm)) } ?: missing,
+                size = ReadingCardSize.Small,
+            )
+        }
+        ExpandingBelow(visible = notice != null, gap = ToolboxDimens.SectionGapCompact) {
+            NoteBar(
+                text = shownNotice.orEmpty(),
+                tone = NoteTone.Caution,
+                modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+            )
+        }
     }
 }
 
@@ -328,20 +356,14 @@ private fun chipText(advertiser: AdvertiserState): Int = when (advertiser) {
     AdvertiserState.Paused, is AdvertiserState.Failed -> R.string.beacon_chip_failed
 }
 
+/** 系统停了这组广播、没发出去时的原因；其余状态为 null。 */
 @Composable
-private fun statusLine(state: BeaconUiState): String = when (val adv = state.advertiser) {
-    AdvertiserState.Idle -> stringResource(R.string.beacon_status_idle)
-    AdvertiserState.Starting -> stringResource(R.string.beacon_status_starting)
+private fun failureText(advertiser: AdvertiserState): String? = when (advertiser) {
+    AdvertiserState.Idle, AdvertiserState.Starting, is AdvertiserState.Advertising -> null
     AdvertiserState.Paused -> stringResource(R.string.beacon_status_paused)
-    is AdvertiserState.Advertising -> stringResource(
-        R.string.beacon_status_advertising,
-        formatElapsed(state.elapsedSeconds),
-        stringArrayResource(R.array.beacon_intervals)[state.draft.interval.ordinal],
-        formatSignedDbm(adv.txPowerDbm),
-    )
     is AdvertiserState.Failed -> {
         val reason = stringResource(
-            when (adv.reason) {
+            when (advertiser.reason) {
                 AdvertiseFailure.TOO_LARGE -> R.string.beacon_failed_too_large
                 AdvertiseFailure.TOO_MANY -> R.string.beacon_failed_too_many
                 AdvertiseFailure.INTERNAL -> R.string.beacon_failed_internal
@@ -350,7 +372,7 @@ private fun statusLine(state: BeaconUiState): String = when (val adv = state.adv
                 AdvertiseFailure.NO_PERMISSION -> R.string.beacon_failed_no_permission
             },
         )
-        adv.code?.let { reason + stringResource(R.string.beacon_failed_code, it) } ?: reason
+        advertiser.code?.let { reason + stringResource(R.string.beacon_failed_code, it) } ?: reason
     }
 }
 
@@ -363,28 +385,30 @@ private fun ContentCard(state: BeaconUiState, actions: BeaconActions) {
     AnimatedContent(targetState = state.draft.format, transitionSpec = { swap.contentSwap() }, label = "beacon-format") { format ->
         SwapPane(ToolboxDimens.SectionGapCompact) {
             val editable = !state.running
-            val trailing: (@Composable () -> Unit)? = when (format) {
-                BeaconFormat.IBEACON -> {
-                    { SmallPillButton(stringResource(R.string.beacon_new_uuid), actions.onRegenerateUuid, enabled = editable, containerColor = ToolboxTheme.colors.track) }
-                }
-                BeaconFormat.EDDYSTONE -> {
-                    { SmallPillButton(stringResource(R.string.beacon_new_eddystone), actions.onRegenerateEddystone, enabled = editable, containerColor = ToolboxTheme.colors.track) }
-                }
-                BeaconFormat.CUSTOM -> null
-            }
-            ControlCard(title = stringResource(R.string.beacon_content_title), trailing = trailing) {
+            // 不写标题：每个输入框上面有自己的名称。「换一个」「换一组」跟在头一个输入框右边
+            ControlCard(description = stringResource(R.string.beacon_content_description)) {
                 // 内容被整体换掉（读回存档、换一个 UUID）时按版本重建输入框
                 key(state.revision) {
                     val draft = state.draft
                     when (format) {
                         BeaconFormat.IBEACON -> {
-                            BeaconField(stringResource(R.string.beacon_uuid_label), draft.uuid, actions.onUuid, UuidInput, editable, multiLine = true)
+                            BeaconField(
+                                stringResource(R.string.beacon_uuid_label), draft.uuid, actions.onUuid, UuidInput, editable, multiLine = true,
+                                trailing = {
+                                    SmallPillButton(stringResource(R.string.beacon_new_uuid), actions.onRegenerateUuid, enabled = editable, containerColor = ToolboxTheme.colors.track)
+                                },
+                            )
                             BeaconField(stringResource(R.string.beacon_major_label), draft.major, actions.onMajor, UInt16Input, editable, numeric = true)
                             BeaconField(stringResource(R.string.beacon_minor_label), draft.minor, actions.onMinor, UInt16Input, editable, numeric = true)
                             MeasuredPowerStepper(draft.measuredPowerDbm, editable, actions.onStepMeasuredPower)
                         }
                         BeaconFormat.EDDYSTONE -> {
-                            BeaconField(stringResource(R.string.beacon_namespace_label), draft.namespace, actions.onNamespace, NamespaceInput, editable, multiLine = true)
+                            BeaconField(
+                                stringResource(R.string.beacon_namespace_label), draft.namespace, actions.onNamespace, NamespaceInput, editable, multiLine = true,
+                                trailing = {
+                                    SmallPillButton(stringResource(R.string.beacon_new_eddystone), actions.onRegenerateEddystone, enabled = editable, containerColor = ToolboxTheme.colors.track)
+                                },
+                            )
                             BeaconField(stringResource(R.string.beacon_instance_label), draft.instance, actions.onInstance, InstanceInput, editable)
                             MeasuredPowerStepper(draft.measuredPowerDbm, editable, actions.onStepMeasuredPower)
                         }
@@ -412,12 +436,11 @@ private fun MeasuredPowerStepper(dbm: Int, editable: Boolean, onStep: (Int) -> U
     )
 }
 
-/** 卡片最后一行：内容对不对。不对时用警示色。 */
+/** 卡片最后一行：内容哪里不对（警示色，读屏念出来）。内容没问题时不出这一行。 */
 @Composable
 private fun PlanNote(plan: BeaconPlan) {
-    val colors = ToolboxTheme.colors
     val text = when (plan) {
-        is BeaconPlan.Ready -> stringResource(R.string.beacon_valid, plan.size)
+        is BeaconPlan.Ready -> return
         is BeaconPlan.Invalid -> when (plan.problem) {
             BeaconProblem.UUID_FORMAT -> stringResource(R.string.beacon_problem_uuid)
             BeaconProblem.MAJOR_RANGE -> stringResource(R.string.beacon_problem_major)
@@ -433,14 +456,16 @@ private fun PlanNote(plan: BeaconPlan) {
     Text(
         text,
         style = ToolboxTheme.typography.note,
-        color = if (plan is BeaconPlan.Invalid) colors.alert else colors.inkSecondary,
+        color = ToolboxTheme.colors.alert,
         modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
     )
 }
 
 /**
- * 一个输入框：上面一行小字标题，下面浅灰底的单行（或几行）输入。字符由 [transformation] 过滤；
+ * 一个输入框：上面一行小字名称，下面浅灰底的单行（或几行）输入。字符由 [transformation] 过滤；
  * 只把用户真的改过的文字交给 [onText]，刚建出来时的初值不回传。
+ *
+ * @param trailing 放在输入框右边的按钮（「换一个」）。
  */
 @Composable
 private fun BeaconField(
@@ -451,6 +476,7 @@ private fun BeaconField(
     enabled: Boolean,
     numeric: Boolean = false,
     multiLine: Boolean = false,
+    trailing: (@Composable () -> Unit)? = null,
 ) {
     val colors = ToolboxTheme.colors
     val typography = ToolboxTheme.typography
@@ -462,36 +488,39 @@ private fun BeaconField(
     }
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Text(label, style = typography.label, color = colors.inkSecondary)
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .heightIn(min = ToolboxDimens.MinTouchTarget)
-                .clip(ToolboxTheme.shapes.card)
-                .background(colors.track)
-                .padding(horizontal = 14.dp, vertical = 12.dp),
-            contentAlignment = Alignment.CenterStart,
-        ) {
-            if (field.text.isEmpty()) {
-                Text(stringResource(R.string.beacon_field_empty), style = typography.bodyStrong, color = colors.inkSecondary)
-            }
-            BasicTextField(
-                state = field,
-                enabled = enabled,
-                inputTransformation = transformation,
-                textStyle = typography.bodyStrong.copy(color = if (enabled) colors.ink else colors.inkSecondary),
-                lineLimits = if (multiLine) TextFieldLineLimits.MultiLine(maxHeightInLines = 3) else TextFieldLineLimits.SingleLine,
-                cursorBrush = SolidColor(colors.ink),
-                keyboardOptions = KeyboardOptions(
-                    capitalization = if (numeric) KeyboardCapitalization.None else KeyboardCapitalization.Characters,
-                    autoCorrectEnabled = false,
-                    keyboardType = if (numeric) KeyboardType.Number else KeyboardType.Ascii,
-                    imeAction = ImeAction.Done,
-                ),
-                onKeyboardAction = KeyboardActionHandler { focus.clearFocus() },
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+            Box(
                 modifier = Modifier
-                    .fillMaxWidth()
-                    .semantics { contentDescription = label },
-            )
+                    .weight(1f)
+                    .heightIn(min = ToolboxDimens.MinTouchTarget)
+                    .clip(ToolboxTheme.shapes.card)
+                    .background(colors.track)
+                    .padding(horizontal = 14.dp, vertical = 12.dp),
+                contentAlignment = Alignment.CenterStart,
+            ) {
+                if (field.text.isEmpty()) {
+                    Text(stringResource(R.string.beacon_field_empty), style = typography.bodyStrong, color = colors.inkSecondary)
+                }
+                BasicTextField(
+                    state = field,
+                    enabled = enabled,
+                    inputTransformation = transformation,
+                    textStyle = typography.bodyStrong.copy(color = if (enabled) colors.ink else colors.inkSecondary),
+                    lineLimits = if (multiLine) TextFieldLineLimits.MultiLine(maxHeightInLines = 3) else TextFieldLineLimits.SingleLine,
+                    cursorBrush = SolidColor(colors.ink),
+                    keyboardOptions = KeyboardOptions(
+                        capitalization = if (numeric) KeyboardCapitalization.None else KeyboardCapitalization.Characters,
+                        autoCorrectEnabled = false,
+                        keyboardType = if (numeric) KeyboardType.Number else KeyboardType.Ascii,
+                        imeAction = ImeAction.Done,
+                    ),
+                    onKeyboardAction = KeyboardActionHandler { focus.clearFocus() },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .semantics { contentDescription = label },
+                )
+            }
+            trailing?.invoke()
         }
     }
 }
@@ -518,7 +547,8 @@ private val PayloadInput = FilteredInput(::filterPayloadInput)
 private fun TransmitCard(state: BeaconUiState, actions: BeaconActions) {
     val interval = state.draft.interval.ordinal
     val power = state.draft.txPower.ordinal
-    ControlCard(title = stringResource(R.string.beacon_transmit_title)) {
+    // 不写卡片标题；两排选项各带一个小字名称（「极低 / 低 / 中 / 高」单看不知道是什么的档位）
+    ControlCard {
         LabeledOptions(
             label = stringResource(R.string.beacon_interval_label),
             labels = stringArrayResource(R.array.beacon_intervals).toList(),
@@ -553,12 +583,13 @@ private fun LabeledOptions(label: String, labels: List<String>, selectedIndex: I
 // ── 字节预览 ──
 
 @Composable
-private fun BytesCard(plan: BeaconPlan) {
+private fun BytesCard(plan: BeaconPlan.Ready) {
     val colors = ToolboxTheme.colors
     val typography = ToolboxTheme.typography
-    val hex = (plan as? BeaconPlan.Ready)?.bytes?.hex() ?: stringResource(R.string.value_missing)
+    val hex = plan.bytes.hex()
     val description = stringResource(R.string.beacon_bytes_description, hex)
-    ControlCard(title = stringResource(R.string.beacon_bytes_title)) {
+    // 不写标题和说明：就是将要发出的那串字节，读屏念「将要发出的字节：…」
+    ControlCard {
         // 十六进制长串用会换行的 Text，不用单行的 NumericText
         Text(
             hex,
@@ -566,7 +597,6 @@ private fun BytesCard(plan: BeaconPlan) {
             color = colors.ink,
             modifier = Modifier.semantics { contentDescription = description },
         )
-        Text(stringResource(R.string.beacon_bytes_note), style = typography.note, color = colors.inkSecondary)
     }
 }
 
@@ -591,49 +621,49 @@ private fun previewState(
 
 private val granted = PermissionUiState(AppPermission.BLUETOOTH_ADVERTISE, PermissionStatus.Granted)
 
-@Preview(name = "信标 · iBeacon 未开始", widthDp = 390, heightDp = 1500)
+@Preview(name = "信标 · iBeacon 未开始", widthDp = 390, heightDp = 1300)
 @Composable
 private fun BeaconIBeaconPreview() = ToolboxTheme(reducedMotion = true) {
     BeaconScreen(previewState(), granted, true, BeaconActions())
 }
 
-@Preview(name = "信标 · Eddystone 未开始", widthDp = 390, heightDp = 1400)
+@Preview(name = "信标 · Eddystone 未开始", widthDp = 390, heightDp = 1200)
 @Composable
 private fun BeaconEddystonePreview() = ToolboxTheme(reducedMotion = true) {
     BeaconScreen(previewState(previewDraft.copy(format = BeaconFormat.EDDYSTONE)), granted, true, BeaconActions())
 }
 
-@Preview(name = "信标 · 自定义未开始", widthDp = 390, heightDp = 1400)
+@Preview(name = "信标 · 自定义未开始", widthDp = 390, heightDp = 1100)
 @Composable
 private fun BeaconCustomPreview() = ToolboxTheme(reducedMotion = true) {
     BeaconScreen(previewState(previewDraft.copy(format = BeaconFormat.CUSTOM)), granted, true, BeaconActions())
 }
 
-@Preview(name = "信标 · 广播中", widthDp = 390, heightDp = 1500)
+@Preview(name = "信标 · 广播中", widthDp = 390, heightDp = 1300)
 @Composable
 private fun BeaconAdvertisingPreview() = ToolboxTheme(reducedMotion = true) {
     BeaconScreen(previewState(advertiser = AdvertiserState.Advertising(0, -7), elapsedSeconds = 83), granted, true, BeaconActions())
 }
 
-@Preview(name = "信标 · 校验不过", widthDp = 390, heightDp = 1400)
+@Preview(name = "信标 · 校验不过", widthDp = 390, heightDp = 1100)
 @Composable
 private fun BeaconInvalidPreview() = ToolboxTheme(reducedMotion = true) {
     BeaconScreen(previewState(previewDraft.copy(format = BeaconFormat.CUSTOM, companyId = "004C")), granted, true, BeaconActions())
 }
 
-@Preview(name = "信标 · 没发出去", widthDp = 390, heightDp = 1500)
+@Preview(name = "信标 · 没发出去", widthDp = 390, heightDp = 1400)
 @Composable
 private fun BeaconFailedPreview() = ToolboxTheme(reducedMotion = true) {
     BeaconScreen(previewState(advertiser = AdvertiserState.Failed(AdvertiseFailure.TOO_MANY, 2)), granted, true, BeaconActions())
 }
 
-@Preview(name = "信标 · 正在开始", widthDp = 390, heightDp = 1500)
+@Preview(name = "信标 · 正在开始", widthDp = 390, heightDp = 1300)
 @Composable
 private fun BeaconStartingPreview() = ToolboxTheme(reducedMotion = true) {
     BeaconScreen(previewState(advertiser = AdvertiserState.Starting), granted, true, BeaconActions())
 }
 
-@Preview(name = "信标 · 系统停了", widthDp = 390, heightDp = 1500)
+@Preview(name = "信标 · 系统停了", widthDp = 390, heightDp = 1400)
 @Composable
 private fun BeaconPausedPreview() = ToolboxTheme(reducedMotion = true) {
     BeaconScreen(previewState(advertiser = AdvertiserState.Paused), granted, true, BeaconActions())

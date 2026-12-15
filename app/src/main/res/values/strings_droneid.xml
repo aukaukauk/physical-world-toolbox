@@ -12,15 +12,13 @@
     <string name="droneid_rationale">接收无人机的身份广播需要「附近设备」权限。只在这一页打开时接收；不用来给你自己定位，也不保存。</string>
     <string name="droneid_rationale_location">这个系统版本接收蓝牙广播需要精确位置权限，还要打开系统定位。只在这一页打开时接收；不用来给你自己定位，也不保存。</string>
 
-    <string name="droneid_status_unsupported">不支持</string>
-    <string name="droneid_unsupported_text">这台设备没有低功耗蓝牙，收不了无人机的身份广播。</string>
-    <string name="droneid_status_off">蓝牙已关闭</string>
-    <string name="droneid_off_text">打开蓝牙后自动开始接收。离开这一页即停止。</string>
-    <string name="droneid_status_blocked">暂停</string>
-    <string name="droneid_location_off">这个系统版本接收蓝牙广播要打开系统定位。打开后自动开始。</string>
-    <string name="droneid_no_permission">「附近设备」权限被收回了，接收不了。</string>
+    <string name="droneid_unsupported_text">这台设备没有低功耗蓝牙。</string>
+    <string name="droneid_off_text">蓝牙已关闭，打开后自动开始接收。</string>
+    <string name="droneid_location_off">系统定位已关闭。这个系统版本接收蓝牙广播要打开系统定位。</string>
+    <string name="droneid_no_permission">「附近设备」权限被收回，无法接收。</string>
     <string name="droneid_open_settings">打开蓝牙设置</string>
 
+    <!-- 没有读数时读屏念这几个状态 -->
     <string name="droneid_chip_starting">正在开始</string>
     <string name="droneid_chip_listening">正在听</string>
     <string name="droneid_chip_stopped">已停止</string>
@@ -31,20 +29,14 @@
     <string name="droneid_unit">架</string>
     <string name="droneid_count_description">现在收得到 %1$s 架无人机的广播</string>
     <string name="droneid_count_description_stopped">已停止接收，停下时收得到 %1$s 架无人机的广播</string>
-    <string name="droneid_line_long_range">蓝牙 4 和蓝牙 5 长距离广播都\u2060在\u2060听</string>
-    <string name="droneid_line_legacy">这台手机收不了长距离广播，只听蓝牙 4 广播</string>
-    <string name="droneid_line_starting">正在开始接收…</string>
-    <string name="droneid_line_stopped">已停止接收，卡片停在停下的那一刻</string>
-    <string name="droneid_line_waiting">系统限制 30 秒内最多开始 5 次扫描，稍等几秒会自动开始</string>
-    <string name="droneid_line_failed">系统没能开始接收，稍后自动重试</string>
-    <string name="droneid_line_failed_code">系统没能开始接收（错误码 %1$d），稍后自动重试</string>
-
-    <string name="droneid_empty_title">附近的无人机</string>
-    <string name="droneid_empty_stopped">已停止接收，停下时没有收到无人机。点「已停止 · 点击继续」重新开始。</string>
-    <string name="droneid_empty_starting">正在开始接收，开始后收到的无人机会出现在这里。</string>
-    <string name="droneid_empty_waiting">还没开始接收：系统限制 30 秒内最多开始 5 次扫描，稍等几秒会自动开始。</string>
-    <string name="droneid_empty_failed">系统没能开始接收，所以这里还是空的；稍后自动重试。</string>
-    <string name="droneid_empty">还没有收到无人机的身份广播。只有发了 Remote ID 的无人机才看得到；国内的无人机多半用 Wi-Fi 发，这里现在只听蓝牙，收不到是常态。</string>
+    <string name="droneid_card_recorded">已记录</string>
+    <string name="droneid_count_value">%1$d\u00A0架</string>
+    <string name="droneid_card_long_range">长距离广播</string>
+    <string name="droneid_long_range_on">在听</string>
+    <string name="droneid_long_range_off">不支持</string>
+    <string name="droneid_line_waiting">系统限制 30\u00A0秒内最多开始 5\u00A0次扫描，稍等几秒会自动开始。</string>
+    <string name="droneid_line_failed">系统没能开始接收，稍后自动重试。</string>
+    <string name="droneid_line_failed_code">系统没能开始接收（错误码 %1$d），稍后自动重试。</string>
 
     <string name="droneid_no_id">未报编号</string>
     <string name="droneid_tag_long_range">蓝牙 5 长距离</string>
@@ -57,10 +49,8 @@
     <string name="droneid_key_height">高度</string>
     <string name="droneid_key_height_takeoff">高度 · 相对起飞点</string>
     <string name="droneid_key_height_ground">高度 · 相对地面</string>
-    <string name="droneid_key_altitude">椭球高</string>
     <string name="droneid_key_speed">水平速度</string>
     <string name="droneid_key_direction">航向</string>
-    <string name="droneid_key_vertical">升降</string>
     <string name="droneid_key_operator_takeoff">操作者位置 · 起飞点</string>
     <string name="droneid_key_operator_live">操作者位置 · 实时</string>
     <string name="droneid_key_operator_fixed">操作者位置 · 固定</string>
@@ -100,7 +90,7 @@
         <item>其他</item>
     </string-array>
 
-    <string name="droneid_note_limit">位置、高度、速度都是无人机自己报的，这里原样显示，不验真假。蓝牙 4 广播一次只带一条消息，几种消息轮流发，刚出现时要等几秒才凑齐。接收距离一般几十到几百米。「离操作者」是广播里两个坐标之间的距离，不是离你多远。没有地图：应用不联网。</string>
+    <string name="droneid_note_limit">只有发了 Remote ID 的无人机才看得到；国内的无人机多半用 Wi-Fi 发，这里只听蓝牙，收不到是常态。位置、高度、速度都是无人机自己报的，这里原样显示，不验真假。蓝牙 4 广播一次只带一条消息，几种消息轮流发，刚出现时要等几秒才凑齐。接收距离一般几十到几百米。「离操作者」是广播里两个坐标之间的距离，不是离你多远。没有地图：应用不联网。</string>
 
     <string name="droneid_stop">停止接收</string>
     <string name="droneid_resume">已\u2060停\u2060止\u00A0· 点\u2060击\u2060继\u2060续</string>
