@@ -342,6 +342,7 @@ object ToolCatalog {
             permissions = setOf(NEARBY_DEVICES),
             optionalPermissions = setOf(BLUETOOTH_CONNECT),
             requires = listOf(needs(Hardware.BLUETOOTH_CLASSIC)),
+            implemented = true,
         ),
         Tool(
             ToolId.DRONE_ID, R.string.tool_drone_id, R.string.tool_drone_id_blurb, WIRELESS, M,
