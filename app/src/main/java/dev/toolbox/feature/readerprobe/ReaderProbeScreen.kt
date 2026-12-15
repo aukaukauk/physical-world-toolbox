@@ -9,11 +9,13 @@ import android.nfc.NfcAdapter
 import android.os.Build
 import android.provider.Settings
 import androidx.activity.compose.LocalActivity
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.height
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -44,7 +46,6 @@ import dev.toolbox.core.nav.AppNavigator
 import dev.toolbox.core.nfc.NfcAvailability
 import dev.toolbox.core.nfc.hce.HceController
 import dev.toolbox.core.nfc.hce.PollFrame
-import dev.toolbox.feature.nfc.Separator
 import dev.toolbox.ui.color
 import dev.toolbox.ui.components.ControlCard
 import dev.toolbox.ui.components.HeroReading
@@ -52,14 +53,11 @@ import dev.toolbox.ui.components.InfoSheet
 import dev.toolbox.ui.components.InfoSheetRow
 import dev.toolbox.ui.components.InstrumentPanel
 import dev.toolbox.ui.components.KeepScreenOn
-import dev.toolbox.ui.components.NoteBar
-import dev.toolbox.ui.components.NoteTone
 import dev.toolbox.ui.components.PanelSwap
 import dev.toolbox.ui.components.PrimaryActionButton
 import dev.toolbox.ui.components.ReadingCard
 import dev.toolbox.ui.components.ReadingCardRow
 import dev.toolbox.ui.components.ReadingCardSize
-import dev.toolbox.ui.components.StatusChip
 import dev.toolbox.ui.components.ToolActionRow
 import dev.toolbox.ui.components.ToolScaffold
 import dev.toolbox.ui.haptics.ToggleHaptic
@@ -157,7 +155,8 @@ private fun currentSupport(hce: HceController?): ProbeSupport {
 }
 
 /**
- * 读卡器探测页（无状态）：分类色读数区（状态、周期、每轮顺序和场）+ 三格读数 + 线索 + 最近的帧 + 提醒和限制 + 底部主按钮。
+ * 读卡器探测页（无状态）：分类色读数区（只有轮询周期）+ 三格读数 + 线索 + 最近的帧 + 底部主按钮。
+ * 用不了、NFC 没开、进不了观察模式都在读数区就地换；用法和限制在说明卡里。
  *
  * @param sdkInt 只用在「系统太低」那句话里。
  */
@@ -175,7 +174,6 @@ fun ReaderProbeScreen(
     var showInfo by rememberSaveable { mutableStateOf(false) }
     val category = Category.WIRELESS.color
     val colors = ToolboxTheme.colors
-    val typography = ToolboxTheme.typography
     val ready = support == ProbeSupport.READY
     // 按「点了开始」而不是「真的在观察模式里」：暂停再回来时后者会假→真一次，用户没点却振一下
     ToggleHaptic(state.listening && ready, origin = "readerprobe")
@@ -226,65 +224,61 @@ fun ReaderProbeScreen(
                 closeContentDescription = stringResource(R.string.readerprobe_close_info),
                 rows = listOf(
                     InfoSheetRow(stringResource(R.string.ui_info_measures), stringResource(R.string.readerprobe_info_measures)),
+                    InfoSheetRow(stringResource(R.string.ui_note_usage), stringResource(R.string.readerprobe_info_usage)),
                     InfoSheetRow(stringResource(R.string.ui_info_range), stringResource(R.string.readerprobe_info_range)),
                     InfoSheetRow(stringResource(R.string.ui_info_caution), stringResource(R.string.readerprobe_info_caution)),
                     InfoSheetRow(stringResource(R.string.ui_info_failure), stringResource(R.string.readerprobe_info_failure)),
+                    InfoSheetRow(stringResource(R.string.ui_note_limit), stringResource(R.string.readerprobe_info_limit)),
                 ),
             )
         },
     ) {
-        if (!ready) {
-            InstrumentPanel(containerColor = category.container, verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                val (chip, text) = when (support) {
-                    ProbeSupport.TOO_OLD -> R.string.readerprobe_status_too_old to R.string.readerprobe_too_old_text
-                    ProbeSupport.NO_NFC -> R.string.readerprobe_status_unsupported to R.string.readerprobe_unsupported_text
-                    ProbeSupport.NO_HCE -> R.string.readerprobe_status_no_hce to R.string.readerprobe_no_hce_text
-                    ProbeSupport.NO_OBSERVE -> R.string.readerprobe_status_no_observe to R.string.readerprobe_no_observe_text
-                    else -> R.string.readerprobe_status_disabled to R.string.readerprobe_disabled_text
-                }
-                StatusChip(stringResource(chip))
-                Text(
-                    if (support == ProbeSupport.TOO_OLD) stringResource(text, androidVersionName(sdkInt)) else stringResource(text),
-                    style = typography.bodyStrong,
-                    color = colors.ink,
-                )
+        // 只按种类换：用不了的几种原因、进不了观察模式、读数。周期和帧数变化不触发过渡
+        val panel = when {
+            !ready -> ProbePanel.UNAVAILABLE
+            state.failed -> ProbePanel.FAILED
+            else -> ProbePanel.READING
+        }
+        PanelSwap(target = panel to support, key = { it }) { (shown, shownSupport) ->
+            when (shown) {
+                ProbePanel.UNAVAILABLE -> UnavailablePanel(shownSupport, sdkInt)
+                ProbePanel.FAILED -> FailurePanel(onRetry)
+                ProbePanel.READING -> ReadingPanel(state)
             }
-            NoteBar(text = stringResource(R.string.readerprobe_limit), label = stringResource(R.string.ui_note_limit))
-            return@ToolScaffold
         }
-
-        PanelSwap(target = state.failed, key = { it }) { failed ->
-            if (failed) FailurePanel(onRetry) else ReadingPanel(state)
-        }
+        if (!ready) return@ToolScaffold
 
         val summary = state.summary
-        val missing = stringResource(R.string.value_missing)
-        ReadingCardRow {
-            ReadingCard(
-                stringResource(R.string.readerprobe_types),
-                summary.types.takeIf { it.isNotEmpty() }?.let(::formatTypes) ?: missing,
-                size = ReadingCardSize.Small,
-            )
-            ReadingCard(stringResource(R.string.readerprobe_gain), summary.gain?.toString() ?: missing, size = ReadingCardSize.Small)
-            ReadingCard(
-                stringResource(R.string.readerprobe_rate),
-                if (summary.hasFrames) formatRate(summary.framesPerSecond) else missing,
-                size = ReadingCardSize.Small,
-            )
-        }
-
-        CluesCard(summary)
-        FramesCard(summary)
-        NoteBar(text = stringResource(R.string.readerprobe_caution), label = stringResource(R.string.ui_note_caution), tone = NoteTone.Caution)
-        NoteBar(text = stringResource(R.string.readerprobe_limit), label = stringResource(R.string.ui_note_limit))
+        SummaryCards(summary)
+        // 线索和帧列表没有内容时不显示，也不放占位的话
+        if (summary.hasFrames) CluesCard(summary)
+        if (summary.rows.isNotEmpty()) FramesCard(summary)
     }
 }
 
-/** 主读数区：状态、轮询周期、一行「每轮顺序 · 场」。整块给读屏一句话。 */
+/** 主读数区放什么。 */
+private enum class ProbePanel { UNAVAILABLE, FAILED, READING }
+
+/** 这台手机用不了，或 NFC 没开：一句原因。NFC 没开时底部有去设置的按钮。 */
+@Composable
+private fun UnavailablePanel(support: ProbeSupport, sdkInt: Int) {
+    val category = Category.WIRELESS.color
+    val text = when (support) {
+        ProbeSupport.TOO_OLD -> stringResource(R.string.readerprobe_too_old_text, androidVersionName(sdkInt))
+        ProbeSupport.NO_NFC -> stringResource(R.string.readerprobe_unsupported_text)
+        ProbeSupport.NO_HCE -> stringResource(R.string.readerprobe_no_hce_text)
+        ProbeSupport.NO_OBSERVE -> stringResource(R.string.readerprobe_no_observe_text)
+        ProbeSupport.DISABLED, ProbeSupport.READY -> stringResource(R.string.readerprobe_disabled_text)
+    }
+    InstrumentPanel(containerColor = category.container) {
+        Text(text, style = ToolboxTheme.typography.cardTitle, color = ToolboxTheme.colors.ink)
+    }
+}
+
+/** 主读数区：只有轮询周期，没算出来时是「—」。在听、停了还是附近没有读卡器，读屏在周期前面念出来。 */
 @Composable
 private fun ReadingPanel(state: ReaderProbeUiState) {
     val category = Category.WIRELESS.color
-    val typography = ToolboxTheme.typography
     val summary = state.summary
     val status = stringResource(
         when (state.status) {
@@ -297,91 +291,84 @@ private fun ReadingPanel(state: ReaderProbeUiState) {
         },
     )
     val period = summary.periodMicros?.let(::formatMillis)
-    val order = summary.order?.let { stringResource(R.string.readerprobe_order, formatOrder(it)) }
-    val field = summary.field?.let {
-        stringResource(if (it == FieldMode.PULSED) R.string.readerprobe_field_pulsed else R.string.readerprobe_field_steady)
-    }
-    val periodLabel = stringResource(R.string.readerprobe_period)
-    val line = listOfNotNull(periodLabel, order, field).joinToString(" · ")
     val spokenPeriod = period?.let { stringResource(R.string.readerprobe_period_spoken, it) }
         ?: stringResource(R.string.readerprobe_period_unknown_spoken)
-    val description = listOfNotNull(status, spokenPeriod, order, field).joinToString(stringResource(R.string.readerprobe_sentence_join))
-    InstrumentPanel(
-        containerColor = category.container,
-        modifier = Modifier.clearAndSetSemantics { contentDescription = description },
-        verticalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        StatusChip(status)
+    val description = listOf(status, spokenPeriod).joinToString(stringResource(R.string.readerprobe_sentence_join))
+    InstrumentPanel(containerColor = category.container) {
         HeroReading(
             value = period ?: stringResource(R.string.value_missing),
             unit = stringResource(R.string.readerprobe_unit_ms),
-            style = typography.readingPanelCompact,
+            style = ToolboxTheme.typography.readingPanel,
+            modifier = Modifier.clearAndSetSemantics { contentDescription = description },
         )
-        Text(line, style = typography.bodyStrong, color = category.onContainerSecondary)
     }
 }
 
-/** 进不了观察模式：状态、一句原因 + 重试。 */
+/** 进不了观察模式：一句原因 + 重试。 */
 @Composable
 private fun FailurePanel(onRetry: () -> Unit) {
     val category = Category.WIRELESS.color
-    val colors = ToolboxTheme.colors
-    val typography = ToolboxTheme.typography
     InstrumentPanel(containerColor = category.container, verticalArrangement = Arrangement.spacedBy(18.dp)) {
-        StatusChip(stringResource(R.string.readerprobe_status_failed))
-        Text(
-            stringResource(R.string.readerprobe_failed_text),
-            style = typography.cardTitle,
-            color = colors.ink,
-            modifier = Modifier.padding(top = 2.dp),
-        )
+        Text(stringResource(R.string.readerprobe_failed_text), style = ToolboxTheme.typography.cardTitle, color = ToolboxTheme.colors.ink)
         PrimaryActionButton(stringResource(R.string.readerprobe_retry), onRetry, Modifier.fillMaxWidth())
     }
 }
 
-/** 「线索」：按规则给几句话，固定以「只是线索」收尾；还没有帧时教人怎么贴。 */
+/** 在找的卡（下面是每轮的先后）、场强（下面是场一直开着还是一阵一阵地开）、每秒帧数（下面是累计帧数）。 */
 @Composable
-private fun CluesCard(summary: ProbeSummary) {
-    val colors = ToolboxTheme.colors
-    val typography = ToolboxTheme.typography
-    val text = if (!summary.hasFrames) {
-        stringResource(R.string.readerprobe_clues_waiting)
-    } else {
-        val sentences = summary.clues.map { clue ->
-            stringResource(
-                when (clue) {
-                    Clue.ONLY_A -> R.string.readerprobe_clue_only_a
-                    Clue.A_AND_B -> R.string.readerprobe_clue_a_and_b
-                    Clue.FELICA -> R.string.readerprobe_clue_felica
-                    Clue.ECP -> R.string.readerprobe_clue_ecp
-                    Clue.NONE_MATCH -> R.string.readerprobe_clue_none
-                },
-            )
-        } + stringResource(R.string.readerprobe_clue_tail)
-        sentences.joinToString("")
-    }
-    ControlCard(title = stringResource(R.string.readerprobe_clues_title)) {
-        Text(text, style = typography.note, color = if (summary.hasFrames) colors.ink else colors.inkSecondary)
+private fun SummaryCards(summary: ProbeSummary) {
+    val missing = stringResource(R.string.value_missing)
+    // 说明行没有内容时留一行空白，三格等高，有读数以后版面不跳
+    val blank = "\u00A0"
+    ReadingCardRow {
+        ReadingCard(
+            label = stringResource(R.string.readerprobe_types),
+            value = summary.types.takeIf { it.isNotEmpty() }?.let(::formatTypes) ?: missing,
+            size = ReadingCardSize.Small,
+            caption = summary.order?.let(::formatOrder) ?: blank,
+        )
+        ReadingCard(
+            label = stringResource(R.string.readerprobe_gain),
+            value = summary.gain?.toString() ?: missing,
+            size = ReadingCardSize.Small,
+            caption = summary.field?.let {
+                stringResource(if (it == FieldMode.PULSED) R.string.readerprobe_field_pulsed else R.string.readerprobe_field_steady)
+            } ?: blank,
+        )
+        ReadingCard(
+            label = stringResource(R.string.readerprobe_rate),
+            value = if (summary.hasFrames) formatRate(summary.framesPerSecond) else missing,
+            size = ReadingCardSize.Small,
+            caption = if (summary.hasFrames) stringResource(R.string.readerprobe_frames_count, summary.total) else blank,
+        )
     }
 }
 
-/** 「最近的帧」：新的在上，最多 40 行。每秒几十帧，行不做动画；整表给读屏一句汇总。 */
+/** 线索：按收到的帧给几句对照，不带标题。「只是线索」那句在说明卡里。 */
+@Composable
+private fun CluesCard(summary: ProbeSummary) {
+    val text = summary.clues.map { clue ->
+        stringResource(
+            when (clue) {
+                Clue.ONLY_A -> R.string.readerprobe_clue_only_a
+                Clue.A_AND_B -> R.string.readerprobe_clue_a_and_b
+                Clue.FELICA -> R.string.readerprobe_clue_felica
+                Clue.ECP -> R.string.readerprobe_clue_ecp
+                Clue.NONE_MATCH -> R.string.readerprobe_clue_none
+            },
+        )
+    }.joinToString("")
+    ControlCard {
+        Text(text, style = ToolboxTheme.typography.note, color = ToolboxTheme.colors.ink)
+    }
+}
+
+/** 最近的帧：新的在上，最多 40 行，不带标题。每秒几十帧，行不做动画；整表给读屏一句汇总。 */
 @Composable
 private fun FramesCard(summary: ProbeSummary) {
-    val colors = ToolboxTheme.colors
-    val typography = ToolboxTheme.typography
-    val trailing: (@Composable () -> Unit)? = if (!summary.hasFrames) {
-        null
-    } else {
-        { Text(stringResource(R.string.readerprobe_frames_count, summary.total), style = typography.label, color = colors.inkSecondary) }
-    }
-    ControlCard(title = stringResource(R.string.readerprobe_frames_title), trailing = trailing) {
-        val rows = summary.rows
-        if (rows.isEmpty()) {
-            Text(stringResource(R.string.readerprobe_frames_empty), style = typography.note, color = colors.inkSecondary)
-            return@ControlCard
-        }
-        val description = stringResource(R.string.readerprobe_frames_description, rows.size, frameTitle(rows.first()))
+    val rows = summary.rows
+    val description = stringResource(R.string.readerprobe_frames_description, rows.size, frameTitle(rows.first()))
+    ControlCard {
         Column(
             Modifier
                 .fillMaxWidth()
@@ -389,11 +376,22 @@ private fun FramesCard(summary: ProbeSummary) {
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             rows.forEachIndexed { index, row ->
-                if (index > 0) Separator()
+                if (index > 0) RowDivider()
                 FrameRowItem(row)
             }
         }
     }
+}
+
+/** 行间的 2 dp 底色条。 */
+@Composable
+private fun RowDivider() {
+    Box(
+        Modifier
+            .fillMaxWidth()
+            .height(2.dp)
+            .background(ToolboxTheme.colors.background),
+    )
 }
 
 @Composable
@@ -464,7 +462,7 @@ private fun previewSummary(round: List<Pair<Char, String>>, stepMicros: Long, ro
     return tracker.snapshot(nowNanos = 0L)
 }
 
-@Preview(name = "还没开始", widthDp = 390, heightDp = 1100)
+@Preview(name = "还没开始", widthDp = 390, heightDp = 844)
 @Composable
 private fun ReaderProbeIdlePreview() = ReaderProbePreviewFrame(ReaderProbeUiState())
 
@@ -493,10 +491,14 @@ private fun ReaderProbeFelicaPreview() = ReaderProbePreviewFrame(
     ),
 )
 
+@Preview(name = "NFC 没开", widthDp = 390, heightDp = 844)
+@Composable
+private fun ReaderProbeDisabledPreview() = ReaderProbePreviewFrame(ReaderProbeUiState(), ProbeSupport.DISABLED)
+
 @Preview(name = "系统太低", widthDp = 390, heightDp = 844)
 @Composable
 private fun ReaderProbeTooOldPreview() = ReaderProbePreviewFrame(ReaderProbeUiState(), ProbeSupport.TOO_OLD, sdkInt = 34)
 
-@Preview(name = "没能进入观察模式", widthDp = 390, heightDp = 1100)
+@Preview(name = "没能进入观察模式", widthDp = 390, heightDp = 844)
 @Composable
 private fun ReaderProbeFailedPreview() = ReaderProbePreviewFrame(ReaderProbeUiState(phase = ProbePhase.FAILED))
