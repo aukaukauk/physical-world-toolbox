@@ -298,7 +298,8 @@ class TimingAdvanceMathTest {
             .replace(Regex("""<!--.*?-->""", RegexOption.DOT_MATCHES_ALL), "")
         val loose = Regex("""(%\d\$[sd]|\d)[ \t](m|km|米|公里)""").findAll(xml).map { it.value }.toList()
         assertEquals(emptyList<String>(), loose)
-        assertTrue(xml.contains("%3\$d\\u00A0m"))
+        assertTrue(xml.contains("%1\$s\\u00A0%2\$s"))
+        assertTrue(xml.contains("78\\u00A0m"))
         assertFalse(xml.contains('\u00A0'))
     }
 }

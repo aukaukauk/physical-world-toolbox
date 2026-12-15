@@ -1,7 +1,6 @@
 package dev.toolbox.feature.cellsignal
 
 import androidx.annotation.StringRes
-import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -62,28 +61,27 @@ import dev.toolbox.core.source.cellular.CellularReading
 import dev.toolbox.core.source.cellular.SimCells
 import dev.toolbox.core.source.cellular.SimCellsSnapshot
 import dev.toolbox.ui.color
-import dev.toolbox.ui.components.ChartCard
-import dev.toolbox.ui.components.ChartLegend
 import dev.toolbox.ui.components.ChartLines
 import dev.toolbox.ui.components.ChartRange
+import dev.toolbox.ui.components.ControlCard
 import dev.toolbox.ui.components.HeroReading
 import dev.toolbox.ui.components.InfoSheet
 import dev.toolbox.ui.components.InfoSheetRow
 import dev.toolbox.ui.components.InstrumentPanel
 import dev.toolbox.ui.components.MotionRow
 import dev.toolbox.ui.components.NoteBar
+import dev.toolbox.ui.components.NoteTone
 import dev.toolbox.ui.components.NumericText
 import dev.toolbox.ui.components.ReadingCard
 import dev.toolbox.ui.components.ReadingCardRow
 import dev.toolbox.ui.components.ReadingCardSize
 import dev.toolbox.ui.components.RecordingActionRow
 import dev.toolbox.ui.components.SecondaryActionButton
-import dev.toolbox.ui.components.StatusChip
-import dev.toolbox.ui.components.SwapPane
 import dev.toolbox.ui.components.Tag
 import dev.toolbox.ui.components.TimeSeriesBuffer
 import dev.toolbox.ui.components.TimeSeriesChart
 import dev.toolbox.ui.components.ToolScaffold
+import dev.toolbox.ui.components.rememberLastNonNull
 import dev.toolbox.ui.theme.ToolboxDimens
 import dev.toolbox.ui.theme.ToolboxTheme
 import dev.toolbox.ui.theme.collectAsStateWhenSettled
@@ -115,8 +113,8 @@ fun CellSignalRoute(nav: AppNavigator) {
 }
 
 /**
- * 蜂窝信号页面（无状态）：数据卡的主读数和信号格、三格读数、「5G 图标背后」、「离服务基站」、最近 60 秒曲线、
- * 每张卡的服务小区和邻区。
+ * 蜂窝信号页面（无状态）：数据卡的主读数和信号格、四排读数卡（服务小区、信号质量、状态栏图标背后的网络、
+ * 载波和离基站的距离）、最近 60 秒曲线、每张卡的服务小区和邻区。说明、参照和限制都在说明卡里。
  *
  * 信号强度不需要权限；小区列表要精确位置权限，没有时列表的位置换成权限提示。
  * 收到第一条读数后才能开始录制（本机没有蜂窝网络时不能录）；飞行模式、没有卡、无服务时也能录。
@@ -165,90 +163,89 @@ fun CellSignalScreen(
                 closeContentDescription = stringResource(R.string.cellsignal_close_info),
                 rows = listOf(
                     InfoSheetRow(stringResource(R.string.ui_info_measures), stringResource(R.string.cellsignal_info_what)),
+                    InfoSheetRow(stringResource(R.string.ui_note_reference), stringResource(R.string.cellsignal_note_reference)),
                     InfoSheetRow(stringResource(R.string.ui_info_range), stringResource(R.string.cellsignal_info_range)),
                     InfoSheetRow(stringResource(R.string.ui_info_error), stringResource(R.string.cellsignal_info_error)),
                     InfoSheetRow(stringResource(R.string.ui_info_failure), stringResource(R.string.cellsignal_info_failure)),
-                    InfoSheetRow(stringResource(R.string.cellsignal_info_record_title), stringResource(R.string.cellsignal_info_record)),
+                    InfoSheetRow(stringResource(R.string.ui_note_limit), stringResource(R.string.cellsignal_note_neighbors)),
                     InfoSheetRow(stringResource(R.string.cellsignal_icon_info_title), stringResource(R.string.cellsignal_icon_info)),
+                    InfoSheetRow(stringResource(R.string.cellsignal_ta_info_title), stringResource(R.string.cellsignal_ta_info)),
+                    InfoSheetRow(stringResource(R.string.cellsignal_info_record_title), stringResource(R.string.cellsignal_info_record)),
                 ),
             )
         },
     ) {
-        HeroPanel(state)
-        if (status != CellPageStatus.ABSENT) {
-            val motion = ToolboxTheme.motion
-            val gap = ToolboxDimens.SectionGapCompact
-            // 飞行模式下射频全关，小区列表必然为空，不用要权限
-            val cellsApply = status != CellPageStatus.AIRPLANE
-            // 权限提示、读数卡和曲线、小区列表随权限和状态展开、收起（下面的块被平滑地顶开）。
-            // 它们和下一块的间距都放在展开的那一块里（下内边距），展开开始、收起结束时不会跳一下
-            Column {
-                AnimatedVisibility(visible = cellsApply && !permission.isReady, enter = motion.expandEnter(), exit = motion.collapseExit()) {
-                    Box(Modifier.padding(bottom = gap)) {
-                        PermissionPrompt(
-                            state = permission,
-                            rationale = stringResource(R.string.cellsignal_rationale),
-                            onAction = onPermissionAction,
-                            containerColor = category.container,
-                        )
-                    }
-                }
-                AnimatedVisibility(
-                    visible = status == CellPageStatus.LIVE || status == CellPageStatus.WAITING,
-                    enter = motion.expandEnter(),
-                    exit = motion.collapseExit(),
-                ) {
-                    Column(Modifier.padding(bottom = gap), verticalArrangement = Arrangement.spacedBy(gap)) {
-                        Tiles(state)
-                        CellIconCard(state)
-                        TimingAdvanceCard(state)
-                        HistoryCard(state)
-                    }
-                }
-                AnimatedVisibility(visible = cellsApply && permission.isReady, enter = motion.expandEnter(), exit = motion.collapseExit()) {
-                    Box(Modifier.padding(bottom = gap)) { SimSections(state) }
-                }
-                NoteBar(stringResource(R.string.cellsignal_note_neighbors), label = stringResource(R.string.ui_note_limit))
+        if (status == CellPageStatus.ABSENT) {
+            InstrumentPanel(containerColor = category.container) {
+                Text(stringResource(R.string.cellsignal_absent), style = ToolboxTheme.typography.cardTitle, color = ToolboxTheme.colors.ink)
             }
-            NoteBar(stringResource(R.string.cellsignal_note_reference), label = stringResource(R.string.ui_note_reference))
+            return@ToolScaffold
+        }
+        val motion = ToolboxTheme.motion
+        val gap = ToolboxDimens.SectionGapCompact
+        // 飞行模式下射频全关，小区列表必然为空，不用要权限
+        val cellsApply = status != CellPageStatus.AIRPLANE
+        // 主读数区下面的权限提示、读数卡和曲线、小区列表随权限和状态展开、收起（下面的块被平滑地顶开）。
+        // 它们和上一块的间距都放在展开的那一块里（上内边距），展开开始、收起结束时不会跳一下
+        Column {
+            HeroPanel(state)
+            AnimatedVisibility(visible = cellsApply && !permission.isReady, enter = motion.expandEnter(), exit = motion.collapseExit()) {
+                Box(Modifier.padding(top = gap)) {
+                    PermissionPrompt(
+                        state = permission,
+                        rationale = stringResource(R.string.cellsignal_rationale),
+                        onAction = onPermissionAction,
+                        containerColor = category.container,
+                    )
+                }
+            }
+            AnimatedVisibility(
+                visible = status == CellPageStatus.LIVE || status == CellPageStatus.WAITING,
+                enter = motion.expandEnter(),
+                exit = motion.collapseExit(),
+            ) {
+                Column(Modifier.padding(top = gap), verticalArrangement = Arrangement.spacedBy(gap)) {
+                    Tiles(state)
+                    IconTiles(state)
+                    HistoryCard(state)
+                }
+            }
+            // 定位关着是要处理的状态，就地提示；还在等小区信息、没有读到卡时这一块不出现
+            val cells = when {
+                !cellsApply || !permission.isReady -> null
+                !state.locationOn -> CellsBlock.LOCATION_OFF
+                state.sims.isNotEmpty() -> CellsBlock.SIMS
+                else -> null
+            }
+            AnimatedVisibility(visible = cells != null, enter = motion.expandEnter(), exit = motion.collapseExit()) {
+                // 收起的过程中画收起前的那一种
+                val shown = rememberLastNonNull(cells)
+                Box(Modifier.padding(top = gap)) { if (shown != null) SimSections(state, shown) }
+            }
         }
     }
 }
 
+/** 小区那一块放什么：定位关着的提示，或每张卡的小区列表。 */
+private enum class CellsBlock { LOCATION_OFF, SIMS }
+
+/** 主读数区：数据卡的信号强度和信号格，下面一行是这个数叫什么；飞行模式、没有卡、无服务时读数是「—」，那一行换成原因。 */
 @Composable
 private fun HeroPanel(state: CellSignalUiState) {
     val category = Category.WIRELESS.color
-    InstrumentPanel(containerColor = category.container, verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        StatusChip(chipText(state))
-        // 读数区在「读数」和「飞行模式 / 没有卡 / 无服务」之间换的时候淡入淡出；
-        // 键只按种类取，每秒变的读数不会触发过渡
-        val kind = when (state.status) {
-            CellPageStatus.LIVE, CellPageStatus.WAITING -> CellPageStatus.LIVE
-            else -> state.status
-        }
-        val swap = ToolboxTheme.motion
-        AnimatedContent(targetState = kind, transitionSpec = { swap.contentSwap() }, label = "cell-hero") { shown ->
-            SwapPane(12.dp) { HeroBody(state, shown) }
-        }
-    }
-}
-
-/** 读数区状态标签下面的部分。[shown] 是这一份画的种类（过渡期间退出的那一份是旧的种类）。 */
-@Composable
-private fun HeroBody(state: CellSignalUiState, shown: CellPageStatus) {
-    val category = Category.WIRELESS.color
-    val colors = ToolboxTheme.colors
     val typography = ToolboxTheme.typography
     val primary = state.primary
-    when (shown) {
-        CellPageStatus.LIVE, CellPageStatus.WAITING -> {
-            val value = primary?.power?.let(::signed) ?: stringResource(R.string.value_missing)
-            val label = stringResource(powerLabel(primary?.rat))
-            val description = stringResource(R.string.cellsignal_hero_description, label, value, state.bars)
+    val live = state.status == CellPageStatus.LIVE || state.status == CellPageStatus.WAITING
+    val value = primary?.power?.let(::signed) ?: stringResource(R.string.value_missing)
+    val label = stringResource(if (live) powerLabel(primary?.rat) else statusTitle(state.status))
+    val description = if (live) stringResource(R.string.cellsignal_hero_description, label, value, state.bars) else label
+    InstrumentPanel(containerColor = category.container) {
+        Column(
+            modifier = Modifier.clearAndSetSemantics { contentDescription = description },
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
             Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clearAndSetSemantics { contentDescription = description },
+                modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.Bottom,
             ) {
@@ -261,26 +258,9 @@ private fun HeroBody(state: CellSignalUiState, shown: CellPageStatus) {
                 )
                 LevelBars(state.bars)
             }
-            val quality = state.quality?.let { stringResource(R.string.cellsignal_quality, stringResource(qualityLabel(it))) }
-            Text(listOfNotNull(label, quality).joinToString(" · "), style = typography.bodyStrong, color = category.onContainerSecondary)
-        }
-        else -> {
-            Text(stringResource(statusTitle(shown)), style = typography.displayTitle, color = colors.ink)
-            Text(stringResource(statusHint(shown)), style = typography.bodyStrong, color = category.onContainerSecondary)
+            Text(label, style = typography.bodyStrong, color = category.onContainerSecondary)
         }
     }
-}
-
-/** 状态标签：在服务中时是「制式 · 频段 频率」，其余是状态。 */
-@Composable
-private fun chipText(state: CellSignalUiState): String {
-    if (state.status != CellPageStatus.LIVE) return stringResource(statusChip(state.status))
-    val mode = state.reading?.mode?.let { stringResource(modeLabel(it)) }
-    val serving = state.serving
-    val band = serving?.band
-    val freq = serving?.frequencyMhz?.let { stringResource(R.string.cellsignal_mhz, CellFrequencies.mhzText(it)) }
-    val where = listOfNotNull(band, freq).joinToString(" ").ifEmpty { null }
-    return listOfNotNull(mode, where).joinToString(" · ").ifEmpty { stringResource(R.string.cellsignal_chip_live) }
 }
 
 /** 五格信号，高的在右（设计稿 12 宽、8 + 8n 高、间距 5、圆角 4）。装饰，读屏念主读数那一句。 */
@@ -299,11 +279,31 @@ private fun LevelBars(bars: Int) {
     }
 }
 
+/** 服务小区的两排读数：制式、频段、频率；质量、信噪比、物理层标识。频段、频率、标识要小区信息（精确位置权限）。 */
 @Composable
 private fun Tiles(state: CellSignalUiState) {
     val missing = stringResource(R.string.value_missing)
     val primary = state.primary
-    val rat = primary?.rat ?: state.serving?.rat
+    val serving = state.serving
+    val rat = primary?.rat ?: serving?.rat
+    val mode = state.reading?.mode?.takeIf { state.status == CellPageStatus.LIVE }
+    ReadingCardRow {
+        ReadingCard(
+            label = stringResource(R.string.cellsignal_tile_mode),
+            value = mode?.let { stringResource(modeLabel(it)) } ?: missing,
+            size = ReadingCardSize.Small,
+        )
+        ReadingCard(
+            label = stringResource(R.string.cellsignal_tile_band),
+            value = serving?.band ?: missing,
+            size = ReadingCardSize.Small,
+        )
+        ReadingCard(
+            label = stringResource(R.string.cellsignal_tile_frequency),
+            value = serving?.frequencyMhz?.let { stringResource(R.string.cellsignal_mhz, CellFrequencies.mhzText(it)) } ?: missing,
+            size = ReadingCardSize.Small,
+        )
+    }
     ReadingCardRow {
         ReadingCard(
             label = stringResource(qualityTileLabel(rat)),
@@ -317,14 +317,17 @@ private fun Tiles(state: CellSignalUiState) {
         )
         ReadingCard(
             label = stringResource(idLabel(rat)),
-            value = state.serving?.pci?.toString() ?: missing,
+            value = serving?.pci?.toString() ?: missing,
             size = ReadingCardSize.Small,
         )
     }
 }
 
+/** 主读数最近 60 秒的曲线，纵轴标 dBm，下面两端标时间。 */
 @Composable
 private fun HistoryCard(state: CellSignalUiState) {
+    val colors = ToolboxTheme.colors
+    val typography = ToolboxTheme.typography
     val points = state.history
     val buffer = remember { TimeSeriesBuffer(capacity = HISTORY_CAPACITY) }
     LaunchedEffect(points) {
@@ -332,19 +335,21 @@ private fun HistoryCard(state: CellSignalUiState) {
     }
     val span = state.span
     val label = stringResource(powerLabel(state.primary?.rat))
-    ChartCard(
-        title = stringResource(R.string.cellsignal_chart_title),
-        legend = { ChartLegend(stringResource(R.string.cellsignal_chart_legend, signed(span.lo.toInt()), signed(span.hi.toInt()))) },
-    ) {
+    ControlCard {
         TimeSeriesChart(
             data = buffer,
             lines = listOf(ChartLines.primary),
             contentDescription = stringResource(R.string.cellsignal_chart_description, label),
             windowMillis = HISTORY_WINDOW_MILLIS,
             range = ChartRange.Fixed(span.lo, span.hi),
-            emptyText = stringResource(R.string.ui_chart_no_data),
+            yLabels = { signed(it.toInt()) },
+            emptyText = null,
             height = 80.dp,
         )
+        Row(Modifier.fillMaxWidth().clearAndSetSemantics {}, horizontalArrangement = Arrangement.SpaceBetween) {
+            Text(stringResource(R.string.cellsignal_chart_ago), style = typography.numericAxis, color = colors.inkSecondary)
+            Text(stringResource(R.string.cellsignal_chart_now), style = typography.numericAxis, color = colors.inkSecondary)
+        }
     }
 }
 
@@ -353,7 +358,7 @@ private const val HISTORY_CAPACITY = 128
 
 /** 白卡片：圆角 28、内边距 16、块间距 10（和设计稿一致）。 */
 @Composable
-internal fun WhiteCard(content: @Composable () -> Unit) {
+private fun WhiteCard(content: @Composable () -> Unit) {
     Column(
         modifier = Modifier
             .fillMaxWidth()
@@ -365,61 +370,33 @@ internal fun WhiteCard(content: @Composable () -> Unit) {
 }
 
 @Composable
-private fun SimSections(state: CellSignalUiState) {
-    val colors = ToolboxTheme.colors
-    val message = when {
-        !state.locationOn -> R.string.cellsignal_cells_location_off
-        !state.cellsReceived -> R.string.cellsignal_cells_waiting
-        state.sims.isEmpty() -> R.string.cellsignal_cells_no_sim
-        else -> null
-    }
-    // 「等小区信息」「定位关着」这类说明和每张卡的小区列表之间换的时候淡入淡出；键只按种类取
-    val swap = ToolboxTheme.motion
-    AnimatedContent(targetState = message, transitionSpec = { swap.contentSwap() }, label = "cell-sims") { shown ->
-        SwapPane(ToolboxDimens.SectionGapCompact) {
-            if (shown != null) {
-                WhiteCard {
-                    CardHeader(stringResource(R.string.cellsignal_cells_title), null, null)
-                    Text(stringResource(shown), style = ToolboxTheme.typography.note, color = colors.inkSecondary)
-                }
-            } else {
-                state.sims.forEach { sim -> key(sim.slotIndex) { SimCard(sim) } }
-            }
+private fun SimSections(state: CellSignalUiState, block: CellsBlock) {
+    when (block) {
+        CellsBlock.LOCATION_OFF -> NoteBar(text = stringResource(R.string.cellsignal_cells_location_off), tone = NoteTone.Caution)
+        CellsBlock.SIMS -> Column(verticalArrangement = Arrangement.spacedBy(ToolboxDimens.SectionGapCompact)) {
+            state.sims.forEach { sim -> key(sim.slotIndex) { SimCard(sim) } }
         }
     }
 }
 
+/** 一张卡：卡头是卡槽和运营商，右边是服务小区和邻区的个数；下面每个小区一行。还没回过小区信息时只有卡头。 */
 @Composable
 private fun SimCard(sim: SimSection) {
-    val colors = ToolboxTheme.colors
     WhiteCard {
         val title = sim.operatorName?.let { stringResource(R.string.cellsignal_sim_operator, sim.slotIndex + 1, it) }
             ?: stringResource(R.string.cellsignal_sim, sim.slotIndex + 1)
-        val caption = if (sim.received && sim.rows.isNotEmpty()) {
-            stringResource(R.string.cellsignal_sim_caption, sim.servingCount, sim.neighborCount)
-        } else {
-            null
-        }
+        val caption = if (sim.received) stringResource(R.string.cellsignal_sim_caption, sim.servingCount, sim.neighborCount) else null
         CardHeader(title, stringResource(R.string.cellsignal_tag_data).takeIf { sim.dataSim }, caption)
-        when {
-            !sim.received -> Text(stringResource(R.string.cellsignal_sim_waiting), style = ToolboxTheme.typography.note, color = colors.inkSecondary)
-            sim.rows.isEmpty() -> Text(stringResource(R.string.cellsignal_sim_empty), style = ToolboxTheme.typography.note, color = colors.inkSecondary)
-            else -> {
-                // 新出现的小区淡入，其余的不做补位：同一类里按信号排，邻区每秒都可能换位置，整块跟着动会晃眼。
-                // 认不出是哪个小区的行（按序号的键，见 CellRow.stable）连淡入也不做，免得把两个小区当成一个
-                sim.rows.forEach { row -> key(row.key) { MotionRow(lookahead = null, appear = row.stable) { CellRowView(row) } } }
-                if (sim.neighborCount == 0) {
-                    Text(stringResource(R.string.cellsignal_no_neighbors), style = ToolboxTheme.typography.note, color = colors.inkSecondary)
-                }
-            }
-        }
+        // 新出现的小区淡入，其余的不做补位：同一类里按信号排，邻区每秒都可能换位置，整块跟着动会晃眼。
+        // 认不出是哪个小区的行（按序号的键，见 CellRow.stable）连淡入也不做，免得把两个小区当成一个
+        sim.rows.forEach { row -> key(row.key) { MotionRow(lookahead = null, appear = row.stable) { CellRowView(row) } } }
     }
 }
 
-/** 卡片标题行：标题、可选的标签（「移动数据」），右边一句说明；放不下时换行。 */
+/** 卡头：卡槽和运营商、可选的标签（「移动数据」），右边是小区个数；放不下时换行。 */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-internal fun CardHeader(title: String, tag: String?, caption: String?) {
+private fun CardHeader(title: String, tag: String?, caption: String?) {
     val colors = ToolboxTheme.colors
     FlowRow(
         modifier = Modifier.fillMaxWidth(),
@@ -427,7 +404,7 @@ internal fun CardHeader(title: String, tag: String?, caption: String?) {
         verticalArrangement = Arrangement.spacedBy(2.dp),
         itemVerticalAlignment = Alignment.CenterVertically,
     ) {
-        // 标题和右边的说明之间至少留 12 dp，留不出时说明换到下一行开头，不贴着标题挤在同一行
+        // 标题和右边的个数之间至少留 12 dp，留不出时个数换到下一行开头，不贴着标题挤在同一行
         Row(
             modifier = Modifier.padding(end = 12.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -583,39 +560,13 @@ internal fun areaLabel(rat: CellRat): Int = when (rat) {
     else -> R.string.cellsignal_label_lac
 }
 
-@StringRes
-internal fun qualityLabel(q: CellQuality): Int = when (q) {
-    CellQuality.STRONG -> R.string.cellsignal_quality_strong
-    CellQuality.MEDIUM -> R.string.cellsignal_quality_medium
-    CellQuality.WEAK -> R.string.cellsignal_quality_weak
-}
-
-@StringRes
-private fun statusChip(status: CellPageStatus): Int = when (status) {
-    CellPageStatus.ABSENT -> R.string.cellsignal_chip_absent
-    CellPageStatus.WAITING -> R.string.cellsignal_chip_waiting
-    CellPageStatus.AIRPLANE -> R.string.cellsignal_chip_airplane
-    CellPageStatus.NO_SIM -> R.string.cellsignal_chip_no_sim
-    CellPageStatus.NO_SERVICE -> R.string.cellsignal_chip_no_service
-    CellPageStatus.LIVE -> R.string.cellsignal_chip_live
-}
-
+/** 没有读数的原因，写在主读数下面那一行。 */
 @StringRes
 private fun statusTitle(status: CellPageStatus): Int = when (status) {
-    CellPageStatus.ABSENT -> R.string.cellsignal_absent_title
     CellPageStatus.AIRPLANE -> R.string.cellsignal_airplane_title
     CellPageStatus.NO_SIM -> R.string.cellsignal_no_sim_title
     CellPageStatus.NO_SERVICE -> R.string.cellsignal_no_service_title
-    CellPageStatus.WAITING, CellPageStatus.LIVE -> R.string.value_missing
-}
-
-@StringRes
-private fun statusHint(status: CellPageStatus): Int = when (status) {
-    CellPageStatus.ABSENT -> R.string.cellsignal_absent_hint
-    CellPageStatus.AIRPLANE -> R.string.cellsignal_airplane_hint
-    CellPageStatus.NO_SIM -> R.string.cellsignal_no_sim_hint
-    CellPageStatus.NO_SERVICE -> R.string.cellsignal_no_service_hint
-    CellPageStatus.WAITING, CellPageStatus.LIVE -> R.string.value_missing
+    CellPageStatus.ABSENT, CellPageStatus.WAITING, CellPageStatus.LIVE -> R.string.value_missing
 }
 
 // ── 预览 ──
@@ -752,6 +703,22 @@ private fun CellRecordingPreview() = CellPreview(
 private fun CellPromptPreview() = CellPreview(
     buildCellState(true, previewReading, null, previewHistory),
     PermissionUiState(AppPermission.LOCATION_PRECISE, PermissionStatus.NotRequested),
+)
+
+@Preview(name = "蜂窝信号 · 等读数", widthDp = 390, heightDp = 1200)
+@Composable
+private fun CellWaitingPreview() = CellPreview(CellSignalUiState())
+
+@Preview(name = "蜂窝信号 · 定位关着", widthDp = 390, heightDp = 1200)
+@Composable
+private fun CellLocationOffPreview() = CellPreview(
+    buildCellState(true, previewReading, previewCells.copy(sims = emptyList(), locationOn = false), previewHistory, previewDisplay),
+)
+
+@Preview(name = "蜂窝信号 · 无服务", widthDp = 390, heightDp = 844)
+@Composable
+private fun CellNoServicePreview() = CellPreview(
+    buildCellState(true, CellularReading(CellState.NO_SERVICE, null, null, null, 0L), null, emptyList()),
 )
 
 @Preview(name = "蜂窝信号 · 飞行模式", widthDp = 390, heightDp = 844)

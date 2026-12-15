@@ -82,7 +82,6 @@ import dev.toolbox.ui.components.ReadingCardRow
 import dev.toolbox.ui.components.ReadingCardSize
 import dev.toolbox.ui.components.SecondaryActionButton
 import dev.toolbox.ui.components.SmallPillButton
-import dev.toolbox.ui.components.StatusChip
 import dev.toolbox.ui.components.SwapPane
 import dev.toolbox.ui.components.Tag
 import dev.toolbox.ui.components.ToolActionRow
@@ -186,8 +185,9 @@ private enum class BodyKind { LIST, DETAIL }
 /**
  * 基站收集簿页面（无状态）。
  *
- * 列表模式：小区总数和现在连着哪个、三格统计、足迹图、小区列表（点一行进详情）、频段和运营商、导出 / 清空。
+ * 列表模式：小区总数、两排读数卡、足迹图、小区列表（点一行进详情）、频段和运营商、导出 / 清空。
  * 详情模式：这个小区的全部事实和它的记录点。没有权限时读数区换成权限提示，已有的记录照常显示在下面。
+ * 用法、限制和参照在说明卡里；页面上只留存储出问题、收集簿满了、导出失败这几条就地提示。
  */
 @Composable
 internal fun CellLogScreen(state: CellLogUiState, permission: PermissionUiState, actions: CellLogActions) {
@@ -230,23 +230,20 @@ internal fun CellLogScreen(state: CellLogUiState, permission: PermissionUiState,
                 closeContentDescription = stringResource(R.string.celllog_close_info),
                 rows = listOf(
                     InfoSheetRow(stringResource(R.string.ui_info_measures), stringResource(R.string.celllog_info_what)),
+                    InfoSheetRow(stringResource(R.string.ui_note_usage), stringResource(R.string.celllog_info_usage)),
+                    InfoSheetRow(stringResource(R.string.ui_note_reference), stringResource(R.string.celllog_note_reference)),
                     InfoSheetRow(stringResource(R.string.ui_info_range), stringResource(R.string.celllog_info_range)),
                     InfoSheetRow(stringResource(R.string.ui_info_error), stringResource(R.string.celllog_info_error)),
                     InfoSheetRow(stringResource(R.string.ui_info_failure), stringResource(R.string.celllog_info_failure)),
+                    InfoSheetRow(stringResource(R.string.ui_note_limit), stringResource(R.string.celllog_note_limit)),
                 ),
             )
         },
     ) {
         if (!state.present) {
-            InstrumentPanel(containerColor = category.container, verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                StatusChip(stringResource(R.string.celllog_status_unsupported))
-                Text(
-                    stringResource(R.string.celllog_unsupported_text),
-                    style = ToolboxTheme.typography.bodyStrong,
-                    color = colors.ink,
-                )
+            InstrumentPanel(containerColor = category.container) {
+                Text(stringResource(R.string.celllog_unsupported_text), style = ToolboxTheme.typography.cardTitle, color = colors.ink)
             }
-            NoteBar(text = stringResource(R.string.celllog_note_reference), label = stringResource(R.string.ui_note_reference))
             return@ToolScaffold
         }
         val motion = ToolboxTheme.motion
@@ -293,6 +290,10 @@ private fun ListContent(state: CellLogUiState, permission: PermissionUiState, ac
             if (problem != null) last[0] = problem
             last[0]?.let { NoteBar(text = stringResource(storageText(it)), tone = NoteTone.Caution) }
         }
+        // 满了以后不再记新的小区
+        ExpandingBelow(visible = state.ready && state.full, gap = ToolboxDimens.SectionGapCompact) {
+            NoteBar(text = stringResource(R.string.celllog_full, CellLogBook.MAX_CELLS), tone = NoteTone.Caution)
+        }
     }
     val loaded = state.ready
     ReadingCardRow {
@@ -304,12 +305,26 @@ private fun ListContent(state: CellLogUiState, permission: PermissionUiState, ac
         ReadingCard(stringResource(R.string.celllog_card_located), if (loaded) state.located.toString() else missing, size = ReadingCardSize.Small)
         ReadingCard(stringResource(R.string.celllog_card_nr), if (loaded) state.nrCells.toString() else missing, size = ReadingCardSize.Small)
     }
+    ReadingCardRow {
+        ReadingCard(stringResource(R.string.celllog_card_lte_sites), if (loaded) state.lteSites.toString() else missing, size = ReadingCardSize.Small)
+        // 手上这个位置的精度：收到的小区按它记位置；没在收、还没定到位时是「—」
+        val accuracy = state.accuracyM?.takeIf { state.running && state.hasFix }
+        ReadingCard(
+            stringResource(R.string.celllog_card_accuracy),
+            accuracy?.let { stringResource(R.string.celllog_meters, CellLogFormat.meters(it)) } ?: missing,
+            size = ReadingCardSize.Small,
+        )
+        ReadingCard(
+            stringResource(R.string.celllog_card_unidentified),
+            if (loaded) state.unidentified.toString() else missing,
+            size = ReadingCardSize.Small,
+        )
+    }
     MapCard(state, actions.onScope)
-    ListCard(state, actions)
+    // 还没有收集到时列表整块不出现
+    if (state.rows.isNotEmpty()) ListCard(state, actions)
     BandsCard(state)
     ActionsCard(state, actions)
-    NoteBar(stringResource(R.string.celllog_note_limit), label = stringResource(R.string.ui_note_limit))
-    NoteBar(stringResource(R.string.celllog_note_reference), label = stringResource(R.string.ui_note_reference))
 }
 
 @StringRes
@@ -319,58 +334,19 @@ private fun storageText(problem: StorageProblem): Int = when (problem) {
     StorageProblem.WRITE_FAILED -> R.string.celllog_write_failed
 }
 
+/** 主读数区：只有收集到的小区总数；还没读好时是「—」。暂停与否看底部按钮，其余数字在下面的读数卡里。 */
 @Composable
 private fun CountPanel(state: CellLogUiState) {
     val category = Category.WIRELESS.color
-    val typography = ToolboxTheme.typography
-    val secondary = category.onContainerSecondary
-    InstrumentPanel(containerColor = category.container, verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        StatusChip(stringResource(chipText(state)))
+    InstrumentPanel(containerColor = category.container) {
         val count = if (state.ready) state.total.toString() else stringResource(R.string.value_missing)
         val description = stringResource(R.string.celllog_count_description, count)
         HeroReading(
             value = count,
             unit = stringResource(R.string.celllog_unit_cells),
-            style = typography.readingPanel,
+            style = ToolboxTheme.typography.readingPanel,
             modifier = Modifier.clearAndSetSemantics { contentDescription = description },
         )
-        if (state.ready) {
-            Text(stringResource(R.string.celllog_summary, state.lteSites, state.newToday), style = typography.bodyStrong, color = secondary)
-        }
-        state.now?.let { now ->
-            Text(nowText(now), style = typography.bodyStrong, color = secondary)
-        }
-        if (state.running) {
-            val fix = when {
-                !state.hasFix -> stringResource(R.string.celllog_fix_none)
-                state.accuracyM != null -> stringResource(R.string.celllog_fix_accuracy, CellLogFormat.meters(state.accuracyM))
-                else -> stringResource(R.string.celllog_fix_unknown_accuracy)
-            }
-            Text(fix, style = typography.bodyStrong, color = secondary)
-        }
-        if (state.unidentified > 0) {
-            Text(stringResource(R.string.celllog_unidentified, state.unidentified), style = typography.bodyStrong, color = secondary)
-        }
-    }
-}
-
-@StringRes
-private fun chipText(state: CellLogUiState): Int = when {
-    state.phase == LoadPhase.LOADING -> R.string.celllog_chip_loading
-    !state.ready -> R.string.celllog_chip_blocked
-    !state.collecting -> R.string.celllog_chip_paused
-    state.full -> R.string.celllog_chip_full
-    else -> R.string.celllog_chip_collecting
-}
-
-@Composable
-private fun nowText(now: NowLine): String = when (now) {
-    NowLine.Waiting -> stringResource(R.string.celllog_now_waiting)
-    NowLine.NoCell -> stringResource(R.string.celllog_now_none)
-    is NowLine.Serving -> {
-        val head = listOfNotNull(now.operator, CellLogFormat.radio(stringResource(ratLabel(now.rat)), now.band)).joinToString(" ")
-        val id = now.cellId?.let { siteText(now.rat, it) }
-        stringResource(R.string.celllog_now_serving, listOfNotNull(head, id).joinToString(SEPARATOR))
     }
 }
 
@@ -444,11 +420,11 @@ private fun seenString(seen: SeenText): String = when (seen) {
 private fun dbmText(dbm: Int?): String =
     dbm?.let { stringResource(R.string.celllog_dbm, CellLogFormat.dbm(it)) } ?: stringResource(R.string.value_missing)
 
+/** 足迹图：选范围、带位置的小区各一个圆点，下面标一格多大。圆点画在哪、十字是什么写在说明卡里。 */
 @Composable
 private fun MapCard(state: CellLogUiState, onScope: (MapScope) -> Unit) {
-    val colors = ToolboxTheme.colors
     val grid = TrackFormat.gridStep(state.map.viewport.gridStep)
-    ControlCard(title = stringResource(R.string.celllog_map_title)) {
+    ControlCard(description = stringResource(R.string.celllog_map_title)) {
         OptionGroup(
             labels = listOf(stringResource(R.string.celllog_scope_nearby), stringResource(R.string.celllog_scope_all)),
             selectedIndex = state.scope.ordinal,
@@ -459,50 +435,43 @@ private fun MapCard(state: CellLogUiState, onScope: (MapScope) -> Unit) {
         FootprintMap(
             map = state.map,
             description = stringResource(R.string.celllog_map_description, state.map.dots.size, grid),
-            emptyText = if (state.map.located > 0) {
-                null
-            } else {
-                when (state.emptyReason) {
-                    EmptyReason.LOADING -> null
-                    EmptyReason.BLOCKED -> stringResource(R.string.celllog_map_blocked)
-                    EmptyReason.NOTHING_YET -> stringResource(R.string.celllog_map_empty)
-                }
-            },
+            emptyText = null,
         )
-        Text(stringResource(R.string.celllog_map_caption, grid), style = ToolboxTheme.typography.label, color = colors.inkSecondary)
+        MapScale(grid)
     }
 }
 
+/** 足迹图下面的比例：「每格 1 km」。 */
+@Composable
+private fun MapScale(grid: String) {
+    Text(
+        stringResource(R.string.celllog_map_scale, grid),
+        style = ToolboxTheme.typography.numericAxis,
+        color = ToolboxTheme.colors.inkSecondary,
+    )
+}
+
+/** 收集到的小区：选排序，每个小区一行，点开看详情。行数到上限时最后写一共多少个。 */
 @Composable
 private fun ListCard(state: CellLogUiState, actions: CellLogActions) {
-    val colors = ToolboxTheme.colors
-    val typography = ToolboxTheme.typography
-    ControlCard(title = stringResource(R.string.celllog_list_title)) {
+    ControlCard(description = stringResource(R.string.celllog_list_title)) {
         OptionGroup(
             labels = listOf(stringResource(R.string.celllog_sort_recent), stringResource(R.string.celllog_sort_strongest)),
             selectedIndex = state.sort.ordinal,
             onSelect = { actions.onSort(CellLogSort.entries[it]) },
             modifier = Modifier.fillMaxWidth(),
         )
-        if (state.rows.isEmpty()) {
-            val empty = when (state.emptyReason) {
-                EmptyReason.LOADING -> R.string.celllog_list_loading
-                EmptyReason.BLOCKED -> R.string.celllog_list_blocked
-                EmptyReason.NOTHING_YET -> R.string.celllog_list_empty
+        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            state.rows.forEach { row ->
+                key(row.key) { CellRowView(row) { actions.onSelect(row.key) } }
             }
-            Text(stringResource(empty), style = typography.note, color = colors.inkSecondary)
-        } else {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                state.rows.forEach { row ->
-                    key(row.key) { CellRowView(row) { actions.onSelect(row.key) } }
-                }
-            }
-            val footer = if (state.total > state.rows.size) {
-                stringResource(R.string.celllog_list_footer_capped, state.rows.size, state.total)
-            } else {
-                stringResource(R.string.celllog_list_footer, state.total)
-            }
-            Text(footer, style = typography.label, color = colors.inkSecondary)
+        }
+        if (state.total > state.rows.size) {
+            Text(
+                stringResource(R.string.celllog_list_footer_capped, state.rows.size, state.total),
+                style = ToolboxTheme.typography.label,
+                color = ToolboxTheme.colors.inkSecondary,
+            )
         }
     }
 }
@@ -569,7 +538,7 @@ private fun BandsCard(state: CellLogUiState) {
     if (state.bands.isEmpty() && state.networks.isEmpty()) return
     val colors = ToolboxTheme.colors
     val typography = ToolboxTheme.typography
-    ControlCard(title = stringResource(R.string.celllog_bands_title)) {
+    ControlCard(description = stringResource(R.string.celllog_bands_title)) {
         if (state.bands.isNotEmpty()) {
             FlowRow(
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -601,7 +570,7 @@ private fun ActionsCard(state: CellLogUiState, actions: CellLogActions) {
     val lastProblem = remember { arrayOfNulls<Int>(1) }
     if (problem != null) lastProblem[0] = problem
     Column {
-        ControlCard(title = stringResource(R.string.celllog_actions_title)) {
+        ControlCard {
             PillRow {
                 SmallPillButton(
                     stringResource(if (state.export == ExportStatus.WRITING) R.string.celllog_exporting else R.string.celllog_export),
@@ -630,25 +599,16 @@ private fun DetailContent(detail: CellLogDetail, state: CellLogUiState, onDelete
     val cell = detail.cell
     DetailPanel(detail)
     KeyValueGrid(detailFacts(detail))
-    val grid = TrackFormat.gridStep(detail.map.viewport.gridStep)
-    ControlCard(title = stringResource(R.string.celllog_detail_where)) {
-        if (cell.points.isEmpty()) {
-            Text(
-                stringResource(R.string.celllog_detail_no_points),
-                style = ToolboxTheme.typography.note,
-                color = ToolboxTheme.colors.inkSecondary,
-            )
-        } else {
+    // 没有带位置的记录时足迹图整块不出现（「带位置的点」那一格是 0）
+    if (cell.points.isNotEmpty()) {
+        val grid = TrackFormat.gridStep(detail.map.viewport.gridStep)
+        ControlCard(description = stringResource(R.string.celllog_detail_where)) {
             FootprintMap(
                 map = detail.map,
                 description = stringResource(R.string.celllog_detail_map_description, cell.points.size, grid),
                 emptyText = null,
             )
-            Text(
-                stringResource(R.string.celllog_map_caption, grid),
-                style = ToolboxTheme.typography.label,
-                color = ToolboxTheme.colors.inkSecondary,
-            )
+            MapScale(grid)
         }
     }
     ControlCard {
@@ -661,9 +621,9 @@ private fun DetailContent(detail: CellLogDetail, state: CellLogUiState, onDelete
             )
         }
     }
-    NoteBar(stringResource(R.string.celllog_note_reference), label = stringResource(R.string.ui_note_reference))
 }
 
+/** 详情的读数区：运营商、制式和频段，下面是基站号和扇区（或小区号）。什么时候见过在键值格里。 */
 @Composable
 private fun DetailPanel(detail: CellLogDetail) {
     val category = Category.WIRELESS.color
@@ -680,12 +640,6 @@ private fun DetailPanel(detail: CellLogDetail) {
         modifier = Modifier.bringIntoViewRequester(requester),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        val chip = if (detail.servingNow) {
-            stringResource(R.string.celllog_tag_now)
-        } else {
-            stringResource(R.string.celllog_seen_ago, seenString(detail.seen))
-        }
-        StatusChip(chip)
         Text(cellTitle(cell.operator, cell.rat, cell.band), style = typography.displayTitle, color = ToolboxTheme.colors.ink)
         val site = if (cell.rat == CellRat.LTE) {
             val (enb, sector) = lteSite(cell.cellId)
