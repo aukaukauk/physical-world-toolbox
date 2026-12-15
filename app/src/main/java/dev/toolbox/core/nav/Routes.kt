@@ -85,7 +85,6 @@ object Routes {
     const val GATT_DEVICE = "tool/gatt/{$ARG_ADDRESS}"
     const val NFC = "tool/nfc"
     const val IR_REMOTE = "tool/ir_remote"
-    const val CELL_LOG = "tool/cell_log"
     const val SIGNAL_MAP = "tool/signal_map"
     const val BLE_FINDER = "tool/ble_finder"
 
@@ -218,7 +217,6 @@ object Routes {
         ToolId.GNSS_TIME -> GNSS_TIME
         ToolId.NAV_MESSAGE -> NAV_MESSAGE
         ToolId.DUAL_FREQ -> DUAL_FREQ
-        ToolId.CELL_LOG -> CELL_LOG
         ToolId.SIGNAL_MAP -> SIGNAL_MAP
         ToolId.BLE_FINDER -> BLE_FINDER
         ToolId.TRACKER_RADAR -> TRACKER_RADAR

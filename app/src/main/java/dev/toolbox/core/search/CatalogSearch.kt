@@ -78,7 +78,6 @@ private fun toolAliases(id: ToolId): List<String> = when (id) {
     ToolId.GNSS_TIME -> listOf("对时", "校时", "标准时间", "闰秒", "UTC", "atomic clock", "time sync")
     ToolId.NAV_MESSAGE -> listOf("星历", "历书", "子帧", "navigation message", "ephemeris", "almanac")
     ToolId.DUAL_FREQ -> listOf("双频", "载波相位", "电离层", "TEC", "L5", "carrier phase", "dual frequency")
-    ToolId.CELL_LOG -> listOf("小区收集", "基站足迹", "小区记录", "cell log", "cell tower", "eNB")
     ToolId.SIGNAL_MAP -> listOf("热力图", "户型图", "信号死角", "heatmap", "site survey", "WiFi heatmap")
     ToolId.BLE_FINDER -> listOf("找耳机", "找手环", "冷热寻物", "防丢器", "BLE finder", "hot cold")
     ToolId.TRACKER_RADAR -> listOf("防跟踪", "追踪器", "定位器", "AirTag", "SmartTag", "Find My", "tracker")

@@ -304,13 +304,6 @@ object ToolCatalog {
             implemented = true,
         ),
         Tool(
-            ToolId.CELL_LOG, R.string.tool_cell_log, R.string.tool_cell_log_blurb, WIRELESS, M,
-            permissions = setOf(LOCATION_PRECISE),
-            sources = listOf(DataSourceId.CELLULAR, DataSourceId.GNSS),
-            requires = listOf(needs(Hardware.TELEPHONY)),
-            implemented = true,
-        ),
-        Tool(
             ToolId.SIGNAL_MAP, R.string.tool_signal_map, R.string.tool_signal_map_blurb, WIRELESS, M,
             sources = listOf(DataSourceId.WIFI, DataSourceId.CELLULAR),
             requires = listOf(anyOf(Hardware.WIFI, Hardware.TELEPHONY)),
@@ -570,7 +563,7 @@ object ToolCatalog {
             ToolSection(
                 R.string.section_cell_wifi, R.string.section_note_cell_wifi, null,
                 listOf(
-                    ToolId.CELLULAR, ToolId.WIFI_SIGNAL, ToolId.CELL_LOG, ToolId.SIGNAL_MAP,
+                    ToolId.CELLULAR, ToolId.WIFI_SIGNAL, ToolId.SIGNAL_MAP,
                 ),
             ),
             ToolSection(

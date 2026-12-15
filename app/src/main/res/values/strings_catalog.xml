@@ -323,8 +323,6 @@
     <string name="tool_nfc_blurb">读写标签与交通卡余额</string>
     <string name="tool_ir_remote">红外发射</string>
     <string name="tool_ir_remote_blurb">导入码库或自己填码</string>
-    <string name="tool_cell_log">基站收集簿</string>
-    <string name="tool_cell_log_blurb">连过的小区记一本</string>
     <string name="tool_signal_map">信号地图</string>
     <string name="tool_signal_map_blurb">走一圈画出信号死角</string>
     <string name="tool_ble_finder">蓝牙寻物</string>

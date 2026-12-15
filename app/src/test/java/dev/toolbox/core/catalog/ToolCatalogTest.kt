@@ -13,8 +13,8 @@ import org.junit.Test
 class ToolCatalogTest {
 
     @Test
-    fun `75 tools, one per id`() {
-        assertEquals(75, ToolCatalog.all.size)
+    fun `74 tools, one per id`() {
+        assertEquals(74, ToolCatalog.all.size)
         assertEquals(ToolId.entries.toSet(), ToolCatalog.all.map { it.id }.toSet())
     }
 
@@ -25,7 +25,7 @@ class ToolCatalogTest {
             Category.SOUND to 12,
             Category.MOTION to 7,
             Category.POSITION to 11,
-            Category.WIRELESS to 21,
+            Category.WIRELESS to 20,
             Category.OTHER to 5,
             Category.DEVICE to 6,
         )
@@ -144,7 +144,7 @@ class ToolCatalogTest {
         assertEquals(listOf(6, 6), counts(Category.SOUND))
         assertEquals(listOf(4, 3), counts(Category.MOTION))
         assertEquals(listOf(2, 6, 3), counts(Category.POSITION))
-        assertEquals(listOf(4, 6, 3, 3, 5), counts(Category.WIRELESS))
+        assertEquals(listOf(3, 6, 3, 3, 5), counts(Category.WIRELESS))
         assertEquals(listOf(3, 2), counts(Category.OTHER))
         assertEquals(listOf(6), counts(Category.DEVICE))
         // 头部分栏统计：光学、声音
@@ -170,7 +170,7 @@ class ToolCatalogTest {
         assertEquals("13 个工具 · 5 个测量，8 个发出", ToolCatalog.header(Category.LIGHT_COLOR).format(string))
         assertEquals("12 个工具 · 6 个测量，6 个发出", ToolCatalog.header(Category.SOUND).format(string))
         assertEquals("7 个工具", ToolCatalog.header(Category.MOTION).format(string))
-        assertEquals("21 个工具", ToolCatalog.header(Category.WIRELESS).format(string))
+        assertEquals("20 个工具", ToolCatalog.header(Category.WIRELESS).format(string))
         assertEquals("11 个工具", ToolCatalog.header(Category.POSITION).format(string))
         assertEquals("5 个工具", ToolCatalog.header(Category.OTHER).format(string))
     }
@@ -266,7 +266,7 @@ class ToolCatalogTest {
         assertEquals(
             listOf(
                 ToolId.GPS, ToolId.SKY_VIEW, ToolId.SPEEDOMETER, ToolId.TRACK,
-                ToolId.DUAL_FREQ, ToolId.CELL_LOG,
+                ToolId.DUAL_FREQ,
             ),
             ToolCatalog.usingSource(DataSourceId.GNSS).map { it.id },
         )
