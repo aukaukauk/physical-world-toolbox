@@ -33,7 +33,6 @@ import dev.toolbox.feature.blefinder.BleFinderRoute
 import dev.toolbox.feature.blescan.BleScanRoute
 import dev.toolbox.feature.blesensor.BleSensorRoute
 import dev.toolbox.feature.btclassic.BtClassicRoute
-import dev.toolbox.feature.carperf.CarPerfRoute
 import dev.toolbox.feature.category.CategoryRoute
 import dev.toolbox.feature.checkup.CheckupRoute
 import dev.toolbox.feature.checkup.OnboardingRoute
@@ -231,7 +230,6 @@ private fun ToolboxNavGraph(navController: NavHostController, spec: PageTransiti
         composable(Routes.TRACK) { entry -> TrackRoute(nav = rememberNavigator(navController, entry)) }
         composable(Routes.SUN_MOON) { entry -> SunMoonRoute(nav = rememberNavigator(navController, entry)) }
         composable(Routes.SAT_PASS) { entry -> SatPassRoute(nav = rememberNavigator(navController, entry)) }
-        composable(Routes.VEHICLE_PERFORMANCE) { entry -> CarPerfRoute(nav = rememberNavigator(navController, entry)) }
         composable(Routes.GNSS_TIME) { entry -> GnssTimeRoute(nav = rememberNavigator(navController, entry)) }
         composable(Routes.NAV_MESSAGE) { entry -> NavMessageRoute(nav = rememberNavigator(navController, entry)) }
         composable(Routes.DUAL_FREQ) { entry -> DualFreqRoute(nav = rememberNavigator(navController, entry)) }

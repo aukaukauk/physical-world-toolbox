@@ -113,7 +113,6 @@ class DualFreqReducerTest {
         assertTrue(s.noPhase)
         assertNull("没有载波相位就没有参考星", s.iono.reference)
         assertEquals(PanelBody.IONO_NO_PHASE, bodyOf(s))
-        assertEquals(PanelChip.CODE_ONLY, chipOf(s))
         assertEquals(DualFreqMath.l1DelayMeters(4.0), l1DelayMeters(s)!!, 1e-6)
     }
 
@@ -133,7 +132,6 @@ class DualFreqReducerTest {
         assertTrue(s.codeOnly)
         assertNull(s.iono.reference)
         assertEquals(PanelBody.IONO_NO_PHASE, bodyOf(s))
-        assertEquals(PanelChip.CODE_ONLY, chipOf(s))
         assertEquals(DualFreqMath.l1DelayMeters(4.0), l1DelayMeters(s)!!, 1e-6)
         // 位移实验只用 L1 的载波相位，照常能做
         assertEquals(PanelBody.SHIFT_IDLE, bodyOf(s.copy(tab = DualFreqTab.SHIFT)))

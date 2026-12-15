@@ -1,26 +1,20 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- 卫星天空图页「信号环境」卡（SignalIntegrityCard）的文案。资源名用 integrity_ 前缀。 -->
+<!-- 卫星天空图页「信号环境」一排读数（SignalIntegrityReadings）的文案。资源名用 integrity_ 前缀。 -->
 <resources>
     <string name="integrity_title">信号环境</string>
 
-    <!-- 右上角的判定标签；还没有数据时用 value_missing -->
+    <!-- 「信号环境」那一格的判定；还没有数据时用 value_missing -->
     <string name="integrity_level_learning">记录中</string>
     <string name="integrity_level_normal">正常</string>
     <string name="integrity_level_notice">留意</string>
     <string name="integrity_level_suspicious">可疑</string>
+    <!-- 记录正常值时判定下面的倒计时 -->
+    <string name="integrity_learning_left">还要 %1$d\u00A0秒</string>
 
-    <!-- 第一行：判定的一句话 -->
-    <string name="integrity_unknown">还没有卫星数据。</string>
-    <string name="integrity_learning">正在记录正常值，这段时间请保持在开阔处。</string>
-    <!-- 第一行下面单独一行的倒计时（不随第一行朗读） -->
-    <string name="integrity_learning_left">还要 %1$d\u00A0秒。</string>
-    <string name="integrity_learning_no_baseline">还没有记下正常值，请到开阔处多等一会儿。</string>
-    <string name="integrity_normal">没有发现异常。</string>
+    <!-- 遮挡：信噪比掉了但不算干扰。和别的原因一起在场时列出来 -->
     <string name="integrity_blocked">信噪比掉了 %1$s\u00A0dB，接收机增益没变：多半是被遮挡，不是干扰。</string>
     <string name="integrity_blocked_no_agc">信噪比掉了 %1$s\u00A0dB，多半是被遮挡；这台手机没有增益读数，分不出是不是干扰。</string>
     <string name="integrity_blocked_agc_missing">信噪比掉了 %1$s\u00A0dB，暂时没有可比的增益读数，分不出是遮挡还是干扰。</string>
-    <string name="integrity_notice">有值得留意的情况，不一定是干扰。</string>
-    <string name="integrity_suspicious">卫星信号可能受到了干扰或欺骗。</string>
 
     <!-- 原因，最多列三条 -->
     <string name="integrity_reason_agc_only">接收机增益降了 %1$s\u00A0dB，卫星信号还在：附近可能有发射设备。</string>
@@ -31,16 +25,13 @@
     <string name="integrity_reason_position_jump">位置在 %1$s\u00A0秒里跳了 %2$s\u00A0千米。</string>
     <string name="integrity_reason_time_jump">卫星时间跳了 %1$s\u00A0秒。</string>
 
-    <string name="integrity_no_agc">这台手机不报告接收机增益（AGC），只能看信噪比、位置和时间的跳变。</string>
-
     <!-- 读数格 -->
     <string name="integrity_agc_l1">AGC L1</string>
     <string name="integrity_agc_l5">AGC L5</string>
-    <string name="integrity_cn0_top">强星平均 C/\u2060N0</string>
-    <string name="integrity_agc_value">%1$s\u00A0dB</string>
-    <string name="integrity_agc_value_delta">%1$s\u00A0dB (%2$s)</string>
-    <string name="integrity_cn0_value">%1$s\u00A0dB-Hz</string>
+    <string name="integrity_cn0_top">强星 C/\u2060N0</string>
+    <string name="integrity_unit_db">dB</string>
+    <string name="integrity_unit_dbhz">dB-Hz</string>
 
-    <string name="integrity_footnote">只提示可疑，不下结论：阈值是经验值，没有拿真实干扰源验证过。只能发现打开这一页之后发生的变化。</string>
+    <!-- 点「信号环境」那一格时读屏念的动作 -->
     <string name="integrity_reset">重新记录正常值</string>
 </resources>

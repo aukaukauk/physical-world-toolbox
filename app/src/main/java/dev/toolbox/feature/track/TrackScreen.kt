@@ -5,12 +5,12 @@ import android.content.Intent
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.LocalActivity
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -19,6 +19,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.Offset
@@ -65,7 +66,6 @@ import dev.toolbox.ui.components.ReadingCardRow
 import dev.toolbox.ui.components.ReadingCardSize
 import dev.toolbox.ui.components.SecondaryActionButton
 import dev.toolbox.ui.components.SmallPillButton
-import dev.toolbox.ui.components.StatusChip
 import dev.toolbox.ui.components.ToolActionRow
 import dev.toolbox.ui.components.ToolScaffold
 import dev.toolbox.ui.theme.ToolboxDimens
@@ -215,6 +215,10 @@ internal fun TrackScreen(
                 closeContentDescription = stringResource(R.string.track_close_info),
                 rows = listOf(
                     InfoSheetRow(stringResource(R.string.ui_info_measures), stringResource(R.string.track_info_what)),
+                    InfoSheetRow(
+                        stringResource(R.string.ui_note_usage),
+                        stringResource(R.string.track_info_usage, TrackFormat.meters(TrackShape.CLOSE_RADIUS_M)),
+                    ),
                     InfoSheetRow(stringResource(R.string.ui_info_range), stringResource(R.string.track_info_range)),
                     InfoSheetRow(stringResource(R.string.ui_info_error), stringResource(R.string.track_info_error)),
                     InfoSheetRow(stringResource(R.string.ui_info_failure), stringResource(R.string.track_info_failure)),
@@ -239,12 +243,9 @@ internal fun TrackScreen(
             }
         }
         val shape = state.shape
-        val areaCaption = when {
-            shape.areaSquareMeters != null -> stringResource(R.string.track_area_mu, TrackFormat.mu(shape.areaSquareMeters))
-            shape.gapToStartMeters != null -> stringResource(R.string.track_gap, TrackFormat.meters(shape.gapToStartMeters))
-            else -> null
-        }
-        // 退出提醒、导出失败的提示条跟在三格读数下面展开 / 收起，连同间距一起长出来，下面的内容平滑让位；
+        // 还没开始、也没有点时，点数和用时是「—」，不是 0
+        val started = state.hasPoints || state.recordState != RecordState.IDLE
+        // 退出提醒、导出失败的提示条跟在读数下面展开 / 收起，连同间距一起长出来，下面的内容平滑让位；
         // 收起时照旧显示最后那句话
         val problem = exportProblem(state.export)
         val lastProblem = remember { arrayOfNulls<Int>(1) }
@@ -252,10 +253,15 @@ internal fun TrackScreen(
         Column {
             ReadingCardRow {
                 ReadingCard(stringResource(R.string.track_distance), TrackFormat.distance(state.distanceMeters), size = ReadingCardSize.Small)
-                ReadingCard(stringResource(R.string.track_area), TrackFormat.area(shape.areaSquareMeters), size = ReadingCardSize.Small, caption = areaCaption)
                 ReadingCard(
-                    stringResource(R.string.track_points),
-                    if (state.hasPoints || state.recordState != RecordState.IDLE) state.pointCount.toString() else missing,
+                    label = stringResource(R.string.track_area),
+                    value = TrackFormat.area(shape.areaSquareMeters),
+                    size = ReadingCardSize.Small,
+                    caption = shape.areaSquareMeters?.let { stringResource(R.string.track_area_mu, TrackFormat.mu(it)) },
+                )
+                ReadingCard(
+                    label = stringResource(R.string.track_elapsed),
+                    value = if (started) TrackFormat.elapsed(state.elapsedMillis) else missing,
                     size = ReadingCardSize.Small,
                 )
             }
@@ -266,11 +272,26 @@ internal fun TrackScreen(
                 lastProblem[0]?.let { NoteBar(text = stringResource(it), tone = NoteTone.Caution) }
             }
         }
+        ReadingCardRow {
+            ReadingCard(
+                label = stringResource(R.string.track_points),
+                value = if (started) state.pointCount.toString() else missing,
+                size = ReadingCardSize.Small,
+            )
+            // 定位精度差于记点门槛时不记点：看这一格就知道为什么点数不涨
+            ReadingCard(
+                label = stringResource(R.string.track_accuracy),
+                value = state.fixAccuracyMeters?.let { stringResource(R.string.track_accuracy_value, TrackFormat.meters(it.toDouble())) }
+                    ?: missing,
+                size = ReadingCardSize.Small,
+            )
+            ReadingCard(
+                label = stringResource(R.string.track_gap),
+                value = shape.gapToStartMeters?.let { stringResource(R.string.track_meters, TrackFormat.meters(it)) } ?: missing,
+                size = ReadingCardSize.Small,
+            )
+        }
         TrackActions(state, onToggleClosed, onClear, onExport)
-        NoteBar(
-            text = stringResource(R.string.track_reference, TrackFormat.meters(TrackShape.CLOSE_RADIUS_M)),
-            label = stringResource(R.string.ui_note_reference),
-        )
     }
 }
 
@@ -282,57 +303,19 @@ private fun exportProblem(status: ExportStatus): Int? = when (status) {
     ExportStatus.IDLE, ExportStatus.WRITING -> null
 }
 
-@OptIn(ExperimentalLayoutApi::class)
+/** 主读数区：只有轨迹图。用时、精度、离起点这些数字在下面的读数卡里。 */
 @Composable
 private fun TrackPanel(state: TrackUiState) {
     val category = Category.POSITION.color
-    val colors = ToolboxTheme.colors
-    val typography = ToolboxTheme.typography
     val viewport = TrackViewport.fit(state.shape.local)
-    InstrumentPanel(containerColor = category.container, verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        StatusChip(stringResource(statusText(state)))
+    InstrumentPanel(containerColor = category.container) {
         TrackMap(state.shape, viewport)
-        FlowRow(
-            horizontalArrangement = Arrangement.spacedBy(16.dp),
-            verticalArrangement = Arrangement.spacedBy(2.dp),
-        ) {
-            val style = typography.numericLabel
-            NumericText(stringResource(R.string.track_grid, TrackFormat.gridStep(viewport.gridStep)), style = style, color = colors.ink)
-            NumericText(stringResource(R.string.track_elapsed, TrackFormat.elapsed(state.elapsedMillis)), style = style, color = colors.ink)
-            NumericText(
-                state.fixAccuracyMeters?.let { stringResource(R.string.track_accuracy, TrackFormat.meters(it.toDouble())) }
-                    ?: stringResource(R.string.track_accuracy_none),
-                style = style,
-                color = colors.ink,
-            )
-        }
-    }
-}
-
-private fun statusText(state: TrackUiState): Int = when (state.recordState) {
-    RecordState.RECORDING -> when {
-        !state.hasFix -> R.string.track_status_recording_no_fix
-        state.lastDecision == FixDecision.POOR_ACCURACY -> R.string.track_status_recording_poor
-        state.lastDecision == FixDecision.JUMP -> R.string.track_status_recording_jump
-        !state.hasPoints -> R.string.track_status_recording_first
-        state.shape.autoClosed -> R.string.track_status_recording_closed
-        else -> R.string.track_status_recording
-    }
-    RecordState.STOPPED -> when {
-        state.autoStopped -> R.string.track_status_auto_stopped
-        state.shape.closed -> R.string.track_status_closed
-        else -> R.string.track_status_stopped
-    }
-    RecordState.IDLE -> when {
-        !state.locating -> R.string.track_status_location_off
-        state.hasFix -> R.string.track_status_ready
-        else -> R.string.track_status_waiting_fix
     }
 }
 
 /**
  * 轨迹图：没有地图，只有对齐起点的比例尺网格。闭合时填充围起来的区域，手动闭合的那一段画成虚线；
- * 起点是实心圆，最后一个点是白色空心圆。
+ * 起点是实心圆，最后一个点是白色空心圆。左下角是比例尺：一格长的横线，上面标这一格是多少米。
  */
 @Composable
 private fun TrackMap(shape: TrackShape, viewport: TrackViewport) {
@@ -346,12 +329,33 @@ private fun TrackMap(shape: TrackShape, viewport: TrackViewport) {
     // 每来一个点都要重描轨迹：两条 Path 建一次反复用（用前 rewind），画出来一样
     val linePath = remember { Path() }
     val fillPath = remember { Path() }
-    Canvas(
+    Box(
         Modifier
             .fillMaxWidth()
             .aspectRatio((TrackViewport.WIDTH / TrackViewport.HEIGHT).toFloat())
-            .clipToBounds()
             .clearAndSetSemantics { contentDescription = description },
+    ) {
+        TrackCanvas(shape, viewport, linePath, fillPath)
+        // 比例尺上的数字：写在横线上方，是图的一部分（读屏已经在整张图的描述里念过）
+        NumericText(
+            text = gridLabel,
+            style = ToolboxTheme.typography.numericAxis,
+            color = colors.ink,
+            modifier = Modifier
+                .align(Alignment.BottomStart)
+                .padding(start = SCALE_INSET.dp, bottom = (SCALE_INSET + SCALE_TICK + 3f).dp),
+        )
+    }
+}
+
+/** 轨迹图的图形部分：网格、比例尺、轨迹。 */
+@Composable
+private fun TrackCanvas(shape: TrackShape, viewport: TrackViewport, linePath: Path, fillPath: Path) {
+    val colors = ToolboxTheme.colors
+    Canvas(
+        Modifier
+            .fillMaxSize()
+            .clipToBounds(),
     ) {
         val s = (size.width / TrackViewport.WIDTH).toFloat()
         val pxPerMeter = s / viewport.metersPerUnit
@@ -374,6 +378,15 @@ private fun TrackMap(shape: TrackShape, viewport: TrackViewport) {
             val gy = y(k * step)
             drawLine(grid, Offset(0f, gy), Offset(size.width, gy), gridWidth)
         }
+
+        // 比例尺：左下角一格长的横线，两端各一道短竖线
+        val barY = size.height - SCALE_INSET * s
+        val barStart = SCALE_INSET * s
+        val barEnd = barStart + (step * pxPerMeter).toFloat()
+        val barWidth = 2.5f * s
+        drawLine(colors.ink, Offset(barStart, barY), Offset(barEnd, barY), barWidth, StrokeCap.Round)
+        drawLine(colors.ink, Offset(barStart, barY), Offset(barStart, barY - SCALE_TICK * s), barWidth, StrokeCap.Round)
+        drawLine(colors.ink, Offset(barEnd, barY), Offset(barEnd, barY - SCALE_TICK * s), barWidth, StrokeCap.Round)
 
         val pts = shape.local
         if (pts.isEmpty()) return@Canvas
@@ -410,11 +423,16 @@ private fun TrackMap(shape: TrackShape, viewport: TrackViewport) {
     }
 }
 
+/** 比例尺离图左边、下边多远，以及两端短竖线的高度（设计单位，约等于 dp）。 */
+private const val SCALE_INSET = 8f
+private const val SCALE_TICK = 5f
+
+/** 闭合、清空、导出三个按钮。按钮上的字自己说得清，卡片不写标题，名称只读给读屏听。 */
 @Composable
 private fun TrackActions(state: TrackUiState, onToggleClosed: () -> Unit, onClear: () -> Unit, onExport: () -> Unit) {
     // 白卡片上用页面底色做胶囊底，不然看不出按钮
     val pill = ToolboxTheme.colors.background
-    ControlCard(title = stringResource(R.string.track_actions)) {
+    ControlCard(description = stringResource(R.string.track_actions)) {
         PillRow {
             SmallPillButton(
                 stringResource(if (state.closedManually) R.string.track_unclose else R.string.track_close),
@@ -483,6 +501,12 @@ private fun TrackClosedPreview() = TrackPreviewFrame(previewState(previewSession
 @Composable
 private fun TrackManualClosePreview() =
     TrackPreviewFrame(previewState(previewSession(closedLoop = false, recording = false).toggleClosed()))
+
+@Preview(name = "导出失败", widthDp = 390, heightDp = 1100)
+@Composable
+private fun TrackExportFailedPreview() = TrackPreviewFrame(
+    previewState(previewSession(closedLoop = true, recording = false)).copy(export = ExportStatus.WRITE_FAILED),
+)
 
 @Preview(name = "等待定位", widthDp = 390, heightDp = 900)
 @Composable

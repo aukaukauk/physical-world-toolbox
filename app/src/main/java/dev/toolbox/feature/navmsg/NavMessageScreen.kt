@@ -3,8 +3,6 @@ package dev.toolbox.feature.navmsg
 import android.os.SystemClock
 import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -17,7 +15,6 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -26,13 +23,10 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.layout.LookaheadScope
-import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.res.stringArrayResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
@@ -54,7 +48,6 @@ import dev.toolbox.ui.components.InfoSheetRow
 import dev.toolbox.ui.components.InstrumentPanel
 import dev.toolbox.ui.components.KeepScreenOn
 import dev.toolbox.ui.components.MotionRow
-import dev.toolbox.ui.components.NoteBar
 import dev.toolbox.ui.components.NumericText
 import dev.toolbox.ui.components.PanelSwap
 import dev.toolbox.ui.components.PrimaryActionButton
@@ -62,7 +55,6 @@ import dev.toolbox.ui.components.ReadingCard
 import dev.toolbox.ui.components.ReadingCardRow
 import dev.toolbox.ui.components.ReadingCardSize
 import dev.toolbox.ui.components.SecondaryActionButton
-import dev.toolbox.ui.components.StatusChip
 import dev.toolbox.ui.components.ToolActionRow
 import dev.toolbox.ui.components.ToolScaffold
 import dev.toolbox.ui.components.rememberRowMotion
@@ -152,19 +144,19 @@ fun NavMessageScreen(
                 closeContentDescription = stringResource(R.string.navmsg_close_info),
                 rows = listOf(
                     InfoSheetRow(stringResource(R.string.ui_info_measures), stringResource(R.string.navmsg_info_measures)),
+                    InfoSheetRow(stringResource(R.string.ui_note_usage), stringResource(R.string.navmsg_info_usage)),
                     InfoSheetRow(stringResource(R.string.ui_info_range), stringResource(R.string.navmsg_info_range)),
                     InfoSheetRow(stringResource(R.string.ui_info_error), stringResource(R.string.navmsg_info_error)),
                     InfoSheetRow(stringResource(R.string.ui_info_failure), stringResource(R.string.navmsg_info_failure)),
+                    InfoSheetRow(stringResource(R.string.ui_note_limit), stringResource(R.string.navmsg_limit)),
                 ),
             )
         },
     ) {
         if (!state.gnssPresent) {
-            InstrumentPanel(containerColor = category.container, verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                StatusChip(stringResource(R.string.navmsg_status_unsupported))
-                Text(stringResource(R.string.navmsg_no_gnss), style = typography.bodyStrong, color = colors.ink)
+            InstrumentPanel(containerColor = category.container) {
+                Text(stringResource(R.string.navmsg_no_gnss), style = typography.cardTitle, color = colors.ink)
             }
-            NoteBar(text = stringResource(R.string.navmsg_limit), label = stringResource(R.string.ui_note_limit))
             return@ToolScaffold
         }
 
@@ -182,88 +174,44 @@ fun NavMessageScreen(
                     onAction = onPermissionAction,
                     containerColor = category.container,
                 )
-                NavPanel.UNSUPPORTED -> InstrumentPanel(
-                    containerColor = category.container,
-                    verticalArrangement = Arrangement.spacedBy(12.dp),
-                ) {
-                    StatusChip(stringResource(R.string.navmsg_status_unsupported))
-                    Text(stringResource(R.string.navmsg_unsupported), style = typography.bodyStrong, color = colors.ink)
+                NavPanel.UNSUPPORTED -> InstrumentPanel(containerColor = category.container) {
+                    Text(stringResource(R.string.navmsg_unsupported), style = typography.cardTitle, color = colors.ink)
                 }
                 NavPanel.READING -> ReadingPanel(state)
             }
         }
         LeapCards(state.data)
-        IonoCard(state)
-        SatellitesCard(state.data)
-        RecentCard(state.data)
-        NoteBar(text = stringResource(R.string.navmsg_limit), label = stringResource(R.string.ui_note_limit))
+        ProgressCards(state)
+        // 两张列表没有内容时不显示，也不放占位的话
+        if (state.data.satellites.isNotEmpty()) SatellitesCard(state.data)
+        if (state.data.recent.isNotEmpty()) RecentCard(state.data)
     }
 }
 
 /** 主读数区放什么。 */
 private enum class NavPanel { PROMPT, UNSUPPORTED, READING }
 
-/** 主读数区：状态标签、已收条数、一句说明。 */
+/** 主读数区：只有已收条数。在收、在等还是暂停看底部按钮，读屏在条数后面念出来。 */
 @Composable
 private fun ReadingPanel(state: NavMessageUiState) {
     val category = Category.POSITION.color
     val typography = ToolboxTheme.typography
     val total = state.data.total
-    InstrumentPanel(containerColor = category.container, verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        StatusChip(
-            stringResource(
-                when (state.phase) {
-                    NavPhase.RECEIVING -> R.string.navmsg_chip_receiving
-                    NavPhase.WAITING -> R.string.navmsg_chip_waiting
-                    NavPhase.PAUSED -> R.string.navmsg_chip_paused
-                },
-            ),
+    InstrumentPanel(containerColor = category.container) {
+        val phase = stringResource(
+            when (state.phase) {
+                NavPhase.RECEIVING -> R.string.navmsg_phase_receiving
+                NavPhase.WAITING -> R.string.navmsg_phase_waiting
+                NavPhase.PAUSED -> R.string.navmsg_phase_paused
+            },
         )
-        val description = stringResource(R.string.navmsg_count_description, total)
+        val description = stringResource(R.string.navmsg_count_description, total, phase)
         HeroReading(
             value = total.toString(),
             unit = stringResource(R.string.navmsg_unit),
             style = typography.readingPanel,
             modifier = Modifier.clearAndSetSemantics { contentDescription = description },
         )
-        Text(text = statusLine(state), style = typography.bodyStrong, color = category.onContainerSecondary)
-    }
-}
-
-/** 主读数下面那一句：收了多久、各星座几条；一条都没有时说在等什么。 */
-@Composable
-private fun statusLine(state: NavMessageUiState): String {
-    val data = state.data
-    if (data.total == 0) {
-        return when {
-            state.paused -> stringResource(R.string.navmsg_paused_empty)
-            state.silent -> stringResource(R.string.navmsg_silent, state.waitedSeconds)
-            else -> stringResource(R.string.navmsg_waiting)
-        }
-    }
-    val c = data.counts
-    val parts = listOfNotNull(
-        c.gps.takeIf { it > 0 }?.let { stringResource(R.string.navmsg_count_gps, it) },
-        c.beidou.takeIf { it > 0 }?.let { stringResource(R.string.navmsg_count_beidou, it) },
-        c.galileo.takeIf { it > 0 }?.let { stringResource(R.string.navmsg_count_galileo, it) },
-        c.glonass.takeIf { it > 0 }?.let { stringResource(R.string.navmsg_count_glonass, it) },
-        c.other.takeIf { it > 0 }?.let { stringResource(R.string.navmsg_count_other, it) },
-    )
-    val duration = duration(state.receivedSeconds)
-    return if (parts.isEmpty()) {
-        stringResource(R.string.navmsg_received_bare, duration)
-    } else {
-        stringResource(R.string.navmsg_received, duration, parts.joinToString(SEPARATOR))
-    }
-}
-
-@Composable
-private fun duration(seconds: Long): String {
-    val (minutes, rest) = NavFormat.minutesAndSeconds(seconds)
-    return when {
-        minutes >= 60 -> stringResource(R.string.navmsg_duration_hours, minutes / 60, minutes % 60)
-        minutes > 0 -> stringResource(R.string.navmsg_duration_minutes, minutes, rest)
-        else -> stringResource(R.string.navmsg_duration_seconds, rest)
     }
 }
 
@@ -272,7 +220,6 @@ private fun duration(seconds: Long): String {
 private fun LeapCards(data: NavUiData) {
     val missing = stringResource(R.string.value_missing)
     val leap = data.leap
-    val wait = stringResource(R.string.navmsg_leap_wait)
     ReadingCardRow {
         ReadingCard(
             label = stringResource(R.string.navmsg_leap_current),
@@ -281,7 +228,7 @@ private fun LeapCards(data: NavUiData) {
             caption = when (leap?.source) {
                 LeapSource.GPS -> stringResource(R.string.navmsg_source_gps)
                 LeapSource.GALILEO -> stringResource(R.string.navmsg_source_galileo)
-                null -> wait
+                null -> null
             },
         )
         val upcomingDay = leap?.upcomingEpochDay
@@ -295,11 +242,7 @@ private fun LeapCards(data: NavUiData) {
             },
             size = ReadingCardSize.Small,
             numeric = leap == null || upcomingDay != null,
-            caption = when {
-                leap == null -> wait
-                upcomingDay != null -> stringResource(R.string.navmsg_leap_after, NavFormat.date(upcomingDay))
-                else -> null
-            },
+            caption = upcomingDay?.let { stringResource(R.string.navmsg_leap_after, NavFormat.date(it)) },
         )
         ReadingCard(
             label = stringResource(R.string.navmsg_ephemeris_sats),
@@ -309,98 +252,37 @@ private fun LeapCards(data: NavUiData) {
     }
 }
 
-/** GPS 的 Klobuchar 八项、头顶延迟；Galileo 的三项另起一行原样列出。 */
+/** 头顶方向的电离层延迟（按 GPS 广播模型，要有参数和定位）、累计接收用时、收到过电文的卫星数。 */
 @Composable
-private fun IonoCard(state: NavMessageUiState) {
-    val colors = ToolboxTheme.colors
-    val typography = ToolboxTheme.typography
-    val gps = state.data.gpsIono
-    val galileo = state.data.galileoIono
-    ControlCard(title = stringResource(R.string.navmsg_iono_title)) {
-        if (gps == null) {
-            Text(stringResource(R.string.navmsg_iono_missing), style = typography.note, color = colors.inkSecondary)
-        } else {
-            val labels = stringArrayResource(R.array.navmsg_iono_labels).toList()
-            val values = (gps.alpha + gps.beta).map(NavFormat::scientific)
-            ParamGrid(labels.zip(values), columns = 4)
-            val zenith = state.zenithDelayMeters
-            Text(
-                text = if (zenith != null) {
-                    stringResource(R.string.navmsg_iono_zenith, NavFormat.meters(zenith))
-                } else {
-                    stringResource(R.string.navmsg_iono_no_fix)
-                },
-                style = typography.note,
-                color = colors.inkSecondary,
-            )
-        }
-        if (galileo != null) {
-            Text(
-                stringResource(
-                    R.string.navmsg_iono_galileo,
-                    NavFormat.scientific(galileo.ai0),
-                    NavFormat.scientific(galileo.ai1),
-                    NavFormat.scientific(galileo.ai2),
-                ),
-                style = typography.note,
-                color = colors.inkSecondary,
-            )
-        }
+private fun ProgressCards(state: NavMessageUiState) {
+    val missing = stringResource(R.string.value_missing)
+    val data = state.data
+    ReadingCardRow {
+        ReadingCard(
+            label = stringResource(R.string.navmsg_zenith),
+            value = state.zenithDelayMeters?.let { stringResource(R.string.navmsg_zenith_value, NavFormat.meters(it)) } ?: missing,
+            size = ReadingCardSize.Small,
+            caption = stringResource(R.string.navmsg_zenith_caption),
+        )
+        ReadingCard(
+            label = stringResource(R.string.navmsg_elapsed),
+            value = if (data.total == 0) missing else NavFormat.elapsed(state.receivedSeconds),
+            size = ReadingCardSize.Small,
+        )
+        ReadingCard(
+            label = stringResource(R.string.navmsg_sats),
+            value = if (data.total == 0) missing else data.satelliteTotal.toString(),
+            size = ReadingCardSize.Small,
+        )
     }
 }
 
-/**
- * 卡片里的小字段表：键 11 号次要文字，值数字字体，每行 [columns] 格（同 `KeyValueGrid` 的格子，不另套白卡）。
- * 值是「1.12e−8」这种科学计数，拆成两行就读不出来：每个值只占一行，最宽的值在 [columns] 列的格子里放不下时
- * （窄屏、大字体）改成两列。
- */
-@Composable
-private fun ParamGrid(items: List<Pair<String, String>>, columns: Int) {
-    val colors = ToolboxTheme.colors
-    val typography = ToolboxTheme.typography
-    val valueStyle = typography.numericLabel
-    val measurer = rememberTextMeasurer()
-    val widestPx = remember(items, valueStyle, measurer) {
-        items.maxOfOrNull { (_, value) -> measurer.measure(value, valueStyle, softWrap = false, maxLines = 1).size.width } ?: 0
-    }
-    BoxWithConstraints {
-        val gapPx = with(LocalDensity.current) { PARAM_GAP.roundToPx() }
-        val cellPx = (constraints.maxWidth - gapPx * (columns - 1)) / columns
-        val cols = if (widestPx <= cellPx) columns else minOf(columns, 2)
-        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            items.chunked(cols).forEach { row ->
-                Row(horizontalArrangement = Arrangement.spacedBy(PARAM_GAP)) {
-                    row.forEach { (label, value) ->
-                        Column(
-                            modifier = Modifier
-                                .weight(1f)
-                                .semantics(mergeDescendants = true) { },
-                            verticalArrangement = Arrangement.spacedBy(3.dp),
-                        ) {
-                            Text(label, style = typography.labelSmall, color = colors.inkSecondary)
-                            NumericText(value, style = valueStyle, color = colors.ink)
-                        }
-                    }
-                    repeat(cols - row.size) { Box(Modifier.weight(1f)) }
-                }
-            }
-        }
-    }
-}
-
-/** 参数表的列距。 */
-private val PARAM_GAP = 10.dp
-
-/** 每颗星一行：编号、星历摘要、条数。 */
+/** 每颗星一行：编号、星历摘要、条数，不带标题。 */
 @Composable
 private fun SatellitesCard(data: NavUiData) {
     val colors = ToolboxTheme.colors
     val typography = ToolboxTheme.typography
-    ControlCard(title = stringResource(R.string.navmsg_sats_title)) {
-        if (data.satellites.isEmpty()) {
-            Text(stringResource(R.string.navmsg_sats_empty), style = typography.note, color = colors.inkSecondary)
-            return@ControlCard
-        }
+    ControlCard(description = stringResource(R.string.navmsg_sats_description)) {
         val rowMotion = rememberRowMotion()
         // 按星座和编号排序，新出现的星多半插在中间：新行淡入，下面的行滑到新位置
         LookaheadScope {
@@ -411,12 +293,14 @@ private fun SatellitesCard(data: NavUiData) {
                 }
             }
         }
-        val footer = if (data.satelliteTotal > data.satellites.size) {
-            stringResource(R.string.navmsg_sats_footer_capped, data.satellites.size, data.satelliteTotal)
-        } else {
-            stringResource(R.string.navmsg_sats_footer, data.satelliteTotal)
+        // 列不下全部时才写一行；总数在上面的读数卡里
+        if (data.satelliteTotal > data.satellites.size) {
+            Text(
+                stringResource(R.string.navmsg_sats_footer_capped, data.satellites.size, data.satelliteTotal),
+                style = typography.label,
+                color = colors.inkSecondary,
+            )
         }
-        Text(footer, style = typography.label, color = colors.inkSecondary)
     }
 }
 
@@ -472,32 +356,23 @@ private fun satelliteCaption(row: NavSatRow): String {
     }
 }
 
-/** 最近 5 条：一行说明、一段十六进制。 */
+/** 最近 5 条：一行说明、一段十六进制，不带标题。 */
 @Composable
 private fun RecentCard(data: NavUiData) {
     val colors = ToolboxTheme.colors
     val typography = ToolboxTheme.typography
-    ControlCard(title = stringResource(R.string.navmsg_raw_title)) {
-        if (data.recent.isEmpty()) {
-            Text(stringResource(R.string.navmsg_raw_empty), style = typography.note, color = colors.inkSecondary)
-        } else {
-            data.recent.forEach { entry ->
-                key(entry.seq) {
-                    Column(
-                        modifier = Modifier.semantics(mergeDescendants = true) { },
-                        verticalArrangement = Arrangement.spacedBy(2.dp),
-                    ) {
-                        Text(recentTitle(entry), style = typography.label, color = colors.ink)
-                        // 长串用会换行的 Text，不用 NumericText（单行会裁）
-                        Text(entry.hex, style = typography.numericCaption, color = colors.inkSecondary)
-                    }
+    ControlCard(description = stringResource(R.string.navmsg_raw_description)) {
+        data.recent.forEach { entry ->
+            key(entry.seq) {
+                Column(
+                    modifier = Modifier.semantics(mergeDescendants = true) { },
+                    verticalArrangement = Arrangement.spacedBy(2.dp),
+                ) {
+                    Text(recentTitle(entry), style = typography.label, color = colors.ink)
+                    // 长串用会换行的 Text，不用 NumericText（单行会裁）
+                    Text(entry.hex, style = typography.numericCaption, color = colors.inkSecondary)
                 }
             }
-        }
-        val week = data.gpsWeek
-        val tow = data.gpsTow
-        if (week != null && tow != null) {
-            Text(stringResource(R.string.navmsg_gps_time, week, tow), style = typography.label, color = colors.inkSecondary)
         }
     }
 }
@@ -590,25 +465,25 @@ private fun NavMessagePreview(state: NavMessageUiState, permission: PermissionUi
     }
 }
 
-@Preview(name = "导航电文 · 接收中", widthDp = 390, heightDp = 2000)
+@Preview(name = "导航电文 · 接收中", widthDp = 390, heightDp = 1300)
 @Composable
 private fun NavMessageReceivingPreview() = NavMessagePreview(
     NavMessageUiState(receiving = true, receivedSeconds = 754, data = previewData, hasFix = true, zenithDelayMeters = 4.68),
 )
 
-@Preview(name = "导航电文 · 等待", widthDp = 390, heightDp = 1300)
+@Preview(name = "导航电文 · 等待", widthDp = 390, heightDp = 844)
 @Composable
 private fun NavMessageWaitingPreview() = NavMessagePreview(NavMessageUiState(receiving = true, waitedSeconds = 12))
 
-@Preview(name = "导航电文 · 一直没有电文", widthDp = 390, heightDp = 1300)
+@Preview(name = "导航电文 · 一直没有电文", widthDp = 390, heightDp = 844)
 @Composable
 private fun NavMessageSilentPreview() = NavMessagePreview(NavMessageUiState(receiving = true, waitedSeconds = 75))
 
-@Preview(name = "导航电文 · 本机不支持", widthDp = 390, heightDp = 1300)
+@Preview(name = "导航电文 · 本机不支持", widthDp = 390, heightDp = 844)
 @Composable
 private fun NavMessageUnsupportedPreview() = NavMessagePreview(NavMessageUiState(receiving = true, unsupported = true))
 
-@Preview(name = "导航电文 · 没权限", widthDp = 390, heightDp = 1300)
+@Preview(name = "导航电文 · 没权限", widthDp = 390, heightDp = 844)
 @Composable
 private fun NavMessagePermissionPreview() = NavMessagePreview(
     NavMessageUiState(),
@@ -619,7 +494,7 @@ private fun NavMessagePermissionPreview() = NavMessagePreview(
 @Composable
 private fun NavMessageNoGnssPreview() = NavMessagePreview(NavMessageUiState(gnssPresent = false))
 
-@Preview(name = "导航电文 · 360 dp 大字", widthDp = 360, heightDp = 2400, fontScale = 1.3f)
+@Preview(name = "导航电文 · 360 dp 大字", widthDp = 360, heightDp = 1900, fontScale = 1.3f)
 @Composable
 private fun NavMessageLargeFontPreview() = NavMessagePreview(
     NavMessageUiState(receiving = true, paused = true, receivedSeconds = 3_720, data = previewData),

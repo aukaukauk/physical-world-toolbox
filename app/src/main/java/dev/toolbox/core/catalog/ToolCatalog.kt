@@ -269,14 +269,6 @@ object ToolCatalog {
             implemented = true,
         ),
         Tool(
-            ToolId.VEHICLE_PERFORMANCE, R.string.tool_vehicle_performance, R.string.tool_vehicle_performance_blurb,
-            POSITION, M,
-            permissions = setOf(LOCATION_PRECISE),
-            sources = listOf(DataSourceId.GNSS, DataSourceId.ACCELEROMETER),
-            requires = listOf(needs(Hardware.GNSS), needs(Hardware.ACCELEROMETER)),
-            implemented = true,
-        ),
-        Tool(
             ToolId.GNSS_TIME, R.string.tool_gnss_time, R.string.tool_gnss_time_blurb, POSITION, M,
             permissions = setOf(LOCATION_PRECISE),
             sources = listOf(DataSourceId.GNSS_MEASUREMENTS),
@@ -564,7 +556,7 @@ object ToolCatalog {
                 R.string.section_note_location, null, null,
                 listOf(
                     ToolId.GPS, ToolId.SKY_VIEW, ToolId.SPEEDOMETER, ToolId.TRACK, ToolId.SUN_MOON,
-                    ToolId.SAT_PASS, ToolId.VEHICLE_PERFORMANCE,
+                    ToolId.SAT_PASS,
                 ),
             ),
             ToolSection(

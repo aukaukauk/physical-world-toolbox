@@ -37,7 +37,7 @@ import kotlinx.coroutines.launch
 /** 方向从哪里来。 */
 enum class HeadingSource { ROTATION_VECTOR, ACCEL_MAGNETOMETER, NONE }
 
-/** 页面上一句临时说明（真北没能启用的原因、正在定位）。 */
+/** 写在「磁偏角」卡片里的临时状态（真北没能启用的原因、正在定位）。 */
 enum class CompassNotice { LOCATING, NO_LOCATION, PERMISSION_DENIED, PERMISSION_PERMANENTLY_DENIED, LOCATION_OFF }
 
 /**
@@ -45,7 +45,7 @@ enum class CompassNotice { LOCATING, NO_LOCATION, PERMISSION_DENIED, PERMISSION_
  *
  * @property heading 显示的方向角（已按模式换算成磁北或真北），平滑后、整度带回差；没有读数或手机竖直时为 null。
  * @property trueNorthSelected 分段切换选中「真北」（含正在定位、还没换算的时候）。
- * @property declination 真北已生效时的磁偏角（东偏为正）；只有这时才显示「磁偏角」一格。
+ * @property declination 真北已生效时的磁偏角（东偏为正）；其余时候「磁偏角」一格是「—」。
  * @property skyViewSupported 本机支持卫星天空图（有卫星定位硬件）；不支持时「卫星天空图」按钮不可用。
  */
 data class CompassUiState(
@@ -64,9 +64,6 @@ data class CompassUiState(
     val interference: Boolean = false,
 ) {
     val available: Boolean get() = magnetometerPresent && headingSource != HeadingSource.NONE
-    val needsCalibration: Boolean
-        get() = accuracy == SensorAccuracy.LOW || accuracy == SensorAccuracy.UNRELIABLE ||
-            accuracy == SensorAccuracy.NO_CONTACT
 }
 
 /**

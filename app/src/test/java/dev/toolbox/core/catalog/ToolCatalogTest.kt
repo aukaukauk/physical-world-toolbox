@@ -13,8 +13,8 @@ import org.junit.Test
 class ToolCatalogTest {
 
     @Test
-    fun `76 tools, one per id`() {
-        assertEquals(76, ToolCatalog.all.size)
+    fun `75 tools, one per id`() {
+        assertEquals(75, ToolCatalog.all.size)
         assertEquals(ToolId.entries.toSet(), ToolCatalog.all.map { it.id }.toSet())
     }
 
@@ -24,7 +24,7 @@ class ToolCatalogTest {
             Category.LIGHT_COLOR to 13,
             Category.SOUND to 12,
             Category.MOTION to 7,
-            Category.POSITION to 12,
+            Category.POSITION to 11,
             Category.WIRELESS to 21,
             Category.OTHER to 5,
             Category.DEVICE to 6,
@@ -48,9 +48,8 @@ class ToolCatalogTest {
         for (id in listOf(ToolId.LEVEL, ToolId.SEXTANT, ToolId.ATTITUDE, ToolId.G_METER)) {
             assertEquals("$id", Category.MOTION, category(id))
         }
-        // 指南针、车辆性能计不动
+        // 指南针不动
         assertEquals(Category.POSITION, category(ToolId.COMPASS))
-        assertEquals(Category.POSITION, category(ToolId.VEHICLE_PERFORMANCE))
         // 无线测距按硬件回到射频
         for (id in listOf(ToolId.WIFI_RTT, ToolId.UWB_RANGING, ToolId.BLE_CS_RANGING)) {
             assertEquals("$id", Category.WIRELESS, category(id))
@@ -144,7 +143,7 @@ class ToolCatalogTest {
         assertEquals(listOf(5, 8), counts(Category.LIGHT_COLOR))
         assertEquals(listOf(6, 6), counts(Category.SOUND))
         assertEquals(listOf(4, 3), counts(Category.MOTION))
-        assertEquals(listOf(2, 7, 3), counts(Category.POSITION))
+        assertEquals(listOf(2, 6, 3), counts(Category.POSITION))
         assertEquals(listOf(4, 6, 3, 3, 5), counts(Category.WIRELESS))
         assertEquals(listOf(3, 2), counts(Category.OTHER))
         assertEquals(listOf(6), counts(Category.DEVICE))
@@ -172,7 +171,7 @@ class ToolCatalogTest {
         assertEquals("12 个工具 · 6 个测量，6 个发出", ToolCatalog.header(Category.SOUND).format(string))
         assertEquals("7 个工具", ToolCatalog.header(Category.MOTION).format(string))
         assertEquals("21 个工具", ToolCatalog.header(Category.WIRELESS).format(string))
-        assertEquals("12 个工具", ToolCatalog.header(Category.POSITION).format(string))
+        assertEquals("11 个工具", ToolCatalog.header(Category.POSITION).format(string))
         assertEquals("5 个工具", ToolCatalog.header(Category.OTHER).format(string))
     }
 
@@ -266,7 +265,7 @@ class ToolCatalogTest {
         // 新稿没画的按工具声明推出来
         assertEquals(
             listOf(
-                ToolId.GPS, ToolId.SKY_VIEW, ToolId.SPEEDOMETER, ToolId.TRACK, ToolId.VEHICLE_PERFORMANCE,
+                ToolId.GPS, ToolId.SKY_VIEW, ToolId.SPEEDOMETER, ToolId.TRACK,
                 ToolId.DUAL_FREQ, ToolId.CELL_LOG,
             ),
             ToolCatalog.usingSource(DataSourceId.GNSS).map { it.id },

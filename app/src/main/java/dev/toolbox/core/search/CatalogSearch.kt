@@ -75,7 +75,6 @@ private fun toolAliases(id: ToolId): List<String> = when (id) {
     ToolId.BLE_CS_RANGING -> listOf("信道探测", "测距", "Channel Sounding", "CS ranging", "Bluetooth 6")
     ToolId.SEXTANT -> listOf("六分仪", "纬度", "北极星", "天文导航", "sextant", "latitude", "Polaris")
     ToolId.SAT_PASS -> listOf("国际空间站", "天宫", "卫星过境", "轨道根数", "ISS", "TLE", "satellite pass")
-    ToolId.VEHICLE_PERFORMANCE -> listOf("零百加速", "百公里加速", "刹车距离", "横向加速度", "0-100", "braking distance", "lateral g")
     ToolId.GNSS_TIME -> listOf("对时", "校时", "标准时间", "闰秒", "UTC", "atomic clock", "time sync")
     ToolId.NAV_MESSAGE -> listOf("星历", "历书", "子帧", "navigation message", "ephemeris", "almanac")
     ToolId.DUAL_FREQ -> listOf("双频", "载波相位", "电离层", "TEC", "L5", "carrier phase", "dual frequency")

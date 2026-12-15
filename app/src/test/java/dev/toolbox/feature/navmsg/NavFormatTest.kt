@@ -13,16 +13,6 @@ class NavFormatTest {
     }
 
     @Test
-    fun `scientific uses three significant digits and a real minus sign`() {
-        assertEquals("1.12e−8", NavFormat.scientific(1.1176e-8))
-        assertEquals("−5.96e−8", NavFormat.scientific(-5.9605e-8))
-        assertEquals("9.01e4", NavFormat.scientific(90_112.0))
-        assertEquals("−6.55e4", NavFormat.scientific(-65_536.0))
-        assertEquals("0", NavFormat.scientific(0.0))
-        assertEquals("4.65e1", NavFormat.scientific(46.5))
-    }
-
-    @Test
     fun `orbit numbers`() {
         assertEquals("26,560", NavFormat.kilometers(26_559_592.0))
         assertEquals("0.0123", NavFormat.eccentricity(0.01234))
@@ -36,7 +26,9 @@ class NavFormatTest {
     fun `dates and durations`() {
         assertEquals("1970-01-01", NavFormat.date(0))
         assertEquals("2024-02-10", NavFormat.date(19_763))
-        assertEquals(12L to 34L, NavFormat.minutesAndSeconds(754))
-        assertEquals(0L to 0L, NavFormat.minutesAndSeconds(-3))
+        assertEquals("12:34", NavFormat.elapsed(754))
+        assertEquals("0:07", NavFormat.elapsed(7))
+        assertEquals("1:02:03", NavFormat.elapsed(3_723))
+        assertEquals("0:00", NavFormat.elapsed(-3))
     }
 }

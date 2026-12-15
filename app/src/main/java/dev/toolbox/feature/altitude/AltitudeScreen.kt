@@ -1,11 +1,12 @@
 package dev.toolbox.feature.altitude
 
 import androidx.activity.compose.LocalActivity
-import androidx.compose.animation.animateContentSize
-import androidx.compose.animation.core.VisibilityThreshold
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -36,7 +37,6 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.tooling.preview.Preview
-import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
@@ -59,18 +59,18 @@ import dev.toolbox.ui.color
 import dev.toolbox.ui.components.ChartLines
 import dev.toolbox.ui.components.ChartRange
 import dev.toolbox.ui.components.ControlCard
+import dev.toolbox.ui.components.ExpandingBelow
 import dev.toolbox.ui.components.HeroReading
 import dev.toolbox.ui.components.InfoSheet
 import dev.toolbox.ui.components.InfoSheetRow
 import dev.toolbox.ui.components.InstrumentPanel
-import dev.toolbox.ui.components.NoteBar
 import dev.toolbox.ui.components.ReadingCard
 import dev.toolbox.ui.components.ReadingCardRow
 import dev.toolbox.ui.components.ReadingCardSize
 import dev.toolbox.ui.components.RecordingActionRow
+import dev.toolbox.ui.components.rememberLastNonNull
 import dev.toolbox.ui.components.SecondaryActionButton
 import dev.toolbox.ui.components.SmallPillButton
-import dev.toolbox.ui.components.StatusChip
 import dev.toolbox.ui.components.StepperRow
 import dev.toolbox.ui.components.TimeSeriesBuffer
 import dev.toolbox.ui.components.TimeSeriesChart
@@ -258,22 +258,28 @@ fun AltitudeScreen(
                 closeContentDescription = stringResource(R.string.altitude_close_info),
                 rows = listOf(
                     InfoSheetRow(stringResource(R.string.ui_info_measures), stringResource(R.string.altitude_info_what)),
+                    InfoSheetRow(stringResource(R.string.ui_note_usage), stringResource(R.string.altitude_info_usage)),
+                    InfoSheetRow(stringResource(R.string.ui_note_reference), stringResource(R.string.altitude_info_reference)),
                     InfoSheetRow(stringResource(R.string.ui_info_range), stringResource(R.string.altitude_info_range)),
                     InfoSheetRow(stringResource(R.string.ui_info_error), stringResource(R.string.altitude_info_error)),
+                    InfoSheetRow(stringResource(R.string.ui_note_limit), stringResource(R.string.altitude_info_limit)),
                     InfoSheetRow(stringResource(R.string.ui_info_failure), stringResource(R.string.altitude_info_failure)),
                 ),
             )
         },
     ) {
+        if (!state.barometerPresent) {
+            InstrumentPanel(containerColor = category.container) {
+                Text(
+                    stringResource(R.string.altitude_no_barometer),
+                    style = ToolboxTheme.typography.cardTitle,
+                    color = ToolboxTheme.colors.ink,
+                )
+            }
+            return@ToolScaffold
+        }
         AltitudePanel(state)
-        TrendCard(state, trend)
         ReadingCardRow {
-            ReadingCard(
-                label = stringResource(R.string.altitude_floors),
-                value = state.floors?.let { stringResource(R.string.altitude_floors_value, BaroMath.formatFloors(it)) } ?: missing,
-                size = ReadingCardSize.Small,
-                caption = stringResource(R.string.altitude_floors_caption),
-            )
             ReadingCard(
                 label = stringResource(R.string.altitude_relative),
                 value = state.relativeMeters?.let(BaroMath::formatSigned)?.let { stringResource(R.string.altitude_meters_value, it) }
@@ -283,69 +289,60 @@ fun AltitudeScreen(
                 onClick = onResetStart,
             )
             ReadingCard(
+                label = stringResource(R.string.altitude_floors),
+                value = state.floors?.let { stringResource(R.string.altitude_floors_value, BaroMath.formatFloors(it)) } ?: missing,
+                size = ReadingCardSize.Small,
+            )
+            ReadingCard(
                 label = stringResource(R.string.altitude_vertical),
                 value = state.verticalMps?.let(BaroMath::formatSigned)?.let { stringResource(R.string.altitude_vertical_value, it) }
                     ?: missing,
                 size = ReadingCardSize.Small,
             )
         }
-        ReferenceCard(state, onDecreaseReference, onIncreaseReference, onResetStandard)
-        CalibrationCard(state, onCalibrateAltitude, onCalibrateGnss)
-        NoteBar(text = stringResource(R.string.altitude_reference_note), label = stringResource(R.string.ui_note_reference))
+        TrendCard(state, trend)
+        val window = stringResource(windowLabel(state.trendWindow))
+        ReadingCardRow {
+            ReadingCard(
+                label = stringResource(R.string.altitude_pressure),
+                value = state.pressureHpa?.let(BaroMath::formatPressure)?.let { stringResource(R.string.altitude_hpa_value, it) }
+                    ?: missing,
+                size = ReadingCardSize.Small,
+            )
+            ReadingCard(
+                label = stringResource(R.string.altitude_trend_change, window),
+                value = state.trendChangeHpa?.let(BaroMath::formatSigned)?.let { stringResource(R.string.altitude_hpa_value, it) }
+                    ?: missing,
+                size = ReadingCardSize.Small,
+            )
+        }
+        ReferenceCard(state, onDecreaseReference, onIncreaseReference, onResetStandard, onCalibrateAltitude, onCalibrateGnss)
     }
 }
 
-/** 主读数区：标签、气压高度大字、气压和参考气压。 */
+/** 主读数区：只有气压高度的大字；还没有读数时是「—」。气压、变化量在下面的读数卡里。 */
 @Composable
 private fun AltitudePanel(state: AltitudeUiState) {
     val category = Category.POSITION.color
-    val colors = ToolboxTheme.colors
-    val typography = ToolboxTheme.typography
-    val missing = stringResource(R.string.value_missing)
-    if (!state.barometerPresent) {
-        InstrumentPanel(containerColor = category.container) {
-            Text(stringResource(R.string.altitude_no_barometer), style = typography.cardTitle, color = colors.ink)
-        }
-        return
-    }
-    InstrumentPanel(containerColor = category.container, verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        StatusChip(stringResource(R.string.altitude_chip))
-        val value = state.altitudeMeters?.let(BaroMath::formatAltitude) ?: missing
+    InstrumentPanel(containerColor = category.container) {
+        val value = state.altitudeMeters?.let(BaroMath::formatAltitude) ?: stringResource(R.string.value_missing)
         val description = stringResource(R.string.altitude_hero_description, value)
         HeroReading(
             value = value,
             unit = stringResource(R.string.altitude_unit_m),
-            style = typography.readingPanel,
+            style = ToolboxTheme.typography.readingPanel,
             modifier = Modifier.semantics(mergeDescendants = true) { contentDescription = description },
-        )
-        val pressure = state.pressureHpa?.let(BaroMath::formatPressure)
-        Text(
-            text = if (pressure == null) {
-                stringResource(R.string.altitude_waiting)
-            } else {
-                stringResource(R.string.altitude_pressure_line, pressure, BaroMath.formatQnh(state.reference.qnhHpa))
-            },
-            style = typography.bodyStrong,
-            color = category.onContainerSecondary,
         )
     }
 }
 
-/** 趋势卡：时间窗、窗内的气压变化、曲线、两端的时间。 */
+/** 趋势卡：气压曲线和两端的时间。没有数据时留空，窗内的变化量在下面的读数卡里。 */
 @Composable
 private fun TrendCard(state: AltitudeUiState, trend: TimeSeriesBuffer) {
     val colors = ToolboxTheme.colors
     val typography = ToolboxTheme.typography
     val window = stringResource(windowLabel(state.trendWindow))
-    val change = state.trendChangeHpa?.let(BaroMath::formatSigned)
-    ControlCard(
-        title = stringResource(R.string.altitude_trend_title, window),
-        trailing = {
-            if (change != null) {
-                Text(stringResource(R.string.altitude_trend_change, change), style = typography.label, color = colors.inkSecondary)
-            }
-        },
-    ) {
+    ControlCard {
         TimeSeriesChart(
             data = trend,
             lines = listOf(ChartLines.primary),
@@ -354,7 +351,7 @@ private fun TrendCard(state: AltitudeUiState, trend: TimeSeriesBuffer) {
             // 至少 1 hPa（约 8 m）：静止时不把 0.0x hPa 的噪声放大成满屏起伏
             range = ChartRange.Auto(minSpan = 1f),
             yLabels = { String.format(Locale.ROOT, "%.1f", it) },
-            emptyText = stringResource(R.string.altitude_trend_empty),
+            emptyText = null,
             height = 96.dp,
         )
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
@@ -372,69 +369,24 @@ private fun windowLabel(window: TrendWindow): Int = when (window) {
     TrendWindow.HOUR_6 -> R.string.altitude_window_6h
 }
 
-/** 参考气压：步进器（每格 0.1 hPa，长按连续）、恢复标准大气、参考气压从哪来。 */
+/**
+ * 参考气压，一张卡片：步进器（每格 0.1 hPa，长按连续，下面一行写参考气压从哪来）、按已知海拔校准的输入框、
+ * 用卫星海拔校准（等待时按钮变成「取消等待」）和恢复标准大气。校准失败的原因在按钮下面展开，成功或重试后收起。
+ */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun ReferenceCard(
     state: AltitudeUiState,
     onDecrease: () -> Unit,
     onIncrease: () -> Unit,
     onResetStandard: () -> Unit,
-) {
-    val colors = ToolboxTheme.colors
-    val reference = state.reference
-    val qnh = reference.qnhHpa
-    ControlCard(
-        title = stringResource(R.string.altitude_reference_title),
-        trailing = {
-            SmallPillButton(
-                text = stringResource(R.string.altitude_reset_standard),
-                onClick = onResetStandard,
-                enabled = reference.kind != ReferenceKind.STANDARD,
-                containerColor = colors.track,
-            )
-        },
-    ) {
-        StepperRow(
-            value = BaroMath.formatQnh(qnh),
-            caption = stringResource(R.string.altitude_reference_caption),
-            onDecrement = onDecrease,
-            onIncrement = onIncrease,
-            canDecrement = qnh > BaroMath.QNH_MIN,
-            canIncrement = qnh < BaroMath.QNH_MAX,
-            decrementContentDescription = stringResource(R.string.altitude_reference_decrease),
-            incrementContentDescription = stringResource(R.string.altitude_reference_increase),
-        )
-        Text(referenceText(reference), style = ToolboxTheme.typography.label, color = colors.inkSecondary)
-    }
-}
-
-@Composable
-private fun referenceText(reference: Reference): String {
-    val altitude = reference.altitudeMeters?.let(BaroMath::formatAltitude)
-    return when {
-        reference.kind == ReferenceKind.MANUAL -> stringResource(R.string.altitude_ref_manual)
-        reference.kind == ReferenceKind.KNOWN_ALTITUDE && altitude != null -> stringResource(R.string.altitude_ref_known, altitude)
-        reference.kind == ReferenceKind.GNSS && altitude != null -> {
-            val accuracy = reference.accuracyMeters?.takeIf { it.isFinite() && it > 0f }?.roundToInt()
-            if (accuracy != null) {
-                stringResource(R.string.altitude_ref_gnss, altitude, accuracy.toString())
-            } else {
-                stringResource(R.string.altitude_ref_gnss_plain, altitude)
-            }
-        }
-        else -> stringResource(R.string.altitude_ref_standard)
-    }
-}
-
-/** 按海拔校准：输入已知海拔，或者用卫星定位的海拔。 */
-@Composable
-private fun CalibrationCard(
-    state: AltitudeUiState,
     onCalibrateAltitude: (Double?) -> Unit,
     onCalibrateGnss: () -> Unit,
 ) {
     val colors = ToolboxTheme.colors
     val typography = ToolboxTheme.typography
+    val reference = state.reference
+    val qnh = reference.qnhHpa
     val field = rememberTextFieldState()
     val focus = LocalFocusManager.current
     val fieldDescription = stringResource(R.string.altitude_known_field)
@@ -443,7 +395,17 @@ private fun CalibrationCard(
         onCalibrateAltitude(AltitudeLogic.parseAltitude(field.text.toString()))
         focus.clearFocus()
     }
-    ControlCard(title = stringResource(R.string.altitude_calibrate_title)) {
+    ControlCard(description = stringResource(R.string.altitude_reference_title)) {
+        StepperRow(
+            value = BaroMath.formatQnh(qnh),
+            caption = referenceCaption(reference),
+            onDecrement = onDecrease,
+            onIncrement = onIncrease,
+            canDecrement = qnh > BaroMath.QNH_MIN,
+            canIncrement = qnh < BaroMath.QNH_MAX,
+            decrementContentDescription = stringResource(R.string.altitude_reference_decrease),
+            incrementContentDescription = stringResource(R.string.altitude_reference_increase),
+        )
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -475,47 +437,67 @@ private fun CalibrationCard(
             SmallPillButton(
                 text = stringResource(R.string.altitude_known_apply),
                 onClick = apply,
-                enabled = state.barometerPresent && field.text.isNotEmpty(),
+                enabled = field.text.isNotEmpty(),
                 containerColor = colors.track,
             )
         }
-        if (state.gnssPresent) {
-            SmallPillButton(
-                text = stringResource(if (waiting) R.string.altitude_gnss_cancel else R.string.altitude_gnss_apply),
-                onClick = onCalibrateGnss,
-                enabled = state.barometerPresent && state.gnssCalibrationSupported,
-                containerColor = colors.track,
-            )
+        Column {
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                if (state.gnssPresent) {
+                    SmallPillButton(
+                        text = stringResource(if (waiting) R.string.altitude_gnss_cancel else R.string.altitude_gnss_apply),
+                        onClick = onCalibrateGnss,
+                        enabled = state.gnssCalibrationSupported,
+                        containerColor = colors.track,
+                    )
+                }
+                SmallPillButton(
+                    text = stringResource(R.string.altitude_reset_standard),
+                    onClick = onResetStandard,
+                    enabled = reference.kind != ReferenceKind.STANDARD,
+                    containerColor = colors.track,
+                )
+            }
+            // 只在校准失败时出现；收起的过程中状态已经不是失败，接着画收起前的那一句
+            val failed = state.calibration as? CalibrationStatus.Failed
+            val shown = rememberLastNonNull(failed)
+            ExpandingBelow(visible = failed != null, gap = 10.dp) {
+                if (shown != null) Text(calibrationErrorText(shown), style = typography.label, color = colors.inkSecondary)
+            }
         }
-        // 校准状态的一句话长短不一（一行 / 两行）：换句时卡片高度平滑过渡，下面的说明条跟着让位
-        Text(
-            calibrationText(state),
-            style = typography.label,
-            color = colors.inkSecondary,
-            modifier = Modifier.animateContentSize(ToolboxTheme.motion.layoutChange(IntSize.VisibilityThreshold)),
-        )
+    }
+}
+
+/** 步进器下面的一行：单位，以及这个参考气压是怎么来的。 */
+@Composable
+private fun referenceCaption(reference: Reference): String {
+    val altitude = reference.altitudeMeters?.let(BaroMath::formatAltitude)
+    return when {
+        reference.kind == ReferenceKind.MANUAL -> stringResource(R.string.altitude_ref_manual)
+        reference.kind == ReferenceKind.KNOWN_ALTITUDE && altitude != null -> stringResource(R.string.altitude_ref_known, altitude)
+        reference.kind == ReferenceKind.GNSS && altitude != null -> {
+            val accuracy = reference.accuracyMeters?.takeIf { it.isFinite() && it > 0f }?.roundToInt()
+            if (accuracy != null) {
+                stringResource(R.string.altitude_ref_gnss, altitude, accuracy.toString())
+            } else {
+                stringResource(R.string.altitude_ref_gnss_plain, altitude)
+            }
+        }
+        else -> stringResource(R.string.altitude_ref_standard)
     }
 }
 
 @Composable
-private fun calibrationText(state: AltitudeUiState): String = when (val c = state.calibration) {
-    CalibrationStatus.WaitingForGnss -> stringResource(R.string.altitude_gnss_waiting)
-    is CalibrationStatus.Failed -> when (c.error) {
-        CalibrationError.NO_PRESSURE -> stringResource(R.string.altitude_error_no_pressure)
-        CalibrationError.INVALID_ALTITUDE -> stringResource(R.string.altitude_error_input)
-        CalibrationError.OUT_OF_RANGE -> c.qnhHpa?.takeIf { it.isFinite() }
-            ?.let { stringResource(R.string.altitude_error_out_of_range, String.format(Locale.ROOT, "%.1f", it)) }
-            ?: stringResource(R.string.altitude_error_out_of_range_plain)
-        CalibrationError.NO_PERMISSION -> stringResource(R.string.altitude_error_permission)
-        CalibrationError.GNSS_TIMEOUT -> stringResource(R.string.altitude_error_timeout)
-        CalibrationError.GNSS_INTERRUPTED -> stringResource(R.string.altitude_error_interrupted)
-        CalibrationError.NEEDS_ANDROID_14 -> stringResource(R.string.altitude_gnss_needs_android14)
-    }
-    CalibrationStatus.Idle -> when {
-        !state.gnssPresent -> stringResource(R.string.altitude_gnss_unavailable)
-        !state.gnssCalibrationSupported -> stringResource(R.string.altitude_gnss_needs_android14)
-        else -> stringResource(R.string.altitude_calibrate_hint)
-    }
+private fun calibrationErrorText(failed: CalibrationStatus.Failed): String = when (failed.error) {
+    CalibrationError.NO_PRESSURE -> stringResource(R.string.altitude_error_no_pressure)
+    CalibrationError.INVALID_ALTITUDE -> stringResource(R.string.altitude_error_input)
+    CalibrationError.OUT_OF_RANGE -> failed.qnhHpa?.takeIf { it.isFinite() }
+        ?.let { stringResource(R.string.altitude_error_out_of_range, String.format(Locale.ROOT, "%.1f", it)) }
+        ?: stringResource(R.string.altitude_error_out_of_range_plain)
+    CalibrationError.NO_PERMISSION -> stringResource(R.string.altitude_error_permission)
+    CalibrationError.GNSS_TIMEOUT -> stringResource(R.string.altitude_error_timeout)
+    CalibrationError.GNSS_INTERRUPTED -> stringResource(R.string.altitude_error_interrupted)
+    CalibrationError.NEEDS_ANDROID_14 -> stringResource(R.string.altitude_gnss_needs_android14)
 }
 
 /** 输入框只收：开头一个负号、数字、一个小数点。 */
@@ -547,11 +529,11 @@ private val previewState = AltitudeUiState(
     trendWindow = TrendWindow.MIN_10, trendChangeHpa = -1.2,
 )
 
-@Preview(name = "海拔 · 标准大气", widthDp = 390, heightDp = 1300)
+@Preview(name = "海拔 · 标准大气", widthDp = 390, heightDp = 1000)
 @Composable
 private fun AltitudeStandardPreview() = AltitudePreview(previewState)
 
-@Preview(name = "海拔 · 已校准 · 360 dp 大字", widthDp = 360, heightDp = 1500, fontScale = 1.3f)
+@Preview(name = "海拔 · 已校准 · 360 dp 大字", widthDp = 360, heightDp = 1300, fontScale = 1.3f)
 @Composable
 private fun AltitudeCalibratedPreview() = AltitudePreview(
     previewState.copy(
@@ -562,16 +544,16 @@ private fun AltitudeCalibratedPreview() = AltitudePreview(
     recording = RecorderState.Recording("p", 754_000_000_000, 37_700, 1_234_567),
 )
 
-@Preview(name = "海拔 · 校准失败", widthDp = 390, heightDp = 1300)
+@Preview(name = "海拔 · 校准失败", widthDp = 390, heightDp = 1000)
 @Composable
 private fun AltitudeFailedPreview() = AltitudePreview(
     previewState.copy(calibration = CalibrationStatus.Failed(CalibrationError.OUT_OF_RANGE, 1182.3)),
 )
 
-@Preview(name = "海拔 · 刚打开", widthDp = 390, heightDp = 1300)
+@Preview(name = "海拔 · 刚打开", widthDp = 390, heightDp = 1000)
 @Composable
 private fun AltitudeEmptyPreview() = AltitudePreview(AltitudeUiState(), points = 0)
 
-@Preview(name = "海拔 · 没有气压计", widthDp = 390, heightDp = 1300)
+@Preview(name = "海拔 · 没有气压计", widthDp = 390, heightDp = 844)
 @Composable
 private fun AltitudeNoBarometerPreview() = AltitudePreview(AltitudeUiState(barometerPresent = false), points = 0)

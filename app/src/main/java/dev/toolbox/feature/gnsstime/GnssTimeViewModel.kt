@@ -66,7 +66,7 @@ data class GnssTimeUiState(
     /** 主按钮可点：能开始，或者正在放（总能停）。 */
     val tickButtonEnabled: Boolean get() = ticking || canTick
 
-    /** 主读数区下面那一行说明：走耳机时说为什么不能放（放到一半改走的说已停）；否则说上一次嘀声为什么停了。 */
+    /** 嘀声放不了或停了的原因：走耳机时不能放（放到一半改走的算已停）；否则是上一次嘀声为什么停了。页面只把走耳机这两种写在按钮上。 */
     val tickNotice: TickNotice?
         get() = when {
             hasSpeaker && route.external -> if (autoStop == AutoStop.EXTERNAL) TickNotice.ROUTED_AWAY else TickNotice.EXTERNAL

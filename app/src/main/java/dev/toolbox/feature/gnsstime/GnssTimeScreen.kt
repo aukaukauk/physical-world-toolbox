@@ -1,6 +1,7 @@
 package dev.toolbox.feature.gnsstime
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -22,7 +23,6 @@ import dev.toolbox.core.appViewModel
 import dev.toolbox.core.audio.AudioPageEffects
 import dev.toolbox.core.audio.OutputRoute
 import dev.toolbox.core.audio.StopReason
-import dev.toolbox.core.audio.message
 import dev.toolbox.core.catalog.Category
 import dev.toolbox.core.catalog.DataSourceId
 import dev.toolbox.core.catalog.Hardware
@@ -33,25 +33,20 @@ import dev.toolbox.core.permission.PermissionStatus
 import dev.toolbox.core.permission.PermissionUiState
 import dev.toolbox.core.permission.rememberPermissionGate
 import dev.toolbox.ui.color
-import dev.toolbox.ui.components.ChartCard
-import dev.toolbox.ui.components.ChartLegend
 import dev.toolbox.ui.components.ChartLines
 import dev.toolbox.ui.components.ChartRange
-import dev.toolbox.ui.components.FollowedBy
+import dev.toolbox.ui.components.ControlCard
 import dev.toolbox.ui.components.HeroReading
 import dev.toolbox.ui.components.InfoSheet
 import dev.toolbox.ui.components.InfoSheetRow
 import dev.toolbox.ui.components.InstrumentPanel
-import dev.toolbox.ui.components.KeyValue
-import dev.toolbox.ui.components.KeyValueGrid
-import dev.toolbox.ui.components.NoteBar
+import dev.toolbox.ui.components.NumericText
 import dev.toolbox.ui.components.PanelSwap
 import dev.toolbox.ui.components.PrimaryActionButton
 import dev.toolbox.ui.components.ReadingCard
 import dev.toolbox.ui.components.ReadingCardRow
 import dev.toolbox.ui.components.ReadingCardSize
 import dev.toolbox.ui.components.SecondaryActionButton
-import dev.toolbox.ui.components.StatusChip
 import dev.toolbox.ui.components.TimeSeriesBuffer
 import dev.toolbox.ui.components.TimeSeriesChart
 import dev.toolbox.ui.components.ToolActionRow
@@ -112,8 +107,16 @@ fun GnssTimeScreen(
             {
                 ToolActionRow(
                     primary = {
+                        // 声音走耳机或蓝牙时放不了（会晚几十到几百毫秒），按钮上直接写原因
+                        val external = state.tickNotice == TickNotice.EXTERNAL || state.tickNotice == TickNotice.ROUTED_AWAY
                         PrimaryActionButton(
-                            text = stringResource(if (state.ticking) R.string.gnsstime_tick_stop else R.string.gnsstime_tick_start),
+                            text = stringResource(
+                                when {
+                                    state.ticking -> R.string.gnsstime_tick_stop
+                                    external -> R.string.gnsstime_tick_speaker_only
+                                    else -> R.string.gnsstime_tick_start
+                                },
+                            ),
                             onClick = onToggleTick,
                             modifier = Modifier.fillMaxWidth(),
                             active = state.ticking,
@@ -135,85 +138,63 @@ fun GnssTimeScreen(
                 closeContentDescription = stringResource(R.string.gnsstime_close_info),
                 rows = listOf(
                     InfoSheetRow(stringResource(R.string.ui_info_measures), stringResource(R.string.gnsstime_info_measures)),
+                    InfoSheetRow(stringResource(R.string.ui_note_usage), stringResource(R.string.gnsstime_info_usage)),
                     InfoSheetRow(stringResource(R.string.ui_info_range), stringResource(R.string.gnsstime_info_range)),
                     InfoSheetRow(stringResource(R.string.ui_info_error), stringResource(R.string.gnsstime_info_error)),
                     InfoSheetRow(stringResource(R.string.ui_info_failure), stringResource(R.string.gnsstime_info_failure)),
+                    InfoSheetRow(stringResource(R.string.ui_note_limit), stringResource(R.string.gnsstime_limit)),
                 ),
             )
         },
     ) {
         if (!state.gnssPresent) {
-            InstrumentPanel(containerColor = category.container, verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                StatusChip(stringResource(R.string.gnsstime_status_unsupported))
-                Text(stringResource(R.string.gnsstime_unsupported_text), style = typography.bodyStrong, color = colors.ink)
+            InstrumentPanel(containerColor = category.container) {
+                Text(stringResource(R.string.gnsstime_unsupported_text), style = typography.cardTitle, color = colors.ink)
             }
-            NoteBar(text = stringResource(R.string.gnsstime_limit), label = stringResource(R.string.ui_note_limit))
             return@ToolScaffold
         }
 
         // 权限提示和钟差读数之间换：只按种类换，每秒的读数不触发；权限提示带着当时的权限状态
         val panel = if (ready) GnssTimePanel.CLOCK else GnssTimePanel.PROMPT
-        FollowedBy(
-            value = state.tickNotice.takeIf { ready },
-            gap = ToolboxDimens.SectionGapCompact,
-            above = {
-                PanelSwap(target = panel to permission, key = { it.first }) { (shown, shownPermission) ->
-                    when (shown) {
-                        GnssTimePanel.PROMPT -> PermissionPrompt(
-                            state = shownPermission,
-                            rationale = stringResource(R.string.gnsstime_rationale),
-                            onAction = onPermissionAction,
-                            containerColor = category.container,
-                        )
-                        GnssTimePanel.CLOCK -> ClockPanel(state.reading)
-                    }
-                }
-            },
-        ) { notice ->
-            val text = when (notice) {
-                TickNotice.EXTERNAL -> stringResource(R.string.gnsstime_tick_external)
-                TickNotice.ROUTED_AWAY -> stringResource(R.string.gnsstime_tick_routed_away)
-                TickNotice.EXPIRED -> stringResource(R.string.gnsstime_tick_expired)
-                TickNotice.STOPPED -> state.stopReason?.message?.let { stringResource(it) }.orEmpty()
+        PanelSwap(target = panel to permission, key = { it.first }) { (shown, shownPermission) ->
+            when (shown) {
+                GnssTimePanel.PROMPT -> PermissionPrompt(
+                    state = shownPermission,
+                    rationale = stringResource(R.string.gnsstime_rationale),
+                    onAction = onPermissionAction,
+                    containerColor = category.container,
+                )
+                GnssTimePanel.CLOCK -> ClockPanel(state.reading)
             }
-            NoteBar(text = text, label = stringResource(R.string.ui_note_caution))
         }
 
         val reading = if (ready) state.reading else GnssTimeReading()
         ClockCards(reading)
         OffsetChart(reading)
-        KeyValueGrid(details(reading), columns = 2)
-        NoteBar(text = stringResource(R.string.gnsstime_limit), label = stringResource(R.string.ui_note_limit))
+        QualityCards(reading)
     }
 }
 
 /** 主读数区放什么。 */
 private enum class GnssTimePanel { PROMPT, CLOCK }
 
-/** 主读数区：状态标签、钟差、一句话结论。 */
+/** 主读数区：只有钟差。快慢的结论不写在页面上（正数就是手机快），只念给读屏听；没有读数时是「—」。 */
 @Composable
 private fun ClockPanel(reading: GnssTimeReading) {
     val category = Category.POSITION.color
     val typography = ToolboxTheme.typography
     val missing = stringResource(R.string.value_missing)
-    InstrumentPanel(containerColor = category.container, verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        StatusChip(
-            when (reading.phase) {
-                TimePhase.LOCKED ->
-                    stringResource(if (reading.unpaired) R.string.gnsstime_chip_locked_unpaired else R.string.gnsstime_chip_locked)
-                TimePhase.COARSE -> stringResource(R.string.gnsstime_chip_coarse)
-                TimePhase.LOST -> stringResource(R.string.gnsstime_chip_lost, reading.lostSeconds)
-                TimePhase.WAITING -> stringResource(R.string.gnsstime_chip_waiting)
-            },
-        )
+    InstrumentPanel(containerColor = category.container) {
         // 没配对时只准到约 0.1 秒，和粗略模式一样按秒、一位小数显示
         val offset = reading.offsetNanos?.takeIf { reading.hasOffset }
             ?.let { GnssTimeFormat.offset(it, coarse = reading.coarse || reading.unpaired) }
-        val description = if (offset != null) {
+        val verdict = verdictText(reading)
+        val description = if (offset != null && verdict != null) {
             stringResource(
                 R.string.gnsstime_offset_description,
                 offset.value,
                 stringResource(if (offset.seconds) R.string.gnsstime_unit_s_spoken else R.string.gnsstime_unit_ms_spoken),
+                verdict,
             )
         } else {
             stringResource(R.string.gnsstime_offset_missing_description)
@@ -224,22 +205,13 @@ private fun ClockPanel(reading: GnssTimeReading) {
             style = typography.readingPanel,
             modifier = Modifier.clearAndSetSemantics { contentDescription = description },
         )
-        Text(
-            text = statusText(reading),
-            style = typography.bodyStrong,
-            color = category.onContainerSecondary,
-        )
-        if (reading.leapHint) {
-            Text(stringResource(R.string.gnsstime_leap_hint), style = typography.bodyStrong, color = category.onContainerSecondary)
-        }
     }
 }
 
-/** 主读数下面那一句：快多少、慢多少、分不出，或者还在等。 */
+/** 快多少、慢多少、分不出；还没有读数时为 null。只用在读屏的说明里。 */
 @Composable
-private fun statusText(reading: GnssTimeReading): String {
-    val offset = reading.offsetNanos?.takeIf { reading.hasOffset }
-        ?: return stringResource(R.string.gnsstime_searching, reading.waitedSeconds.toString())
+private fun verdictText(reading: GnssTimeReading): String? {
+    val offset = reading.offsetNanos?.takeIf { reading.hasOffset } ?: return null
     val magnitude = GnssTimeFormat.offset(offset, coarse = reading.coarse || reading.unpaired, signed = false)
     return when (GnssTimeMath.verdict(offset, reading.jitterNanos, reading.coarse, reading.unpaired)) {
         OffsetVerdict.FAST -> stringResource(
@@ -285,73 +257,74 @@ private fun ClockCards(reading: GnssTimeReading) {
     }
 }
 
-/** 最近十分钟的钟差（毫秒）。点列在状态里，变了就整段换进缓冲。 */
+/** 最近十分钟的钟差（毫秒），不带标题：单位和时间范围写在曲线下面那一行。点列在状态里，变了就整段换进缓冲。 */
 @Composable
 private fun OffsetChart(reading: GnssTimeReading) {
+    val colors = ToolboxTheme.colors
+    val typography = ToolboxTheme.typography
     val points = reading.points
     val buffer = remember { TimeSeriesBuffer(capacity = CHART_CAPACITY) }
     LaunchedEffect(points) {
         buffer.replaceAll(points.size, { points[it].ertNanos / 1_000_000L }, { _, i -> points[i].offsetNanos / 1e6f })
     }
-    ChartCard(
-        title = stringResource(R.string.gnsstime_chart_title),
-        legend = { ChartLegend(stringResource(R.string.gnsstime_chart_legend)) },
-    ) {
+    ControlCard {
         TimeSeriesChart(
             data = buffer,
             lines = listOf(ChartLines.primary),
             contentDescription = stringResource(R.string.gnsstime_chart_description),
             windowMillis = CHART_WINDOW_MILLIS,
             range = ChartRange.Auto(minSpan = 4f),
-            emptyText = stringResource(R.string.ui_chart_no_data),
+            // 还没有点时留着同样大的空白，不写占位的话
+            emptyText = null,
             // 纵轴自适应、不含 0（钟差约 1 秒时加 0 线会把曲线压扁）：靠刻度数字读出数值和正负
             yLabels = GnssTimeFormat::axisMillis,
+            height = 96.dp,
         )
+        Row(
+            modifier = Modifier.fillMaxWidth().clearAndSetSemantics { },
+            horizontalArrangement = Arrangement.SpaceBetween,
+        ) {
+            listOf(R.string.gnsstime_axis_start, R.string.gnsstime_axis_unit, R.string.gnsstime_axis_now).forEach {
+                NumericText(stringResource(it), style = typography.numericAxis, color = colors.inkSecondary)
+            }
+        }
     }
 }
 
-/** 其余读数：GPS 周和周内秒、各项不确定度、抖动、走时快慢、晶振频偏、网络对时。 */
+/**
+ * 读数靠不靠得住的三格：不确定度（芯片估的配对不确定度；没配对、粗略时写明）、最近 30 秒的抖动、手机时钟走时快慢。
+ * 信号丢了以后不确定度那一格下面写多久没有新的卫星时间。
+ */
 @Composable
-private fun details(reading: GnssTimeReading): List<KeyValue> {
+private fun QualityCards(reading: GnssTimeReading) {
     val missing = stringResource(R.string.value_missing)
-    val items = mutableListOf(
-        KeyValue(stringResource(R.string.gnsstime_detail_week), reading.gpsWeek?.toString() ?: missing),
-        KeyValue(stringResource(R.string.gnsstime_detail_tow), reading.towSeconds?.let(GnssTimeFormat::tow) ?: missing),
-        KeyValue(
-            stringResource(R.string.gnsstime_detail_bias_uncertainty),
-            reading.biasUncertaintyNanos?.let { stringResource(R.string.gnsstime_plus_minus_ns, GnssTimeFormat.magnitude(it)) } ?: missing,
-        ),
-        KeyValue(
-            stringResource(R.string.gnsstime_detail_pair_uncertainty),
-            when {
-                reading.paired == false -> stringResource(R.string.gnsstime_unpaired)
+    ReadingCardRow {
+        ReadingCard(
+            label = stringResource(R.string.gnsstime_detail_pair_uncertainty),
+            value = when {
+                !reading.hasOffset -> missing
+                reading.coarse -> stringResource(R.string.gnsstime_uncertainty_coarse)
+                reading.unpaired -> stringResource(R.string.gnsstime_unpaired)
                 reading.pairUncertaintyNanos != null ->
                     stringResource(R.string.gnsstime_plus_minus_ms, GnssTimeFormat.millis(reading.pairUncertaintyNanos))
                 else -> missing
             },
-        ),
-        KeyValue(
-            stringResource(R.string.gnsstime_detail_jitter),
-            reading.jitterNanos?.let { stringResource(R.string.gnsstime_plus_minus_ms, GnssTimeFormat.millis(it.toDouble())) } ?: missing,
-        ),
-        KeyValue(
-            stringResource(R.string.gnsstime_detail_drift),
-            reading.driftMsPerHour?.let { stringResource(R.string.gnsstime_ms_per_hour, GnssTimeFormat.signedTenths(it)) } ?: missing,
-        ),
-        KeyValue(
-            stringResource(R.string.gnsstime_detail_receiver_drift),
-            reading.receiverDriftPpb?.let { stringResource(R.string.gnsstime_ppb, GnssTimeFormat.signedTenths(it)) } ?: missing,
-        ),
-    )
-    // 网络对时：Android 13 起、系统对过时才有这一格
-    reading.networkDiffNanos?.let {
-        val text = GnssTimeFormat.offset(it, coarse = false)
-        items += KeyValue(
-            stringResource(R.string.gnsstime_detail_network),
-            stringResource(if (text.seconds) R.string.gnsstime_value_s else R.string.gnsstime_value_ms, text.value),
+            size = ReadingCardSize.Small,
+            numeric = !reading.unpaired,
+            caption = if (reading.phase == TimePhase.LOST) stringResource(R.string.gnsstime_lost_ago, reading.lostSeconds) else null,
+        )
+        ReadingCard(
+            label = stringResource(R.string.gnsstime_detail_jitter),
+            value = reading.jitterNanos?.let { stringResource(R.string.gnsstime_plus_minus_ms, GnssTimeFormat.millis(it.toDouble())) } ?: missing,
+            size = ReadingCardSize.Small,
+        )
+        ReadingCard(
+            label = stringResource(R.string.gnsstime_detail_drift),
+            value = reading.driftMsPerHour?.let(GnssTimeFormat::signedTenths) ?: missing,
+            size = ReadingCardSize.Small,
+            caption = stringResource(R.string.gnsstime_drift_unit),
         )
     }
-    return items
 }
 
 /** 曲线：十分钟，每秒最多一个点，加上余量。 */
@@ -393,15 +366,15 @@ private fun GnssTimePreview(state: GnssTimeUiState, permission: PermissionUiStat
     }
 }
 
-@Preview(name = "卫星授时 · 已对上", widthDp = 390, heightDp = 1300)
+@Preview(name = "卫星授时 · 已对上", widthDp = 390, heightDp = 844)
 @Composable
 private fun GnssTimeLockedPreview() = GnssTimePreview(GnssTimeUiState(reading = lockedReading, ticking = true))
 
-@Preview(name = "卫星授时 · 等待中", widthDp = 390, heightDp = 1300)
+@Preview(name = "卫星授时 · 等待中", widthDp = 390, heightDp = 844)
 @Composable
 private fun GnssTimeWaitingPreview() = GnssTimePreview(GnssTimeUiState(reading = GnssTimeReading(waitedSeconds = 24)))
 
-@Preview(name = "卫星授时 · 粗略", widthDp = 390, heightDp = 1300)
+@Preview(name = "卫星授时 · 粗略", widthDp = 390, heightDp = 844)
 @Composable
 private fun GnssTimeCoarsePreview() = GnssTimePreview(
     GnssTimeUiState(
@@ -415,7 +388,7 @@ private fun GnssTimeCoarsePreview() = GnssTimePreview(
     ),
 )
 
-@Preview(name = "卫星授时 · 走耳机、信号丢了", widthDp = 390, heightDp = 1300)
+@Preview(name = "卫星授时 · 走耳机、信号丢了", widthDp = 390, heightDp = 844)
 @Composable
 private fun GnssTimeLostPreview() = GnssTimePreview(
     GnssTimeUiState(
@@ -425,7 +398,7 @@ private fun GnssTimeLostPreview() = GnssTimePreview(
     ),
 )
 
-@Preview(name = "卫星授时 · 没权限", widthDp = 390, heightDp = 1300)
+@Preview(name = "卫星授时 · 没权限", widthDp = 390, heightDp = 844)
 @Composable
 private fun GnssTimePermissionPreview() = GnssTimePreview(
     GnssTimeUiState(),
@@ -436,6 +409,6 @@ private fun GnssTimePermissionPreview() = GnssTimePreview(
 @Composable
 private fun GnssTimeNoGnssPreview() = GnssTimePreview(GnssTimeUiState(gnssPresent = false))
 
-@Preview(name = "卫星授时 · 360 dp 大字", widthDp = 360, heightDp = 1600, fontScale = 1.3f)
+@Preview(name = "卫星授时 · 360 dp 大字", widthDp = 360, heightDp = 1100, fontScale = 1.3f)
 @Composable
 private fun GnssTimeLargeFontPreview() = GnssTimePreview(GnssTimeUiState(reading = lockedReading))

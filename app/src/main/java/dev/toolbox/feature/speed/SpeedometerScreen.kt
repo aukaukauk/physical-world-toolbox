@@ -4,8 +4,7 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -27,13 +26,12 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.geometry.center
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
-import androidx.compose.ui.unit.Density
-import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.toolbox.R
@@ -54,7 +52,6 @@ import dev.toolbox.ui.components.ControlCard
 import dev.toolbox.ui.components.InfoSheet
 import dev.toolbox.ui.components.InfoSheetRow
 import dev.toolbox.ui.components.InstrumentPanel
-import dev.toolbox.ui.components.NoteBar
 import dev.toolbox.ui.components.NumericText
 import dev.toolbox.ui.components.OptionGroup
 import dev.toolbox.ui.components.PanelSwap
@@ -63,7 +60,6 @@ import dev.toolbox.ui.components.ReadingCardRow
 import dev.toolbox.ui.components.ReadingCardSize
 import dev.toolbox.ui.components.RecordingActionRow
 import dev.toolbox.ui.components.SecondaryActionButton
-import dev.toolbox.ui.components.StatusChip
 import dev.toolbox.ui.components.ToolScaffold
 import dev.toolbox.ui.theme.ToolboxDimens
 import dev.toolbox.ui.theme.ToolboxTheme
@@ -159,6 +155,7 @@ fun SpeedometerScreen(
                     InfoSheetRow(stringResource(R.string.ui_info_range), stringResource(R.string.speed_info_range)),
                     InfoSheetRow(stringResource(R.string.ui_info_error), stringResource(R.string.speed_info_error)),
                     InfoSheetRow(stringResource(R.string.ui_info_failure), stringResource(R.string.speed_info_failure)),
+                    InfoSheetRow(stringResource(R.string.ui_note_reference), stringResource(R.string.speed_reference)),
                 ),
             )
         },
@@ -188,52 +185,47 @@ fun SpeedometerScreen(
         ReadingCardRow {
             ReadingCard(stringResource(R.string.speed_max), inUnit(state.maxMps), size = ReadingCardSize.Small, caption = unitLabel)
             ReadingCard(stringResource(R.string.speed_avg), inUnit(state.avgMps), size = ReadingCardSize.Small, caption = unitLabel)
+        }
+        ReadingCardRow {
+            // 系统给的速度精度：读数低于它时，可能只是静止时的漂移
             ReadingCard(
-                label = stringResource(R.string.speed_vertical),
-                value = state.verticalMps?.let(SpeedMath::formatVertical)?.let { stringResource(R.string.speed_vertical_value, it) }
+                label = stringResource(R.string.speed_accuracy),
+                value = state.speedAccuracyMps?.takeIf { ready }
+                    ?.let { SpeedMath.format(state.unit.fromMetersPerSecond(it)) }
+                    ?.let { stringResource(R.string.speed_accuracy_value, it) }
                     ?: missing,
                 size = ReadingCardSize.Small,
-                caption = stringResource(
-                    if (state.barometerPresent) R.string.speed_vertical_from_baro else R.string.speed_vertical_no_baro,
-                ),
+                caption = unitLabel,
+            )
+            // 垂直速度来自气压计，固定用 m/s；没有气压计时一直是「—」
+            ReadingCard(
+                label = stringResource(R.string.speed_vertical),
+                value = state.verticalMps?.let(SpeedMath::formatVertical) ?: missing,
+                size = ReadingCardSize.Small,
+                caption = stringResource(R.string.speed_unit_ms),
             )
         }
-        ControlCard(title = stringResource(R.string.speed_unit_title)) {
+        // 三个单位自己说得清，不写标题；名称只读给读屏听
+        ControlCard(description = stringResource(R.string.speed_unit_title)) {
             OptionGroup(
                 labels = SpeedUnit.entries.map { stringResource(unitLabel(it)) },
                 selectedIndex = state.unit.ordinal,
                 onSelect = { onSelectUnit(SpeedUnit.entries[it]) },
             )
         }
-        NoteBar(text = stringResource(R.string.speed_reference), label = stringResource(R.string.ui_note_reference))
     }
 }
 
 /** 主读数区放什么。 */
 private enum class SpeedPanelKind { NO_GNSS, PROMPT, GAUGE }
 
-/** 主读数区：说明标签、满刻度、弧形表和读数、速度精度或状态。 */
-@OptIn(ExperimentalLayoutApi::class)
+/** 主读数区：只有弧形表和读数。没有新鲜定位（还在搜索、信号断了、这次定位没给速度）时读数是「—」，弧不画。 */
 @Composable
 private fun SpeedPanel(state: SpeedometerUiState, unitLabel: String) {
     val category = Category.POSITION.color
-    val typography = ToolboxTheme.typography
     val missing = stringResource(R.string.value_missing)
     val scale = SpeedMath.formatScale(state.unit.fromMetersPerSecond(state.fullScaleKmh / SpeedUnit.KMH.perMeterPerSecond))
-    InstrumentPanel(containerColor = category.container, verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        FlowRow(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = SpaceBetweenMinGap,
-            verticalArrangement = Arrangement.spacedBy(6.dp),
-            itemVerticalAlignment = Alignment.CenterVertically,
-        ) {
-            StatusChip(stringResource(R.string.speed_chip))
-            Text(
-                stringResource(R.string.speed_full_scale, scale, unitLabel),
-                style = typography.sectionLabel,
-                color = category.onContainerSecondary,
-            )
-        }
+    InstrumentPanel(containerColor = category.container) {
         val speed = state.speedMps
         val value = speed?.let { SpeedMath.format(state.unit.fromMetersPerSecond(it)) } ?: missing
         val fraction = speed?.let { SpeedMath.fraction(it * SpeedUnit.KMH.perMeterPerSecond, state.fullScaleKmh) }
@@ -241,21 +233,8 @@ private fun SpeedPanel(state: SpeedometerUiState, unitLabel: String) {
             fraction = fraction,
             value = value,
             unit = unitLabel,
+            scale = scale,
             description = stringResource(R.string.speed_gauge_description, value, unitLabel, scale),
-        )
-        val accuracy = state.speedAccuracyMps?.let { SpeedMath.format(state.unit.fromMetersPerSecond(it)) }
-        Text(
-            text = when {
-                !state.hasFix -> stringResource(R.string.speed_waiting)
-                state.lostSeconds > 0 -> stringResource(R.string.speed_lost, state.lostSeconds)
-                speed == null -> stringResource(R.string.speed_no_speed)
-                accuracy != null && SpeedMath.likelyDrift(speed, state.speedAccuracyMps) ->
-                    stringResource(R.string.speed_drift_line, accuracy, unitLabel)
-                accuracy != null -> stringResource(R.string.speed_accuracy_line, accuracy, unitLabel)
-                else -> ""
-            },
-            style = typography.bodyStrong,
-            color = category.onContainerSecondary,
         )
     }
 }
@@ -263,16 +242,24 @@ private fun SpeedPanel(state: SpeedometerUiState, unitLabel: String) {
 /**
  * 弧形速度表（设计稿 230 × 230，半径 95、线宽 16，从左下 150° 顺时针扫 240°）。
  * 指针每秒随定位跳一次，用 130 ms 的读数过渡（不回弹）接上；弧长在绘制阶段读，不重组。
+ * 弧的两端下面标 0 和满刻度 [scale]，是表盘的一部分；弧口下面那截空白不占高度。
  */
 @Composable
-private fun SpeedGauge(fraction: Float?, value: String, unit: String, description: String) {
+private fun SpeedGauge(fraction: Float?, value: String, unit: String, scale: String, description: String) {
     val colors = ToolboxTheme.colors
     val typography = ToolboxTheme.typography
+    val secondary = Category.POSITION.color.onContainerSecondary
     val sweep = animateFloatAsState(fraction ?: 0f, ToolboxTheme.motion.readingSettle(), label = "speed-arc")
     val visible = fraction != null
     Box(
         modifier = Modifier
             .fillMaxWidth()
+            // 里面仍按 230 高排（数字对着圆心），对外少报弧口下面的一截
+            .layout { measurable, constraints ->
+                val placeable = measurable.measure(constraints)
+                val trim = GAUGE_BOTTOM_TRIM.roundToPx()
+                layout(placeable.width, (placeable.height - trim).coerceAtLeast(0)) { placeable.place(0, 0) }
+            }
             .height(GAUGE_SIZE)
             .clearAndSetSemantics { contentDescription = description },
         contentAlignment = Alignment.Center,
@@ -311,11 +298,33 @@ private fun SpeedGauge(fraction: Float?, value: String, unit: String, descriptio
             )
             Text(unit, style = typography.unitMedium, color = colors.ink)
         }
+        // 刻度数：各自对着弧的一端
+        Row(
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .padding(bottom = GAUGE_BOTTOM_TRIM)
+                .width(GAUGE_LABEL_SPAN),
+            horizontalArrangement = Arrangement.SpaceBetween,
+        ) {
+            Box(Modifier.width(GAUGE_LABEL_WIDTH), contentAlignment = Alignment.Center) {
+                NumericText(stringResource(R.string.speed_scale_zero), style = typography.numericAxis, color = secondary)
+            }
+            Box(Modifier.width(GAUGE_LABEL_WIDTH), contentAlignment = Alignment.Center) {
+                NumericText(scale, style = typography.numericAxis, color = secondary)
+            }
+        }
     }
 }
 
 private val GAUGE_SIZE = 230.dp
 private val GAUGE_TEXT_WIDTH = 150.dp
+
+/** 弧的两端在圆心下方 47.5（加半个线宽到 170.5），刻度数写在它下面；再往下的 30 不占高度。 */
+private val GAUGE_BOTTOM_TRIM = 30.dp
+
+/** 两个刻度数各占 60 宽、居中对着弧的两端（两端相距 164）。 */
+private val GAUGE_LABEL_WIDTH = 60.dp
+private val GAUGE_LABEL_SPAN = 224.dp
 private const val GAUGE_RADIUS_FRACTION = 95f / 230f
 private const val START_DEGREES = 150f
 private const val SWEEP_DEGREES = 240f
@@ -324,17 +333,6 @@ private fun unitLabel(unit: SpeedUnit): Int = when (unit) {
     SpeedUnit.KMH -> R.string.speed_unit_kmh
     SpeedUnit.MS -> R.string.speed_unit_ms
     SpeedUnit.MPH -> R.string.speed_unit_mph
-}
-
-/**
- * 一行放得下时两端对齐、间距至少 8 dp；放不下时换行，换下去的那项靠左。
- * 和 G 值页的同名排法一样：FlowRow 按 [spacing] 判断换行，排法交给 [Arrangement.SpaceBetween]。
- */
-private val SpaceBetweenMinGap = object : Arrangement.Horizontal {
-    override val spacing = 8.dp
-
-    override fun Density.arrange(totalSize: Int, sizes: IntArray, layoutDirection: LayoutDirection, outPositions: IntArray) =
-        with(Arrangement.SpaceBetween) { arrange(totalSize, sizes, layoutDirection, outPositions) }
 }
 
 // ── 预览 ──
@@ -360,7 +358,7 @@ private fun SpeedDrivingPreview() = SpeedPreview(
     ),
 )
 
-@Preview(name = "速度表 · 静止漂移 · m/s · 录制中 · 360 dp 大字", widthDp = 360, heightDp = 1100, fontScale = 1.3f)
+@Preview(name = "速度表 · 静止 · m/s · 录制中 · 360 dp 大字", widthDp = 360, heightDp = 1100, fontScale = 1.3f)
 @Composable
 private fun SpeedDriftPreview() = SpeedPreview(
     SpeedometerUiState(

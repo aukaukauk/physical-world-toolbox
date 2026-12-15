@@ -20,7 +20,7 @@ class VibrationSensitivityTest {
                 ToolId.G_METER, ToolId.ATTITUDE, ToolId.VIBRATION_SPECTRUM, ToolId.PEDOMETER,
                 ToolId.LEVEL, ToolId.GYRO_ANGLE,
                 ToolId.DICE,
-                ToolId.SEXTANT, ToolId.VEHICLE_PERFORMANCE, ToolId.BLUETOOTH_HID,
+                ToolId.SEXTANT, ToolId.BLUETOOTH_HID,
                 // 磁力计
                 ToolId.COMPASS,
             ),
