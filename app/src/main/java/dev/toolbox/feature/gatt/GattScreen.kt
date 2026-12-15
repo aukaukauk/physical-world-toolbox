@@ -46,7 +46,6 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import dev.toolbox.R
 import dev.toolbox.core.catalog.Category
 import dev.toolbox.core.gatt.GattCharacteristicInfo
@@ -61,20 +60,21 @@ import dev.toolbox.core.permission.nearbyDevicesNeedLocation
 import dev.toolbox.core.source.bluetooth.BleScanState
 import dev.toolbox.core.source.bluetooth.macTail
 import dev.toolbox.ui.color
-import dev.toolbox.ui.components.ChipTone
 import dev.toolbox.ui.components.HeroReading
 import dev.toolbox.ui.components.InfoSheet
 import dev.toolbox.ui.components.InfoSheetRow
 import dev.toolbox.ui.components.InstrumentPanel
 import dev.toolbox.ui.components.LiveDot
 import dev.toolbox.ui.components.MotionRow
-import dev.toolbox.ui.components.NoteBar
 import dev.toolbox.ui.components.NumericText
 import dev.toolbox.ui.components.OptionGroup
+import dev.toolbox.ui.components.PanelSwap
 import dev.toolbox.ui.components.PrimaryActionButton
+import dev.toolbox.ui.components.ReadingCard
+import dev.toolbox.ui.components.ReadingCardRow
+import dev.toolbox.ui.components.ReadingCardSize
 import dev.toolbox.ui.components.SecondaryActionButton
 import dev.toolbox.ui.components.SmallPillButton
-import dev.toolbox.ui.components.StatusChip
 import dev.toolbox.ui.components.Tag
 import dev.toolbox.ui.components.ToolActionRow
 import dev.toolbox.ui.components.ToolScaffold
@@ -108,10 +108,11 @@ class GattActions(
 /**
  * GATT 浏览器页面（无状态）。
  *
- * 选设备：扫描状态和台数、可连接设备的列表（点一台即连接）。
- * 连接：主读数区是连接状态、设备名、地址尾 · 信号 · MTU，以及点开的那个特征的值（订阅时实时变）；
- * 下面是服务 → 特征 → 描述符的树，点开一个特征可以读、写、订阅、看通知记录和描述符。
- * 没有权限时主读数区换成权限提示；蓝牙关着时说明原因、给「打开蓝牙设置」。完整地址不上屏，只显示末两段。
+ * 选设备：主读数区是可连接的台数，下面是设备列表（点一台即连接）。
+ * 连接：主读数区是点开的那个特征的值（订阅时实时变；没点开时是服务数）和它是谁；连不上、断开时就地换成原因。
+ * 下面一排小读数卡（信号、MTU、特征数），再下面是服务 → 特征 → 描述符的树，点开一个特征可以读、写、订阅、看通知记录和描述符。
+ * 没有权限时主读数区换成权限提示；蓝牙关着时说一句原因、给「打开蓝牙设置」。完整地址不上屏，只显示末两段。
+ * 页面上不放状态角标和说明条：连没连上看底部按钮，参照、限制和注意事项在说明卡里。
  */
 @Composable
 fun GattScreen(
@@ -143,22 +144,25 @@ fun GattScreen(
                 closeContentDescription = stringResource(R.string.gatt_close_info),
                 rows = listOf(
                     InfoSheetRow(stringResource(R.string.ui_info_measures), stringResource(R.string.gatt_info_what)),
+                    InfoSheetRow(stringResource(R.string.ui_note_reference), stringResource(R.string.gatt_note_reference)),
                     InfoSheetRow(stringResource(R.string.ui_info_range), stringResource(R.string.gatt_info_range)),
                     InfoSheetRow(stringResource(R.string.ui_info_error), stringResource(R.string.gatt_info_error)),
                     InfoSheetRow(stringResource(R.string.ui_info_failure), stringResource(R.string.gatt_info_failure)),
+                    InfoSheetRow(stringResource(R.string.ui_note_limit), stringResource(R.string.gatt_note_limit)),
+                    InfoSheetRow(stringResource(R.string.ui_note_caution), stringResource(R.string.gatt_note_caution)),
                 ),
             )
         },
     ) {
         when {
-            !state.present -> MessagePanel(stringResource(R.string.gatt_absent_title), stringResource(R.string.gatt_absent_text))
+            !state.present -> MessagePanel(stringResource(R.string.gatt_absent_text))
             !permissionReady -> PermissionPrompt(
                 state = permission,
                 rationale = stringResource(rationale(state.stage)),
                 onAction = actions.onPermissionAction,
                 containerColor = category.container,
             )
-            !state.bluetoothOn -> MessagePanel(stringResource(R.string.gatt_off_title), stringResource(offText(state))) {
+            !state.bluetoothOn -> MessagePanel(stringResource(offText(state))) {
                 PrimaryActionButton(
                     text = stringResource(R.string.gatt_open_settings),
                     onClick = actions.onBluetoothSettings,
@@ -168,11 +172,6 @@ fun GattScreen(
             state.stage == GattStage.PICK -> PickContent(state, actions)
             else -> DeviceContent(state, actions)
         }
-        if (state.stage == GattStage.DEVICE && state.present) {
-            NoteBar(stringResource(R.string.gatt_note_pairing), label = stringResource(R.string.ui_note_caution))
-        }
-        NoteBar(stringResource(R.string.gatt_note_limit), label = stringResource(R.string.ui_note_limit))
-        NoteBar(stringResource(R.string.gatt_note_reference), label = stringResource(R.string.ui_note_reference))
     }
 }
 
@@ -190,13 +189,12 @@ private fun offText(state: GattUiState): Int = when {
     else -> R.string.gatt_off_text_first
 }
 
-/** 主读数区位置上的一段说明，可以带一个按钮。 */
+/** 主读数区位置上的一句说明，可以带一个按钮。 */
 @Composable
-private fun MessagePanel(title: String, text: String, action: (@Composable () -> Unit)? = null) {
+private fun MessagePanel(text: String, action: (@Composable () -> Unit)? = null) {
     val category = Category.WIRELESS.color
-    InstrumentPanel(containerColor = category.container, verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Text(title, style = ToolboxTheme.typography.displayTitle, color = ToolboxTheme.colors.ink)
-        Text(text, style = ToolboxTheme.typography.bodyStrong, color = category.onContainerSecondary)
+    InstrumentPanel(containerColor = category.container, verticalArrangement = Arrangement.spacedBy(18.dp)) {
+        Text(text, style = ToolboxTheme.typography.cardTitle, color = ToolboxTheme.colors.ink, modifier = Modifier.padding(top = 2.dp))
         action?.invoke()
     }
 }
@@ -282,30 +280,31 @@ private fun subscribeLabel(info: GattCharacteristicInfo?, sub: SubState): Int = 
 private fun PickContent(state: GattUiState, actions: GattActions) {
     val category = Category.WIRELESS.color
     val typography = ToolboxTheme.typography
-    InstrumentPanel(containerColor = category.container, verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        StatusChip(stringResource(pickChip(state)))
-        Text(stringResource(R.string.gatt_pick_title), style = DeviceTitle, color = ToolboxTheme.colors.ink)
-        val count = state.candidates.size
-        Text(
-            if (count > 0) stringResource(R.string.gatt_pick_count, count) else stringResource(R.string.gatt_pick_count_none),
-            style = typography.bodyStrong,
-            color = category.onContainerSecondary,
+    // 主读数区：可连接的台数；扫描还没出结果时是「—」
+    InstrumentPanel(containerColor = category.container) {
+        val counted = state.scan == BleScanState.SCANNING || !state.scanRunning
+        val count = if (counted) state.candidates.size.toString() else stringResource(R.string.value_missing)
+        val description = stringResource(R.string.gatt_pick_count_description, count)
+        HeroReading(
+            value = count,
+            unit = stringResource(R.string.gatt_pick_unit),
+            style = typography.readingPanel,
+            modifier = Modifier.clearAndSetSemantics { contentDescription = description },
         )
     }
+    // 设备列表：没有行、扫描也没出问题（刚开始、还没收到、按了停止）时整块不画
+    val trouble = when {
+        state.candidates.isNotEmpty() || !state.scanRunning -> null
+        state.scan == BleScanState.WAITING -> stringResource(R.string.gatt_pick_waiting)
+        state.scan == BleScanState.FAILED ->
+            state.scanFailure?.let { stringResource(R.string.gatt_pick_failed_code, it) } ?: stringResource(R.string.gatt_pick_failed)
+        state.scan == BleScanState.LOCATION_OFF -> stringResource(R.string.gatt_pick_blocked)
+        else -> null
+    }
+    if (state.candidates.isEmpty() && trouble == null) return
     WhiteCard {
-        Header(stringResource(R.string.gatt_pick_list_title), stringResource(R.string.gatt_pick_list_caption))
-        val empty = when {
-            state.candidates.isNotEmpty() -> null
-            !state.scanRunning -> stringResource(R.string.gatt_pick_stopped)
-            state.scan == BleScanState.WAITING -> stringResource(R.string.gatt_pick_waiting)
-            state.scan == BleScanState.FAILED ->
-                state.scanFailure?.let { stringResource(R.string.gatt_pick_failed_code, it) } ?: stringResource(R.string.gatt_pick_failed)
-            state.scan == BleScanState.LOCATION_OFF -> stringResource(R.string.gatt_pick_blocked)
-            state.scan == null -> stringResource(R.string.gatt_pick_starting)
-            else -> stringResource(R.string.gatt_pick_empty)
-        }
-        if (empty != null) {
-            EmptyLine(empty)
+        if (state.candidates.isEmpty()) {
+            if (trouble != null) Text(trouble, style = typography.note, color = ToolboxTheme.colors.inkSecondary)
         } else {
             val unnamed = stringResource(R.string.gatt_unnamed)
             val rowMotion = rememberRowMotion()
@@ -313,8 +312,8 @@ private fun PickContent(state: GattUiState, actions: GattActions) {
             LookaheadScope {
                 val lookahead = this.takeIf { rowMotion }
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    state.candidates.forEach { row ->
-                        key(row.address) { MotionRow(lookahead) { PickRowView(row, unnamed) { actions.onPick(row) } } }
+                    state.candidates.forEachIndexed { index, row ->
+                        key(row.address) { MotionRow(lookahead) { PickRowView(row, unnamed, divider = index > 0) { actions.onPick(row) } } }
                     }
                 }
             }
@@ -329,31 +328,23 @@ private fun PickContent(state: GattUiState, actions: GattActions) {
     }
 }
 
-@StringRes
-private fun pickChip(state: GattUiState): Int = when {
-    !state.scanRunning -> R.string.gatt_pick_chip_stopped
-    state.scan == BleScanState.SCANNING -> R.string.gatt_pick_chip_scanning
-    state.scan == BleScanState.WAITING -> R.string.gatt_pick_chip_waiting
-    state.scan == BleScanState.FAILED -> R.string.gatt_pick_chip_failed
-    else -> R.string.gatt_pick_chip_starting
-}
-
+/** @param divider 上边画不画分隔线；卡片里的第一行不画。 */
 @Composable
-private fun PickRowView(row: PickRow, unnamed: String, onClick: () -> Unit) {
+private fun PickRowView(row: PickRow, unnamed: String, divider: Boolean, onClick: () -> Unit) {
     val colors = ToolboxTheme.colors
     val typography = ToolboxTheme.typography
     val name = row.name ?: unnamed
     val rssi = signed(row.rssiDbm)
     val description = stringResource(R.string.gatt_pick_row_description, name, rssi)
-    val divider = colors.background
+    val dividerColor = colors.background
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .heightIn(min = ToolboxDimens.MinTouchTarget)
-            .drawBehind { drawRect(divider, Offset.Zero, Size(size.width, 2.dp.toPx())) }
+            .drawBehind { if (divider) drawRect(dividerColor, Offset.Zero, Size(size.width, 2.dp.toPx())) }
             .pressable(onClickLabel = stringResource(R.string.gatt_pick_row_action), onClick = onClick)
             .semantics { contentDescription = description }
-            .padding(top = 8.dp, bottom = 6.dp),
+            .padding(top = if (divider) 8.dp else 0.dp, bottom = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
@@ -389,55 +380,109 @@ private fun PickRowView(row: PickRow, unnamed: String, onClick: () -> Unit) {
 
 @Composable
 private fun DeviceContent(state: GattUiState, actions: GattActions) {
-    DevicePanel(state)
+    // 读数 ↔ 断开原因：只按种类换，每秒的信号、订阅来的新值不触发
+    val dropped = state.link == LinkPhase.DISCONNECTED || state.link == LinkPhase.FAILED
+    PanelSwap(target = dropped, key = { it }, label = "gatt-panel") { shown ->
+        if (shown) DropPanel(state) else ReadingPanel(state)
+    }
+    LinkCards(state)
     if (state.services.isNotEmpty() || state.link == LinkPhase.CONNECTED) TreeCard(state, actions)
 }
 
-/** 设计稿里设备名的字号：28 / 800（介于卡片标题和页面大标题之间）。 */
-private val DeviceTitle
-    @Composable get() = ToolboxTheme.typography.displayTitle.copy(fontSize = 28.sp, lineHeight = 31.sp)
-
+/** 读数下面那一行：这台设备是谁（名称、地址尾）。 */
 @Composable
-private fun DevicePanel(state: GattUiState) {
+private fun deviceLine(state: GattUiState): String = listOfNotNull(
+    state.name ?: stringResource(R.string.gatt_unnamed),
+    state.address?.let { stringResource(R.string.gatt_address_tail, macTail(it)) },
+).joinToString(" · ")
+
+/** 连不上、断开时主读数区的原因，下面一行是哪台设备。底部给「重新连接」。 */
+@Composable
+private fun DropPanel(state: GattUiState) {
     val category = Category.WIRELESS.color
     val typography = ToolboxTheme.typography
     InstrumentPanel(containerColor = category.container, verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        StatusChip(stringResource(linkChip(state.link)), tone = if (state.link == LinkPhase.FAILED) ChipTone.Alert else ChipTone.Ink)
-        Text(
-            state.name ?: stringResource(R.string.gatt_unnamed),
-            style = DeviceTitle,
-            color = ToolboxTheme.colors.ink,
-            maxLines = 2,
-            overflow = TextOverflow.Ellipsis,
-        )
-        val facts = listOfNotNull(
-            state.address?.let { stringResource(R.string.gatt_address_tail, macTail(it)) },
-            state.rssiDbm?.takeIf { state.linkActive }?.let { stringResource(R.string.gatt_dbm, signed(it)) },
-            state.mtu?.takeIf { state.link == LinkPhase.CONNECTED }?.let { stringResource(R.string.gatt_mtu, it) },
-        )
-        Text(facts.joinToString(" · "), style = typography.numericLabel, color = category.onContainerSecondary)
-        when (state.link) {
-            LinkPhase.CONNECTED -> ConnectedReading(state)
-            LinkPhase.IDLE, LinkPhase.CONNECTING -> PanelText(stringResource(R.string.gatt_connecting_text))
-            LinkPhase.DISCOVERING -> PanelText(stringResource(R.string.gatt_discovering_text))
-            LinkPhase.DISCONNECTED, LinkPhase.FAILED -> PanelText(dropText(state.drop))
-        }
+        Text(dropText(state.drop), style = typography.cardTitle, color = ToolboxTheme.colors.ink, modifier = Modifier.padding(top = 2.dp))
+        Text(deviceLine(state), style = typography.bodyStrong, color = category.onContainerSecondary)
     }
 }
 
+/**
+ * 主读数区：已连接时是点开的特征的值，没点开时是服务数；还在连接、发现服务时是「—」（高度一样）。
+ * 下面一行是点开的特征和这台设备的名称、地址尾。
+ */
 @Composable
-private fun PanelText(text: String) {
-    Text(text, style = ToolboxTheme.typography.bodyStrong, color = Category.WIRELESS.color.onContainerSecondary)
+private fun ReadingPanel(state: GattUiState) {
+    val category = Category.WIRELESS.color
+    val typography = ToolboxTheme.typography
+    val missing = stringResource(R.string.value_missing)
+    InstrumentPanel(containerColor = category.container, verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        val key = state.selected.takeIf { state.link == LinkPhase.CONNECTED }
+        val info = key?.let(state::info)
+        // 点开的特征的名称；没点开、没连上为 null
+        val focus = info?.let { charTitle(attrName(it.uuid, AttrKind.CHARACTERISTIC)) }
+        when {
+            state.link != LinkPhase.CONNECTED -> HeroReading(value = missing, unit = null, style = typography.readingPanelCompact)
+            key == null || info == null || focus == null -> {
+                val count = state.services.size.toString()
+                val unit = stringResource(R.string.gatt_services_unit)
+                val description = stringResource(R.string.gatt_hero_description, deviceLine(state), "$count $unit")
+                HeroReading(
+                    value = count,
+                    unit = unit,
+                    style = typography.readingPanelCompact,
+                    modifier = Modifier.clearAndSetSemantics { contentDescription = description },
+                )
+            }
+            else -> {
+                val sample = state.charState(key).value
+                val view = remember(sample) { sample?.let { valueView(info.uuid, it.bytes) } }
+                val value = when {
+                    view == null -> missing
+                    view.primary.isEmpty() -> stringResource(R.string.gatt_empty_value)
+                    else -> view.primary
+                }
+                val description = stringResource(R.string.gatt_hero_description, focus, listOfNotNull(value, view?.unit).joinToString(" "))
+                HeroReading(
+                    value = value,
+                    unit = view?.unit,
+                    style = typography.readingPanelCompact,
+                    modifier = Modifier.clearAndSetSemantics { contentDescription = description },
+                )
+            }
+        }
+        Text(
+            listOfNotNull(focus, deviceLine(state)).joinToString(" · "),
+            style = typography.bodyStrong,
+            color = category.onContainerSecondary,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+        )
+    }
 }
 
-@StringRes
-private fun linkChip(link: LinkPhase): Int = when (link) {
-    LinkPhase.IDLE -> R.string.gatt_chip_idle
-    LinkPhase.CONNECTING -> R.string.gatt_chip_connecting
-    LinkPhase.DISCOVERING -> R.string.gatt_chip_discovering
-    LinkPhase.CONNECTED -> R.string.gatt_chip_connected
-    LinkPhase.DISCONNECTED -> R.string.gatt_chip_disconnected
-    LinkPhase.FAILED -> R.string.gatt_chip_failed
+/** 连接的几个数：信号（连着、正在连时才有）、MTU、特征数（连上以后才有）。 */
+@Composable
+private fun LinkCards(state: GattUiState) {
+    val missing = stringResource(R.string.value_missing)
+    val connected = state.link == LinkPhase.CONNECTED
+    ReadingCardRow {
+        ReadingCard(
+            label = stringResource(R.string.gatt_card_signal),
+            value = state.rssiDbm?.takeIf { state.linkActive }?.let { stringResource(R.string.gatt_dbm, signed(it)) } ?: missing,
+            size = ReadingCardSize.Small,
+        )
+        ReadingCard(
+            label = stringResource(R.string.gatt_card_mtu),
+            value = state.mtu?.takeIf { connected }?.toString() ?: missing,
+            size = ReadingCardSize.Small,
+        )
+        ReadingCard(
+            label = stringResource(R.string.gatt_card_characteristics),
+            value = if (connected) state.characteristicCount.toString() else missing,
+            size = ReadingCardSize.Small,
+        )
+    }
 }
 
 @Composable
@@ -460,47 +505,6 @@ private fun dropText(drop: LinkDrop?): String {
     }
 }
 
-/** 已连接：主读数是点开的特征的值；没点开时是服务数。 */
-@Composable
-private fun ConnectedReading(state: GattUiState) {
-    val typography = ToolboxTheme.typography
-    val key = state.selected
-    val info = key?.let(state::info)
-    if (key == null || info == null) {
-        val unit = stringResource(R.string.gatt_services_unit)
-        HeroReading(value = state.services.size.toString(), unit = unit, style = typography.readingPanelCompact)
-        PanelText(
-            stringResource(R.string.gatt_services_count, state.services.size, state.characteristicCount) + "\n" +
-                stringResource(R.string.gatt_focus_hint),
-        )
-        return
-    }
-    val name = charTitle(attrName(info.uuid, AttrKind.CHARACTERISTIC))
-    val c = state.charState(key)
-    val sample = c.value
-    val view = remember(sample) { sample?.let { valueView(info.uuid, it.bytes) } }
-    val missing = stringResource(R.string.value_missing)
-    val value = when {
-        view == null -> missing
-        view.primary.isEmpty() -> stringResource(R.string.gatt_empty_value)
-        else -> view.primary
-    }
-    val description = stringResource(R.string.gatt_hero_description, name, listOfNotNull(value, view?.unit).joinToString(" "))
-    HeroReading(
-        value = value,
-        unit = view?.unit,
-        style = typography.readingPanelCompact,
-        modifier = Modifier.clearAndSetSemantics { contentDescription = description },
-    )
-    val line = when {
-        sample == null -> stringResource(R.string.gatt_focus_none)
-        sample.notified -> notifyIntervalMillis(c.log)?.let { stringResource(R.string.gatt_focus_notified_every, name, secondsText(it)) }
-            ?: stringResource(R.string.gatt_focus_notified, name, clockText(sample.atMillis))
-        else -> stringResource(R.string.gatt_focus_read_at, name, clockText(sample.atMillis))
-    }
-    PanelText(if (sample == null) "$name · $line" else line)
-}
-
 @Composable
 private fun serviceTitle(name: AttrName): String =
     name.title ?: stringResource(if (name.custom) R.string.gatt_custom_service else R.string.gatt_unknown_service)
@@ -515,7 +519,6 @@ private fun descriptorTitle(name: AttrName): String =
 
 // ── 服务与特征 ──
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun TreeCard(state: GattUiState, actions: GattActions) {
     val colors = ToolboxTheme.colors
@@ -524,21 +527,17 @@ private fun TreeCard(state: GattUiState, actions: GattActions) {
     val allOpen = state.services.isNotEmpty() && state.expanded.size == state.services.size
     val motion = ToolboxTheme.motion
     WhiteCard {
-        FlowRow(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            itemVerticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text(stringResource(R.string.gatt_tree_title), style = typography.secondaryButton, color = colors.ink)
-            if (state.services.isNotEmpty()) {
+        if (state.services.isNotEmpty()) {
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
                 SmallPillButton(
                     text = stringResource(if (allOpen) R.string.gatt_collapse_all else R.string.gatt_expand_all),
                     onClick = { actions.onExpandAll(!allOpen) },
                     containerColor = colors.track,
                 )
             }
+        } else {
+            Text(stringResource(R.string.gatt_tree_empty), style = typography.note, color = colors.inkSecondary)
         }
-        if (state.services.isEmpty()) EmptyLine(stringResource(R.string.gatt_tree_empty))
         val connected = state.link == LinkPhase.CONNECTED
         // 展开、收起一个服务时它的特征行整块展开、收回（下面的服务被平滑地顶开）；点开特征时详情同样展开。
         // 和卡片的块间距一样的 10 放在展开的那一块里面，收起到最后不会再跳一下
@@ -680,7 +679,8 @@ private fun propsText(props: List<CharProp>): String {
 
 // ── 特征详情 ──
 
-/** 点开的特征：值、读 / 订阅、写入、通知记录、描述符。浅灰底，缩进和特征行对齐。 */
+/** 点开的特征：值、读 / 订阅 / 清空记录、写入、通知记录、描述符。浅灰底，缩进和特征行对齐；各块不写小标题。 */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun CharDetail(
     row: TreeRow.Characteristic,
@@ -703,10 +703,11 @@ private fun CharDetail(
             .padding(12.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        ValueBlock(info.uuid, c.value)
+        c.value?.let { ValueBlock(info.uuid, it) }
         c.error?.let { ErrorLine(c.errorOp, it) }
-        if (info.canRead || info.canSubscribe) {
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        if (info.canRead || info.canSubscribe || c.log.isNotEmpty()) {
+            // 三个按钮在窄屏大字下放不下一排，放不下时折行
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 if (info.canRead) {
                     SmallPillButton(
                         text = stringResource(if (c.busy == OpKind.READ) R.string.gatt_reading else R.string.gatt_read),
@@ -721,32 +722,25 @@ private fun CharDetail(
                         enabled = connected && c.sub != SubState.STARTING,
                     )
                 }
+                if (c.log.isNotEmpty()) SmallPillButton(stringResource(R.string.gatt_log_clear), onClick = { actions.onClearLog(key) })
             }
         }
         if (info.canAnyWrite) {
             key(key) { WriteBlock(info, c, mtu, connected) { bytes, withResponse -> actions.onWrite(key, bytes, withResponse) } }
         }
-        // 通知记录这一块在订阅后展开出来；里面的记录每条通知都追加，不加动画
-        AnimatedVisibility(visible = c.sub != SubState.OFF || c.log.isNotEmpty(), enter = motion.expandEnter(), exit = motion.collapseExit()) {
-            LogBlock(info.uuid, c) { actions.onClearLog(key) }
+        // 通知记录这一块在收到第一条通知后展开出来；里面的记录每条通知都追加，不加动画
+        AnimatedVisibility(visible = c.log.isNotEmpty(), enter = motion.expandEnter(), exit = motion.collapseExit()) {
+            LogBlock(info.uuid, c)
         }
         if (info.descriptors.isNotEmpty()) DescriptorBlock(info, c, connected) { actions.onReadDescriptor(key, it) }
     }
 }
 
+/** 读到的值：什么时候读到的、几个字节，认得的写解析出来的各项，再写原始值的几种看法。 */
 @Composable
-private fun SubTitle(text: String) {
-    Text(text, style = ToolboxTheme.typography.sectionLabel, color = ToolboxTheme.colors.ink)
-}
-
-@Composable
-private fun ValueBlock(uuid: UUID, sample: ValueSample?) {
+private fun ValueBlock(uuid: UUID, sample: ValueSample) {
     val colors = ToolboxTheme.colors
     val typography = ToolboxTheme.typography
-    if (sample == null) {
-        Text(stringResource(R.string.gatt_value_none), style = typography.note, color = colors.inkSecondary)
-        return
-    }
     val view = remember(sample) { valueView(uuid, sample.bytes) }
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
         val time = clockText(sample.atMillis, millis = sample.notified)
@@ -757,11 +751,7 @@ private fun ValueBlock(uuid: UUID, sample: ValueSample?) {
         )
         SelectionContainer {
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                view.parsed?.let { fields ->
-                    SubTitle(stringResource(R.string.gatt_parsed_title))
-                    fields.forEach { f -> FieldRow(f.label, if (f.unit == null) f.value else "${f.value} ${f.unit}") }
-                }
-                SubTitle(stringResource(R.string.gatt_raw_title))
+                view.parsed?.forEach { f -> FieldRow(f.label, if (f.unit == null) f.value else "${f.value} ${f.unit}") }
                 view.raw.forEach { f -> FieldRow(f.label, f.value.ifEmpty { stringResource(R.string.gatt_empty_value) }) }
             }
         }
@@ -807,7 +797,7 @@ private fun opErrorText(error: OpError): String {
     }
 }
 
-/** 写入：格式、输入（边输入边校验）、有应答 / 无应答、写入按钮、上一次的结果、提醒。从不自动写。 */
+/** 写入：格式、输入（边输入边校验）、有应答 / 无应答、写入按钮、上一次的结果。从不自动写；提醒在说明卡里。 */
 @Composable
 private fun WriteBlock(info: GattCharacteristicInfo, c: CharState, mtu: Int, connected: Boolean, onWrite: (ByteArray, Boolean) -> Unit) {
     val colors = ToolboxTheme.colors
@@ -820,7 +810,6 @@ private fun WriteBlock(info: GattCharacteristicInfo, c: CharState, mtu: Int, con
     val text = field.text.toString()
     val check = remember(text, format, mtu, withResponse) { checkWrite(text, format, mtu, withResponse) }
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        SubTitle(stringResource(R.string.gatt_write_title))
         OptionGroup(
             labels = listOf(stringResource(R.string.gatt_format_hex), stringResource(R.string.gatt_format_text)),
             selectedIndex = formatIndex,
@@ -828,8 +817,10 @@ private fun WriteBlock(info: GattCharacteristicInfo, c: CharState, mtu: Int, con
             modifier = Modifier.fillMaxWidth(),
         )
         WriteField(field, stringResource(if (format == WriteFormat.HEX) R.string.gatt_write_hint_hex else R.string.gatt_write_hint_text), format)
-        val (message, bad) = writeMessage(check, mtu)
-        Text(message, style = typography.note, color = if (bad) colors.alert else colors.inkSecondary)
+        // 还没输入时不写提示；输入了才说几个字节、哪里不对
+        writeMessage(check, mtu)?.let { (message, bad) ->
+            Text(message, style = typography.note, color = if (bad) colors.alert else colors.inkSecondary)
+        }
         OptionGroup(
             labels = listOf(stringResource(R.string.gatt_type_with_response), stringResource(R.string.gatt_type_without_response)),
             selectedIndex = if (withResponse) 0 else 1,
@@ -853,13 +844,12 @@ private fun WriteBlock(info: GattCharacteristicInfo, c: CharState, mtu: Int, con
                 color = colors.inkSecondary,
             )
         }
-        NoteBar(stringResource(R.string.gatt_write_caution), label = stringResource(R.string.ui_note_caution))
     }
 }
 
 @Composable
-private fun writeMessage(check: WriteCheck, mtu: Int): Pair<String, Boolean> = when (check) {
-    WriteCheck.Empty -> stringResource(R.string.gatt_write_empty) to false
+private fun writeMessage(check: WriteCheck, mtu: Int): Pair<String, Boolean>? = when (check) {
+    WriteCheck.Empty -> null
     is WriteCheck.BadChar -> stringResource(R.string.gatt_write_bad_char, check.char) to true
     WriteCheck.OddDigits -> stringResource(R.string.gatt_write_odd) to true
     is WriteCheck.TooLong ->
@@ -908,21 +898,12 @@ private fun WriteField(state: TextFieldState, hint: String, format: WriteFormat)
     }
 }
 
+/** 最近的通知，新的在前（最多 [LOG_KEEP] 条）。清空的按钮和读取、订阅排在一起。 */
 @Composable
-private fun LogBlock(uuid: UUID, c: CharState, onClear: () -> Unit) {
+private fun LogBlock(uuid: UUID, c: CharState) {
     val colors = ToolboxTheme.colors
     val typography = ToolboxTheme.typography
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Column(Modifier.weight(1f)) {
-                SubTitle(stringResource(R.string.gatt_log_title))
-                Text(stringResource(R.string.gatt_log_count, LOG_KEEP), style = typography.label, color = colors.inkSecondary)
-            }
-            if (c.log.isNotEmpty()) SmallPillButton(stringResource(R.string.gatt_log_clear), onClick = onClear)
-        }
-        if (c.log.isEmpty()) {
-            Text(stringResource(R.string.gatt_log_empty), style = typography.note, color = colors.inkSecondary)
-        }
         c.log.forEach { entry ->
             key(entry.id) {
                 val text = remember(entry) { valueView(uuid, entry.bytes).let { v -> shortLogValue(v, entry.bytes) } }
@@ -944,7 +925,6 @@ private fun DescriptorBlock(info: GattCharacteristicInfo, c: CharState, connecte
     val colors = ToolboxTheme.colors
     val typography = ToolboxTheme.typography
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        SubTitle(stringResource(R.string.gatt_descriptors_title))
         info.descriptors.forEach { uuid ->
             key(uuid) {
                 val name = attrName(uuid, AttrKind.DESCRIPTOR)
@@ -993,26 +973,6 @@ private fun WhiteCard(content: @Composable () -> Unit) {
             .padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) { content() }
-}
-
-@OptIn(ExperimentalLayoutApi::class)
-@Composable
-private fun Header(title: String, caption: String?) {
-    val colors = ToolboxTheme.colors
-    FlowRow(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalArrangement = Arrangement.spacedBy(2.dp),
-        itemVerticalAlignment = Alignment.CenterVertically,
-    ) {
-        Text(title, style = ToolboxTheme.typography.secondaryButton, color = colors.ink)
-        if (caption != null) Text(caption, style = ToolboxTheme.typography.label, color = colors.inkSecondary)
-    }
-}
-
-@Composable
-private fun EmptyLine(text: String) {
-    Text(text, style = ToolboxTheme.typography.note, color = ToolboxTheme.colors.inkSecondary)
 }
 
 // ── 预览 ──
@@ -1126,6 +1086,10 @@ private fun GattPickPreview() = GattPreview(
     ),
     grantedPick,
 )
+
+@Preview(name = "GATT · 选设备、系统没能开始扫描", widthDp = 390, heightDp = 844)
+@Composable
+private fun GattPickFailedPreview() = GattPreview(GattUiState(scan = BleScanState.FAILED, scanFailure = 2), grantedPick)
 
 @Preview(name = "GATT · 选设备、未授权", widthDp = 390, heightDp = 844)
 @Composable
