@@ -21,6 +21,9 @@ class LampEngineTest {
         var thing: Thing? = null
         val steps = mutableListOf<LampStep>()
         var blinks = 0
+
+        /** 屏幕暗了以后偏蓝的那一路少多少。 */
+        var tint = 0f
         private var lastLamp = Lamp.WHITE
         private val light = FloatArray(3) { 0f }
         private val pending = mutableListOf<LightSample>()
@@ -67,6 +70,7 @@ class LampEngineTest {
             return FloatArray(CHANNELS) { c ->
                 var sum = 0f
                 for (l in 0..2) sum += RESPONSE[c][l] * light[l] * (reflect[l] + LEAK[l])
+                if (c == 2) sum *= 1 - tint
                 val ambient = room / 4 * (if (warm) WARM[c] else 1f) * (t?.shade ?: 1f)
                 (sum + ambient) * (1 + if (noise % 2 == 0) 0.002f else -0.002f) + 3f
             }
@@ -301,6 +305,43 @@ class LampEngineTest {
         phone.until(LampStep.READY)
         phone.thing = null
         phone.run(2_500)
+        phone.thing = BROWN
+        phone.until(LampStep.SHOW)
+        phone.assertResult(BROWN.r, BROWN.g, BROWN.b)
+    }
+
+    @Test
+    fun `a dimmed and tinted screen still measures instead of asking to clear the glass`() {
+        val phone = Phone(calibrated(), power = 0.25f)
+        phone.tint = 0.09f
+        phone.engine.onNear(false, phone.now)
+        phone.engine.resume(phone.now)
+        phone.until(LampStep.READY)
+        assertFalse(LampStep.CLEAR in phone.steps)
+        phone.thing = BROWN
+        phone.until(LampStep.SHOW)
+        phone.assertResult(BROWN.r, BROWN.g, BROWN.b)
+
+        // 没有距离传感器的手机：点一下「拿开了」就行
+        val blind = Phone(calibrated(), power = 0.25f)
+        blind.tint = 0.09f
+        blind.engine.resume(blind.now)
+        blind.until(LampStep.CLEAR)
+        blind.run(1_000)
+        blind.engine.measureNow(blind.now)
+        blind.until(LampStep.READY)
+    }
+
+    @Test
+    fun `a screen that is too dim says so and goes on once it is bright`() {
+        val phone = Phone(calibrated(), power = 0.04f)
+        phone.engine.onNear(false, phone.now)
+        phone.engine.resume(phone.now)
+        phone.until(LampStep.CLEAR)
+        assertTrue(phone.engine.dim)
+        phone.power = 1f
+        phone.until(LampStep.READY)
+        assertFalse(phone.engine.dim)
         phone.thing = BROWN
         phone.until(LampStep.SHOW)
         phone.assertResult(BROWN.r, BROWN.g, BROWN.b)

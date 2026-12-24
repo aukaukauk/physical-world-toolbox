@@ -284,6 +284,7 @@ private fun lampText(state: ScreenColorUiState): Int = when {
     state.step == LampStep.CALIBRATE_PAPER -> R.string.screencolor_calibrating
     state.step == LampStep.WAIT_PAPER -> if (state.loose) R.string.screencolor_wait_paper_loose else R.string.screencolor_wait_paper
     !state.calibrated -> R.string.screencolor_warm_up_first
+    state.dim -> R.string.screencolor_dim
     state.step == LampStep.CLEAR -> R.string.screencolor_clear
     // 测的那一下和颜色涌出来时字不换，等颜色盖过去
     state.step != LampStep.READY && state.step != LampStep.FLASH && state.step != LampStep.SHOW -> R.string.screencolor_warm_up
@@ -294,7 +295,7 @@ private fun lampText(state: ScreenColorUiState): Int = when {
 
 /** 等着东西贴上来、拿开的时候，自动没认出来就点它。 */
 private fun manualLabel(state: ScreenColorUiState): Int? = when {
-    state.unreadable -> null
+    state.unreadable || state.dim -> null
     state.step == LampStep.WAIT_PAPER -> R.string.screencolor_paper_ready
     state.step == LampStep.CLEAR -> R.string.screencolor_cleared
     state.step == LampStep.CLEAR || state.step == LampStep.WARMUP || state.step == LampStep.GAUGE -> null

@@ -7,6 +7,7 @@
     <string name="screencolor_warm_up">稍等\n先别贴东西</string>
     <string name="screencolor_warm_up_first">先校准一次\n屏幕上别放东西</string>
     <string name="screencolor_clear">把屏幕上沿的\n东西拿开</string>
+    <string name="screencolor_dim">屏幕太暗\n把亮度调高</string>
     <string name="screencolor_wait_paper">把一叠白纸贴在\n屏幕最上沿</string>
     <string name="screencolor_wait_paper_loose">没贴紧\n再贴一次白纸</string>
     <string name="screencolor_calibrating">正在校准\n先别动</string>

@@ -76,13 +76,17 @@ internal class LampCalibration private constructor(
      * 现在的屏幕是校准时的几倍亮。[lit] 是什么都没贴时的白光减黑屏。
      *
      * 应用不能指定实际亮度：系统按环境光换算，每次进页面都可能不同，也没有接口能问到。漏光只跟亮度有关，拿它来量。
-     * 各路的倍数应该一样；差得多说明屏幕上盖着东西，返回 null。东西只会让读数变大，所以取倍数最小的一路。
+     * 屏幕暗了，光的颜色也会变一点，所以四路各算各的倍数。差得多说明屏幕上盖着东西，返回 null；
+     * [clear]：已经知道没有东西，放宽到暗屏也能用。
      */
-    fun brightness(lit: FloatArray): Float? {
-        val ratios = List(CHANNELS) { lit[it] / leak.white[it] }
-        if (ratios.min() <= 0 || ratios.max() > ratios.min() * MAX_RATIO_SPREAD) return null
-        return ratios.min()
+    fun brightness(lit: FloatArray, clear: Boolean): FloatArray? {
+        val ratios = FloatArray(CHANNELS) { lit[it] / leak.white[it] }
+        val spread = if (clear) MAX_CLEAR_SPREAD else MAX_RATIO_SPREAD
+        return if (ratios.min() <= 0 || ratios.max() > ratios.min() * spread) null else ratios
     }
+
+    /** 屏幕太暗，反射回来的光淹没在误差里。[lit] 和 [brightness] 的一样。 */
+    fun tooDim(lit: FloatArray): Boolean = lit.sum() < leak.white.sum() * TOO_DIM
 
     fun encode(): String = (listOf(leak.white) + leak.primaries + listOf(paper.white) + paper.primaries)
         .joinToString(";") { it.joinToString(",") }
@@ -90,6 +94,12 @@ internal class LampCalibration private constructor(
     companion object {
         /** 漏光比深色东西的反射光强得多，亮度错一点颜色就错很多，所以卡得紧。 */
         private const val MAX_RATIO_SPREAD = 1.04f
+
+        /** 知道没盖东西时的上限。实测屏幕暗到最亮的十分之一以下时，四路会差一成。 */
+        private const val MAX_CLEAR_SPREAD = 1.25f
+
+        /** 不到校准时的这么多倍亮就不测了。 */
+        private const val TOO_DIM = 0.08f
 
         /** 白纸每一路至少要比空着亮漏光的这么多倍，否则当作没贴住（实测贴住时是一倍多）。 */
         private const val MIN_PAPER_GAIN = 0.4f

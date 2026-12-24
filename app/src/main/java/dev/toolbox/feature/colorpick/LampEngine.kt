@@ -62,6 +62,10 @@ internal class LampEngine(calibration: LampCalibration?) {
     var loose = false
         private set
 
+    /** 屏幕太暗，测不了。 */
+    var dim = false
+        private set
+
     /** 屏幕上的东西还没拿开（刚校准完白纸）。 */
     var occupied = false
         private set
@@ -77,8 +81,8 @@ internal class LampEngine(calibration: LampCalibration?) {
     private var stepSince = 0L
     private var lastFlash = Long.MIN_VALUE / 2
 
-    /** 现在的屏幕是校准时的几倍亮。换了页面、退过后台、每测完一个都要重新量。 */
-    private var brightness: Float? = null
+    /** 现在的屏幕是校准时的几倍亮，四路各一个。换了页面、退过后台、每测完一个都要重新量。 */
+    private var brightness: FloatArray? = null
 
     /** 屏幕一直开在最亮，量亮度之前不用等它爬升。 */
     private var quick = false
@@ -100,6 +104,7 @@ internal class LampEngine(calibration: LampCalibration?) {
 
     /** 有距离传感器：这时 [near] 是 false 才真的说明没有东西。 */
     private var seesNear = false
+    private val clear get() = seesNear && !near
     private var manual = false
     private var byHand = false
     private var bareRound: LampRound? = null
@@ -145,7 +150,7 @@ internal class LampEngine(calibration: LampCalibration?) {
         manual = false
         when (step) {
             LampStep.READY -> flash(LampStep.FLASH, level, now, byHand = true)
-            LampStep.CLEAR -> flash(LampStep.GAUGE, level, now)
+            LampStep.CLEAR -> flash(LampStep.GAUGE, level, now, byHand = true)
             LampStep.WAIT_PAPER -> calibrate(LampStep.CALIBRATE_PAPER, level, now)
             else -> Unit
         }
@@ -191,7 +196,10 @@ internal class LampEngine(calibration: LampCalibration?) {
 
     private fun onGauged(black: FloatArray, now: Long) {
         if (missed(black)) return flash(LampStep.GAUGE, white, now)
-        val ratio = calibration?.brightness(minus(white, black))
+        val lit = minus(white, black)
+        dim = !near && calibration?.tooDim(lit) == true
+        // 点了「拿开了」也算知道没有东西
+        val ratio = if (dim) null else calibration?.brightness(lit, clear = clear || byHand)
         if (ratio == null) {
             rejected = white
             enter(LampStep.CLEAR, Lamp.WHITE, now)
@@ -202,7 +210,7 @@ internal class LampEngine(calibration: LampCalibration?) {
     }
 
     /** 空着时量过一次：[white] 是白光下的读数。 */
-    private fun gauged(ratio: Float, black: FloatArray) {
+    private fun gauged(ratio: FloatArray, black: FloatArray) {
         brightness = ratio
         bare = white
         room = black
@@ -223,7 +231,7 @@ internal class LampEngine(calibration: LampCalibration?) {
         val round = LampRound(minus(white, black), minus(primaries[1], black), minus(primaries[2], black), minus(primaries[3], black))
         if (step == LampStep.CALIBRATE_BARE) {
             bareRound = round
-            gauged(1f, black)
+            gauged(SAME, black)
             enter(LampStep.WAIT_PAPER, Lamp.WHITE, now)
             return
         }
@@ -234,7 +242,7 @@ internal class LampEngine(calibration: LampCalibration?) {
             enter(LampStep.WAIT_PAPER, Lamp.WHITE, now)
         } else {
             calibration = made
-            brightness = 1f
+            brightness = SAME
             watch(now)
             occupied = true
         }
@@ -291,7 +299,7 @@ internal class LampEngine(calibration: LampCalibration?) {
         val k = brightness ?: return warmUp(now)
         val cal = calibration ?: return warmUp(now)
         val lit = minus(white, black)
-        val c = cal.reflectance(FloatArray(CHANNELS) { lit[it] / k })
+        val c = cal.reflectance(FloatArray(CHANNELS) { lit[it] / k[it] })
         val roomLevel = room?.sum() ?: 0f
         // 空着时灯光有多强。屏幕其余地方一直亮着，暗下去的读数里也有它的一点点，按灯光的比例留余地
         val lamplight = (bare?.sum() ?: 0f) - roomLevel
@@ -299,8 +307,8 @@ internal class LampEngine(calibration: LampCalibration?) {
         val covered = !lightRoom || black.sum() < roomLevel * COVERED + lamplight * GLOW
         // 没盖住，灯光却整个变了同样的倍数：没有东西，是屏幕亮度变了。
         // 房间太黑、看不出盖没盖住时，靠距离传感器；没有它就只认变暗（东西只会让光变多）
-        val ratio = cal.brightness(lit)
-        if (ratio != null && !byHand && !near && (!covered || (!lightRoom && (seesNear || ratio < k * (1 - RELIT))))) {
+        val ratio = cal.brightness(lit, clear)
+        if (ratio != null && !byHand && !near && (!covered || (!lightRoom && (seesNear || ratio.sum() < k.sum() * (1 - RELIT))))) {
             gauged(ratio, black)
             return watch(now)
         }
@@ -344,6 +352,7 @@ internal class LampEngine(calibration: LampCalibration?) {
         rejected = null
         loose = false
         occupied = false
+        dim = false
         manual = false
         enter(LampStep.WARMUP, Lamp.WHITE, now)
     }
@@ -409,6 +418,9 @@ internal class LampEngine(calibration: LampCalibration?) {
     private fun differs(a: FloatArray, b: FloatArray) = a.indices.any { abs(a[it] - b[it]) > b[it] * CHANGED }
 
     private companion object {
+        /** 和校准时一样亮。 */
+        val SAME = FloatArray(CHANNELS) { 1f }
+
         val CALIBRATION_LAMPS = listOf(Lamp.BLACK, Lamp.RED, Lamp.GREEN, Lamp.BLUE)
 
         /** 换灯以后多久的读数才算数：约 0.1 秒渐变到传感器那里，再加屏幕和传感器稳下来的时间。 */

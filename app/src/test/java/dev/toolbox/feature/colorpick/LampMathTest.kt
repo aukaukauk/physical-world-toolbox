@@ -1,10 +1,13 @@
 package dev.toolbox.feature.colorpick
 
 import dev.toolbox.core.camera.Rgb
+import kotlin.math.abs
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class LampMathTest {
@@ -47,10 +50,16 @@ class LampMathTest {
 
     @Test
     fun `screen brightness comes from the leak alone and refuses a covered glass`() {
-        assertEquals(1f, calibration.brightness(lit(nothing))!!, 1e-4f)
-        assertEquals(2.4f, calibration.brightness(lit(nothing, power = 2.4f))!!, 1e-3f)
-        assertNull(calibration.brightness(lit(floatArrayOf(0.4f, 0.1f, 0.1f))))
-        assertNull(calibration.brightness(FloatArray(CHANNELS)))
+        assertTrue(calibration.brightness(lit(nothing), clear = false)!!.all { abs(it - 1f) < 1e-4f })
+        assertTrue(calibration.brightness(lit(nothing, power = 2.4f), clear = false)!!.all { abs(it - 2.4f) < 1e-3f })
+        assertNull(calibration.brightness(lit(floatArrayOf(0.4f, 0.1f, 0.1f)), clear = false))
+        assertNull(calibration.brightness(FloatArray(CHANNELS), clear = true))
+        // 暗屏偏色：知道没盖东西才算数
+        val tinted = lit(nothing, power = 0.2f).also { it[2] *= 0.92f }
+        assertNull(calibration.brightness(tinted, clear = false))
+        assertNotNull(calibration.brightness(tinted, clear = true))
+        assertFalse(calibration.tooDim(tinted))
+        assertTrue(calibration.tooDim(lit(nothing, power = 0.05f)))
     }
 
     @Test

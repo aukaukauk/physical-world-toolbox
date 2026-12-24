@@ -20,6 +20,7 @@ import kotlinx.coroutines.withContext
  * @property open 切到了「贴屏」；false 时在用相机，下面的都不看。
  * @property wide 换灯时整屏一起变，不是只变摄像头周围一圈。
  * @property calibrated 做过校准；没做过时先带着做一遍。
+ * @property dim 屏幕太暗，测不了。
  * @property unreadable 光线传感器没有读数，或者格式认不出来。
  * @property color 正在看的颜色：刚测出来的，或从历史里点开的。
  * @property shots 测出过几次颜色，每测一次加一。
@@ -32,6 +33,7 @@ internal data class ScreenColorUiState(
     val calibrated: Boolean = true,
     val loose: Boolean = false,
     val occupied: Boolean = false,
+    val dim: Boolean = false,
     val unreadable: Boolean = false,
     val color: Rgb? = null,
     val shots: Int = 0,
@@ -118,6 +120,11 @@ internal class ScreenColorViewModel(
     /** 切回相机。 */
     fun close() = _state.update { it.copy(open = false) }
 
+    /** 屏幕亮度刚被动过（下拉通知栏调了亮度，又回来）：重新量。 */
+    fun relight() {
+        if (_state.value.open) act { it.resume(clock()) }
+    }
+
     fun again() = act { it.again(clock()) }
 
     /** 不测了，回去看上一个颜色；一个都没测过就回到相机。 */
@@ -149,6 +156,7 @@ internal class ScreenColorViewModel(
                 calibrated = e.calibration != null,
                 loose = e.loose,
                 occupied = e.occupied,
+                dim = e.dim,
                 unreadable = it.unreadable && clock() - lastSample > TICK_MILLIS * 5,
                 color = fresh ?: it.color,
                 shots = e.shots,

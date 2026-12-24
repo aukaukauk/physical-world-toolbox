@@ -34,6 +34,7 @@ import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.res.stringArrayResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -168,7 +169,14 @@ private fun ScreenColorEffects(state: ScreenColorUiState, vm: ScreenColorViewMod
         if (state.open) lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) { vm.run() }
     }
     // 看结果时也保持最亮：调暗再调亮，屏幕就不是量过的那个亮度了，每测一个都要重新量
-    WindowBrightness(1f.takeIf { state.open })
+    // 用户下拉通知栏调了亮度后，有的系统就不再理会应用要的最亮。下拉时先放开，回来再要一次，并重新量
+    val focused = LocalWindowInfo.current.isWindowFocused
+    WindowBrightness(1f.takeIf { state.open && focused })
+    val seenFocus = remember { booleanArrayOf(focused) }
+    LaunchedEffect(focused) {
+        if (focused && !seenFocus[0]) vm.relight()
+        seenFocus[0] = focused
+    }
     ImmersiveMode(state.lampOn)
     KeepScreenOn(state.lampOn && !state.unreadable)
     TransitionHaptic(state.shots, "ScreenColor") { from, to -> HapticKind.CONFIRM.takeIf { to > from } }
@@ -673,6 +681,10 @@ private fun ScreenColorFirstPreview() = ScreenFrame(ScreenColorUiState(open = tr
 @Preview(name = "贴屏 · 校准白纸 · 360 dp 大字", widthDp = 360, heightDp = 800, fontScale = 1.3f)
 @Composable
 private fun ScreenColorPaperPreview() = ScreenFrame(ScreenColorUiState(open = true, step = LampStep.WAIT_PAPER, calibrated = false))
+
+@Preview(name = "贴屏 · 屏幕太暗", widthDp = 390, heightDp = 844)
+@Composable
+private fun ScreenColorDimPreview() = ScreenFrame(ScreenColorUiState(open = true, step = LampStep.CLEAR, dim = true))
 
 @Preview(name = "贴屏 · 没贴紧", widthDp = 390, heightDp = 844)
 @Composable
