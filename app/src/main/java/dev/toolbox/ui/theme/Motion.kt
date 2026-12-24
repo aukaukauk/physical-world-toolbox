@@ -151,6 +151,9 @@ object ToolboxDurations {
     /** 仪表刚有读数：表盘从停着的角度转到实际角度。 */
     const val DialTurn = 500
 
+    /** 定位成功：地球从现在的朝向转到所在的位置。 */
+    const val GlobeTurn = 1_100
+
     /** 贴屏取色：摄像头周围的一圈暗下去、亮回来。测量按它留了等待时间，改长了要一起改 `LampEngine.SETTLE`。 */
     const val LampSpot = 200
 
@@ -228,6 +231,9 @@ class ToolboxMotion(
 
     /** 仪表刚有读数时，表盘转到实际角度：开头快，越来越慢，不回弹。之后直接跟着读数走，不再用它。 */
     fun <T> dialTurn(): FiniteAnimationSpec<T> = spec(ToolboxDurations.DialTurn, ToolboxEasing.EaseOut)
+
+    /** 地球转到所在的位置：慢慢起步、慢慢停下。 */
+    fun <T> globeTurn(): FiniteAnimationSpec<T> = spec(ToolboxDurations.GlobeTurn, ToolboxEasing.EaseInOut)
 
     /** 底部卡片升起：上移 40 dp 并淡入，弹簧，带一点回弹。 */
     @Composable
