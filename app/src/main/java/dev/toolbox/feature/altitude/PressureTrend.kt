@@ -19,7 +19,7 @@ class TrendSnapshot(val times: LongArray, val values: FloatArray) {
 /**
  * 气压趋势：把每条气压读数按 [bucketNanos]（默认 10 秒）分段取平均，最多保留 [maxPoints] 段（默认 6 小时）。
  *
- * - 只在页面打开、app 在前台时有读数，所以中间会有空白：两条读数间隔超过两段时插一个 NaN，曲线断开，不把空白连成直线。
+ * - 只在页面打开、app 在前台时有读数，所以中间会有空白：两条读数间隔超过 [gapNanos]（默认两段）时插一个 NaN，曲线断开，不把空白连成直线。
  * - 时间倒退（重开机？传感器换了基准）时清空重来。
  * - 当前还没满的那一段也算一个点（取到目前为止的平均），曲线的最右端总是最新的。
  *
@@ -28,6 +28,7 @@ class TrendSnapshot(val times: LongArray, val values: FloatArray) {
 class PressureTrend(
     private val bucketNanos: Long = DEFAULT_BUCKET_NANOS,
     private val maxPoints: Int = DEFAULT_MAX_POINTS,
+    private val gapNanos: Long = 2 * bucketNanos,
 ) {
     init {
         require(bucketNanos > 0) { "分段必须为正" }
@@ -46,7 +47,7 @@ class PressureTrend(
     fun add(timestampNanos: Long, hpa: Float): Boolean {
         if (!hpa.isFinite() || hpa <= 0f) return false
         if (lastNanos != Long.MIN_VALUE && timestampNanos < lastNanos) clear()
-        val gap = lastNanos != Long.MIN_VALUE && timestampNanos - lastNanos > 2 * bucketNanos
+        val gap = lastNanos != Long.MIN_VALUE && timestampNanos - lastNanos > gapNanos
         if (bucketCount > 0 && (gap || timestampNanos - bucketStart >= bucketNanos)) closeBucket()
         if (gap && times.isNotEmpty()) push((lastNanos + timestampNanos) / 2, Float.NaN)
         if (bucketCount == 0) bucketStart = timestampNanos
@@ -132,5 +133,32 @@ class PressureTrend(
             if (first < 0) return null
             return (snapshot.values[last] - snapshot.values[first]) to (snapshot.times[last] - snapshot.times[first])
         }
+    }
+}
+
+/**
+ * 一长一短两份 [PressureTrend]：最近 10 分钟每秒一个点，上一层楼看得出形状；更长的每 10 秒一个点，最多 6 小时。
+ * 不是线程安全的：调用方加锁。
+ */
+class TrendHistory {
+    private val long = PressureTrend()
+    private val recent = PressureTrend(RECENT_BUCKET_NANOS, RECENT_POINTS, gapNanos = 2 * PressureTrend.DEFAULT_BUCKET_NANOS)
+
+    fun add(timestampNanos: Long, hpa: Float) {
+        long.add(timestampNanos, hpa)
+        recent.add(timestampNanos, hpa)
+    }
+
+    /** 10 分钟以内给细的那份，再长给粗的。 */
+    fun snapshot(): TrendSnapshot {
+        val all = long.snapshot()
+        return if (all.spanMillis <= TrendWindow.MIN_10.millis) recent.snapshot() else all
+    }
+
+    companion object {
+        private const val RECENT_BUCKET_NANOS = 1_000_000_000L
+
+        /** 比 10 分钟多留一点，细的那份不会比粗的先丢掉开头。 */
+        private const val RECENT_POINTS = 660
     }
 }

@@ -99,7 +99,7 @@ data class AltitudeUiState(
     val relativeMeters: Double? = null,
     val floors: Int? = null,
     val verticalMps: Double? = null,
-    val trendWindow: TrendWindow = TrendWindow.MIN_10,
+    val trendWindow: TrendWindow = TrendWindow.MIN_1,
     val trendChangeHpa: Double? = null,
     val calibration: CalibrationStatus = CalibrationStatus.Idle,
 )
@@ -162,7 +162,7 @@ class AltitudeViewModel(
 
     // ── 趋势 ──
     // 在收气压的协程里写、在那里取快照，加锁是因为 ViewModel 跨多次订阅复用它
-    private val trendData = PressureTrend()
+    private val trendData = TrendHistory()
     private val trendState = MutableStateFlow(TrendSnapshot.EMPTY)
 
     /** 趋势曲线的快照，约每秒更新一次（只在页面收集 [state] 时更新）。 */

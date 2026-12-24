@@ -86,7 +86,8 @@ class PressureTrendTest {
 
     @Test
     fun `trend window grows with the recorded span`() {
-        assertEquals(TrendWindow.MIN_10, TrendWindow.forSpan(0L))
+        assertEquals(TrendWindow.MIN_1, TrendWindow.forSpan(0L))
+        assertEquals(TrendWindow.MIN_3, TrendWindow.forSpan(61_000L))
         assertEquals(TrendWindow.MIN_10, TrendWindow.forSpan(10 * 60_000L))
         assertEquals(TrendWindow.MIN_30, TrendWindow.forSpan(10 * 60_000L + 1))
         assertEquals(TrendWindow.HOUR_3, TrendWindow.forSpan(2 * 3_600_000L))
