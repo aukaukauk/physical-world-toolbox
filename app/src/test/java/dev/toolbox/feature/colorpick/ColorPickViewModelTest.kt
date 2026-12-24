@@ -67,6 +67,19 @@ class ColorPickViewModelTest {
     }
 
     @Test
+    fun colorsMeasuredOnTheScreenShareTheHistory() = runTest(main) {
+        val store = FakeStore(saved)
+        val vm = ColorPickViewModel(store, ioDispatcher = main)
+        val job = launch { vm.state.collect {} }
+        vm.record(Rgb(1, 2, 3))
+        assertEquals(listOf(Rgb(1, 2, 3)) + saved, vm.state.value.history)
+        assertEquals(vm.state.value.history, store.stored)
+        // 相机那边照旧，没有被锁定
+        assertEquals(false, vm.state.value.frozen)
+        job.cancel()
+    }
+
+    @Test
     fun historyShowsUpOnceTheBackgroundReadFinishes() = runTest(main) {
         val io = StandardTestDispatcher(testScheduler)
         val store = FakeStore(saved)

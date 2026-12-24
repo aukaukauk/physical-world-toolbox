@@ -51,6 +51,10 @@ data class HardwareInventory(
 
     val vendorSensorCount: Int get() = sensors.count { it.isVendorPrivate }
 
+    /** 光线传感器的原始数据（厂商私有，偏绿、偏红、偏蓝和全光分开给）；多数手机没有。唤醒、不唤醒的都有时用不唤醒的。 */
+    val rawLight: SensorEntry?
+        get() = sensors.filter { it.stringType.endsWith(RAW_LIGHT_TYPE) }.minByOrNull { if (it.isWakeUp) 1 else 0 }
+
     /** 只在变化时上报的个数（「N 个只在变化时上报」）。 */
     val onChangeSensorCount: Int get() = sensors.count { it.reportsOnChange }
 
@@ -58,6 +62,9 @@ data class HardwareInventory(
     fun sensorEntry(key: SourceKey): SensorEntry? = sensors.firstOrNull { it.key == key }
 
     companion object {
+        /** 厂商给原始光线数据起的类型名，前面是厂商自己的前缀。 */
+        private const val RAW_LIGHT_TYPE = ".ambientlight.raw"
+
         /** 预览用：什么都有（传感器清单为空，需要时自己构造 [SensorEntry]）。 */
         val EVERYTHING = HardwareInventory(Hardware.entries.toSet())
     }

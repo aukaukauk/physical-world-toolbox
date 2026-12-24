@@ -2,6 +2,8 @@ package dev.toolbox.feature.colorpick
 
 import android.content.ClipData
 import android.content.ClipboardManager
+import android.os.SystemClock
+import androidx.activity.compose.BackHandler
 import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -28,6 +30,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -41,7 +44,10 @@ import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.repeatOnLifecycle
 import dev.toolbox.R
 import dev.toolbox.core.appViewModel
 import dev.toolbox.core.camera.AnalysisSize
@@ -52,9 +58,11 @@ import dev.toolbox.core.camera.CameraLens
 import dev.toolbox.core.camera.CameraPanelGate
 import dev.toolbox.core.camera.CameraPreview
 import dev.toolbox.core.camera.CameraStatus
+import dev.toolbox.core.camera.ColorMath
 import dev.toolbox.core.camera.Rgb
 import dev.toolbox.core.camera.rememberCameraSession
 import dev.toolbox.core.catalog.Category
+import dev.toolbox.core.catalog.DataSourceId
 import dev.toolbox.core.nav.AppNavigator
 import dev.toolbox.core.permission.AppPermission
 import dev.toolbox.core.permission.PermissionStatus
@@ -63,21 +71,31 @@ import dev.toolbox.core.permission.rememberPermissionGate
 import dev.toolbox.ui.color
 import dev.toolbox.ui.components.CameraViewfinder
 import dev.toolbox.ui.components.ControlCard
+import dev.toolbox.ui.components.ImmersiveMode
 import dev.toolbox.ui.components.InfoSheet
 import dev.toolbox.ui.components.InfoSheetRow
 import dev.toolbox.ui.components.InstrumentPanel
+import dev.toolbox.ui.components.KeepScreenOn
 import dev.toolbox.ui.components.LabelLineHeight
 import dev.toolbox.ui.components.LabelLineStyle
 import dev.toolbox.ui.components.NumericText
+import dev.toolbox.ui.components.PanelSwap
 import dev.toolbox.ui.components.PrimaryActionButton
 import dev.toolbox.ui.components.SecondaryActionButton
+import dev.toolbox.ui.components.SegmentedToggle
+import dev.toolbox.ui.components.SmallPillButton
 import dev.toolbox.ui.components.ToolActionRow
 import dev.toolbox.ui.components.ToolScaffold
 import dev.toolbox.ui.components.ViewfinderBadge
 import dev.toolbox.ui.components.ViewfinderOverlay
+import dev.toolbox.ui.components.WindowBrightness
 import dev.toolbox.ui.components.pressable
+import dev.toolbox.ui.haptics.HapticKind
+import dev.toolbox.ui.haptics.TransitionHaptic
 import dev.toolbox.ui.theme.ToolboxDimens
 import dev.toolbox.ui.theme.ToolboxTheme
+import kotlinx.coroutines.flow.emptyFlow
+import kotlinx.coroutines.flow.map
 
 /** 取色入口。签名固定，导航图直接调用。 */
 @Composable
@@ -85,10 +103,23 @@ fun ColorPickRoute(nav: AppNavigator) {
     val appContext = LocalContext.current.applicationContext
     val vm = appViewModel { ColorPickViewModel(PreferencesColorHistoryStore(appContext)) }
     val state by vm.state.collectAsStateWithLifecycle()
+    val screenVm = appViewModel { container ->
+        val rawLight = container.hardware.rawLight?.let { container.sources.sensor(it.key) }
+        val proximity = container.sources.sensor(DataSourceId.PROXIMITY)
+        ScreenColorViewModel(
+            light = rawLight?.readings?.map { r -> rawChannels(r.values)?.let { LightSample(r.timestampNanos / 1_000_000, it) } },
+            near = proximity?.let { p -> p.readings.map { it.x < p.info.maximumRange } } ?: emptyFlow(),
+            store = PreferencesLampCalibrationStore(appContext),
+            onMeasured = vm::record,
+            clock = SystemClock::elapsedRealtime,
+        )
+    }
+    val screen by screenVm.state.collectAsStateWithLifecycle()
+    ScreenColorEffects(screen, screenVm)
     val gate = rememberPermissionGate(AppPermission.CAMERA)
     val session = rememberCameraSession(
         config = CameraConfig(lens = CameraLens.BACK, analysis = AnalysisSize.VGA),
-        enabled = gate.state.isReady,
+        enabled = gate.state.isReady && !screen.open,
         analyzer = vm.analyzer,
     )
     val camera by session.status.collectAsStateWithLifecycle()
@@ -104,28 +135,57 @@ fun ColorPickRoute(nav: AppNavigator) {
         onRetry = session::retry,
         onBack = nav::back,
         onToggleFreeze = vm::toggleFreeze,
-        onPickHistory = vm::pickHistory,
+        onPickHistory = { index ->
+            if (screen.open) state.history.getOrNull(index)?.let(screenVm::show) else vm.pickHistory(index)
+        },
         onClearHistory = vm::clearHistory,
         onCopy = { format ->
-            state.color?.let { c ->
+            (if (screen.open) screen.color else state.color)?.let { c ->
                 val text = ColorPickMath.copyText(c, format)
                 context.getSystemService(ClipboardManager::class.java)?.setPrimaryClip(ClipData.newPlainText(clipLabel, text))
                 vm.onCopied(format)
             }
         },
+        // 屏幕底下没有能分辨颜色的光线传感器时，只有相机一种测法
+        screen = screen.takeIf { screenVm.available },
+        screenActions = ScreenColorActions(
+            onOpen = screenVm::open,
+            onClose = screenVm::close,
+            onAgain = screenVm::again,
+            onRest = screenVm::rest,
+            onMeasureNow = screenVm::measureNow,
+            onRecalibrate = screenVm::recalibrate,
+        ),
         preview = { CameraPreview(session, Modifier.fillMaxSize()) },
     )
 }
 
+/** 用「贴屏」时窗口要配合的：调到最亮、当灯时隐藏系统栏并保持亮屏、返回先收起灯。 */
+@Composable
+private fun ScreenColorEffects(state: ScreenColorUiState, vm: ScreenColorViewModel) {
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    LaunchedEffect(state.open) {
+        if (state.open) lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) { vm.run() }
+    }
+    // 看结果时也保持最亮：调暗再调亮，屏幕就不是量过的那个亮度了，每测一个都要重新量
+    WindowBrightness(1f.takeIf { state.open })
+    ImmersiveMode(state.lampOn)
+    KeepScreenOn(state.lampOn && !state.unreadable)
+    TransitionHaptic(state.shots, "ScreenColor") { from, to -> HapticKind.CONFIRM.takeIf { to > from } }
+    BackHandler(enabled = state.lampOn) { vm.rest() }
+}
+
 /**
- * 取色页面（无状态）。
+ * 取色页面（无状态）。两种测法共用一页：相机对准远处的东西，贴屏测贴在屏幕上的东西本身的颜色
+ * （测的过程见 [ScreenColorHost]，测完的色卡放在取景框的位置）。
  *
  * @param camera 相机会话的状态（打开中 / 已打开 / 打不开）。
  * @param onCopy 按给的写法复制当前颜色：底部按钮和主读数区的 HEX 复制 HEX，RGB、HSL 各复制自己的写法。
+ * @param screen 贴屏的状态；null 表示本机用不了，页面上没有切换。
  * @param preview 取景框里的相机画面；预览图里不传。
  */
 @Composable
-fun ColorPickScreen(
+internal fun ColorPickScreen(
     state: ColorPickUiState,
     permission: PermissionUiState,
     camera: CameraStatus,
@@ -137,7 +197,34 @@ fun ColorPickScreen(
     onClearHistory: () -> Unit,
     onCopy: (ColorFormat) -> Unit,
     modifier: Modifier = Modifier,
+    screen: ScreenColorUiState? = null,
+    screenActions: ScreenColorActions = ScreenColorActions(),
     preview: @Composable BoxScope.() -> Unit = {},
+) {
+    ScreenColorHost(screen ?: ScreenColorUiState(), screenActions, modifier) { onSwatchPlaced ->
+        ColorPickPage(
+            state, permission, camera, onPermissionAction, onRetry, onBack, onToggleFreeze, onPickHistory, onClearHistory, onCopy,
+            screen, screenActions, onSwatchPlaced, preview,
+        )
+    }
+}
+
+@Composable
+private fun ColorPickPage(
+    state: ColorPickUiState,
+    permission: PermissionUiState,
+    camera: CameraStatus,
+    onPermissionAction: () -> Unit,
+    onRetry: () -> Unit,
+    onBack: () -> Unit,
+    onToggleFreeze: () -> Unit,
+    onPickHistory: (Int) -> Unit,
+    onClearHistory: () -> Unit,
+    onCopy: (ColorFormat) -> Unit,
+    screen: ScreenColorUiState?,
+    screenActions: ScreenColorActions,
+    onSwatchPlaced: (Rect) -> Unit,
+    preview: @Composable BoxScope.() -> Unit,
 ) {
     var showInfo by rememberSaveable { mutableStateOf(false) }
     val category = Category.LIGHT_COLOR.color
@@ -145,14 +232,15 @@ fun ColorPickScreen(
     val typography = ToolboxTheme.typography
     val missing = stringResource(R.string.value_missing)
     val names = stringArrayResource(R.array.colorpick_names)
-    val color = state.color
+    // 贴屏测出过颜色才换成色卡；还在测第一个时下面仍是相机这一套，反正被整屏的光盖着
+    val byScreen = screen?.hasResult == true
+    val color = if (byScreen) screen.color else state.color
     val swatch = color?.let { Color(it.argb) }
     val cameraReady = permission.isReady && camera !is CameraStatus.Failed
     ToolScaffold(
         title = stringResource(R.string.tool_color_picker),
         onBack = onBack,
         backContentDescription = stringResource(R.string.action_back),
-        modifier = modifier,
         onInfo = { showInfo = true },
         infoContentDescription = stringResource(R.string.colorpick_show_info),
         sectionGap = ToolboxDimens.SectionGapCompact,
@@ -160,13 +248,19 @@ fun ColorPickScreen(
             ToolActionRow(
                 primary = {
                     PrimaryActionButton(
-                        text = stringResource(if (state.frozen) R.string.colorpick_frozen else R.string.colorpick_freeze),
-                        onClick = onToggleFreeze,
+                        text = stringResource(
+                            when {
+                                byScreen -> R.string.screencolor_again
+                                state.frozen -> R.string.colorpick_frozen
+                                else -> R.string.colorpick_freeze
+                            },
+                        ),
+                        onClick = if (byScreen) screenActions.onAgain else onToggleFreeze,
                         modifier = Modifier.fillMaxWidth(),
-                        active = state.frozen,
+                        active = state.frozen && !byScreen,
                         activeContainerColor = category.container,
                         activeContentColor = colors.ink,
-                        enabled = state.frozen || (cameraReady && color != null),
+                        enabled = byScreen || state.frozen || (cameraReady && color != null),
                     )
                 },
                 secondary = {
@@ -186,86 +280,97 @@ fun ColorPickScreen(
                 title = stringResource(R.string.colorpick_info_title),
                 closeContentDescription = stringResource(R.string.colorpick_close_info),
                 rows = listOf(
-                    InfoSheetRow(stringResource(R.string.ui_info_measures), stringResource(R.string.colorpick_info_what)),
-                    InfoSheetRow(stringResource(R.string.ui_info_range), stringResource(R.string.colorpick_info_range)),
-                    InfoSheetRow(stringResource(R.string.ui_info_error), stringResource(R.string.colorpick_info_error)),
-                    InfoSheetRow(stringResource(R.string.ui_info_failure), stringResource(R.string.colorpick_info_failure)),
+                    InfoSheetRow(stringResource(R.string.ui_info_measures), stringResource(if (byScreen) R.string.screencolor_info_what else R.string.colorpick_info_what)),
+                    InfoSheetRow(stringResource(R.string.ui_info_range), stringResource(if (byScreen) R.string.screencolor_info_range else R.string.colorpick_info_range)),
+                    InfoSheetRow(stringResource(R.string.ui_info_error), stringResource(if (byScreen) R.string.screencolor_info_error else R.string.colorpick_info_error)),
+                    InfoSheetRow(stringResource(R.string.ui_info_failure), stringResource(if (byScreen) R.string.screencolor_info_failure else R.string.colorpick_info_failure)),
                 ),
             )
         },
     ) {
-        val luminanceText = state.luminance?.let(ColorPickMath::percentText)
-        CameraPanelGate(
-            permission = permission,
-            rationale = stringResource(R.string.colorpick_rationale),
-            onPermissionAction = onPermissionAction,
-            status = camera,
-            onRetry = onRetry,
-            containerColor = category.container,
-        ) {
-            InstrumentPanel(containerColor = category.container, verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                val ringColor = swatch ?: colors.viewfinder
-                // 冻结、太暗、过曝不再另起一行：在取景框角上挂一个小标签，主读数区高度不跳。读屏念在取景框的描述里
-                val (badge, hint) = when {
-                    state.frozen -> R.string.colorpick_badge_frozen to R.string.colorpick_frozen_hint
-                    state.exposure == SampleExposure.DARK -> R.string.colorpick_badge_dark to R.string.colorpick_dark
-                    state.exposure == SampleExposure.BRIGHT -> R.string.colorpick_badge_bright to R.string.colorpick_bright
-                    else -> null to null
+        val luminance = color?.let(ColorMath::relativeLuminance)
+        PanelSwap(target = byScreen, key = { it }) { screenPanel ->
+            if (screenPanel) {
+                // 切回相机、正在淡出时 color 已经是相机的了，这里自己拿
+                InstrumentPanel(containerColor = category.container) {
+                    screen?.color?.let { SwatchCard(it, onClick = { onCopy(ColorFormat.HEX) }, onSwatchPlaced = onSwatchPlaced) }
                 }
-                val viewfinderDescription = stringResource(R.string.colorpick_viewfinder_description).let { base ->
-                    if (hint != null) stringResource(R.string.colorpick_viewfinder_with_hint, base, stringResource(hint)) else base
-                }
-                CameraViewfinder(
-                    overlay = ViewfinderOverlay.SampleRing { ringColor },
-                    contentDescription = viewfinderDescription,
+            } else {
+                CameraPanelGate(
+                    permission = permission,
+                    rationale = stringResource(R.string.colorpick_rationale),
+                    onPermissionAction = onPermissionAction,
+                    status = camera,
+                    onRetry = onRetry,
+                    containerColor = category.container,
                 ) {
-                    preview()
-                    ViewfinderBadge(badge?.let { stringResource(it) })
-                }
-                val name = state.nameIndex?.let { names.getOrNull(it) }
-                val description = if (color != null && name != null) {
-                    stringResource(R.string.colorpick_reading_description, color.hex, name)
-                } else {
-                    stringResource(R.string.colorpick_waiting)
-                }
-                // 有颜色时点色块和 HEX 读数这一行也复制 HEX（反馈在底部「复制 HEX」按钮上）；还没取到时只是一句提示，不可点
-                val copyHexLabel = stringResource(R.string.colorpick_copy_hex_action)
-                Row(
-                    modifier = Modifier
-                        .then(if (color != null) Modifier.pressable(onClickLabel = copyHexLabel) { onCopy(ColorFormat.HEX) } else Modifier)
-                        .semantics(mergeDescendants = true) { contentDescription = description },
-                    horizontalArrangement = Arrangement.spacedBy(14.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Box(
-                        Modifier
-                            .size(56.dp)
-                            .clip(ToolboxTheme.shapes.row)
-                            .background(swatch ?: colors.viewfinder),
-                    )
-                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                        NumericText(
-                            text = color?.hex ?: missing,
-                            style = typography.readingHex.copy(fontSize = 40.sp, lineHeight = 40.sp),
-                            color = colors.ink,
-                        )
-                        Text(
-                            text = if (name != null) stringResource(R.string.colorpick_name, name) else stringResource(R.string.colorpick_waiting),
-                            style = typography.sectionLabel,
-                            color = category.onContainerSecondary,
-                        )
+                    InstrumentPanel(containerColor = category.container, verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        val ringColor = swatch ?: colors.viewfinder
+                        // 冻结、太暗、过曝不再另起一行：在取景框角上挂一个小标签，主读数区高度不跳。读屏念在取景框的描述里
+                        val (badge, hint) = when {
+                            state.frozen -> R.string.colorpick_badge_frozen to R.string.colorpick_frozen_hint
+                            state.exposure == SampleExposure.DARK -> R.string.colorpick_badge_dark to R.string.colorpick_dark
+                            state.exposure == SampleExposure.BRIGHT -> R.string.colorpick_badge_bright to R.string.colorpick_bright
+                            else -> null to null
+                        }
+                        val viewfinderDescription = stringResource(R.string.colorpick_viewfinder_description).let { base ->
+                            if (hint != null) stringResource(R.string.colorpick_viewfinder_with_hint, base, stringResource(hint)) else base
+                        }
+                        CameraViewfinder(
+                            overlay = ViewfinderOverlay.SampleRing { ringColor },
+                            contentDescription = viewfinderDescription,
+                        ) {
+                            preview()
+                            ViewfinderBadge(badge?.let { stringResource(it) })
+                        }
+                        val name = state.nameIndex?.let { names.getOrNull(it) }
+                        val description = if (color != null && name != null) {
+                            stringResource(R.string.colorpick_reading_description, color.hex, name)
+                        } else {
+                            stringResource(R.string.colorpick_waiting)
+                        }
+                        // 有颜色时点色块和 HEX 读数这一行也复制 HEX（反馈在底部「复制 HEX」按钮上）；还没取到时只是一句提示，不可点
+                        val copyHexLabel = stringResource(R.string.colorpick_copy_hex_action)
+                        Row(
+                            modifier = Modifier
+                                .then(if (color != null) Modifier.pressable(onClickLabel = copyHexLabel) { onCopy(ColorFormat.HEX) } else Modifier)
+                                .semantics(mergeDescendants = true) { contentDescription = description },
+                            horizontalArrangement = Arrangement.spacedBy(14.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Box(
+                                Modifier
+                                    .size(56.dp)
+                                    .clip(ToolboxTheme.shapes.row)
+                                    .background(swatch ?: colors.viewfinder),
+                            )
+                            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                NumericText(
+                                    text = color?.hex ?: missing,
+                                    style = typography.readingHex.copy(fontSize = 40.sp, lineHeight = 40.sp),
+                                    color = colors.ink,
+                                )
+                                Text(
+                                    text = if (name != null) stringResource(R.string.colorpick_name, name) else stringResource(R.string.colorpick_waiting),
+                                    style = typography.sectionLabel,
+                                    color = category.onContainerSecondary,
+                                )
+                            }
+                        }
                     }
                 }
             }
         }
-        val rgb = color?.let(ColorPickMath::rgbParts) ?: List(3) { missing }
-        val hsl = state.hsl?.let(ColorPickMath::hslParts) ?: List(3) { missing }
-        val rgbCopy = if (color != null) ({ onCopy(ColorFormat.RGB) }) else null
-        val hslCopy = if (color != null) ({ onCopy(ColorFormat.HSL) }) else null
-        val rgbAction = stringResource(R.string.colorpick_copy_rgb_action)
-        val hslAction = stringResource(R.string.colorpick_copy_hsl_action)
-        val rgbLetters = stringArrayResource(R.array.colorpick_rgb_channels).toList()
-        val hslLetters = stringArrayResource(R.array.colorpick_hsl_channels).toList()
+        // 最顶上留给取景框和色卡，切换放在它们下面
+        if (screen != null) {
+            SegmentedToggle(
+                labels = listOf(stringResource(R.string.screencolor_mode_camera), stringResource(R.string.screencolor_mode_screen)),
+                selectedIndex = if (screen.open) 1 else 0,
+                onSelect = { index ->
+                    if (index == 0) screenActions.onClose() else if (!screen.open) screenActions.onOpen()
+                },
+            )
+        }
         // RGB、HSL 两张卡结构一样，三个分量横排三列，一一对应；亮度不是颜色的写法，放在下面一根细条里，不可点
         Column(verticalArrangement = Arrangement.spacedBy(ToolboxDimens.GridGap)) {
             Row(horizontalArrangement = Arrangement.spacedBy(ToolboxDimens.GridGap)) {
@@ -281,14 +386,14 @@ fun ColorPickScreen(
                 ChannelCard(
                     label = stringResource(R.string.colorpick_hsl),
                     letters = stringArrayResource(R.array.colorpick_hsl_channels).toList(),
-                    values = state.hsl?.let(ColorPickMath::hslParts) ?: List(3) { missing },
+                    values = color?.let { ColorPickMath.hslParts(ColorMath.rgbToHsl(it)) } ?: List(3) { missing },
                     copied = state.copied == ColorFormat.HSL,
                     onClick = if (color != null) ({ onCopy(ColorFormat.HSL) }) else null,
                     onClickLabel = stringResource(R.string.colorpick_copy_hsl_action),
                     modifier = Modifier.weight(1f),
                 )
             }
-            LuminanceStrip(state.luminance, luminanceText ?: missing)
+            LuminanceStrip(luminance, luminance?.let(ColorPickMath::percentText) ?: missing)
         }
         // 先留一排 4 格；记到第 5 个时长出第二排，卡片高度平滑过渡（「减少动态效果」时直接变）
         ControlCard(
@@ -313,6 +418,13 @@ fun ColorPickScreen(
             },
         ) {
             HistoryGrid(state.history, onPickHistory)
+        }
+        if (byScreen) {
+            SmallPillButton(
+                text = stringResource(R.string.screencolor_recalibrate),
+                onClick = screenActions.onRecalibrate,
+                modifier = Modifier.align(Alignment.CenterHorizontally),
+            )
         }
     }
 }
@@ -521,3 +633,71 @@ private fun ColorPickNoPermissionPreview() = ColorPickPreviewFrame(
 @Preview(name = "相机打不开", widthDp = 390, heightDp = 844)
 @Composable
 private fun ColorPickCameraFailedPreview() = ColorPickPreviewFrame(ColorPickUiState(), camera = CameraStatus.Failed(CameraFailure.IN_USE))
+
+@Preview(name = "能贴屏的手机 · 相机", widthDp = 390, heightDp = 844)
+@Composable
+private fun ColorPickWithScreenPreview() = ScreenFrame(ScreenColorUiState())
+
+@Preview(name = "贴屏 · 等东西贴上来", widthDp = 390, heightDp = 844)
+@Composable
+private fun ScreenColorReadyPreview() = ScreenFrame(ScreenColorUiState(open = true, step = LampStep.READY))
+
+@Preview(name = "贴屏 · 暗一圈", widthDp = 390, heightDp = 844)
+@Composable
+private fun ScreenColorSpotPreview() = ScreenFrame(ScreenColorUiState(open = true, step = LampStep.FLASH, lamp = Lamp.BLACK))
+
+@Preview(name = "贴屏 · 颜色涌出", widthDp = 390, heightDp = 844)
+@Composable
+private fun ScreenColorPourPreview() = ScreenFrame(screenResult.copy(step = LampStep.SHOW), pour = 0.5f, fold = 0f)
+
+@Preview(name = "贴屏 · 铺满", widthDp = 390, heightDp = 844)
+@Composable
+private fun ScreenColorFullPreview() = ScreenFrame(screenResult.copy(step = LampStep.SHOW), pour = 1f, fold = 0f)
+
+@Preview(name = "贴屏 · 收起一半", widthDp = 390, heightDp = 844)
+@Composable
+private fun ScreenColorFoldPreview() = ScreenFrame(screenResult, pour = 1f, fold = 0.5f)
+
+@Preview(name = "贴屏 · 结果", widthDp = 390, heightDp = 844)
+@Composable
+private fun ScreenColorResultPreview() = ScreenFrame(screenResult)
+
+@Preview(name = "贴屏 · 结果 · 360 dp 大字", widthDp = 360, heightDp = 800, fontScale = 1.3f)
+@Composable
+private fun ScreenColorResultNarrowPreview() = ScreenFrame(screenResult)
+
+@Preview(name = "贴屏 · 第一次用", widthDp = 390, heightDp = 844)
+@Composable
+private fun ScreenColorFirstPreview() = ScreenFrame(ScreenColorUiState(open = true, calibrated = false))
+
+@Preview(name = "贴屏 · 校准白纸 · 360 dp 大字", widthDp = 360, heightDp = 800, fontScale = 1.3f)
+@Composable
+private fun ScreenColorPaperPreview() = ScreenFrame(ScreenColorUiState(open = true, step = LampStep.WAIT_PAPER, calibrated = false))
+
+@Preview(name = "贴屏 · 没贴紧", widthDp = 390, heightDp = 844)
+@Composable
+private fun ScreenColorLoosePreview() = ScreenFrame(ScreenColorUiState(open = true, step = LampStep.READY, loose = true))
+
+@Preview(name = "贴屏 · 上沿盖着东西", widthDp = 390, heightDp = 844)
+@Composable
+private fun ScreenColorClearPreview() = ScreenFrame(ScreenColorUiState(open = true, step = LampStep.CLEAR))
+
+@Preview(name = "贴屏 · 没有读数", widthDp = 390, heightDp = 844)
+@Composable
+private fun ScreenColorUnreadablePreview() = ScreenFrame(ScreenColorUiState(open = true, unreadable = true))
+
+private val screenResult = ScreenColorUiState(open = true, step = LampStep.REST, color = Rgb(0x57, 0x1E, 0x52), shots = 1)
+
+/** 贴屏的各种样子。[pour]、[fold] 停在动画的某一刻。 */
+@Composable
+private fun ScreenFrame(screen: ScreenColorUiState, pour: Float = 0f, fold: Float = 1f) {
+    val state = ColorPickUiState(color = Rgb(0x5E, 0x8D, 0xB5), luma = 132.0, history = listOfNotNull(screen.color) + previewHistory.take(3))
+    ToolboxTheme(reducedMotion = true) {
+        ScreenColorLayers(screen, ScreenColorActions(), { pour }, { fold }) { onSwatchPlaced ->
+            ColorPickPage(
+                state, grantedCamera, CameraStatus.Open(previewInfo), {}, {}, {}, {}, {}, {}, {},
+                screen, ScreenColorActions(), onSwatchPlaced, {},
+            )
+        }
+    }
+}
