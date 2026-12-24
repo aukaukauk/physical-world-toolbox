@@ -146,7 +146,7 @@ private val Graticule: List<GlobeLine> by lazy {
 @Volatile
 private var cachedLand: WorldLand? = null
 
-/** 轮廓只有二十几 KB，第一次打开时读一次，之后留在内存里。 */
+/** 轮廓只有十来 KB，第一次打开时读一次，之后留在内存里。 */
 private fun worldLand(context: Context): WorldLand = cachedLand
     ?: WorldLand.decode(context.resources.openRawResource(R.raw.world_land).use { it.readBytes() }).also { cachedLand = it }
 

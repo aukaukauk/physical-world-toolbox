@@ -393,6 +393,18 @@ private fun GpsSouthPreview() = GpsPreview(
     ),
 )
 
+@Preview(name = "GPS · 美洲", widthDp = 390, heightDp = 844)
+@Composable
+private fun GpsAmericasPreview() = GpsPreview(
+    GpsUiState(fix = previewFix.copy(latitude = 40.689249, longitude = -74.0445), usedSatellites = 14),
+)
+
+@Preview(name = "GPS · 欧洲", widthDp = 390, heightDp = 844)
+@Composable
+private fun GpsEuropePreview() = GpsPreview(
+    GpsUiState(fix = previewFix.copy(latitude = 48.85837, longitude = 2.294481), usedSatellites = 14),
+)
+
 @Preview(name = "GPS · UTM · 已锁定", widthDp = 390, heightDp = 844)
 @Composable
 private fun GpsUtmPreview() = GpsPreview(GpsUiState(fix = previewFix, usedSatellites = 18, format = CoordinateFormat.UTM, held = true))

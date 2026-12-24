@@ -19,7 +19,7 @@ interface GlobeSink {
 
 /**
  * 世界陆地轮廓。数据是 `res/raw/world_land.bin`，由 `tools/build_world_land.py` 从 Natural Earth（公有领域）精简而来，
- * 只有陆地，没有国界。
+ * 只有陆地，没有国界；海岸线特意拉直磨圆，只留主要的陆地，画小了才不碎。
  */
 class WorldLand private constructor(
     /** 第 i 条轮廓的点是 `starts[i]` 到 `starts[i + 1]`。 */
