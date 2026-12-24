@@ -46,7 +46,7 @@ class ScreenColorViewModelTest {
         ScreenColorViewModel(light, emptyFlow(), store, measured::add, { currentTime }, dispatcher)
 
     /** 三种光一样强、漏一半的假屏幕：[reflect] 是灰度反射率，房间全黑。 */
-    private fun TestScope.shine(vm: ScreenColorViewModel, reflect: Float, millis: Long) {
+    private fun TestScope.shine(vm: ScreenColorViewModel, reflect: Float, millis: Long, power: Float = 1f) {
         repeat((millis / 75).toInt()) {
             val on = when (vm.state.value.lamp) {
                 Lamp.WHITE -> floatArrayOf(1f, 1f, 1f)
@@ -56,7 +56,7 @@ class ScreenColorViewModelTest {
                 Lamp.BLUE -> floatArrayOf(0f, 0f, 1f)
             }
             advanceTimeBy(75)
-            val values = FloatArray(CHANNELS) { c -> 5f + (0..2).sumOf { l -> (RESPONSE[c][l] * on[l] * (0.5f + reflect)).toDouble() }.toFloat() }
+            val values = FloatArray(CHANNELS) { c -> 5f + (0..2).sumOf { l -> (RESPONSE[c][l] * on[l] * power * (0.5f + reflect)).toDouble() }.toFloat() }
             light.tryEmit(LightSample(currentTime, values))
             runCurrent()
         }
@@ -83,9 +83,11 @@ class ScreenColorViewModelTest {
         shine(vm, 0.5f, 2_600)
         val color = vm.state.value.color!!
         assertTrue(color.hex, color.r in 186..190 && color.g in 186..190 && color.b in 186..190)
-        assertEquals(listOf(color), measured)
         assertEquals(LampStep.SHOW, vm.state.value.step)
-        shine(vm, 0f, 1_500)
+        // 核对过亮度才记进历史
+        assertTrue(measured.isEmpty())
+        shine(vm, 0f, 2_500)
+        assertEquals(listOf(color), measured)
         assertFalse(vm.state.value.lampOn)
         assertTrue(vm.state.value.hasResult)
         vm.show(Rgb(1, 2, 3))
@@ -102,6 +104,37 @@ class ScreenColorViewModelTest {
         vm.open()
         assertEquals(LampStep.WARMUP, vm.state.value.step)
         assertTrue(vm.state.value.lampOn)
+        job.cancel()
+    }
+
+    @Test
+    fun `a colour voided by a brightness change goes back and is not kept`() = runTest(dispatcher) {
+        val vm = viewModel(Store())
+        vm.open()
+        val job = launch { vm.run() }
+        shine(vm, 0f, 4_000)
+        shine(vm, 1f, 3_000)
+        shine(vm, 0f, 2_500)
+        shine(vm, 0.5f, 2_600)
+        shine(vm, 0f, 2_500)
+        val first = vm.state.value.color!!
+        vm.again()
+        shine(vm, 0f, 2_000)
+        assertEquals(LampStep.READY, vm.state.value.step)
+        // 贴上来的同时屏幕暗了
+        shine(vm, 0.3f, 2_600, power = 0.86f)
+        assertEquals(LampStep.SHOW, vm.state.value.step)
+        assertTrue(vm.state.value.color != first)
+        shine(vm, 0f, 2_500, power = 0.86f)
+        assertTrue(vm.state.value.shifted)
+        assertTrue(vm.state.value.lampOn)
+        assertEquals(first, vm.state.value.color)
+        assertEquals(listOf(first), measured)
+        // 颜色还铺着就切去相机：照样记下来
+        shine(vm, 0.3f, 2_600, power = 0.86f)
+        assertEquals(LampStep.SHOW, vm.state.value.step)
+        vm.close()
+        assertEquals(2, measured.size)
         job.cancel()
     }
 

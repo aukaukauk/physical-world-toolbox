@@ -31,12 +31,15 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.lerp
+import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -104,43 +107,51 @@ internal fun ScreenColorHost(
     // 颜色铺开了多少、收起了多少，都只在绘制时读
     val pour = remember { Animatable(0f) }
     val fold = remember { Animatable(if (state.step == LampStep.REST) 1f else 0f) }
+    // 核对亮度时在颜色上开的口子：0–1 开到摄像头周围一圈，1–2 从那一圈扩到整屏
+    val peek = remember { Animatable(0f) }
     LaunchedEffect(state.step) {
         when (state.step) {
             LampStep.SHOW -> {
+                peek.snapTo(0f)
                 fold.snapTo(0f)
                 pour.snapTo(0f)
                 pour.animateTo(1f, motion.colorPour())
             }
+            LampStep.CHECK -> peek.animateTo(1f, motion.lampSpot())
             LampStep.REST -> {
                 if (pour.value > 0f) {
                     pour.snapTo(1f)
+                    launch { peek.animateTo(0f, motion.lampSpot()) }
                     fold.animateTo(1f, motion.colorFold())
                     pour.snapTo(0f)
                 }
             }
             else -> {
+                // 核对下来不算数：白光从摄像头周围扩开，把颜色擦掉
+                if (pour.value > 0f && peek.value > 0f) peek.animateTo(2f, motion.colorFold())
                 pour.snapTo(0f)
                 fold.snapTo(0f)
+                peek.snapTo(0f)
             }
         }
     }
-    ScreenColorLayers(state, actions, { pour.value }, { fold.value }, modifier, page)
+    ScreenColorLayers(state, actions, { pour.value }, { fold.value }, { peek.value }, modifier, page)
 }
 
-/** [pour]、[fold]：颜色铺开、收起了多少（0–1），只在绘制时读。 */
+/** [pour]、[fold]：颜色铺开、收起了多少（0–1）；[peek]：颜色上开的口子（0–2）。都只在绘制时读。 */
 @Composable
 internal fun ScreenColorLayers(
     state: ScreenColorUiState,
     actions: ScreenColorActions,
     pour: () -> Float,
     fold: () -> Float,
+    peek: () -> Float,
     modifier: Modifier = Modifier,
     page: @Composable (onSwatchPlaced: (Rect) -> Unit) -> Unit,
 ) {
     val motion = ToolboxTheme.motion
     var root by remember { mutableStateOf(Rect.Zero) }
     var swatch by remember { mutableStateOf(Rect.Zero) }
-    val color = state.color
     Box(
         modifier
             .fillMaxSize()
@@ -156,13 +167,19 @@ internal fun ScreenColorLayers(
             LampPage(lamp.state, actions)
         }
         val flooding by remember { derivedStateOf { pour() > 0f && fold() < 1f } }
-        if (state.open && color != null && (flooding || state.step == LampStep.SHOW)) {
+        val full = state.step == LampStep.SHOW || state.step == LampStep.CHECK
+        // 作废的颜色正被擦掉时，state.color 已经退回上一个了
+        val flood = remember { arrayOf(state.color) }
+        if (full || state.step == LampStep.REST || !flooding) flood[0] = state.color
+        val color = flood[0]
+        if (state.open && color != null && (flooding || full)) {
             ColorFlood(
                 color = color,
                 pour = pour,
                 fold = fold,
+                peek = peek,
                 target = { swatch.translate(-root.topLeft) },
-                onFold = actions.onRest.takeIf { state.step == LampStep.SHOW },
+                onFold = actions.onRest.takeIf { full },
             )
         }
     }
@@ -229,17 +246,7 @@ private fun LampPage(state: ScreenColorUiState, actions: ScreenColorActions) {
             if (grown > 0f) {
                 val color = tint.value
                 val outer = (if (state.wide) hypot(size.width, size.height) / SPOT_SOLID else SPOT_RADIUS.dp.toPx()) * grown
-                val brush = Brush.radialGradient(
-                    0f to color,
-                    SPOT_SOLID to color,
-                    0.775f to color.copy(alpha = 0.84f),
-                    0.85f to color.copy(alpha = 0.5f),
-                    0.925f to color.copy(alpha = 0.16f),
-                    1f to color.copy(alpha = 0f),
-                    center = center,
-                    radius = outer,
-                )
-                drawCircle(brush, outer, center)
+                drawCircle(softSpot(color, center, outer), outer, center)
             }
         }
         Column(
@@ -272,6 +279,18 @@ private fun LampPage(state: ScreenColorUiState, actions: ScreenColorActions) {
     }
 }
 
+/** 中间实、边上淡开的一圈。 */
+private fun softSpot(color: Color, center: Offset, radius: Float) = Brush.radialGradient(
+    0f to color,
+    SPOT_SOLID to color,
+    0.775f to color.copy(alpha = 0.84f),
+    0.85f to color.copy(alpha = 0.5f),
+    0.925f to color.copy(alpha = 0.16f),
+    1f to color.copy(alpha = 0f),
+    center = center,
+    radius = radius,
+)
+
 /** 暗下去的一圈：半径（dp），和里面多大一块是实的，再往外淡开。 */
 private const val SPOT_RADIUS = 124
 private const val SPOT_SOLID = 0.7f
@@ -284,9 +303,11 @@ private fun lampText(state: ScreenColorUiState): Int = when {
     state.step == LampStep.CALIBRATE_PAPER -> R.string.screencolor_calibrating
     state.step == LampStep.WAIT_PAPER -> if (state.loose) R.string.screencolor_wait_paper_loose else R.string.screencolor_wait_paper
     !state.calibrated -> R.string.screencolor_warm_up_first
+    state.dim -> R.string.screencolor_dim
+    state.shifted -> R.string.screencolor_shifted
     state.step == LampStep.CLEAR -> R.string.screencolor_clear
     // 测的那一下和颜色涌出来时字不换，等颜色盖过去
-    state.step != LampStep.READY && state.step != LampStep.FLASH && state.step != LampStep.SHOW -> R.string.screencolor_warm_up
+    state.step !in listOf(LampStep.READY, LampStep.FLASH, LampStep.SHOW, LampStep.CHECK) -> R.string.screencolor_warm_up
     state.occupied -> R.string.screencolor_remove_paper
     state.loose -> R.string.screencolor_ready_loose
     else -> R.string.screencolor_ready
@@ -294,7 +315,7 @@ private fun lampText(state: ScreenColorUiState): Int = when {
 
 /** 等着东西贴上来、拿开的时候，自动没认出来就点它。 */
 private fun manualLabel(state: ScreenColorUiState): Int? = when {
-    state.unreadable -> null
+    state.unreadable || state.dim -> null
     state.step == LampStep.WAIT_PAPER -> R.string.screencolor_paper_ready
     state.step == LampStep.CLEAR -> R.string.screencolor_cleared
     state.step == LampStep.CLEAR || state.step == LampStep.WARMUP || state.step == LampStep.GAUGE -> null
@@ -309,7 +330,7 @@ private fun manualLabel(state: ScreenColorUiState): Int? = when {
  * 铺开以后下半屏写着色值：上沿还盖着东西。
  */
 @Composable
-private fun ColorFlood(color: Rgb, pour: () -> Float, fold: () -> Float, target: () -> Rect, onFold: (() -> Unit)?) {
+private fun ColorFlood(color: Rgb, pour: () -> Float, fold: () -> Float, peek: () -> Float, target: () -> Rect, onFold: (() -> Unit)?) {
     val fill = Color(color.argb)
     val ink = ToolboxTheme.colors.ink
     val paper = ToolboxTheme.colors.card
@@ -337,7 +358,19 @@ private fun ColorFlood(color: Rgb, pour: () -> Float, fold: () -> Float, target:
                             }
                         }
                 },
-            ),
+            )
+            // 口子要连字一起擦掉，所以整层先画好再擦
+            .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
+            .drawWithContent {
+                drawContent()
+                val open = peek()
+                if (open > 0f) {
+                    val center = hole()
+                    val ring = SPOT_RADIUS.dp.toPx()
+                    val radius = if (open <= 1f) ring * open else lerp(ring, hypot(size.width, size.height) / SPOT_SOLID, open - 1)
+                    drawCircle(softSpot(Color.Black, center, radius), radius, center, blendMode = BlendMode.DstOut)
+                }
+            },
     ) {
         Canvas(Modifier.fillMaxSize()) {
             val poured = pour()

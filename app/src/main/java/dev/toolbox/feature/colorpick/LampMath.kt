@@ -76,13 +76,17 @@ internal class LampCalibration private constructor(
      * 现在的屏幕是校准时的几倍亮。[lit] 是什么都没贴时的白光减黑屏。
      *
      * 应用不能指定实际亮度：系统按环境光换算，每次进页面都可能不同，也没有接口能问到。漏光只跟亮度有关，拿它来量。
-     * 各路的倍数应该一样；差得多说明屏幕上盖着东西，返回 null。东西只会让读数变大，所以取倍数最小的一路。
+     * 屏幕暗了，光的颜色也会变一点，所以四路各算各的倍数。差得多说明屏幕上盖着东西，返回 null；
+     * [clear]：已经知道没有东西，放宽到暗屏也能用。
      */
-    fun brightness(lit: FloatArray): Float? {
-        val ratios = List(CHANNELS) { lit[it] / leak.white[it] }
-        if (ratios.min() <= 0 || ratios.max() > ratios.min() * MAX_RATIO_SPREAD) return null
-        return ratios.min()
+    fun brightness(lit: FloatArray, clear: Boolean): FloatArray? {
+        val ratios = FloatArray(CHANNELS) { lit[it] / leak.white[it] }
+        val spread = if (clear) MAX_CLEAR_SPREAD else MAX_RATIO_SPREAD
+        return if (ratios.min() <= 0 || ratios.max() > ratios.min() * spread) null else ratios
     }
+
+    /** 屏幕太暗，反射回来的光淹没在误差里。[lit] 和 [brightness] 的一样。 */
+    fun tooDim(lit: FloatArray): Boolean = lit.sum() < leak.white.sum() * TOO_DIM
 
     fun encode(): String = (listOf(leak.white) + leak.primaries + listOf(paper.white) + paper.primaries)
         .joinToString(";") { it.joinToString(",") }
@@ -91,10 +95,19 @@ internal class LampCalibration private constructor(
         /** 漏光比深色东西的反射光强得多，亮度错一点颜色就错很多，所以卡得紧。 */
         private const val MAX_RATIO_SPREAD = 1.04f
 
+        /** 知道没盖东西时的上限。实测屏幕暗到最亮的十分之一以下时，四路会差一成。 */
+        private const val MAX_CLEAR_SPREAD = 1.25f
+
+        /** 不到校准时的这么多倍亮就不测了。 */
+        private const val TOO_DIM = 0.08f
+
         /** 白纸每一路至少要比空着亮漏光的这么多倍，否则当作没贴住（实测贴住时是一倍多）。 */
         private const val MIN_PAPER_GAIN = 0.4f
 
-        /** 白纸没贴住、看不出反光时返回 null。 */
+        /** 红、绿、蓝加起来和白光最多差多少。实测差不到一成；差得多说明量到一半白纸才贴上。 */
+        private const val MAX_SUM_ERROR = 0.2
+
+        /** 白纸没贴住、看不出反光，或者中途动过时返回 null。 */
         fun of(leak: LampRound, paper: LampRound): LampCalibration? {
             if (leak.white.any { it <= 0 }) return null
             val white = minus(paper.white, leak.white)
@@ -103,7 +116,7 @@ internal class LampCalibration private constructor(
                 // 白纸各种光都反射，不会比空着暗；小于 0 的是误差
                 val row = List(3) { max(0f, paper.primaries[it][c] - leak.primaries[it][c]).toDouble() }
                 val sum = row.sum()
-                if (sum <= 0) return null
+                if (sum <= 0 || abs(sum / white[c] - 1) > MAX_SUM_ERROR) return null
                 // 白光和三种光加起来差一点，按白光缩放，白纸正好算成 1、1、1
                 DoubleArray(3) { row[it] * white[c] / sum }
             }
@@ -133,6 +146,41 @@ internal class LampCalibration private constructor(
         }
     }
 }
+
+/**
+ * 空着时的读数变了，是屏幕变亮变暗，还是房间的光变了。把 [level] 拆成 `a × [lamp] + b × [room]`，返回屏幕的倍数 a。
+ * 两种光的颜色太接近、分不开，或者这两种光都解释不了（盖着东西，换了一种灯）时返回 null。
+ */
+internal fun lampChange(level: FloatArray, lamp: FloatArray, room: FloatArray): Float? {
+    var ll = 0.0
+    var lr = 0.0
+    var rr = 0.0
+    var yl = 0.0
+    var yr = 0.0
+    val w = DoubleArray(CHANNELS) { 1.0 / max(1f, lamp[it] + room[it]) }
+    for (c in 0 until CHANNELS) {
+        val l = lamp[c] * w[c]
+        val r = room[c] * w[c]
+        val y = level[c] * w[c]
+        ll += l * l
+        lr += l * r
+        rr += r * r
+        yl += y * l
+        yr += y * r
+    }
+    val det = ll * rr - lr * lr
+    if (det < ll * rr * MIN_SPLIT) return null
+    val a = (yl * rr - yr * lr) / det
+    val b = (yr * ll - yl * lr) / det
+    val fits = b >= 0 && (0 until CHANNELS).all { abs(level[it] - a * lamp[it] - b * room[it]) * w[it] < MAX_MISFIT }
+    return if (fits) a.toFloat() else null
+}
+
+/** 两种光的四路比例至少差这么多（夹角正弦的平方）才分得开。 */
+private const val MIN_SPLIT = 0.005
+
+/** 拆完以后每一路最多还差多少。 */
+private const val MAX_MISFIT = 0.01
 
 /** 线性反射率换成 8 位 sRGB。比白纸还亮的（荧光色）三个分量一起压到 1 以内，保住色调。 */
 internal fun reflectanceToRgb(linear: FloatArray): Rgb {
