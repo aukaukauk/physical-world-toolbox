@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -85,6 +86,7 @@ import dev.toolbox.ui.components.rememberValueSwap
 import dev.toolbox.ui.theme.ToolboxDimens
 import dev.toolbox.ui.theme.ToolboxTheme
 import dev.toolbox.ui.theme.collectAsStateWhenSettled
+import dev.toolbox.ui.theme.headingLineBreak
 import java.util.Locale
 import kotlin.math.exp
 import kotlin.math.roundToInt
@@ -285,20 +287,7 @@ fun AltitudeScreen(
         AltitudePanel(state)
         ReadingCardRow {
             RelativeTile(state, onResetStart)
-            Column(verticalArrangement = Arrangement.spacedBy(TileGap)) {
-                Tile(
-                    label = stringResource(R.string.altitude_floors),
-                    value = state.floors?.let(BaroMath::formatFloors),
-                    unit = stringResource(R.string.altitude_unit_floors),
-                    modifier = Modifier.weight(1f),
-                )
-                Tile(
-                    label = stringResource(R.string.altitude_vertical),
-                    value = state.verticalMps?.let(BaroMath::formatSigned),
-                    unit = stringResource(R.string.altitude_unit_mps),
-                    modifier = Modifier.weight(1f),
-                )
-            }
+            FloorsTile(state)
         }
         PressureTile(state, trend)
     }
@@ -311,19 +300,27 @@ private fun valueOrWait(value: String?): String {
     return value ?: if (long) stringResource(R.string.value_missing) else ""
 }
 
-/** 主读数区：只有海拔的大字。 */
+/** 主读数区：海拔的大字，下面是标着所在高度的山，贴着左右和底边。 */
 @Composable
 private fun AltitudePanel(state: AltitudeUiState) {
     val number = state.altitudeMeters?.let(BaroMath::formatAltitude)
     val description = stringResource(R.string.altitude_hero_description, number ?: stringResource(R.string.value_missing))
-    InstrumentPanel(containerColor = Category.POSITION.color.container) {
+    val padding = ToolboxDimens.PanelPadding
+    InstrumentPanel(
+        containerColor = Category.POSITION.color.container,
+        contentPadding = PaddingValues(),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
         FadingReading(
             value = number,
             unit = stringResource(R.string.altitude_unit_m),
             style = ToolboxTheme.typography.readingHero,
             unitStyle = ToolboxTheme.typography.unitLarge,
-            modifier = Modifier.semantics(mergeDescendants = true) { contentDescription = description },
+            modifier = Modifier
+                .padding(start = padding, top = padding, end = padding)
+                .semantics(mergeDescendants = true) { contentDescription = description },
         )
+        AltitudePeak(state.altitudeMeters, Modifier.fillMaxWidth().height(152.dp))
     }
 }
 
@@ -341,89 +338,90 @@ private fun FadingReading(value: String?, unit: String, style: TextStyle, unitSt
     )
 }
 
-private val TileGap = 10.dp
-
 /** 白色拼块的底：圆角 28。 */
 @Composable
 private fun Modifier.tile(): Modifier = this
     .fillMaxWidth()
     .clip(ToolboxTheme.shapes.tile)
     .background(ToolboxTheme.colors.card)
-    .padding(horizontal = 18.dp, vertical = 14.dp)
 
-/** 小块：名称和一个读数。 */
+/** 小块：上面是名称（右边可以有一个按钮），下面是读数。 */
 @Composable
-private fun Tile(label: String, value: String?, unit: String, modifier: Modifier = Modifier) {
+private fun Tile(label: String, value: String?, unit: String, action: @Composable () -> Unit = {}) {
     val typography = ToolboxTheme.typography
     Column(
-        modifier = modifier
-            .tile()
-            .semantics(mergeDescendants = true) { },
-        verticalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterVertically),
+        modifier = Modifier.tile().padding(start = 18.dp, top = 6.dp, end = 10.dp, bottom = 12.dp),
+        verticalArrangement = Arrangement.SpaceBetween,
     ) {
-        Text(label, style = typography.label, color = ToolboxTheme.colors.inkSecondary)
+        Row(Modifier.heightIn(min = ToolboxDimens.MinTouchTarget), verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                text = label,
+                style = typography.label.headingLineBreak(),
+                color = ToolboxTheme.colors.inkSecondary,
+                modifier = Modifier.weight(1f),
+            )
+            action()
+        }
         FadingReading(value, unit, typography.readingCardLarge, typography.cardTitle)
     }
 }
 
-/** 大块：比起点高了多少，下面是「归零」（楼层变化一起重新算）。 */
+/** 比起点高了多少；「归零」时楼层变化一起重新算。 */
 @Composable
 private fun RelativeTile(state: AltitudeUiState, onResetStart: () -> Unit) {
-    val typography = ToolboxTheme.typography
     val relative = state.relativeMeters?.let(BaroMath::formatSigned)
-    Column(Modifier.tile(), verticalArrangement = Arrangement.SpaceBetween) {
-        Column(Modifier.semantics(mergeDescendants = true) { }, verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text(stringResource(R.string.altitude_relative), style = typography.label, color = ToolboxTheme.colors.inkSecondary)
-            FadingReading(relative, stringResource(R.string.altitude_unit_m), typography.readingStepper, typography.unitMedium)
-        }
+    Tile(stringResource(R.string.altitude_relative), relative, stringResource(R.string.altitude_unit_m)) {
         SmallPillButton(
             text = stringResource(R.string.altitude_zero),
             onClick = onResetStart,
             enabled = relative != null,
             containerColor = ToolboxTheme.colors.track,
-            modifier = Modifier.padding(top = 12.dp),
         )
     }
 }
 
-/** 整行的一块：左边是气压和这段时间的变化，右边是曲线。 */
+@Composable
+private fun FloorsTile(state: AltitudeUiState) =
+    Tile(stringResource(R.string.altitude_floors), state.floors?.let(BaroMath::formatFloors), stringResource(R.string.altitude_unit_floors))
+
+/** 整行的一块：上面是气压，下面是这段时间的曲线。 */
 @Composable
 private fun PressureTile(state: AltitudeUiState, trend: TrendSnapshot) {
-    val colors = ToolboxTheme.colors
     val typography = ToolboxTheme.typography
     val window = stringResource(windowLabel(state.trendWindow))
+    val change = state.trendChangeHpa?.let(BaroMath::formatSigned)
     val buffer = remember { TimeSeriesBuffer(PressureTrend.DEFAULT_MAX_POINTS + 2).also { it.show(trend) } }
     LaunchedEffect(trend) { buffer.show(trend) }
-    Row(
-        modifier = Modifier.tile(),
-        horizontalArrangement = Arrangement.spacedBy(16.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Column(Modifier.semantics(mergeDescendants = true) { }, verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Text(stringResource(R.string.altitude_pressure), style = typography.label, color = colors.inkSecondary)
+    Column(Modifier.tile().padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Row(Modifier.semantics(mergeDescendants = true) { }, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            Text(
+                text = stringResource(R.string.altitude_pressure),
+                style = typography.cardTitle,
+                color = ToolboxTheme.colors.ink,
+                modifier = Modifier.weight(1f).alignByBaseline(),
+            )
             FadingReading(
                 value = state.pressureHpa?.let(BaroMath::formatPressure),
                 unit = stringResource(R.string.altitude_unit_hpa),
-                style = typography.readingCardLarge,
-                unitStyle = typography.cardTitle,
-            )
-            val change = state.trendChangeHpa?.let(BaroMath::formatSigned)
-            Text(
-                text = if (change != null) stringResource(R.string.altitude_pressure_window, window, change) else "",
-                style = typography.label,
-                color = colors.inkSecondary,
+                style = typography.readingStat,
+                unitStyle = typography.bodyStrong,
+                modifier = Modifier.alignByBaseline(),
             )
         }
         TimeSeriesChart(
             data = buffer,
             lines = listOf(ChartLines.primary),
-            contentDescription = stringResource(R.string.altitude_trend_description, window),
-            modifier = Modifier.weight(1f),
+            contentDescription = if (change != null) {
+                stringResource(R.string.altitude_trend_change_description, window, change)
+            } else {
+                stringResource(R.string.altitude_trend_description, window)
+            },
+            modifier = Modifier.fillMaxWidth(),
             windowMillis = state.trendWindow.millis,
             // 至少 1 hPa（约 8 m）：静止时不把 0.0x hPa 的噪声放大成满屏起伏
             range = ChartRange.Auto(minSpan = 1f),
             emptyText = null,
-            height = 76.dp,
+            height = 72.dp,
         )
     }
 }
@@ -626,7 +624,7 @@ private fun AltitudePreview(state: AltitudeUiState, seconds: Int = 170, recordin
 }
 
 private val previewState = AltitudeUiState(
-    pressureHpa = 1012.7, altitudeMeters = 52.4, relativeMeters = 4.6, floors = 2, verticalMps = 0.0,
+    pressureHpa = 1012.7, altitudeMeters = 52.4, relativeMeters = 4.6, floors = 2,
     trendWindow = TrendWindow.MIN_3, trendChangeHpa = -0.5,
 )
 
@@ -644,7 +642,7 @@ private fun AltitudeStartingPreview() = AltitudePreview(
 @Preview(name = "海拔 · 已校准 · 360 dp 大字", widthDp = 360, heightDp = 1100, fontScale = 1.3f)
 @Composable
 private fun AltitudeCalibratedPreview() = AltitudePreview(
-    previewState.copy(altitudeMeters = 1523.6, floors = -2, relativeMeters = -6.4, verticalMps = -0.4, reference = Reference(1008.42, ReferenceKind.GNSS, 1520.0, 8f)),
+    previewState.copy(altitudeMeters = 1523.6, floors = -42, relativeMeters = -126.4, reference = Reference(1008.42, ReferenceKind.GNSS, 1520.0, 8f)),
     recording = RecorderState.Recording("p", 754_000_000_000, 37_700, 1_234_567),
 )
 
@@ -652,6 +650,10 @@ private fun AltitudeCalibratedPreview() = AltitudePreview(
 private fun CalibrationPreview(state: AltitudeUiState) = ToolboxTheme(reducedMotion = true) {
     CalibrationSheet(true, {}, state, {}, {}, {}, {}, {})
 }
+
+@Preview(name = "海拔 · 高原", widthDp = 390, heightDp = 844)
+@Composable
+private fun AltitudePlateauPreview() = AltitudePreview(previewState.copy(altitudeMeters = 3650.2, pressureHpa = 648.7))
 
 @Preview(name = "校准卡", widthDp = 390, heightDp = 600, backgroundColor = 0xFFF4F2EE, showBackground = true)
 @Composable

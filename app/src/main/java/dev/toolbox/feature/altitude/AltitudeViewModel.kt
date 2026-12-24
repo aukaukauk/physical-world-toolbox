@@ -98,7 +98,6 @@ data class AltitudeUiState(
     val reference: Reference = Reference(),
     val relativeMeters: Double? = null,
     val floors: Int? = null,
-    val verticalMps: Double? = null,
     val trendWindow: TrendWindow = TrendWindow.MIN_1,
     val trendChangeHpa: Double? = null,
     val calibration: CalibrationStatus = CalibrationStatus.Idle,
@@ -168,12 +167,9 @@ class AltitudeViewModel(
     /** 趋势曲线的快照，约每秒更新一次（只在页面收集 [state] 时更新）。 */
     val trend: StateFlow<TrendSnapshot> = trendState.asStateFlow()
 
-    /** 一帧的原始结果：平滑后的气压、垂直速度。 */
-    private class Frame(val pressureHpa: Double, val verticalMps: Double?)
-
-    // 每条读数都进滤波器、趋势和垂直速度（在 Default 上），界面每秒最多刷新 10 次
-    private val frames: Flow<Frame?> = pressure?.let { source ->
-        flow<Frame?> {
+    // 平滑后的气压。每条读数都进滤波器、趋势和垂直速度（录制用；在 Default 上），界面每秒最多刷新 10 次
+    private val frames: Flow<Double?> = pressure?.let { source ->
+        flow<Double?> {
             val filter = OneEuroFilter(Smoothing.PRESSURE)
             val estimator = VerticalSpeedEstimator()
             var lastTrendNanos: Long? = null
@@ -201,7 +197,7 @@ class AltitudeViewModel(
                     AltitudeRecording.fill(row, p.toDouble(), controls.value.reference.qnhHpa, vertical)
                     recorder.append(row, r.timestampNanos)
                 }
-                emit(Frame(smoothed.toDouble(), vertical))
+                emit(smoothed.toDouble())
             }
         }
             .flowOn(Dispatchers.Default)
@@ -222,11 +218,11 @@ class AltitudeViewModel(
     private var latestPressure: Double? = null
 
     val state: StateFlow<AltitudeUiState> =
-        combine(frames, trendState, controls) { frame, trend, c -> build(frame, trend, c) }
+        combine(frames, trendState, controls) { p, trend, c -> build(p, trend, c) }
             .flowOn(Dispatchers.Default)
             .stateInScreen(viewModelScope, baseState)
 
-    private fun build(frame: Frame?, trend: TrendSnapshot, c: Controls): AltitudeUiState {
+    private fun build(p: Double?, trend: TrendSnapshot, c: Controls): AltitudeUiState {
         if (c.resets != appliedResets) {
             appliedResets = c.resets
             startAltitude = null
@@ -234,7 +230,6 @@ class AltitudeViewModel(
         }
         val window = TrendWindow.forSpan(trend.spanMillis)
         val change = PressureTrend.change(trend, window.millis)?.first?.toDouble()
-        val p = frame?.pressureHpa
         if (p != null) latestPressure = p
         val standardAltitude = p?.let { BaroMath.altitude(it) }
         if (startAltitude == null && standardAltitude != null) startAltitude = standardAltitude
@@ -246,7 +241,6 @@ class AltitudeViewModel(
             reference = c.reference,
             relativeMeters = relative?.let { relativeDisplay.apply(it.toFloat()).toDouble() },
             floors = floors,
-            verticalMps = frame?.verticalMps,
             trendWindow = window,
             trendChangeHpa = change,
             calibration = c.calibration,
