@@ -17,7 +17,7 @@
         <item>西</item>
         <item>西北</item>
     </string-array>
-    <string name="compass_dial_description">表盘，手机顶边指向 %1$s</string>
+    <string name="compass_dial_description">表盘，手机顶边指向 %1$s，%2$s°</string>
     <string name="compass_no_heading">放平手机</string>
 
     <string name="compass_interference">附近有磁干扰，方向不可信</string>

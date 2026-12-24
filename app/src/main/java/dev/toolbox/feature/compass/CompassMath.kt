@@ -53,6 +53,9 @@ internal object CompassMath {
     const val NORTH_EXIT_DEGREES = 5f
     const val NORTH_CROSS_WINDOW_DEGREES = 20f
 
+    /** 表盘中间的数字，不带「°」：带上以后数字看着偏左。NaN / 无穷大写「—」。 */
+    fun formatDial(heading: Float): String = roundHeading(heading)?.toString() ?: NO_READING_TEXT
+
     /** 「247°」。NaN / 无穷大写「—」。 */
     fun formatHeading(heading: Float): String = roundHeading(heading)?.let { "$it°" } ?: NO_READING_TEXT
 

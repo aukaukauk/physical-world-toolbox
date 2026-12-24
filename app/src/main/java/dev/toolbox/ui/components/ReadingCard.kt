@@ -13,6 +13,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.SubcomposeLayout
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.layoutId
@@ -66,6 +67,8 @@ enum class ReadingCardSize {
  * @param caption 读数下面的一行说明，例如首页常用读数的单位「lux」。
  * @param onClick 不为 null 时整张卡可点，带按下缩放。
  * @param onClickLabel 可点时读屏念的「点了做什么」，例如「复制 RGB 格式的颜色值」；为 null 时只念「点按两次即可激活」。
+ * @param valueKind 读数是哪一种内容（没有、数字、一句话）。换了种类时旧的淡出、新的淡入（[rememberValueSwap]），
+ *   同一种里数字跳动不过渡；为 null 时总是直接换。
  * @param sharedKey 可点时点开的页面的路由：页面从这张卡展开、关闭时收回来（[sharedCard]）。
  */
 @Composable
@@ -79,6 +82,7 @@ fun ReadingCard(
     onClick: (() -> Unit)? = null,
     onClickLabel: String? = null,
     sharedKey: String? = null,
+    valueKind: Any? = null,
 ) {
     val colors = ToolboxTheme.colors
     val typography = ToolboxTheme.typography
@@ -97,6 +101,11 @@ fun ReadingCard(
     // 放置的那一份按这一排算好的计划排。不在一排里时两个都没有，排法和以前一样
     val metrics = if (LocalReadingRowProbe.current) remember { ReadingCardMetrics() } else null
     val plan = LocalReadingRowPlan.current
+    // 量高度的那一份按新内容量，只有画出来的那一份过渡
+    val swap = if (valueKind != null && metrics == null) rememberValueSwap(valueKind, value to numeric) else null
+    val shownValue = swap?.shown?.first ?: value
+    val shownNumeric = swap?.shown?.second ?: numeric
+    val fade = if (swap != null) Modifier.graphicsLayer { alpha = swap.alpha() } else Modifier
     Column(
         modifier = (if (metrics != null) Modifier.layoutId(metrics) else Modifier)
             .then(modifier)
@@ -118,10 +127,10 @@ fun ReadingCard(
             autoSize = labelFit,
             style = labelStyle,
         )
-        if (numeric) {
+        if (shownNumeric) {
             val scale = plan?.valueScale ?: 1f
             NumericText(
-                text = value,
+                text = shownValue,
                 style = if (scale < 1f && valueStyle.fontSize.isSp) valueStyle.scaledBy(scale) else valueStyle,
                 color = primary,
                 modifier = when {
@@ -131,13 +140,13 @@ fun ReadingCard(
                     }
                     plan != null -> Modifier.unboundedHeight()
                     else -> Modifier
-                }.fillMaxWidth(),
+                }.fillMaxWidth().then(fade),
                 onFontSizeResolved = metrics?.let { m -> { size: TextUnit -> m.resolvedFontSize = size } },
             )
         } else {
             // 原型「校准状态 · 良好」：系统字体 800，比数字小 6 sp，行高 1.4，和旁边的数字格大致等高
             Text(
-                text = value,
+                text = shownValue,
                 modifier = if (metrics != null) {
                     Modifier.reportHeight {
                         metrics.valueHeight = it
@@ -145,7 +154,7 @@ fun ReadingCard(
                         metrics.resolvedFontSize = TextUnit.Unspecified
                     }
                 } else {
-                    Modifier
+                    fade
                 },
                 style = typography.pageTitle.copy(
                     fontSize = (valueStyle.fontSize.value - 6).sp,

@@ -148,6 +148,9 @@ object ToolboxDurations {
     /** 列表项、插进版面的一块内容出现和消失时的淡入淡出。 */
     const val ItemFade = 150
 
+    /** 仪表刚有读数：表盘从停着的角度转到实际角度。 */
+    const val DialTurn = 500
+
     /** 贴屏取色：摄像头周围的一圈暗下去、亮回来。测量按它留了等待时间，改长了要一起改 `LampEngine.SETTLE`。 */
     const val LampSpot = 200
 
@@ -216,6 +219,15 @@ class ToolboxMotion(
 
     /** 读数：短过渡，130 ms，不回弹。用于频谱柱高度、电平条、刻度条游标。 */
     fun <T> readingSettle(): FiniteAnimationSpec<T> = spec(ToolboxDurations.ReadingSettle, ToolboxEasing.EaseOut)
+
+    /** 读数从没有到有、从一种内容换成另一种：旧的先淡出。平时数字跳动不用它，否则读数会慢半拍。 */
+    fun <T> valueOut(): FiniteAnimationSpec<T> = spec(ToolboxDurations.ContentFadeOut, ToolboxEasing.Ease)
+
+    /** 和 [valueOut] 成对：新的再淡入。 */
+    fun <T> valueIn(): FiniteAnimationSpec<T> = spec(ToolboxDurations.ContentFadeIn, ToolboxEasing.EaseOut)
+
+    /** 仪表刚有读数时，表盘转到实际角度：开头快，越来越慢，不回弹。之后直接跟着读数走，不再用它。 */
+    fun <T> dialTurn(): FiniteAnimationSpec<T> = spec(ToolboxDurations.DialTurn, ToolboxEasing.EaseOut)
 
     /** 底部卡片升起：上移 40 dp 并淡入，弹簧，带一点回弹。 */
     @Composable

@@ -1,6 +1,9 @@
 package dev.toolbox.feature.compass
 
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.snap
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -23,12 +26,12 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.geometry.center
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.rotate
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringArrayResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.font.FontWeight
@@ -65,11 +68,15 @@ import dev.toolbox.ui.components.SecondaryActionButton
 import dev.toolbox.ui.components.SegmentedToggle
 import dev.toolbox.ui.components.ToolActionRow
 import dev.toolbox.ui.components.ToolScaffold
+import dev.toolbox.ui.components.rememberLastNonNull
+import dev.toolbox.ui.components.rememberLongWait
+import dev.toolbox.ui.components.rememberValueSwap
 import dev.toolbox.ui.haptics.ArrivalDetector
 import dev.toolbox.ui.haptics.ArrivalHaptic
 import dev.toolbox.ui.theme.ToolboxTheme
 import dev.toolbox.ui.theme.collectAsStateWhenSettled
 import dev.toolbox.ui.theme.rememberTrajectoryValue
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
@@ -233,18 +240,21 @@ fun CompassScreen(
             return@ToolScaffold
         }
         // 磁干扰就写在表盘中间、方位名那一行（判定带回差，见 CompassMath.interference）
-        CompassStage(heading = state.heading, interference = state.interference, dialHeading = dialHeading)
+        CompassStage(state, dialHeading)
         SegmentedToggle(
             labels = listOf(stringResource(R.string.compass_magnetic_north), stringResource(R.string.compass_true_north)),
             selectedIndex = if (state.trueNorthSelected) 1 else 0,
             onSelect = onSelectNorth,
         )
         // 三张卡片始终都在。磁偏角：真北生效时是角度；正在定位、真北没能启用时写原因（六秒后回到「—」）
+        // 磁场和校准状态一打开就有读数，先空着，等久了还没有才写「—」
+        val absent = if (rememberLongWait(state.fieldMicroTesla == null)) missing else ""
         ReadingCardRow {
             ReadingCard(
                 label = stringResource(R.string.compass_field),
-                value = state.fieldMicroTesla?.let(CompassMath::formatField) ?: missing,
+                value = state.fieldMicroTesla?.let(CompassMath::formatField) ?: absent,
                 size = ReadingCardSize.Small,
+                valueKind = if (state.fieldMicroTesla != null) Unit else absent,
             )
             val notice = state.notice
             ReadingCard(
@@ -255,12 +265,15 @@ fun CompassScreen(
                 },
                 size = ReadingCardSize.Small,
                 numeric = notice == null,
+                valueKind = notice ?: (state.declination != null),
             )
+            val calibration = state.accuracy?.let { stringResource(calibrationText(it)) } ?: absent
             ReadingCard(
                 label = stringResource(R.string.compass_calibration),
-                value = state.accuracy?.let { stringResource(calibrationText(it)) } ?: missing,
+                value = calibration,
                 size = ReadingCardSize.Small,
                 numeric = false,
+                valueKind = calibration,
             )
         }
     }
@@ -272,15 +285,31 @@ fun CompassScreen(
  * 表盘每帧直接转到最新的方向角，不再加跟随动画：读数本身已经是每帧一条（ViewModel 按帧合并），
  * 再补 90 ms 的过渡只会让表盘落后于手。没有插值也就没有「走远路」的问题：359° 到 1° 是相邻两帧各画一次，
  * 中间不经过 180°。方向角暂时没有（手机竖直）时停在最后一个角度。
+ *
+ * 只有「没有方向角 → 有」时过渡一次：表盘从停着的角度转过去，方位字和数字一起淡入。还没有读数时只有一圈刻度，不写「—」。
  */
 @Composable
-private fun CompassStage(heading: Float?, interference: Boolean, dialHeading: () -> Float?) {
+private fun CompassStage(state: CompassUiState, dialHeading: () -> Float?) {
+    val interference = state.interference
+    val center = rememberSteadyCenter(state.center)
+    // 手机刚竖起来、数字正在淡出时，写的还是最后的方向角
+    val heading = rememberLastNonNull(state.heading)
+    val motion = ToolboxTheme.motion
+    val live = center == DialCenter.HEADING
+    val readingAlpha = animateFloatAsState(if (live) 1f else 0f, if (live) motion.valueIn() else motion.valueOut(), label = "compass-reading")
+    val uprightAlpha = animateFloatAsState(
+        if (center == DialCenter.UPRIGHT) 1f else 0f,
+        if (center == DialCenter.UPRIGHT) motion.valueIn() else motion.valueOut(),
+        label = "compass-upright",
+    )
+    // 0 = 停在原来的角度，1 = 跟着方向角
+    val turn = animateFloatAsState(if (live) 1f else 0f, if (live) motion.dialTurn() else snap(), label = "compass-turn")
     val category = Category.POSITION.color
     val colors = ToolboxTheme.colors
     val typography = ToolboxTheme.typography
     val directions = stringArrayResource(R.array.compass_directions)
 
-    // 最后画过的角度；只在绘制阶段读写，不是状态，不引起重组
+    // 停着时的角度（跟着方向角时就是最后画过的角度）；只在绘制阶段读写，不是状态，不引起重组
     val lastAngle = remember { FloatArray(1) }
 
     val measurer = rememberTextMeasurer()
@@ -290,9 +319,10 @@ private fun CompassStage(heading: Float?, interference: Boolean, dialHeading: ()
     val dirName = heading?.let { directions[HeadingMath.octant(it)] }
     val interferenceText = stringResource(R.string.compass_interference)
     val description = when {
-        dirName == null -> ""
-        interference -> stringResource(R.string.compass_dial_description, dirName) + "，" + interferenceText
-        else -> stringResource(R.string.compass_dial_description, dirName)
+        center == DialCenter.UPRIGHT -> stringResource(R.string.compass_no_heading)
+        center == DialCenter.EMPTY || heading == null || dirName == null -> ""
+        else -> stringResource(R.string.compass_dial_description, dirName, CompassMath.formatDial(heading)) +
+            if (interference) "，$interferenceText" else ""
     }
 
     InstrumentStage(containerColor = category.container) {
@@ -318,7 +348,12 @@ private fun CompassStage(heading: Float?, interference: Boolean, dialHeading: ()
                         measurer.measure(directions[k * 2], style)
                     }
                     onDrawBehind {
-                        val angle = dialHeading()?.let { AngleMath.normalize(it) }?.also { lastAngle[0] = it } ?: lastAngle[0]
+                        val now = dialHeading()
+                        val angle = when {
+                            now == null -> lastAngle[0]
+                            turn.value < 1f -> AngleMath.lerp(lastAngle[0], now, turn.value)
+                            else -> AngleMath.normalize(now).also { lastAngle[0] = it }
+                        }
                         rotate(degrees = -angle, pivot = c) {
                             // 72 道刻度：每 5°，每 30° 一道长的，四个正方位最长
                             for (i in 0 until 72) {
@@ -347,6 +382,7 @@ private fun CompassStage(heading: Float?, interference: Boolean, dialHeading: ()
                                     drawText(
                                         layout,
                                         topLeft = Offset(c.x - layout.size.width / 2f, top + (fontPx - layout.size.height) / 2f),
+                                        alpha = readingAlpha.value,
                                     )
                                 }
                             }
@@ -355,32 +391,66 @@ private fun CompassStage(heading: Float?, interference: Boolean, dialHeading: ()
                     }
                 },
         )
-        Column(
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(2.dp),
-            modifier = Modifier.semantics(mergeDescendants = true) { if (description.isNotEmpty()) contentDescription = description },
+        Box(
+            contentAlignment = Alignment.Center,
+            modifier = Modifier.clearAndSetSemantics { if (description.isNotEmpty()) contentDescription = description },
         ) {
-            NumericText(
-                text = heading?.let(CompassMath::formatHeading) ?: stringResource(R.string.value_missing),
-                style = typography.readingDial,
-                color = colors.ink,
-            )
-            // 这一行平时是八方位名；有磁干扰时换成警示，手机竖起来（没有方向角）时换成「放平手机」
-            val warning = interference && dirName != null
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(2.dp),
+                modifier = Modifier.graphicsLayer { alpha = readingAlpha.value },
+            ) {
+                NumericText(
+                    text = heading?.let(CompassMath::formatDial).orEmpty(),
+                    style = typography.readingDial,
+                    color = colors.ink,
+                )
+                // 这一行平时是八方位名，有磁干扰时换成警示；方位名变了直接换，换成警示才过渡
+                val line = rememberValueSwap(
+                    key = interference,
+                    value = if (interference) {
+                        stringResource(R.string.compass_interference_short) to colors.ink
+                    } else {
+                        dirName.orEmpty() to category.onContainerSecondary
+                    },
+                )
+                Text(
+                    text = line.shown.first,
+                    style = typography.cardTitle,
+                    color = line.shown.second,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier
+                        .padding(horizontal = 72.dp)
+                        .graphicsLayer { alpha = line.alpha() },
+                )
+            }
             Text(
-                text = when {
-                    dirName == null -> stringResource(R.string.compass_no_heading)
-                    interference -> stringResource(R.string.compass_interference_short)
-                    else -> dirName
-                },
-                style = typography.cardTitle,
-                color = if (warning) colors.ink else category.onContainerSecondary,
+                text = stringResource(R.string.compass_no_heading),
+                style = typography.pageTitle,
+                color = colors.ink,
                 textAlign = TextAlign.Center,
-                modifier = Modifier.padding(horizontal = 72.dp),
+                modifier = Modifier
+                    .padding(horizontal = 72.dp)
+                    .graphicsLayer { alpha = uprightAlpha.value },
             )
         }
     }
 }
+
+/**
+ * 有方向角时马上跟；没有了要持续一会儿才换：手机抬起来的一瞬间方向角会断一下，不为这个闪提示。
+ */
+@Composable
+private fun rememberSteadyCenter(center: DialCenter): DialCenter {
+    var shown by remember { mutableStateOf(center) }
+    LaunchedEffect(center) {
+        if (center != DialCenter.HEADING) delay(CENTER_LOST_MILLIS)
+        shown = center
+    }
+    return if (center == DialCenter.HEADING) center else shown
+}
+
+private const val CENTER_LOST_MILLIS = 500L
 
 /** 真北没能启用时写在「磁偏角」卡片里的短语。 */
 private fun noticeText(notice: CompassNotice): Int = when (notice) {
@@ -440,6 +510,11 @@ private fun CompassTrueNorthPreview() =
 @Preview(name = "等读数", widthDp = 390, heightDp = 844)
 @Composable
 private fun CompassWaitingPreview() = CompassPreviewFrame(CompassUiState(magRangeMicroTesla = 4912f))
+
+@Preview(name = "手机竖着", widthDp = 390, heightDp = 844)
+@Composable
+private fun CompassUprightPreview() =
+    CompassPreviewFrame(sample.copy(heading = null, upright = true))
 
 @Preview(name = "磁干扰 · 拒绝定位 · 360 dp 大字", widthDp = 360, heightDp = 900, fontScale = 1.3f)
 @Composable

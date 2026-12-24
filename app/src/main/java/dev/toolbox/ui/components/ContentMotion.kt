@@ -2,6 +2,7 @@ package dev.toolbox.ui.components
 
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.Animatable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
@@ -9,12 +10,17 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.Dp
 import dev.toolbox.ui.theme.ToolboxDimens
 import dev.toolbox.ui.theme.ToolboxMotion
 import dev.toolbox.ui.theme.ToolboxTheme
+import kotlinx.coroutines.delay
 
 /*
  * 页面里「一块内容换成另一块」「多出一块、少掉一块」的过渡，工具页共用。规格都来自 ToolboxMotion，
@@ -81,3 +87,49 @@ fun ExpandingBelow(visible: Boolean, gap: Dp = ToolboxDimens.SectionGap, content
         Box(Modifier.padding(top = gap)) { content() }
     }
 }
+
+/** [rememberValueSwap] 的结果：现在该画的内容，和它的透明度（只在绘制阶段读）。 */
+class ValueSwap<T>(val shown: T, val alpha: () -> Float)
+
+/**
+ * 一个读数「没有 ↔ 有」或者换成另一种内容时：旧的先淡出，新的再淡入。[key] 是内容的种类，同一种里数字怎么跳都直接换，不过渡。
+ *
+ * 只换内容和透明度，不加布局：读数的位置、大小由调用方占好。
+ */
+@Composable
+fun <T> rememberValueSwap(key: Any?, value: T): ValueSwap<T> {
+    val motion = ToolboxTheme.motion
+    var shownKey by remember { mutableStateOf(key) }
+    val last = remember { arrayOf<Any?>(value) }
+    if (shownKey == key) last[0] = value
+    val alpha = remember { Animatable(1f) }
+    LaunchedEffect(key) {
+        if (shownKey != key) {
+            alpha.animateTo(0f, motion.valueOut())
+            shownKey = key
+        }
+        // 淡出到一半又换回来时，从现在的透明度接着淡入
+        alpha.animateTo(1f, motion.valueIn())
+    }
+    @Suppress("UNCHECKED_CAST")
+    return ValueSwap(last[0] as T) { alpha.value }
+}
+
+/**
+ * [waiting] 是不是已经持续了一会儿。刚打开页面时读数马上就来，先写「—」再换成数字只是闪一下；
+ * 所以先空着，过了这么久还没有才写「—」。
+ */
+@Composable
+fun rememberLongWait(waiting: Boolean): Boolean {
+    var long by remember { mutableStateOf(false) }
+    LaunchedEffect(waiting) {
+        long = false
+        if (waiting) {
+            delay(LONG_WAIT_MILLIS)
+            long = true
+        }
+    }
+    return waiting && long
+}
+
+private const val LONG_WAIT_MILLIS = 1_500L

@@ -43,7 +43,7 @@ enum class CompassNotice { LOCATING, NO_LOCATION, PERMISSION_DENIED, PERMISSION_
 /**
  * 指南针的文字状态，每秒最多刷新 60 次。表盘角度另走 [CompassViewModel.dialHeading] 的轨迹，按显示帧求值，只重画不重组。
  *
- * @property heading 显示的方向角（已按模式换算成磁北或真北），平滑后、整度带回差；没有读数或手机竖直时为 null。
+ * @property heading 显示的方向角（已按模式换算成磁北或真北），平滑后、整度带回差；没有读数或手机竖直（[upright]）时为 null。
  * @property trueNorthSelected 分段切换选中「真北」（含正在定位、还没换算的时候）。
  * @property declination 真北已生效时的磁偏角（东偏为正）；其余时候「磁偏角」一格是「—」。
  * @property skyViewSupported 本机支持卫星天空图（有卫星定位硬件）；不支持时「卫星天空图」按钮不可用。
@@ -62,9 +62,21 @@ data class CompassUiState(
     val skyViewSupported: Boolean = true,
     /** 显示「附近有磁干扰」：磁场强度出了正常范围，带回差（[CompassMath.interference]）。 */
     val interference: Boolean = false,
+    /** 有读数，但手机竖着，算不出方向角。 */
+    val upright: Boolean = false,
 ) {
     val available: Boolean get() = magnetometerPresent && headingSource != HeadingSource.NONE
+
+    internal val center: DialCenter
+        get() = when {
+            heading != null -> DialCenter.HEADING
+            upright -> DialCenter.UPRIGHT
+            else -> DialCenter.EMPTY
+        }
 }
+
+/** 表盘中间写什么。[EMPTY]：还没有读数，空着。 */
+internal enum class DialCenter { EMPTY, HEADING, UPRIGHT }
 
 /**
  * @param skyViewSupported 本机是否支持卫星天空图，由页面按 [dev.toolbox.core.source.HardwareInventory] 给出。
@@ -237,6 +249,7 @@ class CompassViewModel(
             fieldMicroTesla = field,
             interference = interfering,
             accuracy = s?.state?.accuracy,
+            upright = s?.state?.upright == true,
             trueNorthSelected = c.trueNorthSelected,
             declination = c.appliedDeclination,
             notice = c.notice,

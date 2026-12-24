@@ -2,6 +2,7 @@ package dev.toolbox.feature.compass
 
 import dev.toolbox.core.source.SensorAccuracy
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -53,5 +54,29 @@ class CompassSmootherTest {
         assertNotNull(h)
         assertTrue(h!! >= 0f && h < 360f)
         assertEquals(50f, s.at(ms(10)).fieldMicroTesla!!, 1e-4f)
+    }
+
+    @Test
+    fun `waiting for the first heading is not mistaken for an upright phone`() {
+        val smoother = CompassSmoother(fromVectors = false)
+        // 磁力计先到、旋转向量还没来：没有方向角，但不能说手机竖着
+        val early = smoother.update(CompassInput.Field(floatArrayOf(30f, 0f, -40f), SensorAccuracy.HIGH), ms(0))!!
+        assertNull(early.heading)
+        assertFalse(early.upright)
+        assertTrue(smoother.update(CompassInput.Heading(null), ms(10))!!.upright)
+        assertFalse(smoother.update(CompassInput.Heading(90f), ms(20))!!.upright)
+        // 退路算法只来了一个传感器时也一样；一上来就竖着要认得出来
+        assertNull(CompassSmoother(fromVectors = true).update(CompassInput.Gravity(floatArrayOf(0f, 9.81f, 0f)), ms(0)))
+        assertTrue(CompassSmoother(fromVectors = false).update(CompassInput.Heading(null), ms(0))!!.upright)
+    }
+
+    @Test
+    fun `the dial centre stays empty until something is known`() {
+        assertEquals(DialCenter.EMPTY, CompassUiState().center)
+        assertEquals(DialCenter.EMPTY, CompassUiState(fieldMicroTesla = 48f).center)
+        assertEquals(DialCenter.UPRIGHT, CompassUiState(upright = true).center)
+        assertEquals(DialCenter.HEADING, CompassUiState(heading = 3f).center)
+        assertEquals("0", CompassMath.formatDial(359.7f))
+        assertEquals("241", CompassMath.formatDial(241.2f))
     }
 }
