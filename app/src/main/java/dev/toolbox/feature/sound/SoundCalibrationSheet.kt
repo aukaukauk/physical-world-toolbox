@@ -1,30 +1,17 @@
 package dev.toolbox.feature.sound
 
-import androidx.activity.compose.BackHandler
-import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.animateContentSize
-import androidx.compose.animation.core.animate
 import androidx.compose.foundation.background
-import androidx.compose.foundation.gestures.Orientation
-import androidx.compose.foundation.gestures.detectTapGestures
-import androidx.compose.foundation.gestures.draggable
-import androidx.compose.foundation.gestures.rememberDraggableState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.layout.windowInsetsPadding
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
@@ -33,7 +20,6 @@ import androidx.compose.foundation.text.input.TextFieldBuffer
 import androidx.compose.foundation.text.input.TextFieldLineLimits
 import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -41,62 +27,41 @@ import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
-import androidx.compose.runtime.mutableFloatStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.rememberUpdatedState
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.CornerRadius
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.SolidColor
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
-import androidx.compose.ui.input.nestedscroll.NestedScrollSource
-import androidx.compose.ui.input.nestedscroll.nestedScroll
-import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.layout.onSizeChanged
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
-import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
-import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.progressBarRangeInfo
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
-import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
 import dev.toolbox.R
 import dev.toolbox.core.catalog.Category
 import dev.toolbox.core.source.audio.MicAudioSource
 import dev.toolbox.ui.color
 import dev.toolbox.ui.components.ChipTone
-import dev.toolbox.ui.components.CircleIconButton
 import dev.toolbox.ui.components.HeroReading
 import dev.toolbox.ui.components.NumericText
+import dev.toolbox.ui.components.SheetButton
 import dev.toolbox.ui.components.StatusChip
+import dev.toolbox.ui.components.ToolSheet
 import dev.toolbox.ui.components.ToolboxIcons
 import dev.toolbox.ui.components.pressable
-import dev.toolbox.ui.components.scrollEdgeFade
-import dev.toolbox.ui.theme.ToolboxMotion
 import dev.toolbox.ui.theme.ToolboxTheme
-import dev.toolbox.ui.theme.headingLineBreak
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Job
-import kotlinx.coroutines.launch
 import java.util.Locale
 import kotlin.math.abs
 
@@ -157,14 +122,8 @@ class CalibrationActions(
 }
 
 /**
- * 校准卡：和说明卡（`InfoSheet`）同一个样子和手感。从底部升起的深色卡片，离屏幕边缘 12 dp，圆角 32，
- * 升起带一点回弹（`sheetEnter`）；往下拖跟着手指走，松手时甩得够快或拖过卡片高度的四分之一就关掉，否则弹回；
- * 点卡片外面、按返回键、点关闭按钮也关。内容太长（大字体、键盘弹出）时卡片内部滚动，滚到顶以后再往下拖才拖卡片。
- *
- * `InfoSheet` 只收文字行，这里要放按钮和输入框，所以按它的零件另搭了一份，拖动的处理和它一样。
+ * 校准卡：外壳和手感用共用的 [ToolSheet]，和说明卡一样。
  * 深色底上的按钮：主操作用分类色底 + 深字（和关闭按钮一样），次要操作白底深字，不可用时深灰底（`trackOnInk`）。
- *
- * 要放在铺满整屏的容器里（`ToolScaffold` 的 overlay），自己处理系统栏和键盘的避让。
  */
 @Composable
 fun SoundCalibrationSheet(
@@ -174,96 +133,21 @@ fun SoundCalibrationSheet(
     actions: CalibrationActions,
     modifier: Modifier = Modifier,
 ) {
-    val motion = ToolboxTheme.motion
-    Box(modifier.fillMaxSize()) {
-        if (visible) {
-            BackHandler(onBack = onDismiss)
-            // 卡片外的透明层：点一下关闭，同时挡住后面页面的点击（和说明卡一样，不加遮罩颜色）
-            Box(
-                Modifier
-                    .fillMaxSize()
-                    .clearAndSetSemantics { }
-                    .pointerInput(onDismiss) { detectTapGestures { onDismiss() } },
-            )
-        }
-        AnimatedVisibility(
-            visible = visible,
-            enter = motion.sheetEnter(),
-            exit = motion.sheetExit(),
-            modifier = Modifier
-                .align(Alignment.BottomCenter)
-                // safeDrawing 含键盘：输参照读数时卡片整个让到键盘上方
-                .windowInsetsPadding(WindowInsets.safeDrawing)
-                .padding(12.dp),
-        ) {
-            CalibrationCard(onDismiss, state, actions)
-        }
-    }
-}
-
-@Composable
-private fun CalibrationCard(onDismiss: () -> Unit, state: CalibrationSheetState, actions: CalibrationActions) {
-    val colors = ToolboxTheme.colors
-    val typography = ToolboxTheme.typography
-    val motion = ToolboxTheme.motion
-    val accent = Category.SOUND.color.container
-    val scope = rememberCoroutineScope()
-    val focus = LocalFocusManager.current
-    val dismissVelocity = with(LocalDensity.current) { DismissVelocity.toPx() }
-    val currentOnDismiss by rememberUpdatedState(onDismiss)
-    val drag = remember(scope, motion, dismissVelocity) {
-        CalibrationSheetDrag(scope, motion, dismissVelocity) { currentOnDismiss() }
-    }
-    val title = stringResource(R.string.sound_cal_title)
     val step = state.compare
-    val scroll = rememberScrollState()
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .onSizeChanged { drag.height = it.height }
-            // 只在绘制阶段读拖动距离：拖的时候不重组
-            .graphicsLayer { translationY = drag.offset }
-            .clip(ToolboxTheme.shapes.sheet)
-            .background(colors.inkFill)
-            // 吃掉卡片上的点击（免得落到后面的透明层把卡片关掉）；点空白处收起键盘
-            .pointerInput(Unit) { detectTapGestures { focus.clearFocus() } }
-            .nestedScroll(drag)
-            .draggable(
-                state = rememberDraggableState { delta -> drag.dragBy(delta) },
-                orientation = Orientation.Vertical,
-                onDragStopped = { velocity -> drag.release(velocity) },
-            )
-            .semantics { paneTitle = title }
-            // 和说明卡一样：大字体下内容要滚时，滚上去的部分在卡片上沿淡进深色底
-            .scrollEdgeFade(scroll, colors.inkFill)
-            .verticalScroll(scroll)
-            .animateContentSize(motion.control())
-            .padding(22.dp),
-        verticalArrangement = Arrangement.spacedBy(18.dp),
+    ToolSheet(
+        visible = visible,
+        onDismiss = onDismiss,
+        accentColor = Category.SOUND.color.container,
+        title = stringResource(R.string.sound_cal_title),
+        closeContentDescription = stringResource(R.string.sound_cal_close),
+        modifier = modifier,
+        contentGap = 18.dp,
     ) {
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Text(
-                text = title,
-                style = typography.sheetTitle.headingLineBreak(),
-                color = colors.onInk,
-                modifier = Modifier
-                    .weight(1f)
-                    .semantics { heading() },
-            )
-            CircleIconButton(
-                icon = ToolboxIcons.Close,
-                onClick = onDismiss,
-                contentDescription = stringResource(R.string.sound_cal_close),
-                containerColor = accent,
-                contentColor = colors.ink,
-                size = 44.dp,
-            )
-        }
         LiveReading(state.levelText, state.clipping, state.noSignal)
         when (step) {
             CompareStep.Idle -> {
                 Instructions()
-                SheetButton(
+                SoundSheetButton(
                     text = stringResource(R.string.sound_cal_compare),
                     onClick = actions.onCompare,
                     primary = true,
@@ -378,7 +262,7 @@ private fun MeasuringBlock(progress: Float, secondsLeft: Int, onCancel: () -> Un
                     )
                 },
         )
-        SheetButton(
+        SoundSheetButton(
             text = stringResource(R.string.sound_cal_cancel),
             onClick = onCancel,
             primary = false,
@@ -492,14 +376,14 @@ private fun ReferenceEntry(measuredDb: Float, nominalDb: Float, onApply: (Float)
             modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
         )
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            SheetButton(
+            SoundSheetButton(
                 text = stringResource(R.string.sound_cal_apply),
                 onClick = apply,
                 primary = true,
                 enabled = reference != null,
                 modifier = Modifier.weight(1f),
             )
-            SheetButton(
+            SoundSheetButton(
                 text = stringResource(R.string.sound_cal_cancel),
                 onClick = onCancel,
                 primary = false,
@@ -561,7 +445,7 @@ private fun OffsetBlock(offsetDb: Float, enabled: Boolean, onNudge: (Float) -> U
                 onClick = { onNudge(step) },
             )
         }
-        SheetButton(
+        SoundSheetButton(
             text = stringResource(R.string.sound_cal_reset),
             onClick = onReset,
             primary = false,
@@ -592,36 +476,10 @@ private fun SourceLine(source: MicAudioSource, userOffsetDb: Float) {
     )
 }
 
-/**
- * 深色卡片上的胶囊按钮，高 52（可点区域 ≥ 48）：[primary] 是分类色底深字，否则白底深字；不可用时深灰底、浅灰字。
- */
+/** 分类色的 [SheetButton]。 */
 @Composable
-private fun SheetButton(text: String, onClick: () -> Unit, primary: Boolean, modifier: Modifier = Modifier, enabled: Boolean = true) {
-    val colors = ToolboxTheme.colors
-    val motion = ToolboxTheme.motion
-    val accent = Category.SOUND.color.container
-    val bg by animateColorAsState(
-        targetValue = when {
-            !enabled -> colors.trackOnInk
-            primary -> accent
-            else -> colors.card
-        },
-        animationSpec = motion.controlColor(),
-        label = "sheet-button-bg",
-    )
-    val fg by animateColorAsState(if (enabled) colors.ink else colors.onInkSecondary, motion.controlColor(), label = "sheet-button-fg")
-    Box(
-        modifier = modifier
-            .heightIn(min = 52.dp)
-            .pressable(enabled = enabled, onClick = onClick)
-            .clip(ToolboxTheme.shapes.pill)
-            .background(bg)
-            .padding(horizontal = 18.dp, vertical = 10.dp),
-        contentAlignment = Alignment.Center,
-    ) {
-        Text(text = text, style = ToolboxTheme.typography.secondaryButton, color = fg, textAlign = TextAlign.Center)
-    }
-}
+private fun SoundSheetButton(text: String, onClick: () -> Unit, primary: Boolean, modifier: Modifier = Modifier, enabled: Boolean = true) =
+    SheetButton(text, onClick, Category.SOUND.color.container, primary, modifier, enabled)
 
 /** 参照读数的步进胶囊（「−1」「+0.1」…）：白底深字，高 48。 */
 @Composable
@@ -684,68 +542,6 @@ internal fun formatOffset(db: Float): String {
         else -> digits
     }
 }
-
-/**
- * 卡片往下拖：[offset] 跟着手指（只能往下），松手时按速度和距离决定关掉还是弹回。
- * 同时是卡片内容滚动的 [NestedScrollConnection]：内容滚到顶以后剩下的下拉交给卡片，卡片被拖下去时上推先把卡片推回去。
- * 和 `InfoSheet` 里的同一套规则（那边是私有的）。
- */
-@Stable
-private class CalibrationSheetDrag(
-    private val scope: CoroutineScope,
-    private val motion: ToolboxMotion,
-    private val dismissVelocity: Float,
-    private val onDismiss: () -> Unit,
-) : NestedScrollConnection {
-
-    /** 卡片往下移了多少（px）。 */
-    var offset by mutableFloatStateOf(0f)
-        private set
-
-    /** 卡片高度（px）。 */
-    var height = 0
-
-    private var settling: Job? = null
-
-    fun dragBy(delta: Float): Float {
-        settling?.cancel()
-        val next = (offset + delta).coerceAtLeast(0f)
-        val used = next - offset
-        offset = next
-        return used
-    }
-
-    fun release(velocity: Float) {
-        if (offset <= 0f) return
-        val dismiss = velocity > dismissVelocity || (velocity > -dismissVelocity && offset > height * DismissFraction)
-        if (dismiss) onDismiss()
-        val target = if (dismiss) height.toFloat() else 0f
-        settling?.cancel()
-        settling = scope.launch {
-            animate(offset, target, initialVelocity = velocity, animationSpec = motion.sheetSettle()) { value, _ ->
-                offset = value
-            }
-        }
-    }
-
-    override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset =
-        if (source == NestedScrollSource.UserInput && available.y < 0f && offset > 0f) Offset(0f, dragBy(available.y)) else Offset.Zero
-
-    override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset =
-        if (source == NestedScrollSource.UserInput && available.y > 0f) Offset(0f, dragBy(available.y)) else Offset.Zero
-
-    override suspend fun onPreFling(available: Velocity): Velocity {
-        if (offset <= 0f) return Velocity.Zero
-        release(available.y)
-        return available
-    }
-}
-
-/** 拖过卡片高度的这个比例，松手就关掉（同说明卡）。 */
-private const val DismissFraction = 0.25f
-
-/** 往下甩的速度超过这个就关掉（同说明卡）。 */
-private val DismissVelocity = 900.dp
 
 // ---- 预览 ----
 

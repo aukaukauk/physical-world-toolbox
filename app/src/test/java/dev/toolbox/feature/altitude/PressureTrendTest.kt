@@ -118,4 +118,14 @@ class PressureTrendTest {
         assertEquals(2.5, AltitudeLogic.median(listOf(10.0, 1.0, 3.0, 2.0))!!, 0.0)
         assertNull(AltitudeLogic.median(emptyList()))
     }
+
+    @Test
+    fun `recent history is fine grained and long history coarse`() {
+        val h = TrendHistory()
+        for (s in 0..60) h.add(s * 1_000_000_000L, 1013f)
+        assertTrue(h.snapshot().size >= 60)
+        for (s in 61..1_200) h.add(s * 1_000_000_000L, 1013f)
+        assertTrue(h.snapshot().size in 110..130)
+        assertTrue(h.snapshot().spanMillis > 1_100_000)
+    }
 }

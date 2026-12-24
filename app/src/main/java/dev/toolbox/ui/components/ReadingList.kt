@@ -63,7 +63,6 @@ fun ReadingList(modifier: Modifier = Modifier, content: @Composable ColumnScope.
  * @param numeric 数值是数字；为 false 时是一句话（「信号丢失」），用普通标题字。
  * @param first 第一行上面没有分隔线。
  * @param onClick 不为 null 时整行可以点，右边多一个箭头。
- * @param trailing 放在数值右边的小按钮（「归零」），和 [onClick] 不同时用。
  */
 @Composable
 fun ReadingRow(
@@ -76,7 +75,6 @@ fun ReadingRow(
     first: Boolean = false,
     enabled: Boolean = true,
     onClick: (() -> Unit)? = null,
-    trailing: (@Composable () -> Unit)? = null,
 ) {
     val colors = ToolboxTheme.colors
     val typography = ToolboxTheme.typography
@@ -110,10 +108,6 @@ fun ReadingRow(
             Spacer(Modifier.width(8.dp))
             RowChevron(Modifier.graphicsLayer { rotationZ = -90f })
         }
-        if (trailing != null) {
-            Spacer(Modifier.width(10.dp))
-            trailing()
-        }
     }
 }
 
@@ -122,18 +116,10 @@ private data class RowValue(val text: String, val unit: String?, val numeric: Bo
 /**
  * [ReadingList] 最后一行「更多」：点一下在下面展开次要的几行（[content]），再点收起。
  *
- * @param value 右边箭头前的一句话（「未校准」），换了内容时淡入淡出。
  * @param stateText 读屏念的现在是展开还是收起。
  */
 @Composable
-fun ReadingListMore(
-    label: String,
-    stateText: String,
-    expanded: Boolean,
-    onToggle: () -> Unit,
-    value: String = "",
-    content: @Composable ColumnScope.() -> Unit,
-) {
+fun ReadingListMore(label: String, stateText: String, expanded: Boolean, onToggle: () -> Unit, content: @Composable ColumnScope.() -> Unit) {
     val motion = ToolboxTheme.motion
     val turn = animateFloatAsState(if (expanded) -180f else 0f, motion.control(), label = "more-chevron")
     ListLine(
@@ -143,17 +129,7 @@ fun ReadingListMore(
             .pressable(role = Role.Button, onClick = onToggle)
             .semantics { stateDescription = stateText },
     ) {
-        val swap = rememberValueSwap(value, value)
-        Text(
-            swap.shown,
-            style = ToolboxTheme.typography.cardTitle,
-            color = ToolboxTheme.colors.ink,
-            textAlign = TextAlign.End,
-            modifier = Modifier
-                .weight(1f)
-                .graphicsLayer { alpha = swap.alpha() },
-        )
-        Spacer(Modifier.width(8.dp))
+        Spacer(Modifier.weight(1f))
         RowChevron(Modifier.graphicsLayer { rotationZ = turn.value })
     }
     AnimatedVisibility(visible = expanded, enter = motion.expandEnter(), exit = motion.collapseExit()) {
