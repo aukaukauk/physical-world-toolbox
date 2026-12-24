@@ -37,6 +37,7 @@ import kotlin.math.ceil
 import kotlin.math.floor
 import kotlin.math.max
 import kotlin.math.min
+import kotlin.math.roundToInt
 
 /** 读数卡里数字的大小，对应原型里的三种用法。 */
 enum class ReadingCardSize {
@@ -210,12 +211,15 @@ internal val LabelLineStyle = LineHeightStyle(
  * 读数跟着整排缩小以后的行高是按这一排自己的密度和字体倍数换成像素估的，只会估高、不会估矮，最后一行说明不会被挤。
  *
  * @param uniformValues 为 false 时各格读数各缩各的，只做标签对齐。
+ * @param lastShare 最后一格露出多少，0 到 1，在测量时读：0 时这一排就像没有它，前面几格分满整排；变到 1 的过程中前面几格收窄，
+ *   它从右边滑进来并淡入。给「有时才有」的一格做过渡用，至少要有两格。
  */
 @Composable
 fun ReadingCardRow(
     modifier: Modifier = Modifier,
     spacing: Dp = ToolboxDimens.GridGap,
     uniformValues: Boolean = true,
+    lastShare: () -> Float = { 1f },
     content: @Composable () -> Unit,
 ) {
     val slots = remember { RowSlots() }
@@ -226,27 +230,50 @@ fun ReadingCardRow(
         val totalWidth = if (constraints.hasBoundedWidth) constraints.maxWidth else constraints.minWidth
         val probes = subcompose(RowSlot.Measure, slots.measure(content))
         if (probes.isEmpty()) return@SubcomposeLayout layout(0, 0) {}
-        val cellWidth = ((totalWidth - gap * (probes.size - 1)) / probes.size).coerceAtLeast(0)
-        val items = probes.map { probe ->
+        val count = probes.size
+        val share = if (count > 1) lastShare().coerceIn(0f, 1f) else 1f
+        val cellWidth = ((totalWidth - gap * (count - 1)) / count).coerceAtLeast(0)
+        val leadingWidth = leadingCellWidth(totalWidth, gap, count, share)
+        val items = probes.mapIndexed { i, probe ->
+            val probeWidth = if (i < count - 1) leadingWidth else cellWidth
             // 先量：读数卡在测量时才把标签、读数的高度写进 metrics
-            val height = probe.measure(Constraints(minWidth = cellWidth, maxWidth = cellWidth)).height
+            val height = probe.measure(Constraints(minWidth = probeWidth, maxWidth = probeWidth)).height
             when (val metrics = probe.layoutId) {
                 is ReadingCardMetrics -> ReadingRowItem.Card(height, metrics.labelHeight, metrics.valueHeight, metrics.valueFont())
                 else -> ReadingRowItem.Other(height)
             }
         }
-        val plan = readingRowPlan(items, uniformValues, ValueScaleFloor, spToPx)
+        val full = readingRowPlan(items, uniformValues, ValueScaleFloor, spToPx)
+        val plan = if (share >= 1f) {
+            full
+        } else {
+            // 最后一格比别的高时，整排高度也跟着过渡
+            val without = readingRowPlan(items.dropLast(1), uniformValues, ValueScaleFloor, spToPx)
+            if (share <= 0f) without else full.copy(height = without.height + ((full.height - without.height) * share).roundToInt())
+        }
         val height = plan.height
             .coerceIn(constraints.minHeight, if (constraints.hasBoundedHeight) constraints.maxHeight else Int.MAX_VALUE)
-        val placeables = subcompose(RowSlot.Place, slots.place(content, plan)).map { it.measure(Constraints.fixed(cellWidth, height)) }
+        val shown = subcompose(RowSlot.Place, slots.place(content, plan)).let { if (share <= 0f) it.dropLast(1) else it }
+        val placeables = shown.mapIndexed { i, it -> it.measure(Constraints.fixed(if (i < count - 1) leadingWidth else cellWidth, height)) }
         layout(totalWidth, height) {
             var x = 0
-            placeables.forEach {
-                it.placeRelative(x, 0)
-                x += cellWidth + gap
+            placeables.forEachIndexed { i, it ->
+                if (i == count - 1 && share < 1f) it.placeRelativeWithLayer(x, 0) { alpha = share } else it.placeRelative(x, 0)
+                x += leadingWidth + gap
             }
         }
     }
+}
+
+/**
+ * [ReadingCardRow] 里除最后一格以外每格多宽，像素。[share] 是最后一格露出多少：1 时各格均分，0 时前面几格分满整排，
+ * 中间按最后一格（连同它前面的间距）占掉的宽度算。
+ */
+internal fun leadingCellWidth(total: Int, gap: Int, count: Int, share: Float): Int {
+    val even = ((total - gap * (count - 1)) / count).coerceAtLeast(0)
+    if (count < 2 || share >= 1f) return even
+    val taken = ((even + gap) * share).roundToInt()
+    return ((total - taken - gap * (count - 2)) / (count - 1)).coerceAtLeast(0)
 }
 
 private enum class RowSlot { Measure, Place }
@@ -487,6 +514,22 @@ private fun ReadingCardPreview() {
                 ReadingCard("照度计", "318", caption = "lx", onClick = {})
                 ReadingCard("水平仪", "0.6°", caption = "倾角", onClick = {})
                 ReadingCard("指南针", "247°", caption = "西南", onClick = {})
+            }
+        }
+    }
+}
+
+@Preview(name = "最后一格滑进来", widthDp = 360, backgroundColor = 0xFFF4F2EE, showBackground = true)
+@Composable
+private fun ReadingCardRowSharePreview() {
+    ToolboxTheme(reducedMotion = true) {
+        Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+            listOf(0f, 0.3f, 0.7f, 1f).forEach { share ->
+                ReadingCardRow(lastShare = { share }) {
+                    ReadingCard("磁场 μT", "47.3", size = ReadingCardSize.Small)
+                    ReadingCard("校准状态", "良好", size = ReadingCardSize.Small, numeric = false)
+                    ReadingCard("磁偏角", "−5.8°", size = ReadingCardSize.Small)
+                }
             }
         }
     }

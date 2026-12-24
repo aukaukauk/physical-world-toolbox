@@ -165,7 +165,7 @@ private const val SETTINGS_LEAVE_TIMEOUT_MILLIS = 3_000L
 /**
  * 指南针页面，只收状态。
  *
- * @param dialHeading 表盘角度（显示的方向角），每帧可能都不同；只在绘制阶段调用。
+ * @param dialHeading 磁北方向角，每帧可能都不同；只在绘制阶段调用。真北时表盘自己加上 [CompassUiState.declination]。
  * @param onSelectNorth 0 = 磁北，1 = 真北。
  */
 @Composable
@@ -181,7 +181,6 @@ fun CompassScreen(
     var showInfo by rememberSaveable { mutableStateOf(false) }
     val category = Category.POSITION.color
     val colors = ToolboxTheme.colors
-    val missing = stringResource(R.string.value_missing)
     // 读数走到正北（显示 0°）的那一刻轻轻一下；偏开 5° 以上才重新上膛，报出后 0.4 s 内的抖动（马达线圈对磁力计的影响）不算离开
     val northDetector = remember { ArrivalDetector(crossWindow = CompassMath.NORTH_CROSS_WINDOW_DEGREES) }
     ArrivalHaptic(
@@ -246,38 +245,62 @@ fun CompassScreen(
             selectedIndex = if (state.trueNorthSelected) 1 else 0,
             onSelect = onSelectNorth,
         )
-        // 三张卡片始终都在。磁偏角：真北生效时是角度；正在定位、真北没能启用时写原因（六秒后回到「—」）
-        // 磁场和校准状态一打开就有读数，先空着，等久了还没有才写「—」
-        val absent = if (rememberLongWait(state.fieldMicroTesla == null)) missing else ""
-        ReadingCardRow {
-            ReadingCard(
-                label = stringResource(R.string.compass_field),
-                value = state.fieldMicroTesla?.let(CompassMath::formatField) ?: absent,
-                size = ReadingCardSize.Small,
-                valueKind = if (state.fieldMicroTesla != null) Unit else absent,
-            )
-            val notice = state.notice
-            ReadingCard(
-                label = stringResource(R.string.compass_declination),
-                value = when {
-                    notice != null -> stringResource(noticeText(notice))
-                    else -> state.declination?.let(CompassMath::formatDeclination) ?: missing
-                },
-                size = ReadingCardSize.Small,
-                numeric = notice == null,
-                valueKind = notice ?: (state.declination != null),
-            )
-            val calibration = state.accuracy?.let { stringResource(calibrationText(it)) } ?: absent
-            ReadingCard(
-                label = stringResource(R.string.compass_calibration),
-                value = calibration,
-                size = ReadingCardSize.Small,
-                numeric = false,
-                valueKind = calibration,
-            )
-        }
+        CompassCards(state)
     }
 }
+
+/**
+ * 磁场、校准状态；选了真北再多一张磁偏角（磁北用不上它），前两张收窄、它从右边滑进来，切回磁北时反过来。
+ * 真北没能启用时，原因也写在磁偏角这张里，几秒后收走。
+ */
+@Composable
+private fun CompassCards(state: CompassUiState) {
+    val missing = stringResource(R.string.value_missing)
+    // 磁场和校准状态一打开就有读数，先空着，等久了还没有才写「—」
+    val absent = if (rememberLongWait(state.fieldMicroTesla == null)) missing else ""
+    val notice = state.notice
+    // 定位往往很快，先空着，久了才写「定位中」
+    val locating = notice == CompassNotice.LOCATING
+    val longLocating = rememberLongWait(locating)
+    val declination = when {
+        locating && !longLocating -> DeclinationText("", numeric = true, kind = "")
+        notice != null -> DeclinationText(stringResource(noticeText(notice)), numeric = false, kind = notice)
+        else -> state.declination?.let { DeclinationText(CompassMath.formatDeclination(it), numeric = true, kind = Unit) }
+    }
+    // 收走的过程中写的还是最后的内容
+    val shown = rememberLastNonNull(declination) ?: DeclinationText("", numeric = true, kind = "")
+    val share = animateFloatAsState(
+        if (state.trueNorthSelected || notice != null) 1f else 0f,
+        ToolboxTheme.motion.layoutChange(),
+        label = "compass-declination",
+    )
+    ReadingCardRow(lastShare = { share.value }) {
+        ReadingCard(
+            label = stringResource(R.string.compass_field),
+            value = state.fieldMicroTesla?.let(CompassMath::formatField) ?: absent,
+            size = ReadingCardSize.Small,
+            valueKind = if (state.fieldMicroTesla != null) Unit else absent,
+        )
+        val calibration = state.accuracy?.let { stringResource(calibrationText(it)) } ?: absent
+        ReadingCard(
+            label = stringResource(R.string.compass_calibration),
+            value = calibration,
+            size = ReadingCardSize.Small,
+            numeric = false,
+            valueKind = calibration,
+        )
+        ReadingCard(
+            label = stringResource(R.string.compass_declination),
+            value = shown.text,
+            size = ReadingCardSize.Small,
+            numeric = shown.numeric,
+            valueKind = shown.kind,
+        )
+    }
+}
+
+/** 磁偏角这张卡写什么；[kind] 变了才过渡。 */
+private data class DeclinationText(val text: String, val numeric: Boolean, val kind: Any)
 
 /**
  * 正方形仪表区：表盘在固定的指针下面转，中间是方向角和八方位名称。
@@ -304,6 +327,8 @@ private fun CompassStage(state: CompassUiState, dialHeading: () -> Float?) {
     )
     // 0 = 停在原来的角度，1 = 跟着方向角
     val turn = animateFloatAsState(if (live) 1f else 0f, if (live) motion.dialTurn() else snap(), label = "compass-turn")
+    // 切换磁北、真北时表盘转过这几度，不跳
+    val declination = animateFloatAsState(state.declination ?: 0f, motion.dialTurn(), label = "compass-north")
     val category = Category.POSITION.color
     val colors = ToolboxTheme.colors
     val typography = ToolboxTheme.typography
@@ -348,7 +373,7 @@ private fun CompassStage(state: CompassUiState, dialHeading: () -> Float?) {
                         measurer.measure(directions[k * 2], style)
                     }
                     onDrawBehind {
-                        val now = dialHeading()
+                        val now = dialHeading()?.let { it + declination.value }
                         val angle = when {
                             now == null -> lastAngle[0]
                             turn.value < 1f -> AngleMath.lerp(lastAngle[0], now, turn.value)
@@ -492,7 +517,7 @@ private fun compassInfoRows(rangeMicroTesla: Float?, source: HeadingSource): Lis
 @Composable
 private fun CompassPreviewFrame(state: CompassUiState) {
     ToolboxTheme(reducedMotion = true) {
-        CompassScreen(state, dialHeading = { state.heading }, onBack = {}, onSelectNorth = {}, onToggleHold = {}, onSkyView = {})
+        CompassScreen(state, dialHeading = { state.heading?.let { it - (state.declination ?: 0f) } }, onBack = {}, onSelectNorth = {}, onToggleHold = {}, onSkyView = {})
     }
 }
 
