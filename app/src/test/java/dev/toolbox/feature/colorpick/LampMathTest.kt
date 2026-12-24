@@ -63,6 +63,13 @@ class LampMathTest {
     }
 
     @Test
+    fun `calibration with the paper arriving half way is refused`() {
+        val bare = round(nothing)
+        val late = round(paper).let { LampRound(FloatArray(CHANNELS) { c -> bare.white[c] * 1.6f }, it.red, it.green, it.blue) }
+        assertNull(LampCalibration.of(bare, late))
+    }
+
+    @Test
     fun `calibration without paper is refused`() {
         assertNull(LampCalibration.of(round(nothing), round(nothing)))
         assertNull(LampCalibration.of(round(nothing), round(floatArrayOf(0.1f, 0.1f, 0.1f))))

@@ -13,6 +13,7 @@
     <string name="screencolor_calibrating">正在校准\n先别动</string>
     <string name="screencolor_ready">把东西贴在\n屏幕最上沿</string>
     <string name="screencolor_ready_loose">没贴紧\n再贴一次</string>
+    <string name="screencolor_shifted">屏幕亮度变了\n再贴一次</string>
     <string name="screencolor_remove_paper">校准好了\n把白纸拿开</string>
     <string name="screencolor_unreadable">光线传感器\n没有读数</string>
 
@@ -26,5 +27,5 @@
     <string name="screencolor_info_what">贴在屏幕最上沿的东西本身的颜色。屏幕发白光照亮它，屏下的光线传感器读反射回来的光，摄像头周围再暗一下，减掉房间里的光。不用相机。</string>
     <string name="screencolor_info_range">以校准用的白纸为白，给出 HEX、RGB、HSL 和最接近的色名。测的是上沿一小块的平均颜色，花纹会混在一起。</string>
     <string name="screencolor_info_error">白纸偏黄、偏蓝，结果会跟着偏。东西没贴紧、颜色很深时偏差较大。换了贴膜后需要重新校准。</string>
-    <string name="screencolor_info_failure">透明、反光、凹凸不平的东西；荧光色会比白纸还亮，只能按最亮的颜色显示。测的时候屏幕调到最亮。</string>
+    <string name="screencolor_info_failure">透明、反光、凹凸不平的东西；荧光色会比白纸还亮，只能按最亮的颜色显示。测的时候屏幕会调亮。</string>
 </resources>

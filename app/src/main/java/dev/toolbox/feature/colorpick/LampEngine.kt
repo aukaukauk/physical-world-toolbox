@@ -4,7 +4,7 @@ import kotlin.math.abs
 
 /** 测量走到哪一步。 */
 internal enum class LampStep {
-    /** 屏幕刚调到最亮，等亮度爬升完。 */
+    /** 屏幕刚调亮，等亮度爬升完。 */
     WARMUP,
 
     /** 空着黑一下，量出屏幕这次有多亮。 */
@@ -13,7 +13,7 @@ internal enum class LampStep {
     /** 量亮度时屏幕上盖着东西：等它拿开，再量一次。 */
     CLEAR,
 
-    /** 校准「空着」：黑、红、绿、蓝各亮一下。 */
+    /** 校准「空着」：黑、红、绿、蓝、白各亮一下。 */
     CALIBRATE_BARE,
 
     /** 等白纸贴上来。 */
@@ -25,11 +25,14 @@ internal enum class LampStep {
     /** 等东西贴上来。 */
     READY,
 
-    /** 黑一下，量东西的颜色。 */
+    /** 暗一下再亮回来，量东西的颜色。 */
     FLASH,
 
     /** 颜色出来了，正铺满屏幕；等东西拿开。 */
     SHOW,
+
+    /** 东西拿开了，颜色先不收：摄像头周围亮一下白光，看亮度和量的时候还一不一样。 */
+    CHECK,
 
     /** 看结果，灯不用亮。 */
     REST,
@@ -38,9 +41,11 @@ internal enum class LampStep {
 /**
  * 贴屏取色的流程，纯计算：喂给它读数和时间，它决定屏幕该亮什么（[lamp]）、走到哪一步（[step]）。
  *
- * 屏幕平时亮白光，东西贴上来读数会变；变了又稳住，就把传感器上面那一圈暗一下（量房间的光），用黑之前的白光减掉它算颜色。
+ * 屏幕平时亮白光，东西贴上来读数会变；变了又稳住，就把传感器上面那一圈暗一下（量房间的光），再亮回来量一次白光，相减算颜色。
+ * 不能用暗之前的白光：距离传感器隔着几厘米就报有东西，那时可能还没贴上，白光里混着房间的光，相减以后剩一层军绿。
  * 系统会在中途自己调屏幕亮度（东西盖住传感器久了也会）。亮度错一点，颜色就偏很多：屏幕暗了一成，棕黄色会算成军绿。
- * 东西贴着时看不出亮度变没变，所以只在空着时量：测下一个之前重新量，等东西的时候发现变了也重新量。
+ * 东西贴着时看不出亮度变没变，所以只在空着时量：测下一个之前重新量，等东西的时候发现变了也重新量；
+ * 东西拿开后再核对一次，变了的话刚才的颜色不算（[shifted]）。
  *
  * 传感器的读数每 0.3 秒左右才送来一批，所以都按读数自己的时间归到哪一种灯光，不按送到的时间。
  *
@@ -60,6 +65,10 @@ internal class LampEngine(calibration: LampCalibration?) {
 
     /** 刚才贴得不够紧，或者没看出有东西。 */
     var loose = false
+        private set
+
+    /** 刚才测的时候屏幕亮度变了，那个颜色作废，要再测一次。 */
+    var shifted = false
         private set
 
     /** 屏幕太暗，测不了。 */
@@ -84,7 +93,7 @@ internal class LampEngine(calibration: LampCalibration?) {
     /** 现在的屏幕是校准时的几倍亮，四路各一个。换了页面、退过后台、每测完一个都要重新量。 */
     private var brightness: FloatArray? = null
 
-    /** 屏幕一直开在最亮，量亮度之前不用等它爬升。 */
+    /** 屏幕一直亮着，量亮度之前不用等它爬升。 */
     private var quick = false
 
     /** 重新校准之前的那份，中途不做了还用它。 */
@@ -102,8 +111,15 @@ internal class LampEngine(calibration: LampCalibration?) {
     private var white = FloatArray(CHANNELS)
     private var near = false
 
+    /** 这一次测的时候距离传感器看到过东西。 */
+    private var wasNear = false
+
+    /** 这一次测之前的结果；这一次作废时退回去。 */
+    private var kept: FloatArray? = null
+
     /** 有距离传感器：这时 [near] 是 false 才真的说明没有东西。 */
     private var seesNear = false
+    private var nearSince = 0L
     private val clear get() = seesNear && !near
     private var manual = false
     private var byHand = false
@@ -111,11 +127,14 @@ internal class LampEngine(calibration: LampCalibration?) {
     private val primaries = mutableListOf<FloatArray>()
     private var held: FloatArray? = null
 
+    /** 测的时候暗下去那一下的读数。 */
+    private var under: FloatArray? = null
+
     /** 页面到前台：从头开始。正在看结果时不打断，只是下次测之前要重新量亮度。 */
     fun resume(now: Long) {
         brightness = null
         when {
-            step == LampStep.SHOW -> enter(LampStep.REST, Lamp.WHITE, now)
+            step == LampStep.SHOW || step == LampStep.CHECK -> enter(LampStep.REST, Lamp.WHITE, now)
             step != LampStep.REST || result == null -> warmUp(now)
         }
     }
@@ -161,12 +180,19 @@ internal class LampEngine(calibration: LampCalibration?) {
         seesNear = true
         if (near == value) return
         near = value
-        if (step == LampStep.SHOW && !value && now - stepSince > SHOW_MIN) enter(LampStep.REST, Lamp.WHITE, now)
+        nearSince = now
+        if (value) wasNear = true
+        onTime(now)
     }
 
-    /** 没有读数也要推进的：颜色铺满后最多等这么久。 */
+    /** 没有读数也要推进的：颜色铺满后、核对亮度时最多等多久。 */
     fun onTime(now: Long) {
-        if (step == LampStep.SHOW && now - stepSince > SHOW_MAX) enter(LampStep.REST, Lamp.WHITE, now)
+        val spent = now - stepSince
+        when {
+            step == LampStep.SHOW && spent > SHOW_MAX -> enter(LampStep.REST, Lamp.WHITE, now)
+            step == LampStep.SHOW && spent > SHOW_MIN && wasNear && !near -> check(now)
+            step == LampStep.CHECK && spent > CHECK_MAX -> enter(LampStep.REST, Lamp.WHITE, now)
+        }
     }
 
     fun onSample(sample: LightSample, now: Long) {
@@ -177,10 +203,11 @@ internal class LampEngine(calibration: LampCalibration?) {
         when (step) {
             LampStep.WARMUP -> onWarmUp(now)
             LampStep.GAUGE -> blackLevel()?.let { onGauged(it, now) }
-            LampStep.FLASH -> blackLevel()?.let { onFlashed(it, now) }
+            LampStep.FLASH -> onFlashing(now)
             LampStep.CALIBRATE_BARE, LampStep.CALIBRATE_PAPER -> onCalibrating(now)
             LampStep.CLEAR, LampStep.WAIT_PAPER, LampStep.READY -> onWatching(now)
             LampStep.SHOW -> onShowing(now)
+            LampStep.CHECK -> onChecking(now)
             LampStep.REST -> Unit
         }
     }
@@ -228,6 +255,8 @@ internal class LampEngine(calibration: LampCalibration?) {
             return
         }
         val black = primaries[0]
+        // 白光也用最后量的：开始时白纸可能还没贴稳
+        white = primaries[4]
         val round = LampRound(minus(white, black), minus(primaries[1], black), minus(primaries[2], black), minus(primaries[3], black))
         if (step == LampStep.CALIBRATE_BARE) {
             bareRound = round
@@ -276,7 +305,9 @@ internal class LampEngine(calibration: LampCalibration?) {
             rejected = null
         }
         val fresh = rejected?.let { differs(level, it) } ?: true
-        if (manual || ((changed || near) && fresh && rested)) {
+        // 有东西靠近、读数却没变：多半还没贴上，再等等；一直不变的是很黑的东西
+        val pressed = changed || (near && now - nearSince > NEAR_ALONE)
+        if (manual || (pressed && fresh && rested)) {
             val hand = manual
             manual = false
             if (step == LampStep.WAIT_PAPER) calibrate(LampStep.CALIBRATE_PAPER, level, now) else flash(LampStep.FLASH, level, now, hand)
@@ -295,7 +326,25 @@ internal class LampEngine(calibration: LampCalibration?) {
         return times < 1 - RELIT || (!changed && times > 1 + RELIT)
     }
 
-    private fun onFlashed(black: FloatArray, now: Long) {
+    private fun onFlashing(now: Long) {
+        if (lamp == Lamp.BLACK) {
+            under = blackLevel() ?: return
+            return light(Lamp.WHITE, now)
+        }
+        val black = under ?: return
+        val level = steady(MIN_STEADY, MIN_STEADY_SPAN, STEADY_TOLERANCE)
+        // 一直不稳，或者暗的时候还没贴上、这会儿才贴上：重来，不用说什么
+        if (level == null) {
+            if (now - stepSince > FLASH_MAX) watch(now)
+            return
+        }
+        val moved = differs(level, white)
+        white = level
+        onFlashed(black, moved, now)
+    }
+
+    /** [black]、[white] 都量好了。[moved]：暗的前后白光不一样，东西中途动过。 */
+    private fun onFlashed(black: FloatArray, moved: Boolean, now: Long) {
         val k = brightness ?: return warmUp(now)
         val cal = calibration ?: return warmUp(now)
         val lit = minus(white, black)
@@ -320,16 +369,19 @@ internal class LampEngine(calibration: LampCalibration?) {
                 room = black
                 watch(now)
             }
+            !covered && moved -> watch(now)
             !covered -> {
                 watch(now)
                 rejected = white
                 loose = true
             }
             else -> {
+                kept = result
                 result = c
                 shots++
                 rejected = null
                 loose = false
+                shifted = false
                 enter(LampStep.SHOW, Lamp.WHITE, now)
             }
         }
@@ -342,7 +394,35 @@ internal class LampEngine(calibration: LampCalibration?) {
         }
         val level = steady(MIN_STEADY, MIN_STEADY_SPAN, STEADY_TOLERANCE) ?: return
         val base = held
-        if (base == null) held = level else if (differs(level, base)) enter(LampStep.REST, Lamp.WHITE, now)
+        if (base == null) held = level else if (differs(level, base)) check(now)
+    }
+
+    /** 东西拿开了。整屏当灯时核对要把颜色全盖掉，不值得，直接收。 */
+    private fun check(now: Long) = enter(if (wide) LampStep.REST else LampStep.CHECK, Lamp.WHITE, now)
+
+    /** 白光和量亮度时对得上就算过；对不上再暗一下问清楚，免得把房间的光变了当成屏幕变了。 */
+    private fun onChecking(now: Long) {
+        val lampLight = lampOnly
+        val dark = room
+        val k = brightness
+        if (lampLight == null || dark == null || k == null) return enter(LampStep.REST, Lamp.WHITE, now)
+        if (lamp == Lamp.WHITE) {
+            val level = steady(MIN_STEADY, MIN_STEADY_SPAN, STEADY_TOLERANCE) ?: return
+            val times = lampChange(level, lampLight, dark)
+            if (times != null && abs(times - 1) < RELIT) return enter(LampStep.REST, Lamp.WHITE, now)
+            white = level
+            lastFlash = now
+            return light(Lamp.BLACK, now)
+        }
+        val black = blackLevel() ?: return
+        // 手还挡着，看不出来：不拦
+        val ratio = calibration?.brightness(minus(white, black), clear) ?: return enter(LampStep.REST, Lamp.WHITE, now)
+        val same = abs(ratio.sum() / k.sum() - 1) < RELIT
+        gauged(ratio, black)
+        if (same) return enter(LampStep.REST, Lamp.WHITE, now)
+        result = kept
+        watch(now)
+        shifted = true
     }
 
     // ---- 小工具 ----
@@ -353,11 +433,14 @@ internal class LampEngine(calibration: LampCalibration?) {
         loose = false
         occupied = false
         dim = false
+        shifted = false
         manual = false
         enter(LampStep.WARMUP, Lamp.WHITE, now)
     }
 
     private fun watch(now: Long) {
+        wasNear = near
+        shifted = false
         occupied = false
         loose = false
         rejected = null
@@ -390,6 +473,7 @@ internal class LampEngine(calibration: LampCalibration?) {
         step = next
         stepSince = now
         held = null
+        under = null
         manual = false
         light(light, now)
     }
@@ -421,7 +505,7 @@ internal class LampEngine(calibration: LampCalibration?) {
         /** 和校准时一样亮。 */
         val SAME = FloatArray(CHANNELS) { 1f }
 
-        val CALIBRATION_LAMPS = listOf(Lamp.BLACK, Lamp.RED, Lamp.GREEN, Lamp.BLUE)
+        val CALIBRATION_LAMPS = listOf(Lamp.BLACK, Lamp.RED, Lamp.GREEN, Lamp.BLUE, Lamp.WHITE)
 
         /** 换灯以后多久的读数才算数：约 0.1 秒渐变到传感器那里，再加屏幕和传感器稳下来的时间。 */
         const val SETTLE = 340L
@@ -430,6 +514,12 @@ internal class LampEngine(calibration: LampCalibration?) {
         /** 东西贴上来以后稳住这么久才测。 */
         const val HOLD_COUNT = 4
         const val HOLD_SPAN = 200L
+
+        /** 只有距离传感器说有东西、光线没变时，等这么久再测。 */
+        const val NEAR_ALONE = 900L
+
+        /** 测一次最多花多久。 */
+        const val FLASH_MAX = 3_000L
 
         const val MIN_STEADY = 3
         const val MIN_STEADY_SPAN = 100L
@@ -473,5 +563,8 @@ internal class LampEngine(calibration: LampCalibration?) {
         /** 颜色铺满屏幕至少留多久、最多等多久。 */
         const val SHOW_MIN = 1_000L
         const val SHOW_MAX = 3_000L
+
+        /** 核对亮度最多花多久。 */
+        const val CHECK_MAX = 2_500L
     }
 }

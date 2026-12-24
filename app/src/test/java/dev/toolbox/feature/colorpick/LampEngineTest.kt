@@ -122,14 +122,15 @@ class LampEngineTest {
         phone.run(2_000)
         phone.thing = PURPLE
         val took = phone.until(LampStep.SHOW)
-        assertTrue("用了 $took 毫秒", took <= 1_300)
+        assertTrue("用了 $took 毫秒", took <= 1_900)
         phone.assertResult(PURPLE.r, PURPLE.g, PURPLE.b)
         assertEquals(1, phone.engine.shots)
         // 拿开就收起来
         phone.run(1_500)
         assertEquals(LampStep.SHOW, phone.engine.step)
         phone.thing = null
-        phone.until(LampStep.REST, 900)
+        phone.until(LampStep.CHECK, 900)
+        phone.until(LampStep.REST, 1_000)
     }
 
     @Test
@@ -244,20 +245,127 @@ class LampEngineTest {
     }
 
     @Test
+    fun `a brightness change under the thing voids the colour and asks again`() {
+        for (room in listOf(0f, 300f, 3_000f)) {
+            for (power in listOf(0.86f, 1.16f)) {
+                val phone = Phone(calibrated(), room = room, warm = true)
+                val engine = phone.engine
+                engine.onNear(false, phone.now)
+                engine.resume(phone.now)
+                phone.until(LampStep.READY)
+                phone.thing = BROWN
+                engine.onNear(true, phone.now)
+                // 东西刚贴上来，系统就把屏幕调了
+                phone.power = power
+                phone.until(LampStep.SHOW)
+                phone.run(1_500)
+                phone.thing = null
+                engine.onNear(false, phone.now)
+                assertEquals(LampStep.CHECK, engine.step)
+                phone.until(LampStep.READY, 2_500)
+                assertTrue("$room $power", engine.shifted)
+                assertNull(engine.result)
+                // 已经按新亮度量过，马上能再测
+                phone.run(1_000)
+                assertEquals(LampStep.READY, engine.step)
+                phone.thing = BROWN
+                engine.onNear(true, phone.now)
+                phone.until(LampStep.SHOW)
+                assertFalse(engine.shifted)
+                phone.assertResult(BROWN.r, BROWN.g, BROWN.b)
+            }
+        }
+    }
+
+    @Test
+    fun `starting before the thing touches the glass does not leave the room light in the colour`() {
+        // 先悬着一会儿：有的完全不影响读数，有的挡掉一点光、反射一点光
+        val hovers = listOf(null, Thing(0.03f, 0.02f, 0.01f, shade = 0.8f), Thing(0.08f, 0.05f, 0.02f, shade = 0.5f))
+        for (room in listOf(300f, 1_500f, 4_000f)) for (hover in hovers) for (wait in 100L..1_500L step 200) {
+            val phone = Phone(calibrated(), room = room, warm = true)
+            phone.engine.onNear(false, phone.now)
+            phone.engine.resume(phone.now)
+            phone.until(LampStep.READY)
+            phone.run(1_500)
+            phone.engine.onNear(true, phone.now)
+            phone.thing = hover
+            phone.run(wait)
+            phone.thing = BROWN
+            phone.until(LampStep.SHOW)
+            phone.assertResult(BROWN.r, BROWN.g, BROWN.b)
+        }
+    }
+
+    @Test
+    fun `paper arriving late does not spoil the calibration`() {
+        for (room in listOf(300f, 4_000f)) for (wait in 100L..1_500L step 200) {
+            val phone = Phone(null, room = room, warm = true)
+            phone.engine.onNear(false, phone.now)
+            phone.engine.resume(phone.now)
+            phone.until(LampStep.WAIT_PAPER)
+            phone.run(1_500)
+            phone.engine.onNear(true, phone.now)
+            phone.run(wait)
+            phone.thing = PAPER
+            phone.until(LampStep.READY, 12_000)
+            phone.run(1_000)
+            phone.thing = null
+            phone.engine.onNear(false, phone.now)
+            phone.run(3_000)
+            phone.thing = BROWN
+            phone.engine.onNear(true, phone.now)
+            phone.until(LampStep.SHOW)
+            phone.assertResult(BROWN.r, BROWN.g, BROWN.b)
+        }
+    }
+
+    @Test
+    fun `room light changing under the thing does not void the colour`() {
+        for (after in listOf(100f, 280f, 900f, 2_000f)) {
+            val phone = Phone(calibrated(), warm = true)
+            phone.engine.onNear(false, phone.now)
+            phone.engine.resume(phone.now)
+            phone.until(LampStep.READY)
+            phone.thing = BROWN
+            phone.engine.onNear(true, phone.now)
+            phone.until(LampStep.SHOW)
+            phone.run(1_500)
+            phone.room = after
+            phone.thing = null
+            phone.engine.onNear(false, phone.now)
+            phone.until(LampStep.REST, 2_500)
+            assertFalse(phone.engine.shifted)
+            phone.assertResult(BROWN.r, BROWN.g, BROWN.b)
+        }
+    }
+
+    @Test
+    fun `lifting early is checked once the colour has been seen`() {
+        val phone = Phone(calibrated())
+        phone.engine.onNear(false, phone.now)
+        phone.engine.resume(phone.now)
+        phone.until(LampStep.READY)
+        phone.thing = BROWN
+        phone.engine.onNear(true, phone.now)
+        phone.until(LampStep.SHOW)
+        phone.thing = null
+        phone.engine.onNear(false, phone.now)
+        assertEquals(LampStep.SHOW, phone.engine.step)
+        assertTrue(phone.until(LampStep.CHECK) in 900L..1_200L)
+        assertTrue(phone.until(LampStep.REST) <= 1_000)
+    }
+
+    @Test
     fun `the next measurement gauges the brightness first`() {
         val phone = Phone(calibrated())
         phone.engine.resume(phone.now)
         phone.until(LampStep.READY)
         phone.thing = BROWN
-        phone.until(LampStep.SHOW)
-        phone.assertResult(BROWN.r, BROWN.g, BROWN.b)
-        // 东西盖着传感器，系统把屏幕调暗了
-        phone.power = 0.86f
-        phone.run(1_500)
-        phone.engine.onNear(true, phone.now)
-        phone.engine.onNear(false, phone.now)
-        phone.thing = null
+        // 一直贴着不拿开，颜色自己收起来
         phone.until(LampStep.REST)
+        phone.assertResult(BROWN.r, BROWN.g, BROWN.b)
+        phone.power = 0.86f
+        phone.thing = null
         // 看结果时有东西晃过，不会自己开始测
         phone.engine.onNear(true, phone.now)
         phone.run(3_000)

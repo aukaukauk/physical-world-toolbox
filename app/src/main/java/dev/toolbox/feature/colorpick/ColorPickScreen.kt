@@ -161,17 +161,23 @@ fun ColorPickRoute(nav: AppNavigator) {
     )
 }
 
-/** 用「贴屏」时窗口要配合的：调到最亮、当灯时隐藏系统栏并保持亮屏、返回先收起灯。 */
+/**
+ * 贴屏时要的屏幕亮度。不要最亮：最亮那一档系统常常中途往下压，亮度一变颜色就偏；
+ * 实测反射光到这个亮度已经足够，再亮结果也不会更准。
+ */
+private const val LAMP_BRIGHTNESS = 0.7f
+
+/** 用「贴屏」时窗口要配合的：调亮、当灯时隐藏系统栏并保持亮屏、返回先收起灯。 */
 @Composable
 private fun ScreenColorEffects(state: ScreenColorUiState, vm: ScreenColorViewModel) {
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     LaunchedEffect(state.open) {
         if (state.open) lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) { vm.run() }
     }
-    // 看结果时也保持最亮：调暗再调亮，屏幕就不是量过的那个亮度了，每测一个都要重新量
-    // 用户下拉通知栏调了亮度后，有的系统就不再理会应用要的最亮。下拉时先放开，回来再要一次，并重新量
+    // 看结果时也不改：调暗再调亮，屏幕就不是量过的那个亮度了，每测一个都要重新量
+    // 用户下拉通知栏调了亮度后，有的系统就不再理会应用要的亮度。下拉时先放开，回来再要一次，并重新量
     val focused = LocalWindowInfo.current.isWindowFocused
-    WindowBrightness(1f.takeIf { state.open && focused })
+    WindowBrightness(LAMP_BRIGHTNESS.takeIf { state.open && focused })
     val seenFocus = remember { booleanArrayOf(focused) }
     LaunchedEffect(focused) {
         if (focused && !seenFocus[0]) vm.relight()
@@ -662,6 +668,19 @@ private fun ScreenColorPourPreview() = ScreenFrame(screenResult.copy(step = Lamp
 @Composable
 private fun ScreenColorFullPreview() = ScreenFrame(screenResult.copy(step = LampStep.SHOW), pour = 1f, fold = 0f)
 
+@Preview(name = "贴屏 · 核对亮度", widthDp = 390, heightDp = 844)
+@Composable
+private fun ScreenColorCheckPreview() = ScreenFrame(screenResult.copy(step = LampStep.CHECK), pour = 1f, fold = 0f, peek = 1f)
+
+@Preview(name = "贴屏 · 作废的颜色擦掉一半", widthDp = 390, heightDp = 844)
+@Composable
+private fun ScreenColorWipePreview() =
+    ScreenFrame(screenResult.copy(step = LampStep.CHECK, shifted = true), pour = 1f, fold = 0f, peek = 1.4f)
+
+@Preview(name = "贴屏 · 亮度变了", widthDp = 390, heightDp = 844)
+@Composable
+private fun ScreenColorShiftedPreview() = ScreenFrame(ScreenColorUiState(open = true, step = LampStep.READY, shifted = true))
+
 @Preview(name = "贴屏 · 收起一半", widthDp = 390, heightDp = 844)
 @Composable
 private fun ScreenColorFoldPreview() = ScreenFrame(screenResult, pour = 1f, fold = 0.5f)
@@ -702,10 +721,10 @@ private val screenResult = ScreenColorUiState(open = true, step = LampStep.REST,
 
 /** 贴屏的各种样子。[pour]、[fold] 停在动画的某一刻。 */
 @Composable
-private fun ScreenFrame(screen: ScreenColorUiState, pour: Float = 0f, fold: Float = 1f) {
+private fun ScreenFrame(screen: ScreenColorUiState, pour: Float = 0f, fold: Float = 1f, peek: Float = 0f) {
     val state = ColorPickUiState(color = Rgb(0x5E, 0x8D, 0xB5), luma = 132.0, history = listOfNotNull(screen.color) + previewHistory.take(3))
     ToolboxTheme(reducedMotion = true) {
-        ScreenColorLayers(screen, ScreenColorActions(), { pour }, { fold }) { onSwatchPlaced ->
+        ScreenColorLayers(screen, ScreenColorActions(), { pour }, { fold }, { peek }) { onSwatchPlaced ->
             ColorPickPage(
                 state, grantedCamera, CameraStatus.Open(previewInfo), {}, {}, {}, {}, {}, {}, {},
                 screen, ScreenColorActions(), onSwatchPlaced, {},

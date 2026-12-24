@@ -104,7 +104,10 @@ internal class LampCalibration private constructor(
         /** 白纸每一路至少要比空着亮漏光的这么多倍，否则当作没贴住（实测贴住时是一倍多）。 */
         private const val MIN_PAPER_GAIN = 0.4f
 
-        /** 白纸没贴住、看不出反光时返回 null。 */
+        /** 红、绿、蓝加起来和白光最多差多少。实测差不到一成；差得多说明量到一半白纸才贴上。 */
+        private const val MAX_SUM_ERROR = 0.2
+
+        /** 白纸没贴住、看不出反光，或者中途动过时返回 null。 */
         fun of(leak: LampRound, paper: LampRound): LampCalibration? {
             if (leak.white.any { it <= 0 }) return null
             val white = minus(paper.white, leak.white)
@@ -113,7 +116,7 @@ internal class LampCalibration private constructor(
                 // 白纸各种光都反射，不会比空着暗；小于 0 的是误差
                 val row = List(3) { max(0f, paper.primaries[it][c] - leak.primaries[it][c]).toDouble() }
                 val sum = row.sum()
-                if (sum <= 0) return null
+                if (sum <= 0 || abs(sum / white[c] - 1) > MAX_SUM_ERROR) return null
                 // 白光和三种光加起来差一点，按白光缩放，白纸正好算成 1、1、1
                 DoubleArray(3) { row[it] * white[c] / sum }
             }
@@ -146,7 +149,7 @@ internal class LampCalibration private constructor(
 
 /**
  * 空着时的读数变了，是屏幕变亮变暗，还是房间的光变了。把 [level] 拆成 `a × [lamp] + b × [room]`，返回屏幕的倍数 a。
- * 两种光的颜色太接近、分不开时返回 1；这两种光都解释不了（盖着东西，或者换了一种灯）时返回 null。
+ * 两种光的颜色太接近、分不开，或者这两种光都解释不了（盖着东西，换了一种灯）时返回 null。
  */
 internal fun lampChange(level: FloatArray, lamp: FloatArray, room: FloatArray): Float? {
     var ll = 0.0
@@ -166,7 +169,7 @@ internal fun lampChange(level: FloatArray, lamp: FloatArray, room: FloatArray): 
         yr += y * r
     }
     val det = ll * rr - lr * lr
-    if (det < ll * rr * MIN_SPLIT) return 1f
+    if (det < ll * rr * MIN_SPLIT) return null
     val a = (yl * rr - yr * lr) / det
     val b = (yr * ll - yl * lr) / det
     val fits = b >= 0 && (0 until CHANNELS).all { abs(level[it] - a * lamp[it] - b * room[it]) * w[it] < MAX_MISFIT }
