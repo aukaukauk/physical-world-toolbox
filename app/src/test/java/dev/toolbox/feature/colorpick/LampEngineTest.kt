@@ -14,8 +14,8 @@ class LampEngineTest {
 
     private class Thing(val r: Float, val g: Float, val b: Float, val shade: Float = 0.02f)
 
-    /** [nearCamera]：传感器在摄像头附近，只变一圈就看得到。 */
-    private class Phone(calibration: LampCalibration?, var room: Float = 300f, var power: Float = 1f, val nearCamera: Boolean = true) {
+    /** [nearCamera]：传感器在摄像头附近，只变一圈就看得到。[warm]：房间的光偏暖，四路不一样多。 */
+    private class Phone(calibration: LampCalibration?, var room: Float = 300f, var power: Float = 1f, val nearCamera: Boolean = true, val warm: Boolean = false) {
         val engine = LampEngine(calibration)
         var now = 10_000L
         var thing: Thing? = null
@@ -67,7 +67,7 @@ class LampEngineTest {
             return FloatArray(CHANNELS) { c ->
                 var sum = 0f
                 for (l in 0..2) sum += RESPONSE[c][l] * light[l] * (reflect[l] + LEAK[l])
-                val ambient = room / 4 * (t?.shade ?: 1f)
+                val ambient = room / 4 * (if (warm) WARM[c] else 1f) * (t?.shade ?: 1f)
                 (sum + ambient) * (1 + if (noise % 2 == 0) 0.002f else -0.002f) + 3f
             }
         }
@@ -103,7 +103,7 @@ class LampEngineTest {
         assertTrue(phone.engine.occupied)
         assertEquals(0, phone.engine.shots)
         phone.thing = null
-        phone.run(1_500)
+        phone.run(2_500)
         assertFalse(phone.engine.occupied)
         phone.thing = PURPLE
         phone.until(LampStep.SHOW)
@@ -137,7 +137,7 @@ class LampEngineTest {
         phone.thing = PAPER
         phone.until(LampStep.READY)
         phone.thing = null
-        phone.run(1_500)
+        phone.run(2_500)
         phone.thing = PURPLE
         phone.until(LampStep.SHOW)
         phone.assertResult(PURPLE.r, PURPLE.g, PURPLE.b)
@@ -240,48 +240,70 @@ class LampEngineTest {
     }
 
     @Test
-    fun `next measurement is quick and a proximity change starts it`() {
+    fun `the next measurement gauges the brightness first`() {
         val phone = Phone(calibrated())
         phone.engine.resume(phone.now)
         phone.until(LampStep.READY)
-        phone.thing = PURPLE
+        phone.thing = BROWN
         phone.until(LampStep.SHOW)
-        phone.thing = null
-        phone.until(LampStep.REST)
-        phone.run(4_000)
-        // 看结果时换东西不会自己闪
-        phone.thing = GREEN
-        phone.run(3_000)
-        assertEquals(LampStep.REST, phone.engine.step)
+        phone.assertResult(BROWN.r, BROWN.g, BROWN.b)
+        // 东西盖着传感器，系统把屏幕调暗了
+        phone.power = 0.86f
+        phone.run(1_500)
         phone.engine.onNear(true, phone.now)
-        assertTrue(phone.until(LampStep.SHOW) <= 1_300)
-        phone.assertResult(GREEN.r, GREEN.g, GREEN.b)
         phone.engine.onNear(false, phone.now)
         phone.thing = null
         phone.until(LampStep.REST)
-        assertEquals(2, phone.engine.shots)
+        // 看结果时有东西晃过，不会自己开始测
+        phone.engine.onNear(true, phone.now)
+        phone.run(3_000)
+        assertEquals(LampStep.REST, phone.engine.step)
+        phone.engine.onNear(false, phone.now)
+        phone.engine.again(phone.now)
+        val ready = phone.until(LampStep.READY)
+        assertTrue("用了 $ready 毫秒", ready <= 1_500)
+        phone.thing = BROWN
+        phone.until(LampStep.SHOW)
+        phone.assertResult(BROWN.r, BROWN.g, BROWN.b)
     }
 
     @Test
-    fun `a hand passing by while reading a result goes back to it`() {
-        val phone = Phone(calibrated())
+    fun `the screen changing by itself while waiting does not tint the result`() {
+        for (room in listOf(0f, 300f, 3_000f, 9_000f)) {
+            for (power in listOf(0.86f, 0.93f, 1.16f)) {
+                val phone = Phone(calibrated(), room = room, warm = true)
+                phone.engine.onNear(false, phone.now)
+                phone.engine.resume(phone.now)
+                phone.until(LampStep.READY)
+                phone.run(1_500)
+                phone.power = power
+                phone.run(4_000)
+                assertEquals("$room $power", LampStep.READY, phone.engine.step)
+                assertEquals("$room $power", 0, phone.engine.shots)
+                phone.thing = BROWN
+                phone.until(LampStep.SHOW)
+                phone.assertResult(BROWN.r, BROWN.g, BROWN.b)
+            }
+        }
+    }
+
+    @Test
+    fun `the screen changing before the paper arrives redoes the bare round`() {
+        val phone = Phone(null)
         phone.engine.resume(phone.now)
+        phone.until(LampStep.WAIT_PAPER)
+        phone.run(1_500)
+        phone.power = 0.86f
+        phone.run(5_000)
+        assertEquals(LampStep.WAIT_PAPER, phone.engine.step)
+        assertFalse(phone.engine.loose)
+        phone.thing = PAPER
         phone.until(LampStep.READY)
-        phone.thing = PURPLE
-        phone.until(LampStep.REST)
         phone.thing = null
-        phone.run(1_000)
-        phone.engine.onNear(true, phone.now)
-        phone.run(200)
-        assertEquals(LampStep.READY, phone.engine.step)
-        phone.engine.onNear(false, phone.now)
-        assertEquals(LampStep.REST, phone.engine.step)
-        assertEquals(1, phone.engine.shots)
-        // 点「再测一个」进来的不会自己退回去
-        phone.engine.again(phone.now)
-        phone.engine.onNear(true, phone.now)
-        phone.engine.onNear(false, phone.now)
-        assertEquals(LampStep.READY, phone.engine.step)
+        phone.run(2_500)
+        phone.thing = BROWN
+        phone.until(LampStep.SHOW)
+        phone.assertResult(BROWN.r, BROWN.g, BROWN.b)
     }
 
     @Test
@@ -348,8 +370,10 @@ class LampEngineTest {
             floatArrayOf(300f, 330f, 260f),
         )
         val LEAK = floatArrayOf(0.5f, 0.45f, 0.55f)
+        val WARM = floatArrayOf(1.2f, 0.9f, 0.4f, 1.5f)
         val PAPER = Thing(1f, 1f, 1f)
         val PURPLE = Thing(0.3f, 0.02f, 0.2f)
         val GREEN = Thing(0.05f, 0.4f, 0.1f)
+        val BROWN = Thing(0.26f, 0.15f, 0.06f)
     }
 }

@@ -134,6 +134,41 @@ internal class LampCalibration private constructor(
     }
 }
 
+/**
+ * 空着时的读数变了，是屏幕变亮变暗，还是房间的光变了。把 [level] 拆成 `a × [lamp] + b × [room]`，返回屏幕的倍数 a。
+ * 两种光的颜色太接近、分不开时返回 1；这两种光都解释不了（盖着东西，或者换了一种灯）时返回 null。
+ */
+internal fun lampChange(level: FloatArray, lamp: FloatArray, room: FloatArray): Float? {
+    var ll = 0.0
+    var lr = 0.0
+    var rr = 0.0
+    var yl = 0.0
+    var yr = 0.0
+    val w = DoubleArray(CHANNELS) { 1.0 / max(1f, lamp[it] + room[it]) }
+    for (c in 0 until CHANNELS) {
+        val l = lamp[c] * w[c]
+        val r = room[c] * w[c]
+        val y = level[c] * w[c]
+        ll += l * l
+        lr += l * r
+        rr += r * r
+        yl += y * l
+        yr += y * r
+    }
+    val det = ll * rr - lr * lr
+    if (det < ll * rr * MIN_SPLIT) return 1f
+    val a = (yl * rr - yr * lr) / det
+    val b = (yr * ll - yl * lr) / det
+    val fits = b >= 0 && (0 until CHANNELS).all { abs(level[it] - a * lamp[it] - b * room[it]) * w[it] < MAX_MISFIT }
+    return if (fits) a.toFloat() else null
+}
+
+/** 两种光的四路比例至少差这么多（夹角正弦的平方）才分得开。 */
+private const val MIN_SPLIT = 0.005
+
+/** 拆完以后每一路最多还差多少。 */
+private const val MAX_MISFIT = 0.01
+
 /** 线性反射率换成 8 位 sRGB。比白纸还亮的（荧光色）三个分量一起压到 1 以内，保住色调。 */
 internal fun reflectanceToRgb(linear: FloatArray): Rgb {
     val k = 1 / max(1f, linear.max())
