@@ -147,6 +147,12 @@ class ColorPickViewModel(
         historyStore.save(history)
     }
 
+    /** 贴屏测出的颜色也记进同一份历史。 */
+    fun record(color: Rgb) {
+        controls.update { it.copy(history = ColorPickMath.pushHistory(it.history, color)) }
+        saveHistory()
+    }
+
     /** 点开历史里的一个颜色：冻结在这个颜色上，方便看数值、复制。 */
     fun pickHistory(index: Int) = controls.update {
         val c = it.history.getOrNull(index) ?: return@update it

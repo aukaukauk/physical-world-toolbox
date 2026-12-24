@@ -79,6 +79,7 @@ class CatalogSearchTest {
             "nfc" to "tool:NFC", "hongwai" to "tool:IR_REMOTE", "jibu" to "tool:PEDOMETER",
             "步数" to "tool:PEDOMETER", "gyroscope" to "source:GYROSCOPE", "barometer" to "source:PRESSURE",
             "打字" to "tool:TEXT_BOARD", "dazi" to "tool:TEXT_BOARD", "聋哑" to "tool:TEXT_BOARD", "大字" to "tool:TEXT_BOARD",
+            "贴屏" to "tool:COLOR_PICKER", "测色" to "tool:COLOR_PICKER",
         )
         val differences = queries.mapNotNull { (query, expected) ->
             val actual = index.search(query).firstOrNull()?.entry?.id

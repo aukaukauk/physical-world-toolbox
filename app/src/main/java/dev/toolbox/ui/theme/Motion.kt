@@ -147,6 +147,15 @@ object ToolboxDurations {
 
     /** 列表项、插进版面的一块内容出现和消失时的淡入淡出。 */
     const val ItemFade = 150
+
+    /** 贴屏取色：摄像头周围的一圈暗下去、亮回来。测量按它留了等待时间，改长了要一起改 `LampEngine.SETTLE`。 */
+    const val LampSpot = 200
+
+    /** 贴屏取色：颜色从屏幕上沿涌出、铺满整屏。 */
+    const val ColorPour = 780
+
+    /** 贴屏取色：铺满的颜色收成一张色卡。 */
+    const val ColorFold = 600
 }
 
 /**
@@ -189,6 +198,15 @@ class ToolboxMotion(
     /** 说明卡拖下去后松手：关闭时滑出去、不够远时弹回原位。不回弹。 */
     fun <T> sheetSettle(): FiniteAnimationSpec<T> =
         spring(ToolboxSprings.SheetSettleDamping, ToolboxSprings.SheetSettleStiffness)
+
+    /** 贴屏取色时摄像头周围的一圈放大、缩小、换颜色。 */
+    fun <T> lampSpot(): FiniteAnimationSpec<T> = spec(ToolboxDurations.LampSpot, ToolboxEasing.EaseOut)
+
+    /** 测出的颜色涌出、铺满整屏：开头快，越来越慢。 */
+    fun <T> colorPour(): FiniteAnimationSpec<T> = spec(ToolboxDurations.ColorPour, ToolboxEasing.EaseOut)
+
+    /** 铺满的颜色收成一张色卡。 */
+    fun <T> colorFold(): FiniteAnimationSpec<T> = spec(ToolboxDurations.ColorFold, ToolboxEasing.EaseInOut)
 
     /**
      * 读数：匀速跟随，90 ms。传感器驱动的气泡、表盘、游标不用它：它们拿的是平滑后的轨迹，按帧求值
