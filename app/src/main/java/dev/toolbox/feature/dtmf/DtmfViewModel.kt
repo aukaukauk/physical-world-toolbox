@@ -209,7 +209,7 @@ class DtmfViewModel(context: Context, private val microphone: MicrophoneSource?)
                 rate = frame.sampleRateHz
                 decoder = DtmfDecoder(rate)
             }
-            val active = decoder ?: return@collect
+            val active: DtmfDecoder = decoder
             active.process(frame.samples) { key ->
                 val gap = if (quietSince == Long.MIN_VALUE) Double.MAX_VALUE else (frame.timestampNanos - quietSince) / 1e9
                 text.update { DtmfMath.append(it, key, gap) }

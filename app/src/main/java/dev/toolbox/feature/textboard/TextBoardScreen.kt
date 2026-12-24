@@ -26,7 +26,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.input.InputTransformation
 import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.foundation.text.input.clearText
-import androidx.compose.foundation.text.input.maxLength
+import androidx.compose.foundation.text.input.maxLengthReject
 import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
 import androidx.compose.foundation.verticalScroll
@@ -297,7 +297,7 @@ private fun BigTextField(field: TextFieldState, focusRequester: FocusRequester, 
         val style = BigStyle.copy(fontSize = fit.size)
         BasicTextField(
             state = field,
-            inputTransformation = InputTransformation.maxLength(MAX_TEXT),
+            inputTransformation = InputTransformation.maxLengthReject(MAX_TEXT),
             textStyle = style.copy(color = ink),
             cursorBrush = SolidColor(ink),
             keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
