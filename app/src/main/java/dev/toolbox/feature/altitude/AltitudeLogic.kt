@@ -1,6 +1,6 @@
 package dev.toolbox.feature.altitude
 
-/** 趋势曲线的时间窗：放得下已记录数据的最小一档，最长 6 小时（和 [PressureTrend] 保留的长度一样）。 */
+/** 读屏说「最近多久」用的时间：放得下已记录数据的最小一档，最长 6 小时（和 [PressureTrend] 保留的长度一样）。 */
 enum class TrendWindow(val millis: Long) {
     MIN_1(1 * MINUTE),
     MIN_3(3 * MINUTE),

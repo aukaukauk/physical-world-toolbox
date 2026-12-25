@@ -23,6 +23,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -35,6 +36,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -50,6 +52,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.repeatOnLifecycle
 import dev.toolbox.R
 import dev.toolbox.core.appViewModel
 import dev.toolbox.core.catalog.Category
@@ -88,7 +91,6 @@ import dev.toolbox.ui.theme.collectAsStateWhenSettled
 import dev.toolbox.ui.theme.headingLineBreak
 import java.util.Locale
 import kotlin.math.exp
-import kotlin.math.roundToInt
 import kotlin.math.sin
 import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.first
@@ -99,11 +101,13 @@ import kotlinx.coroutines.withTimeoutOrNull
 /** 海拔与气压趋势入口。签名固定，导航图直接调用。 */
 @Composable
 fun AltitudeRoute(nav: AppNavigator) {
+    val appContext = LocalContext.current.applicationContext
     val vm = appViewModel {
         AltitudeViewModel(
             pressure = it.sources.sensor(DataSourceId.PRESSURE),
             location = it.sources.location,
             gnssPresent = it.hardware.has(Hardware.GNSS),
+            referenceStore = PreferencesReferenceStore(appContext),
             records = { it.records },
             appScope = it.appScope,
         )
@@ -115,10 +119,13 @@ fun AltitudeRoute(nav: AppNavigator) {
     StopRecordingWhenHidden(vm.recorder)
     val toolName = stringResource(R.string.tool_altitude_pressure)
 
-    // 精确位置权限只在点「用卫星海拔校准」时才申请，进入页面不申请
+    // 精确位置权限只在点「用卫星海拔校准」时才申请，进入页面不申请；已经有了就自动校准
     val gate = rememberPermissionGate(AppPermission.LOCATION_PRECISE)
     var awaitingPermission by remember { mutableStateOf(false) }
     val lifecycle = LocalLifecycleOwner.current.lifecycle
+    LaunchedEffect(vm, lifecycle, gate.state.isReady) {
+        if (gate.state.isReady) lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) { vm.autoCalibrate() }
+    }
     // 退到后台、被别的页面盖住：中断正在等的卫星海拔校准（配置变化重建时不算）
     val activity = LocalActivity.current
     DisposableEffect(lifecycle, vm, activity) {
@@ -372,8 +379,9 @@ private fun PressureTile(state: AltitudeUiState, trend: TrendSnapshot) {
     val typography = ToolboxTheme.typography
     val window = stringResource(windowLabel(state.trendWindow))
     val change = state.trendChangeHpa?.let(BaroMath::formatSigned)
+    // 和横轴长度在同一帧换，曲线的两头才始终贴着边
     val buffer = remember { TimeSeriesBuffer(PressureTrend.DEFAULT_MAX_POINTS + 2).also { it.show(trend) } }
-    LaunchedEffect(trend) { buffer.show(trend) }
+    SideEffect { buffer.show(trend) }
     Column(Modifier.tile().padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Row(Modifier.semantics(mergeDescendants = true) { }, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             Text(
@@ -399,7 +407,7 @@ private fun PressureTile(state: AltitudeUiState, trend: TrendSnapshot) {
                 stringResource(R.string.altitude_trend_description, window)
             },
             modifier = Modifier.fillMaxWidth(),
-            windowMillis = state.trendWindow.millis,
+            windowMillis = trend.windowMillis,
             // 至少 1 hPa（约 8 m）：静止时不把 0.0x hPa 的噪声放大成满屏起伏
             range = ChartRange.Auto(minSpan = 1f),
             emptyText = null,
@@ -559,8 +567,7 @@ private fun calibrationText(state: AltitudeUiState): String {
         state.calibration == CalibrationStatus.WaitingForGnss -> stringResource(R.string.altitude_ref_waiting)
         reference.kind == ReferenceKind.MANUAL -> stringResource(R.string.altitude_ref_manual)
         reference.kind == ReferenceKind.KNOWN_ALTITUDE -> stringResource(R.string.altitude_ref_known)
-        reference.kind == ReferenceKind.GNSS -> reference.accuracyMeters?.takeIf { it.isFinite() && it > 0f }?.roundToInt()
-            ?.let { stringResource(R.string.altitude_ref_gnss, it.toString()) } ?: stringResource(R.string.altitude_ref_gnss_plain)
+        reference.kind == ReferenceKind.GNSS -> stringResource(R.string.altitude_ref_gnss, state.referenceErrorMeters.toString())
         else -> stringResource(R.string.altitude_ref_standard)
     }
 }
@@ -624,7 +631,7 @@ private fun AltitudeStartingPreview() = AltitudePreview(
 @Preview(name = "海拔 · 已校准 · 360 dp 大字", widthDp = 360, heightDp = 1100, fontScale = 1.3f)
 @Composable
 private fun AltitudeCalibratedPreview() = AltitudePreview(
-    previewState.copy(altitudeMeters = 1523.6, pressureHpa = 838.6, boilingCelsius = 94.8, oxygenPercent = 83.0, reference = Reference(1008.42, ReferenceKind.GNSS, 1520.0, 8f)),
+    previewState.copy(altitudeMeters = 1523.6, pressureHpa = 838.6, boilingCelsius = 94.8, oxygenPercent = 83.0, reference = Reference(1008.42, ReferenceKind.GNSS, 1520.0, 8f), referenceErrorMeters = 8),
     recording = RecorderState.Recording("p", 754_000_000_000, 37_700, 1_234_567),
 )
 
@@ -650,6 +657,7 @@ private fun AltitudeCalibrationPreview() = CalibrationPreview(previewState)
 private fun AltitudeCalibrationFailedPreview() = CalibrationPreview(
     previewState.copy(
         reference = Reference(1008.42, ReferenceKind.GNSS, 1520.0, 8f),
+        referenceErrorMeters = 8,
         calibration = CalibrationStatus.Failed(CalibrationError.OUT_OF_RANGE, 1182.3),
     ),
 )

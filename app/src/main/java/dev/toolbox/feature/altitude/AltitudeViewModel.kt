@@ -21,6 +21,7 @@ import dev.toolbox.core.source.SensorStatus
 import dev.toolbox.core.source.location.LocationSource
 import dev.toolbox.core.source.perFrame
 import dev.toolbox.core.stateInScreen
+import kotlin.math.roundToInt
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -30,6 +31,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.filter
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.flowOn
@@ -38,23 +40,8 @@ import kotlinx.coroutines.flow.take
 import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
-
-/** 参考气压从哪来。 */
-enum class ReferenceKind { STANDARD, MANUAL, KNOWN_ALTITUDE, GNSS }
-
-/**
- * 海平面参考气压。
- *
- * @property altitudeMeters 按海拔校准时用的海拔（已知海拔或卫星海拔）。
- * @property accuracyMeters 卫星海拔的精度（系统给的估计）；没有时为 null。
- */
-data class Reference(
-    val qnhHpa: Double = BaroMath.STANDARD_HPA,
-    val kind: ReferenceKind = ReferenceKind.STANDARD,
-    val altitudeMeters: Double? = null,
-    val accuracyMeters: Float? = null,
-)
 
 /** 校准没成功的原因。 */
 enum class CalibrationError {
@@ -86,7 +73,8 @@ sealed interface CalibrationStatus {
  * @property pressureHpa 平滑后的气压；还没有读数时为 null。
  * @property altitudeMeters 按 [reference] 换算的气压高度。
  * @property boilingCelsius 水在这个气压下的沸点；[oxygenPercent] 是相对标准海平面的含氧量。都只看实际气压，和参考气压无关。
- * @property trendWindow 趋势曲线的时间窗；[trendChangeHpa] 是窗内最早到最新的气压变化，不到两个点时为 null。
+ * @property referenceErrorMeters 按现在的参考气压换算，海拔大约会差多少米（[Reference.errorMeters]，取整，免得每次刷新都算作变了）。
+ * @property trendWindow 读屏里说的「最近多久」，曲线本身的横轴是连续变长的（[TrendSnapshot.windowMillis]）；[trendChangeHpa] 是窗内最早到最新的气压变化，不到两个点时为 null。
  * @property gnssCalibrationSupported 卫星海拔校准可用：有卫星定位，且系统能给出海拔（Android 14 起）。
  */
 data class AltitudeUiState(
@@ -96,6 +84,7 @@ data class AltitudeUiState(
     val pressureHpa: Double? = null,
     val altitudeMeters: Double? = null,
     val reference: Reference = Reference(),
+    val referenceErrorMeters: Int = Reference.STANDARD_ERROR_METERS.toInt(),
     val boilingCelsius: Double? = null,
     val oxygenPercent: Double? = null,
     val trendWindow: TrendWindow = TrendWindow.MIN_1,
@@ -105,15 +94,19 @@ data class AltitudeUiState(
 
 /**
  * 海拔与气压趋势。只用气压计，不需要权限：页面收集 [state] 时订阅气压计，离开页面或退到后台时由数据源注销。
- * 用卫星海拔校准时才临时订阅卫星定位（页面先确认精确位置权限），拿到海拔、超时或页面不在前台（[onPageHidden]）就退订。
  *
- * 趋势曲线、参考气压都存在 ViewModel 里：退到后台再回来接着记（中间断开），离开这一页就没了。
+ * 参考气压：没校准时只能用标准大气，天气好坏会让海拔差一百米上下。所以已经有精确位置权限时，页面开着就自动用卫星海拔校准
+ * （[autoCalibrate]），校准的结果记在 [ReferenceStore] 里，下次打开接着用，时间久了、有更准的就换掉。
+ * 手动点「用卫星海拔校准」时才申请权限，拿到海拔、超时或页面不在前台（[onPageHidden]）就退订。
+ *
+ * 趋势曲线存在 ViewModel 里：退到后台再回来接着记（中间断开），离开这一页就没了。
  * 要留下数据用 [recorder] 录制：录下的记录在首页「记录」页签里（见 [AltitudeRecording]）。
  */
 class AltitudeViewModel(
     private val pressure: SensorSource?,
     private val location: LocationSource,
     gnssPresent: Boolean,
+    private val referenceStore: ReferenceStore,
     records: () -> RecordStore,
     appScope: CoroutineScope,
 ) : ViewModel() {
@@ -141,7 +134,13 @@ class AltitudeViewModel(
         gnssPresent = gnssPresent,
     )
 
+    /**
+     * @property loaded 上次的校准读回来了（或确定没有）。读回来之前不给海拔，免得先闪一下没校准的数。
+     * @property chosenByUser 这次打开后用户自己填过海拔、调过参考气压或恢复了标准大气：不再自动改它。
+     */
     private data class Controls(
+        val loaded: Boolean = false,
+        val chosenByUser: Boolean = false,
         val reference: Reference = Reference(),
         val calibration: CalibrationStatus = CalibrationStatus.Idle,
     )
@@ -150,6 +149,17 @@ class AltitudeViewModel(
     private var gnssJob: Job? = null
 
     init {
+        viewModelScope.launch {
+            val saved = withContext(Dispatchers.IO) { referenceStore.load() }?.takeIf { !it.isOutdated(System.currentTimeMillis()) }
+            controls.update {
+                // 读回来之前用户已经动过的，以用户的为准
+                if (saved != null && it.reference.kind == ReferenceKind.STANDARD && !it.chosenByUser) {
+                    it.copy(loaded = true, reference = saved)
+                } else {
+                    it.copy(loaded = true)
+                }
+            }
+        }
         // 气压计读不到数了（系统拒绝注册……）：再录下去只是空白，停止并保存已经录下的
         pressure?.let { source ->
             viewModelScope.launch {
@@ -160,10 +170,10 @@ class AltitudeViewModel(
 
     // ── 趋势 ──
     // 在收气压的协程里写、在那里取快照，加锁是因为 ViewModel 跨多次订阅复用它
-    private val trendData = TrendHistory()
+    private val trendData = PressureTrend()
     private val trendState = MutableStateFlow(TrendSnapshot.EMPTY)
 
-    /** 趋势曲线的快照，约每秒更新一次（只在页面收集 [state] 时更新）。 */
+    /** 趋势曲线的快照，刚开始每条读数更新一次，越往后越慢（[PressureTrend.refreshNanos]）。只在页面收集 [state] 时更新。 */
     val trend: StateFlow<TrendSnapshot> = trendState.asStateFlow()
 
     // 平滑后的气压。每条读数都进滤波器、趋势和垂直速度（录制用；在 Default 上），界面每秒最多刷新 10 次
@@ -179,9 +189,10 @@ class AltitudeViewModel(
                 val smoothed = filter.update(p, now)?.at(now) ?: return@collect
                 val snapshot = synchronized(trendData) {
                     trendData.add(r.timestampNanos, p)
-                    // 第一条、时间倒退、或离上次快照满一秒时取快照
+                    // 第一条、时间倒退、或离上次快照够久时取快照
                     val last = lastTrendNanos
-                    if (last == null || r.timestampNanos < last || r.timestampNanos - last >= TREND_REFRESH_NANOS) {
+                    val interval = PressureTrend.refreshNanos(trendState.value.spanMillis)
+                    if (last == null || r.timestampNanos < last || r.timestampNanos - last >= interval) {
                         lastTrendNanos = r.timestampNanos
                         trendData.snapshot()
                     } else {
@@ -225,8 +236,9 @@ class AltitudeViewModel(
         if (p != null) latestPressure = p
         return baseState.copy(
             pressureHpa = p?.let { pressureDisplay.apply(it.toFloat()).toDouble() },
-            altitudeMeters = p?.let { BaroMath.altitude(it, c.reference.qnhHpa) }?.let { altitudeDisplay.apply(it.toFloat()).toDouble() },
+            altitudeMeters = p?.takeIf { c.loaded }?.let { BaroMath.altitude(it, c.reference.qnhHpa) }?.let { altitudeDisplay.apply(it.toFloat()).toDouble() },
             reference = c.reference,
+            referenceErrorMeters = c.reference.errorMeters(System.currentTimeMillis()).roundToInt(),
             boilingCelsius = p?.let(BaroMath::boilingPoint)?.let { boilingDisplay.apply(it.toFloat()).toDouble() },
             oxygenPercent = p?.let(BaroMath::relativeOxygen)?.let { oxygenDisplay.apply(it.toFloat()).toDouble() },
             trendWindow = window,
@@ -243,12 +255,17 @@ class AltitudeViewModel(
 
     private fun setManual(qnh: Double) {
         gnssJob?.cancel()
-        controls.update { it.copy(reference = Reference(qnh, ReferenceKind.MANUAL), calibration = CalibrationStatus.Idle) }
+        setReference(Reference(qnh, ReferenceKind.MANUAL, setAtMillis = System.currentTimeMillis()), chosenByUser = true)
+    }
+
+    private fun setReference(reference: Reference, chosenByUser: Boolean) {
+        controls.update { it.copy(reference = reference, chosenByUser = chosenByUser, calibration = CalibrationStatus.Idle) }
+        referenceStore.save(reference)
     }
 
     fun resetToStandard() {
         gnssJob?.cancel()
-        controls.update { it.copy(reference = Reference(), calibration = CalibrationStatus.Idle) }
+        setReference(Reference(), chosenByUser = true)
     }
 
     /** 按输入的已知海拔校准。 */
@@ -319,7 +336,39 @@ class AltitudeViewModel(
             fail(CalibrationError.OUT_OF_RANGE, qnh)
             return
         }
-        controls.update { it.copy(reference = Reference(qnh, kind, meters, accuracy), calibration = CalibrationStatus.Idle) }
+        val reference = Reference(qnh, kind, meters, accuracy, System.currentTimeMillis())
+        setReference(reference, chosenByUser = kind != ReferenceKind.GNSS)
+    }
+
+    /**
+     * 自动校准：页面在前台、精确位置权限和定位开关都有时调用，取消即停止听卫星。
+     * 比现在的参考气压更准时才换上（[Reference.errorMeters]），精度够好、次数够多就结束。
+     * 用户这次自己定过参考气压时不动它；录制中也不动，免得录下的海拔中间跳一截。
+     */
+    suspend fun autoCalibrate() {
+        if (!gnssSupported || controls.value.chosenByUser) return
+        controls.first { it.loaded }
+        val start = SystemClock.elapsedRealtimeNanos()
+        val estimator = GnssReferenceEstimator()
+        location.gnssLocations
+            .filter { it.timestampNanos >= start && !it.isMock }
+            .first { fix ->
+                val now = controls.value
+                if (now.chosenByUser) return@first true
+                val msl = fix.mslAltitudeMeters
+                val p = latestPressure
+                if (msl == null || p == null) return@first false
+                val (qnh, accuracy) = estimator.add(p, msl, fix.mslAltitudeAccuracyMeters ?: fix.verticalAccuracyMeters) ?: return@first false
+                val waiting = recorder.state.value.isActive || now.calibration == CalibrationStatus.WaitingForGnss
+                val nowMillis = System.currentTimeMillis()
+                val error = now.reference.errorMeters(nowMillis)
+                val done = estimator.isDone
+                // 结束时用全部定位再定一次，只要不比现在的差
+                if (!waiting && accuracy < if (done) error else error * AUTO_IMPROVEMENT) {
+                    setReference(Reference(qnh, ReferenceKind.GNSS, msl, accuracy, nowMillis), chosenByUser = false)
+                }
+                done && !waiting
+            }
     }
 
     private fun fail(error: CalibrationError, qnh: Double? = null) =
@@ -346,7 +395,9 @@ class AltitudeViewModel(
     companion object {
         const val GNSS_TIMEOUT_MILLIS = 90_000L
         const val GNSS_SAMPLES = 5
-        private const val TREND_REFRESH_NANOS = 1_000_000_000L
+
+        /** 误差至少小两成才自动换参考气压，不为一点点改善让海拔来回变。 */
+        private const val AUTO_IMPROVEMENT = 0.8
     }
 }
 

@@ -37,7 +37,6 @@
     <string name="altitude_ref_manual">手动设定</string>
     <string name="altitude_ref_known">按已知海拔</string>
     <string name="altitude_ref_gnss">按卫星海拔 ±%1$s\u00A0m</string>
-    <string name="altitude_ref_gnss_plain">按卫星海拔</string>
     <string name="altitude_ref_waiting">等待卫星</string>
     <string name="altitude_reference_caption">海平面气压 hPa</string>
     <string name="altitude_reference_decrease">减小参考气压</string>
@@ -61,11 +60,11 @@
 
 
     <!-- 说明卡 -->
-    <string name="altitude_info_what">用气压计的读数换算成海拔，看气压在最近几小时里怎么变，再按气压算出水的沸点和相对含氧量。不需要权限；用卫星海拔校准时才需要精确位置权限。</string>
-    <string name="altitude_info_usage">绝对海拔要准，先校准参考气压：站在知道海拔的地方（地图、地名牌、建筑标注）填入海拔，或者用卫星定位给出的海拔（最长等 90\u00A0秒，到室外或窗边快一些；需要 Android 14 及以上，更早的系统只给椭球高），按此刻的气压反推。也可以直接调到气象台发布的海平面气压。过几小时再校一次。</string>
+    <string name="altitude_info_what">用气压计的读数换算成海拔，看气压在最近几小时里怎么变，再按气压算出水的沸点和相对含氧量。不需要权限；给了精确位置权限，会自动用卫星海拔校准。</string>
+    <string name="altitude_info_usage">绝对海拔要准，先要校准。给过精确位置权限的，打开这一页就会自动用卫星海拔校准，室内常常收不到，到室外或窗边等一会（需要 Android 14 及以上）。也可以点「校准」填入此处的海拔，或者调到气象台发布的海平面气压。校准会记住，下次打开接着用，隔几天就要重新校准。</string>
     <string name="altitude_info_reference">气压高度是把气压按标准大气换算成高度：气压低 1\u00A0hPa 约等于高 8\u00A0m。相对含氧量是同样体积的空气里，氧气相当于标准海平面的百分之几。沸点和含氧量只看此处的实际气压，不受校准影响。</string>
     <string name="altitude_info_range">约 −500 到 9000\u00A0m（气压 300–1100\u00A0hPa）。</string>
-    <string name="altitude_info_error">高度变化在短时间内约 ±0.5\u00A0m；绝对海拔取决于参考气压准不准，没校准时可能差几十米，用卫星海拔校准约 ±10\u00A0m。沸点约 ±0.1\u00A0°C，按纯水算。</string>
+    <string name="altitude_info_error">高度变化在短时间内约 ±0.5\u00A0m；绝对海拔取决于参考气压准不准，没校准时按标准大气算，冬天气压高，可能显示成负一百多米，夏天则偏高；用卫星海拔校准约 ±10\u00A0m，之后随天气慢慢变差，隔一天大约差 35\u00A0m。沸点约 ±0.1\u00A0°C，按纯水算。</string>
     <string name="altitude_info_limit">趋势曲线只在这一页打开时记录，退到后台期间是空白，离开这一页曲线就没了。要留下数据点「录制」，录下的气压、海拔和参考气压在首页「记录」页签里。</string>
     <string name="altitude_info_failure">天气变化时气压一天能变 10\u00A0hPa 以上，人不动绝对海拔也会漂几十米；车里关窗、室内开空调、开关门窗时读数会跳；把手机握在手心捂热时也会偏。</string>
 </resources>
