@@ -4,8 +4,10 @@ import dev.toolbox.core.source.gnss.Constellation
 import dev.toolbox.core.source.gnss.Satellite
 import kotlin.math.PI
 import kotlin.math.cos
+import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.sin
+import kotlin.math.sqrt
 
 /**
  * 天空图的纯计算：极坐标落点、图形大小、柱高、排序和计数。不碰 Android，全部有单元测试。
@@ -33,6 +35,42 @@ object SkyMath {
      */
     fun horizonPx(sidePx: Float, fraction: Float, labelHeightPx: Float, topPadPx: Float, gapPx: Float): Float =
         min(sidePx * fraction, sidePx / 2 - topPadPx - labelHeightPx - gapPx)
+
+    /** 天空的圆盘在图里的位置：圆心的 y 和半径，单位像素。 */
+    data class Dome(val centerY: Float, val radius: Float)
+
+    /**
+     * 天空的圆盘：半径平时是边长 [sidePx] 的 [DOME_FRACTION]，尽量居中；上面要给「北」让出 [topPx]，下面至少留 [bottomPx]。
+     * 大字体下「北」变高，圆先往下挪，挪不动了再缩小。
+     */
+    fun dome(sidePx: Float, topPx: Float, bottomPx: Float): Dome {
+        val radius = min(sidePx * DOME_FRACTION, (sidePx - topPx - bottomPx) / 2)
+        return Dome(max(sidePx / 2, topPx + radius), radius)
+    }
+
+    private const val DOME_FRACTION = 0.425f
+
+    /**
+     * 从（[latitude], [longitude]）看过去方位 [azimuthDegrees]、仰角 [elevationDegrees] 的一颗卫星，落在半径 [shell] 的球壳上的哪一点。
+     * 地球半径是 1；坐标和 [dev.toolbox.feature.gps.GlobeView] 一样，z 朝北极。写进 [out] 的三个数里。仰角小于 0 的按 0。
+     */
+    fun onShell(latitude: Double, longitude: Double, azimuthDegrees: Float, elevationDegrees: Float, shell: Float, out: FloatArray) {
+        val lat = Math.toRadians(latitude)
+        val lon = Math.toRadians(longitude)
+        val az = Math.toRadians(azimuthDegrees.toDouble())
+        val el = Math.toRadians(elevationDegrees.coerceIn(0f, 90f).toDouble())
+        val east = cos(el) * sin(az)
+        val north = cos(el) * cos(az)
+        val up = sin(el)
+        // 沿视线走多远碰到球壳
+        val t = sqrt(up * up + shell * shell - 1.0) - up
+        // 先在过所在地的子午面里合成「向外」和「向北」，再加上向东的
+        val outward = 1 + t * up
+        val axis = outward * cos(lat) - t * north * sin(lat)
+        out[0] = (axis * cos(lon) - t * east * sin(lon)).toFloat()
+        out[1] = (axis * sin(lon) + t * east * cos(lon)).toFloat()
+        out[2] = (outward * sin(lat) + t * north * cos(lat)).toFloat()
+    }
 
     /** 图形直径（dp）：C/N0 12 → 10 dp，48 → 26 dp，超出范围的取端点。和原型一致。 */
     fun markerDiameterDp(cn0DbHz: Float): Float = 10f + (cn0DbHz.coerceIn(12f, 48f) - 12f) / 36f * 16f
@@ -63,13 +101,9 @@ object SkyMath {
     /** 按 C/N0 从高到低。 */
     fun sortedByCn0(satellites: List<Satellite>): List<Satellite> = satellites.sortedByDescending { it.cn0DbHz }
 
-    /**
-     * 图例：当前可见的各星座和颗数，按 GPS、北斗、Galileo、GLONASS、其他 的顺序，没有的星座不出现。
-     */
-    fun constellationCounts(satellites: List<Satellite>): List<Pair<Constellation, Int>> {
-        val counts = satellites.groupingBy { it.constellation }.eachCount()
-        return Constellation.entries.mapNotNull { c -> counts[c]?.let { c to it } }
-    }
+    /** 按星座分组，每组从强到弱。没有的星座不出现。 */
+    fun byConstellation(satellites: List<Satellite>): Map<Constellation, List<Satellite>> =
+        sortedByCn0(satellites).groupBy { it.constellation }
 
     fun usedCount(satellites: List<Satellite>): Int = satellites.count { it.usedInFix }
 

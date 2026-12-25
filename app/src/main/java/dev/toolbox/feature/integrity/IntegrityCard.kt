@@ -1,12 +1,17 @@
 package dev.toolbox.feature.integrity
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
@@ -14,58 +19,38 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import dev.toolbox.R
+import dev.toolbox.core.catalog.Category
+import dev.toolbox.ui.color
 import dev.toolbox.ui.components.ExpandingBelow
+import dev.toolbox.ui.components.HeroReading
 import dev.toolbox.ui.components.NoteBar
 import dev.toolbox.ui.components.NoteTone
-import dev.toolbox.ui.components.ReadingCard
-import dev.toolbox.ui.components.ReadingCardRow
-import dev.toolbox.ui.components.ReadingCardSize
+import dev.toolbox.ui.components.ReadingList
+import dev.toolbox.ui.components.ReadingRow
+import dev.toolbox.ui.components.SheetButton
+import dev.toolbox.ui.components.ToolSheet
 import dev.toolbox.ui.theme.ToolboxDimens
 import dev.toolbox.ui.theme.ToolboxTheme
 
 /**
- * 卫星天空图页的「信号环境」一排读数：判定（记录中 / 正常 / 留意 / 可疑）、强星平均 C/N0、接收机增益（AGC）。
+ * 卫星天空图页的「信号环境」一行：右边是判定（记录中 / 正常 / 留意 / 可疑），点开是 [SignalIntegritySheet]。
  * 「留意」「可疑」时下面展开一条深色提示，列出原因（最多三条）；平时不放任何说明文字，怎么判的写在页面的说明卡里。
- * 状态来自 [IntegrityMonitor]；没有数据时照样画（「—」），版面不跳。
- *
- * @param onReset 清空正常值重新记录：点「信号环境」那一格。记录中、还没有数据时不可点。
  */
 @Composable
-fun SignalIntegrityReadings(state: IntegrityUiState, onReset: () -> Unit, modifier: Modifier = Modifier) {
-    val missing = stringResource(R.string.value_missing)
+fun SignalIntegrityRow(state: IntegrityUiState, onClick: () -> Unit, modifier: Modifier = Modifier) {
     val reasons = state.shownReasons.map { reasonText(it) }.joinToString("\n")
     // 收起的过程中原因已经空了：接着显示收起前的那几条（不是状态，原因一变这里本来就会重组）
     val lastReasons = remember { arrayOf("") }
     if (reasons.isNotEmpty()) lastReasons[0] = reasons
-    // 有 L1 就显示 L1 的增益，只有 L5 的手机显示 L5
-    val l5Only = state.agcL1Db == null && state.agcL5Db != null
     Column(modifier) {
-        ReadingCardRow {
-            ReadingCard(
+        ReadingList {
+            ReadingRow(
                 label = stringResource(R.string.integrity_title),
                 value = levelLabel(state.level),
-                size = ReadingCardSize.Small,
                 numeric = false,
-                // 倒计时每秒变，放在说明行里，不随判定朗读
-                caption = if (state.level == IntegrityLevel.LEARNING && state.learningSecondsLeft > 0) {
-                    stringResource(R.string.integrity_learning_left, state.learningSecondsLeft)
-                } else {
-                    null
-                },
-                onClick = if (state.canReset) onReset else null,
-                onClickLabel = stringResource(R.string.integrity_reset),
-            )
-            ReadingCard(
-                label = stringResource(R.string.integrity_cn0_top),
-                value = state.cn0TopDbHz?.let(IntegrityMath::formatCn0) ?: missing,
-                size = ReadingCardSize.Small,
-                caption = stringResource(R.string.integrity_unit_dbhz),
-            )
-            ReadingCard(
-                label = stringResource(if (l5Only) R.string.integrity_agc_l5 else R.string.integrity_agc_l1),
-                value = (state.agcL1Db ?: state.agcL5Db)?.let(IntegrityMath::formatDb) ?: missing,
-                size = ReadingCardSize.Small,
-                caption = stringResource(R.string.integrity_unit_db),
+                valueKind = state.level,
+                first = true,
+                onClick = onClick,
             )
         }
         // 判定会自己变：原因出现时读屏念出来
@@ -74,6 +59,75 @@ fun SignalIntegrityReadings(state: IntegrityUiState, onReset: () -> Unit, modifi
                 text = lastReasons[0],
                 tone = NoteTone.Caution,
                 modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+            )
+        }
+    }
+}
+
+/**
+ * 「信号环境」卡：判定、强星平均 C/N0、接收机增益（AGC），和「重新记录正常值」。
+ * 状态来自 [IntegrityMonitor]；没有数据时照样画（「—」），版面不跳。
+ *
+ * @param onReset 清空正常值重新记录。记录中、还没有数据时不可点。
+ */
+@Composable
+fun SignalIntegritySheet(visible: Boolean, state: IntegrityUiState, onReset: () -> Unit, onDismiss: () -> Unit, accentColor: Color) {
+    // 有 L1 就显示 L1 的增益，只有 L5 的手机显示 L5
+    val l5Only = state.agcL1Db == null && state.agcL5Db != null
+    ToolSheet(
+        visible = visible,
+        onDismiss = onDismiss,
+        accentColor = accentColor,
+        title = stringResource(R.string.integrity_title),
+        closeContentDescription = stringResource(R.string.integrity_close),
+    ) {
+        val learning = state.level == IntegrityLevel.LEARNING && state.learningSecondsLeft > 0
+        SheetLine(
+            label = stringResource(R.string.integrity_level),
+            value = if (learning) stringResource(R.string.integrity_learning_left, state.learningSecondsLeft) else levelLabel(state.level),
+        )
+        SheetLine(
+            label = stringResource(R.string.integrity_cn0_top),
+            value = state.cn0TopDbHz?.let(IntegrityMath::formatCn0),
+            unit = stringResource(R.string.integrity_unit_dbhz),
+        )
+        SheetLine(
+            label = stringResource(if (l5Only) R.string.integrity_agc_l5 else R.string.integrity_agc_l1),
+            value = (state.agcL1Db ?: state.agcL5Db)?.let(IntegrityMath::formatDb),
+            unit = stringResource(R.string.integrity_unit_db),
+        )
+        SheetButton(
+            text = stringResource(R.string.integrity_reset),
+            onClick = onReset,
+            accentColor = accentColor,
+            primary = true,
+            enabled = state.canReset,
+            modifier = Modifier.fillMaxWidth(),
+        )
+    }
+}
+
+/** 卡里的一行：名称在左，读数在右。[unit] 为 null 时读数是一句话。 */
+@Composable
+private fun SheetLine(label: String, value: String?, unit: String? = null) {
+    val colors = ToolboxTheme.colors
+    val typography = ToolboxTheme.typography
+    Row(
+        modifier = Modifier.fillMaxWidth().semantics(mergeDescendants = true) { },
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Text(label, style = typography.bodyStrong, color = colors.onInkSecondary, modifier = Modifier.weight(1f).alignByBaseline())
+        val missing = stringResource(R.string.value_missing)
+        if (unit == null) {
+            Text(value ?: missing, style = typography.cardTitle, color = colors.onInk, modifier = Modifier.alignByBaseline())
+        } else {
+            HeroReading(
+                value = value ?: missing,
+                unit = unit.takeIf { value != null },
+                style = typography.readingStat,
+                unitStyle = typography.bodyStrong,
+                color = colors.onInk,
+                modifier = Modifier.alignByBaseline(),
             )
         }
     }
@@ -126,8 +180,16 @@ private fun IntegrityPreview(state: IntegrityUiState) {
                 .background(ToolboxTheme.colors.background)
                 .padding(16.dp),
         ) {
-            SignalIntegrityReadings(state, onReset = {})
+            SignalIntegrityRow(state, onClick = {})
         }
+    }
+}
+
+@Preview(name = "信号环境 · 卡片", widthDp = 390, heightDp = 420)
+@Composable
+private fun IntegritySheetPreview() = ToolboxTheme(reducedMotion = true) {
+    Box(Modifier.background(ToolboxTheme.colors.background)) {
+        SignalIntegritySheet(true, normalState, {}, {}, Category.POSITION.color.container)
     }
 }
 

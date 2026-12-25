@@ -16,11 +16,13 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathFillType
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.unit.dp
 import dev.toolbox.R
+import dev.toolbox.ui.theme.ToolboxColors
 import dev.toolbox.ui.theme.ToolboxTheme
 import java.util.TimeZone
 import kotlinx.coroutines.launch
@@ -37,47 +39,15 @@ data class GlobePlace(val latitude: Double, val longitude: Double)
 @Composable
 fun PositionGlobe(place: GlobePlace?, modifier: Modifier = Modifier) {
     val colors = ToolboxTheme.colors
-    val motion = ToolboxTheme.motion
-    val context = LocalContext.current
-    val projector = remember(context) { GlobeProjector(worldLand(context)) }
-    val state = remember { GlobeState() }
-    if (place != null) state.place = place
-    LaunchedEffect(place != null, motion) {
-        if (place != null) {
-            state.turn.animateTo(1f, motion.globeTurn())
-            state.mark.animateTo(1f, motion.control())
-        } else {
-            state.release()
-            launch { state.mark.animateTo(0f, motion.valueOut()) }
-            if (!motion.reduced) {
-                var last = withFrameNanos { it }
-                while (true) {
-                    val now = withFrameNanos { it }
-                    // 地球自西向东转，正对着我们的经度越来越小
-                    state.from = state.from.let { it.copy(longitude = it.longitude - (now - last) / 1e9 * SPIN_DEGREES_PER_SECOND) }
-                    last = now
-                }
-            }
-        }
-    }
-    val land = remember { Path().apply { fillType = PathFillType.EvenOdd } }
-    val grid = remember { Path() }
+    val painter = rememberGlobePainter()
+    val state = rememberGlobeState(place) { GlobePlace(it.latitude * TILT, it.longitude - ASIDE) }
     val cross = remember { Path() }
     Canvas(modifier.clearAndSetSemantics { }) {
         val center = state.center()
         val view = GlobeView(center.latitude, center.longitude)
         val r = size.minDimension / 2 - 2.dp.toPx()
         val o = this.center
-        land.rewind()
-        projector.land(view, PathSink(land, o, r))
-        grid.rewind()
-        val gridSink = PathSink(grid, o, r)
-        Graticule.forEach { GlobeProjector.line(view, it, gridSink) }
-
-        drawCircle(colors.card.copy(alpha = 0.42f), r, o)
-        drawPath(grid, colors.ink.copy(alpha = 0.13f), style = Stroke(1.dp.toPx()))
-        drawPath(land, colors.inkFill)
-        drawCircle(colors.ink, r, o, style = Stroke(3.dp.toPx()))
+        painter.draw(this, view, o, r, colors)
 
         val mark = state.mark.value
         val at = state.place
@@ -96,9 +66,71 @@ fun PositionGlobe(place: GlobePlace?, modifier: Modifier = Modifier) {
     }
 }
 
+/** 画地球：浅色圆盘、经纬网、陆地、外圈。中间结果重复用，只在界面线程用。 */
+internal class GlobePainter(private val projector: GlobeProjector) {
+    private val land = Path().apply { fillType = PathFillType.EvenOdd }
+    private val grid = Path()
+
+    /** @param detail 经纬网和陆地露出多少；0 时只有圆盘和外圈。 */
+    fun draw(scope: DrawScope, view: GlobeView, o: Offset, r: Float, colors: ToolboxColors, detail: Float = 1f) = with(scope) {
+        drawCircle(colors.card.copy(alpha = GLOBE_DISC_ALPHA), r, o)
+        if (detail > 0f) {
+            land.rewind()
+            projector.land(view, PathSink(land, o, r))
+            grid.rewind()
+            val gridSink = PathSink(grid, o, r)
+            Graticule.forEach { GlobeProjector.line(view, it, gridSink) }
+            drawPath(grid, colors.ink.copy(alpha = 0.13f * detail), style = Stroke(1.dp.toPx()))
+            drawPath(land, colors.inkFill, detail)
+        }
+        drawCircle(colors.ink, r, o, style = Stroke(3.dp.toPx()))
+    }
+}
+
+/** 地球圆盘的不透明度，盖在分类色上。 */
+internal const val GLOBE_DISC_ALPHA = 0.42f
+
+@Composable
+internal fun rememberGlobePainter(): GlobePainter {
+    val context = LocalContext.current
+    return remember(context) { GlobePainter(GlobeProjector(worldLand(context))) }
+}
+
+/**
+ * 地球的朝向：[place] 为 null 时慢慢自转，有了以后转到 [lookAt] 说的方向，再把标记亮出来。
+ *
+ * @param awake 地球现在看得见。看不见时不自转。
+ * @param lookAt 位置在这里时，正对着我们的应该是哪里。
+ */
+@Composable
+internal fun rememberGlobeState(place: GlobePlace?, awake: Boolean = true, lookAt: (GlobePlace) -> GlobePlace): GlobeState {
+    val motion = ToolboxTheme.motion
+    val state = remember { GlobeState(lookAt) }
+    if (place != null) state.place = place
+    LaunchedEffect(place != null, awake, motion) {
+        if (place != null) {
+            state.turn.animateTo(1f, motion.globeTurn())
+            state.mark.animateTo(1f, motion.control())
+        } else {
+            state.release()
+            launch { state.mark.animateTo(0f, motion.valueOut()) }
+            if (awake && !motion.reduced) {
+                var last = withFrameNanos { it }
+                while (true) {
+                    val now = withFrameNanos { it }
+                    // 地球自西向东转，正对着我们的经度越来越小
+                    state.from = state.from.let { it.copy(longitude = it.longitude - (now - last) / 1e9 * SPIN_DEGREES_PER_SECOND) }
+                    last = now
+                }
+            }
+        }
+    }
+    return state
+}
+
 /** 地球朝着哪边。[turn] 从 0 到 1 是从 [from] 转到 [place]。 */
 @Stable
-private class GlobeState {
+internal class GlobeState(private val lookAt: (GlobePlace) -> GlobePlace) {
     var from by mutableStateOf(GlobePlace(START_LATITUDE, TimeZone.getDefault().rawOffset / 240_000.0))
     var place by mutableStateOf<GlobePlace?>(null)
     val turn = Animatable(0f)
@@ -110,8 +142,7 @@ private class GlobeState {
         val at = place ?: return from
         val t = turn.value
         if (t == 0f) return from
-        val lat = at.latitude * TILT
-        val lon = at.longitude - ASIDE
+        val (lat, lon) = lookAt(at)
         return GlobePlace(
             from.latitude + (lat - from.latitude) * t,
             from.longitude + GlobeProjector.shortestDegrees(from.longitude, lon) * t,

@@ -35,7 +35,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.stringResource
@@ -43,7 +42,6 @@ import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.tooling.preview.Preview
@@ -69,11 +67,12 @@ import dev.toolbox.ui.color
 import dev.toolbox.ui.components.ChartLines
 import dev.toolbox.ui.components.ChartRange
 import dev.toolbox.ui.components.ExpandingBelow
-import dev.toolbox.ui.components.HeroReading
+import dev.toolbox.ui.components.FadingReading
 import dev.toolbox.ui.components.InfoSheet
 import dev.toolbox.ui.components.InfoSheetRow
 import dev.toolbox.ui.components.InstrumentPanel
 import dev.toolbox.ui.components.ReadingCardRow
+import dev.toolbox.ui.components.ReadingTile
 import dev.toolbox.ui.components.RecordingActionRow
 import dev.toolbox.ui.components.SecondaryActionButton
 import dev.toolbox.ui.components.SheetButton
@@ -83,12 +82,10 @@ import dev.toolbox.ui.components.TimeSeriesChart
 import dev.toolbox.ui.components.ToolScaffold
 import dev.toolbox.ui.components.ToolSheet
 import dev.toolbox.ui.components.rememberLastNonNull
-import dev.toolbox.ui.components.rememberLongWait
-import dev.toolbox.ui.components.rememberValueSwap
+import dev.toolbox.ui.components.whiteTile
 import dev.toolbox.ui.theme.ToolboxDimens
 import dev.toolbox.ui.theme.ToolboxTheme
 import dev.toolbox.ui.theme.collectAsStateWhenSettled
-import dev.toolbox.ui.theme.headingLineBreak
 import java.util.Locale
 import kotlin.math.exp
 import kotlin.math.sin
@@ -290,12 +287,12 @@ fun AltitudeScreen(
         }
         AltitudePanel(state)
         ReadingCardRow {
-            Tile(
+            ReadingTile(
                 label = stringResource(R.string.altitude_boiling),
                 value = state.boilingCelsius?.let(BaroMath::formatBoilingPoint),
                 unit = stringResource(R.string.altitude_unit_celsius),
             )
-            Tile(
+            ReadingTile(
                 label = stringResource(R.string.altitude_oxygen),
                 value = state.oxygenPercent?.let(BaroMath::formatOxygen),
                 unit = stringResource(R.string.altitude_unit_percent),
@@ -303,13 +300,6 @@ fun AltitudeScreen(
         }
         PressureTile(state, trend)
     }
-}
-
-/** 还没有读数时先空着，等久了才写「—」。 */
-@Composable
-private fun valueOrWait(value: String?): String {
-    val long = rememberLongWait(value == null)
-    return value ?: if (long) stringResource(R.string.value_missing) else ""
 }
 
 /** 主读数区：海拔的大字，下面是标着所在高度的山，贴着左右和底边。 */
@@ -336,43 +326,6 @@ private fun AltitudePanel(state: AltitudeUiState) {
     }
 }
 
-/** 一个读数：没有时空着（等久了写「—」），有了淡入；数字跳动不过渡。 */
-@Composable
-private fun FadingReading(value: String?, unit: String, style: TextStyle, unitStyle: TextStyle, modifier: Modifier = Modifier) {
-    val swap = rememberValueSwap(value != null, valueOrWait(value) to unit.takeIf { value != null })
-    HeroReading(
-        value = swap.shown.first,
-        unit = swap.shown.second,
-        style = style,
-        unitStyle = unitStyle,
-        color = ToolboxTheme.colors.ink,
-        modifier = modifier.graphicsLayer { alpha = swap.alpha() },
-    )
-}
-
-/** 白色拼块的底：圆角 28。 */
-@Composable
-private fun Modifier.tile(): Modifier = this
-    .fillMaxWidth()
-    .clip(ToolboxTheme.shapes.tile)
-    .background(ToolboxTheme.colors.card)
-
-/** 小块：上面是名称，下面是读数。 */
-@Composable
-private fun Tile(label: String, value: String?, unit: String) {
-    val typography = ToolboxTheme.typography
-    Column(
-        modifier = Modifier
-            .tile()
-            .semantics(mergeDescendants = true) { }
-            .padding(horizontal = 18.dp, vertical = 14.dp),
-        verticalArrangement = Arrangement.spacedBy(4.dp),
-    ) {
-        Text(label, style = typography.label.headingLineBreak(), color = ToolboxTheme.colors.inkSecondary)
-        FadingReading(value, unit, typography.readingCardLarge, typography.cardTitle)
-    }
-}
-
 /** 整行的一块：上面是气压，下面是这段时间的曲线。 */
 @Composable
 private fun PressureTile(state: AltitudeUiState, trend: TrendSnapshot) {
@@ -382,7 +335,7 @@ private fun PressureTile(state: AltitudeUiState, trend: TrendSnapshot) {
     // 和横轴长度在同一帧换，曲线的两头才始终贴着边
     val buffer = remember { TimeSeriesBuffer(PressureTrend.DEFAULT_MAX_POINTS + 2).also { it.show(trend) } }
     SideEffect { buffer.show(trend) }
-    Column(Modifier.tile().padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+    Column(Modifier.whiteTile().padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Row(Modifier.semantics(mergeDescendants = true) { }, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             Text(
                 text = stringResource(R.string.altitude_pressure),

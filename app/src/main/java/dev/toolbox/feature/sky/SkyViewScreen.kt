@@ -1,17 +1,7 @@
 package dev.toolbox.feature.sky
 
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.Text
@@ -19,31 +9,12 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.geometry.CornerRadius
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.RoundRect
-import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.drawscope.DrawScope
-import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.clearAndSetSemantics
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.drawText
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.toolbox.R
 import dev.toolbox.core.appViewModel
@@ -58,30 +29,27 @@ import dev.toolbox.core.permission.rememberPermissionGate
 import dev.toolbox.core.record.RecorderState
 import dev.toolbox.core.record.StopRecordingWhenHidden
 import dev.toolbox.core.source.gnss.Constellation
-import dev.toolbox.core.source.gnss.Satellite
+import dev.toolbox.feature.gps.GlobePlace
+import dev.toolbox.feature.integrity.IntegrityLevel
 import dev.toolbox.feature.integrity.IntegrityUiState
-import dev.toolbox.feature.integrity.SignalIntegrityReadings
+import dev.toolbox.feature.integrity.SignalIntegrityRow
+import dev.toolbox.feature.integrity.SignalIntegritySheet
 import dev.toolbox.ui.color
 import dev.toolbox.ui.components.InfoSheet
 import dev.toolbox.ui.components.InfoSheetRow
 import dev.toolbox.ui.components.InstrumentPanel
-import dev.toolbox.ui.components.InstrumentStage
-import dev.toolbox.ui.components.NumericText
 import dev.toolbox.ui.components.PanelSwap
-import dev.toolbox.ui.components.ReadingCard
 import dev.toolbox.ui.components.ReadingCardRow
-import dev.toolbox.ui.components.ReadingCardSize
+import dev.toolbox.ui.components.ReadingTile
 import dev.toolbox.ui.components.RecordingActionRow
 import dev.toolbox.ui.components.SecondaryActionButton
+import dev.toolbox.ui.components.SegmentedToggle
 import dev.toolbox.ui.components.ToolScaffold
 import dev.toolbox.ui.theme.ToolboxDimens
 import dev.toolbox.ui.theme.ToolboxTheme
 import dev.toolbox.ui.theme.collectAsStateWhenSettled
 import java.util.Locale
-import kotlin.math.PI
-import kotlin.math.cos
 import kotlin.math.roundToInt
-import kotlin.math.sin
 
 /** 卫星天空图入口。签名固定，导航图直接调用。 */
 @Composable
@@ -126,7 +94,8 @@ fun SkyViewRoute(nav: AppNavigator) {
  *
  * @param onRecord 录制按钮：没在录就开始，在录就停止。没有卫星定位硬件、没有权限时不能开始。
  * @param recording 录制器的状态（`vm.recorder.state`），画按钮和上面的状态条。
- * @param integrity 「信号环境」那一排读数的状态；[onResetIntegrity] 是点「信号环境」那一格（重新记录正常值）。
+ * @param integrity 「信号环境」的状态；[onResetIntegrity] 重新记录正常值。
+ * @param initialPerspective 打开时是哪种看法，[initialFilter] 只看哪个星座。筛选只管显示，录制照样录全部。
  */
 @Composable
 fun SkyViewScreen(
@@ -141,8 +110,13 @@ fun SkyViewScreen(
     onDismissRecording: () -> Unit = {},
     integrity: IntegrityUiState = IntegrityUiState(),
     onResetIntegrity: () -> Unit = {},
+    initialPerspective: SkyPerspective = SkyPerspective.SKY,
+    initialFilter: Constellation? = null,
 ) {
     var showInfo by rememberSaveable { mutableStateOf(false) }
+    var showIntegrity by rememberSaveable { mutableStateOf(false) }
+    var perspective by rememberSaveable { mutableStateOf(initialPerspective) }
+    var only by rememberSaveable { mutableStateOf(initialFilter) }
     val category = Category.POSITION.color
     ToolScaffold(
         title = stringResource(R.string.tool_sky_view),
@@ -176,6 +150,13 @@ fun SkyViewScreen(
                     InfoSheetRow(stringResource(R.string.sky_info_integrity_label), stringResource(R.string.sky_info_integrity)),
                 ),
             )
+            SignalIntegritySheet(
+                visible = showIntegrity,
+                state = integrity,
+                onReset = onResetIntegrity,
+                onDismiss = { showIntegrity = false },
+                accentColor = category.container,
+            )
         },
     ) {
         // 没有硬件 / 权限提示 / 天空图之间换：旧的淡出、新的淡入，高度平滑过渡；只按种类换，每秒的读数不触发
@@ -194,7 +175,15 @@ fun SkyViewScreen(
                     onAction = onPermissionAction,
                     containerColor = category.container,
                 )
-                SkyPanel.Sky -> SkyContent(state, integrity, onResetIntegrity)
+                SkyPanel.Sky -> SkyContent(
+                    state = state,
+                    integrity = integrity,
+                    onIntegrity = { showIntegrity = true },
+                    perspective = perspective,
+                    onPerspective = { perspective = it },
+                    only = only,
+                    onFilter = { only = it },
+                )
             }
         }
     }
@@ -208,48 +197,41 @@ private sealed interface SkyPanel {
 }
 
 /**
- * 有权限时的内容：天空图、图例、三个读数、信噪比柱状图、信号环境的三个读数。
- * 还没收到卫星时图是空的、读数是「—」，不另写「正在搜索」。
+ * 有权限时的内容：主图、两种看法的切换、颗数和精度、按星座分开的信号、信号环境。
+ * 还没收到卫星时图是空的、读数先空着，不另写「正在搜索」。
  */
 @Composable
-private fun SkyContent(state: SkyViewUiState, integrity: IntegrityUiState, onResetIntegrity: () -> Unit) {
+private fun SkyContent(
+    state: SkyViewUiState,
+    integrity: IntegrityUiState,
+    onIntegrity: () -> Unit,
+    perspective: SkyPerspective,
+    onPerspective: (SkyPerspective) -> Unit,
+    only: Constellation?,
+    onFilter: (Constellation?) -> Unit,
+) {
     Column(verticalArrangement = Arrangement.spacedBy(ToolboxDimens.SectionGapCompact)) {
-        // 图例在第一批卫星到来时插进来：和天空图放在一起，连同间距一起展开
-        Column {
-            SkyPlot(state)
-            val motion = ToolboxTheme.motion
-            // 收起的过程中图例已经是空的：接着显示收起前的那一份（不是状态，图例一变这里本来就会重组）
-            val lastLegend = remember { arrayOf(state.legend) }
-            if (state.legend.isNotEmpty()) lastLegend[0] = state.legend
-            AnimatedVisibility(
-                visible = state.legend.isNotEmpty(),
-                enter = motion.expandEnter(),
-                exit = motion.collapseExit(),
-            ) {
-                Box(Modifier.padding(top = ToolboxDimens.SectionGapCompact)) { Legend(lastLegend[0]) }
-            }
-        }
-        val missing = stringResource(R.string.value_missing)
+        SkyStage(state, perspective, only)
+        SegmentedToggle(
+            labels = listOf(stringResource(R.string.sky_perspective_sky), stringResource(R.string.sky_perspective_globe)),
+            selectedIndex = perspective.ordinal,
+            onSelect = { onPerspective(SkyPerspective.entries[it]) },
+        )
+        val shown = state.shown(only)
         ReadingCardRow {
-            ReadingCard(
+            ReadingTile(
                 label = stringResource(R.string.sky_used),
-                value = if (state.received) state.usedCount.toString() else missing,
-                size = ReadingCardSize.Small,
+                value = if (state.received) SkyMath.usedCount(shown).toString() else null,
+                unit = stringResource(R.string.sky_used_of, shown.size),
             )
-            ReadingCard(
-                label = stringResource(R.string.sky_visible),
-                value = if (state.received) state.visibleCount.toString() else missing,
-                size = ReadingCardSize.Small,
-            )
-            ReadingCard(
+            ReadingTile(
                 label = stringResource(R.string.sky_accuracy),
-                value = state.accuracyMeters?.let { stringResource(R.string.sky_accuracy_value, formatAccuracy(it)) } ?: missing,
-                size = ReadingCardSize.Small,
-                caption = stringResource(R.string.sky_accuracy_unit),
+                value = state.accuracyMeters?.let { stringResource(R.string.sky_accuracy_value, formatAccuracy(it)) },
+                unit = stringResource(R.string.sky_accuracy_unit),
             )
         }
-        Cn0Card(state)
-        SignalIntegrityReadings(integrity, onReset = onResetIntegrity)
+        SignalTile(state, only, onFilter)
+        SignalIntegrityRow(integrity, onClick = onIntegrity)
     }
 }
 
@@ -270,237 +252,6 @@ private fun NoGnssPanel() {
 internal fun formatAccuracy(meters: Float): String =
     if (meters < 10f) String.format(Locale.ROOT, "%.1f", meters) else meters.roundToInt().toString()
 
-/**
- * 天空图：圆心是头顶，外圈是地平线，内圈是仰角 60° 和 30°，北在上方。
- * 比例照原型：350 的正方形里，地平线圆半径 150；大字体下给上沿的「北」让位，圆略小一些（[SkyMath.horizonPx]）。
- */
-@Composable
-private fun SkyPlot(state: SkyViewUiState) {
-    val category = Category.POSITION.color
-    val colors = ToolboxTheme.colors
-    val typography = ToolboxTheme.typography
-    val description = stringResource(R.string.sky_plot_description, state.visibleCount, state.usedCount)
-    // 三角、六边形的卫星图形共用一个 Path，每次画之前清空，不在绘制里逐颗新建
-    val markerPath = remember { Path() }
-    val measurer = rememberTextMeasurer()
-    // 「北」写在图的上沿，大字体下字变高：地平线圆按它的实际行高让出位置，不让字压在外圈上
-    val northText = stringResource(R.string.sky_north)
-    val northStyle = typography.bodyStrong.copy(fontWeight = FontWeight.ExtraBold)
-    val northHeightPx = remember(northText, northStyle, measurer) { measurer.measure(northText, northStyle).size.height }
-    // 环的标注在竖线右边、紧贴环线内侧，和原型一样
-    val ringLabelStyle = typography.numericAxis.copy(fontSize = 10.sp, fontWeight = FontWeight.Bold, color = category.onContainerSecondary)
-    val ringLabels = listOf(60f to stringResource(R.string.sky_ring_60), 30f to stringResource(R.string.sky_ring_30))
-    InstrumentStage(
-        containerColor = category.container,
-        modifier = Modifier.clearAndSetSemantics { contentDescription = description },
-    ) {
-        Canvas(Modifier.fillMaxSize()) {
-            val c = center
-            val horizon = SkyMath.horizonPx(size.minDimension, HORIZON_FRACTION, northHeightPx.toFloat(), NORTH_TOP.toPx(), NORTH_GAP.toPx())
-            val stroke = 3.dp.toPx()
-            for (el in floatArrayOf(0f, 30f, 60f)) {
-                drawCircle(colors.guide, radius = SkyMath.ringRadius(el) * horizon - stroke / 2, center = c, style = Stroke(stroke))
-            }
-            drawRect(colors.guide, Offset(c.x - horizon, c.y - stroke / 2), Size(horizon * 2, stroke))
-            drawRect(colors.guide, Offset(c.x - stroke / 2, c.y - horizon), Size(stroke, horizon * 2))
-            // 标注画在卫星之前：卫星多的时候宁可盖住标注，也不让标注压在卫星上
-            for ((el, label) in ringLabels) {
-                drawText(
-                    measurer,
-                    label,
-                    topLeft = Offset(c.x + 5.dp.toPx(), c.y - horizon * SkyMath.ringRadius(el) + 3.dp.toPx()),
-                    style = ringLabelStyle,
-                )
-            }
-            for (sat in state.satellites) {
-                if (!sat.hasPosition) continue
-                val (x, y) = SkyMath.polar(sat.azimuthDegrees, sat.elevationDegrees)
-                drawSatelliteMarker(
-                    constellation = sat.constellation,
-                    center = Offset(c.x + x * horizon, c.y + y * horizon),
-                    diameter = SkyMath.markerDiameterDp(sat.cn0DbHz).dp.toPx(),
-                    color = colors.ink,
-                    alpha = if (sat.usedInFix) 1f else UNUSED_ALPHA,
-                    path = markerPath,
-                )
-            }
-        }
-        Text(
-            text = northText,
-            style = northStyle,
-            color = colors.ink,
-            modifier = Modifier
-                .align(Alignment.TopCenter)
-                .padding(top = NORTH_TOP),
-        )
-    }
-}
-
-/** 地平线圆半径占正方形边长的比例（原型 150 / 350）。 */
-private const val HORIZON_FRACTION = 150f / 350f
-
-/** 「北」离图上沿的距离，和它与地平线外圈之间至少留的空。 */
-private val NORTH_TOP = 4.dp
-private val NORTH_GAP = 2.dp
-
-/** 没参与定位的卫星的透明度（原型 0.35）。 */
-private const val UNUSED_ALPHA = 0.35f
-
-/**
- * 按星座画一个图形，[center] 是中心，[diameter] 是外接尺寸：
- * GPS 圆、北斗圆角方块、Galileo 菱形（方块转 45°）、GLONASS 三角、其他六边形。
- * [path] 是三角、六边形用的 Path，画之前会清空；逐帧、逐颗画时传一个复用的进来。
- */
-internal fun DrawScope.drawSatelliteMarker(
-    constellation: Constellation,
-    center: Offset,
-    diameter: Float,
-    color: Color,
-    alpha: Float = 1f,
-    path: Path? = null,
-) {
-    val r = diameter / 2
-    val corner = CornerRadius(minOf(3.dp.toPx(), r / 2))
-    when (constellation) {
-        Constellation.GPS -> drawCircle(color, r, center, alpha)
-        Constellation.BEIDOU ->
-            drawRoundRect(color, Offset(center.x - r, center.y - r), Size(diameter, diameter), corner, alpha = alpha)
-        Constellation.GALILEO -> rotate(45f, center) {
-            drawRoundRect(color, Offset(center.x - r, center.y - r), Size(diameter, diameter), corner, alpha = alpha)
-        }
-        Constellation.GLONASS -> {
-            val shape = (path?.apply { rewind() } ?: Path()).apply {
-                moveTo(center.x, center.y - r)
-                lineTo(center.x + r, center.y + r)
-                lineTo(center.x - r, center.y + r)
-                close()
-            }
-            drawPath(shape, color, alpha)
-        }
-        Constellation.OTHER -> {
-            val shape = (path?.apply { rewind() } ?: Path()).apply {
-                for (i in 0 until 6) {
-                    val a = PI / 3 * i - PI / 2
-                    val x = center.x + r * cos(a).toFloat()
-                    val y = center.y + r * sin(a).toFloat()
-                    if (i == 0) moveTo(x, y) else lineTo(x, y)
-                }
-                close()
-            }
-            drawPath(shape, color, alpha)
-        }
-    }
-}
-
-/** 图例：只列当前可见的星座，后面跟颗数。 */
-@OptIn(ExperimentalLayoutApi::class)
-@Composable
-private fun Legend(legend: List<Pair<Constellation, Int>>) {
-    val colors = ToolboxTheme.colors
-    val typography = ToolboxTheme.typography
-    FlowRow(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 4.dp),
-        horizontalArrangement = Arrangement.spacedBy(16.dp),
-        verticalArrangement = Arrangement.spacedBy(6.dp),
-        itemVerticalAlignment = Alignment.CenterVertically,
-    ) {
-        for ((constellation, count) in legend) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                modifier = Modifier.semantics(mergeDescendants = true) { },
-            ) {
-                Canvas(Modifier.size(13.dp)) {
-                    drawSatelliteMarker(constellation, center, LEGEND_MARKER_DP.getValue(constellation).dp.toPx(), colors.ink)
-                }
-                Text(stringResource(constellationName(constellation)), style = typography.chip, color = colors.ink)
-                NumericText(
-                    text = count.toString(),
-                    style = typography.numericCaption.copy(fontWeight = FontWeight.Bold),
-                    color = colors.ink,
-                )
-            }
-        }
-    }
-}
-
-/** 图例里的图形尺寸，照原型（菱形转 45° 后看起来更大，所以小一点）。 */
-private val LEGEND_MARKER_DP = mapOf(
-    Constellation.GPS to 12f,
-    Constellation.BEIDOU to 11f,
-    Constellation.GALILEO to 9f,
-    Constellation.GLONASS to 12f,
-    Constellation.OTHER to 13f,
-)
-
-private fun constellationName(c: Constellation): Int = when (c) {
-    Constellation.GPS -> R.string.sky_gps
-    Constellation.BEIDOU -> R.string.sky_beidou
-    Constellation.GALILEO -> R.string.sky_galileo
-    Constellation.GLONASS -> R.string.sky_glonass
-    Constellation.OTHER -> R.string.sky_other
-}
-
-/**
- * 信噪比柱状图：从强到弱，浅色是没参与定位的。卡片上只有柱子，不写标题；还没有卫星时是同样高的空卡。
- * 最强的一颗多少 dB-Hz 读给读屏听。
- */
-@Composable
-private fun Cn0Card(state: SkyViewUiState) {
-    val colors = ToolboxTheme.colors
-    val best = state.strongestCn0?.roundToInt()?.toString()
-    val description = if (best != null) {
-        stringResource(R.string.sky_cn0_description, state.bars.size, best)
-    } else {
-        stringResource(R.string.sky_cn0_description_empty)
-    }
-    Cn0Bars(
-        bars = state.bars,
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(ToolboxTheme.shapes.tile)
-            .background(colors.card)
-            .padding(horizontal = 18.dp, vertical = 14.dp)
-            .height(CN0_BARS_HEIGHT)
-            .semantics { contentDescription = description },
-    )
-}
-
-/** 柱状图的高度。 */
-private val CN0_BARS_HEIGHT = 56.dp
-
-@Composable
-private fun Cn0Bars(bars: List<Satellite>, modifier: Modifier) {
-    val colors = ToolboxTheme.colors
-    val path = remember { Path() }
-    Canvas(modifier) {
-        // 至少按 18 个位置排（原型的数量），卫星少时柱子不会变成宽块，靠左排列
-        val n = maxOf(bars.size, MIN_BAR_SLOTS)
-        // 卫星多时柱子间距跟着缩小，保证柱子至少约 3 dp 宽
-        val gap = minOf(5.dp.toPx(), ((size.width - n * 3.dp.toPx()) / (n - 1).coerceAtLeast(1)).coerceAtLeast(1.dp.toPx()))
-        val w = ((size.width - gap * (n - 1)) / n).coerceAtLeast(1f)
-        val top = CornerRadius(minOf(4.dp.toPx(), w / 2))
-        val bottom = CornerRadius(minOf(2.dp.toPx(), w / 2))
-        bars.forEachIndexed { i, sat ->
-            val h = SkyMath.cn0BarFraction(sat.cn0DbHz) * size.height
-            val x = i * (w + gap)
-            path.reset()
-            path.addRoundRect(
-                RoundRect(
-                    left = x, top = size.height - h, right = x + w, bottom = size.height,
-                    topLeftCornerRadius = top, topRightCornerRadius = top,
-                    bottomRightCornerRadius = bottom, bottomLeftCornerRadius = bottom,
-                ),
-            )
-            drawPath(path, if (sat.usedInFix) colors.ink else colors.barInactive)
-        }
-    }
-}
-
-private const val MIN_BAR_SLOTS = 18
-
 // ---- 预览 ----
 
 private val ready = PermissionUiState(AppPermission.LOCATION_PRECISE, PermissionStatus.Granted)
@@ -510,15 +261,46 @@ private fun SkyPreview(
     state: SkyViewUiState,
     permission: PermissionUiState = ready,
     recording: RecorderState = RecorderState.Idle,
+    perspective: SkyPerspective = SkyPerspective.SKY,
+    only: Constellation? = null,
 ) {
     ToolboxTheme(reducedMotion = true) {
-        SkyViewScreen(state, permission, {}, {}, {}, {}, recording = recording)
+        SkyViewScreen(
+            state, permission, {}, {}, {}, {},
+            recording = recording,
+            integrity = IntegrityUiState(level = IntegrityLevel.NORMAL, hasBaseline = true),
+            initialPerspective = perspective,
+            initialFilter = only,
+        )
     }
 }
 
-@Preview(name = "天空图 · 室外 21 颗", widthDp = 390, heightDp = 844)
+@Preview(name = "天空图 · 室外 21 颗", widthDp = 390, heightDp = 960)
 @Composable
 private fun SkyBusyPreview() = SkyPreview(sampleSkyState())
+
+@Preview(name = "天空图 · 只看北斗", widthDp = 390, heightDp = 960)
+@Composable
+private fun SkyBeidouPreview() = SkyPreview(sampleSkyState(), only = Constellation.BEIDOU)
+
+@Preview(name = "天空图 · 地球", widthDp = 390, heightDp = 960)
+@Composable
+private fun SkyGlobePreview() = SkyPreview(sampleSkyState(), perspective = SkyPerspective.GLOBE)
+
+@Preview(name = "天空图 · 地球 · 只看北斗", widthDp = 390, heightDp = 960)
+@Composable
+private fun SkyGlobeBeidouPreview() =
+    SkyPreview(sampleSkyState(), perspective = SkyPerspective.GLOBE, only = Constellation.BEIDOU)
+
+@Preview(name = "天空图 · 地球 · 南半球", widthDp = 390, heightDp = 960)
+@Composable
+private fun SkyGlobeSouthPreview() =
+    SkyPreview(sampleSkyState().copy(place = GlobePlace(-36.85, 174.76)), perspective = SkyPerspective.GLOBE)
+
+@Preview(name = "天空图 · 地球 · 不知道位置", widthDp = 390, heightDp = 960)
+@Composable
+private fun SkyGlobeNoPlacePreview() =
+    SkyPreview(sampleSkyState().copy(place = null, accuracyMeters = null), perspective = SkyPerspective.GLOBE)
 
 @Preview(name = "天空图 · 搜索中", widthDp = 390, heightDp = 844)
 @Composable
@@ -549,7 +331,7 @@ private fun SkyLocationOffPreview() = SkyPreview(
 @Composable
 private fun SkyNoGnssPreview() = SkyPreview(SkyViewUiState(gnssPresent = false))
 
-@Preview(name = "天空图 · 360dp 大字体", widthDp = 360, heightDp = 800, fontScale = 1.5f)
+@Preview(name = "天空图 · 360dp 大字体", widthDp = 360, heightDp = 1160, fontScale = 1.5f)
 @Composable
 private fun SkyNarrowPreview() =
     SkyPreview(sampleSkyState(), recording = RecorderState.Recording("p", 61_000_000_000, 61, 6_144))

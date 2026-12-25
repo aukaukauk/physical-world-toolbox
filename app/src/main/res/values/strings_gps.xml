@@ -22,9 +22,6 @@
     <string name="gps_altitude">海拔</string>
     <string name="gps_altitude_accuracy">海拔误差</string>
     <string name="gps_speed_accuracy">速度误差</string>
-    <string name="gps_more">更多</string>
-    <string name="gps_more_open">已展开</string>
-    <string name="gps_more_closed">已收起</string>
     <string name="gps_plus_minus">±%1$s</string>
     <string name="gps_unit_meters">m</string>
     <string name="gps_unit_kmh">km/h</string>
@@ -55,7 +52,7 @@
     <string name="gps_ttff">首次定位</string>
 
 
-    <string name="gps_reference">精度是系统估计的 68% 置信半径（约三分之二的定位落在这个圈里），不是实测误差，「更多」里的误差也是这种估计。卫星直接给的是 WGS84 椭球高；海拔是系统用大地水准面模型换算的（Android 14 起才有，更早的系统只显示椭球高），两者相差多少看地区，全球在 −106 到 +85\u00A0m 之间。方向是运动方向，从真北算起。首次定位是从这一页开始请求定位到收到第一个结果的时间，接收机刚被别的页面或 app 用过时会很快。</string>
+    <string name="gps_reference">精度是系统估计的 68% 置信半径（约三分之二的定位落在这个圈里），不是实测误差，海拔误差和速度误差也是这种估计。卫星直接给的是 WGS84 椭球高；海拔是系统用大地水准面模型换算的（Android 14 起才有，更早的系统只显示椭球高），两者相差多少看地区，全球在 −106 到 +85\u00A0m 之间。方向是运动方向，从真北算起。首次定位是从这一页开始请求定位到收到第一个结果的时间，接收机刚被别的页面或 app 用过时会很快。</string>
 
     <!-- 底部按钮 -->
     <string name="gps_lock">锁定</string>

@@ -1,7 +1,5 @@
 package dev.toolbox.ui.components
 
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -17,10 +15,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -31,9 +25,7 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
@@ -41,7 +33,7 @@ import dev.toolbox.ui.theme.ToolboxTheme
 
 /**
  * 一张白卡片，里面一行一个读数：左边名称，右边数值。读数有主有次、一排卡片放不下时用它，比一格格小卡片好扫。
- * 里面放 [ReadingRow]、[ReadingListMore]。
+ * 里面放 [ReadingRow]。
  */
 @Composable
 fun ReadingList(modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
@@ -113,30 +105,6 @@ fun ReadingRow(
 
 private data class RowValue(val text: String, val unit: String?, val numeric: Boolean)
 
-/**
- * [ReadingList] 最后一行「更多」：点一下在下面展开次要的几行（[content]），再点收起。
- *
- * @param stateText 读屏念的现在是展开还是收起。
- */
-@Composable
-fun ReadingListMore(label: String, stateText: String, expanded: Boolean, onToggle: () -> Unit, content: @Composable ColumnScope.() -> Unit) {
-    val motion = ToolboxTheme.motion
-    val turn = animateFloatAsState(if (expanded) -180f else 0f, motion.control(), label = "more-chevron")
-    ListLine(
-        label,
-        first = false,
-        Modifier
-            .pressable(role = Role.Button, onClick = onToggle)
-            .semantics { stateDescription = stateText },
-    ) {
-        Spacer(Modifier.weight(1f))
-        RowChevron(Modifier.graphicsLayer { rotationZ = turn.value })
-    }
-    AnimatedVisibility(visible = expanded, enter = motion.expandEnter(), exit = motion.collapseExit()) {
-        Column(content = content)
-    }
-}
-
 @Composable
 private fun ListLine(label: String, first: Boolean, modifier: Modifier, trailing: @Composable RowScope.() -> Unit) {
     val colors = ToolboxTheme.colors
@@ -160,7 +128,7 @@ private fun ListLine(label: String, first: Boolean, modifier: Modifier, trailing
 
 /** 朝下的小箭头；要别的方向由调用方转。 */
 @Composable
-private fun RowChevron(modifier: Modifier) {
+internal fun RowChevron(modifier: Modifier) {
     val color = ToolboxTheme.colors.inkSecondary
     Canvas(modifier.size(14.dp)) {
         val path = Path().apply {
@@ -176,15 +144,11 @@ private fun RowChevron(modifier: Modifier) {
 @Composable
 private fun ReadingListPreview() {
     ToolboxTheme(reducedMotion = true) {
-        var open by remember { mutableStateOf(true) }
         ReadingList(Modifier.padding(20.dp)) {
             ReadingRow("精度", "±3.2", unit = "m", first = true)
             ReadingRow("海拔", "")
             ReadingRow("速度", "信号丢失", numeric = false)
             ReadingRow("卫星", "18", unit = "颗", onClick = {})
-            ReadingListMore("更多", "已展开", open, { open = !open }) {
-                ReadingRow("椭球高", "52.4", unit = "m")
-            }
         }
     }
 }

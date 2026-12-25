@@ -154,6 +154,9 @@ object ToolboxDurations {
     /** 定位成功：地球从现在的朝向转到所在的位置。 */
     const val GlobeTurn = 1_100
 
+    /** 同一批东西换一种看法（天空图 ↔ 地球）：每一颗都要让人跟得上。 */
+    const val ViewMorph = 700
+
     /** 贴屏取色：摄像头周围的一圈暗下去、亮回来。测量按它留了等待时间，改长了要一起改 `LampEngine.SETTLE`。 */
     const val LampSpot = 200
 
@@ -234,6 +237,9 @@ class ToolboxMotion(
 
     /** 地球转到所在的位置：慢慢起步、慢慢停下。 */
     fun <T> globeTurn(): FiniteAnimationSpec<T> = spec(ToolboxDurations.GlobeTurn, ToolboxEasing.EaseInOut)
+
+    /** 同一批东西换一种看法时，从旧位置移到新位置。 */
+    fun <T> viewMorph(): FiniteAnimationSpec<T> = spec(ToolboxDurations.ViewMorph, ToolboxEasing.EaseInOut)
 
     /** 底部卡片升起：上移 40 dp 并淡入，弹簧，带一点回弹。 */
     @Composable

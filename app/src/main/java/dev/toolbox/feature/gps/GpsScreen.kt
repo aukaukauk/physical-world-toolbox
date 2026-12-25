@@ -47,9 +47,8 @@ import dev.toolbox.ui.components.InfoSheetRow
 import dev.toolbox.ui.components.InstrumentPanel
 import dev.toolbox.ui.components.PanelSwap
 import dev.toolbox.ui.components.PrimaryActionButton
-import dev.toolbox.ui.components.ReadingList
-import dev.toolbox.ui.components.ReadingListMore
-import dev.toolbox.ui.components.ReadingRow
+import dev.toolbox.ui.components.ReadingCardRow
+import dev.toolbox.ui.components.ReadingTile
 import dev.toolbox.ui.components.SecondaryActionButton
 import dev.toolbox.ui.components.SegmentedToggle
 import dev.toolbox.ui.components.ToolActionRow
@@ -191,99 +190,79 @@ fun GpsScreen(
 }
 
 /**
- * 常看的四项：精度、海拔、速度、卫星；其余收在「更多」里。还没定位时都空着，一起出现；定位成功但系统没给的写「—」。
+ * 坐标以外的读数，两格一排，常看的在前。还没定位时先空着，等久了写「—」，定位成功后一起出现。
  */
 @Composable
 private fun GpsReadings(state: GpsUiState, ready: Boolean, onSkyView: () -> Unit) {
     val fix = state.fix.takeIf { ready }
-    val missing = stringResource(R.string.value_missing)
-    val absent = if (fix == null) "" else missing
     val meters = stringResource(R.string.gps_unit_meters)
     val speedUnit = stringResource(R.string.gps_unit_kmh)
-    val plusMinus: @Composable (String?) -> String = { it?.let { v -> stringResource(R.string.gps_plus_minus, v) } ?: absent }
-    ReadingList {
-        val lost = fix != null && state.lost && !state.held
-        val accuracy = fix?.accuracyMeters?.let(GpsFormat::accuracy)
-        ReadingRow(
-            label = stringResource(R.string.gps_accuracy),
-            value = if (lost) stringResource(R.string.gps_lost) else plusMinus(accuracy),
-            unit = meters.takeIf { accuracy != null },
-            numeric = !lost,
-            valueKind = if (lost) null else accuracy != null,
-            first = true,
-        )
-        // Android 14 以前系统换算不出海平面高，只有椭球高：照实写椭球高
-        val onlyEllipsoid = fix != null && fix.mslAltitudeMeters == null && fix.altitudeMeters != null
-        val altitude = (fix?.mslAltitudeMeters ?: fix?.altitudeMeters)?.let(GpsFormat::altitude)
-        ReadingRow(
-            label = stringResource(if (onlyEllipsoid) R.string.gps_altitude_ellipsoid else R.string.gps_altitude),
-            value = altitude ?: absent,
-            unit = meters.takeIf { altitude != null },
-            valueKind = if (fix == null) null else altitude != null,
-        )
-        val speed = fix?.speedMetersPerSecond?.let(GpsFormat::kmh)
-        // 慢到分不清是走动还是误差时，方向没有意义
-        val heading = fix?.bearingDegrees?.takeIf { (fix.speedMetersPerSecond ?: 0f) >= GpsFormat.MOVING_METERS_PER_SECOND }
-            ?.let(GpsFormat::octant)?.let { stringArrayResource(R.array.gps_headings)[it] }
-        ReadingRow(
-            label = stringResource(R.string.gps_speed),
-            value = speed ?: absent,
-            unit = if (speed == null) null else listOfNotNull(speedUnit, heading).joinToString(" "),
-            valueKind = if (fix == null) null else speed != null,
-        )
-        // 定位以后写参与定位的颗数；报告 0 颗参与（模拟器、部分芯片不标记）或还没定位时写看得见的颗数
-        val satellites = (state.usedSatellites?.takeIf { fix != null && it > 0 } ?: state.visibleSatellites)?.takeIf { ready }
-        ReadingRow(
-            label = stringResource(R.string.gps_satellites),
-            value = satellites?.toString() ?: absent,
-            unit = stringResource(R.string.gps_unit_satellites).takeIf { satellites != null },
-            valueKind = satellites != null,
-            onClick = onSkyView,
-        )
-        var more by rememberSaveable { mutableStateOf(false) }
-        ReadingListMore(
-            label = stringResource(R.string.gps_more),
-            stateText = stringResource(if (more) R.string.gps_more_open else R.string.gps_more_closed),
-            expanded = more,
-            onToggle = { more = !more },
-        ) {
-            // 方向是运动方向，速度恰为 0 时有的接收机仍给一个 0°，不显示
-            val bearing = fix?.bearingDegrees?.takeIf { fix.speedMetersPerSecond != 0f }?.let(GpsFormat::bearing)
-            ReadingRow(stringResource(R.string.gps_bearing), bearing ?: absent, valueKind = if (fix == null) null else bearing != null)
-            if (!onlyEllipsoid) {
-                val ellipsoid = fix?.altitudeMeters?.let(GpsFormat::altitude)
-                ReadingRow(
-                    stringResource(R.string.gps_altitude_ellipsoid),
-                    ellipsoid ?: absent,
-                    unit = meters.takeIf { ellipsoid != null },
-                    valueKind = if (fix == null) null else ellipsoid != null,
-                )
-            }
-            val vertical = (fix?.mslAltitudeAccuracyMeters?.takeIf { fix.mslAltitudeMeters != null } ?: fix?.verticalAccuracyMeters)
-                ?.let(GpsFormat::accuracy)
-            ReadingRow(
-                stringResource(R.string.gps_altitude_accuracy),
-                plusMinus(vertical),
-                unit = meters.takeIf { vertical != null },
-                valueKind = if (fix == null) null else vertical != null,
-            )
-            val speedAccuracy = fix?.speedAccuracyMetersPerSecond?.let(GpsFormat::kmh)
-            ReadingRow(
-                stringResource(R.string.gps_speed_accuracy),
-                plusMinus(speedAccuracy),
-                unit = speedUnit.takeIf { speedAccuracy != null },
-                valueKind = if (fix == null) null else speedAccuracy != null,
-            )
-            val time = fix?.timeMillis?.let(GpsFormat::utcTime)
-            ReadingRow(stringResource(R.string.gps_time_utc), time ?: absent, valueKind = if (fix == null) null else time != null)
-            val first = state.firstFixNanos?.takeIf { fix != null }?.let(GpsFormat::seconds)
-            ReadingRow(
-                stringResource(R.string.gps_ttff),
-                first ?: absent,
-                unit = stringResource(R.string.gps_unit_seconds).takeIf { first != null },
-                valueKind = if (fix == null) null else first != null,
+    val plusMinus: @Composable (String?) -> String? = { it?.let { v -> stringResource(R.string.gps_plus_minus, v) } }
+    // Android 14 以前系统换算不出海平面高，只有椭球高：照实写椭球高，下面不再重复
+    val onlyEllipsoid = fix != null && fix.mslAltitudeMeters == null && fix.altitudeMeters != null
+    val lost = fix != null && state.lost && !state.held
+    val moving = fix != null && (fix.speedMetersPerSecond ?: 0f) >= GpsFormat.MOVING_METERS_PER_SECOND
+    // 定位以后写参与定位的颗数；报告 0 颗参与（模拟器、部分芯片不标记）或还没定位时写看得见的颗数
+    val satellites = (state.usedSatellites?.takeIf { fix != null && it > 0 } ?: state.visibleSatellites)?.takeIf { ready }
+    val tiles = buildList<@Composable () -> Unit> {
+        add {
+            ReadingTile(
+                label = stringResource(R.string.gps_accuracy),
+                value = plusMinus(fix?.accuracyMeters?.let(GpsFormat::accuracy)),
+                unit = meters,
+                sentence = if (lost) stringResource(R.string.gps_lost) else null,
             )
         }
+        add {
+            ReadingTile(
+                label = stringResource(if (onlyEllipsoid) R.string.gps_altitude_ellipsoid else R.string.gps_altitude),
+                value = (fix?.mslAltitudeMeters ?: fix?.altitudeMeters)?.let(GpsFormat::altitude),
+                unit = meters,
+            )
+        }
+        add { ReadingTile(stringResource(R.string.gps_speed), fix?.speedMetersPerSecond?.let(GpsFormat::kmh), speedUnit) }
+        add {
+            ReadingTile(
+                label = stringResource(R.string.gps_satellites),
+                value = satellites?.toString(),
+                unit = stringResource(R.string.gps_unit_satellites),
+                onClick = onSkyView,
+            )
+        }
+        add {
+            ReadingTile(
+                label = stringResource(R.string.gps_bearing),
+                // 方向是运动方向，速度恰为 0 时有的接收机仍给一个 0°，不显示
+                value = fix?.bearingDegrees?.takeIf { fix.speedMetersPerSecond != 0f }?.let(GpsFormat::bearing),
+                // 慢到分不清是走动还是误差时，方向没有意义，不写朝哪边
+                unit = fix?.bearingDegrees?.takeIf { moving }?.let(GpsFormat::octant)?.let { stringArrayResource(R.array.gps_headings)[it] },
+            )
+        }
+        if (!onlyEllipsoid) {
+            add { ReadingTile(stringResource(R.string.gps_altitude_ellipsoid), fix?.altitudeMeters?.let(GpsFormat::altitude), meters) }
+        }
+        add {
+            val vertical = fix?.mslAltitudeAccuracyMeters?.takeIf { fix.mslAltitudeMeters != null } ?: fix?.verticalAccuracyMeters
+            ReadingTile(stringResource(R.string.gps_altitude_accuracy), plusMinus(vertical?.let(GpsFormat::accuracy)), meters)
+        }
+        add {
+            ReadingTile(
+                stringResource(R.string.gps_speed_accuracy),
+                plusMinus(fix?.speedAccuracyMetersPerSecond?.let(GpsFormat::kmh)),
+                speedUnit,
+            )
+        }
+        add { ReadingTile(stringResource(R.string.gps_time_utc), fix?.timeMillis?.let(GpsFormat::utcTime), unit = null) }
+        add {
+            ReadingTile(
+                stringResource(R.string.gps_ttff),
+                state.firstFixNanos?.takeIf { fix != null }?.let(GpsFormat::seconds),
+                stringResource(R.string.gps_unit_seconds),
+            )
+        }
+    }
+    Column(verticalArrangement = Arrangement.spacedBy(ToolboxDimens.SectionGapCompact)) {
+        tiles.chunked(2).forEach { row -> ReadingCardRow { row.forEach { it() } } }
     }
 }
 
@@ -373,7 +352,7 @@ private fun GpsPreview(state: GpsUiState, permission: PermissionUiState = grante
     }
 }
 
-@Preview(name = "GPS · 已定位", widthDp = 390, heightDp = 844)
+@Preview(name = "GPS · 已定位", widthDp = 390, heightDp = 1240)
 @Composable
 private fun GpsFixPreview() = GpsPreview(GpsUiState(fix = previewFix, usedSatellites = 18, visibleSatellites = 26, firstFixNanos = 4_200_000_000L))
 

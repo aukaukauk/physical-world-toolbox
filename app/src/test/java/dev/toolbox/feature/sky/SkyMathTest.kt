@@ -6,6 +6,8 @@ import dev.toolbox.core.source.gnss.GnssSnapshot
 import dev.toolbox.core.source.gnss.Satellite
 import dev.toolbox.core.source.gnss.constellationOf
 import dev.toolbox.core.source.location.LocationFix
+import dev.toolbox.feature.gps.GlobePlace
+import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -102,6 +104,53 @@ class SkyMathTest {
     }
 
     @Test
+    fun domeStaysCenteredWhenNorthFits() {
+        assertEquals(SkyMath.Dome(200f, 170f), SkyMath.dome(400f, 20f, 14f))
+    }
+
+    @Test
+    fun domeMovesDownThenShrinksForTallNorthLabel() {
+        val moved = SkyMath.dome(400f, 40f, 14f)
+        assertEquals(170f, moved.radius, 1e-3f)
+        assertEquals(210f, moved.centerY, 1e-3f)
+        val shrunk = SkyMath.dome(400f, 80f, 14f)
+        assertEquals(153f, shrunk.radius, 1e-3f)
+        assertEquals(233f, shrunk.centerY, 1e-3f)
+        assertEquals(400f - 14f, shrunk.centerY + shrunk.radius, 1e-3f)
+    }
+
+    private fun onShell(lat: Double, lon: Double, az: Float, el: Float) = FloatArray(3).also { SkyMath.onShell(lat, lon, az, el, 1.6f, it) }
+
+    @Test
+    fun zenithSatelliteIsStraightAbovePlace() {
+        assertArrayEquals(floatArrayOf(1.6f, 0f, 0f), onShell(0.0, 0.0, 77f, 90f), 1e-5f)
+        assertArrayEquals(floatArrayOf(0f, 1.6f, 0f), onShell(0.0, 90.0, 0f, 90f), 1e-5f)
+        assertArrayEquals(floatArrayOf(0f, 0f, 1.6f), onShell(90.0, 0.0, 0f, 90f), 1e-5f)
+    }
+
+    @Test
+    fun horizonSatellitesLieInTheirDirection() {
+        // 站在赤道 0° 经线上：地平面是 x = 1，东是 +y，北是 +z
+        val reach = kotlin.math.sqrt(1.6f * 1.6f - 1f)
+        assertArrayEquals(floatArrayOf(1f, 0f, reach), onShell(0.0, 0.0, 0f, 0f), 1e-5f)
+        assertArrayEquals(floatArrayOf(1f, reach, 0f), onShell(0.0, 0.0, 90f, 0f), 1e-5f)
+        assertArrayEquals(onShell(0.0, 0.0, 90f, 0f), onShell(0.0, 0.0, 90f, -8f), 1e-5f)
+    }
+
+    @Test
+    fun everySatelliteIsOnTheShellAtItsElevation() {
+        val up = onShell(-33.9, 151.2, 0f, 90f).map { it / 1.6f }
+        for (az in 0..330 step 30) for (el in 0..80 step 20) {
+            val v = onShell(-33.9, 151.2, az.toFloat(), el.toFloat())
+            assertEquals(1.6f, kotlin.math.sqrt(v[0] * v[0] + v[1] * v[1] + v[2] * v[2]), 1e-4f)
+            val d = FloatArray(3) { v[it] - up[it] }
+            val length = kotlin.math.sqrt(d[0] * d[0] + d[1] * d[1] + d[2] * d[2])
+            val sine = (d[0] * up[0] + d[1] * up[1] + d[2] * up[2]) / length
+            assertEquals(el.toDouble(), Math.toDegrees(kotlin.math.asin(sine.toDouble())), 0.02)
+        }
+    }
+
+    @Test
     fun markerSizeFollowsPrototype() {
         assertEquals(10f, SkyMath.markerDiameterDp(12f), 1e-4f)
         assertEquals(10f, SkyMath.markerDiameterDp(5f), 1e-4f)
@@ -139,7 +188,7 @@ class SkyMathTest {
         // QZSS 和 SBAS 都归「其他」，但合并按系统编号区分，同一编号仍是两颗星
         val visible = SkyMath.visibleSatellites(listOf(sat(qzss, svid = 3), sat(sbas, svid = 3)))
         assertEquals(2, visible.size)
-        assertEquals(listOf(Constellation.OTHER to 2), SkyMath.constellationCounts(visible))
+        assertEquals(setOf(Constellation.OTHER), SkyMath.byConstellation(visible).keys)
     }
 
     @Test
@@ -182,9 +231,9 @@ class SkyMathTest {
                 Constellation.GLONASS to 2,
                 Constellation.OTHER to 2,
             ),
-            SkyMath.constellationCounts(sats),
+            Constellation.entries.mapNotNull { c -> SkyMath.byConstellation(sats)[c]?.let { c to it.size } },
         )
-        assertEquals(emptyList<Pair<Constellation, Int>>(), SkyMath.constellationCounts(emptyList()))
+        assertTrue(SkyMath.byConstellation(emptyList()).isEmpty())
     }
 
     @Test
@@ -208,7 +257,7 @@ class SkyMathTest {
         assertFalse(s.received)
         assertTrue(s.searching)
         assertNull(s.accuracyMeters)
-        assertNull(s.strongestCn0)
+        assertNull(s.place)
     }
 
     @Test
@@ -222,9 +271,10 @@ class SkyMathTest {
         assertFalse(s.searching)
         assertEquals(3, s.visibleCount)
         assertEquals(2, s.usedCount)
-        assertEquals(41f, s.strongestCn0!!, 0f)
-        assertEquals(listOf(41f, 35f, 22f), s.bars.map { it.cn0DbHz })
-        assertEquals(listOf(Constellation.GPS to 2, Constellation.BEIDOU to 1), s.legend)
+        assertEquals(listOf(41f, 22f), s.shown(Constellation.GPS).map { it.cn0DbHz })
+        assertEquals(listOf(35f), s.shown(Constellation.BEIDOU).map { it.cn0DbHz })
+        assertTrue(s.shown(Constellation.GALILEO).isEmpty())
+        assertEquals(3, s.shown(null).size)
         assertEquals(4.5f, s.accuracyMeters!!, 0f)
     }
 
@@ -232,6 +282,15 @@ class SkyMathTest {
     fun staleFixHidesAccuracy() {
         val snapshot = GnssSnapshot(listOf(sat()), timestampNanos = 60_000_000_000L)
         assertNull(buildSkyState(snapshot, fix(10_000_000_000L)).accuracyMeters)
+    }
+
+    @Test
+    fun placeComesFromTheLastFixThenTheApproximateOne() {
+        val snapshot = GnssSnapshot(listOf(sat()), 60_000_000_000L)
+        val stale = fix(10_000_000_000L)
+        val rough = stale.copy(latitude = 10.0, longitude = 20.0)
+        assertEquals(GlobePlace(stale.latitude, stale.longitude), buildSkyState(snapshot, stale, approximate = rough).place)
+        assertEquals(GlobePlace(10.0, 20.0), buildSkyState(snapshot, null, approximate = rough).place)
     }
 
     @Test
