@@ -160,6 +160,9 @@ fun TorchScreen(
                             activeContainerColor = category.container,
                             activeContentColor = colors.ink,
                             enabled = state.active || state.canStart,
+                            // 灯一按就亮，按钮也立刻换；只有换模式时文字才过渡
+                            textKey = state.mode,
+                            instant = true,
                         )
                     },
                 )
@@ -197,8 +200,8 @@ fun TorchScreen(
                 TorchMode.STEADY -> stringResource(if (state.active) R.string.torch_state_description_on else R.string.torch_state_description_off)
                 else -> hero
             }
-            // 开、关和换模式时换字有过渡；摩尔斯码一个字一个字地发，直接换
-            val heroSwap = rememberValueSwap(state.active.takeIf { state.mode == TorchMode.STEADY }, hero)
+            // 只有换模式时换字有过渡。开、关直接换：灯一按就亮，字慢半拍会显得卡；摩尔斯码一个字一个字地发，也直接换
+            val heroSwap = rememberValueSwap(state.mode, hero)
             FollowedBy(
                 value = panelLine(state),
                 gap = PanelGap,
@@ -223,7 +226,7 @@ fun TorchScreen(
                                     .semantics(mergeDescendants = true) { contentDescription = description },
                             )
                         }
-                        Lamp(lit = state.lit, blinking = state.mode == TorchMode.MORSE, modifier = Modifier.align(Alignment.TopEnd))
+                        Lamp(lit = state.lit, modifier = Modifier.align(Alignment.TopEnd))
                     }
                 },
             ) { line ->
@@ -293,18 +296,18 @@ private fun panelLine(state: TorchUiState): PanelLine? = when (state.mode) {
         when {
             symbols.none { !it.isSpace } -> PanelLine(LineKind.EMPTY, stringResource(R.string.torch_morse_empty))
             sending != null -> PanelLine(
-                LineKind.SENDING,
+                LineKind.MORSE,
                 stringResource(R.string.torch_sending_line, Morse.display(sending.code), state.sendingIndex + 1, symbols.size),
             )
-            else -> PanelLine(LineKind.READY, stringResource(R.string.torch_ready_line))
+            else -> PanelLine(LineKind.MORSE, stringResource(R.string.torch_ready_line))
         }
     }
 }
 
-/** 主读数下面那一行：换成另一种说明才过渡，同一种里的档位、第几个字直接换。 */
+/** 主读数下面那一行：换成另一种说明才过渡，同一种里的档位、第几个字、开始和停止发送直接换。 */
 private data class PanelLine(val kind: LineKind, val text: String)
 
-private enum class LineKind { LEVEL, EMPTY, READY, SENDING }
+private enum class LineKind { LEVEL, EMPTY, MORSE }
 
 /** 主读数区里各块之间的间距。 */
 private val PanelGap = 12.dp
@@ -369,20 +372,17 @@ private fun LevelBar(segment: Int, count: Int, onSelect: (Int) -> Unit) {
 /** 亮度条各格之间的间距。 */
 private val LevelGap = 6.dp
 
-/** 右上角的灯：亮着是白色，灭着是浅浅的深色圆。跟随系统报告的实际状态。 */
+/** 右上角的灯：亮着是白色，灭着是浅浅的深色圆。跟随系统报告的实际状态，和真的灯一起立刻亮、立刻灭，不过渡。 */
 @Composable
-private fun Lamp(lit: Boolean, blinking: Boolean, modifier: Modifier = Modifier) {
+private fun Lamp(lit: Boolean, modifier: Modifier = Modifier) {
     val colors = ToolboxTheme.colors
-    val target = if (lit) colors.onInk else colors.ink.copy(alpha = 0.18f)
-    val glow = animateColorAsState(target, ToolboxTheme.motion.controlColor(), label = "torch-lamp")
     val description = stringResource(if (lit) R.string.torch_lamp_on else R.string.torch_lamp_off)
     Canvas(
         modifier
             .size(LampSize)
             .semantics { contentDescription = description },
     ) {
-        // 发摩尔斯码时跟着灯一亮一灭，不过渡
-        drawCircle(if (blinking) target else glow.value)
+        drawCircle(if (lit) colors.onInk else colors.ink.copy(alpha = 0.18f))
     }
 }
 
