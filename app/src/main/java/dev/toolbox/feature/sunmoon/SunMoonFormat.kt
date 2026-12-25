@@ -35,6 +35,12 @@ internal object SunMoonFormat {
         return (minutes / 60).toInt() to (minutes % 60).toInt()
     }
 
+    /** 一段时长「4:16」（时:分），小时不补零。 */
+    fun hoursClock(millis: Long): String {
+        val (h, m) = hoursMinutes(millis)
+        return String.format(Locale.ROOT, "%d:%02d", h, m)
+    }
+
     /** 照亮比例的整数百分比，0–100。只有真正接近 0 / 1 时才写 0 / 100（差半个百分点以内）。 */
     fun percent(fraction: Double): Int = (fraction.coerceIn(0.0, 1.0) * 100).roundToInt()
 

@@ -253,10 +253,17 @@ class NavStoreTest {
     }
 
     @Test
+    fun `only satellites we can decode count towards complete ephemerides`() {
+        accept(gps(3, LnavFrame.ionoUtc(), 4, page = 18), other(NavTypes.BEIDOU_D1, 23))
+        assertEquals(2, store.snapshot().satellites.size)
+        assertEquals(1, store.snapshot().decodableSatellites)
+    }
+
+    @Test
     fun `the satellite list is capped`() {
         for (svid in 1..45) accept(other(NavTypes.BEIDOU_D1, svid))
         val data = store.snapshot()
         assertEquals(NavStore.MAX_ROWS, data.satellites.size)
-        assertEquals(45, data.satelliteTotal)
+        assertEquals(0, data.decodableSatellites)
     }
 }

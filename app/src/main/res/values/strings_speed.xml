@@ -10,7 +10,6 @@
 
     <!-- 主读数区 -->
     <string name="speed_gauge_description">速度表：%1$s %2$s，满刻度 %3$s %2$s</string>
-    <string name="speed_scale_zero">0</string>
 
     <string name="speed_unit_kmh">km/h</string>
     <string name="speed_unit_ms">m/s</string>
@@ -19,12 +18,12 @@
     <!-- 读数卡 -->
     <string name="speed_max">最高</string>
     <string name="speed_avg">平均</string>
-    <string name="speed_vertical">垂直</string>
+    <string name="speed_vertical">垂直速度</string>
     <string name="speed_accuracy">精度</string>
     <string name="speed_accuracy_value">±%1$s</string>
     <string name="speed_unit_title">单位</string>
 
-    <string name="speed_reference">水平速度由接收机按多普勒频移直接测得，不是两次位置相减。最高、平均从打开这一页或上次「清零」起算；平均按时间加权，停下的时间计入，信号中断的那段不计。垂直速度取气压高度最近 4\u00A0秒的变化率，约晚 2\u00A0秒。满刻度随最高速度自动放大，标在弧的右端。</string>
+    <string name="speed_reference">水平速度由接收机按多普勒频移直接测得，不是两次位置相减。最高、平均从打开这一页或上次「清零」起算；平均按时间加权，停下的时间计入，信号中断的那段不计。垂直速度取气压高度最近 4\u00A0秒的变化率，约晚 2\u00A0秒。满刻度随最高速度自动放大。</string>
 
     <!-- 底部按钮 -->
     <string name="speed_reset">清零</string>

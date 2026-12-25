@@ -72,26 +72,25 @@ class SpeedStats(private val maxIntervalNanos: Long = DEFAULT_MAX_INTERVAL_NANOS
 
 /** 速度表的刻度和格式。纯函数，单元测试覆盖。 */
 object SpeedMath {
-    /** 满刻度的档位（km/h）：步行、跑步、骑车、市区、高速、高铁 / 飞机。 */
-    val FULL_SCALE_STEPS_KMH = doubleArrayOf(10.0, 30.0, 60.0, 120.0, 240.0, 500.0)
+    /** 满刻度的档位（按正在显示的单位）：都能六等分，表盘上七个刻度数全是整数。 */
+    val FULL_SCALE_STEPS = intArrayOf(6, 12, 30, 60, 120, 240, 600)
 
-    /** 能放下 [kmh]（当前速度和最高速度里大的那个）的最小档位；超过最大档按最大档（指针贴满）。 */
-    fun fullScaleKmh(kmh: Double): Double {
-        if (!kmh.isFinite()) return FULL_SCALE_STEPS_KMH.first()
-        return FULL_SCALE_STEPS_KMH.firstOrNull { kmh <= it } ?: FULL_SCALE_STEPS_KMH.last()
+    /** 表盘分成几大格。 */
+    const val DIAL_SECTIONS = 6
+
+    /** 能放下 [value]（当前速度和最高速度里大的那个）的最小档位；超过最大档按最大档（光点停在末端）。 */
+    fun fullScale(value: Double): Int {
+        if (!value.isFinite()) return FULL_SCALE_STEPS.first()
+        return FULL_SCALE_STEPS.firstOrNull { value <= it } ?: FULL_SCALE_STEPS.last()
     }
 
-    /** 指针占满刻度的比例 0–1。 */
-    fun fraction(kmh: Double, fullScaleKmh: Double): Float =
-        if (!kmh.isFinite() || fullScaleKmh <= 0.0) 0f else (kmh / fullScaleKmh).coerceIn(0.0, 1.0).toFloat()
+    /** 表盘走过的比例 0–1。 */
+    fun fraction(value: Double, fullScale: Int): Float =
+        if (!value.isFinite() || fullScale <= 0) 0f else (value / fullScale).coerceIn(0.0, 1.0).toFloat()
 
     /** 速度：一位小数。非有限值、负数返回 null。 */
     fun format(value: Double): String? =
         if (!value.isFinite() || value < 0.0) null else String.format(Locale.ROOT, "%.1f", value)
-
-    /** 满刻度：10 以上取整，以下一位小数（10 km/h = 2.8 m/s）。 */
-    fun formatScale(value: Double): String =
-        if (value >= 10.0) String.format(Locale.ROOT, "%.0f", value) else String.format(Locale.ROOT, "%.1f", value)
 
     /** 垂直速度：带正负号一位小数，「+0.2」「−1.5」「0.0」。 */
     fun formatVertical(mps: Double): String? {

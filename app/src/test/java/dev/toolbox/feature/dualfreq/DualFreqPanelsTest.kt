@@ -4,6 +4,7 @@ import dev.toolbox.core.source.gnss.GnssRawStatus
 import dev.toolbox.core.source.gnss.RawConstellation
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import kotlin.math.abs
 
@@ -89,5 +90,54 @@ class DualFreqPanelsTest {
         assertEquals("跳过不知道仰角的", 5, codeOnlyReference(noPhase.iono)?.svid)
         assertEquals(DualFreqMath.l1DelayMeters(4.0), l1DelayMeters(noPhase)!!, 1e-9)
         assertNull(l1DelayMeters(running.copy(noPhase = true)))
+    }
+
+    @Test
+    fun `satellite in the drawing follows the elevation and stays inside`() {
+        val diagonal = satelliteSpot(45f, right = 100f, up = 100f)
+        assertEquals(100f, diagonal.right, 1e-3f)
+        assertEquals(100f, diagonal.up, 1e-3f)
+
+        val overhead = satelliteSpot(90f, right = 180f, up = 140f)
+        assertEquals(0f, overhead.right, 1e-3f)
+        assertEquals(140f, overhead.up, 1e-3f)
+
+        assertEquals("太低的按最低仰角画", satelliteSpot(MIN_DRAWN_ELEVATION_DEG, 180f, 140f), satelliteSpot(-3f, 180f, 140f))
+        for (elevation in 0..90 step 5) {
+            val spot = satelliteSpot(elevation.toFloat(), right = 180f, up = 140f)
+            assertTrue("$elevation", spot.right in -1e-3f..180.01f && spot.up in 0f..140.01f)
+        }
+    }
+
+    @Test
+    fun `rings are the smallest round size that holds the shift`() {
+        assertEquals(1, ringStepCentimeters(0.0))
+        assertEquals(1, ringStepCentimeters(2.0))
+        assertEquals(2, ringStepCentimeters(2.1))
+        assertEquals(5, ringStepCentimeters(9.6))
+        assertEquals(10, ringStepCentimeters(10.1))
+        assertEquals(20, ringStepCentimeters(33.0))
+        assertEquals(100, ringStepCentimeters(150.0))
+        assertEquals(5_000, ringStepCentimeters(1e9))
+    }
+
+    @Test
+    fun `elapsed seconds run through the three steps`() {
+        fun at(step: ShiftStep, left: Int) = shiftElapsedSeconds(ShiftView(step = step, secondsLeft = left))
+        assertEquals(0, at(ShiftStep.STILL_BEFORE, 20))
+        assertEquals(20, at(ShiftStep.STILL_BEFORE, 0))
+        assertEquals(20, at(ShiftStep.MOVING, 4))
+        assertEquals(23, at(ShiftStep.MOVING, 1))
+        assertEquals(24, at(ShiftStep.STILL_AFTER, 10))
+        assertEquals(34, at(ShiftStep.STILL_AFTER, 0))
+        assertEquals(0, at(ShiftStep.IDLE, 0))
+    }
+
+    @Test
+    fun `result is only shown after a finished run`() {
+        val success = ShiftOutcome.Success(0.1, 0.0, 0.0, 0.001, 7, 1012, emptyList())
+        assertEquals(success, resultOf(ShiftView(step = ShiftStep.RESULT, outcome = success)))
+        assertNull(resultOf(ShiftView(step = ShiftStep.MOVING, outcome = success)))
+        assertNull(resultOf(ShiftView(step = ShiftStep.FAILED, outcome = failed)))
     }
 }

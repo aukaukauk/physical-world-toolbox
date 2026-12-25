@@ -52,7 +52,7 @@ internal sealed interface Forecast {
     data class Ready(val passes: List<SatPass>, val predictor: PassPredictor) : Forecast
 }
 
-/** 粘贴、导入、复制网址的结果，显示在根数卡上面那一行。 */
+/** 粘贴、导入、复制网址的结果，写在轨道数据卡里。 */
 internal sealed interface ImportNotice {
     /**
      * 读到了。
@@ -66,7 +66,10 @@ internal sealed interface ImportNotice {
         val skipped: Int,
         val problem: TleProblem?,
         val truncated: Boolean,
-    ) : ImportNotice
+    ) : ImportNotice {
+        /** 全部读进来了，没有什么要告诉用户的。 */
+        val clean: Boolean get() = dropped == 0 && skipped == 0 && !truncated
+    }
 
     /** 一颗也没读出来；手里原来的根数不动。 */
     data class Failed(val problem: TleProblem) : ImportNotice
@@ -80,8 +83,8 @@ internal sealed interface ImportNotice {
 
     data object UrlCopied : ImportNotice
 
-    /** 成功的提示过几秒自己收起，出错的留着。 */
-    val transient: Boolean get() = this is Loaded || this is UrlCopied
+    /** 顺利的提示过几秒自己收起；出错的、读到了但有跳过或丢掉的留着让人看完。 */
+    val transient: Boolean get() = (this is Loaded && clean) || this is UrlCopied
 }
 
 /**
@@ -102,19 +105,37 @@ internal enum class PassPhase {
     ENDED,
 }
 
-/** 天空图此刻的状态。页面上不单独显示（倒计时、看不看得见在读数卡里），读屏念天空图时带上这一句。 */
-internal sealed interface SkyChip {
-    data object Computing : SkyChip
-    data object Unsupported : SkyChip
-    data object Expired : SkyChip
-    data object NoPass : SkyChip
-    data class Countdown(val millis: Long) : SkyChip
-    data object InProgress : SkyChip
-    data object Aligned : SkyChip
-    data object NotVisible : SkyChip
+/** 主读数区放什么。 */
+internal enum class PassPanel {
+    /** 还没有位置，也没有权限。 */
+    PROMPT,
+
+    /** 还没有根数。 */
+    EMPTY,
+
+    /** 定位没有返回结果。 */
+    FAILED,
+    UNSUPPORTED,
+    EXPIRED,
+    NO_PASS,
+
+    /** 倒计时和那道弧；还在定位、计算时也是它，读数空着。 */
+    PASS,
 }
 
-/** 读数卡第三格是落下，还是（看得见的那段结束时）进入地影。 */
+/** 预报此刻的状态，决定主读数区画什么；读屏念主读数区时带上这一句。 */
+internal sealed interface PassChip {
+    data object Computing : PassChip
+    data object Unsupported : PassChip
+    data object Expired : PassChip
+    data object NoPass : PassChip
+    data class Countdown(val millis: Long) : PassChip
+    data object InProgress : PassChip
+    data object Aligned : PassChip
+    data object NotVisible : PassChip
+}
+
+/** 过境中倒计时数到哪里：落下，还是（看得见的那段先结束时）进入地影。 */
 internal data class EndEvent(val millis: Long, val azimuthDeg: Double, val intoShadow: Boolean)
 
 /** 手机顶边此刻指着哪里（真方位、仰角）。 */
@@ -139,7 +160,7 @@ internal data class GuideUi(
     val needsCalibration: Boolean,
 )
 
-/** 根数卡和它下面那排读数上的事实。 */
+/** 手里这份根数的事实。 */
 internal data class ElementsInfo(
     val name: String?,
     val catalogNumber: Int,
@@ -154,9 +175,8 @@ internal data class ElementsInfo(
  *
  * @property choices 可选的卫星（最多 [SatPassModel.MAX_CHOICES] 颗），[selectedChoice] 是选中的那颗的下标。
  * @property passes 接下来的过境（已过去的不在里面，最多 [SatPassModel.MAX_LISTED] 次）。
- * @property selectedPass 画在图上、读数卡显示的那一次。
+ * @property selectedPass 画在主读数区、读数显示的那一次。
  * @property live 选中的那次正在过境时它此刻的位置。
- * @property declinationDeg 当地磁偏角（东偏为正），把手机的磁方位换成真方位。
  */
 internal data class SatPassUiState(
     val loaded: Boolean = false,
@@ -169,11 +189,9 @@ internal data class SatPassUiState(
     val phase: PassPhase? = null,
     val live: LookAngle? = null,
     val guide: GuideUi? = null,
-    val chip: SkyChip = SkyChip.Computing,
-    val forecastProblem: Forecast? = null,
+    val chip: PassChip = PassChip.Computing,
     val shownNotice: ShownNotice? = null,
     val nowMillis: Long = 0L,
-    val declinationDeg: Double = 0.0,
 ) {
     val hasElements: Boolean get() = elements != null
 
@@ -185,6 +203,19 @@ internal data class SatPassUiState(
     val keepScreenOn: Boolean get() = guide != null
 
     val endEvent: EndEvent? get() = selectedPass?.let(SatPassModel::endEvent)
+
+    /** 过境中、还照着太阳，而且看得见的那段会先结束于地影：大字数到进入地影。 */
+    val countingToShadow: Boolean
+        get() = phase == PassPhase.IN_PROGRESS && endEvent?.let { it.intoShadow && nowMillis < it.millis } == true
+
+    /** 大字倒数到哪一刻：升起；过境中是落下或进入地影，进了地影以后接着数到落下。没有选中的过境时为 null。 */
+    val countdownTarget: Long?
+        get() = when {
+            selectedPass == null || phase == PassPhase.ENDED -> null
+            countingToShadow -> endEvent?.millis
+            phase == PassPhase.IN_PROGRESS -> selectedPass.setMillis
+            else -> selectedPass.riseMillis
+        }
 }
 
 /** 把根数、位置、时刻、姿态变成界面要的结果。纯函数，单元测试覆盖。 */
@@ -320,16 +351,27 @@ internal object SatPassModel {
         return GuideUi(target, beforeRise, aim, hasSensors, nearVertical, calibrate)
     }
 
-    /** 天空图的状态，按优先级：算不了 → 没有过境 → 对准了 → 正在过境 → 这次看不见 → 倒计时。 */
-    fun chip(forecast: Forecast, pass: SatPass?, phase: PassPhase?, guide: GuideUi?, nowMillis: Long): SkyChip = when {
-        forecast is Forecast.Unsupported -> SkyChip.Unsupported
-        forecast is Forecast.Expired -> SkyChip.Expired
-        forecast !is Forecast.Ready -> SkyChip.Computing
-        pass == null || phase == null -> SkyChip.NoPass
-        guide?.aim?.aligned == true -> SkyChip.Aligned
-        phase == PassPhase.IN_PROGRESS -> SkyChip.InProgress
-        pass.kind != PassKind.VISIBLE -> SkyChip.NotVisible
-        else -> SkyChip.Countdown((pass.riseMillis - nowMillis).coerceAtLeast(0L))
+    /** 主读数区放什么：没有位置又没有权限 → 没有根数 → 没定到位 → 算不了、没有过境 → 过境。 */
+    fun panel(state: SatPassUiState, permissionReady: Boolean): PassPanel = when {
+        !state.located && !permissionReady -> PassPanel.PROMPT
+        state.loaded && !state.hasElements -> PassPanel.EMPTY
+        state.place == PlaceState.Unavailable -> PassPanel.FAILED
+        state.chip == PassChip.Unsupported -> PassPanel.UNSUPPORTED
+        state.chip == PassChip.Expired -> PassPanel.EXPIRED
+        state.chip == PassChip.NoPass -> PassPanel.NO_PASS
+        else -> PassPanel.PASS
+    }
+
+    /** 预报的状态，按优先级：算不了 → 没有过境 → 对准了 → 正在过境 → 这次看不见 → 倒计时。 */
+    fun chip(forecast: Forecast, pass: SatPass?, phase: PassPhase?, guide: GuideUi?, nowMillis: Long): PassChip = when {
+        forecast is Forecast.Unsupported -> PassChip.Unsupported
+        forecast is Forecast.Expired -> PassChip.Expired
+        forecast !is Forecast.Ready -> PassChip.Computing
+        pass == null || phase == null -> PassChip.NoPass
+        guide?.aim?.aligned == true -> PassChip.Aligned
+        phase == PassPhase.IN_PROGRESS -> PassChip.InProgress
+        pass.kind != PassKind.VISIBLE -> PassChip.NotVisible
+        else -> PassChip.Countdown((pass.riseMillis - nowMillis).coerceAtLeast(0L))
     }
 
     /** 接着 [previous] 显示 [notice]：序号比上一次大，同样的提示也是一次新的显示。 */
@@ -378,8 +420,6 @@ internal object SatPassModel {
             elements = tle?.let { elementsInfo(it, nowMillis) },
             shownNotice = notice,
             nowMillis = nowMillis,
-            declinationDeg = declinationDeg,
-            forecastProblem = forecast.takeIf { it is Forecast.Unsupported || it is Forecast.Expired },
         )
         val ready = forecast as? Forecast.Ready
         val passes = ready?.let { upcoming(it.passes, nowMillis) }.orEmpty()

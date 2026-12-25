@@ -1,6 +1,8 @@
 package dev.toolbox.feature.track
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
@@ -94,8 +96,40 @@ class TrackMathTest {
         assertEquals(100.0, v.centerEast, 1e-9)
         assertEquals(25.0, v.centerNorth, 1e-9)
         assertEquals(200.0 / (TrackViewport.WIDTH - 2 * TrackViewport.MARGIN), v.metersPerUnit, 1e-12)
-        // 图宽约 237 m，分 5 格 → 每格 50 m
-        assertEquals(50.0, v.gridStep, 0.0)
+        // 轨迹区宽约 255 m，它的 1/8 约 32 m → 比例尺 50 m
+        assertEquals(50.0, v.scaleMeters, 0.0)
+    }
+
+    /** 比例尺在轨迹区右边放得下：不管轨迹多大，横线都不会伸进轨迹区。 */
+    @Test
+    fun scaleBarStaysBesideTheTrack() {
+        for (span in listOf(1.0, 20.0, 31.0, 77.0, 199.0, 640.0, 5_000.0, 43_210.0)) {
+            val v = TrackViewport.fit(listOf(LocalPoint(0.0, 0.0), LocalPoint(span, span / 3)))
+            val bar = v.scaleMeters / v.metersPerUnit
+            assertTrue("$span m：$bar", bar >= 29.9 && bar <= TrackViewport.FULL_WIDTH - TrackViewport.WIDTH - 24)
+        }
+    }
+
+    @Test
+    fun areaLabelFitsOnlyWhenWhollyInside() {
+        fun poly(vararg xy: Pair<Double, Double>) = xy.map { LocalPoint(it.first, it.second) }
+        val rect = poly(0.0 to 0.0, 100.0 to 0.0, 100.0 to 60.0, 0.0 to 60.0)
+        // 写在重心，和走的方向、首尾重复无关
+        for (p in listOf(rect, rect.reversed(), rect + rect.first())) {
+            val c = TrackMath.labelCenter(p, halfWidth = 40.0, halfHeight = 10.0)!!
+            assertEquals(50.0, c.east, 1e-9)
+            assertEquals(30.0, c.north, 1e-9)
+        }
+        assertNull("太宽", TrackMath.labelCenter(rect, halfWidth = 51.0, halfHeight = 10.0))
+        assertNull("太高", TrackMath.labelCenter(rect, halfWidth = 40.0, halfHeight = 31.0))
+        // 尖角从上面戳进字里，四个角都还在图形内
+        val notched = poly(0.0 to 0.0, 100.0 to 0.0, 100.0 to 60.0, 52.0 to 60.0, 50.0 to 35.0, 48.0 to 60.0, 0.0 to 60.0)
+        assertNull("有边穿过", TrackMath.labelCenter(notched, halfWidth = 40.0, halfHeight = 10.0))
+        // 细长的 U 形：重心在图形外面
+        val u = poly(0.0 to 0.0, 100.0 to 0.0, 100.0 to 100.0, 95.0 to 100.0, 95.0 to 5.0, 5.0 to 5.0, 5.0 to 100.0, 0.0 to 100.0)
+        assertNull("重心在外面", TrackMath.labelCenter(u, halfWidth = 1.0, halfHeight = 1.0))
+        assertNull("不成形", TrackMath.labelCenter(poly(0.0 to 0.0, 5.0 to 5.0), 1.0, 1.0))
+        assertNull("没有面积", TrackMath.labelCenter(poly(0.0 to 0.0, 5.0 to 5.0, 10.0 to 10.0), 1.0, 1.0))
     }
 
     @Test
@@ -106,7 +140,11 @@ class TrackMathTest {
         assertEquals("1.00 km", TrackFormat.distance(999.6))
         assertEquals("1.23 km", TrackFormat.distance(1234.0))
         assertEquals("12.3 km", TrackFormat.distance(12_345.0))
+        assertEquals(TrackFormat.Measured("1.23", "km"), TrackFormat.distanceReading(1234.0))
+        assertNull(TrackFormat.distanceReading(null))
         assertEquals("—", TrackFormat.area(null))
+        assertEquals(TrackFormat.Measured("1,234", "m²"), TrackFormat.areaReading(1234.4))
+        assertNull(TrackFormat.areaReading(Double.NaN))
         assertEquals("1,234 m²", TrackFormat.area(1234.4))
         assertEquals("0.12 km²", TrackFormat.area(123_456.0))
         assertEquals("1.9", TrackFormat.mu(1234.0))

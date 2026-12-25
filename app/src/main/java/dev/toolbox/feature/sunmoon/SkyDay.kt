@@ -23,6 +23,8 @@ internal enum class DayKind {
  * 太阳这一天（当地日期的 0 点到次日 0 点）的各个时刻，epoch 毫秒；这一天里没有发生的为 null。
  *
  * @property rise 日出、[set] 日落：太阳中心在地平线下 50′（[Astro.SUN_HORIZON_DEG]）。
+ *   一天里有两次日落时（日落逐日提前、跨过 0 点的那天），取日出以后的那次。
+ * @property turns 这一天里全部的日出、日落，按先后排。
  * @property daylightMillis 太阳在这条线上方的总时长（白天时长）。
  * @property noon 正午（上中天：时角为 0），[noonAltitudeDeg] 是这时看到的高度角（含折射）。
  * @property civil 民用晨昏（中心 −6°）：start 是晨光始、end 是昏影终；[nautical] −12°、[astronomical] −18° 同理。
@@ -33,6 +35,7 @@ internal data class SunDay(
     val kind: DayKind,
     val rise: Long?,
     val set: Long?,
+    val turns: List<HorizonTurn>,
     val daylightMillis: Long,
     val noon: Long?,
     val noonAltitudeDeg: Double?,
@@ -43,6 +46,9 @@ internal data class SunDay(
     val goldenEvening: TimeWindow?,
 )
 
+/** 穿过地平线的一刻：[rising] 是升，不然是落。 */
+internal data class HorizonTurn(val timeMillis: Long, val rising: Boolean)
+
 /** 晨光始（[dawn]）和昏影终（[dusk]）。 */
 internal data class Twilight(val dawn: Long?, val dusk: Long?)
 
@@ -50,11 +56,20 @@ internal data class Twilight(val dawn: Long?, val dusk: Long?)
 internal data class MoonDay(val kind: DayKind, val rise: Long?, val set: Long?)
 
 /**
- * 一天里等间隔的几何高度角（度，已含周日视差、不含折射），画「今天的轨迹」用。
+ * 一天里等间隔的几何高度角（度，已含周日视差、不含折射），画整天不落时的起伏用。
  * [fractions] 是每个采样点在这一天里的位置 0..1，和 [altitudes] 一一对应。
  */
 internal class AltitudeCurve(val fractions: FloatArray, val altitudes: FloatArray) {
     val size: Int get() = altitudes.size
+
+    /** 这一天的 [fraction] 处的高度角：相邻两个采样之间按直线算，超出两头时取两头的值。不能是空的曲线。 */
+    fun altitudeAt(fraction: Float): Float {
+        val i = fractions.indexOfFirst { it >= fraction }
+        if (i < 0) return altitudes.last()
+        if (i == 0) return altitudes.first()
+        val share = (fraction - fractions[i - 1]) / (fractions[i] - fractions[i - 1])
+        return altitudes[i - 1] + (altitudes[i] - altitudes[i - 1]) * share
+    }
 
     companion object {
         val EMPTY = AltitudeCurve(FloatArray(0), FloatArray(0))
@@ -180,11 +195,14 @@ internal object SkyDays {
         val golden = windows(s, alt, listOf(GOLDEN_LOW_DEG, GOLDEN_HIGH_DEG)) { it in GOLDEN_LOW_DEG..GOLDEN_HIGH_DEG }
         // 早上、傍晚按太阳在这段里是升还是降来分，不按钟点：手机时区和所在地的经度对不上时，
         // 当地的傍晚可能落在手机时间的上午。太阳整天都没升到 6°（高纬度的冬天）时，同一段先升后降，既是早上也是傍晚
+        val rise = horizon.firstOrNull { it.rising }?.timeMillis
+        val sets = horizon.filter { !it.rising }.map { it.timeMillis }
         val climb = { w: TimeWindow -> alt(w.endMillis) - alt(w.startMillis) }
         val day = SunDay(
             kind = kind,
-            rise = horizon.firstOrNull { it.rising }?.timeMillis,
-            set = horizon.firstOrNull { !it.rising }?.timeMillis,
+            rise = rise,
+            set = sets.firstOrNull { rise != null && it > rise } ?: sets.firstOrNull(),
+            turns = horizon.map { HorizonTurn(it.timeMillis, it.rising) },
             daylightMillis = daylight,
             noon = noon,
             noonAltitudeDeg = noon?.let { Astro.apparentAltitude(alt(it)) },

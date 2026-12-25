@@ -82,6 +82,14 @@ class PassFormatTest {
     }
 
     @Test
+    fun `countdown digits drop the hours when there are none`() {
+        assertEquals("1:00:24", PassFormat.digits(Countdown(1, 0, 24)))
+        assertEquals("47:05:09", PassFormat.digits(Countdown(47, 5, 9)))
+        assertEquals("9:42", PassFormat.digits(Countdown(0, 9, 42)))
+        assertEquals("0:05", PassFormat.digits(Countdown(0, 0, 5)))
+    }
+
+    @Test
     fun `numbers for the elements card`() {
         assertEquals("92.7", PassFormat.minutes(92.68))
         assertEquals("51.64°", PassFormat.inclination(51.6416))

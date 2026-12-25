@@ -7,17 +7,14 @@ import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dev.toolbox.core.SCREEN_STOP_TIMEOUT_MILLIS
-import dev.toolbox.core.measure.Trajectory
 import dev.toolbox.core.source.LIST_REFRESH_HZ
 import dev.toolbox.core.source.SensorAccuracy
 import dev.toolbox.core.source.SensorSource
-import dev.toolbox.core.source.SmoothedFrame
 import dev.toolbox.core.source.location.LocationSource
 import dev.toolbox.core.source.perFrame
 import dev.toolbox.core.source.smoothPerFrame
 import dev.toolbox.core.stateInScreen
 import dev.toolbox.feature.attitude.Attitude
-import dev.toolbox.feature.attitude.AttitudeSmoothed
 import dev.toolbox.feature.attitude.AttitudeSmoother
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -112,7 +109,7 @@ internal class SatPassViewModel(
         }
     }
 
-    /** 用户点了「粘贴根数」：[text] 是剪贴板里的文字，没有文字时为 null。 */
+    /** 用户点了「粘贴」：[text] 是剪贴板里的文字，没有文字时为 null。 */
     fun paste(text: String?) {
         if (text.isNullOrBlank()) {
             show(ImportNotice.ClipboardEmpty)
@@ -176,6 +173,12 @@ internal class SatPassViewModel(
         show(ImportNotice.Loaded(result.elements.size, result.dropped, result.skipped, result.problem, truncated))
         val text = SatPassModel.serialize(result.elements)
         withContext(Dispatchers.IO) { store.save(text, selected) }
+    }
+
+    /** 打开更新卡片时清掉上一次留下的提示，免得像是刚刚又失败了。 */
+    fun dismissNotice() {
+        noticeJob?.cancel()
+        notice.value = null
     }
 
     private fun show(n: ImportNotice) {
@@ -259,19 +262,6 @@ internal class SatPassViewModel(
             phase == PassPhase.GUIDE || phase == PassPhase.IN_PROGRESS
         }.distinctUntilChanged()
 
-    // 一次订阅（60 Hz）、一个平滑器：图上的圆环和指引文字共用同一份平滑结果
-    private val attitudeFrames: SharedFlow<SmoothedFrame<AttitudeSmoothed>?> =
-        guiding.flatMapLatest { on ->
-            val source = rotation
-            if (on && hasSensors && source != null) {
-                source.readings.smoothPerFrame({ AttitudeSmoother() }).map<SmoothedFrame<AttitudeSmoothed>, SmoothedFrame<AttitudeSmoothed>?> { it }
-            } else {
-                flowOf(null)
-            }
-        }
-            .flowOn(Dispatchers.Default)
-            .shareIn(viewModelScope, SharingStarted.WhileSubscribed(SCREEN_STOP_TIMEOUT_MILLIS), replay = 1)
-
     private val accuracy: Flow<SensorAccuracy?> =
         guiding.flatMapLatest { on ->
             val source = rotation
@@ -282,14 +272,17 @@ internal class SatPassViewModel(
             }
         }.onStart { emit(null) }
 
-    /** 手机顶边的指向（磁方位）：界面在每个显示帧上求值，在绘制阶段读。 */
-    val pointer: StateFlow<Trajectory<Attitude?>> =
-        attitudeFrames.map<SmoothedFrame<AttitudeSmoothed>?, Trajectory<Attitude?>> { f -> f?.state ?: Trajectory.constant(null) }
-            .stateInScreen(viewModelScope, Trajectory.constant(null))
-
     // 指引文字每秒最多刷新 10 次，够读
     private val attitudeText: Flow<Attitude?> =
-        attitudeFrames.map { f -> f?.let { it.state.at(it.nanos) } }
+        guiding.flatMapLatest { on ->
+            val source = rotation
+            if (on && hasSensors && source != null) {
+                source.readings.smoothPerFrame({ AttitudeSmoother() }).map<_, Attitude?> { it.state.at(it.nanos) }
+            } else {
+                flowOf(null)
+            }
+        }
+            .flowOn(Dispatchers.Default)
             .perFrame(maxHz = LIST_REFRESH_HZ)
             .onStart { emit(null) }
 

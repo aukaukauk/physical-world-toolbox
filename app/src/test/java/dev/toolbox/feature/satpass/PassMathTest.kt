@@ -151,12 +151,6 @@ class PassMathTest {
         assertEquals(1_221_995_462_000.0, p.visibleEndMillis!!.toDouble(), TIME_TOL.toDouble())
         assertTrue(p.endsInShadow)
         assertNotNull(p.visibleEndAzimuthDeg)
-        // 轨迹：从升起到落下，看得见的点都在可见窗口里
-        assertTrue(p.track.size > 50)
-        assertEquals(p.riseAzimuthDeg, p.track.first().azimuthDeg, 1e-9)
-        assertTrue(p.track.any { it.visible })
-        assertFalse(p.track.first().visible)
-        assertFalse(p.track.last().visible)
     }
 
     @Test
@@ -168,7 +162,6 @@ class PassMathTest {
         assertEquals(PassKind.SHADOW, p.kind)
         assertNull(p.visibleStartMillis)
         assertFalse(p.endsInShadow)
-        assertTrue(p.track.none { it.visible })
     }
 
     @Test
@@ -219,7 +212,6 @@ class PassMathTest {
         bright.forEach {
             assertEquals(PassKind.DAYLIGHT, it.pass.kind)
             assertNull(it.pass.visibleStartMillis)
-            assertTrue(it.pass.track.none { p -> p.visible })
         }
         // 北京那 48 小时里也有：白天高过 10° 的那几次
         val beijingDay = passes.filter { it.kind == PassKind.DAYLIGHT }

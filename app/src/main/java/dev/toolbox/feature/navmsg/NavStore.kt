@@ -144,8 +144,9 @@ data class GalileoIono(val ai0: Double, val ai1: Double, val ai2: Double)
 /**
  * [NavStore] 交给界面的快照（不可变）。
  *
- * @property satellites 排好序、最多 [NavStore.MAX_ROWS] 行；[satelliteTotal] 是全部颗数。
+ * @property satellites 排好序、最多 [NavStore.MAX_ROWS] 行。
  * @property ephemerisSatellites 星历齐了的卫星颗数。
+ * @property decodableSatellites 收到过电文、我们也能解出星历的卫星颗数。
  * @property recent 最近 [NavStore.RECENT] 条，新的在前。
  * @property trustChip 正处在「信任芯片」模式（见 [NavStore]）。
  * @property gpsWeek 最近一个子帧 1 里的周数（已还原成完整周）；[gpsTow] 是最近一个 GPS 子帧的周内秒。
@@ -158,7 +159,7 @@ data class NavUiData(
     val gpsIono: GpsIono? = null,
     val galileoIono: GalileoIono? = null,
     val satellites: List<NavSatRow> = emptyList(),
-    val satelliteTotal: Int = 0,
+    val decodableSatellites: Int = 0,
     val recent: List<NavRecent> = emptyList(),
     val trustChip: Boolean = false,
     val gpsWeek: Int? = null,
@@ -418,7 +419,7 @@ class NavStore {
             gpsIono = gpsIono,
             galileoIono = galIono,
             satellites = rows.take(MAX_ROWS),
-            satelliteTotal = rows.size,
+            decodableSatellites = rows.count { it.detail !is NavSatDetail.NotDecoded },
             recent = recent.toList(),
             trustChip = trustChip,
             gpsWeek = gpsWeek,

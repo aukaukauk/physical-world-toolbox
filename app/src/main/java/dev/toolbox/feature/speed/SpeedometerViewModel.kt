@@ -53,9 +53,9 @@ data class SpeedometerUiState(
     val verticalMps: Double? = null,
     val unit: SpeedUnit = SpeedUnit.KMH,
 ) {
-    /** 满刻度（km/h）：放得下当前速度和最高速度的最小档。 */
-    val fullScaleKmh: Double
-        get() = SpeedMath.fullScaleKmh(maxOf(speedMps ?: 0.0, maxMps ?: 0.0) * SpeedUnit.KMH.perMeterPerSecond)
+    /** 满刻度（按 [unit]）：放得下当前速度和最高速度的最小档。 */
+    val fullScale: Int
+        get() = SpeedMath.fullScale(unit.fromMetersPerSecond(maxOf(speedMps ?: 0.0, maxMps ?: 0.0)))
 }
 
 /**

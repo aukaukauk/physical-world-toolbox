@@ -21,6 +21,9 @@ object NavFormat {
         return out.toString()
     }
 
+    /** 条数，千分位逗号：`1,286`。 */
+    fun count(n: Int): String = String.format(Locale.ROOT, "%,d", n)
+
     /** 半长轴，千米、千分位逗号、整数：`26,560`。 */
     fun kilometers(meters: Double): String = String.format(Locale.ROOT, "%,d", (meters / 1000.0).roundToLong())
 

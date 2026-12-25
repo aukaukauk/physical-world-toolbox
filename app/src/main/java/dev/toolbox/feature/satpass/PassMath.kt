@@ -59,14 +59,11 @@ internal enum class PassKind {
     LOW,
 }
 
-/** 天空图上的一个轨迹点；[visible] 表示这一刻在可见窗口里。 */
-internal data class TrackPoint(val azimuthDeg: Double, val elevationDeg: Double, val visible: Boolean)
-
 /**
  * 一次过境（升起到落下，地平线以上）。时刻都是 UTC 毫秒。
  *
  * @property visibleStartMillis 可见窗口（见 [PassKind.VISIBLE]）的开始；没有窗口时为 null。
- * @property endsInShadow 可见窗口结束时它还在 10° 以上，是因为进了地影；这时第三格显示「进入地影」。
+ * @property endsInShadow 可见窗口结束时它还在 10° 以上，是因为进了地影；这时倒计时数到进入地影。
  */
 internal data class SatPass(
     val riseMillis: Long,
@@ -81,7 +78,6 @@ internal data class SatPass(
     val visibleEndMillis: Long?,
     val visibleEndAzimuthDeg: Double?,
     val endsInShadow: Boolean,
-    val track: List<TrackPoint>,
 ) {
     val durationMillis: Long get() = setMillis - riseMillis
 }
@@ -265,7 +261,6 @@ internal class PassPredictor(
         var bestEnd = -1L
         var anyHigh = false
         var highAllBright = true
-        val samples = ArrayList<Pair<Long, LookAngle>>()
         var t = rise
         while (t <= set) {
             val p = positions(t)
@@ -278,7 +273,6 @@ internal class PassPredictor(
                     peakT = t
                     peakAz = look.azimuthDeg
                 }
-                if ((t - rise) % TRACK_STEP_MILLIS == 0L) samples += t to look
                 var good = false
                 if (look.elevationDeg >= PassMath.VISIBLE_MIN_ELEVATION_DEG) {
                     anyHigh = true
@@ -302,7 +296,6 @@ internal class PassPredictor(
             }
             t += SECOND
         }
-        set.takeIf { (it - rise) % TRACK_STEP_MILLIS != 0L }?.let { last -> look(last)?.let { samples += last to it } }
 
         val hasWindow = bestStart >= 0
         val visibleEndAz = if (hasWindow) look(bestEnd)?.azimuthDeg else null
@@ -315,9 +308,6 @@ internal class PassPredictor(
             peakEl < PassMath.VISIBLE_MIN_ELEVATION_DEG -> PassKind.LOW
             anyHigh && highAllBright -> PassKind.DAYLIGHT
             else -> PassKind.SHADOW
-        }
-        val track = samples.map { (time, look) ->
-            TrackPoint(look.azimuthDeg, look.elevationDeg, hasWindow && time in bestStart..bestEnd)
         }
         return SatPass(
             riseMillis = rise,
@@ -332,7 +322,6 @@ internal class PassPredictor(
             visibleEndMillis = bestEnd.takeIf { hasWindow },
             visibleEndAzimuthDeg = visibleEndAz,
             endsInShadow = endsInShadow,
-            track = track,
         )
     }
 
@@ -342,9 +331,6 @@ internal class PassPredictor(
 
         /** 窗口结束时正在过境的，最多再往后找这么久等它落下。 */
         const val OVERRUN_MILLIS = 30 * 60_000L
-
-        /** 天空图轨迹的取点间隔。 */
-        const val TRACK_STEP_MILLIS = 10_000L
 
         private const val SECOND = 1_000L
         private const val MILLIS_PER_MINUTE = 60_000.0

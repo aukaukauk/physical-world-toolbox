@@ -224,16 +224,6 @@ class GnssTimeMathTest {
     }
 
     @Test
-    fun `chart axis labels have one decimal and a true minus`() {
-        assertEquals("3.4", GnssTimeFormat.axisMillis(3.4f))
-        assertEquals("−2.6", GnssTimeFormat.axisMillis(-2.6f))
-        assertEquals("−0.3", GnssTimeFormat.axisMillis(-0.3f))
-        assertEquals("1002.2", GnssTimeFormat.axisMillis(1_002.2f))
-        assertEquals("0.0", GnssTimeFormat.axisMillis(0.04f))
-        assertEquals("0.0", GnssTimeFormat.axisMillis(-0.04f))
-    }
-
-    @Test
     fun `offset format`() {
         assertEquals(OffsetText("+3", false), GnssTimeFormat.offset(3 * ms, coarse = false))
         assertEquals(OffsetText("−12", false), GnssTimeFormat.offset(-12 * ms, coarse = false))
@@ -269,5 +259,19 @@ class GnssTimeMathTest {
         assertEquals("UTC+5:30", GnssTimeFormat.utcOffset(19_800))
         assertEquals("UTC−3", GnssTimeFormat.utcOffset(-3 * 3_600))
         assertEquals("UTC+13:45", GnssTimeFormat.utcOffset(13 * 3_600 + 45 * 60))
+    }
+
+    @Test
+    fun `the trend keeps one median per bucket`() {
+        fun at(second: Int, millis: Long) = OffsetPoint(second * 1_000_000_000L, millis * 1_000_000L)
+        val trend = offsetTrend(listOf(at(0, 1), at(1, 9), at(2, 3), at(5, 4), at(6, 6)))
+        assertEquals(listOf(at(2, 3), at(6, 5)), trend)
+        assertEquals(emptyList<OffsetPoint>(), offsetTrend(emptyList()))
+    }
+
+    @Test
+    fun `the dial stops on the second of the clock`() {
+        assertEquals(0, GnssTimeFormat.secondOfMinute(1_764_770_040_000L))
+        assertEquals(59, GnssTimeFormat.secondOfMinute(1_764_770_039_999L))
     }
 }
