@@ -197,7 +197,7 @@ private sealed interface SkyPanel {
 }
 
 /**
- * 有权限时的内容：主图、两种看法的切换、颗数和精度、按星座分开的信号、信号环境。
+ * 有权限时的内容：主图、两种看法的切换、按星座分开的信号、颗数和精度、信号环境。
  * 还没收到卫星时图是空的、读数先空着，不另写「正在搜索」。
  */
 @Composable
@@ -217,6 +217,8 @@ private fun SkyContent(
             selectedIndex = perspective.ordinal,
             onSelect = { onPerspective(SkyPerspective.entries[it]) },
         )
+        // 紧跟着切换：刚打开时不被底部的按钮挡住
+        SignalTile(state, only, onFilter)
         val shown = state.shown(only)
         ReadingCardRow {
             ReadingTile(
@@ -230,7 +232,6 @@ private fun SkyContent(
                 unit = stringResource(R.string.sky_accuracy_unit),
             )
         }
-        SignalTile(state, only, onFilter)
         SignalIntegrityRow(integrity, onClick = onIntegrity)
     }
 }

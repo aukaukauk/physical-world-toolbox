@@ -75,8 +75,8 @@ object SkyMath {
     /** 图形直径（dp）：C/N0 12 → 10 dp，48 → 26 dp，超出范围的取端点。和原型一致。 */
     fun markerDiameterDp(cn0DbHz: Float): Float = 10f + (cn0DbHz.coerceIn(12f, 48f) - 12f) / 36f * 16f
 
-    /** 信噪比柱的高度比例：8 dB-Hz → 0，48 → 1（和原型一致），最低 0.05，保证看得见。 */
-    fun cn0BarFraction(cn0DbHz: Float): Float = ((cn0DbHz - 8f) / 40f).coerceIn(0.05f, 1f)
+    /** 粗柱的高度比例：24 dB-Hz 及以下 → 0.6，48 → 1。最矮也放得下柱里的数字和图形。 */
+    fun columnFraction(cn0DbHz: Float): Float = 0.6f + 0.4f * ((cn0DbHz - 24f) / 24f).coerceIn(0f, 1f)
 
     /**
      * 整理一次快照：同一颗星（星座 + 编号）可能在 L1、L5 等多个频点上各出现一次，合并成一颗：

@@ -160,10 +160,10 @@ class SkyMathTest {
     }
 
     @Test
-    fun barFraction() {
-        assertEquals(1f, SkyMath.cn0BarFraction(48f), 1e-4f)
-        assertEquals(0.5f, SkyMath.cn0BarFraction(28f), 1e-4f)
-        assertEquals(0.05f, SkyMath.cn0BarFraction(5f), 1e-4f)
+    fun columnFraction() {
+        assertEquals(1f, SkyMath.columnFraction(48f), 1e-4f)
+        assertEquals(0.8f, SkyMath.columnFraction(36f), 1e-4f)
+        assertEquals(0.6f, SkyMath.columnFraction(5f), 1e-4f)
     }
 
     @Test
