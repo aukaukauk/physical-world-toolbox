@@ -14,9 +14,17 @@ class PeakGeometryTest {
     }
 
     @Test
-    fun `altitudes outside the mountain stay on it`() {
-        assertEquals(PeakGeometry.SEA_LEVEL, PeakGeometry.spot(-430.0)!!, 1e-6f)
+    fun `altitudes outside the picture stay on its edges`() {
+        assertEquals(PeakGeometry.FLOOR, PeakGeometry.spot(-900.0)!!, 1e-6f)
         assertEquals(PeakGeometry.SUMMIT, PeakGeometry.spot(12_000.0)!!, 1e-6f)
+    }
+
+    @Test
+    fun `negative altitudes are under water`() {
+        val spots = listOf(-0.5, -28.0, -154.0, -430.0, PeakGeometry.FLOOR_METERS).map { PeakGeometry.spot(it)!! }
+        assertTrue(spots.first() < PeakGeometry.SEA_LEVEL)
+        assertTrue(spots.zipWithNext().all { (a, b) -> a > b })
+        assertEquals(PeakGeometry.FLOOR, spots.last(), 1e-6f)
     }
 
     @Test

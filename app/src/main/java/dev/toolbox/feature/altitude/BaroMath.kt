@@ -4,6 +4,7 @@ import java.util.Locale
 import kotlin.math.abs
 import kotlin.math.ceil
 import kotlin.math.floor
+import kotlin.math.log10
 import kotlin.math.pow
 import kotlin.math.roundToInt
 
@@ -13,7 +14,7 @@ import kotlin.math.roundToInt
  * h = T0 / L · (1 − (p / p0)^(R·L / (g·M)))，T0 = 288.15 K，L = 0.0065 K/m：
  * T0 / L = 44330.77 m，指数 0.190263（倒数 5.25588）。系统的 `SensorManager.getAltitude` 用的是同一个公式的近似常数
  * （44330、1 / 5.255），两者约差万分之一点五（1000 m 处 0.15 m，3000 m 处 0.4 m）。公式假设标准温度递减率，实际气温偏离 15 °C 时
- * 绝对高度会差几个百分点；只看相对变化（上下楼）时影响很小。非有限值、负数返回 null。
+ * 绝对高度会差几个百分点；只看短时间内的变化时影响很小。非有限值、负数返回 null。
  */
 object BaroMath {
     /** 标准大气的海平面气压。 */
@@ -39,6 +40,28 @@ object BaroMath {
         if (ratio <= 0.0) return null
         return pressureHpa * ratio.pow(-1.0 / EXPONENT)
     }
+
+    /**
+     * 水在气压 [pressureHpa] 下的沸点（°C），用 Antoine 方程反解；气压计的量程（300–1100 hPa，69–102 °C）内误差约 0.1 °C。
+     * 只看实际气压，和参考气压无关。
+     */
+    fun boilingPoint(pressureHpa: Double): Double? {
+        if (!pressureHpa.isFinite() || pressureHpa <= 0.0) return null
+        return ANTOINE_B / (ANTOINE_A - log10(pressureHpa * MMHG_PER_HPA)) - ANTOINE_C
+    }
+
+    /**
+     * 相对含氧量（%）：同样体积的空气里，氧气相当于标准海平面的百分之几。氧气在空气里的比例不随高度变，
+     * 所以就是实际气压和标准大气压的比；气压比标准大气高时会超过 100。
+     */
+    fun relativeOxygen(pressureHpa: Double): Double? =
+        if (pressureHpa.isFinite() && pressureHpa > 0.0) pressureHpa / STANDARD_HPA * 100 else null
+
+    // 水在 1–100 °C 的 Antoine 常数（mmHg、°C、常用对数）
+    private const val ANTOINE_A = 8.07131
+    private const val ANTOINE_B = 1730.63
+    private const val ANTOINE_C = 233.426
+    private const val MMHG_PER_HPA = 760.0 / STANDARD_HPA
 
     /** 参考气压是否在允许范围内。 */
     fun isPlausibleQnh(hpa: Double): Boolean = hpa.isFinite() && hpa in QNH_MIN..QNH_MAX
@@ -69,7 +92,7 @@ object BaroMath {
     fun formatAltitude(meters: Double): String? =
         if (meters.isFinite()) minus(String.format(Locale.ROOT, "%.1f", meters)) else null
 
-    /** 带正负号的一位小数（「+0.3」「−1.2」「0.0」），相对起点的高度、垂直速度用。 */
+    /** 带正负号的一位小数（「+0.3」「−1.2」「0.0」），气压变化用。 */
     fun formatSigned(value: Double): String? {
         if (!value.isFinite()) return null
         val text = String.format(Locale.ROOT, "%.1f", value)
@@ -80,12 +103,11 @@ object BaroMath {
         }
     }
 
-    /** 楼层变化：「+2」「−1」「0」。 */
-    fun formatFloors(floors: Int): String = when {
-        floors > 0 -> "+$floors"
-        floors < 0 -> "−${-floors}"
-        else -> "0"
-    }
+    /** 沸点：一位小数。 */
+    fun formatBoilingPoint(celsius: Double): String? = if (celsius.isFinite()) String.format(Locale.ROOT, "%.1f", celsius) else null
+
+    /** 相对含氧量：整数。 */
+    fun formatOxygen(percent: Double): String? = if (percent.isFinite()) String.format(Locale.ROOT, "%.0f", percent) else null
 
     /** 把 ASCII 负号换成「−」；「-0.0」去掉负号。 */
     fun minus(text: String): String =

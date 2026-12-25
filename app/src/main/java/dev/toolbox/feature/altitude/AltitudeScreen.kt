@@ -74,7 +74,6 @@ import dev.toolbox.ui.components.ReadingCardRow
 import dev.toolbox.ui.components.RecordingActionRow
 import dev.toolbox.ui.components.SecondaryActionButton
 import dev.toolbox.ui.components.SheetButton
-import dev.toolbox.ui.components.SmallPillButton
 import dev.toolbox.ui.components.StepperRow
 import dev.toolbox.ui.components.TimeSeriesBuffer
 import dev.toolbox.ui.components.TimeSeriesChart
@@ -151,7 +150,6 @@ fun AltitudeRoute(nav: AppNavigator) {
                 !awaitingPermission -> awaitingPermission = true
             }
         },
-        onResetStart = vm::resetStart,
         onRecord = { vm.toggleRecording(toolName) },
         recording = recording,
         onOpenRecord = nav::openRecord,
@@ -212,7 +210,6 @@ fun AltitudeScreen(
     onResetStandard: () -> Unit,
     onCalibrateAltitude: (Double?) -> Unit,
     onCalibrateGnss: () -> Unit,
-    onResetStart: () -> Unit,
     onRecord: () -> Unit,
     recording: RecorderState = RecorderState.Idle,
     onOpenRecord: (String) -> Unit = {},
@@ -286,8 +283,16 @@ fun AltitudeScreen(
         }
         AltitudePanel(state)
         ReadingCardRow {
-            RelativeTile(state, onResetStart)
-            FloorsTile(state)
+            Tile(
+                label = stringResource(R.string.altitude_boiling),
+                value = state.boilingCelsius?.let(BaroMath::formatBoilingPoint),
+                unit = stringResource(R.string.altitude_unit_celsius),
+            )
+            Tile(
+                label = stringResource(R.string.altitude_oxygen),
+                value = state.oxygenPercent?.let(BaroMath::formatOxygen),
+                unit = stringResource(R.string.altitude_unit_percent),
+            )
         }
         PressureTile(state, trend)
     }
@@ -320,7 +325,7 @@ private fun AltitudePanel(state: AltitudeUiState) {
                 .padding(start = padding, top = padding, end = padding)
                 .semantics(mergeDescendants = true) { contentDescription = description },
         )
-        AltitudePeak(state.altitudeMeters, Modifier.fillMaxWidth().height(152.dp))
+        AltitudePeak(state.altitudeMeters, Modifier.fillMaxWidth().height(172.dp))
     }
 }
 
@@ -345,44 +350,21 @@ private fun Modifier.tile(): Modifier = this
     .clip(ToolboxTheme.shapes.tile)
     .background(ToolboxTheme.colors.card)
 
-/** 小块：上面是名称（右边可以有一个按钮），下面是读数。 */
+/** 小块：上面是名称，下面是读数。 */
 @Composable
-private fun Tile(label: String, value: String?, unit: String, action: @Composable () -> Unit = {}) {
+private fun Tile(label: String, value: String?, unit: String) {
     val typography = ToolboxTheme.typography
     Column(
-        modifier = Modifier.tile().padding(start = 18.dp, top = 6.dp, end = 10.dp, bottom = 12.dp),
-        verticalArrangement = Arrangement.SpaceBetween,
+        modifier = Modifier
+            .tile()
+            .semantics(mergeDescendants = true) { }
+            .padding(horizontal = 18.dp, vertical = 14.dp),
+        verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
-        Row(Modifier.heightIn(min = ToolboxDimens.MinTouchTarget), verticalAlignment = Alignment.CenterVertically) {
-            Text(
-                text = label,
-                style = typography.label.headingLineBreak(),
-                color = ToolboxTheme.colors.inkSecondary,
-                modifier = Modifier.weight(1f),
-            )
-            action()
-        }
+        Text(label, style = typography.label.headingLineBreak(), color = ToolboxTheme.colors.inkSecondary)
         FadingReading(value, unit, typography.readingCardLarge, typography.cardTitle)
     }
 }
-
-/** 比起点高了多少；「归零」时楼层变化一起重新算。 */
-@Composable
-private fun RelativeTile(state: AltitudeUiState, onResetStart: () -> Unit) {
-    val relative = state.relativeMeters?.let(BaroMath::formatSigned)
-    Tile(stringResource(R.string.altitude_relative), relative, stringResource(R.string.altitude_unit_m)) {
-        SmallPillButton(
-            text = stringResource(R.string.altitude_zero),
-            onClick = onResetStart,
-            enabled = relative != null,
-            containerColor = ToolboxTheme.colors.track,
-        )
-    }
-}
-
-@Composable
-private fun FloorsTile(state: AltitudeUiState) =
-    Tile(stringResource(R.string.altitude_floors), state.floors?.let(BaroMath::formatFloors), stringResource(R.string.altitude_unit_floors))
 
 /** 整行的一块：上面是气压，下面是这段时间的曲线。 */
 @Composable
@@ -619,12 +601,12 @@ private fun previewTrend(seconds: Int): TrendSnapshot = TrendSnapshot(
 @Composable
 private fun AltitudePreview(state: AltitudeUiState, seconds: Int = 170, recording: RecorderState = RecorderState.Idle) {
     ToolboxTheme(reducedMotion = true) {
-        AltitudeScreen(state, previewTrend(seconds), {}, {}, {}, {}, {}, {}, {}, {}, recording = recording)
+        AltitudeScreen(state, previewTrend(seconds), {}, {}, {}, {}, {}, {}, {}, recording = recording)
     }
 }
 
 private val previewState = AltitudeUiState(
-    pressureHpa = 1012.7, altitudeMeters = 52.4, relativeMeters = 4.6, floors = 2,
+    pressureHpa = 1012.7, altitudeMeters = 52.4, boilingCelsius = 100.0, oxygenPercent = 100.0,
     trendWindow = TrendWindow.MIN_3, trendChangeHpa = -0.5,
 )
 
@@ -635,14 +617,14 @@ private fun AltitudeStandardPreview() = AltitudePreview(previewState)
 @Preview(name = "海拔 · 刚开始记录", widthDp = 390, heightDp = 844)
 @Composable
 private fun AltitudeStartingPreview() = AltitudePreview(
-    previewState.copy(altitudeMeters = 0.4, relativeMeters = 0.0, floors = 0, trendWindow = TrendWindow.MIN_1, trendChangeHpa = 0.0),
+    previewState.copy(altitudeMeters = 0.4, trendWindow = TrendWindow.MIN_1, trendChangeHpa = 0.0),
     seconds = 18,
 )
 
 @Preview(name = "海拔 · 已校准 · 360 dp 大字", widthDp = 360, heightDp = 1100, fontScale = 1.3f)
 @Composable
 private fun AltitudeCalibratedPreview() = AltitudePreview(
-    previewState.copy(altitudeMeters = 1523.6, floors = -42, relativeMeters = -126.4, reference = Reference(1008.42, ReferenceKind.GNSS, 1520.0, 8f)),
+    previewState.copy(altitudeMeters = 1523.6, pressureHpa = 838.6, boilingCelsius = 94.8, oxygenPercent = 83.0, reference = Reference(1008.42, ReferenceKind.GNSS, 1520.0, 8f)),
     recording = RecorderState.Recording("p", 754_000_000_000, 37_700, 1_234_567),
 )
 
@@ -653,7 +635,11 @@ private fun CalibrationPreview(state: AltitudeUiState) = ToolboxTheme(reducedMot
 
 @Preview(name = "海拔 · 高原", widthDp = 390, heightDp = 844)
 @Composable
-private fun AltitudePlateauPreview() = AltitudePreview(previewState.copy(altitudeMeters = 3650.2, pressureHpa = 648.7))
+private fun AltitudePlateauPreview() = AltitudePreview(previewState.copy(altitudeMeters = 3650.2, pressureHpa = 648.7, boilingCelsius = 88.0, oxygenPercent = 64.0))
+
+@Preview(name = "海拔 · 海平面以下", widthDp = 390, heightDp = 844)
+@Composable
+private fun AltitudeBelowSeaPreview() = AltitudePreview(previewState.copy(altitudeMeters = -28.4, pressureHpa = 1016.7))
 
 @Preview(name = "校准卡", widthDp = 390, heightDp = 600, backgroundColor = 0xFFF4F2EE, showBackground = true)
 @Composable

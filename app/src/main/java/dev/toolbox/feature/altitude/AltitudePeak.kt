@@ -10,17 +10,21 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.unit.dp
+import dev.toolbox.core.catalog.Category
+import dev.toolbox.ui.color
 import dev.toolbox.ui.theme.ToolboxTheme
 import kotlin.math.abs
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.filterNotNull
 
 /**
- * 一座雪顶的山，圆点标出 [altitudeMeters] 在海平面和珠峰之间的什么高度（[PeakGeometry]）。山画满整个区域，左右和底边贴边。
+ * 一座从海里升起的雪顶山，圆点标出 [altitudeMeters] 在海平面和珠峰之间的什么高度（[PeakGeometry]），海拔为负时在水下。
+ * 山画满整个区域，左右和底边贴边；白线是海平面，下面的山颜色变淡。
  * 还没有海拔时只有山；有了以后圆点长出来。平时圆点直接跟着读数，校准让海拔一下差很多时才滑过去。
  *
  * 只是示意，海拔另有文字，所以不给读屏。
@@ -46,6 +50,7 @@ internal fun AltitudePeak(altitudeMeters: Double?, modifier: Modifier = Modifier
             if (mark.value > 0f && abs(to - spot.value) > JUMP) spot.animateTo(to, motion.control()) else spot.snapTo(to)
         }
     }
+    val water = Category.POSITION.color.container.copy(alpha = 0.66f)
     val mountain = remember { Path() }
     val snow = remember { Path() }
     Canvas(modifier.clearAndSetSemantics { }) {
@@ -77,6 +82,11 @@ internal fun AltitudePeak(altitudeMeters: Double?, modifier: Modifier = Modifier
         snow.lineTo(0f, line)
         snow.close()
         clipPath(mountain) { drawPath(snow, colors.card) }
+
+        // 水盖在山脚上，水下的山看着淡一些
+        val surface = h * (1f - PeakGeometry.SEA_LEVEL)
+        drawRect(water, Offset(0f, surface), Size(w, h - surface))
+        drawLine(colors.card, Offset(0f, surface), Offset(w, surface), 2.dp.toPx())
 
         val scale = mark.value
         if (scale > 0f) {

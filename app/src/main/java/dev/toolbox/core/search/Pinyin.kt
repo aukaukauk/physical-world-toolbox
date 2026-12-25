@@ -219,7 +219,7 @@ fan,po,pan 繁
 fang 放纺访防
 fang,pang 仿房
 fang,pang,wang,feng 方
-fei 费非飞
+fei 费非飞沸
 fei,bi 肥
 fei,fen 匪
 fen 愤粉纷

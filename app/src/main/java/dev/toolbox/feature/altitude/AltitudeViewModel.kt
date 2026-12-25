@@ -85,7 +85,7 @@ sealed interface CalibrationStatus {
  *
  * @property pressureHpa 平滑后的气压；还没有读数时为 null。
  * @property altitudeMeters 按 [reference] 换算的气压高度。
- * @property relativeMeters 相对起点（打开页面或上次归零时）的高度变化，按标准大气算，和参考气压无关。
+ * @property boilingCelsius 水在这个气压下的沸点；[oxygenPercent] 是相对标准海平面的含氧量。都只看实际气压，和参考气压无关。
  * @property trendWindow 趋势曲线的时间窗；[trendChangeHpa] 是窗内最早到最新的气压变化，不到两个点时为 null。
  * @property gnssCalibrationSupported 卫星海拔校准可用：有卫星定位，且系统能给出海拔（Android 14 起）。
  */
@@ -96,8 +96,8 @@ data class AltitudeUiState(
     val pressureHpa: Double? = null,
     val altitudeMeters: Double? = null,
     val reference: Reference = Reference(),
-    val relativeMeters: Double? = null,
-    val floors: Int? = null,
+    val boilingCelsius: Double? = null,
+    val oxygenPercent: Double? = null,
     val trendWindow: TrendWindow = TrendWindow.MIN_1,
     val trendChangeHpa: Double? = null,
     val calibration: CalibrationStatus = CalibrationStatus.Idle,
@@ -107,7 +107,7 @@ data class AltitudeUiState(
  * 海拔与气压趋势。只用气压计，不需要权限：页面收集 [state] 时订阅气压计，离开页面或退到后台时由数据源注销。
  * 用卫星海拔校准时才临时订阅卫星定位（页面先确认精确位置权限），拿到海拔、超时或页面不在前台（[onPageHidden]）就退订。
  *
- * 趋势曲线、起点、参考气压都存在 ViewModel 里：退到后台再回来接着记（中间断开），离开这一页就没了。
+ * 趋势曲线、参考气压都存在 ViewModel 里：退到后台再回来接着记（中间断开），离开这一页就没了。
  * 要留下数据用 [recorder] 录制：录下的记录在首页「记录」页签里（见 [AltitudeRecording]）。
  */
 class AltitudeViewModel(
@@ -144,7 +144,6 @@ class AltitudeViewModel(
     private data class Controls(
         val reference: Reference = Reference(),
         val calibration: CalibrationStatus = CalibrationStatus.Idle,
-        val resets: Int = 0,
     )
 
     private val controls = MutableStateFlow(Controls())
@@ -206,12 +205,10 @@ class AltitudeViewModel(
     } ?: flowOf(null)
 
     // 下面这些只在 combine 里（一个协程，依次执行）读写
-    private var startAltitude: Double? = null
-    private var appliedResets = 0
-    private val floorCounter = FloorCounter()
     private val altitudeDisplay = DisplayHysteresis(step = 0.1f)
     private val pressureDisplay = DisplayHysteresis(step = 0.1f)
-    private val relativeDisplay = DisplayHysteresis(step = 0.1f)
+    private val boilingDisplay = DisplayHysteresis(step = 0.1f)
+    private val oxygenDisplay = DisplayHysteresis(step = 1f)
 
     /** 最近一次平滑后的气压（未取整），校准用。combine 里写、主线程读。 */
     @Volatile
@@ -223,24 +220,15 @@ class AltitudeViewModel(
             .stateInScreen(viewModelScope, baseState)
 
     private fun build(p: Double?, trend: TrendSnapshot, c: Controls): AltitudeUiState {
-        if (c.resets != appliedResets) {
-            appliedResets = c.resets
-            startAltitude = null
-            floorCounter.reset()
-        }
         val window = TrendWindow.forSpan(trend.spanMillis)
         val change = PressureTrend.change(trend, window.millis)?.first?.toDouble()
         if (p != null) latestPressure = p
-        val standardAltitude = p?.let { BaroMath.altitude(it) }
-        if (startAltitude == null && standardAltitude != null) startAltitude = standardAltitude
-        val relative = standardAltitude?.let { h -> startAltitude?.let { h - it } }
-        val floors = relative?.let(floorCounter::update)
         return baseState.copy(
             pressureHpa = p?.let { pressureDisplay.apply(it.toFloat()).toDouble() },
             altitudeMeters = p?.let { BaroMath.altitude(it, c.reference.qnhHpa) }?.let { altitudeDisplay.apply(it.toFloat()).toDouble() },
             reference = c.reference,
-            relativeMeters = relative?.let { relativeDisplay.apply(it.toFloat()).toDouble() },
-            floors = floors,
+            boilingCelsius = p?.let(BaroMath::boilingPoint)?.let { boilingDisplay.apply(it.toFloat()).toDouble() },
+            oxygenPercent = p?.let(BaroMath::relativeOxygen)?.let { oxygenDisplay.apply(it.toFloat()).toDouble() },
             trendWindow = window,
             trendChangeHpa = change,
             calibration = c.calibration,
@@ -337,9 +325,6 @@ class AltitudeViewModel(
     private fun fail(error: CalibrationError, qnh: Double? = null) =
         controls.update { it.copy(calibration = CalibrationStatus.Failed(error, qnh)) }
 
-    /** 起点归零：相对高度、楼层变化从现在重新算。 */
-    fun resetStart() = controls.update { it.copy(resets = it.resets + 1) }
-
     // ── 录制 ──
 
     /** 录制按钮：没在录就开始，在录就停止并保存。[toolName] 是工具名（页面从资源里取），拼进默认标题。 */
@@ -371,8 +356,7 @@ class AltitudeViewModel(
  * - 气压是气压计的原始读数（没有经过页面上的平滑），海拔由这条读数按当时的参考气压换算。
  * - 参考气压每行都记：录制中校准、手动调整参考气压都照常可用，换算出的海拔在那一行之后跟着变，看这一列就知道为什么。
  * - 垂直速度按标准大气算（和参考气压无关），估计器还没稳定时留空。
- * - 「相对起点」「楼层变化」不录：它们依赖页面上可以随时归零的起点，录下来会在归零处断开；
- *   需要时用海拔一列减去想要的起点即可（参考气压不变的一段里）。
+ * - 沸点和相对含氧量不录：都能由气压一列算出来。
  */
 internal object AltitudeRecording {
     /** 数据源：气压计。 */

@@ -290,7 +290,7 @@
     <string name="tool_compass">指南针</string>
     <string name="tool_compass_blurb">磁北与真北方位</string>
     <string name="tool_altitude_pressure">海拔与气压趋势</string>
-    <string name="tool_altitude_pressure_blurb">数楼层</string>
+    <string name="tool_altitude_pressure_blurb">气压、沸点和含氧量</string>
     <string name="tool_gps">GPS</string>
     <string name="tool_gps_blurb">经纬度海拔与精度</string>
     <string name="tool_sky_view">卫星天空图</string>
