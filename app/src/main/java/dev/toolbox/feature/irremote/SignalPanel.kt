@@ -76,7 +76,7 @@ internal fun SignalPanel(
         view?.let { stringResource(R.string.irremote_frame_millis, formatFrameMillis(it.frameMicros)) },
     ).joinToString(separator)
     val values = view?.valuesText
-    val swap = rememberValueSwap(contentKey to (view == null), SignalContent(name, caption, view, values))
+    val swap = rememberValueSwap(contentKey to (view == null), SignalContent(name, caption, view, values), waiting = view == null)
     val shown = swap.shown
     val description = listOfNotNull(
         lead,

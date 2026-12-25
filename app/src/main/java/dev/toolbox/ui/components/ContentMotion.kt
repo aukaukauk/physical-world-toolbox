@@ -103,27 +103,36 @@ class ValueSwap<T>(val shown: T, val alpha: () -> Float)
 
 /**
  * 一个读数「没有 ↔ 有」或者换成另一种内容时：旧的先淡出，新的再淡入。[key] 是内容的种类，同一种里数字怎么跳都直接换，不过渡。
+ * 原来是 [waiting]（空白或「—」）时没有东西要淡出，新的立刻快速淡入（[ToolboxMotion.readingIn]），读数不会晚到。
  *
  * 只换内容和透明度，不加布局：读数的位置、大小由调用方占好。
+ *
+ * @param waiting [value] 是不是「还没有内容」。默认只认 null 和空字符串，几样东西包在一起时由调用方说。
  */
 @Composable
-fun <T> rememberValueSwap(key: Any?, value: T): ValueSwap<T> {
+fun <T> rememberValueSwap(key: Any?, value: T, waiting: Boolean = value == null || value == ""): ValueSwap<T> {
     val motion = ToolboxTheme.motion
     var shownKey by remember { mutableStateOf(key) }
-    val last = remember { arrayOf<Any?>(value) }
-    if (shownKey == key) last[0] = value
+    val last = remember { LastShown(value, waiting) }
+    if (shownKey == key) {
+        last.value = value
+        last.waiting = waiting
+    }
     val alpha = remember { Animatable(1f) }
     LaunchedEffect(key) {
+        val arriving = shownKey != key && last.waiting
         if (shownKey != key) {
-            alpha.animateTo(0f, motion.valueOut())
+            if (arriving) alpha.snapTo(0f) else alpha.animateTo(0f, motion.valueOut())
             shownKey = key
         }
         // 淡出到一半又换回来时，从现在的透明度接着淡入
-        alpha.animateTo(1f, motion.valueIn())
+        alpha.animateTo(1f, if (arriving) motion.readingIn() else motion.valueIn())
     }
-    @Suppress("UNCHECKED_CAST")
-    return ValueSwap(last[0] as T) { alpha.value }
+    return ValueSwap(last.value) { alpha.value }
 }
+
+/** [rememberValueSwap] 现在画着的内容，和它是不是「还没有内容」。只在组合里写，不触发重组。 */
+private class LastShown<T>(var value: T, var waiting: Boolean)
 
 /**
  * [waiting] 是不是已经持续了一会儿。刚打开页面时读数马上就来，先写「—」再换成数字只是闪一下；
@@ -143,24 +152,24 @@ fun rememberLongWait(waiting: Boolean): Boolean {
 }
 
 /**
- * 画出来的读数（指针、光点、气泡、曲线）的透明度：[present] 变成 true 时淡入，变成 false 时淡出。
+ * 画出来的读数（指针、光点、气泡、曲线）的透明度：[present] 变成 true 时快速淡入（和数字一样快），变成 false 时淡出。
  * 淡出的时候调用方画最后一次的位置；位置本身每帧直接画最新的，不加过渡。只在绘制阶段读。
  */
 @Composable
 fun rememberPresence(present: Boolean): State<Float> {
     val motion = ToolboxTheme.motion
-    return animateFloatAsState(if (present) 1f else 0f, if (present) motion.valueIn() else motion.valueOut(), label = "presence")
+    return animateFloatAsState(if (present) 1f else 0f, if (present) motion.readingIn() else motion.valueOut(), label = "presence")
 }
 
 /**
  * 一个可能还没有的读数怎么写，所有读数控件共用（[HeroReading]、[ReadingCard]、[FadingNumber]）：没有时先画 [blank]，
- * 等久了才画 [value]（这时它是「—」）；有了就淡入，没了就淡出。[absent] 不变时 [value] 怎么跳都直接换。
+ * 等久了才画 [value]（这时它是「—」）；有了立刻快速淡入，没了就淡出。[absent] 不变时 [value] 怎么跳都直接换。
  */
 @Composable
 fun <T> rememberReadingSwap(absent: Boolean, value: T, blank: T): ValueSwap<T> {
     val long = rememberLongWait(absent)
     val stage = if (!absent) ReadingStage.READING else if (long) ReadingStage.MISSING else ReadingStage.BLANK
-    return rememberValueSwap(stage, if (stage == ReadingStage.BLANK) blank else value)
+    return rememberValueSwap(stage, if (stage == ReadingStage.BLANK) blank else value, waiting = absent)
 }
 
 private enum class ReadingStage { BLANK, MISSING, READING }

@@ -231,7 +231,7 @@ private fun PitchPanel(reading: PitchReading?, status: PitchStatus) {
             longWait -> NoteLine(missing, null, if (status == PitchStatus.NO_SIGNAL) "" else statusText)
             else -> NoteLine("", null, "")
         }
-        val swap = rememberValueSwap(if (reading != null) PitchStatus.PITCHED else status.takeIf { longWait }, line)
+        val swap = rememberValueSwap(if (reading != null) PitchStatus.PITCHED else status.takeIf { longWait }, line, waiting = reading == null)
         val (shownNote, shownHz, shownStatus) = swap.shown
         Row(
             Modifier

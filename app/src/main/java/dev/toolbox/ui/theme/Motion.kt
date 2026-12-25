@@ -145,6 +145,9 @@ object ToolboxDurations {
     /** 同一位置换内容：新内容淡入，等旧内容淡出后开始。 */
     const val ContentFadeIn = 180
 
+    /** 等着的读数到了：直接淡入，不等别的。只是免得硬跳出来，短到不觉得慢。 */
+    const val ReadingIn = 100
+
     /** 列表项、插进版面的一块内容出现和消失时的淡入淡出。 */
     const val ItemFade = 150
 
@@ -226,11 +229,14 @@ class ToolboxMotion(
     /** 读数：短过渡，130 ms，不回弹。用于频谱柱高度、电平条、刻度条游标。 */
     fun <T> readingSettle(): FiniteAnimationSpec<T> = spec(ToolboxDurations.ReadingSettle, ToolboxEasing.EaseOut)
 
-    /** 读数从没有到有、从一种内容换成另一种：旧的先淡出。平时数字跳动不用它，否则读数会慢半拍。 */
+    /** 读数从有到没有、从一种内容换成另一种：旧的先淡出。平时数字跳动不用它，否则读数会慢半拍。 */
     fun <T> valueOut(): FiniteAnimationSpec<T> = spec(ToolboxDurations.ContentFadeOut, ToolboxEasing.Ease)
 
     /** 和 [valueOut] 成对：新的再淡入。 */
     fun <T> valueIn(): FiniteAnimationSpec<T> = spec(ToolboxDurations.ContentFadeIn, ToolboxEasing.EaseOut)
+
+    /** 等着的读数到了（原来是空白或「—」）：立刻淡入，前面没有 [valueOut]。 */
+    fun <T> readingIn(): FiniteAnimationSpec<T> = spec(ToolboxDurations.ReadingIn, ToolboxEasing.EaseOut)
 
     /** 仪表刚有读数时，表盘转到实际角度：开头快，越来越慢，不回弹。之后直接跟着读数走，不再用它。 */
     fun <T> dialTurn(): FiniteAnimationSpec<T> = spec(ToolboxDurations.DialTurn, ToolboxEasing.EaseOut)

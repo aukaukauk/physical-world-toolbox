@@ -319,7 +319,7 @@ private fun CompassStage(state: CompassUiState, dialHeading: () -> Float?) {
     val heading = rememberLastNonNull(state.heading)
     val motion = ToolboxTheme.motion
     val live = center == DialCenter.HEADING
-    val readingAlpha = animateFloatAsState(if (live) 1f else 0f, if (live) motion.valueIn() else motion.valueOut(), label = "compass-reading")
+    val readingAlpha = animateFloatAsState(if (live) 1f else 0f, if (live) motion.readingIn() else motion.valueOut(), label = "compass-reading")
     val uprightAlpha = animateFloatAsState(
         if (center == DialCenter.UPRIGHT) 1f else 0f,
         if (center == DialCenter.UPRIGHT) motion.valueIn() else motion.valueOut(),

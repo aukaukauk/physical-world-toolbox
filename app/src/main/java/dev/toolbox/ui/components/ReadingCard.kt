@@ -106,7 +106,7 @@ fun ReadingCard(
     // 量高度的那一份按新内容量，只有画出来的那一份过渡
     val swap = when {
         metrics != null -> null
-        valueKind != null -> rememberValueSwap(valueKind, value to numeric)
+        valueKind != null -> rememberValueSwap(valueKind, value to numeric, waiting = value.isEmpty() || isMissingReading(value))
         else -> rememberReadingSwap(isMissingReading(value), value to numeric, "" to numeric)
     }
     val shownValue = swap?.shown?.first ?: value

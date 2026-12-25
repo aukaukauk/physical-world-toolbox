@@ -267,7 +267,7 @@ private fun VerdictArea(state: FlickerUiState) {
             else -> VerdictStage.BLANK
         }
     }
-    val swap = rememberValueSwap(stage, stage to state.result)
+    val swap = rememberValueSwap(stage, stage to state.result, waiting = stage == VerdictStage.BLANK)
     val (shown, result) = swap.shown
     // 结果变化时读屏会念出来
     Box(

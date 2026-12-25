@@ -297,7 +297,7 @@ private fun GlobePanel(state: GpsUiState) {
             lines == null -> missing
             else -> lines.first + "\n" + lines.second
         }
-        val swap = rememberValueSwap(if (fix == null) searching.isEmpty() else state.format, (fix != null) to text)
+        val swap = rememberValueSwap(if (fix == null) searching.isEmpty() else state.format, (fix != null) to text, waiting = text.isEmpty())
         val (located, shown) = swap.shown
         val style = typography.readingStepper.copy(fontSize = CoordinateSize)
         val spoken = if (lines != null) stringResource(R.string.gps_coordinates_description, lines.first, lines.second) else text
