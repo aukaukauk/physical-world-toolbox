@@ -77,7 +77,8 @@ fun FadingReading(
     val long = rememberLongWait(value == null)
     val text = sentence ?: value ?: if (long) stringResource(R.string.value_missing) else ""
     val kind = if (sentence != null) ReadingKind.SENTENCE else if (value != null) ReadingKind.NUMBER else ReadingKind.NONE
-    val swap = rememberValueSwap(kind, Triple(text, unit.takeIf { kind == ReadingKind.NUMBER }, kind))
+    // 等久了写上的「—」也淡入
+    val swap = rememberValueSwap(kind to (kind == ReadingKind.NONE && long), Triple(text, unit.takeIf { kind == ReadingKind.NUMBER }, kind))
     val faded = modifier.graphicsLayer { alpha = swap.alpha() }
     val (shown, shownUnit, shownKind) = swap.shown
     if (shownKind == ReadingKind.SENTENCE) {
@@ -89,7 +90,7 @@ fun FadingReading(
             modifier = faded,
         )
     } else {
-        HeroReading(value = shown, unit = shownUnit, style = style, unitStyle = unitStyle, color = color, modifier = faded)
+        PlainHeroReading(value = shown, unit = shownUnit, style = style, unitStyle = unitStyle, color = color, modifier = faded)
     }
 }
 

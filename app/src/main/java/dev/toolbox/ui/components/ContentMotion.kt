@@ -9,14 +9,22 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
+import dev.toolbox.R
 import dev.toolbox.ui.theme.ToolboxDimens
 import dev.toolbox.ui.theme.ToolboxMotion
 import dev.toolbox.ui.theme.ToolboxTheme
@@ -130,6 +138,61 @@ fun rememberLongWait(waiting: Boolean): Boolean {
         }
     }
     return waiting && long
+}
+
+/**
+ * 一个可能还没有的读数怎么写，所有读数控件共用（[HeroReading]、[ReadingCard]、[FadingNumber]）：没有时先画 [blank]，
+ * 等久了才画 [value]（这时它是「—」）；有了就淡入，没了就淡出。[absent] 不变时 [value] 怎么跳都直接换。
+ */
+@Composable
+fun <T> rememberReadingSwap(absent: Boolean, value: T, blank: T): ValueSwap<T> {
+    val long = rememberLongWait(absent)
+    val stage = if (!absent) ReadingStage.READING else if (long) ReadingStage.MISSING else ReadingStage.BLANK
+    return rememberValueSwap(stage, if (stage == ReadingStage.BLANK) blank else value)
+}
+
+private enum class ReadingStage { BLANK, MISSING, READING }
+
+/** [value] 是不是「没有读数」的「—」。 */
+@Composable
+@ReadOnlyComposable
+internal fun isMissingReading(value: String): Boolean = value == stringResource(R.string.value_missing)
+
+/** 自己排版的数字：和 [NumericText] 一样，[value] 是「—」时先空着，来了读数淡入（[rememberReadingSwap]）。 */
+@Composable
+fun FadingNumber(
+    value: String,
+    modifier: Modifier = Modifier,
+    style: TextStyle = ToolboxTheme.typography.readingCard,
+    color: Color = Color.Unspecified,
+    textAlign: TextAlign = TextAlign.Unspecified,
+) {
+    val swap = rememberReadingSwap(isMissingReading(value), value, "")
+    NumericText(swap.shown, modifier.graphicsLayer { alpha = swap.alpha() }, style, color, textAlign)
+}
+
+/**
+ * 跟着读数走的一句短话（「≈ 室内」、音名、状态）：换了一句时旧的淡出、新的淡入；[text] 为 null 时空着，位置照占。
+ * 每秒变好几次的文字不用它，直接换。
+ */
+@Composable
+fun FadingText(
+    text: String?,
+    style: TextStyle,
+    modifier: Modifier = Modifier,
+    color: Color = ToolboxTheme.colors.ink,
+    textAlign: TextAlign = TextAlign.Unspecified,
+    maxLines: Int = Int.MAX_VALUE,
+) {
+    val swap = rememberValueSwap(text, text.orEmpty())
+    Text(
+        text = swap.shown,
+        style = style,
+        color = color,
+        textAlign = textAlign,
+        maxLines = maxLines,
+        modifier = modifier.graphicsLayer { alpha = swap.alpha() },
+    )
 }
 
 private const val LONG_WAIT_MILLIS = 1_500L

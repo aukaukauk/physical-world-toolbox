@@ -69,7 +69,8 @@ enum class ReadingCardSize {
  * @param onClick 不为 null 时整张卡可点，带按下缩放。
  * @param onClickLabel 可点时读屏念的「点了做什么」，例如「复制 RGB 格式的颜色值」；为 null 时只念「点按两次即可激活」。
  * @param valueKind 读数是哪一种内容（没有、数字、一句话）。换了种类时旧的淡出、新的淡入（[rememberValueSwap]），
- *   同一种里数字跳动不过渡；为 null 时总是直接换。
+ *   同一种里数字跳动不过渡。文字状态（「良好」「已锁定」）传 [value] 自己，换一句就过渡一次。
+ *   为 null 时只分有没有读数：[value] 是「—」时先空着，来了读数淡入，等久了还没有才写「—」（[rememberReadingSwap]）。
  * @param sharedKey 可点时点开的页面的路由：页面从这张卡展开、关闭时收回来（[sharedCard]）。
  */
 @Composable
@@ -103,7 +104,11 @@ fun ReadingCard(
     val metrics = if (LocalReadingRowProbe.current) remember { ReadingCardMetrics() } else null
     val plan = LocalReadingRowPlan.current
     // 量高度的那一份按新内容量，只有画出来的那一份过渡
-    val swap = if (valueKind != null && metrics == null) rememberValueSwap(valueKind, value to numeric) else null
+    val swap = when {
+        metrics != null -> null
+        valueKind != null -> rememberValueSwap(valueKind, value to numeric)
+        else -> rememberReadingSwap(isMissingReading(value), value to numeric, "" to numeric)
+    }
     val shownValue = swap?.shown?.first ?: value
     val shownNumeric = swap?.shown?.second ?: numeric
     val fade = if (swap != null) Modifier.graphicsLayer { alpha = swap.alpha() } else Modifier
