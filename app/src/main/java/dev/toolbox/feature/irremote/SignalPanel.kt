@@ -5,6 +5,7 @@ import android.content.ClipboardManager
 import android.content.Context
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -16,6 +17,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -27,7 +29,9 @@ import androidx.compose.ui.unit.dp
 import dev.toolbox.R
 import dev.toolbox.core.catalog.Category
 import dev.toolbox.ui.color
+import dev.toolbox.ui.components.FollowedBy
 import dev.toolbox.ui.components.InstrumentPanel
+import dev.toolbox.ui.components.rememberValueSwap
 import dev.toolbox.ui.theme.ToolboxTheme
 
 /** 把 Pronto 码放进剪贴板。Android 13 起系统自己会提示一下。 */
@@ -48,6 +52,7 @@ fun copyPronto(context: Context, label: String, text: String) {
  * @param name 键名，写在第一行最前面；为 null 时不写。
  * @param protocol 协议名，写在说明的最前面；为 null 时不写。
  * @param lead 给读屏念的开头（「最近发送：Samsung TV 的 Vol_up」），接在信号说明前面。
+ * @param contentKey 画的是哪一个信号（换协议、换了一个键）。变了旧的淡出、新的淡入；同一个信号改几位码时直接换。
  * @param note 最下面一行说明（发不了、发射失败），没有时为 null。
  */
 @Composable
@@ -58,6 +63,7 @@ internal fun SignalPanel(
     name: String? = null,
     lead: String? = null,
     note: String? = null,
+    contentKey: Any? = protocol,
 ) {
     val category = Category.LIGHT_COLOR.color
     val colors = ToolboxTheme.colors
@@ -70,6 +76,8 @@ internal fun SignalPanel(
         view?.let { stringResource(R.string.irremote_frame_millis, formatFrameMillis(it.frameMicros)) },
     ).joinToString(separator)
     val values = view?.valuesText
+    val swap = rememberValueSwap(contentKey to (view == null), SignalContent(name, caption, view, values))
+    val shown = swap.shown
     val description = listOfNotNull(
         lead,
         if (view == null) stringResource(R.string.irremote_signal_empty_description) else caption,
@@ -83,44 +91,58 @@ internal fun SignalPanel(
             contentDescription = description
             liveRegion = LiveRegionMode.Polite
         },
-        verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
-        // 键名 · 协议、载波、时长
-        Row(Modifier.clearAndSetSemantics {}, verticalAlignment = Alignment.CenterVertically) {
-            if (name != null) {
-                Text(
-                    name,
-                    style = typography.bodyStrong,
-                    color = colors.ink,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f, fill = false),
-                )
-                Spacer(Modifier.width(10.dp))
-            }
-            Text(
-                caption.ifEmpty { missing },
-                style = typography.bodyStrong,
-                color = category.onContainerSecondary,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-        }
-        Waveform(view)
-        // 各段的值
-        Text(
-            values ?: missing,
-            style = typography.readingStat,
-            color = colors.ink,
-            maxLines = 2,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.clearAndSetSemantics {},
-        )
-        if (note != null) {
-            Text(note, style = typography.bodyStrong, color = colors.ink, modifier = Modifier.clearAndSetSemantics {})
+        FollowedBy(
+            value = note,
+            gap = RowGap,
+            above = {
+                Column(
+                    Modifier.fillMaxWidth().graphicsLayer { alpha = swap.alpha() },
+                    verticalArrangement = Arrangement.spacedBy(RowGap),
+                ) {
+                    // 键名 · 协议、载波、时长
+                    Row(Modifier.clearAndSetSemantics {}, verticalAlignment = Alignment.CenterVertically) {
+                        if (shown.name != null) {
+                            Text(
+                                shown.name,
+                                style = typography.bodyStrong,
+                                color = colors.ink,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f, fill = false),
+                            )
+                            Spacer(Modifier.width(10.dp))
+                        }
+                        Text(
+                            shown.caption.ifEmpty { missing },
+                            style = typography.bodyStrong,
+                            color = category.onContainerSecondary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                    Waveform(shown.view)
+                    // 各段的值
+                    Text(
+                        shown.values ?: missing,
+                        style = typography.readingStat,
+                        color = colors.ink,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.clearAndSetSemantics {},
+                    )
+                }
+            },
+        ) {
+            Text(it, style = typography.bodyStrong, color = colors.ink, modifier = Modifier.clearAndSetSemantics {})
         }
     }
 }
+
+/** 主读数区画的一个信号：换信号时三行一起淡出、淡入。 */
+private class SignalContent(val name: String?, val caption: String, val view: SignalView?, val values: String?)
+
+private val RowGap = 14.dp
 
 /** 第一帧的亮灭条：亮画成深色竖条，宽度按时长；底下一条细线是灭。没有信号时只画细线。 */
 @Composable

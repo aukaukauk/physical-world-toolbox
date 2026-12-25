@@ -1,7 +1,8 @@
 package dev.toolbox.feature.dtmf
 
 import androidx.compose.animation.AnimatedContent
-import androidx.compose.foundation.background
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.snap
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -29,8 +30,9 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalContext
@@ -76,6 +78,9 @@ import dev.toolbox.ui.components.ReadingCardSize
 import dev.toolbox.ui.components.SecondaryActionButton
 import dev.toolbox.ui.components.ToolActionRow
 import dev.toolbox.ui.components.ToolScaffold
+import dev.toolbox.ui.components.leavingHidden
+import dev.toolbox.ui.components.rememberPresence
+import dev.toolbox.ui.components.rememberReadingSwap
 import dev.toolbox.ui.haptics.ToggleHaptic
 import dev.toolbox.ui.theme.ToolboxDimens
 import dev.toolbox.ui.theme.ToolboxTheme
@@ -195,19 +200,22 @@ fun DtmfScreen(
                 AnimatedContent(
                     targetState = slot,
                     modifier = Modifier.fillMaxWidth(),
-                    transitionSpec = { motion.contentSwap() },
+                    transitionSpec = { motion.swapOver() },
                     contentKey = { it::class },
                     label = "dtmf-panel",
                 ) { shown ->
-                    when (shown) {
-                        is PanelSlot.Permission -> PermissionPrompt(
-                            state = shown.permission,
-                            rationale = stringResource(R.string.dtmf_rationale),
-                            onAction = onPermissionAction,
-                            containerColor = category.container,
-                        )
-                        is PanelSlot.Failure -> MicFailurePanel(shown.failure, onRetryMic)
-                        PanelSlot.Reading -> SequencePanel(state, onErase, onClear)
+                    // 不用 PanelSwap：它不往里传最小高度，面板就撑不满
+                    Box(Modifier.leavingHidden(this), propagateMinConstraints = true) {
+                        when (shown) {
+                            is PanelSlot.Permission -> PermissionPrompt(
+                                state = shown.permission,
+                                rationale = stringResource(R.string.dtmf_rationale),
+                                onAction = onPermissionAction,
+                                containerColor = category.container,
+                            )
+                            is PanelSlot.Failure -> MicFailurePanel(shown.failure, onRetryMic)
+                            PanelSlot.Reading -> SequencePanel(state, onErase, onClear)
+                        }
                     }
                 }
             },
@@ -226,7 +234,7 @@ private sealed interface PanelSlot {
 }
 
 /**
- * 主读数区：按过的、听到的那一串键，右边是删除（长按清空）。串是空的时候写「—」，删除键不显示但位置留着。
+ * 主读数区：按过的、听到的那一串键，右边是删除（长按清空）。串是空的时候先空着、过一会儿写「—」，删除键不显示但位置留着。
  * 声音被系统停掉的原因（被抢了焦点、打不开）写在下面。面板被撑高时这些竖直居中。
  */
 @Composable
@@ -267,28 +275,32 @@ private fun SequenceText(text: String, modifier: Modifier = Modifier) {
     } else {
         stringResource(R.string.dtmf_text_description, text)
     }
+    val missing = stringResource(R.string.value_missing)
+    val swap = rememberReadingSwap(empty, if (empty) missing else text, "")
+    val face = swap.shown
     val reserved = with(LocalDensity.current) { (small.fontSize * SMALL_LINE_HEIGHT * SMALL_LINES).toDp() }
     BoxWithConstraints(
         modifier = modifier
             .heightIn(min = reserved)
+            .graphicsLayer { alpha = swap.alpha() }
             .clearAndSetSemantics { contentDescription = description },
         contentAlignment = Alignment.CenterStart,
     ) {
         val width = constraints.maxWidth
-        val shown = remember(text, width, large, small) {
-            if (measurer.measure(text, large, maxLines = 1).size.width <= width) {
+        val shown = remember(face, width, large, small) {
+            if (measurer.measure(face, large, maxLines = 1).size.width <= width) {
                 null
             } else {
-                DtmfMath.tailThatFits(text) { candidate ->
+                DtmfMath.tailThatFits(face) { candidate ->
                     measurer.measure(candidate, small, constraints = Constraints(maxWidth = width)).lineCount <= SMALL_LINES
                 }
             }
         }
         if (shown == null) {
             NumericText(
-                text = if (empty) stringResource(R.string.value_missing) else text,
+                text = face,
                 style = large,
-                color = if (empty) colors.ink.copy(alpha = 0.35f) else colors.ink,
+                color = if (face == missing) colors.ink.copy(alpha = 0.35f) else colors.ink,
             )
         } else {
             // 换行的长串用普通 Text：NumericText 只管单行
@@ -308,10 +320,11 @@ private fun EraseButton(visible: Boolean, onErase: () -> Unit, onClear: () -> Un
     val clear by rememberUpdatedState(onClear)
     val eraseLabel = stringResource(R.string.dtmf_erase)
     val clearLabel = stringResource(R.string.dtmf_clear)
+    val presence = rememberPresence(visible)
     Box(
         modifier = Modifier
             .size(48.dp)
-            .alpha(if (visible) 1f else 0f)
+            .graphicsLayer { alpha = presence.value }
             .then(
                 if (visible) {
                     Modifier
@@ -359,7 +372,7 @@ private fun FrequencyCards(key: DtmfKey?) {
 }
 
 /**
- * 按键盘。按下就响、松开就停（不等点击确认，所以用的是按下 / 抬起，不是点击）；[lit] 的那个键反色。
+ * 按键盘。按下就响、松开就停（不等点击确认，所以用的是按下 / 抬起，不是点击）；[lit] 的那个键立刻反色，灭的时候淡回去。
  * [enabled] 为 false 时键点不动、字变淡，只用来标出听到的键。
  */
 @Composable
@@ -412,12 +425,28 @@ private fun RowScope.Key(
         else -> key.label.toString()
     }
     val description = stringResource(R.string.dtmf_key_description, name, key.lowHz.toString(), key.highHz.toString())
+    val motion = ToolboxTheme.motion
+    // 亮要和声音同时，不加过渡；灭、变淡才过渡
+    val fill = animateColorAsState(
+        if (lit) colors.ink else colors.card,
+        if (lit) snap() else motion.controlColor(),
+        label = "dtmf-key-bg",
+    )
+    val content by animateColorAsState(
+        when {
+            lit -> colors.onInk
+            enabled -> colors.ink
+            else -> colors.ink.copy(alpha = 0.35f)
+        },
+        if (lit) snap() else motion.controlColor(),
+        label = "dtmf-key-fg",
+    )
     Box(
         modifier = Modifier
             .weight(1f)
             .keySize()
             .clip(ToolboxTheme.shapes.row)
-            .background(if (lit) colors.ink else colors.card)
+            .drawBehind { drawRect(fill.value) }
             .then(
                 if (enabled) {
                     Modifier.pointerInput(key) {
@@ -451,11 +480,7 @@ private fun RowScope.Key(
         Text(
             text = key.label.toString(),
             style = ToolboxTheme.typography.readingCardLarge,
-            color = when {
-                lit -> colors.onInk
-                enabled -> colors.ink
-                else -> colors.ink.copy(alpha = 0.35f)
-            },
+            color = content,
         )
     }
 }

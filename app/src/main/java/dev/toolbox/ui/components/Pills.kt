@@ -1,5 +1,8 @@
 package dev.toolbox.ui.components
 
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.VisibilityThreshold
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -12,15 +15,22 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.semantics.text
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import dev.toolbox.ui.theme.ToolboxDimens
 import dev.toolbox.ui.theme.ToolboxTheme
@@ -125,7 +135,8 @@ fun ToolPill(
 
 /**
  * 小号胶囊按钮（v2 记录页「全部导出 CSV」）：白底、44 高（可点击区域 48）、左右内边距 16、13 / 800。
- * 不可用时浅灰底、次要文字色。
+ * 不可用时浅灰底、次要文字色，之间颜色过渡。
+ * 换文字（「复制」↔「已复制」）时旧的淡出、新的淡入，宽度平滑过渡；读屏只念现在的文字。
  */
 @Composable
 fun SmallPillButton(
@@ -136,6 +147,13 @@ fun SmallPillButton(
     containerColor: Color = ToolboxTheme.colors.card,
 ) {
     val colors = ToolboxTheme.colors
+    val motion = ToolboxTheme.motion
+    // 底色在绘制阶段读
+    val container = animateColorAsState(if (enabled) containerColor else colors.track, motion.controlColor(), label = "small-pill-bg")
+    val content by animateColorAsState(if (enabled) colors.ink else colors.inkSecondary, motion.controlColor(), label = "small-pill-fg")
+    // 只有数字变了（计数、进度）直接换，不过渡
+    val label = rememberValueSwap(text.filterNot(Char::isDigit), text)
+    val spoken = AnnotatedString(text)
     Box(
         modifier = modifier
             .heightIn(min = ToolboxDimens.MinTouchTarget)
@@ -143,16 +161,19 @@ fun SmallPillButton(
         contentAlignment = Alignment.Center,
     ) {
         Text(
-            text = text,
+            text = label.shown,
             style = ToolboxTheme.typography.pillButton,
-            color = if (enabled) colors.ink else colors.inkSecondary,
+            color = content,
             textAlign = TextAlign.Center,
             modifier = Modifier
                 .padding(vertical = 2.dp)
                 .clip(ToolboxTheme.shapes.pill)
-                .background(if (enabled) containerColor else colors.track)
+                .drawBehind { drawRect(container.value) }
+                .animateContentSize(motion.layoutChange(IntSize.VisibilityThreshold))
                 .heightIn(min = 44.dp)
-                .padding(horizontal = 16.dp, vertical = 13.dp),
+                .padding(horizontal = 16.dp, vertical = 13.dp)
+                .graphicsLayer { alpha = label.alpha() }
+                .clearAndSetSemantics { this.text = spoken },
         )
     }
 }

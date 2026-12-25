@@ -3,6 +3,7 @@ package dev.toolbox.feature.sextant
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.EnterExitState
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
@@ -35,6 +36,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.util.lerp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.toolbox.R
 import dev.toolbox.core.appViewModel
@@ -68,6 +70,7 @@ import dev.toolbox.ui.components.SecondaryActionButton
 import dev.toolbox.ui.components.ToolActionRow
 import dev.toolbox.ui.components.ToolScaffold
 import dev.toolbox.ui.components.ViewfinderOverlay
+import dev.toolbox.ui.components.rememberLastNonNull
 import dev.toolbox.ui.theme.ToolboxDimens
 import dev.toolbox.ui.theme.ToolboxTheme
 import dev.toolbox.ui.theme.collectAsStateWhenSettled
@@ -339,8 +342,14 @@ private fun ReadingPanel(state: SextantUiState, visual: @Composable () -> Unit) 
 @Composable
 private fun ReadingCards(state: SextantUiState) {
     val missing = stringResource(R.string.value_missing)
+    // 对准太阳时赤纬从右边滑进来，前两张收窄；换回北极星时反过来
+    val sunShare = animateFloatAsState(
+        if (state.target == SextantTarget.NOON_SUN) 1f else 0f,
+        ToolboxTheme.motion.layoutChange(),
+        label = "sextant-declination",
+    )
     Column {
-        ReadingCardRow {
+        ReadingCardRow(lastShare = { sunShare.value }) {
             ReadingCard(
                 label = stringResource(R.string.sextant_altitude),
                 value = state.altitude?.let { stringResource(R.string.sextant_degrees, SextantMath.formatSigned(it)) } ?: missing,
@@ -352,13 +361,11 @@ private fun ReadingCards(state: SextantUiState) {
                     ?: missing,
                 size = ReadingCardSize.Small,
             )
-            if (state.target == SextantTarget.NOON_SUN) {
-                ReadingCard(
-                    label = stringResource(R.string.sextant_declination),
-                    value = stringResource(R.string.sextant_degrees, SextantMath.formatSigned(state.declination)),
-                    size = ReadingCardSize.Small,
-                )
-            }
+            ReadingCard(
+                label = stringResource(R.string.sextant_declination),
+                value = stringResource(R.string.sextant_degrees, SextantMath.formatSigned(state.declination)),
+                size = ReadingCardSize.Small,
+            )
         }
         ExpandingBelow(visible = state.reference != ReferenceStatus.OFF, gap = ToolboxDimens.GridGap) {
             ReferenceCards(state)
@@ -407,7 +414,10 @@ private fun ReferenceCards(state: SextantUiState) {
 private fun SkyDiagram(state: SextantUiState) {
     val ink = ToolboxTheme.colors.ink
     val description = stringResource(R.string.sextant_diagram_description)
-    val angle = (state.altitude?.takeIf { it.isFinite() } ?: ILLUSTRATIVE_ANGLE).coerceIn(0f, MAX_DRAWN_ANGLE)
+    val altitude = state.altitude?.takeIf { it.isFinite() }
+    val measured = rememberLastNonNull(altitude) ?: ILLUSTRATIVE_ANGLE
+    // 第一条读数来时虚线从示意的角度转过去，之后直接跟着读数
+    val turn = animateFloatAsState(if (altitude != null) 1f else 0f, ToolboxTheme.motion.dialTurn(), label = "sextant-turn")
     Canvas(
         Modifier
             .fillMaxWidth()
@@ -415,6 +425,7 @@ private fun SkyDiagram(state: SextantUiState) {
             .semantics { contentDescription = description },
     ) {
         val s = size.width / DIAGRAM_WIDTH
+        val angle = lerp(ILLUSTRATIVE_ANGLE, measured, turn.value).coerceIn(0f, MAX_DRAWN_ANGLE)
         fun p(x: Float, y: Float) = Offset(x * s, y * s)
         val radians = Math.toRadians(angle.toDouble())
         val c = cos(radians).toFloat()

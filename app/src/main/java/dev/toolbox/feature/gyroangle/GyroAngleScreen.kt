@@ -1,5 +1,6 @@
 package dev.toolbox.feature.gyroangle
 
+import androidx.compose.animation.core.Animatable
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.aspectRatio
@@ -11,6 +12,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -25,6 +27,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.util.lerp
 import dev.toolbox.R
 import dev.toolbox.core.appViewModel
 import dev.toolbox.core.catalog.Category
@@ -46,9 +49,11 @@ import dev.toolbox.ui.components.ToolScaffold
 import dev.toolbox.ui.theme.ToolboxDimens
 import dev.toolbox.ui.theme.ToolboxTheme
 import dev.toolbox.ui.theme.collectAsStateWhenSettled
-import kotlinx.coroutines.delay
 import kotlin.math.cos
 import kotlin.math.sin
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 /** 转角仪入口。签名固定，导航图直接调用。 */
 @Composable
@@ -95,6 +100,21 @@ fun GyroAngleScreen(
 ) {
     var showInfo by rememberSaveable { mutableStateOf(false) }
     val category = Category.MOTION.color
+    // 置零、解除锁定时零点线从原来的位置转过去，不跳：turn 从 0 走到 1，画的是 turnFrom 和实时角度之间
+    val motion = ToolboxTheme.motion
+    val scope = rememberCoroutineScope()
+    val turn = remember { Animatable(1f) }
+    val turnFrom = remember { FloatArray(1) }
+    val sweep = state.sweep
+    val turnAway = {
+        turnFrom[0] = lerp(turnFrom[0], sweep, turn.value)
+        // UNDISPATCHED：在新的角度画出来之前就回到起点
+        scope.launch(start = CoroutineStart.UNDISPATCHED) {
+            turn.snapTo(0f)
+            turn.animateTo(1f, motion.dialTurn())
+        }
+        Unit
+    }
     ToolScaffold(
         title = stringResource(R.string.tool_gyro_angle),
         onBack = onBack,
@@ -108,7 +128,10 @@ fun GyroAngleScreen(
                 primary = {
                     PrimaryActionButton(
                         text = stringResource(R.string.gyroangle_zero),
-                        onClick = onZero,
+                        onClick = {
+                            turnAway()
+                            onZero()
+                        },
                         modifier = Modifier.fillMaxWidth(),
                         enabled = state.ready,
                     )
@@ -116,7 +139,10 @@ fun GyroAngleScreen(
                 secondary = {
                     SecondaryActionButton(
                         text = stringResource(if (state.held != null) R.string.gyroangle_resume else R.string.gyroangle_hold),
-                        onClick = onToggleHold,
+                        onClick = {
+                            if (state.held != null) turnAway()
+                            onToggleHold()
+                        },
                         enabled = state.ready,
                     )
                 },
@@ -145,7 +171,7 @@ fun GyroAngleScreen(
         }
         // 和 G 值仪表一个排法：大表盘在上，读数在下
         InstrumentPanel(containerColor = category.container, verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            TurnDial(state, Modifier.align(Alignment.CenterHorizontally))
+            TurnDial({ lerp(turnFrom[0], sweep, turn.value) }, Modifier.align(Alignment.CenterHorizontally))
             val text = GyroAngleMath.format(state.angle)
             val description = if (state.angle == null) {
                 stringResource(R.string.gyroangle_reading_none)
@@ -175,17 +201,21 @@ fun GyroAngleScreen(
     }
 }
 
+/** 零点线在屏幕上转开了多少度，顺时针为正：手机逆时针转，零点在屏幕上顺时针转开。没有读数时是 0。 */
+private val GyroAngleUiState.sweep: Float
+    get() {
+        val degrees = angle?.takeIf { it.isFinite() }?.coerceIn(0f, 180f) ?: 0f
+        return if (clockwise) -degrees else degrees
+    }
+
 /**
  * 大表盘（正方形，最宽 [DialMaxSize]）：实线是手机现在的方向，始终朝上；虚线是置零时的方向，连同一圈刻度留在原地不动，
  * 所以手机逆时针转，它们在屏幕上就顺时针转开。两条线之间的弧就是读数。读屏念一句说明。
  */
 @Composable
-private fun TurnDial(state: GyroAngleUiState, modifier: Modifier = Modifier) {
+private fun TurnDial(liveSweep: () -> Float, modifier: Modifier = Modifier) {
     val ink = ToolboxTheme.colors.ink
     val description = stringResource(R.string.gyroangle_dial_description)
-    val angle = state.angle?.takeIf { it.isFinite() }?.coerceIn(0f, 180f) ?: 0f
-    // 屏幕上顺时针为正：手机逆时针转，零点在屏幕上顺时针转开
-    val sweep = if (state.clockwise) -angle else angle
     Canvas(
         modifier
             .widthIn(max = DialMaxSize)
@@ -199,6 +229,7 @@ private fun TurnDial(state: GyroAngleUiState, modifier: Modifier = Modifier) {
             val a = Math.toRadians(degrees.toDouble())
             return center + Offset((radius * s * cos(a)).toFloat(), (radius * s * sin(a)).toFloat())
         }
+        val sweep = liveSweep()
         val zero = UP + sweep
         drawCircle(ink.copy(alpha = RING_ALPHA), radius = RING_RADIUS * s, center = center, style = Stroke(width = 3f * s))
         // 刻度跟着零点：每 10° 一道，每 30° 一道长的，每 90° 一道最长

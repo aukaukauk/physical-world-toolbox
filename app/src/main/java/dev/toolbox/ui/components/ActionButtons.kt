@@ -158,6 +158,7 @@ private data class ButtonLabel(val key: Any?, val text: String)
  * 不可用时变成浅灰底、次要文字色（例如天空图在本机不提供原始观测量时的「原始观测量」）。
  * 放在 [ToolScaffold] 的底部操作行里时和主按钮一样四周带一圈淡阴影，白按钮压在白卡片上也分得出来。
  * 可用、不可用之间底色和文字色用 [dev.toolbox.ui.theme.ToolboxMotion.controlColor] 过渡，和主按钮一样。
+ * 换文字（「锁定」↔「继续」）时旧的淡出、新的淡入，读屏只念现在的文字。
  * 大字体下的折行规则也和主按钮一样：不截断、不缩小，各行长度平均。
  */
 @Composable
@@ -172,6 +173,9 @@ fun SecondaryActionButton(
     // 底色在绘制阶段读
     val container = animateColorAsState(if (enabled) colors.card else colors.track, motion.controlColor(), label = "secondary-bg")
     val content by animateColorAsState(if (enabled) colors.ink else colors.inkSecondary, motion.controlColor(), label = "secondary-fg")
+    // 只有数字变了（导出的百分比、日期）直接换，不过渡
+    val label = rememberValueSwap(text.filterNot(Char::isDigit), text)
+    val spoken = AnnotatedString(text)
     Box(
         modifier = modifier
             .heightIn(min = ToolboxDimens.ActionButtonHeight)
@@ -183,10 +187,13 @@ fun SecondaryActionButton(
         contentAlignment = Alignment.Center,
     ) {
         Text(
-            text = text,
+            text = label.shown,
             style = ToolboxTheme.typography.secondaryButton.headingLineBreak(),
             color = content,
             textAlign = TextAlign.Center,
+            modifier = Modifier
+                .graphicsLayer { alpha = label.alpha() }
+                .clearAndSetSemantics { this.text = spoken },
         )
     }
 }

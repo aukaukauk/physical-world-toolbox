@@ -1,6 +1,9 @@
 package dev.toolbox.feature.irlibrary
 
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.VisibilityThreshold
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -26,6 +29,7 @@ import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import dev.toolbox.R
 import dev.toolbox.feature.irremote.SignalPanel
@@ -33,10 +37,12 @@ import dev.toolbox.feature.irremote.formatCarrier
 import dev.toolbox.feature.irremote.formatMillis
 import dev.toolbox.feature.irremote.formatRanges
 import dev.toolbox.ui.components.ControlCard
+import dev.toolbox.ui.components.FollowedBy
 import dev.toolbox.ui.components.NoteBar
 import dev.toolbox.ui.components.NoteTone
 import dev.toolbox.ui.components.SmallPillButton
 import dev.toolbox.ui.components.pressable
+import dev.toolbox.ui.components.rememberLastNonNull
 import dev.toolbox.ui.theme.ToolboxDimens
 import dev.toolbox.ui.theme.ToolboxTheme
 
@@ -46,19 +52,39 @@ import dev.toolbox.ui.theme.ToolboxTheme
 
 @Composable
 internal fun RemotePane(state: IrLibraryUiState, open: OpenRemote, actions: IrLibraryActions) {
-    if (state.editing) {
-        EditCard(state, open, actions)
-    }
-    if (open.signals.isNotEmpty()) {
-        ControlCard(title = if (state.editing) null else open.title) {
-            SignalGrid(state, open, actions.onSignal)
-        }
-    }
-    if (!state.editing && open.blockSummary.isNotEmpty()) {
+    if (open.signals.isNotEmpty() || state.editing) {
+        val motion = ToolboxTheme.motion
+        val gap = ToolboxDimens.SectionGapCompact
+        // 编辑卡收起时照旧画编辑中的样子
+        val editing = rememberLastNonNull(state.takeIf { it.editing })
         val lines = open.blockSummary.map { (block, n) ->
             stringResource(R.string.irlibrary_block_count, blockText(block, state.carrierRanges), n)
         }
-        NoteBar(text = lines.joinToString("\n"), label = stringResource(R.string.irlibrary_block_label), tone = NoteTone.Caution)
+        // 编辑卡、发不了的说明连同间距一起展开、收起
+        Column(Modifier.fillMaxWidth()) {
+            AnimatedVisibility(visible = state.editing, enter = motion.expandEnter(), exit = motion.collapseExit()) {
+                if (editing != null) {
+                    Box(Modifier.padding(bottom = gap)) { EditCard(editing, editing.open ?: open, actions) }
+                }
+            }
+            FollowedBy(
+                value = lines.joinToString("\n").takeIf { !state.editing && lines.isNotEmpty() },
+                gap = gap,
+                above = {
+                    if (open.signals.isNotEmpty()) {
+                        // 编辑时不写标题，卡片高度平滑变
+                        ControlCard(
+                            title = if (state.editing) null else open.title,
+                            modifier = Modifier.animateContentSize(motion.layoutChange(IntSize.VisibilityThreshold)),
+                        ) {
+                            SignalGrid(state, open, actions.onSignal)
+                        }
+                    }
+                },
+            ) {
+                NoteBar(text = it, label = stringResource(R.string.irlibrary_block_label), tone = NoteTone.Caution)
+            }
+        }
     }
     // 文件读不出来时不能编辑，只能在这里删掉
     if (open.lost) {
@@ -91,6 +117,8 @@ internal fun LibrarySignalPanel(state: IrLibraryUiState) {
             state.open?.lost == true -> stringResource(R.string.irlibrary_lost)
             else -> null
         },
+        // 不用键名认：改名时每打一个字都会变
+        contentKey = if (state.editing) state.selectedKey else last?.let { it.remoteId to it.signal.signal },
     )
 }
 
@@ -203,11 +231,15 @@ private fun SignalKey(
         animationSpec = ToolboxTheme.motion.controlColor(),
         label = "irlibrary-key",
     )
-    val fg = when {
-        highlighted -> colors.onInk
-        faded -> colors.ink.copy(alpha = 0.3f)
-        else -> colors.ink
-    }
+    val fg by animateColorAsState(
+        targetValue = when {
+            highlighted -> colors.onInk
+            faded -> colors.ink.copy(alpha = 0.3f)
+            else -> colors.ink
+        },
+        animationSpec = ToolboxTheme.motion.controlColor(),
+        label = "irlibrary-key-text",
+    )
     Box(
         modifier = Modifier
             .fillMaxWidth()

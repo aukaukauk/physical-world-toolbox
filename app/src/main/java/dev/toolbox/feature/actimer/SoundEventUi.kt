@@ -1,6 +1,5 @@
 package dev.toolbox.feature.actimer
 
-import androidx.compose.animation.AnimatedContent
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -16,6 +15,7 @@ import dev.toolbox.core.permission.PermissionUiState
 import dev.toolbox.core.source.audio.MicFailure
 import dev.toolbox.ui.color
 import dev.toolbox.ui.components.InstrumentPanel
+import dev.toolbox.ui.components.PanelSwap
 import dev.toolbox.ui.components.PrimaryActionButton
 import dev.toolbox.ui.theme.ToolboxTheme
 import java.util.Locale
@@ -66,7 +66,7 @@ internal sealed interface MicPanelSlot {
 
 /**
  * 主读数区的位置：没有权限时是权限提示，麦克风出错时是出错面板，否则是 [reading]。
- * 几种之间换的时候旧的淡出、新的淡入，高度平滑过渡（[dev.toolbox.ui.theme.ToolboxMotion.contentSwap]）；
+ * 几种之间换的时候新的盖在旧的上面淡入，高度平滑过渡（[PanelSwap]）；
  * 只按种类换，读数、计时文字变化不触发过渡。
  */
 @Composable
@@ -79,12 +79,10 @@ internal fun MicPanelSwitch(
     label: String,
     reading: @Composable () -> Unit,
 ) {
-    val motion = ToolboxTheme.motion
-    AnimatedContent(
-        targetState = MicPanelSlot.of(permission, failure),
+    PanelSwap(
+        target = MicPanelSlot.of(permission, failure),
+        key = { it::class },
         modifier = Modifier.fillMaxWidth(),
-        transitionSpec = { motion.contentSwap() },
-        contentKey = { it::class },
         label = label,
     ) { slot ->
         when (slot) {

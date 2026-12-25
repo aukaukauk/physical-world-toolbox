@@ -6,7 +6,6 @@ import android.content.ContextWrapper
 import android.view.WindowManager
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -57,7 +56,6 @@ import dev.toolbox.core.catalog.Category
 import dev.toolbox.core.nav.AppNavigator
 import dev.toolbox.core.record.RecorderState
 import dev.toolbox.core.record.StopRecordingWhenHidden
-import dev.toolbox.ui.components.ReadingCardRow
 import dev.toolbox.ui.color
 import dev.toolbox.ui.components.FadingText
 import dev.toolbox.ui.components.HeroReading
@@ -66,12 +64,13 @@ import dev.toolbox.ui.components.InfoSheetRow
 import dev.toolbox.ui.components.InstrumentPanel
 import dev.toolbox.ui.components.NumericText
 import dev.toolbox.ui.components.ReadingCard
-
+import dev.toolbox.ui.components.ReadingCardRow
 import dev.toolbox.ui.components.ReadingCardSize
 import dev.toolbox.ui.components.RecordingActionRow
 import dev.toolbox.ui.components.SecondaryActionButton
 import dev.toolbox.ui.components.ToolScaffold
 import dev.toolbox.ui.components.rememberLongWait
+import dev.toolbox.ui.components.rememberPresence
 import dev.toolbox.ui.components.rememberReadingSwap
 import dev.toolbox.ui.theme.ToolboxTheme
 import dev.toolbox.ui.theme.collectAsStateWhenSettled
@@ -243,7 +242,7 @@ fun LightMeterScreen(
  */
 @Composable
 private fun LogScale(liveLux: () -> Float?, live: Boolean) {
-    val cursor = animateFloatAsState(if (live) 1f else 0f, ToolboxTheme.motion.valueIn(), label = "light-cursor")
+    val cursor = rememberPresence(live)
     val colors = ToolboxTheme.colors
     val category = Category.LIGHT_COLOR.color
     // 最后画过的位置（0..1，NaN 表示还没有读数）；只在绘制阶段读写，不是状态

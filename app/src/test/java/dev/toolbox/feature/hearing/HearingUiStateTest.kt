@@ -342,4 +342,10 @@ class HearingUiStateTest {
         val s = HearingSession(interruption = HearingInterruption.RouteChanged).start(HearingPlan.BOTH, null)
         assertNull(s.interruption)
     }
+
+    @Test
+    fun `output device stays blank until the system answers`() {
+        assertNull(HearingUiState(routeKnown = false).shownRoute)
+        assertEquals(OutputRoute.WIRED, HearingUiState(route = OutputRoute.WIRED).shownRoute)
+    }
 }

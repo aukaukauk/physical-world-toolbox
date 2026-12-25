@@ -1,5 +1,6 @@
 package dev.toolbox.feature.tonegen
 
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -198,13 +199,15 @@ fun ToneGenScreen(
                 },
             )
         }
+        val output = state.shownRoute?.let { stringResource(it.label) }.orEmpty()
         ReadingCardRow {
             ReadingCard(stringResource(R.string.tonegen_period), ToneMath.formatPeriod(state.hz), size = ReadingCardSize.Small)
             ReadingCard(
                 stringResource(R.string.tonegen_output),
-                stringResource(state.route.label),
+                output,
                 size = ReadingCardSize.Small,
                 numeric = false,
+                valueKind = output,
             )
         }
     }
@@ -212,12 +215,21 @@ fun ToneGenScreen(
 
 /**
  * 主读数区里的波形示意（不是实测的波形）：两个半周期的理想波形，ink 色 3 dp 线。
- * 在放的时候慢慢往左走（循环动画，「减少动态效果」时静止）；位移只在绘制阶段读。读屏跳过。
+ * 在放的时候慢慢往左走（循环动画，「减少动态效果」时静止），停下时停在原处；位移只在绘制阶段读。读屏跳过。
+ * 换波形时从旧的形状变到新的。
  */
 @Composable
 private fun WaveformPicture(waveform: Waveform, moving: Boolean) {
     val ink = ToolboxTheme.colors.ink
+    val motion = ToolboxTheme.motion
     val progress = if (moving) rememberLoopProgress(WAVE_LOOP_MILLIS) else null
+    // 上一次画到的位移：停下、再开始都从这里接着，不跳回开头。只在绘制阶段写，不是状态
+    val lastShift = remember { DoubleArray(1) }
+    val startShift = remember(moving) { lastShift[0] }
+    // 每种波形占多少，加起来总是 1
+    val weights = Waveform.entries.map {
+        animateFloatAsState(if (it == waveform) 1f else 0f, motion.stateChange(), label = "tonegen-waveform")
+    }
     val path = remember { Path() }
     // 线型每帧都一样，按像素宽记住，不在绘制里每帧新建
     val strokePx = with(LocalDensity.current) { 3.dp.toPx() }
@@ -232,13 +244,19 @@ private fun WaveformPicture(waveform: Waveform, moving: Boolean) {
         val top = stroke
         val amplitude = (size.height - 2 * stroke) / 2
         val mid = top + amplitude
-        val shift = progress?.value?.toDouble() ?: 0.0
+        val shift = startShift + (progress?.value ?: 0f)
+        lastShift[0] = shift % 1.0
         val steps = 240
         path.reset()
         for (i in 0..steps) {
             val x = size.width * i / steps
             val phase = i.toDouble() / steps * WAVE_PERIODS + shift
-            val y = mid - amplitude * ToneMath.shape(waveform, phase).toFloat()
+            var level = 0f
+            for (k in weights.indices) {
+                val weight = weights[k].value
+                if (weight != 0f) level += weight * ToneMath.shape(Waveform.entries[k], phase).toFloat()
+            }
+            val y = mid - amplitude * level
             if (i == 0) path.moveTo(x, y) else path.lineTo(x, y)
         }
         drawPath(path, ink, style = line)

@@ -48,6 +48,7 @@ import dev.toolbox.ui.components.ReadingCardSize
 import dev.toolbox.ui.components.SecondaryActionButton
 import dev.toolbox.ui.components.ToolActionRow
 import dev.toolbox.ui.components.ToolScaffold
+import dev.toolbox.ui.components.rememberPresence
 import dev.toolbox.ui.haptics.ArrivalDetector
 import dev.toolbox.ui.haptics.ArrivalHaptic
 import dev.toolbox.ui.theme.ToolboxTheme
@@ -163,6 +164,7 @@ fun LevelScreen(
  * 正方形仪表区：两圈参考环、十字线、中心环、气泡。
  * 调平后整块反色、中心环放大（状态反馈的强回弹）。气泡位置每帧直接画最新值，不再加跟随动画：
  * 读数本身已经是每帧一条（ViewModel 按帧合并），再补 90 ms 的过渡只会让气泡落后于手。
+ * 只有「没有读数、太陡 ↔ 有读数」时气泡淡入淡出。
  * 在绘制阶段读取，不引起重组。
  */
 @Composable
@@ -175,6 +177,10 @@ private fun LevelStage(state: LevelUiState, bubble: () -> LevelBubble) {
     val markTarget = if (level) category.container else colors.ink
     val mark by animateColorAsState(markTarget, motion.stateChange(), label = "level-mark")
     val ringScale by animateFloatAsState(if (level) 1.18f else 1f, motion.stateEmphasis(), label = "level-ring")
+
+    val presence = rememberPresence(state.tilt != null && !state.tooSteep)
+    // 气泡最后的位置，淡出时还画在那里；只在绘制阶段读写，不是状态
+    val lastBubble = remember { arrayOf(LevelBubble.Hidden) }
 
     // 状态不另外贴标签：调平了整块反色，太陡了中间有字。读屏听不到颜色，把状态接在说明后面
     val status = stringResource(
@@ -205,10 +211,10 @@ private fun LevelStage(state: LevelUiState, bubble: () -> LevelBubble) {
             // 中心环：外径 84，线宽 4
             drawCircle(mark, radius = (42f - 2f) * s * ringScale, center = c, style = Stroke(4f * s * ringScale))
             // 气泡：直径 60
-            val b = bubble()
+            val b = bubble().takeIf { it.visible }?.also { lastBubble[0] = it } ?: lastBubble[0]
             if (b.visible) {
                 val (dx, dy) = LevelMath.bubbleOffset(b.x, b.y)
-                drawCircle(mark, radius = 30f * s, center = Offset(c.x + dx * s, c.y + dy * s))
+                drawCircle(mark, radius = 30f * s, center = Offset(c.x + dx * s, c.y + dy * s), alpha = presence.value)
             }
         }
         // 盖在仪表区中间，不占版面：只淡入淡出。判定带回差（LevelMath.tooSteep），在 45° 附近抖动时不会一直开合

@@ -1,6 +1,5 @@
 package dev.toolbox.feature.sound
 
-import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.Animatable
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -30,11 +29,12 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
@@ -61,6 +61,7 @@ import dev.toolbox.ui.components.InfoSheet
 import dev.toolbox.ui.components.InfoSheetRow
 import dev.toolbox.ui.components.InstrumentPanel
 import dev.toolbox.ui.components.NumericText
+import dev.toolbox.ui.components.PanelSwap
 import dev.toolbox.ui.components.PrimaryActionButton
 import dev.toolbox.ui.components.ReadingCard
 import dev.toolbox.ui.components.ReadingCardRow
@@ -69,6 +70,9 @@ import dev.toolbox.ui.components.RecordingActionRow
 import dev.toolbox.ui.components.SecondaryActionButton
 import dev.toolbox.ui.components.StatusChip
 import dev.toolbox.ui.components.ToolScaffold
+import dev.toolbox.ui.components.rememberPresence
+import dev.toolbox.ui.components.rememberReadingSwap
+import dev.toolbox.ui.components.rememberValueSwap
 import dev.toolbox.ui.theme.ToolboxDimens
 import dev.toolbox.ui.theme.ToolboxTheme
 import dev.toolbox.ui.theme.collectAsStateWhenSettled
@@ -167,7 +171,6 @@ fun SoundLevelScreen(
             )
         },
     ) {
-        val motion = ToolboxTheme.motion
         val m = state.measurement
         val failure = state.failure
         val slot = when {
@@ -181,13 +184,7 @@ fun SoundLevelScreen(
             gap = ToolboxDimens.SectionGap,
             above = {
                 // 权限提示、出错面板、读数区之间按种类换（淡出淡入、高度过渡）；读数变化不触发过渡
-                AnimatedContent(
-                    targetState = slot,
-                    modifier = Modifier.fillMaxWidth(),
-                    transitionSpec = { motion.contentSwap() },
-                    contentKey = { it::class },
-                    label = "sound-panel",
-                ) { shown ->
+                PanelSwap(target = slot, key = { it::class }, modifier = Modifier.fillMaxWidth(), label = "sound-panel") { shown ->
                     when (shown) {
                         is PanelSlot.Permission -> PermissionPrompt(
                             state = shown.permission,
@@ -264,21 +261,27 @@ private fun LevelPanel(level: Float?, clipping: Boolean, userOffsetDb: Float) {
     // 只把分档交给下面这一行：读数每帧都变，分档很少变，这一行就不用跟着重组
     val reference = level?.let(::referenceText)
     val calibrated = userOffsetDb != 0f
+    val chip = rememberPresence(clipping)
+    val referenceLine = reference?.takeUnless { clipping }?.let { stringResource(R.string.sound_ref_format, stringResource(it)) }
+    // 只在有没有这句话之间过渡：声音在两档之间来回时一秒能换好几次，换档直接换
+    val referenceSwap = rememberValueSwap(referenceLine != null, referenceLine.orEmpty())
     InstrumentPanel(category.container) {
         // 顶上一行：左边「音量过大」（削波时读数偏低，物理参照没有意义，这时右边不写），右边是物理参照。
         // 标签不削波时也占着高度（看不见），所以削波与否主读数区都不跳
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             StatusChip(
                 stringResource(R.string.sound_clipping),
-                modifier = if (clipping) Modifier else Modifier.alpha(0f).clearAndSetSemantics { },
+                modifier = Modifier
+                    .graphicsLayer { alpha = chip.value }
+                    .then(if (clipping) Modifier else Modifier.clearAndSetSemantics { }),
             )
             Spacer(Modifier.width(8.dp))
             Text(
-                text = reference?.takeUnless { clipping }?.let { stringResource(R.string.sound_ref_format, stringResource(it)) }.orEmpty(),
+                text = referenceSwap.shown,
                 style = ToolboxTheme.typography.sectionLabel,
                 color = category.onContainerSecondary,
                 textAlign = TextAlign.End,
-                modifier = Modifier.weight(1f),
+                modifier = Modifier.weight(1f).graphicsLayer { alpha = referenceSwap.alpha() },
             )
         }
         val levelText = formatDb(level) ?: stringResource(R.string.value_missing)
@@ -374,6 +377,7 @@ private fun SpectrumCard(spectrum: SpectrumBars?) {
     val colors = ToolboxTheme.colors
     val typography = ToolboxTheme.typography
     val peakText = formatHz(spectrum?.peakHz)
+    val peakSwap = rememberReadingSwap(spectrum?.peakHz == null, stringResource(R.string.sound_peak, peakText), "")
     Column(
         modifier = Modifier
             .fillMaxWidth()
@@ -389,9 +393,10 @@ private fun SpectrumCard(spectrum: SpectrumBars?) {
         ) {
             Text(stringResource(R.string.sound_spectrum), style = typography.cardTitle, color = colors.ink)
             NumericText(
-                text = stringResource(R.string.sound_peak, peakText),
+                text = peakSwap.shown,
                 style = typography.numericCaption,
                 color = colors.inkSecondary,
+                modifier = Modifier.graphicsLayer { alpha = peakSwap.alpha() },
             )
         }
         val description = stringResource(R.string.sound_spectrum_description, peakText)
@@ -435,7 +440,12 @@ private fun SpectrumBarsCanvas(spectrum: SpectrumBars?, modifier: Modifier) {
         progress.animateTo(1f, spec)
     }
     val peak = spectrum?.peakIndex ?: -1
+    val peakPresence = rememberPresence(peak >= 0)
+    // 最后的峰值柱，深色淡出时还画在那里；只在绘制阶段读写，不是状态
+    val lastPeak = remember { intArrayOf(-1) }
     Canvas(modifier) {
+        if (peak >= 0) lastPeak[0] = peak
+        val peakColor = lerp(accent, colors.ink, peakPresence.value)
         val gap = 4.dp.toPx()
         val w = (size.width - gap * (bands - 1)) / bands
         val minH = 4.dp.toPx()
@@ -454,7 +464,7 @@ private fun SpectrumBarsCanvas(spectrum: SpectrumBars?, modifier: Modifier) {
                     bottomRightCornerRadius = bottom, bottomLeftCornerRadius = bottom,
                 ),
             )
-            drawPath(path, if (i == peak) colors.ink else accent)
+            drawPath(path, if (i == lastPeak[0]) peakColor else accent)
         }
     }
 }

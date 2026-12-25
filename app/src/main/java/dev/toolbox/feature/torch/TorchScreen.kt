@@ -36,6 +36,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.stringArrayResource
@@ -75,6 +76,7 @@ import dev.toolbox.ui.components.StatusChip
 import dev.toolbox.ui.components.ToolActionRow
 import dev.toolbox.ui.components.ToolScaffold
 import dev.toolbox.ui.components.pressScale
+import dev.toolbox.ui.components.rememberValueSwap
 import dev.toolbox.ui.haptics.ToggleHaptic
 import dev.toolbox.ui.haptics.rememberSelectionHaptic
 import dev.toolbox.ui.theme.ToolboxDimens
@@ -195,29 +197,44 @@ fun TorchScreen(
                 TorchMode.STEADY -> stringResource(if (state.active) R.string.torch_state_description_on else R.string.torch_state_description_off)
                 else -> hero
             }
-            // 灯钉在主读数区的右上角，左边一列给它让出位置：相机被占用的警示展开、收起时只有主读数跟着上下移，灯不动
-            Box(Modifier.fillMaxWidth()) {
-                // 左上角不放模式标签（下面的分段控件里已经有），只在相机被占用时出一个警示，连同下面的间距一起展开、收起
-                Column(Modifier.fillMaxWidth().padding(end = LampSize + LampGap)) {
-                    AnimatedVisibility(visible = !state.available, enter = motion.expandEnter(), exit = motion.collapseExit()) {
-                        StatusChip(
-                            stringResource(R.string.torch_unavailable),
-                            tone = ChipTone.Alert,
-                            modifier = Modifier.padding(bottom = PanelGap),
-                        )
+            // 开、关和换模式时换字有过渡；摩尔斯码一个字一个字地发，直接换
+            val heroSwap = rememberValueSwap(state.active.takeIf { state.mode == TorchMode.STEADY }, hero)
+            FollowedBy(
+                value = panelLine(state),
+                gap = PanelGap,
+                above = {
+                    // 灯钉在主读数区的右上角，左边一列给它让出位置：相机被占用的警示展开、收起时只有主读数跟着上下移，灯不动
+                    Box(Modifier.fillMaxWidth()) {
+                        // 左上角不放模式标签（下面的分段控件里已经有），只在相机被占用时出一个警示，连同下面的间距一起展开、收起
+                        Column(Modifier.fillMaxWidth().padding(end = LampSize + LampGap)) {
+                            AnimatedVisibility(visible = !state.available, enter = motion.expandEnter(), exit = motion.collapseExit()) {
+                                StatusChip(
+                                    stringResource(R.string.torch_unavailable),
+                                    tone = ChipTone.Alert,
+                                    modifier = Modifier.padding(bottom = PanelGap),
+                                )
+                            }
+                            HeroReading(
+                                value = heroSwap.shown,
+                                unit = null,
+                                style = typography.readingPanel,
+                                modifier = Modifier
+                                    .graphicsLayer { alpha = heroSwap.alpha() }
+                                    .semantics(mergeDescendants = true) { contentDescription = description },
+                            )
+                        }
+                        Lamp(lit = state.lit, blinking = state.mode == TorchMode.MORSE, modifier = Modifier.align(Alignment.TopEnd))
                     }
-                    HeroReading(
-                        value = hero,
-                        unit = null,
-                        style = typography.readingPanel,
-                        modifier = Modifier.semantics(mergeDescendants = true) { contentDescription = description },
-                    )
-                }
-                Lamp(lit = state.lit, modifier = Modifier.align(Alignment.TopEnd))
-            }
-            // 不能调亮度、开灯失败都不另写一行：相机被占用时左上角的警示已经说明了
-            panelLine(state)?.let { line ->
-                Text(text = line, style = typography.bodyStrong, color = category.onContainerSecondary)
+                },
+            ) { line ->
+                // 不能调亮度、开灯失败都不另写一行：相机被占用时左上角的警示已经说明了
+                val swap = rememberValueSwap(line.kind, line.text)
+                Text(
+                    text = swap.shown,
+                    style = typography.bodyStrong,
+                    color = category.onContainerSecondary,
+                    modifier = Modifier.graphicsLayer { alpha = swap.alpha() },
+                )
             }
         }
         // 换模式时摩尔斯码输入卡、速度卡连同上面的间距一起展开、收起；外层列的固定间距不跳
@@ -263,19 +280,31 @@ fun TorchScreen(
 }
 
 @Composable
-private fun panelLine(state: TorchUiState): String? = when (state.mode) {
+private fun panelLine(state: TorchUiState): PanelLine? = when (state.mode) {
     TorchMode.STEADY ->
-        if (state.supportsLevels) stringResource(R.string.torch_level_line, state.segment, state.segments) else null
+        if (state.supportsLevels) {
+            PanelLine(LineKind.LEVEL, stringResource(R.string.torch_level_line, state.segment, state.segments))
+        } else {
+            null
+        }
     TorchMode.MORSE -> {
         val symbols = state.symbols
         val sending = state.sending
         when {
-            symbols.none { !it.isSpace } -> stringResource(R.string.torch_morse_empty)
-            sending != null -> stringResource(R.string.torch_sending_line, Morse.display(sending.code), state.sendingIndex + 1, symbols.size)
-            else -> stringResource(R.string.torch_ready_line)
+            symbols.none { !it.isSpace } -> PanelLine(LineKind.EMPTY, stringResource(R.string.torch_morse_empty))
+            sending != null -> PanelLine(
+                LineKind.SENDING,
+                stringResource(R.string.torch_sending_line, Morse.display(sending.code), state.sendingIndex + 1, symbols.size),
+            )
+            else -> PanelLine(LineKind.READY, stringResource(R.string.torch_ready_line))
         }
     }
 }
+
+/** 主读数下面那一行：换成另一种说明才过渡，同一种里的档位、第几个字直接换。 */
+private data class PanelLine(val kind: LineKind, val text: String)
+
+private enum class LineKind { LEVEL, EMPTY, READY, SENDING }
 
 /** 主读数区里各块之间的间距。 */
 private val PanelGap = 12.dp
@@ -342,15 +371,18 @@ private val LevelGap = 6.dp
 
 /** 右上角的灯：亮着是白色，灭着是浅浅的深色圆。跟随系统报告的实际状态。 */
 @Composable
-private fun Lamp(lit: Boolean, modifier: Modifier = Modifier) {
+private fun Lamp(lit: Boolean, blinking: Boolean, modifier: Modifier = Modifier) {
     val colors = ToolboxTheme.colors
+    val target = if (lit) colors.onInk else colors.ink.copy(alpha = 0.18f)
+    val glow = animateColorAsState(target, ToolboxTheme.motion.controlColor(), label = "torch-lamp")
     val description = stringResource(if (lit) R.string.torch_lamp_on else R.string.torch_lamp_off)
     Canvas(
         modifier
             .size(LampSize)
             .semantics { contentDescription = description },
     ) {
-        drawCircle(if (lit) colors.onInk else colors.ink.copy(alpha = 0.18f))
+        // 发摩尔斯码时跟着灯一亮一灭，不过渡
+        drawCircle(if (blinking) target else glow.value)
     }
 }
 

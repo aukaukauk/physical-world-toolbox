@@ -36,12 +36,15 @@ import dev.toolbox.feature.irremote.IrRemoteScreen
 import dev.toolbox.feature.irremote.IrRemoteUiState
 import dev.toolbox.feature.irremote.copyPronto
 import dev.toolbox.ui.components.ControlCard
+import dev.toolbox.ui.components.FadingText
 import dev.toolbox.ui.components.FollowedBy
+import dev.toolbox.ui.components.MotionRow
 import dev.toolbox.ui.components.NoteBar
 import dev.toolbox.ui.components.NoteTone
 import dev.toolbox.ui.components.SwapPane
 import dev.toolbox.ui.components.pressable
 import dev.toolbox.ui.components.rememberLastNonNull
+import dev.toolbox.ui.components.rememberLongWait
 import dev.toolbox.ui.haptics.TransitionHaptic
 import dev.toolbox.ui.theme.ToolboxDimens
 import dev.toolbox.ui.theme.ToolboxTheme
@@ -208,16 +211,37 @@ private fun noticeText(notice: LibraryNotice): String = when (notice) {
 private fun RemoteListCard(state: IrLibraryUiState, onOpen: (String) -> Unit) {
     val colors = ToolboxTheme.colors
     val typography = ToolboxTheme.typography
+    val motion = ToolboxTheme.motion
+    // 一般一下就读完，久了才写「正在读」
+    val longWait = rememberLongWait(!state.loaded)
     ControlCard {
-        when {
-            !state.loaded -> Text(stringResource(R.string.irlibrary_list_loading), style = typography.note, color = colors.inkSecondary)
-            state.remotes.isEmpty() -> Text(stringResource(R.string.irlibrary_list_empty), style = typography.note, color = colors.inkSecondary)
-            else -> Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                state.remotes.forEach { entry ->
-                    key(entry.id) { RemoteRow(entry) { onOpen(entry.id) } }
-                }
-                if (state.full) {
-                    Text(stringResource(R.string.irlibrary_fail_full), style = typography.note, color = colors.inkSecondary)
+        AnimatedContent(
+            targetState = state,
+            modifier = Modifier.fillMaxWidth(),
+            transitionSpec = { motion.contentSwap() },
+            contentKey = { if (it.loaded) it.remotes.isEmpty() else null },
+            label = "irlibrary-list",
+        ) { shown ->
+            SwapPane(10.dp) {
+                when {
+                    !shown.loaded -> FadingText(
+                        stringResource(R.string.irlibrary_list_loading).takeIf { longWait },
+                        style = typography.note,
+                        color = colors.inkSecondary,
+                    )
+                    shown.remotes.isEmpty() -> Text(stringResource(R.string.irlibrary_list_empty), style = typography.note, color = colors.inkSecondary)
+                    else -> FollowedBy(
+                        value = R.string.irlibrary_fail_full.takeIf { shown.full },
+                        gap = 10.dp,
+                        above = {
+                            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                shown.remotes.forEach { entry ->
+                                    // 导入的新文件淡入
+                                    key(entry.id) { MotionRow(lookahead = null) { RemoteRow(entry) { onOpen(entry.id) } } }
+                                }
+                            }
+                        },
+                    ) { Text(stringResource(it), style = typography.note, color = colors.inkSecondary) }
                 }
             }
         }

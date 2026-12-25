@@ -1,6 +1,5 @@
 package dev.toolbox.feature.scope
 
-import androidx.compose.animation.AnimatedContent
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
@@ -19,6 +18,7 @@ import androidx.compose.ui.layout.layout
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.Constraints
 import dev.toolbox.ui.components.ImmersiveMode
+import dev.toolbox.ui.components.PanelSwap
 import dev.toolbox.ui.components.pressable
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Arrangement
@@ -81,6 +81,8 @@ import dev.toolbox.ui.components.ReadingCardSize
 import dev.toolbox.ui.components.SecondaryActionButton
 import dev.toolbox.ui.components.ToolActionRow
 import dev.toolbox.ui.components.ToolScaffold
+import dev.toolbox.ui.components.rememberLastNonNull
+import dev.toolbox.ui.components.rememberPresence
 import dev.toolbox.ui.theme.ToolboxDimens
 import dev.toolbox.ui.theme.ToolboxTheme
 import dev.toolbox.ui.theme.collectAsStateWhenSettled
@@ -177,20 +179,13 @@ fun ScopeScreen(
         },
     ) {
         val failure = state.failure
-        val motion = ToolboxTheme.motion
         val slot = when {
             !permission.isReady && !frozen -> PanelSlot.Permission(permission)
             failure != null -> PanelSlot.Failure(failure)
             else -> PanelSlot.Reading
         }
         // 权限提示、出错面板、波形区之间按种类换（淡出淡入、高度过渡）；波形和读数变化不触发过渡
-        AnimatedContent(
-            targetState = slot,
-            modifier = Modifier.fillMaxWidth(),
-            transitionSpec = { motion.contentSwap() },
-            contentKey = { it::class },
-            label = "scope-panel",
-        ) { shown ->
+        PanelSwap(target = slot, key = { it::class }, modifier = Modifier.fillMaxWidth(), label = "scope-panel") { shown ->
             when (shown) {
                 is PanelSlot.Permission -> PermissionPrompt(
                     state = shown.permission,
@@ -342,6 +337,8 @@ private fun ScopeFullscreen(visible: Boolean, state: ScopeUiState, onExit: () ->
         val axis = remember(typography) { typography.numericAxis.copy(fontWeight = FontWeight.Bold) }
         val axisWidth = rememberAxisWidth(axis, stringResource(R.string.scope_axis_unit))
         val status = scopeStatus(state)
+        // 刻度淡出时还按最后的量程写
+        val axisScale = rememberLastNonNull(state.scale.takeIf { state.trace != null }) ?: state.scale
         Box(
             modifier = Modifier
                 .fillMaxSize()
@@ -368,7 +365,7 @@ private fun ScopeFullscreen(visible: Boolean, state: ScopeUiState, onExit: () ->
                         .fillMaxWidth(),
                 ) {
                     VerticalAxis(
-                        labels = remember(state.scale) { ScopeMath.axisLabels(state.scale) },
+                        labels = remember(axisScale) { ScopeMath.axisLabels(axisScale) },
                         showScale = state.trace != null,
                         style = axis,
                         color = category.onContainerSecondary,
@@ -434,12 +431,17 @@ private fun VerticalAxis(labels: List<String>, showScale: Boolean, style: TextSt
     val measurer = rememberTextMeasurer()
     val layouts = remember(labels, measurer, style) { labels.map { measurer.measure(it, style) } }
     val zero = ScopeMath.DIVISIONS_Y / 2
+    val scalePresence = rememberPresence(showScale)
     Canvas(modifier) {
         layouts.forEachIndexed { i, layout ->
-            if (!showScale && i != zero) return@forEachIndexed
             val h = layout.size.height.toFloat()
             val top = (size.height * i / ScopeMath.DIVISIONS_Y - h / 2f).coerceIn(0f, (size.height - h).coerceAtLeast(0f))
-            drawText(layout, color = color, topLeft = Offset(size.width - layout.size.width, top))
+            drawText(
+                layout,
+                color = color,
+                topLeft = Offset(size.width - layout.size.width, top),
+                alpha = if (i == zero) 1f else scalePresence.value,
+            )
         }
     }
 }
@@ -465,11 +467,15 @@ private val FullscreenMargin = 24.dp
  *
  * 每个点有上下两个值（时间窗里的采样比点多时取包络），按「上一点的末端离哪头近就先画哪头」连成一条线，
  * 尖峰不丢，也不会画出多余的斜线。超出上下边的部分裁掉。
+ *
+ * 有了波形时淡入，没有了画着最后的样子淡出；换时基时中间空着的那一两帧也就不会闪一下空屏。
  */
 @Composable
 private fun Waveform(trace: ScopeTrace?, scale: Float, modifier: Modifier = Modifier, zeroLine: Boolean = false) {
     val colors = ToolboxTheme.colors
     val path = remember { Path() }
+    val shown = rememberLastNonNull(trace?.let { it to scale })
+    val presence = rememberPresence(trace != null)
     // 波形的线型每帧都一样，按像素宽记住，不在绘制里每帧新建
     val lineWidth = with(LocalDensity.current) { 3.dp.toPx() }
     val line = remember(lineWidth) { Stroke(width = lineWidth, cap = StrokeCap.Round, join = StrokeJoin.Round) }
@@ -485,19 +491,20 @@ private fun Waveform(trace: ScopeTrace?, scale: Float, modifier: Modifier = Modi
             val bold = zeroLine && i == ScopeMath.DIVISIONS_Y / 2
             drawLine(colors.meterOff, Offset(0f, y), Offset(size.width, y), if (bold) grid * 2f else grid)
         }
-        if (trace == null || trace.size < 2 || scale <= 0f) return@Canvas
+        val (wave, step) = shown ?: return@Canvas
+        if (wave.size < 2 || step <= 0f) return@Canvas
         val mid = size.height / 2f
         // 半屏高度对应 DIVISIONS_Y / 2 格
-        val pxPerFs = mid / (scale * ScopeMath.DIVISIONS_Y / 2f)
+        val pxPerFs = mid / (step * ScopeMath.DIVISIONS_Y / 2f)
         val limit = size.height
         fun y(v: Float): Float = (mid - v * pxPerFs).coerceIn(-limit, 2f * limit)
         path.reset()
         var lastY = 0f
-        val stepX = size.width / (trace.size - 1)
-        for (k in 0 until trace.size) {
+        val stepX = size.width / (wave.size - 1)
+        for (k in 0 until wave.size) {
             val x = k * stepX
-            val lo = y(trace.min[k])
-            val hi = y(trace.max[k])
+            val lo = y(wave.min[k])
+            val hi = y(wave.max[k])
             if (k == 0) {
                 path.moveTo(x, lo)
                 if (hi != lo) path.lineTo(x, hi)
@@ -512,7 +519,7 @@ private fun Waveform(trace: ScopeTrace?, scale: Float, modifier: Modifier = Modi
             if (second != first) path.lineTo(x, second)
             lastY = second
         }
-        drawPath(path, colors.ink, style = line)
+        drawPath(path, colors.ink, alpha = presence.value, style = line)
     }
 }
 

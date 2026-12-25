@@ -4,6 +4,7 @@ import android.content.ActivityNotFoundException
 import android.content.Intent
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.ColumnScope
@@ -14,6 +15,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -22,10 +24,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringArrayResource
 import androidx.compose.ui.res.stringResource
@@ -55,12 +58,15 @@ import dev.toolbox.ui.components.NumericText
 import dev.toolbox.ui.components.OptionGroup
 import dev.toolbox.ui.components.PadPrimary
 import dev.toolbox.ui.components.PadSecondary
+import dev.toolbox.ui.components.PanelSwap
 import dev.toolbox.ui.components.PrimaryActionButton
 import dev.toolbox.ui.components.ScrollingOptionGroup
 import dev.toolbox.ui.components.StatusChip
 import dev.toolbox.ui.components.StepperRow
 import dev.toolbox.ui.components.ToolScaffold
 import dev.toolbox.ui.components.rememberNumberPadState
+import dev.toolbox.ui.components.rememberPresence
+import dev.toolbox.ui.components.rememberValueSwap
 import dev.toolbox.ui.haptics.ToggleHaptic
 import dev.toolbox.ui.theme.ToolboxDimens
 import dev.toolbox.ui.theme.ToolboxTheme
@@ -219,9 +225,12 @@ fun NoiseGenScreen(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 // 左边「接近满幅」只在电平调到很响时出现；不出现时也占着高度（看不见），主读数区不跳
+                val loud = rememberPresence(state.loud)
                 StatusChip(
                     stringResource(R.string.noisegen_tag_loud),
-                    modifier = if (state.loud) Modifier else Modifier.alpha(0f).clearAndSetSemantics { },
+                    modifier = Modifier
+                        .graphicsLayer { alpha = loud.value }
+                        .then(if (state.loud) Modifier else Modifier.clearAndSetSemantics { }),
                 )
                 Spacer(Modifier.weight(1f))
                 SweepReadout(sweepNow)
@@ -300,29 +309,51 @@ fun NoiseGenScreen(
                     )
                 }
             },
-        ) { ExportResult(it, onShareExport, onSaveExport) }
+        ) { export ->
+            // 换成另一种结果（写好了、没写成、已保存）时文字有过渡
+            PanelSwap(target = export, key = { (it as? WavExportState.Done)?.notice ?: it::class }) { shown ->
+                ExportResult(shown, onShareExport, onSaveExport)
+            }
+        }
     }
 }
 
-/**
- * 32 根柱子：噪声画的是设计的频谱形状（[NoiseMath.barHeights]，不是实测）；扫频时只有当前频率那一根是高的。
- * 装饰图形，读屏跳过（类型在下面的选择里）。
- */
+/** 扫频此刻的频率：开始扫时淡入，停了写着最后的频率淡出；扫的时候直接换。 */
 @Composable
 private fun SweepReadout(sweepNow: () -> SweepNow?) {
-    val now = sweepNow() ?: return
-    NumericText(now.text, style = ToolboxTheme.typography.numericLabel, color = Category.SOUND.color.onContainerSecondary)
+    val now = sweepNow()
+    val swap = rememberValueSwap(now != null, now?.text.orEmpty())
+    NumericText(
+        text = swap.shown,
+        style = ToolboxTheme.typography.numericLabel,
+        color = Category.SOUND.color.onContainerSecondary,
+        modifier = Modifier.graphicsLayer { alpha = swap.alpha() },
+    )
 }
 
 /** 主读数区里各块之间的间距。 */
 private val PanelGap = 12.dp
 
-/** @param highlight 扫频时高亮的柱子（读取函数，在绘制阶段读：扫频每帧换柱子只重画，不重组）。 */
+/**
+ * 32 根柱子：噪声画的是设计的频谱形状（[NoiseMath.barHeights]，不是实测）；扫频时只有当前频率那一根是高的。
+ * 换类型时从旧的形状变到新的；高亮的柱子开始扫时升起，停了在原处落下。装饰图形，读屏跳过（类型在下面的选择里）。
+ *
+ * @param highlight 扫频时高亮的柱子，没有时为 −1（读取函数，在绘制阶段读：扫频每帧换柱子只重画，不重组）。
+ */
 @Composable
 private fun SpectrumBars(kind: NoiseKind, highlight: () -> Int) {
     val ink = ToolboxTheme.colors.ink
     val off = ToolboxTheme.colors.meterOff
-    val heights = remember(kind) { NoiseMath.barHeights(kind) }
+    val motion = ToolboxTheme.motion
+    val shapes = remember { NoiseKind.entries.map { NoiseMath.barHeights(it) } }
+    // 每种类型占多少，加起来总是 1
+    val weights = NoiseKind.entries.map {
+        animateFloatAsState(if (it == kind) 1f else 0f, motion.stateChange(), label = "noisegen-kind")
+    }
+    val sweeping by remember(highlight) { derivedStateOf { highlight() >= 0 } }
+    val glow = rememberPresence(sweeping)
+    // 最后高亮的柱子；只在绘制阶段读写，不是状态
+    val lastBar = remember { intArrayOf(-1) }
     val path = remember { Path() }
     Canvas(
         Modifier
@@ -330,19 +361,20 @@ private fun SpectrumBars(kind: NoiseKind, highlight: () -> Int) {
             .height(160.dp)
             .clearAndSetSemantics { },
     ) {
-        val n = heights.size
+        val n = NoiseMath.BARS
         val gap = 3.dp.toPx()
         val w = (size.width - gap * (n - 1)) / n
         val top = CornerRadius(3.dp.toPx())
         val bottom = CornerRadius(2.dp.toPx())
         val minH = 4.dp.toPx()
-        val highlight = highlight()
+        val current = highlight()
+        if (current >= 0) lastBar[0] = current
+        val base = lerp(ink, off, weights[NoiseKind.SWEEP.ordinal].value)
         for (i in 0 until n) {
-            val fraction = when {
-                kind != NoiseKind.SWEEP -> heights[i]
-                i == highlight -> SWEEP_PEAK
-                else -> heights[i]
-            }
+            var fraction = 0f
+            for (k in shapes.indices) fraction += weights[k].value * shapes[k][i]
+            val lit = if (i == lastBar[0]) glow.value else 0f
+            fraction += (SWEEP_PEAK - fraction) * lit
             val h = (fraction * size.height).coerceIn(minH, size.height)
             val x = i * (w + gap)
             path.reset()
@@ -353,7 +385,7 @@ private fun SpectrumBars(kind: NoiseKind, highlight: () -> Int) {
                     bottomRightCornerRadius = bottom, bottomLeftCornerRadius = bottom,
                 ),
             )
-            drawPath(path, if (kind == NoiseKind.SWEEP && i != highlight) off else ink)
+            drawPath(path, lerp(base, ink, lit))
         }
     }
 }

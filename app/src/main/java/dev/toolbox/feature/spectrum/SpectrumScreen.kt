@@ -20,7 +20,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
@@ -52,6 +53,7 @@ import dev.toolbox.ui.components.InfoSheet
 import dev.toolbox.ui.components.InfoSheetRow
 import dev.toolbox.ui.components.InstrumentPanel
 import dev.toolbox.ui.components.OptionGroup
+import dev.toolbox.ui.components.PanelSwap
 import dev.toolbox.ui.components.PrimaryActionButton
 import dev.toolbox.ui.components.ReadingCard
 import dev.toolbox.ui.components.ReadingCardRow
@@ -60,6 +62,9 @@ import dev.toolbox.ui.components.RecordingActionRow
 import dev.toolbox.ui.components.SecondaryActionButton
 import dev.toolbox.ui.components.StatusChip
 import dev.toolbox.ui.components.ToolScaffold
+import dev.toolbox.ui.components.leavingHidden
+import dev.toolbox.ui.components.rememberLastNonNull
+import dev.toolbox.ui.components.rememberPresence
 import dev.toolbox.ui.theme.ToolboxDimens
 import dev.toolbox.ui.theme.ToolboxTheme
 import dev.toolbox.ui.theme.collectAsStateWhenSettled
@@ -171,20 +176,13 @@ fun SpectrumScreen(
         },
     ) {
         val failure = state.failure
-        val motion = ToolboxTheme.motion
         val slot = when {
             !permission.isReady -> PanelSlot.Permission(permission)
             failure != null -> PanelSlot.Failure(failure)
             else -> PanelSlot.Reading
         }
         // 权限提示、出错面板、图表区之间按种类换（淡出淡入、高度过渡）；读数变化不触发过渡
-        AnimatedContent(
-            targetState = slot,
-            modifier = Modifier.fillMaxWidth(),
-            transitionSpec = { motion.contentSwap() },
-            contentKey = { it::class },
-            label = "spectrum-panel",
-        ) { shown ->
+        PanelSwap(target = slot, key = { it::class }, modifier = Modifier.fillMaxWidth(), label = "spectrum-panel") { shown ->
             when (shown) {
                 is PanelSlot.Permission -> PermissionPrompt(
                     state = shown.permission,
@@ -292,28 +290,46 @@ private fun SpectrumPanel(state: SpectrumUiState) {
             .fillMaxWidth()
             .height(200.dp)
             .semantics { contentDescription = description }
-        // 换显示方式（用户点的）时两种图交叉淡化；两种图一样高，只按显示方式过渡，每帧的数据变化不触发
+        // 换显示方式、频率轴（用户点的）时旧图淡出、新图淡入；一样高，每帧的数据变化不触发
         val motion = ToolboxTheme.motion
         Box(Modifier.fillMaxWidth()) {
             AnimatedContent(
-                targetState = settings.view,
+                targetState = PlotFace(settings.view, axis),
                 modifier = Modifier.fillMaxWidth(),
                 transitionSpec = { motion.contentSwap() },
                 label = "spectrum-view",
-            ) { view ->
-                if (view == SpectrumView.SPECTROGRAM) {
-                    SpectrogramPlot(frame?.spectrogram, plot)
+            ) { face ->
+                // 换了频率轴，淡出的那一份还画旧轴上最后的数据，不跟着跳到新轴
+                val last = rememberLastNonNull(frame?.takeIf { it.axis == face.axis })
+                val own = if (face.axis == axis) frame else last
+                val pane = plot.leavingHidden(this)
+                if (face.view == SpectrumView.SPECTROGRAM) {
+                    SpectrogramPlot(own?.spectrogram, pane)
                 } else {
-                    BarsPlot(frame, plot)
+                    BarsPlot(own, pane)
                 }
             }
-            if (frame?.clipping == true) {
-                StatusChip(stringResource(R.string.spectrum_clipping), modifier = Modifier.align(Alignment.TopStart))
-            }
+            val clipping = frame?.clipping == true
+            val chip = rememberPresence(clipping)
+            StatusChip(
+                stringResource(R.string.spectrum_clipping),
+                modifier = Modifier
+                    .align(Alignment.TopStart)
+                    .graphicsLayer { alpha = chip.value }
+                    .then(if (clipping) Modifier else Modifier.clearAndSetSemantics { }),
+            )
         }
-        AxisLabels(axis, state.nyquistHz)
+        AnimatedContent(
+            targetState = axis,
+            modifier = Modifier.fillMaxWidth(),
+            transitionSpec = { motion.contentSwap() },
+            label = "spectrum-axis",
+        ) { AxisLabels(it, state.nyquistHz) }
     }
 }
+
+/** 图的样子：显示方式和频率轴。换了才过渡。 */
+private data class PlotFace(val view: SpectrumView, val axis: FrequencyAxis)
 
 /** 主读数区的位置上放什么。 */
 private sealed interface PanelSlot {
@@ -324,32 +340,34 @@ private sealed interface PanelSlot {
 
 /**
  * 柱状图：[SpectrumMath.BANDS] 根柱子，高度按每个频段的电平（[SpectrumMath.fraction]）。峰值所在的那根是白色；
- * 峰值保持时每根柱子上方有一道短横线，是保持的最大值。没有数据时只画一排矮的浅色柱子。
+ * 峰值保持时每根柱子上方有一道短横线，是保持的最大值。没有数据时只画一排矮的浅色柱子；
+ * 数据来了柱子从矮的长起来，没了再落回去，之后每帧直接画最新的。
  */
 @Composable
 private fun BarsPlot(frame: SpectrumFrame?, modifier: Modifier) {
     val colors = ToolboxTheme.colors
+    val shown = rememberLastNonNull(frame?.takeIf { it.bandDb != null })
+    val presence = rememberPresence(frame?.bandDb != null)
+    val hold = rememberLastNonNull(frame?.holdDb)
+    val holdPresence = rememberPresence(frame?.holdDb != null)
     Canvas(modifier) {
         val n = SpectrumMath.BANDS
         val gap = 2.dp.toPx()
         val w = (size.width - gap * (n - 1)) / n
         val minH = 4.dp.toPx()
         val radius = CornerRadius(min(3.dp.toPx(), w / 2f))
-        val bands = frame?.bandDb
-        val hold = frame?.holdDb
+        val bands = shown?.bandDb
+        val rise = presence.value
+        val bar = lerp(colors.meterOff, colors.ink, rise)
+        val peakBar = lerp(colors.meterOff, colors.card, rise)
         for (b in 0 until n) {
             val x = b * (w + gap)
-            val h = if (bands != null) max(minH, SpectrumMath.fraction(bands[b]) * size.height) else minH
-            val color: Color = when {
-                bands == null -> colors.meterOff
-                b == frame.peakBand -> colors.card
-                else -> colors.ink
-            }
-            drawRoundRect(color, Offset(x, size.height - h), Size(w, h), radius)
+            val h = if (bands != null) max(minH, SpectrumMath.fraction(bands[b]) * size.height * rise) else minH
+            drawRoundRect(if (b == shown?.peakBand) peakBar else bar, Offset(x, size.height - h), Size(w, h), radius)
             if (hold != null) {
                 val markH = 3.dp.toPx()
                 val y = size.height - max(minH, SpectrumMath.fraction(hold[b]) * size.height)
-                drawRect(colors.ink, Offset(x, (y - markH).coerceAtLeast(0f)), Size(w, markH))
+                drawRect(colors.ink, Offset(x, (y - markH).coerceAtLeast(0f)), Size(w, markH), alpha = holdPresence.value)
             }
         }
     }
@@ -362,12 +380,14 @@ private fun BarsPlot(frame: SpectrumFrame?, modifier: Modifier) {
 @Composable
 private fun SpectrogramPlot(spectrogram: Spectrogram?, modifier: Modifier) {
     val colors = ToolboxTheme.colors
+    val shown = rememberLastNonNull(spectrogram)
+    val presence = rememberPresence(spectrogram != null)
     Canvas(modifier) {
         val cols = SpectrumMath.BANDS
         val rows = SpectrumMath.SPECTROGRAM_ROWS
         // 底：整块浅色，没有数据的地方也看得出范围
         drawRect(colors.meterOff, size = size, alpha = 0.5f)
-        val data = spectrogram?.rows ?: return@Canvas
+        val data = shown?.rows ?: return@Canvas
         for ((r, row) in data.withIndex()) {
             if (r >= rows) break
             val y0 = floor(size.height * r / rows)
@@ -377,7 +397,7 @@ private fun SpectrogramPlot(spectrogram: Spectrogram?, modifier: Modifier) {
                 if (f <= 0f) continue
                 val x0 = floor(size.width * c / cols)
                 val x1 = floor(size.width * (c + 1) / cols)
-                drawRect(colors.ink, Offset(x0, y0), Size(x1 - x0, y1 - y0), alpha = f)
+                drawRect(colors.ink, Offset(x0, y0), Size(x1 - x0, y1 - y0), alpha = f * presence.value)
             }
         }
     }

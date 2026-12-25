@@ -8,7 +8,6 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dev.toolbox.core.audio.AudioOutput
 import dev.toolbox.core.audio.AudioOutputState
-import dev.toolbox.core.audio.OutputRoute
 import dev.toolbox.core.audio.active
 import dev.toolbox.core.audio.observeOutputRoute
 import dev.toolbox.core.permission.PermissionUiState
@@ -24,7 +23,6 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.flow
-import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.flow.take
 import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.flow.update
@@ -99,7 +97,7 @@ class RadioClockViewModel(
     val state: StateFlow<RadioClockUiState> = combine(
         controls,
         output.state,
-        observeOutputRoute(context).onStart { emit(OutputRoute.SPEAKER) },
+        observeOutputRoute(context),
         ticks,
     ) { c, out, predicted, tick ->
         RadioClockUiState(
@@ -118,7 +116,7 @@ class RadioClockViewModel(
         )
     }.stateInScreen(
         viewModelScope,
-        RadioClockUiState(supported = hasSpeaker, satelliteSupported = gnssPresent, audioCheckAvailable = audioCheckAvailable),
+        RadioClockUiState.opening(hasSpeaker, gnssPresent, audioCheckAvailable, baseReference.kind),
     )
 
     init {

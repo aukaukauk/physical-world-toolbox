@@ -3,6 +3,7 @@ package dev.toolbox.ui.components
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
@@ -13,6 +14,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.ReadOnlyComposable
+import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -138,6 +140,16 @@ fun rememberLongWait(waiting: Boolean): Boolean {
         }
     }
     return waiting && long
+}
+
+/**
+ * 画出来的读数（指针、光点、气泡、曲线）的透明度：[present] 变成 true 时淡入，变成 false 时淡出。
+ * 淡出的时候调用方画最后一次的位置；位置本身每帧直接画最新的，不加过渡。只在绘制阶段读。
+ */
+@Composable
+fun rememberPresence(present: Boolean): State<Float> {
+    val motion = ToolboxTheme.motion
+    return animateFloatAsState(if (present) 1f else 0f, if (present) motion.valueIn() else motion.valueOut(), label = "presence")
 }
 
 /**

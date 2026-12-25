@@ -210,15 +210,16 @@ fun StepperRow(
                     },
                 ),
             horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(2.dp),
         ) {
             if (entry != null) {
                 InlineNumberEntry(entry, entryUnit, style = valueStyle, color = valueColor)
             } else {
                 NumericText(value, style = valueStyle, color = valueColor, textAlign = TextAlign.Center)
             }
-            if (caption != null) {
-                Text(caption, style = ToolboxTheme.typography.sectionLabel, color = captionColor, textAlign = TextAlign.Center)
+            // 说明那一行出现、消失时连同间距一起展开、收起，数字和下面的卡片不跳
+            val lastCaption = rememberLastNonNull(caption).orEmpty()
+            ExpandingBelow(visible = caption != null, gap = 2.dp) {
+                Text(lastCaption, style = ToolboxTheme.typography.sectionLabel, color = captionColor, textAlign = TextAlign.Center)
             }
         }
         StepButton(ToolboxIcons.Plus, incrementContentDescription, canIncrement && entry == null, onInk = onInk) {
