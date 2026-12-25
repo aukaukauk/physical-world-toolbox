@@ -31,8 +31,7 @@
     <string name="sky_accuracy_value">±%1$s</string>
     <string name="sky_accuracy_unit">m</string>
 
-    <string name="sky_signal">信号</string>
-    <string name="sky_unit_dbhz">dB-Hz</string>
+    <string name="sky_count_unit">颗</string>
     <string name="sky_constellation_description">只看%1$s，可见 %2$d\u00A0颗，参与定位 %3$d\u00A0颗</string>
 
     <string name="sky_raw">原\u2060始观\u2060测\u2060量</string>
@@ -41,7 +40,7 @@
     <string name="sky_info_what_label">能测什么</string>
     <string name="sky_info_what">手机的卫星接收机此刻收到的卫星。「天空」是抬头看：圆心是头顶，外圈是地平线，两道内圈是仰角 60° 和 30°；北在上方，图不随手机转动。「地球」是从太空看：卫星的方向是真实的，离地高度缩小过，连线的参与定位。图形越大信号越强，半透明的没参与定位。圆是 GPS，方块是北斗，菱形是伽利略（Galileo），三角是格洛纳斯（GLONASS），六边形是其他（QZSS、NavIC、SBAS）。点下面的星座只看它，再点一下回到全部；录制不受影响。</string>
     <string name="sky_info_range_label">范围</string>
-    <string name="sky_info_range">总颗数是收到信号（C/N0 大于 0）的卫星，同一颗星的多个频点算一颗。C/N0 一般在 15–50\u00A0dB-Hz：35 以上信号良好，25 以下很弱。「信号」写的是最强的一颗；下面每颗卫星一根柱子，从强到弱排，浅色的没参与定位。</string>
+    <string name="sky_info_range">总颗数是收到信号（C/N0 大于 0）的卫星，同一颗星的多个频点算一颗。C/N0 一般在 15–50\u00A0dB-Hz：35 以上信号良好，25 以下很弱。图下面一行一个星座，每颗卫星一根柱子，越高信号越强，浅色的没参与定位。</string>
     <string name="sky_info_error_label">误差</string>
     <string name="sky_info_error">精度是系统给出的水平方向的估计（68% 置信半径），不是实测误差，只在定位成功后显示。方位角和仰角由星历算出，误差很小。</string>
     <string name="sky_info_fail_label">何时失灵</string>
