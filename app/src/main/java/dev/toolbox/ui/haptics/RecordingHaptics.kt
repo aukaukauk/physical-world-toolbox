@@ -62,7 +62,6 @@ internal object HapticPages {
         null -> true
         in plainRoutes -> false
         Routes.DATA_SOURCE -> Routes.parseSourceKey(sourceArg)?.let(VibrationSensitivity::source) ?: true
-        Routes.GATT_DEVICE -> VibrationSensitivity.tool(ToolCatalog[ToolId.GATT_BROWSER])
         Routes.BLE_FINDER_DEVICE -> VibrationSensitivity.tool(ToolCatalog[ToolId.BLE_FINDER])
         else -> toolByRoute[route]?.let { VibrationSensitivity.tool(ToolCatalog[it]) } ?: true
     }

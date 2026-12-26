@@ -78,18 +78,7 @@ enum class AppPermission(
     ),
 
     /**
-     * GATT 浏览器的「选设备」：先扫描、再连接。只有 GATT 浏览器用，[NEARBY_DEVICES] 不变。
-     * - Android 12 起：`BLUETOOTH_SCAN` + `BLUETOOTH_CONNECT`，两者同属「附近的设备」权限组，系统只弹一次。
-     * - Android 10、11：连接不是运行时权限；扫描仍要精确位置和系统定位开关（同 [NEARBY_DEVICES]）。
-     */
-    NEARBY_DEVICES_CONNECT(
-        nearbyDevicesLabel(Build.VERSION.SDK_INT),
-        nearbyConnectPermissions(Build.VERSION.SDK_INT),
-        true,
-    ),
-
-    /**
-     * GATT 浏览器带地址直接连一台设备（不扫描）：Android 12 起只要 `BLUETOOTH_CONNECT`。
+     * 经典蓝牙读已配对的设备（不扫描）：Android 12 起只要 `BLUETOOTH_CONNECT`。
      * Android 10、11 不需要运行时权限（安装时的 `BLUETOOTH` 就够），[manifestPermissions] 为空，页面直接放行（见 [gattPermissions]）。
      */
     BLUETOOTH_CONNECT(
@@ -162,18 +151,9 @@ enum class AppPermission(
      */
     val requiresLocationOn: Boolean
         get() = isLocation ||
-            ((this == NEARBY_DEVICES || this == NEARBY_DEVICES_CONNECT) && nearbyDevicesNeedLocation(Build.VERSION.SDK_INT)) ||
+            (this == NEARBY_DEVICES && nearbyDevicesNeedLocation(Build.VERSION.SDK_INT)) ||
             this == WIFI_RANGING
 }
-
-/** GATT 浏览器「扫描并连接」在这个系统版本上申请的权限（见 [AppPermission.NEARBY_DEVICES_CONNECT]）。纯函数。 */
-@SuppressLint("InlinedApi")
-fun nearbyConnectPermissions(sdkInt: Int): List<String> =
-    if (sdkInt >= Build.VERSION_CODES.S) {
-        listOf(Manifest.permission.BLUETOOTH_SCAN, Manifest.permission.BLUETOOTH_CONNECT)
-    } else {
-        nearbyDevicesPermissions(sdkInt)
-    }
 
 /**
  * Wi-Fi RTT 测距在这个系统版本上申请哪些权限（见 [AppPermission.WIFI_RANGING]）。纯函数，单元测试覆盖。

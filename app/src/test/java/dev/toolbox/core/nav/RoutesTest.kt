@@ -39,7 +39,7 @@ class RoutesTest {
     @Test
     fun `every tool has its own route`() {
         val routes = ToolId.entries.map { Routes.toolRoute(it) }
-        assertEquals(70, routes.size)
+        assertEquals(69, routes.size)
         assertEquals(routes.size, routes.toSet().size)
         routes.forEach { assertTrue(it, it.startsWith("tool/")) }
     }
@@ -57,26 +57,22 @@ class RoutesTest {
     }
 
     @Test
-    fun `gatt addresses round-trip through the route argument`() {
-        assertEquals("AA:BB:0C:1D:2E:3F", Routes.parseGattAddress("AABB0C1D2E3F"))
-        assertEquals("AA:BB:0C:1D:2E:3F", Routes.parseGattAddress("aabb0c1d2e3f"))
-        assertNull(Routes.parseGattAddress("AABB0C1D2E3"))
-        assertNull(Routes.parseGattAddress("AA:BB:0C:1D:2E:3F"))
-        assertNull(Routes.parseGattAddress(null))
-        // 不合法的地址不出路由；合法地址是 tool/gatt/<12 位十六进制>，大小写都认
-        assertNull(Routes.gattDevice("not-a-mac"))
-        assertEquals("tool/gatt/AABB0C1D2E3F", Routes.gattDevice("aa:bb:0c:1d:2e:3f"))
-        assertEquals("tool/gatt/AABB0C1D2E3F", Routes.gattDevice("AA:BB:0C:1D:2E:3F"))
+    fun `device addresses round-trip through the route argument`() {
+        assertEquals("AA:BB:0C:1D:2E:3F", Routes.parseAddress("AABB0C1D2E3F"))
+        assertEquals("AA:BB:0C:1D:2E:3F", Routes.parseAddress("aabb0c1d2e3f"))
+        assertNull(Routes.parseAddress("AABB0C1D2E3"))
+        assertNull(Routes.parseAddress("AA:BB:0C:1D:2E:3F"))
+        assertNull(Routes.parseAddress(null))
     }
 
     @Test
-    fun `ble finder addresses use the same route argument`() {
-        // 不合法的地址不出路由；合法地址是 tool/ble_finder/<12 位十六进制>，大小写都认，反解析和 GATT 共用
+    fun `ble finder routes carry the address`() {
+        // 不合法的地址不出路由；合法地址是 tool/ble_finder/<12 位十六进制>，大小写都认
         assertNull(Routes.bleFinderDevice("not-a-mac"))
         assertEquals("tool/ble_finder/AABB0C1D2E3F", Routes.bleFinderDevice("aa:bb:0c:1d:2e:3f"))
         assertEquals("tool/ble_finder/AABB0C1D2E3F", Routes.bleFinderDevice("AA:BB:0C:1D:2E:3F"))
         val arg = Routes.bleFinderDevice("aa:bb:0c:1d:2e:3f")!!.removePrefix("tool/ble_finder/")
-        assertEquals("AA:BB:0C:1D:2E:3F", Routes.parseGattAddress(arg))
+        assertEquals("AA:BB:0C:1D:2E:3F", Routes.parseAddress(arg))
     }
 
     @Test

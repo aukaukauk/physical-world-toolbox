@@ -50,7 +50,6 @@ import dev.toolbox.feature.dtmf.DtmfRoute
 import dev.toolbox.feature.dualfreq.DualFreqRoute
 import dev.toolbox.feature.exposure.ExposureRoute
 import dev.toolbox.feature.flicker.FlickerRoute
-import dev.toolbox.feature.gatt.GattRoute
 import dev.toolbox.feature.gmeter.GMeterRoute
 import dev.toolbox.feature.gnsstime.GnssTimeRoute
 import dev.toolbox.feature.gps.GpsRoute
@@ -229,14 +228,6 @@ private fun ToolboxNavGraph(navController: NavHostController, spec: PageTransiti
         composable(Routes.CELL_SIGNAL) { entry -> CellSignalRoute(nav = rememberNavigator(navController, entry)) }
         composable(Routes.WIFI_SIGNAL) { entry -> WifiSignalRoute(nav = rememberNavigator(navController, entry)) }
         composable(Routes.BLE_SCAN) { entry -> BleScanRoute(nav = rememberNavigator(navController, entry)) }
-        composable(Routes.GATT) { entry -> GattRoute(nav = rememberNavigator(navController, entry), address = null) }
-        composable(
-            Routes.GATT_DEVICE,
-            arguments = listOf(navArgument(Routes.ARG_ADDRESS) { type = NavType.StringType }),
-        ) { entry ->
-            val address = Routes.parseGattAddress(entry.arguments?.getString(Routes.ARG_ADDRESS))
-            if (address != null) GattRoute(nav = rememberNavigator(navController, entry), address = address)
-        }
         composable(Routes.NFC) { entry -> NfcRoute(nav = rememberNavigator(navController, entry)) }
         composable(Routes.IR_REMOTE) { entry -> IrRemoteRoute(nav = rememberNavigator(navController, entry)) }
         composable(Routes.CELL_LOG) { entry -> CellLogRoute(nav = rememberNavigator(navController, entry)) }
@@ -245,7 +236,7 @@ private fun ToolboxNavGraph(navController: NavHostController, spec: PageTransiti
             Routes.BLE_FINDER_DEVICE,
             arguments = listOf(navArgument(Routes.ARG_ADDRESS) { type = NavType.StringType }),
         ) { entry ->
-            val address = Routes.parseGattAddress(entry.arguments?.getString(Routes.ARG_ADDRESS))
+            val address = Routes.parseAddress(entry.arguments?.getString(Routes.ARG_ADDRESS))
             if (address != null) BleFinderRoute(nav = rememberNavigator(navController, entry), address = address)
         }
         composable(Routes.TRACKER_RADAR) { entry -> TrackersRoute(nav = rememberNavigator(navController, entry)) }

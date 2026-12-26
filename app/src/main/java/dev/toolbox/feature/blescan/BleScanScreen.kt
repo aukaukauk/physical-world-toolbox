@@ -150,7 +150,6 @@ fun BleScanRoute(nav: AppNavigator) {
             onConnectableOnly = vm::setConnectableOnly,
             onGroup = vm::setGroup,
             onSelect = vm::select,
-            onOpenGatt = nav::openGattDevice,
             onOpenFinder = nav::openBleFinder,
         ),
     )
@@ -170,8 +169,6 @@ class BleScanActions(
     /** 「种类」筛选；null 为全部。 */
     val onGroup: (BleKindGroup?) -> Unit = {},
     val onSelect: (String?) -> Unit = {},
-    /** 用 GATT 浏览器连这台设备（完整地址）。 */
-    val onOpenGatt: (String) -> Unit = {},
     /** 用蓝牙寻物找这台设备（完整地址）。 */
     val onOpenFinder: (String) -> Unit = {},
 )
@@ -292,7 +289,7 @@ fun BleScanScreen(
                         stringResource(R.string.blescan_blocked_title),
                         stringResource(R.string.blescan_rationale),
                     )
-                    BodyKind.DETAIL -> shownDetail?.let { DetailContent(it, state.running, actions.onOpenGatt, actions.onOpenFinder) }
+                    BodyKind.DETAIL -> shownDetail?.let { DetailContent(it, state.running, actions.onOpenFinder) }
                     BodyKind.LIST -> ListContent(state, actions, returnTo) { returnTo = null }
                 }
             }
@@ -639,12 +636,11 @@ private fun SignalBar(fraction: Float, modifier: Modifier = Modifier) {
 // ── 详情模式 ──
 
 @Composable
-private fun DetailContent(detail: BleDetail, running: Boolean, onOpenGatt: (String) -> Unit, onOpenFinder: (String) -> Unit) {
+private fun DetailContent(detail: BleDetail, running: Boolean, onOpenFinder: (String) -> Unit) {
     DetailPanel(detail, running)
     TranslationCard(detail.translations)
     HistoryCard(detail)
     FactsGrid(detail)
-    GattEntry(detail.device, onOpenGatt)
     FinderEntry(detail.device, onOpenFinder)
     val manufacturers = detail.manufacturers
     val services = detail.services
@@ -662,24 +658,6 @@ private fun DetailContent(detail: BleDetail, running: Boolean, onOpenGatt: (Stri
             EmptyLine(stringResource(R.string.blescan_services_none))
         } else {
             services.forEach { ServiceView(it) }
-        }
-    }
-}
-
-/** 进入 GATT 浏览器：可连接的设备给按钮；不可连接的只写一句原因。 */
-@Composable
-private fun GattEntry(device: BleDevice, onOpenGatt: (String) -> Unit) {
-    WhiteCard {
-        Header(stringResource(R.string.gatt_entry_title), null)
-        if (device.connectable) {
-            EmptyLine(stringResource(R.string.gatt_entry_connectable))
-            SecondaryActionButton(
-                text = stringResource(R.string.gatt_entry_button),
-                onClick = { onOpenGatt(device.address) },
-                modifier = Modifier.fillMaxWidth(),
-            )
-        } else {
-            EmptyLine(stringResource(R.string.gatt_entry_not_connectable))
         }
     }
 }

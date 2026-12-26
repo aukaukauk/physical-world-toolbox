@@ -34,7 +34,7 @@ import dev.toolbox.ui.theme.rememberPageSettled
 /*
  * 列表里一项的增删、补位动效。规格都来自 ToolboxMotion，「减少动态效果」时什么也不做。
  * - LazyColumn 的项：motionItem、motionSwapItem（首页、搜索、记录）。
- * - 不是 Lazy 的列表（整页是 ToolScaffold 的滚动列）里的行：MotionRow（蓝牙扫描、GATT、Wi-Fi、蜂窝、USB、传感器清单）。
+ * - 不是 Lazy 的列表（整页是 ToolScaffold 的滚动列）里的行：MotionRow（蓝牙扫描、Wi-Fi、蜂窝、USB、传感器清单）。
  * - AnimatedContent / AnimatedVisibility 里正在离开的那一份内容：leavingHidden、SwapPane、rememberLastNonNull。
  */
 

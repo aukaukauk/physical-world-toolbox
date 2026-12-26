@@ -32,12 +32,6 @@ interface AppNavigator {
     fun openRecord(id: String)
 
     /**
-     * 打开 GATT 浏览器并直接连 [address]（`AA:BB:CC:DD:EE:FF` 形式的 MAC 地址）这台 BLE 外设。
-     * GATT 浏览器还没实现、或地址不合法时什么也不做。不带地址的入口是 `openTool(ToolId.GATT_BROWSER)`。
-     */
-    fun openGattDevice(address: String)
-
-    /**
      * 打开蓝牙寻物并直接找 [address]（`AA:BB:CC:DD:EE:FF` 形式的 MAC 地址）这台设备。
      * 蓝牙寻物还没实现、或地址不合法时什么也不做。不带地址的入口是 `openTool(ToolId.BLE_FINDER)`。
      */
@@ -52,7 +46,6 @@ interface AppNavigator {
             override fun openDataSource(key: SourceKey) = Unit
             override fun openSearch() = Unit
             override fun openRecord(id: String) = Unit
-            override fun openGattDevice(address: String) = Unit
             override fun openBleFinder(address: String) = Unit
         }
     }
@@ -85,10 +78,6 @@ internal class NavControllerNavigator(
 
     override fun openRecord(id: String) {
         Routes.record(id)?.let(::go)
-    }
-
-    override fun openGattDevice(address: String) {
-        Routes.gattDevice(address)?.let(::go)
     }
 
     override fun openBleFinder(address: String) {

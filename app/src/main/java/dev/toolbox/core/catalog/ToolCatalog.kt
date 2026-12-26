@@ -21,7 +21,6 @@ import dev.toolbox.core.permission.AppPermission.LOCATION_APPROXIMATE
 import dev.toolbox.core.permission.AppPermission.LOCATION_PRECISE
 import dev.toolbox.core.permission.AppPermission.MICROPHONE
 import dev.toolbox.core.permission.AppPermission.NEARBY_DEVICES
-import dev.toolbox.core.permission.AppPermission.NEARBY_DEVICES_CONNECT
 import dev.toolbox.core.permission.AppPermission.USB_DEVICE
 import dev.toolbox.core.permission.AppPermission.UWB_RANGING
 import dev.toolbox.core.permission.AppPermission.WIFI_RANGING
@@ -301,14 +300,6 @@ object ToolCatalog {
             implemented = true,
         ),
         Tool(
-            ToolId.GATT_BROWSER, R.string.tool_gatt_browser, R.string.tool_gatt_browser_blurb, WIRELESS, M,
-            // 选设备时扫描 + 连接；带地址进来只要连接，页面里另用 BLUETOOTH_CONNECT
-            permissions = setOf(NEARBY_DEVICES_CONNECT),
-            sources = listOf(DataSourceId.BLUETOOTH),
-            requires = listOf(needs(Hardware.BLUETOOTH_LE)),
-            implemented = true,
-        ),
-        Tool(
             ToolId.BLE_FINDER, R.string.tool_ble_finder, R.string.tool_ble_finder_blurb, WIRELESS, M,
             permissions = setOf(NEARBY_DEVICES),
             sources = listOf(DataSourceId.BLUETOOTH),
@@ -553,7 +544,7 @@ object ToolCatalog {
             ToolSection(
                 R.string.section_bt_nearby, R.string.section_note_bt_nearby, null,
                 listOf(
-                    ToolId.BLE_SCAN, ToolId.GATT_BROWSER, ToolId.BLE_FINDER, ToolId.TRACKER_RADAR,
+                    ToolId.BLE_SCAN, ToolId.BLE_FINDER, ToolId.TRACKER_RADAR,
                     ToolId.BT_CLASSIC, ToolId.DRONE_ID,
                 ),
             ),

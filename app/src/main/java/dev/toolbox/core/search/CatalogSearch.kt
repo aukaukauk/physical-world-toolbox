@@ -46,7 +46,6 @@ private fun toolAliases(id: ToolId): List<String> = when (id) {
         "蓝牙设备", "低功耗蓝牙", "BLE scan", "bluetooth scan",
         "广播翻译", "耳机电量", "AirPods", "Fast Pair", "Auracast", "LE Audio", "BTHome",
     )
-    ToolId.GATT_BROWSER -> listOf("蓝牙服务", "蓝牙特征", "GATT browser", "UUID")
     ToolId.NFC -> listOf(
         "近场通信", "交通卡", "读卡", "NDEF", "NFC", "芯片体检", "原厂签名",
         // 交通卡页签认得的卡种。日本的互通卡只列最常用的几个名字；带连字符的另收一个不带的写法，输入时常省掉连字符

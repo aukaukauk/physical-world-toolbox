@@ -36,7 +36,7 @@ object GattStatus {
 
 /**
  * 照度特征的显示格式描述符，固定 7 字节：格式 uint24（0x07）、指数 −2、单位 lux（0x2731，小端）、
- * 命名空间蓝牙组织（0x01）、描述 0。GATT 浏览器据此把值显示成 lx。
+ * 命名空间蓝牙组织（0x01）、描述 0。连上来的调试应用据此把值显示成 lx。
  */
 val LUX_PRESENTATION_FORMAT: ByteArray
     get() = byteArrayOf(0x07, 0xFE.toByte(), 0x31, 0x27, 0x01, 0x00, 0x00)
