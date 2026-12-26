@@ -305,8 +305,6 @@
     <string name="tool_sat_pass_blurb">何时升起能否看见</string>
     <string name="tool_gnss_time">卫星授时</string>
     <string name="tool_gnss_time_blurb">手机时钟差几毫秒</string>
-    <string name="tool_nav_message">导航电文</string>
-    <string name="tool_nav_message_blurb">星历与闰秒预告</string>
     <string name="tool_dual_freq">双频实验</string>
     <string name="tool_dual_freq_blurb">电离层延迟与位移</string>
 

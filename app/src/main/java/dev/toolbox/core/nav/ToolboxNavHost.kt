@@ -64,7 +64,6 @@ import dev.toolbox.feature.irshutter.IrShutterRoute
 import dev.toolbox.feature.level.LevelRoute
 import dev.toolbox.feature.light.LightMeterRoute
 import dev.toolbox.feature.metronome.MetronomeRoute
-import dev.toolbox.feature.navmsg.NavMessageRoute
 import dev.toolbox.feature.nfc.NfcRoute
 import dev.toolbox.feature.noisegen.NoiseGenRoute
 import dev.toolbox.feature.noiserng.NoiseRngRoute
@@ -231,7 +230,6 @@ private fun ToolboxNavGraph(navController: NavHostController, spec: PageTransiti
         composable(Routes.SUN_MOON) { entry -> SunMoonRoute(nav = rememberNavigator(navController, entry)) }
         composable(Routes.SAT_PASS) { entry -> SatPassRoute(nav = rememberNavigator(navController, entry)) }
         composable(Routes.GNSS_TIME) { entry -> GnssTimeRoute(nav = rememberNavigator(navController, entry)) }
-        composable(Routes.NAV_MESSAGE) { entry -> NavMessageRoute(nav = rememberNavigator(navController, entry)) }
         composable(Routes.DUAL_FREQ) { entry -> DualFreqRoute(nav = rememberNavigator(navController, entry)) }
 
         // 射频
