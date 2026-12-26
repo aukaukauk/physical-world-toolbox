@@ -38,18 +38,16 @@
         tools:targetApi="s" />
     <!-- 节拍器的振动。安装时就给的普通权限 -->
     <uses-permission android:name="android.permission.VIBRATE" />
-    <!-- 蓝牙测距、蓝牙键鼠、信标这类要连接或当外设的页面用：Android 12 起的运行时权限（「附近设备」一组），只在这些页申请；
+    <!-- 蓝牙测距、蓝牙键鼠这类要连接或当外设的页面用：Android 12 起的运行时权限（「附近设备」一组），只在这些页申请；
          蓝牙扫描页和蓝牙数据源不申请它。更低的系统不认识它，连接靠上面安装时就给的 BLUETOOTH -->
     <uses-permission android:name="android.permission.BLUETOOTH_CONNECT" />
-    <!-- UWB 测距：Android 12 起的运行时权限（「附近设备」一组），只在 UWB 页申请。更低的系统不认识它，没有影响 -->
-    <uses-permission android:name="android.permission.UWB_RANGING" />
     <!-- Wi-Fi RTT 测距：Android 13 起 WifiRttManager.startRanging 要它（运行时权限，「附近设备」一组），只在测距页申请。
          测距就是在推断位置，所以不写 neverForLocation：各版本另外都要精确位置（上面已声明，不加 maxSdkVersion）。
          别的页面读 Wi-Fi 扫描结果仍然只靠精确位置，不受它影响 -->
     <uses-permission
         android:name="android.permission.NEARBY_WIFI_DEVICES"
         tools:targetApi="tiramisu" />
-    <!-- 发 BLE 广播：信标发射、BLE 传感器、蓝牙键鼠的「可被发现」、蓝牙测距的响应方。Android 12 起的运行时权限
+    <!-- 发 BLE 广播：蓝牙键鼠的「可被发现」、蓝牙测距的响应方。Android 12 起的运行时权限
          （「附近设备」一组），只在这几个页面申请。更低的系统靠上面安装时就给的 BLUETOOTH_ADMIN -->
     <uses-permission
         android:name="android.permission.BLUETOOTH_ADVERTISE"
@@ -87,7 +85,6 @@
     <uses-feature android:name="android.hardware.camera.flash" android:required="false" />
     <!-- USB 工具：主机模式（OTG）。没有的手机也能装，工具显示本机不支持 -->
     <uses-feature android:name="android.hardware.usb.host" android:required="false" />
-    <uses-feature android:name="android.hardware.uwb" android:required="false" />
     <uses-feature android:name="android.hardware.bluetooth_le.channel_sounding" android:required="false" />
 
     <!-- enableOnBackInvokedCallback="false"：不用预测性返回，只用系统的返回手势。手势进行中只有系统自己的返回箭头，

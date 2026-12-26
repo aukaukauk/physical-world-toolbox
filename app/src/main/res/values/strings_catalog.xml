@@ -30,11 +30,9 @@
     <string name="section_note_other_handy">AR 测量需要相机权限</string>
     <string name="section_gnss_signal">卫星信号</string>
     <string name="section_cell_wifi">蜂窝与 Wi-Fi</string>
-    <string name="section_bt_nearby">蓝牙 · 周围设备</string>
-    <string name="section_bt_peripheral">蓝牙 · 手机当外设</string>
+    <string name="section_bluetooth">蓝牙</string>
     <string name="section_nfc">NFC</string>
-    <string name="section_note_bt_nearby">需要附近设备或定位权限</string>
-    <string name="section_note_bt_peripheral">需要附近设备权限</string>
+    <string name="section_note_bluetooth">需要附近设备或定位权限</string>
     <string name="section_note_wireless_ranging">需要附近设备或定位权限</string>
     <!-- 「9 个工具 · 6 个测量，3 个发出」：总数，后面跟各栏的「a 个X」用「，」连接 -->
     <string name="catalog_tool_count">%1$d 个工具</string>
@@ -320,12 +318,6 @@
     <string name="tool_tracker_radar_blurb">附近的 AirTag 类跟踪器</string>
     <string name="tool_bt_classic">经典蓝牙</string>
     <string name="tool_bt_classic_blurb">周围的车机和音箱</string>
-    <string name="tool_drone_id">无人机识别</string>
-    <string name="tool_drone_id_blurb">无人机的位置和高度</string>
-    <string name="tool_ble_beacon">信标发射</string>
-    <string name="tool_ble_beacon_blurb">iBeacon 等信标广播</string>
-    <string name="tool_ble_sensor">BLE 传感器</string>
-    <string name="tool_ble_sensor_blurb">向别的设备广播读数</string>
     <string name="tool_bluetooth_hid">蓝牙键鼠</string>
     <string name="tool_bluetooth_hid_blurb">翻页笔与空中鼠标</string>
     <string name="tool_tag_emulator">标签模拟</string>
@@ -341,8 +333,6 @@
     <string name="tool_wifi_rtt">Wi-Fi RTT 测距</string>
     <!-- 新稿里这张卡只有标签，没有说明 -->
     <string name="tool_wifi_rtt_blurb">到路由器的距离</string>
-    <string name="tool_uwb_ranging">UWB 测距</string>
-    <string name="tool_uwb_ranging_blurb">距离与方位角</string>
     <string name="tool_ble_cs_ranging">蓝牙测距</string>
     <string name="tool_ble_cs_ranging_blurb">到蓝牙设备的距离</string>
 

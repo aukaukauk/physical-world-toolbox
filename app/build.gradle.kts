@@ -126,8 +126,7 @@ dependencies {
     implementation(libs.androidx.camera.lifecycle)
     implementation(libs.androidx.camera.view)
 
-    // UWB 测距（经 Google Play 服务）和 AR 测量（ARCore）。两个工具在没有对应硬件 / 服务的手机上显示「本机不支持」
-    implementation(libs.androidx.core.uwb)
+    // AR 测量（ARCore）。没有对应硬件 / 服务的手机上显示「本机不支持」
     implementation(libs.google.arcore)
 
     // 条码生成、二维码传输：二维码和一维码的编码、解码。只用 core，不引入 android 扩展包

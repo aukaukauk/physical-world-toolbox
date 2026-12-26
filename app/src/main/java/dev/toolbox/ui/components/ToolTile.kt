@@ -249,7 +249,7 @@ private fun ToolTilePreview() {
             { ToolTile("AR 测量", "距离、面积", {}, wide = it) },
             { ToolTile("Wi-Fi RTT 测距", "到路由器的距离", {}, wide = it) },
             { ToolTile("频闪检测", "灯和屏幕的 PWM", {}, status = ToolTileStatus.Todo, statusLabel = "待做", wide = it) },
-            { ToolTile("UWB 测距", "要对端设备", {}, status = ToolTileStatus.Unsupported, statusLabel = "本机不支持", wide = it) },
+            { ToolTile("蓝牙测距", "到蓝牙设备的距离", {}, status = ToolTileStatus.Unsupported, statusLabel = "本机不支持", wide = it) },
             { ToolTile("节拍器", "声音或振动", {}, status = ToolTileStatus.Todo, statusLabel = "待做", wide = it) },
         )
         Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(ToolboxDimens.TileGap)) {

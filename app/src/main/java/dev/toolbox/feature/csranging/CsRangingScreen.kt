@@ -56,7 +56,6 @@ import dev.toolbox.core.permission.PermissionUiState
 import dev.toolbox.core.permission.rememberPermissionGate
 import dev.toolbox.core.source.bluetooth.BleScanState
 import dev.toolbox.core.source.bluetooth.macTail
-import dev.toolbox.feature.uwb.UwbFormat
 import dev.toolbox.ui.color
 import dev.toolbox.ui.components.ChipTone
 import dev.toolbox.ui.components.ControlCard
@@ -317,7 +316,7 @@ private fun ReadingPanel(state: CsUiState) {
             StatusChip(stringResource(chipText(state)), tone = if (alert) ChipTone.Alert else ChipTone.Ink)
             Text(stringResource(R.string.csranging_needs_peer), style = typography.sectionLabel, color = category.onContainerSecondary)
         }
-        val distance = UwbFormat.distance(state.session.reading?.meters?.toFloat()) ?: missing
+        val distance = RangeFormat.distance(state.session.reading?.meters?.toFloat()) ?: missing
         val description = stringResource(R.string.csranging_distance_description, distance)
         HeroReading(
             value = distance,
@@ -415,7 +414,7 @@ private fun ReadingCards(state: CsUiState?) {
             size = ReadingCardSize.Small,
             numeric = false,
         )
-        val age = UwbFormat.age(state?.ageNanos)
+        val age = RangeFormat.age(state?.ageNanos)
         ReadingCard(
             label = stringResource(R.string.csranging_age),
             value = age?.let { stringResource(R.string.csranging_age_value, it) } ?: missing,
@@ -424,7 +423,7 @@ private fun ReadingCards(state: CsUiState?) {
         )
         ReadingCard(
             label = stringResource(R.string.csranging_rate),
-            value = UwbFormat.rate(state?.rateHz)?.let { stringResource(R.string.csranging_rate_value, it) } ?: missing,
+            value = RangeFormat.rate(state?.rateHz)?.let { stringResource(R.string.csranging_rate_value, it) } ?: missing,
             size = ReadingCardSize.Small,
         )
     }

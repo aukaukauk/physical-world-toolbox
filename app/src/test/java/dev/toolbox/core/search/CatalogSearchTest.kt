@@ -38,7 +38,7 @@ class CatalogSearchTest {
 
     @Test
     fun catalogIdsNamesAndAliasesCoverEveryEnum() {
-        assertEquals(69, ToolId.entries.size)
+        assertEquals(65, ToolId.entries.size)
         assertEquals(ToolId.entries.size + DataSourceId.entries.size, entries.size)
         assertEquals(ToolId.entries.map { "tool:${it.name}" }.toSet(), entries.take(ToolCatalog.all.size).map { it.id }.toSet())
         assertEquals(DataSourceId.entries.map { "source:${it.name}" }, entries.drop(ToolCatalog.all.size).map { it.id })
@@ -141,14 +141,14 @@ class CatalogSearchTest {
     }
 
     @Test
-    fun rangingFindsAllFourRangingTools() {
+    fun rangingFindsAllThreeRangingTools() {
         val ranging = setOf(
-            "tool:WIFI_RTT", "tool:UWB_RANGING", "tool:BLE_CS_RANGING", "tool:AR_MEASURE",
+            "tool:WIFI_RTT", "tool:BLE_CS_RANGING", "tool:AR_MEASURE",
         )
         for (query in listOf("测距", "ceju")) {
             val ids = index.search(query).map { it.entry.id }
             assertEquals(query, ranging, ids.filter { it in ranging }.toSet())
-            // 四个都排在最前面，不被说明里偶然带「测距」的条目挤下去
+            // 三个都排在最前面，不被说明里偶然带「测距」的条目挤下去
             assertEquals(query, ranging, ids.take(ranging.size).toSet())
         }
     }

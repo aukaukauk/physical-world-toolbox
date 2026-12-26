@@ -59,7 +59,6 @@
     <string name="blescan_tr_label_measured_power">1\u00A0米处信号</string>
     <string name="blescan_tr_label_network">网络编号</string>
     <string name="blescan_tr_label_data">数据</string>
-    <string name="blescan_tr_label_details">详细内容</string>
     <!-- 列表行里耳机电量用的短标签 -->
     <string name="blescan_tr_row_left">左</string>
     <string name="blescan_tr_row_right">右</string>
@@ -81,7 +80,6 @@
     <string name="blescan_tr_battery_low">低</string>
     <string name="blescan_tr_battery_critical">很低</string>
     <string name="blescan_tr_needs_network">要联网查，这里不联网</string>
-    <string name="blescan_tr_see_drone_id">到「无人机识别」里看</string>
 
     <string name="blescan_tr_percent">%1$d%%</string>
     <string name="blescan_tr_charging">%1$s，充电中</string>

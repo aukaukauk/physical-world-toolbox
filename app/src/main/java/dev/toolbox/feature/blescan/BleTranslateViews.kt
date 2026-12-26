@@ -128,7 +128,6 @@ internal fun labelRes(label: FactLabel): Int = when (label) {
     FactLabel.MEASURED_POWER -> R.string.blescan_tr_label_measured_power
     FactLabel.NETWORK_ID -> R.string.blescan_tr_label_network
     FactLabel.DATA -> R.string.blescan_tr_label_data
-    FactLabel.DETAILS -> R.string.blescan_tr_label_details
     FactLabel.BROADCAST_NAME -> R.string.blescan_aura_name
     FactLabel.ENCRYPTED -> R.string.blescan_aura_encrypted
     FactLabel.QUALITY -> R.string.blescan_aura_quality
@@ -165,7 +164,6 @@ internal fun codeRes(code: ValueCode): Int = when (code) {
     ValueCode.BATTERY_LOW -> R.string.blescan_tr_battery_low
     ValueCode.BATTERY_CRITICAL -> R.string.blescan_tr_battery_critical
     ValueCode.NEEDS_NETWORK -> R.string.blescan_tr_needs_network
-    ValueCode.SEE_DRONE_ID -> R.string.blescan_tr_see_drone_id
     ValueCode.UNKNOWN -> R.string.blescan_tr_unknown
     ValueCode.QUALITY_STANDARD -> R.string.blescan_aura_quality_standard
     ValueCode.QUALITY_HIGH -> R.string.blescan_aura_quality_high

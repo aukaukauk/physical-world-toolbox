@@ -264,14 +264,14 @@ internal fun eddystoneUrl(d: BleBytes): String? {
 
 private const val REMOTE_ID_APP_CODE = 0x0D
 
-/** 无人机 Remote ID（服务数据 0xFFFA、`[0]` 是 0x0D）：只认出来，内容在「无人机识别」里看。 */
+/** 无人机 Remote ID（服务数据 0xFFFA、`[0]` 是 0x0D）：只认出来，内容不解。 */
 internal fun remoteId(d: BleBytes): BleTranslation? {
     if (d.isEmpty() || d[0] != REMOTE_ID_APP_CODE) return null
     return BleTranslation(
         BleKind.REMOTE_ID,
         "无人机 Remote ID",
         BleOrigin.DRONE_ID,
-        listOf(BleFact(FactLabel.DETAILS, FactValue.Code(ValueCode.SEE_DRONE_ID))),
+        emptyList(),
     )
 }
 

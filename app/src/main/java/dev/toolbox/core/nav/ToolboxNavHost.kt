@@ -28,10 +28,8 @@ import dev.toolbox.feature.audiocheck.AudioCheckRoute
 import dev.toolbox.feature.bankcard.BankCardRoute
 import dev.toolbox.feature.barcode.BarcodeRoute
 import dev.toolbox.feature.battery.BatteryRoute
-import dev.toolbox.feature.beacon.BeaconRoute
 import dev.toolbox.feature.blefinder.BleFinderRoute
 import dev.toolbox.feature.blescan.BleScanRoute
-import dev.toolbox.feature.blesensor.BleSensorRoute
 import dev.toolbox.feature.btclassic.BtClassicRoute
 import dev.toolbox.feature.category.CategoryRoute
 import dev.toolbox.feature.checkup.CheckupRoute
@@ -45,7 +43,6 @@ import dev.toolbox.feature.compass.CompassRoute
 import dev.toolbox.feature.csranging.CsRangingRoute
 import dev.toolbox.feature.datasource.DataSourceRoute
 import dev.toolbox.feature.dice.DiceRoute
-import dev.toolbox.feature.droneid.DroneIdRoute
 import dev.toolbox.feature.dtmf.DtmfRoute
 import dev.toolbox.feature.dualfreq.DualFreqRoute
 import dev.toolbox.feature.exposure.ExposureRoute
@@ -91,7 +88,6 @@ import dev.toolbox.feature.tonegen.ToneGenRoute
 import dev.toolbox.feature.torch.TorchRoute
 import dev.toolbox.feature.trackers.TrackersRoute
 import dev.toolbox.feature.usb.UsbRoute
-import dev.toolbox.feature.uwb.UwbRoute
 import dev.toolbox.feature.vibration.VibrationRoute
 import dev.toolbox.feature.voice.VoiceRoute
 import dev.toolbox.feature.wifisignal.WifiSignalRoute
@@ -241,9 +237,6 @@ private fun ToolboxNavGraph(navController: NavHostController, spec: PageTransiti
         }
         composable(Routes.TRACKER_RADAR) { entry -> TrackersRoute(nav = rememberNavigator(navController, entry)) }
         composable(Routes.BT_CLASSIC) { entry -> BtClassicRoute(nav = rememberNavigator(navController, entry)) }
-        composable(Routes.DRONE_ID) { entry -> DroneIdRoute(nav = rememberNavigator(navController, entry)) }
-        composable(Routes.BLE_BEACON) { entry -> BeaconRoute(nav = rememberNavigator(navController, entry)) }
-        composable(Routes.BLE_SENSOR) { entry -> BleSensorRoute(nav = rememberNavigator(navController, entry)) }
         composable(Routes.BLUETOOTH_HID) { entry -> HidRoute(nav = rememberNavigator(navController, entry)) }
         composable(Routes.TAG_EMULATOR) { entry -> TagEmuRoute(nav = rememberNavigator(navController, entry)) }
         composable(Routes.READER_PROBE) { entry -> ReaderProbeRoute(nav = rememberNavigator(navController, entry)) }
@@ -251,7 +244,6 @@ private fun ToolboxNavGraph(navController: NavHostController, spec: PageTransiti
         composable(Routes.PASSPORT) { entry -> PassportRoute(nav = rememberNavigator(navController, entry)) }
         composable(Routes.IR_SHUTTER) { entry -> IrShutterRoute(nav = rememberNavigator(navController, entry)) }
         composable(Routes.WIFI_RTT) { entry -> WifiRttRoute(nav = rememberNavigator(navController, entry)) }
-        composable(Routes.UWB) { entry -> UwbRoute(nav = rememberNavigator(navController, entry)) }
         composable(Routes.BLE_CS_RANGING) { entry -> CsRangingRoute(nav = rememberNavigator(navController, entry)) }
 
         // 综合

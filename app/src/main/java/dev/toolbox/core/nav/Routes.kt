@@ -84,9 +84,6 @@ object Routes {
     const val BLE_FINDER_DEVICE = "tool/ble_finder/{$ARG_ADDRESS}"
     const val TRACKER_RADAR = "tool/tracker_radar"
     const val BT_CLASSIC = "tool/bt_classic"
-    const val DRONE_ID = "tool/drone_id"
-    const val BLE_BEACON = "tool/ble_beacon"
-    const val BLE_SENSOR = "tool/ble_sensor"
     const val BLUETOOTH_HID = "tool/bluetooth_hid"
     const val TAG_EMULATOR = "tool/tag_emulator"
     const val READER_PROBE = "tool/reader_probe"
@@ -94,7 +91,6 @@ object Routes {
     const val PASSPORT = "tool/passport"
     const val IR_SHUTTER = "tool/ir_shutter"
     const val WIFI_RTT = "tool/wifi_rtt"
-    const val UWB = "tool/uwb"
     const val BLE_CS_RANGING = "tool/ble_cs_ranging"
 
     // 综合
@@ -172,7 +168,6 @@ object Routes {
         ToolId.GYRO_ANGLE -> GYRO_ANGLE
         ToolId.AR_MEASURE -> AR_MEASURE
         ToolId.WIFI_RTT -> WIFI_RTT
-        ToolId.UWB_RANGING -> UWB
         ToolId.ALTITUDE_PRESSURE -> ALTITUDE
         ToolId.GPS -> GPS
         ToolId.SPEEDOMETER -> SPEEDOMETER
@@ -199,9 +194,6 @@ object Routes {
         ToolId.BLE_FINDER -> BLE_FINDER
         ToolId.TRACKER_RADAR -> TRACKER_RADAR
         ToolId.BT_CLASSIC -> BT_CLASSIC
-        ToolId.DRONE_ID -> DRONE_ID
-        ToolId.BLE_BEACON -> BLE_BEACON
-        ToolId.BLE_SENSOR -> BLE_SENSOR
         ToolId.BLUETOOTH_HID -> BLUETOOTH_HID
         ToolId.TAG_EMULATOR -> TAG_EMULATOR
         ToolId.READER_PROBE -> READER_PROBE

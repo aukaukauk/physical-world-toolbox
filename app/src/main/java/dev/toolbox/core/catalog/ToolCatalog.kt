@@ -13,7 +13,6 @@ import dev.toolbox.core.catalog.Direction.EMIT
 import dev.toolbox.core.catalog.Direction.MEASURE
 import dev.toolbox.core.permission.AppPermission.ACTIVITY_RECOGNITION
 import dev.toolbox.core.permission.AppPermission.BLE_CS_RANGING
-import dev.toolbox.core.permission.AppPermission.BLUETOOTH_ADVERTISE
 import dev.toolbox.core.permission.AppPermission.BLUETOOTH_CONNECT
 import dev.toolbox.core.permission.AppPermission.BLUETOOTH_PERIPHERAL
 import dev.toolbox.core.permission.AppPermission.CAMERA
@@ -22,7 +21,6 @@ import dev.toolbox.core.permission.AppPermission.LOCATION_PRECISE
 import dev.toolbox.core.permission.AppPermission.MICROPHONE
 import dev.toolbox.core.permission.AppPermission.NEARBY_DEVICES
 import dev.toolbox.core.permission.AppPermission.USB_DEVICE
-import dev.toolbox.core.permission.AppPermission.UWB_RANGING
 import dev.toolbox.core.permission.AppPermission.WIFI_RANGING
 
 /**
@@ -320,26 +318,6 @@ object ToolCatalog {
             requires = listOf(needs(Hardware.BLUETOOTH_CLASSIC)),
         ),
         Tool(
-            ToolId.DRONE_ID, R.string.tool_drone_id, R.string.tool_drone_id_blurb, WIRELESS, M,
-            permissions = setOf(NEARBY_DEVICES),
-            sources = listOf(DataSourceId.BLUETOOTH),
-            requires = listOf(needs(Hardware.BLUETOOTH_LE)),
-            implemented = true,
-        ),
-        Tool(
-            ToolId.BLE_BEACON, R.string.tool_ble_beacon, R.string.tool_ble_beacon_blurb, WIRELESS, E,
-            permissions = setOf(BLUETOOTH_ADVERTISE),
-            requires = listOf(needs(Hardware.BLUETOOTH_LE)),
-            implemented = true,
-        ),
-        Tool(
-            ToolId.BLE_SENSOR, R.string.tool_ble_sensor, R.string.tool_ble_sensor_blurb, WIRELESS, E,
-            permissions = setOf(BLUETOOTH_PERIPHERAL),
-            sources = listOf(DataSourceId.PRESSURE, DataSourceId.LIGHT, DataSourceId.BATTERY),
-            requires = listOf(needs(Hardware.BLUETOOTH_LE), anyOf(Hardware.BAROMETER, Hardware.LIGHT)),
-            implemented = true,
-        ),
-        Tool(
             ToolId.BLUETOOTH_HID, R.string.tool_bluetooth_hid, R.string.tool_bluetooth_hid_blurb, WIRELESS, E,
             permissions = setOf(BLUETOOTH_PERIPHERAL),
             sources = listOf(DataSourceId.GYROSCOPE, DataSourceId.GRAVITY),
@@ -351,12 +329,6 @@ object ToolCatalog {
             permissions = setOf(WIFI_RANGING),
             sources = listOf(DataSourceId.WIFI),
             requires = listOf(needs(Hardware.WIFI_RTT)),
-            implemented = true,
-        ),
-        Tool(
-            ToolId.UWB_RANGING, R.string.tool_uwb_ranging, R.string.tool_uwb_ranging_blurb, WIRELESS, M,
-            permissions = setOf(UWB_RANGING),
-            requires = listOf(needs(Hardware.UWB)),
             implemented = true,
         ),
         Tool(
@@ -542,22 +514,16 @@ object ToolCatalog {
                 ),
             ),
             ToolSection(
-                R.string.section_bt_nearby, R.string.section_note_bt_nearby, null,
+                R.string.section_bluetooth, R.string.section_note_bluetooth, null,
                 listOf(
                     ToolId.BLE_SCAN, ToolId.BLE_FINDER, ToolId.TRACKER_RADAR,
-                    ToolId.BT_CLASSIC, ToolId.DRONE_ID,
-                ),
-            ),
-            ToolSection(
-                R.string.section_bt_peripheral, R.string.section_note_bt_peripheral, null,
-                listOf(
-                    ToolId.BLE_BEACON, ToolId.BLE_SENSOR, ToolId.BLUETOOTH_HID,
+                    ToolId.BT_CLASSIC, ToolId.BLUETOOTH_HID,
                 ),
             ),
             ToolSection(
                 R.string.section_ranging, R.string.section_note_wireless_ranging, null,
                 listOf(
-                    ToolId.WIFI_RTT, ToolId.UWB_RANGING, ToolId.BLE_CS_RANGING,
+                    ToolId.WIFI_RTT, ToolId.BLE_CS_RANGING,
                 ),
             ),
             ToolSection(
