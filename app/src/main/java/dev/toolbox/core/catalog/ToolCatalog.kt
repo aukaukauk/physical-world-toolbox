@@ -258,11 +258,6 @@ object ToolCatalog {
             implemented = true,
         ),
         Tool(
-            ToolId.SAT_PASS, R.string.tool_sat_pass, R.string.tool_sat_pass_blurb, POSITION, M,
-            permissions = setOf(LOCATION_APPROXIMATE),
-            implemented = true,
-        ),
-        Tool(
             ToolId.GNSS_TIME, R.string.tool_gnss_time, R.string.tool_gnss_time_blurb, POSITION, M,
             permissions = setOf(LOCATION_PRECISE),
             sources = listOf(DataSourceId.GNSS_MEASUREMENTS),
@@ -543,7 +538,7 @@ object ToolCatalog {
             ToolSection(
                 R.string.section_note_location, null, null,
                 listOf(
-                    ToolId.GPS, ToolId.SKY_VIEW, ToolId.SPEEDOMETER, ToolId.SAT_PASS,
+                    ToolId.GPS, ToolId.SKY_VIEW, ToolId.SPEEDOMETER,
                 ),
             ),
             ToolSection(

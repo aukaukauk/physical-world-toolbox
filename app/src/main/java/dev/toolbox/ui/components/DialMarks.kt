@@ -13,7 +13,7 @@ import kotlin.math.cos
 import kotlin.math.sin
 
 /*
- * 主读数区里几页共用的图形：一圈刻度、标出「现在在这里」的圆点、空间站和卫星。角度从正右方起、顺时针，和 Canvas 一致。
+ * 主读数区里几页共用的图形：一圈刻度、标出「现在在这里」的圆点、卫星。角度从正右方起、顺时针，和 Canvas 一致。
  */
 
 /** 「现在在这里」：深色圆套白点，和 GPS 地球上、海拔山坡上的标记一样。 */
@@ -45,7 +45,7 @@ fun DrawScope.drawDialTick(colors: ToolboxColors, center: Offset, outer: Float, 
     )
 }
 
-/** 空间站、卫星：深色的舱体，左右各两块白色太阳翼。[tilt] 是顺时针转过的角度，[scale] 为 1 时翼展约 49 dp。 */
+/** 卫星：深色的舱体，左右各两块白色太阳翼。[tilt] 是顺时针转过的角度，[scale] 为 1 时翼展约 49 dp。 */
 fun DrawScope.drawSpacecraft(colors: ToolboxColors, at: Offset, tilt: Float = 0f, scale: Float = 1f, alpha: Float = 1f) = rotate(tilt, at) {
     val u = 1.dp.toPx() * scale
     val wing = Size(7 * u, 26 * u)

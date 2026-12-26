@@ -67,7 +67,6 @@ object Routes {
     const val ALTITUDE = "tool/altitude"
     const val GPS = "tool/gps"
     const val SPEEDOMETER = "tool/speedometer"
-    const val SAT_PASS = "tool/sat_pass"
     const val GNSS_TIME = "tool/gnss_time"
     const val DUAL_FREQ = "tool/dual_freq"
 
@@ -209,7 +208,6 @@ object Routes {
         ToolId.DICE -> DICE
         ToolId.BLE_CS_RANGING -> BLE_CS_RANGING
         ToolId.SEXTANT -> SEXTANT
-        ToolId.SAT_PASS -> SAT_PASS
         ToolId.GNSS_TIME -> GNSS_TIME
         ToolId.DUAL_FREQ -> DUAL_FREQ
         ToolId.CELL_LOG -> CELL_LOG

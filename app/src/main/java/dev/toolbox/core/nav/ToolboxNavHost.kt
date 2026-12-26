@@ -76,7 +76,6 @@ import dev.toolbox.feature.readerprobe.ReaderProbeRoute
 import dev.toolbox.feature.records.RecordDetailRoute
 import dev.toolbox.feature.rtt.WifiRttRoute
 import dev.toolbox.feature.ruler.RulerRoute
-import dev.toolbox.feature.satpass.SatPassRoute
 import dev.toolbox.feature.scope.ScopeRoute
 import dev.toolbox.feature.search.SearchRoute
 import dev.toolbox.feature.sensorlist.SensorListRoute
@@ -224,7 +223,6 @@ private fun ToolboxNavGraph(navController: NavHostController, spec: PageTransiti
         composable(Routes.ALTITUDE) { entry -> AltitudeRoute(nav = rememberNavigator(navController, entry)) }
         composable(Routes.GPS) { entry -> GpsRoute(nav = rememberNavigator(navController, entry)) }
         composable(Routes.SPEEDOMETER) { entry -> SpeedometerRoute(nav = rememberNavigator(navController, entry)) }
-        composable(Routes.SAT_PASS) { entry -> SatPassRoute(nav = rememberNavigator(navController, entry)) }
         composable(Routes.GNSS_TIME) { entry -> GnssTimeRoute(nav = rememberNavigator(navController, entry)) }
         composable(Routes.DUAL_FREQ) { entry -> DualFreqRoute(nav = rememberNavigator(navController, entry)) }
 
