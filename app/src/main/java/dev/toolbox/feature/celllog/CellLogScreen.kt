@@ -59,7 +59,6 @@ import dev.toolbox.core.permission.PermissionUiState
 import dev.toolbox.core.permission.rememberPermissionGate
 import dev.toolbox.core.source.cellular.CellFrequencies
 import dev.toolbox.core.source.cellular.CellRat
-import dev.toolbox.feature.track.TrackFormat
 import dev.toolbox.ui.color
 import dev.toolbox.ui.components.ControlCard
 import dev.toolbox.ui.components.ExpandingBelow
@@ -447,7 +446,7 @@ private fun dbmText(dbm: Int?): String =
 @Composable
 private fun MapCard(state: CellLogUiState, onScope: (MapScope) -> Unit) {
     val colors = ToolboxTheme.colors
-    val grid = TrackFormat.gridStep(state.map.viewport.gridStep)
+    val grid = CellLogGeo.gridStepText(state.map.viewport.gridStep)
     ControlCard(title = stringResource(R.string.celllog_map_title)) {
         OptionGroup(
             labels = listOf(stringResource(R.string.celllog_scope_nearby), stringResource(R.string.celllog_scope_all)),
@@ -630,7 +629,7 @@ private fun DetailContent(detail: CellLogDetail, state: CellLogUiState, onDelete
     val cell = detail.cell
     DetailPanel(detail)
     KeyValueGrid(detailFacts(detail))
-    val grid = TrackFormat.gridStep(detail.map.viewport.gridStep)
+    val grid = CellLogGeo.gridStepText(detail.map.viewport.gridStep)
     ControlCard(title = stringResource(R.string.celllog_detail_where)) {
         if (cell.points.isEmpty()) {
             Text(

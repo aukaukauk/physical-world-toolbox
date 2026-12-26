@@ -1,9 +1,9 @@
 package dev.toolbox.feature.droneid
 
+import dev.toolbox.core.measure.GeoMath
+import dev.toolbox.core.measure.GeoPoint
 import dev.toolbox.core.source.bluetooth.BleScanState
 import dev.toolbox.core.source.bluetooth.BleServiceScan
-import dev.toolbox.feature.track.GeoPoint
-import dev.toolbox.feature.track.TrackMath
 import java.util.Locale
 import kotlin.math.abs
 import kotlin.math.roundToInt
@@ -405,7 +405,7 @@ fun droneOperatorDistance(location: DroneMessage.Location?, system: DroneMessage
     val lon = location.longitude ?: return null
     val opLat = system?.operatorLatitude ?: return null
     val opLon = system.operatorLongitude ?: return null
-    return TrackMath.distanceMeters(GeoPoint(lat, lon), GeoPoint(opLat, opLon))
+    return GeoMath.distanceMeters(GeoPoint(lat, lon), GeoPoint(opLat, opLon))
 }
 
 private fun signed(value: Long): String = if (value < 0) "−${-value}" else value.toString()

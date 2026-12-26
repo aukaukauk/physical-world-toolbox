@@ -257,7 +257,6 @@ object ToolCatalog {
             requires = listOf(needs(Hardware.GNSS)),
             implemented = true,
         ),
-        gnss(ToolId.TRACK, R.string.tool_track, R.string.tool_track_blurb, implemented = true),
         Tool(
             ToolId.SUN_MOON, R.string.tool_sun_moon, R.string.tool_sun_moon_blurb, POSITION, M,
             permissions = setOf(LOCATION_APPROXIMATE),
@@ -549,8 +548,7 @@ object ToolCatalog {
             ToolSection(
                 R.string.section_note_location, null, null,
                 listOf(
-                    ToolId.GPS, ToolId.SKY_VIEW, ToolId.SPEEDOMETER, ToolId.TRACK, ToolId.SUN_MOON,
-                    ToolId.SAT_PASS,
+                    ToolId.GPS, ToolId.SKY_VIEW, ToolId.SPEEDOMETER, ToolId.SUN_MOON, ToolId.SAT_PASS,
                 ),
             ),
             ToolSection(

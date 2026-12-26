@@ -1,15 +1,15 @@
 package dev.toolbox.feature.celllog
 
+import dev.toolbox.core.measure.GeoPoint
 import dev.toolbox.feature.celllog.CellLogFixtures.LAT0
 import dev.toolbox.feature.celllog.CellLogFixtures.LON0
 import dev.toolbox.feature.celllog.CellLogFixtures.north
 import dev.toolbox.feature.celllog.CellLogFixtures.point
-import dev.toolbox.feature.track.GeoPoint
+import kotlin.math.abs
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import kotlin.math.abs
 
 class CellLogGeoTest {
 
@@ -75,5 +75,15 @@ class CellLogGeoTest {
         // 都没有信号值时取最近的
         val unknown = listOf(point(0.0, null, time = 1), point(500.0, null, time = 5))
         assertEquals(5L, CellLogGeo.representative(unknown)!!.timeMillis)
+    }
+
+    @Test
+    fun `grid steps are round numbers`() {
+        assertEquals(20.0, CellLogGeo.gridStep(100.0, 5), 0.0)
+        assertEquals(10.0, CellLogGeo.gridStep(43.0, 5), 0.0)
+        assertEquals(10.0, CellLogGeo.gridStep(50.0, 5), 0.0)
+        assertEquals(5000.0, CellLogGeo.gridStep(12_000.0, 5), 0.0)
+        assertEquals("500 m", CellLogGeo.gridStepText(500.0))
+        assertEquals("2 km", CellLogGeo.gridStepText(2000.0))
     }
 }

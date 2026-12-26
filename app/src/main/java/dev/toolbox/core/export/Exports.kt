@@ -14,7 +14,7 @@ import java.time.format.DateTimeFormatter
 import java.util.Locale
 
 /**
- * 工具导出的一次性文件（GPX 轨迹、WAV、传感器清单……）：先写进缓存目录的 `exports/`，再交给系统分享面板，
+ * 工具导出的一次性文件（WAV、传感器清单……）：先写进缓存目录的 `exports/`，再交给系统分享面板，
  * 或者复制到用户用「保存到…」（`ACTION_CREATE_DOCUMENT`）选的位置。
  *
  * 和录制记录的 CSV 共用一个 FileProvider（清单里的 `<包名>.records`，路径在 `res/xml/record_paths.xml`）。

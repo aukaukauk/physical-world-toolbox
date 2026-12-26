@@ -297,8 +297,6 @@
     <string name="tool_sky_view_blurb">各星座和信噪比</string>
     <string name="tool_speedometer">速度表</string>
     <string name="tool_speedometer_blurb">水平和垂直速度</string>
-    <string name="tool_track">轨迹测量</string>
-    <string name="tool_track_blurb">走一圈量距离和面积</string>
     <string name="tool_sun_moon">太阳 / 月亮</string>
     <string name="tool_sun_moon_blurb">方位与日出日落</string>
     <string name="tool_sat_pass">空间站过境</string>

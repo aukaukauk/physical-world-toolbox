@@ -67,7 +67,6 @@ object Routes {
     const val ALTITUDE = "tool/altitude"
     const val GPS = "tool/gps"
     const val SPEEDOMETER = "tool/speedometer"
-    const val TRACK = "tool/track"
     const val SUN_MOON = "tool/sun_moon"
     const val SAT_PASS = "tool/sat_pass"
     const val GNSS_TIME = "tool/gnss_time"
@@ -193,7 +192,6 @@ object Routes {
         ToolId.ALTITUDE_PRESSURE -> ALTITUDE
         ToolId.GPS -> GPS
         ToolId.SPEEDOMETER -> SPEEDOMETER
-        ToolId.TRACK -> TRACK
         ToolId.SUN_MOON -> SUN_MOON
         ToolId.CELLULAR -> CELL_SIGNAL
         ToolId.WIFI_SIGNAL -> WIFI_SIGNAL
