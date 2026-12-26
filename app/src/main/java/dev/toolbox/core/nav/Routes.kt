@@ -82,7 +82,6 @@ object Routes {
     const val NFC = "tool/nfc"
     const val IR_REMOTE = "tool/ir_remote"
     const val CELL_LOG = "tool/cell_log"
-    const val SIGNAL_MAP = "tool/signal_map"
     const val BLE_FINDER = "tool/ble_finder"
 
     /** 已经选好目标的蓝牙寻物（从蓝牙扫描详情、跟踪器雷达点进来）。参数同 [GATT_DEVICE]：去掉冒号的 MAC 地址，见 [bleFinderDevice]。 */
@@ -211,7 +210,6 @@ object Routes {
         ToolId.GNSS_TIME -> GNSS_TIME
         ToolId.DUAL_FREQ -> DUAL_FREQ
         ToolId.CELL_LOG -> CELL_LOG
-        ToolId.SIGNAL_MAP -> SIGNAL_MAP
         ToolId.BLE_FINDER -> BLE_FINDER
         ToolId.TRACKER_RADAR -> TRACKER_RADAR
         ToolId.BT_CLASSIC -> BT_CLASSIC

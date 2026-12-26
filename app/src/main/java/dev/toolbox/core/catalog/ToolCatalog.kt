@@ -294,11 +294,6 @@ object ToolCatalog {
             implemented = true,
         ),
         Tool(
-            ToolId.SIGNAL_MAP, R.string.tool_signal_map, R.string.tool_signal_map_blurb, WIRELESS, M,
-            sources = listOf(DataSourceId.WIFI, DataSourceId.CELLULAR),
-            requires = listOf(anyOf(Hardware.WIFI, Hardware.TELEPHONY)),
-        ),
-        Tool(
             ToolId.BLE_SCAN, R.string.tool_ble_scan, R.string.tool_ble_scan_blurb, WIRELESS, M,
             permissions = setOf(NEARBY_DEVICES),
             sources = listOf(DataSourceId.BLUETOOTH),
@@ -550,9 +545,9 @@ object ToolCatalog {
         ),
         WIRELESS to listOf(
             ToolSection(
-                R.string.section_cell_wifi, R.string.section_note_cell_wifi, null,
+                R.string.section_cell_wifi, R.string.section_note_location, null,
                 listOf(
-                    ToolId.CELLULAR, ToolId.WIFI_SIGNAL, ToolId.CELL_LOG, ToolId.SIGNAL_MAP,
+                    ToolId.CELLULAR, ToolId.WIFI_SIGNAL, ToolId.CELL_LOG,
                 ),
             ),
             ToolSection(

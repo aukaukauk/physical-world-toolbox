@@ -80,7 +80,6 @@ import dev.toolbox.feature.scope.ScopeRoute
 import dev.toolbox.feature.search.SearchRoute
 import dev.toolbox.feature.sensorlist.SensorListRoute
 import dev.toolbox.feature.sextant.SextantRoute
-import dev.toolbox.feature.signalmap.SignalMapRoute
 import dev.toolbox.feature.sky.SkyViewRoute
 import dev.toolbox.feature.sound.SoundLevelRoute
 import dev.toolbox.feature.spectrum.SpectrumRoute
@@ -241,7 +240,6 @@ private fun ToolboxNavGraph(navController: NavHostController, spec: PageTransiti
         composable(Routes.NFC) { entry -> NfcRoute(nav = rememberNavigator(navController, entry)) }
         composable(Routes.IR_REMOTE) { entry -> IrRemoteRoute(nav = rememberNavigator(navController, entry)) }
         composable(Routes.CELL_LOG) { entry -> CellLogRoute(nav = rememberNavigator(navController, entry)) }
-        composable(Routes.SIGNAL_MAP) { entry -> SignalMapRoute(nav = rememberNavigator(navController, entry)) }
         composable(Routes.BLE_FINDER) { entry -> BleFinderRoute(nav = rememberNavigator(navController, entry), address = null) }
         composable(
             Routes.BLE_FINDER_DEVICE,
