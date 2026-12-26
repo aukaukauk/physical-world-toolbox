@@ -10,6 +10,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.io.ByteArrayInputStream
 import kotlin.math.abs
 
 class SatPassModelTest {
@@ -298,6 +299,7 @@ class SatPassModelTest {
     fun `notices confirm, reject or stay quiet`() {
         assertEquals(HapticKind.CONFIRM, SatPassModel.noticeHaptic(ImportNotice.Loaded(1, 0, 0, null, false)))
         assertEquals(HapticKind.REJECT, SatPassModel.noticeHaptic(ImportNotice.Failed(TleProblem.NoneFound)))
+        assertEquals(HapticKind.REJECT, SatPassModel.noticeHaptic(ImportNotice.DownloadFailed(DownloadFailure.UNREACHABLE)))
         assertEquals(HapticKind.REJECT, SatPassModel.noticeHaptic(ImportNotice.ClipboardEmpty))
         assertEquals(HapticKind.REJECT, SatPassModel.noticeHaptic(ImportNotice.FileUnreadable))
         assertEquals(HapticKind.REJECT, SatPassModel.noticeHaptic(ImportNotice.PickerMissing))
@@ -443,6 +445,92 @@ class SatPassModelTest {
         assertEquals(PassPanel.EXPIRED, SatPassModel.panel(s, permissionReady = true))
         assertEquals(TleAge.EXPIRED, s.elements!!.age)
         assertTrue(s.passes.isEmpty())
+    }
+
+    // ── 下载 ──
+
+    @Test
+    fun `orbit data is downloaded once a day`() {
+        val at = 1_000 * DAY
+        assertTrue(SatPassModel.downloadDue(null, at))
+        assertFalse(SatPassModel.downloadDue(at, at))
+        assertFalse(SatPassModel.downloadDue(at, at + DAY - 1))
+        assertTrue(SatPassModel.downloadDue(at, at + DAY))
+        // 手机时钟往回调过：记下的时刻在将来，不能一直等下去
+        assertTrue(SatPassModel.downloadDue(at, at - minute))
+    }
+
+    @Test
+    fun `right after a download there is nothing newer to fetch`() {
+        val at = 1_000 * DAY
+        assertFalse(SatPassModel.upToDate(null, at))
+        assertTrue(SatPassModel.upToDate(at, at))
+        assertTrue(SatPassModel.upToDate(at, at + 119 * minute))
+        assertFalse(SatPassModel.upToDate(at, at + 120 * minute))
+        assertFalse(SatPassModel.upToDate(at, at - minute))
+    }
+
+    @Test
+    fun `only the stations are kept from the downloaded group`() {
+        // 同一组里还有对接着的飞船：拿一份编号不同的根数当它（校验位跟着改）
+        val l1 = ISS.line1.replaceRange(2, 7, "36086").dropLast(1).let { it + TleParser.checksumOf(it + "0") }
+        val l2 = ISS.line2.replaceRange(2, 7, "36086").dropLast(1).let { it + TleParser.checksumOf(it + "0") }
+        val poisk = "POISK\r\n$l1\r\n$l2\r\n"
+        assertEquals(1, TleParser.parse(poisk).elements.size)
+        val result = SatPassModel.stationsFrom(poisk + ISS.toText())
+        assertEquals(listOf(TleParser.ISS), (result as DownloadResult.Ok).elements.map { it.catalogNumber })
+        assertEquals(DownloadResult.Failed(DownloadFailure.NO_DATA), SatPassModel.stationsFrom(poisk))
+        // 网站也会用一句话代替数据
+        assertEquals(DownloadResult.Failed(DownloadFailure.NO_DATA), SatPassModel.stationsFrom("GP data has not updated"))
+    }
+
+    @Test
+    fun `new elements replace the same satellite and leave the others alone`() {
+        val now = ISS.epochMillis + 2 * DAY
+        val fresh = ISS.copy(epochMillis = ISS.epochMillis + DAY)
+        val hubble = tle(20580)
+        val merged = SatPassModel.merge(listOf(ISS, hubble), listOf(fresh, tle(TleParser.CSS)), now)
+        assertEquals(listOf(fresh, tle(TleParser.CSS), hubble), merged)
+        // 粘贴进来的比手里的还旧：不倒退
+        assertEquals(listOf(fresh), SatPassModel.merge(listOf(fresh), listOf(ISS), now))
+        // 手里已经算不了的顺手丢掉
+        assertEquals(listOf(fresh), SatPassModel.merge(listOf(hubble), listOf(fresh), now + 90 * DAY + 1))
+    }
+
+    @Test
+    fun `while downloading the panel waits instead of reporting missing or old data`() {
+        fun panel(set: ElementSet, forecast: Forecast, now: Long) =
+            SatPassModel.panel(build(elements = set, forecast = forecast, now = now), permissionReady = true)
+        val none = ElementSet(loaded = true)
+        val now = ISS.epochMillis
+        assertEquals(PassPanel.PASS, panel(none.copy(fetch = Fetch.Running), Forecast.None, now))
+        assertEquals(PassPanel.EMPTY, panel(none.copy(fetch = Fetch.Failed(DownloadFailure.UNREACHABLE)), Forecast.None, now))
+        val old = ElementSet(loaded = true, all = listOf(ISS))
+        val later = now + 100 * DAY
+        assertEquals(PassPanel.PASS, panel(old.copy(fetch = Fetch.Running), Forecast.Expired, later))
+        assertEquals(PassPanel.EXPIRED, panel(old.copy(fetch = Fetch.Failed(DownloadFailure.NO_DATA)), Forecast.Expired, later))
+        // 新的到了，预报说的还是上一份
+        val fresh = ElementSet(loaded = true, all = listOf(ISS.copy(epochMillis = later)))
+        assertEquals(PassPanel.PASS, panel(fresh, Forecast.Expired, later))
+    }
+
+    @Test
+    fun `extras can be removed only when a station stays`() {
+        val now = ISS.epochMillis
+        assertFalse(build(now = now).hasExtras)
+        assertTrue(build(elements = ElementSet(loaded = true, all = listOf(ISS, tle(20580))), now = now).hasExtras)
+        assertFalse(build(elements = ElementSet(loaded = true, all = listOf(tle(20580))), now = now).hasExtras)
+    }
+
+    @Test
+    fun `reading stops at the limit`() {
+        val data = ByteArray(10) { it.toByte() }
+        val (all, cut) = ByteArrayInputStream(data).readUpTo(10)
+        assertEquals(10, all.size)
+        assertFalse(cut)
+        val (head, truncated) = ByteArrayInputStream(data).readUpTo(4)
+        assertEquals(listOf<Byte>(0, 1, 2, 3), head.toList())
+        assertTrue(truncated)
     }
 
     // ── 主读数区 ──

@@ -78,8 +78,10 @@ import dev.toolbox.ui.components.PrimaryActionButton
 import dev.toolbox.ui.components.ReadingCardRow
 import dev.toolbox.ui.components.ReadingTile
 import dev.toolbox.ui.components.ScrollingOptionGroup
+import dev.toolbox.ui.components.SecondaryActionButton
 import dev.toolbox.ui.components.SegmentedToggle
 import dev.toolbox.ui.components.SheetButton
+import dev.toolbox.ui.components.ToolActionRow
 import dev.toolbox.ui.components.ToolScaffold
 import dev.toolbox.ui.components.ToolSheet
 import dev.toolbox.ui.components.drawSpacecraft
@@ -108,6 +110,7 @@ fun SatPassRoute(nav: AppNavigator) {
         SatPassViewModel(
             location = it.sources.location,
             store = PreferencesTleStore(app),
+            download = CelesTrakDownload(),
             rotation = it.sources.sensor(DataSourceId.ROTATION_VECTOR),
             hasCompass = it.hardware.has(Hardware.MAGNETOMETER),
             resolver = app.contentResolver,
@@ -157,7 +160,8 @@ fun SatPassRoute(nav: AppNavigator) {
         onRetry = vm::retryLocation,
         onSelectSatellite = vm::selectSatellite,
         onSelectPass = vm::selectPass,
-        onClear = vm::clear,
+        onUpdate = vm::update,
+        onKeepStations = vm::keepStations,
         onOpenElements = vm::dismissNotice,
     )
     SatPassScreen(state = state, permission = gate.state, actions = actions)
@@ -173,8 +177,11 @@ internal class SatPassActions(
     val onRetry: () -> Unit = {},
     val onSelectSatellite: (Int) -> Unit = {},
     val onSelectPass: (Long) -> Unit = {},
-    val onClear: () -> Unit = {},
-    /** 要打开更新用的卡片了。 */
+    /** 下载最新的轨道数据。 */
+    val onUpdate: () -> Unit = {},
+    /** 去掉自己导入的卫星。 */
+    val onKeepStations: () -> Unit = {},
+    /** 要打开轨道数据卡了。 */
     val onOpenElements: () -> Unit = {},
 )
 
@@ -198,7 +205,7 @@ internal fun SatPassScreen(
     val aim = state.guide?.aim
     val detector = remember { ArrivalDetector() }
     ArrivalHaptic(detector, inside = aim?.aligned == true, beyondExit = aim?.farOff ?: true, origin = "satpass.arrive")
-    // 粘贴、导入的结果：读到了确认一下，出错拒绝一下
+    // 下载、粘贴、导入的结果：读到了确认一下，出错拒绝一下
     // 按显示的那一次（带序号）判变化：同样的提示连着出两次也再给一次
     TransitionHaptic(state.shownNotice, origin = "satpass.import") { _, to -> SatPassModel.noticeHaptic(to?.notice) }
     // 顺利读到新的根数就收起卡片，看上面重新算出来的过境；有跳过、丢掉的留着让人看完
@@ -213,13 +220,6 @@ internal fun SatPassScreen(
         onInfo = { showInfo = true },
         infoContentDescription = stringResource(R.string.satpass_show_info),
         sectionGap = ToolboxDimens.SectionGapCompact,
-        bottomBar = {
-            PrimaryActionButton(
-                text = stringResource(R.string.satpass_update_elements),
-                onClick = openElements,
-                modifier = Modifier.fillMaxWidth(),
-            )
-        },
         overlay = {
             InfoSheet(
                 visible = showInfo,
@@ -252,15 +252,20 @@ internal fun SatPassScreen(
                     containerColor = category.container,
                 )
                 PassPanel.FAILED -> FailedPanel(actions.onRetry)
-                PassPanel.EMPTY -> MessagePanel(stringResource(R.string.satpass_status_empty))
+                PassPanel.EMPTY -> NoElementsPanel(state.fetch, stringResource(R.string.satpass_status_empty), actions.onUpdate, openElements)
                 PassPanel.UNSUPPORTED -> MessagePanel(stringResource(R.string.satpass_unsupported))
-                PassPanel.EXPIRED -> MessagePanel(stringResource(R.string.satpass_expired))
+                PassPanel.EXPIRED -> NoElementsPanel(state.fetch, stringResource(R.string.satpass_expired), actions.onUpdate, openElements)
                 PassPanel.NO_PASS -> MessagePanel(stringResource(R.string.satpass_no_pass))
                 PassPanel.PASS -> PassScene(state, zone)
             }
         }
         if (state.choices.size > 1) SatelliteChoice(state, actions.onSelectSatellite)
-        if (panel == PassPanel.PASS) PassDetails(state, zone, actions.onSelectPass, onOpenElements = openElements)
+        when (panel) {
+            PassPanel.PASS -> PassDetails(state, zone, actions.onSelectPass, onOpenElements = openElements)
+            // 换别的卫星、更新根数都从这一块进去
+            PassPanel.UNSUPPORTED, PassPanel.NO_PASS -> ElementsTile(state.elements, openElements)
+            else -> Unit
+        }
     }
 }
 
@@ -272,6 +277,29 @@ private fun MessagePanel(text: String) {
     InstrumentPanel(containerColor = Category.POSITION.color.container) {
         Text(text, style = ToolboxTheme.typography.cardTitle, color = ToolboxTheme.colors.ink)
     }
+}
+
+/** 没有根数、或根数太旧算不了：写明为什么没下载成（没下载过时写 [text]），给重试和手动导入。 */
+@Composable
+private fun NoElementsPanel(fetch: Fetch, text: String, onUpdate: () -> Unit, onOpenElements: () -> Unit) {
+    // 点了重试、这一块正在淡出时，照旧写着刚才的原因
+    val failure = rememberLastNonNull((fetch as? Fetch.Failed)?.reason)
+    InstrumentPanel(containerColor = Category.POSITION.color.container, verticalArrangement = Arrangement.spacedBy(18.dp)) {
+        Text(
+            text = failure?.let { stringResource(failureText(it)) } ?: text,
+            style = ToolboxTheme.typography.cardTitle,
+            color = ToolboxTheme.colors.ink,
+        )
+        ToolActionRow(
+            primary = { PrimaryActionButton(text = stringResource(R.string.satpass_retry), onClick = onUpdate) },
+            secondary = { SecondaryActionButton(text = stringResource(R.string.satpass_manual), onClick = onOpenElements) },
+        )
+    }
+}
+
+private fun failureText(reason: DownloadFailure): Int = when (reason) {
+    DownloadFailure.UNREACHABLE -> R.string.satpass_download_unreachable
+    DownloadFailure.NO_DATA -> R.string.satpass_download_no_data
 }
 
 /** 定位没有返回结果：就地说明，给一个重试。 */
@@ -543,7 +571,7 @@ private fun PassDetails(state: SatPassUiState, zone: ZoneId, onSelectPass: (Long
     if (!stale) ElementsTile(state.elements, onOpenElements)
 }
 
-/** 轨道数据有多旧，点一下打开更新用的卡片。 */
+/** 轨道数据有多旧，点一下打开轨道数据卡。 */
 @Composable
 private fun ElementsTile(info: ElementsInfo?, onClick: () -> Unit) {
     ReadingTile(
@@ -736,7 +764,7 @@ private fun kindLabel(kind: PassKind): Int = when (kind) {
 
 // ── 轨道数据卡 ──
 
-/** 底部按钮打开的卡：手里是哪一颗、多旧，粘贴、导入、复制网址、清除，和粘贴、导入的结果。 */
+/** 点「轨道数据」打开的卡：手里是哪一颗、多旧，更新、粘贴、导入、复制网址，和它们的结果。 */
 @Composable
 private fun ElementsSheet(visible: Boolean, onDismiss: () -> Unit, state: SatPassUiState, actions: SatPassActions) {
     val colors = ToolboxTheme.colors
@@ -767,15 +795,26 @@ private fun ElementsSheet(visible: Boolean, onDismiss: () -> Unit, state: SatPas
                 )
             }
         }
-        SheetButton(stringResource(R.string.satpass_paste), actions.onPaste, accent, primary = true, modifier = Modifier.fillMaxWidth())
         Column {
-            Row(Modifier.height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                val half = Modifier.weight(1f).fillMaxHeight()
-                SheetButton(stringResource(R.string.satpass_import), actions.onImport, accent, primary = false, modifier = half)
-                SheetButton(stringResource(R.string.satpass_copy_url), actions.onCopyUrl, accent, primary = false, modifier = half)
-            }
-            val notice = rememberLastNonNull(state.notice)
-            ExpandingBelow(visible = state.notice != null, gap = 10.dp) {
+            val running = state.fetch == Fetch.Running
+            SheetButton(
+                text = stringResource(
+                    when {
+                        running -> R.string.satpass_updating
+                        state.upToDate -> R.string.satpass_up_to_date
+                        else -> R.string.satpass_update
+                    },
+                ),
+                onClick = actions.onUpdate,
+                accentColor = accent,
+                primary = true,
+                enabled = !running && !state.upToDate,
+                modifier = Modifier.fillMaxWidth(),
+            )
+            // 这次操作的结果；没有时写上次自动下载为什么没成
+            val current = state.notice ?: (state.fetch as? Fetch.Failed)?.let { ImportNotice.DownloadFailed(it.reason) }
+            val notice = rememberLastNonNull(current)
+            ExpandingBelow(visible = current != null, gap = 10.dp) {
                 if (notice != null) {
                     Text(
                         text = noticeText(notice),
@@ -786,20 +825,32 @@ private fun ElementsSheet(visible: Boolean, onDismiss: () -> Unit, state: SatPas
                 }
             }
         }
-        SheetButton(
-            text = stringResource(R.string.satpass_clear),
-            onClick = actions.onClear,
-            accentColor = accent,
-            primary = false,
-            enabled = info != null,
-            modifier = Modifier.fillMaxWidth(),
-        )
+        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Row(Modifier.height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                val half = Modifier.weight(1f).fillMaxHeight()
+                SheetButton(stringResource(R.string.satpass_paste), actions.onPaste, accent, primary = false, modifier = half)
+                SheetButton(stringResource(R.string.satpass_import), actions.onImport, accent, primary = false, modifier = half)
+            }
+            Row(Modifier.height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                val half = Modifier.weight(1f).fillMaxHeight()
+                SheetButton(stringResource(R.string.satpass_copy_url), actions.onCopyUrl, accent, primary = false, modifier = half)
+                SheetButton(
+                    text = stringResource(R.string.satpass_keep_stations),
+                    onClick = actions.onKeepStations,
+                    accentColor = accent,
+                    primary = false,
+                    enabled = state.hasExtras,
+                    modifier = half,
+                )
+            }
+        }
     }
 }
 
 @Composable
 private fun ageText(info: ElementsInfo): String {
     if (info.ageDays < 0) return stringResource(R.string.satpass_age_future)
+    if (info.ageDays == 0) return stringResource(R.string.satpass_today)
     return stringResource(
         when (info.age) {
             TleAge.STALE -> R.string.satpass_age_stale
@@ -821,6 +872,7 @@ private fun noticeText(notice: ImportNotice): String = when (notice) {
         if (notice.truncated) append(stringResource(R.string.satpass_loaded_truncated))
     }
     is ImportNotice.Failed -> problemText(notice.problem)
+    is ImportNotice.DownloadFailed -> stringResource(failureText(notice.reason))
     ImportNotice.ClipboardEmpty -> stringResource(R.string.satpass_clipboard_empty)
     ImportNotice.FileUnreadable -> stringResource(R.string.satpass_file_unreadable)
     ImportNotice.PickerMissing -> stringResource(R.string.satpass_picker_missing)
@@ -888,6 +940,22 @@ private fun ElementsSheetPreviewFrame(state: SatPassUiState) {
 @Composable
 private fun SatPassEmptyPreview() = SatPassPreviewFrame(SatPassUiState(loaded = true, place = PlaceState.Located(PREVIEW_LAT, PREVIEW_LON)))
 
+@Preview(name = "连不上数据网站", widthDp = 390, heightDp = 844)
+@Composable
+private fun SatPassOfflinePreview() = SatPassPreviewFrame(
+    SatPassUiState(
+        loaded = true,
+        place = PlaceState.Located(PREVIEW_LAT, PREVIEW_LON),
+        fetch = Fetch.Failed(DownloadFailure.UNREACHABLE),
+    ),
+)
+
+@Preview(name = "第一次打开 · 正在下载", widthDp = 390, heightDp = 1000)
+@Composable
+private fun SatPassDownloadingPreview() = SatPassPreviewFrame(
+    SatPassUiState(loaded = true, place = PlaceState.Located(PREVIEW_LAT, PREVIEW_LON), fetch = Fetch.Running),
+)
+
 @Preview(name = "未授权", widthDp = 390, heightDp = 844)
 @Composable
 private fun SatPassNoPermissionPreview() = SatPassPreviewFrame(
@@ -939,6 +1007,10 @@ private fun SatPassNonePreview() = SatPassPreviewFrame(
 @Preview(name = "轨道数据卡", widthDp = 390, heightDp = 844)
 @Composable
 private fun SatPassSheetPreview() = ElementsSheetPreviewFrame(previewState(PREVIEW_RISE + 20 * PREVIEW_DAY))
+
+@Preview(name = "轨道数据卡 · 刚更新过", widthDp = 390, heightDp = 844)
+@Composable
+private fun SatPassFreshSheetPreview() = ElementsSheetPreviewFrame(previewState(PREVIEW_RISE - 3_600_000L).copy(upToDate = true))
 
 @Preview(name = "轨道数据卡 · 解析出错", widthDp = 390, heightDp = 844)
 @Composable

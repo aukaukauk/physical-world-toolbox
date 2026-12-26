@@ -6,7 +6,7 @@
     <string name="irremote_close_info">关闭说明卡</string>
     <string name="irremote_info_does">用手机的红外发射头发遥控信号。两种用法：「手动」选协议填地址和命令，或者粘贴一段 Pronto 码，填好可以「保存」进文件；「文件」导入遥控器文件（Flipper 的 .ir、IRDB 的 .csv），打开后点键就发，「编辑」里能改文件名、改键名、删键。底栏的「复制」把上面画的信号写成 Pronto 码复制下来。</string>
     <string name="irremote_info_range">正对设备，几米以内。载波要落在本机发射头公布的频段里，单个信号不能超过 2\u00A0秒。</string>
-    <string name="irremote_info_caution">只能发不能收：手机没有红外接收头，不能「学习」原来的遥控器。应用不联网，也不自带码库；各家码库的许可不同，使用前自行确认，只在自己的设备上用。点一下发一次，按住不会连发。</string>
+    <string name="irremote_info_caution">只能发不能收：手机没有红外接收头，不能「学习」原来的遥控器。应用不自带码库；各家码库的许可不同，使用前自行确认，只在自己的设备上用。点一下发一次，按住不会连发。</string>
     <string name="irremote_info_failure">手机没有红外头；导入文件里的协议这一版不会发；协议、地址或命令填得不对；载波不在本机频段；没有对准、太远、隔着东西；阳光直射接收窗。空调那种每次发整套状态的码，导入后能原样发，但改不了温度。</string>
 
     <string-array name="irremote_modes">

@@ -4,6 +4,9 @@
 
     <!-- 只在用到的工具里申请；不申请后台定位 -->
     <uses-permission android:name="android.permission.NFC" />
+    <!-- 只有空间站过境用：下载国际空间站和天宫的公开轨道数据（TleDownload.kt）。安装时就给的普通权限。
+         别的工具都不联网；联网的代码只许在那一个文件里，由 ArchitectureRulesTest 检查 -->
+    <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.TRANSMIT_IR" />
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
     <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
