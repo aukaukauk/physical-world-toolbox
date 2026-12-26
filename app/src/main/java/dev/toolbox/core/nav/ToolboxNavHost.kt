@@ -28,10 +28,8 @@ import dev.toolbox.feature.audiocheck.AudioCheckRoute
 import dev.toolbox.feature.bankcard.BankCardRoute
 import dev.toolbox.feature.barcode.BarcodeRoute
 import dev.toolbox.feature.battery.BatteryRoute
-import dev.toolbox.feature.beacon.BeaconRoute
 import dev.toolbox.feature.blefinder.BleFinderRoute
 import dev.toolbox.feature.blescan.BleScanRoute
-import dev.toolbox.feature.blesensor.BleSensorRoute
 import dev.toolbox.feature.btclassic.BtClassicRoute
 import dev.toolbox.feature.category.CategoryRoute
 import dev.toolbox.feature.checkup.CheckupRoute
@@ -45,12 +43,10 @@ import dev.toolbox.feature.compass.CompassRoute
 import dev.toolbox.feature.csranging.CsRangingRoute
 import dev.toolbox.feature.datasource.DataSourceRoute
 import dev.toolbox.feature.dice.DiceRoute
-import dev.toolbox.feature.droneid.DroneIdRoute
 import dev.toolbox.feature.dtmf.DtmfRoute
 import dev.toolbox.feature.dualfreq.DualFreqRoute
 import dev.toolbox.feature.exposure.ExposureRoute
 import dev.toolbox.feature.flicker.FlickerRoute
-import dev.toolbox.feature.gatt.GattRoute
 import dev.toolbox.feature.gmeter.GMeterRoute
 import dev.toolbox.feature.gnsstime.GnssTimeRoute
 import dev.toolbox.feature.gps.GpsRoute
@@ -76,12 +72,10 @@ import dev.toolbox.feature.readerprobe.ReaderProbeRoute
 import dev.toolbox.feature.records.RecordDetailRoute
 import dev.toolbox.feature.rtt.WifiRttRoute
 import dev.toolbox.feature.ruler.RulerRoute
-import dev.toolbox.feature.satpass.SatPassRoute
 import dev.toolbox.feature.scope.ScopeRoute
 import dev.toolbox.feature.search.SearchRoute
 import dev.toolbox.feature.sensorlist.SensorListRoute
 import dev.toolbox.feature.sextant.SextantRoute
-import dev.toolbox.feature.signalmap.SignalMapRoute
 import dev.toolbox.feature.sky.SkyViewRoute
 import dev.toolbox.feature.sound.SoundLevelRoute
 import dev.toolbox.feature.spectrum.SpectrumRoute
@@ -94,7 +88,6 @@ import dev.toolbox.feature.tonegen.ToneGenRoute
 import dev.toolbox.feature.torch.TorchRoute
 import dev.toolbox.feature.trackers.TrackersRoute
 import dev.toolbox.feature.usb.UsbRoute
-import dev.toolbox.feature.uwb.UwbRoute
 import dev.toolbox.feature.vibration.VibrationRoute
 import dev.toolbox.feature.voice.VoiceRoute
 import dev.toolbox.feature.wifisignal.WifiSignalRoute
@@ -224,7 +217,6 @@ private fun ToolboxNavGraph(navController: NavHostController, spec: PageTransiti
         composable(Routes.ALTITUDE) { entry -> AltitudeRoute(nav = rememberNavigator(navController, entry)) }
         composable(Routes.GPS) { entry -> GpsRoute(nav = rememberNavigator(navController, entry)) }
         composable(Routes.SPEEDOMETER) { entry -> SpeedometerRoute(nav = rememberNavigator(navController, entry)) }
-        composable(Routes.SAT_PASS) { entry -> SatPassRoute(nav = rememberNavigator(navController, entry)) }
         composable(Routes.GNSS_TIME) { entry -> GnssTimeRoute(nav = rememberNavigator(navController, entry)) }
         composable(Routes.DUAL_FREQ) { entry -> DualFreqRoute(nav = rememberNavigator(navController, entry)) }
 
@@ -232,31 +224,19 @@ private fun ToolboxNavGraph(navController: NavHostController, spec: PageTransiti
         composable(Routes.CELL_SIGNAL) { entry -> CellSignalRoute(nav = rememberNavigator(navController, entry)) }
         composable(Routes.WIFI_SIGNAL) { entry -> WifiSignalRoute(nav = rememberNavigator(navController, entry)) }
         composable(Routes.BLE_SCAN) { entry -> BleScanRoute(nav = rememberNavigator(navController, entry)) }
-        composable(Routes.GATT) { entry -> GattRoute(nav = rememberNavigator(navController, entry), address = null) }
-        composable(
-            Routes.GATT_DEVICE,
-            arguments = listOf(navArgument(Routes.ARG_ADDRESS) { type = NavType.StringType }),
-        ) { entry ->
-            val address = Routes.parseGattAddress(entry.arguments?.getString(Routes.ARG_ADDRESS))
-            if (address != null) GattRoute(nav = rememberNavigator(navController, entry), address = address)
-        }
         composable(Routes.NFC) { entry -> NfcRoute(nav = rememberNavigator(navController, entry)) }
         composable(Routes.IR_REMOTE) { entry -> IrRemoteRoute(nav = rememberNavigator(navController, entry)) }
         composable(Routes.CELL_LOG) { entry -> CellLogRoute(nav = rememberNavigator(navController, entry)) }
-        composable(Routes.SIGNAL_MAP) { entry -> SignalMapRoute(nav = rememberNavigator(navController, entry)) }
         composable(Routes.BLE_FINDER) { entry -> BleFinderRoute(nav = rememberNavigator(navController, entry), address = null) }
         composable(
             Routes.BLE_FINDER_DEVICE,
             arguments = listOf(navArgument(Routes.ARG_ADDRESS) { type = NavType.StringType }),
         ) { entry ->
-            val address = Routes.parseGattAddress(entry.arguments?.getString(Routes.ARG_ADDRESS))
+            val address = Routes.parseAddress(entry.arguments?.getString(Routes.ARG_ADDRESS))
             if (address != null) BleFinderRoute(nav = rememberNavigator(navController, entry), address = address)
         }
         composable(Routes.TRACKER_RADAR) { entry -> TrackersRoute(nav = rememberNavigator(navController, entry)) }
         composable(Routes.BT_CLASSIC) { entry -> BtClassicRoute(nav = rememberNavigator(navController, entry)) }
-        composable(Routes.DRONE_ID) { entry -> DroneIdRoute(nav = rememberNavigator(navController, entry)) }
-        composable(Routes.BLE_BEACON) { entry -> BeaconRoute(nav = rememberNavigator(navController, entry)) }
-        composable(Routes.BLE_SENSOR) { entry -> BleSensorRoute(nav = rememberNavigator(navController, entry)) }
         composable(Routes.BLUETOOTH_HID) { entry -> HidRoute(nav = rememberNavigator(navController, entry)) }
         composable(Routes.TAG_EMULATOR) { entry -> TagEmuRoute(nav = rememberNavigator(navController, entry)) }
         composable(Routes.READER_PROBE) { entry -> ReaderProbeRoute(nav = rememberNavigator(navController, entry)) }
@@ -264,7 +244,6 @@ private fun ToolboxNavGraph(navController: NavHostController, spec: PageTransiti
         composable(Routes.PASSPORT) { entry -> PassportRoute(nav = rememberNavigator(navController, entry)) }
         composable(Routes.IR_SHUTTER) { entry -> IrShutterRoute(nav = rememberNavigator(navController, entry)) }
         composable(Routes.WIFI_RTT) { entry -> WifiRttRoute(nav = rememberNavigator(navController, entry)) }
-        composable(Routes.UWB) { entry -> UwbRoute(nav = rememberNavigator(navController, entry)) }
         composable(Routes.BLE_CS_RANGING) { entry -> CsRangingRoute(nav = rememberNavigator(navController, entry)) }
 
         // 综合

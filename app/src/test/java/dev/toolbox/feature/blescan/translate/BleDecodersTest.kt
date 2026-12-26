@@ -169,7 +169,7 @@ class BleDecodersTest {
     fun `remote id exposure and test adverts`() {
         val drone = remoteId(bytes(0x0D, 0x01, 0x02))
         assertEquals(BleKind.REMOTE_ID, drone!!.kind)
-        assertEquals(FactValue.Code(ValueCode.SEE_DRONE_ID), facts(drone)[FactLabel.DETAILS])
+        assertTrue(drone.facts.isEmpty())
         assertNull(remoteId(bytes(0x0C)))
         assertNull(remoteId(bytes()))
         assertEquals(BleKind.EXPOSURE, exposureNotification().kind)

@@ -10,7 +10,7 @@ import dev.toolbox.core.gatt.gattPermissions
 /**
  * 工具可以声明的权限。工具目录用它显示「所需权限」；[rememberPermissionGate] 负责申请。
  *
- * 清单里声明了麦克风、定位、相机、附近设备（蓝牙扫描、UWB 测距、发蓝牙广播、蓝牙测距）、身体活动
+ * 清单里声明了麦克风、定位、相机、附近设备（蓝牙扫描、发蓝牙广播、蓝牙测距）、身体活动
  * （[supportedInThisVersion]）。其余几项只用于目录展示，做到对应工具时再进清单、再接入申请流程。
  *
  * @property manifestPermissions 申请时一起提交给系统的权限。空表示不是运行时权限（例如 USB 按设备授权）。
@@ -57,7 +57,6 @@ enum class AppPermission(
      * - Android 10、11：系统规定扫描蓝牙要精确位置权限，而且系统定位开关要开着（[requiresLocationOn]）；
      *   `BLUETOOTH` / `BLUETOOTH_ADMIN` 是安装时就有的权限（清单里 `maxSdkVersion="30"`）。名称也随之写作「精确位置」，
      *   「去设置」时用户在系统设置里找得到。
-     * UWB 测距单独一项（[UWB_RANGING]）；以后 Wi-Fi 附近设备用到时再按它要的权限拆分。
      */
     NEARBY_DEVICES(
         nearbyDevicesLabel(Build.VERSION.SDK_INT),
@@ -66,30 +65,7 @@ enum class AppPermission(
     ),
 
     /**
-     * UWB 测距：Android 12 起的运行时权限 `UWB_RANGING`，系统设置里归在「附近设备」这一组，名称也写作「附近设备」。
-     * 和蓝牙扫描是两个权限，各自申请、各自记录（拒绝了一个不影响另一个）。不需要定位权限和定位开关。
-     * Android 11 及以下没有 UWB 接口，也没有这个权限（[uwbRangingPermissions] 返回空表，闸门不会弹对话框）；
-     * UWB 页在这些系统上直接显示「系统版本太低」，不用闸门。
-     */
-    UWB_RANGING(
-        R.string.permission_nearby_devices,
-        uwbRangingPermissions(Build.VERSION.SDK_INT),
-        true,
-    ),
-
-    /**
-     * GATT 浏览器的「选设备」：先扫描、再连接。只有 GATT 浏览器用，[NEARBY_DEVICES] 不变。
-     * - Android 12 起：`BLUETOOTH_SCAN` + `BLUETOOTH_CONNECT`，两者同属「附近的设备」权限组，系统只弹一次。
-     * - Android 10、11：连接不是运行时权限；扫描仍要精确位置和系统定位开关（同 [NEARBY_DEVICES]）。
-     */
-    NEARBY_DEVICES_CONNECT(
-        nearbyDevicesLabel(Build.VERSION.SDK_INT),
-        nearbyConnectPermissions(Build.VERSION.SDK_INT),
-        true,
-    ),
-
-    /**
-     * GATT 浏览器带地址直接连一台设备（不扫描）：Android 12 起只要 `BLUETOOTH_CONNECT`。
+     * 经典蓝牙读已配对的设备（不扫描）：Android 12 起只要 `BLUETOOTH_CONNECT`。
      * Android 10、11 不需要运行时权限（安装时的 `BLUETOOTH` 就够），[manifestPermissions] 为空，页面直接放行（见 [gattPermissions]）。
      */
     BLUETOOTH_CONNECT(
@@ -124,17 +100,7 @@ enum class AppPermission(
     ),
 
     /**
-     * 发 BLE 广播（信标发射）：Android 12 起的运行时权限 `BLUETOOTH_ADVERTISE`（「附近设备」一组）。
-     * Android 10、11 靠安装时的 `BLUETOOTH_ADMIN`，[manifestPermissions] 为空，页面直接放行（做法同 [BLUETOOTH_CONNECT]）。
-     */
-    BLUETOOTH_ADVERTISE(
-        R.string.permission_nearby_devices,
-        bluetoothAdvertisePermissions(Build.VERSION.SDK_INT),
-        true,
-    ),
-
-    /**
-     * 手机当蓝牙外设（BLE 传感器、蓝牙键鼠）：发广播或请求「可被发现」，再加上被对方连接。
+     * 手机当蓝牙外设（蓝牙键鼠）：请求「可被发现」，再加上被对方连接。
      * Android 12 起 `BLUETOOTH_ADVERTISE` + `BLUETOOTH_CONNECT`，同属「附近设备」一组，系统只弹一次；更低的系统为空。
      */
     BLUETOOTH_PERIPHERAL(
@@ -162,18 +128,9 @@ enum class AppPermission(
      */
     val requiresLocationOn: Boolean
         get() = isLocation ||
-            ((this == NEARBY_DEVICES || this == NEARBY_DEVICES_CONNECT) && nearbyDevicesNeedLocation(Build.VERSION.SDK_INT)) ||
+            (this == NEARBY_DEVICES && nearbyDevicesNeedLocation(Build.VERSION.SDK_INT)) ||
             this == WIFI_RANGING
 }
-
-/** GATT 浏览器「扫描并连接」在这个系统版本上申请的权限（见 [AppPermission.NEARBY_DEVICES_CONNECT]）。纯函数。 */
-@SuppressLint("InlinedApi")
-fun nearbyConnectPermissions(sdkInt: Int): List<String> =
-    if (sdkInt >= Build.VERSION_CODES.S) {
-        listOf(Manifest.permission.BLUETOOTH_SCAN, Manifest.permission.BLUETOOTH_CONNECT)
-    } else {
-        nearbyDevicesPermissions(sdkInt)
-    }
 
 /**
  * Wi-Fi RTT 测距在这个系统版本上申请哪些权限（见 [AppPermission.WIFI_RANGING]）。纯函数，单元测试覆盖。
@@ -204,14 +161,6 @@ fun nearbyDevicesPermissions(sdkInt: Int): List<String> =
         listOf(Manifest.permission.ACCESS_FINE_LOCATION)
     }
 
-/**
- * UWB 测距在这个系统版本上申请哪些权限（见 [AppPermission.UWB_RANGING]）。纯函数，单元测试覆盖。
- * `UWB_RANGING` 只在 [sdkInt] ≥ 31 时返回，lint 看不出这一层判断，所以压掉 InlinedApi。
- */
-@SuppressLint("InlinedApi")
-fun uwbRangingPermissions(sdkInt: Int): List<String> =
-    if (sdkInt >= Build.VERSION_CODES.S) listOf(Manifest.permission.UWB_RANGING) else emptyList()
-
 /** Android 11 及以下扫描蓝牙要定位权限和定位开关；12 起声明了 neverForLocation 就不用。 */
 fun nearbyDevicesNeedLocation(sdkInt: Int): Boolean = sdkInt < Build.VERSION_CODES.S
 
@@ -219,11 +168,6 @@ fun nearbyDevicesNeedLocation(sdkInt: Int): Boolean = sdkInt < Build.VERSION_COD
 @StringRes
 fun nearbyDevicesLabel(sdkInt: Int): Int =
     if (nearbyDevicesNeedLocation(sdkInt)) R.string.permission_location_precise else R.string.permission_nearby_devices
-
-/** 发 BLE 广播在这个系统版本上申请哪些权限（见 [AppPermission.BLUETOOTH_ADVERTISE]）。纯函数，单元测试覆盖。 */
-@SuppressLint("InlinedApi")
-fun bluetoothAdvertisePermissions(sdkInt: Int): List<String> =
-    if (sdkInt >= Build.VERSION_CODES.S) listOf(Manifest.permission.BLUETOOTH_ADVERTISE) else emptyList()
 
 /** 手机当蓝牙外设在这个系统版本上申请哪些权限（见 [AppPermission.BLUETOOTH_PERIPHERAL]）。 */
 @SuppressLint("InlinedApi")

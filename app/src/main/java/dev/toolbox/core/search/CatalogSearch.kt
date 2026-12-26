@@ -34,7 +34,6 @@ private fun toolAliases(id: ToolId): List<String> = when (id) {
     ToolId.AR_MEASURE -> listOf("实景测量", "测距", "面积", "AR ruler", "ARCore")
     ToolId.GYRO_ANGLE -> listOf("量角器", "夹角", "陀螺仪量角", "gyro protractor", "angle")
     ToolId.WIFI_RTT -> listOf("无线测距", "测距", "往返时间", "WiFi RTT", "802.11mc")
-    ToolId.UWB_RANGING -> listOf("超宽带", "测距", "近距离测距", "UWB ranging")
     ToolId.COMPASS -> listOf("方向", "罗盘", "北", "compass")
     ToolId.GPS -> listOf("定位", "坐标", "经纬度", "卫星", "GPS", "GNSS", "location")
     ToolId.SKY_VIEW -> listOf("星空图", "卫星分布", "sky view", "satellite", "GPS", "GNSS", "干扰", "欺骗", "jamming", "spoofing")
@@ -46,7 +45,6 @@ private fun toolAliases(id: ToolId): List<String> = when (id) {
         "蓝牙设备", "低功耗蓝牙", "BLE scan", "bluetooth scan",
         "广播翻译", "耳机电量", "AirPods", "Fast Pair", "Auracast", "LE Audio", "BTHome",
     )
-    ToolId.GATT_BROWSER -> listOf("蓝牙服务", "蓝牙特征", "GATT browser", "UUID")
     ToolId.NFC -> listOf(
         "近场通信", "交通卡", "读卡", "NDEF", "NFC", "芯片体检", "原厂签名",
         // 交通卡页签认得的卡种。日本的互通卡只列最常用的几个名字；带连字符的另收一个不带的写法，输入时常省掉连字符
@@ -72,17 +70,12 @@ private fun toolAliases(id: ToolId): List<String> = when (id) {
     ToolId.DICE -> listOf("色子", "掷骰子", "抛硬币", "随机数", "摇一摇", "dice", "coin flip", "random", "D20")
     ToolId.BLE_CS_RANGING -> listOf("信道探测", "测距", "Channel Sounding", "CS ranging", "Bluetooth 6")
     ToolId.SEXTANT -> listOf("六分仪", "纬度", "北极星", "天文导航", "sextant", "latitude", "Polaris")
-    ToolId.SAT_PASS -> listOf("国际空间站", "天宫", "卫星过境", "轨道根数", "ISS", "TLE", "satellite pass")
     ToolId.GNSS_TIME -> listOf("对时", "校时", "标准时间", "闰秒", "UTC", "atomic clock", "time sync")
     ToolId.DUAL_FREQ -> listOf("双频", "载波相位", "电离层", "TEC", "L5", "carrier phase", "dual frequency")
     ToolId.CELL_LOG -> listOf("小区收集", "基站足迹", "小区记录", "cell log", "cell tower", "eNB")
-    ToolId.SIGNAL_MAP -> listOf("热力图", "户型图", "信号死角", "heatmap", "site survey", "WiFi heatmap")
     ToolId.BLE_FINDER -> listOf("找耳机", "找手环", "冷热寻物", "防丢器", "BLE finder", "hot cold")
     ToolId.TRACKER_RADAR -> listOf("防跟踪", "追踪器", "定位器", "AirTag", "SmartTag", "Find My", "tracker")
     ToolId.BT_CLASSIC -> listOf("设备类别", "蓝牙发现", "已配对设备", "Bluetooth Classic", "BR/EDR", "CoD", "SDP")
-    ToolId.DRONE_ID -> listOf("运行识别", "遥控识别", "Remote ID", "RID", "Open Drone ID", "drone", "UAV")
-    ToolId.BLE_BEACON -> listOf("蓝牙信标", "广播", "iBeacon", "Eddystone", "beacon", "BLE advertise")
-    ToolId.BLE_SENSOR -> listOf("手机当传感器", "气压广播", "环境传感", "BTHome", "Home Assistant", "GATT server", "ESP32")
     ToolId.BLUETOOTH_HID -> listOf("蓝牙键盘", "蓝牙鼠标", "翻页笔", "遥控快门", "演示", "HID", "keyboard", "mouse", "presenter")
     ToolId.TAG_EMULATOR -> listOf("卡模拟", "手机当标签", "碰一碰", "HCE", "card emulation")
     ToolId.READER_PROBE -> listOf("观察模式", "轮询", "刷卡机", "observe mode", "POS")

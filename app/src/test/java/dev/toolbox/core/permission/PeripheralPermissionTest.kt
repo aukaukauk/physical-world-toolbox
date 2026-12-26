@@ -14,13 +14,6 @@ class PeripheralPermissionTest {
     private val baklava = 36
 
     @Test
-    fun `advertising needs bluetooth advertise from android 12 and nothing before`() {
-        assertTrue(bluetoothAdvertisePermissions(r).isEmpty())
-        assertEquals(listOf(Manifest.permission.BLUETOOTH_ADVERTISE), bluetoothAdvertisePermissions(s))
-        assertEquals(listOf(Manifest.permission.BLUETOOTH_ADVERTISE), bluetoothAdvertisePermissions(baklava))
-    }
-
-    @Test
     fun `acting as a peripheral needs advertise and connect from android 12 and nothing before`() {
         val expected = listOf(Manifest.permission.BLUETOOTH_ADVERTISE, Manifest.permission.BLUETOOTH_CONNECT)
         assertTrue(bluetoothPeripheralPermissions(r).isEmpty())
@@ -44,7 +37,6 @@ class PeripheralPermissionTest {
 
     @Test
     fun `none of the peripheral permissions need the location switch`() {
-        assertFalse(AppPermission.BLUETOOTH_ADVERTISE.requiresLocationOn)
         assertFalse(AppPermission.BLUETOOTH_PERIPHERAL.requiresLocationOn)
         assertFalse(AppPermission.BLE_CS_RANGING.requiresLocationOn)
     }

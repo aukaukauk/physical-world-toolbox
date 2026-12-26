@@ -191,7 +191,7 @@ internal fun V2Sections() {
                 2 -> ToolTile("AR 测量", "距离、面积", {}, wide = isWide)
                 3 -> ToolTile("Wi-Fi RTT 测距", "", {}, wide = isWide)
                 4 -> ToolTile("频闪检测", "灯与屏幕的闪烁频率、深度", {}, status = ToolTileStatus.Todo, statusLabel = "待做", wide = isWide)
-                5 -> ToolTile("UWB 测距", "要对端设备", {}, status = ToolTileStatus.Unsupported, statusLabel = "本机不支持", wide = isWide)
+                5 -> ToolTile("蓝牙测距", "到蓝牙设备的距离", {}, status = ToolTileStatus.Unsupported, statusLabel = "本机不支持", wide = isWide)
                 else -> ToolTile("节拍器", "声音或振动", {}, status = ToolTileStatus.Todo, statusLabel = "待做", wide = isWide)
             }
         }

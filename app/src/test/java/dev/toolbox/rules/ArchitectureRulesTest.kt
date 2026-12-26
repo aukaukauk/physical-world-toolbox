@@ -131,26 +131,14 @@ class ArchitectureRulesTest {
         assertTrue("录制列定义检查失败：\n${violations.joinToString("\n")}", violations.isEmpty())
     }
 
-    /** 整个应用只有空间站过境联网，联网的代码只在下载轨道数据的那一个文件里。要加新的联网功能，先问过用户再改这里。 */
     @Test
-    fun `only the orbit data download opens network connections`() {
-        val networkRx = Regex(
-            """\bjava\.net\.(?!URI\b|URISyntaxException\b)|\bjavax\.net\b|\bandroid\.net\.http\b|\bandroid\.webkit\b|\bDownloadManager\b|\bokhttp3\b""",
-        )
-        val users = File("src/main/java").walkTopDown()
-            .filter { it.extension == "kt" && networkRx.containsMatchIn(stripComments(it.readText())) }
-            .map { it.name }
-            .toList()
-        assertEquals(listOf("TleDownload.kt"), users)
-    }
-
-    @Test
-    fun `manifest enforces non-predictive back, portrait lock, optional features and single HCE service`() {
+    fun `manifest enforces offline, non-predictive back, portrait lock, optional features and single HCE service`() {
         val doc = DocumentBuilderFactory.newInstance().newDocumentBuilder().parse(manifestFile)
         val androidNs = "http://schemas.android.com/apk/res/android"
         fun Element.androidAttr(name: String): String = getAttribute("android:$name").ifEmpty { getAttributeNS(androidNs, name) }
 
         val forbiddenPermissions = setOf(
+            "android.permission.INTERNET",
             "android.permission.ACCESS_BACKGROUND_LOCATION",
             "android.permission.READ_PHONE_STATE",
         )

@@ -10,7 +10,6 @@ import dev.toolbox.core.bleperipheral.PeripheralAdvertiser
 import dev.toolbox.core.source.bluetooth.BleAdData
 import dev.toolbox.core.source.bluetooth.BleScanSnapshot
 import dev.toolbox.core.stateInScreen
-import dev.toolbox.feature.uwb.RateMeter
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
