@@ -88,12 +88,10 @@ import dev.toolbox.feature.spectrum.SpectrumRoute
 import dev.toolbox.feature.speed.SpeedometerRoute
 import dev.toolbox.feature.steps.PedometerRoute
 import dev.toolbox.feature.strobe.StrobeRoute
-import dev.toolbox.feature.sunmoon.SunMoonRoute
 import dev.toolbox.feature.tagemu.TagEmuRoute
 import dev.toolbox.feature.textboard.TextBoardRoute
 import dev.toolbox.feature.tonegen.ToneGenRoute
 import dev.toolbox.feature.torch.TorchRoute
-import dev.toolbox.feature.track.TrackRoute
 import dev.toolbox.feature.trackers.TrackersRoute
 import dev.toolbox.feature.usb.UsbRoute
 import dev.toolbox.feature.uwb.UwbRoute
@@ -226,8 +224,6 @@ private fun ToolboxNavGraph(navController: NavHostController, spec: PageTransiti
         composable(Routes.ALTITUDE) { entry -> AltitudeRoute(nav = rememberNavigator(navController, entry)) }
         composable(Routes.GPS) { entry -> GpsRoute(nav = rememberNavigator(navController, entry)) }
         composable(Routes.SPEEDOMETER) { entry -> SpeedometerRoute(nav = rememberNavigator(navController, entry)) }
-        composable(Routes.TRACK) { entry -> TrackRoute(nav = rememberNavigator(navController, entry)) }
-        composable(Routes.SUN_MOON) { entry -> SunMoonRoute(nav = rememberNavigator(navController, entry)) }
         composable(Routes.SAT_PASS) { entry -> SatPassRoute(nav = rememberNavigator(navController, entry)) }
         composable(Routes.GNSS_TIME) { entry -> GnssTimeRoute(nav = rememberNavigator(navController, entry)) }
         composable(Routes.DUAL_FREQ) { entry -> DualFreqRoute(nav = rememberNavigator(navController, entry)) }

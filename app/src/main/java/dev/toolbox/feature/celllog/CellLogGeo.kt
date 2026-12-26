@@ -1,9 +1,13 @@
 package dev.toolbox.feature.celllog
 
-import dev.toolbox.feature.track.GeoPoint
-import dev.toolbox.feature.track.LocalPoint
-import dev.toolbox.feature.track.TrackMath
+import dev.toolbox.core.measure.GeoMath
+import dev.toolbox.core.measure.GeoPoint
+import dev.toolbox.core.measure.LocalPoint
 import kotlin.math.abs
+import kotlin.math.floor
+import kotlin.math.log10
+import kotlin.math.pow
+import kotlin.math.roundToLong
 
 /** 足迹图看多大范围。 */
 internal enum class MapScope {
@@ -46,7 +50,7 @@ internal data class CellLogViewport(
                 centerEast = (minE + maxE) / 2,
                 centerNorth = (minN + maxN) / 2,
                 metersPerUnit = metersPerUnit,
-                gridStep = TrackMath.gridStep(WIDTH * metersPerUnit, GRID_CELLS),
+                gridStep = CellLogGeo.gridStep(WIDTH * metersPerUnit, GRID_CELLS),
             )
         }
     }
@@ -75,7 +79,7 @@ internal data class CellLogMap(
 }
 
 /**
- * 足迹图的几何（纯函数，有单元测试）。点用 [TrackMath.toLocal] 投到原点处的切平面上，原点取当前位置
+ * 足迹图的几何（纯函数，有单元测试）。点用 [GeoMath.toLocal] 投到原点处的切平面上，原点取当前位置
  * （没有时取第一个点）。跨省的范围投影误差大，只是示意。
  */
 internal object CellLogGeo {
@@ -91,6 +95,21 @@ internal object CellLogGeo {
         points.maxWithOrNull(compareBy<CellPoint> { it.dbm ?: Int.MIN_VALUE }.thenBy { it.timeMillis })
 
     /**
+     * 网格间距：把 [spanMeters] 大致分成 [targetCells] 格，取 1、2、5 × 10ⁿ 米里不小于平均格宽的最小值，
+     * 这样图上写的数字总是整的。
+     */
+    fun gridStep(spanMeters: Double, targetCells: Int): Double {
+        require(spanMeters > 0 && targetCells > 0) { "跨度和格数要大于 0" }
+        val raw = spanMeters / targetCells
+        val magnitude = 10.0.pow(floor(log10(raw)))
+        return listOf(1.0, 2.0, 5.0, 10.0).map { it * magnitude }.first { it >= raw * (1 - 1e-9) }
+    }
+
+    /** 网格间距「500 m」「2 km」。跨度不小于 [MIN_SPAN_M]，间距总是整米、整公里。 */
+    fun gridStepText(meters: Double): String =
+        if (meters >= 1000) "${(meters / 1000).roundToLong()} km" else "${meters.roundToLong()} m"
+
+    /**
      * 取景。
      *
      * @param places 每个小区（键）的代表位置。
@@ -99,7 +118,7 @@ internal object CellLogGeo {
      */
     fun frame(places: List<Pair<String, GeoPoint>>, here: GeoPoint?, scope: MapScope, highlight: Set<String>): CellLogMap {
         val origin = here ?: places.firstOrNull()?.second ?: return CellLogMap.EMPTY
-        val local = places.map { (key, p) -> MapDot(key, TrackMath.toLocal(origin, p), key in highlight) }
+        val local = places.map { (key, p) -> MapDot(key, GeoMath.toLocal(origin, p), key in highlight) }
         val hereLocal = here?.let { LocalPoint(0.0, 0.0) }
         if (scope == MapScope.NEARBY && here != null) {
             val r = NEARBY_RADIUS_M

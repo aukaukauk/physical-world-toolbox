@@ -1,8 +1,8 @@
 package dev.toolbox.feature.sextant
 
 import dev.toolbox.core.measure.NO_READING_TEXT
+import dev.toolbox.core.measure.SunMath
 import dev.toolbox.core.measure.TiltMath
-import dev.toolbox.feature.sunmoon.Astro
 import java.util.Locale
 import kotlin.math.abs
 import kotlin.math.roundToInt
@@ -82,7 +82,7 @@ object SextantMath {
 
     /** 这一刻太阳的赤纬（度，北正南负）。一天里最多变 0.4°。 */
     fun sunDeclination(epochMillis: Long): Float =
-        Astro.sun(Astro.julianDay(epochMillis)).equatorial.decDeg.toFloat()
+        SunMath.sun(SunMath.julianDay(epochMillis)).equatorial.decDeg.toFloat()
 
     /**
      * 按下按钮之前那一小段时间（[fromNanos]..[toNanos]）里的平均仰角：按下的那一下手指会把手机压歪，

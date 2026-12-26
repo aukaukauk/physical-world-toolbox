@@ -38,7 +38,7 @@ class CatalogSearchTest {
 
     @Test
     fun catalogIdsNamesAndAliasesCoverEveryEnum() {
-        assertEquals(74, ToolId.entries.size)
+        assertEquals(72, ToolId.entries.size)
         assertEquals(ToolId.entries.size + DataSourceId.entries.size, entries.size)
         assertEquals(ToolId.entries.map { "tool:${it.name}" }.toSet(), entries.take(ToolCatalog.all.size).map { it.id }.toSet())
         assertEquals(DataSourceId.entries.map { "source:${it.name}" }, entries.drop(ToolCatalog.all.size).map { it.id })
@@ -100,13 +100,12 @@ class CatalogSearchTest {
         // GPS：名字就叫 GPS 的工具在前，用卫星定位的其他工具和两个数据源也要出来
         val gps = ids("gps")
         assertEquals("tool:GPS", gps.first())
-        for (id in listOf("tool:SKY_VIEW", "tool:SPEEDOMETER", "tool:TRACK", "source:GNSS", "source:GNSS_MEASUREMENTS")) {
+        for (id in listOf("tool:SKY_VIEW", "tool:SPEEDOMETER", "source:GNSS", "source:GNSS_MEASUREMENTS")) {
             assertTrue(id, id in gps)
         }
         assertTrue("tool:SKY_VIEW" in ids("gnss") && "tool:GPS" in ids("gnss"))
         assertEquals("source:GNSS_MEASUREMENTS", ids("rinex").first())
         assertEquals("source:GNSS_MEASUREMENTS", ids("伪距").first())
-        assertEquals("tool:TRACK", ids("gpx").first())
     }
 
     @Test

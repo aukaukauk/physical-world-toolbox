@@ -40,8 +40,6 @@ private fun toolAliases(id: ToolId): List<String> = when (id) {
     ToolId.SKY_VIEW -> listOf("星空图", "卫星分布", "sky view", "satellite", "GPS", "GNSS", "干扰", "欺骗", "jamming", "spoofing")
     ToolId.SPEEDOMETER -> listOf("车速", "时速", "速度计", "speedometer", "GPS")
     ToolId.ALTITUDE_PRESSURE -> listOf("海拔高度", "气压趋势", "高度计", "altitude", "altimeter")
-    ToolId.SUN_MOON -> listOf("日出", "日落", "月相", "sunrise", "sunset", "moon")
-    ToolId.TRACK -> listOf("行走路线", "里程", "路径", "track", "trajectory", "GPS", "GPX")
     ToolId.CELLULAR -> listOf("手机信号", "移动网络", "基站", "cellular", "LTE", "5G", "5G 图标", "NSA", "时间提前量", "timing advance")
     ToolId.WIFI_SIGNAL -> listOf("无线网络", "无线信号", "WiFi", "WLAN", "RSSI", "信道建议", "路由器型号", "OUI")
     ToolId.BLE_SCAN -> listOf(

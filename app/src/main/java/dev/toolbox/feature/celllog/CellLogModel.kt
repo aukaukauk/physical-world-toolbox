@@ -1,12 +1,12 @@
 package dev.toolbox.feature.celllog
 
+import dev.toolbox.core.measure.GeoMath
+import dev.toolbox.core.measure.GeoPoint
 import dev.toolbox.core.source.cellular.CellFrequencies
 import dev.toolbox.core.source.cellular.CellIdentityInfo
 import dev.toolbox.core.source.cellular.CellRat
 import dev.toolbox.feature.cellsignal.CellRole
 import dev.toolbox.feature.cellsignal.roleOf
-import dev.toolbox.feature.track.GeoPoint
-import dev.toolbox.feature.track.TrackMath
 import dev.toolbox.ui.haptics.HapticKind
 import java.time.Instant
 import java.time.ZoneId
@@ -198,7 +198,7 @@ internal data class CellLogBook(val cells: Map<String, LoggedCell> = emptyMap())
          */
         internal fun withPoint(points: List<CellPoint>, point: CellPoint): List<CellPoint> {
             val here = GeoPoint(point.lat, point.lon)
-            val farEnough = points.all { TrackMath.distanceMeters(GeoPoint(it.lat, it.lon), here) >= POINT_SPACING_M }
+            val farEnough = points.all { GeoMath.distanceMeters(GeoPoint(it.lat, it.lon), here) >= POINT_SPACING_M }
             if (!farEnough) return points
             if (points.size < MAX_POINTS) return points + point
             val newDbm = point.dbm ?: return points

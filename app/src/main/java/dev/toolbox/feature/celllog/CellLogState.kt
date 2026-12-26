@@ -1,5 +1,6 @@
 package dev.toolbox.feature.celllog
 
+import dev.toolbox.core.measure.GeoPoint
 import dev.toolbox.core.source.cellular.CellFrequencies
 import dev.toolbox.core.source.cellular.CellIdentityInfo
 import dev.toolbox.core.source.cellular.CellRat
@@ -7,7 +8,6 @@ import dev.toolbox.core.source.cellular.SimCellsSnapshot
 import dev.toolbox.core.source.location.LocationFix
 import dev.toolbox.feature.cellsignal.CellRole
 import dev.toolbox.feature.cellsignal.roleOf
-import dev.toolbox.feature.track.GeoPoint
 import java.time.ZoneId
 
 /** 收集簿从磁盘读到哪一步。 */
