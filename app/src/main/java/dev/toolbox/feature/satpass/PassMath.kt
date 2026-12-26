@@ -1,8 +1,7 @@
 package dev.toolbox.feature.satpass
 
 import dev.toolbox.core.measure.AngleMath
-import dev.toolbox.feature.sunmoon.Astro
-import dev.toolbox.feature.sunmoon.SkyDays
+import dev.toolbox.core.measure.SunMath
 import kotlin.math.acos
 import kotlin.math.asin
 import kotlin.math.atan2
@@ -114,7 +113,7 @@ internal object PassMath {
 
     /** TEME → 地固系：只绕 Z 轴转格林尼治平恒星时，不做极移（差几米）。 */
     fun temeToEcef(teme: TemeState, julianDay: Double): Vec3 {
-        val theta = Math.toRadians(Astro.meanSiderealDeg(julianDay))
+        val theta = Math.toRadians(SunMath.meanSiderealDeg(julianDay))
         val c = cos(theta)
         val s = sin(theta)
         return Vec3(teme.x * c + teme.y * s, -teme.x * s + teme.y * c, teme.z)
@@ -134,7 +133,7 @@ internal object PassMath {
 
     /** 太阳方向的单位向量（赤道坐标，和 TEME 的差别可以忽略）。 */
     fun sunDirection(julianDay: Double): Vec3 {
-        val eq = Astro.sun(julianDay).equatorial
+        val eq = SunMath.sun(julianDay).equatorial
         val ra = Math.toRadians(eq.raDeg)
         val dec = Math.toRadians(eq.decDeg)
         return Vec3(cos(dec) * cos(ra), cos(dec) * sin(ra), sin(dec))
@@ -176,7 +175,7 @@ internal class PassPredictor(
     /** 地心 TEME 位置和地固位置；这一刻无解时为 null。 */
     private fun positions(millis: Long): Pair<Vec3, Vec3>? {
         val s = sgp4.at((millis - epochMillis) / MILLIS_PER_MINUTE) ?: return null
-        val jd = Astro.julianDay(millis)
+        val jd = SunMath.julianDay(millis)
         return Vec3(s.x, s.y, s.z) to PassMath.temeToEcef(s, jd)
     }
 
@@ -189,7 +188,7 @@ internal class PassPredictor(
     /** [millis] 时刻它被太阳照着；无解时为 false。 */
     fun isSunlit(millis: Long): Boolean {
         val (teme, _) = positions(millis) ?: return false
-        return PassMath.isSunlit(teme, PassMath.sunDirection(Astro.julianDay(millis)))
+        return PassMath.isSunlit(teme, PassMath.sunDirection(SunMath.julianDay(millis)))
     }
 
     /**
@@ -276,8 +275,8 @@ internal class PassPredictor(
                 var good = false
                 if (look.elevationDeg >= PassMath.VISIBLE_MIN_ELEVATION_DEG) {
                     anyHigh = true
-                    val jd = Astro.julianDay(t)
-                    val dark = SkyDays.sunHorizontal(t, observer.latitudeDeg, observer.longitudeDeg).altitudeDeg <=
+                    val jd = SunMath.julianDay(t)
+                    val dark = SunMath.sunHorizontal(t, observer.latitudeDeg, observer.longitudeDeg).altitudeDeg <=
                         PassMath.DARK_SUN_ALTITUDE_DEG
                     if (dark) highAllBright = false
                     good = dark && PassMath.isSunlit(p.first, PassMath.sunDirection(jd))

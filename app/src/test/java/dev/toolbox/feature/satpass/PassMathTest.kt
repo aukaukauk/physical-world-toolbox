@@ -1,6 +1,6 @@
 package dev.toolbox.feature.satpass
 
-import dev.toolbox.feature.sunmoon.SkyDays
+import dev.toolbox.core.measure.SunMath
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -183,7 +183,7 @@ class PassMathTest {
             var t = pass.riseMillis
             while (t <= pass.setMillis) {
                 if (predictor.elevation(t) >= PassMath.VISIBLE_MIN_ELEVATION_DEG) {
-                    val sun = SkyDays.sunHorizontal(t, observer.latitudeDeg, observer.longitudeDeg).altitudeDeg
+                    val sun = SunMath.sunHorizontal(t, observer.latitudeDeg, observer.longitudeDeg).altitudeDeg
                     if (sun <= PassMath.DARK_SUN_ALTITUDE_DEG) dark++ else bright++
                 }
                 t += 1_000L
