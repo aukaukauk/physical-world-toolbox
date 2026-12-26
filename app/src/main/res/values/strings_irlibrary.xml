@@ -4,7 +4,7 @@
     <string name="irlibrary_back_to_list">返回文件列表</string>
 
     <!-- 列表这一层 -->
-    <string name="irlibrary_list_empty">还没有文件。点「导入文件」选一个 Flipper 的 .ir 或 IRDB 的 .csv（应用不联网，文件要先下载到手机里）；也可以在「手动」里填好码，点「保存」新建一个。</string>
+    <string name="irlibrary_list_empty">还没有文件。点「导入文件」选一个 Flipper 的 .ir 或 IRDB 的 .csv（文件要先下载到手机里）；也可以在「手动」里填好码，点「保存」新建一个。</string>
     <string name="irlibrary_list_loading">正在读取文件。</string>
     <string name="irlibrary_row_action">打开文件</string>
     <string name="irlibrary_row_caption">%1$d\u00A0个键 · %2$s</string>

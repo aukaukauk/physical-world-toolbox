@@ -1,5 +1,6 @@
 package dev.toolbox.feature.tonegen
 
+import dev.toolbox.core.audio.OutputRoute
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -182,5 +183,11 @@ class ToneGenTest {
         assertEquals(listOf(ToneWarning.HIGH_FREQUENCY), ToneMath.warnings(12_000.0, -12, onSpeaker = true))
         assertEquals(listOf(ToneWarning.LOW_ON_SPEAKER, ToneWarning.LOUD), ToneMath.warnings(100.0, -3, onSpeaker = true))
         assertEquals(emptyList<ToneWarning>(), ToneMath.warnings(100.0, -12, onSpeaker = false))
+    }
+
+    @Test
+    fun `output device stays blank until the system answers`() {
+        assertNull(ToneGenUiState(routeKnown = false).shownRoute)
+        assertEquals(OutputRoute.WIRED, ToneGenUiState(route = OutputRoute.WIRED).shownRoute)
     }
 }

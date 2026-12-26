@@ -21,6 +21,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.takeOrElse
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.tooling.preview.Preview
@@ -85,6 +86,9 @@ fun InstrumentStage(
  * 角度的度、分、秒（「°」「′」「″」，见 [ReadingUnits.attachesToNumber]）不是这样的单位：它们紧贴数字，
  * 和数字同一个字号写在一起（「12.3°」，和表盘上的「247°」一样），不留间距。「°C」「m/s²」「lux」照常带间距。
  *
+ * 还没有读数（[value] 是「—」）时先空着，位置照占；来了读数连单位一起淡入，等久了还没有才写「—」（[rememberReadingSwap]）。
+ * 有读数以后数字怎么跳都直接换。
+ *
  * @param value 已格式化好的读数，例如「318」「46.2」。
  * @param unit 单位，例如「lux」「dB」；为 null 时只显示数字。
  * @param style 数字的样式，默认 104 sp；指南针表盘用 [dev.toolbox.ui.theme.ToolboxTypography.readingDial]。
@@ -98,6 +102,23 @@ fun HeroReading(
     style: TextStyle = ToolboxTheme.typography.readingHero,
     color: Color = Color.Unspecified,
     unitStyle: TextStyle = ToolboxTheme.typography.unitLarge,
+    keepHeight: Boolean = true,
+) {
+    val absent = isMissingReading(value)
+    val swap = rememberReadingSwap(absent, value to unit.takeUnless { absent }, "" to null)
+    val (shown, shownUnit) = swap.shown
+    PlainHeroReading(shown, shownUnit, modifier.graphicsLayer { alpha = swap.alpha() }, style, color, unitStyle, keepHeight)
+}
+
+/** 只排版、不管过渡的 [HeroReading]，给自己处理「没有读数」的 [FadingReading] 用。 */
+@Composable
+internal fun PlainHeroReading(
+    value: String,
+    unit: String?,
+    modifier: Modifier,
+    style: TextStyle,
+    color: Color,
+    unitStyle: TextStyle,
     keepHeight: Boolean = true,
 ) {
     val resolved = color.takeOrElse { ToolboxTheme.colors.ink }

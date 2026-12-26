@@ -18,6 +18,13 @@ import kotlin.math.roundToLong
 /** 一次系统钟采样：墙上时钟 [wallMillis] 读到的那一刻是 [ertNanos]（前后两次开机时钟的中点）。 */
 data class ClockSample(val ertNanos: Long, val wallMillis: Long)
 
+/** 曲线上的点：每 [bucketNanos] 一段取中位数。逐秒的钟差带着一两毫秒的抖动，十分钟画在一起只是一条粗带子，看不出走势。 */
+fun offsetTrend(points: List<OffsetPoint>, bucketNanos: Long = 5_000_000_000L): List<OffsetPoint> =
+    points.groupBy { Math.floorDiv(it.ertNanos, bucketNanos) }.values.map { bucket ->
+        val sorted = bucket.map { it.offsetNanos }.sorted()
+        OffsetPoint(bucket.last().ertNanos, (sorted[(sorted.size - 1) / 2] + sorted[sorted.size / 2]) / 2)
+    }
+
 /** 一个钟差样本：历元在 [ertNanos]，手机比卫星快 [offsetNanos]。 */
 data class OffsetPoint(val ertNanos: Long, val offsetNanos: Long)
 
@@ -295,16 +302,6 @@ object GnssTimeFormat {
         else -> MINUS.toString()
     }
 
-    /**
-     * 钟差曲线的纵轴刻度（毫秒）：一位小数，负数带 U+2212，不带正号；四舍五入为 0 时是「0.0」。
-     * 刻度等距，取整会把「5.7 / 3.3 / 0.9」标成「6 / 3 / 1」，看着像上下两格差得不一样。
-     */
-    fun axisMillis(millis: Float): String {
-        val tenths = Math.round(millis * 10.0)
-        val body = String.format(Locale.ROOT, "%.1f", abs(tenths) / 10.0)
-        return if (tenths < 0) MINUS + body else body
-    }
-
     /** 正负都可能的小数，一位小数（走时快慢、晶振频偏）；四舍五入为 0 时不带符号。 */
     fun signedTenths(value: Double): String {
         val tenths = Math.round(value * 10)
@@ -323,6 +320,9 @@ object GnssTimeFormat {
         val s = Math.floorMod(Math.floorDiv(unixMillis, 1_000L) + offsetSeconds, 86_400L)
         return String.format(Locale.ROOT, "%02d:%02d:%02d", s / 3_600, s / 60 % 60, s % 60)
     }
+
+    /** [clock] 里的秒 0–59，表盘上的圆点停在这一格。 */
+    fun secondOfMinute(unixMillis: Long): Int = Math.floorMod(Math.floorDiv(unixMillis, 1_000L), 60L).toInt()
 
     /** 时区标签：「UTC」「UTC+8」「UTC−3:30」。整点的不写分钟，小时不补零。 */
     fun utcOffset(offsetSeconds: Int): String {

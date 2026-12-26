@@ -43,6 +43,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
@@ -67,12 +68,14 @@ import dev.toolbox.core.catalog.Category
 import dev.toolbox.core.nav.AppNavigator
 import dev.toolbox.ui.color
 import dev.toolbox.ui.components.ControlCard
+import dev.toolbox.ui.components.FollowedBy
 import dev.toolbox.ui.components.ImmersiveMode
 import dev.toolbox.ui.components.InfoSheet
 import dev.toolbox.ui.components.InfoSheetRow
 import dev.toolbox.ui.components.InstrumentPanel
 import dev.toolbox.ui.components.KeepScreenOn
 import dev.toolbox.ui.components.OptionGroup
+import dev.toolbox.ui.components.PanelSwap
 import dev.toolbox.ui.components.PrimaryActionButton
 import dev.toolbox.ui.components.ReadingCard
 import dev.toolbox.ui.components.ReadingCardRow
@@ -81,6 +84,7 @@ import dev.toolbox.ui.components.ScrollingOptionGroup
 import dev.toolbox.ui.components.ToolActionRow
 import dev.toolbox.ui.components.ToolScaffold
 import dev.toolbox.ui.components.WindowBrightness
+import dev.toolbox.ui.components.rememberValueSwap
 import dev.toolbox.ui.theme.ToolboxDimens
 import dev.toolbox.ui.theme.ToolboxTheme
 import kotlinx.coroutines.delay
@@ -161,6 +165,7 @@ fun BarcodeScreen(
     val description = summary?.let { stringResource(R.string.barcode_preview_description, displaySummary(inputs.kind, it)) }
     val focus = LocalFocusManager.current
     val keyboard = LocalSoftwareKeyboardController.current
+    val missing = stringResource(R.string.value_missing)
     // 换类型时码区高度、内容卡高度、纠错等级卡都平滑过渡，不硬切
     val motion = ToolboxTheme.motion
     val resize = motion.layoutChange(IntSize.VisibilityThreshold)
@@ -219,34 +224,49 @@ fun BarcodeScreen(
         InstrumentPanel(containerColor = category.container, verticalArrangement = Arrangement.spacedBy(12.dp)) {
             var previewSize by remember { mutableStateOf(IntSize.Zero) }
             val emptyDescription = stringResource(R.string.barcode_preview_empty)
-            Box(
-                Modifier
-                    .fillMaxWidth()
-                    .animateContentSize(resize)
-                    .height(if (inputs.kind.isQr) QrPreviewHeight else LinearPreviewHeight)
-                    .onSizeChanged { previewSize = it }
-                    .semantics { if (grid == null) contentDescription = emptyDescription },
+            // 换类型、能不能生成变了才过渡；打字时码和还差几位直接换
+            val preview = rememberValueSwap((result as? CodeResult.Invalid)?.issue ?: inputs.kind, inputs.kind to result)
+            val (shownKind, shownResult) = preview.shown
+            val shownGrid = shownResult.grid
+            // 高度按现在画的那一种：旧的淡出以后再变
+            val previewHeight = if (shownKind.isQr) QrPreviewHeight else LinearPreviewHeight
+            val previewHeightPx = with(LocalDensity.current) { previewHeight.toPx() }
+            FollowedBy(
+                value = R.string.barcode_preview_dense.takeIf {
+                    shownGrid != null && BarcodeLayout.previewTooDense(shownKind, shownGrid, previewSize.width.toFloat(), previewHeightPx)
+                },
+                gap = 12.dp,
+                above = {
+                    Box(
+                        Modifier
+                            .fillMaxWidth()
+                            .animateContentSize(resize)
+                            .height(previewHeight)
+                            .onSizeChanged { previewSize = it }
+                            .graphicsLayer { alpha = preview.alpha() }
+                            .semantics { if (grid == null) contentDescription = emptyDescription },
+                    ) {
+                        if (shownGrid != null) {
+                            ModuleGridCanvas(
+                                grid = shownGrid,
+                                quiet = BarcodeLayout.quietFor(shownKind),
+                                modifier = Modifier.fillMaxSize(),
+                                contentDescription = description,
+                                background = Color.Transparent,
+                            )
+                        } else {
+                            Text(
+                                text = issueText(shownKind, shownResult as CodeResult.Invalid),
+                                style = typography.bodyStrong,
+                                color = colors.ink,
+                                textAlign = TextAlign.Center,
+                                modifier = Modifier.align(Alignment.Center).padding(horizontal = 16.dp),
+                            )
+                        }
+                    }
+                },
             ) {
-                if (grid != null) {
-                    ModuleGridCanvas(
-                        grid = grid,
-                        quiet = BarcodeLayout.quietFor(inputs.kind),
-                        modifier = Modifier.fillMaxSize(),
-                        contentDescription = description,
-                        background = Color.Transparent,
-                    )
-                } else {
-                    Text(
-                        text = issueText(inputs.kind, result as CodeResult.Invalid),
-                        style = typography.bodyStrong,
-                        color = colors.ink,
-                        textAlign = TextAlign.Center,
-                        modifier = Modifier.align(Alignment.Center).padding(horizontal = 16.dp),
-                    )
-                }
-            }
-            if (grid != null && BarcodeLayout.previewTooDense(inputs.kind, grid, previewSize.width.toFloat(), previewSize.height.toFloat())) {
-                Text(stringResource(R.string.barcode_preview_dense), style = typography.label, color = category.onContainerSecondary)
+                Text(stringResource(it), style = typography.label, color = category.onContainerSecondary)
             }
         }
 
@@ -260,11 +280,21 @@ fun BarcodeScreen(
         }
 
         ControlCard(title = stringResource(R.string.barcode_content_title), modifier = Modifier.animateContentSize(resize)) {
-            key(inputs.kind) {
-                ContentFields(inputs, actions)
+            val fields = rememberValueSwap(inputs.kind, inputs)
+            Box(Modifier.graphicsLayer { alpha = fields.alpha() }) {
+                key(fields.shown.kind) {
+                    ContentFields(fields.shown, actions)
+                }
             }
-            InputHint.of(inputs, result, fullscreenPx)?.let { hint ->
-                Text(hintText(hint), style = typography.note, color = if (hint.alert) colors.alert else colors.inkSecondary)
+            val current = InputHint.of(inputs, result, fullscreenPx)
+            val hint = rememberValueSwap(current?.let { it::class to it.alert }, current)
+            hint.shown?.let {
+                Text(
+                    hintText(it),
+                    style = typography.note,
+                    color = if (it.alert) colors.alert else colors.inkSecondary,
+                    modifier = Modifier.graphicsLayer { alpha = hint.alpha() },
+                )
             }
         }
 
@@ -281,9 +311,18 @@ fun BarcodeScreen(
                     }
                 }
             }
-            ReadingCardRow {
-                specItems(inputs.kind, result, fullscreenPx, screen).forEach {
-                    ReadingCard(label = it.label, value = it.value, size = ReadingCardSize.Small, numeric = it.numeric)
+            // 二维码和一维码的三格标签不同，整排换；同一排里只有数字和「自动」「—」之间过渡
+            PanelSwap(target = inputs.kind.isQr to specItems(inputs.kind, result, fullscreenPx, screen), key = { it.first }) { (_, items) ->
+                ReadingCardRow {
+                    items.forEach {
+                        ReadingCard(
+                            label = it.label,
+                            value = it.value,
+                            size = ReadingCardSize.Small,
+                            numeric = it.numeric,
+                            valueKind = it.numeric to (it.value == missing),
+                        )
+                    }
                 }
             }
         }
@@ -295,15 +334,20 @@ fun BarcodeScreen(
 private fun ContentFields(inputs: BarcodeInputs, actions: BarcodeActions) {
     when (inputs.kind) {
         CodeKind.WIFI -> Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            CodeField(
-                initial = inputs.ssid,
-                hint = stringResource(R.string.barcode_ssid_hint),
-                description = stringResource(R.string.barcode_ssid_field),
-                singleLine = true,
-                keyboard = KeyboardOptions(autoCorrectEnabled = false, keyboardType = KeyboardType.Text, imeAction = ImeAction.Done),
-                onText = actions.onSsid,
-            )
-            if (inputs.security != WifiSecurity.OPEN) {
+            FollowedBy(
+                value = Unit.takeIf { inputs.security != WifiSecurity.OPEN },
+                gap = 10.dp,
+                above = {
+                    CodeField(
+                        initial = inputs.ssid,
+                        hint = stringResource(R.string.barcode_ssid_hint),
+                        description = stringResource(R.string.barcode_ssid_field),
+                        singleLine = true,
+                        keyboard = KeyboardOptions(autoCorrectEnabled = false, keyboardType = KeyboardType.Text, imeAction = ImeAction.Done),
+                        onText = actions.onSsid,
+                    )
+                },
+            ) {
                 // 明文显示，方便核对；不用密码掩码
                 CodeField(
                     initial = inputs.password,

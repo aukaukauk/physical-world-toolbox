@@ -42,6 +42,7 @@ import dev.toolbox.ui.components.ReadingCardSize
 import dev.toolbox.ui.components.SecondaryActionButton
 import dev.toolbox.ui.components.ToolActionRow
 import dev.toolbox.ui.components.ToolScaffold
+import dev.toolbox.ui.components.rememberPresence
 import dev.toolbox.ui.theme.ToolboxDimens
 import dev.toolbox.ui.theme.ToolboxTheme
 import dev.toolbox.ui.theme.collectAsStateWhenSettled
@@ -138,6 +139,7 @@ fun AttitudeScreen(
         InstrumentPanel(category.container) {
             Horizon(
                 horizon = horizon,
+                live = a != null,
                 // 等待读数、接近竖直时都不另外提示：下面三格已经显示「—」，原因写在说明卡里
                 description = if (a == null) {
                     stringResource(R.string.attitude_horizon_description)
@@ -173,10 +175,13 @@ fun AttitudeScreen(
 /**
  * 人工地平线：深色地面、白色天空，按横滚反向转、按俯仰上下移（每度 4 dp），中间固定一个分类色的「飞机」。
  * 地平线上下每 10° 一道俯仰刻度，跟着地平线一起转、一起移。
- * 姿态在绘制阶段读取，每帧只重画，不重组。尺寸：高 [HorizonHeight]、圆角 26，横条 140 × 6，圆点直径 18。
+ * 姿态在绘制阶段读取，每帧只重画，不重组。还没有读数时整块是深色，[live] 变成 true 时天空淡入。尺寸：高 [HorizonHeight]、圆角 26，横条 140 × 6，圆点直径 18。
  */
 @Composable
-private fun Horizon(horizon: () -> Attitude?, description: String) {
+private fun Horizon(horizon: () -> Attitude?, live: Boolean, description: String) {
+    val presence = rememberPresence(live)
+    // 最后的姿态，淡出时还画成那样；只在绘制阶段读写，不是状态
+    val last = remember { arrayOfNulls<Attitude>(1) }
     val colors = ToolboxTheme.colors
     val accent = Category.MOTION.color.container
     val measurer = rememberTextMeasurer()
@@ -196,7 +201,8 @@ private fun Horizon(horizon: () -> Attitude?, description: String) {
                 .semantics { contentDescription = description },
         ) {
             val c = center
-            val a = horizon()
+            val a = horizon()?.also { last[0] = it } ?: last[0]
+            val alpha = presence.value
             if (a != null) {
                 val perDegree = 4.dp.toPx()
                 val shift = a.pitch * perDegree
@@ -204,7 +210,7 @@ private fun Horizon(horizon: () -> Attitude?, description: String) {
                 val reach = hypot(size.width, size.height) + abs(shift)
                 rotate(-a.roll, pivot = c) {
                     val line = c.y + shift
-                    drawRect(colors.card, topLeft = Offset(c.x - reach, line - reach * 2), size = Size(reach * 2, reach * 2))
+                    drawRect(colors.card, topLeft = Offset(c.x - reach, line - reach * 2), size = Size(reach * 2, reach * 2), alpha = alpha)
                     // 俯仰刻度：天空里用深色，地面里用浅色
                     val half = 28.dp.toPx()
                     val stroke = 2.dp.toPx()
@@ -213,7 +219,7 @@ private fun Horizon(horizon: () -> Attitude?, description: String) {
                         val label = labels[i]
                         for (side in intArrayOf(-1, 1)) {
                             val y = line + side * degrees * perDegree
-                            val color = (if (side < 0) colors.ink else colors.card).copy(alpha = 0.35f)
+                            val color = (if (side < 0) colors.ink else colors.card).copy(alpha = 0.35f * alpha)
                             drawRect(color, topLeft = Offset(c.x - half, y - stroke / 2), size = Size(half * 2, stroke))
                             drawText(label, color = color, topLeft = Offset(c.x + half + gap, y - label.size.height / 2f))
                         }

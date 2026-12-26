@@ -1,5 +1,6 @@
 package dev.toolbox.feature.colortemp
 
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -18,6 +19,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringArrayResource
 import androidx.compose.ui.res.stringResource
@@ -52,11 +54,13 @@ import dev.toolbox.core.record.StopRecordingWhenHidden
 import dev.toolbox.feature.light.LightMath
 import dev.toolbox.ui.color
 import dev.toolbox.ui.components.ControlCard
+import dev.toolbox.ui.components.FadingText
 import dev.toolbox.ui.components.HeroReading
 import dev.toolbox.ui.components.InfoSheet
 import dev.toolbox.ui.components.InfoSheetRow
 import dev.toolbox.ui.components.InstrumentPanel
 import dev.toolbox.ui.components.NumericText
+import dev.toolbox.ui.components.PanelSwap
 import dev.toolbox.ui.components.ReadingCard
 import dev.toolbox.ui.components.ReadingCardRow
 import dev.toolbox.ui.components.ReadingCardSize
@@ -179,7 +183,10 @@ fun ColorTempScreen(
             onRetry = onRetry,
             containerColor = category.container,
         ) {
-            ReadingPanel(state, camera)
+            // 相机打开以后才知道本机能不能估计
+            PanelSwap(target = state.method == CctMethod.UNSUPPORTED, key = { it }) { unsupported ->
+                if (unsupported) UnsupportedPanel() else ReadingPanel(state, camera)
+            }
         }
         ReadingCardRow {
             ReadingCard(
@@ -215,6 +222,11 @@ private fun SourceList(current: Int?) {
         Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
             ColorTempMath.REFERENCE_KELVIN.forEachIndexed { i, kelvin ->
                 val on = i == current
+                val highlight = animateColorAsState(
+                    if (on) colors.track else colors.track.copy(alpha = 0f),
+                    ToolboxTheme.motion.controlColor(),
+                    label = "colortemp-source",
+                )
                 val k = kelvin.roundToInt().toString()
                 val name = names.getOrNull(i).orEmpty()
                 val description = stringResource(
@@ -226,7 +238,7 @@ private fun SourceList(current: Int?) {
                     Modifier
                         .fillMaxWidth()
                         .clip(ToolboxTheme.shapes.row)
-                        .background(if (on) colors.track else Color.Transparent)
+                        .drawBehind { drawRect(highlight.value) }
                         .semantics(mergeDescendants = true) { contentDescription = description }
                         .padding(horizontal = 10.dp, vertical = 8.dp),
                     verticalAlignment = Alignment.CenterVertically,
@@ -269,27 +281,32 @@ private fun swatchColor(c: Color): Color {
 private const val SWATCH_DIM_FROM = 0.6f
 private const val SWATCH_MAX_DIM = 0.15f
 
+/** 这台相机不能估计色温。上面空着一行，和有读数时一样。 */
+@Composable
+private fun UnsupportedPanel() {
+    val typography = ToolboxTheme.typography
+    InstrumentPanel(containerColor = Category.LIGHT_COLOR.color.container, verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Text("", style = typography.sectionLabel)
+        Text(stringResource(R.string.colortemp_unsupported), style = typography.bodyStrong, color = ToolboxTheme.colors.ink)
+    }
+}
+
 @Composable
 private fun ReadingPanel(state: ColorTempUiState, camera: CameraStatus) {
     val category = Category.LIGHT_COLOR.color
-    val colors = ToolboxTheme.colors
     val typography = ToolboxTheme.typography
     val missing = stringResource(R.string.value_missing)
     val references = stringArrayResource(R.array.colortemp_references)
     InstrumentPanel(containerColor = category.container, verticalArrangement = Arrangement.spacedBy(12.dp)) {
         // 数字上面一行，靠右写「≈ 参照」；还没有时空着，但照样占一行，读数区高度不跳
         val ref = state.referenceIndex?.let { references.getOrNull(it) }
-        Text(
-            if (ref != null) stringResource(R.string.colortemp_reference, ref) else "",
+        FadingText(
+            text = ref?.let { stringResource(R.string.colortemp_reference, it) },
             style = typography.sectionLabel,
             color = category.onContainerSecondary,
             textAlign = TextAlign.End,
             modifier = Modifier.fillMaxWidth(),
         )
-        if (state.method == CctMethod.UNSUPPORTED) {
-            Text(stringResource(R.string.colortemp_unsupported), style = typography.bodyStrong, color = colors.ink)
-            return@InstrumentPanel
-        }
         val kelvin = state.kelvin
         val value = kelvin?.let(ColorTempMath::formatKelvin) ?: missing
         // 太暗、太亮、超量程、偏离黑体轨迹这几种提示不在面板上占一行（数字和刻度已经够了），只让读屏念出来

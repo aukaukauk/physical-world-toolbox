@@ -16,7 +16,6 @@ import dev.toolbox.core.stateInScreen
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
-import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.launch
 import kotlin.math.abs
 import kotlin.math.roundToLong
@@ -170,6 +169,7 @@ enum class HearingSecondary { PREVIEW, STOP_PREVIEW, NOT_HEARD }
  * @property plan 用户选的测法；声音不从耳机出来时实际按双耳一起测（[shownPlan]）。
  * @property levelDb 电平（相对满幅），[MIN_LEVEL_DB]..[MAX_LEVEL_DB]。
  * @property route 声音从哪里出来：在放时是实际的路由，没在放时是系统给媒体声音选的设备。
+ * @property routeKnown [route] 是问过系统的。刚打开页面、系统还没答时为 false：输出那一格先空着，不先写「扬声器」再改口。
  * @property outputActive 正在出声（试听或测试）。
  * @property supported 本机有声音输出。
  */
@@ -180,7 +180,11 @@ data class HearingUiState(
     val route: OutputRoute = OutputRoute.SPEAKER,
     val outputActive: Boolean = false,
     val supported: Boolean = true,
+    val routeKnown: Boolean = true,
 ) {
+    /** 页面上写的输出设备；还不知道时为 null。 */
+    val shownRoute: OutputRoute? get() = route.takeIf { routeKnown }
+
     val phase: HearingPhase get() = session.phase
     val testing: Boolean get() = session.testing
     val playing: Boolean get() = outputActive
@@ -322,7 +326,7 @@ class HearingViewModel(context: Context, private val hasSpeaker: Boolean) : View
         plan,
         levelDb,
         output.state,
-        observeOutputRoute(context).onStart { emit(OutputRoute.SPEAKER) },
+        observeOutputRoute(context),
     ) { s, p, db, out, predicted ->
         HearingUiState(
             session = s,
@@ -332,7 +336,7 @@ class HearingViewModel(context: Context, private val hasSpeaker: Boolean) : View
             outputActive = out.active,
             supported = hasSpeaker,
         )
-    }.stateInScreen(viewModelScope, HearingUiState(supported = hasSpeaker))
+    }.stateInScreen(viewModelScope, HearingUiState(supported = hasSpeaker, routeKnown = false))
 
     init {
         // 输出状态不管页面订没订阅都要盯：测试中被打断、换了设备都得马上停

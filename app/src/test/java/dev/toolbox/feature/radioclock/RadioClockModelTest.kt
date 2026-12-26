@@ -249,4 +249,20 @@ class RadioClockModelTest {
         assertEquals("0.4", RadioClockFormat.seconds(420.0))
         assertEquals("18.0", RadioClockFormat.seconds(-18_000.0))
     }
+
+    @Test
+    fun `opening state knows the time source but not the output device yet`() {
+        val opening = RadioClockUiState.opening(
+            supported = true,
+            satelliteSupported = false,
+            audioCheckAvailable = true,
+            reference = TimeKind.NETWORK,
+        )
+        assertEquals(TimeKind.NETWORK, opening.reference)
+        assertNull(opening.shownRoute)
+        assertNull(opening.clock)
+        assertFalse(opening.satelliteSupported)
+        assertTrue(opening.audioCheckAvailable)
+        assertEquals(OutputRoute.WIRED, opening.copy(route = OutputRoute.WIRED, routeKnown = true).shownRoute)
+    }
 }

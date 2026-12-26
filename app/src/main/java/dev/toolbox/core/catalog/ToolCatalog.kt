@@ -275,12 +275,6 @@ object ToolCatalog {
             requires = listOf(needs(Hardware.GNSS)),
             implemented = true,
         ),
-        Tool(
-            ToolId.NAV_MESSAGE, R.string.tool_nav_message, R.string.tool_nav_message_blurb, POSITION, M,
-            permissions = setOf(LOCATION_PRECISE),
-            requires = listOf(needs(Hardware.GNSS)),
-            implemented = true,
-        ),
         gnss(
             ToolId.DUAL_FREQ, R.string.tool_dual_freq, R.string.tool_dual_freq_blurb,
             extraSources = listOf(DataSourceId.GNSS_MEASUREMENTS),
@@ -562,7 +556,7 @@ object ToolCatalog {
             ToolSection(
                 R.string.section_gnss_signal, R.string.section_note_location, null,
                 listOf(
-                    ToolId.GNSS_TIME, ToolId.NAV_MESSAGE, ToolId.DUAL_FREQ,
+                    ToolId.GNSS_TIME, ToolId.DUAL_FREQ,
                 ),
             ),
         ),

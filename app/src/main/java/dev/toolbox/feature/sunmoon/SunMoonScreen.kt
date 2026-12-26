@@ -1,45 +1,31 @@
 package dev.toolbox.feature.sunmoon
 
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clipToBounds
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.PathEffect
-import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.drawscope.DrawScope
-import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringArrayResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.clearAndSetSemantics
-import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.tooling.preview.Preview
-import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
 import dev.toolbox.R
 import dev.toolbox.core.appViewModel
 import dev.toolbox.core.catalog.Category
+import dev.toolbox.core.measure.HeadingMath
 import dev.toolbox.core.nav.AppNavigator
 import dev.toolbox.core.permission.AppPermission
 import dev.toolbox.core.permission.PermissionPrompt
@@ -47,32 +33,30 @@ import dev.toolbox.core.permission.PermissionStatus
 import dev.toolbox.core.permission.PermissionUiState
 import dev.toolbox.core.permission.rememberPermissionGate
 import dev.toolbox.ui.color
-import dev.toolbox.ui.components.ControlCard
+import dev.toolbox.ui.components.FadingReading
 import dev.toolbox.ui.components.InfoSheet
 import dev.toolbox.ui.components.InfoSheetRow
 import dev.toolbox.ui.components.InstrumentPanel
-import dev.toolbox.ui.components.NumericText
 import dev.toolbox.ui.components.PanelSwap
 import dev.toolbox.ui.components.PrimaryActionButton
-import dev.toolbox.ui.components.ReadingCard
 import dev.toolbox.ui.components.ReadingCardRow
-import dev.toolbox.ui.components.ReadingCardSize
+import dev.toolbox.ui.components.ReadingTile
 import dev.toolbox.ui.components.SecondaryActionButton
 import dev.toolbox.ui.components.SegmentedToggle
-import dev.toolbox.ui.components.SmallPillButton
+import dev.toolbox.ui.components.SheetButton
 import dev.toolbox.ui.components.StepperRow
 import dev.toolbox.ui.components.ToolActionRow
 import dev.toolbox.ui.components.ToolScaffold
+import dev.toolbox.ui.components.ToolSheet
+import dev.toolbox.ui.components.whiteTile
 import dev.toolbox.ui.theme.ToolboxDimens
 import dev.toolbox.ui.theme.ToolboxTheme
 import dev.toolbox.ui.theme.collectAsStateWhenSettled
 import dev.toolbox.ui.theme.rememberPageSettled
+import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
-import java.time.Instant
 import java.time.ZonedDateTime
-import kotlin.math.roundToInt
-import kotlin.math.sqrt
 
 /** 太阳 / 月亮入口。签名固定，导航图直接调用。 */
 @Composable
@@ -136,15 +120,15 @@ internal fun SunMoonScreen(
                     )
                 },
                 secondary = {
-                    // 换过日期以后按钮上写着那一天，收起日期卡也看得到算的是哪天
+                    // 换过日期以后按钮上写着那一天，看得到算的是哪天
                     val shifted = state.moment?.takeIf { state.dateOffsetDays != 0 }
                     SecondaryActionButton(
-                        text = when {
-                            showDate -> stringResource(R.string.sunmoon_hide_date)
-                            shifted != null -> stringResource(R.string.sunmoon_date_value, shifted.monthValue, shifted.dayOfMonth)
-                            else -> stringResource(R.string.sunmoon_change_date)
+                        text = if (shifted != null) {
+                            stringResource(R.string.sunmoon_date_value, shifted.monthValue, shifted.dayOfMonth)
+                        } else {
+                            stringResource(R.string.sunmoon_change_date)
                         },
-                        onClick = { showDate = !showDate },
+                        onClick = { showDate = true },
                     )
                 },
             )
@@ -164,15 +148,17 @@ internal fun SunMoonScreen(
                     InfoSheetRow(stringResource(R.string.ui_note_reference), referenceText(state, zone)),
                 ),
             )
+            DateSheet(showDate, { showDate = false }, state, onShiftDate, onToday)
         },
     ) {
         // 已经拿到的位置在权限收回、定位关掉以后照样能算；还没有位置时才用权限提示占住主读数区。
-        // 权限提示 / 没拿到位置 / 曲线面板之间换：新的盖在旧的上面淡入，高度平滑过渡；只按种类换，每秒的读数不触发。
+        // 权限提示 / 没拿到位置 / 太阳 / 月亮之间换：新的盖在旧的上面淡入，高度平滑过渡；只按种类换，每秒的读数不触发。
         // 带着当时的权限状态，退场的那一份照旧画退场前的样子
         val panel = when {
             state.located == null && !permission.isReady -> SkyPanelKind.PROMPT
             state.place == PlaceState.Unavailable -> SkyPanelKind.FAILED
-            else -> SkyPanelKind.SKY
+            state.body == SkyBody.SUN -> SkyPanelKind.SUN
+            else -> SkyPanelKind.MOON
         }
         PanelSwap(target = panel to permission, key = { it.first }) { (shown, shownPermission) ->
             when (shown) {
@@ -191,292 +177,136 @@ internal fun SunMoonScreen(
                     )
                     PrimaryActionButton(text = stringResource(R.string.sunmoon_retry), onClick = onRetry, modifier = Modifier.fillMaxWidth())
                 }
-                SkyPanelKind.SKY -> SkyPanel(state)
+                SkyPanelKind.SUN -> SunStage(state, zone)
+                SkyPanelKind.MOON -> MoonStage(state)
             }
         }
-        RiseSetReadings(state, zone)
-        // 改日期的卡片跟在天体切换下面展开 / 收起，连同间距一起长出来，下面的内容平滑让位
-        Column {
-            SegmentedToggle(
-                labels = listOf(stringResource(R.string.sunmoon_sun), stringResource(R.string.sunmoon_moon)),
-                selectedIndex = state.body.ordinal,
-                onSelect = { onSelectBody(SkyBody.entries[it]) },
-            )
-            AnimatedVisibility(
-                visible = showDate,
-                enter = ToolboxTheme.motion.expandEnter(),
-                exit = ToolboxTheme.motion.collapseExit(),
-            ) {
-                Box(Modifier.padding(top = ToolboxDimens.SectionGapCompact)) { DateCard(state, onShiftDate, onToday) }
+        SegmentedToggle(
+            labels = listOf(stringResource(R.string.sunmoon_sun), stringResource(R.string.sunmoon_moon)),
+            selectedIndex = state.body.ordinal,
+            onSelect = { onSelectBody(SkyBody.entries[it]) },
+        )
+        PanelSwap(target = state.body, key = { it }) { body ->
+            Column(verticalArrangement = Arrangement.spacedBy(ToolboxDimens.SectionGapCompact)) {
+                if (body == SkyBody.SUN) SunReadings(state, zone) else MoonReadings(state, zone)
             }
         }
-        DetailReadings(state, zone)
     }
 }
 
 /** 主读数区放什么。 */
-private enum class SkyPanelKind { PROMPT, FAILED, SKY }
+private enum class SkyPanelKind { PROMPT, FAILED, SUN, MOON }
 
-// ── 主读数区 ──
+// ── 读数 ──
 
-/** 曲线在上，方位、高度两个读数在下。还没有位置时曲线只有地平线、读数是「—」，高度和有读数时一样。 */
+/** 太阳：方位和高度，白天时长和正午，再下面是晨昏和正午时的高度。看别的日期时大字已经是白天时长，那一格换成正午高度。 */
 @Composable
-private fun SkyPanel(state: SunMoonUiState) {
-    val category = Category.POSITION.color
-    val missing = stringResource(R.string.value_missing)
-    InstrumentPanel(containerColor = category.container, verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        val position = position(state)
-        val azimuth = position?.let { SunMoonFormat.degrees(it.azimuthDeg) } ?: missing
-        val altitude = position?.let { SunMoonFormat.degrees(it.altitudeDeg) } ?: missing
-        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            SkyArc(state, curveDescription(state, azimuth, altitude))
-            HourMarks()
-        }
-        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            PanelReading(stringResource(R.string.sunmoon_azimuth), azimuth, Modifier.weight(1f))
-            PanelReading(stringResource(R.string.sunmoon_altitude), altitude, Modifier.weight(1f))
-        }
-    }
-}
-
-/** 主读数区里的一个读数：上面小标签，下面大数字；读屏连起来念。 */
-@Composable
-private fun PanelReading(label: String, value: String, modifier: Modifier = Modifier) {
-    Column(modifier.semantics(mergeDescendants = true) { }) {
-        Text(label, style = ToolboxTheme.typography.label, color = Category.POSITION.color.onContainerSecondary)
-        NumericText(value, style = ToolboxTheme.typography.readingStepper, color = ToolboxTheme.colors.ink)
-    }
-}
-
-private fun position(state: SunMoonUiState): BodyNow? = state.now?.let { if (state.body == SkyBody.SUN) it.sun else it.moon.position }
-
-@Composable
-private fun curveDescription(state: SunMoonUiState, azimuth: String, altitude: String): String {
-    val zone = state.moment?.zone ?: ZoneId.systemDefault()
-    val day = state.day
-    return if (state.body == SkyBody.SUN) {
-        stringResource(
-            R.string.sunmoon_curve_sun_description,
-            SunMoonFormat.clock(day?.sun?.rise, zone),
-            SunMoonFormat.clock(day?.sun?.set, zone),
-            azimuth,
-            altitude,
-        )
-    } else {
-        stringResource(
-            R.string.sunmoon_curve_moon_description,
-            SunMoonFormat.clock(day?.moon?.rise, zone),
-            SunMoonFormat.clock(day?.moon?.set, zone),
-            azimuth,
-            altitude,
-        )
-    }
-}
-
-/** 曲线图的宽高比和各部分的位置，照原型 306 × 170：地平线在 150，标记半径 16。 */
-private const val ARC_WIDTH = 306f
-private const val ARC_HEIGHT = 170f
-private const val ARC_HORIZON = 150f
-private const val ARC_MARKER = 16f
-
-/** 标记在地平线下时的透明度。 */
-private const val BELOW_HORIZON_ALPHA = 0.45f
-
-/** 纵轴顶端的高度角：这一天的最高点再留一成余量，不低于 20°、不超过 90°（冬天太阳很低时曲线也看得清）。 */
-private const val ARC_MIN_TOP_DEG = 20f
-private const val ARC_TOP_HEADROOM = 1.15f
-
-/**
- * 这一天的高度曲线：横轴是当地时间 0–24 时，纵轴是高度角（按这一天的最高点缩放，地平线以下只露出一小段），
- * 点线是一整天的轨迹，实心圆是显示的那一刻；月亮画成当时的月相，北半球盈月右边亮。
- */
-@Composable
-private fun SkyArc(state: SunMoonUiState, description: String) {
-    val colors = ToolboxTheme.colors
-    val day = state.day
-    val curve = when {
-        day == null -> null
-        state.body == SkyBody.SUN -> day.sunCurve
-        else -> day.moonCurve
-    }
-    val position = position(state)
-    val fraction = state.dayFraction
-    val illumination = state.now?.moon?.illumination
-    val southern = (state.located?.latitude ?: 0.0) < 0.0
-    val highest = maxOf(curve?.altitudes?.maxOrNull() ?: 0f, position?.altitudeDeg?.toFloat() ?: 0f)
-    val topDeg = (highest * ARC_TOP_HEADROOM).coerceIn(ARC_MIN_TOP_DEG, 90f)
-    // 每次重画都要描一遍曲线和月相：两条 Path 建一次反复用（用前 rewind），画出来一样
-    val curvePath = remember { Path() }
-    val moonPath = remember { Path() }
-    Canvas(
-        Modifier
-            .fillMaxWidth()
-            .aspectRatio(ARC_WIDTH / ARC_HEIGHT)
-            .clipToBounds()
-            .clearAndSetSemantics { contentDescription = description },
-    ) {
-        val s = size.width / ARC_WIDTH
-        val r = ARC_MARKER * s
-        val horizonY = size.height * ARC_HORIZON / ARC_HEIGHT
-        fun x(f: Float) = r + f * (size.width - 2 * r)
-        fun y(altitude: Float) = horizonY - altitude / topDeg * (horizonY - r)
-
-        if (curve != null && curve.size > 1) {
-            val path = curvePath.apply { rewind() }
-            for (i in 0 until curve.size) {
-                val px = x(curve.fractions[i])
-                val py = y(curve.altitudes[i])
-                if (i == 0) path.moveTo(px, py) else path.lineTo(px, py)
-            }
-            drawPath(
-                path,
-                colors.ink.copy(alpha = 0.35f),
-                style = Stroke(
-                    width = 3f * s,
-                    cap = StrokeCap.Round,
-                    pathEffect = PathEffect.dashPathEffect(floatArrayOf(2f * s, 8f * s)),
-                ),
-            )
-        }
-        drawLine(colors.ink, Offset(0f, horizonY), Offset(size.width, horizonY), strokeWidth = 3f * s)
-
-        if (position != null && fraction != null) {
-            val center = Offset(x(fraction), y(position.altitudeDeg.toFloat()).coerceIn(r, size.height - r))
-            val alpha = if (position.altitudeDeg < 0) BELOW_HORIZON_ALPHA else 1f
-            if (state.body == SkyBody.SUN || illumination == null) {
-                drawCircle(colors.ink, r, center, alpha)
-            } else {
-                drawMoonDisk(center, r, illumination.fraction.toFloat(), litOnRight = illumination.waxing != southern, colors.ink, colors.card, alpha, moonPath)
-            }
-        }
-    }
-}
-
-/**
- * 月相：先画整个暗面，再画亮面。亮面一边是半个圆周（亮的那一侧的边缘），另一边是明暗交界线——
- * 半个椭圆，横向半轴 = r·|1 − 2k|（k 是照亮比例）：k = 0 和边缘重合（没有亮面），k = 0.5 是直线，k = 1 和另一侧边缘重合。
- */
-private fun DrawScope.drawMoonDisk(
-    center: Offset,
-    r: Float,
-    k: Float,
-    litOnRight: Boolean,
-    dark: Color,
-    lit: Color,
-    alpha: Float,
-    path: Path = Path(),
-) {
-    drawCircle(dark, r, center, alpha)
-    val side = if (litOnRight) 1f else -1f
-    val terminator = -side * (2f * k.coerceIn(0f, 1f) - 1f)
-    path.rewind()
-    val n = 32
-    for (i in 0..n) {
-        val dy = -r + 2f * r * i / n
-        val half = sqrt((r * r - dy * dy).coerceAtLeast(0f))
-        if (i == 0) path.moveTo(center.x + side * half, center.y + dy) else path.lineTo(center.x + side * half, center.y + dy)
-    }
-    for (i in n downTo 0) {
-        val dy = -r + 2f * r * i / n
-        val half = sqrt((r * r - dy * dy).coerceAtLeast(0f))
-        path.lineTo(center.x + terminator * half, center.y + dy)
-    }
-    path.close()
-    drawPath(path, lit, alpha)
-}
-
-/** 曲线下面的钟点：0、6、12、18、24 时，和曲线的横轴对齐（左右各缩进一个标记半径）。 */
-@Composable
-private fun HourMarks() {
-    val style = ToolboxTheme.typography.numericAxis.copy(fontWeight = FontWeight.Bold)
-    val color = Category.POSITION.color.onContainerSecondary
-    val labels = listOf(
-        stringResource(R.string.sunmoon_hour_0),
-        stringResource(R.string.sunmoon_hour_6),
-        stringResource(R.string.sunmoon_hour_12),
-        stringResource(R.string.sunmoon_hour_18),
-        stringResource(R.string.sunmoon_hour_24),
-    )
-    Layout(
-        content = { labels.forEach { Text(it, style = style, color = color) } },
-        modifier = Modifier
-            .fillMaxWidth()
-            .clearAndSetSemantics { },
-    ) { measurables, constraints ->
-        val width = constraints.maxWidth
-        val inset = width * ARC_MARKER / ARC_WIDTH
-        val placeables = measurables.map { it.measure(Constraints()) }
-        val height = placeables.maxOfOrNull { it.height } ?: 0
-        layout(width, height) {
-            placeables.forEachIndexed { i, p ->
-                val centerX = inset + (width - 2 * inset) * i / (labels.size - 1)
-                val x = (centerX - p.width / 2f).roundToInt().coerceIn(0, (width - p.width).coerceAtLeast(0))
-                p.placeRelative(x, 0)
-            }
-        }
-    }
-}
-
-// ── 读数卡 ──
-
-/** 第一排：升、落，太阳再加白天时长、月亮再加月相。 */
-@Composable
-private fun RiseSetReadings(state: SunMoonUiState, zone: ZoneId) {
-    val missing = stringResource(R.string.value_missing)
-    val day = state.day
+private fun SunReadings(state: SunMoonUiState, zone: ZoneId) {
+    val sun = state.day?.sun
+    val noonAltitude = sun?.noonAltitudeDeg?.let(SunMoonFormat::degrees)
+    val noon = sun?.noon?.let { SunMoonFormat.clock(it, zone) }
+    PositionTiles(state.now?.sun)
     ReadingCardRow {
-        if (state.body == SkyBody.SUN) {
-            val sun = day?.sun
-            val polar = when (sun?.kind) {
-                DayKind.ALWAYS_UP -> stringResource(R.string.sunmoon_always_up_sun)
-                DayKind.ALWAYS_DOWN -> stringResource(R.string.sunmoon_always_down_sun)
-                else -> null
-            }
-            ReadingCard(stringResource(R.string.sunmoon_sunrise), SunMoonFormat.clock(sun?.rise, zone), size = ReadingCardSize.Small, caption = polar)
-            ReadingCard(stringResource(R.string.sunmoon_sunset), SunMoonFormat.clock(sun?.set, zone), size = ReadingCardSize.Small)
-            ReadingCard(
-                stringResource(R.string.sunmoon_daylight),
-                sun?.let { duration(it.daylightMillis) } ?: missing,
-                size = ReadingCardSize.Small,
-            )
+        if (state.dateOffsetDays == 0) {
+            ReadingTile(stringResource(R.string.sunmoon_daylight), sun?.daylightMillis?.let(SunMoonFormat::hoursClock), null)
+            ReadingTile(stringResource(R.string.sunmoon_noon), noon, null)
         } else {
-            val moon = day?.moon
-            val (riseCaption, setCaption) = moonCaptions(moon)
-            ReadingCard(stringResource(R.string.sunmoon_moonrise), SunMoonFormat.clock(moon?.rise, zone), size = ReadingCardSize.Small, caption = riseCaption)
-            ReadingCard(stringResource(R.string.sunmoon_moonset), SunMoonFormat.clock(moon?.set, zone), size = ReadingCardSize.Small, caption = setCaption)
-            val phase = state.now?.let { now ->
-                stringResource(
-                    R.string.sunmoon_phase_value,
-                    stringResource(phaseShortName(now.moonPhase)),
-                    SunMoonFormat.percent(now.moon.illumination.fraction),
-                )
-            } ?: missing
-            ReadingCard(stringResource(R.string.sunmoon_phase), phase, size = ReadingCardSize.Small)
+            ReadingTile(stringResource(R.string.sunmoon_noon), noon, null)
+            ReadingTile(stringResource(R.string.sunmoon_noon_altitude), noonAltitude, null)
         }
+    }
+    ReadingRows {
+        ReadingRow(stringResource(R.string.sunmoon_dawn), sun?.civil?.dawn?.let { SunMoonFormat.clock(it, zone) })
+        ReadingRow(stringResource(R.string.sunmoon_dusk), sun?.civil?.dusk?.let { SunMoonFormat.clock(it, zone) })
+        if (state.dateOffsetDays == 0) ReadingRow(stringResource(R.string.sunmoon_noon_altitude), noonAltitude)
     }
 }
 
-/** 月出、月落两格下面的说明：整天在天上 / 地平线下，或者这一天只升不落、只落不升。 */
+/** 月亮：月出和月落，方位和高度，再下面是月龄和下次满月、新月。 */
 @Composable
-private fun moonCaptions(moon: MoonDay?): Pair<String?, String?> = when {
-    moon == null -> null to null
-    moon.kind == DayKind.ALWAYS_UP -> stringResource(R.string.sunmoon_always_up_moon) to null
-    moon.kind == DayKind.ALWAYS_DOWN -> stringResource(R.string.sunmoon_always_down_moon) to null
-    else -> (if (moon.rise == null) stringResource(R.string.sunmoon_no_rise_moon) else null) to
-        (if (moon.set == null) stringResource(R.string.sunmoon_no_set_moon) else null)
+private fun MoonReadings(state: SunMoonUiState, zone: ZoneId) {
+    val moon = state.day?.moon
+    val now = state.now
+    ReadingCardRow {
+        // 月亮每天晚出来约 50 分钟，有的日子只升不落或只落不升：写出来，不写「—」
+        ReadingTile(
+            label = stringResource(R.string.sunmoon_moonrise),
+            value = moon?.rise?.let { SunMoonFormat.clock(it, zone) },
+            unit = null,
+            sentence = when {
+                moon == null || moon.rise != null -> null
+                moon.kind == DayKind.ALWAYS_UP -> stringResource(R.string.sunmoon_always_up)
+                moon.kind == DayKind.ALWAYS_DOWN -> stringResource(R.string.sunmoon_always_down)
+                else -> stringResource(R.string.sunmoon_no_rise)
+            },
+        )
+        ReadingTile(
+            label = stringResource(R.string.sunmoon_moonset),
+            value = moon?.set?.let { SunMoonFormat.clock(it, zone) },
+            unit = null,
+            sentence = when {
+                moon == null || moon.set != null -> null
+                moon.kind == DayKind.ALWAYS_UP -> stringResource(R.string.sunmoon_always_up)
+                moon.kind == DayKind.ALWAYS_DOWN -> stringResource(R.string.sunmoon_always_down)
+                else -> stringResource(R.string.sunmoon_no_set)
+            },
+        )
+    }
+    PositionTiles(now?.moon?.position)
+    ReadingRows {
+        ReadingRow(stringResource(R.string.sunmoon_age), now?.let { stringResource(R.string.sunmoon_age_value, SunMoonFormat.oneDecimal(it.moonAgeDays)) })
+        ReadingRow(stringResource(R.string.sunmoon_next_full), now?.let { eventTime(it.nextFullMillis, zone) })
+        ReadingRow(stringResource(R.string.sunmoon_next_new), now?.let { eventTime(it.nextNewMillis, zone) })
+    }
+}
+
+/** 此刻的方位（带八方位名）和高度。 */
+@Composable
+private fun PositionTiles(position: BodyNow?) {
+    val directions = stringArrayResource(R.array.sunmoon_directions)
+    ReadingCardRow {
+        ReadingTile(
+            label = stringResource(R.string.sunmoon_azimuth),
+            value = position?.let { SunMoonFormat.degrees(it.azimuthDeg) },
+            unit = position?.let { directions[HeadingMath.octant(it.azimuthDeg.toFloat())] },
+        )
+        ReadingTile(stringResource(R.string.sunmoon_altitude), position?.let { SunMoonFormat.degrees(it.altitudeDeg) }, null)
+    }
+}
+
+/** 整行的一块，里面一行一个读数。 */
+@Composable
+private fun ReadingRows(content: @Composable ColumnScope.() -> Unit) {
+    Column(Modifier.whiteTile().padding(horizontal = 18.dp, vertical = 6.dp), content = content)
 }
 
 @Composable
-private fun duration(millis: Long): String {
-    val (h, m) = SunMoonFormat.hoursMinutes(millis)
-    return stringResource(R.string.sunmoon_duration, h, m)
+private fun ReadingRow(label: String, value: String?) {
+    val typography = ToolboxTheme.typography
+    Row(
+        modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).semantics(mergeDescendants = true) { },
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(label, style = typography.cardTitle, color = ToolboxTheme.colors.ink, modifier = Modifier.weight(1f))
+        FadingReading(value, null, typography.readingRow, typography.cardTitle)
+    }
+}
+
+/** 「6 月 22 日 09:08」。 */
+@Composable
+private fun eventTime(epochMillis: Long, zone: ZoneId): String {
+    val t = Instant.ofEpochMilli(epochMillis).atZone(zone)
+    return stringResource(R.string.sunmoon_event_value, t.monthValue, t.dayOfMonth, SunMoonFormat.clock(epochMillis, zone))
 }
 
 // ── 日期 ──
 
+/** 换日期的卡片：前一天、后一天（长按连续），和「回到今天」。 */
 @Composable
-private fun DateCard(state: SunMoonUiState, onShiftDate: (Int) -> Unit, onToday: () -> Unit) {
+private fun DateSheet(visible: Boolean, onDismiss: () -> Unit, state: SunMoonUiState, onShiftDate: (Int) -> Unit, onToday: () -> Unit) {
     val moment = state.moment ?: return
+    val colors = ToolboxTheme.colors
+    val accent = Category.POSITION.color.container
     val date = moment.toLocalDate()
     val sameYear = date.year == LocalDate.now(moment.zone).year
     val value = if (sameYear) {
@@ -493,86 +323,34 @@ private fun DateCard(state: SunMoonUiState, onShiftDate: (Int) -> Unit, onToday:
         offset > 0 -> pluralStringResource(R.plurals.sunmoon_days_later, offset, offset)
         else -> pluralStringResource(R.plurals.sunmoon_days_earlier, -offset, -offset)
     }
-    ControlCard(description = stringResource(R.string.sunmoon_date)) {
+    ToolSheet(
+        visible = visible,
+        onDismiss = onDismiss,
+        accentColor = accent,
+        title = stringResource(R.string.sunmoon_date),
+        closeContentDescription = stringResource(R.string.sunmoon_close_date),
+    ) {
         StepperRow(
             value = value,
             caption = stringResource(R.string.sunmoon_date_caption, weekday, relative),
             onDecrement = { onShiftDate(-1) },
             onIncrement = { onShiftDate(1) },
             valueStyle = ToolboxTheme.typography.readingCardLarge,
+            valueColor = colors.onInk,
+            captionColor = colors.onInkSecondary,
             decrementContentDescription = stringResource(R.string.sunmoon_earlier_day),
             incrementContentDescription = stringResource(R.string.sunmoon_later_day),
+            onInk = true,
         )
-        // 白卡片上用页面底色做胶囊底，不然看不出按钮
-        SmallPillButton(
-            stringResource(R.string.sunmoon_back_to_today),
-            onToday,
+        SheetButton(
+            text = stringResource(R.string.sunmoon_back_to_today),
+            onClick = onToday,
+            accentColor = accent,
+            primary = false,
             enabled = offset != 0,
-            containerColor = ToolboxTheme.colors.background,
+            modifier = Modifier.fillMaxWidth(),
         )
     }
-}
-
-// ── 第二排读数 ──
-
-/**
- * 第二排：太阳是正午（带正午高度）和民用晨光始、昏影终；月亮是月龄和下次满月、新月（日期，下面一行是钟点）。
- * 还没有位置时都是「—」，说明行照旧占着，拿到位置前后一样高。
- */
-@Composable
-private fun DetailReadings(state: SunMoonUiState, zone: ZoneId) {
-    val missing = stringResource(R.string.value_missing)
-    ReadingCardRow {
-        if (state.body == SkyBody.SUN) {
-            val sun = state.day?.sun
-            val civil = stringResource(R.string.sunmoon_civil)
-            ReadingCard(
-                stringResource(R.string.sunmoon_noon),
-                SunMoonFormat.clock(sun?.noon, zone),
-                size = ReadingCardSize.Small,
-                caption = stringResource(R.string.sunmoon_noon_caption, sun?.noonAltitudeDeg?.let(SunMoonFormat::degrees) ?: missing),
-            )
-            ReadingCard(stringResource(R.string.sunmoon_dawn), SunMoonFormat.clock(sun?.civil?.dawn, zone), size = ReadingCardSize.Small, caption = civil)
-            ReadingCard(stringResource(R.string.sunmoon_dusk), SunMoonFormat.clock(sun?.civil?.dusk, zone), size = ReadingCardSize.Small, caption = civil)
-        } else {
-            val now = state.now
-            ReadingCard(
-                stringResource(R.string.sunmoon_age),
-                now?.let { stringResource(R.string.sunmoon_age_value, SunMoonFormat.oneDecimal(it.moonAgeDays)) } ?: missing,
-                size = ReadingCardSize.Small,
-            )
-            ReadingCard(
-                stringResource(R.string.sunmoon_next_full),
-                now?.let { eventDate(it.nextFullMillis, zone) } ?: missing,
-                size = ReadingCardSize.Small,
-                caption = SunMoonFormat.clock(now?.nextFullMillis, zone),
-            )
-            ReadingCard(
-                stringResource(R.string.sunmoon_next_new),
-                now?.let { eventDate(it.nextNewMillis, zone) } ?: missing,
-                size = ReadingCardSize.Small,
-                caption = SunMoonFormat.clock(now?.nextNewMillis, zone),
-            )
-        }
-    }
-}
-
-/** 「6 月 22 日」。 */
-@Composable
-private fun eventDate(epochMillis: Long, zone: ZoneId): String {
-    val t = Instant.ofEpochMilli(epochMillis).atZone(zone)
-    return stringResource(R.string.sunmoon_date_value, t.monthValue, t.dayOfMonth)
-}
-
-private fun phaseShortName(phase: MoonPhase): Int = when (phase) {
-    MoonPhase.NEW -> R.string.sunmoon_phase_short_new
-    MoonPhase.WAXING_CRESCENT -> R.string.sunmoon_phase_short_waxing_crescent
-    MoonPhase.FIRST_QUARTER -> R.string.sunmoon_phase_short_first_quarter
-    MoonPhase.WAXING_GIBBOUS -> R.string.sunmoon_phase_short_waxing_gibbous
-    MoonPhase.FULL -> R.string.sunmoon_phase_short_full
-    MoonPhase.WANING_GIBBOUS -> R.string.sunmoon_phase_short_waning_gibbous
-    MoonPhase.LAST_QUARTER -> R.string.sunmoon_phase_short_last_quarter
-    MoonPhase.WANING_CRESCENT -> R.string.sunmoon_phase_short_waning_crescent
 }
 
 @Composable
@@ -627,6 +405,28 @@ private fun SunMoonPreviewFrame(state: SunMoonUiState, permission: PermissionUiS
 @Composable
 private fun SunMoonSunPreview() = SunMoonPreviewFrame(previewState())
 
+@Preview(name = "太阳 · 夜里", widthDp = 390, heightDp = 844)
+@Composable
+private fun SunMoonNightPreview() = SunMoonPreviewFrame(
+    previewState(moment = ZonedDateTime.of(2024, 6, 21, 22, 0, 0, 0, previewZone)),
+)
+
+@Preview(name = "太阳 · 看三天后", widthDp = 390, heightDp = 1100)
+@Composable
+private fun SunMoonOtherDatePreview() = SunMoonPreviewFrame(
+    previewState(moment = ZonedDateTime.of(2024, 6, 24, 9, 0, 0, 0, previewZone), dateOffsetDays = 3),
+)
+
+@Preview(name = "太阳 · 特罗姆瑟极夜", widthDp = 390, heightDp = 844)
+@Composable
+private fun SunMoonPolarNightPreview() = SunMoonPreviewFrame(
+    previewState(
+        latitude = 69.6492,
+        longitude = 18.9553,
+        moment = ZonedDateTime.of(2024, 12, 21, 12, 0, 0, 0, ZoneId.of("Europe/Oslo")),
+    ),
+)
+
 @Preview(name = "月亮 · 北京夏至夜里 · 已锁定", widthDp = 390, heightDp = 844)
 @Composable
 private fun SunMoonMoonPreview() = SunMoonPreviewFrame(
@@ -659,6 +459,12 @@ private fun SunMoonPolarPreview() = SunMoonPreviewFrame(
 @Composable
 private fun SunMoonLocatingPreview() = SunMoonPreviewFrame(
     SunMoonUiState(place = PlaceState.Locating, moment = ZonedDateTime.of(2024, 6, 21, 15, 30, 0, 0, previewZone)),
+)
+
+@Preview(name = "正在定位 · 月亮", widthDp = 390, heightDp = 844)
+@Composable
+private fun SunMoonLocatingMoonPreview() = SunMoonPreviewFrame(
+    SunMoonUiState(body = SkyBody.MOON, place = PlaceState.Locating, moment = ZonedDateTime.of(2024, 6, 21, 15, 30, 0, 0, previewZone)),
 )
 
 @Preview(name = "没有拿到位置", widthDp = 390, heightDp = 844)

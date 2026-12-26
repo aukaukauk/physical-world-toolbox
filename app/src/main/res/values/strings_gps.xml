@@ -11,42 +11,52 @@
     <!-- 主读数区 -->
     <string name="gps_coordinates_description">纬度 %1$s，经度 %2$s</string>
 
-    <!-- 读数卡 -->
+    <!-- 读数 -->
+    <string name="gps_found">已找到\u00A0%1$s\u00A0颗卫星</string>
+    <string name="gps_searching">正在搜索卫星</string>
+
     <string name="gps_accuracy">精度</string>
     <string name="gps_lost">信号丢失</string>
     <string name="gps_satellites">卫星</string>
-    <string name="gps_satellites_value">%1$s\u00A0/\u00A0%2$s</string>
-    <string name="gps_satellites_caption">参与 / 可见</string>
-    <string name="gps_altitude_msl">海平面高</string>
     <string name="gps_altitude_ellipsoid">椭球高</string>
+    <string name="gps_altitude">海拔</string>
+    <string name="gps_altitude_accuracy">海拔误差</string>
+    <string name="gps_speed_accuracy">速度误差</string>
+    <string name="gps_plus_minus">±%1$s</string>
+    <string name="gps_unit_meters">m</string>
+    <string name="gps_unit_kmh">km/h</string>
+    <string name="gps_unit_seconds">s</string>
+    <string name="gps_unit_satellites">颗</string>
+    <!-- 往哪边走，从北开始顺时针 -->
+    <string-array name="gps_headings">
+        <item>向北</item>
+        <item>向东北</item>
+        <item>向东</item>
+        <item>向东南</item>
+        <item>向南</item>
+        <item>向西南</item>
+        <item>向西</item>
+        <item>向西北</item>
+    </string-array>
     <string name="gps_speed">速度</string>
     <string name="gps_bearing">方向</string>
-    <string name="gps_value_meters">%1$s\u00A0m</string>
-    <string name="gps_value_kmh">%1$s\u00A0km/h</string>
-    <string name="gps_value_seconds">%1$s\u00A0s</string>
 
-    <string name="gps_format">坐标格式</string>
     <string name="gps_format_decimal">十进制</string>
     <string name="gps_format_dms">度分秒</string>
     <string name="gps_format_utm">UTM</string>
-    <string name="gps_copy">复制</string>
+    <string name="gps_copy">复制坐标</string>
     <string name="gps_copied">已复制</string>
     <string name="gps_copy_label">坐标</string>
 
     <string name="gps_time_utc">时间 UTC</string>
     <string name="gps_ttff">首次定位</string>
 
-    <string name="gps_plus_minus_meters">±%1$s\u00A0m</string>
-    <string name="gps_plus_minus_kmh">±%1$s\u00A0km/h</string>
-    <string name="gps_plus_minus_degrees">±%1$s°</string>
-    <string name="gps_msl_needs_android14">需 Android 14</string>
 
-    <string name="gps_reference">精度是系统估计的 68% 置信半径（约三分之二的定位落在这个圈里），不是实测误差，各读数下面的 ± 也是这种估计。卫星直接给的是 WGS84 椭球高；海平面高是系统用大地水准面模型换算的（Android 14 起才有），两者相差多少看地区，全球在 −106 到 +85\u00A0m 之间。方向是运动方向，从真北算起。首次定位是从这一页开始请求定位到收到第一个结果的时间，接收机刚被别的页面或 app 用过时会很快。</string>
+    <string name="gps_reference">精度是系统估计的 68% 置信半径（约三分之二的定位落在这个圈里），不是实测误差，海拔误差和速度误差也是这种估计。卫星直接给的是 WGS84 椭球高；海拔是系统用大地水准面模型换算的（Android 14 起才有，更早的系统只显示椭球高），两者相差多少看地区，全球在 −106 到 +85\u00A0m 之间。方向是运动方向，从真北算起。首次定位是从这一页开始请求定位到收到第一个结果的时间，接收机刚被别的页面或 app 用过时会很快。</string>
 
     <!-- 底部按钮 -->
-    <string name="gps_lock">锁定位置</string>
-    <string name="gps_locked">已\u2060锁\u2060定\u00A0· 点\u2060击\u2060继\u2060续</string>
-    <string name="gps_sky_view">卫星天空图</string>
+    <string name="gps_lock">锁定</string>
+    <string name="gps_unlock">解锁</string>
 
     <!-- 说明卡 -->
     <string name="gps_info_what">手机的经纬度、海拔、速度和运动方向，全部来自卫星定位（GNSS）。需要精确位置权限，系统定位开关也要打开。</string>

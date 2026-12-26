@@ -63,6 +63,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.input.pointer.PointerInputScope
 import androidx.compose.ui.input.pointer.pointerInput
@@ -111,6 +112,7 @@ import dev.toolbox.ui.components.SecondaryActionButton
 import dev.toolbox.ui.components.ToolActionRow
 import dev.toolbox.ui.components.ToolScaffold
 import dev.toolbox.ui.components.pressable
+import dev.toolbox.ui.components.rememberValueSwap
 import dev.toolbox.ui.theme.ToolboxDimens
 import dev.toolbox.ui.theme.ToolboxTheme
 import kotlin.math.roundToInt
@@ -275,8 +277,13 @@ private fun HexReading(color: Rgb, copied: Boolean, textColor: Color, onCopy: ()
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         NumericText(text = color.hex, style = typography.readingHex, color = textColor)
-        Text(
+        val line = rememberValueSwap(
+            copied,
             if (copied) stringResource(R.string.colorgen_copied) else stringResource(R.string.colorgen_rgb, color.r, color.g, color.b),
+        )
+        Text(
+            line.shown,
+            modifier = Modifier.graphicsLayer { alpha = line.alpha() },
             // 固定行高（和读数卡标签同一写法）：换成「已复制」时汉字和数字的行高不同，主卡不跟着跳
             style = typography.bodyStrong.copy(
                 lineHeight = 1.5.em,

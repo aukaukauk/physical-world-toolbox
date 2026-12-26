@@ -91,6 +91,67 @@ internal object TrackMath {
     fun planarDistance(a: LocalPoint, b: LocalPoint): Double = hypot(a.east - b.east, a.north - b.north)
 
     /**
+     * 横放的一行字（半宽 [halfWidth]、半高 [halfHeight]，米）写在 [points] 围成的图形里时的中心：放在图形的重心。
+     * 四周都在图形以内才算放得下，放不下为 null。
+     */
+    fun labelCenter(points: List<LocalPoint>, halfWidth: Double, halfHeight: Double): LocalPoint? {
+        val c = centroid(points) ?: return null
+        if (!contains(points, c)) return null
+        // 中心在里面、又没有边穿过这块矩形，整块就都在里面
+        val crossed = points.indices.any { i ->
+            touchesBox(points[i], points[(i + 1) % points.size], c, halfWidth, halfHeight)
+        }
+        return if (crossed) null else c
+    }
+
+    /** 多边形的重心；少于 3 个点或面积为 0 时为 null。 */
+    private fun centroid(points: List<LocalPoint>): LocalPoint? {
+        if (points.size < 3) return null
+        var twice = 0.0
+        var east = 0.0
+        var north = 0.0
+        for (i in points.indices) {
+            val p = points[i]
+            val q = points[(i + 1) % points.size]
+            val cross = p.east * q.north - q.east * p.north
+            twice += cross
+            east += (p.east + q.east) * cross
+            north += (p.north + q.north) * cross
+        }
+        return if (abs(twice) < 1e-9) null else LocalPoint(east / (3 * twice), north / (3 * twice))
+    }
+
+    /** [p] 在不在多边形里（向东的射线穿过边的次数是不是奇数）。 */
+    private fun contains(points: List<LocalPoint>, p: LocalPoint): Boolean {
+        var inside = false
+        for (i in points.indices) {
+            val a = points[i]
+            val b = points[(i + 1) % points.size]
+            if ((a.north > p.north) != (b.north > p.north) &&
+                p.east < a.east + (b.east - a.east) * (p.north - a.north) / (b.north - a.north)
+            ) {
+                inside = !inside
+            }
+        }
+        return inside
+    }
+
+    /** 线段 [a]–[b] 有没有碰到以 [c] 为中心的矩形：依次用东西、南北两对边去裁，裁完还剩一截就是碰到了。 */
+    private fun touchesBox(a: LocalPoint, b: LocalPoint, c: LocalPoint, halfWidth: Double, halfHeight: Double): Boolean {
+        val x = clip(a.east - c.east, b.east - a.east, halfWidth) ?: return false
+        val y = clip(a.north - c.north, b.north - a.north, halfHeight) ?: return false
+        return maxOf(x.start, y.start, 0.0) <= minOf(x.endInclusive, y.endInclusive, 1.0)
+    }
+
+    /** `from + t × delta` 落在 ±[half] 以内的 t 的范围；一直在外面为 null。 */
+    private fun clip(from: Double, delta: Double, half: Double): ClosedFloatingPointRange<Double>? {
+        if (delta == 0.0) return if (abs(from) <= half) Double.NEGATIVE_INFINITY..Double.POSITIVE_INFINITY else null
+        val t = (-half - from) / delta
+        val u = (half - from) / delta
+        return minOf(t, u)..maxOf(t, u)
+    }
+
+    /**
      * 网格间距：把 [spanMeters] 大致分成 [targetCells] 格，取 1、2、5 × 10ⁿ 米里不小于平均格宽的最小值，
      * 这样比例尺上的数字总是整的。
      */
@@ -104,26 +165,28 @@ internal object TrackMath {
 }
 
 /**
- * 轨迹图的取景：图按 [WIDTH] × [HEIGHT] 个单位设计（实际画时整体缩放），四周留 [MARGIN]。
- * 轨迹居中、等比例缩放到刚好放下；跨度不到 [MIN_SPAN_M] 时按这个跨度画，免得几米的抖动被放大成满屏。
+ * 轨迹图的取景：整张图按 [FULL_WIDTH] × [HEIGHT] 个单位设计（实际画时整体缩放），轨迹画在左边 [WIDTH] 宽的一块里，
+ * 右边留给比例尺，两者不会叠在一起。轨迹四周留 [MARGIN]，居中、等比例缩放到刚好放下；
+ * 跨度不到 [MIN_SPAN_M] 时按这个跨度画，免得几米的抖动被放大成满屏。
  *
  * @property metersPerUnit 一个设计单位代表多少米。
- * @property gridStep 网格间距（米），网格线对齐起点。
+ * @property scaleMeters 比例尺那道横线代表多少米，总是整的。
  */
 internal data class TrackViewport(
     val centerEast: Double,
     val centerNorth: Double,
     val metersPerUnit: Double,
-    val gridStep: Double,
+    val scaleMeters: Double,
 ) {
     companion object {
-        const val WIDTH = 306.0
-        const val HEIGHT = 260.0
-        const val MARGIN = 24.0
+        const val FULL_WIDTH = 340.0
+        const val WIDTH = 240.0
+        const val HEIGHT = 196.0
+        const val MARGIN = 26.0
         const val MIN_SPAN_M = 20.0
 
-        /** 横向大约画几格。 */
-        private const val GRID_CELLS = 5
+        /** 比例尺取轨迹区宽度的约 1/8：横线长 30–75 个单位，右边正好放得下。 */
+        private const val SCALE_CELLS = 8
 
         fun fit(points: List<LocalPoint>): TrackViewport {
             val minE = points.minOfOrNull { it.east } ?: 0.0
@@ -137,7 +200,7 @@ internal data class TrackViewport(
                 centerEast = (minE + maxE) / 2,
                 centerNorth = (minN + maxN) / 2,
                 metersPerUnit = metersPerUnit,
-                gridStep = TrackMath.gridStep(WIDTH * metersPerUnit, GRID_CELLS),
+                scaleMeters = TrackMath.gridStep(WIDTH * metersPerUnit, SCALE_CELLS),
             )
         }
     }

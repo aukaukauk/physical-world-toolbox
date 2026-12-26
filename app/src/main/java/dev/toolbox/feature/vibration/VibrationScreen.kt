@@ -18,6 +18,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.contentDescription
@@ -36,6 +37,7 @@ import dev.toolbox.core.record.StopRecordingWhenHidden
 import dev.toolbox.core.record.isActive
 import dev.toolbox.ui.color
 import dev.toolbox.ui.components.ControlCard
+import dev.toolbox.ui.components.FollowedBy
 import dev.toolbox.ui.components.HeroReading
 import dev.toolbox.ui.components.InfoSheet
 import dev.toolbox.ui.components.InfoSheetRow
@@ -48,6 +50,7 @@ import dev.toolbox.ui.components.ReadingCardSize
 import dev.toolbox.ui.components.RecordingActionRow
 import dev.toolbox.ui.components.SecondaryActionButton
 import dev.toolbox.ui.components.ToolScaffold
+import dev.toolbox.ui.components.rememberValueSwap
 import dev.toolbox.ui.theme.ToolboxDimens
 import dev.toolbox.ui.theme.ToolboxTheme
 import dev.toolbox.ui.theme.collectAsStateWhenSettled
@@ -205,11 +208,21 @@ private fun SpectrumPanel(state: VibrationUiState) {
             spectrum.tooWeak -> stringResource(R.string.vibration_too_weak)
             else -> stringResource(R.string.vibration_no_peak)
         }
+        // 换一种原因才过渡，采集的百分比直接跳
+        val reason = when {
+            dominant != null -> 0
+            spectrum == null -> 1
+            spectrum.tooWeak -> 2
+            else -> 3
+        }
+        val swap = rememberValueSwap(reason, line)
         Text(
-            text = line,
+            text = swap.shown,
             style = typography.bodyStrong,
             color = category.onContainerSecondary,
-            modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+            modifier = Modifier
+                .graphicsLayer { alpha = swap.alpha() }
+                .semantics { liveRegion = LiveRegionMode.Polite },
         )
         val spectrumDescription = stringResource(R.string.vibration_spectrum_description, nyquistText)
         SpectrumBars(
@@ -240,33 +253,35 @@ private fun SpectrumPanel(state: VibrationUiState) {
 private fun RateCard(state: VibrationUiState, onSelectMode: (SamplingMode) -> Unit, locked: Boolean) {
     val colors = ToolboxTheme.colors
     val high = state.highRateHz
+    val measured = state.spectrum?.sampleRateHz
+    val caption = when {
+        locked -> stringResource(R.string.vibration_rate_locked)
+        high == null -> stringResource(R.string.vibration_rate_high_unavailable, state.defaultRateHz)
+        state.rateCapped && measured != null -> stringResource(R.string.vibration_capped, VibrationMath.formatWholeHz(measured))
+        else -> null
+    }
+    // 原因那一行连同行距一起展开、收起，下面不跳
     ControlCard {
-        OptionGroup(
-            labels = listOf(
-                stringResource(R.string.vibration_rate_default, state.defaultRateHz),
-                if (high != null) stringResource(R.string.vibration_rate_high, high) else stringResource(R.string.vibration_rate_high_plain),
-            ),
-            selectedIndex = state.mode.ordinal,
-            onSelect = { onSelectMode(SamplingMode.entries[it]) },
-            disabledIndices = when {
-                locked -> SamplingMode.entries.filter { it != state.mode }.map { it.ordinal }.toSet()
-                high == null -> setOf(SamplingMode.HIGH.ordinal)
-                else -> emptySet()
+        FollowedBy(
+            value = caption?.let { it to (state.rateCapped && !locked) },
+            gap = 10.dp,
+            above = {
+                OptionGroup(
+                    labels = listOf(
+                        stringResource(R.string.vibration_rate_default, state.defaultRateHz),
+                        if (high != null) stringResource(R.string.vibration_rate_high, high) else stringResource(R.string.vibration_rate_high_plain),
+                    ),
+                    selectedIndex = state.mode.ordinal,
+                    onSelect = { onSelectMode(SamplingMode.entries[it]) },
+                    disabledIndices = when {
+                        locked -> SamplingMode.entries.filter { it != state.mode }.map { it.ordinal }.toSet()
+                        high == null -> setOf(SamplingMode.HIGH.ordinal)
+                        else -> emptySet()
+                    },
+                )
             },
-        )
-        val measured = state.spectrum?.sampleRateHz
-        val caption = when {
-            locked -> stringResource(R.string.vibration_rate_locked)
-            high == null -> stringResource(R.string.vibration_rate_high_unavailable, state.defaultRateHz)
-            state.rateCapped && measured != null -> stringResource(R.string.vibration_capped, VibrationMath.formatWholeHz(measured))
-            else -> null
-        }
-        if (caption != null) {
-            Text(
-                text = caption,
-                style = ToolboxTheme.typography.label,
-                color = if (state.rateCapped && !locked) colors.alert else colors.inkSecondary,
-            )
+        ) { (text, alert) ->
+            Text(text = text, style = ToolboxTheme.typography.label, color = if (alert) colors.alert else colors.inkSecondary)
         }
     }
 }

@@ -85,20 +85,25 @@ class SpeedMathTest {
 
     @Test
     fun `full scale is the smallest step that fits`() {
-        assertEquals(10.0, SpeedMath.fullScaleKmh(0.0), 0.0)
-        assertEquals(10.0, SpeedMath.fullScaleKmh(10.0), 0.0)
-        assertEquals(30.0, SpeedMath.fullScaleKmh(10.1), 0.0)
-        assertEquals(240.0, SpeedMath.fullScaleKmh(130.0), 0.0)
-        assertEquals(500.0, SpeedMath.fullScaleKmh(600.0), 0.0)
-        assertEquals(10.0, SpeedMath.fullScaleKmh(Double.NaN), 0.0)
+        assertEquals(6, SpeedMath.fullScale(0.0))
+        assertEquals(6, SpeedMath.fullScale(6.0))
+        assertEquals(12, SpeedMath.fullScale(6.1))
+        assertEquals(240, SpeedMath.fullScale(130.0))
+        assertEquals(600, SpeedMath.fullScale(900.0))
+        assertEquals(6, SpeedMath.fullScale(Double.NaN))
     }
 
     @Test
-    fun `gauge fraction is clamped`() {
-        assertEquals(0.5f, SpeedMath.fraction(60.0, 120.0), 1e-6f)
-        assertEquals(1f, SpeedMath.fraction(200.0, 120.0), 0f)
-        assertEquals(0f, SpeedMath.fraction(-5.0, 120.0), 0f)
-        assertEquals(0f, SpeedMath.fraction(Double.NaN, 120.0), 0f)
+    fun `every full scale splits into whole dial labels`() {
+        SpeedMath.FULL_SCALE_STEPS.forEach { assertEquals(0, it % SpeedMath.DIAL_SECTIONS) }
+    }
+
+    @Test
+    fun `dial fraction is clamped`() {
+        assertEquals(0.5f, SpeedMath.fraction(60.0, 120), 1e-6f)
+        assertEquals(1f, SpeedMath.fraction(200.0, 120), 0f)
+        assertEquals(0f, SpeedMath.fraction(-5.0, 120), 0f)
+        assertEquals(0f, SpeedMath.fraction(Double.NaN, 120), 0f)
     }
 
     @Test
@@ -106,9 +111,6 @@ class SpeedMathTest {
         assertEquals("3.6", SpeedMath.format(3.6))
         assertEquals("0.0", SpeedMath.format(0.0))
         assertNull(SpeedMath.format(-1.0))
-        assertEquals("10", SpeedMath.formatScale(10.0))
-        assertEquals("2.8", SpeedMath.formatScale(10.0 / 3.6))
-        assertEquals("6.2", SpeedMath.formatScale(SpeedUnit.MPH.fromMetersPerSecond(10.0 / 3.6)))
     }
 
     @Test

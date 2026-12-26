@@ -3,6 +3,7 @@ package dev.toolbox.feature.textboard
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -21,12 +22,13 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.input.InputTransformation
 import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.foundation.text.input.clearText
-import androidx.compose.foundation.text.input.maxLength
+import androidx.compose.foundation.text.input.maxLengthReject
 import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
 import androidx.compose.foundation.verticalScroll
@@ -35,6 +37,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -53,6 +56,7 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.LookaheadScope
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
@@ -80,6 +84,7 @@ import dev.toolbox.ui.components.ImmersiveMode
 import dev.toolbox.ui.components.InfoSheet
 import dev.toolbox.ui.components.InfoSheetRow
 import dev.toolbox.ui.components.KeepScreenOn
+import dev.toolbox.ui.components.MotionRow
 import dev.toolbox.ui.components.PrimaryActionButton
 import dev.toolbox.ui.components.SecondaryActionButton
 import dev.toolbox.ui.components.SmallPillButton
@@ -89,6 +94,8 @@ import dev.toolbox.ui.components.ToolTopBar
 import dev.toolbox.ui.components.ToolboxIcons
 import dev.toolbox.ui.components.WindowBrightness
 import dev.toolbox.ui.components.pressable
+import dev.toolbox.ui.components.rememberRowMotion
+import dev.toolbox.ui.components.rememberValueSwap
 import dev.toolbox.ui.theme.ToolboxDimens
 import dev.toolbox.ui.theme.ToolboxTheme
 import dev.toolbox.ui.theme.headingLineBreak
@@ -297,7 +304,7 @@ private fun BigTextField(field: TextFieldState, focusRequester: FocusRequester, 
         val style = BigStyle.copy(fontSize = fit.size)
         BasicTextField(
             state = field,
-            inputTransformation = InputTransformation.maxLength(MAX_TEXT),
+            inputTransformation = InputTransformation.maxLengthReject(MAX_TEXT),
             textStyle = style.copy(color = ink),
             cursorBrush = SolidColor(ink),
             keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
@@ -344,11 +351,16 @@ private fun BoardPalette.label(): String = stringResource(
 @Composable
 private fun ShowPage(state: TextBoardUiState, actions: TextBoardActions) {
     val palette = state.palette.colors()
-    val fg = palette.text
+    // 换配色时底色和大字一起渐变，只在绘制阶段读
+    val motion = ToolboxTheme.motion
+    val bg = animateColorAsState(palette.background, motion.stateChange(), label = "textboard-bg")
+    val fg = animateColorAsState(palette.text, motion.stateChange(), label = "textboard-fg")
+    // 转过去时先淡出，转好再淡入
+    val turn = rememberValueSwap(state.turns, state.turns)
     Column(
         Modifier
             .fillMaxSize()
-            .background(palette.background)
+            .drawBehind { drawRect(bg.value) }
             // 整屏不做按下缩放
             .clickable(
                 interactionSource = null,
@@ -368,7 +380,7 @@ private fun ShowPage(state: TextBoardUiState, actions: TextBoardActions) {
             contentAlignment = Alignment.Center,
         ) {
             // 转 90°、270° 时按横过来的宽高排，再整块转过去
-            val sideways = state.turns % 2 == 1
+            val sideways = turn.shown % 2 == 1
             val width = if (sideways) maxHeight else maxWidth
             val height = if (sideways) maxWidth else maxHeight
             val base = BigStyle.headingLineBreak()
@@ -376,17 +388,21 @@ private fun ShowPage(state: TextBoardUiState, actions: TextBoardActions) {
             Box(
                 Modifier
                     .requiredSize(width, height)
-                    .graphicsLayer { rotationZ = 90f * state.turns }
+                    .graphicsLayer {
+                        rotationZ = 90f * turn.shown
+                        alpha = turn.alpha()
+                    }
                     .then(if (fit.fits) Modifier else Modifier.verticalScroll(rememberScrollState())),
                 contentAlignment = Alignment.Center,
             ) {
-                Text(
+                BasicText(
                     state.shown,
-                    style = base.copy(fontSize = fit.size),
-                    color = fg,
-                    // 一行居中，多行靠左读起来更顺
-                    textAlign = if (fit.lines == 1) TextAlign.Center else TextAlign.Start,
                     modifier = Modifier.fillMaxWidth(),
+                    // 一行居中，多行靠左读起来更顺；没写的（字体、内边距）和 Text 一样取正文样式
+                    style = ToolboxTheme.typography.body.merge(
+                        base.copy(fontSize = fit.size, textAlign = if (fit.lines == 1) TextAlign.Center else TextAlign.Start),
+                    ),
+                    color = { fg.value },
                 )
             }
         }
@@ -396,8 +412,8 @@ private fun ShowPage(state: TextBoardUiState, actions: TextBoardActions) {
                 .padding(top = 12.dp),
             horizontalArrangement = Arrangement.SpaceBetween,
         ) {
-            RotateButton(fg, actions.onTurn)
-            PalettePicker(state, fg, actions)
+            RotateButton({ fg.value }, actions.onTurn)
+            PalettePicker(state, palette.text, actions)
         }
     }
 }
@@ -439,7 +455,8 @@ private fun PalettePicker(state: TextBoardUiState, fg: Color, actions: TextBoard
 
 /** 「旋转」：每点一次顺时针转 90°。 */
 @Composable
-private fun RotateButton(color: Color, onClick: () -> Unit) {
+private fun RotateButton(currentColor: () -> Color, onClick: () -> Unit) {
+    val color = currentColor()
     Row(
         Modifier
             .heightIn(min = ToolboxDimens.MinTouchTarget)
@@ -535,8 +552,15 @@ private fun PhrasesPage(state: TextBoardUiState, field: TextFieldState, actions:
                     color = colors.inkSecondary,
                 )
             } else {
-                Column {
-                    phrases.forEachIndexed { i, phrase -> PhraseRow(phrase, divider = i > 0, state.editingPhrases, actions) }
+                // 删掉一句时下面的滑上来补位
+                val rowMotion = rememberRowMotion()
+                LookaheadScope {
+                    val lookahead = this.takeIf { rowMotion }
+                    Column {
+                        phrases.forEachIndexed { i, phrase ->
+                            key(phrase) { MotionRow(lookahead) { PhraseRow(phrase, divider = i > 0, state.editingPhrases, actions) } }
+                        }
+                    }
                 }
             }
         }
@@ -547,6 +571,7 @@ private fun PhrasesPage(state: TextBoardUiState, field: TextFieldState, actions:
 private fun PhraseRow(phrase: String, divider: Boolean, editing: Boolean, actions: TextBoardActions) {
     val colors = ToolboxTheme.colors
     val line = colors.background
+    val motion = ToolboxTheme.motion
     Row(
         Modifier
             .fillMaxWidth()
@@ -562,10 +587,11 @@ private fun PhraseRow(phrase: String, divider: Boolean, editing: Boolean, action
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(phrase, style = ToolboxTheme.typography.cardTitle, color = colors.ink, modifier = Modifier.weight(1f))
-        if (editing) {
+        AnimatedVisibility(visible = editing, enter = motion.fadeEnter(), exit = motion.fadeExit()) {
             SmallPillButton(
                 text = stringResource(R.string.textboard_delete),
-                onClick = { actions.onDeletePhrase(phrase) },
+                // 点了「完成」、正在淡出时不算
+                onClick = { if (editing) actions.onDeletePhrase(phrase) },
                 containerColor = colors.track,
             )
         }

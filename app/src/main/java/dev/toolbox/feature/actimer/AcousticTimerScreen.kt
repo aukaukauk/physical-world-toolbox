@@ -1,5 +1,6 @@
 package dev.toolbox.feature.actimer
 
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -23,6 +24,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
@@ -43,6 +45,7 @@ import dev.toolbox.core.permission.rememberPermissionGate
 import dev.toolbox.core.source.audio.MicFailure
 import dev.toolbox.ui.color
 import dev.toolbox.ui.components.ControlCard
+import dev.toolbox.ui.components.FadingNumber
 import dev.toolbox.ui.components.HeroReading
 import dev.toolbox.ui.components.InfoSheet
 import dev.toolbox.ui.components.InfoSheetRow
@@ -54,6 +57,9 @@ import dev.toolbox.ui.components.StepperRow
 import dev.toolbox.ui.components.ToolActionRow
 import dev.toolbox.ui.components.ToolScaffold
 import dev.toolbox.ui.components.pressable
+import dev.toolbox.ui.components.rememberLastNonNull
+import dev.toolbox.ui.components.rememberPresence
+import dev.toolbox.ui.components.rememberReadingSwap
 import dev.toolbox.ui.haptics.QuietHaptics
 import dev.toolbox.ui.theme.SmoothRoundRectPath
 import dev.toolbox.ui.theme.ToolboxDimens
@@ -219,11 +225,12 @@ internal fun ThresholdCard(thresholdDb: Int, levelDb: Float?, triggerDb: Float?,
         val meterDescription = stringResource(R.string.actimer_level_description, levelText)
         LevelMeter(
             levelDb = levelDb,
-            triggerDb = triggerDb ?: thresholdDb.toFloat(),
+            thresholdDb = thresholdDb.toFloat(),
+            triggerDb = triggerDb,
             modifier = Modifier.semantics { contentDescription = meterDescription },
         )
         // 电平条下面只写数，靠右（读屏念电平条的描述）
-        NumericText(
+        FadingNumber(
             levelText,
             style = typography.numericCaption,
             color = colors.inkSecondary,
@@ -234,10 +241,16 @@ internal fun ThresholdCard(thresholdDb: Int, levelDb: Float?, triggerDb: Float?,
     }
 }
 
-/** 电平条：0 到 [METER_RANGE_DB]（比环境声高多少），竖线是触发线。没在监听时是空的。 */
+/**
+ * 电平条：0 到 [METER_RANGE_DB]（比环境声高多少），竖线是触发线。没在监听时是空的。
+ * 开始有电平时淡入，停了画着最后的长度淡出；竖线同时在设的阈值 [thresholdDb] 和实际的触发线 [triggerDb] 之间移过去。
+ */
 @Composable
-private fun LevelMeter(levelDb: Float?, triggerDb: Float, modifier: Modifier = Modifier) {
+private fun LevelMeter(levelDb: Float?, thresholdDb: Float, triggerDb: Float?, modifier: Modifier = Modifier) {
     val colors = ToolboxTheme.colors
+    val presence = rememberPresence(levelDb != null)
+    val lastLevel = rememberLastNonNull(levelDb)
+    val lastTrigger = rememberLastNonNull(triggerDb) ?: thresholdDb
     val accent = Category.SOUND.color.container
     // 底轨和电平都是平滑胶囊；各用一条可复用的路径，电平变了只重写那一条，不每次新建
     val trackPath = remember { SmoothRoundRectPath() }
@@ -249,12 +262,19 @@ private fun LevelMeter(levelDb: Float?, triggerDb: Float, modifier: Modifier = M
     ) {
         val radius = size.height / 2f
         drawSmoothRoundRect(trackPath, colors.track, cornerRadius = radius)
-        val level = levelDb
-        if (level != null && level > 0f) {
-            val w = size.width * (level / METER_RANGE_DB).coerceIn(0f, 1f)
-            drawSmoothRoundRect(levelPath, if (level >= triggerDb) colors.ink else accent, size = Size(w, size.height), cornerRadius = radius)
+        val live = presence.value
+        if (lastLevel != null && lastLevel > 0f) {
+            val w = size.width * (lastLevel / METER_RANGE_DB).coerceIn(0f, 1f)
+            drawSmoothRoundRect(
+                path = levelPath,
+                color = if (lastLevel >= lastTrigger) colors.ink else accent,
+                size = Size(w, size.height),
+                cornerRadius = radius,
+                alpha = live,
+            )
         }
-        val x = size.width * (triggerDb / METER_RANGE_DB).coerceIn(0f, 1f)
+        val trigger = thresholdDb + (lastTrigger - thresholdDb) * live
+        val x = size.width * (trigger / METER_RANGE_DB).coerceIn(0f, 1f)
         val stroke = 3.dp.toPx()
         drawLine(colors.ink, Offset(x, -2.dp.toPx()), Offset(x, size.height + 2.dp.toPx()), strokeWidth = stroke)
     }
@@ -275,6 +295,11 @@ private fun HistoryCard(history: List<TimerRecord>, onClear: () -> Unit) {
         title = stringResource(R.string.actimer_history),
         trailing = {
             val canClear = history.isNotEmpty()
+            val clearColor by animateColorAsState(
+                if (canClear) colors.ink else colors.inkSecondary.copy(alpha = DISABLED_ALPHA),
+                ToolboxTheme.motion.controlColor(),
+                label = "actimer-clear",
+            )
             Box(
                 Modifier
                     .heightIn(min = ToolboxDimens.MinTouchTarget)
@@ -285,7 +310,7 @@ private fun HistoryCard(history: List<TimerRecord>, onClear: () -> Unit) {
                 Text(
                     stringResource(R.string.actimer_clear),
                     style = typography.pillButton,
-                    color = if (canClear) colors.ink else colors.inkSecondary.copy(alpha = DISABLED_ALPHA),
+                    color = clearColor,
                 )
             }
         },
@@ -301,16 +326,19 @@ private fun HistoryCard(history: List<TimerRecord>, onClear: () -> Unit) {
                 )
                 val value = record?.let { stringResource(R.string.actimer_history_value, formatFixed(it.seconds, 3)) } ?: missing
                 val number = record?.let { stringResource(R.string.actimer_history_number, it.number) }.orEmpty()
+                val swap = rememberReadingSwap(record == null, Triple(number, value, record != null), Triple("", "", false))
+                val (shownNumber, shownValue, recorded) = swap.shown
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
                         .heightIn(min = 36.dp)
+                        .graphicsLayer { alpha = swap.alpha() }
                         .semantics(mergeDescendants = true) {},
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    NumericText(number, style = typography.numericLabel, color = colors.inkSecondary)
-                    NumericText(value, style = typography.readingInline, color = if (record != null) colors.ink else colors.inkSecondary)
+                    NumericText(shownNumber, style = typography.numericLabel, color = colors.inkSecondary)
+                    NumericText(shownValue, style = typography.readingInline, color = if (recorded) colors.ink else colors.inkSecondary)
                 }
             }
         }

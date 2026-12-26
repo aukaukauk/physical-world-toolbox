@@ -176,6 +176,7 @@ enum class RadioClockStatus { STANDBY, ALIGNING, SENDING, AUTO_STOPPED, UNSUPPOR
  *
  * @property outputActive 声音输出正在打开或正在出声。
  * @property route 声音从哪里出来：在放时是实际的路由，没在放时是系统给媒体声音选的设备。
+ * @property routeKnown [route] 是问过系统的。刚打开页面、系统还没答时为 false：输出那一格先空着，不先写「扬声器」再改口。
  * @property reference 现在用的时间来源（发送中是这次发送用的）。
  * @property satelliteSupported 本机有卫星定位：没有时不出「用卫星校时」。
  * @property audioCheckAvailable 「声学硬件体检」做好了、本机也支持：没有时底栏不出次按钮。
@@ -196,7 +197,11 @@ data class RadioClockUiState(
     val clock: StationClock? = null,
     val nowElapsedNanos: Long = 0L,
     val volume: Pair<Int, Int>? = null,
+    val routeKnown: Boolean = true,
 ) {
+    /** 页面上写的输出设备；还不知道时为 null。 */
+    val shownRoute: OutputRoute? get() = route.takeIf { routeKnown }
+
     /** 正在发（或正在打开声音）：亮屏、主按钮显示「停止」。 */
     val sending: Boolean get() = session.active || outputActive
 
@@ -227,6 +232,17 @@ data class RadioClockUiState(
     val bluetooth: Boolean get() = route == OutputRoute.BLUETOOTH
 
     val satelliteWaiting: Boolean get() = satellite == SatelliteStatus.Waiting
+
+    companion object {
+        /** 刚打开页面、第一拍还没来时：时间来源 [reference] 已经知道，时间、音量、输出设备还不知道。 */
+        fun opening(supported: Boolean, satelliteSupported: Boolean, audioCheckAvailable: Boolean, reference: TimeKind) = RadioClockUiState(
+            supported = supported,
+            satelliteSupported = satelliteSupported,
+            audioCheckAvailable = audioCheckAvailable,
+            reference = reference,
+            routeKnown = false,
+        )
+    }
 }
 
 /** 页面上的数字格式（纯函数）。 */

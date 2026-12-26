@@ -14,7 +14,6 @@ import dev.toolbox.core.stateInScreen
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
-import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.flow.update
 
 /** 用户设定的参数。 */
@@ -28,6 +27,7 @@ data class ToneSettings(
  * 音调发生器的界面状态（纯数据）。
  *
  * @property route 声音从哪里出来：在放时是 `AudioTrack` 实际的路由，没在放时是系统给媒体声音选的设备。
+ * @property routeKnown [route] 是问过系统的。刚打开页面、系统还没答时为 false：输出那一格先空着，不先写「扬声器」再改口。
  * @property stopReason 上一次不是用户自己停的原因（拔耳机、被抢焦点、打不开）；为 null 不提示。
  */
 data class ToneGenUiState(
@@ -35,7 +35,11 @@ data class ToneGenUiState(
     val playing: Boolean = false,
     val route: OutputRoute = OutputRoute.SPEAKER,
     val stopReason: StopReason? = null,
+    val routeKnown: Boolean = true,
 ) {
+    /** 页面上写的输出设备；还不知道时为 null。 */
+    val shownRoute: OutputRoute? get() = route.takeIf { routeKnown }
+
     val hz: Double get() = settings.hz
     val note: NoteName? get() = ToneMath.nearestNote(hz)
     val canStepDown: Boolean get() = hz > ToneMath.MIN_HZ
@@ -58,7 +62,7 @@ class ToneGenViewModel(context: Context) : ViewModel() {
     val state: StateFlow<ToneGenUiState> = combine(
         settings,
         output.state,
-        observeOutputRoute(context).onStart { emit(OutputRoute.SPEAKER) },
+        observeOutputRoute(context),
     ) { s, out, predicted ->
         ToneGenUiState(
             settings = s,
@@ -66,7 +70,7 @@ class ToneGenViewModel(context: Context) : ViewModel() {
             route = (out as? AudioOutputState.Playing)?.route ?: predicted,
             stopReason = (out as? AudioOutputState.Idle)?.lastStop?.takeIf { it != StopReason.REQUESTED },
         )
-    }.stateInScreen(viewModelScope, ToneGenUiState())
+    }.stateInScreen(viewModelScope, ToneGenUiState(routeKnown = false))
 
     /** 播放 / 停止。 */
     fun toggle() {

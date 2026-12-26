@@ -37,14 +37,19 @@ internal sealed interface PlaceState {
     data object Unavailable : PlaceState
 }
 
-/** 选定那一天（当地日期）的结果：和具体时刻无关，换日期、换地点、换时区时才重算。 */
+/**
+ * 选定那一天（当地日期）的结果：和具体时刻无关，换日期、换地点、换时区时才重算。
+ *
+ * @property nextSunrise 次日的日出，[nextSunset] 是次日的第一次日落：今天的已经过了，倒计时就数到它。没有时为 null。
+ */
 internal data class SkyDayReport(
     val dayStartMillis: Long,
     val dayEndMillis: Long,
     val sun: SunDay,
     val sunCurve: AltitudeCurve,
     val moon: MoonDay,
-    val moonCurve: AltitudeCurve,
+    val nextSunrise: Long?,
+    val nextSunset: Long?,
 )
 
 /**
@@ -108,8 +113,10 @@ internal object SunMoonModel {
     fun dayReport(date: LocalDate, zone: ZoneId, latitude: Double, longitude: Double): SkyDayReport {
         val (start, end) = dayBounds(date, zone)
         val (sun, sunCurve) = SkyDays.sunDay(start, end, latitude, longitude)
-        val (moon, moonCurve) = SkyDays.moonDay(start, end, latitude, longitude)
-        return SkyDayReport(start, end, sun, sunCurve, moon, moonCurve)
+        val (moon, _) = SkyDays.moonDay(start, end, latitude, longitude)
+        val (nextStart, nextEnd) = dayBounds(date.plusDays(1), zone)
+        val (next, _) = SkyDays.sunDay(nextStart, nextEnd, latitude, longitude)
+        return SkyDayReport(start, end, sun, sunCurve, moon, next.rise, next.turns.firstOrNull { !it.rising }?.timeMillis)
     }
 
     fun skyMoment(epochMillis: Long, latitude: Double, longitude: Double): SkyMoment {

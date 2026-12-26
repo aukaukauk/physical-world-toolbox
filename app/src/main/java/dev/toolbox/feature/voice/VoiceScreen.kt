@@ -1,6 +1,5 @@
 package dev.toolbox.feature.voice
 
-import androidx.compose.animation.AnimatedContent
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -54,6 +53,7 @@ import dev.toolbox.ui.components.InfoSheet
 import dev.toolbox.ui.components.InfoSheetRow
 import dev.toolbox.ui.components.InstrumentPanel
 import dev.toolbox.ui.components.KeepScreenOn
+import dev.toolbox.ui.components.PanelSwap
 import dev.toolbox.ui.components.PrimaryActionButton
 import dev.toolbox.ui.components.ReadingCard
 import dev.toolbox.ui.components.ReadingCardRow
@@ -61,6 +61,8 @@ import dev.toolbox.ui.components.ReadingCardSize
 import dev.toolbox.ui.components.SecondaryActionButton
 import dev.toolbox.ui.components.ToolActionRow
 import dev.toolbox.ui.components.ToolScaffold
+import dev.toolbox.ui.components.rememberLastNonNull
+import dev.toolbox.ui.components.rememberPresence
 import dev.toolbox.ui.theme.ToolboxDimens
 import dev.toolbox.ui.theme.ToolboxTheme
 import dev.toolbox.ui.theme.collectAsStateWhenSettled
@@ -146,20 +148,13 @@ fun VoiceScreen(
         },
     ) {
         val failure = state.failure
-        val motion = ToolboxTheme.motion
         val slot = when {
             !permission.isReady && !paused -> PanelSlot.Permission(permission)
             failure != null -> PanelSlot.Failure(failure)
             else -> PanelSlot.Reading
         }
         // 权限提示、出错面板、读数区之间按种类换；读数变化不触发过渡
-        AnimatedContent(
-            targetState = slot,
-            modifier = Modifier.fillMaxWidth(),
-            transitionSpec = { motion.contentSwap() },
-            contentKey = { it::class },
-            label = "voice-panel",
-        ) { shown ->
+        PanelSwap(target = slot, key = { it::class }, modifier = Modifier.fillMaxWidth(), label = "voice-panel") { shown ->
             when (shown) {
                 is PanelSlot.Permission -> PermissionPrompt(
                     state = shown.permission,
@@ -229,7 +224,7 @@ private val StripGutter = 26.dp
 /**
  * 音高曲线：纵轴是线性的频率（[VoiceMath.AXIS_LOW_HZ]..[VoiceMath.AXIS_HIGH_HZ]），右边标 100、150、200、250 Hz；
  * 左边两根竖条是两段参考范围（深的在低处，白的在高处，中间重叠）。曲线最新的点在最右边，正在说话时末端画一个圆点；
- * 有中位数时画一条虚线。
+ * 有中位数时画一条虚线。圆点、虚线、清空时的曲线都淡入淡出，淡出时画最后的样子。
  */
 @Composable
 private fun VoicePlot(trace: VoiceTrace, medianHz: Double?, live: Boolean, modifier: Modifier) {
@@ -242,6 +237,14 @@ private fun VoicePlot(trace: VoiceTrace, medianHz: Double?, live: Boolean, modif
         with(density) { Stroke(1.5.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(6.dp.toPx(), 5.dp.toPx()))) }
     }
     val path = remember { Path() }
+    val traced = trace.values.any { !it.isNaN() }
+    val shownTrace = rememberLastNonNull(trace.takeIf { traced }) ?: trace
+    val tracePresence = rememberPresence(traced)
+    val shownMedian = rememberLastNonNull(medianHz)
+    val medianPresence = rememberPresence(medianHz != null)
+    val end = if (live) trace.values.lastOrNull()?.takeUnless { it.isNaN() } else null
+    val shownEnd = rememberLastNonNull(end)
+    val dotPresence = rememberPresence(end != null)
     BoxWithConstraints(modifier) {
         val plotHeight = maxHeight
         // 两段参考范围：纵轴左边的两根竖条，深的在低处，白的在高处
@@ -274,11 +277,21 @@ private fun VoicePlot(trace: VoiceTrace, medianHz: Double?, live: Boolean, modif
                 val y = yOf(hz.toDouble())
                 drawLine(colors.ink.copy(alpha = 0.10f), Offset(0f, y), Offset(size.width, y), 1.dp.toPx())
             }
-            if (medianHz != null) {
-                val y = yOf(medianHz)
-                drawLine(colors.ink.copy(alpha = 0.6f), Offset(0f, y), Offset(size.width, y), dash.width, pathEffect = dash.pathEffect)
+            if (shownMedian != null) {
+                val y = yOf(shownMedian)
+                drawLine(
+                    color = colors.ink.copy(alpha = 0.6f * medianPresence.value),
+                    start = Offset(0f, y),
+                    end = Offset(size.width, y),
+                    strokeWidth = dash.width,
+                    pathEffect = dash.pathEffect,
+                )
             }
-            drawTrace(trace.values, path, line, colors.ink, live)
+            drawTrace(shownTrace.values, path, line, colors.ink, tracePresence.value)
+            if (shownEnd != null) {
+                val radius = DotRadius.toPx()
+                drawCircle(colors.ink, radius, Offset(size.width - radius, yOf(shownEnd.toDouble())), alpha = dotPresence.value)
+            }
         }
         // 刻度数字：右边一列，竖直方向对准网格线
         for (hz in VoiceMath.GRID_HZ) {
@@ -311,12 +324,14 @@ private fun AxisLabel(text: String, centerY: Dp, modifier: Modifier, color: Colo
 
 private fun DrawScope.yOf(hz: Double): Float = size.height * (1f - VoiceMath.axisFraction(hz))
 
-/** 曲线：NaN 处断开；单独一个点画成小圆点；正在说话时末端画一个大一点的圆点。 */
-private fun DrawScope.drawTrace(values: FloatArray, path: Path, line: Stroke, ink: Color, live: Boolean) {
+/** 正在说话时曲线末端的圆点。 */
+private val DotRadius = 5.dp
+
+/** 曲线：NaN 处断开；单独一个点画成小圆点。 */
+private fun DrawScope.drawTrace(values: FloatArray, path: Path, line: Stroke, ink: Color, alpha: Float) {
     if (values.isEmpty()) return
     // 末端留出圆点的半径，圆点不被裁掉
-    val dotRadius = 5.dp.toPx()
-    val step = (size.width - dotRadius) / max(1, values.size - 1)
+    val step = (size.width - DotRadius.toPx()) / max(1, values.size - 1)
     path.reset()
     var penDown = false
     for (i in values.indices) {
@@ -329,7 +344,7 @@ private fun DrawScope.drawTrace(values: FloatArray, path: Path, line: Stroke, in
         val y = yOf(v.toDouble())
         val isolated = !penDown && (i + 1 >= values.size || values[i + 1].isNaN())
         if (isolated) {
-            drawCircle(ink, radius = line.width / 2f, center = Offset(x, y))
+            drawCircle(ink, radius = line.width / 2f, center = Offset(x, y), alpha = alpha)
         } else if (penDown) {
             path.lineTo(x, y)
         } else {
@@ -337,11 +352,7 @@ private fun DrawScope.drawTrace(values: FloatArray, path: Path, line: Stroke, in
         }
         penDown = true
     }
-    drawPath(path, ink, style = line)
-    val last = values.last()
-    if (live && !last.isNaN()) {
-        drawCircle(ink, radius = dotRadius, center = Offset((values.size - 1) * step, yOf(last.toDouble())))
-    }
+    drawPath(path, ink, alpha = alpha, style = line)
 }
 
 /** 主读数区的位置上放什么。 */

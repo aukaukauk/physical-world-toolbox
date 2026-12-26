@@ -63,6 +63,33 @@ class BaroMathTest {
         assertNull(BaroMath.seaLevelPressure(1000.0, 50_000.0))
     }
 
+    // ── 沸点、含氧量 ──
+
+    @Test
+    fun `water boils as in the steam tables`() {
+        // 饱和蒸汽表里的饱和温度
+        assertEquals(100.0, BaroMath.boilingPoint(1013.25)!!, 0.05)
+        assertEquals(96.7, BaroMath.boilingPoint(900.0)!!, 0.1)
+        assertEquals(89.9, BaroMath.boilingPoint(700.0)!!, 0.1)
+        assertEquals(81.3, BaroMath.boilingPoint(500.0)!!, 0.1)
+        assertEquals(69.1, BaroMath.boilingPoint(300.0)!!, 0.1)
+    }
+
+    @Test
+    fun `oxygen is relative to the standard sea level`() {
+        assertEquals(100.0, BaroMath.relativeOxygen(BaroMath.STANDARD_HPA)!!, 1e-9)
+        assertEquals(64.02, BaroMath.relativeOxygen(648.7)!!, 0.01)
+        assertTrue(BaroMath.relativeOxygen(1030.0)!! > 100.0)
+    }
+
+    @Test
+    fun `boiling point and oxygen need a real pressure`() {
+        for (bad in listOf(0.0, -5.0, Double.NaN, Double.POSITIVE_INFINITY)) {
+            assertNull(BaroMath.boilingPoint(bad))
+            assertNull(BaroMath.relativeOxygen(bad))
+        }
+    }
+
     // ── 参考气压步进器 ──
 
     @Test
@@ -107,8 +134,9 @@ class BaroMathTest {
         assertEquals("0.0", BaroMath.formatSigned(-0.04))
         assertEquals("0.0", BaroMath.formatSigned(0.04))
         assertNull(BaroMath.formatSigned(Double.POSITIVE_INFINITY))
-        assertEquals("+2", BaroMath.formatFloors(2))
-        assertEquals("−1", BaroMath.formatFloors(-1))
-        assertEquals("0", BaroMath.formatFloors(0))
+        assertEquals("88.0", BaroMath.formatBoilingPoint(88.04))
+        assertNull(BaroMath.formatBoilingPoint(Double.NaN))
+        assertEquals("64", BaroMath.formatOxygen(64.02))
+        assertNull(BaroMath.formatOxygen(Double.NaN))
     }
 }

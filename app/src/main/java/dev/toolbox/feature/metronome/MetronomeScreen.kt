@@ -1,5 +1,9 @@
 package dev.toolbox.feature.metronome
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
@@ -224,8 +228,17 @@ private val PanelGap = 12.dp
  */
 @Composable
 private fun BeatDots(beat: () -> BeatIndicator?, meter: Meter) {
-    val now = beat()
-    BeatDots(meter = now?.meter ?: meter, current = now?.beatInBar ?: -1)
+    val motion = ToolboxTheme.motion
+    AnimatedContent(
+        targetState = beat() ?: BeatIndicator(beatInBar = -1, meter = meter),
+        modifier = Modifier.fillMaxWidth(),
+        // 停着时换拍号有过渡；在跑时直接换，亮灯要和声音同步
+        transitionSpec = {
+            if (targetState.beatInBar >= 0) EnterTransition.None togetherWith ExitTransition.None else motion.contentSwap()
+        },
+        contentKey = { it.meter },
+        label = "metronome-dots",
+    ) { shown -> BeatDots(meter = shown.meter, current = shown.beatInBar) }
 }
 
 @Composable

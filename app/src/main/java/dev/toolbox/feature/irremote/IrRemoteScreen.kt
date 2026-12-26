@@ -3,6 +3,7 @@ package dev.toolbox.feature.irremote
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -34,6 +35,7 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
@@ -79,12 +81,14 @@ import dev.toolbox.ui.components.ControlCard
 import dev.toolbox.ui.components.InfoSheet
 import dev.toolbox.ui.components.InfoSheetRow
 import dev.toolbox.ui.components.InstrumentPanel
+import dev.toolbox.ui.components.PanelSwap
 import dev.toolbox.ui.components.PrimaryActionButton
 import dev.toolbox.ui.components.FollowedBy
 import dev.toolbox.ui.components.ScrollingOptionGroup
 import dev.toolbox.ui.components.SecondaryActionButton
 import dev.toolbox.ui.components.SmallPillButton
 import dev.toolbox.ui.components.SegmentedToggle
+import dev.toolbox.ui.components.SwapPane
 import dev.toolbox.ui.components.ToolActionRow
 import dev.toolbox.ui.components.ToolScaffold
 import dev.toolbox.ui.haptics.TransitionHaptic
@@ -259,9 +263,11 @@ fun IrRemoteScreen(
         // 最上面是主读数区（这一来源的信号图），来源切换在它下面。
         // 来源切换和下面的内容放在同一个子项里：切换收起时连它下面的间距一起收，页面不留一道空隙
         Column(Modifier.fillMaxWidth()) {
-            when (state.mode) {
-                IrMode.CUSTOM -> CustomSignalPanel(state)
-                IrMode.LIBRARY -> LibrarySignalPanel(library)
+            PanelSwap(target = state.mode, key = { it }) { mode ->
+                when (mode) {
+                    IrMode.CUSTOM -> CustomSignalPanel(state)
+                    IrMode.LIBRARY -> LibrarySignalPanel(library)
+                }
             }
             Spacer(Modifier.height(gap))
             AnimatedVisibility(visible = !inImportedRemote, enter = motion.expandEnter(), exit = motion.collapseExit()) {
@@ -346,6 +352,7 @@ private fun BottomBar(bar: BarSpec, view: SignalView?, onCopy: (String) -> Unit)
                 activeContainerColor = category.container,
                 activeContentColor = ToolboxTheme.colors.ink,
                 enabled = bar.enabled,
+                textKey = bar.text,
             )
         },
         secondary = {
@@ -446,6 +453,7 @@ private fun SaveCard(draft: SaveDraft, library: IrLibraryUiState, suggested: Str
     // 只说这张卡片展开以后的结果；以前存的那一次不再提
     val openedAt = remember { library.saveSeq }
     val notice = library.saveNotice.takeIf { library.saveSeq != openedAt }
+    val motion = ToolboxTheme.motion
     ControlCard(
         title = stringResource(R.string.irremote_save_title),
         trailing = {
@@ -461,35 +469,50 @@ private fun SaveCard(draft: SaveDraft, library: IrLibraryUiState, suggested: Str
             selectedIndex = targetIndex,
             onSelect = { i -> actions.onSaveTarget(if (i == 0) null else remotes[i - 1].id) },
         )
-        Row(horizontalArrangement = Arrangement.spacedBy(ToolboxDimens.GridGap)) {
-            if (newFile) {
-                key(draft.epoch) {
-                    IrNameField(
-                        label = stringResource(R.string.irremote_save_file_name),
-                        text = draft.title,
-                        placeholder = stringResource(R.string.irlibrary_untitled, remotes.size + 1),
-                        onText = actions.onSaveTitle,
-                        maxLength = MAX_TITLE,
-                        modifier = Modifier.weight(1f),
-                    )
+        FollowedBy(
+            value = notice,
+            gap = 10.dp,
+            above = {
+                // 存成新文件是两格，存进已有的文件只有键名一格
+                AnimatedContent(
+                    targetState = newFile,
+                    modifier = Modifier.fillMaxWidth(),
+                    transitionSpec = { motion.contentSwap() },
+                    label = "irremote-save-fields",
+                ) { withTitle ->
+                    SwapPane(0.dp) {
+                        Row(horizontalArrangement = Arrangement.spacedBy(ToolboxDimens.GridGap)) {
+                            if (withTitle) {
+                                key(draft.epoch) {
+                                    IrNameField(
+                                        label = stringResource(R.string.irremote_save_file_name),
+                                        text = draft.title,
+                                        placeholder = stringResource(R.string.irlibrary_untitled, remotes.size + 1),
+                                        onText = actions.onSaveTitle,
+                                        maxLength = MAX_TITLE,
+                                        modifier = Modifier.weight(1f),
+                                    )
+                                }
+                            }
+                            key(draft.epoch) {
+                                IrNameField(
+                                    label = stringResource(R.string.irremote_save_key_name),
+                                    text = draft.name,
+                                    placeholder = suggested,
+                                    onText = actions.onSaveName,
+                                    maxLength = MAX_SIGNAL_NAME,
+                                    modifier = Modifier.weight(1f),
+                                )
+                            }
+                        }
+                    }
                 }
-            }
-            key(draft.epoch) {
-                IrNameField(
-                    label = stringResource(R.string.irremote_save_key_name),
-                    text = draft.name,
-                    placeholder = suggested,
-                    onText = actions.onSaveName,
-                    maxLength = MAX_SIGNAL_NAME,
-                    modifier = Modifier.weight(1f),
-                )
-            }
-        }
-        if (notice != null) {
+            },
+        ) { shown ->
             Text(
-                saveNoticeText(notice),
+                saveNoticeText(shown),
                 style = ToolboxTheme.typography.label,
-                color = if (notice is SaveNotice.Failed) colors.alert else colors.inkSecondary,
+                color = if (shown is SaveNotice.Failed) colors.alert else colors.inkSecondary,
                 modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
             )
         }
@@ -547,38 +570,41 @@ private fun FieldInputs(custom: CustomCodeInput, actions: IrRemoteActions) {
     val commandLabel = stringResource(R.string.irremote_command)
     val error = fieldError(addressLabel, custom.addressResult, custom.base, custom.addressBits)
         ?: fieldError(commandLabel, custom.commandResult, custom.base, custom.commandBits)
-    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Row(horizontalArrangement = Arrangement.spacedBy(ToolboxDimens.GridGap)) {
-            // 换进制时 ViewModel 把值改写成新进制，输入框跟着重建
-            key(custom.base) {
-                NumberField(
-                    label = addressLabel,
-                    text = custom.address,
-                    base = custom.base,
-                    bits = custom.addressBits,
-                    failed = custom.addressResult.isError,
-                    onText = actions.onAddress,
-                    modifier = Modifier.weight(1f),
-                )
-                NumberField(
-                    label = commandLabel,
-                    text = custom.command,
-                    base = custom.base,
-                    bits = custom.commandBits,
-                    failed = custom.commandResult.isError,
-                    onText = actions.onCommand,
-                    modifier = Modifier.weight(1f),
-                )
+    FollowedBy(
+        value = error,
+        gap = 8.dp,
+        above = {
+            Row(horizontalArrangement = Arrangement.spacedBy(ToolboxDimens.GridGap)) {
+                // 换进制时 ViewModel 把值改写成新进制，输入框跟着重建
+                key(custom.base) {
+                    NumberField(
+                        label = addressLabel,
+                        text = custom.address,
+                        base = custom.base,
+                        bits = custom.addressBits,
+                        failed = custom.addressResult.isError,
+                        onText = actions.onAddress,
+                        modifier = Modifier.weight(1f),
+                    )
+                    NumberField(
+                        label = commandLabel,
+                        text = custom.command,
+                        base = custom.base,
+                        bits = custom.commandBits,
+                        failed = custom.commandResult.isError,
+                        onText = actions.onCommand,
+                        modifier = Modifier.weight(1f),
+                    )
+                }
             }
-        }
-        if (error != null) {
-            Text(
-                error,
-                style = ToolboxTheme.typography.label,
-                color = ToolboxTheme.colors.alert,
-                modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
-            )
-        }
+        },
+    ) {
+        Text(
+            it,
+            style = ToolboxTheme.typography.label,
+            color = ToolboxTheme.colors.alert,
+            modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+        )
     }
 }
 
@@ -603,17 +629,17 @@ private fun fieldError(label: String, result: FieldResult, base: NumberBase, bit
 
 @Composable
 private fun ProntoInputs(state: IrRemoteUiState, actions: IrRemoteActions) {
-    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        ProntoField(state.prontoText, actions.onProntoText)
-        val result = state.prontoResult
-        if (result is ProntoResult.Error) {
-            Text(
-                stringResource(R.string.irremote_pronto_error, result.reason),
-                style = ToolboxTheme.typography.label,
-                color = ToolboxTheme.colors.alert,
-                modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
-            )
-        }
+    FollowedBy(
+        value = state.prontoResult as? ProntoResult.Error,
+        gap = 8.dp,
+        above = { ProntoField(state.prontoText, actions.onProntoText) },
+    ) {
+        Text(
+            stringResource(R.string.irremote_pronto_error, it.reason),
+            style = ToolboxTheme.typography.label,
+            color = ToolboxTheme.colors.alert,
+            modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+        )
     }
 }
 
@@ -648,6 +674,12 @@ private fun NumberField(
     LaunchedEffect(field) {
         snapshotFlow { field.text.toString() }.collect { update(it) }
     }
+    // 底色在绘制阶段读
+    val background = animateColorAsState(
+        if (failed) colors.alert.copy(alpha = 0.12f) else colors.track,
+        ToolboxTheme.motion.controlColor(),
+        label = "irremote-field",
+    )
     val max = IrFieldLimits.max(bits)
     val hint = stringResource(R.string.irremote_field_hint_range, formatField(0, base, bits), formatField(max, base, bits))
     val description = stringResource(R.string.irremote_field_description, label, formatRange(bits))
@@ -657,7 +689,7 @@ private fun NumberField(
             Modifier
                 .fillMaxWidth()
                 .clip(ToolboxTheme.shapes.card)
-                .background(if (failed) colors.alert.copy(alpha = 0.12f) else colors.track)
+                .drawBehind { drawRect(background.value) }
                 .padding(horizontal = 14.dp, vertical = 14.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {

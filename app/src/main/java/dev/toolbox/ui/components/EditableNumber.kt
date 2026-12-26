@@ -231,7 +231,7 @@ internal class EntryVisuals(val box: State<Float>, val blink: State<Float>?, val
 @Composable
 internal fun rememberEntryVisuals(entry: NumberEntry?): EntryVisuals {
     val editing = entry != null
-    val typing = editing && entry?.fresh == false
+    val typing = editing && !entry.fresh
     val box = animateFloatAsState(if (editing) 1f else 0f, ToolboxTheme.motion.stateChange(), label = "entry-box")
     val blink = if (typing) rememberLoopProgress(CARET_BLINK_MILLIS) else null
     return EntryVisuals(box, blink, typing)

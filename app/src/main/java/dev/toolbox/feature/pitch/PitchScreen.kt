@@ -1,6 +1,5 @@
 package dev.toolbox.feature.pitch
 
-import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.Animatable
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Arrangement
@@ -23,6 +22,7 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -49,6 +49,7 @@ import dev.toolbox.ui.components.InfoSheetRow
 import dev.toolbox.ui.components.InstrumentPanel
 import dev.toolbox.ui.components.NumericText
 import dev.toolbox.ui.components.OptionGroup
+import dev.toolbox.ui.components.PanelSwap
 import dev.toolbox.ui.components.PrimaryActionButton
 import dev.toolbox.ui.components.ReadingCard
 import dev.toolbox.ui.components.ReadingCardRow
@@ -56,6 +57,9 @@ import dev.toolbox.ui.components.ReadingCardSize
 import dev.toolbox.ui.components.SecondaryActionButton
 import dev.toolbox.ui.components.ToolActionRow
 import dev.toolbox.ui.components.ToolScaffold
+import dev.toolbox.ui.components.rememberLongWait
+import dev.toolbox.ui.components.rememberPresence
+import dev.toolbox.ui.components.rememberValueSwap
 import dev.toolbox.ui.theme.ToolboxDimens
 import dev.toolbox.ui.theme.ToolboxTheme
 import dev.toolbox.ui.theme.collectAsStateWhenSettled
@@ -139,20 +143,13 @@ fun PitchScreen(
         },
     ) {
         val failure = state.failure
-        val motion = ToolboxTheme.motion
         val slot = when {
             !permission.isReady && !locked -> PanelSlot.Permission(permission)
             failure != null -> PanelSlot.Failure(failure)
             else -> PanelSlot.Reading
         }
         // 权限提示、出错面板、读数区之间按种类换（淡出淡入、高度过渡）；读数变化不触发过渡
-        AnimatedContent(
-            targetState = slot,
-            modifier = Modifier.fillMaxWidth(),
-            transitionSpec = { motion.contentSwap() },
-            contentKey = { it::class },
-            label = "pitch-panel",
-        ) { shown ->
+        PanelSwap(target = slot, key = { it::class }, modifier = Modifier.fillMaxWidth(), label = "pitch-panel") { shown ->
             when (shown) {
                 is PanelSlot.Permission -> PermissionPrompt(
                     state = shown.permission,
@@ -197,7 +194,8 @@ fun PitchScreen(
 
 /**
  * 主读数区：音名 + 频率、偏差条（±50 音分）。
- * 没有读数时音名是「—」，频率的位置说明原因（声音太小、没有明确的音高……），偏差条上没有圆点。
+ * 没有读数时先空着；等久了音名写「—」，频率的位置说明原因（声音太小、没有明确的音高……）。偏差条上没有圆点。
+ * 「听到了 ↔ 没听到」之间淡入淡出，一直有声时换音名直接换。
  */
 @Composable
 private fun PitchPanel(reading: PitchReading?, status: PitchStatus) {
@@ -226,10 +224,24 @@ private fun PitchPanel(reading: PitchReading?, status: PitchStatus) {
         } else {
             stringResource(R.string.pitch_no_reading_description, statusText)
         }
-        Row(Modifier.fillMaxWidth().semantics(mergeDescendants = true) { contentDescription = description }) {
+        val longWait = rememberLongWait(reading == null)
+        val line = when {
+            reading != null -> NoteLine(note, stringResource(R.string.pitch_hz, PitchMath.formatHz(reading.frequencyHz)), "")
+            // 没有信号时不写字，只留「—」（读屏照样念原因）
+            longWait -> NoteLine(missing, null, if (status == PitchStatus.NO_SIGNAL) "" else statusText)
+            else -> NoteLine("", null, "")
+        }
+        val swap = rememberValueSwap(if (reading != null) PitchStatus.PITCHED else status.takeIf { longWait }, line, waiting = reading == null)
+        val (shownNote, shownHz, shownStatus) = swap.shown
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .graphicsLayer { alpha = swap.alpha() }
+                .semantics(mergeDescendants = true) { contentDescription = description },
+        ) {
             // 带升号的音名（A#2）更宽，放不下时字号缩小；行高仍按原字号占着，主读数区不随音名变矮
             NumericText(
-                text = note,
+                text = shownNote,
                 style = typography.readingHero,
                 color = colors.ink,
                 keepLineHeight = true,
@@ -238,19 +250,18 @@ private fun PitchPanel(reading: PitchReading?, status: PitchStatus) {
                     .alignByBaseline(),
             )
             Spacer(Modifier.width(12.dp))
-            if (reading != null) {
+            if (shownHz != null) {
                 NumericText(
-                    text = stringResource(R.string.pitch_hz, PitchMath.formatHz(reading.frequencyHz)),
+                    text = shownHz,
                     style = typography.readingStat,
                     color = colors.ink,
                     modifier = Modifier.alignByBaseline(),
                     autoShrink = false,
                 )
             } else {
-                // 和音名底边对齐；它比音名先量，太长时自己折行，音名的「—」用剩下的宽度。
-                // 没有信号时不写字，只留「—」（读屏照样念原因）
+                // 和音名底边对齐；它比音名先量，太长时自己折行，音名的「—」用剩下的宽度
                 Text(
-                    text = if (status == PitchStatus.NO_SIGNAL) "" else statusText,
+                    text = shownStatus,
                     style = typography.bodyStrong,
                     color = category.onContainerSecondary,
                     modifier = Modifier.alignByBaseline(),
@@ -267,6 +278,9 @@ private fun PitchPanel(reading: PitchReading?, status: PitchStatus) {
     }
 }
 
+/** 主读数区那一行写什么：音名和频率，或者「—」和原因；[hz] 为 null 时写 [status]。 */
+private data class NoteLine(val note: String, val hz: String?, val status: String)
+
 /** 主读数区的位置上放什么。 */
 private sealed interface PanelSlot {
     data class Permission(val permission: PermissionUiState) : PanelSlot
@@ -276,22 +290,22 @@ private sealed interface PanelSlot {
 
 /**
  * 偏差条：浅色底轨、正中一条竖线（音准），白色圆点在 −50..+50 音分之间移动，超出的贴边。
- * 圆点位置按读数过渡（不回弹）追着读数走，在绘制阶段读，读数变化只重画这一条。没有读数时不画圆点。
+ * 圆点位置按读数过渡（不回弹）追着读数走，在绘制阶段读，读数变化只重画这一条。
+ * 听到声音时圆点在当时的位置淡入，没声音了停在原处淡出。
  */
 @Composable
 private fun CentsBar(cents: Double?) {
     val colors = ToolboxTheme.colors
     val motion = ToolboxTheme.motion
     val spec = remember(motion) { motion.readingFollow<Float>() }
-    val position = remember { Animatable(0.5f) }
+    val presence = rememberPresence(cents != null)
+    val position = remember { Animatable(cents?.let(PitchMath::centsPosition) ?: 0.5f) }
     LaunchedEffect(cents) {
-        if (cents == null) {
-            position.snapTo(0.5f)
-        } else {
-            position.animateTo(PitchMath.centsPosition(cents), spec)
-        }
+        if (cents == null) return@LaunchedEffect
+        val target = PitchMath.centsPosition(cents)
+        // 还看不见时直接放到位，不从上一次停的地方滑过来
+        if (presence.value == 0f) position.snapTo(target) else position.animateTo(target, spec)
     }
-    val visible = cents != null
     // 圆点的描边每帧都一样，按像素宽记住，不在绘制里每帧新建
     val borderPx = with(LocalDensity.current) { 4.dp.toPx() }
     val ring = remember(borderPx) { Stroke(borderPx) }
@@ -317,12 +331,13 @@ private fun CentsBar(cents: Double?) {
             size = Size(markW, markH),
             cornerRadius = CornerRadius(markW / 2f),
         )
-        if (visible) {
+        val alpha = presence.value
+        if (alpha > 0f) {
             // 圆点的圆心在两端各留半个圆点，贴边时也是完整的
             val x = inset + position.value * (size.width - 2f * inset)
             val center = Offset(x, size.height / 2f)
-            drawCircle(colors.card, radius = dot / 2f, center = center)
-            drawCircle(colors.ink, radius = dot / 2f - ring.width / 2f, center = center, style = ring)
+            drawCircle(colors.card, radius = dot / 2f, center = center, alpha = alpha)
+            drawCircle(colors.ink, radius = dot / 2f - ring.width / 2f, center = center, alpha = alpha, style = ring)
         }
     }
 }

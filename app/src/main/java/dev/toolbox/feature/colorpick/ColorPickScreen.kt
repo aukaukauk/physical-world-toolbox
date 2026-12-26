@@ -30,8 +30,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalWindowInfo
@@ -72,6 +75,8 @@ import dev.toolbox.core.permission.rememberPermissionGate
 import dev.toolbox.ui.color
 import dev.toolbox.ui.components.CameraViewfinder
 import dev.toolbox.ui.components.ControlCard
+import dev.toolbox.ui.components.FadingNumber
+import dev.toolbox.ui.components.FollowedBy
 import dev.toolbox.ui.components.ImmersiveMode
 import dev.toolbox.ui.components.InfoSheet
 import dev.toolbox.ui.components.InfoSheetRow
@@ -91,6 +96,10 @@ import dev.toolbox.ui.components.ViewfinderBadge
 import dev.toolbox.ui.components.ViewfinderOverlay
 import dev.toolbox.ui.components.WindowBrightness
 import dev.toolbox.ui.components.pressable
+import dev.toolbox.ui.components.rememberLastNonNull
+import dev.toolbox.ui.components.rememberLongWait
+import dev.toolbox.ui.components.rememberPresence
+import dev.toolbox.ui.components.rememberValueSwap
 import dev.toolbox.ui.haptics.HapticKind
 import dev.toolbox.ui.haptics.TransitionHaptic
 import dev.toolbox.ui.theme.ToolboxDimens
@@ -319,7 +328,10 @@ private fun ColorPickPage(
                     containerColor = category.container,
                 ) {
                     InstrumentPanel(containerColor = category.container, verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                        val ringColor = swatch ?: colors.viewfinder
+                        // 取到第一个颜色时，取样圈和色块从取景框的底色淡到它；之后每次直接换
+                        val lastSwatch = rememberLastNonNull(swatch)
+                        val presence = rememberPresence(swatch != null)
+                        val sampleColor = { lastSwatch?.let { lerp(colors.viewfinder, it, presence.value) } ?: colors.viewfinder }
                         // 冻结、太暗、过曝不再另起一行：在取景框角上挂一个小标签，主读数区高度不跳。读屏念在取景框的描述里
                         val (badge, hint) = when {
                             state.frozen -> R.string.colorpick_badge_frozen to R.string.colorpick_frozen_hint
@@ -331,7 +343,7 @@ private fun ColorPickPage(
                             if (hint != null) stringResource(R.string.colorpick_viewfinder_with_hint, base, stringResource(hint)) else base
                         }
                         CameraViewfinder(
-                            overlay = ViewfinderOverlay.SampleRing { ringColor },
+                            overlay = ViewfinderOverlay.SampleRing(sampleColor),
                             contentDescription = viewfinderDescription,
                         ) {
                             preview()
@@ -356,18 +368,29 @@ private fun ColorPickPage(
                                 Modifier
                                     .size(56.dp)
                                     .clip(ToolboxTheme.shapes.row)
-                                    .background(swatch ?: colors.viewfinder),
+                                    .drawBehind { drawRect(sampleColor()) },
                             )
                             Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                NumericText(
-                                    text = color?.hex ?: missing,
+                                FadingNumber(
+                                    value = color?.hex ?: missing,
                                     style = typography.readingHex.copy(fontSize = 40.sp, lineHeight = 40.sp),
                                     color = colors.ink,
                                 )
+                                // 颜色马上就来，久了还没有才说在等；色名一秒变好几次，直接换
+                                val longWait = rememberLongWait(name == null)
+                                val line = rememberValueSwap(
+                                    (name != null) to longWait,
+                                    when {
+                                        name != null -> stringResource(R.string.colorpick_name, name)
+                                        longWait -> stringResource(R.string.colorpick_waiting)
+                                        else -> ""
+                                    },
+                                )
                                 Text(
-                                    text = if (name != null) stringResource(R.string.colorpick_name, name) else stringResource(R.string.colorpick_waiting),
+                                    text = line.shown,
                                     style = typography.sectionLabel,
                                     color = category.onContainerSecondary,
+                                    modifier = Modifier.graphicsLayer { alpha = line.alpha() },
                                 )
                             }
                         }
@@ -409,36 +432,43 @@ private fun ColorPickPage(
             }
             LuminanceStrip(luminance, luminance?.let(ColorPickMath::percentText) ?: missing)
         }
-        // 先留一排 4 格；记到第 5 个时长出第二排，卡片高度平滑过渡（「减少动态效果」时直接变）
-        ControlCard(
-            title = stringResource(R.string.colorpick_history),
-            modifier = Modifier.animateContentSize(ToolboxTheme.motion.layoutChange()),
-            // 纯文字的「清空」，不画按钮底色；可点区域仍有 48 dp 高。一直放着，没有历史时变淡、不可点
-            trailing = {
-                val canClear = state.history.isNotEmpty()
-                Box(
-                    Modifier
-                        .heightIn(min = ToolboxDimens.MinTouchTarget)
-                        .pressable(enabled = canClear, onClickLabel = stringResource(R.string.colorpick_history_clear_action), onClick = onClearHistory)
-                        .padding(horizontal = 4.dp),
-                    contentAlignment = Alignment.Center,
+        FollowedBy(
+            value = Unit.takeIf { byScreen },
+            gap = ToolboxDimens.SectionGapCompact,
+            above = {
+                // 先留一排 4 格；记到第 5 个时长出第二排，卡片高度平滑过渡（「减少动态效果」时直接变）
+                ControlCard(
+                    title = stringResource(R.string.colorpick_history),
+                    modifier = Modifier.animateContentSize(ToolboxTheme.motion.layoutChange()),
+                    // 纯文字的「清空」，不画按钮底色；可点区域仍有 48 dp 高。一直放着，没有历史时变淡、不可点
+                    trailing = {
+                        val canClear = state.history.isNotEmpty()
+                        Box(
+                            Modifier
+                                .heightIn(min = ToolboxDimens.MinTouchTarget)
+                                .pressable(enabled = canClear, onClickLabel = stringResource(R.string.colorpick_history_clear_action), onClick = onClearHistory)
+                                .padding(horizontal = 4.dp),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Text(
+                                stringResource(R.string.colorpick_history_clear),
+                                style = typography.pillButton,
+                                color = if (canClear) colors.ink else colors.inkSecondary.copy(alpha = DISABLED_ALPHA),
+                            )
+                        }
+                    },
                 ) {
-                    Text(
-                        stringResource(R.string.colorpick_history_clear),
-                        style = typography.pillButton,
-                        color = if (canClear) colors.ink else colors.inkSecondary.copy(alpha = DISABLED_ALPHA),
-                    )
+                    HistoryGrid(state.history, onPickHistory)
                 }
             },
         ) {
-            HistoryGrid(state.history, onPickHistory)
-        }
-        if (byScreen) {
-            SmallPillButton(
-                text = stringResource(R.string.screencolor_recalibrate),
-                onClick = screenActions.onRecalibrate,
-                modifier = Modifier.align(Alignment.CenterHorizontally),
-            )
+            Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                // 切回相机、正在收起时不算
+                SmallPillButton(
+                    text = stringResource(R.string.screencolor_recalibrate),
+                    onClick = { if (byScreen) screenActions.onRecalibrate() },
+                )
+            }
         }
     }
 }
@@ -489,15 +519,19 @@ private fun ChannelCard(
             }
             Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 // 复制后字母那一行换成「已复制」两秒，卡片高度不变
-                if (copied) {
-                    Text(copiedText, style = labelStyle, color = colors.inkSecondary)
+                val header = rememberValueSwap(copied, copied)
+                if (header.shown) {
+                    Text(copiedText, style = labelStyle, color = colors.inkSecondary, modifier = Modifier.graphicsLayer { alpha = header.alpha() })
                 } else {
-                    Row(horizontalArrangement = Arrangement.spacedBy(ColumnGap)) {
+                    Row(
+                        modifier = Modifier.graphicsLayer { alpha = header.alpha() },
+                        horizontalArrangement = Arrangement.spacedBy(ColumnGap),
+                    ) {
                         letters.forEach { Text(it, style = labelStyle, color = colors.inkSecondary, modifier = Modifier.weight(1f)) }
                     }
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(ColumnGap)) {
-                    values.forEach { NumericText(it, style = style, color = colors.ink, modifier = Modifier.weight(1f)) }
+                    values.forEach { FadingNumber(it, style = style, color = colors.ink, modifier = Modifier.weight(1f)) }
                 }
             }
         }
@@ -526,13 +560,21 @@ private fun LuminanceStrip(luminance: Double?, text: String, modifier: Modifier 
     ) {
         Text(label, style = typography.label, color = colors.inkSecondary)
         LuminanceBar(luminance, Modifier.weight(1f))
-        NumericText(text, style = typography.readingRow, color = colors.ink)
+        // 先占好两位数的宽度，读数来了中间那根条不变短
+        Box(contentAlignment = Alignment.CenterEnd) {
+            NumericText(WIDEST_PERCENT, Modifier.graphicsLayer { alpha = 0f }.clearAndSetSemantics {}, typography.readingRow)
+            FadingNumber(text, style = typography.readingRow, color = colors.ink)
+        }
     }
 }
+
+private const val WIDEST_PERCENT = "88%"
 
 @Composable
 private fun LuminanceBar(luminance: Double?, modifier: Modifier = Modifier) {
     val colors = ToolboxTheme.colors
+    val shown = rememberLastNonNull(luminance)
+    val presence = rememberPresence(luminance != null)
     Box(
         modifier
             .height(6.dp)
@@ -540,11 +582,12 @@ private fun LuminanceBar(luminance: Double?, modifier: Modifier = Modifier) {
             .background(colors.track)
             .clearAndSetSemantics {},
     ) {
-        if (luminance != null) {
+        if (shown != null) {
             Box(
                 Modifier
-                    .fillMaxWidth(luminance.toFloat().coerceIn(0f, 1f))
+                    .fillMaxWidth(shown.toFloat().coerceIn(0f, 1f))
                     .height(6.dp)
+                    .graphicsLayer { alpha = presence.value }
                     .clip(ToolboxTheme.shapes.pill)
                     .background(colors.inkFill),
             )

@@ -16,6 +16,7 @@ import dev.toolbox.core.source.gnss.Satellite
 import dev.toolbox.core.source.location.LocationFix
 import dev.toolbox.core.source.location.LocationSource
 import dev.toolbox.core.stateInScreen
+import dev.toolbox.feature.gps.GlobePlace
 import dev.toolbox.feature.integrity.IntegrityEvent
 import dev.toolbox.feature.integrity.IntegrityUiState
 import dev.toolbox.feature.integrity.integrityStates
@@ -30,6 +31,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
@@ -43,23 +45,25 @@ import kotlinx.coroutines.launch
  *
  * @property received 收到过卫星快照（哪怕是空的）。没收到之前读数格显示「—」。
  * @property satellites 可见的卫星（同一颗星的多个频点已合并），图上画这些。
- * @property bars 按 C/N0 从高到低排好的同一批卫星，信噪比柱状图用。
- * @property legend 当前可见的星座和颗数，没有的星座不出现。
+ * @property groups 同一批卫星按星座分组，每组从强到弱。没有的星座不出现。
  * @property accuracyMeters 水平精度；还没定位成功或定位已过时为 null，这时不显示。
+ * @property place 自己在哪，地球上标的位置：最近一次定位，过时了也留着；还没定位时先用系统记得的大致位置，也没有就是 null。
  * @property gnssPresent 本机有卫星定位硬件。没有时页面只说明这一点，不申请权限、不显示「正在搜索」。
  */
 data class SkyViewUiState(
     val received: Boolean = false,
     val satellites: List<Satellite> = emptyList(),
-    val bars: List<Satellite> = emptyList(),
-    val legend: List<Pair<Constellation, Int>> = emptyList(),
+    val groups: Map<Constellation, List<Satellite>> = emptyMap(),
     val usedCount: Int = 0,
     val accuracyMeters: Float? = null,
+    val place: GlobePlace? = null,
     val gnssPresent: Boolean = true,
 ) {
     val visibleCount: Int get() = satellites.size
     val searching: Boolean get() = gnssPresent && satellites.isEmpty()
-    val strongestCn0: Float? get() = bars.firstOrNull()?.cn0DbHz
+
+    /** 只看 [only] 时剩下的卫星；为 null 时是全部。 */
+    fun shown(only: Constellation?): List<Satellite> = if (only == null) satellites else groups[only].orEmpty()
 }
 
 /** 由一次快照和最近一次定位算出界面状态。纯函数，有单元测试。 */
@@ -67,6 +71,7 @@ internal fun buildSkyState(
     snapshot: GnssSnapshot?,
     fix: LocationFix?,
     gnssPresent: Boolean = true,
+    approximate: LocationFix? = null,
 ): SkyViewUiState {
     if (!gnssPresent) return SkyViewUiState(gnssPresent = false)
     val visible = SkyMath.visibleSatellites(snapshot?.satellites.orEmpty())
@@ -74,10 +79,10 @@ internal fun buildSkyState(
     return SkyViewUiState(
         received = snapshot != null,
         satellites = visible,
-        bars = SkyMath.sortedByCn0(visible),
-        legend = SkyMath.constellationCounts(visible),
+        groups = SkyMath.byConstellation(visible),
         usedCount = SkyMath.usedCount(visible),
         accuracyMeters = if (fresh) fix.accuracyMeters else null,
+        place = (fix ?: approximate)?.let { GlobePlace(it.latitude, it.longitude) },
     )
 }
 
@@ -190,8 +195,16 @@ class SkyViewViewModel(
         }
     }
 
+    /** 卫星定位可能要等几分钟：地球先转到系统记得的大致位置。 */
+    private val approximate: Flow<LocationFix?> = active.flatMapLatest { on ->
+        flow {
+            emit(null)
+            if (on) emit(location.currentApproximate())
+        }
+    }
+
     val state: StateFlow<SkyViewUiState> =
-        combine(snapshots, fixes) { s, f -> buildSkyState(s, f, gnssPresent) }
+        combine(snapshots, fixes, approximate) { s, f, a -> buildSkyState(s, f, gnssPresent, a) }
             .flowOn(Dispatchers.Default)
             .stateInScreen(viewModelScope, SkyViewUiState(gnssPresent = gnssPresent))
 

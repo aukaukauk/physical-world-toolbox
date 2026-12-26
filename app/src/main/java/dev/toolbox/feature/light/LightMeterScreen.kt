@@ -39,6 +39,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringArrayResource
 import androidx.compose.ui.res.stringResource
@@ -55,19 +56,22 @@ import dev.toolbox.core.catalog.Category
 import dev.toolbox.core.nav.AppNavigator
 import dev.toolbox.core.record.RecorderState
 import dev.toolbox.core.record.StopRecordingWhenHidden
-import dev.toolbox.ui.components.ReadingCardRow
 import dev.toolbox.ui.color
+import dev.toolbox.ui.components.FadingText
 import dev.toolbox.ui.components.HeroReading
 import dev.toolbox.ui.components.InfoSheet
 import dev.toolbox.ui.components.InfoSheetRow
 import dev.toolbox.ui.components.InstrumentPanel
 import dev.toolbox.ui.components.NumericText
 import dev.toolbox.ui.components.ReadingCard
-
+import dev.toolbox.ui.components.ReadingCardRow
 import dev.toolbox.ui.components.ReadingCardSize
 import dev.toolbox.ui.components.RecordingActionRow
 import dev.toolbox.ui.components.SecondaryActionButton
 import dev.toolbox.ui.components.ToolScaffold
+import dev.toolbox.ui.components.rememberLongWait
+import dev.toolbox.ui.components.rememberPresence
+import dev.toolbox.ui.components.rememberReadingSwap
 import dev.toolbox.ui.theme.ToolboxTheme
 import dev.toolbox.ui.theme.collectAsStateWhenSettled
 import dev.toolbox.ui.theme.rememberTrajectoryValue
@@ -203,11 +207,13 @@ fun LightMeterScreen(
             }
             val lux = state.lux
             // 和色温计同一种排法：数字上面一行，靠右写「≈ 参照」；数字独占一行，窄屏大字时也不被挤小
-            Text(
-                text = if (lux == null) {
-                    stringResource(R.string.light_waiting)
-                } else {
-                    stringResource(R.string.light_reference, stringResource(referenceText(LightMath.reference(lux))))
+            val longWait = rememberLongWait(lux == null)
+            FadingText(
+                text = when {
+                    lux != null -> stringResource(R.string.light_reference, stringResource(referenceText(LightMath.reference(lux))))
+                    // 读数马上就来，久了还没有才说「等待读数」
+                    longWait -> stringResource(R.string.light_waiting)
+                    else -> null
                 },
                 style = ToolboxTheme.typography.sectionLabel,
                 color = category.onContainerSecondary,
@@ -218,7 +224,7 @@ fun LightMeterScreen(
                 value = lux?.let(LightMath::formatLux) ?: missing,
                 unit = stringResource(R.string.light_unit),
             )
-            LogScale(liveLux = liveLux)
+            LogScale(liveLux = liveLux, live = lux != null)
         }
         if (!state.available) return@ToolScaffold
         ReadingCardRow {
@@ -232,10 +238,11 @@ fun LightMeterScreen(
 
 /**
  * 1 到 100 k 的对数刻度条和游标。游标位置在绘制阶段读，每帧直接画最新读数，不加过渡动画
- * （读数已经按帧合并，再补 130 ms 的过渡只会让游标落后）。还没有读数时不画游标。
+ * （读数已经按帧合并，再补 130 ms 的过渡只会让游标落后）。还没有读数时不画游标，[live] 变成 true 时淡入。
  */
 @Composable
-private fun LogScale(liveLux: () -> Float?) {
+private fun LogScale(liveLux: () -> Float?, live: Boolean) {
+    val cursor = rememberPresence(live)
     val colors = ToolboxTheme.colors
     val category = Category.LIGHT_COLOR.color
     // 最后画过的位置（0..1，NaN 表示还没有读数）；只在绘制阶段读写，不是状态
@@ -260,7 +267,7 @@ private fun LogScale(liveLux: () -> Float?) {
             if (!position.isNaN()) {
                 // 游标中心按位置落在整条宽度上，两端收进半个游标，免得伸出色块
                 val x = (position * size.width).coerceIn(r, size.width - r)
-                drawCircle(colors.ink, radius = r, center = Offset(x, size.height / 2))
+                drawCircle(colors.ink, radius = r, center = Offset(x, size.height / 2), alpha = cursor.value)
             }
         }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
@@ -285,6 +292,8 @@ private fun ExposureCard(lux: Float?) {
         is ShutterDisplay.Seconds -> stringResource(R.string.light_shutter_seconds, d.text)
         null -> missing
     }
+    val ready = rememberReadingSwap(ev == null, stringResource(R.string.light_ev, evText) to shutterText, "" to "")
+    val (evShown, shutterShown) = ready.shown
     // 大字体时右边的数字换到下一行，不挤压左边的标题
     FlowRow(
         modifier = Modifier
@@ -304,16 +313,16 @@ private fun ExposureCard(lux: Float?) {
             Text(stringResource(R.string.light_exposure_title), style = typography.cardTitle, color = colors.ink)
             Text(stringResource(R.string.light_exposure_params), style = typography.label, color = colors.inkSecondary)
         }
-        Row(modifier = Modifier.align(Alignment.CenterVertically)) {
+        Row(modifier = Modifier.align(Alignment.CenterVertically).graphicsLayer { alpha = ready.alpha() }) {
             NumericText(
-                text = stringResource(R.string.light_ev, evText),
+                text = evShown,
                 style = typography.numericLabel,
                 color = colors.inkSecondary,
                 modifier = Modifier.alignByBaseline(),
             )
             Spacer(Modifier.width(12.dp))
             NumericText(
-                text = shutterText,
+                text = shutterShown,
                 style = typography.readingCardLarge,
                 color = colors.ink,
                 modifier = Modifier.alignByBaseline(),

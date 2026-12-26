@@ -36,6 +36,7 @@ import dev.toolbox.core.perf.traceMillis
 import dev.toolbox.core.permission.PermissionUiState
 import dev.toolbox.ui.components.CameraViewfinderPlaceholder
 import dev.toolbox.ui.components.InstrumentPanel
+import dev.toolbox.ui.components.PanelSwap
 import dev.toolbox.ui.components.PrimaryActionButton
 import dev.toolbox.ui.theme.PageMotion
 import dev.toolbox.ui.theme.ToolboxTheme
@@ -197,16 +198,30 @@ fun CameraPanelGate(
     lens: CameraLens = CameraLens.BACK,
     content: @Composable () -> Unit,
 ) {
-    when {
-        !permission.isReady -> PermissionPrompt(
-            state = permission,
-            rationale = rationale,
-            onAction = onPermissionAction,
-            containerColor = containerColor,
-        )
-        status is CameraStatus.Failed -> CameraFailurePanel(status.reason, onRetry, containerColor, lens = lens)
-        else -> content()
+    val panel = when {
+        !permission.isReady -> CameraPanel.Prompt(permission)
+        status is CameraStatus.Failed -> CameraPanel.Failure(status.reason)
+        else -> CameraPanel.Content
     }
+    PanelSwap(target = panel, key = { it::class }) { shown ->
+        when (shown) {
+            is CameraPanel.Prompt -> PermissionPrompt(
+                state = shown.permission,
+                rationale = rationale,
+                onAction = onPermissionAction,
+                containerColor = containerColor,
+            )
+            is CameraPanel.Failure -> CameraFailurePanel(shown.reason, onRetry, containerColor, lens = lens)
+            CameraPanel.Content -> content()
+        }
+    }
+}
+
+/** 相机页的主读数区放什么；带着当时的状态，淡出的那一份照旧画淡出前的样子。 */
+private sealed interface CameraPanel {
+    data class Prompt(val permission: PermissionUiState) : CameraPanel
+    data class Failure(val reason: CameraFailure) : CameraPanel
+    data object Content : CameraPanel
 }
 
 /**

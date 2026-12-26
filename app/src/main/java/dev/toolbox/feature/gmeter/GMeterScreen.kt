@@ -1,5 +1,6 @@
 package dev.toolbox.feature.gmeter
 
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -16,6 +17,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -40,17 +42,18 @@ import dev.toolbox.core.nav.AppNavigator
 import dev.toolbox.core.record.RecorderState
 import dev.toolbox.core.record.StopRecordingWhenHidden
 import dev.toolbox.ui.color
+import dev.toolbox.ui.components.FadingNumber
 import dev.toolbox.ui.components.HeroReading
 import dev.toolbox.ui.components.InfoSheet
 import dev.toolbox.ui.components.InfoSheetRow
 import dev.toolbox.ui.components.InstrumentPanel
-import dev.toolbox.ui.components.NumericText
 import dev.toolbox.ui.components.ReadingCard
 import dev.toolbox.ui.components.ReadingCardRow
 import dev.toolbox.ui.components.ReadingCardSize
 import dev.toolbox.ui.components.RecordingActionRow
 import dev.toolbox.ui.components.SecondaryActionButton
 import dev.toolbox.ui.components.ToolScaffold
+import dev.toolbox.ui.components.rememberPresence
 import dev.toolbox.ui.theme.ToolboxDimens
 import dev.toolbox.ui.theme.ToolboxTheme
 import dev.toolbox.ui.theme.collectAsStateWhenSettled
@@ -204,6 +207,7 @@ private fun TotalAndPeak(total: Float?, peak: GPeak, style: TextStyle) {
     } else {
         stringResource(R.string.gmeter_peak, peakText)
     }
+    val peakColor by animateColorAsState(if (peak.saturated) colors.alert else colors.ink, ToolboxTheme.motion.stateChange(), label = "gmeter-peak")
     FlowRow(
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = SpaceBetweenMinGap,
@@ -227,10 +231,10 @@ private fun TotalAndPeak(total: Float?, peak: GPeak, style: TextStyle) {
                 color = category.onContainerSecondary,
                 modifier = Modifier.alignByBaseline(),
             )
-            NumericText(
+            FadingNumber(
                 peakText,
                 style = typography.readingCard,
-                color = if (peak.saturated) colors.alert else colors.ink,
+                color = peakColor,
                 modifier = Modifier.alignByBaseline(),
             )
         }
@@ -242,17 +246,20 @@ private fun TotalAndPeak(total: Float?, peak: GPeak, style: TextStyle) {
 private fun DialPanel(total: Float?, peak: GPeak, ball: () -> Pair<Float, Float>?) {
     val category = Category.MOTION.color
     InstrumentPanel(category.container, verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        BigDial(ball, Modifier.align(Alignment.CenterHorizontally))
+        BigDial(ball, live = total != null, Modifier.align(Alignment.CenterHorizontally))
         TotalAndPeak(total, peak, ToolboxTheme.typography.readingPanelCompact)
     }
 }
 
 /**
- * 大表盘：内圈 0.5 g、外圈 1 g，圈上直接标数；小球在绘制阶段读位置，不引起重组。
+ * 大表盘：内圈 0.5 g、外圈 1 g，圈上直接标数；小球在绘制阶段读位置，不引起重组，[live] 变成 true（有读数）时淡入。
  * 正方形，最宽 [DialMaxSize]。
  */
 @Composable
-private fun BigDial(ball: () -> Pair<Float, Float>?, modifier: Modifier = Modifier) {
+private fun BigDial(ball: () -> Pair<Float, Float>?, live: Boolean, modifier: Modifier = Modifier) {
+    val presence = rememberPresence(live)
+    // 小球最后的位置，淡出时还画在那里；只在绘制阶段读写，不是状态
+    val last = remember { arrayOf(0f to 0f) }
     val ink = ToolboxTheme.colors.ink
     val secondary = Category.MOTION.color.onContainerSecondary
     val description = stringResource(R.string.gmeter_ball_description)
@@ -276,8 +283,8 @@ private fun BigDial(ball: () -> Pair<Float, Float>?, modifier: Modifier = Modifi
             drawCircle(guide, radius = perG / 2 - line / 2, center = c, style = Stroke(line))
             drawRect(guide, topLeft = Offset(c.x - perG, c.y - line / 2), size = Size(perG * 2, line))
             drawRect(guide, topLeft = Offset(c.x - line / 2, c.y - perG), size = Size(line, perG * 2))
-            val (x, y) = ball() ?: return@Canvas
-            drawCircle(ink, radius = DialBall.toPx(), center = Offset(c.x + x * perG, c.y - y * perG))
+            val (x, y) = ball()?.also { last[0] = it } ?: last[0]
+            drawCircle(ink, radius = DialBall.toPx(), center = Offset(c.x + x * perG, c.y - y * perG), alpha = presence.value)
         }
         // 圈上的刻度数：写在竖线右边、圈的下沿
         val style = ToolboxTheme.typography.numericAxis

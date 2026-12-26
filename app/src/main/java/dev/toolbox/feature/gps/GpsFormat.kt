@@ -30,6 +30,17 @@ object GpsFormat {
         return "$d°"
     }
 
+    /** 八方位的第几个：0 是北，顺时针，每个占 45°。 */
+    fun octant(degrees: Float): Int? =
+        if (!degrees.isFinite()) null else (((degrees / 45f).roundToInt() % 8) + 8) % 8
+
+    /** m/s → km/h，一位小数。 */
+    fun kmh(metersPerSecond: Float): String? =
+        if (metersPerSecond.isFinite() && metersPerSecond >= 0f) String.format(Locale.ROOT, "%.1f", metersPerSecond * 3.6f) else null
+
+    /** 比这还慢时分不清是走动还是误差。 */
+    const val MOVING_METERS_PER_SECOND = 0.6f
+
     private val UTC_TIME: DateTimeFormatter = DateTimeFormatter.ofPattern("HH:mm:ss", Locale.ROOT).withZone(ZoneOffset.UTC)
 
     /** 定位时刻的 UTC 时间「13:34:00」。时间无效（≤ 0）时返回 null。 */

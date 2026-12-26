@@ -27,11 +27,14 @@ internal data class CompassValues(val heading: Float?, val fieldMicroTesla: Floa
 /**
  * 平滑后的指南针读数（不可变）：磁北方向角和磁场强度各一条轨迹，加上当前的精度。
  * 方向角按 360° 周期滤（[Smoothing.HEADING]），过北时沿短的方向转。
+ *
+ * @property upright 传感器有读数，但手机竖着，算不出方向角。还没收到读数时是 false，两者不能混：没读数时不该让人放平手机。
  */
 internal class CompassSmoothed(
     val heading: OneEuroState?,
     val field: OneEuroState?,
     val accuracy: SensorAccuracy?,
+    val upright: Boolean = false,
 ) : Trajectory<CompassValues> {
     override fun at(nanos: Long) = CompassValues(heading?.at(nanos), field?.at(nanos))
 
@@ -55,34 +58,37 @@ internal class CompassSmoother(private val fromVectors: Boolean) : Smoother<Comp
     private var gravity: FloatArray? = null
     private var magnetic: FloatArray? = null
     private var accuracy: SensorAccuracy? = null
+    private var upright = false
 
     override fun update(value: CompassInput, nanos: Long): CompassSmoothed? {
         when (value) {
             is CompassInput.Heading -> feedHeading(value.degrees, nanos)
             is CompassInput.Gravity -> {
                 gravity = value.values.copyOf(3)
-                if (fromVectors) feedHeading(headingFromVectors(), nanos)
+                if (fromVectors) feedVectors(nanos)
             }
             is CompassInput.Field -> {
                 magnetic = value.values.copyOf(3)
                 accuracy = value.accuracy
                 field.update(SensorMath.magnitude(value.values), nanos)
-                if (fromVectors) feedHeading(headingFromVectors(), nanos)
+                if (fromVectors) feedVectors(nanos)
             }
         }
         val h = heading.state
         val f = field.state
-        if (h == null && f == null) return null
-        return CompassSmoothed(h, f, accuracy)
+        if (h == null && f == null && !upright) return null
+        return CompassSmoothed(h, f, accuracy, upright)
     }
 
     private fun feedHeading(degrees: Float?, nanos: Long) {
-        if (degrees == null || !degrees.isFinite()) heading.reset() else heading.update(degrees, nanos)
+        upright = degrees == null || !degrees.isFinite()
+        if (degrees == null || upright) heading.reset() else heading.update(degrees, nanos)
     }
 
-    private fun headingFromVectors(): Float? {
-        val g = gravity ?: return null
-        val m = magnetic ?: return null
-        return HeadingMath.fromAccelerometerAndMagnetometer(g, m)
+    /** 两个传感器都有读数以后才算。 */
+    private fun feedVectors(nanos: Long) {
+        val g = gravity ?: return
+        val m = magnetic ?: return
+        feedHeading(HeadingMath.fromAccelerometerAndMagnetometer(g, m), nanos)
     }
 }

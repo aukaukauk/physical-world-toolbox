@@ -10,6 +10,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.io.ByteArrayInputStream
 import kotlin.math.abs
 
 class SatPassModelTest {
@@ -35,7 +36,6 @@ class SatPassModelTest {
         visibleEndMillis = visibleEnd,
         visibleEndAzimuthDeg = visibleEnd?.let { 150.0 },
         endsInShadow = endsInShadow,
-        track = emptyList(),
     )
 
     private fun tle(number: Int, name: String? = "SAT $number") = ISS.copy(catalogNumber = number, name = name)
@@ -267,28 +267,28 @@ class SatPassModelTest {
     // ── 状态标签 ──
 
     @Test
-    fun `sky chip priorities`() {
+    fun `forecast status priorities`() {
         val visible = pass(rise = 100 * minute)
         val ready = Forecast.Ready(listOf(visible), PREDICTOR)
-        assertEquals(SkyChip.Unsupported, SatPassModel.chip(Forecast.Unsupported, null, null, null, 0L))
-        assertEquals(SkyChip.Expired, SatPassModel.chip(Forecast.Expired, null, null, null, 0L))
-        assertEquals(SkyChip.Computing, SatPassModel.chip(Forecast.Computing, null, null, null, 0L))
-        assertEquals(SkyChip.Computing, SatPassModel.chip(Forecast.None, null, null, null, 0L))
-        assertEquals(SkyChip.NoPass, SatPassModel.chip(ready.copy(passes = emptyList()), null, null, null, 0L))
+        assertEquals(PassChip.Unsupported, SatPassModel.chip(Forecast.Unsupported, null, null, null, 0L))
+        assertEquals(PassChip.Expired, SatPassModel.chip(Forecast.Expired, null, null, null, 0L))
+        assertEquals(PassChip.Computing, SatPassModel.chip(Forecast.Computing, null, null, null, 0L))
+        assertEquals(PassChip.Computing, SatPassModel.chip(Forecast.None, null, null, null, 0L))
+        assertEquals(PassChip.NoPass, SatPassModel.chip(ready.copy(passes = emptyList()), null, null, null, 0L))
         assertEquals(
-            SkyChip.Countdown(40 * minute),
+            PassChip.Countdown(40 * minute),
             SatPassModel.chip(ready, visible, PassPhase.UPCOMING, null, 60 * minute),
         )
         assertEquals(
-            SkyChip.NotVisible,
+            PassChip.NotVisible,
             SatPassModel.chip(ready, visible.copy(kind = PassKind.SHADOW), PassPhase.UPCOMING, null, 60 * minute),
         )
-        assertEquals(SkyChip.InProgress, SatPassModel.chip(ready, visible, PassPhase.IN_PROGRESS, null, 101 * minute))
+        assertEquals(PassChip.InProgress, SatPassModel.chip(ready, visible, PassPhase.IN_PROGRESS, null, 101 * minute))
         val aligned = GuideUi(LookAngle(0.0, 0.0, 0.0), false, Aim(1.0, 1.0, 2.0), true, false, false)
-        assertEquals(SkyChip.Aligned, SatPassModel.chip(ready, visible, PassPhase.IN_PROGRESS, aligned, 101 * minute))
+        assertEquals(PassChip.Aligned, SatPassModel.chip(ready, visible, PassPhase.IN_PROGRESS, aligned, 101 * minute))
         // 看不见的那种正在过境时也说「正在过境」
         assertEquals(
-            SkyChip.InProgress,
+            PassChip.InProgress,
             SatPassModel.chip(ready, visible.copy(kind = PassKind.LOW), PassPhase.IN_PROGRESS, null, 101 * minute),
         )
     }
@@ -299,6 +299,7 @@ class SatPassModelTest {
     fun `notices confirm, reject or stay quiet`() {
         assertEquals(HapticKind.CONFIRM, SatPassModel.noticeHaptic(ImportNotice.Loaded(1, 0, 0, null, false)))
         assertEquals(HapticKind.REJECT, SatPassModel.noticeHaptic(ImportNotice.Failed(TleProblem.NoneFound)))
+        assertEquals(HapticKind.REJECT, SatPassModel.noticeHaptic(ImportNotice.DownloadFailed(DownloadFailure.UNREACHABLE)))
         assertEquals(HapticKind.REJECT, SatPassModel.noticeHaptic(ImportNotice.ClipboardEmpty))
         assertEquals(HapticKind.REJECT, SatPassModel.noticeHaptic(ImportNotice.FileUnreadable))
         assertEquals(HapticKind.REJECT, SatPassModel.noticeHaptic(ImportNotice.PickerMissing))
@@ -325,6 +326,8 @@ class SatPassModelTest {
     fun `only good news goes away by itself`() {
         assertTrue(ImportNotice.Loaded(1, 0, 0, null, false).transient)
         assertTrue(ImportNotice.UrlCopied.transient)
+        assertFalse(ImportNotice.Loaded(1, 0, 2, TleProblem.NoneFound, false).transient)
+        assertFalse(ImportNotice.Loaded(1, 0, 0, null, truncated = true).transient)
         assertFalse(ImportNotice.Failed(TleProblem.NoneFound).transient)
         assertFalse(ImportNotice.ClipboardEmpty.transient)
         assertFalse(ImportNotice.FileUnreadable.transient)
@@ -350,7 +353,7 @@ class SatPassModelTest {
         assertFalse(s.hasElements)
         assertFalse(s.located)
         assertFalse(s.keepScreenOn)
-        assertEquals(SkyChip.Computing, s.chip)
+        assertEquals(PassChip.Computing, s.chip)
         assertNull(s.endEvent)
     }
 
@@ -362,7 +365,7 @@ class SatPassModelTest {
         assertTrue(s.passes.isEmpty())
         assertNull(s.selectedPass)
         assertNull(s.guide)
-        assertEquals(SkyChip.Computing, s.chip)
+        assertEquals(PassChip.Computing, s.chip)
     }
 
     @Test
@@ -380,7 +383,7 @@ class SatPassModelTest {
         val s = build(now = VISIBLE_RISE - 60 * minute)
         assertEquals(VISIBLE_RISE.toDouble(), s.selectedPass!!.riseMillis.toDouble(), 3_000.0)
         assertEquals(PassPhase.UPCOMING, s.phase)
-        assertTrue(s.chip is SkyChip.Countdown)
+        assertTrue(s.chip is PassChip.Countdown)
         assertNull(s.guide)
         assertNull(s.live)
         assertFalse(s.keepScreenOn)
@@ -404,12 +407,12 @@ class SatPassModelTest {
         assertEquals(PassPhase.IN_PROGRESS, first.phase)
         val live = first.live!!
         assertTrue(live.elevationDeg > 0)
-        assertEquals(SkyChip.InProgress, first.chip)
+        assertEquals(PassChip.InProgress, first.chip)
         // 顶边正对着它
         val attitude = Attitude(live.elevationDeg.toFloat(), 0f, live.azimuthDeg.toFloat())
         val aligned = build(now = now, attitude = attitude)
         assertTrue(aligned.guide!!.aim!!.aligned)
-        assertEquals(SkyChip.Aligned, aligned.chip)
+        assertEquals(PassChip.Aligned, aligned.chip)
     }
 
     @Test
@@ -417,7 +420,7 @@ class SatPassModelTest {
         val s = build(now = VISIBLE_RISE + 2 * minute, attitude = Attitude(20f, 0f, 100f), hasSensors = false)
         assertNotNull(s.guide)
         assertNull(s.guide!!.aim)
-        assertEquals(SkyChip.InProgress, s.chip)
+        assertEquals(PassChip.InProgress, s.chip)
     }
 
     @Test
@@ -428,7 +431,7 @@ class SatPassModelTest {
     }
 
     @Test
-    fun `a pass picked from the list is the one on the sky plot`() {
+    fun `a pass picked from the list is the one on show`() {
         val ready = FORECAST as Forecast.Ready
         val third = ready.passes[2]
         val s = build(now = ISS.epochMillis, selectedRise = third.riseMillis)
@@ -438,10 +441,138 @@ class SatPassModelTest {
     @Test
     fun `expired elements report the problem instead of passes`() {
         val s = build(forecast = Forecast.Expired, now = ISS.epochMillis + 100 * DAY)
-        assertSame(Forecast.Expired, s.forecastProblem)
-        assertEquals(SkyChip.Expired, s.chip)
+        assertEquals(PassChip.Expired, s.chip)
+        assertEquals(PassPanel.EXPIRED, SatPassModel.panel(s, permissionReady = true))
         assertEquals(TleAge.EXPIRED, s.elements!!.age)
         assertTrue(s.passes.isEmpty())
+    }
+
+    // ── 下载 ──
+
+    @Test
+    fun `orbit data is downloaded once a day`() {
+        val at = 1_000 * DAY
+        assertTrue(SatPassModel.downloadDue(null, at))
+        assertFalse(SatPassModel.downloadDue(at, at))
+        assertFalse(SatPassModel.downloadDue(at, at + DAY - 1))
+        assertTrue(SatPassModel.downloadDue(at, at + DAY))
+        // 手机时钟往回调过：记下的时刻在将来，不能一直等下去
+        assertTrue(SatPassModel.downloadDue(at, at - minute))
+    }
+
+    @Test
+    fun `right after a download there is nothing newer to fetch`() {
+        val at = 1_000 * DAY
+        assertFalse(SatPassModel.upToDate(null, at))
+        assertTrue(SatPassModel.upToDate(at, at))
+        assertTrue(SatPassModel.upToDate(at, at + 119 * minute))
+        assertFalse(SatPassModel.upToDate(at, at + 120 * minute))
+        assertFalse(SatPassModel.upToDate(at, at - minute))
+    }
+
+    @Test
+    fun `only the stations are kept from the downloaded group`() {
+        // 同一组里还有对接着的飞船：拿一份编号不同的根数当它（校验位跟着改）
+        val l1 = ISS.line1.replaceRange(2, 7, "36086").dropLast(1).let { it + TleParser.checksumOf(it + "0") }
+        val l2 = ISS.line2.replaceRange(2, 7, "36086").dropLast(1).let { it + TleParser.checksumOf(it + "0") }
+        val poisk = "POISK\r\n$l1\r\n$l2\r\n"
+        assertEquals(1, TleParser.parse(poisk).elements.size)
+        val result = SatPassModel.stationsFrom(poisk + ISS.toText())
+        assertEquals(listOf(TleParser.ISS), (result as DownloadResult.Ok).elements.map { it.catalogNumber })
+        assertEquals(DownloadResult.Failed(DownloadFailure.NO_DATA), SatPassModel.stationsFrom(poisk))
+        // 网站也会用一句话代替数据
+        assertEquals(DownloadResult.Failed(DownloadFailure.NO_DATA), SatPassModel.stationsFrom("GP data has not updated"))
+    }
+
+    @Test
+    fun `new elements replace the same satellite and leave the others alone`() {
+        val now = ISS.epochMillis + 2 * DAY
+        val fresh = ISS.copy(epochMillis = ISS.epochMillis + DAY)
+        val hubble = tle(20580)
+        val merged = SatPassModel.merge(listOf(ISS, hubble), listOf(fresh, tle(TleParser.CSS)), now)
+        assertEquals(listOf(fresh, tle(TleParser.CSS), hubble), merged)
+        // 粘贴进来的比手里的还旧：不倒退
+        assertEquals(listOf(fresh), SatPassModel.merge(listOf(fresh), listOf(ISS), now))
+        // 手里已经算不了的顺手丢掉
+        assertEquals(listOf(fresh), SatPassModel.merge(listOf(hubble), listOf(fresh), now + 90 * DAY + 1))
+    }
+
+    @Test
+    fun `while downloading the panel waits instead of reporting missing or old data`() {
+        fun panel(set: ElementSet, forecast: Forecast, now: Long) =
+            SatPassModel.panel(build(elements = set, forecast = forecast, now = now), permissionReady = true)
+        val none = ElementSet(loaded = true)
+        val now = ISS.epochMillis
+        assertEquals(PassPanel.PASS, panel(none.copy(fetch = Fetch.Running), Forecast.None, now))
+        assertEquals(PassPanel.EMPTY, panel(none.copy(fetch = Fetch.Failed(DownloadFailure.UNREACHABLE)), Forecast.None, now))
+        val old = ElementSet(loaded = true, all = listOf(ISS))
+        val later = now + 100 * DAY
+        assertEquals(PassPanel.PASS, panel(old.copy(fetch = Fetch.Running), Forecast.Expired, later))
+        assertEquals(PassPanel.EXPIRED, panel(old.copy(fetch = Fetch.Failed(DownloadFailure.NO_DATA)), Forecast.Expired, later))
+        // 新的到了，预报说的还是上一份
+        val fresh = ElementSet(loaded = true, all = listOf(ISS.copy(epochMillis = later)))
+        assertEquals(PassPanel.PASS, panel(fresh, Forecast.Expired, later))
+    }
+
+    @Test
+    fun `extras can be removed only when a station stays`() {
+        val now = ISS.epochMillis
+        assertFalse(build(now = now).hasExtras)
+        assertTrue(build(elements = ElementSet(loaded = true, all = listOf(ISS, tle(20580))), now = now).hasExtras)
+        assertFalse(build(elements = ElementSet(loaded = true, all = listOf(tle(20580))), now = now).hasExtras)
+    }
+
+    @Test
+    fun `reading stops at the limit`() {
+        val data = ByteArray(10) { it.toByte() }
+        val (all, cut) = ByteArrayInputStream(data).readUpTo(10)
+        assertEquals(10, all.size)
+        assertFalse(cut)
+        val (head, truncated) = ByteArrayInputStream(data).readUpTo(4)
+        assertEquals(listOf<Byte>(0, 1, 2, 3), head.toList())
+        assertTrue(truncated)
+    }
+
+    // ── 主读数区 ──
+
+    @Test
+    fun `the main panel says what is missing before it shows a pass`() {
+        val noElements = ElementSet(loaded = true)
+        val now = ISS.epochMillis
+        fun panel(state: SatPassUiState, ready: Boolean = true) = SatPassModel.panel(state, ready)
+        assertEquals(PassPanel.PROMPT, panel(SatPassUiState(loaded = true), ready = false))
+        // 已经拿到的位置在权限收回以后照样能算
+        assertEquals(PassPanel.PASS, panel(build(now = now), ready = false))
+        assertEquals(PassPanel.EMPTY, panel(build(elements = noElements, forecast = Forecast.None, now = now)))
+        assertEquals(PassPanel.FAILED, panel(build(place = PlaceState.Unavailable, forecast = Forecast.None, now = now)))
+        assertEquals(PassPanel.UNSUPPORTED, panel(build(forecast = Forecast.Unsupported, now = now)))
+        assertEquals(PassPanel.NO_PASS, panel(build(forecast = Forecast.Ready(emptyList(), PREDICTOR), now = now)))
+        // 还没读盘、还在定位、还在算：先画空的场景，不说「没有」
+        assertEquals(PassPanel.PASS, panel(SatPassUiState()))
+        assertEquals(PassPanel.PASS, panel(build(place = PlaceState.Locating, forecast = Forecast.None, now = now)))
+        assertEquals(PassPanel.PASS, panel(build(forecast = Forecast.Computing, now = now)))
+    }
+
+    @Test
+    fun `the big number counts to the rise and then to the end`() {
+        assertNull(SatPassUiState().countdownTarget)
+        val before = build(now = VISIBLE_RISE - 60 * minute)
+        assertEquals(before.selectedPass!!.riseMillis, before.countdownTarget)
+        val during = build(now = VISIBLE_RISE + 2 * minute)
+        assertEquals(during.endEvent!!.millis, during.countdownTarget)
+        // 进了地影、还没落下：接着数到落下
+        val after = build(now = during.endEvent!!.millis + 1_000L)
+        assertEquals(PassPhase.IN_PROGRESS, after.phase)
+        assertEquals(after.selectedPass!!.setMillis, after.countdownTarget)
+        assertFalse(after.countingToShadow)
+    }
+
+    @Test
+    fun `only a load without leftovers is clean`() {
+        assertTrue(ImportNotice.Loaded(2, 0, 0, null, truncated = false).clean)
+        assertFalse(ImportNotice.Loaded(2, 1, 0, null, truncated = false).clean)
+        assertFalse(ImportNotice.Loaded(2, 0, 1, TleProblem.BadLength(3), truncated = false).clean)
+        assertFalse(ImportNotice.Loaded(2, 0, 0, null, truncated = true).clean)
     }
 
     private companion object {

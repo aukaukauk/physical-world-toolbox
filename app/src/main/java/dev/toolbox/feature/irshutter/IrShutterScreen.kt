@@ -23,6 +23,7 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
@@ -42,6 +43,7 @@ import dev.toolbox.feature.irremote.formatShiftPercent
 import dev.toolbox.ui.color
 import dev.toolbox.ui.components.CompactStepperRow
 import dev.toolbox.ui.components.ControlCard
+import dev.toolbox.ui.components.FadingText
 import dev.toolbox.ui.components.FollowedBy
 import dev.toolbox.ui.components.HeroReading
 import dev.toolbox.ui.components.InfoSheet
@@ -169,10 +171,7 @@ fun IrShutterScreen(state: IrShutterUiState, actions: IrShutterActions, modifier
             value = state.failure,
             gap = gap,
             above = {
-                Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(gap)) {
-                    IntervalCard(state, actions)
-                    PlanNotes(state.plan, state.carrierRanges)
-                }
+                WithPlanNotes(state.plan, state.carrierRanges, gap) { IntervalCard(state, actions) }
             },
         ) {
             NoteBar(text = stringResource(R.string.irshutter_failure, it), tone = NoteTone.Caution)
@@ -233,7 +232,7 @@ private fun ShotsPanel(state: IrShutterUiState) {
             state.phase == ShutterPhase.DONE -> stringResource(R.string.irshutter_done)
             else -> stringResource(R.string.irshutter_selection, brands[state.brand.ordinal], commands[state.command.ordinal])
         }
-        Text(line, style = typography.bodyStrong, color = category.onContainerSecondary)
+        FadingText(line, style = typography.bodyStrong, color = category.onContainerSecondary)
     }
 }
 
@@ -254,6 +253,7 @@ private fun ShotReadings(state: IrShutterUiState) {
             stringResource(R.string.irshutter_reading_remaining),
             remaining?.toString() ?: stringResource(R.string.irshutter_unlimited_symbol),
             numeric = remaining != null,
+            valueKind = remaining != null,
             caption = stringResource(R.string.irshutter_caption_shots),
             size = ReadingCardSize.Small,
         )
@@ -289,7 +289,7 @@ private fun CameraCard(state: IrShutterUiState, actions: IrShutterActions) {
                 modifier = Modifier.fillMaxWidth(),
             )
         }
-        Text(
+        FadingText(
             stringResource(R.string.irshutter_remote_for, remotes[state.brand.ordinal]),
             style = typography.label,
             color = colors.inkSecondary,
@@ -322,42 +322,54 @@ private fun IntervalCard(state: IrShutterUiState, actions: IrShutterActions) {
                 .background(colors.track)
                 .clearAndSetSemantics {},
         )
-        CompactStepperRow(
-            label = stringResource(R.string.irshutter_shots_label),
-            value = shots?.toString() ?: stringResource(R.string.irshutter_shots_unlimited),
-            unit = if (shots != null) stringResource(R.string.irshutter_caption_shots) else null,
-            caption = if (estimate != null) {
-                stringResource(R.string.irshutter_estimate, formatClock(estimate))
-            } else {
-                stringResource(R.string.irshutter_estimate_unlimited, MAX_SHOTS)
+        FollowedBy(
+            value = R.string.irshutter_video_note.takeIf { state.command == ShutterCommand.VIDEO },
+            gap = 10.dp,
+            above = {
+                CompactStepperRow(
+                    label = stringResource(R.string.irshutter_shots_label),
+                    value = shots?.toString() ?: stringResource(R.string.irshutter_shots_unlimited),
+                    unit = if (shots != null) stringResource(R.string.irshutter_caption_shots) else null,
+                    caption = if (estimate != null) {
+                        stringResource(R.string.irshutter_estimate, formatClock(estimate))
+                    } else {
+                        stringResource(R.string.irshutter_estimate_unlimited, MAX_SHOTS)
+                    },
+                    onDecrement = { actions.onStepShots(false) },
+                    onIncrement = { actions.onStepShots(true) },
+                    canDecrement = state.shotsIndex > 0,
+                    canIncrement = state.shotsIndex < SHOTS_LADDER.lastIndex,
+                    decrementContentDescription = stringResource(R.string.irshutter_shots_fewer),
+                    incrementContentDescription = stringResource(R.string.irshutter_shots_more),
+                )
             },
-            onDecrement = { actions.onStepShots(false) },
-            onIncrement = { actions.onStepShots(true) },
-            canDecrement = state.shotsIndex > 0,
-            canIncrement = state.shotsIndex < SHOTS_LADDER.lastIndex,
-            decrementContentDescription = stringResource(R.string.irshutter_shots_fewer),
-            incrementContentDescription = stringResource(R.string.irshutter_shots_more),
-        )
-        if (state.command == ShutterCommand.VIDEO) {
-            Text(stringResource(R.string.irshutter_video_note), style = ToolboxTheme.typography.note, color = colors.inkSecondary)
+        ) {
+            Text(stringResource(it), style = ToolboxTheme.typography.note, color = colors.inkSecondary)
         }
     }
 }
 
-/** 发不了的原因；载波挪到最近频点、偏得多（超过 2%，相机可能收不到）时的提醒。 */
+/** [above] 下面接发不了的原因，或者载波挪到最近频点、偏得多（超过 2%，相机可能收不到）时的提醒；换相机时展开、收起。 */
 @Composable
-private fun PlanNotes(plan: Pair<ShutterPlan?, SendBlock?>, ranges: List<IntRange>) {
+private fun WithPlanNotes(plan: Pair<ShutterPlan?, SendBlock?>, ranges: List<IntRange>, gap: Dp, above: @Composable () -> Unit) {
     val (ok, block) = plan
-    if (block != null) {
-        NoteBar(text = blockText(block, ranges), label = stringResource(R.string.irshutter_block_label), tone = NoteTone.Caution)
-    }
     val from = ok?.snappedFromHz
-    if (ok != null && from != null && ok.degraded) {
+    val shifted = if (ok != null && from != null && ok.degraded) {
         val to = ok.pattern.carrierHz
-        NoteBar(
-            text = stringResource(R.string.irshutter_degraded, formatCarrier(from), formatCarrier(to), formatShiftPercent(from, to)),
-            tone = NoteTone.Caution,
-        )
+        stringResource(R.string.irshutter_degraded, formatCarrier(from), formatCarrier(to), formatShiftPercent(from, to))
+    } else {
+        null
+    }
+    FollowedBy(
+        value = shifted,
+        gap = gap,
+        above = {
+            FollowedBy(value = block, gap = gap, above = above) {
+                NoteBar(text = blockText(it, ranges), label = stringResource(R.string.irshutter_block_label), tone = NoteTone.Caution)
+            }
+        },
+    ) {
+        NoteBar(text = it, tone = NoteTone.Caution)
     }
 }
 

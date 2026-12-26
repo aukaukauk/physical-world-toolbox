@@ -5,10 +5,10 @@ import android.content.Intent
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.LocalActivity
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.aspectRatio
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
@@ -19,19 +19,21 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.text.drawText
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
@@ -49,25 +51,26 @@ import dev.toolbox.core.permission.PermissionStatus
 import dev.toolbox.core.permission.PermissionUiState
 import dev.toolbox.core.permission.rememberPermissionGate
 import dev.toolbox.ui.color
-import dev.toolbox.ui.components.ControlCard
 import dev.toolbox.ui.components.ExpandingBelow
+import dev.toolbox.ui.components.FadingReading
 import dev.toolbox.ui.components.InfoSheet
 import dev.toolbox.ui.components.InfoSheetRow
 import dev.toolbox.ui.components.InstrumentPanel
 import dev.toolbox.ui.components.KeepScreenOn
 import dev.toolbox.ui.components.NoteBar
 import dev.toolbox.ui.components.NoteTone
-import dev.toolbox.ui.components.NumericText
 import dev.toolbox.ui.components.PanelSwap
 import dev.toolbox.ui.components.PillRow
 import dev.toolbox.ui.components.PrimaryActionButton
-import dev.toolbox.ui.components.ReadingCard
 import dev.toolbox.ui.components.ReadingCardRow
-import dev.toolbox.ui.components.ReadingCardSize
+import dev.toolbox.ui.components.ReadingTile
 import dev.toolbox.ui.components.SecondaryActionButton
 import dev.toolbox.ui.components.SmallPillButton
 import dev.toolbox.ui.components.ToolActionRow
 import dev.toolbox.ui.components.ToolScaffold
+import dev.toolbox.ui.components.drawPositionMark
+import dev.toolbox.ui.components.rememberLastNonNull
+import dev.toolbox.ui.components.rememberPresence
 import dev.toolbox.ui.theme.ToolboxDimens
 import dev.toolbox.ui.theme.ToolboxTheme
 import dev.toolbox.ui.theme.collectAsStateWhenSettled
@@ -77,8 +80,6 @@ import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 import kotlinx.coroutines.delay
-import kotlin.math.ceil
-import kotlin.math.floor
 
 /** 轨迹测量入口。签名固定，导航图直接调用。 */
 @Composable
@@ -174,7 +175,6 @@ internal fun TrackScreen(
     BackHandler(enabled = state.hasPoints && !exitArmed && !showInfo) { exitArmed = true }
 
     val category = Category.POSITION.color
-    val missing = stringResource(R.string.value_missing)
     ToolScaffold(
         title = stringResource(R.string.tool_track),
         onBack = guardedBack,
@@ -202,7 +202,12 @@ internal fun TrackScreen(
                     )
                 },
                 secondary = {
-                    SecondaryActionButton(text = stringResource(R.string.track_undo), onClick = onUndo, enabled = state.hasPoints)
+                    SecondaryActionButton(
+                        text = stringResource(if (state.export == ExportStatus.WRITING) R.string.track_exporting else R.string.track_export),
+                        onClick = onExport,
+                        // 一个点都没有时没东西可导出；记录中也可以导出当时已有的点
+                        enabled = state.canExport,
+                    )
                 },
             )
         },
@@ -226,72 +231,72 @@ internal fun TrackScreen(
             )
         },
     ) {
+        val area = rememberAreaLabel(state.shape)
         // 已经记下的轨迹在权限收回、定位关掉以后照样显示；还没有点时才用权限提示占住主读数区
         // 权限提示和轨迹面板之间换：新的盖在旧的上面淡入，高度平滑过渡；只按种类换，新记下的点不触发。
         // 带着当时的权限状态，退场的那一份照旧画退场前的样子
         val prompt = !state.hasPoints && !permission.isReady
-        PanelSwap(target = prompt to permission, key = { it.first }) { (shownPrompt, shownPermission) ->
-            if (shownPrompt) {
-                PermissionPrompt(
-                    state = shownPermission,
-                    rationale = stringResource(R.string.track_rationale),
-                    onAction = onPermissionAction,
-                    containerColor = category.container,
-                )
-            } else {
-                TrackPanel(state)
-            }
-        }
-        val shape = state.shape
-        // 还没开始、也没有点时，点数和用时是「—」，不是 0
-        val started = state.hasPoints || state.recordState != RecordState.IDLE
-        // 退出提醒、导出失败的提示条跟在读数下面展开 / 收起，连同间距一起长出来，下面的内容平滑让位；
-        // 收起时照旧显示最后那句话
+        // 退出提醒、导出失败的提示条、轨迹操作都跟在面板下面展开 / 收起，连同间距一起长出来，下面的内容平滑让位
         val problem = exportProblem(state.export)
-        val lastProblem = remember { arrayOfNulls<Int>(1) }
-        if (problem != null) lastProblem[0] = problem
+        val lastProblem = rememberLastNonNull(problem)
         Column {
-            ReadingCardRow {
-                ReadingCard(stringResource(R.string.track_distance), TrackFormat.distance(state.distanceMeters), size = ReadingCardSize.Small)
-                ReadingCard(
-                    label = stringResource(R.string.track_area),
-                    value = TrackFormat.area(shape.areaSquareMeters),
-                    size = ReadingCardSize.Small,
-                    caption = shape.areaSquareMeters?.let { stringResource(R.string.track_area_mu, TrackFormat.mu(it)) },
-                )
-                ReadingCard(
-                    label = stringResource(R.string.track_elapsed),
-                    value = if (started) TrackFormat.elapsed(state.elapsedMillis) else missing,
-                    size = ReadingCardSize.Small,
-                )
+            PanelSwap(target = prompt to permission, key = { it.first }) { (shownPrompt, shownPermission) ->
+                if (shownPrompt) {
+                    PermissionPrompt(
+                        state = shownPermission,
+                        rationale = stringResource(R.string.track_rationale),
+                        onAction = onPermissionAction,
+                        containerColor = category.container,
+                    )
+                } else {
+                    TrackPanel(state, area)
+                }
             }
             ExpandingBelow(visible = exitArmed, gap = ToolboxDimens.SectionGapCompact) {
                 NoteBar(text = stringResource(R.string.track_exit_warning), tone = NoteTone.Caution)
             }
             ExpandingBelow(visible = problem != null, gap = ToolboxDimens.SectionGapCompact) {
-                lastProblem[0]?.let { NoteBar(text = stringResource(it), tone = NoteTone.Caution) }
+                lastProblem?.let { NoteBar(text = stringResource(it), tone = NoteTone.Caution) }
+            }
+            // 还没有点时没有可做的操作
+            ExpandingBelow(visible = state.hasPoints, gap = ToolboxDimens.SectionGapCompact) {
+                TrackActions(state, onUndo, onToggleClosed, onClear)
             }
         }
-        ReadingCardRow {
-            ReadingCard(
-                label = stringResource(R.string.track_points),
-                value = if (started) state.pointCount.toString() else missing,
-                size = ReadingCardSize.Small,
-            )
-            // 定位精度差于记点门槛时不记点：看这一格就知道为什么点数不涨
-            ReadingCard(
-                label = stringResource(R.string.track_accuracy),
-                value = state.fixAccuracyMeters?.let { stringResource(R.string.track_accuracy_value, TrackFormat.meters(it.toDouble())) }
-                    ?: missing,
-                size = ReadingCardSize.Small,
-            )
-            ReadingCard(
-                label = stringResource(R.string.track_gap),
-                value = shape.gapToStartMeters?.let { stringResource(R.string.track_meters, TrackFormat.meters(it)) } ?: missing,
-                size = ReadingCardSize.Small,
-            )
-        }
-        TrackActions(state, onToggleClosed, onClear, onExport)
+        TrackReadings(state, areaOnMap = area != null)
+    }
+}
+
+/** 面积、用时、精度、离起点。面积已经写在图形里（[areaOnMap]）时，拼块里换成亩，不重复同一个数。 */
+@Composable
+private fun TrackReadings(state: TrackUiState, areaOnMap: Boolean) {
+    val shape = state.shape
+    val meter = stringResource(R.string.track_unit_m)
+    ReadingCardRow {
+        val area = TrackFormat.areaReading(shape.areaSquareMeters)
+        ReadingTile(
+            label = stringResource(R.string.track_area),
+            value = if (areaOnMap) shape.areaSquareMeters?.let(TrackFormat::mu) else area?.value,
+            unit = if (areaOnMap) stringResource(R.string.track_unit_mu) else area?.unit,
+        )
+        ReadingTile(
+            label = stringResource(R.string.track_elapsed),
+            value = TrackFormat.elapsed(state.elapsedMillis),
+            unit = null,
+        )
+    }
+    ReadingCardRow {
+        // 定位精度差于记点门槛时不记点：看这一格就知道为什么距离不涨
+        ReadingTile(
+            label = stringResource(R.string.track_accuracy),
+            value = state.fixAccuracyMeters?.let { stringResource(R.string.track_accuracy_value, TrackFormat.meters(it.toDouble())) },
+            unit = meter,
+        )
+        ReadingTile(
+            label = stringResource(R.string.track_gap),
+            value = shape.gapToStartMeters?.let(TrackFormat::meters),
+            unit = meter,
+        )
     }
 }
 
@@ -303,157 +308,158 @@ private fun exportProblem(status: ExportStatus): Int? = when (status) {
     ExportStatus.IDLE, ExportStatus.WRITING -> null
 }
 
-/** 主读数区：只有轨迹图。用时、精度、离起点这些数字在下面的读数卡里。 */
+/** 主读数区：走过的距离，下面是轨迹图，贴着左右和底边。 */
 @Composable
-private fun TrackPanel(state: TrackUiState) {
-    val category = Category.POSITION.color
-    val viewport = TrackViewport.fit(state.shape.local)
-    InstrumentPanel(containerColor = category.container) {
-        TrackMap(state.shape, viewport)
+private fun TrackPanel(state: TrackUiState, area: AreaLabel?) {
+    val padding = ToolboxDimens.PanelPadding
+    // 还没走就是 0，不空着
+    val distance = TrackFormat.distanceReading(state.distanceMeters ?: 0.0)
+    val description = stringResource(
+        R.string.track_distance_description,
+        distance?.toString() ?: stringResource(R.string.value_missing),
+    )
+    InstrumentPanel(
+        containerColor = Category.POSITION.color.container,
+        contentPadding = PaddingValues(),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        FadingReading(
+            value = distance?.value,
+            unit = distance?.unit,
+            style = ToolboxTheme.typography.readingHero,
+            unitStyle = ToolboxTheme.typography.unitLarge,
+            modifier = Modifier
+                .padding(start = padding, top = padding, end = padding)
+                .clearAndSetSemantics { contentDescription = description },
+        )
+        TrackMap(state, area)
+    }
+}
+
+/** 写在图形里的面积：排好的字和它的中心（以起点为原点）。 */
+private class AreaLabel(val text: TextLayoutResult, val center: LocalPoint)
+
+/** 面积那行字在图形里放得下时的 [AreaLabel]；没闭合、放不下为 null。 */
+@Composable
+private fun rememberAreaLabel(shape: TrackShape): AreaLabel? {
+    val area = TrackFormat.areaReading(shape.areaSquareMeters)?.toString() ?: return null
+    val measurer = rememberTextMeasurer()
+    val style = ToolboxTheme.typography.readingStat.copy(color = ToolboxTheme.colors.card)
+    val density = LocalDensity.current
+    return remember(shape, area, style, density, measurer) {
+        val text = measurer.measure(area, style, maxLines = 1)
+        // 图的一个设计单位约等于 1 dp
+        val metersPerPx = TrackViewport.fit(shape.local).metersPerUnit / density.density
+        val margin = AREA_MARGIN * density.density
+        TrackMath.labelCenter(
+            points = shape.local,
+            halfWidth = (text.size.width / 2 + margin) * metersPerPx,
+            halfHeight = text.size.height / 2 * metersPerPx,
+        )?.let { AreaLabel(text, it) }
     }
 }
 
 /**
- * 轨迹图：没有地图，只有对齐起点的比例尺网格。闭合时填充围起来的区域，手动闭合的那一段画成虚线；
- * 起点是实心圆，最后一个点是白色空心圆。左下角是比例尺：一格长的横线，上面标这一格是多少米。
+ * 轨迹图：没有地图，只有轨迹的形状和右下角的比例尺。闭合时围起来的区域填满深色、面积写在里面（[area]），
+ * 没闭合时是一条粗线。起点是实心小圆点，最后一个点是「现在在这里」的圆点；还没有点、已经定位成功时圆点停在中间。
  */
 @Composable
-private fun TrackMap(shape: TrackShape, viewport: TrackViewport) {
+private fun TrackMap(state: TrackUiState, area: AreaLabel?) {
     val colors = ToolboxTheme.colors
-    val gridLabel = TrackFormat.gridStep(viewport.gridStep)
+    val shape = state.shape
+    // 清空后淡出的时候，画的还是最后的轨迹
+    val drawn = rememberLastNonNull(shape.takeIf { it.local.isNotEmpty() })
+    val drawnArea = rememberLastNonNull(area)
+    val trail = rememberPresence(state.hasPoints)
+    val filled = rememberPresence(shape.closed)
+    val labelled = rememberPresence(area != null)
+    val mark = rememberPresence(state.hasPoints || state.hasFix)
+    val viewport = TrackViewport.fit(shape.local)
+    val scale = TrackFormat.gridStep(viewport.scaleMeters)
+    val measurer = rememberTextMeasurer()
+    val scaleText = measurer.measure(scale, ToolboxTheme.typography.readingInline.copy(color = colors.ink), maxLines = 1)
     val description = if (shape.local.isEmpty()) {
-        stringResource(R.string.track_map_empty_description, gridLabel)
+        stringResource(R.string.track_map_empty_description, scale)
     } else {
-        stringResource(R.string.track_map_description, shape.local.size, gridLabel)
+        stringResource(R.string.track_map_description, shape.local.size, scale) +
+            if (area != null) stringResource(R.string.track_map_area_description, TrackFormat.area(shape.areaSquareMeters)) else ""
     }
-    // 每来一个点都要重描轨迹：两条 Path 建一次反复用（用前 rewind），画出来一样
-    val linePath = remember { Path() }
-    val fillPath = remember { Path() }
-    Box(
-        Modifier
-            .fillMaxWidth()
-            .aspectRatio((TrackViewport.WIDTH / TrackViewport.HEIGHT).toFloat())
-            .clearAndSetSemantics { contentDescription = description },
-    ) {
-        TrackCanvas(shape, viewport, linePath, fillPath)
-        // 比例尺上的数字：写在横线上方，是图的一部分（读屏已经在整张图的描述里念过）
-        NumericText(
-            text = gridLabel,
-            style = ToolboxTheme.typography.numericAxis,
-            color = colors.ink,
-            modifier = Modifier
-                .align(Alignment.BottomStart)
-                .padding(start = SCALE_INSET.dp, bottom = (SCALE_INSET + SCALE_TICK + 3f).dp),
-        )
-    }
-}
-
-/** 轨迹图的图形部分：网格、比例尺、轨迹。 */
-@Composable
-private fun TrackCanvas(shape: TrackShape, viewport: TrackViewport, linePath: Path, fillPath: Path) {
-    val colors = ToolboxTheme.colors
+    // 每来一个点都要重描轨迹：Path 建一次反复用（用前 rewind），画出来一样
+    val path = remember { Path() }
     Canvas(
         Modifier
-            .fillMaxSize()
-            .clipToBounds(),
+            .fillMaxWidth()
+            .aspectRatio((TrackViewport.FULL_WIDTH / TrackViewport.HEIGHT).toFloat())
+            .clearAndSetSemantics { contentDescription = description },
     ) {
-        val s = (size.width / TrackViewport.WIDTH).toFloat()
-        val pxPerMeter = s / viewport.metersPerUnit
-        val cx = size.width / 2
-        val cy = size.height / 2
-        fun x(east: Double) = (cx + (east - viewport.centerEast) * pxPerMeter).toFloat()
-        fun y(north: Double) = (cy - (north - viewport.centerNorth) * pxPerMeter).toFloat()
+        val s = (size.width / TrackViewport.FULL_WIDTH).toFloat()
+        val middle = Offset((TrackViewport.WIDTH / 2).toFloat() * s, size.height / 2)
 
-        // 网格：对齐起点（原点）的整数倍
-        val halfE = cx / pxPerMeter
-        val halfN = cy / pxPerMeter
-        val step = viewport.gridStep
-        val grid = colors.guide
-        val gridWidth = 1.5f * s
-        for (k in floor((viewport.centerEast - halfE) / step).toInt()..ceil((viewport.centerEast + halfE) / step).toInt()) {
-            val gx = x(k * step)
-            drawLine(grid, Offset(gx, 0f), Offset(gx, size.height), gridWidth)
-        }
-        for (k in floor((viewport.centerNorth - halfN) / step).toInt()..ceil((viewport.centerNorth + halfN) / step).toInt()) {
-            val gy = y(k * step)
-            drawLine(grid, Offset(0f, gy), Offset(size.width, gy), gridWidth)
-        }
+        // 比例尺：右下角一道横线，上面写它代表多少米
+        val barEnd = size.width - SCALE_INSET * s
+        val barStart = barEnd - (viewport.scaleMeters / viewport.metersPerUnit).toFloat() * s
+        val barY = size.height - SCALE_BOTTOM * s
+        drawLine(colors.ink, Offset(barStart, barY), Offset(barEnd, barY), 3f * s, StrokeCap.Round)
+        drawText(scaleText, topLeft = Offset((barStart + barEnd - scaleText.size.width) / 2, barY - 6f * s - scaleText.size.height))
 
-        // 比例尺：左下角一格长的横线，两端各一道短竖线
-        val barY = size.height - SCALE_INSET * s
-        val barStart = SCALE_INSET * s
-        val barEnd = barStart + (step * pxPerMeter).toFloat()
-        val barWidth = 2.5f * s
-        drawLine(colors.ink, Offset(barStart, barY), Offset(barEnd, barY), barWidth, StrokeCap.Round)
-        drawLine(colors.ink, Offset(barStart, barY), Offset(barStart, barY - SCALE_TICK * s), barWidth, StrokeCap.Round)
-        drawLine(colors.ink, Offset(barEnd, barY), Offset(barEnd, barY - SCALE_TICK * s), barWidth, StrokeCap.Round)
-
-        val pts = shape.local
-        if (pts.isEmpty()) return@Canvas
-        val path = linePath.apply { rewind() }
-        pts.forEachIndexed { i, p -> if (i == 0) path.moveTo(x(p.east), y(p.north)) else path.lineTo(x(p.east), y(p.north)) }
-        if (shape.closed) {
-            val fill = fillPath.apply {
-                rewind()
-                addPath(path)
-                close()
+        var head = middle
+        if (drawn != null) {
+            val view = TrackViewport.fit(drawn.local)
+            fun at(p: LocalPoint) = Offset(
+                middle.x + ((p.east - view.centerEast) / view.metersPerUnit).toFloat() * s,
+                middle.y - ((p.north - view.centerNorth) / view.metersPerUnit).toFloat() * s,
+            )
+            path.rewind()
+            drawn.local.forEachIndexed { i, p -> at(p).let { if (i == 0) path.moveTo(it.x, it.y) else path.lineTo(it.x, it.y) } }
+            val stroke = Stroke(width = LINE_WIDTH * s, cap = StrokeCap.Round, join = StrokeJoin.Round)
+            drawPath(path, colors.inkFill, trail.value, stroke)
+            drawCircle(colors.ink, START_RADIUS * s, at(drawn.local.first()), trail.value)
+            if (filled.value > 0f) {
+                path.close()
+                drawPath(path, colors.inkFill, trail.value * filled.value)
+                // 连回起点的那一边也和走过的一样粗
+                drawPath(path, colors.inkFill, trail.value * filled.value, stroke)
             }
-            drawPath(fill, colors.ink.copy(alpha = 0.14f))
-            if (!shape.autoClosed) {
-                val last = pts.last()
-                val first = pts.first()
-                drawLine(
-                    colors.ink,
-                    Offset(x(last.east), y(last.north)),
-                    Offset(x(first.east), y(first.north)),
-                    strokeWidth = 3f * s,
-                    cap = StrokeCap.Round,
-                    pathEffect = PathEffect.dashPathEffect(floatArrayOf(6f * s, 8f * s)),
+            if (drawnArea != null) {
+                val c = at(drawnArea.center)
+                drawText(
+                    drawnArea.text,
+                    topLeft = Offset(c.x - drawnArea.text.size.width / 2f, c.y - drawnArea.text.size.height / 2f),
+                    alpha = trail.value * labelled.value,
                 )
             }
+            if (shape.local.isNotEmpty()) head = at(shape.local.last())
         }
-        drawPath(path, colors.ink, style = Stroke(width = 4f * s, cap = StrokeCap.Round, join = StrokeJoin.Round))
-        val start = pts.first()
-        drawCircle(colors.ink, 7f * s, Offset(x(start.east), y(start.north)))
-        if (pts.size > 1) {
-            val head = Offset(x(pts.last().east), y(pts.last().north))
-            drawCircle(colors.card, 10f * s, head)
-            drawCircle(colors.ink, 10f * s, head, style = Stroke(width = 4f * s))
-        }
+        drawPositionMark(colors, head, alpha = mark.value)
     }
 }
 
-/** 比例尺离图左边、下边多远，以及两端短竖线的高度（设计单位，约等于 dp）。 */
-private const val SCALE_INSET = 8f
-private const val SCALE_TICK = 5f
+// 轨迹图里的尺寸，设计单位（约等于 dp）
+private const val LINE_WIDTH = 6f
+private const val START_RADIUS = 5f
+private const val SCALE_INSET = 24f
+private const val SCALE_BOTTOM = 28f
 
-/** 闭合、清空、导出三个按钮。按钮上的字自己说得清，卡片不写标题，名称只读给读屏听。 */
+/** 写在图形里的面积左右至少离边这么远。 */
+private const val AREA_MARGIN = 8f
+
+/** 撤销、闭合、清空。按钮上的字自己说得清，不写标题，名称只读给读屏听。 */
 @Composable
-private fun TrackActions(state: TrackUiState, onToggleClosed: () -> Unit, onClear: () -> Unit, onExport: () -> Unit) {
-    // 白卡片上用页面底色做胶囊底，不然看不出按钮
-    val pill = ToolboxTheme.colors.background
-    ControlCard(description = stringResource(R.string.track_actions)) {
-        PillRow {
-            SmallPillButton(
-                stringResource(if (state.closedManually) R.string.track_unclose else R.string.track_close),
-                onToggleClosed,
-                enabled = state.pointCount >= 3,
-                containerColor = pill,
-            )
-            SmallPillButton(
-                stringResource(if (state.clearArmed) R.string.track_clear_confirm else R.string.track_clear),
-                onClear,
-                enabled = state.hasPoints,
-                containerColor = pill,
-            )
-            SmallPillButton(
-                stringResource(if (state.export == ExportStatus.WRITING) R.string.track_exporting else R.string.track_export),
-                onExport,
-                // 一个点都没有时没东西可导出；记录中也可以导出当时已有的点
-                enabled = state.canExport,
-                containerColor = pill,
-            )
-        }
+private fun TrackActions(state: TrackUiState, onUndo: () -> Unit, onToggleClosed: () -> Unit, onClear: () -> Unit) {
+    val description = stringResource(R.string.track_actions)
+    PillRow(Modifier.semantics { contentDescription = description }) {
+        // 清空后正在收起的那一下，按钮已经不能点
+        SmallPillButton(stringResource(R.string.track_undo), onUndo, enabled = state.hasPoints)
+        SmallPillButton(
+            stringResource(if (state.closedManually) R.string.track_unclose else R.string.track_close),
+            onToggleClosed,
+            enabled = state.pointCount >= 3,
+        )
+        SmallPillButton(
+            stringResource(if (state.clearArmed) R.string.track_clear_confirm else R.string.track_clear),
+            onClear,
+            enabled = state.hasPoints,
+        )
     }
 }
 
@@ -501,6 +507,13 @@ private fun TrackClosedPreview() = TrackPreviewFrame(previewState(previewSession
 @Composable
 private fun TrackManualClosePreview() =
     TrackPreviewFrame(previewState(previewSession(closedLoop = false, recording = false).toggleClosed()))
+
+@Preview(name = "闭合 · 图形太窄，面积写在拼块里", widthDp = 390, heightDp = 1100)
+@Composable
+private fun TrackNarrowPreview() {
+    val session = previewSession(closedLoop = false, recording = false)
+    TrackPreviewFrame(previewState(session.copy(points = session.points.take(3)).toggleClosed()).copy(clearArmed = true))
+}
 
 @Preview(name = "导出失败", widthDp = 390, heightDp = 1100)
 @Composable

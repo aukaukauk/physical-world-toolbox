@@ -11,11 +11,14 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.SpanStyle
@@ -101,6 +104,11 @@ fun ReferenceScale(
     val colors = ToolboxTheme.colors
     // 底轨是平滑胶囊，和主题里的胶囊一样；路径只在宽度变了时重建，圆点每秒动几十次也不重算
     val trackPath = remember { SmoothRoundRectPath() }
+    // 有了读数时圆点在当时的位置淡入，没有了停在最后的位置淡出；读数变化直接画，不重组
+    val current by rememberUpdatedState(position)
+    val known by remember { derivedStateOf { current()?.isFinite() == true } }
+    val presence = rememberPresence(known)
+    val last = remember { floatArrayOf(0f) }
     Column(modifier.fillMaxWidth().clearAndSetSemantics { }, verticalArrangement = Arrangement.spacedBy(0.dp)) {
         Canvas(
             Modifier
@@ -116,9 +124,11 @@ fun ReferenceScale(
                 drawRect(colors.referenceBand, Offset(s, top), Size(e - s, trackH))
             }
             val p = position()
-            if (p != null && p.isFinite()) {
-                val x = p.coerceIn(0.02f, 0.98f) * size.width
-                drawCircle(colors.ink, radius = size.height / 2f, center = Offset(x, size.height / 2f))
+            if (p != null && p.isFinite()) last[0] = p
+            val alpha = presence.value
+            if (alpha > 0f) {
+                val x = last[0].coerceIn(0.02f, 0.98f) * size.width
+                drawCircle(colors.ink, radius = size.height / 2f, center = Offset(x, size.height / 2f), alpha = alpha)
             }
         }
         if (marks.isNotEmpty()) ScaleMarks(marks)

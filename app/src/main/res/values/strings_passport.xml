@@ -116,7 +116,7 @@
     <string name="passport_signer_value">%1$s（有效期至 %2$s）</string>
     <string name="passport_root_value">没法验证</string>
     <string name="passport_clone_value">没检查</string>
-    <string name="passport_verdict_passed">读到的资料和芯片里签名对象记的一致，签名是用芯片里带的签发证书验过的。应用不联网、没有各国的根证书，所以不能确认这张签发证书真是该国发的。</string>
+    <string name="passport_verdict_passed">读到的资料和芯片里签名对象记的一致，签名是用芯片里带的签发证书验过的。应用里没有各国的根证书，所以不能确认这张签发证书真是该国发的。</string>
     <string name="passport_verdict_failed">没能验证通过：可能是读取出了错、本工具解析有误，也可能是数据被改过。再读一次看看。</string>
     <string name="passport_verdict_incomplete">有几项没能核对（没读完，或本机不支持），已核对的几项没有发现不一致。</string>
 

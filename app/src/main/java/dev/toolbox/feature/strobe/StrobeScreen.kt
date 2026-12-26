@@ -5,6 +5,7 @@ import android.content.Context
 import android.content.ContextWrapper
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -60,6 +61,7 @@ import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringArrayResource
 import androidx.compose.ui.res.stringResource
@@ -254,9 +256,11 @@ fun StrobeScreen(
                     InfoSheetRow(stringResource(R.string.ui_info_failure), stringResource(R.string.strobe_info_failure)),
                 ),
             )
-            if (state.askingConfirm) {
+            val motion = ToolboxTheme.motion
+            AnimatedVisibility(visible = state.askingConfirm, enter = motion.sheetEnter(), exit = motion.sheetExit()) {
                 var dontRemind by rememberSaveable { mutableStateOf(false) }
                 StrobeSheet(
+                    open = state.askingConfirm,
                     title = stringResource(R.string.strobe_confirm_title),
                     confirmText = stringResource(R.string.strobe_confirm_ok),
                     cancelText = stringResource(R.string.strobe_confirm_cancel),
@@ -267,9 +271,13 @@ fun StrobeScreen(
                     DontRemindRow(checked = dontRemind, onCheckedChange = { dontRemind = it })
                 }
             }
-            if (state.askingRpm) RpmSheet(currentHz = state.hz, onRpm = onRpm, onCancel = { onAskRpm(false) })
-            if (state.running && state.source == StrobeSource.SCREEN) {
+            AnimatedVisibility(visible = state.askingRpm, enter = motion.sheetEnter(), exit = motion.sheetExit()) {
+                RpmSheet(open = state.askingRpm, currentHz = state.hz, onRpm = onRpm, onCancel = { onAskRpm(false) })
+            }
+            val screenRunning = state.running && state.source == StrobeSource.SCREEN
+            AnimatedVisibility(visible = screenRunning, enter = motion.fadeEnter(), exit = motion.fadeExit()) {
                 ScreenStrobe(
+                    running = screenRunning,
                     hz = state.hz,
                     onFrames = StrobeMath.screenOnFrames(state.hz, state.duty, state.refreshHz),
                     onStop = onStop,
@@ -319,6 +327,7 @@ fun StrobeScreen(
                     StrobeSource.SCREEN -> stringResource(R.string.strobe_cap_screen_value, StrobeMath.format(state.capHz))
                 },
                 size = ReadingCardSize.Small,
+                valueKind = state.source,
             )
             ReadingCard(label = stringResource(R.string.strobe_period), value = StrobeMath.formatPeriod(state.hz), size = ReadingCardSize.Small)
         }
@@ -351,6 +360,7 @@ private fun Lamp(lampOn: State<Boolean>, running: Boolean, modifier: Modifier = 
  */
 @Composable
 private fun StrobeSheet(
+    open: Boolean,
     title: String,
     confirmText: String,
     cancelText: String,
@@ -362,14 +372,17 @@ private fun StrobeSheet(
     val colors = ToolboxTheme.colors
     val category = Category.LIGHT_COLOR.color
     val scroll = rememberScrollState()
-    BackHandler(onBack = onCancel)
     Box(Modifier.fillMaxSize()) {
-        Box(
-            Modifier
-                .fillMaxSize()
-                .clearAndSetSemantics { }
-                .pointerInput(onCancel) { detectTapGestures { onCancel() } },
-        )
+        // 正在收起的那一下不再拦返回键和后面页面的点击
+        if (open) {
+            BackHandler(onBack = onCancel)
+            Box(
+                Modifier
+                    .fillMaxSize()
+                    .clearAndSetSemantics { }
+                    .pointerInput(onCancel) { detectTapGestures { onCancel() } },
+            )
+        }
         Column(
             modifier = Modifier
                 .align(Alignment.BottomCenter)
@@ -396,7 +409,8 @@ private fun StrobeSheet(
                 SecondaryActionButton(text = cancelText, onClick = onCancel)
                 PrimaryActionButton(
                     text = confirmText,
-                    onClick = onConfirm,
+                    // 收起途中再点不算，免得开始两次
+                    onClick = { if (open) onConfirm() },
                     modifier = Modifier.weight(1f),
                     active = true,
                     activeContainerColor = category.container,
@@ -422,23 +436,27 @@ private fun DontRemindRow(checked: Boolean, onCheckedChange: (Boolean) -> Unit) 
         horizontalArrangement = Arrangement.spacedBy(12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
+        val tickIn = animateFloatAsState(if (checked) 1f else 0f, ToolboxTheme.motion.controlColor(), label = "strobe-tick")
         Canvas(Modifier.size(22.dp)) {
             val corner = CornerRadius(6.dp.toPx())
-            if (checked) {
-                drawRoundRect(category.container, cornerRadius = corner)
+            val shown = tickIn.value
+            if (shown > 0f) {
+                drawRoundRect(category.container, cornerRadius = corner, alpha = shown)
                 val tick = Path().apply {
                     moveTo(size.width * 0.26f, size.height * 0.52f)
                     lineTo(size.width * 0.43f, size.height * 0.69f)
                     lineTo(size.width * 0.75f, size.height * 0.34f)
                 }
-                drawPath(tick, colors.ink, style = Stroke(2.5.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
-            } else {
+                drawPath(tick, colors.ink, alpha = shown, style = Stroke(2.5.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
+            }
+            if (shown < 1f) {
                 val w = 2.dp.toPx()
                 drawRoundRect(
                     colors.onInk,
                     topLeft = Offset(w / 2, w / 2),
                     size = Size(size.width - w, size.height - w),
                     cornerRadius = corner,
+                    alpha = 1f - shown,
                     style = Stroke(w),
                 )
             }
@@ -449,15 +467,18 @@ private fun DontRemindRow(checked: Boolean, onCheckedChange: (Boolean) -> Unit) 
 
 /** 输入转速：只收数字和一个小数点。 */
 @Composable
-private fun RpmSheet(currentHz: Double, onRpm: (Double) -> Unit, onCancel: () -> Unit) {
+private fun RpmSheet(open: Boolean, currentHz: Double, onRpm: (Double) -> Unit, onCancel: () -> Unit) {
     val colors = ToolboxTheme.colors
     val typography = ToolboxTheme.typography
     val field = rememberTextFieldState(StrobeMath.rpm(currentHz).toString())
     val value = field.text.toString().toDoubleOrNull()?.takeIf { it > 0 }
     val focus = remember { FocusRequester() }
     val description = stringResource(R.string.strobe_rpm_field)
-    LaunchedEffect(Unit) { focus.requestFocus() }
+    // 收起时键盘一起收，不等卡片走完
+    val focusManager = LocalFocusManager.current
+    LaunchedEffect(open) { if (open) focus.requestFocus() else focusManager.clearFocus() }
     StrobeSheet(
+        open = open,
         title = stringResource(R.string.strobe_rpm_title),
         confirmText = stringResource(R.string.strobe_rpm_ok),
         cancelText = stringResource(R.string.strobe_rpm_cancel),
@@ -520,10 +541,12 @@ private const val RPM_MAX_LENGTH = 7
  * 颜色只在绘制阶段读，每帧只重画这一块。点任意处、按返回键立即停止。
  */
 @Composable
-private fun ScreenStrobe(hz: Double, onFrames: Int, onStop: () -> Unit) {
-    BackHandler(onBack = onStop)
+private fun ScreenStrobe(running: Boolean, hz: Double, onFrames: Int, onStop: () -> Unit) {
+    BackHandler(enabled = running, onBack = onStop)
     var on by remember { mutableStateOf(false) }
-    LaunchedEffect(hz, onFrames) {
+    LaunchedEffect(running, hz, onFrames) {
+        // 停下以后不再闪，停在最后一种颜色上淡出
+        if (!running) return@LaunchedEffect
         val clock = ScreenStrobeClock(hz, onFrames)
         while (true) {
             withFrameNanos { t -> on = clock.isOn(t) }

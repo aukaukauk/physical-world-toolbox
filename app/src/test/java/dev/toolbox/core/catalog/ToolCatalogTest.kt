@@ -13,8 +13,8 @@ import org.junit.Test
 class ToolCatalogTest {
 
     @Test
-    fun `75 tools, one per id`() {
-        assertEquals(75, ToolCatalog.all.size)
+    fun `74 tools, one per id`() {
+        assertEquals(74, ToolCatalog.all.size)
         assertEquals(ToolId.entries.toSet(), ToolCatalog.all.map { it.id }.toSet())
     }
 
@@ -24,7 +24,7 @@ class ToolCatalogTest {
             Category.LIGHT_COLOR to 13,
             Category.SOUND to 12,
             Category.MOTION to 7,
-            Category.POSITION to 11,
+            Category.POSITION to 10,
             Category.WIRELESS to 21,
             Category.OTHER to 5,
             Category.DEVICE to 6,
@@ -143,7 +143,7 @@ class ToolCatalogTest {
         assertEquals(listOf(5, 8), counts(Category.LIGHT_COLOR))
         assertEquals(listOf(6, 6), counts(Category.SOUND))
         assertEquals(listOf(4, 3), counts(Category.MOTION))
-        assertEquals(listOf(2, 6, 3), counts(Category.POSITION))
+        assertEquals(listOf(2, 6, 2), counts(Category.POSITION))
         assertEquals(listOf(4, 6, 3, 3, 5), counts(Category.WIRELESS))
         assertEquals(listOf(3, 2), counts(Category.OTHER))
         assertEquals(listOf(6), counts(Category.DEVICE))
@@ -171,7 +171,7 @@ class ToolCatalogTest {
         assertEquals("12 个工具 · 6 个测量，6 个发出", ToolCatalog.header(Category.SOUND).format(string))
         assertEquals("7 个工具", ToolCatalog.header(Category.MOTION).format(string))
         assertEquals("21 个工具", ToolCatalog.header(Category.WIRELESS).format(string))
-        assertEquals("11 个工具", ToolCatalog.header(Category.POSITION).format(string))
+        assertEquals("10 个工具", ToolCatalog.header(Category.POSITION).format(string))
         assertEquals("5 个工具", ToolCatalog.header(Category.OTHER).format(string))
     }
 

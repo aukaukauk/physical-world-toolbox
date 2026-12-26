@@ -3,13 +3,20 @@ package dev.toolbox.feature.dualfreq
 import android.os.SystemClock
 import androidx.annotation.StringRes
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -21,10 +28,17 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.LookaheadScope
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringArrayResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -32,7 +46,9 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.text.drawText
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import dev.toolbox.R
@@ -51,8 +67,8 @@ import dev.toolbox.ui.color
 import dev.toolbox.ui.components.ChartLegend
 import dev.toolbox.ui.components.ChartLines
 import dev.toolbox.ui.components.ChartRange
-import dev.toolbox.ui.components.ControlCard
-import dev.toolbox.ui.components.HeroReading
+import dev.toolbox.ui.components.FadingReading
+import dev.toolbox.ui.components.FollowedBy
 import dev.toolbox.ui.components.InfoSheet
 import dev.toolbox.ui.components.InfoSheetRow
 import dev.toolbox.ui.components.InstrumentPanel
@@ -60,10 +76,12 @@ import dev.toolbox.ui.components.KeepScreenOn
 import dev.toolbox.ui.components.MotionRow
 import dev.toolbox.ui.components.NumericText
 import dev.toolbox.ui.components.PanelSwap
+import dev.toolbox.ui.components.PlainHeroReading
 import dev.toolbox.ui.components.PrimaryActionButton
-import dev.toolbox.ui.components.ReadingCard
 import dev.toolbox.ui.components.ReadingCardRow
-import dev.toolbox.ui.components.ReadingCardSize
+import dev.toolbox.ui.components.ReadingList
+import dev.toolbox.ui.components.ReadingRow
+import dev.toolbox.ui.components.ReadingTile
 import dev.toolbox.ui.components.SecondaryActionButton
 import dev.toolbox.ui.components.SegmentedToggle
 import dev.toolbox.ui.components.SwapPane
@@ -71,11 +89,19 @@ import dev.toolbox.ui.components.TimeSeriesBuffer
 import dev.toolbox.ui.components.TimeSeriesChart
 import dev.toolbox.ui.components.ToolActionRow
 import dev.toolbox.ui.components.ToolScaffold
+import dev.toolbox.ui.components.drawPositionMark
+import dev.toolbox.ui.components.drawSpacecraft
+import dev.toolbox.ui.components.rememberLastNonNull
+import dev.toolbox.ui.components.rememberLongWait
 import dev.toolbox.ui.components.rememberRowMotion
+import dev.toolbox.ui.components.rememberValueSwap
+import dev.toolbox.ui.components.whiteTile
 import dev.toolbox.ui.haptics.QuietHaptics
 import dev.toolbox.ui.theme.ToolboxDimens
 import dev.toolbox.ui.theme.ToolboxTheme
 import dev.toolbox.ui.theme.collectAsStateWhenSettled
+import kotlin.math.hypot
+import kotlin.math.sqrt
 
 /** 双频实验入口。签名固定，导航图直接调用。 */
 @Composable
@@ -246,108 +272,165 @@ private fun BottomActions(state: DualFreqUiState, ready: Boolean, actions: DualF
     )
 }
 
-/** 主读数区：只有当前页签的主读数（或者一句「用不了」的原因、没测成的原因）。 */
+/** 主读数区里图形部分画哪一种。 */
+private enum class PanelPicture { SIGNAL, STEPS, SHIFT }
+
+/** 主读数区：左上大数字（或者一句话），下面的图占满左右。各种状态一样高。 */
 @Composable
 private fun ReadingPanel(state: DualFreqUiState) {
-    val category = Category.POSITION.color
-    InstrumentPanel(containerColor = category.container) {
-        val motion = ToolboxTheme.motion
-        // 只按种类换：倒计时每秒变、放稳和平移之间换步骤都不触发过渡
+    val picture = when {
+        state.tab == DualFreqTab.IONO -> PanelPicture.SIGNAL
+        state.measuring -> PanelPicture.STEPS
+        else -> PanelPicture.SHIFT
+    }
+    val motion = ToolboxTheme.motion
+    InstrumentPanel(
+        containerColor = Category.POSITION.color.container,
+        contentPadding = PaddingValues(),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        PanelHeadline(state)
         AnimatedContent(
-            targetState = bodyOf(state),
+            // 连同结果一起交给过渡：重新开始测时，淡出的那张图还是原来的结果
+            targetState = picture to resultOf(state.shift),
+            contentKey = { it.first },
+            modifier = Modifier.fillMaxWidth().height(PICTURE_HEIGHT),
             transitionSpec = { motion.contentSwap() },
-            label = "dualfreq-body",
-        ) { shown ->
-            PanelContent(shown, state)
+            label = "dualfreq-picture",
+        ) { (shown, result) ->
+            when (shown) {
+                PanelPicture.SIGNAL -> SignalPicture(shownReference(state))
+                PanelPicture.STEPS -> SwapPane(0.dp) { StepsPicture(state.shift) }
+                PanelPicture.SHIFT -> ShiftPicture(result)
+            }
+        }
+    }
+}
+
+/**
+ * 主读数区顶上写什么：[value] 加 [unit]，或者一句话 [sentence]；三者都为 null 就是还没有。
+ *
+ * @property live 自己出现的结果，读屏要念出来。
+ */
+private data class Headline(
+    val value: String? = null,
+    val unit: String? = null,
+    val sentence: String? = null,
+    val description: String? = null,
+    val live: Boolean = false,
+) {
+    val absent: Boolean get() = value == null && sentence == null
+}
+
+/** 只按种类过渡：倒计时每秒变、ΔTEC 跳动都直接换；读数第一次来立刻淡入，等久了还没有才写「—」。 */
+@Composable
+private fun PanelHeadline(state: DualFreqUiState) {
+    val colors = ToolboxTheme.colors
+    val typography = ToolboxTheme.typography
+    val body = bodyOf(state)
+    val headline = headlineOf(body, state)
+    val absent = headline.absent
+    val long = rememberLongWait(absent)
+    val swap = rememberValueSwap<Headline>(
+        key = if (absent) long else body,
+        value = if (absent && long) Headline(value = stringResource(R.string.value_missing)) else headline,
+        waiting = absent,
+    )
+    val shown = swap.shown
+    Box(
+        Modifier
+            .padding(start = ToolboxDimens.PanelPadding, top = ToolboxDimens.PanelPadding, end = ToolboxDimens.PanelPadding)
+            .fillMaxWidth()
+            // 一句话和大数字占一样高，换来换去下面的图不动
+            .heightIn(min = with(LocalDensity.current) { typography.readingHero.fontSize.toDp() })
+            .graphicsLayer { alpha = swap.alpha() }
+            .then(
+                if (shown.description == null) {
+                    Modifier
+                } else {
+                    Modifier.clearAndSetSemantics {
+                        contentDescription = shown.description
+                        if (shown.live) liveRegion = LiveRegionMode.Polite
+                    }
+                },
+            ),
+    ) {
+        if (shown.sentence != null) {
+            Text(shown.sentence, style = typography.unitLarge, color = colors.ink)
+        } else {
+            PlainHeroReading(
+                value = shown.value.orEmpty(),
+                unit = shown.unit,
+                modifier = Modifier,
+                style = typography.readingHero,
+                color = colors.ink,
+                unitStyle = typography.unitLarge,
+            )
         }
     }
 }
 
 @Composable
-private fun PanelContent(body: PanelBody, state: DualFreqUiState) {
-    val colors = ToolboxTheme.colors
-    val typography = ToolboxTheme.typography
-    val missing = stringResource(R.string.value_missing)
-    when (body) {
-        PanelBody.IONO_SINGLE -> Text(stringResource(R.string.dualfreq_single), style = typography.cardTitle, color = colors.ink)
-        PanelBody.IONO_WAIT -> HeroReading(
-            value = missing,
-            unit = stringResource(R.string.dualfreq_unit_tecu),
-            style = typography.readingPanel,
-        )
+private fun headlineOf(body: PanelBody, state: DualFreqUiState): Headline {
+    val tecu = stringResource(R.string.dualfreq_unit_tecu)
+    return when (body) {
+        PanelBody.IONO_SINGLE -> sentence(stringResource(R.string.dualfreq_single))
+        PanelBody.IONO_WAIT -> Headline()
         PanelBody.IONO_NO_PHASE -> {
             // 没有载波相位：读数是仰角最高那一颗的伪距估计
-            val row = codeOnlyReference(state.iono)
-            val value = row?.let { DualFreqFormat.plain(it.codeTecu, 0) } ?: missing
-            val label = row?.let { satelliteLabel(it.constellationType, it.svid) }.orEmpty()
-            val description = stringResource(R.string.dualfreq_code_ref_description, label, value)
-            HeroReading(
-                value = value,
-                unit = stringResource(R.string.dualfreq_unit_tecu),
-                style = typography.readingPanel,
-                modifier = Modifier.clearAndSetSemantics { contentDescription = description },
-            )
+            val row = codeOnlyReference(state.iono) ?: return Headline()
+            val value = DualFreqFormat.plain(row.codeTecu, 0)
+            val label = satelliteLabel(row.constellationType, row.svid)
+            Headline(value, tecu, description = stringResource(R.string.dualfreq_code_ref_description, label, value))
         }
         PanelBody.IONO_READING -> {
-            // 过渡退场时参考星可能已经没了：这时画「—」
             val row = state.iono.reference?.row
-            val value = row?.deltaTecu?.let(DualFreqFormat::deltaTecu) ?: missing
-            val label = row?.let { satelliteLabel(it.constellationType, it.svid) }.orEmpty()
-            val description = stringResource(R.string.dualfreq_ref_description, label, value)
-            HeroReading(
-                value = value,
-                unit = stringResource(R.string.dualfreq_unit_tecu),
-                style = typography.readingPanel,
-                modifier = Modifier.clearAndSetSemantics { contentDescription = description },
-            )
+            val delta = row?.deltaTecu ?: return Headline()
+            val value = DualFreqFormat.deltaTecu(delta)
+            val label = satelliteLabel(row.constellationType, row.svid)
+            Headline(value, tecu, description = stringResource(R.string.dualfreq_ref_description, label, value))
         }
-        PanelBody.SHIFT_NO_PHASE -> Text(stringResource(R.string.dualfreq_no_phase), style = typography.cardTitle, color = colors.ink)
-        PanelBody.SHIFT_IDLE -> HeroReading(
-            value = missing,
-            unit = stringResource(R.string.dualfreq_unit_cm),
-            style = typography.readingPanel,
-        )
+        PanelBody.SHIFT_NO_PHASE -> sentence(stringResource(R.string.dualfreq_no_phase))
+        PanelBody.SHIFT_IDLE -> when {
+            // 刚打开、还没收到观测量：不知道能不能测
+            !state.everRunning -> Headline()
+            state.canStartShift -> sentence(stringResource(R.string.dualfreq_ready))
+            else -> sentence(stringResource(R.string.dualfreq_not_ready, state.shift.continuous, PhaseShift.MIN_SATELLITES))
+        }
         PanelBody.SHIFT_COUNTDOWN -> {
-            val hint = stringResource(stepHintOf(state))
             val seconds = state.shift.secondsLeft
-            val description = stringResource(R.string.dualfreq_countdown_description, hint, seconds)
-            HeroReading(
+            Headline(
                 value = seconds.toString(),
                 unit = stringResource(R.string.dualfreq_unit_seconds),
-                style = typography.readingPanel,
-                modifier = Modifier.clearAndSetSemantics { contentDescription = description },
+                description = stringResource(R.string.dualfreq_countdown_description, stringResource(stepHintOf(state.shift.step)), seconds),
             )
         }
         PanelBody.SHIFT_RESULT -> {
-            val result = state.shift.outcome as? ShiftOutcome.Success
-            val value = result?.let { DualFreqFormat.centimeters(it.horizontalMeters) } ?: missing
-            val description = stringResource(R.string.dualfreq_result_description, value)
-            HeroReading(
+            val result = resultOf(state.shift) ?: return Headline()
+            val value = DualFreqFormat.centimeters(result.horizontalMeters)
+            Headline(
                 value = value,
                 unit = stringResource(R.string.dualfreq_unit_cm),
-                style = typography.readingPanel,
-                modifier = Modifier.clearAndSetSemantics {
-                    contentDescription = description
-                    liveRegion = LiveRegionMode.Polite
-                },
+                description = stringResource(R.string.dualfreq_result_description, value),
+                live = true,
             )
         }
         PanelBody.SHIFT_FAILED -> {
-            val failure = (state.shift.outcome as? ShiftOutcome.Failed)?.reason
-            Text(
-                failure?.let { failureText(it) } ?: missing,
-                style = typography.cardTitle,
-                color = colors.ink,
-                modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
-            )
+            val failure = (state.shift.outcome as? ShiftOutcome.Failed)?.reason ?: return Headline()
+            sentence(failureText(failure), live = true)
         }
     }
 }
 
-/** 实验中这一步该做什么：平移那几秒是「现在平移」，其余是「放稳」。只念给读屏听。 */
+private fun sentence(text: String, live: Boolean = false) = Headline(sentence = text, description = text, live = live)
+
+/** 实验中这一步该做什么。 */
 @StringRes
-private fun stepHintOf(state: DualFreqUiState): Int =
-    if (state.shift.step == ShiftStep.MOVING) R.string.dualfreq_step_move else R.string.dualfreq_step_still
+private fun stepHintOf(step: ShiftStep): Int = when (step) {
+    ShiftStep.MOVING -> R.string.dualfreq_step_move
+    ShiftStep.STILL_AFTER -> R.string.dualfreq_step_still_after
+    ShiftStep.STILL_BEFORE, ShiftStep.IDLE, ShiftStep.RESULT, ShiftStep.FAILED -> R.string.dualfreq_step_still
+}
 
 @Composable
 private fun failureText(failure: ShiftFailure): String = when (failure) {
@@ -358,60 +441,226 @@ private fun failureText(failure: ShiftFailure): String = when (failure) {
         stringResource(R.string.dualfreq_fail_residual, DualFreqFormat.centimeters(failure.rmsMeters))
 }
 
+/**
+ * 示意图：地球、电离层，手机到卫星的两路信号（实线低频点，点线高频点，被推迟得更多）。
+ * 卫星的高低按参考卫星 [row] 的仰角画；还没有参考卫星时停在一个平常的角度，有了以后转过去。
+ */
 @Composable
-private fun duration(seconds: Long): String {
-    val (minutes, rest) = DualFreqFormat.minutesAndSeconds(seconds)
-    return if (minutes > 0) {
-        stringResource(R.string.dualfreq_duration_minutes, minutes, rest)
-    } else {
-        stringResource(R.string.dualfreq_duration_seconds, rest)
+private fun SignalPicture(row: TecRow?) {
+    val colors = ToolboxTheme.colors
+    val elevation = animateFloatAsState(
+        (rememberLastNonNull(row?.elevationDeg) ?: DEFAULT_ELEVATION_DEG).toFloat(),
+        ToolboxTheme.motion.dialTurn(),
+        label = "dualfreq-elevation",
+    )
+    val measurer = rememberTextMeasurer()
+    val style = ToolboxTheme.typography.bodyStrong.copy(color = colors.ink)
+    val lowText = row?.lowBand ?: stringResource(R.string.dualfreq_band_low)
+    val highText = row?.highBand ?: stringResource(R.string.dualfreq_band_high)
+    val low = remember(measurer, style, lowText) { measurer.measure(lowText, style) }
+    val high = remember(measurer, style, highText) { measurer.measure(highText, style) }
+    val path = remember { Path() }
+    Canvas(Modifier.fillMaxSize().clearAndSetSemantics { }) {
+        val radius = 420.dp.toPx()
+        val earth = Offset(size.width / 2, size.height - 34.dp.toPx() + radius)
+        val side = 74.dp.toPx()
+        val phone = Offset(earth.x - side, earth.y - sqrt(radius * radius - side * side))
+        // 太阳翼不出图，也不碰上面的大数字
+        val spot = satelliteSpot(elevation.value, right = size.width - 44.dp.toPx() - phone.x, up = phone.y - 26.dp.toPx())
+        val satellite = Offset(phone.x + spot.right, phone.y - spot.up)
+        val length = hypot(spot.right, spot.up)
+        // 垂直于信号、朝左上的方向
+        val normal = Offset(-spot.up / length, -spot.right / length)
+        val middle = (phone + satellite) / 2f
+
+        fun signal(bend: Float) = path.apply {
+            rewind()
+            moveTo(satellite.x, satellite.y)
+            val control = middle + normal * bend
+            quadraticTo(control.x, control.y, phone.x, phone.y)
+        }
+
+        drawCircle(colors.card, radius + 62.dp.toPx(), earth, alpha = GLASS_ALPHA, style = Stroke(44.dp.toPx()))
+        val width = 3.5.dp.toPx()
+        drawPath(
+            signal(36.dp.toPx()),
+            colors.ink,
+            style = Stroke(width, cap = StrokeCap.Round, pathEffect = PathEffect.dashPathEffect(floatArrayOf(1f, 8.dp.toPx()))),
+        )
+        drawPath(signal(-12.dp.toPx()), colors.ink, style = Stroke(width, cap = StrokeCap.Round))
+        drawCircle(colors.inkFill, radius, earth)
+        drawPositionMark(colors, phone)
+        drawSpacecraft(colors, satellite, tilt = (90f - elevation.value) * SPACECRAFT_TILT)
+        drawCentered(high, middle + normal * 36.dp.toPx())
+        drawCentered(low, middle - normal * 24.dp.toPx())
     }
 }
+
+/** 测位移的结果图：左右是西东、上下是北南，两圈刻度按位移的大小选；还没有结果时只有起点。 */
+@Composable
+private fun ShiftPicture(result: ShiftOutcome.Success?) {
+    val colors = ToolboxTheme.colors
+    val measurer = rememberTextMeasurer()
+    val style = ToolboxTheme.typography.bodyStrong.copy(color = colors.ink)
+    val step = result?.let { ringStepCentimeters(it.horizontalMeters * 100) } ?: DEFAULT_RING_CM
+    val innerText = step.toString()
+    val outerText = stringResource(R.string.dualfreq_ring_label, step * 2)
+    val inner = remember(measurer, style, innerText) { measurer.measure(innerText, style) }
+    val outer = remember(measurer, style, outerText) { measurer.measure(outerText, style) }
+    Canvas(Modifier.fillMaxSize().clearAndSetSemantics { }) {
+        val start = center
+        val r = 82.dp.toPx()
+        drawCircle(colors.card, r, start, style = Stroke(2.dp.toPx()))
+        drawCircle(colors.card, r / 2, start, alpha = 0.6f, style = Stroke(2.dp.toPx()))
+        // 刻度数写在位移的另一边，不被连线压住
+        val away = if (result != null && result.eastMeters < 0) 1f else -1f
+        drawCentered(inner, Offset(start.x + away * (r / 2 + 12.dp.toPx()), start.y))
+        drawCentered(outer, Offset(start.x + away * (r + 8.dp.toPx() + outer.size.width / 2f), start.y))
+        if (result != null) {
+            val perMeter = r / (step * 2) * 100
+            val end = Offset(
+                start.x + (result.eastMeters * perMeter).toFloat(),
+                start.y - (result.northMeters * perMeter).toFloat(),
+            )
+            drawLine(colors.ink, start, end, 5.dp.toPx(), StrokeCap.Round)
+            drawCircle(colors.ink, 6.dp.toPx(), start)
+            drawPositionMark(colors, end, scale = 1.2f)
+        } else {
+            drawCircle(colors.ink, 6.dp.toPx(), start)
+        }
+    }
+}
+
+/**
+ * 实验进行中：现在该做什么，和三步各走了多少（条的长短就是各步的时长）。
+ * 步骤一变读屏就念出来（实验中关了触感，读屏用户只能靠这个知道什么时候该动）。
+ */
+@Composable
+private fun ColumnScope.StepsPicture(shift: ShiftView) {
+    val colors = ToolboxTheme.colors
+    val typography = ToolboxTheme.typography
+    // 淡出的时候画最后一步的样子
+    val shown = rememberLastNonNull(shift.takeIf { it.running }) ?: shift
+    val elapsed = animateFloatAsState(shiftElapsedSeconds(shown).toFloat(), ToolboxTheme.motion.readingSettle(), label = "dualfreq-steps")
+    Text(
+        stringResource(stepHintOf(shown.step)),
+        style = typography.unitLarge,
+        color = colors.ink,
+        modifier = Modifier
+            .padding(horizontal = ToolboxDimens.PanelPadding)
+            .semantics { liveRegion = LiveRegionMode.Polite },
+    )
+    Spacer(Modifier.weight(1f))
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(start = ToolboxDimens.PanelPadding, end = ToolboxDimens.PanelPadding, bottom = 28.dp)
+            .clearAndSetSemantics { },
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        ShiftPhases.forEach { phase ->
+            Column(
+                Modifier.weight(phase.seconds.toFloat()),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                Canvas(Modifier.fillMaxWidth().height(14.dp).clip(ToolboxTheme.shapes.pill)) {
+                    val done = ((elapsed.value - phase.startSecond) / phase.seconds).coerceIn(0f, 1f)
+                    drawRect(colors.card, alpha = GLASS_ALPHA)
+                    drawRect(colors.inkFill, size = Size(size.width * done, size.height))
+                }
+                Text(
+                    stringResource(stepNameOf(phase.step)),
+                    style = typography.bodyStrong,
+                    color = if (phase.step == shown.step) colors.ink else Category.POSITION.color.onContainerSecondary,
+                    maxLines = 1,
+                    softWrap = false,
+                )
+            }
+        }
+    }
+}
+
+@StringRes
+private fun stepNameOf(step: ShiftStep): Int = when (step) {
+    ShiftStep.MOVING -> R.string.dualfreq_step_name_move
+    ShiftStep.STILL_AFTER -> R.string.dualfreq_step_name_still_after
+    ShiftStep.STILL_BEFORE, ShiftStep.IDLE, ShiftStep.RESULT, ShiftStep.FAILED -> R.string.dualfreq_step_name_still
+}
+
+private fun DrawScope.drawCentered(text: TextLayoutResult, at: Offset) =
+    drawText(text, topLeft = Offset(at.x - text.size.width / 2f, at.y - text.size.height / 2f))
+
+private val PICTURE_HEIGHT = 196.dp
+
+/** 还没有参考卫星时，示意图里的卫星有多高。 */
+private const val DEFAULT_ELEVATION_DEG = 40.0
+
+/** 视线偏离竖直多少，卫星就跟着歪几成。 */
+private const val SPACECRAFT_TILT = 0.6f
+
+/** 叠在分类色上的浅色块（电离层、进度条的底）的不透明度，和地球圆盘一样。 */
+private const val GLASS_ALPHA = 0.42f
+
+/** 还没有结果时里面那圈是几厘米。 */
+private const val DEFAULT_RING_CM = 5
 
 // ── 电离层页签 ──
 
 @Composable
 private fun IonoSections(state: DualFreqUiState) {
-    IonoCards(state)
-    IonoChart(state.iono.chart)
+    IonoTiles(state)
     // 还没有配成双频的卫星时不显示列表，也不放占位的话
-    if (state.iono.rows.isNotEmpty()) SatellitesCard(state.iono)
+    FollowedBy(
+        value = state.iono.takeIf { it.rows.isNotEmpty() },
+        gap = ToolboxDimens.SectionGapCompact,
+        above = { TecTile(state.iono) },
+        below = { SatellitesCard(it) },
+    )
 }
 
-/** 参考卫星（没有载波相位时是仰角最高、只有伪距估计的那一颗）和它的仰角、L1 延迟、伪距法的噪声。 */
+/** 页面上当参考的那一颗：没有载波相位时是仰角最高、只有伪距估计的。 */
+private fun shownReference(state: DualFreqUiState) = state.iono.reference?.row ?: codeOnlyReference(state.iono)?.takeIf { state.ionoCodeOnly }
+
+/** 参考卫星（没有载波相位时是仰角最高、只有伪距估计的那一颗）和它的仰角、L1 延迟、伪距法的噪声；这一刻有几颗双频卫星。 */
 @Composable
-private fun IonoCards(state: DualFreqUiState) {
-    val missing = stringResource(R.string.value_missing)
+private fun IonoTiles(state: DualFreqUiState) {
     val reference = state.iono.reference
-    val row = reference?.row ?: codeOnlyReference(state.iono)?.takeIf { state.ionoCodeOnly }
+    val row = shownReference(state)
     ReadingCardRow {
-        ReadingCard(
+        ReadingTile(
             label = stringResource(R.string.dualfreq_card_reference),
-            value = row?.let { satelliteLabel(it.constellationType, it.svid) } ?: missing,
-            size = ReadingCardSize.Small,
-            caption = row?.elevationDeg?.let { stringResource(R.string.dualfreq_elevation_caption, DualFreqFormat.degrees(it)) },
+            value = row?.let { satelliteLabel(it.constellationType, it.svid) },
+            unit = row?.elevationDeg?.let { stringResource(R.string.dualfreq_elevation, DualFreqFormat.degrees(it)) },
         )
-        ReadingCard(
+        ReadingTile(
             label = stringResource(R.string.dualfreq_card_l1_delay),
-            value = l1DelayMeters(state)?.let { stringResource(R.string.dualfreq_meters_value, DualFreqFormat.meters(it)) } ?: missing,
-            size = ReadingCardSize.Small,
-            caption = stringResource(R.string.dualfreq_card_l1_caption),
+            value = l1DelayMeters(state)?.let(DualFreqFormat::meters),
+            unit = stringResource(R.string.dualfreq_unit_m),
         )
-        ReadingCard(
+    }
+    ReadingCardRow {
+        ReadingTile(
             label = stringResource(R.string.dualfreq_card_noise),
-            value = reference?.row?.noiseTecu?.let { stringResource(R.string.dualfreq_noise_value, DualFreqFormat.noiseTecu(it)) }
-                ?: missing,
-            size = ReadingCardSize.Small,
+            value = reference?.row?.noiseTecu?.let { stringResource(R.string.dualfreq_noise_value, DualFreqFormat.noiseTecu(it)) },
+            unit = stringResource(R.string.dualfreq_unit_tecu),
+        )
+        ReadingTile(
+            label = stringResource(R.string.dualfreq_card_dual),
+            value = state.iono.dualCount.toString().takeIf { state.everRunning },
+            unit = stringResource(R.string.dualfreq_unit_satellites),
         )
     }
 }
 
 /**
- * 参考卫星最近十分钟：实线载波相位（对齐到伪距的平均水平），点线伪距。不带标题，两条线各是什么写在曲线下面。
+ * 整行的一块：上面是参考卫星信号路径上的电子总量，下面是最近十分钟：实线载波相位（对齐到伪距的平均水平），点线伪距。
  * 点列在状态里，变了就整段换进缓冲。
  */
 @Composable
-private fun IonoChart(points: List<TecPoint>) {
+private fun TecTile(iono: TecSnapshot) {
+    val typography = ToolboxTheme.typography
+    val points = iono.chart
     val buffer = remember { TimeSeriesBuffer(capacity = CHART_CAPACITY, lineCount = 2) }
     LaunchedEffect(points) {
         buffer.replaceAll(
@@ -422,7 +671,22 @@ private fun IonoChart(points: List<TecPoint>) {
     }
     val phaseLine = ChartLines.primary
     val codeLine = ChartLines.comparison
-    ControlCard {
+    Column(Modifier.whiteTile().padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Row(Modifier.semantics(mergeDescendants = true) { }, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            Text(
+                text = stringResource(R.string.dualfreq_total),
+                style = typography.cardTitle,
+                color = ToolboxTheme.colors.ink,
+                modifier = Modifier.weight(1f).alignByBaseline(),
+            )
+            FadingReading(
+                value = iono.reference?.row?.alignedTecu?.let { DualFreqFormat.plain(it, 0) },
+                unit = stringResource(R.string.dualfreq_unit_tecu),
+                style = typography.readingStat,
+                unitStyle = typography.bodyStrong,
+                modifier = Modifier.alignByBaseline(),
+            )
+        }
         TimeSeriesChart(
             data = buffer,
             lines = listOf(phaseLine, codeLine),
@@ -443,28 +707,32 @@ private fun IonoChart(points: List<TecPoint>) {
 /** 每颗双频星一行：编号和频段对、仰角、连续多久、周跳次数，右边 ΔTEC。不带标题。 */
 @Composable
 private fun SatellitesCard(iono: TecSnapshot) {
-    val colors = ToolboxTheme.colors
-    val typography = ToolboxTheme.typography
-    ControlCard(description = stringResource(R.string.dualfreq_sats_description)) {
+    val description = stringResource(R.string.dualfreq_sats_description)
+    Column(Modifier.whiteTile().semantics { contentDescription = description }.padding(horizontal = 18.dp, vertical = 8.dp)) {
         val rowMotion = rememberRowMotion()
         // 按仰角排序，仰角慢慢变时偶尔两行换位：滑到新位置，不闪
         LookaheadScope {
             val lookahead = this.takeIf { rowMotion }
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Column {
                 iono.rows.forEach { row ->
                     key(row.key) { MotionRow(lookahead) { SatelliteRow(row) } }
                 }
             }
         }
-        // 列不下全部时才写一行
-        if (iono.rowTotal > iono.rows.size) {
-            Text(
-                stringResource(R.string.dualfreq_sats_footer_capped, iono.rows.size, iono.rowTotal),
-                style = typography.label,
-                color = colors.inkSecondary,
-            )
-        }
+        ListFooter(iono.rows.size, iono.rowTotal)
     }
+}
+
+/** 列不下全部时才写一行。 */
+@Composable
+private fun ListFooter(shown: Int, total: Int) {
+    if (total <= shown) return
+    Text(
+        stringResource(R.string.dualfreq_sats_footer_capped, shown, total),
+        style = ToolboxTheme.typography.label,
+        color = ToolboxTheme.colors.inkSecondary,
+        modifier = Modifier.padding(vertical = 8.dp),
+    )
 }
 
 @Composable
@@ -479,146 +747,126 @@ private fun SatelliteRow(row: TecRow) {
         stringResource(R.string.dualfreq_sat_caption_broken, elevation, row.slips)
     }
     val value = row.deltaTecu?.let(DualFreqFormat::deltaTecu) ?: missing
-    RowLine(title, caption, value, stringResource(R.string.dualfreq_sat_description, title, caption, value))
+    RowLine(
+        title = title,
+        caption = caption,
+        value = value,
+        unit = stringResource(R.string.dualfreq_unit_tecu).takeIf { row.deltaTecu != null },
+        description = stringResource(R.string.dualfreq_sat_description, title, caption, value),
+    )
 }
 
-/** 卡片里的一行：左两行字、右一个数，上面一道分隔条；整行一个读屏描述。 */
 @Composable
-private fun RowLine(title: String, caption: String, value: String, description: String) {
+private fun duration(seconds: Long): String {
+    val (minutes, rest) = DualFreqFormat.minutesAndSeconds(seconds)
+    return if (minutes > 0) {
+        stringResource(R.string.dualfreq_duration_minutes, minutes, rest)
+    } else {
+        stringResource(R.string.dualfreq_duration_seconds, rest)
+    }
+}
+
+/** 列表里的一行：左两行字、右一个数带单位；整行一个读屏描述。 */
+@Composable
+private fun RowLine(title: String, caption: String, value: String, unit: String?, description: String) {
     val colors = ToolboxTheme.colors
     val typography = ToolboxTheme.typography
-    val divider = colors.background
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .heightIn(min = ToolboxDimens.MinTouchTarget)
-            .drawBehind { drawRect(divider, Offset.Zero, Size(size.width, 2.dp.toPx())) }
+            .heightIn(min = 56.dp)
             .clearAndSetSemantics { contentDescription = description }
-            .padding(top = 8.dp, bottom = 6.dp),
+            .padding(vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
+        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text(title, style = typography.bodyStrong, color = colors.ink)
             Text(caption, style = typography.label, color = colors.inkSecondary)
         }
-        NumericText(
-            value,
-            style = typography.numericLabel,
-            color = colors.ink,
-            textAlign = TextAlign.End,
-            autoShrink = false,
-            modifier = Modifier.widthIn(min = 56.dp),
-        )
+        Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            NumericText(
+                value,
+                style = typography.readingRow,
+                color = colors.ink,
+                autoShrink = false,
+                modifier = Modifier.alignByBaseline(),
+            )
+            if (unit != null) Text(unit, style = typography.label, color = colors.ink, modifier = Modifier.alignByBaseline())
+        }
     }
 }
 
 // ── 载波相位页签 ──
 
-@Composable
-private fun ShiftSections(state: DualFreqUiState) {
-    ShiftCards(state)
-    val outcome = state.shift.outcome
-    if (!state.shift.running && outcome != null && outcome.rows.isNotEmpty()) StepsCard(outcome)
-}
-
 /**
- * 位移的三个分量；下面一排是现在到哪一步、载波相位连续的卫星数（不够就开始不了）、拟合残差。
- * 没有结果的格子是「—」，两排始终都在，页面不随步骤变高变矮。
+ * 位移的三个分量和拟合残差；再下面是载波相位连续的卫星数（不够就开始不了）、各颗卫星的台阶。
+ * 新一轮实验进行中不再显示上一次的结果。
  */
 @Composable
-private fun ShiftCards(state: DualFreqUiState) {
-    val missing = stringResource(R.string.value_missing)
+private fun ShiftSections(state: DualFreqUiState) {
     val shift = state.shift
-    // 新一轮实验进行中不再显示上一次的结果
-    val result = (shift.outcome as? ShiftOutcome.Success)?.takeIf { shift.step == ShiftStep.RESULT }
+    val result = resultOf(shift)
+    val centimeters = stringResource(R.string.dualfreq_unit_cm)
     ReadingCardRow {
-        ComponentCard(R.string.dualfreq_card_east, result?.eastMeters)
-        ComponentCard(R.string.dualfreq_card_north, result?.northMeters)
-        ComponentCard(R.string.dualfreq_card_up, result?.upMeters)
+        ReadingTile(stringResource(R.string.dualfreq_card_east), result?.eastMeters?.let(DualFreqFormat::signedCentimeters), centimeters)
+        ReadingTile(stringResource(R.string.dualfreq_card_north), result?.northMeters?.let(DualFreqFormat::signedCentimeters), centimeters)
     }
     ReadingCardRow {
-        // 步骤一变读屏就念出来（实验中关了触感，读屏用户只能靠这个知道什么时候该动）
-        val stepName = when (shift.step) {
-            ShiftStep.STILL_BEFORE -> R.string.dualfreq_step_name_still
-            ShiftStep.MOVING -> R.string.dualfreq_step_name_move
-            ShiftStep.STILL_AFTER -> R.string.dualfreq_step_name_still_after
-            ShiftStep.IDLE, ShiftStep.RESULT, ShiftStep.FAILED -> null
-        }
-        val stepDescription = if (shift.running) {
-            stringResource(R.string.dualfreq_step_live_description, stringResource(stepHintOf(state)))
-        } else {
-            stringResource(R.string.dualfreq_step_idle_description)
-        }
-        ReadingCard(
-            label = stringResource(R.string.dualfreq_card_step),
-            value = stepName?.let { stringResource(it) } ?: missing,
-            modifier = Modifier.clearAndSetSemantics {
-                liveRegion = LiveRegionMode.Polite
-                contentDescription = stepDescription
-            },
-            size = ReadingCardSize.Small,
-            numeric = stepName == null,
-            caption = stepName?.let { stringResource(R.string.dualfreq_step_progress, shift.step.ordinal) },
-        )
-        ReadingCard(
-            label = stringResource(R.string.dualfreq_card_continuous),
-            value = if (state.everRunning) shift.continuous.toString() else missing,
-            size = ReadingCardSize.Small,
-            caption = stringResource(R.string.dualfreq_continuous_caption, PhaseShift.MIN_SATELLITES),
-        )
-        ReadingCard(
+        ReadingTile(stringResource(R.string.dualfreq_card_up), result?.upMeters?.let(DualFreqFormat::signedCentimeters), centimeters)
+        ReadingTile(
             label = stringResource(R.string.dualfreq_card_residual),
-            value = result?.let { stringResource(R.string.dualfreq_mm_value, DualFreqFormat.millimeters(it.rmsMeters)) } ?: missing,
-            size = ReadingCardSize.Small,
+            value = result?.rmsMeters?.let(DualFreqFormat::millimeters),
+            unit = stringResource(R.string.dualfreq_unit_mm),
         )
     }
-}
-
-/** 位移的一个分量，带正负号的厘米数；没有结果时是「—」。 */
-@Composable
-private fun ComponentCard(@StringRes label: Int, meters: Double?) {
-    ReadingCard(
-        label = stringResource(label),
-        value = meters?.let { stringResource(R.string.dualfreq_cm_value, DualFreqFormat.signedCentimeters(it)) }
-            ?: stringResource(R.string.value_missing),
-        size = ReadingCardSize.Small,
+    FollowedBy(
+        value = shift.outcome?.takeIf { !shift.running && it.rows.isNotEmpty() },
+        gap = ToolboxDimens.SectionGapCompact,
+        above = {
+            ReadingList {
+                ReadingRow(
+                    label = stringResource(R.string.dualfreq_card_continuous),
+                    value = if (state.everRunning) shift.continuous.toString() else "",
+                    // 不够时写明要几颗：上面留着上次的结果，按钮点不了，得知道为什么
+                    unit = when {
+                        !state.everRunning -> null
+                        shift.continuous < PhaseShift.MIN_SATELLITES -> stringResource(R.string.dualfreq_unit_satellites_short, PhaseShift.MIN_SATELLITES)
+                        else -> stringResource(R.string.dualfreq_unit_satellites)
+                    },
+                    first = true,
+                )
+            }
+        },
+        below = { StepsCard(it) },
     )
 }
 
 /** 出结果以后：每颗非参考星测到的台阶（右边），下面一行是按解出的位移算回去的值和两者之差。不带标题。 */
 @Composable
 private fun StepsCard(outcome: ShiftOutcome) {
-    val colors = ToolboxTheme.colors
-    val typography = ToolboxTheme.typography
-    ControlCard(description = stringResource(R.string.dualfreq_steps_description)) {
+    val description = stringResource(R.string.dualfreq_steps_description)
+    Column(Modifier.whiteTile().semantics { contentDescription = description }.padding(horizontal = 18.dp, vertical = 8.dp)) {
         val shown = visibleSteps(outcome.rows)
-        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            shown.forEach { row ->
-                key(row.key) {
-                    val label = labelOf(row.key)
-                    val measured = DualFreqFormat.signedCentimeters(row.measuredMeters)
-                    val caption = stringResource(
-                        R.string.dualfreq_step_caption,
-                        DualFreqFormat.signedCentimeters(row.predictedMeters),
-                        DualFreqFormat.signedCentimeters(row.differenceMeters),
-                    )
-                    RowLine(
-                        label,
-                        caption,
-                        measured,
-                        stringResource(R.string.dualfreq_step_description, label, measured, caption),
-                    )
-                }
+        shown.forEach { row ->
+            key(row.key) {
+                val label = labelOf(row.key)
+                val measured = DualFreqFormat.signedCentimeters(row.measuredMeters)
+                val caption = stringResource(
+                    R.string.dualfreq_step_caption,
+                    DualFreqFormat.signedCentimeters(row.predictedMeters),
+                    DualFreqFormat.signedCentimeters(row.differenceMeters),
+                )
+                RowLine(
+                    title = label,
+                    caption = caption,
+                    value = measured,
+                    unit = stringResource(R.string.dualfreq_unit_cm),
+                    description = stringResource(R.string.dualfreq_step_description, label, measured, caption),
+                )
             }
         }
-        if (outcome.rows.size > shown.size) {
-            Text(
-                stringResource(R.string.dualfreq_sats_footer_capped, shown.size, outcome.rows.size),
-                style = typography.label,
-                color = colors.inkSecondary,
-            )
-        }
+        ListFooter(shown.size, outcome.rows.size)
     }
 }
 
@@ -748,6 +996,16 @@ private fun DualFreqNoGnssPreview() = DualFreqPreview(DualFreqUiState(gnssPresen
 @Preview(name = "双频实验 · 位移 待开始", widthDp = 390, heightDp = 844)
 @Composable
 private fun DualFreqShiftIdlePreview() = DualFreqPreview(trackingState.copy(tab = DualFreqTab.SHIFT))
+
+@Preview(name = "双频实验 · 位移 卫星不够", widthDp = 390, heightDp = 844)
+@Composable
+private fun DualFreqShiftNotReadyPreview() = DualFreqPreview(trackingState.copy(tab = DualFreqTab.SHIFT, shift = ShiftView(continuous = 3)))
+
+@Preview(name = "双频实验 · 位移 放稳", widthDp = 390, heightDp = 844)
+@Composable
+private fun DualFreqShiftStillPreview() = DualFreqPreview(
+    trackingState.copy(tab = DualFreqTab.SHIFT, shift = ShiftView(ShiftStep.STILL_BEFORE, 12, 7)),
+)
 
 @Preview(name = "双频实验 · 位移 不给载波相位", widthDp = 390, heightDp = 844)
 @Composable

@@ -1,10 +1,10 @@
 # 物理世界工具箱
 
-一个离线 Android 测量与信号工具箱（Kotlin + Jetpack Compose，minSdk 29 / targetSdk 36 / compileSdk 37.2，仅中文界面，锁定竖屏，无联网权限、无后台定位）。每个工具在说明卡中明确写出能测什么、范围、误差来源与失灵条件。
+一个 Android 测量与信号工具箱（Kotlin + Jetpack Compose，minSdk 29 / targetSdk 36 / compileSdk 37.2，仅中文界面，锁定竖屏，无后台定位）。测量全部在本机完成；只有「空间站过境」联网，从 [CelesTrak](https://celestrak.org/) 下载空间站的公开轨道数据，不上传任何内容。每个工具在说明卡中明确写出能测什么、范围、误差来源与失灵条件。
 
 ## 当前范围
 
-工具目录定义在 `app/src/main/java/dev/toolbox/core/catalog/ToolCatalog.kt`（唯一事实来源）：当前共登记 **78 个工具**（75 个已实现可用，3 个待完成），分为七类：**光学、声学、惯性、定位、射频、综合、设备本体**；另含首页常用实时读数、全系统传感器/硬件数据源列表与详情页、本地 CSV/RINEX 录制与导出、以及中文/拼音搜索。
+工具目录定义在 `app/src/main/java/dev/toolbox/core/catalog/ToolCatalog.kt`（唯一事实来源）：当前共登记 **74 个工具**（72 个已实现可用，2 个待完成），分为七类：**光学、声学、惯性、定位、射频、综合、设备本体**；另含首页常用实时读数、全系统传感器/硬件数据源列表与详情页、本地 CSV/RINEX 录制与导出、以及中文/拼音搜索。
 
 权限仅在进入对应页面或触发对应功能时按需申请；离开页面或退到后台时，传感器、麦克风、相机、定位、扫描、蓝牙连接与发声均自动停止并释放（录制自动停止并保存）。缺少对应硬件的工具在分类页自动标记「本机不支持」。
 
@@ -39,3 +39,4 @@ adb -s <序列号> emu geo fix 116.39 39.91
 
 - Space Grotesk 字体（SIL OFL 1.1）：[`licenses/SpaceGrotesk-OFL.txt`](licenses/SpaceGrotesk-OFL.txt)
 - ZXing Core（Apache 2.0）：[`licenses/ZXing-Apache-2.0.txt`](licenses/ZXing-Apache-2.0.txt)
+- GPS 页地球的陆地轮廓由 [Natural Earth](https://www.naturalearthdata.com/) 1:50m 数据精简而来（公有领域），生成脚本见 [`tools/build_world_land.py`](tools/build_world_land.py)

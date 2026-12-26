@@ -50,7 +50,7 @@ internal object PassFormat {
         return if (n < 0) "−${-n}°" else "$n°"
     }
 
-    /** 不带「°」的整数角度（拼进「向右转 35°」这类句子）。 */
+    /** 转多少、抬多少的整数度，不带方向。 */
     fun wholeDegrees(value: Double): Int = abs(value).roundToInt()
 
     /** 方位角的八方位序号：0 北、1 东北 … 7 西北（每个方位以正方位为中心占 45°）。 */
@@ -67,6 +67,14 @@ internal object PassFormat {
         val total = ((targetMillis - nowMillis).coerceAtLeast(0L) + 999L) / 1000L
         return Countdown((total / 3600).toInt(), ((total % 3600) / 60).toInt(), (total % 60).toInt())
     }
+
+    /** 倒计时的大字「1:00:24」；不到一小时「9:42」。 */
+    fun digits(c: Countdown): String =
+        if (c.hours > 0) {
+            String.format(Locale.ROOT, "%d:%02d:%02d", c.hours, c.minutes, c.seconds)
+        } else {
+            String.format(Locale.ROOT, "%d:%02d", c.minutes, c.seconds)
+        }
 
     /** 根数距今多少天（向下取整；历元在未来时为负）。 */
     fun ageDays(epochMillis: Long, nowMillis: Long): Int = floor((nowMillis - epochMillis).toDouble() / DAY_MILLIS).toInt()

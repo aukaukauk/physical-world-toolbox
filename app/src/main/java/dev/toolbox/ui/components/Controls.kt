@@ -178,6 +178,7 @@ fun StepperRow(
     entry: NumberEntry? = null,
     entryUnit: String? = null,
     onValueClick: (() -> Unit)? = null,
+    onInk: Boolean = false,
 ) {
     // 每走一格（显示的值真的变了）一下；到头了值不变就不振。长按连发时由触感入口限到最密 50 ms 一下
     val stepHaptic = rememberChangeHaptic(value, HapticKind.STEP, "StepperRow")
@@ -190,7 +191,7 @@ fun StepperRow(
         horizontalArrangement = Arrangement.spacedBy(12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        StepButton(ToolboxIcons.Minus, decrementContentDescription, canDecrement && entry == null) {
+        StepButton(ToolboxIcons.Minus, decrementContentDescription, canDecrement && entry == null, onInk = onInk) {
             stepHaptic.noteAction()
             onDecrement()
         }
@@ -209,18 +210,19 @@ fun StepperRow(
                     },
                 ),
             horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(2.dp),
         ) {
             if (entry != null) {
                 InlineNumberEntry(entry, entryUnit, style = valueStyle, color = valueColor)
             } else {
                 NumericText(value, style = valueStyle, color = valueColor, textAlign = TextAlign.Center)
             }
-            if (caption != null) {
-                Text(caption, style = ToolboxTheme.typography.sectionLabel, color = captionColor, textAlign = TextAlign.Center)
+            // 说明那一行出现、消失时连同间距一起展开、收起，数字和下面的卡片不跳
+            val lastCaption = rememberLastNonNull(caption).orEmpty()
+            ExpandingBelow(visible = caption != null, gap = 2.dp) {
+                Text(lastCaption, style = ToolboxTheme.typography.sectionLabel, color = captionColor, textAlign = TextAlign.Center)
             }
         }
-        StepButton(ToolboxIcons.Plus, incrementContentDescription, canIncrement && entry == null) {
+        StepButton(ToolboxIcons.Plus, incrementContentDescription, canIncrement && entry == null, onInk = onInk) {
             stepHaptic.noteAction()
             onIncrement()
         }
@@ -290,6 +292,7 @@ private fun StepButton(
     enabled: Boolean,
     size: Dp = 56.dp,
     iconSize: Dp = 26.dp,
+    onInk: Boolean = false,
     onStep: () -> Unit,
 ) {
     val colors = ToolboxTheme.colors
@@ -297,9 +300,9 @@ private fun StepButton(
     val isEnabled by rememberUpdatedState(enabled)
     val interaction = remember { MutableInteractionSource() }
     val scope = rememberCoroutineScope()
-    val bg by animateColorAsState(if (enabled) colors.inkFill else colors.track, ToolboxTheme.motion.controlColor(), label = "step-bg")
+    val bg by animateColorAsState(stepContainer(enabled, onInk), ToolboxTheme.motion.controlColor(), label = "step-bg")
     // 图标和底色一起渐变，不要底色在变、图标先跳
-    val fg by animateColorAsState(if (enabled) colors.onInk else colors.inkSecondary, ToolboxTheme.motion.controlColor(), label = "step-fg")
+    val fg by animateColorAsState(stepContent(enabled, onInk), ToolboxTheme.motion.controlColor(), label = "step-fg")
     Box(
         modifier = Modifier
             .size(size)
@@ -341,6 +344,17 @@ private fun StepButton(
     ) {
         Icon(icon, contentDescription = null, tint = fg, modifier = Modifier.size(iconSize))
     }
+}
+
+/** 步进按钮的底色：浅色页面上深底；深色卡片上（[ToolSheet]）反过来，白底。 */
+@Composable
+private fun stepContainer(enabled: Boolean, onInk: Boolean): Color = with(ToolboxTheme.colors) {
+    if (onInk) (if (enabled) card else trackOnInk) else (if (enabled) inkFill else track)
+}
+
+@Composable
+private fun stepContent(enabled: Boolean, onInk: Boolean): Color = with(ToolboxTheme.colors) {
+    if (onInk) (if (enabled) ink else onInkSecondary) else (if (enabled) this.onInk else inkSecondary)
 }
 
 /**

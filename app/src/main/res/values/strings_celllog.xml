@@ -125,6 +125,6 @@
     <string name="celllog_delete">删掉这一条</string>
     <string name="celllog_delete_confirm">再点一次删掉</string>
 
-    <string name="celllog_note_limit">只在这一页开着时记录。记录带位置，存在本机、不进系统备份，本应用没有联网权限。只收报了完整小区号的小区：邻区多数手机只给 PCI 和频点，认不出是哪个，不收。</string>
+    <string name="celllog_note_limit">只在这一页开着时记录。记录带位置，只存在本机、不进系统备份、不上传。只收报了完整小区号的小区：邻区多数手机只给 PCI 和频点，认不出是哪个，不收。</string>
     <string name="celllog_note_reference">LTE 的小区号 ECI = 基站号 × 256 + 扇区号，同一个基站通常有 3 个以上扇区。</string>
 </resources>

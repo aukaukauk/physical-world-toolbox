@@ -10,7 +10,7 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.input.InputTransformation
 import androidx.compose.foundation.text.input.TextFieldLineLimits
-import androidx.compose.foundation.text.input.maxLength
+import androidx.compose.foundation.text.input.maxLengthReject
 import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -74,7 +74,7 @@ internal fun IrNameField(
             }
             BasicTextField(
                 state = field,
-                inputTransformation = InputTransformation.maxLength(maxLength),
+                inputTransformation = InputTransformation.maxLengthReject(maxLength),
                 textStyle = typography.bodyStrong.copy(color = colors.ink),
                 lineLimits = TextFieldLineLimits.SingleLine,
                 cursorBrush = SolidColor(colors.ink),

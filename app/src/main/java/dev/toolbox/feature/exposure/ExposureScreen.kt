@@ -15,6 +15,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
@@ -41,6 +42,8 @@ import dev.toolbox.ui.components.StatusChip
 import dev.toolbox.ui.components.StepperRow
 import dev.toolbox.ui.components.ToolActionRow
 import dev.toolbox.ui.components.ToolScaffold
+import dev.toolbox.ui.components.rememberLongWait
+import dev.toolbox.ui.components.rememberValueSwap
 import dev.toolbox.ui.theme.ToolboxDimens
 import dev.toolbox.ui.theme.ToolboxTheme
 import dev.toolbox.ui.theme.collectAsStateWhenSettled
@@ -135,26 +138,35 @@ fun ExposureScreen(
                 shutter?.range == ShutterRange.TOO_BRIGHT -> R.string.exposure_badge_too_bright to R.string.exposure_too_bright
                 else -> null
             }
-            val header = when {
-                lux == null -> stringResource(R.string.exposure_waiting)
+            // 读数马上就来，久了还没有才说在等
+            val longWait = rememberLongWait(lux == null)
+            val headerText = when {
+                lux == null -> if (longWait) stringResource(R.string.exposure_waiting) else ""
                 // 有读数但照度是 0（全黑或传感器被挡住）：EV 算不出来，不能说成还在等读数
                 ev == null -> stringResource(R.string.exposure_header_no_light, LightMath.formatLux(lux))
                 else -> stringResource(R.string.exposure_header, LightMath.formatEv(ev), LightMath.formatLux(lux))
             }
+            val headerKind = when {
+                lux == null -> if (longWait) HeaderKind.WAITING else HeaderKind.BLANK
+                ev == null -> HeaderKind.NO_LIGHT
+                else -> HeaderKind.READING
+            }
+            val header = rememberValueSwap(headerKind, headerText)
+            val badge = rememberValueSwap(warning, warning)
             Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.CenterStart) {
                 // 看不见的标签只占高度：有没有提示，这一行都一样高
                 StatusChip(stringResource(R.string.exposure_badge_too_dark), Modifier.alpha(0f).clearAndSetSemantics {})
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    if (warning != null) {
-                        StatusChip(stringResource(warning.first))
+                    badge.shown?.let { (label, _) ->
+                        StatusChip(stringResource(label), Modifier.graphicsLayer { alpha = badge.alpha() })
                         Spacer(Modifier.width(8.dp))
                     }
                     Text(
-                        header,
+                        header.shown,
                         style = typography.sectionLabel,
                         color = category.onContainerSecondary,
                         textAlign = TextAlign.End,
-                        modifier = Modifier.weight(1f),
+                        modifier = Modifier.weight(1f).graphicsLayer { alpha = header.alpha() },
                     )
                 }
             }
@@ -190,6 +202,9 @@ fun ExposureScreen(
         }
     }
 }
+
+/** 快门上面那一行写的是哪一种内容；换了一种才过渡，数字跳动直接换。 */
+private enum class HeaderKind { BLANK, WAITING, NO_LIGHT, READING }
 
 // ── 预览 ──
 

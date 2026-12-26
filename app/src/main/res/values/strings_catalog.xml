@@ -290,7 +290,7 @@
     <string name="tool_compass">指南针</string>
     <string name="tool_compass_blurb">磁北与真北方位</string>
     <string name="tool_altitude_pressure">海拔与气压趋势</string>
-    <string name="tool_altitude_pressure_blurb">数楼层</string>
+    <string name="tool_altitude_pressure_blurb">气压、沸点和含氧量</string>
     <string name="tool_gps">GPS</string>
     <string name="tool_gps_blurb">经纬度海拔与精度</string>
     <string name="tool_sky_view">卫星天空图</string>
@@ -305,8 +305,6 @@
     <string name="tool_sat_pass_blurb">何时升起能否看见</string>
     <string name="tool_gnss_time">卫星授时</string>
     <string name="tool_gnss_time_blurb">手机时钟差几毫秒</string>
-    <string name="tool_nav_message">导航电文</string>
-    <string name="tool_nav_message_blurb">星历与闰秒预告</string>
     <string name="tool_dual_freq">双频实验</string>
     <string name="tool_dual_freq_blurb">电离层延迟与位移</string>
 

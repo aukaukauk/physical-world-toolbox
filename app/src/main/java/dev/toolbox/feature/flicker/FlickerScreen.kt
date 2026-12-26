@@ -16,6 +16,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.contentDescription
@@ -50,6 +51,7 @@ import dev.toolbox.ui.components.HeroReading
 import dev.toolbox.ui.components.InfoSheet
 import dev.toolbox.ui.components.InfoSheetRow
 import dev.toolbox.ui.components.InstrumentPanel
+import dev.toolbox.ui.components.PanelSwap
 import dev.toolbox.ui.components.PrimaryActionButton
 import dev.toolbox.ui.components.ReadingCard
 import dev.toolbox.ui.components.ReadingCardRow
@@ -58,6 +60,8 @@ import dev.toolbox.ui.components.SecondaryActionButton
 import dev.toolbox.ui.components.ToolActionRow
 import dev.toolbox.ui.components.ToolScaffold
 import dev.toolbox.ui.components.ViewfinderBadge
+import dev.toolbox.ui.components.rememberLongWait
+import dev.toolbox.ui.components.rememberValueSwap
 import dev.toolbox.ui.theme.ToolboxDimens
 import dev.toolbox.ui.theme.ToolboxTheme
 import kotlin.math.roundToInt
@@ -233,42 +237,68 @@ private fun ReadingPanel(state: FlickerUiState, preview: @Composable BoxScope.()
             // 和取色仪一样，测量中不挂标签，只在冻结时标出来
             ViewfinderBadge(if (state.frozen) stringResource(R.string.flicker_status_frozen) else null)
         }
-        if (state.manualUnsupported) {
-            Text(stringResource(R.string.flicker_unsupported), style = typography.bodyStrong, color = colors.ink)
-            return@InstrumentPanel
+        // 相机打开以后才知道能不能手动曝光
+        PanelSwap(target = state.manualUnsupported, key = { it }) { unsupported ->
+            if (unsupported) {
+                Text(stringResource(R.string.flicker_unsupported), style = typography.bodyStrong, color = colors.ink)
+            } else {
+                VerdictArea(state)
+            }
         }
-        val result = state.result
-        val heroDescription = result?.let {
-            stringResource(
-                R.string.flicker_reading_description,
-                FlickerMath.formatHz(it.frequencyHz),
-                FlickerMath.formatPercent(it.percentFlicker),
-                FlickerMath.formatIndex(it.flickerIndex),
-            )
+    }
+}
+
+/** 结论区里现在是哪一种内容；换了一种才过渡，频率跳动直接换。 */
+private enum class VerdictStage { IDLE, BLANK, COLLECTING, DETECTED, NONE, TOO_DARK }
+
+@Composable
+private fun VerdictArea(state: FlickerUiState) {
+    val colors = ToolboxTheme.colors
+    val typography = ToolboxTheme.typography
+    // 结论一般一两秒就出来，久了还没有才写「正在检测」
+    val longWait = rememberLongWait(state.collecting)
+    val stage = when (state.verdict) {
+        is FlickerVerdict.Detected -> VerdictStage.DETECTED
+        FlickerVerdict.None -> VerdictStage.NONE
+        FlickerVerdict.TooDark -> VerdictStage.TOO_DARK
+        null -> when {
+            !state.running -> VerdictStage.IDLE
+            longWait -> VerdictStage.COLLECTING
+            else -> VerdictStage.BLANK
         }
-        // 结果变化时读屏会念出来
-        Box(
-            Modifier
-                .fillMaxWidth()
-                .heightIn(min = 80.dp)
-                .semantics { liveRegion = LiveRegionMode.Polite },
-            contentAlignment = Alignment.BottomStart,
-        ) {
-            when (val v = state.verdict) {
-                is FlickerVerdict.Detected -> HeroReading(
-                    value = FlickerMath.formatHz(v.result.frequencyHz),
+    }
+    val swap = rememberValueSwap(stage, stage to state.result, waiting = stage == VerdictStage.BLANK)
+    val (shown, result) = swap.shown
+    // 结果变化时读屏会念出来
+    Box(
+        Modifier
+            .fillMaxWidth()
+            .heightIn(min = 80.dp)
+            .graphicsLayer { alpha = swap.alpha() }
+            .semantics { liveRegion = LiveRegionMode.Polite },
+        contentAlignment = Alignment.BottomStart,
+    ) {
+        when (shown) {
+            VerdictStage.DETECTED -> if (result != null) {
+                val description = stringResource(
+                    R.string.flicker_reading_description,
+                    FlickerMath.formatHz(result.frequencyHz),
+                    FlickerMath.formatPercent(result.percentFlicker),
+                    FlickerMath.formatIndex(result.flickerIndex),
+                )
+                HeroReading(
+                    value = FlickerMath.formatHz(result.frequencyHz),
                     unit = stringResource(R.string.flicker_unit),
                     style = typography.readingPanelCompact,
-                    modifier = Modifier.semantics(mergeDescendants = true) { contentDescription = heroDescription.orEmpty() },
+                    modifier = Modifier.semantics(mergeDescendants = true) { contentDescription = description },
                 )
-                FlickerVerdict.None -> Text(stringResource(R.string.flicker_none), style = typography.displayTitle, color = colors.ink)
-                FlickerVerdict.TooDark -> Text(stringResource(R.string.flicker_too_dark), style = typography.displayTitle, color = colors.ink)
-                null -> if (state.running) {
-                    Text(stringResource(R.string.flicker_collecting), style = typography.displayTitle, color = colors.ink)
-                } else {
-                    HeroReading(value = stringResource(R.string.value_missing), unit = stringResource(R.string.flicker_unit), style = typography.readingPanelCompact)
-                }
             }
+            VerdictStage.NONE -> Text(stringResource(R.string.flicker_none), style = typography.displayTitle, color = colors.ink)
+            VerdictStage.TOO_DARK -> Text(stringResource(R.string.flicker_too_dark), style = typography.displayTitle, color = colors.ink)
+            VerdictStage.COLLECTING -> Text(stringResource(R.string.flicker_collecting), style = typography.displayTitle, color = colors.ink)
+            VerdictStage.BLANK -> Unit
+            VerdictStage.IDLE ->
+                HeroReading(value = stringResource(R.string.value_missing), unit = stringResource(R.string.flicker_unit), style = typography.readingPanelCompact)
         }
     }
 }

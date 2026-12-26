@@ -1,8 +1,13 @@
 package dev.toolbox.feature.gnsstime
 
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -11,13 +16,16 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import dev.toolbox.R
 import dev.toolbox.core.appViewModel
 import dev.toolbox.core.audio.AudioPageEffects
@@ -35,26 +43,33 @@ import dev.toolbox.core.permission.rememberPermissionGate
 import dev.toolbox.ui.color
 import dev.toolbox.ui.components.ChartLines
 import dev.toolbox.ui.components.ChartRange
-import dev.toolbox.ui.components.ControlCard
-import dev.toolbox.ui.components.HeroReading
+import dev.toolbox.ui.components.FadingReading
+import dev.toolbox.ui.components.FadingText
 import dev.toolbox.ui.components.InfoSheet
 import dev.toolbox.ui.components.InfoSheetRow
 import dev.toolbox.ui.components.InstrumentPanel
-import dev.toolbox.ui.components.NumericText
+import dev.toolbox.ui.components.InstrumentStage
 import dev.toolbox.ui.components.PanelSwap
 import dev.toolbox.ui.components.PrimaryActionButton
-import dev.toolbox.ui.components.ReadingCard
 import dev.toolbox.ui.components.ReadingCardRow
-import dev.toolbox.ui.components.ReadingCardSize
+import dev.toolbox.ui.components.ReadingTile
 import dev.toolbox.ui.components.SecondaryActionButton
 import dev.toolbox.ui.components.TimeSeriesBuffer
 import dev.toolbox.ui.components.TimeSeriesChart
 import dev.toolbox.ui.components.ToolActionRow
 import dev.toolbox.ui.components.ToolScaffold
+import dev.toolbox.ui.components.drawDialTick
+import dev.toolbox.ui.components.drawPositionMark
+import dev.toolbox.ui.components.pointOnDial
+import dev.toolbox.ui.components.rememberLastNonNull
+import dev.toolbox.ui.components.rememberPresence
+import dev.toolbox.ui.components.whiteTile
 import dev.toolbox.ui.haptics.ToggleHaptic
 import dev.toolbox.ui.theme.ToolboxDimens
 import dev.toolbox.ui.theme.ToolboxTheme
 import dev.toolbox.ui.theme.collectAsStateWhenSettled
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 /** 卫星授时入口。签名固定，导航图直接调用。 */
 @Composable
@@ -169,44 +184,58 @@ fun GnssTimeScreen(
         }
 
         val reading = if (ready) state.reading else GnssTimeReading()
-        ClockCards(reading)
-        OffsetChart(reading)
-        QualityCards(reading)
+        OffsetTiles(reading)
+        DriftTile(reading)
+        SourceTiles(reading)
     }
 }
 
 /** 主读数区放什么。 */
 private enum class GnssTimePanel { PROMPT, CLOCK }
 
-/** 主读数区：只有钟差。快慢的结论不写在页面上（正数就是手机快），只念给读屏听；没有读数时是「—」。 */
+/**
+ * 主读数区：一圈六十道秒刻度，走过的变深，圆点停在现在这一秒；中间是手机时区的卫星时间。
+ * 时间每到卫星整秒跳一次（刷新节拍在 ViewModel 里对齐），圆点和数字同一帧直接跳过去，像秒针一样。
+ */
 @Composable
 private fun ClockPanel(reading: GnssTimeReading) {
     val category = Category.POSITION.color
+    val colors = ToolboxTheme.colors
     val typography = ToolboxTheme.typography
-    val missing = stringResource(R.string.value_missing)
-    InstrumentPanel(containerColor = category.container) {
-        // 没配对时只准到约 0.1 秒，和粗略模式一样按秒、一位小数显示
-        val offset = reading.offsetNanos?.takeIf { reading.hasOffset }
-            ?.let { GnssTimeFormat.offset(it, coarse = reading.coarse || reading.unpaired) }
-        val verdict = verdictText(reading)
-        val description = if (offset != null && verdict != null) {
-            stringResource(
-                R.string.gnsstime_offset_description,
-                offset.value,
-                stringResource(if (offset.seconds) R.string.gnsstime_unit_s_spoken else R.string.gnsstime_unit_ms_spoken),
-                verdict,
-            )
-        } else {
-            stringResource(R.string.gnsstime_offset_missing_description)
+    val millis = reading.satelliteUnixMillis?.takeIf { reading.phase != TimePhase.WAITING }
+    val time = millis?.let { GnssTimeFormat.clock(it, reading.zoneOffsetSeconds) }
+    val zone = millis?.let { GnssTimeFormat.utcOffset(reading.zoneOffsetSeconds) }
+    // 没有时间了、圆点正在淡出时，停在最后那一秒
+    val second = rememberLastNonNull(millis?.let(GnssTimeFormat::secondOfMinute)) ?: 0
+    val presence = rememberPresence(millis != null)
+    val description = if (time != null && zone != null) {
+        stringResource(R.string.gnsstime_clock_description, time, zone)
+    } else {
+        stringResource(R.string.gnsstime_offset_missing_description)
+    }
+    InstrumentStage(
+        containerColor = category.container,
+        modifier = Modifier.clearAndSetSemantics { contentDescription = description },
+    ) {
+        Canvas(Modifier.fillMaxSize()) {
+            val s = size.minDimension / 350f
+            val shown = presence.value
+            for (i in 0 until 60) {
+                // 圆点停着的那一道收短，不从圆点底下露出来
+                val length = if (i % 5 == 0 && !(shown > 0f && i == second)) 22 else 14
+                drawDialTick(colors, center, 156 * s, length * s, i * 6f - 90f, if (i <= second) shown else 0f, s)
+            }
+            if (shown > 0f) drawPositionMark(colors, pointOnDial(center, 149 * s, second * 6f - 90f), 1.15f, shown)
         }
-        HeroReading(
-            value = offset?.value ?: missing,
-            unit = stringResource(if (offset?.seconds == true) R.string.gnsstime_unit_s else R.string.gnsstime_unit_ms),
-            style = typography.readingPanel,
-            modifier = Modifier.clearAndSetSemantics { contentDescription = description },
-        )
+        Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.width(CLOCK_WIDTH)) {
+            FadingReading(time, null, typography.readingHex.copy(fontSize = 50.sp), typography.cardTitle)
+            FadingText(zone, typography.cardTitle, color = category.onContainerSecondary)
+        }
     }
 }
+
+/** 时间限制在刻度圈里面，字大时自动缩小。 */
+private val CLOCK_WIDTH = 236.dp
 
 /** 快多少、慢多少、分不出；还没有读数时为 null。只用在读屏的说明里。 */
 @Composable
@@ -228,115 +257,129 @@ private fun verdictText(reading: GnssTimeReading): String? {
     }
 }
 
-/** 卫星时间（手机时区）、UTC、闰秒三格。时间每到卫星整秒跳一次（刷新节拍在 ViewModel 里对齐）。 */
+/**
+ * 手机快多少或慢多少；分不出快慢（没超出抖动、没配对）时写带正负号的钟差。旁边是这个数准到多少。
+ * 信号丢了以后误差那一块写「信号丢失」，钟差停在最后的值。
+ */
 @Composable
-private fun ClockCards(reading: GnssTimeReading) {
-    val missing = stringResource(R.string.value_missing)
-    val millis = reading.satelliteUnixMillis?.takeIf { reading.phase != TimePhase.WAITING }
+private fun OffsetTiles(reading: GnssTimeReading) {
+    val rough = reading.coarse || reading.unpaired
+    val nanos = reading.offsetNanos?.takeIf { reading.hasOffset }
+    val verdict = nanos?.let { GnssTimeMath.verdict(it, reading.jitterNanos, reading.coarse, reading.unpaired) }
+    val told = verdict == OffsetVerdict.FAST || verdict == OffsetVerdict.SLOW
+    val offset = nanos?.let { GnssTimeFormat.offset(it, coarse = rough, signed = !told) }
+    // 没有读数时名称沿用上一次的，不为信号断一下来回换
+    val label = rememberLastNonNull(
+        verdict?.let {
+            when (it) {
+                OffsetVerdict.FAST -> R.string.gnsstime_tile_fast
+                OffsetVerdict.SLOW -> R.string.gnsstime_tile_slow
+                else -> R.string.gnsstime_tile_offset
+            }
+        },
+    ) ?: R.string.gnsstime_tile_offset
+    val spoken = verdictText(reading)
+    val description = if (offset != null && spoken != null) {
+        stringResource(
+            R.string.gnsstime_offset_description,
+            offset.value,
+            stringResource(if (offset.seconds) R.string.gnsstime_unit_s_spoken else R.string.gnsstime_unit_ms_spoken),
+            spoken,
+        )
+    } else {
+        stringResource(R.string.gnsstime_offset_missing_description)
+    }
     ReadingCardRow {
-        ReadingCard(
-            label = stringResource(R.string.gnsstime_satellite_time),
-            value = millis?.let { GnssTimeFormat.clock(it, reading.zoneOffsetSeconds) } ?: missing,
-            size = ReadingCardSize.Small,
-            caption = millis?.let { GnssTimeFormat.utcOffset(reading.zoneOffsetSeconds) },
+        ReadingTile(
+            label = stringResource(label),
+            value = offset?.value,
+            unit = stringResource(if (offset?.seconds == true) R.string.gnsstime_unit_s else R.string.gnsstime_unit_ms),
+            modifier = Modifier.clearAndSetSemantics { contentDescription = description },
         )
-        ReadingCard(
-            label = stringResource(R.string.gnsstime_utc),
-            value = millis?.let { GnssTimeFormat.clock(it) } ?: missing,
-            size = ReadingCardSize.Small,
-        )
-        val leap = reading.leapSeconds
-        ReadingCard(
-            label = stringResource(R.string.gnsstime_leap),
-            value = leap?.let { stringResource(R.string.gnsstime_leap_value, it) } ?: missing,
-            size = ReadingCardSize.Small,
-            caption = leap?.let {
-                stringResource(if (reading.leapReported) R.string.gnsstime_leap_reported else R.string.gnsstime_leap_default)
+        ReadingTile(
+            label = stringResource(R.string.gnsstime_error),
+            value = when {
+                nanos == null -> null
+                reading.coarse -> stringResource(R.string.gnsstime_error_coarse)
+                else -> reading.pairUncertaintyNanos?.let { stringResource(R.string.gnsstime_plus_minus, GnssTimeFormat.millis(it)) }
+            },
+            unit = stringResource(if (reading.coarse) R.string.gnsstime_unit_s else R.string.gnsstime_unit_ms),
+            sentence = when {
+                reading.phase == TimePhase.LOST -> stringResource(R.string.gnsstime_lost)
+                nanos != null && reading.unpaired -> stringResource(R.string.gnsstime_unpaired)
+                else -> null
             },
         )
     }
 }
 
-/** 最近十分钟的钟差（毫秒），不带标题：单位和时间范围写在曲线下面那一行。点列在状态里，变了就整段换进缓冲。 */
+/** 整行的一块：手机时钟每小时走快、走慢多少，下面是最近十分钟钟差的走势。 */
 @Composable
-private fun OffsetChart(reading: GnssTimeReading) {
-    val colors = ToolboxTheme.colors
+private fun DriftTile(reading: GnssTimeReading) {
     val typography = ToolboxTheme.typography
     val points = reading.points
     val buffer = remember { TimeSeriesBuffer(capacity = CHART_CAPACITY) }
     LaunchedEffect(points) {
-        buffer.replaceAll(points.size, { points[it].ertNanos / 1_000_000L }, { _, i -> points[i].offsetNanos / 1e6f })
+        val trend = withContext(Dispatchers.Default) { offsetTrend(points) }
+        buffer.replaceAll(trend.size, { trend[it].ertNanos / 1_000_000L }, { _, i -> trend[i].offsetNanos / 1e6f })
     }
-    ControlCard {
+    Column(Modifier.whiteTile().padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Row(Modifier.semantics(mergeDescendants = true) { }, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            Text(
+                text = stringResource(R.string.gnsstime_detail_drift),
+                style = typography.cardTitle,
+                color = ToolboxTheme.colors.ink,
+                modifier = Modifier.weight(1f).alignByBaseline(),
+            )
+            FadingReading(
+                value = reading.driftMsPerHour?.let(GnssTimeFormat::signedTenths),
+                unit = stringResource(R.string.gnsstime_drift_unit),
+                style = typography.readingStat,
+                unitStyle = typography.bodyStrong,
+                modifier = Modifier.alignByBaseline(),
+            )
+        }
         TimeSeriesChart(
             data = buffer,
             lines = listOf(ChartLines.primary),
             contentDescription = stringResource(R.string.gnsstime_chart_description),
+            modifier = Modifier.fillMaxWidth(),
             windowMillis = CHART_WINDOW_MILLIS,
             range = ChartRange.Auto(minSpan = 4f),
-            // 还没有点时留着同样大的空白，不写占位的话
             emptyText = null,
-            // 纵轴自适应、不含 0（钟差约 1 秒时加 0 线会把曲线压扁）：靠刻度数字读出数值和正负
-            yLabels = GnssTimeFormat::axisMillis,
-            height = 96.dp,
+            height = 72.dp,
         )
-        Row(
-            modifier = Modifier.fillMaxWidth().clearAndSetSemantics { },
-            horizontalArrangement = Arrangement.SpaceBetween,
-        ) {
-            listOf(R.string.gnsstime_axis_start, R.string.gnsstime_axis_unit, R.string.gnsstime_axis_now).forEach {
-                NumericText(stringResource(it), style = typography.numericAxis, color = colors.inkSecondary)
-            }
-        }
     }
 }
 
-/**
- * 读数靠不靠得住的三格：不确定度（芯片估的配对不确定度；没配对、粗略时写明）、最近 30 秒的抖动、手机时钟走时快慢。
- * 信号丢了以后不确定度那一格下面写多久没有新的卫星时间。
- */
+/** 最近 30 秒的抖动、换算 UTC 用的闰秒。 */
 @Composable
-private fun QualityCards(reading: GnssTimeReading) {
-    val missing = stringResource(R.string.value_missing)
+private fun SourceTiles(reading: GnssTimeReading) {
     ReadingCardRow {
-        ReadingCard(
-            label = stringResource(R.string.gnsstime_detail_pair_uncertainty),
-            value = when {
-                !reading.hasOffset -> missing
-                reading.coarse -> stringResource(R.string.gnsstime_uncertainty_coarse)
-                reading.unpaired -> stringResource(R.string.gnsstime_unpaired)
-                reading.pairUncertaintyNanos != null ->
-                    stringResource(R.string.gnsstime_plus_minus_ms, GnssTimeFormat.millis(reading.pairUncertaintyNanos))
-                else -> missing
-            },
-            size = ReadingCardSize.Small,
-            numeric = !reading.unpaired,
-            caption = if (reading.phase == TimePhase.LOST) stringResource(R.string.gnsstime_lost_ago, reading.lostSeconds) else null,
-        )
-        ReadingCard(
+        ReadingTile(
             label = stringResource(R.string.gnsstime_detail_jitter),
-            value = reading.jitterNanos?.let { stringResource(R.string.gnsstime_plus_minus_ms, GnssTimeFormat.millis(it.toDouble())) } ?: missing,
-            size = ReadingCardSize.Small,
+            value = reading.jitterNanos?.let { stringResource(R.string.gnsstime_plus_minus, GnssTimeFormat.millis(it.toDouble())) },
+            unit = stringResource(R.string.gnsstime_unit_ms),
         )
-        ReadingCard(
-            label = stringResource(R.string.gnsstime_detail_drift),
-            value = reading.driftMsPerHour?.let(GnssTimeFormat::signedTenths) ?: missing,
-            size = ReadingCardSize.Small,
-            caption = stringResource(R.string.gnsstime_drift_unit),
+        ReadingTile(
+            label = stringResource(R.string.gnsstime_leap),
+            value = reading.leapSeconds?.toString(),
+            // 手机没报闰秒时用的是内置的 18，差值正好约 1 秒就可能是它过时了
+            unit = stringResource(if (reading.leapReported) R.string.gnsstime_unit_s else R.string.gnsstime_unit_s_default),
         )
     }
 }
 
-/** 曲线：十分钟，每秒最多一个点，加上余量。 */
+/** 曲线：十分钟，每 5 秒一个点，加上余量。 */
 private const val CHART_WINDOW_MILLIS = 600_000L
-private const val CHART_CAPACITY = 700
+private const val CHART_CAPACITY = 140
 
 // ── 预览 ──
 
 private val granted = PermissionUiState(AppPermission.LOCATION_PRECISE, PermissionStatus.Granted)
 
-private val previewPoints = List(300) { i ->
-    OffsetPoint(ertNanos = i * 1_000_000_000L, offsetNanos = 3_000_000L + (i % 7 - 3) * 400_000L + i * 2_000L)
+private val previewPoints = List(600) { i ->
+    OffsetPoint(ertNanos = i * 1_000_000_000L, offsetNanos = 1_800_000L + (i * i * 31 % 101 - 50) * 24_000L + i * 2_400L)
 }
 
 private val lockedReading = GnssTimeReading(
@@ -345,7 +388,7 @@ private val lockedReading = GnssTimeReading(
     jitterNanos = 1_200_000L,
     driftMsPerHour = 2.4,
     waitedSeconds = 40,
-    satelliteUnixMillis = 1_764_770_040_000L,
+    satelliteUnixMillis = 1_764_770_076_000L,
     zoneOffsetSeconds = 8 * 3_600,
     leapSeconds = 18,
     leapReported = true,
@@ -382,7 +425,7 @@ private fun GnssTimeCoarsePreview() = GnssTimePreview(
             phase = TimePhase.COARSE,
             coarse = true,
             offsetNanos = 320_000_000L,
-            satelliteUnixMillis = 1_764_770_040_000L,
+            satelliteUnixMillis = 1_764_770_076_000L,
             zoneOffsetSeconds = 8 * 3_600,
         ),
     ),

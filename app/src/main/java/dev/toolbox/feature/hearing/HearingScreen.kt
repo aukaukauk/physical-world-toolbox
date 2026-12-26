@@ -3,7 +3,6 @@ package dev.toolbox.feature.hearing
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -33,6 +32,7 @@ import dev.toolbox.core.catalog.Hardware
 import dev.toolbox.core.nav.AppNavigator
 import dev.toolbox.ui.color
 import dev.toolbox.ui.components.ControlCard
+import dev.toolbox.ui.components.ExpandingBelow
 import dev.toolbox.ui.components.FollowedBy
 import dev.toolbox.ui.components.HeroReading
 import dev.toolbox.ui.components.InfoSheet
@@ -44,12 +44,14 @@ import dev.toolbox.ui.components.NumberPadState
 import dev.toolbox.ui.components.OptionGroup
 import dev.toolbox.ui.components.PadPrimary
 import dev.toolbox.ui.components.PadSecondary
+import dev.toolbox.ui.components.PanelSwap
 import dev.toolbox.ui.components.ReadingCard
 import dev.toolbox.ui.components.ReadingCardRow
 import dev.toolbox.ui.components.ReadingCardSize
 import dev.toolbox.ui.components.StatusChip
 import dev.toolbox.ui.components.StepperRow
 import dev.toolbox.ui.components.ToolScaffold
+import dev.toolbox.ui.components.rememberLastNonNull
 import dev.toolbox.ui.components.rememberNumberPadState
 import dev.toolbox.ui.haptics.ToggleHaptic
 import dev.toolbox.ui.theme.ToolboxDimens
@@ -233,43 +235,53 @@ fun HearingScreen(
                 },
             )
         }
-        ReadingCardRow {
-            if (state.resultPlan == HearingPlan.SEPARATE) {
-                ReadingCard(
-                    stringResource(R.string.hearing_card_left),
-                    outcomeText(state.session.left, missing),
-                    size = ReadingCardSize.Small,
-                )
-                ReadingCard(
-                    stringResource(R.string.hearing_card_right),
-                    outcomeText(state.session.right, missing),
-                    size = ReadingCardSize.Small,
-                )
-            } else {
-                ReadingCard(
-                    stringResource(R.string.hearing_card_both),
-                    outcomeText(state.session.both, missing),
-                    size = ReadingCardSize.Small,
-                )
-                ReadingCard(
-                    stringResource(R.string.hearing_card_asked),
-                    state.session.search?.asked?.takeIf { it > 0 }
-                        ?.let { stringResource(R.string.hearing_asked_count, it) } ?: missing,
-                    size = ReadingCardSize.Small,
-                )
-            }
+        // 换测法（用户选的，或者插拔耳机）时三格的标签有过渡；读数变化不触发
+        PanelSwap(target = state, key = { it.resultPlan }, modifier = Modifier.fillMaxWidth()) { shown -> ResultCards(shown) }
+    }
+}
+
+/** 结果和输出三格：分开测是左耳、右耳，一起测是双耳和问了几次。 */
+@Composable
+private fun ResultCards(state: HearingUiState) {
+    val missing = stringResource(R.string.value_missing)
+    val output = state.shownRoute?.let { stringResource(it.label) }.orEmpty()
+    ReadingCardRow {
+        if (state.resultPlan == HearingPlan.SEPARATE) {
             ReadingCard(
-                stringResource(R.string.hearing_card_output),
-                stringResource(state.route.label),
+                stringResource(R.string.hearing_card_left),
+                outcomeText(state.session.left, missing),
                 size = ReadingCardSize.Small,
-                numeric = false,
+            )
+            ReadingCard(
+                stringResource(R.string.hearing_card_right),
+                outcomeText(state.session.right, missing),
+                size = ReadingCardSize.Small,
+            )
+        } else {
+            ReadingCard(
+                stringResource(R.string.hearing_card_both),
+                outcomeText(state.session.both, missing),
+                size = ReadingCardSize.Small,
+            )
+            ReadingCard(
+                stringResource(R.string.hearing_card_asked),
+                state.session.search?.asked?.takeIf { it > 0 }
+                    ?.let { stringResource(R.string.hearing_asked_count, it) } ?: missing,
+                size = ReadingCardSize.Small,
             )
         }
+        ReadingCard(
+            stringResource(R.string.hearing_card_output),
+            output,
+            size = ReadingCardSize.Small,
+            numeric = false,
+            valueKind = output,
+        )
     }
 }
 
 /**
- * 结果下面的话，只在结果需要解释时才有：8 kHz 都没听到、两耳差得多、到了测试上限。没有时不占地方。
+ * 结果下面的话，只在结果需要解释时才有：8 kHz 都没听到、两耳差得多、到了测试上限。没有时不占地方，出现、消失时展开、收起。
  * 结果出来时读屏念一遍。
  */
 @Composable
@@ -279,15 +291,16 @@ private fun ResultLines(state: HearingUiState) {
         R.string.hearing_line_spread.takeIf { state.spreadWarning },
         R.string.hearing_line_ceiling.takeIf { state.ceilingNote },
     )
-    if (lines.isEmpty()) return
-    Column(
-        Modifier
-            .fillMaxWidth()
-            .padding(top = PanelGap)
-            .semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite },
-        verticalArrangement = Arrangement.spacedBy(6.dp),
-    ) {
-        lines.forEach { Text(stringResource(it), style = ToolboxTheme.typography.bodyStrong, color = ToolboxTheme.colors.ink) }
+    val shown = rememberLastNonNull(lines.takeIf { it.isNotEmpty() }).orEmpty()
+    ExpandingBelow(visible = lines.isNotEmpty(), gap = PanelGap) {
+        Column(
+            Modifier
+                .fillMaxWidth()
+                .semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite },
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            shown.forEach { Text(stringResource(it), style = ToolboxTheme.typography.bodyStrong, color = ToolboxTheme.colors.ink) }
+        }
     }
 }
 

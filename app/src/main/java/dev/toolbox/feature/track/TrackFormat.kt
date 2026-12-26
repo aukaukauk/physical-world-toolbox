@@ -8,20 +8,31 @@ import kotlin.math.roundToLong
 /** 轨迹页的数字格式（纯函数，有单元测试）。 */
 internal object TrackFormat {
 
-    /** 距离：1 km 以下「356 m」，10 km 以下「1.23 km」，再往上「12.3 km」。没有为「—」。 */
-    fun distance(meters: Double?): String = when {
-        meters == null || !meters.isFinite() -> NO_READING_TEXT
-        meters < 999.5 -> "${meters.roundToInt()} m"
-        meters < 9_995.0 -> String.format(Locale.ROOT, "%.2f km", meters / 1000)
-        else -> String.format(Locale.ROOT, "%.1f km", meters / 1000)
+    /** 一个读数：数字和单位分开，主读数和拼块里两者字号不同。 */
+    data class Measured(val value: String, val unit: String) {
+        override fun toString() = "$value $unit"
     }
 
-    /** 面积：10 万平方米以下「1,234 m²」（千位分隔），再往上「0.12 km²」。没有为「—」。 */
-    fun area(squareMeters: Double?): String = when {
-        squareMeters == null || !squareMeters.isFinite() -> NO_READING_TEXT
-        squareMeters < 99_999.5 -> String.format(Locale.ROOT, "%,d m²", squareMeters.roundToLong())
-        else -> String.format(Locale.ROOT, "%.2f km²", squareMeters / 1e6)
+    /** 距离：1 km 以下「356 m」，10 km 以下「1.23 km」，再往上「12.3 km」。没有为 null。 */
+    fun distanceReading(meters: Double?): Measured? = when {
+        meters == null || !meters.isFinite() -> null
+        meters < 999.5 -> Measured(meters.roundToInt().toString(), "m")
+        meters < 9_995.0 -> Measured(String.format(Locale.ROOT, "%.2f", meters / 1000), "km")
+        else -> Measured(String.format(Locale.ROOT, "%.1f", meters / 1000), "km")
     }
+
+    /** 面积：10 万平方米以下「1,234 m²」（千位分隔），再往上「0.12 km²」。没有为 null。 */
+    fun areaReading(squareMeters: Double?): Measured? = when {
+        squareMeters == null || !squareMeters.isFinite() -> null
+        squareMeters < 99_999.5 -> Measured(String.format(Locale.ROOT, "%,d", squareMeters.roundToLong()), "m²")
+        else -> Measured(String.format(Locale.ROOT, "%.2f", squareMeters / 1e6), "km²")
+    }
+
+    /** [distanceReading] 连单位写成一串；没有为「—」。 */
+    fun distance(meters: Double?): String = distanceReading(meters)?.toString() ?: NO_READING_TEXT
+
+    /** [areaReading] 连单位写成一串；没有为「—」。 */
+    fun area(squareMeters: Double?): String = areaReading(squareMeters)?.toString() ?: NO_READING_TEXT
 
     /** 1 亩 = 10000 / 15 平方米。 */
     const val SQUARE_METERS_PER_MU = 10_000.0 / 15.0
@@ -44,7 +55,7 @@ internal object TrackFormat {
     /** 整米「±4 m」里的数字部分。 */
     fun meters(value: Double): String = value.roundToInt().toString()
 
-    /** 网格间距「10 m」「500 m」「2 km」。 */
+    /** 比例尺、网格间距「10 m」「500 m」「2 km」。 */
     fun gridStep(meters: Double): String =
         if (meters >= 1000) {
             val km = meters / 1000

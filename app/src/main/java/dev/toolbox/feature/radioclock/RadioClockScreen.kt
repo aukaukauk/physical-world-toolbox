@@ -1,7 +1,9 @@
 package dev.toolbox.feature.radioclock
 
 import androidx.activity.compose.LocalActivity
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Animatable
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -31,6 +33,7 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringArrayResource
 import androidx.compose.ui.res.stringResource
@@ -65,6 +68,7 @@ import dev.toolbox.ui.components.InfoSheetRow
 import dev.toolbox.ui.components.InstrumentPanel
 import dev.toolbox.ui.components.OptionGroup
 import dev.toolbox.ui.components.PrimaryActionButton
+import dev.toolbox.ui.components.leavingHidden
 import dev.toolbox.ui.components.pressScale
 import dev.toolbox.ui.components.ReadingCard
 import dev.toolbox.ui.components.ReadingCardRow
@@ -74,6 +78,7 @@ import dev.toolbox.ui.components.SmallPillButton
 import dev.toolbox.ui.components.StatusChip
 import dev.toolbox.ui.components.ToolActionRow
 import dev.toolbox.ui.components.ToolScaffold
+import dev.toolbox.ui.components.rememberPresence
 import dev.toolbox.ui.haptics.ToggleHaptic
 import dev.toolbox.ui.haptics.rememberSelectionHaptic
 import dev.toolbox.ui.theme.ToolboxDimens
@@ -252,6 +257,7 @@ fun RadioClockScreen(
             return@ToolScaffold
         }
 
+        val motion = ToolboxTheme.motion
         val station = state.settings.station
         val codes = stringArrayResource(R.array.radioclock_station_codes)
         InstrumentPanel(containerColor = category.container, verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -294,7 +300,15 @@ fun RadioClockScreen(
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Text(sourceText(state), style = typography.note, color = colors.inkSecondary, modifier = Modifier.weight(1f))
+                // 文字只在换了来源、校时有了进展时变
+                AnimatedContent(
+                    targetState = sourceText(state),
+                    modifier = Modifier.weight(1f),
+                    transitionSpec = { motion.contentSwap() },
+                    label = "radioclock-source",
+                ) { text ->
+                    Text(text, style = typography.note, color = colors.inkSecondary, modifier = Modifier.leavingHidden(this))
+                }
                 if (state.satelliteSupported) {
                     // 白卡片上用页面底色做胶囊底，不然看不出按钮
                     SmallPillButton(
@@ -408,6 +422,7 @@ private fun ClockReading(state: RadioClockUiState, code: String) {
 @Composable
 private fun ReadingCards(state: RadioClockUiState) {
     val missing = stringResource(R.string.value_missing)
+    val output = state.shownRoute?.let { stringResource(it.label) }.orEmpty()
     ReadingCardRow {
         ReadingCard(
             stringResource(R.string.radioclock_card_sent),
@@ -423,9 +438,10 @@ private fun ReadingCards(state: RadioClockUiState) {
         )
         ReadingCard(
             stringResource(R.string.radioclock_card_output),
-            stringResource(state.route.label),
+            output,
             size = ReadingCardSize.Small,
             numeric = false,
+            valueKind = output,
         )
     }
 }
@@ -433,12 +449,26 @@ private fun ReadingCards(state: RadioClockUiState) {
 /**
  * 60 根柱子画这一分钟的码：柱高 = 这一秒里压低的格数 / 10，当前这一秒用 `ink`，其余 `meterOff`。
  * 20 kHz 的音多数人听不见，这排柱子和走动的秒是「它在工作」的反馈。装饰图形，读屏跳过。
- * 还没有时间时画一排灰的矮柱。
+ * 还没有时间时画一排灰的矮柱；有了时间、换台、换分钟时柱子从旧的高度变到新的，走动的秒直接换。
  */
 @Composable
 private fun FrameBars(bars: List<Int>?, current: Int) {
     val ink = ToolboxTheme.colors.ink
     val off = ToolboxTheme.colors.meterOff
+    val motion = ToolboxTheme.motion
+    val from = remember { FloatArray(BAR_COUNT) }
+    val to = remember { FloatArray(BAR_COUNT) { barFraction(bars, it) } }
+    val progress = remember { Animatable(1f) }
+    LaunchedEffect(bars) {
+        val p = progress.value
+        for (i in 0 until BAR_COUNT) {
+            from[i] += (to[i] - from[i]) * p
+            to[i] = barFraction(bars, i)
+        }
+        progress.snapTo(0f)
+        progress.animateTo(1f, motion.stateChange())
+    }
+    val presence = rememberPresence(bars != null)
     Canvas(
         Modifier
             .fillMaxWidth()
@@ -455,11 +485,12 @@ private fun FrameBars(bars: List<Int>?, current: Int) {
         }
         val radius = CornerRadius(1.dp.toPx())
         val minH = 4.dp.toPx()
+        val p = progress.value
+        val currentColor = lerp(off, ink, presence.value)
         for (i in 0 until n) {
-            val lowered = bars?.getOrNull(i) ?: 0
-            val h = (lowered / 10f * size.height).coerceIn(minH, size.height)
+            val h = ((from[i] + (to[i] - from[i]) * p) * size.height).coerceIn(minH, size.height)
             drawRoundRect(
-                color = if (bars != null && i == current) ink else off,
+                color = if (i == current) currentColor else off,
                 topLeft = Offset(i * (w + gap), size.height - h),
                 size = Size(w, h),
                 cornerRadius = radius,
@@ -469,6 +500,9 @@ private fun FrameBars(bars: List<Int>?, current: Int) {
 }
 
 private const val BAR_COUNT = 60
+
+/** 第 [i] 秒的柱高（0..1）；还没有时间时为 0。 */
+private fun barFraction(bars: List<Int>?, i: Int): Float = (bars?.getOrNull(i) ?: 0) / 10f
 
 /** 主读数区里各块之间的间距。 */
 private val PanelGap = 12.dp
