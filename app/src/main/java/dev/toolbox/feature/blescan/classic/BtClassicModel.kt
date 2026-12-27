@@ -1,4 +1,4 @@
-package dev.toolbox.feature.btclassic
+package dev.toolbox.feature.blescan.classic
 
 import dev.toolbox.core.source.bluetooth.macTail
 import java.util.Locale

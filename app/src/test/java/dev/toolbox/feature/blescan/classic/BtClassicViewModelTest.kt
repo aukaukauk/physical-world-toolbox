@@ -1,4 +1,4 @@
-package dev.toolbox.feature.btclassic
+package dev.toolbox.feature.blescan.classic
 
 import dev.toolbox.core.SCREEN_STOP_TIMEOUT_MILLIS
 import kotlinx.coroutines.Dispatchers
@@ -124,6 +124,18 @@ class BtClassicViewModelTest {
         runCurrent()
         assertEquals(0, link.starts)
         assertFalse(vm.state.value.running)
+    }
+
+    @Test
+    fun `starting again while running keeps the same round`() = runTest {
+        val vm = BtClassicViewModel(link)
+        collect(vm)
+        vm.setPermissions(scan = true, connect = false)
+        vm.start()
+        vm.start()
+        runCurrent()
+        assertEquals(1, link.starts)
+        assertTrue(vm.state.value.running)
     }
 
     @Test

@@ -17,6 +17,9 @@
     <string name="blescan_unit_devices">台</string>
     <string name="blescan_count_description">附近 %1$s\u00A0台设备</string>
 
+    <string name="blescan_tab_around">周围设备</string>
+    <string name="blescan_tab_pairable">可配对</string>
+
     <string name="blescan_filter">筛选</string>
     <string name="blescan_filtered">已筛选</string>
     <string name="blescan_close_filter">关闭筛选卡</string>

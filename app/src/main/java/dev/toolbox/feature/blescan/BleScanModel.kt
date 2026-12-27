@@ -57,11 +57,11 @@ data class BleFilter(
     val connectableOnly: Boolean = false,
     val group: BleKindGroup? = null,
 ) {
-    val isActive: Boolean get() = narrowed || group != null
-
-    /** 「种类」以外还设了条件：这些收在「筛选」卡片里，页面上看不到，按钮上要说一声。 */
-    val narrowed: Boolean get() = query.isNotBlank() || minRssiDbm != null || connectableOnly
+    val isActive: Boolean get() = query.isNotBlank() || minRssiDbm != null || connectableOnly || group != null
 }
+
+/** 页面的两档：周围在广播的低功耗设备；等着配对的经典蓝牙设备。 */
+enum class BleTab { AROUND, PAIRABLE }
 
 /** 「种类」筛选的几档，第一档（null）是全部。 */
 val BLE_KIND_GROUPS: List<BleKindGroup?> =

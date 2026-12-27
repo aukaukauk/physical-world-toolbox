@@ -43,6 +43,7 @@ private fun toolAliases(id: ToolId): List<String> = when (id) {
     ToolId.WIFI_SIGNAL -> listOf("无线网络", "无线信号", "WiFi", "WLAN", "RSSI", "信道建议", "路由器型号", "OUI")
     ToolId.BLE_SCAN -> listOf(
         "蓝牙设备", "低功耗蓝牙", "BLE scan", "bluetooth scan",
+        "经典蓝牙", "蓝牙发现", "已配对设备", "蓝牙配对", "Bluetooth Classic", "BR/EDR", "CoD", "SDP",
         "广播翻译", "耳机电量", "AirPods", "Fast Pair", "Auracast", "LE Audio", "BTHome",
     )
     ToolId.NFC -> listOf(
@@ -74,7 +75,6 @@ private fun toolAliases(id: ToolId): List<String> = when (id) {
     ToolId.DUAL_FREQ -> listOf("双频", "载波相位", "电离层", "TEC", "L5", "carrier phase", "dual frequency")
     ToolId.BLE_FINDER -> listOf("找耳机", "找手环", "冷热寻物", "防丢器", "BLE finder", "hot cold")
     ToolId.TRACKER_RADAR -> listOf("防跟踪", "追踪器", "定位器", "AirTag", "SmartTag", "Find My", "tracker")
-    ToolId.BT_CLASSIC -> listOf("设备类别", "蓝牙发现", "已配对设备", "Bluetooth Classic", "BR/EDR", "CoD", "SDP")
     ToolId.BLUETOOTH_HID -> listOf("蓝牙键盘", "蓝牙鼠标", "翻页笔", "遥控快门", "演示", "HID", "keyboard", "mouse", "presenter")
     ToolId.TAG_EMULATOR -> listOf("卡模拟", "手机当标签", "碰一碰", "HCE", "card emulation")
     ToolId.READER_PROBE -> listOf("观察模式", "轮询", "刷卡机", "observe mode", "POS")

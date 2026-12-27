@@ -1,10 +1,6 @@
 package dev.toolbox.feature.blescan
 
-import android.content.ActivityNotFoundException
-import android.content.Context
-import android.content.Intent
 import android.os.Build
-import android.provider.Settings
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.ContentTransform
@@ -65,8 +61,12 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import dev.toolbox.R
 import dev.toolbox.core.appViewModel
+import dev.toolbox.core.bleperipheral.bluetoothAdapter
+import dev.toolbox.core.bleperipheral.openBluetoothSettings
+import dev.toolbox.core.bleperipheral.peripheralPermissionReady
 import dev.toolbox.core.catalog.Category
 import dev.toolbox.core.catalog.DataSourceId
+import dev.toolbox.core.catalog.Hardware
 import dev.toolbox.core.nav.AppNavigator
 import dev.toolbox.core.permission.AppPermission
 import dev.toolbox.core.permission.PermissionPrompt
@@ -84,6 +84,13 @@ import dev.toolbox.core.source.bluetooth.BleServiceData
 import dev.toolbox.core.source.bluetooth.EddystoneFrame
 import dev.toolbox.core.source.bluetooth.bleUuid16
 import dev.toolbox.core.source.bluetooth.macTail
+import dev.toolbox.feature.blescan.classic.BtClassicActions
+import dev.toolbox.feature.blescan.classic.BtClassicUiState
+import dev.toolbox.feature.blescan.classic.BtClassicViewModel
+import dev.toolbox.feature.blescan.classic.DeviceIcons
+import dev.toolbox.feature.blescan.classic.PairableDetail
+import dev.toolbox.feature.blescan.classic.PairableList
+import dev.toolbox.feature.blescan.classic.SystemBtClassicLink
 import dev.toolbox.feature.blescan.translate.BleKindGroup
 import dev.toolbox.ui.color
 import dev.toolbox.ui.components.ChartLines
@@ -94,6 +101,7 @@ import dev.toolbox.ui.components.HeroReading
 import dev.toolbox.ui.components.InfoSheet
 import dev.toolbox.ui.components.InfoSheetRow
 import dev.toolbox.ui.components.InstrumentPanel
+import dev.toolbox.ui.components.KeepScreenOn
 import dev.toolbox.ui.components.MotionRow
 import dev.toolbox.ui.components.NoteBar
 import dev.toolbox.ui.components.NumericText
@@ -103,6 +111,7 @@ import dev.toolbox.ui.components.ReadingCardRow
 import dev.toolbox.ui.components.ReadingTile
 import dev.toolbox.ui.components.ScrollingOptionGroup
 import dev.toolbox.ui.components.SecondaryActionButton
+import dev.toolbox.ui.components.SegmentedToggle
 import dev.toolbox.ui.components.SheetButton
 import dev.toolbox.ui.components.SignalList
 import dev.toolbox.ui.components.SignalRow
@@ -122,23 +131,43 @@ import dev.toolbox.ui.theme.collectAsStateWhenSettled
 import java.util.Locale
 import kotlin.math.roundToInt
 
-/** 蓝牙扫描入口。签名固定，导航图直接调用。 */
+/**
+ * 蓝牙扫描入口。签名固定，导航图直接调用。
+ *
+ * 「周围设备」打开就扫；「可配对」是经典蓝牙的设备发现，切过去才开始，切回来就停。
+ * 连接权限只用来读已配对的设备和它们的服务，没有也能扫描（Android 11 及以下没有这项运行时权限，直接算有）。
+ */
 @Composable
 fun BleScanRoute(nav: AppNavigator) {
+    val context = LocalContext.current
     val vm = appViewModel { BleScanViewModel(it.sources.bluetooth) }
+    val pairVm = appViewModel { c ->
+        val app = context.applicationContext
+        val present = c.hardware.has(Hardware.BLUETOOTH_CLASSIC) && bluetoothAdapter(app) != null
+        BtClassicViewModel(if (present) SystemBtClassicLink(app) { bluetoothAdapter(app) } else null)
+    }
+    var tab by rememberSaveable { mutableStateOf(BleTab.AROUND) }
     // 页面展开完才收集，扫描也就那时才开始
     val state by vm.state.collectAsStateWhenSettled()
+    val pair by pairVm.state.collectAsStateWhenSettled()
     val gate = rememberPermissionGate(AppPermission.NEARBY_DEVICES)
-    LaunchedEffect(gate.state.isReady) { vm.setActive(gate.state.isReady) }
-    val context = LocalContext.current
+    val connectGate = rememberPermissionGate(AppPermission.BLUETOOTH_CONNECT)
+    val scanReady = gate.state.isReady
+    val connectReady = peripheralPermissionReady(connectGate.state)
+    LaunchedEffect(scanReady) { vm.setActive(scanReady) }
+    LaunchedEffect(tab) { vm.setShown(tab == BleTab.AROUND) }
+    LaunchedEffect(scanReady, connectReady) { pairVm.setPermissions(scan = scanReady, connect = connectReady) }
+    KeepScreenOn(pair.running)
     // 详情模式下返回键先回到列表
-    BackHandler(enabled = state.detail != null) { vm.select(null) }
+    val inDetail = if (tab == BleTab.AROUND) state.detail != null else pair.detail != null
+    val closeDetail = { if (tab == BleTab.AROUND) vm.select(null) else pairVm.select(null) }
+    BackHandler(enabled = inDetail) { closeDetail() }
     BleScanScreen(
         state = state,
         permission = gate.state,
         actions = BleScanActions(
             onPermissionAction = gate::performNextAction,
-            onBack = { if (state.detail != null) vm.select(null) else nav.back() },
+            onBack = { if (inDetail) closeDetail() else nav.back() },
             onToggleRunning = vm::toggleRunning,
             onRawData = { nav.openDataSource(DataSourceId.BLUETOOTH) },
             onBluetoothSettings = { openBluetoothSettings(context) },
@@ -149,6 +178,18 @@ fun BleScanRoute(nav: AppNavigator) {
             onGroup = vm::setGroup,
             onSelect = vm::select,
             onOpenFinder = nav::openBleFinder,
+            onTab = {
+                tab = it
+                if (it == BleTab.PAIRABLE) pairVm.start() else pairVm.stop()
+            },
+        ),
+        tab = tab,
+        pair = pair,
+        pairActions = BtClassicActions(
+            onToggle = pairVm::toggle,
+            onSelect = pairVm::select,
+            onConnectPermission = connectGate::performNextAction,
+            onFetchServices = pairVm::fetchServices,
         ),
     )
 }
@@ -169,25 +210,15 @@ class BleScanActions(
     val onSelect: (String?) -> Unit = {},
     /** 用蓝牙寻物找这台设备（完整地址）。 */
     val onOpenFinder: (String) -> Unit = {},
+    val onTab: (BleTab) -> Unit = {},
 )
-
-/**
- * 打开系统的蓝牙设置页，让用户自己打开蓝牙。不用「请求打开蓝牙」的系统对话框：Android 12 起它要 `BLUETOOTH_CONNECT`，
- * 这一页不申请那个权限。
- */
-private fun openBluetoothSettings(context: Context) {
-    try {
-        context.startActivity(Intent(Settings.ACTION_BLUETOOTH_SETTINGS))
-    } catch (_: ActivityNotFoundException) {
-        context.startActivity(Intent(Settings.ACTION_SETTINGS))
-    }
-}
 
 /**
  * 蓝牙扫描页面（无状态）。
  *
- * 列表模式：主读数区是台数和每台一根的信号柱；下面是种类、设备表（点一行进详情）。搜索、排序、信号门槛这些不常用的
- * 收在「筛选」卡片里。
+ * 列表模式：主读数区是台数，下面两档切换，再下面是设备表（点一行进详情）。
+ * 「周围设备」每台画一根信号柱，搜索、种类、排序、信号门槛收在「筛选」卡片里；
+ * 「可配对」每台画一个剪影（只是配对过、不在附近的颜色浅）。本机没有经典蓝牙时没有这排切换。
  * 详情模式：主读数区是这台设备的信号和它是谁；下面是认出来的读数、最近 60 秒的信号、四格广播参数、
  * 去蓝牙寻物的按钮、厂商数据、服务。顶栏返回和系统返回键先回到列表。
  * 没有权限时读数区换成权限提示；蓝牙关着时说一句原因、给「打开蓝牙设置」。设备的完整地址不上屏，只显示末两段。
@@ -198,62 +229,34 @@ fun BleScanScreen(
     state: BleScanUiState,
     permission: PermissionUiState,
     actions: BleScanActions,
+    tab: BleTab = BleTab.AROUND,
+    pair: BtClassicUiState = BtClassicUiState(),
+    pairActions: BtClassicActions = BtClassicActions(),
 ) {
     var showInfo by rememberSaveable { mutableStateOf(false) }
     var showFilter by rememberSaveable { mutableStateOf(false) }
     val category = Category.WIRELESS.color
     val colors = ToolboxTheme.colors
-    val ready = state.present && permission.isReady
-    val body = bodyKind(state, permission)
+    val body = bodyKind(state, permission, tab, pair)
     ToolScaffold(
         title = stringResource(R.string.tool_ble_scan),
         onBack = actions.onBack,
-        backContentDescription = stringResource(if (state.detail != null) R.string.blescan_back_to_list else R.string.action_back),
+        backContentDescription = stringResource(if (body.isDetail) R.string.blescan_back_to_list else R.string.action_back),
         onInfo = { showInfo = true },
         infoContentDescription = stringResource(R.string.blescan_show_info),
         sectionGap = ToolboxDimens.SectionGapCompact,
         bottomBar = {
-            ToolActionRow(
-                primary = {
-                    PrimaryActionButton(
-                        text = stringResource(if (state.running) R.string.blescan_stop else R.string.blescan_resume),
-                        onClick = actions.onToggleRunning,
-                        modifier = Modifier.fillMaxWidth(),
-                        active = state.running && ready,
-                        activeContainerColor = category.container,
-                        activeContentColor = colors.ink,
-                        enabled = ready && state.canToggle,
-                    )
-                },
-                secondary = {
-                    if (body == BodyKind.LIST) {
-                        SecondaryActionButton(
-                            stringResource(if (state.filter.narrowed) R.string.blescan_filtered else R.string.blescan_filter),
-                            onClick = { showFilter = true },
-                        )
-                    } else {
-                        SecondaryActionButton(stringResource(R.string.blescan_raw), onClick = actions.onRawData)
-                    }
-                },
-            )
+            BottomActions(state, permission, actions, tab, pair, pairActions, body) { showFilter = true }
         },
         overlay = {
-            FilterSheet(visible = showFilter && body == BodyKind.LIST, state = state, actions = actions, onDismiss = { showFilter = false })
+            FilterSheet(visible = showFilter && body == BodyKind.LIST && tab == BleTab.AROUND, state = state, actions = actions, onDismiss = { showFilter = false })
             InfoSheet(
                 visible = showInfo,
                 onDismiss = { showInfo = false },
                 accentColor = category.container,
                 title = stringResource(R.string.blescan_info_title),
                 closeContentDescription = stringResource(R.string.blescan_close_info),
-                rows = listOf(
-                    InfoSheetRow(stringResource(R.string.ui_info_measures), stringResource(R.string.blescan_info_what)),
-                    InfoSheetRow(stringResource(R.string.ui_note_reference), stringResource(R.string.blescan_note_reference)),
-                    InfoSheetRow(stringResource(R.string.ui_info_range), stringResource(R.string.blescan_info_range)),
-                    InfoSheetRow(stringResource(R.string.ui_info_error), stringResource(R.string.blescan_info_error)),
-                    InfoSheetRow(stringResource(R.string.ui_info_failure), stringResource(R.string.blescan_info_failure)),
-                    InfoSheetRow(stringResource(R.string.ui_note_limit), stringResource(R.string.blescan_note_limit)),
-                    InfoSheetRow(stringResource(R.string.blescan_aura_group), stringResource(R.string.blescan_aura_listen_note)),
-                ),
+                rows = if (tab == BleTab.AROUND) aroundInfo() else pairableInfo(),
             )
         },
     ) {
@@ -261,6 +264,7 @@ fun BleScanScreen(
         val motion = ToolboxTheme.motion
         // 详情退出的过渡期间 state.detail 已经是 null，退出的那一份画最后一次的详情
         val shownDetail = rememberLastNonNull(detail)
+        val shownPair = rememberLastNonNull(pair.detail)
         // 从详情回到列表时，刚才点的那一行要在视野里
         var returnTo by remember { mutableStateOf<String?>(null) }
         LaunchedEffect(detail?.device?.address) { detail?.device?.address?.let { returnTo = it } }
@@ -268,8 +272,8 @@ fun BleScanScreen(
             targetState = body,
             transitionSpec = {
                 when {
-                    initialState == BodyKind.LIST && targetState == BodyKind.DETAIL -> drill(motion, forward = true)
-                    initialState == BodyKind.DETAIL && targetState == BodyKind.LIST -> drill(motion, forward = false)
+                    initialState == BodyKind.LIST && targetState.isDetail -> drill(motion, forward = true)
+                    initialState.isDetail && targetState == BodyKind.LIST -> drill(motion, forward = false)
                     else -> motion.contentSwap()
                 }
             },
@@ -286,7 +290,10 @@ fun BleScanScreen(
                         onAction = actions.onPermissionAction,
                         containerColor = category.container,
                     )
-                    BodyKind.BLUETOOTH_OFF -> MessagePanel(stringResource(R.string.blescan_off_text)) {
+                    BodyKind.BLUETOOTH_OFF -> MessagePanel(
+                        // 「可配对」要用户点了才开始，不说会自动扫描
+                        stringResource(if (tab == BleTab.AROUND) R.string.blescan_off_text else R.string.btclassic_off_text),
+                    ) {
                         PrimaryActionButton(
                             text = stringResource(R.string.blescan_open_settings),
                             onClick = actions.onBluetoothSettings,
@@ -297,19 +304,105 @@ fun BleScanScreen(
                     BodyKind.LOCATION_OFF -> MessagePanel(stringResource(R.string.blescan_location_off))
                     BodyKind.NO_PERMISSION -> MessagePanel(stringResource(R.string.blescan_no_permission))
                     BodyKind.DETAIL -> shownDetail?.let { DetailContent(it, actions.onOpenFinder) }
-                    BodyKind.LIST -> ListContent(state, actions, returnTo) { returnTo = null }
+                    BodyKind.PAIR_DETAIL -> shownPair?.let { PairableDetail(it) }
+                    BodyKind.LIST -> ListContent(state, actions, tab, pair, pairActions, returnTo) { returnTo = null }
                 }
             }
         }
     }
 }
 
-/** 正文是哪一种：同一种之间（每秒的新读数）不做过渡，换了种类才淡入淡出或滑动。 */
-private enum class BodyKind { ABSENT, PERMISSION, BLUETOOTH_OFF, LOCATION_OFF, NO_PERMISSION, DETAIL, LIST }
+/** 说明卡：「周围设备」这一档。 */
+@Composable
+private fun aroundInfo(): List<InfoSheetRow> = listOf(
+    InfoSheetRow(stringResource(R.string.ui_info_measures), stringResource(R.string.blescan_info_what)),
+    InfoSheetRow(stringResource(R.string.ui_note_reference), stringResource(R.string.blescan_note_reference)),
+    InfoSheetRow(stringResource(R.string.ui_info_range), stringResource(R.string.blescan_info_range)),
+    InfoSheetRow(stringResource(R.string.ui_info_error), stringResource(R.string.blescan_info_error)),
+    InfoSheetRow(stringResource(R.string.ui_info_failure), stringResource(R.string.blescan_info_failure)),
+    InfoSheetRow(stringResource(R.string.ui_note_limit), stringResource(R.string.blescan_note_limit)),
+    InfoSheetRow(stringResource(R.string.blescan_aura_group), stringResource(R.string.blescan_aura_listen_note)),
+)
 
-private fun bodyKind(state: BleScanUiState, permission: PermissionUiState): BodyKind = when {
+/** 说明卡：「可配对」这一档。 */
+@Composable
+private fun pairableInfo(): List<InfoSheetRow> = listOf(
+    InfoSheetRow(stringResource(R.string.ui_info_measures), stringResource(R.string.btclassic_info_what)),
+    InfoSheetRow(stringResource(R.string.ui_info_range), stringResource(R.string.btclassic_info_range)),
+    InfoSheetRow(stringResource(R.string.ui_info_error), stringResource(R.string.btclassic_info_error)),
+    InfoSheetRow(stringResource(R.string.ui_info_failure), stringResource(R.string.btclassic_info_failure)),
+    InfoSheetRow(stringResource(R.string.ui_note_usage), stringResource(R.string.btclassic_note_usage)),
+    InfoSheetRow(stringResource(R.string.ui_note_limit), stringResource(R.string.btclassic_note_limit)),
+)
+
+/**
+ * 底部按钮。主按钮是当前这一档的扫描开关。
+ * 次按钮：「周围设备」的列表是「筛选」，其余是「原始数据」；「可配对」没有连接权限时是「显示已配对」（去申请），
+ * 有权限、开着详情时是「查询服务」，其余时候没有。
+ */
+@Composable
+private fun BottomActions(
+    state: BleScanUiState,
+    permission: PermissionUiState,
+    actions: BleScanActions,
+    tab: BleTab,
+    pair: BtClassicUiState,
+    pairActions: BtClassicActions,
+    body: BodyKind,
+    onFilter: () -> Unit,
+) {
+    val around = tab == BleTab.AROUND
+    val ready = state.present && permission.isReady
+    val browsing = body == BodyKind.LIST || body.isDetail
+    ToolActionRow(
+        primary = {
+            PrimaryActionButton(
+                text = stringResource(
+                    when {
+                        around -> if (state.running) R.string.blescan_stop else R.string.blescan_resume
+                        else -> if (pair.running) R.string.btclassic_stop else R.string.btclassic_start
+                    },
+                ),
+                onClick = if (around) actions.onToggleRunning else pairActions.onToggle,
+                modifier = Modifier.fillMaxWidth(),
+                active = if (around) state.running && ready else pair.running,
+                activeContainerColor = Category.WIRELESS.color.container,
+                activeContentColor = ToolboxTheme.colors.ink,
+                enabled = if (around) ready && state.canToggle else browsing,
+            )
+        },
+        secondary = when {
+            around && body == BodyKind.LIST -> ({
+                SecondaryActionButton(
+                    stringResource(if (state.filter.isActive) R.string.blescan_filtered else R.string.blescan_filter),
+                    onClick = onFilter,
+                )
+            })
+            around -> ({ SecondaryActionButton(stringResource(R.string.blescan_raw), onClick = actions.onRawData) })
+            browsing && !pair.connect ->
+                ({ SecondaryActionButton(stringResource(R.string.btclassic_bonded_entry), onClick = pairActions.onConnectPermission) })
+            body == BodyKind.PAIR_DETAIL ->
+                ({ SecondaryActionButton(stringResource(R.string.btclassic_fetch_services), onClick = pairActions.onFetchServices) })
+            else -> null
+        },
+    )
+}
+
+/** 正文是哪一种：同一种之间（每秒的新读数）不做过渡，换了种类才淡入淡出或滑动。 */
+private enum class BodyKind {
+    ABSENT, PERMISSION, BLUETOOTH_OFF, LOCATION_OFF, NO_PERMISSION, DETAIL, PAIR_DETAIL, LIST;
+
+    val isDetail: Boolean get() = this == DETAIL || this == PAIR_DETAIL
+}
+
+private fun bodyKind(state: BleScanUiState, permission: PermissionUiState, tab: BleTab, pair: BtClassicUiState): BodyKind = when {
     !state.present -> BodyKind.ABSENT
     !permission.isReady -> BodyKind.PERMISSION
+    tab == BleTab.PAIRABLE -> when {
+        !pair.bluetoothOn -> BodyKind.BLUETOOTH_OFF
+        pair.detail != null -> BodyKind.PAIR_DETAIL
+        else -> BodyKind.LIST
+    }
     state.scan == BleScanState.BLUETOOTH_OFF -> BodyKind.BLUETOOTH_OFF
     state.scan == BleScanState.LOCATION_OFF -> BodyKind.LOCATION_OFF
     state.scan == BleScanState.NO_PERMISSION -> BodyKind.NO_PERMISSION
@@ -350,13 +443,38 @@ private fun MessagePanel(text: String, action: (@Composable () -> Unit)? = null)
 // ── 列表模式 ──
 
 /**
+ * 台数、两档切换和设备表。换档时面板和切换都不动，只换面板里的图和下面的表。
+ *
  * @param returnTo 刚从详情回来时那台设备的地址：它这一行出现后滚进视野（已经在视野里就不动），然后调 [onReturned]。
  */
 @Composable
-private fun ListContent(state: BleScanUiState, actions: BleScanActions, returnTo: String?, onReturned: () -> Unit) {
-    CountPanel(state)
-    KindRow(state, actions)
-    DeviceCard(state, actions.onSelect, returnTo)
+private fun ListContent(
+    state: BleScanUiState,
+    actions: BleScanActions,
+    tab: BleTab,
+    pair: BtClassicUiState,
+    pairActions: BtClassicActions,
+    returnTo: String?,
+    onReturned: () -> Unit,
+) {
+    val motion = ToolboxTheme.motion
+    CountPanel(state, tab, pair)
+    if (pair.present) {
+        SegmentedToggle(
+            labels = listOf(stringResource(R.string.blescan_tab_around), stringResource(R.string.blescan_tab_pairable)),
+            selectedIndex = tab.ordinal,
+            onSelect = { actions.onTab(BleTab.entries[it]) },
+            modifier = Modifier.fillMaxWidth(),
+        )
+    }
+    AnimatedContent(targetState = tab, transitionSpec = { motion.contentSwap() }, label = "ble-list") { shown ->
+        SwapPane(ToolboxDimens.SectionGapCompact) {
+            when (shown) {
+                BleTab.AROUND -> DeviceCard(state, actions.onSelect, returnTo)
+                BleTab.PAIRABLE -> PairableList(pair.rows, pairActions.onSelect)
+            }
+        }
+    }
     // 行在第一次组合时记下要不要滚进视野；之后清掉，那台设备以后消失又出现时不会再滚
     val latest by rememberUpdatedState(onReturned)
     LaunchedEffect(Unit) {
@@ -368,16 +486,33 @@ private fun ListContent(state: BleScanUiState, actions: BleScanActions, returnTo
 /** 扫描出过结果（正在扫，或者停下来了）：才有台数；刚开始、稍等、没能开始时没有。 */
 private fun hasCount(state: BleScanUiState): Boolean = state.scan == BleScanState.SCANNING || !state.running
 
-/** 主读数区：附近的台数（选了种类、筛选过时是符合的台数），下面一台一根柱子，最强的在左。 */
+/** 主读数区：附近的台数（筛选过时是符合的台数），下面是一台一根的信号柱，或者一台一个的剪影。 */
 @Composable
-private fun CountPanel(state: BleScanUiState) {
-    val count = if (hasCount(state)) state.matched.toString() else null
+private fun CountPanel(state: BleScanUiState, tab: BleTab, pair: BtClassicUiState) {
+    val motion = ToolboxTheme.motion
+    val around = tab == BleTab.AROUND
+    val count = when {
+        around -> state.matched.toString().takeIf { hasCount(state) }
+        else -> pair.nearby.toString().takeIf { pair.counted }
+    }
+    val failed = stringResource(R.string.btclassic_failed_text).takeIf { !around && pair.failed }
     GraphicPanel(
         containerColor = Category.WIRELESS.color.container,
         value = count,
         unit = stringResource(R.string.blescan_unit_devices),
-        description = stringResource(R.string.blescan_count_description, count ?: stringResource(R.string.value_missing)),
-    ) { SignalColumns(state.levels) }
+        description = failed ?: stringResource(
+            if (around) R.string.blescan_count_description else R.string.btclassic_count_description,
+            count ?: stringResource(R.string.value_missing),
+        ),
+        sentence = failed,
+    ) {
+        AnimatedContent(targetState = tab, transitionSpec = { motion.contentSwap() }, label = "ble-graphic") { shown ->
+            when (shown) {
+                BleTab.AROUND -> SignalColumns(state.levels)
+                BleTab.PAIRABLE -> DeviceIcons(pair.icons)
+            }
+        }
+    }
 }
 
 /** 一排信号柱：[levels] 从强到弱。底槽固定 [BLE_COLUMNS] 根，设备来来去去时只有柱子升降，只重画。 */
@@ -389,7 +524,7 @@ private fun SignalColumns(levels: List<Int>) {
     val heights = List(BLE_COLUMNS) { i ->
         animateFloatAsState(levels.getOrNull(i)?.let(::signalFraction) ?: 0f, settle, label = "ble-column")
     }
-    Canvas(Modifier.fillMaxWidth().height(172.dp)) {
+    Canvas(Modifier.fillMaxWidth().height(CountGraphicHeight)) {
         val margin = ToolboxDimens.PanelPadding.toPx()
         val gap = 7.dp.toPx()
         val w = (size.width - 2 * margin - (BLE_COLUMNS - 1) * gap) / BLE_COLUMNS
@@ -408,26 +543,16 @@ private fun SignalColumns(levels: List<Int>) {
     }
 }
 
+/** 台数下面那张图的高度，连同底边的留白：两档一样高，换档时下面不会跳。 */
+internal val CountGraphicHeight = 172.dp
+
 /** 柱子矮到这个比例以下时渐渐透明：最弱的设备是 0.04，仍然是实的。 */
 private const val COLUMN_FADE = 0.04f
 
 /** 秒数写成「分:秒」（「1:05」）。 */
 private fun elapsedText(seconds: Int): String = String.format(Locale.ROOT, "%d:%02d", seconds / 60, seconds % 60)
 
-/** 看哪一种设备。 */
-@Composable
-private fun KindRow(state: BleScanUiState, actions: BleScanActions) {
-    Described(stringResource(R.string.blescan_tr_group_label)) {
-        ScrollingOptionGroup(
-            labels = BLE_KIND_GROUPS.map { stringResource(groupRes(it) ?: R.string.blescan_tr_group_all) },
-            selectedIndex = BLE_KIND_GROUPS.indexOf(state.filter.group).coerceAtLeast(0),
-            onSelect = { actions.onGroup(BLE_KIND_GROUPS[it]) },
-            modifier = Modifier.fillMaxWidth(),
-        )
-    }
-}
-
-/** 「筛选」卡片：搜索、排序、信号门槛、只看可连接，和原始数据的入口。选项自己说得清，组名只念给读屏。 */
+/** 「筛选」卡片：搜索、种类、排序、信号门槛、只看可连接，和原始数据的入口。选项自己说得清，组名只念给读屏。 */
 @Composable
 private fun FilterSheet(visible: Boolean, state: BleScanUiState, actions: BleScanActions, onDismiss: () -> Unit) {
     val filter = state.filter
@@ -441,6 +566,14 @@ private fun FilterSheet(visible: Boolean, state: BleScanUiState, actions: BleSca
     ) {
         ControlCard {
             SearchField(filter.query, actions.onQuery)
+            Described(stringResource(R.string.blescan_tr_group_label)) {
+                ScrollingOptionGroup(
+                    labels = BLE_KIND_GROUPS.map { stringResource(groupRes(it) ?: R.string.blescan_tr_group_all) },
+                    selectedIndex = BLE_KIND_GROUPS.indexOf(filter.group).coerceAtLeast(0),
+                    onSelect = { actions.onGroup(BLE_KIND_GROUPS[it]) },
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
             Described(stringResource(R.string.blescan_sort_label)) {
                 OptionGroup(
                     labels = listOf(
@@ -893,7 +1026,7 @@ private val granted = PermissionUiState(AppPermission.NEARBY_DEVICES, Permission
 @Composable
 private fun BlePreview(state: BleScanUiState, permission: PermissionUiState = granted) {
     ToolboxTheme(reducedMotion = true) {
-        BleScanScreen(state, permission, BleScanActions())
+        BleScanScreen(state, permission, BleScanActions(), pair = BtClassicUiState(present = true))
     }
 }
 

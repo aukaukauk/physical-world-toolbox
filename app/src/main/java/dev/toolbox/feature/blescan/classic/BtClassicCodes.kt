@@ -1,4 +1,4 @@
-package dev.toolbox.feature.btclassic
+package dev.toolbox.feature.blescan.classic
 
 import java.util.Locale
 

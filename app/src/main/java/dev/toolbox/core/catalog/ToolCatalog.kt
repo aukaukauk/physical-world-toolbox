@@ -286,6 +286,7 @@ object ToolCatalog {
         Tool(
             ToolId.BLE_SCAN, R.string.tool_ble_scan, R.string.tool_ble_scan_blurb, WIRELESS, M,
             permissions = setOf(NEARBY_DEVICES),
+            optionalPermissions = setOf(BLUETOOTH_CONNECT),
             sources = listOf(DataSourceId.BLUETOOTH),
             requires = listOf(needs(Hardware.BLUETOOTH_LE)),
             implemented = true,
@@ -302,13 +303,6 @@ object ToolCatalog {
             permissions = setOf(NEARBY_DEVICES),
             sources = listOf(DataSourceId.BLUETOOTH),
             requires = listOf(needs(Hardware.BLUETOOTH_LE)),
-            implemented = true,
-        ),
-        Tool(
-            ToolId.BT_CLASSIC, R.string.tool_bt_classic, R.string.tool_bt_classic_blurb, WIRELESS, M,
-            permissions = setOf(NEARBY_DEVICES),
-            optionalPermissions = setOf(BLUETOOTH_CONNECT),
-            requires = listOf(needs(Hardware.BLUETOOTH_CLASSIC)),
             implemented = true,
         ),
         Tool(
@@ -511,7 +505,7 @@ object ToolCatalog {
                 R.string.section_bluetooth, R.string.section_note_bluetooth, null,
                 listOf(
                     ToolId.BLE_SCAN, ToolId.BLE_FINDER, ToolId.TRACKER_RADAR,
-                    ToolId.BT_CLASSIC, ToolId.BLUETOOTH_HID,
+                    ToolId.BLUETOOTH_HID,
                 ),
             ),
             ToolSection(

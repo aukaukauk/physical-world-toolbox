@@ -1,24 +1,16 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- BtClassicRoute（经典蓝牙）的文案。资源名用 btclassic_ 前缀。 -->
+<!-- 蓝牙扫描「可配对」那一档（经典蓝牙）的文案。资源名用 btclassic_ 前缀。 -->
 <resources>
-    <string name="btclassic_show_info">查看说明卡</string>
-    <string name="btclassic_info_title">说明卡</string>
-    <string name="btclassic_close_info">关闭说明卡</string>
-    <string name="btclassic_back_to_list">返回设备列表</string>
-    <string name="btclassic_info_what">附近处在「可被发现」状态的经典蓝牙和双模设备（车机、音箱、耳机、电脑等）：名称、种类和信号。有连接权限时还列出已配对的设备，以及设备报的服务。</string>
+    <string name="btclassic_info_what">附近正等着配对的设备（音箱、车机、耳机、电脑等）：名称、种类和信号。颜色浅的是配对过、现在不在附近的。这类设备用的是经典蓝牙，不会出现在「周围设备」\u2060里。有连接权限时还列出已配对的设备，以及设备报的服务。</string>
     <string name="btclassic_info_range">一般 10\u00A0米左右，空旷处更远，隔墙会近一些。</string>
     <string name="btclassic_info_error">种类是设备自己在设备类别里报的，这里照着翻译，设备报错了就跟着错。信号只在发现到的那一刻测一次，不连续更新。</string>
     <string name="btclassic_info_failure">多数设备平时不可被发现：进入配对模式，或者停在自己的蓝牙设置页时才会出现。已经连着别的设备的耳机、音箱通常搜不到。</string>
-    <string name="btclassic_note_usage">点「开始扫描」后一轮约 12\u00A0秒，结束后自动再开一轮。点一行看这台设备的类别和服务。「查询服务」会向那台设备发一次查询，对方关机或不在附近时没有结果。</string>
+    <string name="btclassic_note_usage">切到「可配对」就开始找，一轮约 12\u00A0秒，结束后自动再开一轮。点一行看这台设备的类别和服务。「查询服务」会向那台设备发一次查询，对方关机或不在附近时没有结果。</string>
     <string name="btclassic_note_limit">扫描期间本机连着的蓝牙耳机可能断续。不配对、不连接任何设备；结果只留在这一页，离开就清掉。</string>
 
     <!-- 权限、不支持、蓝牙关着、没能开始 -->
-    <string name="btclassic_rationale">经典蓝牙需要「附近设备」权限来搜索附近的蓝牙设备。点了开始才扫描；不连接、不配对，不用来定位，也不保存记录。</string>
-    <string name="btclassic_rationale_location">这个系统版本搜索蓝牙设备需要精确位置权限，还要打开系统定位。点了开始才扫描；不记录位置，也不保存记录。</string>
-    <string name="btclassic_absent_text">这台设备没有经典蓝牙。</string>
     <string name="btclassic_off_text">蓝牙已关闭。</string>
     <string name="btclassic_failed_text">没能开始扫描</string>
-    <string name="btclassic_open_settings">打开蓝牙设置</string>
 
     <!-- 底部按钮 -->
     <string name="btclassic_start">开始扫描</string>
@@ -27,7 +19,6 @@
     <string name="btclassic_fetch_services">查询服务</string>
 
     <!-- 列表 -->
-    <string name="btclassic_unit_devices">台</string>
     <string name="btclassic_count_description">附近的蓝牙设备 %1$s\u00A0台</string>
     <string name="btclassic_unnamed">未命名</string>
     <string name="btclassic_address_tail">…%1$s</string>

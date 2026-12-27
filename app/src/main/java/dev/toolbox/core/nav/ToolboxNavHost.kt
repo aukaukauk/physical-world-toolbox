@@ -30,7 +30,6 @@ import dev.toolbox.feature.barcode.BarcodeRoute
 import dev.toolbox.feature.battery.BatteryRoute
 import dev.toolbox.feature.blefinder.BleFinderRoute
 import dev.toolbox.feature.blescan.BleScanRoute
-import dev.toolbox.feature.btclassic.BtClassicRoute
 import dev.toolbox.feature.category.CategoryRoute
 import dev.toolbox.feature.checkup.CheckupRoute
 import dev.toolbox.feature.checkup.OnboardingRoute
@@ -234,7 +233,6 @@ private fun ToolboxNavGraph(navController: NavHostController, spec: PageTransiti
             if (address != null) BleFinderRoute(nav = rememberNavigator(navController, entry), address = address)
         }
         composable(Routes.TRACKER_RADAR) { entry -> TrackersRoute(nav = rememberNavigator(navController, entry)) }
-        composable(Routes.BT_CLASSIC) { entry -> BtClassicRoute(nav = rememberNavigator(navController, entry)) }
         composable(Routes.BLUETOOTH_HID) { entry -> HidRoute(nav = rememberNavigator(navController, entry)) }
         composable(Routes.TAG_EMULATOR) { entry -> TagEmuRoute(nav = rememberNavigator(navController, entry)) }
         composable(Routes.READER_PROBE) { entry -> ReaderProbeRoute(nav = rememberNavigator(navController, entry)) }
