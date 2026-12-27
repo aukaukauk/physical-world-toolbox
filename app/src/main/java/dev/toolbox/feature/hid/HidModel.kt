@@ -19,14 +19,8 @@ fun hostKind(majorClass: Int?): HostKind = when (majorClass) {
 /** 一台配对过的主机。[address] 只用来连接和当列表的键，界面上只显示末两段。 */
 data class HidHost(val name: String?, val address: String, val kind: HostKind = HostKind.OTHER)
 
-/** 一条三轴读数（陀螺仪 rad/s 或重力 m/s²），时间戳同数据源（`elapsedRealtimeNanos` 基准）。 */
-class MotionSample(val x: Float, val y: Float, val z: Float, val timestampNanos: Long)
-
 /** 五种用法，各占一页，顺序同首页。 */
 enum class HidTab { PRESENTER, MEDIA, MOUSE, TYPING, SCRIPT }
-
-/** 鼠标页的两种输入，顺序同选项。 */
-enum class PointerMode { TOUCHPAD, AIR }
 
 /** 「让新设备搜到本机」的结果。 */
 enum class Discoverable { NONE, ON, REFUSED }
@@ -58,6 +52,7 @@ fun sortHosts(hosts: Collection<HidHost>): List<HidHost> = hosts.sortedWith(
  * @property bluetoothName 本机的蓝牙名，告诉用户在电脑上该选哪一个；读不到时为 null。只显示在本机屏幕上。
  * @property page 打开的是哪一种用法的页；在首页为 null。
  * @property pending 点了要连、但系统还没注册好的那一台：注册好马上连它。
+ * @property fullscreen 触摸板铺满全屏；断开、离开鼠标页时自己退出。
  * @property typingText 键入页里的文字。
  * @property typingSent 这一次已经发出去的字符数。
  * @property typing 正在逐字发送。
@@ -67,13 +62,12 @@ fun sortHosts(hosts: Collection<HidHost>): List<HidHost> = hosts.sortedWith(
  */
 data class HidUiState(
     val link: HidLinkState = HidLinkState(),
-    val hasGyroscope: Boolean = false,
     val bluetoothName: String? = null,
     val hosts: List<HidHost> = emptyList(),
     val pending: HidHost? = null,
     val page: HidTab? = null,
-    val pointerMode: PointerMode = PointerMode.TOUCHPAD,
-    val speed: PointerSpeed = PointerSpeed.MEDIUM,
+    val touchpad: TouchpadSettings = TouchpadSettings(),
+    val fullscreen: Boolean = false,
     val discoverable: Discoverable = Discoverable.NONE,
     val typingText: String = "",
     val typingSent: Int = 0,

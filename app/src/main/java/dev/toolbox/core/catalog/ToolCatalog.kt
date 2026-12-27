@@ -315,7 +315,6 @@ object ToolCatalog {
         Tool(
             ToolId.BLUETOOTH_HID, R.string.tool_bluetooth_hid, R.string.tool_bluetooth_hid_blurb, WIRELESS, E,
             permissions = setOf(BLUETOOTH_PERIPHERAL),
-            sources = listOf(DataSourceId.GYROSCOPE, DataSourceId.GRAVITY),
             requires = listOf(needs(Hardware.BLUETOOTH_CLASSIC)),
             implemented = true,
         ),

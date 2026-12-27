@@ -1,12 +1,14 @@
 package dev.toolbox.feature.hid
 
 /*
- * 蓝牙遥控的报告描述符和三种输入报告的拼装。纯函数，不碰安卓，单元测试覆盖。
+ * 蓝牙遥控的报告描述符和几种输入报告的拼装。纯函数，不碰安卓，单元测试覆盖。
  *
  * 描述符里有三个应用集合，各用一个报告编号：
  * - 键盘（1）：8 字节 `[修饰键, 保留, 键1…键6]`；
  * - 鼠标（2）：4 字节 `[按键位, dx, dy, 滚轮]`，后三项是 −127…127 的有符号数；
- * - 多媒体键（3）：2 字节小端的用途编号（HID Usage Tables 的 Consumer 页），0 表示松开。
+ * - 多媒体键（3）：2 字节小端的用途编号（HID Usage Tables 的 Consumer 页），0 表示松开；
+ * - 横滚（4）：1 字节，−127…127，归在鼠标里。单独一个编号：以前配对过的电脑记着旧的描述符，
+ *   改动鼠标报告的长度会让整个鼠标失灵，多一个不认识的编号只是横滚不起作用，重新配对就好。
  */
 
 /** 键盘报告的编号。 */
@@ -18,17 +20,22 @@ const val REPORT_MOUSE = 2
 /** 多媒体键报告的编号。 */
 const val REPORT_CONSUMER = 3
 
-/** 三种报告各自的字节数（不含报告编号，系统在发送时自己加）。 */
+/** 横滚报告的编号。 */
+const val REPORT_PAN = 4
+
+/** 各种报告的字节数（不含报告编号，系统在发送时自己加）。 */
 const val KEYBOARD_REPORT_SIZE = 8
 const val MOUSE_REPORT_SIZE = 4
 const val CONSUMER_REPORT_SIZE = 2
+const val PAN_REPORT_SIZE = 1
 
 /** 鼠标报告里位移和滚轮的上下限。 */
 const val MOUSE_AXIS_LIMIT = 127
 
-/** 鼠标左键、右键在按键位里的位置。 */
+/** 鼠标左键、右键、中键在按键位里的位置。 */
 const val MOUSE_LEFT = 0x01
 const val MOUSE_RIGHT = 0x02
+const val MOUSE_MIDDLE = 0x04
 
 /** 修饰键位：左 Ctrl、左 Shift、左 Alt、左 GUI（Windows 键、Mac 的 Command）。 */
 const val MODIFIER_LEFT_CTRL = 0x01
@@ -38,7 +45,7 @@ const val MODIFIER_LEFT_GUI = 0x08
 
 private fun bytes(vararg values: Int): ByteArray = ByteArray(values.size) { values[it].toByte() }
 
-/** 报告描述符，126 字节。逐项的含义见各段注释，`hidItems` 能把它拆回一项一项。 */
+/** 报告描述符，143 字节。逐项的含义见各段注释，`hidItems` 能把它拆回一项一项。 */
 val HID_DESCRIPTOR: ByteArray = bytes(
     // 键盘：Usage Page (Generic Desktop) / Usage (Keyboard) / Collection (Application) / Report ID 1
     0x05, 0x01, 0x09, 0x06, 0xA1, 0x01, 0x85, REPORT_KEYBOARD,
@@ -56,6 +63,8 @@ val HID_DESCRIPTOR: ByteArray = bytes(
     0x75, 0x05, 0x95, 0x01, 0x81, 0x01,
     // X、Y、滚轮：−127…127，各 8 位，相对量
     0x05, 0x01, 0x09, 0x30, 0x09, 0x31, 0x09, 0x38, 0x15, 0x81, 0x25, 0x7F, 0x75, 0x08, 0x95, 0x03, 0x81, 0x06,
+    // 横滚：Report ID 4，Usage Page (Consumer) / Usage (AC Pan)，−127…127，8 位，相对量
+    0x85, REPORT_PAN, 0x05, 0x0C, 0x0A, 0x38, 0x02, 0x15, 0x81, 0x25, 0x7F, 0x75, 0x08, 0x95, 0x01, 0x81, 0x06,
     0xC0, 0xC0,
     // 多媒体键：Usage Page (Consumer) / Usage (Consumer Control) / Collection (Application) / Report ID 3
     0x05, 0x0C, 0x09, 0x01, 0xA1, 0x01, 0x85, REPORT_CONSUMER,
@@ -88,6 +97,9 @@ fun mouseReport(buttons: Int, dx: Int, dy: Int, wheel: Int): ByteArray = byteArr
     wheel.coerceIn(-MOUSE_AXIS_LIMIT, MOUSE_AXIS_LIMIT).toByte(),
 )
 
+/** 横滚报告，向右为正。 */
+fun panReport(pan: Int): ByteArray = byteArrayOf(pan.coerceIn(-MOUSE_AXIS_LIMIT, MOUSE_AXIS_LIMIT).toByte())
+
 /** 多媒体键报告：16 位用途编号，小端。 */
 fun consumerReport(usage: Int): ByteArray = byteArrayOf((usage and 0xFF).toByte(), ((usage shr 8) and 0xFF).toByte())
 
@@ -99,6 +111,7 @@ fun reportSize(id: Int): Int? = when (id) {
     REPORT_KEYBOARD -> KEYBOARD_REPORT_SIZE
     REPORT_MOUSE -> MOUSE_REPORT_SIZE
     REPORT_CONSUMER -> CONSUMER_REPORT_SIZE
+    REPORT_PAN -> PAN_REPORT_SIZE
     else -> null
 }
 
