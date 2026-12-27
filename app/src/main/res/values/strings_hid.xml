@@ -84,6 +84,7 @@
     <string name="hid_touchpad_hint">触摸板，滑动移动光标，轻点是左键</string>
     <string name="hid_fullscreen">全屏</string>
     <string name="hid_exit_fullscreen">退出全屏</string>
+    <string name="hid_fullscreen_hint">点上面的空白处退出</string>
     <string-array name="hid_systems">
         <item>Windows</item>
         <item>Mac</item>
