@@ -5,6 +5,7 @@ import dev.toolbox.core.catalog.DataSourceId
 import dev.toolbox.core.catalog.SourceKey
 import dev.toolbox.core.catalog.ToolCatalog
 import dev.toolbox.core.catalog.ToolId
+import java.util.Base64
 
 /** 全部路由。路由字符串只在这里拼，页面里不要手写。 */
 object Routes {
@@ -81,6 +82,10 @@ object Routes {
     /** 已经选好目标的蓝牙寻物（从蓝牙扫描详情、跟踪器雷达点进来）。参数是去掉冒号的 MAC 地址，见 [bleFinderDevice]。 */
     const val ARG_ADDRESS = "address"
     const val BLE_FINDER_DEVICE = "tool/ble_finder/{$ARG_ADDRESS}"
+
+    /** 连着一台蓝牙设备（从蓝牙扫描详情点「连接」进来）。参数是去掉冒号的 MAC 地址和编码过的名称，见 [bleLinkDevice]。 */
+    const val ARG_NAME = "name"
+    const val BLE_LINK_DEVICE = "tool/ble_scan/link/{$ARG_ADDRESS}/{$ARG_NAME}"
     const val TRACKER_RADAR = "tool/tracker_radar"
     const val BLUETOOTH_HID = "tool/bluetooth_hid"
     const val READER_PROBE = "tool/reader_probe"
@@ -117,6 +122,26 @@ object Routes {
         if (!ToolCatalog[ToolId.BLE_FINDER].implemented || !MAC_ADDRESS.matches(address)) return null
         return "tool/ble_finder/${address.replace(":", "").uppercase()}"
     }
+
+    /** 连接某台设备的路由。[name] 是广播里的名称，没有为 null；地址不合法时返回 null。 */
+    fun bleLinkDevice(address: String, name: String?): String? {
+        if (!MAC_ADDRESS.matches(address)) return null
+        // 名称里什么字符都可能有，编成 URL 里安全的字符；没有名称写一个「-」（不是合法的编码，不会和名称混）
+        val encoded = name?.takeIf { it.isNotEmpty() }?.let { Base64.getUrlEncoder().withoutPadding().encodeToString(it.toByteArray(Charsets.UTF_8)) } ?: NO_NAME
+        return "tool/ble_scan/link/${address.replace(":", "").uppercase()}/$encoded"
+    }
+
+    /** [bleLinkDevice] 里名称的反向；没有名称或者解不开时为 null。 */
+    fun parseName(arg: String?): String? {
+        if (arg == null || arg == NO_NAME) return null
+        return try {
+            String(Base64.getUrlDecoder().decode(arg), Charsets.UTF_8).takeIf { it.isNotEmpty() }
+        } catch (_: IllegalArgumentException) {
+            null
+        }
+    }
+
+    private const val NO_NAME = "-"
 
     /** [bleFinderDevice] 的反向：路由参数还原成带冒号的 MAC 地址。 */
     fun parseAddress(arg: String?): String? =

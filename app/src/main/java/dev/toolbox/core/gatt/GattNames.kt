@@ -168,8 +168,8 @@ object GattNames {
         0x2A34 to GattName("Glucose Measurement Context", null),
         0x2A35 to GattName("Blood Pressure Measurement", "血压测量"),
         0x2A36 to GattName("Intermediate Cuff Pressure", "袖带压力"),
-        0x2A37 to GattName("Heart Rate Measurement", "心率测量"),
-        0x2A38 to GattName("Body Sensor Location", "传感器佩戴部位"),
+        0x2A37 to GattName("Heart Rate Measurement", "心率"),
+        0x2A38 to GattName("Body Sensor Location", "佩戴部位"),
         0x2A39 to GattName("Heart Rate Control Point", "心率控制点"),
         0x2A3F to GattName("Alert Status", null),
         0x2A40 to GattName("Ringer Control Point", null),
@@ -270,6 +270,7 @@ object GattNames {
         0x2AA6 to GattName("Central Address Resolution", null),
         0x2AA7 to GattName("CGM Measurement", "连续血糖测量"),
         0x2AA8 to GattName("CGM Feature", null),
+        0x2AFB to GattName("Illuminance", "照度"),
     )
 
     // Nordic nRF Connect SDK 的 Nordic UART Service，RX/TX 均以外设为参照。

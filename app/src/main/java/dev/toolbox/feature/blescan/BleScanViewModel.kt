@@ -2,6 +2,7 @@ package dev.toolbox.feature.blescan
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import dev.toolbox.core.source.bluetooth.BlePacket
 import dev.toolbox.core.source.bluetooth.BleScanSnapshot
 import dev.toolbox.core.source.bluetooth.BluetoothScanSource
 import dev.toolbox.core.stateInScreen
@@ -65,6 +66,9 @@ class BleScanViewModel(private val source: BluetoothScanSource?) : ViewModel() {
 
     /** 选中一台设备看详情；null 回到列表。 */
     fun select(address: String?) = controls.update { it.copy(selected = address) }
+
+    /** 这台设备最近收到的包，旧的在前。 */
+    fun packets(address: String): List<BlePacket> = source?.packets(address).orEmpty()
 
     /** 展开、收起列表最下面的「未识别」。 */
     fun toggleUnknown() = controls.update { it.copy(showUnknown = !it.showUnknown) }

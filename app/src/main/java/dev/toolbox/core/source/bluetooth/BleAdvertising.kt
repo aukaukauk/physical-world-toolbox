@@ -131,6 +131,17 @@ private fun keyed(segments: List<BleAdSegment>): List<Pair<String, BleAdSegment>
     }
 }
 
+/** 去掉广播包末尾的填充：系统给的缓冲区总是补零补满，长度字节为 0 之后都不是内容。 */
+fun trimAdvertising(bytes: ByteArray): ByteArray {
+    var at = 0
+    while (at < bytes.size) {
+        val length = bytes[at].toInt() and 0xFF
+        if (length == 0) break
+        at += length + 1
+    }
+    return bytes.copyOf(minOf(at, bytes.size))
+}
+
 /** 蓝牙基础 UUID 的后半段：16 位、32 位的短 UUID 都是 `0000xxxx-0000-1000-8000-00805f9b34fb` 的简写。 */
 private const val BASE_UUID_SUFFIX = "-0000-1000-8000-00805f9b34fb"
 

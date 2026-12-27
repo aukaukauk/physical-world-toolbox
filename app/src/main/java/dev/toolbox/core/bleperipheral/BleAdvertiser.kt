@@ -19,7 +19,7 @@ import kotlinx.coroutines.flow.asStateFlow
  *
  * 用广播组接口而不是旧的 `startAdvertising`：只有它能原地换内容（[update]），旧接口只能停了重开，每次重开都换一个随机地址。
  * 参数里的传统广播、可扫描、可连接三项都显式设：`AdvertisingSetParameters.Builder` 的默认值和旧接口相反。
- * 广播里不带设备名（系统蓝牙名里常有人名），也不带发射功率。
+ * 只有 [AdvertiseSpec.includeName] 为真时才带设备名（系统蓝牙名里常有人名），放在扫描响应里；不带发射功率。
  *
  * 所有方法在主线程上调；不传 Handler 时系统也在主线程上回调，所以字段只在主线程上读写。
  * 蓝牙中途被关掉系统不回调，由页面查开关后调 [onBluetoothOff]。
@@ -66,7 +66,8 @@ class BleAdvertiser(
         mutableState.value = track.state
         val cb = SetCallback(track.generation)
         callback = cb
-        val failure = guarded { advertiser.startAdvertisingSet(params.build(), spec.data.toAdvertiseData(), null, null, null, cb) }
+        val response = if (spec.includeName || !spec.response.isEmpty) spec.response.toAdvertiseData(spec.includeName) else null
+        val failure = guarded { advertiser.startAdvertisingSet(params.build(), spec.data.toAdvertiseData(), response, null, null, cb) }
         if (failure != null) {
             callback = null
             finish(AdvertiserState.Failed(failure))
@@ -159,10 +160,10 @@ class BleAdvertiser(
     }
 }
 
-/** 广播内容 → 系统的 [AdvertiseData]。只放服务 UUID、服务数据、厂商数据，不带设备名和发射功率。 */
-private fun BleAdData.toAdvertiseData(): AdvertiseData {
+/** 广播内容 → 系统的 [AdvertiseData]。只放服务 UUID、服务数据、厂商数据，不带发射功率；设备名只在 [withName] 时带。 */
+private fun BleAdData.toAdvertiseData(withName: Boolean = false): AdvertiseData {
     val builder = AdvertiseData.Builder()
-        .setIncludeDeviceName(false)
+        .setIncludeDeviceName(withName)
         .setIncludeTxPowerLevel(false)
     for (uuid in serviceUuids) builder.addServiceUuid(ParcelUuid.fromString(uuid))
     for (s in serviceData) builder.addServiceData(ParcelUuid.fromString(s.uuid), s.data.toByteArray())

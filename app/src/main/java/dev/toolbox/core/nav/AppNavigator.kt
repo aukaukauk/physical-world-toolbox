@@ -37,6 +37,9 @@ interface AppNavigator {
      */
     fun openBleFinder(address: String)
 
+    /** 连接 [address]（`AA:BB:CC:DD:EE:FF` 形式）这台蓝牙设备；[name] 是广播里的名称，当页面标题。地址不合法时什么也不做。 */
+    fun openBleLink(address: String, name: String?)
+
     companion object {
         /** 预览用：什么也不做。 */
         val Noop: AppNavigator = object : AppNavigator {
@@ -47,6 +50,7 @@ interface AppNavigator {
             override fun openSearch() = Unit
             override fun openRecord(id: String) = Unit
             override fun openBleFinder(address: String) = Unit
+            override fun openBleLink(address: String, name: String?) = Unit
         }
     }
 }
@@ -82,6 +86,10 @@ internal class NavControllerNavigator(
 
     override fun openBleFinder(address: String) {
         Routes.bleFinderDevice(address)?.let(::go)
+    }
+
+    override fun openBleLink(address: String, name: String?) {
+        Routes.bleLinkDevice(address, name)?.let(::go)
     }
 
     private fun go(route: String) {

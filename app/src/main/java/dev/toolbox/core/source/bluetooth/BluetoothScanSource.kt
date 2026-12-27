@@ -109,6 +109,7 @@ class BluetoothScanSource(
 
     override val readings: SharedFlow<BleScanSnapshot> = flow {
         val session = Session()
+        latest = session
         try {
             while (true) {
                 emit(session.step())
@@ -118,6 +119,13 @@ class BluetoothScanSource(
             session.stop()
         }
     }.shareWhileForeground(foreground, scope)
+
+    /** 最近一次订阅的扫描。停下以后也留着，还能看它收到过的包。 */
+    @Volatile
+    private var latest: Session? = null
+
+    /** 这台设备最近收到的包，旧的在前，最多 [BLE_PACKETS_KEPT] 包。 */
+    fun packets(address: String): List<BlePacket> = latest?.packets(address).orEmpty()
 
     /** 一次订阅期间的扫描：设备表、扫描回调、是否在扫。[step] 和 [stop] 只在收集的协程里调用。 */
     private inner class Session {
@@ -152,10 +160,13 @@ class BluetoothScanSource(
                     advertising = parseBleAdvertising(record?.bytes),
                     extended = !result.isLegacy,
                     periodicIntervalMillis = periodicIntervalMillis(result.periodicAdvertisingInterval),
+                    raw = record?.bytes?.let { BleBytes(trimAdvertising(it)) },
                 )
                 synchronized(lock) { table.add(advert) }
             }
         }
+
+        fun packets(address: String): List<BlePacket> = synchronized(lock) { table.packets(address) }
 
         /** 检查一遍开关和权限，该开就开、该停就停，返回这一秒的快照。 */
         fun step(): BleScanSnapshot {

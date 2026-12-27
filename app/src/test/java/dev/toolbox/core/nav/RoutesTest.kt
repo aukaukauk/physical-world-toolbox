@@ -76,6 +76,19 @@ class RoutesTest {
     }
 
     @Test
+    fun `ble link routes carry the address and any name`() {
+        assertNull(Routes.bleLinkDevice("not-a-mac", "x"))
+        assertEquals("tool/ble_scan/link/AABB0C1D2E3F/-", Routes.bleLinkDevice("aa:bb:0c:1d:2e:3f", null))
+        for (name in listOf("心率带 / 50%?#", "-", "a", "Heart\nRate")) {
+            val route = Routes.bleLinkDevice("AA:BB:0C:1D:2E:3F", name)!!
+            assertTrue(route, Regex("tool/ble_scan/link/[0-9A-F]{12}/[0-9A-Za-z_-]+").matches(route))
+            assertEquals(name, Routes.parseName(route.substringAfterLast('/')))
+        }
+        assertNull(Routes.parseName("-"))
+        assertNull(Routes.parseName("%%"))
+    }
+
+    @Test
     fun `any sensor key round-trips through the route and stays URL safe`() {
         val keys = listOf(
             SourceKey.Builtin(DataSourceId.LIGHT),

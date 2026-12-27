@@ -210,4 +210,21 @@ class AdvertiseModelTest {
     fun `byte copy keeps every byte`() {
         assertArrayEquals(byteArrayOf(0x00, 0x7F, 0x80.toByte(), 0xFF.toByte()), bytes(0x00, 0x7F, 0x80, 0xFF).toByteArray())
     }
+
+    @Test
+    fun `content that does not fit moves to the scan response, then gets dropped`() {
+        val one = packAdvertising(iBeacon, connectable = true)
+        assertEquals(iBeacon, one.data)
+        assertTrue(one.response.isEmpty)
+        val both = packAdvertising(BleAdData(serviceUuids = eddystone.serviceUuids, manufacturerData = iBeacon.manufacturerData, serviceData = eddystone.serviceData), connectable = true)
+        assertEquals(iBeacon.manufacturerData, both.data.manufacturerData)
+        assertEquals(eddystone.serviceData, both.response.serviceData)
+        assertEquals(0, both.dropped)
+        assertTrue(legacyAdvertisingSize(both.data, connectable = true) <= LEGACY_ADVERTISING_MAX_BYTES)
+        assertTrue(legacyAdvertisingSize(both.response, connectable = false) <= LEGACY_ADVERTISING_MAX_BYTES)
+        // 第二包留给手机名称时放不下的就丢掉
+        val named = packAdvertising(BleAdData(manufacturerData = iBeacon.manufacturerData, serviceData = eddystone.serviceData), connectable = true, includeName = true)
+        assertTrue(named.response.isEmpty)
+        assertEquals(1, named.dropped)
+    }
 }

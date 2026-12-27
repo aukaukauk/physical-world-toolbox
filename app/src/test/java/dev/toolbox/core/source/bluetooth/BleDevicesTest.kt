@@ -208,4 +208,27 @@ class ExtendedScanChoiceTest {
         // 改用旧式以后再被拒，就是真的出错了
         assertFalse(choice.onStartFailed(featureUnsupported = true, wasExtended = choice.wants(supported = true)))
     }
+
+    @Test
+    fun `packets are kept per device, newest last, sharing equal bytes`() {
+        val table = BleDeviceTable()
+        val a = BleBytes(byteArrayOf(2, 1, 6))
+        repeat(BLE_PACKETS_KEPT + 5) { i ->
+            table.add(BleAdvert("X", null, -60 - i % 3, true, i * 1_000_000L, raw = BleBytes(byteArrayOf(2, 1, 6))))
+        }
+        val packets = table.packets("X")
+        assertEquals(BLE_PACKETS_KEPT, packets.size)
+        assertEquals((BLE_PACKETS_KEPT + 4) * 1_000_000L, packets.last().timeNanos)
+        assertEquals(a, packets.last().data)
+        assertTrue(packets.all { it.data === packets.first().data })
+        assertTrue(table.packets("Y").isEmpty())
+    }
+
+    @Test
+    fun `padding after the last segment is cut off`() {
+        assertEquals("02 01 06", BleBytes(trimAdvertising(byteArrayOf(2, 1, 6, 0, 0, 0))).hex())
+        assertEquals("", BleBytes(trimAdvertising(ByteArray(31))).hex())
+        // 长度写得比剩下的还长：原样留着
+        assertEquals("09 01 06", BleBytes(trimAdvertising(byteArrayOf(9, 1, 6))).hex())
+    }
 }

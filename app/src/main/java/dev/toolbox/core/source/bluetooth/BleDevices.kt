@@ -48,6 +48,7 @@ data class BleDevice(
  * @property advertising 拆好的广播内容（[parseBleAdvertising]）。
  * @property extended 是扩展广播（`ScanResult.isLegacy()` 为假）。
  * @property periodicIntervalMillis 周期广播间隔（[periodicIntervalMillis]），没有为 null。
+ * @property raw 广播包的原始字节，已去掉末尾的填充（[trimAdvertising]）。
  */
 data class BleAdvert(
     val address: String,
@@ -59,7 +60,14 @@ data class BleAdvert(
     val advertising: BleAdData? = null,
     val extended: Boolean = false,
     val periodicIntervalMillis: Int? = null,
+    val raw: BleBytes? = null,
 )
+
+/** 收到的一包：什么时候（`elapsedRealtimeNanos` 基准）、多强、原始字节。 */
+data class BlePacket(val timeNanos: Long, val rssiDbm: Int, val data: BleBytes)
+
+/** 每台设备最多记住最近这么多包。 */
+const val BLE_PACKETS_KEPT = 200
 
 /**
  * 系统报的周期广播间隔（`ScanResult.getPeriodicAdvertisingInterval()`，单位 1.25 ms）换成毫秒；
@@ -131,7 +139,15 @@ class BleDeviceTable(private val ttlNanos: Long = BLE_DEVICE_TTL_NANOS) {
         /** 最近 [BLE_ARRIVALS_KEPT] 条广播的到达时间，环形存放。 */
         val arrivals = LongArray(BLE_ARRIVALS_KEPT)
 
+        /** 最近的包，旧的在前。内容和上一包一样时共用同一份字节。 */
+        val packets = ArrayDeque<BlePacket>()
+
         fun arrived(advert: BleAdvert) {
+            advert.raw?.let { raw ->
+                val same = packets.takeLast(2).firstOrNull { it.data == raw }?.data
+                if (packets.size >= BLE_PACKETS_KEPT) packets.removeFirst()
+                packets.addLast(BlePacket(advert.timestampNanos, advert.rssiDbm, same ?: raw))
+            }
             arrivals[count % arrivals.size] = advert.timestampNanos
             count++
             lastRssi = advert.rssiDbm
@@ -176,6 +192,9 @@ class BleDeviceTable(private val ttlNanos: Long = BLE_DEVICE_TTL_NANOS) {
     }
 
     fun clear() = entries.clear()
+
+    /** 这台设备最近收到的包，旧的在前；不在表里为空。 */
+    fun packets(address: String): List<BlePacket> = entries[address]?.packets?.toList().orEmpty()
 
     /** 当前的设备，按信号从强到弱（[rankByRssi]）。先 [prune] 再调用。 */
     fun snapshot(nowNanos: Long): List<BleDevice> = rankByRssi(
