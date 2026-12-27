@@ -377,6 +377,7 @@ fun BleScanScreen(
         onInfo = { showInfo = true },
         infoContentDescription = stringResource(R.string.blescan_show_info),
         sectionGap = ToolboxDimens.SectionGapCompact,
+        depth = if (body.isDetail) 1 else 0,
         bottomBar = {
             BottomActions(
                 state, permission, actions, tab, pair, pairActions, sim, simActions, body,
@@ -422,7 +423,7 @@ fun BleScanScreen(
         // 详情退出的过渡期间 state.detail 已经是 null，退出的那一份画最后一次的详情
         val shownDetail = rememberLastNonNull(detail)
         val shownPair = rememberLastNonNull(pair.detail)
-        // 从详情回到列表时，刚才点的那一行要在视野里
+        // 从详情回到列表时滚动位置还在原来的地方；看详情的时候那一行可能换了位置，要让它在视野里
         var returnTo by remember { mutableStateOf<String?>(null) }
         LaunchedEffect(detail?.device?.address) { detail?.device?.address?.let { returnTo = it } }
         AnimatedContent(
@@ -605,12 +606,11 @@ private fun bodyKind(state: BleScanUiState, permission: PermissionUiState, tab: 
 }
 
 /**
- * 列表 ↔ 详情：在 [ToolboxMotion.contentSwap] 的先淡出、再淡入上加一段横向位移，进详情时新内容从右边过来，
- * 回列表时反过来。高度直接换成新内容的（不做高度过渡）：列表最多 100 行，和详情差得多，
- * 高度慢慢变的话滚动范围也跟着慢慢变，回到列表时没法马上把刚才那一行滚进视野。
+ * 列表 ↔ 详情：在 [ToolboxMotion.pageSwap] 的先淡出、再淡入上加一段横向位移，进详情时新内容从右边过来，
+ * 回列表时反过来。
  */
 private fun drill(motion: ToolboxMotion, forward: Boolean): ContentTransform {
-    val swap = motion.contentSwap()
+    val swap = motion.pageSwap()
     if (motion.reduced) return swap
     val spec = motion.layoutChange(IntOffset.VisibilityThreshold)
     val sign = if (forward) 1 else -1

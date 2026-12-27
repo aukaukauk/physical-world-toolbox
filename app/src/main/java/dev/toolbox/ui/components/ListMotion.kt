@@ -8,6 +8,7 @@ import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.VisibilityThreshold
 import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -152,12 +153,24 @@ private class LastValue<T : Any> {
 /**
  * `AnimatedContent` 里一种状态的内容：一列块（块间距 [spacing]，和页面正文一样）。
  * 正在退出的那一份对读屏隐藏，过渡期间读屏不会把旧内容和新内容都念一遍。
+ * [ToolScaffold] 换了一层（depth）时滚动位置跟着换，退出的这一份补上两层的差，淡出时停在原地不跳。
  */
 @Composable
 fun AnimatedVisibilityScope.SwapPane(spacing: Dp, content: @Composable ColumnScope.() -> Unit) {
+    val scroll = LocalPageScroll.current
+    // 自己在场时用的是哪一层的滚动位置；只记一个普通字段，离场后不再更新
+    val own = remember { LastValue<ScrollState>() }
+    if (transition.targetState != EnterExitState.PostExit) own.value = scroll
+    val left = own.value
+    val hold = if (scroll != null && left != null && left !== scroll) {
+        Modifier.graphicsLayer { translationY = (scroll.value - left.value).toFloat() }
+    } else {
+        Modifier
+    }
     Column(
         modifier = Modifier
             .fillMaxWidth()
+            .then(hold)
             .leavingHidden(this),
         verticalArrangement = Arrangement.spacedBy(spacing),
         content = content,

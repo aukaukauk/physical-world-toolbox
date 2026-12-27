@@ -186,6 +186,7 @@ fun BleFinderScreen(
         onInfo = { showInfo = true },
         infoContentDescription = stringResource(R.string.blefinder_show_info),
         sectionGap = ToolboxDimens.SectionGapCompact,
+        depth = if (kind == BodyKind.SEEK) 1 else 0,
         bottomBar = if (state.present) ({ BottomActions(state, kind, actions) }) else null,
         overlay = {
             InfoSheet(
@@ -216,7 +217,10 @@ fun BleFinderScreen(
         val seekState = rememberLastNonNull(state.takeIf { it.seeking }) ?: state
         AnimatedContent(
             targetState = kind,
-            transitionSpec = { motion.contentSwap() },
+            transitionSpec = {
+                val between = setOf(initialState, targetState)
+                if (BodyKind.PICK in between && BodyKind.SEEK in between) motion.pageSwap() else motion.contentSwap()
+            },
             label = "blefinder-body",
         ) { shown ->
             SwapPane(ToolboxDimens.SectionGapCompact) {
