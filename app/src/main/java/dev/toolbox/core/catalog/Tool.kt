@@ -24,7 +24,6 @@ enum class ToolId {
 
     // 尺寸与角度（PRD 的分段，这个分类已经拆掉）
     RULER, PROTRACTOR, LEVEL, AR_MEASURE, GYRO_ANGLE, WIFI_RTT,
-    BLE_CS_RANGING,
 
     // 定位
     COMPASS, GPS, SKY_VIEW, SPEEDOMETER, ALTITUDE_PRESSURE,

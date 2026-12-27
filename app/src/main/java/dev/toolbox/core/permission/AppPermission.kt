@@ -10,7 +10,7 @@ import dev.toolbox.core.gatt.gattPermissions
 /**
  * 工具可以声明的权限。工具目录用它显示「所需权限」；[rememberPermissionGate] 负责申请。
  *
- * 清单里声明了麦克风、定位、相机、附近设备（蓝牙扫描、发蓝牙广播、蓝牙测距）、身体活动
+ * 清单里声明了麦克风、定位、相机、附近设备（蓝牙扫描、发蓝牙广播）、身体活动
  * （[supportedInThisVersion]）。其余几项只用于目录展示，做到对应工具时再进清单、再接入申请流程。
  *
  * @property manifestPermissions 申请时一起提交给系统的权限。空表示不是运行时权限（例如 USB 按设备授权）。
@@ -108,16 +108,6 @@ enum class AppPermission(
         bluetoothPeripheralPermissions(Build.VERSION.SDK_INT),
         true,
     ),
-
-    /**
-     * 蓝牙信道探测测距：Android 16 起 `BLUETOOTH_SCAN` + `BLUETOOTH_CONNECT` + `BLUETOOTH_ADVERTISE` + `RANGING`（都在「附近设备」一组）。
-     * 更低的系统没有这个接口，[manifestPermissions] 为空，页面显示「系统版本太低」，不用闸门。
-     */
-    BLE_CS_RANGING(
-        R.string.permission_nearby_devices,
-        bleCsRangingPermissions(Build.VERSION.SDK_INT),
-        true,
-    ),
     ;
 
     val isLocation: Boolean get() = this == LOCATION_APPROXIMATE || this == LOCATION_PRECISE
@@ -174,18 +164,6 @@ fun nearbyDevicesLabel(sdkInt: Int): Int =
 fun bluetoothPeripheralPermissions(sdkInt: Int): List<String> =
     if (sdkInt >= Build.VERSION_CODES.S) {
         listOf(Manifest.permission.BLUETOOTH_ADVERTISE, Manifest.permission.BLUETOOTH_CONNECT)
-    } else {
-        emptyList()
-    }
-
-/** 蓝牙信道探测测距在这个系统版本上申请哪些权限（见 [AppPermission.BLE_CS_RANGING]）。 */
-@SuppressLint("InlinedApi")
-fun bleCsRangingPermissions(sdkInt: Int): List<String> =
-    if (sdkInt >= Build.VERSION_CODES.BAKLAVA) {
-        listOf(
-            Manifest.permission.BLUETOOTH_SCAN, Manifest.permission.BLUETOOTH_CONNECT,
-            Manifest.permission.BLUETOOTH_ADVERTISE, Manifest.permission.RANGING,
-        )
     } else {
         emptyList()
     }

@@ -13,8 +13,8 @@ import org.junit.Test
 class ToolCatalogTest {
 
     @Test
-    fun `61 tools, one per id`() {
-        assertEquals(61, ToolCatalog.all.size)
+    fun `60 tools, one per id`() {
+        assertEquals(60, ToolCatalog.all.size)
         assertEquals(ToolId.entries.toSet(), ToolCatalog.all.map { it.id }.toSet())
     }
 
@@ -25,7 +25,7 @@ class ToolCatalogTest {
             Category.SOUND to 12,
             Category.MOTION to 7,
             Category.POSITION to 7,
-            Category.WIRELESS to 10,
+            Category.WIRELESS to 9,
             Category.OTHER to 5,
             Category.DEVICE to 6,
         )
@@ -51,9 +51,7 @@ class ToolCatalogTest {
         // 指南针不动
         assertEquals(Category.POSITION, category(ToolId.COMPASS))
         // 无线测距按硬件回到射频
-        for (id in listOf(ToolId.WIFI_RTT, ToolId.BLE_CS_RANGING)) {
-            assertEquals("$id", Category.WIRELESS, category(id))
-        }
+        assertEquals(Category.WIRELESS, category(ToolId.WIFI_RTT))
         // 综合：屏幕上量的、AR 测量、骰子和噪声随机数
         assertEquals(
             listOf(ToolId.RULER, ToolId.PROTRACTOR, ToolId.AR_MEASURE, ToolId.DICE, ToolId.NOISE_RNG),
@@ -68,7 +66,7 @@ class ToolCatalogTest {
         assertTrue(ToolCatalog.sections(Category.SOUND).none { it.title == R.string.section_ranging })
         val wireless = section(Category.WIRELESS, ToolId.WIFI_RTT)
         assertEquals(R.string.section_ranging, wireless.title)
-        assertEquals(listOf(ToolId.WIFI_RTT, ToolId.BLE_CS_RANGING), wireless.tools)
+        assertEquals(listOf(ToolId.WIFI_RTT), wireless.tools)
     }
 
     @Test
@@ -144,7 +142,7 @@ class ToolCatalogTest {
         assertEquals(listOf(6, 6), counts(Category.SOUND))
         assertEquals(listOf(4, 3), counts(Category.MOTION))
         assertEquals(listOf(2, 3, 2), counts(Category.POSITION))
-        assertEquals(listOf(2, 4, 2, 2), counts(Category.WIRELESS))
+        assertEquals(listOf(2, 4, 1, 2), counts(Category.WIRELESS))
         assertEquals(listOf(3, 2), counts(Category.OTHER))
         assertEquals(listOf(6), counts(Category.DEVICE))
         // 头部分栏统计：光学、声音
@@ -170,7 +168,7 @@ class ToolCatalogTest {
         assertEquals("14 个工具 · 6 个测量，8 个发出", ToolCatalog.header(Category.LIGHT_COLOR).format(string))
         assertEquals("12 个工具 · 6 个测量，6 个发出", ToolCatalog.header(Category.SOUND).format(string))
         assertEquals("7 个工具", ToolCatalog.header(Category.MOTION).format(string))
-        assertEquals("10 个工具", ToolCatalog.header(Category.WIRELESS).format(string))
+        assertEquals("9 个工具", ToolCatalog.header(Category.WIRELESS).format(string))
         assertEquals("7 个工具", ToolCatalog.header(Category.POSITION).format(string))
         assertEquals("5 个工具", ToolCatalog.header(Category.OTHER).format(string))
     }
