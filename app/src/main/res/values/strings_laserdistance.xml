@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- LaserDistanceRoute 的文案。资源名用 laserdistance_ 前缀。 -->
+<resources>
+    <string name="laserdistance_show_info">查看说明卡</string>
+    <string name="laserdistance_info_title">说明卡</string>
+    <string name="laserdistance_close_info">关闭说明卡</string>
+    <string name="laserdistance_no_sensor">本机缺少激光测距传感器，无法使\u2060用。</string>
+
+    <!-- 读数区 -->
+    <string name="laserdistance_unit_cm">cm</string>
+    <string name="laserdistance_unit_m">m</string>
+    <string name="laserdistance_description">距离 %1$s %2$s</string>
+    <string name="laserdistance_none">还没有读数</string>
+    <string name="laserdistance_lost">太远或反光弱</string>
+    <string name="laserdistance_shortest">最短</string>
+    <string name="laserdistance_spot">光斑直径</string>
+
+    <!-- 按钮 -->
+    <string name="laserdistance_hold">锁定</string>
+    <string name="laserdistance_resume">继续测量</string>
+    <string name="laserdistance_reset_shortest">重测最短</string>
+
+    <!-- 说明卡 -->
+    <string name="laserdistance_info_what">手机背面的传感器到前方物体的距离。它发出肉眼看不见的红外激光，按光返回的时间算出距\u2060离。</string>
+    <string name="laserdistance_info_usage">背面对准要测的面，拿稳后读数。量到墙的垂直距离时，对着墙慢慢转动手机，看「最\u2060短」。</string>
+    <string name="laserdistance_info_range">约 0–3\u00A0m，浅色、反光好的面能测得更\u2060远。</string>
+    <string name="laserdistance_info_error">传感器没有逐台校准。它测的是一片，不是一个点：光束张角约 25°，1\u00A0m 处光斑直径约 44\u00A0cm，光斑里有近处的东西时读数会偏\u2060短。光斑直径按张角算出，不是实\u2060测。</string>
+    <string name="laserdistance_info_failure">强阳光下；黑色、吸光的面；玻璃和镜面；比光斑小的物体；手指或保护壳挡住传感\u2060器。</string>
+</resources>

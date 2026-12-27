@@ -16,6 +16,9 @@ enum class Hardware {
     LIGHT,
     BAROMETER,
     PROXIMITY,
+
+    /** 机身上的激光测距传感器（飞行时间）。没有标准类型，只认得一种厂商私有的，见 `HardwareInventory.tof`。 */
+    TOF,
     STEP_COUNTER,
 
     /** 系统传感器列表里至少有一个厂商私有传感器（类型编号 ≥ `Sensor.TYPE_DEVICE_PRIVATE_BASE`）。 */

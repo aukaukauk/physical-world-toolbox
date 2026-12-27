@@ -55,6 +55,7 @@ import dev.toolbox.feature.home.HomeRoute
 import dev.toolbox.feature.inputtest.InputTestRoute
 import dev.toolbox.feature.irremote.IrRemoteRoute
 import dev.toolbox.feature.irshutter.IrShutterRoute
+import dev.toolbox.feature.laserdistance.LaserDistanceRoute
 import dev.toolbox.feature.level.LevelRoute
 import dev.toolbox.feature.light.LightMeterRoute
 import dev.toolbox.feature.metronome.MetronomeRoute
@@ -181,6 +182,7 @@ private fun ToolboxNavGraph(navController: NavHostController, spec: PageTransiti
         composable(Routes.COLOR_TEMP) { entry -> ColorTempRoute(nav = rememberNavigator(navController, entry)) }
         composable(Routes.EXPOSURE) { entry -> ExposureRoute(nav = rememberNavigator(navController, entry)) }
         composable(Routes.FLICKER) { entry -> FlickerRoute(nav = rememberNavigator(navController, entry)) }
+        composable(Routes.LASER_DISTANCE) { entry -> LaserDistanceRoute(nav = rememberNavigator(navController, entry)) }
         composable(Routes.TORCH) { entry -> TorchRoute(nav = rememberNavigator(navController, entry)) }
         composable(Routes.COLOR_GEN) { entry -> ColorGenRoute(nav = rememberNavigator(navController, entry)) }
         composable(Routes.STROBE) { entry -> StrobeRoute(nav = rememberNavigator(navController, entry)) }

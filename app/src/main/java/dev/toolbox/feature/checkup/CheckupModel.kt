@@ -63,7 +63,7 @@ internal val Hardware.group: HardwareGroup
     get() = when (this) {
         Hardware.ACCELEROMETER, Hardware.LINEAR_ACCELERATION, Hardware.GRAVITY, Hardware.GYROSCOPE,
         Hardware.ROTATION_VECTOR, Hardware.MAGNETOMETER, Hardware.LIGHT, Hardware.BAROMETER,
-        Hardware.PROXIMITY, Hardware.STEP_COUNTER, Hardware.VENDOR_SENSORS,
+        Hardware.PROXIMITY, Hardware.TOF, Hardware.STEP_COUNTER, Hardware.VENDOR_SENSORS,
         -> HardwareGroup.SENSORS
 
         Hardware.MICROPHONE, Hardware.SPEAKER, Hardware.VIBRATOR -> HardwareGroup.SOUND
@@ -90,6 +90,7 @@ internal val Hardware.label: Int
         Hardware.LIGHT -> R.string.checkup_hardware_light
         Hardware.BAROMETER -> R.string.checkup_hardware_barometer
         Hardware.PROXIMITY -> R.string.checkup_hardware_proximity
+        Hardware.TOF -> R.string.checkup_hardware_tof
         Hardware.STEP_COUNTER -> R.string.checkup_hardware_step_counter
         Hardware.VENDOR_SENSORS -> R.string.checkup_hardware_vendor_sensors
         Hardware.MICROPHONE -> R.string.checkup_hardware_microphone
