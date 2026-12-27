@@ -12,7 +12,6 @@ import dev.toolbox.core.catalog.Category.WIRELESS
 import dev.toolbox.core.catalog.Direction.EMIT
 import dev.toolbox.core.catalog.Direction.MEASURE
 import dev.toolbox.core.permission.AppPermission.ACTIVITY_RECOGNITION
-import dev.toolbox.core.permission.AppPermission.BLE_CS_RANGING
 import dev.toolbox.core.permission.AppPermission.BLUETOOTH_CONNECT
 import dev.toolbox.core.permission.AppPermission.BLUETOOTH_PERIPHERAL
 import dev.toolbox.core.permission.AppPermission.CAMERA
@@ -326,13 +325,6 @@ object ToolCatalog {
             implemented = true,
         ),
         Tool(
-            ToolId.BLE_CS_RANGING, R.string.tool_ble_cs_ranging, R.string.tool_ble_cs_ranging_blurb, WIRELESS, M,
-            permissions = setOf(BLE_CS_RANGING),
-            sources = listOf(DataSourceId.BLUETOOTH),
-            requires = listOf(needs(Hardware.BLUETOOTH_CS)),
-            implemented = true,
-        ),
-        Tool(
             ToolId.NFC, R.string.tool_nfc, R.string.tool_nfc_blurb, WIRELESS, setOf(MEASURE, EMIT),
             requires = listOf(needs(Hardware.NFC)),
             implemented = true,
@@ -502,7 +494,7 @@ object ToolCatalog {
             ToolSection(
                 R.string.section_ranging, R.string.section_note_wireless_ranging, null,
                 listOf(
-                    ToolId.WIFI_RTT, ToolId.BLE_CS_RANGING,
+                    ToolId.WIFI_RTT,
                 ),
             ),
             ToolSection(

@@ -15,7 +15,7 @@ import kotlinx.coroutines.flow.asStateFlow
 
 /**
  * 用 `BluetoothLeAdvertiser.startAdvertisingSet` 发一组传统广播。调用方先过权限闸门
- * （[dev.toolbox.core.permission.AppPermission.BLE_CS_RANGING]）。
+ * （[dev.toolbox.core.permission.AppPermission.BLUETOOTH_PERIPHERAL]）。
  *
  * 用广播组接口而不是旧的 `startAdvertising`：只有它能原地换内容（[update]），旧接口只能停了重开，每次重开都换一个随机地址。
  * 参数里的传统广播、可扫描、可连接三项都显式设：`AdvertisingSetParameters.Builder` 的默认值和旧接口相反。

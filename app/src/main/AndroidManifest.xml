@@ -38,7 +38,7 @@
         tools:targetApi="s" />
     <!-- 节拍器的振动。安装时就给的普通权限 -->
     <uses-permission android:name="android.permission.VIBRATE" />
-    <!-- 蓝牙测距、蓝牙遥控这类要连接或当外设的页面用：Android 12 起的运行时权限（「附近设备」一组），只在这些页申请；
+    <!-- 蓝牙扫描、蓝牙遥控这类要连接或当外设的页面用：Android 12 起的运行时权限（「附近设备」一组），只在这些页申请；
          蓝牙扫描页只看广播时不申请，点「连接」「显示已配对」「开始模拟」才申请；蓝牙数据源不申请它。更低的系统不认识它，连接靠上面安装时就给的 BLUETOOTH -->
     <uses-permission android:name="android.permission.BLUETOOTH_CONNECT" />
     <!-- Wi-Fi RTT 测距：Android 13 起 WifiRttManager.startRanging 要它（运行时权限，「附近设备」一组），只在测距页申请。
@@ -47,15 +47,11 @@
     <uses-permission
         android:name="android.permission.NEARBY_WIFI_DEVICES"
         tools:targetApi="tiramisu" />
-    <!-- 发 BLE 广播：蓝牙遥控的「可被发现」、蓝牙测距的响应方、蓝牙扫描页的「模拟」。Android 12 起的运行时权限
-         （「附近设备」一组），只在这几个页面申请。更低的系统靠上面安装时就给的 BLUETOOTH_ADMIN -->
+    <!-- 发 BLE 广播：蓝牙遥控的「可被发现」、蓝牙扫描页的「模拟」。Android 12 起的运行时权限
+         （「附近设备」一组），只在这两个页面申请。更低的系统靠上面安装时就给的 BLUETOOTH_ADMIN -->
     <uses-permission
         android:name="android.permission.BLUETOOTH_ADVERTISE"
         tools:targetApi="s" />
-    <!-- 蓝牙测距（信道探测）：Android 16 起的运行时权限（「附近设备」一组），只在蓝牙测距页申请。更低的系统没有这个接口 -->
-    <uses-permission
-        android:name="android.permission.RANGING"
-        tools:targetApi="36" />
     <!-- 硬件都不是必需的：没有的硬件对应的工具和数据源自动隐藏 -->
     <uses-feature android:name="android.hardware.nfc" android:required="false" />
     <uses-feature android:name="android.hardware.nfc.hce" android:required="false" />
@@ -85,7 +81,6 @@
     <uses-feature android:name="android.hardware.camera.flash" android:required="false" />
     <!-- USB 工具：主机模式（OTG）。没有的手机也能装，工具显示本机不支持 -->
     <uses-feature android:name="android.hardware.usb.host" android:required="false" />
-    <uses-feature android:name="android.hardware.bluetooth_le.channel_sounding" android:required="false" />
 
     <!-- enableOnBackInvokedCallback="false"：不用预测性返回，只用系统的返回手势。手势进行中只有系统自己的返回箭头，
          页面不跟手；松手（或按返回键）后才返回，页面照常收回卡片或横滑出去。跟手的版本和系统手势、页面里的横划互相打架。

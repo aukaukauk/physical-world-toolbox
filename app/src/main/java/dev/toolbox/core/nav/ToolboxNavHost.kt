@@ -38,7 +38,6 @@ import dev.toolbox.feature.colorgen.ColorGenRoute
 import dev.toolbox.feature.colorpick.ColorPickRoute
 import dev.toolbox.feature.colortemp.ColorTempRoute
 import dev.toolbox.feature.compass.CompassRoute
-import dev.toolbox.feature.csranging.CsRangingRoute
 import dev.toolbox.feature.datasource.DataSourceRoute
 import dev.toolbox.feature.dice.DiceRoute
 import dev.toolbox.feature.dtmf.DtmfRoute
@@ -248,7 +247,6 @@ private fun ToolboxNavGraph(navController: NavHostController, spec: PageTransiti
         composable(Routes.READER_PROBE) { entry -> ReaderProbeRoute(nav = rememberNavigator(navController, entry)) }
         composable(Routes.IR_SHUTTER) { entry -> IrShutterRoute(nav = rememberNavigator(navController, entry)) }
         composable(Routes.WIFI_RTT) { entry -> WifiRttRoute(nav = rememberNavigator(navController, entry)) }
-        composable(Routes.BLE_CS_RANGING) { entry -> CsRangingRoute(nav = rememberNavigator(navController, entry)) }
 
         // 综合
         composable(Routes.RULER) { entry -> RulerRoute(nav = rememberNavigator(navController, entry)) }

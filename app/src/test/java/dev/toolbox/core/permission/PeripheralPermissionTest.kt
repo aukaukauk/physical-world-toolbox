@@ -10,7 +10,6 @@ class PeripheralPermissionTest {
 
     private val r = 30
     private val s = 31
-    private val vanilla = 35
     private val baklava = 36
 
     @Test
@@ -22,22 +21,7 @@ class PeripheralPermissionTest {
     }
 
     @Test
-    fun `channel sounding needs four nearby permissions from android 16 and nothing before`() {
-        assertTrue(bleCsRangingPermissions(r).isEmpty())
-        assertTrue(bleCsRangingPermissions(s).isEmpty())
-        assertTrue(bleCsRangingPermissions(vanilla).isEmpty())
-        assertEquals(
-            listOf(
-                Manifest.permission.BLUETOOTH_SCAN, Manifest.permission.BLUETOOTH_CONNECT,
-                Manifest.permission.BLUETOOTH_ADVERTISE, Manifest.permission.RANGING,
-            ),
-            bleCsRangingPermissions(baklava),
-        )
-    }
-
-    @Test
-    fun `none of the peripheral permissions need the location switch`() {
+    fun `acting as a peripheral does not need the location switch`() {
         assertFalse(AppPermission.BLUETOOTH_PERIPHERAL.requiresLocationOn)
-        assertFalse(AppPermission.BLE_CS_RANGING.requiresLocationOn)
     }
 }

@@ -92,7 +92,6 @@ object Routes {
     const val READER_PROBE = "tool/reader_probe"
     const val IR_SHUTTER = "tool/ir_shutter"
     const val WIFI_RTT = "tool/wifi_rtt"
-    const val BLE_CS_RANGING = "tool/ble_cs_ranging"
 
     // 综合
     const val RULER = "tool/ruler"
@@ -208,7 +207,6 @@ object Routes {
         ToolId.HEARING_TEST -> HEARING_TEST
         ToolId.RADIO_CLOCK -> RADIO_CLOCK
         ToolId.DICE -> DICE
-        ToolId.BLE_CS_RANGING -> BLE_CS_RANGING
         ToolId.SEXTANT -> SEXTANT
         ToolId.GNSS_TIME -> GNSS_TIME
         ToolId.DUAL_FREQ -> DUAL_FREQ
