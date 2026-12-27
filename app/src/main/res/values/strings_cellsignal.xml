@@ -40,6 +40,7 @@
     <string name="cellsignal_label_lac">LAC</string>
 
     <string name="cellsignal_tile_network">网络</string>
+    <string name="cellsignal_tile_carriers">聚合载波</string>
     <string name="cellsignal_tile_sinr">信噪比</string>
     <string name="cellsignal_tile_quality">质量</string>
     <string name="cellsignal_unit_db">dB</string>
@@ -67,6 +68,8 @@
     <string name="cellsignal_info_range">RSRP 约 −140 到 −44\u00A0dBm；RSRQ 约 −20 到 −3\u00A0dB；SINR 约 −20 到 30\u00A0dB。</string>
     <string name="cellsignal_info_error">数值由调制解调器报告，同一台手机约 ±3\u00A0dB；不同手机、不同芯片之间差别更大。邻区的读数可能是几秒前测的。</string>
     <string name="cellsignal_info_failure">飞行模式、没有 SIM 卡或无服务时没有读数。频段、频率、PCI 和小区列表要精确位置权限并打开定位；邻区只有网络让手机测量的那些。</string>
+    <string name="cellsignal_carriers_info_title">网络和载波</string>
+    <string name="cellsignal_carriers_info">5G SA 是独立组网，手机直接连 5G 小区；5G NSA 是非独立组网，手机锚在 4G 小区上，传大量数据时网络才加上 5G 载波。聚合载波是同时在用几个载波传数据，个数越多越快，1\u00A0个就是没有聚合；不少手机不报全。</string>
     <string name="cellsignal_info_record_title">录制</string>
     <string name="cellsignal_info_record">数据卡每报一次信号记一行（信号变了才报，几秒一次；长时间不变时行就稀疏，不补行），开始时先记一行当时的读数。各制式的指标各占一列，当时不是这个制式的格子为空；5G NSA 时读数在 LTE 的列里。「服务状态」「制式」两列是数字，编码写在列名里。飞行模式、无服务时照常记行，指标为空。切换数据卡后接着录，「数据卡卡槽」一列会变。服务小区的 PCI 和信道号要精确位置权限，没有时为空。</string>
 </resources>

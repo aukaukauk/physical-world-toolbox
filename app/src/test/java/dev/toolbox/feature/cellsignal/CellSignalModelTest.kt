@@ -230,14 +230,13 @@ class CellSignalModelTest {
         assertEquals(-92, data.signal?.power)
         assertEquals(DataNetwork.ByMode(CellMode.LTE), data.network)
 
-        // 另一张卡：信号从它自己的服务小区来，图标系统不告诉
+        // 另一张卡：信号从它自己的服务小区来
         val other = buildCellState(true, reading, dualSim, emptyList(), slot = 0).shown
         assertFalse(other.dataSim)
         assertEquals(0, other.index)
         assertEquals(CellPageStatus.LIVE, other.status)
         assertEquals(other.serving?.power, other.signal?.power)
         assertEquals(214, other.serving?.pci)
-        assertNull(other.icon)
 
         // 选的那张拔掉了：回到数据卡；还没有卡的列表时也一样
         assertTrue(buildCellState(true, reading, dualSim, emptyList(), slot = 5).shown.dataSim)
@@ -311,11 +310,12 @@ class CellSignalModelTest {
     }
 
     @Test
-    fun `cell row carries the timing advance`() {
-        val withTa = CellIdentityInfo(CellRat.LTE, true, pci = 1, channel = 1300, signal = CellSignal(CellRat.LTE, -97, timingAdvance = 12))
-        assertEquals(12, cellRow(withTa, "k").timingAdvance)
-        assertNull(cellRow(CellIdentityInfo(CellRat.LTE, true, pci = 1, signal = CellSignal(CellRat.LTE, -97)), "k").timingAdvance)
-        assertNull(cellRow(CellIdentityInfo(CellRat.LTE, true, pci = 1), "k").timingAdvance)
+    fun `carrier count comes from service state then falls back to serving rows`() {
+        fun row(role: CellRole) = CellRow(key = "$role", role = role, rat = CellRat.LTE)
+        assertEquals(3, carrierCount(listOf(20_000, 20_000, 10_000), emptyList()))
+        assertEquals(2, carrierCount(emptyList(), listOf(row(CellRole.SERVING), row(CellRole.SECONDARY), row(CellRole.NEIGHBOR))))
+        assertNull(carrierCount(emptyList(), listOf(row(CellRole.NEIGHBOR))))
+        assertNull(carrierCount(emptyList(), emptyList()))
     }
 
     @Test

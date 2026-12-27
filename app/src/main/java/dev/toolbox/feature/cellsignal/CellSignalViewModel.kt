@@ -8,7 +8,6 @@ import dev.toolbox.core.record.RecordStore
 import dev.toolbox.core.record.Recorder
 import dev.toolbox.core.record.RecorderState
 import dev.toolbox.core.record.isActive
-import dev.toolbox.core.source.cellular.CellDisplayReading
 import dev.toolbox.core.source.cellular.CellState
 import dev.toolbox.core.source.cellular.CellularReading
 import dev.toolbox.core.source.cellular.CellularSource
@@ -142,12 +141,7 @@ class CellSignalViewModel(
     val state: StateFlow<CellSignalUiState> = if (cellular == null) {
         flowOf(CellSignalUiState(present = false))
     } else {
-        // 图标类型不要权限，不受 active 控制
-        val display = cellular.displayInfo.map<CellDisplayReading, CellDisplayReading?> { it }.onStart { emit(null) }
-        // 曲线每秒发一次，状态跟着每秒重算：信号回调那一路的 TA 过期判断靠它跟上
-        combine(signal, cells, history, display, slot) { r, c, h, d, s ->
-            buildCellState(true, r, c, h, d, nowNanos = SystemClock.elapsedRealtimeNanos(), slot = s)
-        }
+        combine(signal, cells, history, slot) { r, c, h, s -> buildCellState(true, r, c, h, slot = s) }
             .flowOn(Dispatchers.Default)
     }.stateInScreen(viewModelScope, CellSignalUiState(present = cellular != null))
 

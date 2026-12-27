@@ -27,17 +27,12 @@ enum class CellState {
  * @property power 主读数，dBm：LTE 是 RSRP、NR 是 SS-RSRP、WCDMA / TD-SCDMA 是 RSCP、GSM / CDMA 是 RSSI。
  * @property quality 信号质量，dB：LTE 是 RSRQ、NR 是 SS-RSRQ、WCDMA 是 Ec/No；其余没有。
  * @property sinr 信噪比，dB：LTE 是 RSSNR、NR 是 SS-SINR；其余没有。
- * @property timingAdvance 时间提前量的原始值（LTE 0–1282、NR 0–3846、GSM 0–219），一档代表多远随制式不同；
- *   只有和基站有连接时才报，多数时候为 null。
- * @property cqi 信道质量指示 CQI（0–15，越大越好）：LTE 的 `getCqi()`，NR 取 CSI 报告（[CellularMath.cqiOf]）。
  */
 data class CellSignal(
     val rat: CellRat,
     val power: Int?,
     val quality: Int? = null,
     val sinr: Int? = null,
-    val timingAdvance: Int? = null,
-    val cqi: Int? = null,
 )
 
 /**
@@ -117,11 +112,7 @@ object CellularMath {
     val TDSCDMA_UARFCN = 0..65_535
     val LTE_BANDWIDTH_KHZ = 1_400..20_000
 
-    /** 时间提前量（档位）、CQI、载波带宽（`ServiceState.getCellBandwidths()`，NR 最宽 400 MHz）的有效范围。 */
-    val LTE_TA = 0..1282
-    val NR_TA = 0..3846
-    val GSM_TA = 0..219
-    val CQI = 0..15
+    /** 载波带宽（`ServiceState.getCellBandwidths()`，NR 最宽 400 MHz）的有效范围。 */
     val CELL_BANDWIDTH_KHZ = 1_400..400_000
 
     /** 小区标识、位置区码的有效范围（3GPP 规定的位数）。 */
@@ -161,20 +152,6 @@ object CellularMath {
     /** MCC / MNC：只认全是数字的（MCC 三位，MNC 两到三位）。系统给 null 或空串表示没有。 */
     fun plmnPart(value: String?, lengths: IntRange): String? =
         value?.trim()?.takeIf { it.length in lengths && it.all(Char::isDigit) }
-
-    /**
-     * NR 的 CSI 报告（`getCsiCqiReport()`）→ 一个 CQI：只有一项时是宽带 CQI，多项时是各子带的，取中位数
-     * （偶数个取靠下的那个，不造出报告里没有的值）。范围外的值先去掉；剩下为空时为 null。
-     */
-    fun cqiOf(report: List<Int>): Int? {
-        val valid = report.filter { it in CQI }.sorted()
-        if (valid.isEmpty()) return null
-        return valid[(valid.size - 1) / 2]
-    }
-
-    /** `TelephonyDisplayInfo` 的回调登记失败时是哪种原因：系统要「电话」权限，或者别的错。 */
-    fun displayFailure(error: Throwable): CellDisplayUnavailable =
-        if (error is SecurityException) CellDisplayUnavailable.NEEDS_PHONE_PERMISSION else CellDisplayUnavailable.FAILED
 
     /** `CellInfo.getCellConnectionStatus()` → [CellConnection]；「未知」为 null。 */
     fun connectionOf(status: Int): CellConnection? = when (status) {
@@ -244,31 +221,11 @@ object CellularMath {
         else -> null
     }
 
-    /** [CellularReading.signalsNanos] 不知道多旧时用的值：离现在足够远，「多新才算」的判断一律不成立，相减也不会溢出。 */
-    const val SIGNAL_TIME_UNKNOWN = Long.MIN_VALUE / 2
-
-    /**
-     * 一份信号（`SignalStrength`）是什么时候报上来的（`elapsedRealtimeNanos` 基准）。
-     *
-     * 系统缓存着最近一份：`getSignalStrength()` 读到的、登记回调时系统立即重放的，都可能是几分钟前的。
-     * Android 11 起信号自带系统收到它时打的时间戳（`getTimestampMillis()`，`elapsedRealtime` 基准，复制、跨进程都保留），
-     * 照它算，比现在还晚的按现在。Android 10 没有时间戳：缓存里来的（[cached]）不知道多旧，其余是刚变了才报的，按现在。
-     *
-     * @param stampMillis 信号自带的时间戳；Android 10 为 null，0 当作没有。
-     * @param cached 这份是从缓存里来的（第一次读、登记后系统重放的那一次），不是刚变了才报的。
-     */
-    fun signalNanos(stampMillis: Long?, cached: Boolean, nowNanos: Long): Long = when {
-        stampMillis != null && stampMillis > 0L -> minOf(stampMillis * 1_000_000L, nowNanos)
-        cached -> SIGNAL_TIME_UNKNOWN
-        else -> nowNanos
-    }
-
     /**
      * 拼一条读数。不在服务中时不带信号（不把断网前的最后一个值当成现在的）。
      *
      * @param slotIndex 卡槽，从 0 起；不知道为 null。
      * @param cellBandwidthsKhz 服务状态里报的各载波带宽（kHz）；范围外的去掉。
-     * @param signalsNanos [signals] 拿到的时间；默认和读数同时。
      */
     fun reading(
         state: CellState?,
@@ -276,7 +233,6 @@ object CellularMath {
         slotIndex: Int?,
         timestampNanos: Long,
         cellBandwidthsKhz: List<Int> = emptyList(),
-        signalsNanos: Long = timestampNanos,
     ): CellularReading {
         val live = state == CellState.IN_SERVICE || state == null
         val shown = if (live) signals else emptyList()
@@ -288,7 +244,6 @@ object CellularMath {
             timestampNanos = timestampNanos,
             signals = shown,
             cellBandwidthsKhz = if (live) cellBandwidthsKhz.filter { it in CELL_BANDWIDTH_KHZ } else emptyList(),
-            signalsNanos = signalsNanos,
         )
     }
 
