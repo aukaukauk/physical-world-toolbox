@@ -128,17 +128,13 @@ fun blockHeight(rssiDbm: Int): Float = ((rssiDbm + 95) / 50f).coerceIn(MIN_BLOCK
 const val MIN_BLOCK_HEIGHT = 0.06f
 
 /** [band] 的刻度：信道号和位置。 */
-fun chartTicks(band: WifiBand): List<ChannelTick> {
-    val range = WifiScanMath.chartRange(band)
-    val span = (range.last - range.first).toFloat()
-    return WifiScanMath.chartTicks(band).mapNotNull { ch ->
-        WifiScanMath.frequencyOf(band, ch)?.let { ChannelTick(ch, (it - range.first) / span) }
-    }
+fun chartTicks(band: WifiBand): List<ChannelTick> = WifiScanMath.chartTicks(band).mapNotNull { ch ->
+    WifiScanMath.frequencyOf(band, ch)?.let { ChannelTick(ch, WifiScanMath.chartPosition(band, it)) }
 }
 
 /**
- * [band] 里每个接入点占的那段频率在图上的位置。当前连接（[connectedBssid]）实心、画在最后（压在上面）；
- * 当前连接不在扫描结果里时用 [reading] 的频率和带宽补一块。超出图边缘的部分截掉，完全在外面的不画。
+ * [band] 里每个接入点占的那段频率在图上的位置，强的在前（先画）、弱的在后，矮的不会被高的挡住。
+ * 当前连接（[connectedBssid]）不在扫描结果里时用 [reading] 的频率和带宽补一块。超出图边缘的部分截掉，完全在外面的不画。
  */
 fun channelBlocks(
     band: WifiBand,
@@ -146,30 +142,25 @@ fun channelBlocks(
     connectedBssid: String?,
     reading: WifiReading?,
 ): List<ChannelBlock> {
-    val range = WifiScanMath.chartRange(band)
-    val span = (range.last - range.first).toFloat()
     val blocks = ArrayList<ChannelBlock>()
     fun addRanges(ranges: List<IntRange>, rssi: Int, current: Boolean) {
         for (r in ranges) {
-            val from = ((r.first - range.first) / span).coerceIn(0f, 1f)
-            val to = ((r.last - range.first) / span).coerceIn(0f, 1f)
+            val from = WifiScanMath.chartPosition(band, r.first)
+            val to = WifiScanMath.chartPosition(band, r.last)
             if (to > from) blocks += ChannelBlock(from, to, blockHeight(rssi), current)
         }
     }
     val current = connectedBssid?.lowercase()
-    var currentDrawn = false
     val inBand = aps.filter { it.band == band }
-    // 弱的先画，强的、当前连接后画
-    for (ap in inBand.sortedWith(compareBy<WifiAccessPoint> { it.bssid == current }.thenBy { it.rssiDbm })) {
-        val isCurrent = ap.bssid == current
-        currentDrawn = currentDrawn || isCurrent
-        addRanges(WifiScanMath.occupiedRanges(ap), ap.rssiDbm, isCurrent)
-    }
+    val drawn = inBand.toMutableList()
     val freq = reading?.frequencyMhz
     val rssi = reading?.rssiDbm
-    if (!currentDrawn && reading?.link == WifiLink.CONNECTED && freq != null && rssi != null && WifiMath.bandOf(freq) == band) {
-        val ap = WifiAccessPoint(bssid = current.orEmpty(), ssid = null, rssiDbm = rssi, frequencyMhz = freq, width = reading.channelWidth)
-        addRanges(WifiScanMath.occupiedRanges(ap), rssi, true)
+    if (inBand.none { it.bssid == current } && reading?.link == WifiLink.CONNECTED && freq != null && rssi != null && WifiMath.bandOf(freq) == band) {
+        drawn += WifiAccessPoint(bssid = current.orEmpty(), ssid = null, rssiDbm = rssi, frequencyMhz = freq, width = reading.channelWidth)
+    }
+    // 一样强时当前连接在前面
+    for (ap in drawn.sortedWith(compareByDescending<WifiAccessPoint> { it.rssiDbm }.thenBy { it.bssid == current.orEmpty() })) {
+        addRanges(WifiScanMath.occupiedRanges(ap), ap.rssiDbm, ap.bssid == current.orEmpty())
     }
     return blocks
 }

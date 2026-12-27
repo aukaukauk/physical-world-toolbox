@@ -259,18 +259,42 @@ object WifiScanMath {
         return listOfNotNull(first, second)
     }
 
-    /** 信道图每个频段画多宽（MHz）。 */
-    fun chartRange(band: WifiBand): IntRange = when (band) {
-        WifiBand.GHZ_2_4 -> 2400..2495
-        WifiBand.GHZ_5 -> 5150..5895
-        WifiBand.GHZ_6 -> 5925..7125
-        WifiBand.GHZ_60 -> 57_240..70_200
+    /** 信道图每个频段画哪几段频率（MHz），从低到高。5 GHz 的信道分成三段，中间没有信道。 */
+    fun chartRanges(band: WifiBand): List<IntRange> = when (band) {
+        WifiBand.GHZ_2_4 -> listOf(2400..2495)
+        WifiBand.GHZ_5 -> listOf(5170..5330, 5490..5730, 5735..5895)
+        WifiBand.GHZ_6 -> listOf(5925..7125)
+        WifiBand.GHZ_60 -> listOf(57_240..70_200)
     }
+
+    /**
+     * 频率在信道图上的横向位置（0–1），超出两头的贴边。
+     * 各段按同一个比例画，段和段之间的空档最多占 [CHART_GAP_MHZ] 那么宽，省下的宽度留给有信道的地方。
+     */
+    fun chartPosition(band: WifiBand, frequencyMhz: Int): Float {
+        val ranges = chartRanges(band)
+        var x = 0f
+        var at = 0f
+        ranges.forEachIndexed { i, r ->
+            if (i > 0) {
+                val gap = r.first - ranges[i - 1].last
+                val drawn = minOf(gap, CHART_GAP_MHZ).toFloat()
+                at += drawn * ((frequencyMhz - ranges[i - 1].last) / gap.toFloat()).coerceIn(0f, 1f)
+                x += drawn
+            }
+            at += (frequencyMhz - r.first).coerceIn(0, r.last - r.first)
+            x += r.last - r.first
+        }
+        return at / x
+    }
+
+    /** 信道图上一段空档最多画多宽（MHz）。 */
+    private const val CHART_GAP_MHZ = 16
 
     /** 信道图下面标哪几个信道号。 */
     fun chartTicks(band: WifiBand): List<Int> = when (band) {
         WifiBand.GHZ_2_4 -> listOf(1, 6, 11, 13)
-        WifiBand.GHZ_5 -> listOf(36, 64, 100, 149, 165)
+        WifiBand.GHZ_5 -> listOf(36, 52, 100, 124, 149, 165)
         WifiBand.GHZ_6 -> listOf(1, 65, 129, 193, 233)
         WifiBand.GHZ_60 -> listOf(1, 2, 3, 4, 5, 6)
     }

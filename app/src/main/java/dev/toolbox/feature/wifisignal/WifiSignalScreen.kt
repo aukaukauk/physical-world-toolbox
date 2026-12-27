@@ -433,6 +433,12 @@ private val previewAps = listOf(
     WifiAccessPoint("3c:84:6a:00:00:02", null, -83, 5280, 5280, null, WifiChannelWidth.MHZ_20, WifiGeneration.WIFI_5, WifiApSecurity.WPA_PSK, lastSeenNanos = 95 * SEC),
     WifiAccessPoint("50:d2:f5:00:00:03", "TP-LINK_5G_3B", -66, 5745, 5775, null, WifiChannelWidth.MHZ_80, WifiGeneration.WIFI_6, WifiApSecurity.WPA3_SAE, lastSeenNanos = 40 * SEC),
     WifiAccessPoint("50:d2:f5:00:00:04", "Guest", -78, 5805, 5805, null, WifiChannelWidth.MHZ_40, WifiGeneration.WIFI_5, WifiApSecurity.OPEN, lastSeenNanos = 95 * SEC),
+    WifiAccessPoint("62:11:f5:00:00:05", "Studio", -80, 5220, 5210, null, WifiChannelWidth.MHZ_80, WifiGeneration.WIFI_5, WifiApSecurity.WPA_PSK, lastSeenNanos = 95 * SEC),
+    WifiAccessPoint("62:11:f5:00:00:06", "Reading-Room", -74, 5765, 5775, null, WifiChannelWidth.MHZ_80, WifiGeneration.WIFI_5, WifiApSecurity.WPA_PSK, lastSeenNanos = 95 * SEC),
+    WifiAccessPoint("62:11:f5:00:00:07", "Cafe-Guest", -62, 2412, 2412, null, WifiChannelWidth.MHZ_20, WifiGeneration.WIFI_5, WifiApSecurity.WPA_PSK, lastSeenNanos = 95 * SEC),
+    WifiAccessPoint("62:11:f5:00:00:08", "Printer", -79, 2422, 2422, null, WifiChannelWidth.MHZ_20, WifiGeneration.WIFI_5, WifiApSecurity.WPA_PSK, lastSeenNanos = 95 * SEC),
+    WifiAccessPoint("62:11:f5:00:00:09", "Neighbor", -68, 2462, 2462, null, WifiChannelWidth.MHZ_20, WifiGeneration.WIFI_5, WifiApSecurity.WPA_PSK, lastSeenNanos = 95 * SEC),
+    WifiAccessPoint("62:11:f5:00:00:0a", "Balcony", -76, 2437, 2437, null, WifiChannelWidth.MHZ_20, WifiGeneration.WIFI_5, WifiApSecurity.WPA_PSK, lastSeenNanos = 95 * SEC),
 )
 
 private val previewScan = WifiScanSnapshot(

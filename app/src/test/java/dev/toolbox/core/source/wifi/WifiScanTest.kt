@@ -76,14 +76,34 @@ class WifiScanTest {
     }
 
     @Test
-    fun `every chart tick lies inside its band's chart range`() {
+    fun `every chart tick lies inside one of its band's chart ranges`() {
         WifiBand.entries.forEach { band ->
-            val range = WifiScanMath.chartRange(band)
+            val ranges = WifiScanMath.chartRanges(band)
             WifiScanMath.chartTicks(band).forEach { ch ->
                 val f = WifiScanMath.frequencyOf(band, ch)
-                assertTrue("$band $ch", f != null && f in range)
+                assertTrue("$band $ch", f != null && ranges.any { f in it })
             }
         }
+    }
+
+    @Test
+    fun `chart position runs from edge to edge and shrinks the gaps without channels`() {
+        WifiBand.entries.forEach { band ->
+            val ranges = WifiScanMath.chartRanges(band)
+            assertEquals(0f, WifiScanMath.chartPosition(band, ranges.first().first), 0f)
+            assertEquals(1f, WifiScanMath.chartPosition(band, ranges.last().last), 1e-6f)
+            assertEquals(0f, WifiScanMath.chartPosition(band, ranges.first().first - 50), 0f)
+            assertEquals(1f, WifiScanMath.chartPosition(band, ranges.last().last + 50), 1e-6f)
+            // 频率越高越靠右，同样宽的信道画得一样宽
+            val xs = (ranges.first().first..ranges.last().last).map { WifiScanMath.chartPosition(band, it) }
+            assertTrue(xs.zipWithNext().all { (a, b) -> b > a })
+        }
+        fun width(from: Int, to: Int) =
+            WifiScanMath.chartPosition(WifiBand.GHZ_5, to) - WifiScanMath.chartPosition(WifiBand.GHZ_5, from)
+        assertEquals(width(5170, 5250), width(5735, 5815), 1e-5f)
+        assertEquals(width(5170, 5250), width(5490, 5570), 1e-5f)
+        // 64 和 100 之间 160 MHz 的空档，画得比一个 20 MHz 的信道还窄
+        assertTrue(width(5330, 5490) < width(5170, 5190))
     }
 
     @Test
