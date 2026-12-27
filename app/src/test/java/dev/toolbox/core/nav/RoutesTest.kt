@@ -39,7 +39,7 @@ class RoutesTest {
     @Test
     fun `every tool has its own route`() {
         val routes = ToolId.entries.map { Routes.toolRoute(it) }
-        assertEquals(60, routes.size)
+        assertEquals(61, routes.size)
         assertEquals(routes.size, routes.toSet().size)
         routes.forEach { assertTrue(it, it.startsWith("tool/")) }
     }

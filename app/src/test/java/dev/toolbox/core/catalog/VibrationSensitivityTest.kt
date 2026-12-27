@@ -23,6 +23,8 @@ class VibrationSensitivityTest {
                 ToolId.SEXTANT, ToolId.BLUETOOTH_HID,
                 // 磁力计
                 ToolId.COMPASS,
+                // 厂商私有传感器，一律按会受影响算
+                ToolId.LASER_DISTANCE,
             ),
             sensitive,
         )

@@ -368,9 +368,9 @@ private fun TagFlow(texts: List<String>) {
 
 // ── 预览 ──
 
-/** 一台常见的手机：没有红外、UWB、蓝牙信道探测、Wi-Fi 测距。 */
+/** 一台常见的手机：没有红外、UWB、蓝牙信道探测、Wi-Fi 测距、激光测距。 */
 private val typicalPhone = HardwareInventory.EVERYTHING.present -
-    setOf(Hardware.CONSUMER_IR, Hardware.UWB, Hardware.BLUETOOTH_CS, Hardware.WIFI_RTT)
+    setOf(Hardware.CONSUMER_IR, Hardware.UWB, Hardware.BLUETOOTH_CS, Hardware.WIFI_RTT, Hardware.TOF)
 
 private fun previewReport(present: Set<Hardware> = typicalPhone) = buildCheckupReport(ToolCatalog, present)
 

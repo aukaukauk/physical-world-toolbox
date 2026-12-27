@@ -97,6 +97,13 @@ object ToolCatalog {
             implemented = true,
         ),
         camera(ToolId.FLICKER_DETECTOR, R.string.tool_flicker_detector, R.string.tool_flicker_detector_blurb),
+        // 多数手机没有这颗传感器，放在测量的最后
+        Tool(
+            ToolId.LASER_DISTANCE, R.string.tool_laser_distance, R.string.tool_laser_distance_blurb, LIGHT_COLOR, M,
+            sources = listOf(DataSourceId.VENDOR_SENSORS),
+            requires = listOf(needs(Hardware.TOF)),
+            implemented = true,
+        ),
         // 手电筒模式（CameraManager.setTorchMode）不需要相机权限
         Tool(
             ToolId.FLASHLIGHT, R.string.tool_flashlight, R.string.tool_flashlight_blurb, LIGHT_COLOR, E,
@@ -415,7 +422,7 @@ object ToolCatalog {
                 R.string.section_measure, R.string.section_note_light_measure, R.string.section_measure,
                 listOf(
                     ToolId.LIGHT_METER, ToolId.COLOR_PICKER, ToolId.COLOR_TEMPERATURE, ToolId.EXPOSURE,
-                    ToolId.FLICKER_DETECTOR,
+                    ToolId.FLICKER_DETECTOR, ToolId.LASER_DISTANCE,
                 ),
             ),
             ToolSection(
@@ -587,7 +594,7 @@ object ToolCatalog {
         DataSourceId.WIFI to listOf(ToolId.WIFI_SIGNAL, ToolId.WIFI_RTT),
         DataSourceId.BLUETOOTH to listOf(ToolId.BLE_SCAN),
         DataSourceId.BATTERY to listOf(ToolId.BATTERY),
-        DataSourceId.VENDOR_SENSORS to emptyList(),
+        DataSourceId.VENDOR_SENSORS to listOf(ToolId.LASER_DISTANCE),
     )
 
     /** 数据源页的「用到它的工具」。 */

@@ -48,6 +48,16 @@ class SensorListingTest {
     }
 
     @Test
+    fun `laser distance sensor is found by its exact type name`() {
+        fun inventory(vararg raw: RawSensor) = HardwareInventory(emptySet(), SensorListing.build(raw.toList()))
+        val found = inventory(raw(70_001, "tof", stringType = "xiaomi.sensor.tof"), raw(70_002, "x", stringType = "xiaomi.sensor.sar"))
+        assertEquals("tof", found.tof?.name)
+        // 别家的数组排列不知道，不认
+        assertNull(inventory(raw(70_001, "tof", stringType = "other.sensor.tof")).tof)
+        assertNull(inventory(raw(70_001, "tof", mode = ReportingMode.ONE_SHOT, stringType = "xiaomi.sensor.tof")).tof)
+    }
+
+    @Test
     fun `representative prefers default, then non-wake-up`() {
         // 只有唤醒型是默认实例的类型（显著运动之类）：代表实例取默认的
         val list = SensorListing.build(

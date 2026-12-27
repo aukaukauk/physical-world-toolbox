@@ -38,7 +38,7 @@ class CatalogSearchTest {
 
     @Test
     fun catalogIdsNamesAndAliasesCoverEveryEnum() {
-        assertEquals(60, ToolId.entries.size)
+        assertEquals(61, ToolId.entries.size)
         assertEquals(ToolId.entries.size + DataSourceId.entries.size, entries.size)
         assertEquals(ToolId.entries.map { "tool:${it.name}" }.toSet(), entries.take(ToolCatalog.all.size).map { it.id }.toSet())
         assertEquals(DataSourceId.entries.map { "source:${it.name}" }, entries.drop(ToolCatalog.all.size).map { it.id })
@@ -79,6 +79,7 @@ class CatalogSearchTest {
             "nfc" to "tool:NFC", "hongwai" to "tool:IR_REMOTE", "jibu" to "tool:PEDOMETER",
             "步数" to "tool:PEDOMETER", "gyroscope" to "source:GYROSCOPE", "barometer" to "source:PRESSURE",
             "打字" to "tool:TEXT_BOARD", "dazi" to "tool:TEXT_BOARD", "聋哑" to "tool:TEXT_BOARD", "大字" to "tool:TEXT_BOARD",
+            "激光" to "tool:LASER_DISTANCE", "jgcj" to "tool:LASER_DISTANCE", "tof" to "tool:LASER_DISTANCE",
             "贴屏" to "tool:COLOR_PICKER", "测色" to "tool:COLOR_PICKER",
         )
         val differences = queries.mapNotNull { (query, expected) ->
@@ -141,14 +142,14 @@ class CatalogSearchTest {
     }
 
     @Test
-    fun rangingFindsAllThreeRangingTools() {
+    fun rangingFindsAllRangingTools() {
         val ranging = setOf(
-            "tool:WIFI_RTT", "tool:BLE_CS_RANGING", "tool:AR_MEASURE",
+            "tool:WIFI_RTT", "tool:BLE_CS_RANGING", "tool:AR_MEASURE", "tool:LASER_DISTANCE",
         )
         for (query in listOf("测距", "ceju")) {
             val ids = index.search(query).map { it.entry.id }
             assertEquals(query, ranging, ids.filter { it in ranging }.toSet())
-            // 三个都排在最前面，不被说明里偶然带「测距」的条目挤下去
+            // 都排在最前面，不被说明里偶然带「测距」的条目挤下去
             assertEquals(query, ranging, ids.take(ranging.size).toSet())
         }
     }
