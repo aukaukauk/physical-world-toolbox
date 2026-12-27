@@ -18,34 +18,47 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.emitAll
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 
 /** 调用方先取得 [gattPermissions]。一个实例管理一次前台连接，断开后使用新实例重新发现。 */
 @SuppressLint("MissingPermission")
 @Suppress("DEPRECATION", "OVERRIDE_DEPRECATION")
-class GattClient(context: Context, private val address: String) {
+class GattClient(context: Context, private val address: String) : GattLink {
     private val app = context.applicationContext
     private val guard = Any()
     private val connectMutex = Mutex()
     private val mtuMutex = Mutex()
     private val queue = GattQueue { release(null, "请求超时或取消，连接已释放") }
     private val mutableState = MutableStateFlow<GattConnectionState>(GattConnectionState.Disconnected(null, null))
-    val state: StateFlow<GattConnectionState> = mutableState.asStateFlow()
+    override val state: StateFlow<GattConnectionState> = mutableState.asStateFlow()
 
     private var gatt: BluetoothGatt? = null
     private var closed = false
     private var discovered: List<GattServiceInfo>? = null
     private var negotiatedMtu = 23
     private var mtuReported = false
-    val mtu: Int get() = synchronized(guard) { negotiatedMtu }
+    override val mtu: Int get() = synchronized(guard) { negotiatedMtu }
+
+    private val mutablePhy = MutableStateFlow<GattPhy?>(null)
+    override val phy: StateFlow<GattPhy?> = mutablePhy.asStateFlow()
+    override val phyOptions: List<GattPhy> by lazy {
+        val adapter = adapter()
+        buildList {
+            add(GattPhy.LE_1M)
+            if (runCatching { adapter?.isLe2MPhySupported }.getOrNull() == true) add(GattPhy.LE_2M)
+            if (runCatching { adapter?.isLeCodedPhySupported }.getOrNull() == true) add(GattPhy.CODED)
+        }
+    }
 
     private val subscriptions = GattSubscriptions(::configureSubscription) { failure ->
         release(null, failure.message ?: "停用订阅失败")
     }
     private val cccd = uuid16(0x2902)
 
-    suspend fun connect(): List<GattServiceInfo> = connectMutex.withLock {
+    override suspend fun connect(): List<GattServiceInfo> = connectMutex.withLock {
         synchronized(guard) {
             check(!closed) { "连接已经释放" }
             discovered?.let { return@withLock it }
@@ -55,8 +68,7 @@ class GattClient(context: Context, private val address: String) {
             queue.execute(GattOperation(GattAction.CONNECT), 15000) {
                 synchronized(guard) {
                     check(!closed) { "连接已经释放" }
-                    val adapter = app.getSystemService(BluetoothManager::class.java)?.adapter
-                        ?: throw IOException("设备不支持蓝牙")
+                    val adapter = adapter() ?: throw IOException("设备不支持蓝牙")
                     gatt = adapter.getRemoteDevice(address).connectGatt(app, false, callbacks, BluetoothDevice.TRANSPORT_LE)
                     gatt != null
                 }
@@ -68,7 +80,7 @@ class GattClient(context: Context, private val address: String) {
                 val snapshot = link().services.map { service ->
                     GattServiceInfo(service.uuid, service.type == BluetoothGattService.SERVICE_TYPE_PRIMARY,
                         service.characteristics.map { ch ->
-                            GattCharacteristicInfo(ch.uuid, ch.properties, ch.descriptors.map { it.uuid })
+                            GattCharacteristicInfo(ch.uuid, ch.properties, ch.descriptors.map { it.uuid }, ch.instanceId)
                         })
                 }
                 discovered = snapshot
@@ -81,26 +93,26 @@ class GattClient(context: Context, private val address: String) {
         }
     }
 
-    /**
-     * [timeoutMs]：读加密特征时系统会先弹配对框，回调要等用户配对完才到；页面可给更长的上限。
-     * 超时仍会释放整条连接（见 [GattQueue]）。
-     */
-    suspend fun read(service: UUID, characteristic: UUID, timeoutMs: Long = 5000): ByteArray {
-        val target = Attribute(service, characteristic)
-        return queue.execute(GattOperation(GattAction.READ, target), timeoutMs) {
-            val current = link()
-            val ch = lookup(current, target)
+    override suspend fun read(service: UUID, characteristic: UUID, timeoutMs: Long, instance: Int?): ByteArray {
+        val ch = lookup(link(), service, characteristic, instance)
+        return queue.execute(GattOperation(GattAction.READ, ch.target()), timeoutMs) {
             require(ch.properties and BluetoothGattCharacteristic.PROPERTY_READ != 0) { "特征不支持读取" }
-            current.readCharacteristic(ch)
+            link().readCharacteristic(ch)
         }.value
     }
 
-    suspend fun write(service: UUID, characteristic: UUID, value: ByteArray, withResponse: Boolean, timeoutMs: Long = 5000) {
-        val target = Attribute(service, characteristic)
+    override suspend fun write(
+        service: UUID,
+        characteristic: UUID,
+        value: ByteArray,
+        withResponse: Boolean,
+        timeoutMs: Long,
+        instance: Int?,
+    ) {
+        val ch = lookup(link(), service, characteristic, instance)
         val bytes = value.copyOf()
-        queue.execute(GattOperation(GattAction.WRITE, target), timeoutMs) {
+        queue.execute(GattOperation(GattAction.WRITE, ch.target()), timeoutMs) {
             val current = link()
-            val ch = lookup(current, target)
             val property = if (withResponse) BluetoothGattCharacteristic.PROPERTY_WRITE else BluetoothGattCharacteristic.PROPERTY_WRITE_NO_RESPONSE
             require(ch.properties and property != 0) { "特征不支持所选写入方式" }
             require(bytes.size <= 512 && (withResponse || bytes.size <= mtu - 3)) { "写入数据超过属性或当前 MTU 的容量" }
@@ -115,28 +127,42 @@ class GattClient(context: Context, private val address: String) {
         }
     }
 
-    /** [onActive]：外设确认启用通知 / 指示后调用一次。 */
-    fun notifications(service: UUID, characteristic: UUID, onActive: () -> Unit = {}): Flow<ByteArray> =
-        subscriptions.values(Attribute(service, characteristic), onActive)
+    override fun notifications(service: UUID, characteristic: UUID, instance: Int?, onActive: () -> Unit): Flow<ByteArray> = flow {
+        emitAll(subscriptions.values(lookup(link(), service, characteristic, instance).target(), onActive))
+    }
 
-    /** 读一个描述符的值（例如 0x2901 用户描述、0x2904 显示格式）。 */
-    suspend fun readDescriptor(service: UUID, characteristic: UUID, descriptor: UUID, timeoutMs: Long = 5000): ByteArray {
-        val target = Attribute(service, characteristic)
-        return queue.execute(GattOperation(GattAction.DESCRIPTOR_READ, target, descriptor), timeoutMs) {
-            val current = link()
-            val d = lookup(current, target).descriptors.singleOrNull { it.uuid == descriptor }
-                ?: throw IOException("找不到唯一匹配的描述符")
-            current.readDescriptor(d)
+    override suspend fun readDescriptor(service: UUID, characteristic: UUID, descriptor: UUID, timeoutMs: Long, instance: Int?): ByteArray {
+        val ch = lookup(link(), service, characteristic, instance)
+        return queue.execute(GattOperation(GattAction.DESCRIPTOR_READ, ch.target(), descriptor), timeoutMs) {
+            val d = ch.descriptors.singleOrNull { it.uuid == descriptor } ?: throw IOException("找不到唯一匹配的描述符")
+            link().readDescriptor(d)
         }.value
     }
 
-    /** 读一次当前连接的信号强度（dBm）。走同一个队列，不和其他请求并发。 */
-    suspend fun readRssi(): Int =
+    override suspend fun readRssi(): Int =
         queue.execute(GattOperation(GattAction.RSSI)) { link().readRemoteRssi() }.rssi
+
+    // PHY 不是 GATT 请求，不进队列：对方不理会时也不会因为超时把连接放掉
+    override fun refreshPhy() {
+        synchronized(guard) { gatt }?.let { runCatching { it.readPhy() } }
+    }
+
+    override fun requestPhy(target: GattPhy) {
+        val current = synchronized(guard) { gatt } ?: return
+        runCatching { current.setPreferredPhy(target.mask, target.mask, BluetoothDevice.PHY_OPTION_NO_PREFERRED) }
+    }
+
+    override fun bond(): GattBond = when (runCatching { device()?.bondState }.getOrNull()) {
+        BluetoothDevice.BOND_BONDED -> GattBond.PAIRED
+        BluetoothDevice.BOND_BONDING -> GattBond.PAIRING
+        else -> GattBond.NONE
+    }
+
+    override fun pair(): Boolean = runCatching { device()?.createBond() }.getOrNull() == true
 
     private suspend fun configureSubscription(target: Attribute, enable: Boolean) {
         val current = link()
-        val ch = lookup(current, target)
+        val ch = lookup(current, target.service, target.characteristic, target.instance)
         val bytes = cccdValue(ch.properties, enable)
         val descriptor = ch.getDescriptor(cccd) ?: throw IOException("特征缺少客户端配置描述符")
         var localEnabled = false
@@ -167,7 +193,7 @@ class GattClient(context: Context, private val address: String) {
         if (!enable && !current.setCharacteristicNotification(ch, false)) throw IOException("系统未能停用本地通知")
     }
 
-    suspend fun requestMtu(mtu: Int): Int = mtuMutex.withLock {
+    override suspend fun requestMtu(mtu: Int): Int = mtuMutex.withLock {
         require(mtu in 23..517) { "MTU 必须在 23 到 517 之间" }
         synchronized(guard) {
             check(discovered != null) { "尚未连接并发现服务" }
@@ -177,15 +203,20 @@ class GattClient(context: Context, private val address: String) {
         queue.execute(GattOperation(GattAction.MTU)) { link().requestMtu(mtu) }.mtu
     }
 
-    fun close() = release(null, "连接已关闭")
+    override fun close() = release(null, "连接已关闭")
 
     private fun link(): BluetoothGatt = synchronized(guard) { gatt ?: throw IOException("蓝牙连接不可用") }
 
-    private fun lookup(current: BluetoothGatt, target: Attribute): BluetoothGattCharacteristic {
+    private fun adapter() = app.getSystemService(BluetoothManager::class.java)?.adapter
+
+    private fun device(): BluetoothDevice? = adapter()?.getRemoteDevice(address)
+
+    private fun lookup(current: BluetoothGatt, service: UUID, characteristic: UUID, instance: Int?): BluetoothGattCharacteristic {
         synchronized(guard) { check(discovered != null && current === gatt) { "尚未连接并发现服务" } }
-        // 对于重复实例，两个 UUID 无法唯一定位，避免误写另一个实例。
-        return current.services.filter { it.uuid == target.service }.flatMap { it.characteristics }
-            .singleOrNull { it.uuid == target.characteristic } ?: throw IOException("找不到唯一匹配的特征")
+        // 重复的 UUID 靠实例号分；没给实例号时两个 UUID 无法唯一定位，避免误写另一个。
+        return current.services.filter { it.uuid == service }.flatMap { it.characteristics }
+            .singleOrNull { it.uuid == characteristic && (instance == null || it.instanceId == instance) }
+            ?: throw IOException("找不到唯一匹配的特征")
     }
 
     private fun release(status: Int?, reason: String) {
@@ -211,7 +242,7 @@ class GattClient(context: Context, private val address: String) {
     }
 
     private fun active(current: BluetoothGatt) = synchronized(guard) { !closed && gatt === current }
-    private fun BluetoothGattCharacteristic.target() = Attribute(service.uuid, uuid)
+    private fun BluetoothGattCharacteristic.target() = Attribute(service.uuid, uuid, instanceId)
 
     private fun changed(current: BluetoothGatt, ch: BluetoothGattCharacteristic, value: ByteArray) {
         if (active(current)) subscriptions.changed(ch.target(), value)
@@ -229,6 +260,12 @@ class GattClient(context: Context, private val address: String) {
 
         override fun onServicesDiscovered(gatt: BluetoothGatt, status: Int) {
             if (active(gatt)) queue.complete(GattOperation(GattAction.DISCOVER), GattReply(status))
+        }
+
+        override fun onPhyRead(gatt: BluetoothGatt, txPhy: Int, rxPhy: Int, status: Int) = onPhyUpdate(gatt, txPhy, rxPhy, status)
+
+        override fun onPhyUpdate(gatt: BluetoothGatt, txPhy: Int, rxPhy: Int, status: Int) {
+            if (active(gatt) && status == 0) mutablePhy.value = GattPhy.of(rxPhy)
         }
 
         override fun onServiceChanged(gatt: BluetoothGatt) {

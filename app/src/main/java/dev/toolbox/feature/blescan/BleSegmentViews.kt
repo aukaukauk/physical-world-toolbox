@@ -12,11 +12,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -25,10 +20,8 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import dev.toolbox.R
 import dev.toolbox.ui.components.NumericText
-import dev.toolbox.ui.components.SecondaryActionButton
 import dev.toolbox.ui.components.SignalList
 import dev.toolbox.ui.theme.ToolboxTheme
-import kotlinx.coroutines.delay
 
 /** 广播里的每一段一行：是什么、读得出的内容、数据的字节。什么也没发的设备只有一句话。 */
 @Composable
@@ -69,29 +62,6 @@ private fun SegmentRow(item: SegmentItem) {
         if (item.type != null) NumericText(item.type, style = typography.numericLabel, color = colors.inkSecondary, autoShrink = false)
     }
 }
-
-/** 「复制数据」：把每一段的字节放进剪贴板，两秒内写「已复制」。什么也没发的设备不能点。 */
-@Composable
-internal fun CopySegmentsButton(items: List<SegmentItem>, onCopy: (String) -> Unit) {
-    var copied by remember { mutableStateOf(false) }
-    LaunchedEffect(copied) {
-        if (copied) {
-            delay(COPIED_MILLIS)
-            copied = false
-        }
-    }
-    SecondaryActionButton(
-        text = stringResource(if (copied) R.string.blescan_copied else R.string.blescan_copy),
-        onClick = {
-            onCopy(segmentsText(items))
-            copied = true
-        },
-        enabled = items.isNotEmpty(),
-    )
-}
-
-/** 「已复制」留多久。 */
-private const val COPIED_MILLIS = 2_000L
 
 @StringRes
 internal fun segmentRes(kind: SegmentKind): Int = when (kind) {

@@ -1,0 +1,57 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 蓝牙扫描「模拟」这一档的文案。资源名用 blesim_ 前缀。 -->
+<resources>
+    <string name="blesim_tab">模拟</string>
+    <string name="blesim_heart">心率</string>
+    <string name="blesim_battery">电量</string>
+    <string name="blesim_climate">温湿度</string>
+    <string name="blesim_custom">自定义</string>
+    <string name="blesim_unit_heart">次/分</string>
+    <string name="blesim_unit_percent">%</string>
+    <string name="blesim_unit_celsius">°C</string>
+    <string name="blesim_value">数值</string>
+    <string name="blesim_temperature">温度</string>
+    <string name="blesim_humidity">湿度 %1$d%%</string>
+    <string name="blesim_start">开始模拟</string>
+    <string name="blesim_stop">停止模拟</string>
+    <string name="blesim_edit">编辑</string>
+    <string name="blesim_add">添加特征</string>
+
+    <string name="blesim_name">广播手机名称</string>
+    <string name="blesim_on">开</string>
+    <string name="blesim_off">关</string>
+    <string name="blesim_connected">已连接</string>
+    <string name="blesim_devices">%1$d\u00A0台</string>
+    <string name="blesim_reads">读取</string>
+    <string name="blesim_writes">写入</string>
+    <string name="blesim_times">%1$d\u00A0次</string>
+    <string name="blesim_copied">广播照 %1$s</string>
+    <string name="blesim_copied_drop">取消</string>
+    <string name="blesim_unnamed">未命名设备</string>
+    <string name="blesim_panel_description">正在模拟的值：%1$s</string>
+
+    <!-- 主读数区的一句话，最多六个字 -->
+    <string name="blesim_no_characteristic">没有特征</string>
+    <string name="blesim_empty_value">空</string>
+    <string name="blesim_failed_large">广播太长</string>
+    <string name="blesim_failed_many">广播已占满</string>
+    <string name="blesim_failed_internal">没能开始</string>
+    <string name="blesim_failed_unsupported">不支持模拟</string>
+    <string name="blesim_failed_permission">没有权限</string>
+
+    <!-- 编辑特征 -->
+    <string name="blesim_editor">特征</string>
+    <string name="blesim_service">服务</string>
+    <string name="blesim_characteristic">特征</string>
+    <string name="blesim_uuid_hint">FFF0 或完整 UUID</string>
+    <string name="blesim_uuid_bad">UUID 是 4\u00A0位或 32\u00A0位十六进制</string>
+    <string name="blesim_no_property">读、写、通知至少选一个</string>
+    <string name="blesim_save">保存</string>
+    <string name="blesim_delete">删除</string>
+
+    <!-- 说明卡 -->
+    <string name="blesim_info_what">让这部手机装成一台低功耗蓝牙设备，别的手机或电脑能搜到它、连上来读数、写入和订阅。心率和温湿度每秒发一次，电量和自定义的值变了才\u2060发。</string>
+    <string name="blesim_info_usage">在另一台设备上打开蓝牙扫描或对应的应用，找到它再连接。广播里默认没有名称，要好认就打开「广播手机\u2060名称」。</string>
+    <string name="blesim_info_copy">照着一台设备的广播发时，它的名称和地址抄不过来，放不下的内容会省掉；连上来看到的仍是这里的\u2060特征。</string>
+    <string name="blesim_info_limit">离开这一页、换到别的档或者退到后台就停。手机的地址是随机的，每次开始都会\u2060换。</string>
+</resources>

@@ -38,6 +38,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -61,8 +62,15 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.repeatOnLifecycle
 import dev.toolbox.R
 import dev.toolbox.core.appViewModel
+import dev.toolbox.core.bleperipheral.BleAdvertiser
+import dev.toolbox.core.bleperipheral.BleGattHost
+import dev.toolbox.core.bleperipheral.HostStats
 import dev.toolbox.core.bleperipheral.bluetoothAdapter
 import dev.toolbox.core.bleperipheral.openBluetoothSettings
 import dev.toolbox.core.bleperipheral.peripheralPermissionReady
@@ -77,7 +85,9 @@ import dev.toolbox.core.permission.PermissionUiState
 import dev.toolbox.core.permission.nearbyDevicesNeedLocation
 import dev.toolbox.core.permission.rememberPermissionGate
 import dev.toolbox.core.source.bluetooth.BleAdData
+import dev.toolbox.core.source.bluetooth.BleBytes
 import dev.toolbox.core.source.bluetooth.BleDevice
+import dev.toolbox.core.source.bluetooth.BlePacket
 import dev.toolbox.core.source.bluetooth.BleScanSnapshot
 import dev.toolbox.core.source.bluetooth.BleScanState
 import dev.toolbox.core.source.bluetooth.macTail
@@ -89,6 +99,19 @@ import dev.toolbox.feature.blescan.classic.DeviceIcons
 import dev.toolbox.feature.blescan.classic.PairableDetail
 import dev.toolbox.feature.blescan.classic.PairableList
 import dev.toolbox.feature.blescan.classic.SystemBtClassicLink
+import dev.toolbox.feature.blescan.sim.CopiedAdvert
+import dev.toolbox.feature.blescan.sim.PreferencesSimStore
+import dev.toolbox.feature.blescan.sim.SimActions
+import dev.toolbox.feature.blescan.sim.SimConfig
+import dev.toolbox.feature.blescan.sim.SimContent
+import dev.toolbox.feature.blescan.sim.SimEditorSheet
+import dev.toolbox.feature.blescan.sim.SimGraphic
+import dev.toolbox.feature.blescan.sim.SimKind
+import dev.toolbox.feature.blescan.sim.SimPhase
+import dev.toolbox.feature.blescan.sim.SimUiState
+import dev.toolbox.feature.blescan.sim.SimViewModel
+import dev.toolbox.feature.blescan.sim.simInfo
+import dev.toolbox.feature.blescan.sim.simPanel
 import dev.toolbox.feature.blescan.translate.BleKindGroup
 import dev.toolbox.ui.color
 import dev.toolbox.ui.components.ChartLines
@@ -123,12 +146,15 @@ import dev.toolbox.ui.components.ToolSheet
 import dev.toolbox.ui.components.pressable
 import dev.toolbox.ui.components.rememberLastNonNull
 import dev.toolbox.ui.components.rememberRowMotion
+import dev.toolbox.ui.haptics.ToggleHaptic
 import dev.toolbox.ui.theme.ToolboxDimens
 import dev.toolbox.ui.theme.ToolboxMotion
 import dev.toolbox.ui.theme.ToolboxTheme
 import dev.toolbox.ui.theme.collectAsStateWhenSettled
 import java.util.Locale
 import kotlin.math.roundToInt
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 /**
  * 蓝牙扫描入口。签名固定，导航图直接调用。
@@ -146,20 +172,65 @@ fun BleScanRoute(nav: AppNavigator) {
         val present = c.hardware.has(Hardware.BLUETOOTH_CLASSIC) && bluetoothAdapter(app) != null
         BtClassicViewModel(if (present) SystemBtClassicLink(app) { bluetoothAdapter(app) } else null)
     }
+    val simVm = appViewModel { c ->
+        val app = context.applicationContext
+        SimViewModel(
+            host = BleGattHost(app),
+            advertiser = BleAdvertiser({ bluetoothAdapter(app) }),
+            store = PreferencesSimStore(app),
+            present = c.hardware.has(Hardware.BLUETOOTH_LE) && bluetoothAdapter(app) != null,
+            bluetoothOn = { bluetoothAdapter(app)?.isEnabled == true },
+        )
+    }
     var tab by rememberSaveable { mutableStateOf(BleTab.AROUND) }
     // 页面展开完才收集，扫描也就那时才开始
     val state by vm.state.collectAsStateWhenSettled()
     val pair by pairVm.state.collectAsStateWhenSettled()
     val gate = rememberPermissionGate(AppPermission.NEARBY_DEVICES)
     val connectGate = rememberPermissionGate(AppPermission.BLUETOOTH_CONNECT)
+    val simGate = rememberPermissionGate(AppPermission.BLUETOOTH_PERIPHERAL)
+    val sim by simVm.state.collectAsStateWithLifecycle()
     val scanReady = gate.state.isReady
     val connectReady = peripheralPermissionReady(connectGate.state)
     LaunchedEffect(scanReady) { vm.setActive(scanReady) }
     LaunchedEffect(tab) { vm.setShown(tab == BleTab.AROUND) }
     LaunchedEffect(scanReady, connectReady) { pairVm.setPermissions(scan = scanReady, connect = connectReady) }
-    KeepScreenOn(pair.running)
+    val simReady = peripheralPermissionReady(simGate.state)
+    // 点「开始模拟」时没有权限先去问，给了接着开始
+    var startWhenReady by remember { mutableStateOf(false) }
+    LaunchedEffect(simReady) {
+        simVm.setPermission(simReady)
+        if (simReady && startWhenReady && tab == BleTab.SIMULATE) simVm.toggle()
+        startWhenReady = false
+    }
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    LaunchedEffect(tab, lifecycle) {
+        if (tab != BleTab.SIMULATE) return@LaunchedEffect
+        lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            // 换到别的档、退到后台、离开页面都停
+            try {
+                while (true) {
+                    simVm.tick()
+                    delay(SIM_TICK_MILLIS)
+                }
+            } finally {
+                simVm.stop()
+            }
+        }
+    }
+    KeepScreenOn(pair.running || sim.running)
+    ToggleHaptic(sim.phase == SimPhase.ON, "blesim")
+    val scope = rememberCoroutineScope()
+    val packetTitle = stringResource(R.string.blescan_packets)
+    val packetHeader = stringResource(R.string.blescan_packet_header)
+    val chooser = stringResource(R.string.blelink_export)
+    var exportFailed by remember { mutableStateOf(false) }
     // 详情模式下返回键先回到列表
-    val inDetail = if (tab == BleTab.AROUND) state.detail != null else pair.detail != null
+    val inDetail = when (tab) {
+        BleTab.AROUND -> state.detail != null
+        BleTab.PAIRABLE -> pair.detail != null
+        BleTab.SIMULATE -> false
+    }
     val closeDetail = { if (tab == BleTab.AROUND) vm.select(null) else pairVm.select(null) }
     BackHandler(enabled = inDetail) { closeDetail() }
     BleScanScreen(
@@ -184,6 +255,18 @@ fun BleScanRoute(nav: AppNavigator) {
                 tab = it
                 if (it == BleTab.PAIRABLE) pairVm.start() else pairVm.stop()
             },
+            onConnect = { nav.openBleLink(it.address, it.name) },
+            onSimulate = { device ->
+                device.advertising?.let { simVm.copyAdvert(CopiedAdvert(device.name, it)) }
+                vm.select(null)
+                tab = BleTab.SIMULATE
+            },
+            onExportPackets = { device ->
+                val csv = packetCsv(vm.packets(device.address), packetHeader)
+                scope.launch {
+                    exportFailed = !shareTextFile(context, listOfNotNull(packetTitle, device.name).joinToString(" "), "csv", "text/csv", chooser, csv)
+                }
+            },
         ),
         tab = tab,
         pair = pair,
@@ -193,8 +276,33 @@ fun BleScanRoute(nav: AppNavigator) {
             onConnectPermission = connectGate::performNextAction,
             onFetchServices = pairVm::fetchServices,
         ),
+        sim = sim,
+        simActions = SimActions(
+            onToggle = {
+                if (simReady) {
+                    simVm.toggle()
+                } else {
+                    startWhenReady = true
+                    simGate.performNextAction()
+                }
+            },
+            onKind = simVm::setKind,
+            onHeart = simVm::stepHeart,
+            onBattery = simVm::stepBattery,
+            onTemperature = simVm::stepTemperature,
+            onHumidity = simVm::stepHumidity,
+            onWithName = simVm::setWithName,
+            onSelect = simVm::select,
+            onSave = simVm::save,
+            onDelete = simVm::delete,
+            onDropCopy = { simVm.copyAdvert(null) },
+        ),
+        packets = vm::packets,
+        exportFailed = exportFailed,
     )
 }
+
+private const val SIM_TICK_MILLIS = 1_000L
 
 /** 页面上的操作。 */
 class BleScanActions(
@@ -217,17 +325,24 @@ class BleScanActions(
     /** 用蓝牙寻物找这台设备（完整地址）。 */
     val onOpenFinder: (String) -> Unit = {},
     val onTab: (BleTab) -> Unit = {},
+    /** 连接这台设备，看它的服务和特征。 */
+    val onConnect: (BleDevice) -> Unit = {},
+    /** 照着这台设备的广播模拟。 */
+    val onSimulate: (BleDevice) -> Unit = {},
+    /** 把这台设备收到过的包导出成表格。 */
+    val onExportPackets: (BleDevice) -> Unit = {},
 )
 
 /**
  * 蓝牙扫描页面（无状态）。
  *
- * 列表模式：主读数区是台数，下面两档切换，再下面是设备表（点一行进详情）。
+ * 列表模式：主读数区是台数，下面几档切换，再下面是设备表（点一行进详情）。
  * 「周围设备」每台画一根信号柱，搜索、种类、排序、信号门槛收在「筛选」卡片里；
- * 「可配对」每台画一个剪影（只是配对过、不在附近的颜色浅）。本机没有经典蓝牙时没有这排切换。
+ * 「可配对」每台画一个剪影（只是配对过、不在附近的颜色浅），本机没有经典蓝牙时没有这一档；
+ * 「模拟」时主读数区是手机正在当的那台设备的值。
  * 没有名称、也认不出是什么的设备收在设备表最下面一行，点一下展开。
  * 详情模式：主读数区是这台设备的信号和它是谁；下面是认出来的读数、逐段列出的广播内容、四格广播参数、
- * 最近 60 秒的信号、去蓝牙寻物的按钮。顶栏返回和系统返回键先回到列表。
+ * 最近 60 秒的信号；主按钮是「连接」，蓝牙寻物、收包记录、照着模拟在「更多」里。顶栏返回和系统返回键先回到列表。
  * 没有权限时读数区换成权限提示；蓝牙关着时说一句原因、给「打开蓝牙设置」。设备的完整地址不上屏，只显示末两段。
  * 页面上不放状态角标和说明条：扫描开没开看底部按钮，参照和限制在说明卡里。
  */
@@ -239,12 +354,22 @@ fun BleScanScreen(
     tab: BleTab = BleTab.AROUND,
     pair: BtClassicUiState = BtClassicUiState(),
     pairActions: BtClassicActions = BtClassicActions(),
+    sim: SimUiState = SimUiState(),
+    simActions: SimActions = SimActions(),
+    packets: (String) -> List<BlePacket> = { emptyList() },
+    exportFailed: Boolean = false,
+    initialMore: Boolean = false,
+    initialPackets: Boolean = false,
+    initialEditor: Int? = null,
 ) {
     var showInfo by rememberSaveable { mutableStateOf(false) }
     var showFilter by rememberSaveable { mutableStateOf(false) }
+    var showMore by rememberSaveable { mutableStateOf(initialMore) }
+    // 正在编辑第几个自定义特征；等于个数时是新加一个
+    var editing by rememberSaveable { mutableStateOf(initialEditor) }
     val category = Category.WIRELESS.color
     val colors = ToolboxTheme.colors
-    val body = bodyKind(state, permission, tab, pair)
+    val body = bodyKind(state, permission, tab, pair, sim)
     ToolScaffold(
         title = stringResource(R.string.tool_ble_scan),
         onBack = actions.onBack,
@@ -253,17 +378,42 @@ fun BleScanScreen(
         infoContentDescription = stringResource(R.string.blescan_show_info),
         sectionGap = ToolboxDimens.SectionGapCompact,
         bottomBar = {
-            BottomActions(state, permission, actions, tab, pair, pairActions, body) { showFilter = true }
+            BottomActions(
+                state, permission, actions, tab, pair, pairActions, sim, simActions, body,
+                onFilter = { showFilter = true },
+                onMore = { showMore = true },
+                onEdit = { editing = sim.selected },
+            )
         },
         overlay = {
             FilterSheet(visible = showFilter && body == BodyKind.LIST && tab == BleTab.AROUND, state = state, actions = actions, onDismiss = { showFilter = false })
+            DeviceSheet(
+                visible = showMore && body == BodyKind.DETAIL,
+                detail = rememberLastNonNull(state.detail),
+                running = state.running,
+                exportFailed = exportFailed,
+                packets = packets,
+                actions = actions,
+                onDismiss = { showMore = false },
+                initialPackets = initialPackets,
+            )
+            SimEditorSheet(
+                index = editing.takeIf { body == BodyKind.LIST && tab == BleTab.SIMULATE },
+                custom = sim.config.custom,
+                actions = simActions,
+                onDismiss = { editing = null },
+            )
             InfoSheet(
                 visible = showInfo,
                 onDismiss = { showInfo = false },
                 accentColor = category.container,
                 title = stringResource(R.string.blescan_info_title),
                 closeContentDescription = stringResource(R.string.blescan_close_info),
-                rows = if (tab == BleTab.AROUND) aroundInfo() else pairableInfo(),
+                rows = when (tab) {
+                    BleTab.AROUND -> aroundInfo()
+                    BleTab.PAIRABLE -> pairableInfo()
+                    BleTab.SIMULATE -> simInfo()
+                },
             )
         },
     ) {
@@ -299,7 +449,13 @@ fun BleScanScreen(
                     )
                     BodyKind.BLUETOOTH_OFF -> MessagePanel(
                         // 「可配对」要用户点了才开始，不说会自动扫描
-                        stringResource(if (tab == BleTab.AROUND) R.string.blescan_off_text else R.string.btclassic_off_text),
+                        stringResource(
+                            when (tab) {
+                                BleTab.AROUND -> R.string.blescan_off_text
+                                BleTab.PAIRABLE -> R.string.btclassic_off_text
+                                BleTab.SIMULATE -> R.string.blelink_off
+                            },
+                        ),
                     ) {
                         PrimaryActionButton(
                             text = stringResource(R.string.blescan_open_settings),
@@ -310,9 +466,9 @@ fun BleScanScreen(
                     // 下面两种权限闸门一般先拦住了；数据源每秒自己再查一遍，防中途变化
                     BodyKind.LOCATION_OFF -> MessagePanel(stringResource(R.string.blescan_location_off))
                     BodyKind.NO_PERMISSION -> MessagePanel(stringResource(R.string.blescan_no_permission))
-                    BodyKind.DETAIL -> shownDetail?.let { DetailContent(it, actions.onOpenFinder) }
+                    BodyKind.DETAIL -> shownDetail?.let { DetailContent(it) }
                     BodyKind.PAIR_DETAIL -> shownPair?.let { PairableDetail(it) }
-                    BodyKind.LIST -> ListContent(state, actions, tab, pair, pairActions, returnTo) { returnTo = null }
+                    BodyKind.LIST -> ListContent(state, actions, tab, pair, pairActions, sim, simActions, returnTo, onAdd = { editing = sim.config.custom.size }) { returnTo = null }
                 }
             }
         }
@@ -343,8 +499,8 @@ private fun pairableInfo(): List<InfoSheetRow> = listOf(
 )
 
 /**
- * 底部按钮。主按钮是当前这一档的扫描开关。
- * 次按钮：「周围设备」的列表是「筛选」，详情是「复制数据」，其余是「原始数据」；「可配对」没有连接权限时是「显示已配对」（去申请），
+ * 底部按钮。主按钮是当前这一档的开关；在能连接的设备的详情里是「连接」。
+ * 次按钮：「周围设备」的列表是「筛选」，详情是「更多」，其余是「原始数据」；「模拟」选了自定义时是「编辑」；「可配对」没有连接权限时是「显示已配对」（去申请），
  * 有权限、开着详情时是「查询服务」，其余时候没有。
  */
 @Composable
@@ -355,27 +511,53 @@ private fun BottomActions(
     tab: BleTab,
     pair: BtClassicUiState,
     pairActions: BtClassicActions,
+    sim: SimUiState,
+    simActions: SimActions,
     body: BodyKind,
     onFilter: () -> Unit,
+    onMore: () -> Unit,
+    onEdit: () -> Unit,
 ) {
     val around = tab == BleTab.AROUND
+    val simulate = tab == BleTab.SIMULATE
     val ready = state.present && permission.isReady
     val browsing = body == BodyKind.LIST || body.isDetail
+    val connectable = state.detail?.device?.takeIf { body == BodyKind.DETAIL && it.connectable }
     ToolActionRow(
         primary = {
             PrimaryActionButton(
                 text = stringResource(
                     when {
+                        connectable != null -> R.string.blescan_connect
                         around -> if (state.running) R.string.blescan_stop else R.string.blescan_resume
+                        simulate -> if (sim.running) R.string.blesim_stop else R.string.blesim_start
                         else -> if (pair.running) R.string.btclassic_stop else R.string.btclassic_start
                     },
                 ),
-                onClick = if (around) actions.onToggleRunning else pairActions.onToggle,
+                onClick = {
+                    when {
+                        connectable != null -> actions.onConnect(connectable)
+                        around -> actions.onToggleRunning()
+                        simulate -> simActions.onToggle()
+                        else -> pairActions.onToggle()
+                    }
+                },
                 modifier = Modifier.fillMaxWidth(),
-                active = if (around) state.running && ready else pair.running,
+                active = when {
+                    connectable != null -> false
+                    around -> state.running && ready
+                    simulate -> sim.running
+                    else -> pair.running
+                },
                 activeContainerColor = Category.WIRELESS.color.container,
                 activeContentColor = ToolboxTheme.colors.ink,
-                enabled = if (around) ready && state.canToggle else browsing,
+                enabled = when {
+                    connectable != null -> true
+                    around -> ready && state.canToggle
+                    // 一个特征也没有时没有东西可模拟
+                    simulate -> browsing && (sim.running || sim.config.kind != SimKind.CUSTOM || sim.config.custom.isNotEmpty())
+                    else -> browsing
+                },
             )
         },
         secondary = when {
@@ -385,8 +567,11 @@ private fun BottomActions(
                     onClick = onFilter,
                 )
             })
-            around && body == BodyKind.DETAIL -> ({ CopySegmentsButton(state.detail?.segments.orEmpty(), actions.onCopy) })
+            around && body == BodyKind.DETAIL -> ({ SecondaryActionButton(stringResource(R.string.blescan_more), onClick = onMore) })
             around -> ({ SecondaryActionButton(stringResource(R.string.blescan_raw), onClick = actions.onRawData) })
+            simulate && browsing && sim.config.kind == SimKind.CUSTOM && sim.selectedCharacteristic != null ->
+                ({ SecondaryActionButton(stringResource(R.string.blesim_edit), onClick = onEdit) })
+            simulate -> null
             browsing && !pair.connect ->
                 ({ SecondaryActionButton(stringResource(R.string.btclassic_bonded_entry), onClick = pairActions.onConnectPermission) })
             body == BodyKind.PAIR_DETAIL ->
@@ -403,9 +588,10 @@ private enum class BodyKind {
     val isDetail: Boolean get() = this == DETAIL || this == PAIR_DETAIL
 }
 
-private fun bodyKind(state: BleScanUiState, permission: PermissionUiState, tab: BleTab, pair: BtClassicUiState): BodyKind = when {
+private fun bodyKind(state: BleScanUiState, permission: PermissionUiState, tab: BleTab, pair: BtClassicUiState, sim: SimUiState): BodyKind = when {
     !state.present -> BodyKind.ABSENT
     !permission.isReady -> BodyKind.PERMISSION
+    tab == BleTab.SIMULATE -> if (sim.bluetoothOn) BodyKind.LIST else BodyKind.BLUETOOTH_OFF
     tab == BleTab.PAIRABLE -> when {
         !pair.bluetoothOn -> BodyKind.BLUETOOTH_OFF
         pair.detail != null -> BodyKind.PAIR_DETAIL
@@ -440,7 +626,7 @@ private const val DRILL_SHIFT_DIVISOR = 10
 
 /** 主读数区位置上的一句说明（本机没有蓝牙、蓝牙关着、被拦住），可以带一个按钮。 */
 @Composable
-private fun MessagePanel(text: String, action: (@Composable () -> Unit)? = null) {
+internal fun MessagePanel(text: String, action: (@Composable () -> Unit)? = null) {
     val category = Category.WIRELESS.color
     InstrumentPanel(containerColor = category.container, verticalArrangement = Arrangement.spacedBy(18.dp)) {
         Text(text, style = ToolboxTheme.typography.cardTitle, color = ToolboxTheme.colors.ink, modifier = Modifier.padding(top = 2.dp))
@@ -462,24 +648,35 @@ private fun ListContent(
     tab: BleTab,
     pair: BtClassicUiState,
     pairActions: BtClassicActions,
+    sim: SimUiState,
+    simActions: SimActions,
     returnTo: String?,
+    onAdd: () -> Unit,
     onReturned: () -> Unit,
 ) {
     val motion = ToolboxTheme.motion
-    CountPanel(state, tab, pair)
-    if (pair.present) {
-        SegmentedToggle(
-            labels = listOf(stringResource(R.string.blescan_tab_around), stringResource(R.string.blescan_tab_pairable)),
-            selectedIndex = tab.ordinal,
-            onSelect = { actions.onTab(BleTab.entries[it]) },
-            modifier = Modifier.fillMaxWidth(),
-        )
-    }
+    CountPanel(state, tab, pair, sim)
+    val tabs = BleTab.entries.filter { it != BleTab.PAIRABLE || pair.present }
+    SegmentedToggle(
+        labels = tabs.map {
+            stringResource(
+                when (it) {
+                    BleTab.AROUND -> R.string.blescan_tab_around
+                    BleTab.PAIRABLE -> R.string.blescan_tab_pairable
+                    BleTab.SIMULATE -> R.string.blesim_tab
+                },
+            )
+        },
+        selectedIndex = tabs.indexOf(tab).coerceAtLeast(0),
+        onSelect = { actions.onTab(tabs[it]) },
+        modifier = Modifier.fillMaxWidth(),
+    )
     AnimatedContent(targetState = tab, transitionSpec = { motion.contentSwap() }, label = "ble-list") { shown ->
         SwapPane(ToolboxDimens.SectionGapCompact) {
             when (shown) {
                 BleTab.AROUND -> DeviceCard(state, actions, returnTo)
                 BleTab.PAIRABLE -> PairableList(pair.rows, pairActions.onSelect)
+                BleTab.SIMULATE -> SimContent(sim, simActions, onAdd)
             }
         }
     }
@@ -496,28 +693,34 @@ private fun hasCount(state: BleScanUiState): Boolean = state.scan == BleScanStat
 
 /** 主读数区：附近的台数（筛选过时是符合的台数），下面是一台一根的信号柱，或者一台一个的剪影。 */
 @Composable
-private fun CountPanel(state: BleScanUiState, tab: BleTab, pair: BtClassicUiState) {
+private fun CountPanel(state: BleScanUiState, tab: BleTab, pair: BtClassicUiState, sim: SimUiState) {
     val motion = ToolboxTheme.motion
-    val around = tab == BleTab.AROUND
-    val count = when {
-        around -> state.matched.toString().takeIf { hasCount(state) }
-        else -> pair.nearby.toString().takeIf { pair.counted }
+    val simPanel = if (tab == BleTab.SIMULATE) simPanel(sim) else null
+    val value = when (tab) {
+        BleTab.AROUND -> state.matched.toString().takeIf { hasCount(state) }
+        BleTab.PAIRABLE -> pair.nearby.toString().takeIf { pair.counted }
+        BleTab.SIMULATE -> simPanel?.number
     }
-    val failed = stringResource(R.string.btclassic_failed_text).takeIf { !around && pair.failed }
+    val sentence = if (tab == BleTab.PAIRABLE && pair.failed) stringResource(R.string.btclassic_failed_text) else simPanel?.sentence
     GraphicPanel(
         containerColor = Category.WIRELESS.color.container,
-        value = count,
-        unit = stringResource(R.string.blescan_unit_devices),
-        description = failed ?: stringResource(
-            if (around) R.string.blescan_count_description else R.string.btclassic_count_description,
-            count ?: stringResource(R.string.value_missing),
-        ),
-        sentence = failed,
+        value = value,
+        unit = simPanel?.unit ?: stringResource(R.string.blescan_unit_devices),
+        description = when {
+            simPanel != null -> stringResource(R.string.blesim_panel_description, sentence ?: (value.orEmpty() + simPanel.unit))
+            sentence != null -> sentence
+            else -> stringResource(
+                if (tab == BleTab.AROUND) R.string.blescan_count_description else R.string.btclassic_count_description,
+                value ?: stringResource(R.string.value_missing),
+            )
+        },
+        sentence = sentence,
     ) {
         AnimatedContent(targetState = tab, transitionSpec = { motion.contentSwap() }, label = "ble-graphic") { shown ->
             when (shown) {
                 BleTab.AROUND -> SignalColumns(state.levels)
                 BleTab.PAIRABLE -> DeviceIcons(pair.icons)
+                BleTab.SIMULATE -> SimGraphic(sim)
             }
         }
     }
@@ -768,23 +971,12 @@ private fun DeviceRow(row: BleRow, bringIntoView: Boolean, onClick: () -> Unit) 
 // ── 详情模式 ──
 
 @Composable
-private fun DetailContent(detail: BleDetail, onOpenFinder: (String) -> Unit) {
+private fun DetailContent(detail: BleDetail) {
     DetailPanel(detail)
     TranslationCard(detail.translations)
     SegmentCard(detail.segments)
     FactTiles(detail)
     HistoryCard(detail)
-    FinderEntry(detail.device, onOpenFinder)
-}
-
-/** 去蓝牙寻物：带着这台设备的地址直接开始找。 */
-@Composable
-private fun FinderEntry(device: BleDevice, onOpenFinder: (String) -> Unit) {
-    SecondaryActionButton(
-        text = stringResource(R.string.blefinder_entry_button),
-        onClick = { onOpenFinder(device.address) },
-        modifier = Modifier.fillMaxWidth(),
-    )
 }
 
 /** 主读数区：这台设备的信号，下面一行是它是谁（名称、地址尾、认出来的是什么）。收不到了读数是「—」。 */
@@ -1056,6 +1248,60 @@ private fun BleNoBroadcastPreview() = BlePreview(
 private fun BleStoppedPreview() = BlePreview(
     previewTracker().state(true, BleControls(running = false, filter = BleFilter(minRssiDbm = -70)), naturalOrder()),
 )
+
+@Composable
+private fun SimPreview(sim: SimUiState, editor: Int? = null) = ToolboxTheme(reducedMotion = true) {
+    BleScanScreen(
+        previewTracker().state(true, BleControls(), naturalOrder()),
+        granted,
+        BleScanActions(),
+        tab = BleTab.SIMULATE,
+        pair = BtClassicUiState(present = true),
+        sim = sim,
+        initialEditor = editor,
+    )
+}
+
+private val previewBeats = listOf(68, 69, 71, 70, 72, 75, 79, 82, 80, 77, 76, 78, 81, 84, 83, 79, 75, 73, 72, 72).map { it.toFloat() }
+
+private val customSim = SimUiState(config = SimConfig(kind = SimKind.CUSTOM))
+
+@Preview(name = "蓝牙扫描 · 模拟心率", widthDp = 390, heightDp = 844)
+@Composable
+private fun BleSimHeartPreview() = SimPreview(SimUiState(phase = SimPhase.ON, stats = HostStats(devices = 1, reads = 12), trace = previewBeats))
+
+@Preview(name = "蓝牙扫描 · 模拟温湿度，没开始", widthDp = 390, heightDp = 844)
+@Composable
+private fun BleSimClimatePreview() = SimPreview(SimUiState(config = SimConfig(kind = SimKind.CLIMATE)))
+
+@Preview(name = "蓝牙扫描 · 模拟自定义", widthDp = 390, heightDp = 1000)
+@Composable
+private fun BleSimCustomPreview() = SimPreview(customSim.copy(config = customSim.config.copy(copied = CopiedAdvert("温湿度计", sensorAd))))
+
+@Preview(name = "蓝牙扫描 · 编辑特征", widthDp = 390, heightDp = 844)
+@Composable
+private fun BleSimEditorPreview() = SimPreview(customSim, editor = 0)
+
+@Composable
+private fun MorePreview(packets: Boolean) = ToolboxTheme(reducedMotion = true) {
+    val raw = List(4) { i -> BleBytes(byteArrayOf(2, 1, 6, 3, 3, 0x1A, (0x18 + i / 2).toByte())) }
+    BleScanScreen(
+        previewTracker().state(true, BleControls(selected = previewDevices[2].address), naturalOrder()),
+        granted,
+        BleScanActions(),
+        packets = { List(12) { i -> BlePacket(i * 103_000_000L, -58 - i % 3, raw[i / 4]) } },
+        initialMore = true,
+        initialPackets = packets,
+    )
+}
+
+@Preview(name = "蓝牙扫描 · 更多", widthDp = 390, heightDp = 844)
+@Composable
+private fun BleMorePreview() = MorePreview(packets = false)
+
+@Preview(name = "蓝牙扫描 · 收包记录", widthDp = 390, heightDp = 844)
+@Composable
+private fun BlePacketsPreview() = MorePreview(packets = true)
 
 @Preview(name = "蓝牙扫描 · 筛选卡片", widthDp = 390, heightDp = 844)
 @Composable

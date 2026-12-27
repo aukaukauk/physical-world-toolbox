@@ -39,14 +39,18 @@ enum class AdvertiseTxPower(val dbm: Int) {
 /**
  * 一组广播的全部设置。
  *
- * @property data 广播内容，只用其中的服务 UUID、服务数据、厂商数据三项；不带设备名、不带发射功率。
+ * @property data 广播内容，只用其中的服务 UUID、服务数据、厂商数据三项；不带发射功率。
  * @property connectable 可连接时系统另加 3 字节的 Flags。
+ * @property response 扫描响应：第一包放不下的内容，对方主动来问时才发。
+ * @property includeName 扫描响应里带上手机的蓝牙名称。名称里常有人名，默认不带。
  */
 data class AdvertiseSpec(
     val data: BleAdData,
     val connectable: Boolean,
     val interval: AdvertiseInterval = AdvertiseInterval.NORMAL,
     val txPower: AdvertiseTxPower = AdvertiseTxPower.MEDIUM,
+    val response: BleAdData = BleAdData(),
+    val includeName: Boolean = false,
 )
 
 /** 广播没发出去的原因。 */
@@ -207,6 +211,34 @@ fun legacyAdvertisingSize(data: BleAdData, connectable: Boolean): Int {
     for (m in data.manufacturerData) size += 4 + m.data.size
     return size
 }
+
+/**
+ * 把内容分到广播包和扫描响应里，每包最多 [LEGACY_ADVERTISING_MAX_BYTES] 字节。先放厂商数据、服务数据，再放服务 UUID；
+ * 第一包放不下的往第二包放，两包都放不下的丢掉（[PackedAdvertising.dropped] 是丢了几项）。
+ *
+ * @param includeName 第二包要留给手机名称：名称多长不知道，这时内容只放第一包。
+ */
+fun packAdvertising(data: BleAdData, connectable: Boolean, includeName: Boolean = false): PackedAdvertising {
+    var first = BleAdData()
+    var second = BleAdData()
+    var dropped = 0
+    fun put(add: (BleAdData) -> BleAdData) {
+        val a = add(first)
+        val b = add(second)
+        when {
+            legacyAdvertisingSize(a, connectable) <= LEGACY_ADVERTISING_MAX_BYTES -> first = a
+            !includeName && legacyAdvertisingSize(b, connectable = false) <= LEGACY_ADVERTISING_MAX_BYTES -> second = b
+            else -> dropped++
+        }
+    }
+    data.manufacturerData.forEach { m -> put { it.copy(manufacturerData = it.manufacturerData + m) } }
+    data.serviceData.forEach { d -> put { it.copy(serviceData = it.serviceData + d) } }
+    data.serviceUuids.forEach { u -> put { it.copy(serviceUuids = it.serviceUuids + u) } }
+    return PackedAdvertising(first, second, dropped)
+}
+
+/** [packAdvertising] 的结果。 */
+data class PackedAdvertising(val data: BleAdData, val response: BleAdData, val dropped: Int)
 
 /**
  * 把广播内容排成空中的字节（不含系统另加的 Flags），是 `parseBleAdvertising` 的反方向。

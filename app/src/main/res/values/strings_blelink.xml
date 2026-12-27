@@ -1,0 +1,103 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- LinkRoute（蓝牙扫描里连上一台设备）的文案。资源名用 blelink_ 前缀。 -->
+<resources>
+    <string name="blelink_rationale">连接这台设备、读写它的数据需要「附近设备」权限。离开这一页或退到后台就断开。</string>
+    <string name="blelink_absent">这台设备没有低功耗蓝牙。</string>
+    <string name="blelink_off">蓝牙已关闭。</string>
+    <string name="blelink_open_settings">打开蓝牙设置</string>
+
+    <!-- 主读数区的一句话，最多六个字 -->
+    <string name="blelink_connecting">正在连接</string>
+    <string name="blelink_empty">没有服务</string>
+    <string name="blelink_drop_user">已断开</string>
+    <string name="blelink_drop_remote">对方断开</string>
+    <string name="blelink_drop_range">超出范围</string>
+    <string name="blelink_drop_timeout">连接超时</string>
+    <string name="blelink_drop_refused">连接不上</string>
+    <string name="blelink_drop_bluetooth">蓝牙已关</string>
+    <string name="blelink_drop_permission">没有权限</string>
+    <string name="blelink_drop_code">错误 %1$d</string>
+
+    <string name="blelink_subscribe">订阅</string>
+    <string name="blelink_unsubscribe">停止订阅</string>
+    <string name="blelink_write">写入</string>
+    <string name="blelink_read">读取</string>
+    <string name="blelink_cancel">取消</string>
+    <string name="blelink_reconnect">重新连接</string>
+    <string name="blelink_disconnect">断开</string>
+    <string name="blelink_more">更多</string>
+    <string name="blelink_close">关闭</string>
+
+    <!-- 列表 -->
+    <string name="blelink_prop_read">读</string>
+    <string name="blelink_prop_write">写</string>
+    <string name="blelink_prop_notify">通知</string>
+    <string name="blelink_unknown">特征 %1$s</string>
+    <string name="blelink_custom">自定义 %1$s</string>
+    <string name="blelink_row_action">查看</string>
+    <string name="blelink_no_value">没有读数</string>
+    <string name="blelink_panel_description">%1$s：%2$s</string>
+    <string name="blelink_value">值</string>
+    <string name="blelink_uuid">UUID</string>
+    <string name="blelink_error_permission">没有权限</string>
+    <string name="blelink_error_pairing">需要先配对</string>
+    <string name="blelink_error_denied">对方不允许</string>
+    <string name="blelink_error_length">长度不对</string>
+    <string name="blelink_error_timeout">没有回应</string>
+    <string name="blelink_error_dropped">连接已断开</string>
+    <string name="blelink_error_code">失败，错误 %1$d</string>
+    <string name="blelink_error_other">失败</string>
+
+    <!-- 更多 -->
+    <string name="blelink_signal">信号</string>
+    <string name="blelink_dbm">%1$s\u00A0dBm</string>
+    <string name="blelink_mtu">MTU</string>
+    <string name="blelink_bytes">%1$d\u00A0字节</string>
+    <string name="blelink_phy">PHY</string>
+    <string name="blelink_phy_1m">1M</string>
+    <string name="blelink_phy_2m">2M</string>
+    <string name="blelink_phy_coded">长距离</string>
+    <string name="blelink_bond">配对</string>
+    <string name="blelink_bond_none">没有配对</string>
+    <string name="blelink_bond_pairing">正在配对</string>
+    <string name="blelink_bond_paired">已配对</string>
+    <string name="blelink_log">日志</string>
+    <string name="blelink_export">导出</string>
+    <string name="blelink_export_failed">没能导出</string>
+    <string name="blelink_export_title">蓝牙日志</string>
+
+    <!-- 写入 -->
+    <string name="blelink_format_hex">十六进制</string>
+    <string name="blelink_format_text">文本</string>
+    <string name="blelink_format_number">数字</string>
+    <string name="blelink_hint_hex">01 A0 FF</string>
+    <string name="blelink_hint_text">文字</string>
+    <string name="blelink_hint_number">0</string>
+    <string name="blelink_write_preview">发出 %1$s</string>
+    <string name="blelink_write_bad_hex">只能用 0–9 和 A–F</string>
+    <string name="blelink_write_bad_number">只能填整数</string>
+    <string name="blelink_write_odd">每个字节要两位，还差一位</string>
+    <string name="blelink_write_long">最多 %1$d\u00A0字节</string>
+
+    <!-- 日志 -->
+    <string name="blelink_log_connecting">开始连接</string>
+    <string name="blelink_log_connected">已连接，%1$s\u00A0个特征</string>
+    <string name="blelink_log_read">读取</string>
+    <string name="blelink_log_written">写入</string>
+    <string name="blelink_log_notified">通知</string>
+    <string name="blelink_log_subscribed">开始订阅</string>
+    <string name="blelink_log_unsubscribed">停止订阅</string>
+    <string name="blelink_log_failed">失败</string>
+    <string name="blelink_log_mtu">MTU %1$s</string>
+    <string name="blelink_log_phy">PHY %1$s</string>
+    <string name="blelink_log_paired">已配对</string>
+    <string name="blelink_log_dropped">已断开</string>
+
+    <!-- 说明卡 -->
+    <string name="blelink_info_show">查看说明卡</string>
+    <string name="blelink_info_title">说明卡</string>
+    <string name="blelink_info_what">这台设备公开的每一项数据。连上后把能读的各读一遍；能订阅的点「订阅」，设备有新值就发过来。认得的数据直接写出读数，认不出的写十六进制，上面一格是一\u2060位。</string>
+    <string name="blelink_info_usage">点一行就放到最上面看，能读的会再读一次。写入前先选格式，点「写入」才会发出；不认识的数据不要乱写，可能改掉设备的\u2060设置。</string>
+    <string name="blelink_info_pairing">有的数据要先配对才给读，这时系统会弹出配对请求。同一台设备一般只能被一部手机连着，连不上时先断开别的\u2060手机。</string>
+    <string name="blelink_info_failure">设备关机、走远、已经连着别的手机，或者不接受陌生手机连接。退到后台和离开这一页都会\u2060断开。</string>
+</resources>

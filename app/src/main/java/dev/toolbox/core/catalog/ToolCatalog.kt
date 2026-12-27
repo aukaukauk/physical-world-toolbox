@@ -286,7 +286,7 @@ object ToolCatalog {
         Tool(
             ToolId.BLE_SCAN, R.string.tool_ble_scan, R.string.tool_ble_scan_blurb, WIRELESS, M,
             permissions = setOf(NEARBY_DEVICES),
-            optionalPermissions = setOf(BLUETOOTH_CONNECT),
+            optionalPermissions = setOf(BLUETOOTH_CONNECT, BLUETOOTH_PERIPHERAL),
             sources = listOf(DataSourceId.BLUETOOTH),
             requires = listOf(needs(Hardware.BLUETOOTH_LE)),
             implemented = true,

@@ -29,6 +29,7 @@ import dev.toolbox.feature.barcode.BarcodeRoute
 import dev.toolbox.feature.battery.BatteryRoute
 import dev.toolbox.feature.blefinder.BleFinderRoute
 import dev.toolbox.feature.blescan.BleScanRoute
+import dev.toolbox.feature.blescan.link.LinkRoute
 import dev.toolbox.feature.category.CategoryRoute
 import dev.toolbox.feature.checkup.CheckupRoute
 import dev.toolbox.feature.checkup.OnboardingRoute
@@ -228,6 +229,17 @@ private fun ToolboxNavGraph(navController: NavHostController, spec: PageTransiti
         ) { entry ->
             val address = Routes.parseAddress(entry.arguments?.getString(Routes.ARG_ADDRESS))
             if (address != null) BleFinderRoute(nav = rememberNavigator(navController, entry), address = address)
+        }
+        composable(
+            Routes.BLE_LINK_DEVICE,
+            arguments = listOf(
+                navArgument(Routes.ARG_ADDRESS) { type = NavType.StringType },
+                navArgument(Routes.ARG_NAME) { type = NavType.StringType },
+            ),
+        ) { entry ->
+            val address = Routes.parseAddress(entry.arguments?.getString(Routes.ARG_ADDRESS))
+            val name = Routes.parseName(entry.arguments?.getString(Routes.ARG_NAME))
+            if (address != null) LinkRoute(nav = rememberNavigator(navController, entry), address = address, name = name)
         }
         composable(Routes.TRACKER_RADAR) { entry -> TrackersRoute(nav = rememberNavigator(navController, entry)) }
         composable(Routes.BLUETOOTH_HID) { entry -> HidRoute(nav = rememberNavigator(navController, entry)) }

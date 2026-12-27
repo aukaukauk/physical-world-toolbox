@@ -57,8 +57,8 @@ data class BleFilter(
     val isActive: Boolean get() = query.isNotBlank() || minRssiDbm != null || connectableOnly || group != null
 }
 
-/** 页面的两档：周围在广播的低功耗设备；等着配对的经典蓝牙设备。 */
-enum class BleTab { AROUND, PAIRABLE }
+/** 页面的三档：周围在广播的低功耗设备；等着配对的经典蓝牙设备（本机没有经典蓝牙时没有这一档）；手机自己当一台设备。 */
+enum class BleTab { AROUND, PAIRABLE, SIMULATE }
 
 /** 「种类」筛选的几档，第一档（null）是全部。 */
 val BLE_KIND_GROUPS: List<BleKindGroup?> =

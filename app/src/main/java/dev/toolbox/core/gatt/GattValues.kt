@@ -158,6 +158,10 @@ fun parseCharacteristic(uuid: UUID, value: ByteArray): List<GattField>? {
             0x2a1c -> b.thermometer()
             0x2a2b -> b.currentTime()
             0x2a37 -> b.heartRate()
+            0x2a38 -> {
+                val places = listOf("其他", "胸口", "手腕", "手指", "手", "耳垂", "脚")
+                listOf(GattField("佩戴部位", places.getOrNull(b.u8()) ?: return null))
+            }
             0x2a50 -> {
                 val source = when (val code = b.u8()) { 1 -> "Bluetooth SIG"; 2 -> "USB-IF"; else -> code.toString() }
                 listOf(GattField("厂商编号来源", source), GattField("厂商编号", hex16(b.u16())),
@@ -165,6 +169,7 @@ fun parseCharacteristic(uuid: UUID, value: ByteArray): List<GattField>? {
             }
             0x2a53 -> b.running()
             0x2a5b -> b.cycling()
+            0x2afb -> listOf(GattField("照度", (b.u16() or (b.u8() shl 16)).let { if (it == 0xffffff) "未知" else decimal(it / 100.0) }, "lx"))
             0x2a6d -> listOf(GattField("气压", decimal(b.u32() / 10.0), "Pa"))
             0x2a6e -> listOf(GattField("温度", b.short.toInt().let { if (it < -27315) "未知" else decimal(it / 100.0) }, "°C"))
             0x2a6f -> listOf(GattField("湿度", b.u16().let { if (it > 10000) "未知" else decimal(it / 100.0) }, "%"))

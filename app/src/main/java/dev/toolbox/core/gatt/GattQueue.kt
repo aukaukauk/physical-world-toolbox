@@ -20,7 +20,8 @@ sealed interface GattConnectionState {
 /** 外设或协议栈回复了非 0 的状态码。消息与 [statusReason] 相同，调用方可按 [status] 分类显示。 */
 class GattStatusException(val status: Int) : IOException(statusReason(status))
 
-data class GattCharacteristicInfo(val uuid: UUID, val properties: Int, val descriptors: List<UUID>) {
+/** @property instance 系统给的实例号：同一个服务里有几个相同 UUID 的特征时靠它分。 */
+data class GattCharacteristicInfo(val uuid: UUID, val properties: Int, val descriptors: List<UUID>, val instance: Int? = null) {
     val canRead: Boolean get() = properties and 0x02 != 0
     val canWrite: Boolean get() = properties and 0x08 != 0
     val canWriteNoResponse: Boolean get() = properties and 0x04 != 0
@@ -33,7 +34,7 @@ data class GattServiceInfo(val uuid: UUID, val primary: Boolean, val characteris
 fun gattPermissions(sdkInt: Int): List<String> =
     if (sdkInt >= 31) listOf("android.permission.BLUETOOTH_CONNECT") else emptyList()
 
-internal data class Attribute(val service: UUID, val characteristic: UUID)
+internal data class Attribute(val service: UUID, val characteristic: UUID, val instance: Int = 0)
 internal enum class GattAction { CONNECT, DISCOVER, READ, WRITE, CCCD, MTU, RSSI, DESCRIPTOR_READ }
 internal data class GattOperation(val action: GattAction, val attribute: Attribute? = null, val descriptor: UUID? = null)
 internal data class GattReply(val status: Int, val value: ByteArray = byteArrayOf(), val mtu: Int = 0, val rssi: Int = 0)

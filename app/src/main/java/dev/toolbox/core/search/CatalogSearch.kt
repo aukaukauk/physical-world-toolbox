@@ -45,6 +45,7 @@ private fun toolAliases(id: ToolId): List<String> = when (id) {
         "蓝牙设备", "低功耗蓝牙", "BLE scan", "bluetooth scan",
         "经典蓝牙", "蓝牙发现", "已配对设备", "蓝牙配对", "Bluetooth Classic", "BR/EDR", "CoD", "SDP",
         "广播翻译", "耳机电量", "AirPods", "Fast Pair", "Auracast", "LE Audio", "BTHome",
+        "连接蓝牙设备", "GATT", "模拟蓝牙设备", "BLE peripheral", "nRF Connect",
     )
     ToolId.NFC -> listOf(
         "近场通信", "交通卡", "读卡", "NDEF", "NFC", "芯片体检", "原厂签名",
