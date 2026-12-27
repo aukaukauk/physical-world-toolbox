@@ -4,6 +4,7 @@ import android.annotation.SuppressLint
 import android.bluetooth.BluetoothAdapter
 import android.content.ActivityNotFoundException
 import android.content.Intent
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.ManagedActivityResultLauncher
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.ActivityResult
@@ -95,6 +96,7 @@ import dev.toolbox.core.permission.PermissionStatus
 import dev.toolbox.core.permission.PermissionUiState
 import dev.toolbox.core.permission.rememberPermissionGate
 import dev.toolbox.core.source.bluetooth.macTail
+import dev.toolbox.feature.irlibrary.ContentImportDocument
 import dev.toolbox.ui.color
 import dev.toolbox.ui.components.FollowedBy
 import dev.toolbox.ui.components.InfoSheet
@@ -122,6 +124,7 @@ import dev.toolbox.ui.haptics.TransitionHaptic
 import dev.toolbox.ui.theme.ToolboxDimens
 import dev.toolbox.ui.theme.ToolboxTheme
 import kotlinx.coroutines.flow.map
+import java.io.File
 
 /**
  * 蓝牙键鼠入口。签名固定，导航图直接调用。
@@ -142,17 +145,33 @@ fun HidRoute(nav: AppNavigator) {
         )
     }
     val state by vm.state.collectAsStateWithLifecycle()
+    val library = appViewModel(key = "hid-scripts") {
+        val app = context.applicationContext
+        ScriptsViewModel(FileScriptStore(File(app.filesDir, "hidscripts")), app.getString(R.string.hid_script_untitled))
+    }
+    val scripts by library.state.collectAsStateWithLifecycle()
     val gate = rememberPermissionGate(AppPermission.BLUETOOTH_PERIPHERAL)
     val permissionReady = peripheralPermissionReady(gate.state)
     LaunchedEffect(permissionReady) { vm.setPermissionReady(permissionReady) }
 
     val lifecycleOwner = LocalLifecycleOwner.current
-    DisposableEffect(lifecycleOwner, vm) {
-        val observer = LifecycleEventObserver { _, event -> if (event == Lifecycle.Event.ON_STOP) vm.stop() }
+    DisposableEffect(lifecycleOwner, vm, library) {
+        val observer = LifecycleEventObserver { _, event ->
+            when (event) {
+                Lifecycle.Event.ON_STOP -> {
+                    vm.stop()
+                    library.saveDraft()
+                }
+                // 选文件时本应用退到了后台，连接断了：回来接着连刚才那台。要等到真正回到前台，系统才让注册
+                Lifecycle.Event.ON_RESUME -> vm.resumeHost()
+                else -> Unit
+            }
+        }
         lifecycleOwner.lifecycle.addObserver(observer)
         onDispose {
             lifecycleOwner.lifecycle.removeObserver(observer)
             vm.stop()
+            library.saveDraft()
         }
     }
     KeepScreenOn(state.link.registered)
@@ -161,12 +180,30 @@ fun HidRoute(nav: AppNavigator) {
         vm.onDiscoverableResult(result.resultCode)
     }
 
+    // 不按类型过滤：有的文件管理器把 .txt 报成别的类型，过滤了就选不了
+    val importPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) library.import(ContentImportDocument(context.contentResolver, uri))
+    }
+    val exportPicker = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/plain")) { uri ->
+        if (uri != null) library.export { context.contentResolver.openOutputStream(uri, "wt") }
+    }
+    fun pickFile(launch: () -> Unit) {
+        vm.rememberHost()
+        try {
+            launch()
+        } catch (_: ActivityNotFoundException) {
+            library.onPickerMissing()
+        }
+    }
+    BackHandler(enabled = scripts.editing != null, onBack = library::finishEditing)
+
     HidScreen(
         state = state,
+        scripts = scripts,
         permission = gate.state,
         permissionReady = permissionReady,
         actions = HidActions(
-            onBack = nav::back,
+            onBack = { if (scripts.editing != null) library.finishEditing() else nav.back() },
             onPermissionAction = gate::performNextAction,
             onBluetoothSettings = { openBluetoothSettings(context) },
             onToggle = vm::toggle,
@@ -184,6 +221,19 @@ fun HidRoute(nav: AppNavigator) {
             onAirHeld = vm::setAirHeld,
             onTypingText = vm::setTypingText,
             onToggleTyping = vm::toggleTyping,
+        ),
+        scriptActions = ScriptActions(
+            onToggle = vm::toggleScript,
+            onContinue = vm::continueScript,
+            onSelect = library::select,
+            onNew = library::startNew,
+            onImport = { pickFile { importPicker.launch(arrayOf("*/*")) } },
+            onEdit = library::editCurrent,
+            onDraftName = library::setDraftName,
+            onDraftText = library::setDraftText,
+            onFinishEdit = library::finishEditing,
+            onExport = { name -> pickFile { exportPicker.launch("$name.txt") } },
+            onDelete = library::deleteDraft,
         ),
     )
 }
@@ -226,9 +276,11 @@ class HidActions(
 )
 
 /**
- * 蓝牙键鼠页面（无状态）：顶上的方形就是遥控器，翻页和媒体是圆盘，鼠标是触控板，键入是输入框，下面用页签换。
+ * 蓝牙键鼠页面（无状态）：顶上的方形就是遥控器，翻页和媒体是圆盘，鼠标是触控板，键入是输入框，脚本是一页全文，下面用页签换。
  * 没连上时方形里写现在要做什么，下面列出配对过的设备，点一台就连。
  * 本机不支持、没权限、蓝牙关着时，读数区的位置换成说明；没能开始的原因在读数区下面展开。用法、注意、限制都在说明卡里。
+ *
+ * 编辑脚本时整页换成编辑页，不管这时连没连着。
  *
  * @param permissionReady 权限闸门放行了（Android 11 及以下没有运行时权限，恒为真）。
  */
@@ -239,8 +291,12 @@ fun HidScreen(
     permissionReady: Boolean,
     actions: HidActions,
     modifier: Modifier = Modifier,
+    scripts: ScriptsUiState = ScriptsUiState(),
+    scriptActions: ScriptActions = ScriptActions(),
 ) {
     var showInfo by rememberSaveable { mutableStateOf(false) }
+    var sheet by rememberSaveable { mutableStateOf<ScriptSheet?>(null) }
+    val editing = scripts.editing != null
     val category = Category.WIRELESS.color
     val colors = ToolboxTheme.colors
     val motion = ToolboxTheme.motion
@@ -248,14 +304,17 @@ fun HidScreen(
     // 连上了、没能开始时的触感（规则见 HidSession.outcomeHaptic）
     TransitionHaptic(state.phase, origin = "hid") { from, to -> HidSession.outcomeHaptic(from, to) }
     ToolScaffold(
-        title = stringResource(R.string.tool_bluetooth_hid),
+        title = stringResource(if (!editing) R.string.tool_bluetooth_hid else if (scripts.editing.original == null) R.string.hid_script_new else R.string.hid_script_edit),
         onBack = actions.onBack,
         backContentDescription = stringResource(R.string.action_back),
         modifier = modifier,
         onInfo = { showInfo = true },
         infoContentDescription = stringResource(R.string.hid_show_info),
         sectionGap = ToolboxDimens.SectionGapCompact,
-        bottomBar = if (panel == HidPanel.UNSUPPORTED) {
+        depth = if (editing) 1 else 0,
+        bottomBar = if (editing) {
+            { EditorBar(scriptActions) { sheet = ScriptSheet.MORE } }
+        } else if (panel == HidPanel.UNSUPPORTED) {
             null
         } else {
             {
@@ -289,6 +348,14 @@ fun HidScreen(
                                 onClick = actions.onRequestDiscoverable,
                             )
                         }
+                    } else if (panel == HidPanel.MAIN && state.link.connected && state.tab == HidTab.SCRIPT) {
+                        {
+                            SecondaryActionButton(
+                                stringResource(R.string.hid_script_add),
+                                onClick = { sheet = ScriptSheet.ADD },
+                                enabled = state.scriptLine == null,
+                            )
+                        }
                     } else {
                         null
                     },
@@ -308,53 +375,90 @@ fun HidScreen(
                     InfoSheetRow(stringResource(R.string.ui_info_range), stringResource(R.string.hid_info_range)),
                     InfoSheetRow(stringResource(R.string.ui_info_caution), stringResource(R.string.hid_info_caution)),
                     InfoSheetRow(stringResource(R.string.ui_info_failure), stringResource(R.string.hid_info_failure)),
+                    InfoSheetRow(stringResource(R.string.hid_tab_script), stringResource(R.string.hid_info_script)),
                     InfoSheetRow(stringResource(R.string.ui_note_limit), stringResource(R.string.hid_limit)),
                 ),
             )
+            ScriptMenu(sheet, scripts.editing?.name.orEmpty(), scriptActions, onDismiss = { sheet = null })
         },
     ) {
-        FollowedBy(
-            // 没能开始：读数区下面展开一条深色提示写明原因；平时读数区外不放说明文字
-            value = failureText(state).takeIf { panel == HidPanel.MAIN },
-            gap = ToolboxDimens.SectionGapCompact,
-            above = {
-                // 只按种类换；带着当时的数据，退场的那一份照旧画退场前的样子
-                PanelSwap(target = PanelTarget(panel, permission, state), key = { it.kind }) { shown ->
-                    when (shown.kind) {
-                        HidPanel.UNSUPPORTED -> MessagePanel(R.string.hid_unsupported_text)
-                        HidPanel.PROMPT -> PermissionPrompt(
-                            state = shown.permission,
-                            rationale = stringResource(R.string.hid_rationale),
-                            onAction = actions.onPermissionAction,
-                            containerColor = category.container,
-                        )
-                        // 蓝牙关着：底栏换成「打开蓝牙设置」
-                        HidPanel.BLUETOOTH_OFF -> MessagePanel(R.string.hid_bluetooth_off_text)
-                        HidPanel.MAIN -> MainStage(shown.state, actions)
-                    }
+        // 退出编辑的过渡里照旧画刚才那一份
+        val draft = rememberLastNonNull(scripts.editing)
+        AnimatedContent(targetState = editing, transitionSpec = { motion.pageSwap() }, label = "hid-page") { edit ->
+            SwapPane(ToolboxDimens.SectionGapCompact) {
+                if (edit && draft != null) {
+                    FollowedBy(
+                        value = scripts.notice,
+                        gap = ToolboxDimens.SectionGapCompact,
+                        above = { SwapPane(ToolboxDimens.SectionGapCompact) { ScriptEditor(draft, scriptActions) } },
+                        below = { NoteBar(text = stringResource(noticeText(it)), tone = NoteTone.Caution) },
+                    )
+                } else {
+                    HidBody(state, scripts, panel, permission, actions, scriptActions)
                 }
-            },
-            below = { NoteBar(text = it, tone = NoteTone.Caution) },
-        )
-        if (panel == HidPanel.MAIN) {
-            // 等设备时是列表，连上以后是页签和其余按键；切页签时页签自己不动，只换下面的
-            AnimatedContent(
-                targetState = belowKind(state),
-                transitionSpec = { motion.contentSwap() },
-                label = "hid-below",
-            ) { below ->
-                SwapPane(ToolboxDimens.SectionGapCompact) {
-                    when (below) {
-                        BelowKind.NONE -> Unit
-                        BelowKind.HOSTS -> HostList(state, actions.onConnect)
-                        BelowKind.KEYS -> {
-                            SegmentedToggle(
-                                labels = stringArrayResource(R.array.hid_tabs).toList(),
-                                selectedIndex = state.tab.ordinal,
-                                onSelect = { actions.onSelectTab(HidTab.entries[it]) },
-                            )
-                            AnimatedContent(targetState = state.tab, transitionSpec = { motion.contentSwap() }, label = "hid-tab") { tab ->
-                                SwapPane(ToolboxDimens.SectionGapCompact) { TabExtras(tab, state, actions) }
+            }
+        }
+    }
+}
+
+/** 键鼠页的正文：读数区、下面的列表或按键。 */
+@Composable
+private fun HidBody(
+    state: HidUiState,
+    scripts: ScriptsUiState,
+    panel: HidPanel,
+    permission: PermissionUiState,
+    actions: HidActions,
+    scriptActions: ScriptActions,
+) {
+    val motion = ToolboxTheme.motion
+    FollowedBy(
+        // 没能开始：读数区下面展开一条深色提示写明原因；平时读数区外不放说明文字
+        value = (failureText(state) ?: scripts.notice?.let { stringResource(noticeText(it)) }).takeIf { panel == HidPanel.MAIN },
+        gap = ToolboxDimens.SectionGapCompact,
+        above = {
+            // 只按种类换；带着当时的数据，退场的那一份照旧画退场前的样子
+            PanelSwap(target = PanelTarget(panel, permission, state), key = { it.kind }) { shown ->
+                when (shown.kind) {
+                    HidPanel.UNSUPPORTED -> MessagePanel(R.string.hid_unsupported_text)
+                    HidPanel.PROMPT -> PermissionPrompt(
+                        state = shown.permission,
+                        rationale = stringResource(R.string.hid_rationale),
+                        onAction = actions.onPermissionAction,
+                        containerColor = Category.WIRELESS.color.container,
+                    )
+                    // 蓝牙关着：底栏换成「打开蓝牙设置」
+                    HidPanel.BLUETOOTH_OFF -> MessagePanel(R.string.hid_bluetooth_off_text)
+                    HidPanel.MAIN -> MainStage(shown.state, actions, scripts, scriptActions)
+                }
+            }
+        },
+        below = { NoteBar(text = it, tone = NoteTone.Caution) },
+    )
+    if (panel == HidPanel.MAIN) {
+        // 等设备时是列表，连上以后是页签和其余按键；切页签时页签自己不动，只换下面的
+        AnimatedContent(
+            targetState = belowKind(state),
+            transitionSpec = { motion.contentSwap() },
+            label = "hid-below",
+        ) { below ->
+            SwapPane(ToolboxDimens.SectionGapCompact) {
+                when (below) {
+                    BelowKind.NONE -> Unit
+                    BelowKind.HOSTS -> HostList(state, actions.onConnect)
+                    BelowKind.KEYS -> {
+                        SegmentedToggle(
+                            labels = stringArrayResource(R.array.hid_tabs).toList(),
+                            selectedIndex = state.tab.ordinal,
+                            onSelect = { actions.onSelectTab(HidTab.entries[it]) },
+                        )
+                        AnimatedContent(targetState = state.tab, transitionSpec = { motion.contentSwap() }, label = "hid-tab") { tab ->
+                            SwapPane(ToolboxDimens.SectionGapCompact) {
+                                if (tab == HidTab.SCRIPT) {
+                                    ScriptList(scripts, enabled = state.scriptLine == null, onSelect = scriptActions.onSelect)
+                                } else {
+                                    TabExtras(tab, state, actions)
+                                }
                             }
                         }
                     }
@@ -386,7 +490,7 @@ private fun MessagePanel(@StringRes text: Int) {
 
 /** 主读数区的方形：底不动，里面的内容按种类淡出淡入。连接状态变了读屏念出来。 */
 @Composable
-private fun MainStage(state: HidUiState, actions: HidActions) {
+private fun MainStage(state: HidUiState, actions: HidActions, scripts: ScriptsUiState, scriptActions: ScriptActions) {
     val motion = ToolboxTheme.motion
     val spoken = stateText(state)
     InstrumentStage(
@@ -417,6 +521,7 @@ private fun MainStage(state: HidUiState, actions: HidActions) {
                     HidStage.MEDIA -> MediaPad(actions)
                     HidStage.MOUSE -> TouchArea(state, actions)
                     HidStage.TYPING -> TypingArea(state, actions)
+                    HidStage.SCRIPT -> ScriptArea(scripts, state.scriptLine, state.scriptWaiting, scriptActions)
                 }
             }
         }
@@ -642,7 +747,7 @@ private fun DrawScope.playPause(color: Color) {
 @Composable
 private fun TabExtras(tab: HidTab, state: HidUiState, actions: HidActions) {
     when (tab) {
-        HidTab.PRESENTER, HidTab.TYPING -> Unit
+        HidTab.PRESENTER, HidTab.TYPING, HidTab.SCRIPT -> Unit
         HidTab.MEDIA -> ReadingCardRow {
             WideKey(R.string.hid_mute, Modifier.whiteTile()) { actions.onMedia(ConsumerKeys.MUTE) }
             // 对方开着相机时，音量加就是快门
@@ -715,7 +820,7 @@ private fun TouchArea(state: HidUiState, actions: HidActions) {
     }
 }
 
-private val StageInset = 20.dp
+internal val StageInset = 20.dp
 
 /** 鼠标箭头，纯装饰。 */
 @Composable
@@ -949,4 +1054,56 @@ private fun HidFailedPreview() = ToolboxTheme(reducedMotion = true) {
 @Composable
 private fun HidLargeTextPreview() = ToolboxTheme(reducedMotion = true) {
     HidScreen(previewState(HidPhase.CONNECTED, HidTab.MEDIA), granted, true, HidActions())
+}
+
+private fun previewScripts(selected: String = "打开记事本", extra: List<StoredScript> = emptyList(), editing: ScriptDraft? = null) = ScriptsUiState(
+    loaded = true,
+    scripts = (extra + STARTER_SCRIPTS).map { HidScript(it.name, it.text, parseDucky(it.text)) },
+    selected = selected,
+    editing = editing,
+)
+
+@Preview(name = "蓝牙键鼠 · 脚本", widthDp = 390, heightDp = 1200)
+@Composable
+private fun HidScriptPreview() = ToolboxTheme(reducedMotion = true) {
+    HidScreen(previewState(HidPhase.CONNECTED, HidTab.SCRIPT), granted, true, HidActions(), scripts = previewScripts())
+}
+
+@Preview(name = "蓝牙键鼠 · 脚本运行中", widthDp = 390, heightDp = 1200)
+@Composable
+private fun HidScriptRunningPreview() = ToolboxTheme(reducedMotion = true) {
+    HidScreen(previewState(HidPhase.CONNECTED, HidTab.SCRIPT).copy(scriptLine = 4), granted, true, HidActions(), scripts = previewScripts())
+}
+
+@Preview(name = "蓝牙键鼠 · 脚本等按键", widthDp = 390, heightDp = 1200)
+@Composable
+private fun HidScriptWaitingPreview() = ToolboxTheme(reducedMotion = true) {
+    val script = StoredScript("登录后继续", "ID 1234:abcd\nGUI r\nSTRING 你好 hello\nWAIT_FOR_BUTTON_PRESS\nENTER")
+    HidScreen(
+        previewState(HidPhase.CONNECTED, HidTab.SCRIPT).copy(scriptLine = 3, scriptWaiting = true),
+        granted,
+        true,
+        HidActions(),
+        scripts = previewScripts(script.name, listOf(script)),
+    )
+}
+
+@Preview(name = "蓝牙键鼠 · 脚本有不认识的行", widthDp = 390, heightDp = 1200)
+@Composable
+private fun HidScriptUnknownPreview() = ToolboxTheme(reducedMotion = true) {
+    val script = StoredScript("payload", "DELAY 500\nVAR \$A = 1\nIF (\$A == 1) THEN\n  ENTER\nEND_IF")
+    HidScreen(previewState(HidPhase.CONNECTED, HidTab.SCRIPT), granted, true, HidActions(), scripts = previewScripts(script.name, listOf(script)))
+}
+
+@Preview(name = "蓝牙键鼠 · 编辑脚本", widthDp = 390, heightDp = 1000)
+@Composable
+private fun HidScriptEditPreview() = ToolboxTheme(reducedMotion = true) {
+    val script = STARTER_SCRIPTS.first()
+    HidScreen(
+        previewState(HidPhase.CONNECTED, HidTab.SCRIPT),
+        granted,
+        true,
+        HidActions(),
+        scripts = previewScripts(editing = ScriptDraft(script.name, script.name, script.text)),
+    )
 }

@@ -2,7 +2,7 @@ package dev.toolbox.feature.hid
 
 /*
  * 字符到键盘用途编号（HID Usage Tables 第 10 章，美式键盘布局）的映射，以及翻页、多媒体用到的几个编号。
- * 纯函数，单元测试覆盖。只映射可打印 ASCII、回车和 Tab，不发 Ctrl / Alt / Win 组合。
+ * 纯函数，单元测试覆盖。只映射可打印 ASCII、回车和 Tab；组合键和别的功能键在脚本里（DuckyScript）。
  */
 
 /** 一次按键：修饰键位和按键的用途编号。 */
@@ -16,6 +16,7 @@ object HidKeys {
     const val SPACE = 0x2C
     const val PERIOD = 0x37
     const val F5 = 0x3E
+    const val PRINT_SCREEN = 0x46
     const val PAGE_UP = 0x4B
     const val PAGE_DOWN = 0x4E
 }
@@ -28,6 +29,9 @@ object ConsumerKeys {
     const val VOLUME_UP = 0xE9
     const val VOLUME_DOWN = 0xEA
     const val MUTE = 0xE2
+
+    /** Mac、iPad 键盘上的 Globe（fn）。 */
+    const val GLOBE = 0x29D
 }
 
 /** 一次最多发多少个字符。 */

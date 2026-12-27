@@ -4,13 +4,14 @@
     <string name="hid_show_info">查看说明卡</string>
     <string name="hid_info_title">说明卡</string>
     <string name="hid_close_info">关闭说明卡</string>
-    <string name="hid_info_does">把这台手机临时扮成一套经典蓝牙的键盘、鼠标和多媒体键（HID 设备）。电脑、平板、电视盒子配对以后不用装软件，就能用它翻页、控制播放、移动光标、输入英文。</string>
+    <string name="hid_info_does">把这台手机临时扮成一套经典蓝牙的键盘、鼠标和多媒体键（HID 设备）。电脑、平板、电视盒子配对以后不用装软件，就能用它翻页、控制播放、移动光标、输入英文，也能按脚本自动按键。</string>
     <string name="hid_info_usage">点「开始」后在列表里选一台配对过的设备。第一次用：点「让新设备搜到」，再到电脑或平板的蓝牙设置里添加这台手机并配对，约 2\u00A0分钟内能被搜到。以前配对过、但没当过键盘的设备，要先在那一边删掉这台手机再重新配对。键入前对方要先把光标放进输入框。</string>
     <string name="hid_info_range">经典蓝牙，室内约 10\u00A0米。每个键按下和松开之间隔 12\u00A0毫秒，键入一秒约 40 个字符，一次最多 500 个。</string>
+    <string name="hid_info_script">和 Flipper Zero 的 BadUSB 用同一种 .txt，两边可以互相拿来用。点上面的全文可以修改。对方开着中文输入法时打的字会被它截走，先切到英文。标着「跳过」的命令用来改设备身份，手机做不到；有不认识的命令时整份不运行。脚本会真的在对方电脑上按键，别人给的先看完再运行，只用在自己的设备上。</string>
     <string name="hid_info_caution">开着的时候系统停用本机连蓝牙键鼠的功能，手机自己连着的蓝牙键盘、鼠标会断开；同一时间只有一个应用能扮成蓝牙键鼠。切到别的应用或锁屏，连接就断，回来要重新点「开始」。</string>
     <string name="hid_info_failure">系统没有开放蓝牙键鼠功能；别的应用正占着；对方以前把这台手机记成了别的设备（要在那一边删掉重新配对）；对方不认某一类按键。手机没有陀螺仪时用不了空中鼠标。</string>
 
-    <string name="hid_rationale">蓝牙键鼠需要「附近设备」权限，用来让你的电脑或平板搜到并连上这台手机。只在这一页点了「开始」以后才生效，离开即断开；只发你在这一页按的键。</string>
+    <string name="hid_rationale">蓝牙键鼠需要「附近设备」权限，用来让你的电脑或平板搜到并连上这台手机。只在这一页点了「开始」以后才生效，离开即断开；只发你在这一页按的键和运行的脚本。</string>
 
     <!-- 不能用的几种情况 -->
     <string name="hid_unsupported_text">这台手机的系统没有开放蓝牙键鼠（HID 设备）功\u2060能。</string>
@@ -40,11 +41,13 @@
     <string name="hid_failed_busy">别的应用正占着蓝牙键鼠功能，或者系统收回了注册。关掉那个应用后再点「开\u2060始」。</string>
     <string name="hid_failed_timeout">系统 5\u00A0秒内没有回应。再点一次「开始」试\u2060试。</string>
 
+    <string name="hid_tab_script">脚本</string>
     <string-array name="hid_tabs">
         <item>翻页</item>
         <item>媒体</item>
         <item>鼠标</item>
         <item>键入</item>
+        <item>@string/hid_tab_script</item>
     </string-array>
 
     <!-- 连到哪台设备 -->
@@ -96,6 +99,37 @@
     <string name="hid_typing_field">要发送的文字</string>
     <string name="hid_typing_hint">英文、数字或符号</string>
 
+    <!-- 脚本 -->
+    <string name="hid_script_run">运行</string>
+    <string name="hid_script_continue">继续</string>
+    <string name="hid_script_unknown_line">第 %1$d 行不认识</string>
+    <string name="hid_script_none">还没有脚本</string>
+    <string name="hid_script_blank">空的</string>
+    <string name="hid_script_skipped">跳过</string>
+    <string name="hid_script_partial">部分跳过</string>
+    <string name="hid_script_unknown">不认识</string>
+    <string name="hid_script_lines">%1$d 行</string>
+    <string name="hid_script_add">添加</string>
+    <string name="hid_script_write">写一个</string>
+    <string name="hid_script_import">导入文件</string>
+    <string name="hid_script_new">新脚本</string>
+    <string name="hid_script_edit">编辑脚本</string>
+    <string name="hid_script_text">脚本内容</string>
+    <string name="hid_script_hint">GUI r</string>
+    <string name="hid_script_name">名称</string>
+    <string name="hid_script_untitled">未命名</string>
+    <string name="hid_script_done">完成</string>
+    <string name="hid_script_more">更多</string>
+    <string name="hid_script_export">导出文件</string>
+    <string name="hid_script_delete">删除</string>
+    <string name="hid_script_close">关闭</string>
+    <string name="hid_script_not_text">这个文件不是文字，导入不了。</string>
+    <string name="hid_script_too_big">文件超过 256\u00A0KB，导入不了。</string>
+    <string name="hid_script_unreadable">读不了这个文件。</string>
+    <string name="hid_script_no_picker">这台手机没有文件选择器。</string>
+    <string name="hid_script_not_saved">没能存下来，存储空间可能满了。</string>
+    <string name="hid_script_not_exported">没能导出。</string>
+
     <!-- 说明卡「限制」 -->
-    <string name="hid_limit">只发你按的键和你写的字，不带任何预设命令。键入只能发英文、数字和常见符号，按美式键盘布局，对方不是这个布局时符号会对不上。不支持按住拖拽。对方开着相机时，音量加就是快门。</string>
+    <string name="hid_limit">只发你按的键、你写的字和你点了运行的脚本。只能发英文、数字和常见符号，按美式键盘布局，对方不是这个布局时符号会对不上。不支持按住拖拽。对方开着相机时，音量加就是快门。</string>
 </resources>
