@@ -4,10 +4,13 @@ import androidx.annotation.StringRes
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -58,7 +61,7 @@ import dev.toolbox.ui.components.ChartLines
 import dev.toolbox.ui.components.ChartRange
 import dev.toolbox.ui.components.ControlCard
 import dev.toolbox.ui.components.ExpandingBelow
-import dev.toolbox.ui.components.GraphicPanel
+import dev.toolbox.ui.components.FadingReading
 import dev.toolbox.ui.components.InfoSheet
 import dev.toolbox.ui.components.InfoSheetRow
 import dev.toolbox.ui.components.InstrumentPanel
@@ -219,7 +222,10 @@ fun CellSignalScreen(
     }
 }
 
-/** 主读数区：这张卡的信号强度和五格信号；飞行模式、没有卡、无服务时写原因，信号格全空。 */
+/**
+ * 主读数区：这张卡的信号强度和五格信号；飞行模式、没有卡、无服务时写原因，信号格全空。
+ * 信号格左低右高，数字放在左上角空出来的地方，最高的一格从数字右边伸上去。
+ */
 @Composable
 private fun HeroPanel(view: SimView) {
     val reason = statusTitle(view.status)?.let { stringResource(it) }
@@ -230,28 +236,48 @@ private fun HeroPanel(view: SimView) {
         value ?: stringResource(R.string.value_missing),
         view.bars,
     )
-    GraphicPanel(
+    InstrumentPanel(
         containerColor = Category.WIRELESS.color.container,
-        value = value,
-        unit = stringResource(R.string.unit_dbm),
-        description = description,
-        sentence = reason,
-    ) { SignalBars(view.bars) }
+        modifier = Modifier.clearAndSetSemantics { contentDescription = description },
+        contentPadding = PaddingValues(),
+    ) {
+        Box(Modifier.fillMaxWidth().height(PANEL_HEIGHT)) {
+            SignalBars(view.bars, Modifier.matchParentSize())
+            FadingReading(
+                value = value,
+                unit = stringResource(R.string.unit_dbm),
+                style = ToolboxTheme.typography.readingPanelCompact,
+                unitStyle = ToolboxTheme.typography.unitMedium,
+                // 右边给最高的一格让开
+                modifier = Modifier.padding(start = 18.dp, top = 16.dp, end = 74.dp),
+                sentence = reason,
+                sentenceScale = REASON_SCALE,
+            )
+        }
+    }
 }
+
+private val PANEL_HEIGHT = 278.dp
+
+/** 最高的一格有多高。第二高的一格要低于数字的下沿。 */
+private val TALLEST_BAR = 188.dp
+
+/** 原因那句话相对数字的字号，和别的射频页面一样大。 */
+private const val REASON_SCALE = 0.47f
 
 /** 五格信号，高的在右。格数变了从左往右依次变色，只重画。 */
 @Composable
-private fun SignalBars(bars: Int) {
+private fun SignalBars(bars: Int, modifier: Modifier) {
     val on = ToolboxTheme.colors.ink
     val off = ToolboxTheme.colors.card.copy(alpha = 0.5f)
     val filled = animateFloatAsState(bars.toFloat(), ToolboxTheme.motion.readingSettle(), label = "cell-bars")
-    Canvas(Modifier.fillMaxWidth().height(196.dp)) {
+    Canvas(modifier) {
         val margin = ToolboxDimens.PanelPadding.toPx()
         val gap = 12.dp.toPx()
         val w = (size.width - 2 * margin - (BAR_COUNT - 1) * gap) / BAR_COUNT
         val bottom = size.height - margin
         for (i in 0 until BAR_COUNT) {
-            val h = bottom * (BAR_LOWEST + (1f - BAR_LOWEST) * i / (BAR_COUNT - 1))
+            val h = TALLEST_BAR.toPx() * (BAR_LOWEST + (1f - BAR_LOWEST) * i / (BAR_COUNT - 1))
             val color = lerp(off, on, (filled.value - i).coerceIn(0f, 1f))
             drawRoundRect(color, Offset(margin + i * (w + gap), bottom - h), Size(w, h), CornerRadius(14.dp.toPx()))
         }
