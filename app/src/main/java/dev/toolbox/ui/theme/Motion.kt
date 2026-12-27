@@ -323,6 +323,19 @@ class ToolboxMotion(
     }
 
     /**
+     * 一页里往里走一层、退回来（列表 ↔ 详情，`ToolScaffold` 的 depth）：同 [contentSwap]，但高度直接换成新内容的。
+     * 列表和详情的高度差得多，高度慢慢变的话滚动范围也跟着慢慢变，退回列表时没法马上回到原来的地方。
+     */
+    fun pageSwap(): ContentTransform {
+        val swap = contentSwap()
+        return ContentTransform(
+            targetContentEnter = swap.targetContentEnter,
+            initialContentExit = swap.initialContentExit,
+            sizeTransform = SizeTransform(clip = false) { _, _ -> snap() },
+        )
+    }
+
+    /**
      * 同一个位置换两块**底色相同**的内容（权限提示和读数区都是分类色底）：新的盖在旧的上面淡入，旧的等新的完全不透明再拿掉，
      * 容器尺寸用 [layoutChange] 过渡、过渡中按当前尺寸裁切。[contentSwap] 是先淡出再淡入，两块同色的大色块之间会闪一下页面底色，
      * 这种地方用这个。一般经 `PanelSwap`（ui/components）用。

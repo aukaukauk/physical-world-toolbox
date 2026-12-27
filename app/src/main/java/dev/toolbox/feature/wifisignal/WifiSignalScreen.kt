@@ -120,6 +120,7 @@ fun WifiSignalScreen(
         onInfo = { showInfo = true },
         infoContentDescription = stringResource(R.string.wifisignal_show_info),
         sectionGap = ToolboxDimens.SectionGapCompact,
+        depth = if (state.detail != null) 1 else 0,
         bottomBar = {
             ToolActionRow(
                 primary = {
@@ -167,12 +168,12 @@ fun WifiSignalScreen(
         val motion = ToolboxTheme.motion
         // 详情退出的过渡期间 state.detail 已经是 null，退出的那一份画最后一次的详情
         val shownDetail = rememberLastNonNull(state.detail)
-        // 从详情回到列表时，刚才点的那一行要在视野里
+        // 从详情回到列表时滚动位置还在原来的地方；看详情的时候那一行可能换了位置，要让它在视野里
         var returnTo by remember { mutableStateOf<String?>(null) }
         LaunchedEffect(state.detail?.ap?.bssid) { state.detail?.ap?.bssid?.let { returnTo = it } }
         AnimatedContent(
             targetState = state.detail != null,
-            transitionSpec = { motion.contentSwap() },
+            transitionSpec = { motion.pageSwap() },
             label = "wifi-body",
         ) { showDetail ->
             SwapPane(ToolboxDimens.SectionGapCompact) {

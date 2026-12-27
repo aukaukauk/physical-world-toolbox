@@ -3,6 +3,7 @@ package dev.toolbox.ui.components
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.MutableTransitionState
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.BringIntoViewSpec
 import androidx.compose.foundation.gestures.LocalBringIntoViewSpec
@@ -31,7 +32,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -209,6 +212,9 @@ internal object TitleFit {
  * - [titleStyle] / [titleColor]：顶栏标题的样式，分类页的面包屑「工具 / 声音」用 sectionLabel 配次要文字色。
  * - [edgeBlur]：滚动内容里有 SurfaceView（GL 画面）时传 false。它在窗口下面单独合成，模糊不到，滚到顶栏后面会被截成一条硬边；
  *   传 false 时照原来排：滚动区在顶栏下面，顶边淡出。相机预览（TextureView）不用传。
+ * - [depth]：页面里换内容时现在在第几层，列表 0，点开一项的详情 1。每一层各有自己的滚动位置：
+ *   进详情从最上面开始，回列表还在原来的地方。详情和列表共用一个滚动位置的话，滚下去再点开，短的详情会停在最底下。
+ *   两层的内容各放在一个 [SwapPane] 里，过渡用 [dev.toolbox.ui.theme.ToolboxMotion.pageSwap]。
  *
  * 例：
  * ```
@@ -238,6 +244,7 @@ fun ToolScaffold(
     titleStyle: TextStyle = ToolboxTheme.typography.pageTitle,
     titleColor: Color = ToolboxTheme.colors.ink,
     edgeBlur: Boolean = true,
+    depth: Int = 0,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     Box(
@@ -249,6 +256,7 @@ fun ToolScaffold(
             sectionGap = sectionGap,
             bottomBar = bottomBar,
             edgeBlur = edgeBlur,
+            depth = depth,
             topBar = {
                 ToolTopBar(
                     title = title,
@@ -298,6 +306,7 @@ private fun ScrollingBody(
     sectionGap: Dp,
     bottomBar: (@Composable () -> Unit)?,
     edgeBlur: Boolean,
+    depth: Int,
     topBar: @Composable () -> Unit,
     content: @Composable ColumnScope.() -> Unit,
     modifier: Modifier = Modifier,
@@ -327,7 +336,7 @@ private fun ScrollingBody(
     val bringIntoView = remember(parentSpec, space, fadePx, overhangPx, blurs) {
         VisibleViewport(parentSpec, space, fadePx, overhangPx, blurs)
     }
-    val scroll = rememberScrollState()
+    val scroll = rememberPageScroll(depth)
     val background = ToolboxTheme.colors.background
     val body: @Composable () -> Unit = {
         CompositionLocalProvider(LocalBringIntoViewSpec provides bringIntoView) {
@@ -348,6 +357,7 @@ private fun ScrollingBody(
                 CompositionLocalProvider(
                     LocalBringIntoViewSpec provides parentSpec,
                     LocalBarSpace provides space,
+                    LocalPageScroll provides scroll,
                 ) { content() }
             }
         }
@@ -414,6 +424,17 @@ private fun ScrollingBody(
         }
     }
 }
+
+/** 第 [depth] 层的滚动位置（见 [ToolScaffold] 的 depth）。外面几层的留着，退回去时还用；里面的退出来就丢掉，下次进去从头开始。 */
+@Composable
+private fun rememberPageScroll(depth: Int): ScrollState {
+    var scroll = key(0) { rememberScrollState() }
+    for (d in 1..depth) scroll = key(d) { rememberScrollState() }
+    return scroll
+}
+
+/** 内容列现在用的滚动位置。[SwapPane] 靠它知道自己离场时滚动位置是不是换了一层。不在 [ToolScaffold] 里时是 null。 */
+internal val LocalPageScroll = compositionLocalOf<ScrollState?> { null }
 
 /**
  * 顶栏、底部操作行各占掉的高度（像素）。操作行总浮在滚动区上面，顶栏只在模糊时浮在上面。
