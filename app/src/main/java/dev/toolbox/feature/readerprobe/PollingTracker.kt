@@ -1,6 +1,7 @@
 package dev.toolbox.feature.readerprobe
 
 import dev.toolbox.core.nfc.hce.PollFrame
+import dev.toolbox.feature.nfc.hexPreview
 
 /** 认出来的帧名。页面按它取文案。 */
 enum class FrameName {
@@ -63,60 +64,46 @@ fun describe(frame: PollFrame): FrameLabel {
     }
 }
 
-/** 场是怎么开的。 */
-enum class FieldMode {
-    /** 只收到过场开、没收到过场关：读卡器一直开着场。 */
-    STEADY,
+/** 按在找的卡猜的读卡器种类。 */
+enum class ReaderGuess {
+    /** 只找 A 类卡：门禁、公交闸机。 */
+    ACCESS,
 
-    /** 收到过场关：读卡器每轮开关一次场。 */
-    PULSED,
+    /** 找 A 和 B：银行卡的刷卡机。 */
+    PAYMENT,
+
+    /** 还找 FeliCa：手机、通用读卡器。 */
+    UNIVERSAL,
 }
 
-/** 线索。可以同时出现几条，页面按顺序取文案。 */
-enum class Clue {
-    ONLY_A,
-    A_AND_B,
-    FELICA,
-    ECP,
-
-    /** 上面几条都对不上（比如只找 B 类卡、只收到场开关）。 */
-    NONE_MATCH,
-}
-
-/** 帧列表里的一行。[gapMicros] 是和上一帧的时间差，第一帧或时间戳倒退时为 null。 */
-data class FrameRow(val type: Char, val label: FrameLabel, val gapMicros: Long?, val hex: String)
+/** 收到的一种帧。[hex] 是空格分隔的十六进制，没有数据时为空串。 */
+data class FrameKind(val type: Char, val label: FrameLabel, val hex: String)
 
 /**
  * 某一时刻的归纳结果。
  *
  * @param types 最近在找的卡（A、B、F 的子集，按 A、B、F 排）。
  * @param periodMicros 轮询周期；凑不够就是 null。
- * @param order 最近一个完整的轮里 A / B / F / U 第一次出现的先后；凑不出完整的一轮就是 null。
- * @param field 场的开法；连场开、场关都没收到时为 null。
  * @param gain 最近帧场强的中位数；芯片不报时为 null。
- * @param framesPerSecond 最近 3 秒里寻卡帧（A / B / F / U）每秒的个数；附近没有读卡器时为 0。
- *   帧多到留下的 [PollingTracker.MAX_FRAMES] 帧不够 3 秒时，按留下的帧实际覆盖的时长算。
  * @param quiet 收到过帧，但已经超过 1.5 秒没有新的：附近没有读卡器了。
- * @param rows 最近的帧，新的在前，最多 [PollingTracker.MAX_ROWS] 行。
+ * @param kinds 最近收到的每一种寻卡帧，按 A、B、F、其余排，最多 [PollingTracker.MAX_KINDS] 种。
  * @param total 这次开始以来一共收到的帧数。
+ * @param guess 可能是哪种读卡器；周期还没算出来（帧太少，可能还没听全一轮）或没有对得上的时为 null。
  */
 data class ProbeSummary(
     val types: List<Char> = emptyList(),
     val periodMicros: Long? = null,
-    val order: List<Char>? = null,
-    val field: FieldMode? = null,
     val gain: Int? = null,
-    val framesPerSecond: Double = 0.0,
     val quiet: Boolean = false,
-    val rows: List<FrameRow> = emptyList(),
+    val kinds: List<FrameKind> = emptyList(),
     val total: Int = 0,
-    val clues: List<Clue> = emptyList(),
+    val guess: ReaderGuess? = null,
 ) {
     val hasFrames: Boolean get() = total > 0
 }
 
 /**
- * 把一帧帧的轮询归纳成「在找哪类卡、多久一轮、场怎么开」。纯类，不线程安全：只在一个线程上用。
+ * 把一帧帧的轮询归纳成「在找哪类卡、多久一轮」。纯类，不线程安全：只在一个线程上用。
  *
  * 「最近」指时间戳在最新一帧之前 3 秒以内的帧。一轮的起点优先用场开帧（读卡器每轮开关一次场），
  * 场一直开着时退而用数量最多的一种寻卡帧。同一轮里同类帧发两遍的读卡器会让周期算短一半，这里不为此下结论。
@@ -147,50 +134,24 @@ class PollingTracker {
         val ref = last.timestampMicros
         val recent = frames.filter { it.timestampMicros in (ref - RECENT_MICROS)..ref }
         val types = CARD_TYPES.filter { t -> recent.any { it.type == t } }
-        val starts = cycleStarts(recent)
-        val quiet = lastArrivalNanos?.let { nowNanos - it > QUIET_NANOS } ?: false
-        val pollCount = recent.count { it.type in POLL_TYPES }
-        // 丢过帧时，3 秒窗的前面一段可能已经不在了：分母只算留下的帧覆盖到的那一段（时间戳倒退时照旧按 3 秒）
-        val covered = if (total > frames.size) ref - frames.first().timestampMicros else RECENT_MICROS
-        val span = covered.takeIf { it > 0 }?.coerceAtMost(RECENT_MICROS) ?: RECENT_MICROS
-        val labels = recent.map(::describe)
-        val clues = clues(types, labels.any { it.name == FrameName.ECP })
+        val period = cyclePeriodMicros(cycleStarts(recent).map { recent[it].timestampMicros })
         return ProbeSummary(
             types = types,
-            periodMicros = cyclePeriodMicros(starts.map { recent[it].timestampMicros }),
-            order = roundOrder(recent, starts),
-            field = when {
-                recent.any { it.type == PollFrame.FIELD_OFF } -> FieldMode.PULSED
-                recent.any { it.type == PollFrame.FIELD_ON } -> FieldMode.STEADY
-                else -> null
-            },
+            periodMicros = period,
             gain = median(recent.map { it.gain }.filter { it >= 0 }),
-            framesPerSecond = if (quiet) 0.0 else pollCount * 1_000_000.0 / span,
-            quiet = quiet,
-            rows = rows(),
+            quiet = lastArrivalNanos?.let { nowNanos - it > QUIET_NANOS } ?: false,
+            kinds = kinds(recent),
             total = total,
-            clues = clues,
+            guess = if (period != null) guess(types) else null,
         )
-    }
-
-    private fun rows(): List<FrameRow> {
-        val out = ArrayList<FrameRow>(MAX_ROWS)
-        var i = frames.size - 1
-        while (i >= 0 && out.size < MAX_ROWS) {
-            val f = frames[i]
-            val gap = if (i > 0) (f.timestampMicros - frames[i - 1].timestampMicros).takeIf { it >= 0 } else null
-            out += FrameRow(f.type, describe(f), gap, f.data.toHexString().uppercase())
-            i--
-        }
-        return out
     }
 
     companion object {
         /** 保留的帧数。 */
         const val MAX_FRAMES = 200
 
-        /** 列表里显示的行数。 */
-        const val MAX_ROWS = 40
+        /** 最多列几种帧。 */
+        const val MAX_KINDS = 8
 
         /** 「最近」的时间窗：3 秒。 */
         const val RECENT_MICROS = 3_000_000L
@@ -208,7 +169,7 @@ class PollingTracker {
         const val QUIET_NANOS = 1_500_000_000L
 
         private val CARD_TYPES = listOf(PollFrame.TYPE_A, PollFrame.TYPE_B, PollFrame.TYPE_F)
-        private val POLL_TYPES = setOf(PollFrame.TYPE_A, PollFrame.TYPE_B, PollFrame.TYPE_F, PollFrame.UNKNOWN)
+        private val POLL_TYPES = listOf(PollFrame.TYPE_A, PollFrame.TYPE_B, PollFrame.TYPE_F, PollFrame.UNKNOWN)
 
         /** 一轮的起点在 [recent] 里的下标。 */
         internal fun cycleStarts(recent: List<PollFrame>): List<Int> {
@@ -233,30 +194,19 @@ class PollingTracker {
             return if (sorted.size % 2 == 1) sorted[mid] else (sorted[mid - 1] + sorted[mid]) / 2
         }
 
-        /** 最近一个完整的轮（相邻两个起点之间，间隔合理）里寻卡帧类型第一次出现的先后。 */
-        internal fun roundOrder(recent: List<PollFrame>, starts: List<Int>): List<Char>? {
-            for (k in starts.size - 1 downTo 1) {
-                val from = starts[k - 1]
-                val to = starts[k]
-                val gap = recent[to].timestampMicros - recent[from].timestampMicros
-                if (gap !in 1..MAX_CYCLE_MICROS) continue
-                val order = (from until to).map { recent[it].type }.filter { it in POLL_TYPES }.distinct()
-                return order.ifEmpty { null }
-            }
-            return null
-        }
+        /** 每一种寻卡帧留一个，顺序固定，免得列表跟着轮询来回换位置。场开关不是寻卡帧，不列。 */
+        internal fun kinds(recent: List<PollFrame>): List<FrameKind> = recent
+            .filter { it.type in POLL_TYPES }
+            .map { FrameKind(it.type, describe(it), hexPreview(it.data)) }
+            .distinct()
+            .sortedWith(compareBy({ POLL_TYPES.indexOf(it.type) }, { it.hex }))
+            .take(MAX_KINDS)
 
-        internal fun clues(types: List<Char>, ecp: Boolean): List<Clue> {
-            val a = PollFrame.TYPE_A in types
-            val b = PollFrame.TYPE_B in types
-            val f = PollFrame.TYPE_F in types
-            val out = mutableListOf<Clue>()
-            if (a && !b && !f) out += Clue.ONLY_A
-            if (a && b && !f) out += Clue.A_AND_B
-            if (f) out += Clue.FELICA
-            if (ecp) out += Clue.ECP
-            if (out.isEmpty()) out += Clue.NONE_MATCH
-            return out
+        internal fun guess(types: List<Char>): ReaderGuess? = when {
+            PollFrame.TYPE_F in types -> ReaderGuess.UNIVERSAL
+            PollFrame.TYPE_A !in types -> null
+            PollFrame.TYPE_B in types -> ReaderGuess.PAYMENT
+            else -> ReaderGuess.ACCESS
         }
 
         internal fun median(values: List<Int>): Int? {
