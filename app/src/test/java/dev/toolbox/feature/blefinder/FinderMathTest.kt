@@ -223,11 +223,11 @@ class FinderMathTest {
     }
 
     @Test
-    fun `history keeps one point per heard snapshot`() {
-        val tracker = FinderTracker()
-        tracker.onSnapshot(snapshot(1 * sec, device("AA", -70f, 1 * sec)), "AA")
-        val r = tracker.onSnapshot(snapshot(2 * sec, device("AA", -68f, 2 * sec)), "AA")
-        assertEquals(listOf(-70f, -68f), r.history.map { it.value })
+    fun `rings light from the outside in`() {
+        fun lights(heat: Float) = (0 until FINDER_RINGS).map { ringLight(heat, it) }
+        assertEquals(listOf(0f, 0f, 0f, 0f), lights(0f))
+        assertEquals(listOf(1f, 0.5f, 0f, 0f), lights(0.375f))
+        assertEquals(listOf(1f, 1f, 1f, 1f), lights(1f))
     }
 
     // ── 换了地址的候选 ──
