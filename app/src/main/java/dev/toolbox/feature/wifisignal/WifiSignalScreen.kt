@@ -466,6 +466,18 @@ private fun WifiConnectedPreview() = WifiPreview(buildWifiState(true, previewRea
 @Composable
 private fun WifiBand24Preview() = WifiPreview(buildWifiState(true, previewReading, previewScan, continuous = false, bandChoice = WifiBand.GHZ_2_4))
 
+/** 热点扎堆：1、6、11 上各有好几个强弱相近的，轮廓的底边重在一起。 */
+private val crowdedAps = previewAps + (0 until 21).map { i ->
+    val mhz = 2412 + 25 * (i % 3)
+    WifiAccessPoint("62:11:f5:00:01:%02x".format(i), null, -54 - 2 * i, mhz, mhz, null, WifiChannelWidth.MHZ_20, WifiGeneration.WIFI_5, WifiApSecurity.WPA_PSK, lastSeenNanos = 95 * SEC)
+}
+
+@Preview(name = "Wi-Fi 信号 · 热点扎堆", widthDp = 390, heightDp = 844)
+@Composable
+private fun WifiCrowdedPreview() = WifiPreview(
+    buildWifiState(true, previewReading, previewScan.copy(accessPoints = crowdedAps), continuous = false, bandChoice = WifiBand.GHZ_2_4),
+)
+
 @Preview(name = "Wi-Fi 信号 · 未授权", widthDp = 390, heightDp = 844)
 @Composable
 private fun WifiPromptPreview() = WifiPreview(

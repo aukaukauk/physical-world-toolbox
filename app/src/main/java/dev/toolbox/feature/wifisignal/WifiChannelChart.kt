@@ -1,17 +1,24 @@
 package dev.toolbox.feature.wifisignal
 
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.CacheDrawScope
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Canvas
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.drawscope.CanvasDrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.Layout
@@ -22,6 +29,7 @@ import dev.toolbox.ui.components.NumericText
 import dev.toolbox.ui.components.rememberValueSwap
 import dev.toolbox.ui.theme.ToolboxDimens
 import dev.toolbox.ui.theme.ToolboxTheme
+import kotlin.math.ceil
 
 /**
  * 主读数区下半截的信道图：每个热点一座小山，横向是它占用的那段频率，高度按信号强弱；涂实的是当前连接，山顶上写着信道号。
@@ -46,42 +54,66 @@ internal fun ChannelChart(state: WifiSignalUiState, modifier: Modifier = Modifie
 
 private data class Shown(val blocks: List<ChannelBlock>, val ticks: List<ChannelTick>, val channel: String?)
 
-/** @param alpha 各座小山的透明度，绘制时读；底下的基线一直在。 */
+/**
+ * 同一信道上的几座小山两侧是重合的，分开描边会在边缘叠出锯齿，所以全部轮廓合成一条路径只描一次。
+ * 小山先画进位图，数据或大小变了才重画。
+ *
+ * @param alpha 小山和信道号的透明度，绘制时读；底下的基线一直在。
+ */
 @Composable
 private fun ChannelHills(blocks: List<ChannelBlock>, channel: String?, modifier: Modifier, alpha: () -> Float) {
     val colors = ToolboxTheme.colors
     val measurer = rememberTextMeasurer()
     val style = ToolboxTheme.typography.readingInline
     val label = remember(channel, style, measurer) { channel?.let { measurer.measure(it, style) } }
-    // 各座小山的轮廓轮流写进同一条路径，重画时不再新建路径
-    val path = remember { Path() }
-    Canvas(modifier.fillMaxWidth().height(162.dp)) {
-        val a = alpha()
+    val chart = Modifier.drawWithCache {
         val line = 3.dp.toPx()
-        val outline = Stroke(2.5.dp.toPx(), join = StrokeJoin.Round)
+        val outline = OUTLINE.toPx()
         val bottom = size.height - line / 2
-        // 最高的一座上面还要写得下信道号
-        val room = bottom - LABEL_ROOM.toPx()
-        for (b in blocks) {
-            val left = b.from * size.width
-            val right = b.to * size.width
-            if (right - left < 1f) continue
-            path.hill(left, right, bottom, b.height * room)
-            if (b.current) {
-                drawPath(path, colors.ink, alpha = a)
-            } else {
-                drawPath(path, colors.card, alpha = a * NEIGHBOR_ALPHA)
-                drawPath(path, colors.ink, alpha = a, style = outline)
-            }
-        }
         val current = blocks.lastOrNull { it.current }
-        if (current != null && label != null) {
-            val center = (current.from + current.to) / 2 * size.width
-            val x = (center - label.size.width / 2f).coerceIn(0f, size.width - label.size.width)
-            drawText(label, colors.ink, Offset(x, bottom - current.height * room - 2.dp.toPx() - label.size.height), a)
+        // 图里有当前连接时，最高的一座上面还要写得下信道号
+        val room = bottom - if (current != null && label != null) LABEL_ROOM.toPx() else outline / 2
+        // 贴着图边的描边有一半在外面，位图左右各宽出一条
+        val hills = if (blocks.isEmpty()) null else hillsBitmap(blocks, bottom, room, outline, colors.ink, colors.card)
+        onDrawBehind {
+            val a = alpha()
+            if (hills != null) drawImage(hills, Offset(-ceil(outline), 0f), a)
+            if (current != null && label != null) {
+                val center = (current.from + current.to) / 2 * size.width
+                val x = (center - label.size.width / 2f).coerceIn(0f, size.width - label.size.width)
+                drawText(label, colors.ink, Offset(x, bottom - current.height * room - 2.dp.toPx() - label.size.height), a)
+            }
+            drawLine(colors.ink, Offset(line / 2, bottom), Offset(size.width - line / 2, bottom), line, StrokeCap.Round)
         }
-        drawLine(colors.ink, Offset(line / 2, bottom), Offset(size.width - line / 2, bottom), line, StrokeCap.Round)
     }
+    Spacer(modifier.fillMaxWidth().height(162.dp).then(chart))
+}
+
+/** 所有小山画成一张位图，左右各比图宽出 [outline]（取整到像素）。 */
+private fun CacheDrawScope.hillsBitmap(
+    blocks: List<ChannelBlock>,
+    bottom: Float,
+    room: Float,
+    outline: Float,
+    ink: Color,
+    card: Color,
+): ImageBitmap {
+    val margin = ceil(outline)
+    val bitmap = ImageBitmap(ceil(size.width + 2 * margin).toInt(), ceil(size.height).toInt().coerceAtLeast(1))
+    val hill = Path()
+    val outlines = Path()
+    CanvasDrawScope().draw(this, layoutDirection, Canvas(bitmap), Size(bitmap.width.toFloat(), bitmap.height.toFloat())) {
+        for (b in blocks) {
+            val left = margin + b.from * (size.width - 2 * margin)
+            val right = margin + b.to * (size.width - 2 * margin)
+            if (right - left < 1f) continue
+            hill.hill(left, right, bottom, b.height * room)
+            if (b.current) drawPath(hill, ink) else drawPath(hill, card, alpha = NEIGHBOR_ALPHA)
+            outlines.addPath(hill)
+        }
+        drawPath(outlines, ink, style = Stroke(outline, join = StrokeJoin.Round))
+    }
+    return bitmap
 }
 
 /** 一座左右对称的小山：两侧接近竖直地升起，山顶是宽的圆弧。 */
@@ -101,6 +133,8 @@ private fun Path.hill(left: Float, right: Float, bottom: Float, height: Float) {
 private const val HILL_ROUNDNESS = 0.72f
 
 private val LABEL_ROOM = 22.dp
+
+private val OUTLINE = 2.5.dp
 
 /** 别的热点填半透明的白，叠在一起的地方更白；每一座都有描边，数得出有几个。 */
 private const val NEIGHBOR_ALPHA = 0.5f
