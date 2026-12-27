@@ -3,7 +3,9 @@ package dev.toolbox.feature.hid
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dev.toolbox.core.stateInScreen
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -20,7 +22,7 @@ import kotlinx.coroutines.launch
 import java.util.concurrent.atomic.AtomicReference
 
 /**
- * 蓝牙键鼠页的 ViewModel：取 HID 设备代理、注册、连主机，把页面上的按键、触控板、空中鼠标、键入的文字变成输入报告发出去。
+ * 蓝牙键鼠页的 ViewModel：取 HID 设备代理、注册、连主机，把页面上的按键、触控板、空中鼠标、键入的文字、脚本变成输入报告发出去。
  *
  * - 没有蓝牙适配器（[port] 为 null）：第一帧就是「本机不支持」。
  * - 蓝牙开着才要代理；第一次要代理 [proxyTimeoutMillis] 内没有回应，算系统没开放这项服务。
@@ -66,6 +68,11 @@ class HidViewModel(
     private var proxyTimeout: Job? = null
     private var registerTimeout: Job? = null
     private var typingJob: Job? = null
+    private var scriptJob: Job? = null
+    private var scriptGate: CompletableDeferred<Unit>? = null
+
+    /** 去系统文件选择器前连着的那台：退到后台会断开，回来以后重新连它。 */
+    private var hostToResume: HidHost? = null
     private var airJob: Job? = null
     private var discoverableJob: Job? = null
     private val touchpad = PointerAccumulator()
@@ -139,6 +146,19 @@ class HidViewModel(
         if (link.connected) releaseAll(p)
         reduce(HidEvent.Stop)
         p.unregister()
+    }
+
+    /** 要打开系统的文件选择器了：记下现在连着的那台。 */
+    fun rememberHost() {
+        val link = core.value.link
+        hostToResume = link.hostAddress?.takeIf { link.connected }?.let { HidHost(link.hostName, it) }
+    }
+
+    /** 从文件选择器回来：断开了就重新开始，注册好以后自动连回去（见 [reduce]）。 */
+    fun resumeHost() {
+        if (hostToResume == null) return
+        if (core.value.link.registered) hostToResume = null else start()
+        if (!core.value.link.registered) hostToResume = null
     }
 
     /** 在列表里点了一台配对过的设备。 */
@@ -274,6 +294,7 @@ class HidViewModel(
         if (!s.link.connected) return
         val strokes = s.typingText.take(MAX_TYPING_CHARS).mapNotNull(::asciiKeystroke)
         if (strokes.isEmpty()) return
+        cancelScript()
         core.update { it.copy(typing = true, typingSent = 0, typingSending = strokes.size) }
         typingJob = viewModelScope.launch {
             strokes.forEachIndexed { i, stroke ->
@@ -295,6 +316,58 @@ class HidViewModel(
         core.update { it.copy(typing = false) }
         // 可能停在按下和松开之间
         if (core.value.link.connected) send(REPORT_KEYBOARD, keyboardReport(0, 0))
+    }
+
+    // ── 脚本 ──
+
+    /** 「运行 ↔ 停止」。有不认识的行时不跑。 */
+    fun toggleScript(lines: List<DuckyLine>) {
+        if (scriptJob != null) cancelScript() else startScript(lines)
+    }
+
+    private fun startScript(lines: List<DuckyLine>) {
+        if (!core.value.link.connected || !canRun(lines)) return
+        cancelTyping()
+        val runner = DuckyRunner(
+            send = ::send,
+            gapMillis = keyGapMillis,
+            onLine = { line -> core.update { it.copy(scriptLine = line) } },
+            waitForButton = {
+                val gate = CompletableDeferred<Unit>()
+                scriptGate = gate
+                core.update { it.copy(scriptWaiting = true) }
+                gate.await()
+                core.update { it.copy(scriptWaiting = false) }
+            },
+        )
+        core.update { it.copy(scriptLine = 0, scriptWaiting = false) }
+        // 先登记再跑：马上就跑完的脚本也要能把自己清掉
+        val job = viewModelScope.launch(start = CoroutineStart.LAZY) {
+            runner.run(lines)
+            clearScript()
+        }
+        scriptJob = job
+        job.start()
+    }
+
+    /** 脚本停下等的时候点了「继续」。 */
+    fun continueScript() {
+        scriptGate?.complete(Unit)
+    }
+
+    private fun cancelScript() {
+        if (scriptJob == null) return
+        clearScript()
+        // 可能停在按下和松开之间，或者还按住着几个键
+        if (!core.value.link.connected) return
+        for (id in listOf(REPORT_KEYBOARD, REPORT_MOUSE, REPORT_CONSUMER)) idleReport(id)?.let { send(id, it) }
+    }
+
+    private fun clearScript() {
+        scriptJob?.cancel()
+        scriptJob = null
+        scriptGate = null
+        core.update { it.copy(scriptLine = null, scriptWaiting = false) }
     }
 
     // ── 系统事件 ──
@@ -358,6 +431,10 @@ class HidViewModel(
         if (before.phase == HidPhase.REGISTERING && after.phase == HidPhase.WAITING_HOST) {
             refreshHosts()
             core.update { it.copy(bluetoothName = port?.localName()) }
+            hostToResume?.let {
+                hostToResume = null
+                connect(it)
+            }
         }
         if (before.connected && !after.connected) endInput()
         if (before.registered && !after.registered) {
@@ -373,11 +450,12 @@ class HidViewModel(
         }
     }
 
-    /** 连接断了或停了：停掉键入、空中鼠标，丢掉还没发的报告。 */
+    /** 连接断了或停了：停掉键入、脚本、空中鼠标，丢掉还没发的报告。 */
     private fun endInput() {
         generation++
         typingJob?.cancel()
         typingJob = null
+        clearScript()
         stopAir()
         touchpad.reset()
         core.update { it.copy(typing = false) }

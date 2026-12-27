@@ -539,6 +539,85 @@ class HidViewModelTest {
         assertNull(vm.state.value.link.hostAddress)
     }
 
+    // ── 脚本 ──
+
+    @Test
+    fun `a script runs line by line and clears itself`() = runTest {
+        val vm = connected()
+        vm.toggleScript(parseDucky("GUI r\nDELAY 100\nENTER"))
+        assertEquals(0, vm.state.value.scriptLine)
+        advanceTimeBy(HidViewModel.KEY_GAP_MILLIS * 2 + 1)
+        assertEquals(1, vm.state.value.scriptLine)
+        advanceTimeBy(1_000)
+        assertNull(vm.state.value.scriptLine)
+        assertEquals(4, port.sentOf(REPORT_KEYBOARD).size)
+    }
+
+    @Test
+    fun `a script with an unknown line never starts`() = runTest {
+        val vm = connected()
+        vm.toggleScript(parseDucky("ENTER\nWHILE TRUE"))
+        assertNull(vm.state.value.scriptLine)
+        assertTrue(port.sent.isEmpty())
+    }
+
+    @Test
+    fun `stopping a script lets every key go`() = runTest {
+        val vm = connected()
+        vm.toggleScript(parseDucky("HOLD CTRL\nDELAY 5000\nENTER"))
+        advanceTimeBy(100)
+        vm.toggleScript(emptyList())
+        runCurrent()
+        assertNull(vm.state.value.scriptLine)
+        assertArrayEquals(keyboardReport(0, 0), port.sentOf(REPORT_KEYBOARD).last())
+        assertArrayEquals(mouseReport(0, 0, 0, 0), port.sentOf(REPORT_MOUSE).last())
+        val count = port.sent.size
+        advanceTimeBy(10_000)
+        assertEquals(count, port.sent.size)
+    }
+
+    @Test
+    fun `a script waits for the button`() = runTest {
+        val vm = connected()
+        vm.toggleScript(parseDucky("WAIT_FOR_BUTTON_PRESS\nENTER"))
+        advanceTimeBy(60_000)
+        assertTrue(vm.state.value.scriptWaiting)
+        assertTrue(port.sent.isEmpty())
+        vm.continueScript()
+        advanceTimeBy(100)
+        assertFalse(vm.state.value.scriptWaiting)
+        assertNull(vm.state.value.scriptLine)
+        assertEquals(2, port.sent.size)
+    }
+
+    @Test
+    fun `losing the host stops the script`() = runTest {
+        val vm = connected()
+        vm.toggleScript(parseDucky("DELAY 1000\nENTER"))
+        port.emit(HidEvent.Host("Laptop", HOST, HostState.DISCONNECTED))
+        runCurrent()
+        assertNull(vm.state.value.scriptLine)
+        advanceTimeBy(5_000)
+        assertTrue(port.sentOf(REPORT_KEYBOARD).isEmpty())
+    }
+
+    @Test
+    fun `coming back from the file picker reconnects the same host`() = runTest {
+        val vm = connected()
+        vm.rememberHost()
+        vm.stop()
+        assertEquals(HidPhase.IDLE, vm.state.value.phase)
+        vm.resumeHost()
+        assertEquals(HidPhase.REGISTERING, vm.state.value.phase)
+        port.emit(HidEvent.AppStatus(true))
+        assertEquals(listOf(HOST), port.connects)
+        assertEquals(HidPhase.CONNECTING, vm.state.value.phase)
+        // 只连这一次：之后自己停了再开始不会又连上去
+        vm.stop()
+        vm.resumeHost()
+        assertEquals(HidPhase.IDLE, vm.state.value.phase)
+    }
+
     private companion object {
         const val HOST = "4C:11:AE:02:3A:9F"
         const val OTHER = "D8:3B:BF:6E:11:C0"

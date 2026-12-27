@@ -10,8 +10,8 @@ data class HidHost(val name: String?, val address: String)
 /** 一条三轴读数（陀螺仪 rad/s 或重力 m/s²），时间戳同数据源（`elapsedRealtimeNanos` 基准）。 */
 class MotionSample(val x: Float, val y: Float, val z: Float, val timestampNanos: Long)
 
-/** 连上以后的四种用法，顺序同页签。 */
-enum class HidTab { PRESENTER, MEDIA, MOUSE, TYPING }
+/** 连上以后的五种用法，顺序同页签。 */
+enum class HidTab { PRESENTER, MEDIA, MOUSE, TYPING, SCRIPT }
 
 /** 鼠标页签的两种输入，顺序同选项。 */
 enum class PointerMode { TOUCHPAD, AIR }
@@ -47,6 +47,8 @@ fun sortHosts(hosts: Collection<HidHost>): List<HidHost> = hosts.sortedWith(
  * @property typingSent 这一次已经发出去的字符数。
  * @property typing 正在逐字发送。
  * @property typingSending 这一次按下「发送」时定下的字符数；发送期间进度按它算，不跟着框里的文字变。
+ * @property scriptLine 正在跑的脚本做到第几行（从 0 数）；没在跑为 null。
+ * @property scriptWaiting 脚本停在 WAIT_FOR_BUTTON_PRESS，等用户点「继续」。
  */
 data class HidUiState(
     val link: HidLinkState = HidLinkState(),
@@ -61,6 +63,8 @@ data class HidUiState(
     val typingSent: Int = 0,
     val typing: Boolean = false,
     val typingSending: Int = 0,
+    val scriptLine: Int? = null,
+    val scriptWaiting: Boolean = false,
 ) {
     val phase: HidPhase get() = link.phase
 
@@ -86,7 +90,7 @@ fun hidPanel(state: HidUiState, permissionReady: Boolean): HidPanel = when {
 }
 
 /** 主读数区的方形里画什么；连上以后按页签换。 */
-enum class HidStage { IDLE, FAILED, PICK_HOST, WAIT_NEW_HOST, CONNECTING, PRESENTER, MEDIA, MOUSE, TYPING }
+enum class HidStage { IDLE, FAILED, PICK_HOST, WAIT_NEW_HOST, CONNECTING, PRESENTER, MEDIA, MOUSE, TYPING, SCRIPT }
 
 /** 没有配对过的设备，或者正让新设备搜索本机时，等的是新设备；否则请用户在列表里选一台。 */
 fun hidStage(state: HidUiState): HidStage = when (state.phase) {
@@ -99,6 +103,7 @@ fun hidStage(state: HidUiState): HidStage = when (state.phase) {
         HidTab.MEDIA -> HidStage.MEDIA
         HidTab.MOUSE -> HidStage.MOUSE
         HidTab.TYPING -> HidStage.TYPING
+        HidTab.SCRIPT -> HidStage.SCRIPT
     }
     else -> HidStage.IDLE
 }

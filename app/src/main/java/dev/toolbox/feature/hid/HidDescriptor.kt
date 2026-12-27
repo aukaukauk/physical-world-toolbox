@@ -30,8 +30,11 @@ const val MOUSE_AXIS_LIMIT = 127
 const val MOUSE_LEFT = 0x01
 const val MOUSE_RIGHT = 0x02
 
-/** 修饰键位：左 Shift。 */
+/** 修饰键位：左 Ctrl、左 Shift、左 Alt、左 GUI（Windows 键、Mac 的 Command）。 */
+const val MODIFIER_LEFT_CTRL = 0x01
 const val MODIFIER_LEFT_SHIFT = 0x02
+const val MODIFIER_LEFT_ALT = 0x04
+const val MODIFIER_LEFT_GUI = 0x08
 
 private fun bytes(vararg values: Int): ByteArray = ByteArray(values.size) { values[it].toByte() }
 
@@ -43,8 +46,8 @@ val HID_DESCRIPTOR: ByteArray = bytes(
     0x05, 0x07, 0x19, 0xE0, 0x29, 0xE7, 0x15, 0x00, 0x25, 0x01, 0x75, 0x01, 0x95, 0x08, 0x81, 0x02,
     // 保留字节（常量）
     0x75, 0x08, 0x95, 0x01, 0x81, 0x01,
-    // 六个按键槽：用途 0x00–0x65 的数组
-    0x75, 0x08, 0x95, 0x06, 0x15, 0x00, 0x25, 0x65, 0x05, 0x07, 0x19, 0x00, 0x29, 0x65, 0x81, 0x00,
+    // 六个按键槽：用途 0x00–0x73 的数组（到 F24）
+    0x75, 0x08, 0x95, 0x06, 0x15, 0x00, 0x25, 0x73, 0x05, 0x07, 0x19, 0x00, 0x29, 0x73, 0x81, 0x00,
     0xC0,
     // 鼠标：Usage (Mouse) / Collection (Application) / Report ID 2 / Usage (Pointer) / Collection (Physical)
     0x05, 0x01, 0x09, 0x02, 0xA1, 0x01, 0x85, REPORT_MOUSE, 0x09, 0x01, 0xA1, 0x00,
@@ -66,6 +69,14 @@ fun keyboardReport(modifiers: Int, usage: Int): ByteArray {
     val report = ByteArray(KEYBOARD_REPORT_SIZE)
     report[0] = modifiers.toByte()
     report[2] = usage.toByte()
+    return report
+}
+
+/** 键盘报告：修饰键和同时按着的几个键，超过六个的不发。 */
+fun keyboardReport(modifiers: Int, usages: List<Int>): ByteArray {
+    val report = ByteArray(KEYBOARD_REPORT_SIZE)
+    report[0] = modifiers.toByte()
+    usages.take(KEYBOARD_REPORT_SIZE - 2).forEachIndexed { i, usage -> report[2 + i] = usage.toByte() }
     return report
 }
 
