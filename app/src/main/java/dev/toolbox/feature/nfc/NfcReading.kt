@@ -31,14 +31,20 @@ import dev.toolbox.ui.theme.rememberPageSettled
 class NfcReading(val availability: NfcAvailability, val openSettings: () -> Unit)
 
 /**
- * 读卡页共用的读卡模式启停（NFC 页自己有一份同样的写法）。
+ * 读卡页共用的读卡模式启停。
  *
  * 读卡模式只在页面处于前台、转场走完、NFC 已开且 [wanted] 时打开，其余时候关掉。可用性第一帧就是真的
  * （没有 NFC 的机器不会先闪一下「等待」），回到前台和系统 NFC 开关变化时重查。
- * [onTag] 在系统的读卡线程上被调用。
+ * [round] 变了就把读卡模式重开一次：一直贴着没拿开的卡会被重新发现。[onTag] 在系统的读卡线程上被调用。
  */
 @Composable
-internal fun rememberNfcReading(wanted: Boolean, techs: Int, skipNdefCheck: Boolean, onTag: (Tag) -> Unit): NfcReading {
+internal fun rememberNfcReading(
+    wanted: Boolean,
+    techs: Int,
+    skipNdefCheck: Boolean,
+    round: Int = 0,
+    onTag: (Tag) -> Unit,
+): NfcReading {
     val context = LocalContext.current
     val activity = LocalActivity.current
     val reader = remember(activity) { activity?.let(::NfcReader) }
@@ -69,7 +75,7 @@ internal fun rememberNfcReading(wanted: Boolean, techs: Int, skipNdefCheck: Bool
 
     val currentOnTag by rememberUpdatedState(onTag)
     val readerOn = resumed && settled && !leaving && availability == NfcAvailability.READY && wanted
-    DisposableEffect(reader, readerOn, techs, skipNdefCheck) {
+    DisposableEffect(reader, readerOn, techs, skipNdefCheck, round) {
         if (reader != null && readerOn) reader.start(techs, skipNdefCheck) { tag -> currentOnTag(tag) }
         onDispose { reader?.stop() }
     }

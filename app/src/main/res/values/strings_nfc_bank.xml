@@ -1,0 +1,63 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- NFC 页读到银行卡时的文案。资源名用 nfc_bank_ 前缀。 -->
+<resources>
+    <!-- 说明卡「银行卡」一行 -->
+    <string name="nfc_bank_info">认出是银行卡后，点「读取银行卡」才读：卡组织、发卡地、有效期、卡号后四位，有的卡还有交易计数和最近的交易日志，都是对任何读卡器公开的。读不到密钥、密码和安全码，持卡人姓名不读，不能支付，也不能复制。读一次，卡里的交易计数会加 1，不产生交易。纯磁条卡、关掉了闪付的卡、手机钱包里的虚拟卡读不到。</string>
+
+    <string name="nfc_bank_read">读取银行卡</string>
+    <string name="nfc_bank_last4">尾号</string>
+    <string name="nfc_bank_pan_description">卡号后四位 %1$s</string>
+
+    <!-- 结果 -->
+    <string name="nfc_bank_connect_failed">连不上这张卡，可能刚贴上就移开了。贴住再试一次。</string>
+    <string name="nfc_bank_failed_rejected">在「%1$s」这一步被卡拒绝了（状态字 %2$s），一个支付应用都没选中。</string>
+    <string name="nfc_bank_failed_lost">在「%1$s」这一步卡移开了，一个支付应用都没选中。贴住再试一次。</string>
+    <string name="nfc_bank_problem_rejected">读到「%1$s」这一步被卡拒绝了（状态字 %2$s），其余是之前读到的。</string>
+    <string name="nfc_bank_problem_lost">读到「%1$s」这一步卡移开了，其余是之前读到的。贴住再读一次可以补全。</string>
+
+    <string name="nfc_bank_key_network">卡组织</string>
+    <string name="nfc_bank_key_kind">类型</string>
+    <string name="nfc_bank_key_expiry">有效期至</string>
+    <string name="nfc_bank_key_country">发卡地</string>
+    <string name="nfc_bank_key_atc">交易计数</string>
+    <string name="nfc_bank_key_pin_tries">密码剩余</string>
+    <string name="nfc_bank_times">%1$d\u00A0次</string>
+    <string name="nfc_bank_key_cash">电子现金</string>
+
+    <string name="nfc_bank_amount_yuan">%1$s\u00A0元</string>
+    <string name="nfc_bank_amount_code">%1$s\u00A0%2$s</string>
+    <string name="nfc_bank_amount_unknown">%1$s（货币 %2$s）</string>
+
+    <string name="nfc_bank_network_unionpay">银联</string>
+    <string name="nfc_bank_network_visa">Visa</string>
+    <string name="nfc_bank_network_mastercard">Mastercard</string>
+    <string name="nfc_bank_network_amex">American Express</string>
+    <string name="nfc_bank_network_jcb">JCB</string>
+    <string name="nfc_bank_network_discover">Discover</string>
+    <string name="nfc_bank_network_other">其他</string>
+
+    <string name="nfc_bank_kind_debit">借记</string>
+    <string name="nfc_bank_kind_credit">贷记</string>
+    <string name="nfc_bank_kind_quasi_credit">准贷记</string>
+    <string name="nfc_bank_kind_cash">电子现金</string>
+
+    <string name="nfc_bank_country_cn">中国</string>
+    <string name="nfc_bank_country_hk">中国香港</string>
+    <string name="nfc_bank_country_mo">中国澳门</string>
+    <string name="nfc_bank_country_us">美国</string>
+
+    <string name="nfc_bank_step_directory">读支付目录</string>
+    <string name="nfc_bank_step_select">选择支付应用</string>
+    <string name="nfc_bank_step_gpo">取处理选项</string>
+    <string name="nfc_bank_step_records">读卡片记录</string>
+    <string name="nfc_bank_step_data">读计数器</string>
+    <string name="nfc_bank_step_log">读交易日志</string>
+
+
+    <string name="nfc_bank_log_unreadable">卡里有交易日志，但读不出来。</string>
+    <string name="nfc_bank_log_partial">记录没读全：读日志时卡移开了，读到 %1$d\u00A0条。</string>
+    <string name="nfc_bank_tx_purchase">消费</string>
+    <string name="nfc_bank_tx_cash">取现</string>
+    <string name="nfc_bank_tx_refund">退货</string>
+    <string name="nfc_bank_tx_other">其他（%1$s）</string>
+</resources>

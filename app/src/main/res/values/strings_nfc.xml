@@ -4,41 +4,73 @@
     <string name="nfc_show_info">查看说明卡</string>
     <string name="nfc_info_title">说明卡</string>
     <string name="nfc_close_info">关闭说明卡</string>
-    <string name="nfc_info_range">标签贴近手机背面 1–3\u00A0cm。NFC 天线的位置各机型不同，常在背面上部或中部，贴着慢慢移动找一找。</string>
-    <string name="nfc_info_usage">「读取」和「交通卡」贴上就读，贴住直到出结果。「写入」先填内容，点「写入标签」，再贴上标签，写完前别移开；没点之前贴卡不会写。CPU 卡如果是交通卡，切到「交通卡」读余额。</string>
-    <string name="nfc_info_caution">写入会覆盖标签上原有的全部内容，不能撤销；锁定为只读的标签写不进去。交通卡读到的是卡里记的数，不是运营方后台的数；只读卡片对任何读卡器都公开的内容，不用密钥，不写卡。卡号、余额只显示在这一页，不保存、不上传，离开页面就清掉。</string>
-    <string name="nfc_info_failure">不同手机能读的卡不一样：MIFARE Classic 只有部分 NFC 芯片（主要是 NXP 的）支持。门禁卡、银行卡等加密的卡只能看到 UID 和类型，读不到内容。金属外壳、厚手机壳会读不到，读到一半移开会读不全。新加坡的卡用 B 型射频，有的手机和它配不上，贴上没反应不一定是卡坏了。</string>
+    <string name="nfc_info_does">读 NFC 标签、交通卡和银行卡；往标签里写网址、文本、Wi-Fi 或名片；让手机扮成一张只读的标签。</string>
+    <string name="nfc_info_transit_title">交通卡</string>
+    <string name="nfc_info_chip_title">芯片</string>
+    <string name="nfc_info_range">卡或标签贴近手机背面 1–3\u00A0cm。NFC 天线的位置各机型不同，常在背面上部或中部，贴着慢慢移动找一找。</string>
+    <string name="nfc_info_usage">「读取」贴上就读，自动认出是标签、交通卡还是银行卡。读到标签后点「管理标签」，可以复制到另一张、擦除、设密码或锁成只读。「写入」先填内容，点「写入标签」，再贴上标签，写完前别移开。「模拟」填好内容后点「开始模拟」，把另一台手机的背面贴过来，保持亮屏。</string>
+    <string name="nfc_info_caution">写入会覆盖标签上原有的全部内容。锁成只读不能撤销；设了密码又忘掉，内容就再也改不了。读到的卡号、余额只显示在这一页，不保存、不上传，离开页面就清掉。写着 Wi-Fi 密码的标签，谁贴都能读到；模拟时也一样。</string>
+    <string name="nfc_info_failure">不同手机能读的卡不一样：MIFARE Classic 只有部分 NFC 芯片（主要是恩智浦的）支持。门禁卡等加密的卡只能看到 UID 和类型。金属外壳、厚手机壳会读不到。模拟时锁屏、熄屏不应答；门禁、公交、支付终端不认这种标签；每次靠近 UID 都是随机的。对方是 iPhone 时读不读得到要自己试；Wi-Fi 和名片一般只有安卓手机会处理。只有 WPA3 的网络用这种格式表达不了。</string>
 
     <!-- 不可用时读数区的一句话 -->
     <string name="nfc_status_unsupported">本机没有 NFC</string>
     <string name="nfc_status_disabled">NFC 未开启</string>
     <string name="nfc_open_settings">打开 NFC 设置</string>
 
-    <!-- 读数区圆环下面的几个字 -->
+    <!-- 圆环里的几个字 -->
+    <string name="nfc_ring_waiting">等待贴卡</string>
+    <string name="nfc_ring_idle">贴卡圆环</string>
     <string name="nfc_line_reading">读取中</string>
     <string name="nfc_line_writing">写入中</string>
     <string name="nfc_line_read_failed">读取失败</string>
-    <string name="nfc_line_unarmed">还没开始写入</string>
+    <string name="nfc_line_bank">银行卡</string>
+    <string name="nfc_line_not_bank">不是银行卡</string>
+    <string name="nfc_line_tap">贴上标签</string>
+    <string name="nfc_line_tap_other">贴另一张</string>
+    <string name="nfc_line_tap_bank">贴上银行卡</string>
     <string name="nfc_line_written">已写入</string>
+    <string name="nfc_line_erased">已擦除</string>
+    <string name="nfc_line_locked">已锁定</string>
+    <string name="nfc_line_password_set">已设密码</string>
+    <string name="nfc_line_password_cleared">已取消密码</string>
     <string name="nfc_line_mismatch">读回不一致</string>
     <string name="nfc_line_readonly">标签只读</string>
     <string name="nfc_line_too_large">内容太大</string>
     <string name="nfc_line_not_ndef">不支持 NDEF</string>
-    <string name="nfc_line_write_failed">写入失败</string>
+    <string name="nfc_line_other_tag">不是同一张</string>
+    <string name="nfc_line_wrong_password">密码不对</string>
+    <string name="nfc_line_password_unsupported">设不了密码</string>
+    <string name="nfc_line_failed">没做成</string>
+
+    <!-- 圆环下面多说一句 -->
+    <string name="nfc_note_other_tag">要贴刚才读的那一张。想改这一张，先读取它。</string>
 
     <string-array name="nfc_modes">
         <item>读取</item>
         <item>写入</item>
-        <item>交通卡</item>
+        <item>模拟</item>
     </string-array>
-    <string name="nfc_start">开始读取</string>
-    <string name="nfc_stop">停止读取</string>
     <string name="nfc_write_start">写入标签</string>
-    <string name="nfc_write_cancel">取消写入</string>
+    <string name="nfc_cancel">取消</string>
+    <string name="nfc_manage">管理标签</string>
+
+    <!-- 管理标签 -->
+    <string name="nfc_manage_close">关闭管理标签</string>
+    <string name="nfc_manage_open">打开网址</string>
+    <string name="nfc_manage_copy_text">复制内容</string>
+    <string name="nfc_manage_copy_uid">复制 UID</string>
+    <string name="nfc_manage_copy_tag">写到另一张标签</string>
+    <string name="nfc_manage_set_password">设密码</string>
+    <string name="nfc_manage_clear_password">取消密码</string>
+    <string name="nfc_manage_erase">擦除内容</string>
+    <string name="nfc_manage_lock">锁成只读</string>
+    <string name="nfc_manage_erase_confirm">标签上的内容会全部清掉，不能撤销。</string>
+    <string name="nfc_manage_lock_confirm">锁定以后，这张标签再也不能写入、擦除，也不能解锁。</string>
+    <string name="nfc_manage_password_warning">设了密码，别人能读，但改不了内容。忘了密码，你自己也改不了。</string>
+    <string name="nfc_manage_password_clear_text">填上设密码时用的那 4 个字符。别的软件设的，也可以填 8 位十六进制。</string>
+    <string name="nfc_manage_password_hint">4 个字母或数字</string>
 
     <!-- 读取 -->
-    <!-- 没有标题的卡片是什么，只念给读屏 -->
-    <string name="nfc_read_title">上次读取的标签</string>
     <string name="nfc_key_uid">UID</string>
     <string name="nfc_key_techs">技术</string>
     <string name="nfc_key_atqa_sak">ATQA / SAK</string>
@@ -46,38 +78,27 @@
     <string name="nfc_storage_value">%1$d\u00A0扇\u2060区\u00A0· %2$d\u00A0块\u00A0· %3$d\u00A0字节</string>
     <string name="nfc_key_ndef">NDEF</string>
     <string name="nfc_ndef_none">不是 NDEF 格式</string>
+    <string name="nfc_key_chip">芯片</string>
+    <string name="nfc_chip_expanded">已展开</string>
+    <string name="nfc_chip_collapsed">已收起</string>
     <string name="nfc_key_capacity">容量</string>
     <string name="nfc_key_used">已用</string>
-    <string name="nfc_key_writable">可写</string>
-    <string name="nfc_writable_yes">是</string>
+    <string name="nfc_key_writable">写入</string>
     <string name="nfc_writable_no">只读</string>
     <string name="nfc_bytes">%1$d\u00A0字节</string>
-    <string name="nfc_records_title">NDEF 记录</string>
-    <string name="nfc_records_incomplete">NDEF 内容没读完，标签在读取时移开了。上面是贴卡瞬间拿到的信息。</string>
+    <!-- 已用多少、一共多少 -->
+    <string name="nfc_bytes_of">%1$d / %2$d\u00A0字节</string>
+    <string name="nfc_records_incomplete">内容没读完，标签在读取时移开了。</string>
     <string name="nfc_record_text">文本</string>
     <string name="nfc_record_uri">网址</string>
     <string name="nfc_record_poster">智能海报</string>
-    <string name="nfc_record_mime">MIME</string>
-    <string name="nfc_record_app">Android 应用</string>
-    <string name="nfc_record_external">外部类型（十六进制）</string>
-    <string name="nfc_record_unknown">未知类型（十六进制）</string>
-    <string name="nfc_record_empty">空记录</string>
-    <string name="nfc_record_number">记\u2060录\u00A0%1$d\u00A0· %2$s</string>
+    <string name="nfc_record_wifi">Wi-Fi</string>
+    <string name="nfc_record_contact">名片</string>
+    <string name="nfc_record_mime">数据</string>
+    <string name="nfc_record_app">应用</string>
+    <string name="nfc_record_unknown">未知内容</string>
 
     <!-- 写入 -->
-    <string name="nfc_write_title">要写入的内容</string>
-    <string-array name="nfc_write_kinds">
-        <item>文本</item>
-        <item>网址</item>
-    </string-array>
-    <string name="nfc_write_text_hint">要写入的文字</string>
-    <string name="nfc_write_uri_hint">例如 example.com</string>
-    <string name="nfc_write_text_field">要写入的文字</string>
-    <string name="nfc_write_uri_field">要写入的网址</string>
-    <string name="nfc_write_size_label">内容大小</string>
-    <string name="nfc_write_capacity_label">标签容量</string>
-    <string name="nfc_write_uri_target">将写入 %1$s</string>
-    <string name="nfc_write_invalid_uri">网址格式不对</string>
     <string name="nfc_write_over_capacity">比上次读到的标签容量大，那张标签写不下</string>
     <string name="nfc_write_ok_unverified">已写入，但没能读回确认。</string>
     <string name="nfc_write_ok_mismatch">读回的内容和要写的不一致，请重新写入。</string>
@@ -88,10 +109,7 @@
     <string name="nfc_transit_balance">余额</string>
     <string name="nfc_scheme_tunion">交通联合</string>
     <string name="nfc_key_card_number">卡号</string>
-    <string name="nfc_key_valid">有效期</string>
-    <string name="nfc_valid_range">%1$s 至 %2$s</string>
     <string name="nfc_tx_purchase">消费</string>
     <string name="nfc_tx_recharge">充值</string>
     <string name="nfc_tx_other">其他</string>
-    <string name="nfc_tx_terminal">终\u2060端\u00A0%1$s</string>
 </resources>

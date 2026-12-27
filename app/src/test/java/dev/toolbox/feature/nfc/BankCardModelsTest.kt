@@ -1,4 +1,4 @@
-package dev.toolbox.feature.bankcard
+package dev.toolbox.feature.nfc
 
 import dev.toolbox.R
 import dev.toolbox.core.nfc.emv.CardNetwork
@@ -38,10 +38,10 @@ class BankCardModelsTest {
     }
 
     @Test fun `country codes with and without a name`() {
-        assertEquals(R.string.bankcard_country_cn, countryName(156))
-        assertEquals(R.string.bankcard_country_hk, countryName(344))
-        assertEquals(R.string.bankcard_country_mo, countryName(446))
-        assertEquals(R.string.bankcard_country_us, countryName(840))
+        assertEquals(R.string.nfc_bank_country_cn, countryName(156))
+        assertEquals(R.string.nfc_bank_country_hk, countryName(344))
+        assertEquals(R.string.nfc_bank_country_mo, countryName(446))
+        assertEquals(R.string.nfc_bank_country_us, countryName(840))
         assertNull(countryName(392))
         assertEquals("392", countryCode(392))
         assertEquals("036", countryCode(36))
@@ -57,7 +57,7 @@ class BankCardModelsTest {
     @Test fun `every step and network has a name`() {
         EmvStep.entries.forEach { stepName(it) }
         CardNetwork.entries.forEach { networkName(it) }
-        assertEquals(R.string.bankcard_step_gpo, stepName(EmvStep.PROCESSING_OPTIONS))
+        assertEquals(R.string.nfc_bank_step_gpo, stepName(EmvStep.PROCESSING_OPTIONS))
     }
 
     @Test fun `only a failed read buzzes`() {
@@ -65,15 +65,15 @@ class BankCardModelsTest {
             CardNetwork.UNIONPAY, emptyList(), null, null, null, null, null, null, null, null,
             emptyList(), LogStatus.NONE, EmvProblem(EmvStep.RECORDS, null),
         )
-        assertNull(BankCardUiState().outcomeHaptic())
-        assertNull(BankCardUiState(result = BankCardOutcome.Read(card)).outcomeHaptic())
+        assertNull(ReadOutcome.BankFound.haptic())
+        assertNull(ReadOutcome.Bank(BankCardOutcome.Read(card)).haptic())
         listOf(
             BankCardOutcome.NotCpuCard,
             BankCardOutcome.NotPaymentCard,
             BankCardOutcome.ConnectFailed,
             BankCardOutcome.Failed(EmvProblem(EmvStep.SELECT, 0x6A82)),
         ).forEach {
-            assertEquals(HapticKind.REJECT, BankCardUiState(result = it).outcomeHaptic())
+            assertEquals(HapticKind.REJECT, ReadOutcome.Bank(it).haptic())
         }
     }
 }

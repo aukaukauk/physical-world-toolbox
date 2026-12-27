@@ -1,4 +1,4 @@
-package dev.toolbox.feature.tagemu
+package dev.toolbox.feature.nfc
 
 import dev.toolbox.core.nfc.hce.HceHub
 import dev.toolbox.core.nfc.hce.HcePort
@@ -13,7 +13,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 @OptIn(ExperimentalCoroutinesApi::class)
-class TagEmuControllerTest {
+class TagContentControllerTest {
     private class FakePort(var accept: Boolean = true) : HcePort {
         val calls = mutableListOf<String>()
         override fun prefer(): Boolean {
@@ -40,18 +40,18 @@ class TagEmuControllerTest {
 
     private val hub = HceHub()
 
-    private fun TestScope.controller() = TagEmuController(hub, backgroundScope).also {
+    private fun TestScope.controller() = TagContentController(hub, backgroundScope).also {
         // 收集 hub 的被读次数要在测试调度器上跑起来
         testScheduler.runCurrent()
     }
 
-    private fun TagEmuController.typeUri(uri: String) = setInput(EmuInput.URI, uri)
+    private fun TagContentController.typeUri(uri: String) = setInput(ContentInput.URI, uri)
 
     @Test fun `starts idle with nothing to emulate`() = runTest(UnconfinedTestDispatcher()) {
         val c = controller()
         val s = c.state.value
         assertFalse(s.emulating)
-        assertEquals(EmuDraft.Empty, s.draft)
+        assertEquals(ContentDraft.Empty, s.draft)
         assertFalse(s.canToggle)
         assertFalse(hub.armed)
     }
@@ -169,25 +169,24 @@ class TagEmuControllerTest {
         c.typeUri("example.com")
         c.toggle()
         c.engage(FakePort())
-        c.selectKind(EmuKind.TEXT)
+        c.selectKind(ContentKind.TEXT)
         assertFalse(c.state.value.emulating)
         assertFalse(hub.armed)
-        assertEquals(EmuDraft.Empty, c.state.value.draft)
+        assertEquals(ContentDraft.Empty, c.state.value.draft)
         // 切回来，之前输入的网址还在
-        c.selectKind(EmuKind.URI)
-        assertTrue(c.state.value.draft is EmuDraft.Ready)
+        c.selectKind(ContentKind.URI)
+        assertTrue(c.state.value.draft is ContentDraft.Ready)
     }
 
-    @Test fun `changing wifi security stops emulation and re-validates`() = runTest(UnconfinedTestDispatcher()) {
+    @Test fun `changing the wifi password stops emulation and re-validates`() = runTest(UnconfinedTestDispatcher()) {
         val c = controller()
-        c.selectKind(EmuKind.WIFI)
-        c.setInput(EmuInput.SSID, "Home")
-        assertEquals(EmuDraft.Invalid(EmuProblem.PASSWORD_LENGTH), c.state.value.draft)
-        c.setSecurity(WifiSecurity.OPEN)
-        assertTrue(c.state.value.draft is EmuDraft.Ready)
+        c.selectKind(ContentKind.WIFI)
+        c.setInput(ContentInput.SSID, "Home")
+        assertTrue(c.state.value.draft is ContentDraft.Ready)
         c.toggle()
         c.engage(FakePort())
-        c.setSecurity(WifiSecurity.WPA2)
+        c.setInput(ContentInput.PASSWORD, "short")
+        assertEquals(ContentDraft.Invalid(ContentProblem.PASSWORD_LENGTH), c.state.value.draft)
         assertFalse(c.state.value.emulating)
         assertFalse(hub.armed)
     }

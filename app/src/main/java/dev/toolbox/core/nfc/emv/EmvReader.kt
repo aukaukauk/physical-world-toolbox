@@ -29,6 +29,22 @@ object EmvReader {
     /** 阻塞调用，调用方负责连接和关闭。[unpredictable] 是 4 字节不可预知数，[today] 填进交易日期。 */
     fun read(transport: ApduTransport, today: LocalDate, unpredictable: ByteArray): EmvResult =
         Session(transport, today, unpredictable).run()
+
+    /**
+     * 卡上有没有银行卡的支付应用。只选目录和应用，不取处理选项，卡里的交易计数不变。通信断了时为 null。
+     * 只认六大卡组织：公交卡也可能有支付目录，里面列的是交通应用。
+     */
+    fun hasPaymentApp(transport: ApduTransport): Boolean? = try {
+        val directory = transport.send(selectCommand(PPSE))
+        val listed = if (directory.ok) directoryCandidates(directory.data) else emptyList()
+        if (listed.isNotEmpty()) {
+            listed.any { networkOf(it.aidHex) != CardNetwork.OTHER }
+        } else {
+            KNOWN_AIDS.any { transport.send(selectCommand(it.hexToByteArray())).ok }
+        }
+    } catch (_: ApduLostException) {
+        null
+    }
 }
 
 /** 支付目录或直接选中得到的候选应用。 */

@@ -6,6 +6,7 @@ import dev.toolbox.core.nfc.NdefInfo
 import dev.toolbox.core.nfc.NdefRecordData
 import dev.toolbox.core.nfc.NdefWriteResult
 import dev.toolbox.core.nfc.NfcTagSummary
+import dev.toolbox.core.nfc.Protection
 import dev.toolbox.core.nfc.UltralightInfo
 import dev.toolbox.core.nfc.textRecord
 import dev.toolbox.core.nfc.uriRecord
@@ -130,19 +131,6 @@ class NfcModelsTest {
         assertNull(normalizeUri("   "))
     }
 
-    @Test fun writeDraftReportsEncodedSize() {
-        assertEquals(WriteDraft.Empty, writeDraft(WriteKind.TEXT, "  "))
-        assertEquals(WriteDraft.Empty, writeDraft(WriteKind.URI, ""))
-        val text = writeDraft(WriteKind.TEXT, "hi") as WriteDraft.Ready
-        // 头 4 字节 + 状态字节 1 + "zh" 2 + "hi" 2
-        assertEquals(9, text.sizeBytes)
-        assertEquals(listOf(textRecord("hi")), text.records)
-        val uri = writeDraft(WriteKind.URI, "example.com") as WriteDraft.Ready
-        assertEquals("https://example.com", uri.normalized)
-        assertEquals(16, uri.sizeBytes)
-        assertEquals(WriteDraft.InvalidUri, writeDraft(WriteKind.URI, "a b"))
-    }
-
     @Test fun moneyUsesTheCurrencyDecimalsAndTrueMinus() {
         val cny = TransitCurrency.CNY
         assertEquals("27.55", formatMoney(2755, cny))
@@ -173,11 +161,14 @@ class NfcModelsTest {
 
     @Test fun transactionTimeFallsBackFromTimeToDate() {
         val tx = TransitTransaction(LocalDateTime.of(2024, 12, 1, 9, 5), 1, TransitTransaction.Kind.OTHER, null)
-        assertEquals("2024-12-01 09:05", transitWhen(tx))
+        assertEquals("2024-12-01 09:05", transitWhen(tx, 2026))
         // 有时间就不看日期
-        assertEquals("2024-12-01 09:05", transitWhen(tx.copy(date = LocalDate.of(2023, 1, 1))))
-        assertEquals("2024-11-30", transitWhen(tx.copy(time = null, date = LocalDate.of(2024, 11, 30))))
-        assertNull(transitWhen(tx.copy(time = null)))
+        assertEquals("2024-12-01 09:05", transitWhen(tx.copy(date = LocalDate.of(2023, 1, 1)), 2026))
+        assertEquals("2024-11-30", transitWhen(tx.copy(time = null, date = LocalDate.of(2024, 11, 30)), 2026))
+        assertNull(transitWhen(tx.copy(time = null), 2026))
+        // 今年的不写年份
+        assertEquals("12-01 09:05", transitWhen(tx, 2024))
+        assertEquals("11-30", transitWhen(tx.copy(time = null, date = LocalDate.of(2024, 11, 30)), 2024))
     }
 
     @Test
@@ -197,12 +188,12 @@ class NfcModelsTest {
     @Test
     fun `a Japanese IC card has neither a card number nor a validity row`() {
         val card = TransitCard(TransitScheme.JAPAN_IC, null, 10674, null, null, emptyList())
-        assertTrue(card.fieldRows().isEmpty())
+        assertFalse(TransitField.CARD_NUMBER in card.scheme.fields || TransitField.VALIDITY in card.scheme.fields)
         // 乘车只有日期，买东西带时分
         val ride = TransitTransaction(null, 290, TransitTransaction.Kind.PURCHASE, null, date = LocalDate.of(2022, 11, 4))
-        assertEquals("2022-11-04", transitWhen(ride))
+        assertEquals("2022-11-04", transitWhen(ride, 2026))
         val shop = ride.copy(time = LocalDateTime.of(2022, 11, 3, 11, 36, 8), date = LocalDate.of(2022, 11, 3))
-        assertEquals("2022-11-03 11:36", transitWhen(shop))
+        assertEquals("2022-11-03 11:36", transitWhen(shop, 2026))
     }
 
     @Test
@@ -219,7 +210,7 @@ class NfcModelsTest {
     fun `an Octopus card shows only its balance`() {
         val card = TransitCard(TransitScheme.OCTOPUS, null, 4500, null, null, emptyList())
         // 没有卡号、有效期两行，也没有记录卡
-        assertTrue(card.fieldRows().isEmpty())
+        assertFalse(TransitField.CARD_NUMBER in card.scheme.fields || TransitField.VALIDITY in card.scheme.fields)
         assertTrue(TransitScheme.OCTOPUS.fields.isEmpty())
         // 余额没读成时，那句话说的是余额
         assertEquals(R.string.nfc_transit_part_balance, transitPartLabel(TransitPart.BALANCE, TransitScheme.OCTOPUS, card))
@@ -241,7 +232,7 @@ class NfcModelsTest {
         for (scheme in listOf(TransitScheme.TMONEY, TransitScheme.CASHBEE)) {
             assertEquals(TransitCurrency.KRW, scheme.currency)
             val card = TransitCard(scheme, null, 1590, null, null, emptyList())
-            assertEquals(listOf(TransitRow.CardNumber, TransitRow.Validity), card.fieldRows())
+            assertTrue(card.scheme.fields.containsAll(listOf(TransitField.CARD_NUMBER, TransitField.VALIDITY)))
             // 钱包信息整个取不出来：卡号、有效期两行都是「—」
             assertEquals(R.string.nfc_transit_part_card_info, transitPartLabel(TransitPart.CARD_INFO, scheme, card))
             // 卡号里有字母、日期照常读出：只说卡号没读到
@@ -256,17 +247,17 @@ class NfcModelsTest {
         val from = LocalDate.of(2024, 4, 18)
         val until = LocalDate.of(2029, 4, 17)
         val card = TransitCard(TransitScheme.TMONEY, "5839462715836247", 1590, from, until, emptyList())
-        // 两个日期都有：区间
-        assertEquals(TransitValidityText.Range("2024-04-18", "2029-04-17"), card.validityText())
-        assertEquals("2024-04-18 至 2029-04-17", validityShown(card))
+        // 两个日期都有：只写到期日
+        assertEquals(TransitValidityText.Until("2029-04-17"), card.validityText())
+        assertEquals("2029-04-17 到期", validityShown(card))
         // 到期日那一栏全 FF 或解析不出：写明是从哪天起，不能单写一个日期
         val since = card.copy(validUntil = null)
         assertEquals(TransitValidityText.Since("2024-04-18"), since.validityText())
         assertEquals("2024-04-18 起", validityShown(since))
-        // 只有到期日（岭南通、新加坡卡、Clipper）：照旧只写这一天
+        // 只有到期日（岭南通、新加坡卡、Clipper）：一样
         val expiry = card.copy(validFrom = null)
         assertEquals(TransitValidityText.Until("2029-04-17"), expiry.validityText())
-        assertEquals("2029-04-17", validityShown(expiry))
+        assertEquals("2029-04-17 到期", validityShown(expiry))
         // 两个都没有：「—」
         val undated = card.copy(validFrom = null, validUntil = null)
         assertNull(undated.validityText())
@@ -281,9 +272,8 @@ class NfcModelsTest {
             return Regex("""<string name="$name">(.*?)</string>""").find(xml)!!.groupValues[1]
         }
         return when (val text = card.validityText()) {
-            is TransitValidityText.Range -> string("strings_nfc", "nfc_valid_range").format(text.from, text.until)
             is TransitValidityText.Since -> string("strings_nfc_transit", "nfc_transit_valid_from").format(text.from)
-            is TransitValidityText.Until -> text.until
+            is TransitValidityText.Until -> string("strings_nfc_transit", "nfc_transit_valid_until").format(text.until)
             null -> string("strings", "value_missing")
         }
     }
@@ -304,7 +294,8 @@ class NfcModelsTest {
         val lastTap = TransitFact(TransitFactKey.LAST_TAP, TransitFactValue.Moment(LocalDateTime.of(2015, 7, 27, 18, 24)))
         val trips = TransitFact(TransitFactKey.WEEKLY_TRIPS, TransitFactValue.Count(2))
         val card = TransitCard(TransitScheme.OPAL, null, -182, null, null, emptyList(), facts = listOf(lastTap, trips))
-        assertEquals(listOf(TransitRow.CardNumber, TransitRow.Fact(lastTap), TransitRow.Fact(trips)), card.fieldRows())
+        assertTrue(TransitField.CARD_NUMBER in card.scheme.fields)
+        assertFalse(TransitField.VALIDITY in card.scheme.fields)
         assertFalse(TransitField.TRANSACTIONS in TransitScheme.OPAL.fields)
         // 卡号不合常理时那句话说的是卡号；没有有效期一行，不提有效期
         assertEquals(R.string.nfc_transit_part_card_number, transitPartLabel(TransitPart.CARD_INFO, TransitScheme.OPAL, card))
@@ -336,7 +327,7 @@ class NfcModelsTest {
         val facts = Regex("""<string name="nfc_transit_fact_\w+">(.*?)</string>""").findAll(transit).map { it.groupValues[1] }.toList()
         // 每一种特有的行都有一个行名
         assertEquals(TransitFactKey.entries.size, facts.size)
-        val common = listOf("nfc_transit_balance", "nfc_key_card_number", "nfc_key_valid")
+        val common = listOf("nfc_transit_balance", "nfc_key_card_number")
             .map { name -> Regex("""<string name="$name">(.*?)</string>""").find(nfc)!!.groupValues[1] }
         assertEquals(emptyList<String>(), (common + facts).filter { it.codePointCount(0, it.length) > 6 })
     }
@@ -359,7 +350,7 @@ class NfcModelsTest {
         assertEquals(TransitCurrency.USD, TransitScheme.CLIPPER.currency)
         val until = LocalDate.of(2030, 1, 1)
         val card = TransitCard(TransitScheme.CLIPPER, "12345678", -250, null, until, emptyList())
-        assertEquals(listOf(TransitRow.CardNumber, TransitRow.Validity), card.fieldRows())
+        assertTrue(card.scheme.fields.containsAll(listOf(TransitField.CARD_NUMBER, TransitField.VALIDITY)))
         assertTrue(TransitField.TRANSACTIONS in TransitScheme.CLIPPER.fields)
         // 卡号是不补零的十进制，照样每 4 位空一格
         assertEquals("1234 5678", formatCardNumber("12345678"))
@@ -376,9 +367,9 @@ class NfcModelsTest {
                 TransitCode(TransitCode.Kind.TO, "000E"),
             ),
         )
-        assertEquals("2025-06-01 10:30", transitWhen(trip))
+        assertEquals("2025-06-01 10:30", transitWhen(trip, 2026))
         // 进站时间是 0 的行程没有时间：写「—」
-        assertNull(transitWhen(trip.copy(time = null)))
+        assertNull(transitWhen(trip.copy(time = null), 2026))
     }
 
     @Test
@@ -409,7 +400,7 @@ class NfcModelsTest {
             assertEquals(TransitCurrency.SGD, scheme.currency)
             assertTrue(TransitField.TRANSACTIONS in scheme.fields)
             val card = TransitCard(scheme, null, 838, null, LocalDate.of(2029, 12, 8), emptyList())
-            assertEquals(listOf(TransitRow.CardNumber, TransitRow.Validity), card.fieldRows())
+            assertTrue(card.scheme.fields.containsAll(listOf(TransitField.CARD_NUMBER, TransitField.VALIDITY)))
             // 卡号不是 16 位数字、到期日照常读出：只说卡号没读到
             assertEquals(R.string.nfc_transit_part_card_number, transitPartLabel(TransitPart.CARD_INFO, scheme, card))
             // 到期日是 0（没写）而卡号在：说有效期
@@ -480,37 +471,20 @@ class NfcModelsTest {
     @Test
     fun `a record without a year shows month, day and time only`() {
         val yearless = TransitTransaction(null, 200, TransitTransaction.Kind.PURCHASE, null, yearless = TransitYearlessTime(12, 5, 14, 17))
-        assertEquals("12-05 14:17", transitWhen(yearless))
-        assertEquals("01-02 03:04", transitWhen(yearless.copy(yearless = TransitYearlessTime(1, 2, 3, 4))))
+        assertEquals("12-05 14:17", transitWhen(yearless, 2026))
+        assertEquals("01-02 03:04", transitWhen(yearless.copy(yearless = TransitYearlessTime(1, 2, 3, 4)), 2026))
         // 有完整时间或日期时不看它
-        assertEquals("2024-12-01 09:05", transitWhen(yearless.copy(time = LocalDateTime.of(2024, 12, 1, 9, 5))))
-        assertEquals("2024-11-30", transitWhen(yearless.copy(date = LocalDate.of(2024, 11, 30))))
-    }
-
-    @Test
-    fun `field rows follow the scheme and the facts that were read`() {
-        val tUnion = TransitCard(TransitScheme.T_UNION, null, null, null, null, emptyList())
-        // 卡号、有效期是这种卡本来就有的：没读到也画（写「—」）
-        assertEquals(listOf(TransitRow.CardNumber, TransitRow.Validity), tUnion.fieldRows())
-
-        val city = TransitFact(TransitFactKey.CITY_CODE, TransitFactValue.Code("7100"))
-        val serial = TransitFact(TransitFactKey.SERIAL_RAW, TransitFactValue.Code("7100000100123456"))
-        val cityUnion = TransitCard(TransitScheme.CITY_UNION, null, 1400, null, null, emptyList(), facts = listOf(city, serial))
-        // 没有卡号一行；城市代码、应用序列号在有效期之前，按读卡器给的顺序
-        assertEquals(
-            listOf(TransitRow.Fact(city), TransitRow.Fact(serial), TransitRow.Validity),
-            cityUnion.fieldRows(),
-        )
-        // 特有的行只画读到了的
-        assertEquals(listOf(TransitRow.Validity), cityUnion.copy(facts = emptyList()).fieldRows())
+        assertEquals("2024-12-01 09:05", transitWhen(yearless.copy(time = LocalDateTime.of(2024, 12, 1, 9, 5)), 2026))
+        assertEquals("2024-11-30", transitWhen(yearless.copy(date = LocalDate.of(2024, 11, 30)), 2026))
     }
 
     @Test
     fun `Wuhan has no card number row and Lingnan has one`() {
         val wuhan = TransitCard(TransitScheme.WUHAN, null, 3120, null, null, emptyList())
-        assertEquals(listOf(TransitRow.Validity), wuhan.fieldRows())
+        assertTrue(TransitField.VALIDITY in wuhan.scheme.fields)
+        assertFalse(TransitField.CARD_NUMBER in wuhan.scheme.fields)
         val lingnan = TransitCard(TransitScheme.LINGNAN, null, 2000, null, LocalDate.of(2030, 12, 31), emptyList())
-        assertEquals(listOf(TransitRow.CardNumber, TransitRow.Validity), lingnan.fieldRows())
+        assertTrue(lingnan.scheme.fields.containsAll(listOf(TransitField.CARD_NUMBER, TransitField.VALIDITY)))
     }
 
     @Test
@@ -674,32 +648,6 @@ class NfcModelsTest {
         assertEquals(R.string.nfc_transit_part_transactions, transitPartLabel(TransitPart.TRANSACTIONS, TransitScheme.JAPAN_IC, refused))
     }
 
-    @Test fun transitPhaseCoversEveryState() {
-        val card = TransitCard(TransitScheme.T_UNION, "3100000000000000001", 2755, null, null, emptyList())
-        val partial = card.copy(gaps = listOf(TransitGap(TransitPart.TRANSACTIONS, TransitGap.Cause.LOST, read = 3)))
-        val gap = TransitGap(TransitPart.BALANCE, TransitGap.Cause.REFUSED, sw = 0x6985)
-        fun phase(transit: TransitOutcome?, listening: Boolean = true, busy: NfcMode? = null) =
-            NfcUiState(mode = NfcMode.TRANSIT, listening = listening, busy = busy, transit = transit).transitPhase()
-
-        assertEquals(TransitPhase.WAITING, phase(null))
-        assertEquals(TransitPhase.PAUSED, phase(null, listening = false))
-        assertEquals(TransitPhase.READING, phase(null, busy = NfcMode.TRANSIT))
-        // 读卡中看的是 busy，不管上一次的结果
-        assertEquals(TransitPhase.READING, phase(TransitOutcome.NotTransit, busy = NfcMode.TRANSIT))
-        assertEquals(TransitPhase.CARD, phase(TransitOutcome.Cards(listOf(card))))
-        assertEquals(TransitPhase.CARD_PARTIAL, phase(TransitOutcome.Cards(listOf(card, partial))))
-        assertEquals(TransitPhase.NOT_TRANSIT, phase(TransitOutcome.NotTransit))
-        assertEquals(TransitPhase.NO_TECH, phase(TransitOutcome.NoTech))
-        assertEquals(TransitPhase.NO_CONNECTION, phase(TransitOutcome.ConnectFailed))
-        assertEquals(TransitPhase.INTERRUPTED, phase(TransitOutcome.Interrupted(TransitScheme.T_UNION)))
-        assertEquals(TransitPhase.INTERRUPTED, phase(TransitOutcome.Interrupted(null)))
-        assertEquals(TransitPhase.FAILED, phase(TransitOutcome.Failed(TransitScheme.T_UNION, gap)))
-        val unread = card.copy(cardNumber = null, balanceMinor = null, gaps = listOf(gap))
-        assertEquals(TransitPhase.UNREAD, phase(TransitOutcome.Unread(listOf(unread, unread.copy(scheme = TransitScheme.SHENZHEN)))))
-        // 暂停了，上一次的结果照常显示
-        assertEquals(TransitPhase.NOT_TRANSIT, phase(TransitOutcome.NotTransit, listening = false))
-    }
-
     @Test
     fun `several applications get one card each, read or not`() {
         val read = TransitCard(TransitScheme.T_UNION, "3100000000000000001", 2755, null, null, emptyList())
@@ -713,9 +661,6 @@ class NfcModelsTest {
         assertEquals(listOf(refused, lifted), TransitOutcome.Unread(listOf(refused, lifted)).listedCards())
         // 别的结果读数区几个字就说完了：没有逐张的卡
         for (outcome in listOf(
-            TransitOutcome.NotTransit,
-            TransitOutcome.NoTech,
-            TransitOutcome.ConnectFailed,
             TransitOutcome.Interrupted(TransitScheme.SHENZHEN),
             TransitOutcome.Failed(TransitScheme.T_UNION, gap),
         )) {
@@ -733,19 +678,6 @@ class NfcModelsTest {
     }
 
     @Test
-    fun `reading cells never leave one cell alone on the last row when a row holds three`() {
-        assertEquals(emptyList<Int>(), cellRowSizes(0, perRow = 3))
-        assertEquals(listOf(1), cellRowSizes(1, perRow = 3))
-        assertEquals(listOf(3), cellRowSizes(3, perRow = 3))
-        assertEquals(listOf(2, 2), cellRowSizes(4, perRow = 3))
-        assertEquals(listOf(3, 2), cellRowSizes(5, perRow = 3))
-        assertEquals(listOf(3, 2, 2), cellRowSizes(7, perRow = 3))
-        // 每排两格时匀不了，最后一格单独一排
-        assertEquals(listOf(2, 2), cellRowSizes(4, perRow = 2))
-        assertEquals(listOf(2, 2, 1), cellRowSizes(5, perRow = 2))
-    }
-
-    @Test
     fun `failure before the application is selected does not claim the card was recognised`() {
         assertFalse(TransitGap(TransitPart.IDENTIFY, TransitGap.Cause.REFUSED, sw = 0x6985).cardRecognised())
         assertFalse(TransitGap(TransitPart.IDENTIFY, TransitGap.Cause.MALFORMED).cardRecognised())
@@ -756,32 +688,69 @@ class NfcModelsTest {
     @Test
     fun `outcome haptic stays silent for a tag that was read`() {
         // 贴上标签的那一下系统已经振过，读出来了不再叠一次
-        val read = NfcUiState(read = ReadOutcome.Read(tagFacts(summary(ndef = null))))
-        assertNull(read.outcomeHaptic(NfcMode.READ))
-        assertEquals(HapticKind.REJECT, NfcUiState(read = ReadOutcome.Failed).outcomeHaptic(NfcMode.READ))
-        assertNull(NfcUiState().outcomeHaptic(NfcMode.READ))
+        assertNull(ReadOutcome.Tag(tagFacts(summary(ndef = null))).haptic())
+        assertEquals(HapticKind.REJECT, ReadOutcome.Failed.haptic())
     }
 
     @Test
     fun `outcome haptic confirms a write only when it was not read back wrong`() {
-        fun write(result: NdefWriteResult, verified: Boolean? = null) =
-            NfcUiState(write = WriteOutcome(result, verified)).outcomeHaptic(NfcMode.WRITE)
+        fun write(result: NdefWriteResult, verified: Boolean? = null) = JobOutcome(TagJob.WRITE, writeProblem(result, verified)).haptic()
         assertEquals(HapticKind.CONFIRM, write(NdefWriteResult.Written, verified = true))
         assertEquals(HapticKind.CONFIRM, write(NdefWriteResult.Written, verified = null))
         assertEquals(HapticKind.REJECT, write(NdefWriteResult.Written, verified = false))
         assertEquals(HapticKind.REJECT, write(NdefWriteResult.ReadOnly))
         assertEquals(HapticKind.REJECT, write(NdefWriteResult.TooLarge(needed = 200, capacity = 137)))
         assertEquals(HapticKind.REJECT, write(NdefWriteResult.Failed("io")))
-        assertNull(NfcUiState().outcomeHaptic(NfcMode.WRITE))
+        assertEquals(HapticKind.REJECT, JobOutcome(TagJob.ERASE, JobProblem.OtherTag).haptic())
+    }
+
+    private fun readTag(records: List<NdefRecordData>, writable: Boolean = true, canLock: Boolean = true, chip: ChipFacts? = null) = ReadOutcome.Tag(
+        tagFacts(summary(NdefInfo("org.nfcforum.ndef.type2", 137, writable, canLock, records))),
+        records,
+        chip,
+    )
+
+    private fun chipWith(protection: Protection?, memory: MemoryFacts? = null) = ChipFacts(null, null, protection, null, null, memory, null)
+
+    @Test
+    fun `what can be done follows the content and the chip`() {
+        val link = listOf(uriRecord("https://example.com"))
+        assertEquals(
+            listOf(TagAction.OPEN, TagAction.COPY_TEXT, TagAction.COPY_UID, TagAction.COPY_TAG, TagAction.ERASE, TagAction.LOCK),
+            readTag(link).actions(),
+        )
+        assertTrue(TagAction.SET_PASSWORD in readTag(link, chip = chipWith(Protection.Off)).actions())
+        // 有密码：只能先取消密码，不能擦除、锁定
+        val locked = readTag(link, chip = chipWith(Protection.From(4, readToo = false))).actions()
+        assertEquals(listOf(TagAction.OPEN, TagAction.COPY_TEXT, TagAction.COPY_UID, TagAction.COPY_TAG, TagAction.CLEAR_PASSWORD), locked)
+        // 只读的标签改不了
+        assertEquals(
+            listOf(TagAction.OPEN, TagAction.COPY_TEXT, TagAction.COPY_UID, TagAction.COPY_TAG),
+            readTag(link, writable = false, chip = chipWith(Protection.Off)).actions(),
+        )
+        // 空标签没有可擦、可复制的
+        assertEquals(listOf(TagAction.COPY_UID, TagAction.LOCK), readTag(emptyList()).actions())
+    }
+
+    @Test
+    fun `only common links are opened`() {
+        assertEquals("tel:10086", openableUri(listOf(textRecord("a"), uriRecord("tel:10086"))))
+        assertNull(openableUri(listOf(uriRecord("file:///sdcard/a"))))
+        assertNull(openableUri(listOf(uriRecord("intent:abc"))))
+        assertNull(openableUri(listOf(textRecord("https://example.com"))))
+    }
+
+    @Test
+    fun `copied text is not cut short`() {
+        val long = "字".repeat(1000)
+        assertEquals("$long\nhttps://example.com", copyableText(listOf(textRecord(long), uriRecord("https://example.com"))))
+        assertNull(copyableText(emptyList()))
     }
 
     @Test
     fun `outcome haptic rejects a card that is not a readable transit card`() {
         val gap = TransitGap(TransitPart.BALANCE, TransitGap.Cause.REFUSED, sw = 0x6985)
         for (outcome in listOf(
-            TransitOutcome.NotTransit,
-            TransitOutcome.NoTech,
-            TransitOutcome.ConnectFailed,
             TransitOutcome.Interrupted(null),
             TransitOutcome.Failed(TransitScheme.T_UNION, gap),
             // 几个应用一个都没读成，和只认出一个、没读成一样
@@ -792,14 +761,11 @@ class NfcModelsTest {
                 ),
             ),
         )) {
-            assertEquals(outcome.toString(), HapticKind.REJECT, NfcUiState(transit = outcome).outcomeHaptic(NfcMode.TRANSIT))
+            assertEquals(outcome.toString(), HapticKind.REJECT, ReadOutcome.Transit(outcome).haptic())
         }
         // 读到的卡哪怕有缺口也不振
         val card = TransitCard(TransitScheme.T_UNION, null, null, null, null, emptyList(), gaps = listOf(gap))
-        assertNull(NfcUiState(transit = TransitOutcome.Cards(listOf(card))).outcomeHaptic(NfcMode.TRANSIT))
-        assertNull(NfcUiState().outcomeHaptic(NfcMode.TRANSIT))
-        // 只看发起这次处理的页签的结果，别的页签留着的旧结果不算
-        assertNull(NfcUiState(read = ReadOutcome.Failed).outcomeHaptic(NfcMode.TRANSIT))
+        assertNull(ReadOutcome.Transit(TransitOutcome.Cards(listOf(card))).haptic())
     }
 
     @Test

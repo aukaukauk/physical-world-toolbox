@@ -5,9 +5,11 @@ import androidx.lifecycle.viewModelScope
 import dev.toolbox.core.nfc.ChipInspection
 import dev.toolbox.core.nfc.NdefRecordData
 import dev.toolbox.core.nfc.NdefWriteResult
-import dev.toolbox.core.nfc.NfcAvailability
 import dev.toolbox.core.nfc.NfcTagSummary
-import dev.toolbox.core.nfc.transit.TransitResult
+import dev.toolbox.core.nfc.PasswordResult
+import dev.toolbox.core.nfc.emv.EmvResult
+import dev.toolbox.core.nfc.hce.HceHub
+import dev.toolbox.core.nfc.hce.HcePort
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
@@ -19,8 +21,17 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
+/** 定下来的一件事，连同做它要用的东西。 */
+private class Armed(
+    val job: TagJob,
+    val records: List<NdefRecordData> = emptyList(),
+    val password: ByteArray = ByteArray(0),
+    /** 刚才读的那张标签：擦除、锁定、密码只对它做，复制时跳过它。 */
+    val uid: String? = null,
+)
+
 /**
- * NFC 页的逻辑（不依赖 Android 框架，便于单元测试）。
+ * 读取和写入的逻辑（不依赖 Android 框架，便于单元测试）。
  *
  * [onTag] 在系统的读卡线程上被调用：一次只处理一张卡，处理中再贴上来的卡直接忽略；
  * 读、写都在 [io] 上跑，结果写回 [state]。
@@ -28,106 +39,69 @@ import kotlinx.coroutines.launch
 class NfcController(
     private val scope: CoroutineScope,
     private val io: CoroutineDispatcher,
-    initialAvailability: NfcAvailability = NfcAvailability.READY,
 ) {
-    private val _state = MutableStateFlow(NfcUiState(availability = initialAvailability))
+    private val _state = MutableStateFlow(NfcUiState())
     val state: StateFlow<NfcUiState> = _state.asStateFlow()
 
     private val busy = AtomicBoolean(false)
 
-    /** 点「写入标签」时定下的记录。之后改输入框会取消这次写入，不会写进半改的内容。 */
-    @Volatile private var armedRecords: List<NdefRecordData>? = null
+    /** 要等卡来做的事。点的那一刻就定下写什么，之后改输入框会取消，不会写进改到一半的内容。 */
+    @Volatile private var armed: Armed? = null
 
-    fun setAvailability(availability: NfcAvailability) {
-        _state.update { it.copy(availability = availability) }
-    }
+    /** 上次读完的银行卡。卡没拿稳会被重复发现，同一张不再重新认，免得把刚读到的结果换掉。 */
+    @Volatile private var bankUid: String? = null
 
     fun selectMode(mode: NfcMode) {
-        if (mode != NfcMode.WRITE) armedRecords = null
-        _state.update {
-            it.copy(
-                mode = mode,
-                writeArmed = if (mode == NfcMode.WRITE) it.writeArmed else false,
-                unarmedTap = false,
-            )
-        }
+        if (_state.value.mode == mode) return
+        armed = null
+        _state.update { it.copy(mode = mode, armed = null, done = null) }
     }
 
-    fun toggleListening() {
-        _state.update { it.copy(listening = !it.listening) }
+    /** 把 [records] 写进下一张贴上来的标签。 */
+    fun armWrite(records: List<NdefRecordData>) {
+        if (_state.value.mode == NfcMode.WRITE) arm(Armed(TagJob.WRITE, records))
     }
 
-    fun selectWriteKind(kind: WriteKind) {
-        _state.update { s ->
-            if (s.writeKind == kind) return@update s
-            disarm(s.copy(writeKind = kind, draft = writeDraft(kind, s.inputFor(kind))))
-        }
+    /** 读取刚认出来的银行卡。 */
+    fun armBankRead() {
+        if (_state.value.read.offersBankRead) arm(Armed(TagJob.BANK))
     }
 
-    fun setWriteInput(text: String) {
-        _state.update { s ->
-            if (s.inputFor(s.writeKind) == text) return@update s
-            val next = when (s.writeKind) {
-                WriteKind.TEXT -> s.copy(textInput = text)
-                WriteKind.URI -> s.copy(uriInput = text)
-            }
-            disarm(next.copy(draft = writeDraft(s.writeKind, text)))
-        }
+    /** 对刚读到的标签做一件事；[password] 只有设密码、取消密码时用。 */
+    fun armManage(job: TagJob, password: ByteArray = ByteArray(0)) {
+        val tag = _state.value.read as? ReadOutcome.Tag ?: return
+        arm(Armed(job, tag.records, password, tag.facts.uid))
     }
 
-    /** 主按钮：开始等待要写入的标签。内容不能写时什么也不做。 */
-    fun armWrite() {
+    private fun arm(next: Armed) {
         if (_state.value.busy != null) return
-        val draft = _state.value.draft as? WriteDraft.Ready ?: return
-        armedRecords = draft.records
-        _state.update { it.copy(writeArmed = true, unarmedTap = false, write = null) }
+        armed = next
+        _state.update { it.copy(armed = next.job, done = null, round = it.round + 1) }
     }
 
-    fun cancelWrite() {
-        _state.update { disarm(it) }
-    }
-
-    private fun disarm(s: NfcUiState): NfcUiState {
-        armedRecords = null
-        return s.copy(writeArmed = false)
+    /** 不等了。已经贴上、正在做的那一件拦不住。 */
+    fun disarm() {
+        armed = null
+        _state.update { it.copy(armed = null) }
     }
 
     /** 读卡线程上的回调。 */
     fun onTag(tag: NfcTagHandle) {
-        val snapshot = _state.value
-        val mode = snapshot.mode
-        val records = armedRecords
-        if (mode == NfcMode.WRITE && (!snapshot.writeArmed || records == null)) {
-            _state.update { it.copy(unarmedTap = true) }
-            return
-        }
+        val mode = _state.value.mode
+        val job = armed
+        if (mode == NfcMode.EMULATE || mode == NfcMode.WRITE && job == null) return
+        // 复制时原来那张可能还贴着：跳过它，接着等另一张
+        if (job?.job == TagJob.COPY && tag.uidHex == job.uid) return
+        if (job == null && _state.value.read is ReadOutcome.Bank && tag.uidHex == bankUid) return
         if (!busy.compareAndSet(false, true)) return
-        _state.update { it.copy(busy = mode, unarmedTap = false) }
+        val reads = job == null || job.job == TagJob.BANK
+        _state.update { it.copy(busy = if (reads) NfcBusy.READING else NfcBusy.WRITING) }
         scope.launch(io) {
             try {
-                when (mode) {
-                    NfcMode.READ -> {
-                        // 两步上屏：摘要先出来，体检做完再把结果补进同一次读取
-                        val summary = summarizeTag(tag)
-                        val outcome = summary?.let(::readOutcome) ?: ReadOutcome.Failed
-                        val capacity = (outcome as? ReadOutcome.Read)?.facts?.capacity
-                        _state.update { it.copy(read = outcome, lastCapacity = capacity ?: it.lastCapacity) }
-                        if (summary != null && outcome is ReadOutcome.Read) {
-                            val chip = inspectChip(tag, summary)?.let(::chipFacts)
-                            if (chip != null) {
-                                _state.update { if (it.read === outcome) it.copy(read = outcome.copy(chip = chip)) else it }
-                            }
-                        }
-                    }
-                    NfcMode.WRITE -> {
-                        val outcome = writeTag(tag, records!!)
-                        if (armedRecords === records) armedRecords = null
-                        _state.update { it.copy(write = outcome, writeArmed = false) }
-                    }
-                    NfcMode.TRANSIT -> {
-                        val outcome = readTransit(tag)
-                        _state.update { it.copy(transit = outcome) }
-                    }
+                when {
+                    job == null -> identify(tag)
+                    job.job == TagJob.BANK -> readBank(tag, job)
+                    else -> manage(tag, job)
                 }
             } finally {
                 busy.set(false)
@@ -136,87 +110,166 @@ class NfcController(
         }
     }
 
-    /** summarize 自己吞掉了通信错误；这里兜住系统在标签失效时抛出的其他异常，返回 null 表示没读成。 */
-    private fun summarizeTag(tag: NfcTagHandle): NfcTagSummary? = try {
-        tag.summarize()
+    // ── 认卡 ──
+
+    /**
+     * 认出贴上来的是什么：有内容的标签直接当标签；CPU 卡和 FeliCa 先按交通卡读，再看是不是银行卡，都不是才当标签。
+     * 只上屏一次最后的结果，中间不闪别的。
+     */
+    private fun identify(tag: NfcTagHandle) {
+        val summary = attempt { tag.summarize() } ?: return publish(ReadOutcome.Failed)
+        val facts = attempt { tagFacts(summary) } ?: return publish(ReadOutcome.Failed)
+        val hasContent = !facts.records.isNullOrEmpty()
+        if (!hasContent && (tag.hasIsoDep || TECH_FELICA in facts.techs)) {
+            val card = identifyCard(tag)
+            if (card != null) return publish(card)
+        }
+        val read = ReadOutcome.Tag(facts, summary.ndef?.message.orEmpty())
+        _state.update { it.copy(lastCapacity = facts.capacity ?: it.lastCapacity) }
+        publish(read)
+        inspect(tag, summary, read)
+    }
+
+    private fun identifyCard(tag: NfcTagHandle): ReadOutcome? {
+        val transit = attempt { tag.readTransit() }.outcome()
+        // 选应用那一步就被拒绝的，其实还不知道是不是这种卡，先看是不是银行卡
+        val sure = transit != null && (transit !is TransitOutcome.Failed || transit.gap.cardRecognised())
+        if (transit != null && sure && transit !is TransitOutcome.Cards) return ReadOutcome.Transit(transit)
+        val payment = tag.hasIsoDep && attempt { tag.hasPaymentApp() } == true
+        return when {
+            transit != null && sure -> ReadOutcome.Transit(transit, payment)
+            payment -> ReadOutcome.BankFound
+            else -> transit?.let { ReadOutcome.Transit(it) }
+        }
+    }
+
+    /** 芯片体检比摘要慢，做完再把结果补进同一次读取；失败不影响已经上屏的摘要。 */
+    private fun inspect(tag: NfcTagHandle, summary: NfcTagSummary, read: ReadOutcome.Tag) {
+        val inspection: ChipInspection? = attempt { tag.inspectChip(summary) }
+        val chip = inspection?.let(::chipFacts) ?: return
+        _state.update { if (it.read === read) it.copy(read = read.copy(chip = chip)) else it }
+    }
+
+    private fun publish(read: ReadOutcome) {
+        _state.update { it.copy(read = read, done = null, finished = it.finished + 1, haptic = read.haptic()) }
+    }
+
+    // ── 银行卡 ──
+
+    private fun readBank(tag: NfcTagHandle, job: Armed) {
+        val outcome = if (!tag.hasIsoDep) {
+            BankCardOutcome.NotCpuCard
+        } else {
+            when (val result = attempt { tag.readBank() }) {
+                null -> BankCardOutcome.ConnectFailed
+                is EmvResult.Card -> BankCardOutcome.Read(result.card)
+                EmvResult.NotPaymentCard -> BankCardOutcome.NotPaymentCard
+                is EmvResult.Failed -> BankCardOutcome.Failed(result.problem)
+            }
+        }
+        // 没读全的卡再贴一次时重新认，好补全
+        bankUid = tag.uidHex.takeIf { outcome is BankCardOutcome.Read && outcome.card.problem == null }
+        finish(job)
+        publish(ReadOutcome.Bank(outcome))
+    }
+
+    // ── 写入和管理 ──
+
+    private fun manage(tag: NfcTagHandle, job: Armed) {
+        val sameTagOnly = job.job != TagJob.WRITE && job.job != TagJob.COPY
+        val problem = if (sameTagOnly && tag.uidHex != job.uid) {
+            JobProblem.OtherTag
+        } else {
+            when (job.job) {
+                TagJob.WRITE, TagJob.COPY -> write(tag, job.records)
+                TagJob.ERASE -> (attempt { tag.erase() } ?: LOST).problem()
+                TagJob.LOCK -> (attempt { tag.lock() } ?: LOST).problem()
+                TagJob.SET_PASSWORD -> (attempt { tag.setPassword(job.password) } ?: PasswordResult.FAILED).problem()
+                TagJob.CLEAR_PASSWORD -> (attempt { tag.clearPassword(job.password) } ?: PasswordResult.FAILED).problem()
+                TagJob.BANK -> null
+            }
+        }
+        finish(job)
+        val done = JobOutcome(job.job, problem)
+        // 标签被改过了，刚才读到的不再作数；复制动的是另一张
+        val changed = sameTagOnly && problem == null
+        val writeTab = job.job == TagJob.WRITE
+        _state.update {
+            it.copy(
+                // 写到一半换了页签，结果不写到别的页签上
+                done = if (writeTab == (it.mode == NfcMode.WRITE)) done else it.done,
+                read = if (changed) null else it.read,
+                finished = it.finished + 1,
+                haptic = done.haptic(),
+            )
+        }
+    }
+
+    private fun write(tag: NfcTagHandle, records: List<NdefRecordData>): JobProblem? {
+        val result = attempt { tag.write(records) } ?: LOST
+        val back = if (result == NdefWriteResult.Written) attempt { tag.readBack() } else null
+        return writeProblem(result, verified = back?.let { it == records })
+    }
+
+    /** 这件事做完了；期间用户又定了别的事就不动它。 */
+    private fun finish(job: Armed) {
+        if (armed !== job) return
+        armed = null
+        _state.update { it.copy(armed = null) }
+    }
+
+    /** 系统在标签失效时会抛各种异常，都当成没做成，返回 null。 */
+    private inline fun <T> attempt(block: () -> T): T? = try {
+        block()
     } catch (e: CancellationException) {
         throw e
     } catch (_: Exception) {
         null
     }
 
-    private fun readOutcome(summary: NfcTagSummary): ReadOutcome = try {
-        ReadOutcome.Read(tagFacts(summary))
-    } catch (e: CancellationException) {
-        throw e
-    } catch (_: Exception) {
-        ReadOutcome.Failed
-    }
-
-    /** 体检失败不影响已经上屏的摘要：任何异常都当没有结果。 */
-    private fun inspectChip(tag: NfcTagHandle, summary: NfcTagSummary): ChipInspection? = try {
-        tag.inspectChip(summary)
-    } catch (e: CancellationException) {
-        throw e
-    } catch (_: Exception) {
-        null
-    }
-
-    private fun writeTag(tag: NfcTagHandle, records: List<NdefRecordData>): WriteOutcome {
-        val result = try {
-            tag.write(records)
-        } catch (e: CancellationException) {
-            throw e
-        } catch (_: Exception) {
-            NdefWriteResult.Failed("标签通信中断，请重新贴卡")
-        }
-        if (result != NdefWriteResult.Written) return WriteOutcome(result)
-        val back = try {
-            tag.readBack()
-        } catch (e: CancellationException) {
-            throw e
-        } catch (_: Exception) {
-            null
-        }
-        return WriteOutcome(result, verified = back?.let { it == records })
-    }
-
-    private fun readTransit(tag: NfcTagHandle): TransitOutcome {
-        val result = try {
-            tag.readTransit()
-        } catch (e: CancellationException) {
-            throw e
-        } catch (_: Exception) {
-            null
-        }
-        return when (result) {
-            null -> TransitOutcome.ConnectFailed
-            is TransitResult.Success -> TransitOutcome.Cards(result.cards)
-            is TransitResult.Unread -> TransitOutcome.Unread(result.cards)
-            TransitResult.NotTransitCard -> TransitOutcome.NotTransit
-            TransitResult.NoSupportedTech -> TransitOutcome.NoTech
-            is TransitResult.Lost -> TransitOutcome.Interrupted(result.scheme)
-            is TransitResult.Failed -> TransitOutcome.Failed(result.scheme, result.gap)
-        }
+    private companion object {
+        const val TECH_FELICA = "NfcF"
+        val LOST = NdefWriteResult.Failed("标签通信中断，请重新贴卡")
     }
 }
 
-private fun NfcUiState.inputFor(kind: WriteKind): String = when (kind) {
-    WriteKind.TEXT -> textInput
-    WriteKind.URI -> uriInput
-}
+/** NFC 页的 ViewModel：读写和内容各一个控制器。读到的卡号、填的密码等随 ViewModel 一起清掉。 */
+class NfcViewModel(hub: HceHub) : ViewModel() {
+    private val tags = NfcController(viewModelScope, Dispatchers.IO)
+    private val content = TagContentController(hub, viewModelScope)
+    val state: StateFlow<NfcUiState> = tags.state
+    val contentState: StateFlow<TagContentState> = content.state
 
-/** NFC 页的 ViewModel：只是把 [NfcController] 放进 viewModelScope。读到的卡号等随 ViewModel 一起清掉。 */
-class NfcViewModel(initialAvailability: NfcAvailability) : ViewModel() {
-    private val controller = NfcController(viewModelScope, Dispatchers.IO, initialAvailability)
-    val state: StateFlow<NfcUiState> = controller.state
+    fun selectMode(mode: NfcMode) {
+        if (mode != NfcMode.EMULATE) content.stop()
+        tags.selectMode(mode)
+    }
 
-    fun setAvailability(availability: NfcAvailability) = controller.setAvailability(availability)
-    fun selectMode(mode: NfcMode) = controller.selectMode(mode)
-    fun toggleListening() = controller.toggleListening()
-    fun selectWriteKind(kind: WriteKind) = controller.selectWriteKind(kind)
-    fun setWriteInput(text: String) = controller.setWriteInput(text)
-    fun armWrite() = controller.armWrite()
-    fun cancelWrite() = controller.cancelWrite()
-    fun onTag(tag: NfcTagHandle) = controller.onTag(tag)
+    fun onTag(tag: NfcTagHandle) = tags.onTag(tag)
+    fun armBankRead() = tags.armBankRead()
+    fun armManage(job: TagJob, password: ByteArray = ByteArray(0)) = tags.armManage(job, password)
+    fun cancel() = tags.disarm()
+
+    fun armWrite() {
+        val draft = content.state.value.draft as? ContentDraft.Ready ?: return
+        tags.armWrite(draft.records)
+    }
+
+    // 内容真的变了才取消等着的写入：输入框重建时会把同样的内容再推一次
+    fun selectKind(kind: ContentKind) = edit { content.selectKind(kind) }
+    fun setInput(input: ContentInput, value: String) = edit { content.setInput(input, value) }
+
+    private inline fun edit(change: () -> Unit) {
+        val before = content.state.value.draft
+        change()
+        if (content.state.value.draft != before && state.value.armed == TagJob.WRITE) tags.disarm()
+    }
+
+    fun toggleEmulation() = content.toggle()
+    fun engage(port: HcePort) = content.engage(port)
+    fun release() = content.release()
+
+    override fun onCleared() {
+        content.close()
+    }
 }

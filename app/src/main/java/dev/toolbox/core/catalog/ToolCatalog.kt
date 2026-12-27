@@ -332,18 +332,8 @@ object ToolCatalog {
             implemented = true,
         ),
         Tool(
-            ToolId.TAG_EMULATOR, R.string.tool_tag_emulator, R.string.tool_tag_emulator_blurb, WIRELESS, E,
-            requires = listOf(needs(Hardware.NFC), needs(Hardware.NFC_HCE)),
-            implemented = true,
-        ),
-        Tool(
             ToolId.READER_PROBE, R.string.tool_reader_probe, R.string.tool_reader_probe_blurb, WIRELESS, M,
             requires = listOf(needs(Hardware.NFC), needs(Hardware.NFC_HCE)),
-            implemented = true,
-        ),
-        Tool(
-            ToolId.BANK_CARD, R.string.tool_bank_card, R.string.tool_bank_card_blurb, WIRELESS, M,
-            requires = listOf(needs(Hardware.NFC)),
             implemented = true,
         ),
         Tool(
@@ -517,7 +507,7 @@ object ToolCatalog {
             ToolSection(
                 R.string.section_nfc, R.string.section_note_no_permission, null,
                 listOf(
-                    ToolId.NFC, ToolId.TAG_EMULATOR, ToolId.READER_PROBE, ToolId.BANK_CARD, ToolId.PASSPORT,
+                    ToolId.NFC, ToolId.READER_PROBE, ToolId.PASSPORT,
                 ),
             ),
         ),

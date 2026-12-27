@@ -55,7 +55,7 @@ enum class Hardware {
     BLUETOOTH_CS,
     NFC,
 
-    /** NFC 主机卡模拟（`FEATURE_NFC_HOST_CARD_EMULATION`）：标签模拟、读卡器探测。 */
+    /** NFC 主机卡模拟（`FEATURE_NFC_HOST_CARD_EMULATION`）：NFC 页的模拟、读卡器探测。 */
     NFC_HCE,
     CONSUMER_IR,
     UWB,
