@@ -120,7 +120,7 @@ dependencies {
     // JankStats：profile 包里按页面记录掉帧（core/perf）
     implementation(libs.androidx.metrics.performance)
 
-    // 相机：取色、色温、频闪检测、曝光表。具体封装由做相机工具的人写
+    // 相机：取色、色温、频闪检测。具体封装由做相机工具的人写
     implementation(libs.androidx.camera.core)
     implementation(libs.androidx.camera.camera2)
     implementation(libs.androidx.camera.lifecycle)

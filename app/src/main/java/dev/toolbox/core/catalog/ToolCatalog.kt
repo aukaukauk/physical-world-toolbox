@@ -87,14 +87,6 @@ object ToolCatalog {
         ),
         camera(ToolId.COLOR_PICKER, R.string.tool_color_picker, R.string.tool_color_picker_blurb),
         camera(ToolId.COLOR_TEMPERATURE, R.string.tool_color_temperature, R.string.tool_color_temperature_blurb),
-        Tool(
-            ToolId.EXPOSURE, R.string.tool_exposure, R.string.tool_exposure_blurb, LIGHT_COLOR, M,
-            // 默认用光线传感器的照度换算；用相机测光时才要相机权限
-            optionalPermissions = setOf(CAMERA),
-            sources = listOf(DataSourceId.LIGHT),
-            requires = listOf(anyOf(Hardware.LIGHT, Hardware.BACK_CAMERA)),
-            implemented = true,
-        ),
         camera(ToolId.FLICKER_DETECTOR, R.string.tool_flicker_detector, R.string.tool_flicker_detector_blurb),
         // 多数手机没有这颗传感器，放在测量的最后
         Tool(
@@ -412,7 +404,7 @@ object ToolCatalog {
             ToolSection(
                 R.string.section_measure, R.string.section_note_light_measure, R.string.section_measure,
                 listOf(
-                    ToolId.LIGHT_METER, ToolId.COLOR_PICKER, ToolId.COLOR_TEMPERATURE, ToolId.EXPOSURE,
+                    ToolId.LIGHT_METER, ToolId.COLOR_PICKER, ToolId.COLOR_TEMPERATURE,
                     ToolId.FLICKER_DETECTOR, ToolId.LASER_DISTANCE,
                 ),
             ),
@@ -576,7 +568,7 @@ object ToolCatalog {
         DataSourceId.GYROSCOPE to listOf(ToolId.GYRO_ANGLE),
         DataSourceId.ROTATION_VECTOR to listOf(ToolId.ATTITUDE, ToolId.COMPASS),
         DataSourceId.MAGNETIC_FIELD to listOf(ToolId.COMPASS),
-        DataSourceId.LIGHT to listOf(ToolId.LIGHT_METER, ToolId.EXPOSURE),
+        DataSourceId.LIGHT to listOf(ToolId.LIGHT_METER),
         DataSourceId.PRESSURE to listOf(ToolId.ALTITUDE_PRESSURE, ToolId.SPEEDOMETER),
         DataSourceId.PROXIMITY to emptyList(),
         DataSourceId.MICROPHONE to listOf(ToolId.SOUND_LEVEL, ToolId.SPECTRUM, ToolId.OSCILLOSCOPE),

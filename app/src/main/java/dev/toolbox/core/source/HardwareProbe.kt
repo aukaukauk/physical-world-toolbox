@@ -55,6 +55,10 @@ data class HardwareInventory(
     val rawLight: SensorEntry?
         get() = sensors.filter { it.stringType.endsWith(RAW_LIGHT_TYPE) }.minByOrNull { if (it.isWakeUp) 1 else 0 }
 
+    /** 机身背面的环境光传感器（厂商私有，第一个数是照度，单位 lx）。类型名对得上才认；多数手机没有。 */
+    val backLight: SensorEntry?
+        get() = sensors.filter { it.stringType == BACK_LIGHT_TYPE && it.subscribable }.minByOrNull { if (it.isWakeUp) 1 else 0 }
+
     /** 机身的激光测距传感器（厂商私有，数组含义是对照实测推断的，所以只认这一种类型名）；多数手机没有。 */
     val tof: SensorEntry?
         get() = sensors.filter { it.stringType == TOF_TYPE && it.subscribable }.minByOrNull { if (it.isWakeUp) 1 else 0 }
@@ -68,6 +72,8 @@ data class HardwareInventory(
     companion object {
         /** 厂商给原始光线数据起的类型名，前面是厂商自己的前缀。 */
         private const val RAW_LIGHT_TYPE = ".ambientlight.raw"
+
+        private const val BACK_LIGHT_TYPE = "xiaomi.sensor.back_lux"
 
         private const val TOF_TYPE = "xiaomi.sensor.tof"
 
