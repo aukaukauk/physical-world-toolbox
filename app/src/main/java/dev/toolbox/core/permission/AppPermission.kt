@@ -100,7 +100,7 @@ enum class AppPermission(
     ),
 
     /**
-     * 手机当蓝牙外设（蓝牙键鼠、蓝牙扫描页的「模拟」）：请求「可被发现」，再加上被对方连接。
+     * 手机当蓝牙外设（蓝牙遥控、蓝牙扫描页的「模拟」）：请求「可被发现」，再加上被对方连接。
      * Android 12 起 `BLUETOOTH_ADVERTISE` + `BLUETOOTH_CONNECT`，同属「附近设备」一组，系统只弹一次；更低的系统为空。
      */
     BLUETOOTH_PERIPHERAL(

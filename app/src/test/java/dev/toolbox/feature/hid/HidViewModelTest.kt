@@ -251,6 +251,45 @@ class HidViewModelTest {
     }
 
     @Test
+    fun `a host tapped before registration finishes is connected right after`() = runTest {
+        val vm = newViewModel()
+        collect(vm)
+        vm.setPermissionReady(true)
+        port.emit(HidEvent.ProxyReady)
+        val picking = mutableListOf<Boolean>()
+        backgroundScope.launch { vm.state.collect { picking += it.picking } }
+        vm.toggle()
+        // 单子一升起来就有设备
+        assertEquals(listOf(HidHost("Laptop", HOST)), vm.state.value.hosts)
+        vm.connect(HidHost("Laptop", HOST))
+        assertTrue(port.connects.isEmpty())
+        assertEquals(HidStage.CONNECTING, hidStage(vm.state.value))
+        picking.clear()
+        port.emit(HidEvent.AppStatus(true))
+        assertEquals(listOf(HOST), port.connects)
+        assertEquals(HidPhase.CONNECTING, vm.state.value.phase)
+        assertNull(vm.state.value.pending)
+        // 中途单子不会又闪出来
+        assertFalse(true in picking)
+    }
+
+    @Test
+    fun `stopping forgets the host that was about to be connected`() = runTest {
+        val vm = newViewModel()
+        collect(vm)
+        vm.setPermissionReady(true)
+        port.emit(HidEvent.ProxyReady)
+        vm.toggle()
+        vm.connect(HidHost("Laptop", HOST))
+        vm.stop()
+        assertNull(vm.state.value.pending)
+        vm.toggle()
+        port.emit(HidEvent.AppStatus(true))
+        assertTrue(port.connects.isEmpty())
+        assertTrue(vm.state.value.picking)
+    }
+
+    @Test
     fun `failed connect stays waiting`() = runTest {
         port.connectResult = false
         val vm = newViewModel()
@@ -261,6 +300,7 @@ class HidViewModelTest {
         port.emit(HidEvent.AppStatus(true))
         vm.connect(HidHost("Laptop", HOST))
         assertEquals(HidPhase.WAITING_HOST, vm.state.value.phase)
+        assertTrue(vm.state.value.picking)
     }
 
     @Test

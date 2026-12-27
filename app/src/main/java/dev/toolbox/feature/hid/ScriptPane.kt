@@ -63,10 +63,10 @@ import dev.toolbox.ui.theme.ToolboxDimens
 import dev.toolbox.ui.theme.ToolboxTheme
 
 /*
- * 蓝牙键鼠「脚本」这一档：方形里是选中的脚本全文和「运行」，下面选脚本；点纸面进编辑页。
+ * 蓝牙遥控的脚本页：方形里是选中的脚本全文，下面选脚本，底部是「运行」；点纸面或「编辑」进编辑页。
  */
 
-/** 脚本这一档和编辑页的回调。 */
+/** 脚本页和编辑页的回调。 */
 class ScriptActions(
     val onToggle: (List<DuckyLine>) -> Unit = {},
     val onContinue: () -> Unit = {},
@@ -81,54 +81,54 @@ class ScriptActions(
     val onDelete: () -> Unit = {},
 )
 
-/** 选中的脚本和「运行」。跑的时候标着做到哪一行，点纸面不进编辑。 */
+/** 选中的脚本。跑的时候标着做到哪一行，点纸面不进编辑。 */
 @Composable
-internal fun ScriptArea(scripts: ScriptsUiState, line: Int?, waiting: Boolean, actions: ScriptActions) {
+internal fun ScriptArea(scripts: ScriptsUiState, line: Int?, actions: ScriptActions) {
     val current = scripts.current
-    val lines = current?.lines.orEmpty()
-    val running = line != null
-    val unknown = firstUnknown(lines)
-    Column(Modifier.fillMaxSize().padding(StageInset), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Box(
-            Modifier
-                .weight(1f)
-                .fillMaxWidth()
-                .clip(ToolboxTheme.shapes.tile)
-                .background(ToolboxTheme.colors.card)
-                .pressable(enabled = scripts.loaded && !running, onClickLabel = stringResource(R.string.hid_script_edit), onClick = actions.onEdit),
-        ) {
-            PanelSwap(target = current, key = { it?.name }, modifier = Modifier.fillMaxSize(), label = "hid-script") { shown ->
-                when {
-                    shown != null && shown.lines.isNotEmpty() -> ScriptPaper(shown.lines, line.takeIf { shown == current })
-                    scripts.loaded -> Text(
-                        stringResource(if (shown == null) R.string.hid_script_none else R.string.hid_script_blank),
-                        style = ToolboxTheme.typography.unitMedium,
-                        color = ToolboxTheme.colors.inkSecondary,
-                        modifier = Modifier.fillMaxSize().padding(horizontal = 20.dp, vertical = 18.dp),
-                    )
-                    else -> Box(Modifier.fillMaxSize())
-                }
+    Box(
+        Modifier
+            .fillMaxSize()
+            .padding(StageInset)
+            .clip(ToolboxTheme.shapes.tile)
+            .background(ToolboxTheme.colors.card)
+            .pressable(enabled = scripts.loaded && line == null, onClickLabel = stringResource(R.string.hid_script_edit), onClick = actions.onEdit),
+    ) {
+        PanelSwap(target = current, key = { it?.name }, modifier = Modifier.fillMaxSize(), label = "hid-script") { shown ->
+            when {
+                shown != null && shown.lines.isNotEmpty() -> ScriptPaper(shown.lines, line.takeIf { shown == current })
+                scripts.loaded -> Text(
+                    stringResource(if (shown == null) R.string.hid_script_none else R.string.hid_script_blank),
+                    style = ToolboxTheme.typography.unitMedium,
+                    color = ToolboxTheme.colors.inkSecondary,
+                    modifier = Modifier.fillMaxSize().padding(horizontal = 20.dp, vertical = 18.dp),
+                )
+                else -> Box(Modifier.fillMaxSize())
             }
         }
-        ToolActionRow(
-            primary = {
-                PrimaryActionButton(
-                    text = when {
-                        waiting -> stringResource(R.string.hid_script_continue)
-                        line != null -> stringResource(R.string.hid_typing_stop, line + 1, lines.size)
-                        unknown != null -> stringResource(R.string.hid_script_unknown_line, unknown + 1)
-                        else -> stringResource(R.string.hid_script_run)
-                    },
-                    onClick = { if (waiting) actions.onContinue() else actions.onToggle(lines) },
-                    modifier = Modifier.fillMaxWidth(),
-                    enabled = running || canRun(lines),
-                    // 进度的数字直接换，不过渡
-                    textKey = listOf(running, waiting, unknown != null),
-                )
-            },
-            secondary = if (waiting) ({ SecondaryActionButton(stringResource(R.string.hid_stop), { actions.onToggle(lines) }) }) else null,
-        )
     }
+}
+
+/** 「运行 ↔ 停止」，停下等按键时是「继续」；有不认识的行时写着是哪一行，不能点。 */
+@Composable
+internal fun RunButton(lines: List<DuckyLine>, line: Int?, waiting: Boolean, actions: ScriptActions) {
+    val running = line != null
+    val unknown = firstUnknown(lines)
+    PrimaryActionButton(
+        text = when {
+            waiting -> stringResource(R.string.hid_script_continue)
+            line != null -> stringResource(R.string.hid_typing_stop, line + 1, lines.size)
+            unknown != null -> stringResource(R.string.hid_script_unknown_line, unknown + 1)
+            else -> stringResource(R.string.hid_script_run)
+        },
+        onClick = { if (waiting) actions.onContinue() else actions.onToggle(lines) },
+        modifier = Modifier.fillMaxWidth(),
+        active = running && !waiting,
+        activeContainerColor = Category.WIRELESS.color.container,
+        activeContentColor = ToolboxTheme.colors.ink,
+        enabled = running || canRun(lines),
+        // 进度的数字直接换，不过渡
+        textKey = listOf(running, waiting, unknown != null),
+    )
 }
 
 /** 脚本全文，一行一条，长的折行。注释和做过的行变淡，正在做的那一行垫一块分类色；跑起来时自己滚到那一行。 */

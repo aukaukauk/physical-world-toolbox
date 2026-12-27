@@ -125,7 +125,7 @@ class HidLink(
         return devices
             // 只认经典或双模的：纯低功耗设备当不了 HID 主机
             .filter { guarded(BluetoothDevice.DEVICE_TYPE_UNKNOWN) { it.type } != BluetoothDevice.DEVICE_TYPE_LE }
-            .map { HidHost(nameOf(it), it.address) }
+            .map { HidHost(nameOf(it), it.address, hostKind(guarded(null) { it.bluetoothClass?.majorDeviceClass })) }
             .let(::sortHosts)
     }
 

@@ -3,7 +3,7 @@ package dev.toolbox.feature.hid
 import dev.toolbox.ui.haptics.HapticKind
 
 /*
- * 蓝牙键鼠的链路状态机：系统的回调、用户的操作、超时都变成 [HidEvent]，[HidSession.reduce] 算出下一个状态。
+ * 蓝牙遥控的链路状态机：系统的回调、用户的操作、超时都变成 [HidEvent]，[HidSession.reduce] 算出下一个状态。
  * 纯函数，单元测试覆盖；系统调用在 HidLink 里，这里只管状态。
  */
 

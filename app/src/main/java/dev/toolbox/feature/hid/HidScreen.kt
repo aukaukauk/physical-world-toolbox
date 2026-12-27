@@ -20,15 +20,14 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
@@ -40,7 +39,6 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -48,6 +46,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
@@ -59,7 +58,6 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChange
 import androidx.compose.ui.platform.LocalContext
@@ -69,13 +67,12 @@ import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.disabled
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
@@ -109,11 +106,8 @@ import dev.toolbox.ui.components.NoteTone
 import dev.toolbox.ui.components.PanelSwap
 import dev.toolbox.ui.components.PrimaryActionButton
 import dev.toolbox.ui.components.ReadingCardRow
-import dev.toolbox.ui.components.ReadingTile
-import dev.toolbox.ui.components.RowChevron
 import dev.toolbox.ui.components.SecondaryActionButton
 import dev.toolbox.ui.components.SegmentedToggle
-import dev.toolbox.ui.components.SignalList
 import dev.toolbox.ui.components.SwapPane
 import dev.toolbox.ui.components.ToolActionRow
 import dev.toolbox.ui.components.ToolScaffold
@@ -127,7 +121,7 @@ import kotlinx.coroutines.flow.map
 import java.io.File
 
 /**
- * 蓝牙键鼠入口。签名固定，导航图直接调用。
+ * 蓝牙遥控入口。签名固定，导航图直接调用。
  *
  * 只在这一页扮键鼠：退到后台、锁屏（Activity 停止）、离开页面立即断开、注销（系统本来也会收回不在前台的应用的注册）。
  * 注册着时保持亮屏，免得熄屏把它断掉。
@@ -195,7 +189,14 @@ fun HidRoute(nav: AppNavigator) {
             library.onPickerMissing()
         }
     }
-    BackHandler(enabled = scripts.editing != null, onBack = library::finishEditing)
+    fun goUp() {
+        when {
+            scripts.editing != null -> library.finishEditing()
+            state.page != null -> vm.openPage(null)
+            else -> nav.back()
+        }
+    }
+    BackHandler(enabled = scripts.editing != null || state.page != null, onBack = ::goUp)
 
     HidScreen(
         state = state,
@@ -203,13 +204,14 @@ fun HidRoute(nav: AppNavigator) {
         permission = gate.state,
         permissionReady = permissionReady,
         actions = HidActions(
-            onBack = { if (scripts.editing != null) library.finishEditing() else nav.back() },
+            onBack = ::goUp,
             onPermissionAction = gate::performNextAction,
             onBluetoothSettings = { openBluetoothSettings(context) },
             onToggle = vm::toggle,
             onRequestDiscoverable = { if (!requestDiscoverable(discoverable)) vm.onDiscoverableResult(0) },
             onConnect = vm::connect,
-            onSelectTab = vm::selectTab,
+            onStop = vm::stop,
+            onOpen = vm::openPage,
             onKey = vm::pressKey,
             onMedia = vm::pressMedia,
             onClick = vm::click,
@@ -261,7 +263,8 @@ class HidActions(
     val onToggle: () -> Unit = {},
     val onRequestDiscoverable: () -> Unit = {},
     val onConnect: (HidHost) -> Unit = {},
-    val onSelectTab: (HidTab) -> Unit = {},
+    val onStop: () -> Unit = {},
+    val onOpen: (HidTab) -> Unit = {},
     val onKey: (usage: Int, modifiers: Int) -> Unit = { _, _ -> },
     val onMedia: (Int) -> Unit = {},
     val onClick: (Int) -> Unit = {},
@@ -276,11 +279,9 @@ class HidActions(
 )
 
 /**
- * 蓝牙键鼠页面（无状态）：顶上的方形就是遥控器，翻页和媒体是圆盘，鼠标是触控板，键入是输入框，脚本是一页全文，下面用页签换。
- * 没连上时方形里写现在要做什么，下面列出配对过的设备，点一台就连。
+ * 蓝牙遥控页面（无状态）。三层：首页（连着谁、五种用法的入口）、一种用法的页、编辑脚本的页。
+ * 选设备是一张从底下升起的单子，在哪一层都一样；没连上时各种用法的页也能进，按键是淡的。
  * 本机不支持、没权限、蓝牙关着时，读数区的位置换成说明；没能开始的原因在读数区下面展开。用法、注意、限制都在说明卡里。
- *
- * 编辑脚本时整页换成编辑页，不管这时连没连着。
  *
  * @param permissionReady 权限闸门放行了（Android 11 及以下没有运行时权限，恒为真）。
  */
@@ -296,71 +297,31 @@ fun HidScreen(
 ) {
     var showInfo by rememberSaveable { mutableStateOf(false) }
     var sheet by rememberSaveable { mutableStateOf<ScriptSheet?>(null) }
-    val editing = scripts.editing != null
+    val place = if (scripts.editing != null) HidPlace.EDITOR else if (state.page != null) HidPlace.PAGE else HidPlace.HOME
     val category = Category.WIRELESS.color
-    val colors = ToolboxTheme.colors
     val motion = ToolboxTheme.motion
     val panel = hidPanel(state, permissionReady)
     // 连上了、没能开始时的触感（规则见 HidSession.outcomeHaptic）
     TransitionHaptic(state.phase, origin = "hid") { from, to -> HidSession.outcomeHaptic(from, to) }
     ToolScaffold(
-        title = stringResource(if (!editing) R.string.tool_bluetooth_hid else if (scripts.editing.original == null) R.string.hid_script_new else R.string.hid_script_edit),
+        title = when {
+            scripts.editing != null -> stringResource(if (scripts.editing.original == null) R.string.hid_script_new else R.string.hid_script_edit)
+            state.page != null -> stringArrayResource(R.array.hid_tabs)[state.page.ordinal]
+            else -> stringResource(R.string.tool_bluetooth_hid)
+        },
         onBack = actions.onBack,
         backContentDescription = stringResource(R.string.action_back),
         modifier = modifier,
         onInfo = { showInfo = true },
         infoContentDescription = stringResource(R.string.hid_show_info),
         sectionGap = ToolboxDimens.SectionGapCompact,
-        depth = if (editing) 1 else 0,
-        bottomBar = if (editing) {
-            { EditorBar(scriptActions) { sheet = ScriptSheet.MORE } }
-        } else if (panel == HidPanel.UNSUPPORTED) {
-            null
-        } else {
-            {
-                ToolActionRow(
-                    primary = {
-                        if (panel == HidPanel.BLUETOOTH_OFF) {
-                            PrimaryActionButton(stringResource(R.string.hid_open_settings), actions.onBluetoothSettings, Modifier.fillMaxWidth())
-                        } else {
-                            val registered = state.link.registered
-                            PrimaryActionButton(
-                                text = stringResource(
-                                    when {
-                                        state.link.connected -> R.string.hid_disconnect
-                                        registered -> R.string.hid_stop
-                                        else -> R.string.hid_start
-                                    },
-                                ),
-                                onClick = actions.onToggle,
-                                modifier = Modifier.fillMaxWidth(),
-                                active = registered,
-                                activeContainerColor = category.container,
-                                activeContentColor = colors.ink,
-                                enabled = hidToggleEnabled(state, permissionReady),
-                            )
-                        }
-                    },
-                    secondary = if (panel == HidPanel.MAIN && state.showHosts) {
-                        {
-                            SecondaryActionButton(
-                                stringResource(if (state.discoverable == Discoverable.ON) R.string.hid_discoverable_on else R.string.hid_discoverable),
-                                onClick = actions.onRequestDiscoverable,
-                            )
-                        }
-                    } else if (panel == HidPanel.MAIN && state.link.connected && state.tab == HidTab.SCRIPT) {
-                        {
-                            SecondaryActionButton(
-                                stringResource(R.string.hid_script_add),
-                                onClick = { sheet = ScriptSheet.ADD },
-                                enabled = state.scriptLine == null,
-                            )
-                        }
-                    } else {
-                        null
-                    },
-                )
-            }
+        depth = place.ordinal,
+        bottomBar = when {
+            place == HidPlace.EDITOR -> ({ EditorBar(scriptActions) { sheet = ScriptSheet.MORE } })
+            panel == HidPanel.UNSUPPORTED -> null
+            // 连上以后，除了首页的「断开」和脚本的「运行」，底下不留按钮，地方都给遥控器
+            state.link.connected && state.page != null && state.page != HidTab.SCRIPT -> null
+            else -> ({ LinkBar(state, scripts, panel, permissionReady, actions, scriptActions) { sheet = ScriptSheet.ADD } })
         },
         overlay = {
             InfoSheet(
@@ -379,88 +340,38 @@ fun HidScreen(
                     InfoSheetRow(stringResource(R.string.ui_note_limit), stringResource(R.string.hid_limit)),
                 ),
             )
+            HostSheet(
+                // 正写着脚本、开着别的卡片时先不打扰
+                visible = state.picking && panel == HidPanel.MAIN && place != HidPlace.EDITOR && sheet == null && !showInfo,
+                state = state,
+                onConnect = actions.onConnect,
+                onDiscoverable = actions.onRequestDiscoverable,
+                onDismiss = actions.onStop,
+            )
             ScriptMenu(sheet, scripts.editing?.name.orEmpty(), scriptActions, onDismiss = { sheet = null })
         },
     ) {
-        // 退出编辑的过渡里照旧画刚才那一份
+        // 退回上一层的过渡里照旧画刚才那一份
         val draft = rememberLastNonNull(scripts.editing)
-        AnimatedContent(targetState = editing, transitionSpec = { motion.pageSwap() }, label = "hid-page") { edit ->
+        val page = rememberLastNonNull(state.page)
+        AnimatedContent(targetState = place, transitionSpec = { motion.pageSwap() }, label = "hid-page") { shown ->
             SwapPane(ToolboxDimens.SectionGapCompact) {
-                if (edit && draft != null) {
-                    FollowedBy(
-                        value = scripts.notice,
-                        gap = ToolboxDimens.SectionGapCompact,
-                        above = { SwapPane(ToolboxDimens.SectionGapCompact) { ScriptEditor(draft, scriptActions) } },
-                        below = { NoteBar(text = stringResource(noticeText(it)), tone = NoteTone.Caution) },
-                    )
-                } else {
-                    HidBody(state, scripts, panel, permission, actions, scriptActions)
-                }
-            }
-        }
-    }
-}
-
-/** 键鼠页的正文：读数区、下面的列表或按键。 */
-@Composable
-private fun HidBody(
-    state: HidUiState,
-    scripts: ScriptsUiState,
-    panel: HidPanel,
-    permission: PermissionUiState,
-    actions: HidActions,
-    scriptActions: ScriptActions,
-) {
-    val motion = ToolboxTheme.motion
-    FollowedBy(
-        // 没能开始：读数区下面展开一条深色提示写明原因；平时读数区外不放说明文字
-        value = (failureText(state) ?: scripts.notice?.let { stringResource(noticeText(it)) }).takeIf { panel == HidPanel.MAIN },
-        gap = ToolboxDimens.SectionGapCompact,
-        above = {
-            // 只按种类换；带着当时的数据，退场的那一份照旧画退场前的样子
-            PanelSwap(target = PanelTarget(panel, permission, state), key = { it.kind }) { shown ->
-                when (shown.kind) {
-                    HidPanel.UNSUPPORTED -> MessagePanel(R.string.hid_unsupported_text)
-                    HidPanel.PROMPT -> PermissionPrompt(
-                        state = shown.permission,
-                        rationale = stringResource(R.string.hid_rationale),
-                        onAction = actions.onPermissionAction,
-                        containerColor = Category.WIRELESS.color.container,
-                    )
-                    // 蓝牙关着：底栏换成「打开蓝牙设置」
-                    HidPanel.BLUETOOTH_OFF -> MessagePanel(R.string.hid_bluetooth_off_text)
-                    HidPanel.MAIN -> MainStage(shown.state, actions, scripts, scriptActions)
-                }
-            }
-        },
-        below = { NoteBar(text = it, tone = NoteTone.Caution) },
-    )
-    if (panel == HidPanel.MAIN) {
-        // 等设备时是列表，连上以后是页签和其余按键；切页签时页签自己不动，只换下面的
-        AnimatedContent(
-            targetState = belowKind(state),
-            transitionSpec = { motion.contentSwap() },
-            label = "hid-below",
-        ) { below ->
-            SwapPane(ToolboxDimens.SectionGapCompact) {
-                when (below) {
-                    BelowKind.NONE -> Unit
-                    BelowKind.HOSTS -> HostList(state, actions.onConnect)
-                    BelowKind.KEYS -> {
-                        SegmentedToggle(
-                            labels = stringArrayResource(R.array.hid_tabs).toList(),
-                            selectedIndex = state.tab.ordinal,
-                            onSelect = { actions.onSelectTab(HidTab.entries[it]) },
+                when (shown) {
+                    HidPlace.EDITOR -> if (draft != null) {
+                        FollowedBy(
+                            value = scripts.notice,
+                            gap = ToolboxDimens.SectionGapCompact,
+                            above = { SwapPane(ToolboxDimens.SectionGapCompact) { ScriptEditor(draft, scriptActions) } },
+                            below = { NoteBar(text = stringResource(noticeText(it)), tone = NoteTone.Caution) },
                         )
-                        AnimatedContent(targetState = state.tab, transitionSpec = { motion.contentSwap() }, label = "hid-tab") { tab ->
-                            SwapPane(ToolboxDimens.SectionGapCompact) {
-                                if (tab == HidTab.SCRIPT) {
-                                    ScriptList(scripts, enabled = state.scriptLine == null, onSelect = scriptActions.onSelect, onEdit = scriptActions.onEdit)
-                                } else {
-                                    TabExtras(tab, state, actions)
-                                }
-                            }
-                        }
+                    }
+                    HidPlace.PAGE -> if (page != null) {
+                        TopPanel(state, scripts, panel, permission, actions) { PageStage(page, it, actions, scripts, scriptActions) }
+                        if (panel == HidPanel.MAIN) PageExtras(page, state, scripts, actions, scriptActions)
+                    }
+                    HidPlace.HOME -> {
+                        TopPanel(state, scripts, panel, permission, actions) { HomeStage(it) }
+                        if (panel == HidPanel.MAIN) ModeTiles(actions.onOpen)
                     }
                 }
             }
@@ -468,14 +379,91 @@ private fun HidBody(
     }
 }
 
-/** 方形下面放哪一种。 */
-private enum class BelowKind { NONE, HOSTS, KEYS }
+/** 现在在第几层，顺序就是 `ToolScaffold` 的 depth。 */
+private enum class HidPlace { HOME, PAGE, EDITOR }
 
-private fun belowKind(state: HidUiState): BelowKind = when {
-    state.link.connected -> BelowKind.KEYS
-    state.showHosts && state.shownHosts.isNotEmpty() -> BelowKind.HOSTS
-    else -> BelowKind.NONE
+/** 底部的操作行：连接 ↔ 断开；脚本页连上以后是运行 ↔ 停止，旁边总有「添加」。 */
+@Composable
+private fun LinkBar(
+    state: HidUiState,
+    scripts: ScriptsUiState,
+    panel: HidPanel,
+    permissionReady: Boolean,
+    actions: HidActions,
+    scriptActions: ScriptActions,
+    onAdd: () -> Unit,
+) {
+    val script = state.page == HidTab.SCRIPT && panel == HidPanel.MAIN
+    val lines = scripts.current?.lines.orEmpty()
+    ToolActionRow(
+        primary = {
+            if (panel == HidPanel.BLUETOOTH_OFF) {
+                PrimaryActionButton(stringResource(R.string.hid_open_settings), actions.onBluetoothSettings, Modifier.fillMaxWidth())
+            } else if (script && state.link.connected) {
+                RunButton(lines, state.scriptLine, state.scriptWaiting, scriptActions)
+            } else {
+                // 选设备时单子盖在上面，按钮先不变
+                val stage = hidStage(state)
+                val active = stage == HidStage.CONNECTED || stage == HidStage.CONNECTING || stage == HidStage.WAIT_NEW_HOST
+                PrimaryActionButton(
+                    text = stringResource(
+                        when (stage) {
+                            HidStage.CONNECTED -> R.string.hid_disconnect
+                            HidStage.CONNECTING -> R.string.hid_cancel_link
+                            HidStage.WAIT_NEW_HOST -> R.string.hid_stop
+                            HidStage.IDLE, HidStage.FAILED -> R.string.hid_start
+                        },
+                    ),
+                    onClick = actions.onToggle,
+                    modifier = Modifier.fillMaxWidth(),
+                    active = active,
+                    activeContainerColor = Category.WIRELESS.color.container,
+                    activeContentColor = ToolboxTheme.colors.ink,
+                    enabled = hidToggleEnabled(state, permissionReady),
+                    textKey = stage.takeIf { active },
+                )
+            }
+        },
+        secondary = when {
+            !script -> null
+            state.scriptWaiting -> ({ SecondaryActionButton(stringResource(R.string.hid_stop), { scriptActions.onToggle(lines) }) })
+            else -> ({ SecondaryActionButton(stringResource(R.string.hid_script_add), onAdd, enabled = state.scriptLine == null) })
+        },
+    )
 }
+
+/** 最上面的位置：不能用的原因，或者 [stage]；没能开始、脚本没存下这些原因在它下面展开。 */
+@Composable
+private fun TopPanel(
+    state: HidUiState,
+    scripts: ScriptsUiState,
+    panel: HidPanel,
+    permission: PermissionUiState,
+    actions: HidActions,
+    stage: @Composable (HidUiState) -> Unit,
+) = FollowedBy(
+    // 平时读数区外不放说明文字
+    value = (failureText(state) ?: scripts.notice?.let { stringResource(noticeText(it)) }).takeIf { panel == HidPanel.MAIN },
+    gap = ToolboxDimens.SectionGapCompact,
+    above = {
+        // 只按种类换；带着当时的数据，退场的那一份照旧画退场前的样子
+        PanelSwap(target = PanelTarget(panel, permission, state), key = { it.kind }) { shown ->
+            when (shown.kind) {
+                HidPanel.UNSUPPORTED -> MessagePanel(R.string.hid_unsupported_text)
+                HidPanel.PROMPT -> PermissionPrompt(
+                    state = shown.permission,
+                    rationale = stringResource(R.string.hid_rationale),
+                    onAction = actions.onPermissionAction,
+                    containerColor = Category.WIRELESS.color.container,
+                )
+                // 蓝牙关着：底栏换成「打开蓝牙设置」
+                HidPanel.BLUETOOTH_OFF -> MessagePanel(R.string.hid_bluetooth_off_text)
+                HidPanel.MAIN -> stage(shown.state)
+            }
+        }
+    },
+    below = { NoteBar(text = it, tone = NoteTone.Caution) },
+)
 
 /** 主读数区换内容时带上画这一份要用的数据。 */
 private data class PanelTarget(val kind: HidPanel, val permission: PermissionUiState, val state: HidUiState)
@@ -488,74 +476,78 @@ private fun MessagePanel(@StringRes text: Int) {
     }
 }
 
-/** 主读数区的方形：底不动，里面的内容按种类淡出淡入。连接状态变了读屏念出来。 */
+/** 首页最上面那块：一台电脑，写着连没连、连着谁。连接状态变了读屏念出来。 */
 @Composable
-private fun MainStage(state: HidUiState, actions: HidActions, scripts: ScriptsUiState, scriptActions: ScriptActions) {
-    val motion = ToolboxTheme.motion
+private fun HomeStage(state: HidUiState) {
     val spoken = stateText(state)
-    InstrumentStage(
+    InstrumentPanel(
         containerColor = Category.WIRELESS.color.container,
         modifier = Modifier.semantics {
             contentDescription = spoken
             liveRegion = LiveRegionMode.Polite
         },
+        contentPadding = PaddingValues(vertical = 38.dp),
     ) {
+        Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) { LinkedComputer(state) }
+    }
+}
+
+/** 一种用法的遥控器占的那块：没连上时是淡的、按不动；正在连、等新设备时换成那台电脑。鼠标页的高一些。 */
+@Composable
+private fun PageStage(page: HidTab, state: HidUiState, actions: HidActions, scripts: ScriptsUiState, scriptActions: ScriptActions) {
+    val motion = ToolboxTheme.motion
+    val spoken = stateText(state)
+    val content: @Composable () -> Unit = {
         AnimatedContent(
-            targetState = hidStage(state),
+            targetState = padFace(state),
             modifier = Modifier.fillMaxSize(),
             transitionSpec = { motion.contentSwap() },
             contentAlignment = Alignment.Center,
             label = "hid-stage",
-        ) { stage ->
-            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                when (stage) {
-                    HidStage.IDLE -> StatusRing { PointerArrow() }
-                    HidStage.FAILED -> StatusRing { StatusText(R.string.hid_state_failed) }
-                    HidStage.PICK_HOST -> StatusRing { StatusText(R.string.hid_pick_host) }
-                    HidStage.WAIT_NEW_HOST -> StatusRing {
-                        StatusText(R.string.hid_wait_new_host)
-                        state.bluetoothName?.let { LocalName(it) }
+        ) { face ->
+            // 脚本没连上也要能看清、能改，不变淡
+            val dim = face == PadFace.DIM && page != HidTab.SCRIPT
+            Box(Modifier.fillMaxSize().then(if (dim) Modifier.alpha(DIM_ALPHA) else Modifier), contentAlignment = Alignment.Center) {
+                val lit = face == PadFace.LIT
+                if (face == PadFace.LINK) {
+                    LinkedComputer(state)
+                } else {
+                    when (page) {
+                        HidTab.PRESENTER -> PresenterPad(actions, lit)
+                        HidTab.MEDIA -> MediaPad(actions, lit)
+                        HidTab.MOUSE -> TouchArea(state, actions, lit)
+                        HidTab.TYPING -> TypingArea(state, actions, lit)
+                        HidTab.SCRIPT -> ScriptArea(scripts, state.scriptLine, scriptActions)
                     }
-                    HidStage.CONNECTING -> StatusRing { StatusText(R.string.hid_state_connecting_short) }
-                    HidStage.PRESENTER -> PresenterPad(actions)
-                    HidStage.MEDIA -> MediaPad(actions)
-                    HidStage.MOUSE -> TouchArea(state, actions)
-                    HidStage.TYPING -> TypingArea(state, actions)
-                    HidStage.SCRIPT -> ScriptArea(scripts, state.scriptLine, state.scriptWaiting, scriptActions)
                 }
             }
         }
     }
-}
-
-/** 没连上时的圆环，中间一句话；读屏由外层念，这里不再念。 */
-@Composable
-private fun StatusRing(content: @Composable () -> Unit) {
-    val card = ToolboxTheme.colors.card
-    Box(Modifier.fillMaxSize().clearAndSetSemantics { }, contentAlignment = Alignment.Center) {
-        Canvas(Modifier.fillMaxSize()) {
-            drawCircle(card, size.minDimension * 0.44f, alpha = 0.34f)
-            drawCircle(card, size.minDimension * 0.31f, style = Stroke(3.dp.toPx()))
+    val speaking = Modifier.semantics {
+        contentDescription = spoken
+        liveRegion = LiveRegionMode.Polite
+    }
+    if (page == HidTab.MOUSE) {
+        InstrumentPanel(Category.WIRELESS.color.container, speaking, contentPadding = PaddingValues()) {
+            Box(Modifier.fillMaxWidth().height(MouseStageHeight)) { content() }
         }
-        Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp)) { content() }
+    } else {
+        InstrumentStage(containerColor = Category.WIRELESS.color.container, modifier = speaking) { content() }
     }
 }
 
-@Composable
-private fun StatusText(@StringRes text: Int) =
-    Text(stringResource(text), style = ToolboxTheme.typography.unitLarge, color = ToolboxTheme.colors.ink)
+private val MouseStageHeight = 510.dp
 
-/** 本机的蓝牙名：在电脑上要选的就是它。 */
-@Composable
-private fun LocalName(name: String) = Text(
-    name,
-    style = ToolboxTheme.typography.bodyStrong,
-    color = ToolboxTheme.colors.ink,
-    textAlign = TextAlign.Center,
-    maxLines = 1,
-    overflow = TextOverflow.Ellipsis,
-    modifier = Modifier.widthIn(max = 180.dp),
-)
+/** 没连上时遥控器的不透明度。 */
+private const val DIM_ALPHA = 0.45f
+
+private enum class PadFace { DIM, LINK, LIT }
+
+private fun padFace(state: HidUiState): PadFace = when (hidStage(state)) {
+    HidStage.CONNECTED -> PadFace.LIT
+    HidStage.CONNECTING, HidStage.WAIT_NEW_HOST -> PadFace.LINK
+    HidStage.IDLE, HidStage.FAILED -> PadFace.DIM
+}
 
 @Composable
 private fun stateText(state: HidUiState): String {
@@ -582,57 +574,13 @@ private fun failureText(state: HidUiState): String? = when (hidHint(state.link))
     else -> null
 }
 
-// ── 连到哪台设备 ──
-
-/** 配对过的设备，点一台就连；正在连时别的行没有作用，不给点。 */
-@Composable
-private fun HostList(state: HidUiState, onConnect: (HidHost) -> Unit) {
-    val connecting = state.link.hostAddress.takeIf { state.phase == HidPhase.CONNECTING }
-    SignalList {
-        state.shownHosts.forEach { host ->
-            key(host.address) {
-                HostRow(host, connecting = host.address == connecting, enabled = state.phase == HidPhase.WAITING_HOST) { onConnect(host) }
-            }
-        }
-    }
-}
-
-/** 一台配对过的设备：名称、地址末两段。 */
-@Composable
-private fun HostRow(host: HidHost, connecting: Boolean, enabled: Boolean, onClick: () -> Unit) {
-    val colors = ToolboxTheme.colors
-    val typography = ToolboxTheme.typography
-    val name = host.name ?: stringResource(R.string.hid_host_unnamed)
-    val tail = stringResource(R.string.hid_address_tail, macTail(host.address))
-    val caption = if (connecting) stringResource(R.string.hid_host_connecting) else tail
-    val description = stringResource(R.string.hid_host_description, name, caption)
-    Row(
-        modifier = Modifier
-            .pressable(
-                enabled = enabled,
-                onClickLabel = stringResource(R.string.hid_host_action).takeIf { enabled },
-                onClick = onClick,
-            )
-            .semantics { contentDescription = description }
-            .fillMaxWidth()
-            .heightIn(min = 52.dp)
-            .padding(horizontal = 18.dp, vertical = 8.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Column(Modifier.weight(1f).clearAndSetSemantics {}, verticalArrangement = Arrangement.spacedBy(1.dp)) {
-            Text(name, style = typography.cardTitle, color = colors.ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text(caption, style = typography.label, color = colors.inkSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        }
-        RowChevron(Modifier.graphicsLayer { rotationZ = -90f })
-    }
-}
-
 // ── 圆盘：翻页、媒体 ──
 
 @Composable
-private fun PresenterPad(actions: HidActions) {
+private fun PresenterPad(actions: HidActions, enabled: Boolean) {
     val ink = ToolboxTheme.colors.ink
     RoundPad(
+        enabled = enabled,
         center = PadKey(R.string.hid_slideshow_start, { actions.onKey(HidKeys.F5, 0) }) { PadText(R.string.hid_pad_start, large = true) },
         top = PadKey(R.string.hid_blank_screen, { actions.onKey(HidKeys.PERIOD, 0) }) { PadText(R.string.hid_blank_screen) },
         bottom = PadKey(R.string.hid_slideshow_end, { actions.onKey(HidKeys.ESCAPE, 0) }) { PadText(R.string.hid_pad_end) },
@@ -642,10 +590,11 @@ private fun PresenterPad(actions: HidActions) {
 }
 
 @Composable
-private fun MediaPad(actions: HidActions) {
+private fun MediaPad(actions: HidActions, enabled: Boolean) {
     val ink = ToolboxTheme.colors.ink
     val onInk = ToolboxTheme.colors.onInk
     RoundPad(
+        enabled = enabled,
         center = PadKey(R.string.hid_play_pause, { actions.onMedia(ConsumerKeys.PLAY_PAUSE) }) { PadIcon { playPause(onInk) } },
         top = PadKey(R.string.hid_volume_up, { actions.onMedia(ConsumerKeys.VOLUME_UP) }) { PadIcon { bar(ink); bar(ink, upright = true) } },
         bottom = PadKey(R.string.hid_volume_down, { actions.onMedia(ConsumerKeys.VOLUME_DOWN) }) { PadIcon { bar(ink) } },
@@ -659,7 +608,7 @@ private class PadKey(@StringRes val label: Int, val onClick: () -> Unit, val fac
 
 /** 圆盘：中间一个大圆键，四边各一个键。四边的可点区域比图案大得多，不看屏幕也按得到。 */
 @Composable
-private fun RoundPad(center: PadKey, top: PadKey, bottom: PadKey, left: PadKey, right: PadKey) {
+private fun RoundPad(enabled: Boolean, center: PadKey, top: PadKey, bottom: PadKey, left: PadKey, right: PadKey) {
     val colors = ToolboxTheme.colors
     BoxWithConstraints(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
         val pad = maxWidth * 0.86f
@@ -667,24 +616,24 @@ private fun RoundPad(center: PadKey, top: PadKey, bottom: PadKey, left: PadKey, 
         val band = (pad - core) / 2
         val shift = (pad - band) / 2
         Box(Modifier.size(pad).clip(CircleShape).background(colors.card))
-        PadButton(top, Modifier.offset(y = -shift).size(pad * 0.42f, band))
-        PadButton(bottom, Modifier.offset(y = shift).size(pad * 0.42f, band))
-        PadButton(left, Modifier.offset(x = -shift).size(band, pad * 0.42f))
-        PadButton(right, Modifier.offset(x = shift).size(band, pad * 0.42f))
-        PadButton(center, Modifier.size(core), Modifier.clip(CircleShape).background(colors.inkFill))
+        PadButton(top, enabled, Modifier.offset(y = -shift).size(pad * 0.42f, band))
+        PadButton(bottom, enabled, Modifier.offset(y = shift).size(pad * 0.42f, band))
+        PadButton(left, enabled, Modifier.offset(x = -shift).size(band, pad * 0.42f))
+        PadButton(right, enabled, Modifier.offset(x = shift).size(band, pad * 0.42f))
+        PadButton(center, enabled, Modifier.size(core), Modifier.clip(CircleShape).background(colors.inkFill))
     }
 }
 
 @Composable
-private fun PadButton(key: PadKey, modifier: Modifier, face: Modifier = Modifier) {
+private fun PadButton(key: PadKey, enabled: Boolean, modifier: Modifier, face: Modifier = Modifier) {
     val label = stringResource(key.label)
     Box(
         modifier
-            .pressable(onClick = key.onClick)
+            .pressable(enabled = enabled, onClick = key.onClick)
             .clearAndSetSemantics {
                 contentDescription = label
                 role = Role.Button
-                onClick { key.onClick(); true }
+                if (enabled) onClick { key.onClick(); true } else disabled()
             }
             .then(face),
         contentAlignment = Alignment.Center,
@@ -741,56 +690,62 @@ private fun DrawScope.playPause(color: Color) {
     }
 }
 
-// ── 页签下面的 ──
+// ── 遥控器下面的 ──
 
-/** 圆盘上放不下的按键和设置，最下面是连到了哪台设备。 */
+/** 遥控器上放不下的按键和设置；脚本页是全部脚本。 */
 @Composable
-private fun TabExtras(tab: HidTab, state: HidUiState, actions: HidActions) {
-    when (tab) {
-        HidTab.PRESENTER, HidTab.TYPING, HidTab.SCRIPT -> Unit
+private fun PageExtras(page: HidTab, state: HidUiState, scripts: ScriptsUiState, actions: HidActions, scriptActions: ScriptActions) {
+    val connected = state.link.connected
+    when (page) {
+        HidTab.PRESENTER, HidTab.TYPING -> Unit
         HidTab.MEDIA -> ReadingCardRow {
-            WideKey(R.string.hid_mute, Modifier.whiteTile()) { actions.onMedia(ConsumerKeys.MUTE) }
+            WideKey(R.string.hid_mute, Modifier.whiteTile(), connected) { actions.onMedia(ConsumerKeys.MUTE) }
             // 对方开着相机时，音量加就是快门
-            WideKey(R.string.hid_shutter, Modifier.whiteTile()) { actions.onMedia(ConsumerKeys.VOLUME_UP) }
+            WideKey(R.string.hid_shutter, Modifier.whiteTile(), connected) { actions.onMedia(ConsumerKeys.VOLUME_UP) }
         }
-        HidTab.MOUSE -> {
-            SegmentedToggle(
-                labels = stringArrayResource(R.array.hid_pointer_modes).toList(),
-                selectedIndex = state.pointerMode.ordinal,
-                onSelect = { actions.onPointerMode(PointerMode.entries[it]) },
-                disabledIndices = if (state.hasGyroscope) emptySet() else setOf(PointerMode.AIR.ordinal),
-            )
-            SegmentedToggle(
-                labels = stringArrayResource(R.array.hid_speeds).toList(),
-                selectedIndex = state.speed.ordinal,
-                onSelect = { actions.onSpeed(PointerSpeed.entries[it]) },
-            )
-        }
-    }
-    if (tab != HidTab.MOUSE) {
-        val link = state.link
-        // 断开后这一块淡出的时候名字已经没了，接着写原来那台
-        val host = rememberLastNonNull(link.hostName ?: link.hostAddress?.let { stringResource(R.string.hid_address_tail, macTail(it)) })
-        ReadingTile(stringResource(R.string.hid_connected_to), null, null, sentence = host ?: stringResource(R.string.hid_host_unnamed))
+        // 没连上时底部有「连接」，两排放不下：快慢连上以后再展开
+        HidTab.MOUSE -> FollowedBy(
+            value = Unit.takeIf { connected },
+            gap = ToolboxDimens.SectionGapCompact,
+            above = {
+                SegmentedToggle(
+                    labels = stringArrayResource(R.array.hid_pointer_modes).toList(),
+                    selectedIndex = state.pointerMode.ordinal,
+                    onSelect = { actions.onPointerMode(PointerMode.entries[it]) },
+                    disabledIndices = if (state.hasGyroscope) emptySet() else setOf(PointerMode.AIR.ordinal),
+                )
+            },
+            below = {
+                SegmentedToggle(
+                    labels = stringArrayResource(R.array.hid_speeds).toList(),
+                    selectedIndex = state.speed.ordinal,
+                    onSelect = { actions.onSpeed(PointerSpeed.entries[it]) },
+                )
+            },
+        )
+        HidTab.SCRIPT -> ScriptList(scripts, enabled = state.scriptLine == null, onSelect = scriptActions.onSelect, onEdit = scriptActions.onEdit)
     }
 }
 
 /** 一个只写字的按键，占满给它的宽度。 */
 @Composable
-private fun WideKey(@StringRes label: Int, modifier: Modifier, onClick: () -> Unit) {
+private fun WideKey(@StringRes label: Int, modifier: Modifier, enabled: Boolean, onClick: () -> Unit) {
     Box(
-        Modifier.pressable(onClick = onClick).then(modifier).height(WideKeyHeight),
+        Modifier.pressable(enabled = enabled, onClick = onClick).then(modifier).height(WideKeyHeight),
         contentAlignment = Alignment.Center,
-    ) { Text(stringResource(label), style = ToolboxTheme.typography.cardTitle, color = ToolboxTheme.colors.ink) }
+    ) {
+        val ink = ToolboxTheme.colors.ink
+        Text(stringResource(label), style = ToolboxTheme.typography.cardTitle, color = if (enabled) ink else ink.copy(alpha = DIM_ALPHA))
+    }
 }
 
 private val WideKeyHeight = 68.dp
 
 // ── 鼠标 ──
 
-/** 触控区占方形的大半，左右键在它下面。空中鼠标要按住再转手机，这一句写在箭头下面。 */
+/** 触控区占大半，左右键在它下面。空中鼠标要按住再转手机，这一句写在箭头下面。 */
 @Composable
-private fun TouchArea(state: HidUiState, actions: HidActions) {
+private fun TouchArea(state: HidUiState, actions: HidActions, enabled: Boolean) {
     val colors = ToolboxTheme.colors
     val shape = ToolboxTheme.shapes.tile
     val air = state.pointerMode == PointerMode.AIR
@@ -803,7 +758,7 @@ private fun TouchArea(state: HidUiState, actions: HidActions) {
                 .fillMaxWidth()
                 .clip(shape)
                 .background(colors.card.copy(alpha = 0.34f))
-                .pointerArea(air, latest)
+                .then(if (enabled) Modifier.pointerArea(air, latest) else Modifier)
                 .clearAndSetSemantics { contentDescription = hint },
             contentAlignment = Alignment.Center,
         ) {
@@ -814,8 +769,8 @@ private fun TouchArea(state: HidUiState, actions: HidActions) {
         }
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             val key = Modifier.fillMaxWidth().clip(shape).background(colors.card)
-            Box(Modifier.weight(1f)) { WideKey(R.string.hid_left_button, key) { actions.onClick(MOUSE_LEFT) } }
-            Box(Modifier.weight(1f)) { WideKey(R.string.hid_right_button, key) { actions.onClick(MOUSE_RIGHT) } }
+            Box(Modifier.weight(1f)) { WideKey(R.string.hid_left_button, key, true) { actions.onClick(MOUSE_LEFT) } }
+            Box(Modifier.weight(1f)) { WideKey(R.string.hid_right_button, key, true) { actions.onClick(MOUSE_RIGHT) } }
         }
     }
 }
@@ -828,17 +783,9 @@ private fun PointerArrow() {
     val ink = ToolboxTheme.colors.ink
     Canvas(Modifier.size(56.dp, 80.dp)) {
         val k = 46.dp.toPx()
-        val o = Offset((size.width - k) / 2, (size.height - 1.6f * k) / 2)
-        val arrow = Path().apply {
-            ARROW.forEachIndexed { i, (x, y) -> if (i == 0) moveTo(o.x + x * k, o.y + y * k) else lineTo(o.x + x * k, o.y + y * k) }
-            close()
-        }
-        drawPath(arrow, ink)
-        drawPath(arrow, ink, style = Stroke(8.dp.toPx(), join = StrokeJoin.Round))
+        pointerArrow(ink, Offset((size.width - k) / 2, (size.height - 1.6f * k) / 2), k, 8.dp.toPx())
     }
 }
-
-private val ARROW = listOf(0f to 0f, 0f to 1.42f, 0.33f to 1.1f, 0.56f to 1.6f, 0.78f to 1.5f, 0.55f to 1.01f, 1f to 1f)
 
 /**
  * 触控区的手势。手势照直尺页的写法：按下就消费，页面不会跟着滚。
@@ -888,15 +835,15 @@ private fun Modifier.pointerArea(air: Boolean, actions: State<HidActions>): Modi
 
 /** 输入框占满方形，下面是发送；发送期间按钮上写进度。能发哪些字符写在说明卡里。 */
 @Composable
-private fun TypingArea(state: HidUiState, actions: HidActions) {
+private fun TypingArea(state: HidUiState, actions: HidActions, enabled: Boolean) {
     val total = state.typingTotal
     Column(Modifier.fillMaxSize().padding(StageInset), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        TypingField(state.typingText, readOnly = state.typing, onText = actions.onTypingText, modifier = Modifier.weight(1f))
+        TypingField(state.typingText, readOnly = state.typing || !enabled, onText = actions.onTypingText, modifier = Modifier.weight(1f))
         PrimaryActionButton(
             text = if (state.typing) stringResource(R.string.hid_typing_stop, state.typingSent, total) else stringResource(R.string.hid_typing_send),
             onClick = actions.onToggleTyping,
             modifier = Modifier.fillMaxWidth(),
-            enabled = state.typing || total > 0,
+            enabled = enabled && (state.typing || total > 0),
             textKey = state.typing,
         )
     }
@@ -943,91 +890,121 @@ private fun TypingField(initial: String, readOnly: Boolean, onText: (String) -> 
 private val granted = PermissionUiState(AppPermission.BLUETOOTH_PERIPHERAL, PermissionStatus.Granted)
 
 private val previewHosts = listOf(
-    HidHost("工作笔记本", "4C:11:AE:02:3A:9F"),
-    HidHost("客厅电视盒子", "D8:3B:BF:6E:11:C0"),
+    HidHost("工作笔记本", "4C:11:AE:02:3A:9F", HostKind.COMPUTER),
+    HidHost("客厅电视盒子", "D8:3B:BF:6E:11:C0", HostKind.AUDIO),
     HidHost(null, "70:B3:D5:12:7E:04"),
 )
 
 private fun previewState(
     phase: HidPhase = HidPhase.IDLE,
-    tab: HidTab = HidTab.PRESENTER,
+    page: HidTab? = null,
     failure: HidFailure? = null,
 ): HidUiState {
-    val connected = phase == HidPhase.CONNECTED
+    val named = phase == HidPhase.CONNECTED || phase == HidPhase.CONNECTING
     return HidUiState(
         link = HidLinkState(
             phase = phase,
             proxyReady = true,
             failure = failure,
-            hostName = if (connected) previewHosts[0].name else null,
-            hostAddress = if (connected) previewHosts[0].address else null,
+            hostName = if (named) previewHosts[0].name else null,
+            hostAddress = if (named) previewHosts[0].address else null,
         ),
         hasGyroscope = true,
         bluetoothName = "Pixel 8",
         hosts = previewHosts,
-        tab = tab,
-        typingText = if (tab == HidTab.TYPING) "Hello, world!" else "",
-        typingSent = if (tab == HidTab.TYPING) 5 else 0,
-        typing = tab == HidTab.TYPING,
-        typingSending = if (tab == HidTab.TYPING) typeableCount("Hello, world!") else 0,
+        page = page,
+        typingText = if (page == HidTab.TYPING) "Hello, world!" else "",
+        typingSent = if (page == HidTab.TYPING) 5 else 0,
+        typing = page == HidTab.TYPING,
+        typingSending = if (page == HidTab.TYPING) typeableCount("Hello, world!") else 0,
     )
 }
 
-@Preview(name = "蓝牙键鼠 · 未开始", widthDp = 390, heightDp = 844)
+@Preview(name = "蓝牙遥控 · 未连接", widthDp = 390, heightDp = 844)
 @Composable
 private fun HidIdlePreview() = ToolboxTheme(reducedMotion = true) {
     HidScreen(previewState(), granted, true, HidActions())
 }
 
-@Preview(name = "蓝牙键鼠 · 等待主机", widthDp = 390, heightDp = 1000)
+@Preview(name = "蓝牙遥控 · 等新设备", widthDp = 390, heightDp = 1000)
 @Composable
 private fun HidWaitingPreview() = ToolboxTheme(reducedMotion = true) {
     HidScreen(previewState(HidPhase.WAITING_HOST).copy(discoverable = Discoverable.ON), granted, true, HidActions())
 }
 
-@Preview(name = "蓝牙键鼠 · 已连接 · 翻页", widthDp = 390, heightDp = 1000)
+@Preview(name = "蓝牙遥控 · 正在连接", widthDp = 390, heightDp = 844)
+@Composable
+private fun HidConnectingPreview() = ToolboxTheme(reducedMotion = true) {
+    HidScreen(previewState(HidPhase.CONNECTING), granted, true, HidActions())
+}
+
+@Preview(name = "蓝牙遥控 · 已连接", widthDp = 390, heightDp = 844)
+@Composable
+private fun HidConnectedPreview() = ToolboxTheme(reducedMotion = true) {
+    HidScreen(previewState(HidPhase.CONNECTED), granted, true, HidActions())
+}
+
+@Preview(name = "蓝牙遥控 · 没连上的翻页", widthDp = 390, heightDp = 844)
+@Composable
+private fun HidPresenterDimPreview() = ToolboxTheme(reducedMotion = true) {
+    HidScreen(previewState(page = HidTab.PRESENTER), granted, true, HidActions())
+}
+
+@Preview(name = "蓝牙遥控 · 没连上的鼠标", widthDp = 390, heightDp = 844)
+@Composable
+private fun HidMouseDimPreview() = ToolboxTheme(reducedMotion = true) {
+    HidScreen(previewState(page = HidTab.MOUSE), granted, true, HidActions())
+}
+
+@Preview(name = "蓝牙遥控 · 没连上的脚本", widthDp = 390, heightDp = 1200)
+@Composable
+private fun HidScriptDimPreview() = ToolboxTheme(reducedMotion = true) {
+    HidScreen(previewState(page = HidTab.SCRIPT), granted, true, HidActions(), scripts = previewScripts())
+}
+
+@Preview(name = "蓝牙遥控 · 已连接 · 翻页", widthDp = 390, heightDp = 1000)
 @Composable
 private fun HidPresenterPreview() = ToolboxTheme(reducedMotion = true) {
     HidScreen(previewState(HidPhase.CONNECTED, HidTab.PRESENTER), granted, true, HidActions())
 }
 
-@Preview(name = "蓝牙键鼠 · 已连接 · 媒体", widthDp = 390, heightDp = 1100)
+@Preview(name = "蓝牙遥控 · 已连接 · 媒体", widthDp = 390, heightDp = 1100)
 @Composable
 private fun HidMediaPreview() = ToolboxTheme(reducedMotion = true) {
     HidScreen(previewState(HidPhase.CONNECTED, HidTab.MEDIA), granted, true, HidActions())
 }
 
-@Preview(name = "蓝牙键鼠 · 已连接 · 鼠标", widthDp = 390, heightDp = 1200)
+@Preview(name = "蓝牙遥控 · 已连接 · 鼠标", widthDp = 390, heightDp = 1200)
 @Composable
 private fun HidMousePreview() = ToolboxTheme(reducedMotion = true) {
     HidScreen(previewState(HidPhase.CONNECTED, HidTab.MOUSE), granted, true, HidActions())
 }
 
-@Preview(name = "蓝牙键鼠 · 选设备", widthDp = 390, heightDp = 1000)
+@Preview(name = "蓝牙遥控 · 选设备", widthDp = 390, heightDp = 1000)
 @Composable
 private fun HidPickPreview() = ToolboxTheme(reducedMotion = true) {
     HidScreen(previewState(HidPhase.WAITING_HOST), granted, true, HidActions())
 }
 
-@Preview(name = "蓝牙键鼠 · 空中鼠标", widthDp = 390, heightDp = 1200)
+@Preview(name = "蓝牙遥控 · 空中鼠标", widthDp = 390, heightDp = 1200)
 @Composable
 private fun HidAirPreview() = ToolboxTheme(reducedMotion = true) {
     HidScreen(previewState(HidPhase.CONNECTED, HidTab.MOUSE).copy(pointerMode = PointerMode.AIR), granted, true, HidActions())
 }
 
-@Preview(name = "蓝牙键鼠 · 已连接 · 键入", widthDp = 390, heightDp = 1000)
+@Preview(name = "蓝牙遥控 · 已连接 · 键入", widthDp = 390, heightDp = 1000)
 @Composable
 private fun HidTypingPreview() = ToolboxTheme(reducedMotion = true) {
     HidScreen(previewState(HidPhase.CONNECTED, HidTab.TYPING), granted, true, HidActions())
 }
 
-@Preview(name = "蓝牙键鼠 · 本机不支持", widthDp = 390, heightDp = 844)
+@Preview(name = "蓝牙遥控 · 本机不支持", widthDp = 390, heightDp = 844)
 @Composable
 private fun HidUnsupportedPreview() = ToolboxTheme(reducedMotion = true) {
     HidScreen(HidUiState(link = HidLinkState(phase = HidPhase.UNSUPPORTED)), granted, true, HidActions())
 }
 
-@Preview(name = "蓝牙键鼠 · 没权限", widthDp = 390, heightDp = 1000)
+@Preview(name = "蓝牙遥控 · 没权限", widthDp = 390, heightDp = 1000)
 @Composable
 private fun HidPromptPreview() = ToolboxTheme(reducedMotion = true) {
     HidScreen(
@@ -1038,44 +1015,44 @@ private fun HidPromptPreview() = ToolboxTheme(reducedMotion = true) {
     )
 }
 
-@Preview(name = "蓝牙键鼠 · 蓝牙关闭", widthDp = 390, heightDp = 1000)
+@Preview(name = "蓝牙遥控 · 蓝牙关闭", widthDp = 390, heightDp = 1000)
 @Composable
 private fun HidBluetoothOffPreview() = ToolboxTheme(reducedMotion = true) {
     HidScreen(previewState(HidPhase.BLUETOOTH_OFF), granted, true, HidActions())
 }
 
-@Preview(name = "蓝牙键鼠 · 没能开始", widthDp = 390, heightDp = 844)
+@Preview(name = "蓝牙遥控 · 没能开始", widthDp = 390, heightDp = 844)
 @Composable
 private fun HidFailedPreview() = ToolboxTheme(reducedMotion = true) {
     HidScreen(previewState(HidPhase.FAILED, failure = HidFailure.REFUSED), granted, true, HidActions())
 }
 
-@Preview(name = "蓝牙键鼠 · 360 dp 大字", widthDp = 360, heightDp = 1900, fontScale = 1.3f)
+@Preview(name = "蓝牙遥控 · 360 dp 大字", widthDp = 360, heightDp = 1900, fontScale = 1.3f)
 @Composable
 private fun HidLargeTextPreview() = ToolboxTheme(reducedMotion = true) {
     HidScreen(previewState(HidPhase.CONNECTED, HidTab.MEDIA), granted, true, HidActions())
 }
 
-private fun previewScripts(selected: String = "打开记事本", extra: List<StoredScript> = emptyList(), editing: ScriptDraft? = null) = ScriptsUiState(
+private fun previewScripts(selected: String = "Win 打开记事本", extra: List<StoredScript> = emptyList(), editing: ScriptDraft? = null) = ScriptsUiState(
     loaded = true,
     scripts = (extra + STARTER_SCRIPTS).map { HidScript(it.name, it.text, parseDucky(it.text)) },
     selected = selected,
     editing = editing,
 )
 
-@Preview(name = "蓝牙键鼠 · 脚本", widthDp = 390, heightDp = 1200)
+@Preview(name = "蓝牙遥控 · 脚本", widthDp = 390, heightDp = 1200)
 @Composable
 private fun HidScriptPreview() = ToolboxTheme(reducedMotion = true) {
     HidScreen(previewState(HidPhase.CONNECTED, HidTab.SCRIPT), granted, true, HidActions(), scripts = previewScripts())
 }
 
-@Preview(name = "蓝牙键鼠 · 脚本运行中", widthDp = 390, heightDp = 1200)
+@Preview(name = "蓝牙遥控 · 脚本运行中", widthDp = 390, heightDp = 1200)
 @Composable
 private fun HidScriptRunningPreview() = ToolboxTheme(reducedMotion = true) {
     HidScreen(previewState(HidPhase.CONNECTED, HidTab.SCRIPT).copy(scriptLine = 4), granted, true, HidActions(), scripts = previewScripts())
 }
 
-@Preview(name = "蓝牙键鼠 · 脚本等按键", widthDp = 390, heightDp = 1200)
+@Preview(name = "蓝牙遥控 · 脚本等按键", widthDp = 390, heightDp = 1200)
 @Composable
 private fun HidScriptWaitingPreview() = ToolboxTheme(reducedMotion = true) {
     val script = StoredScript("登录后继续", "ID 1234:abcd\nGUI r\nSTRING 你好 hello\nWAIT_FOR_BUTTON_PRESS\nENTER")
@@ -1088,14 +1065,14 @@ private fun HidScriptWaitingPreview() = ToolboxTheme(reducedMotion = true) {
     )
 }
 
-@Preview(name = "蓝牙键鼠 · 脚本有不认识的行", widthDp = 390, heightDp = 1200)
+@Preview(name = "蓝牙遥控 · 脚本有不认识的行", widthDp = 390, heightDp = 1200)
 @Composable
 private fun HidScriptUnknownPreview() = ToolboxTheme(reducedMotion = true) {
     val script = StoredScript("payload", "DELAY 500\nVAR \$A = 1\nIF (\$A == 1) THEN\n  ENTER\nEND_IF")
     HidScreen(previewState(HidPhase.CONNECTED, HidTab.SCRIPT), granted, true, HidActions(), scripts = previewScripts(script.name, listOf(script)))
 }
 
-@Preview(name = "蓝牙键鼠 · 编辑脚本", widthDp = 390, heightDp = 1000)
+@Preview(name = "蓝牙遥控 · 编辑脚本", widthDp = 390, heightDp = 1000)
 @Composable
 private fun HidScriptEditPreview() = ToolboxTheme(reducedMotion = true) {
     val script = STARTER_SCRIPTS.first()
