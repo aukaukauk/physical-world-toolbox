@@ -11,8 +11,8 @@ class HidDescriptorTest {
     private fun bytes(vararg values: Int) = ByteArray(values.size) { values[it].toByte() }
 
     @Test
-    fun `descriptor is 126 bytes and parses to the end`() {
-        assertEquals(126, HID_DESCRIPTOR.size)
+    fun `descriptor is 143 bytes and parses to the end`() {
+        assertEquals(143, HID_DESCRIPTOR.size)
         val items = hidItems(HID_DESCRIPTOR)
         val last = items.last()
         assertEquals(HID_DESCRIPTOR.size, last.offset + 1 + last.size)
@@ -34,9 +34,9 @@ class HidDescriptorTest {
     }
 
     @Test
-    fun `report ids are 1, 2, 3 in order`() {
+    fun `report ids are in order`() {
         val ids = hidItems(HID_DESCRIPTOR).filter { it.code == REPORT_ID }.map { it.data.toInt() }
-        assertEquals(listOf(REPORT_KEYBOARD, REPORT_MOUSE, REPORT_CONSUMER), ids)
+        assertEquals(listOf(REPORT_KEYBOARD, REPORT_MOUSE, REPORT_PAN, REPORT_CONSUMER), ids)
     }
 
     @Test
@@ -57,6 +57,7 @@ class HidDescriptorTest {
         assertEquals(8L * KEYBOARD_REPORT_SIZE, bits[REPORT_KEYBOARD])
         assertEquals(8L * MOUSE_REPORT_SIZE, bits[REPORT_MOUSE])
         assertEquals(8L * CONSUMER_REPORT_SIZE, bits[REPORT_CONSUMER])
+        assertEquals(8L * PAN_REPORT_SIZE, bits[REPORT_PAN])
     }
 
     @Test
@@ -79,6 +80,8 @@ class HidDescriptorTest {
         assertArrayEquals(bytes(0x01, 0x7F, 0x81, 0x00), mouseReport(1, 300, -300, 0))
         assertArrayEquals(bytes(0x00, 0xF6, 0x0A, 0xFF), mouseReport(0, -10, 10, -1))
         assertArrayEquals(bytes(0xE9, 0x00), consumerReport(0xE9))
+        assertArrayEquals(bytes(0xFE), panReport(-2))
+        assertArrayEquals(bytes(0x7F), panReport(300))
         assertArrayEquals(bytes(0xFF, 0x03), consumerReport(0x3FF))
     }
 
@@ -88,7 +91,8 @@ class HidDescriptorTest {
         assertArrayEquals(ByteArray(4), idleReport(REPORT_MOUSE))
         assertArrayEquals(ByteArray(2), idleReport(REPORT_CONSUMER))
         assertNull(idleReport(0))
-        assertNull(idleReport(4))
+        assertArrayEquals(ByteArray(1), idleReport(REPORT_PAN))
+        assertNull(idleReport(5))
     }
 
     private fun assertThrows(block: () -> Unit) {

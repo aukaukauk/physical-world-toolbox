@@ -4,8 +4,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
-import kotlinx.coroutines.flow.onCompletion
-import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
@@ -81,9 +79,13 @@ class HidViewModelTest {
     private val dispatcher = UnconfinedTestDispatcher()
     private val port = FakePort()
     private var bluetooth = true
-    private val gyro = MutableSharedFlow<MotionSample>(extraBufferCapacity = 16)
-    private var gyroSubscribers = 0
-    private val gyroscope: Flow<MotionSample> = gyro.onStart { gyroSubscribers++ }.onCompletion { gyroSubscribers-- }
+    private val store = object : TouchpadStore {
+        var saved = TouchpadSettings()
+        override fun load() = saved
+        override fun save(settings: TouchpadSettings) {
+            saved = settings
+        }
+    }
 
     @Before
     fun setUp() = Dispatchers.setMain(dispatcher)
@@ -91,12 +93,12 @@ class HidViewModelTest {
     @After
     fun tearDown() = Dispatchers.resetMain()
 
-    private fun newViewModel(port: HidPort? = this.port, withGyro: Boolean = true) = HidViewModel(
+    private fun newViewModel(port: HidPort? = this.port) = HidViewModel(
         port = port,
         bluetoothOn = { bluetooth },
-        gyroscope = if (withGyro) gyroscope else null,
-        gravity = null,
+        store = store,
         sender = dispatcher,
+        io = dispatcher,
     )
 
     private fun TestScope.collect(vm: HidViewModel) {
@@ -317,7 +319,7 @@ class HidViewModelTest {
     fun `media keys and mouse clicks`() = runTest {
         val vm = connected()
         vm.pressMedia(ConsumerKeys.VOLUME_UP)
-        vm.click(MOUSE_RIGHT)
+        vm.touchpad.click(MOUSE_RIGHT)
         advanceTimeBy(HidViewModel.KEY_GAP_MILLIS + 1)
         assertEquals(listOf(listOf(0xE9, 0x00), listOf(0, 0)), port.sentOf(REPORT_CONSUMER).map { it.map { b -> b.toInt() and 0xFF } })
         assertArrayEquals(mouseReport(MOUSE_RIGHT, 0, 0, 0), port.sentOf(REPORT_MOUSE)[0])
@@ -330,7 +332,7 @@ class HidViewModelTest {
         collect(vm)
         vm.pressKey(HidKeys.PAGE_UP)
         vm.pressMedia(ConsumerKeys.MUTE)
-        vm.touchpadMove(10f, 0f)
+        vm.touchpad.move(10f, 0f)
         advanceTimeBy(100)
         assertTrue(port.sent.isEmpty())
     }
@@ -339,50 +341,100 @@ class HidViewModelTest {
     fun `touchpad movement accumulates into counts`() = runTest {
         val vm = connected()
         vm.selectSpeed(PointerSpeed.SLOW)
-        vm.touchpadMove(0.4f, 0f)
-        vm.touchpadMove(0.4f, 0f)
+        vm.touchpad.move(0.4f, 0f)
+        vm.touchpad.move(0.4f, 0f)
         assertTrue(port.sent.isEmpty())
-        vm.touchpadMove(0.4f, 0f)
+        vm.touchpad.move(0.4f, 0f)
         assertArrayEquals(mouseReport(0, 1, 0, 0), port.sentOf(REPORT_MOUSE).single())
-        vm.touchpadMove(10f, -500f)
+        vm.touchpad.move(10f, -500f)
         assertArrayEquals(mouseReport(0, 10, -127, 0), port.sentOf(REPORT_MOUSE)[1])
     }
 
+    private fun keys(vararg reports: Pair<Int, Int>) = reports.map { (modifiers, usage) -> keyboardReport(modifiers, usage).toList() }
+
     @Test
-    fun `touchpad tap is a left click`() = runTest {
+    fun `a held button goes along with movement and clicks`() = runTest {
         val vm = connected()
-        vm.touchpadTap()
+        vm.touchpad.button(MOUSE_LEFT, true)
+        vm.touchpad.move(10f, 0f)
+        vm.touchpad.click(MOUSE_RIGHT)
         advanceTimeBy(HidViewModel.KEY_GAP_MILLIS + 1)
-        assertArrayEquals(mouseReport(MOUSE_LEFT, 0, 0, 0), port.sentOf(REPORT_MOUSE)[0])
-        assertArrayEquals(mouseReport(0, 0, 0, 0), port.sentOf(REPORT_MOUSE)[1])
+        vm.touchpad.button(MOUSE_LEFT, false)
+        vm.touchpad.button(MOUSE_LEFT, false)
+        assertEquals(
+            listOf(mouseReport(1, 0, 0, 0), mouseReport(1, 16, 0, 0), mouseReport(3, 0, 0, 0), mouseReport(1, 0, 0, 0), mouseReport(0, 0, 0, 0)).map { it.toList() },
+            port.sentOf(REPORT_MOUSE).map { it.toList() },
+        )
     }
 
     @Test
-    fun `air mouse subscribes only while held`() = runTest {
+    fun `scrolling follows the fingers on both systems`() = runTest {
         val vm = connected()
-        vm.setAirHeld(true)
-        // 触控板模式下按住不订阅
-        assertEquals(0, gyroSubscribers)
-        vm.selectPointerMode(PointerMode.AIR)
-        vm.setAirHeld(true)
-        runCurrent()
-        assertEquals(1, gyroSubscribers)
-        gyro.emit(MotionSample(0f, 0f, -1f, 1_000_000_000L))
-        gyro.emit(MotionSample(0f, 0f, -1f, 1_010_000_000L))
-        runCurrent()
-        // 中档 2000 计数每弧度 × 1 rad/s × 0.01 s = 20
-        assertArrayEquals(mouseReport(0, 20, 0, 0), port.sentOf(REPORT_MOUSE).single())
-        vm.setAirHeld(false)
-        runCurrent()
-        assertEquals(0, gyroSubscribers)
+        vm.touchpad.scroll(0f, SCROLL_DP_PER_NOTCH)
+        vm.touchpad.scroll(SCROLL_DP_PER_NOTCH, 0f)
+        vm.selectSystem(HostSystem.MAC)
+        vm.touchpad.scroll(0f, SCROLL_DP_PER_NOTCH)
+        vm.touchpad.scroll(SCROLL_DP_PER_NOTCH, 0f)
+        assertEquals(listOf(mouseReport(0, 0, 0, 1), mouseReport(0, 0, 0, -1)).map { it.toList() }, port.sentOf(REPORT_MOUSE).map { it.toList() })
+        assertEquals(listOf(panReport(-1), panReport(1)).map { it.toList() }, port.sentOf(REPORT_PAN).map { it.toList() })
     }
 
     @Test
-    fun `air mouse is unavailable without a gyroscope`() = runTest {
-        val vm = newViewModel(withGyro = false)
-        assertFalse(vm.state.value.hasGyroscope)
-        vm.selectPointerMode(PointerMode.AIR)
-        assertEquals(PointerMode.TOUCHPAD, vm.state.value.pointerMode)
+    fun `zooming holds ctrl for the whole pinch on windows`() = runTest {
+        val vm = connected()
+        vm.touchpad.zoom(ZOOM_DP_PER_NOTCH)
+        vm.touchpad.zoom(ZOOM_DP_PER_NOTCH)
+        assertEquals(keys(MODIFIER_LEFT_CTRL to 0), port.sentOf(REPORT_KEYBOARD).map { it.toList() })
+        assertEquals(2, port.sentOf(REPORT_MOUSE).count { it[3].toInt() == 1 })
+        vm.touchpad.release()
+        advanceTimeBy(HidViewModel.KEY_GAP_MILLIS + 1)
+        assertEquals(keys(MODIFIER_LEFT_CTRL to 0, 0 to 0), port.sentOf(REPORT_KEYBOARD).map { it.toList() })
+    }
+
+    @Test
+    fun `zooming on a mac presses command and minus`() = runTest {
+        val vm = connected()
+        vm.selectSystem(HostSystem.MAC)
+        vm.touchpad.zoom(-ZOOM_DP_PER_NOTCH)
+        advanceTimeBy(HidViewModel.KEY_GAP_MILLIS + 1)
+        assertEquals(keys(MODIFIER_LEFT_GUI to HidKeys.MINUS, 0 to 0), port.sentOf(REPORT_KEYBOARD).map { it.toList() })
+        assertTrue(port.sentOf(REPORT_MOUSE).isEmpty())
+    }
+
+    @Test
+    fun `a swipe presses the shortcut`() = runTest {
+        val vm = connected()
+        vm.touchpad.swipe(3, SwipeDirection.UP)
+        advanceTimeBy(HidViewModel.KEY_GAP_MILLIS + 1)
+        assertEquals(keys(MODIFIER_LEFT_GUI to HidKeys.TAB, 0 to 0), port.sentOf(REPORT_KEYBOARD).map { it.toList() })
+    }
+
+    @Test
+    fun `touchpad choices are remembered`() = runTest {
+        store.saved = TouchpadSettings(HostSystem.MAC, PointerSpeed.FAST)
+        val vm = newViewModel()
+        collect(vm)
+        assertEquals(store.saved, vm.state.value.touchpad)
+        vm.selectSystem(HostSystem.WINDOWS)
+        assertEquals(TouchpadSettings(HostSystem.WINDOWS, PointerSpeed.FAST), store.saved)
+    }
+
+    @Test
+    fun `full screen needs a connected touchpad and ends with it`() = runTest {
+        val vm = connected()
+        vm.setFullscreen(true)
+        assertFalse(vm.state.value.fullscreen)
+        vm.openPage(HidTab.MOUSE)
+        vm.setFullscreen(true)
+        assertTrue(vm.state.value.fullscreen)
+        vm.touchpad.button(MOUSE_LEFT, true)
+        port.emit(HidEvent.Host("Laptop", HOST, HostState.DISCONNECTED))
+        assertFalse(vm.state.value.fullscreen)
+        // 断开前按着的键不带到下一次连接
+        port.emit(HidEvent.Host("Laptop", HOST, HostState.CONNECTED))
+        port.sent.clear()
+        vm.touchpad.move(10f, 0f)
+        assertArrayEquals(mouseReport(0, 16, 0, 0), port.sentOf(REPORT_MOUSE).single())
     }
 
     @Test

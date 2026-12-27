@@ -15,34 +15,30 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
-import kotlinx.coroutines.flow.flowOn
-import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
-import java.util.concurrent.atomic.AtomicReference
+import kotlinx.coroutines.withContext
 
 /**
- * 蓝牙遥控页的 ViewModel：取 HID 设备代理、注册、连主机，把页面上的按键、触控板、空中鼠标、键入的文字、脚本变成输入报告发出去。
+ * 蓝牙遥控页的 ViewModel：取 HID 设备代理、注册、连主机，把页面上的按键、触摸板手势、键入的文字、脚本变成输入报告发出去。
  *
  * - 没有蓝牙适配器（[port] 为 null）：第一帧就是「本机不支持」。
  * - 蓝牙开着才要代理；第一次要代理 [proxyTimeoutMillis] 内没有回应，算系统没开放这项服务。
  * - 注册以后 [registerTimeoutMillis] 内系统没回话算失败。
  * - 蓝牙开关每秒查一次（中途被关系统不一定回调），挂在 [state] 的上游，页面不收集时不跑。
  *
- * 发报告排在 [sender] 上（一次一条，保证先后）；断开时先在主线程上补发三种全零报告（免得对方卡键）再注销。
- * 空中鼠标只在手指按住触控区时订阅陀螺仪。所有公开方法在主线程上调。
+ * 发报告排在 [sender] 上（一次一条，保证先后）；断开时先在主线程上补发三种全零报告（免得对方卡键）再注销。所有公开方法在主线程上调。
  *
  * @param port 系统 HID 设备服务；本机没有蓝牙时为 null。
  * @param bluetoothOn 读系统蓝牙开关（不需要权限）。
- * @param gyroscope 陀螺仪（rad/s）；本机没有时为 null，空中鼠标不可选。
- * @param gravity 重力（m/s²）；没有时按平放算竖直方向。
+ * @param store 记住触摸板的选择；为 null 时不记。
  */
 class HidViewModel(
     private val port: HidPort?,
     private val bluetoothOn: () -> Boolean,
-    private val gyroscope: Flow<MotionSample>?,
-    private val gravity: Flow<MotionSample>?,
+    private val store: TouchpadStore? = null,
     private val sender: CoroutineDispatcher = Dispatchers.Default.limitedParallelism(1, "hid-send"),
+    private val io: CoroutineDispatcher = Dispatchers.IO,
     private val pollMillis: Long = BLUETOOTH_POLL_MILLIS,
     private val proxyTimeoutMillis: Long = PROXY_TIMEOUT_MILLIS,
     private val registerTimeoutMillis: Long = REGISTER_TIMEOUT_MILLIS,
@@ -58,7 +54,6 @@ class HidViewModel(
                     else -> HidPhase.IDLE
                 },
             ),
-            hasGyroscope = gyroscope != null,
         ),
     )
 
@@ -73,9 +68,14 @@ class HidViewModel(
 
     /** 去系统文件选择器前连着的那台：退到后台会断开，回来以后重新连它。 */
     private var hostToResume: HidHost? = null
-    private var airJob: Job? = null
     private var discoverableJob: Job? = null
-    private val touchpad = PointerAccumulator()
+
+    // 触摸板：没凑满一个计数、一格的余数；按着的鼠标键；缩放时按着的 Ctrl
+    private val moves = PointerAccumulator()
+    private val scrolls = PointerAccumulator()
+    private val zooms = PointerAccumulator()
+    private var heldButtons = 0
+    private var zoomKeyHeld = false
 
     /** 断开或停止时加一：排在 [sender] 上还没发的旧报告不再发。 */
     @Volatile private var generation = 0
@@ -108,6 +108,12 @@ class HidViewModel(
     init {
         // 先订阅再要代理：事件流没有订阅者时会丢事件
         if (port != null) viewModelScope.launch { port.events.collect(::onEvent) }
+        if (store != null) {
+            viewModelScope.launch {
+                val saved = withContext(io) { store.load() }
+                core.update { it.copy(touchpad = saved) }
+            }
+        }
     }
 
     /** 权限闸门的结果；权限没了就断开。 */
@@ -191,18 +197,21 @@ class HidViewModel(
 
     /** 打开一种用法的页；null 是回首页。 */
     fun openPage(page: HidTab?) {
-        core.update { it.copy(page = page) }
+        core.update { it.copy(page = page, fullscreen = false) }
     }
 
-    fun selectPointerMode(mode: PointerMode) {
-        if (mode == PointerMode.AIR && gyroscope == null) return
-        stopAir()
-        touchpad.reset()
-        core.update { it.copy(pointerMode = mode) }
+    fun selectSystem(system: HostSystem) = saveTouchpad(core.value.touchpad.copy(system = system))
+
+    fun selectSpeed(speed: PointerSpeed) = saveTouchpad(core.value.touchpad.copy(speed = speed))
+
+    private fun saveTouchpad(settings: TouchpadSettings) {
+        core.update { it.copy(touchpad = settings) }
+        store?.save(settings)
     }
 
-    fun selectSpeed(speed: PointerSpeed) {
-        core.update { it.copy(speed = speed) }
+    /** 触摸板铺满全屏，或者退出来。没连上时进不去。 */
+    fun setFullscreen(on: Boolean) {
+        core.update { it.copy(fullscreen = on && it.link.connected && it.page == HidTab.MOUSE) }
     }
 
     // ── 按键 ──
@@ -227,62 +236,83 @@ class HidViewModel(
         }
     }
 
-    /** 鼠标按键单击（[MOUSE_LEFT]、[MOUSE_RIGHT]）。 */
-    fun click(buttons: Int) {
-        if (!core.value.link.connected) return
-        viewModelScope.launch {
-            send(REPORT_MOUSE, mouseReport(buttons, 0, 0, 0))
-            delay(keyGapMillis)
-            send(REPORT_MOUSE, mouseReport(0, 0, 0, 0))
+    // ── 触摸板 ──
+
+    /** 触摸板认出来的动作，换成报告发出去。 */
+    val touchpad: TouchpadSink = object : TouchpadSink {
+        override fun move(dx: Float, dy: Float) {
+            val s = core.value
+            if (!s.link.connected) return
+            val (x, y) = moves.add(touchpadStep(dx, dy, s.touchpad.speed.touchCountsPerDp))
+            if (x != 0 || y != 0) sendMouse(dx = x, dy = y)
+        }
+
+        override fun button(mask: Int, pressed: Boolean) {
+            if (!core.value.link.connected) return
+            val buttons = if (pressed) heldButtons or mask else heldButtons and mask.inv()
+            if (buttons == heldButtons) return
+            heldButtons = buttons
+            sendMouse()
+        }
+
+        override fun click(mask: Int) {
+            if (!core.value.link.connected) return
+            viewModelScope.launch {
+                sendMouse(extra = mask)
+                delay(keyGapMillis)
+                sendMouse()
+            }
+        }
+
+        override fun scroll(dx: Float, dy: Float) {
+            val s = core.value
+            if (!s.link.connected) return
+            val (pan, wheel) = scrolls.add(scrollStep(dx, dy, s.touchpad.system))
+            if (wheel != 0) sendMouse(wheel = wheel)
+            if (pan != 0) send(REPORT_PAN, panReport(pan))
+        }
+
+        /** Windows 上是 Ctrl 加滚轮，整个手势里一直按着 Ctrl；Mac 上是 Command 加「=」「-」。 */
+        override fun zoom(spread: Float) {
+            val s = core.value
+            if (!s.link.connected) return
+            val (_, steps) = zooms.add(PointerDelta(0f, spread / ZOOM_DP_PER_NOTCH))
+            if (steps == 0) return
+            if (s.touchpad.system == HostSystem.MAC) {
+                pressKey(if (steps > 0) HidKeys.EQUALS else HidKeys.MINUS, MODIFIER_LEFT_GUI)
+                return
+            }
+            if (!zoomKeyHeld) {
+                zoomKeyHeld = true
+                send(REPORT_KEYBOARD, keyboardReport(MODIFIER_LEFT_CTRL, 0))
+            }
+            sendMouse(wheel = steps)
+        }
+
+        override fun swipe(fingers: Int, direction: SwipeDirection) {
+            val stroke = swipeKeystroke(core.value.touchpad.system, fingers, direction)
+            pressKey(stroke.usage, stroke.modifiers)
+        }
+
+        override fun release() {
+            resetTouch()
+            if (!zoomKeyHeld) return
+            zoomKeyHeld = false
+            // 键盘和滚轮是两种报告，隔一会儿再松，免得对方先看到 Ctrl 松开
+            viewModelScope.launch {
+                delay(keyGapMillis)
+                if (!zoomKeyHeld && core.value.link.connected) send(REPORT_KEYBOARD, keyboardReport(0, 0))
+            }
         }
     }
 
-    // ── 触控板 ──
+    private fun sendMouse(extra: Int = 0, dx: Int = 0, dy: Int = 0, wheel: Int = 0) =
+        send(REPORT_MOUSE, mouseReport(heldButtons or extra, dx, dy, wheel))
 
-    /** 触控板上手指移动了（dp，向右、向下为正）。 */
-    fun touchpadMove(dxDp: Float, dyDp: Float) {
-        val s = core.value
-        if (!s.link.connected || s.pointerMode != PointerMode.TOUCHPAD) return
-        val (dx, dy) = touchpad.add(touchpadStep(dxDp, dyDp, s.speed.touchCountsPerDp))
-        if (dx != 0 || dy != 0) send(REPORT_MOUSE, mouseReport(0, dx, dy, 0))
-    }
-
-    /** 手指抬起：没凑满一个计数的余数不带到下一次。 */
-    fun touchpadRelease() {
-        touchpad.reset()
-    }
-
-    /** 触控板上轻点一下：左键单击。 */
-    fun touchpadTap() {
-        if (core.value.pointerMode == PointerMode.TOUCHPAD) click(MOUSE_LEFT)
-    }
-
-    // ── 空中鼠标 ──
-
-    /** 手指按住、松开触控区。按住期间订阅陀螺仪，按住后的第一条只记时间。 */
-    fun setAirHeld(held: Boolean) {
-        stopAir()
-        if (!held) return
-        val gyro = gyroscope ?: return
-        val s = core.value
-        if (!s.link.connected || s.pointerMode != PointerMode.AIR) return
-        val countsPerRadian = s.speed.airCountsPerRadian
-        airJob = viewModelScope.launch {
-            val up = AtomicReference<FloatArray?>(null)
-            gravity?.let { g -> launch { g.collect { up.set(floatArrayOf(it.x, it.y, it.z)) } } }
-            val tracker = AirMouseTracker()
-            val accumulator = PointerAccumulator()
-            gyro
-                .map { w -> accumulator.add(tracker.step(w.x, w.y, w.z, w.timestampNanos, up.get(), countsPerRadian)) }
-                // 换算和发送排在同一条线上，先后不乱
-                .flowOn(sender)
-                .collect { (dx, dy) -> if (dx != 0 || dy != 0) send(REPORT_MOUSE, mouseReport(0, dx, dy, 0)) }
-        }
-    }
-
-    private fun stopAir() {
-        airJob?.cancel()
-        airJob = null
+    private fun resetTouch() {
+        moves.reset()
+        scrolls.reset()
+        zooms.reset()
     }
 
     // ── 键入 ──
@@ -457,15 +487,16 @@ class HidViewModel(
         }
     }
 
-    /** 连接断了或停了：停掉键入、脚本、空中鼠标，丢掉还没发的报告。 */
+    /** 连接断了或停了：停掉键入、脚本，退出全屏，丢掉还没发的报告。 */
     private fun endInput() {
         generation++
         typingJob?.cancel()
         typingJob = null
         clearScript()
-        stopAir()
-        touchpad.reset()
-        core.update { it.copy(typing = false) }
+        resetTouch()
+        heldButtons = 0
+        zoomKeyHeld = false
+        core.update { it.copy(typing = false, fullscreen = false) }
     }
 
     private fun refreshHosts() {
