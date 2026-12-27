@@ -318,8 +318,6 @@
     <string name="tool_bluetooth_hid_blurb">翻页笔与空中鼠标</string>
     <string name="tool_reader_probe">读卡器探测</string>
     <string name="tool_reader_probe_blurb">看读卡器在找哪类卡</string>
-    <string name="tool_passport">电子护照</string>
-    <string name="tool_passport_blurb">读芯片里的资料并验签</string>
     <string name="tool_ir_shutter">红外快门</string>
     <string name="tool_ir_shutter_blurb">相机无线快门</string>
     <string name="tool_wifi_rtt">Wi-Fi RTT 测距</string>

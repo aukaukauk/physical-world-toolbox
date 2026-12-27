@@ -336,11 +336,6 @@ object ToolCatalog {
             requires = listOf(needs(Hardware.NFC), needs(Hardware.NFC_HCE)),
             implemented = true,
         ),
-        Tool(
-            ToolId.PASSPORT, R.string.tool_passport, R.string.tool_passport_blurb, WIRELESS, M,
-            requires = listOf(needs(Hardware.NFC)),
-            implemented = true,
-        ),
 
         // ── 综合 ──
         // 不按传感器归类的：屏幕上的直尺和量角器、AR 测量，掷骰子和随机数
@@ -507,7 +502,7 @@ object ToolCatalog {
             ToolSection(
                 R.string.section_nfc, R.string.section_note_no_permission, null,
                 listOf(
-                    ToolId.NFC, ToolId.READER_PROBE, ToolId.PASSPORT,
+                    ToolId.NFC, ToolId.READER_PROBE,
                 ),
             ),
         ),

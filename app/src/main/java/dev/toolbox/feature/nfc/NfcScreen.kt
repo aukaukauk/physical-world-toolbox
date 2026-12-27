@@ -6,10 +6,8 @@ import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
 import androidx.activity.compose.LocalActivity
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
@@ -19,13 +17,9 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringArrayResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.unit.dp
 import androidx.core.net.toUri
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
@@ -37,7 +31,6 @@ import dev.toolbox.core.appViewModel
 import dev.toolbox.core.catalog.Category
 import dev.toolbox.core.nav.AppNavigator
 import dev.toolbox.core.nfc.NfcAvailability
-import dev.toolbox.core.nfc.NfcReader
 import dev.toolbox.core.nfc.hce.HceController
 import dev.toolbox.ui.color
 import dev.toolbox.ui.components.ExpandingBelow
@@ -56,8 +49,6 @@ import dev.toolbox.ui.haptics.ToggleHaptic
 import dev.toolbox.ui.haptics.TransitionHaptic
 import dev.toolbox.ui.theme.ToolboxDimens
 import dev.toolbox.ui.theme.ToolboxTheme
-import dev.toolbox.ui.theme.pingPong
-import dev.toolbox.ui.theme.rememberLoopProgress
 import dev.toolbox.ui.theme.rememberPageLeaving
 import dev.toolbox.ui.theme.rememberPageSettled
 
@@ -76,8 +67,6 @@ fun NfcRoute(nav: AppNavigator) {
     val hce = remember(activity) { activity?.let(::HceController) }
     val nfc = rememberNfcReading(
         wanted = state.readerWanted,
-        techs = NfcReader.TECH_ALL,
-        skipNdefCheck = false,
         round = state.round,
     ) { tag -> vm.onTag(AndroidTagHandle(tag)) }
     val canEmulate = hce?.supportsHce == true
@@ -290,26 +279,5 @@ private fun nfcInfoRows(read: ReadOutcome?): List<InfoSheetRow> = buildList {
     val cards = (read as? ReadOutcome.Transit)?.outcome?.listedCards().orEmpty()
     cards.filter { it.notices.isNotEmpty() }.distinctBy { it.scheme }.forEach { card ->
         add(InfoSheetRow(schemeName(card.scheme), card.notices.map { noticeText(it) }.joinToString("")))
-    }
-}
-
-/** 贴卡圆环：等标签时轻轻起伏（「减少动态效果」时静止），只画图形，读屏忽略。证件页用的小圆环。 */
-@Composable
-internal fun TagRing(waiting: Boolean, modifier: Modifier = Modifier) {
-    val ink = ToolboxTheme.colors.ink
-    val progress = if (waiting) rememberLoopProgress(periodMillis = 1600) else null
-    Canvas(
-        modifier
-            .size(120.dp)
-            .graphicsLayer {
-                val p = progress?.value
-                val s = if (p == null) 1f else 1.02f + 0.1f * pingPong(p)
-                scaleX = s
-                scaleY = s
-            },
-    ) {
-        val stroke = 6.dp.toPx()
-        drawCircle(ink, radius = size.minDimension / 2 - stroke / 2, style = Stroke(stroke))
-        drawCircle(ink, radius = 26.dp.toPx(), center = Offset(size.width / 2, size.height / 2))
     }
 }

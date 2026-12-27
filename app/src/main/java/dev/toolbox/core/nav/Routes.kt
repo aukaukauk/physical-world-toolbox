@@ -84,7 +84,6 @@ object Routes {
     const val TRACKER_RADAR = "tool/tracker_radar"
     const val BLUETOOTH_HID = "tool/bluetooth_hid"
     const val READER_PROBE = "tool/reader_probe"
-    const val PASSPORT = "tool/passport"
     const val IR_SHUTTER = "tool/ir_shutter"
     const val WIFI_RTT = "tool/wifi_rtt"
     const val BLE_CS_RANGING = "tool/ble_cs_ranging"
@@ -190,7 +189,6 @@ object Routes {
         ToolId.TRACKER_RADAR -> TRACKER_RADAR
         ToolId.BLUETOOTH_HID -> BLUETOOTH_HID
         ToolId.READER_PROBE -> READER_PROBE
-        ToolId.PASSPORT -> PASSPORT
         ToolId.IR_SHUTTER -> IR_SHUTTER
         ToolId.AUDIO_CHECK -> AUDIO_CHECK
         ToolId.INPUT_TEST -> INPUT_TEST
