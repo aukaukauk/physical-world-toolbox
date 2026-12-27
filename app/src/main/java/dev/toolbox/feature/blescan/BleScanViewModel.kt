@@ -33,6 +33,7 @@ import kotlinx.coroutines.flow.update
 class BleScanViewModel(private val source: BluetoothScanSource?) : ViewModel() {
 
     private val active = MutableStateFlow(false)
+    private val shown = MutableStateFlow(true)
     private val controls = MutableStateFlow(BleControls())
     private val tracker = BleScanTracker()
 
@@ -42,6 +43,11 @@ class BleScanViewModel(private val source: BluetoothScanSource?) : ViewModel() {
     /** 权限（Android 11 及以下还有定位开关）到位后由页面置 true。 */
     fun setActive(value: Boolean) {
         active.value = value
+    }
+
+    /** 页面是不是停在「周围设备」这一档。切到「可配对」时退订（两种扫描抢同一根天线），表格留着，切回来接着扫。 */
+    fun setShown(value: Boolean) {
+        shown.value = value
     }
 
     fun toggleRunning() = controls.update { it.copy(running = !it.running) }
@@ -60,6 +66,9 @@ class BleScanViewModel(private val source: BluetoothScanSource?) : ViewModel() {
     /** 选中一台设备看详情；null 回到列表。 */
     fun select(address: String?) = controls.update { it.copy(selected = address) }
 
+    /** 展开、收起列表最下面的「未识别」。 */
+    fun toggleUnknown() = controls.update { it.copy(showUnknown = !it.showUnknown) }
+
     private sealed interface Input {
         data class Controls(val value: BleControls) : Input
         data class Snapshot(val value: BleScanSnapshot) : Input
@@ -67,10 +76,10 @@ class BleScanViewModel(private val source: BluetoothScanSource?) : ViewModel() {
     }
 
     private fun scanInputs(source: BluetoothScanSource): Flow<Input> =
-        combine(active, controls.map { it.running }.distinctUntilChanged(), ::Pair).flatMapLatest { (on, running) ->
+        combine(active, controls.map { it.running }.distinctUntilChanged(), shown) { on, running, visible -> on to (running && visible) }.flatMapLatest { (on, running) ->
             when {
                 !on -> flowOf(Input.Reset)
-                // 停下：不订阅（扫描停止），也不清空，表格停在最后一份
+                // 停下，或者切到了「可配对」：不订阅（扫描停止），也不清空，表格停在最后一份
                 !running -> emptyFlow()
                 else -> source.readings.map { Input.Snapshot(it) }
             }

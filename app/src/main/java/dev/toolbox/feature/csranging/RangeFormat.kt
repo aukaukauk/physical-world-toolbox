@@ -34,8 +34,8 @@ internal class RateMeter(private val windowNanos: Long = 2_000_000_000L) {
 /** 读数的文字格式。负号用「−」，读不到返回 null（界面显示「—」）。 */
 internal object RangeFormat {
 
-    /** 距离（m），两位小数。近处偶尔报出很小的负数（标定偏差），照实显示。 */
-    fun distance(meters: Float?): String? = meters?.takeIf { it.isFinite() }?.let { signed(String.format(Locale.ROOT, "%.2f", it)) }
+    /** 距离（m），一位小数：误差有几十厘米，再细没有意义。近处偶尔报出很小的负数（标定偏差），照实显示。 */
+    fun distance(meters: Float?): String? = meters?.takeIf { it.isFinite() }?.let { signed(String.format(Locale.ROOT, "%.1f", it)) }
 
     /** 刷新率：不到 10 Hz 一位小数，否则整数。 */
     fun rate(hz: Double?): String? = hz?.takeIf { it.isFinite() && it > 0.0 }?.let {
@@ -53,7 +53,7 @@ internal object RangeFormat {
         }
     }
 
-    /** 「-」换成「−」；四舍五入后是零的（「-0.00」）不带负号。 */
+    /** 「-」换成「−」；四舍五入后是零的（「-0.0」）不带负号。 */
     private fun signed(text: String): String {
         if (!text.startsWith("-")) return text
         val body = text.substring(1)

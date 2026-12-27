@@ -1,20 +1,17 @@
 package dev.toolbox.feature.blescan
 
-import dev.toolbox.core.source.bluetooth.BleAdData
 import dev.toolbox.core.source.bluetooth.BleBytes
 import dev.toolbox.core.source.bluetooth.BleDevice
 import dev.toolbox.core.source.bluetooth.BleScanSnapshot
 import dev.toolbox.core.source.bluetooth.BleScanState
 import dev.toolbox.core.source.bluetooth.EDDYSTONE_UUID
-import dev.toolbox.core.source.bluetooth.EddystoneFrame
-import dev.toolbox.core.source.bluetooth.IBeacon
 import dev.toolbox.core.source.bluetooth.eddystoneFrameOf
 import dev.toolbox.core.source.bluetooth.iBeaconOf
 import dev.toolbox.core.source.bluetooth.macTail
 import dev.toolbox.feature.blescan.translate.BleFact
 import dev.toolbox.feature.blescan.translate.BleKindGroup
-import dev.toolbox.feature.blescan.translate.FactLabel
 import dev.toolbox.feature.blescan.translate.BleTranslation
+import dev.toolbox.feature.blescan.translate.FactLabel
 import dev.toolbox.feature.blescan.translate.translate
 import dev.toolbox.feature.blescan.translate.translationKeywords
 import java.text.Collator
@@ -57,11 +54,11 @@ data class BleFilter(
     val connectableOnly: Boolean = false,
     val group: BleKindGroup? = null,
 ) {
-    val isActive: Boolean get() = narrowed || group != null
-
-    /** 「种类」以外还设了条件：这些收在「筛选」卡片里，页面上看不到，按钮上要说一声。 */
-    val narrowed: Boolean get() = query.isNotBlank() || minRssiDbm != null || connectableOnly
+    val isActive: Boolean get() = query.isNotBlank() || minRssiDbm != null || connectableOnly || group != null
 }
+
+/** 页面的两档：周围在广播的低功耗设备；等着配对的经典蓝牙设备。 */
+enum class BleTab { AROUND, PAIRABLE }
 
 /** 「种类」筛选的几档，第一档（null）是全部。 */
 val BLE_KIND_GROUPS: List<BleKindGroup?> =
@@ -69,14 +66,25 @@ val BLE_KIND_GROUPS: List<BleKindGroup?> =
 
 /**
  * 一台设备的「品牌」：是 iBeacon / Eddystone 信标时写信标类型（比公司名更能说明它是什么），
- * 否则是厂商数据里认得出的第一个公司名；都没有为 null。
+ * 否则是厂商数据里认得出的第一个公司名，再没有就看服务 UUID 分给了哪家公司；都没有为 null。
  */
 fun brandOf(device: BleDevice): String? {
     val ad = device.advertising ?: return null
     if (ad.manufacturerData.any { iBeaconOf(it) != null }) return BRAND_IBEACON
     if (ad.serviceData.any { eddystoneFrameOf(it) != null } || EDDYSTONE_UUID in ad.serviceUuids) return BRAND_EDDYSTONE
     return ad.manufacturerData.firstNotNullOfOrNull { BleNames.company(it.companyId) }
+        ?: (ad.serviceUuids + ad.serviceData.map { it.uuid }).firstNotNullOfOrNull(BleNames::member)
 }
+
+/** 设备自己说的种类（外观编号），没说时按它提供的服务猜；都没有为 null。 */
+fun kindOf(device: BleDevice): String? {
+    val ad = device.advertising ?: return null
+    return ad.appearance?.let(BleNames::appearance) ?: BleNames.kindOfServices(ad.serviceUuids)
+}
+
+/** 没有名称时用它当名称：认出来的格式、种类、品牌，依次取第一个有的；都没有就是「未识别」，为 null。 */
+fun recognizedName(device: BleDevice): String? =
+    translate(device).firstOrNull()?.rowTitle ?: kindOf(device) ?: brandOf(device)
 
 const val BRAND_IBEACON = "iBeacon"
 const val BRAND_EDDYSTONE = "Eddystone"
@@ -91,7 +99,7 @@ fun matchesFilter(device: BleDevice, filter: BleFilter): Boolean {
     val translations = translate(device)
     if (group != null && translations.none { it.kind.group == group }) return false
     if (q.isEmpty()) return true
-    return (listOfNotNull(device.name, brandOf(device), macTail(device.address)) + translationKeywords(translations))
+    return (listOfNotNull(device.name, kindOf(device), brandOf(device), macTail(device.address)) + translationKeywords(translations))
         .any { it.contains(q, ignoreCase = true) }
 }
 
@@ -207,7 +215,8 @@ fun filterAndSort(
  * @property name 广播名称；没有为 null，界面写「未命名」。
  * @property tail 地址末两段（「3A:9F」）。
  * @property fraction 信号条的长度（0.04–1）：−100 dBm 最短，−40 dBm 满格（同设计稿）。
- * @property brand 认出来的名称（[translate] 的第一条），认不出时是公司名或信标类型（[brandOf]）。
+ * @property brand 认出来的是什么（[recognizedName]）；null 就是未识别。
+ * @property maker [brand] 写的是种类时，再写是哪家的。
  * @property facts 行里跟在名称后面的读数（电量、温湿度、跟踪器状态），最多 [BLE_ROW_FACTS] 项。
  */
 data class BleRow(
@@ -218,8 +227,12 @@ data class BleRow(
     val fraction: Float,
     val connectable: Boolean,
     val brand: String?,
+    val maker: String? = null,
     val facts: List<BleFact> = emptyList(),
-)
+) {
+    /** 没有名称，也认不出是什么。 */
+    val unknown: Boolean get() = name == null && brand == null
+}
 
 /** 行里最多写几项读数：再多一行就放不下了。 */
 const val BLE_ROW_FACTS = 2
@@ -229,6 +242,8 @@ fun signalFraction(rssiDbm: Int): Float = ((rssiDbm + 100) / 60f).coerceIn(0.04f
 fun bleRow(device: BleDevice): BleRow {
     val rssi = device.rssiDbm.roundToInt()
     val first = translate(device).firstOrNull()
+    val kind = kindOf(device)
+    val brand = brandOf(device)
     return BleRow(
         key = device.address,
         name = device.name,
@@ -236,7 +251,8 @@ fun bleRow(device: BleDevice): BleRow {
         rssiDbm = rssi,
         fraction = signalFraction(rssi),
         connectable = device.connectable,
-        brand = first?.rowTitle ?: brandOf(device),
+        brand = first?.rowTitle ?: kind ?: brand,
+        maker = brand.takeIf { first == null && kind != null },
         facts = rowFacts(first?.facts.orEmpty()),
     )
 }
@@ -358,46 +374,11 @@ fun rssiSpan(points: List<RssiPoint>, base: RssiSpan = BLE_BASE_SPAN, step: Floa
 
 // ── 设备详情 ──
 
-/**
- * 厂商数据的一项。
- *
- * @property company 认得出的公司名；不认识为 null（界面只写编号）。
- * @property dataHex 公司编号之后的数据，十六进制（太长的截断，见 [hexPreview]）。
- */
-data class ManufacturerItem(val companyId: Int, val company: String?, val dataHex: String, val iBeacon: IBeacon?)
-
-/**
- * 服务的一项：广播里列出的服务 UUID，以及带服务数据的 UUID（两者合并）。
- *
- * @property name 认得出的服务名称。
- * @property dataHex 这个服务的服务数据；没有为 null。
- */
-data class ServiceItem(val uuid: String, val name: String?, val dataHex: String?, val eddystone: EddystoneFrame?)
-
 /** 十六进制最多显示的字节数，再多的写「…」。 */
 const val HEX_PREVIEW_BYTES = 24
 
 fun hexPreview(bytes: BleBytes, max: Int = HEX_PREVIEW_BYTES): String =
     if (bytes.size <= max) bytes.hex() else bytes.slice(0, max).hex() + " …"
-
-fun manufacturerItems(ad: BleAdData?): List<ManufacturerItem> = ad?.manufacturerData.orEmpty().map {
-    ManufacturerItem(it.companyId, BleNames.company(it.companyId), hexPreview(it.data), iBeaconOf(it))
-}
-
-fun serviceItems(ad: BleAdData?): List<ServiceItem> {
-    if (ad == null) return emptyList()
-    val data = ad.serviceData.associateBy { it.uuid }
-    val uuids = (ad.serviceUuids + ad.serviceData.map { it.uuid }).distinct()
-    return uuids.map { uuid ->
-        val d = data[uuid]
-        ServiceItem(
-            uuid = uuid,
-            name = BleNames.service(uuid),
-            dataHex = d?.takeUnless { it.data.isEmpty() }?.let { hexPreview(it.data) },
-            eddystone = d?.let(::eddystoneFrameOf),
-        )
-    }
-}
 
 /**
  * 选中的设备。
@@ -415,8 +396,7 @@ data class BleDetail(
     val history: List<RssiPoint>,
 ) {
     val span: RssiSpan get() = rssiSpan(history)
-    val manufacturers: List<ManufacturerItem> get() = manufacturerItems(device.advertising)
-    val services: List<ServiceItem> get() = serviceItems(device.advertising)
+    val segments: List<SegmentItem> get() = segmentItems(device.advertising)
     val translations: List<BleTranslation> get() = translate(device)
 }
 
@@ -427,12 +407,14 @@ data class BleDetail(
  *
  * @property running 「停止扫描」没按下。停下时停止扫描（不占用蓝牙、不耗电），表格停在停下那一刻。
  * @property selected 选中的设备地址（详情模式）；null 为列表模式。
+ * @property showUnknown 列表最下面「未识别」那一行展开了。
  */
 data class BleControls(
     val running: Boolean = true,
     val sort: BleSort = BleSort.SIGNAL,
     val filter: BleFilter = BleFilter(),
     val selected: String? = null,
+    val showUnknown: Boolean = false,
 )
 
 /**
@@ -442,7 +424,10 @@ data class BleControls(
  * @property scan 扫描状态；还没收到快照（刚进页面、没有权限）为 null。
  * @property total 附近设备（最近 10 秒内有广播的）台数，不受筛选影响。
  * @property levels 主读数区那排柱子：筛选后最强的几台的信号（取整的 dBm），从强到弱，最多 [BLE_COLUMNS] 台。
- * @property rows 筛选、排序后的行，最多 [BLE_MAX_ROWS] 行。
+ * @property rows 筛选、排序后的行，最多 [BLE_MAX_ROWS] 行。认不出的不在里面；正在搜索时例外，搜到什么都列出来。
+ * @property unknownCount 收在最下面一行里的「未识别」有几台。
+ * @property unknownRows 「未识别」展开后的行；收着时为空。和 [rows] 合起来最多 [BLE_MAX_ROWS] 行。
+ * @property showUnknown 「未识别」展开了。
  * @property matched 筛选后一共几台（可能比 [rows] 多）。
  * @property detail 选中的设备；null 为列表模式。
  * @property extendedScan 最近一次扫描收不收扩展广播（[BleScanSnapshot.extendedScan]）；还不知道为 null。
@@ -455,6 +440,9 @@ data class BleScanUiState(
     val total: Int = 0,
     val levels: List<Int> = emptyList(),
     val rows: List<BleRow> = emptyList(),
+    val unknownCount: Int = 0,
+    val unknownRows: List<BleRow> = emptyList(),
+    val showUnknown: Boolean = false,
     val matched: Int = 0,
     val sort: BleSort = BleSort.SIGNAL,
     val filter: BleFilter = BleFilter(),
@@ -468,12 +456,20 @@ data class BleScanUiState(
     /** 底部扫描开关可点：在扫描就要能停；已经停下时总能继续。 */
     val canToggle: Boolean get() = present && (!running || !blocked)
 
+    val listEmpty: Boolean get() = rows.isEmpty() && unknownCount == 0
+
+    /** 画出来几行（不算「未识别」那一行）。 */
+    val shownRows: Int get() = rows.size + unknownRows.size
+
+    /** 该列的没有列全：超过了 [BLE_MAX_ROWS]。 */
+    val capped: Boolean get() = shownRows < matched - (if (showUnknown) 0 else unknownCount)
+
     /** 设备列表为空时说什么；有行时为 null。 */
     val emptyReason: BleEmpty?
         get() {
             val broadcastOnly = filter.group == BleKindGroup.BROADCAST_AUDIO
             return when {
-                rows.isNotEmpty() -> null
+                !listEmpty -> null
                 !running -> BleEmpty.STOPPED
                 scan == BleScanState.WAITING -> BleEmpty.WAITING
                 scan == BleScanState.FAILED -> BleEmpty.FAILED
@@ -540,6 +536,10 @@ class BleScanTracker(windowNanos: Long = BLE_HISTORY_WINDOW_NANOS) {
         val s = snapshot
         val devices = s?.devices.orEmpty()
         val matched = filterAndSort(devices, controls.filter, controls.sort, names, signalOrder)
+        // 正在搜索时不收：搜的就是要找的那一台
+        val folds = controls.filter.query.isBlank()
+        val (unknown, known) = matched.map(::bleRow).partition { folds && it.unknown }
+        val rows = known.take(BLE_MAX_ROWS)
         return BleScanUiState(
             present = present,
             running = controls.running,
@@ -547,7 +547,10 @@ class BleScanTracker(windowNanos: Long = BLE_HISTORY_WINDOW_NANOS) {
             failureCode = s?.failureCode,
             total = devices.size,
             levels = matched.map { it.rssiDbm.roundToInt() }.sortedDescending().take(BLE_COLUMNS),
-            rows = matched.take(BLE_MAX_ROWS).map(::bleRow),
+            rows = rows,
+            unknownCount = unknown.size,
+            unknownRows = if (controls.showUnknown) unknown.take(BLE_MAX_ROWS - rows.size) else emptyList(),
+            showUnknown = controls.showUnknown,
             matched = matched.size,
             sort = controls.sort,
             filter = controls.filter,

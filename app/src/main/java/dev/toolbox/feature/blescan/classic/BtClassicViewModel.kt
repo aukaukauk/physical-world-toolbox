@@ -1,4 +1,4 @@
-package dev.toolbox.feature.btclassic
+package dev.toolbox.feature.blescan.classic
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -17,10 +17,10 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 
 /**
- * 经典蓝牙页的 ViewModel：一轮接一轮地做设备发现，把系统报来的设备并成一张表。
+ * 蓝牙扫描页「可配对」那一档的 ViewModel：一轮接一轮地做经典蓝牙的设备发现，把系统报来的设备并成一张表。
  *
- * - 没有经典蓝牙（[link] 为 null）：第一帧就是「本机不支持」。
- * - 不自动开始：发现一轮要十几秒，期间本机连着的蓝牙耳机可能断续，由用户点「开始扫描」。
+ * - 没有经典蓝牙（[link] 为 null）：页面上没有「可配对」这一档。
+ * - 不自动开始：发现一轮要十几秒，期间本机连着的蓝牙耳机可能断续，用户切到「可配对」或点「开始扫描」时才开始。
  * - 一轮结束（系统报结束，或者 [roundTimeoutMillis] 内一直没报、自己取消）后隔 [roundGapMillis] 开下一轮，直到用户停止。
  * - 系统当场拒绝开始：停下来，[BtClassicUiState.failed] 为真；再点开始时重试。
  * - 蓝牙被关：停下来，页面换成原因；打开后不自动开始。
@@ -96,7 +96,7 @@ class BtClassicViewModel(
         link?.fetchUuids(address)
     }
 
-    /** 停止扫描（用户点了停止、权限没了、页面不再收集）。已经见到的设备留在表里。 */
+    /** 停止扫描（用户点了停止、切回「周围设备」、权限没了、页面不再收集）。已经见到的设备留在表里。 */
     fun stop() {
         rounds?.cancel()
         rounds = null
@@ -105,7 +105,8 @@ class BtClassicViewModel(
         session.update { it.copy(running = false) }
     }
 
-    private fun start() {
+    /** 开始扫描（用户切到「可配对」、点了开始）；已经在扫就不动。 */
+    fun start() {
         val l = link ?: return
         if (!scanReady || rounds?.isActive == true) return
         if (!l.bluetoothOn()) {

@@ -1,4 +1,4 @@
-package dev.toolbox.feature.btclassic
+package dev.toolbox.feature.blescan.classic
 
 import dev.toolbox.core.source.bluetooth.macTail
 import java.util.Locale
@@ -146,6 +146,16 @@ private fun BtDevice.row(near: Boolean) = BtRow(
     rssiDbm = rssiDbm.takeIf { near },
 )
 
+/** 主读数区里的一台设备。[key] 是完整地址，只当键用；[near] 为 false 的只是配对过，现在不在附近。 */
+data class BtIcon(val key: String, val kind: BtKind?, val near: Boolean)
+
+/** 主读数区最多画几台：四个一行，两行。 */
+const val BT_ICONS = 8
+
+/** 在附近的在前，各按进设备表的先后：信号变化、又见到一次都不换位置。 */
+fun btIcons(devices: Collection<BtDevice>, round: Int): List<BtIcon> =
+    devices.map { BtIcon(it.address, it.cod?.let(::btKind), it.nearby(round)) }.sortedByDescending { it.near }.take(BT_ICONS)
+
 /**
  * 点开的那台设备的详情。
  *
@@ -207,8 +217,7 @@ data class BtSession(
  *
  * @property counted 台数有没有数：开始过，而且已经见到设备或跑完过一轮。为 false 时读数都是「—」。
  * @property nearby 在附近的台数。
- * @property bonded 列表里已配对的台数；没有连接权限时为 null。
- * @property strongestDbm 在附近的设备里最强的信号。
+ * @property icons 主读数区画的设备，最多 [BT_ICONS] 台。
  * @property detail 不为 null 时页面是详情模式。
  */
 data class BtClassicUiState(
@@ -219,8 +228,7 @@ data class BtClassicUiState(
     val round: Int = 0,
     val counted: Boolean = false,
     val nearby: Int = 0,
-    val bonded: Int? = null,
-    val strongestDbm: Int? = null,
+    val icons: List<BtIcon> = emptyList(),
     val rows: List<BtRow> = emptyList(),
     val detail: BtDetail? = null,
     val connect: Boolean = false,
@@ -237,8 +245,7 @@ fun BtSession.toUi(): BtClassicUiState {
         round = round,
         counted = round > 0 && (near.isNotEmpty() || roundsDone > 0),
         nearby = near.size,
-        bonded = if (connect) devices.values.count { it.bonded } else null,
-        strongestDbm = near.mapNotNull { it.rssiDbm }.maxOrNull(),
+        icons = btIcons(devices.values, round),
         rows = btRows(devices.values, round),
         detail = selected?.let { devices[it] }?.detail(),
         connect = connect,

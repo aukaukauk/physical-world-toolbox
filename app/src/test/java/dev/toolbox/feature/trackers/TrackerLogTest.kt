@@ -360,6 +360,29 @@ class TrackerLogTest {
     }
 
     @Test
+    fun `spans put separated trackers first and the longest within each kind first`() {
+        val log = TrackerLog()
+        log.feed(0, 2 * min) { t ->
+            listOfNotNull(device("near", nearOwner), device("tag", airTag).takeIf { t >= min }, device("tile", tile).takeIf { t >= 90 * sec })
+        }
+        val spans = log.state(true, true).spans
+        assertEquals(listOf(TrackerSpan(60, true), TrackerSpan(120, false), TrackerSpan(30, false)), spans)
+        // 不在附近的不画，最多 TRACKER_SPANS 根
+        log.feed(2 * min + sec, 3 * min) { (1..8).map { device("d$it", nearOwner) } }
+        assertEquals(TRACKER_SPANS, log.state(true, true).spans.size)
+        assertTrue(log.state(true, true).spans.none { it.separated })
+    }
+
+    @Test
+    fun `span scale is the smallest step that fits`() {
+        assertEquals(300, spanScaleSeconds(0))
+        assertEquals(300, spanScaleSeconds(300))
+        assertEquals(600, spanScaleSeconds(301))
+        assertEquals(3600, spanScaleSeconds(42 * 60))
+        assertEquals(40_000, spanScaleSeconds(40_000))
+    }
+
+    @Test
     fun `whole minutes and dbm text`() {
         assertEquals(0, wholeMinutes(59))
         assertEquals(1, wholeMinutes(60))

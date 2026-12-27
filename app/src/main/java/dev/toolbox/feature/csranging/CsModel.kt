@@ -441,6 +441,7 @@ data class CsSession(
  *
  * @property bluetoothOn 系统蓝牙开关（每秒查一次）。
  * @property scan 扫描数据源的状态；发起方没在找对端时为 null。
+ * @property peerName 点的那台的名称；没有名称、还没点为 null。
  * @property ageNanos 距最近一次读数多久。
  * @property rateHz 最近 2 秒的实测刷新率。
  */
@@ -452,6 +453,7 @@ data class CsUiState(
     val scan: BleScanState? = null,
     val scanFailure: Int? = null,
     val candidates: List<CsCandidate> = emptyList(),
+    val peerName: String? = null,
     val ageNanos: Long? = null,
     val rateHz: Double? = null,
 ) {
@@ -464,6 +466,22 @@ data class CsUiState(
 
 /** 信号强度的文字：负号用「−」。 */
 fun csSignedDbm(value: Int): String = if (value < 0) "−${-value}" else value.toString()
+
+/** 读数区下面放哪一种：选对端的列表、读数，或者什么都没有（响应方不出读数）。 */
+enum class CsBelow { CANDIDATES, READINGS, NONE }
+
+fun csBelow(state: CsUiState): CsBelow = when {
+    state.role == CsRole.RESPONDER -> CsBelow.NONE
+    state.phase == CsPhase.SCANNING -> CsBelow.CANDIDATES
+    else -> CsBelow.READINGS
+}
+
+/** 数字的位置现在该不该写进行到哪一步：连上、测出第一个数之前，还有做响应方的时候。上一轮的旧读数这时不写。 */
+val CsPhase.showsStep: Boolean
+    get() = when (this) {
+        CsPhase.SCANNING, CsPhase.CONNECTING, CsPhase.BONDING, CsPhase.STARTING, CsPhase.ADVERTISING -> true
+        CsPhase.IDLE, CsPhase.RANGING, CsPhase.PEER_LOST, CsPhase.FAILED -> false
+    }
 
 /** 主读数区放哪一块。 */
 enum class CsPanel { TOO_OLD, NO_HARDWARE, PROMPT, BLUETOOTH_OFF, UNAVAILABLE, READING }

@@ -7,13 +7,11 @@ import android.os.Build
 import android.os.SystemClock
 import android.provider.Settings
 import androidx.compose.animation.AnimatedContent
-import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.height
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -22,22 +20,18 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.layout.LookaheadScope
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.res.stringArrayResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
-import androidx.compose.ui.semantics.clearAndSetSemantics
-import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.drawText
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import dev.toolbox.R
@@ -52,6 +46,7 @@ import dev.toolbox.core.permission.PermissionUiState
 import dev.toolbox.core.permission.nearbyDevicesNeedLocation
 import dev.toolbox.core.permission.rememberPermissionGate
 import dev.toolbox.core.source.bluetooth.BleScanState
+import dev.toolbox.feature.blescan.signalFraction
 import dev.toolbox.feature.blescan.translate.AppleKind
 import dev.toolbox.feature.blescan.translate.TrackerBattery
 import dev.toolbox.feature.blescan.translate.TrackerNetwork
@@ -59,9 +54,8 @@ import dev.toolbox.feature.blescan.translate.TrackerSighting
 import dev.toolbox.feature.blescan.translate.TrackerState
 import dev.toolbox.feature.blescan.translate.trackerTitle
 import dev.toolbox.ui.color
-import dev.toolbox.ui.components.ControlCard
 import dev.toolbox.ui.components.ExpandingBelow
-import dev.toolbox.ui.components.HeroReading
+import dev.toolbox.ui.components.GraphicPanel
 import dev.toolbox.ui.components.InfoSheet
 import dev.toolbox.ui.components.InfoSheetRow
 import dev.toolbox.ui.components.InstrumentPanel
@@ -69,18 +63,17 @@ import dev.toolbox.ui.components.KeepScreenOn
 import dev.toolbox.ui.components.MotionRow
 import dev.toolbox.ui.components.NoteBar
 import dev.toolbox.ui.components.NoteTone
-import dev.toolbox.ui.components.NumericText
 import dev.toolbox.ui.components.PrimaryActionButton
-import dev.toolbox.ui.components.ReadingCard
 import dev.toolbox.ui.components.ReadingCardRow
-import dev.toolbox.ui.components.ReadingCardSize
+import dev.toolbox.ui.components.ReadingTile
 import dev.toolbox.ui.components.SecondaryActionButton
+import dev.toolbox.ui.components.SignalList
+import dev.toolbox.ui.components.SignalRow
 import dev.toolbox.ui.components.SwapPane
-import dev.toolbox.ui.components.Tag
 import dev.toolbox.ui.components.ToolActionRow
 import dev.toolbox.ui.components.ToolScaffold
-import dev.toolbox.ui.components.pressable
 import dev.toolbox.ui.components.rememberLastNonNull
+import dev.toolbox.ui.components.rememberPresence
 import dev.toolbox.ui.components.rememberRowMotion
 import dev.toolbox.ui.haptics.ToggleHaptic
 import dev.toolbox.ui.theme.ToolboxDimens
@@ -138,9 +131,8 @@ private fun openBluetoothSettings(context: Context) {
 /**
  * 跟踪器雷达页面（无状态）。
  *
- * 主读数区只有已和主人分开的跟踪器个数；下面两格读数是附近一共几个、扫描了多久。再下面两张没有标题的列表：
- * 已和主人分开的（点一行去找它），其他查找网络设备（在主人身边的、看不出的、离线的苹果设备），每行都写明状态，
- * 没有行的那张不显示。完整地址不上屏，只显示末两段。用法和限制在说明卡里。
+ * 主读数区是已和主人分开的跟踪器个数，下面一根条是一个跟踪器在附近多久（分开的是深色）。再下面两格是附近一共几个、
+ * 扫描了多久，然后是一张列表：分开的在前（点一行去找它），其他查找网络设备在后，每行都写明状态。用法和限制在说明卡里。
  */
 @Composable
 fun TrackersScreen(
@@ -246,7 +238,7 @@ private fun BottomActions(state: TrackersUiState, kind: BodyKind, ready: Boolean
                     text = stringResource(if (state.running) R.string.trackers_stop else R.string.trackers_resume),
                     onClick = actions.onToggleRunning,
                     modifier = Modifier.fillMaxWidth(),
-                    active = !state.running,
+                    active = state.running,
                     activeContainerColor = category.container,
                     activeContentColor = ToolboxTheme.colors.ink,
                     enabled = ready && state.canToggle,
@@ -263,24 +255,68 @@ private fun BottomActions(state: TrackersUiState, kind: BodyKind, ready: Boolean
 private fun ListContent(state: TrackersUiState, onFind: (String) -> Unit) {
     CountPanel(state)
     SummaryCards(state)
-    // 没有行的列表整张不显示，也不放占位的话
-    if (state.separated.isNotEmpty()) SeparatedCard(state, onFind)
-    if (state.others.isNotEmpty()) OthersCard(state)
+    // 没有行时整张不显示，也不放占位的话
+    if (state.separated.isNotEmpty() || state.others.isNotEmpty()) TrackerList(state, onFind)
 }
 
-/** 主读数区：只有已和主人分开的个数。在扫、停了还是被系统拦着看底部按钮和下面的提示，读屏在个数后面念出来。 */
+/** 主读数区：已和主人分开的个数，下面每个跟踪器一根条。在扫、停了还是被系统拦着，读屏在个数后面念出来。 */
 @Composable
 private fun CountPanel(state: TrackersUiState) {
-    val category = Category.WIRELESS.color
-    InstrumentPanel(containerColor = category.container) {
-        val count = if (state.showsCount) state.separatedNow.toString() else stringResource(R.string.value_missing)
-        val description = stringResource(R.string.trackers_count_description, count, chipText(state.chip))
-        HeroReading(
-            value = count,
-            unit = stringResource(R.string.trackers_unit),
-            style = ToolboxTheme.typography.readingPanel,
-            modifier = Modifier.clearAndSetSemantics { contentDescription = description },
-        )
+    val count = if (state.showsCount) state.separatedNow.toString() else null
+    GraphicPanel(
+        containerColor = Category.WIRELESS.color.container,
+        value = count,
+        unit = stringResource(R.string.trackers_unit),
+        description = stringResource(
+            R.string.trackers_count_description,
+            count ?: stringResource(R.string.value_missing),
+            chipText(state.chip),
+        ),
+    ) { SpanBars(if (state.showsCount) state.spans else emptyList()) }
+}
+
+/** 一个跟踪器一根条，长短是它在附近多久。底槽固定 [TRACKER_SPANS] 根，条的长短变化只重画；放得下时条上写分钟数。 */
+@Composable
+private fun SpanBars(spans: List<TrackerSpan>) {
+    val colors = ToolboxTheme.colors
+    val style = ToolboxTheme.typography.readingInline
+    val measurer = rememberTextMeasurer()
+    val settle = ToolboxTheme.motion.readingSettle<Float>()
+    val full = spanScaleSeconds(spans.maxOfOrNull { it.seconds } ?: 0)
+    val lengths = List(TRACKER_SPANS) { i ->
+        animateFloatAsState(spans.getOrNull(i)?.let { it.seconds.toFloat() / full } ?: 0f, settle, label = "tracker-span")
+    }
+    val presences = List(TRACKER_SPANS) { i -> rememberPresence(i < spans.size) }
+    val labels = List(TRACKER_SPANS) { i ->
+        val minutes = spans.getOrNull(i)?.let { wholeMinutes(it.seconds) } ?: 0
+        if (minutes > 0) stringResource(R.string.trackers_minutes, minutes) else null
+    }
+    Canvas(Modifier.fillMaxWidth().height(186.dp)) {
+        val margin = ToolboxDimens.PanelPadding.toPx()
+        val gap = 10.dp.toPx()
+        val width = size.width - 2 * margin
+        val h = (size.height - margin - (TRACKER_SPANS - 1) * gap) / TRACKER_SPANS
+        val radius = CornerRadius(h / 2)
+        repeat(TRACKER_SPANS) { i ->
+            val y = i * (h + gap)
+            drawRoundRect(colors.card, Offset(margin, y), Size(width, h), radius, alpha = 0.34f)
+            val alpha = presences[i].value
+            if (alpha <= 0f) return@repeat
+            val separated = spans.getOrNull(i)?.separated == true
+            // 刚出现的也画成一个圆点
+            val w = h + (width - h) * lengths[i].value.coerceIn(0f, 1f)
+            drawRoundRect(if (separated) colors.ink else colors.card, Offset(margin, y), Size(w, h), radius, alpha = alpha)
+            val label = labels[i]?.let { measurer.measure(it, style, maxLines = 1) } ?: return@repeat
+            val inset = 12.dp.toPx()
+            if (label.size.width + 2 * inset <= w) {
+                drawText(
+                    label,
+                    color = if (separated) colors.card else colors.ink,
+                    topLeft = Offset(margin + w - inset - label.size.width, y + (h - label.size.height) / 2),
+                    alpha = alpha,
+                )
+            }
+        }
     }
 }
 
@@ -290,7 +326,6 @@ private fun CountPanel(state: TrackersUiState) {
  */
 @Composable
 private fun SummaryCards(state: TrackersUiState) {
-    val missing = stringResource(R.string.value_missing)
     val notice = when {
         !state.running -> null
         state.scan == BleScanState.WAITING -> stringResource(R.string.trackers_waiting)
@@ -302,15 +337,15 @@ private fun SummaryCards(state: TrackersUiState) {
     val shownNotice = rememberLastNonNull(notice)
     Column {
         ReadingCardRow {
-            ReadingCard(
-                label = stringResource(R.string.trackers_card_nearby),
-                value = if (state.showsCount) stringResource(R.string.trackers_count_value, state.nearby) else missing,
-                size = ReadingCardSize.Small,
+            ReadingTile(
+                stringResource(R.string.trackers_card_nearby),
+                if (state.showsCount) state.nearby.toString() else null,
+                stringResource(R.string.trackers_unit_count),
             )
-            ReadingCard(
-                label = stringResource(R.string.trackers_card_watched),
-                value = stringResource(R.string.trackers_minutes, wholeMinutes(state.watchedSeconds)),
-                size = ReadingCardSize.Small,
+            ReadingTile(
+                stringResource(R.string.trackers_card_watched),
+                wholeMinutes(state.watchedSeconds).toString(),
+                stringResource(R.string.trackers_unit_minutes),
             )
         }
         ExpandingBelow(visible = notice != null, gap = ToolboxDimens.SectionGapCompact) {
@@ -342,110 +377,68 @@ private fun minutesText(seconds: Int): String {
     return if (minutes < 1) stringResource(R.string.trackers_under_minute) else stringResource(R.string.trackers_minutes, minutes)
 }
 
-/** 已和主人分开的：没有标题（读屏念卡片名），点一行用「蓝牙寻物」去找它。 */
+/** 列表：分开的在前，点一行用「蓝牙寻物」去找它；其他的不可点。行的增删、重排滑动。 */
 @Composable
-private fun SeparatedCard(state: TrackersUiState, onFind: (String) -> Unit) {
-    ControlCard(description = stringResource(R.string.trackers_separated_list)) {
-        RowList(state.separated) { row ->
-            TrackerRowView(row, live = state.showsCount, onClick = { onFind(row.address) })
-        }
-    }
-}
-
-/** 其他查找网络设备：没有标题，行不可点；最多列多少个写在说明卡里。 */
-@Composable
-private fun OthersCard(state: TrackersUiState) {
-    ControlCard(description = stringResource(R.string.trackers_others_list)) {
-        RowList(state.others) { row -> TrackerRowView(row, live = state.showsCount, onClick = null) }
-    }
-}
-
-/** 行的增删、重排滑动（照蓝牙寻物选设备的列表）。 */
-@Composable
-private fun RowList(rows: List<TrackerRow>, content: @Composable (TrackerRow) -> Unit) {
+private fun TrackerList(state: TrackersUiState, onFind: (String) -> Unit) {
     val rowMotion = rememberRowMotion()
     LookaheadScope {
         val lookahead = this.takeIf { rowMotion }
-        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            rows.forEach { row -> key(row.address) { MotionRow(lookahead) { content(row) } } }
+        SignalList {
+            (state.separated + state.others).forEachIndexed { index, row ->
+                key(row.address) {
+                    MotionRow(lookahead) {
+                        TrackerRowView(
+                            row = row,
+                            live = state.showsCount,
+                            onClick = if (index < state.separated.size) ({ onFind(row.address) }) else null,
+                        )
+                    }
+                }
+            }
         }
     }
 }
 
 /**
- * 一行：名称（「一直在附近」的后面带标签）、副行（地址尾 · 状态 · 在附近多久 · 消失了多久 · 电量）、右边信号。
+ * 一行：名称、副行（状态 · 在附近多久 · 消失了多久 · 电量低）、右边信号；读屏另外念地址末两段。
  * [onClick] 为 null 时不可点。[live] 为 false（扫描正被系统拦着）时信号和「一直在附近」都是上一份的，不显示。
  */
 @Composable
 private fun TrackerRowView(row: TrackerRow, live: Boolean, onClick: (() -> Unit)?) {
-    val colors = ToolboxTheme.colors
-    val typography = ToolboxTheme.typography
     val name = trackerTitle(row.sighting)
-    val lingering = stringResource(R.string.trackers_lingering).takeIf { live && row.lingering }
-    val caption = rowCaption(row)
-    val rssi = row.rssiDbm?.takeIf { live }?.let { stringResource(R.string.trackers_dbm, trackerDbm(it)) }
-    val description = listOfNotNull(name, lingering, caption, rssi).joinToString("，")
-    val divider = colors.background
-    val clickModifier = if (onClick != null) {
-        Modifier.pressable(onClickLabel = stringResource(R.string.trackers_row_action), onClick = onClick)
-    } else {
-        Modifier
-    }
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .heightIn(min = ToolboxDimens.MinTouchTarget)
-            .drawBehind { drawRect(divider, Offset.Zero, Size(size.width, 2.dp.toPx())) }
-            .then(clickModifier)
-            .semantics { contentDescription = description }
-            .padding(top = 8.dp, bottom = 6.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
-    ) {
-        Column(
-            modifier = Modifier
-                .weight(1f)
-                .clearAndSetSemantics {},
-            verticalArrangement = Arrangement.spacedBy(1.dp),
-        ) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(
-                    name,
-                    style = typography.bodyStrong,
-                    color = if (row.present) colors.ink else colors.inkSecondary,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f, fill = false),
-                )
-                if (lingering != null) Tag(lingering, compact = true)
-            }
-            Text(caption, style = typography.label, color = colors.inkSecondary, maxLines = 3, overflow = TextOverflow.Ellipsis)
-        }
-        NumericText(
-            rssi ?: stringResource(R.string.value_missing),
-            style = typography.numericLabel,
-            color = colors.ink,
-            textAlign = TextAlign.End,
-            autoShrink = false,
-            modifier = Modifier
-                .widthIn(min = 64.dp)
-                .clearAndSetSemantics {},
-        )
-    }
+    val caption = rowCaption(row, live)
+    val rssi = row.rssiDbm?.takeIf { live }
+    val value = rssi?.let(::trackerDbm) ?: stringResource(R.string.value_missing)
+    SignalRow(
+        level = rssi?.let(::signalFraction),
+        title = name,
+        caption = caption,
+        value = value,
+        description = listOfNotNull(
+            name,
+            stringResource(R.string.trackers_address_tail, row.tail),
+            caption,
+            rssi?.let { stringResource(R.string.trackers_dbm, trackerDbm(it)) },
+        ).joinToString("，"),
+        captionLines = 2,
+        onClickLabel = stringResource(R.string.trackers_row_action),
+        onClick = onClick,
+    )
 }
 
-/** 两张列表都没有标题，每行自己写明状态：是不是已和主人分开，从这里看。 */
 @Composable
-private fun rowCaption(row: TrackerRow): String {
-    val tail = stringResource(R.string.trackers_address_tail, row.tail)
-    val nearby = stringResource(R.string.trackers_nearby_for, minutesText(row.nearbySeconds))
+private fun rowCaption(row: TrackerRow, live: Boolean): String {
+    val minutes = minutesText(row.nearbySeconds)
+    val nearby = if (live && row.lingering) stringResource(R.string.trackers_lingering_for, minutes) else minutes
     val gone = row.goneSeconds?.let {
-        val minutes = wholeMinutes(it)
-        if (minutes < 1) stringResource(R.string.trackers_gone_just) else stringResource(R.string.trackers_gone_minutes, minutes)
+        val goneMinutes = wholeMinutes(it)
+        if (goneMinutes < 1) stringResource(R.string.trackers_gone_just) else stringResource(R.string.trackers_gone_minutes, goneMinutes)
     }
-    val status = stateText(row.sighting)
-    val battery = row.sighting.battery?.let { stringArrayResource(R.array.trackers_battery)[it.ordinal] }
-    return listOfNotNull(tail, status, nearby, gone, battery).joinToString(" · ")
+    val battery = when (row.sighting.battery) {
+        TrackerBattery.LOW, TrackerBattery.CRITICAL -> stringResource(R.string.trackers_battery_low)
+        else -> null
+    }
+    return listOfNotNull(stateText(row.sighting), nearby, gone, battery).joinToString("\u00A0· ")
 }
 
 @Composable
@@ -463,6 +456,7 @@ private fun stateText(s: TrackerSighting): String = stringResource(
 private val grantedPreview = PermissionUiState(AppPermission.NEARBY_DEVICES, PermissionStatus.Granted)
 
 private val previewState = TrackersUiState(
+    spans = listOf(TrackerSpan(725, true), TrackerSpan(220, true), TrackerSpan(540, false), TrackerSpan(360, false), TrackerSpan(40, false)),
     scan = BleScanState.SCANNING,
     separatedNow = 2,
     nearby = 5,

@@ -22,9 +22,9 @@ class RangeFormatTest {
 
     @Test
     fun `number formats`() {
-        assertEquals("1.86", RangeFormat.distance(1.856f))
-        assertEquals("−0.03", RangeFormat.distance(-0.03f))
-        assertEquals("0.00", RangeFormat.distance(-0.001f))
+        assertEquals("1.9", RangeFormat.distance(1.856f))
+        assertEquals("−0.3", RangeFormat.distance(-0.3f))
+        assertEquals("0.0", RangeFormat.distance(-0.01f))
         assertNull(RangeFormat.distance(null))
         assertNull(RangeFormat.distance(Float.NaN))
 

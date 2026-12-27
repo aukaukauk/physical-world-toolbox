@@ -314,8 +314,6 @@
     <string name="tool_ble_finder_blurb">越近响得越急</string>
     <string name="tool_tracker_radar">跟踪器雷达</string>
     <string name="tool_tracker_radar_blurb">附近的 AirTag 类跟踪器</string>
-    <string name="tool_bt_classic">经典蓝牙</string>
-    <string name="tool_bt_classic_blurb">周围的车机和音箱</string>
     <string name="tool_bluetooth_hid">蓝牙键鼠</string>
     <string name="tool_bluetooth_hid_blurb">翻页笔与空中鼠标</string>
     <string name="tool_tag_emulator">标签模拟</string>

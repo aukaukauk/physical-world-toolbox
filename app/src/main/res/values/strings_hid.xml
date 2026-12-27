@@ -5,7 +5,7 @@
     <string name="hid_info_title">说明卡</string>
     <string name="hid_close_info">关闭说明卡</string>
     <string name="hid_info_does">把这台手机临时扮成一套经典蓝牙的键盘、鼠标和多媒体键（HID 设备）。电脑、平板、电视盒子配对以后不用装软件，就能用它翻页、控制播放、移动光标、输入英文。</string>
-    <string name="hid_info_usage">点「开始」后在列表里选一台配对过的设备。第一次用：点「让新设备搜到本机」，再到电脑或平板的蓝牙设置里添加这台手机并配对，约 2\u00A0分钟内能被搜到。以前配对过、但没当过键盘的设备，要先在那一边删掉这台手机再重新配对。键入前对方要先把光标放进输入框。</string>
+    <string name="hid_info_usage">点「开始」后在列表里选一台配对过的设备。第一次用：点「让新设备搜到」，再到电脑或平板的蓝牙设置里添加这台手机并配对，约 2\u00A0分钟内能被搜到。以前配对过、但没当过键盘的设备，要先在那一边删掉这台手机再重新配对。键入前对方要先把光标放进输入框。</string>
     <string name="hid_info_range">经典蓝牙，室内约 10\u00A0米。每个键按下和松开之间隔 12\u00A0毫秒，键入一秒约 40 个字符，一次最多 500 个。</string>
     <string name="hid_info_caution">开着的时候系统停用本机连蓝牙键鼠的功能，手机自己连着的蓝牙键盘、鼠标会断开；同一时间只有一个应用能扮成蓝牙键鼠。切到别的应用或锁屏，连接就断，回来要重新点「开始」。</string>
     <string name="hid_info_failure">系统没有开放蓝牙键鼠功能；别的应用正占着；对方以前把这台手机记成了别的设备（要在那一边删掉重新配对）；对方不认某一类按键。手机没有陀螺仪时用不了空中鼠标。</string>
@@ -19,7 +19,8 @@
 
     <!-- 主按钮 -->
     <string name="hid_start">开始</string>
-    <string name="hid_stop">断开</string>
+    <string name="hid_stop">停止</string>
+    <string name="hid_disconnect">断开</string>
 
 
     <!-- 读数区的一行状态 -->
@@ -32,6 +33,10 @@
     <string name="hid_state_idle">未开始</string>
     <string name="hid_state_registering">正在注册</string>
     <string name="hid_state_failed">没能开始</string>
+    <string name="hid_state_connecting_short">正在连接</string>
+    <string name="hid_pick_host">选一台设备</string>
+    <string name="hid_wait_new_host">等设备来连</string>
+    <string name="hid_connected_to">已连到</string>
     <string name="hid_failed_busy">别的应用正占着蓝牙键鼠功能，或者系统收回了注册。关掉那个应用后再点「开\u2060始」。</string>
     <string name="hid_failed_timeout">系统 5\u00A0秒内没有回应。再点一次「开始」试\u2060试。</string>
 
@@ -43,9 +48,8 @@
     </string-array>
 
     <!-- 连到哪台设备 -->
-    <string name="hid_hosts_title">连到哪台设备</string>
-    <string name="hid_discoverable">让新设备搜到本机</string>
-    <string name="hid_discoverable_on">现在能被搜到</string>
+    <string name="hid_discoverable">让新设备搜到</string>
+    <string name="hid_discoverable_on">能被搜到</string>
     <string name="hid_host_unnamed">没有名字的设备</string>
     <string name="hid_address_tail">…%1$s</string>
     <string name="hid_host_connecting">正在连接</string>
@@ -53,29 +57,20 @@
     <string name="hid_host_description">%1$s，%2$s</string>
 
     <!-- 翻页 -->
-    <string name="hid_key_page_up">PgUp</string>
     <string name="hid_page_up">上一页</string>
-    <string name="hid_key_page_down">PgDn</string>
     <string name="hid_page_down">下一页</string>
-    <string name="hid_key_f5">F5</string>
     <string name="hid_slideshow_start">开始放映</string>
-    <string name="hid_key_escape">Esc</string>
     <string name="hid_slideshow_end">结束放映</string>
-    <string name="hid_key_period">.</string>
     <string name="hid_blank_screen">黑屏</string>
+    <string name="hid_pad_start">放映</string>
+    <string name="hid_pad_end">结束</string>
 
     <!-- 媒体 -->
-    <string name="hid_key_previous">Prev</string>
     <string name="hid_previous_track">上一首</string>
-    <string name="hid_key_play">Play</string>
     <string name="hid_play_pause">播放 / 暂停</string>
-    <string name="hid_key_next">Next</string>
     <string name="hid_next_track">下一首</string>
-    <string name="hid_key_volume_down">Vol −</string>
     <string name="hid_volume_down">音量 −</string>
-    <string name="hid_key_mute">Mute</string>
     <string name="hid_mute">静音</string>
-    <string name="hid_key_volume_up">Vol +</string>
     <string name="hid_volume_up">音量 +</string>
     <string name="hid_shutter">快门</string>
 
@@ -86,10 +81,9 @@
     </string-array>
     <string name="hid_touchpad_hint">滑动移动光标，轻点是左键</string>
     <string name="hid_air_hint">按住，像拿遥控器一样转动手机</string>
-    <string name="hid_mouse_label">鼠标</string>
+    <string name="hid_air_short">按住转动手机</string>
     <string name="hid_left_button">左键</string>
     <string name="hid_right_button">右键</string>
-    <string name="hid_pointer_settings">鼠标设置</string>
     <string-array name="hid_speeds">
         <item>慢</item>
         <item>中</item>
@@ -97,13 +91,10 @@
     </string-array>
 
     <!-- 键入 -->
-    <string name="hid_typing_title">键入文字</string>
     <string name="hid_typing_send">发送</string>
-    <string name="hid_typing_stop">停止</string>
+    <string name="hid_typing_stop">停止\u00A0· %1$d / %2$d</string>
     <string name="hid_typing_field">要发送的文字</string>
     <string name="hid_typing_hint">英文、数字或符号</string>
-    <string name="hid_typing_progress">%1$d / %2$d</string>
-    <string name="hid_typing_progress_description">已发 %1$d 个字符，共 %2$d 个</string>
 
     <!-- 说明卡「限制」 -->
     <string name="hid_limit">只发你按的键和你写的字，不带任何预设命令。键入只能发英文、数字和常见符号，按美式键盘布局，对方不是这个布局时符号会对不上。不支持按住拖拽。对方开着相机时，音量加就是快门。</string>

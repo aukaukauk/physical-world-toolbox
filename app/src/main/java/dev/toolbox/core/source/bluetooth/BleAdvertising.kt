@@ -34,6 +34,24 @@ class BleBytes(bytes: ByteArray) {
     override fun toString(): String = hex()
 }
 
+/**
+ * 广播里的一段，原样保留。
+ *
+ * @property type AD 类型编号；−1 是拆不开的剩余部分（写的长度超出了包尾），[data] 里是从长度字节起的全部内容。
+ * @property data 类型之后的数据。
+ */
+data class BleAdSegment(val type: Int, val data: BleBytes) {
+    /** 这一段的完整字节（长度、类型、数据），十六进制。 */
+    fun packetHex(): String {
+        if (type == BLE_AD_BROKEN) return data.hex()
+        val head = "%02X %02X".format(data.size + 1, type)
+        return if (data.isEmpty()) head else "$head ${data.hex()}"
+    }
+}
+
+/** [BleAdSegment.type]：拆不开的剩余部分。 */
+const val BLE_AD_BROKEN = -1
+
 /** 厂商自定义数据（AD 类型 0xFF）：前两个字节是公司编号（小端），后面是厂商自己的格式。 */
 data class BleManufacturerData(val companyId: Int, val data: BleBytes)
 
@@ -49,6 +67,7 @@ data class BleServiceData(val uuid: String, val data: BleBytes)
  * @property serviceUuids 服务 UUID（0x02–0x07），统一写成 128 位小写的完整形式（见 [bleUuid16]），去重、按出现顺序。
  * @property appearance 外观编号（0x19，小端两字节）。
  * @property broadcastName 广播音频的广播名（0x30，UTF-8），只有扩展广播里才有。
+ * @property segments 广播里的每一段，按出现顺序，认不认识都在。
  */
 data class BleAdData(
     val flags: Int? = null,
@@ -59,15 +78,17 @@ data class BleAdData(
     val manufacturerData: List<BleManufacturerData> = emptyList(),
     val appearance: Int? = null,
     val broadcastName: String? = null,
+    val segments: List<BleAdSegment> = emptyList(),
 ) {
     val isEmpty: Boolean
         get() = flags == null && localName == null && txPowerDbm == null && serviceUuids.isEmpty() &&
-            serviceData.isEmpty() && manufacturerData.isEmpty() && appearance == null && broadcastName == null
+            serviceData.isEmpty() && manufacturerData.isEmpty() && appearance == null && broadcastName == null && segments.isEmpty()
 
     /**
      * 和同一台设备以前收到的内容合并：这一条有的项用这一条的，没有的保留以前的。
      * 广播包和扫描响应交替到达、各带一部分内容，只看最新一条会时有时无。
      * 厂商数据按公司编号、服务数据按 UUID 各留最新的一份；服务 UUID 取并集（新的在前）。
+     * 每一段同样各留最新的一份，先后次序不变，页面上的行不会来回换位置。
      */
     fun mergedOver(older: BleAdData?): BleAdData {
         if (older == null) return this
@@ -80,7 +101,33 @@ data class BleAdData(
             manufacturerData = (manufacturerData + older.manufacturerData).distinctBy { it.companyId },
             appearance = appearance ?: older.appearance,
             broadcastName = broadcastName ?: older.broadcastName,
+            segments = mergeSegments(older.segments, segments),
         )
+    }
+}
+
+/** 新的一段替换同一种的旧段（位置不变），没有对应旧段的排在后面。 */
+private fun mergeSegments(older: List<BleAdSegment>, newer: List<BleAdSegment>): List<BleAdSegment> {
+    if (older.isEmpty()) return newer
+    val merged = LinkedHashMap<String, BleAdSegment>()
+    keyed(older).toMap(merged)
+    keyed(newer).toMap(merged)
+    return merged.values.toList()
+}
+
+/** 类型、公司编号或服务 UUID 都相同才算同一种；一包里有好几段同一种时按次序区分。 */
+private fun keyed(segments: List<BleAdSegment>): List<Pair<String, BleAdSegment>> {
+    val seen = HashMap<String, Int>()
+    return segments.map { s ->
+        val owner = when (s.type) {
+            AdType.MANUFACTURER, AdType.SERVICE_DATA_16 -> 2
+            AdType.SERVICE_DATA_32 -> 4
+            AdType.SERVICE_DATA_128 -> 16
+            else -> 0
+        }
+        val key = "${s.type} ${s.data.slice(0, owner).hex()}"
+        val index = seen.merge(key, 1, Int::plus)
+        "$key #$index" to s
     }
 }
 
@@ -119,7 +166,7 @@ private object AdType {
 
 /**
  * 拆广播包。坏数据（某段长度超出了包尾）停在那一段之前，前面已经拆出来的照样返回；长度 0 之后是填充，不再往下看。
- * 一个可用的项也没有时返回 null。
+ * 每一段另外原样留在 [BleAdData.segments]；拆不开的剩余部分也留一段（[BLE_AD_BROKEN]）。一段也没有时返回 null。
  */
 fun parseBleAdvertising(bytes: ByteArray?): BleAdData? {
     if (bytes == null || bytes.isEmpty()) return null
@@ -132,16 +179,21 @@ fun parseBleAdvertising(bytes: ByteArray?): BleAdData? {
     val manufacturer = ArrayList<BleManufacturerData>()
     var appearance: Int? = null
     var broadcastName: String? = null
+    val segments = ArrayList<BleAdSegment>()
 
     var i = 0
     while (i < bytes.size) {
         val length = bytes[i].toInt() and 0xFF
         if (length == 0) break
         val end = i + 1 + length // 这一段之后的位置
-        if (end > bytes.size) break
+        if (end > bytes.size) {
+            segments += BleAdSegment(BLE_AD_BROKEN, slice(bytes, i, bytes.size))
+            break
+        }
         val type = bytes[i + 1].toInt() and 0xFF
         val from = i + 2
         val size = length - 1
+        segments += BleAdSegment(type, slice(bytes, from, end))
         when (type) {
             AdType.FLAGS -> if (size >= 1) flags = u8(bytes, from)
             AdType.UUID16_INCOMPLETE, AdType.UUID16_COMPLETE ->
@@ -185,6 +237,7 @@ fun parseBleAdvertising(bytes: ByteArray?): BleAdData? {
         manufacturerData = manufacturer,
         appearance = appearance,
         broadcastName = broadcastName,
+        segments = segments,
     )
     return ad.takeUnless { it.isEmpty }
 }

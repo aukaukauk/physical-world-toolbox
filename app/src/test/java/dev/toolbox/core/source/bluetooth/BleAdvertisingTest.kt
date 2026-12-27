@@ -56,7 +56,7 @@ class BleAdvertisingTest {
         val completeFirst = parseBleAdvertising(packet(ad(0x09, 'A'.code, 'B'.code), ad(0x08, 'A'.code)))!!
         assertEquals("AB", completeFirst.localName)
         // 只有空白或 0 字节的名字不算
-        assertNull(parseBleAdvertising(ad(0x09, 0x00, 0x20)))
+        assertNull(parseBleAdvertising(ad(0x09, 0x00, 0x20))!!.localName)
     }
 
     @Test
@@ -71,8 +71,36 @@ class BleAdvertisingTest {
         assertNull(parseBleAdvertising(null))
         assertNull(parseBleAdvertising(ByteArray(0)))
         assertNull(parseBleAdvertising(bytes(0x00, 0x00)))
-        // 太短的项不要
-        assertNull(parseBleAdvertising(packet(ad(0xFF, 0x4C), ad(0x16, 0xAA))))
+        // 太短的项认不出，原样留着
+        val short = parseBleAdvertising(packet(ad(0xFF, 0x4C), ad(0x16, 0xAA)))!!
+        assertTrue(short.manufacturerData.isEmpty())
+        assertTrue(short.serviceData.isEmpty())
+        assertEquals(listOf("02 FF 4C", "02 16 AA"), short.segments.map { it.packetHex() })
+    }
+
+    @Test
+    fun `every segment is kept as it was sent, known or not`() {
+        val sent = packet(ad(0x01, 0x06), ad(0x77, 0x01, 0x02), ad(0x7E))
+        val segments = parseBleAdvertising(packet(sent, bytes(0x00, 0x00)))!!.segments
+        assertEquals(listOf(0x01, 0x77, 0x7E), segments.map { it.type })
+        assertEquals(BleBytes(sent).hex(), segments.joinToString(" ") { it.packetHex() })
+        // 写的长度超出包尾：剩下的整个留一段
+        val broken = parseBleAdvertising(packet(ad(0x01, 0x1A), bytes(0x05, 0xFF, 0x4C)))!!.segments.last()
+        assertEquals(BLE_AD_BROKEN, broken.type)
+        assertEquals("05 FF 4C", broken.packetHex())
+    }
+
+    @Test
+    fun `merging replaces the same kind of segment in place`() {
+        val advert = parseBleAdvertising(packet(ad(0x01, 0x06), ad(0xFF, 0x4C, 0x00, 0x01), ad(0x16, 0x95, 0xFE, 0x01)))!!
+        val response = parseBleAdvertising(packet(ad(0x09, 0x41), ad(0xFF, 0x4C, 0x00, 0x02), ad(0xFF, 0x75, 0x00, 0x03)))!!
+        val merged = response.mergedOver(advert).segments.map { it.packetHex() }
+        assertEquals(listOf("02 01 06", "04 FF 4C 00 02", "04 16 95 FE 01", "02 09 41", "04 FF 75 00 03"), merged)
+        // 两种包来回到达，次序不变
+        assertEquals(merged.map { it.take(5) }, advert.mergedOver(response.mergedOver(advert)).segments.map { it.packetHex().take(5) })
+        // 一包里两段同一种的都留着
+        val twice = parseBleAdvertising(packet(ad(0xFF, 0x4C, 0x00, 0x01), ad(0xFF, 0x4C, 0x00, 0x02)))!!
+        assertEquals(2, twice.mergedOver(twice).segments.size)
     }
 
     @Test
@@ -204,11 +232,11 @@ class BleAdvertisingTest {
     fun `broadcast name is read, trimmed and kept when merging`() {
         val name = "Gate 12\u0000".toByteArray().map { it.toInt() and 0xFF }.toIntArray()
         val parsed = parseBleAdvertising(packet(ad(0x30, *name)))
-        assertEquals("Gate 12", parsed?.broadcastName)
+        assertEquals("Gate 12", parsed!!.broadcastName)
         // 只有广播名的包也不算空
-        assertEquals(BleAdData(broadcastName = "Gate 12"), parsed)
+        assertEquals(BleAdData(broadcastName = "Gate 12"), parsed.copy(segments = emptyList()))
         // 全是空白的广播名当没有
-        assertNull(parseBleAdvertising(packet(ad(0x30, 0x20, 0x00))))
+        assertNull(parseBleAdvertising(packet(ad(0x30, 0x20, 0x00)))!!.broadcastName)
         // 后一条没带广播名时保留前一条的
         val merged = BleAdData(flags = 0x06).mergedOver(parsed)
         assertEquals("Gate 12", merged.broadcastName)
