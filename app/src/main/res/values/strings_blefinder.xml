@@ -4,7 +4,7 @@
     <string name="blefinder_show_info">查看说明卡</string>
     <string name="blefinder_info_title">说明卡</string>
     <string name="blefinder_close_info">关闭说明卡</string>
-    <string name="blefinder_info_what">用一台低功耗蓝牙设备的广播信号强度（RSSI，单位 dBm）判断你在靠近还是远离它：越近提示越急，信号比几秒前明显变强说「在变近」，变弱说「在变远」。圆越大信号越强，白圈是这次最强的时候。</string>
+    <string name="blefinder_info_what">用一台低功耗蓝牙设备的广播信号强度（RSSI，单位 dBm）判断你在靠近还是远离它：越近提示越急，信号比几秒前明显变强说「在变近」，变弱说「在变远」。底下的圆点是要找的东西，越靠近，白圈从外往里亮得越多。</string>
     <string name="blefinder_info_range">大约 −95\u00A0dBm（刚能收到，提示最慢，1.6\u00A0秒一下）到 −45\u00A0dBm（贴着了，0.12\u00A0秒一下）。室内一般十几米内收得到，隔一道墙少很多。</string>
     <string name="blefinder_info_error">同一个位置信号也会上下跳 5–10\u00A0dB，人挡一下、手机换个朝向都会变。扫描每秒才更新一次，提示比走动慢 1–2\u00A0秒。给不出距离，也给不出方向。</string>
     <string name="blefinder_info_failure">设备不广播时找不到：耳机放在盒里、手环连着手机时多数不发。设备换了广播地址、关机、离得太远时收不到。蓝牙关着、没有「附近设备」权限时扫描不了。</string>
@@ -43,9 +43,6 @@
     <string name="blefinder_trend_steady">差不多</string>
     <string name="blefinder_trend_settling">先别动</string>
     <string name="blefinder_best">这次最强</string>
-    <string name="blefinder_chart_description">要找的设备最近 60\u00A0秒的信号强度曲线</string>
-    <string name="blefinder_chart_ago">60\u00A0秒前</string>
-    <string name="blefinder_chart_now">现在</string>
     <string name="blefinder_mode_title">提示方式</string>
     <string-array name="blefinder_modes">
         <item>声音和振动</item>
@@ -55,7 +52,7 @@
     <string name="blefinder_lost">可能关机、连上了别的设备，或者换了广播地址。点「换一台」重新选。</string>
     <string name="blefinder_candidate">附近有一台和它一模一样的：%1$s（\u2060…\u2060%2$s，%3$s\u00A0dBm）。</string>
     <string name="blefinder_candidate_button">可能是它换了地址，改找这一台</string>
-    <string name="blefinder_note_limit">只能告诉你在变近还是变远，给不出米数。看变近变远，不看圆有多大：发射功率小的设备贴着，圆也长不满。信号本身会上下跳 5–10\u00A0dB，人挡一下、换个朝向都会变；一米以内基本顶到头，最后靠眼睛找。只找自己的东西。</string>
+    <string name="blefinder_note_limit">只能告诉你在变近还是变远，给不出米数。看变近变远，不看亮了几圈：发射功率小的设备贴着，圈也亮不满。信号本身会上下跳 5–10\u00A0dB，人挡一下、换个朝向都会变；一米以内基本顶到头，最后靠眼睛找。只找自己的东西。</string>
     <string name="blefinder_note_usage">选设备时把要找的东西先放在手边认一下：靠近它时信号最强的那一行就是。开始找以后慢慢走，每走几步停一下等提示跟上（信号每秒才更新一次）；「趋势」写「先别动」时站着等几秒。设备隔一段时间会换地址，换了以后这里收不到了，点「换一台」重新选。声音从手机当前的输出设备出来，连着蓝牙耳机时会从耳机里响。</string>
     <string name="blefinder_pause">暂停提示</string>
     <string name="blefinder_resume">继续提示</string>

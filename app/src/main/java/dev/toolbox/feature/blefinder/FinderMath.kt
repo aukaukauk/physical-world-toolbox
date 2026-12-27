@@ -4,8 +4,6 @@ import dev.toolbox.core.source.bluetooth.BleBytes
 import dev.toolbox.core.source.bluetooth.BleDevice
 import dev.toolbox.core.source.bluetooth.BleScanSnapshot
 import dev.toolbox.core.source.bluetooth.BleScanState
-import dev.toolbox.feature.blescan.BleSignalHistory
-import dev.toolbox.feature.blescan.RssiPoint
 import dev.toolbox.feature.blescan.translate.TEST_ADVERT_TITLE
 import dev.toolbox.feature.blescan.translate.translate
 import java.util.Locale
@@ -65,9 +63,18 @@ const val FINDER_PICK_LIMIT = 30
 
 /**
  * 热度 0..1：[HEAT_FLOOR_DBM] 以下为 0，[HEAT_CEIL_DBM] 以上为 1，中间按 dB 线性。
- * 按绝对信号算：发射功率小的设备贴着也可能只有半格，所以页面上说「看变近变远，不看格数」。
+ * 按绝对信号算：发射功率小的设备贴着也圈也可能亮不满，所以说明卡里说「看变近变远，不看亮了几圈」。
  */
 fun heat(rssiDbm: Float): Float = ((rssiDbm - HEAT_FLOOR_DBM) / (HEAT_CEIL_DBM - HEAT_FLOOR_DBM)).coerceIn(0f, 1f)
+
+/** 主读数区的圈数。 */
+const val FINDER_RINGS = 4
+
+/**
+ * 第 [index] 道圈（0 是最外面）亮多少，0..1：热度从 0 升到 1，圈从外往里一道接一道亮起来，正在亮的那一道按比例。
+ * 热度 0（刚能收到）时一道也不亮，1 时全亮。
+ */
+fun ringLight(heat: Float, index: Int): Float = (heat * FINDER_RINGS - index).coerceIn(0f, 1f)
 
 /**
  * 提示间隔（毫秒）：热度 0 → [BEEP_SLOWEST_MILLIS]，1 → [BEEP_FASTEST_MILLIS]，中间按等比变化
@@ -156,7 +163,6 @@ class TrendTracker(
  * @property near 信号不低于 [NEAR_DBM]。
  * @property bestDbm 这次找到现在收到过的最强信号，只增不减。
  * @property device 最近一次在设备表里时的样子；从来没见过为 null。
- * @property history 最近 60 秒的信号曲线。
  */
 data class FinderReading(
     val heard: Boolean = false,
@@ -169,7 +175,6 @@ data class FinderReading(
     val near: Boolean = false,
     val bestDbm: Float? = null,
     val device: BleDevice? = null,
-    val history: List<RssiPoint> = emptyList(),
 )
 
 /**
@@ -185,7 +190,6 @@ data class FinderReading(
  * 不是线程安全的，只在收集快照的那一个协程里用。
  */
 class FinderTracker(private val trendTracker: TrendTracker = TrendTracker()) {
-    private val history = BleSignalHistory()
     private var startNanos: Long? = null
     private var lastHeardNanos: Long? = null
     private var lastDevice: BleDevice? = null
@@ -219,7 +223,6 @@ class FinderTracker(private val trendTracker: TrendTracker = TrendTracker()) {
             val heardAt = lastHeardNanos
             if (heardAt == null || live.lastSeenNanos > heardAt) lastHeardNanos = live.lastSeenNanos
         }
-        history.add(now, listOfNotNull(live))
         val heardAt = lastHeardNanos
         val device = lastDevice
         val heard = scanning && heardAt != null && device != null && now - heardAt <= HEARD_WINDOW_NANOS
@@ -241,7 +244,6 @@ class FinderTracker(private val trendTracker: TrendTracker = TrendTracker()) {
             near = rssi != null && rssi >= NEAR_DBM,
             bestDbm = best,
             device = device,
-            history = history.points(address),
         )
     }
 
