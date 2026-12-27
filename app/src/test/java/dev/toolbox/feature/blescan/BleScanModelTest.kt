@@ -8,8 +8,8 @@ import dev.toolbox.core.source.bluetooth.BleScanSnapshot
 import dev.toolbox.core.source.bluetooth.BleScanState
 import dev.toolbox.core.source.bluetooth.BleServiceData
 import dev.toolbox.core.source.bluetooth.EDDYSTONE_UUID
-import dev.toolbox.core.source.bluetooth.EddystoneFrame
 import dev.toolbox.core.source.bluetooth.bleUuid16
+import dev.toolbox.core.source.bluetooth.parseBleAdvertising
 import dev.toolbox.feature.blescan.translate.BleKind
 import dev.toolbox.feature.blescan.translate.BleKindGroup
 import dev.toolbox.feature.blescan.translate.FactLabel
@@ -319,26 +319,49 @@ class BleScanModelTest {
 
     // ── 详情 ──
 
-    @Test
-    fun `manufacturer and service items decode what they can`() {
-        val items = manufacturerItems(beaconAd)
-        assertEquals(1, items.size)
-        assertEquals("Apple", items.single().company)
-        assertEquals(1, items.single().iBeacon?.major)
-        assertEquals(2, items.single().iBeacon?.minor)
-        assertNull(manufacturerItems(BleAdData(manufacturerData = listOf(BleManufacturerData(0x7FFF, bytes(1))))).single().company)
-        assertTrue(manufacturerItems(null).isEmpty())
+    private fun packet(hex: String): BleAdData = parseBleAdvertising(hex.split(' ').map { it.toInt(16).toByte() }.toByteArray())!!
 
-        val ad = BleAdData(
-            serviceUuids = listOf(bleUuid16(0x180F), EDDYSTONE_UUID),
-            serviceData = listOf(BleServiceData(EDDYSTONE_UUID, bytes(0x20, 0x00)), BleServiceData(bleUuid16(0xFE95), bytes(0x50, 0x20))),
+    @Test
+    fun `every segment says what it is and what it carries`() {
+        val sent = "02 01 06 03 03 95 FE 05 16 95 FE 50 20 02 0A FC 05 12 06 00 14 00 03 19 C1 00 05 FF FF 7F 01 02 03 77 AA BB"
+        val items = segmentItems(packet(sent))
+        assertEquals(
+            listOf(
+                SegmentKind.FLAGS, SegmentKind.SERVICES, SegmentKind.SERVICE_DATA, SegmentKind.TX_POWER,
+                SegmentKind.CONNECTION_INTERVAL, SegmentKind.APPEARANCE, SegmentKind.MANUFACTURER, SegmentKind.UNKNOWN,
+            ),
+            items.map { it.kind },
         )
-        val services = serviceItems(ad)
-        assertEquals(listOf(bleUuid16(0x180F), EDDYSTONE_UUID, bleUuid16(0xFE95)), services.map { it.uuid })
-        assertEquals(listOf("电池", "Eddystone", "小米"), services.map { it.name })
-        assertEquals(listOf(null, EddystoneFrame.TLM, null), services.map { it.eddystone })
-        assertEquals(listOf(null, "20 00", "50 20"), services.map { it.dataHex })
-        assertTrue(serviceItems(null).isEmpty())
+        assertEquals(
+            listOf(null, "小米\u00A0· 0xFE95", "小米\u00A0· 0xFE95", "−4\u00A0dBm", "7.5–25\u00A0ms", "手表", "0x7FFF", null),
+            items.map { it.note },
+        )
+        assertEquals("0x77", items.last().type)
+        assertEquals("AA BB", items.last().hex)
+        // 复制出去的连起来就是收到的
+        assertEquals(sent, segmentsText(items).replace('\n', ' '))
+        assertTrue(segmentItems(null).isEmpty())
+    }
+
+    @Test
+    fun `segments cover names, long intervals, plain uuids and broken tails`() {
+        fun note(hex: String) = segmentItems(packet(hex)).first().note
+        assertEquals("AB", note("03 09 41 42"))
+        assertEquals("100\u00A0ms", note("03 1A A0 00"))
+        assertEquals("0x1234、心率\u00A0· 0x180D", note("05 03 34 12 0D 18"))
+        assertEquals("0x1234", note("03 14 34 12"))
+        assertNull(note("05 12 FF FF FF FF"))
+        val broken = segmentItems(packet("02 01 06 09 FF 4C")).last()
+        assertEquals(SegmentKind.BROKEN, broken.kind)
+        assertNull(broken.type)
+        assertEquals("09 FF 4C", broken.packet)
+    }
+
+    @Test
+    fun `every segment kind has its own type numbers`() {
+        val types = SegmentKind.entries.flatMap { it.types.toList() }
+        assertEquals(types.size, types.toSet().size)
+        assertEquals(SegmentKind.entries.size, SegmentKind.entries.map(::segmentRes).toSet().size)
     }
 
     @Test
@@ -355,6 +378,12 @@ class BleScanModelTest {
         assertEquals("Apple", BleNames.company(0x004C))
         assertNull(BleNames.company(0x7FFF))
         assertEquals("心率", BleNames.service(bleUuid16(0x180D)))
+        assertEquals("小米", BleNames.service(bleUuid16(0xFE95)))
+        assertEquals("华为", BleNames.member(bleUuid16(0xFDEE)))
+        assertNull(BleNames.member(bleUuid16(0x180D)))
+        // 很多设备借用微信的编号，不当品牌
+        assertNull(BleNames.member(bleUuid16(0xFEE7)))
+        assertEquals("微信", BleNames.service(bleUuid16(0xFEE7)))
         assertNull(BleNames.service(bleUuid16(0x12345678)))
         assertNull(BleNames.service("00010203-0405-0607-0809-0a0b0c0d0e0f"))
         assertEquals("键盘", BleNames.appearance(0x03C1))
@@ -390,11 +419,12 @@ class BleScanModelTest {
 
     @Test
     fun `rows are capped but the match count is not`() {
-        val many = (0 until BLE_MAX_ROWS + 20).map { device("D$it", null, -50f - it % 40) }
+        val many = (0 until BLE_MAX_ROWS + 20).map { device("D$it", "N$it", -50f - it % 40) }
         val tracker = BleScanTracker()
         tracker.onSnapshot(snapshot(1 * sec, *many.toTypedArray()))
         val state = tracker.state(true, BleControls(), natural)
         assertEquals(BLE_MAX_ROWS, state.rows.size)
+        assertTrue(state.capped)
         assertEquals(BLE_MAX_ROWS + 20, state.matched)
         assertEquals(BLE_COLUMNS, state.levels.size)
     }
@@ -411,7 +441,6 @@ class BleScanModelTest {
         assertEquals(0, live.silentSeconds)
         assertEquals(1, live.seenSeconds)
         assertEquals(listOf(-48f, -50f), live.history.map { it.value })
-        assertEquals("Apple", live.manufacturers.single().company)
 
         tracker.onSnapshot(snapshot(14 * sec))
         val gone = tracker.state(true, controls, natural).detail!!
@@ -455,6 +484,47 @@ class BleScanModelTest {
         assertTrue(BleScanUiState(running = false, scan = BleScanState.BLUETOOTH_OFF).canToggle)
         assertFalse(BleScanUiState(present = false).canToggle)
     }
+    @Test
+    fun `devices that cannot be recognised fold into one row`() {
+        val more = device("00:00:00:00:E7:32", null, -84f)
+        val tracker = BleScanTracker()
+        tracker.onSnapshot(snapshot(10 * sec, *(all + more).toTypedArray()))
+        val folded = tracker.state(true, BleControls(), natural)
+        assertEquals(4, folded.rows.size)
+        assertEquals(2, folded.unknownCount)
+        assertTrue(folded.unknownRows.isEmpty())
+        assertEquals(6, folded.matched)
+        assertFalse(folded.capped)
+        // 收着的也算在台数和柱子里
+        assertEquals(6, folded.levels.size)
+        val shown = tracker.state(true, BleControls(showUnknown = true), natural)
+        assertEquals(listOf(unknown.address, more.address), shown.unknownRows.map { it.key })
+        assertEquals(6, shown.shownRows)
+        assertFalse(shown.capped)
+        // 按地址尾搜索时直接列出来
+        val searched = tracker.state(true, BleControls(filter = BleFilter(query = "E7:31")), natural)
+        assertEquals(listOf(unknown.address), searched.rows.map { it.key })
+        assertEquals(0, searched.unknownCount)
+        // 一台也认不出时不是空表
+        val lone = BleScanTracker().apply { onSnapshot(snapshot(10 * sec, unknown)) }.state(true, BleControls(), natural)
+        assertTrue(lone.rows.isEmpty())
+        assertNull(lone.emptyReason)
+    }
+
+    @Test
+    fun `a nameless device is called by what it says it is`() {
+        fun row(ad: BleAdData) = bleRow(device("00:00:00:00:3A:9F", null, -50f, ad = ad))
+        // 自己报的种类在前，再写哪家的
+        val watch = row(BleAdData(appearance = 0x00C1, manufacturerData = listOf(BleManufacturerData(0x027D, bytes(1)))))
+        assertEquals("手表" to "华为", watch.brand to watch.maker)
+        assertEquals("心率设备", row(BleAdData(serviceUuids = listOf(bleUuid16(0x180F), bleUuid16(0x180D)))).brand)
+        // 只有分给公司的服务编号
+        val member = row(BleAdData(serviceUuids = listOf(bleUuid16(0xFCF7))))
+        assertEquals("荣耀" to null, member.brand to member.maker)
+        assertTrue(row(BleAdData(flags = 6)).unknown)
+        assertTrue(matchesFilter(device("a", null, -50f, ad = BleAdData(appearance = 0x00C1)), BleFilter(query = "手表")))
+    }
+
     // ── 广播翻译接到页面上 ──
 
     private val airPodsAd = BleAdData(

@@ -1,5 +1,7 @@
 package dev.toolbox.feature.blescan
 
+import android.content.ClipData
+import android.content.ClipboardManager
 import android.os.Build
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
@@ -75,15 +77,11 @@ import dev.toolbox.core.permission.PermissionUiState
 import dev.toolbox.core.permission.nearbyDevicesNeedLocation
 import dev.toolbox.core.permission.rememberPermissionGate
 import dev.toolbox.core.source.bluetooth.BleAdData
-import dev.toolbox.core.source.bluetooth.BleBytes
 import dev.toolbox.core.source.bluetooth.BleDevice
-import dev.toolbox.core.source.bluetooth.BleManufacturerData
 import dev.toolbox.core.source.bluetooth.BleScanSnapshot
 import dev.toolbox.core.source.bluetooth.BleScanState
-import dev.toolbox.core.source.bluetooth.BleServiceData
-import dev.toolbox.core.source.bluetooth.EddystoneFrame
-import dev.toolbox.core.source.bluetooth.bleUuid16
 import dev.toolbox.core.source.bluetooth.macTail
+import dev.toolbox.core.source.bluetooth.parseBleAdvertising
 import dev.toolbox.feature.blescan.classic.BtClassicActions
 import dev.toolbox.feature.blescan.classic.BtClassicUiState
 import dev.toolbox.feature.blescan.classic.BtClassicViewModel
@@ -122,6 +120,7 @@ import dev.toolbox.ui.components.TimeSeriesChart
 import dev.toolbox.ui.components.ToolActionRow
 import dev.toolbox.ui.components.ToolScaffold
 import dev.toolbox.ui.components.ToolSheet
+import dev.toolbox.ui.components.pressable
 import dev.toolbox.ui.components.rememberLastNonNull
 import dev.toolbox.ui.components.rememberRowMotion
 import dev.toolbox.ui.theme.ToolboxDimens
@@ -140,6 +139,7 @@ import kotlin.math.roundToInt
 @Composable
 fun BleScanRoute(nav: AppNavigator) {
     val context = LocalContext.current
+    val clipLabel = stringResource(R.string.blescan_clip_label)
     val vm = appViewModel { BleScanViewModel(it.sources.bluetooth) }
     val pairVm = appViewModel { c ->
         val app = context.applicationContext
@@ -177,6 +177,8 @@ fun BleScanRoute(nav: AppNavigator) {
             onConnectableOnly = vm::setConnectableOnly,
             onGroup = vm::setGroup,
             onSelect = vm::select,
+            onToggleUnknown = vm::toggleUnknown,
+            onCopy = { context.getSystemService(ClipboardManager::class.java)?.setPrimaryClip(ClipData.newPlainText(clipLabel, it)) },
             onOpenFinder = nav::openBleFinder,
             onTab = {
                 tab = it
@@ -208,6 +210,10 @@ class BleScanActions(
     /** 「种类」筛选；null 为全部。 */
     val onGroup: (BleKindGroup?) -> Unit = {},
     val onSelect: (String?) -> Unit = {},
+    /** 展开、收起「未识别」。 */
+    val onToggleUnknown: () -> Unit = {},
+    /** 把这段文字放进剪贴板。 */
+    val onCopy: (String) -> Unit = {},
     /** 用蓝牙寻物找这台设备（完整地址）。 */
     val onOpenFinder: (String) -> Unit = {},
     val onTab: (BleTab) -> Unit = {},
@@ -219,8 +225,9 @@ class BleScanActions(
  * 列表模式：主读数区是台数，下面两档切换，再下面是设备表（点一行进详情）。
  * 「周围设备」每台画一根信号柱，搜索、种类、排序、信号门槛收在「筛选」卡片里；
  * 「可配对」每台画一个剪影（只是配对过、不在附近的颜色浅）。本机没有经典蓝牙时没有这排切换。
- * 详情模式：主读数区是这台设备的信号和它是谁；下面是认出来的读数、最近 60 秒的信号、四格广播参数、
- * 去蓝牙寻物的按钮、厂商数据、服务。顶栏返回和系统返回键先回到列表。
+ * 没有名称、也认不出是什么的设备收在设备表最下面一行，点一下展开。
+ * 详情模式：主读数区是这台设备的信号和它是谁；下面是认出来的读数、逐段列出的广播内容、四格广播参数、
+ * 最近 60 秒的信号、去蓝牙寻物的按钮。顶栏返回和系统返回键先回到列表。
  * 没有权限时读数区换成权限提示；蓝牙关着时说一句原因、给「打开蓝牙设置」。设备的完整地址不上屏，只显示末两段。
  * 页面上不放状态角标和说明条：扫描开没开看底部按钮，参照和限制在说明卡里。
  */
@@ -337,7 +344,7 @@ private fun pairableInfo(): List<InfoSheetRow> = listOf(
 
 /**
  * 底部按钮。主按钮是当前这一档的扫描开关。
- * 次按钮：「周围设备」的列表是「筛选」，其余是「原始数据」；「可配对」没有连接权限时是「显示已配对」（去申请），
+ * 次按钮：「周围设备」的列表是「筛选」，详情是「复制数据」，其余是「原始数据」；「可配对」没有连接权限时是「显示已配对」（去申请），
  * 有权限、开着详情时是「查询服务」，其余时候没有。
  */
 @Composable
@@ -378,6 +385,7 @@ private fun BottomActions(
                     onClick = onFilter,
                 )
             })
+            around && body == BodyKind.DETAIL -> ({ CopySegmentsButton(state.detail?.segments.orEmpty(), actions.onCopy) })
             around -> ({ SecondaryActionButton(stringResource(R.string.blescan_raw), onClick = actions.onRawData) })
             browsing && !pair.connect ->
                 ({ SecondaryActionButton(stringResource(R.string.btclassic_bonded_entry), onClick = pairActions.onConnectPermission) })
@@ -470,7 +478,7 @@ private fun ListContent(
     AnimatedContent(targetState = tab, transitionSpec = { motion.contentSwap() }, label = "ble-list") { shown ->
         SwapPane(ToolboxDimens.SectionGapCompact) {
             when (shown) {
-                BleTab.AROUND -> DeviceCard(state, actions.onSelect, returnTo)
+                BleTab.AROUND -> DeviceCard(state, actions, returnTo)
                 BleTab.PAIRABLE -> PairableList(pair.rows, pairActions.onSelect)
             }
         }
@@ -658,9 +666,9 @@ private fun SearchField(query: String, onQuery: (String) -> Unit) {
  * 被系统拦着、筛选后一台不剩这类要说明的情况，换成一句话。
  */
 @Composable
-private fun DeviceCard(state: BleScanUiState, onSelect: (String) -> Unit, returnTo: String?) {
+private fun DeviceCard(state: BleScanUiState, actions: BleScanActions, returnTo: String?) {
     val rowMotion = rememberRowMotion()
-    if (state.rows.isEmpty()) {
+    if (state.listEmpty) {
         val empty = when (state.emptyReason) {
             null, BleEmpty.STOPPED, BleEmpty.STARTING, BleEmpty.NOTHING_YET -> null
             BleEmpty.WAITING -> stringResource(R.string.blescan_waiting)
@@ -678,21 +686,49 @@ private fun DeviceCard(state: BleScanUiState, onSelect: (String) -> Unit, return
     LookaheadScope {
         val lookahead = this.takeIf { rowMotion }
         SignalList {
-            state.rows.forEach { row ->
+            val device: @Composable (BleRow) -> Unit = { row ->
                 // 键是完整地址：重新排序时行跟着设备走
                 key(row.key) {
-                    MotionRow(lookahead) { DeviceRow(row, bringIntoView = row.key == returnTo) { onSelect(row.key) } }
+                    MotionRow(lookahead) { DeviceRow(row, bringIntoView = row.key == returnTo) { actions.onSelect(row.key) } }
                 }
             }
-            if (state.matched > state.rows.size) {
+            state.rows.forEach { device(it) }
+            if (state.unknownCount > 0) {
+                key(UNKNOWN_KEY) { MotionRow(lookahead) { UnknownRow(state.unknownCount, state.showUnknown, actions.onToggleUnknown) } }
+            }
+            state.unknownRows.forEach { device(it) }
+            if (state.capped) {
                 Text(
-                    stringResource(R.string.blescan_footer_capped, state.rows.size, state.matched, state.total),
+                    stringResource(R.string.blescan_footer_capped, state.shownRows, state.matched, state.total),
                     style = ToolboxTheme.typography.label,
                     color = ToolboxTheme.colors.inkSecondary,
                     modifier = Modifier.padding(horizontal = 18.dp, vertical = 8.dp),
                 )
             }
         }
+    }
+}
+
+/** 「未识别」那一行的键：不会和设备地址重复。 */
+private const val UNKNOWN_KEY = "unknown"
+
+/** 没有名称、也认不出是什么的设备收成一行，点一下在下面展开。字和上面的名称对齐。 */
+@Composable
+private fun UnknownRow(count: Int, expanded: Boolean, onToggle: () -> Unit) {
+    val colors = ToolboxTheme.colors
+    val typography = ToolboxTheme.typography
+    val action = stringResource(if (expanded) R.string.blescan_unknown_hide else R.string.blescan_unknown_show)
+    Row(
+        modifier = Modifier
+            .pressable(onClickLabel = action, onClick = onToggle)
+            .fillMaxWidth()
+            .heightIn(min = 52.dp)
+            .padding(start = 44.dp, end = 18.dp, top = 8.dp, bottom = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween,
+    ) {
+        Text(stringResource(R.string.blescan_unknown_count, count), style = typography.cardTitle, color = colors.ink)
+        Text(action, style = typography.label, color = colors.inkSecondary)
     }
 }
 
@@ -705,7 +741,7 @@ private fun DeviceCard(state: BleScanUiState, onSelect: (String) -> Unit, return
 private fun DeviceRow(row: BleRow, bringIntoView: Boolean, onClick: () -> Unit) {
     val title = row.name ?: row.brand ?: stringResource(R.string.blescan_unnamed)
     val tail = stringResource(R.string.blescan_address_tail, row.tail)
-    val known = listOfNotNull(row.brand?.takeIf { it != title }) + row.facts.map { rowFactText(it) }
+    val known = listOfNotNull(row.brand?.takeIf { it != title }, row.maker) + row.facts.map { rowFactText(it) }
     val connectable = stringResource(if (row.connectable) R.string.blescan_connectable else R.string.blescan_not_connectable)
     val rssi = signed(row.rssiDbm)
     val requester = remember { BringIntoViewRequester() }
@@ -735,18 +771,10 @@ private fun DeviceRow(row: BleRow, bringIntoView: Boolean, onClick: () -> Unit) 
 private fun DetailContent(detail: BleDetail, onOpenFinder: (String) -> Unit) {
     DetailPanel(detail)
     TranslationCard(detail.translations)
-    HistoryCard(detail)
+    SegmentCard(detail.segments)
     FactTiles(detail)
+    HistoryCard(detail)
     FinderEntry(detail.device, onOpenFinder)
-    // 广播里的原始内容：厂商数据一张卡、服务一张卡；没有的那一张不画
-    val manufacturers = detail.manufacturers
-    if (manufacturers.isNotEmpty()) {
-        WhiteCard { manufacturers.forEachIndexed { index, item -> ManufacturerView(item, divider = index > 0) } }
-    }
-    val services = detail.services
-    if (services.isNotEmpty()) {
-        WhiteCard { services.forEachIndexed { index, item -> ServiceView(item, divider = index > 0) } }
-    }
 }
 
 /** 去蓝牙寻物：带着这台设备的地址直接开始找。 */
@@ -759,7 +787,7 @@ private fun FinderEntry(device: BleDevice, onOpenFinder: (String) -> Unit) {
     )
 }
 
-/** 主读数区：这台设备的信号，下面一行是它是谁（名称、地址尾、厂商）。收不到了读数是「—」。 */
+/** 主读数区：这台设备的信号，下面一行是它是谁（名称、地址尾、认出来的是什么）。收不到了读数是「—」。 */
 @Composable
 private fun DetailPanel(detail: BleDetail) {
     val category = Category.WIRELESS.color
@@ -777,7 +805,7 @@ private fun DetailPanel(detail: BleDetail) {
         val name = device.name ?: stringResource(R.string.blescan_unnamed)
         val tail = stringResource(R.string.blescan_address_tail, macTail(device.address))
         Text(
-            listOfNotNull(name, tail, brandOf(device)).joinToString(" · "),
+            listOfNotNull(name, tail, recognizedName(device)?.takeIf { it != name }).joinToString(" · "),
             style = typography.bodyStrong,
             color = category.onContainerSecondary,
         )
@@ -842,33 +870,7 @@ private fun FactTiles(detail: BleDetail) {
     }
 }
 
-@Composable
-private fun ManufacturerView(item: ManufacturerItem, divider: Boolean) {
-    val title = item.company?.let { stringResource(R.string.blescan_company, it, companyIdText(item.companyId)) }
-        ?: companyIdText(item.companyId)
-    // 认得出的内容（信标的 UUID、耳机电量）在上面「认出来的读数」里，这里只写原始数据
-    ItemBlock(title, null, listOf(item.dataHex.ifEmpty { stringResource(R.string.blescan_no_data) }), divider)
-}
-
-@Composable
-private fun ServiceView(item: ServiceItem, divider: Boolean) {
-    val uuid = uuidText(item.uuid)
-    val title = item.name?.let { stringResource(R.string.blescan_service, it, uuid) } ?: uuid
-    val lines = listOfNotNull(
-        item.eddystone?.let { stringResource(R.string.blescan_eddystone_frame, eddystoneLabel(it)) },
-        item.dataHex?.let { stringResource(R.string.blescan_service_data, it) },
-    )
-    ItemBlock(title, null, lines, divider)
-}
-
-private fun eddystoneLabel(frame: EddystoneFrame): String = when (frame) {
-    EddystoneFrame.UID -> "UID"
-    EddystoneFrame.URL -> "URL"
-    EddystoneFrame.TLM -> "TLM"
-    EddystoneFrame.EID -> "EID"
-}
-
-/** 厂商数据、服务的一项：标题（可带标签），下面几行等宽小字。[divider] 为真时上边一条分隔线（卡片里的第一项不画）。 */
+/** 认出来的一项：标题（可带标签），下面几行等宽小字。[divider] 为真时上边一条分隔线（卡片里的第一项不画）。 */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun ItemBlock(title: String, tag: String?, lines: List<String>, divider: Boolean = true) {
@@ -931,68 +933,33 @@ private fun previewDevice(
     lastRssiDbm = rssi - 2,
     advertCount = 300 - i * 20,
     intervalMillis = 100 + i * 50,
+    txPowerDbm = ad?.txPowerDbm,
     advertising = ad,
 )
 
-private val appleAd = BleAdData(
-    manufacturerData = listOf(BleManufacturerData(0x004C, BleBytes(byteArrayOf(0x10, 0x05, 0x01, 0x18, 0x2C, 0x5A, 0x11)))),
-)
+/** 按广播里的字节拆出来，和真的收到一样。 */
+private fun packet(hex: String): BleAdData =
+    parseBleAdvertising(hex.split(' ').map { it.toInt(16).toByte() }.toByteArray()) ?: BleAdData()
 
-private val beaconAd = BleAdData(
-    flags = 0x06,
-    txPowerDbm = -4,
-    manufacturerData = listOf(
-        BleManufacturerData(
-            0x004C,
-            BleBytes(
-                byteArrayOf(
-                    0x02, 0x15, 0xE2.toByte(), 0xC5.toByte(), 0x6D, 0xB5.toByte(), 0xDF.toByte(), 0xFB.toByte(), 0x48, 0xD2.toByte(),
-                    0xB0.toByte(), 0x60, 0xD0.toByte(), 0xF5.toByte(), 0xA7.toByte(), 0x10, 0x96.toByte(), 0xE0.toByte(),
-                    0x00, 0x01, 0x00, 0x2A, 0xC5.toByte(),
-                ),
-            ),
-        ),
-    ),
-)
+private val appleAd = packet("08 FF 4C 00 10 05 01 18 2C")
 
-private val sensorAd = BleAdData(
-    localName = "温湿度计",
-    serviceUuids = listOf(bleUuid16(0x181A), bleUuid16(0x180F)),
-    serviceData = listOf(BleServiceData(bleUuid16(0xFE95), BleBytes(byteArrayOf(0x50, 0x20, 0x5B, 0x05, 0x01)))),
-    appearance = 0x0300,
-)
+private val beaconAd = packet("02 01 06 1A FF 4C 00 02 15 E2 C5 6D B5 DF FB 48 D2 B0 60 D0 F5 A7 10 96 E0 00 01 00 2A C5")
 
-/** 有厂商数据和服务、但哪种格式都对不上的设备：详情里「没认出来」的样子。 */
-private val unknownAd = BleAdData(
-    flags = 0x06,
-    serviceUuids = listOf(bleUuid16(0x180F), bleUuid16(0x180A)),
-    manufacturerData = listOf(BleManufacturerData(0x0075, BleBytes(byteArrayOf(0x42, 0x09, 0x81.toByte(), 0x02, 0x14)))),
-)
+private val sensorAd = packet("02 01 06 05 03 1A 18 0F 18 08 16 95 FE 50 20 5B 05 01 03 19 00 03 0D 09 E6 B8 A9 E6 B9 BF E5 BA A6 E8 AE A1")
+
+/** 只认得出是哪家的：有厂商数据，格式对不上。 */
+private val unknownAd = packet("02 01 06 03 03 5A FD 0E FF 75 00 42 09 81 02 14 15 03 21 01 09 EF 02 0A 04 05 12 06 00 14 00")
+
+/** 只发了三个字节：没有名称，也认不出是什么。 */
+private val bareAd = packet("02 01 1A")
 
 /** 一路广播音频：广播名、广播编号、公开广播公告（标准音质、不加密、节目和语言）。 */
-private val auracastAd = BleAdData(
-    flags = 0x06,
-    broadcastName = "Gate 12",
-    serviceData = listOf(
-        BleServiceData(bleUuid16(0x1852), BleBytes(byteArrayOf(0x56, 0x34, 0x12))),
-        BleServiceData(
-            bleUuid16(0x1856),
-            BleBytes(byteArrayOf(0x02, 0x0F, 0x09, 0x03) + "Boarding".toByteArray() + byteArrayOf(0x04, 0x04) + "eng".toByteArray()),
-        ),
-    ),
+private val auracastAd = packet(
+    "02 01 06 06 16 52 18 56 34 12 14 16 56 18 02 0F 09 03 42 6F 61 72 64 69 6E 67 04 04 65 6E 67 08 30 47 61 74 65 20 31 32",
 )
 
 /** AirPods Pro：左右耳各 90%，右耳在充电，盒子电量不知道。 */
-private val airPodsAd = BleAdData(
-    manufacturerData = listOf(
-        BleManufacturerData(
-            0x004C,
-            BleBytes(
-                byteArrayOf(0x07, 0x19, 0x01, 0x0E, 0x20, 0x2B, 0x99.toByte(), 0x2F) + ByteArray(19),
-            ),
-        ),
-    ),
-)
+private val airPodsAd = packet("1E FF 4C 00 07 19 01 0E 20 2B 99 2F" + " 00".repeat(19))
 
 private val previewDevices = listOf(
     previewDevice(0, "耳机（左）", -48, ad = appleAd),
@@ -1002,9 +969,9 @@ private val previewDevices = listOf(
     previewDevice(4, "电视", -70),
     previewDevice(5, null, -74, connectable = false, ad = appleAd),
     previewDevice(6, "一个名字很长很长的蓝牙键盘", -77),
-    previewDevice(7, null, -83, connectable = false),
+    previewDevice(7, null, -83, connectable = false, ad = bareAd),
     previewDevice(8, "AirPods Pro", -58, ad = airPodsAd),
-    previewDevice(9, "手表", -69, ad = unknownAd),
+    previewDevice(9, null, -69, ad = unknownAd),
     previewDevice(10, null, -72, connectable = false, ad = auracastAd).copy(extended = true, periodicIntervalMillis = 100),
 )
 
@@ -1056,6 +1023,19 @@ private fun BleAirPodsPreview() = BlePreview(
 @Composable
 private fun BleUnknownPreview() = BlePreview(
     previewTracker().state(true, BleControls(selected = previewDevices[9].address), naturalOrder()),
+)
+
+@Preview(name = "蓝牙扫描 · 详情（只发了三个字节）", widthDp = 390, heightDp = 1300)
+@Composable
+private fun BleBarePreview() = BlePreview(
+    previewTracker().state(true, BleControls(selected = previewDevices[7].address), naturalOrder()),
+)
+
+@Preview(name = "蓝牙扫描 · 未识别展开", widthDp = 390, heightDp = 1500)
+@Composable
+private fun BleUnknownShownPreview() = BlePreview(
+    previewTracker(previewDevices.take(4) + List(4) { previewDevice(5 + it, null, -80 - it * 3, ad = bareAd) })
+        .state(true, BleControls(showUnknown = true), naturalOrder()),
 )
 
 @Preview(name = "蓝牙扫描 · 详情（广播音频）", widthDp = 390, heightDp = 1500)

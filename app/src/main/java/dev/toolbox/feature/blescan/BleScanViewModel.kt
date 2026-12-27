@@ -66,6 +66,9 @@ class BleScanViewModel(private val source: BluetoothScanSource?) : ViewModel() {
     /** 选中一台设备看详情；null 回到列表。 */
     fun select(address: String?) = controls.update { it.copy(selected = address) }
 
+    /** 展开、收起列表最下面的「未识别」。 */
+    fun toggleUnknown() = controls.update { it.copy(showUnknown = !it.showUnknown) }
+
     private sealed interface Input {
         data class Controls(val value: BleControls) : Input
         data class Snapshot(val value: BleScanSnapshot) : Input

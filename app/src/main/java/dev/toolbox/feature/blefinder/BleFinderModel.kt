@@ -6,9 +6,8 @@ import dev.toolbox.core.source.bluetooth.BleDevice
 import dev.toolbox.core.source.bluetooth.BleScanSnapshot
 import dev.toolbox.core.source.bluetooth.BleScanState
 import dev.toolbox.core.source.bluetooth.macTail
-import dev.toolbox.feature.blescan.brandOf
+import dev.toolbox.feature.blescan.recognizedName
 import dev.toolbox.feature.blescan.stableSignalOrder
-import dev.toolbox.feature.blescan.translate.translate
 import kotlinx.coroutines.delay
 import kotlin.math.roundToInt
 
@@ -37,7 +36,7 @@ fun defaultMode(canVibrate: Boolean, canSound: Boolean): FinderMode = availableM
 /**
  * 选设备列表的一行。
  *
- * @property recognized 认出来的名称（广播翻译）或厂商名；都没有为 null。
+ * @property recognized 认出来的名称（广播翻译）、种类或厂商名；都没有为 null。
  */
 data class FinderPickRow(val address: String, val name: String?, val tail: String, val recognized: String?, val rssiDbm: Int)
 
@@ -45,7 +44,7 @@ fun finderPickRow(device: BleDevice): FinderPickRow = FinderPickRow(
     address = device.address,
     name = device.name,
     tail = macTail(device.address),
-    recognized = translate(device).firstOrNull()?.rowTitle ?: brandOf(device),
+    recognized = recognizedName(device),
     rssiDbm = device.rssiDbm.roundToInt(),
 )
 
@@ -228,7 +227,7 @@ class FinderModel(initialTarget: String? = null) {
             target = FinderTarget(
                 address = address,
                 tail = macTail(address),
-                name = device?.name ?: device?.let { translate(it).firstOrNull()?.rowTitle },
+                name = device?.name ?: device?.let(::recognizedName),
             ),
             reading = reading,
             candidate = candidate?.let(::finderPickRow),
