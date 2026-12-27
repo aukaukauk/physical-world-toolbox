@@ -249,7 +249,7 @@ private fun HeroPanel(view: SimView) {
                 style = ToolboxTheme.typography.readingPanelCompact,
                 unitStyle = ToolboxTheme.typography.unitMedium,
                 // 右边给最高的一格让开
-                modifier = Modifier.padding(start = 18.dp, top = 16.dp, end = 74.dp),
+                modifier = Modifier.padding(start = 18.dp, top = 18.dp, end = 74.dp),
                 sentence = reason,
                 sentenceScale = REASON_SCALE,
             )
@@ -257,10 +257,10 @@ private fun HeroPanel(view: SimView) {
     }
 }
 
-private val PANEL_HEIGHT = 278.dp
+private val PANEL_HEIGHT = 300.dp
 
 /** 最高的一格有多高。第二高的一格要低于数字的下沿。 */
-private val TALLEST_BAR = 188.dp
+private val TALLEST_BAR = 206.dp
 
 /** 原因那句话相对数字的字号，和别的射频页面一样大。 */
 private const val REASON_SCALE = 0.47f

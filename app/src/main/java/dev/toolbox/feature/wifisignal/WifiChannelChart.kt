@@ -11,6 +11,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.text.drawText
@@ -20,10 +22,9 @@ import dev.toolbox.ui.components.NumericText
 import dev.toolbox.ui.components.rememberValueSwap
 import dev.toolbox.ui.theme.ToolboxDimens
 import dev.toolbox.ui.theme.ToolboxTheme
-import dev.toolbox.ui.theme.addSmoothRoundRect
 
 /**
- * 主读数区下半截的信道图：每个热点一块，横向是它占用的那段频率，高度按信号强弱；深色的是当前连接，写着信道号。
+ * 主读数区下半截的信道图：每个热点一座小山，横向是它占用的那段频率，高度按信号强弱；涂实的是当前连接，山顶上写着信道号。
  * 换频段时旧的淡出、新的淡入；同一个频段里来了新结果直接换。
  */
 @Composable
@@ -38,46 +39,70 @@ internal fun ChannelChart(state: WifiSignalUiState, modifier: Modifier = Modifie
     val fade = Modifier.graphicsLayer { alpha = swap.alpha() }
     val inset = Modifier.padding(horizontal = ToolboxDimens.PanelPadding)
     Column(modifier.fillMaxWidth()) {
-        ChannelBlocks(shown.blocks, shown.channel, inset, swap.alpha)
+        ChannelHills(shown.blocks, shown.channel, inset, swap.alpha)
         ChannelTicks(shown.ticks, inset.then(fade).padding(top = 8.dp, bottom = 14.dp))
     }
 }
 
 private data class Shown(val blocks: List<ChannelBlock>, val ticks: List<ChannelTick>, val channel: String?)
 
-/** @param alpha 各块的透明度，绘制时读；底下的基线一直在。 */
+/** @param alpha 各座小山的透明度，绘制时读；底下的基线一直在。 */
 @Composable
-private fun ChannelBlocks(blocks: List<ChannelBlock>, channel: String?, modifier: Modifier, alpha: () -> Float) {
+private fun ChannelHills(blocks: List<ChannelBlock>, channel: String?, modifier: Modifier, alpha: () -> Float) {
     val colors = ToolboxTheme.colors
     val measurer = rememberTextMeasurer()
     val style = ToolboxTheme.typography.readingInline
     val label = remember(channel, style, measurer) { channel?.let { measurer.measure(it, style) } }
-    // 各块的轮廓轮流写进同一条路径，重画时不再新建路径
+    // 各座小山的轮廓轮流写进同一条路径，重画时不再新建路径
     val path = remember { Path() }
     Canvas(modifier.fillMaxWidth().height(162.dp)) {
         val a = alpha()
         val line = 3.dp.toPx()
+        val outline = Stroke(2.5.dp.toPx(), join = StrokeJoin.Round)
         val bottom = size.height - line / 2
+        // 最高的一座上面还要写得下信道号
+        val room = bottom - LABEL_ROOM.toPx()
         for (b in blocks) {
             val left = b.from * size.width
             val right = b.to * size.width
             if (right - left < 1f) continue
-            val top = bottom - b.height * bottom
-            val r = minOf(16.dp.toPx(), (right - left) / 2.4f, (bottom - top) / 2)
-            path.rewind()
-            path.addSmoothRoundRect(left, top, right, bottom, topLeft = r, topRight = r, bottomRight = 0f, bottomLeft = 0f)
-            drawPath(path, if (b.current) colors.inkFill else colors.card, alpha = if (b.current) a else a * NEIGHBOR_ALPHA)
-            // 块太窄、太矮时不写，下面「信道」一格里也有
-            val margin = 9.dp.toPx()
-            if (b.current && label != null && right - left > label.size.width + margin && bottom - top > label.size.height + 2 * margin) {
-                drawText(label, colors.card, Offset((left + right - label.size.width) / 2, top + margin), a)
+            path.hill(left, right, bottom, b.height * room)
+            if (b.current) {
+                drawPath(path, colors.ink, alpha = a)
+            } else {
+                drawPath(path, colors.card, alpha = a * NEIGHBOR_ALPHA)
+                drawPath(path, colors.ink, alpha = a, style = outline)
             }
+        }
+        val current = blocks.lastOrNull { it.current }
+        if (current != null && label != null) {
+            val center = (current.from + current.to) / 2 * size.width
+            val x = (center - label.size.width / 2f).coerceIn(0f, size.width - label.size.width)
+            drawText(label, colors.ink, Offset(x, bottom - current.height * room - 2.dp.toPx() - label.size.height), a)
         }
         drawLine(colors.ink, Offset(line / 2, bottom), Offset(size.width - line / 2, bottom), line, StrokeCap.Round)
     }
 }
 
-/** 别的热点画成半透明的白，叠在一起的地方更白，看得出挤。 */
+/** 一座左右对称的小山：两侧接近竖直地升起，山顶是宽的圆弧。 */
+private fun Path.hill(left: Float, right: Float, bottom: Float, height: Float) {
+    val mid = (left + right) / 2
+    val half = (right - left) / 2
+    val top = bottom - height
+    val shoulder = bottom - height * 0.7f
+    rewind()
+    moveTo(left, bottom)
+    cubicTo(left, shoulder, mid - half * HILL_ROUNDNESS, top, mid, top)
+    cubicTo(mid + half * HILL_ROUNDNESS, top, right, shoulder, right, bottom)
+    close()
+}
+
+/** 山顶有多宽：0 是尖的，1 接近平顶。 */
+private const val HILL_ROUNDNESS = 0.72f
+
+private val LABEL_ROOM = 22.dp
+
+/** 别的热点填半透明的白，叠在一起的地方更白；每一座都有描边，数得出有几个。 */
 private const val NEIGHBOR_ALPHA = 0.5f
 
 /**

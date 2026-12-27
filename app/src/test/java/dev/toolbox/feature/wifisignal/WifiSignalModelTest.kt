@@ -5,6 +5,7 @@ import dev.toolbox.core.source.wifi.WifiBand
 import dev.toolbox.core.source.wifi.WifiChannelWidth
 import dev.toolbox.core.source.wifi.WifiLink
 import dev.toolbox.core.source.wifi.WifiReading
+import dev.toolbox.core.source.wifi.WifiScanMath
 import dev.toolbox.core.source.wifi.WifiScanSnapshot
 import dev.toolbox.core.source.wifi.WifiScanState
 import dev.toolbox.core.source.wifi.WifiScanStatus
@@ -49,11 +50,11 @@ class WifiSignalModelTest {
     }
 
     @Test
-    fun `channel blocks cover each access point's span in the chosen band, current last`() {
+    fun `channel blocks cover each access point's span in the chosen band, strongest first`() {
         val blocks = channelBlocks(WifiBand.GHZ_2_4, listOf(neighbor, weak, cafe, home), null, null)
         assertEquals(3, blocks.size)
-        // 弱的先画
-        assertEquals(listOf(blockHeight(-90), blockHeight(-72), blockHeight(-65)), blocks.map { it.height })
+        // 强的先画，矮的叠在前面
+        assertEquals(listOf(blockHeight(-65), blockHeight(-72), blockHeight(-90)), blocks.map { it.height })
         // 信道 6（2437 MHz，20 MHz 宽）：2427–2447 在 2400–2495 里的位置
         val ch6 = blocks[1]
         assertEquals(27f / 95f, ch6.from, 1e-4f)
@@ -63,9 +64,17 @@ class WifiSignalModelTest {
         val five = channelBlocks(WifiBand.GHZ_5, listOf(neighbor, home), "AA:AA:AA:AA:AA:01", connected)
         assertEquals(1, five.size)
         assertTrue(five.single().current)
-        val span = (5895 - 5150).toFloat()
-        assertEquals((5170 - 5150) / span, five.single().from, 1e-4f)
-        assertEquals((5250 - 5150) / span, five.single().to, 1e-4f)
+        assertEquals(0f, five.single().from, 0f)
+        assertEquals(WifiScanMath.chartPosition(WifiBand.GHZ_5, 5250), five.single().to, 0f)
+    }
+
+    @Test
+    fun `current connection keeps its place by strength and wins ties`() {
+        val stronger = neighbor.copy(bssid = "ff:01", rssiDbm = -40)
+        val equal = neighbor.copy(bssid = "ff:02", rssiDbm = neighbor.rssiDbm)
+        val blocks = channelBlocks(WifiBand.GHZ_2_4, listOf(neighbor, stronger, equal), neighbor.bssid, null)
+        assertEquals(listOf(false, false, true), blocks.map { it.current })
+        assertEquals(blockHeight(-40), blocks.first().height, 0f)
     }
 
     @Test
