@@ -1,12 +1,10 @@
 package dev.toolbox.feature.blescan
 
 import androidx.annotation.StringRes
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.res.stringResource
 import dev.toolbox.R
 import dev.toolbox.feature.blescan.translate.BleFact
-import dev.toolbox.feature.blescan.translate.BleKind
 import dev.toolbox.feature.blescan.translate.BleKindGroup
 import dev.toolbox.feature.blescan.translate.BleOrigin
 import dev.toolbox.feature.blescan.translate.BleTranslation
@@ -15,34 +13,27 @@ import dev.toolbox.feature.blescan.translate.FactUnit
 import dev.toolbox.feature.blescan.translate.FactValue
 import dev.toolbox.feature.blescan.translate.ValueCode
 import dev.toolbox.feature.blescan.translate.formatDecimal
-import dev.toolbox.ui.theme.ToolboxTheme
 
 /*
- * 广播翻译在蓝牙扫描页上的样子：详情里「这是什么设备」那张卡、列表行里跟在名称后面的读数，
+ * 广播翻译在蓝牙扫描页上的样子：详情里认出来的读数那张卡、列表行里跟在名称后面的读数，
  * 以及翻译里各个枚举对应的文案。
  */
 
 /**
- * 「这是什么设备」：认出来的每一种一块（名称、来源、「标签：值」各一行）；一样也没认出时一句说明。
- * 底部固定一行提醒格式可能对不上。
+ * 认出来的每一种一块（名称、来源、「标签：值」各一行）。一样也没认出时整张卡不画，下面的厂商数据和服务就是它广播的原始内容。
+ * 格式可能对不上的提醒、广播音频只能发现不能收听，都写在说明卡里。
  */
 @Composable
 internal fun TranslationCard(translations: List<BleTranslation>) {
+    if (translations.isEmpty()) return
     WhiteCard {
-        Header(stringResource(R.string.blescan_tr_card_title), null)
-        if (translations.isEmpty()) {
-            EmptyLine(stringResource(R.string.blescan_tr_none))
-        } else {
-            translations.forEach { t ->
-                val lines = buildList {
-                    t.facts.forEach { add(stringResource(R.string.blescan_tr_line, stringResource(labelRes(it.label)), factValueText(it.value))) }
-                    if (t.unreadable) add(stringResource(R.string.blescan_tr_encrypted))
-                }
-                ItemBlock(t.title, stringResource(originRes(t.origin)), lines)
-                if (t.kind == BleKind.AURACAST) EmptyLine(stringResource(R.string.blescan_aura_listen_note))
+        translations.forEachIndexed { index, t ->
+            val lines = buildList {
+                t.facts.forEach { add(stringResource(R.string.blescan_tr_line, stringResource(labelRes(it.label)), factValueText(it.value))) }
+                if (t.unreadable) add(stringResource(R.string.blescan_tr_encrypted))
             }
+            ItemBlock(t.title, stringResource(originRes(t.origin)), lines, divider = index > 0)
         }
-        Text(stringResource(R.string.blescan_tr_footnote), style = ToolboxTheme.typography.label, color = ToolboxTheme.colors.inkSecondary)
     }
 }
 
@@ -66,10 +57,10 @@ internal fun factValueText(value: FactValue): String = when (value) {
     }
 }
 
-/** 「种类」筛选每一档的文案；null 是「全部」。不在筛选里的组为 null。 */
+/** 「种类」筛选每一档的文案；null 是「全部种类」。不在筛选里的组为 null。 */
 @StringRes
 internal fun groupRes(group: BleKindGroup?): Int? = when (group) {
-    null -> R.string.blescan_all
+    null -> R.string.blescan_tr_group_all
     BleKindGroup.AUDIO -> R.string.blescan_tr_group_audio
     BleKindGroup.TRACKER -> R.string.blescan_tr_group_tracker
     BleKindGroup.SENSOR -> R.string.blescan_tr_group_sensor

@@ -329,11 +329,10 @@ class CellIconModelTest {
     // ── 文案对照 ──
 
     @Test
-    fun `every kind verdict and reason has text except unknown`() {
+    fun `every kind and reason has text except unknown`() {
         IconKind.entries.forEach { kind ->
             if (kind == IconKind.UNKNOWN) assertNull(iconKindLabel(kind)) else assertNotNull(iconKindLabel(kind))
         }
-        assertEquals(IconVerdict.entries.size, IconVerdict.entries.map(::verdictText).toSet().size)
         assertEquals(R.string.cellsignal_icon_unavailable_os, unavailableText(CellDisplayUnavailable.OS_TOO_OLD))
         assertEquals(
             CellDisplayUnavailable.entries.size,
@@ -349,6 +348,6 @@ class CellIconModelTest {
         // 值右对齐，普通空格会让数字和单位在窄屏、大字号下拆到两行
         val loose = Regex("""(%\d\$[sd]|\d)[ \t](dBm|MHz|个)""").findAll(xml).map { it.value }.toList()
         assertEquals(emptyList<String>(), loose)
-        assertTrue(xml.contains("%2\$s\\u00A0dBm"))
+        assertTrue(xml.contains("%1\$s\\u00A0MHz"))
     }
 }

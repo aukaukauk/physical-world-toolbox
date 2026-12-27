@@ -4,8 +4,6 @@ import android.os.Build
 import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -57,8 +55,8 @@ import dev.toolbox.core.permission.rememberPermissionGate
 import dev.toolbox.core.source.bluetooth.BleScanState
 import dev.toolbox.core.source.bluetooth.macTail
 import dev.toolbox.ui.color
-import dev.toolbox.ui.components.ChipTone
 import dev.toolbox.ui.components.ControlCard
+import dev.toolbox.ui.components.FollowedBy
 import dev.toolbox.ui.components.HeroReading
 import dev.toolbox.ui.components.InfoSheet
 import dev.toolbox.ui.components.InfoSheetRow
@@ -75,8 +73,6 @@ import dev.toolbox.ui.components.ReadingCard
 import dev.toolbox.ui.components.ReadingCardRow
 import dev.toolbox.ui.components.ReadingCardSize
 import dev.toolbox.ui.components.SmallPillButton
-import dev.toolbox.ui.components.StatusChip
-import dev.toolbox.ui.components.Tag
 import dev.toolbox.ui.components.ToolActionRow
 import dev.toolbox.ui.components.ToolScaffold
 import dev.toolbox.ui.components.pressable
@@ -167,8 +163,8 @@ class CsRangingActions(
 )
 
 /**
- * 蓝牙测距页面（无状态）：分类色读数区（状态、距离、当前阶段）+ 三张读数卡 + 选角色和对端的白卡片 + 两条提示。
- * 不能测的几种原因、权限提示都在读数区的位置上换。
+ * 蓝牙测距页面（无状态）：分类色读数区（只有距离）+ 三张读数卡（进行到哪一步、置信度、刷新率）+ 选角色和对端的白卡片。
+ * 不能测的几种原因、权限提示都在读数区的位置上换；对端丢失、失败的原因在读数区下面展开。用法写在说明卡里。
  *
  * @param permission 「附近设备」（蓝牙测距）权限；系统版本太低或没有硬件时为 null（不申请）。
  */
@@ -226,42 +222,51 @@ fun CsRangingScreen(
                 closeContentDescription = stringResource(R.string.csranging_close_info),
                 rows = listOf(
                     InfoSheetRow(stringResource(R.string.ui_info_measures), stringResource(R.string.csranging_info_what)),
+                    InfoSheetRow(stringResource(R.string.ui_note_usage), stringResource(R.string.csranging_steps)),
                     InfoSheetRow(stringResource(R.string.ui_info_range), stringResource(R.string.csranging_info_range)),
                     InfoSheetRow(stringResource(R.string.ui_info_error), stringResource(R.string.csranging_info_error)),
                     InfoSheetRow(stringResource(R.string.ui_info_failure), stringResource(R.string.csranging_info_failure)),
+                    InfoSheetRow(stringResource(R.string.ui_note_caution), stringResource(R.string.csranging_caution)),
                 ),
             )
         },
     ) {
         // 不能测的几种原因 / 权限提示 / 读数区之间换：只按种类换，读数不触发过渡。
         // 带着当时的权限状态和页面状态，退场的那一份照旧画退场前的样子
-        PanelSwap(target = CsPanelTarget(panel, permission, state), key = { it.kind }) { shown ->
-            when (shown.kind) {
-                CsPanel.TOO_OLD -> MessagePanel(stringResource(R.string.csranging_too_old))
-                CsPanel.NO_HARDWARE -> MessagePanel(stringResource(R.string.csranging_no_hardware))
-                CsPanel.PROMPT -> shown.permission?.let {
-                    PermissionPrompt(
-                        state = it,
-                        rationale = stringResource(R.string.csranging_rationale),
-                        onAction = actions.onPermissionAction,
-                        containerColor = category.container,
-                    )
+        FollowedBy(
+            // 对端丢失、失败：读数区下面展开一条深色提示写明原因；平时读数区外不放说明文字
+            value = warningText(state).takeIf { panel == CsPanel.READING },
+            gap = ToolboxDimens.SectionGapCompact,
+            above = {
+                PanelSwap(target = CsPanelTarget(panel, permission, state), key = { it.kind }) { shown ->
+                    when (shown.kind) {
+                        CsPanel.TOO_OLD -> MessagePanel(stringResource(R.string.csranging_too_old))
+                        CsPanel.NO_HARDWARE -> MessagePanel(stringResource(R.string.csranging_no_hardware))
+                        CsPanel.PROMPT -> shown.permission?.let {
+                            PermissionPrompt(
+                                state = it,
+                                rationale = stringResource(R.string.csranging_rationale),
+                                onAction = actions.onPermissionAction,
+                                containerColor = category.container,
+                            )
+                        }
+                        // 蓝牙关着：底栏换成「打开蓝牙设置」
+                        CsPanel.BLUETOOTH_OFF -> MessagePanel(stringResource(R.string.csranging_bluetooth_off))
+                        CsPanel.UNAVAILABLE -> MessagePanel(stringResource(R.string.csranging_unavailable), actions.onRetry)
+                        CsPanel.READING -> ReadingPanel(shown.state)
+                    }
                 }
-                CsPanel.BLUETOOTH_OFF -> BluetoothOffPanel()
-                CsPanel.UNAVAILABLE -> MessagePanel(stringResource(R.string.csranging_unavailable), actions.onRetry)
-                CsPanel.READING -> ReadingPanel(shown.state)
-            }
-        }
+            },
+            below = {
+                NoteBar(
+                    text = it,
+                    tone = NoteTone.Caution,
+                    modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+                )
+            },
+        )
         ReadingCards(state.takeUnless { unsupported })
-        if (panel == CsPanel.READING) {
-            PeerCard(state, actions)
-            NoteBar(
-                text = stringResource(R.string.csranging_caution),
-                label = stringResource(R.string.ui_note_caution),
-                tone = NoteTone.Caution,
-            )
-        }
-        NoteBar(text = stringResource(R.string.csranging_reference), label = stringResource(R.string.ui_note_reference))
+        if (panel == CsPanel.READING) PeerCard(state, actions)
     }
 }
 
@@ -288,90 +293,45 @@ private fun MessagePanel(text: String, onRetry: (() -> Unit)? = null) {
     }
 }
 
-/** 蓝牙关着：状态标签 + 一句说明，底栏换成「打开蓝牙设置」。 */
-@Composable
-private fun BluetoothOffPanel() {
-    InstrumentPanel(containerColor = Category.WIRELESS.color.container, verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        StatusChip(stringResource(R.string.csranging_chip_bluetooth_off))
-        Text(stringResource(R.string.csranging_bluetooth_off), style = ToolboxTheme.typography.bodyStrong, color = ToolboxTheme.colors.ink)
-    }
-}
-
-/** 分类色主读数区：状态、距离、当前阶段的说明。 */
-@OptIn(ExperimentalLayoutApi::class)
+/** 分类色主读数区：只有距离；没有读数时是「—」。进行到哪一步看下面的「状态」一格。 */
 @Composable
 private fun ReadingPanel(state: CsUiState) {
-    val category = Category.WIRELESS.color
-    val colors = ToolboxTheme.colors
-    val typography = ToolboxTheme.typography
-    val missing = stringResource(R.string.value_missing)
-    InstrumentPanel(containerColor = category.container, verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        FlowRow(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalArrangement = Arrangement.spacedBy(6.dp),
-            itemVerticalAlignment = Alignment.CenterVertically,
-        ) {
-            val alert = state.phase == CsPhase.PEER_LOST || state.phase == CsPhase.FAILED
-            StatusChip(stringResource(chipText(state)), tone = if (alert) ChipTone.Alert else ChipTone.Ink)
-            Text(stringResource(R.string.csranging_needs_peer), style = typography.sectionLabel, color = category.onContainerSecondary)
-        }
-        val distance = RangeFormat.distance(state.session.reading?.meters?.toFloat()) ?: missing
+    InstrumentPanel(containerColor = Category.WIRELESS.color.container) {
+        val distance = RangeFormat.distance(state.session.reading?.meters?.toFloat()) ?: stringResource(R.string.value_missing)
         val description = stringResource(R.string.csranging_distance_description, distance)
         HeroReading(
             value = distance,
             unit = stringResource(R.string.csranging_unit_meters),
-            style = typography.readingPanel,
+            style = ToolboxTheme.typography.readingPanel,
             modifier = Modifier.semantics(mergeDescendants = true) { contentDescription = description },
         )
-        statusText(state)?.let {
-            Text(
-                it,
-                style = typography.bodyStrong,
-                color = colors.ink,
-                modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
-            )
-        }
     }
 }
 
+/** 「状态」一格的文字：现在进行到哪一步。 */
 @StringRes
-private fun chipText(state: CsUiState): Int = when (state.phase) {
-    CsPhase.SCANNING -> R.string.csranging_chip_scanning
-    CsPhase.CONNECTING -> R.string.csranging_chip_connecting
-    CsPhase.BONDING -> R.string.csranging_chip_bonding
-    CsPhase.STARTING -> R.string.csranging_chip_starting
-    CsPhase.RANGING -> R.string.csranging_chip_ranging
-    CsPhase.PEER_LOST -> R.string.csranging_chip_peer_lost
-    CsPhase.ADVERTISING -> R.string.csranging_chip_advertising
-    CsPhase.FAILED -> R.string.csranging_chip_failed
+private fun stateText(state: CsUiState): Int = when (state.phase) {
+    CsPhase.SCANNING -> R.string.csranging_state_scanning
+    CsPhase.CONNECTING -> R.string.csranging_state_connecting
+    CsPhase.BONDING -> R.string.csranging_state_bonding
+    CsPhase.STARTING -> R.string.csranging_state_starting
+    CsPhase.RANGING -> R.string.csranging_state_ranging
+    CsPhase.PEER_LOST -> R.string.csranging_state_peer_lost
+    CsPhase.ADVERTISING -> R.string.csranging_state_advertising
+    CsPhase.FAILED -> R.string.csranging_state_failed
     CsPhase.IDLE -> when {
-        state.support == CsSupport.CHECKING -> R.string.csranging_chip_preparing
-        state.session.reading != null -> R.string.csranging_chip_stopped
-        else -> R.string.csranging_chip_idle
+        state.support == CsSupport.CHECKING -> R.string.csranging_state_preparing
+        state.session.reading != null -> R.string.csranging_state_stopped
+        else -> R.string.csranging_state_idle
     }
 }
 
-/** 读数区里的一句当前阶段的说明。测距正常、停止后有读数时不写。 */
+/** 读数区下面那条提示的文字：对端丢失、失败原因。其余时候没有。 */
 @Composable
-private fun statusText(state: CsUiState): String? = when (state.phase) {
-    CsPhase.IDLE -> when {
-        state.support == CsSupport.CHECKING -> stringResource(R.string.csranging_status_preparing)
-        state.session.reading != null -> null
-        state.role == CsRole.INITIATOR -> stringResource(R.string.csranging_status_idle_initiator)
-        else -> stringResource(R.string.csranging_status_idle_responder)
-    }
-    CsPhase.SCANNING -> stringResource(R.string.csranging_status_scanning)
-    CsPhase.CONNECTING -> stringResource(
-        R.string.csranging_status_connecting,
-        state.session.peer?.let(::macTail) ?: stringResource(R.string.value_missing),
-    )
-    CsPhase.BONDING -> stringResource(R.string.csranging_status_bonding)
-    CsPhase.STARTING -> stringResource(R.string.csranging_status_starting)
-    CsPhase.RANGING -> null
+private fun warningText(state: CsUiState): String? = when (state.phase) {
     CsPhase.PEER_LOST -> stringResource(R.string.csranging_status_peer_lost)
-    CsPhase.ADVERTISING -> stringResource(R.string.csranging_status_advertising)
     CsPhase.FAILED -> stringResource(failureText(state.session))
+    else -> null
 }
 
 @StringRes
@@ -396,12 +356,18 @@ private fun failureText(session: CsSession): Int = when (session.failure ?: CsFa
     }
 }
 
-/** 三张读数卡：置信度、上次读数多久以前、实测刷新率。 */
+/** 三张读数卡：进行到哪一步、置信度、实测刷新率。 */
 @Composable
 private fun ReadingCards(state: CsUiState?) {
     val missing = stringResource(R.string.value_missing)
     val reading = state?.session?.reading
     ReadingCardRow {
+        ReadingCard(
+            label = stringResource(R.string.csranging_state),
+            value = state?.let { stringResource(stateText(it)) } ?: missing,
+            size = ReadingCardSize.Small,
+            numeric = false,
+        )
         val confidence = when (csConfidence(reading?.confidence)) {
             CsConfidence.HIGH -> stringResource(R.string.csranging_confidence_high)
             CsConfidence.MEDIUM -> stringResource(R.string.csranging_confidence_medium)
@@ -412,14 +378,8 @@ private fun ReadingCards(state: CsUiState?) {
             label = stringResource(R.string.csranging_confidence),
             value = confidence,
             size = ReadingCardSize.Small,
-            numeric = false,
-        )
-        val age = RangeFormat.age(state?.ageNanos)
-        ReadingCard(
-            label = stringResource(R.string.csranging_age),
-            value = age?.let { stringResource(R.string.csranging_age_value, it) } ?: missing,
-            size = ReadingCardSize.Small,
-            caption = if (age != null) stringResource(R.string.csranging_age_caption) else null,
+            // 没读数时的「—」走数字字体，和旁边两格一样长
+            numeric = confidence == missing,
         )
         ReadingCard(
             label = stringResource(R.string.csranging_rate),
@@ -429,51 +389,50 @@ private fun ReadingCards(state: CsUiState?) {
     }
 }
 
-/** 对端卡：选角色；发起方列候选，响应方一句等待说明。 */
+/** 对端卡（不写标题）：选角色；发起方下面列候选。怎么配对写在说明卡里。 */
 @Composable
 private fun PeerCard(state: CsUiState, actions: CsRangingActions) {
-    val colors = ToolboxTheme.colors
-    val typography = ToolboxTheme.typography
-    ControlCard(title = stringResource(R.string.csranging_peer_title)) {
+    ControlCard(description = stringResource(R.string.csranging_peer_title)) {
         OptionGroup(
             labels = listOf(stringResource(R.string.csranging_role_initiator), stringResource(R.string.csranging_role_responder)),
             selectedIndex = state.role.ordinal,
             onSelect = { actions.onSelectRole(CsRole.entries[it]) },
             disabledIndices = if (state.running) setOf(1 - state.role.ordinal) else emptySet(),
         )
-        Text(stringResource(R.string.csranging_steps), style = typography.note, color = colors.inkSecondary)
-        when (state.role) {
-            CsRole.INITIATOR -> CandidateList(state, actions.onPick)
-            CsRole.RESPONDER ->
-                Text(stringResource(R.string.csranging_responder_wait), style = typography.bodyStrong, color = colors.ink)
-        }
+        if (state.role == CsRole.INITIATOR) CandidateList(state, actions.onPick)
     }
 }
 
-/** 发起方的候选列表：带本应用标记的在前，最多 20 行；空的时候按原因说一句。 */
+/**
+ * 发起方的候选列表：带本应用标记的在前，最多 20 行。空的时候只在扫描不了（系统限流、失败、定位关着）时写原因，
+ * 连上以后写当前对端；还没开始、正在找时什么都不放。
+ */
 @Composable
 private fun CandidateList(state: CsUiState, onPick: (CsCandidate) -> Unit) {
     val colors = ToolboxTheme.colors
     val typography = ToolboxTheme.typography
     val empty = csEmptyReason(state.phase, state.scan, state.candidates)
     if (empty != null) {
-        val text = when (empty) {
-            CsEmptyReason.NOT_STARTED -> stringResource(R.string.csranging_empty_not_started)
-            CsEmptyReason.STARTING -> stringResource(R.string.csranging_empty_starting)
-            CsEmptyReason.SCANNING -> stringResource(R.string.csranging_empty_scanning)
-            CsEmptyReason.THROTTLED -> stringResource(R.string.csranging_empty_throttled)
-            CsEmptyReason.FAILED -> state.scanFailure?.let { stringResource(R.string.csranging_empty_failed_code, it) }
-                ?: stringResource(R.string.csranging_empty_failed)
-            CsEmptyReason.BLOCKED -> stringResource(R.string.csranging_empty_blocked)
-            CsEmptyReason.PICKED -> stringResource(
-                R.string.csranging_current_peer,
-                state.session.peer?.let(::macTail) ?: stringResource(R.string.value_missing),
+        when (empty) {
+            CsEmptyReason.NOT_STARTED, CsEmptyReason.STARTING, CsEmptyReason.SCANNING -> Unit
+            CsEmptyReason.THROTTLED ->
+                Text(stringResource(R.string.csranging_empty_throttled), style = typography.label, color = colors.inkSecondary)
+            CsEmptyReason.FAILED -> Text(
+                state.scanFailure?.let { stringResource(R.string.csranging_empty_failed_code, it) }
+                    ?: stringResource(R.string.csranging_empty_failed),
+                style = typography.label,
+                color = colors.inkSecondary,
             )
-        }
-        if (empty == CsEmptyReason.PICKED) {
-            Text(text, style = typography.bodyStrong, color = colors.ink)
-        } else {
-            Text(text, style = typography.note, color = colors.inkSecondary)
+            CsEmptyReason.BLOCKED ->
+                Text(stringResource(R.string.csranging_empty_blocked), style = typography.label, color = colors.inkSecondary)
+            CsEmptyReason.PICKED -> Text(
+                stringResource(
+                    R.string.csranging_current_peer,
+                    state.session.peer?.let(::macTail) ?: stringResource(R.string.value_missing),
+                ),
+                style = typography.bodyStrong,
+                color = colors.ink,
+            )
         }
         return
     }
@@ -483,15 +442,15 @@ private fun CandidateList(state: CsUiState, onPick: (CsCandidate) -> Unit) {
     LookaheadScope {
         val lookahead = this.takeIf { rowMotion }
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            state.candidates.forEach { row ->
-                key(row.address) { MotionRow(lookahead) { CandidateRow(row, unnamed) { onPick(row) } } }
+            state.candidates.forEachIndexed { index, row ->
+                key(row.address) { MotionRow(lookahead) { CandidateRow(row, unnamed, separated = index > 0) { onPick(row) } } }
             }
         }
     }
 }
 
 @Composable
-private fun CandidateRow(row: CsCandidate, unnamed: String, onClick: () -> Unit) {
+private fun CandidateRow(row: CsCandidate, unnamed: String, separated: Boolean, onClick: () -> Unit) {
     val colors = ToolboxTheme.colors
     val typography = ToolboxTheme.typography
     val name = row.name ?: unnamed
@@ -506,7 +465,7 @@ private fun CandidateRow(row: CsCandidate, unnamed: String, onClick: () -> Unit)
         modifier = Modifier
             .fillMaxWidth()
             .heightIn(min = ToolboxDimens.MinTouchTarget)
-            .drawBehind { drawRect(divider, Offset.Zero, Size(size.width, 2.dp.toPx())) }
+            .drawBehind { if (separated) drawRect(divider, Offset.Zero, Size(size.width, 2.dp.toPx())) }
             .pressable(onClickLabel = stringResource(R.string.csranging_row_action), onClick = onClick)
             .semantics { contentDescription = description }
             .padding(top = 8.dp, bottom = 6.dp),
@@ -526,10 +485,12 @@ private fun CandidateRow(row: CsCandidate, unnamed: String, onClick: () -> Unit)
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
-            Text(stringResource(R.string.csranging_address_tail, row.tail), style = typography.label, color = colors.inkSecondary)
-        }
-        if (row.marked) {
-            Tag(stringResource(R.string.csranging_tag_this_app), Modifier.clearAndSetSemantics {}, compact = true)
+            // 开着本应用「响应方」的那一台在地址后面注明
+            Text(
+                stringResource(if (row.marked) R.string.csranging_address_tail_marked else R.string.csranging_address_tail, row.tail),
+                style = typography.label,
+                color = colors.inkSecondary,
+            )
         }
         NumericText(
             stringResource(R.string.csranging_dbm, rssi),
@@ -560,7 +521,11 @@ private fun CsPreview(state: CsUiState, permission: PermissionUiState? = granted
     }
 }
 
-@Preview(name = "测距中 · 发起方", widthDp = 390, heightDp = 1500)
+@Preview(name = "未开始 · 等读数", widthDp = 390, heightDp = 844)
+@Composable
+private fun CsIdlePreview() = CsPreview(CsUiState(support = CsSupport.READY))
+
+@Preview(name = "测距中 · 发起方", widthDp = 390, heightDp = 1000)
 @Composable
 private fun CsRangingPreview() = CsPreview(
     CsUiState(
@@ -571,7 +536,7 @@ private fun CsRangingPreview() = CsPreview(
     ),
 )
 
-@Preview(name = "找对端", widthDp = 390, heightDp = 1500)
+@Preview(name = "找对端", widthDp = 390, heightDp = 1000)
 @Composable
 private fun CsScanningPreview() = CsPreview(
     CsUiState(
@@ -582,13 +547,13 @@ private fun CsScanningPreview() = CsPreview(
     ),
 )
 
-@Preview(name = "正在配对", widthDp = 390, heightDp = 1500)
+@Preview(name = "正在配对", widthDp = 390, heightDp = 1000)
 @Composable
 private fun CsBondingPreview() = CsPreview(
     CsUiState(support = CsSupport.READY, session = CsSession(phase = CsPhase.BONDING, peer = "00:11:22:33:3A:9F")),
 )
 
-@Preview(name = "失败 · 对端不支持", widthDp = 390, heightDp = 1500)
+@Preview(name = "失败 · 对端不支持", widthDp = 390, heightDp = 1000)
 @Composable
 private fun CsFailedPreview() = CsPreview(
     CsUiState(support = CsSupport.READY, session = CsSession(phase = CsPhase.FAILED, failure = CsFailure.UNSUPPORTED)),

@@ -1,10 +1,14 @@
 package dev.toolbox.feature.bankcard
 
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -15,9 +19,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -37,19 +42,20 @@ import dev.toolbox.core.nfc.emv.EmvProblem
 import dev.toolbox.core.nfc.emv.EmvStep
 import dev.toolbox.core.nfc.emv.LogStatus
 import dev.toolbox.core.nfc.emv.networkOf
-import dev.toolbox.feature.nfc.FieldCard
-import dev.toolbox.feature.nfc.Separator
 import dev.toolbox.feature.nfc.TagRing
 import dev.toolbox.feature.nfc.rememberNfcReading
 import dev.toolbox.ui.color
 import dev.toolbox.ui.components.ControlCard
+import dev.toolbox.ui.components.HeroReading
 import dev.toolbox.ui.components.InfoSheet
 import dev.toolbox.ui.components.InfoSheetRow
 import dev.toolbox.ui.components.InstrumentPanel
-import dev.toolbox.ui.components.NoteBar
+import dev.toolbox.ui.components.PanelSwap
 import dev.toolbox.ui.components.PrimaryActionButton
+import dev.toolbox.ui.components.ReadingCard
+import dev.toolbox.ui.components.ReadingCardRow
+import dev.toolbox.ui.components.ReadingCardSize
 import dev.toolbox.ui.components.SecondaryActionButton
-import dev.toolbox.ui.components.StatusChip
 import dev.toolbox.ui.components.SwapPane
 import dev.toolbox.ui.components.ToolActionRow
 import dev.toolbox.ui.components.ToolScaffold
@@ -83,7 +89,10 @@ fun BankCardRoute(nav: AppNavigator) {
     )
 }
 
-/** 银行卡页（无状态）：分类色读数区（状态、贴卡圆环、提示）+ 结果白卡片 + 限制说明 + 底部按钮。 */
+/**
+ * 银行卡页（无状态）：分类色读数区（等卡时是贴卡圆环，读到以后是卡号后四位，没读成是一句原因）
+ * + 读数格 + 卡里的应用 + 交易记录 + 底部按钮。用法和限制在说明卡里。
+ */
 @Composable
 fun BankCardScreen(
     state: BankCardUiState,
@@ -96,8 +105,6 @@ fun BankCardScreen(
 ) {
     var showInfo by rememberSaveable { mutableStateOf(false) }
     val category = Category.WIRELESS.color
-    val colors = ToolboxTheme.colors
-    val typography = ToolboxTheme.typography
     // 一张卡读完时的触感（规则见 BankCardUiState.outcomeHaptic）
     TransitionHaptic(state.finished, origin = "bankcard") { from, to -> if (to > from) state.outcomeHaptic() else null }
     ToolScaffold(
@@ -126,56 +133,121 @@ fun BankCardScreen(
                 closeContentDescription = stringResource(R.string.bankcard_close_info),
                 rows = listOf(
                     InfoSheetRow(stringResource(R.string.ui_info_measures), stringResource(R.string.bankcard_info_measures)),
+                    InfoSheetRow(stringResource(R.string.ui_note_usage), stringResource(R.string.bankcard_info_usage)),
                     InfoSheetRow(stringResource(R.string.ui_info_range), stringResource(R.string.bankcard_info_range)),
                     InfoSheetRow(stringResource(R.string.ui_info_caution), stringResource(R.string.bankcard_info_caution)),
                     InfoSheetRow(stringResource(R.string.ui_info_failure), stringResource(R.string.bankcard_info_failure)),
+                    InfoSheetRow(stringResource(R.string.ui_note_limit), stringResource(R.string.bankcard_info_limit)),
                 ),
             )
         },
     ) {
-        if (availability != NfcAvailability.READY) {
-            InstrumentPanel(containerColor = category.container, verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                val unsupported = availability == NfcAvailability.UNSUPPORTED
-                StatusChip(stringResource(if (unsupported) R.string.bankcard_status_unsupported else R.string.bankcard_status_disabled))
-                Text(
-                    stringResource(if (unsupported) R.string.bankcard_unsupported_text else R.string.bankcard_disabled_text),
-                    style = typography.bodyStrong,
-                    color = colors.ink,
-                )
+        val result = state.result
+        // 只按种类换：换了一张卡、卡号变了不触发过渡。正在读下一张时先回到圆环
+        val panel = when {
+            availability == NfcAvailability.UNSUPPORTED -> CardPanel.UNSUPPORTED
+            availability == NfcAvailability.DISABLED -> CardPanel.DISABLED
+            state.busy || result == null -> CardPanel.RING
+            result is BankCardOutcome.Read -> CardPanel.READ
+            else -> CardPanel.FAILED
+        }
+        // 退出的过渡期间 result 已经换了，退出的那一份画最后一次的
+        val lastRead = rememberLastNonNull(result as? BankCardOutcome.Read)
+        val lastFailed = rememberLastNonNull(result?.takeIf { it !is BankCardOutcome.Read })
+        PanelSwap(target = panel, key = { it }) { shown ->
+            when (shown) {
+                CardPanel.UNSUPPORTED -> MessagePanel(stringResource(R.string.bankcard_unsupported_text))
+                CardPanel.DISABLED -> MessagePanel(stringResource(R.string.bankcard_disabled_text))
+                CardPanel.RING -> RingPanel(state)
+                CardPanel.READ -> lastRead?.let { NumberPanel(it.card) }
+                CardPanel.FAILED -> lastFailed?.let { MessagePanel(failureText(it), announce = true) }
             }
-            NoteBar(text = stringResource(R.string.bankcard_limit), label = stringResource(R.string.ui_note_limit))
-            return@ToolScaffold
         }
+        if (availability != NfcAvailability.READY) return@ToolScaffold
 
-        InstrumentPanel(containerColor = category.container, verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            // 结果是读卡线程上异步出来的：标签从「正在读取」变回「等待」时读屏念出来，用户知道读完了、可以拿开
-            StatusChip(
-                stringResource(
-                    when {
-                        state.busy -> R.string.bankcard_status_reading
-                        state.listening -> R.string.bankcard_status_waiting
-                        else -> R.string.bankcard_status_paused
-                    },
-                ),
-                modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
-            )
-            TagRing(waiting = !state.busy && state.listening, modifier = Modifier.align(Alignment.CenterHorizontally))
-            Text(
-                stringResource(
-                    when {
-                        state.busy -> R.string.bankcard_hint_hold
-                        state.listening -> R.string.bankcard_hint_place
-                        else -> R.string.bankcard_hint_paused
-                    },
-                ),
-                style = typography.secondaryButton,
-                color = colors.ink,
-                textAlign = TextAlign.Center,
-                modifier = Modifier.fillMaxWidth(),
+        // 读到的卡留在下面，直到清除或读到下一张；没读到卡时下面什么也不放
+        val swap = ToolboxTheme.motion
+        AnimatedContent(targetState = result is BankCardOutcome.Read, transitionSpec = { swap.contentSwap() }, label = "bankcard-result") { shown ->
+            SwapPane(ToolboxDimens.SectionGapCompact) {
+                if (shown) lastRead?.let { CardView(it.card) }
+            }
+        }
+    }
+}
+
+/** 主读数区放什么。 */
+private enum class CardPanel { UNSUPPORTED, DISABLED, RING, READ, FAILED }
+
+/** 圆环和卡号至少占这么高，读数区在等卡、读到卡之间不变矮。 */
+private val PanelContentHeight = 120.dp
+
+/** 一句话：本机没有 NFC、NFC 没开，或这张卡没读成的原因。[announce] 为真时出现、换掉都让读屏念出来。 */
+@Composable
+private fun MessagePanel(text: String, announce: Boolean = false) {
+    val category = Category.WIRELESS.color
+    InstrumentPanel(containerColor = category.container) {
+        Text(
+            text,
+            style = ToolboxTheme.typography.cardTitle,
+            color = ToolboxTheme.colors.ink,
+            modifier = if (announce) Modifier.semantics { liveRegion = LiveRegionMode.Polite } else Modifier,
+        )
+    }
+}
+
+/**
+ * 等卡：贴卡圆环，在等时起伏，暂停、正在读时静止。在等、暂停还是正在读只给读屏；
+ * 结果是读卡线程上异步出来的，从「正在读取」变回「等待」时读屏念出来，用户知道读完了、可以拿开。
+ */
+@Composable
+private fun RingPanel(state: BankCardUiState) {
+    val category = Category.WIRELESS.color
+    val status = stringResource(
+        when {
+            state.busy -> R.string.bankcard_status_reading
+            state.listening -> R.string.bankcard_status_waiting
+            else -> R.string.bankcard_status_paused
+        },
+    )
+    InstrumentPanel(containerColor = category.container) {
+        Box(
+            Modifier
+                .fillMaxWidth()
+                .heightIn(min = PanelContentHeight)
+                .semantics {
+                    contentDescription = status
+                    liveRegion = LiveRegionMode.Polite
+                },
+            contentAlignment = Alignment.Center,
+        ) {
+            TagRing(waiting = !state.busy && state.listening)
+        }
+    }
+}
+
+/** 读到了：卡号后四位，没读到卡号时是「—」。 */
+@Composable
+private fun NumberPanel(card: EmvCard) {
+    val category = Category.WIRELESS.color
+    val last4 = card.panLast4
+    val description = if (last4 != null) stringResource(R.string.bankcard_pan_description, last4) else stringResource(R.string.bankcard_pan_missing)
+    InstrumentPanel(containerColor = category.container) {
+        Box(
+            Modifier
+                .fillMaxWidth()
+                .heightIn(min = PanelContentHeight),
+            contentAlignment = Alignment.CenterStart,
+        ) {
+            HeroReading(
+                value = last4?.let(::maskedPan) ?: stringResource(R.string.value_missing),
+                unit = null,
+                style = ToolboxTheme.typography.readingPanelCompact,
+                modifier = Modifier.clearAndSetSemantics {
+                    contentDescription = description
+                    liveRegion = LiveRegionMode.Polite
+                },
             )
         }
-        ResultSection(state.result)
-        NoteBar(text = stringResource(R.string.bankcard_limit), label = stringResource(R.string.ui_note_limit))
     }
 }
 
@@ -201,45 +273,6 @@ private fun BankCardActionRow(state: BankCardUiState, onToggleListening: () -> U
     )
 }
 
-/** 结果的种类：同一种之间（换了一张卡）直接换内容，换了种类才淡入淡出。 */
-private enum class ResultKind { NONE, FAILED, READ }
-
-@Composable
-private fun ResultSection(result: BankCardOutcome?) {
-    val kind = when (result) {
-        null -> ResultKind.NONE
-        is BankCardOutcome.Read -> ResultKind.READ
-        else -> ResultKind.FAILED
-    }
-    // 退出的过渡期间 result 已经换了，退出的那一份画最后一次的
-    val lastRead = rememberLastNonNull(result as? BankCardOutcome.Read)
-    val lastFailed = rememberLastNonNull(result?.takeIf { it !is BankCardOutcome.Read })
-    val swap = ToolboxTheme.motion
-    AnimatedContent(targetState = kind, transitionSpec = { swap.contentSwap() }, label = "bankcard-result") { shown ->
-        SwapPane(ToolboxDimens.SectionGapCompact) {
-            when (shown) {
-                ResultKind.NONE -> MessageCard(stringResource(R.string.bankcard_empty), secondary = true)
-                ResultKind.FAILED -> lastFailed?.let { MessageCard(failureText(it), secondary = false) }
-                ResultKind.READ -> lastRead?.let { CardView(it.card) }
-            }
-        }
-    }
-}
-
-/** [secondary] 为假时是没读成的原因，出现、换掉时读屏念出来。 */
-@Composable
-private fun MessageCard(text: String, secondary: Boolean) {
-    val colors = ToolboxTheme.colors
-    ControlCard(title = stringResource(R.string.bankcard_title)) {
-        Text(
-            text,
-            style = ToolboxTheme.typography.note,
-            color = if (secondary) colors.inkSecondary else colors.ink,
-            modifier = if (secondary) Modifier else Modifier.semantics { liveRegion = LiveRegionMode.Polite },
-        )
-    }
-}
-
 @Composable
 private fun failureText(outcome: BankCardOutcome): String = when (outcome) {
     BankCardOutcome.NotCpuCard -> stringResource(R.string.bankcard_not_cpu)
@@ -253,31 +286,55 @@ private fun failureText(outcome: BankCardOutcome): String = when (outcome) {
     is BankCardOutcome.Read -> ""
 }
 
+/** 读到的卡：两排读数格、读到一半停下的原因、卡里的应用、交易记录。 */
 @Composable
 private fun CardView(card: EmvCard) {
     val colors = ToolboxTheme.colors
     val typography = ToolboxTheme.typography
     val missing = stringResource(R.string.value_missing)
-    val primary = card.apps.firstOrNull()
-    val rows = buildList {
-        add(stringResource(R.string.bankcard_key_network) to stringResource(networkName(card.network)))
-        add(stringResource(R.string.bankcard_key_app) to (primary?.label ?: missing))
-        val last4 = card.panLast4
-        val length = card.panLength
-        add(
-            stringResource(R.string.bankcard_key_pan) to
-                if (last4 != null && length != null) stringResource(R.string.bankcard_pan_value, maskedPan(last4), length) else missing,
+    val country = card.issuerCountry
+    val countryText = country?.let { code -> countryName(code)?.let { stringResource(it) } }
+    ReadingCardRow {
+        ReadingCard(
+            label = stringResource(R.string.bankcard_key_network),
+            value = stringResource(networkName(card.network)),
+            size = ReadingCardSize.Small,
+            numeric = false,
         )
-        add(stringResource(R.string.bankcard_key_expiry) to (card.expiry?.let(::formatYearMonth) ?: missing))
-        card.effective?.let { add(stringResource(R.string.bankcard_key_effective) to formatDay(it)) }
-        card.issuerCountry?.let { code ->
-            add(stringResource(R.string.bankcard_key_country) to (countryName(code)?.let { stringResource(it) } ?: countryCode(code)))
-        }
-        card.atc?.let { add(stringResource(R.string.bankcard_key_atc) to stringResource(R.string.bankcard_times, it)) }
-        card.pinTries?.let { add(stringResource(R.string.bankcard_key_pin_tries) to stringResource(R.string.bankcard_times, it)) }
-        card.cashBalanceMinor?.let { add(stringResource(R.string.bankcard_key_cash) to moneyText(formatMoney(it, 156))) }
+        ReadingCard(
+            label = stringResource(R.string.bankcard_key_country),
+            value = countryText ?: country?.let(::countryCode) ?: missing,
+            size = ReadingCardSize.Small,
+            // 认得的写名字，不认得的写三位数字码
+            numeric = countryText == null,
+        )
     }
-    FieldCard(stringResource(R.string.bankcard_title), rows)
+    ReadingCardRow {
+        ReadingCard(
+            label = stringResource(R.string.bankcard_key_expiry),
+            value = card.expiry?.let(::formatYearMonth) ?: missing,
+            size = ReadingCardSize.Small,
+        )
+        ReadingCard(
+            label = stringResource(R.string.bankcard_key_atc),
+            value = card.atc?.let { stringResource(R.string.bankcard_times, it) } ?: missing,
+            size = ReadingCardSize.Small,
+        )
+        ReadingCard(
+            label = stringResource(R.string.bankcard_key_pin_tries),
+            value = card.pinTries?.let { stringResource(R.string.bankcard_times, it) } ?: missing,
+            size = ReadingCardSize.Small,
+        )
+    }
+    // 电子现金只有少数老卡有，有才多一格
+    card.cashBalanceMinor?.let {
+        ReadingCard(
+            label = stringResource(R.string.bankcard_key_cash),
+            value = moneyText(formatMoney(it, 156)),
+            modifier = Modifier.fillMaxWidth(),
+            size = ReadingCardSize.Small,
+        )
+    }
     card.problem?.let { problem ->
         ControlCard {
             Text(
@@ -288,7 +345,7 @@ private fun CardView(card: EmvCard) {
             )
         }
     }
-    if (card.apps.size > 1) AppsCard(card.apps)
+    if (card.apps.isNotEmpty()) AppsCard(card.apps)
     LogCard(card)
 }
 
@@ -299,13 +356,14 @@ private fun problemText(problem: EmvProblem): String {
     return if (sw != null) stringResource(R.string.bankcard_problem_rejected, step, swHex(sw)) else stringResource(R.string.bankcard_problem_lost, step)
 }
 
+/** 卡里的应用：名字 · 种类，下面是应用标识。不带标题。 */
 @Composable
 private fun AppsCard(apps: List<EmvApp>) {
     val colors = ToolboxTheme.colors
     val typography = ToolboxTheme.typography
-    ControlCard(title = stringResource(R.string.bankcard_apps_title)) {
+    ControlCard {
         apps.forEachIndexed { index, app ->
-            if (index > 0) Separator()
+            if (index > 0) RowDivider()
             Column(
                 Modifier
                     .fillMaxWidth()
@@ -325,35 +383,41 @@ private fun AppsCard(apps: List<EmvApp>) {
     }
 }
 
+/** 交易记录，不带标题。卡里没有日志、日志是空的时不显示；读不出来、没读全时先写一句。 */
 @Composable
 private fun LogCard(card: EmvCard) {
-    val colors = ToolboxTheme.colors
-    val typography = ToolboxTheme.typography
     val entries = card.log
-    val trailing: (@Composable () -> Unit)? = if (entries.isEmpty()) {
-        null
-    } else {
-        { Text(stringResource(R.string.bankcard_log_count, entries.size), style = typography.label, color = colors.inkSecondary) }
+    val warning = when (card.logStatus) {
+        LogStatus.NONE, LogStatus.READ -> null
+        LogStatus.UNREADABLE -> stringResource(R.string.bankcard_log_unreadable)
+        LogStatus.PARTIAL -> if (entries.isEmpty()) {
+            stringResource(R.string.bankcard_log_partial_none)
+        } else {
+            stringResource(R.string.bankcard_log_partial, entries.size)
+        }
     }
-    ControlCard(title = stringResource(R.string.bankcard_log_title), trailing = trailing) {
-        when (card.logStatus) {
-            LogStatus.NONE -> Text(stringResource(R.string.bankcard_log_none), style = typography.note, color = colors.inkSecondary)
-            LogStatus.UNREADABLE -> Text(stringResource(R.string.bankcard_log_unreadable), style = typography.note, color = colors.ink)
-            LogStatus.PARTIAL -> if (entries.isEmpty()) {
-                Text(stringResource(R.string.bankcard_log_partial_none), style = typography.note, color = colors.ink)
-            } else {
-                Text(stringResource(R.string.bankcard_log_partial, entries.size), style = typography.note, color = colors.ink)
-                Separator()
-            }
-            LogStatus.READ -> if (entries.isEmpty()) {
-                Text(stringResource(R.string.bankcard_log_empty), style = typography.note, color = colors.inkSecondary)
-            }
+    if (warning == null && entries.isEmpty()) return
+    ControlCard {
+        if (warning != null) {
+            Text(warning, style = ToolboxTheme.typography.note, color = ToolboxTheme.colors.ink)
+            if (entries.isNotEmpty()) RowDivider()
         }
         entries.forEachIndexed { index, entry ->
-            if (index > 0) Separator()
+            if (index > 0) RowDivider()
             LogRow(entry)
         }
     }
+}
+
+/** 行间的 2 dp 底色条。 */
+@Composable
+private fun RowDivider() {
+    Box(
+        Modifier
+            .fillMaxWidth()
+            .height(2.dp)
+            .background(ToolboxTheme.colors.background),
+    )
 }
 
 @Composable
@@ -432,13 +496,13 @@ private val previewCard = EmvCard(
 @Composable
 private fun BankCardWaitingPreview() = BankCardPreviewFrame(BankCardUiState())
 
-@Preview(name = "读到 · 银联借记 + 两条记录", widthDp = 390, heightDp = 1500)
+@Preview(name = "读到 · 银联借记 + 两条记录", widthDp = 390, heightDp = 1200)
 @Composable
 private fun BankCardReadPreview() = BankCardPreviewFrame(BankCardUiState(result = BankCardOutcome.Read(previewCard)))
 
-@Preview(name = "读到 · 没有日志 · 360 dp 大字", widthDp = 360, heightDp = 1400, fontScale = 1.3f)
+@Preview(name = "读到 · 日志没读全 · 360 dp 大字", widthDp = 360, heightDp = 1400, fontScale = 1.3f)
 @Composable
-private fun BankCardNoLogPreview() = BankCardPreviewFrame(
+private fun BankCardPartialLogPreview() = BankCardPreviewFrame(
     BankCardUiState(
         result = BankCardOutcome.Read(
             previewCard.copy(
@@ -449,13 +513,17 @@ private fun BankCardNoLogPreview() = BankCardPreviewFrame(
                 issuerCountry = 840,
                 pinTries = null,
                 cashBalanceMinor = null,
-                log = emptyList(),
-                logStatus = LogStatus.NONE,
+                log = listOf(previewCard.log.first()),
+                logStatus = LogStatus.PARTIAL,
                 problem = EmvProblem(EmvStep.DATA, null),
             ),
         ),
     ),
 )
+
+@Preview(name = "正在读取", widthDp = 390, heightDp = 844)
+@Composable
+private fun BankCardBusyPreview() = BankCardPreviewFrame(BankCardUiState(busy = true))
 
 @Preview(name = "不是银行卡", widthDp = 390, heightDp = 844)
 @Composable

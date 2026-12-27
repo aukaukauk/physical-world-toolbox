@@ -284,13 +284,6 @@ object ToolCatalog {
             implemented = true,
         ),
         Tool(
-            ToolId.CELL_LOG, R.string.tool_cell_log, R.string.tool_cell_log_blurb, WIRELESS, M,
-            permissions = setOf(LOCATION_PRECISE),
-            sources = listOf(DataSourceId.CELLULAR, DataSourceId.GNSS),
-            requires = listOf(needs(Hardware.TELEPHONY)),
-            implemented = true,
-        ),
-        Tool(
             ToolId.BLE_SCAN, R.string.tool_ble_scan, R.string.tool_ble_scan_blurb, WIRELESS, M,
             permissions = setOf(NEARBY_DEVICES),
             sources = listOf(DataSourceId.BLUETOOTH),
@@ -316,6 +309,7 @@ object ToolCatalog {
             permissions = setOf(NEARBY_DEVICES),
             optionalPermissions = setOf(BLUETOOTH_CONNECT),
             requires = listOf(needs(Hardware.BLUETOOTH_CLASSIC)),
+            implemented = true,
         ),
         Tool(
             ToolId.BLUETOOTH_HID, R.string.tool_bluetooth_hid, R.string.tool_bluetooth_hid_blurb, WIRELESS, E,
@@ -510,7 +504,7 @@ object ToolCatalog {
             ToolSection(
                 R.string.section_cell_wifi, R.string.section_note_location, null,
                 listOf(
-                    ToolId.CELLULAR, ToolId.WIFI_SIGNAL, ToolId.CELL_LOG,
+                    ToolId.CELLULAR, ToolId.WIFI_SIGNAL,
                 ),
             ),
             ToolSection(

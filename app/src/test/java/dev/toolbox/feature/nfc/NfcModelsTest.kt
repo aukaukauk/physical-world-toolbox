@@ -319,7 +319,7 @@ class NfcModelsTest {
         fun string(name: String) = Regex("""<string name="$name">(.*?)</string>""").find(xml)!!.groupValues[1]
         val trips = string("nfc_transit_fact_weekly_trips")
         assertFalse(trips, "本周" in trips)
-        // 行名要短（见下一条），是哪一周写在 Opal 的提示条里：点出这一行，说明是上次刷卡那一周、卡不会自己清零
+        // 行名要短（见下一条），是哪一周写在说明卡里 Opal 那一行：点出这一格，说明是上次刷卡那一周、卡不会自己清零
         val notice = string("nfc_transit_notice_opal")
         assertTrue(notice, "「$trips」" in notice)
         assertTrue(notice, "${string("nfc_transit_fact_last_tap")}那一周" in notice)
@@ -336,7 +336,7 @@ class NfcModelsTest {
         val facts = Regex("""<string name="nfc_transit_fact_\w+">(.*?)</string>""").findAll(transit).map { it.groupValues[1] }.toList()
         // 每一种特有的行都有一个行名
         assertEquals(TransitFactKey.entries.size, facts.size)
-        val common = listOf("nfc_key_scheme", "nfc_key_card_number", "nfc_key_valid")
+        val common = listOf("nfc_transit_balance", "nfc_key_card_number", "nfc_key_valid")
             .map { name -> Regex("""<string name="$name">(.*?)</string>""").find(nfc)!!.groupValues[1] }
         assertEquals(emptyList<String>(), (common + facts).filter { it.codePointCount(0, it.length) > 6 })
     }
@@ -383,7 +383,7 @@ class NfcModelsTest {
 
     @Test
     fun `the Clipper card is not on the list of cards the page says it knows`() {
-        // 没有拿真卡试过，等待页「目前认得」的名单里不列它
+        // 没有拿真卡试过，说明卡「目前认得」的名单里不列它
         val xml = File("src/main/res/values/strings_nfc_transit.xml").readText()
         val known = Regex("""<string name="nfc_transit_known">(.*?)</string>""").find(xml)!!.groupValues[1]
         assertTrue("悉尼 Opal" in known)
@@ -701,28 +701,17 @@ class NfcModelsTest {
     }
 
     @Test
-    fun `several applications get one card each and a note that says whether any was read`() {
+    fun `several applications get one card each, read or not`() {
         val read = TransitCard(TransitScheme.T_UNION, "3100000000000000001", 2755, null, null, emptyList())
         val gap = TransitGap(TransitPart.BALANCE, TransitGap.Cause.REFUSED, sw = 0x6985)
         val refused = TransitCard(TransitScheme.SHENZHEN, null, null, null, null, emptyList(), gaps = listOf(gap))
         val lifted = refused.copy(gaps = listOf(TransitGap(TransitPart.BALANCE, TransitGap.Cause.LOST)))
 
-        // 只有一张：不加说明
         assertEquals(listOf(read), TransitOutcome.Cards(listOf(read)).listedCards())
-        assertNull(TransitOutcome.Cards(listOf(read)).listNote())
-        // 有读成的：一条用法说明，说认出了几个、分开列出
         assertEquals(listOf(read, refused), TransitOutcome.Cards(listOf(read, refused)).listedCards())
-        assertEquals(
-            TransitListNote(R.string.nfc_transit_multi, failure = false),
-            TransitOutcome.Cards(listOf(read, refused)).listNote(),
-        )
-        // 一个都没读成：每个照样各一张，顶上换成「一个都没读成」那句；这句是读卡失败的结果，不是用法说明
+        // 一个都没读成：每个照样各一张，各写各的原因
         assertEquals(listOf(refused, lifted), TransitOutcome.Unread(listOf(refused, lifted)).listedCards())
-        assertEquals(
-            TransitListNote(R.string.nfc_transit_multi_unread, failure = true),
-            TransitOutcome.Unread(listOf(refused, lifted)).listNote(),
-        )
-        // 别的结果只有一句话：没有逐张的卡，也没有这条说明
+        // 别的结果读数区几个字就说完了：没有逐张的卡
         for (outcome in listOf(
             TransitOutcome.NotTransit,
             TransitOutcome.NoTech,
@@ -731,19 +720,29 @@ class NfcModelsTest {
             TransitOutcome.Failed(TransitScheme.T_UNION, gap),
         )) {
             assertNull(outcome.toString(), outcome.listedCards())
-            assertNull(outcome.toString(), outcome.listNote())
         }
     }
 
     @Test
-    fun `the note over several applications draws no conclusion about their balances`() {
-        // 同一张卡上的几个应用是不是一个钱包还没有定论：两句都只说认出了几个，不提余额
+    fun `the line over several applications draws no conclusion about their balances`() {
+        // 同一张卡上的几个应用是不是一个钱包还没有定论：读数区只说认出了几个，不提余额
         val xml = File("src/main/res/values/strings_nfc_transit.xml").readText()
-        for (name in listOf("nfc_transit_multi", "nfc_transit_multi_unread")) {
-            val text = Regex("""<string name="$name">(.*?)</string>""").find(xml)?.groupValues?.get(1)
-            assertTrue(name, text != null && text.contains("%1\$d"))
-            assertFalse(name, text.orEmpty().contains("余额"))
-        }
+        val text = Regex("""<string name="nfc_transit_line_apps">(.*?)</string>""").find(xml)?.groupValues?.get(1)
+        assertTrue(text != null && text.contains("%1\$d"))
+        assertFalse(text.orEmpty().contains("余额"))
+    }
+
+    @Test
+    fun `reading cells never leave one cell alone on the last row when a row holds three`() {
+        assertEquals(emptyList<Int>(), cellRowSizes(0, perRow = 3))
+        assertEquals(listOf(1), cellRowSizes(1, perRow = 3))
+        assertEquals(listOf(3), cellRowSizes(3, perRow = 3))
+        assertEquals(listOf(2, 2), cellRowSizes(4, perRow = 3))
+        assertEquals(listOf(3, 2), cellRowSizes(5, perRow = 3))
+        assertEquals(listOf(3, 2, 2), cellRowSizes(7, perRow = 3))
+        // 每排两格时匀不了，最后一格单独一排
+        assertEquals(listOf(2, 2), cellRowSizes(4, perRow = 2))
+        assertEquals(listOf(2, 2, 1), cellRowSizes(5, perRow = 2))
     }
 
     @Test

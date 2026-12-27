@@ -12,15 +12,13 @@
     <string name="trackers_rationale">跟踪器雷达需要「附近设备」权限来接收附近跟踪器的广播。只在这一页打开时扫描；不连接它们，不用来定位，也不保存记录。</string>
     <string name="trackers_rationale_location">这个系统版本扫描蓝牙需要精确位置权限，还要打开系统定位。只在这一页打开时扫描；不连接跟踪器，不记录位置，也不保存记录。</string>
 
-    <string name="trackers_status_unsupported">不支持</string>
-    <string name="trackers_unsupported_text">这台设备没有低功耗蓝牙，看不了附近的跟踪器。</string>
-    <string name="trackers_status_off">蓝牙已关闭</string>
-    <string name="trackers_off_text">打开蓝牙后自动开始扫描。离开这一页即停止扫描。</string>
-    <string name="trackers_status_blocked">暂停</string>
-    <string name="trackers_location_off">这个系统版本扫描蓝牙要打开系统定位。打开后自动开始。</string>
-    <string name="trackers_no_permission">「附近设备」权限被收回了，扫描不了。</string>
+    <string name="trackers_unsupported_text">这台设备没有低功耗蓝牙。</string>
+    <string name="trackers_off_text">蓝牙已关闭，打开后自动开始扫描。</string>
+    <string name="trackers_location_off">系统定位已关闭。这个系统版本扫描蓝牙要打开系统定位。</string>
+    <string name="trackers_no_permission">「附近设备」权限被收回，无法扫描。</string>
     <string name="trackers_open_settings">打开蓝牙设置</string>
 
+    <!-- 读屏念在个数后面 -->
     <string name="trackers_chip_starting">正在开始</string>
     <string name="trackers_chip_scanning">扫描中</string>
     <string name="trackers_chip_stopped">已停止</string>
@@ -29,20 +27,19 @@
     <string name="trackers_chip_blocked">暂停</string>
 
     <string name="trackers_unit">个</string>
-    <string name="trackers_count_description">已和主人分开的跟踪器 %1$s\u00A0个</string>
-    <string name="trackers_summary">附近一共 %1$s\u00A0个查找网络设备 · 已看了 %2$s</string>
+    <string name="trackers_count_description">已和主人分开的跟踪器 %1$s\u00A0个，%2$s</string>
+    <string name="trackers_card_nearby">查找网络设备</string>
+    <string name="trackers_card_watched">已扫描</string>
+    <string name="trackers_count_value">%1$d\u00A0个</string>
     <string name="trackers_minutes">%1$d\u00A0分钟</string>
     <string name="trackers_under_minute">不到 1\u00A0分钟</string>
 
-    <string name="trackers_separated_title">已和主人分开</string>
-    <string name="trackers_others_title">其他查找网络设备</string>
-    <string name="trackers_separated_empty">没有发现和主人分开的跟踪器。</string>
-    <string name="trackers_empty_stopped">扫描已停止。点「已停止 · 点击继续」重新开始。</string>
-    <string name="trackers_empty_starting">正在开始扫描…</string>
+    <!-- 两张列表不写标题，读屏念这两个名称 -->
+    <string name="trackers_separated_list">已和主人分开的跟踪器</string>
+    <string name="trackers_others_list">其他查找网络设备</string>
     <string name="trackers_waiting">系统限制 30\u00A0秒内最多开始 5\u00A0次扫描，稍等几秒会自动开始。</string>
     <string name="trackers_failed">系统没能开始扫描，稍后自动重试。</string>
     <string name="trackers_failed_code">系统没能开始扫描（错误码 %1$d），稍后自动重试。</string>
-    <string name="trackers_others_capped">只列出信号最强的 %1$d\u00A0个，一共 %2$d\u00A0个</string>
 
     <string name="trackers_address_tail">…%1$s</string>
     <string name="trackers_nearby_for">在你附近 %1$s</string>
@@ -56,14 +53,14 @@
     </string-array>
     <string name="trackers_state_separated">已和主人分开</string>
     <string name="trackers_state_near_owner">在主人身边</string>
-    <string name="trackers_state_unknown">看不出是否和主人分开</string>
-    <string name="trackers_apple_device">离线的苹果设备，不是跟踪器的可能性大</string>
+    <string name="trackers_state_unknown">看不出是否分开</string>
+    <string name="trackers_apple_device">多半不是跟踪器</string>
     <string name="trackers_lingering">一直在附近</string>
     <string name="trackers_dbm">%1$s dBm</string>
     <string name="trackers_row_action">去找它</string>
 
     <string name="trackers_note_usage">「和主人分开」的跟踪器出现在身边不一定是在跟你：地铁上邻座的包、同事落下的钥匙都会这样。你一直在走动、它还一直在，才值得留意。点一行可以用「蓝牙寻物」把它找出来。确认有人用它跟踪你时，别带它回家，保留证据并报警。</string>
-    <string name="trackers_note_limit">只在这一页开着时看，不在后台盯着，也不记录你去过哪里，所以给不出「换了几个地方还跟着你」的结论——那要用系统自带的未知跟踪器提醒。跟踪器和主人分开后大约一天换一次地址，换了以后这里会当成一个新的。没有和主人分开的 AirTag 多数时候认不出来。部分旧系统上收不到 Find Hub 跟踪器的广播。</string>
+    <string name="trackers_note_limit">只在这一页开着时看，不在后台盯着，也不记录你去过哪里，所以给不出「换了几个地方还跟着你」的结论——那要用系统自带的未知跟踪器提醒。跟踪器和主人分开后大约一天换一次地址，换了以后这里会当成一个新的。没有和主人分开的 AirTag 多数时候认不出来。部分旧系统上收不到 Find Hub 跟踪器的广播。没有和主人分开的那些只列出信号最强的几个。</string>
 
     <string name="trackers_stop">停止扫描</string>
     <string name="trackers_resume">已\u2060停\u2060止\u00A0· 点\u2060击\u2060继\u2060续</string>

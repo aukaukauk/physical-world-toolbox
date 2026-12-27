@@ -1,0 +1,172 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- BtClassicRoute（经典蓝牙）的文案。资源名用 btclassic_ 前缀。 -->
+<resources>
+    <string name="btclassic_show_info">查看说明卡</string>
+    <string name="btclassic_info_title">说明卡</string>
+    <string name="btclassic_close_info">关闭说明卡</string>
+    <string name="btclassic_back_to_list">返回设备列表</string>
+    <string name="btclassic_info_what">附近处在「可被发现」状态的经典蓝牙和双模设备（车机、音箱、耳机、电脑等）：名称、种类和信号。有连接权限时还列出已配对的设备，以及设备报的服务。</string>
+    <string name="btclassic_info_range">一般 10\u00A0米左右，空旷处更远，隔墙会近一些。</string>
+    <string name="btclassic_info_error">种类是设备自己在设备类别里报的，这里照着翻译，设备报错了就跟着错。信号只在发现到的那一刻测一次，不连续更新。</string>
+    <string name="btclassic_info_failure">多数设备平时不可被发现：进入配对模式，或者停在自己的蓝牙设置页时才会出现。已经连着别的设备的耳机、音箱通常搜不到。</string>
+    <string name="btclassic_note_usage">点「开始扫描」后一轮约 12\u00A0秒，结束后自动再开一轮。点一行看这台设备的类别和服务。「查询服务」会向那台设备发一次查询，对方关机或不在附近时没有结果。</string>
+    <string name="btclassic_note_limit">扫描期间本机连着的蓝牙耳机可能断续。不配对、不连接任何设备；结果只留在这一页，离开就清掉。</string>
+
+    <!-- 权限、不支持、蓝牙关着、没能开始 -->
+    <string name="btclassic_rationale">经典蓝牙需要「附近设备」权限来搜索附近的蓝牙设备。点了开始才扫描；不连接、不配对，不用来定位，也不保存记录。</string>
+    <string name="btclassic_rationale_location">这个系统版本搜索蓝牙设备需要精确位置权限，还要打开系统定位。点了开始才扫描；不记录位置，也不保存记录。</string>
+    <string name="btclassic_absent_text">这台设备没有经典蓝牙。</string>
+    <string name="btclassic_off_text">蓝牙已关闭。</string>
+    <string name="btclassic_failed_text">系统没能开始扫描，稍后再试。</string>
+    <string name="btclassic_open_settings">打开蓝牙设置</string>
+
+    <!-- 底部按钮 -->
+    <string name="btclassic_start">开始扫描</string>
+    <string name="btclassic_stop">停止扫描</string>
+    <string name="btclassic_bonded_entry">显示已配对</string>
+    <string name="btclassic_fetch_services">查询服务</string>
+
+    <!-- 列表 -->
+    <string name="btclassic_unit_devices">台</string>
+    <string name="btclassic_count_description">附近的蓝牙设备 %1$s\u00A0台</string>
+    <string name="btclassic_card_bonded">已配对</string>
+    <string name="btclassic_card_strongest">最强</string>
+    <string name="btclassic_card_round">轮次</string>
+    <string name="btclassic_devices_value">%1$d\u00A0台</string>
+    <string name="btclassic_dbm">%1$s\u00A0dBm</string>
+    <string name="btclassic_list_description">蓝牙设备</string>
+    <string name="btclassic_unnamed">未命名</string>
+    <string name="btclassic_address_tail">…%1$s</string>
+    <string name="btclassic_row_description">%1$s，%2$s，信号 %3$s\u00A0dBm</string>
+    <string name="btclassic_row_description_away">%1$s，%2$s，不在附近</string>
+    <string name="btclassic_row_action">查看详情</string>
+
+    <!-- 详情 -->
+    <string name="btclassic_detail_description">这台设备最近一次的信号 %1$s\u00A0dBm</string>
+    <string name="btclassic_fact_kind">种类</string>
+    <string name="btclassic_fact_type">类型</string>
+    <string name="btclassic_fact_bond">配对</string>
+    <string name="btclassic_fact_cod">设备类别</string>
+    <string name="btclassic_type_classic">经典</string>
+    <string name="btclassic_type_dual">双模</string>
+    <string name="btclassic_type_le">低功耗</string>
+    <string name="btclassic_bond_none">未配对</string>
+    <string name="btclassic_bond_bonding">配对中</string>
+    <string name="btclassic_bond_bonded">已配对</string>
+    <string name="btclassic_classes_description">服务类</string>
+    <string name="btclassic_services_description">设备报的服务</string>
+
+    <!-- 设备类别里的服务类 -->
+    <string name="btclassic_class_limited">限时可发现</string>
+    <string name="btclassic_class_le_audio">低功耗音频</string>
+    <string name="btclassic_class_positioning">定位</string>
+    <string name="btclassic_class_networking">网络</string>
+    <string name="btclassic_class_rendering">播放</string>
+    <string name="btclassic_class_capturing">采集</string>
+    <string name="btclassic_class_object_transfer">对象传输</string>
+    <string name="btclassic_class_audio">音频</string>
+    <string name="btclassic_class_telephony">电话</string>
+    <string name="btclassic_class_information">信息</string>
+
+    <!-- 设备种类 -->
+    <string name="btclassic_kind_computer">电脑</string>
+    <string name="btclassic_kind_laptop">笔记本电脑</string>
+    <string name="btclassic_kind_tablet">平板电脑</string>
+    <string name="btclassic_kind_handheld">掌上电脑</string>
+    <string name="btclassic_kind_wearable_computer">穿戴式电脑</string>
+    <string name="btclassic_kind_phone">手机</string>
+    <string name="btclassic_kind_cordless_phone">无绳电话</string>
+    <string name="btclassic_kind_modem">调制解调器</string>
+    <string name="btclassic_kind_network">网络接入点</string>
+    <string name="btclassic_kind_headset">耳机</string>
+    <string name="btclassic_kind_handsfree">免提设备</string>
+    <string name="btclassic_kind_microphone">麦克风</string>
+    <string name="btclassic_kind_speaker">音箱</string>
+    <string name="btclassic_kind_portable_audio">便携音响</string>
+    <string name="btclassic_kind_car_audio">车载音响</string>
+    <string name="btclassic_kind_set_top_box">机顶盒</string>
+    <string name="btclassic_kind_hifi">音响</string>
+    <string name="btclassic_kind_video_recorder">录像机</string>
+    <string name="btclassic_kind_video_camera">摄像机</string>
+    <string name="btclassic_kind_monitor">显示器</string>
+    <string name="btclassic_kind_tv">电视</string>
+    <string name="btclassic_kind_video_conference">视频会议设备</string>
+    <string name="btclassic_kind_game_audio">游戏设备</string>
+    <string name="btclassic_kind_audio_video">音视频设备</string>
+    <string name="btclassic_kind_keyboard">键盘</string>
+    <string name="btclassic_kind_mouse">鼠标</string>
+    <string name="btclassic_kind_keyboard_mouse">键鼠一体</string>
+    <string name="btclassic_kind_joystick">摇杆</string>
+    <string name="btclassic_kind_gamepad">手柄</string>
+    <string name="btclassic_kind_remote">遥控器</string>
+    <string name="btclassic_kind_sensor">感应设备</string>
+    <string name="btclassic_kind_drawing_tablet">数位板</string>
+    <string name="btclassic_kind_card_reader">读卡器</string>
+    <string name="btclassic_kind_pen">数字笔</string>
+    <string name="btclassic_kind_handheld_scanner">手持扫描器</string>
+    <string name="btclassic_kind_gesture">手势输入设备</string>
+    <string name="btclassic_kind_peripheral">外设</string>
+    <string name="btclassic_kind_printer">打印机</string>
+    <string name="btclassic_kind_scanner">扫描仪</string>
+    <string name="btclassic_kind_camera">相机</string>
+    <string name="btclassic_kind_display">显示设备</string>
+    <string name="btclassic_kind_imaging">图像设备</string>
+    <string name="btclassic_kind_watch">手表</string>
+    <string name="btclassic_kind_pager">寻呼机</string>
+    <string name="btclassic_kind_jacket">夹克</string>
+    <string name="btclassic_kind_helmet">头盔</string>
+    <string name="btclassic_kind_glasses">眼镜</string>
+    <string name="btclassic_kind_wearable">穿戴设备</string>
+    <string name="btclassic_kind_robot">机器人</string>
+    <string name="btclassic_kind_toy_vehicle">玩具车</string>
+    <string name="btclassic_kind_doll">玩偶</string>
+    <string name="btclassic_kind_game">游戏机</string>
+    <string name="btclassic_kind_toy">玩具</string>
+    <string name="btclassic_kind_blood_pressure">血压计</string>
+    <string name="btclassic_kind_thermometer">体温计</string>
+    <string name="btclassic_kind_scale">体重秤</string>
+    <string name="btclassic_kind_glucose">血糖仪</string>
+    <string name="btclassic_kind_oximeter">血氧仪</string>
+    <string name="btclassic_kind_heart_rate">心率计</string>
+    <string name="btclassic_kind_step_counter">计步器</string>
+    <string name="btclassic_kind_health">健康设备</string>
+
+    <!-- 服务（SDP 里的服务类 UUID）。括号里是规范的缩写 -->
+    <string name="btclassic_profile_serial_port">串口（SPP）</string>
+    <string name="btclassic_profile_dialup">拨号上网（DUN）</string>
+    <string name="btclassic_profile_object_push">文件传输（OPP）</string>
+    <string name="btclassic_profile_file_transfer">文件浏览（FTP）</string>
+    <string name="btclassic_profile_headset">耳机（HSP）</string>
+    <string name="btclassic_profile_headset_gateway">耳机网关（HSP）</string>
+    <string name="btclassic_profile_audio_source">音频音源（A2DP）</string>
+    <string name="btclassic_profile_audio_sink">音频接收（A2DP）</string>
+    <string name="btclassic_profile_advanced_audio">高质量音频（A2DP）</string>
+    <string name="btclassic_profile_remote_target">被遥控端（AVRCP）</string>
+    <string name="btclassic_profile_remote_control">遥控（AVRCP）</string>
+    <string name="btclassic_profile_remote_controller">遥控端（AVRCP）</string>
+    <string name="btclassic_profile_pan_user">网络用户（PAN）</string>
+    <string name="btclassic_profile_pan_access_point">网络接入点（PAN）</string>
+    <string name="btclassic_profile_pan_group">自组网络（PAN）</string>
+    <string name="btclassic_profile_imaging">图像传输（BIP）</string>
+    <string name="btclassic_profile_handsfree">免提（HFP）</string>
+    <string name="btclassic_profile_handsfree_gateway">免提网关（HFP）</string>
+    <string name="btclassic_profile_printing">打印（BPP）</string>
+    <string name="btclassic_profile_hid">输入设备（HID）</string>
+    <string name="btclassic_profile_sim_access">手机卡访问（SAP）</string>
+    <string name="btclassic_profile_phonebook_client">电话簿读取端（PBAP）</string>
+    <string name="btclassic_profile_phonebook_server">电话簿提供端（PBAP）</string>
+    <string name="btclassic_profile_phonebook">电话簿（PBAP）</string>
+    <string name="btclassic_profile_message_server">短信提供端（MAP）</string>
+    <string name="btclassic_profile_message_notification">短信通知（MAP）</string>
+    <string name="btclassic_profile_message">短信（MAP）</string>
+    <string name="btclassic_profile_gnss">卫星定位（GNSS）</string>
+    <string name="btclassic_profile_device_id">设备信息（DID）</string>
+    <string name="btclassic_profile_generic_networking">通用网络</string>
+    <string name="btclassic_profile_generic_file_transfer">通用文件传输</string>
+    <string name="btclassic_profile_generic_audio">通用音频</string>
+    <string name="btclassic_profile_generic_telephony">通用电话</string>
+    <string name="btclassic_profile_video">视频传输（VDP）</string>
+    <string name="btclassic_profile_health">健康设备（HDP）</string>
+    <string name="btclassic_profile_generic_access">通用访问（GATT）</string>
+    <string name="btclassic_profile_generic_attribute">通用属性（GATT）</string>
+</resources>

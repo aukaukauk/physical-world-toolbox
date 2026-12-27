@@ -7,6 +7,7 @@ import android.content.Intent
 import android.content.IntentFilter
 import android.nfc.NfcAdapter
 import android.provider.Settings
+import androidx.annotation.StringRes
 import androidx.activity.compose.LocalActivity
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
@@ -39,9 +40,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
@@ -49,6 +50,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.stringArrayResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
@@ -90,15 +92,21 @@ import dev.toolbox.core.nfc.transit.TransitYearlessTime
 import dev.toolbox.core.nfc.uriRecord
 import dev.toolbox.ui.color
 import dev.toolbox.ui.components.ControlCard
+import dev.toolbox.ui.components.ExpandingBelow
 import dev.toolbox.ui.components.HeroReading
 import dev.toolbox.ui.components.InfoSheet
 import dev.toolbox.ui.components.InfoSheetRow
 import dev.toolbox.ui.components.InstrumentPanel
 import dev.toolbox.ui.components.NoteBar
+import dev.toolbox.ui.components.NoteTone
+import dev.toolbox.ui.components.NumericText
 import dev.toolbox.ui.components.OptionGroup
+import dev.toolbox.ui.components.PanelSwap
 import dev.toolbox.ui.components.PrimaryActionButton
+import dev.toolbox.ui.components.ReadingCard
+import dev.toolbox.ui.components.ReadingCardRow
+import dev.toolbox.ui.components.ReadingCardSize
 import dev.toolbox.ui.components.SegmentedToggle
-import dev.toolbox.ui.components.StatusChip
 import dev.toolbox.ui.components.SwapPane
 import dev.toolbox.ui.components.ToolActionRow
 import dev.toolbox.ui.components.ToolScaffold
@@ -178,7 +186,7 @@ fun NfcRoute(nav: AppNavigator) {
     )
 }
 
-/** NFC 页面（无状态）：分类色读数区（状态、贴卡圆环、页签）+ 各页签的白卡片 + 底部主按钮。 */
+/** NFC 页面（无状态）：分类色读数区（贴卡圆环、这次的结果）+ 页签 + 各页签的读数卡和白卡片 + 底部主按钮。 */
 @Composable
 fun NfcScreen(
     state: NfcUiState,
@@ -194,9 +202,6 @@ fun NfcScreen(
 ) {
     var showInfo by rememberSaveable { mutableStateOf(false) }
     val category = Category.WIRELESS.color
-    val colors = ToolboxTheme.colors
-    val typography = ToolboxTheme.typography
-    val ready = state.availability == NfcAvailability.READY
     // 一张卡处理完时的触感（规则见 NfcUiState.outcomeHaptic）
     TransitionHaptic(state.busy, origin = "nfc") { from, to -> if (from != null && to == null) state.outcomeHaptic(from) else null }
     ToolScaffold(
@@ -223,49 +228,33 @@ fun NfcScreen(
                 accentColor = category.container,
                 title = stringResource(R.string.nfc_info_title),
                 closeContentDescription = stringResource(R.string.nfc_close_info),
-                rows = listOf(
-                    InfoSheetRow(stringResource(R.string.ui_info_measures), stringResource(R.string.nfc_transit_info_measures)),
-                    InfoSheetRow(stringResource(R.string.ui_info_range), stringResource(R.string.nfc_info_range)),
-                    InfoSheetRow(stringResource(R.string.ui_info_caution), stringResource(R.string.nfc_info_caution)),
-                    InfoSheetRow(stringResource(R.string.ui_info_failure), stringResource(R.string.nfc_info_failure)),
-                ),
+                rows = nfcInfoRows(state.transit),
             )
         },
     ) {
-        if (!ready) {
-            InstrumentPanel(containerColor = category.container, verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                val unsupported = state.availability == NfcAvailability.UNSUPPORTED
-                StatusChip(stringResource(if (unsupported) R.string.nfc_status_unsupported else R.string.nfc_status_disabled))
-                Text(
-                    stringResource(if (unsupported) R.string.nfc_unsupported_text else R.string.nfc_disabled_text),
-                    style = typography.bodyStrong,
-                    color = colors.ink,
-                )
+        // 本机没有 NFC、NFC 没开和读数区在同一个位置切换；只按可用状态换，读到的内容变了不触发过渡
+        PanelSwap(target = state, key = { it.availability }, label = "nfc-panel") { shown ->
+            if (shown.availability == NfcAvailability.READY) {
+                ResultPanel(shown)
+            } else {
+                val unsupported = shown.availability == NfcAvailability.UNSUPPORTED
+                InstrumentPanel(containerColor = category.container) {
+                    Text(
+                        stringResource(if (unsupported) R.string.nfc_status_unsupported else R.string.nfc_status_disabled),
+                        style = ToolboxTheme.typography.cardTitle,
+                        color = ToolboxTheme.colors.ink,
+                    )
+                }
             }
-            NoteBar(text = stringResource(R.string.nfc_reference), label = stringResource(R.string.ui_note_reference))
-            return@ToolScaffold
         }
+        if (state.availability != NfcAvailability.READY) return@ToolScaffold
 
-        InstrumentPanel(containerColor = category.container, verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            StatusChip(statusText(state))
-            TagRing(
-                waiting = state.busy == null && state.readerWantedAndActive(),
-                modifier = Modifier.align(Alignment.CenterHorizontally),
-            )
-            Text(
-                hintText(state),
-                style = typography.secondaryButton.headingLineBreak(),
-                color = colors.ink,
-                textAlign = TextAlign.Center,
-                modifier = Modifier.fillMaxWidth(),
-            )
-            SegmentedToggle(
-                labels = stringArrayResource(R.array.nfc_modes).toList(),
-                selectedIndex = state.mode.ordinal,
-                onSelect = { onSelectMode(NfcMode.entries[it]) },
-            )
-        }
-        // 切页签：旧的白卡片淡出、新的淡入，高度跟着过渡
+        SegmentedToggle(
+            labels = stringArrayResource(R.array.nfc_modes).toList(),
+            selectedIndex = state.mode.ordinal,
+            onSelect = { onSelectMode(NfcMode.entries[it]) },
+        )
+        // 切页签：旧的一组淡出、新的淡入，高度跟着过渡
         val swap = ToolboxTheme.motion
         AnimatedContent(targetState = state.mode, transitionSpec = { swap.contentSwap() }, label = "nfc-mode") { mode ->
             SwapPane(ToolboxDimens.SectionGapCompact) {
@@ -276,7 +265,24 @@ fun NfcScreen(
                 }
             }
         }
-        NoteBar(text = stringResource(R.string.nfc_reference), label = stringResource(R.string.ui_note_reference))
+    }
+}
+
+/**
+ * 说明卡的各行。原来写在页面上的参照、限制、用法都在这里；
+ * 这次读到的交通卡有必须写明的限制时（八达通的固定差值、账户制的卡……），按卡种接在最后。
+ */
+@Composable
+private fun nfcInfoRows(transit: TransitOutcome?): List<InfoSheetRow> = buildList {
+    add(InfoSheetRow(stringResource(R.string.ui_info_measures), stringResource(R.string.nfc_transit_info_measures)))
+    add(InfoSheetRow(stringResource(R.string.ui_info_range), stringResource(R.string.nfc_info_range)))
+    add(InfoSheetRow(stringResource(R.string.ui_note_usage), stringResource(R.string.nfc_info_usage)))
+    add(InfoSheetRow(stringResource(R.string.ui_note_reference), stringResource(R.string.nfc_transit_known)))
+    add(InfoSheetRow(stringResource(R.string.ui_info_caution), stringResource(R.string.nfc_info_caution)))
+    add(InfoSheetRow(stringResource(R.string.ui_note_limit), stringResource(R.string.nfc_chip_info_limit)))
+    add(InfoSheetRow(stringResource(R.string.ui_info_failure), stringResource(R.string.nfc_info_failure)))
+    transit?.listedCards().orEmpty().filter { it.notices.isNotEmpty() }.distinctBy { it.scheme }.forEach { card ->
+        add(InfoSheetRow(schemeName(card.scheme), card.notices.map { noticeText(it) }.joinToString("")))
     }
 }
 
@@ -315,36 +321,110 @@ private fun NfcActionRow(state: NfcUiState, onToggleListening: () -> Unit, onArm
     )
 }
 
-@Composable
-private fun statusText(state: NfcUiState): String = stringResource(
-    when {
-        state.busy == NfcMode.WRITE -> R.string.nfc_status_writing
-        state.busy != null -> R.string.nfc_status_reading
-        state.mode == NfcMode.WRITE -> if (state.writeArmed) R.string.nfc_status_write_armed else R.string.nfc_status_write_idle
-        state.listening -> R.string.nfc_status_waiting
-        else -> R.string.nfc_status_paused
-    },
-)
+// ── 读数区 ──
 
-@Composable
-private fun hintText(state: NfcUiState): String {
-    if (state.busy != null) return stringResource(R.string.nfc_hint_hold)
-    return when (state.mode) {
-        NfcMode.WRITE -> when {
-            state.writeArmed -> stringResource(R.string.nfc_hint_place_write)
-            state.unarmedTap -> stringResource(R.string.nfc_hint_unarmed_tap)
-            else -> stringResource(R.string.nfc_hint_write_idle)
+/** 圆环下面那一行：几个字（标签类型、正在读、没读成）、一个数（交通卡余额），或者什么都没有（「—」）。 */
+private sealed interface PanelLine {
+    data object None : PanelLine
+
+    /** 卡上读到的原文（标签类型）。 */
+    data class Raw(val text: String) : PanelLine
+
+    data class Words(@StringRes val id: Int, val count: Int? = null) : PanelLine
+
+    /** 余额；[minor] 为 null 是认出了卡但余额没读到，写「—」带单位。 */
+    data class Money(val minor: Long?, val currency: TransitCurrency) : PanelLine
+}
+
+/** 正在处理一张卡时不看页签，都写正在读 / 写；否则写当前页签上一次的结果。 */
+private fun panelLine(state: NfcUiState): PanelLine = when {
+    state.busy == NfcMode.WRITE -> PanelLine.Words(R.string.nfc_line_writing)
+    state.busy != null -> PanelLine.Words(R.string.nfc_line_reading)
+    else -> when (state.mode) {
+        NfcMode.READ -> when (val read = state.read) {
+            null -> PanelLine.None
+            ReadOutcome.Failed -> PanelLine.Words(R.string.nfc_line_read_failed)
+            is ReadOutcome.Read -> PanelLine.Raw(read.facts.typeLabel)
         }
-        NfcMode.READ -> {
-            val read = state.read
-            when {
-                !state.listening -> stringResource(R.string.nfc_hint_paused)
-                read is ReadOutcome.Read -> stringResource(R.string.nfc_hint_read_done, read.facts.typeLabel)
-                else -> stringResource(R.string.nfc_hint_place)
+        NfcMode.WRITE -> when {
+            state.writeArmed -> PanelLine.None
+            state.unarmedTap -> PanelLine.Words(R.string.nfc_line_unarmed)
+            else -> state.write?.let { PanelLine.Words(writeLine(it)) } ?: PanelLine.None
+        }
+        NfcMode.TRANSIT -> when (val transit = state.transit) {
+            null -> PanelLine.None
+            // 只有一个应用时余额写在这里；几个应用是不是同一个钱包没有定论，只说认出几个，余额各写各的
+            is TransitOutcome.Cards -> transit.cards.singleOrNull()?.let { PanelLine.Money(it.balanceMinor, it.scheme.currency) }
+                ?: PanelLine.Words(R.string.nfc_transit_line_apps, transit.cards.size)
+            is TransitOutcome.Unread, is TransitOutcome.Failed -> PanelLine.Words(R.string.nfc_transit_line_failed)
+            TransitOutcome.NotTransit -> PanelLine.Words(R.string.nfc_transit_line_unknown)
+            TransitOutcome.NoTech -> PanelLine.Words(R.string.nfc_transit_line_no_tech)
+            TransitOutcome.ConnectFailed -> PanelLine.Words(R.string.nfc_transit_line_no_connection)
+            is TransitOutcome.Interrupted -> PanelLine.Words(R.string.nfc_transit_line_lost)
+        }
+    }
+}
+
+/** 写入结果用几个字怎么说；写进去但读回来不一致不算写成。 */
+@StringRes
+private fun writeLine(outcome: WriteOutcome): Int = when (outcome.result) {
+    NdefWriteResult.Written -> if (outcome.verified == false) R.string.nfc_line_mismatch else R.string.nfc_line_written
+    NdefWriteResult.ReadOnly -> R.string.nfc_line_readonly
+    is NdefWriteResult.TooLarge -> R.string.nfc_line_too_large
+    NdefWriteResult.NotNdef -> R.string.nfc_line_not_ndef
+    is NdefWriteResult.Failed -> R.string.nfc_line_write_failed
+}
+
+/** 分类色读数区：贴卡圆环在上，这次的结果在下。 */
+@Composable
+private fun ResultPanel(state: NfcUiState) {
+    val colors = ToolboxTheme.colors
+    val typography = ToolboxTheme.typography
+    InstrumentPanel(containerColor = Category.WIRELESS.color.container, verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        TagRing(
+            waiting = state.busy == null && state.readerWantedAndActive(),
+            modifier = Modifier.align(Alignment.CenterHorizontally),
+        )
+        Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+            if (state.mode == NfcMode.TRANSIT) {
+                // 交通卡页签这一行按余额的字号留出高度：等卡、没读成时和读到余额时一样高。只占位置，不画、不念
+                NumericText(
+                    text = "0",
+                    style = typography.readingLarge,
+                    modifier = Modifier
+                        .alpha(0f)
+                        .clearAndSetSemantics { },
+                )
+            }
+            when (val line = panelLine(state)) {
+                is PanelLine.Money -> {
+                    val unit = unitName(line.currency)
+                    val value = line.minor?.let { formatMoney(it, line.currency) }
+                    val description = if (value != null) {
+                        stringResource(R.string.nfc_transit_balance) + " $value $unit"
+                    } else {
+                        stringResource(R.string.nfc_transit_balance_missing)
+                    }
+                    HeroReading(
+                        value = value ?: stringResource(R.string.value_missing),
+                        unit = unit,
+                        style = typography.readingLarge,
+                        unitStyle = typography.unitMedium,
+                        modifier = Modifier.clearAndSetSemantics { contentDescription = description },
+                    )
+                }
+                else -> Text(
+                    text = when (line) {
+                        is PanelLine.Raw -> line.text
+                        is PanelLine.Words -> if (line.count != null) stringResource(line.id, line.count) else stringResource(line.id)
+                        else -> stringResource(R.string.value_missing)
+                    },
+                    style = typography.cardTitle.headingLineBreak(),
+                    color = colors.ink,
+                    textAlign = TextAlign.Center,
+                )
             }
         }
-        NfcMode.TRANSIT ->
-            stringResource(if (state.listening) R.string.nfc_hint_place_card else R.string.nfc_hint_paused)
     }
 }
 
@@ -369,73 +449,83 @@ internal fun TagRing(waiting: Boolean, modifier: Modifier = Modifier) {
     }
 }
 
-// ── 读取 ──
+/** 一格读数卡的内容。 */
+internal data class ReadingCell(val label: String, val value: String, val caption: String? = null, val numeric: Boolean = true)
 
-/** 读取结果的种类：同一种之间（换了一张卡）直接换内容，换了种类（读到卡、没读成）才淡入淡出。 */
-private enum class ReadKind { NONE, FAILED, READ }
-
+/** 几格读数卡排成几排（每排几格见 [cellRowSizes]），排与排的间距和页面的块间距一样。 */
 @Composable
-private fun ReadSection(read: ReadOutcome?) {
-    val kind = when (read) {
-        null -> ReadKind.NONE
-        ReadOutcome.Failed -> ReadKind.FAILED
-        is ReadOutcome.Read -> ReadKind.READ
-    }
-    // 读到的结果退出的过渡期间 read 已经换了，退出的那一份画最后一次读到的
-    val lastRead = rememberLastNonNull(read as? ReadOutcome.Read)
-    val swap = ToolboxTheme.motion
-    AnimatedContent(targetState = kind, transitionSpec = { swap.contentSwap() }, label = "nfc-read") { shown ->
-        SwapPane(ToolboxDimens.SectionGapCompact) {
-            ReadContent(if (shown == ReadKind.READ) lastRead else if (shown == ReadKind.FAILED) ReadOutcome.Failed else null)
+internal fun ReadingCellRows(cells: List<ReadingCell>, perRow: Int, modifier: Modifier = Modifier) {
+    if (cells.isEmpty()) return
+    Column(modifier, verticalArrangement = Arrangement.spacedBy(ToolboxDimens.SectionGapCompact)) {
+        var start = 0
+        cellRowSizes(cells.size, perRow).forEach { count ->
+            val row = cells.subList(start, start + count)
+            start += count
+            ReadingCardRow {
+                row.forEach { ReadingCard(it.label, it.value, size = ReadingCardSize.Small, numeric = it.numeric, caption = it.caption) }
+            }
         }
     }
 }
 
+// ── 读取 ──
+
+/** 三格读数卡一直在（没读到时写「—」）；读到标签后，UID、记录和芯片体检在下面展开。 */
 @Composable
-private fun ReadContent(read: ReadOutcome?) {
-    val colors = ToolboxTheme.colors
-    val typography = ToolboxTheme.typography
-    val motion = ToolboxTheme.motion
+private fun ReadSection(read: ReadOutcome?) {
+    val current = read as? ReadOutcome.Read
+    val facts = current?.facts
     val missing = stringResource(R.string.value_missing)
-    when (read) {
-        null -> ControlCard(title = stringResource(R.string.nfc_read_title)) {
-            Text(stringResource(R.string.nfc_read_empty), style = typography.note, color = colors.inkSecondary)
+    Column {
+        ReadingCardRow {
+            ReadingCard(
+                stringResource(R.string.nfc_key_capacity),
+                (facts?.capacity ?: facts?.classic?.sizeBytes)?.let { stringResource(R.string.nfc_bytes, it) } ?: missing,
+                size = ReadingCardSize.Small,
+            )
+            ReadingCard(
+                stringResource(R.string.nfc_key_used),
+                facts?.usedBytes?.let { stringResource(R.string.nfc_bytes, it) } ?: missing,
+                size = ReadingCardSize.Small,
+            )
+            val writable = facts?.writable
+            ReadingCard(
+                stringResource(R.string.nfc_key_writable),
+                if (writable == null) missing else stringResource(if (writable) R.string.nfc_writable_yes else R.string.nfc_writable_no),
+                size = ReadingCardSize.Small,
+                numeric = writable == null,
+            )
         }
-        ReadOutcome.Failed -> ControlCard(title = stringResource(R.string.nfc_read_title)) {
-            Text(stringResource(R.string.nfc_read_failed), style = typography.note, color = colors.ink)
+        // 收起的过渡期间 read 已经换了，画最后一次读到的
+        val shown = rememberLastNonNull(current)
+        ExpandingBelow(visible = current != null, gap = ToolboxDimens.SectionGapCompact) {
+            shown?.let { ReadDetails(it) }
         }
-        is ReadOutcome.Read -> {
-            val f = read.facts
+    }
+}
+
+/** 读到的标签：UID 和技术、NDEF 记录、没读完的提示，芯片体检做完后接在最后。 */
+@Composable
+private fun ReadDetails(read: ReadOutcome.Read) {
+    val f = read.facts
+    val missing = stringResource(R.string.value_missing)
+    Column {
+        Column(verticalArrangement = Arrangement.spacedBy(ToolboxDimens.SectionGapCompact)) {
             val rows = buildList {
-                add(stringResource(R.string.nfc_key_type) to f.typeLabel)
                 add(stringResource(R.string.nfc_key_uid) to f.uid.ifEmpty { missing })
                 add(stringResource(R.string.nfc_key_techs) to f.techs.joinToString("\u00A0· ").ifEmpty { missing })
                 f.atqaSak?.let { add(stringResource(R.string.nfc_key_atqa_sak) to it) }
                 f.classic?.let { add(stringResource(R.string.nfc_key_storage) to classicText(it)) }
-                f.versionHex?.let { add(stringResource(R.string.nfc_key_version) to it) }
-                f.maxTransceive?.let { add(stringResource(R.string.nfc_key_max_transceive) to stringResource(R.string.nfc_bytes, it)) }
                 add(stringResource(R.string.nfc_key_ndef) to (f.ndefType ?: stringResource(R.string.nfc_ndef_none)))
-                if (f.ndefType != null) {
-                    add(stringResource(R.string.nfc_key_capacity) to (f.capacity?.let { stringResource(R.string.nfc_bytes, it) } ?: missing))
-                    add(stringResource(R.string.nfc_key_used) to (f.usedBytes?.let { stringResource(R.string.nfc_bytes, it) } ?: missing))
-                    f.writable?.let {
-                        add(stringResource(R.string.nfc_key_writable) to stringResource(if (it) R.string.nfc_writable_yes else R.string.nfc_writable_no))
-                    }
-                    f.canLock?.let {
-                        add(stringResource(R.string.nfc_key_lockable) to stringResource(if (it) R.string.nfc_yes else R.string.nfc_no))
-                    }
-                }
             }
-            FieldCard(stringResource(R.string.nfc_read_title), rows)
-            // 芯片体检比摘要晚到：做完后在记录卡片下面展开（块间距放在展开的那一块里）
-            Column {
-                RecordsCard(f)
-                val chip = rememberLastNonNull(read.chip)
-                AnimatedVisibility(visible = read.chip != null, enter = motion.expandEnter(), exit = motion.collapseExit()) {
-                    chip?.let { ChipCards(it, Modifier.padding(top = ToolboxDimens.SectionGapCompact)) }
-                }
-            }
-            if (f.hasIsoDep) NoteBar(text = stringResource(R.string.nfc_isodep_hint), label = stringResource(R.string.ui_note_usage))
+            FieldCard(title = null, rows = rows, description = stringResource(R.string.nfc_read_title))
+            RecordsCard(f)
+            if (f.ndefIncomplete) NoteBar(text = stringResource(R.string.nfc_records_incomplete), tone = NoteTone.Caution)
+        }
+        // 芯片体检比摘要晚到：做完后在下面展开（块间距放在展开的那一块里）
+        val chip = rememberLastNonNull(read.chip)
+        ExpandingBelow(visible = read.chip != null, gap = ToolboxDimens.SectionGapCompact) {
+            chip?.let { ChipCards(it) }
         }
     }
 }
@@ -444,26 +534,15 @@ private fun ReadContent(read: ReadOutcome?) {
 private fun classicText(info: MifareClassicInfo): String =
     stringResource(R.string.nfc_storage_value, info.sectorCount, info.blockCount, info.sizeBytes)
 
+/** NDEF 记录：一条一段，行头是「记录 1 · 网址」。标签上没有记录时整张卡不画。 */
 @Composable
 private fun RecordsCard(f: TagFacts) {
-    val colors = ToolboxTheme.colors
-    val typography = ToolboxTheme.typography
     val records = f.records
-    val count = records?.size?.takeIf { it > 0 }
-    val trailing: (@Composable () -> Unit)? = if (count == null) {
-        null
-    } else {
-        { Text(stringResource(R.string.nfc_records_count, count), style = typography.label, color = colors.inkSecondary) }
-    }
-    ControlCard(title = stringResource(R.string.nfc_records_title), trailing = trailing) {
-        when {
-            f.ndefIncomplete -> Text(stringResource(R.string.nfc_records_incomplete), style = typography.note, color = colors.ink)
-            records == null -> Text(stringResource(R.string.nfc_not_ndef_note), style = typography.note, color = colors.inkSecondary)
-            records.isEmpty() -> Text(stringResource(R.string.nfc_records_empty), style = typography.note, color = colors.inkSecondary)
-            else -> records.forEachIndexed { index, row ->
-                if (index > 0) Separator()
-                RecordItem(index + 1, row)
-            }
+    if (records.isNullOrEmpty()) return
+    ControlCard(description = stringResource(R.string.nfc_records_title)) {
+        records.forEachIndexed { index, row ->
+            if (index > 0) Separator()
+            RecordItem(index + 1, row)
         }
     }
 }
@@ -501,10 +580,18 @@ private fun RecordItem(number: Int, row: RecordRow) {
     }
 }
 
-/** 白卡片里的「项目名 … 值」列表（设计稿里上次读取的标签、交通卡的字段）。值长了换行，不截断。 */
+/**
+ * 白卡片里的「项目名 … 值」列表（标签的 UID 和技术、交通卡的卡号）。值长了换行，不截断。
+ * [title] 为 null 时没有标题，这时把这张卡是什么传给 [description]，只念给读屏。
+ */
 @Composable
-internal fun FieldCard(title: String, rows: List<Pair<String, String>>, top: (@Composable () -> Unit)? = null) {
-    ControlCard(title = title) {
+internal fun FieldCard(
+    title: String?,
+    rows: List<Pair<String, String>>,
+    top: (@Composable () -> Unit)? = null,
+    description: String? = null,
+) {
+    ControlCard(title = title, description = description) {
         top?.invoke()
         rows.forEachIndexed { index, (k, v) ->
             if (index > 0 || top != null) Separator()
@@ -548,79 +635,85 @@ internal fun Separator() {
 
 // ── 写入 ──
 
+/** 内容大小、上次读到的标签容量两格读数卡 + 内容卡片；没写成的原因在卡片下面展开。 */
 @Composable
 private fun WriteSection(state: NfcUiState, onSelectWriteKind: (WriteKind) -> Unit, onWriteInput: (String) -> Unit) {
     val colors = ToolboxTheme.colors
     val typography = ToolboxTheme.typography
     val motion = ToolboxTheme.motion
+    val missing = stringResource(R.string.value_missing)
+    val draft = state.draft
+    val capacity = state.lastCapacity
+    ReadingCardRow {
+        ReadingCard(
+            stringResource(R.string.nfc_write_size_label),
+            (draft as? WriteDraft.Ready)?.let { stringResource(R.string.nfc_bytes, it.sizeBytes) } ?: missing,
+            size = ReadingCardSize.Small,
+        )
+        ReadingCard(
+            stringResource(R.string.nfc_write_capacity_label),
+            capacity?.let { stringResource(R.string.nfc_bytes, it) } ?: missing,
+            size = ReadingCardSize.Small,
+        )
+    }
     Column {
-        ControlCard(title = stringResource(R.string.nfc_write_title)) {
+        ControlCard(description = stringResource(R.string.nfc_write_title)) {
             OptionGroup(
                 labels = stringArrayResource(R.array.nfc_write_kinds).toList(),
                 selectedIndex = state.writeKind.ordinal,
                 onSelect = { onSelectWriteKind(WriteKind.entries[it]) },
             )
-            key(state.writeKind) {
-                WriteField(
-                    kind = state.writeKind,
-                    initial = if (state.writeKind == WriteKind.TEXT) state.textInput else state.uriInput,
-                    onText = onWriteInput,
-                )
-            }
-            val draft = state.draft
-            val line = when (draft) {
-                WriteDraft.Empty -> stringResource(R.string.nfc_write_empty)
-                WriteDraft.InvalidUri -> stringResource(R.string.nfc_write_invalid_uri)
-                is WriteDraft.Ready -> {
-                    val size = stringResource(R.string.nfc_write_size, draft.sizeBytes)
-                    if (state.writeKind == WriteKind.URI) size + "\n" + stringResource(R.string.nfc_write_uri_target, draft.normalized) else size
-                }
-            }
-            val capacity = state.lastCapacity
-            val over = draft is WriteDraft.Ready && capacity != null && draft.sizeBytes > capacity
-            // 「超出上次那张卡的容量」随输入展开、收起；和上一行的间距放在展开的那一块里，收起到最后不跳
+            // 网址补全后的写法、格式不对、比上次那张标签大：随输入展开、收起；和输入框的间距放在展开的那一块里，收起到最后不跳
             Column {
-                Text(line, style = typography.note, color = if (draft is WriteDraft.InvalidUri) colors.alert else colors.inkSecondary)
-                val shownCapacity = rememberLastNonNull(capacity.takeIf { over })
-                AnimatedVisibility(visible = over, enter = motion.expandEnter(), exit = motion.collapseExit()) {
+                key(state.writeKind) {
+                    WriteField(
+                        kind = state.writeKind,
+                        initial = if (state.writeKind == WriteKind.TEXT) state.textInput else state.uriInput,
+                        onText = onWriteInput,
+                    )
+                }
+                val target = (draft as? WriteDraft.Ready)?.takeIf { state.writeKind == WriteKind.URI }?.normalized
+                val shownTarget = rememberLastNonNull(target)
+                AnimatedVisibility(visible = target != null, enter = motion.expandEnter(), exit = motion.collapseExit()) {
                     Text(
-                        stringResource(R.string.nfc_write_over_capacity, shownCapacity ?: 0),
+                        stringResource(R.string.nfc_write_uri_target, shownTarget.orEmpty()),
                         style = typography.note,
-                        color = colors.alert,
+                        color = colors.inkSecondary,
                         modifier = Modifier.padding(top = 10.dp),
                     )
                 }
+                val over = draft is WriteDraft.Ready && capacity != null && draft.sizeBytes > capacity
+                val problem = when {
+                    draft is WriteDraft.InvalidUri -> stringResource(R.string.nfc_write_invalid_uri)
+                    over -> stringResource(R.string.nfc_write_over_capacity)
+                    else -> null
+                }
+                val shownProblem = rememberLastNonNull(problem)
+                AnimatedVisibility(visible = problem != null, enter = motion.expandEnter(), exit = motion.collapseExit()) {
+                    Text(shownProblem.orEmpty(), style = typography.note, color = colors.alert, modifier = Modifier.padding(top = 10.dp))
+                }
             }
         }
-        // 写入结果：写完一次后在写入卡片下面展开出来（块间距放在展开的那一块里）
-        val shownWrite = rememberLastNonNull(state.write)
-        AnimatedVisibility(visible = state.write != null, enter = motion.expandEnter(), exit = motion.collapseExit()) {
-            Box(Modifier.padding(top = ToolboxDimens.SectionGapCompact)) { shownWrite?.let { WriteResultCard(it) } }
+        // 没写成、没能确认时的原因：写完一次后在卡片下面展开（块间距放在展开的那一块里）；读数区那几个字已经说清的不再重复
+        val note = state.write?.let { writeNote(it) }
+        val shownNote = rememberLastNonNull(note)
+        ExpandingBelow(visible = note != null, gap = ToolboxDimens.SectionGapCompact) {
+            NoteBar(text = shownNote.orEmpty(), tone = NoteTone.Caution)
         }
     }
-    NoteBar(text = stringResource(R.string.nfc_write_overwrite), label = stringResource(R.string.ui_note_caution))
 }
 
+/** 写入结果要多说一句的情况；读数区那几个字已经说清的为 null。 */
 @Composable
-private fun WriteResultCard(outcome: WriteOutcome) {
-    val colors = ToolboxTheme.colors
-    val typography = ToolboxTheme.typography
-    val text = when (val r = outcome.result) {
-        NdefWriteResult.Written -> stringResource(
-            when (outcome.verified) {
-                true -> R.string.nfc_write_ok
-                false -> R.string.nfc_write_ok_mismatch
-                null -> R.string.nfc_write_ok_unverified
-            },
-        )
-        NdefWriteResult.ReadOnly -> stringResource(R.string.nfc_write_readonly)
-        is NdefWriteResult.TooLarge -> stringResource(R.string.nfc_write_too_large, r.needed, r.capacity)
-        NdefWriteResult.NotNdef -> stringResource(R.string.nfc_write_not_ndef)
-        is NdefWriteResult.Failed -> stringResource(R.string.nfc_write_failed, r.reason)
+private fun writeNote(outcome: WriteOutcome): String? = when (val r = outcome.result) {
+    NdefWriteResult.Written -> when (outcome.verified) {
+        true -> null
+        false -> stringResource(R.string.nfc_write_ok_mismatch)
+        null -> stringResource(R.string.nfc_write_ok_unverified)
     }
-    ControlCard(title = stringResource(R.string.nfc_write_result_title)) {
-        Text(text, style = typography.bodyStrong, color = colors.ink)
-    }
+    is NdefWriteResult.TooLarge -> stringResource(R.string.nfc_write_too_large, r.needed, r.capacity)
+    is NdefWriteResult.Failed -> r.reason.takeIf { it.isNotBlank() }
+    NdefWriteResult.ReadOnly, NdefWriteResult.NotNdef -> null
 }
 
 /** 写入内容的输入框：文本可以多行，网址单行、网址键盘。 */
@@ -670,51 +763,25 @@ private fun WriteField(kind: WriteKind, initial: String, onText: (String) -> Uni
 
 // ── 交通卡 ──
 
+/** 等卡、没认出、没连上时读数区那几个字已经说清，下面不画东西；认出了但没读成时写原因；读到的卡逐张画。 */
 @Composable
 private fun TransitSection(transit: TransitOutcome?) {
-    val colors = ToolboxTheme.colors
     val cards = transit?.listedCards()
-    if (transit != null && cards != null) {
-        // 几个应用时顶上加一句：有读成的是一条用法说明；一个都没读成的是读卡结果，和只认出一个、没读成时放法一样
-        transit.listNote()?.let { note ->
-            val text = stringResource(note.text, cards.size)
-            if (note.failure) {
-                TransitMessage(text, colors.ink)
-            } else {
-                NoteBar(text = text, label = stringResource(R.string.ui_note_usage))
-            }
+    if (cards != null) {
+        // 只有一个应用时余额在读数区；几个应用时各写各的
+        cards.forEach { TransitCardView(it, showBalance = cards.size > 1) }
+    } else if (transit is TransitOutcome.Failed) {
+        val text = if (transit.gap.cardRecognised()) {
+            stringResource(
+                R.string.nfc_transit_failed_at,
+                schemeName(transit.scheme),
+                partName(transit.gap.part, transit.scheme),
+                causeText(transit.gap),
+            )
+        } else {
+            stringResource(R.string.nfc_transit_failed_select, schemeName(transit.scheme), causeText(transit.gap))
         }
-        cards.forEach { TransitCardView(it) }
-    } else {
-        val known = stringResource(R.string.nfc_transit_known)
-        val message = when (transit) {
-            null -> stringResource(R.string.nfc_transit_waiting, known)
-            TransitOutcome.NotTransit -> stringResource(R.string.nfc_transit_not_recognized, known)
-            TransitOutcome.NoTech -> stringResource(R.string.nfc_transit_no_tech)
-            TransitOutcome.ConnectFailed -> stringResource(R.string.nfc_transit_connect_failed)
-            is TransitOutcome.Interrupted -> stringResource(R.string.nfc_transit_interrupted)
-            is TransitOutcome.Failed -> if (transit.gap.cardRecognised()) {
-                stringResource(
-                    R.string.nfc_transit_failed_at,
-                    schemeName(transit.scheme),
-                    partName(transit.gap.part, transit.scheme),
-                    causeText(transit.gap),
-                )
-            } else {
-                stringResource(R.string.nfc_transit_failed_select, schemeName(transit.scheme), causeText(transit.gap))
-            }
-            is TransitOutcome.Cards, is TransitOutcome.Unread -> ""
-        }
-        TransitMessage(message, if (transit == null) colors.inkSecondary else colors.ink)
-    }
-    NoteBar(text = stringResource(R.string.nfc_transit_limit), label = stringResource(R.string.ui_note_limit))
-}
-
-/** 标题为「交通卡」、只有一句话的卡片：等着贴卡、没认出、没读成，还有几个应用都没读成时各卡上面那句。 */
-@Composable
-private fun TransitMessage(message: String, color: Color) {
-    ControlCard(title = stringResource(R.string.nfc_transit_title)) {
-        Text(message, style = ToolboxTheme.typography.note, color = color)
+        NoteBar(text = text, tone = NoteTone.Caution)
     }
 }
 
@@ -810,59 +877,59 @@ private fun causeText(gap: TransitGap): String = when (gap.cause) {
     TransitGap.Cause.IMPLAUSIBLE -> stringResource(R.string.nfc_transit_cause_implausible)
 }
 
+/** 值短、放得进一格读数卡的特有行；长的（序列号、带日期的时刻）留在字段卡里按行排。 */
+private fun TransitFactKey.fitsCell(): Boolean = when (this) {
+    TransitFactKey.CITY_CODE, TransitFactKey.LAST_MODE, TransitFactKey.WEEKLY_TRIPS, TransitFactKey.AUTO_TOP_UP, TransitFactKey.BLOCKED -> true
+    TransitFactKey.SERIAL_RAW, TransitFactKey.LAST_TAP -> false
+}
+
+/** 值是数字或代码（走数字字体）的特有行。 */
+private fun TransitFactKey.numericCell(): Boolean = this == TransitFactKey.CITY_CODE || this == TransitFactKey.WEEKLY_TRIPS
+
+/**
+ * 一张卡（一个应用）：行头是卡种的字段卡（卡号、有效期这些长的值）、短的特有行排成读数卡、记录卡，没读到的部分在最后写明原因。
+ * [showBalance] 为 true 时余额写在字段卡第一行（几个应用时）；只有一个应用时余额在读数区。
+ */
 @Composable
-private fun TransitCardView(card: TransitCard) {
-    val colors = ToolboxTheme.colors
-    val typography = ToolboxTheme.typography
+private fun TransitCardView(card: TransitCard, showBalance: Boolean) {
     val missing = stringResource(R.string.value_missing)
     val fields = card.scheme.fields
     val currency = card.scheme.currency
+    // 短的特有行有两格以上才排成读数卡；只有一格时留在字段卡里，不单独占一排
+    val cellFacts = card.facts.filter { it.key.fitsCell() }.takeIf { it.size >= 2 }.orEmpty()
     val rows = buildList {
-        add(stringResource(R.string.nfc_key_scheme) to schemeName(card.scheme))
+        if (showBalance) {
+            val balance = card.balanceMinor?.let { stringResource(R.string.nfc_transit_money, formatMoney(it, currency), unitName(currency)) }
+            add(stringResource(R.string.nfc_transit_balance) to (balance ?: missing))
+        }
         card.fieldRows().forEach { row ->
             when (row) {
                 TransitRow.CardNumber ->
                     add(stringResource(R.string.nfc_key_card_number) to (formatCardNumber(card.cardNumber) ?: missing))
-                is TransitRow.Fact -> add(factName(row.fact.key) to factText(row.fact))
+                is TransitRow.Fact -> if (row.fact !in cellFacts) add(factName(row.fact.key) to factText(row.fact))
                 TransitRow.Validity -> add(stringResource(R.string.nfc_key_valid) to (validityValue(card) ?: missing))
             }
         }
     }
-    // 余额和卡信息的缺口写在字段卡底部；记录的缺口写在记录卡里
-    val fieldGaps = card.gaps.filter { it.part != TransitPart.TRANSACTIONS }
-    val balanceLabel = stringResource(R.string.nfc_transit_balance)
-    val unit = unitName(currency)
-    val balance = card.balanceMinor?.let { formatMoney(it, currency) }
-    val balanceDescription = if (balance != null) "$balanceLabel $balance $unit" else stringResource(R.string.nfc_transit_balance_missing)
-    ControlCard(title = stringResource(R.string.nfc_transit_title)) {
-        Column(Modifier.semantics(mergeDescendants = true) { contentDescription = balanceDescription }) {
-            Text(balanceLabel, style = typography.label, color = colors.inkSecondary)
-            // 没读到时写「—」，版面和读到时一样大
-            HeroReading(value = balance ?: missing, unit = unit, style = typography.readingLarge, unitStyle = typography.unitMedium)
-        }
-        rows.forEach { (k, v) ->
-            Separator()
-            FieldRow(k, v)
-        }
-        if (fieldGaps.isNotEmpty()) {
-            Separator()
-            Text(
-                fieldGaps.map { stringResource(R.string.nfc_transit_gap_field, partName(it.part, card.scheme, card), causeText(it)) }
-                    .joinToString(""),
-                style = typography.note,
-                color = colors.ink,
-            )
+    FieldCard(title = schemeName(card.scheme), rows = rows)
+    ReadingCellRows(cellFacts.map { ReadingCell(factName(it.key), factText(it), numeric = it.key.numericCell()) }, perRow = 2)
+    val hasTransactions = TransitField.TRANSACTIONS in fields
+    if (hasTransactions && card.transactions.isNotEmpty()) {
+        ControlCard(description = stringResource(R.string.nfc_transit_tx_title)) {
+            card.transactions.forEachIndexed { index, tx ->
+                if (index > 0) Separator()
+                TransactionRow(tx, currency)
+            }
         }
     }
-    // 这种卡必须写明的限制：多条合成一段，每条一句
-    if (card.notices.isNotEmpty()) {
-        NoteBar(text = card.notices.map { noticeText(it) }.joinToString(""), label = stringResource(R.string.ui_note_caution))
-    }
-    if (TransitField.TRANSACTIONS !in fields) return
-    ControlCard(title = stringResource(R.string.nfc_transit_tx_title)) {
+    // 没读到的部分和原因：每个缺口一句，合成一段
+    val gapTexts = buildList {
+        card.gaps.filter { it.part != TransitPart.TRANSACTIONS }.forEach {
+            add(stringResource(R.string.nfc_transit_gap_field, partName(it.part, card.scheme, card), causeText(it)))
+        }
         val txGap = card.gaps.firstOrNull { it.part == TransitPart.TRANSACTIONS }
-        if (txGap != null) {
-            Text(
+        if (hasTransactions && txGap != null) {
+            add(
                 when (card.transactionsNote()) {
                     TransitTxNote.SKIPPED -> stringResource(R.string.nfc_transit_gap_tx_skipped)
                     TransitTxNote.UNREAD ->
@@ -870,18 +937,10 @@ private fun TransitCardView(card: TransitCard) {
                     TransitTxNote.PARTIAL, null ->
                         stringResource(R.string.nfc_transit_gap_tx, causeText(txGap), card.transactions.size)
                 },
-                style = typography.note,
-                color = colors.ink,
             )
-            if (card.transactions.isNotEmpty()) Separator()
-        } else if (card.transactions.isEmpty()) {
-            Text(stringResource(R.string.nfc_transit_tx_empty), style = typography.note, color = colors.inkSecondary)
-        }
-        card.transactions.forEachIndexed { index, tx ->
-            if (index > 0) Separator()
-            TransactionRow(tx, currency)
         }
     }
+    if (gapTexts.isNotEmpty()) NoteBar(text = gapTexts.joinToString(""), tone = NoteTone.Caution)
 }
 
 @Composable
@@ -975,6 +1034,10 @@ private fun NfcWaitingPreview() = NfcPreviewFrame(NfcUiState())
 @Composable
 private fun NfcReadPreview() = NfcPreviewFrame(NfcUiState(read = ReadOutcome.Read(tagFacts(previewTag))))
 
+@Preview(name = "读取失败", widthDp = 390, heightDp = 844)
+@Composable
+private fun NfcReadFailedPreview() = NfcPreviewFrame(NfcUiState(read = ReadOutcome.Failed))
+
 @Preview(name = "读取中移开 · 360 dp 大字", widthDp = 360, heightDp = 1000, fontScale = 1.3f)
 @Composable
 private fun NfcIncompletePreview() = NfcPreviewFrame(
@@ -1015,6 +1078,19 @@ private fun NfcWriteTooLargePreview() = NfcPreviewFrame(
         textInput = "一段很长的文字",
         draft = writeDraft(WriteKind.TEXT, "一段很长的文字"),
         write = WriteOutcome(NdefWriteResult.TooLarge(needed = 180, capacity = 137)),
+        lastCapacity = 137,
+    ),
+)
+
+@Preview(name = "写入 · 已写入", widthDp = 390, heightDp = 900)
+@Composable
+private fun NfcWriteDonePreview() = NfcPreviewFrame(
+    NfcUiState(
+        mode = NfcMode.WRITE,
+        textInput = "会议室 3 号门",
+        draft = writeDraft(WriteKind.TEXT, "会议室 3 号门"),
+        write = WriteOutcome(NdefWriteResult.Written, verified = true),
+        lastCapacity = 492,
     ),
 )
 
@@ -1030,7 +1106,11 @@ private val previewTransitCard = TransitCard(
     ),
 )
 
-private fun transitPreviewState(transit: TransitOutcome) = NfcUiState(mode = NfcMode.TRANSIT, transit = transit)
+private fun transitPreviewState(transit: TransitOutcome?) = NfcUiState(mode = NfcMode.TRANSIT, transit = transit)
+
+@Preview(name = "交通卡 · 等待贴卡", widthDp = 390, heightDp = 844)
+@Composable
+private fun NfcTransitWaitingPreview() = NfcPreviewFrame(transitPreviewState(null))
 
 @Preview(name = "交通卡", widthDp = 390, heightDp = 1200)
 @Composable
@@ -1481,7 +1561,7 @@ private fun NfcTransitCepasRefusedPreview() = NfcPreviewFrame(
 
 /**
  * Clipper：卡号是不补零的十进制，有效期只有到期日。行程带机构和进出站代码，充值带充值点代码，按时间混排；
- * 一条行程的票价最高位是 1，不显示金额。每张卡都带提示条。
+ * 一条行程的票价最高位是 1，不显示金额。每张卡都在说明卡里多一行限制。
  */
 private val previewClipperCard = TransitCard(
     scheme = TransitScheme.CLIPPER,
@@ -1536,7 +1616,7 @@ private fun NfcTransitClipperRefusedPreview() = NfcPreviewFrame(
     transitPreviewState(
         TransitOutcome.Cards(
             listOf(
-                // 余额文件要认证：余额写「—」，提示条照样有；有效期那个文件读不到只是不显示，不算缺口
+                // 余额文件要认证：余额写「—」，说明卡里那一行照样有；有效期那个文件读不到只是不显示，不算缺口
                 previewClipperCard.copy(
                     balanceMinor = null,
                     validUntil = null,
