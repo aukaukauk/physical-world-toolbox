@@ -1,9 +1,9 @@
 package dev.toolbox.feature.cellsignal
 
 import dev.toolbox.core.source.cellular.CellConnection
-import dev.toolbox.core.source.cellular.CellDisplayReading
 import dev.toolbox.core.source.cellular.CellFrequencies
 import dev.toolbox.core.source.cellular.CellIdentityInfo
+import dev.toolbox.core.source.cellular.CellMode
 import dev.toolbox.core.source.cellular.CellRat
 import dev.toolbox.core.source.cellular.CellSignal
 import dev.toolbox.core.source.cellular.CellState
@@ -59,7 +59,6 @@ enum class CellRole { SERVING, SECONDARY, NEIGHBOR }
  * @property stable [key] 每次都指同一个小区。按序号生成的键不是（下一秒同一个序号可能是另一个小区），
  *   这种行不做出现的动画，免得把两个小区当成同一个。
  * @property bandwidthKhz 小区带宽（只有 LTE 报告）。
- * @property timingAdvance 时间提前量的原始值（[CellSignal.timingAdvance]）；只有和这个小区有连接时才有。
  */
 data class CellRow(
     val key: String,
@@ -77,7 +76,6 @@ data class CellRow(
     val plmn: String? = null,
     val stable: Boolean = true,
     val bandwidthKhz: Int? = null,
-    val timingAdvance: Int? = null,
 )
 
 /**
@@ -115,7 +113,6 @@ fun cellRow(cell: CellIdentityInfo, key: String): CellRow = CellRow(
     areaCode = cell.areaCode,
     plmn = if (cell.mcc != null && cell.mnc != null) "${cell.mcc}-${cell.mnc}" else null,
     bandwidthKhz = cell.bandwidthKhz,
-    timingAdvance = cell.signal?.timingAdvance,
 )
 
 /**
@@ -258,8 +255,6 @@ fun chartSpan(points: List<SeriesPoint>, base: Span = BASE_SPAN, step: Float = 5
  * @property sims 每张卡一节，按卡槽顺序。
  * @property serving 主读数对应的服务小区（频段、PCI 用它）。
  * @property locationOn 系统定位开关；关着时系统不给小区信息。
- * @property display 状态栏图标背后的类型（不需要权限）；还没收到为 null。
- * @property ta 服务基站的时间提前量（[servingTa]）；没有报告为 null。
  * @property slot 页面上选的卡槽；没选过为 null，看数据卡。
  */
 data class CellSignalUiState(
@@ -270,8 +265,6 @@ data class CellSignalUiState(
     val serving: CellRow? = null,
     val locationOn: Boolean = true,
     val history: List<SeriesPoint> = emptyList(),
-    val display: CellDisplayReading? = null,
-    val ta: TaReading? = null,
     val slot: Int? = null,
 ) {
     val status: CellPageStatus get() = cellPageStatus(present, reading?.state)
@@ -279,21 +272,32 @@ data class CellSignalUiState(
     val bars: Int get() = signalBars(primary)
     val span: Span get() = chartSpan(history)
 
-    /** 「5G 图标背后」那张卡；还在等图标类型时为 null。 */
-    val icon: CellIconReport? get() = cellIconReport(display, reading, sims)
-
     /** 页面现在画的那张卡。 */
     val shown: SimView get() = simView(this)
 }
 
+/** 数据实际走的网络：数据卡按信号本身判断的制式；另一张卡只有服务小区的制式。 */
+sealed interface DataNetwork {
+    data class ByRat(val rat: CellRat) : DataNetwork
+    data class ByMode(val mode: CellMode) : DataNetwork
+}
+
+/** 数据卡那一节：标出的数据卡；没有标出时取第一张。 */
+internal fun dataSim(sims: List<SimSection>): SimSection? = sims.firstOrNull { it.dataSim } ?: sims.firstOrNull()
+
+/**
+ * 聚合的载波个数：服务状态报了各载波的带宽就数它；没报时数这张卡的服务、辅小区。都没有为 null。
+ */
+fun carrierCount(bandwidthsKhz: List<Int>, rows: List<CellRow>): Int? =
+    bandwidthsKhz.size.takeIf { it > 0 } ?: rows.count { it.role != CellRole.NEIGHBOR }.takeIf { it > 0 }
+
 /**
  * 页面上画的一张卡：主读数、信号格和下面的几格。
  *
- * 数据卡的信号变了系统就报，不需要权限；另一张卡的只能从它的服务小区里来（精确位置权限，几秒一次），
- * 系统也不告诉应用它的状态栏图标。
+ * 数据卡的信号变了系统就报，不需要权限；另一张卡的只能从它的服务小区里来（精确位置权限，几秒一次）。
  *
  * @property index 在 [CellSignalUiState.sims] 里的第几张；还没有卡的列表时为 0。
- * @property dataSim 是数据卡：曲线、图标只有它有。
+ * @property dataSim 是数据卡：曲线只有它有。
  * @property network 数据实际走的网络；还不知道为 null。
  * @property carriers 聚合的载波个数。
  */
@@ -304,8 +308,6 @@ data class SimView(
     val signal: CellSignal?,
     val serving: CellRow?,
     val network: DataNetwork?,
-    val ta: TaReading?,
-    val icon: IconKind?,
     val carriers: Int?,
 ) {
     val bars: Int get() = signalBars(signal)
@@ -324,9 +326,7 @@ fun simView(state: CellSignalUiState): SimView {
             signal = state.primary,
             serving = state.serving,
             network = state.reading?.mode?.takeIf { state.status == CellPageStatus.LIVE }?.let(DataNetwork::ByMode),
-            ta = state.ta,
-            icon = state.icon?.icon,
-            carriers = state.icon?.carriers?.count,
+            carriers = carrierCount(state.reading?.cellBandwidthsKhz.orEmpty(), data?.rows.orEmpty()),
         )
     }
     val row = servingRow(listOf(sim), null)
@@ -339,12 +339,10 @@ fun simView(state: CellSignalUiState): SimView {
             sim.received -> CellPageStatus.NO_SERVICE
             else -> CellPageStatus.WAITING
         },
-        signal = row?.let { CellSignal(it.rat, it.power, it.quality, it.sinr, it.timingAdvance) },
+        signal = row?.let { CellSignal(it.rat, it.power, it.quality, it.sinr) },
         serving = row,
         network = row?.let { DataNetwork.ByRat(it.rat) },
-        ta = servingTa(null, row, null),
-        icon = null,
-        carriers = carrierSummary(emptyList(), sim.rows)?.count,
+        carriers = carrierCount(emptyList(), sim.rows),
     )
 }
 
@@ -353,8 +351,6 @@ fun buildCellState(
     reading: CellularReading?,
     cells: SimCellsSnapshot?,
     history: List<SeriesPoint>,
-    display: CellDisplayReading? = null,
-    nowNanos: Long? = null,
     slot: Int? = null,
 ): CellSignalUiState {
     val sims = cells?.sims.orEmpty().map(::simSection)
@@ -367,8 +363,6 @@ fun buildCellState(
         serving = serving,
         locationOn = cells?.locationOn ?: true,
         history = history,
-        display = display,
-        ta = servingTa(reading, serving, nowNanos),
         slot = slot,
     )
 }

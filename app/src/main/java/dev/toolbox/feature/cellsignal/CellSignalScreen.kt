@@ -45,8 +45,6 @@ import dev.toolbox.core.permission.rememberPermissionGate
 import dev.toolbox.core.record.RecorderState
 import dev.toolbox.core.record.StopRecordingWhenHidden
 import dev.toolbox.core.source.cellular.CellConnection
-import dev.toolbox.core.source.cellular.CellDisplayReading
-import dev.toolbox.core.source.cellular.CellDisplayUnavailable
 import dev.toolbox.core.source.cellular.CellFrequencies
 import dev.toolbox.core.source.cellular.CellIdentityInfo
 import dev.toolbox.core.source.cellular.CellMode
@@ -111,7 +109,7 @@ fun CellSignalRoute(nav: AppNavigator) {
 }
 
 /**
- * 蜂窝信号页面（无状态）：信号强度和五格信号、双卡时切换看哪一张、三排小块、最近 60 秒曲线、
+ * 蜂窝信号页面（无状态）：信号强度和五格信号、双卡时切换看哪一张、四个小块、最近 60 秒曲线、
  * 这张卡的服务小区和邻区。说明、参照和限制都在说明卡里。
  *
  * 信号强度不需要权限；小区列表要精确位置权限，没有时列表的位置换成权限提示。
@@ -168,8 +166,7 @@ fun CellSignalScreen(
                     InfoSheetRow(stringResource(R.string.ui_info_error), stringResource(R.string.cellsignal_info_error)),
                     InfoSheetRow(stringResource(R.string.ui_info_failure), stringResource(R.string.cellsignal_info_failure)),
                     InfoSheetRow(stringResource(R.string.ui_note_limit), stringResource(R.string.cellsignal_note_neighbors)),
-                    InfoSheetRow(stringResource(R.string.cellsignal_icon_info_title), stringResource(R.string.cellsignal_icon_info)),
-                    InfoSheetRow(stringResource(R.string.cellsignal_ta_info_title), stringResource(R.string.cellsignal_ta_info)),
+                    InfoSheetRow(stringResource(R.string.cellsignal_carriers_info_title), stringResource(R.string.cellsignal_carriers_info)),
                     InfoSheetRow(stringResource(R.string.cellsignal_info_record_title), stringResource(R.string.cellsignal_info_record)),
                 ),
             )
@@ -289,7 +286,7 @@ private const val BAR_COUNT = 5
 /** 最矮的一格占最高的多少。 */
 private const val BAR_LOWEST = 0.26f
 
-/** 三排小块：网络和频段、离基站的距离；信噪比、状态栏图标；质量、聚合载波。 */
+/** 四个小块：网络和频段、聚合载波；信噪比、质量。 */
 @Composable
 private fun Tiles(view: SimView) {
     val db = stringResource(R.string.cellsignal_unit_db)
@@ -299,27 +296,15 @@ private fun Tiles(view: SimView) {
             view.network?.let { networkText(it) },
             view.serving?.band,
         )
-        val distance = view.ta?.hero
         ReadingTile(
-            stringResource(R.string.cellsignal_ta_tile),
-            distance?.let { if (it.below) stringResource(R.string.cellsignal_ta_below, it.text.number) else it.text.number },
-            distance?.let { stringResource(unitText(it.text.unit)) },
+            stringResource(R.string.cellsignal_tile_carriers),
+            view.carriers?.toString(),
+            stringResource(R.string.cellsignal_unit_count),
         )
     }
     ReadingCardRow {
         ReadingTile(stringResource(R.string.cellsignal_tile_sinr), view.signal?.sinr?.let(::signed), db)
-        val icon = view.icon?.let(::iconKindLabel)?.let { stringResource(it) }
-        // 「Wi-Fi 通话」带汉字，按文字排
-        val word = view.icon == IconKind.WIFI_CALLING
-        ReadingTile(stringResource(R.string.cellsignal_icon_row_icon), icon.takeUnless { word }, null, sentence = icon.takeIf { word })
-    }
-    ReadingCardRow {
         ReadingTile(stringResource(R.string.cellsignal_tile_quality), view.signal?.quality?.let(::signed), db)
-        ReadingTile(
-            stringResource(R.string.cellsignal_icon_row_carriers),
-            view.carriers?.toString(),
-            stringResource(R.string.cellsignal_unit_count),
-        )
     }
 }
 
@@ -461,12 +446,6 @@ internal fun areaLabel(rat: CellRat): Int = when (rat) {
     else -> R.string.cellsignal_label_lac
 }
 
-@StringRes
-private fun unitText(unit: TaDistanceUnit): Int = when (unit) {
-    TaDistanceUnit.METER -> R.string.cellsignal_ta_unit_m
-    TaDistanceUnit.KILOMETER -> R.string.cellsignal_ta_unit_km
-}
-
 /** 没有读数的原因，写在主读数的位置上；不是这种情况为 null。 */
 @StringRes
 private fun statusTitle(status: CellPageStatus): Int? = when (status) {
@@ -499,7 +478,7 @@ private val previewCells = SimCellsSnapshot(
                 CellIdentityInfo(
                     CellRat.LTE, registered = true, bands = listOf(3), pci = 214, channel = 1300, bandwidthKhz = 20_000,
                     cellId = 123_456_789L, areaCode = 21_514, mcc = "460", mnc = "00",
-                    signal = CellSignal(CellRat.LTE, -97, -11, 14, timingAdvance = 12), connection = CellConnection.PRIMARY,
+                    signal = CellSignal(CellRat.LTE, -97, -11, 14), connection = CellConnection.PRIMARY,
                 ),
                 CellIdentityInfo(CellRat.LTE, registered = false, pci = 87, channel = 1300, signal = CellSignal(CellRat.LTE, -101, -14)),
                 CellIdentityInfo(CellRat.LTE, registered = false, pci = 302, channel = 100, signal = CellSignal(CellRat.LTE, -106, -16)),
@@ -525,16 +504,14 @@ private val previewCells = SimCellsSnapshot(
     timestampNanos = 60 * SEC,
 )
 
-private val previewDisplay = CellDisplayReading(networkType = 13, overrideType = 0, timestampNanos = 60 * SEC)
-
-/** 5G NSA：图标是 5G，信号里有 LTE 和 NR 两路，服务状态报了三个载波。 */
+/** 5G NSA：信号里有 LTE 和 NR 两路，服务状态报了三个载波。 */
 private val previewNsaReading = CellularReading(
     state = CellState.IN_SERVICE,
     mode = CellMode.NR_NSA,
-    primary = CellSignal(CellRat.LTE, power = -97, quality = -11, sinr = 14, cqi = 11),
+    primary = CellSignal(CellRat.LTE, power = -97, quality = -11, sinr = 14),
     slotIndex = 0,
     timestampNanos = 60 * SEC,
-    signals = listOf(CellSignal(CellRat.LTE, -97, -11, 14, cqi = 11), CellSignal(CellRat.NR, -88, -10, 20, timingAdvance = 37)),
+    signals = listOf(CellSignal(CellRat.LTE, -97, -11, 14), CellSignal(CellRat.NR, -88, -10, 20)),
     cellBandwidthsKhz = listOf(20_000, 20_000, 20_000),
 )
 
@@ -557,48 +534,30 @@ private fun CellPreview(
 
 @Preview(name = "蜂窝信号 · 双卡", widthDp = 390, heightDp = 1500)
 @Composable
-private fun CellDualSimPreview() = CellPreview(buildCellState(true, previewReading, previewCells, previewHistory, previewDisplay))
+private fun CellDualSimPreview() = CellPreview(buildCellState(true, previewReading, previewCells, previewHistory))
 
 @Preview(name = "蜂窝信号 · 看另一张卡", widthDp = 390, heightDp = 1500)
 @Composable
-private fun CellOtherSimPreview() = CellPreview(buildCellState(true, previewReading, previewCells, previewHistory, previewDisplay, slot = 1))
+private fun CellOtherSimPreview() = CellPreview(buildCellState(true, previewReading, previewCells, previewHistory, slot = 1))
 
 @Preview(name = "蜂窝信号 · 5G NSA", widthDp = 390, heightDp = 1500)
 @Composable
-private fun CellNsaPreview() = CellPreview(
-    buildCellState(true, previewNsaReading, previewCells, previewHistory, CellDisplayReading(13, 3, timestampNanos = 60 * SEC)),
-)
+private fun CellNsaPreview() = CellPreview(buildCellState(true, previewNsaReading, previewCells, previewHistory))
 
-@Preview(name = "蜂窝信号 · 图标 5G 但没有 5G 载波", widthDp = 390, heightDp = 1500)
-@Composable
-private fun CellNsaIdlePreview() = CellPreview(
-    buildCellState(true, previewReading, previewCells, previewHistory, CellDisplayReading(13, 3, timestampNanos = 60 * SEC)),
-)
-
-@Preview(name = "蜂窝信号 · 系统太旧拿不到图标类型", widthDp = 390, heightDp = 1500)
-@Composable
-private fun CellOldOsPreview() = CellPreview(
-    buildCellState(
-        true, previewNsaReading, null, previewHistory,
-        CellDisplayReading(unavailable = CellDisplayUnavailable.OS_TOO_OLD, timestampNanos = 60 * SEC),
-    ),
-    PermissionUiState(AppPermission.LOCATION_PRECISE, PermissionStatus.NotRequested),
-)
-
-/** 5G SA：只有 5G 一路的 TA 原始值，换算不出距离。 */
+/** 5G SA：只有 5G 一路。 */
 private val previewSaReading = CellularReading(
     state = CellState.IN_SERVICE,
     mode = CellMode.NR_SA,
     primary = CellSignal(CellRat.NR, power = -88, quality = -10, sinr = 20),
     slotIndex = 0,
     timestampNanos = 60 * SEC,
-    signals = listOf(CellSignal(CellRat.NR, -88, -10, 20, timingAdvance = 37)),
+    signals = listOf(CellSignal(CellRat.NR, -88, -10, 20)),
 )
 
 @Preview(name = "蜂窝信号 · 5G SA", widthDp = 390, heightDp = 1500)
 @Composable
-private fun CellSaTaPreview() = CellPreview(
-    buildCellState(true, previewSaReading, null, previewHistory, CellDisplayReading(20, 0, timestampNanos = 60 * SEC)),
+private fun CellSaPreview() = CellPreview(
+    buildCellState(true, previewSaReading, null, previewHistory),
     PermissionUiState(AppPermission.LOCATION_PRECISE, PermissionStatus.NotRequested),
 )
 
@@ -623,7 +582,7 @@ private fun CellWaitingPreview() = CellPreview(CellSignalUiState())
 @Preview(name = "蜂窝信号 · 定位关着", widthDp = 390, heightDp = 1200)
 @Composable
 private fun CellLocationOffPreview() = CellPreview(
-    buildCellState(true, previewReading, previewCells.copy(sims = emptyList(), locationOn = false), previewHistory, previewDisplay),
+    buildCellState(true, previewReading, previewCells.copy(sims = emptyList(), locationOn = false), previewHistory),
 )
 
 @Preview(name = "蜂窝信号 · 无服务", widthDp = 390, heightDp = 844)
