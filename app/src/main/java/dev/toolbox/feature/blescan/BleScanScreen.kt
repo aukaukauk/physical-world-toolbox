@@ -14,9 +14,8 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.snap
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
-import androidx.compose.foundation.relocation.BringIntoViewRequester
-import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -28,7 +27,8 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.input.TextFieldLineLimits
@@ -60,8 +60,6 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
-import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
@@ -91,26 +89,30 @@ import dev.toolbox.ui.color
 import dev.toolbox.ui.components.ChartLines
 import dev.toolbox.ui.components.ChartRange
 import dev.toolbox.ui.components.ControlCard
+import dev.toolbox.ui.components.GraphicPanel
 import dev.toolbox.ui.components.HeroReading
 import dev.toolbox.ui.components.InfoSheet
 import dev.toolbox.ui.components.InfoSheetRow
 import dev.toolbox.ui.components.InstrumentPanel
 import dev.toolbox.ui.components.MotionRow
+import dev.toolbox.ui.components.NoteBar
 import dev.toolbox.ui.components.NumericText
 import dev.toolbox.ui.components.OptionGroup
 import dev.toolbox.ui.components.PrimaryActionButton
-import dev.toolbox.ui.components.ReadingCard
 import dev.toolbox.ui.components.ReadingCardRow
-import dev.toolbox.ui.components.ReadingCardSize
+import dev.toolbox.ui.components.ReadingTile
 import dev.toolbox.ui.components.ScrollingOptionGroup
 import dev.toolbox.ui.components.SecondaryActionButton
+import dev.toolbox.ui.components.SheetButton
+import dev.toolbox.ui.components.SignalList
+import dev.toolbox.ui.components.SignalRow
 import dev.toolbox.ui.components.SwapPane
 import dev.toolbox.ui.components.Tag
 import dev.toolbox.ui.components.TimeSeriesBuffer
 import dev.toolbox.ui.components.TimeSeriesChart
 import dev.toolbox.ui.components.ToolActionRow
 import dev.toolbox.ui.components.ToolScaffold
-import dev.toolbox.ui.components.pressable
+import dev.toolbox.ui.components.ToolSheet
 import dev.toolbox.ui.components.rememberLastNonNull
 import dev.toolbox.ui.components.rememberRowMotion
 import dev.toolbox.ui.theme.ToolboxDimens
@@ -184,8 +186,9 @@ private fun openBluetoothSettings(context: Context) {
 /**
  * 蓝牙扫描页面（无状态）。
  *
- * 列表模式：主读数区只有台数；下面一排小读数卡（最强、可连接、用时）、搜索 / 排序 / 筛选、设备表（点一行进详情）。
- * 详情模式：主读数区是这台设备的信号和它是谁；下面是认出来的读数、最近 60 秒的信号、几格广播参数、
+ * 列表模式：主读数区是台数和每台一根的信号柱；下面是种类、设备表（点一行进详情）。搜索、排序、信号门槛这些不常用的
+ * 收在「筛选」卡片里。
+ * 详情模式：主读数区是这台设备的信号和它是谁；下面是认出来的读数、最近 60 秒的信号、四格广播参数、
  * 去蓝牙寻物的按钮、厂商数据、服务。顶栏返回和系统返回键先回到列表。
  * 没有权限时读数区换成权限提示；蓝牙关着时说一句原因、给「打开蓝牙设置」。设备的完整地址不上屏，只显示末两段。
  * 页面上不放状态角标和说明条：扫描开没开看底部按钮，参照和限制在说明卡里。
@@ -197,9 +200,11 @@ fun BleScanScreen(
     actions: BleScanActions,
 ) {
     var showInfo by rememberSaveable { mutableStateOf(false) }
+    var showFilter by rememberSaveable { mutableStateOf(false) }
     val category = Category.WIRELESS.color
     val colors = ToolboxTheme.colors
     val ready = state.present && permission.isReady
+    val body = bodyKind(state, permission)
     ToolScaffold(
         title = stringResource(R.string.tool_ble_scan),
         onBack = actions.onBack,
@@ -214,16 +219,26 @@ fun BleScanScreen(
                         text = stringResource(if (state.running) R.string.blescan_stop else R.string.blescan_resume),
                         onClick = actions.onToggleRunning,
                         modifier = Modifier.fillMaxWidth(),
-                        active = !state.running,
+                        active = state.running && ready,
                         activeContainerColor = category.container,
                         activeContentColor = colors.ink,
                         enabled = ready && state.canToggle,
                     )
                 },
-                secondary = { SecondaryActionButton(stringResource(R.string.blescan_raw), onClick = actions.onRawData) },
+                secondary = {
+                    if (body == BodyKind.LIST) {
+                        SecondaryActionButton(
+                            stringResource(if (state.filter.narrowed) R.string.blescan_filtered else R.string.blescan_filter),
+                            onClick = { showFilter = true },
+                        )
+                    } else {
+                        SecondaryActionButton(stringResource(R.string.blescan_raw), onClick = actions.onRawData)
+                    }
+                },
             )
         },
         overlay = {
+            FilterSheet(visible = showFilter && body == BodyKind.LIST, state = state, actions = actions, onDismiss = { showFilter = false })
             InfoSheet(
                 visible = showInfo,
                 onDismiss = { showInfo = false },
@@ -250,7 +265,7 @@ fun BleScanScreen(
         var returnTo by remember { mutableStateOf<String?>(null) }
         LaunchedEffect(detail?.device?.address) { detail?.device?.address?.let { returnTo = it } }
         AnimatedContent(
-            targetState = bodyKind(state, permission),
+            targetState = body,
             transitionSpec = {
                 when {
                     initialState == BodyKind.LIST && targetState == BodyKind.DETAIL -> drill(motion, forward = true)
@@ -340,8 +355,7 @@ private fun MessagePanel(text: String, action: (@Composable () -> Unit)? = null)
 @Composable
 private fun ListContent(state: BleScanUiState, actions: BleScanActions, returnTo: String?, onReturned: () -> Unit) {
     CountPanel(state)
-    SummaryCards(state)
-    FilterCard(state, actions)
+    KindRow(state, actions)
     DeviceCard(state, actions.onSelect, returnTo)
     // 行在第一次组合时记下要不要滚进视野；之后清掉，那台设备以后消失又出现时不会再滚
     val latest by rememberUpdatedState(onReturned)
@@ -351,95 +365,112 @@ private fun ListContent(state: BleScanUiState, actions: BleScanActions, returnTo
     }
 }
 
-/** 扫描出过结果（正在扫，或者停下来了）：台数、最强这些才有数；刚开始、稍等、没能开始时是「—」。 */
+/** 扫描出过结果（正在扫，或者停下来了）：才有台数；刚开始、稍等、没能开始时没有。 */
 private fun hasCount(state: BleScanUiState): Boolean = state.scan == BleScanState.SCANNING || !state.running
 
-/** 主读数区：只有附近的台数。 */
+/** 主读数区：附近的台数（选了种类、筛选过时是符合的台数），下面一台一根柱子，最强的在左。 */
 @Composable
 private fun CountPanel(state: BleScanUiState) {
-    val category = Category.WIRELESS.color
-    InstrumentPanel(containerColor = category.container) {
-        val count = if (hasCount(state)) state.total.toString() else stringResource(R.string.value_missing)
-        val description = stringResource(R.string.blescan_count_description, count)
-        HeroReading(
-            value = count,
-            unit = stringResource(R.string.blescan_unit_devices),
-            style = ToolboxTheme.typography.readingPanel,
-            modifier = Modifier.clearAndSetSemantics { contentDescription = description },
-        )
+    val count = if (hasCount(state)) state.matched.toString() else null
+    GraphicPanel(
+        containerColor = Category.WIRELESS.color.container,
+        value = count,
+        unit = stringResource(R.string.blescan_unit_devices),
+        description = stringResource(R.string.blescan_count_description, count ?: stringResource(R.string.value_missing)),
+    ) { SignalColumns(state.levels) }
+}
+
+/** 一排信号柱：[levels] 从强到弱。底槽固定 [BLE_COLUMNS] 根，设备来来去去时只有柱子升降，只重画。 */
+@Composable
+private fun SignalColumns(levels: List<Int>) {
+    val ink = ToolboxTheme.colors.ink
+    val track = ToolboxTheme.colors.card.copy(alpha = 0.4f)
+    val settle = ToolboxTheme.motion.readingSettle<Float>()
+    val heights = List(BLE_COLUMNS) { i ->
+        animateFloatAsState(levels.getOrNull(i)?.let(::signalFraction) ?: 0f, settle, label = "ble-column")
+    }
+    Canvas(Modifier.fillMaxWidth().height(172.dp)) {
+        val margin = ToolboxDimens.PanelPadding.toPx()
+        val gap = 7.dp.toPx()
+        val w = (size.width - 2 * margin - (BLE_COLUMNS - 1) * gap) / BLE_COLUMNS
+        val full = size.height - margin
+        val radius = CornerRadius(w / 2)
+        heights.forEachIndexed { i, height ->
+            val x = margin + i * (w + gap)
+            drawRoundRect(track, Offset(x, 0f), Size(w, full), radius)
+            // 很弱的也画成一个圆点；设备走了就缩回去
+            val fraction = height.value
+            if (fraction > 0f) {
+                val h = minOf(w + (full - w) * fraction, full)
+                drawRoundRect(ink, Offset(x, full - h), Size(w, h), radius, alpha = (fraction / COLUMN_FADE).coerceAtMost(1f))
+            }
+        }
     }
 }
 
-/** 台数下面的一排：最强信号、可连接的台数、已经扫了多久。 */
-@Composable
-private fun SummaryCards(state: BleScanUiState) {
-    val missing = stringResource(R.string.value_missing)
-    val counted = hasCount(state)
-    ReadingCardRow {
-        ReadingCard(
-            label = stringResource(R.string.blescan_card_strongest),
-            value = state.strongestDbm?.takeIf { counted }?.let { stringResource(R.string.blescan_dbm, signed(it)) } ?: missing,
-            size = ReadingCardSize.Small,
-        )
-        ReadingCard(
-            label = stringResource(R.string.blescan_card_connectable),
-            value = if (counted) stringResource(R.string.blescan_devices_value, state.connectable) else missing,
-            size = ReadingCardSize.Small,
-        )
-        ReadingCard(
-            label = stringResource(R.string.blescan_card_elapsed),
-            value = if (counted) elapsedText(state.scannedSeconds) else missing,
-            size = ReadingCardSize.Small,
-        )
-    }
-}
+/** 柱子矮到这个比例以下时渐渐透明：最弱的设备是 0.04，仍然是实的。 */
+private const val COLUMN_FADE = 0.04f
 
 /** 秒数写成「分:秒」（「1:05」）。 */
 private fun elapsedText(seconds: Int): String = String.format(Locale.ROOT, "%d:%02d", seconds / 60, seconds % 60)
 
-/** 搜索、排序、信号门槛、只看可连接、种类。各组不写标题，选项自己说得清；组名只念给读屏。 */
+/** 看哪一种设备。 */
 @Composable
-private fun FilterCard(state: BleScanUiState, actions: BleScanActions) {
+private fun KindRow(state: BleScanUiState, actions: BleScanActions) {
+    Described(stringResource(R.string.blescan_tr_group_label)) {
+        ScrollingOptionGroup(
+            labels = BLE_KIND_GROUPS.map { stringResource(groupRes(it) ?: R.string.blescan_tr_group_all) },
+            selectedIndex = BLE_KIND_GROUPS.indexOf(state.filter.group).coerceAtLeast(0),
+            onSelect = { actions.onGroup(BLE_KIND_GROUPS[it]) },
+            modifier = Modifier.fillMaxWidth(),
+        )
+    }
+}
+
+/** 「筛选」卡片：搜索、排序、信号门槛、只看可连接，和原始数据的入口。选项自己说得清，组名只念给读屏。 */
+@Composable
+private fun FilterSheet(visible: Boolean, state: BleScanUiState, actions: BleScanActions, onDismiss: () -> Unit) {
     val filter = state.filter
-    ControlCard(description = stringResource(R.string.blescan_filter_title)) {
-        SearchField(filter.query, actions.onQuery)
-        Described(stringResource(R.string.blescan_sort_label)) {
-            OptionGroup(
-                labels = listOf(
-                    stringResource(R.string.blescan_sort_signal),
-                    stringResource(R.string.blescan_sort_name),
-                    stringResource(R.string.blescan_sort_recent),
-                ),
-                selectedIndex = state.sort.ordinal,
-                onSelect = { actions.onSort(BleSort.entries[it]) },
-                modifier = Modifier.fillMaxWidth(),
-            )
+    val accent = Category.WIRELESS.color.container
+    ToolSheet(
+        visible = visible,
+        onDismiss = onDismiss,
+        accentColor = accent,
+        title = stringResource(R.string.blescan_filter),
+        closeContentDescription = stringResource(R.string.blescan_close_filter),
+    ) {
+        ControlCard {
+            SearchField(filter.query, actions.onQuery)
+            Described(stringResource(R.string.blescan_sort_label)) {
+                OptionGroup(
+                    labels = listOf(
+                        stringResource(R.string.blescan_sort_signal),
+                        stringResource(R.string.blescan_sort_name),
+                        stringResource(R.string.blescan_sort_recent),
+                    ),
+                    selectedIndex = state.sort.ordinal,
+                    onSelect = { actions.onSort(BleSort.entries[it]) },
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
+            Described(stringResource(R.string.blescan_signal_label)) {
+                OptionGroup(
+                    labels = BLE_SIGNAL_THRESHOLDS.map { t -> if (t == null) stringResource(R.string.blescan_signal_any) else signed(t) },
+                    selectedIndex = BLE_SIGNAL_THRESHOLDS.indexOf(filter.minRssiDbm).coerceAtLeast(0),
+                    onSelect = { actions.onMinRssi(BLE_SIGNAL_THRESHOLDS[it]) },
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
+            Described(stringResource(R.string.blescan_type_label)) {
+                OptionGroup(
+                    labels = listOf(stringResource(R.string.blescan_all), stringResource(R.string.blescan_connectable_only)),
+                    selectedIndex = if (filter.connectableOnly) 1 else 0,
+                    onSelect = { actions.onConnectableOnly(it == 1) },
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
         }
-        Described(stringResource(R.string.blescan_signal_label)) {
-            OptionGroup(
-                labels = BLE_SIGNAL_THRESHOLDS.map { t -> if (t == null) stringResource(R.string.blescan_signal_any) else signed(t) },
-                selectedIndex = BLE_SIGNAL_THRESHOLDS.indexOf(filter.minRssiDbm).coerceAtLeast(0),
-                onSelect = { actions.onMinRssi(BLE_SIGNAL_THRESHOLDS[it]) },
-                modifier = Modifier.fillMaxWidth(),
-            )
-        }
-        Described(stringResource(R.string.blescan_type_label)) {
-            OptionGroup(
-                labels = listOf(stringResource(R.string.blescan_all), stringResource(R.string.blescan_connectable_only)),
-                selectedIndex = if (filter.connectableOnly) 1 else 0,
-                onSelect = { actions.onConnectableOnly(it == 1) },
-                modifier = Modifier.fillMaxWidth(),
-            )
-        }
-        // 四五档放不下一排等宽格子，用按文字宽度排、能横向滚动的那种
-        Described(stringResource(R.string.blescan_tr_group_label)) {
-            ScrollingOptionGroup(
-                labels = BLE_KIND_GROUPS.map { stringResource(groupRes(it) ?: R.string.blescan_tr_group_all) },
-                selectedIndex = BLE_KIND_GROUPS.indexOf(filter.group).coerceAtLeast(0),
-                onSelect = { actions.onGroup(BLE_KIND_GROUPS[it]) },
-                modifier = Modifier.fillMaxWidth(),
-            )
-        }
+        SheetButton(stringResource(R.string.blescan_raw), actions.onRawData, accent, primary = false, modifier = Modifier.fillMaxWidth())
     }
 }
 
@@ -491,72 +522,59 @@ private fun SearchField(query: String, onQuery: (String) -> Unit) {
 
 /**
  * 设备表。没有行、也没有要说的原因（刚开始、还没收到、按了停止）时整块不画；
- * 被系统拦着、筛选后一台不剩这类要说明的情况，卡片里只有一句话。
+ * 被系统拦着、筛选后一台不剩这类要说明的情况，换成一句话。
  */
 @Composable
 private fun DeviceCard(state: BleScanUiState, onSelect: (String) -> Unit, returnTo: String?) {
-    val colors = ToolboxTheme.colors
-    val typography = ToolboxTheme.typography
     val rowMotion = rememberRowMotion()
-    val empty = when (state.emptyReason) {
-        null, BleEmpty.STOPPED, BleEmpty.STARTING, BleEmpty.NOTHING_YET -> null
-        BleEmpty.WAITING -> stringResource(R.string.blescan_waiting)
-        BleEmpty.FAILED ->
-            state.failureCode?.let { stringResource(R.string.blescan_failed_code, it) } ?: stringResource(R.string.blescan_failed)
-        BleEmpty.BROADCAST_UNSUPPORTED -> stringResource(R.string.blescan_aura_unsupported)
-        BleEmpty.NO_BROADCAST -> stringResource(R.string.blescan_aura_empty)
-        BleEmpty.NO_MATCH -> stringResource(R.string.blescan_no_match)
+    if (state.rows.isEmpty()) {
+        val empty = when (state.emptyReason) {
+            null, BleEmpty.STOPPED, BleEmpty.STARTING, BleEmpty.NOTHING_YET -> null
+            BleEmpty.WAITING -> stringResource(R.string.blescan_waiting)
+            BleEmpty.FAILED ->
+                state.failureCode?.let { stringResource(R.string.blescan_failed_code, it) } ?: stringResource(R.string.blescan_failed)
+            BleEmpty.BROADCAST_UNSUPPORTED -> stringResource(R.string.blescan_aura_unsupported)
+            BleEmpty.NO_BROADCAST -> stringResource(R.string.blescan_aura_empty)
+            BleEmpty.NO_MATCH -> stringResource(R.string.blescan_no_match)
+        }
+        if (empty != null) NoteBar(empty)
+        return
     }
-    if (state.rows.isEmpty() && empty == null) return
-    WhiteCard {
-        if (state.rows.isEmpty()) {
-            if (empty != null) Text(empty, style = typography.note, color = colors.inkSecondary)
-        } else {
-            val unnamed = stringResource(R.string.blescan_unnamed)
-            // 排序带回差（BLE_SORT_HYSTERESIS_DB），行不会每秒换位置；偶尔真的换了、或者上面的行增删时，行滑到新位置。
-            // 新出现的设备淡入；消失的直接拿走
-            LookaheadScope {
-                val lookahead = this.takeIf { rowMotion }
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    state.rows.forEachIndexed { index, row ->
-                        // 键是完整地址：重新排序时行跟着设备走
-                        key(row.key) {
-                            MotionRow(lookahead) {
-                                DeviceRow(row, unnamed, divider = index > 0, bringIntoView = row.key == returnTo) { onSelect(row.key) }
-                            }
-                        }
-                    }
+    // 排序带回差（BLE_SORT_HYSTERESIS_DB），行不会每秒换位置；偶尔真的换了、或者上面的行增删时，行滑到新位置。
+    // 新出现的设备淡入；消失的直接拿走
+    LookaheadScope {
+        val lookahead = this.takeIf { rowMotion }
+        SignalList {
+            state.rows.forEach { row ->
+                // 键是完整地址：重新排序时行跟着设备走
+                key(row.key) {
+                    MotionRow(lookahead) { DeviceRow(row, bringIntoView = row.key == returnTo) { onSelect(row.key) } }
                 }
             }
-            // 全都列出来了就不写台数（上面的大读数就是）；被筛掉或截断了才说明
-            val footer = when {
-                state.matched > state.rows.size ->
-                    stringResource(R.string.blescan_footer_capped, state.rows.size, state.matched, state.total)
-                state.matched < state.total -> stringResource(R.string.blescan_footer, state.matched, state.total)
-                else -> null
+            if (state.matched > state.rows.size) {
+                Text(
+                    stringResource(R.string.blescan_footer_capped, state.rows.size, state.matched, state.total),
+                    style = ToolboxTheme.typography.label,
+                    color = ToolboxTheme.colors.inkSecondary,
+                    modifier = Modifier.padding(horizontal = 18.dp, vertical = 8.dp),
+                )
             }
-            if (footer != null) Text(footer, style = typography.label, color = colors.inkSecondary)
         }
     }
 }
 
 /**
- * @param divider 上边画不画分隔线；卡片里的第一行不画。
+ * 设备表的一行：名称（没有时写认出来的是什么），下面是认出来的读数；什么都没认出来时写地址尾，同名的几台靠它分开。
+ *
  * @param bringIntoView 第一次出现时把这一行滚进视野（刚从它的详情回来）。只看第一次组合时的值。
  */
 @Composable
-private fun DeviceRow(row: BleRow, unnamed: String, divider: Boolean, bringIntoView: Boolean, onClick: () -> Unit) {
-    val colors = ToolboxTheme.colors
-    val typography = ToolboxTheme.typography
-    val name = row.name ?: unnamed
+private fun DeviceRow(row: BleRow, bringIntoView: Boolean, onClick: () -> Unit) {
+    val title = row.name ?: row.brand ?: stringResource(R.string.blescan_unnamed)
     val tail = stringResource(R.string.blescan_address_tail, row.tail)
+    val known = listOfNotNull(row.brand?.takeIf { it != title }) + row.facts.map { rowFactText(it) }
     val connectable = stringResource(if (row.connectable) R.string.blescan_connectable else R.string.blescan_not_connectable)
-    val facts = row.facts.map { rowFactText(it) }
-    // 圆点跟前一段走，折行时下一行不以「·」开头
-    val caption = (listOfNotNull(tail, connectable, row.brand) + facts).joinToString("\u00A0· ")
     val rssi = signed(row.rssiDbm)
-    val description = stringResource(R.string.blescan_row_description, name, rssi, caption)
-    val dividerColor = colors.background
     val requester = remember { BringIntoViewRequester() }
     val scrollHere = remember { bringIntoView }
     if (scrollHere) {
@@ -566,66 +584,15 @@ private fun DeviceRow(row: BleRow, unnamed: String, divider: Boolean, bringIntoV
             requester.bringIntoView()
         }
     }
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .bringIntoViewRequester(requester)
-            .heightIn(min = ToolboxDimens.MinTouchTarget)
-            .drawBehind { if (divider) drawRect(dividerColor, Offset.Zero, Size(size.width, 2.dp.toPx())) }
-            .pressable(onClickLabel = stringResource(R.string.blescan_row_action), onClick = onClick)
-            .semantics { contentDescription = description }
-            .padding(top = if (divider) 8.dp else 0.dp, bottom = 6.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
-    ) {
-        Column(
-            modifier = Modifier
-                .weight(1f)
-                .clearAndSetSemantics {},
-            verticalArrangement = Arrangement.spacedBy(1.dp),
-        ) {
-            Text(
-                name,
-                style = typography.bodyStrong,
-                color = if (row.name == null) colors.inkSecondary else colors.ink,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-            Text(caption, style = typography.label, color = colors.inkSecondary)
-        }
-        SignalBar(row.fraction, Modifier.clearAndSetSemantics {})
-        NumericText(
-            rssi,
-            style = typography.numericLabel,
-            color = colors.ink,
-            textAlign = TextAlign.End,
-            autoShrink = false,
-            modifier = Modifier
-                .widthIn(min = 44.dp)
-                .clearAndSetSemantics {},
-        )
-    }
-}
-
-/**
- * 信号条：96 × 8、圆角 4，深色部分的长度是 [fraction]（同设计稿）。
- * 每秒的新长度用 [ToolboxMotion.readingSettle]（130 ms，不回弹）过渡过去，在绘制阶段读，只重画不重组。
- */
-@Composable
-private fun SignalBar(fraction: Float, modifier: Modifier = Modifier) {
-    val colors = ToolboxTheme.colors
-    val track = colors.track
-    val ink = colors.ink
-    val length = animateFloatAsState(fraction, ToolboxTheme.motion.readingSettle(), label = "ble-signal")
-    Box(
-        modifier
-            .width(96.dp)
-            .height(8.dp)
-            .drawBehind {
-                val radius = CornerRadius(size.height / 2)
-                drawRoundRect(track, cornerRadius = radius)
-                drawRoundRect(ink, size = Size(size.width * length.value.coerceIn(0f, 1f), size.height), cornerRadius = radius)
-            },
+    SignalRow(
+        level = row.fraction,
+        title = title,
+        caption = known.ifEmpty { listOf(tail) }.joinToString("\u00A0· "),
+        value = rssi,
+        description = stringResource(R.string.blescan_row_description, title, rssi, (known + tail + connectable).joinToString("，")),
+        modifier = Modifier.bringIntoViewRequester(requester),
+        onClickLabel = stringResource(R.string.blescan_row_action),
+        onClick = onClick,
     )
 }
 
@@ -636,7 +603,7 @@ private fun DetailContent(detail: BleDetail, onOpenFinder: (String) -> Unit) {
     DetailPanel(detail)
     TranslationCard(detail.translations)
     HistoryCard(detail)
-    FactCards(detail)
+    FactTiles(detail)
     FinderEntry(detail.device, onOpenFinder)
     // 广播里的原始内容：厂商数据一张卡、服务一张卡；没有的那一张不画
     val manufacturers = detail.manufacturers
@@ -715,44 +682,30 @@ private fun HistoryCard(detail: BleDetail) {
 /** 曲线缓冲容量：60 秒每秒最多一个点，加上断点的余量。 */
 private const val HISTORY_CAPACITY = 128
 
-/** 广播参数：发射功率、广播间隔、最近一次收到；收到了多少条、出现了多久。 */
+/** 四格广播参数：发射功率、广播间隔；最近一次收到、出现了多久。 */
 @Composable
-private fun FactCards(detail: BleDetail) {
+private fun FactTiles(detail: BleDetail) {
     val device = detail.device
-    val missing = stringResource(R.string.value_missing)
     ReadingCardRow {
-        ReadingCard(
-            label = stringResource(R.string.blescan_fact_tx_power),
-            value = device.txPowerDbm?.let { stringResource(R.string.blescan_dbm, signed(it)) } ?: missing,
-            size = ReadingCardSize.Small,
+        ReadingTile(stringResource(R.string.blescan_fact_tx_power), device.txPowerDbm?.let(::signed), stringResource(R.string.unit_dbm))
+        ReadingTile(
+            stringResource(R.string.blescan_fact_interval),
+            device.intervalMillis?.let { stringResource(R.string.blescan_interval, it) },
+            stringResource(R.string.blescan_unit_ms),
         )
-        ReadingCard(
-            label = stringResource(R.string.blescan_fact_interval),
-            value = device.intervalMillis?.let { stringResource(R.string.blescan_interval, it) } ?: missing,
-            size = ReadingCardSize.Small,
-        )
-        ReadingCard(
-            label = stringResource(R.string.blescan_fact_last),
-            value = if (detail.silentSeconds == 0) {
+    }
+    ReadingCardRow {
+        ReadingTile(
+            stringResource(R.string.blescan_fact_last),
+            value = null,
+            unit = null,
+            sentence = if (detail.silentSeconds == 0) {
                 stringResource(R.string.blescan_just_now)
             } else {
                 stringResource(R.string.blescan_seconds_ago, detail.silentSeconds)
             },
-            size = ReadingCardSize.Small,
-            numeric = detail.silentSeconds != 0,
         )
-    }
-    ReadingCardRow {
-        ReadingCard(
-            label = stringResource(R.string.blescan_fact_count),
-            value = device.advertCount.toString(),
-            size = ReadingCardSize.Small,
-        )
-        ReadingCard(
-            label = stringResource(R.string.blescan_fact_seen),
-            value = elapsedText(detail.seenSeconds),
-            size = ReadingCardSize.Small,
-        )
+        ReadingTile(stringResource(R.string.blescan_fact_seen), elapsedText(detail.seenSeconds), null)
     }
 }
 
@@ -760,15 +713,8 @@ private fun FactCards(detail: BleDetail) {
 private fun ManufacturerView(item: ManufacturerItem, divider: Boolean) {
     val title = item.company?.let { stringResource(R.string.blescan_company, it, companyIdText(item.companyId)) }
         ?: companyIdText(item.companyId)
-    val beacon = item.iBeacon
-    val lines = buildList {
-        if (beacon != null) {
-            add(stringResource(R.string.blescan_ibeacon_uuid, beacon.uuid))
-            add(stringResource(R.string.blescan_ibeacon_numbers, beacon.major, beacon.minor, signed(beacon.measuredPowerDbm)))
-        }
-        add(item.dataHex.ifEmpty { stringResource(R.string.blescan_no_data) })
-    }
-    ItemBlock(title, if (beacon != null) BRAND_IBEACON else null, lines, divider)
+    // 认得出的内容（信标的 UUID、耳机电量）在上面「认出来的读数」里，这里只写原始数据
+    ItemBlock(title, null, listOf(item.dataHex.ifEmpty { stringResource(R.string.blescan_no_data) }), divider)
 }
 
 @Composable
@@ -997,6 +943,12 @@ private fun BleNoBroadcastPreview() = BlePreview(
 private fun BleStoppedPreview() = BlePreview(
     previewTracker().state(true, BleControls(running = false, filter = BleFilter(minRssiDbm = -70)), naturalOrder()),
 )
+
+@Preview(name = "蓝牙扫描 · 筛选卡片", widthDp = 390, heightDp = 844)
+@Composable
+private fun BleFilterSheetPreview() = ToolboxTheme(reducedMotion = true) {
+    FilterSheet(visible = true, state = BleScanUiState(filter = BleFilter(minRssiDbm = -80)), actions = BleScanActions(), onDismiss = {})
+}
 
 @Preview(name = "蓝牙扫描 · 刚开始，还没有结果", widthDp = 390, heightDp = 1000)
 @Composable

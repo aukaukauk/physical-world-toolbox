@@ -57,7 +57,10 @@ data class BleFilter(
     val connectableOnly: Boolean = false,
     val group: BleKindGroup? = null,
 ) {
-    val isActive: Boolean get() = query.isNotBlank() || minRssiDbm != null || connectableOnly || group != null
+    val isActive: Boolean get() = narrowed || group != null
+
+    /** 「种类」以外还设了条件：这些收在「筛选」卡片里，页面上看不到，按钮上要说一声。 */
+    val narrowed: Boolean get() = query.isNotBlank() || minRssiDbm != null || connectableOnly
 }
 
 /** 「种类」筛选的几档，第一档（null）是全部。 */
@@ -244,6 +247,9 @@ fun bleRow(device: BleDevice): BleRow {
  */
 internal fun rowFacts(facts: List<BleFact>): List<BleFact> =
     facts.filter { it.inRow }.sortedBy { it.label == FactLabel.BATTERY }.take(BLE_ROW_FACTS)
+
+/** 主读数区固定画几根柱子：设备来来去去时柱子的位置和宽度不变。 */
+const val BLE_COLUMNS = 16
 
 /** 表格最多画多少行；再多的用筛选缩小范围（整页是普通的滚动列，行太多每秒刷新会卡）。 */
 const val BLE_MAX_ROWS = 100
@@ -435,8 +441,7 @@ data class BleControls(
  * @property present 本机有没有低功耗蓝牙。
  * @property scan 扫描状态；还没收到快照（刚进页面、没有权限）为 null。
  * @property total 附近设备（最近 10 秒内有广播的）台数，不受筛选影响。
- * @property strongestDbm 最强的 RSSI（取整）。
- * @property scannedSeconds 一共扫描了多少秒（停下的时间不算）。
+ * @property levels 主读数区那排柱子：筛选后最强的几台的信号（取整的 dBm），从强到弱，最多 [BLE_COLUMNS] 台。
  * @property rows 筛选、排序后的行，最多 [BLE_MAX_ROWS] 行。
  * @property matched 筛选后一共几台（可能比 [rows] 多）。
  * @property detail 选中的设备；null 为列表模式。
@@ -448,9 +453,7 @@ data class BleScanUiState(
     val scan: BleScanState? = null,
     val failureCode: Int? = null,
     val total: Int = 0,
-    val connectable: Int = 0,
-    val strongestDbm: Int? = null,
-    val scannedSeconds: Int = 0,
+    val levels: List<Int> = emptyList(),
     val rows: List<BleRow> = emptyList(),
     val matched: Int = 0,
     val sort: BleSort = BleSort.SIGNAL,
@@ -507,14 +510,12 @@ enum class BleEmpty {
 }
 
 /**
- * 把扫描快照和页面操作合成页面状态，同时记着每台设备的信号历史和一共扫描了多久。
+ * 把扫描快照和页面操作合成页面状态，同时记着每台设备的信号历史。
  * 不是线程安全的：所有调用都在同一个协程里按顺序来（ViewModel 里把两路输入合并成一条流）。
  */
 class BleScanTracker(windowNanos: Long = BLE_HISTORY_WINDOW_NANOS) {
     private val history = BleSignalHistory(windowNanos)
     private var snapshot: BleScanSnapshot? = null
-    private var scannedNanos = 0L
-    private var lastScanningNanos: Long? = null
     private var selectedCache: BleDevice? = null
 
     /** 带回差的信号顺序（[stableSignalOrder]），每份快照更新一次。 */
@@ -522,29 +523,15 @@ class BleScanTracker(windowNanos: Long = BLE_HISTORY_WINDOW_NANOS) {
 
     /** 新的一份快照（每秒一份）。 */
     fun onSnapshot(s: BleScanSnapshot) {
-        val previous = lastScanningNanos
-        if (s.state == BleScanState.SCANNING) {
-            if (previous != null) scannedNanos += (s.timestampNanos - previous).coerceIn(0L, MAX_TICK_NANOS)
-            lastScanningNanos = s.timestampNanos
-        } else {
-            lastScanningNanos = null
-        }
         snapshot = s
         signalOrder = stableSignalOrder(signalOrder, s.devices)
         history.add(s.timestampNanos, s.devices)
-    }
-
-    /** 按了「停止扫描」：停下的这段时间不算进扫描时长。 */
-    fun onPaused() {
-        lastScanningNanos = null
     }
 
     /** 权限没了：全部清掉。 */
     fun reset() {
         history.clear()
         snapshot = null
-        scannedNanos = 0L
-        lastScanningNanos = null
         selectedCache = null
         signalOrder = emptyList()
     }
@@ -559,9 +546,7 @@ class BleScanTracker(windowNanos: Long = BLE_HISTORY_WINDOW_NANOS) {
             scan = s?.state,
             failureCode = s?.failureCode,
             total = devices.size,
-            connectable = devices.count { it.connectable },
-            strongestDbm = devices.maxOfOrNull { it.rssiDbm }?.roundToInt(),
-            scannedSeconds = (scannedNanos / NANOS_PER_SECOND).toInt(),
+            levels = matched.map { it.rssiDbm.roundToInt() }.sortedDescending().take(BLE_COLUMNS),
             rows = matched.take(BLE_MAX_ROWS).map(::bleRow),
             matched = matched.size,
             sort = controls.sort,
@@ -588,9 +573,6 @@ class BleScanTracker(windowNanos: Long = BLE_HISTORY_WINDOW_NANOS) {
 
     private companion object {
         const val NANOS_PER_SECOND = 1_000_000_000L
-
-        /** 两份快照之间最多算 2 秒：中间断过（退到后台、蓝牙关过）的时间不算扫描时长。 */
-        const val MAX_TICK_NANOS = 2_000_000_000L
     }
 }
 

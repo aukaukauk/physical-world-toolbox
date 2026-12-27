@@ -374,33 +374,18 @@ class BleScanModelTest {
         BleScanSnapshot(state, devices.toList(), t)
 
     @Test
-    fun `tracker builds counts, rows and the scanning time`() {
+    fun `tracker builds counts, rows and signal columns`() {
         val tracker = BleScanTracker()
         for (t in 1..5) tracker.onSnapshot(snapshot(t * sec, *all.map { it.copy(lastSeenNanos = t * sec) }.toTypedArray()))
         val state = tracker.state(true, BleControls(filter = BleFilter(connectableOnly = true)), natural)
         assertEquals(BleScanState.SCANNING, state.scan)
         assertEquals(5, state.total)
-        assertEquals(3, state.connectable)
-        assertEquals(-48, state.strongestDbm)
         assertEquals(3, state.matched)
         assertEquals(listOf("耳机", "手环", "Apple TV"), state.rows.map { it.name })
-        assertEquals(4, state.scannedSeconds)
+        // 柱子只画符合筛选的，从强到弱
+        assertEquals(listOf(-48, -55, -70), state.levels)
+        assertEquals(state.levels, tracker.state(true, BleControls(sort = BleSort.NAME, filter = state.filter), natural).levels)
         assertNull(state.detail)
-    }
-
-    @Test
-    fun `scanning time skips pauses and blocked states`() {
-        val tracker = BleScanTracker()
-        tracker.onSnapshot(snapshot(1 * sec))
-        tracker.onSnapshot(snapshot(2 * sec))
-        tracker.onPaused()
-        // 停了一分钟
-        tracker.onSnapshot(snapshot(62 * sec))
-        tracker.onSnapshot(snapshot(63 * sec))
-        tracker.onSnapshot(snapshot(64 * sec, state = BleScanState.BLUETOOTH_OFF))
-        tracker.onSnapshot(snapshot(65 * sec))
-        tracker.onSnapshot(snapshot(66 * sec))
-        assertEquals(3, tracker.state(true, BleControls(), natural).scannedSeconds)
     }
 
     @Test
@@ -411,6 +396,7 @@ class BleScanModelTest {
         val state = tracker.state(true, BleControls(), natural)
         assertEquals(BLE_MAX_ROWS, state.rows.size)
         assertEquals(BLE_MAX_ROWS + 20, state.matched)
+        assertEquals(BLE_COLUMNS, state.levels.size)
     }
 
     @Test
@@ -444,7 +430,6 @@ class BleScanModelTest {
         tracker.reset()
         assertNull(tracker.state(true, controls, natural).detail)
         assertNull(tracker.state(true, controls, natural).scan)
-        assertEquals(0, tracker.state(true, controls, natural).scannedSeconds)
     }
 
     @Test

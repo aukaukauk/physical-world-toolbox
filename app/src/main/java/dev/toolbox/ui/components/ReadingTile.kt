@@ -2,9 +2,11 @@ package dev.toolbox.ui.components
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -13,11 +15,13 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.isSpecified
 import androidx.compose.ui.unit.sp
 import dev.toolbox.R
 import dev.toolbox.ui.theme.ToolboxTheme
@@ -63,7 +67,10 @@ fun ReadingTile(
     }
 }
 
-/** 一个读数：没有时空着（等久了写「—」），有了淡入；数字跳动不过渡。[sentence] 不为 null 时写这一句话，占一样高。 */
+/**
+ * 一个读数：没有时空着（等久了写「—」），有了淡入；数字跳动不过渡。
+ * [sentence] 不为 null 时写这一句话，占一样高，字号是数字的 [sentenceScale] 倍。
+ */
 @Composable
 fun FadingReading(
     value: String?,
@@ -73,6 +80,7 @@ fun FadingReading(
     modifier: Modifier = Modifier,
     color: Color = ToolboxTheme.colors.ink,
     sentence: String? = null,
+    sentenceScale: Float = SENTENCE_SCALE,
 ) {
     val long = rememberLongWait(value == null)
     val text = sentence ?: value ?: if (long) stringResource(R.string.value_missing) else ""
@@ -86,13 +94,18 @@ fun FadingReading(
     val faded = modifier.graphicsLayer { alpha = swap.alpha() }
     val (shown, shownUnit, shownKind) = swap.shown
     if (shownKind == ReadingKind.SENTENCE) {
-        Text(
-            text = shown,
-            style = ToolboxTheme.typography.pageTitle.copy(fontSize = (style.fontSize.value * SENTENCE_SCALE).sp, lineHeight = style.lineHeight),
-            color = color,
-            maxLines = 1,
-            modifier = faded,
-        )
+        // 占的高度按数字的字号算，字小了也占一样高
+        val height = if (style.lineHeight.isEm) (style.fontSize.value * style.lineHeight.value).sp else style.lineHeight
+        val density = LocalDensity.current
+        val min = if (height.isSpecified) with(density) { height.toDp() } else 0.dp
+        Box(faded.heightIn(min = min), contentAlignment = Alignment.CenterStart) {
+            Text(
+                text = shown,
+                style = ToolboxTheme.typography.pageTitle.copy(fontSize = (style.fontSize.value * sentenceScale).sp, lineHeight = style.lineHeight),
+                color = color,
+                maxLines = 1,
+            )
+        }
     } else {
         PlainHeroReading(value = shown, unit = shownUnit, style = style, unitStyle = unitStyle, color = color, modifier = faded)
     }

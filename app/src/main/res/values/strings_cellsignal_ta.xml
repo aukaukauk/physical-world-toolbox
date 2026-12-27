@@ -3,7 +3,6 @@
 <resources>
     <string name="cellsignal_ta_tile">离基站</string>
     <!-- %1$s 数字（「940」，不到一档时前面带小于号），%2$s 单位 -->
-    <string name="cellsignal_ta_value">%1$s\u00A0%2$s</string>
 
     <string name="cellsignal_ta_unit_m">m</string>
     <string name="cellsignal_ta_unit_km">km</string>
@@ -11,10 +10,8 @@
     <string name="cellsignal_ta_below">&lt;\u00A0%1$s</string>
 
     <!-- 小区行第二行里的一项，也是「离基站」一格下面的原始档位 -->
-    <string name="cellsignal_ta_row">TA %1$d</string>
     <!-- 只有 5G 一路的原始值，不换算距离 -->
-    <string name="cellsignal_ta_raw_nr">5G TA %1$d</string>
 
     <string name="cellsignal_ta_info_title">离基站</string>
-    <string name="cellsignal_ta_info">按时间提前量 TA 折算的直线距离，只说多远，不说方向。LTE 每档约 78\u00A0m、GSM 每档约 553\u00A0m，量化误差是半档。城市里信号绕路会偏大几百米；室内分布、拉远天线算到的是线缆那一头。只有正在传数据时才有 TA，很多机型一直不报，这时写「—」：关掉 Wi-Fi、用移动数据刷点东西再回来看。WCDMA、TD-SCDMA、CDMA 下系统不给 TA；5G 的 TA 要 Android\u00A014 起才有，各家调制解调器报法不一，只写原始值，不换算成距离。</string>
+    <string name="cellsignal_ta_info">按时间提前量 TA 折算的直线距离，只说多远，不说方向。LTE 每档约 78\u00A0m、GSM 每档约 553\u00A0m，量化误差是半档。城市里信号绕路会偏大几百米；室内分布、拉远天线算到的是线缆那一头。只有正在传数据时才有 TA，很多机型一直不报，这时写「—」：关掉 Wi-Fi、用移动数据刷点东西再回来看。WCDMA、TD-SCDMA、CDMA 下系统不给 TA；5G 的 TA 要 Android\u00A014 起才有，各家调制解调器报法不一，不换算成距离。</string>
 </resources>

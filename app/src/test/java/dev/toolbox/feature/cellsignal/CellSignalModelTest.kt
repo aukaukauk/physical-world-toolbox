@@ -46,16 +46,6 @@ class CellSignalModelTest {
     }
 
     @Test
-    fun `quality words from bars`() {
-        assertEquals(CellQuality.STRONG, cellQuality(5))
-        assertEquals(CellQuality.STRONG, cellQuality(4))
-        assertEquals(CellQuality.MEDIUM, cellQuality(3))
-        assertEquals(CellQuality.WEAK, cellQuality(2))
-        assertEquals(CellQuality.WEAK, cellQuality(1))
-        assertNull(cellQuality(0))
-    }
-
-    @Test
     fun `page status from presence and state`() {
         assertEquals(CellPageStatus.ABSENT, cellPageStatus(false, CellState.IN_SERVICE))
         assertEquals(CellPageStatus.WAITING, cellPageStatus(true, null))
@@ -213,7 +203,6 @@ class CellSignalModelTest {
         val state = buildCellState(true, reading, dualSim, emptyList())
         assertEquals(CellPageStatus.LIVE, state.status)
         assertEquals(4, state.bars)
-        assertEquals(CellQuality.STRONG, state.quality)
         assertEquals(33, state.serving?.pci)
         assertTrue(state.cellsReceived)
         assertEquals(2, state.sims.size)
@@ -230,6 +219,49 @@ class CellSignalModelTest {
 
         val locationOff = buildCellState(true, reading, SimCellsSnapshot(emptyList(), locationOn = false, timestampNanos = 1), emptyList())
         assertFalse(locationOff.locationOn)
+    }
+
+    @Test
+    fun `page shows the data sim until another one is picked`() {
+        val reading = CellularReading(CellState.IN_SERVICE, CellMode.LTE, CellSignal(CellRat.LTE, -92, -10, 12), 1, 10 * sec)
+        val data = buildCellState(true, reading, dualSim, emptyList()).shown
+        assertTrue(data.dataSim)
+        assertEquals(1, data.index)
+        assertEquals(-92, data.signal?.power)
+        assertEquals(DataNetwork.ByMode(CellMode.LTE), data.network)
+
+        // 另一张卡：信号从它自己的服务小区来，图标系统不告诉
+        val other = buildCellState(true, reading, dualSim, emptyList(), slot = 0).shown
+        assertFalse(other.dataSim)
+        assertEquals(0, other.index)
+        assertEquals(CellPageStatus.LIVE, other.status)
+        assertEquals(other.serving?.power, other.signal?.power)
+        assertEquals(214, other.serving?.pci)
+        assertNull(other.icon)
+
+        // 选的那张拔掉了：回到数据卡；还没有卡的列表时也一样
+        assertTrue(buildCellState(true, reading, dualSim, emptyList(), slot = 5).shown.dataSim)
+        assertTrue(buildCellState(true, reading, null, emptyList(), slot = 0).shown.dataSim)
+    }
+
+    @Test
+    fun `other sim without a serving cell says why`() {
+        val reading = CellularReading(CellState.IN_SERVICE, CellMode.LTE, CellSignal(CellRat.LTE, -92), 1, 10 * sec)
+        fun status(cells: List<CellIdentityInfo>?, r: CellularReading = reading): CellPageStatus {
+            val sims = dualSim.sims.map { if (it.isDataSim) it else it.copy(cells = cells) }
+            return buildCellState(true, r, dualSim.copy(sims = sims), emptyList(), slot = 0).shown.status
+        }
+        assertEquals(CellPageStatus.NO_SERVICE, status(emptyList()))
+        assertEquals(CellPageStatus.WAITING, status(null))
+        assertEquals(CellPageStatus.AIRPLANE, status(emptyList(), CellularReading(CellState.AIRPLANE, null, null, null, 0)))
+    }
+
+    @Test
+    fun `list bars use the chart range`() {
+        assertEquals(0f, cellLevel(null), 0f)
+        assertEquals(0f, cellLevel(-130), 0f)
+        assertEquals(0.5f, cellLevel(-95), 1e-3f)
+        assertEquals(1f, cellLevel(-60), 0f)
     }
 
     // ── 曲线 ──

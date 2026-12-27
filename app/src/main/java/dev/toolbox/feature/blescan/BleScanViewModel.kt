@@ -27,7 +27,7 @@ import kotlinx.coroutines.flow.update
  * 「附近设备」权限到位（页面调 [setActive]）且没有按「停止扫描」时订阅数据源，数据源做低延迟 BLE 扫描、每秒一份快照；
  * 按下停止就退订（扫描随即停止），表格停在那一刻。离开页面或退到后台时扫描同样停止。
  *
- * 快照和页面操作合并成一条流按顺序交给 [BleScanTracker]，信号历史和扫描时长都在它里面，不会被两个线程同时改。
+ * 快照和页面操作合并成一条流按顺序交给 [BleScanTracker]，信号历史在它里面，不会被两个线程同时改。
  */
 @OptIn(ExperimentalCoroutinesApi::class)
 class BleScanViewModel(private val source: BluetoothScanSource?) : ViewModel() {
@@ -36,7 +36,7 @@ class BleScanViewModel(private val source: BluetoothScanSource?) : ViewModel() {
     private val controls = MutableStateFlow(BleControls())
     private val tracker = BleScanTracker()
 
-    /** 上一次交给 [tracker] 的操作，用来看出「刚停下」。只在合并后的那条流里读写。 */
+    /** 上一次交给 [tracker] 的操作。只在合并后的那条流里读写。 */
     private var applied = BleControls()
 
     /** 权限（Android 11 及以下还有定位开关）到位后由页面置 true。 */
@@ -80,10 +80,7 @@ class BleScanViewModel(private val source: BluetoothScanSource?) : ViewModel() {
         when (input) {
             is Input.Snapshot -> tracker.onSnapshot(input.value)
             Input.Reset -> tracker.reset()
-            is Input.Controls -> {
-                if (applied.running && !input.value.running) tracker.onPaused()
-                applied = input.value
-            }
+            is Input.Controls -> applied = input.value
         }
         return tracker.state(present = true, controls = applied)
     }

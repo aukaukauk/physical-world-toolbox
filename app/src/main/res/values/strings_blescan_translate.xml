@@ -6,7 +6,7 @@
     <string name="blescan_tr_row_fact">%1$s %2$s</string>
 
     <string name="blescan_tr_group_label">种类</string>
-    <string name="blescan_tr_group_all">全部种类</string>
+    <string name="blescan_tr_group_all">全部</string>
     <string name="blescan_tr_group_audio">耳机音箱</string>
     <string name="blescan_tr_group_tracker">跟踪器</string>
     <string name="blescan_tr_group_sensor">传感器</string>

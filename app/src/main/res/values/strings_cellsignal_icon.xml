@@ -1,12 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- 蜂窝信号页状态栏图标背后那几格读数的文案。资源名用 cellsignal_icon_ 前缀。 -->
+<!-- 蜂窝信号页「状态栏图标」「聚合载波」两格的文案。资源名用 cellsignal_icon_ 前缀。 -->
 <resources>
-    <string name="cellsignal_icon_row_icon">图标类型</string>
-    <string name="cellsignal_icon_row_network">实际网络</string>
-    <string name="cellsignal_icon_row_nr">5G 载波</string>
+    <string name="cellsignal_icon_row_icon">状态栏图标</string>
     <string name="cellsignal_icon_row_carriers">聚合载波</string>
-    <string name="cellsignal_icon_row_cqi">CQI</string>
-    <string name="cellsignal_icon_cqi_range">0–15</string>
 
     <string name="cellsignal_icon_kind_5g_plus">5G+</string>
     <string name="cellsignal_icon_kind_5g">5G</string>
@@ -17,18 +13,6 @@
     <string name="cellsignal_icon_kind_2g">2G</string>
     <string name="cellsignal_icon_kind_wifi_calling">Wi-Fi 通话</string>
 
-    <string name="cellsignal_icon_nr_measured">测得到</string>
-    <string name="cellsignal_icon_nr_secondary">已连接</string>
-    <string name="cellsignal_icon_nr_none">没有</string>
-
-    <!-- 聚合载波一格：%1$d 个数；下面一行 %1$s 合计 MHz（每个载波都报了带宽时才有） -->
-    <string name="cellsignal_icon_carriers_count">%1$d\u00A0个</string>
-    <string name="cellsignal_icon_carriers_total">共 %1$s\u00A0MHz</string>
-
-    <string name="cellsignal_icon_unavailable_os">需 Android\u00A012</string>
-    <string name="cellsignal_icon_unavailable_permission">需电话权限</string>
-    <string name="cellsignal_icon_unavailable_failed">未能读取</string>
-
-    <string name="cellsignal_icon_info_title">5G 图标</string>
-    <string name="cellsignal_icon_info">图标类型是系统按运营商的规则定的，只用于显示，和手机实际驻留的网络是两回事；双卡时看移动数据那张卡，各家系统画出来的图标可能和这里写的字样不同。图标是 5G、实际网络是 LTE，是非独立组网（NSA）：手机锚在 4G 小区上，开始大量传数据时网络才加上 5G 载波，所以「5G 载波」时有时无。实际网络是 5G NR，是独立组网（SA）。4G+ 是几个 LTE 载波合在一起用；LTE-A Pro 有的运营商标成 5G E，它不是 5G。Android\u00A012 起系统才把图标类型告诉应用，个别系统还要「电话」权限，本应用不申请；退出这一页再进来会重新读取。载波数和 CQI（0–15，越大越好）很多手机不报。</string>
+    <string name="cellsignal_icon_info_title">状态栏图标</string>
+    <string name="cellsignal_icon_info">图标是系统按运营商的规则定的，只用于显示，和「网络」一格写的实际网络是两回事；系统只告诉应用移动数据那张卡的，各家系统画出来的可能和这里写的字样不同。图标是 5G、网络是 LTE 或 5G NSA，是非独立组网：手机锚在 4G 小区上，开始大量传数据时网络才加上 5G 载波。网络是 5G SA，是独立组网。4G+ 是几个 LTE 载波合在一起用；LTE-A Pro 有的运营商标成 5G E，它不是 5G。Android\u00A012 起系统才把图标类型告诉应用，个别系统还要「电话」权限，本应用不申请；退出这一页再进来会重新读取。载波数很多手机不报。</string>
 </resources>

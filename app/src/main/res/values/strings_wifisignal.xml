@@ -11,34 +11,23 @@
     <string name="wifisignal_off">Wi-Fi 关着</string>
     <string name="wifisignal_disconnected">没有连接</string>
 
-    <string name="wifisignal_band">频段</string>
     <string name="wifisignal_channel">信道</string>
-    <string name="wifisignal_width">带宽</string>
-    <string name="wifisignal_generation">代际</string>
     <string name="wifisignal_speed">速率</string>
     <string name="wifisignal_mhz">%1$s\u00A0MHz</string>
-    <string name="wifisignal_mbps">%1$d\u00A0Mbps</string>
+    <string name="wifisignal_unit_mbps">Mbps</string>
+    <string name="wifisignal_unit_count">个</string>
+    <string name="wifisignal_best_channel">最空信道</string>
 
     <string name="wifisignal_chart_description">%1$s 频段的信道占用图，%2$d\u00A0个热点</string>
 
-    <string name="wifisignal_scan_count">热点</string>
-    <string name="wifisignal_scan_age">结果已过</string>
-    <string name="wifisignal_scan_next">下次扫描</string>
+    <string name="wifisignal_scan_count">周围热点</string>
     <string name="wifisignal_seconds">%1$d\u00A0s</string>
     <string name="wifisignal_minutes">%1$d\u00A0min</string>
-    <string name="wifisignal_blocked_wifi_off">Wi-Fi 关着</string>
-    <string name="wifisignal_blocked_location_off">系统定位关着，没有扫描结果</string>
-    <string name="wifisignal_status_scanning">扫描中</string>
-    <string name="wifisignal_status_refused">上次被系统拒绝</string>
 
     <string name="wifisignal_hidden">隐藏网络</string>
-    <string name="wifisignal_row_rssi">%1$s\u00A0dBm</string>
     <string name="wifisignal_row_channel">信道 %1$d</string>
-    <string name="wifisignal_row_age">%1$d\u00A0秒前</string>
-    <string name="wifisignal_row_age_minutes">%1$d\u00A0分钟前</string>
     <string name="wifisignal_tag_current">当前连接</string>
-    <string name="wifisignal_tag_rtt">支持 802.11mc 测距</string>
-    <string name="wifisignal_row_description">%1$s，%2$s\u00A0dBm，%3$s，%4$s</string>
+    <string name="wifisignal_row_description">%1$s，%2$s\u00A0dBm，%3$s</string>
 
     <string name="wifisignal_band_2_4">2.4\u00A0GHz</string>
     <string name="wifisignal_band_5">5\u00A0GHz</string>
@@ -73,8 +62,8 @@
     <string name="wifisignal_stop_scan">停止扫描</string>
     <string name="wifisignal_raw">原始数据</string>
 
-    <string name="wifisignal_info_what">当前 Wi-Fi 连接的信号强度、频段、信道、带宽、代际和速率，以及周围热点的名称、信号、频段、信道和加密方式。</string>
-    <string name="wifisignal_info_usage">大数是当前连接的信号强度，下面一行是网络名；Wi-Fi 关着、没连上时那一行写原因。点「扫描周围」持续刷新周围热点。信道图里实心的是当前连接，其余只画边框。热点列表里当前连接在前，其余按信号从强到弱；点一行看它的详情。</string>
+    <string name="wifisignal_info_what">当前 Wi-Fi 连接的信号强度、信道和速率，以及周围热点占用的信道。</string>
+    <string name="wifisignal_info_usage">大数字是当前连接的信号强度。下面的图是各热点占的信道：越宽占得越多，越高信号越强，深色的是当前连接。点「扫描周围」持续刷新周围热点。列表里当前连接在前，其余按信号从强到弱，名称右边是信道号；点一行看它的频段、带宽、加密和厂商。</string>
     <string name="wifisignal_info_range">RSSI 约 −100 到 −20\u00A0dBm；2.4、5、6\u00A0GHz 频段。</string>
     <string name="wifisignal_info_error">RSSI 由网卡报告，同一台手机约 ±2\u00A0dB；不同手机之间可能差 5\u00A0dB 以上。</string>
     <string name="wifisignal_info_failure">没有精确位置权限、系统定位关着时看不到周围热点。系统限制每 2\u00A0分钟主动扫描 4\u00A0次，可以在开发者选项里关掉这个限制。</string>

@@ -16,12 +16,10 @@
 
     <string name="blescan_unit_devices">台</string>
     <string name="blescan_count_description">附近 %1$s\u00A0台设备</string>
-    <string name="blescan_card_strongest">最强</string>
-    <string name="blescan_card_connectable">可连接</string>
-    <string name="blescan_card_elapsed">用时</string>
-    <string name="blescan_devices_value">%1$d\u00A0台</string>
 
-    <string name="blescan_filter_title">搜索和筛选</string>
+    <string name="blescan_filter">筛选</string>
+    <string name="blescan_filtered">已筛选</string>
+    <string name="blescan_close_filter">关闭筛选卡</string>
     <string name="blescan_search_hint">名称、厂商或地址尾</string>
     <string name="blescan_search_description">搜索设备的名称、厂商或地址尾</string>
     <string name="blescan_sort_label">排序</string>
@@ -44,7 +42,6 @@
     <string name="blescan_not_connectable">不\u2060可\u2060连\u2060接</string>
     <string name="blescan_row_description">%1$s，%2$s\u00A0dBm，%3$s</string>
     <string name="blescan_row_action">查看详情</string>
-    <string name="blescan_footer">显示 %1$d / %2$d\u00A0台</string>
     <string name="blescan_footer_capped">显示前 %1$d\u00A0台，符合条件 %2$d\u00A0台，附近一共 %3$d\u00A0台；用搜索或筛选缩小范围</string>
 
     <string name="blescan_detail_description">这台设备的信号强度 %1$s\u00A0dBm</string>
@@ -53,17 +50,14 @@
     <string name="blescan_chart_now">现在</string>
     <string name="blescan_fact_tx_power">发射功率</string>
     <string name="blescan_fact_interval">广播间隔</string>
-    <string name="blescan_fact_count">广播条数</string>
     <string name="blescan_fact_seen">已出现</string>
     <string name="blescan_fact_last">最近收到</string>
-    <string name="blescan_dbm">%1$s\u00A0dBm</string>
-    <string name="blescan_interval">≈ %1$d\u00A0ms</string>
+    <string name="blescan_interval">≈\u00A0%1$d</string>
+    <string name="blescan_unit_ms">ms</string>
     <string name="blescan_just_now">刚刚</string>
     <string name="blescan_seconds_ago">%1$d\u00A0秒前</string>
 
     <string name="blescan_company">%1$s（%2$s）</string>
-    <string name="blescan_ibeacon_uuid">UUID %1$s</string>
-    <string name="blescan_ibeacon_numbers">Major %1$d · Minor %2$d · 1\u00A0米处 %3$s\u00A0dBm</string>
     <string name="blescan_no_data">（没有数据）</string>
     <string name="blescan_service">%1$s（%2$s）</string>
     <string name="blescan_eddystone_frame">Eddystone %1$s 帧</string>
@@ -73,10 +67,10 @@
     <string name="blescan_note_reference">RSSI 越接近 0 信号越强：高于 −60\u00A0dBm 一般就在旁边，低于 −85\u00A0dBm 多半隔着墙或在十几米外。遮挡和手机朝向能让它差 10\u00A0dB 以\u2060上。</string>
 
     <string name="blescan_stop">停止扫描</string>
-    <string name="blescan_resume">已\u2060停\u2060止\u00A0· 点\u2060击\u2060继\u2060续</string>
+    <string name="blescan_resume">继续扫描</string>
     <string name="blescan_raw">原始数据</string>
 
-    <string name="blescan_info_what">周围在广播的低功耗蓝牙设备：名称、信号强度、是否可连接，以及广播里的厂商数据、服务、发射功率和广播间隔。点一台可以看它最近 60\u00A0秒的信号；认得出格式的（耳机电量、温湿度、信标）直接写出读数，认不出的只有原始内容。</string>
+    <string name="blescan_info_what">周围在广播的低功耗蓝牙设备。大数字是几台，下面每根柱子是一台的信号强度，最强的在左，最多画 16\u00A0台。点一台可以看它最近 60\u00A0秒的信号；认得出格式的（耳机电量、温湿度、信标）直接写出读数，认不出的只有原始内容。</string>
     <string name="blescan_info_range">一般 10–30\u00A0m；RSSI 约 −100 到 −30\u00A0dBm。</string>
     <string name="blescan_info_error">RSSI 波动大，只能粗略判断远近；广播间隔是按收到的时间估计的，漏收时偏大。苹果、小米、三星的广播格式是社区逆向出来的，系统更新后可能对不上，左右耳偶尔会认反。</string>
     <string name="blescan_info_failure">设备没在广播、已经连着别的手机，或本机关了蓝牙时。需要「附近设备」权限（Android 11 及以下要精确位置权限并打开定位）。</string>
