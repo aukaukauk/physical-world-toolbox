@@ -2,22 +2,26 @@ package dev.toolbox.feature.hid
 
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.systemGestureExclusion
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -36,17 +40,18 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.max
 import dev.toolbox.R
 import dev.toolbox.core.catalog.Category
 import dev.toolbox.ui.color
-import dev.toolbox.ui.components.CircleIconButton
-import dev.toolbox.ui.components.ToolboxIcons
 import dev.toolbox.ui.theme.ToolboxTheme
+import kotlinx.coroutines.delay
 
 /*
- * 蓝牙遥控的触摸板：一整块板，下沿两条细缝分出左右键。页面上和全屏用同一块。
+ * 蓝牙遥控的触摸板：一整块半透明的板，下沿两条细缝分出左右键。页面上和全屏用同一块。
  */
 
 /** 触摸板占满给它的地方。手指按着的地方有一个圆点；左右键可以按住不放，再用另一根手指拖。 */
@@ -58,7 +63,6 @@ internal fun Touchpad(
     touches: MutableState<List<Offset>> = remember { mutableStateOf(emptyList()) },
 ) {
     val card = ToolboxTheme.colors.card
-    val mark = Category.WIRELESS.color.container
     val description = stringResource(R.string.hid_touchpad_hint)
     Column(modifier.fillMaxSize().clip(ToolboxTheme.shapes.tile), verticalArrangement = Arrangement.spacedBy(Seam)) {
         Box(
@@ -66,8 +70,8 @@ internal fun Touchpad(
                 .weight(1f)
                 .fillMaxWidth()
                 .drawBehind {
-                    drawRect(card)
-                    touches.value.forEach { drawCircle(mark, FingerRadius.toPx(), it) }
+                    drawRect(card, alpha = PAD_ALPHA)
+                    touches.value.forEach { drawCircle(card, FingerRadius.toPx(), it) }
                 }
                 .then(if (enabled) Modifier.padGestures(sink, touches) else Modifier)
                 .clearAndSetSemantics { contentDescription = description },
@@ -79,11 +83,10 @@ internal fun Touchpad(
     }
 }
 
-/** 板下沿的一个键：按着变色，抬手松开。 */
+/** 板下沿的一个键：按着变成实心，抬手松开。 */
 @Composable
 private fun PadKey(mask: Int, label: String, sink: TouchpadSink, enabled: Boolean, modifier: Modifier) {
     val card = ToolboxTheme.colors.card
-    val down = Category.WIRELESS.color.container
     val latest by rememberUpdatedState(sink)
     var pressed by remember { mutableStateOf(false) }
     val press = Modifier.pointerInput(mask) {
@@ -105,10 +108,7 @@ private fun PadKey(mask: Int, label: String, sink: TouchpadSink, enabled: Boolea
     Box(
         modifier
             .fillMaxHeight()
-            .drawBehind {
-                drawRect(card)
-                if (pressed) drawRect(down, alpha = 0.6f)
-            }
+            .drawBehind { drawRect(card, alpha = if (pressed) 1f else PAD_ALPHA) }
             .then(if (enabled) press else Modifier)
             .clearAndSetSemantics {
                 contentDescription = label
@@ -154,31 +154,57 @@ private fun Modifier.padGestures(sink: TouchpadSink, touches: MutableState<List<
     }
 }
 
-/** 全屏的触摸板：除了右上角的退出，整个屏幕都是板。从屏幕边上划进来也算在板上，不触发系统的返回。 */
+/**
+ * 全屏的触摸板。上下各留一条空白，点上面那条退出；下面那条挨着左右键，容易误点，不管退出。
+ * 刚进来时下面写几秒怎么退出。从屏幕边上划进来也算在板上，不触发系统的返回。
+ */
 @Composable
 internal fun TouchpadFullscreen(visible: Boolean, sink: TouchpadSink, onExit: () -> Unit) {
     val motion = ToolboxTheme.motion
     AnimatedVisibility(visible = visible, enter = motion.fadeEnter(), exit = motion.fadeExit()) {
+        var hint by remember { mutableStateOf(true) }
+        LaunchedEffect(Unit) {
+            delay(HINT_MILLIS)
+            hint = false
+        }
+        // 上下一样高；摄像头开孔落在上面那条里
+        val margin = max(FullscreenMargin, WindowInsets.displayCutout.asPaddingValues().calculateTopPadding() + 12.dp)
         Column(
             Modifier
                 .fillMaxSize()
                 .background(Category.WIRELESS.color.container)
                 // 不漏到后面的页面上
-                .pointerInput(Unit) {}
-                .windowInsetsPadding(WindowInsets.displayCutout)
-                .padding(12.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+                .pointerInput(Unit) {},
         ) {
-            CircleIconButton(
-                icon = ToolboxIcons.Close,
-                onClick = onExit,
-                contentDescription = stringResource(R.string.hid_exit_fullscreen),
-                modifier = Modifier.align(Alignment.End),
+            val exitLabel = stringResource(R.string.hid_exit_fullscreen)
+            Box(
+                Modifier
+                    .fillMaxWidth()
+                    .height(margin)
+                    .clickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = null,
+                        role = Role.Button,
+                        onClick = onExit,
+                    )
+                    .semantics { contentDescription = exitLabel },
             )
-            Touchpad(sink, enabled = visible, modifier = Modifier.weight(1f).systemGestureExclusion())
+            Touchpad(sink, enabled = visible, modifier = Modifier.weight(1f).padding(horizontal = 16.dp).systemGestureExclusion())
+            Box(Modifier.fillMaxWidth().height(margin), contentAlignment = Alignment.Center) {
+                // 写全路径：Column 里的同名扩展会先被选中
+                androidx.compose.animation.AnimatedVisibility(visible = hint, enter = motion.fadeEnter(), exit = motion.fadeExit()) {
+                    Text(stringResource(R.string.hid_fullscreen_hint), style = ToolboxTheme.typography.sectionLabel, color = ToolboxTheme.colors.ink)
+                }
+            }
         }
     }
 }
+
+private const val HINT_MILLIS = 3_000L
+private val FullscreenMargin = 56.dp
+
+/** 板是半透明的白。 */
+private const val PAD_ALPHA = 0.4f
 
 /** 板上的缝宽。 */
 private val Seam = 3.dp
