@@ -8,7 +8,7 @@ data class StoredScript(val name: String, val text: String)
 
 /** 脚本的存储。所有方法都在后台线程调用；写不了时抛 [IOException]。 */
 interface ScriptStore {
-    /** 全部脚本，新加的在前。第一次用时先放进 [STARTER_SCRIPTS]。 */
+    /** 全部脚本，新加的在前。第一次用时先放进 [STARTER_SCRIPTS]；以后的版本多带了几份的，也各放一次。 */
     fun load(): List<StoredScript>
 
     /** 写一份；[replacing] 是它原来的名称（改了名时旧文件删掉，位置不变），新加的为 null。 */
@@ -19,17 +19,29 @@ interface ScriptStore {
 
 /**
  * 存在 [dir] 下：每份脚本一个 `<名称>.txt`，和 Flipper 的 badusb 文件夹里一样；`order` 记着先后，一行一个名称。
+ * `starters` 记着自带脚本放到了第几批，用户删掉的不会再放回来。
  * 先写临时文件再改名，写到一半被杀掉也不会留下半份。
  */
 class FileScriptStore(private val dir: File) : ScriptStore {
     private val orderFile get() = File(dir, "order")
+    private val startersFile get() = File(dir, "starters")
 
     override fun load(): List<StoredScript> {
-        if (!dir.isDirectory) STARTER_SCRIPTS.asReversed().forEach { write(it, null) }
+        addStarters()
         val names = dir.listFiles().orEmpty().filter { it.isFile && it.name.endsWith(EXTENSION) }.map { it.name.removeSuffix(EXTENSION) }
         val rank = order().withIndex().associate { (i, name) -> name to i }
         return names.sortedWith(compareBy<String> { rank[it] ?: -1 }.thenBy { it })
             .mapNotNull { name -> readText(file(name))?.let { StoredScript(name, it) } }
+    }
+
+    /** 放进还没放过的自带脚本。最早的版本没有记批次，文件夹在就当第一批已经放过；同名的不覆盖。 */
+    private fun addStarters() {
+        val done = if (dir.isDirectory) readText(startersFile)?.trim()?.toIntOrNull() ?: 1 else 0
+        if (done >= STARTER_BATCH) return
+        STARTER_SCRIPTS.asReversed()
+            .filter { (if (it in SECOND_BATCH) 2 else 1) > done && !file(it.name).exists() }
+            .forEach { write(it, null) }
+        replace(startersFile, STARTER_BATCH.toString())
     }
 
     override fun write(script: StoredScript, replacing: String?) {
@@ -102,6 +114,41 @@ fun decodeScript(bytes: ByteArray): String? {
     }
 }
 
+/** 自带脚本现在到第几批。 */
+internal const val STARTER_BATCH = 2
+
+/**
+ * 第二批：打开这个项目的主页。
+ * Windows 上用 Alt 加小键盘打网址，开着中文输入法也不会被拿去拼音；Mac 没有这种输入方式，
+ * 多按一次回车，让输入法里还没上屏的英文先上屏。
+ */
+private val SECOND_BATCH = listOf(
+    StoredScript(
+        "打开项目主页",
+        """
+        REM 在浏览器里打开这个工具箱的主页
+        GUI r
+        DELAY 600
+        ALTSTRING https://github.com/aukaukauk/physical-world-toolbox
+        DELAY 200
+        ENTER
+        """.trimIndent(),
+    ),
+    StoredScript(
+        "Mac 打开项目主页",
+        """
+        REM 在浏览器里打开这个工具箱的主页
+        GUI SPACE
+        DELAY 600
+        STRING https://github.com/aukaukauk/physical-world-toolbox
+        DELAY 500
+        ENTER
+        DELAY 500
+        ENTER
+        """.trimIndent(),
+    ),
+)
+
 /** 第一次打开时就有的几份：几个快捷键，和一份能看出脚本怎么写的例子。用户可以改、可以删，删了不会再出现。 */
 val STARTER_SCRIPTS = listOf(
     StoredScript(
@@ -122,4 +169,4 @@ val STARTER_SCRIPTS = listOf(
     StoredScript("投影", "GUI p"),
     StoredScript("Mac 锁屏", "CTRL GUI q"),
     StoredScript("Mac 截图", "GUI SHIFT 4"),
-)
+) + SECOND_BATCH

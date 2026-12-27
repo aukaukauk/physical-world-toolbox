@@ -25,8 +25,20 @@ class ScriptStoreTest {
     }
 
     @Test
+    fun `an older folder gets only the starters it has not had`() {
+        dir.mkdirs()
+        store().write(StoredScript("mine", "GUI l"), null)
+        store().write(StoredScript("打开项目主页", "mine too"), null)
+        assertEquals(listOf("Mac 打开项目主页", "打开项目主页", "mine"), names())
+        assertEquals("mine too", store().load()[1].text)
+        store().delete("Mac 打开项目主页")
+        assertEquals(listOf("打开项目主页", "mine"), names())
+    }
+
+    @Test
     fun `new ones go first and a rename keeps its place`() {
         dir.mkdirs()
+        File(dir, "starters").writeText("$STARTER_BATCH")
         for (n in listOf("a", "b", "c")) store().write(StoredScript(n, n), null)
         assertEquals(listOf("c", "b", "a"), names())
         store().write(StoredScript("z", "zz"), replacing = "b")
@@ -35,7 +47,7 @@ class ScriptStoreTest {
         assertEquals(StoredScript("z", "again"), store().load()[1])
         store().delete("c")
         assertEquals(listOf("z", "a"), names())
-        assertEquals(setOf("z.txt", "a.txt", "order"), dir.list().orEmpty().toSet())
+        assertEquals(setOf("z.txt", "a.txt", "order", "starters"), dir.list().orEmpty().toSet())
     }
 
     @Test
