@@ -33,6 +33,17 @@ internal fun Tag.inspectChip(summary: NfcTagSummary): ChipInspection? {
     }
 }
 
+/** 连上 NTAG21x / Ultralight EV1 设密码或取消密码；连不上、不是 NFC-A 时算没做成。请在 IO 线程调用。 */
+internal fun Tag.withType2Link(block: (ChipLink) -> PasswordResult): PasswordResult {
+    val link = NfcALink(NfcA.get(this) ?: return PasswordResult.UNSUPPORTED)
+    if (!link.open()) return PasswordResult.FAILED
+    return try {
+        block(link)
+    } finally {
+        link.close()
+    }
+}
+
 /** 系统码、PMm 是轮询时拿到的，不用连接；再发「请求系统码」拿全部系统码，不回答（FeliCa Lite）就只用轮询的那一个。 */
 private fun inspectFelica(nfcF: NfcF): ChipInspection {
     val polled = nfcF.systemCode?.takeIf { it.size == 2 }?.let { ((it[0].toInt() and 0xff) shl 8) or (it[1].toInt() and 0xff) }

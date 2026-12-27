@@ -1,4 +1,4 @@
-package dev.toolbox.feature.bankcard
+package dev.toolbox.feature.nfc
 
 import androidx.annotation.StringRes
 import dev.toolbox.R
@@ -7,28 +7,11 @@ import dev.toolbox.core.nfc.emv.CardNetwork
 import dev.toolbox.core.nfc.emv.EmvCard
 import dev.toolbox.core.nfc.emv.EmvProblem
 import dev.toolbox.core.nfc.emv.EmvStep
-import dev.toolbox.ui.haptics.HapticKind
 import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.YearMonth
 import java.util.Currency
 import java.util.Locale
-
-/**
- * 银行卡页的界面状态（纯数据）。卡的内容只在这里，随 ViewModel 一起清掉，不进保存的页面状态。
- *
- * @property listening 是否在等卡（用户可以暂停）。
- * @property busy 正在读一张卡。
- * @property result 上一次读卡的结果；还没读或清除了为 null。
- * @property finished 读完了几张卡。每读完一张加 1，和 [result]、[busy] 在同一次更新里写入，
- *   页面靠它出触感：[busy] 的 true 可能只存在几微秒，按帧收集时会被合并掉，看不到。
- */
-data class BankCardUiState(
-    val listening: Boolean = true,
-    val busy: Boolean = false,
-    val result: BankCardOutcome? = null,
-    val finished: Int = 0,
-)
 
 /** 一次读卡的结果。 */
 sealed interface BankCardOutcome {
@@ -45,12 +28,6 @@ sealed interface BankCardOutcome {
 
     /** 一个应用都没选中就停了。 */
     data class Failed(val problem: EmvProblem) : BankCardOutcome
-}
-
-/** 读完一张卡时出哪种触感：读到了不出（贴卡时系统已经振过），没读成出「拒绝」。 */
-fun BankCardUiState.outcomeHaptic(): HapticKind? = when (result) {
-    null, is BankCardOutcome.Read -> null
-    else -> HapticKind.REJECT
 }
 
 /** 卡号只显示后四位：「•••• 1234」（不换行）。 */
@@ -122,10 +99,10 @@ fun txKind(type: Int): TxKind = when (type) {
 /** 常见的发卡国家 / 地区码的名字；其余为 null（只写数字码）。 */
 @StringRes
 fun countryName(code: Int): Int? = when (code) {
-    156 -> R.string.bankcard_country_cn
-    344 -> R.string.bankcard_country_hk
-    446 -> R.string.bankcard_country_mo
-    840 -> R.string.bankcard_country_us
+    156 -> R.string.nfc_bank_country_cn
+    344 -> R.string.nfc_bank_country_hk
+    446 -> R.string.nfc_bank_country_mo
+    840 -> R.string.nfc_bank_country_us
     else -> null
 }
 
@@ -134,32 +111,32 @@ fun countryCode(code: Int): String = String.format(Locale.ROOT, "%03d", code)
 
 @StringRes
 fun networkName(network: CardNetwork): Int = when (network) {
-    CardNetwork.UNIONPAY -> R.string.bankcard_network_unionpay
-    CardNetwork.VISA -> R.string.bankcard_network_visa
-    CardNetwork.MASTERCARD -> R.string.bankcard_network_mastercard
-    CardNetwork.AMEX -> R.string.bankcard_network_amex
-    CardNetwork.JCB -> R.string.bankcard_network_jcb
-    CardNetwork.DISCOVER -> R.string.bankcard_network_discover
-    CardNetwork.OTHER -> R.string.bankcard_network_other
+    CardNetwork.UNIONPAY -> R.string.nfc_bank_network_unionpay
+    CardNetwork.VISA -> R.string.nfc_bank_network_visa
+    CardNetwork.MASTERCARD -> R.string.nfc_bank_network_mastercard
+    CardNetwork.AMEX -> R.string.nfc_bank_network_amex
+    CardNetwork.JCB -> R.string.nfc_bank_network_jcb
+    CardNetwork.DISCOVER -> R.string.nfc_bank_network_discover
+    CardNetwork.OTHER -> R.string.nfc_bank_network_other
 }
 
 @StringRes
 fun appKindName(kind: AppKind): Int = when (kind) {
-    AppKind.DEBIT -> R.string.bankcard_kind_debit
-    AppKind.CREDIT -> R.string.bankcard_kind_credit
-    AppKind.QUASI_CREDIT -> R.string.bankcard_kind_quasi_credit
-    AppKind.CASH -> R.string.bankcard_kind_cash
+    AppKind.DEBIT -> R.string.nfc_bank_kind_debit
+    AppKind.CREDIT -> R.string.nfc_bank_kind_credit
+    AppKind.QUASI_CREDIT -> R.string.nfc_bank_kind_quasi_credit
+    AppKind.CASH -> R.string.nfc_bank_kind_cash
 }
 
 /** 页面上提到某一步时的叫法。 */
 @StringRes
 fun stepName(step: EmvStep): Int = when (step) {
-    EmvStep.DIRECTORY -> R.string.bankcard_step_directory
-    EmvStep.SELECT -> R.string.bankcard_step_select
-    EmvStep.PROCESSING_OPTIONS -> R.string.bankcard_step_gpo
-    EmvStep.RECORDS -> R.string.bankcard_step_records
-    EmvStep.DATA -> R.string.bankcard_step_data
-    EmvStep.LOG -> R.string.bankcard_step_log
+    EmvStep.DIRECTORY -> R.string.nfc_bank_step_directory
+    EmvStep.SELECT -> R.string.nfc_bank_step_select
+    EmvStep.PROCESSING_OPTIONS -> R.string.nfc_bank_step_gpo
+    EmvStep.RECORDS -> R.string.nfc_bank_step_records
+    EmvStep.DATA -> R.string.nfc_bank_step_data
+    EmvStep.LOG -> R.string.nfc_bank_step_log
 }
 
 /** 应用标识每 2 个字节空一格，方便对照。 */
@@ -172,4 +149,4 @@ fun formatDay(date: LocalDate): String = String.format(Locale.ROOT, "%04d-%02d-%
 fun formatLogTime(time: LocalDateTime): String =
     String.format(Locale.ROOT, "%04d-%02d-%02d %02d:%02d", time.year, time.monthValue, time.dayOfMonth, time.hour, time.minute)
 
-private const val CNY = 156
+internal const val CNY = 156

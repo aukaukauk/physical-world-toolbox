@@ -83,9 +83,7 @@ object Routes {
     const val BLE_FINDER_DEVICE = "tool/ble_finder/{$ARG_ADDRESS}"
     const val TRACKER_RADAR = "tool/tracker_radar"
     const val BLUETOOTH_HID = "tool/bluetooth_hid"
-    const val TAG_EMULATOR = "tool/tag_emulator"
     const val READER_PROBE = "tool/reader_probe"
-    const val BANK_CARD = "tool/bank_card"
     const val PASSPORT = "tool/passport"
     const val IR_SHUTTER = "tool/ir_shutter"
     const val WIFI_RTT = "tool/wifi_rtt"
@@ -191,9 +189,7 @@ object Routes {
         ToolId.BLE_FINDER -> BLE_FINDER
         ToolId.TRACKER_RADAR -> TRACKER_RADAR
         ToolId.BLUETOOTH_HID -> BLUETOOTH_HID
-        ToolId.TAG_EMULATOR -> TAG_EMULATOR
         ToolId.READER_PROBE -> READER_PROBE
-        ToolId.BANK_CARD -> BANK_CARD
         ToolId.PASSPORT -> PASSPORT
         ToolId.IR_SHUTTER -> IR_SHUTTER
         ToolId.AUDIO_CHECK -> AUDIO_CHECK

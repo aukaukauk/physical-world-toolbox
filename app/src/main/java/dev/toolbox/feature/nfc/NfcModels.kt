@@ -8,10 +8,10 @@ import dev.toolbox.core.nfc.MifareClassicInfo
 import dev.toolbox.core.nfc.NdefContent
 import dev.toolbox.core.nfc.NdefRecordData
 import dev.toolbox.core.nfc.NdefWriteResult
-import dev.toolbox.core.nfc.NfcAvailability
 import dev.toolbox.core.nfc.NfcTagSummary
 import dev.toolbox.core.nfc.PageDump
 import dev.toolbox.core.nfc.PageRole
+import dev.toolbox.core.nfc.PasswordResult
 import dev.toolbox.core.nfc.Protection
 import dev.toolbox.core.nfc.SignatureCheck
 import dev.toolbox.core.nfc.TYPE2_PAGE_BYTES
@@ -20,7 +20,6 @@ import dev.toolbox.core.nfc.ULTRALIGHT_C_KEY_PAGES
 import dev.toolbox.core.nfc.pageRole
 import dev.toolbox.core.nfc.decode
 import dev.toolbox.core.nfc.encodeNdefMessage
-import dev.toolbox.core.nfc.textRecord
 import dev.toolbox.core.nfc.transit.OPAL_WEEKLY_TRIPS_CAP
 import dev.toolbox.core.nfc.transit.TransitCard
 import dev.toolbox.core.nfc.transit.TransitCurrency
@@ -30,10 +29,10 @@ import dev.toolbox.core.nfc.transit.TransitFactValue
 import dev.toolbox.core.nfc.transit.TransitField
 import dev.toolbox.core.nfc.transit.TransitGap
 import dev.toolbox.core.nfc.transit.TransitPart
+import dev.toolbox.core.nfc.transit.TransitResult
 import dev.toolbox.core.nfc.transit.TransitScheme
 import dev.toolbox.core.nfc.transit.TransitTransaction
 import dev.toolbox.core.nfc.transit.TransitYearlessTime
-import dev.toolbox.core.nfc.uriRecord
 import dev.toolbox.ui.haptics.HapticKind
 import java.nio.ByteBuffer
 import java.nio.charset.CharacterCodingException
@@ -42,69 +41,130 @@ import java.time.LocalDateTime
 import java.util.Locale
 
 /** 页面上的三个页签。 */
-enum class NfcMode { READ, WRITE, TRANSIT }
+enum class NfcMode { READ, WRITE, EMULATE }
 
-/** 写入的内容类型。 */
-enum class WriteKind { TEXT, URI }
+/** 要等一张卡贴上来才能做的事。[WRITE] 在写入页签里发起，其余在读取页签里发起。 */
+enum class TagJob { WRITE, BANK, COPY, ERASE, LOCK, SET_PASSWORD, CLEAR_PASSWORD }
+
+/** 正在处理的一张卡：在读还是在改。 */
+enum class NfcBusy { READING, WRITING }
 
 /**
- * NFC 页的界面状态（纯数据）。
+ * 读取、写入两个页签的界面状态（纯数据）。要写的内容和模拟在 [TagContentState] 里。
  *
- * @property listening 读取、交通卡页签是否在等标签（用户可以暂停）。写入页签只看 [writeArmed]。
- * @property busy 正在处理一张卡时是哪个页签发起的；一次只处理一张。
- * @property unarmedTap 写入页签还没点「写入标签」时贴了卡。
+ * @property busy 正在处理一张卡；一次只处理一张。
+ * @property armed 在等一张卡来做的事；没有时读取页签贴上就认，写入页签贴上不理。
+ * @property round 每定下一件要做的事加 1。读卡模式跟着它重开一次，卡一直贴着没拿开也能马上被再发现。
+ * @property done 上一件事做得怎么样；换页签、读下一张卡、开始下一件事时清掉。
  * @property lastCapacity 上次读到的 NDEF 标签容量，写入前提示内容会不会太大。
+ * @property finished 处理完了几张卡，和 [haptic] 在同一次更新里写入，页面靠它出触感。
  */
 data class NfcUiState(
-    val availability: NfcAvailability = NfcAvailability.READY,
     val mode: NfcMode = NfcMode.READ,
-    val listening: Boolean = true,
-    val busy: NfcMode? = null,
+    val busy: NfcBusy? = null,
+    val armed: TagJob? = null,
+    val round: Int = 0,
     val read: ReadOutcome? = null,
-    val writeKind: WriteKind = WriteKind.TEXT,
-    val textInput: String = "",
-    val uriInput: String = "",
-    val draft: WriteDraft = WriteDraft.Empty,
-    val writeArmed: Boolean = false,
-    val unarmedTap: Boolean = false,
-    val write: WriteOutcome? = null,
-    val transit: TransitOutcome? = null,
+    val done: JobOutcome? = null,
     val lastCapacity: Int? = null,
+    val finished: Int = 0,
+    val haptic: HapticKind? = null,
 ) {
-    /** 读卡模式要不要开着（还要页面在前台、NFC 已开）。 */
-    val readerWanted: Boolean
-        get() = if (mode == NfcMode.WRITE) true else listening
+    /** 读卡模式要不要开着（还要页面在前台、NFC 已开）。模拟时必须关掉：读卡模式会停掉卡模拟。 */
+    val readerWanted: Boolean get() = mode != NfcMode.EMULATE
 
-    /** 读卡模式要不要跳过系统的 NDEF 探测：交通卡页签用不到 NDEF，省掉贴卡后的那几次来回。 */
-    val skipsNdefCheck: Boolean
-        get() = mode == NfcMode.TRANSIT
+    /** 是不是在等一张卡贴上来。 */
+    val waiting: Boolean get() = busy == null && (armed != null || mode == NfcMode.READ && read == null && done == null)
 }
 
-/**
- * 一张卡处理完时出哪种触感，[finished] 是发起这次处理的页签。贴上标签的那一下系统自己会振，所以读出来了不再出；
- * 没读出来、没写成出「拒绝」，写成了出「确认」（可以拿开了）。写进去但读回来不一致也算没写成。
- */
-fun NfcUiState.outcomeHaptic(finished: NfcMode): HapticKind? = when (finished) {
-    NfcMode.READ -> if (read == ReadOutcome.Failed) HapticKind.REJECT else null
-    NfcMode.WRITE -> write?.let {
-        if (it.result == NdefWriteResult.Written && it.verified != false) HapticKind.CONFIRM else HapticKind.REJECT
-    }
-    NfcMode.TRANSIT -> when (transit) {
-        // 读到的卡哪怕不全也不振：页面上有东西可看，缺的部分写明了原因。几个应用一个都没读成时没有可看的，照样「拒绝」
-        null, is TransitOutcome.Cards -> null
-        else -> HapticKind.REJECT
-    }
-}
-
-/** 一次读取的结果。 */
+/** 贴上来的卡认成了什么。 */
 sealed interface ReadOutcome {
-    /** [chip] 是芯片体检的结果，摘要先上屏时为 null，体检做完（且有可显示的内容）再补上。 */
-    data class Read(val facts: TagFacts, val chip: ChipFacts? = null) : ReadOutcome
+    /**
+     * 普通标签。[records] 是标签上的原始记录，复制到另一张时原样写过去。
+     * [chip] 是芯片体检的结果，摘要先上屏时为 null，体检做完（且有可显示的内容）再补上。
+     */
+    data class Tag(
+        val facts: TagFacts,
+        val records: List<NdefRecordData> = emptyList(),
+        val chip: ChipFacts? = null,
+    ) : ReadOutcome
+
+    /** 交通卡。[payment] 为 true 时这张卡同时是银行卡。 */
+    data class Transit(val outcome: TransitOutcome, val payment: Boolean = false) : ReadOutcome
+
+    /** 认出是银行卡，还没读：读一次会让卡里的交易计数加 1，等用户点了再读。 */
+    data object BankFound : ReadOutcome
+
+    data class Bank(val outcome: BankCardOutcome) : ReadOutcome
+
     data object Failed : ReadOutcome
 }
 
-/** 一次写入的结果。[verified] 只在写成功后有意义：true 读回一致，false 不一致，null 没能读回。 */
-data class WriteOutcome(val result: NdefWriteResult, val verified: Boolean? = null)
+/** 是否可以读这张卡的银行卡部分。 */
+val ReadOutcome?.offersBankRead: Boolean
+    get() = this == ReadOutcome.BankFound || this is ReadOutcome.Transit && payment
+
+/** 读完一张卡出哪种触感：贴上的那一下系统自己会振，读出来了不再出；没有东西可看时出「拒绝」。 */
+fun ReadOutcome.haptic(): HapticKind? = when (this) {
+    is ReadOutcome.Tag, ReadOutcome.BankFound -> null
+    // 读到的卡哪怕不全也不振：页面上有东西可看，缺的部分写明了原因
+    is ReadOutcome.Transit -> if (outcome is TransitOutcome.Cards) null else HapticKind.REJECT
+    is ReadOutcome.Bank -> if (outcome is BankCardOutcome.Read) null else HapticKind.REJECT
+    ReadOutcome.Failed -> HapticKind.REJECT
+}
+
+/** 一件事做完的结果。[problem] 为 null 是做成了。 */
+data class JobOutcome(val job: TagJob, val problem: JobProblem? = null)
+
+/** 为什么没做成。 */
+sealed interface JobProblem {
+    /** 贴上来的不是刚才读的那张。擦除、锁定、密码只认刚才那张，免得动错标签。 */
+    data object OtherTag : JobProblem
+    data object ReadOnly : JobProblem
+    data class TooLarge(val needed: Int, val capacity: Int) : JobProblem
+    data object NotNdef : JobProblem
+
+    /** 写进去了，读回来不一样。 */
+    data object Mismatch : JobProblem
+
+    /** 写进去了，但没能读回来确认。不算失败。 */
+    data object Unverified : JobProblem
+    data object WrongPassword : JobProblem
+    data object PasswordUnsupported : JobProblem
+
+    /** [reason] 是一句说明；说不清时为 null。 */
+    data class Failed(val reason: String?) : JobProblem
+}
+
+/** 做完一件事出哪种触感：做成了出「确认」（可以拿开了），没做成出「拒绝」。 */
+fun JobOutcome.haptic(): HapticKind =
+    if (problem == null || problem == JobProblem.Unverified) HapticKind.CONFIRM else HapticKind.REJECT
+
+/** 写入的结果 → 哪里没做成。[verified] 只在写成功后有意义：true 读回一致，false 不一致，null 没能读回。 */
+fun writeProblem(result: NdefWriteResult, verified: Boolean?): JobProblem? = when (result) {
+    NdefWriteResult.Written -> when (verified) {
+        true -> null
+        false -> JobProblem.Mismatch
+        null -> JobProblem.Unverified
+    }
+    else -> result.problem()
+}
+
+/** 擦除、锁定的结果 → 哪里没做成。 */
+fun NdefWriteResult.problem(): JobProblem? = when (this) {
+    NdefWriteResult.Written -> null
+    NdefWriteResult.ReadOnly -> JobProblem.ReadOnly
+    is NdefWriteResult.TooLarge -> JobProblem.TooLarge(needed, capacity)
+    NdefWriteResult.NotNdef -> JobProblem.NotNdef
+    is NdefWriteResult.Failed -> JobProblem.Failed(reason.takeIf { it.isNotBlank() })
+}
+
+fun PasswordResult.problem(): JobProblem? = when (this) {
+    PasswordResult.DONE -> null
+    PasswordResult.WRONG -> JobProblem.WrongPassword
+    PasswordResult.UNSUPPORTED -> JobProblem.PasswordUnsupported
+    PasswordResult.FAILED -> JobProblem.Failed(null)
+}
 
 /** 一次交通卡读取的结果。卡号等只放在内存里的界面状态中，不保存、不写日志。 */
 sealed interface TransitOutcome {
@@ -113,30 +173,76 @@ sealed interface TransitOutcome {
 
     /** 一张卡上认出了几个交通应用，一个都没读成：每个各一张，各处写「—」，缺口说明原因。 */
     data class Unread(val cards: List<TransitCard>) : TransitOutcome
-    data object NotTransit : TransitOutcome
 
-    /** 卡的射频技术这里读不了。 */
-    data object NoTech : TransitOutcome
-    data object ConnectFailed : TransitOutcome
-
-    /** 还没读到能显示的东西卡就被拿开了；[scheme] 是已经认出的卡种。 */
+    /** 还没读到能显示的东西卡就被拿开了；[scheme] 是已经认出的卡种，还不知道是什么卡时为 null。 */
     data class Interrupted(val scheme: TransitScheme?) : TransitOutcome
 
     /** 认出来了，关键一步被拒绝或格式不对。 */
     data class Failed(val scheme: TransitScheme, val gap: TransitGap) : TransitOutcome
 }
 
-/** 写入框里的内容是否能写。 */
-sealed interface WriteDraft {
-    data object Empty : WriteDraft
-    data object InvalidUri : WriteDraft
-    data class Ready(val records: List<NdefRecordData>, val sizeBytes: Int, val normalized: String) : WriteDraft
+/** 探测结果 → 页面上的交通卡结果；不是交通卡、没连上时为 null（按别的卡接着认）。 */
+fun TransitResult?.outcome(): TransitOutcome? = when (this) {
+    null, TransitResult.NotTransitCard, TransitResult.NoSupportedTech -> null
+    is TransitResult.Success -> TransitOutcome.Cards(cards)
+    is TransitResult.Unread -> TransitOutcome.Unread(cards)
+    is TransitResult.Lost -> TransitOutcome.Interrupted(scheme)
+    is TransitResult.Failed -> TransitOutcome.Failed(scheme, gap)
 }
+
+// ── 对读到的标签能做什么 ──
+
+/** 「管理标签」里的一项，顺序就是显示的顺序。 */
+enum class TagAction { OPEN, COPY_TEXT, COPY_UID, COPY_TAG, SET_PASSWORD, CLEAR_PASSWORD, ERASE, LOCK }
+
+/**
+ * 这张标签能做的事。有密码时改不了内容，只留取消密码；密码的两项要等芯片体检做完才知道。
+ * 配置页读不到、但内存读到了一部分时，也当成有密码。
+ */
+fun ReadOutcome.Tag.actions(): List<TagAction> = buildList {
+    if (openableUri(records) != null) add(TagAction.OPEN)
+    if (copyableText(records) != null) add(TagAction.COPY_TEXT)
+    if (facts.uid.isNotEmpty()) add(TagAction.COPY_UID)
+    if (records.any { it.tnf != 0 }) add(TagAction.COPY_TAG)
+    val protection = chip?.protection
+    val hasPassword = protection is Protection.From || protection == Protection.Unknown && chip.memory != null
+    if (hasPassword) {
+        add(TagAction.CLEAR_PASSWORD)
+    } else if (facts.writable == true) {
+        if (protection == Protection.Off) add(TagAction.SET_PASSWORD)
+        if (records.any { it.tnf != 0 }) add(TagAction.ERASE)
+        if (facts.canLock == true) add(TagAction.LOCK)
+    }
+}
+
+private val OPENABLE_SCHEMES = setOf("http", "https", "tel", "mailto", "sms", "smsto", "geo", "market")
+
+/** 第一条能交给别的应用打开的网址。只认常见的几种协议，别的（本机文件、指定应用的）不打开。 */
+fun openableUri(records: List<NdefRecordData>): String? = records.firstNotNullOfOrNull { record ->
+    val uri = when (val content = record.decode()) {
+        is NdefContent.Uri -> content.uri
+        is NdefContent.SmartPoster -> content.uri
+        else -> null
+    }
+    uri?.takeIf { it.substringBefore(':', "").lowercase(Locale.ROOT) in OPENABLE_SCHEMES }
+}
+
+/** 各条记录里的文字，一条一行，不截断；一条文字都没有时为 null。 */
+fun copyableText(records: List<NdefRecordData>): String? = records.mapNotNull { record ->
+    when (val content = record.decode()) {
+        is NdefContent.Text -> content.text
+        is NdefContent.Uri -> content.uri
+        is NdefContent.SmartPoster -> (content.titles.map { it.text } + listOfNotNull(content.uri)).joinToString("\n")
+        is NdefContent.Mime -> if (content.mimeType.isTextual()) content.payload.utf8OrNull() else null
+        is NdefContent.AndroidApp -> content.packageName
+        is NdefContent.External, is NdefContent.Unknown -> null
+    }?.takeIf { it.isNotBlank() }
+}.takeIf { it.isNotEmpty() }?.joinToString("\n")
 
 // ── 标签摘要 → 界面数据 ──
 
 /** 记录的内容类型，界面据此选标题。 */
-enum class RecordKind { TEXT, URI, SMART_POSTER, MIME, ANDROID_APP, EXTERNAL, UNKNOWN, EMPTY }
+enum class RecordKind { TEXT, URI, SMART_POSTER, WIFI, CONTACT, MIME, ANDROID_APP, EXTERNAL, UNKNOWN, EMPTY }
 
 /**
  * NDEF 记录的一行展示。[detail] 是标题旁的补充（语言、MIME 类型、外部类型名、TNF），
@@ -229,7 +335,13 @@ internal fun recordRow(record: NdefRecordData): RecordRow {
         )
         is NdefContent.Mime -> {
             val text = if (content.mimeType.isTextual()) content.payload.utf8OrNull() else null
-            if (text != null) {
+            val ssid = if (content.mimeType.equals(WSC_MIME, ignoreCase = true)) wifiSsid(content.payload) else null
+            val contact = if (text != null && content.mimeType.startsWith(VCARD_MIME, ignoreCase = true)) contactLines(text) else null
+            if (ssid != null) {
+                RecordRow(RecordKind.WIFI, null, ssid, hex = false)
+            } else if (contact != null) {
+                RecordRow(RecordKind.CONTACT, null, contact.clip(), hex = false)
+            } else if (text != null) {
                 RecordRow(RecordKind.MIME, content.mimeType, text.clip(), hex = false)
             } else {
                 RecordRow(RecordKind.MIME, content.mimeType, hexPreview(content.payload), hex = true)
@@ -265,8 +377,6 @@ fun hexPreview(bytes: ByteArray, max: Int = HEX_PREVIEW_BYTES): String {
     return if (bytes.size > max) "$shown …" else shown
 }
 
-// ── 写入 ──
-
 private val SCHEME_ONLY = listOf("tel:", "mailto:", "sms:", "smsto:", "geo:", "market:", "urn:", "sip:", "sips:")
 
 /**
@@ -280,73 +390,15 @@ fun normalizeUri(input: String): String? {
     return if ("://" in s || SCHEME_ONLY.any { lower.startsWith(it) }) s else "https://$s"
 }
 
-/** 写入框的内容 → 能不能写、要写的记录、编码后的字节数。 */
-fun writeDraft(kind: WriteKind, input: String): WriteDraft = when (kind) {
-    WriteKind.TEXT -> {
-        if (input.isBlank()) {
-            WriteDraft.Empty
-        } else {
-            val records = listOf(textRecord(input))
-            WriteDraft.Ready(records, encodeNdefMessage(records).size, input)
-        }
-    }
-    WriteKind.URI -> {
-        val uri = normalizeUri(input)
-        if (uri == null) {
-            WriteDraft.Empty
-        } else {
-            try {
-                val records = listOf(uriRecord(uri))
-                WriteDraft.Ready(records, encodeNdefMessage(records).size, uri)
-            } catch (_: IllegalArgumentException) {
-                WriteDraft.InvalidUri
-            }
-        }
-    }
-}
-
 // ── 交通卡 ──
 
 const val MINUS_SIGN = '−'
-
-/** 交通卡页签的结果区该画什么。[UNREAD] 是几个应用一个都没读成，逐个列出各自的原因。 */
-enum class TransitPhase { PAUSED, WAITING, READING, CARD, CARD_PARTIAL, NOT_TRANSIT, NO_TECH, NO_CONNECTION, INTERRUPTED, FAILED, UNREAD }
-
-fun NfcUiState.transitPhase(): TransitPhase = when {
-    busy == NfcMode.TRANSIT -> TransitPhase.READING
-    else -> when (val t = transit) {
-        null -> if (listening) TransitPhase.WAITING else TransitPhase.PAUSED
-        is TransitOutcome.Cards -> if (t.cards.any { it.gaps.isNotEmpty() }) TransitPhase.CARD_PARTIAL else TransitPhase.CARD
-        TransitOutcome.NotTransit -> TransitPhase.NOT_TRANSIT
-        TransitOutcome.NoTech -> TransitPhase.NO_TECH
-        TransitOutcome.ConnectFailed -> TransitPhase.NO_CONNECTION
-        is TransitOutcome.Interrupted -> TransitPhase.INTERRUPTED
-        is TransitOutcome.Failed -> TransitPhase.FAILED
-        is TransitOutcome.Unread -> TransitPhase.UNREAD
-    }
-}
 
 /** 结果区要逐张画的卡：读到了的，或者几个应用都没读成的；别的结果只有一句话，为 null。 */
 fun TransitOutcome.listedCards(): List<TransitCard>? = when (this) {
     is TransitOutcome.Cards -> cards
     is TransitOutcome.Unread -> cards
     else -> null
-}
-
-/**
- * [count] 格读数卡每排放几格：每排 [perRow] 格，最后一排只剩一格时从上一排匀一格过来（4 格排成 2 + 2，不是 3 + 1）。
- * 每排两格时匀不了，最后一格单独一排。
- */
-fun cellRowSizes(count: Int, perRow: Int): List<Int> {
-    if (count <= 0 || perRow <= 0) return emptyList()
-    val sizes = MutableList(count / perRow) { perRow }
-    val rest = count % perRow
-    if (rest > 0) sizes += rest
-    if (rest == 1 && sizes.size > 1 && perRow > 2) {
-        sizes[sizes.size - 2] = perRow - 1
-        sizes[sizes.size - 1] = 2
-    }
-    return sizes
 }
 
 /**
@@ -391,58 +443,31 @@ fun formatDateTime(time: LocalDateTime?): String? = time?.let(::formatMoment)
 private fun formatMoment(time: LocalDateTime): String =
     "%04d-%02d-%02d %02d:%02d".format(Locale.ROOT, time.year, time.monthValue, time.dayOfMonth, time.hour, time.minute)
 
-/** 一笔交易的时间：有时分用时分，只有日期用日期，再没有就用不带年的月日时分（「12-05 14:17」），都没有为 null。 */
-fun transitWhen(tx: TransitTransaction): String? = formatDateTime(tx.time) ?: formatDate(tx.date) ?: formatYearless(tx.yearless)
+/**
+ * 一笔交易的时间：有时分用时分，只有日期用日期，再没有就用不带年的月日时分，都没有为 null。
+ * 今年（[thisYear]）的不写年份，「12-05 14:17」；往年的写全。
+ */
+fun transitWhen(tx: TransitTransaction, thisYear: Int): String? {
+    val year = tx.time?.year ?: tx.date?.year
+    val text = formatDateTime(tx.time) ?: formatDate(tx.date) ?: return formatYearless(tx.yearless)
+    return if (year == thisYear) text.substringAfter('-') else text
+}
 
 private fun formatYearless(time: TransitYearlessTime?): String? =
     time?.let { "%02d-%02d %02d:%02d".format(Locale.ROOT, it.month, it.day, it.hour, it.minute) }
 
-/** 交通卡字段卡里，卡种下面的一行。 */
-sealed interface TransitRow {
-    data object CardNumber : TransitRow
-
-    /** 这种卡特有的一行。 */
-    data class Fact(val fact: TransitFact) : TransitRow
-
-    data object Validity : TransitRow
-}
-
-/**
- * 字段卡里卡种下面画哪几行，按顺序：卡号、这种卡特有的几行、有效期。
- * 卡号、有效期只画这种卡本来就有的（这次没读到也画，写「—」）；特有的行只画读到了的。
- */
-fun TransitCard.fieldRows(): List<TransitRow> = buildList {
-    if (TransitField.CARD_NUMBER in scheme.fields) add(TransitRow.CardNumber)
-    facts.forEach { add(TransitRow.Fact(it)) }
-    if (TransitField.VALIDITY in scheme.fields) add(TransitRow.Validity)
-}
-
-/** 有效期一行的值写成什么。 */
+/** 有效期写成什么。 */
 sealed interface TransitValidityText {
-    /** 两个日期都有：「2024-04-18 至 2029-04-17」。 */
-    data class Range(val from: String, val until: String) : TransitValidityText
-
     /** 只有启用日：「2024-04-18 起」。单写这一天会被当成到期日。 */
     data class Since(val from: String) : TransitValidityText
 
-    /** 只有到期日：只写这一天。 */
+    /** 有到期日：只写到哪天，从哪天起不写。 */
     data class Until(val until: String) : TransitValidityText
 }
 
-/**
- * 有效期一行的值；两个日期都没有时为 null（页面写「—」）。
- * 有的卡读得到启用日、到期日那一栏却是全 FF 或解析不出，这时要写明是从哪天起。
- */
-fun TransitCard.validityText(): TransitValidityText? {
-    val from = formatDate(validFrom)
-    val until = formatDate(validUntil)
-    return when {
-        from != null && until != null -> TransitValidityText.Range(from, until)
-        from != null -> TransitValidityText.Since(from)
-        until != null -> TransitValidityText.Until(until)
-        else -> null
-    }
-}
+/** 有效期的值；两个日期都没有时为 null（页面写「—」）。有的卡读得到启用日、到期日那一栏却是全 FF 或解析不出。 */
+fun TransitCard.validityText(): TransitValidityText? =
+    formatDate(validUntil)?.let { TransitValidityText.Until(it) } ?: formatDate(validFrom)?.let { TransitValidityText.Since(it) }
 
 /** 字段卡里特有的一行，值写成什么。 */
 sealed interface TransitFactText {

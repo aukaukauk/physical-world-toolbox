@@ -49,7 +49,7 @@ fun Tag.summarize(): NfcTagSummary {
     }
 
     return NfcTagSummary(
-        uidHex = id?.tagHex(":").orEmpty(),
+        uidHex = uidHex(),
         techs = techs,
         typeLabel = classicName ?: model ?: tagFamilyLabel(techs, sak, atqa),
         atqaHex = atqa?.tagHex(),
@@ -69,6 +69,9 @@ fun Tag.summarize(): NfcTagSummary {
         ndef = ndefInfo,
     )
 }
+
+/** 发现时的 UID（有的卡每次贴上都换一个随机的）。不用连接标签。 */
+fun Tag.uidHex(): String = id?.tagHex(":").orEmpty()
 
 private fun Ndef.readInfo(): NdefInfo = NdefInfo(
     type = type,

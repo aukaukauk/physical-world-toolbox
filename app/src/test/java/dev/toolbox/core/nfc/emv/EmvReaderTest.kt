@@ -57,6 +57,26 @@ class EmvReaderTest {
 
     private fun card(vararg exchanges: Pair<String, String>): EmvCard = (read(*exchanges) as EmvResult.Card).card
 
+    private fun payment(vararg exchanges: Pair<String, String>): Boolean? {
+        val remaining = exchanges.iterator()
+        return EmvReader.hasPaymentApp { actual ->
+            val (command, response) = remaining.next()
+            assertArrayEquals(command.hexToByteArray(), actual)
+            if (response == "断开") throw IOException()
+            response.hexToByteArray()
+        }
+    }
+
+    @Test fun `the payment check stops at the directory`() {
+        assertEquals(true, payment(ppse to ppseReply))
+        assertNull(payment(ppse to "断开"))
+    }
+
+    @Test fun `a directory that lists only other applications is not a bank card`() {
+        // 公交卡也可能有支付目录，里面是交通应用
+        assertEquals(false, payment(ppse to "6F21840E325041592E5359532E4444463031A50FBF0C0C610A4F08A0000006320101059000"))
+    }
+
     @Test fun `reads a UnionPay debit card end to end`() {
         val card = card(*fullRead)
         assertEquals(CardNetwork.UNIONPAY, card.network)

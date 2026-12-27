@@ -48,10 +48,12 @@ private fun toolAliases(id: ToolId): List<String> = when (id) {
     )
     ToolId.NFC -> listOf(
         "近场通信", "交通卡", "读卡", "NDEF", "NFC", "芯片体检", "原厂签名",
-        // 交通卡页签认得的卡种。日本的互通卡只列最常用的几个名字；带连字符的另收一个不带的写法，输入时常省掉连字符
+        // 认得的交通卡。日本的互通卡只列最常用的几个名字；带连字符的另收一个不带的写法，输入时常省掉连字符
         "交通联合", "互联互通", "城市一卡通", "一卡通", "公交卡", "地铁卡",
         "深圳通", "武汉通", "岭南通", "羊城通", "八达通", "西瓜卡",
         "Suica", "PASMO", "ICOCA", "Octopus", "T-money", "tmoney", "Cashbee", "EZ-Link", "ezlink", "NETS FlashPay", "Opal",
+        "标签模拟", "卡模拟", "手机当标签", "碰一碰", "HCE", "card emulation",
+        "银行卡", "信用卡", "借记卡", "银联", "闪付", "bank card", "EMV", "Visa",
     )
     ToolId.IR_REMOTE -> listOf(
         "红外线", "遥控器", "码库", "遥控器文件", "导入遥控器", "自定义码", "红外码",
@@ -76,9 +78,7 @@ private fun toolAliases(id: ToolId): List<String> = when (id) {
     ToolId.BLE_FINDER -> listOf("找耳机", "找手环", "冷热寻物", "防丢器", "BLE finder", "hot cold")
     ToolId.TRACKER_RADAR -> listOf("防跟踪", "追踪器", "定位器", "AirTag", "SmartTag", "Find My", "tracker")
     ToolId.BLUETOOTH_HID -> listOf("蓝牙键盘", "蓝牙鼠标", "翻页笔", "遥控快门", "演示", "HID", "keyboard", "mouse", "presenter")
-    ToolId.TAG_EMULATOR -> listOf("卡模拟", "手机当标签", "碰一碰", "HCE", "card emulation")
     ToolId.READER_PROBE -> listOf("观察模式", "轮询", "刷卡机", "observe mode", "POS")
-    ToolId.BANK_CARD -> listOf("信用卡", "借记卡", "银联", "闪付", "bank card", "EMV", "Visa")
     ToolId.PASSPORT -> listOf("证件", "机读码", "passport", "MRZ", "ICAO")
     ToolId.IR_SHUTTER -> listOf("相机遥控", "快门线", "延时摄影", "intervalometer", "camera shutter", "timelapse")
     ToolId.AUDIO_CHECK -> listOf("扬声器频响", "麦克风信息", "近超声", "audio check", "frequency response", "ultrasound")

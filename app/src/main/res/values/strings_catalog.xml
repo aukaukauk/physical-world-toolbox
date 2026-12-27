@@ -307,7 +307,7 @@
     <string name="tool_ble_scan">蓝牙扫描</string>
     <string name="tool_ble_scan_blurb">周围设备和强度</string>
     <string name="tool_nfc">NFC</string>
-    <string name="tool_nfc_blurb">读写标签与交通卡余额</string>
+    <string name="tool_nfc_blurb">标签交通卡与银行卡</string>
     <string name="tool_ir_remote">红外发射</string>
     <string name="tool_ir_remote_blurb">导入码库或自己填码</string>
     <string name="tool_ble_finder">蓝牙寻物</string>
@@ -316,12 +316,8 @@
     <string name="tool_tracker_radar_blurb">附近的 AirTag 类跟踪器</string>
     <string name="tool_bluetooth_hid">蓝牙键鼠</string>
     <string name="tool_bluetooth_hid_blurb">翻页笔与空中鼠标</string>
-    <string name="tool_tag_emulator">标签模拟</string>
-    <string name="tool_tag_emulator_blurb">手机当一张 NFC 标签</string>
     <string name="tool_reader_probe">读卡器探测</string>
     <string name="tool_reader_probe_blurb">看读卡器在找哪类卡</string>
-    <string name="tool_bank_card">银行卡</string>
-    <string name="tool_bank_card_blurb">卡组织有效期与尾号</string>
     <string name="tool_passport">电子护照</string>
     <string name="tool_passport_blurb">读芯片里的资料并验签</string>
     <string name="tool_ir_shutter">红外快门</string>

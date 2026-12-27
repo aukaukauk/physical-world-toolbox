@@ -1,14 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- NFC 页「交通卡」页签新加和改过的文案。资源名用 nfc_transit_ 前缀。 -->
+<!-- NFC 页读到交通卡时的文案。资源名用 nfc_transit_ 前缀。 -->
 <resources>
-    <string name="nfc_transit_info_measures">读标签的类型、UID、支持的技术和 NDEF 内容；把文本或网址写成 NDEF；读交通卡里记的余额和最近记录。</string>
-
-    <!-- 读数区圆环下面的几个字 -->
+    <!-- 圆环里的几个字 -->
     <string name="nfc_transit_line_apps">%1$d\u00A0个交通应用</string>
     <string name="nfc_transit_line_failed">没读成</string>
-    <string name="nfc_transit_line_unknown">没认出这张卡</string>
-    <string name="nfc_transit_line_no_tech">读不了这种芯片</string>
-    <string name="nfc_transit_line_no_connection">没连上卡片</string>
     <string name="nfc_transit_line_lost">卡移开了</string>
 
     <!-- 说明卡「参照」一行，和认出了但没读成时的原因 -->
@@ -48,6 +43,8 @@
     <!-- 几个应用时字段卡里余额一行的值：金额、单位 -->
     <string name="nfc_transit_money">%1$s\u00A0%2$s</string>
     <!-- 只读到启用日、没有到期日时有效期一行的写法，和「%1$s 至 %2$s」对应 -->
+    <string name="nfc_transit_key_scheme">卡种</string>
+    <string name="nfc_transit_valid_until">%1$s 到期</string>
     <string name="nfc_transit_valid_from">%1$s 起</string>
     <string name="nfc_transit_tx_balance_after">余\u2060额\u00A0%1$s</string>
     <string name="nfc_transit_code_from_to">进\u00A0%1$s 出\u00A0%2$s</string>
