@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- NFC 页「芯片」展开后的文案。资源名用 nfc_chip_ 前缀。 -->
+<!-- NFC 页里芯片细节和内存的文案。资源名用 nfc_chip_ 前缀。 -->
 <resources>
     <!-- 没有标题的卡片是什么，只念给读屏 -->
     <string name="nfc_chip_check_description">芯片信息</string>
@@ -34,9 +34,8 @@
     <string name="nfc_chip_list_separator">、</string>
     <string name="nfc_chip_key_pmm">厂商参数（PMm）</string>
 
-    <string name="nfc_chip_memory_show_all">显示全部 %1$d\u00A0页</string>
-    <string name="nfc_chip_memory_description">内存共 %1$d\u00A0页，这里列出了其中 %2$d\u00A0页的十六进制内容</string>
-    <string name="nfc_chip_memory_collapse">收起</string>
+    <string name="nfc_chip_memory_description">内存共 %1$d\u00A0页的十六进制内容</string>
+    <string name="nfc_chip_memory_same_through">到 %1$s 都一样</string>
     <string name="nfc_chip_memory_unreadable_from">第 0x%1$s\u00A0页起读不出：有密码保护，或标签中途移开了。</string>
 
     <!-- 页的作用 -->

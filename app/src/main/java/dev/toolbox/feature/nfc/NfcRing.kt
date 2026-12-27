@@ -51,8 +51,8 @@ internal sealed interface RingContent {
     /** 标签型号，原样写。 */
     data class Name(val text: String) : RingContent
 
-    /** 一个数，下面跟单位或名称；[spoken] 是读屏念的整句。 */
-    data class Value(val value: String, val caption: String, val spoken: String) : RingContent
+    /** 一个数，下面跟单位或名称（不用说明时为 null）；[spoken] 是读屏念的整句。 */
+    data class Value(val value: String, val caption: String?, val spoken: String) : RingContent
 }
 
 /** 底部那个按钮；没事可做时没有。 */
@@ -157,7 +157,7 @@ internal fun RingStage(target: RingContent, waiting: Boolean, idleSpoken: String
                 )
                 is RingContent.Value -> {
                     NumericText(shown.value, style = typography.readingPanelCompact.copy(fontSize = 68.sp), color = colors.ink, keepLineHeight = true)
-                    Text(shown.caption, style = typography.unitMedium, color = colors.ink)
+                    if (shown.caption != null) Text(shown.caption, style = typography.unitMedium, color = colors.ink)
                 }
             }
         }

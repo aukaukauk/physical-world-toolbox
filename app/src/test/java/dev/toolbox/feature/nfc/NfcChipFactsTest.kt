@@ -57,6 +57,25 @@ class NfcChipFactsTest {
     }
 
     @Test
+    fun `three or more equal data pages become one line`() {
+        val data = List(4) { page(0x04, 0, 0, 0) } + List(2) { page(1, 1, 1, 1) } + List(0x28 - 6) { page(0, 0, 0, 0) } + List(5) { page(0, 0, 0, 0) }
+        val all = dumpLines(Type2Chip.NTAG213, PageDump(data, null))
+        val folded = foldRepeats(all)
+        // 有作用的页一样也不合并，只连着两页一样的也不合并
+        assertEquals(all.subList(0, 6), folded.subList(0, 6))
+        assertEquals(DumpLine("06", "00 00 00 00", "....", null, through = "27"), folded[6])
+        assertEquals(all.subList(0x28, all.size), folded.subList(7, folded.size))
+    }
+
+    @Test
+    fun `unreadable data pages fold but never into readable ones`() {
+        val pages = List(8) { page(0, 0, 0, 0) } + List(0x2D - 8) { null }
+        val folded = foldRepeats(dumpLines(Type2Chip.NTAG213, PageDump(pages, 8)))
+        assertEquals("07", folded.single { it.page == "04" }.through)
+        assertEquals(DumpLine("08", null, null, null, through = "27"), folded.single { it.page == "08" })
+    }
+
+    @Test
     fun `dump rows join columns with two spaces`() {
         val unreadable = "—— —— —— ——"
         assertEquals("04  48 69 21 0A  Hi!.", dumpRowText(DumpLine("04", "48 69 21 0A", "Hi!.", null), unreadable, null))

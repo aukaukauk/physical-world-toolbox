@@ -5,11 +5,7 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
@@ -18,6 +14,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextIndent
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import dev.toolbox.R
@@ -30,41 +27,51 @@ import dev.toolbox.core.nfc.SignatureCheck
 import dev.toolbox.core.nfc.Type2Chip
 import dev.toolbox.core.nfc.protectionOf
 import dev.toolbox.ui.components.ControlCard
-import dev.toolbox.ui.components.SmallPillButton
+import dev.toolbox.ui.components.ExpandingBelow
+import dev.toolbox.ui.components.rememberLastNonNull
 import dev.toolbox.ui.theme.ToolboxDimens
 import dev.toolbox.ui.theme.ToolboxTheme
 
-/** 内存卡片默认显示的页数，多出来的点「显示全部」再展开。 */
-private const val MEMORY_PREVIEW_PAGES = 16
-
-/** 芯片的细节：技术、签名、计数器、密码保护这些一行一项，下面是内存。体检没做完时 [chip] 为 null，先有前几行。 */
+/** 芯片的细节：技术、签名、计数器、密码保护这些一行一项，下面是内存。体检比读标签晚一点做完，那时 [chip] 才有，多出来的几行和内存接着展开。 */
 @Composable
 internal fun ChipDetails(facts: TagFacts, chip: ChipFacts?) {
     val missing = stringResource(R.string.value_missing)
-    Column(verticalArrangement = Arrangement.spacedBy(ToolboxDimens.SectionGapCompact)) {
+    val shown = rememberLastNonNull(chip)
+    Column {
         RowsCard(description = stringResource(R.string.nfc_chip_check_description)) {
             ValueRow(stringResource(R.string.nfc_key_techs), facts.techs.joinToString("\u00A0· ").ifEmpty { missing })
             facts.atqaSak?.let { ValueRow(stringResource(R.string.nfc_key_atqa_sak), it) }
             facts.classic?.let {
                 ValueRow(stringResource(R.string.nfc_key_storage), stringResource(R.string.nfc_storage_value, it.sectorCount, it.blockCount, it.sizeBytes))
             }
-            ValueRow(stringResource(R.string.nfc_key_ndef), facts.ndefType ?: stringResource(R.string.nfc_ndef_none))
-            chip?.felica?.let { felica ->
-                ValueRow(
-                    stringResource(R.string.nfc_chip_key_system_codes),
-                    felica.systemCodes.joinToString(stringResource(R.string.nfc_chip_list_separator)).ifEmpty { missing },
-                )
-                ValueRow(stringResource(R.string.nfc_chip_key_pmm), felica.pmm ?: missing)
-            }
-            chip?.signature?.let { ValueRow(stringResource(R.string.nfc_chip_key_signature), signatureText(it)) }
-            chip?.counter?.let { ValueRow(stringResource(R.string.nfc_chip_key_counter), counterText(it)) }
-            chip?.protection?.let { ValueRow(stringResource(R.string.nfc_chip_key_protection), protectionText(it)) }
-            chip?.lockBytes?.let {
-                val locked = stringResource(if (chip.locked == true) R.string.nfc_chip_lock_locked else R.string.nfc_chip_lock_open)
-                ValueRow(stringResource(R.string.nfc_chip_key_lock), "$it\u00A0· $locked")
+            Column {
+                ValueRow(stringResource(R.string.nfc_key_ndef), facts.ndefType ?: stringResource(R.string.nfc_ndef_none))
+                ExpandingBelow(visible = chip?.hasCheckRows == true, gap = 18.dp) { shown?.let { ChipCheckRows(it) } }
             }
         }
-        chip?.memory?.let { MemoryCard(it) }
+        ExpandingBelow(visible = chip?.memory != null, gap = ToolboxDimens.SectionGapCompact) { shown?.memory?.let { MemoryCard(it) } }
+    }
+}
+
+/** 体检做完才有的几行；没查到的不列。 */
+@Composable
+private fun ChipCheckRows(chip: ChipFacts) {
+    val missing = stringResource(R.string.value_missing)
+    Column(verticalArrangement = Arrangement.spacedBy(18.dp)) {
+        chip.felica?.let { felica ->
+            ValueRow(
+                stringResource(R.string.nfc_chip_key_system_codes),
+                felica.systemCodes.joinToString(stringResource(R.string.nfc_chip_list_separator)).ifEmpty { missing },
+            )
+            ValueRow(stringResource(R.string.nfc_chip_key_pmm), felica.pmm ?: missing)
+        }
+        chip.signature?.let { ValueRow(stringResource(R.string.nfc_chip_key_signature), signatureText(it)) }
+        chip.counter?.let { ValueRow(stringResource(R.string.nfc_chip_key_counter), counterText(it)) }
+        chip.protection?.let { ValueRow(stringResource(R.string.nfc_chip_key_protection), protectionText(it)) }
+        chip.lockBytes?.let {
+            val locked = stringResource(if (chip.locked == true) R.string.nfc_chip_lock_locked else R.string.nfc_chip_lock_open)
+            ValueRow(stringResource(R.string.nfc_chip_key_lock), "$it\u00A0· $locked")
+        }
     }
 }
 
@@ -101,20 +108,20 @@ private fun protectionText(protection: Protection): String = when (protection) {
         "\u00A0· " + stringResource(R.string.nfc_chip_protection_from, pageHex(protection.page))
 }
 
-/** 内存：一页一行（页号、四个字节、ASCII、作用），默认只显示前 16 页。 */
+/** 内存：一页一行（页号、四个字节、ASCII、作用），连着几页一样时合成一行。 */
 @Composable
 internal fun MemoryCard(memory: MemoryFacts) {
     val colors = ToolboxTheme.colors
     val typography = ToolboxTheme.typography
-    var showAll by rememberSaveable { mutableStateOf(false) }
-    val collapsible = memory.lines.size > MEMORY_PREVIEW_PAGES
-    val shown = if (collapsible && !showAll) memory.lines.take(MEMORY_PREVIEW_PAGES) else memory.lines
     val missing = stringResource(R.string.value_missing)
     val unreadable = List(4) { missing + missing }.joinToString(" ")
-    val text = shown.map { line -> dumpRowText(line, unreadable, line.role?.let { roleText(it) }) }.joinToString("\n")
+    val text = memory.lines.map { line ->
+        val same = line.through?.let { stringResource(R.string.nfc_chip_memory_same_through, it) }
+        dumpRowText(line, unreadable, same ?: line.role?.let { roleText(it) })
+    }.joinToString("\n")
     ControlCard {
         // 十六进制大段文本让读屏逐字念没法听，换成一句概括；读不出的页另有说明行
-        val description = stringResource(R.string.nfc_chip_memory_description, memory.pages, shown.size)
+        val description = stringResource(R.string.nfc_chip_memory_description, memory.pages)
         // 等宽字体才能让页号、字节、ASCII 三列上下对齐；固定行高让带中文作用说明的行和其他行一样高
         val style = typography.numericCaption.copy(fontFamily = FontFamily.Monospace, fontFeatureSettings = null, lineHeight = 18.sp)
         val measurer = rememberTextMeasurer()
@@ -138,17 +145,6 @@ internal fun MemoryCard(memory: MemoryFacts) {
                 style = if (indentEm > 0f) style.copy(textIndent = TextIndent(restLine = indentEm.em)) else style,
                 color = colors.ink,
                 modifier = Modifier.semantics { contentDescription = description },
-            )
-        }
-        if (collapsible) {
-            SmallPillButton(
-                text = if (showAll) {
-                    stringResource(R.string.nfc_chip_memory_collapse)
-                } else {
-                    stringResource(R.string.nfc_chip_memory_show_all, memory.pages)
-                },
-                onClick = { showAll = !showAll },
-                containerColor = colors.track,
             )
         }
         memory.firstUnreadable?.let {

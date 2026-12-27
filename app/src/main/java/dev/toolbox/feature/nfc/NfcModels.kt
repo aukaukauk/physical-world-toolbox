@@ -589,21 +589,21 @@ sealed interface CounterFact {
 
 /**
  * 内存的一行：[page] 两位十六进制页号；[hex] 四个字节（读不出为 null）；[ascii] 可见字符，其余写「.」；
- * [role] 这一页的作用，用户数据页为 null。
+ * [role] 这一页的作用，用户数据页为 null。[through] 不为 null 时这一行代表从 [page] 到它的好几页，内容都一样。
  */
-data class DumpLine(val page: String, val hex: String?, val ascii: String?, val role: PageRole?)
+data class DumpLine(val page: String, val hex: String?, val ascii: String?, val role: PageRole?, val through: String? = null)
 
 /**
- * 「内存」卡片的数据。[firstUnreadable] 是从哪一页起读不出（两位十六进制），[hasPasswordPages] 读到了密码页
+ * 「内存」卡片的数据。[lines] 是合并过重复页的行，[pages] 是实际的页数；[firstUnreadable] 是从哪一页起读不出（两位十六进制），[hasPasswordPages] 读到了密码页
  * （按芯片规定总读成 00，要提醒）。
  */
 data class MemoryFacts(
     val lines: List<DumpLine>,
+    val pages: Int,
     val firstUnreadable: String?,
     val hasPasswordPages: Boolean,
 ) {
-    val pages: Int get() = lines.size
-    val bytes: Int get() = lines.size * TYPE2_PAGE_BYTES
+    val bytes: Int get() = pages * TYPE2_PAGE_BYTES
 }
 
 /** FeliCa 的系统码（「0003、FE00」用的四位十六进制）和 PMm（十六进制，空格分隔）。 */
@@ -651,7 +651,8 @@ fun chipFacts(inspection: ChipInspection): ChipFacts? {
         if (dump.readPages == 0) return@let null
         val lines = dumpLines(chip, dump)
         MemoryFacts(
-            lines = lines,
+            lines = foldRepeats(lines),
+            pages = lines.size,
             firstUnreadable = dump.firstUnreadable?.let(::pageHex),
             hasPasswordPages = lines.any { it.hex != null && (it.role == PageRole.PASSWORD || it.role == PageRole.PASSWORD_ACK) },
         )
@@ -684,6 +685,23 @@ fun dumpLines(chip: Type2Chip?, dump: PageDump): List<DumpLine> {
     if (chip != Type2Chip.ULTRALIGHT_C || dump.totalPages != ULTRALIGHT_C_KEY_PAGES.first) return read
     return read + ULTRALIGHT_C_KEY_PAGES.map { DumpLine(pageHex(it), hex = null, ascii = null, role = PageRole.KEY) }
 }
+
+/** 连着 [MIN_REPEAT] 页以上内容相同的用户数据页合成一行；有专门作用的页各占一行，不合并。 */
+fun foldRepeats(lines: List<DumpLine>): List<DumpLine> {
+    val out = ArrayList<DumpLine>(lines.size)
+    var from = 0
+    while (from < lines.size) {
+        val first = lines[from]
+        var end = from + 1
+        if (first.role == null) while (end < lines.size && lines[end].role == null && lines[end].hex == first.hex) end++
+        if (end - from >= MIN_REPEAT) out += first.copy(through = lines[end - 1].page) else out += lines.subList(from, end)
+        from = end
+    }
+    return out
+}
+
+/** 至少连着几页一样才合并：两页合成一行省不了什么，反而少看见一页。 */
+private const val MIN_REPEAT = 3
 
 /** 内存转储里列与列之间空两格。 */
 private const val DUMP_COLUMN_GAP = "  "
