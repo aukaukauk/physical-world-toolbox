@@ -1,7 +1,6 @@
 package dev.toolbox.feature.hid
 
 import androidx.annotation.StringRes
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -33,11 +32,7 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.SolidColor
-import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.StrokeJoin
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -64,7 +59,6 @@ import dev.toolbox.ui.components.ToolSheet
 import dev.toolbox.ui.components.pressable
 import dev.toolbox.ui.components.rememberLastNonNull
 import dev.toolbox.ui.components.scrollEdgeFade
-import dev.toolbox.ui.components.whiteTile
 import dev.toolbox.ui.theme.ToolboxDimens
 import dev.toolbox.ui.theme.ToolboxTheme
 
@@ -197,18 +191,18 @@ private fun markText(line: DuckyLine): Int? = when {
 
 /** 全部脚本，点一份就换上去；跑的时候不能换。 */
 @Composable
-internal fun ScriptList(scripts: ScriptsUiState, enabled: Boolean, onSelect: (String) -> Unit) {
+internal fun ScriptList(scripts: ScriptsUiState, enabled: Boolean, onSelect: (String) -> Unit, onEdit: () -> Unit) {
     if (scripts.scripts.isEmpty()) return
     SignalList {
         scripts.scripts.forEach { script ->
-            key(script.name) { ScriptRow(script, chosen = script.name == scripts.selected, enabled = enabled) { onSelect(script.name) } }
+            key(script.name) { ScriptRow(script, chosen = script.name == scripts.selected, enabled = enabled, onEdit = onEdit) { onSelect(script.name) } }
         }
     }
 }
 
-/** 一份脚本：名称，下面是那个快捷键或者一共几行；选中的右边打勾。 */
+/** 一份脚本：名称，下面是那个快捷键或者一共几行；选中的右边是「编辑」，改内容和名称都从这里进。 */
 @Composable
-private fun ScriptRow(script: HidScript, chosen: Boolean, enabled: Boolean, onClick: () -> Unit) {
+private fun ScriptRow(script: HidScript, chosen: Boolean, enabled: Boolean, onEdit: () -> Unit, onClick: () -> Unit) {
     val colors = ToolboxTheme.colors
     val typography = ToolboxTheme.typography
     val caption = singleAction(script.lines) ?: stringResource(R.string.hid_script_lines, script.lines.size)
@@ -230,42 +224,42 @@ private fun ScriptRow(script: HidScript, chosen: Boolean, enabled: Boolean, onCl
             Text(caption, style = typography.label, color = colors.inkSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
         if (chosen) {
-            Canvas(Modifier.size(20.dp)) {
-                val tick = Path().apply {
-                    moveTo(size.width * 0.1f, size.height * 0.55f)
-                    lineTo(size.width * 0.4f, size.height * 0.82f)
-                    lineTo(size.width * 0.92f, size.height * 0.2f)
-                }
-                drawPath(tick, colors.ink, style = Stroke(3.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
-            }
+            Box(
+                Modifier
+                    .pressable(enabled = enabled, onClickLabel = stringResource(R.string.hid_script_edit), onClick = onEdit)
+                    .size(width = 56.dp, height = 48.dp),
+                contentAlignment = Alignment.CenterEnd,
+            ) { Text(stringResource(R.string.hid_script_edit_short), style = typography.bodyStrong, color = if (enabled) colors.inkFill else colors.inkSecondary.copy(alpha = 0.6f)) }
         }
     }
 }
 
 // ── 编辑 ──
 
-/** 编辑一份脚本：上面写内容，下面写名称。文字由输入框自己拿着，改一次回调一次。 */
+/** 编辑一份脚本：第一行是名称，下面写内容。文字由输入框自己拿着，改一次回调一次。 */
 @Composable
 internal fun ScriptEditor(draft: ScriptDraft, actions: ScriptActions) {
     val colors = ToolboxTheme.colors
-    val typography = ToolboxTheme.typography
     InstrumentPanel(Category.WIRELESS.color.container, contentPadding = PaddingValues(StageInset)) {
-        Box(
-            Modifier
-                .fillMaxWidth()
-                .height(EditorHeight)
-                .clip(ToolboxTheme.shapes.tile)
-                .background(colors.card)
-                .padding(horizontal = 20.dp, vertical = 16.dp),
-        ) { key(draft.id) { DraftText(draft.text, actions.onDraftText) } }
-    }
-    Column(Modifier.whiteTile().padding(horizontal = 18.dp, vertical = 14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        Text(stringResource(R.string.hid_script_name), Modifier.clearAndSetSemantics {}, style = typography.label, color = colors.inkSecondary)
-        key(draft.id) { DraftName(draft.name, actions.onDraftName) }
+        key(draft.id) {
+            Column(
+                Modifier
+                    .fillMaxWidth()
+                    .height(EditorHeight)
+                    .clip(ToolboxTheme.shapes.tile)
+                    .background(colors.card)
+                    .padding(horizontal = 20.dp, vertical = 16.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                DraftName(draft.name, actions.onDraftName)
+                Box(Modifier.fillMaxWidth().height(1.dp).background(colors.track))
+                Box(Modifier.weight(1f)) { DraftText(draft.text, actions.onDraftText) }
+            }
+        }
     }
 }
 
-private val EditorHeight = 330.dp
+private val EditorHeight = 380.dp
 
 @Composable
 private fun DraftText(initial: String, onText: (String) -> Unit) {
@@ -298,7 +292,7 @@ private fun DraftName(initial: String, onName: (String) -> Unit) {
     val focus = LocalFocusManager.current
     LaunchedEffect(field) { snapshotFlow { field.text.toString() }.collect { update(it) } }
     Box {
-        if (field.text.isEmpty()) Text(stringResource(R.string.hid_script_untitled), style = style, color = colors.inkSecondary.copy(alpha = 0.6f))
+        if (field.text.isEmpty()) Text(description, style = style, color = colors.inkSecondary.copy(alpha = 0.6f))
         BasicTextField(
             state = field,
             inputTransformation = InputTransformation.maxLengthTrim(MAX_SCRIPT_NAME),

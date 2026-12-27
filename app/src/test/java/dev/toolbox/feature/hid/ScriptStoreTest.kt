@@ -28,11 +28,26 @@ class ScriptStoreTest {
     fun `an older folder gets only the starters it has not had`() {
         dir.mkdirs()
         store().write(StoredScript("mine", "GUI l"), null)
-        store().write(StoredScript("打开项目主页", "mine too"), null)
-        assertEquals(listOf("Mac 打开项目主页", "打开项目主页", "mine"), names())
+        store().write(StoredScript("Win 打开项目主页", "mine too"), null)
+        assertEquals(listOf("Mac 打开项目主页", "Win 打开项目主页", "mine"), names())
         assertEquals("mine too", store().load()[1].text)
         store().delete("Mac 打开项目主页")
-        assertEquals(listOf("打开项目主页", "mine"), names())
+        assertEquals(listOf("Win 打开项目主页", "mine"), names())
+    }
+
+    @Test
+    fun `a renamed starter follows only when its text was not changed`() {
+        val text = STARTER_SCRIPTS.first { it.name == "Win 打开项目主页" }.text
+        for ((saved, expected) in listOf(text to "Win 打开项目主页", "GUI l" to "打开项目主页")) {
+            dir.deleteRecursively()
+            dir.mkdirs()
+            File(dir, "starters").writeText("$STARTER_BATCH")
+            store().write(StoredScript("打开项目主页", saved), null)
+            store().write(StoredScript("mine", "GUI l"), null)
+            File(dir, "starters").writeText("2")
+            assertEquals(listOf("mine", expected), names())
+            assertEquals(saved, store().load()[1].text)
+        }
     }
 
     @Test

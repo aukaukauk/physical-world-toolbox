@@ -455,7 +455,7 @@ private fun HidBody(
                         AnimatedContent(targetState = state.tab, transitionSpec = { motion.contentSwap() }, label = "hid-tab") { tab ->
                             SwapPane(ToolboxDimens.SectionGapCompact) {
                                 if (tab == HidTab.SCRIPT) {
-                                    ScriptList(scripts, enabled = state.scriptLine == null, onSelect = scriptActions.onSelect)
+                                    ScriptList(scripts, enabled = state.scriptLine == null, onSelect = scriptActions.onSelect, onEdit = scriptActions.onEdit)
                                 } else {
                                     TabExtras(tab, state, actions)
                                 }
