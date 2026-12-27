@@ -38,6 +38,11 @@ class FileScriptStore(private val dir: File) : ScriptStore {
     private fun addStarters() {
         val done = if (dir.isDirectory) readText(startersFile)?.trim()?.toIntOrNull() ?: 1 else 0
         if (done >= STARTER_BATCH) return
+        // 改了名的自带脚本：内容没动过的跟着改名，位置不变
+        for ((old, new) in RENAMED_STARTERS) {
+            val starter = STARTER_SCRIPTS.first { it.name == new }
+            if (readText(file(old)) == starter.text && !file(new).exists()) write(starter, replacing = old)
+        }
         STARTER_SCRIPTS.asReversed()
             .filter { (if (it in SECOND_BATCH) 2 else 1) > done && !file(it.name).exists() }
             .forEach { write(it, null) }
@@ -115,7 +120,10 @@ fun decodeScript(bytes: ByteArray): String? {
 }
 
 /** 自带脚本现在到第几批。 */
-internal const val STARTER_BATCH = 2
+internal const val STARTER_BATCH = 3
+
+/** 第三批没有新脚本，只给以前的改名：旧名称 → 新名称。 */
+private val RENAMED_STARTERS = mapOf("打开项目主页" to "Win 打开项目主页")
 
 /**
  * 第二批：打开这个项目的主页。
@@ -124,7 +132,7 @@ internal const val STARTER_BATCH = 2
  */
 private val SECOND_BATCH = listOf(
     StoredScript(
-        "打开项目主页",
+        "Win 打开项目主页",
         """
         REM 在浏览器里打开这个工具箱的主页
         GUI r
