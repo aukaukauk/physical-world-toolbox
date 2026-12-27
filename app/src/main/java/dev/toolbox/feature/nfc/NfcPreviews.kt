@@ -33,13 +33,13 @@ private fun NfcPreviewFrame(
 private val previewTag = NfcTagSummary(
     uidHex = "04:A2:3F:1A:6C:80:00",
     techs = listOf("NfcA", "MifareUltralight", "Ndef"),
-    typeLabel = "NTAG215",
+    typeLabel = "NTAG213",
     atqaHex = "4400",
     sakHex = "00",
     maxTransceiveLength = 253,
     mifareClassic = null,
     ultralight = null,
-    ndef = NdefInfo("org.nfcforum.ndef.type2", 492, isWritable = true, canMakeReadOnly = true, message = listOf(uriRecord("https://example.com"))),
+    ndef = NdefInfo("org.nfcforum.ndef.type2", 137, isWritable = true, canMakeReadOnly = true, message = listOf(uriRecord("https://example.com"))),
 )
 
 private fun tagRead(summary: NfcTagSummary = previewTag, chip: ChipFacts? = null) =
@@ -82,9 +82,9 @@ private val previewBankCard = EmvCard(
 @Composable
 private fun NfcWaitingPreview() = NfcPreviewFrame()
 
-@Preview(name = "读到标签", widthDp = 390, heightDp = 1100)
+@Preview(name = "读到标签", widthDp = 390, heightDp = 1500)
 @Composable
-private fun NfcTagPreview() = NfcPreviewFrame(NfcUiState(read = tagRead()))
+private fun NfcTagPreview() = NfcPreviewFrame(NfcUiState(read = tagRead(chip = chipFacts(previewNtag213Inspection()))))
 
 @Preview(name = "长型号、没读完 · 360 dp 大字", widthDp = 360, heightDp = 1200, fontScale = 1.3f)
 @Composable

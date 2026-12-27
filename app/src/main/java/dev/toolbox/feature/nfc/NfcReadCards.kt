@@ -5,21 +5,14 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import dev.toolbox.R
@@ -28,12 +21,9 @@ import dev.toolbox.core.nfc.emv.EmvCard
 import dev.toolbox.core.nfc.emv.EmvLogEntry
 import dev.toolbox.core.nfc.emv.EmvProblem
 import dev.toolbox.core.nfc.emv.LogStatus
-import dev.toolbox.ui.components.ExpandingBelow
 import dev.toolbox.ui.components.NoteBar
 import dev.toolbox.ui.components.NoteTone
 import dev.toolbox.ui.components.NumericText
-import dev.toolbox.ui.components.RowChevron
-import dev.toolbox.ui.components.pressable
 import dev.toolbox.ui.components.whiteTile
 import dev.toolbox.ui.theme.ToolboxDimens
 import dev.toolbox.ui.theme.ToolboxTheme
@@ -114,56 +104,29 @@ internal fun LogRow(time: String, detail: String, amount: String) {
 
 // ── 标签 ──
 
-/** 标签：内容、容量、UID 在外面，芯片的细节收在最后一行，点了才展开。 */
+/** 标签：内容、容量、UID 一张，下面是芯片的细节和内存，全部列出来。 */
 @Composable
 private fun TagCards(read: ReadOutcome.Tag) {
     val f = read.facts
-    var showChip by rememberSaveable { mutableStateOf(false) }
-    Column {
-        Column(Modifier.whiteTile()) {
-            Column(Modifier.padding(start = 18.dp, top = 18.dp, end = 18.dp), verticalArrangement = Arrangement.spacedBy(18.dp)) {
-                f.records?.forEach { row ->
-                    if (row.kind != RecordKind.EMPTY) {
-                        ValueRow(stringResource(recordName(row.kind)), row.body.ifEmpty { stringResource(R.string.value_missing) })
-                    }
+    Column(verticalArrangement = Arrangement.spacedBy(ToolboxDimens.SectionGapCompact)) {
+        RowsCard {
+            f.records?.forEach { row ->
+                if (row.kind != RecordKind.EMPTY) {
+                    ValueRow(stringResource(recordName(row.kind)), row.body.ifEmpty { stringResource(R.string.value_missing) })
                 }
-                (f.capacity ?: f.classic?.sizeBytes)?.let { capacity ->
-                    val used = f.usedBytes
-                    if (used == null) {
-                        ValueRow(stringResource(R.string.nfc_key_capacity), stringResource(R.string.nfc_bytes, capacity))
-                    } else {
-                        ValueRow(stringResource(R.string.nfc_key_used), stringResource(R.string.nfc_bytes_of, used, capacity))
-                    }
-                }
-                if (f.writable == false) ValueRow(stringResource(R.string.nfc_key_writable), stringResource(R.string.nfc_writable_no))
-                if (f.uid.isNotEmpty()) ValueRow(stringResource(R.string.nfc_key_uid), f.uid)
             }
-            ChipToggle(showChip) { showChip = !showChip }
+            (f.capacity ?: f.classic?.sizeBytes)?.let { capacity ->
+                val used = f.usedBytes
+                if (used == null) {
+                    ValueRow(stringResource(R.string.nfc_key_capacity), stringResource(R.string.nfc_bytes, capacity))
+                } else {
+                    ValueRow(stringResource(R.string.nfc_key_used), stringResource(R.string.nfc_bytes_of, used, capacity))
+                }
+            }
+            if (f.writable == false) ValueRow(stringResource(R.string.nfc_key_writable), stringResource(R.string.nfc_writable_no))
+            if (f.uid.isNotEmpty()) ValueRow(stringResource(R.string.nfc_key_uid), f.uid)
         }
-        ExpandingBelow(visible = showChip, gap = ToolboxDimens.SectionGapCompact) { ChipDetails(f, read.chip) }
-    }
-}
-
-/** 「芯片」一行：整行可以点，箭头朝下是收着，朝上是展开。 */
-@Composable
-private fun ChipToggle(expanded: Boolean, onToggle: () -> Unit) {
-    val status = stringResource(if (expanded) R.string.nfc_chip_expanded else R.string.nfc_chip_collapsed)
-    Row(
-        Modifier
-            .fillMaxWidth()
-            .pressable(onClick = onToggle)
-            .semantics(mergeDescendants = true) { stateDescription = status }
-            .heightIn(min = 54.dp)
-            .padding(horizontal = 18.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Text(
-            stringResource(R.string.nfc_key_chip),
-            style = ToolboxTheme.typography.label,
-            color = ToolboxTheme.colors.inkSecondary,
-            modifier = Modifier.weight(1f),
-        )
-        RowChevron(Modifier.graphicsLayer { rotationZ = if (expanded) 180f else 0f })
+        ChipDetails(f, read.chip)
     }
 }
 

@@ -78,9 +78,6 @@
     <string name="nfc_storage_value">%1$d\u00A0扇\u2060区\u00A0· %2$d\u00A0块\u00A0· %3$d\u00A0字节</string>
     <string name="nfc_key_ndef">NDEF</string>
     <string name="nfc_ndef_none">不是 NDEF 格式</string>
-    <string name="nfc_key_chip">芯片</string>
-    <string name="nfc_chip_expanded">已展开</string>
-    <string name="nfc_chip_collapsed">已收起</string>
     <string name="nfc_key_capacity">容量</string>
     <string name="nfc_key_used">已用</string>
     <string name="nfc_key_writable">写入</string>

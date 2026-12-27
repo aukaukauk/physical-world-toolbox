@@ -271,9 +271,11 @@ private fun ringContent(state: ReaderProbeUiState, support: ProbeSupport): RingC
             ),
         )
         state.failed -> RingContent.Words(stringResource(R.string.readerprobe_line_failed))
-        types.isNotEmpty() -> stringResource(R.string.readerprobe_types).let { caption ->
-            RingContent.Value(formatTypes(types), caption, caption + " " + types.joinToString(" "))
-        }
+        types.isNotEmpty() -> RingContent.Value(
+            value = formatTypes(types),
+            caption = null,
+            spoken = stringResource(R.string.readerprobe_types) + " " + types.joinToString(" "),
+        )
         // 只收到场开关时还说不上在找什么，圆点留着
         state.summary.kinds.isNotEmpty() -> RingContent.Words(stringResource(R.string.readerprobe_line_unknown))
         else -> RingContent.Dot
