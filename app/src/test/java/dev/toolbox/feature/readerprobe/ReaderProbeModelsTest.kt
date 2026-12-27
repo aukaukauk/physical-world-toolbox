@@ -46,20 +46,10 @@ class ReaderProbeModelsTest {
         assertEquals("10", formatMillis(10_000))
     }
 
-    @Test fun `rates keep one decimal below 10`() {
-        assertEquals("6.7", formatRate(20 / 3.0))
-        assertEquals("27", formatRate(26.7))
-        assertEquals("0.0", formatRate(0.0))
-    }
-
-    @Test fun `types, order and system code`() {
+    @Test fun `types and system code`() {
         assertEquals("A\u2009·\u2009B\u2009·\u2009F", formatTypes(listOf('A', 'B', 'F')))
-        assertEquals("A → B → U", formatOrder(listOf('A', 'B', 'U')))
         assertEquals("FFFF", formatSystemCode(0xFFFF))
         assertEquals("0003", formatSystemCode(3))
-        assertEquals("A", frameTypeLetter('A'))
-        assertEquals(null, frameTypeLetter('O'))
-        assertEquals(null, frameTypeLetter('X'))
     }
 
     @Test fun `status follows phase, listening and quiet`() {

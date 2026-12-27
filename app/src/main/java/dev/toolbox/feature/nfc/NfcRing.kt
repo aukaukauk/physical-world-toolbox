@@ -41,7 +41,7 @@ import dev.toolbox.ui.theme.rememberLoopProgress
 import kotlinx.coroutines.delay
 
 /** 圆环里写什么。 */
-private sealed interface RingContent {
+internal sealed interface RingContent {
     /** 还没有东西：画中间的圆点。 */
     data object Dot : RingContent
 
@@ -89,16 +89,22 @@ internal fun nfcButton(
 /** 页面最上面的圆环。等卡、模拟中时轻轻起伏；读到的、做完的写在圆环里。 */
 @Composable
 internal fun NfcRing(state: NfcUiState, content: TagContentState, availability: NfcAvailability, canEmulate: Boolean) {
-    val colors = ToolboxTheme.colors
-    val typography = ToolboxTheme.typography
     val busy = rememberLastingBusy(state.busy)
     val target = ringContent(state, busy, content, availability, canEmulate)
     val waiting = availability == NfcAvailability.READY &&
         if (state.mode == NfcMode.EMULATE) content.emulating else state.waiting
+    RingStage(target, waiting, idleSpoken = stringResource(if (waiting) R.string.nfc_ring_waiting else R.string.nfc_ring_idle))
+}
+
+/** 圆环本身，读卡器探测页也用。[waiting] 时轻轻起伏；[idleSpoken] 是只有圆点时读屏念的。 */
+@Composable
+internal fun RingStage(target: RingContent, waiting: Boolean, idleSpoken: String) {
+    val colors = ToolboxTheme.colors
+    val typography = ToolboxTheme.typography
     val kind: Any = if (target is RingContent.Value) RingContent.Value::class else target
     val swap = rememberValueSwap(kind, target, waiting = target == RingContent.Dot)
     val spoken = when (target) {
-        RingContent.Dot -> stringResource(if (waiting) R.string.nfc_ring_waiting else R.string.nfc_ring_idle)
+        RingContent.Dot -> idleSpoken
         is RingContent.Words -> target.text
         is RingContent.Name -> target.text
         is RingContent.Value -> target.spoken

@@ -1,6 +1,5 @@
 package dev.toolbox.feature.readerprobe
 
-import dev.toolbox.core.nfc.hce.PollFrame
 import java.util.Locale
 
 /** 观察模式要的最低系统版本：Android 15。 */
@@ -68,7 +67,7 @@ enum class ProbePhase {
     FAILED,
 }
 
-/** 状态标签显示什么。 */
+/** 圆环里没有读数时，读屏念哪种状态。 */
 enum class ProbeStatus { IDLE, STOPPED, ENTERING, LISTENING, NO_READER, FAILED }
 
 /**
@@ -102,21 +101,8 @@ fun formatMillis(micros: Long): String {
     return if (ms < 10) String.format(Locale.ROOT, "%.1f", ms) else String.format(Locale.ROOT, "%.0f", ms)
 }
 
-/** 每秒帧数：不到 10 留一位小数，其余取整。 */
-fun formatRate(perSecond: Double): String =
-    if (perSecond < 10) String.format(Locale.ROOT, "%.1f", perSecond) else String.format(Locale.ROOT, "%.0f", perSecond)
-
-/** 在找的卡：「A · B · F」（细空格，读数格里一行放得下）。 */
+/** 在找的卡：「A · B · F」（细空格，圆环里一行放得下）。 */
 fun formatTypes(types: List<Char>): String = types.joinToString("\u2009·\u2009")
-
-/** 每轮顺序：「A → B → F」。 */
-fun formatOrder(order: List<Char>): String = order.joinToString(" → ")
 
 /** 系统码：四位十六进制大写。 */
 fun formatSystemCode(code: Int): String = String.format(Locale.ROOT, "%04X", code)
-
-/** 帧类型在列表里显示的字母：寻卡帧用 A / B / F，认不出的用 U，场开关不显示字母。 */
-fun frameTypeLetter(type: Char): String? = when (type) {
-    PollFrame.FIELD_ON, PollFrame.FIELD_OFF -> null
-    else -> type.toString()
-}

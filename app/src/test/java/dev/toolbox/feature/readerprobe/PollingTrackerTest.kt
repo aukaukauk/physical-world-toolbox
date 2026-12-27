@@ -26,11 +26,7 @@ class PollingTrackerTest {
         val s = PollingTracker().feed(alternatingAb(20)).snapshot(0L)
         assertEquals(listOf('A', 'B'), s.types)
         assertEquals(152_000.0, s.periodMicros!!.toDouble(), 1_000.0)
-        assertEquals(listOf('A', 'B'), s.order)
-        // 20 帧落在 3 秒的窗里
-        assertEquals(20 / 3.0, s.framesPerSecond, 1e-9)
-        assertNull(s.field)
-        assertEquals(listOf(Clue.A_AND_B), s.clues)
+        assertEquals(ReaderGuess.PAYMENT, s.guess)
         assertEquals(20, s.total)
     }
 
@@ -38,7 +34,7 @@ class PollingTrackerTest {
         val frames = alternatingAb(20) + frame('F', sensf, 20 * 76_000L)
         val s = PollingTracker().feed(frames).snapshot(0L)
         assertEquals(listOf('A', 'B', 'F'), s.types)
-        assertEquals(listOf(Clue.FELICA), s.clues)
+        assertEquals(ReaderGuess.UNIVERSAL, s.guess)
     }
 
     @Test fun `a pulsed field cycle of 230 ms with jitter`() {
@@ -54,14 +50,13 @@ class PollingTrackerTest {
         }
         val s = PollingTracker().feed(frames).snapshot(0L)
         assertEquals(230_000.0, s.periodMicros!!.toDouble(), 5_000.0)
-        assertEquals(listOf('A', 'B', 'F'), s.order)
-        assertEquals(FieldMode.PULSED, s.field)
     }
 
     @Test fun `two frames are not enough for a period`() {
         val s = PollingTracker().feed(alternatingAb(2)).snapshot(0L)
         assertNull(s.periodMicros)
-        assertNull(s.order)
+        // 帧太少，可能还没听全一轮：先不猜
+        assertNull(s.guess)
     }
 
     @Test fun `a long gap among the cycle starts does not move the median`() {
@@ -86,8 +81,6 @@ class PollingTrackerTest {
             listOf(frame('O', t = base), frame('B', reqb, base + 5_000), frame('A', reqa, base + 10_000), frame('A', reqa, base + 15_000))
         }
         assertEquals(listOf(0, 4, 8), PollingTracker.cycleStarts(frames))
-        val s = PollingTracker().feed(frames).snapshot(0L)
-        assertEquals(listOf('B', 'A'), s.order)
     }
 
     @Test fun `without field frames the most common card type starts a cycle, ties go to A`() {
@@ -96,15 +89,6 @@ class PollingTrackerTest {
         val moreB = frames + frame('B', reqb, t = 4)
         assertEquals(listOf(0, 2, 4), PollingTracker.cycleStarts(moreB))
         assertTrue(PollingTracker.cycleStarts(listOf(frame('X', t = 0))).isEmpty())
-    }
-
-    @Test fun `field mode`() {
-        val withOff = PollingTracker().feed(listOf(frame('O', t = 0), frame('A', reqa, 10), frame('X', t = 20))).snapshot(0L)
-        assertEquals(FieldMode.PULSED, withOff.field)
-        val onOnly = PollingTracker().feed(listOf(frame('O', t = 0), frame('A', reqa, 10))).snapshot(0L)
-        assertEquals(FieldMode.STEADY, onOnly.field)
-        val none = PollingTracker().feed(listOf(frame('A', reqa, 0))).snapshot(0L)
-        assertNull(none.field)
     }
 
     @Test fun `gain is the median of reported values`() {
@@ -127,13 +111,11 @@ class PollingTrackerTest {
         val tracker = PollingTracker().feed(alternatingAb(10), arrival = 1_000_000_000L)
         val fresh = tracker.snapshot(nowNanos = 2_000_000_000L)
         assertFalse(fresh.quiet)
-        assertTrue(fresh.framesPerSecond > 0)
         val stale = tracker.snapshot(nowNanos = 3_000_000_000L)
         assertTrue(stale.quiet)
-        assertEquals(0.0, stale.framesPerSecond, 0.0)
-        // 读数和帧列表仍然留着
+        // 读数和收到的帧仍然留着
         assertEquals(listOf('A', 'B'), stale.types)
-        assertEquals(10, stale.rows.size)
+        assertEquals(2, stale.kinds.size)
     }
 
     @Test fun `keeps only the newest 200 frames but counts all`() {
@@ -144,21 +126,6 @@ class PollingTrackerTest {
         assertEquals(250, s.total)
         // 最早留下的是第 50 帧，仍然是 A
         assertEquals(listOf('A', 'B'), s.types)
-        assertEquals(PollingTracker.MAX_ROWS, s.rows.size)
-        // 每毫秒一帧：留下的 200 帧只覆盖 0.2 秒，按实际覆盖的时长算
-        assertEquals(1000.0, s.framesPerSecond, 10.0)
-    }
-
-    @Test fun `frames per second is not capped when 200 frames span less than 3 seconds`() {
-        // A、B 交替，每 6 ms 一帧，共 6 秒：每秒约 167 帧
-        val fast = (0 until 1000).map { i -> if (i % 2 == 0) frame('A', reqa, i * 6_000L) else frame('B', reqb, i * 6_000L) }
-        assertEquals(1_000_000.0 / 6_000, PollingTracker().feed(fast).snapshot(0L).framesPerSecond, 2.0)
-        // 每 40 ms 一轮「场开 A B 场关」，共 6 秒：寻卡帧每秒 50 个，场开关不算
-        val rounds = (0 until 150).flatMap { r ->
-            val base = r * 40_000L
-            listOf(frame('O', t = base), frame('A', reqa, base + 10_000), frame('B', reqb, base + 20_000), frame('X', t = base + 30_000))
-        }
-        assertEquals(50.0, PollingTracker().feed(rounds).snapshot(0L).framesPerSecond, 1.0)
     }
 
     @Test fun `old frames beyond 200 are dropped`() {
@@ -168,23 +135,38 @@ class PollingTrackerTest {
         assertEquals(listOf('A'), tracker.snapshot(0L).types)
     }
 
-    @Test fun `rows are newest first with the gap to the previous frame`() {
-        val s = PollingTracker().feed(listOf(frame('A', reqa, 0), frame('B', reqb, 76_000), frame('A', "52", 60_000))).snapshot(0L)
-        val rows = s.rows
-        assertEquals(3, rows.size)
-        assertEquals('A', rows[0].type)
-        assertEquals(FrameLabel(FrameName.WUPA), rows[0].label)
-        // 时间戳倒退：不给间隔
-        assertNull(rows[0].gapMicros)
-        assertEquals(76_000L, rows[1].gapMicros)
-        assertEquals("050000", rows[1].hex)
-        assertNull(rows[2].gapMicros)
+    @Test fun `each kind of frame is listed once in a fixed order`() {
+        val round = listOf(
+            frame('O', t = 0), frame('U', "6A02C801", 5), frame('F', sensf, 10), frame('B', reqb, 20), frame('A', "52", 30), frame('A', reqa, 40), frame('X', t = 50),
+        )
+        val expected = listOf(
+            FrameKind('A', FrameLabel(FrameName.REQA), "26"),
+            FrameKind('A', FrameLabel(FrameName.WUPA), "52"),
+            FrameKind('B', FrameLabel(FrameName.REQB), "05 00 00"),
+            FrameKind('F', FrameLabel(FrameName.SENSF_REQ, 0xFFFF), "06 00 FF FF 01 00"),
+            FrameKind('U', FrameLabel(FrameName.ECP), "6A 02 C8 01"),
+        )
+        assertEquals(expected, PollingTracker.kinds(round + round))
+        assertEquals(expected, PollingTracker.kinds(round.reversed()))
+        // 每帧数据都不一样的读卡器不会把列表撑满
+        val changing = (0 until 30).map { frame('U', "%02X".format(it), it.toLong()) }
+        assertEquals(PollingTracker.MAX_KINDS, PollingTracker.kinds(changing).size)
     }
 
-    @Test fun `at most 40 rows`() {
-        val s = PollingTracker().feed(alternatingAb(100)).snapshot(0L)
-        assertEquals(40, s.rows.size)
-        assertEquals(99 * 76_000L - 98 * 76_000L, s.rows.first().gapMicros)
+    @Test fun `only field switches gives no kinds and no types`() {
+        val s = PollingTracker().feed((0 until 8).map { frame(if (it % 2 == 0) 'O' else 'X', t = it * 50_000L) }).snapshot(0L)
+        assertTrue(s.hasFrames)
+        assertTrue(s.kinds.isEmpty() && s.types.isEmpty())
+        assertNull(s.guess)
+    }
+
+    @Test fun `guess for each combination`() {
+        assertEquals(ReaderGuess.ACCESS, PollingTracker.guess(listOf('A')))
+        assertEquals(ReaderGuess.PAYMENT, PollingTracker.guess(listOf('A', 'B')))
+        assertEquals(ReaderGuess.UNIVERSAL, PollingTracker.guess(listOf('A', 'B', 'F')))
+        assertEquals(ReaderGuess.UNIVERSAL, PollingTracker.guess(listOf('F')))
+        assertNull(PollingTracker.guess(listOf('B')))
+        assertNull(PollingTracker.guess(emptyList()))
     }
 
     @Test fun `clear forgets everything`() {
@@ -217,27 +199,6 @@ class PollingTrackerTest {
         assertEquals(FrameLabel(FrameName.OTHER), describe(frame('U', "", 0)))
         assertEquals(FrameLabel(FrameName.OTHER), describe(frame('U', "7F", 0)))
         assertEquals(FrameLabel(FrameName.OTHER), describe(frame('Z', "26", 0)))
-    }
-
-    @Test fun `clues for each combination`() {
-        assertEquals(listOf(Clue.ONLY_A), PollingTracker.clues(listOf('A'), ecp = false))
-        assertEquals(listOf(Clue.A_AND_B), PollingTracker.clues(listOf('A', 'B'), ecp = false))
-        assertEquals(listOf(Clue.FELICA), PollingTracker.clues(listOf('A', 'B', 'F'), ecp = false))
-        assertEquals(listOf(Clue.A_AND_B, Clue.ECP), PollingTracker.clues(listOf('A', 'B'), ecp = true))
-        assertEquals(listOf(Clue.NONE_MATCH), PollingTracker.clues(listOf('B'), ecp = false))
-        assertEquals(listOf(Clue.NONE_MATCH), PollingTracker.clues(emptyList(), ecp = false))
-    }
-
-    @Test fun `an ECP frame adds the clue and counts in the round order`() {
-        val frames = (0 until 4).flatMap { r ->
-            val base = r * 150_000L
-            listOf(frame('A', reqa, base), frame('B', reqb, base + 50_000), frame('U', "6A02C801", base + 100_000))
-        }
-        val s = PollingTracker().feed(frames).snapshot(0L)
-        assertEquals(listOf('A', 'B'), s.types)
-        assertEquals(listOf(Clue.A_AND_B, Clue.ECP), s.clues)
-        assertEquals(listOf('A', 'B', 'U'), s.order)
-        assertEquals(150_000L, s.periodMicros)
     }
 
     @Test fun `median of even and odd counts`() {
