@@ -223,8 +223,6 @@
     <string name="tool_color_picker_blurb">读出色值与色名</string>
     <string name="tool_color_temperature">色温计</string>
     <string name="tool_color_temperature_blurb">光源色温与偏色</string>
-    <string name="tool_exposure">曝光表</string>
-    <string name="tool_exposure_blurb">曝光三要素换算</string>
     <string name="tool_flicker_detector">频闪检测</string>
     <string name="tool_flicker_detector_blurb">灯与屏幕的闪烁频率</string>
     <string name="tool_laser_distance">激光测距</string>

@@ -15,6 +15,14 @@ class LightRecordingTest {
     }
 
     @Test
+    fun `the back sensor is named in the column and keeps the same keys`() {
+        val back = LightRecording.columns(LightSide.BACK)
+        assertEquals(LightRecording.COLUMNS, LightRecording.columns(LightSide.FRONT))
+        assertEquals(LightRecording.COLUMNS.map { it.key to it.unit }, back.map { it.key to it.unit })
+        assertTrue(back.first().label.contains("后置"))
+    }
+
+    @Test
     fun `a reading fills every column`() {
         val row = DoubleArray(LightRecording.COLUMNS.size) { -1.0 }
         LightRecording.fill(row, 250f)

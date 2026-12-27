@@ -53,9 +53,11 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.toolbox.R
 import dev.toolbox.core.appViewModel
 import dev.toolbox.core.catalog.Category
+import dev.toolbox.core.catalog.DataSourceId
 import dev.toolbox.core.nav.AppNavigator
 import dev.toolbox.core.record.RecorderState
 import dev.toolbox.core.record.StopRecordingWhenHidden
+import dev.toolbox.core.record.isActive
 import dev.toolbox.ui.color
 import dev.toolbox.ui.components.FadingText
 import dev.toolbox.ui.components.HeroReading
@@ -68,6 +70,7 @@ import dev.toolbox.ui.components.ReadingCardRow
 import dev.toolbox.ui.components.ReadingCardSize
 import dev.toolbox.ui.components.RecordingActionRow
 import dev.toolbox.ui.components.SecondaryActionButton
+import dev.toolbox.ui.components.SegmentedToggle
 import dev.toolbox.ui.components.ToolScaffold
 import dev.toolbox.ui.components.rememberLongWait
 import dev.toolbox.ui.components.rememberPresence
@@ -79,7 +82,14 @@ import dev.toolbox.ui.theme.rememberTrajectoryValue
 /** 照度计入口。签名固定，导航图直接调用。 */
 @Composable
 fun LightMeterRoute(nav: AppNavigator) {
-    val vm = appViewModel { LightMeterViewModel(it.sources, records = { it.records }, appScope = it.appScope) }
+    val vm = appViewModel { container ->
+        LightMeterViewModel(
+            front = container.sources.sensor(DataSourceId.LIGHT)?.let(::LightInput),
+            back = container.hardware.backLight?.let { container.sources.sensor(it.key) }?.let(::LightInput),
+            records = { container.records },
+            appScope = container.appScope,
+        )
+    }
     // 转场走完再订阅：光线传感器不在页面展开的中途注册，读数也不在转场里逐帧重组页面。
     // 转场期间是初始状态（读数「—」、没有游标），版式和有读数时一样
     val state by vm.state.collectAsStateWhenSettled()
@@ -104,6 +114,7 @@ fun LightMeterRoute(nav: AppNavigator) {
         recording = recording,
         onOpenRecord = nav::openRecord,
         onDismissRecording = vm::dismissRecording,
+        onSide = vm::selectSide,
     )
 }
 
@@ -142,6 +153,7 @@ private tailrec fun Context.findActivity(): Activity? = when (this) {
  * @param liveLux 平滑后的照度，每个显示帧都可能变；只在绘制阶段调用（刻度条游标）。
  * @param onRecord 录制按钮：没在录就开始，在录就停止。
  * @param recording 录制器的状态（`vm.recorder.state`），画按钮和上面的状态条。
+ * @param onSide 换一面的传感器；只有背面也有光线传感器的手机才出这个切换，录制中不能换。
  */
 @Composable
 fun LightMeterScreen(
@@ -155,6 +167,7 @@ fun LightMeterScreen(
     recording: RecorderState = RecorderState.Idle,
     onOpenRecord: (String) -> Unit = {},
     onDismissRecording: () -> Unit = {},
+    onSide: (LightSide) -> Unit = {},
 ) {
     var showInfo by rememberSaveable { mutableStateOf(false) }
     val category = Category.LIGHT_COLOR.color
@@ -190,7 +203,7 @@ fun LightMeterScreen(
                 accentColor = category.container,
                 title = stringResource(R.string.light_info_title),
                 closeContentDescription = stringResource(R.string.light_close_info),
-                rows = lightInfoRows(state.maxRangeLux),
+                rows = lightInfoRows(state.maxRangeLux, state.hasBack),
             )
             DimOverlay(visible = state.dimmed, lux = state.lux, onExit = onExitDim)
         },
@@ -211,6 +224,7 @@ fun LightMeterScreen(
             FadingText(
                 text = when {
                     lux != null -> stringResource(R.string.light_reference, stringResource(referenceText(LightMath.reference(lux))))
+                    state.trouble != null -> stringResource(state.trouble.label)
                     // 读数马上就来，久了还没有才说「等待读数」
                     longWait -> stringResource(R.string.light_waiting)
                     else -> null
@@ -227,6 +241,15 @@ fun LightMeterScreen(
             LogScale(liveLux = liveLux, live = lux != null)
         }
         if (!state.available) return@ToolScaffold
+        if (state.hasBack) {
+            SegmentedToggle(
+                labels = listOf(stringResource(R.string.light_side_front), stringResource(R.string.light_side_back)),
+                selectedIndex = state.side.ordinal,
+                onSelect = { onSide(LightSide.entries[it]) },
+                modifier = Modifier.fillMaxWidth(),
+                disabledIndices = if (recording.isActive) LightSide.entries.filter { it != state.side }.map { it.ordinal }.toSet() else emptySet(),
+            )
+        }
         ReadingCardRow {
             ReadingCard(stringResource(R.string.light_min), state.min?.let(LightMath::formatLux) ?: missing, size = ReadingCardSize.Small)
             ReadingCard(stringResource(R.string.light_avg), state.average?.let(LightMath::formatLux) ?: missing, size = ReadingCardSize.Small)
@@ -278,7 +301,7 @@ private fun LogScale(liveLux: () -> Float?, live: Boolean) {
     }
 }
 
-/** 曝光换算卡片：只显示，不可点（原型是链接，这一版不做曝光工具）。 */
+/** 曝光换算卡片：只显示，不可点。 */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun ExposureCard(lux: Float?) {
@@ -389,16 +412,16 @@ private fun referenceText(ref: LightReference): Int = when (ref) {
 }
 
 @Composable
-private fun lightInfoRows(maxRangeLux: Float?): List<InfoSheetRow> {
+private fun lightInfoRows(maxRangeLux: Float?, hasBack: Boolean): List<InfoSheetRow> {
     val range = if (maxRangeLux != null) {
         stringResource(R.string.light_info_range_value, LightMath.formatLux(maxRangeLux))
     } else {
         stringResource(R.string.light_info_range_unknown)
     }
     return listOf(
-        InfoSheetRow(stringResource(R.string.ui_info_measures), stringResource(R.string.light_info_what)),
+        InfoSheetRow(stringResource(R.string.ui_info_measures), stringResource(if (hasBack) R.string.light_info_what_both else R.string.light_info_what)),
         InfoSheetRow(stringResource(R.string.ui_info_range), stringResource(R.string.light_info_range, range)),
-        InfoSheetRow(stringResource(R.string.ui_info_error), stringResource(R.string.light_info_error)),
+        InfoSheetRow(stringResource(R.string.ui_info_error), stringResource(if (hasBack) R.string.light_info_error_both else R.string.light_info_error)),
         InfoSheetRow(stringResource(R.string.ui_info_failure), stringResource(R.string.light_info_failure)),
     )
 }
@@ -420,6 +443,17 @@ private val sample = LightMeterUiState(lux = 318f, min = 41f, average = 296f, ma
 @Preview(name = "室内", widthDp = 390, heightDp = 844)
 @Composable
 private fun LightIndoorPreview() = LightPreviewFrame(sample)
+
+@Preview(name = "有后置传感器 · 选后置", widthDp = 390, heightDp = 845)
+@Composable
+private fun LightBackPreview() = LightPreviewFrame(sample.copy(hasBack = true, side = LightSide.BACK))
+
+@Preview(name = "有后置传感器 · 录制中", widthDp = 390, heightDp = 846)
+@Composable
+private fun LightBackRecordingPreview() = LightPreviewFrame(
+    sample.copy(hasBack = true),
+    recording = RecorderState.Recording("p", 83_000_000_000, 412, 9_876),
+)
 
 @Preview(name = "直射日光 · 360 dp · 录制中", widthDp = 360, heightDp = 740)
 @Composable

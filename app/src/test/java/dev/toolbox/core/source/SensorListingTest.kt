@@ -58,6 +58,21 @@ class SensorListingTest {
     }
 
     @Test
+    fun `back light sensor is found by its exact type name and prefers the non-wake-up one`() {
+        fun inventory(vararg raw: RawSensor) = HardwareInventory(emptySet(), SensorListing.build(raw.toList()))
+        val type = "xiaomi.sensor.back_lux"
+        val found = inventory(
+            raw(Sensor.TYPE_LIGHT, "front", default = true, stringType = "android.sensor.light"),
+            raw(70_001, "back Wakeup", wake = true, mode = ReportingMode.ON_CHANGE, stringType = type),
+            raw(70_001, "back Non-wakeup", mode = ReportingMode.ON_CHANGE, stringType = type),
+            // 同一颗传感器的另一种上报方式，不认
+            raw(70_002, "back Strm", stringType = "${type}_strm"),
+        )
+        assertEquals("back Non-wakeup", found.backLight?.name)
+        assertNull(inventory(raw(70_001, "back", stringType = "other.sensor.back_lux")).backLight)
+    }
+
+    @Test
     fun `representative prefers default, then non-wake-up`() {
         // 只有唤醒型是默认实例的类型（显著运动之类）：代表实例取默认的
         val list = SensorListing.build(

@@ -9,7 +9,7 @@ import dev.toolbox.core.permission.AppPermission
  */
 enum class ToolId {
     // 光学
-    LIGHT_METER, COLOR_PICKER, COLOR_TEMPERATURE, EXPOSURE, FLICKER_DETECTOR, LASER_DISTANCE,
+    LIGHT_METER, COLOR_PICKER, COLOR_TEMPERATURE, FLICKER_DETECTOR, LASER_DISTANCE,
     FLASHLIGHT, COLOR_GENERATOR, STROBE,
     BARCODE, QR_TRANSFER, TEXT_BOARD,
 
@@ -46,7 +46,7 @@ enum class ToolId {
  * @property blurb 分类页卡片上的一行说明。不能为空。
  * @property directions 测量 / 输出；NFC 两者都有。分类页的分栏不看它，见 [ToolSection]。
  * @property permissions 进入工具就需要的权限。
- * @property optionalPermissions 只有用到某个功能时才需要的权限（例如指南针的真北需要大致位置、曝光表用相机时）。
+ * @property optionalPermissions 只有用到某个功能时才需要的权限（例如指南针的真北需要大致位置）。
  * @property sources 工具实际读取的数据源，工具页的「原始数据」入口用它。
  *   数据源页的「用到它的工具」按新稿单独列，见 [ToolCatalog.usingSource]。
  * @property requires 硬件要求，全部满足才算本机支持；见 [HardwareRequirement]。
