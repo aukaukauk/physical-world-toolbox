@@ -51,6 +51,18 @@ class ScriptStoreTest {
     }
 
     @Test
+    fun `every windows starter is renamed in place`() {
+        val old = STARTER_SCRIPTS.map { it.copy(name = if (it.name == "Win 打开项目主页") it.name else it.name.removePrefix("Win ")) }
+        dir.mkdirs()
+        File(dir, "starters").writeText("$STARTER_BATCH")
+        old.asReversed().forEach { store().write(it, null) }
+        assertEquals(old, store().load())
+        File(dir, "starters").writeText("3")
+        assertEquals(STARTER_SCRIPTS, store().load())
+        assertTrue(STARTER_SCRIPTS.all { it.name.startsWith("Win ") || it.name.startsWith("Mac ") })
+    }
+
+    @Test
     fun `new ones go first and a rename keeps its place`() {
         dir.mkdirs()
         File(dir, "starters").writeText("$STARTER_BATCH")

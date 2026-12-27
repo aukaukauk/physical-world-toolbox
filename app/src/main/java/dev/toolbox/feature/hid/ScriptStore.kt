@@ -120,10 +120,11 @@ fun decodeScript(bytes: ByteArray): String? {
 }
 
 /** 自带脚本现在到第几批。 */
-internal const val STARTER_BATCH = 3
+internal const val STARTER_BATCH = 4
 
-/** 第三批没有新脚本，只给以前的改名：旧名称 → 新名称。 */
-private val RENAMED_STARTERS = mapOf("打开项目主页" to "Win 打开项目主页")
+/** 第三、四批没有新脚本，只给以前的改名：旧名称 → 新名称。 */
+private val RENAMED_STARTERS =
+    listOf("打开项目主页", "打开记事本", "锁屏", "截图", "投影").associateWith { "Win $it" }
 
 /**
  * 第二批：打开这个项目的主页。
@@ -160,7 +161,7 @@ private val SECOND_BATCH = listOf(
 /** 第一次打开时就有的几份：几个快捷键，和一份能看出脚本怎么写的例子。用户可以改、可以删，删了不会再出现。 */
 val STARTER_SCRIPTS = listOf(
     StoredScript(
-        "打开记事本",
+        "Win 打开记事本",
         """
         REM 打开记事本写一句话
         DELAY 500
@@ -172,9 +173,9 @@ val STARTER_SCRIPTS = listOf(
         STRING Hello from phone
         """.trimIndent(),
     ),
-    StoredScript("锁屏", "GUI l"),
-    StoredScript("截图", "GUI SHIFT s"),
-    StoredScript("投影", "GUI p"),
+    StoredScript("Win 锁屏", "GUI l"),
+    StoredScript("Win 截图", "GUI SHIFT s"),
+    StoredScript("Win 投影", "GUI p"),
     StoredScript("Mac 锁屏", "CTRL GUI q"),
     StoredScript("Mac 截图", "GUI SHIFT 4"),
 ) + SECOND_BATCH

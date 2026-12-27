@@ -316,7 +316,7 @@
     <string name="tool_ble_finder_blurb">越近响得越急</string>
     <string name="tool_tracker_radar">跟踪器雷达</string>
     <string name="tool_tracker_radar_blurb">附近的 AirTag 类跟踪器</string>
-    <string name="tool_bluetooth_hid">蓝牙键鼠</string>
+    <string name="tool_bluetooth_hid">蓝牙遥控</string>
     <string name="tool_bluetooth_hid_blurb">翻页鼠标与按键脚本</string>
     <string name="tool_reader_probe">读卡器探测</string>
     <string name="tool_reader_probe_blurb">看读卡器在找哪类卡</string>

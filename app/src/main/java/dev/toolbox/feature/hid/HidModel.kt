@@ -1,19 +1,31 @@
 package dev.toolbox.feature.hid
 
 /*
- * 蓝牙键鼠页的状态和几处纯判断：读数区放什么、状态标签、主按钮、键入进度。单元测试覆盖。
+ * 蓝牙遥控页的状态和几处纯判断：读数区放什么、要不要选设备、主按钮、键入进度。单元测试覆盖。
  */
 
+/** 配对过的设备是哪一类，顺序同列表：能当主机的排在前面。 */
+enum class HostKind { COMPUTER, PHONE, OTHER, AUDIO, WEARABLE }
+
+/** 蓝牙设备大类的编号（`BluetoothClass.Device.Major`）换成 [HostKind]；读不到、别的类都算 [HostKind.OTHER]。 */
+fun hostKind(majorClass: Int?): HostKind = when (majorClass) {
+    0x100 -> HostKind.COMPUTER
+    0x200 -> HostKind.PHONE
+    0x400 -> HostKind.AUDIO
+    0x700 -> HostKind.WEARABLE
+    else -> HostKind.OTHER
+}
+
 /** 一台配对过的主机。[address] 只用来连接和当列表的键，界面上只显示末两段。 */
-data class HidHost(val name: String?, val address: String)
+data class HidHost(val name: String?, val address: String, val kind: HostKind = HostKind.OTHER)
 
 /** 一条三轴读数（陀螺仪 rad/s 或重力 m/s²），时间戳同数据源（`elapsedRealtimeNanos` 基准）。 */
 class MotionSample(val x: Float, val y: Float, val z: Float, val timestampNanos: Long)
 
-/** 连上以后的五种用法，顺序同页签。 */
+/** 五种用法，各占一页，顺序同首页。 */
 enum class HidTab { PRESENTER, MEDIA, MOUSE, TYPING, SCRIPT }
 
-/** 鼠标页签的两种输入，顺序同选项。 */
+/** 鼠标页的两种输入，顺序同选项。 */
 enum class PointerMode { TOUCHPAD, AIR }
 
 /** 「让新设备搜到本机」的结果。 */
@@ -32,9 +44,10 @@ private const val RESULT_CANCELED = 0
 fun discoverableResult(resultCode: Int): Discoverable =
     if (resultCode == RESULT_CANCELED) Discoverable.REFUSED else Discoverable.ON
 
-/** 配对过的设备按名字排，忽略大小写；没有名字的排在最后，同名的按地址排，顺序稳定。 */
+/** 配对过的设备先按类排，再按名字排，忽略大小写；没有名字的排在同类的最后，同名的按地址排，顺序稳定。 */
 fun sortHosts(hosts: Collection<HidHost>): List<HidHost> = hosts.sortedWith(
-    compareBy<HidHost> { it.name == null }
+    compareBy<HidHost> { it.kind }
+        .thenBy { it.name == null }
         .thenBy(String.CASE_INSENSITIVE_ORDER) { it.name.orEmpty() }
         .thenBy { it.address },
 )
@@ -43,7 +56,9 @@ fun sortHosts(hosts: Collection<HidHost>): List<HidHost> = hosts.sortedWith(
  * 页面的全部状态。
  *
  * @property bluetoothName 本机的蓝牙名，告诉用户在电脑上该选哪一个；读不到时为 null。只显示在本机屏幕上。
- * @property typingText 键入页签里的文字。
+ * @property page 打开的是哪一种用法的页；在首页为 null。
+ * @property pending 点了要连、但系统还没注册好的那一台：注册好马上连它。
+ * @property typingText 键入页里的文字。
  * @property typingSent 这一次已经发出去的字符数。
  * @property typing 正在逐字发送。
  * @property typingSending 这一次按下「发送」时定下的字符数；发送期间进度按它算，不跟着框里的文字变。
@@ -55,7 +70,8 @@ data class HidUiState(
     val hasGyroscope: Boolean = false,
     val bluetoothName: String? = null,
     val hosts: List<HidHost> = emptyList(),
-    val tab: HidTab = HidTab.PRESENTER,
+    val pending: HidHost? = null,
+    val page: HidTab? = null,
     val pointerMode: PointerMode = PointerMode.TOUCHPAD,
     val speed: PointerSpeed = PointerSpeed.MEDIUM,
     val discoverable: Discoverable = Discoverable.NONE,
@@ -68,11 +84,18 @@ data class HidUiState(
 ) {
     val phase: HidPhase get() = link.phase
 
-    /** 键入页签里这段文字能发出去的字符数（只算前 [MAX_TYPING_CHARS] 个）；发送期间是这一次实际要发的数。 */
+    /** 键入页里这段文字能发出去的字符数（只算前 [MAX_TYPING_CHARS] 个）；发送期间是这一次实际要发的数。 */
     val typingTotal: Int get() = if (typing) typingSending else typeableCount(typingText.take(MAX_TYPING_CHARS))
 
-    /** 「连到哪台设备」那张卡：等主机或正在连时出现。 */
+    /** 等主机或正在连：这时要不断刷新配对过的设备。 */
     val showHosts: Boolean get() = phase == HidPhase.WAITING_HOST || phase == HidPhase.CONNECTING
+
+    /** 正在连某一台，或者马上就要连。 */
+    val linking: Boolean get() = pending != null || phase == HidPhase.CONNECTING
+
+    /** 请用户选一台设备：开始了、还没选、也不在等新设备。没连上、对方断开时也会回到这里。 */
+    val picking: Boolean
+        get() = (phase == HidPhase.REGISTERING || phase == HidPhase.WAITING_HOST) && pending == null && discoverable != Discoverable.ON
 
     /** 列表里的设备，最多 [MAX_HOST_ROWS] 台。 */
     val shownHosts: List<HidHost> get() = hosts.take(MAX_HOST_ROWS)
@@ -89,22 +112,15 @@ fun hidPanel(state: HidUiState, permissionReady: Boolean): HidPanel = when {
     else -> HidPanel.MAIN
 }
 
-/** 主读数区的方形里画什么；连上以后按页签换。 */
-enum class HidStage { IDLE, FAILED, PICK_HOST, WAIT_NEW_HOST, CONNECTING, PRESENTER, MEDIA, MOUSE, TYPING, SCRIPT }
+/** 连接走到哪一步，画在首页那台电脑上。 */
+enum class HidStage { IDLE, FAILED, WAIT_NEW_HOST, CONNECTING, CONNECTED }
 
-/** 没有配对过的设备，或者正让新设备搜索本机时，等的是新设备；否则请用户在列表里选一台。 */
-fun hidStage(state: HidUiState): HidStage = when (state.phase) {
-    HidPhase.FAILED -> HidStage.FAILED
-    HidPhase.WAITING_HOST ->
-        if (state.hosts.isEmpty() || state.discoverable == Discoverable.ON) HidStage.WAIT_NEW_HOST else HidStage.PICK_HOST
-    HidPhase.CONNECTING -> HidStage.CONNECTING
-    HidPhase.CONNECTED -> when (state.tab) {
-        HidTab.PRESENTER -> HidStage.PRESENTER
-        HidTab.MEDIA -> HidStage.MEDIA
-        HidTab.MOUSE -> HidStage.MOUSE
-        HidTab.TYPING -> HidStage.TYPING
-        HidTab.SCRIPT -> HidStage.SCRIPT
-    }
+/** 选设备时那张单子盖在上面，后面照旧是没连着的样子。 */
+fun hidStage(state: HidUiState): HidStage = when {
+    state.link.connected -> HidStage.CONNECTED
+    state.phase == HidPhase.FAILED -> HidStage.FAILED
+    state.linking -> HidStage.CONNECTING
+    state.phase == HidPhase.WAITING_HOST && state.discoverable == Discoverable.ON -> HidStage.WAIT_NEW_HOST
     else -> HidStage.IDLE
 }
 
@@ -120,6 +136,6 @@ fun hidHint(link: HidLinkState): HidHint = when (link.phase) {
     HidPhase.IDLE, HidPhase.BLUETOOTH_OFF, HidPhase.UNSUPPORTED -> HidHint.IDLE
 }
 
-/** 主按钮能不能点：注册着总能点「断开」；否则要权限到位、代理到了、没在别的阶段。 */
+/** 「连接 ↔ 断开」能不能点：注册着总能点「断开」；否则要权限到位、代理到了、没在别的阶段。 */
 fun hidToggleEnabled(state: HidUiState, permissionReady: Boolean): Boolean =
     state.link.registered || (permissionReady && state.link.canStart)

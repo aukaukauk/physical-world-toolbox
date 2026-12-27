@@ -22,7 +22,7 @@ import kotlinx.coroutines.launch
 import java.util.concurrent.atomic.AtomicReference
 
 /**
- * 蓝牙键鼠页的 ViewModel：取 HID 设备代理、注册、连主机，把页面上的按键、触控板、空中鼠标、键入的文字、脚本变成输入报告发出去。
+ * 蓝牙遥控页的 ViewModel：取 HID 设备代理、注册、连主机，把页面上的按键、触控板、空中鼠标、键入的文字、脚本变成输入报告发出去。
  *
  * - 没有蓝牙适配器（[port] 为 null）：第一帧就是「本机不支持」。
  * - 蓝牙开着才要代理；第一次要代理 [proxyTimeoutMillis] 内没有回应，算系统没开放这项服务。
@@ -116,7 +116,7 @@ class HidViewModel(
         if (!ready) stop()
     }
 
-    /** 主按钮：「开始 ↔ 断开」。 */
+    /** 主按钮：「连接 ↔ 断开」。 */
     fun toggle() {
         if (core.value.link.registered) stop() else start()
     }
@@ -128,6 +128,8 @@ class HidViewModel(
         reduce(HidEvent.RegisterSent(accepted))
         core.update { it.copy(bluetoothName = p.localName(), discoverable = Discoverable.NONE, typingSent = 0) }
         if (!accepted) return
+        // 选设备的单子马上就升起来，先把配对过的设备列好
+        refreshHosts()
         registerTimeout?.cancel()
         registerTimeout = viewModelScope.launch {
             delay(registerTimeoutMillis)
@@ -156,16 +158,20 @@ class HidViewModel(
 
     /** 从文件选择器回来：断开了就重新开始，注册好以后自动连回去（见 [reduce]）。 */
     fun resumeHost() {
-        if (hostToResume == null) return
-        if (core.value.link.registered) hostToResume = null else start()
-        if (!core.value.link.registered) hostToResume = null
+        val host = hostToResume ?: return
+        hostToResume = null
+        if (core.value.link.registered) return
+        start()
+        connect(host)
     }
 
-    /** 在列表里点了一台配对过的设备。 */
+    /** 在单子里点了一台配对过的设备。系统还没注册好时先记下，注册好马上连。 */
     fun connect(host: HidHost) {
-        val p = port ?: return
-        if (core.value.link.phase != HidPhase.WAITING_HOST) return
-        if (p.connect(host.address)) reduce(HidEvent.Connect(host.name, host.address))
+        when (core.value.phase) {
+            HidPhase.REGISTERING -> core.update { it.copy(pending = host) }
+            HidPhase.WAITING_HOST -> if (port?.connect(host.address) == true) reduce(HidEvent.Connect(host.name, host.address))
+            else -> Unit
+        }
     }
 
     /** 「允许被发现」对话框的结果码（0 是被拒绝，否则是秒数）。 */
@@ -183,8 +189,9 @@ class HidViewModel(
         }
     }
 
-    fun selectTab(tab: HidTab) {
-        core.update { it.copy(tab = tab) }
+    /** 打开一种用法的页；null 是回首页。 */
+    fun openPage(page: HidTab?) {
+        core.update { it.copy(page = page) }
     }
 
     fun selectPointerMode(mode: PointerMode) {
@@ -431,9 +438,9 @@ class HidViewModel(
         if (before.phase == HidPhase.REGISTERING && after.phase == HidPhase.WAITING_HOST) {
             refreshHosts()
             core.update { it.copy(bluetoothName = port?.localName()) }
-            hostToResume?.let {
-                hostToResume = null
-                connect(it)
+            core.value.pending?.let { host ->
+                connect(host)
+                core.update { it.copy(pending = null) }
             }
         }
         if (before.connected && !after.connected) endInput()
@@ -441,7 +448,7 @@ class HidViewModel(
             endInput()
             discoverableJob?.cancel()
             discoverableJob = null
-            core.update { it.copy(discoverable = Discoverable.NONE) }
+            core.update { it.copy(discoverable = Discoverable.NONE, pending = null) }
         }
         if (after.phase == HidPhase.UNSUPPORTED) {
             proxyTimeout?.cancel()
