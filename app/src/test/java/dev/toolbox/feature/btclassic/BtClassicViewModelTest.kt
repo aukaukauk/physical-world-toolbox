@@ -166,13 +166,13 @@ class BtClassicViewModelTest {
         val state = vm.state.value
         assertTrue(state.counted)
         assertEquals(2, state.nearby)
-        assertEquals(-52, state.strongestDbm)
+        assertEquals(-52, state.rows.first().rssiDbm)
         assertEquals(listOf(speaker, car), state.rows.map { it.key })
         assertEquals(listOf(-52, -70), state.rows.map { it.rssiDbm })
         assertEquals("车载蓝牙", state.rows[1].name)
         assertEquals(BtKind.HANDSFREE, state.rows[1].kind)
         // 没有连接权限：不知道配对了几台
-        assertNull(state.bonded)
+        assertEquals(0, state.rows.count { it.bonded })
     }
 
     @Test
@@ -277,7 +277,7 @@ class BtClassicViewModelTest {
         vm.setPermissions(scan = true, connect = true)
         runCurrent()
         assertTrue(vm.state.value.connect)
-        assertEquals(1, vm.state.value.bonded)
+        assertEquals(1, vm.state.value.rows.count { it.bonded })
         assertEquals(listOf(phone), vm.state.value.rows.map { it.key })
         assertNull(vm.state.value.rows[0].rssiDbm)
         // 还没开始扫描：台数仍是「—」
@@ -295,16 +295,16 @@ class BtClassicViewModelTest {
         val vm = ready(connect = true)
         vm.toggle()
         runCurrent()
-        assertEquals(0, vm.state.value.bonded)
+        assertEquals(0, vm.state.value.rows.count { it.bonded })
         link.bondedList = listOf(BtSighting(phone, "旧手机"))
         send(BtEvent.DiscoveryFinished)
         advanceTimeBy(gap + 1)
-        assertEquals(1, vm.state.value.bonded)
+        assertEquals(1, vm.state.value.rows.count { it.bonded })
         // 取消配对以后那台不再是已配对；没在附近、也没配对的下一轮清掉
         link.bondedList = emptyList()
         send(BtEvent.DiscoveryFinished)
         advanceTimeBy(gap + 1)
-        assertEquals(0, vm.state.value.bonded)
+        assertEquals(0, vm.state.value.rows.count { it.bonded })
         send(BtEvent.DiscoveryFinished)
         advanceTimeBy(gap + 1)
         assertTrue(vm.state.value.rows.isEmpty())
@@ -411,11 +411,11 @@ class BtClassicViewModelTest {
         link.bondedList = listOf(BtSighting(car, "车载蓝牙"))
         send(BtEvent.Bond(car, BtBond.BONDED))
         assertTrue(vm.state.value.rows[0].bonded)
-        assertEquals(1, vm.state.value.bonded)
+        assertEquals(1, vm.state.value.rows.count { it.bonded })
         link.bondedList = emptyList()
         send(BtEvent.Bond(car, BtBond.NONE))
         assertFalse(vm.state.value.rows[0].bonded)
-        assertEquals(0, vm.state.value.bonded)
+        assertEquals(0, vm.state.value.rows.count { it.bonded })
     }
 
     @Test

@@ -80,7 +80,7 @@ fun SignalList(modifier: Modifier = Modifier, content: @Composable ColumnScope.(
 /**
  * 信号列表的一行：左边竖着的强度条，中间名称和一行说明，右边是信号的数字。
  *
- * @param level 强度条的高度，0–1。
+ * @param level 强度条的高度，0–1；没有信号为 null，只画底槽。
  * @param side 数字左边的小字（信道号）；没有为 null。
  * @param description 读屏念的整句。
  * @param captionLines 说明最多几行。
@@ -88,7 +88,7 @@ fun SignalList(modifier: Modifier = Modifier, content: @Composable ColumnScope.(
  */
 @Composable
 fun SignalRow(
-    level: Float,
+    level: Float?,
     title: String,
     caption: String?,
     value: String,
@@ -127,14 +127,15 @@ fun SignalRow(
 
 /** 竖着的强度条。最弱也画成一个圆点；新的高度用很短的过渡接上，只重画。 */
 @Composable
-private fun SignalLevel(level: Float) {
+private fun SignalLevel(level: Float?) {
     val colors = ToolboxTheme.colors
-    val shown = animateFloatAsState(level, ToolboxTheme.motion.readingSettle(), label = "signal-level")
+    val shown = animateFloatAsState(level ?: 0f, ToolboxTheme.motion.readingSettle(), label = "signal-level")
+    val presence = rememberPresence(level != null)
     Canvas(Modifier.size(12.dp, 36.dp)) {
         val radius = CornerRadius(size.width / 2)
         val h = size.width + (size.height - size.width) * shown.value.coerceIn(0f, 1f)
         drawRoundRect(colors.track, cornerRadius = radius)
-        drawRoundRect(colors.ink, Offset(0f, size.height - h), Size(size.width, h), radius)
+        drawRoundRect(colors.ink, Offset(0f, size.height - h), Size(size.width, h), radius, alpha = presence.value)
     }
 }
 

@@ -21,13 +21,23 @@ class HidModelTest {
     }
 
     @Test
-    fun `chip per phase`() {
-        assertEquals(HidChip.IDLE, hidChip(HidLinkState()))
-        assertEquals(HidChip.REGISTERING, hidChip(HidLinkState(HidPhase.REGISTERING)))
-        assertEquals(HidChip.WAITING, hidChip(HidLinkState(HidPhase.WAITING_HOST)))
-        assertEquals(HidChip.CONNECTING, hidChip(HidLinkState(HidPhase.CONNECTING)))
-        assertEquals(HidChip.CONNECTED, hidChip(HidLinkState(HidPhase.CONNECTED)))
-        assertEquals(HidChip.FAILED, hidChip(HidLinkState(HidPhase.FAILED)))
+    fun `stage follows the phase and then the tab`() {
+        fun state(phase: HidPhase) = HidUiState(link = HidLinkState(phase), hosts = listOf(HidHost("电脑", "00:11:22:33:44:55")))
+        assertEquals(HidStage.IDLE, hidStage(state(HidPhase.IDLE)))
+        assertEquals(HidStage.IDLE, hidStage(state(HidPhase.REGISTERING)))
+        assertEquals(HidStage.CONNECTING, hidStage(state(HidPhase.CONNECTING)))
+        assertEquals(HidStage.FAILED, hidStage(state(HidPhase.FAILED)))
+        assertEquals(HidStage.PRESENTER, hidStage(state(HidPhase.CONNECTED)))
+        assertEquals(HidStage.TYPING, hidStage(state(HidPhase.CONNECTED).copy(tab = HidTab.TYPING)))
+    }
+
+    @Test
+    fun `waiting asks for a host only when one can be picked`() {
+        val waiting = HidUiState(link = HidLinkState(HidPhase.WAITING_HOST), hosts = listOf(HidHost("电脑", "00:11:22:33:44:55")))
+        assertEquals(HidStage.PICK_HOST, hidStage(waiting))
+        assertEquals(HidStage.PICK_HOST, hidStage(waiting.copy(discoverable = Discoverable.REFUSED)))
+        assertEquals(HidStage.WAIT_NEW_HOST, hidStage(waiting.copy(discoverable = Discoverable.ON)))
+        assertEquals(HidStage.WAIT_NEW_HOST, hidStage(waiting.copy(hosts = emptyList())))
     }
 
     @Test

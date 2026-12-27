@@ -56,6 +56,18 @@ data class TrackerRow(
     val present: Boolean get() = goneSeconds == null
 }
 
+/** 主读数区的一根条：[seconds] 是它在附近多久，[separated] 是已和主人分开。 */
+data class TrackerSpan(val seconds: Int, val separated: Boolean)
+
+/** 主读数区画几根条。 */
+const val TRACKER_SPANS = 5
+
+/** 条画满代表多少秒：取刚好放得下最长那根的一档，时间走过一档时所有条一起缩短。 */
+fun spanScaleSeconds(longestSeconds: Int): Int =
+    SPAN_SCALE_MINUTES.map { it * 60 }.firstOrNull { it >= longestSeconds } ?: longestSeconds
+
+private val SPAN_SCALE_MINUTES = listOf(5, 10, 20, 30, 60, 120, 240, 480)
+
 /**
  * 页面状态。纯数据，预览可以直接构造。
  *
@@ -68,6 +80,7 @@ data class TrackerRow(
  * @property separated 第一张卡：已和主人分开的，待得最久的在最上。
  * @property others 第二张卡：其余的，信号强的在前（带回差），最多 [TRACKER_OTHER_ROWS] 行。
  * @property othersTotal 第二张卡一共有几个（可能比 [others] 多，也算上封顶时没记下的）。
+ * @property spans 还在附近的里待得最久的几个，画在主读数区；分开的在前。
  */
 data class TrackersUiState(
     val present: Boolean = true,
@@ -80,6 +93,7 @@ data class TrackersUiState(
     val separated: List<TrackerRow> = emptyList(),
     val others: List<TrackerRow> = emptyList(),
     val othersTotal: Int = 0,
+    val spans: List<TrackerSpan> = emptyList(),
 ) {
     val scanning: Boolean get() = scan == BleScanState.SCANNING
 
@@ -312,6 +326,11 @@ class TrackerLog(
             separated = separated.map(::row),
             others = others.take(TRACKER_OTHER_ROWS).map(::row),
             othersTotal = others.size + evictedOthers,
+            // 分开的在前，各按待得最久的在前；时长一起涨，先后不会乱换
+            spans = items.values.filter { it.present }
+                .sortedWith(compareByDescending<Item> { countsAsSeparated(it.sighting) }.thenBy { it.firstSeen }.thenBy { it.address })
+                .take(TRACKER_SPANS)
+                .map { TrackerSpan(((it.lastSeen - it.firstSeen) / NANOS_PER_SECOND).toInt(), countsAsSeparated(it.sighting)) },
         )
     }
 

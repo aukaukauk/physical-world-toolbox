@@ -145,7 +145,7 @@ class BtClassicModelTest {
     }
 
     @Test
-    fun `ui state counts nearby, bonded and the strongest signal`() {
+    fun `ui state counts nearby devices`() {
         val devices = none
             .seen(BtSighting(car, rssiDbm = -67), round = 2)
             .seen(BtSighting(speaker, rssiDbm = -52), round = 1)
@@ -153,13 +153,20 @@ class BtClassicModelTest {
             .withBonded(listOf(BtSighting(phone, "旧手机"), BtSighting(speaker)))
         val ui = BtSession(running = true, round = 2, roundsDone = 1, devices = devices, connect = true).toUi()
         assertEquals(2, ui.nearby)
-        assertEquals(2, ui.bonded)
-        // 不在附近的那台信号再强也不算
-        assertEquals(-52, ui.strongestDbm)
         assertEquals(4, ui.rows.size)
-        // 没有连接权限时不知道配对了几台
-        assertNull(BtSession(devices = devices).toUi().bonded)
-        assertNull(BtSession().toUi().strongestDbm)
+        // 剪影：在附近的在前，先后按进表的顺序，不跟着信号换
+        assertEquals(listOf(car, speaker, laptop, phone), ui.icons.map { it.key })
+        assertEquals(listOf(true, true, false, false), ui.icons.map { it.near })
+    }
+
+    @Test
+    fun `icons are capped with nearby devices kept first`() {
+        val bonded = (0..9).map { BtSighting("00:11:22:33:44:0$it", "旧设备 $it") }
+        val devices = none.withBonded(bonded).seen(BtSighting(car, cod = 0x200408, rssiDbm = -80), round = 1)
+        val icons = btIcons(devices.values, round = 1)
+        assertEquals(BT_ICONS, icons.size)
+        assertEquals(BtIcon(car, BtKind.HANDSFREE, near = true), icons.first())
+        assertTrue(icons.drop(1).none { it.near })
     }
 
     @Test

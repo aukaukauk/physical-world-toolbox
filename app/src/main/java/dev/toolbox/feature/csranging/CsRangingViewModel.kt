@@ -168,7 +168,7 @@ class CsRangingViewModel(
         val p = port
         if (s.phase != CsPhase.SCANNING || p == null) return
         val address = candidate.address
-        core.update { it.copy(session = it.session.pick(address), candidates = emptyList(), scan = null) }
+        core.update { it.copy(session = it.session.pick(address), peerName = candidate.name, candidates = emptyList(), scan = null) }
         linkJob?.cancel()
         linkJob = viewModelScope.launch {
             val result = p.connectAndBond(address) { core.update { it.copy(session = it.session.connected()) } }

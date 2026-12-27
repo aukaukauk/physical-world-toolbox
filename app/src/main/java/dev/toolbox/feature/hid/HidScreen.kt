@@ -4,23 +4,31 @@ import android.annotation.SuppressLint
 import android.bluetooth.BluetoothAdapter
 import android.content.ActivityNotFoundException
 import android.content.Intent
-import androidx.annotation.StringRes
 import androidx.activity.compose.ManagedActivityResultLauncher
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.ActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.annotation.StringRes
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.drag
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.input.TextFieldLineLimits
@@ -40,19 +48,29 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChange
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringArrayResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
@@ -78,7 +96,6 @@ import dev.toolbox.core.permission.PermissionUiState
 import dev.toolbox.core.permission.rememberPermissionGate
 import dev.toolbox.core.source.bluetooth.macTail
 import dev.toolbox.ui.color
-import dev.toolbox.ui.components.ControlCard
 import dev.toolbox.ui.components.FollowedBy
 import dev.toolbox.ui.components.InfoSheet
 import dev.toolbox.ui.components.InfoSheetRow
@@ -87,19 +104,20 @@ import dev.toolbox.ui.components.InstrumentStage
 import dev.toolbox.ui.components.KeepScreenOn
 import dev.toolbox.ui.components.NoteBar
 import dev.toolbox.ui.components.NoteTone
-import dev.toolbox.ui.components.NumericText
-import dev.toolbox.ui.components.OptionGroup
 import dev.toolbox.ui.components.PanelSwap
 import dev.toolbox.ui.components.PrimaryActionButton
-import dev.toolbox.ui.components.ReadingCard
 import dev.toolbox.ui.components.ReadingCardRow
-import dev.toolbox.ui.components.ReadingCardSize
+import dev.toolbox.ui.components.ReadingTile
+import dev.toolbox.ui.components.RowChevron
+import dev.toolbox.ui.components.SecondaryActionButton
 import dev.toolbox.ui.components.SegmentedToggle
-import dev.toolbox.ui.components.SmallPillButton
+import dev.toolbox.ui.components.SignalList
 import dev.toolbox.ui.components.SwapPane
 import dev.toolbox.ui.components.ToolActionRow
 import dev.toolbox.ui.components.ToolScaffold
 import dev.toolbox.ui.components.pressable
+import dev.toolbox.ui.components.rememberLastNonNull
+import dev.toolbox.ui.components.whiteTile
 import dev.toolbox.ui.haptics.TransitionHaptic
 import dev.toolbox.ui.theme.ToolboxDimens
 import dev.toolbox.ui.theme.ToolboxTheme
@@ -208,7 +226,8 @@ class HidActions(
 )
 
 /**
- * 蓝牙键鼠页面（无状态）：分类色读数区只有一行现在的状态（连到了谁）；等主机时列出配对过的设备；连上以后是四个页签和按键区。
+ * 蓝牙键鼠页面（无状态）：顶上的方形就是遥控器，翻页和媒体是圆盘，鼠标是触控板，键入是输入框，下面用页签换。
+ * 没连上时方形里写现在要做什么，下面列出配对过的设备，点一台就连。
  * 本机不支持、没权限、蓝牙关着时，读数区的位置换成说明；没能开始的原因在读数区下面展开。用法、注意、限制都在说明卡里。
  *
  * @param permissionReady 权限闸门放行了（Android 11 及以下没有运行时权限，恒为真）。
@@ -224,6 +243,7 @@ fun HidScreen(
     var showInfo by rememberSaveable { mutableStateOf(false) }
     val category = Category.WIRELESS.color
     val colors = ToolboxTheme.colors
+    val motion = ToolboxTheme.motion
     val panel = hidPanel(state, permissionReady)
     // 连上了、没能开始时的触感（规则见 HidSession.outcomeHaptic）
     TransitionHaptic(state.phase, origin = "hid") { from, to -> HidSession.outcomeHaptic(from, to) }
@@ -246,7 +266,13 @@ fun HidScreen(
                         } else {
                             val registered = state.link.registered
                             PrimaryActionButton(
-                                text = stringResource(if (registered) R.string.hid_stop else R.string.hid_start),
+                                text = stringResource(
+                                    when {
+                                        state.link.connected -> R.string.hid_disconnect
+                                        registered -> R.string.hid_stop
+                                        else -> R.string.hid_start
+                                    },
+                                ),
                                 onClick = actions.onToggle,
                                 modifier = Modifier.fillMaxWidth(),
                                 active = registered,
@@ -255,6 +281,16 @@ fun HidScreen(
                                 enabled = hidToggleEnabled(state, permissionReady),
                             )
                         }
+                    },
+                    secondary = if (panel == HidPanel.MAIN && state.showHosts) {
+                        {
+                            SecondaryActionButton(
+                                stringResource(if (state.discoverable == Discoverable.ON) R.string.hid_discoverable_on else R.string.hid_discoverable),
+                                onClick = actions.onRequestDiscoverable,
+                            )
+                        }
+                    } else {
+                        null
                     },
                 )
             }
@@ -294,35 +330,47 @@ fun HidScreen(
                         )
                         // 蓝牙关着：底栏换成「打开蓝牙设置」
                         HidPanel.BLUETOOTH_OFF -> MessagePanel(R.string.hid_bluetooth_off_text)
-                        HidPanel.MAIN -> MainPanel(shown.state)
+                        HidPanel.MAIN -> MainStage(shown.state, actions)
                     }
                 }
             },
             below = { NoteBar(text = it, tone = NoteTone.Caution) },
         )
         if (panel == HidPanel.MAIN) {
-            if (state.showHosts) HostsCard(state, actions)
-            if (state.link.connected) {
-                SegmentedToggle(
-                    labels = stringArrayResource(R.array.hid_tabs).toList(),
-                    selectedIndex = state.tab.ordinal,
-                    onSelect = { actions.onSelectTab(HidTab.entries[it]) },
-                )
-                // 切页签：旧的按键区淡出、新的淡入，高度跟着过渡
-                val motion = ToolboxTheme.motion
-                AnimatedContent(targetState = state.tab, transitionSpec = { motion.contentSwap() }, label = "hid-tab") { tab ->
-                    SwapPane(ToolboxDimens.SectionGapCompact) {
-                        when (tab) {
-                            HidTab.PRESENTER -> PresenterKeys(actions)
-                            HidTab.MEDIA -> MediaKeys(actions)
-                            HidTab.MOUSE -> MouseSection(state, actions)
-                            HidTab.TYPING -> TypingSection(state, actions)
+            // 等设备时是列表，连上以后是页签和其余按键；切页签时页签自己不动，只换下面的
+            AnimatedContent(
+                targetState = belowKind(state),
+                transitionSpec = { motion.contentSwap() },
+                label = "hid-below",
+            ) { below ->
+                SwapPane(ToolboxDimens.SectionGapCompact) {
+                    when (below) {
+                        BelowKind.NONE -> Unit
+                        BelowKind.HOSTS -> HostList(state, actions.onConnect)
+                        BelowKind.KEYS -> {
+                            SegmentedToggle(
+                                labels = stringArrayResource(R.array.hid_tabs).toList(),
+                                selectedIndex = state.tab.ordinal,
+                                onSelect = { actions.onSelectTab(HidTab.entries[it]) },
+                            )
+                            AnimatedContent(targetState = state.tab, transitionSpec = { motion.contentSwap() }, label = "hid-tab") { tab ->
+                                SwapPane(ToolboxDimens.SectionGapCompact) { TabExtras(tab, state, actions) }
+                            }
                         }
                     }
                 }
             }
         }
     }
+}
+
+/** 方形下面放哪一种。 */
+private enum class BelowKind { NONE, HOSTS, KEYS }
+
+private fun belowKind(state: HidUiState): BelowKind = when {
+    state.link.connected -> BelowKind.KEYS
+    state.showHosts && state.shownHosts.isNotEmpty() -> BelowKind.HOSTS
+    else -> BelowKind.NONE
 }
 
 /** 主读数区换内容时带上画这一份要用的数据。 */
@@ -336,20 +384,73 @@ private fun MessagePanel(@StringRes text: Int) {
     }
 }
 
-/** 分类色主读数区：一行现在的状态——没开始、等主机（带本机的蓝牙名）、连到了谁。状态变了读屏念出来。 */
+/** 主读数区的方形：底不动，里面的内容按种类淡出淡入。连接状态变了读屏念出来。 */
 @Composable
-private fun MainPanel(state: HidUiState) {
-    InstrumentPanel(containerColor = Category.WIRELESS.color.container) {
-        Text(
-            stateText(state),
-            style = ToolboxTheme.typography.cardTitle,
-            color = ToolboxTheme.colors.ink,
-            modifier = Modifier
-                .fillMaxWidth()
-                .semantics { liveRegion = LiveRegionMode.Polite },
-        )
+private fun MainStage(state: HidUiState, actions: HidActions) {
+    val motion = ToolboxTheme.motion
+    val spoken = stateText(state)
+    InstrumentStage(
+        containerColor = Category.WIRELESS.color.container,
+        modifier = Modifier.semantics {
+            contentDescription = spoken
+            liveRegion = LiveRegionMode.Polite
+        },
+    ) {
+        AnimatedContent(
+            targetState = hidStage(state),
+            modifier = Modifier.fillMaxSize(),
+            transitionSpec = { motion.contentSwap() },
+            contentAlignment = Alignment.Center,
+            label = "hid-stage",
+        ) { stage ->
+            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                when (stage) {
+                    HidStage.IDLE -> StatusRing { PointerArrow() }
+                    HidStage.FAILED -> StatusRing { StatusText(R.string.hid_state_failed) }
+                    HidStage.PICK_HOST -> StatusRing { StatusText(R.string.hid_pick_host) }
+                    HidStage.WAIT_NEW_HOST -> StatusRing {
+                        StatusText(R.string.hid_wait_new_host)
+                        state.bluetoothName?.let { LocalName(it) }
+                    }
+                    HidStage.CONNECTING -> StatusRing { StatusText(R.string.hid_state_connecting_short) }
+                    HidStage.PRESENTER -> PresenterPad(actions)
+                    HidStage.MEDIA -> MediaPad(actions)
+                    HidStage.MOUSE -> TouchArea(state, actions)
+                    HidStage.TYPING -> TypingArea(state, actions)
+                }
+            }
+        }
     }
 }
+
+/** 没连上时的圆环，中间一句话；读屏由外层念，这里不再念。 */
+@Composable
+private fun StatusRing(content: @Composable () -> Unit) {
+    val card = ToolboxTheme.colors.card
+    Box(Modifier.fillMaxSize().clearAndSetSemantics { }, contentAlignment = Alignment.Center) {
+        Canvas(Modifier.fillMaxSize()) {
+            drawCircle(card, size.minDimension * 0.44f, alpha = 0.34f)
+            drawCircle(card, size.minDimension * 0.31f, style = Stroke(3.dp.toPx()))
+        }
+        Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp)) { content() }
+    }
+}
+
+@Composable
+private fun StatusText(@StringRes text: Int) =
+    Text(stringResource(text), style = ToolboxTheme.typography.unitLarge, color = ToolboxTheme.colors.ink)
+
+/** 本机的蓝牙名：在电脑上要选的就是它。 */
+@Composable
+private fun LocalName(name: String) = Text(
+    name,
+    style = ToolboxTheme.typography.bodyStrong,
+    color = ToolboxTheme.colors.ink,
+    textAlign = TextAlign.Center,
+    maxLines = 1,
+    overflow = TextOverflow.Ellipsis,
+    modifier = Modifier.widthIn(max = 180.dp),
+)
 
 @Composable
 private fun stateText(state: HidUiState): String {
@@ -378,186 +479,261 @@ private fun failureText(state: HidUiState): String? = when (hidHint(state.link))
 
 // ── 连到哪台设备 ──
 
-/** 配对过的设备（不写标题，没有时不列），下面是「让新设备搜到本机」；能被搜到期间按钮上的字换成「现在能被搜到」。 */
+/** 配对过的设备，点一台就连；正在连时别的行没有作用，不给点。 */
 @Composable
-private fun HostsCard(state: HidUiState, actions: HidActions) {
-    ControlCard(description = stringResource(R.string.hid_hosts_title)) {
-        val hosts = state.shownHosts
-        if (hosts.isNotEmpty()) {
-            Column {
-                val connecting = state.link.hostAddress.takeIf { state.phase == HidPhase.CONNECTING }
-                hosts.forEachIndexed { index, host ->
-                    key(host.address) {
-                        HostRow(
-                            host,
-                            connecting = host.address == connecting,
-                            // 正在连时点别的行没有作用，不给点
-                            enabled = state.phase == HidPhase.WAITING_HOST,
-                            separated = index > 0,
-                            onClick = { actions.onConnect(host) },
-                        )
-                    }
-                }
+private fun HostList(state: HidUiState, onConnect: (HidHost) -> Unit) {
+    val connecting = state.link.hostAddress.takeIf { state.phase == HidPhase.CONNECTING }
+    SignalList {
+        state.shownHosts.forEach { host ->
+            key(host.address) {
+                HostRow(host, connecting = host.address == connecting, enabled = state.phase == HidPhase.WAITING_HOST) { onConnect(host) }
             }
         }
-        SmallPillButton(
-            text = stringResource(if (state.discoverable == Discoverable.ON) R.string.hid_discoverable_on else R.string.hid_discoverable),
-            onClick = actions.onRequestDiscoverable,
-            modifier = Modifier.align(Alignment.End),
-            containerColor = ToolboxTheme.colors.track,
-        )
     }
 }
 
-/** 一台配对过的设备：名称、地址末两段；点一下连它（照蓝牙扫描页的设备行）。 */
+/** 一台配对过的设备：名称、地址末两段。 */
 @Composable
-private fun HostRow(host: HidHost, connecting: Boolean, enabled: Boolean, separated: Boolean, onClick: () -> Unit) {
+private fun HostRow(host: HidHost, connecting: Boolean, enabled: Boolean, onClick: () -> Unit) {
     val colors = ToolboxTheme.colors
     val typography = ToolboxTheme.typography
     val name = host.name ?: stringResource(R.string.hid_host_unnamed)
     val tail = stringResource(R.string.hid_address_tail, macTail(host.address))
-    val caption = if (connecting) listOf(tail, stringResource(R.string.hid_host_connecting)).joinToString(" · ") else tail
+    val caption = if (connecting) stringResource(R.string.hid_host_connecting) else tail
     val description = stringResource(R.string.hid_host_description, name, caption)
-    val divider = colors.background
     Row(
         modifier = Modifier
-            .fillMaxWidth()
-            .heightIn(min = ToolboxDimens.MinTouchTarget)
-            .drawBehind { if (separated) drawRect(divider, Offset.Zero, Size(size.width, 2.dp.toPx())) }
             .pressable(
                 enabled = enabled,
                 onClickLabel = stringResource(R.string.hid_host_action).takeIf { enabled },
                 onClick = onClick,
             )
             .semantics { contentDescription = description }
-            .padding(top = 8.dp, bottom = 6.dp),
+            .fillMaxWidth()
+            .heightIn(min = 52.dp)
+            .padding(horizontal = 18.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Column(
-            modifier = Modifier
-                .weight(1f)
-                .clearAndSetSemantics {},
-            verticalArrangement = Arrangement.spacedBy(1.dp),
-        ) {
-            Text(
-                name,
-                style = typography.bodyStrong,
-                color = if (host.name == null) colors.inkSecondary else colors.ink,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
+        Column(Modifier.weight(1f).clearAndSetSemantics {}, verticalArrangement = Arrangement.spacedBy(1.dp)) {
+            Text(name, style = typography.cardTitle, color = colors.ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text(caption, style = typography.label, color = colors.inkSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
+        RowChevron(Modifier.graphicsLayer { rotationZ = -90f })
     }
 }
 
-// ── 翻页 ──
+// ── 圆盘：翻页、媒体 ──
 
 @Composable
-private fun PresenterKeys(actions: HidActions) {
-    ReadingCardRow {
-        KeyCard(R.string.hid_key_page_up, R.string.hid_page_up) { actions.onKey(HidKeys.PAGE_UP, 0) }
-        KeyCard(R.string.hid_key_page_down, R.string.hid_page_down) { actions.onKey(HidKeys.PAGE_DOWN, 0) }
-    }
-    ReadingCardRow {
-        KeyCard(R.string.hid_key_f5, R.string.hid_slideshow_start, size = ReadingCardSize.Small) { actions.onKey(HidKeys.F5, 0) }
-        KeyCard(R.string.hid_key_escape, R.string.hid_slideshow_end, size = ReadingCardSize.Small) { actions.onKey(HidKeys.ESCAPE, 0) }
-        KeyCard(R.string.hid_key_period, R.string.hid_blank_screen, size = ReadingCardSize.Small) { actions.onKey(HidKeys.PERIOD, 0) }
-    }
-}
-
-// ── 媒体 ──
-
-@Composable
-private fun MediaKeys(actions: HidActions) {
-    ReadingCardRow {
-        KeyCard(R.string.hid_key_previous, R.string.hid_previous_track, size = ReadingCardSize.Small) {
-            actions.onMedia(ConsumerKeys.PREVIOUS_TRACK)
-        }
-        KeyCard(R.string.hid_key_play, R.string.hid_play_pause, size = ReadingCardSize.Small) {
-            actions.onMedia(ConsumerKeys.PLAY_PAUSE)
-        }
-        KeyCard(R.string.hid_key_next, R.string.hid_next_track, size = ReadingCardSize.Small) {
-            actions.onMedia(ConsumerKeys.NEXT_TRACK)
-        }
-    }
-    ReadingCardRow {
-        KeyCard(R.string.hid_key_volume_down, R.string.hid_volume_down, size = ReadingCardSize.Small) {
-            actions.onMedia(ConsumerKeys.VOLUME_DOWN)
-        }
-        KeyCard(R.string.hid_key_mute, R.string.hid_mute, size = ReadingCardSize.Small) { actions.onMedia(ConsumerKeys.MUTE) }
-        KeyCard(R.string.hid_key_volume_up, R.string.hid_volume_up, size = ReadingCardSize.Small) {
-            actions.onMedia(ConsumerKeys.VOLUME_UP)
-        }
-    }
-    ReadingCardRow {
-        // 对方开着相机时，音量加就是快门
-        KeyCard(R.string.hid_key_volume_up, R.string.hid_shutter) { actions.onMedia(ConsumerKeys.VOLUME_UP) }
-    }
-}
-
-/** 一个按键：可点的读数卡，上面小字是键名，下面是它做什么。不另写按键组件。 */
-@Composable
-private fun KeyCard(
-    key: Int,
-    label: Int,
-    size: ReadingCardSize = ReadingCardSize.Medium,
-    onClick: () -> Unit,
-) {
-    ReadingCard(
-        label = stringResource(key),
-        value = stringResource(label),
-        size = size,
-        numeric = false,
-        onClick = onClick,
+private fun PresenterPad(actions: HidActions) {
+    val ink = ToolboxTheme.colors.ink
+    RoundPad(
+        center = PadKey(R.string.hid_slideshow_start, { actions.onKey(HidKeys.F5, 0) }) { PadText(R.string.hid_pad_start, large = true) },
+        top = PadKey(R.string.hid_blank_screen, { actions.onKey(HidKeys.PERIOD, 0) }) { PadText(R.string.hid_blank_screen) },
+        bottom = PadKey(R.string.hid_slideshow_end, { actions.onKey(HidKeys.ESCAPE, 0) }) { PadText(R.string.hid_pad_end) },
+        left = PadKey(R.string.hid_page_up, { actions.onKey(HidKeys.PAGE_UP, 0) }) { PadIcon { chevron(ink, center, -1f, 18.dp.toPx(), 8.dp.toPx()) } },
+        right = PadKey(R.string.hid_page_down, { actions.onKey(HidKeys.PAGE_DOWN, 0) }) { PadIcon { chevron(ink, center, 1f, 18.dp.toPx(), 8.dp.toPx()) } },
     )
 }
 
+@Composable
+private fun MediaPad(actions: HidActions) {
+    val ink = ToolboxTheme.colors.ink
+    val onInk = ToolboxTheme.colors.onInk
+    RoundPad(
+        center = PadKey(R.string.hid_play_pause, { actions.onMedia(ConsumerKeys.PLAY_PAUSE) }) { PadIcon { playPause(onInk) } },
+        top = PadKey(R.string.hid_volume_up, { actions.onMedia(ConsumerKeys.VOLUME_UP) }) { PadIcon { bar(ink); bar(ink, upright = true) } },
+        bottom = PadKey(R.string.hid_volume_down, { actions.onMedia(ConsumerKeys.VOLUME_DOWN) }) { PadIcon { bar(ink) } },
+        left = PadKey(R.string.hid_previous_track, { actions.onMedia(ConsumerKeys.PREVIOUS_TRACK) }) { PadIcon { doubleChevron(ink, -1f) } },
+        right = PadKey(R.string.hid_next_track, { actions.onMedia(ConsumerKeys.NEXT_TRACK) }) { PadIcon { doubleChevron(ink, 1f) } },
+    )
+}
+
+/** 圆盘上的一个键：[label] 念给读屏，[face] 是画出来的样子。 */
+private class PadKey(@StringRes val label: Int, val onClick: () -> Unit, val face: @Composable () -> Unit)
+
+/** 圆盘：中间一个大圆键，四边各一个键。四边的可点区域比图案大得多，不看屏幕也按得到。 */
+@Composable
+private fun RoundPad(center: PadKey, top: PadKey, bottom: PadKey, left: PadKey, right: PadKey) {
+    val colors = ToolboxTheme.colors
+    BoxWithConstraints(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+        val pad = maxWidth * 0.86f
+        val core = pad * 0.4f
+        val band = (pad - core) / 2
+        val shift = (pad - band) / 2
+        Box(Modifier.size(pad).clip(CircleShape).background(colors.card))
+        PadButton(top, Modifier.offset(y = -shift).size(pad * 0.42f, band))
+        PadButton(bottom, Modifier.offset(y = shift).size(pad * 0.42f, band))
+        PadButton(left, Modifier.offset(x = -shift).size(band, pad * 0.42f))
+        PadButton(right, Modifier.offset(x = shift).size(band, pad * 0.42f))
+        PadButton(center, Modifier.size(core), Modifier.clip(CircleShape).background(colors.inkFill))
+    }
+}
+
+@Composable
+private fun PadButton(key: PadKey, modifier: Modifier, face: Modifier = Modifier) {
+    val label = stringResource(key.label)
+    Box(
+        modifier
+            .pressable(onClick = key.onClick)
+            .clearAndSetSemantics {
+                contentDescription = label
+                role = Role.Button
+                onClick { key.onClick(); true }
+            }
+            .then(face),
+        contentAlignment = Alignment.Center,
+    ) { key.face() }
+}
+
+@Composable
+private fun PadText(@StringRes text: Int, large: Boolean = false) = Text(
+    stringResource(text),
+    style = if (large) ToolboxTheme.typography.unitLarge else ToolboxTheme.typography.unitMedium,
+    color = if (large) ToolboxTheme.colors.onInk else ToolboxTheme.colors.ink,
+    maxLines = 1,
+)
+
+@Composable
+private fun PadIcon(draw: DrawScope.() -> Unit) = Canvas(Modifier.size(56.dp), draw)
+
+/** 尖头：[side] 为 1 朝右、−1 朝左，[reach] 是上下各伸出多少。 */
+private fun DrawScope.chevron(color: Color, at: Offset, side: Float, reach: Float, width: Float) = drawPath(
+    Path().apply {
+        moveTo(at.x - side * reach / 2, at.y - reach)
+        lineTo(at.x + side * reach / 2, at.y)
+        lineTo(at.x - side * reach / 2, at.y + reach)
+    },
+    color,
+    style = Stroke(width, cap = StrokeCap.Round, join = StrokeJoin.Round),
+)
+
+private fun DrawScope.doubleChevron(color: Color, side: Float) {
+    val apart = 8.dp.toPx()
+    for (x in listOf(-apart, apart)) chevron(color, center + Offset(x, 0f), side, 15.dp.toPx(), 7.dp.toPx())
+}
+
+/** 加减号的一笔。 */
+private fun DrawScope.bar(color: Color, upright: Boolean = false) {
+    val half = 15.dp.toPx()
+    val reach = if (upright) Offset(0f, half) else Offset(half, 0f)
+    drawLine(color, center - reach, center + reach, 7.dp.toPx(), StrokeCap.Round)
+}
+
+private fun DrawScope.playPause(color: Color) {
+    val w = size.width
+    drawPath(
+        Path().apply {
+            moveTo(w * 0.1f, w * 0.24f)
+            lineTo(w * 0.5f, w * 0.5f)
+            lineTo(w * 0.1f, w * 0.76f)
+            close()
+        },
+        color,
+    )
+    for (x in listOf(0.62f, 0.82f)) {
+        drawRoundRect(color, Offset(w * x, w * 0.24f), Size(w * 0.11f, w * 0.52f), CornerRadius(2.dp.toPx()))
+    }
+}
+
+// ── 页签下面的 ──
+
+/** 圆盘上放不下的按键和设置，最下面是连到了哪台设备。 */
+@Composable
+private fun TabExtras(tab: HidTab, state: HidUiState, actions: HidActions) {
+    when (tab) {
+        HidTab.PRESENTER, HidTab.TYPING -> Unit
+        HidTab.MEDIA -> ReadingCardRow {
+            WideKey(R.string.hid_mute, Modifier.whiteTile()) { actions.onMedia(ConsumerKeys.MUTE) }
+            // 对方开着相机时，音量加就是快门
+            WideKey(R.string.hid_shutter, Modifier.whiteTile()) { actions.onMedia(ConsumerKeys.VOLUME_UP) }
+        }
+        HidTab.MOUSE -> {
+            SegmentedToggle(
+                labels = stringArrayResource(R.array.hid_pointer_modes).toList(),
+                selectedIndex = state.pointerMode.ordinal,
+                onSelect = { actions.onPointerMode(PointerMode.entries[it]) },
+                disabledIndices = if (state.hasGyroscope) emptySet() else setOf(PointerMode.AIR.ordinal),
+            )
+            SegmentedToggle(
+                labels = stringArrayResource(R.array.hid_speeds).toList(),
+                selectedIndex = state.speed.ordinal,
+                onSelect = { actions.onSpeed(PointerSpeed.entries[it]) },
+            )
+        }
+    }
+    if (tab != HidTab.MOUSE) {
+        val link = state.link
+        // 断开后这一块淡出的时候名字已经没了，接着写原来那台
+        val host = rememberLastNonNull(link.hostName ?: link.hostAddress?.let { stringResource(R.string.hid_address_tail, macTail(it)) })
+        ReadingTile(stringResource(R.string.hid_connected_to), null, null, sentence = host ?: stringResource(R.string.hid_host_unnamed))
+    }
+}
+
+/** 一个只写字的按键，占满给它的宽度。 */
+@Composable
+private fun WideKey(@StringRes label: Int, modifier: Modifier, onClick: () -> Unit) {
+    Box(
+        Modifier.pressable(onClick = onClick).then(modifier).height(WideKeyHeight),
+        contentAlignment = Alignment.Center,
+    ) { Text(stringResource(label), style = ToolboxTheme.typography.cardTitle, color = ToolboxTheme.colors.ink) }
+}
+
+private val WideKeyHeight = 68.dp
+
 // ── 鼠标 ──
 
-/** 鼠标页签：触控区、左右键，最下面一张不写标题的设置卡（触控板 / 空中鼠标、灵敏度）。没有陀螺仪时空中鼠标选不了。 */
+/** 触控区占方形的大半，左右键在它下面。空中鼠标要按住再转手机，这一句写在箭头下面。 */
 @Composable
-private fun MouseSection(state: HidUiState, actions: HidActions) {
-    val category = Category.WIRELESS.color
+private fun TouchArea(state: HidUiState, actions: HidActions) {
+    val colors = ToolboxTheme.colors
+    val shape = ToolboxTheme.shapes.tile
     val air = state.pointerMode == PointerMode.AIR
     val latest = rememberUpdatedState(actions)
     val hint = stringResource(if (air) R.string.hid_air_hint else R.string.hid_touchpad_hint)
-    InstrumentStage(
-        containerColor = category.container,
-        modifier = Modifier
-            .pointerArea(air, latest)
-            .semantics { contentDescription = hint },
-    ) {
-        Text(
-            hint,
-            style = ToolboxTheme.typography.bodyStrong,
-            color = category.onContainerSecondary,
-            textAlign = TextAlign.Center,
+    Column(Modifier.fillMaxSize().padding(StageInset), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Box(
             modifier = Modifier
-                .padding(horizontal = 32.dp)
-                .clearAndSetSemantics {},
-        )
-    }
-    ReadingCardRow {
-        KeyCard(R.string.hid_mouse_label, R.string.hid_left_button, size = ReadingCardSize.Small) { actions.onClick(MOUSE_LEFT) }
-        KeyCard(R.string.hid_mouse_label, R.string.hid_right_button, size = ReadingCardSize.Small) { actions.onClick(MOUSE_RIGHT) }
-    }
-    ControlCard(description = stringResource(R.string.hid_pointer_settings)) {
-        OptionGroup(
-            labels = stringArrayResource(R.array.hid_pointer_modes).toList(),
-            selectedIndex = state.pointerMode.ordinal,
-            onSelect = { actions.onPointerMode(PointerMode.entries[it]) },
-            modifier = Modifier.fillMaxWidth(),
-            disabledIndices = if (state.hasGyroscope) emptySet() else setOf(PointerMode.AIR.ordinal),
-        )
-        OptionGroup(
-            labels = stringArrayResource(R.array.hid_speeds).toList(),
-            selectedIndex = state.speed.ordinal,
-            onSelect = { actions.onSpeed(PointerSpeed.entries[it]) },
-            modifier = Modifier.fillMaxWidth(),
-        )
+                .weight(1f)
+                .fillMaxWidth()
+                .clip(shape)
+                .background(colors.card.copy(alpha = 0.34f))
+                .pointerArea(air, latest)
+                .clearAndSetSemantics { contentDescription = hint },
+            contentAlignment = Alignment.Center,
+        ) {
+            Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                PointerArrow()
+                if (air) Text(stringResource(R.string.hid_air_short), style = ToolboxTheme.typography.bodyStrong, color = colors.ink)
+            }
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            val key = Modifier.fillMaxWidth().clip(shape).background(colors.card)
+            Box(Modifier.weight(1f)) { WideKey(R.string.hid_left_button, key) { actions.onClick(MOUSE_LEFT) } }
+            Box(Modifier.weight(1f)) { WideKey(R.string.hid_right_button, key) { actions.onClick(MOUSE_RIGHT) } }
+        }
     }
 }
+
+private val StageInset = 20.dp
+
+/** 鼠标箭头，纯装饰。 */
+@Composable
+private fun PointerArrow() {
+    val ink = ToolboxTheme.colors.ink
+    Canvas(Modifier.size(56.dp, 80.dp)) {
+        val k = 46.dp.toPx()
+        val o = Offset((size.width - k) / 2, (size.height - 1.6f * k) / 2)
+        val arrow = Path().apply {
+            ARROW.forEachIndexed { i, (x, y) -> if (i == 0) moveTo(o.x + x * k, o.y + y * k) else lineTo(o.x + x * k, o.y + y * k) }
+            close()
+        }
+        drawPath(arrow, ink)
+        drawPath(arrow, ink, style = Stroke(8.dp.toPx(), join = StrokeJoin.Round))
+    }
+}
+
+private val ARROW = listOf(0f to 0f, 0f to 1.42f, 0.33f to 1.1f, 0.56f to 1.6f, 0.78f to 1.5f, 0.55f to 1.01f, 1f to 1f)
 
 /**
  * 触控区的手势。手势照直尺页的写法：按下就消费，页面不会跟着滚。
@@ -605,36 +781,25 @@ private fun Modifier.pointerArea(air: Boolean, actions: State<HidActions>): Modi
 
 // ── 键入 ──
 
-/** 键入页签（不写标题）：输入框，下面一行是进度「已发 / 共」和发送按钮。能发哪些字符写在说明卡里。 */
+/** 输入框占满方形，下面是发送；发送期间按钮上写进度。能发哪些字符写在说明卡里。 */
 @Composable
-private fun TypingSection(state: HidUiState, actions: HidActions) {
+private fun TypingArea(state: HidUiState, actions: HidActions) {
     val total = state.typingTotal
-    ControlCard(description = stringResource(R.string.hid_typing_title)) {
-        TypingField(state.typingText, readOnly = state.typing, onText = actions.onTypingText)
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            val description = stringResource(R.string.hid_typing_progress_description, state.typingSent, total)
-            NumericText(
-                stringResource(R.string.hid_typing_progress, state.typingSent, total),
-                style = ToolboxTheme.typography.numericLabel,
-                color = ToolboxTheme.colors.inkSecondary,
-                autoShrink = false,
-                modifier = Modifier
-                    .weight(1f)
-                    .semantics { contentDescription = description },
-            )
-            SmallPillButton(
-                text = stringResource(if (state.typing) R.string.hid_typing_stop else R.string.hid_typing_send),
-                onClick = actions.onToggleTyping,
-                enabled = state.typing || total > 0,
-                containerColor = ToolboxTheme.colors.track,
-            )
-        }
+    Column(Modifier.fillMaxSize().padding(StageInset), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        TypingField(state.typingText, readOnly = state.typing, onText = actions.onTypingText, modifier = Modifier.weight(1f))
+        PrimaryActionButton(
+            text = if (state.typing) stringResource(R.string.hid_typing_stop, state.typingSent, total) else stringResource(R.string.hid_typing_send),
+            onClick = actions.onToggleTyping,
+            modifier = Modifier.fillMaxWidth(),
+            enabled = state.typing || total > 0,
+            textKey = state.typing,
+        )
     }
 }
 
-/** 要发的文字：多行，最多显示 6 行（照 NFC 页的写入框）。发送期间只读：发出去的是按下「发送」那一刻的文字。 */
+/** 要发的文字：多行，占满给它的地方，再长就在框里滚。发送期间只读：发出去的是按下「发送」那一刻的文字。 */
 @Composable
-private fun TypingField(initial: String, readOnly: Boolean, onText: (String) -> Unit) {
+private fun TypingField(initial: String, readOnly: Boolean, onText: (String) -> Unit, modifier: Modifier = Modifier) {
     val colors = ToolboxTheme.colors
     val typography = ToolboxTheme.typography
     val field = rememberTextFieldState(initial)
@@ -644,24 +809,25 @@ private fun TypingField(initial: String, readOnly: Boolean, onText: (String) -> 
         snapshotFlow { field.text.toString() }.collect { update(it) }
     }
     Box(
-        Modifier
+        modifier
             .fillMaxWidth()
-            .clip(ToolboxTheme.shapes.card)
-            .background(colors.track)
-            .padding(horizontal = 16.dp, vertical = 14.dp),
+            .clip(ToolboxTheme.shapes.tile)
+            .background(colors.card)
+            .padding(horizontal = 20.dp, vertical = 18.dp),
     ) {
         if (field.text.isEmpty()) {
-            Text(stringResource(R.string.hid_typing_hint), style = typography.cardTitle, color = colors.inkSecondary)
+            Text(stringResource(R.string.hid_typing_hint), style = typography.unitMedium, color = colors.inkSecondary)
         }
         BasicTextField(
             state = field,
             readOnly = readOnly,
-            textStyle = typography.cardTitle.copy(color = colors.ink),
-            lineLimits = TextFieldLineLimits.MultiLine(maxHeightInLines = 6),
+            textStyle = typography.unitMedium.copy(color = colors.ink),
+            lineLimits = TextFieldLineLimits.MultiLine(),
             cursorBrush = SolidColor(colors.ink),
             keyboardOptions = KeyboardOptions(autoCorrectEnabled = false, keyboardType = KeyboardType.Ascii),
+            // 点框里哪儿都能开始写
             modifier = Modifier
-                .fillMaxWidth()
+                .fillMaxSize()
                 .semantics { contentDescription = description },
         )
     }
@@ -730,6 +896,18 @@ private fun HidMediaPreview() = ToolboxTheme(reducedMotion = true) {
 @Composable
 private fun HidMousePreview() = ToolboxTheme(reducedMotion = true) {
     HidScreen(previewState(HidPhase.CONNECTED, HidTab.MOUSE), granted, true, HidActions())
+}
+
+@Preview(name = "蓝牙键鼠 · 选设备", widthDp = 390, heightDp = 1000)
+@Composable
+private fun HidPickPreview() = ToolboxTheme(reducedMotion = true) {
+    HidScreen(previewState(HidPhase.WAITING_HOST), granted, true, HidActions())
+}
+
+@Preview(name = "蓝牙键鼠 · 空中鼠标", widthDp = 390, heightDp = 1200)
+@Composable
+private fun HidAirPreview() = ToolboxTheme(reducedMotion = true) {
+    HidScreen(previewState(HidPhase.CONNECTED, HidTab.MOUSE).copy(pointerMode = PointerMode.AIR), granted, true, HidActions())
 }
 
 @Preview(name = "蓝牙键鼠 · 已连接 · 键入", widthDp = 390, heightDp = 1000)

@@ -2,37 +2,34 @@ package dev.toolbox.feature.csranging
 
 import android.os.Build
 import androidx.annotation.StringRes
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.height
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.layout.LookaheadScope
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
-import androidx.compose.ui.semantics.clearAndSetSemantics
-import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.drawText
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
@@ -54,10 +51,11 @@ import dev.toolbox.core.permission.PermissionUiState
 import dev.toolbox.core.permission.rememberPermissionGate
 import dev.toolbox.core.source.bluetooth.BleScanState
 import dev.toolbox.core.source.bluetooth.macTail
+import dev.toolbox.feature.blescan.signalFraction
 import dev.toolbox.ui.color
-import dev.toolbox.ui.components.ControlCard
+import dev.toolbox.ui.components.DeviceGlyph
 import dev.toolbox.ui.components.FollowedBy
-import dev.toolbox.ui.components.HeroReading
+import dev.toolbox.ui.components.GraphicPanel
 import dev.toolbox.ui.components.InfoSheet
 import dev.toolbox.ui.components.InfoSheetRow
 import dev.toolbox.ui.components.InstrumentPanel
@@ -65,17 +63,20 @@ import dev.toolbox.ui.components.KeepScreenOn
 import dev.toolbox.ui.components.MotionRow
 import dev.toolbox.ui.components.NoteBar
 import dev.toolbox.ui.components.NoteTone
-import dev.toolbox.ui.components.NumericText
-import dev.toolbox.ui.components.OptionGroup
 import dev.toolbox.ui.components.PanelSwap
 import dev.toolbox.ui.components.PrimaryActionButton
-import dev.toolbox.ui.components.ReadingCard
 import dev.toolbox.ui.components.ReadingCardRow
-import dev.toolbox.ui.components.ReadingCardSize
+import dev.toolbox.ui.components.ReadingTile
+import dev.toolbox.ui.components.SegmentedToggle
+import dev.toolbox.ui.components.SignalList
+import dev.toolbox.ui.components.SignalRow
 import dev.toolbox.ui.components.SmallPillButton
+import dev.toolbox.ui.components.SwapPane
 import dev.toolbox.ui.components.ToolActionRow
 import dev.toolbox.ui.components.ToolScaffold
-import dev.toolbox.ui.components.pressable
+import dev.toolbox.ui.components.deviceGlyph
+import dev.toolbox.ui.components.rememberLastNonNull
+import dev.toolbox.ui.components.rememberPresence
 import dev.toolbox.ui.components.rememberRowMotion
 import dev.toolbox.ui.haptics.ToggleHaptic
 import dev.toolbox.ui.theme.ToolboxDimens
@@ -163,7 +164,7 @@ class CsRangingActions(
 )
 
 /**
- * 蓝牙测距页面（无状态）：分类色读数区（只有距离）+ 三张读数卡（进行到哪一步、置信度、刷新率）+ 选角色和对端的白卡片。
+ * 蓝牙测距页面（无状态）：主读数区是距离和一把尺子，没测出来之前写进行到哪一步；下面选角色，再下面是候选列表或读数的白卡片。
  * 不能测的几种原因、权限提示都在读数区的位置上换；对端丢失、失败的原因在读数区下面展开。用法写在说明卡里。
  *
  * @param permission 「附近设备」（蓝牙测距）权限；系统版本太低或没有硬件时为 null（不申请）。
@@ -180,7 +181,6 @@ fun CsRangingScreen(
     val colors = ToolboxTheme.colors
     val permissionReady = permission?.isReady
     val panel = csPanel(state, permissionReady)
-    val unsupported = panel == CsPanel.TOO_OLD || panel == CsPanel.NO_HARDWARE
     ToggleHaptic(on = state.running, origin = "csranging")
     ToolScaffold(
         title = stringResource(R.string.tool_ble_cs_ranging),
@@ -265,8 +265,24 @@ fun CsRangingScreen(
                 )
             },
         )
-        ReadingCards(state.takeUnless { unsupported })
-        if (panel == CsPanel.READING) PeerCard(state, actions)
+        if (panel == CsPanel.READING) {
+            SegmentedToggle(
+                labels = listOf(stringResource(R.string.csranging_role_initiator), stringResource(R.string.csranging_role_responder)),
+                selectedIndex = state.role.ordinal,
+                onSelect = { actions.onSelectRole(CsRole.entries[it]) },
+                disabledIndices = if (state.running) setOf(1 - state.role.ordinal) else emptySet(),
+            )
+            val motion = ToolboxTheme.motion
+            AnimatedContent(targetState = csBelow(state), transitionSpec = { motion.contentSwap() }, label = "cs-below") { below ->
+                SwapPane(ToolboxDimens.SectionGapCompact) {
+                    when (below) {
+                        CsBelow.CANDIDATES -> CandidateList(state, actions.onPick)
+                        CsBelow.READINGS -> ReadingTiles(state)
+                        CsBelow.NONE -> Unit
+                    }
+                }
+            }
+        }
     }
 }
 
@@ -293,37 +309,75 @@ private fun MessagePanel(text: String, onRetry: (() -> Unit)? = null) {
     }
 }
 
-/** 分类色主读数区：只有距离；没有读数时是「—」。进行到哪一步看下面的「状态」一格。 */
+/** 主读数区：距离，下面一把尺子，手机在左边、对方是尺上的圆点。没测出来之前数字的位置写进行到哪一步。 */
 @Composable
 private fun ReadingPanel(state: CsUiState) {
-    InstrumentPanel(containerColor = Category.WIRELESS.color.container) {
-        val distance = RangeFormat.distance(state.session.reading?.meters?.toFloat()) ?: stringResource(R.string.value_missing)
-        val description = stringResource(R.string.csranging_distance_description, distance)
-        HeroReading(
-            value = distance,
-            unit = stringResource(R.string.csranging_unit_meters),
-            style = ToolboxTheme.typography.readingPanel,
-            modifier = Modifier.semantics(mergeDescendants = true) { contentDescription = description },
-        )
+    val meters = state.session.reading?.meters?.takeUnless { state.phase.showsStep }
+    val distance = RangeFormat.distance(meters?.toFloat())
+    val step = stepText(state)?.let { stringResource(it) }
+    GraphicPanel(
+        containerColor = Category.WIRELESS.color.container,
+        value = distance,
+        unit = stringResource(R.string.csranging_unit_meters),
+        description = step ?: stringResource(R.string.csranging_distance_description, distance ?: stringResource(R.string.value_missing)),
+        sentence = step,
+    ) { Ruler(meters) }
+}
+
+/** 尺子：量程跟着距离换档，圆点滑过去；没有读数时只有底槽和刻度。 */
+@Composable
+private fun Ruler(meters: Double?) {
+    val colors = ToolboxTheme.colors
+    val pink = Category.WIRELESS.color.container
+    val style = ToolboxTheme.typography.numericLabel
+    val measurer = rememberTextMeasurer()
+    var max by remember { mutableIntStateOf(rulerMax(RULER_START, meters)) }
+    LaunchedEffect(meters) { max = rulerMax(max, meters) }
+    val last = rememberLastNonNull(meters)
+    val along = animateFloatAsState(
+        ((last ?: 0.0) / max).toFloat().coerceIn(0f, 1f),
+        ToolboxTheme.motion.readingSettle(),
+        label = "cs-ruler",
+    )
+    val presence = rememberPresence(meters != null)
+    val labels = List(RULER_DIVISIONS + 1) { rulerLabel(max, it) }
+    Canvas(Modifier.fillMaxWidth().height(150.dp)) {
+        val start = 46.dp.toPx()
+        val length = size.width - 32.dp.toPx() - start
+        val y = 52.dp.toPx()
+        val bar = 14.dp.toPx()
+        val from = Offset(start, y)
+        drawLine(colors.card.copy(alpha = 0.5f), from, Offset(start + length, y), bar, StrokeCap.Round)
+        val alpha = presence.value
+        val peer = Offset(start + length * along.value, y)
+        if (alpha > 0f) drawLine(colors.ink, from, peer, bar, StrokeCap.Round, alpha = alpha)
+        val phone = 66.dp.toPx()
+        deviceGlyph(DeviceGlyph.PHONE, Offset(start - phone / 2, y - phone / 2), phone, colors.ink, pink)
+        if (alpha > 0f) {
+            drawCircle(colors.ink, 20.dp.toPx(), peer, alpha)
+            drawCircle(colors.card, 10.dp.toPx(), peer, alpha)
+        }
+        labels.forEachIndexed { i, label ->
+            val text = measurer.measure(label, style)
+            val x = start + length * i / RULER_DIVISIONS - text.size.width / 2
+            drawText(text, colors.ink, Offset(x, y + 62.dp.toPx() - text.size.height / 2))
+        }
     }
 }
 
-/** 「状态」一格的文字：现在进行到哪一步。 */
+/** 刚打开时的量程（米）。 */
+private const val RULER_START = 5
+
+/** 数字的位置写的一步；有读数、还没开始时没有。 */
 @StringRes
-private fun stateText(state: CsUiState): Int = when (state.phase) {
-    CsPhase.SCANNING -> R.string.csranging_state_scanning
+private fun stepText(state: CsUiState): Int? = when (state.phase) {
+    CsPhase.SCANNING -> if (state.candidates.isEmpty()) R.string.csranging_state_searching else R.string.csranging_state_scanning
     CsPhase.CONNECTING -> R.string.csranging_state_connecting
     CsPhase.BONDING -> R.string.csranging_state_bonding
     CsPhase.STARTING -> R.string.csranging_state_starting
-    CsPhase.RANGING -> R.string.csranging_state_ranging
-    CsPhase.PEER_LOST -> R.string.csranging_state_peer_lost
     CsPhase.ADVERTISING -> R.string.csranging_state_advertising
-    CsPhase.FAILED -> R.string.csranging_state_failed
-    CsPhase.IDLE -> when {
-        state.support == CsSupport.CHECKING -> R.string.csranging_state_preparing
-        state.session.reading != null -> R.string.csranging_state_stopped
-        else -> R.string.csranging_state_idle
-    }
+    CsPhase.FAILED -> R.string.csranging_state_failed.takeIf { state.session.reading == null }
+    CsPhase.IDLE, CsPhase.RANGING, CsPhase.PEER_LOST -> null
 }
 
 /** 读数区下面那条提示的文字：对端丢失、失败原因。其余时候没有。 */
@@ -356,153 +410,73 @@ private fun failureText(session: CsSession): Int = when (session.failure ?: CsFa
     }
 }
 
-/** 三张读数卡：进行到哪一步、置信度、实测刷新率。 */
+/** 可信度、实测刷新率，点过一台以后再加上对方是谁。 */
 @Composable
-private fun ReadingCards(state: CsUiState?) {
-    val missing = stringResource(R.string.value_missing)
-    val reading = state?.session?.reading
+private fun ReadingTiles(state: CsUiState) {
+    val reading = state.session.reading?.takeUnless { state.phase.showsStep }
     ReadingCardRow {
-        ReadingCard(
-            label = stringResource(R.string.csranging_state),
-            value = state?.let { stringResource(stateText(it)) } ?: missing,
-            size = ReadingCardSize.Small,
-            numeric = false,
+        ReadingTile(
+            stringResource(R.string.csranging_confidence),
+            value = null,
+            unit = null,
+            sentence = when (csConfidence(reading?.confidence)) {
+                CsConfidence.HIGH -> stringResource(R.string.csranging_confidence_high)
+                CsConfidence.MEDIUM -> stringResource(R.string.csranging_confidence_medium)
+                CsConfidence.LOW -> stringResource(R.string.csranging_confidence_low)
+                null -> null
+            },
         )
-        val confidence = when (csConfidence(reading?.confidence)) {
-            CsConfidence.HIGH -> stringResource(R.string.csranging_confidence_high)
-            CsConfidence.MEDIUM -> stringResource(R.string.csranging_confidence_medium)
-            CsConfidence.LOW -> stringResource(R.string.csranging_confidence_low)
-            null -> missing
-        }
-        ReadingCard(
-            label = stringResource(R.string.csranging_confidence),
-            value = confidence,
-            size = ReadingCardSize.Small,
-            // 没读数时的「—」走数字字体，和旁边两格一样长
-            numeric = confidence == missing,
-        )
-        ReadingCard(
-            label = stringResource(R.string.csranging_rate),
-            value = RangeFormat.rate(state?.rateHz)?.let { stringResource(R.string.csranging_rate_value, it) } ?: missing,
-            size = ReadingCardSize.Small,
-        )
+        ReadingTile(stringResource(R.string.csranging_rate), RangeFormat.rate(state.rateHz), stringResource(R.string.csranging_unit_rate))
     }
+    val peer = state.session.peer ?: return
+    ReadingTile(
+        stringResource(R.string.csranging_peer),
+        value = null,
+        unit = null,
+        sentence = state.peerName ?: stringResource(R.string.csranging_address_tail, macTail(peer)),
+    )
 }
 
-/** 对端卡（不写标题）：选角色；发起方下面列候选。怎么配对写在说明卡里。 */
-@Composable
-private fun PeerCard(state: CsUiState, actions: CsRangingActions) {
-    ControlCard(description = stringResource(R.string.csranging_peer_title)) {
-        OptionGroup(
-            labels = listOf(stringResource(R.string.csranging_role_initiator), stringResource(R.string.csranging_role_responder)),
-            selectedIndex = state.role.ordinal,
-            onSelect = { actions.onSelectRole(CsRole.entries[it]) },
-            disabledIndices = if (state.running) setOf(1 - state.role.ordinal) else emptySet(),
-        )
-        if (state.role == CsRole.INITIATOR) CandidateList(state, actions.onPick)
-    }
-}
-
-/**
- * 发起方的候选列表：带本应用标记的在前，最多 20 行。空的时候只在扫描不了（系统限流、失败、定位关着）时写原因，
- * 连上以后写当前对端；还没开始、正在找时什么都不放。
- */
+/** 候选列表：带本应用标记的在前，最多 20 行，点一台就连。空的时候只在扫描不了（系统限流、失败、定位关着）时写原因。 */
 @Composable
 private fun CandidateList(state: CsUiState, onPick: (CsCandidate) -> Unit) {
-    val colors = ToolboxTheme.colors
-    val typography = ToolboxTheme.typography
-    val empty = csEmptyReason(state.phase, state.scan, state.candidates)
-    if (empty != null) {
-        when (empty) {
-            CsEmptyReason.NOT_STARTED, CsEmptyReason.STARTING, CsEmptyReason.SCANNING -> Unit
-            CsEmptyReason.THROTTLED ->
-                Text(stringResource(R.string.csranging_empty_throttled), style = typography.label, color = colors.inkSecondary)
-            CsEmptyReason.FAILED -> Text(
-                state.scanFailure?.let { stringResource(R.string.csranging_empty_failed_code, it) }
-                    ?: stringResource(R.string.csranging_empty_failed),
-                style = typography.label,
-                color = colors.inkSecondary,
-            )
-            CsEmptyReason.BLOCKED ->
-                Text(stringResource(R.string.csranging_empty_blocked), style = typography.label, color = colors.inkSecondary)
-            CsEmptyReason.PICKED -> Text(
-                stringResource(
-                    R.string.csranging_current_peer,
-                    state.session.peer?.let(::macTail) ?: stringResource(R.string.value_missing),
-                ),
-                style = typography.bodyStrong,
-                color = colors.ink,
-            )
-        }
-        return
+    val notice = when (csEmptyReason(state.phase, state.scan, state.candidates)) {
+        CsEmptyReason.THROTTLED -> stringResource(R.string.csranging_empty_throttled)
+        CsEmptyReason.FAILED -> state.scanFailure?.let { stringResource(R.string.csranging_empty_failed_code, it) }
+            ?: stringResource(R.string.csranging_empty_failed)
+        CsEmptyReason.BLOCKED -> stringResource(R.string.csranging_empty_blocked)
+        else -> null
     }
-    val unnamed = stringResource(R.string.csranging_unnamed)
+    if (notice != null) NoteBar(notice, tone = NoteTone.Caution)
+    if (state.candidates.isEmpty()) return
     val rowMotion = rememberRowMotion()
     // 增删时新行淡入、其余的滑到新位置
     LookaheadScope {
         val lookahead = this.takeIf { rowMotion }
-        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            state.candidates.forEachIndexed { index, row ->
-                key(row.address) { MotionRow(lookahead) { CandidateRow(row, unnamed, separated = index > 0) { onPick(row) } } }
-            }
+        SignalList {
+            state.candidates.forEach { row -> key(row.address) { MotionRow(lookahead) { CandidateRow(row) { onPick(row) } } } }
         }
     }
 }
 
+/** 一行候选；开着本应用「响应方」的那一台在地址后面注明。 */
 @Composable
-private fun CandidateRow(row: CsCandidate, unnamed: String, separated: Boolean, onClick: () -> Unit) {
-    val colors = ToolboxTheme.colors
-    val typography = ToolboxTheme.typography
-    val name = row.name ?: unnamed
+private fun CandidateRow(row: CsCandidate, onClick: () -> Unit) {
+    val name = row.name ?: stringResource(R.string.csranging_unnamed)
     val rssi = csSignedDbm(row.rssiDbm)
-    val description = stringResource(
-        if (row.marked) R.string.csranging_row_description_marked else R.string.csranging_row_description,
-        name,
-        rssi,
+    SignalRow(
+        level = signalFraction(row.rssiDbm),
+        title = name,
+        caption = stringResource(if (row.marked) R.string.csranging_address_tail_marked else R.string.csranging_address_tail, row.tail),
+        value = rssi,
+        description = stringResource(
+            if (row.marked) R.string.csranging_row_description_marked else R.string.csranging_row_description,
+            name,
+            rssi,
+        ),
+        onClickLabel = stringResource(R.string.csranging_row_action),
+        onClick = onClick,
     )
-    val divider = colors.background
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .heightIn(min = ToolboxDimens.MinTouchTarget)
-            .drawBehind { if (separated) drawRect(divider, Offset.Zero, Size(size.width, 2.dp.toPx())) }
-            .pressable(onClickLabel = stringResource(R.string.csranging_row_action), onClick = onClick)
-            .semantics { contentDescription = description }
-            .padding(top = 8.dp, bottom = 6.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
-    ) {
-        Column(
-            modifier = Modifier
-                .weight(1f)
-                .clearAndSetSemantics {},
-            verticalArrangement = Arrangement.spacedBy(1.dp),
-        ) {
-            Text(
-                name,
-                style = typography.bodyStrong,
-                color = if (row.name == null) colors.inkSecondary else colors.ink,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-            // 开着本应用「响应方」的那一台在地址后面注明
-            Text(
-                stringResource(if (row.marked) R.string.csranging_address_tail_marked else R.string.csranging_address_tail, row.tail),
-                style = typography.label,
-                color = colors.inkSecondary,
-            )
-        }
-        NumericText(
-            stringResource(R.string.csranging_dbm, rssi),
-            style = typography.numericLabel,
-            color = colors.ink,
-            textAlign = TextAlign.End,
-            autoShrink = false,
-            modifier = Modifier
-                .widthIn(min = 64.dp)
-                .clearAndSetSemantics {},
-        )
-    }
 }
 
 // ── 预览 ──
@@ -531,6 +505,7 @@ private fun CsRangingPreview() = CsPreview(
     CsUiState(
         support = CsSupport.READY,
         session = CsSession(phase = CsPhase.RANGING, peer = "00:11:22:33:3A:9F", reading = sampleReading),
+        peerName = "Pixel 10",
         ageNanos = 200_000_000L,
         rateHz = 4.9,
     ),

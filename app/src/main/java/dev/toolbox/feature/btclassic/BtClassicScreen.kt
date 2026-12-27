@@ -4,6 +4,8 @@ import android.os.Build
 import androidx.activity.compose.BackHandler
 import androidx.annotation.StringRes
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -11,9 +13,8 @@ import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.size
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -28,15 +29,16 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.compositeOver
+import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.LookaheadScope
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
 import dev.toolbox.R
 import dev.toolbox.core.appViewModel
@@ -52,25 +54,27 @@ import dev.toolbox.core.permission.PermissionStatus
 import dev.toolbox.core.permission.PermissionUiState
 import dev.toolbox.core.permission.nearbyDevicesNeedLocation
 import dev.toolbox.core.permission.rememberPermissionGate
+import dev.toolbox.feature.blescan.signalFraction
 import dev.toolbox.ui.color
-import dev.toolbox.ui.components.HeroReading
+import dev.toolbox.ui.components.DeviceGlyph
+import dev.toolbox.ui.components.GraphicPanel
 import dev.toolbox.ui.components.InfoSheet
 import dev.toolbox.ui.components.InfoSheetRow
 import dev.toolbox.ui.components.InstrumentPanel
 import dev.toolbox.ui.components.KeepScreenOn
 import dev.toolbox.ui.components.MotionRow
 import dev.toolbox.ui.components.NumericText
-import dev.toolbox.ui.components.PanelSwap
 import dev.toolbox.ui.components.PrimaryActionButton
-import dev.toolbox.ui.components.ReadingCard
 import dev.toolbox.ui.components.ReadingCardRow
-import dev.toolbox.ui.components.ReadingCardSize
+import dev.toolbox.ui.components.ReadingTile
 import dev.toolbox.ui.components.SecondaryActionButton
+import dev.toolbox.ui.components.SignalList
+import dev.toolbox.ui.components.SignalRow
 import dev.toolbox.ui.components.SwapPane
 import dev.toolbox.ui.components.Tag
 import dev.toolbox.ui.components.ToolActionRow
 import dev.toolbox.ui.components.ToolScaffold
-import dev.toolbox.ui.components.pressable
+import dev.toolbox.ui.components.deviceGlyph
 import dev.toolbox.ui.components.rememberLastNonNull
 import dev.toolbox.ui.components.rememberRowMotion
 import dev.toolbox.ui.theme.ToolboxDimens
@@ -133,10 +137,11 @@ class BtClassicActions(
 /**
  * 经典蓝牙页面（无状态）。
  *
- * 列表模式：主读数区只有附近的台数；下面一排小读数卡（已配对、最强、轮次）和设备表，点一行进详情。没有设备时设备表不显示。
- * 详情模式：主读数区是这台设备最近一次的信号和它是谁；下面是种类、类型、配对、设备类别四格，服务类一张卡，
+ * 列表模式：主读数区是附近的台数和每台一个剪影（只是配对过、不在附近的颜色浅）；下面是设备表，点一行进详情。
+ * 没有设备时不放表。
+ * 详情模式：主读数区是这台设备最近一次的信号、它的剪影和名称；下面是种类、类型、配对、设备类别四格，服务类一张卡，
  * 查到的服务一张卡（没有的不画）。顶栏返回和系统返回键先回到列表。
- * 没有权限、蓝牙关着、本机不支持、系统没能开始扫描时主读数区就地换成一句原因。设备的完整地址不上屏，只显示末两段。
+ * 没有权限、蓝牙关着、本机不支持时主读数区就地换成一句原因；系统没能开始扫描时原因写在数字的位置。设备的完整地址不上屏，只显示末两段。
  * 页面上不放状态角标和说明条：扫描开没开看底部按钮，用法和限制在说明卡里。
  */
 @Composable
@@ -219,7 +224,7 @@ private fun bodyKind(state: BtClassicUiState, permission: PermissionUiState): Bo
     else -> BodyKind.LIST
 }
 
-/** 本机不支持、蓝牙关着、没能开始时代替主读数区：只有一句原因。 */
+/** 本机不支持、蓝牙关着时代替主读数区：只有一句原因。 */
 @Composable
 private fun MessagePanel(text: String) {
     InstrumentPanel(containerColor = Category.WIRELESS.color.container) {
@@ -250,7 +255,7 @@ private fun BottomActions(state: BtClassicUiState, kind: BodyKind, actions: BtCl
                     text = stringResource(if (state.running) R.string.btclassic_stop else R.string.btclassic_start),
                     onClick = actions.onToggle,
                     modifier = Modifier.fillMaxWidth(),
-                    active = !state.running,
+                    active = state.running,
                     activeContainerColor = category.container,
                     activeContentColor = ToolboxTheme.colors.ink,
                     enabled = browsing,
@@ -271,132 +276,126 @@ private fun BottomActions(state: BtClassicUiState, kind: BodyKind, actions: BtCl
 
 @Composable
 private fun ListContent(state: BtClassicUiState, onSelect: (String) -> Unit) {
-    // 系统没能开始扫描时主读数区就地换成原因；只按「失败没失败」切换，台数变化不触发过渡
-    PanelSwap(target = state, key = { it.failed }, label = "btclassic-panel") { shown ->
-        if (shown.failed) MessagePanel(stringResource(R.string.btclassic_failed_text)) else CountPanel(shown)
-    }
-    SummaryCards(state)
+    CountPanel(state)
     // 没有设备时设备表整张不显示，也不放占位的话
     if (state.rows.isNotEmpty()) DeviceCard(state.rows, onSelect)
 }
 
-/** 主读数区：只有附近的台数。 */
+/** 主读数区：附近的台数，下面每台一个剪影。 */
 @Composable
 private fun CountPanel(state: BtClassicUiState) {
-    val category = Category.WIRELESS.color
-    InstrumentPanel(containerColor = category.container) {
-        val count = if (state.counted) state.nearby.toString() else stringResource(R.string.value_missing)
-        val description = stringResource(R.string.btclassic_count_description, count)
-        HeroReading(
-            value = count,
-            unit = stringResource(R.string.btclassic_unit_devices),
-            style = ToolboxTheme.typography.readingPanel,
-            modifier = Modifier.clearAndSetSemantics { contentDescription = description },
-        )
-    }
+    val count = if (state.counted) state.nearby.toString() else null
+    val failed = stringResource(R.string.btclassic_failed_text).takeIf { state.failed }
+    GraphicPanel(
+        containerColor = Category.WIRELESS.color.container,
+        value = count,
+        unit = stringResource(R.string.btclassic_unit_devices),
+        description = failed ?: stringResource(R.string.btclassic_count_description, count ?: stringResource(R.string.value_missing)),
+        sentence = failed,
+    ) { DeviceIcons(state.icons) }
 }
 
-/** 台数下面的一排：已配对的台数（要连接权限）、最强信号、现在是第几轮。 */
+/** 每台设备一个剪影，四个一行、两行；空着的位置是一个浅色圆点。新见到的淡入，换位置的滑过去；离开附近的变浅。 */
 @Composable
-private fun SummaryCards(state: BtClassicUiState) {
-    val missing = stringResource(R.string.value_missing)
-    ReadingCardRow {
-        ReadingCard(
-            label = stringResource(R.string.btclassic_card_bonded),
-            value = state.bonded?.let { stringResource(R.string.btclassic_devices_value, it) } ?: missing,
-            size = ReadingCardSize.Small,
-        )
-        ReadingCard(
-            label = stringResource(R.string.btclassic_card_strongest),
-            value = state.strongestDbm?.takeIf { state.counted }?.let { stringResource(R.string.btclassic_dbm, btSigned(it)) } ?: missing,
-            size = ReadingCardSize.Small,
-        )
-        ReadingCard(
-            label = stringResource(R.string.btclassic_card_round),
-            value = if (state.round > 0) state.round.toString() else missing,
-            size = ReadingCardSize.Small,
-        )
-    }
-}
-
-/** 设备表：没有标题（读屏念卡片名），点一行进详情。行的增删、重排滑动。 */
-@Composable
-private fun DeviceCard(rows: List<BtRow>, onSelect: (String) -> Unit) {
+private fun DeviceIcons(icons: List<BtIcon>) {
     val rowMotion = rememberRowMotion()
-    WhiteCard(description = stringResource(R.string.btclassic_list_description)) {
-        LookaheadScope {
-            val lookahead = this.takeIf { rowMotion }
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                rows.forEachIndexed { index, row ->
-                    // 键是完整地址：重新排序时行跟着设备走
-                    key(row.key) {
-                        MotionRow(lookahead) { DeviceRow(row, divider = index > 0) { onSelect(row.key) } }
+    val empty = ToolboxTheme.colors.card
+    LookaheadScope {
+        val lookahead = this.takeIf { rowMotion }
+        Layout(
+            content = { icons.forEach { icon -> key(icon.key) { MotionRow(lookahead) { DeviceIcon(icon) } } } },
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(start = ToolboxDimens.PanelPadding, end = ToolboxDimens.PanelPadding, bottom = ToolboxDimens.PanelPadding)
+                .drawBehind {
+                    val cell = GlyphSize.toPx()
+                    for (i in icons.size until BT_ICONS) {
+                        val x = cell / 2 + i % ICON_COLUMNS * (size.width - cell) / (ICON_COLUMNS - 1)
+                        val y = cell / 2 + i / ICON_COLUMNS * (size.height - cell)
+                        drawCircle(empty, 9.dp.toPx(), Offset(x, y), alpha = 0.34f)
                     }
-                }
+                },
+        ) { measurables, constraints ->
+            val cell = GlyphSize.roundToPx()
+            val gap = (constraints.maxWidth - ICON_COLUMNS * cell) / (ICON_COLUMNS - 1)
+            val rowGap = 20.dp.roundToPx()
+            val placeables = measurables.map { it.measure(Constraints.fixed(cell, cell)) }
+            layout(constraints.maxWidth, 2 * cell + rowGap) {
+                placeables.forEachIndexed { i, p -> p.place(i % ICON_COLUMNS * (cell + gap), i / ICON_COLUMNS * (cell + rowGap)) }
             }
         }
     }
 }
 
-/**
- * 一行：名称、副行（地址尾 · 种类 · 已配对）、右边信号；不在附近（只是已配对）的信号是「—」。
- *
- * @param divider 上边画不画分隔线；卡片里的第一行不画。
- */
+private const val ICON_COLUMNS = 4
+private val GlyphSize = 62.dp
+
 @Composable
-private fun DeviceRow(row: BtRow, divider: Boolean, onClick: () -> Unit) {
+private fun DeviceIcon(icon: BtIcon) {
     val colors = ToolboxTheme.colors
-    val typography = ToolboxTheme.typography
+    val pink = Category.WIRELESS.color.container
+    // 不在附近：和底色混出来的浅色，剪影重叠的地方不会更深
+    val away = colors.card.copy(alpha = 0.6f).compositeOver(pink)
+    val ink = animateColorAsState(if (icon.near) colors.ink else away, ToolboxTheme.motion.stateChange(), label = "bt-icon")
+    Canvas(Modifier.size(GlyphSize)) { deviceGlyph(glyphOf(icon.kind), Offset.Zero, size.width, ink.value, pink) }
+}
+
+/** 这种设备画哪个剪影；没报种类、不常见的画蓝牙标记。 */
+private fun glyphOf(kind: BtKind?): DeviceGlyph = when (kind) {
+    BtKind.SPEAKER, BtKind.PORTABLE_AUDIO, BtKind.HIFI, BtKind.AUDIO_VIDEO -> DeviceGlyph.SPEAKER
+    BtKind.CAR_AUDIO, BtKind.HANDSFREE -> DeviceGlyph.CAR
+    BtKind.LAPTOP, BtKind.HANDHELD -> DeviceGlyph.LAPTOP
+    BtKind.COMPUTER, BtKind.MONITOR, BtKind.TV, BtKind.SET_TOP_BOX, BtKind.VIDEO_CONFERENCE, BtKind.DISPLAY -> DeviceGlyph.SCREEN
+    BtKind.PHONE, BtKind.CORDLESS_PHONE -> DeviceGlyph.PHONE
+    BtKind.TABLET, BtKind.DRAWING_TABLET -> DeviceGlyph.TABLET
+    BtKind.HEADSET, BtKind.GAME_AUDIO -> DeviceGlyph.HEADPHONES
+    BtKind.WATCH, BtKind.WEARABLE, BtKind.WEARABLE_COMPUTER, BtKind.STEP_COUNTER, BtKind.HEART_RATE -> DeviceGlyph.WATCH
+    BtKind.KEYBOARD, BtKind.KEYBOARD_MOUSE -> DeviceGlyph.KEYBOARD
+    BtKind.MOUSE -> DeviceGlyph.MOUSE
+    BtKind.GAMEPAD, BtKind.JOYSTICK, BtKind.GAME -> DeviceGlyph.GAMEPAD
+    BtKind.PRINTER, BtKind.SCANNER -> DeviceGlyph.PRINTER
+    BtKind.CAMERA, BtKind.VIDEO_CAMERA, BtKind.VIDEO_RECORDER, BtKind.IMAGING -> DeviceGlyph.CAMERA
+    else -> DeviceGlyph.OTHER
+}
+
+/** 设备表：点一行进详情。行的增删、重排滑动。 */
+@Composable
+private fun DeviceCard(rows: List<BtRow>, onSelect: (String) -> Unit) {
+    val rowMotion = rememberRowMotion()
+    LookaheadScope {
+        val lookahead = this.takeIf { rowMotion }
+        SignalList {
+            rows.forEach { row ->
+                // 键是完整地址：重新排序时行跟着设备走
+                key(row.key) { MotionRow(lookahead) { DeviceRow(row) { onSelect(row.key) } } }
+            }
+        }
+    }
+}
+
+/** 一行：名称、副行（种类 · 已配对，都没有时写地址尾）、右边信号；不在附近（只是已配对）的信号是「—」。 */
+@Composable
+private fun DeviceRow(row: BtRow, onClick: () -> Unit) {
     val name = row.name ?: stringResource(R.string.btclassic_unnamed)
     val tail = stringResource(R.string.btclassic_address_tail, row.tail)
     val kind = row.kind?.let { stringResource(kindRes(it)) }
     val bonded = stringResource(R.string.btclassic_bond_bonded).takeIf { row.bonded }
-    // 圆点跟前一段走，折行时下一行不以「·」开头
-    val caption = listOfNotNull(tail, kind, bonded).joinToString("\u00A0· ")
+    val facts = listOfNotNull(kind, bonded)
     val rssi = row.rssiDbm?.let(::btSigned)
-    val description = if (rssi != null) {
-        stringResource(R.string.btclassic_row_description, name, caption, rssi)
-    } else {
-        stringResource(R.string.btclassic_row_description_away, name, caption)
-    }
-    val dividerColor = colors.background
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .heightIn(min = ToolboxDimens.MinTouchTarget)
-            .drawBehind { if (divider) drawRect(dividerColor, Offset.Zero, Size(size.width, 2.dp.toPx())) }
-            .pressable(onClickLabel = stringResource(R.string.btclassic_row_action), onClick = onClick)
-            .semantics { contentDescription = description }
-            .padding(top = if (divider) 8.dp else 0.dp, bottom = 6.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
-    ) {
-        Column(
-            modifier = Modifier
-                .weight(1f)
-                .clearAndSetSemantics {},
-            verticalArrangement = Arrangement.spacedBy(1.dp),
-        ) {
-            Text(
-                name,
-                style = typography.bodyStrong,
-                color = if (row.name == null) colors.inkSecondary else colors.ink,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-            Text(caption, style = typography.label, color = colors.inkSecondary)
-        }
-        NumericText(
-            rssi ?: stringResource(R.string.value_missing),
-            style = typography.numericLabel,
-            color = colors.ink,
-            textAlign = TextAlign.End,
-            autoShrink = false,
-            modifier = Modifier
-                .widthIn(min = 44.dp)
-                .clearAndSetSemantics {},
-        )
-    }
+    val spoken = (listOf(tail) + facts).joinToString("，")
+    SignalRow(
+        level = row.rssiDbm?.let(::signalFraction),
+        title = name,
+        caption = facts.ifEmpty { listOf(tail) }.joinToString("\u00A0· "),
+        value = rssi ?: stringResource(R.string.value_missing),
+        description = if (rssi != null) {
+            stringResource(R.string.btclassic_row_description, name, spoken, rssi)
+        } else {
+            stringResource(R.string.btclassic_row_description_away, name, spoken)
+        },
+        onClickLabel = stringResource(R.string.btclassic_row_action),
+        onClick = onClick,
+    )
 }
 
 // ── 详情模式 ──
@@ -410,56 +409,50 @@ private fun DetailContent(detail: BtDetail) {
     if (detail.services.isNotEmpty()) ServiceCard(detail.services)
 }
 
-/** 主读数区：这台设备最近一次的信号，下面一行是它是谁（名称、地址尾）。从没在发现里见到过的读数是「—」。 */
+/** 主读数区：这台设备最近一次的信号，下面是它的剪影、名称和地址尾。从没在发现里见到过的写「不在附近」。 */
 @Composable
 private fun DetailPanel(detail: BtDetail) {
     val category = Category.WIRELESS.color
+    val colors = ToolboxTheme.colors
     val typography = ToolboxTheme.typography
-    InstrumentPanel(containerColor = category.container, verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        val value = detail.rssiDbm?.let(::btSigned) ?: stringResource(R.string.value_missing)
-        val description = stringResource(R.string.btclassic_detail_description, value)
-        HeroReading(
-            value = value,
-            unit = stringResource(R.string.unit_dbm),
-            style = typography.readingPanel,
-            modifier = Modifier.clearAndSetSemantics { contentDescription = description },
-        )
-        val name = detail.name ?: stringResource(R.string.btclassic_unnamed)
-        val tail = stringResource(R.string.btclassic_address_tail, detail.tail)
-        Text("$name\u00A0· $tail", style = typography.bodyStrong, color = category.onContainerSecondary)
+    val value = detail.rssiDbm?.let(::btSigned)
+    val name = detail.name ?: stringResource(R.string.btclassic_unnamed)
+    val away = stringResource(R.string.btclassic_away)
+    GraphicPanel(
+        containerColor = category.container,
+        value = value,
+        unit = stringResource(R.string.unit_dbm),
+        description = if (value != null) {
+            stringResource(R.string.btclassic_detail_description, name, value)
+        } else {
+            stringResource(R.string.btclassic_detail_description_away, name)
+        },
+        sentence = away.takeIf { value == null },
+    ) {
+        Row(
+            modifier = Modifier.padding(start = ToolboxDimens.PanelPadding, end = ToolboxDimens.PanelPadding, bottom = ToolboxDimens.PanelPadding),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(14.dp),
+        ) {
+            Canvas(Modifier.size(GlyphSize)) { deviceGlyph(glyphOf(detail.kind), Offset.Zero, size.width, colors.ink, category.container) }
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(name, style = typography.unitLarge, color = colors.ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(stringResource(R.string.btclassic_address_tail, detail.tail), style = typography.label, color = category.onContainerSecondary)
+            }
+        }
     }
 }
 
-/** 四格：种类、类型，配对、设备类别。读不到的写「—」（没有连接权限时类型和配对读不到），「—」走数字字体才和别处一样长。 */
+/** 四格：种类、类型，配对、设备类别。读不到的写「—」（没有连接权限时类型和配对读不到）。 */
 @Composable
 private fun FactCards(detail: BtDetail) {
-    val missing = stringResource(R.string.value_missing)
     ReadingCardRow {
-        ReadingCard(
-            label = stringResource(R.string.btclassic_fact_kind),
-            value = detail.kind?.let { stringResource(kindRes(it)) } ?: missing,
-            size = ReadingCardSize.Small,
-            numeric = detail.kind == null,
-        )
-        ReadingCard(
-            label = stringResource(R.string.btclassic_fact_type),
-            value = detail.type?.let { stringResource(typeRes(it)) } ?: missing,
-            size = ReadingCardSize.Small,
-            numeric = detail.type == null,
-        )
+        ReadingTile(stringResource(R.string.btclassic_fact_kind), null, null, sentence = detail.kind?.let { stringResource(kindRes(it)) })
+        ReadingTile(stringResource(R.string.btclassic_fact_type), null, null, sentence = detail.type?.let { stringResource(typeRes(it)) })
     }
     ReadingCardRow {
-        ReadingCard(
-            label = stringResource(R.string.btclassic_fact_bond),
-            value = detail.bond?.let { stringResource(bondRes(it)) } ?: missing,
-            size = ReadingCardSize.Small,
-            numeric = detail.bond == null,
-        )
-        ReadingCard(
-            label = stringResource(R.string.btclassic_fact_cod),
-            value = detail.cod ?: missing,
-            size = ReadingCardSize.Small,
-        )
+        ReadingTile(stringResource(R.string.btclassic_fact_bond), null, null, sentence = detail.bond?.let { stringResource(bondRes(it)) })
+        ReadingTile(stringResource(R.string.btclassic_fact_cod), null, null, sentence = detail.cod)
     }
 }
 

@@ -26,36 +26,28 @@
     <string name="trackers_chip_failed">没能开始</string>
     <string name="trackers_chip_blocked">暂停</string>
 
-    <string name="trackers_unit">个</string>
+    <string name="trackers_unit">个离开主人</string>
+    <string name="trackers_unit_count">个</string>
+    <string name="trackers_unit_minutes">分钟</string>
     <string name="trackers_count_description">已和主人分开的跟踪器 %1$s\u00A0个，%2$s</string>
-    <string name="trackers_card_nearby">查找网络设备</string>
+    <string name="trackers_card_nearby">附近一共</string>
     <string name="trackers_card_watched">已扫描</string>
-    <string name="trackers_count_value">%1$d\u00A0个</string>
     <string name="trackers_minutes">%1$d\u00A0分钟</string>
     <string name="trackers_under_minute">不到 1\u00A0分钟</string>
 
-    <!-- 两张列表不写标题，读屏念这两个名称 -->
-    <string name="trackers_separated_list">已和主人分开的跟踪器</string>
-    <string name="trackers_others_list">其他查找网络设备</string>
     <string name="trackers_waiting">系统限制 30\u00A0秒内最多开始 5\u00A0次扫描，稍等几秒会自动开始。</string>
     <string name="trackers_failed">系统没能开始扫描，稍后自动重试。</string>
     <string name="trackers_failed_code">系统没能开始扫描（错误码 %1$d），稍后自动重试。</string>
 
     <string name="trackers_address_tail">…%1$s</string>
-    <string name="trackers_nearby_for">在你附近 %1$s</string>
     <string name="trackers_gone_minutes">%1$d\u00A0分钟前消失</string>
     <string name="trackers_gone_just">刚消失</string>
-    <string-array name="trackers_battery">
-        <item>电量满</item>
-        <item>电量中</item>
-        <item>电量低</item>
-        <item>电量很低</item>
-    </string-array>
-    <string name="trackers_state_separated">已和主人分开</string>
+    <string name="trackers_state_separated">离开主人</string>
     <string name="trackers_state_near_owner">在主人身边</string>
     <string name="trackers_state_unknown">看不出是否分开</string>
     <string name="trackers_apple_device">多半不是跟踪器</string>
-    <string name="trackers_lingering">一直在附近</string>
+    <string name="trackers_lingering_for">一直在附近 %1$s</string>
+    <string name="trackers_battery_low">电量低</string>
     <string name="trackers_dbm">%1$s dBm</string>
     <string name="trackers_row_action">去找它</string>
 

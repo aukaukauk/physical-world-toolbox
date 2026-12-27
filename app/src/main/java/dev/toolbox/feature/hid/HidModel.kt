@@ -85,16 +85,22 @@ fun hidPanel(state: HidUiState, permissionReady: Boolean): HidPanel = when {
     else -> HidPanel.MAIN
 }
 
-/** 状态标签的种类。 */
-enum class HidChip { IDLE, REGISTERING, WAITING, CONNECTING, CONNECTED, FAILED }
+/** 主读数区的方形里画什么；连上以后按页签换。 */
+enum class HidStage { IDLE, FAILED, PICK_HOST, WAIT_NEW_HOST, CONNECTING, PRESENTER, MEDIA, MOUSE, TYPING }
 
-fun hidChip(link: HidLinkState): HidChip = when (link.phase) {
-    HidPhase.REGISTERING -> HidChip.REGISTERING
-    HidPhase.WAITING_HOST -> HidChip.WAITING
-    HidPhase.CONNECTING -> HidChip.CONNECTING
-    HidPhase.CONNECTED -> HidChip.CONNECTED
-    HidPhase.FAILED -> HidChip.FAILED
-    HidPhase.IDLE, HidPhase.BLUETOOTH_OFF, HidPhase.UNSUPPORTED -> HidChip.IDLE
+/** 没有配对过的设备，或者正让新设备搜索本机时，等的是新设备；否则请用户在列表里选一台。 */
+fun hidStage(state: HidUiState): HidStage = when (state.phase) {
+    HidPhase.FAILED -> HidStage.FAILED
+    HidPhase.WAITING_HOST ->
+        if (state.hosts.isEmpty() || state.discoverable == Discoverable.ON) HidStage.WAIT_NEW_HOST else HidStage.PICK_HOST
+    HidPhase.CONNECTING -> HidStage.CONNECTING
+    HidPhase.CONNECTED -> when (state.tab) {
+        HidTab.PRESENTER -> HidStage.PRESENTER
+        HidTab.MEDIA -> HidStage.MEDIA
+        HidTab.MOUSE -> HidStage.MOUSE
+        HidTab.TYPING -> HidStage.TYPING
+    }
+    else -> HidStage.IDLE
 }
 
 /** 读数区那行提示说什么。 */

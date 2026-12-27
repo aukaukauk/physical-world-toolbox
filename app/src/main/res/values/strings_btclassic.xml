@@ -17,7 +17,7 @@
     <string name="btclassic_rationale_location">这个系统版本搜索蓝牙设备需要精确位置权限，还要打开系统定位。点了开始才扫描；不记录位置，也不保存记录。</string>
     <string name="btclassic_absent_text">这台设备没有经典蓝牙。</string>
     <string name="btclassic_off_text">蓝牙已关闭。</string>
-    <string name="btclassic_failed_text">系统没能开始扫描，稍后再试。</string>
+    <string name="btclassic_failed_text">没能开始扫描</string>
     <string name="btclassic_open_settings">打开蓝牙设置</string>
 
     <!-- 底部按钮 -->
@@ -29,12 +29,6 @@
     <!-- 列表 -->
     <string name="btclassic_unit_devices">台</string>
     <string name="btclassic_count_description">附近的蓝牙设备 %1$s\u00A0台</string>
-    <string name="btclassic_card_bonded">已配对</string>
-    <string name="btclassic_card_strongest">最强</string>
-    <string name="btclassic_card_round">轮次</string>
-    <string name="btclassic_devices_value">%1$d\u00A0台</string>
-    <string name="btclassic_dbm">%1$s\u00A0dBm</string>
-    <string name="btclassic_list_description">蓝牙设备</string>
     <string name="btclassic_unnamed">未命名</string>
     <string name="btclassic_address_tail">…%1$s</string>
     <string name="btclassic_row_description">%1$s，%2$s，信号 %3$s\u00A0dBm</string>
@@ -42,7 +36,9 @@
     <string name="btclassic_row_action">查看详情</string>
 
     <!-- 详情 -->
-    <string name="btclassic_detail_description">这台设备最近一次的信号 %1$s\u00A0dBm</string>
+    <string name="btclassic_away">不在附近</string>
+    <string name="btclassic_detail_description">%1$s，最近一次的信号 %2$s\u00A0dBm</string>
+    <string name="btclassic_detail_description_away">%1$s，不在附近</string>
     <string name="btclassic_fact_kind">种类</string>
     <string name="btclassic_fact_type">类型</string>
     <string name="btclassic_fact_bond">配对</string>
