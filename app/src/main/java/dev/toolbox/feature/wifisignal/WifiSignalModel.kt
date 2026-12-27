@@ -121,8 +121,8 @@ val DEFAULT_BANDS = listOf(WifiBand.GHZ_2_4, WifiBand.GHZ_5, WifiBand.GHZ_6)
 /** 结果比最新的一条旧这么多秒以上，行里标出「x 秒前」。 */
 const val STALE_SECONDS = 30L
 
-/** 信道图高度：−95 dBm 是 0，−45 dBm 是满格（设计稿的比例）。 */
-fun blockHeight(rssiDbm: Int): Float = ((rssiDbm + 95) / 50f).coerceIn(MIN_BLOCK_HEIGHT, 1f)
+/** 信道图和列表强度条的高度：−95 dBm 是 0，−55 dBm 就是满格，平常的信号也撑得开图。 */
+fun blockHeight(rssiDbm: Int): Float = ((rssiDbm + 95) / 40f).coerceIn(MIN_BLOCK_HEIGHT, 1f)
 
 /** 再弱的接入点也画出一点高度，看得见。 */
 const val MIN_BLOCK_HEIGHT = 0.06f

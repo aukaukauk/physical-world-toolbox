@@ -43,9 +43,9 @@ class WifiSignalModelTest {
 
     @Test
     fun `block height scales with rssi and never vanishes`() {
-        assertEquals(1f, blockHeight(-45), 1e-6f)
+        assertEquals(1f, blockHeight(-55), 1e-6f)
         assertEquals(1f, blockHeight(-20), 1e-6f)
-        assertEquals(0.5f, blockHeight(-70), 1e-6f)
+        assertEquals(0.5f, blockHeight(-75), 1e-6f)
         assertEquals(MIN_BLOCK_HEIGHT, blockHeight(-100), 1e-6f)
     }
 
