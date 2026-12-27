@@ -60,7 +60,6 @@ import dev.toolbox.feature.metronome.MetronomeRoute
 import dev.toolbox.feature.nfc.NfcRoute
 import dev.toolbox.feature.noisegen.NoiseGenRoute
 import dev.toolbox.feature.noiserng.NoiseRngRoute
-import dev.toolbox.feature.passport.PassportRoute
 import dev.toolbox.feature.pitch.PitchRoute
 import dev.toolbox.feature.protractor.ProtractorRoute
 import dev.toolbox.feature.qrtransfer.QrTransferRoute
@@ -233,7 +232,6 @@ private fun ToolboxNavGraph(navController: NavHostController, spec: PageTransiti
         composable(Routes.TRACKER_RADAR) { entry -> TrackersRoute(nav = rememberNavigator(navController, entry)) }
         composable(Routes.BLUETOOTH_HID) { entry -> HidRoute(nav = rememberNavigator(navController, entry)) }
         composable(Routes.READER_PROBE) { entry -> ReaderProbeRoute(nav = rememberNavigator(navController, entry)) }
-        composable(Routes.PASSPORT) { entry -> PassportRoute(nav = rememberNavigator(navController, entry)) }
         composable(Routes.IR_SHUTTER) { entry -> IrShutterRoute(nav = rememberNavigator(navController, entry)) }
         composable(Routes.WIFI_RTT) { entry -> WifiRttRoute(nav = rememberNavigator(navController, entry)) }
         composable(Routes.BLE_CS_RANGING) { entry -> CsRangingRoute(nav = rememberNavigator(navController, entry)) }
