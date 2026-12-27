@@ -40,72 +40,90 @@ import dev.toolbox.ui.theme.ToolboxTheme
 /** 内存卡片默认显示的页数，多出来的点「显示全部」再展开。 */
 private const val MEMORY_PREVIEW_PAGES = 16
 
-/** 「芯片体检」卡片：Type 2 是签名、计数器、密码保护、锁定位；FeliCa 是系统码和 PMm。没有可显示的行时不画。 */
+/**
+ * 芯片体检。Type 2：原厂签名、计数器、密码保护、锁定位各一格读数卡，两格一排；
+ * FeliCa：系统码和 PMm 是长串十六进制，放进一张按行排的白卡片。没有可显示的内容时不画。
+ */
 @Composable
-internal fun ChipCheckCard(chip: ChipFacts) {
+internal fun ChipCheckCards(chip: ChipFacts) {
     if (!chip.hasCheckRows) return
-    val colors = ToolboxTheme.colors
-    val typography = ToolboxTheme.typography
     val missing = stringResource(R.string.value_missing)
-    val felica = chip.felica
-    val rows = buildList {
-        if (felica != null) {
-            val separator = stringResource(R.string.nfc_chip_list_separator)
-            add(stringResource(R.string.nfc_chip_key_system_codes) to felica.systemCodes.joinToString(separator).ifEmpty { missing })
-            add(stringResource(R.string.nfc_chip_key_pmm) to (felica.pmm ?: missing))
-        }
-        chip.signature?.let { add(stringResource(R.string.nfc_chip_key_signature) to signatureText(it, missing)) }
-        chip.counter?.let { add(stringResource(R.string.nfc_chip_key_counter) to counterText(it, missing)) }
-        chip.protection?.let { add(stringResource(R.string.nfc_chip_key_protection) to protectionText(it)) }
+    chip.felica?.let { felica ->
+        val separator = stringResource(R.string.nfc_chip_list_separator)
+        FieldCard(
+            title = null,
+            rows = listOf(
+                stringResource(R.string.nfc_chip_key_system_codes) to felica.systemCodes.joinToString(separator).ifEmpty { missing },
+                stringResource(R.string.nfc_chip_key_pmm) to (felica.pmm ?: missing),
+            ),
+            description = stringResource(R.string.nfc_chip_check_description),
+        )
+    }
+    val cells = buildList {
+        chip.signature?.let { add(signatureCell(it, missing)) }
+        chip.counter?.let { add(counterCell(it, missing)) }
+        chip.protection?.let { add(protectionCell(it)) }
         chip.lockBytes?.let {
-            val res = if (chip.locked == true) R.string.nfc_chip_lock_locked else R.string.nfc_chip_lock_open
-            add(stringResource(R.string.nfc_chip_key_lock) to stringResource(res, it))
+            val caption = stringResource(if (chip.locked == true) R.string.nfc_chip_lock_locked else R.string.nfc_chip_lock_open)
+            add(ReadingCell(stringResource(R.string.nfc_chip_key_lock), it, caption = caption))
         }
     }
-    ControlCard(title = stringResource(R.string.nfc_chip_check_title)) {
-        rows.forEachIndexed { index, (k, v) ->
-            if (index > 0) Separator()
-            FieldRow(k, v)
-        }
-        if (chip.signature != null) {
-            Text(stringResource(R.string.nfc_chip_signature_note), style = typography.note, color = colors.inkSecondary)
-        }
+    ReadingCellRows(cells, perRow = 2)
+}
+
+@Composable
+private fun signatureCell(check: SignatureCheck, missing: String): ReadingCell {
+    val label = stringResource(R.string.nfc_chip_key_signature)
+    return when (check) {
+        is SignatureCheck.Genuine -> ReadingCell(
+            label,
+            stringResource(R.string.nfc_chip_signature_pass),
+            caption = stringResource(
+                when (check.key) {
+                    OriginalityKey.NTAG21X -> R.string.nfc_chip_signature_ntag
+                    OriginalityKey.ULTRALIGHT_EV1 -> R.string.nfc_chip_signature_ev1
+                    OriginalityKey.NXP_LEGACY -> R.string.nfc_chip_signature_legacy
+                },
+            ),
+            numeric = false,
+        )
+        SignatureCheck.Mismatch -> ReadingCell(label, stringResource(R.string.nfc_chip_signature_mismatch), numeric = false)
+        SignatureCheck.NoSignature -> ReadingCell(label, stringResource(R.string.nfc_chip_signature_none), numeric = false)
+        SignatureCheck.Interrupted -> ReadingCell(label, missing)
     }
 }
 
 @Composable
-private fun signatureText(check: SignatureCheck, missing: String): String = when (check) {
-    is SignatureCheck.Genuine -> stringResource(
-        when (check.key) {
-            OriginalityKey.NTAG21X -> R.string.nfc_chip_signature_ntag
-            OriginalityKey.ULTRALIGHT_EV1 -> R.string.nfc_chip_signature_ev1
-            OriginalityKey.NXP_LEGACY -> R.string.nfc_chip_signature_legacy
-        },
-    )
-    SignatureCheck.Mismatch -> stringResource(R.string.nfc_chip_signature_mismatch)
-    SignatureCheck.NoSignature -> stringResource(R.string.nfc_chip_signature_none)
-    SignatureCheck.Interrupted -> missing
+private fun counterCell(counter: CounterFact, missing: String): ReadingCell {
+    val label = stringResource(R.string.nfc_chip_key_counter)
+    return when (counter) {
+        is CounterFact.Reads -> ReadingCell(
+            label,
+            stringResource(R.string.nfc_chip_counter_reads, counter.count),
+            caption = stringResource(R.string.nfc_chip_counter_caption),
+        )
+        CounterFact.Disabled -> ReadingCell(label, stringResource(R.string.nfc_chip_counter_disabled), numeric = false)
+        CounterFact.Unreadable -> ReadingCell(label, stringResource(R.string.nfc_chip_counter_unreadable), numeric = false)
+        is CounterFact.Ev1 -> ReadingCell(label, counter.values.joinToString(" · ") { it?.toString() ?: missing })
+    }
 }
 
 @Composable
-private fun counterText(counter: CounterFact, missing: String): String = when (counter) {
-    is CounterFact.Reads -> stringResource(R.string.nfc_chip_counter_reads, counter.count)
-    CounterFact.Disabled -> stringResource(R.string.nfc_chip_counter_disabled)
-    CounterFact.Unreadable -> stringResource(R.string.nfc_chip_counter_unreadable)
-    is CounterFact.Ev1 -> counter.values.joinToString(" · ") { it?.toString() ?: missing }
+private fun protectionCell(protection: Protection): ReadingCell {
+    val label = stringResource(R.string.nfc_chip_key_protection)
+    return when (protection) {
+        Protection.Off -> ReadingCell(label, stringResource(R.string.nfc_chip_protection_off), numeric = false)
+        Protection.Unknown -> ReadingCell(label, stringResource(R.string.nfc_chip_protection_unknown), numeric = false)
+        is Protection.From -> ReadingCell(
+            label,
+            stringResource(if (protection.readToo) R.string.nfc_chip_protection_read_write else R.string.nfc_chip_protection_write),
+            caption = stringResource(R.string.nfc_chip_protection_from, pageHex(protection.page)),
+            numeric = false,
+        )
+    }
 }
 
-@Composable
-private fun protectionText(protection: Protection): String = when (protection) {
-    Protection.Off -> stringResource(R.string.nfc_chip_protection_off)
-    Protection.Unknown -> stringResource(R.string.nfc_chip_protection_unknown)
-    is Protection.From -> stringResource(
-        if (protection.readToo) R.string.nfc_chip_protection_read_write else R.string.nfc_chip_protection_write,
-        pageHex(protection.page),
-    )
-}
-
-/** 「内存」卡片：一页一行（页号、四个字节、ASCII、作用），默认只显示前 16 页。 */
+/** 内存：一页一行（页号、四个字节、ASCII、作用），默认只显示前 16 页。 */
 @Composable
 internal fun MemoryCard(memory: MemoryFacts) {
     val colors = ToolboxTheme.colors
@@ -116,17 +134,8 @@ internal fun MemoryCard(memory: MemoryFacts) {
     val missing = stringResource(R.string.value_missing)
     val unreadable = List(4) { missing + missing }.joinToString(" ")
     val text = shown.map { line -> dumpRowText(line, unreadable, line.role?.let { roleText(it) }) }.joinToString("\n")
-    ControlCard(
-        title = stringResource(R.string.nfc_chip_memory_title),
-        trailing = {
-            Text(
-                stringResource(R.string.nfc_chip_memory_size, memory.pages, memory.bytes),
-                style = typography.label,
-                color = colors.inkSecondary,
-            )
-        },
-    ) {
-        // 十六进制大段文本让读屏逐字念没法听，换成一句概括；读不出的页和密码页另有说明行
+    ControlCard {
+        // 十六进制大段文本让读屏逐字念没法听，换成一句概括；读不出的页另有说明行
         val description = stringResource(R.string.nfc_chip_memory_description, memory.pages, shown.size)
         // 等宽字体才能让页号、字节、ASCII 三列上下对齐；固定行高让带中文作用说明的行和其他行一样高
         val style = typography.numericCaption.copy(fontFamily = FontFamily.Monospace, fontFeatureSettings = null, lineHeight = 18.sp)
@@ -165,10 +174,7 @@ internal fun MemoryCard(memory: MemoryFacts) {
             )
         }
         memory.firstUnreadable?.let {
-            Text(stringResource(R.string.nfc_chip_memory_unreadable_from, it), style = typography.note, color = colors.inkSecondary)
-        }
-        if (memory.hasPasswordPages) {
-            Text(stringResource(R.string.nfc_chip_memory_password_note), style = typography.note, color = colors.inkSecondary)
+            Text(stringResource(R.string.nfc_chip_memory_unreadable_from, it), style = typography.note, color = colors.ink)
         }
     }
 }
@@ -187,11 +193,11 @@ private fun roleText(role: PageRole): String = stringResource(
     },
 )
 
-/** 两张卡片按顺序排，块间距和页面一样。 */
+/** 体检的读数卡和内存按顺序排，块间距和页面一样。 */
 @Composable
 internal fun ChipCards(chip: ChipFacts, modifier: Modifier = Modifier) {
     Column(modifier, verticalArrangement = Arrangement.spacedBy(ToolboxDimens.SectionGapCompact)) {
-        ChipCheckCard(chip)
+        ChipCheckCards(chip)
         chip.memory?.let { MemoryCard(it) }
     }
 }

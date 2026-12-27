@@ -194,13 +194,6 @@ class WifiChannelAdviceTest {
     }
 
     @Test
-    fun `score text has one decimal`() {
-        assertEquals("3.2", adviceScoreText(3.2f))
-        assertEquals("0.0", adviceScoreText(0f))
-        assertEquals("1.1", adviceScoreText(1.05f + 1e-4f))
-    }
-
-    @Test
     fun `no scan results says so before anything else`() {
         assertEquals(AdviceVerdict.NoResults, adviceVerdict(hasResults = false, advice = null))
         // 扫描结果没了，但上一份建议还在也一样

@@ -172,7 +172,7 @@ fun iconVerdict(networkType: Int, overrideType: Int, nr: NrLink): IconVerdict = 
 }
 
 /** 数据卡那一节：标出的数据卡；没有标出时取第一张。 */
-private fun dataSim(sims: List<SimSection>): SimSection? = sims.firstOrNull { it.dataSim } ?: sims.firstOrNull()
+internal fun dataSim(sims: List<SimSection>): SimSection? = sims.firstOrNull { it.dataSim } ?: sims.firstOrNull()
 
 /**
  * 和 5G 载波的关系：数据卡的小区里有 NR 而且不是邻区 → 已连上；否则信号里有 NR 一路 → 测得到

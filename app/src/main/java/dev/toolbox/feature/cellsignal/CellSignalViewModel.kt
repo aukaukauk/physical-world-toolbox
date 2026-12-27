@@ -51,6 +51,7 @@ class CellSignalViewModel(
 ) : ViewModel() {
 
     private val active = MutableStateFlow(false)
+    private val slot = MutableStateFlow<Int?>(null)
 
     /** 录制器。离开页面（[onCleared]、页面的 `StopRecordingWhenHidden`）停止并保存。 */
     val recorder = Recorder(
@@ -70,6 +71,11 @@ class CellSignalViewModel(
     /** 精确位置权限和定位开关都到位后由页面置 true。 */
     fun setActive(value: Boolean) {
         active.value = value
+    }
+
+    /** 双卡时看哪一张。只换页面上画的，录制的一直是数据卡。 */
+    fun selectSlot(slotIndex: Int) {
+        slot.value = slotIndex
     }
 
     // 每一条读数都经过这里（曲线、界面状态的合并在下游），录制在这里追加
@@ -139,8 +145,8 @@ class CellSignalViewModel(
         // 图标类型不要权限，不受 active 控制
         val display = cellular.displayInfo.map<CellDisplayReading, CellDisplayReading?> { it }.onStart { emit(null) }
         // 曲线每秒发一次，状态跟着每秒重算：信号回调那一路的 TA 过期判断靠它跟上
-        combine(signal, cells, history, display) { r, c, h, d ->
-            buildCellState(true, r, c, h, d, nowNanos = SystemClock.elapsedRealtimeNanos())
+        combine(signal, cells, history, display, slot) { r, c, h, d, s ->
+            buildCellState(true, r, c, h, d, nowNanos = SystemClock.elapsedRealtimeNanos(), slot = s)
         }
             .flowOn(Dispatchers.Default)
     }.stateInScreen(viewModelScope, CellSignalUiState(present = cellular != null))

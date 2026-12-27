@@ -8,7 +8,9 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.text.BasicTextField
@@ -36,13 +38,13 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -58,21 +60,22 @@ import dev.toolbox.core.nfc.passport.PassportFailure
 import dev.toolbox.core.nfc.passport.PassportStage
 import dev.toolbox.core.nfc.passport.mrzLines
 import dev.toolbox.core.nfc.passport.parseTd3
-import dev.toolbox.feature.nfc.FieldCard
-import dev.toolbox.feature.nfc.FieldRow
-import dev.toolbox.feature.nfc.Separator
 import dev.toolbox.feature.nfc.TagRing
 import dev.toolbox.feature.nfc.rememberNfcReading
 import dev.toolbox.ui.color
 import dev.toolbox.ui.components.ControlCard
+import dev.toolbox.ui.components.ExpandingBelow
+import dev.toolbox.ui.components.HeroReading
 import dev.toolbox.ui.components.InfoSheet
 import dev.toolbox.ui.components.InfoSheetRow
 import dev.toolbox.ui.components.InstrumentPanel
 import dev.toolbox.ui.components.KeepScreenOn
-import dev.toolbox.ui.components.NoteBar
+import dev.toolbox.ui.components.PanelSwap
 import dev.toolbox.ui.components.PrimaryActionButton
+import dev.toolbox.ui.components.ReadingCard
+import dev.toolbox.ui.components.ReadingCardRow
+import dev.toolbox.ui.components.ReadingCardSize
 import dev.toolbox.ui.components.SecondaryActionButton
-import dev.toolbox.ui.components.StatusChip
 import dev.toolbox.ui.components.SwapPane
 import dev.toolbox.ui.components.ToolActionRow
 import dev.toolbox.ui.components.ToolScaffold
@@ -126,7 +129,10 @@ private fun SecureWindow(enabled: Boolean) {
     }
 }
 
-/** 电子护照页（无状态）：分类色读数区（状态、贴卡圆环、提示）+ 三项输入或结果 + 限制说明 + 底部按钮。 */
+/**
+ * 电子护照页（无状态）：分类色读数区（等护照时是贴卡圆环，读照片时是进度，读到以后是护照号码，没读成是一句原因）
+ * + 三项输入或读到的资料和核对 + 底部按钮。用法和限制在说明卡里。
+ */
 @Composable
 fun PassportScreen(
     state: PassportUiState,
@@ -143,8 +149,6 @@ fun PassportScreen(
 ) {
     var showInfo by rememberSaveable { mutableStateOf(false) }
     val category = Category.WIRELESS.color
-    val colors = ToolboxTheme.colors
-    val typography = ToolboxTheme.typography
     // 读完一次时的触感（规则见 PassportUiState.outcomeHaptic）
     TransitionHaptic(state.finished, origin = "passport") { from, to -> if (to > from) state.outcomeHaptic() else null }
     ToolScaffold(
@@ -173,40 +177,137 @@ fun PassportScreen(
                 closeContentDescription = stringResource(R.string.passport_close_info),
                 rows = listOf(
                     InfoSheetRow(stringResource(R.string.ui_info_measures), stringResource(R.string.passport_info_measures)),
+                    InfoSheetRow(stringResource(R.string.ui_note_usage), stringResource(R.string.passport_info_usage)),
                     InfoSheetRow(stringResource(R.string.ui_info_range), stringResource(R.string.passport_info_range)),
                     InfoSheetRow(stringResource(R.string.ui_info_caution), stringResource(R.string.passport_info_caution)),
                     InfoSheetRow(stringResource(R.string.ui_info_failure), stringResource(R.string.passport_info_failure)),
+                    InfoSheetRow(stringResource(R.string.ui_note_limit), stringResource(R.string.passport_info_limit)),
                 ),
             )
         },
     ) {
-        if (availability != NfcAvailability.READY) {
-            InstrumentPanel(containerColor = category.container, verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                val unsupported = availability == NfcAvailability.UNSUPPORTED
-                StatusChip(stringResource(if (unsupported) R.string.passport_status_unsupported else R.string.passport_status_disabled))
-                Text(
-                    stringResource(if (unsupported) R.string.passport_unsupported_text else R.string.passport_disabled_text),
-                    style = typography.bodyStrong,
-                    color = colors.ink,
-                )
-            }
-            NoteBar(text = stringResource(R.string.passport_limit), label = stringResource(R.string.ui_note_limit))
-            return@ToolScaffold
+        val result = state.result
+        // 只按种类换：进度的百分比、换了一本证件不触发过渡
+        val panel = when {
+            availability == NfcAvailability.UNSUPPORTED -> PassportPanel.UNSUPPORTED
+            availability == NfcAvailability.DISABLED -> PassportPanel.DISABLED
+            state.busy -> if (state.stage == PassportStage.DG2 && state.percent != null) PassportPanel.PROGRESS else PassportPanel.RING
+            // 没点开始就贴了卡：说一句，点了开始或改了三项就换回去
+            state.unarmedTap -> PassportPanel.UNARMED_TAP
+            result is PassportOutcome.Read -> PassportPanel.READ
+            result != null -> PassportPanel.FAILED
+            else -> PassportPanel.RING
         }
+        // 退出的过渡期间 result 已经换了，退出的那一份画最后一次的
+        val lastRead = rememberLastNonNull(result as? PassportOutcome.Read)
+        val lastFailed = rememberLastNonNull(result?.takeIf { it !is PassportOutcome.Read })
+        PanelSwap(target = panel, key = { it }) { shown ->
+            when (shown) {
+                PassportPanel.UNSUPPORTED -> MessagePanel(stringResource(R.string.passport_unsupported_text))
+                PassportPanel.DISABLED -> MessagePanel(stringResource(R.string.passport_disabled_text))
+                PassportPanel.RING -> RingPanel(state)
+                PassportPanel.PROGRESS -> ProgressPanel(state)
+                PassportPanel.UNARMED_TAP -> MessagePanel(stringResource(R.string.passport_unarmed_tap), announce = true)
+                PassportPanel.READ -> lastRead?.let { NumberPanel(it, statusText(state)) }
+                PassportPanel.FAILED -> lastFailed?.let { MessagePanel(failedText(it), announce = true) }
+            }
+        }
+        if (availability != NfcAvailability.READY) return@ToolScaffold
 
-        InstrumentPanel(containerColor = category.container, verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            StatusChip(statusText(state))
-            TagRing(waiting = state.armed && !state.busy, modifier = Modifier.align(Alignment.CenterHorizontally))
-            Text(
-                hintText(state),
-                style = typography.secondaryButton,
-                color = colors.ink,
-                textAlign = TextAlign.Center,
-                modifier = Modifier.fillMaxWidth(),
+        // 读到文字以后下面换成资料；没读到（还没读、没读成）时是三项输入，没读成可以直接改了再读
+        val swap = ToolboxTheme.motion
+        AnimatedContent(targetState = result is PassportOutcome.Read, transitionSpec = { swap.contentSwap() }, label = "passport-content") { shown ->
+            SwapPane(ToolboxDimens.SectionGapCompact) {
+                if (shown) {
+                    lastRead?.let { ReadView(it, reading = state.busy) }
+                } else {
+                    InputCard(state, onNumber, onBirth, onExpiry)
+                }
+            }
+        }
+    }
+}
+
+/** 主读数区放什么。 */
+private enum class PassportPanel { UNSUPPORTED, DISABLED, RING, PROGRESS, UNARMED_TAP, READ, FAILED }
+
+/** 圆环、进度和护照号码至少占这么高，读数区在几种内容之间不变矮。 */
+private val PanelContentHeight = 120.dp
+
+/** 一句话：本机没有 NFC、NFC 没开、没点开始就贴了卡，或没读成的原因。[announce] 为真时出现、换掉都让读屏念出来。 */
+@Composable
+private fun MessagePanel(text: String, announce: Boolean = false) {
+    val category = Category.WIRELESS.color
+    InstrumentPanel(containerColor = category.container) {
+        Text(
+            text,
+            style = ToolboxTheme.typography.cardTitle,
+            color = ToolboxTheme.colors.ink,
+            modifier = if (announce) Modifier.semantics { liveRegion = LiveRegionMode.Polite } else Modifier,
+        )
+    }
+}
+
+/** 贴卡圆环：在等护照时起伏，没开始、正在认证和读文字时静止。进行到哪一步只给读屏。 */
+@Composable
+private fun RingPanel(state: PassportUiState) {
+    val category = Category.WIRELESS.color
+    val status = statusText(state)
+    InstrumentPanel(containerColor = category.container) {
+        Box(
+            Modifier
+                .fillMaxWidth()
+                .heightIn(min = PanelContentHeight)
+                .semantics { contentDescription = status },
+            contentAlignment = Alignment.Center,
+        ) {
+            TagRing(waiting = state.armed && !state.busy)
+        }
+    }
+}
+
+/** 读照片的进度。照片最大，要读十来秒。 */
+@Composable
+private fun ProgressPanel(state: PassportUiState) {
+    val category = Category.WIRELESS.color
+    val status = statusText(state)
+    InstrumentPanel(containerColor = category.container) {
+        Box(
+            Modifier
+                .fillMaxWidth()
+                .heightIn(min = PanelContentHeight),
+            contentAlignment = Alignment.CenterStart,
+        ) {
+            HeroReading(
+                value = state.percent?.toString() ?: stringResource(R.string.value_missing),
+                unit = stringResource(R.string.unit_percent),
+                style = ToolboxTheme.typography.readingPanelCompact,
+                modifier = Modifier.clearAndSetSemantics { contentDescription = status },
             )
         }
-        ContentSection(state, onNumber, onBirth, onExpiry)
-        NoteBar(text = stringResource(R.string.passport_limit), label = stringResource(R.string.ui_note_limit))
+    }
+}
+
+/** 读到了：护照号码。机读码不是护照格式、拆不出号码时是「—」。 */
+@Composable
+private fun NumberPanel(outcome: PassportOutcome.Read, status: String) {
+    val category = Category.WIRELESS.color
+    val number = outcome.report.dg1.fields?.number?.takeIf { it.isNotEmpty() }
+    val description = if (number != null) stringResource(R.string.passport_number_description, status, number) else status
+    InstrumentPanel(containerColor = category.container) {
+        Box(
+            Modifier
+                .fillMaxWidth()
+                .heightIn(min = PanelContentHeight),
+            contentAlignment = Alignment.CenterStart,
+        ) {
+            HeroReading(
+                value = number ?: stringResource(R.string.value_missing),
+                unit = null,
+                style = ToolboxTheme.typography.readingPanelCompact,
+                modifier = Modifier.clearAndSetSemantics { contentDescription = description },
+            )
+        }
     }
 }
 
@@ -256,103 +357,64 @@ private fun statusText(state: PassportUiState): String {
     )
 }
 
-@Composable
-private fun hintText(state: PassportUiState): String {
-    val result = state.result
-    return stringResource(
-        when {
-            state.busy -> R.string.passport_hint_hold
-            state.armed && result is PassportOutcome.Read && result.stopReason == PassportFailure.LOST -> R.string.passport_hint_moved
-            state.armed -> R.string.passport_hint_place
-            state.unarmedTap -> R.string.passport_hint_unarmed_tap
-            result is PassportOutcome.Read && result.complete -> R.string.passport_hint_done
-            result != null -> R.string.passport_hint_again
-            else -> R.string.passport_hint_fill
-        },
-    )
-}
-
-/** 读数区下面那一块：三项输入（还没有结果时）、资料和核对、或没读成的原因。 */
-private enum class ContentKind { INPUT, READ, FAILED }
-
-@Composable
-private fun ContentSection(state: PassportUiState, onNumber: (String) -> Unit, onBirth: (String) -> Unit, onExpiry: (String) -> Unit) {
-    val result = state.result
-    val kind = when (result) {
-        null -> ContentKind.INPUT
-        is PassportOutcome.Read -> ContentKind.READ
-        else -> ContentKind.FAILED
-    }
-    // 退出的过渡期间 result 已经换了，退出的那一份画最后一次的
-    val lastRead = rememberLastNonNull(result as? PassportOutcome.Read)
-    val lastFailed = rememberLastNonNull(result?.takeIf { it !is PassportOutcome.Read })
-    val swap = ToolboxTheme.motion
-    AnimatedContent(targetState = kind, transitionSpec = { swap.contentSwap() }, label = "passport-content") { shown ->
-        SwapPane(ToolboxDimens.SectionGapCompact) {
-            when (shown) {
-                ContentKind.INPUT -> InputCard(state, onNumber, onBirth, onExpiry)
-                ContentKind.READ -> lastRead?.let { ReadView(it, reading = state.busy) }
-                ContentKind.FAILED -> lastFailed?.let { FailedCard(it) }
-            }
-        }
-    }
-}
-
 // ── 三项输入 ──
 
+/** 三项输入，不带标题。日期没写满或不存在时，下面展开一句。 */
 @Composable
 private fun InputCard(state: PassportUiState, onNumber: (String) -> Unit, onBirth: (String) -> Unit, onExpiry: (String) -> Unit) {
     val colors = ToolboxTheme.colors
     val typography = ToolboxTheme.typography
     val editable = !state.busy
-    ControlCard(title = stringResource(R.string.passport_input_title)) {
-        Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
-            MrzField(
-                label = stringResource(R.string.passport_field_number),
-                hint = stringResource(R.string.passport_number_hint),
-                initial = state.number,
-                transformation = NumberInput,
-                keyboardType = KeyboardType.Ascii,
-                enabled = editable,
-                onText = onNumber,
-            )
-            MrzField(
-                label = stringResource(R.string.passport_field_birth),
-                hint = stringResource(R.string.passport_date_hint),
-                initial = state.birth,
-                transformation = DateInput,
-                keyboardType = KeyboardType.Number,
-                enabled = editable,
-                onText = onBirth,
-            )
-            MrzField(
-                label = stringResource(R.string.passport_field_expiry),
-                hint = stringResource(R.string.passport_date_hint),
-                initial = state.expiry,
-                transformation = DateInput,
-                keyboardType = KeyboardType.Number,
-                enabled = editable,
-                onText = onExpiry,
-            )
-        }
-        val input = state.input
-        val (line, alert) = when (input) {
-            MrzInputCheck.Empty, is MrzInputCheck.Ok -> stringResource(R.string.passport_input_ok) to false
-            is MrzInputCheck.Problem -> {
-                val field = stringResource(fieldName(input.field))
-                when (input.kind) {
-                    MrzProblemKind.MISSING -> stringResource(R.string.passport_input_missing, field) to false
-                    MrzProblemKind.SHORT -> stringResource(R.string.passport_input_short, field) to true
-                    MrzProblemKind.NO_SUCH_DATE -> stringResource(R.string.passport_input_no_such_date, field) to true
-                }
+    val input = state.input
+    val warning = when {
+        input is MrzInputCheck.Problem && input.kind == MrzProblemKind.SHORT ->
+            stringResource(R.string.passport_input_short, stringResource(fieldName(input.field)))
+        input is MrzInputCheck.Problem && input.kind == MrzProblemKind.NO_SUCH_DATE ->
+            stringResource(R.string.passport_input_no_such_date, stringResource(fieldName(input.field)))
+        else -> null
+    }
+    // 收起的过程中画的是最后一次的那句
+    val shownWarning = rememberLastNonNull(warning)
+    ControlCard {
+        Column {
+            Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                MrzField(
+                    label = stringResource(R.string.passport_field_number),
+                    hint = stringResource(R.string.passport_number_hint),
+                    initial = state.number,
+                    transformation = NumberInput,
+                    keyboardType = KeyboardType.Ascii,
+                    enabled = editable,
+                    onText = onNumber,
+                )
+                MrzField(
+                    label = stringResource(R.string.passport_field_birth),
+                    hint = stringResource(R.string.passport_date_hint),
+                    initial = state.birth,
+                    transformation = DateInput,
+                    keyboardType = KeyboardType.Number,
+                    enabled = editable,
+                    onText = onBirth,
+                )
+                MrzField(
+                    label = stringResource(R.string.passport_field_expiry),
+                    hint = stringResource(R.string.passport_date_hint),
+                    initial = state.expiry,
+                    transformation = DateInput,
+                    keyboardType = KeyboardType.Number,
+                    enabled = editable,
+                    onText = onExpiry,
+                )
+            }
+            ExpandingBelow(visible = warning != null, gap = 12.dp) {
+                Text(
+                    shownWarning.orEmpty(),
+                    style = typography.note,
+                    color = colors.alert,
+                    modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+                )
             }
         }
-        Text(
-            line,
-            style = typography.note,
-            color = if (alert) colors.alert else colors.inkSecondary,
-            modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
-        )
     }
 }
 
@@ -432,6 +494,7 @@ private object DateInput : InputTransformation {
 
 // ── 结果 ──
 
+/** 读到的资料：姓名和照片、两排读数格、停在半路的原因、核对。 */
 @Composable
 private fun ReadView(outcome: PassportOutcome.Read, reading: Boolean) {
     val colors = ToolboxTheme.colors
@@ -439,54 +502,66 @@ private fun ReadView(outcome: PassportOutcome.Read, reading: Boolean) {
     val report = outcome.report
     val missing = stringResource(R.string.value_missing)
     val fields = report.dg1.fields
-    val rows = if (fields != null) {
-        listOf(
-            stringResource(R.string.passport_key_name) to formatName(fields.surname, fields.givenNames).ifEmpty { missing },
-            stringResource(R.string.passport_key_number) to fields.number.ifEmpty { missing },
-            stringResource(R.string.passport_key_type) to fields.documentCode.ifEmpty { missing },
-            stringResource(R.string.passport_key_issuer) to fields.issuer.ifEmpty { missing },
-            stringResource(R.string.passport_key_nationality) to fields.nationality.ifEmpty { missing },
-            stringResource(R.string.passport_key_birth) to (fields.birth?.let(::formatDate) ?: missing),
-            stringResource(R.string.passport_key_sex) to stringResource(sexName(fields.sex)),
-            stringResource(R.string.passport_key_expiry) to (fields.expiry?.let(::formatDate) ?: missing),
-        )
-    } else {
-        emptyList()
+    IdentityCard(report.photo, report.dg1)
+    if (fields != null) {
+        ReadingCardRow {
+            ReadingCard(stringResource(R.string.passport_key_issuer), fields.issuer.ifEmpty { missing }, size = ReadingCardSize.Small)
+            ReadingCard(stringResource(R.string.passport_key_nationality), fields.nationality.ifEmpty { missing }, size = ReadingCardSize.Small)
+            ReadingCard(stringResource(R.string.passport_key_sex), stringResource(sexName(fields.sex)), size = ReadingCardSize.Small, numeric = false)
+        }
+        ReadingCardRow {
+            ReadingCard(stringResource(R.string.passport_key_birth), fields.birth?.let(::formatDate) ?: missing, size = ReadingCardSize.Small)
+            ReadingCard(stringResource(R.string.passport_key_expiry), fields.expiry?.let(::formatDate) ?: missing, size = ReadingCardSize.Small)
+        }
     }
-    FieldCard(stringResource(R.string.passport_data_title), rows, top = { PhotoBlock(report.photo, report.dg1) })
     // 还在读时 stoppedAt 只是当前进度，不是停下的地方
     if (!reading) stoppedText(outcome)?.let { text ->
         ControlCard {
             Text(text, style = typography.note, color = colors.ink)
         }
     }
-    report.check?.let { CheckCard(it) }
+    report.check?.let { CheckCards(it) }
 }
 
-/** 资料卡顶上：照片（或照片为什么显示不了）；不是护照格式的机读码，原文也放在这里。 */
+/**
+ * 照片在左，姓名（机读码的拼写）在右；照片显示不了时在姓名下面写一句原因。
+ * 不是护照格式的机读码拆不出姓名，放原文。
+ */
 @Composable
-private fun PhotoBlock(photo: PhotoView, dg1: Dg1) {
+private fun IdentityCard(photo: PhotoView, dg1: Dg1) {
     val colors = ToolboxTheme.colors
     val typography = ToolboxTheme.typography
-    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        when (photo) {
-            is PhotoView.Shown -> Image(
-                bitmap = photo.image,
-                contentDescription = stringResource(R.string.passport_photo_description),
-                contentScale = ContentScale.FillWidth,
-                modifier = Modifier
-                    .width(120.dp)
-                    .clip(ToolboxTheme.shapes.card),
-            )
-            is PhotoView.Jpeg2000 -> Text(stringResource(R.string.passport_photo_jp2, photo.kilobytes), style = typography.note, color = colors.inkSecondary)
-            PhotoView.NotRead -> Text(stringResource(R.string.passport_photo_not_read), style = typography.note, color = colors.inkSecondary)
-            PhotoView.Unreadable -> Text(stringResource(R.string.passport_photo_unreadable), style = typography.note, color = colors.inkSecondary)
-        }
-        if (dg1.fields == null) {
-            Separator()
-            Text(stringResource(R.string.passport_key_mrz), style = typography.sectionLabel, color = colors.inkSecondary)
-            Text(dg1.lines.joinToString("\n"), style = typography.numericCaption, color = colors.ink)
-            Text(stringResource(R.string.passport_mrz_note), style = typography.note, color = colors.inkSecondary)
+    val fields = dg1.fields
+    ControlCard {
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically) {
+            if (photo is PhotoView.Shown) {
+                Image(
+                    bitmap = photo.image,
+                    contentDescription = stringResource(R.string.passport_photo_description),
+                    contentScale = ContentScale.FillWidth,
+                    modifier = Modifier
+                        .width(96.dp)
+                        .clip(ToolboxTheme.shapes.card),
+                )
+            }
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                if (fields != null) {
+                    Text(
+                        formatName(fields.surname, fields.givenNames).ifEmpty { stringResource(R.string.value_missing) },
+                        style = typography.cardTitle,
+                        color = colors.ink,
+                    )
+                } else {
+                    Text(dg1.lines.joinToString("\n"), style = typography.numericCaption, color = colors.ink)
+                }
+                val note = when (photo) {
+                    is PhotoView.Shown -> null
+                    is PhotoView.Jpeg2000 -> stringResource(R.string.passport_photo_jp2, photo.kilobytes)
+                    PhotoView.NotRead -> stringResource(R.string.passport_photo_not_read)
+                    PhotoView.Unreadable -> stringResource(R.string.passport_photo_unreadable)
+                }
+                if (note != null) Text(note, style = typography.label, color = colors.inkSecondary)
+            }
         }
     }
 }
@@ -513,47 +588,49 @@ private fun reasonText(reason: PassportFailure, sw: Int?): String = when (reason
     else -> stringResource(R.string.passport_reason_bad_data)
 }
 
+/** 核对：文字、照片的哈希和签名各一格，下面是签发证书；有不一致或签名无效时多一句。 */
 @Composable
-private fun CheckCard(check: PassportCheck) {
-    val colors = ToolboxTheme.colors
-    val typography = ToolboxTheme.typography
-    val missing = stringResource(R.string.value_missing)
-    val rows = listOf(
-        stringResource(R.string.passport_check_text) to hashText(check.text),
-        stringResource(R.string.passport_check_photo) to hashText(check.photo),
-        stringResource(R.string.passport_check_signature) to when (val s = check.signature) {
-            // 算法名「SHA256withRSA」只在 with 前面可断，不从字母中间折开；原名留着给验签用
-            is SignatureRow.Valid -> stringResource(R.string.passport_signature_valid, s.algorithm.replace("with", "\u200Bwith"))
-            SignatureRow.Invalid -> stringResource(R.string.passport_signature_invalid)
-            SignatureRow.Unsupported -> stringResource(R.string.passport_signature_unsupported)
-            SignatureRow.Unreadable -> stringResource(R.string.passport_signature_unreadable)
-            SignatureRow.NotRead -> stringResource(R.string.passport_not_read)
-        },
-        stringResource(R.string.passport_check_signer) to (
-            check.signer?.let { signer ->
-                signer.notAfter?.let { stringResource(R.string.passport_signer_value, signer.subject, formatDate(it)) } ?: signer.subject
-            } ?: missing
-            ),
-        stringResource(R.string.passport_check_root) to stringResource(R.string.passport_root_value),
-        stringResource(R.string.passport_check_clone) to stringResource(R.string.passport_clone_value),
-    )
-    ControlCard(title = stringResource(R.string.passport_check_title)) {
-        rows.forEachIndexed { index, (label, value) ->
-            if (index > 0) Separator()
-            FieldRow(label, value)
-        }
-        Separator()
-        Text(
-            stringResource(
-                when (check.verdict()) {
-                    Verdict.PASSED -> R.string.passport_verdict_passed
-                    Verdict.FAILED -> R.string.passport_verdict_failed
-                    Verdict.INCOMPLETE -> R.string.passport_verdict_incomplete
+private fun CheckCards(check: PassportCheck) {
+    val signature = check.signature
+    ReadingCardRow {
+        ReadingCard(stringResource(R.string.passport_check_text), hashText(check.text), size = ReadingCardSize.Small, numeric = false)
+        ReadingCard(stringResource(R.string.passport_check_photo), hashText(check.photo), size = ReadingCardSize.Small, numeric = false)
+        ReadingCard(
+            label = stringResource(R.string.passport_check_signature),
+            value = stringResource(
+                when (signature) {
+                    is SignatureRow.Valid -> R.string.passport_signature_valid
+                    SignatureRow.Invalid -> R.string.passport_signature_invalid
+                    SignatureRow.Unsupported -> R.string.passport_signature_unsupported
+                    SignatureRow.Unreadable -> R.string.passport_signature_unreadable
+                    SignatureRow.NotRead -> R.string.passport_not_read
                 },
             ),
-            style = typography.bodyStrong,
-            color = colors.ink,
+            size = ReadingCardSize.Small,
+            numeric = false,
+            // 算法名「SHA256withRSA」只在 with 前面可断，不从字母中间折开
+            caption = (signature as? SignatureRow.Valid)?.algorithm?.takeIf { it.isNotEmpty() }?.replace("with", "\u200Bwith"),
         )
+    }
+    check.signer?.let { signer ->
+        ReadingCard(
+            label = stringResource(R.string.passport_check_signer),
+            value = signer.subject,
+            modifier = Modifier.fillMaxWidth(),
+            size = ReadingCardSize.Compact,
+            numeric = false,
+            caption = signer.notAfter?.let { stringResource(R.string.passport_signer_expiry, formatDate(it)) },
+        )
+    }
+    if (check.verdict() == Verdict.FAILED) {
+        ControlCard {
+            Text(
+                stringResource(R.string.passport_verdict_failed),
+                style = ToolboxTheme.typography.note,
+                color = ToolboxTheme.colors.ink,
+                modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+            )
+        }
     }
 }
 
@@ -568,27 +645,21 @@ private fun hashText(row: HashRow): String = stringResource(
     },
 )
 
+/** 没读成的原因，放在读数区里。 */
 @Composable
-private fun FailedCard(outcome: PassportOutcome) {
-    val colors = ToolboxTheme.colors
-    val typography = ToolboxTheme.typography
-    val text = when (outcome) {
-        PassportOutcome.ConnectFailed -> stringResource(R.string.passport_failed_connect)
-        is PassportOutcome.Failed -> when (outcome.reason) {
-            PassportFailure.NO_ISODEP -> stringResource(R.string.passport_failed_no_isodep)
-            PassportFailure.NOT_PASSPORT -> stringResource(R.string.passport_failed_not_passport, outcome.sw?.let(::swHex) ?: stringResource(R.string.value_missing))
-            PassportFailure.BAC_REJECTED -> {
-                val base = stringResource(R.string.passport_failed_bac)
-                if (outcome.paceAdvertised) base + stringResource(R.string.passport_failed_pace) else base
-            }
-            PassportFailure.LOST -> stringResource(R.string.passport_failed_lost)
-            else -> stringResource(R.string.passport_failed_other, reasonText(outcome.reason, outcome.sw))
+private fun failedText(outcome: PassportOutcome): String = when (outcome) {
+    PassportOutcome.ConnectFailed -> stringResource(R.string.passport_failed_connect)
+    is PassportOutcome.Failed -> when (outcome.reason) {
+        PassportFailure.NO_ISODEP -> stringResource(R.string.passport_failed_no_isodep)
+        PassportFailure.NOT_PASSPORT -> stringResource(R.string.passport_failed_not_passport, outcome.sw?.let(::swHex) ?: stringResource(R.string.value_missing))
+        PassportFailure.BAC_REJECTED -> {
+            val base = stringResource(R.string.passport_failed_bac)
+            if (outcome.paceAdvertised) base + stringResource(R.string.passport_failed_pace) else base
         }
-        is PassportOutcome.Read -> ""
+        PassportFailure.LOST -> stringResource(R.string.passport_failed_lost)
+        else -> stringResource(R.string.passport_failed_other, reasonText(outcome.reason, outcome.sw))
     }
-    ControlCard(title = stringResource(R.string.passport_failed_title)) {
-        Text(text, style = typography.note, color = colors.ink)
-    }
+    is PassportOutcome.Read -> ""
 }
 
 // ── 预览 ──
@@ -619,6 +690,12 @@ private val previewCheck = PassportCheck(
 @Composable
 private fun PassportFillingPreview() = PassportPreviewFrame(PassportUiState(number = "L898902C", birth = "196908", expiry = "19940623"))
 
+@Preview(name = "等待护照", widthDp = 390, heightDp = 1000)
+@Composable
+private fun PassportWaitingPreview() = PassportPreviewFrame(
+    PassportUiState(number = "L898902C3", birth = "19740812", expiry = "20120415", armed = true),
+)
+
 @Preview(name = "读照片 42%", widthDp = 390, heightDp = 1100)
 @Composable
 private fun PassportReadingPhotoPreview() = PassportPreviewFrame(
@@ -629,7 +706,7 @@ private fun PassportReadingPhotoPreview() = PassportPreviewFrame(
     ),
 )
 
-@Preview(name = "读完 · JPEG 2000", widthDp = 390, heightDp = 1500)
+@Preview(name = "读完 · JPEG 2000", widthDp = 390, heightDp = 1100)
 @Composable
 private fun PassportDonePreview() = PassportPreviewFrame(
     PassportUiState(
@@ -638,7 +715,7 @@ private fun PassportDonePreview() = PassportPreviewFrame(
     ),
 )
 
-@Preview(name = "认证没通过", widthDp = 390, heightDp = 900)
+@Preview(name = "认证没通过", widthDp = 390, heightDp = 1000)
 @Composable
 private fun PassportBacRejectedPreview() = PassportPreviewFrame(
     PassportUiState(

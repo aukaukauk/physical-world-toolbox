@@ -54,6 +54,7 @@ fun finderPickRow(device: BleDevice): FinderPickRow = FinderPickRow(
  *
  * @property target 要找的设备的完整地址；null 时在选设备。
  * @property fromPicker 目标是在本页选的（返回键先回到选设备）；带地址进来的为 false。
+ * @property scanning 选设备时扫描开着（「停止扫描」按下后为 false，列表停在那一刻）；寻找时总在扫描。
  * @property feedbackOn 提示开着（「暂停提示」按下后为 false）。
  */
 data class FinderControls(
@@ -61,6 +62,7 @@ data class FinderControls(
     val fromPicker: Boolean = false,
     val feedbackOn: Boolean = true,
     val mode: FinderMode = FinderMode.BOTH,
+    val scanning: Boolean = true,
 ) {
     /** 寻找中、提示开着：要跑节拍循环。 */
     val wantsFeedback: Boolean get() = target != null && feedbackOn
@@ -70,10 +72,10 @@ data class FinderControls(
 }
 
 /** 选中一台（在本页的列表里点的）：开始找，提示打开。 */
-fun FinderControls.picked(address: String): FinderControls = copy(target = address, fromPicker = true, feedbackOn = true)
+fun FinderControls.picked(address: String): FinderControls = copy(target = address, fromPicker = true, feedbackOn = true, scanning = true)
 
 /** 回到选设备。提示开关复位：下次选中时它不用再从关翻到开。 */
-fun FinderControls.backToPick(): FinderControls = copy(target = null, fromPicker = false, feedbackOn = true)
+fun FinderControls.backToPick(): FinderControls = copy(target = null, fromPicker = false, feedbackOn = true, scanning = true)
 
 /** 暂停提示（按钮、退到后台、离开页面）。选设备时没有提示，开关不动。 */
 fun FinderControls.paused(): FinderControls = if (target == null) this else copy(feedbackOn = false)
@@ -102,7 +104,7 @@ fun FinderControls.switchedTo(address: String): FinderControls = copy(target = a
  *
  * @property present 本机有低功耗蓝牙。
  * @property scan 最近一份快照的扫描状态；还没有快照为 null。
- * @property nearby 附近一共几台（选设备时的台数）。
+ * @property scanning 选设备时扫描开着（[FinderControls.scanning]）。
  * @property rows 选设备列表（信号强的在前，带回差，最多 [FINDER_PICK_LIMIT] 行）。
  * @property target 要找的那台：地址尾、名称；选设备时为 null。
  * @property candidate 目标收不到时「可能是它换了地址」的那一台（[sameLooking]）。
@@ -114,7 +116,7 @@ data class BleFinderUiState(
     val fromPicker: Boolean = false,
     val scan: BleScanState? = null,
     val failureCode: Int? = null,
-    val nearby: Int = 0,
+    val scanning: Boolean = true,
     val rows: List<FinderPickRow> = emptyList(),
     val rowsCapped: Boolean = false,
     val target: FinderTarget? = null,
@@ -160,21 +162,25 @@ class FinderModel(initialTarget: String? = null) {
     private var tracker = FinderTracker()
     private var reading = FinderReading()
 
+    /** 停过扫描、还没有新快照：手上这一份是旧的，不拿它算信号。 */
+    private var frozen = false
+
     /** 新的一份快照（每秒一份）。 */
     fun onSnapshot(s: BleScanSnapshot) {
         snapshot = s
+        frozen = false
         pickOrder = stableSignalOrder(pickOrder, s.devices)
         target?.let { reading = tracker.onSnapshot(s, it) }
     }
 
-    /** 换了目标（或回到选设备）：从头跟；已经有快照的话马上算一次，不用等下一秒。 */
+    /** 换了目标（或回到选设备）：从头跟；已经有新的快照的话马上算一次，不用等下一秒。 */
     fun setTarget(address: String?) {
         if (address == target) return
         target = address
         tracker = FinderTracker()
         reading = FinderReading()
         val s = snapshot
-        if (address != null && s != null) reading = tracker.onSnapshot(s, address)
+        if (address != null && s != null && !frozen) reading = tracker.onSnapshot(s, address)
     }
 
     /** 权限没了：全部清掉，目标保留。 */
@@ -186,6 +192,7 @@ class FinderModel(initialTarget: String? = null) {
     }
 
     fun state(controls: FinderControls, present: Boolean, modes: List<FinderMode>): BleFinderUiState {
+        if (!controls.scanning) frozen = true
         setTarget(controls.target)
         val s = snapshot
         val devices = s?.devices.orEmpty()
@@ -194,7 +201,7 @@ class FinderModel(initialTarget: String? = null) {
             present = present,
             scan = s?.state,
             failureCode = s?.failureCode,
-            nearby = devices.size,
+            scanning = controls.scanning,
             feedbackOn = controls.feedbackOn,
             mode = controls.mode.takeIf { it in modes } ?: modes.first(),
             modes = modes,
@@ -210,9 +217,11 @@ class FinderModel(initialTarget: String? = null) {
                 rowsCapped = sorted.size > FINDER_PICK_LIMIT,
             )
         }
-        val device = reading.device
+        val heard = reading.device
+        // 还没收到过时名称先用列表里的
+        val device = heard ?: devices.firstOrNull { it.address == address }
         // 扫描刚重新开始时表是空的、各设备陆续回来，同款先回来不说明目标换了地址
-        val candidate = if (!reading.heard && !reading.resuming && device != null && s != null) sameLooking(device, s) else null
+        val candidate = if (!reading.heard && !reading.resuming && heard != null && s != null) sameLooking(heard, s) else null
         return common.copy(
             stage = FinderStage.SEEK,
             fromPicker = controls.fromPicker,
@@ -228,7 +237,7 @@ class FinderModel(initialTarget: String? = null) {
 }
 
 /**
- * 读数区左上角的状态。
+ * 现在的状态，「趋势」一格按它写。
  *
  * 扫描没在进行时说扫描的状态；收不到目标时说多久没收到（扫描刚开始、刚重新开始还没收到过时说「正在开始」）；
  * 然后是暂停；最后是远近（「就在附近」优先于趋势）。

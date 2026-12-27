@@ -3,7 +3,6 @@ package dev.toolbox.feature.wifisignal
 import dev.toolbox.core.source.wifi.WifiAccessPoint
 import dev.toolbox.core.source.wifi.WifiBand
 import dev.toolbox.core.source.wifi.WifiScanMath
-import java.util.Locale
 import kotlin.math.max
 import kotlin.math.min
 
@@ -170,9 +169,6 @@ fun channelAdvice(band: WifiBand, aps: List<WifiAccessPoint>, connectedBssid: St
     val worth = best != null && current != null && current.score - best.score >= SWITCH_MARGIN - EPSILON
     return ChannelAdvice(ordered, best, current, worth)
 }
-
-/** 拥挤度保留一位小数。 */
-fun adviceScoreText(score: Float): String = String.format(Locale.ROOT, "%.1f", score)
 
 /** 建议卡上的一句结论该说哪种。 */
 sealed interface AdviceVerdict {

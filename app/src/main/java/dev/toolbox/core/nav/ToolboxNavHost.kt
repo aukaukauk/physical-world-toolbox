@@ -34,7 +34,6 @@ import dev.toolbox.feature.btclassic.BtClassicRoute
 import dev.toolbox.feature.category.CategoryRoute
 import dev.toolbox.feature.checkup.CheckupRoute
 import dev.toolbox.feature.checkup.OnboardingRoute
-import dev.toolbox.feature.celllog.CellLogRoute
 import dev.toolbox.feature.cellsignal.CellSignalRoute
 import dev.toolbox.feature.colorgen.ColorGenRoute
 import dev.toolbox.feature.colorpick.ColorPickRoute
@@ -226,7 +225,6 @@ private fun ToolboxNavGraph(navController: NavHostController, spec: PageTransiti
         composable(Routes.BLE_SCAN) { entry -> BleScanRoute(nav = rememberNavigator(navController, entry)) }
         composable(Routes.NFC) { entry -> NfcRoute(nav = rememberNavigator(navController, entry)) }
         composable(Routes.IR_REMOTE) { entry -> IrRemoteRoute(nav = rememberNavigator(navController, entry)) }
-        composable(Routes.CELL_LOG) { entry -> CellLogRoute(nav = rememberNavigator(navController, entry)) }
         composable(Routes.BLE_FINDER) { entry -> BleFinderRoute(nav = rememberNavigator(navController, entry), address = null) }
         composable(
             Routes.BLE_FINDER_DEVICE,

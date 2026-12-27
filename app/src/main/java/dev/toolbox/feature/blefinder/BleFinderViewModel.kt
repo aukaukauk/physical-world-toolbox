@@ -23,6 +23,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flow
@@ -88,7 +89,10 @@ class BleFinderViewModel(
         releaseSound()
     }
 
-    /** 回到选设备（只在目标是本页选的时候由返回键触发）。 */
+    /** 选设备时停止、重新开始扫描。 */
+    fun toggleScanning() = controls.update { it.copy(scanning = !it.scanning) }
+
+    /** 回到选设备（「换一台」，目标是本页选的时候还有返回键）。 */
     fun backToPick() = controls.update { it.backToPick() }
 
     /** 改找「可能是它换了地址」的那一台。 */
@@ -124,17 +128,19 @@ class BleFinderViewModel(
         data object Reset : Input
     }
 
-    private fun scanInputs(source: BluetoothScanSource): Flow<Input> = active.flatMapLatest { on ->
-        if (!on) {
-            flowOf<Input>(Input.Reset)
-        } else {
-            flow<Input> {
-                // 数据源会先重放上一份快照，太旧的（别的页面很久以前留下的）不要
-                val since = SystemClock.elapsedRealtimeNanos()
-                source.readings.filter { freshSnapshot(it.timestampNanos, since) }.collect { emit(Input.Snapshot(it)) }
+    private fun scanInputs(source: BluetoothScanSource): Flow<Input> =
+        combine(active, controls.map { it.scanning }.distinctUntilChanged(), ::Pair).flatMapLatest { (on, scanning) ->
+            when {
+                !on -> flowOf<Input>(Input.Reset)
+                // 停下：不订阅（扫描停止），也不清空，列表停在最后一份
+                !scanning -> emptyFlow()
+                else -> flow<Input> {
+                    // 数据源会先重放上一份快照，太旧的（别的页面很久以前留下的）不要
+                    val since = SystemClock.elapsedRealtimeNanos()
+                    source.readings.filter { freshSnapshot(it.timestampNanos, since) }.collect { emit(Input.Snapshot(it)) }
+                }
             }
         }
-    }
 
     /** 上一次交给 [model] 的操作。只在合并后的那条流里读写。 */
     private var applied = controls.value

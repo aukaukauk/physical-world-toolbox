@@ -9,7 +9,6 @@ import android.nfc.NfcAdapter
 import android.provider.Settings
 import androidx.activity.compose.LocalActivity
 import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -44,7 +43,6 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
@@ -62,6 +60,7 @@ import dev.toolbox.core.nfc.hce.HceController
 import dev.toolbox.feature.nfc.TagRing
 import dev.toolbox.ui.color
 import dev.toolbox.ui.components.ControlCard
+import dev.toolbox.ui.components.ExpandingBelow
 import dev.toolbox.ui.components.InfoSheet
 import dev.toolbox.ui.components.InfoSheetRow
 import dev.toolbox.ui.components.InstrumentPanel
@@ -69,11 +68,11 @@ import dev.toolbox.ui.components.KeepScreenOn
 import dev.toolbox.ui.components.NoteBar
 import dev.toolbox.ui.components.NoteTone
 import dev.toolbox.ui.components.OptionGroup
+import dev.toolbox.ui.components.PanelSwap
 import dev.toolbox.ui.components.PrimaryActionButton
 import dev.toolbox.ui.components.ReadingCard
 import dev.toolbox.ui.components.ReadingCardRow
 import dev.toolbox.ui.components.ReadingCardSize
-import dev.toolbox.ui.components.StatusChip
 import dev.toolbox.ui.components.ToolActionRow
 import dev.toolbox.ui.components.ToolScaffold
 import dev.toolbox.ui.haptics.ToggleHaptic
@@ -169,7 +168,7 @@ fun TagEmuRoute(nav: AppNavigator) {
     )
 }
 
-/** 标签模拟页（无状态）：分类色读数区（状态、贴卡圆环、提示）+ 三格读数 + 内容卡片 + 限制说明 + 底部主按钮。 */
+/** 标签模拟页（无状态）：分类色读数区（贴卡圆环）+ 三格读数 + 内容卡片 + 底部主按钮。 */
 @Composable
 fun TagEmuScreen(
     state: TagEmuUiState,
@@ -185,7 +184,6 @@ fun TagEmuScreen(
     var showInfo by rememberSaveable { mutableStateOf(false) }
     val category = Category.WIRELESS.color
     val colors = ToolboxTheme.colors
-    val typography = ToolboxTheme.typography
     val ready = availability == EmuAvailability.READY
     // 触感跟着用户自己的开关走；NFC 在快捷设置里关掉时只是不再常亮
     ToggleHaptic(state.emulating, origin = "tagemu")
@@ -232,45 +230,40 @@ fun TagEmuScreen(
                 rows = listOf(
                     InfoSheetRow(stringResource(R.string.ui_info_does), stringResource(R.string.tagemu_info_does)),
                     InfoSheetRow(stringResource(R.string.ui_info_range), stringResource(R.string.tagemu_info_range)),
+                    InfoSheetRow(stringResource(R.string.ui_note_usage), stringResource(R.string.tagemu_info_usage)),
                     InfoSheetRow(stringResource(R.string.ui_info_caution), stringResource(R.string.tagemu_info_caution)),
                     InfoSheetRow(stringResource(R.string.ui_info_failure), stringResource(R.string.tagemu_info_failure)),
                 ),
             )
         },
     ) {
-        if (!ready) {
-            InstrumentPanel(containerColor = category.container, verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                val (chip, text) = when (availability) {
-                    EmuAvailability.NO_NFC -> R.string.tagemu_status_unsupported to R.string.tagemu_unsupported_text
-                    EmuAvailability.NO_HCE -> R.string.tagemu_status_no_hce to R.string.tagemu_no_hce_text
-                    else -> R.string.tagemu_status_disabled to R.string.tagemu_disabled_text
+        // 本机没有 NFC、不支持卡模拟、NFC 没开和读数区在同一个位置切换
+        Column {
+            PanelSwap(target = availability, key = { it }, label = "tagemu-panel") { shown ->
+                InstrumentPanel(containerColor = category.container) {
+                    when (shown) {
+                        // 圆环在模拟中轻轻起伏，停着就是没在模拟
+                        EmuAvailability.READY -> TagRing(waiting = state.emulating, modifier = Modifier.align(Alignment.CenterHorizontally))
+                        else -> Text(
+                            stringResource(
+                                when (shown) {
+                                    EmuAvailability.NO_NFC -> R.string.tagemu_status_unsupported
+                                    EmuAvailability.NO_HCE -> R.string.tagemu_status_no_hce
+                                    else -> R.string.tagemu_status_disabled
+                                },
+                            ),
+                            style = ToolboxTheme.typography.cardTitle,
+                            color = colors.ink,
+                        )
+                    }
                 }
-                StatusChip(stringResource(chip))
-                Text(stringResource(text), style = typography.bodyStrong, color = colors.ink)
             }
-            NoteBar(text = stringResource(R.string.tagemu_limit), label = stringResource(R.string.ui_note_limit))
-            return@ToolScaffold
+            // 没能设成前台首选：别的标签模拟应用可能抢答，在读数区下面展开
+            ExpandingBelow(visible = ready && state.emulating && state.preferred == false, gap = ToolboxDimens.SectionGapCompact) {
+                NoteBar(text = stringResource(R.string.tagemu_status_not_preferred), tone = NoteTone.Caution)
+            }
         }
-
-        InstrumentPanel(containerColor = category.container, verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            StatusChip(
-                stringResource(
-                    when {
-                        !state.emulating -> R.string.tagemu_status_idle
-                        state.preferred == false -> R.string.tagemu_status_not_preferred
-                        else -> R.string.tagemu_status_emulating
-                    },
-                ),
-            )
-            TagRing(waiting = state.emulating, modifier = Modifier.align(Alignment.CenterHorizontally))
-            Text(
-                stringResource(if (state.emulating) R.string.tagemu_hint_emulating else R.string.tagemu_hint_idle),
-                style = typography.secondaryButton,
-                color = colors.ink,
-                textAlign = TextAlign.Center,
-                modifier = Modifier.fillMaxWidth(),
-            )
-        }
+        if (!ready) return@ToolScaffold
 
         val missing = stringResource(R.string.value_missing)
         val kinds = stringArrayResource(R.array.tagemu_kinds)
@@ -285,16 +278,20 @@ fun TagEmuScreen(
             ReadingCard(stringResource(R.string.tagemu_type), kinds[state.kind.ordinal], size = ReadingCardSize.Small, numeric = false)
         }
 
-        ContentCard(state, kinds.toList(), onSelectKind, onInput, onSecurity)
-        NoteBar(text = stringResource(R.string.tagemu_limit), label = stringResource(R.string.ui_note_limit))
-        // 选了「无密码」时发出去的密码是空的，不提醒
-        if (state.kind == EmuKind.WIFI && state.inputs.security == WifiSecurity.WPA2) {
-            NoteBar(text = stringResource(R.string.tagemu_wifi_caution), label = stringResource(R.string.ui_note_caution), tone = NoteTone.Caution)
+        Column {
+            ContentCard(state, kinds.toList(), onSelectKind, onInput, onSecurity)
+            // 选了「无密码」时发出去的密码是空的，不提醒
+            ExpandingBelow(
+                visible = state.kind == EmuKind.WIFI && state.inputs.security == WifiSecurity.WPA2,
+                gap = ToolboxDimens.SectionGapCompact,
+            ) {
+                NoteBar(text = stringResource(R.string.tagemu_wifi_caution), tone = NoteTone.Caution)
+            }
         }
     }
 }
 
-/** 「要模拟的内容」：种类、对应的输入框、一行校验结果。 */
+/** 要模拟的内容：种类、对应的输入框；内容不合法时多一行原因，网址多一行补全后的写法。输入框里的占位字就是它的名字。 */
 @Composable
 private fun ContentCard(
     state: TagEmuUiState,
@@ -306,7 +303,7 @@ private fun ContentCard(
     val colors = ToolboxTheme.colors
     val typography = ToolboxTheme.typography
     val inputs = state.inputs
-    ControlCard(title = stringResource(R.string.tagemu_content_title)) {
+    ControlCard(description = stringResource(R.string.tagemu_content_title)) {
         OptionGroup(
             labels = kinds,
             selectedIndex = state.kind.ordinal,
@@ -317,14 +314,14 @@ private fun ContentCard(
         key(state.kind) {
             when (state.kind) {
                 EmuKind.URI -> EmuField(
-                    label = stringResource(R.string.tagemu_field_uri),
+                    name = stringResource(R.string.tagemu_field_uri),
                     hint = stringResource(R.string.tagemu_field_uri_hint),
                     initial = inputs.uri,
                     keyboardType = KeyboardType.Uri,
                     onText = { onInput(EmuInput.URI, it) },
                 )
                 EmuKind.TEXT -> EmuField(
-                    label = stringResource(R.string.tagemu_field_text),
+                    name = stringResource(R.string.tagemu_field_text),
                     hint = stringResource(R.string.tagemu_field_text_hint),
                     initial = inputs.text,
                     keyboardType = KeyboardType.Text,
@@ -334,24 +331,24 @@ private fun ContentCard(
                 )
                 EmuKind.WIFI -> {
                     EmuField(
-                        label = stringResource(R.string.tagemu_field_ssid),
-                        hint = stringResource(R.string.tagemu_field_ssid_hint),
+                        name = stringResource(R.string.tagemu_field_ssid),
+                        hint = stringResource(R.string.tagemu_field_ssid),
                         initial = inputs.ssid,
                         keyboardType = KeyboardType.Text,
                         onText = { onInput(EmuInput.SSID, it) },
                     )
-                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Text(stringResource(R.string.tagemu_field_security), style = typography.bodyStrong, color = colors.ink)
-                        OptionGroup(
-                            labels = stringArrayResource(R.array.tagemu_security).toList(),
-                            selectedIndex = inputs.security.ordinal,
-                            onSelect = { onSecurity(WifiSecurity.entries[it]) },
-                            modifier = Modifier.fillMaxWidth(),
-                        )
-                    }
+                    val security = stringResource(R.string.tagemu_field_security)
+                    OptionGroup(
+                        labels = stringArrayResource(R.array.tagemu_security).toList(),
+                        selectedIndex = inputs.security.ordinal,
+                        onSelect = { onSecurity(WifiSecurity.entries[it]) },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .semantics { contentDescription = security },
+                    )
                     if (inputs.security == WifiSecurity.WPA2) {
                         EmuField(
-                            label = stringResource(R.string.tagemu_field_password),
+                            name = stringResource(R.string.tagemu_field_password),
                             hint = stringResource(R.string.tagemu_field_password_hint),
                             initial = inputs.password,
                             keyboardType = KeyboardType.Password,
@@ -359,26 +356,25 @@ private fun ContentCard(
                             onText = { onInput(EmuInput.PASSWORD, it) },
                         )
                     }
-                    Text(stringResource(R.string.tagemu_wifi_wpa3), style = typography.note, color = colors.inkSecondary)
                 }
                 EmuKind.CONTACT -> {
                     EmuField(
-                        label = stringResource(R.string.tagemu_field_name),
-                        hint = stringResource(R.string.tagemu_field_name_hint),
+                        name = stringResource(R.string.tagemu_field_name),
+                        hint = stringResource(R.string.tagemu_field_name),
                         initial = inputs.name,
                         keyboardType = KeyboardType.Text,
                         onText = { onInput(EmuInput.NAME, it) },
                     )
                     EmuField(
-                        label = stringResource(R.string.tagemu_field_phone),
-                        hint = stringResource(R.string.tagemu_field_contact_hint),
+                        name = stringResource(R.string.tagemu_field_phone),
+                        hint = stringResource(R.string.tagemu_field_phone),
                         initial = inputs.phone,
                         keyboardType = KeyboardType.Phone,
                         onText = { onInput(EmuInput.PHONE, it) },
                     )
                     EmuField(
-                        label = stringResource(R.string.tagemu_field_email),
-                        hint = stringResource(R.string.tagemu_field_contact_hint),
+                        name = stringResource(R.string.tagemu_field_email),
+                        hint = stringResource(R.string.tagemu_field_email),
                         initial = inputs.email,
                         keyboardType = KeyboardType.Email,
                         onText = { onInput(EmuInput.EMAIL, it) },
@@ -386,21 +382,20 @@ private fun ContentCard(
                 }
             }
         }
+        // 还没填、填好了都不多写一行：大小在上面的读数卡里，按钮能不能点就是能不能开始
         val draft = state.draft
-        Text(
-            draftText(draft, state.emulating),
-            style = typography.note,
-            color = if (draft is EmuDraft.Invalid) colors.alert else colors.inkSecondary,
-        )
+        val line = draftText(draft)
+        if (line != null) {
+            Text(line, style = typography.note, color = if (draft is EmuDraft.Invalid) colors.alert else colors.inkSecondary)
+        }
     }
 }
 
-/** 校验那一行。模拟中不再写「可以开始」，只说要发出多少字节。 */
+/** 内容卡片最后一行：不合法时的原因，或者网址补全后的写法；别的情况没有这一行。 */
 @Composable
-private fun draftText(draft: EmuDraft, emulating: Boolean): String = when (draft) {
-    EmuDraft.Empty -> stringResource(R.string.tagemu_draft_empty)
+private fun draftText(draft: EmuDraft): String? = when (draft) {
+    EmuDraft.Empty -> null
     is EmuDraft.Ready -> draft.summary?.let { stringResource(R.string.tagemu_draft_uri, it) }
-        ?: stringResource(if (emulating) R.string.tagemu_draft_sending else R.string.tagemu_draft_ready, draft.sizeBytes)
     is EmuDraft.Invalid -> stringResource(
         when (draft.problem) {
             EmuProblem.BAD_URI -> R.string.tagemu_problem_bad_uri
@@ -416,13 +411,14 @@ private fun draftText(draft: EmuDraft, emulating: Boolean): String = when (draft
 }
 
 /**
- * 一个输入框：标题在上、浅灰底、自绘占位字。值经 [onText] 推给 ViewModel。
+ * 一个输入框：浅灰底、自绘占位字，没有标题。[name] 是这一格填什么，只念给读屏；[hint] 是空着时的占位字。
+ * 值经 [onText] 推给 ViewModel。
  *
  * [secret] 为真时（Wi-Fi 密码）输入框的内容不进页面保存状态：系统回收进程时不落盘，回来是空的。
  */
 @Composable
 private fun EmuField(
-    label: String,
+    name: String,
     hint: String,
     initial: String,
     keyboardType: KeyboardType,
@@ -439,34 +435,31 @@ private fun EmuField(
     LaunchedEffect(field) {
         snapshotFlow { field.text.toString() }.collect { update(it) }
     }
-    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        Text(label, style = typography.bodyStrong, color = colors.ink)
-        Box(
-            Modifier
-                .fillMaxWidth()
-                .clip(ToolboxTheme.shapes.card)
-                .background(colors.track)
-                .padding(horizontal = 16.dp, vertical = 14.dp),
-        ) {
-            if (field.text.isEmpty()) {
-                Text(hint, style = typography.cardTitle, color = colors.inkSecondary)
-            }
-            BasicTextField(
-                state = field,
-                textStyle = typography.cardTitle.copy(color = colors.ink),
-                lineLimits = if (multiLine) TextFieldLineLimits.MultiLine(maxHeightInLines = 6) else TextFieldLineLimits.SingleLine,
-                cursorBrush = SolidColor(colors.ink),
-                keyboardOptions = KeyboardOptions(
-                    autoCorrectEnabled = autoCorrect,
-                    keyboardType = keyboardType,
-                    imeAction = if (multiLine) ImeAction.Default else ImeAction.Done,
-                ),
-                onKeyboardAction = if (multiLine) null else KeyboardActionHandler { focus.clearFocus() },
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .semantics { contentDescription = label },
-            )
+    Box(
+        Modifier
+            .fillMaxWidth()
+            .clip(ToolboxTheme.shapes.card)
+            .background(colors.track)
+            .padding(horizontal = 16.dp, vertical = 14.dp),
+    ) {
+        if (field.text.isEmpty()) {
+            Text(hint, style = typography.cardTitle, color = colors.inkSecondary)
         }
+        BasicTextField(
+            state = field,
+            textStyle = typography.cardTitle.copy(color = colors.ink),
+            lineLimits = if (multiLine) TextFieldLineLimits.MultiLine(maxHeightInLines = 6) else TextFieldLineLimits.SingleLine,
+            cursorBrush = SolidColor(colors.ink),
+            keyboardOptions = KeyboardOptions(
+                autoCorrectEnabled = autoCorrect,
+                keyboardType = keyboardType,
+                imeAction = if (multiLine) ImeAction.Default else ImeAction.Done,
+            ),
+            onKeyboardAction = if (multiLine) null else KeyboardActionHandler { focus.clearFocus() },
+            modifier = Modifier
+                .fillMaxWidth()
+                .semantics { contentDescription = name },
+        )
     }
 }
 
@@ -490,6 +483,15 @@ private fun TagEmuIdlePreview() = TagEmuPreviewFrame(previewState(EmuKind.URI, E
 @Composable
 private fun TagEmuEmulatingPreview() =
     TagEmuPreviewFrame(previewState(EmuKind.URI, EmuInputs(uri = "example.com"), emulating = true, reads = 2))
+
+@Preview(name = "模拟中 · 没设成首选", widthDp = 390, heightDp = 1100)
+@Composable
+private fun TagEmuNotPreferredPreview() =
+    TagEmuPreviewFrame(previewState(EmuKind.TEXT, EmuInputs(text = "会议室 3 号门"), emulating = true).copy(preferred = false))
+
+@Preview(name = "名片 · 没填全", widthDp = 390, heightDp = 1100)
+@Composable
+private fun TagEmuContactPreview() = TagEmuPreviewFrame(previewState(EmuKind.CONTACT, EmuInputs(name = "张三")))
 
 @Preview(name = "Wi-Fi · 360 dp 大字", widthDp = 360, heightDp = 1500, fontScale = 1.3f)
 @Composable

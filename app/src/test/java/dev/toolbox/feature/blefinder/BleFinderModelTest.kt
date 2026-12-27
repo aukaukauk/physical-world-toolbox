@@ -39,7 +39,6 @@ class BleFinderModelTest {
         val pick = model.state(controls, present = true, modes = modes)
         assertEquals(FinderStage.PICK, pick.stage)
         assertEquals(listOf("AA", "BB"), pick.rows.map { it.address })
-        assertEquals(2, pick.nearby)
         assertEquals("Band", pick.rows.first().name)
 
         controls = controls.picked("AA")
@@ -58,6 +57,29 @@ class BleFinderModelTest {
         assertEquals(FinderStage.PICK, back.stage)
         assertFalse(back.fromPicker)
         assertEquals(2, back.rows.size)
+    }
+
+    @Test
+    fun `a stopped scan keeps the list and a pick waits for a new snapshot`() {
+        val model = FinderModel()
+        model.onSnapshot(snapshot(sec, device("AA", -60f, sec, "Band")))
+        val stopped = FinderControls(scanning = false)
+        val pick = model.state(stopped, present = true, modes = modes)
+        assertFalse(pick.scanning)
+        assertEquals(1, pick.rows.size)
+
+        // 手上的快照是停下以前的，不拿它提示；名称先用列表里的
+        val controls = stopped.picked("AA")
+        assertTrue(controls.scanning)
+        val seek = model.state(controls, present = true, modes = modes)
+        assertFalse(seek.reading.heard)
+        assertNull(seek.reading.intervalMillis)
+        assertNull(seek.candidate)
+        assertEquals("Band", seek.target?.name)
+
+        model.onSnapshot(snapshot(90 * sec, device("AA", -70f, 90 * sec, "Band")))
+        assertTrue(model.state(controls, present = true, modes = modes).reading.heard)
+        assertTrue(stopped.backToPick().scanning)
     }
 
     @Test
@@ -125,7 +147,6 @@ class BleFinderModelTest {
         val state = model.state(FinderControls(), true, modes)
         assertEquals(FINDER_PICK_LIMIT, state.rows.size)
         assertTrue(state.rowsCapped)
-        assertEquals(FINDER_PICK_LIMIT + 5, state.nearby)
     }
 
     @Test

@@ -4,6 +4,7 @@ import android.annotation.SuppressLint
 import android.bluetooth.BluetoothAdapter
 import android.content.ActivityNotFoundException
 import android.content.Intent
+import androidx.annotation.StringRes
 import androidx.activity.compose.ManagedActivityResultLauncher
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.ActivityResult
@@ -77,8 +78,8 @@ import dev.toolbox.core.permission.PermissionUiState
 import dev.toolbox.core.permission.rememberPermissionGate
 import dev.toolbox.core.source.bluetooth.macTail
 import dev.toolbox.ui.color
-import dev.toolbox.ui.components.ChipTone
 import dev.toolbox.ui.components.ControlCard
+import dev.toolbox.ui.components.FollowedBy
 import dev.toolbox.ui.components.InfoSheet
 import dev.toolbox.ui.components.InfoSheetRow
 import dev.toolbox.ui.components.InstrumentPanel
@@ -86,6 +87,7 @@ import dev.toolbox.ui.components.InstrumentStage
 import dev.toolbox.ui.components.KeepScreenOn
 import dev.toolbox.ui.components.NoteBar
 import dev.toolbox.ui.components.NoteTone
+import dev.toolbox.ui.components.NumericText
 import dev.toolbox.ui.components.OptionGroup
 import dev.toolbox.ui.components.PanelSwap
 import dev.toolbox.ui.components.PrimaryActionButton
@@ -94,7 +96,6 @@ import dev.toolbox.ui.components.ReadingCardRow
 import dev.toolbox.ui.components.ReadingCardSize
 import dev.toolbox.ui.components.SegmentedToggle
 import dev.toolbox.ui.components.SmallPillButton
-import dev.toolbox.ui.components.StatusChip
 import dev.toolbox.ui.components.SwapPane
 import dev.toolbox.ui.components.ToolActionRow
 import dev.toolbox.ui.components.ToolScaffold
@@ -207,8 +208,8 @@ class HidActions(
 )
 
 /**
- * 蓝牙键鼠页面（无状态）：分类色读数区（状态、一行提示、页签）；等主机时列出配对过的设备；连上以后按页签换按键区；最后是注意和限制。
- * 本机不支持、没权限、蓝牙关着时，读数区的位置换成说明。
+ * 蓝牙键鼠页面（无状态）：分类色读数区只有一行现在的状态（连到了谁）；等主机时列出配对过的设备；连上以后是四个页签和按键区。
+ * 本机不支持、没权限、蓝牙关着时，读数区的位置换成说明；没能开始的原因在读数区下面展开。用法、注意、限制都在说明卡里。
  *
  * @param permissionReady 权限闸门放行了（Android 11 及以下没有运行时权限，恒为真）。
  */
@@ -267,30 +268,46 @@ fun HidScreen(
                 closeContentDescription = stringResource(R.string.hid_close_info),
                 rows = listOf(
                     InfoSheetRow(stringResource(R.string.ui_info_does), stringResource(R.string.hid_info_does)),
+                    InfoSheetRow(stringResource(R.string.ui_note_usage), stringResource(R.string.hid_info_usage)),
                     InfoSheetRow(stringResource(R.string.ui_info_range), stringResource(R.string.hid_info_range)),
                     InfoSheetRow(stringResource(R.string.ui_info_caution), stringResource(R.string.hid_info_caution)),
                     InfoSheetRow(stringResource(R.string.ui_info_failure), stringResource(R.string.hid_info_failure)),
+                    InfoSheetRow(stringResource(R.string.ui_note_limit), stringResource(R.string.hid_limit)),
                 ),
             )
         },
     ) {
-        // 只按种类换；带着当时的数据，退场的那一份照旧画退场前的样子
-        PanelSwap(target = PanelTarget(panel, permission, state), key = { it.kind }) { shown ->
-            when (shown.kind) {
-                HidPanel.UNSUPPORTED -> MessagePanel(R.string.hid_chip_unsupported, R.string.hid_unsupported_text)
-                HidPanel.PROMPT -> PermissionPrompt(
-                    state = shown.permission,
-                    rationale = stringResource(R.string.hid_rationale),
-                    onAction = actions.onPermissionAction,
-                    containerColor = category.container,
-                )
-                HidPanel.BLUETOOTH_OFF -> MessagePanel(R.string.hid_chip_bluetooth_off, R.string.hid_bluetooth_off_text)
-                HidPanel.MAIN -> MainPanel(shown.state, actions.onSelectTab)
-            }
-        }
+        FollowedBy(
+            // 没能开始：读数区下面展开一条深色提示写明原因；平时读数区外不放说明文字
+            value = failureText(state).takeIf { panel == HidPanel.MAIN },
+            gap = ToolboxDimens.SectionGapCompact,
+            above = {
+                // 只按种类换；带着当时的数据，退场的那一份照旧画退场前的样子
+                PanelSwap(target = PanelTarget(panel, permission, state), key = { it.kind }) { shown ->
+                    when (shown.kind) {
+                        HidPanel.UNSUPPORTED -> MessagePanel(R.string.hid_unsupported_text)
+                        HidPanel.PROMPT -> PermissionPrompt(
+                            state = shown.permission,
+                            rationale = stringResource(R.string.hid_rationale),
+                            onAction = actions.onPermissionAction,
+                            containerColor = category.container,
+                        )
+                        // 蓝牙关着：底栏换成「打开蓝牙设置」
+                        HidPanel.BLUETOOTH_OFF -> MessagePanel(R.string.hid_bluetooth_off_text)
+                        HidPanel.MAIN -> MainPanel(shown.state)
+                    }
+                }
+            },
+            below = { NoteBar(text = it, tone = NoteTone.Caution) },
+        )
         if (panel == HidPanel.MAIN) {
             if (state.showHosts) HostsCard(state, actions)
             if (state.link.connected) {
+                SegmentedToggle(
+                    labels = stringArrayResource(R.array.hid_tabs).toList(),
+                    selectedIndex = state.tab.ordinal,
+                    onSelect = { actions.onSelectTab(HidTab.entries[it]) },
+                )
                 // 切页签：旧的按键区淡出、新的淡入，高度跟着过渡
                 val motion = ToolboxTheme.motion
                 AnimatedContent(targetState = state.tab, transitionSpec = { motion.contentSwap() }, label = "hid-tab") { tab ->
@@ -305,133 +322,96 @@ fun HidScreen(
                 }
             }
         }
-        if (panel == HidPanel.MAIN || panel == HidPanel.PROMPT) {
-            NoteBar(
-                text = stringResource(R.string.hid_caution),
-                label = stringResource(R.string.ui_note_caution),
-                tone = NoteTone.Caution,
-            )
-        }
-        NoteBar(text = stringResource(R.string.hid_limit), label = stringResource(R.string.ui_note_limit))
     }
 }
 
 /** 主读数区换内容时带上画这一份要用的数据。 */
 private data class PanelTarget(val kind: HidPanel, val permission: PermissionUiState, val state: HidUiState)
 
-/** 不能用时代替读数区：状态标签 + 一句原因（照 NFC 页的写法）。 */
+/** 不能用时代替读数区的一句原因。 */
 @Composable
-private fun MessagePanel(chip: Int, text: Int) {
-    InstrumentPanel(containerColor = Category.WIRELESS.color.container, verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        StatusChip(stringResource(chip))
-        Text(stringResource(text), style = ToolboxTheme.typography.bodyStrong, color = ToolboxTheme.colors.ink)
+private fun MessagePanel(@StringRes text: Int) {
+    InstrumentPanel(containerColor = Category.WIRELESS.color.container) {
+        Text(stringResource(text), style = ToolboxTheme.typography.cardTitle, color = ToolboxTheme.colors.ink)
     }
 }
 
-/** 分类色主读数区：状态、一行提示、四个页签。 */
+/** 分类色主读数区：一行现在的状态——没开始、等主机（带本机的蓝牙名）、连到了谁。状态变了读屏念出来。 */
 @Composable
-private fun MainPanel(state: HidUiState, onSelectTab: (HidTab) -> Unit) {
-    val category = Category.WIRELESS.color
-    val colors = ToolboxTheme.colors
-    val typography = ToolboxTheme.typography
-    InstrumentPanel(containerColor = category.container, verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        val chip = hidChip(state.link)
-        StatusChip(stringResource(chipText(chip)), tone = if (chip == HidChip.FAILED) ChipTone.Alert else ChipTone.Ink)
+private fun MainPanel(state: HidUiState) {
+    InstrumentPanel(containerColor = Category.WIRELESS.color.container) {
         Text(
-            hintText(state),
-            style = typography.secondaryButton,
-            color = colors.ink,
-            textAlign = TextAlign.Center,
+            stateText(state),
+            style = ToolboxTheme.typography.cardTitle,
+            color = ToolboxTheme.colors.ink,
             modifier = Modifier
                 .fillMaxWidth()
                 .semantics { liveRegion = LiveRegionMode.Polite },
         )
-        SegmentedToggle(
-            labels = stringArrayResource(R.array.hid_tabs).toList(),
-            selectedIndex = state.tab.ordinal,
-            onSelect = { onSelectTab(HidTab.entries[it]) },
-        )
     }
-}
-
-private fun chipText(chip: HidChip): Int = when (chip) {
-    HidChip.IDLE -> R.string.hid_chip_idle
-    HidChip.REGISTERING -> R.string.hid_chip_registering
-    HidChip.WAITING -> R.string.hid_chip_waiting
-    HidChip.CONNECTING -> R.string.hid_chip_connecting
-    HidChip.CONNECTED -> R.string.hid_chip_connected
-    HidChip.FAILED -> R.string.hid_chip_failed
 }
 
 @Composable
-private fun hintText(state: HidUiState): String {
+private fun stateText(state: HidUiState): String {
     val link = state.link
     val host = link.hostName ?: link.hostAddress?.let { stringResource(R.string.hid_address_tail, macTail(it)) }
     return when (hidHint(link)) {
-        HidHint.IDLE -> stringResource(R.string.hid_hint_idle)
-        HidHint.REGISTERING -> stringResource(R.string.hid_hint_registering)
-        HidHint.WAITING -> state.bluetoothName?.let { stringResource(R.string.hid_hint_waiting, it) }
-            ?: stringResource(R.string.hid_hint_waiting_unnamed)
-        HidHint.CONNECTING -> host?.let { stringResource(R.string.hid_hint_connecting, it) }
-            ?: stringResource(R.string.hid_hint_connecting_unnamed)
-        HidHint.CONNECTED -> host?.let { stringResource(R.string.hid_hint_connected, it) }
-            ?: stringResource(R.string.hid_hint_connected_unnamed)
-        HidHint.FAILED_BUSY -> stringResource(R.string.hid_failed_busy)
-        HidHint.FAILED_TIMEOUT -> stringResource(R.string.hid_failed_timeout)
+        HidHint.IDLE -> stringResource(R.string.hid_state_idle)
+        HidHint.REGISTERING -> stringResource(R.string.hid_state_registering)
+        HidHint.WAITING -> state.bluetoothName?.let { stringResource(R.string.hid_state_waiting, it) }
+            ?: stringResource(R.string.hid_state_waiting_unnamed)
+        HidHint.CONNECTING -> host?.let { stringResource(R.string.hid_state_connecting, it) }
+            ?: stringResource(R.string.hid_state_connecting_unnamed)
+        HidHint.CONNECTED -> host?.let { stringResource(R.string.hid_state_connected, it) }
+            ?: stringResource(R.string.hid_state_connected_unnamed)
+        HidHint.FAILED_BUSY, HidHint.FAILED_TIMEOUT -> stringResource(R.string.hid_state_failed)
     }
+}
+
+/** 读数区下面那条提示的文字：没能开始的原因。其余时候没有。 */
+@Composable
+private fun failureText(state: HidUiState): String? = when (hidHint(state.link)) {
+    HidHint.FAILED_BUSY -> stringResource(R.string.hid_failed_busy)
+    HidHint.FAILED_TIMEOUT -> stringResource(R.string.hid_failed_timeout)
+    else -> null
 }
 
 // ── 连到哪台设备 ──
 
+/** 配对过的设备（不写标题，没有时不列），下面是「让新设备搜到本机」；能被搜到期间按钮上的字换成「现在能被搜到」。 */
 @Composable
 private fun HostsCard(state: HidUiState, actions: HidActions) {
-    val colors = ToolboxTheme.colors
-    val typography = ToolboxTheme.typography
-    ControlCard(
-        title = stringResource(R.string.hid_hosts_title),
-        trailing = { SmallPillButton(stringResource(R.string.hid_discoverable), actions.onRequestDiscoverable) },
-    ) {
-        Text(stringResource(R.string.hid_hosts_note), style = typography.note, color = colors.inkSecondary)
-        when (state.discoverable) {
-            Discoverable.NONE -> Unit
-            Discoverable.ON -> Text(
-                stringResource(R.string.hid_discoverable_on),
-                style = typography.note,
-                color = colors.ink,
-                modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
-            )
-            Discoverable.REFUSED -> Text(
-                stringResource(R.string.hid_discoverable_refused),
-                style = typography.note,
-                color = colors.ink,
-                modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
-            )
-        }
+    ControlCard(description = stringResource(R.string.hid_hosts_title)) {
         val hosts = state.shownHosts
-        if (hosts.isEmpty()) {
-            Text(stringResource(R.string.hid_hosts_empty), style = typography.note, color = colors.inkSecondary)
-        } else {
+        if (hosts.isNotEmpty()) {
             Column {
                 val connecting = state.link.hostAddress.takeIf { state.phase == HidPhase.CONNECTING }
-                hosts.forEach { host ->
+                hosts.forEachIndexed { index, host ->
                     key(host.address) {
                         HostRow(
                             host,
                             connecting = host.address == connecting,
                             // 正在连时点别的行没有作用，不给点
                             enabled = state.phase == HidPhase.WAITING_HOST,
+                            separated = index > 0,
                             onClick = { actions.onConnect(host) },
                         )
                     }
                 }
             }
         }
+        SmallPillButton(
+            text = stringResource(if (state.discoverable == Discoverable.ON) R.string.hid_discoverable_on else R.string.hid_discoverable),
+            onClick = actions.onRequestDiscoverable,
+            modifier = Modifier.align(Alignment.End),
+            containerColor = ToolboxTheme.colors.track,
+        )
     }
 }
 
 /** 一台配对过的设备：名称、地址末两段；点一下连它（照蓝牙扫描页的设备行）。 */
 @Composable
-private fun HostRow(host: HidHost, connecting: Boolean, enabled: Boolean, onClick: () -> Unit) {
+private fun HostRow(host: HidHost, connecting: Boolean, enabled: Boolean, separated: Boolean, onClick: () -> Unit) {
     val colors = ToolboxTheme.colors
     val typography = ToolboxTheme.typography
     val name = host.name ?: stringResource(R.string.hid_host_unnamed)
@@ -443,7 +423,7 @@ private fun HostRow(host: HidHost, connecting: Boolean, enabled: Boolean, onClic
         modifier = Modifier
             .fillMaxWidth()
             .heightIn(min = ToolboxDimens.MinTouchTarget)
-            .drawBehind { drawRect(divider, Offset.Zero, Size(size.width, 2.dp.toPx())) }
+            .drawBehind { if (separated) drawRect(divider, Offset.Zero, Size(size.width, 2.dp.toPx())) }
             .pressable(
                 enabled = enabled,
                 onClickLabel = stringResource(R.string.hid_host_action).takeIf { enabled },
@@ -511,9 +491,8 @@ private fun MediaKeys(actions: HidActions) {
         }
     }
     ReadingCardRow {
-        KeyCard(R.string.hid_key_volume_up, R.string.hid_shutter, caption = R.string.hid_shutter_caption) {
-            actions.onMedia(ConsumerKeys.VOLUME_UP)
-        }
+        // 对方开着相机时，音量加就是快门
+        KeyCard(R.string.hid_key_volume_up, R.string.hid_shutter) { actions.onMedia(ConsumerKeys.VOLUME_UP) }
     }
 }
 
@@ -523,7 +502,6 @@ private fun KeyCard(
     key: Int,
     label: Int,
     size: ReadingCardSize = ReadingCardSize.Medium,
-    caption: Int? = null,
     onClick: () -> Unit,
 ) {
     ReadingCard(
@@ -531,28 +509,16 @@ private fun KeyCard(
         value = stringResource(label),
         size = size,
         numeric = false,
-        caption = caption?.let { stringResource(it) },
         onClick = onClick,
     )
 }
 
 // ── 鼠标 ──
 
+/** 鼠标页签：触控区、左右键，最下面一张不写标题的设置卡（触控板 / 空中鼠标、灵敏度）。没有陀螺仪时空中鼠标选不了。 */
 @Composable
 private fun MouseSection(state: HidUiState, actions: HidActions) {
     val category = Category.WIRELESS.color
-    val colors = ToolboxTheme.colors
-    val typography = ToolboxTheme.typography
-    OptionGroup(
-        labels = stringArrayResource(R.array.hid_pointer_modes).toList(),
-        selectedIndex = state.pointerMode.ordinal,
-        onSelect = { actions.onPointerMode(PointerMode.entries[it]) },
-        modifier = Modifier.fillMaxWidth(),
-        disabledIndices = if (state.hasGyroscope) emptySet() else setOf(PointerMode.AIR.ordinal),
-    )
-    if (!state.hasGyroscope) {
-        Text(stringResource(R.string.hid_no_gyroscope), style = typography.note, color = colors.inkSecondary)
-    }
     val air = state.pointerMode == PointerMode.AIR
     val latest = rememberUpdatedState(actions)
     val hint = stringResource(if (air) R.string.hid_air_hint else R.string.hid_touchpad_hint)
@@ -564,7 +530,7 @@ private fun MouseSection(state: HidUiState, actions: HidActions) {
     ) {
         Text(
             hint,
-            style = typography.bodyStrong,
+            style = ToolboxTheme.typography.bodyStrong,
             color = category.onContainerSecondary,
             textAlign = TextAlign.Center,
             modifier = Modifier
@@ -576,12 +542,19 @@ private fun MouseSection(state: HidUiState, actions: HidActions) {
         KeyCard(R.string.hid_mouse_label, R.string.hid_left_button, size = ReadingCardSize.Small) { actions.onClick(MOUSE_LEFT) }
         KeyCard(R.string.hid_mouse_label, R.string.hid_right_button, size = ReadingCardSize.Small) { actions.onClick(MOUSE_RIGHT) }
     }
-    ControlCard {
-        LabeledOptions(
-            label = stringResource(R.string.hid_speed_label),
+    ControlCard(description = stringResource(R.string.hid_pointer_settings)) {
+        OptionGroup(
+            labels = stringArrayResource(R.array.hid_pointer_modes).toList(),
+            selectedIndex = state.pointerMode.ordinal,
+            onSelect = { actions.onPointerMode(PointerMode.entries[it]) },
+            modifier = Modifier.fillMaxWidth(),
+            disabledIndices = if (state.hasGyroscope) emptySet() else setOf(PointerMode.AIR.ordinal),
+        )
+        OptionGroup(
             labels = stringArrayResource(R.array.hid_speeds).toList(),
             selectedIndex = state.speed.ordinal,
             onSelect = { actions.onSpeed(PointerSpeed.entries[it]) },
+            modifier = Modifier.fillMaxWidth(),
         )
     }
 }
@@ -630,38 +603,32 @@ private fun Modifier.pointerArea(air: Boolean, actions: State<HidActions>): Modi
         }
     }
 
-/** 一组选项上面一行小字（照蓝牙扫描页的筛选）。 */
-@Composable
-private fun LabeledOptions(label: String, labels: List<String>, selectedIndex: Int, onSelect: (Int) -> Unit) {
-    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        Text(label, style = ToolboxTheme.typography.label, color = ToolboxTheme.colors.inkSecondary)
-        OptionGroup(labels = labels, selectedIndex = selectedIndex, onSelect = onSelect, modifier = Modifier.fillMaxWidth())
-    }
-}
-
 // ── 键入 ──
 
+/** 键入页签（不写标题）：输入框，下面一行是进度「已发 / 共」和发送按钮。能发哪些字符写在说明卡里。 */
 @Composable
 private fun TypingSection(state: HidUiState, actions: HidActions) {
-    val colors = ToolboxTheme.colors
-    val typography = ToolboxTheme.typography
     val total = state.typingTotal
-    ControlCard(
-        title = stringResource(R.string.hid_typing_title),
-        trailing = {
+    ControlCard(description = stringResource(R.string.hid_typing_title)) {
+        TypingField(state.typingText, readOnly = state.typing, onText = actions.onTypingText)
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            val description = stringResource(R.string.hid_typing_progress_description, state.typingSent, total)
+            NumericText(
+                stringResource(R.string.hid_typing_progress, state.typingSent, total),
+                style = ToolboxTheme.typography.numericLabel,
+                color = ToolboxTheme.colors.inkSecondary,
+                autoShrink = false,
+                modifier = Modifier
+                    .weight(1f)
+                    .semantics { contentDescription = description },
+            )
             SmallPillButton(
                 text = stringResource(if (state.typing) R.string.hid_typing_stop else R.string.hid_typing_send),
                 onClick = actions.onToggleTyping,
                 enabled = state.typing || total > 0,
+                containerColor = ToolboxTheme.colors.track,
             )
-        },
-    ) {
-        TypingField(state.typingText, readOnly = state.typing, onText = actions.onTypingText)
-        Text(
-            stringResource(R.string.hid_typing_note, total, state.typingSent),
-            style = typography.note,
-            color = colors.inkSecondary,
-        )
+        }
     }
 }
 
@@ -735,37 +702,37 @@ private fun previewState(
     )
 }
 
-@Preview(name = "蓝牙键鼠 · 未开始", widthDp = 390, heightDp = 1100)
+@Preview(name = "蓝牙键鼠 · 未开始", widthDp = 390, heightDp = 844)
 @Composable
 private fun HidIdlePreview() = ToolboxTheme(reducedMotion = true) {
     HidScreen(previewState(), granted, true, HidActions())
 }
 
-@Preview(name = "蓝牙键鼠 · 等待主机", widthDp = 390, heightDp = 1400)
+@Preview(name = "蓝牙键鼠 · 等待主机", widthDp = 390, heightDp = 1000)
 @Composable
 private fun HidWaitingPreview() = ToolboxTheme(reducedMotion = true) {
     HidScreen(previewState(HidPhase.WAITING_HOST).copy(discoverable = Discoverable.ON), granted, true, HidActions())
 }
 
-@Preview(name = "蓝牙键鼠 · 已连接 · 翻页", widthDp = 390, heightDp = 1300)
+@Preview(name = "蓝牙键鼠 · 已连接 · 翻页", widthDp = 390, heightDp = 1000)
 @Composable
 private fun HidPresenterPreview() = ToolboxTheme(reducedMotion = true) {
     HidScreen(previewState(HidPhase.CONNECTED, HidTab.PRESENTER), granted, true, HidActions())
 }
 
-@Preview(name = "蓝牙键鼠 · 已连接 · 媒体", widthDp = 390, heightDp = 1400)
+@Preview(name = "蓝牙键鼠 · 已连接 · 媒体", widthDp = 390, heightDp = 1100)
 @Composable
 private fun HidMediaPreview() = ToolboxTheme(reducedMotion = true) {
     HidScreen(previewState(HidPhase.CONNECTED, HidTab.MEDIA), granted, true, HidActions())
 }
 
-@Preview(name = "蓝牙键鼠 · 已连接 · 鼠标", widthDp = 390, heightDp = 1700)
+@Preview(name = "蓝牙键鼠 · 已连接 · 鼠标", widthDp = 390, heightDp = 1200)
 @Composable
 private fun HidMousePreview() = ToolboxTheme(reducedMotion = true) {
     HidScreen(previewState(HidPhase.CONNECTED, HidTab.MOUSE), granted, true, HidActions())
 }
 
-@Preview(name = "蓝牙键鼠 · 已连接 · 键入", widthDp = 390, heightDp = 1400)
+@Preview(name = "蓝牙键鼠 · 已连接 · 键入", widthDp = 390, heightDp = 1000)
 @Composable
 private fun HidTypingPreview() = ToolboxTheme(reducedMotion = true) {
     HidScreen(previewState(HidPhase.CONNECTED, HidTab.TYPING), granted, true, HidActions())
@@ -794,7 +761,7 @@ private fun HidBluetoothOffPreview() = ToolboxTheme(reducedMotion = true) {
     HidScreen(previewState(HidPhase.BLUETOOTH_OFF), granted, true, HidActions())
 }
 
-@Preview(name = "蓝牙键鼠 · 没能开始", widthDp = 390, heightDp = 1100)
+@Preview(name = "蓝牙键鼠 · 没能开始", widthDp = 390, heightDp = 844)
 @Composable
 private fun HidFailedPreview() = ToolboxTheme(reducedMotion = true) {
     HidScreen(previewState(HidPhase.FAILED, failure = HidFailure.REFUSED), granted, true, HidActions())

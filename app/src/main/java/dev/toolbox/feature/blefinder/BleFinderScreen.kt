@@ -9,14 +9,13 @@ import androidx.activity.compose.BackHandler
 import androidx.annotation.StringRes
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material3.Text
@@ -30,10 +29,8 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.geometry.CornerRadius
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.LookaheadScope
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringArrayResource
@@ -41,16 +38,16 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.lerp
 import dev.toolbox.R
 import dev.toolbox.core.appViewModel
 import dev.toolbox.core.audio.AudioPageEffects
 import dev.toolbox.core.audio.message
 import dev.toolbox.core.catalog.Category
-import dev.toolbox.core.catalog.DataSourceId
 import dev.toolbox.core.catalog.Hardware
 import dev.toolbox.core.nav.AppNavigator
 import dev.toolbox.core.permission.AppPermission
@@ -63,36 +60,36 @@ import dev.toolbox.core.source.bluetooth.BleDevice
 import dev.toolbox.core.source.bluetooth.BleScanState
 import dev.toolbox.feature.blescan.BLE_HISTORY_WINDOW_MILLIS
 import dev.toolbox.feature.blescan.RssiPoint
+import dev.toolbox.feature.blescan.signalFraction
 import dev.toolbox.ui.color
-import dev.toolbox.ui.components.ChartCard
-import dev.toolbox.ui.components.ChartLegend
 import dev.toolbox.ui.components.ChartLines
 import dev.toolbox.ui.components.ChartRange
 import dev.toolbox.ui.components.ControlCard
 import dev.toolbox.ui.components.FollowedBy
-import dev.toolbox.ui.components.HeroReading
 import dev.toolbox.ui.components.InfoSheet
 import dev.toolbox.ui.components.InfoSheetRow
 import dev.toolbox.ui.components.InstrumentPanel
+import dev.toolbox.ui.components.InstrumentStage
 import dev.toolbox.ui.components.MotionRow
 import dev.toolbox.ui.components.NoteBar
 import dev.toolbox.ui.components.NumericText
-import dev.toolbox.ui.components.OptionGroup
 import dev.toolbox.ui.components.PrimaryActionButton
-import dev.toolbox.ui.components.ReadingCard
 import dev.toolbox.ui.components.ReadingCardRow
-import dev.toolbox.ui.components.ReadingCardSize
+import dev.toolbox.ui.components.ReadingTile
 import dev.toolbox.ui.components.SecondaryActionButton
+import dev.toolbox.ui.components.SegmentedToggle
+import dev.toolbox.ui.components.SignalList
+import dev.toolbox.ui.components.SignalRow
 import dev.toolbox.ui.components.SmallPillButton
-import dev.toolbox.ui.components.StatusChip
 import dev.toolbox.ui.components.SwapPane
 import dev.toolbox.ui.components.TimeSeriesBuffer
 import dev.toolbox.ui.components.TimeSeriesChart
 import dev.toolbox.ui.components.ToolActionRow
 import dev.toolbox.ui.components.ToolScaffold
-import dev.toolbox.ui.components.pressable
 import dev.toolbox.ui.components.rememberLastNonNull
+import dev.toolbox.ui.components.rememberPresence
 import dev.toolbox.ui.components.rememberRowMotion
+import dev.toolbox.ui.components.rememberValueSwap
 import dev.toolbox.ui.haptics.ToggleHaptic
 import dev.toolbox.ui.theme.ToolboxDimens
 import dev.toolbox.ui.theme.ToolboxTheme
@@ -130,7 +127,8 @@ fun BleFinderRoute(nav: AppNavigator, address: String?) {
             onSwitch = vm::switchTo,
             onToggleFeedback = vm::toggleFeedback,
             onMode = vm::setMode,
-            onRawData = { nav.openDataSource(DataSourceId.BLUETOOTH) },
+            onToggleScanning = vm::toggleScanning,
+            onChangeTarget = vm::backToPick,
         ),
     )
 }
@@ -145,7 +143,10 @@ class BleFinderActions(
     val onSwitch: (FinderPickRow) -> Unit = {},
     val onToggleFeedback: () -> Unit = {},
     val onMode: (FinderMode) -> Unit = {},
-    val onRawData: () -> Unit = {},
+    /** 选设备时停止、重新开始扫描。 */
+    val onToggleScanning: () -> Unit = {},
+    /** 换一台：回到选设备。 */
+    val onChangeTarget: () -> Unit = {},
 )
 
 /** 打开系统的蓝牙设置页，让用户自己打开蓝牙。不用「请求打开蓝牙」的系统对话框（Android 12 起要连接权限）。 */
@@ -160,9 +161,10 @@ private fun openBluetoothSettings(context: Context) {
 /**
  * 蓝牙寻物页面（无状态）。
  *
- * 选设备：扫描状态和台数、附近设备的列表（点一台开始找）。
- * 寻找：主读数区是状态（变近、变远…）、信号、名称和热度条；下面是最强 / 现在 / 提示间隔、最近 60 秒的信号曲线、提示方式。
- * 没有权限时主读数区换成权限提示；蓝牙关着时说明原因、底部给「打开蓝牙设置」。完整地址不上屏，只显示末两段。
+ * 选设备：主读数区写「选一台设备」，下面是设备列表（点一台开始找）。
+ * 寻找：主读数区是一个随信号变大的圆，信号写在圆里；下面是趋势和这次最强、提示方式、要找的是谁和最近 60 秒的信号曲线。
+ * 没有权限时主读数区换成权限提示；蓝牙关着时说一句原因、底部给「打开蓝牙设置」。完整地址不上屏，只显示末两段。
+ * 页面上不放状态角标和说明条，用法和限制在说明卡里；只有收不到很久、扫描开始不了、声音被停下时才在读数下面展开一条提示。
  */
 @Composable
 fun BleFinderScreen(
@@ -172,8 +174,6 @@ fun BleFinderScreen(
 ) {
     var showInfo by rememberSaveable { mutableStateOf(false) }
     val category = Category.WIRELESS.color
-    val colors = ToolboxTheme.colors
-    val typography = ToolboxTheme.typography
     val kind = bodyKind(state, permission)
     // 只在寻找时跟着提示开关出触感；进出选设备时这个分支重新进入组合，初始值不出，点一行不会振
     if (state.seeking) ToggleHaptic(on = state.feedbackOn, origin = "blefinder")
@@ -196,19 +196,17 @@ fun BleFinderScreen(
                 closeContentDescription = stringResource(R.string.blefinder_close_info),
                 rows = listOf(
                     InfoSheetRow(stringResource(R.string.ui_info_measures), stringResource(R.string.blefinder_info_what)),
+                    InfoSheetRow(stringResource(R.string.ui_note_usage), stringResource(R.string.blefinder_note_usage)),
                     InfoSheetRow(stringResource(R.string.ui_info_range), stringResource(R.string.blefinder_info_range)),
                     InfoSheetRow(stringResource(R.string.ui_info_error), stringResource(R.string.blefinder_info_error)),
                     InfoSheetRow(stringResource(R.string.ui_info_failure), stringResource(R.string.blefinder_info_failure)),
+                    InfoSheetRow(stringResource(R.string.ui_note_limit), stringResource(R.string.blefinder_note_limit)),
                 ),
             )
         },
     ) {
         if (!state.present) {
-            InstrumentPanel(containerColor = category.container, verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                StatusChip(stringResource(R.string.blefinder_status_unsupported))
-                Text(stringResource(R.string.blefinder_unsupported_text), style = typography.bodyStrong, color = colors.ink)
-            }
-            NoteBar(stringResource(R.string.blefinder_note_limit), label = stringResource(R.string.ui_note_limit))
+            StatePanel(stringResource(R.string.blefinder_unsupported_text))
             return@ToolScaffold
         }
         val motion = ToolboxTheme.motion
@@ -231,17 +229,13 @@ fun BleFinderScreen(
                         onAction = actions.onPermissionAction,
                         containerColor = category.container,
                     )
-                    BodyKind.BLUETOOTH_OFF -> StatePanel(stringResource(R.string.blefinder_status_off), stringResource(R.string.blefinder_off_text))
-                    BodyKind.LOCATION_OFF -> StatePanel(stringResource(R.string.blefinder_status_blocked), stringResource(R.string.blefinder_location_off))
-                    BodyKind.NO_PERMISSION -> StatePanel(stringResource(R.string.blefinder_status_blocked), stringResource(R.string.blefinder_no_permission))
+                    BodyKind.BLUETOOTH_OFF -> StatePanel(stringResource(R.string.blefinder_off_text))
+                    BodyKind.LOCATION_OFF -> StatePanel(stringResource(R.string.blefinder_location_off))
+                    BodyKind.NO_PERMISSION -> StatePanel(stringResource(R.string.blefinder_no_permission))
                     BodyKind.PICK -> PickContent(pickState, actions)
                     BodyKind.SEEK -> SeekContent(seekState, actions)
                 }
             }
-        }
-        NoteBar(stringResource(R.string.blefinder_note_limit), label = stringResource(R.string.ui_note_limit))
-        if (state.seeking) {
-            NoteBar(stringResource(R.string.blefinder_note_usage), label = stringResource(R.string.ui_note_usage))
         }
     }
 }
@@ -258,13 +252,21 @@ private fun bodyKind(state: BleFinderUiState, permission: PermissionUiState): Bo
     else -> BodyKind.PICK
 }
 
-/** 蓝牙关着、被拦住时主读数区的说明（照 NFC 页的样子：状态标签 + 一句话）。 */
+/** 本机没有蓝牙、蓝牙关着、被拦住时主读数区的一句说明。 */
 @Composable
-private fun StatePanel(chip: String, text: String) {
-    InstrumentPanel(containerColor = Category.WIRELESS.color.container, verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        StatusChip(chip)
-        Text(text, style = ToolboxTheme.typography.bodyStrong, color = ToolboxTheme.colors.ink)
+private fun StatePanel(text: String) {
+    InstrumentPanel(containerColor = Category.WIRELESS.color.container) {
+        Text(text, style = ToolboxTheme.typography.cardTitle, color = ToolboxTheme.colors.ink, modifier = Modifier.padding(top = 2.dp))
     }
+}
+
+/** 扫描开始不了时要说的原因（在等系统的额度、系统没能开始）；扫描正常为 null。 */
+@Composable
+private fun scanTrouble(state: BleFinderUiState): String? = when (state.scan) {
+    BleScanState.WAITING -> stringResource(R.string.blefinder_pick_waiting)
+    BleScanState.FAILED ->
+        state.failureCode?.let { stringResource(R.string.blefinder_pick_failed_code, it) } ?: stringResource(R.string.blefinder_pick_failed)
+    else -> null
 }
 
 // ── 底部操作 ──
@@ -272,7 +274,7 @@ private fun StatePanel(chip: String, text: String) {
 @Composable
 private fun BottomActions(state: BleFinderUiState, kind: BodyKind, actions: BleFinderActions) {
     val category = Category.WIRELESS.color
-    val raw = stringResource(R.string.action_raw_data)
+    val ink = ToolboxTheme.colors.ink
     ToolActionRow(
         primary = {
             when {
@@ -285,16 +287,27 @@ private fun BottomActions(state: BleFinderUiState, kind: BodyKind, actions: BleF
                     text = stringResource(if (state.feedbackOn) R.string.blefinder_pause else R.string.blefinder_resume),
                     onClick = actions.onToggleFeedback,
                     modifier = Modifier.fillMaxWidth(),
-                    active = !state.feedbackOn,
+                    active = state.feedbackOn && kind == BodyKind.SEEK,
                     activeContainerColor = category.container,
-                    activeContentColor = ToolboxTheme.colors.ink,
+                    activeContentColor = ink,
                     enabled = kind == BodyKind.SEEK,
                 )
-                // 选设备时没有要开关的东西，只留「原始数据」
-                else -> SecondaryActionButton(raw, onClick = actions.onRawData, modifier = Modifier.fillMaxWidth())
+                else -> PrimaryActionButton(
+                    text = stringResource(if (state.scanning) R.string.blefinder_scan_stop else R.string.blefinder_scan_start),
+                    onClick = actions.onToggleScanning,
+                    modifier = Modifier.fillMaxWidth(),
+                    active = state.scanning && kind == BodyKind.PICK,
+                    activeContainerColor = category.container,
+                    activeContentColor = ink,
+                    enabled = kind == BodyKind.PICK,
+                )
             }
         },
-        secondary = if (kind == BodyKind.BLUETOOTH_OFF || state.seeking) ({ SecondaryActionButton(raw, onClick = actions.onRawData) }) else null,
+        secondary = if (state.seeking && kind != BodyKind.BLUETOOTH_OFF) {
+            { SecondaryActionButton(stringResource(R.string.blefinder_change), onClick = actions.onChangeTarget) }
+        } else {
+            null
+        },
     )
 }
 
@@ -302,117 +315,68 @@ private fun BottomActions(state: BleFinderUiState, kind: BodyKind, actions: BleF
 
 @Composable
 private fun PickContent(state: BleFinderUiState, actions: BleFinderActions) {
-    val category = Category.WIRELESS.color
-    val colors = ToolboxTheme.colors
-    val typography = ToolboxTheme.typography
-    InstrumentPanel(containerColor = category.container, verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        StatusChip(stringResource(pickChip(state.scan)))
-        Text(stringResource(R.string.blefinder_pick_title), style = typography.displayTitle, color = colors.ink)
-        Text(
-            if (state.nearby > 0) stringResource(R.string.blefinder_pick_count, state.nearby) else stringResource(R.string.blefinder_pick_count_none),
-            style = typography.bodyStrong,
-            color = category.onContainerSecondary,
-        )
-    }
-    ControlCard(
-        title = stringResource(R.string.blefinder_pick_list_title),
-        trailing = { Text(stringResource(R.string.blefinder_pick_list_caption), style = typography.label, color = colors.inkSecondary) },
-    ) {
-        val empty = when {
-            state.rows.isNotEmpty() -> null
-            state.scan == BleScanState.WAITING -> stringResource(R.string.blefinder_pick_waiting)
-            state.scan == BleScanState.FAILED ->
-                state.failureCode?.let { stringResource(R.string.blefinder_pick_failed_code, it) } ?: stringResource(R.string.blefinder_pick_failed)
-            state.scan == null -> stringResource(R.string.blefinder_pick_starting)
-            else -> stringResource(R.string.blefinder_pick_empty)
+    InstrumentStage(containerColor = Category.WIRELESS.color.container) {
+        val white = ToolboxTheme.colors.card
+        Canvas(Modifier.fillMaxSize()) {
+            drawCircle(white, FIELD_RADIUS.toPx(), alpha = FIELD_ALPHA)
+            drawCircle(white, PICK_RADIUS.toPx(), style = Stroke(RING_WIDTH.toPx()))
         }
-        if (empty != null) {
-            Text(empty, style = typography.note, color = colors.inkSecondary)
-        } else {
-            val rowMotion = rememberRowMotion()
-            // 排序带回差（FinderModel 里的 stableSignalOrder），不会每秒换位置；增删时新行淡入、其余的滑到新位置
-            LookaheadScope {
-                val lookahead = this.takeIf { rowMotion }
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    state.rows.forEach { row ->
-                        key(row.address) { MotionRow(lookahead) { PickRowView(row) { actions.onPick(row) } } }
-                    }
-                }
-            }
+        Text(stringResource(R.string.blefinder_pick_title), style = ToolboxTheme.typography.unitLarge, color = ToolboxTheme.colors.ink)
+    }
+    // 没有行、扫描也没出问题（刚开始、还没收到）时下面不画
+    if (state.rows.isEmpty()) {
+        scanTrouble(state)?.let { NoteBar(it) }
+        return
+    }
+    val rowMotion = rememberRowMotion()
+    // 排序带回差（FinderModel 里的 stableSignalOrder），不会每秒换位置；增删时新行淡入、其余的滑到新位置
+    LookaheadScope {
+        val lookahead = this.takeIf { rowMotion }
+        SignalList {
+            state.rows.forEach { row -> key(row.address) { MotionRow(lookahead) { PickRowView(row) { actions.onPick(row) } } } }
             if (state.rowsCapped) {
-                Text(stringResource(R.string.blefinder_pick_footer_capped, state.rows.size), style = typography.label, color = colors.inkSecondary)
+                Text(
+                    stringResource(R.string.blefinder_pick_footer_capped, state.rows.size),
+                    style = ToolboxTheme.typography.label,
+                    color = ToolboxTheme.colors.inkSecondary,
+                    modifier = Modifier.padding(horizontal = 18.dp, vertical = 8.dp),
+                )
             }
         }
     }
-    NoteBar(stringResource(R.string.blefinder_pick_note), label = stringResource(R.string.ui_note_usage))
 }
 
-@StringRes
-private fun pickChip(scan: BleScanState?): Int = when (scan) {
-    null -> R.string.blefinder_chip_starting
-    BleScanState.SCANNING -> R.string.blefinder_chip_scanning
-    BleScanState.WAITING -> R.string.blefinder_chip_waiting
-    BleScanState.FAILED -> R.string.blefinder_chip_failed
-    else -> R.string.blefinder_chip_blocked
-}
-
+/** 一台设备：名称（没有时写认出来的是什么），下面写认出来的是什么或者地址尾。 */
 @Composable
 private fun PickRowView(row: FinderPickRow, onClick: () -> Unit) {
-    val colors = ToolboxTheme.colors
-    val typography = ToolboxTheme.typography
-    val name = row.name ?: stringResource(R.string.blefinder_unnamed)
+    val title = row.name ?: row.recognized ?: stringResource(R.string.blefinder_unnamed)
+    val caption = row.recognized?.takeIf { it != title } ?: stringResource(R.string.blefinder_address_tail, row.tail)
     val rssi = FinderFormat.dbm(row.rssiDbm.toFloat())
-    val caption = listOfNotNull(stringResource(R.string.blefinder_address_tail, row.tail), row.recognized).joinToString(" · ")
-    val description = stringResource(R.string.blefinder_pick_row_description, listOfNotNull(name, row.recognized).joinToString("，"), rssi)
-    val divider = colors.background
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .heightIn(min = ToolboxDimens.MinTouchTarget)
-            .drawBehind { drawRect(divider, Offset.Zero, Size(size.width, 2.dp.toPx())) }
-            .pressable(onClickLabel = stringResource(R.string.blefinder_pick_row_action), onClick = onClick)
-            .semantics { contentDescription = description }
-            .padding(top = 8.dp, bottom = 6.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
-    ) {
-        Column(
-            modifier = Modifier
-                .weight(1f)
-                .clearAndSetSemantics {},
-            verticalArrangement = Arrangement.spacedBy(1.dp),
-        ) {
-            Text(
-                name,
-                style = typography.bodyStrong,
-                color = if (row.name == null) colors.inkSecondary else colors.ink,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-            Text(caption, style = typography.label, color = colors.inkSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        }
-        NumericText(
-            stringResource(R.string.blefinder_dbm, rssi),
-            style = typography.numericLabel,
-            color = colors.ink,
-            textAlign = TextAlign.End,
-            autoShrink = false,
-            modifier = Modifier
-                .widthIn(min = 64.dp)
-                .clearAndSetSemantics {},
-        )
-    }
+    SignalRow(
+        level = signalFraction(row.rssiDbm),
+        title = title,
+        caption = caption,
+        value = rssi,
+        description = stringResource(R.string.blefinder_pick_row_description, "$title，$caption", rssi),
+        onClickLabel = stringResource(R.string.blefinder_pick_row_action),
+        onClick = onClick,
+    )
 }
 
 // ── 寻找 ──
 
 @Composable
 private fun SeekContent(state: BleFinderUiState, actions: BleFinderActions) {
-    val missing = stringResource(R.string.value_missing)
     val reading = state.reading
-    // 收不到很久、或者有「可能是它」的候选时，读数区下面多一块；收起时画的是最后一份内容
-    FollowedBy(value = state.lostNote, gap = ToolboxDimens.SectionGapCompact, above = { SeekPanel(state) }) {
-        LostNote(it, actions.onSwitch)
+    // 扫描开始不了、收不到很久、或者有「可能是它」的候选时，读数区下面多一块；收起时画的是最后一份内容
+    val trouble = scanTrouble(state)
+    val notice = if (trouble != null || state.lostNote != null) SeekNotice(trouble, state.lostNote) else null
+    FollowedBy(value = notice, gap = ToolboxDimens.SectionGapCompact, above = { SeekStage(state) }) {
+        val lost = it.lost
+        when {
+            it.trouble != null -> NoteBar(it.trouble)
+            lost != null -> LostNote(lost, actions.onSwitch)
+        }
     }
     // 声音停下的原因（耳机拔出等），振动照常
     FollowedBy(
@@ -420,111 +384,116 @@ private fun SeekContent(state: BleFinderUiState, actions: BleFinderActions) {
         gap = ToolboxDimens.SectionGapCompact,
         above = {
             ReadingCardRow {
-                // 单位放在读数下面，读数格里只有数，大字体下不用缩小
-                ReadingCard(
-                    stringResource(R.string.blefinder_best),
-                    reading.bestDbm?.let { FinderFormat.dbm(it) } ?: missing,
-                    size = ReadingCardSize.Small,
-                    caption = stringResource(R.string.unit_dbm),
-                )
-                ReadingCard(
-                    stringResource(R.string.blefinder_now),
-                    reading.rssiDbm?.let { FinderFormat.dbm(it) } ?: missing,
-                    size = ReadingCardSize.Small,
-                    caption = stringResource(R.string.unit_dbm),
-                )
-                ReadingCard(
-                    stringResource(R.string.blefinder_interval),
-                    reading.intervalMillis?.takeIf { state.hinting }
-                        ?.let { stringResource(R.string.blefinder_interval_value, FinderFormat.seconds(it)) } ?: missing,
-                    size = ReadingCardSize.Small,
-                )
+                ReadingTile(stringResource(R.string.blefinder_trend), null, null, sentence = trendLabel(state)?.let { stringResource(it) })
+                ReadingTile(stringResource(R.string.blefinder_best), reading.bestDbm?.let(FinderFormat::dbm), stringResource(R.string.unit_dbm))
             }
         },
     ) {
         NoteBar(stringResource(it), label = stringResource(R.string.ui_note_caution))
     }
-    HistoryCard(reading.history)
-    ControlCard(title = stringResource(R.string.blefinder_mode_title)) {
-        val labels = stringArrayResource(R.array.blefinder_modes).toList()
-        OptionGroup(
-            labels = labels,
-            selectedIndex = state.mode.ordinal,
-            onSelect = { actions.onMode(FinderMode.entries[it]) },
-            disabledIndices = FinderMode.entries.filter { it !in state.modes }.map { it.ordinal }.toSet(),
-        )
-    }
+    val modeTitle = stringResource(R.string.blefinder_mode_title)
+    SegmentedToggle(
+        labels = stringArrayResource(R.array.blefinder_modes).toList(),
+        selectedIndex = state.mode.ordinal,
+        onSelect = { actions.onMode(FinderMode.entries[it]) },
+        modifier = Modifier.semantics { contentDescription = modeTitle },
+        disabledIndices = FinderMode.entries.filter { it !in state.modes }.map { it.ordinal }.toSet(),
+    )
+    TargetCard(state)
 }
 
-@Composable
-private fun SeekPanel(state: BleFinderUiState) {
-    val category = Category.WIRELESS.color
-    val typography = ToolboxTheme.typography
-    val reading = state.reading
-    InstrumentPanel(containerColor = category.container, verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        StatusChip(chipText(state))
-        val value = reading.rssiDbm?.let(FinderFormat::dbm) ?: stringResource(R.string.value_missing)
-        val description = if (reading.rssiDbm != null) {
-            stringResource(R.string.blefinder_reading_description, value)
-        } else {
-            stringResource(R.string.blefinder_reading_missing_description)
-        }
-        HeroReading(
-            value = value,
-            unit = stringResource(R.string.unit_dbm),
-            style = typography.readingPanel,
-            modifier = Modifier.clearAndSetSemantics { contentDescription = description },
-        )
-        val target = state.target
-        val name = target?.name ?: stringResource(R.string.blefinder_unnamed)
-        val tail = target?.let { stringResource(R.string.blefinder_address_tail, it.tail) }
-        Text(
-            listOfNotNull(name, tail).joinToString(" · "),
-            style = typography.bodyStrong,
-            color = ToolboxTheme.colors.ink,
-            maxLines = 2,
-            overflow = TextOverflow.Ellipsis,
-        )
-        HeatBar(reading.heat ?: 0f, Modifier.clearAndSetSemantics {})
-    }
-}
-
-@Composable
-private fun chipText(state: BleFinderUiState): String = when (finderChip(state)) {
-    FinderChip.STARTING -> stringResource(R.string.blefinder_chip_starting)
-    FinderChip.WAITING -> stringResource(R.string.blefinder_chip_waiting)
-    FinderChip.FAILED -> stringResource(R.string.blefinder_chip_failed)
-    FinderChip.BLOCKED -> stringResource(R.string.blefinder_chip_blocked)
-    FinderChip.SILENT -> stringResource(R.string.blefinder_chip_silent, state.reading.silentSeconds)
-    FinderChip.PAUSED -> stringResource(R.string.blefinder_chip_paused)
-    FinderChip.NEAR -> stringResource(R.string.blefinder_chip_near)
-    FinderChip.SETTLING -> stringResource(R.string.blefinder_chip_settling)
-    FinderChip.WARMER -> stringResource(R.string.blefinder_chip_warmer)
-    FinderChip.COLDER -> stringResource(R.string.blefinder_chip_colder)
-    FinderChip.STEADY -> stringResource(R.string.blefinder_chip_steady)
-}
+/** 读数区下面那一块要说的：扫描开始不了的原因（[trouble]），或者收不到很久、有候选（[lost]）。 */
+private data class SeekNotice(val trouble: String?, val lost: FinderLostNote?)
 
 /**
- * 热度条：撑满宽度、高 10、圆角半高，深色部分的长度是热度 0..1。每秒的新长度用 [dev.toolbox.ui.theme.ToolboxMotion.readingSettle]
- * 过渡过去，在绘制阶段读，只重画不重组（照蓝牙扫描页的信号条）。
+ * 主读数区：深色的圆随信号变大，信号写在圆里；白圈是这次最强的时候圆有多大。收不到时圆淡出，写「收不到」。
+ * 圆的大小每秒更新一次，用很短的过渡接上，只重画。
  */
 @Composable
-private fun HeatBar(heat: Float, modifier: Modifier = Modifier) {
+private fun SeekStage(state: BleFinderUiState) {
     val colors = ToolboxTheme.colors
-    val off = colors.meterOff
-    val ink = colors.ink
-    val length = animateFloatAsState(heat, ToolboxTheme.motion.readingSettle(), label = "blefinder-heat")
-    Box(
-        modifier
-            .fillMaxWidth()
-            .height(10.dp)
-            .drawBehind {
-                val radius = CornerRadius(size.height / 2)
-                drawRoundRect(off, cornerRadius = radius)
-                val w = size.width * length.value.coerceIn(0f, 1f)
-                if (w > 0f) drawRoundRect(ink, size = Size(w.coerceAtLeast(size.height), size.height), cornerRadius = radius)
-            },
+    val typography = ToolboxTheme.typography
+    val motion = ToolboxTheme.motion
+    val reading = state.reading
+    val value = reading.rssiDbm?.let(FinderFormat::dbm)
+    val silent = value == null && reading.silentSeconds > 0
+    val description = if (value != null) {
+        stringResource(R.string.blefinder_reading_description, value)
+    } else {
+        stringResource(R.string.blefinder_reading_missing_description)
+    }
+    val here = rememberPresence(value != null)
+    val size = animateFloatAsState(rememberLastNonNull(reading.heat) ?: 0f, motion.readingSettle(), label = "finder-disc")
+    val bestHeat = reading.bestDbm?.let(::heat)
+    val bestHere = rememberPresence(bestHeat != null)
+    val best = animateFloatAsState(rememberLastNonNull(bestHeat) ?: 0f, motion.readingSettle(), label = "finder-best")
+    val word = stringResource(R.string.blefinder_silent)
+    val swap = rememberValueSwap(
+        key = if (value != null) StageText.NUMBER else if (silent) StageText.SILENT else StageText.NONE,
+        value = (value ?: if (silent) word else "") to (value != null),
+        waiting = value == null && !silent,
     )
+    InstrumentStage(
+        containerColor = Category.WIRELESS.color.container,
+        modifier = Modifier.clearAndSetSemantics { contentDescription = description },
+    ) {
+        Canvas(Modifier.fillMaxSize()) {
+            drawCircle(colors.card, FIELD_RADIUS.toPx(), alpha = FIELD_ALPHA)
+            drawCircle(colors.card, (discRadius(best.value) + RING_GAP).toPx(), alpha = bestHere.value, style = Stroke(RING_WIDTH.toPx()))
+            drawCircle(colors.inkFill, discRadius(size.value).toPx(), alpha = here.value)
+        }
+        val (text, number) = swap.shown
+        Column(Modifier.graphicsLayer { alpha = swap.alpha() }, horizontalAlignment = Alignment.CenterHorizontally) {
+            if (number) {
+                NumericText(text, style = typography.readingDial, color = colors.card, modifier = Modifier.widthIn(max = DISC_MIN * 2 - 12.dp))
+                Text(stringResource(R.string.unit_dbm), style = typography.unitMedium, color = colors.card)
+            } else {
+                Text(text, style = typography.unitLarge, color = colors.ink)
+            }
+        }
+    }
+}
+
+private enum class StageText { NONE, SILENT, NUMBER }
+
+/** 圆的半径：热度 0 时放得下读数，热度 1 时快到浅色大圆的边。 */
+private fun discRadius(heat: Float): Dp = lerp(DISC_MIN, DISC_MAX, heat.coerceIn(0f, 1f))
+
+private val DISC_MIN = 80.dp
+private val DISC_MAX = 134.dp
+
+/** 浅色大圆：信号最强时圆能长到多大。 */
+private val FIELD_RADIUS = 146.dp
+private const val FIELD_ALPHA = 0.34f
+
+/** 「这次最强」的白圈，在那时的圆外面一点。 */
+private val RING_GAP = 8.dp
+private val RING_WIDTH = 3.dp
+
+/** 选设备时的白圈。 */
+private val PICK_RADIUS = 102.dp
+
+/**
+ * 「趋势」一格写什么：就在附近、在变近、在变远、差不多、先别动（刚开始，还在定基准）。
+ * 收不到、扫描没在进行时为 null（读数卡显示「—」）。暂停提示不影响趋势，照常写。
+ */
+@StringRes
+private fun trendLabel(state: BleFinderUiState): Int? = when (finderChip(state)) {
+    FinderChip.STARTING, FinderChip.WAITING, FinderChip.FAILED, FinderChip.BLOCKED, FinderChip.SILENT -> null
+    FinderChip.NEAR -> R.string.blefinder_trend_near
+    FinderChip.SETTLING -> R.string.blefinder_trend_settling
+    FinderChip.WARMER -> R.string.blefinder_trend_warmer
+    FinderChip.COLDER -> R.string.blefinder_trend_colder
+    FinderChip.STEADY -> R.string.blefinder_trend_steady
+    FinderChip.PAUSED -> when {
+        state.reading.near -> R.string.blefinder_trend_near
+        else -> when (state.reading.trend) {
+            FinderTrend.SETTLING -> R.string.blefinder_trend_settling
+            FinderTrend.WARMER -> R.string.blefinder_trend_warmer
+            FinderTrend.COLDER -> R.string.blefinder_trend_colder
+            FinderTrend.STEADY -> R.string.blefinder_trend_steady
+        }
+    }
 }
 
 /** 收不到很久时的说明，和「可能是它换了地址」的候选（点了才换，不自动换）。 */
@@ -551,27 +520,38 @@ private fun LostNote(note: FinderLostNote, onSwitch: (FinderPickRow) -> Unit) {
             )
         }
     }
-    NoteBar(text = texts.joinToString(""), label = stringResource(R.string.ui_note_reference), content = pill)
+    NoteBar(text = texts.joinToString(""), content = pill)
 }
 
+/** 要找的是谁，和它最近 60 秒的信号曲线；纵轴两端的刻度写在图上，横轴两端写在图下面。 */
 @Composable
-private fun HistoryCard(points: List<RssiPoint>) {
+private fun TargetCard(state: BleFinderUiState) {
+    val points = state.reading.history
+    val colors = ToolboxTheme.colors
+    val typography = ToolboxTheme.typography
     val buffer = remember { TimeSeriesBuffer(capacity = HISTORY_CAPACITY) }
     LaunchedEffect(points) {
         buffer.replaceAll(points.size, { points[it].timeMillis }, { _, i -> points[i].value })
     }
-    ChartCard(
-        title = stringResource(R.string.blefinder_chart_title),
-        legend = { ChartLegend(stringResource(R.string.blefinder_chart_legend)) },
-    ) {
+    ControlCard {
+        val target = state.target
+        val name = target?.name
+            ?: listOfNotNull(stringResource(R.string.blefinder_unnamed), target?.let { stringResource(R.string.blefinder_address_tail, it.tail) })
+                .joinToString(" ")
+        Text(name, style = typography.cardTitle, color = colors.ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
         TimeSeriesChart(
             data = buffer,
             lines = listOf(ChartLines.primary),
             contentDescription = stringResource(R.string.blefinder_chart_description),
             windowMillis = BLE_HISTORY_WINDOW_MILLIS,
             range = ChartRange.Fixed(CHART_MIN_DBM, CHART_MAX_DBM),
-            emptyText = stringResource(R.string.ui_chart_no_data),
+            yLabels = { FinderFormat.dbm(it) },
+            emptyText = null,
         )
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+            Text(stringResource(R.string.blefinder_chart_ago), style = typography.numericAxis, color = colors.inkSecondary)
+            Text(stringResource(R.string.blefinder_chart_now), style = typography.numericAxis, color = colors.inkSecondary)
+        }
     }
 }
 
@@ -599,7 +579,6 @@ private fun previewSeek(reading: FinderReading, candidate: FinderPickRow? = null
     stage = FinderStage.SEEK,
     fromPicker = true,
     scan = BleScanState.SCANNING,
-    nearby = 12,
     target = FinderTarget("C8:47:8C:11:3A:9F", "3A:9F", "Mi Band"),
     reading = reading,
     candidate = candidate,
@@ -618,7 +597,6 @@ private fun FinderPreview(state: BleFinderUiState, permission: PermissionUiState
 private fun FinderPickPreview() = FinderPreview(
     BleFinderUiState(
         scan = BleScanState.SCANNING,
-        nearby = 14,
         rows = listOf(
             FinderPickRow("A4:C1:38:5D:8E:22", "AirPods Pro", "8E:22", "AirPods Pro", -52),
             FinderPickRow("C8:47:8C:11:3A:9F", "Mi Band", "3A:9F", "Xiaomi", -61),
@@ -649,6 +627,16 @@ private fun FinderSilentPreview() = FinderPreview(
         ),
         candidate = FinderPickRow("F0:11:2B:9C:44:07", "Mi Band", "44:07", "Xiaomi", -66),
     ),
+)
+
+@Preview(name = "蓝牙寻物 · 选设备，还没有结果", widthDp = 390, heightDp = 844)
+@Composable
+private fun FinderStartingPreview() = FinderPreview(BleFinderUiState())
+
+@Preview(name = "蓝牙寻物 · 寻找，系统没能开始扫描", widthDp = 390, heightDp = 1200)
+@Composable
+private fun FinderFailedPreview() = FinderPreview(
+    previewSeek(FinderReading()).copy(scan = BleScanState.FAILED, failureCode = 2),
 )
 
 @Preview(name = "蓝牙寻物 · 蓝牙关着", widthDp = 390, heightDp = 844)

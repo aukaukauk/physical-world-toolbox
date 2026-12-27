@@ -1,14 +1,12 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- 蓝牙扫描页「这是什么设备」卡片和「种类」筛选的文案。资源名用 blescan_tr_ 前缀。 -->
 <resources>
-    <string name="blescan_tr_card_title">这是什么设备</string>
-    <string name="blescan_tr_none">没认出这是什么设备。下面的厂商数据和服务是它广播的原始内容。</string>
     <string name="blescan_tr_encrypted">数据已加密，读不出读数。</string>
-    <string name="blescan_tr_footnote">苹果、小米、三星的格式是社区逆向出来的，系统更新后可能对不上；左右耳偶尔会认反。</string>
     <string name="blescan_tr_line">%1$s：%2$s</string>
     <string name="blescan_tr_row_fact">%1$s %2$s</string>
 
     <string name="blescan_tr_group_label">种类</string>
+    <string name="blescan_tr_group_all">全部</string>
     <string name="blescan_tr_group_audio">耳机音箱</string>
     <string name="blescan_tr_group_tracker">跟踪器</string>
     <string name="blescan_tr_group_sensor">传感器</string>

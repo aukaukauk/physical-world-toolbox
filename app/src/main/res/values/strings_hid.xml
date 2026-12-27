@@ -5,42 +5,35 @@
     <string name="hid_info_title">说明卡</string>
     <string name="hid_close_info">关闭说明卡</string>
     <string name="hid_info_does">把这台手机临时扮成一套经典蓝牙的键盘、鼠标和多媒体键（HID 设备）。电脑、平板、电视盒子配对以后不用装软件，就能用它翻页、控制播放、移动光标、输入英文。</string>
+    <string name="hid_info_usage">点「开始」后在列表里选一台配对过的设备。第一次用：点「让新设备搜到本机」，再到电脑或平板的蓝牙设置里添加这台手机并配对，约 2\u00A0分钟内能被搜到。以前配对过、但没当过键盘的设备，要先在那一边删掉这台手机再重新配对。键入前对方要先把光标放进输入框。</string>
     <string name="hid_info_range">经典蓝牙，室内约 10\u00A0米。每个键按下和松开之间隔 12\u00A0毫秒，键入一秒约 40 个字符，一次最多 500 个。</string>
-    <string name="hid_info_caution">开着的时候系统停用本机连蓝牙键鼠的功能，手机自己连着的蓝牙键盘、鼠标会断开；同一时间只有一个应用能扮成蓝牙键鼠。只发你在这一页按的键和写的字。</string>
-    <string name="hid_info_failure">系统没有开放蓝牙键鼠功能；别的应用正占着；切到别的应用或锁屏；对方以前把这台手机记成了别的设备（要在那一边删掉重新配对）；对方不认某一类按键。</string>
+    <string name="hid_info_caution">开着的时候系统停用本机连蓝牙键鼠的功能，手机自己连着的蓝牙键盘、鼠标会断开；同一时间只有一个应用能扮成蓝牙键鼠。切到别的应用或锁屏，连接就断，回来要重新点「开始」。</string>
+    <string name="hid_info_failure">系统没有开放蓝牙键鼠功能；别的应用正占着；对方以前把这台手机记成了别的设备（要在那一边删掉重新配对）；对方不认某一类按键。手机没有陀螺仪时用不了空中鼠标。</string>
 
     <string name="hid_rationale">蓝牙键鼠需要「附近设备」权限，用来让你的电脑或平板搜到并连上这台手机。只在这一页点了「开始」以后才生效，离开即断开；只发你在这一页按的键。</string>
 
     <!-- 不能用的几种情况 -->
-    <string name="hid_chip_unsupported">本机不支持</string>
-    <string name="hid_unsupported_text">这台手机的系统没有开放蓝牙键鼠（HID 设备）功能。</string>
-    <string name="hid_chip_bluetooth_off">蓝牙已关闭</string>
-    <string name="hid_bluetooth_off_text">打开蓝牙后回到这里点「开\u2060始」。</string>
+    <string name="hid_unsupported_text">这台手机的系统没有开放蓝牙键鼠（HID 设备）功\u2060能。</string>
+    <string name="hid_bluetooth_off_text">蓝牙已关闭</string>
     <string name="hid_open_settings">打开蓝牙设置</string>
 
     <!-- 主按钮 -->
     <string name="hid_start">开始</string>
     <string name="hid_stop">断开</string>
 
-    <!-- 状态标签 -->
-    <string name="hid_chip_idle">未开始</string>
-    <string name="hid_chip_registering">正在注册</string>
-    <string name="hid_chip_waiting">等待主机</string>
-    <string name="hid_chip_connecting">正在连接</string>
-    <string name="hid_chip_connected">已连接</string>
-    <string name="hid_chip_failed">没能开始</string>
 
-    <!-- 读数区的提示 -->
-    <string name="hid_hint_idle">点「开始」，让手机扮成一套蓝牙键盘和鼠标。</string>
-    <string name="hid_hint_registering">正在让系统把这台手机登记成蓝牙键盘和鼠标。</string>
-    <string name="hid_hint_waiting">在下面选一台配对过的设备；新设备请在它的蓝牙设置里找「%1$s」。</string>
-    <string name="hid_hint_waiting_unnamed">在下面选一台配对过的设备；新设备请在它的蓝牙设置里找这台手机。</string>
-    <string name="hid_hint_connecting">正在连接 %1$s</string>
-    <string name="hid_hint_connecting_unnamed">正在连接主机</string>
-    <string name="hid_hint_connected">已连到 %1$s</string>
-    <string name="hid_hint_connected_unnamed">已连到主机</string>
-    <string name="hid_failed_busy">没能开始：别的应用正占着蓝牙键鼠功能，或者系统收回了注册。关掉那个应用后再点「开始」。</string>
-    <string name="hid_failed_timeout">没能开始：系统 5\u00A0秒内没有回应。再点一次「开始」试试。</string>
+    <!-- 读数区的一行状态 -->
+    <string name="hid_state_waiting">等待主机 · 本机名「%1$s」</string>
+    <string name="hid_state_waiting_unnamed">等待主机</string>
+    <string name="hid_state_connecting">正在连接 %1$s</string>
+    <string name="hid_state_connecting_unnamed">正在连接主机</string>
+    <string name="hid_state_connected">已连到 %1$s</string>
+    <string name="hid_state_connected_unnamed">已连到主机</string>
+    <string name="hid_state_idle">未开始</string>
+    <string name="hid_state_registering">正在注册</string>
+    <string name="hid_state_failed">没能开始</string>
+    <string name="hid_failed_busy">别的应用正占着蓝牙键鼠功能，或者系统收回了注册。关掉那个应用后再点「开\u2060始」。</string>
+    <string name="hid_failed_timeout">系统 5\u00A0秒内没有回应。再点一次「开始」试\u2060试。</string>
 
     <string-array name="hid_tabs">
         <item>翻页</item>
@@ -52,10 +45,7 @@
     <!-- 连到哪台设备 -->
     <string name="hid_hosts_title">连到哪台设备</string>
     <string name="hid_discoverable">让新设备搜到本机</string>
-    <string name="hid_hosts_note">第一次用：点右上角的按钮，再到电脑或平板的蓝牙设置里添加这台手机并配对。以前配对过、但没当过键盘的设备，要先在那一边删掉这台手机，再重新配对。</string>
-    <string name="hid_discoverable_on">现在能被搜到，约 2\u00A0分钟。</string>
-    <string name="hid_discoverable_refused">没有打开可被发现，新设备搜不到这台手机。</string>
-    <string name="hid_hosts_empty">还没有配对过的设备。</string>
+    <string name="hid_discoverable_on">现在能被搜到</string>
     <string name="hid_host_unnamed">没有名字的设备</string>
     <string name="hid_address_tail">…%1$s</string>
     <string name="hid_host_connecting">正在连接</string>
@@ -88,20 +78,18 @@
     <string name="hid_key_volume_up">Vol +</string>
     <string name="hid_volume_up">音量 +</string>
     <string name="hid_shutter">快门</string>
-    <string name="hid_shutter_caption">对方开着相机时，音量加就是快门</string>
 
     <!-- 鼠标 -->
     <string-array name="hid_pointer_modes">
         <item>触控板</item>
         <item>空中鼠标</item>
     </string-array>
-    <string name="hid_no_gyroscope">这台手机没有陀螺仪，空中鼠标用不了。</string>
-    <string name="hid_touchpad_hint">在这里滑动移动光标，轻点是左键</string>
-    <string name="hid_air_hint">按住这里，像拿遥控器一样转动手机</string>
+    <string name="hid_touchpad_hint">滑动移动光标，轻点是左键</string>
+    <string name="hid_air_hint">按住，像拿遥控器一样转动手机</string>
     <string name="hid_mouse_label">鼠标</string>
     <string name="hid_left_button">左键</string>
     <string name="hid_right_button">右键</string>
-    <string name="hid_speed_label">灵敏度</string>
+    <string name="hid_pointer_settings">鼠标设置</string>
     <string-array name="hid_speeds">
         <item>慢</item>
         <item>中</item>
@@ -114,9 +102,9 @@
     <string name="hid_typing_stop">停止</string>
     <string name="hid_typing_field">要发送的文字</string>
     <string name="hid_typing_hint">英文、数字或符号</string>
-    <string name="hid_typing_note">共 %1$d 个字符，已发 %2$d 个。只能发英文、数字和常见符号，按美式键盘布局；对方要先把光标放进输入框。</string>
+    <string name="hid_typing_progress">%1$d / %2$d</string>
+    <string name="hid_typing_progress_description">已发 %1$d 个字符，共 %2$d 个</string>
 
-    <!-- 页面底部 -->
-    <string name="hid_caution">开着的时候，这台手机自己连着的蓝牙键盘、鼠标会断开。切到别的应用或锁屏，连接就断，回来要重新点「开始」。</string>
-    <string name="hid_limit">只发你按的键和你写的字，不带任何预设命令。中文发不了；对方用的不是美式键盘布局时，符号会对不上；不支持按住拖拽。电脑、平板、电视盒子对蓝牙键鼠的支持各不相同，连不上不一定是手机的问题。</string>
+    <!-- 说明卡「限制」 -->
+    <string name="hid_limit">只发你按的键和你写的字，不带任何预设命令。键入只能发英文、数字和常见符号，按美式键盘布局，对方不是这个布局时符号会对不上。不支持按住拖拽。对方开着相机时，音量加就是快门。</string>
 </resources>
