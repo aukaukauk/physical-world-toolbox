@@ -157,8 +157,8 @@ class UsbModelTest {
 
     @Test
     fun primaryActionWithoutDevices() {
-        assertEquals(UsbPrimary.RESCAN, UsbUiState(loaded = true).primary)
-        assertEquals(UsbPrimary.UNSUPPORTED, UsbUiState(hostSupported = false, loaded = true).primary)
+        assertNull(UsbUiState(loaded = true).primary)
+        assertNull(UsbUiState(hostSupported = false, loaded = true).primary)
     }
 
     @Test
@@ -170,33 +170,44 @@ class UsbModelTest {
         assertEquals(UsbPrimary.OPENING_SERIAL, state(snapshot(), UsbTab.TERMINAL, SerialStatus.Opening).primary)
         assertEquals(UsbPrimary.CLOSE_SERIAL, state(snapshot(), UsbTab.DESCRIPTORS, SerialStatus.Open).primary)
         assertEquals(UsbPrimary.OPEN_SERIAL, state(snapshot(), UsbTab.TERMINAL, SerialStatus.Lost).primary)
-        assertEquals(UsbPrimary.CDC_ONLY, state(ch340, UsbTab.TERMINAL).primary)
+        // 认得出芯片但这一版打不开：没有按钮，「串口」一栏里写原因
+        assertNull(state(ch340, UsbTab.TERMINAL).primary)
         assertEquals(SerialChip.CH34X, state(ch340).chip)
     }
 
     @Test
     fun primaryActionForOtherDevices() {
-        assertEquals(UsbPrimary.NOT_SERIAL, state(storage, UsbTab.TERMINAL).primary)
-        assertEquals(UsbPrimary.RESCAN, state(storage).primary)
+        assertNull(state(storage).primary)
         assertNull(state(storage).chip)
     }
 
     @Test
     fun primaryActionOnCameraTabIgnoresUsbPermission() {
-        val noCamera = state(snapshot(permission = false), UsbTab.CAMERA)
-        assertEquals(UsbPrimary.NO_CAMERA, noCamera.primary)
-        val withCamera = noCamera.copy(cameras = listOf(camera))
+        val withCamera = state(snapshot(permission = false), UsbTab.CAMERA).copy(cameras = listOf(camera))
         assertEquals(UsbPrimary.OPEN_PREVIEW, withCamera.primary)
         assertEquals(UsbPrimary.CLOSE_PREVIEW, withCamera.copy(previewOn = true).primary)
+        // 有视频接口、系统没接成相机：没什么可点
+        assertNull(state(webcam, UsbTab.CAMERA).primary)
+    }
+
+    private val webcam = snapshot(deviceClass = 0xEF, interfaces = listOf(UsbInterfaceInfo(0, 0, 0x0E, 0x01, 0x00)))
+
+    @Test
+    fun onlyTabsTheDeviceHasAreShown() {
+        assertEquals(emptyList<UsbTab>(), state(null).tabs)
+        assertEquals(listOf(UsbTab.DESCRIPTORS), state(storage).tabs)
+        assertEquals(listOf(UsbTab.DESCRIPTORS, UsbTab.TERMINAL), state(snapshot()).tabs)
+        assertEquals(listOf(UsbTab.DESCRIPTORS, UsbTab.TERMINAL), state(ch340).tabs)
+        assertEquals(listOf(UsbTab.DESCRIPTORS, UsbTab.CAMERA), state(webcam).tabs)
+        // 上次停在「串口」，换成一台没有串口的
+        assertEquals(UsbTab.DESCRIPTORS, state(storage, UsbTab.TERMINAL).shownTab)
+        assertEquals(UsbTab.TERMINAL, state(snapshot(), UsbTab.TERMINAL).shownTab)
     }
 
     @Test
-    fun disconnectOnlyWhenSomethingIsOpen() {
-        assertFalse(state(snapshot()).canDisconnect)
-        assertTrue(state(snapshot(), serial = SerialStatus.Open).canDisconnect)
-        assertTrue(state(snapshot(), serial = SerialStatus.Opening).canDisconnect)
-        assertFalse(state(snapshot(), serial = SerialStatus.Lost).canDisconnect)
-        assertTrue(state(snapshot()).copy(cameras = listOf(camera), previewOn = true).canDisconnect)
+    fun speedRates() {
+        assertEquals(listOf("≤12", "12", "480", "≥5", null), UsbSpeedGuess.entries.map { it.rate })
+        assertEquals(listOf(UsbSpeedGuess.SUPER), UsbSpeedGuess.entries.filter { it.gigabit })
     }
 
     @Test
