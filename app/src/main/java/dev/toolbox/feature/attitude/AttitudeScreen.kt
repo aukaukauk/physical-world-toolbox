@@ -19,8 +19,6 @@ import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.tooling.preview.Preview
@@ -44,6 +42,7 @@ import dev.toolbox.ui.components.ToolActionRow
 import dev.toolbox.ui.components.ToolScaffold
 import dev.toolbox.ui.components.rememberPresence
 import dev.toolbox.ui.components.rememberStructure
+import dev.toolbox.ui.components.spoken
 import dev.toolbox.ui.theme.SmoothCornerCovers
 import dev.toolbox.ui.theme.ToolboxDimens
 import dev.toolbox.ui.theme.ToolboxTheme
@@ -190,7 +189,7 @@ private fun Horizon(horizon: () -> Attitude?, live: Boolean, description: () -> 
         Modifier
             .fillMaxWidth()
             .height(HorizonHeight)
-            .semantics { contentDescription = description() },
+            .spoken(clear = false, text = description),
     ) {
         clipRect {
             val c = center

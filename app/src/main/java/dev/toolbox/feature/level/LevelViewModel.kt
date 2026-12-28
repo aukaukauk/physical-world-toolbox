@@ -21,10 +21,13 @@ import dev.toolbox.core.source.visibleMotion
 import dev.toolbox.core.stateInScreenWhenChanged
 import kotlin.math.abs
 import kotlin.math.hypot
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.emptyFlow
+import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.flow.update
@@ -35,7 +38,7 @@ enum class LevelSensor { GRAVITY, ACCELEROMETER, NONE }
 /**
  * 水平仪的文字状态，每秒最多刷新 60 次（气泡另走 [LevelBubble] 的轨迹，按显示帧求值，只重画不重组）。
  *
- * @property mode 手机现在怎么放，决定看 [tilt] 还是 [upright]。两个一直都算着，换的时候退场的那一份还有数。
+ * @property mode 手机现在怎么放，决定看 [tilt] 还是 [upright]。换的时候退场的那一份还接着变，淡出以后就停在最后的数（[Lingering]）。
  * @property tilt 平放时的倾角（平滑、已按置零校正，最后一位带回差）；还没有读数时为 null。
  * @property upright 立着时的读数，同样平滑、校正过；还没有读数时为 null。
  * @property zeroed 现在这种放法置过零没有（平放和立着各置各的）。
@@ -97,6 +100,31 @@ data class LevelBubble(val x: Float, val y: Float, val visible: Boolean, val ang
     }
 }
 
+/**
+ * 现在这种放法用不到的读数。刚换走时页面上还在淡出，照样跟着变；过了 [LINGER_NANOS] 就停在最后的样子。
+ *
+ * 用不到的那份往往还特别爱跳：放平时「哪条边朝上」全是噪声，每一拍都不一样，照着报上去，
+ * 页面上什么都没变，界面却要跟着一秒醒 60 次。
+ */
+internal class Lingering<T : Any> {
+    private var kept: T? = null
+    private var neededAt = NEVER
+
+    /** 这一拍算出来的是 [value]，[needed] 是现在用不用得到；返回该报上去的。 */
+    fun update(value: T?, needed: Boolean, nanos: Long): T? {
+        if (needed) neededAt = nanos
+        if (kept == null || value == null || nanos - neededAt <= LINGER_NANOS) kept = value
+        return kept
+    }
+
+    private companion object {
+        const val NEVER = Long.MIN_VALUE / 2
+
+        /** 比换放法的过渡长。 */
+        const val LINGER_NANOS = 1_000_000_000L
+    }
+}
+
 class LevelViewModel(sources: DataSources) : ViewModel() {
 
     private val sensorKind: LevelSensor = when {
@@ -130,6 +158,10 @@ class LevelViewModel(sources: DataSources) : ViewModel() {
     private val steadyRoll = DisplayHysteresis(TENTH_DEGREE)
     private val steadyLean = DisplayHysteresis(TENTH_DEGREE)
 
+    /** 平放、立着的两份读数，用不到的那份过一会儿就不再报。同样只在文字那一路里用。 */
+    private val shownFlat = Lingering<Tilt>()
+    private val shownUpright = Lingering<UprightTilt>()
+
     /** 立着时上一次是哪条边在上面（换边带回差）。同样只在文字那一路里读写。 */
     private var edge: Int? = null
 
@@ -139,10 +171,19 @@ class LevelViewModel(sources: DataSources) : ViewModel() {
     private class Sample(val frame: SmoothedFrame<OneEuroVectorState>, val mode: LevelMode)
 
     // 一个上游、一个平滑器：气泡和文字共用同一次订阅。重力向量的三个分量各自过 One Euro（Smoothing.GRAVITY），
-    // 每条读数都进滤波器（在 Default 上，不占主线程）；之后每秒最多发 60 次。气泡和文字都从同一份平滑结果算，
-    // 不会一个快一个慢。
-    private val samples = (source?.readings ?: emptyFlow())
-        .smoothPerFrame(oneEuroVector<SensorReading>(Smoothing.GRAVITY, maxSize = 3) { it.values })
+    // 每条读数都进滤波器（在传感器线程上，不占主线程）；之后每秒最多发 60 次。气泡和文字都从同一份平滑结果算，
+    // 不会一个快一个慢。锁定期间两样都停着，用不到读数，传感器先关掉；解锁后重新打开，头一条到之前画的还是锁定时的。
+    @OptIn(ExperimentalCoroutinesApi::class)
+    private val samples = controls.map { it.heldState != null }
+        .distinctUntilChanged()
+        .flatMapLatest { held ->
+            if (held) {
+                emptyFlow()
+            } else {
+                (source?.readings ?: emptyFlow())
+                    .smoothPerFrame(oneEuroVector<SensorReading>(Smoothing.GRAVITY, maxSize = 3) { it.values })
+            }
+        }
         .map { frame ->
             val total = TiltMath.fromGravity(frame.state.at(frame.nanos))?.total ?: Float.NaN
             mode = UprightMath.mode(total, mode)
@@ -167,7 +208,7 @@ class LevelViewModel(sources: DataSources) : ViewModel() {
             samples.map<Sample, Sample?> { it }
                 .onStart { emit(null) },
             controls,
-        ) { s, c -> c.heldState ?: textOf(s?.let { it.frame.state.at(it.frame.nanos) }, s?.mode ?: LevelMode.FLAT, c) }
+        ) { s, c -> c.heldState ?: textOf(s, c) }
             .stateInScreenWhenChanged(viewModelScope, LevelUiState(sensor = sensorKind))
 
     fun toggleHold() {
@@ -211,9 +252,13 @@ class LevelViewModel(sources: DataSources) : ViewModel() {
         }
     }
 
-    private fun textOf(g: FloatArray?, mode: LevelMode, c: Controls): LevelUiState {
+    private fun textOf(s: Sample?, c: Controls): LevelUiState {
+        val mode = s?.mode ?: LevelMode.FLAT
         val zeroed = if (mode == LevelMode.UPRIGHT) c.uprightZero != null else c.reference != null
-        val raw = g?.let { TiltMath.fromGravity(it) } ?: return LevelUiState(sensorKind, mode, zeroed = zeroed)
+        val waiting = LevelUiState(sensorKind, mode, zeroed = zeroed)
+        val frame = s?.frame ?: return waiting
+        val g = frame.state.at(frame.nanos)
+        val raw = TiltMath.fromGravity(g) ?: return waiting
         val flat = flatTilt(g, raw, c)?.let { Tilt(steadyX.apply(it.x), steadyY.apply(it.y), steadyTotal.apply(it.total)) }
         val angle = uprightAngle(g, c)
         val top = UprightMath.edge(angle, edge).also { edge = it }
@@ -222,7 +267,13 @@ class LevelViewModel(sources: DataSources) : ViewModel() {
             lean = steadyLean.apply(UprightMath.lean(g) - (c.uprightZero?.lean ?: 0f)),
             edge = top,
         )
-        return LevelUiState(sensorKind, mode, tilt = flat, upright = upright, zeroed = zeroed)
+        return LevelUiState(
+            sensorKind,
+            mode,
+            tilt = shownFlat.update(flat, needed = mode == LevelMode.FLAT, nanos = frame.nanos),
+            upright = shownUpright.update(upright, needed = mode == LevelMode.UPRIGHT, nanos = frame.nanos),
+            zeroed = zeroed,
+        )
     }
 
     private companion object {

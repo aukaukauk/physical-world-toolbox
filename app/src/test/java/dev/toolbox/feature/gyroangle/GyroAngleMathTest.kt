@@ -60,6 +60,16 @@ class GyroAngleMathTest {
     }
 
     @Test
+    fun `a direction is only told once the angle shows`() {
+        // 停着时多转、少转的那一点点，方向全是噪声
+        val (pose, _) = GyroIntegrator().turn(seconds = 0.5, z = -0.05, jitter = 0.5)
+        assertTrue(angle(pose) < 0.05f)
+        assertFalse(GyroAngleMath.isClockwise(Rotation.IDENTITY, pose.rotation, shown = 0f))
+        val (turned, _) = GyroIntegrator().turn(seconds = 0.5, z = -75.0)
+        assertTrue(GyroAngleMath.isClockwise(Rotation.IDENTITY, turned.rotation, shown = 37.5f))
+    }
+
+    @Test
     fun `past half a turn the angle comes back down`() {
         val (pose, _) = GyroIntegrator().turn(seconds = 2.0, z = 100.0)
         assertEquals(160f, angle(pose), 0.02f)

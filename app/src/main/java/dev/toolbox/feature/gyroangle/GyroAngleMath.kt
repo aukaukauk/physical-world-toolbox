@@ -184,8 +184,12 @@ object GyroAngleMath {
     /**
      * 从屏幕这一面看，手机是不是顺时针转过去的。只给示意图定画在哪一边用：
      * 转轴和屏幕的垂线差得远（把手机掀起来这种）时没有顺逆可言，一律按逆时针画。
+     *
+     * @param shown 页面上写着的度数。写着 0.0° 时两条线重合，画在哪边都一样，也按逆时针：这时的转轴全是噪声，
+     *   手机放着不动也会来回翻。
      */
-    fun isClockwise(from: Rotation, to: Rotation): Boolean {
+    fun isClockwise(from: Rotation, to: Rotation, shown: Float = Float.NaN): Boolean {
+        if (shown == 0f) return false
         val r = from.inverse() * to
         val v = sqrt(r.x * r.x + r.y * r.y + r.z * r.z)
         if (v < 1e-9) return false

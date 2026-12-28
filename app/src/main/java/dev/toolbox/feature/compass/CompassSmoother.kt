@@ -40,6 +40,11 @@ internal class CompassSmoothed(
 
     override fun isSettled(nanos: Long): Boolean =
         heading?.isSettled(nanos) != false && field?.isSettled(nanos) != false
+
+    /** 停在 [nanos] 那一刻的同一份，之后不再往最后一条读数走。 */
+    fun frozenAt(nanos: Long) = CompassSmoothed(heading?.stoppedAt(nanos), field?.stoppedAt(nanos), accuracy, upright)
+
+    private fun OneEuroState.stoppedAt(nanos: Long) = OneEuroState.start(params, at(nanos), nanos)
 }
 
 /**
@@ -51,14 +56,23 @@ internal class CompassSmoothed(
  * - 算不出方向角（手机竖直）时丢掉方向角的状态，回来时从新的方向开始，不从旧方向慢慢转过去。
  *
  * 不是线程安全的（[dev.toolbox.core.source.smoothPerFrame] 保证逐条调用）。
+ *
+ * @param before 传感器关掉之前的最后一份。重新打开时磁场和方向的头一条不会同时到，还没到的那样先写它的，免得空一下；
+ *   到了就直接换成新的，不从旧的慢慢走过去。
  */
-internal class CompassSmoother(private val fromVectors: Boolean) : Smoother<CompassInput, CompassSmoothed> {
+internal class CompassSmoother(
+    private val fromVectors: Boolean,
+    private val before: CompassSmoothed? = null,
+) : Smoother<CompassInput, CompassSmoothed> {
     private val heading = OneEuroFilter(Smoothing.HEADING)
     private val field = OneEuroFilter(Smoothing.MAGNETIC_FIELD)
     private var gravity: FloatArray? = null
     private var magnetic: FloatArray? = null
     private var accuracy: SensorAccuracy? = null
     private var upright = false
+
+    /** 方向已经算过一次，算不出来也算。 */
+    private var headingKnown = false
 
     override fun update(value: CompassInput, nanos: Long): CompassSmoothed? {
         when (value) {
@@ -74,13 +88,16 @@ internal class CompassSmoother(private val fromVectors: Boolean) : Smoother<Comp
                 if (fromVectors) feedVectors(nanos)
             }
         }
+        val f = field.state ?: before?.field
+        val acc = accuracy ?: before?.accuracy
+        if (!headingKnown && before != null) return CompassSmoothed(before.heading, f, acc, before.upright)
         val h = heading.state
-        val f = field.state
         if (h == null && f == null && !upright) return null
-        return CompassSmoothed(h, f, accuracy, upright)
+        return CompassSmoothed(h, f, acc, upright)
     }
 
     private fun feedHeading(degrees: Float?, nanos: Long) {
+        headingKnown = true
         upright = degrees == null || !degrees.isFinite()
         if (degrees == null || upright) heading.reset() else heading.update(degrees, nanos)
     }

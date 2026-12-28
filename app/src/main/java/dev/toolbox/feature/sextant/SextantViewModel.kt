@@ -15,14 +15,16 @@ import dev.toolbox.core.source.SensorReading
 import dev.toolbox.core.source.SmoothedFrame
 import dev.toolbox.core.source.oneEuroVector
 import dev.toolbox.core.source.smoothPerFrame
-import dev.toolbox.core.stateInScreen
-import kotlinx.coroutines.Dispatchers
+import dev.toolbox.core.stateInScreenWhenChanged
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.emptyFlow
-import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.onStart
@@ -38,7 +40,7 @@ enum class ReferenceStatus { OFF, LOCATING, READY, FAILED }
 /**
  * 六分仪页面的状态，每秒最多刷新 60 次。
  *
- * @property liveAltitude 当前瞄准线的仰角（平滑过、最后一位带回差，度）；还没有读数时为 null。
+ * @property liveAltitude 当前瞄准线的仰角（平滑过、最后一位带回差，度）；还没有读数时为 null。记下以后停在那一刻。
  * @property recorded 记下来的仰角；没记时纬度跟着手机走。
  * @property declination 太阳赤纬（度），进页面和每次记录时按当时的时间算。
  * @property referenceLatitude 定位给的纬度（度，北正南负），只在用户点了「对照定位」并拿到位置后有。
@@ -76,6 +78,9 @@ data class SextantUiState(
 
     /** 能按主按钮：重测随时可以，记录要有读数。 */
     val canRecord: Boolean get() = recorded != null || liveAltitude != null
+
+    /** 决定版式的部分：正在瞄的仰角只留下有没有（有就写成 0），怎么跳都不算变。页面按它重组，数字由写它们的地方自己读。 */
+    internal val frame: SextantUiState get() = copy(liveAltitude = liveAltitude?.let { 0f })
 }
 
 /**
@@ -126,25 +131,34 @@ class SextantViewModel(
     /** 文字最后一位（0.1°）的回差，只在文字那一路（单个收集者）里用。 */
     private val steadyText = DisplayHysteresis(TENTH_DEGREE)
 
-    /** 最近一帧平滑后的重力向量：没有足够的原始读数时记录用它。 */
+    /** 最近一份平滑后的重力向量：没有足够的原始读数时记录用它，重测的头一条读数来之前也先用它。 */
     @Volatile
-    private var lastGravity: FloatArray? = null
+    private var latest: SmoothedFrame<OneEuroVectorState>? = null
 
-    private val frames = (source?.readings ?: emptyFlow())
-        .onEach { buffer.add(System.nanoTime(), it.values) }
-        .smoothPerFrame(oneEuroVector<SensorReading>(Smoothing.GRAVITY, maxSize = 3) { it.values })
-        .flowOn(Dispatchers.Default)
+    // 记下以后画面停在记下的仰角上，用不到读数，传感器先关掉，重测时再打开。
+    // 关着的时候手里也留着最后一份：从后台回来再重测，头一条读数来之前不会闪一下「—」
+    @OptIn(ExperimentalCoroutinesApi::class)
+    private val frames = controls.map { it.recorded != null }
+        .distinctUntilChanged()
+        .flatMapLatest { recorded ->
+            if (recorded) {
+                latest?.let { flowOf(it) } ?: emptyFlow()
+            } else {
+                (source?.readings ?: emptyFlow())
+                    .onEach { buffer.add(System.nanoTime(), it.values) }
+                    .smoothPerFrame(oneEuroVector<SensorReading>(Smoothing.GRAVITY, maxSize = 3) { it.values })
+                    .onEach { latest = it }
+            }
+        }
 
     val state: StateFlow<SextantUiState> =
         combine(
             frames.map<SmoothedFrame<OneEuroVectorState>, SmoothedFrame<OneEuroVectorState>?> { it }.onStart { emit(null) },
             controls,
         ) { frame, c ->
-            val g = frame?.let { it.state.at(it.nanos) }
-            if (g != null) lastGravity = g
-            val live = g?.let { SextantMath.altitude(it, c.target) }?.let(steadyText::apply)
+            val live = frame?.let { SextantMath.altitude(it.state.at(it.nanos), c.target) }?.let(steadyText::apply)
             SextantUiState(sensorKind, c.target, c.sunSide, live, c.recorded, c.declination, c.reference, c.referenceLatitude)
-        }.stateInScreen(
+        }.stateInScreenWhenChanged(
             viewModelScope,
             controls.value.let { SextantUiState(sensor = sensorKind, target = it.target, sunSide = it.sunSide, declination = it.declination) },
         )
@@ -202,7 +216,7 @@ class SextantViewModel(
     private fun steadyBefore(pressNanos: Long, target: SextantTarget): Float? {
         val to = pressNanos - PRESS_GUARD_NANOS
         return SextantMath.steadyAltitude(buffer.snapshot(), to - WINDOW_NANOS, to, target)
-            ?: lastGravity?.let { SextantMath.altitude(it, target) }
+            ?: latest?.let { SextantMath.altitude(it.state.at(it.nanos), target) }
     }
 
     private companion object {

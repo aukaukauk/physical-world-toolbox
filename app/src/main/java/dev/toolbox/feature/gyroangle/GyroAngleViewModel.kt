@@ -6,13 +6,12 @@ import dev.toolbox.core.catalog.DataSourceId
 import dev.toolbox.core.measure.DisplayHysteresis
 import dev.toolbox.core.source.DataSources
 import dev.toolbox.core.source.perFrame
-import dev.toolbox.core.stateInScreen
-import kotlinx.coroutines.Dispatchers
+import dev.toolbox.core.stateInScreenWhenChanged
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.emptyFlow
-import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.onStart
@@ -25,8 +24,8 @@ data class HeldAngle(val degrees: Float, val clockwise: Boolean)
  * 转角仪页面的状态，每秒最多刷新 60 次。
  *
  * @property available 本机有没有陀螺仪。
- * @property liveAngle 从零点转过了多少度（0–180，最后一位带回差）；还没有读数时为 null。
- * @property liveClockwise 从屏幕这一面看是不是顺时针转过去的，只给示意图用。
+ * @property liveAngle 从零点转过了多少度（0–180，最后一位带回差）；还没有读数时为 null。锁定期间没人看，停在锁定的那个数。
+ * @property liveClockwise 从屏幕这一面看是不是顺时针转过去的，只给示意图用；写着 0.0° 时为 false。
  * @property held 锁定的读数；锁定期间积分照常进行，解除以后接着显示实时的。
  */
 data class GyroAngleUiState(
@@ -50,7 +49,7 @@ data class GyroAngleUiState(
 
 /**
  * 转角仪：把陀螺仪的转速积分成朝向，显示从零点到现在转过的角度。
- * 积分要吃每一条读数，放在按帧取样之前、后台线程上；进页面的第一条读数就是零点，点「置零」换成当时的朝向。
+ * 积分要吃每一条读数，放在按帧取样之前、传感器线程上；进页面的第一条读数就是零点，点「置零」换成当时的朝向。
  * 读数断过（切到后台超过一秒、数据源中断）以后朝向从头算，零点也跟着回到那一刻。
  * 积分出来的角度本身就是平滑的，不再另加平滑，只给文字的最后一位加回差。
  */
@@ -72,31 +71,36 @@ class GyroAngleViewModel(sources: DataSources) : ViewModel() {
     @Volatile
     private var latest: GyroPose? = null
 
-    /** 文字最后一位（0.1°）的回差，只在拼状态那一路里用。 */
+    /** 文字最后一位（0.1°）的回差，和它对着的零点（换了零点要从头来）。只在拼状态那一路里用。 */
     private val steadyText = DisplayHysteresis(TENTH_DEGREE)
+    private var steadyFrom: Reference? = null
 
     private val poses = (source?.readings ?: emptyFlow())
         .map { integrator.step(it.x, it.y, it.z, it.timestampNanos) }
         .onEach { latest = it }
-        .perFrame()
-        .flowOn(Dispatchers.Default)
 
+    // 每条读数都在传感器线程上算出页面要写的数；写出来不一样了才去等下一帧、叫醒主线程，放着不动时一次都不叫
     val state: StateFlow<GyroAngleUiState> =
-        combine(poses.map<GyroPose, GyroPose?> { it }.onStart { emit(null) }, controls) { pose, c ->
-            if (pose == null) return@combine GyroAngleUiState(available = source != null, held = c.held)
-            val from = c.reference?.takeIf { it.generation == pose.generation }?.rotation ?: Rotation.IDENTITY
-            GyroAngleUiState(
-                available = true,
-                liveAngle = steadyText.apply(GyroAngleMath.angleDegrees(from, pose.rotation)),
-                liveClockwise = GyroAngleMath.isClockwise(from, pose.rotation),
-                held = c.held,
-            )
-        }.stateInScreen(viewModelScope, GyroAngleUiState(available = source != null))
+        combine(poses.map<GyroPose, GyroPose?> { it }.onStart { emit(null) }, controls) { pose, c -> read(pose, c) }
+            .distinctUntilChanged()
+            .perFrame()
+            .stateInScreenWhenChanged(viewModelScope, GyroAngleUiState(available = source != null))
+
+    private fun read(pose: GyroPose?, c: Controls): GyroAngleUiState {
+        if (pose == null) return GyroAngleUiState(available = source != null, held = c.held)
+        if (c.held != null) return GyroAngleUiState(liveAngle = c.held.degrees, liveClockwise = c.held.clockwise, held = c.held)
+        if (c.reference !== steadyFrom) {
+            steadyText.reset()
+            steadyFrom = c.reference
+        }
+        val from = c.reference?.takeIf { it.generation == pose.generation }?.rotation ?: Rotation.IDENTITY
+        val degrees = steadyText.apply(GyroAngleMath.angleDegrees(from, pose.rotation))
+        return GyroAngleUiState(liveAngle = degrees, liveClockwise = GyroAngleMath.isClockwise(from, pose.rotation, degrees))
+    }
 
     /** 把现在的朝向当零点，同时解除锁定。 */
     fun zero() {
         val pose = latest ?: return
-        steadyText.reset()
         controls.value = Controls(reference = Reference(pose.generation, pose.rotation))
     }
 

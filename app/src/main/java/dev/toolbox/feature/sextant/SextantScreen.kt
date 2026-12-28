@@ -3,21 +3,23 @@ package dev.toolbox.feature.sextant
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.EnterExitState
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -28,6 +30,7 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
@@ -68,7 +71,9 @@ import dev.toolbox.ui.components.SegmentedToggle
 import dev.toolbox.ui.components.ToolActionRow
 import dev.toolbox.ui.components.ToolScaffold
 import dev.toolbox.ui.components.ViewfinderOverlay
-import dev.toolbox.ui.components.rememberLastNonNull
+import dev.toolbox.ui.components.liveDrawWithCache
+import dev.toolbox.ui.components.rememberStructure
+import dev.toolbox.ui.components.spoken
 import dev.toolbox.ui.theme.ToolboxDimens
 import dev.toolbox.ui.theme.ToolboxTheme
 import dev.toolbox.ui.theme.collectAsStateWhenSettled
@@ -80,12 +85,16 @@ import kotlin.math.sin
 @Composable
 fun SextantRoute(nav: AppNavigator) {
     val vm = appViewModel { SextantViewModel(it.sources, options = it.options.of(ToolId.SEXTANT)) }
-    val state by vm.state.collectAsStateWhenSettled()
+    // 仰角每秒变几十次：只把 State 传下去，写数字、画虚线的地方自己读
+    val state = vm.state.collectAsStateWhenSettled()
+    val sighting by rememberStructure(state) {
+        state.value.run { target == SextantTarget.NOON_SUN && sensor != SextantSensor.NONE }
+    }
     // 相机权限只在选了太阳后、点权限提示里的按钮时申请
     val cameraGate = rememberPermissionGate(AppPermission.CAMERA)
     val session = rememberCameraSession(
         config = CameraConfig(lens = CameraLens.BACK, analysis = null),
-        enabled = state.target == SextantTarget.NOON_SUN && cameraGate.state.isReady && state.sensor != SextantSensor.NONE,
+        enabled = sighting && cameraGate.state.isReady,
     )
     val camera by session.status.collectAsStateWithLifecycle()
     // 定位权限只在点「对照定位」时申请；给了以后（包括从系统设置回来）接着去取位置
@@ -108,7 +117,7 @@ fun SextantRoute(nav: AppNavigator) {
         onPrimary = vm::primary,
         onToggleCompare = {
             when {
-                state.reference != ReferenceStatus.OFF -> {
+                state.value.reference != ReferenceStatus.OFF -> {
                     wantCompare = false
                     vm.stopComparing()
                 }
@@ -128,6 +137,7 @@ fun SextantRoute(nav: AppNavigator) {
 /**
  * 电子六分仪页面（无状态）。
  *
+ * @param state 仰角和跟着它算的在写数字、画虚线的地方才读，页面本身只看 [SextantUiState.frame]。
  * @param permission 相机权限的状态（对准太阳时用）。
  * @param onPrimary 主按钮：记录 / 重测。参数是手指按下按钮的时刻（`System.nanoTime()`），读屏点击时为 null。
  * @param onToggleCompare 次按钮：和定位的纬度对照 / 不对照。
@@ -135,7 +145,7 @@ fun SextantRoute(nav: AppNavigator) {
  */
 @Composable
 fun SextantScreen(
-    state: SextantUiState,
+    state: State<SextantUiState>,
     permission: PermissionUiState,
     camera: CameraStatus,
     onPermissionAction: () -> Unit,
@@ -151,7 +161,8 @@ fun SextantScreen(
     var showInfo by rememberSaveable { mutableStateOf(false) }
     val category = Category.MOTION.color
     val colors = ToolboxTheme.colors
-    val available = state.sensor != SextantSensor.NONE
+    val frame by rememberStructure(state) { state.value.frame }
+    val available = frame.sensor != SextantSensor.NONE
     // 手指按下主按钮的时刻：点击在抬起时才触发，记录要用按下之前的读数
     val press = remember { longArrayOf(NO_PRESS) }
     ToolScaffold(
@@ -166,7 +177,7 @@ fun SextantScreen(
             ToolActionRow(
                 primary = {
                     PrimaryActionButton(
-                        text = stringResource(if (state.recorded != null) R.string.sextant_recorded else R.string.sextant_record),
+                        text = stringResource(if (frame.recorded != null) R.string.sextant_recorded else R.string.sextant_record),
                         onClick = {
                             val down = press[0]
                             press[0] = NO_PRESS
@@ -181,16 +192,16 @@ fun SextantScreen(
                                     press[0] = System.nanoTime()
                                 }
                             },
-                        active = state.recorded != null,
+                        active = frame.recorded != null,
                         activeContainerColor = category.container,
                         activeContentColor = colors.ink,
-                        enabled = available && state.canRecord,
+                        enabled = available && frame.canRecord,
                     )
                 },
                 secondary = {
                     SecondaryActionButton(
                         text = stringResource(
-                            if (state.reference == ReferenceStatus.OFF) R.string.sextant_compare else R.string.sextant_compare_off,
+                            if (frame.reference == ReferenceStatus.OFF) R.string.sextant_compare else R.string.sextant_compare_off,
                         ),
                         onClick = onToggleCompare,
                         enabled = available,
@@ -205,7 +216,7 @@ fun SextantScreen(
                 accentColor = category.container,
                 title = stringResource(R.string.sextant_info_title),
                 closeContentDescription = stringResource(R.string.sextant_close_info),
-                rows = infoRows(state),
+                rows = infoRows(frame),
             )
         },
     ) {
@@ -214,7 +225,7 @@ fun SextantScreen(
             return@ToolScaffold
         }
         // 北极星 ↔ 正午太阳：读数区下半截从示意图换成取景框（或反过来），新的盖在旧的上面淡入，高度平滑过渡
-        SextantSwap(target = state.target) { target ->
+        SextantSwap(target = frame.target) { target ->
             if (target == SextantTarget.NOON_SUN) {
                 CameraPanelGate(
                     permission = permission,
@@ -229,6 +240,7 @@ fun SextantScreen(
                             height = ViewfinderHeight,
                             overlay = ViewfinderOverlay.Crosshair,
                             contentDescription = stringResource(R.string.sextant_viewfinder_description),
+                            outside = category.container,
                             content = preview,
                         )
                     }
@@ -237,21 +249,21 @@ fun SextantScreen(
                 ReadingPanel(state) { SkyDiagram(state) }
             }
         }
-        TargetToggle(state, onSelectTarget, onSelectSunSide)
-        ReadingCards(state)
+        TargetToggle(frame, onSelectTarget, onSelectSunSide)
+        ReadingCards(frame, state)
     }
 }
 
 /** 对准哪个天体，紧跟在读数区下面。太阳要分在南在北，和北极星排在同一条里，不另起一排。 */
 @Composable
-private fun TargetToggle(state: SextantUiState, onSelectTarget: (SextantTarget) -> Unit, onSelectSunSide: (SunSide) -> Unit) {
+private fun TargetToggle(frame: SextantUiState, onSelectTarget: (SextantTarget) -> Unit, onSelectSunSide: (SunSide) -> Unit) {
     SegmentedToggle(
         labels = listOf(
             stringResource(R.string.sextant_target_polaris),
             stringResource(R.string.sextant_sun_south),
             stringResource(R.string.sextant_sun_north),
         ),
-        selectedIndex = if (state.target == SextantTarget.POLARIS) 0 else 1 + state.sunSide.ordinal,
+        selectedIndex = if (frame.target == SextantTarget.POLARIS) 0 else 1 + frame.sunSide.ordinal,
         onSelect = { i ->
             if (i > 0) onSelectSunSide(SunSide.entries[i - 1])
             onSelectTarget(if (i == 0) SextantTarget.POLARIS else SextantTarget.NOON_SUN)
@@ -262,8 +274,8 @@ private fun TargetToggle(state: SextantUiState, onSelectTarget: (SextantTarget) 
 
 /** 说明卡：用法和公式跟着现在选的天体写；对准太阳时多一条「注意」。 */
 @Composable
-private fun infoRows(state: SextantUiState): List<InfoSheetRow> {
-    val sun = state.target == SextantTarget.NOON_SUN
+private fun infoRows(frame: SextantUiState): List<InfoSheetRow> {
+    val sun = frame.target == SextantTarget.NOON_SUN
     return buildList {
         add(InfoSheetRow(stringResource(R.string.ui_info_measures), stringResource(R.string.sextant_info_what)))
         add(
@@ -276,7 +288,7 @@ private fun infoRows(state: SextantUiState): List<InfoSheetRow> {
             InfoSheetRow(
                 stringResource(R.string.ui_note_formula),
                 if (sun) {
-                    stringResource(R.string.sextant_formula_sun, SextantMath.formatSigned(state.declination))
+                    stringResource(R.string.sextant_formula_sun, SextantMath.formatSigned(frame.declination))
                 } else {
                     stringResource(R.string.sextant_formula_polaris)
                 },
@@ -308,22 +320,26 @@ private fun SextantSwap(target: SextantTarget, content: @Composable (SextantTarg
 
 /** 分类色主读数区：纬度，下面是示意图或取景框。仰角、离赤道的距离和对照都在下面的读数卡里。 */
 @Composable
-private fun ReadingPanel(state: SextantUiState, visual: @Composable () -> Unit) {
+private fun ReadingPanel(state: State<SextantUiState>, visual: @Composable () -> Unit) {
     val category = Category.MOTION.color
+    val resources = LocalResources.current
+    val south by rememberStructure(state) { state.value.latitude.let { it != null && it < 0f } }
     InstrumentPanel(containerColor = category.container, verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        val latitude = state.latitude
-        val text = SextantMath.formatLatitude(latitude)
-        val south = latitude != null && latitude < 0f
-        val description = when {
-            latitude == null -> stringResource(R.string.sextant_reading_none)
-            south -> stringResource(R.string.sextant_reading_south, text)
-            else -> stringResource(R.string.sextant_reading_north, text)
-        }
         HeroReading(
-            value = text,
+            value = { SextantMath.formatLatitude(state.value.latitude) },
             unit = stringResource(if (south) R.string.sextant_unit_south else R.string.sextant_unit_north),
             style = ToolboxTheme.typography.readingPanel,
-            modifier = Modifier.semantics(mergeDescendants = true) { contentDescription = description },
+            modifier = Modifier.spoken(clear = false) {
+                val latitude = state.value.latitude
+                if (latitude == null) {
+                    resources.getString(R.string.sextant_reading_none)
+                } else {
+                    resources.getString(
+                        if (latitude < 0f) R.string.sextant_reading_south else R.string.sextant_reading_north,
+                        SextantMath.formatLatitude(latitude),
+                    )
+                }
+            },
         )
         visual()
     }
@@ -334,11 +350,12 @@ private fun ReadingPanel(state: SextantUiState, visual: @Composable () -> Unit) 
  * 定位给的纬度，以及和算出来的差多少。
  */
 @Composable
-private fun ReadingCards(state: SextantUiState) {
+private fun ReadingCards(frame: SextantUiState, state: State<SextantUiState>) {
     val missing = stringResource(R.string.value_missing)
+    val resources = LocalResources.current
     // 对准太阳时赤纬从右边滑进来，前两张收窄；换回北极星时反过来
     val sunShare = animateFloatAsState(
-        if (state.target == SextantTarget.NOON_SUN) 1f else 0f,
+        if (frame.target == SextantTarget.NOON_SUN) 1f else 0f,
         ToolboxTheme.motion.layoutChange(),
         label = "sextant-declination",
     )
@@ -346,35 +363,39 @@ private fun ReadingCards(state: SextantUiState) {
         ReadingCardRow(lastShare = { sunShare.value }) {
             ReadingCard(
                 label = stringResource(R.string.sextant_altitude),
-                value = state.altitude?.let { stringResource(R.string.sextant_degrees, SextantMath.formatSigned(it)) } ?: missing,
+                value = {
+                    state.value.altitude?.let { resources.getString(R.string.sextant_degrees, SextantMath.formatSigned(it)) } ?: missing
+                },
                 size = ReadingCardSize.Small,
             )
             ReadingCard(
                 label = stringResource(R.string.sextant_equator),
-                value = SextantMath.equatorKilometers(state.latitude)?.let { stringResource(R.string.sextant_equator_value, it) }
-                    ?: missing,
+                value = {
+                    SextantMath.equatorKilometers(state.value.latitude)?.let { resources.getString(R.string.sextant_equator_value, it) }
+                        ?: missing
+                },
                 size = ReadingCardSize.Small,
             )
             ReadingCard(
                 label = stringResource(R.string.sextant_declination),
-                value = stringResource(R.string.sextant_degrees, SextantMath.formatSigned(state.declination)),
+                value = stringResource(R.string.sextant_degrees, SextantMath.formatSigned(frame.declination)),
                 size = ReadingCardSize.Small,
             )
         }
-        ExpandingBelow(visible = state.reference != ReferenceStatus.OFF, gap = ToolboxDimens.GridGap) {
-            ReferenceCards(state)
+        ExpandingBelow(visible = frame.reference != ReferenceStatus.OFF, gap = ToolboxDimens.GridGap) {
+            ReferenceCards(frame, state)
         }
     }
 }
 
 /** 对照的一行：定位纬度（还在定位、没拿到时写「—」并说明），和算出来的差多少度、约多少千米。 */
 @Composable
-private fun ReferenceCards(state: SextantUiState) {
+private fun ReferenceCards(frame: SextantUiState, state: State<SextantUiState>) {
     val missing = stringResource(R.string.value_missing)
     ReadingCardRow {
         ReadingCard(
             label = stringResource(R.string.sextant_reference),
-            value = state.referenceLatitude?.let {
+            value = frame.referenceLatitude?.let {
                 stringResource(
                     R.string.sextant_latitude_value,
                     SextantMath.formatLatitude(it),
@@ -382,22 +403,32 @@ private fun ReferenceCards(state: SextantUiState) {
                 )
             } ?: missing,
             size = ReadingCardSize.Small,
-            caption = when (state.reference) {
+            caption = when (frame.reference) {
                 ReferenceStatus.LOCATING -> stringResource(R.string.sextant_reference_locating)
                 ReferenceStatus.FAILED -> stringResource(R.string.sextant_reference_failed)
                 else -> null
             },
         )
-        val difference = state.difference
-        ReadingCard(
-            label = stringResource(R.string.sextant_difference),
-            value = difference?.let { stringResource(R.string.sextant_degrees, SextantMath.formatMagnitude(it)) } ?: missing,
-            size = ReadingCardSize.Small,
-            caption = difference?.let {
-                stringResource(R.string.sextant_km, SextantMath.formatKilometers(SextantMath.kilometers(it)))
-            },
-        )
+        DifferenceCard(state)
     }
+}
+
+/** 差多少。千米数写在说明的位置，仰角变了跟着变，单独一块，变的时候只重组这一张。 */
+@Composable
+private fun DifferenceCard(state: State<SextantUiState>) {
+    val missing = stringResource(R.string.value_missing)
+    val resources = LocalResources.current
+    val kilometers by rememberStructure(state) {
+        state.value.difference?.let { SextantMath.formatKilometers(SextantMath.kilometers(it)) }
+    }
+    ReadingCard(
+        label = stringResource(R.string.sextant_difference),
+        value = {
+            state.value.difference?.let { resources.getString(R.string.sextant_degrees, SextantMath.formatMagnitude(it)) } ?: missing
+        },
+        size = ReadingCardSize.Small,
+        caption = kilometers?.let { stringResource(R.string.sextant_km, it) },
+    )
 }
 
 /**
@@ -405,50 +436,57 @@ private fun ReferenceCards(state: SextantUiState) {
  * 虚线按真实的仰角画（跟着手机动），星星画在虚线尽头。读屏念一句说明。
  */
 @Composable
-private fun SkyDiagram(state: SextantUiState) {
+private fun SkyDiagram(state: State<SextantUiState>) {
     val ink = ToolboxTheme.colors.ink
     val description = stringResource(R.string.sextant_diagram_description)
-    val altitude = state.altitude?.takeIf { it.isFinite() }
-    val measured = rememberLastNonNull(altitude) ?: ILLUSTRATIVE_ANGLE
+    val altitude = { state.value.altitude?.takeIf { it.isFinite() } }
+    val present by rememberStructure(state) { altitude() != null }
+    // 最后一次的仰角，没有读数以后虚线从它转回示意的角度；只在绘制阶段读写，不是状态
+    val measured = remember { floatArrayOf(ILLUSTRATIVE_ANGLE) }
     // 第一条读数来时虚线从示意的角度转过去，之后直接跟着读数
-    val turn = animateFloatAsState(if (altitude != null) 1f else 0f, ToolboxTheme.motion.dialTurn(), label = "sextant-turn")
-    Canvas(
+    val turn = animateFloatAsState(if (present) 1f else 0f, ToolboxTheme.motion.dialTurn(), label = "sextant-turn")
+    Spacer(
         Modifier
             .fillMaxWidth()
             .aspectRatio(DIAGRAM_WIDTH / DIAGRAM_HEIGHT)
-            .semantics { contentDescription = description },
-    ) {
-        val s = size.width / DIAGRAM_WIDTH
-        val angle = lerp(ILLUSTRATIVE_ANGLE, measured, turn.value).coerceIn(0f, MAX_DRAWN_ANGLE)
-        fun p(x: Float, y: Float) = Offset(x * s, y * s)
-        val radians = Math.toRadians(angle.toDouble())
-        val c = cos(radians).toFloat()
-        val n = sin(radians).toFloat()
-        // 虚线在框里能走多远就走多远
-        val reach = min(
-            if (c > 0f) (STAR_MAX_X - EYE_X) / c else Float.MAX_VALUE,
-            if (n > 0f) (HORIZON_Y - STAR_MIN_Y) / n else Float.MAX_VALUE,
-        )
-        val star = p(EYE_X + reach * c, HORIZON_Y - reach * n)
-        val dash = PathEffect.dashPathEffect(floatArrayOf(6f * s, 6f * s))
-        drawLine(ink, p(0f, HORIZON_Y), p(DIAGRAM_WIDTH, HORIZON_Y), 3f * s)
-        drawCircle(ink, radius = 5f * s, center = p(EYE_X, HORIZON_Y))
-        drawLine(ink, p(EYE_X, HORIZON_Y), star, 2.5f * s, StrokeCap.Round, dash)
-        drawArc(
-            color = ink.copy(alpha = ARC_ALPHA),
-            startAngle = -angle,
-            sweepAngle = angle,
-            useCenter = false,
-            topLeft = p(EYE_X - ARC_RADIUS, HORIZON_Y - ARC_RADIUS),
-            size = Size(2f * ARC_RADIUS * s, 2f * ARC_RADIUS * s),
-            style = Stroke(width = 2.5f * s, cap = StrokeCap.Round),
-        )
-        // 星星：一个点加四道短芒
-        drawCircle(ink, radius = 4f * s, center = star)
-        val ray = STAR_RAY * s
-        drawLine(ink, star - Offset(ray, 0f), star + Offset(ray, 0f), 2f * s, StrokeCap.Round)
-        drawLine(ink, star - Offset(0f, ray), star + Offset(0f, ray), 2f * s, StrokeCap.Round)
-    }
+            .semantics { contentDescription = description }
+            .liveDrawWithCache {
+                val s = size.width / DIAGRAM_WIDTH
+                fun p(x: Float, y: Float) = Offset(x * s, y * s)
+                val dash = PathEffect.dashPathEffect(floatArrayOf(6f * s, 6f * s))
+                val arc = Stroke(width = 2.5f * s, cap = StrokeCap.Round)
+                onDrawBehind {
+                    altitude()?.let { measured[0] = it }
+                    val angle = lerp(ILLUSTRATIVE_ANGLE, measured[0], turn.value).coerceIn(0f, MAX_DRAWN_ANGLE)
+                    val radians = Math.toRadians(angle.toDouble())
+                    val c = cos(radians).toFloat()
+                    val n = sin(radians).toFloat()
+                    // 虚线在框里能走多远就走多远
+                    val reach = min(
+                        if (c > 0f) (STAR_MAX_X - EYE_X) / c else Float.MAX_VALUE,
+                        if (n > 0f) (HORIZON_Y - STAR_MIN_Y) / n else Float.MAX_VALUE,
+                    )
+                    val star = p(EYE_X + reach * c, HORIZON_Y - reach * n)
+                    drawLine(ink, p(0f, HORIZON_Y), p(DIAGRAM_WIDTH, HORIZON_Y), 3f * s)
+                    drawCircle(ink, radius = 5f * s, center = p(EYE_X, HORIZON_Y))
+                    drawLine(ink, p(EYE_X, HORIZON_Y), star, 2.5f * s, StrokeCap.Round, dash)
+                    drawArc(
+                        color = ink.copy(alpha = ARC_ALPHA),
+                        startAngle = -angle,
+                        sweepAngle = angle,
+                        useCenter = false,
+                        topLeft = p(EYE_X - ARC_RADIUS, HORIZON_Y - ARC_RADIUS),
+                        size = Size(2f * ARC_RADIUS * s, 2f * ARC_RADIUS * s),
+                        style = arc,
+                    )
+                    // 星星：一个点加四道短芒
+                    drawCircle(ink, radius = 4f * s, center = star)
+                    val ray = STAR_RAY * s
+                    drawLine(ink, star - Offset(ray, 0f), star + Offset(ray, 0f), 2f * s, StrokeCap.Round)
+                    drawLine(ink, star - Offset(0f, ray), star + Offset(0f, ray), 2f * s, StrokeCap.Round)
+                }
+            },
+    )
 }
 
 private const val NO_PRESS = Long.MIN_VALUE
@@ -481,7 +519,7 @@ private val grantedCamera = PermissionUiState(AppPermission.CAMERA, PermissionSt
 private fun SextantPreviewFrame(state: SextantUiState, permission: PermissionUiState = grantedCamera, camera: CameraStatus = CameraStatus.Idle) {
     ToolboxTheme(reducedMotion = true) {
         SextantScreen(
-            state = state,
+            state = rememberUpdatedState(state),
             permission = permission,
             camera = camera,
             onPermissionAction = {},

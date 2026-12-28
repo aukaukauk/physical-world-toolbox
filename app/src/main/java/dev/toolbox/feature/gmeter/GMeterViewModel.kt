@@ -67,7 +67,7 @@ class GMeterViewModel(
         clock = SystemClock::elapsedRealtimeNanos,
     )
 
-    // 读数线程（Default）上串行复用，录制器会复制
+    // 传感器线程上串行复用，录制器会复制
     private val row = DoubleArray(GMeterRecording.COLUMNS.size)
 
     init {

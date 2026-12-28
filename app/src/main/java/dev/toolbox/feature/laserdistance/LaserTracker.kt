@@ -5,7 +5,7 @@ import dev.toolbox.core.catalog.TofValues
 
 /**
  * 逐条吃读数：挑出可信的，记住最近一次可信读数的时刻和测到过的最短距离。
- * 读数在后台线程上来，「重测最短」和取状态在主线程上，所以方法都加锁。
+ * 读数和取状态在传感器线程上，「重测最短」和锁定在主线程上，所以方法都加锁。
  */
 class LaserTracker {
     private var lastReliableNanos: Long? = null
@@ -50,6 +50,14 @@ class LaserTracker {
         heardNanos.within(nanos) -> LaserSignal.LOST
         else -> LaserSignal.WAITING
     }
+
+    /**
+     * [since] 时重新打开了传感器，到 [nanos] 还在等第一条可信的读数。和 [signal] 一样最多等 [TofValues.HOLD_NANOS]，
+     * 再久就算测不到了。
+     */
+    @Synchronized
+    fun awaitingAfter(since: Long, nanos: Long): Boolean =
+        lastReliableNanos.let { it == null || it < since } && nanos - since <= TofValues.HOLD_NANOS
 
     @Synchronized
     fun resetShortest() {

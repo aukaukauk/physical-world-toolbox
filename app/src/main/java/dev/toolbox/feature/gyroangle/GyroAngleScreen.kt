@@ -1,27 +1,33 @@
 package dev.toolbox.feature.gyroangle
 
 import androidx.compose.animation.core.Animatable
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.rotate
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -44,13 +50,17 @@ import dev.toolbox.ui.components.ReadingCard
 import dev.toolbox.ui.components.ReadingCardRow
 import dev.toolbox.ui.components.ReadingCardSize
 import dev.toolbox.ui.components.SecondaryActionButton
+import dev.toolbox.ui.components.StillPicture
 import dev.toolbox.ui.components.ToolActionRow
 import dev.toolbox.ui.components.ToolScaffold
+import dev.toolbox.ui.components.drawCapsule
+import dev.toolbox.ui.components.liveDrawWithCache
+import dev.toolbox.ui.components.pointOnDial
+import dev.toolbox.ui.components.rememberStructure
+import dev.toolbox.ui.components.spoken
 import dev.toolbox.ui.theme.ToolboxDimens
 import dev.toolbox.ui.theme.ToolboxTheme
 import dev.toolbox.ui.theme.collectAsStateWhenSettled
-import kotlin.math.cos
-import kotlin.math.sin
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -59,7 +69,9 @@ import kotlinx.coroutines.launch
 @Composable
 fun GyroAngleRoute(nav: AppNavigator) {
     val vm = appViewModel { GyroAngleViewModel(it.sources) }
-    val state by vm.state.collectAsStateWhenSettled()
+    // 角度每秒变几十次：只把 State 传下去，写数字、画表盘的地方自己读
+    val state = vm.state.collectAsStateWhenSettled()
+    val held by rememberStructure(state) { state.value.held != null }
     // 只在量的过程中亮屏：点了「置零」以后的两分钟里、还没锁定时。屏幕一灭读数就断，零点也没了
     var zeroCount by remember { mutableIntStateOf(0) }
     var measuring by remember { mutableStateOf(false) }
@@ -69,7 +81,7 @@ fun GyroAngleRoute(nav: AppNavigator) {
         delay(KEEP_ON_MILLIS)
         measuring = false
     }
-    KeepScreenOn(measuring && state.held == null)
+    KeepScreenOn(measuring && !held)
     GyroAngleScreen(
         state = state,
         onBack = nav::back,
@@ -84,15 +96,19 @@ fun GyroAngleRoute(nav: AppNavigator) {
 /** 置零以后保持亮屏多久。 */
 private const val KEEP_ON_MILLIS = 120_000L
 
+/** [GyroAngleUiState] 里决定版式的部分，变了才重组；角度由写它的地方自己读。 */
+private data class GyroAngleFrame(val available: Boolean, val ready: Boolean, val held: Boolean)
+
 /**
  * 转角仪页面（无状态）。
  *
+ * @param state 角度在写数字、画表盘的地方才读，页面本身只看 [GyroAngleFrame] 里的那些。
  * @param onZero 主按钮：把现在的朝向当零点。
  * @param onToggleHold 次按钮：锁定读数 / 继续。
  */
 @Composable
 fun GyroAngleScreen(
-    state: GyroAngleUiState,
+    state: State<GyroAngleUiState>,
     onBack: () -> Unit,
     onZero: () -> Unit,
     onToggleHold: () -> Unit,
@@ -100,14 +116,16 @@ fun GyroAngleScreen(
 ) {
     var showInfo by rememberSaveable { mutableStateOf(false) }
     val category = Category.MOTION.color
+    val resources = LocalResources.current
+    val frame by rememberStructure(state) { state.value.run { GyroAngleFrame(available, ready, held = held != null) } }
     // 置零、解除锁定时零点线从原来的位置转过去，不跳：turn 从 0 走到 1，画的是 turnFrom 和实时角度之间
     val motion = ToolboxTheme.motion
     val scope = rememberCoroutineScope()
     val turn = remember { Animatable(1f) }
     val turnFrom = remember { FloatArray(1) }
-    val sweep = state.sweep
+    val sweep = { lerp(turnFrom[0], state.value.sweep, turn.value) }
     val turnAway = {
-        turnFrom[0] = lerp(turnFrom[0], sweep, turn.value)
+        turnFrom[0] = sweep()
         // UNDISPATCHED：在新的角度画出来之前就回到起点
         scope.launch(start = CoroutineStart.UNDISPATCHED) {
             turn.snapTo(0f)
@@ -133,17 +151,17 @@ fun GyroAngleScreen(
                             onZero()
                         },
                         modifier = Modifier.fillMaxWidth(),
-                        enabled = state.ready,
+                        enabled = frame.ready,
                     )
                 },
                 secondary = {
                     SecondaryActionButton(
-                        text = stringResource(if (state.held != null) R.string.gyroangle_resume else R.string.gyroangle_hold),
+                        text = stringResource(if (frame.held) R.string.gyroangle_resume else R.string.gyroangle_hold),
                         onClick = {
-                            if (state.held != null) turnAway()
+                            if (frame.held) turnAway()
                             onToggleHold()
                         },
-                        enabled = state.ready,
+                        enabled = frame.ready,
                     )
                 },
             )
@@ -165,36 +183,40 @@ fun GyroAngleScreen(
             )
         },
     ) {
-        if (!state.available) {
+        if (!frame.available) {
             NoteBar(text = stringResource(R.string.gyroangle_no_sensor))
             return@ToolScaffold
         }
         // 读数在左上角，大表盘在下面
         InstrumentPanel(containerColor = category.container, verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            val text = GyroAngleMath.format(state.angle)
-            val description = if (state.angle == null) {
-                stringResource(R.string.gyroangle_reading_none)
-            } else {
-                stringResource(R.string.gyroangle_reading_description, text)
-            }
             HeroReading(
-                value = text,
+                value = { GyroAngleMath.format(state.value.angle) },
                 unit = stringResource(R.string.gyroangle_unit),
                 style = ToolboxTheme.typography.readingPanelCompact,
-                modifier = Modifier.semantics(mergeDescendants = true) { contentDescription = description },
+                modifier = Modifier.spoken(clear = false) {
+                    val angle = state.value.angle
+                    if (angle == null) {
+                        resources.getString(R.string.gyroangle_reading_none)
+                    } else {
+                        resources.getString(R.string.gyroangle_reading_description, GyroAngleMath.format(angle))
+                    }
+                },
             )
-            TurnDial({ lerp(turnFrom[0], sweep, turn.value) }, Modifier.align(Alignment.CenterHorizontally))
+            TurnDial(sweep, Modifier.align(Alignment.CenterHorizontally))
         }
         val missing = stringResource(R.string.value_missing)
+        val inDegrees = { value: Float? ->
+            value?.let { resources.getString(R.string.gyroangle_degrees, GyroAngleMath.format(it)) } ?: missing
+        }
         ReadingCardRow {
             ReadingCard(
                 label = stringResource(R.string.gyroangle_supplement),
-                value = state.supplement?.let { stringResource(R.string.gyroangle_degrees, GyroAngleMath.format(it)) } ?: missing,
+                value = { inDegrees(state.value.supplement) },
                 size = ReadingCardSize.Small,
             )
             ReadingCard(
                 label = stringResource(R.string.gyroangle_half),
-                value = state.half?.let { stringResource(R.string.gyroangle_degrees, GyroAngleMath.format(it)) } ?: missing,
+                value = { inDegrees(state.value.half) },
                 size = ReadingCardSize.Small,
             )
         }
@@ -216,58 +238,65 @@ private val GyroAngleUiState.sweep: Float
 private fun TurnDial(liveSweep: () -> Float, modifier: Modifier = Modifier) {
     val ink = ToolboxTheme.colors.ink
     val description = stringResource(R.string.gyroangle_dial_description)
-    Canvas(
+    Spacer(
         modifier
             .widthIn(max = DialMaxSize)
             .fillMaxWidth()
             .aspectRatio(1f)
-            .semantics { contentDescription = description },
-    ) {
-        val s = size.width / DIAL_SIZE
-        val center = Offset(size.width / 2f, size.height / 2f)
-        fun at(radius: Float, degrees: Float): Offset {
-            val a = Math.toRadians(degrees.toDouble())
-            return center + Offset((radius * s * cos(a)).toFloat(), (radius * s * sin(a)).toFloat())
+            .semantics { contentDescription = description }
+            .liveDrawWithCache {
+                val s = size.width / DIAL_SIZE
+                val center = Offset(size.width / 2f, size.height / 2f)
+                val ring = Stroke(width = 3f * s)
+                val arc = Stroke(width = 3f * s, cap = StrokeCap.Round)
+                val dash = PathEffect.dashPathEffect(floatArrayOf(8f * s, 8f * s))
+                // 刻度和虚线跟着零点整圈转，样子不变：录一份，每一帧转个角度贴上去
+                val zeroSide = StillPicture()
+                val paintZeroSide: DrawScope.() -> Unit = { drawZeroSide(center, s, ink, dash) }
+                onDrawBehind {
+                    val sweep = liveSweep()
+                    drawCircle(ink.copy(alpha = RING_ALPHA), radius = RING_RADIUS * s, center = center, style = ring)
+                    rotate(sweep, center) { zeroSide.draw(this, key = Unit, block = paintZeroSide) }
+                    drawArc(
+                        color = ink.copy(alpha = ARC_ALPHA),
+                        startAngle = UP,
+                        sweepAngle = sweep,
+                        useCenter = false,
+                        topLeft = center - Offset(ARC_RADIUS * s, ARC_RADIUS * s),
+                        size = Size(2f * ARC_RADIUS * s, 2f * ARC_RADIUS * s),
+                        style = arc,
+                    )
+                    drawLine(ink, center, pointOnDial(center, ARM_LENGTH * s, UP), 4.5f * s, StrokeCap.Round)
+                    drawCircle(ink, radius = 7f * s, center = center)
+                }
+            },
+    )
+}
+
+/** 跟着零点转的那些，画成零点朝上的样子：一圈刻度每 10° 一道，每 30° 一道长的，每 90° 一道最长；再加零点的虚线。 */
+private fun DrawScope.drawZeroSide(center: Offset, s: Float, ink: Color, dash: PathEffect) {
+    for (i in 0 until TICKS) {
+        val length = when {
+            i % QUARTER_TICK_EVERY == 0 -> QUARTER_TICK
+            i % LONG_TICK_EVERY == 0 -> LONG_TICK
+            else -> SHORT_TICK
         }
-        val sweep = liveSweep()
-        val zero = UP + sweep
-        drawCircle(ink.copy(alpha = RING_ALPHA), radius = RING_RADIUS * s, center = center, style = Stroke(width = 3f * s))
-        // 刻度跟着零点：每 10° 一道，每 30° 一道长的，每 90° 一道最长
-        for (i in 0 until TICKS) {
-            val length = when {
-                i % QUARTER_TICK_EVERY == 0 -> QUARTER_TICK
-                i % LONG_TICK_EVERY == 0 -> LONG_TICK
-                else -> SHORT_TICK
-            }
-            val direction = zero + i * (360f / TICKS)
-            drawLine(
-                color = ink.copy(alpha = if (i % LONG_TICK_EVERY == 0) TICK_ALPHA else MINOR_TICK_ALPHA),
-                start = at(RING_RADIUS - TICK_INSET - length, direction),
-                end = at(RING_RADIUS - TICK_INSET, direction),
-                strokeWidth = 2.5f * s,
-                cap = StrokeCap.Round,
-            )
-        }
-        drawLine(
-            color = ink.copy(alpha = ZERO_ALPHA),
-            start = center,
-            end = at(ARM_LENGTH, zero),
-            strokeWidth = 3f * s,
-            cap = StrokeCap.Round,
-            pathEffect = PathEffect.dashPathEffect(floatArrayOf(8f * s, 8f * s)),
+        val direction = UP + i * (360f / TICKS)
+        drawCapsule(
+            color = ink.copy(alpha = if (i % LONG_TICK_EVERY == 0) TICK_ALPHA else MINOR_TICK_ALPHA),
+            start = pointOnDial(center, (RING_RADIUS - TICK_INSET - length) * s, direction),
+            end = pointOnDial(center, (RING_RADIUS - TICK_INSET) * s, direction),
+            width = 2.5f * s,
         )
-        drawArc(
-            color = ink.copy(alpha = ARC_ALPHA),
-            startAngle = UP,
-            sweepAngle = sweep,
-            useCenter = false,
-            topLeft = center - Offset(ARC_RADIUS * s, ARC_RADIUS * s),
-            size = Size(2f * ARC_RADIUS * s, 2f * ARC_RADIUS * s),
-            style = Stroke(width = 3f * s, cap = StrokeCap.Round),
-        )
-        drawLine(ink, center, at(ARM_LENGTH, UP), 4.5f * s, StrokeCap.Round)
-        drawCircle(ink, radius = 7f * s, center = center)
     }
+    drawLine(
+        color = ink.copy(alpha = ZERO_ALPHA),
+        start = center,
+        end = pointOnDial(center, ARM_LENGTH * s, UP),
+        strokeWidth = 3f * s,
+        cap = StrokeCap.Round,
+        pathEffect = dash,
+    )
 }
 
 /** 表盘最宽多少，和 G 值仪表的表盘一样大。 */
@@ -299,7 +328,7 @@ private const val UP = -90f
 @Composable
 private fun GyroAnglePreviewFrame(state: GyroAngleUiState) {
     ToolboxTheme(reducedMotion = true) {
-        GyroAngleScreen(state = state, onBack = {}, onZero = {}, onToggleHold = {})
+        GyroAngleScreen(state = rememberUpdatedState(state), onBack = {}, onZero = {}, onToggleHold = {})
     }
 }
 

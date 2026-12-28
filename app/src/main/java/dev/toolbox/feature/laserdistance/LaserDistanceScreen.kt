@@ -1,18 +1,23 @@
 package dev.toolbox.feature.laserdistance
 
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.rememberTextMeasurer
@@ -28,6 +33,7 @@ import dev.toolbox.ui.components.InfoSheet
 import dev.toolbox.ui.components.InfoSheetRow
 import dev.toolbox.ui.components.InstrumentPanel
 import dev.toolbox.ui.components.KeepScreenOn
+import dev.toolbox.ui.components.LiveCanvas
 import dev.toolbox.ui.components.PrimaryActionButton
 import dev.toolbox.ui.components.ReadingCardRow
 import dev.toolbox.ui.components.ReadingTile
@@ -35,6 +41,7 @@ import dev.toolbox.ui.components.SecondaryActionButton
 import dev.toolbox.ui.components.ToolActionRow
 import dev.toolbox.ui.components.ToolScaffold
 import dev.toolbox.ui.components.rememberPresence
+import dev.toolbox.ui.components.rememberStructure
 import dev.toolbox.ui.theme.ToolboxDimens
 import dev.toolbox.ui.theme.ToolboxTheme
 import dev.toolbox.ui.theme.collectAsStateWhenSettled
@@ -48,10 +55,12 @@ fun LaserDistanceRoute(nav: AppNavigator) {
         val sensor = container.hardware.tof?.let { container.sources.sensor(it.key) }
         LaserDistanceViewModel(sensor?.readings?.map { it.values })
     }
-    val state by vm.state.collectAsStateWhenSettled()
+    // 距离每秒变很多次：只把 State 传下去，写数字的地方自己读
+    val state = vm.state.collectAsStateWhenSettled()
     val trajectory = vm.distance.collectAsStateWhenSettled()
     val live = rememberTrajectoryValue { trajectory.value }
-    KeepScreenOn(state.liveMm != null && !state.held)
+    val measuring by rememberStructure(state) { state.value.run { liveMm != null && !held } }
+    KeepScreenOn(measuring)
     LaserDistanceScreen(
         state = state,
         liveMm = { live.value },
@@ -61,14 +70,38 @@ fun LaserDistanceRoute(nav: AppNavigator) {
     )
 }
 
+/** [LaserDistanceUiState] 里决定版式的部分，变了才重组；距离由写它的地方自己读。三个读数各有各的单位。 */
+private data class LaserFrame(
+    val available: Boolean,
+    val held: Boolean,
+    val present: Boolean,
+    val lost: Boolean,
+    val hasShortest: Boolean,
+    val distanceUnit: Int,
+    val shortestUnit: Int,
+    val spotUnit: Int,
+) {
+    constructor(s: LaserDistanceUiState) : this(
+        available = s.available,
+        held = s.held,
+        present = s.distanceMm != null,
+        lost = s.distanceMm == null && s.signal == LaserSignal.LOST,
+        hasShortest = s.shortestMm != null,
+        distanceUnit = unitOf(s.distanceMm),
+        shortestUnit = unitOf(s.shortestMm),
+        spotUnit = unitOf(s.spotMm),
+    )
+}
+
 /**
  * 激光测距页面（无状态）。
  *
+ * @param state 距离在写数字的地方才读，页面本身只看 [LaserFrame] 里的那些。
  * @param liveMm 平滑后的距离，每个显示帧都可能变；只在绘制阶段调用（刻度上的游标）。
  */
 @Composable
 fun LaserDistanceScreen(
-    state: LaserDistanceUiState,
+    state: State<LaserDistanceUiState>,
     liveMm: () -> Float?,
     onBack: () -> Unit,
     onToggleHold: () -> Unit,
@@ -77,6 +110,8 @@ fun LaserDistanceScreen(
 ) {
     var showInfo by rememberSaveable { mutableStateOf(false) }
     val category = Category.LIGHT_COLOR.color
+    val resources = LocalResources.current
+    val frame by rememberStructure(state) { LaserFrame(state.value) }
     ToolScaffold(
         title = stringResource(R.string.tool_laser_distance),
         onBack = onBack,
@@ -89,17 +124,17 @@ fun LaserDistanceScreen(
             ToolActionRow(
                 primary = {
                     PrimaryActionButton(
-                        text = stringResource(if (state.held) R.string.laserdistance_resume else R.string.laserdistance_hold),
+                        text = stringResource(if (frame.held) R.string.laserdistance_resume else R.string.laserdistance_hold),
                         onClick = onToggleHold,
                         modifier = Modifier.fillMaxWidth(),
-                        enabled = state.distanceMm != null,
+                        enabled = frame.present,
                     )
                 },
                 secondary = {
                     SecondaryActionButton(
                         text = stringResource(R.string.laserdistance_reset_shortest),
                         onClick = onResetShortest,
-                        enabled = state.shortestMm != null && !state.held,
+                        enabled = frame.hasShortest && !frame.held,
                     )
                 },
             )
@@ -121,7 +156,7 @@ fun LaserDistanceScreen(
             )
         },
     ) {
-        if (!state.available) {
+        if (!frame.available) {
             InstrumentPanel(containerColor = category.container) {
                 Text(
                     stringResource(R.string.laserdistance_no_sensor),
@@ -131,31 +166,47 @@ fun LaserDistanceScreen(
             }
             return@ToolScaffold
         }
-        val distance = state.distanceMm
-        val lost = distance == null && state.signal == LaserSignal.LOST
         GraphicPanel(
             containerColor = category.container,
-            value = distance?.let(TofMath::format),
-            unit = unitOf(distance),
-            description = when {
-                distance != null -> stringResource(R.string.laserdistance_description, TofMath.format(distance), unitOf(distance))
-                lost -> stringResource(R.string.laserdistance_lost)
-                else -> stringResource(R.string.laserdistance_none)
+            value = { state.value.distanceMm?.let(TofMath::format) },
+            unit = stringResource(frame.distanceUnit),
+            description = {
+                val now = state.value
+                val distance = now.distanceMm
+                when {
+                    distance != null -> resources.getString(
+                        R.string.laserdistance_description,
+                        TofMath.format(distance),
+                        resources.getString(unitOf(distance)),
+                    )
+                    now.signal == LaserSignal.LOST -> resources.getString(R.string.laserdistance_lost)
+                    else -> resources.getString(R.string.laserdistance_none)
+                }
             },
-            sentence = if (lost) stringResource(R.string.laserdistance_lost) else null,
+            sentence = if (frame.lost) stringResource(R.string.laserdistance_lost) else null,
+            // 刻度左右留了 28、底下留了 30 以上，画不到圆角上
+            clipContent = false,
         ) {
-            DistanceScale(positionMm = { state.heldMm ?: liveMm() }, present = distance != null)
+            DistanceScale(positionMm = { state.value.heldMm ?: liveMm() }, present = frame.present)
         }
         ReadingCardRow {
-            ReadingTile(stringResource(R.string.laserdistance_shortest), state.shortestMm?.let(TofMath::format), unitOf(state.shortestMm))
-            ReadingTile(stringResource(R.string.laserdistance_spot), state.spotMm?.let(TofMath::format), unitOf(state.spotMm))
+            ReadingTile(
+                label = stringResource(R.string.laserdistance_shortest),
+                value = { state.value.shortestMm?.let(TofMath::format) },
+                unit = stringResource(frame.shortestUnit),
+            )
+            ReadingTile(
+                label = stringResource(R.string.laserdistance_spot),
+                value = { state.value.spotMm?.let(TofMath::format) },
+                unit = stringResource(frame.spotUnit),
+            )
         }
     }
 }
 
-@Composable
-private fun unitOf(mm: Float?): String =
-    stringResource(if (mm == null || TofMath.usesCentimeters(mm)) R.string.laserdistance_unit_cm else R.string.laserdistance_unit_m)
+/** 这个距离写什么单位（字符串资源）；还没有读数时先按近的算。 */
+private fun unitOf(mm: Float?): Int =
+    if (mm == null || TofMath.usesCentimeters(mm)) R.string.laserdistance_unit_cm else R.string.laserdistance_unit_m
 
 /** 0–3 m 的刻度：深色填到当前距离，末端是游标。位置在绘制阶段读，没有读数时淡出，停在最后的位置。 */
 @Composable
@@ -167,37 +218,49 @@ private fun DistanceScale(positionMm: () -> Float?, present: Boolean) {
     val labels = remember(measurer, axis) { (0..SCALE_METERS).map { measurer.measure("$it", axis) } }
     // 最后画过的位置；只在绘制阶段读写，不是状态
     val last = remember { floatArrayOf(0f) }
-    Canvas(Modifier.fillMaxWidth().height(ScaleHeight)) {
-        val left = 28.dp.toPx()
-        val width = size.width - 2 * left
-        val railY = 34.dp.toPx()
-        val rail = 14.dp.toPx()
-        drawLine(colors.card.copy(alpha = RAIL_ALPHA), Offset(left, railY), Offset(left + width, railY), rail, StrokeCap.Round)
+    Box(Modifier.fillMaxWidth().height(ScaleHeight)) {
+        Canvas(Modifier.fillMaxSize()) {
+            val left = ScaleInset.toPx()
+            val width = size.width - 2 * left
+            val railY = RailY.toPx()
+            drawLine(colors.card.copy(alpha = RAIL_ALPHA), Offset(left, railY), Offset(left + width, railY), RailWidth.toPx(), StrokeCap.Round)
 
-        positionMm()?.let { last[0] = TofMath.scalePosition(it) }
-        val end = Offset(left + width * last[0], railY)
-        val alpha = presence.value
-        drawLine(colors.ink, Offset(left, railY), end, rail, StrokeCap.Round, alpha = alpha)
-        drawCircle(colors.ink, 15.dp.toPx(), end, alpha = alpha)
-        drawCircle(colors.card, 8.dp.toPx(), end, alpha = alpha)
-
-        val tickTop = railY + 26.dp.toPx()
-        for (i in 0..SCALE_METERS * TICKS_PER_METER) {
-            val x = left + width * i / (SCALE_METERS * TICKS_PER_METER)
-            val length = when {
-                i % TICKS_PER_METER == 0 -> 18.dp
-                i % (TICKS_PER_METER / 2) == 0 -> 11.dp
-                else -> 6.dp
+            val tickTop = railY + 26.dp.toPx()
+            for (i in 0..SCALE_METERS * TICKS_PER_METER) {
+                val x = left + width * i / (SCALE_METERS * TICKS_PER_METER)
+                val length = when {
+                    i % TICKS_PER_METER == 0 -> 18.dp
+                    i % (TICKS_PER_METER / 2) == 0 -> 11.dp
+                    else -> 6.dp
+                }
+                drawLine(colors.ink, Offset(x, tickTop), Offset(x, tickTop + length.toPx()), 2.dp.toPx(), StrokeCap.Round)
             }
-            drawLine(colors.ink, Offset(x, tickTop), Offset(x, tickTop + length.toPx()), 2.dp.toPx(), StrokeCap.Round)
+            labels.forEachIndexed { i, label ->
+                drawText(label, topLeft = Offset(left + width * i / SCALE_METERS - label.size.width / 2f, tickTop + 24.dp.toPx()))
+            }
         }
-        labels.forEachIndexed { i, label ->
-            drawText(label, topLeft = Offset(left + width * i / SCALE_METERS - label.size.width / 2f, tickTop + 24.dp.toPx()))
+        // 跟着距离动的只有上面这一条，碰不到下面的刻度和数字：单独一张，动的时候只重画它
+        LiveCanvas(Modifier.fillMaxWidth().height(RailY + CursorRadius)) {
+            val left = ScaleInset.toPx()
+            val width = size.width - 2 * left
+            val railY = RailY.toPx()
+            positionMm()?.let { last[0] = TofMath.scalePosition(it) }
+            val end = Offset(left + width * last[0], railY)
+            val alpha = presence.value
+            drawLine(colors.ink, Offset(left, railY), end, RailWidth.toPx(), StrokeCap.Round, alpha = alpha)
+            drawCircle(colors.ink, CursorRadius.toPx(), end, alpha = alpha)
+            drawCircle(colors.card, 8.dp.toPx(), end, alpha = alpha)
         }
     }
 }
 
 private val ScaleHeight = 132.dp
+
+/** 刻度两头留的边，和那条粗线的高度、粗细，游标多大。 */
+private val ScaleInset = 28.dp
+private val RailY = 34.dp
+private val RailWidth = 14.dp
+private val CursorRadius = 15.dp
 private const val SCALE_METERS = (TofMath.SCALE_MAX_MM / 1000f).toInt()
 private const val TICKS_PER_METER = 10
 private const val RAIL_ALPHA = 0.6f
@@ -207,7 +270,13 @@ private const val RAIL_ALPHA = 0.6f
 @Composable
 private fun LaserPreviewFrame(state: LaserDistanceUiState) {
     ToolboxTheme(reducedMotion = true) {
-        LaserDistanceScreen(state = state, liveMm = { state.liveMm }, onBack = {}, onToggleHold = {}, onResetShortest = {})
+        LaserDistanceScreen(
+            state = rememberUpdatedState(state),
+            liveMm = { state.liveMm },
+            onBack = {},
+            onToggleHold = {},
+            onResetShortest = {},
+        )
     }
 }
 

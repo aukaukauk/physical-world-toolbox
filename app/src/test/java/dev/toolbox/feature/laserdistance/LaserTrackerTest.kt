@@ -2,7 +2,9 @@ package dev.toolbox.feature.laserdistance
 
 import dev.toolbox.core.catalog.TofSample
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class LaserTrackerTest {
@@ -84,5 +86,39 @@ class LaserTrackerTest {
         now += 37_000_000L
         assertNull(tracker.accept(null, now))
         assertEquals(LaserSignal.LOST, tracker.signal(now))
+    }
+
+    @Test
+    fun reopenedSensorWaitsForAReliableReading() {
+        feed(500f)
+        val reopened = now + 10_000_000_000L
+        now = reopened
+        assertTrue("锁定前的读数不算", tracker.awaitingAfter(reopened, now))
+        feed(480f, sigma = 9f)
+        assertTrue("不可信的不算", tracker.awaitingAfter(reopened, now))
+        feed(500f)
+        assertFalse(tracker.awaitingAfter(reopened, now))
+    }
+
+    @Test
+    fun reopenedSensorIsNotWaitedForForever() {
+        assertTrue(tracker.awaitingAfter(now, now + 400_000_000L))
+        assertFalse(tracker.awaitingAfter(now, now + 600_000_000L))
+    }
+
+    @Test
+    fun smootherReportsUntrustedReadingsToo() {
+        fun raw(mm: Float, sigma: Float) = floatArrayOf(mm, 0f, mm - 1f, mm + 1f, 0f, sigma)
+        val smoother = LaserSmoother(tracker)
+        assertNull(smoother.update(raw(500f, sigma = 9f), now).at(now))
+        assertEquals(LaserSignal.LOST, tracker.signal(now))
+        now += 37_000_000L
+        assertEquals(500f, smoother.update(raw(500f, sigma = 0.7f), now).at(now)!!, 1e-3f)
+        assertEquals(LaserSignal.OK, tracker.signal(now))
+        // 不可信的那条不进滤波器
+        now += 37_000_000L
+        val after = smoother.update(raw(120f, sigma = 9f), now)
+        assertEquals(500f, after.at(now)!!, 1e-3f)
+        assertTrue(after.isSettled(now))
     }
 }

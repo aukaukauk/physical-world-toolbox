@@ -71,6 +71,54 @@ class CompassSmootherTest {
     }
 
     @Test
+    fun `reopened sensors keep the old value of each part until its own first reading`() {
+        val first = CompassSmoother(fromVectors = false)
+        first.update(CompassInput.Heading(90f), ms(0))
+        val last = first.update(CompassInput.Field(floatArrayOf(30f, 0f, -40f), SensorAccuracy.HIGH), ms(10))!!.frozenAt(ms(10))
+
+        // 磁场先到：方向还是关掉之前的
+        val again = CompassSmoother(fromVectors = false, before = last)
+        val half = again.update(CompassInput.Field(floatArrayOf(0f, 60f, 0f), SensorAccuracy.LOW), ms(60_000))!!
+        assertEquals(CompassValues(90f, 60f), half.at(ms(60_000)))
+        assertEquals(SensorAccuracy.LOW, half.accuracy)
+        // 方向到了直接是新的，不从旧的慢慢转过去
+        val whole = again.update(CompassInput.Heading(200f), ms(60_010))!!
+        assertEquals(200f, whole.at(ms(60_010)).heading!!, 0f)
+
+        // 重新打开时手机竖着：知道了没有方向角，旧的就不再写；磁场还没到，接着用旧的
+        val upright = CompassSmoother(fromVectors = false, before = last).update(CompassInput.Heading(null), ms(60_000))!!
+        assertTrue(upright.upright)
+        assertEquals(CompassValues(null, 50f), upright.at(ms(60_000)))
+        assertEquals(SensorAccuracy.HIGH, upright.accuracy)
+
+        // 两个传感器合算方向的那种：只到了一个还算不出来，也接着用旧的
+        val vectors = CompassSmoother(fromVectors = true, before = last).update(CompassInput.Gravity(floatArrayOf(0f, 0f, 9.81f)), ms(60_000))!!
+        assertEquals(CompassValues(90f, 50f), vectors.at(ms(60_000)))
+    }
+
+    @Test
+    fun `a frozen reading no longer drifts towards the last sample`() {
+        val smoother = CompassSmoother(fromVectors = false)
+        smoother.update(CompassInput.Heading(10f), ms(0))
+        val moving = smoother.update(CompassInput.Heading(40f), ms(10))!!
+        val shown = moving.at(ms(30)).heading!!
+        val frozen = moving.frozenAt(ms(30))
+        assertEquals(shown, frozen.at(ms(5_000)).heading!!, 1e-3f)
+        assertTrue(frozen.isSettled(ms(30)))
+        assertTrue(moving.at(ms(5_000)).heading!! > shown + 1f)
+    }
+
+    @Test
+    fun `the layout part of the state ignores the numbers`() {
+        val a = CompassUiState(heading = 41f, fieldMicroTesla = 48.2f)
+        assertEquals(a.frame, a.copy(heading = 233f, fieldMicroTesla = 51.7f).frame)
+        assertEquals(DialCenter.HEADING, a.frame.center)
+        assertFalse(a.frame == a.copy(heading = null, upright = true).frame)
+        assertFalse(a.frame == a.copy(fieldMicroTesla = null).frame)
+        assertFalse(a.frame == a.copy(held = true).frame)
+    }
+
+    @Test
     fun `the dial centre stays empty until something is known`() {
         assertEquals(DialCenter.EMPTY, CompassUiState().center)
         assertEquals(DialCenter.EMPTY, CompassUiState(fieldMicroTesla = 48f).center)

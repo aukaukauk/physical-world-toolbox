@@ -3,7 +3,6 @@ package dev.toolbox.feature.steps
 import android.hardware.Sensor
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.snap
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -12,9 +11,11 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -43,6 +44,7 @@ import dev.toolbox.ui.components.HeroReading
 import dev.toolbox.ui.components.InfoSheet
 import dev.toolbox.ui.components.InfoSheetRow
 import dev.toolbox.ui.components.InstrumentPanel
+import dev.toolbox.ui.components.LiveCanvas
 import dev.toolbox.ui.components.NumericText
 import dev.toolbox.ui.components.PanelSwap
 import dev.toolbox.ui.components.PrimaryActionButton
@@ -53,6 +55,7 @@ import dev.toolbox.ui.components.SecondaryActionButton
 import dev.toolbox.ui.components.StepperRow
 import dev.toolbox.ui.components.ToolActionRow
 import dev.toolbox.ui.components.ToolScaffold
+import dev.toolbox.ui.components.rememberStructure
 import dev.toolbox.ui.theme.ToolboxDimens
 import dev.toolbox.ui.theme.ToolboxTheme
 import dev.toolbox.ui.theme.collectAsStateWhenSettled
@@ -67,7 +70,7 @@ fun PedometerRoute(nav: AppNavigator) {
         val detector = c.hardware.sensors.firstOrNull { it.type == Sensor.TYPE_STEP_DETECTOR && it.isDefault }?.key
         PedometerViewModel(c.sources, detector, PreferencesStrideStore(appContext))
     }
-    val state by vm.state.collectAsStateWhenSettled()
+    val state = vm.state.collectAsStateWhenSettled()
     val gate = rememberPermissionGate(AppPermission.ACTIVITY_RECOGNITION)
     LaunchedEffect(gate.state.isReady) { vm.setActive(gate.state.isReady) }
     PedometerScreen(
@@ -85,11 +88,12 @@ fun PedometerRoute(nav: AppNavigator) {
 /**
  * 计步页面（无状态）。
  *
+ * @param state 用时和步频每秒都在变，由写它们的两张卡自己读；别的走了一步才变。
  * @param onStride 步长加减（厘米）。
  */
 @Composable
 fun PedometerScreen(
-    state: PedometerUiState,
+    state: State<PedometerUiState>,
     permission: PermissionUiState,
     onPermissionAction: () -> Unit,
     onBack: () -> Unit,
@@ -104,9 +108,13 @@ fun PedometerScreen(
     val colors = ToolboxTheme.colors
     val typography = ToolboxTheme.typography
     val missing = stringResource(R.string.value_missing)
-    val snap = state.snapshot
+    // 除了用时和步频：站着不动时页面不用跟着时钟一秒重组一次
+    val calm by rememberStructure(state) {
+        state.value.run { copy(snapshot = snapshot.copy(elapsedNanos = 0L, cadence = null)) }
+    }
+    val snap = calm.snapshot
     val walking = snap.mode == StepMode.WALKING
-    val counting = permission.isReady && state.available && !state.failure
+    val counting = permission.isReady && calm.available && !calm.failure
     ToolScaffold(
         title = stringResource(R.string.tool_pedometer),
         onBack = onBack,
@@ -150,8 +158,8 @@ fun PedometerScreen(
         // 带着当时的权限状态和读数，退场的那一份照旧画退场前的样子
         val panel = when {
             !permission.isReady -> StepsPanelKind.PROMPT
-            !state.available -> StepsPanelKind.NO_SENSOR
-            state.failure -> StepsPanelKind.FAILURE
+            !calm.available -> StepsPanelKind.NO_SENSOR
+            calm.failure -> StepsPanelKind.FAILURE
             else -> StepsPanelKind.STEPS
         }
         PanelSwap(target = StepsPanelTarget(panel, permission, snap), key = { it.kind }) { shown ->
@@ -181,7 +189,7 @@ fun PedometerScreen(
             ReadingCard(
                 label = stringResource(R.string.steps_distance_label),
                 value = if (counting && snap.hasReading) {
-                    distanceText(StepTracker.distanceMeters(snap.steps, state.strideCm))
+                    distanceText(StepTracker.distanceMeters(snap.steps, calm.strideCm))
                 } else {
                     missing
                 },
@@ -189,24 +197,27 @@ fun PedometerScreen(
             )
             ReadingCard(
                 label = stringResource(R.string.steps_cadence),
-                value = snap.cadence?.takeIf { counting }?.roundToInt()?.toString() ?: missing,
+                value = { state.value.snapshot.cadence?.takeIf { counting }?.roundToInt()?.toString() ?: missing },
                 size = ReadingCardSize.Small,
                 caption = stringResource(R.string.steps_cadence_unit),
             )
             ReadingCard(
                 label = stringResource(R.string.steps_elapsed),
-                value = if (counting && snap.hasReading) StepTracker.formatDuration(snap.elapsedNanos) else missing,
+                value = {
+                    val now = state.value.snapshot
+                    if (counting && now.hasReading) StepTracker.formatDuration(now.elapsedNanos) else missing
+                },
                 size = ReadingCardSize.Small,
             )
         }
         ControlCard {
             StepperRow(
-                value = StepTracker.formatStride(state.strideCm),
+                value = StepTracker.formatStride(calm.strideCm),
                 caption = stringResource(R.string.steps_stride_caption),
                 onDecrement = { onStride(-1) },
                 onIncrement = { onStride(1) },
-                canDecrement = state.canDecreaseStride,
-                canIncrement = state.canIncreaseStride,
+                canDecrement = calm.canDecreaseStride,
+                canIncrement = calm.canIncreaseStride,
                 valueStyle = typography.readingCard,
             )
         }
@@ -223,7 +234,11 @@ private data class StepsPanelTarget(
     val snapshot: StepSnapshot,
 )
 
-/** 主读数区：步数大字、最近 24 分钟每分钟的步数；还没有读数时大字是「—」，不另加说明。在数哪一段只读给读屏听。 */
+/**
+ * 主读数区：步数大字、最近 24 分钟每分钟的步数；还没有读数时大字是「—」，不另加说明。在数哪一段只读给读屏听。
+ *
+ * @param snap 里面的用时和步频是空的，这一块用不到。
+ */
 @Composable
 private fun StepsPanel(snap: StepSnapshot) {
     val category = Category.MOTION.color
@@ -292,7 +307,7 @@ private fun MinuteBars(bars: List<Int?>, modifier: Modifier) {
         progress.snapTo(0f)
         progress.animateTo(1f, spec)
     }
-    Canvas(modifier) {
+    LiveCanvas(modifier) {
         val gap = 3.dp.toPx()
         val w = (size.width - gap * (n - 1)) / n
         val minH = 4.dp.toPx()
@@ -344,7 +359,7 @@ private fun sampleSnapshot(mode: StepMode = StepMode.FREE): StepSnapshot {
 private fun PedometerPreviewFrame(state: PedometerUiState, permission: PermissionUiState = granted) {
     ToolboxTheme(reducedMotion = true) {
         PedometerScreen(
-            state = state,
+            state = rememberUpdatedState(state),
             permission = permission,
             onPermissionAction = {},
             onBack = {},

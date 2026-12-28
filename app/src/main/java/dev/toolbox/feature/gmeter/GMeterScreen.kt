@@ -10,9 +10,11 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -20,6 +22,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
@@ -39,6 +42,7 @@ import dev.toolbox.ui.components.FadingReading
 import dev.toolbox.ui.components.InfoSheet
 import dev.toolbox.ui.components.InfoSheetRow
 import dev.toolbox.ui.components.InstrumentPanel
+import dev.toolbox.ui.components.LiveCanvas
 import dev.toolbox.ui.components.ReadingCard
 import dev.toolbox.ui.components.ReadingCardRow
 import dev.toolbox.ui.components.ReadingCardSize
@@ -47,6 +51,8 @@ import dev.toolbox.ui.components.SecondaryActionButton
 import dev.toolbox.ui.components.ToolScaffold
 import dev.toolbox.ui.components.rememberLongWait
 import dev.toolbox.ui.components.rememberPresence
+import dev.toolbox.ui.components.rememberStructure
+import dev.toolbox.ui.components.spoken
 import dev.toolbox.ui.theme.ToolboxDimens
 import dev.toolbox.ui.theme.ToolboxTheme
 import dev.toolbox.ui.theme.collectAsStateWhenSettled
@@ -56,7 +62,8 @@ import dev.toolbox.ui.theme.rememberTrajectoryValue
 @Composable
 fun GMeterRoute(nav: AppNavigator) {
     val vm = recordingViewModel { GMeterViewModel(it.sources, records = { it.records }, appScope = it.appScope) }
-    val state by vm.state.collectAsStateWhenSettled()
+    // 读数每秒变几十次：只把 State 传下去，写数字的地方自己读
+    val state = vm.state.collectAsStateWhenSettled()
     // 小球的轨迹每秒换 60 次，位置每个显示帧都变：只把 State 传下去，在绘制阶段读
     val trajectory = vm.ball.collectAsStateWhenSettled()
     val ball = rememberTrajectoryValue { trajectory.value }
@@ -74,9 +81,18 @@ fun GMeterRoute(nav: AppNavigator) {
     )
 }
 
+/** [GMeterUiState] 里决定版式的部分，变了才重组；读数由写它们的地方自己读。 */
+private data class GMeterFrame(
+    val available: Boolean,
+    val rangeG: Float?,
+    /** 有读数了。 */
+    val present: Boolean,
+)
+
 /**
  * G 值仪表页面（无状态）。
  *
+ * @param state 读数在写数字的地方才读，页面本身只看 [GMeterFrame] 里的那些。
  * @param ball 小球位置（g，x 右、y 上），每个显示帧都可能不同；只在绘制阶段调用。没有读数时为 null。
  * @param onRecord 录制按钮：没在录就开始，在录就停止。
  * @param recording 录制器的状态（`vm.recorder.state`），画按钮和上面的状态条。
@@ -84,7 +100,7 @@ fun GMeterRoute(nav: AppNavigator) {
  */
 @Composable
 fun GMeterScreen(
-    state: GMeterUiState,
+    state: State<GMeterUiState>,
     ball: () -> Pair<Float, Float>?,
     onBack: () -> Unit,
     onRecord: () -> Unit,
@@ -97,8 +113,8 @@ fun GMeterScreen(
 ) {
     var showInfo by rememberSaveable { mutableStateOf(showInfoInitially) }
     val category = Category.MOTION.color
-    val missing = stringResource(R.string.value_missing)
-    val rangeG = state.rangeG
+    val frame by rememberStructure(state) { state.value.run { GMeterFrame(available, rangeG, present = total != null) } }
+    val rangeG = frame.rangeG
     ToolScaffold(
         title = stringResource(R.string.tool_g_meter),
         onBack = onBack,
@@ -113,12 +129,12 @@ fun GMeterScreen(
                 onToggle = onRecord,
                 onOpenRecord = onOpenRecord,
                 onDismiss = onDismissRecording,
-                enabled = state.available,
+                enabled = frame.available,
                 secondary = {
                     SecondaryActionButton(
                         text = stringResource(R.string.action_raw_data),
                         onClick = onRawData,
-                        enabled = state.available,
+                        enabled = frame.available,
                     )
                 },
             )
@@ -147,35 +163,35 @@ fun GMeterScreen(
             )
         },
     ) {
-        if (!state.available) {
+        if (!frame.available) {
             InstrumentPanel(category.container) {
                 Text(stringResource(R.string.gmeter_no_sensor), style = ToolboxTheme.typography.cardTitle, color = ToolboxTheme.colors.ink)
             }
             return@ToolScaffold
         }
-        DialPanel(state.total, ball)
-        AxisCards(state.axes)
+        DialPanel(state, frame.present, ball)
+        AxisCards(state)
     }
 }
 
 /** 三个方向各一张小卡。 */
 @Composable
-private fun AxisCards(axes: GVector?) {
+private fun AxisCards(state: State<GMeterUiState>) {
     val missing = stringResource(R.string.value_missing)
     ReadingCardRow {
         ReadingCard(
             label = stringResource(R.string.gmeter_longitudinal),
-            value = axes?.let { GMeterMath.format(it.y) } ?: missing,
+            value = { state.value.axes?.let { GMeterMath.format(it.y) } ?: missing },
             size = ReadingCardSize.Small,
         )
         ReadingCard(
             label = stringResource(R.string.gmeter_lateral),
-            value = axes?.let { GMeterMath.format(it.x) } ?: missing,
+            value = { state.value.axes?.let { GMeterMath.format(it.x) } ?: missing },
             size = ReadingCardSize.Small,
         )
         ReadingCard(
             label = stringResource(R.string.gmeter_vertical),
-            value = axes?.let { GMeterMath.format(it.z) } ?: missing,
+            value = { state.value.axes?.let { GMeterMath.format(it.z) } ?: missing },
             size = ReadingCardSize.Small,
         )
     }
@@ -183,15 +199,15 @@ private fun AxisCards(axes: GVector?) {
 
 /** 主读数区：左上角合成值，下面是大表盘。 */
 @Composable
-private fun DialPanel(total: Float?, ball: () -> Pair<Float, Float>?) {
+private fun DialPanel(state: State<GMeterUiState>, present: Boolean, ball: () -> Pair<Float, Float>?) {
     val typography = ToolboxTheme.typography
-    val text = total?.let(GMeterMath::format)
+    val resources = LocalResources.current
+    val total = { state.value.total?.let(GMeterMath::format) }
     // 读数通常马上就来，等久了才在大字的位置写「正在采集」
-    val collecting = stringResource(R.string.gmeter_collecting).takeIf { rememberLongWait(total == null) }
-    val description = text?.let { stringResource(R.string.gmeter_total_description, it) } ?: stringResource(R.string.gmeter_collecting)
+    val collecting = stringResource(R.string.gmeter_collecting).takeIf { rememberLongWait(!present) }
     InstrumentPanel(Category.MOTION.color.container, verticalArrangement = Arrangement.spacedBy(10.dp)) {
         FadingReading(
-            value = text,
+            value = total,
             unit = stringResource(R.string.gmeter_unit),
             style = typography.readingPanelCompact,
             unitStyle = typography.unitLarge,
@@ -199,9 +215,12 @@ private fun DialPanel(total: Float?, ball: () -> Pair<Float, Float>?) {
             sentenceScale = SENTENCE_SCALE,
             modifier = Modifier
                 .fillMaxWidth()
-                .clearAndSetSemantics { contentDescription = description },
+                .spoken {
+                    total()?.let { resources.getString(R.string.gmeter_total_description, it) }
+                        ?: resources.getString(R.string.gmeter_collecting)
+                },
         )
-        BigDial(ball, live = total != null, Modifier.align(Alignment.CenterHorizontally))
+        BigDial(ball, live = present, Modifier.align(Alignment.CenterHorizontally))
     }
 }
 
@@ -237,8 +256,12 @@ private fun BigDial(ball: () -> Pair<Float, Float>?, live: Boolean, modifier: Mo
             drawCircle(guide, radius = perG / 2 - line / 2, center = c, style = Stroke(line))
             drawRect(guide, topLeft = Offset(c.x - perG, c.y - line / 2), size = Size(perG * 2, line))
             drawRect(guide, topLeft = Offset(c.x - line / 2, c.y - perG), size = Size(line, perG * 2))
+        }
+        // 圈和十字不动，只有小球单独重画
+        LiveCanvas(Modifier.fillMaxSize()) {
+            val perG = radius.toPx()
             val (x, y) = ball()?.also { last[0] = it } ?: last[0]
-            drawCircle(ink, radius = DialBall.toPx(), center = Offset(c.x + x * perG, c.y - y * perG), alpha = presence.value)
+            drawCircle(ink, radius = DialBall.toPx(), center = Offset(center.x + x * perG, center.y - y * perG), alpha = presence.value)
         }
         // 圈上的刻度数：写在竖线右边、圈的下沿
         val style = ToolboxTheme.typography.numericAxis
@@ -284,7 +307,7 @@ private fun GMeterPreviewFrame(
 ) {
     ToolboxTheme(reducedMotion = true) {
         GMeterScreen(
-            state, ball = { ball }, onBack = {}, onRecord = {}, onRawData = {}, recording = recording,
+            rememberUpdatedState(state), ball = { ball }, onBack = {}, onRecord = {}, onRawData = {}, recording = recording,
             showInfoInitially = showInfo,
         )
     }
