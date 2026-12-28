@@ -178,10 +178,10 @@ internal class DicePainter(private val measurer: TextMeasurer, private val style
             for (m in face.marks) onFace(m, pose, ct, st, ::sx, ::sy) {
                 when {
                     pips -> pips(m.number, radius, skin.ink, alpha * seen)
-                    // 四面骰读顶上那个尖旁边的数，越靠下的越淡
+                    // 四面骰一面有三个数，只画顶上那个尖旁边的，就是掷出的点数；滚的时候谁转上来谁显出来
                     shape == SolidShape.D4 -> {
                         val near = (((pose * m.at).z - low - D4_LOW_MARK) / (D4_HIGH_MARK - D4_LOW_MARK)).coerceIn(0f, 1f)
-                        label(mark(m.number), radius * shape.fontSize, skin.ink, alpha * seen * (0.22f + 0.78f * near))
+                        label(mark(m.number), radius * shape.fontSize, skin.ink, alpha * seen * smooth(near))
                     }
                     else -> label(mark(m.number), radius * shape.fontSize, skin.ink, alpha * seen)
                 }
@@ -284,8 +284,8 @@ internal class DicePainter(private val measurer: TextMeasurer, private val style
     private companion object {
         val LIGHT = Vec3(-0.38f, 0.3f, 0.87f).unit()
 
-        /** 四面骰上的数离桌面这么低时最淡、这么高时最清楚（以半径为单位）；立稳时下面的 0.32、顶上的 1.10。 */
-        const val D4_LOW_MARK = 0.45f
+        /** 四面骰上的数离桌面这么低时不画、这么高时最清楚（以半径为单位）；立稳时下面的 0.32、顶上的 1.10。 */
+        const val D4_LOW_MARK = 0.6f
         const val D4_HIGH_MARK = 1f
     }
 }
