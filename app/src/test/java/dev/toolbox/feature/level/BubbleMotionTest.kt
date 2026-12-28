@@ -89,6 +89,15 @@ class BubbleMotionTest {
         assertEquals(2 * units, motion.step(START + 3_000_000_000L, LevelBubble(2f, 0f, true)).x, 1e-3f)
     }
 
+    @Test
+    fun `only visible changes count as a new pose`() {
+        val at = BubblePose(10f, 10f, 0f, 0f, true)
+        assertTrue(at.copy(x = 10.1f, vy = 5f).looksLike(at))
+        assertFalse(at.copy(x = 10.2f).looksLike(at))
+        assertFalse(at.copy(vx = 300f).looksLike(at))
+        assertFalse(at.copy(visible = false).looksLike(at))
+    }
+
     private companion object {
         const val START = 5_000_000_000L
         const val FRAME = 8_333_333L

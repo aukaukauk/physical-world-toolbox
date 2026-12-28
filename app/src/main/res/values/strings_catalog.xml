@@ -276,7 +276,7 @@
     <string name="tool_pedometer">计步</string>
     <string name="tool_pedometer_blurb">步数步频与距离</string>
     <string name="tool_level">水平仪</string>
-    <string name="tool_level_blurb">表面倾斜角度测量</string>
+    <string name="tool_level_blurb">水平与垂直度测量</string>
     <string name="tool_gyro_angle">转角仪</string>
     <string name="tool_gyro_angle_blurb">陀螺仪夹角测量</string>
     <string name="tool_sextant">六分仪</string>

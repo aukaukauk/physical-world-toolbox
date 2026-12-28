@@ -10,12 +10,14 @@
     <string name="level_status_level">已水平</string>
     <string name="level_status_waiting">等待读数</string>
     <string name="level_status_out_of_range">超出范围</string>
-    <string name="level_too_steep">倾角过大\n平放模式量程 ±45°，请放平手机</string>
+    <string name="level_face_down">屏幕朝下，无法测\u2060量</string>
     <string name="level_stage_description">水平仪仪表：气泡偏向较高的一边</string>
 
     <string name="level_tilt">倾角</string>
     <string name="level_x">左右 X</string>
     <string name="level_y">前后 Y</string>
+    <string name="level_rise">每米高差</string>
+    <string name="level_lean">前后</string>
 
     <string name="level_source_label">数据源</string>
     <string name="level_source_gravity">加速度计 · 重力分量。倾角小于 0.5° 时判定为水平。</string>
@@ -28,11 +30,11 @@
     <string name="level_zero_again">重新置零</string>
 
     <string name="level_info_what_label">能测什么</string>
-    <string name="level_info_what">手机平放时，表面相对水平面的倾斜角度。</string>
+    <string name="level_info_what">手机平放时，测量表面相对水平面的倾角；手机立起时，测量下侧边缘是否水平，竖放、横放均可。“前后”为屏幕偏离竖直面的角度，上仰为正。</string>
     <string name="level_info_range_label">范围</string>
-    <string name="level_info_range">平放模式 ±45°，分辨率 0.1°。超过 45° 时不给读数。</string>
+    <string name="level_info_range">平放时 ±45°，超过后自动按立起测量；分辨率 0.1°。屏幕朝下时没有读数。</string>
     <string name="level_info_error_label">误差</string>
-    <string name="level_info_error">置零后约 ±0.3°，取决于加速度计和机身背面是否平整。不置零时还要加上传感器本身的零点偏差，可能有 1° 左右。置零只在这一页有效，离开后失效。</string>
+    <string name="level_info_error">置零后约 ±0.3°，取决于加速度计以及机身背面、侧边是否平整。不置零时还要加上传感器本身的零点偏差，可能有 1° 左右。平放和立起分别置零，只在这一页有效，离开后失效。</string>
     <string name="level_info_failure_label">何时失灵</string>
-    <string name="level_info_failure">手机在移动或震动时；带凸起的摄像头模组让机身放不平时；手机立起来超过 45° 时。</string>
+    <string name="level_info_failure">手机在移动或震动时；带凸起的摄像头模组让机身放不平时；立起时侧边按键压在表面上时。</string>
 </resources>

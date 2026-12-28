@@ -19,22 +19,29 @@ import kotlin.math.hypot
 
 /**
  * 气泡画在哪、正往哪边跑。单位是 350 边长仪表区里的长度，y 向下为正。
- * [visible] 为 false：没有读数或超出量程。
+ * [visible] 为 false：没有读数或屏幕朝下。
  */
 internal data class BubblePose(val x: Float, val y: Float, val vx: Float, val vy: Float, val visible: Boolean) {
 
     /** 顺着运动方向拉长多少（0 = 正圆），越快越长，最多 [MAX_STRETCH]。 */
     val stretch: Float get() = MAX_STRETCH * (1f - exp(-hypot(vx, vy) / STRETCH_SPEED))
 
+    /** 和 [other] 画出来看不出差别：位置差不到半个像素，拉长的程度也几乎一样。 */
+    fun looksLike(other: BubblePose): Boolean =
+        visible == other.visible && abs(x - other.x) < SAME_PLACE && abs(y - other.y) < SAME_PLACE &&
+            abs(stretch - other.stretch) < SAME_STRETCH
+
     companion object {
         val Hidden = BubblePose(0f, 0f, 0f, 0f, false)
+        private const val SAME_PLACE = 0.15f
+        private const val SAME_STRETCH = 0.002f
         const val MAX_STRETCH = 0.08f
         private const val STRETCH_SPEED = 700f
 
         /** 停在 [bubble] 指的位置上。 */
         fun at(bubble: LevelBubble): BubblePose {
             if (!bubble.visible) return Hidden
-            val (x, y) = LevelMath.bubbleOffset(bubble.x, bubble.y)
+            val (x, y) = bubble.offset()
             return BubblePose(x, y, 0f, 0f, true)
         }
     }
@@ -57,6 +64,7 @@ internal class BubbleMotion {
     private var targetVy = 0.0
     private var lastNanos = 0L
     private var running = false
+    private var upright = false
 
     /** 气泡停在读数的位置上、不动了。 */
     val atRest: Boolean
@@ -69,10 +77,11 @@ internal class BubbleMotion {
             running = false
             return BubblePose.Hidden
         }
-        val (nextX, nextY) = LevelMath.bubbleOffset(bubble.x, bubble.y)
+        val (nextX, nextY) = bubble.offset()
         val dt = (nanos - lastNanos) / 1e9
         if (!running || dt > MAX_FRAME_SECONDS) {
             running = true
+            upright = bubble.isUpright
             lastNanos = nanos
             x = nextX.toDouble()
             y = nextY.toDouble()
@@ -84,6 +93,12 @@ internal class BubbleMotion {
             targetVy = 0.0
         } else if (dt > 0) {
             lastNanos = nanos
+            if (bubble.isUpright != upright) {
+                // 平放和立着的落点不一样，换的那一下是跳过去的，不算手的速度，只让弹簧拉过去
+                upright = bubble.isUpright
+                targetX = nextX.toDouble()
+                targetY = nextY.toDouble()
+            }
             move(dt, nextX.toDouble(), nextY.toDouble())
         }
         return BubblePose(x.toFloat(), y.toFloat(), vx.toFloat(), vy.toFloat(), true)
@@ -157,7 +172,9 @@ internal fun rememberBubblePose(trajectory: () -> Trajectory<LevelBubble>?): Sta
             }
             while (true) {
                 val t = withFrameNanos { it }
-                pose.value = motion.step(t, current.at(t))
+                // 手机放着不动时读数仍有细小的抖动，看不出差别就不重画。和上次画出来的比，慢慢挪也不会漏掉
+                val next = motion.step(t, current.at(t))
+                if (!next.looksLike(pose.value)) pose.value = next
                 if (current.isSettled(t) && motion.atRest) break
             }
         }
