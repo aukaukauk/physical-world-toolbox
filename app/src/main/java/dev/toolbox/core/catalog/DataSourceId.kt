@@ -12,7 +12,7 @@ import dev.toolbox.R
  * @property category 详情页主读数区和首页圆点用哪个分类的颜色。
  * @property hardware 依赖的硬件，不存在时这个数据源不出现。
  * @property title 详情页标题。
- * @property shortTitle 首页数据源列表里的短名称（新稿里「光线传感器」在列表里写作「光线」）。
+ * @property shortTitle 首页数据源列表里的短名称（「接近传感器」在列表里写作「接近」）。
  * @property unit 主读数的单位；没有单位（如旋转向量）为 null。
  * @property axes 数值有几个分量：3 表示三轴（显示三轴 + 合成值），1 表示单值，0 表示不是数值型（麦克风、GNSS 等）。
  * @property reference 详情页的一句物理参照；没有为 null。
@@ -56,9 +56,8 @@ enum class DataSourceId(
         R.string.unit_micro_tesla, 3, R.string.source_magnetic_field_reference, true,
     ),
     LIGHT(
-        Category.LIGHT_COLOR, Hardware.LIGHT, R.string.source_light,
+        Category.LIGHT_COLOR, Hardware.LIGHT, R.string.source_front_light,
         R.string.unit_lux, 1, R.string.source_light_reference, true,
-        shortTitle = R.string.source_light_short,
     ),
     PRESSURE(
         Category.POSITION, Hardware.BAROMETER, R.string.source_pressure,
