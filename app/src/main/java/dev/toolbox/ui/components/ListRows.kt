@@ -33,7 +33,6 @@ import androidx.compose.ui.unit.dp
 import dev.toolbox.ui.theme.ToolboxDimens
 import dev.toolbox.ui.theme.ToolboxTheme
 import dev.toolbox.ui.theme.headingLineBreak
-import dev.toolbox.ui.theme.sharedCard
 import kotlin.math.ceil
 import kotlin.math.sin
 
@@ -51,7 +50,6 @@ import kotlin.math.sin
  *
  * @param dotColor 所属分类的 `container`。
  * @param unit 单位，没有就传 null；单位一栏固定 44 宽，各行的数字右边对齐。
- * @param sharedKey 点开的数据源页的路由（`Routes.dataSource(key)`）：页面从这一行展开、关闭时收回来。
  */
 @Composable
 fun DataSourceRow(
@@ -63,7 +61,6 @@ fun DataSourceRow(
     modifier: Modifier = Modifier,
     icon: ImageVector? = null,
     sparkline: (@Composable () -> Unit)? = null,
-    sharedKey: String? = null,
 ) {
     val colors = ToolboxTheme.colors
     val typography = ToolboxTheme.typography
@@ -96,7 +93,6 @@ fun DataSourceRow(
         ),
         modifier = modifier
             .fillMaxWidth()
-            .sharedCard(sharedKey, ToolboxTheme.shapes.row)
             .pressable(onClick = onClick)
             .clip(ToolboxTheme.shapes.row)
             .background(colors.card)

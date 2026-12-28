@@ -73,7 +73,7 @@ fun CategoryTile(
     // 内边距上下各 16
     val contentMin = minHeight - 32.dp
     val base = modifier
-        .sharedCard(sharedKey, ToolboxTheme.shapes.tile)
+        .sharedCard(sharedKey, ToolboxTheme.shapes.tile, color.container)
         .pressable(onClick = onClick)
         .clip(ToolboxTheme.shapes.tile)
         .background(color.container)

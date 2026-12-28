@@ -79,7 +79,7 @@ fun ToolTile(
     val typography = ToolboxTheme.typography
     val available = status == ToolTileStatus.Available
     val container = if (available) colors.card else colors.track
-    val base = (if (available) modifier.sharedCard(sharedKey, ToolboxTheme.shapes.card).pressable(onClick = onClick) else modifier.semantics(mergeDescendants = true) {})
+    val base = (if (available) modifier.sharedCard(sharedKey, ToolboxTheme.shapes.card, container).pressable(onClick = onClick) else modifier.semantics(mergeDescendants = true) {})
         .clip(ToolboxTheme.shapes.card)
         .background(container)
     val nameText: @Composable () -> Unit = {

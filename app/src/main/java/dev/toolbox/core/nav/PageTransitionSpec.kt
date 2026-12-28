@@ -70,7 +70,7 @@ internal fun fillRoute(pattern: String, arg: (String) -> String?): String =
 private val ROUTE_ARG = Regex("""\{([^}]+)\}""")
 
 /**
- * 导航图的转场：从卡片打开的页面走容器变换（由卡片和页面上的共享边界完成，这里让两页本身不动），
+ * 导航图的转场：从卡片打开的页面走容器变换（由卡片和页面上的共享边界完成，这里只把下面那页压暗），
  * 其余整屏横向滑动。返回（系统返回手势松手、返回键）走 popEnter / popExit，不跟手拖动。规则见 `ui/theme/Transitions.kt` 开头。
  */
 internal class PageTransitionSpec(
@@ -110,8 +110,8 @@ internal class PageTransitionSpec(
     val exit: AnimatedContentTransitionScope<NavBackStackEntry>.() -> ExitTransition = {
         when {
             reduced -> ExitTransition.None
-            // 下面这页原地不动，等上面展开完
-            closesIntoCard(targetState) -> ExitTransition.KeepUntilTransitionsFinished
+            // 下面这页原地不动、稍微压暗，等上面展开完
+            closesIntoCard(targetState) -> veilOut(PageMotion.slide(), PageMotion.Veil) + ExitTransition.KeepUntilTransitionsFinished
             else -> slideOutOfContainer(SlideDirection.Start, PageMotion.SlideOffset) { parallax(it) } +
                 veilOut(PageMotion.slide(), PageMotion.Veil)
         }
@@ -122,7 +122,7 @@ internal class PageTransitionSpec(
         begin(initialState.takeIf { card })
         when {
             reduced -> EnterTransition.None
-            card -> EnterTransition.None
+            card -> unveilIn(PageMotion.slide(), PageMotion.Veil)
             else -> slideIntoContainer(SlideDirection.End, PageMotion.SlideOffset) { parallax(it) } +
                 unveilIn(PageMotion.slide(), PageMotion.Veil)
         }

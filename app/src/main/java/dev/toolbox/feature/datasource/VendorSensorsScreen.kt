@@ -26,7 +26,6 @@ import dev.toolbox.core.appViewModel
 import dev.toolbox.core.catalog.DataSourceId
 import dev.toolbox.core.catalog.SourceKey
 import dev.toolbox.core.nav.AppNavigator
-import dev.toolbox.core.nav.Routes
 import dev.toolbox.ui.components.EmptyState
 import dev.toolbox.ui.components.InfoSheetRow
 import dev.toolbox.ui.components.NumericText
@@ -34,7 +33,6 @@ import dev.toolbox.ui.components.SourceIcons
 import dev.toolbox.ui.components.pressable
 import dev.toolbox.ui.theme.ToolboxTheme
 import dev.toolbox.ui.theme.collectAsStateWhenSettled
-import dev.toolbox.ui.theme.sharedCard
 
 /** 厂商私有传感器清单入口（首页「厂商私有」那一格、设备本体分类页「背后的数据源」）。 */
 @Composable
@@ -89,7 +87,6 @@ private fun VendorSensorItem(row: VendorSensorRow, live: () -> Map<SourceKey, Fl
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .sharedCard(Routes.dataSource(row.key), ToolboxTheme.shapes.row)
             .pressable(onClick = onClick)
             .heightIn(min = 56.dp)
             .padding(horizontal = 18.dp, vertical = 8.dp)
