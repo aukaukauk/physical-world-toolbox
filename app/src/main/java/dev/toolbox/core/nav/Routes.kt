@@ -27,6 +27,7 @@ object Routes {
     // 设置和它的子页
     const val SETTINGS = "settings"
     const val SETTINGS_TOOLS = "settings/tools"
+    const val SETTINGS_ABOUT = "settings/about"
     const val SETTINGS_LICENSES = "settings/licenses"
 
     /** 换首页三格读数，参数是进去时选中第几格（0 起）。 */

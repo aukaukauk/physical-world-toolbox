@@ -3,7 +3,6 @@ package dev.toolbox.feature.settings
 import android.content.res.Resources
 import androidx.annotation.RawRes
 import androidx.annotation.StringRes
-import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -18,7 +17,6 @@ import dev.toolbox.ui.components.LinkRow
 import dev.toolbox.ui.components.SettingGroup
 import dev.toolbox.ui.components.ToolScaffold
 import dev.toolbox.ui.components.ValueRow
-import dev.toolbox.ui.theme.ToolboxDimens
 import dev.toolbox.ui.theme.ToolboxTheme
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -41,7 +39,7 @@ private enum class Component(@StringRes val title: Int, @StringRes val note: Int
     MAP(R.string.settings_license_map, R.string.settings_license_map_note, null, R.string.settings_license_public_domain),
 }
 
-/** 设置里的「开源许可」。 */
+/** 「关于」里的「开源许可」。 */
 @Composable
 fun LicensesRoute(nav: AppNavigator) = LicensesScreen(onBack = nav::back, onLicense = { nav.openLicense(it.name) })
 
@@ -66,17 +64,8 @@ fun LicensesScreen(onBack: () -> Unit, onLicense: (LicenseText) -> Unit, modifie
                 }
             }
         }
-        FootNote(stringResource(R.string.settings_offline))
     }
 }
-
-@Composable
-private fun FootNote(text: String) = Text(
-    text,
-    style = ToolboxTheme.typography.note,
-    color = ToolboxTheme.colors.inkSecondary,
-    modifier = Modifier.padding(horizontal = ToolboxDimens.ScreenPadding),
-)
 
 /** 一份许可的全文。 */
 @Composable
