@@ -33,7 +33,7 @@ import dev.toolbox.ui.theme.sharedCard
 
 /** 分类页工具卡的状态。和目录里的「实现了没有」「本机支持不支持」对应，由页面换算。 */
 enum class ToolTileStatus {
-    /** 可用：白卡片（有实时读数时是深色卡片），可点。 */
+    /** 可用：白卡片，可点。 */
     Available,
 
     /** 还没做：浅灰卡片，带「待做」标签，不可点。 */
@@ -48,8 +48,6 @@ enum class ToolTileStatus {
  * 下面一行说明（12 / 600）。
  *
  * - **普通**：白底，说明是次要文字色。
- * - **实时读数**（[liveValue] 不为 null）：深色底、白色工具名，第二行是「318 lx · 实时」，用 [accentColor]
- *   （所属分类色，在 inkFill 上 ≥ 4.5:1）、13 / 700 等宽数字。v2 稿里每个分类只有已经实现的那一个工具是这样。
  * - **待做 / 本机不支持**（[status]）：v2 稿没有画，按同一套语言补的：浅灰（track）底、工具名和说明都用
  *   深色 / 次要文字色（不再整体半透明，v0.0.1 那种做法在半透明的白卡上次要文字只有约 2.6:1），
  *   工具名后面跟一个白底小标签写明状态，整张卡不可点。
@@ -58,11 +56,9 @@ enum class ToolTileStatus {
  *
  * **横跨整行**（[wide]，一栏是单数时 [TileGrid] 把最后一张拉满整行）：不是把半宽的卡片拉长，而是换成横排，
  * 和首页最后一行的「设备本体」色块同一个思路：左边工具名，后面跟说明，
- * 放不下时说明换到名字下面；右边是状态标签（「待做」）或深色卡的「318 lx · 实时」，垂直居中。
+ * 放不下时说明换到名字下面；右边是状态标签（「待做」），垂直居中。
  * 最低 [WideTileMinHeight] 高，比两列的卡（70）矮一档，一眼看得出是这一栏的最后一张。
  *
- * @param liveValue 实时读数，例如 `{ "318 lx" }`。lambda：读数变化时只重组卡片里的那一行。
- *   组件会接上「 · 实时」。
  * @param statusLabel 待做 / 本机不支持时标签上的字（从 strings.xml 取，例如「待做」）。
  * @param wide 横跨整行的横排版式，一般直接传 [TileGridScope.isWide]。
  * @param onClick 只在 [ToolTileStatus.Available] 时生效。
@@ -76,28 +72,21 @@ fun ToolTile(
     modifier: Modifier = Modifier,
     status: ToolTileStatus = ToolTileStatus.Available,
     statusLabel: String? = null,
-    liveValue: (() -> String)? = null,
-    accentColor: Color = ToolboxTheme.colors.onInkSecondary,
     wide: Boolean = false,
     sharedKey: String? = null,
 ) {
     val colors = ToolboxTheme.colors
     val typography = ToolboxTheme.typography
     val available = status == ToolTileStatus.Available
-    val dark = available && liveValue != null
-    val container = when {
-        dark -> colors.inkFill
-        available -> colors.card
-        else -> colors.track
-    }
+    val container = if (available) colors.card else colors.track
     val base = (if (available) modifier.sharedCard(sharedKey, ToolboxTheme.shapes.card).pressable(onClick = onClick) else modifier.semantics(mergeDescendants = true) {})
         .clip(ToolboxTheme.shapes.card)
         .background(container)
     val nameText: @Composable () -> Unit = {
-        Text(name, style = typography.cardTitle.headingLineBreak(), color = if (dark) colors.onInk else colors.ink)
+        Text(name, style = typography.cardTitle.headingLineBreak(), color = colors.ink)
     }
-    // 说明那一行。深色实时卡没有这一行
-    val detail: (@Composable () -> Unit)? = if (!dark && blurb.isNotEmpty()) {
+    // 说明那一行
+    val detail: (@Composable () -> Unit)? = if (blurb.isNotEmpty()) {
         { Text(blurb, style = typography.label.headingLineBreak(), color = colors.inkSecondary) }
     } else {
         null
@@ -119,10 +108,7 @@ fun ToolTile(
                 nameText()
                 detail?.invoke()
             }
-            when {
-                dark -> LiveLine(liveValue, accentColor, Modifier.padding(start = 12.dp))
-                !available && statusLabel != null -> StatusTag(statusLabel, Modifier.padding(start = 12.dp))
-            }
+            if (!available && statusLabel != null) StatusTag(statusLabel, Modifier.padding(start = 12.dp))
         }
     } else {
         Column(
@@ -140,25 +126,13 @@ fun ToolTile(
                 nameText()
                 if (!available && statusLabel != null) StatusTag(statusLabel)
             }
-            if (dark) LiveLine(liveValue, accentColor) else detail?.invoke()
+            detail?.invoke()
         }
     }
 }
 
 /** 横跨整行的工具卡的最低高度：一行字加上下各 12 的内边距，比两列的卡（70）矮一档。 */
 private val WideTileMinHeight = 58.dp
-
-/** 单独的重组范围：实时读数变化时只重组这一行。 */
-@Composable
-private fun LiveLine(liveValue: () -> String, color: Color, modifier: Modifier = Modifier) {
-    Text(
-        text = stringResource(R.string.ui_live_suffix, liveValue()),
-        // 窄屏大字时换行，各行长度平均：不会把「实时」拆成两行
-        style = ToolboxTheme.typography.numericLabel.copy(fontSize = ToolboxTheme.typography.sectionLabel.fontSize).headingLineBreak(),
-        color = color,
-        modifier = modifier,
-    )
-}
 
 /** [TileGrid] 里一格内容所在的范围。 */
 @Stable
@@ -242,9 +216,8 @@ private enum class GridSlot { Measure, Place }
 @Composable
 private fun ToolTilePreview() {
     ToolboxTheme(reducedMotion = true) {
-        val light = ToolboxTheme.categories.light
         val tiles: List<@Composable (wide: Boolean) -> Unit> = listOf(
-            { ToolTile("照度计", "", {}, liveValue = { "318 lx" }, accentColor = light.container, wide = it) },
+            { ToolTile("照度计", "照度与曝光值", {}, wide = it) },
             { ToolTile("取色仪", "相机取色，HEX / RGB / HSL", {}, wide = it) },
             { ToolTile("直尺", "在屏幕上量长度", {}, wide = it) },
             { ToolTile("Wi-Fi RTT 测距", "到路由器的距离", {}, wide = it) },
@@ -255,7 +228,7 @@ private fun ToolTilePreview() {
         Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(ToolboxDimens.TileGap)) {
             // 单数张：最后一张横跨整行
             TileGrid(tiles.size, widenLast = true) { tiles[it](isWide) }
-            // 横排版式的另外几种：深色实时卡、可点的白卡、带硬件要求标签
+            // 横排版式的另外几种
             listOf(0, 1, 2).forEach { tiles[it](true) }
         }
     }

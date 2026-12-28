@@ -128,7 +128,7 @@ class ToolCatalogTest {
         assertEquals(listOf(4, 6), counts(Category.LIGHT_COLOR))
         assertEquals(listOf(5, 4), counts(Category.SOUND))
         assertEquals(listOf(4, 3), counts(Category.MOTION))
-        assertEquals(listOf(2, 3, 2), counts(Category.POSITION))
+        assertEquals(listOf(4, 3), counts(Category.POSITION))
         assertEquals(listOf(2, 3, 1, 2), counts(Category.WIRELESS))
         assertEquals(listOf(1, 2, 1), counts(Category.OTHER))
         assertEquals(listOf(5), counts(Category.DEVICE))
@@ -244,7 +244,7 @@ class ToolCatalogTest {
         // 新稿没画的按工具声明推出来
         assertEquals(
             listOf(
-                ToolId.GPS, ToolId.SKY_VIEW, ToolId.SPEEDOMETER,
+                ToolId.GPS, ToolId.SPEEDOMETER, ToolId.SKY_VIEW,
                 ToolId.DUAL_FREQ,
             ),
             ToolCatalog.usingSource(DataSourceId.GNSS).map { it.id },

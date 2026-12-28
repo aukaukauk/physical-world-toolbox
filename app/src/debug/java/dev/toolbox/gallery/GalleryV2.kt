@@ -180,13 +180,11 @@ internal fun V2Sections() {
     }
 
     Section("工具卡 v2 · 标签 · 药丸") {
-        val t = rememberTicker()
-        val lux = { "%.0f lx".format(318 + 9 * sin(t * 0.4)) }
         SectionTitle("测量", tag = "用摄像头的需要相机权限")
         // 单数张：最后一张横跨整行，换成横排版式
         TileGrid(itemCount = 7, widenLast = true) { i ->
             when (i) {
-                0 -> ToolTile("照度计", "", {}, liveValue = lux, accentColor = cats.light.container, wide = isWide)
+                0 -> ToolTile("照度计", "照度与曝光值", {}, wide = isWide)
                 1 -> ToolTile("取色仪", "HEX、RGB、HSL 与色名", {}, wide = isWide)
                 2 -> ToolTile("直尺", "在屏幕上量长度", {}, wide = isWide)
                 3 -> ToolTile("Wi-Fi RTT 测距", "", {}, wide = isWide)
@@ -195,8 +193,7 @@ internal fun V2Sections() {
                 else -> ToolTile("节拍器", "声音或振动", {}, status = ToolTileStatus.Todo, statusLabel = "待做", wide = isWide)
             }
         }
-        Text("横跨整行的另外几种：深色实时卡、可点的白卡、带硬件要求标签", style = type.label, color = colors.inkSecondary)
-        ToolTile("照度计", "", {}, liveValue = lux, accentColor = cats.light.container, wide = true)
+        Text("横跨整行的另外几种：可点的白卡、带硬件要求标签", style = type.label, color = colors.inkSecondary)
         ToolTile("色温计", "光源的冷暖", {}, wide = true)
         ToolTile("直尺", "在屏幕上量长度", {}, status = ToolTileStatus.Unsupported, statusLabel = "本机不支持", wide = true)
         SectionTitle("背后的数据源", tag = "原始读数")
