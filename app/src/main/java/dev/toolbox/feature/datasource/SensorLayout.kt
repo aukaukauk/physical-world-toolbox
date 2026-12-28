@@ -8,6 +8,7 @@ import dev.toolbox.core.catalog.PrimaryValue
 import dev.toolbox.core.catalog.SensorTypeInfo
 import dev.toolbox.core.catalog.SensorTypes
 import dev.toolbox.core.catalog.SourceKey
+import dev.toolbox.core.catalog.TofValues
 import dev.toolbox.ui.components.ChartRange
 import kotlin.math.sqrt
 
@@ -39,6 +40,9 @@ enum class PanelKind {
 
     /** 色温（[CctValues]），图表也只画它；同一条读数里的照度列在资料卡里。 */
     CCT,
+
+    /** 激光测距的距离（[TofValues]），图表也只画它。 */
+    TOF,
 
     /** 没有能代表整个读数的单个数：不显示主读数区，一个分量一行。 */
     NONE,
@@ -109,6 +113,7 @@ fun panelValue(layout: SensorLayout, values: List<Float>): Float? = when (layout
     PanelKind.QUATERNION_W -> quaternionW(values)
     PanelKind.SCALAR -> values.firstOrNull()?.takeIf { it.isFinite() }
     PanelKind.CCT -> CctValues.kelvin(values)
+    PanelKind.TOF -> TofValues.distanceMm(values.toFloatArray())
     PanelKind.NONE -> null
 }
 
@@ -134,9 +139,10 @@ fun quaternionW(values: List<Float>): Float? {
     return sqrt((1f - s).coerceAtLeast(0f))
 }
 
-/** 曲线历史用的读数：四元数版式只有 x、y、z 时补上 w；色温只留色温，没测出来的断开；其余原样。 */
+/** 曲线历史用的读数：四元数版式只有 x、y、z 时补上 w；色温、激光测距只留主读数，没测出来的断开；其余原样。 */
 fun historyValues(layout: SensorLayout, values: FloatArray): FloatArray {
     if (layout.panel == PanelKind.CCT) return floatArrayOf(CctValues.kelvin(values.asList()) ?: Float.NaN)
+    if (layout.panel == PanelKind.TOF) return floatArrayOf(TofValues.distanceMm(values) ?: Float.NaN)
     if (layout.chart != ChartKind.QUATERNION || values.size >= 4) return values
     val w = quaternionW(values.toList()) ?: Float.NaN
     return FloatArray(4) { if (it < values.size) values[it] else if (it == 3) w else Float.NaN }
@@ -265,7 +271,7 @@ object SensorLayouts {
         R.string.unit_micro_tesla, R.string.unit_celsius, R.string.unit_percent, R.string.unit_degree ->
             NumberStyle(1)
         R.string.unit_lux -> NumberStyle(0, extraDecimalBelowTen = true)
-        R.string.unit_steps, R.string.unit_bpm, R.string.unit_kelvin -> NumberStyle(0)
+        R.string.unit_steps, R.string.unit_bpm, R.string.unit_kelvin, R.string.unit_mm -> NumberStyle(0)
         else -> NumberStyle(null)
     }
 
@@ -281,6 +287,7 @@ object SensorLayouts {
         R.string.unit_celsius, R.string.unit_hpa, R.string.unit_cm -> 2f
         R.string.unit_lux -> 50f
         R.string.unit_kelvin -> 500f
+        R.string.unit_mm -> 100f
         else -> 0f
     }
 
@@ -342,6 +349,12 @@ object SensorLayouts {
                 chart = ChartKind.AXES,
                 chartAxes = 1,
                 axis = ChartRange.Auto(minSpanFor(R.string.unit_kelvin)),
+            )
+            info.primary == PrimaryValue.TOF -> base.copy(
+                panel = PanelKind.TOF,
+                chart = ChartKind.AXES,
+                chartAxes = 1,
+                rangeStyle = RangeStyle.FROM_ZERO,
             )
             // 单值（温度、湿度、铰链角度、步数……）：第一个分量做主读数，其余列在资料卡里；
             // 厂商私有的后面几个数不知道是什么，不列（录制里有）

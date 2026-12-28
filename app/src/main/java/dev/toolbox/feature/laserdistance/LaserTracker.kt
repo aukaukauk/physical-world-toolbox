@@ -1,5 +1,8 @@
 package dev.toolbox.feature.laserdistance
 
+import dev.toolbox.core.catalog.TofSample
+import dev.toolbox.core.catalog.TofValues
+
 /**
  * 逐条吃读数：挑出可信的，记住最近一次可信读数的时刻和测到过的最短距离。
  * 读数在后台线程上来，「重测最短」和取状态在主线程上，所以方法都加锁。
@@ -54,12 +57,7 @@ class LaserTracker {
         previousMm = null
     }
 
-    private fun Long?.within(nanos: Long): Boolean = this != null && nanos - this <= HOLD_NANOS
-
-    private companion object {
-        /** 断这么久以内接着显示上一个读数。实测扫过边缘时最多连着 9 条不可信，约 0.33 秒。 */
-        const val HOLD_NANOS = 500_000_000L
-    }
+    private fun Long?.within(nanos: Long): Boolean = this != null && nanos - this <= TofValues.HOLD_NANOS
 }
 
 /** 现在有没有读数。 */

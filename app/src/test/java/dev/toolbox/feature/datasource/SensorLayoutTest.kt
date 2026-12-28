@@ -204,6 +204,19 @@ class SensorLayoutTest {
     }
 
     @Test
+    fun `laser distance charts only distances it can trust`() {
+        val l = vendor(SensorTypes.TOF)
+        assertEquals(R.string.unit_mm, l.unit)
+        assertEquals(1, l.chartAxes)
+        assertFalse(hasExtras(l))
+        val good = floatArrayOf(2327f, 0f, 2320f, 2334f, 0.0447f, 2.39f)
+        val bad = floatArrayOf(1346f, 0f, 1294.25f, 1397.75f, 0.002f, 17.28f)
+        assertEquals(2327f, panelValue(l, good.toList()))
+        assertArrayEquals(floatArrayOf(2327f), historyValues(l, good), 0f)
+        assertTrue(historyValues(l, bad).single().isNaN())
+    }
+
+    @Test
     fun `unknown vendor sensors stay raw`() {
         assertEquals(LayoutFamily.VENDOR, vendor("xiaomi.sensor.back_cct").family)
     }

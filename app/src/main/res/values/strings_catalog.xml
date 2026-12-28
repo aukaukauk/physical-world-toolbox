@@ -47,6 +47,7 @@
     <string name="unit_kelvin">K</string>
     <string name="unit_hpa">hPa</string>
     <string name="unit_cm">cm</string>
+    <string name="unit_mm">mm</string>
     <string name="unit_dbfs">dBFS</string>
     <string name="unit_dbm">dBm</string>
     <string name="unit_milliamp">mA</string>
@@ -79,6 +80,8 @@
     <string name="source_back_light_reference">手机厂商自己加的背面光线传感器，没有公开文档，数值没有和专业照度计对比过。</string>
     <string name="source_back_cct">后置色温</string>
     <string name="source_back_cct_reference">手机厂商自己加的背面色温传感器，没有公开文档。烛光约 1900\u00A0K，暖光灯约 2700\u00A0K，正午日光约 5500\u00A0K。照度低于 8\u00A0lx 时色温不可靠，不显示。</string>
+    <string name="source_tof">激光测距</string>
+    <string name="source_tof_reference">手机厂商自己加的背面激光测距传感器，没有公开文档，也没有逐台校准。几乎贴住时读数会略小于 0。回光太弱时距离不可靠，不显示。</string>
     <string name="source_pressure">气压计</string>
     <string name="source_pressure_reference">海平面标准气压是 1013.25\u00A0hPa。在地面附近，每上升约 8\u00A0米气压下降约 1\u00A0hPa。</string>
     <string name="source_proximity">接近传感器</string>

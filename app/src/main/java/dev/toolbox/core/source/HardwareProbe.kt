@@ -66,9 +66,9 @@ data class HardwareInventory(
     val backCct: SensorEntry?
         get() = sensors.filter { it.stringType == SensorTypes.BACK_CCT && it.subscribable }.minByOrNull { if (it.isWakeUp) 1 else 0 }
 
-    /** 机身的激光测距传感器（厂商私有，数组含义是对照实测推断的，所以只认这一种类型名）；多数手机没有。 */
+    /** 机身的激光测距传感器（厂商私有，数组含义见 [dev.toolbox.core.catalog.TofValues]，所以只认这一种类型名）；多数手机没有。 */
     val tof: SensorEntry?
-        get() = sensors.filter { it.stringType == TOF_TYPE && it.subscribable }.minByOrNull { if (it.isWakeUp) 1 else 0 }
+        get() = sensors.filter { it.stringType == SensorTypes.TOF && it.subscribable }.minByOrNull { if (it.isWakeUp) 1 else 0 }
 
     /** 只在变化时上报的个数（「N 个只在变化时上报」）。 */
     val onChangeSensorCount: Int get() = sensors.count { it.reportsOnChange }
@@ -79,8 +79,6 @@ data class HardwareInventory(
     companion object {
         /** 厂商给原始光线数据起的类型名，前面是厂商自己的前缀。 */
         private const val RAW_LIGHT_TYPE = ".ambientlight.raw"
-
-        private const val TOF_TYPE = "xiaomi.sensor.tof"
 
         /** 预览用：什么都有（传感器清单为空，需要时自己构造 [SensorEntry]）。 */
         val EVERYTHING = HardwareInventory(Hardware.entries.toSet())

@@ -70,12 +70,27 @@ class PanelSmoothingTest {
             SourceKey.Sensor(70_000, "V", "V", false), 70_000, SensorTypes.of(70_000, SensorTypes.BACK_CCT), 1f,
         )
         assertEquals(Smoothing.LUX, smoothingFor(layout, 70_000, ReportingMode.CONTINUOUS))
-        val smoother = panelSmoother(Smoothing.LUX, panelComponents(layout)) { panelUsable(layout, it) }()
+        val smoother = panelSmoother(Smoothing.LUX, panelComponents(layout), panelHoldNanos(layout)) { panelInput(layout, it) }()
         smoother.update(reading(300f, 3000f, 1f), 0L)
         val lost = smoother.update(reading(300f, 4_294_967_296f, 1f), 100_000_000L)!!
         assertNull(lost.at(100_000_000L))
         assertTrue(lost.isSettled(100_000_000L))
         val back = smoother.update(reading(300f, 6000f, 1f), 200_000_000L)!!
         assertEquals(6000f, back.at(200_000_000L)!![1], 1f)
+    }
+
+    @Test
+    fun `laser distance rides over a short run of bad readings`() {
+        val layout = SensorLayouts.of(SourceKey.Sensor(70_000, "V", "V", false), 70_000, SensorTypes.of(70_000, SensorTypes.TOF), 1f)
+        assertEquals(Smoothing.DISTANCE, smoothingFor(layout, 70_000, ReportingMode.CONTINUOUS))
+        val smoother = panelSmoother(Smoothing.DISTANCE, panelComponents(layout), panelHoldNanos(layout)) { panelInput(layout, it) }()
+        val good = reading(75f, 0f, 73.25f, 76.75f, 19.6f, 0.625f)
+        val bad = reading(1346f, 0f, 1294.25f, 1397.75f, 0.002f, 17.28f)
+        smoother.update(good, 0L)
+        val held = smoother.update(bad, 300_000_000L)!!.at(300_000_000L)!!
+        assertEquals(75f, panelValue(layout, held)!!, 0.01f)
+        // 断久了就没有读数，也不拿假读数顶替
+        assertNull(smoother.update(bad, 600_000_000L)!!.at(600_000_000L))
+        assertNull(panelValue(layout, bad.values.toList()))
     }
 }

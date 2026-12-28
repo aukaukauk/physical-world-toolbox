@@ -1,5 +1,8 @@
 package dev.toolbox.feature.laserdistance
 
+import dev.toolbox.core.catalog.TofHold
+import dev.toolbox.core.catalog.TofSample
+import dev.toolbox.core.catalog.TofValues
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -15,14 +18,14 @@ class TofMathTest {
 
     @Test
     fun parsesRealReadings() {
-        assertEquals(TofSample(75f, 0.625f), TofMath.parse(near))
-        assertEquals(2327f, TofMath.parse(far)!!.distanceMm, 0f)
-        assertTrue(TofMath.parse(far)!!.reliable)
+        assertEquals(TofSample(75f, 0.625f), TofValues.parse(near))
+        assertEquals(2327f, TofValues.parse(far)!!.distanceMm, 0f)
+        assertTrue(TofValues.parse(far)!!.reliable)
     }
 
     @Test
     fun jumpWithZeroStatusIsUnreliable() {
-        assertFalse(TofMath.parse(jump)!!.reliable)
+        assertFalse(TofValues.parse(jump)!!.reliable)
     }
 
     @Test
@@ -43,18 +46,18 @@ class TofMathTest {
 
     @Test
     fun rejectsOtherLayouts() {
-        assertNull(TofMath.parse(floatArrayOf()))
-        assertNull(TofMath.parse(near.copyOf(5)))
-        assertNull("状态不是 0", TofMath.parse(near.copyOf().also { it[1] = 4f }))
-        assertNull("距离不在中点", TofMath.parse(near.copyOf().also { it[0] = 90f }))
-        assertNull(TofMath.parse(near.copyOf().also { it[0] = Float.NaN }))
-        assertNull(TofMath.parse(near.copyOf().also { it[2] = Float.NaN }))
-        assertNull(TofMath.parse(FloatArray(16)))
+        assertNull(TofValues.parse(floatArrayOf()))
+        assertNull(TofValues.parse(near.copyOf(5)))
+        assertNull("状态不是 0", TofValues.parse(near.copyOf().also { it[1] = 4f }))
+        assertNull("距离不在中点", TofValues.parse(near.copyOf().also { it[0] = 90f }))
+        assertNull(TofValues.parse(near.copyOf().also { it[0] = Float.NaN }))
+        assertNull(TofValues.parse(near.copyOf().also { it[2] = Float.NaN }))
+        assertNull(TofValues.parse(FloatArray(16)))
     }
 
     @Test
     fun touchingReadsZero() {
-        val touching = TofMath.parse(floatArrayOf(-2.5f, 0f, -4f, -1f, 100.59f, 0.58f))
+        val touching = TofValues.parse(floatArrayOf(-2.5f, 0f, -4f, -1f, 100.59f, 0.58f))
         assertNotNull(touching)
         assertEquals("0.0", TofMath.format(touching!!.distanceMm))
         assertEquals(0f, TofMath.spotDiameterMm(-2.5f), 0f)
@@ -74,5 +77,24 @@ class TofMathTest {
     fun spotGrowsWithDistance() {
         assertEquals(443f, TofMath.spotDiameterMm(1000f), 1f)
         assertEquals(1330f, TofMath.spotDiameterMm(3000f), 2f)
+    }
+
+    @Test
+    fun onlyReliableDistancesAreShown() {
+        assertEquals(75f, TofValues.distanceMm(near)!!, 0f)
+        assertNull(TofValues.distanceMm(jump))
+        // 已经挑出来的距离原样返回
+        assertEquals(75f, TofValues.distanceMm(floatArrayOf(75f))!!, 0f)
+        assertNull(TofValues.distanceMm(floatArrayOf(Float.NaN)))
+    }
+
+    @Test
+    fun shortGapsKeepTheLastDistance() {
+        val hold = TofHold()
+        assertNull(hold.accept(jump, 0L))
+        assertEquals(75f, hold.accept(near, 1_000_000_000L)!!, 0f)
+        assertEquals(75f, hold.accept(jump, 1_400_000_000L)!!, 0f)
+        assertNull(hold.accept(jump, 1_600_000_000L))
+        assertEquals(2327f, hold.accept(far, 1_700_000_000L)!!, 0f)
     }
 }

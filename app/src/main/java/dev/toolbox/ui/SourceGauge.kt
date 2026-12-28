@@ -36,6 +36,7 @@ import dev.toolbox.core.catalog.CctValues
 import dev.toolbox.core.catalog.DataSourceId
 import dev.toolbox.core.catalog.SensorTypes
 import dev.toolbox.core.catalog.SourceKey
+import dev.toolbox.core.catalog.TofValues
 import dev.toolbox.ui.theme.ToolboxTheme
 import kotlin.math.PI
 import kotlin.math.abs
@@ -57,7 +58,7 @@ import kotlinx.coroutines.flow.collectLatest
  */
 enum class SourceGauge {
     ACCELERATION, ROTATION, MAGNETIC, LIGHT, COLOR_TEMPERATURE, PRESSURE, SOUND, SATELLITES, CELLULAR, WIFI,
-    LINEAR, GRAVITY, ORIENTATION, PROXIMITY, STEPS, BATTERY, BLUETOOTH, VENDOR,
+    LINEAR, GRAVITY, ORIENTATION, PROXIMITY, LASER, STEPS, BATTERY, BLUETOOTH, VENDOR,
 
     /** 只在发生某件事时报一次的（显著运动、拿起）：不动。 */
     EVENT,
@@ -88,6 +89,7 @@ enum class SourceGauge {
             !SensorTypes.isVendorType(type) -> of(type)
             stringType == SensorTypes.BACK_LIGHT -> LIGHT
             stringType == SensorTypes.BACK_CCT -> COLOR_TEMPERATURE
+            stringType == SensorTypes.TOF -> LASER
             else -> VENDOR
         }
 
@@ -245,6 +247,13 @@ private fun DrawScope.drawGauge(gauge: SourceGauge, v: FloatArray?, pen: GaugePe
             line(at(x, -6f), at(x, 6f), 4f)
             for (k in 0..2) if (-4f + k * 4 < x - 3f) drawCircle(ink.copy(alpha = 0.4f), 1.6f * u, at(-4f + k * 4, 0f))
         }
+        SourceGauge.LASER -> {
+            // 左边发出一束光，打在右边的面上；越远光束越长
+            val x = -2f + 14f * (v?.let(TofValues::distanceMm)?.let(GaugeMath::laserReach) ?: 0.7f)
+            drawCircle(ink, 4.4f * u, at(-10f, 0f))
+            line(at(-10f, 0f), at(x, 0f), 2f)
+            line(at(x, -8f), at(x, 8f), 4f)
+        }
         SourceGauge.STEPS -> {
             // 每走一步换一只脚在前
             val lead = if (v == null) 1f else 0.5f + 0.5f * cos(v[0].mod(2f) * PI.toFloat())
@@ -319,6 +328,9 @@ internal object GaugeMath {
 
     /** 色温计的柱子多高：按 mired 算，2000 K 是 0，10000 K 是 1，暖光那一段才分得开。 */
     fun kelvinLevel(kelvin: Float): Float = fraction(-1e6f / kelvin, -500f, -100f)
+
+    /** 激光的光束多长：3 m 是 1；按平方根算，近处动一点也看得出来。 */
+    fun laserReach(mm: Float): Float = sqrt(fraction(mm, 0f, 3_000f))
 
     /** 线性加速度的箭头：指向哪（度，0 是右，顺时针）、多长。没在动时是一支短箭头朝右，动得越快越长、越照实际的方向指。 */
     fun push(v: FloatArray?): Pair<Float, Float> {

@@ -83,7 +83,7 @@ data class HomeSourceRow(
         private const val TEMPERATURE = 7
 
         /**
-         * 全部格子，按顺序：常用的九个（光线后面跟着背面的照度、色温），其余的系统传感器（[ORDER]），读不了的，
+         * 全部格子，按顺序：常用的九个（光线后面跟着背面的照度、色温、激光测距），其余的系统传感器（[ORDER]），读不了的，
          * 最后一格是厂商私有的。
          * 触发类的（[isTrigger]）没有可看的读数，不列，也不算进总数；「全传感器列表」里照样有。
          * 同一种传感器有好几个时都列出来。
@@ -186,7 +186,7 @@ data class HomeSourceRow(
             SensorTypes.TYPE_PICK_UP_GESTURE, SensorTypes.TYPE_WRIST_TILT_GESTURE, SensorTypes.TYPE_DEVICE_ORIENTATION,
         )
 
-        private val VENDOR_ORDER = listOf(SensorTypes.BACK_LIGHT, SensorTypes.BACK_CCT)
+        private val VENDOR_ORDER = listOf(SensorTypes.BACK_LIGHT, SensorTypes.BACK_CCT, SensorTypes.TOF)
 
         /** 常用九个之后的顺序；没写到的按系统清单的顺序跟在后面。 */
         private val ORDER = listOf(

@@ -5,6 +5,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dev.toolbox.core.catalog.DataSourceId
 import dev.toolbox.core.catalog.SourceKey
+import dev.toolbox.core.catalog.TofHold
 import dev.toolbox.core.catalog.ToolCatalog
 import dev.toolbox.core.permission.AppPermission
 import dev.toolbox.core.settings.AppPreferences
@@ -17,6 +18,7 @@ import dev.toolbox.core.source.perFrame
 import dev.toolbox.core.source.wifi.WifiLink
 import dev.toolbox.core.stateInScreen
 import dev.toolbox.feature.datasource.AudioLevelMath
+import dev.toolbox.feature.datasource.PanelKind
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
@@ -24,7 +26,9 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
@@ -106,7 +110,7 @@ class HomeViewModel(
             .filter { it.permission == null || it.permission in allowed }
             .mapNotNull { row ->
                 val values = when (row.kind) {
-                    HomeSourceRow.Kind.SENSOR -> sensorValues(row.key)
+                    HomeSourceRow.Kind.SENSOR -> if (row.layout?.panel == PanelKind.TOF) distanceValues(row.key) else sensorValues(row.key)
                     HomeSourceRow.Kind.MICROPHONE -> microphoneValues()
                     HomeSourceRow.Kind.WIFI -> wifiValues()
                     HomeSourceRow.Kind.CELLULAR -> cellularValues()
@@ -124,6 +128,15 @@ class HomeViewModel(
     /** 一个传感器的原始数组：按列表页的间隔订阅，先合并到每秒 10 次。 */
     private fun sensorValues(key: SourceKey): Flow<FloatArray?>? =
         sources.sensor(key)?.readings(LIST_SENSOR_PERIOD_MICROS)?.perFrame(maxHz = LIST_REFRESH_HZ)?.map { it.values }
+
+    /** 激光测距只取可信的距离（mm，一个数）；断一小会儿时接着给上一个，见 [TofHold]。 */
+    private fun distanceValues(key: SourceKey): Flow<FloatArray?>? {
+        val readings = sources.sensor(key)?.readings(LIST_SENSOR_PERIOD_MICROS) ?: return null
+        return flow {
+            val hold = TofHold()
+            emitAll(readings.map { r -> hold.accept(r.values, r.timestampNanos)?.let { floatArrayOf(it) } })
+        }.perFrame(maxHz = LIST_REFRESH_HZ)
+    }
 
     /**
      * 麦克风每个音频帧（20 ms）的电平（dBFS）。麦克风本身不动，合起来的状态每秒最多刷新 10 次，显示的是最近一帧。

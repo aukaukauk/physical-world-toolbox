@@ -178,7 +178,6 @@ private fun SourceCell(source: RecordableSource, on: Boolean, onClick: () -> Uni
     val outline by animateColorAsState(
         if (on) colors.inkFill else colors.inkFill.copy(alpha = 0f), ToolboxTheme.motion.controlColor(), label = "source-picked",
     )
-    val category = RecordOrigins.category(RecordOrigin.Source(source.icon.key)) ?: Category.DEVICE
     Row(
         modifier = modifier
             .pressable(onClick = onClick)
@@ -198,7 +197,7 @@ private fun SourceCell(source: RecordableSource, on: Boolean, onClick: () -> Uni
             Modifier
                 .size(38.dp)
                 .clip(ToolboxTheme.shapes.pill)
-                .background(category.color.container),
+                .background(source.category.color.container),
             contentAlignment = Alignment.Center,
         ) {
             Icon(source.icon.icon, contentDescription = null, tint = colors.ink, modifier = Modifier.size(20.dp))

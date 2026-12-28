@@ -1,5 +1,6 @@
 package dev.toolbox.feature.laserdistance
 
+import dev.toolbox.core.catalog.TofSample
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
