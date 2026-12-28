@@ -165,6 +165,28 @@ object ToolboxIcons {
         }
     }
 
+    /** 垃圾桶：盖子、提手、往下略收的桶身和两道竖线。线宽 2.2，线多，比别的细一点。 */
+    val Trash: ImageVector by lazy {
+        icon("Trash") {
+            stroke(2.2f) {
+                moveTo(4.5f, 7f)
+                lineTo(19.5f, 7f)
+                moveTo(9.5f, 7f)
+                lineTo(9.5f, 4.5f)
+                lineTo(14.5f, 4.5f)
+                lineTo(14.5f, 7f)
+                moveTo(6.5f, 7f)
+                lineTo(7.4f, 19.5f)
+                lineTo(16.6f, 19.5f)
+                lineTo(17.5f, 7f)
+                moveTo(10.3f, 11f)
+                lineTo(10.3f, 15.5f)
+                moveTo(13.7f, 11f)
+                lineTo(13.7f, 15.5f)
+            }
+        }
+    }
+
     /** 旋转：顺时针绕大半圈的圆弧，右上角收在一个箭头上。线宽 2.4。 */
     val Rotate: ImageVector by lazy {
         icon("Rotate") {
