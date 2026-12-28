@@ -14,7 +14,6 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.toolbox.R
-import dev.toolbox.core.appViewModel
 import dev.toolbox.core.catalog.Category
 import dev.toolbox.core.catalog.DataSourceId
 import dev.toolbox.core.catalog.SensorTypes
@@ -28,7 +27,7 @@ import dev.toolbox.core.permission.PermissionStatus
 import dev.toolbox.core.permission.PermissionUiState
 import dev.toolbox.core.permission.rememberPermissionGate
 import dev.toolbox.core.record.RecorderState
-import dev.toolbox.core.record.StopRecordingWhenHidden
+import dev.toolbox.core.record.recordingViewModel
 import dev.toolbox.core.source.HistorySnapshot
 import dev.toolbox.core.source.HistorySpan
 import dev.toolbox.core.source.ReportingMode
@@ -48,15 +47,15 @@ import dev.toolbox.ui.theme.ToolboxDimens
 import dev.toolbox.ui.theme.ToolboxTheme
 import dev.toolbox.ui.theme.collectAsStateWhenSettled
 import dev.toolbox.ui.theme.whenSettled
-import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.MutableStateFlow
 import kotlin.math.cos
 import kotlin.math.sin
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
 
 /** 传感器数据源页入口（麦克风以外的全部传感器）。 */
 @Composable
 internal fun SensorDetailRoute(key: SourceKey, nav: AppNavigator) {
-    val vm = appViewModel(key = "sensor:" + key.encode()) {
+    val vm = recordingViewModel(key = "sensor:" + key.encode()) {
         SensorDetailViewModel(key, it.sources, it.catalog, records = { it.records }, appScope = it.appScope)
     }
     // 页面展开完才订阅传感器：转场里是完整的版式（读数「—」或上次的读数、空图表），不逐帧重组、重画图表。
@@ -69,8 +68,6 @@ internal fun SensorDetailRoute(key: SourceKey, nav: AppNavigator) {
     val ready = gate?.state?.isReady ?: true
     LaunchedEffect(ready) { vm.setActive(ready) }
     val recording by vm.recorder.state.collectAsStateWithLifecycle()
-    // 离开页面、打开别的页面、切到后台：停止并保存
-    StopRecordingWhenHidden(vm.recorder)
     val export = rememberSourceExport(vm.exporter)
     val context = LocalContext.current
     val title = when (val t = titleSource) {

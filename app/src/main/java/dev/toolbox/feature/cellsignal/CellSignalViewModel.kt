@@ -7,6 +7,7 @@ import dev.toolbox.core.catalog.ToolId
 import dev.toolbox.core.record.RecordStore
 import dev.toolbox.core.record.Recorder
 import dev.toolbox.core.record.RecorderState
+import dev.toolbox.core.record.RecordingPage
 import dev.toolbox.core.record.isActive
 import dev.toolbox.core.source.cellular.CellState
 import dev.toolbox.core.source.cellular.CellularReading
@@ -47,13 +48,13 @@ class CellSignalViewModel(
     private val cellular: CellularSource?,
     records: () -> RecordStore,
     appScope: CoroutineScope,
-) : ViewModel() {
+) : ViewModel(), RecordingPage {
 
     private val active = MutableStateFlow(false)
     private val slot = MutableStateFlow<Int?>(null)
 
-    /** 录制器。离开页面（[onCleared]、页面的 `StopRecordingWhenHidden`）停止并保存。 */
-    val recorder = Recorder(
+    /** 录制器。离开页面、锁屏也接着录（[RecordingPage]）。 */
+    override val recorder = Recorder(
         store = records,
         scope = viewModelScope,
         finishScope = appScope,
@@ -117,6 +118,8 @@ class CellSignalViewModel(
 
     /** 「已保存」「出错」的提示看过了。 */
     fun dismissRecording() = recorder.dismiss()
+
+    override val pipeline: Flow<*> get() = state
 
     override fun onCleared() {
         recorder.close()

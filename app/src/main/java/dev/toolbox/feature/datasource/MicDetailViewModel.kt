@@ -6,6 +6,7 @@ import androidx.lifecycle.viewModelScope
 import dev.toolbox.core.catalog.DataSourceId
 import dev.toolbox.core.catalog.ToolCatalog
 import dev.toolbox.core.record.RecordStore
+import dev.toolbox.core.record.RecordingPage
 import dev.toolbox.core.record.StopCause
 import dev.toolbox.core.record.isActive
 import dev.toolbox.core.source.HardwareInventory
@@ -23,6 +24,7 @@ import dev.toolbox.core.stateInScreen
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -52,7 +54,7 @@ class MicDetailViewModel(
     hardware: HardwareInventory,
     records: () -> RecordStore,
     appScope: CoroutineScope,
-) : ViewModel() {
+) : ViewModel(), RecordingPage {
 
     private val base = MicDetailUiState(
         present = microphone != null,
@@ -63,7 +65,7 @@ class MicDetailViewModel(
     private val active = MutableStateFlow(false)
 
     /** 录制器。音频帧的时间戳是 `elapsedRealtimeNanos`，录制器用同一个时钟。 */
-    val recorder = sourceRecorder(records, viewModelScope, appScope)
+    override val recorder = sourceRecorder(records, viewModelScope, appScope)
 
     /** 「导出 CSV」：最近 10 秒的电平，每帧一行，列和录制的一样（[MicRecording]）。 */
     val exporter = SourceCsvExporter(viewModelScope)
@@ -116,6 +118,8 @@ class MicDetailViewModel(
             }
         }
     }
+
+    override val pipeline: Flow<*> get() = state
 
     override fun onCleared() {
         recorder.close()

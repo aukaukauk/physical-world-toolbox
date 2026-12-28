@@ -3,9 +3,11 @@ package dev.toolbox.feature.speed
 import android.os.SystemClock
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import dev.toolbox.core.catalog.DataSourceId
 import dev.toolbox.core.catalog.ToolId
 import dev.toolbox.core.record.RecordStore
 import dev.toolbox.core.record.Recorder
+import dev.toolbox.core.record.RecordingPage
 import dev.toolbox.core.record.StopCause
 import dev.toolbox.core.record.isActive
 import dev.toolbox.core.settings.OptionKey
@@ -74,7 +76,7 @@ class SpeedometerViewModel(
     records: () -> RecordStore,
     appScope: CoroutineScope,
     private val options: ToolOptions = ToolOptions.None,
-) : ViewModel() {
+) : ViewModel(), RecordingPage {
 
     private val baseState = SpeedometerUiState(
         gnssPresent = gnssPresent,
@@ -92,9 +94,9 @@ class SpeedometerViewModel(
 
     /**
      * 录制：每次定位一行，信号断了每秒补一行空的定位，列见 [SpeedRecording]。时间戳用定位自带的
-     * `elapsedRealtimeNanos`，所以录制器的时钟也用它。离开页面（[onCleared]、`StopRecordingWhenHidden`）停止并保存。
+     * `elapsedRealtimeNanos`，所以录制器的时钟也用它。离开页面、锁屏也接着录（[RecordingPage]）。
      */
-    val recorder = Recorder(
+    override val recorder = Recorder(
         store = records,
         scope = viewModelScope,
         finishScope = appScope,
@@ -209,6 +211,11 @@ class SpeedometerViewModel(
 
     /** 「已保存」「出错」的提示看过了。 */
     fun dismissRecording() = recorder.dismiss()
+
+    override val pipeline: Flow<*> get() = state
+
+    /** 垂直速度那一列来自气压计。 */
+    override val extraSources = setOf(DataSourceId.PRESSURE.key)
 
     override fun onCleared() {
         recorder.close()

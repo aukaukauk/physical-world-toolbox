@@ -4,12 +4,16 @@ import android.app.Application
 import dev.toolbox.core.catalog.ToolCatalog
 import dev.toolbox.core.nfc.hce.HceHub
 import dev.toolbox.core.record.BackgroundRecorder
+import dev.toolbox.core.record.LiveRecordings
+import dev.toolbox.core.record.PageRecordings
 import dev.toolbox.core.record.RecordStore
+import dev.toolbox.core.record.RecordingService
 import dev.toolbox.core.settings.AppSettings
 import dev.toolbox.core.settings.PreferencesAppSettings
 import dev.toolbox.core.settings.PreferencesToolOptionStore
 import dev.toolbox.core.settings.ToolOptionStore
 import dev.toolbox.core.source.DataSources
+import dev.toolbox.core.source.DisplayFrameClock
 import dev.toolbox.core.source.ForegroundTracker
 import dev.toolbox.core.source.HardwareInventory
 import dev.toolbox.core.source.HardwareProbe
@@ -40,6 +44,10 @@ class AppContainer(app: Application, foregroundTracker: ForegroundTracker) {
     /** 各工具上次用的选项。 */
     val options: ToolOptionStore = PreferencesToolOptionStore(app) { settings.preferences.value.rememberOptions }
 
+    init {
+        DisplayFrameClock.foreground = foreground
+    }
+
     private val gate = SourceGate(foreground, appScope)
 
     /** 全部数据源。 */
@@ -54,8 +62,14 @@ class AppContainer(app: Application, foregroundTracker: ForegroundTracker) {
      */
     val records: RecordStore by lazy { RecordStore.forApp(app) }
 
-    /** 切走、锁屏后接着录的那一份录制（「记录」页的「新录制」）。 */
-    val background: BackgroundRecorder = BackgroundRecorder({ records }, appScope, gate)
+    /** 全部正在录的。 */
+    val live: LiveRecordings = LiveRecordings(gate, onAdd = { RecordingService.start(app) })
+
+    /** 工具页、数据源页里开始的录制：离开页面也接着录。 */
+    val pages: PageRecordings = PageRecordings(live, CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate), appScope)
+
+    /** 「记录」页的「新录制」。 */
+    val background: BackgroundRecorder = BackgroundRecorder({ records }, appScope, live)
 
     /** 卡模拟服务和页面的会合处：服务由系统创建，拿不到页面的 ViewModel，两边都从这里取同一份。 */
     val hce: HceHub = HceHub()

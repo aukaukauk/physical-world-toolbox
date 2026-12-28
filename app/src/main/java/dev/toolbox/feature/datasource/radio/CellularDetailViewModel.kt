@@ -8,6 +8,7 @@ import dev.toolbox.core.catalog.DataSourceId
 import dev.toolbox.core.catalog.ToolCatalog
 import dev.toolbox.core.record.RecordStore
 import dev.toolbox.core.record.RecorderState
+import dev.toolbox.core.record.RecordingPage
 import dev.toolbox.core.record.isActive
 import dev.toolbox.core.source.HardwareInventory
 import dev.toolbox.core.source.HistorySnapshot
@@ -25,6 +26,7 @@ import java.util.concurrent.atomic.AtomicBoolean
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -51,7 +53,7 @@ class CellularDetailViewModel(
     hardware: HardwareInventory,
     records: () -> RecordStore,
     appScope: CoroutineScope,
-) : ViewModel() {
+) : ViewModel(), RecordingPage {
 
     private val base = CellularDetailUiState(
         present = cellular != null,
@@ -66,7 +68,7 @@ class CellularDetailViewModel(
     }
 
     /** 录制器。蜂窝读数的时间戳是 `elapsedRealtimeNanos`，录制器用同一个时钟。 */
-    val recorder = sourceRecorder(records, viewModelScope, appScope)
+    override val recorder = sourceRecorder(records, viewModelScope, appScope)
 
     /** 「导出 CSV」：最近 10 秒的信号读数，列和录制的一样（[CellularDetailRecording]）。 */
     val exporter = SourceCsvExporter(viewModelScope)
@@ -135,6 +137,8 @@ class CellularDetailViewModel(
         exporter.export(context, title, CellularDetailRecording.COLUMNS, recent.snapshot())
 
     fun dismissExport() = exporter.dismiss()
+
+    override val pipeline: Flow<*> get() = state
 
     override fun onCleared() {
         recorder.close()

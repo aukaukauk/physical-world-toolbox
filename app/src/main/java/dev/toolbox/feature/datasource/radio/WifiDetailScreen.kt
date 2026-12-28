@@ -7,14 +7,13 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.toolbox.R
-import dev.toolbox.core.appViewModel
 import dev.toolbox.core.catalog.Category
 import dev.toolbox.core.catalog.DataSourceId
 import dev.toolbox.core.catalog.ToolCatalog
 import dev.toolbox.core.catalog.ToolId
 import dev.toolbox.core.nav.AppNavigator
 import dev.toolbox.core.record.RecorderState
-import dev.toolbox.core.record.StopRecordingWhenHidden
+import dev.toolbox.core.record.recordingViewModel
 import dev.toolbox.core.source.HistorySnapshot
 import dev.toolbox.core.source.HistorySpan
 import dev.toolbox.core.source.RollingHistory
@@ -48,15 +47,13 @@ import kotlinx.coroutines.flow.MutableStateFlow
 /** Wi-Fi 数据源页入口。 */
 @Composable
 internal fun WifiDetailRoute(nav: AppNavigator) {
-    val vm = appViewModel(key = "wifi") {
+    val vm = recordingViewModel(key = "wifi") {
         WifiDetailViewModel(it.sources.wifi, it.catalog, it.hardware, records = { it.records }, appScope = it.appScope)
     }
     // 页面展开完才收集，数据源也就那时才开始读
     val state by vm.state.collectAsStateWhenSettled()
     val span by vm.chartSpan.collectAsStateWithLifecycle()
     val recording by vm.recorder.state.collectAsStateWithLifecycle()
-    // 离开页面、切到后台：停止并保存
-    StopRecordingWhenHidden(vm.recorder)
     val export = rememberSourceExport(vm.exporter)
     val context = LocalContext.current
     val title = stringResource(DataSourceId.WIFI.title)

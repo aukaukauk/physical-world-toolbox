@@ -17,7 +17,6 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.toolbox.R
-import dev.toolbox.core.appViewModel
 import dev.toolbox.core.catalog.Category
 import dev.toolbox.core.catalog.DataSourceId
 import dev.toolbox.core.catalog.ToolId
@@ -28,7 +27,7 @@ import dev.toolbox.core.permission.PermissionStatus
 import dev.toolbox.core.permission.PermissionUiState
 import dev.toolbox.core.permission.rememberPermissionGate
 import dev.toolbox.core.record.RecorderState
-import dev.toolbox.core.record.StopRecordingWhenHidden
+import dev.toolbox.core.record.recordingViewModel
 import dev.toolbox.core.source.gnss.Constellation
 import dev.toolbox.feature.gps.GlobePlace
 import dev.toolbox.feature.integrity.IntegrityLevel
@@ -55,7 +54,7 @@ import kotlin.math.roundToInt
 /** 卫星天空图入口。签名固定，导航图直接调用。 */
 @Composable
 fun SkyViewRoute(nav: AppNavigator) {
-    val vm = appViewModel {
+    val vm = recordingViewModel {
         SkyViewViewModel(
             it.sources.gnssStatus,
             it.sources.location,
@@ -69,8 +68,6 @@ fun SkyViewRoute(nav: AppNavigator) {
     val state by vm.state.collectAsStateWhenSettled()
     val integrity by vm.integrity.collectAsStateWhenSettled()
     val recording by vm.recorder.state.collectAsStateWithLifecycle()
-    // 离开页面、切到后台：录制停止并保存（卫星状态这时也注销了）
-    StopRecordingWhenHidden(vm.recorder)
     val toolName = stringResource(R.string.tool_sky_view)
     val gate = rememberPermissionGate(AppPermission.LOCATION_PRECISE)
     LaunchedEffect(gate.state.isReady) { vm.setActive(gate.state.isReady) }

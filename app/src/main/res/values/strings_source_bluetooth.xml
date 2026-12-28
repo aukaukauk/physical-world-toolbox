@@ -22,12 +22,12 @@
     <string name="bt_failed_code">系统没能开始扫描（错误码 %1$d），稍后自动重试。</string>
 
     <string name="bt_off_title">蓝牙已关闭</string>
-    <string name="bt_off_text">打开蓝牙后自动开始扫描。离开这一页即停止扫描。</string>
+    <string name="bt_off_text">蓝牙开启后自动开始扫\u2060描。</string>
     <string name="bt_open_settings">打开蓝牙设置</string>
     <string name="bt_absent">本机没有低功耗蓝牙。</string>
 
-    <string name="bt_rationale">蓝牙数据源需要「附近设备」权限来接收周围设备的蓝牙广播。只在这一页打开时扫描，离开即停止；不连接设备，也不用来定位。</string>
-    <string name="bt_rationale_location">这个系统版本扫描蓝牙需要精确位置权限，还要打开系统定位。只在这一页打开时扫描，离开即停止；不连接设备，也不记录位置。</string>
+    <string name="bt_rationale">需要「附近设备」权限，用于接收周围设备的蓝牙广播。仅在本页和录制时扫描，不连接设备，不用于定\u2060位。</string>
+    <string name="bt_rationale_location">需要精确位置权限并开启定位，用于接收周围设备的蓝牙广播。仅在本页和录制时扫描，不连接设备，不记录位\u2060置。</string>
 
     <!-- 信号表格读屏时一行的念法（蓝牙、GNSS 原始观测量两页共用）：「名称 手环，RSSI dBm −55」 -->
     <string name="radio_table_cell">%1$s %2$s</string>

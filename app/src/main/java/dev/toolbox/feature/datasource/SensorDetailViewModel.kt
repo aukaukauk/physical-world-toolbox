@@ -12,16 +12,17 @@ import dev.toolbox.core.catalog.ToolCatalog
 import dev.toolbox.core.permission.AppPermission
 import dev.toolbox.core.record.RecordStore
 import dev.toolbox.core.record.RecorderState
+import dev.toolbox.core.record.RecordingPage
 import dev.toolbox.core.record.StopCause
 import dev.toolbox.core.record.isActive
 import dev.toolbox.core.source.DataSources
 import dev.toolbox.core.source.HistorySnapshot
 import dev.toolbox.core.source.HistorySpan
-import dev.toolbox.core.source.SpanHistory
 import dev.toolbox.core.source.ReportingMode
 import dev.toolbox.core.source.SensorReading
 import dev.toolbox.core.source.SensorSource
 import dev.toolbox.core.source.SensorStatus
+import dev.toolbox.core.source.SpanHistory
 import dev.toolbox.core.source.recordInto
 import dev.toolbox.core.source.smoothPerFrame
 import dev.toolbox.core.stateInScreen
@@ -67,7 +68,7 @@ class SensorDetailViewModel(
     catalog: ToolCatalog,
     records: () -> RecordStore,
     appScope: CoroutineScope,
-) : ViewModel() {
+) : ViewModel(), RecordingPage {
 
     private val source: SensorSource? = sources.sensor(key)
 
@@ -145,7 +146,7 @@ class SensorDetailViewModel(
     // ── 录制和导出 ──
 
     /** 录制器。读数的时间戳是 `elapsedRealtimeNanos`，录制器用同一个时钟。 */
-    val recorder = sourceRecorder(records, viewModelScope, appScope)
+    override val recorder = sourceRecorder(records, viewModelScope, appScope)
 
     /** 「导出 CSV」。 */
     val exporter = SourceCsvExporter(viewModelScope)
@@ -324,6 +325,8 @@ class SensorDetailViewModel(
                 }
         }
     }
+
+    override val pipeline: Flow<*> get() = state
 
     override fun onCleared() {
         recorder.close()

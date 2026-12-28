@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- 频谱分析仪（feature/spectrum）的文案。资源名用 spectrum_ 前缀。 -->
 <resources>
-    <string name="spectrum_rationale">需要麦克风权限，用于分析声音频率。仅在本页采集，不录音；录制时仅保存峰值和频带电&#8288;平。</string>
+    <string name="spectrum_rationale">需要麦克风权限，用于分析声音频率。仅在本页和录制时采集，不录音，仅保存峰值和频带电&#8288;平。</string>
 
     <string name="spectrum_show_info">查看说明卡</string>
     <string name="spectrum_info_title">说明卡</string>

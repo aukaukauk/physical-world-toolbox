@@ -82,7 +82,7 @@ import java.time.ZoneId
  */
 @Composable
 fun RecordDetailRoute(recordId: String, nav: AppNavigator) {
-    val vm = appViewModel(key = "record-$recordId") { RecordDetailViewModel(recordId, { it.records }, it.hardware, it.background) }
+    val vm = appViewModel(key = "record-$recordId") { RecordDetailViewModel(recordId, { it.records }, it.hardware, it.live) }
     val meta by vm.meta.collectAsStateWithLifecycle()
     // 读 CSV 做预览是重活：等页面展开完再开始
     val preview by vm.preview.collectAsStateWhenSettled()
@@ -179,7 +179,7 @@ private const val ATTACHMENT_MIME = "application/octet-stream"
  * 整段曲线（按住读数，点开横屏放大）、附件卡（有附件时，例如 RINEX 观测文件）。右上角删除，底部「分享 CSV」「保存到…」。
  * 正在录制的记录不能导出、删除；在后台录的底部换成「停止」。
  *
- * @param onStop 这一条正在后台录时停止它；不是时为 null。
+ * @param onStop 这一条正在录时停止它；不是时为 null。
  */
 @Composable
 fun RecordDetailScreen(

@@ -92,8 +92,10 @@ class ArchitectureRulesTest {
                 if (!code.contains(".close()")) {
                     violations += "$path: 创建了 Recorder 但未调用 close()"
                 }
-                if (!siblingCode.contains("StopRecordingWhenHidden")) {
-                    violations += "$path: 创建了 Recorder 但同包界面未调用 StopRecordingWhenHidden"
+                // 离开、锁屏接着录：ViewModel 是 RecordingPage、用 recordingViewModel 取；录不了后台的（相机）离开就停
+                val hook = if (code.contains("RecordingPage")) "recordingViewModel" else "StopRecordingWhenHidden"
+                if (!siblingCode.contains(hook)) {
+                    violations += "$path: 创建了 Recorder 但同包界面未调用 $hook"
                 }
             }
             if (Regex("""\bAudioOutput\s*\(""").containsMatchIn(code)) {
@@ -181,7 +183,7 @@ class ArchitectureRulesTest {
         assertEquals("android.permission.BIND_NFC_SERVICE", byName.getValue("TagEmulationService").androidAttr("permission"))
         val recording = byName.getValue("RecordingService")
         assertEquals("后台录制的服务不对外开放", "false", recording.androidAttr("exported"))
-        assertEquals("specialUse|microphone", recording.androidAttr("foregroundServiceType"))
+        assertEquals("specialUse|microphone|location", recording.androidAttr("foregroundServiceType"))
     }
 
     private fun ktFiles(dir: File): List<File> =

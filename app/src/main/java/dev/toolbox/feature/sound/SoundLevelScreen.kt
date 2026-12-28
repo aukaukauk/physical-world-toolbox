@@ -33,15 +33,14 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.toolbox.R
-import dev.toolbox.core.appViewModel
 import dev.toolbox.core.catalog.Category
 import dev.toolbox.core.catalog.DataSourceId
 import dev.toolbox.core.nav.AppNavigator
@@ -51,7 +50,7 @@ import dev.toolbox.core.permission.PermissionStatus
 import dev.toolbox.core.permission.PermissionUiState
 import dev.toolbox.core.permission.rememberPermissionGate
 import dev.toolbox.core.record.RecorderState
-import dev.toolbox.core.record.StopRecordingWhenHidden
+import dev.toolbox.core.record.recordingViewModel
 import dev.toolbox.core.source.audio.MicAudioSource
 import dev.toolbox.core.source.audio.MicFailure
 import dev.toolbox.ui.color
@@ -85,7 +84,7 @@ import kotlin.math.roundToInt
 @Composable
 fun SoundLevelRoute(nav: AppNavigator) {
     val appContext = LocalContext.current.applicationContext
-    val vm = appViewModel {
+    val vm = recordingViewModel {
         SoundLevelViewModel(
             microphone = it.sources.microphone,
             calibration = SoundCalibration(PreferencesCalibrationStore(appContext)),
@@ -96,8 +95,6 @@ fun SoundLevelRoute(nav: AppNavigator) {
     // 转场走完再订阅：麦克风不在页面展开的中途打开
     val state by vm.state.collectAsStateWhenSettled()
     val recording by vm.recorder.state.collectAsStateWithLifecycle()
-    // 离开页面、切到后台：录制停止并保存（麦克风这时也关了）
-    StopRecordingWhenHidden(vm.recorder)
     val toolName = stringResource(R.string.tool_sound_level)
     val gate = rememberPermissionGate(AppPermission.MICROPHONE)
     LaunchedEffect(gate.state.isReady) { vm.setActive(gate.state.isReady) }

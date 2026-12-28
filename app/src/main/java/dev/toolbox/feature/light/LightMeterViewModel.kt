@@ -12,6 +12,7 @@ import dev.toolbox.core.record.RecordColumn
 import dev.toolbox.core.record.RecordStore
 import dev.toolbox.core.record.Recorder
 import dev.toolbox.core.record.RecorderState
+import dev.toolbox.core.record.RecordingPage
 import dev.toolbox.core.record.StopCause
 import dev.toolbox.core.record.isActive
 import dev.toolbox.core.settings.OptionKey
@@ -93,7 +94,7 @@ class LightMeterViewModel(
     records: () -> RecordStore,
     appScope: CoroutineScope,
     private val options: ToolOptions = ToolOptions.None,
-) : ViewModel() {
+) : ViewModel(), RecordingPage {
 
     // 统计和最近一条读数。写（readings、selectSide）和读（build）都在 viewModelScope 的主线程上
     private val tracker = LightTracker()
@@ -114,9 +115,9 @@ class LightMeterViewModel(
     /**
      * 录制：每条传感器读数一行（照度和 ISO 100 的 EV，见 [LightRecording]）。时间按读数到达时的
      * `elapsedRealtimeNanos` 算（和统计同一个时钟，理由同下）。光线传感器「变了才报」，读数不变时没有新行；
-     * 开始录制时先补一行当前的读数，免得光线一直不变时整条记录是空的。离开页面停止并保存。
+     * 开始录制时先补一行当前的读数，免得光线一直不变时整条记录是空的。，离开页面、锁屏也接着录。
      */
-    val recorder = Recorder(
+    override val recorder = Recorder(
         store = records,
         scope = viewModelScope,
         finishScope = appScope,
@@ -220,6 +221,8 @@ class LightMeterViewModel(
 
     /** 「已保存」「出错」的提示看过了。 */
     fun dismissRecording() = recorder.dismiss()
+
+    override val pipeline: Flow<*> get() = state
 
     override fun onCleared() {
         recorder.close()

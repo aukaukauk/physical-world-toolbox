@@ -50,6 +50,7 @@ import dev.toolbox.core.permission.PermissionUiState
 import dev.toolbox.core.permission.rememberPermissionGate
 import dev.toolbox.core.record.RecorderState
 import dev.toolbox.core.record.StopRecordingWhenHidden
+import dev.toolbox.core.record.recordingViewModel
 import dev.toolbox.core.source.SensorUnavailable
 import dev.toolbox.feature.light.LightMath
 import dev.toolbox.ui.color
@@ -76,7 +77,7 @@ import kotlin.math.roundToInt
 /** 色温计入口。签名固定，导航图直接调用。有后置色温传感器就用它，没有才用摄像头。 */
 @Composable
 fun ColorTempRoute(nav: AppNavigator) {
-    val vm = appViewModel { c ->
+    val vm = recordingViewModel { c ->
         CctSensorViewModel(
             sensor = c.hardware.backCct?.let { c.sources.sensor(it.key) },
             frontLight = c.sources.sensor(DataSourceId.LIGHT),
@@ -92,7 +93,6 @@ fun ColorTempRoute(nav: AppNavigator) {
 private fun SensorColorTempRoute(nav: AppNavigator, vm: CctSensorViewModel) {
     val state by vm.state.collectAsStateWhenSettled()
     val recording by vm.recorder.state.collectAsStateWithLifecycle()
-    StopRecordingWhenHidden(vm.recorder)
     val toolName = stringResource(R.string.tool_color_temperature)
     ColorTempScreen(
         state = state,
@@ -181,6 +181,8 @@ fun ColorTempScreen(
                 onOpenRecord = onOpenRecord,
                 onDismiss = onDismissRecording,
                 enabled = state.canRecord && (sensor || permission.isReady && camera is CameraStatus.Open),
+                // 相机退到后台就关，这一种录不了后台
+                note = if (sensor) null else stringResource(R.string.recording_live_hint),
                 secondary = { SecondaryActionButton(stringResource(R.string.action_raw_data), onRawData) },
             )
         },

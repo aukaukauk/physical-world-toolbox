@@ -38,7 +38,7 @@
     <string name="datasource_cell_mode_cdma">CDMA</string>
 
     <!-- 精确位置权限：只为小区身份申请 -->
-    <string name="datasource_cell_rationale">频段、PCI、信道号、带宽和邻区算位置信息，要精确位置权限才能读到。只在本页读取，信号强度不需要权限。</string>
+    <string name="datasource_cell_rationale">需要精确位置权限，用于读取频段、PCI、信道号、带宽和邻区；信号强度无需此权限。仅在本页和录制时使\u2060用。</string>
 
     <!-- 读不到读数 -->
     <string name="datasource_cell_absent">本机没有蜂窝网络。</string>

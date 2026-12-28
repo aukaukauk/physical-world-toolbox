@@ -9,6 +9,7 @@ import dev.toolbox.core.catalog.ToolId
 import dev.toolbox.core.record.RecordColumn
 import dev.toolbox.core.record.RecordStore
 import dev.toolbox.core.record.Recorder
+import dev.toolbox.core.record.RecordingPage
 import dev.toolbox.core.record.StopCause
 import dev.toolbox.core.record.isActive
 import dev.toolbox.core.source.audio.MicAudioSource
@@ -19,6 +20,7 @@ import dev.toolbox.core.stateInScreen
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
@@ -74,15 +76,15 @@ class SoundLevelViewModel(
     private val calibration: SoundCalibration,
     records: () -> RecordStore,
     appScope: CoroutineScope,
-) : ViewModel() {
+) : ViewModel(), RecordingPage {
     private val active = MutableStateFlow(false)
     private val compare = CompareController()
 
     /**
      * 录制：每来一帧麦克风（约 20 ms，每秒约 50 行）记一行 LAF 和当时的校准偏移。时间戳用帧自带的
-     * `elapsedRealtimeNanos`，所以录制器的时钟也用它。离开页面（[onCleared]、页面的 `StopRecordingWhenHidden`）停止并保存。
+     * `elapsedRealtimeNanos`，所以录制器的时钟也用它。离开页面、锁屏也接着录（[RecordingPage]）。
      */
-    val recorder = Recorder(
+    override val recorder = Recorder(
         store = records,
         scope = viewModelScope,
         finishScope = appScope,
@@ -129,6 +131,8 @@ class SoundLevelViewModel(
 
     /** 「已保存」「出错」的提示看过了。 */
     fun dismissRecording() = recorder.dismiss()
+
+    override val pipeline: Flow<*> get() = state
 
     override fun onCleared() {
         recorder.close()

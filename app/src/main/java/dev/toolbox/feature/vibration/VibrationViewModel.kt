@@ -6,6 +6,7 @@ import dev.toolbox.core.catalog.DataSourceId
 import dev.toolbox.core.catalog.ToolId
 import dev.toolbox.core.record.RecordStore
 import dev.toolbox.core.record.Recorder
+import dev.toolbox.core.record.RecordingPage
 import dev.toolbox.core.record.StopCause
 import dev.toolbox.core.record.isActive
 import dev.toolbox.core.settings.OptionKey
@@ -84,7 +85,7 @@ class VibrationViewModel(
     records: () -> RecordStore,
     appScope: CoroutineScope,
     private val options: ToolOptions = ToolOptions.None,
-) : ViewModel() {
+) : ViewModel(), RecordingPage {
 
     private val source = sources.sensor(DataSourceId.ACCELEROMETER)
     private val nominalHz: Float? = source?.info?.nominalRateHz
@@ -97,9 +98,9 @@ class VibrationViewModel(
 
     /**
      * 录制：每分析一次记一行摘要（每秒 4 行），列见 [VibrationRecording]。录制中采样率档位不能切换。
-     * 离开页面（[onCleared]、页面的 `StopRecordingWhenHidden`）停止并保存。
+     * 离开页面、锁屏也接着录（[RecordingPage]）。
      */
-    val recorder = Recorder(store = records, scope = viewModelScope, finishScope = appScope)
+    override val recorder = Recorder(store = records, scope = viewModelScope, finishScope = appScope)
 
     // 只在分析协程里用，录制器会复制
     private val row = DoubleArray(VibrationRecording.COLUMNS.size)
@@ -170,6 +171,8 @@ class VibrationViewModel(
 
     /** 「已保存」「出错」的提示看过了。 */
     fun dismissRecording() = recorder.dismiss()
+
+    override val pipeline: Flow<*> get() = state
 
     override fun onCleared() {
         recorder.close()

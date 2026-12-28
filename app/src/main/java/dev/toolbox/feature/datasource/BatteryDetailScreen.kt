@@ -7,7 +7,6 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.toolbox.R
-import dev.toolbox.core.appViewModel
 import dev.toolbox.core.catalog.Category
 import dev.toolbox.core.catalog.DataSourceId
 import dev.toolbox.core.catalog.ToolCatalog
@@ -16,7 +15,7 @@ import dev.toolbox.core.nav.AppNavigator
 import dev.toolbox.core.record.RecordStopReason
 import dev.toolbox.core.record.RecorderState
 import dev.toolbox.core.record.StopCause
-import dev.toolbox.core.record.StopRecordingWhenHidden
+import dev.toolbox.core.record.recordingViewModel
 import dev.toolbox.core.source.HistorySnapshot
 import dev.toolbox.core.source.HistorySpan
 import dev.toolbox.core.source.RollingHistory
@@ -37,15 +36,13 @@ import kotlinx.coroutines.flow.MutableStateFlow
 /** 电池数据源页入口。从设备本体分类页「背后的数据源」进入，不在首页列表里。 */
 @Composable
 internal fun BatteryDetailRoute(nav: AppNavigator) {
-    val vm = appViewModel(key = "battery") {
+    val vm = recordingViewModel(key = "battery") {
         BatteryDetailViewModel(it.sources.battery, it.catalog, it.hardware, records = { it.records }, appScope = it.appScope)
     }
     // 页面展开完才收集，电池广播和电流轮询也就那时才开始
     val state by vm.state.collectAsStateWhenSettled()
     val span by vm.chartSpan.collectAsStateWithLifecycle()
     val recording by vm.recorder.state.collectAsStateWithLifecycle()
-    // 离开页面、打开别的页面、切到后台：停止并保存
-    StopRecordingWhenHidden(vm.recorder)
     val export = rememberSourceExport(vm.exporter)
     val context = LocalContext.current
     val title = stringResource(DataSourceId.BATTERY.title)

@@ -64,6 +64,7 @@ import kotlinx.coroutines.delay
  * 自动停止（离开页面、到了上限）和出错的提示一直留着，直到点关闭或开始下一次录制。
  *
  * @param enabled 主按钮能不能点（例如还没有权限、数据源打不开）。在录时始终可以点「停止」。
+ * @param note 录制中多写的一行。只给离开就停的页面（相机）用，其余页面离开、锁屏都接着录，不用说。
  */
 @Composable
 fun RecordingActionRow(
@@ -73,11 +74,12 @@ fun RecordingActionRow(
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
+    note: String? = null,
     secondary: (@Composable () -> Unit)? = null,
 ) {
     Column(modifier.fillMaxWidth()) {
         // 状态条和按钮之间的 10 dp 算在状态条里，跟着它一起展开、收起
-        RecordingStatus(state, onOpenRecord, onDismiss, gap = 10.dp)
+        RecordingStatus(state, onOpenRecord, onDismiss, gap = 10.dp, note = note)
         ToolActionRow(
             primary = { RecordButton(state, onToggle, Modifier.fillMaxWidth(), enabled) },
             secondary = secondary,
@@ -127,7 +129,7 @@ fun RecordButton(
 /**
  * 操作行上面的录制状态条。空闲时不占位置。
  *
- * - 录制中：白底，闪烁红点 +「录制中 · 1,234 行 · 56.3 KB」，下面一行写明只在这一页开着时录制。
+ * - 录制中：白底，闪烁红点 +「录制中 · 1,234 行 · 56.3 KB」；离开就停的页面下面多一行写明（note）。
  * - 已保存：深色底，「已保存到记录 · 2:13 · 6,650 行」，自动停止时再写一句原因；右边「查看」和关闭。
  * - 出错：警示红底，写明原因；有记录时也能「查看」已经写下的部分。
  *
@@ -147,6 +149,7 @@ fun RecordingStatus(
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier,
     gap: Dp = 0.dp,
+    note: String? = null,
 ) {
     val motion = ToolboxTheme.motion
     val memo = remember { StripMemo() }
@@ -172,7 +175,7 @@ fun RecordingStatus(
             label = "recording-status-kind",
         ) { s ->
             // 留给阴影的一圈和下面的间距都在每一份内容自己的边界里（淡入淡出按这个边界画）
-            StatusStrip(s, onOpenRecord, onDismiss, Modifier.insideHaloRoom().padding(bottom = gap))
+            StatusStrip(s, note, onOpenRecord, onDismiss, Modifier.insideHaloRoom().padding(bottom = gap))
         }
     }
     // 按真实状态计时，不按画出来的
@@ -207,9 +210,15 @@ internal fun recordButtonPhase(state: RecorderState): RecordButtonPhase = when (
 }
 
 @Composable
-private fun StatusStrip(state: RecorderState, onOpenRecord: (String) -> Unit, onDismiss: () -> Unit, modifier: Modifier = Modifier) {
+private fun StatusStrip(
+    state: RecorderState,
+    note: String?,
+    onOpenRecord: (String) -> Unit,
+    onDismiss: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
     when (state) {
-        is RecorderState.Recording -> LiveStrip(state, modifier)
+        is RecorderState.Recording -> LiveStrip(state, note, modifier)
         is RecorderState.Saved -> {
             NoticeStrip(
                 title = stringResource(
@@ -276,7 +285,7 @@ private fun savedDetail(state: RecorderState.Saved): String? = when (state.reaso
 }
 
 @Composable
-private fun LiveStrip(state: RecorderState.Recording, modifier: Modifier) {
+private fun LiveStrip(state: RecorderState.Recording, note: String?, modifier: Modifier) {
     val colors = ToolboxTheme.colors
     val typography = ToolboxTheme.typography
     Column(
@@ -298,7 +307,7 @@ private fun LiveStrip(state: RecorderState.Recording, modifier: Modifier) {
                 color = colors.ink,
             )
         }
-        Text(stringResource(R.string.recording_live_hint), style = typography.label.headingLineBreak(), color = colors.inkSecondary)
+        if (note != null) Text(note, style = typography.label.headingLineBreak(), color = colors.inkSecondary)
     }
 }
 

@@ -2,7 +2,6 @@ package dev.toolbox.core.record
 
 import android.os.SystemClock
 import dev.toolbox.core.catalog.SourceKey
-import dev.toolbox.core.source.SourceGate
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
@@ -68,14 +67,14 @@ data class BackgroundState(
 )
 
 /**
- * 切走、锁屏后接着录的那一份录制，整个进程一个（在 `AppContainer` 里），一次只录一条。页面的录制器跟着页面停，这一个不停。
+ * 「记录」页新建的录制，不属于哪个工具页，几个数据源可以录在一起。整个进程一个（在 `AppContainer` 里），一次只录一条。
  *
- * 它只管收读数、写文件；让系统在后台留着这个进程的是 [RecordingService]，两边都看 [state]：不为 null 就是在录。
+ * 它只管收读数、写文件；让系统在后台留着这个进程的是 [RecordingService]，开始时登记到 [LiveRecordings]。
  */
 class BackgroundRecorder(
     store: () -> RecordStore,
     private val scope: CoroutineScope,
-    private val gate: SourceGate,
+    private val live: LiveRecordings,
     private val clock: () -> Long = SystemClock::elapsedRealtimeNanos,
     private val wallClock: () -> Long = System::currentTimeMillis,
 ) {
@@ -91,9 +90,10 @@ class BackgroundRecorder(
         val state = BackgroundState(plan.name, wallClock(), plan.usesMicrophone)
         if (plan.sources.isEmpty() || !mutable.compareAndSet(null, state)) return false
         stopping.value = null
+        val recording = LiveRecording(plan.name, state.startedAtEpochMillis, plan.usesMicrophone, onStop = { stop() })
+        live.add(recording, plan.sources.mapTo(HashSet()) { it.key })
         scope.launch {
             try {
-                gate.hold(plan.sources.mapTo(HashSet()) { it.key })
                 recorder.start(
                     tool = null,
                     toolName = plan.name,
@@ -103,10 +103,11 @@ class BackgroundRecorder(
                 val begun = recorder.state.first { it is RecorderState.Recording || !it.isActive }
                 if (begun is RecorderState.Recording) {
                     mutable.value = state.copy(recordId = begun.recordId)
+                    live.started(recording, begun.recordId)
                     run(plan)
                 }
             } finally {
-                gate.hold(emptySet())
+                live.remove(recording)
                 mutable.value = null
             }
         }
