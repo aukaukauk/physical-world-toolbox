@@ -297,7 +297,7 @@ private fun Tiles(state: WifiSignalUiState) {
         ReadingTile(
             stringResource(R.string.wifisignal_scan_count),
             if (state.scanState == WifiScanState.READY) state.accessPoints.size.toString() else null,
-            stringResource(R.string.wifisignal_unit_count),
+            unit = null,
         )
     }
 }

@@ -488,6 +488,9 @@ private fun CategoryGrid(tiles: List<CategoryTileUi>, onCategory: (Category) -> 
     }
 }
 
+/** 数据源列表里不写的量词：行名已经说了数的是什么，「步」「条」「个」「台」跟在数字后面只是多余。 */
+private val COUNT_UNITS = setOf(R.string.unit_steps, R.string.unit_entries, R.string.unit_sensors, R.string.unit_devices)
+
 /** 色块最高放大到标准高度的多少倍。 */
 private const val MaxTileScale = 1.25f
 
@@ -542,7 +545,7 @@ private fun LazyListScope.sourcesTab(
             DataSourceRow(
                 name = stringResource(id.shortTitle),
                 value = { count.toString() },
-                unit = id.unit?.let { stringResource(it) },
+                unit = id.unit?.takeUnless { it in COUNT_UNITS }?.let { stringResource(it) },
                 dotColor = id.color.container,
                 onClick = { onSource(id.key) },
                 modifier = modifier,
@@ -554,7 +557,7 @@ private fun LazyListScope.sourcesTab(
             DataSourceRow(
                 name = stringResource(id.shortTitle),
                 value = { live().sources[id]?.let { HomeFormat.source(id, it) } ?: missing },
-                unit = id.unit?.let { stringResource(it) },
+                unit = id.unit?.takeUnless { it in COUNT_UNITS }?.let { stringResource(it) },
                 dotColor = id.color.container,
                 onClick = { onSource(id.key) },
                 modifier = modifier,

@@ -279,7 +279,7 @@ private fun CountPanel(counts: SensorCounts) {
         val description = stringResource(R.string.sensorlist_count_description, counts.total)
         HeroReading(
             value = counts.total.toString(),
-            unit = stringResource(R.string.unit_sensors),
+            unit = null,
             style = typography.readingPanel,
             modifier = Modifier.semantics(mergeDescendants = true) { contentDescription = description },
         )

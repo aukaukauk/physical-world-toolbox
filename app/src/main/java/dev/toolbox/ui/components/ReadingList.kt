@@ -148,7 +148,7 @@ private fun ReadingListPreview() {
             ReadingRow("精度", "±3.2", unit = "m", first = true)
             ReadingRow("海拔", "")
             ReadingRow("速度", "信号丢失", numeric = false)
-            ReadingRow("卫星", "18", unit = "颗", onClick = {})
+            ReadingRow("卫星", "18", onClick = {})
         }
     }
 }

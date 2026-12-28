@@ -127,7 +127,7 @@ private fun ReadingTilePreview() {
             }
             ReadingCardRow {
                 ReadingTile("方向", "87°", "向东")
-                ReadingTile("卫星", "18", "颗", onClick = {})
+                ReadingTile("卫星", "18", null, onClick = {})
             }
         }
     }

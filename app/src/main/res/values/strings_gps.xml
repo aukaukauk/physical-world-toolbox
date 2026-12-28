@@ -26,7 +26,6 @@
     <string name="gps_unit_meters">m</string>
     <string name="gps_unit_kmh">km/h</string>
     <string name="gps_unit_seconds">s</string>
-    <string name="gps_unit_satellites">颗</string>
     <!-- 往哪边走，从北开始顺时针 -->
     <string-array name="gps_headings">
         <item>向北</item>

@@ -14,7 +14,6 @@
     <string name="irshutter_no_emitter">这台手机没有红外发射头，发不出快门信号。带红外头的手机一般在顶部边框上有一个小小的黑色窗口。</string>
 
     <!-- 读数区 -->
-    <string name="irshutter_unit_shots">张</string>
     <string name="irshutter_unit_seconds">秒</string>
     <string name="irshutter_taken_description">已拍 %1$d\u00A0张</string>
     <string name="irshutter_stopped_background">页面离开了前台，已停止。</string>

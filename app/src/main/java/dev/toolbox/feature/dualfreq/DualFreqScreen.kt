@@ -648,7 +648,7 @@ private fun IonoTiles(state: DualFreqUiState) {
         ReadingTile(
             label = stringResource(R.string.dualfreq_card_dual),
             value = state.iono.dualCount.toString().takeIf { state.everRunning },
-            unit = stringResource(R.string.dualfreq_unit_satellites),
+            unit = null,
         )
     }
 }
@@ -829,10 +829,10 @@ private fun ShiftSections(state: DualFreqUiState) {
                     label = stringResource(R.string.dualfreq_card_continuous),
                     value = if (state.everRunning) shift.continuous.toString() else "",
                     // 不够时写明要几颗：上面留着上次的结果，按钮点不了，得知道为什么
-                    unit = when {
-                        !state.everRunning -> null
-                        shift.continuous < PhaseShift.MIN_SATELLITES -> stringResource(R.string.dualfreq_unit_satellites_short, PhaseShift.MIN_SATELLITES)
-                        else -> stringResource(R.string.dualfreq_unit_satellites)
+                    unit = if (state.everRunning && shift.continuous < PhaseShift.MIN_SATELLITES) {
+                        stringResource(R.string.dualfreq_unit_satellites_short, PhaseShift.MIN_SATELLITES)
+                    } else {
+                        null
                     },
                     first = true,
                 )

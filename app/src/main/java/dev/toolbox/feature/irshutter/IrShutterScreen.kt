@@ -32,7 +32,9 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
@@ -78,6 +80,8 @@ import dev.toolbox.ui.components.rememberValueSwap
 import dev.toolbox.ui.haptics.ToggleHaptic
 import dev.toolbox.ui.theme.ToolboxDimens
 import dev.toolbox.ui.theme.ToolboxTheme
+import kotlin.math.cos
+import kotlin.math.sin
 
 /** 红外快门入口。签名固定，导航图直接调用。 */
 @Composable
@@ -241,8 +245,8 @@ private fun BottomBar(state: IrShutterUiState, actions: IrShutterActions) {
 }
 
 /**
- * 分类色的主读数区：一个大快门。点一下拍一张；间隔拍摄中不能点，外圈走到下一张，满一圈就拍。
- * 拍过以后中间写已拍的张数。这个牌子在本机发不出去时整个变淡。
+ * 分类色的主读数区：一个大快门，里面是六片光圈叶片。点一下拍一张；间隔拍摄中不能点，外圈走到下一张，满一圈就拍。
+ * 拍过以后叶片张开，中间写已拍的张数。这个牌子在本机发不出去时整个变淡。
  */
 @Composable
 private fun ShutterPanel(state: IrShutterUiState, onShoot: () -> Unit) {
@@ -260,6 +264,8 @@ private fun ShutterPanel(state: IrShutterUiState, onShoot: () -> Unit) {
         label = "shutter-ring",
     )
     val strength = animateFloatAsState(if (state.plan.first == null) 0.35f else 1f, motion.controlColor(), label = "shutter-strength")
+    val open = animateFloatAsState(if (state.running || shots != null) IRIS_OPEN else IRIS_IDLE, motion.stateEmphasis(), label = "shutter-iris")
+    val blade = category.onContainerSecondary.copy(alpha = 0.18f)
     InstrumentPanel(containerColor = category.container) {
         Box(
             Modifier
@@ -290,7 +296,7 @@ private fun ShutterPanel(state: IrShutterUiState, onShoot: () -> Unit) {
                     }
                     .pressable(enabled = state.canShoot, onClick = onShoot)
                     .clip(CircleShape)
-                    .background(colors.card),
+                    .drawBehind { drawIris(open.value, blade, category.container) },
                 contentAlignment = Alignment.Center,
             ) {
                 // 第一张淡入、清零淡出；数字往上跳时直接换
@@ -299,7 +305,7 @@ private fun ShutterPanel(state: IrShutterUiState, onShoot: () -> Unit) {
                 if (shown != null) {
                     HeroReading(
                         value = shown.toString(),
-                        unit = stringResource(R.string.irshutter_unit_shots),
+                        unit = null,
                         // 三位数起小一号，圆里放得下
                         style = if (shown < 100) ToolboxTheme.typography.readingPanelCompact else ToolboxTheme.typography.readingLarge,
                         modifier = Modifier
@@ -315,6 +321,26 @@ private fun ShutterPanel(state: IrShutterUiState, onShoot: () -> Unit) {
 
 private val ShutterSize = 214.dp
 private val DiscSize = 174.dp
+
+/** 光圈中间的开口占半径几成：平时收着一些，写张数时张开，数字不压在叶片的线上。 */
+private const val IRIS_IDLE = 0.36f
+private const val IRIS_OPEN = 0.88f
+
+/** 六片光圈叶片：一个圆盘上六条线，围出中间六边形的开口，[open] 是开口占半径几成。外面由调用方裁成圆。 */
+private fun DrawScope.drawIris(open: Float, blade: Color, line: Color) {
+    val radius = size.minDimension / 2
+    drawCircle(blade, radius)
+    // 每条线从开口的一个角出发，经过下一个角，一直画到圆外
+    fun corner(i: Int): Offset {
+        val angle = Math.PI / 3 * i - Math.PI / 2
+        return center + Offset(cos(angle).toFloat(), sin(angle).toFloat()) * (radius * open)
+    }
+    repeat(6) { i ->
+        val from = corner(i)
+        val along = corner(i + 1) - from
+        drawLine(line, from, from + along * (2 * radius / along.getDistance()), 2.5.dp.toPx(), StrokeCap.Round)
+    }
+}
 
 /** 到下一张走了几成。ViewModel 每整秒报一次剩余，中间按帧补上，圈才走得匀；在绘制阶段读。 */
 @Composable
@@ -364,7 +390,6 @@ private fun IntervalCard(state: IrShutterUiState, actions: IrShutterActions) {
         CompactStepperRow(
             label = stringResource(R.string.irshutter_shots_label),
             value = shots?.toString() ?: stringResource(R.string.irshutter_shots_unlimited),
-            unit = if (shots != null) stringResource(R.string.irshutter_unit_shots) else null,
             onDecrement = { actions.onStepShots(false) },
             onIncrement = { actions.onStepShots(true) },
             canDecrement = state.shotsIndex > 0,

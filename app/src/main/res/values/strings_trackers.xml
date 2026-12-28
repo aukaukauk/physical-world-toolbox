@@ -27,7 +27,6 @@
     <string name="trackers_chip_blocked">暂停</string>
 
     <string name="trackers_unit">个离开主人</string>
-    <string name="trackers_unit_count">个</string>
     <string name="trackers_unit_minutes">分钟</string>
     <string name="trackers_count_description">已和主人分开的跟踪器 %1$s\u00A0个，%2$s</string>
     <string name="trackers_card_nearby">附近一共</string>

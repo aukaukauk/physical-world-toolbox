@@ -240,7 +240,7 @@ private fun StepsPanel(snap: StepSnapshot) {
         val description = stringResource(R.string.steps_reading_description, mode, stepsText)
         HeroReading(
             value = stepsText,
-            unit = stringResource(R.string.unit_steps),
+            unit = null,
             style = typography.readingPanelCompact,
             modifier = Modifier.semantics(mergeDescendants = true) { contentDescription = description },
         )

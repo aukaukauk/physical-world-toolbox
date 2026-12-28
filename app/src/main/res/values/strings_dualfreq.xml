@@ -31,7 +31,6 @@
     <string name="dualfreq_unit_m">m</string>
     <string name="dualfreq_noise_value">±%1$s</string>
     <string name="dualfreq_card_dual">双频卫星</string>
-    <string name="dualfreq_unit_satellites">颗</string>
     <string name="dualfreq_unit_satellites_short">颗，至少要 %1$d\u00A0颗</string>
     <string name="dualfreq_total">电子总量</string>
     <!-- 示意图上两路信号的名字；有参考卫星以后用它自己的频段 -->

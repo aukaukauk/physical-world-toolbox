@@ -340,7 +340,7 @@ private fun SummaryCards(state: TrackersUiState) {
             ReadingTile(
                 stringResource(R.string.trackers_card_nearby),
                 if (state.showsCount) state.nearby.toString() else null,
-                stringResource(R.string.trackers_unit_count),
+                unit = null,
             )
             ReadingTile(
                 stringResource(R.string.trackers_card_watched),
