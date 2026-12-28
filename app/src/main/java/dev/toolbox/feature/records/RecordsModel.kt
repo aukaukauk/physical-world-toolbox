@@ -20,7 +20,7 @@ import java.time.ZoneId
  * @property durationText 录完的时长；正在录时是到现在的时长；没正常结束的不知道结束时间，为 null（显示「—」）。
  * @property sizeText CSV 加附件的大小。
  * @property attachmentKind 附件类型（`rinex_obs`），列表上打小标签；没有附件为 null。
- * @property stoppable 正在后台录的那一条：行里有停止按钮。工具页自己录的离开页面就停，这里不给。
+ * @property stoppable 正在录：行里有停止按钮。
  */
 data class RecordListItem(
     val id: String,
@@ -77,15 +77,15 @@ class RecordsActions(
     val onShareSelected: () -> Unit = {},
     val onDeleteSelected: () -> Unit = {},
     val onNew: () -> Unit = {},
-    val onStop: () -> Unit = {},
+    val onStop: (String) -> Unit = {},
 )
 
 /** 存储里的元数据 → 列表行。纯函数，单元测试覆盖。 */
 object RecordsModel {
 
-    /** @param backgroundId 正在后台录的那一条的 id。 */
-    fun tab(metas: List<RecordMeta>, nowMillis: Long, zone: ZoneId, backgroundId: String? = null): RecordsTabState.Ready {
-        val items = items(metas, nowMillis, zone).map { if (it.id == backgroundId && !it.selectable) it.copy(stoppable = true) else it }
+    /** @param live 正在录的那几条的 id。 */
+    fun tab(metas: List<RecordMeta>, nowMillis: Long, zone: ZoneId, live: Set<String> = emptySet()): RecordsTabState.Ready {
+        val items = items(metas, nowMillis, zone).map { if (it.id in live && !it.selectable) it.copy(stoppable = true) else it }
         return RecordsTabState.Ready(items, RecordFormat.bytes(metas.sumOf { it.totalBytes }))
     }
 

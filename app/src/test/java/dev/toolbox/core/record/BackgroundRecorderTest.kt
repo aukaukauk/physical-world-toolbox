@@ -30,7 +30,7 @@ class BackgroundRecorderTest {
     private val foreground = MutableStateFlow(true)
     private val gate = SourceGate(foreground, scope)
     private val store by lazy { RecordStore(temp.newFolder()) }
-    private val recorder by lazy { BackgroundRecorder({ store }, scope, gate, System::nanoTime) }
+    private val recorder by lazy { BackgroundRecorder({ store }, scope, LiveRecordings(gate), System::nanoTime) }
 
     @After fun stop() = scope.cancel()
 

@@ -33,7 +33,6 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.toolbox.R
-import dev.toolbox.core.appViewModel
 import dev.toolbox.core.catalog.Category
 import dev.toolbox.core.catalog.DataSourceId
 import dev.toolbox.core.catalog.ToolId
@@ -44,7 +43,7 @@ import dev.toolbox.core.permission.PermissionStatus
 import dev.toolbox.core.permission.PermissionUiState
 import dev.toolbox.core.permission.rememberPermissionGate
 import dev.toolbox.core.record.RecorderState
-import dev.toolbox.core.record.StopRecordingWhenHidden
+import dev.toolbox.core.record.recordingViewModel
 import dev.toolbox.core.source.audio.MicFailure
 import dev.toolbox.feature.sound.PreferencesCalibrationStore
 import dev.toolbox.feature.sound.SoundCalibration
@@ -81,7 +80,7 @@ import kotlin.math.sin
 @Composable
 fun SpectrumRoute(nav: AppNavigator) {
     val appContext = LocalContext.current.applicationContext
-    val vm = appViewModel {
+    val vm = recordingViewModel {
         // 声级计页的校准只读：这里只调 load() 和 offset()，不写
         SpectrumViewModel(
             it.sources.microphone,
@@ -93,8 +92,6 @@ fun SpectrumRoute(nav: AppNavigator) {
     }
     val state by vm.state.collectAsStateWhenSettled()
     val recording by vm.recorder.state.collectAsStateWithLifecycle()
-    // 离开页面、切到后台：录制停止并保存（麦克风这时也关了）
-    StopRecordingWhenHidden(vm.recorder)
     val toolName = stringResource(R.string.tool_spectrum)
     val gate = rememberPermissionGate(AppPermission.MICROPHONE)
     LaunchedEffect(gate.state.isReady) { vm.setActive(gate.state.isReady) }

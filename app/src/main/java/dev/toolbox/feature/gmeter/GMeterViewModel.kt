@@ -12,6 +12,7 @@ import dev.toolbox.core.measure.Trajectory
 import dev.toolbox.core.measure.map
 import dev.toolbox.core.record.RecordStore
 import dev.toolbox.core.record.Recorder
+import dev.toolbox.core.record.RecordingPage
 import dev.toolbox.core.record.StopCause
 import dev.toolbox.core.record.isActive
 import dev.toolbox.core.source.DataSources
@@ -22,6 +23,7 @@ import dev.toolbox.core.source.smoothPerFrame
 import dev.toolbox.core.stateInScreen
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.emptyFlow
@@ -50,7 +52,7 @@ class GMeterViewModel(
     sources: DataSources,
     records: () -> RecordStore,
     appScope: CoroutineScope,
-) : ViewModel() {
+) : ViewModel(), RecordingPage {
 
     private val source = sources.sensor(DataSourceId.ACCELEROMETER)
     private val rangeG: Float? = source?.info?.maximumRange?.takeIf { it > 0f }?.let(GMeterMath::toG)
@@ -58,9 +60,9 @@ class GMeterViewModel(
 
     /**
      * 录制：每条原始读数（约 60 Hz）一行，列见 [GMeterRecording]。时间戳用读数自带的 `elapsedRealtimeNanos`，
-     * 所以录制器的时钟也用它。离开页面（[onCleared]、页面的 `StopRecordingWhenHidden`）停止并保存。
+     * 所以录制器的时钟也用它。离开页面、锁屏也接着录（[RecordingPage]）。
      */
-    val recorder = Recorder(
+    override val recorder = Recorder(
         store = records,
         scope = viewModelScope,
         finishScope = appScope,
@@ -112,6 +114,8 @@ class GMeterViewModel(
 
     /** 「已保存」「出错」的提示看过了。 */
     fun dismissRecording() = recorder.dismiss()
+
+    override val pipeline: Flow<*> get() = state
 
     override fun onCleared() {
         recorder.close()

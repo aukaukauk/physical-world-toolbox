@@ -6,6 +6,7 @@ import androidx.lifecycle.viewModelScope
 import dev.toolbox.core.catalog.ToolId
 import dev.toolbox.core.record.RecordStore
 import dev.toolbox.core.record.Recorder
+import dev.toolbox.core.record.RecordingPage
 import dev.toolbox.core.record.StopCause
 import dev.toolbox.core.record.isActive
 import dev.toolbox.core.settings.OptionKey
@@ -104,7 +105,7 @@ class SkyViewViewModel(
     appScope: CoroutineScope,
     private val measurements: GnssMeasurementSource? = null,
     private val options: ToolOptions = ToolOptions.None,
-) : ViewModel() {
+) : ViewModel(), RecordingPage {
 
     /** 上次用的看法（天空图或地球），打开页面时用。 */
     val initialPerspective: SkyPerspective = options.choice(OptionKey.VIEW, SkyPerspective.SKY)
@@ -119,9 +120,9 @@ class SkyViewViewModel(
     /**
      * 录制：每次卫星状态回调（约每秒一次）记一行摘要，断了每秒补一行空的，列见 [SkyRecording]。
      * 时间戳用快照自带的 `elapsedRealtimeNanos`，所以录制器的时钟也用它。
-     * 离开页面（[onCleared]、页面的 `StopRecordingWhenHidden`）停止并保存。
+     * 离开页面、锁屏也接着录（[RecordingPage]）。
      */
-    val recorder = Recorder(
+    override val recorder = Recorder(
         store = records,
         scope = viewModelScope,
         finishScope = appScope,
@@ -173,6 +174,8 @@ class SkyViewViewModel(
 
     /** 「已保存」「出错」的提示看过了。 */
     fun dismissRecording() = recorder.dismiss()
+
+    override val pipeline: Flow<*> get() = state
 
     override fun onCleared() {
         recorder.close()

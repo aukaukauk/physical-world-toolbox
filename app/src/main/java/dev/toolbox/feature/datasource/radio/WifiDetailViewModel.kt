@@ -6,6 +6,7 @@ import androidx.lifecycle.viewModelScope
 import dev.toolbox.core.catalog.DataSourceId
 import dev.toolbox.core.catalog.ToolCatalog
 import dev.toolbox.core.record.RecordStore
+import dev.toolbox.core.record.RecordingPage
 import dev.toolbox.core.record.isActive
 import dev.toolbox.core.source.HardwareInventory
 import dev.toolbox.core.source.HistorySnapshot
@@ -21,6 +22,7 @@ import dev.toolbox.feature.datasource.sourceRecorder
 import dev.toolbox.feature.datasource.toolChips
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -40,7 +42,7 @@ class WifiDetailViewModel(
     hardware: HardwareInventory,
     records: () -> RecordStore,
     appScope: CoroutineScope,
-) : ViewModel() {
+) : ViewModel(), RecordingPage {
 
     private val base = WifiDetailUiState(
         present = wifi != null,
@@ -48,7 +50,7 @@ class WifiDetailViewModel(
     )
 
     /** 录制器。Wi-Fi 读数的时间戳是 `elapsedRealtimeNanos`，录制器用同一个时钟。 */
-    val recorder = sourceRecorder(records, viewModelScope, appScope)
+    override val recorder = sourceRecorder(records, viewModelScope, appScope)
 
     /** 「导出 CSV」：最近 10 秒的读数（约 20 行），列和录制的一样（[WifiDetailRecording]）。 */
     val exporter = SourceCsvExporter(viewModelScope)
@@ -82,6 +84,8 @@ class WifiDetailViewModel(
         exporter.export(context, title, WifiDetailRecording.COLUMNS, recent.snapshot())
 
     fun dismissExport() = exporter.dismiss()
+
+    override val pipeline: Flow<*> get() = state
 
     override fun onCleared() {
         recorder.close()

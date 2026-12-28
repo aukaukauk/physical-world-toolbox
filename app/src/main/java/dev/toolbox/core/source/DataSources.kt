@@ -36,7 +36,7 @@ class DataSources(
     val hardware: HardwareInventory,
     private val foreground: StateFlow<Boolean>,
     private val scope: CoroutineScope,
-    /** 能在后台接着录的数据源（传感器、麦克风、Wi-Fi、蜂窝）用它决定开不开硬件，其余的只看 [foreground]。 */
+    /** 每个数据源开不开硬件都问它：在前台，或者正在录这个数据源。 */
     private val gate: SourceGate = SourceGate(foreground, scope),
 ) {
     private val sensorManager = context.getSystemService(SensorManager::class.java)
@@ -112,14 +112,14 @@ class DataSources(
 
     /** GNSS 状态（卫星列表）；本机没有返回 null。 */
     val gnssStatus: GnssStatusSource? =
-        if (hardware.has(Hardware.GNSS)) GnssStatusSource(context, foreground, scope) else null
+        if (hardware.has(Hardware.GNSS)) GnssStatusSource(context, gate.of(DataSourceId.GNSS.key), scope) else null
 
-    /** 位置：一次性大致位置和持续卫星定位。网络定位不依赖 GNSS 硬件，所以总是存在。 */
-    val location: LocationSource = LocationSource(context, foreground, scope)
+    /** 位置：一次性大致位置和持续卫星定位。网络定位不依赖 GNSS 硬件，所以总是存在。没有自己的键，和卫星状态一起开关。 */
+    val location: LocationSource = LocationSource(context, gate.of(DataSourceId.GNSS.key), scope)
 
     /** 电池（电流、电压、温度……）；本机没有返回 null。 */
     val battery: BatterySource? =
-        if (hardware.has(Hardware.BATTERY)) BatterySource(context, foreground, scope) else null
+        if (hardware.has(Hardware.BATTERY)) BatterySource(context, gate.of(DataSourceId.BATTERY.key), scope) else null
 
     /** 当前 Wi-Fi 连接；本机没有 Wi-Fi 返回 null。 */
     val wifi: WifiSource? = if (hardware.has(Hardware.WIFI)) WifiSource(context, gate.of(DataSourceId.WIFI.key), scope) else null
@@ -130,11 +130,11 @@ class DataSources(
 
     /** GNSS 原始观测量；本机没有 GNSS 返回 null。有 GNSS 但芯片不提供观测量时照样存在，由它的状态说明。 */
     val gnssMeasurements: GnssMeasurementSource? =
-        if (hardware.has(Hardware.GNSS)) GnssMeasurementSource(context, foreground, scope) else null
+        if (hardware.has(Hardware.GNSS)) GnssMeasurementSource(context, gate.of(DataSourceId.GNSS_MEASUREMENTS.key), scope) else null
 
     /** 蓝牙（BLE 扫描）；本机没有 BLE 返回 null。 */
     val bluetooth: BluetoothScanSource? =
-        if (hardware.has(Hardware.BLUETOOTH_LE)) BluetoothScanSource(context, foreground, scope) else null
+        if (hardware.has(Hardware.BLUETOOTH_LE)) BluetoothScanSource(context, gate.of(DataSourceId.BLUETOOTH.key), scope) else null
 
     /** 按 id 取任意数据源；没有实现、这一轮不接（[DataSourceId.pending]）或本机没有返回 null。 */
     fun get(id: DataSourceId): DataSource<Reading>? = when (id) {

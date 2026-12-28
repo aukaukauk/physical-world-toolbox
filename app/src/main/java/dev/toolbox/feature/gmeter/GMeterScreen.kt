@@ -28,12 +28,11 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.toolbox.R
-import dev.toolbox.core.appViewModel
 import dev.toolbox.core.catalog.Category
 import dev.toolbox.core.catalog.DataSourceId
 import dev.toolbox.core.nav.AppNavigator
 import dev.toolbox.core.record.RecorderState
-import dev.toolbox.core.record.StopRecordingWhenHidden
+import dev.toolbox.core.record.recordingViewModel
 import dev.toolbox.ui.color
 import dev.toolbox.ui.components.FadingReading
 import dev.toolbox.ui.components.InfoSheet
@@ -56,14 +55,12 @@ import java.util.Locale
 /** G 值仪表入口。签名固定，导航图直接调用。 */
 @Composable
 fun GMeterRoute(nav: AppNavigator) {
-    val vm = appViewModel { GMeterViewModel(it.sources, records = { it.records }, appScope = it.appScope) }
+    val vm = recordingViewModel { GMeterViewModel(it.sources, records = { it.records }, appScope = it.appScope) }
     val state by vm.state.collectAsStateWhenSettled()
     // 小球的轨迹每秒换 60 次，位置每个显示帧都变：只把 State 传下去，在绘制阶段读
     val trajectory = vm.ball.collectAsStateWhenSettled()
     val ball = rememberTrajectoryValue { trajectory.value }
     val recording by vm.recorder.state.collectAsStateWithLifecycle()
-    // 离开页面、切到后台：录制停止并保存（加速度计这时也注销了）
-    StopRecordingWhenHidden(vm.recorder)
     val toolName = stringResource(R.string.tool_g_meter)
     GMeterScreen(
         state = state,

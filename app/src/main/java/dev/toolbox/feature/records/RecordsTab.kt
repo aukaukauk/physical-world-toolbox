@@ -134,7 +134,7 @@ fun LazyListScope.recordsTab(ui: RecordsUi, actions: RecordsActions, tabMotion: 
                     },
                     picked = if (ui.selecting) item.id in ui.selected else null,
                     onLongClick = { actions.onToggle(item.id) },
-                    onStop = actions.onStop,
+                    onStop = { actions.onStop(item.id) },
                     modifier = Modifier
                         .motionSwapItem(this, ToolboxTheme.motion)
                         .then(tabMotion)

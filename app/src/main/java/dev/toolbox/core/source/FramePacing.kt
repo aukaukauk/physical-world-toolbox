@@ -2,7 +2,9 @@ package dev.toolbox.core.source
 
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.conflate
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flow
 
 /*
@@ -55,9 +57,18 @@ fun interface FrameClock {
  * 屏幕的帧：主线程 `Choreographer` 的 vsync 回调（`kotlinx.coroutines.android.awaitFrame`）。
  * 帧率跟着屏幕走（60 / 90 / 120 Hz），屏幕降频或熄灭时也跟着慢下来、停下来。可以在任何线程上等。
  * 帧时间和 `System.nanoTime()` 同一个基准。
+ *
+ * app 不在前台时没有帧：后台录制时数据照收照记，给界面算的那一半停着，不费电。
  */
 object DisplayFrameClock : FrameClock {
-    override suspend fun awaitFrame(): Long = kotlinx.coroutines.android.awaitFrame()
+    /** app 在不在前台，进程启动时由 `AppContainer` 接上。 */
+    @Volatile
+    var foreground: StateFlow<Boolean>? = null
+
+    override suspend fun awaitFrame(): Long {
+        foreground?.let { if (!it.value) it.first { visible -> visible } }
+        return kotlinx.coroutines.android.awaitFrame()
+    }
 }
 
 /**

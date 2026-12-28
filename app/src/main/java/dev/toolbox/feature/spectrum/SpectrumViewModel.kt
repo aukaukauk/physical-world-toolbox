@@ -6,6 +6,7 @@ import androidx.lifecycle.viewModelScope
 import dev.toolbox.core.catalog.ToolId
 import dev.toolbox.core.record.RecordStore
 import dev.toolbox.core.record.Recorder
+import dev.toolbox.core.record.RecordingPage
 import dev.toolbox.core.record.StopCause
 import dev.toolbox.core.record.isActive
 import dev.toolbox.core.settings.OptionKey
@@ -82,7 +83,7 @@ class SpectrumViewModel(
     records: () -> RecordStore,
     appScope: CoroutineScope,
     private val options: ToolOptions = ToolOptions.None,
-) : ViewModel() {
+) : ViewModel(), RecordingPage {
     private val active = MutableStateFlow(false)
     private val settings = MutableStateFlow(
         SpectrumSettings().let {
@@ -96,9 +97,9 @@ class SpectrumViewModel(
 
     /**
      * 录制器。时间戳用麦克风帧自带的 `elapsedRealtimeNanos`，所以时钟也用它。
-     * 离开页面（[onCleared]、页面的 `StopRecordingWhenHidden`）停止并保存。
+     * 离开页面、锁屏也接着录（[RecordingPage]）。
      */
-    val recorder = Recorder(
+    override val recorder = Recorder(
         store = records,
         scope = viewModelScope,
         finishScope = appScope,
@@ -154,6 +155,8 @@ class SpectrumViewModel(
 
     /** 「已保存」「出错」的提示看过了。 */
     fun dismissRecording() = recorder.dismiss()
+
+    override val pipeline: Flow<*> get() = state
 
     override fun onCleared() {
         recorder.close()

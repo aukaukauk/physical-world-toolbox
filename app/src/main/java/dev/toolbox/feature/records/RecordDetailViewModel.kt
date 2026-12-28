@@ -7,8 +7,8 @@ import android.net.Uri
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dev.toolbox.core.catalog.SourceKey
+import dev.toolbox.core.record.LiveRecordings
 import dev.toolbox.core.record.RecordMeta
-import dev.toolbox.core.record.BackgroundRecorder
 import dev.toolbox.core.record.RecordStatus
 import dev.toolbox.core.record.RecordStore
 import dev.toolbox.core.record.attachmentShareIntent
@@ -76,18 +76,18 @@ class RecordDetailViewModel(
     private val recordId: String,
     store: () -> RecordStore,
     private val hardware: HardwareInventory? = null,
-    private val background: BackgroundRecorder? = null,
+    private val live: LiveRecordings? = null,
     private val io: CoroutineDispatcher = Dispatchers.IO,
 ) : ViewModel() {
 
     /** 数据源录的记录：这台手机上有没有这个数据源（有才给「打开…」按钮）。不知道硬件时当作没有。 */
     fun sourceAvailable(key: SourceKey): Boolean = hardware?.let { RecordOrigins.sourceAvailable(key, it) } == true
 
-    /** 这一条正在后台录：底部是「停止」。 */
-    val stoppable: StateFlow<Boolean> = (background?.state?.map { it?.recordId == recordId } ?: flowOf(false)).stateInScreen(viewModelScope, false)
+    /** 这一条正在录：底部是「停止」。 */
+    val stoppable: StateFlow<Boolean> = (live?.state?.map { all -> all.any { it.recordId == recordId } } ?: flowOf(false)).stateInScreen(viewModelScope, false)
 
     fun stop() {
-        background?.stop()
+        live?.stop(recordId)
     }
 
     private val loaded = MutableStateFlow<RecordStore?>(null)

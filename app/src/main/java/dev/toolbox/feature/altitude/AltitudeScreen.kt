@@ -52,7 +52,6 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.repeatOnLifecycle
 import dev.toolbox.R
-import dev.toolbox.core.appViewModel
 import dev.toolbox.core.catalog.Category
 import dev.toolbox.core.catalog.DataSourceId
 import dev.toolbox.core.catalog.Hardware
@@ -62,7 +61,7 @@ import dev.toolbox.core.permission.PermissionAction
 import dev.toolbox.core.permission.PermissionGate
 import dev.toolbox.core.permission.rememberPermissionGate
 import dev.toolbox.core.record.RecorderState
-import dev.toolbox.core.record.StopRecordingWhenHidden
+import dev.toolbox.core.record.recordingViewModel
 import dev.toolbox.ui.color
 import dev.toolbox.ui.components.ChartLines
 import dev.toolbox.ui.components.ChartRange
@@ -99,7 +98,7 @@ import kotlinx.coroutines.withTimeoutOrNull
 @Composable
 fun AltitudeRoute(nav: AppNavigator) {
     val appContext = LocalContext.current.applicationContext
-    val vm = appViewModel {
+    val vm = recordingViewModel {
         AltitudeViewModel(
             pressure = it.sources.sensor(DataSourceId.PRESSURE),
             location = it.sources.location,
@@ -112,8 +111,6 @@ fun AltitudeRoute(nav: AppNavigator) {
     val state by vm.state.collectAsStateWhenSettled()
     val trend by vm.trend.collectAsStateWhenSettled()
     val recording by vm.recorder.state.collectAsStateWithLifecycle()
-    // 离开页面、切到后台：录制停止并保存（气压计这时也关了）
-    StopRecordingWhenHidden(vm.recorder)
     val toolName = stringResource(R.string.tool_altitude_pressure)
 
     // 精确位置权限只在点「用卫星海拔校准」时才申请，进入页面不申请；已经有了就自动校准

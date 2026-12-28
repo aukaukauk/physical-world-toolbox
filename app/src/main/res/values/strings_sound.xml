@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- 声级计。归 feature/sound 的作者所有。 -->
 <resources>
-    <string name="sound_rationale">需要麦克风权限，用于测量声级。仅在本页采集，不录音；录制时仅保存声级读&#8288;数。</string>
+    <string name="sound_rationale">需要麦克风权限，用于测量声级。仅在本页和录制时采集，不录音，仅保存声级读&#8288;数。</string>
 
     <string name="sound_back">返回</string>
     <string name="sound_show_info">查看说明卡</string>

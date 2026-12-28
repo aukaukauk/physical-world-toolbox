@@ -6,6 +6,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dev.toolbox.core.record.BackgroundRecorder
 import dev.toolbox.core.record.BackgroundState
+import dev.toolbox.core.record.LiveRecordings
 import dev.toolbox.core.record.RecordStatus
 import dev.toolbox.core.record.RecordStore
 import dev.toolbox.core.record.shareIntent
@@ -36,7 +37,8 @@ import kotlinx.coroutines.withContext
 @OptIn(ExperimentalCoroutinesApi::class)
 class RecordsListViewModel(
     private val store: () -> RecordStore,
-    private val background: BackgroundRecorder,
+    private val live: LiveRecordings,
+    background: BackgroundRecorder,
     private val io: CoroutineDispatcher = Dispatchers.IO,
     private val now: () -> Long = System::currentTimeMillis,
 ) : ViewModel() {
@@ -45,15 +47,16 @@ class RecordsListViewModel(
 
     private val tab: Flow<RecordsTabState> = combine(
         flow { emit(withContext(io) { store() }) }.flatMapLatest { it.records },
-        background.state,
+        live.state,
         ::Pair,
     )
-        .flatMapLatest { (metas, live) ->
+        .flatMapLatest { (metas, running) ->
+            val ids = running.mapNotNullTo(HashSet()) { it.recordId }
             val zone = ZoneId.systemDefault()
             if (metas.any { it.status == RecordStatus.RECORDING }) {
                 flow {
                     while (true) {
-                        emit(RecordsModel.tab(metas, now(), zone, live?.recordId))
+                        emit(RecordsModel.tab(metas, now(), zone, ids))
                         delay(1_000)
                     }
                 }
@@ -64,10 +67,10 @@ class RecordsListViewModel(
         .flowOn(Dispatchers.Default)
         .catch<RecordsTabState> { emit(RecordsTabState.Failed) }
 
-    val state: StateFlow<RecordsUi> = combine(tab, picked, background.state) { tab, selected, live: BackgroundState? ->
+    val state: StateFlow<RecordsUi> = combine(tab, picked, background.state) { tab, selected, current: BackgroundState? ->
         // 选中之后被删掉的不算
         val ids = (tab as? RecordsTabState.Ready)?.items.orEmpty().mapTo(HashSet()) { it.id }
-        RecordsUi(tab, selected intersect ids, recording = live != null)
+        RecordsUi(tab, selected intersect ids, recording = current != null)
     }.stateInScreen(viewModelScope, RecordsUi())
 
     fun toggle(id: String) = picked.update { if (id in it) it - id else it + id }
@@ -89,5 +92,5 @@ class RecordsListViewModel(
         return runCatching { store().shareIntent(context, ids) }.getOrNull()
     }
 
-    fun stopBackground() = background.stop()
+    fun stop(id: String) = live.stop(id)
 }

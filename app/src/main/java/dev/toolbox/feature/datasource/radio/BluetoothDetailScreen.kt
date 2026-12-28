@@ -8,15 +8,14 @@ import android.provider.Settings
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.key
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.toolbox.R
-import dev.toolbox.core.appViewModel
 import dev.toolbox.core.catalog.Category
 import dev.toolbox.core.catalog.DataSourceId
 import dev.toolbox.core.catalog.ToolCatalog
@@ -29,7 +28,7 @@ import dev.toolbox.core.permission.PermissionUiState
 import dev.toolbox.core.permission.nearbyDevicesNeedLocation
 import dev.toolbox.core.permission.rememberPermissionGate
 import dev.toolbox.core.record.RecorderState
-import dev.toolbox.core.record.StopRecordingWhenHidden
+import dev.toolbox.core.record.recordingViewModel
 import dev.toolbox.core.source.bluetooth.BleScanState
 import dev.toolbox.feature.datasource.HeadPanel
 import dev.toolbox.feature.datasource.PartCards
@@ -55,14 +54,12 @@ private val BT_COLUMNS = listOf(
 /** 蓝牙数据源页入口。 */
 @Composable
 internal fun BluetoothDetailRoute(nav: AppNavigator) {
-    val vm = appViewModel(key = "bluetooth") {
+    val vm = recordingViewModel(key = "bluetooth") {
         BluetoothDetailViewModel(it.sources.bluetooth, it.catalog, it.hardware, records = { it.records }, appScope = it.appScope)
     }
     // 页面展开完才收集，扫描也就那时才开始
     val state by vm.state.collectAsStateWhenSettled()
     val recording by vm.recorder.state.collectAsStateWithLifecycle()
-    // 离开页面、切到后台：录制停止并保存（扫描这时也停了）
-    StopRecordingWhenHidden(vm.recorder)
     val title = stringResource(DataSourceId.BLUETOOTH.title)
     val gate = rememberPermissionGate(AppPermission.NEARBY_DEVICES)
     LaunchedEffect(gate.state.isReady) { vm.setActive(gate.state.isReady) }

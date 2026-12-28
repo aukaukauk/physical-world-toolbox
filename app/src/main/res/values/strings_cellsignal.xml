@@ -4,7 +4,7 @@
     <string name="cellsignal_show_info">查看说明卡</string>
     <string name="cellsignal_info_title">说明卡</string>
     <string name="cellsignal_close_info">关闭说明卡</string>
-    <string name="cellsignal_rationale">需要精确位置权限并开启定位，用于读取小区信息；信号强度无需此权限。仅在本页使用，不记录经纬度；录制时会保存服务小区的 PCI 和信道\u2060号。</string>
+    <string name="cellsignal_rationale">需要精确位置权限并开启定位，用于读取小区信息；信号强度无需此权限。仅在本页和录制时使用，不记录经纬度；录制时会保存服务小区的 PCI 和信道\u2060号。</string>
 
     <string name="cellsignal_absent">本机缺少蜂窝网络模块，无法使\u2060用。</string>
     <string name="cellsignal_airplane_title">飞行模式</string>

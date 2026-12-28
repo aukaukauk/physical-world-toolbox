@@ -7,6 +7,7 @@ import androidx.lifecycle.viewModelScope
 import dev.toolbox.core.catalog.DataSourceId
 import dev.toolbox.core.catalog.ToolCatalog
 import dev.toolbox.core.record.RecordStore
+import dev.toolbox.core.record.RecordingPage
 import dev.toolbox.core.record.isActive
 import dev.toolbox.core.source.HardwareInventory
 import dev.toolbox.core.source.HistorySnapshot
@@ -20,6 +21,7 @@ import dev.toolbox.core.source.recordInto
 import dev.toolbox.core.stateInScreen
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -42,7 +44,7 @@ class BatteryDetailViewModel(
     hardware: HardwareInventory,
     records: () -> RecordStore,
     appScope: CoroutineScope,
-) : ViewModel() {
+) : ViewModel(), RecordingPage {
 
     private val base = BatteryDetailUiState(
         present = battery != null,
@@ -50,7 +52,7 @@ class BatteryDetailViewModel(
     )
 
     /** 录制器。电池读数的时间戳是 `elapsedRealtimeNanos`，录制器用同一个时钟。 */
-    val recorder = sourceRecorder(records, viewModelScope, appScope)
+    override val recorder = sourceRecorder(records, viewModelScope, appScope)
 
     /** 「导出 CSV」：最近 10 秒的每一条读数（约每秒 4 行），列和录制的一样（[BatteryDetailRecording]）。 */
     val exporter = SourceCsvExporter(viewModelScope)
@@ -89,6 +91,8 @@ class BatteryDetailViewModel(
         exporter.export(context, title, BatteryDetailRecording.COLUMNS, recent.snapshot())
 
     fun dismissExport() = exporter.dismiss()
+
+    override val pipeline: Flow<*> get() = state
 
     override fun onCleared() {
         recorder.close()

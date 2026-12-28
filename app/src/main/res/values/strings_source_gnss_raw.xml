@@ -36,7 +36,7 @@
     <string name="gnss_raw_not_allowed">系统不允许读取原始观测量。</string>
     <string name="gnss_raw_absent">本机没有卫星定位接收机。</string>
 
-    <string name="gnss_raw_rationale">GNSS 原始观测量需要精确位置权限。只在这一页打开时接收，离开即停止。录制时写下的 RINEX 观测文件可以解算出录制地点。</string>
+    <string name="gnss_raw_rationale">需要精确位置权限，用于接收卫星原始观测量。仅在本页和录制时使用。录制生成的 RINEX 文件可解算出录制地\u2060点。</string>
 
     <!-- 伪距列：千米取整；算不出伪距的那条是「—」 -->
     <string name="gnss_raw_col_range">伪&#8288;距 km</string>

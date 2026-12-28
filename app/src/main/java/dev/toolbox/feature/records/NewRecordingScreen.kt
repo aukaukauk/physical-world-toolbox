@@ -45,7 +45,6 @@ import dev.toolbox.core.permission.PermissionPrompt
 import dev.toolbox.core.permission.PermissionStatus
 import dev.toolbox.core.permission.PermissionUiState
 import dev.toolbox.core.permission.rememberPermissionGate
-import dev.toolbox.core.record.RecordingService
 import dev.toolbox.ui.color
 import dev.toolbox.ui.components.ControlCard
 import dev.toolbox.ui.components.OptionGroup
@@ -103,7 +102,7 @@ fun NewRecordingRoute(nav: AppNavigator) {
                 // 通知里有时长和「停止」；不给也照样录
                 if (notifications.state.nextAction == PermissionAction.REQUEST) notifications.requestAndAwait()
                 val keys = vm.choices.map { it.key }.filterTo(HashSet()) { it.encode() in usable }
-                if (vm.start(keys, interval, length, context::getString)) RecordingService.start(context)
+                vm.start(keys, interval, length, context::getString)
                 nav.back()
             }
         },

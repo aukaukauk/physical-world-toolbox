@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- 速度表。归 feature/speed 的作者所有。 -->
 <resources>
-    <string name="speed_rationale">需要精确位置权限，用于测量水平速度。仅在本页使用，不在后台定\u2060位。</string>
+    <string name="speed_rationale">需要精确位置权限，用于测量水平速度。仅在本页和录制时使\u2060用。</string>
     <string name="speed_no_gnss">本机缺少卫星定位，无法测量水平速\u2060度。</string>
 
     <string name="speed_show_info">查看说明卡</string>

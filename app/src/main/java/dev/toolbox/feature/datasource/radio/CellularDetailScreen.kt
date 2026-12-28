@@ -8,7 +8,6 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.toolbox.R
-import dev.toolbox.core.appViewModel
 import dev.toolbox.core.catalog.Category
 import dev.toolbox.core.catalog.DataSourceId
 import dev.toolbox.core.catalog.ToolCatalog
@@ -20,7 +19,7 @@ import dev.toolbox.core.permission.PermissionStatus
 import dev.toolbox.core.permission.PermissionUiState
 import dev.toolbox.core.permission.rememberPermissionGate
 import dev.toolbox.core.record.RecorderState
-import dev.toolbox.core.record.StopRecordingWhenHidden
+import dev.toolbox.core.record.recordingViewModel
 import dev.toolbox.core.source.HistorySnapshot
 import dev.toolbox.core.source.HistorySpan
 import dev.toolbox.core.source.RollingHistory
@@ -57,7 +56,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 /** 蜂窝小区数据源页入口。 */
 @Composable
 internal fun CellularDetailRoute(nav: AppNavigator) {
-    val vm = appViewModel(key = "cellular") {
+    val vm = recordingViewModel(key = "cellular") {
         CellularDetailViewModel(it.sources.cellular, it.catalog, it.hardware, records = { it.records }, appScope = it.appScope)
     }
     // 页面展开完才收集，数据源也就那时才注册
@@ -67,8 +66,6 @@ internal fun CellularDetailRoute(nav: AppNavigator) {
     val gate = rememberPermissionGate(AppPermission.LOCATION_PRECISE)
     LaunchedEffect(gate.state.isReady) { vm.setActive(gate.state.isReady) }
     val recording by vm.recorder.state.collectAsStateWithLifecycle()
-    // 离开页面、切到后台：停止并保存
-    StopRecordingWhenHidden(vm.recorder)
     val export = rememberSourceExport(vm.exporter)
     val context = LocalContext.current
     val title = stringResource(DataSourceId.CELLULAR.title)

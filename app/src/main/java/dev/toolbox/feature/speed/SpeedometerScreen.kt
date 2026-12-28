@@ -30,7 +30,6 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.toolbox.R
-import dev.toolbox.core.appViewModel
 import dev.toolbox.core.catalog.Category
 import dev.toolbox.core.catalog.DataSourceId
 import dev.toolbox.core.catalog.Hardware
@@ -42,7 +41,7 @@ import dev.toolbox.core.permission.PermissionStatus
 import dev.toolbox.core.permission.PermissionUiState
 import dev.toolbox.core.permission.rememberPermissionGate
 import dev.toolbox.core.record.RecorderState
-import dev.toolbox.core.record.StopRecordingWhenHidden
+import dev.toolbox.core.record.recordingViewModel
 import dev.toolbox.ui.color
 import dev.toolbox.ui.components.FadingReading
 import dev.toolbox.ui.components.InfoSheet
@@ -68,7 +67,7 @@ import dev.toolbox.ui.theme.collectAsStateWhenSettled
 /** 速度表入口。签名固定，导航图直接调用。 */
 @Composable
 fun SpeedometerRoute(nav: AppNavigator) {
-    val vm = appViewModel {
+    val vm = recordingViewModel {
         SpeedometerViewModel(
             location = it.sources.location,
             pressure = it.sources.sensor(DataSourceId.PRESSURE),
@@ -80,8 +79,6 @@ fun SpeedometerRoute(nav: AppNavigator) {
     }
     val state by vm.state.collectAsStateWhenSettled()
     val recording by vm.recorder.state.collectAsStateWithLifecycle()
-    // 离开页面、切到后台：录制停止并保存（定位这时也关了）
-    StopRecordingWhenHidden(vm.recorder)
     val toolName = stringResource(R.string.tool_speedometer)
     val gate = rememberPermissionGate(AppPermission.LOCATION_PRECISE)
     LaunchedEffect(gate.state.isReady) { vm.setActive(gate.state.isReady) }

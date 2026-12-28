@@ -51,14 +51,13 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.toolbox.R
-import dev.toolbox.core.appViewModel
 import dev.toolbox.core.catalog.Category
 import dev.toolbox.core.catalog.DataSourceId
 import dev.toolbox.core.catalog.ToolId
 import dev.toolbox.core.nav.AppNavigator
 import dev.toolbox.core.record.RecorderState
-import dev.toolbox.core.record.StopRecordingWhenHidden
 import dev.toolbox.core.record.isActive
+import dev.toolbox.core.record.recordingViewModel
 import dev.toolbox.core.source.SensorUnavailable
 import dev.toolbox.ui.color
 import dev.toolbox.ui.components.HeroReadingOrReason
@@ -82,7 +81,7 @@ import dev.toolbox.ui.theme.rememberTrajectoryValue
 /** 照度计入口。签名固定，导航图直接调用。 */
 @Composable
 fun LightMeterRoute(nav: AppNavigator) {
-    val vm = appViewModel { container ->
+    val vm = recordingViewModel { container ->
         LightMeterViewModel(
             front = container.sources.sensor(DataSourceId.LIGHT)?.let(::LightInput),
             back = container.hardware.backLight?.let { container.sources.sensor(it.key) }?.let(::LightInput),
@@ -98,8 +97,6 @@ fun LightMeterRoute(nav: AppNavigator) {
     val luxTrajectory = vm.lux.collectAsStateWhenSettled()
     val lux = rememberTrajectoryValue { luxTrajectory.value }
     val recording by vm.recorder.state.collectAsStateWithLifecycle()
-    // 离开页面、切到后台：录制停止并保存（传感器这时也注销了）
-    StopRecordingWhenHidden(vm.recorder)
     val toolName = stringResource(R.string.tool_light_meter)
 
     ScreenBrightnessOverride(minimum = state.dimmed)

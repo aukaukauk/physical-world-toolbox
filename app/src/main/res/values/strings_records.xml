@@ -9,10 +9,10 @@
     <string name="recording_saving">正在保存…</string>
     <!-- 「录制中 · 1,234 行 · 56.3 KB」 -->
     <string name="recording_live">录制中\u00A0· %1$s\u00A0行\u00A0· %2$s</string>
-    <string name="recording_live_hint">只在这一页开着时录制，离开或切到后台会自动停止并保存</string>
+    <string name="recording_live_hint">离开本页或转入后台时，录制自动停\u2060止</string>
     <!-- 「已保存到记录 · 2:13 · 6,650 行」 -->
     <string name="recording_saved">已保存到记录\u00A0· %1$s\u00A0· %2$s\u00A0行</string>
-    <string name="recording_saved_left">离开了这一页，已自动停止并保存</string>
+    <string name="recording_saved_left">已离开本页，录制停止并保存</string>
     <string name="recording_saved_source_lost">数据源中断，已自动停止并保存</string>
     <string name="recording_saved_row_limit">达到每条 2000 万行的上限，已自动停止</string>
     <string name="recording_saved_size_limit">文件达到 200 MB 的上限，已自动停止</string>
@@ -22,6 +22,7 @@
     <!-- 后台录制的通知 -->
     <string name="recording_channel">录制</string>
     <string name="recording_notification_stop">停止</string>
+    <string name="recording_notification_stop_all">全部停止</string>
     <string name="recording_special_use">按用户的要求在后台连续记录手机传感器的读数，用户在通知或应用里停止</string>
     <string name="recording_view">查看</string>
     <string name="recording_dismiss">关闭提示</string>
@@ -31,7 +32,7 @@
     <string name="records_summary">%1$d 条记录 · 占用 %2$s</string>
     <string name="records_loading">正在读取记录…</string>
     <string name="records_empty_title">还没有记录</string>
-    <string name="records_empty_message">在工具页、数据源页点「录制」，或者从这里新录一条，锁屏后也接着录。</string>
+    <string name="records_empty_message">在工具页、数据源页点击「录制」，或从这里新建。锁屏后继续录\u2060制。</string>
     <string name="records_load_failed">读不了记录目录。</string>
     <!-- 一行的第二行：「今天 14:20 · 125 KB」 -->
     <string name="records_row_subtitle">%1$s\u00A0· %2$s</string>

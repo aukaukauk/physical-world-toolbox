@@ -105,7 +105,7 @@ fun HomeRoute(nav: AppNavigator) {
     val state by vm.state.collectAsStateWithLifecycle()
     val live = vm.live.collectAsStateWithLifecycle()
     // 「记录」页签：存储层的记录清单（第一次取在 IO 线程上读盘）
-    val recordsVm = appViewModel { RecordsListViewModel({ it.records }, it.background) }
+    val recordsVm = appViewModel { RecordsListViewModel({ it.records }, it.live, it.background) }
     val records by recordsVm.state.collectAsStateWithLifecycle()
 
     // 要权限的数据源：只看有没有权限（回到前台时重查），首页从不申请
@@ -154,7 +154,7 @@ fun HomeRoute(nav: AppNavigator) {
             },
             onDeleteSelected = { deleting = true },
             onNew = nav::openNewRecording,
-            onStop = recordsVm::stopBackground,
+            onStop = recordsVm::stop,
         ),
         overlay = {
             DeleteSheet(

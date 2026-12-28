@@ -13,6 +13,7 @@ import dev.toolbox.core.measure.Smoothing
 import dev.toolbox.core.record.RecordColumn
 import dev.toolbox.core.record.RecordStore
 import dev.toolbox.core.record.Recorder
+import dev.toolbox.core.record.RecordingPage
 import dev.toolbox.core.record.StopCause
 import dev.toolbox.core.record.isActive
 import dev.toolbox.core.source.LIST_REFRESH_HZ
@@ -109,14 +110,14 @@ class AltitudeViewModel(
     private val referenceStore: ReferenceStore,
     records: () -> RecordStore,
     appScope: CoroutineScope,
-) : ViewModel() {
+) : ViewModel(), RecordingPage {
 
     /**
      * 录制：气压计每来一条读数记一行（相邻两行至少隔 [AltitudeRecording.MIN_ROW_INTERVAL_NANOS]，每秒最多约 100 行），
      * 时间戳用读数自带的 `elapsedRealtimeNanos`。参考气压每行都记，所以录制中照样可以校准。
-     * 离开页面（[onCleared]、页面的 `StopRecordingWhenHidden`）停止并保存。
+     * 离开页面、锁屏也接着录（[RecordingPage]）。
      */
-    val recorder = Recorder(
+    override val recorder = Recorder(
         store = records,
         scope = viewModelScope,
         finishScope = appScope,
@@ -387,6 +388,8 @@ class AltitudeViewModel(
 
     /** 「已保存」「出错」的提示看过了。 */
     fun dismissRecording() = recorder.dismiss()
+
+    override val pipeline: Flow<*> get() = state
 
     override fun onCleared() {
         recorder.close()

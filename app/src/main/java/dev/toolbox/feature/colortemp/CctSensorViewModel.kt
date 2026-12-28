@@ -2,14 +2,15 @@ package dev.toolbox.feature.colortemp
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import dev.toolbox.core.catalog.CctValues
 import dev.toolbox.core.SCREEN_STOP_TIMEOUT_MILLIS
+import dev.toolbox.core.catalog.CctValues
 import dev.toolbox.core.catalog.ToolId
 import dev.toolbox.core.measure.OneEuroState
 import dev.toolbox.core.measure.Smoothing
 import dev.toolbox.core.record.RecordColumn
 import dev.toolbox.core.record.RecordStore
 import dev.toolbox.core.record.Recorder
+import dev.toolbox.core.record.RecordingPage
 import dev.toolbox.core.record.StopCause
 import dev.toolbox.core.record.isActive
 import dev.toolbox.core.source.SensorReading
@@ -83,15 +84,15 @@ class CctSensorViewModel(
     private val frontLight: SensorSource?,
     records: () -> RecordStore,
     appScope: CoroutineScope,
-) : ViewModel() {
+) : ViewModel(), RecordingPage {
 
     val available: Boolean get() = sensor != null
 
     /** 传感器的键，「原始数据」打开它。 */
     val sourceKey get() = sensor?.key
 
-    /** 录制：每条传感器读数一行，见 [CctSensorRecording]；离开页面停止并保存。 */
-    val recorder = Recorder(store = records, scope = viewModelScope, finishScope = appScope)
+    /** 录制：每条传感器读数一行，见 [CctSensorRecording]，离开页面、锁屏也接着录。 */
+    override val recorder = Recorder(store = records, scope = viewModelScope, finishScope = appScope)
 
     private val trouble = MutableStateFlow<SensorUnavailable?>(null)
 
@@ -171,6 +172,8 @@ class CctSensorViewModel(
 
     /** 「已保存」「出错」的提示看过了。 */
     fun dismissRecording() = recorder.dismiss()
+
+    override val pipeline: Flow<*> get() = state
 
     override fun onCleared() {
         recorder.close()

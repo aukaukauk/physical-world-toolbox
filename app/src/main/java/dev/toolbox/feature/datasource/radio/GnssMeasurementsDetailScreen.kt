@@ -9,9 +9,9 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
@@ -20,7 +20,6 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.toolbox.R
-import dev.toolbox.core.appViewModel
 import dev.toolbox.core.catalog.Category
 import dev.toolbox.core.catalog.DataSourceId
 import dev.toolbox.core.catalog.ToolCatalog
@@ -33,8 +32,8 @@ import dev.toolbox.core.permission.PermissionUiState
 import dev.toolbox.core.permission.rememberPermissionGate
 import dev.toolbox.core.record.RecordFormat
 import dev.toolbox.core.record.RecorderState
-import dev.toolbox.core.record.StopRecordingWhenHidden
 import dev.toolbox.core.record.isActive
+import dev.toolbox.core.record.recordingViewModel
 import dev.toolbox.core.source.gnss.AdrState
 import dev.toolbox.core.source.gnss.GnssMeasurementSnapshot
 import dev.toolbox.core.source.gnss.GnssObservation
@@ -77,7 +76,7 @@ private val GNSS_COLUMNS = listOf(
 internal fun GnssMeasurementsDetailRoute(nav: AppNavigator) {
     val context = LocalContext.current
     val appVersion = remember(context) { appVersionName(context) }
-    val vm = appViewModel(key = "gnss-measurements") {
+    val vm = recordingViewModel(key = "gnss-measurements") {
         GnssMeasurementsDetailViewModel(
             it.sources.gnssMeasurements, it.catalog, it.hardware, records = { it.records }, appScope = it.appScope,
             appVersion = appVersion,
@@ -87,8 +86,6 @@ internal fun GnssMeasurementsDetailRoute(nav: AppNavigator) {
     val state by vm.state.collectAsStateWhenSettled()
     val recording by vm.recorder.state.collectAsStateWithLifecycle()
     val rinex by vm.rinexStats.collectAsStateWithLifecycle()
-    // 离开页面、切到后台：录制停止并保存（观测量回调这时也注销了）
-    StopRecordingWhenHidden(vm.recorder)
     val title = stringResource(DataSourceId.GNSS_MEASUREMENTS.title)
     val gate = rememberPermissionGate(AppPermission.LOCATION_PRECISE)
     LaunchedEffect(gate.state.isReady) { vm.setActive(gate.state.isReady) }

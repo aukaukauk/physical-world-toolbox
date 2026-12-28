@@ -8,6 +8,7 @@ import dev.toolbox.core.catalog.ToolCatalog
 import dev.toolbox.core.catalog.ToolId
 import dev.toolbox.core.record.RecordStore
 import dev.toolbox.core.record.Recorder
+import dev.toolbox.core.record.RecordingPage
 import dev.toolbox.core.record.StopCause
 import dev.toolbox.core.record.isActive
 import dev.toolbox.core.source.HardwareInventory
@@ -24,6 +25,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -57,7 +59,7 @@ class GnssMeasurementsDetailViewModel(
     records: () -> RecordStore,
     appScope: CoroutineScope,
     private val appVersion: String = "",
-) : ViewModel() {
+) : ViewModel(), RecordingPage {
 
     private val base = GnssMeasurementsDetailUiState(
         present = source != null,
@@ -67,7 +69,7 @@ class GnssMeasurementsDetailViewModel(
     /** 权限到位后由页面置 true。 */
     private val active = MutableStateFlow(false)
 
-    val recorder = Recorder(
+    override val recorder = Recorder(
         store = records,
         scope = viewModelScope,
         finishScope = appScope,
@@ -130,6 +132,8 @@ class GnssMeasurementsDetailViewModel(
     }
 
     fun dismissRecording() = recorder.dismiss()
+
+    override val pipeline: Flow<*> get() = state
 
     override fun onCleared() = recorder.close()
 

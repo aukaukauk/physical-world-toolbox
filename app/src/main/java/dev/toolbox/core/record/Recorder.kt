@@ -57,12 +57,15 @@ sealed interface RecorderState {
     data class Failed(val recordId: String?, val error: RecorderError) : RecorderState
 }
 
+/** 一次录制的名字、数据源（`RecordMeta.sourceKey` 的写法）和点下按钮的时刻。 */
+class RecordingLabel(val name: String, val sourceKey: String?, val startedAtEpochMillis: Long)
+
 /** 是谁让录制停下的。 */
 enum class StopCause {
     /** 用户点了停止。 */
     USER,
 
-    /** 页面不在前台了：离开页面、切到后台、锁屏。这一版没有前台服务，硬件跟着页面关，录制也停下并保存。 */
+    /** 离开了不能在后台录的页面（[StopRecordingWhenHidden]），或者 ViewModel 清掉了。 */
     LEFT_SCREEN,
 
     /** 数据源断了（麦克风被占用、传感器出错……），工具自己判断后调用。 */
@@ -85,14 +88,15 @@ val RecorderState.isActive: Boolean
     get() = this is RecorderState.Starting || this is RecorderState.Recording || this is RecorderState.Saving
 
 /**
- * 各工具共用的录制器，放在工具的 ViewModel 里（每个页面一个）。录制约定见 `AGENTS.md`，样板见 `feature/sound`：
+ * 各工具共用的录制器，放在工具的 ViewModel 里（每个页面一个）。ViewModel 实现 [RecordingPage]、用 [recordingViewModel] 取，
+ * 离开页面、锁屏都接着录。录制约定见 `AGENTS.md`，样板见 `feature/sound`：
  *
  * ```
  * val recorder = Recorder(store = { container.records }, scope = viewModelScope, finishScope = container.appScope)
  * recorder.start(ToolId.SOUND_LEVEL, toolName, columns)     // 点「录制」
  * recorder.append(doubleArrayOf(level, offset))             // 每来一个读数，任何线程，不阻塞
  * recorder.stop()                                           // 点「停止」
- * override fun onCleared() = recorder.close()               // 离开页面：停止并保存
+ * override fun onCleared() = recorder.close()               // 在录时不会清掉，这里只是兜底
  * ```
  *
  * - 时间戳用单调时钟（[clock]，默认 `System.nanoTime`）的纳秒差，第一列是从开始录制算起的秒数。
@@ -132,6 +136,11 @@ class Recorder(
     private var starting = false
     private var pendingStop: StopCause? = null
 
+    /** 这一次（或上一次）录的是什么：后台的通知、开着哪个数据源用它。 */
+    @Volatile
+    var label: RecordingLabel? = null
+        private set
+
     /** 正在录（[append] 会被收下）。 */
     val isRecording: Boolean get() = session != null
 
@@ -155,6 +164,7 @@ class Recorder(
             if (starting || session != null) return
             starting = true
             pendingStop = null
+            label = RecordingLabel(toolName, sourceKey, wallClock())
             mutable.value = RecorderState.Starting
         }
         // 建文件放在进程级作用域里，不随页面取消：建好了却没人收尾，那条记录就会一直挂着「正在录制」
