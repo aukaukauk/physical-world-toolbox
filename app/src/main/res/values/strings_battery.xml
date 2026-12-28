@@ -20,7 +20,7 @@
     <string name="battery_outlook_plugged">接着电源，没在充电</string>
 
     <string name="battery_details">详细数据</string>
-    <string name="battery_details_back">返回充电与电池</string>
+    <string name="battery_details_back">返回电池</string>
     <string name="battery_status">状态</string>
     <string name="battery_current">电流</string>
     <string name="battery_current_value">%1$s\u00A0mA</string>

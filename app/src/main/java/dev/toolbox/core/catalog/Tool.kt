@@ -51,7 +51,6 @@ enum class ToolId {
  *   数据源页的「用到它的工具」按新稿单独列，见 [ToolCatalog.usingSource]。
  * @property requires 硬件要求，全部满足才算本机支持；见 [HardwareRequirement]。
  * @property implemented 是否已实现（有页面、可点进去）。没实现的在分类页标「待做」，不可点。
- * @property cardName 卡片上和工具页标题不一样时的名称（水平仪的卡片写「水平仪 / 倾角仪」）；一样时为 null。
  */
 data class Tool(
     val id: ToolId,
@@ -64,12 +63,7 @@ data class Tool(
     val sources: List<DataSourceId> = emptyList(),
     val requires: List<HardwareRequirement> = emptyList(),
     val implemented: Boolean = false,
-    @StringRes val cardName: Int? = null,
 ) {
-    /** 卡片上显示的名称。 */
-    @get:StringRes
-    val cardTitle: Int get() = cardName ?: name
-
     /** 在给定的硬件集合上是否可用。 */
     fun isSupportedOn(present: Set<Hardware>): Boolean = requires.all { it.isMetBy(present) }
 }

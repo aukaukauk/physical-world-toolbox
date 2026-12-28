@@ -183,7 +183,6 @@ object ToolCatalog {
             sources = listOf(DataSourceId.GRAVITY, DataSourceId.ACCELEROMETER),
             requires = listOf(anyOf(Hardware.GRAVITY, Hardware.ACCELEROMETER)),
             implemented = true,
-            cardName = R.string.tool_level_card,
         ),
         // 靠转动手机量夹角，读陀螺仪
         Tool(

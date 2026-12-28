@@ -48,8 +48,8 @@ class CatalogSearchTest {
         }
         val light = entries.single { it.id == "tool:LIGHT_METER" }
         assertEquals("照度计", light.title)
-        assertEquals("环境照度与曝光参考 · 光学", light.subtitle)
-        assertEquals("到路由器的距离 · 射频", entries.single { it.id == "tool:WIFI_RTT" }.subtitle)
+        assertEquals("环境光强与曝光参考 · 光学", light.subtitle)
+        assertEquals("路由器距离测量 · 射频", entries.single { it.id == "tool:WIFI_RTT" }.subtitle)
         assertEquals("前置照度", entries.single { it.id == "source:LIGHT" }.title)
     }
 
@@ -133,7 +133,7 @@ class CatalogSearchTest {
         assertEquals(listOf("da"), Pinyin.readings('达'))
         assertEquals("tool:BLE_SCAN", first("bt"))
         assertTrue(index.search("bt").none { it.entry.id == "tool:NFC" })
-        assertEquals("source:BATTERY", first("batt"))
+        assertEquals("tool:BATTERY", first("batt"))
         // 「市」同理只收 shi：古书里的 fu 会让「城市一卡通」的首字母接住磁力计的 cf
         assertEquals("source:MAGNETIC_FIELD", first("cf"))
         assertEquals(listOf("shi"), Pinyin.readings('市'))
