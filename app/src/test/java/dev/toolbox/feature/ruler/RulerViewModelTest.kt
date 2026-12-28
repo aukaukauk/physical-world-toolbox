@@ -11,8 +11,6 @@ import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import org.junit.After
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
-import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -31,9 +29,8 @@ class RulerViewModelTest {
 
     private val dispatcher = UnconfinedTestDispatcher()
 
-    /** 每毫米 16 像素；直尺区 1600 像素（100 mm）。 */
+    /** 每毫米 16 像素。 */
     private val display = RulerDisplay(406.4f, 406.4f, 420, 1080, 2400)
-    private val usablePx = 1600f
 
     @Before
     fun setUp() = Dispatchers.setMain(dispatcher)
@@ -49,11 +46,11 @@ class RulerViewModelTest {
     }
 
     @Test
-    fun `opens in the unit used last time`() = runTest(dispatcher) {
+    fun `opens in the mode used last time`() = runTest(dispatcher) {
         val options = MemoryToolOptions()
-        RulerViewModel(MemoryStore(), io = dispatcher, options = options).selectUnit(RulerUnit.entries.last())
+        RulerViewModel(MemoryStore(), io = dispatcher, options = options).selectMode(RulerMode.CIRCLE)
         // 还没有人订阅时的第一份状态就要对，转场里画的是它
-        assertEquals(RulerUnit.entries.last(), RulerViewModel(MemoryStore(), io = dispatcher, options = options).state.value.unit)
+        assertEquals(RulerMode.CIRCLE, RulerViewModel(MemoryStore(), io = dispatcher, options = options).state.value.mode)
     }
 
     @Test
@@ -79,62 +76,42 @@ class RulerViewModelTest {
     fun `calibrating with a card saves pixels per millimetre for this display`() = runTest(dispatcher) {
         val store = MemoryStore()
         val vm = viewModel(store)
-        vm.startCalibration(usablePx)
-        val draft = vm.state.value.calibration!!
-        // 100 mm 的直尺区放得下长边；横线先放在照系统值算的位置
-        assertEquals(CalibrationReference.CARD_LONG, draft.reference)
-        assertEquals(85.6f * 16f, draft.linePx, 1e-2f)
-
-        vm.nudgeCalibrationLine(+34, usablePx)
+        // 没开始校准时拖不动
+        vm.setDraft(17f)
+        assertNull(vm.state.value.draftPxPerMm)
+        vm.startCalibration()
+        // 卡片框先按系统值画
+        assertEquals(16f, vm.state.value.draftPxPerMm!!, 1e-5f)
+        vm.setDraft(16.4f)
+        assertTrue(store.saved.isEmpty())
         vm.saveCalibration()
-        val expected = (85.6f * 16f + 34f) / 85.6f
-        assertNull(vm.state.value.calibration)
-        assertEquals(expected, store.saved["1080x2400"]!!, 1e-4f)
+        assertNull(vm.state.value.draftPxPerMm)
+        assertEquals(16.4f, store.saved["1080x2400"]!!, 1e-5f)
         assertEquals(ScaleSource.CALIBRATED, vm.state.value.scale!!.source)
-        assertEquals(expected, vm.state.value.scale!!.pxPerMm, 1e-4f)
+        assertEquals(16.4f, vm.state.value.scale!!.pxPerMm, 1e-5f)
     }
 
     @Test
-    fun `an implausible calibration is not saved`() = runTest(dispatcher) {
+    fun `whatever is dragged can be saved`() = runTest(dispatcher) {
+        for (px in listOf(0f, 500f)) {
+            val vm = viewModel(MemoryStore())
+            vm.startCalibration()
+            vm.setDraft(px)
+            vm.saveCalibration()
+            assertEquals("$px", ScaleSource.CALIBRATED, vm.state.value.scale!!.source)
+        }
+    }
+
+    @Test
+    fun `cancelling keeps the old scale`() = runTest(dispatcher) {
         val store = MemoryStore()
         val vm = viewModel(store)
-        vm.startCalibration(usablePx)
-        vm.setCalibrationLine(200f)
-        vm.saveCalibration()
-        val draft = vm.state.value.calibration
-        assertNotNull(draft)
-        assertTrue(draft!!.rejected)
-        assertTrue(store.saved.isEmpty())
-        // 一动横线提示就消失
-        vm.nudgeCalibrationLine(1, usablePx)
-        assertFalse(vm.state.value.calibration!!.rejected)
-    }
-
-    @Test
-    fun `custom length keeps the ratio already lined up`() = runTest(dispatcher) {
-        val vm = viewModel(MemoryStore())
-        vm.startCalibration(usablePx)
-        vm.selectReference(CalibrationReference.CUSTOM, usablePx)
-        val before = vm.state.value.calibration!!
-        assertEquals(50f, before.customMm, 0f)
-        assertEquals(800f, before.linePx, 1e-3f)
-        vm.stepCustomLength(+2, usablePx)
-        val after = vm.state.value.calibration!!
-        assertEquals(51f, after.customMm, 0f)
-        assertEquals(before.pxPerMm, after.pxPerMm, 1e-4f)
-    }
-
-    @Test
-    fun `small screens default to a reference that fits`() = runTest(dispatcher) {
-        val vm = viewModel(MemoryStore())
-        vm.startCalibration(1000f)
-        assertEquals(CalibrationReference.CARD_SHORT, vm.state.value.calibration!!.reference)
+        vm.startCalibration()
+        vm.setDraft(18f)
         vm.cancelCalibration()
-        vm.startCalibration(600f)
-        val draft = vm.state.value.calibration!!
-        assertEquals(CalibrationReference.CUSTOM, draft.reference)
-        // 600 像素约 37.5 mm，留余量后取整厘米
-        assertEquals(30f, draft.customMm, 0f)
+        assertNull(vm.state.value.draftPxPerMm)
+        assertTrue(store.saved.isEmpty())
+        assertEquals(16f, vm.state.value.scale!!.pxPerMm, 1e-5f)
     }
 
     @Test
@@ -147,21 +124,32 @@ class RulerViewModelTest {
     }
 
     @Test
-    fun `the cursor stays put while locked or calibrating`() = runTest(dispatcher) {
+    fun `the two lines never cross`() = runTest(dispatcher) {
         val vm = viewModel(MemoryStore())
-        vm.setCursor(72.5f)
-        assertEquals(72.5f, vm.state.value.cursorMm, 0f)
-        vm.toggleLock()
-        vm.setCursor(10f)
-        assertEquals(72.5f, vm.state.value.cursorMm, 0f)
-        vm.toggleLock()
-        vm.setCursor(-5f)
-        assertEquals(0f, vm.state.value.cursorMm, 0f)
-        vm.startCalibration(usablePx)
-        vm.setCursor(30f)
-        assertEquals(0f, vm.state.value.cursorMm, 0f)
-        // 开始校准会解锁；校准时不能锁
-        vm.toggleLock()
-        assertFalse(vm.state.value.locked)
+        vm.moveEdge(RulerEdge.BOTTOM, 90f)
+        vm.moveEdge(RulerEdge.TOP, 12f)
+        assertEquals(78f, vm.state.value.lengthMm, 0f)
+        vm.moveEdge(RulerEdge.TOP, 95f)
+        assertEquals(90f, vm.state.value.topMm, 0f)
+        assertEquals(0f, vm.state.value.lengthMm, 0f)
+        vm.moveEdge(RulerEdge.TOP, -5f)
+        assertEquals(0f, vm.state.value.topMm, 0f)
+        vm.moveEdge(RulerEdge.TOP, 30f)
+        vm.moveEdge(RulerEdge.BOTTOM, 10f)
+        assertEquals(30f, vm.state.value.bottomMm, 0f)
+        vm.moveEdge(RulerEdge.BOTTOM, Float.NaN)
+        assertEquals(30f, vm.state.value.bottomMm, 0f)
+    }
+
+    @Test
+    fun `length and circle keep their own readings`() = runTest(dispatcher) {
+        val vm = viewModel(MemoryStore())
+        vm.selectMode(RulerMode.CIRCLE)
+        vm.setCircle(25f)
+        assertEquals(50f, vm.state.value.lengthMm, 0f)
+        vm.selectMode(RulerMode.LENGTH)
+        assertEquals(25f, vm.state.value.circleMm, 0f)
+        vm.setCircle(0f)
+        assertEquals(RulerMath.MIN_CIRCLE_MM, vm.state.value.circleMm, 0f)
     }
 }
