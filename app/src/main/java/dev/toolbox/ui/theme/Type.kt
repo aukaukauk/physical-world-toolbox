@@ -90,7 +90,7 @@ class ToolboxTypography internal constructor(
     val readingPanelCompact: TextStyle,
     /** 76 / 700。表盘中心的读数（指南针）。 */
     val readingDial: TextStyle,
-    /** 72 / 700，行高 1.05。放在分类色主读数区里的步进器读数（频闪灯的频率）。 */
+    /** 72 / 700，行高 1.05。放在分类色主读数区里的步进器读数（节拍器的速度）。 */
     val readingStepperLarge: TextStyle,
     /** 64 / 700。较小的主读数（数据源详情页）。 */
     val readingLarge: TextStyle,

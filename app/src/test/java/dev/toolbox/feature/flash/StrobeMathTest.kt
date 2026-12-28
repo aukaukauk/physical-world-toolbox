@@ -1,4 +1,4 @@
-package dev.toolbox.feature.strobe
+package dev.toolbox.feature.flash
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -11,39 +11,13 @@ import kotlin.random.Random
 class StrobeMathTest {
 
     @Test
-    fun stepsOnTenthGridAndClamps() {
-        assertEquals(12.1, StrobeMath.step(12.0, up = true), 1e-9)
-        assertEquals(11.9, StrobeMath.step(12.0, up = false), 1e-9)
-        // 从转速换算来的值先对齐到格点
-        assertEquals(24.2, StrobeMath.step(24.17, up = true), 1e-9)
-        assertEquals(24.1, StrobeMath.step(24.17, up = false), 1e-9)
-        assertEquals(StrobeMath.MIN_HZ, StrobeMath.step(0.5, up = false), 1e-9)
-        assertEquals(StrobeMath.MAX_HZ, StrobeMath.step(60.0, up = true), 1e-9)
-        // 连续走 100 步不累积误差
-        var hz = 0.5
-        repeat(100) { hz = StrobeMath.step(hz, up = true) }
-        assertEquals(10.5, hz, 1e-9)
-        assertEquals("10.5", StrobeMath.format(hz))
-    }
-
-    @Test
-    fun formatsHzAndPeriod() {
-        assertEquals("12.0", StrobeMath.format(12.0))
-        assertEquals("24.17", StrobeMath.format(24.1666))
-        assertEquals("83 ms", StrobeMath.formatPeriod(12.0))
-        assertEquals("17 ms", StrobeMath.formatPeriod(60.0))
-        assertEquals("2.00 s", StrobeMath.formatPeriod(0.5))
-    }
-
-    @Test
-    fun convertsRpm() {
+    fun snapsFormatsAndConverts() {
+        assertEquals(12.3, StrobeMath.snap(12.3456), 1e-9)
+        assertEquals("12.0", StrobeMath.format(StrobeMath.snap(12.04)))
+        // 从转速换算来的值不在格点上，写两位
+        assertEquals("24.17", StrobeMath.format(1450 / 60.0))
         assertEquals(720, StrobeMath.rpm(12.0))
-        assertEquals(24.1667, StrobeMath.fromRpm(1450.0)!!, 1e-4)
-        // 超出范围夹到 0.5–60 Hz
-        assertEquals(60.0, StrobeMath.fromRpm(10_000.0)!!, 1e-9)
-        assertEquals(0.5, StrobeMath.fromRpm(10.0)!!, 1e-9)
-        assertNull(StrobeMath.fromRpm(0.0))
-        assertNull(StrobeMath.fromRpm(Double.NaN))
+        assertEquals(1450, StrobeMath.rpm(1450 / 60.0))
     }
 
     @Test
@@ -64,33 +38,16 @@ class StrobeMathTest {
     }
 
     @Test
-    fun flashCapFollowsTheDutyCycle() {
-        val sevenMs = List(16) { 7_000_000L }
-        // 50%：周期 ≥ 4 × 耗时，35.7 Hz 夹到 15
-        assertEquals(15.0, StrobeMath.flashCap(sevenMs, duty = 0.5)!!, 1e-9)
-        // 25%：亮 0.25 × 周期 ≥ 14 ms → 17.9 Hz，夹到 15
-        assertEquals(15.0, StrobeMath.flashCap(sevenMs, duty = 0.25)!!, 1e-9)
-        // 10%：亮 0.1 × 周期 ≥ 14 ms → 7.1 Hz。12 Hz 时亮灯只有 8.3 ms，比两次开关的耗时还短
-        assertEquals(7.1, StrobeMath.flashCap(sevenMs, duty = 0.1)!!, 1e-9)
-        // 亮灯时间在上限处至少是耗时的 2 倍
-        val cap = StrobeMath.flashCap(sevenMs, duty = 0.1)!!
-        assertTrue(0.1 / cap * 1e9 >= 2 * 7_000_000L)
-    }
-
-    @Test
-    fun screenFramesAndDuty() {
+    fun screenFrames() {
         assertEquals(30.0, StrobeMath.screenCap(60.0), 1e-9)
         assertEquals(60.0, StrobeMath.screenCap(120.0), 1e-9)
         assertEquals(45.0, StrobeMath.screenCap(90.0), 1e-9)
-        // 12 Hz @ 60 Hz：每周期 5 帧，50% → 3 帧（四舍五入），实际 60%
-        assertEquals(3, StrobeMath.screenOnFrames(12.0, 0.5, 60.0))
-        assertEquals(0.6, StrobeMath.screenDuty(12.0, 0.5, 60.0), 1e-9)
-        // 占空比很小也至少亮 1 帧
-        assertEquals(1, StrobeMath.screenOnFrames(12.0, 0.1, 60.0))
+        // 12 Hz @ 60 Hz：每周期 5 帧，一半 → 3 帧（四舍五入）
+        assertEquals(3, StrobeMath.screenOnFrames(12.0, 60.0))
         // 30 Hz @ 60 Hz：每周期 2 帧，最多亮 1 帧，留 1 帧暗
-        assertEquals(1, StrobeMath.screenOnFrames(30.0, 0.5, 60.0))
-        // 1 Hz @ 120 Hz，50%：60 帧
-        assertEquals(60, StrobeMath.screenOnFrames(1.0, 0.5, 120.0))
+        assertEquals(1, StrobeMath.screenOnFrames(30.0, 60.0))
+        // 1 Hz @ 120 Hz：60 帧
+        assertEquals(60, StrobeMath.screenOnFrames(1.0, 120.0))
     }
 
     /** 模拟垂直同步：第 i 帧在 i / 刷新率 秒。可以随机丢帧。 */
@@ -105,7 +62,7 @@ class StrobeMathTest {
     @Test
     fun screenClockDoesNotDriftOverAnHour() {
         val hz = 12.5
-        val clock = ScreenStrobeClock(hz, StrobeMath.screenOnFrames(hz, 0.5, 60.0))
+        val clock = ScreenStrobeClock(hz) { StrobeMath.screenOnFrames(hz, 60.0) }
         var lastStart = 0L
         var previous = false
         for (t in frames(60.0, 3600.0)) {
@@ -122,7 +79,7 @@ class StrobeMathTest {
     @Test
     fun screenClockKeepsAverageRateWithUnevenFramesPerPeriod() {
         // 7 Hz @ 60 Hz：每周期 8.57 帧，间隔在 8、9 帧之间交替，平均正好 7 Hz
-        val clock = ScreenStrobeClock(7.0, StrobeMath.screenOnFrames(7.0, 0.25, 60.0))
+        val clock = ScreenStrobeClock(7.0) { StrobeMath.screenOnFrames(7.0, 60.0) }
         val starts = mutableListOf<Long>()
         var previous = false
         for (t in frames(60.0, 60.0)) {
@@ -138,7 +95,7 @@ class StrobeMathTest {
     @Test
     fun screenClockSurvivesDroppedFrames() {
         val hz = 5.0
-        val clock = ScreenStrobeClock(hz, StrobeMath.screenOnFrames(hz, 0.5, 60.0))
+        val clock = ScreenStrobeClock(hz) { StrobeMath.screenOnFrames(hz, 60.0) }
         var maxLate = 0.0
         var previous = false
         var n = 0L
@@ -161,24 +118,10 @@ class StrobeMathTest {
     @Test
     fun screenClockNeverStaysLitAboveHalfRefresh() {
         // 60 Hz @ 60 Hz：屏幕做不到，至少不能变成常亮；结果是隔一帧亮一次
-        val clock = ScreenStrobeClock(60.0, StrobeMath.screenOnFrames(60.0, 0.5, 60.0))
+        val clock = ScreenStrobeClock(60.0) { StrobeMath.screenOnFrames(60.0, 60.0) }
         val states = frames(60.0, 10.0).map { clock.isOn(it) }.toList()
         assertFalse(states.zipWithNext().any { (a, b) -> a && b })
         assertEquals(300L, clock.flashes)
         assertTrue(abs(states.count { it } - 300) <= 1)
-    }
-
-    @Test
-    fun uiStateLimitsFlashButNotScreen() {
-        val flash = StrobeUiState(hz = 15.0)
-        assertFalse(flash.canIncrease)
-        assertEquals(15.0, flash.capHz, 1e-9)
-        val measured = StrobeUiState(hz = 10.0, flashCapHz = 10.0)
-        assertFalse(measured.canIncrease)
-        val screen = StrobeUiState(source = StrobeSource.SCREEN, hz = 45.0, refreshHz = 60.0)
-        assertTrue(screen.canIncrease)
-        assertTrue(screen.screenUneven)
-        assertFalse(StrobeUiState(source = StrobeSource.SCREEN, hz = 45.0, refreshHz = 120.0).screenUneven)
-        assertEquals(0.6, StrobeUiState(source = StrobeSource.SCREEN, hz = 12.0, refreshHz = 60.0).effectiveDuty, 1e-9)
     }
 }

@@ -42,6 +42,7 @@ import dev.toolbox.feature.datasource.DataSourceRoute
 import dev.toolbox.feature.dice.DiceRoute
 import dev.toolbox.feature.dtmf.DtmfRoute
 import dev.toolbox.feature.dualfreq.DualFreqRoute
+import dev.toolbox.feature.flash.FlashRoute
 import dev.toolbox.feature.flicker.FlickerRoute
 import dev.toolbox.feature.gmeter.GMeterRoute
 import dev.toolbox.feature.gnsstime.GnssTimeRoute
@@ -77,10 +78,8 @@ import dev.toolbox.feature.sound.SoundLevelRoute
 import dev.toolbox.feature.spectrum.SpectrumRoute
 import dev.toolbox.feature.speed.SpeedometerRoute
 import dev.toolbox.feature.steps.PedometerRoute
-import dev.toolbox.feature.strobe.StrobeRoute
 import dev.toolbox.feature.textboard.TextBoardRoute
 import dev.toolbox.feature.tonegen.ToneGenRoute
-import dev.toolbox.feature.torch.TorchRoute
 import dev.toolbox.feature.trackers.TrackersRoute
 import dev.toolbox.feature.usb.UsbRoute
 import dev.toolbox.feature.vibration.VibrationRoute
@@ -180,9 +179,8 @@ private fun ToolboxNavGraph(navController: NavHostController, spec: PageTransiti
         composable(Routes.COLOR_TEMP) { entry -> ColorTempRoute(nav = rememberNavigator(navController, entry)) }
         composable(Routes.FLICKER) { entry -> FlickerRoute(nav = rememberNavigator(navController, entry)) }
         composable(Routes.LASER_DISTANCE) { entry -> LaserDistanceRoute(nav = rememberNavigator(navController, entry)) }
-        composable(Routes.TORCH) { entry -> TorchRoute(nav = rememberNavigator(navController, entry)) }
+        composable(Routes.FLASH) { entry -> FlashRoute(nav = rememberNavigator(navController, entry)) }
         composable(Routes.COLOR_GEN) { entry -> ColorGenRoute(nav = rememberNavigator(navController, entry)) }
-        composable(Routes.STROBE) { entry -> StrobeRoute(nav = rememberNavigator(navController, entry)) }
         composable(Routes.BARCODE) { entry -> BarcodeRoute(nav = rememberNavigator(navController, entry)) }
         composable(Routes.QR_TRANSFER) { entry -> QrTransferRoute(nav = rememberNavigator(navController, entry)) }
         composable(Routes.TEXT_BOARD) { entry -> TextBoardRoute(nav = rememberNavigator(navController, entry)) }

@@ -11,7 +11,7 @@ enum class HapticKind(val minIntervalNanos: Long = 0L) {
     /** 选中项变了：分段切换、选项组、色块、底部页签。点已选中的不出。 */
     SELECTION,
 
-    /** 开关打开了：手电亮、频闪开始、开始发声。 */
+    /** 开关打开了：闪光开始、开始发声。 */
     TOGGLE_ON,
 
     /** 开关关上了。 */
