@@ -4,6 +4,9 @@ import EntropyFusion.Main
 
 #print axioms EntropyFusion.card_toeplitz_collision
 #print axioms EntropyFusion.leftover_hash
-#print axioms EntropyFusion.steer_bound
-#print axioms EntropyFusion.guess_bound
+#print axioms EntropyFusion.alive_of_two
+#print axioms EntropyFusion.guessProb_of_independent
+#print axioms EntropyFusion.few_bad_seeds
+#print axioms EntropyFusion.public_seed
+#print axioms EntropyFusion.public_seed_guess
 #print axioms EntropyFusion.steer_bound_of_system_random
