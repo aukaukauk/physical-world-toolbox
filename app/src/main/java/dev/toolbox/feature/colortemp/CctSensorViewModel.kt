@@ -2,6 +2,7 @@ package dev.toolbox.feature.colortemp
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import dev.toolbox.core.SCREEN_STOP_TIMEOUT_MILLIS
 import dev.toolbox.core.catalog.ToolId
 import dev.toolbox.core.measure.OneEuroState
 import dev.toolbox.core.measure.Smoothing
@@ -18,7 +19,6 @@ import dev.toolbox.core.source.SmoothedFrame
 import dev.toolbox.core.source.oneEuro
 import dev.toolbox.core.source.smoothPerFrame
 import dev.toolbox.core.stateInScreen
-import dev.toolbox.core.SCREEN_STOP_TIMEOUT_MILLIS
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
@@ -27,6 +27,7 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.mapNotNull
@@ -78,9 +79,11 @@ internal class CctSensorReader {
  * 用后置色温传感器的色温计：不开摄像头，不要权限。没有这颗传感器的手机走 [ColorTempViewModel]。
  *
  * @param sensor 后置色温传感器；本机没有时为 null（这时页面不用它）。
+ * @param frontLight 正面的光线传感器，只用来显示正面的照度。
  */
 class CctSensorViewModel(
     private val sensor: SensorSource?,
+    private val frontLight: SensorSource?,
     records: () -> RecordStore,
     appScope: CoroutineScope,
 ) : ViewModel() {
@@ -133,25 +136,28 @@ class CctSensorViewModel(
         combine(
             // 照度和色温都是从小到大跨度很大的量，按比例滤，用同一组参数
             samples.smoothed { it.lux },
+            (frontLight?.readings ?: emptyFlow()).smoothed { r -> r.x.takeIf { it.isFinite() } },
             samples.smoothed { it.usableKelvin },
             samples.map<CctSample, CctSample?> { it }.onStart { emit(null) }
                 .map { it?.dark to (it?.usableKelvin != null) }
                 .distinctUntilChanged(),
             trouble,
-        ) { lux, kelvin, (dark, usable), t ->
+        ) { lux, front, kelvin, (dark, usable), t ->
             val k = kelvin?.toDouble().takeIf { usable }
             ColorTempUiState(
                 kelvin = k,
                 lux = lux.takeIf { t == null },
+                frontLux = front,
+                hasFrontLux = frontLight != null,
                 method = CctMethod.SENSOR,
                 hint = if (dark == true) ColorTempHint.DARK else null,
                 trouble = t,
             )
-        }.stateInScreen(viewModelScope, ColorTempUiState(method = CctMethod.SENSOR))
+        }.stateInScreen(viewModelScope, ColorTempUiState(method = CctMethod.SENSOR, hasFrontLux = frontLight != null))
     }
 
     /** 平滑后的值，每秒最多刷新 60 次；[select] 给 null 的读数不进滤波器。一开始还没有时先给 null。 */
-    private fun Flow<CctSample>.smoothed(select: (CctSample) -> Float?): Flow<Float?> =
+    private fun <T> Flow<T>.smoothed(select: (T) -> Float?): Flow<Float?> =
         smoothPerFrame(oneEuro(Smoothing.LUX, select))
             .map<SmoothedFrame<OneEuroState>, Float?> { f -> f.state.at(f.nanos) }
             .flowOn(Dispatchers.Default)

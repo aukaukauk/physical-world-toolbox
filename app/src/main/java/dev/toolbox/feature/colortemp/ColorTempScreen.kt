@@ -21,12 +21,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.res.stringArrayResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -62,6 +62,9 @@ import dev.toolbox.ui.components.InfoSheetRow
 import dev.toolbox.ui.components.InstrumentPanel
 import dev.toolbox.ui.components.NumericText
 import dev.toolbox.ui.components.PanelSwap
+import dev.toolbox.ui.components.ReadingCard
+import dev.toolbox.ui.components.ReadingCardRow
+import dev.toolbox.ui.components.ReadingCardSize
 import dev.toolbox.ui.components.RecordingActionRow
 import dev.toolbox.ui.components.ReferenceScale
 import dev.toolbox.ui.components.ScaleMark
@@ -78,6 +81,7 @@ fun ColorTempRoute(nav: AppNavigator) {
     val vm = appViewModel { c ->
         CctSensorViewModel(
             sensor = c.hardware.backCct?.let { c.sources.sensor(it.key) },
+            frontLight = c.sources.sensor(DataSourceId.LIGHT),
             records = { c.records },
             appScope = c.appScope,
         )
@@ -222,12 +226,19 @@ fun ColorTempScreen(
                 }
             }
         }
+        if (state.hasFrontLux) {
+            val missing = stringResource(R.string.value_missing)
+            ReadingCardRow {
+                ReadingCard(stringResource(R.string.colortemp_lux_front), state.frontLux?.let(LightMath::formatLux) ?: missing, size = ReadingCardSize.Small)
+                ReadingCard(stringResource(R.string.colortemp_lux_back), state.lux?.let(LightMath::formatLux) ?: missing, size = ReadingCardSize.Small)
+            }
+        }
         SourceList(current = state.referenceIndex)
     }
 }
 
 /**
- * 常见光源：五档（和右上角「≈ 参照」同一套分档，[ColorTempMath.referenceIndex]），每档一个色块和典型色温，
+ * 常见光源：四档（分档见 [ColorTempMath.referenceIndex]），每档一个色块和典型色温，
  * 当前读数所在的那一档垫浅灰底。色块是黑体在这个色温下的颜色，不描边；接近白色的压暗一点（[swatchColor]），
  * 不然在白卡片上看不出来。
  */
@@ -316,31 +327,15 @@ private fun ReadingPanel(state: ColorTempUiState, opening: Boolean) {
     val missing = stringResource(R.string.value_missing)
     val references = stringArrayResource(R.array.colortemp_references)
     InstrumentPanel(containerColor = category.container, verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        // 数字上面一行，左边照度，右边「≈ 参照」；还没有时空着，但照样占一行，读数区高度不跳
-        val ref = state.referenceIndex?.let { references.getOrNull(it) }
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        // 下面没有前后照度两张卡时，照度写在数字上面；还没有时空着，但照样占一行，读数区高度不跳
+        if (!state.hasFrontLux) {
             val lux = state.lux?.let(LightMath::formatLux)
             val luxDescription = lux?.let { stringResource(R.string.colortemp_lux_description, it) }
             NumericText(
                 lux?.let { stringResource(R.string.colortemp_lux, it) }.orEmpty(),
                 style = typography.sectionLabel,
                 color = category.onContainerSecondary,
-                modifier = Modifier
-                    .alignByBaseline()
-                    .then(if (luxDescription != null) Modifier.semantics { contentDescription = luxDescription } else Modifier),
-            )
-            FadingText(
-                text = when {
-                    state.trouble != null -> stringResource(state.trouble.label)
-                    state.hint == ColorTempHint.DARK -> stringResource(R.string.colortemp_too_dark)
-                    else -> ref?.let { stringResource(R.string.colortemp_reference, it) }
-                },
-                style = typography.sectionLabel,
-                color = category.onContainerSecondary,
-                textAlign = TextAlign.End,
-                modifier = Modifier
-                    .weight(1f)
-                    .alignByBaseline(),
+                modifier = if (luxDescription != null) Modifier.semantics { contentDescription = luxDescription } else Modifier,
             )
         }
         val kelvin = state.shownKelvin
@@ -365,12 +360,26 @@ private fun ReadingPanel(state: ColorTempUiState, opening: Boolean) {
             else -> stringResource(R.string.colortemp_waiting)
         }
         val description = if (hint != null) stringResource(R.string.colortemp_reading_with_hint, reading, hint) else reading
-        HeroReading(
-            value = value,
-            unit = stringResource(R.string.colortemp_unit),
-            style = typography.readingPanel,
-            modifier = Modifier.semantics(mergeDescendants = true) { contentDescription = description },
-        )
+        // 知道为什么没有读数时，原因写在数字的位置上，不另占一行
+        val reason = when {
+            state.trouble != null -> stringResource(state.trouble.label)
+            state.hint == ColorTempHint.DARK -> stringResource(R.string.colortemp_too_dark)
+            else -> null
+        }
+        Box(
+            Modifier
+                .fillMaxWidth()
+                .clearAndSetSemantics { contentDescription = description },
+            contentAlignment = Alignment.CenterStart,
+        ) {
+            HeroReading(
+                value = value,
+                unit = stringResource(R.string.colortemp_unit),
+                style = typography.readingPanel,
+                modifier = Modifier.graphicsLayer { alpha = if (reason == null) 1f else 0f },
+            )
+            FadingText(text = reason, style = if (state.trouble != null) typography.bodyStrong else typography.pageTitle)
+        }
         ReferenceScale(
             position = { kelvin?.let(ColorTempMath::scalePosition) },
             marks = listOf(
@@ -412,17 +421,22 @@ private const val PREVIEW_PHONE = "spec:width=1120px,height=2436px,dpi=480"
 
 @Preview(name = "传感器 · 白天日光", device = PREVIEW_PHONE)
 @Composable
-private fun ColorTempSensorPreview() = ColorTempPreviewFrame(ColorTempUiState(kelvin = 5430.0, lux = 812f, method = CctMethod.SENSOR))
+private fun ColorTempSensorPreview() = ColorTempPreviewFrame(ColorTempUiState(kelvin = 5430.0, lux = 812f, frontLux = 96f, hasFrontLux = true, method = CctMethod.SENSOR))
+
+@Preview(name = "传感器 · 360 dp 大字", widthDp = 360, heightDp = 800, fontScale = 1.3f)
+@Composable
+private fun ColorTempSensorLargePreview() =
+    ColorTempPreviewFrame(ColorTempUiState(kelvin = 5430.0, lux = 12_800f, frontLux = 9_600f, hasFrontLux = true, method = CctMethod.SENSOR))
 
 @Preview(name = "传感器 · 太暗", device = PREVIEW_PHONE)
 @Composable
 private fun ColorTempDarkPreview() =
-    ColorTempPreviewFrame(ColorTempUiState(kelvin = 3457.0, lux = 2.1f, method = CctMethod.SENSOR, hint = ColorTempHint.DARK))
+    ColorTempPreviewFrame(ColorTempUiState(kelvin = 3457.0, lux = 2.1f, frontLux = 96f, hasFrontLux = true, method = CctMethod.SENSOR, hint = ColorTempHint.DARK))
 
 @Preview(name = "传感器 · 读不到", device = PREVIEW_PHONE)
 @Composable
 private fun ColorTempTroublePreview() =
-    ColorTempPreviewFrame(ColorTempUiState(method = CctMethod.SENSOR, trouble = SensorUnavailable.REGISTER_FAILED))
+    ColorTempPreviewFrame(ColorTempUiState(frontLux = 96f, hasFrontLux = true, method = CctMethod.SENSOR, trouble = SensorUnavailable.REGISTER_FAILED))
 
 @Preview(name = "白天日光", widthDp = 390, heightDp = 844)
 @Composable

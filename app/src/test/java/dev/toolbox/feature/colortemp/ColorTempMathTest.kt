@@ -137,11 +137,10 @@ class ColorTempMathTest {
     @Test
     fun formattingAndReferences() {
         assertEquals("5240", ColorTempMath.formatKelvin(5238.4))
-        assertEquals(0, ColorTempMath.referenceIndex(1900.0))
-        assertEquals(1, ColorTempMath.referenceIndex(2700.0))
-        assertEquals(2, ColorTempMath.referenceIndex(4000.0))
-        assertEquals(3, ColorTempMath.referenceIndex(5500.0))
-        assertEquals(4, ColorTempMath.referenceIndex(6500.0))
+        assertEquals(0, ColorTempMath.referenceIndex(2700.0))
+        assertEquals(1, ColorTempMath.referenceIndex(4000.0))
+        assertEquals(2, ColorTempMath.referenceIndex(5500.0))
+        assertEquals(3, ColorTempMath.referenceIndex(6500.0))
         assertEquals(0f, ColorTempMath.scalePosition(1500.0), 0f)
         assertEquals(0.4375f, ColorTempMath.scalePosition(5500.0), 1e-6f)
         assertEquals(1f, ColorTempMath.scalePosition(12000.0), 0f)
@@ -149,8 +148,8 @@ class ColorTempMathTest {
 
     @Test
     fun referenceKelvinFallsInItsOwnBand() {
-        // 常见光源列表的每一档典型值，按 referenceIndex 正好落在自己那一档（高亮和右上角「≈」对得上）
-        assertEquals(5, ColorTempMath.REFERENCE_KELVIN.size)
+        // 常见光源列表的每一档典型值，按 referenceIndex 正好落在自己那一档（高亮的正是它）
+        assertEquals(4, ColorTempMath.REFERENCE_KELVIN.size)
         ColorTempMath.REFERENCE_KELVIN.forEachIndexed { i, k -> assertEquals(i, ColorTempMath.referenceIndex(k)) }
     }
 
@@ -296,7 +295,7 @@ class ColorTempMathTest {
     fun uiStateFlags() {
         assertTrue(ColorTempUiState(kelvin = 1800.0).outOfRange)
         assertFalse(ColorTempUiState(kelvin = 5000.0).outOfRange)
-        assertEquals(3, ColorTempUiState(kelvin = 5240.0).referenceIndex)
+        assertEquals(2, ColorTempUiState(kelvin = 5240.0).referenceIndex)
         // 太暗时不写色温，也不说像哪种光；太亮时照写
         val dark = ColorTempUiState(kelvin = 5240.0, hint = ColorTempHint.DARK)
         assertNull(dark.shownKelvin)

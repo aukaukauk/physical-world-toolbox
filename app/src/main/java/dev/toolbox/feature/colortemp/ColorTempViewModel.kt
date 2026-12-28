@@ -58,6 +58,7 @@ enum class ColorTempHint { DARK, BRIGHT }
  * @property kelvin 相关色温；还没有结果时为 null。
  * @property lux 照度，和色温同屏显示：用色温传感器时是同一颗传感器量的，用相机时是光线传感器的；没有时为 null。
  * @property method 估计办法；相机还没打开时为 null。
+ * @property frontLux 正面光线传感器的照度，只有用色温传感器时才给；[hasFrontLux] 为真时页面把前后两面的照度并排写。
  * @property hint 太暗时不给色温（见 [shownKelvin]）。
  * @property trouble 色温传感器读不到数的原因；能读、或者用的是相机时为 null。
  * @property cameraOpen 相机开着（能开始录制的条件之一）。
@@ -68,6 +69,8 @@ enum class ColorTempHint { DARK, BRIGHT }
 data class ColorTempUiState(
     val kelvin: Double? = null,
     val lux: Float? = null,
+    val frontLux: Float? = null,
+    val hasFrontLux: Boolean = false,
     val method: CctMethod? = null,
     val hint: ColorTempHint? = null,
     val trouble: SensorUnavailable? = null,
