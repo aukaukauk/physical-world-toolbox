@@ -69,7 +69,10 @@ class SourceGaugeTest {
         assertTrue(glide.step(mapOf("a" to floatArrayOf(10f)), 0.016f))
         assertTrue(glide.at("a")!![0] in 0.1f..9.9f)
         var frames = 0
-        while (glide.step(mapOf("a" to floatArrayOf(10f)), 0.016f)) assertTrue(++frames < 300)
+        while (glide.step(mapOf("a" to floatArrayOf(10f)), 0.016f)) {
+            glide.at("a")
+            assertTrue(++frames < 300)
+        }
         assertEquals(10f, glide.at("a")!![0], 0.05f)
         assertFalse(glide.step(mapOf("a" to floatArrayOf(10f)), 0.016f))
         // 读数没了就去掉；数组长度变了直接换
@@ -122,6 +125,9 @@ class SourceGaugeTest {
     fun `a gauge stays put while the noise does not show and follows once it does`() {
         val glide = GaugeGlide(mapOf("a" to SourceGauge.ACCELERATION))
         val first = floatArrayOf(0.02f, 0.05f, 9.80f)
+
+        /** 走一步，再像屏幕上那样画一次。 */
+        fun frame(target: FloatArray) = glide.step(mapOf("a" to target), 0.016f).also { glide.at("a") }
         assertTrue(glide.step(mapOf("a" to first), 0f))
         // 末几位在晃：不用要下一帧，画着的还是原来的样子
         assertFalse(glide.step(mapOf("a" to floatArrayOf(0.03f, 0.04f, 9.81f)), 0f))
@@ -130,15 +136,67 @@ class SourceGaugeTest {
         var x = first[0]
         val drawn = (0 until 40).count {
             x += 0.005f
-            glide.step(mapOf("a" to floatArrayOf(x, 0.05f, 9.80f)), 0.016f)
+            frame(floatArrayOf(x, 0.05f, 9.80f))
         }
         assertTrue(drawn > 0)
         // 真的动了：一帧一帧走过去，走到看不出差别就歇
         val target = floatArrayOf(4f, 3f, 8f)
         var frames = 0
-        while (glide.step(mapOf("a" to target), 0.016f)) assertTrue(++frames < 100)
+        while (frame(target)) assertTrue(++frames < 100)
         assertTrue(frames > 5)
         assertTrue(GaugeMath.looksSame(SourceGauge.ACCELERATION, glide.at("a"), target, 42f))
+    }
+
+    @Test
+    fun `slow gliding skips frames and never steps more than half a pixel`() {
+        val gauges = mapOf("a" to SourceGauge.PRESSURE)
+        fun pixels(a: FloatArray, b: FloatArray) = GaugeMath.pixels(SourceGauge.PRESSURE, a, b, 42f)
+
+        /** 从 [from] 走到 [to]，每步按 [GaugeGlide.pauseNanos] 隔几个 90 Hz 的帧；返回每步隔了几帧、挪了几个像素。 */
+        fun walk(from: Float, to: Float): List<Pair<Int, Float>> {
+            val glide = GaugeGlide(gauges)
+            glide.step(mapOf("a" to floatArrayOf(from)), 0f)
+            var drawn = glide.at("a")!!.copyOf()
+            val steps = ArrayList<Pair<Int, Float>>()
+            var frames = 1
+            while (glide.step(mapOf("a" to floatArrayOf(to)), frames / 90f)) {
+                val now = glide.at("a")!!.copyOf()
+                steps += frames to pixels(drawn, now)
+                drawn = now
+                // 隔不满一帧的下一帧就画；和 rememberGaugeGlide 一样提前 5 ms 醒
+                frames = kotlin.math.ceil((glide.pauseNanos() / 1e9 - 0.005) * 90).toInt().coerceAtLeast(1)
+                assertTrue(steps.size < 200)
+            }
+            return steps
+        }
+
+        // 噪声：一共只挪一个多像素，隔帧画，每步不到半个多一点像素
+        val noise = walk(1013.2f, 1013.5f)
+        assertTrue(noise.drop(1).all { it.first >= 2 })
+        assertTrue(noise.all { it.second <= 0.6f })
+        // 大动作：前面每一帧都画
+        val large = walk(960f, 1040f)
+        assertTrue(large.take(12).all { it.first == 1 })
+        assertTrue(large.last().first == 3)
+    }
+
+    @Test
+    fun `a gauge scrolled out of sight does not keep asking for frames`() {
+        val glide = GaugeGlide(mapOf("a" to SourceGauge.LIGHT, "b" to SourceGauge.LIGHT))
+        glide.step(mapOf("a" to floatArrayOf(10f), "b" to floatArrayOf(10f)), 0f)
+        glide.at("a")
+        glide.at("b")
+        val brighter = mapOf("a" to floatArrayOf(10f), "b" to floatArrayOf(5_000f))
+        // 只画 a：b 走几步没人画，就直接到位，不再要帧
+        var frames = 0
+        while (glide.step(brighter, 0.011f)) {
+            glide.at("a")
+            assertTrue(++frames < 8)
+        }
+        assertArrayEquals(floatArrayOf(5_000f), glide.at("b"), 0f)
+        // 回到屏幕上又照常一步一步走
+        assertTrue(glide.step(mapOf("a" to floatArrayOf(10f), "b" to floatArrayOf(20f)), 0.011f))
+        assertTrue(glide.at("b")!![0] in 21f..4_999f)
     }
 
     @Test

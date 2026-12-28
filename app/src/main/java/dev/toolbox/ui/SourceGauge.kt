@@ -47,9 +47,11 @@ import kotlin.math.atan2
 import kotlin.math.cos
 import kotlin.math.exp
 import kotlin.math.hypot
+import kotlin.math.ln
 import kotlin.math.log10
 import kotlin.math.sin
 import kotlin.math.sqrt
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
 
 /**
@@ -413,9 +415,11 @@ internal object GaugeMath {
         }
     }
 
+    /** 边长 [dp] 的仪表，读数从 [a] 变成 [b]，画面上挪了几个像素，见 [motion]。 */
+    fun pixels(gauge: SourceGauge, a: FloatArray?, b: FloatArray?, dp: Float): Float = motion(gauge, a, b) * dp / 48f * MOTION_PX_PER_DP
+
     /** 边长 [dp] 的仪表，读数从 [a] 变成 [b]，画出来看不看得出两样。 */
-    fun looksSame(gauge: SourceGauge, a: FloatArray?, b: FloatArray?, dp: Float): Boolean =
-        motion(gauge, a, b) * dp / 48f * MOTION_PX_PER_DP < VISIBLE_STEP_PIXELS
+    fun looksSame(gauge: SourceGauge, a: FloatArray?, b: FloatArray?, dp: Float): Boolean = pixels(gauge, a, b, dp) < VISIBLE_STEP_PIXELS
 
     private fun same(yes: Boolean) = if (yes) 0f else Float.POSITIVE_INFINITY
 
@@ -440,6 +444,7 @@ internal object GaugeMath {
  * 只在画面上往读数靠，不改读数本身，旁边的数字不经过这里。
  *
  * 各走各的：哪一格的图形动了只重画哪一格；离读数只差看不出来的一点就算走到了，手机放着不动时大多数格子不用画。
+ * 挪得慢的时候也不逐帧画，见 [pauseNanos]：放着不动的手机，读数的噪声也够让几格一直挪零点几个像素。
  *
  * @param gauges 各格画的是哪种仪表，看不看得出来按它算；不在里面的，读数差一点点也照样走。
  */
@@ -451,6 +456,10 @@ class GaugeGlide<K : Any> internal constructor(private val gauges: Map<K, Source
         var now = target.copyOf()
         var shown = target.copyOf()
         var frame by mutableIntStateOf(0)
+
+        /** 真的画出来的是第几次；一直落在 [frame] 后面说明这一格不在屏幕上。 */
+        var drawn = -1
+        var unseen = 0
     }
 
     private val spots = HashMap<K, Spot>()
@@ -458,11 +467,14 @@ class GaugeGlide<K : Any> internal constructor(private val gauges: Map<K, Source
     /** 有读数的格子多了、少了就加一：没有读数的格子靠它知道读数来了。 */
     private var members by mutableIntStateOf(0)
 
+    /** 走完最近这一步，剩下的路里最长的一条还有几个像素。 */
+    private var farthest = 0f
+
     /** [key] 这一帧画在哪；还没有时为 null。在绘制阶段调。 */
     fun at(key: K): FloatArray? {
         members
         val spot = spots[key] ?: return null
-        spot.frame
+        spot.drawn = spot.frame
         return spot.shown
     }
 
@@ -474,6 +486,7 @@ class GaugeGlide<K : Any> internal constructor(private val gauges: Map<K, Source
     internal fun step(targets: Map<K, FloatArray>, seconds: Float): Boolean {
         var joined = spots.keys.retainAll(targets.keys)
         var moved = false
+        farthest = 0f
         val k = 1f - exp(-seconds / TIME_CONSTANT_SECONDS)
         for ((key, target) in targets) {
             val spot = spots[key]
@@ -482,16 +495,22 @@ class GaugeGlide<K : Any> internal constructor(private val gauges: Map<K, Source
                 joined = true
                 continue
             }
-            if (spot.now.size != target.size) {
-                spot.now = target.copyOf()
-                spot.shown = target.copyOf()
-            } else if (looksSame(key, spot.shown, target)) {
+            spot.unseen = if (spot.drawn == spot.frame) 0 else spot.unseen + 1
+            val gap = if (spot.now.size == target.size) pixels(key, spot.shown, target) else Float.POSITIVE_INFINITY
+            if (gap < VISIBLE_STEP_PIXELS) {
                 // 画出来没有区别：位置跟过去，不重画。比的是画着的样子，一点点挪远了还是会画
                 target.copyInto(spot.now)
                 continue
+            }
+            if (spot.now.size != target.size || spot.unseen > OFF_SCREEN_STEPS) {
+                spot.now = target.copyOf()
+                spot.shown = target.copyOf()
+                // 滚到屏幕外的直接到位，不为它要下一帧；滚回来时画的就是最新的样子
+                if (spot.unseen > OFF_SCREEN_STEPS) continue
             } else {
                 glide(spot.now, target, k)
                 spot.now.copyInto(spot.shown)
+                farthest = maxOf(farthest, gap * (1f - k))
             }
             spot.frame++
             moved = true
@@ -500,9 +519,18 @@ class GaugeGlide<K : Any> internal constructor(private val gauges: Map<K, Source
         return moved || joined
     }
 
-    private fun looksSame(key: K, shown: FloatArray, target: FloatArray): Boolean {
-        val gauge = gauges[key] ?: return shown.contentEquals(target)
-        return GaugeMath.looksSame(gauge, shown, target, LIST_DP)
+    /**
+     * 走完一步以后隔多久再走下一步。挪得快时是 0，每一帧都画；剩的路短时隔到一步还能挪 [STEP_PIXELS] 为止，
+     * 中间那些帧画了也看不出来。最多隔 [LONGEST_PAUSE_SECONDS]。
+     */
+    internal fun pauseNanos(): Long {
+        val seconds = if (farthest <= STEP_PIXELS) LONGEST_PAUSE_SECONDS else -TIME_CONSTANT_SECONDS * ln(1f - STEP_PIXELS / farthest)
+        return (seconds.coerceAtMost(LONGEST_PAUSE_SECONDS) * 1e9f).toLong()
+    }
+
+    private fun pixels(key: K, shown: FloatArray, target: FloatArray): Float {
+        val gauge = gauges[key] ?: return if (shown.contentEquals(target)) 0f else Float.POSITIVE_INFINITY
+        return GaugeMath.pixels(gauge, shown, target, LIST_DP)
     }
 
     /** [now] 往 [target] 走 [k] 成。 */
@@ -527,8 +555,20 @@ class GaugeGlide<K : Any> internal constructor(private val gauges: Map<K, Source
 
         /** 列表里的小仪表多大。 */
         const val LIST_DP = 42f
+
+        /** 一步最多挪这么多像素，再大就要逐帧画。 */
+        const val STEP_PIXELS = 0.5f
+
+        /** 约 30 次/秒。 */
+        const val LONGEST_PAUSE_SECONDS = 0.030f
+
+        /** 连着这么多步都没画出来，就当它滚到屏幕外了。 */
+        const val OFF_SCREEN_STEPS = 4
     }
 }
+
+/** 比要画的那一帧早这么多醒来。 */
+private const val FRAME_LEAD_NANOS = 5_000_000L
 
 /**
  * 页面可见、[running] 时跟着读数走，走到了就停，等下一批读数；减少动态效果时一步到位。
@@ -552,13 +592,18 @@ fun <K : Any> rememberGaugeGlide(
                 snapshotFlow { current() }.collectLatest { targets ->
                     // 先走 0 秒，看看有没有哪一格要动：都停着时不用要下一帧
                     var moving = glide.step(targets, 0f)
+                    // 刚来读数时不歇：旁边的数字反正要画这一帧
+                    var pause = 0L
                     while (moving) {
+                        val rest = last + pause - FRAME_LEAD_NANOS - System.nanoTime()
+                        if (pause > 0 && rest > 0) delay(rest / 1_000_000)
                         moving = withFrameNanos { now ->
                             // 停过一阵以后从一帧的距离重新走起
                             val seconds = if (instant) Float.MAX_VALUE else ((now - last) / 1e9f).coerceAtMost(1f / 30)
                             last = now
                             glide.step(targets, seconds)
                         }
+                        pause = glide.pauseNanos()
                     }
                 }
             }
