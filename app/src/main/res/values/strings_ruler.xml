@@ -5,12 +5,9 @@
     <string name="ruler_info_title">说明卡</string>
     <string name="ruler_close_info">关闭说明卡</string>
 
-    <string name="ruler_mode_length">长度</string>
-    <string name="ruler_mode_circle">圆</string>
     <string name="ruler_unit_mm">mm</string>
     <string name="ruler_inches">%1$s\u00A0in</string>
     <string name="ruler_length_description">直尺，两条横线夹住要量的长度。上下拖动移动离手指近的那条</string>
-    <string name="ruler_circle_description">量直径，往外拖圆变大，往里拖变小</string>
     <string name="ruler_reading_state">%1$s 毫米，%2$s 英寸</string>
 
     <!-- 校准 -->
@@ -23,8 +20,8 @@
     <string name="ruler_reset_calibration">恢复系统值</string>
 
     <!-- 说明卡 -->
-    <string name="ruler_info_what">放在屏幕上或靠在屏幕边的小东西有多长，圆的东西直径是多少。</string>
-    <string name="ruler_info_range">长度最长约等于刻度的长度，多数手机 9–11\u00A0cm；圆的直径受屏幕宽度限制，约 6\u00A0cm。</string>
+    <string name="ruler_info_what">放在屏幕上或靠在屏幕边的小东西有多长。</string>
+    <string name="ruler_info_range">最长约等于刻度的长度，多数手机 9–11\u00A0cm。</string>
     <string name="ruler_info_error">校准后约 ±0.3\u00A0mm，主要看对得准不准。没校准时取决于系统报告的屏幕密度，有的手机差百分之几（10\u00A0cm 差几毫米）。身份证、公交卡和银行卡一样大，都能用来校准。</string>
     <string name="ruler_info_failure">屏幕边缘是曲面时，边上的刻度看不准；手机壳比屏幕高时，东西贴不到刻度；换了屏幕分辨率后要重新校准。</string>
 </resources>

@@ -13,7 +13,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxSize
@@ -28,7 +27,6 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -68,7 +66,6 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.toolbox.R
 import dev.toolbox.core.appViewModel
 import dev.toolbox.core.catalog.Category
-import dev.toolbox.core.catalog.ToolId
 import dev.toolbox.core.nav.AppNavigator
 import dev.toolbox.ui.color
 import dev.toolbox.ui.components.HeroReading
@@ -77,7 +74,6 @@ import dev.toolbox.ui.components.InfoSheetRow
 import dev.toolbox.ui.components.NumericText
 import dev.toolbox.ui.components.PrimaryActionButton
 import dev.toolbox.ui.components.SecondaryActionButton
-import dev.toolbox.ui.components.SegmentedToggle
 import dev.toolbox.ui.components.ToolActionRow
 import dev.toolbox.ui.components.ToolTopBar
 import dev.toolbox.ui.theme.ToolboxDimens
@@ -90,7 +86,7 @@ import kotlin.math.roundToInt
 @Composable
 fun RulerRoute(nav: AppNavigator) {
     val appContext = LocalContext.current.applicationContext
-    val vm = appViewModel { RulerViewModel(PreferencesRulerCalibrationStore(appContext), options = it.options.of(ToolId.RULER)) }
+    val vm = appViewModel { RulerViewModel(PreferencesRulerCalibrationStore(appContext)) }
     val state by vm.state.collectAsStateWithLifecycle()
     val display = rememberRulerDisplay()
     LaunchedEffect(vm, display) { vm.onDisplay(display) }
@@ -99,9 +95,7 @@ fun RulerRoute(nav: AppNavigator) {
     val actions = remember(vm, nav) {
         RulerActions(
             onBack = nav::back,
-            onSelectMode = vm::selectMode,
             onMoveEdge = vm::moveEdge,
-            onCircle = vm::setCircle,
             onStartCalibration = vm::startCalibration,
             onDraft = vm::setDraft,
             onSave = vm::saveCalibration,
@@ -115,9 +109,7 @@ fun RulerRoute(nav: AppNavigator) {
 /** 直尺页面的动作。 */
 class RulerActions(
     val onBack: () -> Unit,
-    val onSelectMode: (RulerMode) -> Unit,
     val onMoveEdge: (RulerEdge, mm: Float) -> Unit,
-    val onCircle: (mm: Float) -> Unit,
     val onStartCalibration: () -> Unit,
     val onDraft: (pxPerMm: Float) -> Unit,
     val onSave: () -> Unit,
@@ -147,9 +139,6 @@ private fun rememberRulerDisplay(): RulerDisplay {
     }
 }
 
-/** 整页尺子上画的是哪一种。 */
-private enum class RulerPane { LENGTH, CIRCLE, CARD }
-
 /**
  * 直尺页面（无状态）。
  *
@@ -163,11 +152,6 @@ fun RulerScreen(state: RulerUiState, actions: RulerActions, modifier: Modifier =
     val tint = Category.OTHER.color.container
     val motion = ToolboxTheme.motion
     val calibrating = state.draftPxPerMm != null
-    val pane = when {
-        calibrating -> RulerPane.CARD
-        state.mode == RulerMode.LENGTH -> RulerPane.LENGTH
-        else -> RulerPane.CIRCLE
-    }
     val sides = WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal)
     Box(modifier.fillMaxSize().background(tint)) {
         Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Vertical))) {
@@ -181,20 +165,16 @@ fun RulerScreen(state: RulerUiState, actions: RulerActions, modifier: Modifier =
                 onInfo = { showInfo = true },
                 infoContentDescription = stringResource(R.string.ruler_show_info),
             )
-            // 三种画法都没有自己的底色：旧的先淡出，新的再淡入，底下始终是整页的分类色
+            // 两种画法都没有自己的底色：旧的先淡出，新的再淡入，底下始终是整页的分类色
             AnimatedContent(
-                targetState = pane,
+                targetState = calibrating,
                 modifier = Modifier.fillMaxWidth().weight(1f),
                 transitionSpec = { motion.contentSwap() },
                 label = "ruler-pane",
             ) { shown ->
                 val leaving = transition.targetState == EnterExitState.PostExit
                 Box(if (leaving) Modifier.fillMaxSize().clearAndSetSemantics { } else Modifier.fillMaxSize()) {
-                    when (shown) {
-                        RulerPane.LENGTH -> LengthPane(state, actions.onMoveEdge)
-                        RulerPane.CIRCLE -> CirclePane(state, actions.onCircle)
-                        RulerPane.CARD -> CardPane(state.draftPxPerMm, actions.onDraft)
-                    }
+                    if (shown) CardPane(state.draftPxPerMm, actions.onDraft) else LengthPane(state, actions.onMoveEdge)
                 }
             }
             AnimatedContent(
@@ -203,7 +183,7 @@ fun RulerScreen(state: RulerUiState, actions: RulerActions, modifier: Modifier =
                 transitionSpec = { motion.contentSwap() },
                 label = "ruler-actions",
             ) { saving ->
-                if (saving) CalibrationActions(state.scale, actions) else MeasureActions(state, actions)
+                if (saving) CalibrationActions(state.scale, actions) else MeasureActions(state.scale != null, actions.onStartCalibration)
             }
         }
         InfoSheet(
@@ -223,15 +203,9 @@ fun RulerScreen(state: RulerUiState, actions: RulerActions, modifier: Modifier =
 }
 
 @Composable
-private fun MeasureActions(state: RulerUiState, actions: RulerActions) {
-    Row(horizontalArrangement = Arrangement.spacedBy(ToolboxDimens.GridGap), verticalAlignment = Alignment.CenterVertically) {
-        SegmentedToggle(
-            labels = listOf(stringResource(R.string.ruler_mode_length), stringResource(R.string.ruler_mode_circle)),
-            selectedIndex = state.mode.ordinal,
-            onSelect = { actions.onSelectMode(RulerMode.entries[it]) },
-            modifier = Modifier.weight(1f),
-        )
-        SecondaryActionButton(stringResource(R.string.ruler_calibrate), actions.onStartCalibration, enabled = state.scale != null)
+private fun MeasureActions(ready: Boolean, onStartCalibration: () -> Unit) {
+    Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+        SecondaryActionButton(stringResource(R.string.ruler_calibrate), onStartCalibration, enabled = ready)
     }
 }
 
@@ -380,73 +354,6 @@ private fun FollowingReadout(top: Float, bottom: Float, area: Float, content: @C
     ) { content() }
 }
 
-/** 量直径：读数在上面，下面一个圆，按住往外拖变大、往里拖变小。圆下边的把手只是告诉人能拖，按哪都行。 */
-@Composable
-private fun CirclePane(state: RulerUiState, onCircle: (Float) -> Unit) {
-    val colors = ToolboxTheme.colors
-    val density = LocalDensity.current
-    val pxPerMm = state.scale?.pxPerMm
-    Column(Modifier.fillMaxSize()) {
-        var maxMm by remember { mutableFloatStateOf(Float.POSITIVE_INFINITY) }
-        val shownMm = if (pxPerMm != null) min(state.circleMm, maxMm) else Float.NaN
-        Readout(
-            shownMm,
-            Modifier
-                .clearAndSetSemantics { }
-                .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))
-                .padding(start = CircleReadoutInset, top = ToolboxDimens.SectionGapCompact, end = ToolboxDimens.ScreenPadding),
-        )
-        BoxWithConstraints(Modifier.fillMaxWidth().weight(1f)) {
-            if (pxPerMm == null) return@BoxWithConstraints
-            val knobPx = with(density) { KnobRadius.toPx() }
-            val margin = with(density) { ToolboxDimens.ScreenPadding.toPx() }
-            val center = Offset(constraints.maxWidth / 2f, (constraints.maxHeight - knobPx) / 2f)
-            val largest = (min(center.x - margin, center.y) * 2f / pxPerMm).coerceAtLeast(RulerMath.MIN_CIRCLE_MM)
-            LaunchedEffect(largest) { maxMm = largest }
-            val diameter = min(state.circleMm, largest)
-            val latest by rememberUpdatedState(diameter)
-            val resize by rememberUpdatedState(onCircle)
-            val description = stringResource(R.string.ruler_circle_description)
-            val stateText = readingDescription(diameter)
-            Canvas(
-                Modifier
-                    .fillMaxSize()
-                    .clearAndSetSemantics {
-                        contentDescription = description
-                        stateDescription = stateText
-                        progressBarRangeInfo = ProgressBarRangeInfo(diameter, RulerMath.MIN_CIRCLE_MM..largest)
-                        setProgress { v ->
-                            resize(v.coerceIn(RulerMath.MIN_CIRCLE_MM, largest))
-                            true
-                        }
-                    }
-                    .pointerInput(pxPerMm, center, largest) {
-                        awaitEachGesture {
-                            val down = awaitFirstDown()
-                            down.consume()
-                            val start = latest
-                            val from = (down.position - center).getDistance()
-                            drag(down.id) { change ->
-                                val moved = (change.position - center).getDistance() - from
-                                resize((start + moved * 2f / pxPerMm).coerceIn(RulerMath.MIN_CIRCLE_MM, largest))
-                                change.consume()
-                            }
-                        }
-                    },
-            ) {
-                val radius = diameter * pxPerMm / 2f
-                val line = LineWidth.toPx()
-                val guide = 1.5.dp.toPx()
-                drawCircle(Glass, radius, center)
-                drawLine(colors.guide, Offset(center.x - radius, center.y), Offset(center.x + radius, center.y), guide)
-                drawLine(colors.guide, Offset(center.x, center.y - radius), Offset(center.x, center.y + radius), guide)
-                drawCircle(colors.ink, radius, center, style = Stroke(line))
-                drawCircle(colors.ink, KnobRadius.toPx(), Offset(center.x, center.y + radius))
-            }
-        }
-    }
-}
-
 /**
  * 校准：画一张和银行卡同比例的卡片框，把真卡放上去，上下拖到一样大，就知道每毫米多少像素。
  * 长边放不下的小屏幕上，框的下边在屏幕外，对左右两条边就行。
@@ -564,7 +471,7 @@ private fun tickAlpha(level: TickLevel): Float = when (level) {
     else -> 0.5f
 }
 
-/** 夹住的那一段、圆和卡片框里垫的半透明白。 */
+/** 夹住的那一段和卡片框里垫的半透明白。 */
 private val Glass = Color.White.copy(alpha = 0.38f)
 
 /** 零刻度离直尺区顶边：给「0」留半个字高。 */
@@ -590,11 +497,6 @@ private val ReadoutInset = 84.dp
 private val ReadoutEnd = 60.dp
 private val ReadoutGap = 16.dp
 
-private val CircleReadoutInset = 24.dp
-
-/** 圆下边的把手，直径 26。 */
-private val KnobRadius = 13.dp
-
 private val CardTextInset = 72.dp
 
 // ── 预览 ──
@@ -604,7 +506,7 @@ private val previewScale = RulerScale(pxPerMm = 420f / RulerMath.MM_PER_INCH, so
 @Composable
 private fun RulerPreviewFrame(state: RulerUiState) {
     ToolboxTheme(reducedMotion = true) {
-        RulerScreen(state, RulerActions({}, {}, { _, _ -> }, {}, {}, {}, {}, {}, {}))
+        RulerScreen(state, RulerActions({}, { _, _ -> }, {}, {}, {}, {}, {}))
     }
 }
 
@@ -619,14 +521,6 @@ private fun RulerLongestPreview() = RulerPreviewFrame(RulerUiState(topMm = 0f, b
 @Preview(name = "长度 · 很短，读数在外面", widthDp = 390, heightDp = 844)
 @Composable
 private fun RulerShortPreview() = RulerPreviewFrame(RulerUiState(topMm = 40f, bottomMm = 46f, scale = previewScale))
-
-@Preview(name = "圆", widthDp = 390, heightDp = 844)
-@Composable
-private fun RulerCirclePreview() = RulerPreviewFrame(RulerUiState(RulerMode.CIRCLE, scale = previewScale))
-
-@Preview(name = "圆 · 最大", widthDp = 390, heightDp = 844)
-@Composable
-private fun RulerLargestCirclePreview() = RulerPreviewFrame(RulerUiState(RulerMode.CIRCLE, circleMm = 500f, scale = previewScale))
 
 @Preview(name = "校准", widthDp = 390, heightDp = 844)
 @Composable
