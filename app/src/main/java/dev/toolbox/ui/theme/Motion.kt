@@ -20,6 +20,7 @@ import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.withInfiniteAnimationFrameNanos
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -32,6 +33,7 @@ import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
@@ -48,6 +50,7 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import dev.toolbox.core.measure.Trajectory
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
 
 /*
@@ -402,6 +405,30 @@ fun rememberLoopProgress(periodMillis: Int): State<Float>? {
         label = "ambient-progress",
     )
 }
+
+/**
+ * 同 [rememberLoopProgress]，但每秒只更新约 [hz] 次，给一个小点明暗这类一帧只差一点点的循环用：
+ * 逐帧更新时，画面上别的都没动，整个屏幕也要每秒画 60 次。更新落在屏幕的帧上；页面上别的东西正在动时，和它画在同一帧里。
+ */
+@Composable
+fun rememberCoarseLoopProgress(periodMillis: Int, hz: Int = 30): State<Float>? {
+    if (ToolboxTheme.motion.reduced) return null
+    val progress = remember { mutableFloatStateOf(0f) }
+    LaunchedEffect(periodMillis, hz) {
+        // 睡到要更新的那一帧前面一点，再等那一帧
+        val sleep = 1000L / hz - COARSE_LOOP_LEAD_MILLIS
+        val start = withInfiniteAnimationFrameNanos { it }
+        while (true) {
+            delay(sleep)
+            withInfiniteAnimationFrameNanos { now ->
+                progress.floatValue = ((now - start) / 1_000_000L % periodMillis) / periodMillis.toFloat()
+            }
+        }
+    }
+    return progress
+}
+
+private const val COARSE_LOOP_LEAD_MILLIS = 8L
 
 /**
  * 平滑读数的图形位置：在每个显示帧的帧时间上求 [trajectory] 的值（见 `core.measure.Trajectory`）。

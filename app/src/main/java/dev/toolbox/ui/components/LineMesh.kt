@@ -6,6 +6,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.graphics.toArgb
+import androidx.core.graphics.withClip
 import kotlin.math.abs
 import kotlin.math.ceil
 import kotlin.math.floor
@@ -657,19 +658,17 @@ internal class TapeLine {
         // 只画像素中心在范围里的列，和逐列算的一样
         val clipLeft = ceil(left - 0.5f)
         val clipRight = floor(right - 0.5f) + 1f
-        val canvas = scope.drawContext.canvas.nativeCanvas
-        val saved = canvas.save()
-        canvas.clipRect(clipLeft, -HUGE, clipRight, HUGE)
-        canvas.translate(shift, 0f)
-        // 一次画不完的（断开的地方特别多）分几段，段与段共用一列
-        var a = tape.columnAt(left - shift)
-        while (tape.size - a >= 2) {
-            val n = minOf(tape.size - a, MAX_COLUMNS)
-            sharedWindow.copy(tape.positions, tape.colors, a, n)
-            canvas.drawStrip(sharedWindow.positions, sharedWindow.colors, n, paint)
-            a += n - 1
+        scope.drawContext.canvas.nativeCanvas.withClip(clipLeft, -HUGE, clipRight, HUGE) {
+            translate(shift, 0f)
+            // 一次画不完的（断开的地方特别多）分几段，段与段共用一列
+            var a = tape.columnAt(left - shift)
+            while (tape.size - a >= 2) {
+                val n = minOf(tape.size - a, MAX_COLUMNS)
+                sharedWindow.copy(tape.positions, tape.colors, a, n)
+                drawStrip(sharedWindow.positions, sharedWindow.colors, n, paint)
+                a += n - 1
+            }
         }
-        canvas.restoreToCount(saved)
     }
 
     private inner class ColorTape(phase: Float) : LineTape(phase) {

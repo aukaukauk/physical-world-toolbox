@@ -19,7 +19,7 @@ import androidx.compose.ui.unit.dp
 import dev.toolbox.ui.theme.ToolboxTheme
 import dev.toolbox.ui.theme.headingLineBreak
 import dev.toolbox.ui.theme.pingPong
-import dev.toolbox.ui.theme.rememberLoopProgress
+import dev.toolbox.ui.theme.rememberCoarseLoopProgress
 
 /**
  * 小节标签：13 sp 粗体、次要文字色，例如首页「常用 · 实时读数」、数据源页的说明。
@@ -77,7 +77,7 @@ fun SectionTitle(
 /** 8 dp 的警示红圆点，透明度在 0.25 和 1 之间往返，周期 1.4 s。 */
 @Composable
 fun LiveDot(modifier: Modifier = Modifier, color: Color = ToolboxTheme.colors.alert) {
-    val progress = rememberLoopProgress(1400)
+    val progress = rememberCoarseLoopProgress(1400)
     LiveCanvas(modifier.size(8.dp)) {
         val alpha = progress?.let { 0.25f + 0.75f * pingPong(it.value) } ?: 1f
         drawCircle(color, alpha = alpha)

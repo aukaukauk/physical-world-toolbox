@@ -140,4 +140,44 @@ class FramePacingTest {
         // 不在中间的每一帧都醒：一秒 120 帧，只等了不到一半
         assertTrue("awaited $awaited frames", awaited < 60)
     }
+
+    @Test
+    fun `beats of one rate land on the same grid whenever they start`() {
+        val interval = minFrameIntervalNanos(LIST_REFRESH_HZ)
+        // 三路在不同的时刻开始，十拍以后还在同一刻
+        val beats = listOf(3_000_001L, 41_234_567L, 99_999_999L).map { start ->
+            var last = nextBeat(start, NO_FRAME, interval)
+            assertTrue("first beat after $start is $last", last - start in 1..100_000_000L)
+            repeat(10) {
+                // 每拍的活要干一会儿
+                val next = nextBeat(last + 7_000_000L, last, interval)
+                assertEquals(100_000_000L, next - last)
+                last = next
+            }
+            last
+        }
+        assertEquals(1, beats.distinct().size)
+    }
+
+    @Test
+    fun `a late beat waits for the next grid point instead of catching up`() {
+        val interval = minFrameIntervalNanos(LIST_REFRESH_HZ)
+        // 上一拍在 100 ms，干了 230 ms 才回来：下一拍是 400 ms，不是马上
+        assertEquals(400_000_000L, nextBeat(330_000_000L, 100_000_000L, interval))
+        // 正好卡在格点上：算下一个，不会原地再来一次
+        assertEquals(500_000_000L, nextBeat(400_000_000L, 300_000_000L, interval))
+        // 时钟的零点是随便定的，负数也一样
+        assertEquals(-200_000_000L, nextBeat(-290_000_000L, -300_000_000L, interval))
+    }
+
+    @Test
+    fun `sixty beats a second stay evenly spaced`() {
+        var last = nextBeat(5_000_000L, NO_FRAME, MIN_FRAME_INTERVAL_NANOS)
+        val gaps = List(60) {
+            val next = nextBeat(last + 2_000_000L, last, MIN_FRAME_INTERVAL_NANOS)
+            (next - last).also { last = next }
+        }
+        assertEquals(1, gaps.distinct().size)
+        assertTrue("gap ${gaps[0]}", gaps[0] in 16_600_000L..16_700_000L)
+    }
 }

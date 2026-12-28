@@ -72,6 +72,11 @@ fun interface FrameClock {
  * 帧率跟着屏幕走（60 / 90 / 120 Hz），屏幕降频或熄灭时也跟着慢下来、停下来。可以在任何线程上等。
  * 帧时间和 `System.nanoTime()` 同一个基准。
  *
+ * 每等一帧主线程都要醒一次，所以慢节拍不逐帧等：
+ * - 一秒 [TIMER_BELOW_HZ] 次以下（列表页的读数、表格）直接用 [TimerFrameClock]。隔了好几帧才换一次的文字，
+ *   落在哪一帧上看不出来，主线程只在真的有新内容要画时才醒；
+ * - 再快一些、但比一帧慢的（30 Hz 的波形）先睡到那一帧跟前，只等那一帧。
+ *
  * app 不在前台时没有帧：后台录制时数据照收照记，给界面算的那一半停着，不费电。
  */
 object DisplayFrameClock : FrameClock {
@@ -82,6 +87,15 @@ object DisplayFrameClock : FrameClock {
     override suspend fun awaitFrame(): Long {
         awaitForeground()
         return kotlinx.coroutines.android.awaitFrame()
+    }
+
+    override suspend fun awaitPacedFrame(lastFrame: Long, minInterval: Long): Long {
+        if (minInterval > SLOW_INTERVAL_NANOS) return TimerFrameClock.awaitPacedFrame(lastFrame, minInterval)
+        if (minInterval > SKIPS_FRAMES_NANOS) {
+            val early = lastFrame + minInterval - FRAME_LEAD_NANOS - System.nanoTime()
+            if (early > 0) delay(early / 1_000_000L)
+        }
+        return super.awaitPacedFrame(lastFrame, minInterval)
     }
 
     /** app 不在前台时停在这里，回到前台再接着走。 */
@@ -97,6 +111,9 @@ object DisplayFrameClock : FrameClock {
  * 这里在当前协程自己的线程上睡到点，不碰主线程。图形的位置由界面在每个显示帧上求值（`rememberTrajectoryValue`），
  * 不靠这个节拍和屏幕对齐；一整段往左滚的曲线要和帧对齐，仍用 [DisplayFrameClock]。
  *
+ * 拍子落在固定的格子上（[nextBeat]）：同一个频率的几路读数不管什么时候开始，都在同一刻刷新，一起画进同一帧。
+ * 各走各的拍子时，首页三格每秒各换 10 次就要画 30 帧。
+ *
  * app 不在前台时同样停着。
  */
 object TimerFrameClock : FrameClock {
@@ -104,18 +121,38 @@ object TimerFrameClock : FrameClock {
 
     override suspend fun awaitPacedFrame(lastFrame: Long, minInterval: Long): Long {
         DisplayFrameClock.awaitForeground()
-        // minInterval 是一拍的九成（见 minFrameIntervalNanos），那一成是给屏幕的帧留的余量；这里没有帧，睡满整拍
-        val period = minInterval / 9 * 10
         val now = System.nanoTime()
-        val due = lastFrame + period
-        val target = if (due > now) due else now + period
+        val target = nextBeat(now, lastFrame, minInterval)
         delay((target - now + 999_999L) / 1_000_000L)
         return target
     }
 }
 
+/**
+ * [TimerFrameClock] 的下一拍：[now] 之后、离 [lastFrame] 至少 [minInterval] 的第一个格点。格点是整拍的整数倍，
+ * 所以同一个频率的各路对得齐；来晚了就落到后面的格点上，不会连着补几拍。
+ *
+ * [minInterval] 是一拍的九成（见 [minFrameIntervalNanos]），那一成是给屏幕的帧留的余量；这里没有帧，按整拍算。
+ */
+internal fun nextBeat(now: Long, lastFrame: Long, minInterval: Long): Long {
+    val period = minInterval / 9 * 10
+    val earliest = maxOf(now + 1, lastFrame + minInterval)
+    return Math.floorDiv(earliest + period - 1, period) * period
+}
+
 /** 慢节拍先睡到离目标还差这么多（比 60 Hz 的一帧长），再按帧等。 */
 private const val SLEEP_MARGIN_NANOS = 20_000_000L
+
+/** 每秒不到这么多次的节拍不和屏幕对齐，见 [DisplayFrameClock]。 */
+internal const val TIMER_BELOW_HZ = 24
+
+private val SLOW_INTERVAL_NANOS = minFrameIntervalNanos(TIMER_BELOW_HZ)
+
+/** 两次刷新至少隔这么久时，中间一定有用不上的帧。 */
+private const val SKIPS_FRAMES_NANOS = 20_000_000L
+
+/** 比最早能用的那一刻早这么多去等帧：留给线程醒来和登记回调的时间。 */
+private const val FRAME_LEAD_NANOS = 5_000_000L
 
 /**
  * 每帧最多发一次（且不超过 [maxHz]），发的总是最新值。
