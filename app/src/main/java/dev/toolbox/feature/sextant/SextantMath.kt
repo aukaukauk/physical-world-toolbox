@@ -18,14 +18,6 @@ enum class SextantTarget { POLARIS, NOON_SUN }
 /** 正午时太阳在头顶的哪一边。北回归线以北总在南边，南回归线以南总在北边，两条线之间随季节变。 */
 enum class SunSide { SOUTH, NORTH }
 
-/**
- * 记下来的一个仰角。
- *
- * @property degrees 瞄准线离水平面的角度（度，向上为正）。
- * @property spread 记录前那一小段时间里角度的晃动（最大和最小之差的一半，度）。
- */
-data class RecordedAltitude(val degrees: Float, val spread: Float = 0f)
-
 /** 六分仪的纯计算：瞄准线的仰角、大气折光、由仰角算纬度、格式。不依赖 Android。 */
 object SextantMath {
 
@@ -88,17 +80,24 @@ object SextantMath {
      * 按下按钮之前那一小段时间（[fromNanos]..[toNanos]）里的平均仰角：按下的那一下手指会把手机压歪，
      * 所以不用按下之后的读数。读数不够 [MIN_STEADY_SAMPLES] 条时为 null（调用方用当前的平滑值）。
      */
-    fun steadyAltitude(samples: List<GravitySample>, fromNanos: Long, toNanos: Long, target: SextantTarget): RecordedAltitude? {
+    fun steadyAltitude(samples: List<GravitySample>, fromNanos: Long, toNanos: Long, target: SextantTarget): Float? {
         val angles = samples.asSequence()
             .filter { it.nanos in fromNanos..toNanos }
             .mapNotNull { altitude(it.values, target) }
             .toList()
         if (angles.size < MIN_STEADY_SAMPLES) return null
-        return RecordedAltitude(angles.average().toFloat(), (angles.max() - angles.min()) / 2f)
+        return angles.average().toFloat()
     }
 
     /** 算出的纬度和定位的纬度差多少千米（南北方向）。 */
     fun kilometers(degrees: Float): Float = abs(degrees) * KM_PER_DEGREE
+
+    /**
+     * 这个纬度离赤道多少千米。纬度只准到 0.1°（约 11 km），取整到 10 km。
+     * 没有纬度时为 null。
+     */
+    fun equatorKilometers(latitude: Float?): Int? =
+        latitude?.takeIf { it.isFinite() }?.let { (kilometers(it) / EQUATOR_STEP_KM).roundToInt() * EQUATOR_STEP_KM }
 
     /** 纬度的大小，一位小数（「31.2」），不带正负号：南北由单位「°N」「°S」说明。 */
     fun formatLatitude(degrees: Float?): String =
@@ -111,7 +110,7 @@ object SextantMath {
         return (if (rounded < 0) MINUS else "") + String.format(Locale.ROOT, "%.1f", abs(rounded) / 10f)
     }
 
-    /** 角度的大小，一位小数，不带正负号（晃动、相差）。 */
+    /** 角度的大小，一位小数，不带正负号（相差）。 */
     fun formatMagnitude(degrees: Float?): String =
         if (degrees == null || !degrees.isFinite()) NO_READING_TEXT else tenths(abs(degrees))
 
@@ -122,6 +121,7 @@ object SextantMath {
     private fun tenths(value: Float): String = String.format(Locale.ROOT, "%.1f", (value * 10f).roundToInt() / 10f)
 
     private const val RIGHT_ANGLE = 90f
+    private const val EQUATOR_STEP_KM = 10
     private const val MINUS = "\u2212"
 }
 

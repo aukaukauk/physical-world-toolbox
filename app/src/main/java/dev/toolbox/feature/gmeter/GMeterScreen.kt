@@ -4,8 +4,6 @@ import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.BoxWithConstraints
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
@@ -31,8 +29,6 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.tooling.preview.Preview
-import androidx.compose.ui.unit.Density
-import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.toolbox.R
@@ -43,7 +39,7 @@ import dev.toolbox.core.record.RecorderState
 import dev.toolbox.core.record.StopRecordingWhenHidden
 import dev.toolbox.ui.color
 import dev.toolbox.ui.components.FadingNumber
-import dev.toolbox.ui.components.HeroReading
+import dev.toolbox.ui.components.FadingReading
 import dev.toolbox.ui.components.InfoSheet
 import dev.toolbox.ui.components.InfoSheetRow
 import dev.toolbox.ui.components.InstrumentPanel
@@ -53,6 +49,7 @@ import dev.toolbox.ui.components.ReadingCardSize
 import dev.toolbox.ui.components.RecordingActionRow
 import dev.toolbox.ui.components.SecondaryActionButton
 import dev.toolbox.ui.components.ToolScaffold
+import dev.toolbox.ui.components.rememberLongWait
 import dev.toolbox.ui.components.rememberPresence
 import dev.toolbox.ui.theme.ToolboxDimens
 import dev.toolbox.ui.theme.ToolboxTheme
@@ -191,33 +188,39 @@ private fun AxisCards(axes: GVector?) {
     }
 }
 
-/** 一行：左边合成值，右边峰值（顶到量程时峰值换成警示色）。窄屏大字放不下时峰值换到下一行。 */
-@OptIn(ExperimentalLayoutApi::class)
+/** 一行：左边合成值，右边峰值（顶到量程时峰值换成警示色）。放不下时缩小合成值，不换行，下面的表盘不跳。 */
 @Composable
 private fun TotalAndPeak(total: Float?, peak: GPeak, style: TextStyle) {
     val category = Category.MOTION.color
     val colors = ToolboxTheme.colors
     val typography = ToolboxTheme.typography
     val missing = stringResource(R.string.value_missing)
-    val totalText = total?.let(GMeterMath::format) ?: missing
+    val totalText = total?.let(GMeterMath::format)
+    // 读数通常马上就来，等久了才在大字的位置写「正在采集」
+    val collecting = stringResource(R.string.gmeter_collecting).takeIf { rememberLongWait(total == null) }
     val peakText = peak.maxG?.let(GMeterMath::format) ?: missing
-    val totalDescription = stringResource(R.string.gmeter_total_description, totalText)
+    val totalDescription = totalText?.let { stringResource(R.string.gmeter_total_description, it) } ?: stringResource(R.string.gmeter_collecting)
     val peakDescription = if (peak.saturated) {
         stringResource(R.string.gmeter_peak, peakText) + "，" + stringResource(R.string.gmeter_saturated)
     } else {
         stringResource(R.string.gmeter_peak, peakText)
     }
     val peakColor by animateColorAsState(if (peak.saturated) colors.alert else colors.ink, ToolboxTheme.motion.stateChange(), label = "gmeter-peak")
-    FlowRow(
+    Row(
         modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = SpaceBetweenMinGap,
-        itemVerticalAlignment = Alignment.Bottom,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.Bottom,
     ) {
-        HeroReading(
+        FadingReading(
             value = totalText,
             unit = stringResource(R.string.gmeter_unit),
             style = style,
-            modifier = Modifier.semantics(mergeDescendants = true) { contentDescription = totalDescription },
+            unitStyle = typography.unitLarge,
+            sentence = collecting,
+            sentenceScale = SENTENCE_SCALE,
+            modifier = Modifier
+                .weight(1f)
+                .clearAndSetSemantics { contentDescription = totalDescription },
         )
         Row(
             modifier = Modifier
@@ -241,13 +244,13 @@ private fun TotalAndPeak(total: Float?, peak: GPeak, style: TextStyle) {
     }
 }
 
-/** 主读数区：大表盘，下面一行合成值和峰值。 */
+/** 主读数区：一行合成值和峰值，下面是大表盘。 */
 @Composable
 private fun DialPanel(total: Float?, peak: GPeak, ball: () -> Pair<Float, Float>?) {
     val category = Category.MOTION.color
     InstrumentPanel(category.container, verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        BigDial(ball, live = total != null, Modifier.align(Alignment.CenterHorizontally))
         TotalAndPeak(total, peak, ToolboxTheme.typography.readingPanelCompact)
+        BigDial(ball, live = total != null, Modifier.align(Alignment.CenterHorizontally))
     }
 }
 
@@ -307,16 +310,11 @@ private fun BigDial(ball: () -> Pair<Float, Float>?, live: Boolean, modifier: Mo
     }
 }
 
+/** 和振动分析的「正在采集」一样大。 */
+private const val SENTENCE_SCALE = 0.42f
+
 private val DialMaxSize = 300.dp
 private val DialBall = 14.dp
-
-/** 一行放得下时两端对齐、间距至少 8 dp；放不下时换行，换下去的那项靠左。 */
-private val SpaceBetweenMinGap = object : Arrangement.Horizontal {
-    override val spacing = 8.dp
-
-    override fun Density.arrange(totalSize: Int, sizes: IntArray, layoutDirection: LayoutDirection, outPositions: IntArray) =
-        with(Arrangement.SpaceBetween) { arrange(totalSize, sizes, layoutDirection, outPositions) }
-}
 
 /** 量程（g）：整数显示整数，否则一位小数。 */
 private fun formatRange(g: Float): String {

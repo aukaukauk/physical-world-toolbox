@@ -1,0 +1,166 @@
+package dev.toolbox.feature.level
+
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.State
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.withFrameNanos
+import dev.toolbox.core.measure.Trajectory
+import dev.toolbox.ui.theme.ToolboxTheme
+import kotlinx.coroutines.flow.collectLatest
+import kotlin.math.abs
+import kotlin.math.ceil
+import kotlin.math.exp
+import kotlin.math.hypot
+
+/**
+ * 气泡画在哪、正往哪边跑。单位是 350 边长仪表区里的长度，y 向下为正。
+ * [visible] 为 false：没有读数或超出量程。
+ */
+internal data class BubblePose(val x: Float, val y: Float, val vx: Float, val vy: Float, val visible: Boolean) {
+
+    /** 顺着运动方向拉长多少（0 = 正圆），越快越长，最多 [MAX_STRETCH]。 */
+    val stretch: Float get() = MAX_STRETCH * (1f - exp(-hypot(vx, vy) / STRETCH_SPEED))
+
+    companion object {
+        val Hidden = BubblePose(0f, 0f, 0f, 0f, false)
+        const val MAX_STRETCH = 0.16f
+        private const val STRETCH_SPEED = 700f
+
+        /** 停在 [bubble] 指的位置上。 */
+        fun at(bubble: LevelBubble): BubblePose {
+            if (!bubble.visible) return Hidden
+            val (x, y) = LevelMath.bubbleOffset(bubble.x, bubble.y)
+            return BubblePose(x, y, 0f, 0f, true)
+        }
+    }
+}
+
+/**
+ * 气泡的惯性：像真的气泡一样被弹簧拉向读数的位置，倾斜时跟着走，停手时轻轻过头一点再停住。
+ *
+ * 弹簧同时跟着目标的速度走（[VELOCITY_LEAD]），匀速倾斜时只慢约 10 ms，看不出拖在手后面；突然停下时过头约 8%，
+ * 半秒内停稳。只影响气泡画在哪：下面的度数和「已水平」都按读数本身算。不依赖 Android，单元测试覆盖。
+ */
+internal class BubbleMotion {
+    private var x = 0.0
+    private var y = 0.0
+    private var vx = 0.0
+    private var vy = 0.0
+    private var targetX = 0.0
+    private var targetY = 0.0
+    private var targetVx = 0.0
+    private var targetVy = 0.0
+    private var lastNanos = 0L
+    private var running = false
+
+    /** 气泡停在读数的位置上、不动了。 */
+    val atRest: Boolean
+        get() = !running ||
+            (abs(x - targetX) < REST_DISTANCE && abs(y - targetY) < REST_DISTANCE && hypot(vx, vy) < REST_SPEED)
+
+    /** 走到 [nanos] 这一帧，读数指在 [bubble]。第一帧、看不见以后重新出现、隔了很久才来下一帧时直接停在读数上。 */
+    fun step(nanos: Long, bubble: LevelBubble): BubblePose {
+        if (!bubble.visible) {
+            running = false
+            return BubblePose.Hidden
+        }
+        val (nextX, nextY) = LevelMath.bubbleOffset(bubble.x, bubble.y)
+        val dt = (nanos - lastNanos) / 1e9
+        if (!running || dt > MAX_FRAME_SECONDS) {
+            running = true
+            lastNanos = nanos
+            x = nextX.toDouble()
+            y = nextY.toDouble()
+            targetX = x
+            targetY = y
+            vx = 0.0
+            vy = 0.0
+            targetVx = 0.0
+            targetVy = 0.0
+        } else if (dt > 0) {
+            lastNanos = nanos
+            move(dt, nextX.toDouble(), nextY.toDouble())
+        }
+        return BubblePose(x.toFloat(), y.toFloat(), vx.toFloat(), vy.toFloat(), true)
+    }
+
+    private fun move(dt: Double, nextX: Double, nextY: Double) {
+        val blend = 1 - exp(-dt / TARGET_SPEED_SECONDS)
+        targetVx += ((nextX - targetX) / dt - targetVx) * blend
+        targetVy += ((nextY - targetY) / dt - targetVy) * blend
+        val steps = ceil(dt / MAX_STEP_SECONDS).toInt().coerceAtLeast(1)
+        val h = dt / steps
+        for (i in 1..steps) {
+            val f = i.toDouble() / steps
+            vx += acceleration(targetX + (nextX - targetX) * f - x, vx, targetVx) * h
+            vy += acceleration(targetY + (nextY - targetY) * f - y, vy, targetVy) * h
+            x += vx * h
+            y += vy * h
+        }
+        targetX = nextX
+        targetY = nextY
+        // 贴边：冲过头也不出仪表区
+        val r = hypot(x, y)
+        if (r > RIM) {
+            x *= RIM / r
+            y *= RIM / r
+        }
+    }
+
+    private fun acceleration(offset: Double, v: Double, targetV: Double) =
+        STIFFNESS * STIFFNESS * offset + 2 * DAMPING * STIFFNESS * (VELOCITY_LEAD * targetV - v)
+
+    private companion object {
+        /** 弹簧的角频率（rad/s）和阻尼比。 */
+        const val STIFFNESS = 20.0
+        const val DAMPING = 0.45
+
+        /** 阻尼跟着目标速度的几成走：0 是普通弹簧（会拖），1 时完全不拖但过头太多。 */
+        const val VELOCITY_LEAD = 0.7
+
+        /** 目标速度按这么长的时间常数平滑，读数的小抖动不会推着气泡跑。 */
+        const val TARGET_SPEED_SECONDS = 0.03
+        const val MAX_STEP_SECONDS = 0.004
+        const val MAX_FRAME_SECONDS = 0.1
+
+        /** 气泡中心最远能到哪：比读数贴边时的位置多一点点。 */
+        const val RIM = LevelMath.BUBBLE_MAX_RADIUS + 5.0
+        const val REST_DISTANCE = 0.05
+        const val REST_SPEED = 0.5
+    }
+}
+
+/**
+ * 每个显示帧走一步 [BubbleMotion]，返回的 State 在绘制阶段读，只重绘不重组。读数和气泡都停稳后不再按帧醒来。
+ * 「减少动态效果」打开时没有惯性，气泡直接画在读数上。
+ */
+@Composable
+internal fun rememberBubblePose(trajectory: () -> Trajectory<LevelBubble>?): State<BubblePose> {
+    val pose = remember { mutableStateOf(BubblePose.Hidden) }
+    val motion = remember { BubbleMotion() }
+    val latest by rememberUpdatedState(trajectory)
+    val reduced = ToolboxTheme.motion.reduced
+    LaunchedEffect(reduced) {
+        snapshotFlow { latest() }.collectLatest { current ->
+            if (current == null) {
+                pose.value = BubblePose.Hidden
+                return@collectLatest
+            }
+            if (reduced) {
+                pose.value = BubblePose.at(current.at(System.nanoTime()))
+                return@collectLatest
+            }
+            while (true) {
+                val t = withFrameNanos { it }
+                pose.value = motion.step(t, current.at(t))
+                if (current.isSettled(t) && motion.atRest) break
+            }
+        }
+    }
+    return pose
+}

@@ -8,8 +8,9 @@
     <string name="vibration_unit">Hz</string>
     <string name="vibration_rpm_label">转速</string>
     <string name="vibration_rpm_unit">rpm</string>
-    <string name="vibration_collecting">正在采集 %1$d%%</string>
-    <string name="vibration_too_weak">振动过弱，请将手机平放并贴紧机器外\u2060壳</string>
+    <string name="vibration_collecting">正在采集\u00A0%1$d%%</string>
+    <string name="vibration_collecting_description">正在采集</string>
+    <string name="vibration_too_weak">振动过弱</string>
     <string name="vibration_no_peak">无明显主频</string>
     <string name="vibration_capped">系统限制采样率，实测 %1$s\u00A0Hz</string>
     <string name="vibration_reading_description">主频 %1$s 赫兹，约 %2$d 转每分</string>

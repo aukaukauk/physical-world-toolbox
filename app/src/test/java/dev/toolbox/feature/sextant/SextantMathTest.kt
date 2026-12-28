@@ -130,6 +130,16 @@ class SextantMathTest {
     }
 
     @Test
+    fun `distance to the equator is rounded to ten kilometres`() {
+        assertEquals(0, SextantMath.equatorKilometers(0f))
+        assertEquals(5000, SextantMath.equatorKilometers(45f))
+        assertEquals(5000, SextantMath.equatorKilometers(-45f))
+        assertEquals(10010, SextantMath.equatorKilometers(90f))
+        assertNull(SextantMath.equatorKilometers(null))
+        assertNull(SextantMath.equatorKilometers(Float.NaN))
+    }
+
+    @Test
     fun `steady altitude averages the samples before the press`() {
         val samples = listOf(
             GravitySample(100, edgeGravity(30.0)),
@@ -141,8 +151,7 @@ class SextantMathTest {
             GravitySample(600, edgeGravity(24.0)),
         )
         val steady = SextantMath.steadyAltitude(samples, 100, 500, SextantTarget.POLARIS)!!
-        assertEquals(30f, steady.degrees, 1e-3f)
-        assertEquals(0.4f, steady.spread, 1e-3f)
+        assertEquals(30f, steady, 1e-3f)
         // 读数太少：不算
         assertNull(SextantMath.steadyAltitude(samples, 300, 500, SextantTarget.POLARIS))
         assertNull(SextantMath.steadyAltitude(emptyList(), 0, 1000, SextantTarget.POLARIS))

@@ -48,13 +48,13 @@ data class SextantUiState(
     val target: SextantTarget = SextantTarget.POLARIS,
     val sunSide: SunSide = SunSide.SOUTH,
     val liveAltitude: Float? = null,
-    val recorded: RecordedAltitude? = null,
+    val recorded: Float? = null,
     val declination: Float = 0f,
     val reference: ReferenceStatus = ReferenceStatus.OFF,
     val referenceLatitude: Float? = null,
 ) {
     /** 仰角：记下来的，或者正在瞄的。 */
-    val altitude: Float? get() = recorded?.degrees ?: liveAltitude
+    val altitude: Float? get() = recorded ?: liveAltitude
 
     /** 纬度（度，北正南负）；算不出来（没有读数、天体在地平线以下、结果超出两极）时为 null。 */
     val latitude: Float?
@@ -107,7 +107,7 @@ class SextantViewModel(
     private data class Controls(
         val target: SextantTarget = SextantTarget.POLARIS,
         val sunSide: SunSide = SunSide.SOUTH,
-        val recorded: RecordedAltitude? = null,
+        val recorded: Float? = null,
         val declination: Float = 0f,
         val reference: ReferenceStatus = ReferenceStatus.OFF,
         val referenceLatitude: Float? = null,
@@ -199,10 +199,10 @@ class SextantViewModel(
         controls.update { it.copy(reference = ReferenceStatus.OFF, referenceLatitude = null) }
     }
 
-    private fun steadyBefore(pressNanos: Long, target: SextantTarget): RecordedAltitude? {
+    private fun steadyBefore(pressNanos: Long, target: SextantTarget): Float? {
         val to = pressNanos - PRESS_GUARD_NANOS
         return SextantMath.steadyAltitude(buffer.snapshot(), to - WINDOW_NANOS, to, target)
-            ?: lastGravity?.let { SextantMath.altitude(it, target) }?.let { RecordedAltitude(it) }
+            ?: lastGravity?.let { SextantMath.altitude(it, target) }
     }
 
     private companion object {

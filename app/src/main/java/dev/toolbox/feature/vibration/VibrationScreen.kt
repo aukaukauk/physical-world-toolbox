@@ -18,9 +18,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
@@ -38,8 +38,8 @@ import dev.toolbox.core.record.StopRecordingWhenHidden
 import dev.toolbox.core.record.isActive
 import dev.toolbox.ui.color
 import dev.toolbox.ui.components.ControlCard
+import dev.toolbox.ui.components.FadingReading
 import dev.toolbox.ui.components.FollowedBy
-import dev.toolbox.ui.components.HeroReading
 import dev.toolbox.ui.components.InfoSheet
 import dev.toolbox.ui.components.InfoSheetRow
 import dev.toolbox.ui.components.InstrumentPanel
@@ -51,7 +51,6 @@ import dev.toolbox.ui.components.ReadingCardSize
 import dev.toolbox.ui.components.RecordingActionRow
 import dev.toolbox.ui.components.SecondaryActionButton
 import dev.toolbox.ui.components.ToolScaffold
-import dev.toolbox.ui.components.rememberValueSwap
 import dev.toolbox.ui.theme.ToolboxDimens
 import dev.toolbox.ui.theme.ToolboxTheme
 import dev.toolbox.ui.theme.collectAsStateWhenSettled
@@ -182,50 +181,39 @@ fun VibrationScreen(
     }
 }
 
-/** 主读数区：主频大字、没有主频时的原因、频谱柱、坐标。 */
+/** 主读数区：主频大字，下面是频谱柱和坐标。没有主频时原因写在大字的位置上。 */
 @Composable
 private fun SpectrumPanel(state: VibrationUiState) {
     val category = Category.MOTION.color
     val typography = ToolboxTheme.typography
-    val missing = stringResource(R.string.value_missing)
     val spectrum = state.spectrum
     val dominant = spectrum?.dominantHz
     val nyquistText = VibrationMath.formatWholeHz(state.nyquistHz)
     InstrumentPanel(category.container, verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        val hzText = dominant?.let(VibrationMath::formatHz) ?: missing
-        val description = dominant?.let {
-            stringResource(R.string.vibration_reading_description, hzText, VibrationMath.rpm(it))
-        }
-        HeroReading(
-            value = hzText,
-            unit = stringResource(R.string.vibration_unit),
-            style = typography.readingPanelCompact,
-            modifier = Modifier.semantics(mergeDescendants = true) {
-                if (description != null) contentDescription = description
-            },
-        )
-        // 有主频时不写字；没有时在同一个位置说明原因，位置一直留着，频谱柱不跟着跳
-        val line = when {
-            dominant != null -> ""
+        val hzText = dominant?.let(VibrationMath::formatHz)
+        val sentence = when {
+            dominant != null -> null
             spectrum == null -> stringResource(R.string.vibration_collecting, (state.progress * 100).roundToInt())
             spectrum.tooWeak -> stringResource(R.string.vibration_too_weak)
             else -> stringResource(R.string.vibration_no_peak)
         }
-        // 换一种原因才过渡，采集的百分比直接跳
-        val reason = when {
-            dominant != null -> 0
-            spectrum == null -> 1
-            spectrum.tooWeak -> 2
-            else -> 3
+        // 采集的百分比每秒变好几次，读屏只念「正在采集」
+        val description = when {
+            dominant != null -> stringResource(R.string.vibration_reading_description, hzText.orEmpty(), VibrationMath.rpm(dominant))
+            spectrum == null -> stringResource(R.string.vibration_collecting_description)
+            else -> sentence.orEmpty()
         }
-        val swap = rememberValueSwap(reason, line)
-        Text(
-            text = swap.shown,
-            style = typography.bodyStrong,
-            color = category.onContainerSecondary,
-            modifier = Modifier
-                .graphicsLayer { alpha = swap.alpha() }
-                .semantics { liveRegion = LiveRegionMode.Polite },
+        FadingReading(
+            value = hzText,
+            unit = stringResource(R.string.vibration_unit),
+            style = typography.readingPanelCompact,
+            unitStyle = typography.unitLarge,
+            sentence = sentence,
+            sentenceScale = SENTENCE_SCALE,
+            modifier = Modifier.clearAndSetSemantics {
+                contentDescription = description
+                if (dominant == null) liveRegion = LiveRegionMode.Polite
+            },
         )
         val spectrumDescription = stringResource(R.string.vibration_spectrum_description, nyquistText)
         SpectrumBars(
@@ -247,6 +235,9 @@ private fun SpectrumPanel(state: VibrationUiState) {
         }
     }
 }
+
+/** 「正在采集 100%」在最窄的屏幕上也放得下一行。 */
+private const val SENTENCE_SCALE = 0.42f
 
 /**
  * 采样率两档；没有更快的档时第二个灰掉。只有选不了或被系统限速时下面才写一行原因。
