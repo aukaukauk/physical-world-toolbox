@@ -3,10 +3,10 @@ package dev.toolbox.feature.light
 import android.app.Activity
 import android.content.Context
 import android.content.ContextWrapper
+import android.content.res.Resources
 import android.view.WindowManager
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -28,9 +28,11 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -40,6 +42,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringArrayResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -63,6 +66,7 @@ import dev.toolbox.ui.components.HeroReadingOrReason
 import dev.toolbox.ui.components.InfoSheet
 import dev.toolbox.ui.components.InfoSheetRow
 import dev.toolbox.ui.components.InstrumentPanel
+import dev.toolbox.ui.components.LiveCanvas
 import dev.toolbox.ui.components.NumericText
 import dev.toolbox.ui.components.ReadingCard
 import dev.toolbox.ui.components.ReadingCardRow
@@ -70,9 +74,12 @@ import dev.toolbox.ui.components.ReadingCardSize
 import dev.toolbox.ui.components.RecordingActionRow
 import dev.toolbox.ui.components.SecondaryActionButton
 import dev.toolbox.ui.components.SegmentedToggle
+import dev.toolbox.ui.components.ShownReading
 import dev.toolbox.ui.components.ToolScaffold
+import dev.toolbox.ui.components.rememberLiveReading
 import dev.toolbox.ui.components.rememberPresence
 import dev.toolbox.ui.components.rememberReadingSwap
+import dev.toolbox.ui.components.rememberStructure
 import dev.toolbox.ui.theme.ToolboxTheme
 import dev.toolbox.ui.theme.collectAsStateWhenSettled
 import dev.toolbox.ui.theme.rememberTrajectoryValue
@@ -90,16 +97,18 @@ fun LightMeterRoute(nav: AppNavigator) {
         )
     }
     // 转场走完再订阅：光线传感器不在页面展开的中途注册，读数也不在转场里逐帧重组页面。
-    // 转场期间是初始状态（读数「—」、没有游标），版式和有读数时一样
-    val state by vm.state.collectAsStateWhenSettled()
+    // 转场期间是初始状态（读数「—」、没有游标），版式和有读数时一样。
+    // 数字每秒变很多次：只把 State 传下去，写数字的地方自己读
+    val state = vm.state.collectAsStateWhenSettled()
     // 游标每个显示帧都可能动（平滑轨迹按帧时间求值）：只传 State，在绘制阶段读
     val luxTrajectory = vm.lux.collectAsStateWhenSettled()
     val lux = rememberTrajectoryValue { luxTrajectory.value }
     val recording by vm.recorder.state.collectAsStateWithLifecycle()
     val toolName = stringResource(R.string.tool_light_meter)
+    val dimmed by rememberStructure(state) { state.value.dimmed }
 
-    ScreenBrightnessOverride(minimum = state.dimmed)
-    BackHandler(enabled = state.dimmed) { vm.setDimmed(false) }
+    ScreenBrightnessOverride(minimum = dimmed)
+    BackHandler(enabled = dimmed) { vm.setDimmed(false) }
 
     LightMeterScreen(
         state = state,
@@ -141,12 +150,26 @@ private tailrec fun Context.findActivity(): Activity? = when (this) {
     else -> null
 }
 
+/** [LightMeterUiState] 里决定版式的部分，变了才重组；数字由写它的地方自己读。 */
+private data class LightFrame(
+    val available: Boolean,
+    val present: Boolean,
+    val maxRangeLux: Float?,
+    val dimmed: Boolean,
+    val side: LightSide,
+    val hasBack: Boolean,
+    val trouble: SensorUnavailable?,
+) {
+    constructor(s: LightMeterUiState) : this(s.available, s.lux != null, s.maxRangeLux, s.dimmed, s.side, s.hasBack, s.trouble)
+}
+
 /**
  * 照度计页面，只收状态。
  *
  * 底部操作行：主按钮是录制（[RecordingActionRow]），「压暗屏幕」是旁边的次要按钮。
  * 压暗只影响显示，录制照常进行。
  *
+ * @param state 数字在写它的地方才读，页面本身只看 [LightFrame] 里的那些。
  * @param liveLux 平滑后的照度，每个显示帧都可能变；只在绘制阶段调用（刻度条游标）。
  * @param onRecord 录制按钮：没在录就开始，在录就停止。
  * @param recording 录制器的状态（`vm.recorder.state`），画按钮和上面的状态条。
@@ -154,7 +177,7 @@ private tailrec fun Context.findActivity(): Activity? = when (this) {
  */
 @Composable
 fun LightMeterScreen(
-    state: LightMeterUiState,
+    state: State<LightMeterUiState>,
     liveLux: () -> Float?,
     onBack: () -> Unit,
     onDim: () -> Unit,
@@ -169,6 +192,7 @@ fun LightMeterScreen(
     var showInfo by rememberSaveable { mutableStateOf(false) }
     val category = Category.LIGHT_COLOR.color
     val missing = stringResource(R.string.value_missing)
+    val frame by rememberStructure(state) { LightFrame(state.value) }
     ToolScaffold(
         title = stringResource(R.string.tool_light_meter),
         onBack = onBack,
@@ -183,12 +207,12 @@ fun LightMeterScreen(
                 onOpenRecord = onOpenRecord,
                 onDismiss = onDismissRecording,
                 // 没有光线传感器时不能开始（在录时总能停）
-                enabled = state.available,
+                enabled = frame.available,
                 secondary = {
                     SecondaryActionButton(
                         text = stringResource(R.string.light_dim),
                         onClick = onDim,
-                        enabled = state.available,
+                        enabled = frame.available,
                     )
                 },
             )
@@ -200,14 +224,14 @@ fun LightMeterScreen(
                 accentColor = category.container,
                 title = stringResource(R.string.light_info_title),
                 closeContentDescription = stringResource(R.string.light_close_info),
-                rows = lightInfoRows(state.maxRangeLux, state.hasBack),
+                rows = lightInfoRows(frame.maxRangeLux, frame.hasBack),
             )
-            DimOverlay(visible = state.dimmed, lux = state.lux, onExit = onExitDim)
+            DimOverlay(visible = frame.dimmed, state = state, onExit = onExitDim)
         },
     ) {
         // 「屏幕亮度会影响读数」不在这里标：说明卡「何时失灵」写着，并指向压暗模式
         InstrumentPanel(containerColor = category.container, verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            if (!state.available) {
+            if (!frame.available) {
                 Text(
                     text = stringResource(R.string.light_no_sensor),
                     style = ToolboxTheme.typography.bodyStrong,
@@ -215,30 +239,41 @@ fun LightMeterScreen(
                 )
                 return@InstrumentPanel
             }
-            val lux = state.lux
             HeroReadingOrReason(
-                value = lux?.let(LightMath::formatLux) ?: missing,
+                value = { state.value.lux?.let(LightMath::formatLux) },
                 unit = stringResource(R.string.light_unit),
-                reason = if (lux == null) state.trouble?.let { stringResource(it.label) } else null,
+                reason = if (!frame.present) frame.trouble?.let { stringResource(it.label) } else null,
             )
-            LogScale(liveLux = liveLux, live = lux != null)
+            LogScale(liveLux = liveLux, live = frame.present)
         }
-        if (!state.available) return@ToolScaffold
-        if (state.hasBack) {
+        if (!frame.available) return@ToolScaffold
+        if (frame.hasBack) {
             SegmentedToggle(
                 labels = listOf(stringResource(R.string.light_side_front), stringResource(R.string.light_side_back)),
-                selectedIndex = state.side.ordinal,
+                selectedIndex = frame.side.ordinal,
                 onSelect = { onSide(LightSide.entries[it]) },
                 modifier = Modifier.fillMaxWidth(),
-                disabledIndices = if (recording.isActive) LightSide.entries.filter { it != state.side }.map { it.ordinal }.toSet() else emptySet(),
+                disabledIndices = if (recording.isActive) LightSide.entries.filter { it != frame.side }.map { it.ordinal }.toSet() else emptySet(),
             )
         }
         ReadingCardRow {
-            ReadingCard(stringResource(R.string.light_min), state.min?.let(LightMath::formatLux) ?: missing, size = ReadingCardSize.Small)
-            ReadingCard(stringResource(R.string.light_avg), state.average?.let(LightMath::formatLux) ?: missing, size = ReadingCardSize.Small)
-            ReadingCard(stringResource(R.string.light_max), state.max?.let(LightMath::formatLux) ?: missing, size = ReadingCardSize.Small)
+            ReadingCard(
+                label = stringResource(R.string.light_min),
+                value = { state.value.min?.let(LightMath::formatLux) ?: missing },
+                size = ReadingCardSize.Small,
+            )
+            ReadingCard(
+                label = stringResource(R.string.light_avg),
+                value = { state.value.average?.let(LightMath::formatLux) ?: missing },
+                size = ReadingCardSize.Small,
+            )
+            ReadingCard(
+                label = stringResource(R.string.light_max),
+                value = { state.value.max?.let(LightMath::formatLux) ?: missing },
+                size = ReadingCardSize.Small,
+            )
         }
-        ExposureCard(lux = state.lux)
+        ExposureCard(state)
     }
 }
 
@@ -255,7 +290,7 @@ private fun LogScale(liveLux: () -> Float?, live: Boolean) {
     val lastPosition = remember { floatArrayOf(Float.NaN) }
     val description = stringResource(R.string.light_scale_description)
     Column(verticalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.padding(top = 4.dp)) {
-        Canvas(
+        LiveCanvas(
             Modifier
                 .fillMaxWidth()
                 .height(28.dp)
@@ -284,21 +319,36 @@ private fun LogScale(liveLux: () -> Float?, live: Boolean) {
     }
 }
 
+/** [ev] 对应的快门怎么写；长到没有意义时写 [missing]。 */
+private fun shutterText(resources: Resources, ev: Double, missing: String): String =
+    when (val d = LightMath.shutterDisplay(LightMath.shutterSeconds(ev))) {
+        is ShutterDisplay.Fraction -> resources.getString(R.string.light_shutter_fraction, d.denominator)
+        is ShutterDisplay.Seconds -> resources.getString(R.string.light_shutter_seconds, d.text)
+        null -> missing
+    }
+
 /** 曝光换算卡片：只显示，不可点。 */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun ExposureCard(lux: Float?) {
+private fun ExposureCard(state: State<LightMeterUiState>) {
     val colors = ToolboxTheme.colors
     val typography = ToolboxTheme.typography
+    val resources = LocalResources.current
     val missing = stringResource(R.string.value_missing)
-    val ev = lux?.let(LightMath::displayEv)
-    val evText = ev?.let(LightMath::formatEv) ?: missing
-    val shutterText = when (val d = ev?.let { LightMath.shutterDisplay(LightMath.shutterSeconds(it)) }) {
-        is ShutterDisplay.Fraction -> stringResource(R.string.light_shutter_fraction, d.denominator)
-        is ShutterDisplay.Seconds -> stringResource(R.string.light_shutter_seconds, d.text)
-        null -> missing
+    val noEv = stringResource(R.string.light_ev, missing)
+    // 两个一起有、一起没有：照度暗到显示「0」或者没有读数时，没有曝光值
+    val ev = rememberLiveReading(null) {
+        state.value.lux?.let(LightMath::displayEv)?.let { resources.getString(R.string.light_ev, LightMath.formatEv(it)) }
     }
-    val ready = rememberReadingSwap(ev == null, stringResource(R.string.light_ev, evText) to shutterText, "" to "")
+    val shutter = rememberLiveReading(null) {
+        state.value.lux?.let(LightMath::displayEv)?.let { shutterText(resources, it, missing) }
+    }
+    val absent = ev.absent
+    val ready = rememberReadingSwap(
+        absent = absent,
+        value = if (absent) ExposureTexts({ noEv }, { missing }) else ExposureTexts(ev.text, shutter.text),
+        blank = ExposureTexts(ShownReading.Blank.text, ShownReading.Blank.text),
+    )
     val (evShown, shutterShown) = ready.shown
     // 大字体时右边的数字换到下一行，不挤压左边的标题
     FlowRow(
@@ -336,16 +386,20 @@ private fun ExposureCard(lux: Float?) {
     }
 }
 
+/** 曝光换算卡片右边的两个数，由写它们的控件自己读。 */
+private data class ExposureTexts(val ev: () -> String, val shutter: () -> String)
+
 /**
  * 压暗模式：整屏纯黑，只留暗金色读数和退出提示。点任意处退出（返回键由页面入口处理）。
  * 铺满整屏，盖住页面上的一切；出现和消失用淡入淡出（减少动态效果时直接切换）。
  */
 @Composable
-private fun DimOverlay(visible: Boolean, lux: Float?, onExit: () -> Unit) {
+private fun DimOverlay(visible: Boolean, state: State<LightMeterUiState>, onExit: () -> Unit) {
     val colors = ToolboxTheme.colors
     val typography = ToolboxTheme.typography
     val motion = ToolboxTheme.motion
     val exitLabel = stringResource(R.string.light_dim_exit)
+    val missing = stringResource(R.string.value_missing)
     AnimatedVisibility(visible = visible, enter = motion.fadeEnter(), exit = motion.fadeExit()) {
         Box(
             modifier = Modifier
@@ -367,7 +421,7 @@ private fun DimOverlay(visible: Boolean, lux: Float?, onExit: () -> Unit) {
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 NumericText(
-                    text = lux?.let(LightMath::formatLux) ?: stringResource(R.string.value_missing),
+                    text = { state.value.lux?.let(LightMath::formatLux) ?: missing },
                     style = typography.readingDim,
                     color = colors.dimReading,
                 )
@@ -405,7 +459,7 @@ private fun lightInfoRows(maxRangeLux: Float?, hasBack: Boolean): List<InfoSheet
 private fun LightPreviewFrame(state: LightMeterUiState, recording: RecorderState = RecorderState.Idle) {
     ToolboxTheme(reducedMotion = true) {
         LightMeterScreen(
-            state, liveLux = { state.lux }, onBack = {}, onDim = {}, onExitDim = {}, onRecord = {},
+            rememberUpdatedState(state), liveLux = { state.lux }, onBack = {}, onDim = {}, onExitDim = {}, onRecord = {},
             recording = recording,
         )
     }

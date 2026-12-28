@@ -22,6 +22,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
@@ -113,7 +114,7 @@ fun rememberCameraSession(
 
 /**
  * 相机预览画面，铺满父布局（一般放在 [dev.toolbox.ui.components.CameraViewfinder] 里）。
- * 用 TextureView 模式（`COMPATIBLE`）：能跟着圆角裁切、能截图（[CameraSession.snapshot]）。
+ * 用 TextureView 模式（`COMPATIBLE`）：能盖在圆角下面、能截图（[CameraSession.snapshot]）；换一帧只重画这一块（[LiveViewHost]）。
  * 画面按 FILL_CENTER 裁成父布局的比例，中心对准中心。
  *
  * 画面上盖着取景框占位（[CameraViewfinderPlaceholder]，和取景框同色、中间一个淡淡的相机图形）：
@@ -131,20 +132,22 @@ fun CameraPreview(session: CameraSession, modifier: Modifier = Modifier) {
     val streaming = remember { mutableStateOf(false) }
     // 离开途中占位已经盖满：预览控件不可见
     val hidden = remember { mutableStateOf(false) }
+    val root = LocalView.current
     Box(modifier) {
         if (settled) {
             val observer = remember { Observer<PreviewView.StreamState> { streaming.value = it == PreviewView.StreamState.STREAMING } }
             AndroidView(
                 factory = { ctx ->
-                    PreviewView(ctx).apply {
+                    val preview = PreviewView(ctx).apply {
                         implementationMode = PreviewView.ImplementationMode.COMPATIBLE
                         scaleType = PreviewView.ScaleType.FILL_CENTER
-                        importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
                         previewStreamState.observeForever(observer)
                     }
+                    LiveViewHost(preview, root)
                 },
                 modifier = Modifier.matchParentSize(),
-                update = { view ->
+                update = { host ->
+                    val view = host.content
                     session.attachPreview(view)
                     // 读 hidden：它变了这里会再执行一次（不经过重组）
                     val visibility = if (hidden.value) View.INVISIBLE else View.VISIBLE
@@ -154,9 +157,9 @@ fun CameraPreview(session: CameraSession, modifier: Modifier = Modifier) {
                 },
                 onRelease = {
                     traceMillis("CameraPreview.release") {
-                        it.previewStreamState.removeObserver(observer)
+                        it.content.previewStreamState.removeObserver(observer)
                         streaming.value = false
-                        session.detachPreview(it)
+                        session.detachPreview(it.content)
                     }
                 },
             )

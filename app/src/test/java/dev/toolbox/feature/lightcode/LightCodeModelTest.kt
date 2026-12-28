@@ -146,6 +146,29 @@ class LightCodeModelTest {
     }
 
     @Test
+    fun `the page is laid out again only when buttons, phase or content change`() {
+        fun page(progress: ReceiveProgress) = LightCodeUiState(mode = TransferMode.RECEIVE, receive = ReceiveUiState(progress = progress))
+        val receiving = ReceiveProgress(phase = ReceivePhase.RECEIVING, rank = 3, k = 9, useful = 3)
+        val states = listOf(
+            page(ReceiveProgress()),
+            page(ReceiveProgress(foreign = 2)),
+            page(receiving),
+            page(receiving.copy(phase = ReceivePhase.FAILED)),
+            page(ReceiveProgress(phase = ReceivePhase.DONE, content = TransferContent.Text("hi"))),
+        )
+        for (state in states) {
+            val laid = state.layout()
+            assertEquals(receiveButtons(state.receive), receiveButtons(laid.receive))
+            assertEquals(cameraWanted(state, true), cameraWanted(laid, true))
+            assertEquals(state.receive.progress.content, laid.receive.progress.content)
+        }
+        assertEquals(states.size, states.map { it.layout() }.distinct().size)
+        // 又收到几帧、速率变了：版式不变
+        val later = receiving.copy(rank = 5, useful = 5, duplicate = 40, bytesPerSecond = 2_900.0, remainingSeconds = 3.5)
+        assertEquals(page(receiving).layout(), page(later).layout())
+    }
+
+    @Test
     fun `block count includes the container overhead and the file name`() {
         val text = SendUiState(text = "hi", textBytes = 2)
         assertEquals(SendStatus.READY, text.status)

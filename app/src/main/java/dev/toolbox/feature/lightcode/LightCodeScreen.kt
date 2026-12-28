@@ -49,10 +49,10 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.AndroidUiDispatcher
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.stringArrayResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
@@ -106,7 +106,9 @@ import dev.toolbox.ui.components.SmallPillButton
 import dev.toolbox.ui.components.SwapPane
 import dev.toolbox.ui.components.ToolActionRow
 import dev.toolbox.ui.components.ToolScaffold
+import dev.toolbox.ui.components.rememberStructure
 import dev.toolbox.ui.components.rememberValueSwap
+import dev.toolbox.ui.components.spoken
 import dev.toolbox.ui.haptics.ToggleHaptic
 import dev.toolbox.ui.haptics.TransitionHaptic
 import dev.toolbox.ui.theme.ToolboxDimens
@@ -134,7 +136,8 @@ fun LightCodeRoute(nav: AppNavigator) {
             options = it.options.of(ToolId.LIGHT_CODE),
         )
     }
-    val state by vm.state.collectAsStateWithLifecycle()
+    val live = vm.state.collectAsStateWithLifecycle()
+    val state by rememberStructure(live) { live.value.layout() }
     val sendFrame = vm.sendFrame.collectAsStateWithLifecycle()
     val gate = rememberPermissionGate(AppPermission.CAMERA)
 
@@ -177,7 +180,7 @@ fun LightCodeRoute(nav: AppNavigator) {
     val clipLabel = stringResource(R.string.lightcode_clip_label)
 
     LightCodeScreen(
-        state = state,
+        state = live,
         permission = gate.state,
         camera = camera,
         sendFrame = sendFrame,
@@ -280,6 +283,7 @@ class LightCodeActions(
 /**
  * 光码传输页面（无状态）。
  *
+ * @param state 接收时每收到一帧就变，页面只按 [LightCodeUiState.layout] 画，进度的几个数各自去读。
  * @param camera 相机会话的状态（接收时用）。
  * @param sendFrame 发送中正在显示的一帧。每秒变好几次，只在画码的那一小块里读。
  * @param picture 收到的图片，解码好以后才有。
@@ -287,7 +291,7 @@ class LightCodeActions(
  */
 @Composable
 fun LightCodeScreen(
-    state: LightCodeUiState,
+    state: State<LightCodeUiState>,
     permission: PermissionUiState,
     camera: CameraStatus,
     sendFrame: State<SendFrame?>,
@@ -298,8 +302,10 @@ fun LightCodeScreen(
 ) {
     var showInfo by rememberSaveable { mutableStateOf(false) }
     val category = Category.LIGHT_COLOR.color
-    val send = state.send
-    val receive = state.receive
+    val shownState by rememberStructure(state) { state.value.layout() }
+    val send = shownState.send
+    val receive = shownState.receive
+    val progress = { state.value.receive.progress }
     val phase = receive.progress.phase
     val focus = LocalFocusManager.current
     val keyboard = LocalSoftwareKeyboardController.current
@@ -314,7 +320,7 @@ fun LightCodeScreen(
         snapshotFlow { textField.text.toString() }.collect { onText(it) }
     }
 
-    val slot = transferSlot(state)
+    val slot = transferSlot(shownState)
     ToolScaffold(
         title = stringResource(R.string.tool_light_code),
         onBack = actions.onBack,
@@ -376,7 +382,7 @@ fun LightCodeScreen(
                     onRetry = actions.onRetryCamera,
                     containerColor = category.container,
                 ) {
-                    ReceivePanel(receive.progress, camera, preview)
+                    ReceivePanel(progress, preview)
                 }
             }
         }
@@ -385,7 +391,7 @@ fun LightCodeScreen(
         ControlCard {
             OptionGroup(
                 labels = stringArrayResource(R.array.lightcode_modes).toList(),
-                selectedIndex = state.mode.ordinal,
+                selectedIndex = shownState.mode.ordinal,
                 onSelect = { actions.onMode(TransferMode.entries[it]) },
             )
         }
@@ -395,7 +401,7 @@ fun LightCodeScreen(
             SwapPane(ToolboxDimens.SectionGapCompact) {
                 when (shown) {
                     TransferSlot.SEND -> SendControls(send, actions, textField)
-                    TransferSlot.RECEIVE -> ReceiveDetails(receive, canPreview(receive, picture != null), actions)
+                    TransferSlot.RECEIVE -> ReceiveDetails(receive, progress, canPreview(receive, picture != null), actions)
                     TransferSlot.UNSUPPORTED -> Unit
                 }
             }
@@ -407,7 +413,7 @@ fun LightCodeScreen(
 
 /**
  * 发送的读数区：一直画着码。没在播放时是第 0 帧（点开始后的第一帧就是它），播放中每秒换几次；
- * 还不能发时同一块地方写原因，读数区不变大小。帧只在这里读，每秒换几次只重组这一块。
+ * 还不能发时同一块地方写原因，读数区不变大小。帧只在画码的时候读，每秒换几次只重画码那一块。
  * 码直接画在读数区的底色上，不全屏、不调亮度：深色配浅色底色对比够。
  * 码的外圈本来就要留一圈底色，读数区的边距因此收窄，码画得大一点。
  */
@@ -415,11 +421,12 @@ fun LightCodeScreen(
 private fun CodePanel(send: SendUiState, frame: State<SendFrame?>) {
     val colors = ToolboxTheme.colors
     InstrumentPanel(containerColor = Category.LIGHT_COLOR.color.container, contentPadding = PaddingValues(CODE_PADDING)) {
-        val latest = frame.value
+        // 一共几块；还没有码时为 null
+        val latest by rememberStructure(frame) { frame.value?.k }
         val latestIssue = sendIssue(send)
         // 有码 ↔ 没有码、换了一种原因才过渡；一帧一帧的码直接换
         val swap = rememberValueSwap(if (latest != null) true else latestIssue, latest to latestIssue)
-        val (current, issue) = swap.shown
+        val (blocks, issue) = swap.shown
         Box(
             Modifier
                 .fillMaxWidth()
@@ -427,12 +434,12 @@ private fun CodePanel(send: SendUiState, frame: State<SendFrame?>) {
                 .graphicsLayer { alpha = swap.alpha() },
             contentAlignment = Alignment.Center,
         ) {
-            if (current != null) {
+            if (blocks != null) {
                 val description = stringResource(
                     if (send.playing) R.string.lightcode_playing_description else R.string.lightcode_code_description,
-                    current.k,
+                    blocks,
                 )
-                DotCodeCanvas(current.colors, CODE_PADDING, description, Modifier.fillMaxSize())
+                DotCodeCanvas({ frame.value?.colors }, CODE_PADDING, description, Modifier.fillMaxSize())
             } else if (issue != null) {
                 Text(issue, style = ToolboxTheme.typography.bodyStrong, color = colors.ink, textAlign = TextAlign.Center)
             }
@@ -628,36 +635,39 @@ private fun UnsupportedPanel() {
 }
 
 @Composable
-private fun ReceivePanel(progress: ReceiveProgress, camera: CameraStatus, preview: @Composable BoxScope.() -> Unit) {
+private fun ReceivePanel(progress: () -> ReceiveProgress, preview: @Composable BoxScope.() -> Unit) {
     val category = Category.LIGHT_COLOR.color
     val typography = ToolboxTheme.typography
-    val missing = stringResource(R.string.value_missing)
+    val resources = LocalResources.current
     InstrumentPanel(containerColor = category.container, verticalArrangement = Arrangement.spacedBy(12.dp)) {
         CameraViewfinder(
             contentDescription = stringResource(R.string.lightcode_viewfinder_description),
+            outside = category.container,
             content = preview,
         )
-        val percent = progress.percent
-        val description = if (percent != null) {
-            stringResource(R.string.lightcode_percent_description, percent)
-        } else {
-            stringResource(R.string.lightcode_percent_missing)
-        }
         HeroReading(
-            value = percent?.toString() ?: missing,
+            value = { progress().percent?.toString() },
             unit = stringResource(R.string.unit_percent),
             style = typography.readingPanel,
-            modifier = Modifier.clearAndSetSemantics { contentDescription = description },
+            modifier = Modifier.spoken {
+                val percent = progress().percent
+                if (percent != null) {
+                    resources.getString(R.string.lightcode_percent_description, percent)
+                } else {
+                    resources.getString(R.string.lightcode_percent_missing)
+                }
+            },
         )
     }
 }
 
+/** [receive] 只有版式用的部分（[LightCodeUiState.layout]），进度的数从 [progress] 读。 */
 @Composable
-private fun ReceiveDetails(receive: ReceiveUiState, canPreview: Boolean, actions: LightCodeActions) {
-    val progress = receive.progress
+private fun ReceiveDetails(receive: ReceiveUiState, progress: () -> ReceiveProgress, canPreview: Boolean, actions: LightCodeActions) {
+    val resources = LocalResources.current
     val missing = stringResource(R.string.value_missing)
     // 收完、校验失败时，读数卡下面展开结果卡；块间距跟着一起展开
-    val extra = receive.takeIf { progress.phase.finished }
+    val extra = receive.takeIf { it.progress.phase.finished }
     FollowedBy(
         value = extra,
         gap = ToolboxDimens.SectionGapCompact,
@@ -665,19 +675,26 @@ private fun ReceiveDetails(receive: ReceiveUiState, canPreview: Boolean, actions
             ReadingCardRow {
                 ReadingCard(
                     stringResource(R.string.lightcode_card_received),
-                    if (progress.k > 0) stringResource(R.string.lightcode_blocks_ratio, progress.rank, progress.k) else missing,
+                    {
+                        val now = progress()
+                        if (now.k > 0) resources.getString(R.string.lightcode_blocks_ratio, now.rank, now.k) else missing
+                    },
                     size = ReadingCardSize.Small,
                 )
                 ReadingCard(
                     stringResource(R.string.lightcode_card_rate),
-                    progress.bytesPerSecond?.takeIf { !progress.phase.finished }
-                        ?.let { stringResource(R.string.lightcode_kbps, LightCodeFormat.kbPerSecond(it)) } ?: missing,
+                    {
+                        progress().takeIf { !it.phase.finished }?.bytesPerSecond
+                            ?.let { resources.getString(R.string.lightcode_kbps, LightCodeFormat.kbPerSecond(it)) } ?: missing
+                    },
                     size = ReadingCardSize.Small,
                 )
                 ReadingCard(
                     stringResource(R.string.lightcode_card_remaining),
-                    progress.remainingSeconds?.takeIf { !progress.phase.finished }
-                        ?.let { stringResource(R.string.lightcode_seconds, LightCodeFormat.wholeSeconds(it)) } ?: missing,
+                    {
+                        progress().takeIf { !it.phase.finished }?.remainingSeconds
+                            ?.let { resources.getString(R.string.lightcode_seconds, LightCodeFormat.wholeSeconds(it)) } ?: missing
+                    },
                     size = ReadingCardSize.Small,
                 )
             }
@@ -816,7 +833,7 @@ private fun LightCodePreviewFrame(
 ) {
     ToolboxTheme(reducedMotion = true) {
         LightCodeScreen(
-            state = state,
+            state = rememberUpdatedState(state),
             permission = permission,
             camera = PreviewOpen,
             sendFrame = remember { mutableStateOf(frame) },

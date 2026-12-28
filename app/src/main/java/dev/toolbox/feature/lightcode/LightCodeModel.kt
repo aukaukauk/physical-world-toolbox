@@ -132,6 +132,19 @@ data class LightCodeUiState(
     val receive: ReceiveUiState = ReceiveUiState(),
 )
 
+/**
+ * 只留决定版式、按钮和触感的部分。收到几块、速率、还要多久在接收时每秒变几十次，这里都清掉，由写它们的那几个字自己去读；
+ * 页面按这里返回的画，它们变了不用整页重来。
+ */
+fun LightCodeUiState.layout(): LightCodeUiState {
+    val progress = receive.progress
+    return copy(
+        receive = receive.copy(
+            progress = ReceiveProgress(phase = progress.phase, useful = if (progress.anyFrame) 1 else 0, content = progress.content),
+        ),
+    )
+}
+
 /** 内容卡最后一行写什么。 */
 enum class ContentNote(val alert: Boolean = false) {
     NONE,

@@ -38,6 +38,7 @@ import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.res.stringArrayResource
 import androidx.compose.ui.res.stringResource
@@ -76,11 +77,14 @@ import dev.toolbox.ui.components.SubOptionCard
 import dev.toolbox.ui.components.SubOptions
 import dev.toolbox.ui.components.ToolActionRow
 import dev.toolbox.ui.components.ToolScaffold
+import dev.toolbox.ui.components.liveDraw
 import dev.toolbox.ui.components.pressable
 import dev.toolbox.ui.components.rememberValueSwap
 import dev.toolbox.ui.haptics.ToggleHaptic
 import dev.toolbox.ui.theme.ToolboxDimens
 import dev.toolbox.ui.theme.ToolboxTheme
+import kotlinx.coroutines.delay
+import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.sin
 
@@ -278,8 +282,9 @@ private fun ShutterPanel(state: IrShutterUiState, onShoot: () -> Unit) {
                 .padding(vertical = 8.dp)
                 .size(ShutterSize)
                 .graphicsLayer { alpha = strength.value }
-                .drawBehind {
-                    val stroke = 8.dp.toPx()
+                // 间隔拍摄时圈一直在走，只重画这一块
+                .liveDraw {
+                    val stroke = RingStroke.toPx()
                     val inset = Offset(stroke / 2, stroke / 2)
                     val oval = Size(size.width - stroke, size.height - stroke)
                     drawArc(ring.value, 0f, 360f, useCenter = false, topLeft = inset, size = oval, style = Stroke(stroke))
@@ -326,6 +331,7 @@ private fun ShutterPanel(state: IrShutterUiState, onShoot: () -> Unit) {
 
 private val ShutterSize = 214.dp
 private val DiscSize = 174.dp
+private val RingStroke = 8.dp
 
 /** 光圈中间的开口占半径几成：平时收着一些，写张数时张开，数字不压在叶片的线上。 */
 private const val IRIS_IDLE = 0.36f
@@ -355,13 +361,15 @@ private fun rememberShotProgress(state: IrShutterUiState): FloatState {
     val progress = remember { mutableFloatStateOf(if (next == null) 0f else intervalProgress(next.toFloat(), interval)) }
     // 预览只画一帧，停在给的那个时刻
     if (LocalInspectionMode.current) return progress
-    LaunchedEffect(state.running, next, interval) {
+    val step = ringStepMillis(interval, with(LocalDensity.current) { (ShutterSize - RingStroke).toPx() } * PI.toFloat())
+    LaunchedEffect(state.running, next, interval, step) {
         if (!state.running || next == null) {
             progress.floatValue = 0f
             return@LaunchedEffect
         }
         val start = withFrameNanos { it }
         do {
+            if (step > 0) delay(step)
             val left = next - (withFrameNanos { it } - start) / 1_000_000f
             progress.floatValue = intervalProgress(left, interval)
         } while (left > 0f)

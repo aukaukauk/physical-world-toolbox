@@ -25,16 +25,18 @@ enum class DotCodeStage { NO_BORDER, NO_FIT, UNREADABLE, READ }
  * 不是线程安全的，相机分析线程自己持有一个。
  */
 class DotCodeReader {
+    /** 这一帧的亮度，连同每行末尾的空档一起抄过来，一行占 [stride] 个。 */
     private var luma = ByteArray(0)
     private var width = 0
     private var height = 0
-    private var small = FloatArray(0)
-    private var smallW = 0
-    private var smallH = 0
+    private var stride = 0
 
     private val layout = DotCodeLayout
     private val cells = layout.cellX.size
     private val features = FloatArray(cells * 3)
+
+    /** [features] 按认出的方向转正以后的样子，排法一样。 */
+    private val upright = FloatArray(cells * 3)
 
     /** 最近一次 [read] 停在哪一步。 */
     var stage: DotCodeStage = DotCodeStage.NO_BORDER
@@ -74,26 +76,19 @@ class DotCodeReader {
 
     private fun load(plane: PlaneView, w: Int, h: Int): Boolean {
         if (plane.pixelStride != 1 || w < MIN_SIDE || h < MIN_SIDE) return false
-        if ((h - 1).toLong() * plane.rowStride + w > plane.buffer.limit()) return false
-        if (luma.size != w * h) luma = ByteArray(w * h)
-        width = w
-        height = h
+        val size = (h - 1).toLong() * plane.rowStride + w
+        if (size > plane.buffer.limit()) return false
+        if (luma.size != size.toInt()) luma = ByteArray(size.toInt())
+        if (w != width || h != height || plane.rowStride != stride) {
+            width = w
+            height = h
+            stride = plane.rowStride
+            layRays()
+        }
         val buffer = plane.buffer.duplicate()
-        for (row in 0 until h) {
-            buffer.position(row * plane.rowStride)
-            buffer.get(luma, row * w, w)
-        }
+        buffer.position(0)
+        buffer.get(luma, 0, luma.size)
         return true
-    }
-
-    private fun shrink() {
-        smallW = width / 2
-        smallH = height / 2
-        if (small.size != smallW * smallH) small = FloatArray(smallW * smallH)
-        for (y in 0 until smallH) for (x in 0 until smallW) {
-            val at = 2 * y * width + 2 * x
-            small[y * smallW + x] = (px(at) + px(at + 1) + px(at + width) + px(at + width + 1)) / 4f
-        }
     }
 
     private fun px(at: Int): Int = luma[at].toInt() and 0xFF
@@ -106,9 +101,9 @@ class DotCodeReader {
         val iy = cy.toInt()
         val fx = cx - ix
         val fy = cy - iy
-        val at = iy * width + ix
+        val at = iy * stride + ix
         val top = px(at) * (1 - fx) + px(at + 1) * fx
-        val bottom = px(at + width) * (1 - fx) + px(at + width + 1) * fx
+        val bottom = px(at + stride) * (1 - fx) + px(at + stride + 1) * fx
         return top * (1 - fy) + bottom * fy
     }
 
@@ -118,11 +113,16 @@ class DotCodeReader {
     private val edgeY = FloatArray(RAYS)
     private val edgeOk = BooleanArray(RAYS)
 
-    /** 每条射线上的亮度，一行一条；[rayLength] 是到画面边上有多长。 */
+    /**
+     * 找边框用的射线：每 2 × 2 个像素平均成一个值，从画面中心起一条接一条排在 [rays] 里，第 r 条的在 [rayStart] 的第 r 和第 r + 1 个数之间。
+     * [rayAt] 是每个值左上角那个像素在 [luma] 里的位置，画面尺寸不变就一直用同一份。
+     */
     private var rays = FloatArray(0)
-    private val rayLength = IntArray(RAYS)
+    private var rayAt = IntArray(0)
+    private val rayStart = IntArray(RAYS + 1)
+    private val edges = EdgeSearch(RAYS)
 
-    /** 上一帧码的半边长（缩小图的像素），多半还是这么大，先试它。 */
+    /** 上一帧码的半边长（和射线上一样，两个像素算 1），多半还是这么大，先试它。 */
     private var lastHalf = 0f
 
     /** 这一帧对准的透视关系。 */
@@ -149,13 +149,12 @@ class DotCodeReader {
 
     /** 找到码并取好色，返回它转了几个 90°；没找到返回 -1。码有多大事先不知道，从大到小各试一遍。 */
     private fun locate(frame: CameraFrame): Int {
-        shrink()
         castRays()
         if (lastHalf > 0) {
             val turn = attempt(frame, lastHalf)
             if (turn >= 0) return turn
         }
-        var half = minOf(smallW, smallH) * 0.5f
+        var half = minOf(width / 2, height / 2) * 0.5f
         while (half * 2 / DotCodeLayout.HALF >= MIN_PITCH * 0.8f) {
             val turn = attempt(frame, half)
             if (turn >= 0) return turn
@@ -172,32 +171,58 @@ class DotCodeReader {
         return align(refine(rough, REFINE_ROUNDS) ?: return -1, frame)
     }
 
-    private fun castRays() {
-        val stride = smallW + smallH
-        if (rays.size != RAYS * stride) rays = FloatArray(RAYS * stride)
+    /** 算好每条射线经过哪些像素，一直走到画面边上。 */
+    private fun layRays() {
+        var total = 0
         for (ray in 0 until RAYS) {
-            val dx = COS[ray]
-            val dy = SIN[ray]
+            rayStart[ray] = total
             var n = 0
-            while (n < stride) {
-                val x = (smallW / 2f + dx * n).toInt()
-                val y = (smallH / 2f + dy * n).toInt()
-                if (x !in 0 until smallW || y !in 0 until smallH) break
-                rays[ray * stride + n++] = small[y * smallW + x]
-            }
-            rayLength[ray] = n
+            while (pixelOnRay(ray, n) >= 0) n++
+            total += n
+        }
+        rayStart[RAYS] = total
+        rays = FloatArray(total)
+        rayAt = IntArray(total)
+        for (ray in 0 until RAYS) {
+            val start = rayStart[ray]
+            for (i in start until rayStart[ray + 1]) rayAt[i] = pixelOnRay(ray, i - start)
         }
     }
 
-    private fun findBorder(half: Float): Homography? {
-        val run = maxOf(5, (QUIET_RUN * half / DotCodeLayout.HALF).toInt())
-        val start = (half * 0.55f).toInt()
-        for (ray in 0 until RAYS) {
-            val d = outerEdge(ray * (smallW + smallH), rayLength[ray], start, run)
-            edgeOk[ray] = d > 0
-            edgeX[ray] = (smallW / 2f + COS[ray] * d) * 2
-            edgeY[ray] = (smallH / 2f + SIN[ray] * d) * 2
+    /** 第 [ray] 条射线上第 [n] 个值左上角的像素在 [luma] 里的位置；出了画面返回 -1。 */
+    private fun pixelOnRay(ray: Int, n: Int): Int {
+        val halfW = width / 2
+        val halfH = height / 2
+        val x = (halfW / 2f + COS[ray] * n).toInt()
+        val y = (halfH / 2f + SIN[ray] * n).toInt()
+        return if (x in 0 until halfW && y in 0 until halfH) 2 * y * stride + 2 * x else -1
+    }
+
+    /** 只取射线经过的那些像素，画面里其它地方找边框用不到。 */
+    private fun castRays() {
+        for (i in rays.indices) {
+            val at = rayAt[i]
+            rays[i] = (px(at) + px(at + 1) + px(at + stride) + px(at + stride + 1)) / 4f
         }
+        edges.scan(rays, rayStart)
+    }
+
+    private fun findBorder(half: Float): Homography? {
+        val run = maxOf(EdgeSearch.MIN_RUN, (QUIET_RUN * half / DotCodeLayout.HALF).toInt())
+        val start = (half * 0.55f).toInt()
+        val halfW = width / 2
+        val halfH = height / 2
+        var count = 0
+        for (ray in 0 until RAYS) {
+            val d = edges.find(ray, start, run)
+            edgeOk[ray] = d > 0
+            if (d <= 0) continue
+            edgeX[ray] = (halfW / 2f + COS[ray] * d) * 2
+            edgeY[ray] = (halfH / 2f + SIN[ray] * d) * 2
+            count++
+        }
+        // 四条边各要这么多个点，一个点只归一条边，凑不够就不用找了
+        if (count < 4 * MIN_LINE_POINTS) return null
         val lines = List(4) { bestLine() ?: return null }.sortedBy { atan2(it.b, it.a) }
         // 四条边的朝向要依次差 90° 上下，差太多就不是一个四边形
         for (i in 0 until 4) {
@@ -219,65 +244,61 @@ class DotCodeReader {
         return Homography.fit(from, to, null, 4)
     }
 
-    /** 一条射线上（从 [base] 起共 [n] 个值），边框外沿离中心多远：深色之后连着 [run] 个都是纯底色。找不到返回 -1。 */
-    private fun outerEdge(base: Int, n: Int, from: Int, run: Int): Float {
-        val p = rays
-        for (d in maxOf(from, 6)..n - run) {
-            val at = base + d
-            var low = p[at]
-            var high = p[at]
-            var i = 1
-            while (i < run) {
-                low = minOf(low, p[at + i])
-                high = maxOf(high, p[at + i])
-                if (high - low > 3f + high * 0.06f) break
-                i++
-            }
-            if (i < run || high < MIN_GROUND) continue
-            val bright = (low + high) / 2
-            var dark = p[at - 1]
-            for (back in 2..5) dark = minOf(dark, p[at - back])
-            if (dark > bright * 0.75f) continue
-            val half = (bright + dark) / 2
-            var k = at
-            while (k > at - 5 && p[k - 1] > half) k--
-            val span = p[k] - p[k - 1]
-            return if (span > 0.5f) k - base - (p[k] - half) / span else (k - base).toFloat()
-        }
-        return -1f
+    /** a·x + b·y = c，(a, b) 是朝外的单位法向。 */
+    private class Line {
+        var a = 0f
+        var b = 0f
+        var c = 0f
+
+        fun distance(x: Float, y: Float): Float = abs(a * x + b * y - c)
     }
 
-    /** a·x + b·y = c，(a, b) 是朝外的单位法向。 */
-    private class Line(val a: Float, val b: Float, val c: Float)
+    /** 找直边时要试几百条线，都写在这一个里。 */
+    private val trial = Line()
+
+    /** 还没划掉的点，挤在一起按射线的次序排。 */
+    private val restX = FloatArray(RAYS)
+    private val restY = FloatArray(RAYS)
 
     /** 剩下的点里最像一条直边的；用掉的点划掉。 */
     private fun bestLine(): Line? {
-        var best: Line? = null
-        var bestCount = 0
+        var rest = 0
+        for (k in 0 until RAYS) if (edgeOk[k]) {
+            restX[rest] = edgeX[k]
+            restY[rest] = edgeY[k]
+            rest++
+        }
+        val best = Line()
+        // 不到 MIN_LINE_POINTS 个点的不算一条边
+        var bestCount = MIN_LINE_POINTS - 1
         // 一条边上有好几十个点，隔一个试一个就够
         for (i in 0 until RAYS step 2) {
             if (!edgeOk[i]) continue
             for (gap in 6..30 step 8) {
                 val j = (i + gap) % RAYS
                 if (!edgeOk[j]) continue
-                val line = through(edgeX[i], edgeY[i], edgeX[j] - edgeX[i], edgeY[j] - edgeY[i]) ?: continue
+                if (!trial.passThrough(edgeX[i], edgeY[i], edgeX[j] - edgeX[i], edgeY[j] - edgeY[i])) continue
                 var count = 0
-                for (k in 0 until RAYS) if (edgeOk[k] && abs(line.a * edgeX[k] + line.b * edgeY[k] - line.c) < LINE_TOLERANCE) count++
+                for (k in 0 until rest) {
+                    // 后面的点全算上也多不过已有的那条，不用数完
+                    if (count + rest - k <= bestCount) break
+                    if (trial.distance(restX[k], restY[k]) < LINE_TOLERANCE) count++
+                }
                 if (count > bestCount) {
                     bestCount = count
-                    best = line
+                    best.a = trial.a
+                    best.b = trial.b
+                    best.c = trial.c
                 }
             }
         }
-        val found = best ?: return null
         if (bestCount < MIN_LINE_POINTS) return null
         var sx = 0.0
         var sy = 0.0
         var n = 0
-        val near = BooleanArray(RAYS) { edgeOk[it] && abs(found.a * edgeX[it] + found.b * edgeY[it] - found.c) < LINE_TOLERANCE }
-        for (k in 0 until RAYS) if (near[k]) {
-            sx += edgeX[k]
-            sy += edgeY[k]
+        for (k in 0 until rest) if (best.distance(restX[k], restY[k]) < LINE_TOLERANCE) {
+            sx += restX[k]
+            sy += restY[k]
             n++
         }
         val mx = sx / n
@@ -285,50 +306,56 @@ class DotCodeReader {
         var xx = 0.0
         var xy = 0.0
         var yy = 0.0
-        for (k in 0 until RAYS) if (near[k]) {
-            val dx = edgeX[k] - mx
-            val dy = edgeY[k] - my
+        for (k in 0 until rest) if (best.distance(restX[k], restY[k]) < LINE_TOLERANCE) {
+            val dx = restX[k] - mx
+            val dy = restY[k] - my
             xx += dx * dx
             xy += dx * dy
             yy += dy * dy
         }
         val a = 0.5 * atan2(2 * xy, xx - yy)
         for (k in 0 until RAYS) {
-            if (edgeOk[k] && abs(found.a * edgeX[k] + found.b * edgeY[k] - found.c) < 2 * LINE_TOLERANCE) edgeOk[k] = false
+            if (edgeOk[k] && best.distance(edgeX[k], edgeY[k]) < 2 * LINE_TOLERANCE) edgeOk[k] = false
         }
-        return through(mx.toFloat(), my.toFloat(), cos(a).toFloat(), sin(a).toFloat())
+        return best.takeIf { it.passThrough(mx.toFloat(), my.toFloat(), cos(a).toFloat(), sin(a).toFloat()) }
     }
 
-    private fun through(x: Float, y: Float, dx: Float, dy: Float): Line? {
+    /** 改成过点 ([x], [y])、方向 ([dx], [dy]) 的直线；两点重合或离画面中心太近的不要，返回 false。 */
+    private fun Line.passThrough(x: Float, y: Float, dx: Float, dy: Float): Boolean {
         val len = hypot(dx, dy)
-        if (len < 1e-3f) return null
-        var a = dy / len
-        var b = -dx / len
-        val out = a * (x - width / 2f) + b * (y - height / 2f)
-        if (abs(out) < MIN_RADIUS) return null
-        if (out < 0) {
-            a = -a
-            b = -b
-        }
-        return Line(a, b, a * x + b * y)
+        if (len < 1e-3f) return false
+        val na = dy / len
+        val nb = -dx / len
+        val out = na * (x - width / 2f) + nb * (y - height / 2f)
+        if (abs(out) < MIN_RADIUS) return false
+        a = if (out < 0) -na else na
+        b = if (out < 0) -nb else nb
+        c = a * x + b * y
+        return true
     }
 
     // ── 修准 ──
 
+    /** [refine] 一帧要用好几遍的数组：边框点在码里的位置、在画面里找到的位置、用不用它。 */
+    private val borderFrom = FloatArray(2 * layout.borderX.size)
+    private val borderTo = FloatArray(2 * layout.borderX.size)
+    private val borderUse = BooleanArray(layout.borderX.size)
+
     private fun refine(rough: Homography, rounds: Int): Homography? {
         var map = rough
         val n = layout.borderX.size
-        val from = FloatArray(2 * n)
-        val to = FloatArray(2 * n)
-        val use = BooleanArray(n)
+        val from = borderFrom
+        val to = borderTo
+        val use = borderUse
         val point = FloatArray(2)
         repeat(rounds) { round ->
+            val pitch = map.pitch()
             var found = 0
             for (i in 0 until n) {
                 from[2 * i] = layout.borderX[i]
                 from[2 * i + 1] = layout.borderY[i]
                 // 四边正中可能是缺口，朝向还不知道，都先不用
-                use[i] = i % (n / 4) >= 3 && dotCenter(map, layout.borderX[i], layout.borderY[i], point)
+                use[i] = i % (n / 4) >= 3 && dotCenter(map, pitch, layout.borderX[i], layout.borderY[i], point)
                 if (use[i]) {
                     to[2 * i] = point[0]
                     to[2 * i + 1] = point[1]
@@ -338,7 +365,7 @@ class DotCodeReader {
             if (found < n / 3) return null
             var next = Homography.fit(from, to, use, n) ?: return null
             // 去掉偏得最多的（手指、反光），再拟合一次
-            val limit = map.pitch() * (if (round == 0) 0.4f else 0.2f)
+            val limit = pitch * (if (round == 0) 0.4f else 0.2f)
             var kept = 0
             for (i in 0 until n) if (use[i]) {
                 next.map(from[2 * i], from[2 * i + 1], point)
@@ -352,10 +379,12 @@ class DotCodeReader {
         return if (map.pitch() >= MIN_PITCH) map else null
     }
 
-    /** 从预计位置出发，找深色小点的重心。周围不够暗时返回 false。 */
-    private fun dotCenter(map: Homography, u: Float, v: Float, out: FloatArray): Boolean {
+    /** 小点周围 7 × 7 处的亮度，[dotCenter] 用。 */
+    private val patch = FloatArray(49)
+
+    /** 从预计位置出发，找深色小点的重心；[pitch] 是 [map] 的点距。周围不够暗时返回 false。 */
+    private fun dotCenter(map: Homography, pitch: Float, u: Float, v: Float, out: FloatArray): Boolean {
         map.map(u, v, out)
-        val pitch = map.pitch()
         val startX = out[0]
         val startY = out[1]
         var x = startX
@@ -363,14 +392,20 @@ class DotCodeReader {
         val step = pitch * 0.18f
         repeat(4) {
             var bright = 0f
-            for (j in -3..3) for (i in -3..3) bright = maxOf(bright, lumaAt(x + i * step, y + j * step))
+            var k = 0
+            for (j in -3..3) for (i in -3..3) {
+                val light = lumaAt(x + i * step, y + j * step)
+                patch[k++] = light
+                bright = maxOf(bright, light)
+            }
             var sum = 0f
             var sx = 0f
             var sy = 0f
             var weight = 0f
+            k = 0
             for (j in -3..3) for (i in -3..3) {
                 val w = GAUSS[abs(i)] * GAUSS[abs(j)]
-                val dark = (bright - lumaAt(x + i * step, y + j * step)) * w
+                val dark = (bright - patch[k++]) * w
                 sum += dark
                 sx += dark * i
                 sy += dark * j
@@ -469,7 +504,7 @@ class DotCodeReader {
      * 第一遍只用校色点、不算渗色；读不出来再拿上一遍的结果当已知，把渗色也算进去重来一遍。
      */
     private fun classify(turn: Int): ByteArray? {
-        val f = FloatArray(cells * 3)
+        val f = upright
         for (cell in 0 until cells) {
             val at = turned(cell, turn)
             for (c in 0 until 3) f[3 * cell + c] = features[3 * at + c]
@@ -611,7 +646,6 @@ class DotCodeReader {
 
         /** 纯底色要连着多宽才算出了码，单位是点距；要小于 [DotCodeLayout.QUIET]。 */
         const val QUIET_RUN = 2.7f
-        const val MIN_GROUND = 50f
         const val LINE_TOLERANCE = 2.5f
         const val MIN_LINE_POINTS = 14
         const val REFINE_ROUNDS = 3

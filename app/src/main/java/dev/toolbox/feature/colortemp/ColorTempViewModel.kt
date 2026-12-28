@@ -23,16 +23,17 @@ import dev.toolbox.core.source.SensorUnavailable
 import dev.toolbox.core.source.SmoothedFrame
 import dev.toolbox.core.source.oneEuro
 import dev.toolbox.core.source.smoothPerFrame
-import dev.toolbox.core.stateInScreen
+import dev.toolbox.core.stateInScreenWhenChanged
+import dev.toolbox.feature.light.LightMath
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.emptyFlow
-import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onStart
+import kotlin.math.floor
 
 /** 色温是怎么来的：有后置色温传感器的手机直接读它，没有的从相机估计。 */
 enum class CctMethod {
@@ -90,6 +91,17 @@ data class ColorTempUiState(
     val shownKelvin: Double? get() = kelvin.takeUnless { hint == ColorTempHint.DARK }
 
     val referenceIndex: Int? get() = shownKelvin?.let(ColorTempMath::referenceIndex)
+
+    /**
+     * 和 [other] 看起来一样。平滑后的读数时时刻刻都在变，写出来的字隔一阵才变一次：照度比写出来的字；
+     * 色温写到 10 K，分档的界线也都是整数，还要管刻度上的圆点，按 1 K 比，圆点差不到五分之一个像素。
+     */
+    internal fun looksLike(other: ColorTempUiState): Boolean =
+        hasFrontLux == other.hasFrontLux && method == other.method && hint == other.hint && trouble == other.trouble &&
+            cameraOpen == other.cameraOpen && outOfRange == other.outOfRange && offLocus == other.offLocus &&
+            kelvin?.let { floor(it) } == other.kelvin?.let { floor(it) } &&
+            lux?.let(LightMath::formatLux) == other.lux?.let(LightMath::formatLux) &&
+            frontLux?.let(LightMath::formatLux) == other.frontLux?.let(LightMath::formatLux)
 }
 
 /** 发布出去的一次估计，连同两个「只作参考」的判断（带回差，接着上一次发布的判断算）。 */
@@ -229,12 +241,11 @@ class ColorTempViewModel(
 
     /**
      * 照度一格：平滑后的照度（和照度计同一组参数 [Smoothing.LUX]），每秒最多刷新 60 次；读数停下来后照样每帧发，
-     * 直到走到最后一条读数。色温估计另有自己的发布间隔，不受影响。
+     * 直到走到最后一条读数。色温估计另有自己的发布间隔，不受影响。[lastLux] 录制要用，每一步都记下来，不管页面上的字变没变。
      */
     private val lux = (light?.readings ?: emptyFlow())
         .smoothPerFrame(oneEuro<SensorReading>(Smoothing.LUX) { r -> r.x.takeIf { it.isFinite() } })
         .map<SmoothedFrame<OneEuroState>, Float?> { f -> f.state.at(f.nanos).also { lastLux = it } }
-        .flowOn(Dispatchers.Default)
         .onStart { emit(lastLux) }
 
     val state: StateFlow<ColorTempUiState> = combine(estimate, lux, method, hint, cameraOpen) { e, l, m, h, open ->
@@ -247,7 +258,9 @@ class ColorTempViewModel(
             outOfRange = e?.outOfRange == true,
             offLocus = e?.offLocus == true,
         )
-    }.stateInScreen(viewModelScope, ColorTempUiState())
+    }
+        .distinctUntilChanged(ColorTempUiState::looksLike)
+        .stateInScreenWhenChanged(viewModelScope, ColorTempUiState())
 
     /**
      * 录制按钮：没在录就开始（相机开着、能估计时），在录就停止并保存。[toolName] 是工具名（页面从资源里取），拼进默认标题。

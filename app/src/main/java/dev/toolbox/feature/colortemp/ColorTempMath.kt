@@ -84,19 +84,33 @@ internal object ColorTempMath {
     fun xyToXyz(x: Double, y: Double): DoubleArray = doubleArrayOf(x / y, 1.0, (1 - x - y) / y)
 
     /** 黑体轨迹上温度 [kelvin] 的 (u, v)，Krystek (1985)。 */
-    fun planckUv(kelvin: Double): DoubleArray {
-        val t = kelvin
+    fun planckUv(kelvin: Double): DoubleArray = doubleArrayOf(planckU(kelvin), planckV(kelvin))
+
+    private fun planckU(t: Double): Double {
         val t2 = t * t
-        val u = (0.860117757 + 1.54118254e-4 * t + 1.28641212e-7 * t2) / (1 + 8.42420235e-4 * t + 7.08145163e-7 * t2)
-        val v = (0.317398726 + 4.22806245e-5 * t + 4.20481691e-8 * t2) / (1 - 2.89741816e-5 * t + 1.61456053e-7 * t2)
-        return doubleArrayOf(u, v)
+        return (0.860117757 + 1.54118254e-4 * t + 1.28641212e-7 * t2) / (1 + 8.42420235e-4 * t + 7.08145163e-7 * t2)
+    }
+
+    private fun planckV(t: Double): Double {
+        val t2 = t * t
+        return (0.317398726 + 4.22806245e-5 * t + 4.20481691e-8 * t2) / (1 - 2.89741816e-5 * t + 1.61456053e-7 * t2)
     }
 
     private fun distance2(u: Double, v: Double, mired: Double): Double {
-        val p = planckUv(1e6 / mired)
-        val du = u - p[0]
-        val dv = v - p[1]
+        val t = 1e6 / mired
+        val du = u - planckU(t)
+        val dv = v - planckV(t)
         return du * du + dv * dv
+    }
+
+    /**
+     * 粗搜的格点：每 [COARSE_MIRED] 一格的倒数色温，和轨迹在那里的 (u, v)。用相机估计时每一帧都要找好几遍最近的点，
+     * 四百多个格点只算一次。第一次找的时候才建，在分析线程上。
+     */
+    private object CoarseGrid {
+        val mired: DoubleArray = generateSequence(1e6 / MAX_K) { it + COARSE_MIRED }.takeWhile { it <= 1e6 / MIN_K }.toList().toDoubleArray()
+        val u = DoubleArray(mired.size) { planckU(1e6 / mired[it]) }
+        val v = DoubleArray(mired.size) { planckV(1e6 / mired[it]) }
     }
 
     /** 轨迹上离 (u, v) 最近的点（限定在 1000–15000 K）。 */
@@ -104,16 +118,17 @@ internal object ColorTempMath {
         val lo = 1e6 / MAX_K
         val hi = 1e6 / MIN_K
         // 粗搜：每 2 mired 一格
+        val grid = CoarseGrid
         var best = lo
         var bestD = Double.MAX_VALUE
-        var m = lo
-        while (m <= hi) {
-            val d = distance2(u, v, m)
+        for (i in grid.mired.indices) {
+            val du = u - grid.u[i]
+            val dv = v - grid.v[i]
+            val d = du * du + dv * dv
             if (d < bestD) {
                 bestD = d
-                best = m
+                best = grid.mired[i]
             }
-            m += COARSE_MIRED
         }
         // 细化：黄金分割
         var a = (best - COARSE_MIRED).coerceAtLeast(lo)
@@ -140,9 +155,9 @@ internal object ColorTempMath {
         }
         val mired = (a + b) / 2
         val kelvin = 1e6 / mired
-        val p = planckUv(kelvin)
-        val dist = hypot(u - p[0], v - p[1])
-        val s = sign(v - p[1]).takeIf { it != 0.0 } ?: 1.0
+        val dv = v - planckV(kelvin)
+        val dist = hypot(u - planckU(kelvin), dv)
+        val s = sign(dv).takeIf { it != 0.0 } ?: 1.0
         return Cct(kelvin, s * dist)
     }
 

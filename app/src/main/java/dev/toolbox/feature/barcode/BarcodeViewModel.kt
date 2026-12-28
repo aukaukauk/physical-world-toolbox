@@ -49,16 +49,23 @@ class BarcodeViewModel(
     )
     private val fullscreenRequested = MutableStateFlow(false)
 
+    /**
+     * 刚打开时的码：第一帧就要画，等不到 [compute]。内容没改过时一直用它：再编一遍的结果是另一个对象，
+     * 页面会当成换了码，在打开的动画中间多重组一次。
+     */
+    private val first = BarcodeUiState(inputs.value)
+
     private val encoded = inputs
         .map {
+            if (it == first.inputs) return@map first
             val shown = BarcodeMath.withSample(it)
-            Triple(it, shown, BarcodeEncoder.build(shown))
+            BarcodeUiState(it, shown, BarcodeEncoder.build(shown))
         }
         .flowOn(compute)
 
-    val state: StateFlow<BarcodeUiState> = combine(encoded, fullscreenRequested) { (input, shown, result), full ->
-        BarcodeUiState(input, shown, result, fullscreen = full && result !is CodeResult.Invalid)
-    }.stateInScreen(viewModelScope, BarcodeUiState(inputs.value))
+    val state: StateFlow<BarcodeUiState> = combine(encoded, fullscreenRequested) { s, full ->
+        s.copy(fullscreen = full && s.valid)
+    }.stateInScreen(viewModelScope, first)
 
     fun selectKind(kind: CodeKind) {
         options.put(OptionKey.KIND, kind)

@@ -9,7 +9,7 @@ enum class LightSide { FRONT, BACK }
  * 换过去到新读数来，中间有一小段空当。这段时间留着旧数字，免得闪一下「—」；过了 [HOLD_NANOS] 还没有新读数
  * 就算没有（[silent]）。
  *
- * 不是线程安全的，读写都在主线程上。时间都用调用方给的同一个单调时钟（纳秒）。
+ * 不是线程安全的：读数在传感器线程上来，换面在主线程上，用的人自己加锁。时间都用调用方给的同一个单调时钟（纳秒）。
  */
 class LightTracker {
     var side = LightSide.FRONT
@@ -57,6 +57,17 @@ class LightTracker {
     fun max(nowNanos: Long): Float? = if (silent(nowNanos)) null else stats.max
 
     fun average(nowNanos: Long): Float? = if (silent(nowNanos)) null else stats.average(nowNanos)
+
+    /**
+     * 一直没有新读数的话，从 [nowNanos] 起再过多少纳秒，这里的数字写成 [text] 会和这时不一样；不会再变时为 null。
+     * 会自己变的有两样：平均按时间加权，读数不变它也在走；换过去的一面过了 [HOLD_NANOS] 还不来读数，旧数字要收掉。
+     */
+    fun nanosToNextChange(nowNanos: Long, text: (Float) -> String): Long? {
+        if (silent(nowNanos)) return null
+        val silence = switchedNanos?.let { it + HOLD_NANOS + 1 - nowNanos }
+        val average = stats.nanosToNewAverage(nowNanos, text)
+        return if (silence == null || average == null) silence ?: average else minOf(silence, average)
+    }
 
     companion object {
         const val HOLD_NANOS = 500_000_000L

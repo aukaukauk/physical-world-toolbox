@@ -2,11 +2,12 @@ package dev.toolbox.feature.colortemp
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import dev.toolbox.core.SCREEN_STOP_TIMEOUT_MILLIS
 import dev.toolbox.core.catalog.CctValues
 import dev.toolbox.core.catalog.ToolId
+import dev.toolbox.core.measure.OneEuroFilter
 import dev.toolbox.core.measure.OneEuroState
 import dev.toolbox.core.measure.Smoothing
+import dev.toolbox.core.measure.Trajectory
 import dev.toolbox.core.record.RecordColumn
 import dev.toolbox.core.record.RecordStore
 import dev.toolbox.core.record.Recorder
@@ -18,23 +19,20 @@ import dev.toolbox.core.source.SensorSource
 import dev.toolbox.core.source.SensorStatus
 import dev.toolbox.core.source.SensorUnavailable
 import dev.toolbox.core.source.SmoothedFrame
-import dev.toolbox.core.source.oneEuro
+import dev.toolbox.core.source.Smoother
 import dev.toolbox.core.source.smoothPerFrame
-import dev.toolbox.core.stateInScreen
+import dev.toolbox.core.stateInScreenWhenChanged
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.emptyFlow
-import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.mapNotNull
+import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.flow.onStart
-import kotlinx.coroutines.flow.shareIn
 import kotlinx.coroutines.launch
 
 /**
@@ -73,6 +71,50 @@ internal class CctSensorReader {
     }
 }
 
+/** 来了一条读数：后置色温传感器的（[back]），或者正面光线传感器的照度（[front]）。 */
+internal class CctInput(val back: CctSample? = null, val front: Float? = null)
+
+/** 页面上的三个数，还没有的是 null。 */
+internal data class CctReading(val lux: Float?, val kelvin: Float?, val front: Float?)
+
+/** 平滑后的三个数怎么走；[dark] 是太暗，这时 [kelvin] 不给。 */
+internal class CctSmoothed(
+    private val lux: OneEuroState?,
+    private val kelvin: OneEuroState?,
+    private val front: OneEuroState?,
+    val dark: Boolean,
+) : Trajectory<CctReading> {
+    override fun at(nanos: Long) = CctReading(lux?.at(nanos), kelvin?.at(nanos), front?.at(nanos))
+
+    override fun isSettled(nanos: Long): Boolean =
+        lux?.isSettled(nanos) != false && kelvin?.isSettled(nanos) != false && front?.isSettled(nanos) != false
+}
+
+/**
+ * 两颗传感器的三个数各过各的 One Euro。照度和色温都是从小到大跨度很大的量，按比例滤，用同一组参数。
+ *
+ * 放在一个平滑器里，是为了一起刷新：各用各的，三个数就有三个 60 Hz 的节拍，光稍微晃一点，一秒要醒将近两百次。
+ */
+internal class CctSmoother : Smoother<CctInput, CctSmoothed> {
+    private val lux = OneEuroFilter(Smoothing.LUX)
+    private val kelvin = OneEuroFilter(Smoothing.LUX)
+    private val front = OneEuroFilter(Smoothing.LUX)
+    private var dark = false
+    private var usable = false
+
+    override fun update(value: CctInput, nanos: Long): CctSmoothed {
+        val back = value.back
+        if (back != null) {
+            lux.update(back.lux, nanos)
+            back.usableKelvin?.let { kelvin.update(it, nanos) }
+            dark = back.dark
+            usable = back.usableKelvin != null
+        }
+        value.front?.takeIf { it.isFinite() }?.let { front.update(it, nanos) }
+        return CctSmoothed(lux.state, kelvin.state.takeIf { usable }, front.state, dark)
+    }
+}
+
 /**
  * 用后置色温传感器的色温计：不开摄像头，不要权限。没有这颗传感器的手机走 [ColorTempViewModel]。
  *
@@ -106,11 +148,6 @@ class CctSensorViewModel(
         }
     }
 
-    private val samples: Flow<CctSample>? = sensor?.readings
-        ?.let(::measure)
-        ?.flowOn(Dispatchers.Default)
-        ?.shareIn(viewModelScope, SharingStarted.WhileSubscribed(SCREEN_STOP_TIMEOUT_MILLIS), replay = 1)
-
     /** 每条读数都读一遍；在录时记的是没有平滑过的值。 */
     private fun measure(readings: Flow<SensorReading>): Flow<CctSample> {
         val reader = CctSensorReader()
@@ -128,38 +165,35 @@ class CctSensorViewModel(
         }
     }
 
-    val state: StateFlow<ColorTempUiState> = if (samples == null) {
+    /** 平滑、拼状态都在读数到达的那条线程上做，看得出变化了主线程才醒；每秒最多刷新 60 次。 */
+    val state: StateFlow<ColorTempUiState> = if (sensor == null) {
         MutableStateFlow(ColorTempUiState())
     } else {
         combine(
-            // 照度和色温都是从小到大跨度很大的量，按比例滤，用同一组参数
-            samples.smoothed { it.lux },
-            (frontLight?.readings ?: emptyFlow()).smoothed { r -> r.x.takeIf { it.isFinite() } },
-            samples.smoothed { it.usableKelvin },
-            samples.map<CctSample, CctSample?> { it }.onStart { emit(null) }
-                .map { it?.dark to (it?.usableKelvin != null) }
-                .distinctUntilChanged(),
+            merge(
+                measure(sensor.readings).map { CctInput(back = it) },
+                (frontLight?.readings ?: emptyFlow()).map { CctInput(front = it.x) },
+            )
+                .smoothPerFrame({ CctSmoother() })
+                // 一条读数都还没来时也要给页面一份，读不到数的原因才写得出来
+                .map<SmoothedFrame<CctSmoothed>, SmoothedFrame<CctSmoothed>?> { it }
+                .onStart { emit(null) },
             trouble,
-        ) { lux, front, kelvin, (dark, usable), t ->
-            val k = kelvin?.toDouble().takeIf { usable }
+        ) { frame, t ->
+            val now = frame?.let { it.state.at(it.nanos) }
             ColorTempUiState(
-                kelvin = k,
-                lux = lux.takeIf { t == null },
-                frontLux = front,
+                kelvin = now?.kelvin?.toDouble(),
+                lux = now?.lux.takeIf { t == null },
+                frontLux = now?.front,
                 hasFrontLux = frontLight != null,
                 method = CctMethod.SENSOR,
-                hint = if (dark == true) ColorTempHint.DARK else null,
+                hint = if (frame?.state?.dark == true) ColorTempHint.DARK else null,
                 trouble = t,
             )
-        }.stateInScreen(viewModelScope, ColorTempUiState(method = CctMethod.SENSOR, hasFrontLux = frontLight != null))
+        }
+            .distinctUntilChanged(ColorTempUiState::looksLike)
+            .stateInScreenWhenChanged(viewModelScope, ColorTempUiState(method = CctMethod.SENSOR, hasFrontLux = frontLight != null))
     }
-
-    /** 平滑后的值，每秒最多刷新 60 次；[select] 给 null 的读数不进滤波器。一开始还没有时先给 null。 */
-    private fun <T> Flow<T>.smoothed(select: (T) -> Float?): Flow<Float?> =
-        smoothPerFrame(oneEuro(Smoothing.LUX, select))
-            .map<SmoothedFrame<OneEuroState>, Float?> { f -> f.state.at(f.nanos) }
-            .flowOn(Dispatchers.Default)
-            .onStart { emit(null) }
 
     /** 录制按钮：没在录就开始，在录就停止并保存。[toolName] 是工具名（页面从资源里取），拼进默认标题。 */
     fun toggleRecording(toolName: String) {

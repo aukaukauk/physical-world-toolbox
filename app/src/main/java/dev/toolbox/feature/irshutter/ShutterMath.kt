@@ -56,6 +56,19 @@ fun intervalProgress(remainingMillis: Float, intervalMillis: Long): Float =
     if (intervalMillis <= 0) 1f else (1f - remainingMillis / intervalMillis).coerceIn(0f, 1f)
 
 /**
+ * 快门外圈每隔多少毫秒重画一次；0 是每一帧都画。间隔几秒时圈走得快，要逐帧画才匀；间隔几分钟时一帧挪不到四分之一个像素，
+ * 等它挪够 [stepPx] 再画，看不出差别，屏幕开着拍一两个小时也不用一直画。
+ *
+ * @param lengthPx 走满一圈多长，像素。
+ */
+fun ringStepMillis(intervalMillis: Long, lengthPx: Float, stepPx: Float = 0.25f): Long {
+    if (lengthPx <= 0f) return 0
+    val step = (intervalMillis * stepPx / lengthPx).toLong()
+    // 比 60 Hz 的一帧还短，等不等都是下一帧画
+    return if (step > 16) step else 0
+}
+
+/**
  * 间隔拍摄：先拍第一张，之后每张排在上一张的预定时刻 + [intervalMillis]，正常时不累积误差。
  * 落后了（发射卡住、间隔比发射还短）就立即拍一张，并从这一刻重新排，不连拍补数。
  * [shots] 为 null 时拍到 [MAX_SHOTS] 张。每次等待里 [onTick] 先报一次剩余毫秒，之后每整秒报一次，最后报 0。

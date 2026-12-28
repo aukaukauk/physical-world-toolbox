@@ -15,6 +15,7 @@ import kotlin.random.Random
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -166,6 +167,9 @@ class LightCodeViewModel(
                 // 先编好，再等到该换的那次刷新
                 val frame = SendFrame(encoder, seq)
                 if (seq > 0) {
+                    // 离该换的时刻还远时先睡着，不用跟着屏幕每次刷新都醒一趟
+                    val spare = due - WAKE_EARLY_NANOS - clock()
+                    if (spare > 0) delay(spare / 1_000_000)
                     var now = awaitFrame()
                     while (now < due - PACE_TOLERANCE_NANOS) now = awaitFrame()
                     // 落后太多（被系统挂起过）：从现在重新计，不连着补发
@@ -347,6 +351,9 @@ class LightCodeViewModel(
 
         /** 离该换码的时刻差这么点就算到了：刷新的时刻总有些抖动。要小于 120 Hz 屏刷新间隔的一半。 */
         private const val PACE_TOLERANCE_NANOS = 3_000_000L
+
+        /** 该换码之前这么久就醒过来等刷新：醒得晚了十几毫秒，也还赶得上该换的那一次。 */
+        private const val WAKE_EARLY_NANOS = 20_000_000L
 
         /** 晚了这么久就不追了。 */
         private const val MAX_LATE_NANOS = 25_000_000L
