@@ -61,14 +61,12 @@
 
     <string name="noiserng_heads">正面</string>
     <string name="noiserng_tails">反面</string>
-    <!-- 改 1 位输入以后 -->
-    <string name="noiserng_flipped">翻了 %1$d&#160;格</string>
 
     <string name="noiserng_description_result">第 %1$d&#160;次，结果 %2$s</string>
     <string name="noiserng_description_none">还没有结果</string>
-    <string name="noiserng_description_grid">密钥的 256&#160;位和 14 个来源</string>
+    <string name="noiserng_description_lanes">14 个来源</string>
     <string name="noiserng_action_enable">开启%1$s</string>
-    <string name="noiserng_action_flip">改 1&#160;位输入</string>
+    <string name="noiserng_action_copy">复制结果</string>
 
     <string name="noiserng_min">最小</string>
     <string name="noiserng_max">最大</string>

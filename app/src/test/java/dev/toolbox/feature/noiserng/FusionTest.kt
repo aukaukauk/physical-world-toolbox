@@ -3,7 +3,6 @@ package dev.toolbox.feature.noiserng
 import kotlin.random.Random
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
-import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class FusionTest {
@@ -14,14 +13,13 @@ class FusionTest {
 
     @Test
     fun `key is the hash xor the system random bytes`() {
-        val fresh = Random(9).nextBytes(Bits256.BYTES + Fusion.FLIPS * 4)
+        val fresh = Random(9).nextBytes(Bits256.BYTES)
         val trace = Fusion.run(hash, data(1)) { fresh.copyInto(it) }
         val whole = data(1).values.reduce { a, b -> a + b }
         assertEquals(hash.hash(whole, 0), trace.hash)
         assertEquals(trace.hash xor Bits256.of(fresh), trace.key)
         assertEquals(Bits256.ZERO, trace.stages.first())
         assertEquals(NoiseSource.entries.size + 1, trace.stages.size)
-        assertEquals(Fusion.FLIPS, trace.flips.size)
     }
 
     @Test
@@ -33,7 +31,7 @@ class FusionTest {
 
     @Test
     fun `nothing at all still leaves the system random bytes`() {
-        val fresh = Random(3).nextBytes(Bits256.BYTES + Fusion.FLIPS * 4)
+        val fresh = Random(3).nextBytes(Bits256.BYTES)
         assertEquals(Bits256.of(fresh), Fusion.run(hash, emptyMap()) { fresh.copyInto(it) }.key)
     }
 
@@ -41,7 +39,6 @@ class FusionTest {
     fun `printing bits never prints their content`() {
         val trace = Fusion.run(hash, data(4)) { it.fill(1) }
         assertEquals("Bits256", trace.key.toString())
-        assertTrue(trace.key.ones in 1..255)
         assertFalse(trace.key == trace.hash)
     }
 }

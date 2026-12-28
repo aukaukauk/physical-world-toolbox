@@ -49,23 +49,6 @@ class ToeplitzHashTest {
     }
 
     @Test
-    fun `a column is what one flipped input bit changes`() {
-        val input = Random(7).nextBytes(300)
-        val hash = ToeplitzHash(SEED)
-        for (j in listOf(0, 1, 63, 64, 777, 2399)) {
-            val other = input.copyOf()
-            other[j / 8] = (other[j / 8].toInt() xor (0x80 ushr (j % 8))).toByte()
-            assertEquals(hash.column(j), hash.hash(input, 0) xor hash.hash(other, 0))
-        }
-    }
-
-    @Test
-    fun `the last column reads up to the end of the seed`() {
-        val last = ToeplitzHash(SEED).column(BlockLayout.inputBits - 1)
-        for (i in 0 until 256) assertEquals(SEED.bit(BlockLayout.inputBits - 1 + i) == 1, last[i])
-    }
-
-    @Test
     fun `the published seed is the one the app ships`() {
         // 换种子等于换算法：证明要的是它和数据无关，定下来就不再改
         assertEquals(BlockLayout.seedBytes, SEED.size)
