@@ -26,7 +26,6 @@
     <string name="ui_chart_no_data">还没有数据</string>
 
     <!-- 分类页工具卡：带实时读数的深色卡片，在读数后面接「 · 实时」 -->
-    <string name="ui_live_suffix">%1$s · 实时</string>
 
     <!-- 说明卡四段的小标题。测量类工具用前四个，发出类工具把「能测什么」换成「能做什么」、「误差」换成「注意」 -->
     <string name="ui_info_measures">能测什么</string>

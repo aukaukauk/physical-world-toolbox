@@ -27,7 +27,8 @@
     <string name="section_note_light_measure">用摄像头的工具需要相机权限</string>
     <string name="section_note_sound_measure">需要麦克风权限</string>
     <string name="section_note_motion_measure">计步需要身体活动权限</string>
-    <string name="section_gnss_signal">卫星信号</string>
+    <string name="section_navigation">导航</string>
+    <string name="section_satellite">卫星</string>
     <string name="section_cell_wifi">蜂窝与 Wi-Fi</string>
     <string name="section_bluetooth">蓝牙</string>
     <string name="section_nfc">NFC</string>

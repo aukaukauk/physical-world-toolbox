@@ -15,7 +15,7 @@ data class StickPoint(val x: Float, val y: Float)
  */
 data class Roundness(val error: Float?, val missingSectors: Int)
 
-/** 静止偏移：采样的平均位置、平均位置离中心多远、各采样离平均位置最远多少、中途有没有被推动。 */
+/** 摇杆漂移：采样的平均位置、平均位置离中心多远、各采样离平均位置最远多少、中途有没有被推动。 */
 data class RestResult(val meanX: Float, val meanY: Float, val offset: Float, val jitter: Float, val moved: Boolean)
 
 /** 轨迹的拷贝（从旧到新），交给界面画折线。 */
@@ -38,7 +38,7 @@ object StickMath {
     /** 推到这么远以外的采样才进圆度统计：中间来回的路过点不算。 */
     const val ROUNDNESS_MIN_RADIUS = 0.5f
 
-    /** 测静止偏移时，任一采样超过这个半径就算「被推动了」。 */
+    /** 测摇杆漂移时，任一采样超过这个半径就算「被推动了」。 */
     const val MOVED_RADIUS = 0.5f
 
     /** 角度（atan2，−π..π）落在第几段。 */
@@ -49,7 +49,7 @@ object StickMath {
     }
 
     /**
-     * 静止偏移：[samples] 是测量期间每帧取的一次最近值。空列表返回 null。
+     * 摇杆漂移：[samples] 是测量期间每帧取的一次最近值。空列表返回 null。
      * 每帧取一次而不是只用收到的事件：摇杆不动时系统不发事件，只用事件会偏向抖动的那几下。
      */
     fun rest(samples: List<StickPoint>): RestResult? {

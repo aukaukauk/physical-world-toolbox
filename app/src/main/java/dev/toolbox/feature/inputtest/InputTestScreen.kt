@@ -9,6 +9,8 @@ import android.os.Looper
 import android.provider.Settings
 import android.view.KeyEvent
 import android.view.MotionEvent
+import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Arrangement
@@ -49,6 +51,7 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
@@ -61,23 +64,29 @@ import dev.toolbox.core.input.ExternalInputTap
 import dev.toolbox.core.nav.AppNavigator
 import dev.toolbox.ui.color
 import dev.toolbox.ui.components.ControlCard
-import dev.toolbox.ui.components.HeroReading
+import dev.toolbox.ui.components.FollowedBy
 import dev.toolbox.ui.components.InfoSheet
 import dev.toolbox.ui.components.InfoSheetRow
 import dev.toolbox.ui.components.InstrumentPanel
-import dev.toolbox.ui.components.NoteBar
+import dev.toolbox.ui.components.LinkRow
 import dev.toolbox.ui.components.NumericText
+import dev.toolbox.ui.components.PanelSwap
 import dev.toolbox.ui.components.PrimaryActionButton
 import dev.toolbox.ui.components.ReadingCard
 import dev.toolbox.ui.components.ReadingCardRow
 import dev.toolbox.ui.components.ReadingCardSize
+import dev.toolbox.ui.components.ReadingTile
 import dev.toolbox.ui.components.ScrollingOptionGroup
 import dev.toolbox.ui.components.SecondaryActionButton
+import dev.toolbox.ui.components.SettingGroup
 import dev.toolbox.ui.components.SmallPillButton
-import dev.toolbox.ui.components.StatusChip
+import dev.toolbox.ui.components.SwapPane
 import dev.toolbox.ui.components.TitleFit
 import dev.toolbox.ui.components.ToolActionRow
 import dev.toolbox.ui.components.ToolScaffold
+import dev.toolbox.ui.components.ValueRow
+import dev.toolbox.ui.components.rememberLastNonNull
+import dev.toolbox.ui.components.whiteTile
 import dev.toolbox.ui.theme.ToolboxDimens
 import dev.toolbox.ui.theme.ToolboxTheme
 import dev.toolbox.ui.theme.collectAsStateWhenSettled
@@ -163,26 +172,47 @@ class InputTestActions(
     val onClearKeys: () -> Unit = {},
 )
 
+/** 页面现在是哪一种样子。 */
+private enum class InputSlot { WAITING, GAMEPAD, KEYBOARD }
+
+private val InputTestUiState.slot: InputSlot
+    get() = when {
+        selected == null -> InputSlot.WAITING
+        pad != null -> InputSlot.GAMEPAD
+        else -> InputSlot.KEYBOARD
+    }
+
 /**
- * 手柄与键盘页面（无状态）。按选中的设备换三种样子：没有设备（等待）、手柄、键盘。
- * 结构照 USB 页：分类色读数区写设备，接了不止一台时多一张设备选择，下面是按设备种类换的卡片。
+ * 手柄与键盘页面（无状态）。读数区是设备名和一张会跟着动的图，下面几格读数；
+ * 轨迹、圆度、扳机行程、全部轴和按键在点开的下一层。
  */
 @Composable
 fun InputTestScreen(
     state: InputTestUiState,
     actions: InputTestActions,
     modifier: Modifier = Modifier,
+    initialDetails: Boolean = false,
 ) {
     var showInfo by rememberSaveable { mutableStateOf(false) }
+    var details by rememberSaveable { mutableStateOf(initialDetails) }
     val category = Category.DEVICE.color
+    val motion = ToolboxTheme.motion
+    val connected = state.selected != null
+    // 看详细数据的时候设备断开：退回上一层，再连上也不自动进去
+    LaunchedEffect(connected) { if (!connected) details = false }
+    val deeper = details && connected
+    // 退场的那一份还要画一会儿：设备已经断开时用最后一次的
+    val lastConnected = rememberLastNonNull(state.takeIf { connected }) ?: state
+    BackHandler(enabled = deeper) { details = false }
     ToolScaffold(
-        title = stringResource(R.string.tool_input_test),
-        onBack = actions.onBack,
-        backContentDescription = stringResource(R.string.action_back),
+        title = stringResource(if (deeper) detailsTitle(state.slot) else R.string.tool_input_test),
+        onBack = { if (deeper) details = false else actions.onBack() },
+        backContentDescription = stringResource(if (deeper) R.string.inputtest_details_back else R.string.action_back),
         modifier = modifier,
         onInfo = { showInfo = true },
         infoContentDescription = stringResource(R.string.inputtest_show_info),
         sectionGap = ToolboxDimens.SectionGapCompact,
+        depth = if (deeper) 1 else 0,
         bottomBar = { BottomBar(state, actions) },
         overlay = {
             InfoSheet(
@@ -200,30 +230,43 @@ fun InputTestScreen(
             )
         },
     ) {
-        val device = state.selected
-        if (device == null) {
-            WaitingPanel()
-            NoteBar(stringResource(R.string.inputtest_note_pairing), label = stringResource(R.string.ui_note_usage))
-            return@ToolScaffold
+        AnimatedContent(targetState = deeper, transitionSpec = { motion.pageSwap() }, label = "inputtest-depth") { inDetails ->
+            SwapPane(ToolboxDimens.SectionGapCompact) {
+                if (inDetails) {
+                    SlotContent(lastConnected) { shown ->
+                        if (shown.slot == InputSlot.KEYBOARD) KeyboardDetails(shown) else GamepadDetails(shown, actions.onClearTrail)
+                    }
+                } else {
+                    // 等待和手柄画的是同一张图，连上时只换上面的字
+                    PanelSwap(target = state, key = { it.slot == InputSlot.KEYBOARD }) { DevicePanel(it) }
+                    DevicePicker(state, actions.onSelect)
+                    SlotContent(state) { shown ->
+                        when (shown.slot) {
+                            InputSlot.WAITING -> Unit
+                            InputSlot.GAMEPAD -> GamepadBody(shown, onDetails = { details = true })
+                            InputSlot.KEYBOARD -> KeyboardBody(shown.keys, onDetails = { details = true })
+                        }
+                    }
+                }
+            }
         }
-        val pad = state.pad
-        if (device.kind == DeviceKind.GAMEPAD && pad != null) {
-            GamepadPanel(device, pad, state.idle, actions.onClearTrail)
-            DevicePicker(state, actions.onSelect)
-            StickReadings(pad)
-            RestCard(pad, state.restMeasuring)
-            TriggersCard(pad)
-            ButtonsCard(state.keys)
-            AxesCard(pad)
-            NoteBar(stringResource(R.string.inputtest_note_limit_pad), label = stringResource(R.string.ui_note_limit))
-        } else {
-            KeyboardPanel(device, state.keys)
-            DevicePicker(state, actions.onSelect)
-            PressedKeysCard(state.keys)
-            LogCard(state.keys)
-            NoteBar(stringResource(R.string.inputtest_note_usage_keyboard), label = stringResource(R.string.ui_note_usage))
-            NoteBar(stringResource(R.string.inputtest_note_limit_keyboard), label = stringResource(R.string.ui_note_limit))
-        }
+    }
+}
+
+private fun detailsTitle(slot: InputSlot): Int =
+    if (slot == InputSlot.KEYBOARD) R.string.inputtest_keyboard_details else R.string.inputtest_gamepad_details
+
+/** 按设备种类换的一段内容，换的时候淡入淡出。 */
+@Composable
+private fun SlotContent(state: InputTestUiState, content: @Composable (InputTestUiState) -> Unit) {
+    val motion = ToolboxTheme.motion
+    AnimatedContent(
+        targetState = state,
+        transitionSpec = { motion.contentSwap() },
+        contentKey = { it.slot },
+        label = "inputtest-slot",
+    ) { shown ->
+        Column(verticalArrangement = Arrangement.spacedBy(ToolboxDimens.SectionGapCompact)) { content(shown) }
     }
 }
 
@@ -231,53 +274,43 @@ fun InputTestScreen(
 
 @Composable
 private fun BottomBar(state: InputTestUiState, actions: InputTestActions) {
-    val device = state.selected
-    val category = Category.DEVICE.color
-    // 同一个调用点：「震动一下」出现、消失时主按钮的宽度才会过渡
-    val secondary: (@Composable () -> Unit)? = if (device != null && device.kind == DeviceKind.GAMEPAD) {
+    val slot = state.slot
+    val measuring = state.restMeasuring
+    // 同一个调用点：「震动」出现、消失时主按钮的宽度才会过渡
+    val secondary: (@Composable () -> Unit)? = if (slot == InputSlot.GAMEPAD) {
         {
             SecondaryActionButton(
                 text = stringResource(R.string.inputtest_vibrate),
                 onClick = actions.onVibrate,
-                enabled = device.hasVibrator,
+                enabled = state.selected?.hasVibrator == true,
             )
         }
     } else {
         null
     }
-    val measuring = state.restMeasuring
-    val text: String
-    val onClick: () -> Unit
-    val enabled: Boolean
-    when {
-        device == null -> {
-            text = stringResource(R.string.inputtest_open_bluetooth)
-            onClick = actions.onOpenBluetooth
-            enabled = true
-        }
-        device.kind == DeviceKind.GAMEPAD -> {
-            text = stringResource(if (measuring) R.string.inputtest_rest_running else R.string.inputtest_rest_start)
-            onClick = actions.onToggleRest
-            // 只有按键的手柄没有摇杆可测
-            enabled = state.pad?.layout?.hasSticks == true
-        }
-        else -> {
-            text = stringResource(R.string.inputtest_clear_keys)
-            onClick = actions.onClearKeys
-            enabled = true
-        }
-    }
     ToolActionRow(
         primary = {
-            PrimaryActionButton(
-                text = text,
-                onClick = onClick,
-                modifier = Modifier.fillMaxWidth(),
-                active = measuring,
-                activeContainerColor = category.container,
-                activeContentColor = ToolboxTheme.colors.ink,
-                enabled = enabled,
-            )
+            if (slot == InputSlot.KEYBOARD) {
+                SecondaryActionButton(stringResource(R.string.inputtest_clear_keys), actions.onClearKeys, Modifier.fillMaxWidth())
+            } else {
+                val waiting = slot == InputSlot.WAITING
+                val text = when {
+                    waiting -> R.string.inputtest_open_bluetooth
+                    measuring -> R.string.inputtest_rest_running
+                    else -> R.string.inputtest_rest_start
+                }
+                PrimaryActionButton(
+                    text = stringResource(text),
+                    textKey = text,
+                    onClick = if (waiting) actions.onOpenBluetooth else actions.onToggleRest,
+                    modifier = Modifier.fillMaxWidth(),
+                    active = measuring,
+                    activeContainerColor = Category.DEVICE.color.container,
+                    activeContentColor = ToolboxTheme.colors.ink,
+                    // 只有按键的手柄没有摇杆可测
+                    enabled = waiting || state.pad?.layout?.hasSticks == true,
+                )
+            }
         },
         secondary = secondary,
     )
@@ -285,81 +318,125 @@ private fun BottomBar(state: InputTestUiState, actions: InputTestActions) {
 
 // ── 主读数区 ──
 
+/** 设备名、一行状态和一张图：手柄（等待时也画它，没有按键亮）或键盘。 */
 @Composable
-private fun WaitingPanel() {
-    val category = Category.DEVICE.color
+private fun DevicePanel(state: InputTestUiState) {
     val colors = ToolboxTheme.colors
     val typography = ToolboxTheme.typography
-    InstrumentPanel(containerColor = category.container, verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        StatusChip(stringResource(R.string.inputtest_chip_waiting))
-        Text(
-            stringResource(R.string.inputtest_waiting_title),
-            style = typography.cardTitle,
-            color = colors.ink,
-            modifier = Modifier.semantics { heading() },
+    val device = state.selected
+    val title = when {
+        device == null -> stringResource(R.string.inputtest_waiting_title)
+        else -> device.name.ifBlank { stringResource(R.string.inputtest_device_unnamed) }
+    }
+    InstrumentPanel(containerColor = Category.DEVICE.color.container, verticalArrangement = Arrangement.spacedBy(20.dp)) {
+        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Text(
+                TitleFit.breakable(title),
+                style = typography.displayTitle,
+                color = colors.ink,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.semantics { heading() },
+            )
+            Text(
+                statusLine(device, state.idle),
+                style = typography.bodyStrong.headingLineBreak(),
+                color = colors.ink,
+                modifier = Modifier.semantics { if (state.idle != IdleHint.NONE) liveRegion = LiveRegionMode.Polite },
+            )
+        }
+        val names = state.keys.chips.filter { it.state == ChipState.PRESSED }.map { keyLabel(it.name, it.scanCode) }
+        val description = when {
+            device == null -> ""
+            names.isEmpty() -> stringResource(R.string.inputtest_drawing_idle)
+            else -> stringResource(R.string.inputtest_drawing_pressed, names.joinToString("、"))
+        }
+        val semantics = Modifier.clearAndSetSemantics { if (description.isNotEmpty()) contentDescription = description }
+        if (state.slot == InputSlot.KEYBOARD) {
+            KeyboardDrawing(state.keys.pressedCodes, state.keys.seenCodes, semantics)
+        } else {
+            GamepadDrawing(state.pad?.let { padPose(it, state.keys) } ?: PadPose(), semantics)
+        }
+    }
+}
+
+/** 设备名下面那一行：还没动过时提示动一下，平时是电量，系统读不到电量时写 VID 和 PID。 */
+@Composable
+private fun statusLine(device: InputDeviceInfo?, idle: IdleHint): String = when {
+    device == null -> stringResource(R.string.inputtest_waiting_text)
+    idle == IdleHint.WAITING -> stringResource(R.string.inputtest_hint_waiting)
+    idle == IdleHint.SLOW -> stringResource(R.string.inputtest_hint_slow)
+    device.batteryPercent != null -> stringResource(R.string.inputtest_battery, device.batteryPercent)
+    else -> stringResource(R.string.inputtest_vid_pid, InputTestFormat.hex4(device.vendorId), InputTestFormat.hex4(device.productId))
+}
+
+// ── 手柄 ──
+
+@Composable
+private fun GamepadBody(state: InputTestUiState, onDetails: () -> Unit) {
+    val pad = state.pad ?: return
+    val keys = state.keys
+    ReadingCardRow {
+        DriftTile(R.string.inputtest_drift_left, driftReading(pad.rest?.left, pad.left != null, state.restMeasuring))
+        DriftTile(R.string.inputtest_drift_right, driftReading(pad.rest?.right, pad.right != null, state.restMeasuring))
+    }
+    ReadingCardRow {
+        ReadingTile(stringResource(R.string.inputtest_rate), pad.rateHz?.let(InputTestFormat::hz), stringResource(R.string.inputtest_hz))
+        ReadingTile(
+            stringResource(R.string.inputtest_keys_title),
+            if (keys.declaredTotal > 0) {
+                stringResource(R.string.inputtest_keys_ratio, keys.declaredSeen, keys.declaredTotal)
+            } else {
+                keys.seenCount.toString()
+            },
+            null,
         )
-        Text(stringResource(R.string.inputtest_waiting_text), style = typography.bodyStrong.headingLineBreak(), color = colors.ink)
     }
+    SettingGroup { LinkRow(stringResource(R.string.inputtest_gamepad_details), onClick = onDetails) }
 }
 
-/** 设备名和「VID · PID · 几号手柄 · 电量」一行。 */
 @Composable
-private fun DeviceHeader(device: InputDeviceInfo) {
-    val category = Category.DEVICE.color
-    val colors = ToolboxTheme.colors
-    val typography = ToolboxTheme.typography
-    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        Text(
-            TitleFit.breakable(device.name.ifBlank { stringResource(R.string.inputtest_device_unnamed) }),
-            style = typography.cardTitle,
-            color = colors.ink,
-            modifier = Modifier.semantics { heading() },
+private fun DriftTile(label: Int, drift: DriftReading) = ReadingTile(
+    label = stringResource(label),
+    value = drift.offset?.let { InputTestFormat.fixed(it, 3) },
+    unit = null,
+    sentence = drift.note?.let {
+        stringResource(
+            when (it) {
+                DriftNote.ABSENT -> R.string.inputtest_drift_absent
+                DriftNote.MOVED -> R.string.inputtest_drift_moved
+                DriftNote.NO_DATA -> R.string.inputtest_drift_no_data
+            },
         )
-        val parts = buildList {
-            add(stringResource(R.string.inputtest_vid_pid, InputTestFormat.hex4(device.vendorId), InputTestFormat.hex4(device.productId)))
-            if (device.kind == DeviceKind.GAMEPAD && device.controllerNumber > 0) {
-                add(stringResource(R.string.inputtest_controller_number, device.controllerNumber))
-            }
-            device.batteryPercent?.let { add(stringResource(R.string.inputtest_battery, it)) }
-        }
-        Text(parts.joinToString(" · "), style = typography.numericLabel, color = category.onContainerSecondary)
+    },
+)
+
+/** 「全部轴和按键」那一层。 */
+@Composable
+private fun GamepadDetails(state: InputTestUiState, onClearTrail: () -> Unit) {
+    val pad = state.pad ?: return
+    if (pad.layout.hasSticks) {
+        SticksPanel(pad, onClearTrail)
+        RoundnessCards(pad)
+        RestCard(pad, state.restMeasuring)
     }
+    TriggersCard(pad)
+    ButtonsCard(state.keys)
+    AxesCard(pad)
+    state.selected?.let { DeviceIds(it) }
 }
 
+/** 两个摇杆的轨迹。 */
 @Composable
-private fun IdleLine(idle: IdleHint) {
-    val text = when (idle) {
-        IdleHint.NONE -> return
-        IdleHint.WAITING -> stringResource(R.string.inputtest_hint_waiting)
-        IdleHint.SLOW -> stringResource(R.string.inputtest_hint_slow)
-    }
-    Text(
-        text,
-        style = ToolboxTheme.typography.label,
-        color = Category.DEVICE.color.onContainerSecondary,
-        modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
-    )
-}
-
-@Composable
-private fun GamepadPanel(device: InputDeviceInfo, pad: PadView, idle: IdleHint, onClearTrail: () -> Unit) {
-    val category = Category.DEVICE.color
-    InstrumentPanel(containerColor = category.container, verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            StatusChip(stringResource(R.string.inputtest_chip_connected))
-            Spacer(Modifier.weight(1f))
-            if (pad.layout.hasSticks) SmallPillButton(stringResource(R.string.inputtest_clear_trail), onClearTrail)
+private fun SticksPanel(pad: PadView, onClearTrail: () -> Unit) {
+    InstrumentPanel(containerColor = Category.DEVICE.color.container, verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            pad.left?.let { StickPlot(stringResource(R.string.inputtest_stick_left), it, Modifier.weight(1f)) }
+            pad.right?.let { StickPlot(stringResource(R.string.inputtest_stick_right), it, Modifier.weight(1f)) }
+            // 只有一个摇杆时也画成半宽，和两个时一样大
+            if (pad.left == null || pad.right == null) Spacer(Modifier.weight(1f))
         }
-        DeviceHeader(device)
-        if (pad.left != null || pad.right != null) {
-            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                pad.left?.let { StickPlot(stringResource(R.string.inputtest_stick_left), it, Modifier.weight(1f)) }
-                pad.right?.let { StickPlot(stringResource(R.string.inputtest_stick_right), it, Modifier.weight(1f)) }
-                // 只有一个摇杆时也画成半宽，和两个时一样大
-                if (pad.left == null || pad.right == null) Spacer(Modifier.weight(1f))
-            }
-        }
-        IdleLine(idle)
+        SmallPillButton(stringResource(R.string.inputtest_clear_trail), onClearTrail)
     }
 }
 
@@ -414,29 +491,6 @@ private fun StickPlot(label: String, stick: StickView, modifier: Modifier = Modi
     }
 }
 
-@Composable
-private fun KeyboardPanel(device: InputDeviceInfo, keys: KeysView) {
-    val category = Category.DEVICE.color
-    val colors = ToolboxTheme.colors
-    val typography = ToolboxTheme.typography
-    InstrumentPanel(containerColor = category.container, verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        StatusChip(stringResource(R.string.inputtest_chip_connected))
-        DeviceHeader(device)
-        val description = stringResource(R.string.inputtest_pressed_description, keys.pressedCount)
-        HeroReading(
-            value = keys.pressedCount.toString(),
-            unit = stringResource(R.string.inputtest_unit_pressed),
-            style = typography.readingPanelCompact,
-            modifier = Modifier.clearAndSetSemantics { contentDescription = description },
-        )
-        Text(
-            stringResource(R.string.inputtest_keyboard_summary, keys.maxSimultaneous, keys.seenCount),
-            style = typography.bodyStrong.headingLineBreak(),
-            color = colors.ink,
-        )
-    }
-}
-
 // ── 设备选择（接了不止一台时） ──
 
 @Composable
@@ -452,31 +506,29 @@ private fun DevicePicker(state: InputTestUiState, onSelect: (Int) -> Unit) {
     }
 }
 
-// ── 手柄的卡片 ──
+// ── 手柄下一层的卡片 ──
 
 @Composable
-private fun StickReadings(pad: PadView) {
-    val missing = stringResource(R.string.value_missing)
-
-    @Composable
-    fun roundness(stick: StickView?): Pair<String, String?> {
-        if (stick == null) return missing to stringResource(R.string.inputtest_roundness_absent)
-        val error = stick.roundness.error
-            ?: return missing to stringResource(R.string.inputtest_roundness_more, stick.roundness.missingSectors)
-        return stringResource(R.string.inputtest_percent, InputTestFormat.percent1(error)) to null
-    }
-    val (leftValue, leftCaption) = roundness(pad.left)
-    val (rightValue, rightCaption) = roundness(pad.right)
+private fun RoundnessCards(pad: PadView) {
     ReadingCardRow {
-        ReadingCard(stringResource(R.string.inputtest_roundness_left), leftValue, size = ReadingCardSize.Small, caption = leftCaption)
-        ReadingCard(stringResource(R.string.inputtest_roundness_right), rightValue, size = ReadingCardSize.Small, caption = rightCaption)
-        ReadingCard(
-            stringResource(R.string.inputtest_rate),
-            pad.rateHz?.let { stringResource(R.string.inputtest_rate_value, InputTestFormat.hz(it)) } ?: missing,
-            size = ReadingCardSize.Small,
-            caption = stringResource(R.string.inputtest_rate_caption),
-        )
+        RoundnessCard(R.string.inputtest_roundness_left, pad.left)
+        RoundnessCard(R.string.inputtest_roundness_right, pad.right)
     }
+}
+
+@Composable
+private fun RoundnessCard(label: Int, stick: StickView?) {
+    val error = stick?.roundness?.error
+    ReadingCard(
+        stringResource(label),
+        error?.let { stringResource(R.string.inputtest_percent, InputTestFormat.percent1(it)) } ?: stringResource(R.string.value_missing),
+        size = ReadingCardSize.Small,
+        caption = when {
+            stick == null -> stringResource(R.string.inputtest_roundness_absent)
+            error == null -> stringResource(R.string.inputtest_roundness_more, stick.roundness.missingSectors)
+            else -> null
+        },
+    )
 }
 
 @Composable
@@ -625,25 +677,79 @@ private fun AxesCard(pad: PadView) {
     }
 }
 
-// ── 键盘的卡片 ──
+// ── 键盘 ──
 
 @Composable
-private fun PressedKeysCard(keys: KeysView) {
-    ControlCard(title = stringResource(R.string.inputtest_keys_title)) {
-        if (keys.chips.isEmpty()) Note(stringResource(R.string.inputtest_keys_empty))
-        KeyChips(keys.chips)
+private fun KeyboardBody(keys: KeysView, onDetails: () -> Unit) {
+    FollowedBy(
+        value = keys.log.take(RECENT_KEYS).takeIf { it.isNotEmpty() },
+        gap = ToolboxDimens.SectionGapCompact,
+        above = {
+            ReadingCardRow {
+                ReadingTile(stringResource(R.string.inputtest_pressed_now), keys.pressedCount.toString(), null)
+                ReadingTile(stringResource(R.string.inputtest_pressed_most), keys.maxSimultaneous.toString(), null)
+            }
+        },
+    ) { RecentKeys(it) }
+    SettingGroup { LinkRow(stringResource(R.string.inputtest_keyboard_details), onClick = onDetails) }
+}
+
+/** 最近几次按下和松开，新的在上。按下时还按着别的键，就把组合写出来。 */
+@Composable
+private fun RecentKeys(log: List<KeyLogEntry>) {
+    val colors = ToolboxTheme.colors
+    val typography = ToolboxTheme.typography
+    Column(
+        Modifier.whiteTile().padding(horizontal = 18.dp, vertical = 16.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp),
+    ) {
+        log.forEach { entry ->
+            val name = keyLabel(entry.key.name, entry.key.scanCode)
+            val action = when {
+                !entry.down -> stringResource(R.string.inputtest_key_up)
+                entry.held.isEmpty() -> stringResource(R.string.inputtest_key_down)
+                else -> (entry.held.map { keyLabel(it.name, it.scanCode) } + name).joinToString(" + ")
+            }
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .semantics(mergeDescendants = true) { },
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(name, style = typography.bodyStrong, color = colors.ink)
+                Text(
+                    action,
+                    style = typography.label,
+                    color = colors.inkSecondary,
+                    textAlign = TextAlign.End,
+                    maxLines = 1,
+                    overflow = TextOverflow.StartEllipsis,
+                    modifier = Modifier.weight(1f),
+                )
+            }
+        }
     }
 }
 
+/** 主页面上列最近几次。 */
+private const val RECENT_KEYS = 4
+
+/** 「全部按键」那一层：按过的每个键，和带键码的事件。 */
 @Composable
-private fun LogCard(keys: KeysView) {
+private fun KeyboardDetails(state: InputTestUiState) {
+    val keys = state.keys
     val colors = ToolboxTheme.colors
     val typography = ToolboxTheme.typography
+    ControlCard(
+        title = stringResource(R.string.inputtest_keys_title),
+        trailing = { Text(keys.seenCount.toString(), style = typography.numericLabel, color = colors.inkSecondary) },
+    ) {
+        if (keys.chips.isEmpty()) Note(stringResource(R.string.inputtest_keys_empty))
+        KeyChips(keys.chips)
+    }
     ControlCard(title = stringResource(R.string.inputtest_log_title)) {
-        if (keys.log.isEmpty()) {
-            Note(stringResource(R.string.inputtest_keys_empty))
-            return@ControlCard
-        }
+        if (keys.log.isEmpty()) Note(stringResource(R.string.inputtest_keys_empty))
         Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
             keys.log.forEach { entry ->
                 val k = entry.key
@@ -660,9 +766,22 @@ private fun LogCard(keys: KeysView) {
             }
         }
     }
+    state.selected?.let { DeviceIds(it) }
 }
 
 // ── 共用的小块 ──
+
+/** 设备的编号。 */
+@Composable
+private fun DeviceIds(device: InputDeviceInfo) {
+    SettingGroup {
+        ValueRow(stringResource(R.string.inputtest_vid), InputTestFormat.hex4(device.vendorId), numeric = true)
+        ValueRow(stringResource(R.string.inputtest_pid), InputTestFormat.hex4(device.productId), numeric = true)
+        if (device.controllerNumber > 0) {
+            ValueRow(stringResource(R.string.inputtest_controller_number), device.controllerNumber.toString(), numeric = true)
+        }
+    }
+}
 
 @Composable
 private fun keyLabel(name: String, scanCode: Int): String = name.ifEmpty { stringResource(R.string.inputtest_scan_code, scanCode) }
@@ -779,7 +898,7 @@ private val PreviewKeyboard = InputDeviceInfo(
     controllerNumber = 0, axes = emptyList(), declaredKeys = emptyList(), hasVibrator = false, batteryPercent = null,
 )
 
-/** 预览用：让一个会话转几圈摇杆、按几个键、测一次静止偏移。 */
+/** 预览用：让一个会话转几圈摇杆、按几个键、测一次摇杆漂移。 */
 private fun previewSession(devices: List<InputDeviceInfo>, measuring: Boolean = false): InputTestSession {
     val session = InputTestSession()
     session.setDevices(devices, 0L)
@@ -811,47 +930,70 @@ private fun previewSession(devices: List<InputDeviceInfo>, measuring: Boolean = 
     return session
 }
 
-@Preview(name = "手柄与键盘 · 等待", widthDp = 390, heightDp = 844)
-@Composable
-private fun InputTestWaitingPreview() = ToolboxTheme(reducedMotion = true) {
-    InputTestScreen(InputTestUiState(), InputTestActions())
+/** 预览用：左摇杆推着、按着 A、方向右和左扳机。 */
+private fun previewHeld(): InputTestUiState {
+    val session = previewSession(listOf(PreviewPad))
+    session.onKey(PreviewPad.id, true, KeyEvent.KEYCODE_BUTTON_A, 304, "BUTTON_A")
+    session.onMotionSample(PreviewPad.id, 3_208L, floatArrayOf(0.75f, -0.55f, 0f, 0f, 1f, 0.4f, 1f, 0f))
+    return session.snapshot(3_300L)
 }
 
-@Preview(name = "手柄与键盘 · 手柄", widthDp = 390, heightDp = 2000)
-@Composable
-private fun InputTestGamepadPreview() = ToolboxTheme(reducedMotion = true) {
-    InputTestScreen(previewSession(listOf(PreviewPad)).snapshot(3_300L), InputTestActions())
-}
-
-@Preview(name = "手柄与键盘 · 正在测静止偏移", widthDp = 390, heightDp = 1200)
-@Composable
-private fun InputTestMeasuringPreview() = ToolboxTheme(reducedMotion = true) {
-    InputTestScreen(previewSession(listOf(PreviewPad), measuring = true).snapshot(3_300L), InputTestActions())
-}
-
-@Preview(name = "手柄与键盘 · 键盘", widthDp = 390, heightDp = 1200)
-@Composable
-private fun InputTestKeyboardPreview() = ToolboxTheme(reducedMotion = true) {
+private fun previewKeyboard(): InputTestUiState {
     val session = InputTestSession()
     session.setDevices(listOf(PreviewKeyboard), 0L)
-    listOf(
-        Triple(KeyEvent.KEYCODE_A, 30, "A"),
-        Triple(KeyEvent.KEYCODE_SHIFT_LEFT, 42, "SHIFT_LEFT"),
-        Triple(KeyEvent.KEYCODE_S, 31, "S"),
+    fun key(down: Boolean, code: Int, scan: Int, name: String) = session.onKey(PreviewKeyboard.id, down, code, scan, name)
+    for ((code, scan, name) in listOf(
+        Triple(KeyEvent.KEYCODE_F5, 63, "F5"),
         Triple(KeyEvent.KEYCODE_UNKNOWN, 123, ""),
-    ).forEach { (code, scan, name) -> session.onKey(PreviewKeyboard.id, true, code, scan, name) }
-    session.onKey(PreviewKeyboard.id, false, KeyEvent.KEYCODE_S, 31, "")
-    InputTestScreen(session.snapshot(1_000L), InputTestActions())
+        Triple(KeyEvent.KEYCODE_W, 17, "W"),
+        Triple(KeyEvent.KEYCODE_E, 18, "E"),
+        Triple(KeyEvent.KEYCODE_R, 19, "R"),
+    )) {
+        key(true, code, scan, name)
+        key(false, code, scan, name)
+    }
+    key(true, KeyEvent.KEYCODE_SHIFT_LEFT, 42, "SHIFT_LEFT")
+    key(true, KeyEvent.KEYCODE_A, 30, "A")
+    return session.snapshot(1_000L)
 }
 
-@Preview(name = "手柄与键盘 · 两台设备", widthDp = 390, heightDp = 2000)
 @Composable
-private fun InputTestTwoDevicesPreview() = ToolboxTheme(reducedMotion = true) {
-    InputTestScreen(previewSession(listOf(PreviewPad, PreviewKeyboard)).snapshot(3_300L), InputTestActions())
+private fun InputTestFrame(state: InputTestUiState, details: Boolean = false) = ToolboxTheme(reducedMotion = true) {
+    InputTestScreen(state, InputTestActions(), initialDetails = details)
 }
 
-@Preview(name = "手柄与键盘 · 360 dp 大字", widthDp = 360, heightDp = 2400, fontScale = 1.5f)
+@Preview(name = "手柄与键盘 · 等待", widthDp = 373, heightDp = 812)
 @Composable
-private fun InputTestLargeTextPreview() = ToolboxTheme(reducedMotion = true) {
-    InputTestScreen(previewSession(listOf(PreviewPad)).snapshot(3_300L), InputTestActions())
-}
+private fun InputTestWaitingPreview() = InputTestFrame(InputTestUiState())
+
+@Preview(name = "手柄与键盘 · 手柄", widthDp = 373, heightDp = 960)
+@Composable
+private fun InputTestGamepadPreview() = InputTestFrame(previewHeld())
+
+@Preview(name = "手柄与键盘 · 手柄 · 刚连上", widthDp = 373, heightDp = 960)
+@Composable
+private fun InputTestFreshPreview() = InputTestFrame(InputTestSession().apply { setDevices(listOf(PreviewPad), 0L) }.snapshot(100L))
+
+@Preview(name = "手柄与键盘 · 正在测漂移", widthDp = 373, heightDp = 960)
+@Composable
+private fun InputTestMeasuringPreview() = InputTestFrame(previewSession(listOf(PreviewPad), measuring = true).snapshot(3_300L))
+
+@Preview(name = "手柄与键盘 · 全部轴和按键", widthDp = 373, heightDp = 1900)
+@Composable
+private fun InputTestGamepadDetailsPreview() = InputTestFrame(previewHeld(), details = true)
+
+@Preview(name = "手柄与键盘 · 键盘", widthDp = 373, heightDp = 812)
+@Composable
+private fun InputTestKeyboardPreview() = InputTestFrame(previewKeyboard())
+
+@Preview(name = "手柄与键盘 · 全部按键", widthDp = 373, heightDp = 960)
+@Composable
+private fun InputTestKeyboardDetailsPreview() = InputTestFrame(previewKeyboard(), details = true)
+
+@Preview(name = "手柄与键盘 · 两台设备", widthDp = 373, heightDp = 1060)
+@Composable
+private fun InputTestTwoDevicesPreview() = InputTestFrame(previewSession(listOf(PreviewPad, PreviewKeyboard)).snapshot(3_300L))
+
+@Preview(name = "手柄与键盘 · 360 dp 大字", widthDp = 360, heightDp = 1200, fontScale = 1.3f)
+@Composable
+private fun InputTestLargeTextPreview() = InputTestFrame(previewHeld())

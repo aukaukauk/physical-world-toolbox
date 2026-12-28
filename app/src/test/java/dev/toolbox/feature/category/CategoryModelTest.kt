@@ -8,10 +8,8 @@ import dev.toolbox.core.catalog.ToolCatalog
 import dev.toolbox.core.catalog.ToolId
 import dev.toolbox.core.settings.AppPreferences
 import dev.toolbox.core.source.HardwareInventory
-import dev.toolbox.feature.home.LiveTile
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
-import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -22,9 +20,8 @@ class CategoryModelTest {
     private fun state(
         category: Category,
         hardware: HardwareInventory = everything,
-        liveTiles: List<LiveTile> = LiveTile.entries,
         showUnsupported: Boolean = true,
-    ) = buildCategoryUiState(category, ToolCatalog, hardware, liveTiles, AppPreferences(showUnsupported = showUnsupported))
+    ) = buildCategoryUiState(category, ToolCatalog, hardware, AppPreferences(showUnsupported = showUnsupported))
 
     private fun cards(category: Category, hardware: HardwareInventory = everything) =
         state(category, hardware).sections.flatMap { it.cards }.associateBy { it.tool.id }
@@ -63,13 +60,11 @@ class CategoryModelTest {
     fun `tools the user turned off are left out even when unsupported ones show`() {
         val off = AppPreferences(showUnsupported = true, hiddenTools = setOf(ToolId.LEVEL, ToolId.PEDOMETER))
         val all = state(Category.MOTION)
-        val some = buildCategoryUiState(Category.MOTION, ToolCatalog, everything, LiveTile.entries, off)
+        val some = buildCategoryUiState(Category.MOTION, ToolCatalog, everything, off)
         assertEquals(
             all.sections.flatMap { it.cards }.map { it.tool.id } - setOf(ToolId.LEVEL, ToolId.PEDOMETER),
             some.sections.flatMap { it.cards }.map { it.tool.id },
         )
-        // 实时卡只给照度计、水平仪、指南针：水平仪关掉以后不轮到 G 值仪表
-        assertNull(some.liveTile)
     }
 
     @Test
@@ -102,9 +97,9 @@ class CategoryModelTest {
         assertEquals(R.string.section_note_sound_measure, measure.note)
         assertEquals(R.string.section_emit, emit.title)
         assertEquals(R.string.section_note_no_permission, emit.note)
-        // 位置页前两栏的标题本身就是权限说明，旁边不再有标签；「卫星信号」栏另有标签
+        // 「导航」一栏有的要权限有的不要，不标；「卫星」一栏都要定位权限
         assertEquals(
-            listOf(null, null, R.string.section_note_location),
+            listOf(null, R.string.section_note_location),
             state(Category.POSITION).sections.map { it.note },
         )
     }
@@ -175,41 +170,10 @@ class CategoryModelTest {
         )
     }
 
-    // ── 深色实时卡 ──
-
     @Test
-    fun `live card only on the light meter, level and compass`() {
-        assertEquals(LiveTile.LIGHT, state(Category.LIGHT_COLOR).liveTile)
-        // 水平仪跟着搬到惯性，实时卡也跟过去
-        assertEquals(LiveTile.LEVEL, state(Category.MOTION).liveTile)
-        assertEquals(LiveTile.COMPASS, state(Category.POSITION).liveTile)
-        // 声级计、卫星天空图要权限，不为卡片打开麦克风或定位
-        for (c in listOf(Category.SOUND, Category.WIRELESS, Category.OTHER, Category.DEVICE)) {
-            assertNull(state(c).liveTile)
-        }
-        // 每个实时卡对应的工具都在这个分类里
-        Category.entries.forEach { c ->
-            state(c).liveTile?.let { tile -> assertEquals(c, ToolCatalog[tile.tool!!].category) }
-        }
-    }
-
-    @Test
-    fun `no live card without its reading or when the tool cannot open`() {
-        // 本机没有光线传感器：首页不给这一格
-        assertNull(state(Category.LIGHT_COLOR, liveTiles = listOf(LiveTile.LEVEL, LiveTile.COMPASS)).liveTile)
-        assertNull(state(Category.LIGHT_COLOR, liveTiles = emptyList()).liveTile)
-        // 指南针要磁力计：没有磁力计时卡片「本机不支持」，即使有旋转向量也不显示实时值
+    fun `the compass needs a magnetometer even when a rotation vector is there`() {
         val noMag = HardwareInventory(everything.present - Hardware.MAGNETOMETER)
         assertEquals(ToolCardStatus.UNSUPPORTED, cards(Category.POSITION, noMag).getValue(ToolId.COMPASS).status)
-        assertNull(state(Category.POSITION, noMag).liveTile)
-    }
-
-    @Test
-    fun `live text matches the home tiles`() {
-        assertEquals("318 lx", CategoryLiveFormat.text(LiveTile.LIGHT, 318.4f, "lx"))
-        assertEquals("12.3k lx", CategoryLiveFormat.text(LiveTile.LIGHT, 12_345f, "lx"))
-        assertEquals("0.6°", CategoryLiveFormat.text(LiveTile.LEVEL, 0.61f, "lx"))
-        assertEquals("247°", CategoryLiveFormat.text(LiveTile.COMPASS, 247.2f, "lx"))
     }
 
     // ── 背后的数据源 ──

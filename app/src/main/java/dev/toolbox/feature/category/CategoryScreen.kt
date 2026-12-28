@@ -18,7 +18,6 @@ import dev.toolbox.core.catalog.ToolCatalog
 import dev.toolbox.core.catalog.ToolId
 import dev.toolbox.core.nav.AppNavigator
 import dev.toolbox.core.source.HardwareInventory
-import dev.toolbox.feature.home.LiveTile
 import dev.toolbox.ui.color
 import dev.toolbox.ui.components.CategoryBanner
 import dev.toolbox.ui.components.PillRow
@@ -29,18 +28,14 @@ import dev.toolbox.ui.components.ToolScaffold
 import dev.toolbox.ui.icon
 import dev.toolbox.ui.theme.ToolboxDimens
 import dev.toolbox.ui.theme.ToolboxTheme
-import dev.toolbox.ui.theme.collectAsStateWhenSettled
 
 /** 分类页入口。签名固定，导航图直接调用。 */
 @Composable
 fun CategoryRoute(category: Category, nav: AppNavigator) {
     val vm = appViewModel(key = category.name) { CategoryViewModel(category, it.catalog, it.sources, it.settings.preferences) }
     val state by vm.state.collectAsStateWithLifecycle()
-    // 深色实时卡的传感器等页面展开完再订阅：转场里卡片写「—」，不在容器变换中间打开传感器、刷新读数
-    val live = vm.live.collectAsStateWhenSettled()
     CategoryScreen(
         state = state,
-        live = { live.value },
         onBack = nav::back,
         onTool = nav::openTool,
         onSource = { nav.openDataSource(it) },
@@ -52,13 +47,10 @@ fun CategoryRoute(category: Category, nav: AppNavigator) {
  * 顶栏返回和面包屑「工具 / 分类」；分类色头部（名称、统计、分类图标）；按目录分栏的两列工具卡，
  * 栏标题旁是权限标签，一栏是单数张时最后一张横跨整行；最后是「背后的数据源」药丸。
  * 骨架用 [ToolScaffold]（没有底部操作行）：顶栏固定，下面的内容可以滚动，一直滚到屏幕底边（手势条后面）。
- *
- * @param live 深色实时卡的读数。传函数：读数变化时只重组卡片里显示读数的那一行。
  */
 @Composable
 fun CategoryScreen(
     state: CategoryUiState,
-    live: () -> Float?,
     onBack: () -> Unit,
     onTool: (ToolId) -> Unit,
     onSource: (DataSourceId) -> Unit,
@@ -80,7 +72,6 @@ fun CategoryScreen(
             color = state.category.color,
             icon = state.category.icon,
         )
-        val liveText = liveTextOf(state.liveTile, live)
         state.sections.forEach { section ->
             Column(verticalArrangement = Arrangement.spacedBy(ToolboxDimens.TileGap)) {
                 SectionTitle(text = stringResource(section.title))
@@ -90,7 +81,6 @@ fun CategoryScreen(
                     CatalogToolTile(
                         card = card,
                         onTool = onTool,
-                        liveValue = liveText.takeIf { state.liveTile?.tool == card.tool.id },
                         wide = isWide,
                     )
                 }
@@ -104,14 +94,6 @@ fun CategoryScreen(
             }
         }
     }
-}
-
-/** 深色实时卡上的文字：「318 lux」「0.6°」「247°」；还没有读数时「—」。 */
-@Composable
-private fun liveTextOf(tile: LiveTile?, live: () -> Float?): () -> String {
-    val luxUnit = stringResource(R.string.unit_lux)
-    val missing = stringResource(R.string.value_missing)
-    return { live()?.let { v -> tile?.let { CategoryLiveFormat.text(it, v, luxUnit) } } ?: missing }
 }
 
 /**
@@ -145,8 +127,7 @@ private fun SourcePills(pills: List<SourcePillUi>, category: Category, onSource:
 private fun CategoryScreenSoundPreview() {
     ToolboxTheme(reducedMotion = true) {
         CategoryScreen(
-            buildCategoryUiState(Category.SOUND, ToolCatalog, HardwareInventory.EVERYTHING, LiveTile.entries),
-            live = { null },
+            buildCategoryUiState(Category.SOUND, ToolCatalog, HardwareInventory.EVERYTHING),
             onBack = {},
             onTool = {},
             onSource = {},
@@ -159,8 +140,7 @@ private fun CategoryScreenSoundPreview() {
 private fun CategoryScreenLightPreview() {
     ToolboxTheme(reducedMotion = true) {
         CategoryScreen(
-            buildCategoryUiState(Category.LIGHT_COLOR, ToolCatalog, HardwareInventory.EVERYTHING, LiveTile.entries),
-            live = { 318f },
+            buildCategoryUiState(Category.LIGHT_COLOR, ToolCatalog, HardwareInventory.EVERYTHING),
             onBack = {},
             onTool = {},
             onSource = {},
@@ -201,8 +181,7 @@ private fun CategoryScreenDeviceNarrowPreview() = NarrowPreview(Category.DEVICE)
 private fun NarrowPreview(category: Category) {
     ToolboxTheme(reducedMotion = true) {
         CategoryScreen(
-            buildCategoryUiState(category, ToolCatalog, HardwareInventory.EVERYTHING, LiveTile.entries),
-            live = { null },
+            buildCategoryUiState(category, ToolCatalog, HardwareInventory.EVERYTHING),
             onBack = {},
             onTool = {},
             onSource = {},
@@ -219,9 +198,7 @@ private fun CategoryScreenPositionPreview() {
                 Category.POSITION,
                 ToolCatalog,
                 HardwareInventory(HardwareInventory.EVERYTHING.present - Hardware.BAROMETER),
-                LiveTile.entries,
             ),
-            live = { 247f },
             onBack = {},
             onTool = {},
             onSource = {},
@@ -234,8 +211,7 @@ private fun CategoryScreenPositionPreview() {
 private fun CategoryScreenMotionPreview() {
     ToolboxTheme(reducedMotion = true) {
         CategoryScreen(
-            buildCategoryUiState(Category.MOTION, ToolCatalog, HardwareInventory.EVERYTHING, LiveTile.entries),
-            live = { 0.6f },
+            buildCategoryUiState(Category.MOTION, ToolCatalog, HardwareInventory.EVERYTHING),
             onBack = {},
             onTool = {},
             onSource = {},
@@ -249,7 +225,6 @@ private fun CategoryScreenOtherPreview() {
     ToolboxTheme(reducedMotion = true) {
         CategoryScreen(
             buildCategoryUiState(Category.OTHER, ToolCatalog, HardwareInventory.EVERYTHING),
-            live = { null },
             onBack = {},
             onTool = {},
             onSource = {},
@@ -263,7 +238,6 @@ private fun CategoryScreenDevicePreview() {
     ToolboxTheme(reducedMotion = true) {
         CategoryScreen(
             buildCategoryUiState(Category.DEVICE, ToolCatalog, HardwareInventory.EVERYTHING),
-            live = { null },
             onBack = {},
             onTool = {},
             onSource = {},

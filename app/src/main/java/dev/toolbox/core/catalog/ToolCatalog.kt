@@ -218,17 +218,17 @@ object ToolCatalog {
             implemented = true,
         ),
         gnss(ToolId.GPS, R.string.tool_gps, R.string.tool_gps_blurb, implemented = true),
-        // 「原始观测量」按钮通往 GNSS 原始观测量数据源页
-        gnss(
-            ToolId.SKY_VIEW, R.string.tool_sky_view, R.string.tool_sky_view_blurb, implemented = true,
-            extraSources = listOf(DataSourceId.GNSS_MEASUREMENTS),
-        ),
         Tool(
             ToolId.SPEEDOMETER, R.string.tool_speedometer, R.string.tool_speedometer_blurb, POSITION, M,
             permissions = setOf(LOCATION_PRECISE),
             sources = listOf(DataSourceId.GNSS, DataSourceId.PRESSURE),
             requires = listOf(needs(Hardware.GNSS)),
             implemented = true,
+        ),
+        // 「原始观测量」按钮通往 GNSS 原始观测量数据源页
+        gnss(
+            ToolId.SKY_VIEW, R.string.tool_sky_view, R.string.tool_sky_view_blurb, implemented = true,
+            extraSources = listOf(DataSourceId.GNSS_MEASUREMENTS),
         ),
         Tool(
             ToolId.GNSS_TIME, R.string.tool_gnss_time, R.string.tool_gnss_time_blurb, POSITION, M,
@@ -407,21 +407,15 @@ object ToolCatalog {
         ),
         POSITION to listOf(
             ToolSection(
-                R.string.section_note_no_permission, null, null,
+                R.string.section_navigation, null, null,
                 listOf(
-                    ToolId.COMPASS, ToolId.ALTITUDE_PRESSURE,
+                    ToolId.COMPASS, ToolId.ALTITUDE_PRESSURE, ToolId.GPS, ToolId.SPEEDOMETER,
                 ),
             ),
             ToolSection(
-                R.string.section_note_location, null, null,
+                R.string.section_satellite, R.string.section_note_location, null,
                 listOf(
-                    ToolId.GPS, ToolId.SKY_VIEW, ToolId.SPEEDOMETER,
-                ),
-            ),
-            ToolSection(
-                R.string.section_gnss_signal, R.string.section_note_location, null,
-                listOf(
-                    ToolId.GNSS_TIME, ToolId.DUAL_FREQ,
+                    ToolId.SKY_VIEW, ToolId.GNSS_TIME, ToolId.DUAL_FREQ,
                 ),
             ),
         ),

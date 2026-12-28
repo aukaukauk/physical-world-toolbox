@@ -59,9 +59,6 @@ enum class LiveTile(val tool: ToolId?, @StringRes val label: Int) {
     ;
 
     companion object {
-        /** 分类页的深色实时卡用得到的几个。 */
-        val CATEGORY_CARDS = setOf(LIGHT, LEVEL, COMPASS)
-
         /** 本机能显示哪几种，没有对应传感器的不出现。水平仪没有重力传感器时退回加速度计，和水平仪工具一样。 */
         fun available(sources: Set<DataSourceId>): List<LiveTile> = entries.filter { tile ->
             when (tile) {
