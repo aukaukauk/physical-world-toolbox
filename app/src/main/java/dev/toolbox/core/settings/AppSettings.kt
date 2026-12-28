@@ -18,6 +18,7 @@ import kotlinx.coroutines.flow.asStateFlow
  * @property homeTiles 首页三格各显示哪种读数，存的是 `LiveTile` 的枚举名；空的表示没改过。认不出的名称由首页忽略。
  * @property haptics 触感反馈。振动频谱、节拍器这类工具自己的马达不归它管。
  * @property highContrast 高对比度配色。
+ * @property reducedMotion 减少动画。关着的时候仍然跟随系统：系统里关了动画，这里也不动。
  */
 data class AppPreferences(
     val showUnsupported: Boolean = false,
@@ -25,6 +26,7 @@ data class AppPreferences(
     val homeTiles: List<String> = emptyList(),
     val haptics: Boolean = true,
     val highContrast: Boolean = false,
+    val reducedMotion: Boolean = false,
 ) {
     /** 这个工具现在列不列出来。 */
     fun shows(tool: Tool, hardware: HardwareInventory): Boolean =
@@ -89,6 +91,7 @@ class PreferencesAppSettings(context: Context) : AppSettings {
             putString(KEY_HOME_TILES, next.homeTiles.joinToString(SEPARATOR))
             putBoolean(KEY_HAPTICS, next.haptics)
             putBoolean(KEY_HIGH_CONTRAST, next.highContrast)
+            putBoolean(KEY_REDUCED_MOTION, next.reducedMotion)
         }
     }
 
@@ -100,6 +103,7 @@ class PreferencesAppSettings(context: Context) : AppSettings {
         const val KEY_HOME_TILES = "home_tiles"
         const val KEY_HAPTICS = "haptics"
         const val KEY_HIGH_CONTRAST = "high_contrast"
+        const val KEY_REDUCED_MOTION = "reduced_motion"
         const val SEPARATOR = ","
 
         fun read(prefs: SharedPreferences): AppPreferences {
@@ -112,6 +116,7 @@ class PreferencesAppSettings(context: Context) : AppSettings {
                 homeTiles = prefs.getString(KEY_HOME_TILES, null).orEmpty().split(SEPARATOR).filter { it.isNotEmpty() },
                 haptics = prefs.getBoolean(KEY_HAPTICS, default.haptics),
                 highContrast = prefs.getBoolean(KEY_HIGH_CONTRAST, default.highContrast),
+                reducedMotion = prefs.getBoolean(KEY_REDUCED_MOTION, default.reducedMotion),
             )
         }
     }

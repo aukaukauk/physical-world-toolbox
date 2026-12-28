@@ -36,6 +36,7 @@ fun SettingsRoute(nav: AppNavigator) {
         onTools = nav::openVisibleTools,
         onHaptics = vm::setHaptics,
         onHighContrast = vm::setHighContrast,
+        onReducedMotion = vm::setReducedMotion,
         onCheckup = { nav.openTool(ToolId.HARDWARE_CHECK) },
         onLicenses = nav::openLicenses,
     )
@@ -50,6 +51,7 @@ fun SettingsScreen(
     onTools: () -> Unit,
     onHaptics: (Boolean) -> Unit,
     onHighContrast: (Boolean) -> Unit,
+    onReducedMotion: (Boolean) -> Unit,
     onCheckup: () -> Unit,
     onLicenses: () -> Unit,
     modifier: Modifier = Modifier,
@@ -82,6 +84,7 @@ fun SettingsScreen(
         SettingGroup {
             SwitchRow(stringResource(R.string.settings_haptics), preferences.haptics, onHaptics)
             SwitchRow(stringResource(R.string.settings_high_contrast), preferences.highContrast, onHighContrast)
+            SwitchRow(stringResource(R.string.settings_reduced_motion), preferences.reducedMotion, onReducedMotion)
         }
         SettingGroupLabel(stringResource(R.string.settings_about))
         SettingGroup {
@@ -101,7 +104,7 @@ private fun PreviewSettings(preferences: AppPreferences) = ToolboxTheme(
 ) {
     SettingsScreen(
         state = SettingsUiState.of(preferences, ToolCatalog, HardwareInventory.EVERYTHING, LiveTile.entries),
-        onBack = {}, onHomeTiles = {}, onTools = {}, onHaptics = {}, onHighContrast = {},
+        onBack = {}, onHomeTiles = {}, onTools = {}, onHaptics = {}, onHighContrast = {}, onReducedMotion = {},
         onCheckup = {}, onLicenses = {},
     )
 }
@@ -112,7 +115,7 @@ private fun SettingsPreview() = PreviewSettings(AppPreferences(hiddenTools = set
 
 @Preview(name = "设置 · 高对比度", widthDp = 412, heightDp = 892, backgroundColor = 0xFFF4F2EE, showBackground = true)
 @Composable
-private fun SettingsHighContrastPreview() = PreviewSettings(AppPreferences(haptics = false, highContrast = true))
+private fun SettingsHighContrastPreview() = PreviewSettings(AppPreferences(haptics = false, highContrast = true, reducedMotion = true))
 
 @Preview(name = "设置 · 窄屏大字", widthDp = 360, heightDp = 780, fontScale = 1.3f, backgroundColor = 0xFFF4F2EE, showBackground = true)
 @Composable

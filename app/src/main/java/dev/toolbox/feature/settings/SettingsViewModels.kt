@@ -32,6 +32,8 @@ class SettingsViewModel(
 
     fun setHighContrast(on: Boolean) = settings.update { it.copy(highContrast = on) }
 
+    fun setReducedMotion(on: Boolean) = settings.update { it.copy(reducedMotion = on) }
+
 }
 
 /** 「显示的工具」。 */
