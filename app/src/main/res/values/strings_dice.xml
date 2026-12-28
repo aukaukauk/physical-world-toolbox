@@ -13,7 +13,7 @@
         <item>10</item>
         <item>12</item>
         <item>20</item>
-        <item>%</item>
+        <item>100</item>
     </string-array>
     <!-- 读屏念的名称，顺序和 DieKind 一样 -->
     <string-array name="dice_kind_descriptions">
@@ -52,7 +52,7 @@
     <string name="dice_description_result">第 %1$d 次，结果 %2$s。%3$s</string>
 
     <string name="dice_info_does">点下面的骰子往盘里加，长按拿掉。点「掷」、摇一摇手机，或者手指在盘里甩一下，都能掷。点盘里的骰子可以留住它，再掷时不动；长按盘里的骰子把它拿掉。「撤回」一次退一步，加、拿掉、清空、掷都能退；离开这一页就不留了。</string>
-    <string name="dice_info_range">四面到百面，盘里最多 12&#160;颗。百面骰是两颗十面骰，一颗十位、一颗个位，算两颗；都是 0 时算 100。</string>
+    <string name="dice_info_range">四面到百面，盘里最多 12&#160;颗。</string>
     <string name="dice_info_caution">点数在掷出去的那一刻由系统的安全随机数决定，每一面机会相等。摇得猛只是滚得久，不影响点数。别拿它生成密码或做需要公证的抽签。</string>
     <string name="dice_info_failure">走路、坐车时的颠簸可能被当成摇动；摇得很轻不触发，点按钮。</string>
 </resources>

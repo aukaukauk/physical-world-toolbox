@@ -53,8 +53,6 @@ data class DiceUiState(
     private val throws: Int = 0,
     private val past: List<DiceStep> = emptyList(),
 ) {
-    private val pieces: Int get() = dice.sumOf { it.kind.pieces }
-
     /** 结果；还没掷、正在滚、刚放上一颗还没掷的时为 null。 */
     val total: Int?
         get() {
@@ -76,12 +74,12 @@ data class DiceUiState(
 
     val canUndo: Boolean get() = past.isNotEmpty()
 
-    fun canAdd(kind: DieKind): Boolean = pieces + kind.pieces <= DiceMath.MAX_PIECES
+    val canAdd: Boolean get() = dice.size < DiceMath.MAX_DICE
 
     fun count(kind: DieKind): Int = dice.count { it.kind == kind }
 
     fun add(kind: DieKind): DiceUiState =
-        if (canAdd(kind)) noted().copy(dice = dice + TrayDie(nextId, kind), nextId = nextId + 1) else this
+        if (canAdd) noted().copy(dice = dice + TrayDie(nextId, kind), nextId = nextId + 1) else this
 
     fun remove(id: Int): DiceUiState = if (dice.none { it.id == id }) this else noted().copy(dice = dice.filter { it.id != id })
 
@@ -146,7 +144,7 @@ data class DiceUiState(
         fun restore(saved: String?, modifier: Int, pick: DicePick): DiceUiState {
             val counts = saved?.split(',')?.map { it.toIntOrNull()?.takeIf { n -> n >= 0 } }
             val kinds = if (counts != null && counts.size == DieKind.entries.size && null !in counts) {
-                DieKind.entries.flatMapIndexed { i, kind -> List(minOf(counts[i] ?: 0, DiceMath.MAX_PIECES)) { kind } }
+                DieKind.entries.flatMapIndexed { i, kind -> List(minOf(counts[i] ?: 0, DiceMath.MAX_DICE)) { kind } }
             } else {
                 listOf(DieKind.D6, DieKind.D6)
             }

@@ -36,9 +36,11 @@ internal object DockShape {
         DieKind.D4 -> regular(3)
         DieKind.D6 -> listOf(-1f to -1f, 1f to -1f, 1f to 1f, -1f to 1f)
         DieKind.D8 -> listOf(0f to -1.12f, 0.95f to 0f, 0f to 1.12f, -0.95f to 0f)
-        DieKind.D10, DieKind.D100 -> listOf(0f to -1.05f, 1f to -0.22f, 1f to 0.22f, 0f to 1.05f, -1f to 0.22f, -1f to -0.22f)
+        DieKind.D10 -> listOf(0f to -1.05f, 1f to -0.22f, 1f to 0.22f, 0f to 1.05f, -1f to 0.22f, -1f to -0.22f)
         DieKind.D12 -> regular(5)
         DieKind.D20 -> regular(6)
+        // 一百个面看着就是圆的
+        DieKind.D100 -> regular(36)
     }
 
     /** 正 [n] 边形，尖朝上。 */

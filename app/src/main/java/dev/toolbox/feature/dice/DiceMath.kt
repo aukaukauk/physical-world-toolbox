@@ -8,22 +8,18 @@ enum class DieKind(val sides: Int) {
     D10(10),
     D12(12),
     D20(20),
-
-    /** 百面骰：两颗十面骰，一颗管十位、一颗管个位；两颗都是 0 算 100。 */
     D100(100),
     ;
-
-    /** 盘里画成几颗。 */
-    val pieces: Int get() = if (this == D100) 2 else 1
 
     internal val shape: SolidShape
         get() = when (this) {
             D4 -> SolidShape.D4
             D6 -> SolidShape.D6
             D8 -> SolidShape.D8
-            D10, D100 -> SolidShape.D10
+            D10 -> SolidShape.D10
             D12 -> SolidShape.D12
             D20 -> SolidShape.D20
+            D100 -> SolidShape.D100
         }
 }
 
@@ -32,8 +28,8 @@ enum class DicePick { SUM, HIGHEST, LOWEST }
 
 /** 骰子的点数和写法。都是纯函数，不碰 Android。 */
 object DiceMath {
-    /** 盘里最多放几颗（百面骰算两颗）。 */
-    const val MAX_PIECES = 12
+    /** 盘里最多放几颗。 */
+    const val MAX_DICE = 12
 
     /** 加减的数最大到多少。 */
     const val MAX_MODIFIER = 99
@@ -56,22 +52,9 @@ object DiceMath {
     fun strength(intensity: Float): Float =
         (1f + (intensity - ShakeDetector.SHAKE_ON) * STRENGTH_PER_UNIT).coerceIn(1f, MAX_STRENGTH)
 
-    /** 盘里第 [piece] 颗朝上的是几号面。百面骰的 0 写在 10 号面上。 */
-    fun pieceNumber(kind: DieKind, face: Int, piece: Int): Int {
-        if (kind != DieKind.D100) return face
-        val digit = if (piece == 0) face / 10 % 10 else face % 10
-        return if (digit == 0) 10 else digit
-    }
-
-    /** 盘里第 [piece] 颗的 [number] 号面上写什么。6 和 9 倒过来分不清，后面带一点。 */
-    fun mark(kind: DieKind, piece: Int, number: Int): String = when {
-        kind == DieKind.D100 && piece == 0 -> "${number % 10}0"
-        kind == DieKind.D100 -> dotted(number % 10)
-        kind.sides >= 9 -> dotted(number)
-        else -> number.toString()
-    }
-
-    private fun dotted(number: Int) = if (number == 6 || number == 9) "$number." else number.toString()
+    /** [number] 号面上写什么。6 和 9 倒过来分不清，两个都有的骰子上后面带一点。 */
+    fun mark(kind: DieKind, number: Int): String =
+        if (kind.sides >= 9 && (number == 6 || number == 9)) "$number." else number.toString()
 
     /** 算出来的数：先按 [pick] 取，再加 [modifier]；一颗都没有时为 null。 */
     fun total(faces: List<Int>, pick: DicePick, modifier: Int): Int? {
@@ -95,7 +78,7 @@ object DiceMath {
     fun formula(kinds: List<DieKind>, modifier: Int): String {
         val terms = DieKind.entries.mapNotNull { kind ->
             val n = kinds.count { it == kind }
-            val name = if (kind == DieKind.D100) "d%" else "d${kind.sides}"
+            val name = "d${kind.sides}"
             if (n == 0) null else if (n == 1) name else "$n$name"
         }
         val dice = terms.joinToString(" + ")

@@ -14,12 +14,14 @@ class DiceSolidTest {
         val vertices = mapOf(
             SolidShape.D4 to 4, SolidShape.D6 to 8, SolidShape.D8 to 6,
             SolidShape.D10 to 12, SolidShape.D12 to 20, SolidShape.D20 to 12,
+            SolidShape.D100 to 196,
         )
         for (s in solids) {
             assertEquals(s.shape.name, s.shape.faces, s.faces.size)
             assertEquals(s.shape.name, vertices[s.shape], s.vertices.size)
             // 欧拉公式：每条棱被两个面共用
             assertEquals(s.shape.name, 2, s.vertices.size + s.faces.size - s.faces.sumOf { it.corners.size } / 2)
+            assertEquals(s.shape.name, s.faces.sumOf { it.corners.size } / 2, s.edges.size)
         }
     }
 
@@ -56,6 +58,16 @@ class DiceSolidTest {
             val up = pose * s.faces.first { it.marks[0].number == number }.marks[0].up
             val tilt = acos(up.y.coerceIn(-1f, 1f))
             assertEquals("${s.shape} $number", abs(yaw), tilt, 1e-2f)
+        }
+    }
+
+    @Test
+    fun `a hundred faces are spread evenly`() {
+        val normals = Solid.of(SolidShape.D100).faces.map { it.normal }
+        for (n in normals) {
+            val nearest = normals.filter { it !== n }.maxOf { it dot n }
+            // 停稳时旁边的面都不到写数的门槛（0.95）
+            assertTrue("$nearest", nearest in 0.93f..0.944f)
         }
     }
 

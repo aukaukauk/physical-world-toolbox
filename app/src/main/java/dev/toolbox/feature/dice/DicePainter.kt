@@ -12,6 +12,7 @@ import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Matrix
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.asAndroidPath
 import androidx.compose.ui.graphics.drawscope.CanvasDrawScope
@@ -112,6 +113,16 @@ internal class DicePainter(private val measurer: TextMeasurer, private val style
     private var world = FloatArray(0)
     private val hull = ConvexHull()
 
+    /** 百面骰每个面朝上几成、亮几成、是不是对着人。 */
+    private var up = FloatArray(0)
+    private var glow = FloatArray(0)
+    private var front = BooleanArray(0)
+
+    /** 百面骰的三角形：角的位置（每个两个数）和颜色。 */
+    private var corners = FloatArray(1024)
+    private var colors = IntArray(1024)
+    private val triangles = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = android.graphics.Color.WHITE }
+
     /**
      * 画一颗。
      *
@@ -151,10 +162,51 @@ internal class DicePainter(private val measurer: TextMeasurer, private val style
 
         if (shadow != null) castShadow(n, ground, at, radius, ct, st, lift, shadow, alpha)
 
+        if (shape == SolidShape.D100) ball(solid, pose, ct, st, radius, skin, alpha, ::sx, ::sy) else planes(solid, pose, ct, st, radius, skin, alpha, ::sx, ::sy)
+
+        for (face in solid.faces) {
+            if (!faces(face, pose, ct, st)) continue
+            val normal = pose * face.normal
+            // 四面骰没有朝上的面，数写在尖旁边，正对着人的面就写
+            val seen = when (shape) {
+                SolidShape.D4 -> smooth((towardsEye(normal, ct, st) - 0.2f) / 0.2f)
+                SolidShape.D100 -> smooth((normal.z - BALL_MARK) / BALL_MARK_BAND)
+                else -> smooth((normal.z - 0.8f) / 0.16f)
+            }
+            if (seen <= 0f) continue
+            for (m in face.marks) onFace(m, pose, ct, st, ::sx, ::sy) {
+                when {
+                    pips -> pips(m.number, radius, skin.ink, alpha * seen)
+                    // 四面骰一面有三个数，只画顶上那个尖旁边的，就是掷出的点数；滚的时候谁转上来谁显出来
+                    shape == SolidShape.D4 -> {
+                        val near = (((pose * m.at).z - low - D4_LOW_MARK) / (D4_HIGH_MARK - D4_LOW_MARK)).coerceIn(0f, 1f)
+                        label(mark(m.number), radius * shape.fontSize, skin.ink, alpha * seen * smooth(near))
+                    }
+                    else -> {
+                        val text = mark(m.number)
+                        label(text, radius * shape.fontSize * (if (text.length > 2) THREE_DIGITS else 1f), skin.ink, alpha * seen)
+                    }
+                }
+            }
+        }
+    }
+
+    /** 面不多的骰子：一面一面填色，再描棱。 */
+    private inline fun DrawScope.planes(
+        solid: Solid,
+        pose: Quat,
+        ct: Float,
+        st: Float,
+        radius: Float,
+        skin: DieSkin,
+        alpha: Float,
+        sx: (Float) -> Float,
+        sy: (Float, Float) -> Float,
+    ) {
         edges.rewind()
         for (face in solid.faces) {
             if (!faces(face, pose, ct, st)) continue
-            val color = lerp(skin.dark, skin.light, tone(shape, pose * face.normal, ct, st))
+            val color = lerp(skin.dark, skin.light, tone(solid.shape, pose * face.normal, ct, st))
             path.rewind()
             face.corners.forEachIndexed { i, c ->
                 val x = sx(world[c * 3])
@@ -168,25 +220,79 @@ internal class DicePainter(private val measurer: TextMeasurer, private val style
             drawContext.canvas.nativeCanvas.drawPath(path.asAndroidPath(), fill)
         }
         drawPath(edges, skin.line, alpha, Stroke(radius * 0.05f, join = StrokeJoin.Round))
+    }
 
-        for (face in solid.faces) {
-            if (!faces(face, pose, ct, st)) continue
-            val normal = pose * face.normal
-            // 四面骰没有朝上的面，数写在尖旁边，正对着人的面就写
-            val seen = if (shape == SolidShape.D4) smooth((towardsEye(normal, ct, st) - 0.2f) / 0.2f) else smooth((normal.z - 0.8f) / 0.16f)
-            if (seen <= 0f) continue
-            for (m in face.marks) onFace(m, pose, ct, st, ::sx, ::sy) {
-                when {
-                    pips -> pips(m.number, radius, skin.ink, alpha * seen)
-                    // 四面骰一面有三个数，只画顶上那个尖旁边的，就是掷出的点数；滚的时候谁转上来谁显出来
-                    shape == SolidShape.D4 -> {
-                        val near = (((pose * m.at).z - low - D4_LOW_MARK) / (D4_HIGH_MARK - D4_LOW_MARK)).coerceIn(0f, 1f)
-                        label(mark(m.number), radius * shape.fontSize, skin.ink, alpha * seen * smooth(near))
-                    }
-                    else -> label(mark(m.number), radius * shape.fontSize, skin.ink, alpha * seen)
+    /**
+     * 百面骰：一面太小，写不下看得清的数。朝上的那面和挨着它的几面连成一片白，中间的棱隐去，数写在这一片上。
+     *
+     * 一次要画几十个面，不一面一面填，所有的三角形一起交给系统。
+     */
+    private inline fun DrawScope.ball(
+        solid: Solid,
+        pose: Quat,
+        ct: Float,
+        st: Float,
+        radius: Float,
+        skin: DieSkin,
+        alpha: Float,
+        sx: (Float) -> Float,
+        sy: (Float, Float) -> Float,
+    ) {
+        val count = solid.faces.size
+        if (up.size < count) {
+            up = FloatArray(count)
+            glow = FloatArray(count)
+            front = BooleanArray(count)
+        }
+        for (i in 0 until count) {
+            val normal = pose * solid.faces[i].normal
+            up[i] = smooth((normal.z - BALL_UP) / BALL_UP_BAND)
+            glow[i] = up[i]
+            front[i] = towardsEye(normal, ct, st) > 0.02f
+        }
+        for (e in solid.edges) {
+            glow[e.left] = maxOf(glow[e.left], up[e.right])
+            glow[e.right] = maxOf(glow[e.right], up[e.left])
+        }
+
+        var used = 0
+        for (i in 0 until count) {
+            if (!front[i]) continue
+            val face = solid.faces[i]
+            val color = lerp(skin.dark, skin.light, maxOf(BALL_SIDE * shade(pose * face.normal), glow[i])).copy(alpha = alpha).toArgb()
+            for (k in 1 until face.corners.size - 1) {
+                if (corners.size < used * 2 + 6) {
+                    corners = corners.copyOf(corners.size * 2)
+                    colors = colors.copyOf(corners.size)
+                }
+                for (at in 0..2) {
+                    val v = face.corners[if (at == 0) 0 else k + at - 1]
+                    corners[used * 2] = sx(world[v * 3])
+                    corners[used * 2 + 1] = sy(world[v * 3 + 1], world[v * 3 + 2])
+                    colors[used] = color
+                    used++
                 }
             }
         }
+        drawContext.canvas.nativeCanvas.drawVertices(
+            android.graphics.Canvas.VertexMode.TRIANGLES, used * 2, corners, 0, null, 0, colors, 0, null, 0, 0, triangles,
+        )
+
+        edges.rewind()
+        val width = radius * BALL_LINE
+        for (e in solid.edges) {
+            if (!front[e.left] && !front[e.right]) continue
+            val a = Offset(sx(world[e.from * 3]), sy(world[e.from * 3 + 1], world[e.from * 3 + 2]))
+            val b = Offset(sx(world[e.to * 3]), sy(world[e.to * 3 + 1], world[e.to * 3 + 2]))
+            val hidden = minOf(glow[e.left], glow[e.right])
+            if (hidden <= 0f) {
+                edges.moveTo(a.x, a.y)
+                edges.lineTo(b.x, b.y)
+            } else if (hidden < 1f) {
+                drawLine(skin.line, a, b, width, StrokeCap.Round, alpha = alpha * (1 - hidden))
+            }
+        }
+        drawPath(edges, skin.line, alpha, Stroke(width, cap = StrokeCap.Round))
     }
 
     /**
@@ -195,10 +301,15 @@ internal class DicePainter(private val measurer: TextMeasurer, private val style
      * 朝上的面（四面骰是正对着人的面）最亮，其余按受光分三档；档与档之间平滑过渡，滚起来不会一跳一跳地变色。
      */
     private fun tone(shape: SolidShape, normal: Vec3, ct: Float, st: Float): Float {
-        val lit = (normal dot LIGHT) * 0.5f + 0.5f
-        val side = 0.36f * smooth((lit - 0.53f) / 0.1f) + 0.42f * smooth((lit - 0.76f) / 0.07f)
+        val side = shade(normal)
         val top = if (shape == SolidShape.D4) smooth((towardsEye(normal, ct, st) - 0.4f) / 0.2f) else smooth((normal.z - 0.78f) / 0.18f)
         return side + (1 - side) * top
+    }
+
+    /** 侧面受光多少，分三档。 */
+    private fun shade(normal: Vec3): Float {
+        val lit = (normal dot LIGHT) * 0.5f + 0.5f
+        return 0.36f * smooth((lit - 0.53f) / 0.1f) + 0.42f * smooth((lit - 0.76f) / 0.07f)
     }
 
     private fun towardsEye(normal: Vec3, ct: Float, st: Float) = normal.z * ct - normal.y * st
@@ -287,6 +398,21 @@ internal class DicePainter(private val measurer: TextMeasurer, private val style
         /** 四面骰上的数离桌面这么低时不画、这么高时最清楚（以半径为单位）；立稳时下面的 0.32、顶上的 1.10。 */
         const val D4_LOW_MARK = 0.6f
         const val D4_HIGH_MARK = 1f
+
+        /** 百面骰的一面朝上到多正才亮起来。相邻的面隔 19.5° 以上，停稳时只有一面够得着。 */
+        const val BALL_UP = 0.95f
+        const val BALL_UP_BAND = 0.035f
+
+        /** 朝上到多正才写数：歪了不到相邻两面夹角的一半，滚的时候两个数就不会叠在一起。 */
+        const val BALL_MARK = 0.986f
+        const val BALL_MARK_BAND = 0.008f
+
+        /** 百面骰侧面最亮的一档压暗一点，朝上的那一片才跳得出来。 */
+        const val BALL_SIDE = 0.85f
+        const val BALL_LINE = 0.028f
+
+        /** 「100」三个字，缩一点才放得下。 */
+        const val THREE_DIGITS = 0.8f
     }
 }
 
@@ -312,6 +438,7 @@ private val SolidShape.fontSize: Float
         SolidShape.D10 -> 0.55f
         SolidShape.D12 -> 0.62f
         SolidShape.D20 -> 0.46f
+        SolidShape.D100 -> 0.5f
     }
 
 /** 一堆点的外圈（单调链）。 */

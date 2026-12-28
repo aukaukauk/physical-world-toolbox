@@ -68,15 +68,15 @@ class DiceUiStateTest {
     }
 
     @Test
-    fun `the tray has a limit and a percentile die takes two places`() {
+    fun `the tray has a limit`() {
         var s = DiceUiState()
         repeat(20) { s = s.add(DieKind.D6) }
-        assertEquals(DiceMath.MAX_PIECES, s.dice.size)
+        assertEquals(DiceMath.MAX_DICE, s.dice.size)
+        assertFalse(s.canAdd)
         s = s.remove(s.dice[0].id)
-        assertFalse(s.canAdd(DieKind.D100))
-        assertTrue(s.canAdd(DieKind.D20))
+        assertTrue(s.canAdd)
         // 拿掉以后再加，编号不和还在的撞
-        s = s.add(DieKind.D20)
+        s = s.add(DieKind.D100)
         assertEquals(s.dice.size, s.dice.map { it.id }.toSet().size)
     }
 
@@ -157,7 +157,7 @@ class DiceUiStateTest {
         for (bad in listOf(null, "", "1,2", "a,0,0,0,0,0,0", "-1,0,0,0,0,0,0")) {
             assertEquals(listOf(DieKind.D6, DieKind.D6), DiceUiState.restore(bad, 0, DicePick.SUM).dice.map { it.kind })
         }
-        assertEquals(DiceMath.MAX_PIECES, DiceUiState.restore("99,99,0,0,0,0,0", 0, DicePick.SUM).dice.size)
+        assertEquals(DiceMath.MAX_DICE, DiceUiState.restore("99,99,0,0,0,0,0", 0, DicePick.SUM).dice.size)
         // 清空了就是空的，不会又变回两颗
         assertTrue(DiceUiState.restore(DiceUiState().savedDice(), 0, DicePick.SUM).dice.isEmpty())
     }

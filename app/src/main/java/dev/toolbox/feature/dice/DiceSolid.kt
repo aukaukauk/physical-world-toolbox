@@ -93,21 +93,31 @@ internal enum class SolidShape(val faces: Int, val size: Float) {
     D10(10, 1.1f),
     D12(12, 1.03f),
     D20(20, 1.06f),
+    D100(100, 1.02f),
 }
 
 /** 面上的一个数：写在哪、朝哪边正着看。四面骰一个面上有三个，别的只有一个。 */
 internal class FaceMark(val number: Int, val at: Vec3, val right: Vec3, val up: Vec3)
 
+/** 一条棱：两头的顶点和两边的面，都是下标。 */
+internal class SolidEdge(val from: Int, val to: Int, val left: Int, val right: Int)
+
 /** 一个面：[corners] 是顶点的下标，沿边一圈。 */
 internal class SolidFace(val corners: IntArray, val normal: Vec3, val marks: List<FaceMark>)
 
-/** 一个正多面体（十面骰是五方偏方面体）：顶点、面和面上的数。对着的两面加起来是面数加一。 */
+/**
+ * 一个正多面体（十面骰是五方偏方面体，百面骰是切出一百个面的球）：顶点、面和面上的数。
+ * 对着的两面加起来是面数加一。
+ */
 internal class Solid private constructor(val shape: SolidShape) {
     val vertices: List<Vec3> = rawVertices(shape).let { raw ->
         val far = raw.maxOf { it.length }
         raw.map { it * (shape.size / far) }
     }
     val faces: List<SolidFace>
+
+    /** 所有的棱，每条只有一份。 */
+    val edges: List<SolidEdge>
 
     /** 掷出第几点时哪个方向朝上，以及那时哪边是数字的正上方。 */
     private val tops: Map<Int, Pair<Vec3, Vec3>>
@@ -142,6 +152,16 @@ internal class Solid private constructor(val shape: SolidShape) {
             }
             tops = faces.associate { f -> f.marks[0].number to (f.normal to f.marks[0].up) }
         }
+        val sides = HashMap<Pair<Int, Int>, Int>()
+        edges = buildList {
+            faces.forEachIndexed { i, face ->
+                face.corners.forEachIndexed { k, a ->
+                    val b = face.corners[(k + 1) % face.corners.size]
+                    val other = sides.put(minOf(a, b) to maxOf(a, b), i)
+                    if (other != null) add(SolidEdge(a, b, other, i))
+                }
+            }
+        }
     }
 
     /** 停在 [number] 点、数字歪 [yaw] 弧度时的姿势。 */
@@ -158,6 +178,11 @@ internal class Solid private constructor(val shape: SolidShape) {
 
     /** 从顶点求出所有的面：三个顶点定一个平面，别的顶点都在它里侧就是一个面。 */
     private fun planes(): List<Pair<IntArray, Vec3>> {
+        // 百面骰的面朝哪边是定好的，不用找；顶点多，三个三个地试也太慢
+        if (shape == SolidShape.D100) return HUNDRED.map { n ->
+            val d = vertices.maxOf { it dot n }
+            ring(vertices.indices.filter { (vertices[it] dot n) > d - EPSILON }, n) to n
+        }
         val found = LinkedHashMap<Set<Int>, Pair<IntArray, Vec3>>()
         for (i in vertices.indices) for (j in i + 1 until vertices.size) for (k in j + 1 until vertices.size) {
             var n = (vertices[j] - vertices[i]) cross (vertices[k] - vertices[i])
@@ -168,13 +193,17 @@ internal class Solid private constructor(val shape: SolidShape) {
             if (vertices.any { (it dot n) > d + EPSILON }) continue
             val on = vertices.indices.filter { abs((vertices[it] dot n) - d) < EPSILON }
             if (on.toSet() in found) continue
-            val middle = middle(on.toIntArray())
-            val u = (vertices[on[0]] - middle).unit()
-            val w = n cross u
-            val ring = on.sortedBy { atan2((vertices[it] - middle) dot w, (vertices[it] - middle) dot u) }
-            found[on.toSet()] = ring.toIntArray() to n
+            found[on.toSet()] = ring(on, n) to n
         }
         return found.values.toList()
+    }
+
+    /** 把一个面上的顶点沿边排成一圈。 */
+    private fun ring(on: List<Int>, n: Vec3): IntArray {
+        val middle = middle(on.toIntArray())
+        val u = (vertices[on[0]] - middle).unit()
+        val w = n cross u
+        return on.sortedBy { atan2((vertices[it] - middle) dot w, (vertices[it] - middle) dot u) }.toIntArray()
     }
 
     /** 给每个面编号：对面加起来是面数加一，大小数错开。 */
@@ -200,9 +229,50 @@ internal class Solid private constructor(val shape: SolidShape) {
         /** 四面骰的数离面中心多远，1 是顶点。 */
         private const val D4_MARK_REACH = 0.45f
 
-        private val all: Map<SolidShape, Solid> by lazy { SolidShape.entries.associateWith { Solid(it) } }
+        /**
+         * 百面骰一半的面朝哪边，另一半正好相反：纬度、经度，单位 0.1°。
+         *
+         * 是让五十对相对的点互相推开、推到不动算出来的，相邻的两面隔 19.5° 到 21.5°。
+         */
+        private val HALF = intArrayOf(
+            778, 93, 777, 1300, 766, 2655, 665, 1951, 650, 650, 611, 3284, 582, 2409, 577, 1496, 573, 113, 570, 1060,
+            567, 2893, 480, 427, 464, 2113, 458, 1802, 439, 736, 434, 2653, 417, 3431, 411, 1274, 407, 3139, 369, 101,
+            363, 2401, 360, 1539, 357, 980, 330, 2891, 294, 320, 275, 564, 267, 1967, 261, 2194, 240, 1752, 232, 3301,
+            229, 2662, 224, 1155, 214, 796, 212, 3551, 192, 1369, 191, 3069, 159, 2454, 137, 1573, 132, 157, 111, 2844,
+            108, 390, 101, 988, 75, 2265, 71, 624, 68, 2042, 52, 3436, 41, 1826, 27, 3218, 19, 1210, 16, 2621,
+        )
 
-        fun of(shape: SolidShape): Solid = all.getValue(shape)
+        private val HUNDRED: List<Vec3> by lazy {
+            val half = List(HALF.size / 2) { i ->
+                val lat = HALF[2 * i] * PI.toFloat() / 1800
+                val lon = HALF[2 * i + 1] * PI.toFloat() / 1800
+                Vec3(cos(lat) * cos(lon), cos(lat) * sin(lon), sin(lat))
+            }
+            half + half.map { it * -1f }
+        }
+
+        /** 相邻的面朝向的夹角余弦都比这个大。 */
+        private const val NEAR = 0.8f
+
+        /** 用时才算，各算各的：百面骰要算一会儿，没放它就不等。 */
+        private val all: Map<SolidShape, Lazy<Solid>> = SolidShape.entries.associateWith { lazy { Solid(it) } }
+
+        fun of(shape: SolidShape): Solid = all.getValue(shape).value
+
+        /** 照着 [normals] 每个方向在单位球外切一刀，切出来的顶点：三个相邻的面交在一点，别的面都没把它切掉。 */
+        private fun cut(normals: List<Vec3>): List<Vec3> = buildList {
+            for (i in normals.indices) {
+                val a = normals[i]
+                val near = (i + 1 until normals.size).filter { (normals[it] dot a) > NEAR }
+                for (j in near) for (k in near) {
+                    val b = normals[j]
+                    val c = normals[k]
+                    if (k <= j || (b dot c) < NEAR) continue
+                    val at = ((b cross c) + (c cross a) + (a cross b)) * (1 / (a dot (b cross c)))
+                    if (normals.none { (it dot at) > 1 + EPSILON }) add(at)
+                }
+            }
+        }
 
         private fun rawVertices(shape: SolidShape): List<Vec3> {
             val golden = (1 + sqrt(5f)) / 2
@@ -229,6 +299,7 @@ internal class Solid private constructor(val shape: SolidShape) {
                         )
                     }
                 }
+                SolidShape.D100 -> cut(HUNDRED)
                 SolidShape.D20 -> signs.flatMap { a ->
                     signs.flatMap { b ->
                         listOf(Vec3(0f, a, b * golden), Vec3(a, b * golden, 0f), Vec3(b * golden, 0f, a))
