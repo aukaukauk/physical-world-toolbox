@@ -9,22 +9,6 @@ import org.junit.Test
 class LightMathTest {
 
     @Test
-    fun `references follow the prototype thresholds`() {
-        assertEquals(LightReference.DARKER_THAN_MOONLIGHT, LightMath.reference(0f))
-        assertEquals(LightReference.DARKER_THAN_MOONLIGHT, LightMath.reference(0.09f))
-        assertEquals(LightReference.MOON_TO_CANDLE, LightMath.reference(0.1f))
-        assertEquals(LightReference.MOON_TO_CANDLE, LightMath.reference(9.9f))
-        assertEquals(LightReference.DIM_CORRIDOR, LightMath.reference(10f))
-        assertEquals(LightReference.DIM_CORRIDOR, LightMath.reference(99f))
-        assertEquals(LightReference.INDOOR, LightMath.reference(100f))
-        assertEquals(LightReference.INDOOR, LightMath.reference(318f))
-        assertEquals(LightReference.OVERCAST, LightMath.reference(1_000f))
-        assertEquals(LightReference.OVERCAST, LightMath.reference(9_999f))
-        assertEquals(LightReference.SUNLIGHT, LightMath.reference(10_000f))
-        assertEquals(LightReference.SUNLIGHT, LightMath.reference(120_000f))
-    }
-
-    @Test
     fun `log scale position`() {
         assertEquals(0f, LightMath.scalePosition(0f), 0f)
         assertEquals(0f, LightMath.scalePosition(1f), 0f)

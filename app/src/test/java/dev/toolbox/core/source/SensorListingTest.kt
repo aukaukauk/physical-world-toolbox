@@ -73,6 +73,22 @@ class SensorListingTest {
     }
 
     @Test
+    fun `back colour temperature sensor is only the streaming one`() {
+        fun inventory(vararg raw: RawSensor) = HardwareInventory(emptySet(), SensorListing.build(raw.toList()))
+        val type = "xiaomi.sensor.back_cct_strm"
+        val found = inventory(
+            // 「变了才报」的那种，两个数的先后各机型不一样，不认
+            raw(70_001, "on change", mode = ReportingMode.ON_CHANGE, stringType = "xiaomi.sensor.back_cct"),
+            raw(70_002, "front", stringType = "xiaomi.sensor.front_cct_strm"),
+            raw(70_003, "back Wakeup", wake = true, stringType = type),
+            raw(70_003, "back Non-wakeup", stringType = type),
+        )
+        assertEquals("back Non-wakeup", found.backCct?.name)
+        assertNull(inventory(raw(70_001, "on change", stringType = "xiaomi.sensor.back_cct")).backCct)
+        assertNull(inventory(raw(70_001, "back", stringType = "other.sensor.back_cct_strm")).backCct)
+    }
+
+    @Test
     fun `representative prefers default, then non-wake-up`() {
         // 只有唤醒型是默认实例的类型（显著运动之类）：代表实例取默认的
         val list = SensorListing.build(

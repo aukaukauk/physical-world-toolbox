@@ -1,0 +1,195 @@
+package dev.toolbox.feature.colortemp
+
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import dev.toolbox.core.SCREEN_STOP_TIMEOUT_MILLIS
+import dev.toolbox.core.catalog.ToolId
+import dev.toolbox.core.measure.OneEuroState
+import dev.toolbox.core.measure.Smoothing
+import dev.toolbox.core.record.RecordColumn
+import dev.toolbox.core.record.RecordStore
+import dev.toolbox.core.record.Recorder
+import dev.toolbox.core.record.StopCause
+import dev.toolbox.core.record.isActive
+import dev.toolbox.core.source.SensorReading
+import dev.toolbox.core.source.SensorSource
+import dev.toolbox.core.source.SensorStatus
+import dev.toolbox.core.source.SensorUnavailable
+import dev.toolbox.core.source.SmoothedFrame
+import dev.toolbox.core.source.oneEuro
+import dev.toolbox.core.source.smoothPerFrame
+import dev.toolbox.core.stateInScreen
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.emptyFlow
+import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.mapNotNull
+import kotlinx.coroutines.flow.onStart
+import kotlinx.coroutines.flow.shareIn
+import kotlinx.coroutines.launch
+
+/**
+ * 后置色温传感器的一条读数。
+ *
+ * @property kelvin 相关色温；传感器给的不是合理的色温时（没测出来时给的是几十万、几十亿）为 null。
+ * @property dark 太暗，这时的色温来回乱跳，不显示。
+ */
+internal data class CctSample(val lux: Float, val kelvin: Float?, val dark: Boolean) {
+    /** 能拿来显示的色温。 */
+    val usableKelvin: Float? get() = kelvin.takeUnless { dark }
+}
+
+/**
+ * 读后置色温传感器（`HardwareInventory.backCct`）的数组：第一个数是照度（lx），第二个是相关色温（K），
+ * 后面是各颜色通道的原始值，不用。同一块传感器量的照度正好用来判断色温可不可信：带回差，低于 [DARK_ENTER_LUX] 算太暗，
+ * 到 [DARK_EXIT_LUX] 以上才不算。两个值按实测定：8 lx 以下相邻两条读数常差上百 mired，10 lx 以上就稳了。
+ *
+ * 不是线程安全的，一路读数用一个。
+ */
+internal class CctSensorReader {
+    private var dark = false
+
+    /** 数组太短、照度不是正常的数时返回 null，这一条不要。 */
+    fun read(values: FloatArray): CctSample? {
+        if (values.size < 2) return null
+        val lux = values[0]
+        if (!lux.isFinite() || lux < 0f) return null
+        dark = lux < if (dark) DARK_EXIT_LUX else DARK_ENTER_LUX
+        return CctSample(lux, values[1].takeIf { it in MIN_K..MAX_K }, dark)
+    }
+
+    companion object {
+        const val DARK_ENTER_LUX = 8f
+        const val DARK_EXIT_LUX = 10f
+
+        // 传感器给的数在这个范围以外不是色温，是「没测出来」
+        const val MIN_K = 1_000f
+        const val MAX_K = 25_000f
+    }
+}
+
+/**
+ * 用后置色温传感器的色温计：不开摄像头，不要权限。没有这颗传感器的手机走 [ColorTempViewModel]。
+ *
+ * @param sensor 后置色温传感器；本机没有时为 null（这时页面不用它）。
+ * @param frontLight 正面的光线传感器，只用来显示正面的照度。
+ */
+class CctSensorViewModel(
+    private val sensor: SensorSource?,
+    private val frontLight: SensorSource?,
+    records: () -> RecordStore,
+    appScope: CoroutineScope,
+) : ViewModel() {
+
+    val available: Boolean get() = sensor != null
+
+    /** 传感器的键，「原始数据」打开它。 */
+    val sourceKey get() = sensor?.key
+
+    /** 录制：每条传感器读数一行，见 [CctSensorRecording]；离开页面停止并保存。 */
+    val recorder = Recorder(store = records, scope = viewModelScope, finishScope = appScope)
+
+    private val trouble = MutableStateFlow<SensorUnavailable?>(null)
+
+    init {
+        if (sensor != null) viewModelScope.launch {
+            sensor.status.collect { status ->
+                val reason = (status as? SensorStatus.Unavailable)?.reason
+                trouble.value = reason
+                if (reason != null) recorder.stop(StopCause.SOURCE_LOST)
+            }
+        }
+    }
+
+    private val samples: Flow<CctSample>? = sensor?.readings
+        ?.let(::measure)
+        ?.flowOn(Dispatchers.Default)
+        ?.shareIn(viewModelScope, SharingStarted.WhileSubscribed(SCREEN_STOP_TIMEOUT_MILLIS), replay = 1)
+
+    /** 每条读数都读一遍；在录时记的是没有平滑过的值。 */
+    private fun measure(readings: Flow<SensorReading>): Flow<CctSample> {
+        val reader = CctSensorReader()
+        val row = DoubleArray(CctSensorRecording.COLUMNS.size)
+        // 精度变化时系统会把同一条读数再发一次，不重复记
+        var lastStamp = Long.MIN_VALUE
+        return readings.mapNotNull { r ->
+            val sample = reader.read(r.values) ?: return@mapNotNull null
+            if (recorder.isRecording && r.timestampNanos != lastStamp) {
+                lastStamp = r.timestampNanos
+                CctSensorRecording.fill(row, sample)
+                recorder.append(row)
+            }
+            sample
+        }
+    }
+
+    val state: StateFlow<ColorTempUiState> = if (samples == null) {
+        MutableStateFlow(ColorTempUiState())
+    } else {
+        combine(
+            // 照度和色温都是从小到大跨度很大的量，按比例滤，用同一组参数
+            samples.smoothed { it.lux },
+            (frontLight?.readings ?: emptyFlow()).smoothed { r -> r.x.takeIf { it.isFinite() } },
+            samples.smoothed { it.usableKelvin },
+            samples.map<CctSample, CctSample?> { it }.onStart { emit(null) }
+                .map { it?.dark to (it?.usableKelvin != null) }
+                .distinctUntilChanged(),
+            trouble,
+        ) { lux, front, kelvin, (dark, usable), t ->
+            val k = kelvin?.toDouble().takeIf { usable }
+            ColorTempUiState(
+                kelvin = k,
+                lux = lux.takeIf { t == null },
+                frontLux = front,
+                hasFrontLux = frontLight != null,
+                method = CctMethod.SENSOR,
+                hint = if (dark == true) ColorTempHint.DARK else null,
+                trouble = t,
+            )
+        }.stateInScreen(viewModelScope, ColorTempUiState(method = CctMethod.SENSOR, hasFrontLux = frontLight != null))
+    }
+
+    /** 平滑后的值，每秒最多刷新 60 次；[select] 给 null 的读数不进滤波器。一开始还没有时先给 null。 */
+    private fun <T> Flow<T>.smoothed(select: (T) -> Float?): Flow<Float?> =
+        smoothPerFrame(oneEuro(Smoothing.LUX, select))
+            .map<SmoothedFrame<OneEuroState>, Float?> { f -> f.state.at(f.nanos) }
+            .flowOn(Dispatchers.Default)
+            .onStart { emit(null) }
+
+    /** 录制按钮：没在录就开始，在录就停止并保存。[toolName] 是工具名（页面从资源里取），拼进默认标题。 */
+    fun toggleRecording(toolName: String) {
+        if (recorder.state.value.isActive) {
+            recorder.stop()
+        } else if (sensor != null && trouble.value == null) {
+            recorder.start(ToolId.COLOR_TEMPERATURE, toolName, CctSensorRecording.COLUMNS, sourceKey = sensor.key.encode())
+        }
+    }
+
+    /** 「已保存」「出错」的提示看过了。 */
+    fun dismissRecording() = recorder.dismiss()
+
+    override fun onCleared() {
+        recorder.close()
+    }
+}
+
+/** 用传感器时录什么：每条读数一行，都是传感器给的原值。太暗时的色温也照记，旁边那列照度看得出可不可信。 */
+internal object CctSensorRecording {
+    val COLUMNS = listOf(
+        RecordColumn("cct", "相关色温（后置传感器原始读数，${CctSensorReader.DARK_ENTER_LUX.toInt()} lx 以下不可靠）", "K"),
+        RecordColumn("lux", "照度（后置传感器原始读数）", "lx"),
+    )
+
+    /** 把一条读数填进 [row]（按 [COLUMNS] 的顺序）。没测出色温时那一格留空。 */
+    fun fill(row: DoubleArray, sample: CctSample) {
+        row[0] = sample.kelvin?.toDouble() ?: Double.NaN
+        row[1] = sample.lux.toDouble()
+    }
+}

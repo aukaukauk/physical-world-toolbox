@@ -6,14 +6,6 @@
     <string name="light_close_info">关闭说明卡</string>
 
     <string name="light_unit">lx</string>
-    <string name="light_reference">≈ %1$s</string>
-    <string name="light_ref_darker_than_moonlight">比月光还暗</string>
-    <string name="light_ref_moon_to_candle">月光到烛光</string>
-    <string name="light_ref_dim_corridor">昏暗的走廊</string>
-    <string name="light_ref_indoor">室内灯光</string>
-    <string name="light_ref_overcast">阴天室外</string>
-    <string name="light_ref_sunlight">直射日光</string>
-    <string name="light_waiting">等待读数…</string>
     <string-array name="light_scale_labels">
         <item>1</item>
         <item>10</item>
