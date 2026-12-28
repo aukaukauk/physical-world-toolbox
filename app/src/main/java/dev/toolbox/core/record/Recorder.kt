@@ -1,6 +1,7 @@
 package dev.toolbox.core.record
 
 import dev.toolbox.core.catalog.ToolId
+import dev.toolbox.core.source.DisplayFrameClock
 import java.util.concurrent.atomic.AtomicLong
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
@@ -109,6 +110,7 @@ val RecorderState.isActive: Boolean
  * 线程：[start]、[stop]、[dismiss]、[close] 可以在任何线程调；状态在 [scope] 和 [finishScope] 里更新。
  *
  * @param store 取存储。第一次取会读盘，所以在 [io] 上调用。
+ * @param whenVisible app 不在前台时挂起，回到前台才返回；[RecorderState.Recording] 里的时长按它停和走，录制本身不受影响。
  */
 class Recorder(
     private val store: () -> RecordStore,
@@ -118,6 +120,7 @@ class Recorder(
     private val wallClock: () -> Long = System::currentTimeMillis,
     private val io: CoroutineDispatcher = Dispatchers.IO,
     private val tickMillis: Long = TICK_MILLIS,
+    private val whenVisible: suspend () -> Unit = DisplayFrameClock::awaitForeground,
 ) {
     private class Session(val recording: ActiveRecording, val startNanos: Long) {
         val id: String = recording.meta.value.id
@@ -253,6 +256,8 @@ class Recorder(
             }
             if (!current) break
             delay(tickMillis)
+            // 切走、锁屏后没人看时长（通知上的由系统自己走），整夜录制时不用每秒醒四次；回到前台马上接着更新
+            whenVisible()
         }
         ending.cancel()
     }

@@ -130,9 +130,19 @@ internal fun effectivePeriodMicros(samplingPeriod: Int, minDelayMicros: Int): In
 }
 
 /**
- * 系统传感器列表转成纯数据。[HardwareProbe] 和 [DataSources] 都用它，保证两边算出的键一致。
- * 只读系统声明，不注册任何传感器。
+ * 系统的传感器列表：系统对象和转成的纯数据，一一对应。进程启动时读一次（[read]），[HardwareProbe] 和 [DataSources] 共用同一份，
+ * 两边算出的键一定一致；几十个传感器逐个转一遍要几毫秒，也不用在启动时做两遍。
  */
+class SystemSensors(val sensors: List<Sensor>, val raw: List<RawSensor>) {
+    companion object {
+        val NONE = SystemSensors(emptyList(), emptyList())
+
+        /** 只读系统声明，不注册任何传感器。 */
+        fun read(context: Context): SystemSensors =
+            context.getSystemService(SensorManager::class.java)?.rawSensors()?.let { (all, raw) -> SystemSensors(all, raw) } ?: NONE
+    }
+}
+
 internal fun SensorManager.rawSensors(): Pair<List<Sensor>, List<RawSensor>> {
     val all = getSensorList(Sensor.TYPE_ALL).orEmpty()
     // getDefaultSensor 返回的就是列表里的那个对象（系统内部同一份缓存），用身份比较找出默认实例
@@ -155,15 +165,14 @@ internal fun SensorManager.rawSensors(): Pair<List<Sensor>, List<RawSensor>> {
 /** 启动时检测硬件。只查系统声明，不打开任何硬件，不需要权限，耗时在毫秒级。 */
 class HardwareProbe(private val context: Context) {
 
-    fun probe(): HardwareInventory {
+    fun probe(system: SystemSensors = SystemSensors.read(context)): HardwareInventory {
         val pm = context.packageManager
-        val sensorManager = context.getSystemService(SensorManager::class.java)
         val present = mutableSetOf<Hardware>()
 
+        val raw = system.raw
         for ((hardware, type) in SENSOR_HARDWARE) {
-            if (sensorManager?.getDefaultSensor(type) != null) present += hardware
+            if (raw.any { it.type == type && it.isDefault }) present += hardware
         }
-        val raw = sensorManager?.rawSensors()?.second.orEmpty()
         val sensors = SensorListing.build(raw)
         if (sensors.any { it.isUnexplained }) present += Hardware.VENDOR_SENSORS
         if (HardwareInventory(emptySet(), sensors).tof != null) present += Hardware.TOF
@@ -198,7 +207,8 @@ class HardwareProbe(private val context: Context) {
             "sensors raw=${raw.size} listed=${sensors.size} vendor=${sensors.count { it.isVendorPrivate }} " +
                 "onChange=${sensors.count { it.reportsOnChange }}",
         )
-        sensors.forEach { e ->
+        // 几十行长串，启动时不拼。要看时先 `adb shell setprop log.tag.HardwareProbe DEBUG` 再重开
+        if (Log.isLoggable(TAG, Log.DEBUG)) sensors.forEach { e ->
             Log.d(
                 TAG,
                 "  ${e.key.encode()} type=${e.type} ${e.stringType} \"${e.name}\" ${e.vendor} " +

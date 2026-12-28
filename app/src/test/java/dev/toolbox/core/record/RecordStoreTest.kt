@@ -153,6 +153,32 @@ class RecordStoreTest {
         assertEquals(recovered, RecordStore(root).records.value.single())
     }
 
+    /** 收拾一条中断的录制要把整个文件读一遍（最大 200 MB）；收拾过、文件没再变的，下次启动不再读。 */
+    @Test fun recoveredRecordingIsReadAgainOnlyWhenItsFileChanged() = runBlocking {
+        val root = temp.newFolder()
+        val store = RecordStore(root) { time }
+        val rec = store.begin()
+        val id = rec.meta.value.id
+        val initialMeta = sidecar(root, id).readBytes()
+        rec.append(0, doubleArrayOf(1.0))
+        rec.append(1_000_000, doubleArrayOf(2.0))
+        rec.stop()
+        sidecar(root, id).writeBytes(initialMeta)
+        val recovered = RecordStore(root).records.value.single()
+        assertEquals(2L, recovered.rowCount)
+        // 长度不变、换行没了：真去读的话只数得出一行
+        val file = store.csvFile(id)
+        val bytes = file.readBytes()
+        val changed = bytes.copyOf().also { it[it.size - 2] = '1'.code.toByte() }
+        file.writeBytes(changed)
+        assertEquals(recovered, RecordStore(root).records.value.single())
+        assertArrayEquals(changed, file.readBytes())
+        // 长度变了：重新收拾
+        file.writeBytes(bytes + "0.002000,3".toByteArray())
+        assertEquals(recovered, RecordStore(root).records.value.single())
+        assertArrayEquals(bytes, file.readBytes())
+    }
+
     @Test fun recoveryRestoresTruncatedHeaderAndFinishesInterruptedDeletion() = runBlocking {
         val root = temp.newFolder()
         val store = RecordStore(root) { time }

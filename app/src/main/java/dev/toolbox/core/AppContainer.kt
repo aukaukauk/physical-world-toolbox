@@ -18,6 +18,7 @@ import dev.toolbox.core.source.ForegroundTracker
 import dev.toolbox.core.source.HardwareInventory
 import dev.toolbox.core.source.HardwareProbe
 import dev.toolbox.core.source.SourceGate
+import dev.toolbox.core.source.SystemSensors
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -35,8 +36,15 @@ class AppContainer(app: Application, foregroundTracker: ForegroundTracker) {
     /** app 是否在前台。 */
     val foreground: StateFlow<Boolean> = foregroundTracker.inForeground
 
+    // 设置文件在另一条线程上读盘。先打开它，检测硬件的这几毫秒里它就读完了，下面不用干等
+    init {
+        PreferencesAppSettings.preload(app)
+    }
+
+    private val systemSensors = SystemSensors.read(app)
+
     /** 启动时检测到的硬件，之后不变。 */
-    val hardware: HardwareInventory = HardwareProbe(app).probe()
+    val hardware: HardwareInventory = HardwareProbe(app).probe(systemSensors)
 
     /** 应用设置：首次启动的体检做过没有，加上设置页里的选项。 */
     val settings: AppSettings = PreferencesAppSettings(app)
@@ -51,7 +59,7 @@ class AppContainer(app: Application, foregroundTracker: ForegroundTracker) {
     private val gate = SourceGate(foreground, appScope)
 
     /** 全部数据源。 */
-    val sources: DataSources = DataSources(app, hardware, foreground, appScope, gate)
+    val sources: DataSources = DataSources(app, hardware, foreground, appScope, gate, systemSensors)
 
     /** 工具目录（静态数据，放在这里只是为了让 ViewModel 的依赖一目了然）。 */
     val catalog: ToolCatalog = ToolCatalog

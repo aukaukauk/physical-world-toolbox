@@ -11,6 +11,8 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.StandardTestDispatcher
@@ -84,6 +86,33 @@ class RecorderTest {
         // 提示看过了回到空闲；再开始一次是新的一条
         rec.dismiss()
         assertEquals(RecorderState.Idle, rec.state.value)
+    }
+
+    /** 切走、锁屏后没人看时长：不再更新，行照收照写；回到前台马上接着走，停在后台时停止也照常收尾。 */
+    @Test fun elapsedTimePausesOutOfSightWhileRowsKeepComing() = runBlocking {
+        val store = RecordStore(temp.newFolder()) { wall }
+        val visible = MutableStateFlow(true)
+        val rec = Recorder(
+            { store }, newScope(), newScope(), clock = nanos::get, wallClock = { wall }, tickMillis = 10,
+            whenVisible = { visible.first { it } },
+        )
+        rec.start(ToolId.SOUND_LEVEL, "声级计", columns)
+        rec.awaitRecording()
+        visible.value = false
+        delay(60)
+        val hidden = rec.state.value
+        nanos.addAndGet(1_000_000_000)
+        rec.append(doubleArrayOf(46.25, 0.0))
+        delay(60)
+        assertEquals(hidden, rec.state.value)
+        visible.value = true
+        val shown = rec.await { it is RecorderState.Recording && it.elapsedNanos >= 1_000_000_000 } as RecorderState.Recording
+        assertEquals(1L, shown.rows)
+        visible.value = false
+        delay(60)
+        rec.append(doubleArrayOf(47.0, 0.0))
+        rec.stop()
+        assertEquals(2L, (rec.awaitEnd() as RecorderState.Saved).rows)
     }
 
     @Test fun repeatedStartAndStopAreHarmless() = runBlocking {
