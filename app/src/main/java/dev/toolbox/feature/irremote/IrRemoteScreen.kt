@@ -73,10 +73,10 @@ import dev.toolbox.core.nav.AppNavigator
 import dev.toolbox.feature.irlibrary.IrLibraryActions
 import dev.toolbox.feature.irlibrary.IrLibraryContent
 import dev.toolbox.feature.irlibrary.IrLibraryUiState
-import dev.toolbox.feature.irlibrary.LibrarySignalPanel
 import dev.toolbox.feature.irlibrary.IrNameField
 import dev.toolbox.feature.irlibrary.MAX_SIGNAL_NAME
 import dev.toolbox.feature.irlibrary.MAX_TITLE
+import dev.toolbox.feature.irlibrary.librarySignal
 import dev.toolbox.feature.irlibrary.SaveFailure
 import dev.toolbox.feature.irlibrary.SaveNotice
 import dev.toolbox.feature.irlibrary.SaveTarget
@@ -90,7 +90,6 @@ import dev.toolbox.ui.components.ControlCard
 import dev.toolbox.ui.components.InfoSheet
 import dev.toolbox.ui.components.InfoSheetRow
 import dev.toolbox.ui.components.InstrumentPanel
-import dev.toolbox.ui.components.PanelSwap
 import dev.toolbox.ui.components.PasteClearButton
 import dev.toolbox.ui.components.PasteClearWidth
 import dev.toolbox.ui.components.PrimaryActionButton
@@ -275,12 +274,12 @@ fun IrRemoteScreen(
         // 最上面是主读数区（这一来源的信号图），六块在它下面。
         // 六块和下面的内容放在同一个子项里：收起时连它下面的间距一起收，页面不留一道空隙
         Column(Modifier.fillMaxWidth()) {
-            PanelSwap(target = state.mode, key = { it }) { mode ->
-                when (mode) {
-                    IrMode.CUSTOM -> CustomSignalPanel(state)
-                    IrMode.LIBRARY -> LibrarySignalPanel(library)
-                }
-            }
+            SignalPanel(
+                when (state.mode) {
+                    IrMode.CUSTOM -> customSignal(state)
+                    IrMode.LIBRARY -> librarySignal(library)
+                },
+            )
             Spacer(Modifier.height(gap))
             AnimatedVisibility(visible = !inImportedRemote, enter = motion.expandEnter(), exit = motion.collapseExit()) {
                 Column {
@@ -590,10 +589,10 @@ private fun suggestedName(state: IrRemoteUiState): String {
 
 /** 自己填码时的主读数区：正在填的码画成信号图；发射失败、发不了的原因写在最下面一行。 */
 @Composable
-private fun CustomSignalPanel(state: IrRemoteUiState) {
+private fun customSignal(state: IrRemoteUiState): PanelSignal {
     val protocolNames = stringArrayResource(R.array.irremote_protocols)
     val block = state.plan?.second
-    SignalPanel(
+    return PanelSignal(
         view = state.signal,
         protocol = if (state.pronto) stringResource(R.string.irremote_format_pronto) else protocolNames[state.custom.protocol.ordinal],
         note = when {
