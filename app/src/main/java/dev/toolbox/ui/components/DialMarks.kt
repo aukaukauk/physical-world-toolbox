@@ -35,13 +35,11 @@ fun pointOnDial(center: Offset, radius: Float, degrees: Float): Offset {
  * @param unit 设计图上一个单位（表盘直径 350）有多少像素。
  */
 fun DrawScope.drawDialTick(colors: ToolboxColors, center: Offset, outer: Float, length: Float, degrees: Float, lit: Float, unit: Float) {
-    drawLine(
-        color = colors.ink,
+    drawCapsule(
+        color = colors.ink.copy(alpha = colors.ink.alpha * (TICK_ALPHA + (1f - TICK_ALPHA) * lit)),
         start = pointOnDial(center, outer - length, degrees),
         end = pointOnDial(center, outer, degrees),
-        strokeWidth = (TICK_WIDTH + (LIT_TICK_WIDTH - TICK_WIDTH) * lit) * unit,
-        cap = StrokeCap.Round,
-        alpha = TICK_ALPHA + (1f - TICK_ALPHA) * lit,
+        width = (TICK_WIDTH + (LIT_TICK_WIDTH - TICK_WIDTH) * lit) * unit,
     )
 }
 

@@ -159,7 +159,8 @@ fun ReadingChart(
                     val scale = AxisLabels { v, step -> texts.get(tickText(v, step), axisStyle) }
                     val grid = colors.ink.copy(alpha = GRID_ALPHA)
                     val zeroLine = colors.ink.copy(alpha = ZERO_ALPHA)
-                    // 坐标只在纵轴范围、左边留的宽度变了时重画
+                    val unitText = unit?.let { texts.get(it, textStyle) }
+                    // 坐标和单位只在纵轴范围、左边留的宽度变了时重画
                     val still = StillPicture()
                     onDrawBehind {
                         data.version
@@ -179,8 +180,9 @@ fun ReadingChart(
                         fun x(t: Long) = right - ((latest ?: 0L) - t).toFloat() / time.windowMillis * (right - left)
                         fun y(v: Float) = bottom - (v.coerceIn(axis.lo, axis.hi) - axis.lo) / (axis.hi - axis.lo) * (bottom - top)
 
+                        val held = hold?.index?.takeIf { it in 0 until data.size && latest != null }
                         // 坐标：没有数据时也画，数据来了图不跳
-                        still.draw(this, GridKey(ready, axis.lo, axis.hi, left)) {
+                        still.draw(this, GridKey(ready, axis.lo, axis.hi, left, unit = held == null)) {
                             if (ready) {
                                 scale.forEach { v, zero, t ->
                                     drawLine(if (zero) zeroLine else grid, Offset(left, y(v)), Offset(right, y(v)), hair)
@@ -199,10 +201,9 @@ fun ReadingChart(
                                 }
                                 drawText(t, topLeft = Offset(tx, size.height - t.size.height))
                             }
+                            // 按住时上面要写「几秒前」，单位在下面另外写
+                            if (unitText != null && held == null) drawText(unitText, topLeft = Offset(left, 0f))
                         }
-                        val unitText = unit?.let { texts.get(it, textStyle) }
-                        val held = hold?.index?.takeIf { it in 0 until data.size && latest != null }
-                        if (unitText != null && held == null) drawText(unitText, topLeft = Offset(left, 0f))
                         if (!ready || latest == null) return@onDrawBehind
 
                         val mapping = PlotMapping(latest - time.windowMillis, time.windowMillis, left, right - left, axis.lo, axis.hi, top, bottom)
@@ -261,7 +262,7 @@ fun ReadingChart(
 }
 
 /** 坐标网格画成什么样由这几样决定（画布大小、字体变了会整个重新备料）。 */
-private data class GridKey(val ready: Boolean, val lo: Float, val hi: Float, val left: Float)
+private data class GridKey(val ready: Boolean, val lo: Float, val hi: Float, val left: Float, val unit: Boolean)
 
 private const val GRID_ALPHA = 0.1f
 private const val ZERO_ALPHA = 0.32f

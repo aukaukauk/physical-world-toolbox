@@ -214,7 +214,7 @@ fun DataReadingPanel(
 @Composable
 private fun PanelValue(value: () -> String, unit: String?) {
     HeroReading(
-        value = value(),
+        value = value,
         unit = unit,
         style = ToolboxTheme.typography.readingLarge,
         unitStyle = ToolboxTheme.typography.unitMedium,

@@ -39,8 +39,8 @@ import dev.toolbox.ui.theme.ToolboxTheme
  *
  * 色块上的文字：主文字用 ink，次要文字用该分类的 [dev.toolbox.ui.theme.CategoryColor.onContainerSecondary]。
  *
- * 四边都留了 [ClipFreePadding] 以上的，内容到不了圆角上，只画圆角底色、不裁切：平滑圆角只能按路径裁，
- * 里面有东西在动时每一帧都要重做一张和面板一样大的蒙版。[contentPadding] 小于它的（贴边的曲线、图形）照常裁切。
+ * @param clipContent 内容铺到圆角上去的才要裁：平滑圆角只能按路径裁，里面有东西在动时每一帧都要重做一张和面板
+ * 一样大的蒙版。四边都留了 [ClipFreePadding] 以上的到不了圆角上，默认不裁；贴着边、但自己让开了四个圆角的图形传 false。
  */
 @Composable
 fun InstrumentPanel(
@@ -48,6 +48,7 @@ fun InstrumentPanel(
     modifier: Modifier = Modifier,
     contentPadding: PaddingValues = PaddingValues(ToolboxDimens.PanelPadding),
     verticalArrangement: Arrangement.Vertical = Arrangement.spacedBy(10.dp),
+    clipContent: Boolean = !contentPadding.keepsOffCorners(),
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val bg by animateColorAsState(containerColor, ToolboxTheme.motion.stateChange(), label = "panel-bg")
@@ -55,7 +56,7 @@ fun InstrumentPanel(
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .then(if (contentPadding.keepsOffCorners()) Modifier.background(bg, shape) else Modifier.clip(shape).background(bg))
+            .then(if (clipContent) Modifier.clip(shape).background(bg) else Modifier.background(bg, shape))
             .padding(contentPadding),
         verticalArrangement = verticalArrangement,
         content = content,
