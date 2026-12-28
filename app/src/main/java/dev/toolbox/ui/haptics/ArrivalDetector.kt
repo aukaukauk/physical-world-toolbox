@@ -70,8 +70,5 @@ class ArrivalDetector(
 
         /** 读数驱动的「到位」：报出后 0.4 秒里的读数不能重新上膛（马达振动的余波、平滑器追上来的时间）。 */
         const val SENSOR_HOLDOFF_NANOS = 400_000_000L
-
-        /** 手拖动的「到位」（量角器）：两次至少隔 0.3 秒，没有马达干扰，不要屏蔽期。 */
-        const val DRAG_MIN_INTERVAL_NANOS = 300_000_000L
     }
 }

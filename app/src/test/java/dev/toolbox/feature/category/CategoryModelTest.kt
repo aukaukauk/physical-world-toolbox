@@ -78,7 +78,7 @@ class CategoryModelTest {
                 s.sections.flatMap { it.cards }.map { it.tool.id }.sorted(),
             )
         }
-        assertEquals(listOf(11, 9, 7, 7, 9, 5, 6), Category.entries.map { c -> state(c).sections.sumOf { it.cards.size } })
+        assertEquals(listOf(10, 9, 7, 7, 9, 5, 6), Category.entries.map { c -> state(c).sections.sumOf { it.cards.size } })
     }
 
     @Test
@@ -98,8 +98,8 @@ class CategoryModelTest {
     @Test
     fun `header counts come from the catalog`() {
         val light = state(Category.LIGHT_COLOR).header
-        assertEquals(11, light.total)
-        assertEquals(listOf(4, 7), light.parts.map { it.count })
+        assertEquals(10, light.total)
+        assertEquals(listOf(4, 6), light.parts.map { it.count })
         assertEquals(listOf(5, 4), state(Category.SOUND).header.parts.map { it.count })
         for (c in listOf(Category.MOTION, Category.POSITION, Category.WIRELESS, Category.OTHER, Category.DEVICE)) {
             assertTrue(state(c).header.parts.isEmpty())
@@ -120,7 +120,7 @@ class CategoryModelTest {
                 else -> error("unexpected string $id")
             }
         }
-        assertEquals("11 个工具 · 4 个测量，7 个发出", text)
+        assertEquals("10 个工具 · 4 个测量，6 个发出", text)
     }
 
     // ── 工具卡 ──
