@@ -33,7 +33,6 @@
     <string name="dice_card_rolls">已掷</string>
     <string name="dice_unit_g">g</string>
     <string name="dice_unit_seconds">秒</string>
-    <string name="dice_unit_times">次</string>
 
     <string name="dice_control_title">骰子</string>
     <string name="dice_count_caption">个数</string>

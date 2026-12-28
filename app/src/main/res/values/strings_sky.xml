@@ -26,7 +26,7 @@
 
     <string name="sky_used">参与定位</string>
     <!-- 跟在参与定位的颗数后面：19 / 21 颗 -->
-    <string name="sky_used_of">/\u00A0%1$d\u00A0颗</string>
+    <string name="sky_used_of">/\u00A0%1$d</string>
     <string name="sky_accuracy">精度</string>
     <string name="sky_accuracy_value">±%1$s</string>
     <string name="sky_accuracy_unit">m</string>

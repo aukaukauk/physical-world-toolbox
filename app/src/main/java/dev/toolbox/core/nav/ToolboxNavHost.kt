@@ -40,7 +40,6 @@ import dev.toolbox.feature.colortemp.ColorTempRoute
 import dev.toolbox.feature.compass.CompassRoute
 import dev.toolbox.feature.datasource.DataSourceRoute
 import dev.toolbox.feature.dice.DiceRoute
-import dev.toolbox.feature.dtmf.DtmfRoute
 import dev.toolbox.feature.dualfreq.DualFreqRoute
 import dev.toolbox.feature.flash.FlashRoute
 import dev.toolbox.feature.gmeter.GMeterRoute
@@ -59,7 +58,6 @@ import dev.toolbox.feature.light.LightMeterRoute
 import dev.toolbox.feature.lightcode.LightCodeRoute
 import dev.toolbox.feature.metronome.MetronomeRoute
 import dev.toolbox.feature.nfc.NfcRoute
-import dev.toolbox.feature.noisegen.NoiseGenRoute
 import dev.toolbox.feature.noiserng.NoiseRngRoute
 import dev.toolbox.feature.pitch.PitchRoute
 import dev.toolbox.feature.protractor.ProtractorRoute
@@ -80,15 +78,14 @@ import dev.toolbox.feature.settings.SettingsRoute
 import dev.toolbox.feature.settings.VisibleToolsRoute
 import dev.toolbox.feature.sky.SkyViewRoute
 import dev.toolbox.feature.sound.SoundLevelRoute
+import dev.toolbox.feature.soundgen.SoundGenRoute
 import dev.toolbox.feature.spectrum.SpectrumRoute
 import dev.toolbox.feature.speed.SpeedometerRoute
 import dev.toolbox.feature.steps.PedometerRoute
 import dev.toolbox.feature.textboard.TextBoardRoute
-import dev.toolbox.feature.tonegen.ToneGenRoute
 import dev.toolbox.feature.trackers.TrackersRoute
 import dev.toolbox.feature.usb.UsbRoute
 import dev.toolbox.feature.vibration.VibrationRoute
-import dev.toolbox.feature.voice.VoiceRoute
 import dev.toolbox.feature.wifisignal.WifiSignalRoute
 import dev.toolbox.ui.theme.LocalPageTransitions
 import dev.toolbox.ui.theme.PageTransitions
@@ -191,14 +188,11 @@ private fun ToolboxNavGraph(navController: NavHostController, spec: PageTransiti
 
         // 声学
         composable(Routes.PITCH) { entry -> PitchRoute(nav = rememberNavigator(navController, entry)) }
-        composable(Routes.VOICE_PITCH) { entry -> VoiceRoute(nav = rememberNavigator(navController, entry)) }
         composable(Routes.SCOPE) { entry -> ScopeRoute(nav = rememberNavigator(navController, entry)) }
         composable(Routes.SPECTRUM) { entry -> SpectrumRoute(nav = rememberNavigator(navController, entry)) }
         composable(Routes.ACOUSTIC_TIMER) { entry -> AcousticTimerRoute(nav = rememberNavigator(navController, entry)) }
-        composable(Routes.TONE_GEN) { entry -> ToneGenRoute(nav = rememberNavigator(navController, entry)) }
-        composable(Routes.NOISE_GEN) { entry -> NoiseGenRoute(nav = rememberNavigator(navController, entry)) }
+        composable(Routes.SOUND_GEN) { entry -> SoundGenRoute(nav = rememberNavigator(navController, entry)) }
         composable(Routes.METRONOME) { entry -> MetronomeRoute(nav = rememberNavigator(navController, entry)) }
-        composable(Routes.DTMF) { entry -> DtmfRoute(nav = rememberNavigator(navController, entry)) }
         composable(Routes.HEARING_TEST) { entry -> HearingTestRoute(nav = rememberNavigator(navController, entry)) }
         composable(Routes.RADIO_CLOCK) { entry -> RadioClockRoute(nav = rememberNavigator(navController, entry)) }
 

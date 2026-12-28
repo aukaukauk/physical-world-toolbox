@@ -1,4 +1,4 @@
-package dev.toolbox.feature.noisegen
+package dev.toolbox.feature.soundgen
 
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
@@ -26,9 +26,9 @@ class WavExportTest {
         return FloatArray(n) { i -> u16(file, Wav.HEADER_BYTES + 2 * i).toShort() / 32767f }
     }
 
-    private fun export(settings: NoiseSettings): ByteArray {
+    private fun export(settings: SoundSettings): ByteArray {
         val out = ByteArrayOutputStream()
-        NoiseWavWriter.write(WavExportSpec(settings, rate), out)
+        SoundWavWriter.write(WavExportSpec(settings, rate), out)
         return out.toByteArray()
     }
 
@@ -89,7 +89,7 @@ class WavExportTest {
 
     @Test
     fun noiseExportIsSixtySecondsAndSizesMatchHeader() {
-        val spec = WavExportSpec(NoiseSettings(kind = NoiseKind.PINK), rate)
+        val spec = WavExportSpec(SoundSettings(mode = SoundMode.NOISE, noise = NoiseKind.PINK), rate)
         assertEquals(60, spec.seconds)
         assertEquals(60L * rate, spec.frames)
         assertEquals(60L * rate * 2, spec.dataBytes)
@@ -101,12 +101,22 @@ class WavExportTest {
 
     @Test
     fun sweepExportIsOnePass() {
-        val settings = NoiseSettings(kind = NoiseKind.SWEEP, sweep = SweepSettings(SweepMode.LINEAR, seconds = 3))
+        val settings = SoundSettings(mode = SoundMode.SWEEP, sweep = SweepSettings(SweepMode.LINEAR, seconds = 3))
         val spec = WavExportSpec(settings, rate)
         assertEquals(3, spec.seconds)
         val file = export(settings)
         assertEquals(44 + 3L * rate * 2, file.size.toLong())
         assertEquals(3L * rate * 2, u32(file, 40))
+    }
+
+    @Test
+    fun toneExportIsSixtySecondsAtTheSetFrequencyAndLevel() {
+        val file = export(SoundSettings(hz = 1_000.0, levelDb = -6))
+        assertEquals(44 + 60L * rate * 2, file.size.toLong())
+        val x = samples(file)
+        assertEquals(1_000.0, zeroCrossingHz(x, rate, 2 * rate), 1.0)
+        // 正弦峰值就是音量
+        assertEquals(0.5012, (rate until 2 * rate).maxOf { abs(x[it]) }.toDouble(), 0.002)
     }
 
     /** 过零率估计频率（跳过量化成 0 的样本）。 */
@@ -125,7 +135,7 @@ class WavExportTest {
     @Test
     fun logSweepStartsNear20HzAndEndsNear20kHz() {
         val seconds = 10
-        val x = samples(export(NoiseSettings(kind = NoiseKind.SWEEP, sweep = SweepSettings(SweepMode.LOG, seconds), levelDb = 0)))
+        val x = samples(export(SoundSettings(mode = SoundMode.SWEEP, sweep = SweepSettings(SweepMode.LOG, seconds), levelDb = 0)))
         assertEquals(seconds * rate, x.size)
         // 开头 0.5 s：20 → 28 Hz
         val start = zeroCrossingHz(x, 0, rate / 2)
@@ -140,7 +150,7 @@ class WavExportTest {
 
     @Test
     fun linearSweepMidpointIsHalfway() {
-        val x = samples(export(NoiseSettings(kind = NoiseKind.SWEEP, sweep = SweepSettings(SweepMode.LINEAR, 4), levelDb = 0)))
+        val x = samples(export(SoundSettings(mode = SoundMode.SWEEP, sweep = SweepSettings(SweepMode.LINEAR, 4), levelDb = 0)))
         val mid = zeroCrossingHz(x, x.size / 2 - rate / 100, x.size / 2 + rate / 100)
         assertTrue("mid $mid", mid in 9_500.0..10_500.0)
     }
@@ -154,26 +164,26 @@ class WavExportTest {
     @Test
     fun levelIsAppliedRelativeToFullScale() {
         // 生成器本身 −12 dBFS 均方根，页面电平 −6 dB：文件里约 −18 dBFS（0.126）
-        val x = samples(export(NoiseSettings(kind = NoiseKind.WHITE, levelDb = -6)))
+        val x = samples(export(SoundSettings(mode = SoundMode.NOISE, noise = NoiseKind.WHITE, levelDb = -6)))
         val r = rms(x, rate, 10 * rate)
         assertEquals(0.25 * 0.5012, r, 0.004)
     }
 
     @Test
     fun fadesInAndOut() {
-        val x = samples(export(NoiseSettings(kind = NoiseKind.WHITE, levelDb = 0)))
+        val x = samples(export(SoundSettings(mode = SoundMode.NOISE, noise = NoiseKind.WHITE, levelDb = 0)))
         assertTrue(abs(x[0]) < 0.001f)
         assertEquals(0f, x.last(), 0f)
-        assertEquals(1f, NoiseWavWriter.envelope(1_000, 10_000, 480, 1_200), 0f)
-        assertTrue(NoiseWavWriter.envelope(9_999, 10_000, 480, 1_200) == 0f)
+        assertEquals(1f, SoundWavWriter.envelope(1_000, 10_000, 480, 1_200), 0f)
+        assertTrue(SoundWavWriter.envelope(9_999, 10_000, 480, 1_200) == 0f)
     }
 
     @Test
     fun sameSettingsGiveSameBytesAndDoNotTouchPlayingGenerator() {
         val playing = NoiseGenerator(rate).apply { kind = NoiseKind.PINK }
         val before = FloatArray(256).also { playing.render(it, 256, 0) }
-        val a = export(NoiseSettings(kind = NoiseKind.PINK))
-        val b = export(NoiseSettings(kind = NoiseKind.PINK))
+        val a = export(SoundSettings(mode = SoundMode.NOISE, noise = NoiseKind.PINK))
+        val b = export(SoundSettings(mode = SoundMode.NOISE, noise = NoiseKind.PINK))
         assertArrayEquals(a, b)
         // 正在放的实例接着往下放，和没导出过的一样
         val reference = NoiseGenerator(rate).apply { kind = NoiseKind.PINK }
@@ -188,28 +198,26 @@ class WavExportTest {
         val out = ByteArrayOutputStream()
         var chunks = 0
         try {
-            NoiseWavWriter.write(
-                WavExportSpec(NoiseSettings(), rate),
+            SoundWavWriter.write(
+                WavExportSpec(SoundSettings(mode = SoundMode.NOISE), rate),
                 out,
                 checkCancelled = { if (++chunks > 3) throw CancellationException("stop") },
             )
         } catch (_: CancellationException) {
         }
-        assertEquals(44 + 3 * NoiseWavWriter.CHUNK_FRAMES * 2, out.size())
+        assertEquals(44 + 3 * SoundWavWriter.CHUNK_FRAMES * 2, out.size())
     }
 
     @Test
     fun progressReachesOne() {
         var last = 0f
-        NoiseWavWriter.write(WavExportSpec(NoiseSettings(kind = NoiseKind.SWEEP, sweep = SweepSettings(seconds = 1)), rate), ByteArrayOutputStream(), onProgress = { last = it })
+        SoundWavWriter.write(WavExportSpec(SoundSettings(mode = SoundMode.SWEEP, sweep = SweepSettings(seconds = 1)), rate), ByteArrayOutputStream(), onProgress = { last = it })
         assertEquals(1f, last, 0f)
     }
 
     @Test
-    fun levelTagAndRate() {
-        assertEquals("-12dBFS", NoiseExportText.levelTag(-12))
-        assertEquals("0dBFS", NoiseExportText.levelTag(0))
-        assertEquals("48 kHz", NoiseExportText.sampleRate(48_000))
-        assertEquals("44.1 kHz", NoiseExportText.sampleRate(44_100))
+    fun levelTag() {
+        assertEquals("-12dBFS", SoundExportText.levelTag(-12))
+        assertEquals("0dBFS", SoundExportText.levelTag(0))
     }
 }

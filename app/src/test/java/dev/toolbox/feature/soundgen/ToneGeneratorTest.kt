@@ -1,6 +1,5 @@
-package dev.toolbox.feature.tonegen
+package dev.toolbox.feature.soundgen
 
-import dev.toolbox.core.audio.OutputRoute
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -9,7 +8,7 @@ import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.sin
 
-class ToneGenTest {
+class ToneGeneratorTest {
 
     private val rate = 48_000
 
@@ -134,26 +133,29 @@ class ToneGenTest {
         assertEquals(-1.0, ToneMath.shape(Waveform.TRIANGLE, 0.75), 1e-12)
     }
 
-    // ── 步进、音名、输入、格式 ──
+    // ── 音名、输入、格式 ──
 
     @Test
-    fun `steps move by a semitone and snap to notes`() {
-        assertEquals(466.16, ToneMath.step(440.0, up = true), 0.01)
-        assertEquals(415.30, ToneMath.step(440.0, up = false), 0.01)
-        assertEquals(466.16, ToneMath.step(450.0, up = true), 0.01)
-        assertEquals(440.0, ToneMath.step(450.0, up = false), 0.01)
-        // 差不到 1 音分算在音上
-        assertEquals(466.16, ToneMath.step(440.2, up = true), 0.01)
-        // 再往上一个半音（约 21.1 kHz）超出范围：夹到 20 kHz
-        assertEquals(ToneMath.MAX_HZ, ToneMath.step(19_950.0, up = true), 0.0)
-        assertEquals(ToneMath.MIN_HZ, ToneMath.step(20.5, up = false), 0.0)
+    fun `ruler notes cover the range`() {
+        assertEquals("A", ToneMath.noteName(0))
+        assertEquals(4, ToneMath.octave(0))
+        assertEquals("C", ToneMath.noteName(3))
+        assertEquals(5, ToneMath.octave(3))
+        assertEquals("G#", ToneMath.noteName(-1))
+        assertEquals("B", ToneMath.noteName(-10))
+        assertEquals(3, ToneMath.octave(-10))
+        // 两头都在 20–20000 Hz 里，再往外一个半音就出去了
+        assertTrue(ToneMath.noteHz(ToneMath.LOWEST_NOTE) >= ToneMath.MIN_HZ)
+        assertTrue(ToneMath.noteHz(ToneMath.LOWEST_NOTE - 1) < ToneMath.MIN_HZ)
+        assertTrue(ToneMath.noteHz(ToneMath.HIGHEST_NOTE) <= ToneMath.MAX_HZ)
+        assertTrue(ToneMath.noteHz(ToneMath.HIGHEST_NOTE + 1) > ToneMath.MAX_HZ)
     }
 
     @Test
     fun `nearest note names and cents`() {
         assertEquals(NoteName("A", 4, 0), ToneMath.nearestNote(440.0))
         assertEquals("C4", ToneMath.nearestNote(261.63)?.label)
-        assertEquals("C♯5", ToneMath.nearestNote(554.37)?.label)
+        assertEquals("C#5", ToneMath.nearestNote(554.37)?.label)
         assertEquals("B3", ToneMath.nearestNote(246.94)?.label)
         assertEquals(47, ToneMath.nearestNote(452.0)?.cents)
         assertEquals(-12, ToneMath.nearestNote(437.0)?.cents)
@@ -174,20 +176,7 @@ class ToneGenTest {
     }
 
     @Test
-    fun `formats and warnings`() {
+    fun `frequency keeps one decimal`() {
         assertEquals("440.0", ToneMath.formatHz(440.0))
-        assertEquals("2.27 ms", ToneMath.formatPeriod(440.0))
-        assertEquals("500 µs", ToneMath.formatPeriod(2_000.0))
-        assertEquals("−7", ToneMath.formatCents(-7))
-        assertEquals("+12", ToneMath.formatCents(12))
-        assertEquals(listOf(ToneWarning.HIGH_FREQUENCY), ToneMath.warnings(12_000.0, -12, onSpeaker = true))
-        assertEquals(listOf(ToneWarning.LOW_ON_SPEAKER, ToneWarning.LOUD), ToneMath.warnings(100.0, -3, onSpeaker = true))
-        assertEquals(emptyList<ToneWarning>(), ToneMath.warnings(100.0, -12, onSpeaker = false))
-    }
-
-    @Test
-    fun `output device stays blank until the system answers`() {
-        assertNull(ToneGenUiState(routeKnown = false).shownRoute)
-        assertEquals(OutputRoute.WIRED, ToneGenUiState(route = OutputRoute.WIRED).shownRoute)
     }
 }

@@ -299,7 +299,7 @@ private fun Tiles(view: SimView) {
         ReadingTile(
             stringResource(R.string.cellsignal_tile_carriers),
             view.carriers?.toString(),
-            stringResource(R.string.cellsignal_unit_count),
+            unit = null,
         )
     }
     ReadingCardRow {

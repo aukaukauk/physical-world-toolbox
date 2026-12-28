@@ -20,12 +20,10 @@ class PitchMathTest {
         assertEquals("A4", PitchMath.noteLabel(69))
         assertEquals("C4", PitchMath.noteLabel(60))
         assertEquals("B3", PitchMath.noteLabel(59))
-        assertEquals("C♯4", PitchMath.noteLabel(61))
-        assertEquals("A♯4", PitchMath.noteLabel(70))
+        assertEquals("C#4", PitchMath.noteLabel(61))
+        assertEquals("A#4", PitchMath.noteLabel(70))
         assertEquals("E2", PitchMath.noteLabel(40))
         assertEquals("C−1", PitchMath.noteLabel(0))
-        assertEquals("4", PitchMath.formatOctave(69))
-        assertEquals("0", PitchMath.formatOctave(23))
     }
 
     @Test

@@ -111,7 +111,7 @@ private fun PreviewSettings(preferences: AppPreferences) = ToolboxTheme(
 
 @Preview(name = "设置", widthDp = 412, heightDp = 892, backgroundColor = 0xFFF4F2EE, showBackground = true)
 @Composable
-private fun SettingsPreview() = PreviewSettings(AppPreferences(hiddenTools = setOf(ToolId.DTMF, ToolId.DICE)))
+private fun SettingsPreview() = PreviewSettings(AppPreferences(hiddenTools = setOf(ToolId.BARCODE, ToolId.DICE)))
 
 @Preview(name = "设置 · 高对比度", widthDp = 412, heightDp = 892, backgroundColor = 0xFFF4F2EE, showBackground = true)
 @Composable

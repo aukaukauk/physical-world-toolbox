@@ -225,7 +225,7 @@ private fun GpsReadings(state: GpsUiState, ready: Boolean, onSkyView: () -> Unit
             ReadingTile(
                 label = stringResource(R.string.gps_satellites),
                 value = satellites?.toString(),
-                unit = stringResource(R.string.gps_unit_satellites),
+                unit = null,
                 onClick = onSkyView,
             )
         }

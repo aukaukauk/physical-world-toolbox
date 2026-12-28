@@ -1,13 +1,18 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- 音调侦测（feature/pitch）的文案。资源名用 pitch_ 前缀。 -->
+<!-- 音高（feature/pitch）的文案。资源名用 pitch_ 前缀。 -->
 <resources>
-    <string name="pitch_rationale">音调侦测需要麦克风来听声音的音高。只在这一页打开时采集，不录音、不保存。</string>
+    <string name="pitch_rationale">音高需要麦克风来听声音。只在这一页打开时采集，不录音、不保存。</string>
 
     <string name="pitch_show_info">查看说明卡</string>
     <string name="pitch_info_title">说明卡</string>
     <string name="pitch_close_info">关闭说明卡</string>
 
+    <string-array name="pitch_views">
+        <item>偏差</item>
+        <item>曲线</item>
+    </string-array>
     <string name="pitch_hz">%1$s&#160;Hz</string>
+    <string name="pitch_hz_unit">Hz</string>
     <string name="pitch_status_listening">正在听…</string>
     <string name="pitch_status_quiet">声音太小</string>
     <string name="pitch_status_unclear">没有明确的音高</string>
@@ -20,19 +25,23 @@
     <string name="pitch_cents_axis_high">+50</string>
 
     <string name="pitch_deviation">偏差</string>
-    <string name="pitch_octave">八度</string>
     <string name="pitch_clarity">清晰度</string>
+    <string name="pitch_median">中位数</string>
+    <string name="pitch_usual_range">常用范围</string>
+    <string name="pitch_curve_description">最近十秒的音高曲线。中位数 %1$s 赫兹，常用范围 %2$s 赫兹</string>
+    <string name="pitch_curve_description_empty">最近十秒的音高曲线，还没有声音</string>
 
-    <string name="pitch_reference_title">参考音高</string>
+    <string name="pitch_reference_title">参考音</string>
 
-    <string name="pitch_lock">锁定读数</string>
-    <string name="pitch_locked">已&#x2060;锁&#x2060;定&#160;· 点&#x2060;击&#x2060;继&#x2060;续</string>
+    <string name="pitch_pause">暂停</string>
+    <string name="pitch_paused">已&#x2060;暂&#x2060;停&#160;· 点&#x2060;击&#x2060;继&#x2060;续</string>
+    <string name="pitch_clear">清空</string>
 
     <!-- 说明卡 -->
-    <string name="pitch_info_what" formatted="false">单个音的基频，和十二平均律里最接近的音名、八度、偏差（音分，一个半音是 100&#160;音分）。每 20&#160;ms 估计一次，用最近约 85&#160;ms 的声音（McLeod 方法）。清晰度表示声音有多像一个单一的周期音：乐器和持续的元音一般在 90% 以上，低于 80% 不给读数。</string>
-    <string name="pitch_info_range">约 30&#160;Hz–4&#160;kHz（从 B0 附近到 B7 附近）。太小的声音（按标称灵敏度约 40&#160;dB 以下）不估计。</string>
-    <string name="pitch_info_error">稳定的单音约 ±1&#160;音分。读数做了约 0.1&#160;秒的平滑，音名在两个音的分界附近多留 10&#160;音分的余量，不来回跳；声音停下后读数再保留半秒。</string>
-    <string name="pitch_info_failure">和弦、几个人同时说话、环境噪声大时没有明确的音高。低音乐器泛音很强时，偶尔会认成高一个八度。系统的降噪处理也可能改变音色。</string>
+    <string name="pitch_info_what" formatted="false">一个声音的基频，和十二平均律里最接近的音名。偏差是和这个音差多少音分，一个半音是 100&#160;音分；清晰度表示声音有多像一个单一的周期音，乐器和持续的元音一般在 90% 以上，低于 80% 不给读数。曲线是最近 10&#160;秒的音高，没有声音的地方断开；虚线是中位数，中位数和常用范围（中间的八成）按最近 60&#160;秒里有声音的部分算。</string>
+    <string name="pitch_info_range">约 30&#160;Hz–4&#160;kHz（从 B0 附近到 B7 附近）。太小的声音（按标称灵敏度约 40&#160;dB 以下）不估计。曲线左边两根竖条是成年人说话时常见的两段基频，约 85–180&#160;Hz 和 165–255&#160;Hz；唱歌或乐器超出说话的范围时，纵轴跟着移过去，竖条不再显示。</string>
+    <string name="pitch_info_error">稳定的单音约 ±1&#160;音分。音名和频率做了约 0.1&#160;秒的平滑，声音停下后再保留半秒；曲线和统计不做平滑。</string>
+    <string name="pitch_info_failure">和弦、几个人同时说话、环境噪声大时没有明确的音高，辅音、气声和耳语也没有。低音乐器泛音很强时，偶尔会认成高一个八度。系统的降噪处理也可能改变音色。</string>
 
     <!-- 麦克风打不开或中途断了 -->
     <string name="pitch_mic_open_failed">麦克风打不开。可能被其他应用占用（通话、带声音的录屏），或者系统暂时不让用。</string>

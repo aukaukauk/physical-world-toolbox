@@ -13,13 +13,14 @@ private fun toolAliases(id: ToolId): List<String> = when (id) {
     ToolId.FLASH -> listOf("爆闪", "闪光灯", "求救信号", "转速", "flash", "strobe", "stroboscope", "morse", "SOS")
     ToolId.COLOR_GENERATOR -> listOf("纯色屏", "色卡", "颜色发生器", "color generator")
     ToolId.SOUND_LEVEL -> listOf("分贝", "噪音", "音量", "声压级", "dB", "SPL", "noise")
-    ToolId.VOICE_PITCH -> listOf("嗓音", "声线", "说话音高", "基频", "音域", "voice", "voice pitch", "F0")
-    ToolId.PITCH -> listOf("音高", "调音器", "基频", "pitch", "tuner")
+    ToolId.PITCH -> listOf("调音器", "音名", "基频", "嗓音", "声线", "说话音高", "音域", "pitch", "tuner", "voice", "F0")
     ToolId.OSCILLOSCOPE -> listOf("音频波形", "声波", "oscilloscope", "waveform")
     ToolId.SPECTRUM -> listOf("频谱", "频率分析", "spectrum", "FFT")
     ToolId.ACOUSTIC_STOPWATCH -> listOf("声音计时", "拍手计时", "acoustic stopwatch")
-    ToolId.TONE_GENERATOR -> listOf("信号发生器", "纯音", "正弦波", "tone generator", "sine")
-    ToolId.NOISE_GENERATOR -> listOf("白噪声", "粉红噪声", "扫频", "white noise", "pink noise", "sweep")
+    ToolId.SOUND_GENERATOR -> listOf(
+        "信号发生器", "纯音", "单音", "正弦波", "扫频", "白噪声", "粉红噪声",
+        "tone generator", "sine", "sweep", "white noise", "pink noise",
+    )
     ToolId.METRONOME -> listOf("拍子", "节奏", "metronome", "BPM")
     ToolId.G_METER -> listOf("过载", "超重", "加速度表", "g force", "G meter")
     ToolId.ATTITUDE -> listOf("人工地平线", "姿态角", "俯仰", "attitude", "horizon")
@@ -64,7 +65,6 @@ private fun toolAliases(id: ToolId): List<String> = when (id) {
     ToolId.LIGHT_CODE -> listOf("传文件", "彩点码", "面对面传", "离线传输", "喷泉码", "light code", "fountain code")
     ToolId.LASER_DISTANCE -> listOf("测距仪", "红外测距", "飞行时间", "TOF", "ToF sensor", "laser distance", "rangefinder")
     ToolId.TEXT_BOARD -> listOf("打字", "说话", "聋哑", "大字", "text board", "big text")
-    ToolId.DTMF -> listOf("拨号音", "双音多频", "电话按键", "DTMF", "dial tone", "keypad")
     ToolId.HEARING_TEST -> listOf("听力测试", "高频听力", "蚊子音", "耳朵", "hearing test", "mosquito tone")
     ToolId.RADIO_CLOCK -> listOf(
         "电波表", "授时", "对表", "校时", "BPC", "JJY", "WWVB", "DCF77", "MSF", "radio clock", "time signal",

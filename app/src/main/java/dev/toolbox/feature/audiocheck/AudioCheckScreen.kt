@@ -202,7 +202,6 @@ fun AudioCheckScreen(
                         label = stringResource(R.string.audiocheck_card_mics),
                         value = count?.toString() ?: missing,
                         size = ReadingCardSize.Small,
-                        caption = count?.let { stringResource(R.string.audiocheck_mic_unit) },
                     )
                     // 标签写这一格实际用上的频段范围，不是选段用的 18–21 kHz
                     val (nearLow, nearHigh) = ResponseMath.nearUltrasoundSpan(result)
