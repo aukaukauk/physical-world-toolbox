@@ -2,7 +2,6 @@ package dev.toolbox.feature.cellsignal
 
 import androidx.annotation.StringRes
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -15,12 +14,15 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
@@ -62,6 +64,7 @@ import dev.toolbox.ui.components.FadingReading
 import dev.toolbox.ui.components.InfoSheet
 import dev.toolbox.ui.components.InfoSheetRow
 import dev.toolbox.ui.components.InstrumentPanel
+import dev.toolbox.ui.components.LiveCanvas
 import dev.toolbox.ui.components.MotionRow
 import dev.toolbox.ui.components.NoteBar
 import dev.toolbox.ui.components.NoteTone
@@ -76,6 +79,7 @@ import dev.toolbox.ui.components.TimeSeriesBuffer
 import dev.toolbox.ui.components.TimeSeriesChart
 import dev.toolbox.ui.components.ToolScaffold
 import dev.toolbox.ui.components.rememberLastNonNull
+import dev.toolbox.ui.components.rememberStructure
 import dev.toolbox.ui.theme.ToolboxDimens
 import dev.toolbox.ui.theme.ToolboxTheme
 import dev.toolbox.ui.theme.collectAsStateWhenSettled
@@ -84,8 +88,8 @@ import dev.toolbox.ui.theme.collectAsStateWhenSettled
 @Composable
 fun CellSignalRoute(nav: AppNavigator) {
     val vm = recordingViewModel { CellSignalViewModel(it.sources.cellular, records = { it.records }, appScope = it.appScope) }
-    // 页面展开完才收集，数据源也就那时才注册
-    val state by vm.state.collectAsStateWhenSettled()
+    // 页面展开完才收集，数据源也就那时才注册。曲线每秒都在变，这里不读值，画曲线的地方自己读
+    val state = vm.state.collectAsStateWhenSettled()
     val recording by vm.recorder.state.collectAsStateWithLifecycle()
     val toolName = stringResource(R.string.tool_cellular)
     // 精确位置只为各卡的小区信息；没有时信号强度照样显示，也照样能录（PCI、信道号两列为空）
@@ -112,13 +116,14 @@ fun CellSignalRoute(nav: AppNavigator) {
  * 信号强度不需要权限；小区列表要精确位置权限，没有时列表的位置换成权限提示。
  * 收到第一条读数后才能开始录制（本机没有蜂窝网络时不能录）；飞行模式、没有卡、无服务时也能录。
  *
+ * @param state 页面本身只看 [CellSignalUiState.withoutCurve]，曲线自己读每秒添的点。
  * @param onSelectSlot 双卡时点了另一张卡（卡槽序号）。
  * @param onRecord 录制按钮：没在录就开始，在录就停止。
  * @param recording 录制器的状态（`vm.recorder.state`），画按钮和上面的状态条。
  */
 @Composable
 fun CellSignalScreen(
-    state: CellSignalUiState,
+    state: State<CellSignalUiState>,
     permission: PermissionUiState,
     onPermissionAction: () -> Unit,
     onBack: () -> Unit,
@@ -131,7 +136,8 @@ fun CellSignalScreen(
 ) {
     var showInfo by rememberSaveable { mutableStateOf(false) }
     val category = Category.WIRELESS.color
-    val status = state.status
+    val page by rememberStructure(state) { state.value.withoutCurve() }
+    val status = page.status
     ToolScaffold(
         title = stringResource(R.string.tool_cellular),
         onBack = onBack,
@@ -145,7 +151,7 @@ fun CellSignalScreen(
                 onToggle = onRecord,
                 onOpenRecord = onOpenRecord,
                 onDismiss = onDismissRecording,
-                enabled = state.present && state.reading != null,
+                enabled = page.present && page.reading != null,
                 secondary = { SecondaryActionButton(stringResource(R.string.cellsignal_raw), onClick = onRawData) },
             )
         },
@@ -176,7 +182,7 @@ fun CellSignalScreen(
             return@ToolScaffold
         }
         val gap = ToolboxDimens.SectionGapCompact
-        val view = state.shown
+        val view = page.shown
         // 飞行模式下射频全关，小区列表必然为空，不用要权限
         val cellsApply = status != CellPageStatus.AIRPLANE
         // 下面几块随权限和状态展开、收起，和上一块的间距放在展开的那一块里，开始、结束时不会跳一下
@@ -190,8 +196,8 @@ fun CellSignalScreen(
                     containerColor = category.container,
                 )
             }
-            val dual = rememberLastNonNull(state.sims.takeIf { it.size > 1 })
-            ExpandingBelow(cellsApply && state.sims.size > 1, gap) {
+            val dual = rememberLastNonNull(page.sims.takeIf { it.size > 1 })
+            ExpandingBelow(cellsApply && page.sims.size > 1, gap) {
                 if (dual != null) {
                     SegmentedToggle(
                         labels = dual.map { stringResource(R.string.cellsignal_sim, it.slotIndex + 1) },
@@ -206,10 +212,10 @@ fun CellSignalScreen(
             // 曲线只有数据卡有：另一张卡几秒才来一个数
             ExpandingBelow(view.dataSim && (status == CellPageStatus.LIVE || status == CellPageStatus.WAITING), gap) { HistoryCard(state) }
             // 定位关着是要处理的状态，就地提示；还在等小区信息、没有读到卡时这一块不出现
-            val sim = state.sims.getOrNull(view.index)?.takeIf { cellsApply && permission.isReady && state.locationOn && it.rows.isNotEmpty() }
+            val sim = page.sims.getOrNull(view.index)?.takeIf { cellsApply && permission.isReady && page.locationOn && it.rows.isNotEmpty() }
             val shownSim = rememberLastNonNull(sim)
             ExpandingBelow(sim != null, gap) { if (shownSim != null) CellList(shownSim) }
-            ExpandingBelow(cellsApply && permission.isReady && !state.locationOn, gap) {
+            ExpandingBelow(cellsApply && permission.isReady && !page.locationOn, gap) {
                 NoteBar(text = stringResource(R.string.cellsignal_cells_location_off), tone = NoteTone.Caution)
             }
         }
@@ -230,10 +236,12 @@ private fun HeroPanel(view: SimView) {
         value ?: stringResource(R.string.value_missing),
         view.bars,
     )
+    // 信号格离左右和底边都留了边，画不到圆角上
     InstrumentPanel(
         containerColor = Category.WIRELESS.color.container,
         modifier = Modifier.clearAndSetSemantics { contentDescription = description },
         contentPadding = PaddingValues(),
+        clipContent = false,
     ) {
         Box(Modifier.fillMaxWidth().height(PANEL_HEIGHT)) {
             SignalBars(view.bars, Modifier.matchParentSize())
@@ -265,7 +273,7 @@ private fun SignalBars(bars: Int, modifier: Modifier) {
     val on = ToolboxTheme.colors.ink
     val off = ToolboxTheme.colors.card.copy(alpha = 0.5f)
     val filled = animateFloatAsState(bars.toFloat(), ToolboxTheme.motion.readingSettle(), label = "cell-bars")
-    Canvas(modifier) {
+    LiveCanvas(modifier) {
         val margin = ToolboxDimens.PanelPadding.toPx()
         val gap = 12.dp.toPx()
         val w = (size.width - 2 * margin - (BAR_COUNT - 1) * gap) / BAR_COUNT
@@ -305,18 +313,20 @@ private fun Tiles(view: SimView) {
     }
 }
 
-/** 主读数最近 60 秒的曲线，纵轴标 dBm，下面两端标时间。 */
+/** 主读数最近 60 秒的曲线，纵轴标 dBm，下面两端标时间。每秒多一个点，只重画曲线这一块。 */
 @Composable
-private fun HistoryCard(state: CellSignalUiState) {
+private fun HistoryCard(state: State<CellSignalUiState>) {
     val colors = ToolboxTheme.colors
     val typography = ToolboxTheme.typography
-    val points = state.history
     val buffer = remember { TimeSeriesBuffer(capacity = HISTORY_CAPACITY) }
-    LaunchedEffect(points) {
-        buffer.replaceAll(points.size, { points[it].timeMillis }, { _, i -> points[i].value })
+    LaunchedEffect(state, buffer) {
+        snapshotFlow { state.value.history }.collect { points ->
+            buffer.replaceAll(points.size, { points[it].timeMillis }, { _, i -> points[i].value })
+        }
     }
-    val span = state.span
-    val label = stringResource(powerLabel(state.primary?.rat))
+    val span by rememberStructure(state) { state.value.span }
+    val rat by rememberStructure(state) { state.value.primary?.rat }
+    val label = stringResource(powerLabel(rat))
     ControlCard {
         TimeSeriesChart(
             data = buffer,
@@ -525,7 +535,7 @@ private fun CellPreview(
     recording: RecorderState = RecorderState.Idle,
 ) {
     ToolboxTheme(reducedMotion = true) {
-        CellSignalScreen(state, permission, {}, {}, {}, {}, {}, recording = recording)
+        CellSignalScreen(rememberUpdatedState(state), permission, {}, {}, {}, {}, {}, recording = recording)
     }
 }
 

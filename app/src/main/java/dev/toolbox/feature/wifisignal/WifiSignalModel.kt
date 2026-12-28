@@ -12,7 +12,6 @@ import dev.toolbox.core.source.wifi.WifiReading
 import dev.toolbox.core.source.wifi.WifiScanMath
 import dev.toolbox.core.source.wifi.WifiScanSnapshot
 import dev.toolbox.core.source.wifi.WifiScanState
-import dev.toolbox.core.source.wifi.WifiScanStatus
 
 /*
  * Wi-Fi 信号页的界面状态和纯计算（信道图、接入点列表、扫描状态文字要用的数）。单元测试覆盖。
@@ -67,19 +66,19 @@ data class BandOption(val band: WifiBand, val count: Int)
 /**
  * Wi-Fi 信号页的状态。纯数据，预览可以直接构造。
  *
+ * 只放页面上写着的：读的时间、离下一次扫描还有几秒这类每次都变、又没有地方写的不放进来，放进来就永远和上一份不一样。
+ *
  * @property present 本机有 Wi-Fi。
- * @property reading 当前连接；还没收到为 null。
+ * @property reading 当前连接；还没收到为 null。读的时间记成 0。
  * @property scanState 周围接入点的扫描状态；没有权限、还没收到为 null。
  * @property accessPoints 周围接入点：当前连接排第一，其余按信号从强到弱。
  * @property bands 信道图可选的频段（2.4 / 5 / 6 GHz 一直有，60 GHz 有接入点时才有）。
  * @property band 信道图现在画哪个频段。
  * @property chart 这个频段里每个接入点占的频率。
  * @property ticks 信道图下面的刻度。
- * @property resultAgeSeconds 最新一条扫描结果是几秒前的；没有结果为 null。
  * @property continuous 正在连续扫描（「扫描周围」按下了）。
- * @property status 主动扫描的情况。
- * @property nextScanSeconds 还要几秒才能请求下一次扫描；不打算再请求为 null，0 表示马上。
- * @property widthMhz 当前连接的带宽：连接信息里没有时用扫描结果里同一个 BSSID 的。
+ * @property throttled 系统的扫描次数限制开着（Android 10 问不到，按开着算）。
+ * @property width 当前连接的带宽：连接信息里没有时用扫描结果里同一个 BSSID 的。
  * @property advice 信道图选的频段的信道建议；没有扫描结果、6 GHz、60 GHz 为 null。
  * @property detail 点开的那个热点的详情；在列表里为 null。
  */
@@ -92,10 +91,8 @@ data class WifiSignalUiState(
     val band: WifiBand = WifiBand.GHZ_2_4,
     val chart: List<ChannelBlock> = emptyList(),
     val ticks: List<ChannelTick> = chartTicks(WifiBand.GHZ_2_4),
-    val resultAgeSeconds: Long? = null,
     val continuous: Boolean = false,
-    val status: WifiScanStatus? = null,
-    val nextScanSeconds: Long? = null,
+    val throttled: Boolean = true,
     val width: WifiChannelWidth? = null,
     val advice: ChannelAdvice? = null,
     val detail: ApDetail? = null,
@@ -105,14 +102,26 @@ data class WifiSignalUiState(
     val quality: WifiQuality? get() = wifiQuality(rssiDbm)
     val connectedBand: WifiBand? get() = reading?.frequencyMhz?.takeIf { connected }?.let(WifiMath::bandOf)
 
-    /** 系统的扫描次数限制开着（Android 10 问不到，按开着算）。 */
-    val throttled: Boolean get() = status?.throttleEnabled != false
-
     /**
      * 「扫描周围」可点：扫描没被拦住（Wi-Fi、定位都开着，有权限；还没收到快照也算），或者正在连续扫描（要能停）。
      */
     val canToggleScan: Boolean
         get() = present && (continuous || scanState == null || scanState == WifiScanState.READY)
+
+    /**
+     * 和 [last] 一样的几块接着用 [last] 里的对象。当前连接的信号几秒变一次，周围热点并没有变：
+     * 还是原来的对象，页面才认得出列表不用重排、信道图不用重画。
+     */
+    fun keeping(last: WifiSignalUiState?): WifiSignalUiState = if (last == null) {
+        this
+    } else {
+        copy(
+            accessPoints = if (last.accessPoints == accessPoints) last.accessPoints else accessPoints,
+            bands = if (last.bands == bands) last.bands else bands,
+            chart = if (last.chart == chart) last.chart else chart,
+            ticks = if (last.ticks == ticks) last.ticks else ticks,
+        )
+    }
 }
 
 /** 信道图默认列出的频段。 */
@@ -227,35 +236,27 @@ fun buildWifiState(
     val connectedBand = reading?.frequencyMhz?.takeIf { connected }?.let(WifiMath::bandOf)
     val band = defaultBand(bandChoice, connectedBand, aps)
     val newest = scan?.newestResultNanos?.takeIf { ready }
-    val nowNanos = scan?.timestampNanos
-    val nowMillis = nowNanos?.div(1_000_000L)
-    val next = scan?.status?.nextRequestMillis
     val currentAp = connectedBssid?.let { b -> aps.firstOrNull { it.bssid.equals(b, ignoreCase = true) } }
     return WifiSignalUiState(
         present = true,
-        reading = reading,
+        reading = reading?.copy(timestampNanos = 0L),
         scanState = scan?.state,
         accessPoints = WifiScanMath.ordered(aps, connectedBssid).map { apRow(it, connectedBssid, newest) },
         bands = bandOptions(aps),
         band = band,
         chart = channelBlocks(band, aps, connectedBssid, reading),
         ticks = chartTicks(band),
-        resultAgeSeconds = if (newest != null && nowNanos != null) ((nowNanos - newest) / 1_000_000_000L).coerceAtLeast(0L) else null,
         continuous = continuous,
-        status = scan?.status,
-        nextScanSeconds = if (next != null && nowMillis != null && ready) ceilSeconds(next - nowMillis) else null,
+        throttled = scan?.status?.throttleEnabled != false,
         width = reading?.channelWidth?.takeIf { connected } ?: currentAp?.width,
         advice = if (aps.isEmpty()) null else channelAdvice(band, aps, connectedBssid),
         detail = detailFor(
             selectedBssid, aps, connectedBssid, oui, sdkInt, lastDetail,
             liveRssiDbm = reading?.rssiDbm?.takeIf { connected },
-            nowNanos = nowNanos,
+            nowNanos = scan?.timestampNanos,
         ),
     )
 }
-
-/** 毫秒 → 秒，向上取整，不小于 0。 */
-fun ceilSeconds(millis: Long): Long = if (millis <= 0L) 0L else (millis + 999L) / 1000L
 
 /** 整数 dBm，负号用「−」。 */
 fun signed(value: Int): String = if (value < 0) "−${-value}" else value.toString()

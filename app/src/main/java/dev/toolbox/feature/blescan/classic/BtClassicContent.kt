@@ -48,8 +48,9 @@ import dev.toolbox.ui.components.GraphicPanel
 import dev.toolbox.ui.components.MotionRow
 import dev.toolbox.ui.components.ReadingCardRow
 import dev.toolbox.ui.components.ReadingTile
-import dev.toolbox.ui.components.SignalList
 import dev.toolbox.ui.components.SignalRow
+import dev.toolbox.ui.components.SlidingRow
+import dev.toolbox.ui.components.SlidingSignalList
 import dev.toolbox.ui.components.Tag
 import dev.toolbox.ui.components.deviceGlyph
 import dev.toolbox.ui.components.rememberRowMotion
@@ -136,14 +137,10 @@ private fun glyphOf(kind: BtKind?): DeviceGlyph = when (kind) {
 @Composable
 internal fun PairableList(rows: List<BtRow>, onSelect: (String) -> Unit) {
     if (rows.isEmpty()) return
-    val rowMotion = rememberRowMotion()
-    LookaheadScope {
-        val lookahead = this.takeIf { rowMotion }
-        SignalList {
-            rows.forEach { row ->
-                // 键是完整地址：重新排序时行跟着设备走
-                key(row.key) { MotionRow(lookahead) { DeviceRow(row) { onSelect(row.key) } } }
-            }
+    SlidingSignalList(slides = rememberRowMotion()) {
+        rows.forEach { row ->
+            // 键是完整地址：重新排序时行跟着设备走
+            key(row.key) { SlidingRow { DeviceRow(row) { onSelect(row.key) } } }
         }
     }
 }

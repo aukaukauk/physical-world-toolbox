@@ -32,16 +32,17 @@ import kotlinx.coroutines.delay
 /** 一包在「收包记录」里怎么写。[gapMillis] 是和上一包隔了多久；[hex] 只在内容和上一包不一样时写。 */
 internal data class PacketLine(val key: Long, val gapMillis: Long?, val rssiDbm: Int, val hex: String?)
 
-/** 新的在上，最多 [limit] 行。[packets] 旧的在前。纯函数，单元测试覆盖。 */
-internal fun packetLines(packets: List<BlePacket>, limit: Int): List<PacketLine> = packets.mapIndexed { i, packet ->
+/** 新的在上，最多 [limit] 行，别的包不看。[packets] 旧的在前。纯函数，单元测试覆盖。 */
+internal fun packetLines(packets: List<BlePacket>, limit: Int): List<PacketLine> = packets.indices.reversed().take(limit).map { i ->
+    val packet = packets[i]
     val before = packets.getOrNull(i - 1)
     PacketLine(
         key = packet.timeNanos,
         gapMillis = before?.let { (packet.timeNanos - it.timeNanos) / 1_000_000 },
         rssiDbm = packet.rssiDbm,
-        hex = packet.data.hex().takeIf { before?.data != packet.data },
+        hex = if (before?.data == packet.data) null else packet.data.hex(),
     )
-}.takeLast(limit).asReversed()
+}
 
 /** 导出的表格：第一包算 0 秒。 */
 internal fun packetCsv(packets: List<BlePacket>, header: String): String = buildString {
@@ -81,6 +82,7 @@ internal fun DeviceSheet(
     ) {
         if (detail == null) return@ToolSheet
         val device = detail.device
+        val segments = remember(device.advertising) { detail.segments }
         PanelSwap(target = page, key = { it }, label = "ble-device-sheet") { shown ->
             when (shown) {
                 DeviceSheetPage.MENU -> RowsTile {
@@ -90,7 +92,7 @@ internal fun DeviceSheet(
                     }
                     MenuRow(stringResource(R.string.blefinder_entry_button), onClick = item { actions.onOpenFinder(device.address) })
                     MenuRow(stringResource(R.string.blescan_packets)) { page = DeviceSheetPage.PACKETS }
-                    MenuRow(stringResource(R.string.blescan_copy), enabled = detail.segments.isNotEmpty(), onClick = item { actions.onCopy(segmentsText(detail.segments)) })
+                    MenuRow(stringResource(R.string.blescan_copy), enabled = segments.isNotEmpty(), onClick = item { actions.onCopy(segmentsText(segments)) })
                     MenuRow(stringResource(R.string.blescan_simulate), enabled = device.advertising != null, onClick = item { actions.onSimulate(device) })
                     if (device.connectable) {
                         MenuRow(stringResource(if (running) R.string.blescan_stop else R.string.blescan_resume), onClick = item(actions.onToggleRunning))
@@ -113,6 +115,7 @@ private fun PacketPage(address: String, packets: (String) -> List<BlePacket>, ex
             list = packets(address)
         }
     }
+    val lines = remember(list) { packetLines(list, PACKETS_SHOWN) }
     Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
         SheetButton(
             text = stringResource(if (exportFailed) R.string.blelink_export_failed else R.string.blelink_export),
@@ -123,7 +126,7 @@ private fun PacketPage(address: String, packets: (String) -> List<BlePacket>, ex
             enabled = list.isNotEmpty(),
         )
         Column(Modifier.whiteTile().padding(horizontal = 20.dp, vertical = 16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            packetLines(list, PACKETS_SHOWN).forEach { line ->
+            lines.forEach { line ->
                 key(line.key) {
                     Column(Modifier.fillMaxWidth().semantics(mergeDescendants = true) {}, verticalArrangement = Arrangement.spacedBy(1.dp)) {
                         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {

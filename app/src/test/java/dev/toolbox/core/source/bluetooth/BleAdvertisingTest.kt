@@ -2,7 +2,9 @@ package dev.toolbox.core.source.bluetooth
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertNotSame
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -132,6 +134,110 @@ class BleAdvertisingTest {
         assertEquals(0xFF, BleBytes(bytes(0xFF))[0])
         assertEquals("00 FF", BleBytes(bytes(0x4C, 0x00, 0xFF)).slice(1).hex())
         assertEquals("", BleBytes(bytes(1)).slice(5).hex())
+    }
+
+    @Test
+    fun `hex text is what String format writes`() {
+        val all = ByteArray(256) { it.toByte() }
+        assertEquals(all.joinToString(" ") { "%02X".format(it.toInt() and 0xFF) }, BleBytes(all).hex())
+        for (type in listOf(0x01, 0x09, 0x16, 0xFF)) for (size in listOf(0, 1, 14, 15, 30, 254)) {
+            val head = "%02X %02X".format(size + 1, type)
+            val expected = if (size == 0) head else "$head ${BleBytes(ByteArray(size)).hex()}"
+            assertEquals(expected, BleAdSegment(type, BleBytes(ByteArray(size))).packetHex())
+        }
+        for (value in listOf(0L, 0x0FL, 0x180FL, 0xFEAAL, 0x12345678L, 0xFFFF_FFFFL, 0x1_0000_180FL)) {
+            assertEquals("%08x".format(value and 0xFFFF_FFFFL), bleUuid16(value).take(8))
+        }
+    }
+
+    // ── 合并、重复的内容 ──
+
+    /** 每一段按「哪一种、第几段」起名字，同名的换掉旧的：合并应有的结果。 */
+    private fun mergedByName(older: List<BleAdSegment>, newer: List<BleAdSegment>): List<BleAdSegment> {
+        fun named(segments: List<BleAdSegment>): List<Pair<String, BleAdSegment>> {
+            val seen = HashMap<String, Int>()
+            return segments.map { s ->
+                val owner = when (s.type) {
+                    0xFF, 0x16 -> 2
+                    0x20 -> 4
+                    0x21 -> 16
+                    else -> 0
+                }
+                val kind = "${s.type} ${s.data.slice(0, owner).hex()}"
+                "$kind #${seen.merge(kind, 1, Int::plus)}" to s
+            }
+        }
+        return LinkedHashMap<String, BleAdSegment>().apply {
+            putAll(named(older))
+            putAll(named(newer))
+        }.values.toList()
+    }
+
+    @Test
+    fun `segments of the same kind are matched by their order in the packet`() {
+        val random = java.util.Random(3)
+        val types = listOf(BLE_AD_BROKEN, 0x01, 0x09, 0xFF, 0xFF, 0x16, 0x20, 0x21)
+        val sizes = listOf(0, 1, 2, 3, 4, 5, 16, 18)
+        // 字节只取 0 和 1：公司编号、服务 UUID 经常撞上
+        fun segments() = List(random.nextInt(7)) {
+            BleAdSegment(types[random.nextInt(types.size)], BleBytes(ByteArray(sizes[random.nextInt(sizes.size)]) { random.nextInt(2).toByte() }))
+        }
+        repeat(5_000) {
+            val older = segments()
+            val newer = segments()
+            val merged = BleAdData(segments = newer).mergedOver(BleAdData(segments = older))
+            assertEquals(mergedByName(older, newer), merged.segments)
+            // 同一条再来一次，什么也不变
+            assertEquals(merged, BleAdData(segments = newer).mergedOver(merged))
+        }
+    }
+
+    @Test
+    fun `equal packets share one parsed content, the longest unheard one is dropped first`() {
+        val contents = BleAdContents(capacity = 2)
+        val flags = ad(0x01, 0x06)
+        val first = contents.of(flags)
+        assertEquals("02 01 06", first.bytes.hex())
+        assertEquals(parseBleAdvertising(flags), first.data)
+        // 缓冲区后面补的零不算内容
+        assertSame(first, contents.of(packet(flags, bytes(0, 0, 0))))
+        val second = contents.of(ad(0x0A, 0x04))
+        assertNotSame(first, second)
+        assertSame(first, contents.of(flags))
+        // 第三种进来，丢掉的是最久没再收到的第二种
+        contents.of(ad(0x0A, 0x08))
+        assertSame(first, contents.of(flags))
+        val again = contents.of(ad(0x0A, 0x04))
+        assertNotSame(second, again)
+        assertEquals(second.data, again.data)
+        // 一段也没有的包：没有内容，字节是空的
+        val empty = contents.of(ByteArray(31))
+        assertNull(empty.data)
+        assertTrue(empty.bytes.isEmpty())
+    }
+
+    @Test
+    fun `merged content stays the same object until something in it changes`() {
+        val table = BleDeviceTable()
+        val contents = BleAdContents()
+        fun hear(t: Long, packet: ByteArray): BleAdData {
+            val content = contents.of(packet)
+            table.add(BleAdvert("X", null, -60, true, t, advertising = content.data, raw = content.bytes))
+            return table.snapshot(t).single().advertising!!
+        }
+        val flags = ad(0x01, 0x06)
+        val named = packet(flags, ad(0x09, 0x41))
+        val first = hear(0L, flags)
+        assertSame(first, hear(1L, flags))
+        val withName = hear(2L, named)
+        assertEquals("A", withName.localName)
+        // 又收到不带名称的那一种：名称还在，合并出来和刚才一样
+        assertSame(withName, hear(3L, flags))
+        assertSame(withName, hear(4L, named))
+        val changed = hear(5L, ad(0x01, 0x04))
+        assertEquals(0x04, changed.flags)
+        assertEquals("A", changed.localName)
+        assertEquals(6, table.packets("X").size)
     }
 
     // ── 认得出的格式 ──

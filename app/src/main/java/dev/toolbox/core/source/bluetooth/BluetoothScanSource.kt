@@ -81,8 +81,9 @@ data class BluetoothInfo(override val name: String = "", override val vendor: St
  * - 开始扫描前先看 [ScanStartBudget]：30 秒内最多开始 5 次，到上限时状态是 [BleScanState.WAITING]，等够了再开。
  * - 每秒检查一次：蓝牙开关、权限、（Android 11 及以下）定位开关。蓝牙关掉时停扫描、清空设备表；打开后自动重新开始。
  * - 超过 10 秒没有广播的设备从表里去掉（[BleDeviceTable]）。
- * - 每条广播的原始内容（`ScanRecord.getBytes()`）当场拆开（[parseBleAdvertising]），设备表里合并保存，
- *   连同广播次数、估计的广播间隔一起放进 [BleDevice]。
+ * - 每条广播的原始内容（`ScanRecord.getBytes()`）拆开（[BleAdContents]），设备表里合并保存，
+ *   连同广播次数、估计的广播间隔一起放进 [BleDevice]。扫描回调在主线程，一秒可能几百条，那里只收下，
+ *   拆包和进表留到每秒取快照时在后台一起做（[Session.drain]）。
  * - 本机支持时也收扩展广播（蓝牙 5，广播音频等只用它），只在 1M 主信道上收，见 [start]。
  *   系统回「功能不支持」时马上改用旧式扫描（[ExtendedScanChoice]），之后的订阅也直接用旧式扫描。
  *
@@ -98,8 +99,10 @@ class BluetoothScanSource(
     override val info: BluetoothInfo = BluetoothInfo()
 
     private val appContext = context.applicationContext
-    private val adapter: BluetoothAdapter? = context.getSystemService(BluetoothManager::class.java)?.adapter
-    private val locationManager: LocationManager? = context.getSystemService(LocationManager::class.java)
+
+    // 用到再取：数据源在应用启动时建，取适配器要和系统的蓝牙服务打一次交道
+    private val adapter: BluetoothAdapter? by lazy { appContext.getSystemService(BluetoothManager::class.java)?.adapter }
+    private val locationManager: LocationManager? by lazy { appContext.getSystemService(LocationManager::class.java) }
 
     /** 整个 app 共用一份：页面进出多少次，系统的「30 秒 5 次」都算在一起。 */
     private val budget = ScanStartBudget()
@@ -116,7 +119,7 @@ class BluetoothScanSource(
                 delay(TICK_MILLIS)
             }
         } finally {
-            session.stop()
+            session.close()
         }
     }.shareWhileForeground(foreground, scope)
 
@@ -127,10 +130,18 @@ class BluetoothScanSource(
     /** 这台设备最近收到的包，旧的在前，最多 [BLE_PACKETS_KEPT] 包。 */
     fun packets(address: String): List<BlePacket> = latest?.packets(address).orEmpty()
 
-    /** 一次订阅期间的扫描：设备表、扫描回调、是否在扫。[step] 和 [stop] 只在收集的协程里调用。 */
+    /** 一次订阅期间的扫描：设备表、扫描回调、是否在扫。[step]、[stop] 和 [close] 只在收集的协程里调用。 */
     private inner class Session {
+        /** 管设备表和拆过的内容。 */
         private val lock = Any()
         private val table = BleDeviceTable()
+        private val contents = BleAdContents()
+
+        /** 管 [inbox]。和 [lock] 分开：主线程上的回调只等别人把清单拿走，不等后台拆包。两把都要时先拿 [lock]。 */
+        private val inboxLock = Any()
+
+        /** 收到了、还没进表的，按到达的先后。 */
+        private var inbox = ArrayList<ScanResult>()
         private val failure = AtomicInteger(NO_FAILURE)
         private var scanner: BluetoothLeScanner? = null
         private var lastFailure: Int? = null
@@ -149,24 +160,44 @@ class BluetoothScanSource(
             }
 
             private fun record(result: ScanResult) {
-                val record = result.scanRecord
-                val advert = BleAdvert(
-                    address = result.device.address,
-                    name = record?.deviceName,
-                    rssiDbm = result.rssi,
-                    connectable = result.isConnectable,
-                    timestampNanos = result.timestampNanos,
-                    txPowerDbm = result.txPower.takeIf { it != ScanResult.TX_POWER_NOT_PRESENT },
-                    advertising = parseBleAdvertising(record?.bytes),
-                    extended = !result.isLegacy,
-                    periodicIntervalMillis = periodicIntervalMillis(result.periodicAdvertisingInterval),
-                    raw = record?.bytes?.let { BleBytes(trimAdvertising(it)) },
-                )
-                synchronized(lock) { table.add(advert) }
+                synchronized(inboxLock) { inbox.add(result) }
             }
         }
 
-        fun packets(address: String): List<BlePacket> = synchronized(lock) { table.packets(address) }
+        fun packets(address: String): List<BlePacket> = synchronized(lock) {
+            drain()
+            table.packets(address)
+        }
+
+        /** 把收到的广播按先后拆开、并进设备表。要拿着 [lock] 调。 */
+        private fun drain() {
+            val arrived = synchronized(inboxLock) { inbox.also { inbox = ArrayList() } }
+            for (result in arrived) table.add(advert(result))
+        }
+
+        private fun advert(result: ScanResult): BleAdvert {
+            val record = result.scanRecord
+            val content = record?.bytes?.let { contents.of(it) }
+            return BleAdvert(
+                address = result.device.address,
+                name = record?.deviceName,
+                rssiDbm = result.rssi,
+                connectable = result.isConnectable,
+                timestampNanos = result.timestampNanos,
+                txPowerDbm = result.txPower.takeIf { it != ScanResult.TX_POWER_NOT_PRESENT },
+                advertising = content?.data,
+                extended = !result.isLegacy,
+                periodicIntervalMillis = periodicIntervalMillis(result.periodicAdvertisingInterval),
+                raw = content?.bytes,
+            )
+        }
+
+        /** 从头开始：设备表和还没进表的都不要了。 */
+        private fun clear() = synchronized(lock) {
+            synchronized(inboxLock) { inbox = ArrayList() }
+            table.clear()
+            contents.clear()
+        }
 
         /** 检查一遍开关和权限，该开就开、该停就停，返回这一秒的快照。 */
         fun step(): BleScanSnapshot {
@@ -175,7 +206,7 @@ class BluetoothScanSource(
             val blocker = blocker()
             if (blocker != null) {
                 stop()
-                synchronized(lock) { table.clear() }
+                clear()
                 return BleScanSnapshot(blocker, emptyList(), nowNanos)
             }
 
@@ -201,6 +232,7 @@ class BluetoothScanSource(
                 start(nowMillis)?.let { return BleScanSnapshot(it, emptyList(), nowNanos, lastFailure) }
             }
             val devices = synchronized(lock) {
+                drain()
                 table.prune(nowNanos)
                 table.snapshot(nowNanos)
             }
@@ -216,9 +248,10 @@ class BluetoothScanSource(
          */
         @SuppressLint("MissingPermission") // step() 里已经查过权限，SecurityException 另外接住
         private fun start(nowMillis: Long): BleScanState? {
+            val bt = adapter
             // 蓝牙正在关的那一刻可能拿不到扫描器
-            val le = adapter?.bluetoothLeScanner ?: return BleScanState.BLUETOOTH_OFF
-            val extended = extendedChoice.wants(runCatching { adapter.isLeExtendedAdvertisingSupported }.getOrDefault(false))
+            val le = bt?.bluetoothLeScanner ?: return BleScanState.BLUETOOTH_OFF
+            val extended = extendedChoice.wants(runCatching { bt.isLeExtendedAdvertisingSupported }.getOrDefault(false))
             val builder = ScanSettings.Builder().setScanMode(ScanSettings.SCAN_MODE_LOW_LATENCY)
             if (extended) builder.setLegacy(false).setPhy(BluetoothDevice.PHY_LE_1M)
             val settings = builder.build()
@@ -228,7 +261,7 @@ class BluetoothScanSource(
                 scanner = le
                 wide = extended
                 lastFailure = null
-                synchronized(lock) { table.clear() }
+                clear()
                 Log.i(TAG, "startScan lowLatency extended=$extended")
                 null
             } catch (e: SecurityException) {
@@ -253,6 +286,15 @@ class BluetoothScanSource(
             } catch (e: IllegalStateException) {
                 // 蓝牙已经关了，系统自己停掉了扫描
                 Log.i(TAG, "stopScan：蓝牙已关（${e.message}）")
+            }
+        }
+
+        /** 这次订阅结束。设备表留着（还能看收到过的包），拆包时记的内容不用再留。 */
+        fun close() {
+            stop()
+            synchronized(lock) {
+                drain()
+                contents.clear()
             }
         }
     }

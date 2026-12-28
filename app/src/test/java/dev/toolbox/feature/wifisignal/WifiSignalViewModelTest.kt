@@ -20,6 +20,7 @@ import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -41,14 +42,20 @@ class WifiSignalViewModelTest {
     private fun snapshot(vararg aps: WifiAccessPoint, state: WifiScanState = WifiScanState.READY) =
         WifiScanSnapshot(state, aps.toList(), if (aps.isEmpty()) null else 95 * sec, WifiScanStatus(), 100 * sec)
 
-    private class Harness(val vm: WifiSignalViewModel, val scans: MutableStateFlow<WifiScanSnapshot>, val ouiLoads: IntArray)
+    private class Harness(
+        val vm: WifiSignalViewModel,
+        val readings: MutableStateFlow<WifiReading>,
+        val scans: MutableStateFlow<WifiScanSnapshot>,
+        val ouiLoads: IntArray,
+    )
 
     private fun TestScope.harness(): Harness {
+        val readings = MutableStateFlow(WifiReading(WifiLink.DISCONNECTED, timestampNanos = 100 * sec))
         val scans = MutableStateFlow(snapshot(router, cafe))
         val loads = IntArray(1)
         val vm = WifiSignalViewModel(
             present = true,
-            readings = MutableStateFlow(WifiReading(WifiLink.DISCONNECTED, timestampNanos = 100 * sec)),
+            readings = readings,
             scans = { scans },
             loadOui = {
                 loads[0]++
@@ -60,7 +67,7 @@ class WifiSignalViewModelTest {
         )
         backgroundScope.launch(dispatcher) { vm.state.collect {} }
         vm.setActive(true)
-        return Harness(vm, scans, loads)
+        return Harness(vm, readings, scans, loads)
     }
 
     @Test
@@ -69,6 +76,33 @@ class WifiSignalViewModelTest {
         assertEquals(2, h.vm.state.value.accessPoints.size)
         assertNull(h.vm.state.value.detail)
         assertEquals(0, h.ouiLoads[0])
+    }
+
+    @Test
+    fun `new readings that show nothing new leave the page alone`() = runTest(dispatcher) {
+        val h = harness()
+        val before = h.vm.state.value
+        h.readings.value = h.readings.value.copy(timestampNanos = 101 * sec)
+        h.scans.value = snapshot(router, cafe).copy(
+            status = WifiScanStatus(lastRequestMillis = 90_000L, nextRequestMillis = 120_000L, scanning = true),
+            timestampNanos = 101 * sec,
+        )
+        assertSame(before, h.vm.state.value)
+        // 连上了：信号要显示出来，周围热点没变，还是原来的列表
+        h.readings.value = WifiReading(WifiLink.CONNECTED, rssiDbm = -61, frequencyMhz = 2412, timestampNanos = 102 * sec)
+        assertEquals(-61, h.vm.state.value.rssiDbm)
+        assertSame(before.accessPoints, h.vm.state.value.accessPoints)
+    }
+
+    @Test
+    fun `the open detail keeps counting how old its result is`() = runTest(dispatcher) {
+        val h = harness()
+        val seen = router.copy(lastSeenNanos = 95 * sec)
+        h.scans.value = snapshot(seen, cafe)
+        h.vm.select(router.bssid)
+        assertEquals(5L, h.vm.state.value.detail!!.ageSeconds)
+        h.scans.value = snapshot(seen, cafe).copy(timestampNanos = 107 * sec)
+        assertEquals(12L, h.vm.state.value.detail!!.ageSeconds)
     }
 
     @Test

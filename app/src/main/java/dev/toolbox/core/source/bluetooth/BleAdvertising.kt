@@ -25,7 +25,12 @@ class BleBytes(bytes: ByteArray) {
     fun slice(from: Int, to: Int = size): BleBytes = BleBytes(data.copyOfRange(from.coerceIn(0, size), to.coerceIn(from.coerceIn(0, size), size)))
 
     /** 大写十六进制，两位一组、空格分开：「4C 00 02 15」。 */
-    fun hex(): String = data.joinToString(" ") { "%02X".format(it.toInt() and 0xFF) }
+    fun hex(): String {
+        if (data.isEmpty()) return ""
+        val text = CharArray(3 * data.size - 1) { ' ' }
+        for (i in data.indices) putHex(text, 3 * i, data[i].toInt() and 0xFF, HEX_UPPER)
+        return text.concatToString()
+    }
 
     override fun equals(other: Any?): Boolean = other is BleBytes && data.contentEquals(other.data)
 
@@ -44,9 +49,36 @@ data class BleAdSegment(val type: Int, val data: BleBytes) {
     /** 这一段的完整字节（长度、类型、数据），十六进制。 */
     fun packetHex(): String {
         if (type == BLE_AD_BROKEN) return data.hex()
-        val head = "%02X %02X".format(data.size + 1, type)
+        val head = "${hexByte(data.size + 1)} ${hexByte(type)}"
         return if (data.isEmpty()) head else "$head ${data.hex()}"
     }
+}
+
+/*
+ * 十六进制都自己写：广播一秒几百条，每条十几到几十个字节，`String.format` 每个字节都要重新解析一遍格式、建一串对象。
+ */
+private const val HEX_UPPER = "0123456789ABCDEF"
+private const val HEX_LOWER = "0123456789abcdef"
+
+/** 把 0..255 的 [value] 写成两位，放进 [out] 的 [at] 和下一格。 */
+private fun putHex(out: CharArray, at: Int, value: Int, digits: String) {
+    out[at] = digits[value ushr 4]
+    out[at + 1] = digits[value and 0x0F]
+}
+
+/** 一个非负数的大写十六进制，至少两位。 */
+private fun hexByte(value: Int): String = value.toString(16).uppercase().padStart(2, '0')
+
+/** 16 个字节写成带连字符的 UUID（8-4-4-4-12），[byte] 给出写在第 k 个的那一字节。 */
+private inline fun uuidText(digits: String, byte: (Int) -> Int): String {
+    val text = CharArray(36)
+    var at = 0
+    for (k in 0 until 16) {
+        putHex(text, at, byte(k), digits)
+        at += 2
+        if (at == 8 || at == 13 || at == 18 || at == 23) text[at++] = '-'
+    }
+    return text.concatToString()
 }
 
 /** [BleAdSegment.type]：拆不开的剩余部分。 */
@@ -106,29 +138,38 @@ data class BleAdData(
     }
 }
 
-/** 新的一段替换同一种的旧段（位置不变），没有对应旧段的排在后面。 */
+/** 新的一段替换同一种的旧段（位置不变），没有对应旧段的排在后面。一包里有好几段同一种时，第几段对第几段。 */
 private fun mergeSegments(older: List<BleAdSegment>, newer: List<BleAdSegment>): List<BleAdSegment> {
     if (older.isEmpty()) return newer
-    val merged = LinkedHashMap<String, BleAdSegment>()
-    keyed(older).toMap(merged)
-    keyed(newer).toMap(merged)
-    return merged.values.toList()
+    val merged = ArrayList<BleAdSegment>(older.size + newer.size)
+    merged += older
+    newer.forEachIndexed { i, s ->
+        val nth = (0 until i).count { sameKind(newer[it], s) }
+        val at = older.indexOfNth(nth) { sameKind(it, s) }
+        if (at >= 0) merged[at] = s else merged += s
+    }
+    return merged
 }
 
-/** 类型、公司编号或服务 UUID 都相同才算同一种；一包里有好几段同一种时按次序区分。 */
-private fun keyed(segments: List<BleAdSegment>): List<Pair<String, BleAdSegment>> {
-    val seen = HashMap<String, Int>()
-    return segments.map { s ->
-        val owner = when (s.type) {
-            AdType.MANUFACTURER, AdType.SERVICE_DATA_16 -> 2
-            AdType.SERVICE_DATA_32 -> 4
-            AdType.SERVICE_DATA_128 -> 16
-            else -> 0
-        }
-        val key = "${s.type} ${s.data.slice(0, owner).hex()}"
-        val index = seen.merge(key, 1, Int::plus)
-        "$key #$index" to s
+/** 第 [nth] 个（从 0 数）满足 [match] 的位置，没有那么多个时为 −1。 */
+private inline fun <T> List<T>.indexOfNth(nth: Int, match: (T) -> Boolean): Int {
+    var left = nth
+    for (i in indices) if (match(this[i]) && left-- == 0) return i
+    return -1
+}
+
+/** 类型、公司编号或服务 UUID 都相同才算同一种。 */
+private fun sameKind(a: BleAdSegment, b: BleAdSegment): Boolean {
+    if (a.type != b.type) return false
+    val owner = when (a.type) {
+        AdType.MANUFACTURER, AdType.SERVICE_DATA_16 -> 2
+        AdType.SERVICE_DATA_32 -> 4
+        AdType.SERVICE_DATA_128 -> 16
+        else -> 0
     }
+    val size = minOf(a.data.size, owner)
+    if (size != minOf(b.data.size, owner)) return false
+    return (0 until size).all { a.data[it] == b.data[it] }
 }
 
 /** 去掉广播包末尾的填充：系统给的缓冲区总是补零补满，长度字节为 0 之后都不是内容。 */
@@ -146,7 +187,7 @@ fun trimAdvertising(bytes: ByteArray): ByteArray {
 private const val BASE_UUID_SUFFIX = "-0000-1000-8000-00805f9b34fb"
 
 /** 16 位或 32 位短 UUID → 完整的 128 位写法（小写）。 */
-fun bleUuid16(value: Long): String = "%08x".format(value and 0xFFFF_FFFFL) + BASE_UUID_SUFFIX
+fun bleUuid16(value: Long): String = (value and 0xFFFF_FFFFL).toString(16).padStart(8, '0') + BASE_UUID_SUFFIX
 
 /** 完整 UUID 是基础 UUID 上的短 UUID 时返回那个短值（16 位或 32 位），否则 null。 */
 fun bleShortUuid(uuid: String): Long? {
@@ -253,6 +294,32 @@ fun parseBleAdvertising(bytes: ByteArray?): BleAdData? {
     return ad.takeUnless { it.isEmpty }
 }
 
+/** 一包广播的原始字节（已去掉末尾的填充）和拆好的内容；一项也没认出来时 [data] 为 null。 */
+class BleAdContent(val bytes: BleBytes, val data: BleAdData?)
+
+/**
+ * 最近收到过的广播内容，每一种只拆一次。设备来回发的是同样几包，一秒几百条里新内容没有几条。
+ * 同样的字节每次给的都是同一个 [BleAdContent]，后面看引用就知道内容变没变，不用再逐字节比。
+ *
+ * 最多记 [capacity] 种，满了先丢最久没再收到的。不是线程安全的，调用方加锁。
+ */
+class BleAdContents(private val capacity: Int = BLE_AD_CONTENTS_KEPT) {
+    private val known = object : LinkedHashMap<BleBytes, BleAdContent>(16, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<BleBytes, BleAdContent>?): Boolean = size > capacity
+    }
+
+    /** [bytes] 是 `ScanRecord.getBytes()` 给的整个缓冲区。 */
+    fun of(bytes: ByteArray): BleAdContent {
+        val raw = BleBytes(trimAdvertising(bytes))
+        return known.getOrPut(raw) { BleAdContent(raw, parseBleAdvertising(bytes)) }
+    }
+
+    fun clear() = known.clear()
+}
+
+/** 记住最近这么多种广播内容：周围几百台设备、每台一两种也装得下。 */
+const val BLE_AD_CONTENTS_KEPT = 512
+
 /** UTF-8 文本，去掉首尾空白和补位的 `\u0000`。 */
 private fun adText(bytes: ByteArray, from: Int, size: Int): String =
     String(bytes, from, size, Charsets.UTF_8).trim { it <= ' ' || it == '\u0000' }
@@ -269,10 +336,7 @@ private fun le(bytes: ByteArray, at: Int, count: Int): Long {
 private fun slice(bytes: ByteArray, from: Int, to: Int): BleBytes = BleBytes(bytes.copyOfRange(from, to))
 
 /** 广播里的 128 位 UUID 是小端存的：倒过来才是通常的写法。 */
-private fun uuid128(bytes: ByteArray, at: Int): String {
-    val hex = (15 downTo 0).joinToString("") { "%02x".format(bytes[at + it].toInt() and 0xFF) }
-    return "${hex.substring(0, 8)}-${hex.substring(8, 12)}-${hex.substring(12, 16)}-${hex.substring(16, 20)}-${hex.substring(20)}"
-}
+private fun uuid128(bytes: ByteArray, at: Int): String = uuidText(HEX_LOWER) { bytes[at + 15 - it].toInt() and 0xFF }
 
 // ── 认得出的几种格式 ──
 
@@ -291,8 +355,7 @@ data class IBeacon(val uuid: String, val major: Int, val minor: Int, val measure
 fun iBeaconOf(m: BleManufacturerData): IBeacon? {
     val d = m.data
     if (m.companyId != COMPANY_APPLE || d.size < 23 || d[0] != 0x02 || d[1] != 0x15) return null
-    val hex = (2 until 18).joinToString("") { "%02X".format(d[it]) }
-    val uuid = "${hex.substring(0, 8)}-${hex.substring(8, 12)}-${hex.substring(12, 16)}-${hex.substring(16, 20)}-${hex.substring(20)}"
+    val uuid = uuidText(HEX_UPPER) { d[2 + it] }
     val major = (d[18] shl 8) or d[19]
     val minor = (d[20] shl 8) or d[21]
     val power = d[22].toByte().toInt()

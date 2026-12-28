@@ -2,6 +2,7 @@ package dev.toolbox.feature.blescan
 
 import android.content.ClipData
 import android.content.ClipboardManager
+import android.content.res.Resources
 import android.os.Build
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
@@ -12,7 +13,6 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.snap
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -51,8 +51,8 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.SolidColor
-import androidx.compose.ui.layout.LookaheadScope
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
@@ -123,7 +123,7 @@ import dev.toolbox.ui.components.InfoSheet
 import dev.toolbox.ui.components.InfoSheetRow
 import dev.toolbox.ui.components.InstrumentPanel
 import dev.toolbox.ui.components.KeepScreenOn
-import dev.toolbox.ui.components.MotionRow
+import dev.toolbox.ui.components.LiveCanvas
 import dev.toolbox.ui.components.NoteBar
 import dev.toolbox.ui.components.OptionGroup
 import dev.toolbox.ui.components.PrimaryActionButton
@@ -133,8 +133,10 @@ import dev.toolbox.ui.components.ScrollingOptionGroup
 import dev.toolbox.ui.components.SecondaryActionButton
 import dev.toolbox.ui.components.SegmentedToggle
 import dev.toolbox.ui.components.SheetButton
-import dev.toolbox.ui.components.SignalList
 import dev.toolbox.ui.components.SignalRow
+import dev.toolbox.ui.components.SlidingListScope
+import dev.toolbox.ui.components.SlidingRow
+import dev.toolbox.ui.components.SlidingSignalList
 import dev.toolbox.ui.components.SwapPane
 import dev.toolbox.ui.components.Tag
 import dev.toolbox.ui.components.TimeSeriesBuffer
@@ -715,6 +717,8 @@ private fun CountPanel(state: BleScanUiState, tab: BleTab, pair: BtClassicUiStat
             )
         },
         sentence = sentence,
+        // 三张图离左右和底边都留了边，画不到圆角上
+        clipContent = false,
     ) {
         AnimatedContent(targetState = tab, transitionSpec = { motion.contentSwap() }, label = "ble-graphic") { shown ->
             when (shown) {
@@ -735,7 +739,7 @@ private fun SignalColumns(levels: List<Int>) {
     val heights = List(BLE_COLUMNS) { i ->
         animateFloatAsState(levels.getOrNull(i)?.let(::signalFraction) ?: 0f, settle, label = "ble-column")
     }
-    Canvas(Modifier.fillMaxWidth().height(CountGraphicHeight)) {
+    LiveCanvas(Modifier.fillMaxWidth().height(CountGraphicHeight)) {
         val margin = ToolboxDimens.PanelPadding.toPx()
         val gap = 7.dp.toPx()
         val w = (size.width - 2 * margin - (BLE_COLUMNS - 1) * gap) / BLE_COLUMNS
@@ -883,32 +887,35 @@ private fun DeviceCard(state: BleScanUiState, actions: BleScanActions, returnTo:
         if (empty != null) NoteBar(empty)
         return
     }
-    // 排序带回差（BLE_SORT_HYSTERESIS_DB），行不会每秒换位置；偶尔真的换了、或者上面的行增删时，行滑到新位置。
-    // 新出现的设备淡入；消失的直接拿走
-    LookaheadScope {
-        val lookahead = this.takeIf { rowMotion }
-        SignalList {
-            val device: @Composable (BleRow) -> Unit = { row ->
-                // 键是完整地址：重新排序时行跟着设备走
-                key(row.key) {
-                    MotionRow(lookahead) { DeviceRow(row, bringIntoView = row.key == returnTo) { actions.onSelect(row.key) } }
-                }
-            }
-            state.rows.forEach { device(it) }
-            if (state.unknownCount > 0) {
-                key(UNKNOWN_KEY) { MotionRow(lookahead) { UnknownRow(state.unknownCount, state.showUnknown, actions.onToggleUnknown) } }
-            }
-            state.unknownRows.forEach { device(it) }
-            if (state.capped) {
-                Text(
-                    stringResource(R.string.blescan_footer_capped, state.shownRows, state.matched, state.total),
-                    style = ToolboxTheme.typography.label,
-                    color = ToolboxTheme.colors.inkSecondary,
-                    modifier = Modifier.padding(horizontal = 18.dp, vertical = 8.dp),
-                )
-            }
+    // actions 每次重组都是新的一份；行拿到的一直是同一个回调，没变的行就不用跟着重组
+    val latest = rememberUpdatedState(actions)
+    val select: (String) -> Unit = remember(latest) { { latest.value.onSelect(it) } }
+    val toggleUnknown: () -> Unit = remember(latest) { { latest.value.onToggleUnknown() } }
+    // 排序带回差（BLE_SORT_HYSTERESIS_DB），行不会每秒换位置。偶尔真的换了、或者上面的行增删时，排第几个变了的行
+    // 直接放到新位置、重新淡入；「未识别」那一行滑到新位置。新出现的设备淡入；消失的直接拿走
+    SlidingSignalList(slides = rowMotion) {
+        // 键是完整地址：重新排序时行跟着设备走
+        state.rows.forEachIndexed { i, row -> key(row.key) { DeviceItem(row, i, row.key == returnTo, select) } }
+        if (state.unknownCount > 0) {
+            key(UNKNOWN_KEY) { SlidingRow { UnknownRow(state.unknownCount, state.showUnknown, toggleUnknown) } }
+        }
+        state.unknownRows.forEachIndexed { i, row -> key(row.key) { DeviceItem(row, i, row.key == returnTo, select) } }
+        if (state.capped) {
+            Text(
+                stringResource(R.string.blescan_footer_capped, state.shownRows, state.matched, state.total),
+                style = ToolboxTheme.typography.label,
+                color = ToolboxTheme.colors.inkSecondary,
+                modifier = Modifier.padding(horizontal = 18.dp, vertical = 8.dp),
+            )
         }
     }
+}
+
+/** 设备表的一行和它的滑动、淡入。单独成一个函数：[row] 还是上一秒那个对象时，这一行整个跳过。 */
+@Composable
+private fun SlidingListScope.DeviceItem(row: BleRow, index: Int, bringIntoView: Boolean, onSelect: (String) -> Unit) {
+    val address = row.key
+    SlidingRow(slot = index) { DeviceRow(row, bringIntoView) { onSelect(address) } }
 }
 
 /** 「未识别」那一行的键：不会和设备地址重复。 */
@@ -941,11 +948,10 @@ private fun UnknownRow(count: Int, expanded: Boolean, onToggle: () -> Unit) {
  */
 @Composable
 private fun DeviceRow(row: BleRow, bringIntoView: Boolean, onClick: () -> Unit) {
-    val title = row.name ?: row.brand ?: stringResource(R.string.blescan_unnamed)
-    val tail = stringResource(R.string.blescan_address_tail, row.tail)
-    val known = listOfNotNull(row.brand?.takeIf { it != title }, row.maker) + row.facts.map { rowFactText(it) }
-    val connectable = stringResource(if (row.connectable) R.string.blescan_connectable else R.string.blescan_not_connectable)
-    val rssi = signed(row.rssiDbm)
+    val resources = LocalResources.current
+    // 每秒在变的多半只有信号，名称和说明不跟着它再拼一遍
+    val words = remember(row.name, row.brand, row.maker, row.facts, row.tail, resources) { rowWords(row, resources) }
+    val current = rememberUpdatedState(row)
     val requester = remember { BringIntoViewRequester() }
     val scrollHere = remember { bringIntoView }
     if (scrollHere) {
@@ -957,13 +963,32 @@ private fun DeviceRow(row: BleRow, bringIntoView: Boolean, onClick: () -> Unit) 
     }
     SignalRow(
         level = row.fraction,
-        title = title,
-        caption = known.ifEmpty { listOf(tail) }.joinToString("\u00A0· "),
-        value = rssi,
-        description = stringResource(R.string.blescan_row_description, title, rssi, (known + tail + connectable).joinToString("，")),
-        modifier = Modifier.bringIntoViewRequester(requester),
+        title = words.title,
+        caption = words.caption,
+        value = signed(row.rssiDbm),
+        description = {
+            val now = current.value
+            val connectable = resources.getString(if (now.connectable) R.string.blescan_connectable else R.string.blescan_not_connectable)
+            val details = (words.known + words.tail + connectable).joinToString("，")
+            resources.getString(R.string.blescan_row_description, words.title, signed(now.rssiDbm), details)
+        },
         onClickLabel = stringResource(R.string.blescan_row_action),
+        modifier = Modifier.bringIntoViewRequester(requester),
         onClick = onClick,
+    )
+}
+
+/** 设备表一行里不跟着信号变的字：[known] 是认出来的（一项一段），[tail] 是地址尾。 */
+private class RowWords(val title: String, val known: List<String>, val tail: String) {
+    val caption: String = known.ifEmpty { listOf(tail) }.joinToString("\u00A0· ")
+}
+
+private fun rowWords(row: BleRow, resources: Resources): RowWords {
+    val title = row.name ?: row.brand ?: resources.getString(R.string.blescan_unnamed)
+    return RowWords(
+        title = title,
+        known = listOfNotNull(row.brand?.takeIf { it != title }, row.maker) + row.facts.map { rowFactText(it, resources) },
+        tail = resources.getString(R.string.blescan_address_tail, row.tail),
     )
 }
 
@@ -971,16 +996,20 @@ private fun DeviceRow(row: BleRow, bringIntoView: Boolean, onClick: () -> Unit) 
 
 @Composable
 private fun DetailContent(detail: BleDetail) {
-    DetailPanel(detail)
-    TranslationCard(detail.translations)
-    SegmentCard(detail.segments)
+    val device = detail.device
+    // 只看广播内容，内容没变就不用每秒重新认一遍
+    val known = remember(device.advertising, device.name, device.periodicIntervalMillis) { identify(device) }
+    val segments = remember(device.advertising) { detail.segments }
+    DetailPanel(detail, known.name)
+    TranslationCard(known.translations)
+    SegmentCard(segments)
     FactTiles(detail)
     HistoryCard(detail)
 }
 
-/** 主读数区：这台设备的信号，下面一行是它是谁（名称、地址尾、认出来的是什么）。收不到了读数是「—」。 */
+/** 主读数区：这台设备的信号，下面一行是它是谁（名称、地址尾、认出来的 [recognized]）。收不到了读数是「—」。 */
 @Composable
-private fun DetailPanel(detail: BleDetail) {
+private fun DetailPanel(detail: BleDetail, recognized: String?) {
     val category = Category.WIRELESS.color
     val typography = ToolboxTheme.typography
     val device = detail.device
@@ -996,7 +1025,7 @@ private fun DetailPanel(detail: BleDetail) {
         val name = device.name ?: stringResource(R.string.blescan_unnamed)
         val tail = stringResource(R.string.blescan_address_tail, macTail(device.address))
         Text(
-            listOfNotNull(name, tail, recognizedName(device)?.takeIf { it != name }).joinToString(" · "),
+            listOfNotNull(name, tail, recognized?.takeIf { it != name }).joinToString(" · "),
             style = typography.bodyStrong,
             color = category.onContainerSecondary,
         )

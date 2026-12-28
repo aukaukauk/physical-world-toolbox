@@ -6,6 +6,7 @@ import androidx.lifecycle.viewModelScope
 import dev.toolbox.core.source.wifi.WifiBand
 import dev.toolbox.core.source.wifi.WifiReading
 import dev.toolbox.core.source.wifi.WifiScanSnapshot
+import dev.toolbox.core.source.wifi.WifiScanStatus
 import dev.toolbox.core.source.wifi.WifiSource
 import dev.toolbox.core.stateInScreen
 import kotlinx.coroutines.CoroutineDispatcher
@@ -15,6 +16,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
@@ -70,8 +72,11 @@ class WifiSignalViewModel internal constructor(
     /** 厂商表已经开始读了。只在主线程读写。 */
     private var ouiRequested = false
 
-    /** 上一份状态里的详情：选中的热点这次没扫到时接着显示。只在合成状态的那一个协程里读写（一次一份，不并发）。 */
-    private var lastDetail: ApDetail? = null
+    /**
+     * 上一份状态：选中的热点这次没扫到时接着显示它的详情，没变的列表、信道图接着用它的。
+     * 只在合成状态的那一个协程里读写（一次一份，不并发）。
+     */
+    private var last: WifiSignalUiState? = null
 
     /** 精确位置权限和定位开关都到位后由页面置 true。没了权限时回到列表。 */
     fun setActive(value: Boolean) {
@@ -108,13 +113,36 @@ class WifiSignalViewModel internal constructor(
             if (on) scans(continuous).map<WifiScanSnapshot, WifiScanSnapshot?> { it }.onStart { emit(null) } else flowOf(null)
         }
         val pick = combine(selected, oui) { s, o -> s to o }
+        // 连接信息每半秒、扫描快照每秒来一份，多半只是时间往前走了；内容没变就不重新拼
         combine(readingFlow, scanFlow, continuous, bandChoice, pick) { r, s, c, b, (sel, table) ->
-            buildWifiState(true, r, s, c, b, selectedBssid = sel, lastDetail = lastDetail, oui = table, sdkInt = sdkInt)
-                .also {
-                    lastDetail = it.detail
-                    // 点的那一刻正好来了一份新扫描、里面没有它：不选，免得它之后再被扫到时页面自己跳进详情
-                    if (sel != null && it.detail == null) selected.compareAndSet(sel, null)
-                }
+            Inputs(r?.copy(timestampNanos = 0L), s?.shownPart(detailOpen = sel != null), c, b, sel, table)
+        }.distinctUntilChanged().map { i ->
+            buildWifiState(
+                true, i.reading, i.scan, i.continuous, i.band,
+                selectedBssid = i.selected, lastDetail = last?.detail, oui = i.oui, sdkInt = sdkInt,
+            ).keeping(last).also {
+                last = it
+                // 点的那一刻正好来了一份新扫描、里面没有它：不选，免得它之后再被扫到时页面自己跳进详情
+                if (i.selected != null && it.detail == null) selected.compareAndSet(i.selected, null)
+            }
         }.flowOn(compute)
     }.stateInScreen(viewModelScope, WifiSignalUiState(present = present))
+
+    private data class Inputs(
+        val reading: WifiReading?,
+        val scan: WifiScanSnapshot?,
+        val continuous: Boolean,
+        val band: WifiBand?,
+        val selected: String?,
+        val oui: OuiIndex,
+    )
 }
+
+/**
+ * 快照里页面用得到的部分：扫描安排页面上不写，只留有没有次数限制；快照的时间只有详情里「多久以前」要用，
+ * [detailOpen] 为 false 时去掉。
+ */
+private fun WifiScanSnapshot.shownPart(detailOpen: Boolean): WifiScanSnapshot = copy(
+    status = WifiScanStatus(throttleEnabled = status.throttleEnabled),
+    timestampNanos = if (detailOpen) timestampNanos else 0L,
+)

@@ -1,7 +1,9 @@
 package dev.toolbox.feature.blescan
 
+import android.content.res.Resources
 import androidx.annotation.StringRes
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import dev.toolbox.R
 import dev.toolbox.feature.blescan.translate.BleFact
@@ -26,10 +28,13 @@ import dev.toolbox.feature.blescan.translate.formatDecimal
 @Composable
 internal fun TranslationCard(translations: List<BleTranslation>) {
     if (translations.isEmpty()) return
+    val resources = LocalResources.current
     WhiteCard {
         translations.forEachIndexed { index, t ->
             val lines = buildList {
-                t.facts.forEach { add(stringResource(R.string.blescan_tr_line, stringResource(labelRes(it.label)), factValueText(it.value))) }
+                t.facts.forEach {
+                    add(stringResource(R.string.blescan_tr_line, stringResource(labelRes(it.label)), factValueText(it.value, resources)))
+                }
                 if (t.unreadable) add(stringResource(R.string.blescan_tr_encrypted))
             }
             ItemBlock(t.title, stringResource(originRes(t.origin)), lines, divider = index > 0)
@@ -38,22 +43,20 @@ internal fun TranslationCard(translations: List<BleTranslation>) {
 }
 
 /** 列表行里的一项读数：「左 90%」「温度 23.4 °C」；跟踪器状态只写状态本身。 */
-@Composable
-internal fun rowFactText(fact: BleFact): String {
-    val value = factValueText(fact.value)
-    if (fact.label == FactLabel.BROADCAST_NAME) return stringResource(R.string.blescan_aura_row_name, value)
+internal fun rowFactText(fact: BleFact, resources: Resources): String {
+    val value = factValueText(fact.value, resources)
+    if (fact.label == FactLabel.BROADCAST_NAME) return resources.getString(R.string.blescan_aura_row_name, value)
     val label = rowLabelRes(fact.label) ?: return value
-    return stringResource(R.string.blescan_tr_row_fact, stringResource(label), value)
+    return resources.getString(R.string.blescan_tr_row_fact, resources.getString(label), value)
 }
 
-@Composable
-internal fun factValueText(value: FactValue): String = when (value) {
+internal fun factValueText(value: FactValue, resources: Resources): String = when (value) {
     is FactValue.Text -> value.text
-    is FactValue.Code -> stringResource(codeRes(value.code))
-    is FactValue.Quantity -> stringResource(unitRes(value.unit), formatDecimal(value.value, value.decimals))
+    is FactValue.Code -> resources.getString(codeRes(value.code))
+    is FactValue.Quantity -> resources.getString(unitRes(value.unit), formatDecimal(value.value, value.decimals))
     is FactValue.Level -> {
-        val level = value.percent?.let { stringResource(R.string.blescan_tr_percent, it) } ?: stringResource(R.string.blescan_tr_unknown)
-        if (value.charging) stringResource(R.string.blescan_tr_charging, level) else level
+        val level = value.percent?.let { resources.getString(R.string.blescan_tr_percent, it) } ?: resources.getString(R.string.blescan_tr_unknown)
+        if (value.charging) resources.getString(R.string.blescan_tr_charging, level) else level
     }
 }
 

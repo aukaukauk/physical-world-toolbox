@@ -51,6 +51,7 @@ class LinkViewModel(
     private val mutableState = MutableStateFlow(LinkUiState(present = open != null, bluetoothOn = open != null && bluetoothOn(), name = name))
     val state: StateFlow<LinkUiState> = mutableState.asStateFlow()
 
+    private val book = LinkLog()
     private val mutableLog = MutableStateFlow<List<LogEntry>>(emptyList())
 
     /** 操作日志，旧的在前。 */
@@ -319,7 +320,8 @@ class LinkViewModel(
 
     private fun note(kind: LogKind, key: CharKey? = null, detail: String? = null, code: Int? = null) {
         val entry = LogEntry(logIds.incrementAndGet(), wallClock(), kind, key?.let(mutableState.value::title), detail, code)
-        mutableLog.update { (if (it.size >= LOG_KEEP) it.drop(it.size - LOG_KEEP + 1) else it) + entry }
+        // 几条协程会同时记，一条一条来
+        synchronized(book) { mutableLog.value = book.add(entry) }
     }
 
     /** 结束一次连接。读到的值留在页面上。 */

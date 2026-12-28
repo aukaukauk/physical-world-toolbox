@@ -11,6 +11,7 @@ import dev.toolbox.core.source.cellular.SimCells
 import dev.toolbox.core.source.cellular.SimCellsSnapshot
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -219,6 +220,19 @@ class CellSignalModelTest {
 
         val locationOff = buildCellState(true, reading, SimCellsSnapshot(emptyList(), locationOn = false, timestampNanos = 1), emptyList())
         assertFalse(locationOff.locationOn)
+    }
+
+    @Test
+    fun `only the curve changes while the signal holds`() {
+        val reading = CellularReading(CellState.IN_SERVICE, CellMode.LTE, CellSignal(CellRat.LTE, -92, -10, 12), 1, 10 * sec)
+        val points = listOf(SeriesPoint(9_000, -92f), SeriesPoint(10_000, -92f))
+        val before = buildCellState(true, reading, dualSim, points.take(1))
+        val after = buildCellState(true, reading.copy(timestampNanos = 11 * sec), dualSim, points)
+        assertNotEquals(before, after)
+        assertEquals(before.withoutCurve(), after.withoutCurve())
+        // 主读数、这张卡的小区照旧
+        assertEquals(before.shown, after.withoutCurve().shown)
+        assertEquals(before.sims, after.withoutCurve().sims)
     }
 
     @Test

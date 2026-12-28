@@ -4,7 +4,6 @@ import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
 import androidx.compose.animation.AnimatedContent
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -54,6 +53,7 @@ import dev.toolbox.feature.blescan.link.ValueKind
 import dev.toolbox.feature.blescan.link.ValueView
 import dev.toolbox.feature.blescan.link.bitColumns
 import dev.toolbox.feature.blescan.link.traceRange
+import dev.toolbox.ui.components.LiveCanvas
 import dev.toolbox.ui.components.NumericText
 import dev.toolbox.ui.components.PasteClearButton
 import dev.toolbox.ui.components.PasteClearWidth
@@ -104,8 +104,8 @@ internal fun ValueGraphic(value: BleBytes?, trace: List<Float>) {
 @Composable
 private fun ValueCurve(values: List<Float>) {
     val colors = ToolboxTheme.colors
-    Canvas(Modifier.fillMaxWidth().height(CountGraphicHeight)) {
-        if (values.size < 2) return@Canvas
+    LiveCanvas(Modifier.fillMaxWidth().height(CountGraphicHeight)) {
+        if (values.size < 2) return@LiveCanvas
         val margin = ToolboxDimens.PanelPadding.toPx()
         val top = CURVE_TOP.toPx()
         val w = size.width - 2 * margin
@@ -147,11 +147,11 @@ private val CURVE_TOP = 12.dp
 @Composable
 private fun BitGrid(value: BleBytes?) {
     val colors = ToolboxTheme.colors
-    Canvas(Modifier.fillMaxWidth().height(CountGraphicHeight)) {
-        val bytes = value ?: return@Canvas
+    LiveCanvas(Modifier.fillMaxWidth().height(CountGraphicHeight)) {
+        val bytes = value ?: return@LiveCanvas
         val columns = bitColumns(bytes.size)
         val rows = minOf((bytes.size * 8 + columns - 1) / columns, BIT_ROWS)
-        if (rows == 0) return@Canvas
+        if (rows == 0) return@LiveCanvas
         val margin = ToolboxDimens.PanelPadding.toPx()
         val gap = (if (columns == 8) 8.dp else if (columns == 16) 5.dp else 3.dp).toPx()
         val w = (size.width - 2 * margin - (columns - 1) * gap) / columns

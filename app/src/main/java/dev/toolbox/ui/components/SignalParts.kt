@@ -1,7 +1,12 @@
 package dev.toolbox.ui.components
 
-import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.AnimationVector1D
+import androidx.compose.animation.core.FiniteAnimationSpec
+import androidx.compose.animation.core.snap
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
@@ -12,20 +17,48 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.Stable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.GraphicsLayerScope
+import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.layout.Measurable
+import androidx.compose.ui.layout.MeasurePolicy
+import androidx.compose.ui.layout.MeasureResult
+import androidx.compose.ui.layout.MeasureScope
+import androidx.compose.ui.layout.findRootCoordinates
+import androidx.compose.ui.layout.layoutId
+import androidx.compose.ui.layout.onPlaced
+import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.constrainHeight
+import androidx.compose.ui.unit.constrainWidth
 import androidx.compose.ui.unit.dp
 import dev.toolbox.ui.theme.ToolboxDimens
 import dev.toolbox.ui.theme.ToolboxTheme
+import kotlin.math.roundToInt
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.launch
 
 /*
  * 几个射频页面共用的部分：大数字加一张图的主读数区、信号列表的一行。
@@ -37,6 +70,7 @@ import dev.toolbox.ui.theme.ToolboxTheme
  * @param value 已格式化好的读数；为 null 时先空着，等久了写「—」。由写数字的控件自己读，见 [LiveReading]。
  * @param description 读屏念的整句，图不单独念。读屏要用时才读。
  * @param sentence 不为 null 时不写读数，写这一句原因（「飞行模式」），占一样高。
+ * @param clipContent 图铺到圆角上去的才要裁。图自己让开了圆角的传 false，见 [InstrumentPanel]。
  */
 @Composable
 fun GraphicPanel(
@@ -45,14 +79,16 @@ fun GraphicPanel(
     unit: String,
     description: () -> String,
     sentence: String? = null,
+    clipContent: Boolean = true,
     graphic: @Composable () -> Unit,
 ) {
     val padding = ToolboxDimens.PanelPadding
     InstrumentPanel(
         containerColor = containerColor,
-        modifier = Modifier.clearAndSetSemantics { contentDescription = description() },
+        modifier = Modifier.spoken(text = description),
         contentPadding = PaddingValues(),
         verticalArrangement = Arrangement.spacedBy(12.dp),
+        clipContent = clipContent,
     ) {
         FadingReading(
             value = value,
@@ -75,8 +111,9 @@ fun GraphicPanel(
     unit: String,
     description: String,
     sentence: String? = null,
+    clipContent: Boolean = true,
     graphic: @Composable () -> Unit,
-) = GraphicPanel(containerColor, { value }, unit, { description }, sentence, graphic)
+) = GraphicPanel(containerColor, { value }, unit, { description }, sentence, clipContent, graphic)
 
 /** 主读数区里的一句原因：最长的「没有 SIM 卡」也放得下一行。 */
 private const val PANEL_SENTENCE_SCALE = 0.36f
@@ -85,6 +122,160 @@ private const val PANEL_SENTENCE_SCALE = 0.36f
 @Composable
 fun SignalList(modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
     Column(modifier.whiteTile().padding(vertical = 8.dp), content = content)
+}
+
+/**
+ * 样子同 [SignalList]，行放在 [SlidingRow] 里。给行会增删、换位置的列表用。
+ *
+ * [MotionRow] 靠一遍遍重新布局挪动行：滑动的每一帧，整页都要重新布局，整个窗口跟着重画。这里的行一次就放到新位置，
+ * 滑动和淡入只改这一行图层的位移和透明度，行里的内容、别的行都不用动。
+ *
+ * @param slides 这一刻行能不能滑，见 [rememberRowMotion]；不能滑时直接到位。
+ */
+@Composable
+fun SlidingSignalList(slides: Boolean, modifier: Modifier = Modifier, content: @Composable SlidingListScope.() -> Unit) {
+    val motion = ToolboxTheme.motion
+    val scope = rememberCoroutineScope()
+    val list = remember(scope) { SlidingListScope(scope) }
+    SideEffect {
+        list.slides = slides
+        list.slideSpec = motion.control(SLIDE_THRESHOLD_PX)
+        list.fadeSpec = motion.itemFade()
+    }
+    Layout(
+        content = { list.content() },
+        modifier = modifier.whiteTile().padding(vertical = 8.dp).onPlaced { list.place.at = it },
+        measurePolicy = SlidingListPolicy,
+    )
+}
+
+/** 滑到离终点不足半个像素就算到了。 */
+private const val SLIDE_THRESHOLD_PX = 0.5f
+
+/** [SlidingSignalList] 里各行共用的。 */
+@Stable
+class SlidingListScope internal constructor(internal val scope: CoroutineScope) {
+    /** 行能不能滑。图层里读：滑到一半不让滑了，直接到位。 */
+    internal var slides by mutableStateOf(false)
+    internal var slideSpec: FiniteAnimationSpec<Float> = snap()
+    internal var fadeSpec: FiniteAnimationSpec<Float> = snap()
+    internal val place = PlaceOnScreen()
+}
+
+/**
+ * [SlidingSignalList] 的一行，放在 `key(…)` 里面。第一次出现时淡入；上面的行增删、变高变矮以后滑到新位置。
+ *
+ * @param slot 这一行排第几个。排第几个变了的行不滑：直接放到新位置，重新淡入。不传就是换到哪儿都滑过去。
+ */
+@Composable
+fun SlidingListScope.SlidingRow(slot: Int = 0, content: @Composable () -> Unit) {
+    val slide = if (ToolboxTheme.motion.reduced) null else remember(this) { RowSlide(this) }
+    if (slide != null) SideEffect { slide.slot = slot }
+    Box(if (slide == null) Modifier else Modifier.layoutId(slide)) { content() }
+}
+
+/** 和 Column 一样从上往下排，每一行怎么走到那里交给它的 [RowSlide]。 */
+private object SlidingListPolicy : MeasurePolicy {
+    override fun MeasureScope.measure(measurables: List<Measurable>, constraints: Constraints): MeasureResult {
+        val loose = constraints.copy(minWidth = 0, minHeight = 0, maxHeight = Constraints.Infinity)
+        val rows = measurables.map { it.measure(loose) }
+        val ahead = isLookingAhead
+        return layout(constraints.constrainWidth(rows.maxOfOrNull { it.width } ?: 0), constraints.constrainHeight(rows.sumOf { it.height })) {
+            var y = 0
+            rows.forEachIndexed { i, row ->
+                val slide = measurables[i].layoutId as? RowSlide
+                if (slide == null || ahead) {
+                    row.placeRelative(0, y)
+                } else {
+                    slide.moveTo(y, IntSize(row.width, row.height))
+                    row.placeRelativeWithLayer(0, y, layerBlock = slide.layer)
+                }
+                y += row.height
+            }
+        }
+    }
+}
+
+/** 一行的滑动和淡入，由 [SlidingListPolicy] 在放这一行的时候推动。只在主线程用。 */
+private class RowSlide(private val list: SlidingListScope) {
+    /** 排第几个，见 [SlidingRow]。 */
+    var slot = 0
+
+    /** 上一次放在哪儿、多大、排第几个；[size] 为 null 是还没放过。 */
+    private var y = 0
+    private var size: IntSize? = null
+    private var placedSlot = 0
+
+    private var fade = Animatable(0f)
+    private var fading: Job? = null
+
+    /** 看上去在哪儿；null 是不用滑，就在 [y]。 */
+    private var shown: Animatable<Float, AnimationVector1D>? = null
+
+    /** 给图层的块。位置变了要换一个新的：图层认得出是同一块时不会马上重新取一遍，这一帧就会先跳到终点。 */
+    var layer: GraphicsLayerScope.() -> Unit = {}
+        private set
+
+    fun moveTo(y: Int, size: IntSize) {
+        val before = this.size
+        val fresh = before == null || slot != placedSlot
+        if (!fresh && y == this.y && size == before) return
+        val from = this.y
+        this.y = y
+        this.size = size
+        placedSlot = slot
+        if (fresh) appear(y, size.height)
+        // 自己的大小变了（多一行说明）时直接到位；放的时候读状态不能让布局盯上
+        val slides = !fresh && size == before && Snapshot.withoutReadObservation { list.slides }
+        shown = if (slides) slide(from, y, size.height) else null
+        layer = layerAt(y, fade, shown)
+    }
+
+    /** 换一个从 0 开始的，这一帧就已经是透明的。 */
+    private fun appear(y: Int, height: Int) {
+        fading?.cancel()
+        val fade = Animatable(0f)
+        this.fade = fade
+        fading = list.scope.launch {
+            // 窗口外面的行没人看得见，不用一帧一帧走
+            if (list.place.shows(y, y + height)) fade.animateTo(1f, list.fadeSpec) else fade.snapTo(1f)
+        }
+    }
+
+    /** 还在滑的带着现在的位置和速度转向 [to]。 */
+    private fun slide(from: Int, to: Int, height: Int): Animatable<Float, AnimationVector1D> {
+        val moving = shown ?: Animatable(from.toFloat())
+        list.scope.launch {
+            val now = moving.value.roundToInt()
+            if (list.place.shows(minOf(now, to), maxOf(now, to) + height)) {
+                moving.animateTo(to.toFloat(), list.slideSpec)
+            } else {
+                moving.snapTo(to.toFloat())
+            }
+        }
+        return moving
+    }
+
+    private fun layerAt(
+        y: Int,
+        fade: Animatable<Float, AnimationVector1D>,
+        shown: Animatable<Float, AnimationVector1D>?,
+    ): GraphicsLayerScope.() -> Unit = {
+        alpha = fade.value
+        translationY = if (shown != null && list.slides) (shown.value.roundToInt() - y).toFloat() else 0f
+    }
+}
+
+/** 记着一块内容放在哪儿，要不要做动画时问一声看不看得见。滚动时不通知谁。 */
+internal class PlaceOnScreen {
+    var at: LayoutCoordinates? = null
+
+    /** 从 [top] 到 [bottom]（离这块内容顶部多少像素）有没有在窗口里的；还不知道放在哪儿时当作有。在布局之外问。 */
+    fun shows(top: Int, bottom: Int): Boolean {
+        val at = at?.takeIf { it.isAttached } ?: return true
+        val y = at.positionInRoot().y
+        return y + bottom > 0f && y + top < at.findRootCoordinates().size.height
+    }
 }
 
 /**
@@ -108,13 +299,45 @@ fun SignalRow(
     captionLines: Int = 1,
     onClickLabel: String? = null,
     onClick: (() -> Unit)? = null,
+) = SignalRowBody(
+    level, title, caption, value,
+    modifier
+        .then(if (onClick != null) Modifier.pressable(onClickLabel = onClickLabel, onClick = onClick) else Modifier)
+        .semantics { contentDescription = description },
+    side, captionLines,
+)
+
+/** 同上，给可以点、信号每秒都在变的行：[description] 读屏要用时才拼，见 [spoken]。 */
+@Composable
+fun SignalRow(
+    level: Float?,
+    title: String,
+    caption: String?,
+    value: String,
+    description: () -> String,
+    onClickLabel: String,
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit,
+) = SignalRowBody(
+    level, title, caption, value,
+    modifier.pressable(onClickLabel = onClickLabel, onClick = onClick).spoken(clear = false, text = description),
+    side = null, captionLines = 1,
+)
+
+@Composable
+private fun SignalRowBody(
+    level: Float?,
+    title: String,
+    caption: String?,
+    value: String,
+    modifier: Modifier,
+    side: String?,
+    captionLines: Int,
 ) {
     val colors = ToolboxTheme.colors
     val typography = ToolboxTheme.typography
     Row(
         modifier = modifier
-            .then(if (onClick != null) Modifier.pressable(onClickLabel = onClickLabel, onClick = onClick) else Modifier)
-            .semantics { contentDescription = description }
             .fillMaxWidth()
             .heightIn(min = 52.dp)
             .padding(horizontal = 18.dp, vertical = 8.dp),
@@ -135,13 +358,23 @@ fun SignalRow(
     }
 }
 
-/** 竖着的强度条。最弱也画成一个圆点；新的高度用很短的过渡接上，只重画。 */
+/** 竖着的强度条。最弱也画成一个圆点；新的高度用很短的过渡接上，只重画。滚到窗口外面的行直接画新的高度。 */
 @Composable
 private fun SignalLevel(level: Float?) {
     val colors = ToolboxTheme.colors
-    val shown = animateFloatAsState(level ?: 0f, ToolboxTheme.motion.readingSettle(), label = "signal-level")
+    val settle = ToolboxTheme.motion.readingSettle<Float>()
+    val target = level ?: 0f
+    val shown = remember { Animatable(target) }
+    val place = remember { PlaceOnScreen() }
+    LaunchedEffect(target) {
+        when {
+            target == shown.targetValue -> Unit
+            place.shows(0, place.at?.size?.height ?: 0) -> shown.animateTo(target, settle)
+            else -> shown.snapTo(target)
+        }
+    }
     val presence = rememberPresence(level != null)
-    LiveCanvas(Modifier.size(12.dp, 36.dp)) {
+    LiveCanvas(Modifier.size(12.dp, 36.dp).onPlaced { place.at = it }) {
         val radius = CornerRadius(size.width / 2)
         val h = size.width + (size.height - size.width) * shown.value.coerceIn(0f, 1f)
         drawRoundRect(colors.track, cornerRadius = radius)
