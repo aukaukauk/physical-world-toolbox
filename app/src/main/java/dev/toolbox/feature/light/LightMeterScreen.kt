@@ -59,9 +59,9 @@ import dev.toolbox.core.nav.AppNavigator
 import dev.toolbox.core.record.RecorderState
 import dev.toolbox.core.record.StopRecordingWhenHidden
 import dev.toolbox.core.record.isActive
+import dev.toolbox.core.source.SensorUnavailable
 import dev.toolbox.ui.color
-import dev.toolbox.ui.components.FadingText
-import dev.toolbox.ui.components.HeroReading
+import dev.toolbox.ui.components.HeroReadingOrReason
 import dev.toolbox.ui.components.InfoSheet
 import dev.toolbox.ui.components.InfoSheetRow
 import dev.toolbox.ui.components.InstrumentPanel
@@ -73,7 +73,6 @@ import dev.toolbox.ui.components.RecordingActionRow
 import dev.toolbox.ui.components.SecondaryActionButton
 import dev.toolbox.ui.components.SegmentedToggle
 import dev.toolbox.ui.components.ToolScaffold
-import dev.toolbox.ui.components.rememberLongWait
 import dev.toolbox.ui.components.rememberPresence
 import dev.toolbox.ui.components.rememberReadingSwap
 import dev.toolbox.ui.theme.ToolboxTheme
@@ -221,24 +220,10 @@ fun LightMeterScreen(
                 return@InstrumentPanel
             }
             val lux = state.lux
-            // 和色温计同一种排法：数字上面一行，靠右写「≈ 参照」；数字独占一行，窄屏大字时也不被挤小
-            val longWait = rememberLongWait(lux == null)
-            FadingText(
-                text = when {
-                    lux != null -> stringResource(R.string.light_reference, stringResource(referenceText(LightMath.reference(lux))))
-                    state.trouble != null -> stringResource(state.trouble.label)
-                    // 读数马上就来，久了还没有才说「等待读数」
-                    longWait -> stringResource(R.string.light_waiting)
-                    else -> null
-                },
-                style = ToolboxTheme.typography.sectionLabel,
-                color = category.onContainerSecondary,
-                textAlign = TextAlign.End,
-                modifier = Modifier.fillMaxWidth(),
-            )
-            HeroReading(
+            HeroReadingOrReason(
                 value = lux?.let(LightMath::formatLux) ?: missing,
                 unit = stringResource(R.string.light_unit),
+                reason = if (lux == null) state.trouble?.let { stringResource(it.label) } else null,
             )
             LogScale(liveLux = liveLux, live = lux != null)
         }
@@ -404,15 +389,6 @@ private fun DimOverlay(visible: Boolean, lux: Float?, onExit: () -> Unit) {
     }
 }
 
-private fun referenceText(ref: LightReference): Int = when (ref) {
-    LightReference.DARKER_THAN_MOONLIGHT -> R.string.light_ref_darker_than_moonlight
-    LightReference.MOON_TO_CANDLE -> R.string.light_ref_moon_to_candle
-    LightReference.DIM_CORRIDOR -> R.string.light_ref_dim_corridor
-    LightReference.INDOOR -> R.string.light_ref_indoor
-    LightReference.OVERCAST -> R.string.light_ref_overcast
-    LightReference.SUNLIGHT -> R.string.light_ref_sunlight
-}
-
 @Composable
 private fun lightInfoRows(maxRangeLux: Float?, hasBack: Boolean): List<InfoSheetRow> {
     val range = if (maxRangeLux != null) {
@@ -467,6 +443,12 @@ private fun LightSunPreview() = LightPreviewFrame(
 @Preview(name = "压暗模式", widthDp = 390, heightDp = 844)
 @Composable
 private fun LightDimPreview() = LightPreviewFrame(sample.copy(dimmed = true))
+
+@Preview(name = "后置读不到", widthDp = 390, heightDp = 847)
+@Composable
+private fun LightTroublePreview() = LightPreviewFrame(
+    LightMeterUiState(hasBack = true, side = LightSide.BACK, trouble = SensorUnavailable.REGISTER_FAILED),
+)
 
 @Preview(name = "没有传感器", widthDp = 390, heightDp = 844)
 @Composable

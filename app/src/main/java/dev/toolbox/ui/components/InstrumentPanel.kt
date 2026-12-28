@@ -110,6 +110,30 @@ fun HeroReading(
     PlainHeroReading(shown, shownUnit, modifier.graphicsLayer { alpha = swap.alpha() }, style, color, unitStyle, keepHeight)
 }
 
+/**
+ * 主读数，或者没有读数的原因：[reason] 不为 null 时写在数字的位置上，不另占一行，读数区高度不变。
+ * 原因是一句话时用小一号的 [reasonStyle]，免得折行。参数同 [HeroReading]。
+ */
+@Composable
+fun HeroReadingOrReason(
+    value: String,
+    unit: String?,
+    reason: String?,
+    modifier: Modifier = Modifier,
+    style: TextStyle = ToolboxTheme.typography.readingHero,
+    reasonStyle: TextStyle = ToolboxTheme.typography.bodyStrong,
+) {
+    Box(modifier.fillMaxWidth(), contentAlignment = Alignment.CenterStart) {
+        HeroReading(
+            value = value,
+            unit = unit,
+            style = style,
+            modifier = Modifier.graphicsLayer { alpha = if (reason == null) 1f else 0f },
+        )
+        FadingText(text = reason, style = reasonStyle)
+    }
+}
+
 /** 只排版、不管过渡的 [HeroReading]，给自己处理「没有读数」的 [FadingReading] 用。 */
 @Composable
 internal fun PlainHeroReading(

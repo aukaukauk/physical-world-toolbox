@@ -7,9 +7,6 @@ import kotlin.math.log10
 import kotlin.math.pow
 import kotlin.math.roundToInt
 
-/** 照度对应的物理参照。阈值和原型一致，另加一档「比月光还暗」，免得 0 lux 也写成「月光到烛光」。 */
-enum class LightReference { DARKER_THAN_MOONLIGHT, MOON_TO_CANDLE, DIM_CORRIDOR, INDOOR, OVERCAST, SUNLIGHT }
-
 /** 快门时间的显示形式：短于 2/3 s 写成「1/N s」（N ≥ 2），否则写秒数。 */
 sealed interface ShutterDisplay {
     data class Fraction(val denominator: Int) : ShutterDisplay
@@ -27,15 +24,6 @@ internal object LightMath {
     /** 刻度条两端：1 lux 到 100 000 lux，按对数均分五段。 */
     const val SCALE_MIN_LUX = 1f
     const val SCALE_MAX_LUX = 100_000f
-
-    fun reference(lux: Float): LightReference = when {
-        lux < 0.1f -> LightReference.DARKER_THAN_MOONLIGHT
-        lux < 10f -> LightReference.MOON_TO_CANDLE
-        lux < 100f -> LightReference.DIM_CORRIDOR
-        lux < 1_000f -> LightReference.INDOOR
-        lux < 10_000f -> LightReference.OVERCAST
-        else -> LightReference.SUNLIGHT
-    }
 
     /** 刻度条上的位置 0..1：log₁₀(lux) / 5，1 lux 以下贴左端，100 k 以上贴右端。 */
     fun scalePosition(lux: Float): Float {

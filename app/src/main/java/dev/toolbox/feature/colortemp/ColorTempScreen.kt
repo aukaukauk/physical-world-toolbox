@@ -21,7 +21,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.res.stringArrayResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -55,8 +54,7 @@ import dev.toolbox.core.source.SensorUnavailable
 import dev.toolbox.feature.light.LightMath
 import dev.toolbox.ui.color
 import dev.toolbox.ui.components.ControlCard
-import dev.toolbox.ui.components.FadingText
-import dev.toolbox.ui.components.HeroReading
+import dev.toolbox.ui.components.HeroReadingOrReason
 import dev.toolbox.ui.components.InfoSheet
 import dev.toolbox.ui.components.InfoSheetRow
 import dev.toolbox.ui.components.InstrumentPanel
@@ -360,26 +358,18 @@ private fun ReadingPanel(state: ColorTempUiState, opening: Boolean) {
             else -> stringResource(R.string.colortemp_waiting)
         }
         val description = if (hint != null) stringResource(R.string.colortemp_reading_with_hint, reading, hint) else reading
-        // 知道为什么没有读数时，原因写在数字的位置上，不另占一行
-        val reason = when {
-            state.trouble != null -> stringResource(state.trouble.label)
-            state.hint == ColorTempHint.DARK -> stringResource(R.string.colortemp_too_dark)
-            else -> null
-        }
-        Box(
-            Modifier
-                .fillMaxWidth()
-                .clearAndSetSemantics { contentDescription = description },
-            contentAlignment = Alignment.CenterStart,
-        ) {
-            HeroReading(
-                value = value,
-                unit = stringResource(R.string.colortemp_unit),
-                style = typography.readingPanel,
-                modifier = Modifier.graphicsLayer { alpha = if (reason == null) 1f else 0f },
-            )
-            FadingText(text = reason, style = if (state.trouble != null) typography.bodyStrong else typography.pageTitle)
-        }
+        HeroReadingOrReason(
+            value = value,
+            unit = stringResource(R.string.colortemp_unit),
+            reason = when {
+                state.trouble != null -> stringResource(state.trouble.label)
+                state.hint == ColorTempHint.DARK -> stringResource(R.string.colortemp_too_dark)
+                else -> null
+            },
+            style = typography.readingPanel,
+            reasonStyle = if (state.trouble != null) typography.bodyStrong else typography.pageTitle,
+            modifier = Modifier.clearAndSetSemantics { contentDescription = description },
+        )
         ReferenceScale(
             position = { kelvin?.let(ColorTempMath::scalePosition) },
             marks = listOf(
