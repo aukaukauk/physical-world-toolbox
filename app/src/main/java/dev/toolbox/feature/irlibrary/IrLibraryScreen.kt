@@ -50,7 +50,7 @@ import dev.toolbox.ui.theme.ToolboxDimens
 import dev.toolbox.ui.theme.ToolboxTheme
 
 /**
- * 「文件」这一来源的 ViewModel。由红外发射页创建，和「手动」的 ViewModel 各用各的发射头句柄、
+ * 「文件」这一来源的 ViewModel。由红外发射页创建，和自己填码那一边的 ViewModel 各用各的发射头句柄、
  * 各排各的队；换来源时红外发射页会先让离开的那一边停下。
  */
 @Composable

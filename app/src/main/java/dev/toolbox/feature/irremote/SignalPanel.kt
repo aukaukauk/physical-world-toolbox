@@ -24,8 +24,10 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.LineHeightStyle
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.em
 import dev.toolbox.R
 import dev.toolbox.core.catalog.Category
 import dev.toolbox.ui.color
@@ -100,12 +102,16 @@ internal fun SignalPanel(
                     Modifier.fillMaxWidth().graphicsLayer { alpha = swap.alpha() },
                     verticalArrangement = Arrangement.spacedBy(RowGap),
                 ) {
-                    // 键名 · 协议、载波、时长
+                    // 键名 · 协议、载波、时长。行高定死：中文字体的行比西文高，换协议（NEC、索尼）时整页会跟着跳一下
+                    val line = typography.bodyStrong.copy(
+                        lineHeight = 1.5.em,
+                        lineHeightStyle = LineHeightStyle(LineHeightStyle.Alignment.Center, LineHeightStyle.Trim.None),
+                    )
                     Row(Modifier.clearAndSetSemantics {}, verticalAlignment = Alignment.CenterVertically) {
                         if (shown.name != null) {
                             Text(
                                 shown.name,
-                                style = typography.bodyStrong,
+                                style = line,
                                 color = colors.ink,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
@@ -115,7 +121,7 @@ internal fun SignalPanel(
                         }
                         Text(
                             shown.caption.ifEmpty { missing },
-                            style = typography.bodyStrong,
+                            style = line,
                             color = category.onContainerSecondary,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,

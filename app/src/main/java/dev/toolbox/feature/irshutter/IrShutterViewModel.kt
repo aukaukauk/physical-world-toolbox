@@ -46,9 +46,7 @@ enum class ShutterStopReason { BACKGROUND, FAILED }
  * @property hasEmitter 本机有没有红外发射头。
  * @property carrierRanges 发射头公布的载波频段（Hz）；没有发射头或系统没公布时为空。
  * @property shotsTaken 这一轮已经发出去的快门次数（只发不收，不知道相机拍没拍）。
- * @property runShots 最近一轮间隔拍摄开始时设定的张数；null 是不限。之后再调张数不改它。
  * @property nextInMillis 离下一张还有多少毫秒；不在间隔拍摄时为 null。
- * @property elapsedMillis 这一轮间隔拍摄已经用了多久。
  * @property sending 正在发射。
  * @property failure 上一次发射失败时系统给的原因。
  */
@@ -62,9 +60,7 @@ data class IrShutterUiState(
     val phase: ShutterPhase = ShutterPhase.IDLE,
     val stopReason: ShutterStopReason? = null,
     val shotsTaken: Int = 0,
-    val runShots: Int? = null,
     val nextInMillis: Long? = null,
-    val elapsedMillis: Long = 0,
     val sending: Boolean = false,
     val failure: String? = null,
 ) {
@@ -75,24 +71,13 @@ data class IrShutterUiState(
     /** 设定的张数；null 是不限。 */
     val shots: Int? get() = SHOTS_LADDER[shotsIndex.coerceIn(SHOTS_LADDER.indices)]
 
-    /**
-     * 还要拍几张：待机时是设定的张数；拍摄中和停下以后是这一轮的张数减已拍，之后再调张数不影响；
-     * 拍完（不限张数时是拍到了 [MAX_SHOTS]）是 0。拍摄中、停下的那一轮不限张数时为 null。
-     */
-    val remainingShots: Int?
-        get() = when (phase) {
-            ShutterPhase.IDLE -> shots
-            ShutterPhase.DONE -> 0
-            ShutterPhase.RUNNING, ShutterPhase.STOPPED -> runShots?.let { (it - shotsTaken).coerceAtLeast(0) }
-        }
-
-    /** 按当前设置拍完要多少秒；不限时为 null。 */
-    val estimatedSeconds: Long? get() = estimatedSeconds(intervalSeconds, shots)
+    /** 快门里写的张数；还没拍、发的是录像指令（发一次是开始，再发一次是停）时为 null。 */
+    val shownShots: Int? get() = shotsTaken.takeIf { it > 0 && command != ShutterCommand.VIDEO }
 
     val pattern: IrPattern by lazy { ShutterCodes.pattern(brand, command) }
     val plan: Pair<ShutterPlan?, SendBlock?> by lazy { planShutter(pattern, hasEmitter, carrierRanges) }
 
-    /** 「拍一张」能不能点：发得出去、没在间隔拍摄、没在发。 */
+    /** 大快门能不能点：发得出去、没在间隔拍摄、没在发。 */
     val canShoot: Boolean get() = plan.first != null && !running && !sending
 
     /** 这条指令能不能间隔拍：录像指令只能单次发。 */
@@ -123,7 +108,7 @@ class IrShutterViewModel(
     /** 间隔拍摄的协程（拍完以后留着已结束的那个，取消它不做事）。 */
     private var runJob: Job? = null
 
-    /** 「拍一张」的协程。 */
+    /** 单拍的协程。 */
     private var shotJob: Job? = null
 
     /** 点一下发一次。拍摄中、正在发、发不了时不做事。 */
@@ -131,10 +116,7 @@ class IrShutterViewModel(
         val s = _state.value
         if (!s.canShoot) return
         val pattern = s.plan.first?.pattern ?: return
-        // 回到待机：上一轮的用时一并清掉，和待机的读数对得上
-        _state.update {
-            it.copy(phase = ShutterPhase.IDLE, stopReason = null, elapsedMillis = 0, sending = true, failure = null)
-        }
+        _state.update { it.copy(phase = ShutterPhase.IDLE, stopReason = null, sending = true, failure = null) }
         shotJob = viewModelScope.launch {
             try {
                 transmitLock.withLock { emitter.transmit(pattern) }
@@ -164,11 +146,10 @@ class IrShutterViewModel(
         val pattern = s.plan.first?.pattern ?: return
         val intervalMillis = s.intervalSeconds * 1000L
         val shots = s.shots
-        val startedAt = nowMillis()
         _state.update {
             it.copy(
-                phase = ShutterPhase.RUNNING, stopReason = null, shotsTaken = 0, runShots = shots,
-                nextInMillis = null, elapsedMillis = 0, failure = null,
+                phase = ShutterPhase.RUNNING, stopReason = null, shotsTaken = 0,
+                nextInMillis = null, failure = null,
             )
         }
         runJob = viewModelScope.launch {
@@ -186,12 +167,8 @@ class IrShutterViewModel(
                             if (currentCoroutineContext().isActive) _state.update { it.copy(sending = false) }
                         }
                     },
-                    onShot = { taken ->
-                        _state.update { it.copy(shotsTaken = taken, elapsedMillis = nowMillis() - startedAt) }
-                    },
-                    onTick = { remaining ->
-                        _state.update { it.copy(nextInMillis = remaining, elapsedMillis = nowMillis() - startedAt) }
-                    },
+                    onShot = { taken -> _state.update { it.copy(shotsTaken = taken) } },
+                    onTick = { remaining -> _state.update { it.copy(nextInMillis = remaining) } },
                 )
                 _state.update { it.copy(phase = ShutterPhase.DONE, nextInMillis = null) }
             } catch (e: CancellationException) {
@@ -250,7 +227,7 @@ class IrShutterViewModel(
         _state.update { it.copy(shotsIndex = next) }
     }
 
-    /** 拍摄中改设置：先停下（标签「已停止」，不写原因），再应用新设置。 */
+    /** 拍摄中改设置：先停下（不写原因），再应用新设置。 */
     private fun stopForSettings() {
         if (_state.value.running) stopRun(reason = null)
     }

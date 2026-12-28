@@ -106,7 +106,6 @@ class IrShutterViewModelTest {
         runCurrent()
         assertFalse(vm.state.value.sending)
         assertEquals(1, vm.state.value.shotsTaken)
-        assertEquals(4, vm.state.value.remainingShots)
         advanceUntilIdle()
         val s = vm.state.value
         assertEquals(ShutterPhase.DONE, s.phase)
@@ -114,20 +113,16 @@ class IrShutterViewModelTest {
         assertEquals(listOf(0L, 1_000L, 2_000L, 3_000L, 4_000L), emitter.starts)
         assertNull(s.nextInMillis)
         assertFalse(s.sending)
-        assertEquals(4_135L, s.elapsedMillis)
-        // 拍完以后读数留着：剩余是 0，不回到设定的张数
-        assertEquals(0, s.remainingShots)
     }
 
     @Test
-    fun `the countdown and elapsed time follow the clock between shots`() = runTest(dispatcher) {
+    fun `the countdown follows the clock between shots`() = runTest(dispatcher) {
         val vm = viewModel(FakeEmitter(scheduler))
         vm.toggleRun()
         advanceTimeBy(2_001)
         runCurrent()
         val s = vm.state.value
         assertEquals(3_000L, s.nextInMillis)
-        assertEquals(2_000L, s.elapsedMillis)
         vm.stopAll()
     }
 
@@ -163,78 +158,34 @@ class IrShutterViewModelTest {
     }
 
     @Test
-    fun `a stopped run keeps the remaining count`() = runTest(dispatcher) {
+    fun `stopping keeps the count, changing the settings afterwards does not touch it`() = runTest(dispatcher) {
         val vm = viewModel(FakeEmitter(scheduler))
-        assertEquals(30, vm.state.value.remainingShots)
+        assertNull(vm.state.value.shownShots)
         vm.toggleRun()
         advanceTimeBy(6_000)
         runCurrent()
-        vm.toggleRun()
-        val s = vm.state.value
-        assertEquals(ShutterPhase.STOPPED, s.phase)
-        assertEquals(2, s.shotsTaken)
-        assertEquals(28, s.remainingShots)
-    }
-
-    @Test
-    fun `changing the shot count after a run leaves that run's remaining count alone`() = runTest(dispatcher) {
-        val vm = viewModel(FakeEmitter(scheduler))
-        vm.fastest()
-        vm.toggleRun()
-        advanceUntilIdle()
-        assertEquals(ShutterPhase.DONE, vm.state.value.phase)
+        // 拍摄中调张数：先停下
+        vm.stepShots(up = false)
+        assertEquals(ShutterPhase.STOPPED, vm.state.value.phase)
+        assertEquals(20, vm.state.value.shots)
         vm.stepShots(up = true)
-        var s = vm.state.value
-        assertEquals(ShutterPhase.DONE, s.phase)
-        assertEquals(10, s.shots)
-        assertEquals(0, s.remainingShots)
-        // 往少调也一样：拍完就是拍完
-        vm.stepShots(up = false)
-        vm.stepShots(up = false)
-        s = vm.state.value
-        assertEquals(5, s.shots)
-        assertEquals(0, s.remainingShots)
-    }
-
-    @Test
-    fun `lowering the shot count mid run stops it with what that run had left`() = runTest(dispatcher) {
-        val vm = viewModel(FakeEmitter(scheduler))
-        vm.toggleRun()
-        advanceTimeBy(6_000)
-        runCurrent()
         assertEquals(2, vm.state.value.shotsTaken)
-        vm.stepShots(up = false)
-        var s = vm.state.value
-        assertEquals(ShutterPhase.STOPPED, s.phase)
-        assertEquals(20, s.shots)
-        assertEquals(28, s.remainingShots)
-        // 停下以后再调张数也不改这一轮剩下的
-        vm.stepShots(up = true)
-        vm.stepShots(up = true)
-        s = vm.state.value
-        assertEquals(50, s.shots)
-        assertEquals(28, s.remainingShots)
-        // 开始新的一轮按新的张数算
-        vm.toggleRun()
-        assertEquals(50, vm.state.value.remainingShots)
-        vm.stopAll()
+        assertEquals(2, vm.state.value.shownShots)
     }
 
     @Test
-    fun `an unlimited run that reaches the cap ends as done with nothing left`() = runTest(dispatcher) {
+    fun `an unlimited run that reaches the cap ends as done`() = runTest(dispatcher) {
         val emitter = FakeEmitter(scheduler)
         val vm = viewModel(emitter)
         repeat(INTERVAL_LADDER_SECONDS.size) { vm.stepInterval(up = false) }
         repeat(SHOTS_LADDER.size) { vm.stepShots(up = true) }
         assertNull(vm.state.value.shots)
         vm.toggleRun()
-        assertNull(vm.state.value.remainingShots)
         advanceUntilIdle()
         val s = vm.state.value
         assertEquals(ShutterPhase.DONE, s.phase)
         assertEquals(MAX_SHOTS, s.shotsTaken)
         assertEquals(MAX_SHOTS, emitter.starts.size)
-        assertEquals(0, s.remainingShots)
     }
 
     @Test
@@ -358,6 +309,8 @@ class IrShutterViewModelTest {
         assertEquals(1, emitter.starts.size)
         assertEquals(ShutterCodes.pattern(CameraBrand.SONY, ShutterCommand.VIDEO), emitter.patterns.single())
         assertEquals(1, vm.state.value.shotsTaken)
+        // 录像发一次不是拍了一张，快门里不写张数
+        assertNull(vm.state.value.shownShots)
     }
 
     @Test
@@ -398,20 +351,17 @@ class IrShutterViewModelTest {
     }
 
     @Test
-    fun `a single shot after a run goes back to idle with the elapsed time cleared`() = runTest(dispatcher) {
+    fun `a single shot after a run goes back to idle and keeps counting`() = runTest(dispatcher) {
         val vm = viewModel(FakeEmitter(scheduler))
         vm.fastest()
         vm.toggleRun()
         advanceUntilIdle()
         assertEquals(ShutterPhase.DONE, vm.state.value.phase)
-        assertTrue(vm.state.value.elapsedMillis > 0)
         vm.shootOnce()
         advanceUntilIdle()
         val s = vm.state.value
         assertEquals(ShutterPhase.IDLE, s.phase)
-        assertEquals(0L, s.elapsedMillis)
         assertEquals(6, s.shotsTaken)
-        assertEquals(5, s.remainingShots)
     }
 
     @Test
@@ -464,12 +414,9 @@ class IrShutterViewModelTest {
         repeat(40) { vm.stepShots(up = true) }
         assertEquals(600, vm.state.value.intervalSeconds)
         assertNull(vm.state.value.shots)
-        assertNull(vm.state.value.remainingShots)
-        assertNull(vm.state.value.estimatedSeconds)
         vm.fastest()
         assertEquals(0, vm.state.value.intervalIndex)
         assertEquals(0, vm.state.value.shotsIndex)
-        assertEquals(4L, vm.state.value.estimatedSeconds)
     }
 
     @Test

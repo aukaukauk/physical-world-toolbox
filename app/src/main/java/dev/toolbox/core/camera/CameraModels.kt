@@ -37,7 +37,7 @@ fun pickFrameRate(supported: Collection<IntRange>, wanted: Int): IntRange? =
 /** 分析帧的目标尺寸（传感器方向，宽 ≥ 高）。实际尺寸由相机决定，取最接近的。 */
 data class AnalysisSize(val width: Int, val height: Int) {
     companion object {
-        /** 640 × 480：取色、频闪检测够用，逐帧处理不费电。 */
+        /** 640 × 480：取色够用，逐帧处理不费电。 */
         val VGA = AnalysisSize(640, 480)
 
         /** 320 × 240：只需要整体平均值时（色温）。 */
@@ -188,7 +188,7 @@ enum class AwbSetting {
  *
  * @property zoomRatio 缩放倍率；会被夹到设备允许的范围里。
  * @property torch 补光（CameraX 的 `enableTorch`），相机开着时点亮闪光灯。「闪光」不走这里，走 [TorchController]。
- * @property linearToneMap 关掉色调曲线，输出线性亮度（频闪检测算调制深度用）；设备不支持时忽略。
+ * @property linearToneMap 关掉色调曲线，输出线性亮度；设备不支持时忽略。
  */
 data class CameraSettings(
     val exposure: ExposureSetting = ExposureSetting.Auto,

@@ -34,7 +34,6 @@ object Routes {
     // 光学
     const val COLOR_PICK = "tool/color_pick"
     const val COLOR_TEMP = "tool/color_temp"
-    const val FLICKER = "tool/flicker"
     const val LASER_DISTANCE = "tool/laser_distance"
     const val FLASH = "tool/flash"
     const val COLOR_GEN = "tool/color_gen"
@@ -164,7 +163,6 @@ object Routes {
         ToolId.SKY_VIEW -> SKY_VIEW
         ToolId.COLOR_PICKER -> COLOR_PICK
         ToolId.COLOR_TEMPERATURE -> COLOR_TEMP
-        ToolId.FLICKER_DETECTOR -> FLICKER
         ToolId.FLASH -> FLASH
         ToolId.COLOR_GENERATOR -> COLOR_GEN
         ToolId.PITCH -> PITCH

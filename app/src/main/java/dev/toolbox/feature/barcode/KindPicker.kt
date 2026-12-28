@@ -1,32 +1,22 @@
 package dev.toolbox.feature.barcode
 
-import androidx.compose.animation.animateColorAsState
-import androidx.compose.foundation.background
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.remember
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringArrayResource
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import dev.toolbox.R
+import dev.toolbox.ui.components.ChoiceTile
 import dev.toolbox.ui.components.circle
 import dev.toolbox.ui.components.icon
-import dev.toolbox.ui.components.pressScale
 import dev.toolbox.ui.components.roundRect
 import dev.toolbox.ui.haptics.rememberSelectionHaptic
 import dev.toolbox.ui.theme.ToolboxTheme
@@ -34,36 +24,20 @@ import dev.toolbox.ui.theme.ToolboxTheme
 /** 选生成哪种码：一排四块小图，图形就是那种码的样子，选中的深底白字。 */
 @Composable
 internal fun KindPicker(selected: CodeKind, onSelect: (CodeKind) -> Unit, modifier: Modifier = Modifier) {
-    val colors = ToolboxTheme.colors
-    val motion = ToolboxTheme.motion
     val labels = stringArrayResource(R.array.barcode_kinds)
     val haptic = rememberSelectionHaptic(selected.ordinal, "KindPicker")
     Row(modifier.fillMaxWidth().selectableGroup(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         CodeKind.entries.forEach { kind ->
             val on = kind == selected
-            val interaction = remember { MutableInteractionSource() }
-            val background by animateColorAsState(if (on) colors.inkFill else colors.card, motion.controlColor(), label = "kind-bg")
-            val content by animateColorAsState(if (on) colors.onInk else colors.ink, motion.controlColor(), label = "kind-fg")
-            Column(
-                modifier = Modifier
-                    .weight(1f)
-                    .selectable(
-                        selected = on,
-                        role = Role.RadioButton,
-                        interactionSource = interaction,
-                        indication = null,
-                        onClick = {
-                            haptic.noteTap(kind.ordinal, selected.ordinal)
-                            onSelect(kind)
-                        },
-                    )
-                    .pressScale(interaction)
-                    .clip(ToolboxTheme.shapes.card)
-                    .background(background)
-                    .height(TileHeight),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterVertically),
-            ) {
+            ChoiceTile(
+                selected = on,
+                onClick = {
+                    haptic.noteTap(kind.ordinal, selected.ordinal)
+                    onSelect(kind)
+                },
+                height = TileHeight,
+                modifier = Modifier.weight(1f),
+            ) { content ->
                 Icon(kind.glyph, contentDescription = null, tint = content, modifier = Modifier.size(GlyphSize))
                 Text(labels[kind.ordinal], style = ToolboxTheme.typography.label, color = content, maxLines = 1, softWrap = false)
             }

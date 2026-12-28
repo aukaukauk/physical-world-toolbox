@@ -87,7 +87,6 @@ object ToolCatalog {
         ),
         camera(ToolId.COLOR_PICKER, R.string.tool_color_picker, R.string.tool_color_picker_blurb),
         camera(ToolId.COLOR_TEMPERATURE, R.string.tool_color_temperature, R.string.tool_color_temperature_blurb),
-        camera(ToolId.FLICKER_DETECTOR, R.string.tool_flicker_detector, R.string.tool_flicker_detector_blurb),
         // 多数手机没有这颗传感器，放在测量的最后
         Tool(
             ToolId.LASER_DISTANCE, R.string.tool_laser_distance, R.string.tool_laser_distance_blurb, LIGHT_COLOR, M,
@@ -399,7 +398,7 @@ object ToolCatalog {
                 R.string.section_measure, R.string.section_note_light_measure, R.string.section_measure,
                 listOf(
                     ToolId.LIGHT_METER, ToolId.COLOR_PICKER, ToolId.COLOR_TEMPERATURE,
-                    ToolId.FLICKER_DETECTOR, ToolId.LASER_DISTANCE,
+                    ToolId.LASER_DISTANCE,
                 ),
             ),
             ToolSection(

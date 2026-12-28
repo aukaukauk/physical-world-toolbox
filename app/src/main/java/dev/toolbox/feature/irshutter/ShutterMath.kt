@@ -20,10 +20,6 @@ val DEFAULT_SHOTS_INDEX: Int = SHOTS_LADDER.indexOf(30)
 /** 「不限」时最多拍这么多张就停，免得忘了关。 */
 const val MAX_SHOTS = 9_999
 
-/** 预计拍完要多少秒：第一张立即拍，之后每隔一个间隔一张。不限张数时为 null。 */
-fun estimatedSeconds(intervalSeconds: Int, shots: Int?): Long? =
-    shots?.let { (it - 1).coerceAtLeast(0).toLong() * intervalSeconds }
-
 // ── 能不能发 ──
 
 /**
@@ -51,6 +47,13 @@ fun planShutter(pattern: IrPattern, hasEmitter: Boolean, ranges: List<IntRange>)
 }
 
 // ── 间隔拍摄的时序 ──
+
+/**
+ * 离下一张还有 [remainingMillis] 时，这一段间隔走完了几成：0 是刚拍完，1 是该拍下一张。
+ * 拍慢了、剩下的比整段间隔还长时按 0 算。
+ */
+fun intervalProgress(remainingMillis: Float, intervalMillis: Long): Float =
+    if (intervalMillis <= 0) 1f else (1f - remainingMillis / intervalMillis).coerceIn(0f, 1f)
 
 /**
  * 间隔拍摄：先拍第一张，之后每张排在上一张的预定时刻 + [intervalMillis]，正常时不累积误差。

@@ -38,7 +38,7 @@ import dev.toolbox.ui.theme.drawSmoothRoundRect
 /** 取景框上叠的图形。 */
 @Stable
 sealed interface ViewfinderOverlay {
-    /** 什么都不叠（频闪检测：画面本身就是条纹）。 */
+    /** 什么都不叠。 */
     data object None : ViewfinderOverlay
 
     /** 中心十字：两条 24 dp 的白线，对准用。 */
@@ -52,7 +52,7 @@ sealed interface ViewfinderOverlay {
 }
 
 /**
- * 相机取景框的外壳（v2 稿 ToolColorPick / ToolFlicker 的「相机画面」）：深灰底（viewfinder）、圆角 26、裁切，
+ * 相机取景框的外壳（v2 稿 ToolColorPick 的「相机画面」）：深灰底（viewfinder）、圆角 26、裁切，
  * 一般放在分类色主读数区 [InstrumentPanel] 里面（外框 36，里面 26）。
  *
  * - [content] 放真正的相机预览（`core/camera` 的 CameraPreview），铺满整个框。画面出来之前（页面打开的转场里、

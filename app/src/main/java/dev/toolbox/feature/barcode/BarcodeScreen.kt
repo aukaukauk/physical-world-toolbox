@@ -10,7 +10,6 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxSize
@@ -75,7 +74,7 @@ import dev.toolbox.ui.components.InfoSheet
 import dev.toolbox.ui.components.InfoSheetRow
 import dev.toolbox.ui.components.InstrumentPanel
 import dev.toolbox.ui.components.KeepScreenOn
-import dev.toolbox.ui.components.OptionGroup
+import dev.toolbox.ui.components.OptionLine
 import dev.toolbox.ui.components.PanelSwap
 import dev.toolbox.ui.components.PasteClearButton
 import dev.toolbox.ui.components.PasteClearWidth
@@ -417,21 +416,6 @@ private fun QrOptions(inputs: BarcodeInputs, wifi: Boolean, actions: BarcodeActi
             selectedIndex = inputs.level.ordinal,
             onSelect = { actions.onLevel(QrLevel.entries[it]) },
         )
-    }
-}
-
-/** 名称在左、选项在右的一行。 */
-@Composable
-private fun OptionLine(
-    label: String,
-    labels: List<String>,
-    selectedIndex: Int,
-    onSelect: (Int) -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    Row(modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-        Text(label, style = ToolboxTheme.typography.cardTitle, color = ToolboxTheme.colors.ink)
-        OptionGroup(labels = labels, selectedIndex = selectedIndex, onSelect = onSelect, modifier = Modifier.padding(start = 20.dp).weight(1f))
     }
 }
 
