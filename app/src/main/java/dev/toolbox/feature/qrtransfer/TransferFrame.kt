@@ -40,7 +40,9 @@ class TransferFrame(
         const val MAGIC = 0xF1
         const val HEADER_BYTES = 13
         const val MIN_BLOCK = 16
-        const val MAX_K = 4096
+
+        /** 最大的文件用二维码的小密度发，要切四千一百多块。 */
+        const val MAX_K = 8192
 
         /** 容器的固定开销（CRC 4 + 种类 1 + 名字长度 1）。 */
         const val MIN_STREAM = TransferContainer.FIXED_BYTES
@@ -99,8 +101,11 @@ sealed interface TransferContent {
  * CRC 覆盖第 4 字节起的全部，收完后用它确认整段没有解错。纯函数。
  */
 object TransferContainer {
-    /** 256 KB，和页面上显示大小的写法一样按 1000 进位，说「最大 256 KB」时不会差出一截。 */
-    const val MAX_DATA_BYTES = 256_000
+    /** 1 MB，和页面上显示大小的写法一样按 1000 进位，说「最大 1 MB」时不会差出一截。 */
+    const val MAX_DATA_BYTES = 1_000_000
+
+    /** 文字另有上限：收到后要能放进系统剪贴板，一次放将近 1 MB 会让应用崩溃。 */
+    const val MAX_TEXT_BYTES = 256_000
     const val MAX_NAME_BYTES = 96
     const val FIXED_BYTES = 6
     const val FALLBACK_NAME = "received.bin"
@@ -111,13 +116,13 @@ object TransferContainer {
     /** 容器的总字节数；数据超过 [MAX_DATA_BYTES] 时也照算，由调用方判断。 */
     fun packedSize(nameBytes: Int, dataBytes: Int): Int = FIXED_BYTES + nameBytes + dataBytes
 
-    /** 数据超过 [MAX_DATA_BYTES] 时返回 null。文件名先过 [safeFileName]。 */
+    /** 数据超过 [MAX_DATA_BYTES]、文字超过 [MAX_TEXT_BYTES] 时返回 null。文件名先过 [safeFileName]。 */
     fun pack(content: TransferContent): ByteArray? {
         val (kind, name, data) = when (content) {
             is TransferContent.Text -> Triple(KIND_TEXT, ByteArray(0), content.text.toByteArray(Charsets.UTF_8))
             is TransferContent.File -> Triple(KIND_FILE, safeFileName(content.name).toByteArray(Charsets.UTF_8), content.data)
         }
-        if (data.size > MAX_DATA_BYTES) return null
+        if (data.size > (if (kind == KIND_TEXT) MAX_TEXT_BYTES else MAX_DATA_BYTES)) return null
         val out = ByteArray(packedSize(name.size, data.size))
         out[4] = kind.toByte()
         out[5] = name.size.toByte()
@@ -141,7 +146,7 @@ object TransferContainer {
         val nameLen = bytes[5].toInt() and 0xFF
         if (nameLen > MAX_NAME_BYTES || FIXED_BYTES + nameLen > bytes.size) return null
         val data = bytes.copyOfRange(FIXED_BYTES + nameLen, bytes.size)
-        if (data.size > MAX_DATA_BYTES) return null
+        if (data.size > (if (kind == KIND_TEXT) MAX_TEXT_BYTES else MAX_DATA_BYTES)) return null
         return when (kind) {
             KIND_TEXT -> TransferContent.Text(String(data, Charsets.UTF_8))
             KIND_FILE -> TransferContent.File(

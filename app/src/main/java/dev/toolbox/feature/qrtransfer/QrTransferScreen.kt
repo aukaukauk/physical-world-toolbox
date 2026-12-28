@@ -419,7 +419,9 @@ private val CODE_PADDING = 16.dp
 private fun sendIssue(send: SendUiState): String? = when {
     send.loadingFile -> null
     send.status == SendStatus.READY -> null
-    send.status == SendStatus.TOO_LARGE -> stringResource(R.string.qrtransfer_issue_too_large)
+    send.status == SendStatus.TOO_LARGE -> stringResource(
+        if (send.kind == PayloadKind.FILE) R.string.qrtransfer_file_too_large else R.string.qrtransfer_text_too_large,
+    )
     send.kind == PayloadKind.FILE && send.fileIssue == FileIssue.UNREADABLE && send.file == null ->
         stringResource(R.string.qrtransfer_issue_unreadable)
     // 文字没写时发默认内容，不会走到这里；只剩还没选文件
@@ -557,7 +559,7 @@ private val CARD_GAP = 10.dp
 private fun contentNoteText(note: ContentNote, send: SendUiState): String? = when (note) {
     ContentNote.NONE -> null
     ContentNote.TEXT_SIZE -> stringResource(R.string.qrtransfer_text_size, QrTransferFormat.bytes(send.textBytes))
-    ContentNote.TEXT_TOO_LARGE -> stringResource(R.string.qrtransfer_issue_too_large)
+    ContentNote.TEXT_TOO_LARGE -> stringResource(R.string.qrtransfer_text_too_large)
     ContentNote.FILE_LOADING -> stringResource(R.string.qrtransfer_file_loading)
     ContentNote.NO_PICKER -> stringResource(R.string.qrtransfer_file_no_picker)
     ContentNote.FILE_TOO_LARGE -> stringResource(R.string.qrtransfer_file_too_large)
