@@ -71,7 +71,6 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
@@ -114,6 +113,8 @@ import dev.toolbox.ui.components.pressable
 import dev.toolbox.ui.components.rememberLastNonNull
 import dev.toolbox.ui.components.rememberRowMotion
 import dev.toolbox.ui.components.whiteTile
+import dev.toolbox.ui.theme.JetBrainsMono
+import dev.toolbox.ui.theme.NoLigatures
 import dev.toolbox.ui.theme.SmoothCornerShape
 import dev.toolbox.ui.theme.ToolboxDimens
 import dev.toolbox.ui.theme.ToolboxTheme
@@ -712,7 +713,8 @@ private fun endpointText(ep: EndpointDescriptor): String {
 
 // ── 串口终端 ──
 
-private val TerminalText = TextStyle(fontFamily = FontFamily.Monospace, fontSize = 13.sp, lineHeight = 17.sp)
+private val TerminalText =
+    TextStyle(fontFamily = JetBrainsMono, fontFeatureSettings = NoLigatures, fontSize = 13.sp, lineHeight = 17.sp)
 
 @Composable
 private fun TerminalSection(

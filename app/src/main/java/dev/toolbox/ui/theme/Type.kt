@@ -31,6 +31,15 @@ val SpaceGrotesk = FontFamily(
 )
 
 /**
+ * JetBrains Mono，只有常规体。用在要按列对齐、一个字符都不能认错的原始内容上：串口终端、NFC 内存。中文回落到系统字体，
+ * 宽度不是英文的整两倍。许可证见仓库 `licenses/JetBrainsMono-OFL.txt`。配 [NoLigatures] 用。
+ */
+val JetBrainsMono = FontFamily(Font(R.font.jetbrains_mono, weight = FontWeight.Normal))
+
+/** 关掉连字：JetBrains Mono 默认把 `->`、`!=` 这类画成一个符号，原始内容要一个字符是一个字符。 */
+const val NoLigatures = "\"calt\" 0, \"liga\" 0"
+
+/**
  * 文字样式。界面文字用系统字体；读数用 Space Grotesk 并开启等宽数字（`tnum`），数字跳动时宽度不变。
  * 字号按原型的 CSS px 一比一换成 sp。样式里不带颜色，颜色由组件或调用方决定。
  * 通过 [ToolboxTheme.typography] 取用。

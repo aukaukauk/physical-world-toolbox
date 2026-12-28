@@ -11,7 +11,6 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextIndent
 import androidx.compose.ui.unit.dp
@@ -29,6 +28,8 @@ import dev.toolbox.core.nfc.protectionOf
 import dev.toolbox.ui.components.ControlCard
 import dev.toolbox.ui.components.ExpandingBelow
 import dev.toolbox.ui.components.rememberLastNonNull
+import dev.toolbox.ui.theme.JetBrainsMono
+import dev.toolbox.ui.theme.NoLigatures
 import dev.toolbox.ui.theme.ToolboxDimens
 import dev.toolbox.ui.theme.ToolboxTheme
 
@@ -123,13 +124,13 @@ internal fun MemoryCard(memory: MemoryFacts) {
         // 十六进制大段文本让读屏逐字念没法听，换成一句概括；读不出的页另有说明行
         val description = stringResource(R.string.nfc_chip_memory_description, memory.pages)
         // 等宽字体才能让页号、字节、ASCII 三列上下对齐；固定行高让带中文作用说明的行和其他行一样高
-        val style = typography.numericCaption.copy(fontFamily = FontFamily.Monospace, fontFeatureSettings = null, lineHeight = 18.sp)
+        val style = typography.numericCaption.copy(fontFamily = JetBrainsMono, fontFeatureSettings = NoLigatures, lineHeight = 18.sp)
         val measurer = rememberTextMeasurer()
         val density = LocalDensity.current
         BoxWithConstraints {
             val width = constraints.maxWidth
             // 一页放不下折行时，续行悬挂缩进到作用说明那一列（字号更大时退到字节那一列），不落到页号下面。
-            // 每页一行正好是一个段落，TextIndent 按段落生效，只有续行缩进。各机型等宽字体的字宽不同，按当前字体实际量；
+            // 每页一行正好是一个段落，TextIndent 按段落生效，只有续行缩进。字宽按当前字体实际量；
             // 前缀末尾是空格，接一个字再取位置，行尾空格不一定算进量出的宽度
             val indentEm = remember(style, measurer, density, width) {
                 val sample = measurer.measure(DUMP_ROLE_PREFIX + "0", style)
