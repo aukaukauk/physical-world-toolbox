@@ -52,7 +52,7 @@ class ToolCatalogTest {
         assertEquals(Category.POSITION, category(ToolId.COMPASS))
         // 无线测距按硬件回到射频
         assertEquals(Category.WIRELESS, category(ToolId.WIFI_RTT))
-        // 综合：直尺、骰子、噪声随机数和大字板
+        // 综合：直尺、骰子、随机数和大字板
         assertEquals(
             listOf(ToolId.RULER, ToolId.DICE, ToolId.NOISE_RNG, ToolId.TEXT_BOARD),
             ToolCatalog.inCategory(Category.OTHER).map { it.id },

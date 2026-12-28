@@ -93,6 +93,8 @@ object OptionKey {
     const val PICK = "pick"
     const val SIM_KIND = "sim_kind"
     const val SIM_NAME = "sim_name"
+    const val CAMERA = "camera"
+    const val MICROPHONE = "microphone"
 }
 
 /** 全部工具的选项。[of] 取某个工具的那一份，[clear] 全部忘掉。 */

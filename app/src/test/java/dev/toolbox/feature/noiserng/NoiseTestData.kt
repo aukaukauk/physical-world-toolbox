@@ -1,10 +1,12 @@
 package dev.toolbox.feature.noiserng
 
+import java.io.File
+import java.math.BigInteger
 import java.security.MessageDigest
 
 /**
  * 测试用的固定位序列：`SHA-256("noiserng-test" ‖ u32be(i))`，i = 0, 1, 2…，每个字节高位在前展开。
- * 文中的估计值、统计值、骰子计数都是按这串位算出来的。
+ * 文中的估计值都是按这串位算出来的。
  */
 internal object TestBits {
     fun bits(n: Int): IntArray {
@@ -24,24 +26,20 @@ internal object TestBits {
         }
         return out
     }
-
-    /** 同一串位，当 [BitSource] 用：按顺序高位在前拼数。 */
-    fun source(n: Int): BitSource = ArraySource(bits(n))
 }
 
-/** 按顺序吐出给定的位。 */
-internal class ArraySource(private val bits: IntArray) : BitSource {
-    var position = 0
-        private set
-
-    override val availableBits: Int get() = bits.size - position
-
-    override fun take(bits: Int): Long? {
-        if (bits > availableBits) return null
-        var v = 0L
-        repeat(bits) { v = (v shl 1) or this.bits[position++].toLong() }
-        return v
-    }
-}
+/** 应用里那份公开种子。 */
+internal val SEED: ByteArray by lazy { File("src/main/res/raw/noiserng_seed.bin").readBytes() }
 
 internal fun hex(bytes: ByteArray): String = bytes.joinToString("") { "%02x".format(it.toInt() and 0xFF) }
+
+/** 第 [t] 位，每个字节高位在前。 */
+internal fun ByteArray.bit(t: Int): Int = (this[t / 8].toInt() ushr (7 - t % 8)) and 1
+
+/** 256 位对应的整数是 [v]。 */
+internal fun bits256(v: BigInteger): Bits256 {
+    val raw = v.toByteArray()
+    val out = ByteArray(Bits256.BYTES)
+    for (i in 0 until minOf(raw.size, out.size)) out[out.size - 1 - i] = raw[raw.size - 1 - i]
+    return Bits256.of(out)
+}
