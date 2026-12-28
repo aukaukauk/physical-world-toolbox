@@ -1,104 +1,58 @@
 package dev.toolbox.feature.dice
 
-import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class DiceMathTest {
-
-    /** 按顺序吐出 [values] 的随机数，并记下每次收到的上界。 */
-    private class Scripted(vararg values: Int) {
-        private val queue = ArrayDeque(values.toList())
-        val bounds = mutableListOf<Int>()
-        fun next(bound: Int): Int {
-            bounds += bound
-            return queue.removeFirst()
+    @Test
+    fun `rolling covers every face once per random value`() {
+        for (kind in DieKind.entries) {
+            assertEquals((1..kind.sides).toList(), (0 until kind.sides).map { v -> DiceMath.roll(kind) { v } })
         }
     }
 
     @Test
-    fun `roll adds one to each injected value`() {
-        val r = Scripted(0, 5, 2)
-        assertArrayEquals(intArrayOf(1, 6, 3), DiceMath.roll(DieKind.D6, 3, r::next))
-        val coin = Scripted(0)
-        val faces = DiceMath.roll(DieKind.COIN, 1, coin::next)
-        assertArrayEquals(intArrayOf(1), faces)
-        assertEquals(DiceMath.HEADS, faces[0])
+    fun `percentile dice show tens and ones`() {
+        fun shown(face: Int) = (0..1).map { DiceMath.mark(DieKind.D100, it, DiceMath.pieceNumber(DieKind.D100, face, it)) }
+        assertEquals(listOf("00", "0"), shown(100))
+        assertEquals(listOf("00", "7"), shown(7))
+        assertEquals(listOf("40", "2"), shown(42))
+        assertEquals(listOf("90", "0"), shown(90))
+        // 一百种组合各不相同
+        assertEquals(100, (1..100).map(::shown).toSet().size)
     }
 
     @Test
-    fun `roll asks for the number of sides once per die`() {
-        val r = Scripted(0, 99, 41, 7)
-        DiceMath.roll(DieKind.D100, 4, r::next)
-        assertEquals(listOf(100, 100, 100, 100), r.bounds)
-        val c = Scripted(1)
-        DiceMath.roll(DieKind.COIN, 1, c::next)
-        assertEquals(listOf(2), c.bounds)
-        DieKind.entries.forEach { kind ->
-            val s = Scripted(0, 0)
-            DiceMath.roll(kind, 2, s::next)
-            assertEquals(listOf(kind.sides, kind.sides), s.bounds)
-        }
+    fun `six and nine are told apart where both exist`() {
+        assertEquals("6.", DiceMath.mark(DieKind.D20, 0, 6))
+        assertEquals("9.", DiceMath.mark(DieKind.D10, 0, 9))
+        assertEquals("6", DiceMath.mark(DieKind.D8, 0, 6))
+        assertEquals("16", DiceMath.mark(DieKind.D20, 0, 16))
     }
 
     @Test
-    fun `a fair source gives an even spread over the faces`() {
-        val random = java.util.Random(1)
-        val counts = IntArray(7)
-        repeat(60_000) {
-            val face = DiceMath.roll(DieKind.D6, 1, random::nextInt)[0]
-            counts[face]++
-        }
-        assertEquals(0, counts[0])
-        (1..6).forEach { face ->
-            assertTrue("第 $face 面出现 ${counts[face]} 次", counts[face] in 9_600..10_400)
-        }
+    fun `formula lists dice by size`() {
+        val dice = listOf(DieKind.D8, DieKind.D6, DieKind.D100, DieKind.D6)
+        assertEquals("2d6 + d8 + d% + 4", DiceMath.formula(dice, 4))
+        assertEquals("d20 \u2212 2", DiceMath.formula(listOf(DieKind.D20), -2))
+        assertEquals("d20", DiceMath.formula(listOf(DieKind.D20), 0))
+        assertEquals("", DiceMath.formula(emptyList(), 5))
     }
 
     @Test
-    fun `tumble time grows with the shake and is clamped`() {
-        assertEquals(600L, DiceMath.tumbleMillis(4f))
-        assertEquals(1800L, DiceMath.tumbleMillis(14f))
-        assertEquals(3000L, DiceMath.tumbleMillis(40f))
-        assertEquals(600L, DiceMath.tumbleMillis(0f))
+    fun `totals and signs`() {
+        assertNull(DiceMath.total(emptyList(), DicePick.SUM, 3))
+        assertEquals(-6, DiceMath.total(listOf(4), DicePick.SUM, -10))
+        assertEquals("\u22126", DiceMath.formatTotal(-6))
+        assertEquals(listOf("+4", "0", "\u22122"), listOf(4, 0, -2).map(DiceMath::formatModifier))
     }
 
     @Test
-    fun `tumble steps add up, start at fifty and slow down`() {
-        listOf(600L, 601L, 777L, 1460L, 1800L, 3000L, 50L, 120L).forEach { total ->
-            val steps = DiceMath.tumbleSteps(total)
-            assertEquals("total $total: $steps", total, steps.sum())
-            assertEquals(DiceMath.TUMBLE_FIRST_STEP_MILLIS, steps.first())
-            steps.dropLast(1).zipWithNext().forEach { (a, b) -> assertTrue("total $total: $steps", b >= a) }
-            steps.dropLast(1).forEach { assertTrue("total $total: $steps", it <= DiceMath.TUMBLE_MAX_STEP_MILLIS) }
-        }
-    }
-
-    @Test
-    fun `tumble steps never end on a flash`() {
-        listOf(600L, 777L, 1800L, 3000L).forEach { total ->
-            val steps = DiceMath.tumbleSteps(total)
-            assertTrue("total $total: $steps", steps.last() >= steps[steps.lastIndex - 1])
-        }
-        assertEquals(listOf(30L), DiceMath.tumbleSteps(30))
-        assertEquals(emptyList<Long>(), DiceMath.tumbleSteps(0))
-    }
-
-    @Test
-    fun `formats single, several and coin results`() {
-        assertEquals("4", DiceMath.formatTerms(listOf(4)))
-        assertEquals("4 + 2", DiceMath.formatTerms(listOf(4, 2)))
-        assertEquals("4 + 2 + 6", DiceMath.formatTerms(listOf(4, 2, 6)))
-        assertEquals(12, DiceMath.total(listOf(4, 2, 6)))
-    }
-
-    @Test
-    fun `formats intensity in g and tumble seconds`() {
-        assertEquals("1.0", DiceMath.formatIntensityG(9.80665f))
-        assertEquals("0.4", DiceMath.formatIntensityG(4f))
-        assertEquals("1.5", DiceMath.formatSeconds(1460))
-        assertEquals("0.6", DiceMath.formatSeconds(600))
-        assertEquals("3.0", DiceMath.formatSeconds(3000))
+    fun `shaking harder throws harder up to a limit`() {
+        assertEquals(1f, DiceMath.strength(ShakeDetector.SHAKE_ON), 1e-4f)
+        assertEquals(DiceMath.MAX_STRENGTH, DiceMath.strength(80f), 1e-4f)
+        assertTrue(DiceMath.strength(12f) in 1.1f..1.4f)
     }
 }

@@ -67,7 +67,7 @@ private fun toolAliases(id: ToolId): List<String> = when (id) {
     ToolId.RADIO_CLOCK -> listOf(
         "电波表", "授时", "对表", "校时", "BPC", "JJY", "WWVB", "DCF77", "MSF", "radio clock", "time signal",
     )
-    ToolId.DICE -> listOf("色子", "掷骰子", "抛硬币", "随机数", "摇一摇", "dice", "coin flip", "random", "D20")
+    ToolId.DICE -> listOf("色子", "掷骰子", "随机数", "摇一摇", "dice", "random", "D20")
     ToolId.SEXTANT -> listOf("六分仪", "纬度", "北极星", "天文导航", "sextant", "latitude", "Polaris")
     ToolId.GNSS_TIME -> listOf("对时", "校时", "标准时间", "闰秒", "UTC", "atomic clock", "time sync")
     ToolId.DUAL_FREQ -> listOf("双频", "载波相位", "电离层", "TEC", "L5", "carrier phase", "dual frequency")

@@ -19,41 +19,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import dev.toolbox.core.catalog.Category
 import dev.toolbox.ui.color
 import dev.toolbox.ui.components.ControlCard
-import dev.toolbox.ui.components.InstrumentPanel
 import dev.toolbox.ui.components.NumericText
-import dev.toolbox.ui.components.PrimaryActionButton
-import dev.toolbox.ui.components.StatusChip
 import dev.toolbox.ui.components.WordFit
 import dev.toolbox.ui.theme.ToolboxTheme
-
-// 骰子页的小件：本机不支持面板、传感器出错面板、结果历史卡。
-
-/** 本机没有要用的传感器：分类色块里一个状态标签加一句说明，占主读数区的位置。 */
-@Composable
-internal fun MotionUnsupportedPanel(chip: String, text: String) {
-    val typography = ToolboxTheme.typography
-    InstrumentPanel(containerColor = Category.OTHER.color.container, verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        StatusChip(chip)
-        Text(text, style = typography.bodyStrong, color = ToolboxTheme.colors.ink)
-    }
-}
-
-/** 测量中传感器读不到数：一句原因加「重试」，占主读数区的位置。 */
-@Composable
-internal fun MotionSensorFailurePanel(text: String, retryLabel: String, onRetry: () -> Unit) {
-    InstrumentPanel(containerColor = Category.OTHER.color.container, verticalArrangement = Arrangement.spacedBy(18.dp)) {
-        Text(
-            text,
-            style = ToolboxTheme.typography.cardTitle,
-            color = ToolboxTheme.colors.ink,
-            modifier = Modifier.padding(top = 2.dp),
-        )
-        PrimaryActionButton(text = retryLabel, onClick = onRetry, modifier = Modifier.fillMaxWidth())
-    }
-}
 
 /**
  * 历史卡里的一行：左边编号一类的小字，右边结果。左边的标签可以换行，右边的结果总是完整显示。
