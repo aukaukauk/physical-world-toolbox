@@ -10,6 +10,7 @@ import dev.toolbox.core.catalog.ToolCatalog
 import dev.toolbox.core.catalog.ToolId
 import dev.toolbox.core.measure.AngleMath
 import dev.toolbox.core.measure.HeadingMath
+import dev.toolbox.core.settings.AppPreferences
 import dev.toolbox.core.source.HardwareInventory
 import dev.toolbox.core.source.SensorEntry
 import dev.toolbox.feature.datasource.SourceFormat
@@ -41,25 +42,39 @@ enum class HomeTab {
 }
 
 /**
- * 首页三格常用读数，顺序即显示顺序。分类页的深色实时卡也用它。
- * 新稿中间一格是声级计；这里保持照度计 / 水平仪 / 指南针：首页不为一张卡片打开麦克风（产品负责人已同意）。
- * 三个都不需要权限。
+ * 首页的一格能显示的读数。前三个是默认的三格，用户在设置里可以换成别的（[HomeTiles]）。
+ *
+ * 都不需要权限，也不费什么电：首页不为一格读数打开麦克风或定位（产品负责人已同意），所以没有分贝和速度。
+ *
+ * @property tool 点了打开的工具；磁场没有单独的工具，为 null，打开的是磁力计的数据源页。
+ * @property label 这一格的名称。前三个沿用工具名。
  */
-enum class LiveTile(val tool: ToolId) {
-    LIGHT(ToolId.LIGHT_METER),
-    LEVEL(ToolId.LEVEL),
-    COMPASS(ToolId.COMPASS),
+enum class LiveTile(val tool: ToolId?, @StringRes val label: Int) {
+    LIGHT(ToolId.LIGHT_METER, R.string.tool_light_meter),
+    LEVEL(ToolId.LEVEL, R.string.tool_level),
+    COMPASS(ToolId.COMPASS, R.string.tool_compass),
+    G_FORCE(ToolId.G_METER, R.string.home_tile_g_force),
+    PRESSURE(ToolId.ALTITUDE_PRESSURE, R.string.home_tile_pressure),
+    MAGNETIC(null, R.string.home_tile_magnetic),
+    BATTERY_LEVEL(ToolId.BATTERY, R.string.home_tile_battery_level),
+    BATTERY_TEMPERATURE(ToolId.BATTERY, R.string.home_tile_battery_temperature),
     ;
 
     companion object {
-        /**
-         * 本机能显示哪几格。没有对应传感器的格不出现：
-         * 照度计要光线；水平仪要重力（没有时退回加速度计，和水平仪工具一样）；指南针要旋转向量。
-         */
-        fun available(sources: Set<DataSourceId>): List<LiveTile> = buildList {
-            if (DataSourceId.LIGHT in sources) add(LIGHT)
-            if (levelSource(sources) != null) add(LEVEL)
-            if (DataSourceId.ROTATION_VECTOR in sources) add(COMPASS)
+        /** 分类页的深色实时卡用得到的几个。 */
+        val CATEGORY_CARDS = setOf(LIGHT, LEVEL, COMPASS)
+
+        /** 本机能显示哪几种，没有对应传感器的不出现。水平仪没有重力传感器时退回加速度计，和水平仪工具一样。 */
+        fun available(sources: Set<DataSourceId>): List<LiveTile> = entries.filter { tile ->
+            when (tile) {
+                LIGHT -> DataSourceId.LIGHT in sources
+                LEVEL -> levelSource(sources) != null
+                COMPASS -> DataSourceId.ROTATION_VECTOR in sources
+                G_FORCE -> DataSourceId.ACCELEROMETER in sources
+                PRESSURE -> DataSourceId.PRESSURE in sources
+                MAGNETIC -> DataSourceId.MAGNETIC_FIELD in sources
+                BATTERY_LEVEL, BATTERY_TEMPERATURE -> DataSourceId.BATTERY in sources
+            }
         }
 
         /** 水平仪格读哪个传感器。 */
@@ -71,16 +86,40 @@ enum class LiveTile(val tool: ToolId) {
     }
 }
 
+/** 首页三格各显示哪种读数。纯函数，单元测试覆盖。 */
+object HomeTiles {
+    const val COUNT = 3
+
+    /**
+     * 从设置里存的名称（`AppPreferences.homeTiles`）得到要显示的三格：认不出、本机没有、重复的去掉，
+     * 空出来的位置按 [available] 的顺序补上。本机一共不到三种时就显示几种。
+     */
+    fun resolve(saved: List<String>, available: List<LiveTile>): List<LiveTile> {
+        val chosen = saved.mapNotNull { name -> available.firstOrNull { it.name == name } }.distinct().take(COUNT)
+        return chosen + (available - chosen.toSet()).take(COUNT - chosen.size)
+    }
+
+    /** 把第 [slot] 格换成 [tile]。它已经在另一格时两格对调，不会出现两格一样的。 */
+    fun put(tiles: List<LiveTile>, slot: Int, tile: LiveTile): List<LiveTile> {
+        if (slot !in tiles.indices) return tiles
+        val from = tiles.indexOf(tile)
+        return tiles.toMutableList().also {
+            if (from >= 0) it[from] = tiles[slot]
+            it[slot] = tile
+        }
+    }
+}
+
 /** 首页的一个分类色块。副标题「N 个工具」，N 从目录算出来，不写死。 */
 data class CategoryTileUi(val category: Category, val toolCount: Int) {
     companion object {
         /**
-         * @param showUnsupported 本机缺硬件的工具算不算进去（设置里的开关）。不算时个数和点进分类页看到的卡片数一致。
+         * 个数按设置里显示哪些工具来数，和点进分类页看到的卡片数一致。一个工具都不剩的分类不出色块。
          */
-        fun all(catalog: ToolCatalog, hardware: HardwareInventory, showUnsupported: Boolean): List<CategoryTileUi> =
-            Category.entries.map { category ->
-                CategoryTileUi(category, catalog.inCategory(category).count { showUnsupported || hardware.supports(it) })
-            }
+        fun all(catalog: ToolCatalog, hardware: HardwareInventory, preferences: AppPreferences = AppPreferences()): List<CategoryTileUi> =
+            Category.entries
+                .map { category -> CategoryTileUi(category, catalog.inCategory(category).count { preferences.shows(it, hardware) }) }
+                .filter { it.toolCount > 0 }
     }
 }
 
@@ -90,10 +129,10 @@ data class CategoryTileUi(val category: Category, val toolCount: Int) {
  */
 data class CategoryRowUi(val tiles: List<CategoryTileUi>, val wide: Boolean) {
     companion object {
-        /** 设备本体单独一行横跨两列放在最后，其余按枚举顺序两个一行，所以倒数第二个分类落在网格右下角。 */
+        /** 设备本体单独一行横跨两列放在最后，其余按枚举顺序两个一行。有分类整个隐藏掉、剩下单个时，落单的那块也横跨两列。 */
         fun of(tiles: List<CategoryTileUi>): List<CategoryRowUi> {
             val (wide, normal) = tiles.partition { it.category == Category.DEVICE }
-            return normal.chunked(2).map { CategoryRowUi(it, wide = false) } +
+            return normal.chunked(2).map { CategoryRowUi(it, wide = it.size == 1) } +
                 wide.map { CategoryRowUi(listOf(it), wide = true) }
         }
     }
@@ -206,12 +245,11 @@ data class HomeUiState(
  * 首页的实时读数，每帧最多更新一次。和 [HomeUiState] 分开，读数变化时只有用到它的几小块重组。
  * 值为 null 表示还没有读数。迷你曲线不靠它的更新节奏，由页面按固定时间从这里取值。
  *
+ * @property tiles 「工具」页签三格常用读数，还没有读数的不在里面。
  * @property sources 「数据源」页签上半部分每个数据源的主读数（麦克风是 dBFS）。
  */
 data class HomeLive(
-    val lux: Float? = null,
-    val tiltDegrees: Float? = null,
-    val headingDegrees: Float? = null,
+    val tiles: Map<LiveTile, Float> = emptyMap(),
     val sources: Map<DataSourceId, Float> = emptyMap(),
 )
 
@@ -237,6 +275,24 @@ object HomeFormat {
         LiveTile.LIGHT -> lux(value)
         LiveTile.LEVEL -> tilt(value)
         LiveTile.COMPASS -> heading(value)
+        LiveTile.G_FORCE -> SourceFormat.number(value, 2)
+        LiveTile.PRESSURE, LiveTile.MAGNETIC, LiveTile.BATTERY_LEVEL -> SourceFormat.number(value, 0)
+        LiveTile.BATTERY_TEMPERATURE -> SourceFormat.number(value, 1)
+    }
+
+    /**
+     * 数字下面那一行：单位，或者（水平仪、指南针）这个角度是什么。指南针有读数 [value] 时写方位「西南」。
+     */
+    @StringRes
+    fun liveCaption(tile: LiveTile, value: Float?): Int = when (tile) {
+        LiveTile.LIGHT -> R.string.unit_lux
+        LiveTile.LEVEL -> R.string.home_tile_level_caption
+        LiveTile.COMPASS -> if (value != null) compassPoint(value) else R.string.home_tile_compass_caption
+        LiveTile.G_FORCE -> R.string.home_tile_g_force_unit
+        LiveTile.PRESSURE -> R.string.unit_hpa
+        LiveTile.MAGNETIC -> R.string.unit_micro_tesla
+        LiveTile.BATTERY_LEVEL -> R.string.unit_percent
+        LiveTile.BATTERY_TEMPERATURE -> R.string.unit_celsius
     }
 
     /**

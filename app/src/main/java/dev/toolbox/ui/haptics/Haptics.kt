@@ -11,6 +11,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.hapticfeedback.HapticFeedback
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -56,9 +57,8 @@ val HapticKind.platformType: HapticFeedbackType
  * 预览里什么都不做。
  */
 @Composable
-fun rememberToolboxHaptics(): ToolboxHaptics {
+fun rememberToolboxHaptics(feedback: HapticFeedback = LocalHapticFeedback.current): ToolboxHaptics {
     if (LocalInspectionMode.current) return remember { ToolboxHaptics.silent() }
-    val feedback = LocalHapticFeedback.current
     val context = LocalContext.current
     val debug = remember(context) { context.applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE != 0 }
     return remember(feedback, debug) {

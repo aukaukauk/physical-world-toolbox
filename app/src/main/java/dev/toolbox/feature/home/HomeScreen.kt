@@ -111,7 +111,7 @@ import kotlinx.coroutines.delay
 fun HomeRoute(nav: AppNavigator) {
     // 页签要在进程被回收后恢复，所以要 SavedStateHandle
     val vm = appViewModelWithSavedState { container, saved ->
-        HomeViewModel(container.catalog, container.sources, container.settings.showUnsupported, saved)
+        HomeViewModel(container.catalog, container.sources, container.settings.preferences, saved)
     }
     val state by vm.state.collectAsStateWithLifecycle()
     val live = vm.live.collectAsStateWithLifecycle()
@@ -140,8 +140,8 @@ fun HomeRoute(nav: AppNavigator) {
         onCategory = nav::openCategory,
         onSource = nav::openDataSource,
         onSearch = nav::openSearch,
-        // 设置页还没做：齿轮先占好位置，点了没有反应
-        onSettings = {},
+        onSettings = nav::openSettings,
+        onEditTile = nav::openHomeTiles,
         records = records,
         onRecord = nav::openRecord,
     )
@@ -154,6 +154,7 @@ fun HomeRoute(nav: AppNavigator) {
  * 整页是一个懒加载列表：「数据源」页签下的全部传感器在真机上可能有五六十项。
  *
  * @param live 实时读数。传函数而不是值：只有显示读数的那几小块在读数变化时重组，标题、色块、列表不动。
+ * @param onEditTile 长按第几格常用读数：去设置里换这一格。
  * @param records 「记录」页签的内容（feature/records 的 [recordsTab]）。
  * @param onRecord 点了一条记录：打开详情页。
  */
@@ -167,6 +168,7 @@ fun HomeScreen(
     onSource: (SourceKey) -> Unit,
     onSearch: () -> Unit,
     onSettings: () -> Unit = {},
+    onEditTile: (slot: Int) -> Unit = {},
     records: RecordsTabState = RecordsTabState.Loading,
     onRecord: (String) -> Unit = {},
 ) {
@@ -255,7 +257,7 @@ fun HomeScreen(
                 if (shown == HomeTab.TOOLS) {
                     // 整页是一项：标题、搜索入口的位置和别的页签一样，色块的高度要看前面几块占了多少才能定
                     item(key = "tools") {
-                        ToolsPage(state, live, onTool, onCategory, onSearch, onSettings, fitHeight, TabMotion(headerMotion, bodyMotion))
+                        ToolsPage(state, live, onTool, onSource, onEditTile, onCategory, onSearch, onSettings, fitHeight, TabMotion(headerMotion, bodyMotion))
                     }
                 } else {
                     item(key = "title") {
@@ -362,6 +364,8 @@ private fun ToolsPage(
     state: HomeUiState,
     live: () -> HomeLive,
     onTool: (ToolId) -> Unit,
+    onSource: (SourceKey) -> Unit,
+    onEditTile: (slot: Int) -> Unit,
     onCategory: (Category) -> Unit,
     onSearch: () -> Unit,
     onSettings: () -> Unit,
@@ -375,7 +379,7 @@ private fun ToolsPage(
             TitleRow(stringResource(R.string.home_title), onSearch = null, onSettings = onSettings, modifier = headerMotion)
             SearchBar(onSearch, headerMotion.padding(top = ToolboxDimens.HomeSectionGap))
             if (state.liveTiles.isNotEmpty()) {
-                LiveTiles(state.liveTiles, live, onTool, bodyMotion.padding(top = ToolboxDimens.HomeSectionGap))
+                LiveTiles(state.liveTiles, live, onTool, onSource, onEditTile, bodyMotion.padding(top = ToolboxDimens.HomeSectionGap))
             }
             // 色块放在最后一个：下面的排法按这个顺序找它
             CategoryGrid(state.categories, onCategory, bodyMotion.padding(top = ToolboxDimens.HomeSectionGap))
@@ -400,43 +404,34 @@ private fun ToolsPage(
 /** 切换页签时的过渡：[header] 给标题和搜索入口，[body] 给正文。 */
 private class TabMotion(val header: Modifier, val body: Modifier)
 
-/** 三格常用读数。只有这里读 [live]，读数变化时只重组这一排。 */
+/** 三格常用读数。只有这里读 [live]，读数变化时只重组这一排。点一下打开对应的工具，长按去换读数。 */
 @Composable
-private fun LiveTiles(tiles: List<LiveTile>, live: () -> HomeLive, onTool: (ToolId) -> Unit, modifier: Modifier = Modifier) {
-    val values = live()
+private fun LiveTiles(
+    tiles: List<LiveTile>,
+    live: () -> HomeLive,
+    onTool: (ToolId) -> Unit,
+    onSource: (SourceKey) -> Unit,
+    onEdit: (slot: Int) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val values = live().tiles
     val missing = stringResource(R.string.value_missing)
+    val editLabel = stringResource(R.string.home_tile_edit)
     ReadingCardRow(modifier) {
-        tiles.forEach { tile ->
-            val label = stringResource(ToolCatalog[tile.tool].name)
-            val onClick = { onTool(tile.tool) }
-            val sharedKey = Routes.tool(tile.tool)
-            when (tile) {
-                LiveTile.LIGHT -> ReadingCard(
-                    label = label,
-                    value = values.lux?.let { HomeFormat.liveNumber(tile, it) } ?: missing,
-                    caption = stringResource(R.string.unit_lux),
-                    onClick = onClick,
-                    sharedKey = sharedKey,
-                )
-                LiveTile.LEVEL -> ReadingCard(
-                    label = label,
-                    value = values.tiltDegrees?.let { HomeFormat.liveNumber(tile, it) } ?: missing,
-                    caption = stringResource(R.string.home_tile_level_caption),
-                    onClick = onClick,
-                    sharedKey = sharedKey,
-                )
-                LiveTile.COMPASS -> {
-                    val heading = values.headingDegrees
-                    ReadingCard(
-                        label = label,
-                        value = heading?.let { HomeFormat.liveNumber(tile, it) } ?: missing,
-                        caption = heading?.let { stringResource(HomeFormat.compassPoint(it)) }
-                            ?: stringResource(R.string.home_tile_compass_caption),
-                        onClick = onClick,
-                        sharedKey = sharedKey,
-                    )
-                }
-            }
+        tiles.forEachIndexed { i, tile ->
+            val value = values[tile]
+            val tool = tile.tool
+            // 电量和电池温度打开的是同一个工具：两格都在时只有前一格参加展开转场，同一页里不能有两个一样的键
+            val shared = tool != null && tiles.indexOfFirst { it.tool == tool } == i
+            ReadingCard(
+                label = stringResource(tile.label),
+                value = value?.let { HomeFormat.liveNumber(tile, it) } ?: missing,
+                caption = stringResource(HomeFormat.liveCaption(tile, value)),
+                onClick = { if (tool != null) onTool(tool) else onSource(SourceKey.Builtin(DataSourceId.MAGNETIC_FIELD)) },
+                onLongClick = { onEdit(i) },
+                onLongClickLabel = editLabel,
+                sharedKey = if (shared) Routes.tool(tool) else null,
+            )
         }
     }
 }
@@ -698,7 +693,7 @@ private fun HomeToolsPreview() {
     ToolboxTheme(reducedMotion = true) {
         HomeScreen(
             state = previewState(HomeTab.TOOLS),
-            live = { HomeLive(lux = 318f, tiltDegrees = 0.6f, headingDegrees = 247f) },
+            live = { HomeLive(tiles = mapOf(LiveTile.LIGHT to 318f, LiveTile.LEVEL to 0.6f, LiveTile.COMPASS to 247f)) },
             onSelectTab = {}, onTool = {}, onCategory = {}, onSource = {}, onSearch = {},
         )
     }
@@ -711,7 +706,7 @@ private fun HomeToolsShortPreview() {
     ToolboxTheme(reducedMotion = true) {
         HomeScreen(
             state = previewState(HomeTab.TOOLS),
-            live = { HomeLive(lux = 318f, tiltDegrees = 0.6f, headingDegrees = 247f) },
+            live = { HomeLive(tiles = mapOf(LiveTile.LIGHT to 318f, LiveTile.LEVEL to 0.6f, LiveTile.COMPASS to 247f)) },
             onSelectTab = {}, onTool = {}, onCategory = {}, onSource = {}, onSearch = {},
         )
     }
@@ -724,7 +719,7 @@ private fun HomeToolsTallPreview() {
     ToolboxTheme(reducedMotion = true) {
         HomeScreen(
             state = previewState(HomeTab.TOOLS),
-            live = { HomeLive(lux = 318f, tiltDegrees = 0.6f, headingDegrees = 247f) },
+            live = { HomeLive(tiles = mapOf(LiveTile.LIGHT to 318f, LiveTile.LEVEL to 0.6f, LiveTile.COMPASS to 247f)) },
             onSelectTab = {}, onTool = {}, onCategory = {}, onSource = {}, onSearch = {},
         )
     }
@@ -774,7 +769,7 @@ private fun HomeLargeFontPreview() {
         var tab by remember { mutableStateOf(HomeTab.TOOLS) }
         HomeScreen(
             state = previewState(tab),
-            live = { HomeLive(lux = 12_345f, tiltDegrees = 12.3f, headingDegrees = 359.6f) },
+            live = { HomeLive(tiles = mapOf(LiveTile.LIGHT to 12_345f, LiveTile.LEVEL to 12.3f, LiveTile.COMPASS to 359.6f)) },
             onSelectTab = { tab = it }, onTool = {}, onCategory = {}, onSource = {}, onSearch = {},
         )
     }
@@ -796,8 +791,8 @@ private fun previewState(tab: HomeTab): HomeUiState {
     val rows = HomeSourceRow.of(inventory.homeSources, inventory.vendorSensorCount)
     return HomeUiState(
         tab = tab,
-        liveTiles = LiveTile.entries,
-        categories = CategoryTileUi.all(ToolCatalog, HardwareInventory.EVERYTHING, showUnsupported = false),
+        liveTiles = HomeTiles.resolve(emptyList(), LiveTile.entries),
+        categories = CategoryTileUi.all(ToolCatalog, HardwareInventory.EVERYTHING),
         sourceRows = rows,
         sensors = SensorListUi.of(inventory, rows),
     )

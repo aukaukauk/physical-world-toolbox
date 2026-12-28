@@ -6,6 +6,7 @@ import dev.toolbox.core.catalog.DataSourceId
 import dev.toolbox.core.catalog.Hardware
 import dev.toolbox.core.catalog.ToolCatalog
 import dev.toolbox.core.catalog.ToolId
+import dev.toolbox.core.settings.AppPreferences
 import dev.toolbox.core.source.HardwareInventory
 import dev.toolbox.feature.home.LiveTile
 import org.junit.Assert.assertEquals
@@ -23,7 +24,7 @@ class CategoryModelTest {
         hardware: HardwareInventory = everything,
         liveTiles: List<LiveTile> = LiveTile.entries,
         showUnsupported: Boolean = true,
-    ) = buildCategoryUiState(category, ToolCatalog, hardware, liveTiles, showUnsupported)
+    ) = buildCategoryUiState(category, ToolCatalog, hardware, liveTiles, AppPreferences(showUnsupported = showUnsupported))
 
     private fun cards(category: Category, hardware: HardwareInventory = everything) =
         state(category, hardware).sections.flatMap { it.cards }.associateBy { it.tool.id }
@@ -56,6 +57,19 @@ class CategoryModelTest {
         assertEquals(all.sections.size - 1, hidden.sections.size)
         assertTrue(hidden.sections.all { it.cards.isNotEmpty() })
         assertEquals(all.header.total - 1, hidden.header.total)
+    }
+
+    @Test
+    fun `tools the user turned off are left out even when unsupported ones show`() {
+        val off = AppPreferences(showUnsupported = true, hiddenTools = setOf(ToolId.LEVEL, ToolId.PEDOMETER))
+        val all = state(Category.MOTION)
+        val some = buildCategoryUiState(Category.MOTION, ToolCatalog, everything, LiveTile.entries, off)
+        assertEquals(
+            all.sections.flatMap { it.cards }.map { it.tool.id } - setOf(ToolId.LEVEL, ToolId.PEDOMETER),
+            some.sections.flatMap { it.cards }.map { it.tool.id },
+        )
+        // 实时卡只给照度计、水平仪、指南针：水平仪关掉以后不轮到 G 值仪表
+        assertNull(some.liveTile)
     }
 
     @Test
@@ -175,7 +189,7 @@ class CategoryModelTest {
         }
         // 每个实时卡对应的工具都在这个分类里
         Category.entries.forEach { c ->
-            state(c).liveTile?.let { tile -> assertEquals(c, ToolCatalog[tile.tool].category) }
+            state(c).liveTile?.let { tile -> assertEquals(c, ToolCatalog[tile.tool!!].category) }
         }
     }
 

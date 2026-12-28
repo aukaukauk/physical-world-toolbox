@@ -124,13 +124,4 @@ class CheckupModelTest {
         vm.finish()
         assertTrue(settings.onboarded)
     }
-
-    @Test
-    fun `the tool page switches whether unsupported tools show`() {
-        val settings = MemoryAppSettings()
-        val vm = CheckupViewModel(ToolCatalog, HardwareInventory.EVERYTHING, settings)
-        assertFalse(vm.showUnsupported.value)
-        vm.setShowUnsupported(true)
-        assertTrue(settings.showUnsupported.value)
-    }
 }

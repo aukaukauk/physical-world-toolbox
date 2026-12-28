@@ -8,6 +8,7 @@ import dev.toolbox.core.catalog.ToolCatalog
 import dev.toolbox.core.catalog.ToolId
 import dev.toolbox.core.search.SearchEntry
 import dev.toolbox.core.search.SearchIndex
+import dev.toolbox.core.settings.AppPreferences
 import dev.toolbox.core.source.HardwareInventory
 import dev.toolbox.feature.category.ToolCardStatus
 import dev.toolbox.feature.category.ToolCardUi
@@ -169,12 +170,15 @@ data class SearchExample(@StringRes val query: Int, @StringRes val kind: Int) {
 /**
  * 建好的索引加上每个条目的跳转目标和状态。构建有成本（拼音表、每个条目的读音），放在后台线程建一次、反复查。
  */
-class SearchCatalog(entries: List<SearchEntry>, hardware: HardwareInventory, showUnsupported: Boolean = false) {
-    // 本机缺硬件的工具和数据源默认搜不到（和分类页一致），设置里打开以后才进索引
+class SearchCatalog(entries: List<SearchEntry>, hardware: HardwareInventory, preferences: AppPreferences = AppPreferences()) {
+    // 和分类页一致：用户关掉的工具搜不到；本机缺硬件的工具和数据源默认搜不到，设置里打开以后才进索引
     private val targets: Map<String, Pair<SearchTarget, SearchResultStatus>> =
         entries.mapNotNull { entry ->
             SearchTarget.parse(entry.id)?.let { entry.id to (it to SearchResultStatus.of(it, hardware)) }
-        }.filter { (_, target) -> showUnsupported || !target.second.missingHardware }.toMap()
+        }.filter { (_, target) ->
+            val hidden = (target.first as? SearchTarget.Tool)?.id in preferences.hiddenTools
+            !hidden && (preferences.showUnsupported || !target.second.missingHardware)
+        }.toMap()
 
     // 认不出 id 的条目不进索引
     private val known = entries.filter { it.id in targets }

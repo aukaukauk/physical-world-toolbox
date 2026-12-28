@@ -5,6 +5,7 @@ import dev.toolbox.core.catalog.DataSourceId
 import dev.toolbox.core.catalog.Hardware
 import dev.toolbox.core.catalog.ToolId
 import dev.toolbox.core.search.SearchEntry
+import dev.toolbox.core.settings.AppPreferences
 import dev.toolbox.core.source.HardwareInventory
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -46,7 +47,7 @@ class SearchViewModelTest {
         source: () -> List<SearchEntry> = { entries },
         showUnsupported: Boolean = false,
     ): SearchViewModel {
-        val vm = SearchViewModel(source, hardware, saved, showUnsupported, compute = dispatcher)
+        val vm = SearchViewModel(source, hardware, saved, AppPreferences(showUnsupported = showUnsupported), compute = dispatcher)
         backgroundScope.launch(dispatcher) { vm.state.collect {} }
         return vm
     }

@@ -8,6 +8,7 @@ import dev.toolbox.core.catalog.Hardware
 import dev.toolbox.core.catalog.SourceKey
 import dev.toolbox.core.catalog.ToolCatalog
 import dev.toolbox.core.measure.TiltMath
+import dev.toolbox.core.settings.AppPreferences
 import dev.toolbox.core.source.HardwareInventory
 import dev.toolbox.core.source.RawSensor
 import dev.toolbox.core.source.ReportingMode
@@ -52,7 +53,7 @@ class HomeModelTest {
 
     @Test
     fun `category tiles come from the catalog`() {
-        val tiles = CategoryTileUi.all(ToolCatalog, HardwareInventory.EVERYTHING, showUnsupported = false)
+        val tiles = CategoryTileUi.all(ToolCatalog, HardwareInventory.EVERYTHING)
         assertEquals(Category.entries, tiles.map { it.category })
         assertEquals(listOf(11, 9, 7, 7, 9, 5, 6), tiles.map { it.toolCount })
     }
@@ -61,13 +62,13 @@ class HomeModelTest {
     fun `category tiles leave out tools without their hardware unless shown`() {
         val noIr = HardwareInventory(HardwareInventory.EVERYTHING.present - Hardware.CONSUMER_IR)
         // 红外发射、红外快门
-        assertEquals(9, CategoryTileUi.all(ToolCatalog, noIr, showUnsupported = false).first().toolCount)
-        assertEquals(11, CategoryTileUi.all(ToolCatalog, noIr, showUnsupported = true).first().toolCount)
+        assertEquals(9, CategoryTileUi.all(ToolCatalog, noIr).first().toolCount)
+        assertEquals(11, CategoryTileUi.all(ToolCatalog, noIr, AppPreferences(showUnsupported = true)).first().toolCount)
     }
 
     @Test
     fun `category grid puts other tools bottom right and device across both columns`() {
-        val rows = CategoryRowUi.of(CategoryTileUi.all(ToolCatalog, HardwareInventory.EVERYTHING, showUnsupported = false))
+        val rows = CategoryRowUi.of(CategoryTileUi.all(ToolCatalog, HardwareInventory.EVERYTHING))
         assertEquals(
             listOf(
                 listOf(Category.LIGHT_COLOR, Category.SOUND),
@@ -81,12 +82,54 @@ class HomeModelTest {
     }
 
     @Test
+    fun `a category without tools loses its tile and a leftover tile goes wide`() {
+        val motion = ToolCatalog.inCategory(Category.MOTION).map { it.id }.toSet()
+        val tiles = CategoryTileUi.all(ToolCatalog, HardwareInventory.EVERYTHING, AppPreferences(hiddenTools = motion))
+        assertEquals(Category.entries - Category.MOTION, tiles.map { it.category })
+        val rows = CategoryRowUi.of(tiles)
+        assertEquals(listOf(false, false, true, true), rows.map { it.wide })
+        assertEquals(listOf(Category.OTHER), rows[2].tiles.map { it.category })
+    }
+
+    @Test
+    fun `home tiles keep the saved choice and fill the gaps`() {
+        val all = LiveTile.entries
+        val default = listOf(LiveTile.LIGHT, LiveTile.LEVEL, LiveTile.COMPASS)
+        assertEquals(default, HomeTiles.resolve(emptyList(), all))
+        assertEquals(
+            listOf(LiveTile.PRESSURE, LiveTile.LEVEL, LiveTile.BATTERY_LEVEL),
+            HomeTiles.resolve(listOf("PRESSURE", "LEVEL", "BATTERY_LEVEL"), all),
+        )
+        // 认不出的、重复的去掉，空位按顺序补，不和选过的重复
+        assertEquals(
+            listOf(LiveTile.LEVEL, LiveTile.LIGHT, LiveTile.COMPASS),
+            HomeTiles.resolve(listOf("NOPE", "LEVEL", "LEVEL"), all),
+        )
+        // 本机没有光线传感器和气压计
+        val fewer = all - LiveTile.LIGHT - LiveTile.PRESSURE
+        assertEquals(
+            listOf(LiveTile.LEVEL, LiveTile.COMPASS, LiveTile.G_FORCE),
+            HomeTiles.resolve(listOf("PRESSURE"), fewer),
+        )
+        assertEquals(listOf(LiveTile.BATTERY_LEVEL), HomeTiles.resolve(emptyList(), listOf(LiveTile.BATTERY_LEVEL)))
+    }
+
+    @Test
+    fun `choosing a reading that is already shown swaps the two`() {
+        val tiles = listOf(LiveTile.LIGHT, LiveTile.LEVEL, LiveTile.COMPASS)
+        assertEquals(listOf(LiveTile.LIGHT, LiveTile.PRESSURE, LiveTile.COMPASS), HomeTiles.put(tiles, 1, LiveTile.PRESSURE))
+        assertEquals(listOf(LiveTile.COMPASS, LiveTile.LEVEL, LiveTile.LIGHT), HomeTiles.put(tiles, 0, LiveTile.COMPASS))
+        assertEquals(tiles, HomeTiles.put(tiles, 1, LiveTile.LEVEL))
+        assertEquals(tiles, HomeTiles.put(tiles, 3, LiveTile.PRESSURE))
+    }
+
+    @Test
     fun `live tiles need their sensors`() {
-        val all = DataSourceId.dataLayer.toSet()
+        val all = DataSourceId.entries.toSet()
         assertEquals(LiveTile.entries, LiveTile.available(all))
         assertEquals(emptyList<LiveTile>(), LiveTile.available(setOf(DataSourceId.MICROPHONE)))
         assertEquals(
-            listOf(LiveTile.LEVEL),
+            listOf(LiveTile.LEVEL, LiveTile.G_FORCE),
             LiveTile.available(setOf(DataSourceId.ACCELEROMETER)),
         )
         assertEquals(DataSourceId.GRAVITY, LiveTile.levelSource(all))
@@ -101,7 +144,7 @@ class HomeModelTest {
     @Test
     fun `live tiles never need a permission`() {
         // 首页不为一张卡片申请权限：三格对应的工具都不需要权限
-        LiveTile.entries.forEach { assertTrue(ToolCatalog[it.tool].permissions.isEmpty()) }
+        LiveTile.entries.mapNotNull { it.tool }.forEach { assertTrue(ToolCatalog[it].permissions.isEmpty()) }
     }
 
     @Test
@@ -123,6 +166,11 @@ class HomeModelTest {
         assertEquals("318", HomeFormat.liveNumber(LiveTile.LIGHT, 318.4f))
         assertEquals("0.6°", HomeFormat.liveNumber(LiveTile.LEVEL, -0.61f))
         assertEquals("247°", HomeFormat.liveNumber(LiveTile.COMPASS, 247.2f))
+        assertEquals("1.00", HomeFormat.liveNumber(LiveTile.G_FORCE, 1.001f))
+        assertEquals("1013", HomeFormat.liveNumber(LiveTile.PRESSURE, 1013.2f))
+        assertEquals("46", HomeFormat.liveNumber(LiveTile.MAGNETIC, 46.3f))
+        assertEquals("82", HomeFormat.liveNumber(LiveTile.BATTERY_LEVEL, 82f))
+        assertEquals("31.5", HomeFormat.liveNumber(LiveTile.BATTERY_TEMPERATURE, 31.5f))
     }
 
     @Test

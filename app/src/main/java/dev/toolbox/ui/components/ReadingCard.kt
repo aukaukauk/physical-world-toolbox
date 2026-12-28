@@ -71,6 +71,7 @@ enum class ReadingCardSize {
  * @param valueKind 读数是哪一种内容（没有、数字、一句话）。换了种类时旧的淡出、新的淡入（[rememberValueSwap]），
  *   同一种里数字跳动不过渡。文字状态（「良好」「已锁定」）传 [value] 自己，换一句就过渡一次。
  *   为 null 时只分有没有读数：[value] 是「—」时先空着，来了读数淡入，等久了还没有才写「—」（[rememberReadingSwap]）。
+ * @param onLongClick 可点时还能长按做什么，[onLongClickLabel] 是读屏念的说明。
  * @param sharedKey 可点时点开的页面的路由：页面从这张卡展开、关闭时收回来（[sharedCard]）。
  */
 @Composable
@@ -85,6 +86,8 @@ fun ReadingCard(
     onClickLabel: String? = null,
     sharedKey: String? = null,
     valueKind: Any? = null,
+    onLongClick: (() -> Unit)? = null,
+    onLongClickLabel: String? = null,
 ) {
     val colors = ToolboxTheme.colors
     val typography = ToolboxTheme.typography
@@ -115,7 +118,7 @@ fun ReadingCard(
     Column(
         modifier = (if (metrics != null) Modifier.layoutId(metrics) else Modifier)
             .then(modifier)
-            .then(if (onClick != null) Modifier.sharedCard(sharedKey, ToolboxTheme.shapes.card).pressable(onClickLabel = onClickLabel, onClick = onClick) else Modifier)
+            .then(if (onClick != null) Modifier.sharedCard(sharedKey, ToolboxTheme.shapes.card).pressable(onClickLabel = onClickLabel, onLongClickLabel = onLongClickLabel, onLongClick = onLongClick, onClick = onClick) else Modifier)
             .clip(ToolboxTheme.shapes.card)
             .background(container)
             .padding(horizontal = 14.dp, vertical = 12.dp),

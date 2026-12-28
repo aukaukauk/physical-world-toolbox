@@ -30,7 +30,7 @@ class AppContainer(app: Application, foregroundTracker: ForegroundTracker) {
     /** 启动时检测到的硬件，之后不变。 */
     val hardware: HardwareInventory = HardwareProbe(app).probe()
 
-    /** 应用设置：首次启动的体检做过没有、缺硬件的工具显示不显示。 */
+    /** 应用设置：首次启动的体检做过没有，加上设置页里的选项。 */
     val settings: AppSettings = PreferencesAppSettings(app)
 
     /** 全部数据源。 */

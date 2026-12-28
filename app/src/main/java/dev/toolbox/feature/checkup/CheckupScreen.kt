@@ -41,11 +41,9 @@ import dev.toolbox.core.catalog.ToolCatalog
 import dev.toolbox.core.nav.AppNavigator
 import dev.toolbox.core.source.HardwareInventory
 import dev.toolbox.ui.color
-import dev.toolbox.ui.components.ControlCard
 import dev.toolbox.ui.components.HeroReading
 import dev.toolbox.ui.components.InstrumentPanel
 import dev.toolbox.ui.components.NumericText
-import dev.toolbox.ui.components.OptionGroup
 import dev.toolbox.ui.components.PanelSwap
 import dev.toolbox.ui.components.PrimaryActionButton
 import dev.toolbox.ui.components.SectionTitle
@@ -60,12 +58,11 @@ import dev.toolbox.ui.theme.headingLineBreak
 @Composable
 fun CheckupRoute(nav: AppNavigator) {
     val vm = appViewModel { CheckupViewModel(it.catalog, it.hardware, it.settings) }
-    val show by vm.showUnsupported.collectAsStateWithLifecycle()
+    val preferences by vm.preferences.collectAsStateWithLifecycle()
     CheckupScreen(
         report = vm.report,
-        showUnsupported = show,
+        showUnsupported = preferences.showUnsupported,
         onBack = nav::back,
-        onShowUnsupported = vm::setShowUnsupported,
     )
 }
 
@@ -86,14 +83,13 @@ fun OnboardingRoute(onDone: () -> Unit) {
 
 /**
  * 硬件体检页：本机可用多少个工具、缺哪些硬件（各自挡住哪些工具）、有哪些硬件。
- * 最下面一张卡切换缺硬件的工具显示不显示；设置页做出来以后这个开关搬过去。
+ * 缺硬件的工具显示不显示在设置里改，这里只说现在是哪一种。
  */
 @Composable
 fun CheckupScreen(
     report: CheckupReport,
     showUnsupported: Boolean,
     onBack: () -> Unit,
-    onShowUnsupported: (Boolean) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     ToolScaffold(
@@ -103,18 +99,6 @@ fun CheckupScreen(
         modifier = modifier,
     ) {
         CheckupReportBody(report, showUnsupported)
-        if (report.unsupported.isNotEmpty()) {
-            ControlCard(title = stringResource(R.string.checkup_visibility_label)) {
-                OptionGroup(
-                    labels = listOf(
-                        stringResource(R.string.checkup_visibility_hide),
-                        stringResource(R.string.checkup_visibility_show),
-                    ),
-                    selectedIndex = if (showUnsupported) 1 else 0,
-                    onSelect = { onShowUnsupported(it == 1) },
-                )
-            }
-        }
     }
 }
 
@@ -414,7 +398,7 @@ private fun OnboardingReportNarrowPreview() {
 @Composable
 private fun CheckupScreenPreview() {
     ToolboxTheme(reducedMotion = true) {
-        CheckupScreen(previewReport(), showUnsupported = false, onBack = {}, onShowUnsupported = {})
+        CheckupScreen(previewReport(), showUnsupported = false, onBack = {})
     }
 }
 
@@ -426,7 +410,6 @@ private fun CheckupScreenAllPreview() {
             previewReport(HardwareInventory.EVERYTHING.present),
             showUnsupported = false,
             onBack = {},
-            onShowUnsupported = {},
         )
     }
 }
