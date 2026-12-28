@@ -14,7 +14,7 @@ val screenshots = providers.gradleProperty("screenshots")
 val screenshotsEnabled = screenshots.isPresent
 
 android {
-    // 包名是临时的，产品名定了再改
+    // 只是代码里的包名；正式版装到手机上的包名见下面的 androidComponents
     namespace = "dev.toolbox"
     // 只影响编译时能用哪些 API；当前的 AndroidX 要求至少 37.1
     compileSdk {
@@ -26,7 +26,7 @@ android {
         minSdk = 29
         targetSdk = 36
         versionCode = 1
-        versionName = "0.0.1"
+        versionName = "0.9.0"
         // 应用内掉帧记录（core/perf/JankTracking），只在 profile 包里打开；别的包里是常量 false，R8 把整段去掉
         buildConfigField("boolean", "JANK_STATS", "false")
     }
@@ -97,6 +97,12 @@ if (screenshotsEnabled) {
         outputs.upToDateWhen { false }
         outputs.cacheIf { false }
     }
+}
+
+// 正式版的包名，发布以后不能再改：改了系统会当成另一个应用，已经装了的人收不到更新。
+// 其余构建类型仍用 dev.toolbox，测试包和正式版可以同时装在一台手机上
+androidComponents {
+    onVariants(selector().withBuildType("release")) { it.applicationId.set("com.aukaukauk.toolbox") }
 }
 
 baselineProfile {
