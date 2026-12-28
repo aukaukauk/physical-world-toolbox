@@ -68,6 +68,8 @@ class ToolboxColors internal constructor(
     val onViewfinder: Color,
     /** 深色块（[inkFill]）上的进度条底轨（track 的深色版本）。只用于图形。 */
     val trackOnInk: Color,
+    /** 关着的开关的底色。只用于图形；开没开还能从圆钮的位置看出来。 */
+    val switchOff: Color,
 )
 
 /**
@@ -137,6 +139,40 @@ internal val DefaultColors = ToolboxColors(
     viewfinder = Color(0xFF35394D),
     onViewfinder = Color(0xFFAEB0BE),
     trackOnInk = Color(0xFF68769B),
+    switchOff = Color(0xFFE5E3DD),
+)
+
+/**
+ * 高对比度的那一套，设置里打开后用。色相不变，只拉开明暗：次要文字到 7:1 以上，刻度、参考线、关着的开关到 3:1 以上。
+ * 主文字本来就有 12:1，分类色块和它上面的文字也都在 7:1 以上，不动。
+ */
+internal val HighContrastColors = ToolboxColors(
+    background = DefaultColors.background,
+    card = DefaultColors.card,
+    ink = Ink,
+    inkFill = Color(0xFF2F3D66),
+    inkSecondary = Color(0xFF35374C),
+    onInk = Color(0xFFFFFFFF),
+    onInkSecondary = Color(0xFFF3F4FA),
+    track = Color(0xFFD6D3CB),
+    alert = Color(0xFFA32A2A),
+    onAlert = Color(0xFFFFFFFF),
+    // 没亮的段还要和点亮的（ink）分得开，不加到 3:1
+    meterOff = Ink.copy(alpha = 0.36f),
+    guide = Ink.copy(alpha = 0.62f),
+    scaleTrack = Ink.copy(alpha = 0.62f),
+    barInactive = Color(0xFF8A867D),
+    dimBackground = DefaultColors.dimBackground,
+    dimReading = Color(0xFFE0B83A),
+    dimHint = Color(0xFFB4B8C0),
+    seriesX = Color(0xFFA8360A),
+    seriesY = Color(0xFF1557AC),
+    seriesZ = Color(0xFF0F6430),
+    referenceBand = Color(0xFF77736A),
+    viewfinder = DefaultColors.viewfinder,
+    onViewfinder = Color(0xFFD9DAE3),
+    trackOnInk = Color(0xFF8F9BBD),
+    switchOff = Color(0xFF8A867D),
 )
 
 /*

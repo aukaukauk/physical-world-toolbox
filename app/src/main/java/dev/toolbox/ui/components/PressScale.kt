@@ -3,6 +3,7 @@ package dev.toolbox.ui.components
 import androidx.compose.animation.core.Animatable
 import androidx.compose.foundation.IndicationNodeFactory
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.indication
 import androidx.compose.foundation.interaction.InteractionSource
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -85,21 +86,38 @@ private class PressScaleNode(
 /**
  * 可点击并带按下缩放反馈。放在修饰符链的前面（背景、裁剪之前），整块元素一起缩放。
  * 只负责交互，不保证尺寸；可点击区域不足 48 dp 时调用方自己加尺寸。
+ *
+ * [onLongClick] 不为 null 时可以长按，读屏把 [onLongClickLabel] 念成长按做什么。
  */
 fun Modifier.pressable(
     enabled: Boolean = true,
     role: Role? = Role.Button,
     onClickLabel: String? = null,
     interactionSource: MutableInteractionSource? = null,
+    onLongClickLabel: String? = null,
+    onLongClick: (() -> Unit)? = null,
     onClick: () -> Unit,
-): Modifier = clickable(
-    interactionSource = interactionSource,
-    indication = PressScaleIndication,
-    enabled = enabled,
-    onClickLabel = onClickLabel,
-    role = role,
-    onClick = onClick,
-)
+): Modifier = if (onLongClick == null) {
+    clickable(
+        interactionSource = interactionSource,
+        indication = PressScaleIndication,
+        enabled = enabled,
+        onClickLabel = onClickLabel,
+        role = role,
+        onClick = onClick,
+    )
+} else {
+    combinedClickable(
+        interactionSource = interactionSource,
+        indication = PressScaleIndication,
+        enabled = enabled,
+        onClickLabel = onClickLabel,
+        role = role,
+        onLongClickLabel = onLongClickLabel,
+        onLongClick = onLongClick,
+        onClick = onClick,
+    )
+}
 
 /**
  * 只加缩放反馈，不处理点击。用于点击由别处处理、但想让这块跟着按下缩放的情况，

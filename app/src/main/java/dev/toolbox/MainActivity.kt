@@ -14,8 +14,10 @@ import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.core.content.ContextCompat
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.toolbox.core.camera.CameraReleaseQueue
 import dev.toolbox.core.camera.CameraWarmup
 import dev.toolbox.core.catalog.Hardware
@@ -24,6 +26,7 @@ import dev.toolbox.core.nav.ToolboxRoot
 import dev.toolbox.core.perf.JankTracking
 import dev.toolbox.core.source.DisplayModeInfo
 import dev.toolbox.core.source.choosePreferredDisplayMode
+import dev.toolbox.ui.theme.Appearance
 import dev.toolbox.ui.theme.ToolboxTheme
 
 /** 唯一的 Activity，竖屏锁定（见清单）。负责套主题、放应用的根（首次启动的体检或导航图）、预热相机（[CameraWarmup]），并向系统要 120 Hz 刷新率。 */
@@ -36,7 +39,14 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         val container = (application as ToolboxApp).container
         setContent {
-            ToolboxTheme {
+            val preferences by container.settings.preferences.collectAsStateWithLifecycle()
+            ToolboxTheme(
+                appearance = Appearance(
+                    haptics = preferences.haptics,
+                    highContrast = preferences.highContrast,
+                    lineStyles = preferences.lineStyles,
+                ),
+            ) {
                 Box(
                     modifier = Modifier
                         .fillMaxSize()

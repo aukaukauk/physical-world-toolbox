@@ -5,6 +5,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dev.toolbox.core.catalog.DataSourceId
 import dev.toolbox.core.catalog.ToolCatalog
+import dev.toolbox.core.settings.AppPreferences
 import dev.toolbox.core.source.DataSources
 import dev.toolbox.core.source.LIST_REFRESH_HZ
 import dev.toolbox.core.source.LIST_SENSOR_PERIOD_MICROS
@@ -38,11 +39,12 @@ import kotlinx.coroutines.flow.onStart
 class HomeViewModel(
     private val catalog: ToolCatalog,
     private val sources: DataSources,
-    showUnsupported: StateFlow<Boolean>,
+    preferences: StateFlow<AppPreferences>,
     private val saved: SavedStateHandle,
 ) : ViewModel() {
 
     private val present: Set<DataSourceId> = LiveReadings.present(sources)
+    private val available: List<LiveTile> = LiveTile.available(present)
     private val tab = MutableStateFlow(HomeTab.parse(saved.get<String>(KEY_TAB)))
 
     /** 麦克风权限是否已经有了。由页面告诉 ViewModel（权限闸门在页面里），首页自己从不申请。 */
@@ -54,17 +56,24 @@ class HomeViewModel(
     private val structure: HomeUiState = run {
         val rows = HomeSourceRow.of(sources.hardware.homeSources, sources.hardware.vendorSensorCount)
         HomeUiState(
-            liveTiles = LiveTile.available(present),
-            categories = CategoryTileUi.all(catalog, sources.hardware, showUnsupported.value),
+            liveTiles = HomeTiles.resolve(preferences.value.homeTiles, available),
+            categories = CategoryTileUi.all(catalog, sources.hardware, preferences.value),
             sourceRows = rows,
             sensors = SensorListUi.of(sources.hardware, rows),
         )
     }
 
-    // 色块上的工具数跟着「缺硬件的工具显示不显示」变；其余结构进页面时算一次
-    val state: StateFlow<HomeUiState> = combine(tab, showUnsupported) { t, show ->
-        structure.copy(tab = t, categories = CategoryTileUi.all(catalog, sources.hardware, show))
+    // 三格读数、色块和上面的工具数跟着设置变；其余结构进页面时算一次
+    val state: StateFlow<HomeUiState> = combine(tab, preferences) { t, prefs ->
+        structure.copy(
+            tab = t,
+            liveTiles = HomeTiles.resolve(prefs.homeTiles, available),
+            categories = CategoryTileUi.all(catalog, sources.hardware, prefs),
+        )
     }.stateInScreen(viewModelScope, structure.copy(tab = tab.value))
+
+    private val homeTiles: Flow<List<LiveTile>> =
+        preferences.map { HomeTiles.resolve(it.homeTiles, available) }.distinctUntilChanged()
 
     val live: StateFlow<HomeLive> = combine(tab, microphoneAllowed, preciseLocationAllowed) { t, mic, location ->
         val sources = t == HomeTab.SOURCES
@@ -94,16 +103,10 @@ class HomeViewModel(
         preciseLocationAllowed.value = allowed
     }
 
-    /**
-     * 三格常用读数，每秒最多刷新 [LIST_REFRESH_HZ]（10）次：每个传感器先按这个节奏合并（[LiveReadings]），
-     * 三个合起来再合并一次，几个传感器错开到来时也不会多刷新。
-     */
-    private fun toolsLive(): Flow<HomeLive> {
-        fun of(tile: LiveTile) = if (tile in structure.liveTiles) LiveReadings.of(tile, sources, present) else flowOf(null)
-        return combine(of(LiveTile.LIGHT), of(LiveTile.LEVEL), of(LiveTile.COMPASS)) { l, t, h ->
-            HomeLive(lux = l, tiltDegrees = t, headingDegrees = h)
-        }.perFrame(maxHz = LIST_REFRESH_HZ)
-    }
+    /** 三格常用读数，每秒最多刷新 [LIST_REFRESH_HZ]（10）次。只开选中的那三格的传感器，换了一格立即跟着换。 */
+    private fun toolsLive(): Flow<HomeLive> = homeTiles
+        .flatMapLatest { LiveReadings.of(it, sources, present) }
+        .map { HomeLive(tiles = it) }
 
     /**
      * 「数据源」页签上半部分的主读数，每秒最多刷新 [LIST_REFRESH_HZ]（10）次：一屏好几个数，刷得太快反而看不清，

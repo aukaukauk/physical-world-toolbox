@@ -1,6 +1,7 @@
 package dev.toolbox.ui.theme
 
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.compositeOver
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import kotlin.math.atan2
@@ -51,6 +52,35 @@ class ContrastTest {
         assertText("onViewfinder / viewfinder", c.onViewfinder, c.viewfinder)
         assertText("dimReading / dimBackground", c.dimReading, c.dimBackground)
         assertText("dimHint / dimBackground", c.dimHint, c.dimBackground)
+    }
+
+    @Test
+    fun `high contrast text reaches 7 and graphics reach 3`() {
+        val c = HighContrastColors
+        assertText("ink / card", c.ink, c.card, 7.0)
+        assertText("ink / track", c.ink, c.track, 7.0)
+        assertText("inkSecondary / card", c.inkSecondary, c.card, 7.0)
+        assertText("inkSecondary / background", c.inkSecondary, c.background, 7.0)
+        assertText("inkSecondary / track", c.inkSecondary, c.track, 7.0)
+        assertText("onInk / inkFill", c.onInk, c.inkFill, 7.0)
+        assertText("onInkSecondary / inkFill", c.onInkSecondary, c.inkFill, 7.0)
+        assertText("onAlert / alert", c.onAlert, c.alert, 7.0)
+        assertText("onViewfinder / viewfinder", c.onViewfinder, c.viewfinder, 7.0)
+        assertText("dimReading / dimBackground", c.dimReading, c.dimBackground, 7.0)
+        assertText("dimHint / dimBackground", c.dimHint, c.dimBackground, 7.0)
+        // 图形
+        assertText("switchOff / card", c.switchOff, c.card, 3.0)
+        assertText("barInactive / card", c.barInactive, c.card, 3.0)
+        assertText("referenceBand / track", c.referenceBand, c.track, 3.0)
+        assertText("trackOnInk / inkFill", c.trackOnInk, c.inkFill, 3.0)
+        listOf(c.seriesX, c.seriesY, c.seriesZ).forEach { assertText("曲线", it, c.card, 4.5) }
+        DefaultCategoryColors.all.forEachIndexed { i, category ->
+            assertText("分类 $i ink", c.ink, category.container, 7.0)
+            assertText("分类 $i 次要文字", category.onContainerSecondary, category.container, 7.0)
+            assertText("分类 $i 参考线", c.guide.compositeOver(category.container), category.container, 3.0)
+            assertText("分类 $i 刻度底轨", c.scaleTrack.compositeOver(category.container), category.container, 3.0)
+            assertText("分类 $i 在 inkFill 上", category.container, c.inkFill)
+        }
     }
 
     @Test

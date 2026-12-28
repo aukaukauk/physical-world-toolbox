@@ -6,6 +6,7 @@ import dev.toolbox.core.catalog.Hardware
 import dev.toolbox.core.catalog.ToolCatalog
 import dev.toolbox.core.catalog.ToolId
 import dev.toolbox.core.search.catalogSearchEntries
+import dev.toolbox.core.settings.AppPreferences
 import dev.toolbox.core.source.HardwareInventory
 import dev.toolbox.feature.category.ToolCardStatus
 import dev.toolbox.feature.category.ToolCardUi
@@ -216,9 +217,18 @@ class SearchModelTest {
     @Test
     fun resultsCarryTheirStatus() {
         val hardware = HardwareInventory(HardwareInventory.EVERYTHING.present - Hardware.BAROMETER)
-        val noBarometer = SearchCatalog(entries, hardware, showUnsupported = true)
+        val noBarometer = SearchCatalog(entries, hardware, AppPreferences(showUnsupported = true))
         val pressure = noBarometer.search("qiya").first { it.target == SearchTarget.Source(DataSourceId.PRESSURE) }
         assertEquals(SearchResultStatus.ABSENT, pressure.status)
+    }
+
+    @Test
+    fun toolsTheUserTurnedOffAreNotFound() {
+        val query = "shengjiji"
+        val tool = SearchTarget.Tool(ToolId.SOUND_LEVEL)
+        assertTrue(everything.search(query).any { it.target == tool })
+        val off = AppPreferences(showUnsupported = true, hiddenTools = setOf(ToolId.SOUND_LEVEL))
+        assertTrue(SearchCatalog(entries, HardwareInventory.EVERYTHING, off).search(query).none { it.target == tool })
     }
 
     @Test

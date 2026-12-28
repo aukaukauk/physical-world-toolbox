@@ -13,6 +13,14 @@
     <!-- 工具页签 -->
     <string name="home_tile_level_caption">倾角</string>
     <string name="home_tile_compass_caption">方向</string>
+    <string name="home_tile_g_force">G 值</string>
+    <string name="home_tile_g_force_unit">g</string>
+    <string name="home_tile_pressure">气压</string>
+    <string name="home_tile_magnetic">磁场</string>
+    <string name="home_tile_battery_level">电量</string>
+    <string name="home_tile_battery_temperature">电池温度</string>
+    <!-- 读屏念的「长按做什么」 -->
+    <string name="home_tile_edit">更换读数</string>
     <string name="home_category_tools">%1$d 个工具</string>
 
     <!-- 数据源页签 -->

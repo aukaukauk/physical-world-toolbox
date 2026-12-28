@@ -8,9 +8,13 @@ import androidx.compose.material3.Shapes
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.hapticfeedback.HapticFeedback
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.unit.dp
 import dev.toolbox.ui.components.PressScaleIndication
 import dev.toolbox.ui.haptics.LocalToolboxHaptics
@@ -28,24 +32,49 @@ internal val LocalToolboxShapes = staticCompositionLocalOf { DefaultShapes }
  */
 val LocalReducedMotion = staticCompositionLocalOf { false }
 
+/** 三轴曲线要不要再用线型区分，见 [Appearance.lineStyles]。只有曲线组件读它。 */
+internal val LocalLineStyles = staticCompositionLocalOf { false }
+
+/**
+ * 设置页里影响整个界面的几项。
+ *
+ * @property haptics 触感反馈。关掉以后界面上的触感（包括系统控件长按的那一下）都不出，工具自己的马达不受影响。
+ * @property highContrast 用高对比度配色。
+ * @property lineStyles 三轴曲线除了颜色再用实线、虚线、点线区分。
+ */
+@Immutable
+data class Appearance(
+    val haptics: Boolean = true,
+    val highContrast: Boolean = false,
+    val lineStyles: Boolean = false,
+)
+
+/** 触感关掉时用的：什么也不做。 */
+private object NoHapticFeedback : HapticFeedback {
+    override fun performHapticFeedback(hapticFeedbackType: HapticFeedbackType) = Unit
+}
+
 /**
  * App 的主题。整个界面（包括每个 Activity 的 setContent）都要包在它里面。
  *
- * - 固定的浅色配色，不用 dynamic color。
+ * - 固定的浅色配色，不用 dynamic color；设置里可以换成高对比度的一套。
  * - 同时设好 Material 3 的配色和圆角，这样偶尔用到的 Material 组件也不会跑出别的颜色。
  * - 默认的点击反馈换成按下缩放（[PressScaleIndication]），不用水波纹。
  * - 提供触感入口 [LocalToolboxHaptics]（预览里是空实现）。
  *
  * @param reducedMotion 是否关闭全部动画。默认跟随系统；预览和组件展示页可以手动指定。
+ * @param appearance 设置页里的触感、高对比度和线型。
  */
 @Composable
 fun ToolboxTheme(
     reducedMotion: Boolean = rememberSystemReducedMotion(),
+    appearance: Appearance = Appearance(),
     content: @Composable () -> Unit,
 ) {
-    val colors = DefaultColors
+    val colors = if (appearance.highContrast) HighContrastColors else DefaultColors
     val motion = remember(reducedMotion) { ToolboxMotion(reducedMotion) }
-    val haptics = rememberToolboxHaptics()
+    val feedback = if (appearance.haptics) LocalHapticFeedback.current else NoHapticFeedback
+    val haptics = rememberToolboxHaptics(feedback)
     MaterialTheme(
         colorScheme = MaterialColors,
         shapes = MaterialShapes,
@@ -57,6 +86,8 @@ fun ToolboxTheme(
             LocalToolboxShapes provides DefaultShapes,
             LocalReducedMotion provides reducedMotion,
             LocalToolboxMotion provides motion,
+            LocalLineStyles provides appearance.lineStyles,
+            LocalHapticFeedback provides feedback,
             LocalToolboxHaptics provides haptics,
             LocalIndication provides PressScaleIndication,
             LocalContentColor provides colors.ink,

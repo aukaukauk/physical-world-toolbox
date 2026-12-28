@@ -28,6 +28,21 @@ interface AppNavigator {
     /** 打开搜索页。 */
     fun openSearch()
 
+    /** 打开设置页。 */
+    fun openSettings()
+
+    /** 打开设置里「显示的工具」。 */
+    fun openVisibleTools()
+
+    /** 打开设置里「首页读数」，选中第 [slot] 格（0 起）。 */
+    fun openHomeTiles(slot: Int)
+
+    /** 打开设置里「开源许可」。 */
+    fun openLicenses()
+
+    /** 打开一份许可的全文，[name] 是 `LicenseText` 的枚举名。 */
+    fun openLicense(name: String)
+
     /** 打开一条记录的详情页，[id] 是 `RecordMeta.id`。 */
     fun openRecord(id: String)
 
@@ -48,6 +63,11 @@ interface AppNavigator {
             override fun openTool(tool: ToolId) = Unit
             override fun openDataSource(key: SourceKey) = Unit
             override fun openSearch() = Unit
+            override fun openSettings() = Unit
+            override fun openVisibleTools() = Unit
+            override fun openHomeTiles(slot: Int) = Unit
+            override fun openLicenses() = Unit
+            override fun openLicense(name: String) = Unit
             override fun openRecord(id: String) = Unit
             override fun openBleFinder(address: String) = Unit
             override fun openBleLink(address: String, name: String?) = Unit
@@ -79,6 +99,16 @@ internal class NavControllerNavigator(
     override fun openDataSource(key: SourceKey) = go(Routes.dataSource(key))
 
     override fun openSearch() = go(Routes.SEARCH)
+
+    override fun openSettings() = go(Routes.SETTINGS)
+
+    override fun openVisibleTools() = go(Routes.SETTINGS_TOOLS)
+
+    override fun openHomeTiles(slot: Int) = go(Routes.homeTiles(slot))
+
+    override fun openLicenses() = go(Routes.SETTINGS_LICENSES)
+
+    override fun openLicense(name: String) = go(Routes.license(name))
 
     override fun openRecord(id: String) {
         Routes.record(id)?.let(::go)

@@ -1,13 +1,52 @@
 package dev.toolbox.core.settings
 
 import android.content.Context
+import android.content.SharedPreferences
 import androidx.core.content.edit
+import dev.toolbox.core.catalog.Tool
+import dev.toolbox.core.catalog.ToolId
+import dev.toolbox.core.source.HardwareInventory
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 
 /**
- * 整个应用的少量设置：首次启动的体检做过没有、缺硬件的工具显示不显示。
+ * 设置页里能改的全部选项。默认值就是第一次安装时的样子。
+ *
+ * @property showUnsupported 本机缺硬件的工具显示不显示。默认不显示：分类页、首页的工具数、搜索结果里都没有它们。
+ * @property hiddenTools 用户自己关掉的工具，和缺硬件的一样，哪里都不列出来。[ALWAYS_SHOWN] 里的关不掉。
+ * @property homeTiles 首页三格各显示哪种读数，存的是 `LiveTile` 的枚举名；空的表示没改过。认不出的名称由首页忽略。
+ * @property haptics 触感反馈。振动频谱、节拍器这类工具自己的马达不归它管。
+ * @property highContrast 高对比度配色。
+ * @property lineStyles 三轴曲线除了颜色再用实线、虚线、点线区分。
+ */
+data class AppPreferences(
+    val showUnsupported: Boolean = false,
+    val hiddenTools: Set<ToolId> = emptySet(),
+    val homeTiles: List<String> = emptyList(),
+    val haptics: Boolean = true,
+    val highContrast: Boolean = false,
+    val lineStyles: Boolean = false,
+) {
+    /** 这个工具现在列不列出来。 */
+    fun shows(tool: Tool, hardware: HardwareInventory): Boolean =
+        tool.id !in hiddenTools && (showUnsupported || hardware.supports(tool))
+
+    /** 打开或关掉一个工具；[ALWAYS_SHOWN] 里的不变。 */
+    fun withTool(id: ToolId, shown: Boolean): AppPreferences = when {
+        shown -> copy(hiddenTools = hiddenTools - id)
+        id in ALWAYS_SHOWN -> this
+        else -> copy(hiddenTools = hiddenTools + id)
+    }
+
+    companion object {
+        /** 关不掉的工具：硬件体检说明为什么有的工具看不见。 */
+        val ALWAYS_SHOWN = setOf(ToolId.HARDWARE_CHECK)
+    }
+}
+
+/**
+ * 整个应用的设置：首次启动的体检做过没有，加上设置页里的选项。
  * 接口，方便预览和单元测试换成 [MemoryAppSettings]。
  */
 interface AppSettings {
@@ -16,15 +55,15 @@ interface AppSettings {
 
     fun markOnboarded()
 
-    /** 本机缺硬件的工具显示不显示。默认不显示：分类页、首页的工具数、搜索结果里都没有它们。 */
-    val showUnsupported: StateFlow<Boolean>
+    val preferences: StateFlow<AppPreferences>
 
-    fun setShowUnsupported(show: Boolean)
+    /** 改选项，在主线程上调。 */
+    fun update(change: (AppPreferences) -> AppPreferences)
 }
 
 /**
- * 存在 SharedPreferences 里。构造时就把两个值读出来：启动的第一帧要靠 [onboarded] 决定先画哪一页，
- * 文件只有两个布尔值，读一次在毫秒级。
+ * 存在 SharedPreferences 里。构造时就全部读出来：启动的第一帧要靠 [onboarded] 决定先画哪一页、按哪套配色画，
+ * 文件只有几个很小的值，读一次在毫秒级。
  */
 class PreferencesAppSettings(context: Context) : AppSettings {
     private val prefs = context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
@@ -32,8 +71,8 @@ class PreferencesAppSettings(context: Context) : AppSettings {
     override var onboarded: Boolean = prefs.getBoolean(KEY_ONBOARDED, false)
         private set
 
-    private val show = MutableStateFlow(prefs.getBoolean(KEY_SHOW_UNSUPPORTED, false))
-    override val showUnsupported: StateFlow<Boolean> = show.asStateFlow()
+    private val state = MutableStateFlow(read(prefs))
+    override val preferences: StateFlow<AppPreferences> = state.asStateFlow()
 
     // apply()：内存里立刻生效，写盘在后台
     override fun markOnboarded() {
@@ -42,32 +81,63 @@ class PreferencesAppSettings(context: Context) : AppSettings {
         prefs.edit { putBoolean(KEY_ONBOARDED, true) }
     }
 
-    override fun setShowUnsupported(show: Boolean) {
-        if (this.show.value == show) return
-        this.show.value = show
-        prefs.edit { putBoolean(KEY_SHOW_UNSUPPORTED, show) }
+    override fun update(change: (AppPreferences) -> AppPreferences) {
+        val next = change(state.value)
+        if (next == state.value) return
+        state.value = next
+        prefs.edit {
+            putBoolean(KEY_SHOW_UNSUPPORTED, next.showUnsupported)
+            putStringSet(KEY_HIDDEN_TOOLS, next.hiddenTools.mapTo(HashSet()) { it.name })
+            putString(KEY_HOME_TILES, next.homeTiles.joinToString(SEPARATOR))
+            putBoolean(KEY_HAPTICS, next.haptics)
+            putBoolean(KEY_HIGH_CONTRAST, next.highContrast)
+            putBoolean(KEY_LINE_STYLES, next.lineStyles)
+        }
     }
 
     private companion object {
         const val PREFS_NAME = "app_settings"
         const val KEY_ONBOARDED = "onboarded"
         const val KEY_SHOW_UNSUPPORTED = "show_unsupported"
+        const val KEY_HIDDEN_TOOLS = "hidden_tools"
+        const val KEY_HOME_TILES = "home_tiles"
+        const val KEY_HAPTICS = "haptics"
+        const val KEY_HIGH_CONTRAST = "high_contrast"
+        const val KEY_LINE_STYLES = "line_styles"
+        const val SEPARATOR = ","
+
+        fun read(prefs: SharedPreferences): AppPreferences {
+            val default = AppPreferences()
+            // 以后改名或拆掉的工具认不出来，丢掉就是
+            val hidden = prefs.getStringSet(KEY_HIDDEN_TOOLS, null).orEmpty()
+            return AppPreferences(
+                showUnsupported = prefs.getBoolean(KEY_SHOW_UNSUPPORTED, default.showUnsupported),
+                hiddenTools = ToolId.entries.filterTo(mutableSetOf()) { it.name in hidden && it !in AppPreferences.ALWAYS_SHOWN },
+                homeTiles = prefs.getString(KEY_HOME_TILES, null).orEmpty().split(SEPARATOR).filter { it.isNotEmpty() },
+                haptics = prefs.getBoolean(KEY_HAPTICS, default.haptics),
+                highContrast = prefs.getBoolean(KEY_HIGH_CONTRAST, default.highContrast),
+                lineStyles = prefs.getBoolean(KEY_LINE_STYLES, default.lineStyles),
+            )
+        }
     }
 }
 
 /** 只放在内存里：预览和单元测试用。 */
-class MemoryAppSettings(onboarded: Boolean = true, showUnsupported: Boolean = false) : AppSettings {
+class MemoryAppSettings(
+    onboarded: Boolean = true,
+    preferences: AppPreferences = AppPreferences(),
+) : AppSettings {
     override var onboarded: Boolean = onboarded
         private set
 
-    private val show = MutableStateFlow(showUnsupported)
-    override val showUnsupported: StateFlow<Boolean> = show.asStateFlow()
+    private val state = MutableStateFlow(preferences)
+    override val preferences: StateFlow<AppPreferences> = state.asStateFlow()
 
     override fun markOnboarded() {
         onboarded = true
     }
 
-    override fun setShowUnsupported(show: Boolean) {
-        this.show.value = show
+    override fun update(change: (AppPreferences) -> AppPreferences) {
+        state.value = change(state.value)
     }
 }

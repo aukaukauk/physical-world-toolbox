@@ -3,6 +3,7 @@ package dev.toolbox.feature.checkup
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dev.toolbox.core.catalog.ToolCatalog
+import dev.toolbox.core.settings.AppPreferences
 import dev.toolbox.core.settings.AppSettings
 import dev.toolbox.core.source.HardwareInventory
 import kotlinx.coroutines.delay
@@ -12,17 +13,15 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
-/** 设备本体里的「硬件体检」页：报告是启动时查好的，这一页只负责「缺硬件的工具显示不显示」。 */
+/** 设备本体里的「硬件体检」页：报告是启动时查好的，另外看一眼缺硬件的工具现在显示不显示。 */
 class CheckupViewModel(
     catalog: ToolCatalog,
     hardware: HardwareInventory,
-    private val settings: AppSettings,
+    settings: AppSettings,
 ) : ViewModel() {
     val report: CheckupReport = buildCheckupReport(catalog, hardware.present)
 
-    val showUnsupported: StateFlow<Boolean> = settings.showUnsupported
-
-    fun setShowUnsupported(show: Boolean) = settings.setShowUnsupported(show)
+    val preferences: StateFlow<AppPreferences> = settings.preferences
 }
 
 /**

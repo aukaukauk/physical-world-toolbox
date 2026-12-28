@@ -76,6 +76,7 @@ import dev.toolbox.core.nav.AppNavigator
 import dev.toolbox.core.nav.Routes
 import dev.toolbox.core.search.SearchEntry
 import dev.toolbox.core.search.catalogSearchEntries
+import dev.toolbox.core.settings.AppPreferences
 import dev.toolbox.core.source.HardwareInventory
 import dev.toolbox.ui.color
 import dev.toolbox.ui.components.BackButton
@@ -106,7 +107,7 @@ fun SearchRoute(nav: AppNavigator) {
             { catalogSearchEntries(app::getString) },
             container.hardware,
             saved,
-            showUnsupported = container.settings.showUnsupported.value,
+            preferences = container.settings.preferences.value,
         )
     }
     val state by vm.state.collectAsStateWithLifecycle()
@@ -466,7 +467,7 @@ private fun previewEntries(): List<SearchEntry> = listOf(
 
 @Composable
 private fun SearchPreview(query: String, hardware: HardwareInventory = HardwareInventory.EVERYTHING) {
-    val catalog = remember(hardware) { SearchCatalog(previewEntries(), hardware, showUnsupported = true) }
+    val catalog = remember(hardware) { SearchCatalog(previewEntries(), hardware, AppPreferences(showUnsupported = true)) }
     val results = if (query.isBlank()) emptyList() else catalog.search(query)
     val state = SearchUiState(
         query = query,

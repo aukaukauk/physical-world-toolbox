@@ -72,6 +72,12 @@ import dev.toolbox.feature.scope.ScopeRoute
 import dev.toolbox.feature.search.SearchRoute
 import dev.toolbox.feature.sensorlist.SensorListRoute
 import dev.toolbox.feature.sextant.SextantRoute
+import dev.toolbox.feature.settings.HomeTilesRoute
+import dev.toolbox.feature.settings.LicenseText
+import dev.toolbox.feature.settings.LicenseTextRoute
+import dev.toolbox.feature.settings.LicensesRoute
+import dev.toolbox.feature.settings.SettingsRoute
+import dev.toolbox.feature.settings.VisibleToolsRoute
 import dev.toolbox.feature.sky.SkyViewRoute
 import dev.toolbox.feature.sound.SoundLevelRoute
 import dev.toolbox.feature.spectrum.SpectrumRoute
@@ -256,6 +262,27 @@ private fun ToolboxNavGraph(navController: NavHostController, spec: PageTransiti
         composable(Routes.AUDIO_CHECK) { entry -> AudioCheckRoute(nav = rememberNavigator(navController, entry)) }
         composable(Routes.INPUT_TEST) { entry -> InputTestRoute(nav = rememberNavigator(navController, entry)) }
         composable(Routes.HARDWARE_CHECK) { entry -> CheckupRoute(nav = rememberNavigator(navController, entry)) }
+
+        // 设置
+        composable(Routes.SETTINGS) { entry -> SettingsRoute(nav = rememberNavigator(navController, entry)) }
+        composable(Routes.SETTINGS_TOOLS) { entry -> VisibleToolsRoute(nav = rememberNavigator(navController, entry)) }
+        composable(
+            Routes.SETTINGS_HOME_TILES,
+            arguments = listOf(navArgument(Routes.ARG_SLOT) { type = NavType.IntType }),
+        ) { entry ->
+            HomeTilesRoute(
+                initialSlot = entry.arguments?.getInt(Routes.ARG_SLOT) ?: 0,
+                nav = rememberNavigator(navController, entry),
+            )
+        }
+        composable(Routes.SETTINGS_LICENSES) { entry -> LicensesRoute(nav = rememberNavigator(navController, entry)) }
+        composable(
+            Routes.SETTINGS_LICENSE,
+            arguments = listOf(navArgument(Routes.ARG_LICENSE) { type = NavType.StringType }),
+        ) { entry ->
+            val license = LicenseText.entries.firstOrNull { it.name == entry.arguments?.getString(Routes.ARG_LICENSE) }
+            if (license != null) LicenseTextRoute(license = license, nav = rememberNavigator(navController, entry))
+        }
 
         // 搜索、记录
         composable(Routes.SEARCH) { entry -> SearchRoute(nav = rememberNavigator(navController, entry)) }

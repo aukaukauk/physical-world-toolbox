@@ -24,6 +24,19 @@ object Routes {
     const val ARG_RECORD = "record"
     const val RECORD = "record/{$ARG_RECORD}"
 
+    // 设置和它的子页
+    const val SETTINGS = "settings"
+    const val SETTINGS_TOOLS = "settings/tools"
+    const val SETTINGS_LICENSES = "settings/licenses"
+
+    /** 换首页三格读数，参数是进去时选中第几格（0 起）。 */
+    const val ARG_SLOT = "slot"
+    const val SETTINGS_HOME_TILES = "settings/home_tiles/{$ARG_SLOT}"
+
+    /** 一份许可的全文，参数是 `LicenseText` 的枚举名。 */
+    const val ARG_LICENSE = "license"
+    const val SETTINGS_LICENSE = "settings/license/{$ARG_LICENSE}"
+
     // v0.0.1 的五个工具
     const val LIGHT_METER = "tool/light_meter"
     const val LEVEL = "tool/level"
@@ -110,6 +123,10 @@ object Routes {
     fun dataSource(id: DataSourceId) = dataSource(SourceKey.Builtin(id))
 
     fun dataSource(key: SourceKey) = "source/${key.encode()}"
+
+    fun homeTiles(slot: Int) = "settings/home_tiles/$slot"
+
+    fun license(name: String) = "settings/license/$name"
 
     /** 记录详情页的路由；id 不是 `RecordStore` 给出的那种形式时返回 null。 */
     fun record(id: String): String? = id.takeIf(RECORD_ID::matches)?.let { "record/$it" }

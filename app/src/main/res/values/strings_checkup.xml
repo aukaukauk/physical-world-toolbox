@@ -20,9 +20,6 @@
     <string name="checkup_section_present">本机有</string>
     <string name="checkup_missing_description">本机没有%1$s，用不了：%2$s</string>
     <string name="checkup_missing_plain_description">本机没有%1$s</string>
-    <string name="checkup_visibility_label">缺硬件的工具</string>
-    <string name="checkup_visibility_hide">隐藏</string>
-    <string name="checkup_visibility_show">显示</string>
 
     <string name="checkup_group_sensors">传感器</string>
     <string name="checkup_group_sound">声音与振动</string>

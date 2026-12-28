@@ -6,6 +6,7 @@ import dev.toolbox.core.catalog.CategoryHeader
 import dev.toolbox.core.catalog.DataSourceId
 import dev.toolbox.core.catalog.Tool
 import dev.toolbox.core.catalog.ToolCatalog
+import dev.toolbox.core.settings.AppPreferences
 import dev.toolbox.core.source.HardwareInventory
 import dev.toolbox.feature.home.HomeFormat
 import dev.toolbox.feature.home.LiveTile
@@ -82,21 +83,22 @@ data class CategoryUiState(
  * 从工具目录和硬件检测结果生成分类页的全部内容。纯函数，单元测试覆盖。
  *
  * @param liveTiles 本机能显示的实时读数（`LiveTile.available`）。
- * @param showUnsupported 本机缺硬件的工具和数据源显示不显示（设置里的开关，默认不显示）。不显示时它们不在任何一栏里，
- *   空了的栏整栏去掉，头部的工具数只数显示出来的。
+ * @param preferences 设置里显示哪些工具（本机缺硬件的默认不显示，用户还可以逐个关掉）。不显示的不在任何一栏里，
+ *   空了的栏整栏去掉，头部的工具数只数显示出来的。本机没有的数据源跟着缺硬件的工具走。
  */
 fun buildCategoryUiState(
     category: Category,
     catalog: ToolCatalog,
     hardware: HardwareInventory,
     liveTiles: List<LiveTile> = emptyList(),
-    showUnsupported: Boolean = false,
+    preferences: AppPreferences = AppPreferences(),
 ): CategoryUiState {
     val allSections = catalog.sections(category)
     val counted = catalog.showsSectionCounts(category)
     val shown = allSections.map { section ->
-        section to section.tools.map { ToolCardUi.of(catalog[it], hardware) }
-            .filter { showUnsupported || it.status != ToolCardStatus.UNSUPPORTED }
+        section to section.tools.map { catalog[it] }
+            .filter { preferences.shows(it, hardware) }
+            .map { ToolCardUi.of(it, hardware) }
     }.filter { (_, cards) -> cards.isNotEmpty() }
     val sections = shown.map { (section, cards) -> CategorySectionUi(section.title, section.note, cards) }
     val ready = sections.flatMap { it.cards }.filter { it.clickable }.map { it.tool.id }.toSet()
@@ -109,7 +111,7 @@ fun buildCategoryUiState(
                 else -> SourcePillStatus.AVAILABLE
             },
         )
-    }.filter { showUnsupported || it.status != SourcePillStatus.ABSENT }
+    }.filter { preferences.showUnsupported || it.status != SourcePillStatus.ABSENT }
     return CategoryUiState(
         category = category,
         header = CategoryHeader(
@@ -118,15 +120,15 @@ fun buildCategoryUiState(
         ),
         sections = sections,
         sources = sources,
-        liveTile = liveTiles.firstOrNull { it.tool in ready },
+        liveTile = liveTiles.firstOrNull { it in LiveTile.CATEGORY_CARDS && it.tool in ready },
     )
 }
 
 /** 深色实时卡上的读数文字（组件会接上「 · 实时」）。和首页三格同样的数字。纯函数，单元测试覆盖。 */
 object CategoryLiveFormat {
     /** 「318 lux」「0.6°」「247°」。 */
-    fun text(tile: LiveTile, value: Float, luxUnit: String): String = when (tile) {
-        LiveTile.LIGHT -> HomeFormat.liveNumber(tile, value) + " " + luxUnit
-        LiveTile.LEVEL, LiveTile.COMPASS -> HomeFormat.liveNumber(tile, value)
+    fun text(tile: LiveTile, value: Float, luxUnit: String): String {
+        val number = HomeFormat.liveNumber(tile, value)
+        return if (tile == LiveTile.LIGHT) "$number $luxUnit" else number
     }
 }
