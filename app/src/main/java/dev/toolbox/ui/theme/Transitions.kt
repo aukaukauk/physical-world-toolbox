@@ -71,6 +71,7 @@ import kotlinx.coroutines.flow.map
  * - 其余（通栏的列表行、设置项、按钮和图标，以及找不到卡片时：配置变化后重建、卡片已经滚出屏幕）：
  *   整屏从右侧滑入，下面那页错开四分之一，压暗的程度和上面一样。
  * - 转场里每帧只改图层的位置、缩放、透明度和裁剪，不重新排版，不用模糊和阴影；停下以后没有任何开销。
+ *   整页先画成一张图再缩放，圆角只在上下两条窄带里裁（`PageLayer.kt`），被页面挡住的卡片不画（[PageTransitions.hidesCard]）。
  * - 返回只走系统的返回手势（和返回键）：系统显示它自己的返回提示，松手后才返回，页面照常收回卡片或横滑出去。
  *   不做「页面跟着手指缩」的预测性返回（清单里关掉了 enableOnBackInvokedCallback），免得和系统手势打架。
  * - 「减少动态效果」打开时没有转场。
@@ -243,13 +244,34 @@ class PageTransitions(internal val scope: SharedTransitionScope) {
         if (to.height >= from.height) PageMotion.ContainerOpen else PageMotion.ContainerClose
     }
 
+    /**
+     * 正在展开或收起的那一页上，卡片底色盖住它的程度（1 全盖住，0 完全露出页面）；没有这样的页面时为 null。
+     * 由 [sharedPage] 登记，给下面的卡片判断自己还看不看得见。
+     */
+    internal var activeCover: State<Float>? by mutableStateOf(null)
+
+    /**
+     * 键是 [key] 的卡片现在是不是被上面的页面完全挡住：底色开始退掉时页面早已淡入完，收起时底色盖满以后页面才开始淡出，
+     * 所以只要底色不是全盖着，页面就是不透明的，下面和它一样大的卡片不用画。
+     */
+    internal fun hidesCard(key: String): Boolean = key == activeKey && (activeCover?.value ?: 1f) < 1f
+
     internal fun clipFor(key: String, rampPx: Float): SharedTransitionScope.OverlayClip = MorphClip(key, rampPx)
 
     /**
      * 容器的圆角：按当前边界比整屏小了多少插值（宽和高里差得多的那个，通栏的卡片一开始就和屏幕差不多宽），
      * 整屏时为 0（直角），小了 [rampPx] 以上就是卡片的圆角。
      * 卡片和页面两边用同一个公式，所以在同一个边界上圆角一致；读的是每帧的边界，不触发重组。
-     * 圆角和卡片的形状一样是平滑圆角（平滑度取卡片形状的），收回卡片的最后一帧和卡片自己的轮廓完全重合，不会跳一下。
+     */
+    internal fun morphRadius(key: String, width: Float, height: Float, rampPx: Float): Float {
+        val shrink = maxOf(rootSize.width - width, rootSize.height - height, 0f)
+        val t = if (rampPx > 0f) (shrink / rampPx).coerceIn(0f, 1f) else 1f
+        return cardRadius(key) * t
+    }
+
+    /**
+     * 卡片在转场里的裁切。圆角和卡片的形状一样是平滑圆角（平滑度取卡片形状的），收回卡片的最后一帧和卡片自己的轮廓完全重合，
+     * 不会跳一下。页面那边按同样的圆角自己裁（[pageFrame]）。
      */
     private inner class MorphClip(private val key: String, private val rampPx: Float) : SharedTransitionScope.OverlayClip {
         private val path = SmoothRoundRectPath()
@@ -260,12 +282,20 @@ class PageTransitions(internal val scope: SharedTransitionScope) {
             layoutDirection: LayoutDirection,
             density: Density,
         ): Path {
-            val shrink = maxOf(rootSize.width - bounds.width, rootSize.height - bounds.height, 0f)
-            val t = if (rampPx > 0f) (shrink / rampPx).coerceIn(0f, 1f) else 1f
-            val radius = cardRadius(key) * t
+            val radius = morphRadius(key, bounds.width, bounds.height, rampPx)
             return path.update(bounds.left, bounds.top, bounds.right, bounds.bottom, radius, cardSmoothing(key))
         }
     }
+}
+
+/** 共享边界外面不另裁：页面自己裁好了。 */
+private object NoClip : SharedTransitionScope.OverlayClip {
+    override fun getClipPath(
+        sharedContentState: SharedTransitionScope.SharedContentState,
+        bounds: Rect,
+        layoutDirection: LayoutDirection,
+        density: Density,
+    ): Path? = null
 }
 
 /** 包住导航图的转场状态；导航图外面（组件展示页、预览）为 null，这时 [sharedCard] 什么也不做。 */
@@ -508,12 +538,12 @@ fun Modifier.sharedCard(key: String?, shape: Shape, color: Color): Modifier =
                 // 只缩放、不重排：容器的底色由页面那边的 cardCover 铺
                 resizeMode = SharedTransitionScope.ResizeMode.scaleToBounds(ContentScale.FillWidth, Alignment.TopCenter),
                 clipInOverlayDuringTransition = clip,
-            )
+            ).drawWithContent { if (!transitions.hidesCard(key)) drawContent() }
         }
     }
 
 /**
- * 页面这一边：整页按卡片宽度缩放（不重排，页面再重也只是缩放绘制），盖在卡片上面，页面上再盖一层卡片的底色。
+ * 页面这一边：整页按卡片宽度缩放（不重排，页面再重也只是缩放绘制，见 [pagePicture]），盖在卡片上面，页面上再盖一层卡片的底色。
  * 打开时这层底色先盖掉卡片上的字，跟着退掉露出页面；关闭时先盖住页面，收到卡片大小再淡出，露出卡片上的字。
  * 由导航图给每个目的地加上；没有同键卡片时什么也不做。
  */
@@ -522,9 +552,11 @@ fun Modifier.sharedPage(key: String?): Modifier =
         val transitions = LocalPageTransitions.current
         val page = LocalPageVisibilityScope.current
         if (transitions == null || page == null || ToolboxTheme.motion.reduced) return@composed Modifier
-        val density = LocalDensity.current
-        val clip = remember(transitions, key, density) { transitions.clipFor(key, with(density) { CornerRamp.toPx() }) }
-        val cover = page.transition.animateFloat(
+        val rampPx = with(LocalDensity.current) { CornerRamp.toPx() }
+        val transition = page.transition
+        val moving = remember(transition) { { transition.currentState != transition.targetState } }
+        val outline = remember { SmoothRoundRectPath() }
+        val cover = transition.animateFloat(
             transitionSpec = {
                 if (targetState == EnterExitState.Visible) {
                     tween(CoverOutMillis, delayMillis = PageFadeInMillis, easing = LinearEasing)
@@ -534,11 +566,10 @@ fun Modifier.sharedPage(key: String?): Modifier =
             },
             label = "cardCover",
         ) { if (it == EnterExitState.Visible) 0f else 1f }
-        val covered = Modifier.drawWithContent {
-            drawContent()
-            // 只在绘制阶段读，不重组；横滑时没有卡片，不盖
-            val alpha = cover.value
-            if (alpha > 0f && transitions.activeKey == key) drawRect(transitions.cardColor(key), alpha = alpha)
+        val active = transitions.activeKey == key
+        DisposableEffect(transitions, cover, active) {
+            if (active) transitions.activeCover = cover
+            onDispose { if (transitions.activeCover === cover) transitions.activeCover = null }
         }
         with(transitions.scope) {
             Modifier.sharedBounds(
@@ -548,10 +579,11 @@ fun Modifier.sharedPage(key: String?): Modifier =
                 // 关闭时先让页面缩回去，快到卡片时再淡出露出卡片
                 exit = fadeOut(tween(PageFadeOutMillis, delayMillis = PageFadeOutDelayMillis)),
                 boundsTransform = transitions.boundsTransform,
-                resizeMode = SharedTransitionScope.ResizeMode.scaleToBounds(ContentScale.FillWidth, Alignment.TopCenter),
+                // 缩放、圆角和底色都由后面两个修饰符做，这里只把每帧的尺寸交给它们
+                resizeMode = SharedTransitionScope.ResizeMode.RemeasureToBounds,
                 zIndexInOverlay = 1f,
-                clipInOverlayDuringTransition = clip,
-            ).then(covered)
+                clipInOverlayDuringTransition = NoClip,
+            ).pageFrame(transitions, key, rampPx, outline, cover).pagePicture(moving)
         }
     }
 
