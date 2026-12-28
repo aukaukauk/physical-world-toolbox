@@ -68,7 +68,7 @@ internal val Hardware.group: HardwareGroup
 
         Hardware.MICROPHONE, Hardware.SPEAKER, Hardware.VIBRATOR -> HardwareGroup.SOUND
 
-        Hardware.CAMERA, Hardware.BACK_CAMERA, Hardware.FLASH, Hardware.ARCORE -> HardwareGroup.CAMERA
+        Hardware.CAMERA, Hardware.BACK_CAMERA, Hardware.FLASH -> HardwareGroup.CAMERA
 
         Hardware.GNSS, Hardware.WIFI, Hardware.WIFI_RTT, Hardware.BLUETOOTH_LE, Hardware.BLUETOOTH_CLASSIC,
         Hardware.BLUETOOTH_CS, Hardware.NFC, Hardware.NFC_HCE, Hardware.CONSUMER_IR, Hardware.UWB,
@@ -99,7 +99,6 @@ internal val Hardware.label: Int
         Hardware.CAMERA -> R.string.checkup_hardware_camera
         Hardware.BACK_CAMERA -> R.string.checkup_hardware_back_camera
         Hardware.FLASH -> R.string.checkup_hardware_flash
-        Hardware.ARCORE -> R.string.checkup_hardware_arcore
         Hardware.GNSS -> R.string.checkup_hardware_gnss
         Hardware.WIFI -> R.string.checkup_hardware_wifi
         Hardware.WIFI_RTT -> R.string.checkup_hardware_wifi_rtt

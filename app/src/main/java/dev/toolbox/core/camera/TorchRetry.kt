@@ -5,7 +5,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withTimeoutOrNull
 
 /**
- * 本 app 放掉相机以后，多久之内还算「相机在关」（毫秒）。CameraX 解绑、ARCore 暂停只是把相机交出去，
+ * 本 app 放掉相机以后，多久之内还算「相机在关」（毫秒）。CameraX 解绑只是把相机交出去，
  * 相机设备随后才在别的线程上关好，一般 100–300 ms，慢的机器更久；关好之前系统的手电回调报不可用，
  * `setTorchMode` 报占用。
  */

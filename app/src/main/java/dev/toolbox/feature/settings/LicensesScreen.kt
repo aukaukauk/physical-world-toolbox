@@ -39,7 +39,6 @@ private enum class Component(@StringRes val title: Int, @StringRes val note: Int
     FONT(R.string.settings_license_font, R.string.settings_license_font_note, LicenseText.OFL, R.string.settings_license_ofl),
     PINYIN(R.string.settings_license_pinyin, R.string.settings_license_pinyin_note, LicenseText.UNICODE, R.string.settings_license_unicode),
     MAP(R.string.settings_license_map, R.string.settings_license_map_note, null, R.string.settings_license_public_domain),
-    ARCORE(R.string.settings_license_arcore, R.string.settings_license_arcore_note, null, R.string.settings_license_google),
 }
 
 /** 设置里的「开源许可」。 */
@@ -67,7 +66,6 @@ fun LicensesScreen(onBack: () -> Unit, onLicense: (LicenseText) -> Unit, modifie
                 }
             }
         }
-        FootNote(stringResource(R.string.settings_arcore_notice))
         FootNote(stringResource(R.string.settings_offline))
     }
 }

@@ -32,7 +32,6 @@ class SettingsViewModel(
 
     fun setHighContrast(on: Boolean) = settings.update { it.copy(highContrast = on) }
 
-    fun setLineStyles(on: Boolean) = settings.update { it.copy(lineStyles = on) }
 }
 
 /** 「显示的工具」。 */

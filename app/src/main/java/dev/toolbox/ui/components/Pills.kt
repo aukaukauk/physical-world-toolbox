@@ -41,7 +41,7 @@ import dev.toolbox.ui.theme.headingLineBreak
  *
  * - 默认（内边距 10 / 4）：分类页分组标题旁边，「需要麦克风权限」「不需要权限」「原始读数」。
  *   [SectionTitle] 的 tag 参数就是它。
- * - [compact]（内边距 8 / 3）：工具卡第二行里的硬件要求，「需 ARCore」「机型少」。
+ * - [compact]（内边距 8 / 3）：工具卡第二行里的硬件要求，「需气压计」「机型少」。
  *
  * 文字太长时换行，不截断。和 `StatusChip(tone = ChipTone.Track)` 是同一个样子，新代码用这个。
  */
@@ -257,7 +257,7 @@ private fun PillsPreview() {
             SectionTitle("测量", tag = "需要麦克风权限")
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Tag("原始读数")
-                Tag("需 ARCore", compact = true)
+                Tag("需气压计", compact = true)
             }
             PillRow {
                 SourcePill("加速度计", {}, dotColor = c.motion.container)
@@ -269,7 +269,7 @@ private fun PillsPreview() {
             PillRow(label = "用到它的工具") {
                 ToolPill("G 值仪表", c.motion.container, {}, statusLabel = "待做")
                 ToolPill("水平仪", c.motion.container, {})
-                ToolPill("AR 测量", c.other.container, {}, statusLabel = "本机不支持")
+                ToolPill("直尺", c.other.container, {}, statusLabel = "本机不支持")
             }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 SmallPillButton("全部导出 CSV", {})

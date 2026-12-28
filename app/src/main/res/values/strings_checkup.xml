@@ -45,7 +45,6 @@
     <string name="checkup_hardware_camera">摄像头</string>
     <string name="checkup_hardware_back_camera">后置摄像头</string>
     <string name="checkup_hardware_flash">闪光灯</string>
-    <string name="checkup_hardware_arcore">AR 服务</string>
     <string name="checkup_hardware_gnss">卫星定位</string>
     <string name="checkup_hardware_wifi">Wi-Fi</string>
     <string name="checkup_hardware_wifi_rtt">Wi-Fi 测距</string>

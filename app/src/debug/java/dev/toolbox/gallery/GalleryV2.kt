@@ -173,7 +173,7 @@ internal fun V2Sections() {
         }
         ReadingCardRow {
             CategoryTile("射频", "24 个工具", cats.wireless, CategoryIcons.Wireless, {})
-            CategoryTile("综合", "5 个工具", cats.other, CategoryIcons.Other, {})
+            CategoryTile("综合", "4 个工具", cats.other, CategoryIcons.Other, {})
         }
         CategoryTile("设备本体", "3 个工具", cats.device, CategoryIcons.Device, {}, Modifier.fillMaxWidth(), wide = true)
         CategoryBanner("光学", "8 个工具 · 5 个测量，3 个发出", cats.light, CategoryIcons.Light)
@@ -188,7 +188,7 @@ internal fun V2Sections() {
             when (i) {
                 0 -> ToolTile("照度计", "", {}, liveValue = lux, accentColor = cats.light.container, wide = isWide)
                 1 -> ToolTile("取色仪", "HEX、RGB、HSL 与色名", {}, wide = isWide)
-                2 -> ToolTile("AR 测量", "距离、面积", {}, wide = isWide)
+                2 -> ToolTile("直尺", "在屏幕上量长度", {}, wide = isWide)
                 3 -> ToolTile("Wi-Fi RTT 测距", "", {}, wide = isWide)
                 4 -> ToolTile("色温计", "光源的冷暖", {}, status = ToolTileStatus.Todo, statusLabel = "待做", wide = isWide)
                 5 -> ToolTile("红外发射", "导入码库或自己填码", {}, status = ToolTileStatus.Unsupported, statusLabel = "本机不支持", wide = isWide)
@@ -198,7 +198,7 @@ internal fun V2Sections() {
         Text("横跨整行的另外几种：深色实时卡、可点的白卡、带硬件要求标签", style = type.label, color = colors.inkSecondary)
         ToolTile("照度计", "", {}, liveValue = lux, accentColor = cats.light.container, wide = true)
         ToolTile("色温计", "光源的冷暖", {}, wide = true)
-        ToolTile("AR 测量", "距离、面积", {}, status = ToolTileStatus.Unsupported, statusLabel = "本机不支持", wide = true)
+        ToolTile("直尺", "在屏幕上量长度", {}, status = ToolTileStatus.Unsupported, statusLabel = "本机不支持", wide = true)
         SectionTitle("背后的数据源", tag = "原始读数")
         PillRow {
             SourcePill("加速度计", {}, dotColor = cats.motion.container)
@@ -212,7 +212,7 @@ internal fun V2Sections() {
             ToolPill("G 值仪表", cats.motion.container, {})
             ToolPill("水平仪", cats.motion.container, {})
             ToolPill("振动频谱", cats.motion.container, {}, statusLabel = "待做")
-            ToolPill("AR 测量", cats.other.container, {}, statusLabel = "本机不支持")
+            ToolPill("直尺", cats.other.container, {}, statusLabel = "本机不支持")
         }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Tag("不需要权限")

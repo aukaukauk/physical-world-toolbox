@@ -141,7 +141,7 @@ class SearchModelTest {
 
     @Test
     fun multipleRangesAndGaps() {
-        // 「AR 测量」里空格不在命中里：A、R 和 测、量 是两段
+        // 「AR 测量」这样的名字里空格不在命中里：A、R 和 测、量 是两段
         assertEquals(
             listOf(TitleSegment("AR", true), TitleSegment(" ", false), TitleSegment("测量", true)),
             titleSegments("AR 测量", listOf(0..1, 3..4)),

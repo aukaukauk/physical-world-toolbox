@@ -102,8 +102,6 @@ object Routes {
 
     // 综合
     const val RULER = "tool/ruler"
-    const val PROTRACTOR = "tool/protractor"
-    const val AR_MEASURE = "tool/ar_measure"
     const val DICE = "tool/dice"
     const val NOISE_RNG = "tool/noise_rng"
 
@@ -190,9 +188,7 @@ object Routes {
         ToolId.VIBRATION_SPECTRUM -> VIBRATION
         ToolId.PEDOMETER -> PEDOMETER
         ToolId.RULER -> RULER
-        ToolId.PROTRACTOR -> PROTRACTOR
         ToolId.GYRO_ANGLE -> GYRO_ANGLE
-        ToolId.AR_MEASURE -> AR_MEASURE
         ToolId.WIFI_RTT -> WIFI_RTT
         ToolId.ALTITUDE_PRESSURE -> ALTITUDE
         ToolId.GPS -> GPS
@@ -228,7 +224,7 @@ object Routes {
 
     /**
      * 认不出的返回 null（导航图里这一页就不画）。拆掉的尺寸与角度可能还留在进程重建前保存的返回栈里，
-     * 落到接手它的颜色和直尺、量角器、AR 测量的综合。
+     * 落到接手它的颜色和直尺的综合。
      */
     fun parseCategory(arg: String?): Category? =
         if (arg == REMOVED_SIZE_ANGLE) Category.OTHER else Category.entries.firstOrNull { it.name == arg }

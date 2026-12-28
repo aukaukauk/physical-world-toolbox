@@ -29,14 +29,13 @@ import dev.toolbox.ui.components.StatusChip
 import dev.toolbox.ui.components.WordFit
 import dev.toolbox.ui.theme.ToolboxTheme
 
-// 运动分类里「开始 → 做动作 → 出结果」这几页共用的小件：本机不支持面板、传感器出错面板、结果历史卡。
-// 都画成运动分类色，别的包直接 import。
+// 骰子页的小件：本机不支持面板、传感器出错面板、结果历史卡。
 
 /** 本机没有要用的传感器：分类色块里一个状态标签加一句说明，占主读数区的位置。 */
 @Composable
 internal fun MotionUnsupportedPanel(chip: String, text: String) {
     val typography = ToolboxTheme.typography
-    InstrumentPanel(containerColor = Category.MOTION.color.container, verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    InstrumentPanel(containerColor = Category.OTHER.color.container, verticalArrangement = Arrangement.spacedBy(12.dp)) {
         StatusChip(chip)
         Text(text, style = typography.bodyStrong, color = ToolboxTheme.colors.ink)
     }
@@ -45,7 +44,7 @@ internal fun MotionUnsupportedPanel(chip: String, text: String) {
 /** 测量中传感器读不到数：一句原因加「重试」，占主读数区的位置。 */
 @Composable
 internal fun MotionSensorFailurePanel(text: String, retryLabel: String, onRetry: () -> Unit) {
-    InstrumentPanel(containerColor = Category.MOTION.color.container, verticalArrangement = Arrangement.spacedBy(18.dp)) {
+    InstrumentPanel(containerColor = Category.OTHER.color.container, verticalArrangement = Arrangement.spacedBy(18.dp)) {
         Text(
             text,
             style = ToolboxTheme.typography.cardTitle,

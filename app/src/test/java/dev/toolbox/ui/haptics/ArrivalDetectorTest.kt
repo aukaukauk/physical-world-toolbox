@@ -102,7 +102,7 @@ class ArrivalDetectorTest {
 
     @Test
     fun signFlipFarFromTargetIsNotACrossing() {
-        // 量角器在 45° 附近换了最近的目标：偏差从 +44.9 跳到 −44.9，不算穿过
+        // 最近的目标换了一个：偏差从 +44.9 跳到 −44.9，不算穿过
         val d = ArrivalDetector(minIntervalNanos = 0L, holdoffNanos = 0L, crossWindow = 10f)
         assertFalse(d.update(44.9f, 0.05f, 1f, 0))
         assertFalse(d.update(-44.9f, 0.05f, 1f, 1 * ms))

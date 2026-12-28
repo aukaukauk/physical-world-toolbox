@@ -197,7 +197,7 @@ fun ArrivalHaptic(detector: ArrivalDetector, inside: Boolean, beyondExit: Boolea
     }
 }
 
-/** 按带符号偏差判定的「到位」触感（指南针、量角器），见 [ArrivalDetector.update]。 */
+/** 按带符号偏差判定的「到位」触感（指南针），见 [ArrivalDetector.update]。 */
 @Composable
 fun ArrivalHaptic(detector: ArrivalDetector, offset: Float?, enter: Float, exit: Float, origin: String) {
     val haptics = LocalToolboxHaptics.current

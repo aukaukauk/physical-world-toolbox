@@ -66,7 +66,7 @@ private fun CatalogToolTilePreview() {
         ToolCardUi(ToolCatalog[ToolId.LIGHT_METER], ToolCardStatus.READY),
         ToolCardUi(ToolCatalog[ToolId.SOUND_LEVEL], ToolCardStatus.READY),
         ToolCardUi(ToolCatalog[ToolId.PITCH], ToolCardStatus.TODO),
-        ToolCardUi(ToolCatalog[ToolId.AR_MEASURE], ToolCardStatus.UNSUPPORTED),
+        ToolCardUi(ToolCatalog[ToolId.LASER_DISTANCE], ToolCardStatus.UNSUPPORTED),
         ToolCardUi(ToolCatalog[ToolId.WIFI_RTT], ToolCardStatus.TODO),
     )
     ToolboxTheme(reducedMotion = true) {
