@@ -13,7 +13,8 @@
 .\tools\perf\generate-baseline-profile.ps1 -Serial emulator-5554
 ```
 
-- 规则只记录启动与路径用到的类/方法，与设备性能无关，模拟器产出可直接提交（`app/src/main/generated/baselineProfiles/{baseline,startup}-prof.txt`）。
+- 规则只记录启动与路径用到的类/方法，与设备性能无关，模拟器产出可直接提交（`app/src/main/generated/baselineProfiles/{baseline,startup}-prof.txt`，这两份每次整个覆盖，不要手改）。
+- 模拟器没有的硬件（NFC、红外、USB、厂商私有传感器、蓝牙周围设备）走不到真正用到的代码，这些页面按包名写在手写的 `app/src/main/baseline-prof.txt` 里。新增这类页面时加一行；包名后面写成 `包/*;->**(**)**`，少了分号一条都对不上，而且不会报错。
 - 若生成跑完但合并中断，可加 `-MergeOnly` 只拉取设备结果合并。`-GrantPermissions` 会授予麦克风、相机、位置、蓝牙等权限，**不要对个人主力机使用**；在模拟器上建议加上，否则这些页面只走到权限提示，生成不出它们真正用到的规则。
 - `adb install` 安装 `profile` 包后，需手动触发预编译以验证基线生效：
 
@@ -62,6 +63,7 @@ Compose 里任何一处失效，整个窗口都要重画一遍；测量或摆放
 - **会跳的数字**把取数的 lambda 传给 `NumericText` / `HeroReading` / `ReadingCard`，不传字符串。数字格式化用 `fixed`（`core/Decimals.kt`），不用 `String.format`；带参数的文案每帧都在变时用 `rememberPhrase`，`stringResource(id, 参数)` 里面也是 `String.format`。读屏的整句用 `Modifier.spoken { }`，有人问才拼。
 - **来得快的目标**（电平、频谱柱）用 `glide` 每帧靠近一点，不要来一个目标就重开一次动画：动画的第一帧总停在起点，一秒来 50 个目标时大半时间都在原地。上下圆角不一样的柱子用 `BarBrush` 画，不拼路径。
 - **圆角**：面板里的图形离边够远就不裁（`clipContent = false`）。每帧变的内容不要套 `clip(平滑圆角)`，那要在 CPU 上每帧画一张蒙版；纯色底用 `background(颜色, 形状)`，画面用 `SmoothCornerCovers` 盖角。
-- **几样东西同一帧一起变**：一页里的数字、曲线、小仪表各刷各的，屏幕就要多画几倍的帧。`perFrame()` 会自己对齐；来得比刷新慢的读数（麦克风一秒 50 次）后面接 `onBeat()`，等着和曲线同一帧出来。
+- **几样东西同一帧一起变**：一页里的数字、曲线、小仪表各刷各的，屏幕就要多画几倍的帧。`perFrame()` 会自己对齐，同一路读数的数字和曲线两边都用它，不要一边换成别的节拍。`onBeat()` 只给跟着 `glide` 逐拍走的图形用的数字（声级计：柱子每拍走一步，数字等在同一拍）。
+- **停得下来**：弹簧、惯性这类自己往前走的动画，要有「和目标差得看不出来就停」的判断，否则传感器的一点噪声会让它一直空走。挪得很慢的小图形（数据源列表里的小仪表）隔一帧画一次，看不出差别。
 - **看不出变化就不发**：给界面的读数用 `stateInScreenWhenChanged`；慢的刷新用定时节拍，不等屏幕的帧。录制、统计照旧吃每一条原始读数，不受影响。
 - 相机、视频这类普通 View 放进页面时，外面包一层 `LiveViewHost`。
