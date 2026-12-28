@@ -1,0 +1,377 @@
+package dev.toolbox.feature.dice
+
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.util.VelocityTracker
+import androidx.compose.ui.input.pointer.util.addPointerInputChange
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import dev.toolbox.ui.theme.ToolboxTheme
+import kotlin.math.PI
+import kotlin.math.atan2
+import kotlin.math.hypot
+import kotlin.math.max
+import kotlin.math.min
+import kotlin.random.Random
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+
+/**
+ * 盘：骰子在里面滚、撞、停住。点一颗留住，长按拿掉，手指一甩顺着那个方向掷。
+ *
+ * 位置和姿势只在绘制时读，滚动时不重组；停着的时候一帧也不画。
+ *
+ * @param topInset 上面给结果留多高，骰子不停在那里（飞过去可以）。
+ * @param onStopped 第几把看着停住了。
+ */
+@Composable
+internal fun DiceTray(
+    state: DiceUiState,
+    topInset: Dp,
+    onToggleHeld: (Int) -> Unit,
+    onRemove: (Int) -> Unit,
+    onFling: (angle: Float, strength: Float) -> Unit,
+    onStopped: (Int) -> Unit,
+    modifier: Modifier = Modifier,
+) = BoxWithConstraints(modifier) {
+    val density = LocalDensity.current
+    val reduced = ToolboxTheme.motion.reduced
+    val palette = rememberDicePalette()
+    val painter = rememberDicePainter()
+    val width = constraints.maxWidth.toFloat()
+    val height = constraints.maxHeight.toFloat()
+    val stopped by rememberUpdatedState(onStopped)
+    val tray = remember(width, height, density) {
+        with(density) { DiceTrayState(width, height, topInset.toPx(), LARGEST.toPx()) }.also { it.start(state) }
+    }
+    LaunchedEffect(tray, state, reduced) { tray.follow(state, reduced) { stopped(it) } }
+    LaunchedEffect(tray) {
+        // 第一次算路线时代码还没编译好，会慢；先空跑一次
+        withContext(Dispatchers.Default) { tray.warmUp() }
+    }
+    LaunchedEffect(tray, tray.awake) {
+        if (!tray.awake) return@LaunchedEffect
+        var last = withFrameNanos { it }
+        while (tray.awake) withFrameNanos { now ->
+            tray.advance(min((now - last) / 1e9f, LONGEST_FRAME)) { stopped(it) }
+            last = now
+        }
+    }
+    val toggle by rememberUpdatedState(onToggleHeld)
+    val remove by rememberUpdatedState(onRemove)
+    val fling by rememberUpdatedState(onFling)
+    Canvas(
+        Modifier
+            .fillMaxSize()
+            .pointerInput(tray) {
+                detectTapGestures(
+                    onLongPress = { at -> tray.dieAt(at, 24.dp.toPx())?.let(remove) },
+                    onTap = { at -> tray.dieAt(at, 24.dp.toPx())?.let(toggle) },
+                )
+            }
+            .pointerInput(tray) {
+                val tracker = VelocityTracker()
+                detectDragGestures(
+                    onDragStart = { tracker.resetTracking() },
+                    onDragEnd = {
+                        val v = tracker.calculateVelocity()
+                        val speed = hypot(v.x, v.y) / density.density
+                        if (speed > FLING_DP) fling(atan2(v.y, v.x), speed / FLING_DP_AT_ONE)
+                    },
+                    onDrag = { change, _ ->
+                        tracker.addPointerInputChange(change)
+                        change.consume()
+                    },
+                )
+            },
+    ) {
+        tray.frame
+        val shown = tray.drawOrder()
+        for (piece in shown) with(painter) {
+            die(
+                shape = piece.kind.shape,
+                pose = piece.body.pose,
+                at = Offset(piece.body.x, piece.body.y),
+                radius = tray.radius * (0.6f + 0.4f * piece.shown),
+                skin = palette.skin(piece.held, piece.faded),
+                lift = piece.body.lift,
+                alpha = piece.shown,
+                shadow = palette.shadow,
+                pips = piece.kind == DieKind.D6,
+                mark = { DiceMath.mark(piece.kind, piece.part, it) },
+            )
+        }
+    }
+}
+
+/** 盘里画着的一颗。百面骰是两颗，[part] 0 是十位、1 是个位。 */
+internal class TrayPiece(val dieId: Int, val kind: DieKind, val part: Int, val body: MovingDie, var number: Int, val yaw: Float) {
+    /** 露出来多少：新放上的从 0 到 1，拿掉的从 1 到 0。 */
+    var shown = 1f
+    var leaving = false
+
+    /** 留住的颜色变到几成；目标是 [holdGoal]。 */
+    var held = 0f
+    var holdGoal = 0f
+
+    /** 不算进结果的淡下去几成；目标是 [fadeGoal]。 */
+    var faded = 0f
+    var fadeGoal = 0f
+
+    fun rest(): Quat = Solid.of(kind.shape).rest(number, yaw)
+}
+
+/** 盘里的骰子现在什么样。[frame] 每变一次重画一次。 */
+internal class DiceTrayState(
+    private val width: Float,
+    private val height: Float,
+    private val topInset: Float,
+    private val largest: Float,
+    private val random: Random = Random.Default,
+) {
+    private class Flying(val pieces: List<TrayPiece>, val flight: DiceFlight, val number: Int?) {
+        var seconds = 0f
+        var told = number == null
+    }
+
+    val pieces = ArrayList<TrayPiece>()
+
+    var frame by mutableIntStateOf(0)
+        private set
+
+    /** 有东西在动，要一帧帧往下走。 */
+    var awake by mutableStateOf(false)
+        private set
+
+    var radius = largest
+        private set
+    private var radiusGoal = largest
+    private var flying: Flying? = null
+    private var shaking = false
+    private var handled = 0
+
+    private fun table() = Tabletop(
+        left = radiusGoal * 1.15f,
+        top = topInset + radiusGoal * 1.45f,
+        right = width - radiusGoal * 1.15f,
+        bottom = height - radiusGoal * 0.75f,
+        radius = radiusGoal,
+    )
+
+    private fun fit() {
+        radiusGoal = DiceMotion.radius(width, height - topInset, pieces.count { !it.leaving }, largest)
+    }
+
+    /** 刚打开：直接摆好，没有动画。正滚到一半换了方向的，当作已经停了。 */
+    fun start(state: DiceUiState) {
+        pieces.clear()
+        state.dice.forEach { addPieces(it) }
+        fit()
+        radius = radiusGoal
+        val table = table()
+        DiceMotion.spread(pieces.size, table).forEachIndexed { i, (x, y) ->
+            pieces[i].body.x = x
+            pieces[i].body.y = y
+        }
+        repeat(SETTLE_AT_ONCE) { DiceMotion.settle(pieces.map { it.body }, table, 1f / 60) }
+        mark(state)
+        pieces.forEach {
+            it.held = it.holdGoal
+            it.faded = it.fadeGoal
+        }
+    }
+
+    private fun addPieces(die: TrayDie): List<TrayPiece> = List(die.kind.pieces) { part ->
+        val number = DiceMath.pieceNumber(die.kind, die.face ?: die.kind.sides, part)
+        // 四面骰歪多了，正对着人的就不是同一面了
+        val yaw = (random.nextFloat() - 0.5f) * (if (die.kind == DieKind.D4) MAX_YAW / 2 else MAX_YAW)
+        TrayPiece(die.id, die.kind, part, MovingDie(0f, 0f, Solid.of(die.kind.shape).rest(number, yaw)), number, yaw).also { pieces += it }
+    }
+
+    private fun mark(state: DiceUiState) {
+        val counted = state.counted
+        val byId = state.dice.withIndex().associate { (i, d) -> d.id to (d.held to counted[i]) }
+        pieces.forEach { p ->
+            val (held, counts) = byId[p.dieId] ?: return@forEach
+            p.holdGoal = if (held) 1f else 0f
+            p.fadeGoal = if (counts) 0f else 1f
+        }
+    }
+
+    /** 跟上新的状态。 */
+    suspend fun follow(state: DiceUiState, reduced: Boolean, onStopped: (Int) -> Unit) {
+        val ids = state.dice.mapTo(HashSet()) { it.id }
+        pieces.forEach { if (it.dieId !in ids) it.leaving = true }
+        val have = pieces.mapTo(HashSet()) { it.dieId }
+        state.dice.filter { it.id !in have }.forEach { die ->
+            val added = addPieces(die)
+            fit()
+            val placed = pieces.filterTo(ArrayList()) { it !in added && !it.leaving }
+            added.forEach { p ->
+                val (x, y) = DiceMotion.freeSpot(placed.map { it.body }, table())
+                placed += p
+                p.body.x = x
+                p.body.y = y
+                if (!reduced) {
+                    p.shown = 0f
+                    p.body.lift = DROP_FROM
+                }
+            }
+        }
+        fit()
+        mark(state)
+        awake = true
+
+        val wasShaking = shaking
+        shaking = state.phase == DicePhase.SHAKING && !reduced
+        if (shaking) flying = null
+        val order = state.lastThrow
+        if (state.phase == DicePhase.ROLLING && order != null && order.number != handled) {
+            val faces = state.dice.associateBy { it.id }
+            val moving = pieces.filter { p -> !p.leaving && faces[p.dieId]?.let { !it.held && it.face != null } == true }
+            moving.forEach { p -> p.number = DiceMath.pieceNumber(p.kind, faces.getValue(p.dieId).face!!, p.part) }
+            throwAll(moving, order.angle ?: anyAngle(), order.strength, order.number, reduced)
+            handled = order.number
+            if (reduced) onStopped(order.number)
+        } else if (wasShaking && state.phase == DicePhase.RESTING) {
+            // 摇到一半断了：落回原来的点数
+            throwAll(pieces.filter { !it.leaving && it.holdGoal == 0f }, anyAngle(), CANCELLED_STRENGTH, null, reduced)
+        }
+        if (reduced) finishNow()
+    }
+
+    /** 点按钮、摇完：往上方随便偏一点甩，不总是一个样。 */
+    private fun anyAngle() = -PI.toFloat() / 2 + (random.nextFloat() - 0.5f) * 2.4f
+
+    private suspend fun throwAll(moving: List<TrayPiece>, angle: Float, strength: Float, number: Int?, reduced: Boolean) {
+        if (reduced) {
+            moving.forEach { it.body.pose = it.rest() }
+            return
+        }
+        val all = pieces.filter { !it.leaving }
+        val bodies = all.map { it.body.copy() }
+        val targets = all.map { if (it in moving) it.rest() else null }
+        val table = table()
+        val seed = random.nextInt()
+        val flight = withContext(Dispatchers.Default) { DiceMotion.plan(bodies, targets, table, angle, strength, Random(seed)) }
+        flying = Flying(all, flight, number)
+        awake = true
+    }
+
+    /** 「减少动态效果」：不滚，全部直接到位。 */
+    private fun finishNow() {
+        flying = null
+        pieces.removeAll { it.leaving }
+        pieces.forEach {
+            it.shown = 1f
+            it.held = it.holdGoal
+            it.faded = it.fadeGoal
+            it.body.lift = 0f
+        }
+        radius = radiusGoal
+        val table = table()
+        repeat(SETTLE_AT_ONCE) { DiceMotion.settle(pieces.map { it.body }, table, 1f / 60) }
+        awake = false
+        frame++
+    }
+
+    fun warmUp() {
+        val table = table()
+        val bodies = List(4) { MovingDie(table.left, table.top, Quat.Identity) }
+        repeat(3) { DiceMotion.plan(bodies, bodies.map { Quat.Identity }, table, 1f, 1f, Random(it)) }
+    }
+
+    /** 往前走 [seconds]。 */
+    fun advance(seconds: Float, onStopped: (Int) -> Unit) {
+        val fade = seconds / FADE_SECONDS
+        var changing = false
+        fun ease(from: Float, to: Float): Float {
+            if (from == to) return to
+            changing = true
+            return if (from < to) min(to, from + fade) else max(to, from - fade)
+        }
+        pieces.forEach { p ->
+            p.shown = ease(p.shown, if (p.leaving) 0f else 1f)
+            p.held = ease(p.held, p.holdGoal)
+            p.faded = ease(p.faded, p.fadeGoal)
+        }
+        pieces.removeAll { it.leaving && it.shown == 0f }
+        if (radius != radiusGoal) {
+            val next = radius + (radiusGoal - radius) * min(1f, seconds * RADIUS_PER_SECOND)
+            radius = if (kotlin.math.abs(next - radiusGoal) < 0.2f) radiusGoal else next
+            changing = true
+        }
+
+        val table = table()
+        val now = flying
+        val inFlight = if (now == null) emptySet() else now.pieces.toSet()
+        if (now != null) {
+            now.seconds += seconds
+            now.pieces.forEachIndexed { i, p -> now.flight.paths[i]?.place(p.body, now.seconds) }
+            if (!now.told && now.seconds >= now.flight.settledSeconds) {
+                now.told = true
+                now.number?.let(onStopped)
+            }
+            if (now.seconds >= now.flight.seconds) flying = null
+            changing = true
+        }
+        val loose = pieces.filter { it !in inFlight }
+        if (shaking && now == null) {
+            DiceMotion.rattle(loose.map { it.body }, loose.map { it.holdGoal == 0f && !it.leaving }, table, seconds, random)
+            changing = true
+        } else if (loose.isNotEmpty() && DiceMotion.settle(loose.filter { !it.leaving }.map { it.body }, table, seconds)) {
+            changing = true
+        }
+        frame++
+        awake = changing
+    }
+
+    /** 离人近的（靠下的）后画，盖住远的。 */
+    fun drawOrder(): List<TrayPiece> = pieces.sortedBy { it.body.y }
+
+    /** 手指点中的是哪颗；[reach] 是最小的触摸半径。 */
+    fun dieAt(at: Offset, reach: Float): Int? = pieces
+        .filter { !it.leaving }
+        .map { it to hypot(it.body.x - at.x, it.body.y - radius * 0.42f - at.y) }
+        .filter { (_, d) -> d <= max(radius * 1.1f, reach) }
+        .minByOrNull { it.second }
+        ?.first?.dieId
+
+    private companion object {
+        /** 数字最多歪这么多（弧度），左右各一半。 */
+        const val MAX_YAW = 0.8f
+
+        /** 新放上来的从多高落下（以半径为单位）。 */
+        const val DROP_FROM = 1.6f
+        const val FADE_SECONDS = 0.15f
+        const val RADIUS_PER_SECOND = 14f
+        const val CANCELLED_STRENGTH = 0.6f
+        const val SETTLE_AT_ONCE = 90
+    }
+}
+
+/** 只有一两颗时骰子最大画多大（半径）。 */
+private val LARGEST = 72.dp
+
+/** 掉帧时一次最多走这么久，不让骰子跳过去。 */
+private const val LONGEST_FRAME = 1f / 20
+
+/** 甩得比这个快（dp 每秒）才算掷；这么快时力度是 1。 */
+private const val FLING_DP = 350f
+private const val FLING_DP_AT_ONE = 1600f

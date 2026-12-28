@@ -280,6 +280,44 @@ fun CompactStepperRow(
     }
 }
 
+/**
+ * 一张矮的白卡片，里面「−  数值  +」，按钮没有底色。和选项组并排放、或者只调一个不太重要的数时用；
+ * 长按连发、每走一格一下触感与 [StepperRow] 相同。
+ */
+@Composable
+fun PlainStepper(
+    value: String,
+    onDecrement: () -> Unit,
+    onIncrement: () -> Unit,
+    modifier: Modifier = Modifier,
+    canDecrement: Boolean = true,
+    canIncrement: Boolean = true,
+    decrementContentDescription: String = stringResource(R.string.ui_decrease),
+    incrementContentDescription: String = stringResource(R.string.ui_increase),
+) {
+    val stepHaptic = rememberChangeHaptic(value, HapticKind.STEP, "PlainStepper")
+    Row(
+        modifier = modifier.clip(ToolboxTheme.shapes.pill).background(ToolboxTheme.colors.card),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        StepButton(ToolboxIcons.Minus, decrementContentDescription, canDecrement, CompactStepSize, 20.dp, plain = true) {
+            stepHaptic.noteAction()
+            onDecrement()
+        }
+        NumericText(
+            value,
+            style = ToolboxTheme.typography.readingRow,
+            color = ToolboxTheme.colors.ink,
+            textAlign = TextAlign.Center,
+            modifier = Modifier.weight(1f).semantics { liveRegion = LiveRegionMode.Polite },
+        )
+        StepButton(ToolboxIcons.Plus, incrementContentDescription, canIncrement, CompactStepSize, 20.dp, plain = true) {
+            stepHaptic.noteAction()
+            onIncrement()
+        }
+    }
+}
+
 private val CompactStepSize = ToolboxDimens.MinTouchTarget
 
 /** 长按连发：按住多久开始连发、起始间隔、最短间隔。 */
@@ -295,6 +333,7 @@ private fun StepButton(
     size: Dp = 56.dp,
     iconSize: Dp = 26.dp,
     onInk: Boolean = false,
+    plain: Boolean = false,
     onStep: () -> Unit,
 ) {
     val colors = ToolboxTheme.colors
@@ -302,9 +341,10 @@ private fun StepButton(
     val isEnabled by rememberUpdatedState(enabled)
     val interaction = remember { MutableInteractionSource() }
     val scope = rememberCoroutineScope()
-    val bg by animateColorAsState(stepContainer(enabled, onInk), ToolboxTheme.motion.controlColor(), label = "step-bg")
+    val bg by animateColorAsState(if (plain) Color.Transparent else stepContainer(enabled, onInk), ToolboxTheme.motion.controlColor(), label = "step-bg")
     // 图标和底色一起渐变，不要底色在变、图标先跳
-    val fg by animateColorAsState(stepContent(enabled, onInk), ToolboxTheme.motion.controlColor(), label = "step-fg")
+    val ink = if (plain) (if (enabled) colors.ink else colors.track) else stepContent(enabled, onInk)
+    val fg by animateColorAsState(ink, ToolboxTheme.motion.controlColor(), label = "step-fg")
     Box(
         modifier = Modifier
             .size(size)

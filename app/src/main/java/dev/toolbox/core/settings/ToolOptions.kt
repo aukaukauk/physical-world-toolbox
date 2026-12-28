@@ -88,6 +88,9 @@ object OptionKey {
     const val PARITY = "parity"
     const val STOP_BITS = "stop_bits"
     const val ENDING = "ending"
+    const val DICE = "dice"
+    const val MODIFIER = "modifier"
+    const val PICK = "pick"
     const val SIM_KIND = "sim_kind"
     const val SIM_NAME = "sim_name"
 }

@@ -11,59 +11,50 @@ import dev.toolbox.core.settings.int
 import dev.toolbox.core.settings.put
 import dev.toolbox.core.source.DataSources
 import dev.toolbox.core.source.SensorSource
-import dev.toolbox.core.source.SensorStatus
 import dev.toolbox.core.stateInScreen
 import java.security.SecureRandom
-import kotlin.random.Random
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
-import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flow
-import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.flowOn
-import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.update
 
 /**
- * 物理骰子。页面可见时按默认 60 Hz 订阅加速度计，读数在 Default 线程上喂给 [ShakeDetector]，
- * 摇动事件回到主线程交给 [DiceRoller] 排节奏。结果只由 [SecureRandom] 决定，传感器读数不参与。
- * 历史只留在 ViewModel 里，离开页面即清。
+ * 骰子。页面可见时按默认 60 Hz 订阅加速度计，读数在 Default 线程上喂给 [ShakeDetector]，摇动事件回到主线程。
+ * 点数只由安全随机数决定，传感器读数不参与；没有加速度计时照样能点按钮掷。
+ * 什么时候停由页面上的动画说了算（[onStopped]）。
  */
 class DiceViewModel(
-    sources: DataSources,
+    private val source: SensorSource?,
     private val clock: () -> Long = SystemClock::elapsedRealtimeNanos,
     private val options: ToolOptions = ToolOptions.None,
+    private val random: (bound: Int) -> Int = SecureRandom()::nextInt,
 ) : ViewModel() {
-    private val source = sources.sensor(DataSourceId.ACCELEROMETER)
+    constructor(sources: DataSources, options: ToolOptions) : this(source = sources.sensor(DataSourceId.ACCELEROMETER), options = options)
 
-    /** 默认实例：不阻塞，`nextInt(bound)` 本身无偏。 */
-    private val secureRandom = SecureRandom()
-
-    /** 出结果后这个时刻之前不认新的摇动；主线程写、读数线程读，和读数时间戳同一个时钟。 */
+    /** 停下后这个时刻之前不认新的摇动；主线程写、读数线程读，和读数时间戳同一个时钟。 */
     @Volatile
     private var quietUntilNanos = Long.MIN_VALUE
 
-    private val roller = DiceRoller(
-        scope = viewModelScope,
-        secureRandom = secureRandom::nextInt,
-        // 乱跳的数只是动画，用普通随机数
-        animationRandom = { bound -> Random.nextInt(bound) },
-        onSettled = { quietUntilNanos = clock() + ShakeDetector.HOLDOFF_NANOS },
-        initial = DiceSession(
-            kind = options.choice(OptionKey.KIND, DieKind.D6),
-            count = options.int(OptionKey.COUNT, default = 1, range = 1..DiceMath.MAX_COUNT),
+    private val session = MutableStateFlow(
+        DiceUiState.restore(
+            saved = options.read(OptionKey.DICE),
+            modifier = options.int(OptionKey.MODIFIER, 0, -DiceMath.MAX_MODIFIER..DiceMath.MAX_MODIFIER),
+            pick = options.choice(OptionKey.PICK, DicePick.SUM),
         ),
     )
 
-    /** 订阅读数、把摇动事件交给 [roller]；本身只发一个占位值，让它能和别的状态合在一起随页面开关。 */
+    /** 订阅读数；本身只发一个占位值，让它能和状态合在一起随页面开关。 */
     private val listening: Flow<Unit> = flow {
         emit(Unit)
         val s = source ?: return@flow
         try {
-            shakeEvents(s).collect { roller.onShake(it) }
+            shakeEvents(s).collect(::onShake)
         } finally {
-            roller.sensorStopped()
+            session.update { it.shakeCancelled() }
         }
     }
 
@@ -77,34 +68,53 @@ class DiceViewModel(
         }
     }.flowOn(Dispatchers.Default)
 
-    private val sensorFailed: Flow<Boolean> =
-        (source?.status ?: flowOf(SensorStatus.Idle)).map { it is SensorStatus.Unavailable }.distinctUntilChanged()
+    val state: StateFlow<DiceUiState> =
+        combine(session, listening) { s, _ -> s }.stateInScreen(viewModelScope, session.value)
 
-    val state: StateFlow<DiceUiState> = combine(roller.session, sensorFailed, listening) { session, failed, _ ->
-        DiceUiState.from(session, available = source != null, sensorFailed = failed)
-    }.stateInScreen(viewModelScope, DiceUiState.from(roller.session.value, available = source != null, sensorFailed = false))
-
-    /** 出结果的那一刻（确认触感用）；页面不在前台时出的不会补发。 */
-    val settled: Flow<Unit> = roller.settled
-
-    fun setReducedMotion(reduced: Boolean) = roller.setReducedMotion(reduced)
-
-    /** 「掷一次」。 */
-    fun roll() {
-        if (source == null) return
-        roller.rollNow()
+    internal fun onShake(event: ShakeEvent) {
+        when (event) {
+            ShakeEvent.Started -> session.update { it.shaking() }
+            // 摇到一半清空、换了骰子以后迟到的结束不算
+            is ShakeEvent.Ended -> if (session.value.phase == DicePhase.SHAKING) fling(null, DiceMath.strength(event.intensity))
+            ShakeEvent.Cancelled -> session.update { it.shakeCancelled() }
+        }
     }
 
-    fun selectKind(index: Int) {
-        val kind = DieKind.entries.getOrNull(index) ?: return
-        roller.selectKind(kind)
-        options.put(OptionKey.KIND, kind)
+    /** 「掷」。滚着的时候再点，从现在的样子接着重新掷。 */
+    fun roll() = fling(null, 1f)
+
+    /** 手指在盘里甩了一下，或者摇完了。 */
+    fun fling(angle: Float?, strength: Float) = session.update { it.thrown(angle, strength.coerceIn(1f, DiceMath.MAX_STRENGTH), random) }
+
+    /** 第 [number] 把看着停住了。 */
+    fun onStopped(number: Int) {
+        quietUntilNanos = clock() + ShakeDetector.HOLDOFF_NANOS
+        session.update { it.stopped(number) }
     }
 
-    fun changeCount(delta: Int) {
-        roller.changeCount(delta)
-        options.put(OptionKey.COUNT, roller.session.value.count)
+    fun add(kind: DieKind) = changeDice { it.add(kind) }
+
+    fun remove(id: Int) = changeDice { it.remove(id) }
+
+    fun clear() {
+        changeDice { it.cleared() }
+        options.put(OptionKey.MODIFIER, 0)
     }
 
-    fun clear() = roller.clear()
+    fun toggleHeld(id: Int) = session.update { it.toggleHeld(id) }
+
+    fun changeModifier(delta: Int) {
+        session.update { it.changeModifier(delta) }
+        options.put(OptionKey.MODIFIER, session.value.modifier)
+    }
+
+    fun select(pick: DicePick) {
+        session.update { it.copy(pick = pick) }
+        options.put(OptionKey.PICK, pick)
+    }
+
+    private fun changeDice(change: (DiceUiState) -> DiceUiState) {
+        session.update(change)
+        options.write(OptionKey.DICE, session.value.savedDice())
+    }
 }
