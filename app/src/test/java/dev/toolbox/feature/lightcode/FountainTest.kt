@@ -140,4 +140,20 @@ class FountainTest {
         val content = TransferContainer.unpack(decoder.solve(stream.size)) as TransferContent.File
         assertArrayEquals(data, content.data)
     }
+
+    @Test
+    fun `payloads are the byte-wise xor of the chosen blocks for any block size`() {
+        for (blockSize in listOf(16, 21, 1413)) {
+            val stream = Random(blockSize).nextBytes(blockSize * 9 - 5)
+            val encoder = FountainEncoder(stream, blockSize, sessionId = 77)
+            val padded = stream.copyOf(9 * blockSize)
+            for (seq in 0L until 40L) {
+                val coef = FountainCoefficients.of(77, seq, 9)
+                val expected = ByteArray(blockSize) { b ->
+                    (0 until 9).filter { FountainCoefficients.testBit(coef, it) }.fold(0) { sum, i -> sum xor padded[i * blockSize + b].toInt() }.toByte()
+                }
+                assertArrayEquals("block $blockSize seq $seq", expected, encoder.payload(seq))
+            }
+        }
+    }
 }

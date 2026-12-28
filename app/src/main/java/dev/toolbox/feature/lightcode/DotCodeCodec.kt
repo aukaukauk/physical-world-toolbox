@@ -2,7 +2,6 @@ package dev.toolbox.feature.lightcode
 
 import com.google.zxing.common.reedsolomon.GenericGF
 import com.google.zxing.common.reedsolomon.ReedSolomonDecoder
-import com.google.zxing.common.reedsolomon.ReedSolomonEncoder
 import com.google.zxing.common.reedsolomon.ReedSolomonException
 
 /**
@@ -19,7 +18,7 @@ object DotCodeCodec {
     /** 一帧装多少字节（含 [TransferFrame] 的帧头）。 */
     val frameBytes: Int = dataSymbols * 12 / 8
 
-    private val encoder = ReedSolomonEncoder(GenericGF.AZTEC_DATA_12)
+    private val parity = ReedSolomonParity(paritySymbols)
     private val decoder = ReedSolomonDecoder(GenericGF.AZTEC_DATA_12)
 
     /** [bytes] 长度必须是 [frameBytes]；返回每个格子的颜色下标。 */
@@ -30,8 +29,7 @@ object DotCodeCodec {
             val b = (bytes[bit ushr 3].toInt() ushr (7 - (bit and 7))) and 1
             words[bit / 12] = words[bit / 12] or (b shl (11 - bit % 12))
         }
-        // 编码器会缓存生成多项式，不是线程安全的
-        synchronized(encoder) { encoder.encode(words, paritySymbols) }
+        parity.fill(words)
         val colors = ByteArray(DotCodeLayout.cellX.size)
         val layout = DotCodeLayout
         for (i in layout.pilots.indices) colors[layout.pilots[i]] = layout.pilotColors[i].toByte()
