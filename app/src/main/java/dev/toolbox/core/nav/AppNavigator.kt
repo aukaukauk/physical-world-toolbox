@@ -49,6 +49,9 @@ interface AppNavigator {
     /** 打开一条记录的详情页，[id] 是 `RecordMeta.id`。 */
     fun openRecord(id: String)
 
+    /** 打开「新录制」。 */
+    fun openNewRecording()
+
     /**
      * 打开蓝牙寻物并直接找 [address]（`AA:BB:CC:DD:EE:FF` 形式的 MAC 地址）这台设备。
      * 蓝牙寻物还没实现、或地址不合法时什么也不做。不带地址的入口是 `openTool(ToolId.BLE_FINDER)`。
@@ -76,6 +79,7 @@ interface AppNavigator {
             override fun openLicenses() = Unit
             override fun openLicense(name: String) = Unit
             override fun openRecord(id: String) = Unit
+            override fun openNewRecording() = Unit
             override fun openBleFinder(address: String) = Unit
             override fun openBleLink(address: String, name: String?) = Unit
             override fun openSoundCheck() = Unit
@@ -125,6 +129,8 @@ internal class NavControllerNavigator(
     override fun openRecord(id: String) {
         Routes.record(id)?.let(::go)
     }
+
+    override fun openNewRecording() = go(Routes.NEW_RECORDING)
 
     override fun openBleFinder(address: String) {
         Routes.bleFinderDevice(address)?.let(::go)

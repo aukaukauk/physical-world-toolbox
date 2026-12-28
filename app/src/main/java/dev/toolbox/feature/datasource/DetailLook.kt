@@ -329,14 +329,35 @@ private fun chartTime(span: HistorySpan, wide: Boolean): ChartTime {
  */
 @Composable
 internal fun WideChart(chart: SourceChart, look: ChartLook, span: HistorySpan, onSpan: (HistorySpan) -> Unit, title: String) {
-    val visible = chart.wide
-    BackHandler(enabled = visible) { chart.wide = false }
+    WideFrame(chart.wide, { chart.wide = false }, title, controls = { SpanToggle(span, onSpan, Modifier.widthIn(max = 300.dp)) }) {
+        val missing = stringResource(R.string.value_missing)
+        val number by rememberUpdatedState(look.number)
+        ReadingChart(
+            data = chart.buffer,
+            lines = look.lines,
+            time = chartTime(chart.shown, wide = true),
+            range = look.range,
+            contentDescription = stringResource(R.string.datasource_chart_description, title, spanText(chart.shown)),
+            modifier = Modifier
+                .fillMaxWidth()
+                .fillMaxHeight(),
+            unit = look.unit,
+            hold = chart.hold,
+            ends = remember(look.names, chart, missing) {
+                ChartEnds(look.names) { line -> (chart.held(line) ?: chart.latest(line))?.let { number(it) } ?: missing }
+            },
+        )
+    }
+}
+
+/** 横屏大图的框：盖满整页，左上角返回和标题，右上角 [controls]，下面一整块白底里是图表。数据源详情和记录详情共用。 */
+@Composable
+internal fun WideFrame(visible: Boolean, onClose: () -> Unit, title: String, controls: @Composable () -> Unit, chart: @Composable () -> Unit) {
+    BackHandler(enabled = visible, onBack = onClose)
     ImmersiveMode(visible)
     val motion = ToolboxTheme.motion
     AnimatedVisibility(visible, enter = motion.fadeEnter(), exit = motion.fadeExit()) {
         val colors = ToolboxTheme.colors
-        val missing = stringResource(R.string.value_missing)
-        val number by rememberUpdatedState(look.number)
         Box(
             Modifier
                 .fillMaxSize()
@@ -353,7 +374,7 @@ internal fun WideChart(chart: SourceChart, look: ChartLook, span: HistorySpan, o
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(14.dp), Alignment.CenterVertically) {
-                    CircleIconButton(ToolboxIcons.Back, { chart.wide = false }, stringResource(R.string.action_back))
+                    CircleIconButton(ToolboxIcons.Back, onClose, stringResource(R.string.action_back))
                     Text(
                         title,
                         Modifier
@@ -364,7 +385,7 @@ internal fun WideChart(chart: SourceChart, look: ChartLook, span: HistorySpan, o
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
-                    SpanToggle(span, onSpan, Modifier.widthIn(max = 300.dp))
+                    controls()
                 }
                 Box(
                     Modifier
@@ -373,28 +394,11 @@ internal fun WideChart(chart: SourceChart, look: ChartLook, span: HistorySpan, o
                         .clip(ToolboxTheme.shapes.panel)
                         .background(colors.card)
                         .padding(start = 14.dp, end = 22.dp, top = 16.dp, bottom = 14.dp),
-                ) {
-                    ReadingChart(
-                        data = chart.buffer,
-                        lines = look.lines,
-                        time = chartTime(chart.shown, wide = true),
-                        range = look.range,
-                        contentDescription = stringResource(R.string.datasource_chart_description, title, spanText(chart.shown)),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .fillMaxHeight(),
-                        unit = look.unit,
-                        hold = chart.hold,
-                        ends = remember(look.names, chart, missing) {
-                            ChartEnds(look.names) { line -> (chart.held(line) ?: chart.latest(line))?.let { number(it) } ?: missing }
-                        },
-                    )
-                }
+                ) { chart() }
             }
         }
     }
 }
-
 
 /** 资料卡：一行一项，名字在左、值在右。 */
 @Composable

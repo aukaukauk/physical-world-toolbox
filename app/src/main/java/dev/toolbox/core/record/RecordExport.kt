@@ -67,6 +67,30 @@ fun RecordStore.shareIntent(context: Context, id: String): Intent {
     }
 }
 
+/** 一次分享好几条：各条的 CSV，有附件的连附件一起。只有一个文件时和 [shareIntent] 一样。 */
+fun RecordStore.shareIntent(context: Context, ids: List<String>): Intent {
+    val files = ids.flatMap { id ->
+        val meta = get(id)
+        val authority = "${context.packageName}.records"
+        val csv = suggestedFileName(id).let { it to FileProvider.getUriForFile(context, authority, csvFile(id), it) }
+        val attachment = meta.attachment?.let { a ->
+            attachmentFile(id)?.let { file -> fileNameFor(meta, a.extension).let { it to FileProvider.getUriForFile(context, authority, file, it) } }
+        }
+        listOfNotNull(csv, attachment)
+    }
+    require(files.isNotEmpty()) { "没有要分享的记录" }
+    if (files.size == 1) return shareIntent(context, ids.first())
+    val uris = ArrayList(files.map { it.second })
+    return Intent(Intent.ACTION_SEND_MULTIPLE).apply {
+        type = if (files.size == ids.size) "text/csv" else "*/*"
+        putParcelableArrayListExtra(Intent.EXTRA_STREAM, uris)
+        clipData = ClipData.newRawUri(files.first().first, uris.first()).apply {
+            uris.drop(1).forEach { addItem(ClipData.Item(it)) }
+        }
+        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+    }
+}
+
 /** 复制到 ACTION_CREATE_DOCUMENT 选中的位置。调用方在 IO 线程执行。 */
 fun RecordStore.copyTo(contentResolver: ContentResolver, id: String, target: Uri) {
     csvFile(id).inputStream().use { input ->

@@ -3,6 +3,7 @@ package dev.toolbox.core
 import android.app.Application
 import dev.toolbox.core.catalog.ToolCatalog
 import dev.toolbox.core.nfc.hce.HceHub
+import dev.toolbox.core.record.BackgroundRecorder
 import dev.toolbox.core.record.RecordStore
 import dev.toolbox.core.settings.AppSettings
 import dev.toolbox.core.settings.PreferencesAppSettings
@@ -12,6 +13,7 @@ import dev.toolbox.core.source.DataSources
 import dev.toolbox.core.source.ForegroundTracker
 import dev.toolbox.core.source.HardwareInventory
 import dev.toolbox.core.source.HardwareProbe
+import dev.toolbox.core.source.SourceGate
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -38,8 +40,10 @@ class AppContainer(app: Application, foregroundTracker: ForegroundTracker) {
     /** 各工具上次用的选项。 */
     val options: ToolOptionStore = PreferencesToolOptionStore(app) { settings.preferences.value.rememberOptions }
 
+    private val gate = SourceGate(foreground, appScope)
+
     /** 全部数据源。 */
-    val sources: DataSources = DataSources(app, hardware, foreground, appScope)
+    val sources: DataSources = DataSources(app, hardware, foreground, appScope, gate)
 
     /** 工具目录（静态数据，放在这里只是为了让 ViewModel 的依赖一目了然）。 */
     val catalog: ToolCatalog = ToolCatalog
@@ -49,6 +53,9 @@ class AppContainer(app: Application, foregroundTracker: ForegroundTracker) {
      * 所以第一次要在 IO 线程上取：`withContext(Dispatchers.IO) { container.records }`。
      */
     val records: RecordStore by lazy { RecordStore.forApp(app) }
+
+    /** 切走、锁屏后接着录的那一份录制（「记录」页的「新录制」）。 */
+    val background: BackgroundRecorder = BackgroundRecorder({ records }, appScope, gate)
 
     /** 卡模拟服务和页面的会合处：服务由系统创建，拿不到页面的 ViewModel，两边都从这里取同一份。 */
     val hce: HceHub = HceHub()

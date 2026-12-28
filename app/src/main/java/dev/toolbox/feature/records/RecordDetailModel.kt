@@ -10,6 +10,7 @@ import dev.toolbox.core.record.RecordMeta
 import dev.toolbox.core.record.RecordStatus
 import dev.toolbox.core.record.RecordStopReason
 import dev.toolbox.core.record.RecordTime
+import dev.toolbox.core.record.RecordTitles
 import dev.toolbox.core.record.durationMillis
 import dev.toolbox.core.record.status
 import dev.toolbox.core.record.totalBytes
@@ -65,7 +66,10 @@ data class RecordDetail(
     val sourceOpenable: Boolean = false,
     val attachment: AttachmentInfo? = null,
     val csvSizeText: String? = null,
-)
+) {
+    /** 标题卡上写的名字：开始时间在下一行，默认标题里的时间不重复写。 */
+    val name: String get() = RecordTitles.withoutTime(title)
+}
 
 object RecordDetails {
 
@@ -96,7 +100,7 @@ object RecordDetails {
             columns = meta.columns,
             canExport = status != RecordStatus.RECORDING,
             toolOpenable = meta.tool?.let { ToolCatalog[it].implemented } == true,
-            sourceOpenable = (origin as? RecordOrigin.Source)?.key?.let(sourceAvailable) == true,
+            sourceOpenable = (origin as? RecordOrigin.Source)?.takeIf { it.others.isEmpty() }?.key?.let(sourceAvailable) == true,
             attachment = meta.attachment?.let {
                 AttachmentInfo(it.kind, it.displayName, it.extension, RecordFormat.bytes(it.bytes))
             },
@@ -135,21 +139,23 @@ object RecordDetails {
      * 这种段在「.」后面插一个零宽空格（U+200B）：「qti.sensor.amd_lite」放不下时断成「qti.sensor.」/「amd_lite」，
      * 不会只甩出最后一个字母。点隔开的每一部分（没有「.」时就是整段）自己也超过 [MAX_JOINED_SEGMENT] 个字时，
      * 这一部分的「_」后面也插：「binned_brightness」一行放不下时断成「binned_」/「brightness」。
+     * 几个数据源一起录的名字（「加速度计、光线」）可以在顿号后面断。
      * 短的部分不在「_」后面断：标题是平均分行，会挑最均匀的断点，一行放得下整个名字时也会拆成
      * 「qti.sensor.amd_ / lite 12月2日」。只用来画，改名框、分享文件名用原来的标题。
      */
     fun keepWordsTogether(title: String): String {
         if (title.isEmpty()) return title
-        return title.split(' ').joinToString(" ") { segment ->
-            if (segment.codePointCount(0, segment.length) > MAX_JOINED_SEGMENT) {
-                segment.split('.').joinToString(".\u200B") { part ->
-                    if (part.codePointCount(0, part.length) > MAX_JOINED_SEGMENT) part.replace("_", "_\u200B") else part
-                }
-            } else {
-                joinCharacters(segment)
-            }
-        }
+        return title.split(' ').joinToString(" ") { word -> word.split('、').joinToString("、") { keepTogether(it) } }
     }
+
+    private fun keepTogether(segment: String): String =
+        if (segment.codePointCount(0, segment.length) > MAX_JOINED_SEGMENT) {
+            segment.split('.').joinToString(".\u200B") { part ->
+                if (part.codePointCount(0, part.length) > MAX_JOINED_SEGMENT) part.replace("_", "_\u200B") else part
+            }
+        } else {
+            joinCharacters(segment)
+        }
 
     /** 每两个字（按码点，不切断表情）之间插一个 [WORD_JOINER]。 */
     private fun joinCharacters(segment: String): String {
@@ -222,9 +228,6 @@ object RecordDetails {
         return if (stripped.any { it.isEmpty() } || stripped.toSet().size != stripped.size) labels else stripped
     }
 
-    /** 列数超过这个数时，选项下面总写着选中那一列完整的名称和单位；不超过时只在选项上的字缩短过时才写。 */
-    const val MAX_EQUAL_OPTIONS = 3
-
     /**
      * 整段几乎是一条平线（例如校准偏移一直是 0）时自适应纵轴会放大到 ±1e-7 那样的刻度：
      * 改成以它为中心、上下各留 1 个单位（或数值的 10%）的固定范围。不是平线时返回 null。
@@ -236,13 +239,6 @@ object RecordDetails {
         if (hi - lo >= pad * 1e-3) return null
         return (center - pad).toFloat() to (center + pad).toFloat()
     }
-
-    /**
-     * 整段是一条平线（[flatRange] 不为 null）时，图例写的那个值（「读数一直是 1.00」）；不是平线时返回 null，
-     * 图例照常写「纵轴 lo 到 hi」。平线时纵轴是围着它的固定范围，写「纵轴 1.00 到 1.00」和画出来的刻度对不上。
-     */
-    fun flatValue(range: Pair<Double, Double>): Double? =
-        if (flatRange(range) != null) (range.first + range.second) / 2 else null
 
     /**
      * 图例、纵轴上的数：三位有效数字左右，负号用「−」。「74.9」「1013」「0.0210」「−3.20」。

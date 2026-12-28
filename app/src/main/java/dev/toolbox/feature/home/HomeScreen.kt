@@ -1,5 +1,9 @@
 package dev.toolbox.feature.home
 
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.platform.LocalContext
+import android.content.Intent
+import android.content.ActivityNotFoundException
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.EnterTransition
@@ -67,8 +71,11 @@ import dev.toolbox.core.source.HardwareInventory
 import dev.toolbox.core.source.ReportingMode
 import dev.toolbox.core.source.SensorEntry
 import dev.toolbox.core.source.SensorHardwareInfo
+import dev.toolbox.feature.records.DeleteSheet
+import dev.toolbox.feature.records.RecordsActions
 import dev.toolbox.feature.records.RecordsListViewModel
 import dev.toolbox.feature.records.RecordsTabState
+import dev.toolbox.feature.records.RecordsUi
 import dev.toolbox.feature.records.recordsTab
 import dev.toolbox.ui.color
 import dev.toolbox.ui.components.BottomNavBar
@@ -98,7 +105,7 @@ fun HomeRoute(nav: AppNavigator) {
     val state by vm.state.collectAsStateWithLifecycle()
     val live = vm.live.collectAsStateWithLifecycle()
     // 「记录」页签：存储层的记录清单（第一次取在 IO 线程上读盘）
-    val recordsVm = appViewModel { RecordsListViewModel({ it.records }) }
+    val recordsVm = appViewModel { RecordsListViewModel({ it.records }, it.background) }
     val records by recordsVm.state.collectAsStateWithLifecycle()
 
     // 要权限的数据源：只看有没有权限（回到前台时重查），首页从不申请
@@ -112,10 +119,19 @@ fun HomeRoute(nav: AppNavigator) {
     val backTarget = state.tab.backTarget()
     BackHandler(enabled = backTarget != null) { backTarget?.let(vm::selectTab) }
 
+    // 多选时返回键先退出多选
+    val context = LocalContext.current
+    var deleting by rememberSaveable { mutableStateOf(false) }
+    val selecting = state.tab == HomeTab.RECORDS && records.selecting
+    BackHandler(enabled = selecting) { recordsVm.clearSelection() }
+
     HomeScreen(
         state = state,
         live = { live.value },
-        onSelectTab = vm::selectTab,
+        onSelectTab = {
+            recordsVm.clearSelection()
+            vm.selectTab(it)
+        },
         onTool = nav::openTool,
         onCategory = nav::openCategory,
         onSource = nav::openDataSource,
@@ -123,7 +139,34 @@ fun HomeRoute(nav: AppNavigator) {
         onSettings = nav::openSettings,
         onEditTile = nav::openHomeTiles,
         records = records,
-        onRecord = nav::openRecord,
+        recordsActions = RecordsActions(
+            onOpen = nav::openRecord,
+            onToggle = recordsVm::toggle,
+            onCancelSelection = recordsVm::clearSelection,
+            onShareSelected = {
+                recordsVm.shareIntent(context)?.let {
+                    try {
+                        context.startActivity(Intent.createChooser(it, null))
+                    } catch (_: ActivityNotFoundException) {
+                        // 系统的分享面板总在；万一没有就当没点
+                    }
+                }
+            },
+            onDeleteSelected = { deleting = true },
+            onNew = nav::openNewRecording,
+            onStop = recordsVm::stopBackground,
+        ),
+        overlay = {
+            DeleteSheet(
+                visible = deleting && selecting,
+                count = records.selected.size,
+                onDelete = {
+                    deleting = false
+                    recordsVm.deleteSelected()
+                },
+                onDismiss = { deleting = false },
+            )
+        },
     )
 }
 
@@ -137,7 +180,7 @@ fun HomeRoute(nav: AppNavigator) {
  * @param live 实时读数。传函数而不是值：只有显示读数的那几小块在读数变化时重组，标题、色块、列表不动。
  * @param onEditTile 长按第几格常用读数：去设置里换这一格。
  * @param records 「记录」页签的内容（feature/records 的 [recordsTab]）。
- * @param onRecord 点了一条记录：打开详情页。
+ * @param overlay 盖在整页（连同导航栏）上面的卡片。
  */
 @Composable
 fun HomeScreen(
@@ -150,8 +193,9 @@ fun HomeScreen(
     onSearch: () -> Unit,
     onSettings: () -> Unit = {},
     onEditTile: (slot: Int) -> Unit = {},
-    records: RecordsTabState = RecordsTabState.Loading,
-    onRecord: (String) -> Unit = {},
+    records: RecordsUi = RecordsUi(),
+    recordsActions: RecordsActions = RecordsActions(),
+    overlay: @Composable () -> Unit = {},
 ) {
     val tab = state.tab
     // 每个页签一个滚动位置，切回来时停在原处
@@ -232,7 +276,7 @@ fun HomeScreen(
                     when (shown) {
                         HomeTab.TOOLS -> Unit
                         HomeTab.SOURCES -> sourcesTab(state.sources, live, glide, onSource, bodyMotion)
-                        HomeTab.RECORDS -> recordsTab(records, onRecord, bodyMotion)
+                        HomeTab.RECORDS -> recordsTab(records, recordsActions, bodyMotion)
                     }
                 }
             }
@@ -247,6 +291,7 @@ fun HomeScreen(
             onSelect = { onSelectTab(HomeTab.entries[it]) },
             modifier = Modifier.align(Alignment.BottomCenter),
         )
+        overlay()
     }
 }
 
@@ -526,7 +571,7 @@ private fun HomeRecordsPreview() {
             state = previewState(HomeTab.RECORDS),
             live = { HomeLive() },
             onSelectTab = {}, onTool = {}, onCategory = {}, onSource = {}, onSearch = {},
-            records = RecordsTabState.Ready(emptyList(), "0 B"),
+            records = RecordsUi(RecordsTabState.Ready(emptyList(), "0 B")),
         )
     }
 }

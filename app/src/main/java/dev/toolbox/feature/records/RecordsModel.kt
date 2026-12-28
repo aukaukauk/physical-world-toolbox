@@ -6,6 +6,7 @@ import dev.toolbox.core.record.RecordFormat
 import dev.toolbox.core.record.RecordMeta
 import dev.toolbox.core.record.RecordStatus
 import dev.toolbox.core.record.RecordTime
+import dev.toolbox.core.record.RecordTitles
 import dev.toolbox.core.record.durationMillis
 import dev.toolbox.core.record.status
 import dev.toolbox.core.record.totalBytes
@@ -19,6 +20,7 @@ import java.time.ZoneId
  * @property durationText 录完的时长；正在录时是到现在的时长；没正常结束的不知道结束时间，为 null（显示「—」）。
  * @property sizeText CSV 加附件的大小。
  * @property attachmentKind 附件类型（`rinex_obs`），列表上打小标签；没有附件为 null。
+ * @property stoppable 正在后台录的那一条：行里有停止按钮。工具页自己录的离开页面就停，这里不给。
  */
 data class RecordListItem(
     val id: String,
@@ -32,7 +34,14 @@ data class RecordListItem(
     val sizeText: String,
     val rowsText: String,
     val attachmentKind: String? = null,
-)
+    val stoppable: Boolean = false,
+) {
+    /** 行上写的名字：时间在下一行，默认标题里的时间不重复写。 */
+    val name: String get() = RecordTitles.withoutTime(title)
+
+    /** 能选中（分享、删除）：录完了的。 */
+    val selectable: Boolean get() = status != RecordStatus.RECORDING
+}
 
 /** 「记录」页签的状态。 */
 sealed interface RecordsTabState {
@@ -46,11 +55,39 @@ sealed interface RecordsTabState {
     data class Ready(val items: List<RecordListItem>, val totalBytesText: String) : RecordsTabState
 }
 
+/**
+ * 「记录」页签的全部内容。
+ *
+ * @property selected 长按选中的记录；不为空时在多选。
+ * @property recording 正在后台录：不能再开始一次。
+ */
+data class RecordsUi(
+    val tab: RecordsTabState = RecordsTabState.Loading,
+    val selected: Set<String> = emptySet(),
+    val recording: Boolean = false,
+) {
+    val selecting: Boolean get() = selected.isNotEmpty()
+}
+
+/** 「记录」页签能做的事。 */
+class RecordsActions(
+    val onOpen: (String) -> Unit = {},
+    val onToggle: (String) -> Unit = {},
+    val onCancelSelection: () -> Unit = {},
+    val onShareSelected: () -> Unit = {},
+    val onDeleteSelected: () -> Unit = {},
+    val onNew: () -> Unit = {},
+    val onStop: () -> Unit = {},
+)
+
 /** 存储里的元数据 → 列表行。纯函数，单元测试覆盖。 */
 object RecordsModel {
 
-    fun tab(metas: List<RecordMeta>, nowMillis: Long, zone: ZoneId): RecordsTabState.Ready =
-        RecordsTabState.Ready(items(metas, nowMillis, zone), RecordFormat.bytes(metas.sumOf { it.totalBytes }))
+    /** @param backgroundId 正在后台录的那一条的 id。 */
+    fun tab(metas: List<RecordMeta>, nowMillis: Long, zone: ZoneId, backgroundId: String? = null): RecordsTabState.Ready {
+        val items = items(metas, nowMillis, zone).map { if (it.id == backgroundId && !it.selectable) it.copy(stoppable = true) else it }
+        return RecordsTabState.Ready(items, RecordFormat.bytes(metas.sumOf { it.totalBytes }))
+    }
 
     fun items(metas: List<RecordMeta>, nowMillis: Long, zone: ZoneId): List<RecordListItem> = metas.map { item(it, nowMillis, zone) }
 
