@@ -1,6 +1,11 @@
 package dev.toolbox.feature.lightcode
 
+import android.graphics.Bitmap
+import android.graphics.Canvas
 import android.graphics.Paint
+import android.graphics.PorterDuff
+import android.graphics.PorterDuffXfermode
+import android.graphics.RectF
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
@@ -11,11 +16,15 @@ import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
+import androidx.core.graphics.createBitmap
+import kotlin.math.ceil
+import kotlin.math.floor
 
 /**
  * 画一帧彩点码，居中、占满正方形。底色就是外面的分类色，这里不涂。
  *
- * 一帧有五千多个点，每秒最多换三十次：点的位置只在大小变了时算一遍，换帧时把同色的点归到一起，一次画完。
+ * 一帧有五千多个点，每秒最多换三十次。圆点不能一个个画：硬件画布会把每个圆都当成一条轮廓，在 CPU 上算，
+ * 有的手机一帧要三百多毫秒。所以换帧时只做一张每格一个像素的小图，放大成色块，再用事先画好的圆孔遮罩裁成圆点。
  *
  * @param colors 每个格子的颜色，[DotCodeCodec.encode] 的结果。
  * @param margin 四周已经有多宽的纯底色。不够 [DotCodeLayout.QUIET] 时码往里缩，读码要靠这圈底色找边。
@@ -31,14 +40,8 @@ internal fun DotCodeCanvas(colors: ByteArray, margin: Dp, contentDescription: St
                 val code = 2 * DotCodeLayout.HALF
                 val pitch = minOf(side / code, (side + 2 * margin.toPx()) / (code + 2 * QUIET_DRAWN))
                 dots.place(pitch, size.width / 2, size.height / 2)
-                val batches = dots.group(colors)
-                onDrawBehind {
-                    drawIntoCanvas { canvas ->
-                        for (color in batches.indices) canvas.nativeCanvas.drawPoints(batches[color], dots.cellPaints[color])
-                        canvas.nativeCanvas.drawPoints(dots.borderInk, dots.borderPaints[0])
-                        canvas.nativeCanvas.drawPoints(dots.borderWhite, dots.borderPaints[1])
-                    }
-                }
+                val blocks = dots.blocks(colors)
+                onDrawBehind { drawIntoCanvas { dots.draw(it.nativeCanvas, blocks) } }
             },
     )
 }
@@ -46,63 +49,81 @@ internal fun DotCodeCanvas(colors: ByteArray, margin: Dp, contentDescription: St
 /** 实际留的底色比读码要求的宽一点。 */
 private const val QUIET_DRAWN = DotCodeLayout.QUIET + 0.4f
 
-/** 点的位置和画笔。坐标数组里 x、y 交替排，直接交给 `drawPoints`。 */
+/** 和内容无关的部分（圆孔遮罩、边框）只在大小变了时画一遍。 */
 private class DotPainter {
     private val layout = DotCodeLayout
-    private val cells = layout.cellX.size
-    private val at = FloatArray(2 * cells)
     private var pitch = 0f
     private var cx = 0f
     private var cy = 0f
 
-    val cellPaints = Array(DotCodeLayout.COLORS) { paint(it) }
-    val borderPaints = arrayOf(paint(DotCodeLayout.INK), paint(DotCodeLayout.WHITE))
-    var borderInk = FloatArray(0)
-        private set
-    var borderWhite = FloatArray(0)
-        private set
+    /** 整个码占的地方，左上角落在整像素上；[grid] 是其中的方阵。 */
+    private val bounds = RectF()
+    private val grid = RectF()
+    private var holes: Bitmap? = null
+    private var border: Bitmap? = null
 
-    /** 点距、中心变了才重算。 */
+    // 不插值：放大后每格是一块纯色，格子的交界正好在两个圆点之间，被遮罩盖住
+    private val blockPaint = Paint().apply { isFilterBitmap = false }
+    private val holePaint = Paint().apply { xfermode = PorterDuffXfermode(PorterDuff.Mode.DST_IN) }
+
+    /** 点距、中心变了才重画。 */
     fun place(pitch: Float, cx: Float, cy: Float) {
-        if (pitch == this.pitch && cx == this.cx && cy == this.cy) return
+        if (pitch <= 0 || pitch == this.pitch && cx == this.cx && cy == this.cy) return
         this.pitch = pitch
         this.cx = cx
         this.cy = cy
-        for (cell in 0 until cells) {
-            at[2 * cell] = cx + layout.centerX(cell) * pitch
-            at[2 * cell + 1] = cy + layout.centerY(cell) * pitch
-        }
-        borderInk = border(true)
-        borderWhite = border(false)
-        cellPaints.forEach { it.strokeWidth = 2 * DotCodeLayout.DOT_RADIUS * pitch }
-        borderPaints.forEach { it.strokeWidth = 2 * DotCodeLayout.BORDER_DOT_RADIUS * pitch }
-    }
+        val half = DotCodeLayout.HALF * pitch
+        bounds.set(floor(cx - half), floor(cy - half), ceil(cx + half), ceil(cy + half))
+        val block = DotCodeLayout.GRID / 2f * pitch
+        grid.set(cx - block, cy - block, cx + block, cy + block)
 
-    /** 按颜色分组。 */
-    fun group(colors: ByteArray): Array<FloatArray> {
-        val count = IntArray(DotCodeLayout.COLORS)
-        for (c in colors) count[c.toInt()]++
-        val out = Array(DotCodeLayout.COLORS) { FloatArray(2 * count[it]) }
-        count.fill(0)
-        for (cell in 0 until cells) {
-            val color = colors[cell].toInt()
-            val n = count[color]++
-            out[color][2 * n] = at[2 * cell]
-            out[color][2 * n + 1] = at[2 * cell + 1]
+        holes = picture { canvas ->
+            val paint = dot(DotCodeLayout.INK)
+            for (cell in layout.cellX.indices) {
+                canvas.drawCircle(cx + layout.centerX(cell) * pitch, cy + layout.centerY(cell) * pitch, DotCodeLayout.DOT_RADIUS * pitch, paint)
+            }
         }
-        return out
-    }
-
-    private fun border(dark: Boolean): FloatArray {
-        val shown = layout.borderX.indices.filter { layout.borderDark[it] == dark }
-        return FloatArray(2 * shown.size) { n ->
-            val i = shown[n / 2]
-            if (n % 2 == 0) cx + layout.borderX[i] * pitch else cy + layout.borderY[i] * pitch
+        border = picture { canvas ->
+            val ink = dot(DotCodeLayout.INK)
+            val white = dot(DotCodeLayout.WHITE)
+            for (i in layout.borderX.indices) {
+                val paint = if (layout.borderDark[i]) ink else white
+                canvas.drawCircle(cx + layout.borderX[i] * pitch, cy + layout.borderY[i] * pitch, DotCodeLayout.BORDER_DOT_RADIUS * pitch, paint)
+            }
         }
     }
 
-    private fun paint(color: Int) = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        this.color = (0xFF shl 24) or DotCodeLayout.palette[color]
-        strokeCap = Paint.Cap.ROUND
+    /** 每格一个像素的小图；没有格子的地方透明。每帧新建一张：上一张可能还在渲染线程上用。 */
+    fun blocks(colors: ByteArray): Bitmap {
+        val pixels = IntArray(DotCodeLayout.GRID * DotCodeLayout.GRID)
+        for (cell in colors.indices) {
+            pixels[layout.cellY[cell] * DotCodeLayout.GRID + layout.cellX[cell]] = OPAQUE or DotCodeLayout.palette[colors[cell].toInt()]
+        }
+        return Bitmap.createBitmap(pixels, DotCodeLayout.GRID, DotCodeLayout.GRID, Bitmap.Config.ARGB_8888)
+    }
+
+    fun draw(canvas: Canvas, blocks: Bitmap) {
+        val holes = holes ?: return
+        val border = border ?: return
+        val layer = canvas.saveLayer(bounds, null)
+        canvas.drawBitmap(blocks, null, grid, blockPaint)
+        canvas.drawBitmap(holes, bounds.left, bounds.top, holePaint)
+        canvas.restoreToCount(layer)
+        canvas.drawBitmap(border, bounds.left, bounds.top, null)
+    }
+
+    /** 画一张和 [bounds] 一样大的图，坐标和外面一致。遮罩也用四通道的：只有透明度的图不是到处都能拿来裁。 */
+    private inline fun picture(paint: (Canvas) -> Unit): Bitmap {
+        val bitmap = createBitmap(bounds.width().toInt(), bounds.height().toInt())
+        val canvas = Canvas(bitmap)
+        canvas.translate(-bounds.left, -bounds.top)
+        paint(canvas)
+        return bitmap
+    }
+
+    private fun dot(color: Int) = Paint(Paint.ANTI_ALIAS_FLAG).apply { this.color = OPAQUE or DotCodeLayout.palette[color] }
+
+    private companion object {
+        const val OPAQUE = 0xFF shl 24
     }
 }
