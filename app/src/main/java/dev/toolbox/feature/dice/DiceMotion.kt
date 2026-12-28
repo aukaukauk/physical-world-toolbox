@@ -79,8 +79,9 @@ internal class DiceFlight(val paths: List<DiePath?>, val settledSeconds: Float, 
 /**
  * 骰子怎么动。每颗当成桌面上的一个圆片：会撞盘边、互相撞、被摩擦慢慢停住，同时上下弹几下。
  *
- * 点数在掷出去之前就定好了，动画只负责滚到那一面：先把路线算完，再从停下的那一刻倒着推姿势，
- * 滚过多少路就转多少，所以停下时正好是要的那一面，中间没有硬切。开头和掷之前的姿势之间的差，在头三分之一秒里匀掉。
+ * 掷出去以后先一帧一帧地滚（[roll]），点数还没定就不停下来。定了以后（[land]）把剩下的路线一次算完，
+ * 再从停下的那一刻倒着推姿势，滚过多少路就转多少，所以停下时正好是要的那一面，中间没有硬切。
+ * 接上去的那一刻姿势对不上的部分，在头三分之一秒里匀掉，那时还滚得快，看不出来。
  */
 internal object DiceMotion {
     const val SAMPLES_PER_SECOND = 240
@@ -106,18 +107,9 @@ internal object DiceMotion {
 
     private const val BLEND_SECONDS = 0.34f
 
-    /**
-     * 掷一把。
-     *
-     * @param dice 桌上所有的骰子现在的样子，不会被改。
-     * @param targets 每颗要停成什么姿势；为 null 的不动，别的骰子会撞上它弹开。
-     * @param angle 往哪个方向甩（弧度，屏幕坐标，y 向下）。
-     * @param strength 用多大的力，1 是点按钮。
-     */
-    fun plan(dice: List<MovingDie>, targets: List<Quat?>, table: Tabletop, angle: Float, strength: Float, random: Random): DiceFlight {
-        val bodies = dice.map { it.copy() }
-        val moving = targets.map { it != null }
-        bodies.forEachIndexed { i, d ->
+    /** 掷出去的那一下：给 [moving] 的几颗速度，往 [angle] 那边（弧度，屏幕坐标，y 向下），每颗偏一点。 */
+    fun launch(dice: List<MovingDie>, moving: List<Boolean>, table: Tabletop, angle: Float, strength: Float, random: Random) {
+        dice.forEachIndexed { i, d ->
             d.vx = 0f
             d.vy = 0f
             if (!moving[i]) return@forEachIndexed
@@ -127,6 +119,45 @@ internal object DiceMotion {
             d.vy = sin(a) * v
             d.vLift = 6.5f + random.nextFloat() * 3f
         }
+    }
+
+    /**
+     * 掷出去了、点数还没定：走一帧。和真的一样越滚越慢，但慢到一定程度就保持着，不停下来。
+     */
+    fun roll(dice: List<MovingDie>, moving: List<Boolean>, table: Tabletop, strength: Float, seconds: Float) {
+        drive(dice, moving, table, seconds, FRICTION / strength)
+        val slowest = table.speed * SLOWEST_ROLL
+        dice.forEachIndexed { i, d ->
+            val v = hypot(d.vx, d.vy)
+            if (!moving[i] || v >= slowest) return@forEachIndexed
+            // 正好撞停了：往中间滚
+            val dx = if (v > 1f) d.vx / v else if (d.x < (table.left + table.right) / 2) 1f else -1f
+            val dy = if (v > 1f) d.vy / v else 0f
+            d.vx = dx * slowest
+            d.vy = dy * slowest
+        }
+    }
+
+    /** 点数没定时最慢滚到基准速度的几成。 */
+    private const val SLOWEST_ROLL = 0.45f
+
+    /** 掷出去就知道点数的一把：[launch] 加 [land]。 */
+    fun plan(dice: List<MovingDie>, targets: List<Quat?>, table: Tabletop, angle: Float, strength: Float, random: Random): DiceFlight {
+        val bodies = dice.map { it.copy() }
+        launch(bodies, targets.map { it != null }, table, angle, strength, random)
+        return land(bodies, targets, table, strength)
+    }
+
+    /**
+     * 从现在的位置和速度滚到停。
+     *
+     * @param dice 桌上所有的骰子现在的样子，不会被改。
+     * @param targets 每颗要停成什么姿势；为 null 的不动，别的骰子会撞上它弹开。
+     * @param strength 用多大的力，1 是点按钮。
+     */
+    fun land(dice: List<MovingDie>, targets: List<Quat?>, table: Tabletop, strength: Float): DiceFlight {
+        val bodies = dice.map { it.copy() }
+        val moving = targets.map { it != null }
         val limit = MAX_SECONDS * SAMPLES_PER_SECOND
         val spots = Array(dice.size) { FloatArray((limit + 1) * 3) }
         var count = 0
@@ -265,10 +296,15 @@ internal object DiceMotion {
             d.vy = sin(a) * v
             if (d.lift < 0.3f) d.vLift = 4f + random.nextFloat() * 4f
         }
+        drive(dice, moving, table, seconds, FRICTION)
+    }
+
+    /** 走 [seconds]，滚过多少路就转多少。 */
+    private fun drive(dice: List<MovingDie>, moving: List<Boolean>, table: Tabletop, seconds: Float, friction: Float) {
         val steps = max(1, ceil(seconds / DT).toInt())
         repeat(steps) {
             val from = dice.map { it.x to it.y }
-            step(dice, moving, table, seconds / steps, FRICTION)
+            step(dice, moving, table, seconds / steps, friction)
             dice.forEachIndexed { i, d -> rolling(d.x - from[i].first, d.y - from[i].second, table.radius)?.let { d.pose = it * d.pose } }
         }
     }

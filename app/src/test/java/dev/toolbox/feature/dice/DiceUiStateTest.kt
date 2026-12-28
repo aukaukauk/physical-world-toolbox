@@ -9,6 +9,9 @@ import org.junit.Test
 class DiceUiStateTest {
     private fun state(vararg kinds: DieKind) = kinds.fold(DiceUiState()) { s, k -> s.add(k) }
 
+    /** 掷出去，点数马上就定了。 */
+    private fun DiceUiState.thrown(angle: Float?, strength: Float, rolls: Rolls) = thrown(angle, strength).decided(rolls)
+
     /** 按顺序给出 0 起的随机数，并记下每次的上界。 */
     private class Rolls(vararg values: Int) : (Int) -> Int {
         private val queue = ArrayDeque(values.toList())
@@ -31,6 +34,54 @@ class DiceUiStateTest {
         val again = thrown.thrown(null, 1f, Rolls(0, 0, 0))
         assertEquals(DicePhase.ROLLING, again.stopped(1).phase)
         assertEquals(3 + 4, again.stopped(2).total)
+    }
+
+    @Test
+    fun `a throw cannot stop before its numbers are known`() {
+        val s = state(DieKind.D6, DieKind.D8).thrown(null, 1f, Rolls(2, 3)).stopped(1)
+        val waiting = s.thrown(null, 1f)
+        assertEquals(listOf(3, 4), waiting.dice.map { it.face })
+        assertEquals(waiting, waiting.stopped(2))
+        val done = waiting.decided(Rolls(5, 7))
+        assertEquals(6 + 8, done.stopped(2).total)
+        // 定过的不再变
+        assertEquals(done, done.decided(Rolls()))
+        assertEquals(s, s.decided(Rolls()))
+        // 没等到就撤回：回到上一把，迟来的随机数不管用
+        assertEquals(s.dice, waiting.undone().decided(Rolls()).dice)
+    }
+
+    @Test
+    fun `changes while the numbers are still coming`() {
+        val waiting = state(DieKind.D6, DieKind.D8).thrown(null, 1f)
+        // 滚着的时候加的那颗不算在这一把里
+        val added = waiting.add(DieKind.D20).decided(Rolls(1, 2))
+        assertEquals(listOf(2, 3, null), added.dice.map { it.face })
+        assertEquals(5, added.undone().total)
+        // 定之前撤回「加」：接着滚
+        val back = waiting.add(DieKind.D20).undone()
+        assertEquals(DicePhase.ROLLING, back.phase)
+        assertEquals(5, back.decided(Rolls(1, 2)).stopped(1).total)
+        // 清空又撤回来：点数照样是这一把的
+        assertEquals(5, waiting.cleared().decided(Rolls(1, 2)).undone().total)
+        // 摇了一下又断了：接着等
+        assertEquals(waiting, waiting.shaking().shakeCancelled())
+    }
+
+    @Test
+    fun `undo never lands on a throw that was given up`() {
+        val s = state(DieKind.D6).thrown(null, 1f, Rolls(3)).stopped(1)
+        // 第 2 把没等到点数：加了一颗，又掷了第 3 把
+        var back = s.thrown(null, 1f).add(DieKind.D8).thrown(null, 1f, Rolls(0, 0)).stopped(3)
+        while (back.canUndo) {
+            back = back.undone()
+            assertEquals(DicePhase.RESTING, back.phase)
+            assertTrue(back.lastThrow?.decided != false)
+        }
+        var shaken = s.thrown(null, 1f).shaking().thrown(null, 1f, Rolls(0)).stopped(3)
+        shaken = shaken.undone()
+        assertEquals(4, shaken.total)
+        assertEquals(1, shaken.lastThrow?.number)
     }
 
     @Test

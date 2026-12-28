@@ -81,6 +81,40 @@ class DiceMotionTest {
     }
 
     @Test
+    fun `dice keep rolling until told where to stop`() {
+        for (count in listOf(1, 5, 12)) for (seed in 1..6) {
+            val table = table(count)
+            val dice = dice(count, table)
+            val moving = dice.indices.map { it != 1 }
+            val random = Random(seed)
+            val x = dice.getOrNull(1)?.x
+            DiceMotion.launch(dice, moving, table, random.nextFloat() * 6.28f, 1f, random)
+            var last = dice.map { it.copy() }
+            repeat(4 * 60) {
+                DiceMotion.roll(dice, moving, table, 1f, 1f / 60)
+                dice.forEachIndexed { i, d ->
+                    assertTrue(d.x in table.left - 1f..table.right + 1f && d.y in table.top - 1f..table.bottom + 1f)
+                    if (moving[i]) assertTrue(hypot(d.vx, d.vy) >= table.speed * 0.44f)
+                    assertTrue(hypot(d.x - last[i].x, d.y - last[i].y) < table.speed * 1.3f / 60 + table.radius * 0.3f)
+                }
+                last = dice.map { it.copy() }
+            }
+            if (x != null) assertEquals(x, dice[1].x, 0f)
+            // 接上去的那一刻位置、姿势都不跳
+            val targets = dice.indices.map { i -> if (moving[i]) target(i, 2) else null }
+            val flight = DiceMotion.land(dice, targets, table, 1f)
+            flight.paths.forEachIndexed { i, p ->
+                if (p == null) return@forEachIndexed
+                assertEquals(dice[i].x, p.x(0), 1e-2f)
+                assertTrue(distance(dice[i].pose, p.pose(0)) < 1e-3f)
+                assertTrue(distance(targets[i]!!, p.pose(p.lastIndex)) < 1e-4f)
+            }
+            println("land $count ${flight.settledSeconds}")
+            assertTrue("${flight.seconds}", flight.seconds in 0.3f..2.5f)
+        }
+    }
+
+    @Test
     fun `held dice stay where they are and others bounce off`() {
         val table = table(4)
         val start = dice(4, table)

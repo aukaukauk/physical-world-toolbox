@@ -12,6 +12,9 @@ import dev.toolbox.core.settings.put
 import dev.toolbox.core.source.DataSources
 import dev.toolbox.core.source.SensorSource
 import dev.toolbox.core.stateInScreen
+import dev.toolbox.feature.noiserng.NoiseParams
+import dev.toolbox.feature.noiserng.NoiseSource
+import dev.toolbox.feature.noiserng.SensorInput
 import java.security.SecureRandom
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
@@ -21,19 +24,34 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
 
 /**
  * 骰子。页面可见时按默认 60 Hz 订阅加速度计，读数在 Default 线程上喂给 [ShakeDetector]，摇动事件回到主线程。
- * 点数只由安全随机数决定，传感器读数不参与；没有加速度计时照样能点按钮掷。
+ * 点数由 [DiceRandom] 决定，掷出去以后才采，骰子滚到采好为止；和怎么摇、摇多猛没有关系；没有加速度计时照样能点按钮掷。
  * 什么时候停由页面上的动画说了算（[onStopped]）。
  */
-class DiceViewModel(
+class DiceViewModel internal constructor(
     private val source: SensorSource?,
     private val clock: () -> Long = SystemClock::elapsedRealtimeNanos,
     private val options: ToolOptions = ToolOptions.None,
-    private val random: (bound: Int) -> Int = SecureRandom()::nextInt,
+    private val random: DiceRandom,
 ) : ViewModel() {
-    constructor(sources: DataSources, options: ToolOptions) : this(source = sources.sensor(DataSourceId.ACCELEROMETER), options = options)
+    /** @param seed 「随机数」的公开种子。 */
+    constructor(sources: DataSources, options: ToolOptions, seed: () -> ByteArray) : this(
+        source = sources.sensor(DataSourceId.ACCELEROMETER),
+        options = options,
+        random = SecureRandom().let { system ->
+            DiceRandom(
+                sensors = listOf(NoiseSource.ACCELEROMETER, NoiseSource.GYROSCOPE, NoiseSource.MAGNETOMETER).mapNotNull { s ->
+                    sources.sensor(s.dataSource!!)?.let { s to SensorInput(it.readings(NoiseParams.SAMPLE_PERIOD_MICROS), it.info.resolution) }
+                }.toMap(),
+                seed = seed,
+                secureBytes = system::nextBytes,
+                clock = SystemClock::elapsedRealtimeNanos,
+            )
+        },
+    )
 
     /** 停下后这个时刻之前不认新的摇动；主线程写、读数线程读，和读数时间戳同一个时钟。 */
     @Volatile
@@ -68,8 +86,16 @@ class DiceViewModel(
         }
     }.flowOn(Dispatchers.Default)
 
+    /** 等随机数；和 [listening] 一样只发一个占位值。 */
+    private val deciding: Flow<Unit> = flow {
+        emit(Unit)
+        // 上次离开时有一把没等到
+        if (session.value.lastThrow?.decided == false) random.draw()
+        random.keys.collect { key -> session.update { it.decided(DiceKey(key)::next) } }
+    }
+
     val state: StateFlow<DiceUiState> =
-        combine(session, listening) { s, _ -> s }.stateInScreen(viewModelScope, session.value)
+        combine(session, listening, deciding) { s, _, _ -> s }.stateInScreen(viewModelScope, session.value)
 
     internal fun onShake(event: ShakeEvent) {
         when (event) {
@@ -84,7 +110,10 @@ class DiceViewModel(
     fun roll() = fling(null, 1f)
 
     /** 手指在盘里甩了一下，或者摇完了。 */
-    fun fling(angle: Float?, strength: Float) = session.update { it.thrown(angle, strength.coerceIn(1f, DiceMath.MAX_STRENGTH), random) }
+    fun fling(angle: Float?, strength: Float) {
+        session.update { it.thrown(angle, strength.coerceIn(1f, DiceMath.MAX_STRENGTH)) }
+        if (session.value.lastThrow?.decided == false) viewModelScope.launch { random.draw() }
+    }
 
     /** 第 [number] 把看着停住了。 */
     fun onStopped(number: Int) {
@@ -117,6 +146,8 @@ class DiceViewModel(
         session.update { it.copy(pick = pick) }
         options.put(OptionKey.PICK, pick)
     }
+
+    override fun onCleared() = random.wipe()
 
     private fun changeDice(change: (DiceUiState) -> DiceUiState) {
         session.update(change)

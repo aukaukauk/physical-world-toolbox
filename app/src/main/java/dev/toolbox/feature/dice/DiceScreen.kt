@@ -34,6 +34,7 @@ import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringArrayResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.CustomAccessibilityAction
@@ -73,7 +74,10 @@ import dev.toolbox.ui.theme.collectAsStateWhenSettled
 /** 骰子入口。签名固定，导航图直接调用。 */
 @Composable
 fun DiceRoute(nav: AppNavigator) {
-    val vm = appViewModel { DiceViewModel(it.sources, it.options.of(ToolId.DICE)) }
+    val resources = LocalContext.current.applicationContext.resources
+    val vm = appViewModel { c ->
+        DiceViewModel(c.sources, c.options.of(ToolId.DICE), seed = { resources.openRawResource(R.raw.noiserng_seed).use { it.readBytes() } })
+    }
     val state by vm.state.collectAsStateWhenSettled()
     val haptics by rememberUpdatedState(LocalToolboxHaptics.current)
     val actions = remember(vm, nav) {

@@ -43,8 +43,7 @@ object DiceMath {
     /**
      * 掷一颗：`random(面数) + 1`。
      *
-     * [random] 必须在 `0 until bound` 里均匀取值；正式运行时传 `SecureRandom::nextInt`（它自己保证无偏，
-     * 这里不再取模）。传感器读数不参与，摇得多猛都不影响每一面的概率。
+     * [random] 必须在 `0 until bound` 里均匀取值，这里不再取模；正式运行时传 [DiceKey.next]。
      */
     fun roll(kind: DieKind, random: (bound: Int) -> Int): Int = random(kind.sides) + 1
 
