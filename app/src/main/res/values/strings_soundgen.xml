@@ -1,0 +1,59 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 声音发生器（feature/soundgen）的文案。资源名用 soundgen_ 前缀。 -->
+<resources>
+    <string name="soundgen_show_info">查看说明卡</string>
+    <string name="soundgen_info_title">说明卡</string>
+    <string name="soundgen_close_info">关闭说明卡</string>
+
+    <string-array name="soundgen_modes">
+        <item>单音</item>
+        <item>扫频</item>
+        <item>噪声</item>
+    </string-array>
+    <string-array name="soundgen_waveforms">
+        <item>正弦</item>
+        <item>方波</item>
+        <item>三角</item>
+        <item>锯齿</item>
+    </string-array>
+    <string-array name="soundgen_sweep_modes">
+        <item>对数</item>
+        <item>线性</item>
+    </string-array>
+    <string-array name="soundgen_noises">
+        <item>白噪</item>
+        <item>粉噪</item>
+        <item>布朗噪</item>
+    </string-array>
+
+    <string name="soundgen_hz">Hz</string>
+    <string name="soundgen_entry_field">正在输入频率，单位赫兹</string>
+    <string name="soundgen_ruler">音名刻度，一格一个半音</string>
+    <string name="soundgen_duration">时长</string>
+    <string name="soundgen_seconds">秒</string>
+    <string name="soundgen_volume">音量</string>
+
+    <string name="soundgen_play">播放</string>
+    <string name="soundgen_stop">停止</string>
+    <string name="soundgen_export">导出 WAV</string>
+    <string name="soundgen_export_cancel">取消 %1$d%%</string>
+
+    <string name="soundgen_export_label">导出</string>
+    <string name="soundgen_export_done">已导出 %1$s（%2$s）。</string>
+    <string name="soundgen_export_saved">已保存。</string>
+    <string name="soundgen_export_save_failed">保存失败，没有写进选的位置。</string>
+    <string name="soundgen_export_share_failed">没有能接收 WAV 文件的应用，可以用「保存到…」存进文件夹。</string>
+    <string name="soundgen_export_no_space">导出失败：存储空间不够，这个文件约 %1$s。</string>
+    <string name="soundgen_export_write_failed">导出失败：写文件出错。</string>
+    <string name="soundgen_export_share">分享</string>
+    <string name="soundgen_export_save">保存到…</string>
+    <string name="soundgen_export_share_title">分享 WAV</string>
+    <string name="soundgen_export_name_tone">%1$s %2$s Hz %3$d 秒 %4$s</string>
+    <string name="soundgen_export_name_sweep">扫频 %1$s 20–20000 Hz %2$d 秒 %3$s</string>
+    <string name="soundgen_export_name_noise">%1$s %2$d 秒 %3$s</string>
+
+    <string name="soundgen_info_does">用扬声器或耳机发出单音、扫频或噪声。左右拖音名刻度，一格一个半音；点一下上面的频率可以直接输入，最多一位小数。扫频从 20&#160;Hz 走到 20&#160;kHz 再从头来，可以找房间共振和异响：对数是每个八度用的时间一样，线性是每秒走过的赫兹数一样。白噪各频率能量相同，粉噪每个八度能量相同，布朗噪低频更多；白噪和粉噪可以测音箱、耳机的频响。</string>
+    <string name="soundgen_info_range">20&#160;Hz–20&#160;kHz，扫频时长 1–60&#160;秒。手机扬声器在 300&#160;Hz 以下和 15&#160;kHz 以上基本发不出声。上面的波形是示意图，不是用麦克风测出来的。导出的是 16&#160;位单声道 WAV：单音和噪声 60&#160;秒，扫频完整一遍，音量按页面上设的写进文件；写的时候再点一次按钮取消。</string>
+    <string name="soundgen_info_caution">从小音量开始。高频声音听起来不响也可能伤耳朵，不要贴近耳朵；听不见时不要一直加大音量，容易损坏扬声器。音量是相对满幅的数字增益，0&#160;dB 是满幅，实际多响还取决于系统的媒体音量；接近满幅时手机扬声器会失真。频率准不准取决于手机的音频时钟，误差通常在 0.01% 以内。</string>
+    <string name="soundgen_info_failure">蓝牙耳机有延迟和压缩，高频可能被削掉。</string>
+</resources>

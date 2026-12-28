@@ -22,9 +22,6 @@ object AudioLevel {
     /** 默认电平：适中，不吓人。配合系统音量再调。 */
     const val DEFAULT_DB = -12
 
-    /** 电平高于这个值时提示「接近满幅」。 */
-    const val LOUD_DB = -6
-
     /** 分贝 → 线性增益。低于 [MIN_DB] − 1 时当作静音。 */
     fun dbToGain(db: Double): Float = if (db.isNaN() || db < MIN_DB - 1) 0f else 10.0.pow(db / 20.0).toFloat()
 
@@ -43,14 +40,14 @@ object AudioLevel {
         return next.coerceIn(MIN_DB, MAX_DB)
     }
 
-    /** 直接输入的电平：四舍五入到整数分贝，夹到 [MIN_DB]..[MAX_DB]（不必落在 [STEP_DB] 的格子上）。 */
-    fun clampDb(db: Double): Int = db.roundToInt().coerceIn(MIN_DB, MAX_DB)
-
     /** 电平的单位。 */
     const val UNIT = "dB"
 
     /** 「−12 dB」：负号用 U+2212。 */
-    fun formatDb(db: Int): String = if (db < 0) "−${-db} dB" else "$db dB"
+    fun formatDb(db: Int): String = "${formatNumber(db)} $UNIT"
+
+    /** 不带单位的「−12」。 */
+    fun formatNumber(db: Int): String = if (db < 0) "−${-db}" else db.toString()
 
     /**
      * 升余弦淡变：[progress] 从 0 到 1 时增益从 0 平滑升到 1，两端斜率为 0（不会在开头或结尾「咔」一下）。

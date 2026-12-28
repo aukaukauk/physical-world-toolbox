@@ -1,4 +1,4 @@
-package dev.toolbox.feature.noisegen
+package dev.toolbox.feature.soundgen
 
 import dev.toolbox.core.audio.AudioLevel
 import java.io.OutputStream
@@ -7,20 +7,18 @@ import kotlin.math.roundToInt
 /**
  * 「导出 WAV」导出什么：把页面上的当前设置离线渲染成多长、多大的文件。纯数据，单元测试覆盖。
  *
- * - 噪声没有天然的长度，固定导出 [NOISE_SECONDS] 秒；扫频导出完整的一遍（扫频时长那么长，从 20 Hz 到 20 kHz）。
+ * - 单音和噪声没有天然的长度，固定导出 [STEADY_SECONDS] 秒；扫频导出完整的一遍（扫频时长那么长，从 20 Hz 到 20 kHz）。
  * - 电平按页面上设的电平（相对满幅的 dBFS）乘进去，和播放时交给 `AudioTrack` 的数字信号一样（系统媒体音量不算在内）；
  *   超出满幅的部分和播放一样削掉。
  * - 开头、结尾和播放一样有 [FADE_IN_SECONDS] / [FADE_OUT_SECONDS] 的升余弦淡入淡出，文件头尾不会「啪」一声。
  */
-data class WavExportSpec(val settings: NoiseSettings, val sampleRate: Int) {
+data class WavExportSpec(val settings: SoundSettings, val sampleRate: Int) {
     init {
         require(sampleRate > 0)
     }
 
-    val kind: NoiseKind get() = settings.kind
-
     /** 文件里的秒数。 */
-    val seconds: Int get() = if (kind == NoiseKind.SWEEP) settings.sweep.seconds else NOISE_SECONDS
+    val seconds: Int get() = if (settings.mode == SoundMode.SWEEP) settings.sweep.seconds else STEADY_SECONDS
 
     /** 样本数（单声道，一帧一个样本）。 */
     val frames: Long get() = seconds.toLong() * sampleRate
@@ -34,8 +32,8 @@ data class WavExportSpec(val settings: NoiseSettings, val sampleRate: Int) {
     val gain: Float get() = AudioLevel.dbToGain(settings.levelDb.toDouble())
 
     companion object {
-        /** 噪声导出的时长：一分钟，16 位单声道 48 kHz 约 5.8 MB。 */
-        const val NOISE_SECONDS = 60
+        /** 单音、噪声导出的时长：一分钟，16 位单声道 48 kHz 约 5.8 MB。 */
+        const val STEADY_SECONDS = 60
 
         /** 和 `AudioOutputConfig` 的淡入淡出一样长。 */
         const val FADE_IN_SECONDS = 0.010
@@ -47,7 +45,7 @@ data class WavExportSpec(val settings: NoiseSettings, val sampleRate: Int) {
  * 标准 RIFF/WAVE（`WAVE_FORMAT_PCM`）：16 位有符号整数、单声道、小端。纯函数，单元测试覆盖。
  *
  * 量化：`round(x × 32767)`，夹在 −32768..32767（超出满幅的削顶），NaN 当 0。不加抖动：
- * 噪声本身就是随机信号；扫频的电平最低 −36 dB 时均方根约 −48 dBFS，16 位的量化误差（约 −101 dBFS）低于它 50 dB 以上，
+ * 噪声本身就是随机信号；单音、扫频最低 −36 dB 时均方根约 −39 dBFS，16 位的量化误差（约 −101 dBFS）低于它 60 dB 左右，
  * 抖动带来的好处可以忽略，不加还能让同样的设置导出逐字节相同的文件。
  */
 object Wav {
@@ -115,13 +113,13 @@ object Wav {
 }
 
 /**
- * 按 [WavExportSpec] 离线渲染并写出整个 WAV 文件。用一个**新的** [NoiseGenerator]（帧号从 0 起），和播放用的是同一份合成逻辑，
+ * 按 [WavExportSpec] 离线渲染并写出整个 WAV 文件。用一个**新的** [SoundGenerator]（帧号从 0 起），和播放用的是同一份合成逻辑，
  * 但不碰正在播放的那个实例（随机数、滤波器、扫频相位都是各自的）。纯 JVM，单元测试直接写进内存。
  *
  * 每块 [CHUNK_FRAMES] 帧：渲染 → 乘电平和淡入淡出 → 量化 → 写出，写完一块调一次 [onProgress]（0..1）和 [checkCancelled]
  * （调用方在里面抛 `CancellationException` 就停下，没写完的文件由调用方删）。
  */
-object NoiseWavWriter {
+object SoundWavWriter {
     const val CHUNK_FRAMES = 4_800
 
     fun write(
@@ -131,10 +129,7 @@ object NoiseWavWriter {
         onProgress: (Float) -> Unit = {},
     ) {
         out.write(Wav.header(spec.sampleRate, spec.dataBytes))
-        val generator = NoiseGenerator(spec.sampleRate).apply {
-            kind = spec.kind
-            sweep = spec.settings.sweep
-        }
+        val generator = SoundGenerator(spec.sampleRate).apply { apply(spec.settings) }
         val total = spec.frames
         val gain = spec.gain
         val fadeIn = (spec.sampleRate * WavExportSpec.FADE_IN_SECONDS).toLong().coerceAtLeast(1)

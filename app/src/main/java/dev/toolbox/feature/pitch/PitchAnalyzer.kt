@@ -37,7 +37,7 @@ data class PitchFrame(
 )
 
 /**
- * 音调侦测的分析：每来一帧麦克风采样，就对最近 [PitchDetector.DEFAULT_WINDOW] 个采样估计一次基频。
+ * 音高的分析：每来一帧麦克风采样，就对最近 [PitchDetector.DEFAULT_WINDOW] 个采样估计一次基频。
  *
  * - 数字静音（[SoundMath.hasSignal]）的帧不进缓冲，并清空缓冲：声音回来时不会拿静音前的旧数据估计。
  *   持续 [NO_SIGNAL_HOLD_SECONDS] 才报 [PitchFrameStatus.NO_SIGNAL]，开麦时开头几帧的全 0 不算。

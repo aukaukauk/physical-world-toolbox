@@ -65,7 +65,7 @@ class PitchTrackerTest {
 
     @Test
     fun `note name does not flicker near the boundary`() {
-        // A4 高 49 音分，再加 ±6 音分、5 Hz 的颤音：一直在 A4 和 A♯4 的分界上来回
+        // A4 高 49 音分，再加 ±6 音分、5 Hz 的颤音：一直在 A4 和 A#4 的分界上来回
         val out = run(sweep(2.0) { i -> 440.0 * 2.0.pow((49 + 6 * sin(2 * PI * 5 * i / rate)) / 1200) })
         val notes = out.mapNotNull { it.reading?.midi }
         assertTrue(notes.isNotEmpty())

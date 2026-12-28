@@ -1,13 +1,13 @@
-package dev.toolbox.feature.tonegen
+package dev.toolbox.feature.soundgen
 
 import dev.toolbox.core.audio.AudioGenerator
 import kotlin.math.PI
 import kotlin.math.sin
 
 /**
- * 音调生成器（单声道，峰值 ±1，总音量由 [dev.toolbox.core.audio.AudioOutput.gain] 乘上去）。
+ * 单音生成器（单声道，峰值 ±1，总音量由 [dev.toolbox.core.audio.AudioOutput.gain] 乘上去）。
  *
- * - **相位连续**：频率变化只改每个采样的相位增量，相位本身不重置，所以拖步进器、键入新频率时波形是连着的，不会「啪」。
+ * - **相位连续**：频率变化只改每个采样的相位增量，相位本身不重置，所以拖刻度、键入新频率时波形是连着的，不会「啪」。
  * - **换波形**：新旧两种波形按同一个相位算，用 [CROSSFADE_SECONDS] 交叉淡变过去。
  * - 方波和锯齿用 PolyBLEP 压混叠（[ToneMath.polyBlep]），三角波的谐波按 1/n² 衰减，直接算。
  *

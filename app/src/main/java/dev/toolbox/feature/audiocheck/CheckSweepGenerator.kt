@@ -2,8 +2,8 @@ package dev.toolbox.feature.audiocheck
 
 import dev.toolbox.core.audio.AudioGenerator
 import dev.toolbox.core.audio.AudioLevel
-import dev.toolbox.feature.noisegen.SweepMode
-import dev.toolbox.feature.noisegen.SweepPlan
+import dev.toolbox.feature.soundgen.SweepMode
+import dev.toolbox.feature.soundgen.SweepPlan
 import kotlin.math.PI
 import kotlin.math.min
 import kotlin.math.roundToLong

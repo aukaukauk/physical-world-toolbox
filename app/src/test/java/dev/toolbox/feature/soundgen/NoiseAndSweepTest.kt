@@ -1,8 +1,8 @@
-package dev.toolbox.feature.noisegen
+package dev.toolbox.feature.soundgen
 
+import dev.toolbox.core.audio.AudioGenerator
 import dev.toolbox.feature.sound.PowerSpectrum
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import kotlin.math.PI
@@ -11,11 +11,11 @@ import kotlin.math.ln
 import kotlin.math.log10
 import kotlin.math.sqrt
 
-class NoiseGenTest {
+class NoiseAndSweepTest {
 
     private val rate = 48_000
 
-    private fun render(gen: NoiseGenerator, frames: Int, startFrame: Long = 0, block: Int = 256): FloatArray {
+    private fun render(gen: AudioGenerator, frames: Int, startFrame: Long = 0, block: Int = 256): FloatArray {
         val out = FloatArray(frames)
         val buf = FloatArray(block)
         var done = 0
@@ -104,14 +104,14 @@ class NoiseGenTest {
     }
 
     @Test
-    fun `all noise kinds and the sweep have the same rms`() {
+    fun `all noise kinds have the same rms`() {
         for (kind in NoiseKind.entries) {
             val x = noise(kind, 1 shl 20)
             val rms = sqrt(x.sumOf { it.toDouble() * it } / x.size)
             assertEquals(kind.name, NoiseGenerator.TARGET_RMS, rms, NoiseGenerator.TARGET_RMS * 0.1)
-            // 白噪和扫频的峰值有界；粉噪、布朗噪近似高斯，4σ 以上（满幅）极少
+            // 白噪的峰值有界；粉噪、布朗噪近似高斯，4σ 以上（满幅）极少
             val over = x.count { abs(it) > 1f }.toDouble() / x.size
-            if (kind == NoiseKind.WHITE || kind == NoiseKind.SWEEP) assertEquals(kind.name, 0.0, over, 0.0)
+            if (kind == NoiseKind.WHITE) assertEquals(kind.name, 0.0, over, 0.0)
             assertTrue(kind.name, over < 1e-3)
         }
     }
@@ -143,15 +143,13 @@ class NoiseGenTest {
     @Test
     fun `sweep instantaneous frequency follows the plan`() {
         for (mode in SweepMode.entries) {
-            val gen = NoiseGenerator(rate).apply {
-                kind = NoiseKind.SWEEP
+            val gen = SweepGenerator(rate).apply {
                 sweep = SweepSettings(mode, seconds = 10)
             }
             val x = render(gen, 10 * rate)
             val plan = gen.plan!!
-            // 开头 20 ms 是从默认的白噪交叉淡变过来的，跳过
             val crossings = buildList {
-                for (i in 2_000 until x.size) if (x[i - 1] < 0f && x[i] >= 0f) add(i - 1 + x[i - 1] / (x[i - 1] - x[i]).toDouble())
+                for (i in 1 until x.size) if (x[i - 1] < 0f && x[i] >= 0f) add(i - 1 + x[i - 1] / (x[i - 1] - x[i]).toDouble())
             }
             // 每 8 个周期一段：段内的周期数 / 时长 = 段内瞬时频率的平均值
             var checked = 0
@@ -179,9 +177,7 @@ class NoiseGenTest {
 
     @Test
     fun `changing sweep settings restarts without a phase jump`() {
-        val amplitude = NoiseGenerator.TARGET_RMS * sqrt(2.0)
-        val gen = NoiseGenerator(rate).apply {
-            kind = NoiseKind.SWEEP
+        val gen = SweepGenerator(rate).apply {
             sweep = SweepSettings(SweepMode.LOG, seconds = 10)
         }
         val before = render(gen, 2 * rate)
@@ -192,7 +188,7 @@ class NoiseGenTest {
         assertEquals(2L * rate, gen.plan!!.startFrame)
         assertEquals(SweepMode.LINEAR, gen.plan!!.mode)
         val joined = before + after
-        val bound = 2 * PI * 100.0 / rate * amplitude
+        val bound = 2 * PI * 100.0 / rate
         for (k in before.size - 4_800 until joined.size) {
             assertTrue("跳变在 $k", abs(joined[k] - joined[k - 1]) <= bound)
         }
@@ -200,10 +196,7 @@ class NoiseGenTest {
 
     @Test
     fun `a new playback restarts the sweep from frame 0`() {
-        val gen = NoiseGenerator(rate).apply { sweep = SweepSettings(SweepMode.LOG, seconds = 10) }
-        // 先放白噪，10 s 时切到扫频，再放 1 s 后停止
-        render(gen, 10 * rate)
-        gen.kind = NoiseKind.SWEEP
+        val gen = SweepGenerator(rate).apply { sweep = SweepSettings(SweepMode.LOG, seconds = 10) }
         render(gen, rate, startFrame = 10L * rate)
         assertEquals(10L * rate, gen.plan!!.startFrame)
         // 再放一次：帧号从 0 重新数，这一轮扫频也从第 0 帧起
@@ -213,30 +206,10 @@ class NoiseGenTest {
         assertEquals(20.0 * Math.pow(1000.0, 0.2), gen.plan!!.frequencyAt(2L * rate), 1e-6)
     }
 
-    // ── 理论谱形和格式 ──
-
     @Test
-    fun `theoretical densities and bars`() {
-        assertEquals(0.0, NoiseMath.densityDb(NoiseKind.WHITE, 1_000.0)!!, 1e-9)
-        assertEquals(
-            -3.01,
-            NoiseMath.densityDb(NoiseKind.PINK, 2_000.0)!! - NoiseMath.densityDb(NoiseKind.PINK, 1_000.0)!!,
-            0.01,
-        )
-        assertEquals(
-            -6.02,
-            NoiseMath.densityDb(NoiseKind.BROWN, 2_000.0)!! - NoiseMath.densityDb(NoiseKind.BROWN, 1_000.0)!!,
-            0.01,
-        )
-        assertNull(NoiseMath.densityDb(NoiseKind.SWEEP, 1_000.0))
-        assertEquals(0, NoiseMath.barIndex(20.0))
-        assertEquals(NoiseMath.BARS - 1, NoiseMath.barIndex(20_000.0))
-        assertEquals(-1, NoiseMath.barIndex(19.0))
-        val pink = NoiseMath.barHeights(NoiseKind.PINK)
-        for (i in 1 until pink.size) assertTrue(pink[i] <= pink[i - 1])
-        assertEquals("1.2 kHz", NoiseMath.formatHz(1_234.0))
-        assertEquals("345 Hz", NoiseMath.formatHz(345.4))
-        assertEquals(1, NoiseMath.stepSweepSeconds(1, up = false))
-        assertEquals(60, NoiseMath.stepSweepSeconds(60, up = true))
+    fun `sweep reading switches to kilohertz`() {
+        assertEquals("345" to "Hz", SweepMath.reading(345.4))
+        assertEquals("1.0" to "kHz", SweepMath.reading(999.6))
+        assertEquals("1.2" to "kHz", SweepMath.reading(1_234.0))
     }
 }
