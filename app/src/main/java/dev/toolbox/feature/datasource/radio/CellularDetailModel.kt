@@ -8,12 +8,12 @@ import dev.toolbox.core.source.cellular.CellRat
 import dev.toolbox.core.source.cellular.CellState
 import dev.toolbox.core.source.cellular.CellularMath
 import dev.toolbox.core.source.cellular.CellularReading
-import dev.toolbox.feature.datasource.ChartSpan
 import dev.toolbox.feature.datasource.InfoValue
 import dev.toolbox.feature.datasource.ToolChip
+import dev.toolbox.ui.components.ChartRange
 
-/** 蜂窝曲线的纵轴（v2 稿 DataCell：−125 到 −70 dBm）。读数超出时往外扩，见 [signalSpan]。 */
-val CELL_SPAN = ChartSpan(-125f, -70f)
+/** 蜂窝图表的纵轴：−125 到 −70 dBm，超出时往外放。 */
+val CELL_RANGE = ChartRange.AtLeast(-125f, -70f)
 
 /** 页面显示什么：读数，还是哪一种空状态。 */
 enum class CellularStatus {
@@ -92,7 +92,7 @@ fun channelLabel(rat: CellRat?): Int = when (rat) {
 }
 
 /**
- * 键值格。纯函数，单元测试覆盖。
+ * 资料卡。纯函数，单元测试覆盖。
  *
  * LTE / NR（和还不知道制式时）按设计稿：制式、RSRQ、SINR、频段、PCI、EARFCN、带宽、邻区、卡槽；
  * NR 的信道号写 NR-ARFCN，系统不报告 NR 的小区带宽，SA 时不列带宽。

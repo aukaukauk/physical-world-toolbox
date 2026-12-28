@@ -179,7 +179,7 @@ enum class RadioClockStatus { STANDBY, ALIGNING, SENDING, AUTO_STOPPED, UNSUPPOR
  * @property routeKnown [route] 是问过系统的。刚打开页面、系统还没答时为 false：输出那一格先空着，不先写「扬声器」再改口。
  * @property reference 现在用的时间来源（发送中是这次发送用的）。
  * @property satelliteSupported 本机有卫星定位：没有时不出「用卫星校时」。
- * @property audioCheckAvailable 「声学硬件体检」做好了、本机也支持：没有时底栏不出次按钮。
+ * @property audioCheckAvailable 硬件体检有「声音」那一栏（本机有扬声器和麦克风）：没有时底栏不出次按钮。
  * @property clock 台站此刻的时间；页面还没订阅时为 null。
  * @property nowElapsedNanos 算 [clock] 的那一刻（单调时钟）。
  * @property volume 媒体音量和它的最大值；读不到时为 null。

@@ -315,24 +315,27 @@ object ToolCatalog {
             requires = listOf(needs(Hardware.ACCELEROMETER)),
             implemented = true,
         ),
-        // 麦克风（可选）和运动传感器噪声的最低位 → 健康检测、熵估计 → SHA-256 → 随机数。
-        // 四样里有一样就能用；气压计只观察、不计入
+        // 相机、麦克风（都可选）和各种传感器的噪声 → Toeplitz 哈希 → 异或系统随机数 → 取余。
+        // 前五样里有一样就能用，后面的只掺入
         Tool(
             ToolId.NOISE_RNG, R.string.tool_noise_rng, R.string.tool_noise_rng_blurb, OTHER, M,
-            optionalPermissions = setOf(MICROPHONE),
+            optionalPermissions = setOf(CAMERA, MICROPHONE),
             sources = listOf(
                 DataSourceId.MICROPHONE, DataSourceId.ACCELEROMETER, DataSourceId.GYROSCOPE,
-                DataSourceId.MAGNETIC_FIELD, DataSourceId.PRESSURE,
+                DataSourceId.MAGNETIC_FIELD, DataSourceId.PRESSURE, DataSourceId.LIGHT, DataSourceId.PROXIMITY,
+                DataSourceId.BATTERY, DataSourceId.WIFI, DataSourceId.CELLULAR,
             ),
-            requires = listOf(anyOf(Hardware.MICROPHONE, Hardware.ACCELEROMETER, Hardware.GYROSCOPE, Hardware.MAGNETOMETER)),
+            requires = listOf(anyOf(Hardware.BACK_CAMERA, Hardware.MICROPHONE, Hardware.ACCELEROMETER, Hardware.GYROSCOPE, Hardware.MAGNETOMETER)),
             implemented = true,
         ),
         Tool(ToolId.TEXT_BOARD, R.string.tool_text_board, R.string.tool_text_board_blurb, OTHER, E, implemented = true),
 
         // ── 设备本体 ──
-        // 体检本身不依赖任何硬件：它列出别的工具缺什么
+        // 体检本身不依赖任何硬件：它列出别的工具缺什么。「声音」那一栏要扬声器和麦克风，没有就不出现；
+        // 麦克风不写进 sources，写了就得要求有麦克风。测量时的静音触感由页面自己管
         Tool(
             ToolId.HARDWARE_CHECK, R.string.tool_hardware_check, R.string.tool_hardware_check_blurb, DEVICE, M,
+            optionalPermissions = setOf(MICROPHONE),
             implemented = true,
         ),
         Tool(
@@ -350,13 +353,6 @@ object ToolCatalog {
             implemented = true,
         ),
         Tool(ToolId.SENSOR_LIST, R.string.tool_sensor_list, R.string.tool_sensor_list_blurb, DEVICE, M, implemented = true),
-        Tool(
-            ToolId.AUDIO_CHECK, R.string.tool_audio_check, R.string.tool_audio_check_blurb, DEVICE, M,
-            optionalPermissions = setOf(MICROPHONE),
-            sources = listOf(DataSourceId.MICROPHONE),
-            requires = listOf(needs(Hardware.SPEAKER), needs(Hardware.MICROPHONE)),
-            implemented = true,
-        ),
         Tool(ToolId.INPUT_TEST, R.string.tool_input_test, R.string.tool_input_test_blurb, DEVICE, M, implemented = true),
     )
 
@@ -470,7 +466,7 @@ object ToolCatalog {
                     ToolId.RULER,
                 ),
             ),
-            // 噪声随机数的麦克风是可选的，进页面不要权限
+            // 随机数的相机、麦克风是可选的，进页面不要权限
             ToolSection(
                 R.string.section_random, R.string.section_note_no_permission, null,
                 listOf(
@@ -489,8 +485,7 @@ object ToolCatalog {
             ToolSection(
                 R.string.section_tools, R.string.section_note_no_permission, null,
                 listOf(
-                    ToolId.HARDWARE_CHECK, ToolId.BATTERY, ToolId.USB, ToolId.SENSOR_LIST, ToolId.AUDIO_CHECK,
-                    ToolId.INPUT_TEST,
+                    ToolId.HARDWARE_CHECK, ToolId.BATTERY, ToolId.USB, ToolId.SENSOR_LIST, ToolId.INPUT_TEST,
                 ),
             ),
         ),
@@ -526,7 +521,7 @@ object ToolCatalog {
         )
         POSITION -> listOf(DataSourceId.MAGNETIC_FIELD, DataSourceId.PRESSURE, DataSourceId.GNSS_MEASUREMENTS)
         WIRELESS -> listOf(DataSourceId.CELLULAR, DataSourceId.WIFI, DataSourceId.BLUETOOTH)
-        // 直尺和大字板不读数据源；骰子和噪声随机数读的传感器各有自己的分类，这里不再列一遍
+        // 直尺和大字板不读数据源；骰子和随机数读的传感器各有自己的分类，这里不再列一遍
         OTHER -> emptyList()
         DEVICE -> listOf(DataSourceId.BATTERY, DataSourceId.VENDOR_SENSORS)
     }

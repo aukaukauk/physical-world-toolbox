@@ -109,4 +109,37 @@ class MicSpecFormatTest {
         assertNull(MicSpecFormat.parsePositiveInt("abc"))
         assertNull(MicSpecFormat.parsePositiveInt(null))
     }
+
+    private fun at(x: Float, y: Float, z: Float = 0.005f) = MicSpec.of(
+        type = AudioDeviceInfo.TYPE_BUILTIN_MIC,
+        location = MicrophoneInfo.LOCATION_MAINBODY,
+        directionality = MicrophoneInfo.DIRECTIONALITY_OMNI,
+        x = x, y = y, z = z,
+        sensitivity = unknown, maxSpl = unknown, minSpl = unknown, responsePoints = 0,
+    )
+
+    @Test
+    fun `microphone spots follow the coordinates`() {
+        assertEquals(MicSide.BOTTOM, MicSpecFormat.spot(at(0.035f, 0.002f), 0.07f, 0.15f)?.side)
+        assertEquals(MicSide.MIDDLE, MicSpecFormat.spot(at(0.035f, 0.075f), 0.07f, 0.15f)?.side)
+        assertEquals(MicSide.TOP, MicSpecFormat.spot(at(0.035f, 0.149f), 0.07f, 0.15f)?.side)
+        // 屏幕比机身小一圈：超出一点夹到边上
+        assertEquals(MicSpot(1f, 1f), MicSpecFormat.spot(at(0.074f, 0.158f), 0.07f, 0.15f))
+    }
+
+    @Test
+    fun `missing or implausible coordinates give no spot`() {
+        assertNull(MicSpecFormat.spot(at(unknown, unknown, unknown), 0.07f, 0.15f))
+        assertNull(MicSpecFormat.spot(at(0f, 0f, 0f), 0.07f, 0.15f))
+        // 按毫米填的
+        assertNull(MicSpecFormat.spot(at(35f, 2f), 0.07f, 0.15f))
+        assertNull(MicSpecFormat.spot(at(0.035f, 0.002f), 0f, 0f))
+    }
+
+    @Test
+    fun `only built-in microphones are listed on the page`() {
+        val list = listOf(at(0.03f, 0.01f), spec(AudioDeviceInfo.TYPE_USB_DEVICE), at(0.03f, 0.14f))
+        assertEquals(listOf(list[0], list[2]), MicSpecFormat.builtIn(list))
+        assertEquals(emptyList<MicSpec>(), MicSpecFormat.builtIn(null))
+    }
 }

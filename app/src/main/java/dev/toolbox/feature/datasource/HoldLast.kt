@@ -32,11 +32,14 @@ private sealed interface HoldEvent {
  * - 一个收集者一份状态，按顺序处理，不需要加锁。
  *
  * @param frames 帧时钟（[DisplayFrameClock]）；测试里换成虚拟时间。
+ * @param now 读数用的那个时钟（`elapsedRealtimeNanos`）。给了的话，第一条读数早于现在时按现在算：重新订阅先收到的是
+ *   数据源重放的旧读数，照它原来的时间补点，曲线要等补到上次离开的地方才接着走。
  * @param nanoClock 单调时钟（纳秒），只用差值；测试里换成虚拟时间。
  */
 internal fun Flow<SensorReading>.holdLast(
     holdAfterMillis: Long = HOLD_AFTER_MILLIS,
     frames: FrameClock = DisplayFrameClock,
+    now: (() -> Long)? = null,
     nanoClock: () -> Long = System::nanoTime,
 ): Flow<SensorReading> {
     val upstream = this
@@ -45,6 +48,8 @@ internal fun Flow<SensorReading>.holdLast(
         // 每个收集者一份状态
         var last: SensorReading? = null
         var receivedAt = 0L
+        // 手里这条读数发出去时的时间，补的点从它往后推
+        var heldNanos = 0L
         var emittedNanos = Long.MIN_VALUE
         // 上游结束（传感器读不到、被注销）时一起结束，不留一个空转的计时器
         val merged = channelFlow {
@@ -56,6 +61,7 @@ internal fun Flow<SensorReading>.holdLast(
             when (event) {
                 is HoldEvent.Value -> {
                     val r = event.reading
+                    if (last == null && now != null) emittedNanos = maxOf(r.timestampNanos, now())
                     last = r
                     receivedAt = nanoClock()
                     val out = if (r.timestampNanos < emittedNanos) {
@@ -64,13 +70,14 @@ internal fun Flow<SensorReading>.holdLast(
                         r
                     }
                     emittedNanos = out.timestampNanos
+                    heldNanos = out.timestampNanos
                     emit(out)
                 }
                 HoldEvent.Tick -> {
                     val held = last ?: return@transform
                     val idle = nanoClock() - receivedAt
                     if (idle < holdAfterNanos) return@transform
-                    val t = maxOf(held.timestampNanos + idle, emittedNanos)
+                    val t = maxOf(heldNanos + idle, emittedNanos)
                     if (t == emittedNanos) return@transform
                     emittedNanos = t
                     emit(SensorReading(held.values, t, held.accuracy, null))

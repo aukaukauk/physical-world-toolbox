@@ -23,7 +23,6 @@ import dev.toolbox.core.perf.JankTracking
 import dev.toolbox.feature.actimer.AcousticTimerRoute
 import dev.toolbox.feature.altitude.AltitudeRoute
 import dev.toolbox.feature.attitude.AttitudeRoute
-import dev.toolbox.feature.audiocheck.AudioCheckRoute
 import dev.toolbox.feature.barcode.BarcodeRoute
 import dev.toolbox.feature.battery.BatteryRoute
 import dev.toolbox.feature.blefinder.BleFinderRoute
@@ -250,9 +249,9 @@ private fun ToolboxNavGraph(navController: NavHostController, spec: PageTransiti
         composable(Routes.BATTERY) { entry -> BatteryRoute(nav = rememberNavigator(navController, entry)) }
         composable(Routes.USB) { entry -> UsbRoute(nav = rememberNavigator(navController, entry)) }
         composable(Routes.SENSOR_LIST) { entry -> SensorListRoute(nav = rememberNavigator(navController, entry)) }
-        composable(Routes.AUDIO_CHECK) { entry -> AudioCheckRoute(nav = rememberNavigator(navController, entry)) }
         composable(Routes.INPUT_TEST) { entry -> InputTestRoute(nav = rememberNavigator(navController, entry)) }
         composable(Routes.HARDWARE_CHECK) { entry -> CheckupRoute(nav = rememberNavigator(navController, entry)) }
+        composable(Routes.HARDWARE_CHECK_SOUND) { entry -> CheckupRoute(nav = rememberNavigator(navController, entry), openSound = true) }
 
         // 设置
         composable(Routes.SETTINGS) { entry -> SettingsRoute(nav = rememberNavigator(navController, entry)) }

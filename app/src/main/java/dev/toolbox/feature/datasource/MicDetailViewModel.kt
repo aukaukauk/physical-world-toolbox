@@ -10,13 +10,15 @@ import dev.toolbox.core.record.StopCause
 import dev.toolbox.core.record.isActive
 import dev.toolbox.core.source.HardwareInventory
 import dev.toolbox.core.source.HistorySnapshot
+import dev.toolbox.core.source.HistorySpan
 import dev.toolbox.core.source.SensorAccuracy
 import dev.toolbox.core.source.SensorReading
+import dev.toolbox.core.source.SpanHistory
 import dev.toolbox.core.source.audio.AudioFrame
 import dev.toolbox.core.source.audio.MicStatus
 import dev.toolbox.core.source.audio.MicrophoneSource
-import dev.toolbox.core.source.historySnapshots
 import dev.toolbox.core.source.perFrame
+import dev.toolbox.core.source.recordInto
 import dev.toolbox.core.stateInScreen
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -26,6 +28,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.flowOn
@@ -138,7 +141,19 @@ class MicDetailViewModel(
         .flowOn(Dispatchers.Default)
         .stateInScreen(viewModelScope, base)
 
-    /** 最近 10 秒的电平（dBFS）。出了问题时清空，不把断流前的一段当成还在读。 */
+    private val _chartSpan = MutableStateFlow(HistorySpan.TEN_SECONDS)
+
+    /** 图表看多长。 */
+    val chartSpan: StateFlow<HistorySpan> = _chartSpan.asStateFlow()
+
+    fun selectSpan(value: HistorySpan) {
+        _chartSpan.value = value
+    }
+
+    /** 图表的三段历史。页面在后台时留着，回来接着记，中间断开。 */
+    private val spans = SpanHistory(axes = 1)
+
+    /** 电平（dBFS）的历史。出了问题时断开，不把断流前后连成一条线。 */
     val history: StateFlow<HistorySnapshot> = if (microphone == null) {
         MutableStateFlow(HistorySnapshot.empty(1)).asStateFlow()
     } else {
@@ -146,7 +161,7 @@ class MicDetailViewModel(
             .distinctUntilChanged()
             .flatMapLatest { on ->
                 if (!on) {
-                    flowOf(HistorySnapshot.empty(1))
+                    emptyFlow()
                 } else {
                     microphone.readings
                         .map { f ->
@@ -157,7 +172,7 @@ class MicDetailViewModel(
                                 null,
                             )
                         }
-                        .historySnapshots(axes = 1)
+                        .recordInto(spans, chartSpan)
                 }
             }
             .flowOn(Dispatchers.Default)

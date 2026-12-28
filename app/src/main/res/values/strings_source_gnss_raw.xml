@@ -45,7 +45,6 @@
     <string name="gnss_raw_record_rinex">记录 RINEX</string>
     <string name="gnss_raw_rinex_label">RINEX</string>
     <!-- 还没录：「这一历元 14 / 22 条观测量算得出伪距，录制时连同载波相位、多普勒、C/N0 写进 RINEX 3.05 观测文件。」 -->
-    <string name="gnss_raw_rinex_idle">这一历元 %1$d / %2$d 条观测量算得出伪距，录制时连同载波相位、多普勒、C/N0 写进 RINEX 3.05 观测文件。</string>
     <!-- 录制中 / 录完：「已写 120 个历元 · 356 KB · 最近一个历元 9 颗卫星」 -->
     <string name="gnss_raw_rinex_progress">已写 %1$d 个历元 · %2$s · 最近一个历元 %3$d 颗卫星</string>
     <!-- 接在进度后面：「…；跳过 3 个历元（接收机钟还没校准 2 个）」 -->

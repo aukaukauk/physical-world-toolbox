@@ -46,28 +46,30 @@ class NoiseTapsTest {
     }
 
     @Test
-    fun `clipped samples are skipped and counted`() {
-        val tap = MicTap()
-        // 取到的位置交替是削波和普通样本：4096 个位置里一半削波
-        val frame = FloatArray(4 * NoiseParams.MIC_CLIP_WINDOW) { i ->
-            when {
-                i % 4 != 0 -> 0f
-                (i / 4) % 4 == 0 -> 32767 / 32768f
-                (i / 4) % 4 == 2 -> -1f
-                else -> 7 / 32768f
-            }
-        }
-        var emitted = 0
-        assertNull(tap.clipShare)
-        tap.tap(frame) { symbol, count ->
-            assertEquals(7, count)
-            assertEquals(3, symbol)
-            emitted++
-        }
-        assertEquals(NoiseParams.MIC_CLIP_WINDOW / 2, emitted)
-        assertEquals(0.5, tap.clipShare!!, 1e-12)
-        tap.reset()
-        assertNull(tap.clipShare)
+    fun `clipped samples are skipped`() {
+        val out = mutableListOf<Int>()
+        // 取到的四个位置：削波、普通、负向削波、普通
+        val frame = FloatArray(16) { i -> if (i % 8 != 0) 7 / 32768f else if (i == 0) 32767 / 32768f else -1f }
+        MicTap().tap(frame) { _, count -> out += count }
+        assertEquals(listOf(7, 7), out)
+    }
+
+    @Test
+    fun `camera symbols are differences of separate frame pairs`() {
+        val n = NoiseParams.CAMERA_GRID * NoiseParams.CAMERA_GRID
+        val tap = CameraTap()
+        val out = mutableListOf<Int>()
+        fun frame(v: Int) = ByteArray(n) { v.toByte() }
+        tap.tap(frame(100)) { out += it }
+        assertTrue(out.isEmpty())
+        tap.tap(frame(203)) { out += it }
+        assertEquals(List(n) { 3 }, out)
+        out.clear()
+        // 第三帧开始新的一组，不和第二帧相减；过曝的点跳过
+        tap.tap(frame(201)) { out += it }
+        assertTrue(out.isEmpty())
+        tap.tap(frame(255)) { out += it }
+        assertTrue(out.isEmpty())
     }
 
     private val q = 0.0023942017

@@ -50,7 +50,7 @@ import kotlinx.coroutines.withTimeoutOrNull
  *
  * @param hasSpeaker 本机有声音输出；没有时页面只显示「本机不支持」。
  * @param gnssPresent 本机有卫星定位；没有时不出「用卫星校时」。
- * @param audioCheckAvailable 「声学硬件体检」可以打开：没有时底栏不出这个按钮。
+ * @param audioCheckAvailable 硬件体检有「声音」那一栏可以打开：没有时底栏不出这个按钮。
  */
 class RadioClockViewModel(
     context: Context,

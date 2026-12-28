@@ -161,9 +161,9 @@ class TimeSeriesBuffer(
     companion object {
         /**
          * 最多几条线。常见的是三轴加合成值（4 条）；按分量挑线时（`setFrom(snapshot, axes)`）
-         * 厂商私有传感器的数组一般是 16 个分量，所以留到 16。
+         * 厂商私有传感器的数组一般是 16 个分量，也有几十个的，所以留到 64。
          */
-        const val MAX_LINES = 16
+        const val MAX_LINES = 64
 
         /**
          * 从现成的列表建一个缓冲，每条线一个 `List<Float>`，采样在 [spanMillis] 里均匀分布、最新一个在时间 [spanMillis]。
@@ -194,6 +194,9 @@ sealed interface ChartRange {
      * @param includeZero 范围总是包含 0。
      */
     data class Auto(val minSpan: Float = 0f, val includeZero: Boolean = false, val padding: Float = 0.1f) : ChartRange
+
+    /** 平时就是 [min] 到 [max]；数据超出哪一边，哪一边就往外放，留出 [padding]（占范围的比例）。 */
+    data class AtLeast(val min: Float, val max: Float, val padding: Float = 0.05f) : ChartRange
 }
 
 /**
@@ -203,6 +206,13 @@ sealed interface ChartRange {
 internal fun resolveRange(range: ChartRange, dataMin: Float, dataMax: Float, references: List<Float> = emptyList()): Pair<Float, Float>? {
     when (range) {
         is ChartRange.Fixed -> return if (range.max > range.min) range.min to range.max else null
+        is ChartRange.AtLeast -> {
+            val lo = if (dataMin.isFinite() && dataMin < range.min) dataMin else range.min
+            val hi = if (dataMax.isFinite() && dataMax > range.max) dataMax else range.max
+            if (hi <= lo) return null
+            val pad = (hi - lo) * range.padding
+            return (if (lo < range.min) lo - pad else lo) to (if (hi > range.max) hi + pad else hi)
+        }
         is ChartRange.Auto -> {
             var lo = dataMin
             var hi = dataMax
@@ -232,7 +242,7 @@ internal fun resolveRange(range: ChartRange, dataMin: Float, dataMax: Float, ref
 }
 
 /**
- * 自适应纵轴（[ChartRange.Auto]）这一帧画出来的范围 [lo]..[hi]，由 [settleAutoRange] 逐帧推进。
+ * 自适应纵轴（[ChartRange.Auto]、[ChartRange.AtLeast]）这一帧画出来的范围 [lo]..[hi]，由 [settleAutoRange] 逐帧推进。
  * [needLo]..[needHi] 是这一帧数据需要的范围（[resolveRange] 的结果），[timeMillis] 是这一帧最新采样的时间。
  */
 @Immutable

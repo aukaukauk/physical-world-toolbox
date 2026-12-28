@@ -1,8 +1,6 @@
 package dev.toolbox.feature.datasource
 
 import dev.toolbox.R
-import dev.toolbox.core.source.HistorySnapshot
-import dev.toolbox.core.source.RollingHistory
 import dev.toolbox.core.source.battery.BatteryHealth
 import dev.toolbox.core.source.battery.BatteryPlugged
 import dev.toolbox.core.source.battery.BatteryReading
@@ -88,20 +86,5 @@ class BatteryDetailModelTest {
         assertFalse(BatteryDetailUiState().currentUnsupported)
         assertFalse(BatteryDetailUiState(reading = BatteryReading(-412f, state, 0L)).currentUnsupported)
         assertTrue(BatteryDetailUiState(reading = BatteryReading(null, state, 0L)).currentUnsupported)
-    }
-
-    private fun snapshot(vararg values: Float): HistorySnapshot {
-        val h = RollingHistory(1)
-        values.forEachIndexed { i, v -> h.add(i * 250_000_000L, floatArrayOf(v)) }
-        return h.snapshot()
-    }
-
-    @Test
-    fun `chart span always includes zero and rounds to readable ends`() {
-        assertEquals(ChartSpan(-600f, 0f), batterySpan(snapshot(-412f, -380f, -405f)))
-        assertEquals(ChartSpan(0f, 2000f), batterySpan(snapshot(1830f, 1790f)))
-        // 电流几乎为 0 时至少 100 mA 宽，以 0 为中心
-        assertEquals(ChartSpan(-50f, 50f), batterySpan(snapshot(-2f, -1f)))
-        assertNull(batterySpan(HistorySnapshot.empty(1)))
     }
 }

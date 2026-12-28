@@ -5,7 +5,7 @@ import dev.toolbox.core.audio.StopReason
 import dev.toolbox.core.source.audio.MicFailure
 import dev.toolbox.feature.sound.StreamGapDetector
 
-/** 主读数区左上角的状态。 */
+/** 测到哪一步。 */
 enum class CheckStatus { IDLE, MEASURING, DONE, NOT_HEARD }
 
 /** 上一次没测成（或测成了但要补一句）的原因，写在主读数下面那一行。 */

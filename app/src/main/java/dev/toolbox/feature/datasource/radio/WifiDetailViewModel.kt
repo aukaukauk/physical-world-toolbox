@@ -9,11 +9,12 @@ import dev.toolbox.core.record.RecordStore
 import dev.toolbox.core.record.isActive
 import dev.toolbox.core.source.HardwareInventory
 import dev.toolbox.core.source.HistorySnapshot
+import dev.toolbox.core.source.HistorySpan
+import dev.toolbox.core.source.SpanHistory
 import dev.toolbox.core.source.wifi.WifiLink
 import dev.toolbox.core.source.wifi.WifiReading
 import dev.toolbox.core.source.wifi.WifiSource
 import dev.toolbox.core.stateInScreen
-import dev.toolbox.feature.datasource.ChartSpan
 import dev.toolbox.feature.datasource.RecentRows
 import dev.toolbox.feature.datasource.SourceCsvExporter
 import dev.toolbox.feature.datasource.sourceRecorder
@@ -23,7 +24,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
@@ -98,20 +98,25 @@ class WifiDetailViewModel(
     }
         .stateInScreen(viewModelScope, base)
 
-    /** 最近 10 秒的 RSSI（dBm）。 */
+    private val _chartSpan = MutableStateFlow(HistorySpan.TEN_SECONDS)
+
+    /** 图表看多长。 */
+    val chartSpan: StateFlow<HistorySpan> = _chartSpan.asStateFlow()
+
+    fun selectSpan(value: HistorySpan) {
+        _chartSpan.value = value
+    }
+
+    /** 图表的三段历史。页面在后台时留着，回来接着记，中间断开。 */
+    private val spans = SpanHistory(axes = 1)
+
+    /** RSSI（dBm）的历史。 */
     val history: StateFlow<HistorySnapshot> = if (wifi == null) {
         MutableStateFlow(HistorySnapshot.empty(1)).asStateFlow()
     } else {
         wifi.readings
-            .signalHistory { r -> r.rssiDbm?.takeIf { r.link == WifiLink.CONNECTED } }
+            .signalHistory(spans, chartSpan) { r -> r.rssiDbm?.takeIf { r.link == WifiLink.CONNECTED } }
             .flowOn(Dispatchers.Default)
             .stateInScreen(viewModelScope, HistorySnapshot.empty(1))
     }
-
-    /** 曲线纵轴：设计稿的范围，读数超出时往外扩。 */
-    val span: StateFlow<ChartSpan> = history
-        .map { historySpan(WIFI_SPAN, it) }
-        .distinctUntilChanged()
-        .flowOn(Dispatchers.Default)
-        .stateInScreen(viewModelScope, WIFI_SPAN)
 }

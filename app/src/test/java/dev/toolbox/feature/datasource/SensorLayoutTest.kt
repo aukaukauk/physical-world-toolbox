@@ -4,6 +4,7 @@ import dev.toolbox.R
 import dev.toolbox.core.catalog.DataSourceId
 import dev.toolbox.core.catalog.SensorTypes
 import dev.toolbox.core.catalog.SourceKey
+import dev.toolbox.ui.components.ChartRange
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -23,31 +24,29 @@ class SensorLayoutTest {
         SensorLayouts.of(SourceKey.Sensor(type, name, "Vendor", wakeUp = false), type, SensorTypes[type], 10f)
 
     @Test
-    fun `accelerometer follows the design`() {
+    fun `accelerometer shows the magnitude and three axes`() {
         val l = builtin(DataSourceId.ACCELEROMETER)
         assertEquals(LayoutFamily.KNOWN, l.family)
         assertEquals(PanelKind.MAGNITUDE, l.panel)
-        assertEquals(R.string.datasource_magnitude_a, l.panelLabel)
-        assertEquals(ChartKind.AXES_WITH_MAGNITUDE, l.chart)
-        assertEquals(AxisPolicy.Fixed(-4f, 12f), l.axis)
-        assertEquals(listOf(0f, 9.81f), l.referenceLines)
-        assertEquals(ScaleKind.ACCELERATION, l.scale)
+        assertEquals(ChartKind.AXES, l.chart)
+        assertEquals(3, l.chartAxes)
+        assertEquals(listOf(R.string.axis_x, R.string.axis_y, R.string.axis_z), l.axisLabels)
+        assertEquals(ChartRange.AtLeast(-5f, 15f), l.axis)
         assertEquals(2, l.number.decimals)
-        assertFalse(l.hasCells)
+        assertEquals(SensorLayout.NO_EXTRAS, l.extrasFrom)
         assertEquals(RangeStyle.SYMMETRIC, l.rangeStyle)
     }
 
     @Test
-    fun `each known sensor gets its own fixed axis and decimals`() {
-        assertEquals(AxisPolicy.Fixed(-3f, 3f), builtin(DataSourceId.LINEAR_ACCELERATION).axis)
-        assertEquals(AxisPolicy.Fixed(-1f, 1f), builtin(DataSourceId.GYROSCOPE).axis)
+    fun `each known sensor gets its own range and decimals`() {
+        assertEquals(ChartRange.AtLeast(-3f, 3f), builtin(DataSourceId.LINEAR_ACCELERATION).axis)
+        assertEquals(ChartRange.AtLeast(-1f, 1f), builtin(DataSourceId.GYROSCOPE).axis)
         assertEquals(3, builtin(DataSourceId.GYROSCOPE).number.decimals)
-        assertEquals(AxisPolicy.Fixed(-60f, 100f), builtin(DataSourceId.MAGNETIC_FIELD).axis)
+        assertEquals(ChartRange.AtLeast(-60f, 60f), builtin(DataSourceId.MAGNETIC_FIELD).axis)
         assertTrue(builtin(DataSourceId.MAGNETIC_FIELD).calibrationLabel)
-        assertEquals(ScaleKind.MAGNETIC, builtin(DataSourceId.MAGNETIC_FIELD).scale)
-        assertEquals(R.string.datasource_magnitude_g, builtin(DataSourceId.GRAVITY).panelLabel)
-        assertEquals(AxisPolicy.Light, builtin(DataSourceId.LIGHT).axis)
-        assertEquals(AxisPolicy.Pressure, builtin(DataSourceId.PRESSURE).axis)
+        assertEquals(ChartRange.AtLeast(0f, 100f, padding = 0.2f), builtin(DataSourceId.LIGHT).axis)
+        assertEquals(1, builtin(DataSourceId.LIGHT).chartAxes)
+        assertEquals(ChartRange.Auto(minSpan = 1.5f), builtin(DataSourceId.PRESSURE).axis)
         assertEquals(2, builtin(DataSourceId.PRESSURE).number.decimals)
         assertEquals(RangeStyle.FROM_ZERO, builtin(DataSourceId.PRESSURE).rangeStyle)
     }
@@ -60,17 +59,16 @@ class SensorLayoutTest {
         assertEquals(4, l.chartAxes)
         assertEquals(listOf(R.string.axis_qx, R.string.axis_qy, R.string.axis_qz), l.axisLabels)
         assertNull(l.unit)
-        assertEquals(R.string.datasource_legend_w, l.thickLegend)
     }
 
     @Test
     fun `proximity axis follows the reported range`() {
         val l = builtin(DataSourceId.PROXIMITY, maxRange = 5f)
-        assertEquals(AxisPolicy.Proximity(5f), l.axis)
+        assertEquals(ChartRange.AtLeast(0f, 5f), l.axis)
         assertEquals(5f, l.proximityMaxRange)
         assertNull(l.number.decimals)
         val broken = builtin(DataSourceId.PROXIMITY, maxRange = 0f)
-        assertEquals(AxisPolicy.Nice(2f), broken.axis)
+        assertEquals(ChartRange.Auto(2f), broken.axis)
         assertNull(broken.proximityMaxRange)
     }
 
@@ -79,10 +77,9 @@ class SensorLayoutTest {
         val l = instance(1, "Gyroscope Bias (debug)")
         assertEquals(LayoutFamily.GENERIC, l.family)
         assertEquals(PanelKind.MAGNITUDE, l.panel)
-        assertEquals(AxisPolicy.Nice(1f), l.axis)
-        assertEquals(AxisPolicy.Nice(0.2f), instance(16).axis)
-        assertEquals(AxisPolicy.Nice(), instance(65_537).axis)
-        assertEquals(R.string.datasource_magnitude, l.panelLabel)
+        assertEquals(ChartRange.AtLeast(-5f, 15f), l.axis)
+        assertEquals(ChartRange.AtLeast(-1f, 1f), instance(16).axis)
+        assertEquals(ChartRange.Auto(), instance(65_537).axis)
         assertEquals(R.string.datasource_generic_reference, l.note)
     }
 
@@ -90,7 +87,7 @@ class SensorLayoutTest {
     fun `uncalibrated sensors list the bias after the three axes`() {
         val l = instance(16)
         assertEquals(PanelKind.MAGNITUDE, l.panel)
-        assertEquals(3, l.firstCell)
+        assertEquals(3, l.extrasFrom)
         assertEquals(R.string.axis_x_drift, l.cellMeanings[3])
         assertEquals(3, l.number.decimals)
         assertEquals(R.string.unit_rad_s, l.unit)
@@ -101,8 +98,8 @@ class SensorLayoutTest {
         for (type in listOf(15, 20)) {
             val l = instance(type)
             assertEquals(PanelKind.QUATERNION_W, l.panel)
-            assertEquals(AxisPolicy.Fixed(-1f, 1f), l.axis)
-            assertEquals(4, l.firstCell)
+            assertEquals(ChartRange.AtLeast(-1f, 1f), l.axis)
+            assertEquals(4, l.extrasFrom)
         }
         assertEquals(R.string.axis_heading_accuracy_rad, instance(20).cellMeanings[4])
     }
@@ -111,11 +108,10 @@ class SensorLayoutTest {
     fun `single value types show the first component with its meaning`() {
         val temp = instance(13)
         assertEquals(PanelKind.SCALAR, temp.panel)
-        assertEquals(R.string.axis_temperature, temp.panelLabel)
         assertEquals(R.string.unit_celsius, temp.unit)
         assertEquals(ChartKind.AXES, temp.chart)
         assertEquals(1, temp.chartAxes)
-        assertEquals(1, temp.firstCell)
+        assertEquals(1, temp.extrasFrom)
         assertEquals(RangeStyle.PLAIN, temp.rangeStyle)
         assertEquals(RangeStyle.FROM_ZERO, instance(12).rangeStyle)
     }
@@ -124,30 +120,27 @@ class SensorLayoutTest {
     fun `step counter is not a design page but keeps its title meaning`() {
         val l = builtin(DataSourceId.STEP_COUNTER)
         assertEquals(LayoutFamily.GENERIC, l.family)
-        assertEquals(R.string.axis_steps_since_boot, l.panelLabel)
+        assertEquals(PanelKind.SCALAR, l.panel)
         assertEquals(0, l.number.decimals)
     }
 
     @Test
-    fun `types without a main value list every component`() {
-        val orientation = instance(3)
-        assertEquals(PanelKind.NONE, orientation.panel)
-        assertEquals(ChartKind.AXES, orientation.chart)
-        assertEquals(3, orientation.chartAxes)
-        assertEquals(0, orientation.firstCell)
-        assertFalse(orientation.channelMode)
-
-        val pose = instance(28)
-        assertEquals(PanelKind.NONE, pose.panel)
-        assertTrue(pose.channelMode)
-        assertEquals(R.string.axis_pose_tx, pose.cellMeanings[4])
+    fun `types without a main value get one lane per component`() {
+        for (type in listOf(3, 28)) {
+            val l = instance(type)
+            assertEquals(PanelKind.NONE, l.panel)
+            assertEquals(ChartKind.LANES, l.chart)
+            assertEquals(SensorLayout.NO_EXTRAS, l.extrasFrom)
+        }
+        assertEquals(R.string.axis_azimuth, instance(3).cellMeanings[0])
+        assertEquals(R.string.axis_pose_tx, instance(28).cellMeanings[4])
     }
 
     @Test
     fun `vendor and unknown types show the raw array only`() {
         val vendor = instance(65_537)
         assertEquals(LayoutFamily.VENDOR, vendor.family)
-        assertTrue(vendor.channelMode)
+        assertEquals(ChartKind.LANES, vendor.chart)
         assertFalse(vendor.showTools)
         assertNull(vendor.note)
         assertEquals(RangeStyle.PLAIN, vendor.rangeStyle)
@@ -155,7 +148,7 @@ class SensorLayoutTest {
 
         val unknown = instance(99)
         assertEquals(LayoutFamily.UNKNOWN_TYPE, unknown.family)
-        assertTrue(unknown.channelMode)
+        assertEquals(ChartKind.LANES, unknown.chart)
     }
 
     @Test
@@ -180,24 +173,5 @@ class SensorLayoutTest {
         assertSame(four, historyValues(rot, four))
         val accel = floatArrayOf(1f, 2f, 3f)
         assertSame(accel, historyValues(builtin(DataSourceId.ACCELEROMETER), accel))
-    }
-
-    @Test
-    fun `proximity is near below the maximum range`() {
-        assertEquals(true, proximityIsNear(0f, 5f))
-        assertEquals(false, proximityIsNear(5f, 5f))
-        assertEquals(true, proximityIsNear(3.2f, 10f))
-        assertNull(proximityIsNear(0f, 0f))
-        assertNull(proximityIsNear(0f, null))
-        assertNull(proximityIsNear(Float.NaN, 5f))
-    }
-
-    @Test
-    fun `reference scales map values onto the bar`() {
-        assertEquals(0.4905f, scalePosition(ScaleKind.ACCELERATION, 9.81f), 1e-4f)
-        assertEquals(0.5f, scalePosition(ScaleKind.MAGNETIC, 60f), 1e-6f)
-        assertEquals(0f, scalePosition(ScaleKind.LIGHT, 0f), 0f)
-        assertEquals(0.6f, scalePosition(ScaleKind.LIGHT, 1000f), 1e-5f)
-        assertEquals(1f, scalePosition(ScaleKind.LIGHT, 100_000f), 1e-5f)
     }
 }

@@ -92,6 +92,7 @@ object ChartLines {
  *   刻度数字和曲线按同一个范围画，任何时候都对得上；「减少动态效果」时直接收到位。
  * - [referenceLines]：浅灰的水平参考线（原型在 0 处画了一条；也可以画 9.81）。
  * - [yLabels] 不为 null 时在左边画上、中、下三个刻度数字（原型没有，用文字「纵轴 −4 到 12」代替；页面自己选）。
+ * - [fill] 不为 null 时把第一条线下面填到底边，断开的地方不填；用在铺满整宽、贴着面板底边的曲线上。
  * - 缓冲为空时在中间显示 [emptyText]；折行时每行居中、各行长度平均。
  * - 数据在 **绘制阶段** 读，每来一条数据只重绘这一块。点多时每个像素列只连最高、最低两个点。
  *   画笔按尺寸缓存，刻度数字只在纵轴范围变了时重新格式化、重新量。
@@ -110,11 +111,13 @@ fun TimeSeriesChart(
     yLabels: ((Float) -> String)? = null,
     emptyText: String? = stringResource(R.string.ui_chart_no_data),
     height: Dp = 110.dp,
+    fill: Color? = null,
 ) {
     val colors = ToolboxTheme.colors
     val typography = ToolboxTheme.typography
     val measurer = rememberTextMeasurer()
     val path = remember { Path() }
+    val area = remember { Path() }
     val order = remember(lines) { lines.indices.sortedBy { lines[it].width.value } }
     val labelStyle = typography.numericAxis.copy(color = colors.inkSecondary)
     // 自适应纵轴上一帧画到哪（见 settleAutoRange）。换了缓冲、范围规则或参考线就从头来
@@ -172,7 +175,9 @@ fun TimeSeriesChart(
                         }
                         for (line in order) {
                             if (line >= data.lineCount) continue
-                            buildDecimatedPath(path, data, line, first, plot)
+                            val filled = fill != null && line == 0
+                            buildDecimatedPath(path, data, line, first, plot, area.takeIf { filled }, size.height)
+                            if (fill != null && filled) drawPath(area, fill)
                             drawPath(path, lines[line].color, style = strokes[line])
                         }
                     }
@@ -186,7 +191,7 @@ fun TimeSeriesChart(
 }
 
 /** 原型的点线：1 px 长的点、间隔 5，圆头，所以看起来是一串圆点。 */
-private fun Density.lineStroke(line: ChartLine): Stroke {
+internal fun Density.lineStroke(line: ChartLine): Stroke {
     val w = line.width.toPx()
     return Stroke(
         width = w,
@@ -201,7 +206,7 @@ private fun Density.lineStroke(line: ChartLine): Stroke {
  * 曲线这一帧的纵轴范围。固定范围照用；自适应范围交给 [settleAutoRange]：放大立即、缩小慢慢收，
  * 曲线不再随窗口里的最大最小值每帧整体上下抖。只在绘制阶段读写，不是状态。
  */
-private class AxisState {
+internal class AxisState {
     private var window: AxisWindow? = null
     var lo = 0f
         private set
@@ -219,7 +224,7 @@ private class AxisState {
         smooth: Boolean,
     ): Boolean {
         val (needLo, needHi) = visibleRange(data, first, lineCount, range, references) ?: return false
-        if (range is ChartRange.Auto) {
+        if (range !is ChartRange.Fixed) {
             val next = settleAutoRange(window, needLo, needHi, latest, smooth)
             window = next
             lo = next.lo
@@ -271,7 +276,7 @@ private class YAxisLabels(
 }
 
 /** 窗口里第一个要画的点：窗口开始前的最后一个点也画上，曲线从左边缘接进来。 */
-private fun firstVisibleIndex(data: TimeSeriesBuffer, from: Long): Int {
+internal fun firstVisibleIndex(data: TimeSeriesBuffer, from: Long): Int {
     var lo = 0
     var hi = data.size - 1
     while (lo < hi) {
@@ -290,7 +295,7 @@ private fun visibleRange(
 ): Pair<Float, Float>? {
     var lo = Float.POSITIVE_INFINITY
     var hi = Float.NEGATIVE_INFINITY
-    if (range is ChartRange.Auto) {
+    if (range !is ChartRange.Fixed) {
         for (l in 0 until minOf(lineCount, data.lineCount)) {
             for (i in first until data.size) {
                 val v = data.valueAt(l, i)
@@ -308,7 +313,7 @@ private fun visibleRange(
  * 时间、数值到像素的换算。用一个类而不是两个 lambda：曲线每帧重画，每条线上千个点，
  * 函数类型的参数和返回值会逐个装箱。
  */
-private class PlotMapping(
+internal class PlotMapping(
     private val from: Long,
     private val windowMillis: Long,
     private val left: Float,
@@ -325,34 +330,46 @@ private class PlotMapping(
 
 /**
  * 按像素列抽稀：同一列里的点只连进入值、最低、最高和离开值，形状不变、点数和宽度同级。
- * 遇到非有限值断开。
+ * 遇到非有限值断开。[area] 不为 null 时同时把线下面到 [areaBottom] 的一块画进去，一段一块。
  */
-private fun buildDecimatedPath(
+internal fun buildDecimatedPath(
     path: Path,
     data: TimeSeriesBuffer,
     line: Int,
     first: Int,
     plot: PlotMapping,
+    area: Path? = null,
+    areaBottom: Float = 0f,
 ) {
     path.reset()
+    area?.reset()
     var penDown = false
     var column = Int.MIN_VALUE
     var colMin = 0f
     var colMax = 0f
     var colX = 0f
     var colLast = 0f
+    fun lineTo(x: Float, y: Float) {
+        path.lineTo(x, y)
+        area?.lineTo(x, y)
+    }
     fun flush() {
         if (column == Int.MIN_VALUE) return
         if (colMin != colMax) {
-            path.lineTo(colX, plot.y(colMin))
-            path.lineTo(colX, plot.y(colMax))
+            lineTo(colX, plot.y(colMin))
+            lineTo(colX, plot.y(colMax))
         }
-        path.lineTo(colX, plot.y(colLast))
+        lineTo(colX, plot.y(colLast))
+    }
+    fun endSegment() {
+        flush()
+        area?.lineTo(colX, areaBottom)
+        area?.close()
     }
     for (i in first until data.size) {
         val v = data.valueAt(line, i)
         if (!v.isFinite()) {
-            if (penDown) flush()
+            if (penDown) endSegment()
             penDown = false
             column = Int.MIN_VALUE
             continue
@@ -361,6 +378,8 @@ private fun buildDecimatedPath(
         val c = floor(px).toInt()
         if (!penDown) {
             path.moveTo(px, plot.y(v))
+            area?.moveTo(px, areaBottom)
+            area?.lineTo(px, plot.y(v))
             penDown = true
             column = c
             colMin = v; colMax = v; colX = px; colLast = v
@@ -377,7 +396,7 @@ private fun buildDecimatedPath(
         colX = px
         colLast = v
     }
-    if (penDown) flush()
+    if (penDown) endSegment()
 }
 
 /**

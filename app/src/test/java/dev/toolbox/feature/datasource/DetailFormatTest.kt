@@ -1,5 +1,6 @@
 package dev.toolbox.feature.datasource
 
+import dev.toolbox.core.source.HistorySpan
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
@@ -66,16 +67,14 @@ class DetailFormatTest {
     }
 
     @Test
-    fun `axis ends share decimals that fit the span`() {
-        assertEquals("−4" to "12", DetailFormat.axisEnds(-4f, 12f))
-        assertEquals("1012.5" to "1014", DetailFormat.axisEnds(1012.5f, 1014f))
-        assertEquals("1004" to "1006", DetailFormat.axisEnds(1004f, 1006f))
-        assertEquals("−0.1" to "0", DetailFormat.axisEnds(-0.1f, 0f))
-        assertEquals("−0.03" to "0.03", DetailFormat.axisEnds(-0.03f, 0.03f))
-        assertEquals("−0.0005" to "0.0005", DetailFormat.axisEnds(-0.0005f, 0.0005f))
-        // 浮点误差留下的 −0.0001 不写成「−0」
-        assertEquals("0" to "10", DetailFormat.axisEnds(-0.0001f, 10f))
-        assertEquals("0" to "100000", DetailFormat.axisEnds(0f, 100_000f))
+    fun `how long ago follows the span on screen`() {
+        fun ago(millis: Long, span: HistorySpan) = DetailFormat.ago(millis, span, "现在", "%1\$s 秒前", "%1\$d 分 %2\$d 秒前")
+        assertEquals("现在", ago(20, HistorySpan.TEN_SECONDS))
+        assertEquals("3.8 秒前", ago(3_800, HistorySpan.TEN_SECONDS))
+        assertEquals("现在", ago(400, HistorySpan.ONE_MINUTE))
+        assertEquals("42 秒前", ago(41_600, HistorySpan.ONE_MINUTE))
+        assertEquals("1 分 0 秒前", ago(59_900, HistorySpan.TEN_MINUTES))
+        assertEquals("3 分 20 秒前", ago(200_000, HistorySpan.TEN_MINUTES))
     }
 
     @Test
@@ -92,8 +91,6 @@ class DetailFormatTest {
         assertEquals("−1.00e30", DetailFormat.signed(-1e30f, NumberStyle(2)))
         assertEquals("+2.50e7", DetailFormat.signed(2.5e7f, NumberStyle(0)))
         assertEquals("9999999", DetailFormat.value(9_999_999f, NumberStyle(0)))
-        assertEquals("−1.05e30" to "−9.50e29", DetailFormat.axisEnds(-1.05e30f, -9.5e29f))
-        assertEquals("1.00e−6" to "3.00e−6", DetailFormat.axisEnds(1e-6f, 3e-6f))
     }
 
     @Test

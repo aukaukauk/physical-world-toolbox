@@ -79,10 +79,6 @@ fun UsbRoute(nav: AppNavigator) {
         onTab = vm::setTab,
         onPrimary = {
             when (state.primary) {
-                UsbPrimary.RESCAN -> {
-                    vm.refresh()
-                    vm.refreshCameras()
-                }
                 UsbPrimary.AUTHORIZE -> vm.requestPermission(UsbHost.permissionIntent(appContext))
                 UsbPrimary.OPEN_SERIAL -> vm.openSerial()
                 UsbPrimary.CLOSE_SERIAL -> vm.closeSerial()
@@ -91,10 +87,9 @@ fun UsbRoute(nav: AppNavigator) {
                     if (cameraGate.state.isReady || cameraGate.requestAndAwait().isReady) vm.setPreview(true)
                 }
                 UsbPrimary.CLOSE_PREVIEW -> vm.setPreview(false)
-                UsbPrimary.UNSUPPORTED, UsbPrimary.OPENING_SERIAL, UsbPrimary.CDC_ONLY, UsbPrimary.NOT_SERIAL, UsbPrimary.NO_CAMERA -> Unit
+                UsbPrimary.OPENING_SERIAL, null -> Unit
             }
         },
-        onDisconnect = vm::disconnect,
         onSend = vm::send,
         onCoding = vm::setCoding,
         onMode = vm::setMode,

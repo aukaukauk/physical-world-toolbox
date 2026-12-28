@@ -415,4 +415,17 @@ class ResponseMathTest {
             assertEquals("$hz Hz 的纵坐标", ((db + 50) / 60).toFloat(), point.second, 1e-6f)
         }
     }
+
+    @Test
+    fun `the curve is carried to the edges only when it nearly reaches them`() {
+        val near = listOf(listOf(0.02f to 0.4f, 0.5f to 0.8f), listOf(0.7f to 0.7f, 0.98f to 0.3f))
+        assertEquals(
+            listOf(listOf(0f to 0.4f, 0.02f to 0.4f, 0.5f to 0.8f), listOf(0.7f to 0.7f, 0.98f to 0.3f, 1f to 0.3f)),
+            ResponseMath.reachEdges(near),
+        )
+        // 头尾的频段无效时不编出数据来
+        val short = listOf(listOf(0.2f to 0.4f, 0.8f to 0.3f))
+        assertEquals(short, ResponseMath.reachEdges(short))
+        assertEquals(emptyList<Any>(), ResponseMath.reachEdges(emptyList()))
+    }
 }

@@ -66,6 +66,9 @@ class RollingHistory(
     private var head = 0 // 最早一个点的位置
     private var count = 0
 
+    /** 上一次断开（[breakLine]）以后加了几个点。断开前后的点不合进同一格。 */
+    private var sinceBreak = 0
+
     /** 当前保存的点数（含窗口左边的那一个）。 */
     val size: Int get() = count
 
@@ -79,6 +82,22 @@ class RollingHistory(
             prune(timestampNanos)
             return
         }
+        append(timestampNanos, values)
+        prune(timestampNanos)
+    }
+
+    /**
+     * 在最新一个点后面断开：后面再来的点不和前面的连成一条线（页面退到后台又回来、信号断了又连上，中间没有读数）。
+     * 还没有点、刚断开过时什么也不做。
+     */
+    fun breakLine() {
+        val t = latestNanos ?: return
+        if (sinceBreak == 0) return
+        append(t, NO_VALUES)
+        sinceBreak = 0
+    }
+
+    private fun append(timestampNanos: Long, values: FloatArray) {
         if (count == capacity) {
             head = (head + 1) % capacity
             count--
@@ -88,7 +107,7 @@ class RollingHistory(
         for (a in 0 until axes) data[base + a] = if (a < values.size) values[a] else Float.NaN
         data[base + axes] = magnitudeOf(values)
         count++
-        prune(timestampNanos)
+        sinceBreak++
     }
 
     /**
@@ -96,7 +115,7 @@ class RollingHistory(
      * 第一个点的时间不动（这一格的开始），第二个点的时间跟到最新这条。
      */
     private fun mergeIntoBucket(t: Long, values: FloatArray): Boolean {
-        if (bucketNanos <= 0 || count < 2) return false
+        if (bucketNanos <= 0 || count < 2 || sinceBreak < 2) return false
         val lastSlot = slot(count - 1)
         val prevSlot = slot(count - 2)
         val bucket = Math.floorDiv(t, bucketNanos)
@@ -154,6 +173,7 @@ class RollingHistory(
     fun clear() {
         head = 0
         count = 0
+        sinceBreak = 0
     }
 
     private fun slot(i: Int) = (head + i) % capacity
@@ -178,6 +198,9 @@ class RollingHistory(
         return kotlin.math.sqrt(sum).toFloat()
     }
 }
+
+/** 断开处的点：一个分量也没有，存进去全是 NaN。 */
+private val NO_VALUES = FloatArray(0)
 
 /** NaN 不参与比较：两个都是 NaN 才是 NaN。 */
 private fun finiteMin(a: Float, b: Float): Float = when {

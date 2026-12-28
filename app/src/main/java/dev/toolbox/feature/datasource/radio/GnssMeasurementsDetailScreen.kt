@@ -9,15 +9,15 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.unit.dp
 import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.toolbox.R
 import dev.toolbox.core.appViewModel
@@ -40,19 +40,22 @@ import dev.toolbox.core.source.gnss.GnssMeasurementSnapshot
 import dev.toolbox.core.source.gnss.GnssObservation
 import dev.toolbox.core.source.gnss.GnssRawStatus
 import dev.toolbox.core.source.gnss.RinexStats
+import dev.toolbox.feature.datasource.HeadPanel
+import dev.toolbox.feature.datasource.PartCards
+import dev.toolbox.feature.datasource.PartValue
+import dev.toolbox.feature.datasource.SourcePage
 import dev.toolbox.feature.datasource.StatusPanel
 import dev.toolbox.feature.datasource.ToolChip
+import dev.toolbox.feature.datasource.referenceRow
 import dev.toolbox.feature.datasource.toolChips
+import dev.toolbox.ui.SourceGauge
 import dev.toolbox.ui.color
+import dev.toolbox.ui.components.InfoSheetRow
 import dev.toolbox.ui.components.NoteBar
 import dev.toolbox.ui.components.PrimaryActionButton
-import dev.toolbox.ui.components.ReadingCard
-import dev.toolbox.ui.components.ReadingCardRow
 import dev.toolbox.ui.components.RecordButton
 import dev.toolbox.ui.components.RecordingStatus
 import dev.toolbox.ui.components.ToolActionRow
-import dev.toolbox.ui.components.ToolScaffold
-import dev.toolbox.ui.theme.ToolboxDimens
 import dev.toolbox.ui.theme.ToolboxTheme
 import dev.toolbox.ui.theme.collectAsStateWhenSettled
 
@@ -118,14 +121,13 @@ private fun appVersionName(context: Context): String = try {
 }
 
 /**
- * GNSS 原始观测量页（v2 稿 DataGnss）：三格读数（每历元观测量、双频卫星、AGC L1）、按 C/N0 排序的观测量表、
- * 参照、录制和「卫星天空图」。
+ * GNSS 原始观测量页：每历元观测量、双频卫星、AGC L1、按 C/N0 排序的观测量表、录制和「卫星天空图」。
  *
  * 没有精确位置权限或系统定位关着时读数区换成权限提示；本机不提供原始观测量时说明原因（天空图照样能用，按钮还在）。
  *
  * 录制（按钮「记录 RINEX」）同时写两样：每个历元一行的摘要 CSV（条数、各星座条数、C/N0、载波相位、AGC，
  * 见 [GnssMeasurementsRecording]），和作为记录附件的 RINEX 3.05 观测文件（[GnssMeasurementsRinex]）。
- * 正在收到观测量时才能开始录。表格下面一条写 RINEX 的进度，再下面一条说明 RINEX 里有什么。
+ * 正在收到观测量时才能开始录。表格下面一条写 RINEX 的进度，RINEX 里有什么在说明卡里。
  *
  * @param recording 录制器的状态（`vm.recorder.state`），画按钮和上面的状态条。
  * @param rinex RINEX 写到现在的统计（`vm.rinexStats`）；还没录过为 null。
@@ -144,10 +146,15 @@ fun GnssMeasurementsDetailScreen(
     rinex: RinexStats? = null,
 ) {
     val ready = state.present && permission.isReady
-    ToolScaffold(
-        title = stringResource(DataSourceId.GNSS_MEASUREMENTS.title),
+    val title = stringResource(DataSourceId.GNSS_MEASUREMENTS.shortTitle)
+    SourcePage(
+        title = title,
         onBack = onBack,
-        backContentDescription = stringResource(R.string.action_back),
+        category = Category.POSITION,
+        info = listOf(
+            referenceRow(stringResource(R.string.source_gnss_measurements_reference)),
+            InfoSheetRow(stringResource(R.string.gnss_raw_rinex_note_label), stringResource(R.string.gnss_raw_rinex_note)),
+        ),
         bottomBar = if (ready) {
             {
                 GnssActionBar(
@@ -163,7 +170,6 @@ fun GnssMeasurementsDetailScreen(
         } else {
             null
         },
-        sectionGap = ToolboxDimens.SectionGapCompact,
     ) {
         val blocked = stringResource(R.string.datasource_blocked_title)
         when {
@@ -179,21 +185,11 @@ fun GnssMeasurementsDetailScreen(
                 StatusPanel(blocked, stringResource(R.string.permission_location_off))
             state.status == GnssRawStatus.NOT_ALLOWED -> StatusPanel(blocked, stringResource(R.string.gnss_raw_not_allowed))
             else -> {
-                GnssTiles(state)
+                GnssHead(state, title)
                 GnssTable(state)
-                RinexStatus(state, recording, rinex)
+                RinexStatus(recording, rinex)
             }
         }
-        if (ready) {
-            NoteBar(
-                stringResource(R.string.gnss_raw_rinex_note),
-                label = stringResource(R.string.gnss_raw_rinex_note_label),
-            )
-        }
-        NoteBar(
-            stringResource(R.string.source_gnss_measurements_reference),
-            label = stringResource(R.string.ui_note_reference),
-        )
     }
 }
 
@@ -234,49 +230,46 @@ private fun GnssActionBar(
 }
 
 /**
- * RINEX 进度条：还没录过时说这一历元有几条算得出伪距；录制中、录完以后写已经写了几个历元、多大、跳过了几个。
+ * RINEX 进度条：录制中、录完以后写已经写了几个历元、多大、跳过了几个；没录过时什么也不放。
  * 大小用录制器报告的附件大小（写盘协程提交后的），录完以后用保存时的大小。
  */
 @Composable
-private fun RinexStatus(state: GnssMeasurementsDetailUiState, recording: RecorderState, rinex: RinexStats?) {
+private fun RinexStatus(recording: RecorderState, rinex: RinexStats?) {
     val bytes = when (recording) {
         is RecorderState.Recording -> recording.attachmentBytes
         is RecorderState.Saved -> recording.attachmentBytes
         else -> null
     }
-    val text = if (rinex == null || bytes == null) {
-        stringResource(R.string.gnss_raw_rinex_idle, state.ranged, state.total)
-    } else {
-        val head = stringResource(
-            R.string.gnss_raw_rinex_progress,
-            rinex.epochsWritten,
-            RecordFormat.bytes(bytes),
-            rinex.lastSatellites,
-        )
-        val skipped = rinex.skippedNoClock + rinex.skippedEmpty + rinex.skippedOutOfOrder
-        if (skipped == 0) head else head + stringResource(R.string.gnss_raw_rinex_skipped, skipped, rinex.skippedNoClock)
-    }
+    if (rinex == null || bytes == null) return
+    val head = stringResource(
+        R.string.gnss_raw_rinex_progress,
+        rinex.epochsWritten,
+        RecordFormat.bytes(bytes),
+        rinex.lastSatellites,
+    )
+    val skipped = rinex.skippedNoClock + rinex.skippedEmpty + rinex.skippedOutOfOrder
+    val text = if (skipped == 0) head else head + stringResource(R.string.gnss_raw_rinex_skipped, skipped, rinex.skippedNoClock)
     NoteBar(text, label = stringResource(R.string.gnss_raw_rinex_label))
 }
 
 @Composable
-private fun GnssTiles(state: GnssMeasurementsDetailUiState) {
+private fun GnssHead(state: GnssMeasurementsDetailUiState, title: String) {
     val missing = stringResource(R.string.value_missing)
     val running = state.status == GnssRawStatus.RUNNING
-    ReadingCardRow {
-        ReadingCard(
-            label = stringResource(R.string.gnss_raw_per_epoch),
-            value = if (running) state.total.toString() else missing,
-        )
-        ReadingCard(
-            label = stringResource(R.string.gnss_raw_dual_frequency),
-            value = if (running) state.dualFrequency.toString() else missing,
-        )
-        ReadingCard(
-            label = stringResource(R.string.gnss_raw_agc),
-            value = state.agcDb?.takeIf { running }?.let(::agcText) ?: missing,
-        )
-    }
+    HeadPanel(
+        title = title,
+        category = Category.POSITION,
+        gauge = SourceGauge.SATELLITES,
+        value = { if (running) state.total.toString() else missing },
+        unit = stringResource(R.string.gnss_raw_per_epoch),
+        gaugeValues = { if (running) floatArrayOf(state.total.toFloat()) else null },
+    )
+    PartCards(
+        listOf(
+            PartValue(stringResource(R.string.gnss_raw_dual_frequency), null) { if (running) state.dualFrequency.toString() else missing },
+            PartValue(stringResource(R.string.gnss_raw_agc), null) { state.agcDb?.takeIf { running }?.let(::agcText) ?: missing },
+        ),
+    )
 }
 
 @Composable

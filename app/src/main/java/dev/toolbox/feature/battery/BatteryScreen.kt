@@ -1,19 +1,21 @@
 package dev.toolbox.feature.battery
 
+import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -21,9 +23,9 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
@@ -40,30 +42,33 @@ import dev.toolbox.core.source.battery.BatteryStatus
 import dev.toolbox.feature.datasource.SourceFormat
 import dev.toolbox.ui.color
 import dev.toolbox.ui.components.ChartCard
-import dev.toolbox.ui.components.ChartLegend
 import dev.toolbox.ui.components.ChartLines
 import dev.toolbox.ui.components.ChartRange
 import dev.toolbox.ui.components.EmptyState
+import dev.toolbox.ui.components.FadingReading
 import dev.toolbox.ui.components.HeroReading
 import dev.toolbox.ui.components.InfoSheet
 import dev.toolbox.ui.components.InfoSheetRow
 import dev.toolbox.ui.components.InstrumentPanel
 import dev.toolbox.ui.components.KeyValue
 import dev.toolbox.ui.components.KeyValueGrid
+import dev.toolbox.ui.components.LinkRow
 import dev.toolbox.ui.components.NoteBar
 import dev.toolbox.ui.components.NumericText
 import dev.toolbox.ui.components.ReadingCard
 import dev.toolbox.ui.components.ReadingCardRow
 import dev.toolbox.ui.components.ReadingCardSize
+import dev.toolbox.ui.components.ReadingTile
+import dev.toolbox.ui.components.RecordingActionRow
 import dev.toolbox.ui.components.SecondaryActionButton
+import dev.toolbox.ui.components.SettingGroup
 import dev.toolbox.ui.components.SmallPillButton
-import dev.toolbox.ui.components.StatusChip
+import dev.toolbox.ui.components.SwapPane
 import dev.toolbox.ui.components.Tag
 import dev.toolbox.ui.components.TimeSeriesBuffer
 import dev.toolbox.ui.components.TimeSeriesChart
-import dev.toolbox.ui.components.RecordingActionRow
 import dev.toolbox.ui.components.ToolScaffold
-import dev.toolbox.ui.theme.SmoothCornerShape
+import dev.toolbox.ui.components.whiteTile
 import dev.toolbox.ui.theme.ToolboxDimens
 import dev.toolbox.ui.theme.ToolboxTheme
 import dev.toolbox.ui.theme.headingLineBreak
@@ -72,9 +77,8 @@ import kotlin.math.sin
 /**
  * 充电与电池页面（无状态）。
  *
- * 版式按稿子：分类色主读数区（状态、电量、带正负号的功率、电流和电压、电量条）、「最近 10 分钟功率」曲线、
- * 温度 / 循环 / 健康三张读数卡、参照说明；稿子没画、任务要的几块（电源和充电器、充满 / 用完的估算、本次统计）
- * 接在读数卡下面，用同一套白卡片。
+ * 一屏看完：带正负号的功率和铺满整宽的功率曲线（负的就是在放电，不另写状态）、电量和还能用多久、
+ * 温度 / 电流 / 电压、这次充放了多少和循环次数。其余的（健康、充电器、估算依据、本次统计）在「详细数据」那一层。
  *
  * @param chart 功率曲线的缓冲，由入口按 ViewModel 的快照更新，只重画图表。
  */
@@ -92,15 +96,19 @@ fun BatteryScreen(
     onDismissRecording: () -> Unit = {},
 ) {
     var showInfo by rememberSaveable { mutableStateOf(false) }
+    var details by rememberSaveable { mutableStateOf(false) }
     val category = Category.DEVICE.color
+    val motion = ToolboxTheme.motion
+    BackHandler(enabled = details) { details = false }
     ToolScaffold(
-        title = stringResource(R.string.tool_battery),
-        onBack = onBack,
-        backContentDescription = stringResource(R.string.action_back),
+        title = stringResource(if (details) R.string.battery_details else R.string.tool_battery),
+        onBack = { if (details) details = false else onBack() },
+        backContentDescription = stringResource(if (details) R.string.battery_details_back else R.string.action_back),
         modifier = modifier,
         onInfo = { showInfo = true },
         infoContentDescription = stringResource(R.string.battery_show_info),
         sectionGap = ToolboxDimens.SectionGapCompact,
+        depth = if (details) 1 else 0,
         bottomBar = {
             RecordingActionRow(
                 state = recording,
@@ -135,143 +143,76 @@ fun BatteryScreen(
             )
             return@ToolScaffold
         }
-        BatteryPanel(state)
-        PowerChart(state, chart)
-        BatteryCards(state.reading?.state)
-        SourceGrid(state)
-        EstimateCard(state.estimate, state.reading?.chargeTimeRemainingMillis)
-        SessionSection(state.stats, onResetStats)
-        NoteBar(stringResource(R.string.battery_reference), label = stringResource(R.string.ui_note_reference))
+        AnimatedContent(targetState = details, transitionSpec = { motion.pageSwap() }, label = "battery-depth") { deeper ->
+            SwapPane(ToolboxDimens.SectionGapCompact) {
+                if (deeper) {
+                    BatteryDetails(state, onResetStats)
+                } else {
+                    PowerPanel(state, chart)
+                    LevelTile(state)
+                    BatteryCards(state.reading)
+                    SessionTiles(state)
+                    SettingGroup { LinkRow(stringResource(R.string.battery_details), onClick = { details = true }) }
+                }
+            }
+        }
     }
+}
+
+/** 「详细数据」那一层：电池和电源、估算和依据、本次统计。 */
+@Composable
+private fun BatteryDetails(state: BatteryUiState, onResetStats: () -> Unit) {
+    SourceGrid(state)
+    EstimateCard(state.estimate, state.reading?.chargeTimeRemainingMillis)
+    SessionSection(state.stats, onResetStats)
+    NoteBar(stringResource(R.string.battery_reference), label = stringResource(R.string.ui_note_reference))
 }
 
 // ── 主读数区 ──
 
+/** 功率和铺满整宽的功率曲线。 */
 @Composable
-private fun BatteryPanel(state: BatteryUiState) {
-    val category = Category.DEVICE.color
+private fun PowerPanel(state: BatteryUiState, chart: TimeSeriesBuffer) {
     val colors = ToolboxTheme.colors
-    val typography = ToolboxTheme.typography
     val missing = stringResource(R.string.value_missing)
-    val battery = state.reading?.state
-    InstrumentPanel(containerColor = category.container, verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .heightIn(min = 28.dp),
-            // 标签贴左、电量贴右：状态文字长短变化时标签不左右跳
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            StatusChip(statusText(battery), modifier = Modifier.weight(1f, fill = false))
-            Box(Modifier.weight(1f).padding(start = 8.dp), contentAlignment = Alignment.CenterEnd) {
-                Text(
-                    text = battery?.levelPercent?.let { stringResource(R.string.battery_level, it) }
-                        ?: stringResource(R.string.battery_level_missing),
-                    style = typography.sectionLabel,
-                    color = colors.ink,
-                )
-            }
-        }
+    InstrumentPanel(
+        containerColor = Category.DEVICE.color.container,
+        contentPadding = PaddingValues(0.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp),
+    ) {
         val watts = state.signedWatts?.let { BatteryFormat.watts(it) }
-        val powerDescription = watts?.let { stringResource(R.string.battery_power_description, it) } ?: missing
+        val description = watts?.let { stringResource(R.string.battery_power_description, it) } ?: missing
         HeroReading(
             value = watts ?: missing,
             unit = stringResource(R.string.battery_unit_watt),
-            style = typography.readingPanel,
-            modifier = Modifier.semantics(mergeDescendants = true) {
-                contentDescription = powerDescription
-            },
+            modifier = Modifier
+                .padding(start = ToolboxDimens.PanelPadding, top = ToolboxDimens.PanelPadding, end = ToolboxDimens.PanelPadding)
+                .semantics(mergeDescendants = true) { contentDescription = description },
         )
-        val volts = battery?.voltageVolts?.let { BatteryFormat.volts(it) } ?: missing
-        val line = when {
-            state.currentUnsupported -> stringResource(R.string.battery_no_current_voltage, volts)
-            else -> stringResource(
-                R.string.battery_current_voltage,
-                state.reading?.currentMilliAmps?.let { BatteryFormat.milliAmps(it) } ?: missing,
-                volts,
-            )
-        }
-        Text(line, style = typography.bodyStrong, color = colors.ink)
-        BatteryBar(battery?.levelPercent)
-    }
-}
-
-/** 状态标签：充电状态，接着电源时后面加电源类型（「充电中 · USB」）。 */
-@Composable
-private fun statusText(battery: BatteryState?): String {
-    val status = stringResource((battery?.status ?: BatteryStatus.UNKNOWN).label)
-    val plugged = battery?.plugged
-    return if (plugged != null && plugged != BatteryPlugged.NONE) {
-        stringResource(R.string.battery_status_plugged, status, stringResource(plugged.label))
-    } else {
-        status
-    }
-}
-
-/** 电量条：深色描边的电池外形，里面按电量填满。装饰，读屏念电量。 */
-@Composable
-private fun BatteryBar(level: Int?) {
-    val ink = ToolboxTheme.colors.ink
-    val description = level?.let { stringResource(R.string.battery_bar_description, it) }.orEmpty()
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clearAndSetSemantics { if (description.isNotEmpty()) contentDescription = description },
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(4.dp),
-    ) {
-        Box(
-            Modifier
-                .weight(1f)
-                .height(36.dp)
-                .border(4.dp, ink, SmoothCornerShape(12.dp))
-                .padding(7.dp),
-        ) {
-            val fraction = ((level ?: 0) / 100f).coerceIn(0f, 1f)
-            if (fraction > 0f) {
-                Box(
-                    Modifier
-                        .fillMaxWidth(fraction)
-                        .fillMaxHeight()
-                        .clip(SmoothCornerShape(6.dp))
-                        .background(ink),
-                )
-            }
-        }
-        Box(
-            Modifier
-                .width(6.dp)
-                .height(14.dp)
-                .clip(SmoothCornerShape(topEnd = 3.dp, bottomEnd = 3.dp))
-                .background(ink),
-        )
-    }
-}
-
-// ── 曲线 ──
-
-@Composable
-private fun PowerChart(state: BatteryUiState, chart: TimeSeriesBuffer) {
-    ChartCard(
-        title = stringResource(R.string.battery_chart_title),
-        legend = { ChartLegend(stringResource(R.string.battery_chart_legend)) },
-    ) {
         if (state.currentUnsupported) {
             Text(
-                stringResource(R.string.battery_chart_no_current),
-                style = ToolboxTheme.typography.note,
-                color = ToolboxTheme.colors.inkSecondary,
+                stringResource(R.string.battery_no_current),
+                modifier = Modifier.padding(start = ToolboxDimens.PanelPadding, end = ToolboxDimens.PanelPadding, bottom = ToolboxDimens.PanelPadding),
+                style = ToolboxTheme.typography.bodyStrong,
+                color = colors.ink,
             )
         } else {
+            // 攒了多久就画多久，曲线一直铺满整宽，满 10 分钟后开始往左推
+            val window by remember(chart) {
+                derivedStateOf {
+                    chart.version
+                    trailWindowMillis(if (chart.isEmpty) null else chart.timeAt(0), chart.latestTime)
+                }
+            }
             TimeSeriesChart(
                 data = chart,
                 lines = listOf(ChartLines.primary),
                 contentDescription = stringResource(R.string.battery_chart_description),
-                windowMillis = TRAIL_WINDOW_MILLIS,
-                range = ChartRange.Auto(minSpan = CHART_MIN_SPAN_WATTS),
-                yLabels = { BatteryFormat.axisWatts(it) },
-                height = 90.dp,
+                windowMillis = window,
+                range = remember { ChartRange.Auto(minSpan = CHART_MIN_SPAN_WATTS) },
+                emptyText = null,
+                height = 130.dp,
+                fill = colors.card.copy(alpha = 0.5f),
             )
         }
     }
@@ -280,11 +221,77 @@ private fun PowerChart(state: BatteryUiState, chart: TimeSeriesBuffer) {
 /** 纵轴至少这么宽（W）：功率几乎不变时不把零点几瓦的抖动放大成满屏锯齿。 */
 private const val CHART_MIN_SPAN_WATTS = 0.5f
 
-// ── 读数卡 ──
+// ── 电量 ──
+
+/** 电量、还能用多久（或多久充满），下面一条按电量填的横条。 */
+@Composable
+private fun LevelTile(state: BatteryUiState) {
+    val colors = ToolboxTheme.colors
+    val typography = ToolboxTheme.typography
+    val category = Category.DEVICE.color.container
+    val level = state.reading?.state?.levelPercent
+    Column(
+        Modifier
+            .whiteTile()
+            .semantics(mergeDescendants = true) { }
+            .padding(18.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        // 大字体下一行放不下时，时间折到下一行
+        FlowRow(
+            Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            itemVerticalAlignment = Alignment.CenterVertically,
+        ) {
+            FadingReading(
+                value = level?.let { stringResource(R.string.battery_level_value, it) },
+                unit = null,
+                style = typography.readingCardLarge,
+                unitStyle = typography.cardTitle,
+                modifier = Modifier.padding(end = 12.dp),
+            )
+            Text(outlookText(state), style = typography.label, color = colors.inkSecondary)
+        }
+        Canvas(
+            Modifier
+                .fillMaxWidth()
+                .height(16.dp),
+        ) {
+            val corner = CornerRadius(size.height / 2)
+            drawRoundRect(colors.track, cornerRadius = corner)
+            // 电量很低时也留一个圆头的宽度
+            if (level != null && level > 0) {
+                val width = (size.width * level / 100f).coerceIn(size.height, size.width)
+                drawRoundRect(category, size = Size(width, size.height), cornerRadius = corner)
+            }
+        }
+    }
+}
+
+/** 电量右边的一句：多久用完、多久充满；估不出来时说现在怎样。依据和原因在「详细数据」里。 */
+@Composable
+private fun outlookText(state: BatteryUiState): String = when (val estimate = state.estimate) {
+    is BatteryEstimate.Time -> stringResource(
+        if (estimate.target == EstimateTarget.FULL) R.string.battery_outlook_full else R.string.battery_outlook_empty,
+        durationString(durationText(estimate.millis, estimate.capped)),
+    )
+    BatteryEstimate.Full -> stringResource(R.string.battery_estimate_done)
+    is BatteryEstimate.Pending -> stringResource(
+        if (estimate.reason == EstimatePending.NO_NET_FLOW) R.string.battery_outlook_steady else R.string.battery_outlook_pending,
+    )
+    BatteryEstimate.NotApplicable -> {
+        val plugged = state.reading?.state?.plugged
+        if (plugged != null && plugged != BatteryPlugged.NONE) stringResource(R.string.battery_outlook_plugged) else ""
+    }
+    null -> ""
+}
+
+// ── 读数 ──
 
 @Composable
-private fun BatteryCards(battery: BatteryState?) {
+private fun BatteryCards(reading: BatteryReading?) {
     val missing = stringResource(R.string.value_missing)
+    val battery = reading?.state
     ReadingCardRow {
         ReadingCard(
             label = stringResource(R.string.battery_temperature),
@@ -292,20 +299,38 @@ private fun BatteryCards(battery: BatteryState?) {
             size = ReadingCardSize.Small,
         )
         ReadingCard(
-            label = stringResource(R.string.battery_cycles),
-            value = battery?.cycleCount?.toString() ?: missing,
+            label = stringResource(R.string.battery_current),
+            value = reading?.currentMilliAmps?.let { stringResource(R.string.battery_current_value, BatteryFormat.milliAmps(it)) } ?: missing,
             size = ReadingCardSize.Small,
         )
         ReadingCard(
-            label = stringResource(R.string.battery_health),
-            value = battery?.health?.let { stringResource(it.label) } ?: missing,
+            label = stringResource(R.string.battery_voltage),
+            value = battery?.voltageVolts?.let { stringResource(R.string.battery_voltage_value, BatteryFormat.volts(it)) } ?: missing,
             size = ReadingCardSize.Small,
-            numeric = false,
         )
     }
 }
 
-/** 电源、充电器声明的上限、电池类型。 */
+/** 打开这一页以来充进（没接电源时是放出）多少，和循环次数。 */
+@Composable
+private fun SessionTiles(state: BatteryUiState) {
+    val battery = state.reading?.state
+    val stats = state.stats
+    val plugged = battery?.plugged != null && battery.plugged != BatteryPlugged.NONE
+    val amount = if (plugged) stats.chargedMilliAmpHours else stats.drainedMilliAmpHours
+    ReadingCardRow {
+        ReadingTile(
+            label = stringResource(if (plugged) R.string.battery_session_charged_now else R.string.battery_session_drained_now),
+            value = if (stats.isEmpty || state.currentUnsupported) null else BatteryFormat.milliAmpHours(amount),
+            unit = stringResource(R.string.battery_unit_mah),
+        )
+        ReadingTile(stringResource(R.string.battery_cycles), battery?.cycleCount?.toString(), null)
+    }
+}
+
+// ── 详细数据 ──
+
+/** 充电状态、健康、电源、电池类型、充电器声明的上限。 */
 @Composable
 private fun SourceGrid(state: BatteryUiState) {
     val missing = stringResource(R.string.value_missing)
@@ -318,7 +343,9 @@ private fun SourceGrid(state: BatteryUiState) {
     }
     KeyValueGrid(
         items = listOf(
+            KeyValue(stringResource(R.string.battery_status), battery?.status?.let { stringResource(it.label) } ?: missing),
             KeyValue(stringResource(R.string.battery_power_source), battery?.plugged?.let { stringResource(it.label) } ?: missing),
+            KeyValue(stringResource(R.string.battery_health), battery?.health?.let { stringResource(it.label) } ?: missing),
             KeyValue(stringResource(R.string.battery_technology), battery?.technology ?: missing),
             KeyValue(stringResource(R.string.battery_charger_limit), chargerText, wide = true),
         ),
@@ -533,34 +560,36 @@ private val previewReading = BatteryReading(
     chargeCounterMicroAmpHours = 3_420_000,
 )
 
+private val previewState = BatteryUiState(
+    reading = previewReading,
+    stats = SessionStats(
+        startNanos = 0L,
+        coveredNanos = 205_000_000_000L,
+        drainedMilliAmpHours = 23.4,
+        drainedWattHours = 0.096,
+        powerNanos = 205_000_000_000L,
+        signedWattNanos = -1.69 * 205_000_000_000L,
+        peakDrainWatts = 2.3f,
+        minCelsius = 30.9f,
+        maxCelsius = 31.4f,
+        firstLevel = 77,
+        lastLevel = 76,
+        previous = BatterySample.of(previewReading),
+    ),
+    estimate = BatteryEstimate.Time(EstimateTarget.EMPTY, 22_800_000L, EstimateBasis.CURRENT),
+)
+
 @Composable
 private fun previewChart(): TimeSeriesBuffer = remember {
     TimeSeriesBuffer.of(TRAIL_WINDOW_MILLIS, List(240) { -1.7f + 0.25f * sin(it * 0.2f) + 0.1f * sin(it * 1.3f) })
 }
 
-@Preview(name = "充电与电池 · 放电", widthDp = 390, heightDp = 1500)
+@Preview(name = "充电与电池 · 放电", widthDp = 373, heightDp = 812)
 @Composable
 private fun BatteryDischargingPreview() {
     ToolboxTheme(reducedMotion = true) {
         BatteryScreen(
-            state = BatteryUiState(
-                reading = previewReading,
-                stats = SessionStats(
-                    startNanos = 0L,
-                    coveredNanos = 205_000_000_000L,
-                    drainedMilliAmpHours = 23.4,
-                    drainedWattHours = 0.096,
-                    powerNanos = 205_000_000_000L,
-                    signedWattNanos = -1.69 * 205_000_000_000L,
-                    peakDrainWatts = 2.3f,
-                    minCelsius = 30.9f,
-                    maxCelsius = 31.4f,
-                    firstLevel = 77,
-                    lastLevel = 76,
-                    previous = BatterySample.of(previewReading),
-                ),
-                estimate = BatteryEstimate.Time(EstimateTarget.EMPTY, 22_800_000L, EstimateBasis.CURRENT),
-            ),
+            state = previewState,
             chart = previewChart(),
             onBack = {},
             onRecord = {},
@@ -570,7 +599,7 @@ private fun BatteryDischargingPreview() {
     }
 }
 
-@Preview(name = "充电与电池 · 充电（窄屏大字）", widthDp = 360, heightDp = 1800, fontScale = 1.5f)
+@Preview(name = "充电与电池 · 充电（窄屏大字）", widthDp = 360, heightDp = 1200, fontScale = 1.5f)
 @Composable
 private fun BatteryChargingPreview() {
     ToolboxTheme(reducedMotion = true) {
@@ -599,7 +628,7 @@ private fun BatteryChargingPreview() {
     }
 }
 
-@Preview(name = "充电与电池 · 不上报电流", widthDp = 390, heightDp = 1400)
+@Preview(name = "充电与电池 · 不上报电流", widthDp = 390, heightDp = 850)
 @Composable
 private fun BatteryNoCurrentPreview() {
     ToolboxTheme(reducedMotion = true) {
@@ -614,5 +643,35 @@ private fun BatteryNoCurrentPreview() {
             onRawData = {},
             onResetStats = {},
         )
+    }
+}
+
+@Preview(name = "充电与电池 · 没有电池", widthDp = 390, heightDp = 500)
+@Composable
+private fun BatteryAbsentPreview() {
+    ToolboxTheme(reducedMotion = true) {
+        BatteryScreen(
+            state = BatteryUiState(present = false),
+            chart = remember { TimeSeriesBuffer(capacity = 4) },
+            onBack = {},
+            onRecord = {},
+            onRawData = {},
+            onResetStats = {},
+        )
+    }
+}
+
+@Preview(name = "充电与电池 · 详细数据", widthDp = 390, heightDp = 1000)
+@Composable
+private fun BatteryDetailsPreview() {
+    ToolboxTheme(reducedMotion = true) {
+        Column(
+            Modifier
+                .background(ToolboxTheme.colors.background)
+                .padding(ToolboxDimens.ScreenPadding),
+            verticalArrangement = Arrangement.spacedBy(ToolboxDimens.SectionGapCompact),
+        ) {
+            BatteryDetails(previewState, onResetStats = {})
+        }
     }
 }

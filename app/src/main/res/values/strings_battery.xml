@@ -5,20 +5,30 @@
     <string name="battery_info_title">说明卡</string>
     <string name="battery_close_info">关闭说明卡</string>
 
-    <string name="battery_level">电量 %1$d%%</string>
-    <string name="battery_level_missing">电量 —</string>
-    <string name="battery_status_plugged">%1$s · %2$s</string>
     <string name="battery_unit_watt">W</string>
-    <string name="battery_current_voltage">%1$s\u00A0mA · %2$s\u00A0V</string>
-    <string name="battery_no_current_voltage">本机不上报电流 · %1$s\u00A0V</string>
     <string name="battery_power_description">功率 %1$s 瓦</string>
-    <string name="battery_bar_description">电量 %1$d%%</string>
 
-    <string name="battery_chart_title">最近 10 分钟功率</string>
-    <string name="battery_chart_legend">充电为正，放电为负 · W</string>
-    <string name="battery_chart_description">最近十分钟的功率曲线</string>
-    <string name="battery_chart_no_current">本机不上报电流，画不出功率曲线。</string>
+    <string name="battery_chart_description">最近的功率曲线</string>
 
+    <string name="battery_no_current">本机不上报电流，算不出功率</string>
+
+    <string name="battery_level_value">%1$d%%</string>
+    <string name="battery_outlook_full">%1$s后充满</string>
+    <string name="battery_outlook_empty">%1$s后用完</string>
+    <string name="battery_outlook_pending">正在估算时间</string>
+    <string name="battery_outlook_steady">电量基本不变</string>
+    <string name="battery_outlook_plugged">接着电源，没在充电</string>
+
+    <string name="battery_details">详细数据</string>
+    <string name="battery_details_back">返回充电与电池</string>
+    <string name="battery_status">状态</string>
+    <string name="battery_current">电流</string>
+    <string name="battery_current_value">%1$s\u00A0mA</string>
+    <string name="battery_voltage">电压</string>
+    <string name="battery_voltage_value">%1$s\u00A0V</string>
+    <string name="battery_unit_mah">mAh</string>
+    <string name="battery_session_charged_now">这次充入</string>
+    <string name="battery_session_drained_now">这次放出</string>
     <string name="battery_temperature">温度</string>
     <string name="battery_cycles">循环</string>
     <string name="battery_health">健康</string>

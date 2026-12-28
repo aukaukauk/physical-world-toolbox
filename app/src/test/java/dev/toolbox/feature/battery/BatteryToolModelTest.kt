@@ -363,4 +363,12 @@ class BatteryToolModelTest {
         assertTrue(after.estimate is BatteryEstimate.Time)
         assertEquals(122, after.trail.size)
     }
+
+    @Test
+    fun `the curve window grows with the data up to ten minutes`() {
+        assertEquals(TRAIL_MIN_WINDOW_MILLIS, trailWindowMillis(null, null))
+        assertEquals(TRAIL_MIN_WINDOW_MILLIS, trailWindowMillis(1_000L, 3_000L))
+        assertEquals(90_000L, trailWindowMillis(1_000L, 91_000L))
+        assertEquals(TRAIL_WINDOW_MILLIS, trailWindowMillis(0L, 700_000L))
+    }
 }

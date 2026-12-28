@@ -22,6 +22,7 @@ import dev.toolbox.core.permission.rememberPermissionGate
 import dev.toolbox.core.record.RecorderState
 import dev.toolbox.core.record.StopRecordingWhenHidden
 import dev.toolbox.core.source.HistorySnapshot
+import dev.toolbox.core.source.HistorySpan
 import dev.toolbox.core.source.RollingHistory
 import dev.toolbox.core.source.cellular.CellIdentityInfo
 import dev.toolbox.core.source.cellular.CellInfoSnapshot
@@ -30,26 +31,28 @@ import dev.toolbox.core.source.cellular.CellRat
 import dev.toolbox.core.source.cellular.CellSignal
 import dev.toolbox.core.source.cellular.CellState
 import dev.toolbox.core.source.cellular.CellularReading
-import dev.toolbox.feature.datasource.ChartSpan
+import dev.toolbox.feature.datasource.ChartSection
+import dev.toolbox.feature.datasource.FactCard
 import dev.toolbox.feature.datasource.SourceActionBar
 import dev.toolbox.feature.datasource.SourceBarActions
 import dev.toolbox.feature.datasource.SourceExportState
+import dev.toolbox.feature.datasource.SourcePage
 import dev.toolbox.feature.datasource.StatusPanel
+import dev.toolbox.feature.datasource.UsedByRow
+import dev.toolbox.feature.datasource.WideChart
+import dev.toolbox.feature.datasource.referenceRow
+import dev.toolbox.feature.datasource.rememberSourceChart
 import dev.toolbox.feature.datasource.rememberSourceExport
 import dev.toolbox.feature.datasource.showSourceBar
-import dev.toolbox.feature.datasource.UsedByRow
 import dev.toolbox.feature.datasource.toolChips
+import dev.toolbox.ui.SourceGauge
 import dev.toolbox.ui.color
-import dev.toolbox.ui.components.DataReadingPanel
-import dev.toolbox.ui.components.NoteBar
-import dev.toolbox.ui.components.ToolScaffold
-import dev.toolbox.ui.theme.ToolboxDimens
 import dev.toolbox.ui.theme.ToolboxTheme
 import dev.toolbox.ui.theme.collectAsStateWhenSettled
 import dev.toolbox.ui.theme.whenSettled
+import kotlin.math.sin
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
-import kotlin.math.sin
 
 /** 蜂窝小区数据源页入口。 */
 @Composable
@@ -59,7 +62,7 @@ internal fun CellularDetailRoute(nav: AppNavigator) {
     }
     // 页面展开完才收集，数据源也就那时才注册
     val state by vm.state.collectAsStateWhenSettled()
-    val span by vm.span.collectAsStateWhenSettled()
+    val span by vm.chartSpan.collectAsStateWithLifecycle()
     // 精确位置只为小区身份；没有时信号强度照样显示
     val gate = rememberPermissionGate(AppPermission.LOCATION_PRECISE)
     LaunchedEffect(gate.state.isReady) { vm.setActive(gate.state.isReady) }
@@ -73,6 +76,7 @@ internal fun CellularDetailRoute(nav: AppNavigator) {
         state = state,
         history = vm.history.whenSettled(),
         span = span,
+        onSpan = vm::selectSpan,
         permission = gate.state,
         onPermissionAction = gate::performNextAction,
         onBack = nav::back,
@@ -90,11 +94,11 @@ internal fun CellularDetailRoute(nav: AppNavigator) {
 }
 
 /**
- * 蜂窝小区数据源页（v2 稿 DataCell）：主读数区（LTE / NR 是 RSRP）、最近 10 秒曲线、参照、服务小区的参数、
+ * 蜂窝小区数据源页：信号强度（LTE / NR 是 RSRP）、图表、服务小区的参数、
  * 用到它的工具、录制 / 导出。
  *
  * - 信号强度、制式、RSRQ、SINR、卡槽不需要权限。频段、PCI、信道号、带宽、邻区要精确位置权限：
- *   没有时在键值格上面放权限提示（进入页面不自己弹系统对话框），这几项写「—」。
+ *   没有时在资料卡上面放权限提示（进入页面不自己弹系统对话框），这几项写「—」。
  * - 飞行模式、没有 SIM 卡、无服务时，读数区换成说明，不画曲线、不列参数、不放底部按钮。
  *   正在录制时底部按钮留着：录制照常继续（服务状态一列写明，信号各列留空，见 [CellularDetailRecording]）。
  * - 录制不需要精确位置权限：没有时小区身份那几列留空。
@@ -103,21 +107,25 @@ internal fun CellularDetailRoute(nav: AppNavigator) {
 fun CellularDetailScreen(
     state: CellularDetailUiState,
     history: Flow<HistorySnapshot>,
-    span: ChartSpan,
     permission: PermissionUiState,
     onPermissionAction: () -> Unit,
     onBack: () -> Unit,
     onTool: (ToolId) -> Unit,
+    span: HistorySpan = HistorySpan.TEN_SECONDS,
+    onSpan: (HistorySpan) -> Unit = {},
     recording: RecorderState = RecorderState.Idle,
     export: SourceExportState = SourceExportState.Idle,
     actions: SourceBarActions = SourceBarActions.Noop,
 ) {
-    val title = stringResource(DataSourceId.CELLULAR.title)
+    val title = stringResource(DataSourceId.CELLULAR.shortTitle)
     val live = state.status == CellularStatus.LIVE
-    ToolScaffold(
+    val chart = rememberSourceChart(history, 1)
+    val look = signalLook(stringResource(powerLabel(state.reading?.primary?.rat)), CELL_RANGE)
+    SourcePage(
         title = title,
         onBack = onBack,
-        backContentDescription = stringResource(R.string.action_back),
+        category = Category.WIRELESS,
+        info = listOf(referenceRow(stringResource(R.string.source_cellular_reference))),
         bottomBar = if (showSourceBar(live, recording)) {
             {
                 // 收到第一条信号读数、在服务中才能开始
@@ -127,7 +135,7 @@ fun CellularDetailScreen(
         } else {
             null
         },
-        sectionGap = ToolboxDimens.SectionGapCompact,
+        wide = if (live) ({ WideChart(chart, look, span, onSpan, title) }) else null,
     ) {
         when (state.status) {
             CellularStatus.ABSENT -> StatusPanel(
@@ -147,16 +155,10 @@ fun CellularDetailScreen(
                 stringResource(R.string.datasource_cell_no_service),
             )
             CellularStatus.LIVE -> {
-                val power = cellularHero(state.reading) ?: stringResource(R.string.value_missing)
-                DataReadingPanel(
-                    label = stringResource(powerLabel(state.reading?.primary?.rat)),
-                    value = { power },
-                    unit = stringResource(R.string.unit_dbm),
-                )
-                SignalChart(history, span, title)
+                SignalHead(title, SourceGauge.CELLULAR, chart, state.reading?.primary?.power)
+                ChartSection(chart, look, span, onSpan, title)
             }
         }
-        NoteBar(stringResource(R.string.source_cellular_reference), label = stringResource(R.string.ui_note_reference))
         if (live) {
             if (!permission.isReady) {
                 PermissionPrompt(
@@ -166,7 +168,7 @@ fun CellularDetailScreen(
                     containerColor = Category.WIRELESS.color.container,
                 )
             }
-            RadioInfoGrid(cellularFields(state.reading, state.cells.takeIf { permission.isReady }))
+            FactCard(radioFacts(cellularFields(state.reading, state.cells.takeIf { permission.isReady })))
         }
         UsedByRow(state.tools, onTool)
     }
@@ -187,7 +189,6 @@ private fun CellularPreview(
         CellularDetailScreen(
             state = state,
             history = history ?: MutableStateFlow(HistorySnapshot.empty(1)),
-            span = CELL_SPAN,
             permission = PermissionUiState(AppPermission.LOCATION_PRECISE, status),
             onPermissionAction = {},
             onBack = {},

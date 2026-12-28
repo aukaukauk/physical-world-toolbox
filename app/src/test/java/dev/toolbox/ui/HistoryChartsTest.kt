@@ -84,8 +84,8 @@ class HistoryChartsTest {
     }
 
     @Test
-    fun `buffers hold up to sixteen lines for raw vendor arrays`() {
+    fun `buffers hold long raw vendor arrays`() {
         val b = TimeSeriesBuffer(capacity = 2, lineCount = TimeSeriesBuffer.MAX_LINES)
-        assertEquals(16, b.lineCount)
+        assertEquals(64, b.lineCount)
     }
 }

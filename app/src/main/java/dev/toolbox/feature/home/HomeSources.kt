@@ -1,0 +1,202 @@
+package dev.toolbox.feature.home
+
+import android.hardware.Sensor
+import androidx.annotation.StringRes
+import dev.toolbox.R
+import dev.toolbox.core.catalog.Category
+import dev.toolbox.core.catalog.DataSourceId
+import dev.toolbox.core.catalog.SensorTypes
+import dev.toolbox.core.catalog.SourceKey
+import dev.toolbox.core.permission.AppPermission
+import dev.toolbox.core.source.HardwareInventory
+import dev.toolbox.core.source.SensorEntry
+import dev.toolbox.feature.datasource.DetailFormat
+import dev.toolbox.feature.datasource.SensorLayout
+import dev.toolbox.feature.datasource.SensorLayouts
+import dev.toolbox.feature.datasource.SourceFormat
+import dev.toolbox.feature.datasource.panelValue
+import dev.toolbox.feature.datasource.requestablePermission
+import dev.toolbox.feature.datasource.shortSensorName
+import dev.toolbox.ui.SourceGauge
+import kotlin.math.roundToInt
+
+/**
+ * 「数据源」页签的一格：小仪表、名称和现在的读数。
+ *
+ * @property title 名称；系统类型表里没有的写系统给的名字 [rawTitle]。
+ * @property ordinal 同一种传感器的第几个，从 1 数；第二个起名称后面加数字。
+ * @property unit 单位；没有单位的、单位是量词的（步、条、个）为 null。
+ * @property count [Kind.VENDOR] 显示的数：本机有几个厂商私有的。
+ * @property permission 读它要先有的权限。首页从不申请，没有时读数写「—」，点进去由数据源页处理。
+ */
+data class HomeSourceRow(
+    val key: SourceKey,
+    val kind: Kind,
+    val category: Category,
+    val gauge: SourceGauge,
+    @StringRes val title: Int?,
+    val rawTitle: String = "",
+    val ordinal: Int = 1,
+    @StringRes val unit: Int? = null,
+    val count: Int? = null,
+    val permission: AppPermission? = null,
+    val layout: SensorLayout? = null,
+) {
+    enum class Kind {
+        SENSOR, MICROPHONE, WIFI, CELLULAR, GNSS_MEASUREMENTS,
+
+        /** 厂商私有的收成一格，点开是它们的清单。 */
+        VENDOR,
+
+        /** 一次性触发的（显著运动、拿起），和要心率权限的：只列出，不订阅。 */
+        STILL,
+    }
+
+    /** 要显示的数：[values] 是数据源的原始数组。合成值、四元数的 w，或者第一个分量。 */
+    fun main(values: FloatArray): Float? {
+        val list = values.asList()
+        return (layout?.let { panelValue(it, list) } ?: list.firstOrNull())?.takeIf { it.isFinite() }
+    }
+
+    /** 读数的文字，不带单位；没有读数时为 null。 */
+    fun text(values: FloatArray?): String? {
+        if (kind == Kind.VENDOR) return count?.toString()
+        val value = values?.let(::main) ?: return null
+        val id = key.builtinId
+        return when {
+            kind == Kind.WIFI || kind == Kind.CELLULAR -> SourceFormat.number(value, 0)
+            kind == Kind.GNSS_MEASUREMENTS -> value.roundToInt().toString()
+            // 接近、计步没有固定的小数位
+            id == DataSourceId.PROXIMITY || id == DataSourceId.STEP_COUNTER -> DetailFormat.smart(value)
+            id == DataSourceId.ROTATION_VECTOR || id == null && layout != null -> DetailFormat.value(value, layout!!.number)
+            id != null -> SourceFormat.format(id, value)
+            else -> DetailFormat.smart(value)
+        }
+    }
+
+    companion object {
+        /** `Sensor.TYPE_ORIENTATION`、`Sensor.TYPE_TEMPERATURE`：常量本身已经弃用，写编号免得有编译警告。 */
+        private const val ORIENTATION = 3
+        private const val TEMPERATURE = 7
+
+        /**
+         * 全部格子，按顺序：常用的九个，其余的系统传感器（[ORDER]），只报一次的，最后一格是厂商私有的。
+         * 同一种传感器有好几个时都列出来。
+         */
+        fun of(inventory: HardwareInventory): List<HomeSourceRow> {
+            val main = inventory.homeSources.filter { it != DataSourceId.VENDOR_SENSORS }.mapNotNull { id ->
+                builtin(id, inventory.sensors.firstOrNull { it.key == id.key })
+            }
+            val listed = main.mapTo(HashSet()) { it.key }
+            val rest = inventory.sensors
+                .filter { !it.isVendorPrivate && it.key !in listed }
+                .sortedWith(compareBy({ rowKind(it) == Kind.STILL }, { ORDER.indexOf(it.type).let { i -> if (i < 0) ORDER.size else i } }))
+                .map(::sensor)
+            val seen = HashMap<Any, Int>()
+            val rows = (main + rest).map { row ->
+                val n = seen.merge(row.title ?: row.rawTitle, 1, Int::plus) ?: 1
+                if (n == 1) row else row.copy(ordinal = n)
+            }
+            return if (inventory.vendorSensorCount > 0) rows + vendor(inventory.vendorSensorCount) else rows
+        }
+
+        private fun builtin(id: DataSourceId, entry: SensorEntry?): HomeSourceRow? {
+            val kind = when (id) {
+                DataSourceId.MICROPHONE -> Kind.MICROPHONE
+                DataSourceId.WIFI -> Kind.WIFI
+                DataSourceId.CELLULAR -> Kind.CELLULAR
+                DataSourceId.GNSS_MEASUREMENTS -> Kind.GNSS_MEASUREMENTS
+                else -> if (SensorTypes.typeOf(id) != null) Kind.SENSOR else return null
+            }
+            return HomeSourceRow(
+                key = id.key,
+                kind = kind,
+                category = id.category,
+                gauge = SourceGauge.of(id),
+                title = id.shortTitle,
+                unit = id.unit?.takeUnless { it in COUNT_UNITS },
+                permission = when (kind) {
+                    Kind.MICROPHONE -> AppPermission.MICROPHONE
+                    Kind.GNSS_MEASUREMENTS -> AppPermission.LOCATION_PRECISE
+                    else -> null
+                },
+                layout = if (kind == Kind.SENSOR) layoutOf(id.key, SensorTypes.typeOf(id)!!, entry) else null,
+            )
+        }
+
+        private fun sensor(entry: SensorEntry): HomeSourceRow {
+            val layout = layoutOf(entry.key, entry.type, entry)
+            return HomeSourceRow(
+                key = entry.key,
+                kind = rowKind(entry),
+                category = entry.category,
+                gauge = SourceGauge.of(entry.type),
+                title = SHORT_TITLES[entry.type] ?: entry.dataSource?.shortTitle ?: entry.typeInfo?.title,
+                rawTitle = shortSensorName(entry.name, entry.stringType),
+                unit = layout.unit?.takeUnless { it in COUNT_UNITS },
+                permission = requestablePermission(entry.requiredPermission),
+                layout = layout,
+            )
+        }
+
+        private fun vendor(count: Int) = HomeSourceRow(
+            key = DataSourceId.VENDOR_SENSORS.key,
+            kind = Kind.VENDOR,
+            category = DataSourceId.VENDOR_SENSORS.category,
+            gauge = SourceGauge.VENDOR,
+            title = DataSourceId.VENDOR_SENSORS.shortTitle,
+            count = count,
+        )
+
+        private fun rowKind(entry: SensorEntry): Kind {
+            val unreadable = entry.requiredPermission != null && requestablePermission(entry.requiredPermission) == null
+            return if (!entry.subscribable || unreadable) Kind.STILL else Kind.SENSOR
+        }
+
+        private fun layoutOf(key: SourceKey, type: Int, entry: SensorEntry?) =
+            SensorLayouts.of(key, type, SensorTypes[type], entry?.info?.maximumRange)
+
+        /** 单位是量词（步、条、台、个）的不写：格子上的名字已经说了数的是什么。 */
+        private val COUNT_UNITS = setOf(R.string.unit_steps, R.string.unit_entries, R.string.unit_sensors, R.string.unit_devices)
+
+        /** 类型名里带「（已弃用）」的，格子上放不下，只写前面。 */
+        private val SHORT_TITLES = mapOf(
+            ORIENTATION to R.string.home_source_orientation,
+            TEMPERATURE to R.string.home_source_temperature,
+        )
+
+        /** 常用九个之后的顺序；没写到的按系统清单的顺序跟在后面。 */
+        private val ORDER = listOf(
+            Sensor.TYPE_ACCELEROMETER, Sensor.TYPE_GYROSCOPE, Sensor.TYPE_MAGNETIC_FIELD, Sensor.TYPE_LIGHT, Sensor.TYPE_PRESSURE,
+            Sensor.TYPE_LINEAR_ACCELERATION, Sensor.TYPE_GRAVITY,
+            Sensor.TYPE_ROTATION_VECTOR, Sensor.TYPE_GAME_ROTATION_VECTOR, Sensor.TYPE_GEOMAGNETIC_ROTATION_VECTOR,
+            Sensor.TYPE_PROXIMITY, Sensor.TYPE_STEP_COUNTER, Sensor.TYPE_STEP_DETECTOR,
+            Sensor.TYPE_ACCELEROMETER_UNCALIBRATED, Sensor.TYPE_GYROSCOPE_UNCALIBRATED, Sensor.TYPE_MAGNETIC_FIELD_UNCALIBRATED,
+        )
+    }
+}
+
+/** 总数面板里的一段颜色：这个分类有几个。 */
+data class CategoryShare(val category: Category, val count: Int)
+
+/**
+ * 「数据源」页签：一共几个传感器、各分类几个，和下面的格子。厂商私有的按实际个数算，不是一格算一个。
+ */
+data class HomeSourcesUi(val rows: List<HomeSourceRow> = emptyList(), val shares: List<CategoryShare> = emptyList()) {
+    val total: Int get() = shares.sumOf { it.count }
+
+    companion object {
+        fun of(inventory: HardwareInventory): HomeSourcesUi {
+            val rows = HomeSourceRow.of(inventory)
+            val shares = SHARE_ORDER.mapNotNull { category ->
+                val n = rows.filter { it.category == category }.sumOf { it.count ?: 1 }
+                if (n > 0) CategoryShare(category, n) else null
+            }
+            return HomeSourcesUi(rows, shares)
+        }
+
+        private val SHARE_ORDER = listOf(
+            Category.MOTION, Category.POSITION, Category.LIGHT_COLOR, Category.SOUND, Category.WIRELESS, Category.OTHER, Category.DEVICE,
+        )
+    }
+}

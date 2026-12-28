@@ -1,17 +1,14 @@
 package dev.toolbox.feature.datasource
 
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.remember
-import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.toolbox.R
 import dev.toolbox.core.appViewModel
+import dev.toolbox.core.catalog.Category
 import dev.toolbox.core.catalog.DataSourceId
 import dev.toolbox.core.catalog.ToolCatalog
 import dev.toolbox.core.catalog.ToolId
@@ -21,30 +18,21 @@ import dev.toolbox.core.record.RecorderState
 import dev.toolbox.core.record.StopCause
 import dev.toolbox.core.record.StopRecordingWhenHidden
 import dev.toolbox.core.source.HistorySnapshot
+import dev.toolbox.core.source.HistorySpan
 import dev.toolbox.core.source.RollingHistory
 import dev.toolbox.core.source.battery.BatteryHealth
 import dev.toolbox.core.source.battery.BatteryPlugged
 import dev.toolbox.core.source.battery.BatteryReading
 import dev.toolbox.core.source.battery.BatteryState
 import dev.toolbox.core.source.battery.BatteryStatus
-import dev.toolbox.ui.components.ChartCard
-import dev.toolbox.ui.components.ChartLegend
+import dev.toolbox.ui.SourceGauge
 import dev.toolbox.ui.components.ChartLines
-import dev.toolbox.ui.components.ChartRange
-import dev.toolbox.ui.components.DataReadingPanel
-import dev.toolbox.ui.components.KeyValue
-import dev.toolbox.ui.components.KeyValueGrid
-import dev.toolbox.ui.components.NoteBar
-import dev.toolbox.ui.components.TimeSeriesChart
-import dev.toolbox.ui.components.ToolScaffold
-import dev.toolbox.ui.rememberHistoryBuffer
-import dev.toolbox.ui.theme.ToolboxDimens
 import dev.toolbox.ui.theme.ToolboxTheme
 import dev.toolbox.ui.theme.collectAsStateWhenSettled
 import dev.toolbox.ui.theme.whenSettled
+import kotlin.math.sin
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
-import kotlin.math.sin
 
 /** 电池数据源页入口。从设备本体分类页「背后的数据源」进入，不在首页列表里。 */
 @Composable
@@ -54,7 +42,7 @@ internal fun BatteryDetailRoute(nav: AppNavigator) {
     }
     // 页面展开完才收集，电池广播和电流轮询也就那时才开始
     val state by vm.state.collectAsStateWhenSettled()
-    val span by vm.span.collectAsStateWhenSettled()
+    val span by vm.chartSpan.collectAsStateWithLifecycle()
     val recording by vm.recorder.state.collectAsStateWithLifecycle()
     // 离开页面、打开别的页面、切到后台：停止并保存
     StopRecordingWhenHidden(vm.recorder)
@@ -65,6 +53,7 @@ internal fun BatteryDetailRoute(nav: AppNavigator) {
         state = state,
         history = vm.history.whenSettled(),
         span = span,
+        onSpan = vm::selectSpan,
         onBack = nav::back,
         onTool = nav::openTool,
         recording = recording,
@@ -80,30 +69,33 @@ internal fun BatteryDetailRoute(nav: AppNavigator) {
 }
 
 /**
- * 电池数据源页（v2 稿 DataBattery）：电流读数区、最近 10 秒电流曲线、参照、电压 / 功率 / 温度等键值格、
- * 用到它的工具、录制 / 导出。
+ * 电池数据源页：电流、图表、电压 / 功率 / 温度等各项、用到它的工具、录制 / 导出，样子和别的数据源一样（DetailLook.kt）。
  *
  * 本机不上报电流时读数区换成原因、不画曲线，其余各项照常；本机没有电池时只说明原因。
  *
  * @param history 曲线快照，在图表里收集，快照来了只重画图表。
- * @param span 曲线的纵轴；还没有数据时为 null。
  */
 @Composable
 fun BatteryDetailScreen(
     state: BatteryDetailUiState,
     history: Flow<HistorySnapshot>,
-    span: ChartSpan?,
     onBack: () -> Unit,
     onTool: (ToolId) -> Unit,
+    span: HistorySpan = HistorySpan.TEN_SECONDS,
+    onSpan: (HistorySpan) -> Unit = {},
     recording: RecorderState = RecorderState.Idle,
     export: SourceExportState = SourceExportState.Idle,
     actions: SourceBarActions = SourceBarActions.Noop,
 ) {
     val title = stringResource(DataSourceId.BATTERY.title)
-    ToolScaffold(
+    val chart = rememberSourceChart(history, 1)
+    val look = singleLook(ChartLines.primary, stringResource(R.string.unit_milliamp), BATTERY_RANGE, BATTERY_CURRENT_STYLE)
+    val charted = state.present && !state.currentUnsupported
+    SourcePage(
         title = title,
         onBack = onBack,
-        backContentDescription = stringResource(R.string.action_back),
+        category = Category.DEVICE,
+        info = listOf(referenceRow(stringResource(R.string.source_battery_note))),
         bottomBar = if (showSourceBar(state.present, recording)) {
             {
                 // 收到第一条读数（数据源开着）才能开始；本机不报电流时其余各列照录
@@ -113,7 +105,7 @@ fun BatteryDetailScreen(
         } else {
             null
         },
-        sectionGap = ToolboxDimens.SectionGapCompact,
+        wide = if (charted) ({ WideChart(chart, look, span, onSpan, title) }) else null,
     ) {
         when {
             !state.present -> StatusPanel(
@@ -125,60 +117,23 @@ fun BatteryDetailScreen(
                 stringResource(R.string.source_battery_current_unsupported),
             )
             else -> {
-                val current = batteryCurrentText(state.reading) ?: stringResource(R.string.value_missing)
-                DataReadingPanel(
-                    label = stringResource(R.string.source_battery_current_label),
-                    value = { current },
+                val missing = stringResource(R.string.value_missing)
+                HeadPanel(
+                    title = title,
+                    category = Category.DEVICE,
+                    gauge = SourceGauge.BATTERY,
+                    value = {
+                        chart.held(0)?.let { DetailFormat.value(it, BATTERY_CURRENT_STYLE) } ?: batteryCurrentText(state.reading) ?: missing
+                    },
                     unit = stringResource(R.string.unit_milliamp),
+                    gaugeValues = { state.reading?.state?.levelPercent?.let { floatArrayOf(it.toFloat()) } },
                 )
-                CurrentChart(title, history, span)
+                ChartSection(chart, look, span, onSpan, title)
             }
         }
-        NoteBar(stringResource(R.string.source_battery_note), label = stringResource(R.string.ui_note_reference))
-        if (state.present) BatteryGrid(batteryFields(state.reading))
+        if (state.present) FactCard(batteryFields(state.reading).map { stringResource(it.label) to it.value.text() })
         UsedByRow(state.tools, onTool)
     }
-}
-
-@Composable
-private fun CurrentChart(title: String, history: Flow<HistorySnapshot>, span: ChartSpan?) {
-    val buffer = rememberHistoryBuffer(history, lineCount = 1, withMagnitude = false)
-    val unit = stringResource(R.string.unit_milliamp)
-    // 还没有数据时没有纵轴，图例空着
-    val legend = legendText(lead = null, span = span, unit = unit)
-    val legendSlot: (@Composable () -> Unit)? = if (legend != null) {
-        { ChartLegend(legend) }
-    } else {
-        null
-    }
-    ChartCard(
-        title = stringResource(R.string.datasource_chart_title),
-        legend = legendSlot,
-    ) {
-        TimeSeriesChart(
-            data = buffer,
-            lines = listOf(ChartLines.primary),
-            contentDescription = stringResource(R.string.datasource_chart_description, title),
-            modifier = Modifier.fillMaxWidth(),
-            range = span?.let { ChartRange.Fixed(it.lo, it.hi) } ?: ChartRange.Auto(),
-            referenceLines = BATTERY_REFERENCE_LINES,
-        )
-    }
-}
-
-/**
- * 键值格：和其他数据源页的硬件信息格一样，三列、大字体两列，太长的值占一整行放在前面（[isWideValue]、[infoOrder]）。
- */
-@Composable
-private fun BatteryGrid(fields: List<BatteryField>) {
-    val labels = fields.map { stringResource(it.label) }
-    val values = fields.map { it.value.text() }
-    val columns = if (LocalDensity.current.fontScale >= LARGE_FONT_SCALE) 2 else 3
-    val items = remember(labels, values) {
-        val widths = values.map(::displayWidth)
-        infoOrder(widths).map { i -> KeyValue(labels[i], values[i], wide = isWideValue(widths[i])) }
-    }
-    KeyValueGrid(items, columns = columns)
 }
 
 // ── 预览 ──
@@ -205,7 +160,6 @@ private fun currentHistory(): Flow<HistorySnapshot> {
 @Composable
 private fun BatteryPreview(
     state: BatteryDetailUiState,
-    span: ChartSpan? = null,
     history: Flow<HistorySnapshot>? = null,
     recording: RecorderState = RecorderState.Idle,
 ) {
@@ -213,7 +167,6 @@ private fun BatteryPreview(
         BatteryDetailScreen(
             state = state,
             history = history ?: MutableStateFlow(HistorySnapshot.empty(1)),
-            span = span,
             onBack = {},
             onTool = {},
             recording = recording,
@@ -225,7 +178,6 @@ private fun BatteryPreview(
 @Composable
 private fun BatteryDischargingPreview() = BatteryPreview(
     BatteryDetailUiState(reading = BatteryReading(-412f, previewState, 0L), tools = previewTools),
-    span = ChartSpan(-600f, 0f),
     history = currentHistory(),
 )
 

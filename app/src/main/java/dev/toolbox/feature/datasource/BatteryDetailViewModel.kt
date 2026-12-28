@@ -1,6 +1,7 @@
 package dev.toolbox.feature.datasource
 
 import android.content.Context
+import android.os.SystemClock
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dev.toolbox.core.catalog.DataSourceId
@@ -9,18 +10,19 @@ import dev.toolbox.core.record.RecordStore
 import dev.toolbox.core.record.isActive
 import dev.toolbox.core.source.HardwareInventory
 import dev.toolbox.core.source.HistorySnapshot
+import dev.toolbox.core.source.HistorySpan
 import dev.toolbox.core.source.SensorAccuracy
 import dev.toolbox.core.source.SensorReading
+import dev.toolbox.core.source.SpanHistory
 import dev.toolbox.core.source.battery.BatteryReading
 import dev.toolbox.core.source.battery.BatterySource
-import dev.toolbox.core.source.historySnapshots
+import dev.toolbox.core.source.recordInto
 import dev.toolbox.core.stateInScreen
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
@@ -103,8 +105,20 @@ class BatteryDetailViewModel(
         .flowOn(Dispatchers.Default)
         .stateInScreen(viewModelScope, base)
 
+    private val _chartSpan = MutableStateFlow(HistorySpan.TEN_SECONDS)
+
+    /** 图表看多长。 */
+    val chartSpan: StateFlow<HistorySpan> = _chartSpan.asStateFlow()
+
+    fun selectSpan(value: HistorySpan) {
+        _chartSpan.value = value
+    }
+
+    /** 图表的三段历史。页面在后台时留着，回来接着记，中间断开。 */
+    private val spans = SpanHistory(axes = 1)
+
     /**
-     * 最近 10 秒的电流（mA）。读数每 250 ms 一条，两条之间每帧补一个同样的点（[holdLast]），曲线平滑地往左滚，
+     * 电流（mA）的历史。读数每 250 ms 一条，两条之间每帧补一个同样的点（[holdLast]），曲线平滑地往左滚，
      * 不是每 250 ms 跳一下。本机不上报电流时没有点。
      */
     val history: StateFlow<HistorySnapshot> = if (battery == null) {
@@ -114,16 +128,9 @@ class BatteryDetailViewModel(
             .mapNotNull { r ->
                 r.currentMilliAmps?.let { SensorReading(floatArrayOf(it), r.timestampNanos, SensorAccuracy.HIGH, null) }
             }
-            .holdLast()
-            .historySnapshots(axes = 1)
+            .holdLast(now = SystemClock::elapsedRealtimeNanos)
+            .recordInto(spans, chartSpan)
             .flowOn(Dispatchers.Default)
             .stateInScreen(viewModelScope, HistorySnapshot.empty(1))
     }
-
-    /** 曲线的纵轴。取整到好读的刻度，电流小幅波动时不变，图表不跟着重组。 */
-    val span: StateFlow<ChartSpan?> = history
-        .map(::batterySpan)
-        .distinctUntilChanged()
-        .flowOn(Dispatchers.Default)
-        .stateInScreen(viewModelScope, null)
 }

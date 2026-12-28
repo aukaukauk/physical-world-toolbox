@@ -16,11 +16,13 @@ import dev.toolbox.core.record.StopCause
 import dev.toolbox.core.record.isActive
 import dev.toolbox.core.source.DataSources
 import dev.toolbox.core.source.HistorySnapshot
+import dev.toolbox.core.source.HistorySpan
+import dev.toolbox.core.source.SpanHistory
 import dev.toolbox.core.source.ReportingMode
 import dev.toolbox.core.source.SensorReading
 import dev.toolbox.core.source.SensorSource
 import dev.toolbox.core.source.SensorStatus
-import dev.toolbox.core.source.historySnapshots
+import dev.toolbox.core.source.recordInto
 import dev.toolbox.core.source.smoothPerFrame
 import dev.toolbox.core.stateInScreen
 import java.util.concurrent.atomic.AtomicBoolean
@@ -42,7 +44,6 @@ import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.onStart
-import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 
@@ -54,9 +55,9 @@ internal const val WAITING_AFTER_MILLIS = 1_500L
  *
  * - 只取这一个传感器（`DataSources.sensor(key)`），只在页面收集时订阅（[stateInScreen]），
  *   离开页面一秒后、或者退到后台时注销。
- * - 曲线的滚动历史在这里（[history]），每个收集者一份缓冲，离开页面即释放。
+ * - 图表的历史在这里（[history]），离开页面即释放。
  * - 读数文字每秒最多刷新 60 次（`smoothPerFrame`：每条读数都进平滑器，页面状态每帧最多拼一次）。主读数区的大数字和
- *   三轴数值是平滑后的（[smoothingFor]），格子、曲线是原始读数；
+ *   三轴数值是平滑后的（[smoothingFor]），图表是原始读数；
  *   离开页面再回来时，先显示上一次看到的读数，新读数到了再换。
  */
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -83,7 +84,7 @@ class SensorDetailViewModel(
     val static: SensorStatic = run {
         val layout = SensorLayouts.of(canonical, type, typeInfo, source?.info?.maximumRange)
         SensorStatic(
-            title = titleOf(canonical, typeInfo),
+            title = titleOf(canonical, typeInfo, source?.info?.stringType.orEmpty()),
             layout = layout,
             info = source?.info,
             type = type,
@@ -108,8 +109,8 @@ class SensorDetailViewModel(
      */
     val permission: AppPermission? = requestablePermission(typeInfo?.permission).takeIf { source != null }
 
-    /** 所属分类（权限提示的底色）。 */
-    val category: Category? = typeInfo?.category
+    /** 用哪个分类的颜色；厂商私有的、不认识的和列表里一样归到设备本体。 */
+    val category: Category = typeInfo?.category ?: Category.DEVICE
 
     /** 能不能订阅：不需要申请权限的一直是 true；需要的等页面的权限闸门说可以。 */
     private val active = MutableStateFlow(permission == null)
@@ -132,7 +133,14 @@ class SensorDetailViewModel(
         active.flatMapLatest { if (it) source.readings else emptyFlow() }
     }
 
-    private val flags = MutableStateFlow(DetailFlags())
+    private val _chartSpan = MutableStateFlow(HistorySpan.TEN_SECONDS)
+
+    /** 图表看多长。 */
+    val chartSpan: StateFlow<HistorySpan> = _chartSpan.asStateFlow()
+
+    fun selectSpan(value: HistorySpan) {
+        _chartSpan.value = value
+    }
 
     // ── 录制和导出 ──
 
@@ -244,7 +252,7 @@ class SensorDetailViewModel(
     private var lastSeen: LiveFrame? = null
 
     val state: StateFlow<SensorDetailUiState> = if (source == null) {
-        flags.map { static.reduce(null, null, false, it) }
+        flowOf(static.reduce(null, null, false))
     } else {
         // 每条读数都进主读数区的平滑器（参数按传感器类型，见 smoothingFor），每秒最多发 60 次；
         // 光线这类「变了才报」的读数停下来后照样每帧发，直到大数字走到最后一条读数
@@ -256,32 +264,29 @@ class SensorDetailViewModel(
             .onEach { lastSeen = it }
             .map<LiveFrame, LiveFrame?> { it }
             .onStart { emit(lastSeen) }
-        combine(source.status, live, waitedLong(source), flags) { status, frame, waited, f ->
-            static.reduce(status, frame?.reading, waited, f, frame?.panel)
+        combine(source.status, live, waitedLong(source)) { status, frame, waited ->
+            static.reduce(status, frame?.reading, waited, frame?.panel)
         }
     }
         .flowOn(Dispatchers.Default)
-        .stateInScreen(viewModelScope, static.reduce(source?.status?.value, null, false, DetailFlags()))
+        .stateInScreen(viewModelScope, static.reduce(source?.status?.value, null, false))
+
+    /** 图表的三段历史。页面在后台时留着，回来接着记，中间断开。 */
+    private val spans = SpanHistory(layout.chartAxes.coerceAtLeast(1))
 
     /**
-     * 「最近 10 秒」曲线的历史快照，每帧最多一份（[historySnapshots]）。读数停下来超过 0.1 秒后每帧补一个点，
-     * 曲线照样滚动（[holdLast]）。
+     * 图表的历史快照：[chartSpan] 选的那一段，三段一直同时在记，切换时立刻有数据。
+     * 读数停下来超过 0.1 秒后每帧补一个点，曲线照样滚动（[holdLast]）。
      *
-     * 通道版式的缓冲保存全部通道（最多 [SensorLayouts.MAX_CHANNELS] 个），切换通道时曲线立刻有 10 秒的数据；
-     * 数组长度变了从头积累。快照只复制选中的那一个通道（快照里是第 0 个分量），每帧不用把几十个通道都抄一遍。
+     * 一个分量一行的版式只看最近 10 秒，存全部分量（最多 [SensorLayouts.MAX_LANES] 个）；数组长度变了从头积累，
+     * 分量多时每秒少出几份快照。
      */
     val history: StateFlow<HistorySnapshot> = when {
         source == null -> MutableStateFlow(HistorySnapshot.empty(1)).asStateFlow()
-        layout.channelMode -> readings
-            .map { channelCount(it.values.size) }
+        layout.chart == ChartKind.LANES -> readings
+            .map { laneCount(it.values.size) }
             .distinctUntilChanged()
-            .flatMapLatest { n ->
-                val picked = flags
-                    .map { effectiveChannel(it.selectedChannel, n) }
-                    .distinctUntilChanged()
-                    .map { intArrayOf(it) }
-                readings.holdLast().historySnapshots(n, select = picked)
-            }
+            .flatMapLatest { n -> readings.holdLast(now = SystemClock::elapsedRealtimeNanos).recordInto(SpanHistory(n), chartSpan, maxHz = if (n > 6) 15 else 30) }
             .flowOn(Dispatchers.Default)
             .stateInScreen(viewModelScope, HistorySnapshot.empty(1))
         else -> readings
@@ -289,31 +294,10 @@ class SensorDetailViewModel(
                 val v = historyValues(layout, r.values)
                 if (v === r.values) r else SensorReading(v, r.timestampNanos, r.accuracy, r.sampleRateHz)
             }
-            .holdLast()
-            .historySnapshots(layout.chartAxes.coerceAtLeast(1))
+            .holdLast(now = SystemClock::elapsedRealtimeNanos)
+            .recordInto(spans, chartSpan)
             .flowOn(Dispatchers.Default)
-            .stateInScreen(viewModelScope, HistorySnapshot.empty(layout.chartAxes.coerceAtLeast(1)))
-    }
-
-    /**
-     * 曲线的纵轴。取整到好读的刻度，数据小幅波动时不变，图表不跟着重组。
-     * 通道版式的快照只有选中的那一个通道，[chartSpan] 会把通道号夹到 0。
-     */
-    val span: StateFlow<ChartSpan?> = combine(
-        history,
-        flags.map { it.selectedChannel }.distinctUntilChanged(),
-    ) { snapshot, channel -> chartSpan(layout, snapshot, channel) }
-        .distinctUntilChanged()
-        .flowOn(Dispatchers.Default)
-        .stateInScreen(viewModelScope, chartSpan(layout, HistorySnapshot.empty(1), 0))
-
-    /** 点了第 [index] 个格子：曲线换成这个通道。 */
-    fun selectChannel(index: Int) {
-        flags.update { it.copy(selectedChannel = index.coerceIn(0, SensorLayouts.MAX_CHANNELS - 1)) }
-    }
-
-    fun toggleCells() {
-        flags.update { it.copy(cellsExpanded = !it.cellsExpanded) }
+            .stateInScreen(viewModelScope, HistorySnapshot.empty(spans.axes))
     }
 
     init {

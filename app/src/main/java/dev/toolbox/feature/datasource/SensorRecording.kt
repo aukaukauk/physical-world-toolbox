@@ -29,8 +29,8 @@ data class SensorRowSpec(val components: Int, val magnitude: Boolean, val length
  */
 object SensorRecording {
 
-    /** 最多录多少个分量（和曲线能保存的通道数一样）。超出的不录。 */
-    const val MAX_COMPONENTS = SensorLayouts.MAX_CHANNELS
+    /** 最多录多少个分量（和页面能画的行数一样）。超出的不录。 */
+    const val MAX_COMPONENTS = SensorLayouts.MAX_LANES
 
     /** 精度一列的编码，就是 `SensorManager.SENSOR_STATUS_*` 的值，写进列名。 */
     fun accuracyCode(accuracy: SensorAccuracy): Double = when (accuracy) {

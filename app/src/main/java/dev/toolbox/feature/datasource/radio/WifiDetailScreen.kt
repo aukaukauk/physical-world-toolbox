@@ -8,6 +8,7 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.toolbox.R
 import dev.toolbox.core.appViewModel
+import dev.toolbox.core.catalog.Category
 import dev.toolbox.core.catalog.DataSourceId
 import dev.toolbox.core.catalog.ToolCatalog
 import dev.toolbox.core.catalog.ToolId
@@ -15,31 +16,34 @@ import dev.toolbox.core.nav.AppNavigator
 import dev.toolbox.core.record.RecorderState
 import dev.toolbox.core.record.StopRecordingWhenHidden
 import dev.toolbox.core.source.HistorySnapshot
+import dev.toolbox.core.source.HistorySpan
 import dev.toolbox.core.source.RollingHistory
 import dev.toolbox.core.source.wifi.WifiChannelWidth
 import dev.toolbox.core.source.wifi.WifiGeneration
 import dev.toolbox.core.source.wifi.WifiLink
 import dev.toolbox.core.source.wifi.WifiReading
 import dev.toolbox.core.source.wifi.WifiSecurity
-import dev.toolbox.feature.datasource.ChartSpan
+import dev.toolbox.feature.datasource.ChartSection
+import dev.toolbox.feature.datasource.FactCard
 import dev.toolbox.feature.datasource.SourceActionBar
 import dev.toolbox.feature.datasource.SourceBarActions
 import dev.toolbox.feature.datasource.SourceExportState
+import dev.toolbox.feature.datasource.SourcePage
 import dev.toolbox.feature.datasource.StatusPanel
+import dev.toolbox.feature.datasource.UsedByRow
+import dev.toolbox.feature.datasource.WideChart
+import dev.toolbox.feature.datasource.referenceRow
+import dev.toolbox.feature.datasource.rememberSourceChart
 import dev.toolbox.feature.datasource.rememberSourceExport
 import dev.toolbox.feature.datasource.showSourceBar
-import dev.toolbox.feature.datasource.UsedByRow
 import dev.toolbox.feature.datasource.toolChips
-import dev.toolbox.ui.components.DataReadingPanel
-import dev.toolbox.ui.components.NoteBar
-import dev.toolbox.ui.components.ToolScaffold
-import dev.toolbox.ui.theme.ToolboxDimens
+import dev.toolbox.ui.SourceGauge
 import dev.toolbox.ui.theme.ToolboxTheme
 import dev.toolbox.ui.theme.collectAsStateWhenSettled
 import dev.toolbox.ui.theme.whenSettled
+import kotlin.math.sin
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
-import kotlin.math.sin
 
 /** Wi-Fi 数据源页入口。 */
 @Composable
@@ -49,7 +53,7 @@ internal fun WifiDetailRoute(nav: AppNavigator) {
     }
     // 页面展开完才收集，数据源也就那时才开始读
     val state by vm.state.collectAsStateWhenSettled()
-    val span by vm.span.collectAsStateWhenSettled()
+    val span by vm.chartSpan.collectAsStateWithLifecycle()
     val recording by vm.recorder.state.collectAsStateWithLifecycle()
     // 离开页面、切到后台：停止并保存
     StopRecordingWhenHidden(vm.recorder)
@@ -60,6 +64,7 @@ internal fun WifiDetailRoute(nav: AppNavigator) {
         state = state,
         history = vm.history.whenSettled(),
         span = span,
+        onSpan = vm::selectSpan,
         onBack = nav::back,
         onTool = nav::openTool,
         recording = recording,
@@ -75,7 +80,7 @@ internal fun WifiDetailRoute(nav: AppNavigator) {
 }
 
 /**
- * Wi-Fi 数据源页（v2 稿 DataWifi）：RSSI 读数区、最近 10 秒曲线、参照、当前连接的参数、用到它的工具、录制 / 导出。
+ * Wi-Fi 数据源页：RSSI、图表、当前连接的参数、用到它的工具、录制 / 导出。
  *
  * Wi-Fi 关着、没连上时，读数区换成说明，不画曲线、不列参数、不放底部按钮（不显示 0 或断开前的旧值）。
  * 正在录制时底部按钮留着：掉线期间录制照常继续（各列留空，见 [WifiDetailRecording]），停止按钮不能消失。
@@ -85,18 +90,22 @@ internal fun WifiDetailRoute(nav: AppNavigator) {
 fun WifiDetailScreen(
     state: WifiDetailUiState,
     history: Flow<HistorySnapshot>,
-    span: ChartSpan,
     onBack: () -> Unit,
     onTool: (ToolId) -> Unit,
+    span: HistorySpan = HistorySpan.TEN_SECONDS,
+    onSpan: (HistorySpan) -> Unit = {},
     recording: RecorderState = RecorderState.Idle,
     export: SourceExportState = SourceExportState.Idle,
     actions: SourceBarActions = SourceBarActions.Noop,
 ) {
     val title = stringResource(DataSourceId.WIFI.title)
-    ToolScaffold(
+    val chart = rememberSourceChart(history, 1)
+    val look = signalLook(stringResource(R.string.datasource_wifi_rssi), WIFI_RANGE)
+    SourcePage(
         title = title,
         onBack = onBack,
-        backContentDescription = stringResource(R.string.action_back),
+        category = Category.WIRELESS,
+        info = listOf(referenceRow(stringResource(R.string.source_wifi_reference))),
         bottomBar = if (showSourceBar(state.readable, recording)) {
             {
                 val connected = state.status == WifiStatus.CONNECTED
@@ -105,7 +114,7 @@ fun WifiDetailScreen(
         } else {
             null
         },
-        sectionGap = ToolboxDimens.SectionGapCompact,
+        wide = if (state.readable) ({ WideChart(chart, look, span, onSpan, title) }) else null,
     ) {
         when (state.status) {
             WifiStatus.ABSENT -> StatusPanel(
@@ -121,17 +130,11 @@ fun WifiDetailScreen(
                 stringResource(R.string.datasource_wifi_disconnected),
             )
             WifiStatus.WAITING, WifiStatus.CONNECTED -> {
-                val rssi = wifiHero(state.reading) ?: stringResource(R.string.value_missing)
-                DataReadingPanel(
-                    label = stringResource(R.string.datasource_wifi_rssi),
-                    value = { rssi },
-                    unit = stringResource(R.string.unit_dbm),
-                )
-                SignalChart(history, span, title)
+                SignalHead(title, SourceGauge.WIFI, chart, state.reading?.rssiDbm)
+                ChartSection(chart, look, span, onSpan, title)
             }
         }
-        NoteBar(stringResource(R.string.source_wifi_reference), label = stringResource(R.string.ui_note_reference))
-        if (state.readable) RadioInfoGrid(wifiFields(state.reading))
+        if (state.readable) FactCard(radioFacts(wifiFields(state.reading)))
         UsedByRow(state.tools, onTool)
     }
 }
@@ -151,7 +154,6 @@ private fun WifiPreview(
         WifiDetailScreen(
             state = state,
             history = history ?: MutableStateFlow(HistorySnapshot.empty(1)),
-            span = WIFI_SPAN,
             onBack = {},
             onTool = {},
             recording = recording,
